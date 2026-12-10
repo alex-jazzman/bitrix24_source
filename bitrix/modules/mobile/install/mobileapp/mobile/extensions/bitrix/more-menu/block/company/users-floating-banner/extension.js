@@ -9,7 +9,7 @@ jn.define('more-menu/block/company/users-floating-banner', (require, exports, mo
 	const { Tourist } = require('tourist');
 	const { requireLazy } = require('require-lazy');
 
-	const { FloatingPromo, getFloatingPromoReserve } = require('layout/ui/floating-promo');
+	const { FloatingPromo, getFloatingPromoReserve, getFloatingPromoCover } = require('layout/ui/floating-promo');
 	const { getAppFontScale, NORMAL_APP_FONT_SCALE } = require('more-menu/block/company/app-font-scale');
 	const { Card, CardDesign, CardCorner } = require('ui-system/layout/card');
 	const { IconView, Icon } = require('ui-system/blocks/icon');
@@ -37,6 +37,8 @@ jn.define('more-menu/block/company/users-floating-banner', (require, exports, mo
 		expandedHeight: EXPANDED_HEIGHT,
 		collapsedHeight: COLLAPSED_BUTTON_SIZE,
 		collapsedWidth: COLLAPSED_BUTTON_SIZE,
+		// lined up with the native voice button that stacks above the collapsed button
+		collapsedInsetEnd: Indent.XL4.toNumber(),
 		// the tab panel of the menu lies under the banner and has paid for the bottom safe area already
 		safeArea: false,
 	};
@@ -65,6 +67,13 @@ jn.define('more-menu/block/company/users-floating-banner', (require, exports, mo
 			{
 				Tourist.remember(SHOWN_EVENT);
 			}
+
+			this.props.onMounted?.();
+		}
+
+		componentWillUnmount()
+		{
+			this.props.onUnmounted?.();
 		}
 
 		render()
@@ -179,6 +188,7 @@ jn.define('more-menu/block/company/users-floating-banner', (require, exports, mo
 		{
 			if (!this.openRequest)
 			{
+				this.props.onInviteClick?.();
 				this.openRequest = this.#requestInvite().finally(() => {
 					this.openRequest = null;
 				});
@@ -234,6 +244,10 @@ jn.define('more-menu/block/company/users-floating-banner', (require, exports, mo
 		testId: PropTypes.string.isRequired,
 		layout: PropTypes.object.isRequired,
 		onCollapseStarted: PropTypes.func,
+		onMounted: PropTypes.func,
+		onUnmounted: PropTypes.func,
+		// a new opening of the invite flow has started, from either state of the banner
+		onInviteClick: PropTypes.func,
 	};
 
 	module.exports = {
@@ -248,5 +262,10 @@ jn.define('more-menu/block/company/users-floating-banner', (require, exports, mo
 		 * @type {FloatingPromoReserve}
 		 */
 		UsersFloatingBannerReserve: getFloatingPromoReserve(FLOATING_PROMO_PARAMS),
+		/**
+		 * The part of the screen the banner covers: native floating controls keep above it.
+		 * @type {FloatingPromoReserve}
+		 */
+		UsersFloatingBannerCover: getFloatingPromoCover(FLOATING_PROMO_PARAMS),
 	};
 });

@@ -144,7 +144,7 @@
 	--scroll-width: 5px;
 }
 
-.tasks-card-description-editor-wrapper:focus-within {
+.tasks-card-description-editor-wrapper:focus-within:not([data-focus-visible="false"]) {
 	outline: 1px solid var(--ui-color-accent-main-link);
 	outline-offset: 2px;
 	border-radius: 4px;
@@ -207,7 +207,7 @@
 	transition: border-color 0.25s;
 }
 
-.tasks-card-description-inline:focus-within {
+.tasks-card-description-inline:focus-within:not([data-focus-visible="false"]) {
 	outline: 1px solid var(--ui-color-accent-main-link);
 	outline-offset: 2px;
 	border-radius: 4px;
@@ -418,10 +418,18 @@
 	padding-bottom: 0;
 }
 
-.tasks-full-card-field-container.--description-preview .tasks-entity-text-area-wrapper:focus-within {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
+.tasks-full-card-field-container.--description-preview:not([data-focus-visible="false"])
+	.tasks-entity-text-area-wrapper:focus-within {
+	box-shadow: inset 0 0 0 var(--ui-border-width-thin) var(--ui-color-accent-main-link);
 	border-radius: 4px;
+}
+
+@media (forced-colors: active) {
+	.tasks-full-card-field-container.--description-preview:not([data-focus-visible="false"])
+		.tasks-entity-text-area-wrapper:focus-within {
+		outline: var(--ui-focus-outline-width) solid CanvasText;
+		outline-offset: calc(-1 * var(--ui-focus-outline-width));
+	}
 }
 
 .tasks-card-description-field-icon {

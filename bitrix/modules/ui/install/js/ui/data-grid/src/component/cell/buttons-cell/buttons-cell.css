@@ -1,0 +1,12 @@
+/* The buttons s stand 10 apart and keep their width: a column too narrow for them cuts them at its
+   edge. The cell takes the paddings of a quick action (buttonContent), so the row keeps its height. */
+.ui-data-grid-buttons-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs2);
+	min-width: 0;
+}
+
+.ui-data-grid-buttons-cell > .ui-btn {
+	flex: none;
+}

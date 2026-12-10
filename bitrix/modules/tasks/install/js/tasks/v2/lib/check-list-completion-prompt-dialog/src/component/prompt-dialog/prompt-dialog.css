@@ -40,6 +40,7 @@
 }
 
 .tasks-check-list-completion__title {
+	padding: 0 var(--ui-space-inset-xl, 24px);
 	color: var(--ui-color-base-1, #333);
 	white-space: pre-line;
 }
@@ -58,6 +59,7 @@
 .tasks-check-list-completion__subtitle {
 	align-self: center;
 	margin: var(--ui-space-stack-sm, 12px) auto var(--ui-space-stack-2xl, 28px);
+	padding: 0 var(--ui-space-inset-xl, 24px);
 }
 
 .tasks-check-list-completion__error-wrap {
@@ -78,7 +80,7 @@
 	position: relative;
 	box-sizing: border-box;
 	overflow: hidden;
-	margin: 0 var(--ui-space-inline-xl, 24px) var(--ui-space-stack-lg, 20px);
+	margin: 0 var(--ui-space-inline-xl, 24px) var(--ui-space-stack-2xs2, 6px);
 	border: 1px solid var(--ui-color-divider-default, #f0f0f0);
 	border-radius: var(--ui-border-radius-2xl, 16px);
 }
@@ -244,6 +246,27 @@
 	padding: var(--ui-space-inset-sm, 12px) var(--ui-space-inset-xl, 24px) 0;
 }
 
+.tasks-check-list-completion__mark-remaining {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--ui-space-inline-xs, 8px);
+	margin-bottom: var(--ui-space-stack-md, 16px);
+}
+
+.tasks-check-list-completion__mark-remaining-label {
+	color: var(--ui-color-base-1, #333);
+	cursor: pointer;
+}
+
+.tasks-check-list-completion__mark-remaining.--unchecked:not(.--disabled) > label {
+	--ui-checkbox-border-color: var(--ui-color-design-outline-a1-stroke);
+}
+
+.tasks-check-list-completion__mark-remaining.--disabled .tasks-check-list-completion__mark-remaining-label {
+	cursor: not-allowed;
+}
+
 .tasks-check-list-completion__buttons {
 	display: flex;
 	align-items: center;
@@ -252,7 +275,17 @@
 	margin-bottom: var(--ui-space-stack-xl, 24px);
 }
 
+/* ui.buttons offsets a sibling button by margin-left on top of the gap, shifting the row off center */
+.tasks-check-list-completion__buttons .tasks-check-list-completion__button.ui-btn {
+	margin: 0;
+}
+
 @media (max-width: 480px) {
+	.tasks-check-list-completion__footer {
+		padding-right: var(--ui-space-inset-md, 16px);
+		padding-left: var(--ui-space-inset-md, 16px);
+	}
+
 	.tasks-check-list-completion__buttons {
 		flex-direction: column;
 		align-items: stretch;
@@ -261,7 +294,6 @@
 
 	.tasks-check-list-completion__button.ui-btn {
 		width: 100%;
-		margin: 0;
 	}
 
 	.tasks-check-list-completion__illustration {

@@ -7,6 +7,7 @@ namespace Bitrix\Note\Internal\Access\Permission;
 use Bitrix\Main\Access\Permission\PermissionDictionary as MainPermissionDictionary;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Note\Internal\Model\CollectionTable;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 
 final class PermissionDictionary extends MainPermissionDictionary
 {
@@ -109,8 +110,11 @@ final class PermissionDictionary extends MainPermissionDictionary
 		}
 
 		self::$collectionPermissions = [];
+		// Archived bases stay on the screen - rights over them still work; a base in the recycle bin
+		// is not there to be granted anything.
 		$collections = CollectionTable::getList([
 			'select' => ['ID', 'NAME'],
+			'filter' => ['=TRASHED_AT' => null, '!=ID' => TemplatesCollection::id()],
 		])->fetchCollection();
 
 		foreach ($collections as $item)

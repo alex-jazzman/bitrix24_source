@@ -17,7 +17,7 @@
 	width: 72px;
 	height: 72px;
 	border-radius: var(--ui-border-radius-2xl);
-	background-image: url(./images/all-folder-settings.webp);
+	background-image: url(./images/all-folder-settings.webp?no-inline);
 	background-size: cover;
 }
 

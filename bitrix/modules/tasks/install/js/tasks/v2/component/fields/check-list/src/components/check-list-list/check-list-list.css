@@ -134,12 +134,14 @@
 	padding-top: 8px;
 }
 
+/* The button «New checklist» reads as «Add item» of the window: the label keeps 4.5:1 and the plus 3:1 on the plate
+   of the preview. */
 .tasks-check-list-list-content-row.--footer .ui-icon-set {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
 }
 
 .tasks-check-list-list-content-btn-text {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 	font-size: var(--ui-font-size-sm);
 }
 
@@ -160,12 +162,17 @@
 .tasks-check-list-list-add.ui-icon-set {
 	margin-left: auto;
 	--ui-icon-set__icon-size: 20px;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
 	cursor: pointer;
 }
 
-.tasks-check-list-list-content-row.--stub:focus-visible,
-.tasks-check-list-list-content-row.--footer:focus-visible {
+.tasks-check-list-list-content-row.--stub:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);
 	outline-offset: 2px;
+}
+
+/* Flush against the card above: an outward ring would be painted over by its background. */
+.tasks-check-list-list-content-row.--footer:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
 }

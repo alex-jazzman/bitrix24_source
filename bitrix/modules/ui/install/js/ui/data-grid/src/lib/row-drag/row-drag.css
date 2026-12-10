@@ -1,0 +1,65 @@
+/* The grip holds the pointer while a row is dragged, so the cursor is the one of the grip; every part of the grid
+   shows it too, as a browser may take it from the element under the pointer. */
+.ui-data-grid.--row-dragging,
+.ui-data-grid.--row-dragging * {
+	cursor: grabbing;
+}
+
+.ui-data-grid.--row-drop-denied,
+.ui-data-grid.--row-drop-denied * {
+	cursor: not-allowed;
+}
+
+/* The place a row goes to: a line between two rows, or the frame of the row of a tree it goes into. It stands at
+   the corner of the grid and goes by a transform (lib/row-drag), which lays nothing out anew. */
+.ui-data-grid-row-drop-line {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 5;
+	box-sizing: border-box;
+	height: var(--ui-border-width-thick);
+	margin-top: calc(var(--ui-border-width-thick) / -2);
+	border-radius: var(--ui-border-radius-3xs);
+	background: var(--ui-color-accent-main-primary);
+	pointer-events: none;
+	will-change: transform;
+}
+
+.ui-data-grid-row-drop-line.--inside {
+	margin-top: 0;
+	border: var(--ui-border-width-thick) solid var(--ui-color-accent-main-primary);
+	border-radius: var(--ui-border-radius-sm);
+	background: transparent;
+}
+
+.ui-data-grid-row-drop-line[hidden] {
+	display: none;
+}
+
+/* The copy of the dragged row: the text of its first cell on a pale blue plate that goes with the pointer. */
+.ui-data-grid-row-ghost {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	max-width: 320px;
+	padding-inline: var(--ui-space-inline-md);
+	overflow: hidden;
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-accent-soft-blue-3);
+	box-shadow: var(--ui-shadow-bottom-m);
+	color: var(--ui-color-accent-main-primary);
+	font-size: var(--ui-font-size-sm);
+	pointer-events: none;
+	will-change: transform;
+}
+
+.ui-data-grid-row-ghost__text {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}

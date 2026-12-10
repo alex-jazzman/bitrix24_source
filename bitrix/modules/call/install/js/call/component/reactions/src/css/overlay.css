@@ -1,0 +1,122 @@
+/* The feed has no design-system layout: colours come from the call window palette (view.css) and ui tokens. */
+
+.bx-call-reactions-overlay {
+	/* the button panel of the call window, which the reaction starts above */
+	--bx-call-reactions-overlay-panel-height: 96px;
+	/* keep in sync with FEED_ICON_SIZE (reactions-overlay.ts) */
+	--bx-call-reactions-overlay-emoji-size: 48px;
+	/* the reaction is drawn scaled past its box, so the box keeps this much clear of the zone edges */
+	--bx-call-reactions-overlay-emoji-bleed: 14px;
+	--bx-call-reactions-overlay-author-max-width: 200px;
+	/* the emoji drawing overhangs its box by about 13px, so the name overlaps only its lowest pixels */
+	--bx-call-reactions-overlay-author-drop: 8px;
+
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	/* the left third of the call window */
+	width: 33.3333%;
+	height: 100%;
+	z-index: 30;
+	overflow: hidden;
+	/* the feed never takes a click: everything under it stays reachable */
+	pointer-events: none;
+}
+
+/*
+ * Full-height track: the keyframes move it up by its own height, from above the panel past the top edge.
+ * It spans the zone so the group can be as wide as the name; the place comes from --bx-call-reactions-overlay-offset.
+ */
+.bx-call-reactions-overlay__item {
+	display: flex;
+	position: absolute;
+	inset: 0;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: flex-end;
+	padding:
+		0
+		var(--bx-call-reactions-overlay-emoji-bleed)
+		var(--bx-call-reactions-overlay-panel-height);
+	animation: bx-call-reactions-overlay-float var(--bx-call-reaction-duration, 4000ms) linear forwards;
+}
+
+/*
+ * The margin moves the group by a share of the zone and the translation takes the same share of the group
+ * back, so it never crosses an edge. A transform, so the track stays the only animated node.
+ */
+.bx-call-reactions-overlay__group {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	width: max-content;
+	max-width: 100%;
+	margin-left: calc(var(--bx-call-reactions-overlay-offset, 0) * 100%);
+	transform: translateX(calc(var(--bx-call-reactions-overlay-offset, 0) * -100%));
+}
+
+/* zero line box, so the drop of the name is measured from the emoji and not from the baseline gap */
+.bx-call-reactions-overlay__emoji {
+	display: block;
+	flex-shrink: 0;
+	width: var(--bx-call-reactions-overlay-emoji-size);
+	height: var(--bx-call-reactions-overlay-emoji-size);
+	line-height: 0;
+}
+
+/* the only part allowed to be wider than the emoji; a longer name is cut with an ellipsis */
+.bx-call-reactions-overlay__author {
+	/* border-box, so that the cap below is the width of the pill itself and not of the text inside it */
+	box-sizing: border-box;
+	overflow: hidden;
+	max-width: min(var(--bx-call-reactions-overlay-author-max-width), 100%);
+	margin-top: var(--bx-call-reactions-overlay-author-drop);
+	padding: 1px 10px;
+	border-radius: var(--ui-border-radius-pill);
+	background-color: var(--ui-color-accent-main-primary);
+	color: var(--ui-color-base-white-fixed);
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-sm);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-md);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* what the log reads out: off screen, still in the accessibility tree */
+.bx-call-reactions-overlay__text {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* Only the track is animated: animationend bubbles and frees the slot (see #arm in reactions-overlay.ts). */
+@keyframes bx-call-reactions-overlay-float {
+	0% {
+		opacity: 0;
+		transform: translateY(0);
+	}
+
+	10% {
+		opacity: 1;
+	}
+
+	70% {
+		opacity: 1;
+	}
+
+	100% {
+		opacity: 0;
+		transform: translateY(-100%);
+	}
+}
+
+/* no animation, so no animationend: the JS fallback timer takes the node down */
+@media (prefers-reduced-motion: reduce) {
+	.bx-call-reactions-overlay__item {
+		animation: none;
+	}
+}

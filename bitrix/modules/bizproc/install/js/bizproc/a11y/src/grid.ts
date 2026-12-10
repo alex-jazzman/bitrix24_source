@@ -28,7 +28,7 @@ export type GridSubscription = {
 };
 
 type GridUpdatedEvent = {
-	getCompatData?: () => Array<{ getId?: () => string }>,
+	getCompatData?: () => Array<{ getId?: () => string }> | null,
 };
 
 function getActiveClass(toggle: GridToggleOptions): string

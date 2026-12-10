@@ -1,0 +1,4 @@
+/* ui.system.alert has no outer spacing of its own; keep the hint off the form card */
+.calendar-edit-form-guest-link-hint {
+	margin-bottom: var(--ui-space-stack-sm);
+}

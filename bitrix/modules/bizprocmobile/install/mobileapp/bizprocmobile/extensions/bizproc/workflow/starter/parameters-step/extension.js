@@ -2,6 +2,7 @@
  * @module bizproc/workflow/starter/parameters-step
  */
 jn.define('bizproc/workflow/starter/parameters-step', (require, exports, module) => {
+	const { ajaxPublicErrorHandler } = require('error');
 	const { Loc } = require('loc');
 	const { EventEmitter } = require('event-emitter');
 	const { NotifyManager } = require('notify-manager');
@@ -182,17 +183,21 @@ jn.define('bizproc/workflow/starter/parameters-step', (require, exports, module)
 						);
 						setTimeout(() => resolve({ finish: true, next: true }), 1500);
 					})
-					.catch((errors) => {
+					.catch(async (errors) => {
 						NotifyManager.hideLoadingIndicator(false);
-						console.error(errors);
 
 						const isNetworkErrorHandled = handleNetworkError(errors, this.getLayoutWidget());
-						if (!isNetworkErrorHandled && Array.isArray(errors))
-						{
-							NotifyManager.showErrors(errors);
-						}
 
 						resolve({ finish: false, next: false });
+
+						if (!isNetworkErrorHandled && Array.isArray(errors))
+						{
+							await ajaxPublicErrorHandler({ errors });
+						}
+						else
+						{
+							console.error(errors);
+						}
 					})
 				;
 			});

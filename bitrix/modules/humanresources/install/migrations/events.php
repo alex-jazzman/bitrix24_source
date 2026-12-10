@@ -11,6 +11,7 @@ $event
 	->register('iblock', 'OnBeforeIBlockSectionDelete', \Bitrix\HumanResources\Compatibility\Event\NodeEventHandler::class, 'onBeforeIBlockSectionDelete')
 	->register('main', 'OnAfterUserUpdate', \Bitrix\HumanResources\Compatibility\Event\UserEventHandler::class, 'onAfterUserUpdate')
 	->register('main', 'OnAfterUserDelete', \Bitrix\HumanResources\Compatibility\Event\UserEventHandler::class, 'onAfterUserDelete')
+	->register('intranet', 'onAfterUserFire', \Bitrix\HumanResources\Compatibility\Event\UserEventHandler::class, 'onAfterUserFire')
 	->register('main', 'OnAuthProvidersBuildList', '\Bitrix\HumanResources\Access\AuthProvider\StructureAuthProvider', 'getProviders')
 	->register('main', 'OnAfterUserAuthorize', \Bitrix\HumanResources\Integration\Bizproc\FirstLoginDispatcher::class, 'onAfterUserAuthorize')
 	->register('humanresources', 'OnMemberAdded', \Bitrix\HumanResources\Compatibility\Event\NewToOldEventHandler::class, 'onMemberAdded')

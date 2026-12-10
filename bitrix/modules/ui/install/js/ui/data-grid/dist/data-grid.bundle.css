@@ -1,0 +1,3444 @@
+/* The pills stand in one row and do not wrap: a second row would make the row of the grid taller.
+   A column narrower than its pills cuts them at its edge. */
+.ui-data-grid-avatars-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+/* A pill of 30: a photo of 22 and 4 around it, its border included, 6 at the sides. The members are an
+   outline chip on the row, the heads a tinted success one. */
+.ui-data-grid-avatars-cell__pill {
+	--ui-data-grid-photo-ring: var(--ui-data-grid-row-background, var(--ui-color-bg-content-primary));
+
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	box-sizing: border-box;
+	padding:
+		calc(var(--ui-space-inset-2xs) - var(--ui-border-width-thin))
+		calc(var(--ui-space-inset-2xs2) - var(--ui-border-width-thin));
+	border: var(--ui-border-width-thin) solid var(--ui-color-design-outline-na-stroke);
+	border-radius: var(--ui-border-radius-pill);
+}
+
+.ui-data-grid-avatars-cell__pill.--heads {
+	--ui-data-grid-photo-ring: var(--ui-color-design-tinted-success-bg);
+
+	border-color: var(--ui-color-design-tinted-success-stroke);
+	background-color: var(--ui-color-design-tinted-success-bg);
+}
+
+/* «+N» stands 6 from the photos and 4 from the end of the pill. A text of ui.system.typography paints
+   itself base-1, so its colour takes two classes. */
+.ui-data-grid-avatars-cell .ui-data-grid-avatars-cell__more {
+	padding-right: var(--ui-space-inline-2xs);
+	color: var(--ui-color-base-3);
+}
+
+.ui-data-grid-photo-stack + .ui-data-grid-avatars-cell__more {
+	margin-left: var(--ui-space-inline-2xs2);
+}
+
+.ui-data-grid-photo-stack {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	isolation: isolate;
+}
+
+/* The ring takes the background behind the stack: the row, a selected or hovered one included, or
+   the pill the stack stands in (--ui-data-grid-photo-ring). */
+.ui-data-grid-photo-stack__photo {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+	border-radius: var(--ui-border-radius-circle);
+	box-shadow: 0 0 0 var(--ui-border-width-thick) var(--ui-data-grid-photo-ring, var(--ui-data-grid-row-background, var(--ui-color-bg-content-primary)));
+}
+
+.ui-data-grid-photo-stack__photo + .ui-data-grid-photo-stack__photo {
+	margin-left: var(--ui-space-inline-2xs-neg);
+}
+
+/* The solid crown alone, on the mask of ui.icon-set: the solid set would bring 108 KB of styles for it.
+   It sits on the bottom right corner, over the next photo of the stack. */
+.ui-data-grid-photo-stack__crown {
+	--ui-icon-set__icon-path: url('/bitrix/js/ui/icon-set/solid/dist/images/crown.svg');
+	--ui-icon-set__icon-size: var(--ui-size-sm);
+	--ui-icon-set__icon-color: var(--ui-color-design-tinted-success-content);
+
+	position: absolute;
+	z-index: 1;
+	right: var(--ui-space-inline-3xs-neg);
+	bottom: var(--ui-space-stack-3xs-neg);
+}
+
+.ui-data-grid-user-avatar {
+	display: inline-flex;
+	flex: none;
+	border-radius: var(--ui-border-radius-circle);
+	/* The drawing of ui.avatar has a z-index: kept inside, it never rises above the pinned columns. */
+	isolation: isolate;
+}
+
+/* The profile balloon answers to the element under the pointer only, so the drawing of the
+   avatar lets the pointer through to the frame that carries the user id. */
+.ui-data-grid-user-avatar > * {
+	pointer-events: none;
+}
+
+/* The buttons s stand 10 apart and keep their width: a column too narrow for them cuts them at its
+   edge. The cell takes the paddings of a quick action (buttonContent), so the row keeps its height. */
+.ui-data-grid-buttons-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs2);
+	min-width: 0;
+}
+
+.ui-data-grid-buttons-cell > .ui-btn {
+	flex: none;
+}
+
+.ui-data-grid-file-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.ui-data-grid-file-cell__icon {
+	flex: none;
+}
+
+.ui-data-grid-file-cell__name {
+	display: block;
+	min-width: 0;
+	color: var(--ui-color-base-1);
+	text-decoration: none;
+}
+
+a.ui-data-grid-file-cell__name:hover {
+	color: var(--ui-color-accent-main-link);
+}
+
+.ui-data-grid-file-cell__meta {
+	flex: none;
+	color: var(--ui-color-base-3);
+}
+
+.ui-data-grid-file-cell__name.--clamp {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--ui-data-grid-lines, 2);
+	white-space: normal;
+}
+
+.ui-data-grid-image-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+.ui-data-grid-image-cell__thumb {
+	flex: none;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	border-radius: var(--ui-border-radius-xs);
+	box-shadow: 0 0 0 var(--ui-border-width-thin) var(--ui-color-divider-less);
+	object-fit: cover;
+}
+
+.ui-data-grid-image-cell__more {
+	color: var(--ui-color-base-3);
+}
+
+/* The ring is as large as the avatar of a user, so the row keeps the height of a cell with one. */
+.ui-data-grid-percent-ring-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.ui-data-grid-percent-ring-cell__ring {
+	display: block;
+	flex: none;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+}
+
+.ui-data-grid-percent-ring-cell__track {
+	stroke: var(--ui-color-base-7);
+}
+
+.ui-data-grid-percent-ring-cell__gap {
+	stroke: var(--ui-data-grid-row-background, var(--ui-color-bg-content-primary));
+}
+
+.ui-data-grid-percent-ring-cell__arc {
+	stroke: var(--ui-color-pie-diagram-gradient-primary-1);
+}
+
+.ui-data-grid-percent-ring-cell.--success .ui-data-grid-percent-ring-cell__arc {
+	stroke: var(--ui-color-pie-diagram-gradient-success-1);
+}
+
+.ui-data-grid-percent-ring-cell.--warning .ui-data-grid-percent-ring-cell__arc {
+	stroke: var(--ui-color-pie-diagram-gradient-warning-1);
+}
+
+.ui-data-grid-percent-ring-cell.--alert .ui-data-grid-percent-ring-cell__arc {
+	stroke: var(--ui-color-pie-diagram-gradient-alert-1);
+}
+
+.ui-data-grid-percent-ring-cell__text {
+	display: block;
+	min-width: 0;
+}
+
+/* A text of ui.system.typography paints itself base-1: the number takes the colour of its cell. */
+.ui-data-grid-cell .ui-data-grid-percent-ring-cell__text {
+	color: inherit;
+}
+
+.ui-data-grid-percent-ring-cell .ui-data-grid-percent-ring-cell__sign {
+	color: var(--ui-color-base-4);
+}
+
+/* Two lines: the bar in the middle of the first one and the name of the stage under it, in the text
+   of the buttons s of the row, so the name stands on the line of the company of a client next to it. */
+.ui-data-grid-stage-cell {
+	--ui-data-grid-stage-color: var(--ui-color-accent-main-primary);
+
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	min-width: 0;
+}
+
+.ui-data-grid-stage-cell.--success {
+	--ui-data-grid-stage-color: var(--ui-color-accent-main-success);
+}
+
+.ui-data-grid-stage-cell.--failure {
+	--ui-data-grid-stage-color: var(--ui-color-accent-main-alert);
+}
+
+.ui-data-grid-stage-cell__title {
+	display: block;
+	min-width: 0;
+	color: inherit;
+}
+
+.ui-data-grid-stage-cell__bar {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	height: var(--ui-data-grid-text-line-height);
+	max-width: 180px;
+}
+
+.ui-data-grid-stage-cell__segment {
+	flex: 1 1 0;
+	height: var(--ui-size-2xs);
+	border-radius: var(--ui-border-radius-3xs);
+	background: var(--ui-color-base-7);
+}
+
+.ui-data-grid-stage-cell__segment.--filled {
+	background: var(--ui-data-grid-stage-color);
+}
+
+/* The label stands 8 from the switch, its caption 2 under it; a caption without a label goes 6 under
+   the switch. Both fit the box of two lines (19 + 2 + 15, 15 + 6 + 15), so the row keeps its height. */
+.ui-data-grid-switch-cell {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.ui-data-grid-switch-cell.--stacked {
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs2);
+}
+
+/* The switch stands in the middle of the first line of its label. The frame lets the pointer through
+   to the row, so a click selects the row as on a text; the switcher keeps its z-index inside, under
+   the pinned columns. */
+.ui-data-grid-switch-cell__control {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	height: var(--ui-data-grid-text-line-height);
+	pointer-events: none;
+	isolation: isolate;
+}
+
+/* In a column the user may edit the switch is a button of its own: it takes the pointer and the keyboard. */
+.ui-data-grid-switch-cell__control.--editable {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-pill);
+	background: none;
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.ui-data-grid-switch-cell__control.--editable:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.ui-data-grid-switch-cell__control.--editable[aria-busy="true"] {
+	cursor: default;
+}
+
+.ui-data-grid-switch-cell.--stacked > .ui-data-grid-switch-cell__control {
+	height: auto;
+}
+
+.ui-data-grid-switch-cell__lines {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.ui-data-grid-switch-cell__text,
+.ui-data-grid-switch-cell__caption {
+	display: block;
+	min-width: 0;
+	max-width: 100%;
+}
+
+/* A text of ui.system.typography paints itself base-1: the label takes the colour of its cell, the
+   caption is quieter. */
+.ui-data-grid-cell .ui-data-grid-switch-cell__text {
+	color: inherit;
+}
+
+.ui-data-grid-switch-cell .ui-data-grid-switch-cell__caption {
+	color: var(--ui-color-base-4);
+}
+
+.ui-data-grid-title-cell {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+/* A name the column gives three lines: the lines of text with gaps between them in every row, a deal with
+   no property or note too, so the rows keep one height; the editor keeps the same place (cell-editor.css).
+   The property stands 2 under the name and the note 6 under the property: the name leaves more air under
+   its letters than the smaller property does, and the note is a chip. */
+.ui-data-grid-title-cell.--three-lines {
+	gap: 0;
+	min-height: var(--ui-data-grid-title-three-lines-height);
+}
+
+/* Without a note the lines keep to the middle of the cell, as the values of the other cells do. */
+.ui-data-grid-title-cell.--three-lines:not(.--note) {
+	justify-content: center;
+}
+
+.ui-data-grid-title-cell.--three-lines .ui-data-grid-title-cell__property,
+.ui-data-grid-title-cell.--three-lines .ui-data-grid-title-cell__description {
+	margin-top: var(--ui-space-stack-3xs);
+}
+
+.ui-data-grid-title-cell.--three-lines .ui-data-grid-title-cell__note {
+	margin-top: var(--ui-space-stack-2xs2);
+}
+
+/* The badges and the counter keep to the first line of a clamped name. */
+.ui-data-grid-title-cell__main {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+/* What goes before the name by its first line, such as the arrow of a row of a tree: it ends where the name
+   starts, in the middle of the line. */
+.ui-data-grid-title-cell__lead {
+	position: absolute;
+	inset-inline-end: 100%;
+	top: 0;
+	display: flex;
+	align-items: center;
+	height: var(--ui-data-grid-text-line-height);
+}
+
+.ui-data-grid-title-cell__link {
+	display: block;
+	min-width: 0;
+	color: var(--ui-color-base-1);
+	text-decoration: none;
+}
+
+/* A name leading to its item is in the colour of a link at all times: the accent itself reads under the
+   contrast a text of 14 needs. */
+a.ui-data-grid-title-cell__link {
+	color: var(--ui-color-accent-main-link);
+}
+
+.ui-data-grid-title-cell__link.--clamp {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--ui-data-grid-lines, 2);
+	white-space: normal;
+}
+
+/* A box of a line of text with the badge in its middle. */
+.ui-data-grid-title-cell__badge {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	min-height: var(--ui-data-grid-text-line-height);
+}
+
+/* An icon badge is a mark of the name: it gives way to the tools of a cell with actions of the row,
+   keeping its place (body-row.css). */
+.ui-data-grid-title-cell__badge.--icon {
+	height: var(--ui-data-grid-text-line-height);
+	min-height: 0;
+	margin-left: var(--ui-space-inline-2xs);
+	opacity: var(--ui-data-grid-yielding-opacity, var(--ui-opacity-full));
+	pointer-events: var(--ui-data-grid-yielding-pointer-events, auto);
+}
+
+.ui-data-grid-title-cell__icon {
+	--ui-icon-set__icon-size: var(--ui-size-lg);
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+/* The icon is a mask over its background, so a gradient paints it: the fire of an important task. */
+.ui-data-grid-title-cell__icon.--tone-warning {
+	--ui-icon-set__icon-color: radial-gradient(
+		circle at bottom,
+		var(--ui-color-accent-main-warning) 0%,
+		var(--ui-color-accent-main-alert) 67%
+	);
+}
+
+/* The counter stands xs after the name: the gap of the line and a 2xs of its own. */
+.ui-data-grid-title-cell__decor {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	height: var(--ui-data-grid-text-line-height);
+	margin-left: var(--ui-space-inline-2xs);
+}
+
+/* A name wrapping freely carries its badges and the counter after its last word, as words of its line: a box of
+   wrapped text keeps the whole width of the cell, and what stood after it was cut off by a hole. */
+.ui-data-grid-title-cell__main.--inline {
+	display: block;
+}
+
+.ui-data-grid-title-cell__main.--inline > .ui-data-grid-title-cell__link {
+	display: inline;
+}
+
+.ui-data-grid-title-cell__main.--inline > :is(.ui-data-grid-title-cell__badge, .ui-data-grid-title-cell__decor) {
+	vertical-align: top;
+	margin-left: var(--ui-space-inline-2xs);
+}
+
+.ui-data-grid-title-cell__main.--inline > :is(.ui-data-grid-title-cell__badge.--icon, .ui-data-grid-title-cell__decor) {
+	margin-left: var(--ui-space-inline-xs);
+}
+
+/* The description of an item, such as that of a task: a text quieter than the values of the row. */
+.ui-data-grid-title-cell__description {
+	display: block;
+	min-width: 0;
+	color: var(--ui-color-base-3);
+}
+
+/* The property of an item, such as the type of a deal: a value, in the colour of the values of the row. */
+.ui-data-grid-title-cell__property {
+	display: block;
+	min-width: 0;
+	color: var(--ui-color-base-2);
+}
+
+/* The value of a field in a chip, in one line as high as the chip: the chip keeps to its text, as a compact chip
+   does, and a long value is cut to the cell. */
+.ui-data-grid-title-cell__note {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+
+.ui-data-grid-title-cell__note-value {
+	position: relative;
+	display: inline-flex;
+	min-width: 0;
+	border-radius: var(--ui-border-radius-pill);
+}
+
+.ui-data-grid-title-cell__note-value > .ui-chip {
+	min-width: 0;
+}
+
+/* The caption of the field is not shown, the icon of the chip names it: it is read before the value and shown
+   in the hint. */
+.ui-data-grid-title-cell__note-caption {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.ui-data-grid-title-cell__note-value:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+}
+
+/* The photos stand 12 before the lines, the lines keep to the middle of the photos. The lines (19 and
+   15) fit the box of two lines of a row, so the row keeps its height. */
+.ui-data-grid-two-lines-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	min-width: 0;
+}
+
+.ui-data-grid-two-lines-cell__people {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.ui-data-grid-two-lines-cell__lines {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.ui-data-grid-two-lines-cell__text,
+.ui-data-grid-two-lines-cell__caption {
+	display: block;
+	min-width: 0;
+}
+
+/* A text of ui.system.typography paints itself base-1: the first line takes the colour of its cell,
+   the others are quieter. */
+.ui-data-grid-cell .ui-data-grid-two-lines-cell__text {
+	color: inherit;
+}
+
+.ui-data-grid-two-lines-cell .ui-data-grid-two-lines-cell__more {
+	color: var(--ui-color-base-3);
+}
+
+.ui-data-grid-two-lines-cell .ui-data-grid-two-lines-cell__caption {
+	color: var(--ui-color-base-4);
+}
+
+.ui-data-grid-user-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.ui-data-grid-user-cell__lines {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.ui-data-grid-user-cell__position {
+	display: block;
+	min-width: 0;
+	color: var(--ui-color-base-3);
+}
+
+.ui-data-grid-user-name {
+	--ui-data-grid-user-name-color: var(--ui-color-base-1);
+
+	display: block;
+	min-width: 0;
+	color: var(--ui-data-grid-user-name-color);
+	text-decoration: none;
+}
+
+.ui-data-grid-user-name.--collaber {
+	--ui-data-grid-user-name-color: var(--ui-color-collab-accent-primary);
+}
+
+.ui-data-grid-user-name.--extranet {
+	--ui-data-grid-user-name-color: var(--ui-color-accent-extra-orange);
+}
+
+a.ui-data-grid-user-name.--employee:hover {
+	color: var(--ui-color-accent-main-link);
+}
+
+/* A guest keeps the colour of the type under the pointer. */
+a.ui-data-grid-user-name:not(.--employee):hover {
+	text-decoration: underline;
+}
+
+.ui-data-grid-users-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+.ui-data-grid-users-cell__member.--filter {
+	cursor: pointer;
+}
+
+/* The user the page filter narrows the list by keeps an accent ring and rises over the stack. */
+.ui-data-grid-users-cell__member.--active {
+	position: relative;
+	z-index: 1;
+	box-shadow: 0 0 0 var(--ui-border-width-thick) var(--ui-color-accent-main-primary);
+}
+
+.ui-data-grid-users-cell__member:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+}
+
+.ui-data-grid-users-cell__more {
+	flex: none;
+}
+
+.ui-data-grid-users-cell__list {
+	box-sizing: border-box;
+	min-width: 200px;
+	max-width: 320px;
+	max-height: 320px;
+	margin: 0;
+	padding: var(--ui-space-stack-xs) 0;
+	overflow-y: auto;
+	list-style: none;
+}
+
+.ui-data-grid-users-cell__item {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-md);
+	color: inherit;
+	text-decoration: none;
+}
+
+a.ui-data-grid-users-cell__item:hover {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+a.ui-data-grid-users-cell__item:active {
+	background-color: var(--ui-color-bg-state-click-default);
+}
+
+a.ui-data-grid-users-cell__item:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.ui-data-grid-users-cell__entry {
+	display: flex;
+	align-items: center;
+}
+
+.ui-data-grid-users-cell__entry > .ui-data-grid-users-cell__item {
+	flex: 1;
+}
+
+.ui-data-grid-users-cell__filter {
+	display: inline-flex;
+	flex: none;
+	margin: 0 var(--ui-space-inline-xs) 0 0;
+	padding: var(--ui-space-inset-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-xs);
+	background: none;
+	cursor: pointer;
+}
+
+.ui-data-grid-users-cell__filter:hover {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+.ui-data-grid-users-cell__filter.--active {
+	background-color: var(--ui-color-accent-soft-blue-3);
+}
+
+.ui-data-grid-users-cell__filter:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+}
+
+/* The contexts of the design tokens give no color-scheme: the nearest one passes it to the grid,
+   so what the browser draws itself (scrollbars, fields) follows the surface the grid stands on. */
+.--ui-context-content-light,
+.--ui-context-edge-light {
+	--ui-data-grid-color-scheme: light;
+}
+
+.--ui-context-content-dark,
+.--ui-context-edge-dark {
+	--ui-data-grid-color-scheme: dark;
+}
+
+/* No plate of its own: the page shows through the translucent header, and the body paints the
+   surface under the rows. The focus ring of the design system stands 2 off its control and is 2 wide:
+   the boxes that clip the controls in them keep this room around them. */
+.ui-data-grid {
+	--ui-data-grid-focus-room: calc(var(--ui-focus-outline-width) + var(--ui-focus-outline-offset));
+
+	position: relative;
+	border-radius: var(--ui-border-radius-md);
+	color: var(--ui-color-base-1);
+	color-scheme: var(--ui-data-grid-color-scheme, normal);
+	overflow: clip;
+}
+
+/* The icon buttons of the grid are squares: ui.buttons draws the collapsed s and xs ones wider than
+   tall. Their icon takes the colour the design system gives the plain style without accent. */
+.ui-data-grid__icon-button .ui-btn.--air.ui-btn-collapsed {
+	--ui--btn-width-with-only-icon: var(--ui-btn-height);
+}
+
+.ui-data-grid__icon-button .ui-btn.--air.--style-plain-no-accent.ui-btn-collapsed .ui-icon-set {
+	--ui-icon-set__icon-color: var(--ui-color-design-plain-na-content-icon);
+}
+
+.ui-data-grid.--layout-viewport {
+	display: flex;
+	flex-direction: column;
+}
+
+.ui-data-grid__body {
+	position: relative;
+	min-height: 0;
+	background:
+		linear-gradient(var(--ui-color-bg-content-primary), var(--ui-color-bg-content-primary))
+		0 var(--ui-data-grid-header-height, 0px) / 100% 100% no-repeat;
+}
+
+.ui-data-grid.--layout-viewport .ui-data-grid__body {
+	display: flex;
+	flex: 1 1 auto;
+}
+
+.ui-data-grid__viewport {
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+}
+
+.ui-data-grid.--layout-viewport .ui-data-grid__viewport {
+	flex: 1 1 auto;
+	overflow-y: auto;
+}
+
+/* A window of rows keeps the rows seen in their place itself, the browser anchoring the scroll as well
+   would move them twice. */
+.ui-data-grid.--windowed .ui-data-grid__viewport,
+.ui-data-grid.--windowed .ui-data-grid-table {
+	overflow-anchor: none;
+}
+
+/* Thin scrollbars without a track, as ui draws them elsewhere. */
+.ui-data-grid__viewport::-webkit-scrollbar {
+	width: var(--ui-size-2xs2);
+	height: var(--ui-size-2xs2);
+	background: transparent;
+}
+
+.ui-data-grid__viewport::-webkit-scrollbar-track,
+.ui-data-grid__viewport::-webkit-scrollbar-corner {
+	background: transparent;
+}
+
+.ui-data-grid__viewport::-webkit-scrollbar-thumb {
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-base-5);
+}
+
+/* Only the rows scroll: the vertical track starts under the header, and the header plate goes on
+   over it to the edge of the grid. */
+.ui-data-grid__viewport::-webkit-scrollbar:vertical {
+	background:
+		linear-gradient(var(--ui-color-bg-vibrant-default), var(--ui-color-bg-vibrant-default))
+		0 0 / 100% var(--ui-data-grid-header-height, 0px) no-repeat;
+}
+
+.ui-data-grid__viewport::-webkit-scrollbar-track:vertical {
+	margin-top: var(--ui-data-grid-header-height, 0px);
+}
+
+/* Firefox only: Chrome reads scrollbar-color too and then drops the ::-webkit-scrollbar rules. */
+@supports (-moz-appearance: none) {
+	.ui-data-grid__viewport {
+		scrollbar-width: thin;
+		scrollbar-color: var(--ui-color-base-5) transparent;
+	}
+}
+
+/* One blur for the whole translucent header instead of one per cell: a backdrop filter is a pass of
+   its own every frame the rows scroll under it. The layer lies under the header cells and over the
+   rows, the pinned ones included; the cells standing over scrolled ones blur by themselves. */
+.ui-data-grid__header-plate {
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: 0;
+	z-index: 2;
+	height: var(--ui-data-grid-header-height, 0px);
+	-webkit-backdrop-filter: var(--ui-bg-blur-default);
+	        backdrop-filter: var(--ui-bg-blur-default);
+	pointer-events: none;
+}
+
+/* An inline grid not following the window keeps its header in the flow, which the layer would cover. */
+.ui-data-grid.--layout-inline:not(.--pin-script, .--pin-timeline) .ui-data-grid__header-plate {
+	display: none;
+}
+
+/* One shadow per edge of the scrolled area instead of a shadow per cell: shadows of
+   neighbouring cells overlap and band at every row, and the clip keeps only the side
+   the content goes under. */
+.ui-data-grid__edge-shadow {
+	position: absolute;
+	z-index: 4;
+	pointer-events: none;
+}
+
+.ui-data-grid__edge-shadow.--pinned {
+	top: 0;
+	bottom: var(--ui-data-grid-scrollbar-height, 0px);
+	left: calc(var(--ui-data-grid-pinned-width, 0px) - var(--ui-border-width-thin));
+	width: var(--ui-border-width-thin);
+	box-shadow: var(--ui-shadow-right-s);
+	clip-path: inset(0 var(--ui-space-inline-sm-neg) 0 0);
+}
+
+.ui-data-grid__edge-shadow.--end {
+	top: 0;
+	right: 0;
+	bottom: var(--ui-data-grid-scrollbar-height, 0px);
+	width: var(--ui-border-width-thin);
+	box-shadow: var(--ui-shadow-left-s);
+	clip-path: inset(0 0 0 var(--ui-space-inline-sm-neg));
+}
+
+.ui-data-grid__edge-shadow.--header {
+	top: calc(var(--ui-data-grid-header-height, 0px) - var(--ui-border-width-thin));
+	right: 0;
+	left: 0;
+	height: var(--ui-border-width-thin);
+	box-shadow: var(--ui-shadow-bottom-xs);
+	clip-path: inset(0 0 var(--ui-space-stack-sm-neg) 0);
+}
+
+/* The shadow of a header that follows the window: it goes down with the header and shows up
+   over the first px of the way, so a header in its own place has none. */
+.ui-data-grid__edge-shadow.--follow {
+	--ui-data-grid-pin-shadow-way: var(--ui-space-stack-xs);
+
+	opacity: var(--ui-opacity-none);
+}
+
+/* The slot of the bulk panel opens under the rows as the panel comes out (lib/panel-motion), and the footer
+   goes over the panel: it uncovers the panel as the slot opens, with nothing left between the panel and the rows. */
+.ui-data-grid__panel-slot {
+	flex: none;
+}
+
+.ui-data-grid__action-panel {
+	position: relative;
+	z-index: 5;
+}
+
+.ui-data-grid > .ui-data-grid-footer {
+	position: relative;
+	z-index: 6;
+}
+
+/* The bulk panel over the header covers the titles of the columns, the checkbox of the page left out:
+   it follows the window with the header. It comes in over the titles, which are hidden once it is in whole,
+   out of the reach of the keyboard; the checkbox takes the plate of the panel as the panel comes. */
+.ui-data-grid__top-panel {
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: var(--ui-data-grid-top-panel-left, 0px);
+	z-index: 5;
+	height: var(--ui-data-grid-header-height, 0px);
+}
+
+.ui-data-grid.--header-covered .ui-data-grid-table > thead .ui-data-grid-table__header-cell:not(.--checkbox) {
+	visibility: hidden;
+}
+
+/* The plate comes as a layer of its own: a transition of the background of the cell itself kept Chrome from
+   painting the header row under it while a column was dragged, and the page showed through the cell. */
+.ui-data-grid-table > thead .ui-data-grid-table__header-cell.--checkbox::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: var(--ui-color-bg-content-primary);
+	opacity: var(--ui-opacity-none);
+	transition: opacity 150ms ease;
+	pointer-events: none;
+}
+
+.ui-data-grid.--top-panel-shown .ui-data-grid-table > thead .ui-data-grid-table__header-cell.--checkbox::before {
+	opacity: var(--ui-opacity-full);
+}
+
+.ui-data-grid-top-panel-enter-active,
+.ui-data-grid-top-panel-leave-active {
+	transition: opacity 150ms ease;
+}
+
+.ui-data-grid-top-panel-enter-from,
+.ui-data-grid-top-panel-leave-to {
+	opacity: var(--ui-opacity-none);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-data-grid-top-panel-enter-active,
+	.ui-data-grid-top-panel-leave-active,
+	.ui-data-grid-table > thead .ui-data-grid-table__header-cell.--checkbox::before {
+		transition: none;
+	}
+}
+
+/* A grid laid out by its content keeps its header, its panel and its ears in the window while the
+   page scrolls: WindowPin moves them by translate, which the slide of the panel and of an ear leave
+   to transform. Under the scroll of the document the scroll drives them. */
+.ui-data-grid.--pin-timeline .ui-data-grid-table > thead,
+.ui-data-grid.--pin-script .ui-data-grid-table > thead {
+	position: relative;
+	z-index: 3;
+}
+
+/* The script writes the shifts on the parts it moves (lib/window-pin) on every frame of a scroll: not inherited,
+   they restyle those parts alone, not the cells of the header under them. */
+@property --ui-data-grid-pin-header {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --ui-data-grid-pin-panel {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --ui-data-grid-pin-ear {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --ui-data-grid-pin-header-shadow {
+	syntax: '<number>';
+	inherits: false;
+	initial-value: 0;
+}
+
+.ui-data-grid.--pin-script .ui-data-grid-table > thead {
+	translate: 0 var(--ui-data-grid-pin-header, 0px);
+}
+
+.ui-data-grid.--pin-script .ui-data-grid__header-plate,
+.ui-data-grid.--pin-script .ui-data-grid__top-panel {
+	translate: 0 var(--ui-data-grid-pin-header, 0px);
+}
+
+.ui-data-grid.--pin-script .ui-data-grid__edge-shadow.--follow {
+	translate: 0 var(--ui-data-grid-pin-header, 0px);
+	opacity: var(--ui-data-grid-pin-header-shadow, var(--ui-opacity-none));
+}
+
+.ui-data-grid.--pin-script .ui-data-grid__action-panel {
+	translate: 0 var(--ui-data-grid-pin-panel, 0px);
+}
+
+.ui-data-grid.--pin-script .ui-data-grid-scroll-ear.--follow-window .ui-data-grid-scroll-ear__tab {
+	translate: 0 var(--ui-data-grid-pin-ear, 0px);
+}
+
+.ui-data-grid.--pin-timeline .ui-data-grid-table > thead {
+	animation: ui-data-grid-pin-header linear both;
+	animation-timeline: scroll(root block);
+	animation-range: var(--ui-data-grid-pin-header-start) var(--ui-data-grid-pin-header-end);
+}
+
+.ui-data-grid.--pin-timeline .ui-data-grid__header-plate,
+.ui-data-grid.--pin-timeline .ui-data-grid__top-panel {
+	animation: ui-data-grid-pin-header linear both;
+	animation-timeline: scroll(root block);
+	animation-range: var(--ui-data-grid-pin-header-start) var(--ui-data-grid-pin-header-end);
+}
+
+.ui-data-grid.--pin-timeline .ui-data-grid__edge-shadow.--follow {
+	animation: ui-data-grid-pin-header linear both, ui-data-grid-pin-shadow linear both;
+	animation-timeline: scroll(root block), scroll(root block);
+	animation-range:
+		var(--ui-data-grid-pin-header-start) var(--ui-data-grid-pin-header-end),
+		var(--ui-data-grid-pin-header-start) calc(var(--ui-data-grid-pin-header-start) + var(--ui-data-grid-pin-shadow-way));
+}
+
+.ui-data-grid.--pin-timeline .ui-data-grid__action-panel {
+	animation: ui-data-grid-pin-panel linear both;
+	animation-timeline: scroll(root block);
+	animation-range: var(--ui-data-grid-pin-panel-start) var(--ui-data-grid-pin-panel-end);
+}
+
+.ui-data-grid.--pin-timeline .ui-data-grid-scroll-ear.--follow-window .ui-data-grid-scroll-ear__tab {
+	animation: ui-data-grid-pin-ear linear both;
+	animation-timeline: scroll(root block);
+	animation-range: var(--ui-data-grid-pin-ear-start) var(--ui-data-grid-pin-ear-end);
+}
+
+@keyframes ui-data-grid-pin-header {
+	from { translate: 0 var(--ui-data-grid-pin-header-from); }
+	to { translate: 0 var(--ui-data-grid-pin-header-to); }
+}
+
+@keyframes ui-data-grid-pin-shadow {
+	from { opacity: var(--ui-opacity-none); }
+	to { opacity: var(--ui-opacity-full); }
+}
+
+@keyframes ui-data-grid-pin-panel {
+	from { translate: 0 var(--ui-data-grid-pin-panel-from); }
+	to { translate: 0 var(--ui-data-grid-pin-panel-to); }
+}
+
+@keyframes ui-data-grid-pin-ear {
+	from { translate: 0 var(--ui-data-grid-pin-ear-from); }
+	to { translate: 0 var(--ui-data-grid-pin-ear-to); }
+}
+
+/* A person hovered waits for the profile balloon to load (lib/user-balloon). */
+.ui-data-grid.--balloon-pending [bx-tooltip-user-id] {
+	cursor: progress;
+}
+
+.ui-data-grid-action-panel {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-md2);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-top-s);
+	color: var(--ui-color-base-1);
+}
+
+.ui-data-grid-action-panel__summary {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+/* Parts the count of the selection from the actions on it. */
+.ui-data-grid-action-panel__divider {
+	width: var(--ui-border-width-thin);
+	height: var(--ui-size-lg);
+	margin: 0 var(--ui-space-inline-2xs);
+	background: var(--ui-color-divider-default);
+}
+
+.ui-data-grid-action-panel__actions {
+	display: flex;
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-md);
+	min-width: 0;
+}
+
+.ui-data-grid-action-panel__count,
+.ui-data-grid-action-panel__select-all,
+.ui-data-grid-action-panel__action {
+	display: inline-flex;
+}
+
+.ui-data-grid-action-panel__progress {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	min-width: 0;
+}
+
+.ui-data-grid-action-panel__bar {
+	display: flex;
+	flex: 0 1 200px;
+	min-width: 80px;
+}
+
+/* Over the titles of the columns the panel is as high as they are and keeps its actions in one line: those
+   it does not hold go to the menu «More», and what is left too long is cut off at the edge of the grid. */
+.ui-data-grid-action-panel.--top {
+	height: 100%;
+	padding-block: 0;
+	border-top: none;
+	border-bottom: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	box-shadow: none;
+	overflow: hidden;
+}
+
+.ui-data-grid-action-panel.--top .ui-data-grid-action-panel__actions {
+	flex-wrap: nowrap;
+}
+
+.ui-data-grid-action-panel.--top .ui-data-grid-action-panel__action {
+	flex: none;
+}
+
+/* Why the actions locked by the host wait. The status stays in the panel, empty while they are free: the screen
+   reader hears the text that comes into it. */
+.ui-data-grid-action-panel__lock {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+	color: var(--ui-color-base-3);
+}
+
+.ui-data-grid-action-panel__lock-icon {
+	flex: none;
+}
+
+.ui-data-grid-action-panel__lock-text {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.ui-data-grid-empty-state {
+	position: sticky;
+	left: 0;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-xs);
+	width: var(--ui-data-grid-viewport-width, 100%);
+	padding: var(--ui-space-inset-6xl) var(--ui-space-inset-md);
+	color: var(--ui-color-base-1);
+	text-align: center;
+}
+
+.ui-data-grid-empty-state__description {
+	max-width: 420px;
+	margin: 0;
+	color: var(--ui-color-base-2);
+}
+
+.ui-data-grid-empty-state__action {
+	display: inline-flex;
+	margin-top: var(--ui-space-stack-xs);
+}
+
+/* The component of the host lays itself out: the block only keeps it in sight under a table scrolled sideways. */
+.ui-data-grid-empty-state.--custom {
+	gap: 0;
+	padding: 0;
+}
+
+/* As high as the header with its line; the first label stands where the text of the cells does. */
+.ui-data-grid-footer {
+	--ui-data-grid-footer-height: calc(var(--ui-size-5xl) + var(--ui-size-2xs));
+	--ui-data-grid-footer-padding-left: var(--ui-table-inner-padding-lr);
+	/* An icon button keeps air around its icon: the last arrow ends about as far from the edge as the first label. */
+	--ui-data-grid-footer-padding-right: var(--ui-space-inset-xs);
+
+	container-type: inline-size;
+	box-sizing: content-box;
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-xl);
+	height: var(--ui-data-grid-footer-height);
+	padding: 0 var(--ui-data-grid-footer-padding-right) 0 var(--ui-data-grid-footer-padding-left);
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.ui-data-grid-footer.--density-m {
+	--ui-data-grid-footer-height: var(--ui-size-4xl);
+	--ui-data-grid-footer-padding-left: var(--ui-table-inner-padding-lr-m);
+	--ui-data-grid-footer-padding-right: var(--ui-space-inset-2xs);
+}
+
+.ui-data-grid-footer__pages {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	margin-inline-start: auto;
+}
+
+/* A label and the field of its value. */
+.ui-data-grid-footer__part {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	white-space: nowrap;
+}
+
+.ui-data-grid-footer__part.--range {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+/* The page size is the quiet part of the strip: a label and a plain value next to the rows shown. */
+.ui-data-grid-footer__part.--page-size {
+	gap: var(--ui-space-inline-none);
+	margin-inline-end: auto;
+}
+
+.ui-data-grid-footer__control {
+	display: inline-flex;
+}
+
+/* Deviation from the design system, agreed with the design: ui.buttons has no field of an s value.
+   The page size and its chevron stand on the line of the labels, in their quiet colour, with the chevron of an
+   xs button. */
+.ui-data-grid-footer__control .ui-btn.--air.ui-btn-dropdown {
+	--ui-btn-color: var(--ui-color-base-3);
+	--ui-btn-color-chevron: var(--ui-color-base-3);
+	--ui-btn-dropdown-icon-size: var(--ui-size-sm);
+	--ui-btn-title-comensation: var(--ui-size-none);
+}
+
+/* End of the deviation. */
+
+/* The rows shown of a grouped list open the list of the groups: a value of the look of the page size, its text
+   where the text of the cells starts, the air of the button out to the left. */
+.ui-data-grid-footer__control.--groups .ui-btn.--air {
+	margin-inline-start: calc(-1 * var(--ui-btn-padding-left));
+}
+
+/* The picture of a group in the list of the groups: round, filled by the image. */
+.ui-data-grid-footer__group-image {
+	display: block;
+	flex: none;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	overflow: hidden;
+	border-radius: var(--ui-border-radius-circle);
+}
+
+.ui-data-grid-footer .ui-data-grid-footer__label {
+	color: var(--ui-color-base-3);
+}
+
+/* Deviation from the design system, by the design of the footer: ui.buttons has no button of a bare number. The
+   pages and the steps are plain, with no plate: the numbers and the arrows in the primary blue, a step that
+   leads nowhere in a quiet grey; the current page is a field of the height of the numbers. */
+.ui-data-grid-footer__page-number,
+.ui-data-grid-footer__step {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	height: var(--ui-size-2xl);
+	margin: 0;
+	padding: 0 var(--ui-space-inline-2xs2);
+	border: 0;
+	border-radius: var(--ui-border-radius-xs);
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+
+.ui-data-grid-footer__step {
+	padding: 0 var(--ui-space-inline-3xs);
+}
+
+.ui-data-grid-footer__page-number:hover {
+	color: var(--ui-color-accent-main-primary-alt);
+	text-decoration: underline;
+}
+
+.ui-data-grid-footer__step:hover:not(:disabled) {
+	color: var(--ui-color-accent-main-primary-alt);
+}
+
+.ui-data-grid-footer__step:disabled {
+	color: var(--ui-color-base-5);
+	cursor: default;
+}
+
+.ui-data-grid-footer__page-number:focus-visible,
+.ui-data-grid-footer__step:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: 0;
+}
+
+/* The pages on a side of the current one stand in slots as wide as the last page, and the side keeps the room of
+   the most slots it may hold (the count comes from the footer): the side before ends at the field, the side after
+   starts at it, and the field stands still while paging. */
+.ui-data-grid-footer__side {
+	--ui-data-grid-footer-slot: calc(var(--ui-data-grid-footer-page-chars, 1) * 1ch + 2 * var(--ui-space-inline-2xs2));
+
+	display: grid;
+	grid-auto-columns: var(--ui-data-grid-footer-slot);
+	grid-auto-flow: column;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	width: calc(
+		var(--ui-data-grid-footer-side-slots, 3) * var(--ui-data-grid-footer-slot)
+		+ (var(--ui-data-grid-footer-side-slots, 3) - 1) * var(--ui-space-inline-3xs)
+	);
+	font-size: var(--ui-font-size-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.ui-data-grid-footer__side.--before {
+	justify-content: end;
+}
+
+.ui-data-grid-footer__side.--after {
+	justify-content: start;
+}
+
+.ui-data-grid-footer .ui-data-grid-footer__gap {
+	color: var(--ui-color-base-3);
+	text-align: center;
+}
+
+/* The current page: a field of the height of the numbers, as wide as the longest number it may take (the
+   count of its characters comes from the footer); its number typed over goes on Enter. */
+.ui-data-grid-footer__page-field {
+	box-sizing: border-box;
+	width: calc(
+		var(--ui-data-grid-footer-field-chars, 2) * 1ch
+		+ 2 * (var(--ui-space-inline-2xs2) + var(--ui-border-width-medium))
+	);
+	min-width: var(--ui-size-3xl);
+	height: var(--ui-size-2xl);
+	margin: 0 var(--ui-space-inline-3xs);
+	padding: 0 var(--ui-space-inline-2xs2);
+	border: var(--ui-border-width-medium) solid var(--ui-color-base-6);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	font-weight: var(--ui-font-weight-medium);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+	outline: none;
+	transition: border-color 150ms ease;
+}
+
+.ui-data-grid-footer__page-field:hover {
+	border-color: var(--ui-color-base-5);
+}
+
+.ui-data-grid-footer__page-field:focus {
+	border-color: var(--ui-color-design-outline-stroke-alt2);
+}
+
+/* End of the deviation. */
+
+.ui-data-grid-footer .ui-data-grid-footer__range {
+	overflow: hidden;
+	color: var(--ui-color-base-2);
+	text-overflow: ellipsis;
+}
+
+/* A narrow grid keeps what moves through the pages and gives up the rows shown first. */
+@container (max-width: 560px) {
+	.ui-data-grid-footer.--paged .ui-data-grid-footer__range {
+		display: none;
+	}
+}
+
+/* Then the numbers around the current page: the field and the steps still go anywhere. */
+@container (max-width: 440px) {
+	.ui-data-grid-footer__side {
+		display: none;
+	}
+}
+
+/* Then the label of the page size: the field still names it to a screen reader. */
+@container (max-width: 400px) {
+	.ui-data-grid-footer .ui-data-grid-footer__label.--page-size {
+		display: none;
+	}
+}
+
+.ui-data-grid-table {
+	--ui-data-grid-cell-padding-tb: var(--ui-table-cell-l-padding-tb);
+	--ui-data-grid-cell-padding-lr: var(--ui-table-inner-padding-lr);
+	--ui-data-grid-cell-padding-tb-special: var(--ui-table-cell-l-padding-tb-special);
+	--ui-data-grid-header-padding-tb: var(--ui-table-cell-title-l-padding-tb);
+	/* The header row is 44 and its line: taller than its paddings and a line of the title give. */
+	--ui-data-grid-header-cell-height: calc(var(--ui-size-5xl) + var(--ui-size-2xs) + var(--ui-border-width-thin));
+	/* The line of TextSm: ui.system.typography keeps --ui-text-sm-line-height on .ui-text only. */
+	--ui-data-grid-text-line-height: 19px;
+	/* A name of three lines: two lines of text and the note, a chip s, with the gaps between them. Every row
+	   keeps it, with a note or not, and so do its editor and its placeholder (title-cell.css). */
+	--ui-data-grid-title-three-lines-height: calc(
+		2 * var(--ui-data-grid-text-line-height) + var(--ui-size-xl) + 2 * var(--ui-space-stack-3xs)
+	);
+	/* The field of an editor stands inside the paddings of its cell, as high as ui.system.input m in both
+	   densities; the paddings shrink by its overhang over a line of text, so the row keeps its height. */
+	--ui-data-grid-editor-height: calc(var(--ui-size-3xl) + var(--ui-size-3xs));
+	--ui-data-grid-editor-padding-tb: calc(
+		var(--ui-data-grid-cell-padding-tb) - (var(--ui-data-grid-editor-height) - var(--ui-data-grid-text-line-height)) / 2
+	);
+
+	table-layout: fixed;
+	border-collapse: separate;
+	border-spacing: 0;
+}
+
+.ui-data-grid-table.--density-m {
+	--ui-data-grid-cell-padding-tb: var(--ui-table-cell-m-padding-tb);
+	--ui-data-grid-cell-padding-lr: var(--ui-table-inner-padding-lr-m);
+	--ui-data-grid-cell-padding-tb-special: var(--ui-table-cell-m-padding-tb-special);
+	--ui-data-grid-header-padding-tb: var(--ui-table-cell-title-m-padding-tb);
+	--ui-data-grid-header-cell-height: auto;
+}
+
+/* Rows paint their cells through two variables, so a sticky cell stays opaque
+   while the hover veil is laid over whatever background the row has. */
+.ui-data-grid-table__row {
+	--ui-data-grid-row-background: var(--ui-color-bg-content-primary);
+	--ui-data-grid-row-overlay: transparent;
+}
+
+.ui-data-grid-table__cell {
+	box-sizing: border-box;
+	padding: var(--ui-data-grid-cell-padding-tb) var(--ui-data-grid-cell-padding-lr);
+	border-bottom: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	background:
+		linear-gradient(var(--ui-data-grid-row-overlay), var(--ui-data-grid-row-overlay)),
+		var(--ui-data-grid-row-background);
+	vertical-align: middle;
+}
+
+/* Room at the edge of a cell for the tools that stay on screen, a square button s each: they stand sm from
+   the edge, and the value keeps xs2 from them whatever the side padding of the density. A column aligned to
+   the right keeps the room in every cell, its header and its placeholders (body-row.ts). */
+.ui-data-grid-table__cell {
+	--ui-data-grid-tool-width: var(--ui-size-2xl);
+	--ui-data-grid-tools-space: calc(
+		var(--ui-space-inline-sm)
+		+ var(--ui-data-grid-tools, 1) * (var(--ui-data-grid-tool-width) + var(--ui-space-inline-3xs)) - var(--ui-space-inline-3xs)
+		+ var(--ui-space-inline-xs2)
+	);
+}
+
+.ui-data-grid-table__cell.--with-tools {
+	padding-right: var(--ui-data-grid-tools-space);
+}
+
+.ui-data-grid-table__cell.--special {
+	padding-top: var(--ui-data-grid-cell-padding-tb-special);
+	padding-bottom: var(--ui-data-grid-cell-padding-tb-special);
+}
+
+/* Every extra line of a cell comes out of its padding, so two lines of text keep the
+   height a row of one line has; a third one grows the row. The padding goes down to that of a
+   compact header for two lines and to xs for three and more, which need more air around them. */
+.ui-data-grid-table__cell.--multiline {
+	--ui-data-grid-cell-padding-tb-least: calc(
+		var(--ui-table-cell-title-m-padding-tb)
+		+ (var(--ui-space-stack-xs) - var(--ui-table-cell-title-m-padding-tb)) * clamp(0, var(--ui-data-grid-lines, 2) - 2, 1)
+	);
+	--ui-data-grid-cell-padding-tb-multiline: max(
+		var(--ui-data-grid-cell-padding-tb-least),
+		calc(var(--ui-data-grid-cell-padding-tb) - (var(--ui-data-grid-lines, 2) - 1) * var(--ui-data-grid-text-line-height) / 2)
+	);
+
+	padding-top: var(--ui-data-grid-cell-padding-tb-multiline);
+	padding-bottom: var(--ui-data-grid-cell-padding-tb-multiline);
+}
+
+/* The header is a translucent plate: the page in its own place and the rows going under
+   a pinned header show through it, blurred by one layer under the whole header (app.css). */
+.ui-data-grid-table > thead > .ui-data-grid-table__row {
+	--ui-data-grid-row-background: var(--ui-color-bg-vibrant-default);
+}
+
+.ui-data-grid-table__header-cell {
+	position: relative;
+	height: var(--ui-data-grid-header-cell-height);
+	padding-top: var(--ui-data-grid-header-padding-tb);
+	padding-bottom: var(--ui-data-grid-header-padding-tb);
+	font-weight: var(--ui-font-weight-normal);
+}
+
+.ui-data-grid-table.--sticky-header .ui-data-grid-table__header-cell {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+}
+
+/* The cells standing over the scrolled ones blur them by themselves: the layer under the header
+   lies below all of its cells. */
+.ui-data-grid-table__header-cell:is(.--service, .--pinned) {
+	-webkit-backdrop-filter: var(--ui-bg-blur-default);
+	        backdrop-filter: var(--ui-bg-blur-default);
+}
+
+/* The header of the compact density is as high as its buttons, which leaves no room around them for their
+   focus ring: it goes inside them, as the design system draws it where there is no room. */
+.ui-data-grid-table.--density-m .ui-data-grid-table__header-cell .ui-btn:focus {
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+/* What the columns leave of the width of the grid goes to a cell of the header alone, so the
+   plate reaches the edge; the rows end with their columns. */
+.ui-data-grid-table__header-cell.--filler {
+	padding: 0;
+}
+
+/* Service cells hold controls taller than a line of text; without vertical padding
+   they never raise the row above the height the data cells give it. */
+.ui-data-grid-table__cell.--service {
+	position: sticky;
+	z-index: 1;
+	padding: 0;
+	text-align: center;
+}
+
+.ui-data-grid-table__cell.--service.--drag {
+	left: 0;
+}
+
+.ui-data-grid-table__cell.--service.--checkbox {
+	left: var(--ui-data-grid-drag-column-width, 0px);
+}
+
+.ui-data-grid-table__cell.--service.--actions {
+	left: calc(var(--ui-data-grid-drag-column-width, 0px) + var(--ui-data-grid-checkbox-column-width));
+}
+
+.ui-data-grid-table__cell.--pinned {
+	position: sticky;
+	left: var(--ui-data-grid-sticky-offset);
+	z-index: 1;
+}
+
+.ui-data-grid-table .ui-data-grid-table__header-cell.--service,
+.ui-data-grid-table .ui-data-grid-table__header-cell.--pinned {
+	z-index: 3;
+}
+
+/* A column dragged by its title (lib/column-drag): the cells of its part go by the shift the drag gives each
+   column, the taken one straight to the place it lands in, the others aside as in the old grid; the cells of a
+   column the drag has not moved keep no transform. The taken one is marked by --ui-data-grid-column-taken: 1,
+   which gives its pale blue tint its size, over the tint of any state of a row or a cell and through the full
+   height; its values stay as they are, its title wears the plate of a hovered one without the line
+   (header-cell.css): the copy of its title goes with the pointer. The others get none. */
+.ui-data-grid-table.--column-dragging .ui-data-grid-table__cell[data-column-id] {
+	transform: var(--ui-data-grid-column-move, none);
+	transition: transform 300ms;
+	background:
+		linear-gradient(var(--ui-color-accent-soft-blue-3), var(--ui-color-accent-soft-blue-3))
+		0 0 / calc(var(--ui-data-grid-column-taken, 0) * 100%) 100% no-repeat,
+		linear-gradient(var(--ui-data-grid-row-overlay), var(--ui-data-grid-row-overlay)),
+		var(--ui-data-grid-row-background);
+}
+
+/* The columns on their way leave no holes to the page: the rows paint the room between them by their own
+   background. The titles leave theirs to the row of the header, so the room and they have one; scrolled
+   sideways, the pinned ones and the service one keep theirs, as the titles under them would show through. */
+.ui-data-grid-table.--column-dragging .ui-data-grid-table__row {
+	background: var(--ui-data-grid-row-background);
+}
+
+.ui-data-grid-table.--column-dragging thead .ui-data-grid-table__cell[data-column-id]:not(.--pinned),
+.ui-data-grid__body:not(.--can-scroll-left) .ui-data-grid-table.--column-dragging
+	thead :is(.ui-data-grid-table__cell[data-column-id], .ui-data-grid-table__header-cell.--service) {
+	background: linear-gradient(var(--ui-data-grid-row-overlay), var(--ui-data-grid-row-overlay));
+}
+
+.ui-data-grid-table__spacer > td {
+	padding: 0;
+	border: 0;
+}
+
+/* The width of a value is measured without the room of the focus rings around it (grid-cell.css). */
+.ui-data-grid-table.--measuring {
+	--ui-data-grid-focus-room: 0px;
+}
+
+.ui-data-grid-table.--measuring [data-autofit] {
+	flex: none;
+	width: max-content;
+	max-width: none;
+}
+
+/*
+	The rows of a group the user has just expanded come in as a cascade, a step later each (the store gives a row its
+	step as it is created: getCascadeStep): the rows of values, the note under a row and the button that brings the
+	rest of a group. The row fades in as a whole, so that a pinned or a service cell does not let through a cell
+	scrolled under it; its cells come down to their place, not the row itself: the window of the rows measures the
+	box of the row and would take a moved one for a scroll. The first frame holds through the delay (backwards), so
+	a row waiting for its step is not seen in its place.
+*/
+.ui-data-grid-table__row.--cascade {
+	--ui-data-grid-cascade-delay: calc(var(--ui-data-grid-cascade-step, 0) * 25ms);
+
+	animation: ui-data-grid-row-cascade-fade 180ms ease var(--ui-data-grid-cascade-delay) backwards;
+}
+
+.ui-data-grid-table__row.--cascade > td {
+	animation:
+		ui-data-grid-row-cascade-shift 220ms cubic-bezier(0, 0, 0, 1) var(--ui-data-grid-cascade-delay) backwards;
+}
+
+@keyframes ui-data-grid-row-cascade-fade {
+	from {
+		opacity: var(--ui-opacity-none);
+	}
+}
+
+@keyframes ui-data-grid-row-cascade-shift {
+	from {
+		transform: translateY(calc(-1 * var(--ui-space-stack-2xs)));
+	}
+}
+
+/* No cascade with reduced motion: the rows are there at once. The class of a row stays then, with no animation to
+   end it, and does nothing. */
+@media (prefers-reduced-motion: reduce) {
+	.ui-data-grid-table__row.--cascade,
+	.ui-data-grid-table__row.--cascade > td {
+		animation: none;
+	}
+}
+
+.ui-data-grid-body-row {
+	cursor: default;
+}
+
+/* A background, not a veil: the token is opaque, and a veil of it would hide the tint of a cell. */
+.ui-data-grid-body-row:hover {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-3);
+}
+
+/* The links of the values show the focus ring of the design system, as the buttons of the grid do: the ring a
+   browser draws by itself is as wide as it likes, in Safari wider than the room a value keeps for a ring. */
+.ui-data-grid-body-row a[href]:not(.ui-btn):focus-visible {
+	border-radius: var(--ui-border-radius-3xs);
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* A row is a stop of the keyboard when it has no checkbox (BodyRow.tabIndex). Its ring lies inside its
+   edges and is drawn by its cells, each on its own background: an outline of the row would go under the
+   cells that are positioned, the pinned ones and those showing their tools. The line under the row takes
+   the colour of the ring and makes a part of its lower edge. */
+.ui-data-grid-body-row:focus-visible {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-3);
+
+	outline: none;
+}
+
+.ui-data-grid-body-row:focus-visible > td {
+	--ui-data-grid-ring-color: var(--ui-color-accent-main-primary);
+
+	border-bottom-color: var(--ui-data-grid-ring-color);
+	box-shadow:
+		inset 0 var(--ui-border-width-thick) 0 var(--ui-data-grid-ring-color),
+		inset 0 calc(var(--ui-border-width-thin) - var(--ui-border-width-thick)) 0 var(--ui-data-grid-ring-color),
+		inset var(--ui-data-grid-ring-start, 0px) 0 0 var(--ui-data-grid-ring-color),
+		inset calc(-1 * var(--ui-data-grid-ring-end, 0px)) 0 0 var(--ui-data-grid-ring-color);
+}
+
+.ui-data-grid-body-row:focus-visible > td:first-child {
+	--ui-data-grid-ring-start: var(--ui-border-width-thick);
+}
+
+.ui-data-grid-body-row:focus-visible > td:last-child {
+	--ui-data-grid-ring-end: var(--ui-border-width-thick);
+}
+
+.ui-data-grid-body-row.--selected {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-3);
+}
+
+/* A cell whose value the page filter narrows the list by, and a cell in the editor, are tinted. */
+.ui-data-grid-table__cell.--filtered {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-3);
+}
+
+.ui-data-grid-table__cell.--editing {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-green-3);
+}
+
+/* What is blue already turns the next step of blue when hovered: the grey veil over it looked dull.
+   The green of the editor keeps the veil. */
+.ui-data-grid-body-row.--selected:hover,
+.ui-data-grid-body-row:hover > .ui-data-grid-table__cell.--filtered {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-2);
+}
+
+.ui-data-grid-body-row:hover > .ui-data-grid-table__cell.--editing {
+	--ui-data-grid-row-overlay: var(--ui-color-bg-state-hover-default);
+}
+
+.ui-data-grid-body-row.--highlighted > td {
+	animation: ui-data-grid-body-row-highlight 2400ms ease-out;
+}
+
+@keyframes ui-data-grid-body-row-highlight {
+	from {
+		box-shadow: inset 0 0 0 100vmax var(--ui-color-accent-soft-blue-2);
+	}
+
+	to {
+		box-shadow: inset 0 0 0 100vmax transparent;
+	}
+}
+
+/* A row added to a group just expanded flashes as it comes in its cascade (grid-table.css): one animation of the
+   cells would put out the other. */
+.ui-data-grid-body-row.--highlighted.--cascade > td {
+	animation:
+		ui-data-grid-body-row-highlight 2400ms ease-out,
+		ui-data-grid-row-cascade-shift 220ms cubic-bezier(0, 0, 0, 1) var(--ui-data-grid-cascade-delay) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-data-grid-body-row.--highlighted.--cascade > td {
+		animation: ui-data-grid-body-row-highlight 2400ms ease-out;
+	}
+}
+
+/* Positioned only while its tools are on screen: a positioned cell is a paint layer of its own. */
+.ui-data-grid-table__cell.--tools-shown {
+	position: relative;
+}
+
+.ui-data-grid-table__cell.--tools-shown.--pinned {
+	position: sticky;
+}
+
+/* The tools stand in the middle of the cell, in a cell of several lines as well. */
+.ui-data-grid-body-row__tools {
+	--ui-data-grid-tools-fade: var(--ui-space-inline-md);
+
+	position: absolute;
+	top: 50%;
+	right: var(--ui-space-inline-sm);
+	display: flex;
+	gap: var(--ui-space-inline-3xs);
+	padding-left: var(--ui-data-grid-tools-fade);
+	transform: translateY(-50%);
+}
+
+/* Over the value the tools lie on the background of the row, the hover veil included, and the value fades
+   out under them instead of being cut off. A cell shows them while hovered, while the keyboard is in it
+   or while one of them waits. The background and its fade are a layer under the buttons: a mask on the tools
+   would cut the focus rings of the buttons to its box. */
+.ui-data-grid-body-row__tools::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+}
+
+.ui-data-grid-table__cell:is(:hover, .--keyboard) > .ui-data-grid-body-row__tools::before,
+.ui-data-grid-body-row__tools:is(:focus-within, .--pending)::before {
+	background:
+		linear-gradient(var(--ui-data-grid-row-overlay), var(--ui-data-grid-row-overlay)),
+		var(--ui-data-grid-row-background);
+	-webkit-mask-image: linear-gradient(to right, transparent, var(--ui-color-base-black-fixed) var(--ui-data-grid-tools-fade));
+	        mask-image: linear-gradient(to right, transparent, var(--ui-color-base-black-fixed) var(--ui-data-grid-tools-fade));
+}
+
+/* A column aligned to the right keeps the room of all its tools: they cover nothing there and need
+   neither the background nor the fade, which would reach the end of the value. */
+.ui-data-grid-table__cell.--align-right > .ui-data-grid-body-row__tools {
+	padding-left: 0;
+}
+
+.ui-data-grid-table__cell.--align-right > .ui-data-grid-body-row__tools::before {
+	content: none;
+}
+
+/* A tool off screen is only transparent: it keeps its place and stays in the order of the focus,
+   which shows the tools of its cell as it comes to it. */
+.ui-data-grid-body-row__tool {
+	opacity: var(--ui-opacity-none);
+	pointer-events: none;
+}
+
+.ui-data-grid-table__cell:is(:hover, .--keyboard) .ui-data-grid-body-row__tool,
+.ui-data-grid-body-row__tools:focus-within .ui-data-grid-body-row__tool,
+.ui-data-grid-body-row__tool:is(.--active, .--always, .--pending) {
+	opacity: var(--ui-opacity-full);
+	pointer-events: auto;
+}
+
+/* The place of a tool that is off in the tail of the ones staying on screen. */
+.ui-data-grid-body-row__tool.--placeholder {
+	flex: none;
+	width: var(--ui-data-grid-tool-width);
+	height: var(--ui-data-grid-tool-width);
+}
+
+/* A tool keeps the blue icon of a tinted button and stands on the plate of the content: the tinted plate
+   was one more shade of the blue of a row under the cursor, selected or narrowed by its value. */
+.ui-data-grid-body-row__tool.ui-btn.--air.--style-tinted {
+	--ui-btn-background: var(--ui-color-bg-content-primary);
+}
+
+/* A tool with the focus stands over its neighbours: their plates would cover the side of its ring. */
+.ui-data-grid-body-row__tool:focus-visible {
+	position: relative;
+	z-index: 1;
+}
+
+/* With the tools of the cell shown, an action of the row that is on stands on the next step of blue: the
+   grey shade of a pressed button was grey on the blue of the row. Not ui-btn-active: that state keeps one
+   shade under the cursor, and the plate darkens further with the hover and the press of the button. */
+.ui-data-grid-table__cell:is(:hover, .--keyboard) .ui-data-grid-body-row__tool.--action.--active,
+.ui-data-grid-body-row__tools:focus-within .ui-data-grid-body-row__tool.--action.--active {
+	--ui-btn-background: var(--ui-color-accent-soft-blue-1);
+}
+
+/* The marks of a value that give way to the tools of a cell with actions of the row, such as an icon
+   badge of a name, take these: they keep their place and let the pointer through to the tools. */
+.ui-data-grid-table__cell.--actions-in-tools:is(:hover, .--keyboard) {
+	--ui-data-grid-yielding-opacity: var(--ui-opacity-none);
+	--ui-data-grid-yielding-pointer-events: none;
+}
+
+/* An empty cell offers its quick action in place of the value while the row is hovered, unless the
+   column wants it seen at all times. A block of its own: an inline box right in the cell would add
+   the line height of the cell to the row. Off screen it is only transparent, as a tool is, so the
+   keyboard reaches it. */
+.ui-data-grid-body-row__quick {
+	display: flex;
+	width: max-content;
+	max-width: 100%;
+	opacity: var(--ui-opacity-none);
+	pointer-events: none;
+}
+
+.ui-data-grid-table__cell.--align-right .ui-data-grid-body-row__quick {
+	margin-left: auto;
+}
+
+.ui-data-grid-body-row:hover .ui-data-grid-body-row__quick,
+.ui-data-grid-body-row__quick.--visible,
+.ui-data-grid-body-row__quick:focus-within {
+	opacity: var(--ui-opacity-full);
+	pointer-events: auto;
+}
+
+/* The paddings of a tall cell are made for a control of 24, a button xs; the button s of a quick action
+   seen at all times, and the buttons of a cell, are 4 taller and take 2 of each, so the row keeps its height. */
+.ui-data-grid-table__cell.--special.--quick-button {
+	padding-top: calc(var(--ui-data-grid-cell-padding-tb-special) - (var(--ui-size-2xl) - var(--ui-size-xl)) / 2);
+	padding-bottom: calc(var(--ui-data-grid-cell-padding-tb-special) - (var(--ui-size-2xl) - var(--ui-size-xl)) / 2);
+}
+
+/* The value and its counter stand in one line kept to the middle of a taller cell, while the counter
+   keeps to the first line of the value: the items of a grid of one row stand at its top. */
+.ui-data-grid-body-row__content {
+	display: grid;
+	grid-auto-flow: column;
+	align-content: center;
+	align-items: start;
+	justify-content: start;
+	column-gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+/* A box of a line of text with the counter in its middle. The counter has a z-index of its own:
+   kept inside, it never rises above the pinned columns. */
+.ui-data-grid-body-row__counter {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--ui-data-grid-text-line-height);
+	isolation: isolate;
+}
+
+/* The cell being edited rises over its neighbours, so that an editor wider than the cell covers them. */
+.ui-data-grid-table__cell.--editing {
+	position: relative;
+	z-index: 3;
+}
+
+.ui-data-grid-table__cell.--editing.--pinned {
+	position: sticky;
+}
+
+/* A field stands inside the paddings of its cell; they give it the room it takes over a line of text,
+   so the row keeps its height. A column aligned to the right gives the field the room of its tools:
+   there are none while the cell is edited. */
+.ui-data-grid-table .ui-data-grid-table__cell.--editing-field {
+	padding-top: var(--ui-data-grid-editor-padding-tb);
+	padding-right: var(--ui-data-grid-cell-padding-lr);
+	padding-bottom: var(--ui-data-grid-editor-padding-tb);
+}
+
+/*
+	The first column of the values of a tree: each level moves the value a step to the right, and a row with
+	children has its arrow in the step before its value. A value that draws the arrow by its first line, a name,
+	keeps it there, the line in the middle of the row or at its top; elsewhere it is in the middle of the cell.
+*/
+.ui-data-grid-table__cell.--tree {
+	--ui-data-grid-tree-step: 24px;
+
+	padding-inline-start: calc(
+		var(--ui-data-grid-cell-padding-lr) + (var(--ui-data-grid-tree-level, 0) + 1) * var(--ui-data-grid-tree-step)
+	);
+}
+
+.ui-data-grid-table__cell.--tree:not(.--pinned) {
+	position: relative;
+}
+
+.ui-data-grid-body-row__expander {
+	position: absolute;
+	inset-inline-start: calc(
+		var(--ui-data-grid-cell-padding-lr) + var(--ui-data-grid-tree-level, 0) * var(--ui-data-grid-tree-step) - 2px
+	);
+	top: calc(50% - var(--ui-size-lg) / 2);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-lg);
+	height: var(--ui-size-lg);
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	cursor: pointer;
+}
+
+/* In the first line of the value: its end is at the start of the value (title-cell.css), its start where the
+   arrow of the cell stands. */
+.ui-data-grid-body-row__expander.--in-value {
+	position: static;
+	flex: none;
+	margin-inline-end: calc(var(--ui-data-grid-tree-step) + 2px - var(--ui-size-lg));
+}
+
+/* The value cuts what goes over its edges: it takes in the step of the arrow, and the ring of its focus. */
+.ui-data-grid-table:not(.--measuring) .ui-data-grid-table__cell.--expander-in-value :is(
+	> .ui-data-grid-cell,
+	> .ui-data-grid-body-row__content > .ui-data-grid-cell
+) {
+	--ui-data-grid-expander-room: calc(var(--ui-data-grid-tree-step) + 2px + var(--ui-border-width-thick));
+
+	margin-inline-start: calc(-1 * (var(--ui-data-grid-focus-room) + var(--ui-data-grid-expander-room)));
+	padding-inline-start: calc(var(--ui-data-grid-focus-room) + var(--ui-data-grid-expander-room));
+}
+
+/* Blue, as the row under it: a grey veil on the blue of a hovered row looked dull. */
+.ui-data-grid-body-row__expander:hover {
+	background: var(--ui-color-accent-soft-blue-2);
+}
+
+.ui-data-grid-body-row__expander:focus-visible {
+	outline: var(--ui-border-width-thick) solid var(--ui-color-focus-outline);
+}
+
+.ui-data-grid-body-row__expander .ui-icon-set {
+	--ui-icon-set__icon-size: var(--ui-size-md);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+
+	transform: rotate(-90deg);
+	transition: transform 150ms;
+}
+
+[dir="rtl"] .ui-data-grid-body-row__expander .ui-icon-set {
+	transform: rotate(90deg);
+}
+
+.ui-data-grid-body-row__expander[aria-expanded="true"] .ui-icon-set {
+	transform: none;
+}
+
+/* A row added since the rows were loaded keeps a mark at its edge: it stands on top of its list, not by the order. */
+.ui-data-grid-body-row.--added > .ui-data-grid-table__cell:first-child {
+	box-shadow: inset var(--ui-border-width-thick) 0 0 var(--ui-color-accent-main-primary);
+}
+
+/* A row asked for anew is quiet, as a cell being saved, till its answer comes. */
+.ui-data-grid-body-row.--refreshing .ui-data-grid-cell {
+	color: var(--ui-color-base-4);
+}
+
+/* A row switched off (GridRow.muted) fades its values, not its cells: a pinned cell keeps its opaque background.
+   The checkbox, the menu, the expander and the tools of the cells stay as they are: the row works as any other. */
+.ui-data-grid-body-row.--muted > .ui-data-grid-table__cell:not(.--service, .--editing, .--expander-in-value)
+	> :not(.ui-data-grid-body-row__tools, .ui-data-grid-body-row__quick, .ui-data-grid-body-row__expander) {
+	opacity: var(--ui-opacity-50);
+}
+
+/* The expander drawn by the first line of a name sits inside the value (TitleCell, slot lead), and the opacity of
+   a parent cannot be taken back by a child: the parts of the value around the expander fade one by one. */
+.ui-data-grid-body-row.--muted > .ui-data-grid-table__cell.--expander-in-value:not(.--service, .--editing) :is(
+	.ui-data-grid-body-row__content > :not(.ui-data-grid-body-row__value),
+	.ui-data-grid-title-cell > :not(.ui-data-grid-title-cell__main),
+	.ui-data-grid-title-cell__main > :not(.ui-data-grid-title-cell__lead)
+) {
+	opacity: var(--ui-opacity-50);
+}
+
+/* One the filter leaves out is quiet: the note under it says it goes with the next load. */
+.ui-data-grid-body-row.--outside > .ui-data-grid-table__cell:not(.--service) {
+	opacity: 0.55;
+}
+
+.ui-data-grid-cell-editor {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+/* A field stands inside the paddings of its cell, which give it its room (body-row.css). */
+.ui-data-grid-cell-editor__field {
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* The value under a popup editor keeps the whole width of the cell, as it has outside the editor:
+   shrunk to its content, a stage bar would narrow to the name of the stage. */
+.ui-data-grid-cell-editor > .ui-data-grid-cell {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* While the popup of the editor loads, the place of the pencil shows the wait of a button, over the end
+   of the value as the tools stand: on the background of the cell, the value fading out under it. */
+.ui-data-grid-cell-editor__loader {
+	--ui-data-grid-loader-fade: var(--ui-space-inline-md);
+
+	position: absolute;
+	top: 50%;
+	right: var(--ui-space-inline-sm);
+	display: flex;
+	padding-left: var(--ui-data-grid-loader-fade);
+	background:
+		linear-gradient(var(--ui-data-grid-row-overlay), var(--ui-data-grid-row-overlay)),
+		var(--ui-data-grid-row-background);
+	transform: translateY(-50%);
+	pointer-events: none;
+	-webkit-mask-image: linear-gradient(to right, transparent, var(--ui-color-base-black-fixed) var(--ui-data-grid-loader-fade));
+	        mask-image: linear-gradient(to right, transparent, var(--ui-color-base-black-fixed) var(--ui-data-grid-loader-fade));
+}
+
+/* A text opens a box over its cell and the cells beside it; the place it leaves keeps the lines
+   of the cell, so the row keeps its height while the text is edited. */
+.ui-data-grid-cell-editor.--expanded {
+	display: block;
+	min-height: calc(var(--ui-data-grid-lines, 1) * var(--ui-data-grid-text-line-height));
+}
+
+/* A name of three lines has gaps between its lines, and so has its place. */
+.ui-data-grid-cell-editor.--expanded.--title-three-lines {
+	min-height: var(--ui-data-grid-title-three-lines-height);
+}
+
+/* The box opens in the middle of the row, as a field stands, wide enough to be read whole, and grows
+   down with its text: its top follows the height it opened with (cell-editor.ts). */
+.ui-data-grid-cell-editor.--expanded > .ui-data-grid-cell-editor__field {
+	position: absolute;
+	top: calc(50% - var(--ui-data-grid-editor-box-height, var(--ui-data-grid-editor-height)) / 2);
+	left: var(--ui-data-grid-cell-padding-lr);
+	z-index: 1;
+	width: max(calc(100% - 2 * var(--ui-data-grid-cell-padding-lr)), 320px);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-bottom-m);
+}
+
+.ui-data-grid-cell-editor.--expanded.--align-end > .ui-data-grid-cell-editor__field {
+	right: var(--ui-data-grid-cell-padding-lr);
+	left: auto;
+}
+
+/* The currency stands inside the field at its end and opens the menu of currencies. */
+.ui-data-grid-cell-editor__currency {
+	position: absolute;
+	top: 50%;
+	right: var(--ui-space-inline-2xs);
+	display: inline-flex;
+	transform: translateY(-50%);
+}
+
+.ui-data-grid-cell-editor.--money > .ui-data-grid-cell-editor__field {
+	--ui-data-grid-editor-value-padding-block: var(--ui-space-stack-3xs);
+	--ui-data-grid-editor-value-padding-end: max(
+		var(--ui-space-inline-3xs),
+		var(--ui-data-grid-editor-currency-width, 0px) + var(--ui-space-inline-2xs) + var(--ui-space-inline-3xs) - var(--ui-space-inline-sm)
+	);
+}
+
+/* The text of a box keeps 15 from the edge of the field above and below, as at its start: a transparent
+   border, not a padding, so a text scrolled past six lines is cut there. The end keeps what
+   ui.system.input gives a textarea. */
+.ui-data-grid-cell-editor.--expanded {
+	--ui-data-grid-editor-value-padding-block: var(--ui-space-stack-3xs);
+	--ui-data-grid-editor-value-edge: var(--ui-space-stack-sm);
+	--ui-data-grid-editor-value-padding-end: calc(var(--ui-space-inline-sm) - var(--ui-space-inline-2xs));
+}
+
+/* The one place the editor reaches into ui.system.input, which has neither an addon at the end of a field
+   nor the padding of a box: the amount stops short of the currency, the box drops the gap for a resize handle. */
+.ui-data-grid-cell-editor:is(.--money, .--expanded) .ui-system-input-value {
+	margin-bottom: 0;
+	padding-top: var(--ui-data-grid-editor-value-padding-block);
+	padding-right: var(--ui-data-grid-editor-value-padding-end);
+	padding-bottom: var(--ui-data-grid-editor-value-padding-block);
+	border-block: var(--ui-data-grid-editor-value-edge, 0px) solid transparent;
+}
+
+/* The value clips what goes past its cell. The focus ring of a link or a button in it goes past the box
+   of the control, so the clip keeps room for it: a padding of the ring, given back by a negative margin,
+   leaves the value where it stands. A clip rather than hidden: a value is no scroll container, so the
+   focus on a control it cuts does not scroll it aside. */
+.ui-data-grid-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	margin: calc(-1 * var(--ui-data-grid-focus-room));
+	padding: var(--ui-data-grid-focus-room);
+	overflow: clip;
+	color: var(--ui-color-base-2);
+}
+
+/* The colour fades only as a save starts and ends (GridCell.isFading): a transition kept at all times starts
+   on every cell whenever the colours change, as on a switch of the theme, and restyles them for its length. */
+.ui-data-grid-cell.--fading {
+	transition: color 150ms ease;
+}
+
+.ui-data-grid-cell.--right {
+	justify-content: flex-end;
+	font-variant-numeric: tabular-nums;
+}
+
+.ui-data-grid-cell.--center {
+	justify-content: center;
+}
+
+.ui-data-grid-cell.--saving {
+	color: var(--ui-color-base-4);
+}
+
+.ui-data-grid-cell__text {
+	display: block;
+	min-width: 0;
+}
+
+/* A text of ui.system.typography paints itself; the value takes the colour of its cell, muted while saved. */
+.ui-data-grid-cell .ui-data-grid-cell__text {
+	color: inherit;
+}
+
+/* The sign of the currency is quieter than the amount. */
+.ui-data-grid-cell__currency {
+	color: var(--ui-color-base-3);
+}
+
+.ui-data-grid-cell.--saving .ui-data-grid-cell__currency {
+	color: inherit;
+}
+
+.ui-data-grid-cell__link {
+	color: inherit;
+	text-decoration: none;
+}
+
+.ui-data-grid-cell__link:hover {
+	color: var(--ui-color-accent-main-link);
+}
+
+/* A link leading to an item is in the colour of a link at all times, as the name of an item is; a mail
+   and a phone keep the colour of the values until hovered, and so does a quieter link of a list, such as
+   the company under the contact of a client. */
+.ui-data-grid-cell.--link .ui-data-grid-cell__link[href] {
+	color: var(--ui-color-accent-main-link);
+}
+
+.ui-data-grid-cell .ui-data-grid-cell__link.--secondary:not(:hover) {
+	color: var(--ui-color-base-3);
+}
+
+/* The picture of what a link leads to, as large and round as the photo of a person in a cell. It takes
+   the height of a line of text and reaches into the paddings of the cell, so the row stays as high as
+   the rows without pictures; the cell clips its value only at the sides then. */
+.ui-data-grid-cell__image {
+	flex: none;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	margin-block: calc((var(--ui-data-grid-text-line-height) - var(--ui-size-xl)) / 2);
+	border-radius: var(--ui-border-radius-circle);
+	object-fit: cover;
+}
+
+.ui-data-grid-cell.--with-image {
+	overflow: clip visible;
+}
+
+/* A label shrinks to the cell and ends in an ellipsis of its own rather than being cut. */
+/* A list of values keeps to one line and cuts what does not fit; with lines of its own it wraps
+   into them, or stacks a line per link as the client of a deal does. It keeps the room of the focus
+   rings of its links and labels, as the value does. */
+.ui-data-grid-cell__items {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+	margin: calc(-1 * var(--ui-data-grid-focus-room));
+	padding: var(--ui-data-grid-focus-room);
+	overflow: clip;
+}
+
+/* The lines of a wrapped cell hold rows of labels, 20px each, the height of the tallest of them; a row
+   that would not fit in full is left out by vFitItems and counted on the last one. */
+.ui-data-grid-cell__items.--wrap {
+	--ui-data-grid-item-row: var(--ui-size-lg);
+
+	/* The whole width of the cell, whatever is shown: vFitItems lays the items out again when the width
+	   changes, and a box shrinking to the items it keeps would start it over and over. */
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	row-gap: var(--ui-space-stack-3xs);
+	max-height: calc(
+		var(--ui-data-grid-lines, 2) * var(--ui-data-grid-item-row)
+		+ (var(--ui-data-grid-lines, 2) - 1) * var(--ui-space-stack-3xs)
+	);
+}
+
+.ui-data-grid-cell__items.--wrap > .ui-data-grid-cell__more {
+	display: inline-flex;
+	align-items: center;
+	height: var(--ui-data-grid-item-row);
+}
+
+.ui-data-grid-cell__items.--stacked {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0;
+}
+
+.ui-data-grid-cell__item {
+	display: flex;
+	align-items: baseline;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+	max-width: 100%;
+}
+
+.ui-data-grid-cell__more {
+	flex: none;
+	color: var(--ui-color-base-3);
+}
+
+.ui-data-grid-cell__enum {
+	display: inline-flex;
+	flex: 0 1 auto;
+	min-width: 0;
+	border-radius: var(--ui-border-radius-pill);
+}
+
+/* A chip of a list or a tag keeps its width, so the items that do not fit go to the count of the rest; one wider
+   than the whole cell takes the cell and cuts its text with an ellipsis, the hint of the item shows it whole. */
+.ui-data-grid-cell__enum,
+.ui-data-grid-cell__items.--tags > .ui-chip {
+	flex: none;
+	max-width: 100%;
+}
+
+.ui-data-grid-cell__enum > .ui-chip {
+	max-width: 100%;
+}
+
+/* An item filtering by itself takes the focus in place of its chip, and rings round as the chip is. */
+.ui-data-grid-cell__enum:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+}
+
+/* The items of a list and the tags are chips s, 8 apart, so a row of them is 24: the lines of the cell hold as
+   many whole rows as fit their height, and the rows of the grid keep one height. */
+.ui-data-grid-cell__items:is(.--chips, .--tags) {
+	column-gap: var(--ui-space-inline-xs);
+}
+
+.ui-data-grid-cell__items:is(.--chips, .--tags).--wrap {
+	--ui-data-grid-item-row: var(--ui-size-xl);
+
+	max-height: calc(var(--ui-data-grid-lines, 2) * var(--ui-data-grid-text-line-height));
+}
+
+/* A cell of several lines keeps their height with any text, under a popup editor too: the rows of a
+   grid are one height, which the feed counts on, as the row heights of spreadsheets are. */
+.ui-data-grid-table__cell.--multiline > .ui-data-grid-cell,
+.ui-data-grid-table__cell.--multiline > .ui-data-grid-body-row__content,
+.ui-data-grid-table__cell.--multiline > .ui-data-grid-cell-editor > .ui-data-grid-cell {
+	min-height: calc(var(--ui-data-grid-lines, 2) * var(--ui-data-grid-text-line-height));
+}
+
+.ui-data-grid-cell__text.--clamp {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--ui-data-grid-lines, 2);
+	white-space: normal;
+}
+
+.ui-data-grid-cell .--filter {
+	cursor: pointer;
+}
+
+/* The grip of a row shows on the row under the cursor or with the focus. */
+.ui-data-grid-row-grip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-lg);
+	height: var(--ui-size-2xl);
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-xs);
+	background: none;
+	color: var(--ui-color-base-4);
+	opacity: var(--ui-opacity-none);
+	cursor: grab;
+	touch-action: none;
+	transition: opacity 150ms ease;
+}
+
+.ui-data-grid-body-row:is(:hover, :focus-within) .ui-data-grid-row-grip,
+.ui-data-grid-row-grip:focus-visible {
+	opacity: var(--ui-opacity-full);
+}
+
+.ui-data-grid-row-grip:hover {
+	color: var(--ui-color-base-2);
+}
+
+.ui-data-grid-row-grip:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.ui-data-grid-row-grip.--disabled {
+	color: var(--ui-color-base-6);
+	cursor: not-allowed;
+}
+
+.ui-data-grid-row-grip__icon {
+	--ui-icon-set__icon-color: currentColor;
+	--ui-icon-set__icon-size: var(--ui-size-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-data-grid-row-grip {
+		transition: none;
+	}
+}
+
+/* A screen without hover, as a touch one, shows the grips at all times: there is nothing to bring them. */
+@media (hover: none) {
+	.ui-data-grid-row-grip {
+		opacity: var(--ui-opacity-full);
+	}
+}
+
+/* The grip holds the pointer while a row is dragged, so the cursor is the one of the grip; every part of the grid
+   shows it too, as a browser may take it from the element under the pointer. */
+.ui-data-grid.--row-dragging,
+.ui-data-grid.--row-dragging * {
+	cursor: grabbing;
+}
+
+.ui-data-grid.--row-drop-denied,
+.ui-data-grid.--row-drop-denied * {
+	cursor: not-allowed;
+}
+
+/* The place a row goes to: a line between two rows, or the frame of the row of a tree it goes into. It stands at
+   the corner of the grid and goes by a transform (lib/row-drag), which lays nothing out anew. */
+.ui-data-grid-row-drop-line {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 5;
+	box-sizing: border-box;
+	height: var(--ui-border-width-thick);
+	margin-top: calc(var(--ui-border-width-thick) / -2);
+	border-radius: var(--ui-border-radius-3xs);
+	background: var(--ui-color-accent-main-primary);
+	pointer-events: none;
+	will-change: transform;
+}
+
+.ui-data-grid-row-drop-line.--inside {
+	margin-top: 0;
+	border: var(--ui-border-width-thick) solid var(--ui-color-accent-main-primary);
+	border-radius: var(--ui-border-radius-sm);
+	background: transparent;
+}
+
+.ui-data-grid-row-drop-line[hidden] {
+	display: none;
+}
+
+/* The copy of the dragged row: the text of its first cell on a pale blue plate that goes with the pointer. */
+.ui-data-grid-row-ghost {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	max-width: 320px;
+	padding-inline: var(--ui-space-inline-md);
+	overflow: hidden;
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-accent-soft-blue-3);
+	box-shadow: var(--ui-shadow-bottom-m);
+	color: var(--ui-color-accent-main-primary);
+	font-size: var(--ui-font-size-sm);
+	pointer-events: none;
+	will-change: transform;
+}
+
+.ui-data-grid-row-ghost__text {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* The rest of a group or of the children of a row: a quiet button at the level of the rows it brings. */
+.ui-data-grid-node-row__cell {
+	padding: 0;
+}
+
+/* The button stays in sight as the table scrolls sideways: it stands at the start of the frame. */
+.ui-data-grid-node-row__content {
+	position: sticky;
+	left: 0;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	width: max-content;
+	min-height: var(--ui-size-4xl);
+	/* The plain button keeps a padding of its own before its text. */
+	padding-inline-start: calc(
+		var(--ui-data-grid-node-offset, 0px) + var(--ui-data-grid-cell-padding-lr) - var(--ui-space-inline-sm)
+	);
+	padding-inline-end: var(--ui-data-grid-cell-padding-lr);
+	box-sizing: border-box;
+}
+
+.ui-data-grid-node-row__error {
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm);
+}
+
+/* The note under a row added that the filter leaves out: the row is shown till the rows are loaded anew. */
+.ui-data-grid-node-row.--notice {
+	--ui-data-grid-row-background: var(--ui-color-bg-content-secondary);
+}
+
+.ui-data-grid-node-row__icon {
+	--ui-icon-set__icon-size: var(--ui-size-lg);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+
+	flex: none;
+}
+
+.ui-data-grid-node-row__text {
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-sm);
+}
+
+.ui-data-grid-skeleton-row__content {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	height: var(--ui-size-lg);
+	overflow: hidden;
+}
+
+.ui-data-grid-skeleton-row__content.--tall {
+	height: var(--ui-size-xl);
+}
+
+.ui-data-grid-skeleton-row__content.--multiline {
+	height: calc(var(--ui-data-grid-lines, 2) * var(--ui-data-grid-text-line-height));
+}
+
+/* A name of three lines has gaps between its lines (title-cell.css). */
+.ui-data-grid-skeleton-row__content.--title-three-lines {
+	height: var(--ui-data-grid-title-three-lines-height);
+}
+
+.ui-data-grid-skeleton-row__lines {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-around;
+	height: 100%;
+}
+
+.ui-data-grid-skeleton-row__content.--right {
+	justify-content: flex-end;
+}
+
+.ui-data-grid-skeleton-row__content.--center {
+	justify-content: center;
+}
+
+.ui-data-grid-skeleton-row__content.--dots {
+	gap: var(--ui-space-inline-3xs);
+}
+
+.ui-data-grid-skeleton-row__stage {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.ui-data-grid-skeleton-row__stack {
+	display: flex;
+}
+
+.ui-data-grid-skeleton-row__stack > * + * {
+	margin-left: calc(-1 * var(--ui-space-inline-2xs));
+}
+
+.ui-data-grid-row-menu {
+	display: inline-flex;
+	color: var(--ui-color-base-3);
+}
+
+/* The composer of a new row: a row of fields where the row will stand, on the pale blue of a row at work. */
+.ui-data-grid-composer-row {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-3);
+}
+
+/* A field stands inside the paddings of its cell; they give it the room it takes over a line of text, so the
+   row keeps the height of a row of values. Only the top and the bottom: the start is the step of the tree. */
+.ui-data-grid-table .ui-data-grid-composer-row__cell.--field {
+	padding-top: var(--ui-data-grid-editor-padding-tb);
+	padding-bottom: var(--ui-data-grid-editor-padding-tb);
+}
+
+/* A tall value of 24 (a person, a label, a due date) takes taller paddings; its field, less its overhang over it. */
+.ui-data-grid-table .ui-data-grid-composer-row__cell.--field.--special {
+	--ui-data-grid-composer-padding-tb: calc(
+		var(--ui-data-grid-cell-padding-tb-special) - (var(--ui-data-grid-editor-height) - var(--ui-size-xl)) / 2
+	);
+
+	padding-top: var(--ui-data-grid-composer-padding-tb);
+	padding-bottom: var(--ui-data-grid-composer-padding-tb);
+}
+
+/* The cross in the place of the menu of a row. */
+.ui-data-grid-composer-row__cancel {
+	display: inline-flex;
+}
+
+/* A field of a new row fills its cell, inside its paddings (composer-row.css). */
+.ui-data-grid-composer-field {
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.ui-data-grid-composer-field__choice {
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* The currency stands inside the field at its end and opens the menu of currencies; the amount stops short
+   of it. */
+.ui-data-grid-composer-field__currency {
+	position: absolute;
+	top: 50%;
+	right: var(--ui-space-inline-2xs);
+	display: inline-flex;
+	transform: translateY(-50%);
+}
+
+.ui-data-grid-composer-field.--money .ui-system-input-value {
+	padding-right: calc(var(--ui-data-grid-composer-currency-width, 0px) + var(--ui-space-inline-2xs));
+}
+
+/*
+	The header of a group: a pale blue plate, with air around its line, with the value of the group, the count of its
+	rows and its totals under their columns.
+*/
+.ui-data-grid-group-row {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-3);
+
+	cursor: pointer;
+}
+
+/* What is blue already turns the next step of blue when hovered or selected, as a row does: the grey veil over it
+   looked dull. The tokens have no step between soft-blue-2 and soft-blue-1, so a selected one hovered takes their
+   middle. */
+.ui-data-grid-group-row:hover,
+.ui-data-grid-group-row.--selected {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-2);
+}
+
+.ui-data-grid-group-row.--selected:hover {
+	--ui-data-grid-row-background: color-mix(
+		in srgb,
+		var(--ui-color-accent-soft-blue-1),
+		var(--ui-color-accent-soft-blue-2)
+	);
+}
+
+/*
+	A group with a picture takes a light tone of it instead of the blue (lib/avatar-tone): the colour most of the
+	picture is, mixed light into the surface, a step stronger from the edge to the label and fading towards the end of
+	the row. A hovered or selected header takes a step more of it. The steps are numbers: the tokens have no mix of a
+	colour. It is set on the cells, as the blue of the states is set on the row.
+*/
+.ui-data-grid-group-row.--toned {
+	--ui-data-grid-group-tone-step: 4%;
+	--ui-data-grid-group-tone-side: to right;
+}
+
+[dir="rtl"] .ui-data-grid-group-row.--toned {
+	--ui-data-grid-group-tone-side: to left;
+}
+
+.ui-data-grid-group-row.--toned:is(:hover, .--selected) {
+	--ui-data-grid-group-tone-step: 8%;
+}
+
+.ui-data-grid-group-row.--toned.--selected:hover {
+	--ui-data-grid-group-tone-step: 12%;
+}
+
+.ui-data-grid-group-row.--toned > .ui-data-grid-table__cell {
+	--ui-data-grid-row-background: color-mix(
+		in srgb,
+		var(--ui-data-grid-group-tone) var(--ui-data-grid-group-tone-step),
+		var(--ui-color-bg-content-primary)
+	);
+}
+
+.ui-data-grid-group-row.--toned > .ui-data-grid-table__cell.--service {
+	--ui-data-grid-row-background: color-mix(
+		in srgb,
+		var(--ui-data-grid-group-tone) calc(var(--ui-data-grid-group-tone-step) + 5%),
+		var(--ui-color-bg-content-primary)
+	);
+}
+
+.ui-data-grid-group-row.--toned > .ui-data-grid-group-row__label-cell {
+	--ui-data-grid-row-background: linear-gradient(
+		var(--ui-data-grid-group-tone-side),
+		color-mix(
+			in srgb,
+			var(--ui-data-grid-group-tone) calc(var(--ui-data-grid-group-tone-step) + 5%),
+			var(--ui-color-bg-content-primary)
+		),
+		color-mix(
+			in srgb,
+			var(--ui-data-grid-group-tone) var(--ui-data-grid-group-tone-step),
+			var(--ui-color-bg-content-primary)
+		)
+	);
+}
+
+.ui-data-grid-group-row:focus-visible {
+	outline: none;
+}
+
+.ui-data-grid-group-row:focus-visible .ui-data-grid-group-row__label-cell {
+	box-shadow: inset 0 0 0 var(--ui-border-width-thick) var(--ui-color-focus-outline);
+}
+
+/*
+	In the frame of the grid the header of the group stays under the header of the table while its rows scroll.
+	It stands a step over the cells that rise in the rows (pinned and service columns, the user held in a cell, all
+	of 1, grid-table.css): they come later and would be drawn over it at an equal level. It never meets the header
+	of the table, of the same levels: it stands under it.
+*/
+.ui-data-grid-table.--sticky-header .ui-data-grid-group-row > .ui-data-grid-table__cell {
+	position: sticky;
+	top: var(--ui-data-grid-header-height, 0px);
+	z-index: 2;
+}
+
+.ui-data-grid-table.--sticky-header .ui-data-grid-group-row > .ui-data-grid-table__cell.--service {
+	z-index: 3;
+}
+
+/* The stuck header the next one comes up to is pushed up by it (the grid reads how far with the scroll) and goes
+   off at the line of the header of the table: the part above the line is cut, so it neither lies over the next one
+   nor shows through the translucent header of the table. Only that header is moved: a transform on every cell of
+   every header would make each a layer of its own. */
+.ui-data-grid-table.--sticky-header .ui-data-grid-group-row.--pushed > .ui-data-grid-table__cell {
+	transform: translateY(calc(-1 * var(--ui-data-grid-group-push, 0px)));
+	clip-path: inset(var(--ui-data-grid-group-push, 0px) 0 0 0);
+}
+
+/* The header stuck over the rows of its group: its line a step denser. */
+.ui-data-grid-group-row.--stuck > .ui-data-grid-table__cell {
+	border-bottom-color: var(--ui-color-divider-accent);
+}
+
+/* A header is as high as a row of values, a person or a label of 24 in the paddings of such a value, in both
+   densities (63 and 53). Its paddings are smaller: the buttons of the label are as high as the tools of the cells,
+   and the height keeps the rest of the room around them. */
+.ui-data-grid-group-row > .ui-data-grid-table__cell {
+	height: calc(2 * var(--ui-data-grid-cell-padding-tb-special) + var(--ui-size-xl) + var(--ui-border-width-thin));
+	padding-top: var(--ui-space-stack-2xs2);
+	padding-bottom: var(--ui-space-stack-2xs2);
+}
+
+/* The label stays in sight as the table scrolls sideways, by the service columns that stay in place. */
+.ui-data-grid-group-row__label {
+	position: sticky;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	max-width: 100%;
+	min-width: 0;
+	color: var(--ui-color-base-1);
+	font-weight: var(--ui-font-weight-medium);
+}
+
+/* The chevron is the arrow of a row with children (body-row.css): of its size and blue, and right over it, as the
+   label starts where the arrow of the first level stands. The row itself opens and closes the group. */
+.ui-data-grid-group-row__chevron {
+	--ui-icon-set__icon-size: var(--ui-size-md);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+
+	flex: none;
+	transition: transform 150ms;
+}
+
+.ui-data-grid-group-row.--collapsed .ui-data-grid-group-row__chevron {
+	transform: rotate(-90deg);
+}
+
+[dir="rtl"] .ui-data-grid-group-row.--collapsed .ui-data-grid-group-row__chevron {
+	transform: rotate(90deg);
+}
+
+.ui-data-grid-group-row__value {
+	display: flex;
+	min-width: 0;
+}
+
+.ui-data-grid-group-row__value.--empty {
+	color: var(--ui-color-base-3);
+}
+
+/* The count is in the colour of the text, not grey. */
+.ui-data-grid-group-row__count {
+	flex: none;
+	color: var(--ui-color-base-1);
+	font-weight: var(--ui-font-weight-normal);
+}
+
+.ui-data-grid-group-row__total {
+	font-weight: var(--ui-font-weight-medium);
+}
+
+/* The «add» of a group shows itself with the group hovered or held by the keyboard. Not :focus-within: a click
+   leaves the focus on the row, and the «add» stayed on screen with the pointer gone. */
+.ui-data-grid-group-row__add {
+	opacity: 0;
+	transition: opacity 150ms;
+}
+
+.ui-data-grid-group-row:is(:hover, :focus-visible) .ui-data-grid-group-row__add,
+.ui-data-grid-group-row__add:has(:focus-visible) {
+	opacity: 1;
+}
+
+/* The «add» of a group, as the tools of the cells, stands on the plate of the content: the row under the
+   cursor is of the blue of the tinted plate itself, or of the tone of the picture of its group. */
+.ui-data-grid-group-row__add .ui-btn.--air.--style-tinted {
+	--ui-btn-background: var(--ui-color-bg-content-primary);
+}
+
+/* A row added to a collapsed group: its header flashes, the row is in it. */
+.ui-data-grid-group-row.--highlighted > .ui-data-grid-table__cell {
+	animation: ui-data-grid-group-row-highlight 1600ms ease-out;
+}
+
+/* A step stronger than the blue of the row of a selected or hovered header, to show on it. */
+@keyframes ui-data-grid-group-row-highlight {
+	from {
+		box-shadow: inset 0 0 0 100vmax var(--ui-color-accent-soft-blue-1);
+	}
+
+	to {
+		box-shadow: inset 0 0 0 100vmax transparent;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-data-grid-group-row.--highlighted > .ui-data-grid-table__cell {
+		animation-duration: 1ms;
+	}
+}
+
+/* The grip of a group looks as the one of a row (row-grip.css) and shows on the header under the cursor or with
+   the focus. */
+.ui-data-grid-group-row:is(:hover, :focus-within) .ui-data-grid-group-grip {
+	opacity: var(--ui-opacity-full);
+}
+
+/*
+	What a collapsed group has inside, in its header: the photos of its people, a bar of its rows by the values.
+	Expanded, the group fades it away and hides it from the pointer and the reader: no hint, no profile balloon.
+*/
+.ui-data-grid-group-summary {
+	/* The initials of the photos as in the cells of the rows, not in the weight of the totals. */
+	font-weight: var(--ui-font-weight-normal);
+	opacity: var(--ui-opacity-none);
+	visibility: hidden;
+	transition: opacity 200ms, visibility 0s 200ms;
+}
+
+.ui-data-grid-group-summary.--shown {
+	opacity: var(--ui-opacity-full);
+	visibility: visible;
+	transition: opacity 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-data-grid-group-summary,
+	.ui-data-grid-group-summary.--shown {
+		transition: none;
+	}
+}
+
+.ui-data-grid-group-summary__people {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.ui-data-grid-group-summary .ui-data-grid-group-summary__more {
+	color: var(--ui-color-base-3);
+}
+
+/* The bar is pointed at by the line of the header, not by its thin stripe alone. */
+.ui-data-grid-group-summary__distribution {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	min-width: 0;
+	height: var(--ui-size-xl);
+}
+
+.ui-data-grid-group-summary__bar {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	height: var(--ui-size-2xs2);
+	border-radius: var(--ui-border-radius-pill);
+	overflow: hidden;
+}
+
+/* A share as wide as its rows (flex-grow), in the strong colour of the chip of its value: the text of a tinted chip,
+   the background of a filled one. */
+.ui-data-grid-group-summary__share {
+	flex-basis: 0;
+	min-width: 0;
+	background: var(--ui-color-base-3);
+}
+
+.ui-data-grid-group-summary__share.--tinted {
+	background: var(--ui-color-accent-main-link);
+}
+
+.ui-data-grid-group-summary__share.--tinted-success {
+	background: var(--ui-color-design-tinted-success-content);
+}
+
+.ui-data-grid-group-summary__share.--tinted-warning {
+	background: var(--ui-color-design-tinted-warning-content);
+}
+
+.ui-data-grid-group-summary__share.--tinted-alert {
+	background: var(--ui-color-design-tinted-alert-content);
+}
+
+.ui-data-grid-group-summary__share.--tinted-no-accent {
+	background: var(--ui-color-design-tinted-na-content);
+}
+
+.ui-data-grid-group-summary__share.--filled {
+	background: var(--ui-color-accent-main-primary);
+}
+
+.ui-data-grid-group-summary__share.--filled-success {
+	background: var(--ui-color-design-filled-success-bg);
+}
+
+.ui-data-grid-group-summary__share.--filled-warning {
+	background: var(--ui-color-design-filled-warning-bg);
+}
+
+.ui-data-grid-group-summary__share.--filled-alert {
+	background: var(--ui-color-design-filled-alert-bg);
+}
+
+.ui-data-grid-group-summary__share.--filled-no-accent {
+	background: var(--ui-color-design-filled-na-bg);
+}
+
+/* The titles stand without lines between them: a column shows itself by the plate of its hovered title. */
+.ui-data-grid-header-cell {
+	color: var(--ui-color-base-0);
+	text-align: left;
+}
+
+/* A step stronger than the blue of a selected row: over a blue page the lightest one hardly shows. */
+.ui-data-grid-header-cell.--sorted {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-2);
+}
+
+.ui-data-grid-header-cell__content {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+	/* The fade of the title under the menu is measured from the end of the content (100cqw). */
+	container-type: inline-size;
+}
+
+.ui-data-grid-header-cell.--numeric .ui-data-grid-header-cell__content {
+	flex-direction: row-reverse;
+}
+
+.ui-data-grid-header-cell__sort {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-3xs);
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.ui-data-grid-header-cell.--numeric .ui-data-grid-header-cell__sort {
+	flex-direction: row-reverse;
+}
+
+.ui-data-grid-header-cell__sort:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.ui-data-grid-header-cell__title {
+	display: block;
+	min-width: 0;
+	opacity: var(--ui-opacity-60);
+}
+
+/* .ui-text paints its own colour. */
+.ui-data-grid-header-cell .ui-data-grid-header-cell__title {
+	color: inherit;
+}
+
+.ui-data-grid-header-cell.--sorted .ui-data-grid-header-cell__title {
+	color: var(--ui-color-accent-main-primary);
+	opacity: var(--ui-opacity-full);
+}
+
+/* The arrow keeps its room and is only shown, so the pointer neither cuts the title anew nor grows
+   the header: its negative margins keep the icon, taller than the title, within the line. Grey under the
+   keyboard, blue as the title of a sorted or a hovered column. */
+.ui-data-grid-header-cell__sort-icon {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+
+	display: inline-flex;
+	flex: none;
+	margin-block: var(--ui-space-stack-3xs-neg);
+	visibility: hidden;
+}
+
+.ui-data-grid-header-cell.--sorted .ui-data-grid-header-cell__sort-icon {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.ui-data-grid-header-cell:hover .ui-data-grid-header-cell__sort-icon,
+.ui-data-grid-header-cell__sort:focus-visible .ui-data-grid-header-cell__sort-icon,
+.ui-data-grid-header-cell.--sorted .ui-data-grid-header-cell__sort-icon {
+	visibility: visible;
+}
+
+/* The sign of the hint of the column follows the words of its title, before the arrow, grey as the arrow under the
+   keyboard; a right-aligned title keeps it after its words too. A press on it neither sorts nor drags the column. */
+.ui-data-grid-header-cell__hint {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	margin-block: var(--ui-space-stack-3xs-neg);
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-circle);
+	background: none;
+	color: inherit;
+	cursor: help;
+}
+
+.ui-data-grid-header-cell__hint-icon {
+	display: inline-flex;
+}
+
+.ui-data-grid-header-cell__hint:hover {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.ui-data-grid-header-cell__hint:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.ui-data-grid-header-cell.--numeric .ui-data-grid-header-cell__hint {
+	order: -1;
+}
+
+/* A narrow column cuts the words of its title, but keeps their start beside the sign. */
+.ui-data-grid-header-cell.--with-hint .ui-data-grid-header-cell__title {
+	min-width: 2em;
+}
+
+/* The menu comes over the end of the content, or over the start of a right-aligned one: a title with a hint keeps
+   that room free instead of fading under the menu, so its sign stays where the pointer and the eye find it. */
+.ui-data-grid-header-cell.--with-hint.--with-menu:not(.--numeric) .ui-data-grid-header-cell__content {
+	padding-inline-end: calc(var(--ui-data-grid-tool-width) - var(--ui-space-inline-xs));
+}
+
+.ui-data-grid-header-cell.--with-hint.--with-menu.--numeric:not(.--with-tools) .ui-data-grid-header-cell__content {
+	padding-inline-start: calc(var(--ui-data-grid-tool-width) - var(--ui-space-inline-xs));
+}
+
+/* No plate of its own: over the translucent header a plate would stand out as a patch. */
+.ui-data-grid-header-cell__menu {
+	position: absolute;
+	top: 50%;
+	right: calc(-1 * var(--ui-space-inline-xs));
+	display: inline-flex;
+	transform: translateY(-50%);
+	visibility: hidden;
+}
+
+/* The grey veil of the plain button turns the blue of a sorted or a hovered column dull; the tokens have no
+   step between soft-blue-2 and soft-blue-1, so the hover takes their middle. */
+.ui-data-grid-header-cell:is(.--sorted, :hover) .ui-data-grid-header-cell__menu .ui-btn.--air {
+	--ui-btn-background-hover: color-mix(in srgb, var(--ui-color-accent-soft-blue-1), var(--ui-color-accent-soft-blue-2));
+	--ui-btn-background-active: var(--ui-color-accent-soft-blue-1);
+}
+
+.ui-data-grid-header-cell.--numeric .ui-data-grid-header-cell__menu {
+	right: auto;
+	left: calc(-1 * var(--ui-space-inline-xs));
+}
+
+/* One with tools keeps room for them at the right edge, and the menu stands in it over the last of
+   them, sm from the edge: it covers nothing and needs no fade. */
+.ui-data-grid-header-cell.--numeric.--with-tools .ui-data-grid-header-cell__menu {
+	right: calc(var(--ui-space-inline-sm) - var(--ui-data-grid-tools-space));
+	left: auto;
+}
+
+/* The title, its arrow and its focus ring fade out under the menu over md instead of being cut:
+   the fade ends where the button starts, counted from the far end of the content, and the mask
+   reaches past the title by the ring. A right-aligned title fades towards its start. */
+.ui-data-grid-header-cell {
+	--ui-data-grid-menu-fade: var(--ui-space-inline-md);
+	--ui-data-grid-menu-ring: var(--ui-space-inline-xs);
+	--ui-data-grid-menu-start: calc(100cqw + var(--ui-space-inline-xs) - var(--ui-data-grid-tool-width) + var(--ui-data-grid-menu-ring));
+	--ui-data-grid-menu-side: to right;
+}
+
+.ui-data-grid-header-cell.--numeric {
+	--ui-data-grid-menu-side: to left;
+}
+
+.ui-data-grid-header-cell.--with-menu:not(.--resizing, .--numeric.--with-tools, .--with-hint):is(
+	:hover,
+	:focus-within,
+	.--menu-shown
+) {
+	--ui-data-grid-title-mask: linear-gradient(
+		var(--ui-data-grid-menu-side),
+		var(--ui-color-base-black-fixed) calc(var(--ui-data-grid-menu-start) - var(--ui-data-grid-menu-fade)),
+		transparent var(--ui-data-grid-menu-start)
+	);
+}
+
+.ui-data-grid-header-cell__sort,
+.ui-data-grid-header-cell__content > .ui-data-grid-header-cell__title {
+	-webkit-mask-image: var(--ui-data-grid-title-mask, none);
+	        mask-image: var(--ui-data-grid-title-mask, none);
+	-webkit-mask-position: calc(-1 * var(--ui-data-grid-menu-ring)) calc(-1 * var(--ui-data-grid-menu-ring));
+	        mask-position: calc(-1 * var(--ui-data-grid-menu-ring)) calc(-1 * var(--ui-data-grid-menu-ring));
+	-webkit-mask-size: calc(100% + 2 * var(--ui-data-grid-menu-ring)) calc(100% + 2 * var(--ui-data-grid-menu-ring));
+	        mask-size: calc(100% + 2 * var(--ui-data-grid-menu-ring)) calc(100% + 2 * var(--ui-data-grid-menu-ring));
+	-webkit-mask-repeat: no-repeat;
+	        mask-repeat: no-repeat;
+	-webkit-mask-clip: no-clip;
+	        mask-clip: no-clip;
+}
+
+/* A title the keyboard is on stops short of the menu instead of fading out under it, as the fade would take
+   its focus ring along: it ends in an ellipsis there. */
+.ui-data-grid-header-cell.--with-menu:not(.--resizing, .--numeric.--with-tools, .--with-hint)
+	.ui-data-grid-header-cell__sort:focus-visible {
+	max-width: calc(100cqw + var(--ui-space-inline-xs) - var(--ui-data-grid-tool-width) - var(--ui-data-grid-focus-room));
+	-webkit-mask-image: none;
+	        mask-image: none;
+}
+
+.ui-data-grid-header-cell:hover .ui-data-grid-header-cell__menu,
+.ui-data-grid-header-cell:focus-within .ui-data-grid-header-cell__menu,
+.ui-data-grid-header-cell.--menu-shown .ui-data-grid-header-cell__menu {
+	visibility: visible;
+}
+
+.ui-data-grid-header-cell.--resizing .ui-data-grid-header-cell__menu {
+	visibility: hidden;
+}
+
+.ui-data-grid-header-cell__resizer {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 1;
+	width: var(--ui-space-inline-xs);
+	cursor: col-resize;
+	touch-action: none;
+}
+
+/* A service cell has no resizer, so before the first column it draws the line of its border itself. */
+.ui-data-grid-header-cell__resizer::after,
+.ui-data-grid-table__header-cell.--service::after {
+	content: '';
+	position: absolute;
+	top: var(--ui-space-stack-xs);
+	right: 0;
+	bottom: var(--ui-space-stack-xs);
+	width: var(--ui-border-width-thick);
+	border-radius: var(--ui-border-radius-3xs);
+	background: transparent;
+	transition: background-color 150ms ease;
+}
+
+/* A hovered column lifts its title: a pale blue plate with rounded top corners and a blue line under it, the
+   look of the copy of its title that goes with the pointer when the column is dragged. In the place the column
+   lands in, its title keeps the plate without the line (only the taken one shows it then). The plate and the
+   line lie under the content of the cell, and the cell keeps the background of the header, so its corners show
+   the header and not the page. The border has no line of its own: the resizer shows itself by the pointer and
+   draws the line only while it moves. */
+.ui-data-grid-table:not(.--column-dragging) .ui-data-grid-header-cell:not(.--resizing):hover,
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell {
+	isolation: isolate;
+}
+
+.ui-data-grid-table:not(.--column-dragging) .ui-data-grid-header-cell:not(.--resizing):hover::before,
+.ui-data-grid-table:not(.--column-dragging) .ui-data-grid-header-cell:not(.--resizing):hover::after,
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	pointer-events: none;
+}
+
+.ui-data-grid-table:not(.--column-dragging) .ui-data-grid-header-cell:not(.--resizing):hover::before,
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell::before {
+	inset: 0;
+	border-start-start-radius: var(--ui-border-radius-sm);
+	border-start-end-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-accent-soft-blue-3);
+}
+
+/* The line is a quieter blue than the content: the primary one stood out of the plate. */
+.ui-data-grid-table:not(.--column-dragging) .ui-data-grid-header-cell:not(.--resizing):hover::after {
+	inset-inline: 0;
+	bottom: calc(-1 * var(--ui-border-width-thin));
+	height: var(--ui-border-width-thick);
+	background: var(--ui-color-accent-soft-border-blue);
+}
+
+/* On the plate the title is blue throughout, as a sorted one: its text, its arrow, its grip and its menu take
+   the primary blue. The menu keeps it while it is open, and in a sorted column. */
+.ui-data-grid-table:not(.--column-dragging)
+	.ui-data-grid-header-cell:not(.--resizing):hover
+	.ui-data-grid-header-cell__title {
+	color: var(--ui-color-accent-main-primary);
+	opacity: var(--ui-opacity-full);
+}
+
+.ui-data-grid-table:not(.--column-dragging)
+	.ui-data-grid-header-cell:not(.--resizing):hover
+	.ui-data-grid-header-cell__sort-icon {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.ui-data-grid-header-cell:is(.--sorted, :hover, .--menu-shown) .ui-data-grid-header-cell__menu .ui-icon-set {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell::before {
+	opacity: var(--ui-data-grid-column-taken, 0);
+}
+
+.ui-data-grid-header-cell.--resizing .ui-data-grid-header-cell__resizer::after {
+	background: var(--ui-color-accent-main-primary);
+}
+
+/* The grip of a column that can move stands in the start padding of the title, which keeps its place, and comes
+   with the pointer over the header in the primary blue. Its icon may be wider than the padding and takes no
+   pointer: a press in the padding goes to the grip. */
+.ui-data-grid-header-cell__drag {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	inset-inline-start: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-data-grid-cell-padding-lr);
+	cursor: grab;
+	touch-action: none;
+	visibility: hidden;
+}
+
+.ui-data-grid-header-cell__drag > * {
+	flex: none;
+	pointer-events: none;
+}
+
+.ui-data-grid-header-cell:hover .ui-data-grid-header-cell__drag {
+	visibility: visible;
+}
+
+.ui-data-grid-header-cell.--resizing .ui-data-grid-header-cell__drag {
+	visibility: hidden;
+}
+
+/* A column on the way (lib/column-drag): the pointer holds it over the buttons of the titles too, and no text is
+   selected on the way. */
+.ui-data-grid-table.--column-dragging,
+.ui-data-grid-table.--column-dragging * {
+	cursor: grabbing;
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+/* The header leaves out what a column on the way does not need: the grips (the copy has its own), the menus,
+   the arrows of the columns not sorted and the borders of a column. */
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell__drag,
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell__menu,
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell:not(.--sorted) .ui-data-grid-header-cell__sort-icon {
+	visibility: hidden;
+}
+
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell .ui-data-grid-header-cell__resizer::after,
+.ui-data-grid-table.--column-dragging .ui-data-grid-table__header-cell.--service::after {
+	background: transparent;
+}
+
+/* The copy of the title that goes with the pointer: the plate of a hovered title of the size of the header cell,
+   pale blue with rounded top corners and the quiet blue line under it, with the grip and the title in blue. It
+   has no shadow: it slides over the other titles and stays within the header. It stands at the corner of the
+   grid and goes by a transform (lib/column-drag), which lays nothing out anew. */
+.ui-data-grid-column-ghost {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	padding-inline: var(--ui-data-grid-cell-padding-lr);
+	border-start-start-radius: var(--ui-border-radius-sm);
+	border-start-end-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-accent-soft-blue-3);
+	color: var(--ui-color-base-0);
+	pointer-events: none;
+	will-change: transform;
+}
+
+.ui-data-grid-column-ghost::after {
+	content: '';
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
+	height: var(--ui-border-width-thick);
+	background: var(--ui-color-accent-soft-border-blue);
+}
+
+.ui-data-grid-column-ghost.--numeric {
+	justify-content: flex-end;
+}
+
+.ui-data-grid-column-ghost .ui-data-grid-header-cell__drag {
+	visibility: visible;
+}
+
+.ui-data-grid-column-ghost .ui-data-grid-header-cell__title {
+	color: var(--ui-color-accent-main-primary);
+	opacity: var(--ui-opacity-full);
+}
+
+.ui-data-grid-infinite-loader {
+	position: sticky;
+	left: 0;
+	width: 1px;
+	height: 1px;
+}
+
+/* A page that failed to load leaves a button to ask for it again in the place of the mark. */
+.ui-data-grid-infinite-loader.--failed {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-data-grid-viewport-width, 100%);
+	height: auto;
+	min-height: var(--ui-data-grid-row-height);
+}
+
+.ui-data-grid-scroll-ear {
+	position: absolute;
+	top: var(--ui-data-grid-header-height, 0px);
+	bottom: var(--ui-data-grid-scrollbar-height, 0px);
+	z-index: 4;
+	display: flex;
+	align-items: center;
+	width: var(--ui-size-5xl);
+	pointer-events: none;
+}
+
+.ui-data-grid-scroll-ear.--left {
+	left: var(--ui-data-grid-pinned-width, 0px);
+	justify-content: flex-start;
+	/* The tab slides out from under the pinned columns and hides back under them;
+	   clip-path lets it follow the window, which overflow would not. */
+	clip-path: inset(0 var(--ui-space-inline-5xl-neg) 0 0);
+}
+
+.ui-data-grid-scroll-ear.--right {
+	right: 0;
+	justify-content: flex-end;
+	clip-path: inset(0 0 0 var(--ui-space-inline-5xl-neg));
+}
+
+.ui-data-grid-scroll-ear.--follow-window {
+	align-items: flex-start;
+}
+
+.ui-data-grid-scroll-ear__tab {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-2xl);
+	height: 80px;
+	padding: 0;
+	border: 0;
+	background: var(--ui-color-bg-content-primary);
+	opacity: var(--ui-opacity-none);
+	transition: opacity 200ms ease, transform 200ms ease;
+	cursor: pointer;
+}
+
+.ui-data-grid-scroll-ear.--follow-window .ui-data-grid-scroll-ear__tab {
+	margin-top: var(--ui-space-stack-md);
+}
+
+.ui-data-grid-scroll-ear.--left .ui-data-grid-scroll-ear__tab {
+	border-radius: 0 var(--ui-border-radius-pill) var(--ui-border-radius-pill) 0;
+	box-shadow: var(--ui-shadow-right-s);
+	transform: translateX(-100%);
+}
+
+.ui-data-grid-scroll-ear.--right .ui-data-grid-scroll-ear__tab {
+	border-radius: var(--ui-border-radius-pill) 0 0 var(--ui-border-radius-pill);
+	box-shadow: var(--ui-shadow-left-s);
+	transform: translateX(100%);
+}
+
+.ui-data-grid-scroll-ear.--shown .ui-data-grid-scroll-ear__tab {
+	opacity: var(--ui-opacity-full);
+	transform: none;
+	pointer-events: auto;
+}
+
+/* A row of the table to the eye, kept under the visible part of a table wider than the grid. */
+.ui-data-grid-show-more-row {
+	position: sticky;
+	left: 0;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-data-grid-viewport-width, 100%);
+	min-height: var(--ui-data-grid-row-height);
+	border-bottom: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* The button continues the rows: the last one draws no line between them. */
+.ui-data-grid-table.--before-show-more > tbody > .ui-data-grid-body-row:last-child > td {
+	border-bottom-color: transparent;
+}

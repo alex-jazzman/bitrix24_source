@@ -90,6 +90,9 @@ jn.define('im/messenger/controller/messenger-header/src/config', (require, expor
 		[NavigationTabId.collab]: collabConfig,
 		[NavigationTabId.openlines]: openLinesConfig,
 		[NavigationTabId.task]: taskConfig,
+		// the root meetings tab shares its id with the nested meetings tab of a project and is
+		// told apart by the map it is read from: nestedHeaderControllerConfig below keeps the nested one
+		[NavigationTabId.calendar]: chatsConfig,
 	};
 
 	const nestedHeaderControllerConfig = {
@@ -109,6 +112,7 @@ jn.define('im/messenger/controller/messenger-header/src/config', (require, expor
 		collab: collabConfig,
 		lines: openLinesConfig,
 		tasksTask: taskConfig,
+		meeting: chatsConfig,
 	};
 
 	const personalFolderConfig = {

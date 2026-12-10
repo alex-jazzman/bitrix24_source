@@ -3,8 +3,7 @@ import { type MenuItemOptions } from 'ui.system.menu';
 import { Core } from 'im.v2.application.core';
 import { SystemFolderCode } from 'im.v2.const';
 import { Analytics } from 'im.v2.lib.analytics';
-import { UnreadModeManager } from 'im.v2.lib.unread-mode';
-import { ChatService } from 'im.v2.provider.service.chat';
+import { ReadAllOperation } from 'im.v2.lib.menu';
 
 import { BaseRecentHeaderMenu } from './base';
 
@@ -21,9 +20,7 @@ export class AllFolderHeaderMenu extends BaseRecentHeaderMenu
 	{
 		Analytics.getInstance().recentHeaderMenu.onReadAllChats();
 
-		UnreadModeManager.removeAllClosedChats();
-
-		(new ChatService()).readAll();
+		ReadAllOperation.runByFolder(Core.getStore().getters['recent/folders/getByCode'](SystemFolderCode.all));
 	}
 
 	getUnreadModeItem(): MenuItemOptions

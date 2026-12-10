@@ -32,6 +32,8 @@ export type RecentWidgetCallItem = {
 	styles: { title: object, subtitle: object },
 	subtitle: string,
 	title: string,
+	// marks the row as self-injected for the render service; repeats RecentItemType.call
+	type: 'call',
 	unselectable: boolean,
 	useBackgroundColor: boolean,
 	useColor: boolean,

@@ -125,7 +125,12 @@ class CCrmDedupeWizardComponentAjaxController extends Main\Engine\Controller
 
 		$progressData = CUserOptions::GetOption('crm', '~dedupe_index_rebuild_progress', array(), $this->currentUserID);
 		if(!empty($progressData)
-			&& (!isset($progressData['CONTEXT_ID']) || $progressData['CONTEXT_ID'] !== $contextId))
+			&& (
+				!isset($progressData['CONTEXT_ID'])
+				|| $progressData['CONTEXT_ID'] !== $contextId
+				|| !$this->isRebuildIndexProgressValid($progressData, $typeIDs)
+			)
+		)
 		{
 			$progressData = array();
 		}
@@ -248,6 +253,37 @@ class CCrmDedupeWizardComponentAjaxController extends Main\Engine\Controller
 			'TOTAL_ITEMS' => $progressData['TOTAL_ITEMS'],
 			'TOTAL_ENTITIES' => $totalEntities
 		);
+	}
+
+	/**
+	 * The progress is kept in a user option, which the user can overwrite via main.useroption,
+	 * so it is trusted only if it matches the types resolved from the current request.
+	 */
+	private function isRebuildIndexProgressValid(array $progressData, array $typeIDs): bool
+	{
+		$progressTypeIDs = $progressData['TYPE_IDS'] ?? null;
+		if (!is_array($progressTypeIDs) || empty($progressTypeIDs) || !array_is_list($progressTypeIDs))
+		{
+			return false;
+		}
+
+		foreach ($progressTypeIDs as $typeID)
+		{
+			if (!in_array($typeID, $typeIDs, true))
+			{
+				return false;
+			}
+		}
+
+		$currentTypeIndex = $progressData['CURRENT_TYPE_INDEX'] ?? 0;
+		if (!is_int($currentTypeIndex) || $currentTypeIndex < 0 || $currentTypeIndex >= count($progressTypeIDs))
+		{
+			return false;
+		}
+
+		$scope = $progressData['CURRENT_SCOPE'] ?? Crm\Integrity\DuplicateIndexType::DEFAULT_SCOPE;
+
+		return Crm\Integrity\DuplicateIndexType::checkScopeValue($scope);
 	}
 
 	public function rebuildIndexBackgroundAction($entityTypeName, array $types, string $scope, string $tryStart): array

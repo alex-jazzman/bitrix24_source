@@ -377,7 +377,7 @@ elseif (isset($_REQUEST['test']))
 
 			if ($duration > 0)
 			{
-				CPerfomanceKeeper::SetActive($duration > 0, time() + $duration);
+				CPerfomanceKeeper::SetActive(true, time() + $duration);
 			}
 			elseif ($action === 'stop')
 			{
@@ -573,7 +573,7 @@ $request = \Bitrix\Main\Context::getCurrent()->getRequest();
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/perfmon/include.php';
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/perfmon/prolog.php';
 IncludeModuleLangFile(__FILE__);
-
+/** @var \Bitrix\Main\DB\Connection $connection */
 $connection = \Bitrix\Main\Application::getConnection();
 
 $RIGHT = CMain::GetGroupRight('perfmon');
@@ -1657,6 +1657,10 @@ echo
 	,EndNote()
 	,BeginNote()
 	,'<span class="required"><sup>1</sup></span>', GetMessage('PERFMON_PANEL_MARK_NOTE'), '<br>'
+	, GetMessage('PERFMON_PANEL_MARK_NOTE_ADD', [
+		'#HREF_START#' => '<a href="perfmon_panel.php?lang=' . LANGUAGE_ID . '&tabControl_active_tab=cluster" onclick="tabControl.SelectTab(\'cluster\'); return false;">',
+		'#HREF_END#' => '</a>',
+	]), '<br>'
 	,'<span class="required"><sup>2</sup></span>', GetMessage('PERFMON_PANEL_WARN_NOTE'), '<br>'
 	,GetMessage('PERFMON_PANEL_WARN_NOTE_1'), '<br>'
 	,GetMessage('PERFMON_PANEL_WARN_NOTE_2'), '<br>'

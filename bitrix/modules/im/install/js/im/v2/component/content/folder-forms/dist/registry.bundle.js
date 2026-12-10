@@ -14,6 +14,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		useAirDesign: true,
 		showStateTitle: false
 	};
+	const LockedNotePhrase = {
+		showcase: 'IM_FOLDER_ALL_SETTINGS_SOURCE_LOCKED_NOTE',
+		folder_hidden: 'IM_FOLDER_ALL_SETTINGS_SOURCE_LOCKED_FOLDER_HIDDEN_NOTE',
+		default: 'IM_FOLDER_ALL_SETTINGS_SOURCE_LOCKED_DEFAULT_NOTE'
+	};
 
 	// @vue/component
 	const SourceItem = {
@@ -51,7 +56,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			// of reach of the keyboard and of touch, and the reason why the switch is dead has to be
 			// readable straight from the row.
 			lockedNote() {
-				return this.item.togglable ? '' : this.loc('IM_FOLDER_ALL_SETTINGS_SOURCE_LOCKED_NOTE');
+				if (this.item.togglable) {
+					return '';
+				}
+				const phraseCode = LockedNotePhrase[this.item.lockReason];
+				return this.loc(main_core.Type.isStringFilled(phraseCode) ? phraseCode : LockedNotePhrase.default);
 			},
 			containerClasses() {
 				return {
@@ -308,7 +317,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					</HeadlineLg>
 				</div>
 				<div class="bx-im-content-folder-forms__heading" data-testid="all-folder-settings-base-note">
-					{{ loc('IM_FOLDER_ALL_SETTINGS_HEADING_TITLE') }}
+					{{ loc('IM_FOLDER_ALL_SETTINGS_HEADING_TITLE_MSGVER_1') }}
 				</div>
 				<TextSm
 					tag="div"

@@ -6,6 +6,7 @@
 }
 
 .editor-chart-block-header__text {
+	min-width: 0;
 	padding-right: 8px;
 }
 
@@ -21,6 +22,7 @@
     -webkit-box-orient: vertical;
 	line-height: 21px;
 	overflow: hidden;
+	overflow-wrap: anywhere;
 	box-sizing: border-box;
 }
 

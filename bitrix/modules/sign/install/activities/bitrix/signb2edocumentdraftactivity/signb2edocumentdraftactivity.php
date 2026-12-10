@@ -119,12 +119,22 @@ class CBPSignB2EDocumentDraftActivity extends BaseActivity implements IBPConfigu
 	}
 
 	/**
-	 * Only gates the activity catalog: the platform never calls it on execution.
+	 * Only gates the activity catalog for the current user: the platform never calls it on execution.
 	 * The chain flag already covers B2E availability and the regional robot publicity.
 	 */
 	public static function isAvailable(): bool
 	{
 		return static::checkModules() && Feature::instance()->isB2eBizprocChainEnabled();
+	}
+
+	protected function isExecutionAvailable(): bool
+	{
+		return
+			static::checkModules()
+			&& Feature::instance()->isB2eBizprocChainEnabled(
+				userId: (int)$this->getTemplateUserId(),
+			)
+		;
 	}
 
 	/**
@@ -136,7 +146,7 @@ class CBPSignB2EDocumentDraftActivity extends BaseActivity implements IBPConfigu
 	 */
 	public function execute()
 	{
-		if (!static::isAvailable())
+		if (!$this->isExecutionAvailable())
 		{
 			$this->resetReturns();
 			$this->logError((string)Loc::getMessage(self::MESSAGE_ID_UNAVAILABLE));
@@ -172,7 +182,12 @@ class CBPSignB2EDocumentDraftActivity extends BaseActivity implements IBPConfigu
 
 		if (!$result->isSuccess())
 		{
-			return self::collectFailure($result);
+			foreach (self::collectFailure($result) as $error)
+			{
+				$this->logError($error->getMessage());
+			}
+
+			return new ErrorCollection();
 		}
 
 		$this->fillReturns($result);

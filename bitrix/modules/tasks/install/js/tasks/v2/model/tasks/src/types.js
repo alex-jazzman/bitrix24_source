@@ -10,6 +10,9 @@ import type { ReminderModel } from 'tasks.v2.model.reminders';
 import type { TemplatePermission } from 'tasks.v2.provider.service.template-service';
 
 export type TaskModelParams = {
+	currentUser: {
+		id: number,
+	},
 	stateFlags: StateFlags,
 	deadlineUserOption: DeadlineUserOption,
 };
@@ -27,7 +30,7 @@ export type TaskModel = {
 	description: string,
 	descriptionChecksum: string,
 	forceUpdateDescription: boolean,
-	creatorId: number,
+	creator: TaskCreator,
 	createdTs: number,
 	changedTs: number,
 	activityTs: number,
@@ -35,6 +38,7 @@ export type TaskModel = {
 	isForNewUser: boolean,
 	deadlineTs: number,
 	deadlineAfter: number,
+	deadlineManuallySet: boolean,
 	needsControl: boolean,
 	startPlanTs: number,
 	endPlanTs: number,
@@ -68,6 +72,8 @@ export type TaskModel = {
 	storyPoints: string,
 	epicId: number,
 	canCreateEpic: boolean,
+	placement: TaskPlacement,
+	hasActiveSprint: boolean,
 	canUpdateScrumFields: boolean,
 	flowId: number,
 	status: Status,
@@ -105,11 +111,21 @@ export type TaskModel = {
 	userFields: Array<{ key: string, value: any }>,
 	permissions: TemplatePermission[] | null,
 	replicate: boolean,
+	regularityType: ?number,
 	mark: ?$Values<typeof Mark>,
 	replicateParams: TaskReplicateParams | null,
+	replicateTemplateDeleted: boolean,
 	viewers?: Viewers,
 	replicateTemplate: TaskModel | null,
 	forkedByTemplate: TaskModel | null,
+};
+
+// Where the task lives in scrum. Unrelated to placementIds above, which are REST app placements.
+export type TaskPlacement = 'backlog' | 'activeSprint' | 'plannedSprint' | 'completedSprint' | 'none';
+
+export type TaskCreator = {
+	id: number,
+	isDeleted: ?boolean,
 };
 
 export type TaskRights = {
@@ -177,12 +193,12 @@ export type FieldFilledPayload = {
 };
 
 export type EmailModel = {
-	id: number,
-	mailboxId: number,
+	id: ?number,
+	mailboxId: ?number,
 	taskId: number,
 	title: string,
 	body: string,
-	link: string,
+	link: ?string,
 	from: string,
 	dateTs: number,
 };
@@ -206,6 +222,10 @@ export type TaskReplicateParams = {
 	nextExecutionTime: string;
 	workdayOnly: 'Y' | 'N' | undefined;
 	deadlineOffset: ?number;
+	deadlineType: ?string;
+	createOffset: ?number;
+	completionDelay: ?number;
+	offsetDayType: ?string;
 } & TaskReplicationDaily & TaskReplicationWeekly & TaskReplicationMonthly & TaskReplicationYearly;
 
 export type TaskReplicationDaily = {

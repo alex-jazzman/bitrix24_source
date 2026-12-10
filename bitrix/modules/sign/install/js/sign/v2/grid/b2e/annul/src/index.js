@@ -1,10 +1,9 @@
-import { Event, Loc, Runtime, Type } from 'main.core';
-import { EventEmitter } from 'main.core.events';
+import { Loc, Runtime, Type } from 'main.core';
 import { Button, ButtonColor } from 'ui.buttons';
 import { MessageBox } from 'ui.dialogs.messagebox';
 import { UI } from 'ui.notification';
 
-import { ActionPanel } from 'sign.v2.grid.components.action-panel';
+import { BaseGrid } from 'sign.v2.grid.b2e.base';
 
 type RowMeta = {
 	uid: string,
@@ -26,21 +25,10 @@ type SingleResult = {
 	changed: boolean,
 };
 
-type Grid = BX.Main.grid;
-
 const META_SELECTOR = '.sign-document-list__annul-meta';
 
 const ANNUL_BUTTON_ID = 'sign-document-list-annul-button';
 const UNANNUL_BUTTON_ID = 'sign-document-list-unannul-button';
-const GRID_CHANGE_EVENTS = Object.freeze([
-	'Grid::updated',
-	'Grid::allRowsSelected',
-	'Grid::allRowsUnselected',
-	'Grid::thereSelectedRows',
-	'Grid::noSelectedRows',
-	'Grid::selectRow',
-	'Grid::unselectRow',
-]);
 
 /**
  * Annulment controller for the sign.document.list company safe and per-document
@@ -51,89 +39,18 @@ const GRID_CHANGE_EVENTS = Object.freeze([
  * rights (canAnnul) are honored on the client to avoid pointless calls, while the
  * endpoints stay authoritative (they re-check rights and the member role/status).
  */
-export class Annul
+export class Annul extends BaseGrid
 {
-	#gridId: string;
 	#api: ?Object = null;
-	#actionPanel: ActionPanel;
+	#refreshGrid: () => void;
 	// Guards against a second action being started while the confirm dialog is
 	// open or the batch request is still in flight (double-submit protection).
 	#running: boolean = false;
-	#subscribedOnGridEvents: boolean = false;
-	#onGridChanged = (event) => {
-		if (this.#isOwnGridEvent(event))
-		{
-			this.#seedEmptyActionsForRowsWithoutActions();
-			setTimeout(() => this.#syncActionPanel(), 0);
-		}
-	};
 
-	constructor(gridId: string, actionPanel: ?ActionPanel = null)
+	constructor(gridId: string, actionPanel: ?Object = null, refreshGrid: ?() => void = null)
 	{
-		this.#gridId = gridId;
-		this.#actionPanel = actionPanel ?? new ActionPanel();
-	}
-
-	/**
-	 * The grid re-creates its rows on every reload, so the action seeding below is
-	 * re-applied after each update.
-	 */
-	subscribeOnGridEvents(): void
-	{
-		Event.ready(() => {
-			if (this.#subscribedOnGridEvents || !Type.isObject(this.#getGrid()))
-			{
-				return;
-			}
-
-			this.#subscribedOnGridEvents = true;
-			for (const eventName of GRID_CHANGE_EVENTS)
-			{
-				EventEmitter.subscribe(eventName, this.#onGridChanged);
-			}
-			this.#seedEmptyActionsForRowsWithoutActions();
-			this.#syncActionPanel();
-		});
-	}
-
-	/**
-	 * With exactly one row checked the shared action panel builds itself from that
-	 * row's own actions. A row the annulment cannot apply to offers no action, the
-	 * grid renders no actions button for it, and `Row.getActions()` then returns
-	 * null: the panel, unlike the row menu, does not guard against that and throws
-	 * instead of showing up. Seeding an empty action list keeps such rows selectable
-	 * and simply leaves the panel empty for them. The list is assigned directly
-	 * rather than through `Row.setActions()`, which would also render an (empty)
-	 * actions button into the row.
-	 */
-	#seedEmptyActionsForRowsWithoutActions(): void
-	{
-		const grid = this.#getGrid();
-		if (!Type.isObject(grid))
-		{
-			return;
-		}
-
-		for (const row of grid.getRows().getBodyChild())
-		{
-			if (!Type.isArray(row.getActions()))
-			{
-				row.actions = [];
-			}
-		}
-	}
-
-	#isOwnGridEvent(event): boolean
-	{
-		const [eventGrid] = event?.getCompatData?.() ?? [];
-		if (!Type.isObject(eventGrid))
-		{
-			return true;
-		}
-
-		return eventGrid === this.#getGrid()
-			|| (Type.isFunction(eventGrid.getId) && eventGrid.getId() === this.#gridId)
-		;
+		super(gridId, actionPanel);
+		this.#refreshGrid = Type.isFunction(refreshGrid) ? refreshGrid : () => this.reload();
 	}
 
 	/**
@@ -192,7 +109,7 @@ export class Annul
 			UI.Notification.Center.notify({
 				content: this.#buildOneResultMessage(annul, result),
 			});
-			this.#reload();
+			this.#refreshGrid();
 		}
 		catch
 		{
@@ -223,7 +140,7 @@ export class Annul
 			UI.Notification.Center.notify({
 				content: Loc.getMessage('SIGN_DOCUMENT_LIST_ANNUL_NOTHING_TO_DO'),
 			});
-			this.#syncActionPanel();
+			this.syncWithGridState();
 
 			return;
 		}
@@ -245,7 +162,7 @@ export class Annul
 					unchanged: Number(result?.unchanged ?? 0) + unchangedCount,
 				}),
 			});
-			this.#reload();
+			this.#refreshGrid();
 		}
 		catch
 		{
@@ -258,21 +175,15 @@ export class Annul
 		}
 	}
 
-	#getGrid(): ?Grid
-	{
-		return BX.Main.gridManager.getInstanceById(this.#gridId);
-	}
-
 	#getSelection(): { annulUids: string[], unannulUids: string[] }
 	{
-		const grid = this.#getGrid();
+		const grid = this.getGrid();
 		if (!Type.isObject(grid))
 		{
 			return { annulUids: [], unannulUids: [] };
 		}
 
 		const uids = new Set();
-		const actionUids = [];
 		const annulUids = [];
 		const unannulUids = [];
 		grid.getRows().getRows().forEach((row) => {
@@ -288,7 +199,6 @@ export class Annul
 			}
 
 			uids.add(meta.uid);
-			actionUids.push(meta.uid);
 			if (meta.isAnnulled)
 			{
 				unannulUids.push(meta.uid);
@@ -302,17 +212,12 @@ export class Annul
 		return { annulUids, unannulUids };
 	}
 
-	#syncActionPanel(): void
+	syncWithGridState(): void
 	{
 		const { annulUids, unannulUids } = this.#getSelection();
 
-		this.#setActionButtonVisible(ANNUL_BUTTON_ID, annulUids.length > 0);
-		this.#setActionButtonVisible(UNANNUL_BUTTON_ID, unannulUids.length > 0);
-	}
-
-	#setActionButtonVisible(id: string, visible: boolean): void
-	{
-		this.#actionPanel.toggleActionButtonVisibility(id, visible);
+		this.setActionButtonVisible(ANNUL_BUTTON_ID, annulUids.length > 0);
+		this.setActionButtonVisible(UNANNUL_BUTTON_ID, unannulUids.length > 0);
 	}
 
 	#extractMeta(row: BX.Grid.Row): ?RowMeta
@@ -447,14 +352,5 @@ export class Annul
 			'#CHANGED#': changed,
 			'#UNCHANGED#': unchanged,
 		});
-	}
-
-	#reload(): void
-	{
-		const grid = this.#getGrid();
-		if (Type.isObject(grid))
-		{
-			grid.reloadTable();
-		}
 	}
 }

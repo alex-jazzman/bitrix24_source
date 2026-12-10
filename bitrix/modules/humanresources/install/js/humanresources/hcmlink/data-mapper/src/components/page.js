@@ -22,6 +22,11 @@ export const Page = {
 			required: true,
 			type: Array,
 		},
+		documentPreparation: {
+			required: false,
+			type: Object,
+			default: () => ({}),
+		},
 		config: {
 			required: true,
 			type: {
@@ -54,6 +59,8 @@ export const Page = {
 		'removeLink',
 		'closeAlert',
 		'search',
+		'excludeUser',
+		'removeFromSigning',
 	],
 
 	mounted(): void
@@ -121,6 +128,14 @@ export const Page = {
 		{
 			this.$emit('search', query);
 		},
+		onExcludeUser(userId): void
+		{
+			this.$emit('excludeUser', userId);
+		},
+		onRemoveFromSigning(userId): void
+		{
+			this.$emit('removeFromSigning', userId);
+		},
 	},
 
 	template: `
@@ -164,8 +179,11 @@ export const Page = {
 						:item=item
 						:config=config
 						:mappedUserIds=mappedUserIds
+						:documentPreparation=documentPreparation
 						@createLink="onCreateLink"
 						@removeLink="onRemoveLink"
+						@excludeUser="onExcludeUser"
+						@removeFromSigning="onRemoveFromSigning"
 					></Line>
 				</div>
 			</div>

@@ -11,6 +11,7 @@ import {
 	type GenerateSubjectRequest,
 	type GenerateSubjectResponse,
 	type SendMessageResponseData,
+	type SendersResponse,
 	type SignaturesResponse,
 } from './types';
 
@@ -74,6 +75,12 @@ export const Api = {
 	getSignatures(): Promise<AjaxResponse<SignaturesResponse>>
 	{
 		return runAction<SignaturesResponse>('getSignatures');
+	},
+
+	/** Asked for anew once the sender selector added or changed a sender; answers for the current user. */
+	getSenders(): Promise<AjaxResponse<SendersResponse>>
+	{
+		return runAction<SendersResponse>('getSenders');
 	},
 
 	/** The action takes no parameters: it answers for the current user. */

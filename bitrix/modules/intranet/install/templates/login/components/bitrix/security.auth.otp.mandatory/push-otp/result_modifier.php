@@ -9,6 +9,7 @@ use Bitrix\Intranet\Internal\Integration\Main\OtpSigner;
 use Bitrix\Intranet\Internal\Integration\Security\OtpSettings;
 use Bitrix\Intranet\Internal\Integration\Security\PersonalOtp;
 use Bitrix\Intranet\Internal\Integration\Security\DeferredMandatoryLogin;
+use Bitrix\Intranet\Internal\Integration\Ui\Helpdesk\ArticleLinkProvider;
 use Bitrix\Intranet\Internal\Service\Otp\MobilePush;
 use Bitrix\Intranet\Repository\UserRepository;
 
@@ -36,3 +37,4 @@ $arResult['END_MANDATORY_PERIOD'] = time();
 $arResult['PROMOTE_MODE'] = $pushOtp->getPromoteMode()->value;
 $arResult['PUSH_OTP_CONFIG'] = $personalOtp->getOtpConfig();
 $arResult['DEEPLINK'] = $personalOtp->getDeeplink($arResult['PUSH_OTP_CONFIG']['intent']);
+$arResult['HELPDESK_URL'] = (new ArticleLinkProvider())->getByCode('26676294');

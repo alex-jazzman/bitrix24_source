@@ -73,7 +73,7 @@
 
 /* The divider sits on the chat wallpaper, so the emphasis is a stronger veil over media, and it
    shows up at once and fades out - the same way a highlighted message behaves. */
-.bx-im-message-list-date-group__container.--date-highlighted .bx-im-message-list-date-group-title__text {
+.bx-im-message-list-date-group-title__container.bx-im-dialog-chat__highlighted .bx-im-message-list-date-group-title__text {
 	background-color: var(--ui-color-bg-state-click-default-overlay);
 	transition: none;
 }
@@ -108,7 +108,10 @@
 	--im-message-list-author-group__height_avatar-container: 42px;
 
 	display: grid;
-	grid-template-columns: 0 auto 100%;;
+	/* The last track keeps the width it is given: a bare `calc()` or `100%` would still be allowed to
+	   grow to the content, and in a narrow column the menu button of a message would then hang over the
+	   right edge of the feed. */
+	grid-template-columns: 0 auto minmax(0, 100%);
 	width: 100%;
 }
 
@@ -118,15 +121,15 @@
 }
 
 .bx-im-message-list-author-group__container.--has-avatar {
-	grid-template-columns: 0 auto calc(100% - var(--im-message-list-author-group__width_select-button));
+	grid-template-columns: 0 auto minmax(0, calc(100% - var(--im-message-list-author-group__width_select-button)));
 }
 
 .bx-im-message-list-author-group__container.--is-bulk-actions-mode {
-	grid-template-columns: var(--im-message-list-author-group__width_select-button) auto calc(100% - var(--im-message-list-author-group__width_select-button));
+	grid-template-columns: var(--im-message-list-author-group__width_select-button) auto minmax(0, calc(100% - var(--im-message-list-author-group__width_select-button)));
 }
 
 .bx-im-message-list-author-group__container.--is-bulk-actions-mode.--has-avatar {
-	grid-template-columns: var(--im-message-list-author-group__width_select-button) auto calc(100% - 2 * var(--im-message-list-author-group__width_select-button));
+	grid-template-columns: var(--im-message-list-author-group__width_select-button) auto minmax(0, calc(100% - 2 * var(--im-message-list-author-group__width_select-button)));
 }
 
 .bx-im-message-list-author-group__container + .bx-im-message-list-author-group__container {

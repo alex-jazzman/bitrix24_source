@@ -1,5 +1,5 @@
 import { Event } from 'main.core';
-import { useHighlightedBlocks } from 'ui.block-diagram';
+import { useHighlightedBlocks } from 'bizprocdesigner.block-diagram';
 import { FRAME_TEXT_ALIGN_OPTIONS } from '../../constants';
 
 import './content-separator.css';
@@ -587,6 +587,7 @@ export const ContentSeparator = {
 				:style="contentNoneStyle"
 				ref="noneAlignPartContainer"
 				class="chart-editor-content-separator__content"
+				v-bind="contentAttributes"
 			>
 				<slot
 					name="noneContent"

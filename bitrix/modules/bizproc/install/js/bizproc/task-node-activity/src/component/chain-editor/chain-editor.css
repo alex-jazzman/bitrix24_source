@@ -1,0 +1,23 @@
+.bizproc-task-node-chain {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.bizproc-task-node-chain__field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.bizproc-task-node-chain__label {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-chain__hint {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-chain__hint.--required {
+	color: var(--ui-color-accent-main-alert);
+}

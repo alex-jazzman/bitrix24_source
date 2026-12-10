@@ -8,6 +8,7 @@ import { DepartmentControl } from 'intranet.department-control';
 
 import { Analytics } from '../analytics';
 import { DepartmentControlBlock } from '../elements/department-control-block';
+import { createEmailRulesLink } from '../email-rules-link';
 import { getFieldErrorMessageId, syncFieldErrorMessage } from '../field-error-message';
 import { RestoreFiredUsersPopup } from '../popup/restore-fired-users-popup';
 import { Transport } from '../transport';
@@ -31,6 +32,7 @@ export class RegisterPage extends Page
 	#lastNameInput: Input;
 	#inputGroup: HTMLElement;
 	#inputGroupErrors: Array<string> = [];
+	#inputGroupErrorLink: ?HTMLElement = null;
 	#checkboxInput: HTMLElement;
 	#transport: Transport;
 
@@ -89,7 +91,7 @@ export class RegisterPage extends Page
 		const emailInput = this.#getEmailInput();
 		this.#renderInput(emailInput, this.#getEmailInputOptions());
 		syncFieldErrorMessage('invitation-register-page-email-input', emailInput.getError(), false);
-		syncFieldErrorMessage(this.#getInputGroupTestId(), this.#inputGroupErrors.join(' '), false);
+		this.#syncInputGroupErrorMessage();
 		this.#syncInputGroupErrorState();
 	}
 
@@ -424,7 +426,7 @@ export class RegisterPage extends Page
 			}
 			else
 			{
-				this.#setInputGroupError(error.message);
+				this.#setInputGroupError(error.message, createEmailRulesLink(error));
 			}
 
 			hasHandledErrors = true;
@@ -479,19 +481,31 @@ export class RegisterPage extends Page
 		syncFieldErrorMessage('invitation-register-page-email-input', errorMessage);
 	}
 
-	#setInputGroupError(errorMessage: string): void
+	#setInputGroupError(errorMessage: string, link: ?HTMLElement = null): void
 	{
 		if (!Type.isStringFilled(errorMessage))
 		{
 			this.#inputGroupErrors = [];
+			this.#inputGroupErrorLink = null;
 		}
 		else if (!this.#inputGroupErrors.includes(errorMessage))
 		{
 			this.#inputGroupErrors.push(errorMessage);
+			this.#inputGroupErrorLink ??= link;
 		}
 
-		syncFieldErrorMessage(this.#getInputGroupTestId(), this.#inputGroupErrors.join(' '), false);
+		this.#syncInputGroupErrorMessage();
 		this.#syncInputGroupErrorState();
+	}
+
+	#syncInputGroupErrorMessage(): void
+	{
+		syncFieldErrorMessage(
+			this.#getInputGroupTestId(),
+			this.#inputGroupErrors.join(' '),
+			false,
+			this.#inputGroupErrorLink,
+		);
 	}
 
 	#hasInputGroupError(): boolean

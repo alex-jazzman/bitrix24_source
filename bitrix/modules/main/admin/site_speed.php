@@ -1,5 +1,4 @@
 <?php
-php
 /**
  * @global CUser $USER
  * @global CMain $APPLICATION

@@ -14,7 +14,8 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 	const { Feature } = require('im/messenger/lib/feature');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { MessageIdType, MessageType, DialogType, MessageComponent, BotCode } = require('im/messenger/const');
-	const { DialogHelper } = require('im/messenger/lib/helper');
+	const { DialogHelper, MessageHelper } = require('im/messenger/lib/helper');
+	const { CopilotManager } = require('im/messenger/lib/copilot');
 	const { Analytics } = require('im/messenger/const');
 	const { AnalyticsEvent } = require('analytics');
 
@@ -28,11 +29,18 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 	const { getLogger } = require('im/messenger/lib/logger');
 	const logger = getLogger('dialog--message-renderer');
 
+	// The upper bound of holding the thinking bubble of a repeat, milliseconds. Only a guarantee
+	// against holding it forever: the deletion of the former answer normally arrives in a second.
+	const REPEATED_TURN_HOLD_TIMEOUT = 5000;
+
 	/**
 	 * @class MessageRenderer
 	 */
 	class MessageRenderer
 	{
+		/** @type {number|null} */
+		#repeatedTurnHoldTimeoutId = null;
+
 		constructor({ chatId, dialogLocator, validateQuote })
 		{
 			/** @type {DialogLocator} */
@@ -74,6 +82,11 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 			/** @type {Set<string>} */
 			this.uploadingMessageCollection = new Set();
 			this.renderQueuePromise = Promise.resolve();
+			/** @type {string|null} */
+			this.repeatedAnswerId = null;
+			/** @type {Array<MessagesModelState>} */
+			this.heldRepeatedTurnMessages = [];
+			this.#clearRepeatedTurnHoldTimeout();
 		}
 
 		/**
@@ -179,9 +192,10 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 				newMessageList.push(message);
 			});
 
-			if (newMessageList.length > 0)
+			const messageListToAdd = this.#holdMessagesOfRepeatedTurn(newMessageList);
+			if (messageListToAdd.length > 0)
 			{
-				await this.addMessageList(newMessageList);
+				await this.addMessageList(messageListToAdd);
 			}
 
 			if (updateMessageList.length > 0)
@@ -200,6 +214,36 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 			return this.messageIdCollection.has(messageId)
 				|| this.messageIdCollection.has(Number(messageId))
 				|| this.messageIdCollection.has(String(messageId));
+		}
+
+		/**
+		 * @description Redraws the messages already on screen from the current store state, for a
+		 * change that belongs to none of them: a setting of the chat the message is drawn by. Only
+		 * the messages whose view really changed reach the widget, so the scroll position stays.
+		 * @return {Promise}
+		 */
+		redrawRenderedMessages()
+		{
+			const operation = this.renderQueuePromise.then(() => this.#redrawRenderedMessages());
+			this.renderQueuePromise = operation.catch((error) => {
+				logger.error(`${this.constructor.name}.redrawRenderedMessages:`, error);
+			});
+
+			return operation;
+		}
+
+		async #redrawRenderedMessages()
+		{
+			const messageList = this.messageList.map(
+				(message) => this.prepareStoreMessageForRender(this.getMessageModelByAnyId(message.id) ?? message),
+			);
+
+			if (messageList.length === 0)
+			{
+				return;
+			}
+
+			await this.updateMessageList(messageList);
 		}
 
 		/**
@@ -228,12 +272,20 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 					this.uploadingMessageCollection.delete(id);
 				}
 
+				if (this.#dropHeldRepeatedTurnMessage(id))
+				{
+					continue;
+				}
+
 				const messageModel = this.getMessageModelByAnyId(id);
 				if (!messageModel)
 				{
-					return;
+					// neither in the model nor in the rendered list: nothing to remove for this id,
+					// while the rest of the list still has to be processed
+					continue;
 				}
 
+				const wasCopilotProcess = MessageHelper.createByModel(messageModel)?.isCopilotProcess === true;
 				const deletingMessages = [id];
 
 				// process delete unread separator
@@ -287,6 +339,8 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 
 				await this.view.removeMessagesByIds(deletingMessages);
 
+				this.#anchorTurnAfterDeletion(id, wasCopilotProcess);
+
 				const updatedMessages = [];
 				if (previousMessage)
 				{
@@ -328,6 +382,8 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 					await this.view.removeMessagesByIds([bottomMessage.id]);
 				}
 			}
+
+			await this.#renderHeldRepeatedTurnMessages();
 		}
 
 		async clearHistory()
@@ -657,6 +713,146 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 		}
 
 		/**
+		 * The repeat sends nothing, so the turn gets its anchor here: the deletion of the former
+		 * answer is the moment the question becomes the last message again, and only then can the
+		 * list pin it to the top the way MessageSender does for a sent question. An earlier scroll
+		 * would not survive this deletion - the list is pinned to the bottom, and the freed height
+		 * pulls the whole turn down.
+		 *
+		 * The thinking bubble of the new turn reaches the chat before that deletion, so it is held
+		 * back until the anchor is set: drawn in the order it arrives, it would be the last message
+		 * at the deletion, and the question would never get the anchor at all.
+		 *
+		 * @param {MessageId} answerMessageId
+		 */
+		expectRepeatedAnswerRemoval(answerMessageId)
+		{
+			this.repeatedAnswerId = String(answerMessageId);
+
+			this.#clearRepeatedTurnHoldTimeout();
+			this.#repeatedTurnHoldTimeoutId = setTimeout(
+				() => {
+					void this.cancelRepeatedAnswerRemoval();
+				},
+				REPEATED_TURN_HOLD_TIMEOUT,
+			);
+		}
+
+		/**
+		 * Gives up the waiting: an attempt the server refused gets no deletion, and the thinking
+		 * bubble of a generation started by somebody else must not wait for one.
+		 *
+		 * @return {Promise<void>}
+		 */
+		async cancelRepeatedAnswerRemoval()
+		{
+			this.repeatedAnswerId = null;
+			this.#clearRepeatedTurnHoldTimeout();
+
+			await this.#renderHeldRepeatedTurnMessages();
+		}
+
+		/**
+		 * A turn of the assistant loses its anchor on two deletions: the former answer a repeat
+		 * replaces and the thinking bubble the finished answer arrives instead of. Both free the
+		 * height the list is pinned to and pull the whole turn down, so the anchor is set again at
+		 * the very moment the question becomes the last message.
+		 *
+		 * @param {MessageId} deletedMessageId
+		 * @param {boolean} wasCopilotProcess
+		 */
+		#anchorTurnAfterDeletion(deletedMessageId, wasCopilotProcess)
+		{
+			const isAwaitedAnswer = this.repeatedAnswerId === String(deletedMessageId);
+			if (!isAwaitedAnswer && !wasCopilotProcess)
+			{
+				return;
+			}
+
+			if (isAwaitedAnswer)
+			{
+				this.repeatedAnswerId = null;
+				this.#clearRepeatedTurnHoldTimeout();
+			}
+
+			if (this.#shouldScrollLastMessageToTop(this.messageList))
+			{
+				this.view.scrollLastMessageToTop(true);
+			}
+		}
+
+		/**
+		 * @param {Array<MessagesModelState>} messageList
+		 * @return {Array<MessagesModelState>} the messages that are drawn right away
+		 */
+		#holdMessagesOfRepeatedTurn(messageList)
+		{
+			if (this.repeatedAnswerId === null)
+			{
+				return messageList;
+			}
+
+			return messageList.filter((message) => {
+				if (MessageHelper.createByModel(message)?.isCopilotProcess !== true)
+				{
+					return true;
+				}
+
+				// a held bubble keeps arriving with a fresh status line: the last state is the one to draw
+				this.heldRepeatedTurnMessages = this.heldRepeatedTurnMessages
+					.filter((heldMessage) => String(heldMessage.id) !== String(message.id))
+				;
+				this.heldRepeatedTurnMessages.push(message);
+
+				return false;
+			});
+		}
+
+		/**
+		 * @return {Promise<void>}
+		 */
+		async #renderHeldRepeatedTurnMessages()
+		{
+			if (this.repeatedAnswerId !== null || this.heldRepeatedTurnMessages.length === 0)
+			{
+				return;
+			}
+
+			const messageList = this.heldRepeatedTurnMessages;
+			this.heldRepeatedTurnMessages = [];
+
+			await this.render(messageList);
+		}
+
+		/**
+		 * @param {MessageId} messageId
+		 * @return {boolean} whether the deleted message was still being held
+		 */
+		#dropHeldRepeatedTurnMessage(messageId)
+		{
+			const heldMessageList = this.heldRepeatedTurnMessages
+				.filter((message) => String(message.id) !== String(messageId))
+			;
+			if (heldMessageList.length === this.heldRepeatedTurnMessages.length)
+			{
+				return false;
+			}
+
+			this.heldRepeatedTurnMessages = heldMessageList;
+
+			return true;
+		}
+
+		#clearRepeatedTurnHoldTimeout()
+		{
+			if (this.#repeatedTurnHoldTimeoutId !== null)
+			{
+				clearTimeout(this.#repeatedTurnHoldTimeoutId);
+				this.#repeatedTurnHoldTimeoutId = null;
+			}
+		}
+
+		/**
 		 * @return {boolean}
 		 */
 		#isCopilotDirectWithAnimatedScroll()
@@ -811,10 +1007,14 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 		 */
 		async updateViewMessages(viewMessageList)
 		{
+			// the display rule of the repeat button is a check of the whole chat: it is built once
+			// for the whole list and the panel of every answer only compares identifiers
+			const isRegenerateAvailable = CopilotManager.createRegenerateAvailabilityCheck(this.dialogId);
+
 			const updateMessagesObj = {};
 			for (const message of viewMessageList)
 			{
-				const messageObj = this.#updateMessageByType(message);
+				const messageObj = this.#updateMessageByType(message, isRegenerateAvailable);
 				updateMessagesObj[messageObj.id] = messageObj;
 				this.viewMessageCollection[messageObj.id] = messageObj;
 				await this.view.updateMessageListById(messageObj.id, messageObj);
@@ -851,9 +1051,11 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 
 		/**
 		 * @param {Message} message
+		 * @param {function(number|string): boolean} [isRegenerateAvailable] verdict of the display
+		 *   rule of the repeat button, built once for the pass
 		 * @return {Message}
 		 */
-		#updateMessageByType(message)
+		#updateMessageByType(message, isRegenerateAvailable)
 		{
 			// a builder message plays its audio from the block, and both audio kinds keep the
 			// playback state on the same message model fields
@@ -870,7 +1072,9 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 			if (message.type === MessageType.copilot)
 			{
 				// a block message of a copilot chat reports the copilot type but still plays block audio
-				return this.#updatePlayingTimeIfSupported(this.updateCopilotByMessageId(message));
+				return this.#updatePlayingTimeIfSupported(
+					this.updateCopilotByMessageId(message, isRegenerateAvailable),
+				);
 			}
 
 			return message;
@@ -923,11 +1127,13 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 
 		/**
 		 * @param {CopilotMessage} message
+		 * @param {function(number|string): boolean} [isRegenerateAvailable] verdict of the display
+		 *   rule of the repeat button, built once for the pass
 		 * @return {CopilotMessage}
 		 */
-		updateCopilotByMessageId(message)
+		updateCopilotByMessageId(message, isRegenerateAvailable)
 		{
-			message.setActions(this.dialogId, message.id);
+			message.setActions(this.dialogId, message.id, isRegenerateAvailable);
 
 			return message;
 		}
@@ -1636,6 +1842,9 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 		{
 			const messageListWithTemplate = [];
 			const dialogModelState = this.getDialog();
+			// a zero boundary draws no plate of new messages: a local mark already draws the only plate
+			// of the feed, and the gesture that set it rolled this very boundary back
+			const lastReadId = this.hasLocalMark() ? 0 : dialogModelState.lastReadId;
 
 			messageList.reverse().forEach((message, index, messageList) => {
 				if (Type.isNil(message))
@@ -1654,11 +1863,11 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 					}
 
 					const isUnread = !Uuid.isV4(message.id)
-						&& dialogModelState.lastReadId < oldestMessage.id
+						&& lastReadId < oldestMessage.id
 						&& oldestMessage.authorId !== this.currentUserId;
 					if (
 						isUnread
-						&& dialogModelState.lastReadId !== 0
+						&& lastReadId !== 0
 						&& this.unreadSeparatorAdded === false
 					)
 					{
@@ -1696,11 +1905,11 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 					const newestMessageDate = this.toDateCode(newestMessage.date);
 
 					const isUnread = !Uuid.isV4(newestMessage.id)
-						&& dialogModelState.lastReadId < newestMessage.id
+						&& lastReadId < newestMessage.id
 						&& newestMessage.authorId !== this.currentUserId;
 					if (
 						isUnread
-						&& dialogModelState.lastReadId !== 0
+						&& lastReadId !== 0
 						&& this.unreadSeparatorAdded === false
 					)
 					{
@@ -1741,18 +1950,18 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 				}
 
 				const isReadPrevious = (!Uuid.isV4(previousMessage.id)
-					&& dialogModelState.lastReadId >= previousMessage.id)
+					&& lastReadId >= previousMessage.id)
 					|| this.uploadingMessageCollection.has(previousMessage.id)
 				;
 				const isUnreadCurrent = !Uuid.isV4(currentMessage.id)
-					&& dialogModelState.lastReadId < currentMessage.id
+					&& lastReadId < currentMessage.id
 					&& currentMessage.authorId !== serviceLocator.get('core').getUserId()
 				;
 
 				if (
 					isReadPrevious
 					&& isUnreadCurrent
-					&& dialogModelState.lastReadId !== 0
+					&& lastReadId !== 0
 					&& this.unreadSeparatorAdded === false
 				)
 				{
@@ -2183,13 +2392,81 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 		 */
 		async deleteUnreadSeparator()
 		{
+			await this.view.removeMessagesByIds([MessageIdType.templateSeparatorUnread]);
+
 			delete this.viewMessageCollection[MessageIdType.templateSeparatorUnread];
 			this.idAfterUnreadSeparatorMessage = '0';
 			this.idBeforeUnreadSeparatorMessage = '0';
 			this.afterUnreadSeparatorMessage = null;
 			this.unreadSeparatorAdded = false;
+			this.view.unreadSeparatorAdded = false;
+		}
 
-			await this.view.removeMessagesByIds([MessageIdType.templateSeparatorUnread]);
+		/**
+		 * @param {number} firstUnreadMessageId
+		 */
+		addUnreadSeparatorDynamic(firstUnreadMessageId)
+		{
+			const operation = this.renderQueuePromise.then(() => this.#addUnreadSeparatorDynamic(firstUnreadMessageId));
+			this.renderQueuePromise = operation.catch((error) => {
+				logger.error('MessageRenderer.addUnreadSeparatorDynamic:', error);
+			});
+
+			return operation;
+		}
+
+		async #addUnreadSeparatorDynamic(firstUnreadMessageId)
+		{
+			if (this.hasLocalMark())
+			{
+				return;
+			}
+
+			const firstUnreadStringId = String(firstUnreadMessageId);
+			const stackIndex = this.messageIdsStack.indexOf(firstUnreadStringId);
+			if (stackIndex === -1)
+			{
+				return;
+			}
+
+			if (this.unreadSeparatorAdded && this.idAfterUnreadSeparatorMessage === firstUnreadStringId)
+			{
+				return;
+			}
+
+			if (this.unreadSeparatorAdded)
+			{
+				const previousBoundary = [this.idBeforeUnreadSeparatorMessage, this.idAfterUnreadSeparatorMessage];
+				await this.deleteUnreadSeparator();
+				await this.#updateUnreadSeparatorNeighbors(previousBoundary);
+			}
+
+			const previousMessageId = this.getRealPreviousMessage(firstUnreadStringId)?.id ?? '0';
+			const previousItem = this.viewMessageCollection[this.messageIdsStack[stackIndex - 1]];
+			const insertionIndex = previousItem instanceof DateSeparatorMessage ? stackIndex - 1 : stackIndex;
+			const separator = new UnreadSeparatorMessage();
+			if (insertionIndex === 0)
+			{
+				await this.view.pushMessages([separator]);
+			}
+			else
+			{
+				await this.view.insertMessages(this.messageIdsStack[insertionIndex - 1], [separator], 'below');
+			}
+
+			this.viewMessageCollection[separator.id] = separator;
+			this.unreadSeparatorAdded = true;
+			this.view.unreadSeparatorAdded = true;
+			this.idAfterUnreadSeparatorMessage = firstUnreadStringId;
+			this.idBeforeUnreadSeparatorMessage = previousMessageId;
+			this.afterUnreadSeparatorMessage = clone(this.getMessage(firstUnreadStringId));
+			await this.#updateUnreadSeparatorNeighbors([previousMessageId, firstUnreadStringId]);
+		}
+
+		async #updateUnreadSeparatorNeighbors(messageIds)
+		{
+			const messages = messageIds.map((id) => this.getMessage(id)).filter((message) => message?.id);
+			await this.updateMessageList(messages);
 		}
 
 		/**
@@ -2199,6 +2476,30 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 		getDialog()
 		{
 			return this.store.getters['dialoguesModel/getById'](this.dialogId);
+		}
+
+		/**
+		 * @private
+		 * @desc A chat without a recent row keeps its read-later mark on the client alone, so for a
+		 * discussion `localMarkedId` is the only mark there is (CONTRACT-UNREAD-01).
+		 * @return {number}
+		 */
+		getMarkedMessageId()
+		{
+			const dialog = this.getDialog();
+
+			return this.hasLocalMark() ? dialog.localMarkedId : (dialog?.markedId ?? 0);
+		}
+
+		/**
+		 * @private
+		 * @desc The plate of a local mark is the only plate of its feed: the gesture that set the mark
+		 * rolled the read boundary back, and that boundary would draw a second plate right next to it.
+		 * @return {boolean}
+		 */
+		hasLocalMark()
+		{
+			return this.getDialog()?.localMarkedId > 0;
 		}
 
 		/**
@@ -2392,6 +2693,11 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 		insertUnreadSeparator(messageList, viewMessageList)
 		{
 			const result = [...viewMessageList];
+			if (this.hasLocalMark())
+			{
+				return result;
+			}
+
 			let firstUnreadMessageId = null;
 			let firstUnreadMessage = null;
 			let lastReadMessageId = null;
@@ -2488,8 +2794,7 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 		insertMarkedSeparator(messageList, viewMessageList)
 		{
 			const result = [...viewMessageList];
-			const dialogModel = this.getDialog();
-			const markedId = dialogModel.markedId;
+			const markedId = this.getMarkedMessageId();
 
 			if (markedId === 0 || this.markedSeparatorAdded)
 			{
@@ -2520,8 +2825,19 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 
 		/**
 		 * @param {number} markedId
+		 * @return {Promise}
 		 */
-		async addMarkedSeparatorDynamic(markedId)
+		addMarkedSeparatorDynamic(markedId)
+		{
+			const operation = this.renderQueuePromise.then(() => this.#addMarkedSeparatorDynamic(markedId));
+			this.renderQueuePromise = operation.catch((error) => {
+				logger.error('MessageRenderer.addMarkedSeparatorDynamic:', error);
+			});
+
+			return operation;
+		}
+
+		async #addMarkedSeparatorDynamic(markedId)
 		{
 			if (this.markedSeparatorAdded && this.markedSeparatorMessageId === markedId)
 			{
@@ -2530,7 +2846,7 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 
 			if (this.markedSeparatorAdded)
 			{
-				this.removeMarkedSeparator();
+				await this.#removeMarkedSeparator();
 			}
 
 			const markedMessageStringId = String(markedId);
@@ -2540,24 +2856,47 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 				return;
 			}
 
-			const separator = new MarkedSeparatorMessage();
-			this.viewMessageCollection[separator.id] = separator;
-			this.messageIdsStack.splice(stackIndex, 0, separator.id);
-			this.markedSeparatorAdded = true;
-			this.markedSeparatorMessageId = markedId;
+			if (this.unreadSeparatorAdded && this.hasLocalMark())
+			{
+				await this.deleteUnreadSeparator();
+			}
 
-			if (stackIndex === 0)
+			// Observe the sequence of separators. First marked, after Date separator
+			const previousItem = this.viewMessageCollection[this.messageIdsStack[stackIndex - 1]];
+			const insertionIndex = previousItem instanceof DateSeparatorMessage ? stackIndex - 1 : stackIndex;
+			const separator = new MarkedSeparatorMessage();
+			if (insertionIndex === 0)
 			{
 				await this.view.pushMessages([separator]);
 			}
 			else
 			{
-				const previousMessageId = this.messageIdsStack[stackIndex - 1];
-				await this.view.insertMessages(previousMessageId, [separator], 'below');
+				await this.view.insertMessages(this.messageIdsStack[insertionIndex - 1], [separator], 'below');
 			}
+
+			this.viewMessageCollection[separator.id] = separator;
+			this.messageIdsStack.splice(insertionIndex, 0, separator.id);
+			this.markedSeparatorAdded = true;
+			this.markedSeparatorMessageId = markedId;
 		}
 
+		/**
+		 * @return {Promise}
+		 */
 		removeMarkedSeparator()
+		{
+			const operation = this.renderQueuePromise.then(() => this.#removeMarkedSeparator());
+			this.renderQueuePromise = operation.catch((error) => {
+				logger.error('MessageRenderer.removeMarkedSeparator:', error);
+			});
+
+			return operation;
+		}
+
+		/**
+		 * @private
+		 */
+		async #removeMarkedSeparator()
 		{
 			if (!this.markedSeparatorAdded)
 			{
@@ -2565,6 +2904,8 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 			}
 
 			const separatorId = MarkedSeparatorMessage.getDefaultId();
+			await this.view.removeMessagesByIds([separatorId]);
+
 			delete this.viewMessageCollection[separatorId];
 			this.markedSeparatorMessageId = null;
 			const stackIndex = this.messageIdsStack.indexOf(separatorId);
@@ -2573,7 +2914,6 @@ jn.define('im/messenger/controller/dialog/lib/message-renderer', (require, expor
 				this.messageIdsStack.splice(stackIndex, 1);
 			}
 			this.markedSeparatorAdded = false;
-			this.view.removeMessagesByIds([separatorId]);
 		}
 	}
 

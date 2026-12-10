@@ -1,0 +1,792 @@
+.tasks-replication-section {
+	padding: 0;
+}
+
+/* Granularity panel on the left; time navigation and the "Schedule" toggle grouped on the right */
+.tasks-replication-section-toolbar {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	flex-wrap: wrap;
+	width: 100%;
+	justify-content: space-between;
+}
+
+/* Time navigation and the "Schedule" button - together at the right edge */
+.tasks-replication-section-toolbar-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* Period scale and the "Schedule graph" toggle - together at the left edge */
+.tasks-replication-section-toolbar-controls {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* The period panel lives below the section title (view-target below_pagetitle), not in the card */
+.tasks-replication-section-period-host {
+	display: flex;
+	transition: opacity 200ms ease;
+}
+
+/* The graph owns the period columns: with it off the scale has nothing to switch, so the panel
+   stays in place turned off. The items also carry a native `disabled`; the muting sits on the
+   host so that no hover or active rule of the DS panel can outweigh it. */
+.tasks-replication-section-period-host.--disabled {
+	opacity: 0.4;
+	pointer-events: none;
+}
+
+/* "Schedule graph" toggle - the second host below the title, next to the period panel */
+.tasks-replication-section-graph-switch-host {
+	display: flex;
+	align-items: center;
+}
+
+/* Time navigation - the second host below the title, next to the period panel */
+.tasks-replication-section-nav-host {
+	display: flex;
+	align-items: center;
+}
+
+/* --- Time navigation: "Today" < > + window label (P2) --- */
+.tasks-replication-period-nav {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.tasks-replication-period-nav__label {
+	color: var(--ui-color-base-1);
+	font-variant-numeric: tabular-nums;
+	min-width: 140px;
+	text-align: center;
+	white-space: nowrap;
+	transition: color 200ms ease;
+}
+
+/* The buttons draw their own disabled state; the label is plain text and is muted here */
+.tasks-replication-period-nav.--disabled .tasks-replication-period-nav__label {
+	color: var(--ui-color-base-4);
+}
+
+.tasks-replication-section__layout {
+	/* "Schedule" panel overlay container: the scrim and the panel are absolute inside it
+	   and bounded by the grid area, not the viewport (layer height = grid height) */
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+}
+
+.tasks-replication-section__main {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+}
+
+.tasks-replication-section__grid {
+	min-height: var(--ui-size-8xl);
+}
+
+.tasks-replication-grid-fixed-header {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 5;
+	pointer-events: none;
+}
+
+.tasks-replication-section__grid .main-grid-row-head .main-grid-fixed-column:focus-within {
+	z-index: 6;
+}
+
+.tasks-replication-grid-fixed-header .main-grid-fixed-column {
+	top: 0;
+}
+
+.tasks-replication-grid-fixed-header .main-grid-fixed-column * {
+	opacity: 1 !important;
+}
+
+.tasks-replication-grid-fixed-header .main-grid-interface-settings-icon {
+	opacity: .5 !important;
+}
+
+/* Fade the table as one layer instead of compositing every sticky row separately. */
+.tasks-replication-section__grid .main-grid-table-fade tbody tr {
+	opacity: 1;
+	transition: none;
+}
+
+.tasks-replication-section__grid .main-grid-table.main-grid-table-fade {
+	opacity: .7;
+}
+
+.tasks-replication-section__grid .main-grid-cell-head.main-grid-cell-checkbox .main-grid-cell-head-container {
+	height: 100%;
+	align-items: center;
+}
+
+/* --- Table chrome per layout: graph header fill, row dividers, current segment column --- */
+/* The graph is set apart by the fill of its column headers alone: the attribute headers stay
+   white and the data rows are told apart by their divider, without a zebra. The grid paints
+   every head cell white itself, so the fill has to sit on the cell, not on the header row. */
+.tasks-replication-section__grid th[data-name^="PERIOD_"] {
+	background: var(--ui-color-accent-soft-blue-3);
+}
+
+/* the layout keeps the divider under the last row too, the grid drops it by default. The stub
+   row is left out: the grid stretches it to the whole area, so the divider would land on the
+   clipped bottom edge of the scroller and only show up while that stretch is not applied. */
+.tasks-replication-section__grid .main-grid-row.main-grid-row-body:not(.main-grid-row-empty)
+	> .main-grid-cell:not(.main-grid-fixed-column-placeholder) {
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+.tasks-replication-section__grid .main-grid-row-body > .main-grid-fixed-column-placeholder {
+	border-bottom: none;
+}
+
+/* The grid drops its own divider on the last row only, and the stub row is not always the last
+   one in the body, so it is dropped here for the stub explicitly. */
+.tasks-replication-section__grid .main-grid-row.main-grid-row-empty > .main-grid-cell {
+	border-bottom: none;
+}
+
+/* The segment holding the current moment - marked by ScheduleFields#markCurrentColumn. It is
+   told apart by the accent of its header title alone, the column itself keeps the common fill. */
+.tasks-replication-section__grid .tasks-replication-column-current .main-grid-head-title {
+	color: var(--ui-color-accent-main-primary);
+}
+
+/* --- Row attribute overlays: NAME / ASSIGNEE / CONDITION / DEADLINE --- */
+/* NAME ("Regular task") - name + type + "Error" pill; clicking opens the card */
+.tasks-replication-rule__cell-content {
+	min-width: 0;
+	overflow: hidden;
+}
+
+.tasks-replication-rule {
+	appearance: none;
+	-webkit-appearance: none;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+	cursor: pointer;
+}
+
+.tasks-replication-rule__name-line {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+/* hovering the row underlines the name and leaves its color alone, like the standard grids */
+.tasks-replication-section__grid .main-grid-row:hover .tasks-replication-rule__name {
+	text-decoration: underline;
+}
+
+.tasks-replication-rule__name {
+	flex: 0 1 auto;
+	max-width: 100%;
+	min-width: 0;
+}
+
+.tasks-replication-rule__important {
+	flex: 0 0 auto;
+}
+
+.tasks-replication-rule__error {
+	flex: 0 0 auto;
+}
+
+.tasks-replication-rule__type {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+.tasks-replication-rule__type-icon {
+	flex: 0 0 auto;
+}
+
+.tasks-replication-rule__type-text {
+	min-width: 0;
+}
+
+/* ASSIGNEE ("Responsible") - avatar + name */
+.tasks-replication-assignee {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	/* the grid sizes the cell by its content, so the chip is what holds the column width:
+	   220px of ASSIGNEE (see ReplicationProvider) minus the 16px cell margins of the grid.
+	   Without the cap a long name stretches the column instead of getting an ellipsis */
+	max-width: 188px;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--ui-color-base-2);
+}
+
+.tasks-replication-assignee__avatar {
+	flex: 0 0 auto;
+}
+
+.tasks-replication-assignee__name {
+	flex: 0 1 auto;
+	max-width: 100%;
+	min-width: 0;
+}
+
+/* a known assignee is a profile link: the same chip as in the standard grids - fill on
+   hover, no underline and no color change; the negative margin keeps the row geometry */
+.tasks-replication-assignee.--interactive {
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-2xs);
+	margin: calc(-1 * var(--ui-space-inset-3xs)) calc(-1 * var(--ui-space-inset-2xs));
+	border-radius: var(--ui-border-radius-pill);
+	text-decoration: none;
+	cursor: pointer;
+	transition: background-color 200ms ease;
+}
+
+.tasks-replication-assignee.--interactive:hover {
+	background: var(--ui-color-accent-soft-blue-2);
+	text-decoration: none;
+}
+
+/* PROJECT - a rule without a project offers a "+" on row hover, like the task list */
+.tasks-replication-section__grid [data-column-id="GROUP_NAME"] .main-grid-cell-content {
+	contain: inline-size;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tasks-replication-project {
+	display: inline-flex;
+}
+
+.tasks-replication-project__add {
+	appearance: none;
+	-webkit-appearance: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 31px;
+	height: 21px;
+	padding: 0;
+	border: 1px solid color-mix(in srgb, var(--ui-color-base-2) 37%, transparent);
+	border-radius: var(--ui-border-radius-pill);
+	background: none;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 200ms ease;
+}
+
+.tasks-replication-project__add .ui-icon-set {
+	--ui-icon-set__icon-size: 20px;
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+/* the button is a hover affordance, so the keyboard has to reveal it the same way */
+.tasks-replication-section__grid .main-grid-row:hover .tasks-replication-project__add,
+.tasks-replication-section__grid .main-grid-row:focus-within .tasks-replication-project__add {
+	opacity: .7;
+}
+
+.tasks-replication-section__grid .main-grid-row .tasks-replication-project__add:hover,
+.tasks-replication-section__grid .main-grid-row .tasks-replication-project__add:focus-visible {
+	opacity: 1;
+}
+
+.tasks-replication-project__add:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+/* CONDITION ("Repeat condition") - cadence phrase + status */
+.tasks-replication-condition {
+	appearance: none;
+	/* grid stretches the flexible CONDITION cell to fill; cap the overlay so long
+	   cadence phrases wrap instead of sprawling across the schedule */
+	-webkit-appearance: none;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-3xs);
+	max-width: 320px;
+	min-width: 0;
+	overflow: hidden;
+	cursor: pointer;
+}
+
+/* hover underlines the text and leaves its color alone, like the template name */
+.tasks-replication-condition:hover .tasks-replication-condition__text {
+	text-decoration: underline;
+}
+
+/* a long cadence phrase wraps onto a second line and only then gets an ellipsis */
+.tasks-replication-condition__text {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--ui-color-base-2);
+	max-width: 100%;
+	min-width: 0;
+}
+
+/* DEADLINE ("Due date") - the template's due-date rule; clicking opens the repeat settings */
+.tasks-replication-deadline {
+	appearance: none;
+	-webkit-appearance: none;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	text-align: left;
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	color: var(--ui-color-base-2);
+	cursor: pointer;
+}
+
+/* keyboard focus ring for the clickable rule cells (div -> native button) */
+.tasks-replication-rule:focus-visible,
+.tasks-replication-condition:focus-visible,
+.tasks-replication-deadline:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+	border-radius: var(--ui-border-radius-3xs);
+}
+
+.tasks-replication-deadline:hover .tasks-replication-deadline__text {
+	text-decoration: underline;
+}
+
+.tasks-replication-deadline__empty {
+	color: var(--ui-color-base-5);
+}
+
+.tasks-replication-rule:focus-visible,
+.tasks-replication-condition:focus-visible,
+.tasks-replication-deadline:focus-visible,
+.tasks-replication-assignee.--interactive:focus-visible,
+.tasks-replication-cell:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+/* cross-highlight: highlight the grid row when hovering an agenda item (and vice versa) */
+.tasks-replication-row-hover > .main-grid-cell {
+	background: var(--ui-color-bg-content-secondary);
+}
+
+/* --- Period-column cell: number + stacked bar + red dot (P2) --- */
+.tasks-replication-cell {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-stack-3xs);
+	width: 100%;
+	min-height: 40px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* only a populated bucket opens the agenda; an empty or event-driven one stays inert */
+.tasks-replication-cell[role="button"] {
+	cursor: pointer;
+}
+
+.tasks-replication-cell__num {
+	font-size: 14px;
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: 1;
+	color: var(--ui-color-base-2);
+	font-variant-numeric: tabular-nums;
+}
+
+.tasks-replication-cell__bar {
+	display: flex;
+	width: 26px;
+	height: 4px;
+	border-radius: var(--ui-border-radius-3xs);
+	overflow: hidden;
+	background: var(--ui-color-divider-default);
+}
+
+.tasks-replication-cell__bar-part {
+	height: 100%;
+}
+
+.tasks-replication-cell__empty {
+	font-size: 15px;
+	line-height: 1;
+	color: var(--ui-color-base-5);
+}
+
+.tasks-replication-cell__na {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--ui-color-base-5);
+}
+
+.tasks-replication-cell__error-dot {
+	position: absolute;
+	top: 2px;
+	left: calc(50% + 7px);
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--ui-color-accent-main-alert);
+}
+
+/* --- Grid frame rows: "Periods" (top) and "Load" (bottom) (P2) --- */
+.tasks-replication-frame-tr > .main-grid-cell {
+	background: var(--ui-color-bg-content-secondary);
+}
+
+/* frame rows are not selectable and have no action menu - hide their control cells */
+.tasks-replication-frame-tr[data-id='replication-periods'] .main-grid-cell-checkbox .main-grid-checkbox,
+.tasks-replication-frame-tr[data-id='replication-periods'] .main-grid-cell-action .main-grid-row-action-button,
+.tasks-replication-frame-tr[data-id='replication-workload'] .main-grid-cell-checkbox .main-grid-checkbox,
+.tasks-replication-frame-tr[data-id='replication-workload'] .main-grid-cell-action .main-grid-row-action-button {
+	display: none;
+}
+
+/* --- Top "Periods" row - schedule column headers --- */
+.tasks-replication-periods-row {
+	display: grid;
+	gap: 0;
+	align-items: end;
+	width: 100%;
+	padding: var(--ui-space-inset-2xs) 0;
+}
+
+.tasks-replication-periods-row__col {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-3xs);
+	color: var(--ui-color-base-50);
+}
+
+.tasks-replication-periods-row__col.--current {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.tasks-replication-periods-row__caption {
+	text-transform: uppercase;
+}
+
+.tasks-replication-periods-row__main {
+	font-variant-numeric: tabular-nums;
+}
+
+/* aggregate caption - in the NAME column ("Recurring task") */
+.tasks-replication-load-label {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: var(--ui-space-stack-3xs);
+	height: 100%;
+	padding: var(--ui-space-inset-2xs) 0;
+}
+
+/* number strip - in the SCHEDULE column, across period columns */
+.tasks-replication-load-row__strip {
+	display: grid;
+	gap: 0;
+	width: 100%;
+	min-width: 0;
+	padding: var(--ui-space-inset-2xs) 0;
+}
+
+.tasks-replication-load-row__num {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 30px;
+	margin: 2px;
+	font-size: 13px;
+	font-weight: var(--ui-font-weight-bold);
+	font-variant-numeric: tabular-nums;
+	border-radius: var(--ui-border-radius-md);
+}
+
+/* heat scale: empty -> pale tone -> dense tone -> solid accent.
+   Text always contrasts with the background (dark/light by theme on tones, white on solid). */
+.tasks-replication-load-row__num.--h0 {
+	color: var(--ui-color-base-40);
+}
+
+.tasks-replication-load-row__num.--h1 {
+	color: var(--ui-color-base-1);
+	background: var(--ui-color-accent-soft-blue-2);
+}
+
+.tasks-replication-load-row__num.--h2 {
+	color: var(--ui-color-base-1);
+	background: var(--ui-color-accent-soft-blue-1);
+}
+
+.tasks-replication-load-row__num.--h3 {
+	color: var(--ui-color-design-filled-content);
+	background: var(--ui-color-accent-main-primary);
+}
+
+/* --- Grid empty states --- */
+.tasks-replication-grid-stub {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-stack-md);
+	width: 100%;
+	padding: var(--ui-space-inset-3xl) var(--ui-space-inset-md);
+	box-sizing: border-box;
+	text-align: center;
+}
+
+.tasks-replication-grid-stub__illustration {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 112px;
+	height: 112px;
+}
+
+.tasks-replication-grid-stub[data-state="pristine"] .tasks-replication-grid-stub__illustration {
+	width: 240px;
+	height: 197px;
+	object-fit: contain;
+}
+
+.tasks-replication-grid-stub__content {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-sm);
+	width: 480px;
+	max-width: 100%;
+}
+
+.tasks-replication-grid-stub__title {
+	margin: 0;
+	color: var(--ui-color-base-1);
+	font-family: var(--ui-headline-md-font-family);
+	font-size: var(--ui-headline-md-font-size);
+	font-weight: var(--ui-headline-md-font-weight);
+	line-height: var(--ui-headline-md-line-height);
+	letter-spacing: var(--ui-headline-md-letter-spacing);
+}
+
+.tasks-replication-grid-stub[data-state="pristine"] .tasks-replication-grid-stub__title {
+	font-family: var(--ui-headline-lg-font-family);
+	font-size: var(--ui-headline-lg-font-size);
+	font-weight: var(--ui-headline-lg-font-weight);
+	line-height: var(--ui-headline-lg-line-height);
+	letter-spacing: var(--ui-headline-lg-letter-spacing);
+}
+
+.tasks-replication-grid-stub__description {
+	max-width: 440px;
+	margin: 0;
+	color: var(--ui-color-base-2);
+	font-family: var(--ui-text-md-font-family);
+	font-size: var(--ui-text-md-font-size);
+	font-weight: var(--ui-text-md-font-weight);
+	line-height: var(--ui-text-md-line-height);
+	letter-spacing: var(--ui-text-md-letter-spacing);
+}
+
+.tasks-replication-grid-stub__actions {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: var(--ui-space-stack-sm) var(--ui-space-inline-sm);
+	max-width: 100%;
+	margin-top: var(--ui-space-stack-2xs);
+}
+
+/* --- "Schedule" panel - overlay above the schedule (P2) ---
+   The panel pops up as an OVERLAY above the table on the right (layout page.tsx:119-133):
+   the schedule stays full width; behind the panel is a semi-transparent scrim (click
+   closes). Both layers are absolute in `__layout` - they dim and cover only the grid
+   area (not the whole page). */
+.tasks-replication-section__scrim {
+	position: absolute;
+	inset: 0;
+	z-index: 900;
+	background: rgba(16, 24, 40, 0.28);
+}
+
+.tasks-replication-section__side {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 901;
+	animation: tasks-replication-section-slide-in 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.tasks-replication-section__side-inner {
+	width: 440px;
+	max-width: 100%;
+	height: 100%;
+}
+
+/* Docked to the right edge of the grid area: only the left corners stay rounded, and the
+   shadow falls from that same edge instead of spilling below the grid. */
+.tasks-replication-section__side-inner .tasks-replication-agenda.--panel {
+	border-radius: var(--ui-border-radius-lg) 0 0 var(--ui-border-radius-lg);
+	box-shadow: var(--ui-shadow-left-l);
+}
+
+@keyframes tasks-replication-section-slide-in {
+	from {
+		opacity: 0;
+		transform: translateX(var(--ui-space-inset-md));
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@media (max-width: 980px) {
+	.tasks-replication-section__side {
+		left: 0;
+	}
+
+	.tasks-replication-section__side-inner {
+		width: 100%;
+	}
+
+	/* Full-bleed on narrow screens: no edge is free, so no corner stays rounded. */
+	.tasks-replication-section__side-inner .tasks-replication-agenda.--panel {
+		border-radius: 0;
+	}
+}
+
+/* --- Agenda hover popup on a period cell (P3) ---
+   main.popup - an overlay above the grid (its own z-index); content = one
+   reusable ReplicationAgenda instance in the popover variant. */
+.tasks-replication-agenda-popup {
+	display: flex;
+	min-width: 0;
+}
+
+.tasks-replication-agenda-popup .tasks-replication-agenda.--popover {
+	width: 100%;
+}
+
+/* first-load overlay: the grid is empty, so the host collapses to the grid's
+   min-height and inset:0 alone would pin the spinner to the top. A viewport
+   min-height gives the overlay the visible content area so the spinner centers
+   in it. Only rendered while there is no grid yet (reloads use BX.Loader). */
+.tasks-replication-grid-loader {
+	position: absolute;
+	inset: 0;
+	z-index: 100;
+	min-height: 60vh;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: color-mix(in srgb, var(--ui-color-bg-content-primary) 60%, transparent);
+}
+
+.tasks-replication-grid-loader-spinner {
+	width: var(--ui-size-8xl);
+	height: var(--ui-size-8xl);
+	border: 3px solid var(--ui-color-base-5);
+	border-bottom-color: transparent;
+	border-radius: 50%;
+	display: inline-block;
+	box-sizing: border-box;
+	animation: tasks-replication-spinner-loader-animation 1s linear infinite;
+}
+
+.tasks-replication-grid-loader__status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+@keyframes tasks-replication-spinner-loader-animation {
+	0% {
+		transform: rotate(0deg);
+	}
+	100% {
+		transform: rotate(360deg);
+	}
+}
+
+.tasks-replication-request-error {
+	padding: var(--ui-space-inset-sm);
+}
+
+.tasks-replication-request-error__content {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+	flex-wrap: wrap;
+}
+
+.tasks-replication-graph-switch {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	cursor: pointer;
+}
+
+.tasks-replication-graph-switch[aria-disabled="true"] {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.tasks-replication-graph-switch:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-3xs);
+}

@@ -29,11 +29,13 @@ jn.define('layout/ui/editable-text-block/src/editor-strategy', (require, exports
 			}
 		}
 
-		const readOnly = editorProps.readOnly === true || isOffline() === true;
+		const offline = isOffline() === true;
+		const readOnly = editorProps.readOnly === true || offline;
 
 		return Object.freeze({
 			editorType: requested && supported ? EditorType.NATIVE : EditorType.LEGACY,
 			readOnly,
+			offline,
 		});
 	};
 

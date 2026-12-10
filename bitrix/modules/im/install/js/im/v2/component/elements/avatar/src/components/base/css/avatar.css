@@ -43,7 +43,7 @@
 }
 
 .bx-im-avatar__type-icon.--support24Question {
-	background-image: url("./images/chat-type/support24Question.svg");
+	background-image: url("./images/chat-type/support24Question.webp?no-inline");
 }
 
 .bx-im-avatar__type-icon.--support24Notifier {
@@ -73,13 +73,13 @@
 
 /* Full-bleed chat-type images. */
 .bx-im-avatar__type-icon.--general {
-	background-image: url("./images/chat-type/general.png");
+	background-image: url("./images/chat-type/general.webp?no-inline");
 	background-size: cover;
 	border-radius: 11%;
 }
 
 .bx-im-avatar__type-icon.--generalChannel {
-	background-image: url("./images/chat-type/generalChannel.png");
+	background-image: url("./images/chat-type/generalChannel.webp?no-inline");
 	background-size: cover;
 	border-radius: 11%;
 }

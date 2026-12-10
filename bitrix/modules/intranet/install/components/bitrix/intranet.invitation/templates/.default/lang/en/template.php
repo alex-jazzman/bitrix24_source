@@ -127,6 +127,7 @@ $MESS["INTRANET_INVITE_DIALOG_DEPARTMENT_CONTROL_DESCRIPTION_EXTRANET"] = "The u
 $MESS["INTRANET_INVITE_DIALOG_DEPARTMENT_CONTROL_DESCRIPTION_WITH_GROUP"] = "Add users to this workgroup or department (this will also add them to respective chats and channels):";
 $MESS["INTRANET_INVITE_DIALOG_DEPARTMENT_CONTROL_LABEL"] = "Select department";
 $MESS["INTRANET_INVITE_DIALOG_EMAIL_INVITATION_TITLE"] = "Send invitation via email";
+$MESS['INTRANET_INVITE_DIALOG_EMAIL_RULES_MORE'] = 'Learn more';
 $MESS["INTRANET_INVITE_DIALOG_EMPTY_ERROR_EMAIL"] = "Email address is missing.";
 $MESS["INTRANET_INVITE_DIALOG_EMPTY_ERROR_EMAIL_AND_PHONE"] = "Email address or phone number are missing.";
 $MESS["INTRANET_INVITE_DIALOG_EMPTY_ERROR_PHONE"] = "At least one phone number is required.";

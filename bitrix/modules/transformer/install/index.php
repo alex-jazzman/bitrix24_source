@@ -54,25 +54,22 @@ class transformer extends CModule
 
 	function InstallDB($params = Array())
 	{
-		global $DB, $APPLICATION;
-		$connection = \Bitrix\Main\Application::getConnection();
-		$errors = false;
+		global $APPLICATION;
 
-		if (!$DB->TableExists('b_transformer_command'))
+		$errors = [];
+
+		$migrationResult = $this->installMigrations();
+		if (!$migrationResult->isSuccess())
 		{
-			$errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/transformer/install/db/' . $connection->getType() . '/install.sql');
+			$errors = $migrationResult->getErrorMessages();
 		}
 
 		if ($params['PUBLIC_URL'] <> '' && mb_strlen($params['PUBLIC_URL']) < 12)
 		{
-			if (!$errors)
-			{
-				$errors = [];
-			}
 			array_unshift($errors, GetMessage('TRANSFORMER_CHECK_PUBLIC_PATH'));
 		}
 
-		if($errors !== false)
+		if ($errors)
 		{
 			$APPLICATION->ThrowException(implode("", $errors));
 			return false;
@@ -81,31 +78,6 @@ class transformer extends CModule
 		RegisterModule("transformer");
 
 		COption::SetOptionString("transformer", "portal_url", $params['PUBLIC_URL']);
-
-		$nextDay = time() + 86400;
-		CAgent::AddAgent(
-			'\\Bitrix\\Transformer\\Entity\\CommandTable::deleteOldAgent();',
-			'transformer',
-			"N",
-			86400,
-			"",
-			"Y",
-			ConvertTimeStamp(strtotime(date('Y-m-d 03:30:00', $nextDay)), 'FULL')
-		);
-
-		\CAgent::AddAgent(
-			/** @see \Bitrix\Transformer\Agent\ExpiredCommandAgent::AGENT_STRING */
-			'\\Bitrix\\Transformer\\Agent\\ExpiredCommandAgent::run();',
-			'transformer',
-			'N',
-			120,
-			'',
-			'Y',
-			\ConvertTimeStamp(time() + \CTimeZone::GetOffset() + 600, 'FULL'),
-			100,
-			false,
-			false,
-		);
 
 		return true;
 	}
@@ -142,21 +114,17 @@ class transformer extends CModule
 
 	function UnInstallDB($params = array())
 	{
-		global $DB, $APPLICATION;
+		global $APPLICATION;
 
-		$connection = \Bitrix\Main\Application::getConnection();
-		$errors = false;
+		$dropTables = !isset($params['savedata']) || $params['savedata'] !== "Y";
 
-		if (!isset($params['savedata']) || $params['savedata'] !== "Y")
-			$errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT']."/bitrix/modules/transformer/install/db/".$connection->getType()."/uninstall.sql");
-
-		if($errors !== false)
+		$migrationResult = $this->uninstallMigrations($dropTables);
+		if (!$migrationResult->isSuccess())
 		{
-			$APPLICATION->ThrowException(implode("", $errors));
+			$APPLICATION->ThrowException(implode("", $migrationResult->getErrorMessages()));
 			return false;
 		}
 
-		CAgent::RemoveModuleAgents('transformer');
 		UnRegisterModule("transformer");
 		return true;
 	}

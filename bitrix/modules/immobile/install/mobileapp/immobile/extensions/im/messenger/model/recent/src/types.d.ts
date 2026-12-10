@@ -13,7 +13,7 @@ declare type RecentMessage = {
 	id: number,
 	chatId: number,
 	senderId: string,
-	date: Date,
+	date: Date | null,
 	status: MessageStatus,
 	subTitleIcon: string,
 	sending: boolean,
@@ -63,16 +63,25 @@ export type RecentModelActions =
 	| 'recentModel/setTask'
 	| 'recentModel/setOpenline'
 	| 'recentModel/setFirstPageByRecentSection'
+	| 'recentModel/setFirstPageShapeByRecentSection'
 	| 'recentModel/setByRecentSection'
 	| 'recentModel/setFirstPageByTab'
 	| 'recentModel/setByRecentConfigTabs'
 	| 'recentModel/setByRecentConfigTabsBatch'
+	| 'recentModel/setSectionMembership'
 	| 'recentModel/setGroupCollection'
 	| 'recentModel/hideByRecentConfigTabs'
 	| 'recentModel/delete'
 	| 'recentModel/deleteFromModel'
 	| 'recentModel/update'
 	| 'recentModel/like'
+	| 'recentModel/updateMessageStatus'
+
+export type RecentMessageStatusFact = {
+	id: DialogId;
+	messageId: number;
+	status: MessageStatus.received | MessageStatus.delivered;
+}
 
 type RecentItemListPayload = {
 	itemList: RecentModelState | Array<RecentModelState>;
@@ -99,6 +108,13 @@ export type RecentModelActionParams = {
 		parentChatId?: number;
 		tabId?: string;
 	};
+	/** The short form of the first page: identifiers of the section and nothing else. */
+	'recentModel/setFirstPageShapeByRecentSection': {
+		recentSection: SectionRecentValue;
+		itemIds: Array<string>;
+		parentChatId?: number;
+		tabId?: string;
+	};
 	'recentModel/setByRecentSection': {
 		recentSection: SectionRecentValue;
 		itemList: Array<RecentModelState>;
@@ -114,6 +130,10 @@ export type RecentModelActionParams = {
 	'recentModel/setByRecentConfigTabsBatch': {
 		items: Array<SetByRecentConfigTabsPayload>;
 	};
+	/** Sections of rows the collection already holds; the rows themselves are not written. */
+	'recentModel/setSectionMembership': {
+		items: Array<SetSectionMembershipEntry>;
+	};
 	'recentModel/setGroupCollection': {
 		groups: Record<string, Array<RecentModelState>>;
 		parentChatId?: number;
@@ -127,6 +147,8 @@ export type RecentModelActionParams = {
 	'recentModel/deleteFromModel': { id: string; actionName?: string };
 	'recentModel/update': Array<Partial<RecentModelState>>;
 	'recentModel/like': { id: string; messageId: number; liked: boolean };
+	/** Facts of known rows only: a fact matches `message` or `ownMessage` of the row by the id of the message. */
+	'recentModel/updateMessageStatus': Array<RecentMessageStatusFact>;
 }
 
 export type RecentModelMutation =
@@ -148,7 +170,9 @@ export type RecentSetNestedIdCollectionActions =
 	| 'setTask'
 	| 'setOpenline'
 	| 'setByRecentConfigTabs'
+	| 'setSectionMembership'
 	| 'setByRecentSection'
+	| 'setFirstPageShapeByRecentSection'
 	| 'setGroupCollection'
 	;
 
@@ -164,6 +188,7 @@ export interface RecentSetNestedIdCollectionData extends PayloadData
 export type RecentStoreNestedIdCollectionActions =
 	'setFirstPageByTab'
 	| 'setFirstPageByRecentSection'
+	| 'setFirstPageShapeByRecentSection'
 	;
 
 export interface RecentStoreNestedIdCollectionData extends PayloadData
@@ -198,6 +223,12 @@ export interface RecentDeleteIdFromNestedIdCollectionData extends PayloadData
 export type SetByRecentConfigTabsPayload = {
 	sections: Array<SectionRecentValue>;
 	itemList: RecentModelState | Array<RecentModelState>;
+	parentChatId?: number;
+}
+
+export type SetSectionMembershipEntry = {
+	dialogId: string;
+	sections: Array<SectionRecentValue>;
 	parentChatId?: number;
 }
 // endregion

@@ -123,7 +123,7 @@ export const ReplicationSettingsYearAbsoluteDate = {
 			</UiRadio>
 			<BInput
 				:modelValue="localDayNumber"
-				:size="InputSize.Sm"
+				:size="InputSize.Md"
 				:design="disabled ? InputDesign.Disabled : InputDesign.Grey"
 				:disabled
 				stretched
@@ -133,7 +133,12 @@ export const ReplicationSettingsYearAbsoluteDate = {
 				@update:modelValue="updateDayNumber"
 				@blur="handleDayNumberBlur"
 			/>
-			<MonthSelect v-model="month" :disabled data-testid="tasks-replication-yearly-month-select"/>
+			<MonthSelect
+				v-model="month"
+				:disabled
+				:ariaLabel="loc('TASKS_V2_REPLICATION_MONTH_ARIA')"
+				data-testid="tasks-replication-yearly-month-select"
+			/>
 		</div>
 	`,
 };

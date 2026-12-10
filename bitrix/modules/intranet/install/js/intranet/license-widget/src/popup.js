@@ -3,6 +3,7 @@ import { EventEmitter } from 'main.core.events';
 import { PopupComponentsMaker } from 'ui.popupcomponentsmaker';
 
 import { BaasContent } from './contents/baas-content';
+import { ConsultationContent } from './contents/consultation-content';
 import { IntegratorContent } from './contents/integrator-content';
 import { LicenseContent } from './contents/license-content';
 import { MarketContent } from './contents/market-content';
@@ -10,7 +11,9 @@ import { PartnerContent } from './contents/partner-content';
 import { PurchaseHistoryContent } from './contents/purchase-history-content';
 import { TelephonyContent } from './contents/telephony-content';
 import { UpdatesContent } from './contents/updates-content';
+import { VibeBalanceContent } from './contents/vibe-balance-content';
 import { type PopupOptions, type ConfigOptions } from './types/options';
+import { isVibeBalanceVisible } from './types/vibe-balance';
 
 export class Popup extends EventEmitter
 {
@@ -69,6 +72,11 @@ export class Popup extends EventEmitter
 				content.push(this.#getLicenseContent().getConfig());
 			}
 
+			if (isVibeBalanceVisible(this.getOptions().content.vibeBalance))
+			{
+				content.push(this.#getVibeBalanceContent().getConfig());
+			}
+
 			if (this.getOptions().content.market.isAvailable)
 			{
 				content.push(this.#getMarketContent(false).getConfig());
@@ -108,6 +116,13 @@ export class Popup extends EventEmitter
 				content.push(this.#getPartnerContent().getConfig());
 			}
 
+			const consultationContent = this.#getConsultationContent().getConfig();
+
+			if (consultationContent)
+			{
+				content.push(consultationContent);
+			}
+
 			return content;
 		});
 	}
@@ -128,6 +143,13 @@ export class Popup extends EventEmitter
 				...this.getOptions().content.market,
 				isSmall: small,
 			});
+		});
+	}
+
+	#getVibeBalanceContent(): VibeBalanceContent
+	{
+		return this.#cache.remember('vibe-balance-content', () => {
+			return new VibeBalanceContent(this.getOptions().content.vibeBalance);
 		});
 	}
 
@@ -185,6 +207,15 @@ export class Popup extends EventEmitter
 		return this.#cache.remember('partner-content', () => {
 			return new PartnerContent({
 				...this.getOptions().content.partner,
+			});
+		});
+	}
+
+	#getConsultationContent(): ConsultationContent
+	{
+		return this.#cache.remember('consultation-content', () => {
+			return new ConsultationContent({
+				...this.getOptions().content.integrator,
 			});
 		});
 	}

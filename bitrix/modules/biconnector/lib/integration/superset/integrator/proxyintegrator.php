@@ -2,6 +2,7 @@
 
 namespace Bitrix\BIConnector\Integration\Superset\Integrator;
 
+use Bitrix\BIConnector\Access\Table\ExportRightsService;
 use Bitrix\BIConnector\Configuration\Feature;
 use Bitrix\BIConnector\Integration\Superset\CultureFormatter;
 use Bitrix\BIConnector\Integration\Superset\Integrator\Dto\SqlExecutionContext;
@@ -15,6 +16,10 @@ use Bitrix\BIConnector\Integration\Superset\Model\SupersetDashboardTable;
 use Bitrix\BIConnector\Integration\Superset\Registrar;
 use Bitrix\BIConnector\Integration\Superset\Integrator\Request\IntegratorResponse;
 use Bitrix\BIConnector\Integration\Superset\SupersetStatusOptionContainer;
+use Bitrix\BIConnector\Integration\Superset\SupersetUserLogin;
+use Bitrix\BIConnector\Superset\Config\ConfigContainer;
+use Bitrix\BIConnector\Superset\Operation\OperationIntentService;
+use Bitrix\BIConnector\Superset\Operation\OperationIntentTable;
 use Bitrix\Main\Application;
 use Bitrix\Main\ArgumentException;
 use Bitrix\Main\Config\Option;
@@ -23,9 +28,10 @@ use Bitrix\Main\IO;
 use Bitrix\Main\ModuleManager;
 use Bitrix\Main\Type\Date;
 use Bitrix\Main\Type\DateTime;
+use Bitrix\Main\Engine\CurrentUser;
 use Bitrix\Main\Web\Json;
 
-class ProxyIntegrator implements IntegratorInterface
+class ProxyIntegrator implements IntegratorInterface, DashboardSourceReaderInterface
 {
 	private const PROXY_ACTION_REGISTER_PORTAL = '/portal/register';
 	private const PROXY_ACTION_VERIFY_PORTAL = '/portal/verify';
@@ -38,7 +44,9 @@ class ProxyIntegrator implements IntegratorInterface
 	private const PROXY_ACTION_CHANGE_BI_TOKEN_SUPERSET = '/instance/changeToken';
 	private const PROXY_ACTION_REFRESH_DOMAIN_CONNECTION = '/instance/refreshDomain';
 	private const PROXY_ACTION_CLEAR_CACHE = '/instance/clearCache';
+	private const PROXY_ACTION_OPERATION_STATUS = '/instance/operation/status';
 	private const PROXY_ACTION_CLEAR_PERMISSION_CACHE = '/instance/clearPermissionCache';
+	private const PROXY_ACTION_CLEAR_TABLES_CACHE = '/instance/clearTablesCache';
 	private const PROXY_ACTION_TIMEZONE_SET = '/timezone/set';
 	private const PROXY_ACTION_LIST_DASHBOARD = '/dashboard/list';
 	private const PROXY_ACTION_DASHBOARD_DETAIL = '/dashboard/get';
@@ -89,6 +97,9 @@ class ProxyIntegrator implements IntegratorInterface
 	private const PROXY_ACTION_LIST_PHYSICAL_DATASET = '/dataset/listPhysical';
 
 	private const PROXY_EXTENDED_STREAM_TIMEOUT = 90;
+	private const ACT_AS_PARAM = 'useActAs';
+	private const COMPANY_STRUCTURE_FULL_ACCESS_PARAM = 'companyStructureFullAccess';
+	private const SQL_UPDATE_PROXY_VERSION = '26.1400.0';
 	private const PROXY_DEMO_STREAM_TIMEOUT = 8;
 
 	/**
@@ -109,6 +120,8 @@ class ProxyIntegrator implements IntegratorInterface
 	 */
 	private const PERMISSION_CACHE_RESET_SOCKET_TIMEOUT = 5;
 	private const PERMISSION_CACHE_RESET_STREAM_TIMEOUT = 30;
+	private const TABLES_CACHE_RESET_SOCKET_TIMEOUT = 5;
+	private const TABLES_CACHE_RESET_STREAM_TIMEOUT = 30;
 	static private self $instance;
 
 	private Sender $sender;
@@ -141,8 +154,32 @@ class ProxyIntegrator implements IntegratorInterface
 			->addAfter($registrarMiddleware)
 			->addAfter($domainLinkGateMiddleware)
 			->addAfter(new Middleware\Logger($this->logger))
+			->addAfter(new Middleware\Diagnostics())
 			->addAfter(new Middleware\StatusArbiter($this->logger))
 		;
+
+		return $request;
+	}
+
+	private function createLifecycleRequest(string $action): IntegratorRequest
+	{
+		$request = $this
+			->createDefaultRequest($action)
+			->removeBefore(Middleware\TariffRestriction::getMiddlewareId())
+			->removeBefore(Middleware\ReadyGate::getMiddlewareId())
+			->removeBefore(Middleware\UserAccess::getMiddlewareId())
+			->removeBefore(Middleware\RequiredDatasetSync::getMiddlewareId())
+			->addAfter(new Middleware\StatusArbiter($this->logger, arbitrateServiceFailure: false))
+		;
+
+		// The registration is refused by the tariff, and the service finds the server of a cloud portal by its account.
+		if (!Feature::isBuilderEnabled())
+		{
+			$request
+				->removeBefore(Middleware\Registrar::getMiddlewareId())
+				->removeAfter(Middleware\Registrar::getMiddlewareId())
+			;
+		}
 
 		return $request;
 	}
@@ -168,7 +205,7 @@ class ProxyIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function registerPortal(): IntegratorResponse
+	public function registerPortal(bool $raiseRebindMode = true): IntegratorResponse
 	{
 		$response = $this
 			->createDefaultRequest(self::PROXY_ACTION_REGISTER_PORTAL)
@@ -184,13 +221,18 @@ class ProxyIntegrator implements IntegratorInterface
 
 		$clientId = $response->getData()['portalId'] ?? null;
 		$isRebind = (bool)($response->getData()['rebind'] ?? false);
+		$generation = (string)($response->getData()['generation'] ?? '');
 
-		if ($response->hasErrors() && $isRebind)
+		if ($raiseRebindMode && $response->hasErrors() && $isRebind)
 		{
 			Option::set('biconnector', '~superset_rebind_required', 'Y');
 		}
 
-		return $response->setData(['portalId' => $clientId, 'rebind' => $isRebind]);
+		return $response->setData([
+			'portalId' => $clientId,
+			'rebind' => $isRebind,
+			'generation' => $generation,
+		]);
 	}
 
 	/**
@@ -319,7 +361,7 @@ class ProxyIntegrator implements IntegratorInterface
 		$dashboard = null;
 		if ($dashboardData)
 		{
-			$jsonMetadata = $this->decode($dashboardData['json_metadata']) ?? [];
+			$jsonMetadata = $this->decode($dashboardData['json_metadata'] ?? '') ?? [];
 			$dateModify = null;
 			if (isset($dashboardData['timestamp_modify']))
 			{
@@ -336,10 +378,56 @@ class ProxyIntegrator implements IntegratorInterface
 				nativeFilterConfig: $jsonMetadata['native_filter_configuration'] ?? [],
 				dateModify: $dateModify,
 				jsonMetadata: $jsonMetadata,
+				positionJson: $dashboardData['position_json'] ?? null,
+				jsonMetadataSource: $dashboardData['json_metadata'] ?? null,
 			);
 		}
 
 		return $response->setData($dashboard);
+	}
+
+	/**
+	 * @inheritDoc
+	 */
+	public function getDashboardSourceById(int $dashboardId): IntegratorResponse
+	{
+		$response = $this
+			->createDashboardDetailRequest(arbitrateServiceFailure: false)
+			->setParams([
+				'id' => $dashboardId,
+				'includeChartIds' => true,
+			])
+			->perform()
+		;
+		if ($response->hasErrors())
+		{
+			return $response;
+		}
+
+		$dashboardData = $response->getData()['dashboard'] ?? null;
+		$chartIds = null;
+		if (is_array($dashboardData) && array_key_exists('chart_ids', $dashboardData))
+		{
+			if (!Dto\DashboardSource::isValidChartIds($dashboardData['chart_ids']))
+			{
+				return $response
+					->setData(null)
+					->setStatus(IntegratorResponse::STATUS_SERVER_ERROR)
+					->addError(new Error('Invalid dashboard chart membership'))
+				;
+			}
+
+			$chartIds = $dashboardData['chart_ids'];
+		}
+
+		$source = $dashboardData ? new Dto\DashboardSource(
+			positionJson: $dashboardData['position_json'] ?? null,
+			jsonMetadataSource: $dashboardData['json_metadata'] ?? null,
+			published: $dashboardData['published'] ?? true,
+			chartIds: $chartIds,
+		) : null;
+
+		return $response->setData($source);
 	}
 
 	private function createDashboardDetailRequest(bool $arbitrateServiceFailure): IntegratorRequest
@@ -366,8 +454,23 @@ class ProxyIntegrator implements IntegratorInterface
 
 	/**
 	 * @inheritDoc
+	 *
+	 * The guest path asks for these credentials without a visit of an employee to refresh the status
+	 * first, so the request is gated by the existence of the instance rather than by 'READY': a stale
+	 * ERROR or LOAD is decided by the answer of the service.
+	 *
+	 * @see Middleware\InstanceExistsGate
 	 */
-	public function getDashboardEmbeddedCredentials(int $dashboardId, array $rlsRules = [], int $expSeconds = 0): IntegratorResponse
+	public function getDashboardEmbeddedCredentials(
+		int $dashboardId,
+		array $rlsRules = [],
+		int $expSeconds = 0,
+		?Dto\User $user = null,
+		?bool $dataExport = null,
+		?array $exportContext = null,
+		bool $companyStructureFullAccess = false,
+		?array $exportRights = null,
+	): IntegratorResponse
 	{
 		$requestParams = [
 			'id' => $dashboardId,
@@ -383,10 +486,28 @@ class ProxyIntegrator implements IntegratorInterface
 			$requestParams['expSeconds'] = $expSeconds;
 		}
 
+		if ($exportContext !== null)
+		{
+			$requestParams['exportContext'] = Json::encode($exportContext);
+		}
+
+		if ($exportRights !== null)
+		{
+			// A separate parameter: a proxy without the rights ignores it instead of refusing the context
+			$requestParams['exportRights'] = Json::encode($exportRights);
+		}
+
+		$requestParams += self::getCompanyStructureFullAccessParams($companyStructureFullAccess);
+
 		$response =
 			$this
 				->createDefaultRequest(self::PROXY_ACTION_GET_EMBEDDED_DASHBOARD_CREDENTIALS)
+				->replaceBefore(
+					Middleware\ReadyGate::getMiddlewareId(),
+					new Middleware\InstanceExistsGate(new SupersetStatusOptionContainer(), $this->logger),
+				)
 				->setParams($requestParams)
+				->setUser($user)
 				->perform()
 		;
 
@@ -411,13 +532,13 @@ class ProxyIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function getDemoEmbeddedCredentials(string $reportCode, string $lang): IntegratorResponse
+	public function getDemoEmbeddedCredentials(string $dashboardCode, string $lang): IntegratorResponse
 	{
 		$response =
 			$this
 				->createDefaultRequest(self::PROXY_ACTION_GET_DEMO_EMBEDDED_CREDENTIALS)
 				->setParams([
-					'reportCode' => $reportCode,
+					'reportCode' => $dashboardCode,
 					'lang' => $lang,
 				])
 				->setSenderHttpClientParams([
@@ -433,6 +554,7 @@ class ProxyIntegrator implements IntegratorInterface
 				->removeAfter(Middleware\DomainLinkGate::getMiddlewareId())
 				->removeAfter(Middleware\StatusArbiter::getMiddlewareId())
 				->removeAfter(Middleware\Logger::getMiddlewareId())
+				->removeAfter(Middleware\Diagnostics::getMiddlewareId())
 				->perform()
 		;
 
@@ -674,6 +796,7 @@ class ProxyIntegrator implements IntegratorInterface
 			'token' => $response->getData()['token'],
 			'superset_address' => $response->getData()['superset_address'] ?? null,
 			'rebind' => (bool)($response->getData()['rebind'] ?? false),
+			'generation' => (string)($response->getData()['generation'] ?? ''),
 		];
 
 		return $response->setData($responseData);
@@ -684,18 +807,11 @@ class ProxyIntegrator implements IntegratorInterface
 	 */
 	public function freezeSuperset(array $params = []): IntegratorResponse
 	{
-		$requestParams = [];
-		if (isset($params['reason']))
-		{
-			$requestParams['reason'] = $params['reason'];
-		}
-
-		return (new IntegratorRequest($this->sender))
-			->setAction(self::PROXY_ACTION_FREEZE_SUPERSET)
-			->setParams($requestParams)
-			->addAfter(new Middleware\Logger($this->logger))
-			->perform()
-		;
+		return $this->performDestructiveOperation(
+			self::PROXY_ACTION_FREEZE_SUPERSET,
+			OperationIntentTable::OPERATION_FREEZE,
+			self::extractReasonParams($params),
+		);
 	}
 
 	/**
@@ -703,16 +819,9 @@ class ProxyIntegrator implements IntegratorInterface
 	 */
 	public function unfreezeSuperset(array $params = []): IntegratorResponse
 	{
-		$requestParams = [];
-		if (isset($params['reason']))
-		{
-			$requestParams['reason'] = $params['reason'];
-		}
-
-		return (new IntegratorRequest($this->sender))
-			->setAction(self::PROXY_ACTION_UNFREEZE_SUPERSET)
-			->setParams($requestParams)
-			->addAfter(new Middleware\Logger($this->logger))
+		return $this
+			->createLifecycleRequest(self::PROXY_ACTION_UNFREEZE_SUPERSET)
+			->setParams(self::extractReasonParams($params))
 			->perform()
 		;
 	}
@@ -722,18 +831,11 @@ class ProxyIntegrator implements IntegratorInterface
 	 */
 	public function suspendSuperset(array $params = []): IntegratorResponse
 	{
-		$requestParams = [];
-		if (isset($params['reason']))
-		{
-			$requestParams['reason'] = $params['reason'];
-		}
-
-		return (new IntegratorRequest($this->sender))
-			->setAction(self::PROXY_ACTION_SUSPEND_SUPERSET)
-			->setParams($requestParams)
-			->addAfter(new Middleware\Logger($this->logger))
-			->perform()
-		;
+		return $this->performDestructiveOperation(
+			self::PROXY_ACTION_SUSPEND_SUPERSET,
+			OperationIntentTable::OPERATION_SUSPEND,
+			self::extractReasonParams($params),
+		);
 	}
 
 	/**
@@ -741,16 +843,9 @@ class ProxyIntegrator implements IntegratorInterface
 	 */
 	public function resumeSuperset(array $params = []): IntegratorResponse
 	{
-		$requestParams = [];
-		if (isset($params['reason']))
-		{
-			$requestParams['reason'] = $params['reason'];
-		}
-
-		return (new IntegratorRequest($this->sender))
-			->setAction(self::PROXY_ACTION_RESUME_SUPERSET)
-			->setParams($requestParams)
-			->addAfter(new Middleware\Logger($this->logger))
+		return $this
+			->createLifecycleRequest(self::PROXY_ACTION_RESUME_SUPERSET)
+			->setParams(self::extractReasonParams($params))
 			->perform()
 		;
 	}
@@ -760,11 +855,66 @@ class ProxyIntegrator implements IntegratorInterface
 	 */
 	public function deleteSuperset(): IntegratorResponse
 	{
-		return (new IntegratorRequest($this->sender))
-			->setAction(self::PROXY_ACTION_DELETE_SUPERSET)
-			->addAfter(new Middleware\Logger($this->logger))
+		return $this->performDestructiveOperation(
+			self::PROXY_ACTION_DELETE_SUPERSET,
+			OperationIntentTable::OPERATION_DELETE,
+			[],
+		);
+	}
+
+	/**
+	 * @inheritDoc
+	 */
+	public function getOperationStatus(string $operationId): IntegratorResponse
+	{
+		return $this
+			->createLifecycleRequest(self::PROXY_ACTION_OPERATION_STATUS)
+			->setParams([Sender::FIELD_OPERATION_ID => $operationId])
 			->perform()
 		;
+	}
+
+	private static function extractReasonParams(array $params): array
+	{
+		return isset($params['reason']) ? ['reason' => $params['reason']] : [];
+	}
+
+	private function performDestructiveOperation(
+		string $action,
+		string $operation,
+		array $params,
+	): IntegratorResponse
+	{
+		$generation = ConfigContainer::getConfigContainer()->getServerGeneration();
+
+		$intent = (new OperationIntentService())->create($operation, null, $generation, $params);
+		if (!$intent->isSuccess())
+		{
+			$this->logger->logMethodErrors($action, IntegratorResponse::STATUS_INNER_ERROR, $intent->getErrors());
+
+			return new IntegratorResponse(
+				IntegratorResponse::STATUS_INNER_ERROR,
+				null,
+				$intent->getErrors(),
+			);
+		}
+
+		$operationId = (string)$intent->getData()[OperationIntentService::FIELD_OPERATION_ID];
+		$paramsHash = (string)$intent->getData()[OperationIntentService::FIELD_PARAMS_HASH];
+
+		$response = $this
+			->createLifecycleRequest($action)
+			->setParams($params + [
+				Sender::FIELD_OPERATION_ID => $operationId,
+				Sender::FIELD_GENERATION => $generation,
+				Sender::FIELD_PARAMS_HASH => $paramsHash,
+			])
+			->perform()
+		;
+
+		$responseData = is_array($response->getData()) ? $response->getData() : [];
+
+		return $response->setData($responseData + [Sender::FIELD_OPERATION_ID => $operationId]);
 	}
 
 	/**
@@ -819,6 +969,23 @@ class ProxyIntegrator implements IntegratorInterface
 		;
 	}
 
+	public function clearTablesCache(array $tables): IntegratorResponse
+	{
+		return $this
+			->createDefaultRequest(self::PROXY_ACTION_CLEAR_TABLES_CACHE)
+			->removeBefore(Middleware\ReadyGate::getMiddlewareId())
+			->removeBefore(Middleware\UserAccess::getMiddlewareId())
+			->removeBefore(Middleware\RequiredDatasetSync::getMiddlewareId())
+			->removeAfter(Middleware\StatusArbiter::getMiddlewareId())
+			->setParams(['tables' => array_values($tables)])
+			->setSenderHttpClientParams([
+				'socketTimeout' => self::TABLES_CACHE_RESET_SOCKET_TIMEOUT,
+				'streamTimeout' => self::TABLES_CACHE_RESET_STREAM_TIMEOUT,
+			])
+			->perform()
+		;
+	}
+
 	public function setTimezone(string $timezone): IntegratorResponse
 	{
 		return $this
@@ -865,9 +1032,36 @@ class ProxyIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function getLoginUrl(): IntegratorResponse
+	public function getLoginUrl(bool $allowStartingInstance = false): IntegratorResponse
 	{
-		return $this->createDefaultRequest(self::PROXY_ACTION_GET_LOGIN_URL)->perform();
+		$request = $this->createDefaultRequest(self::PROXY_ACTION_GET_LOGIN_URL);
+		if ($allowStartingInstance)
+		{
+			// The proxy signs the url without calling the instance.
+			$request->removeBefore(Middleware\ReadyGate::getMiddlewareId());
+		}
+
+		$params = [];
+		$exportRights = (new ExportRightsService())->getForCurrentUser();
+		if ($exportRights !== null)
+		{
+			$params['exportRights'] = Json::encode($exportRights);
+		}
+
+		$userId = (int)CurrentUser::get()->getId();
+		if ($userId > 0)
+		{
+			// An account that keeps a login of the old format is moved to this one before the sign-in.
+			// A proxy of an earlier version does not know the parameter and ignores it.
+			$params['employeeLogin'] = SupersetUserLogin::getLogin($userId);
+		}
+
+		if ($params)
+		{
+			$request->setParams($params);
+		}
+
+		return $request->perform();
 	}
 
 	/**
@@ -1102,18 +1296,20 @@ class ProxyIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function getDatasetById(int $id): IntegratorResponse
+	public function getDatasetById(int $id, ?User $user = null): IntegratorResponse
 	{
 		$requestParams = [
 			'id' => $id,
 		];
 
-		return
-			$this
-				->createDefaultRequest(self::PROXY_ACTION_GET_DATASET)
-				->setParams($requestParams)
-				->perform()
-		;
+		$request = $this->createDefaultRequest(self::PROXY_ACTION_GET_DATASET);
+		if ($user !== null)
+		{
+			$requestParams += $this->getActAsParams();
+			$request->setUser($user);
+		}
+
+		return $request->setParams($requestParams)->perform();
 	}
 
 	/**
@@ -1137,15 +1333,16 @@ class ProxyIntegrator implements IntegratorInterface
 	 * @inheritDoc
 	 */
 	public function listDatasets(
+		?User $user,
 		array $ids = [],
 		array $neqIds = [],
 		?int $page = null,
 		?int $pageSize = null
 	): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
+		if ($user === null && $this->isActAsEnabled())
 		{
-			return self::aiToolsDisabledResponse();
+			return self::personRequiredResponse();
 		}
 
 		$requestParams = [];
@@ -1166,9 +1363,12 @@ class ProxyIntegrator implements IntegratorInterface
 			$requestParams['pageSize'] = $pageSize;
 		}
 
+		$requestParams += $this->getActAsParams();
+
 		$response =
 			$this
 				->createDefaultRequest(self::PROXY_ACTION_LIST_DATASET)
+				->setUser($user)
 				->setParams($requestParams)
 				->perform()
 		;
@@ -1214,17 +1414,13 @@ class ProxyIntegrator implements IntegratorInterface
 	 * @inheritDoc
 	 */
 	public function createVirtualDataset(
+		User $user,
 		string $datasetName,
 		string $sourceTable,
 		array $columns,
 		?string $sourceSchema = null,
 	): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
 		$parameters = [
 			'datasetName' => $datasetName,
 			'sourceTable' => $sourceTable,
@@ -1240,7 +1436,8 @@ class ProxyIntegrator implements IntegratorInterface
 				->createDefaultRequest(self::PROXY_ACTION_CREATE_VIRTUAL_DATASET)
 				->removeBefore(Middleware\ReadyGate::getMiddlewareId())
 				->removeAfter(Middleware\StatusArbiter::getMiddlewareId())
-				->setParams($parameters)
+				->setUser($user)
+				->setParams($parameters + $this->getActAsParams())
 				->perform()
 			;
 	}
@@ -1248,13 +1445,8 @@ class ProxyIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function createDatasetFromSql(string $datasetName, string $sql): IntegratorResponse
+	public function createDatasetFromSql(User $user, string $datasetName, string $sql): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
 		$parameters = [
 			'datasetName' => $datasetName,
 			'sql' => $sql,
@@ -1265,7 +1457,8 @@ class ProxyIntegrator implements IntegratorInterface
 				->createDefaultRequest(self::PROXY_ACTION_CREATE_DATASET_FROM_SQL)
 				->removeBefore(Middleware\ReadyGate::getMiddlewareId())
 				->removeAfter(Middleware\StatusArbiter::getMiddlewareId())
-				->setParams($parameters)
+				->setUser($user)
+				->setParams($parameters + $this->getActAsParams())
 				->perform()
 			;
 	}
@@ -1279,21 +1472,18 @@ class ProxyIntegrator implements IntegratorInterface
 		?SqlExecutionContext $context = null,
 	): IntegratorResponse
 	{
-		if (!($context?->isRest() ?? false) && !self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
 		$params = ['sql' => $sql];
 		if ($limit !== null)
 		{
 			$params['limit'] = $limit;
 		}
 
+		// The person is required in either mode: they key the limiter and the audit.
 		$request = $this->createDefaultRequest(self::PROXY_ACTION_SQLLAB_EXECUTE);
 		if ($context !== null)
 		{
 			$request->setUser($context->user);
+			$params += $this->getActAsParams();
 		}
 
 		$response =
@@ -1316,11 +1506,11 @@ class ProxyIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function listTables(?string $schema = null): IntegratorResponse
+	public function listTables(?User $user, ?string $schema = null): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
+		if ($user === null && $this->isActAsEnabled())
 		{
-			return self::aiToolsDisabledResponse();
+			return self::personRequiredResponse();
 		}
 
 		$params = [];
@@ -1332,7 +1522,8 @@ class ProxyIntegrator implements IntegratorInterface
 		$response =
 			$this
 				->createDefaultRequest(self::PROXY_ACTION_LIST_TABLES)
-				->setParams($params)
+				->setUser($user)
+				->setParams($params + $this->getActAsParams())
 				->perform()
 		;
 
@@ -1347,11 +1538,11 @@ class ProxyIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function getTableMetadata(string $tableName, ?string $schema = null): IntegratorResponse
+	public function getTableMetadata(?User $user, string $tableName, ?string $schema = null): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
+		if ($user === null && $this->isActAsEnabled())
 		{
-			return self::aiToolsDisabledResponse();
+			return self::personRequiredResponse();
 		}
 
 		$params = [
@@ -1365,7 +1556,8 @@ class ProxyIntegrator implements IntegratorInterface
 		$response =
 			$this
 				->createDefaultRequest(self::PROXY_ACTION_GET_TABLE_METADATA)
-				->setParams($params)
+				->setUser($user)
+				->setParams($params + $this->getActAsParams())
 				->perform()
 		;
 
@@ -1380,9 +1572,63 @@ class ProxyIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function updateDataset(int $id, array $fields): IntegratorResponse
+	public function getDatasetUpdateCapabilities(): IntegratorResponse
 	{
+		$response = $this->createDefaultRequest('/dataset/getUpdateVersion')
+			->removeBefore(Middleware\ReadyGate::getMiddlewareId())
+			->removeAfter(Middleware\StatusArbiter::getMiddlewareId())
+			->perform();
+		$version = $response->getData()['moduleVersion'] ?? null;
+		if (
+			$response->hasErrors() || $response->getStatus() !== IntegratorResponse::STATUS_OK
+			|| !is_string($version) || !preg_match('/^[0-9]+\.[0-9]+\.[0-9]+$/D', $version)
+			|| version_compare($version, self::SQL_UPDATE_PROXY_VERSION, '<')
+		)
+		{
+			return new IntegratorResponse(
+				IntegratorResponse::STATUS_INNER_ERROR,
+				null,
+				[new Error(ActAsFailure::SQL_UPDATE_PROXY_MESSAGE, ActAsFailure::SQL_UPDATE_PROXY_UNSUPPORTED)],
+			);
+		}
+
+		return $response;
+	}
+
+	public function updateDataset(int $id, array $fields, ?User $user = null): IntegratorResponse
+	{
+		$requiresActAs = isset($fields['sql']) || array_key_exists('restore_columns', $fields);
+		if ($requiresActAs && $user === null && $this->isActAsEnabled())
+		{
+			return self::personRequiredResponse();
+		}
+		if ($requiresActAs || isset($fields['new_table_name']))
+		{
+			$version = $this->createDefaultRequest('/dataset/getUpdateVersion')
+				->removeBefore(Middleware\ReadyGate::getMiddlewareId())
+				->removeAfter(Middleware\StatusArbiter::getMiddlewareId())
+				->setUser($user)
+				->perform();
+			$moduleVersion = $version->getData()['moduleVersion'] ?? null;
+			if (
+				$version->hasErrors() || $version->getStatus() !== IntegratorResponse::STATUS_OK
+				|| !is_string($moduleVersion) || !preg_match('/^[0-9]+\.[0-9]+\.[0-9]+$/D', $moduleVersion)
+				|| version_compare($moduleVersion, self::SQL_UPDATE_PROXY_VERSION, '<')
+			)
+			{
+				return new IntegratorResponse(
+					IntegratorResponse::STATUS_INNER_ERROR,
+					null,
+					[new Error(ActAsFailure::SQL_UPDATE_PROXY_MESSAGE, ActAsFailure::SQL_UPDATE_PROXY_UNSUPPORTED)],
+				);
+			}
+		}
 		$parameters = [];
+
+		if (array_key_exists('restore_columns', $fields))
+		{
+			$parameters['restore_columns'] = $fields['restore_columns'];
+		}
 
 		if (isset($fields['table_name']))
 		{
@@ -1404,15 +1650,26 @@ class ProxyIntegrator implements IntegratorInterface
 			$parameters['verbose_name'] = $fields['verbose_name'];
 		}
 
+		if (isset($fields['sql']))
+		{
+			$parameters['sql'] = $fields['sql'];
+		}
+
+		if (isset($fields['new_table_name']))
+		{
+			$parameters['new_table_name'] = $fields['new_table_name'];
+		}
+
 		return
 			$this
 				->createDefaultRequest(self::PROXY_ACTION_UPDATE_DATASET)
 				->removeBefore(Middleware\ReadyGate::getMiddlewareId())
 				->removeAfter(Middleware\StatusArbiter::getMiddlewareId())
+				->setUser($user)
 				->setParams([
 					'id' => $id,
 					'fields' => $parameters,
-				])
+				] + ($requiresActAs ? $this->getActAsParams() : []))
 				->perform()
 			;
 	}
@@ -1578,6 +1835,8 @@ class ProxyIntegrator implements IntegratorInterface
 	 * @inheritDoc
 	 */
 	public function getDashboardOverview(
+		?User $user,
+		bool $companyStructureFullAccess,
 		int $dashboardId,
 		array $appliedFilters = [],
 		array $urlParams = [],
@@ -1587,12 +1846,11 @@ class ProxyIntegrator implements IntegratorInterface
 		?int $limit = null,
 		int $offset = 0,
 		bool $arbitrateServiceFailure = true,
-		?User $user = null,
 	): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
+		if ($user === null && $this->isActAsEnabled())
 		{
-			return self::aiToolsDisabledResponse();
+			return self::personRequiredResponse();
 		}
 
 		$params = ['id' => $dashboardId];
@@ -1621,22 +1879,24 @@ class ProxyIntegrator implements IntegratorInterface
 			}
 		}
 
-		$request = $this
+		return $this
 			->createArbitratedRequest(self::PROXY_ACTION_GET_DASHBOARD_OVERVIEW, $arbitrateServiceFailure)
-			->setParams($params)
+			->setUser($user)
+			->setParams(
+				$params
+				+ $this->getActAsParams()
+				+ self::getCompanyStructureFullAccessParams($companyStructureFullAccess)
+			)
 			->setSenderHttpClientParams([
 				'streamTimeout' => $streamTimeout,
 			])
+			->perform()
 		;
-		if ($user !== null)
-		{
-			$request->setUser($user);
-		}
-
-		return $request->perform();
 	}
 
 	public function getFilterValues(
+		?User $user,
+		bool $companyStructureFullAccess,
 		int $dashboardId,
 		string $filterColumn,
 		array $appliedFilters = [],
@@ -1647,9 +1907,9 @@ class ProxyIntegrator implements IntegratorInterface
 		bool $arbitrateServiceFailure = true,
 	): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
+		if ($user === null && $this->isActAsEnabled())
 		{
-			return self::aiToolsDisabledResponse();
+			return self::personRequiredResponse();
 		}
 
 		$params = [
@@ -1675,7 +1935,12 @@ class ProxyIntegrator implements IntegratorInterface
 
 		return $this
 			->createArbitratedRequest(self::PROXY_ACTION_GET_FILTER_VALUES, $arbitrateServiceFailure)
-			->setParams($params)
+			->setUser($user)
+			->setParams(
+				$params
+				+ $this->getActAsParams()
+				+ self::getCompanyStructureFullAccessParams($companyStructureFullAccess)
+			)
 			->setSenderHttpClientParams([
 				'streamTimeout' => $streamTimeout,
 			])
@@ -1683,18 +1948,42 @@ class ProxyIntegrator implements IntegratorInterface
 		;
 	}
 
-	private static function isAiToolsFeatureEnabled(): bool
+	/**
+	 * Whether a read of the AI tools runs in Superset as the person it is made for. Only the table permission
+	 * axis needs it; without the axis the proxy reads under the service account, as before act-as.
+	 * Decided on every call, nothing is kept.
+	 */
+	protected function isActAsEnabled(): bool
 	{
-		return Feature::isBitrixGptBiConstructorEnabled();
+		return Feature::isTablePermissionsEnabled();
 	}
 
-	private static function aiToolsDisabledResponse(): IntegratorResponse
+	/**
+	 * The flag asking the proxy to run the read as the person who signs the request; absent without act-as,
+	 * so a proxy that does not know the flag reads as before.
+	 */
+	private function getActAsParams(): array
 	{
-		$response = new IntegratorResponse(status: IntegratorResponse::STATUS_NO_ACCESS);
-		$response->addError(new Error('AI tools are disabled.', 'ai_tools_disabled'));
-
-		return $response;
+		return $this->isActAsEnabled() ? [self::ACT_AS_PARAM => true] : [];
 	}
+
+	private static function getCompanyStructureFullAccessParams(bool $companyStructureFullAccess): array
+	{
+		return $companyStructureFullAccess ? [self::COMPANY_STRUCTURE_FULL_ACCESS_PARAM => true] : [];
+	}
+
+	/**
+	 * A read the table permission axis makes as the person, asked for no person: refused here rather than
+	 * signed as the administrator.
+	 */
+	private static function personRequiredResponse(): IntegratorResponse
+	{
+		return new IntegratorResponse(
+			status: IntegratorResponse::STATUS_NO_ACCESS,
+			errors: [new Error('Current superset user not found', IntegratorResponse::STATUS_NO_ACCESS)],
+		);
+	}
+
 
 	/**
 	 * Inits a server-side scenario to create or update required system datasets (e.g., for filters).
@@ -1718,20 +2007,49 @@ class ProxyIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function setExpirationDate(?Date $date): IntegratorResponse
+	public function setExpirationDate(
+		?Date $date,
+		int $socketTimeout = 0,
+		int $streamTimeout = 0,
+		bool $detectFrozenInstance = false,
+	): IntegratorResponse
 	{
 		$parameters = [
 			'timestamp' => self::normalizeExpirationTimestamp($date),
 		];
 
-		return
-			$this
+		if ($detectFrozenInstance)
+		{
+			// A frozen answer moves the portal to LOAD; a failure of the service leaves it as it is.
+			$request = $this->createArbitratedRequest(self::PROXY_ACTION_SET_SUBSCRIPTION_EXPIRATION, false);
+		}
+		else
+		{
+			$request = $this
 				->createDefaultRequest(self::PROXY_ACTION_SET_SUBSCRIPTION_EXPIRATION)
-				->removeBefore(Middleware\ReadyGate::getMiddlewareId())
 				->removeAfter(Middleware\StatusArbiter::getMiddlewareId())
-				->setParams($parameters)
-				->perform()
+			;
+		}
+
+		$request
+			->removeBefore(Middleware\ReadyGate::getMiddlewareId())
+			// One date for the whole portal: no user to prepare, and the own requests of these two
+			// would take the single-use timeouts of this one.
+			->removeBefore(Middleware\UserAccess::getMiddlewareId())
+			->removeBefore(Middleware\RequiredDatasetSync::getMiddlewareId())
+			->setParams($parameters)
 		;
+
+		$httpClientParams = array_filter([
+			'socketTimeout' => $socketTimeout,
+			'streamTimeout' => $streamTimeout,
+		]);
+		if ($httpClientParams)
+		{
+			$request->setSenderHttpClientParams($httpClientParams);
+		}
+
+		return $request->perform();
 	}
 
 	/**
@@ -1757,15 +2075,18 @@ class ProxyIntegrator implements IntegratorInterface
 	 * @inheritDoc
 	 */
 	public function listCharts(
+		?User $user,
 		array $ids = [],
 		?string $nameFilter = null,
 		?int $page = null,
-		?int $pageSize = null
+		?int $pageSize = null,
+		bool $useServiceAccount = false,
+		?int $datasetId = null,
 	): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
+		if ($user === null && !$useServiceAccount && $this->isActAsEnabled())
 		{
-			return self::aiToolsDisabledResponse();
+			return self::personRequiredResponse();
 		}
 
 		$requestParams = [];
@@ -1786,9 +2107,20 @@ class ProxyIntegrator implements IntegratorInterface
 			$requestParams['pageSize'] = $pageSize;
 		}
 
+		if ($datasetId !== null)
+		{
+			$requestParams['datasetId'] = $datasetId;
+		}
+
+		if (!$useServiceAccount)
+		{
+			$requestParams += $this->getActAsParams();
+		}
+
 		$response =
 			$this
 				->createDefaultRequest(self::PROXY_ACTION_LIST_CHART)
+				->setUser($user)
 				->setParams($requestParams)
 				->perform()
 		;
@@ -1806,29 +2138,27 @@ class ProxyIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function getChartById(int $id): IntegratorResponse
+	public function getChartById(int $id, ?User $user = null): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
+		$requestParams = ['id' => $id];
+		$request = $this->createDefaultRequest(self::PROXY_ACTION_GET_CHART);
+		if ($user !== null)
 		{
-			return self::aiToolsDisabledResponse();
+			$requestParams += $this->getActAsParams();
+			$request->setUser($user);
 		}
 
-		return
-			$this
-				->createDefaultRequest(self::PROXY_ACTION_GET_CHART)
-				->setParams(['id' => $id])
-				->perform()
-			;
+		return $request->setParams($requestParams)->perform();
 	}
 
 	/**
 	 * @inheritDoc
 	 */
-	public function createChart(array $payload): IntegratorResponse
+	public function createChart(array $payload, ?User $user = null): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
+		if ($user !== null)
 		{
-			return self::aiToolsDisabledResponse();
+			unset($payload['owners']);
 		}
 
 		return
@@ -1836,6 +2166,7 @@ class ProxyIntegrator implements IntegratorInterface
 				->createDefaultRequest(self::PROXY_ACTION_CREATE_CHART)
 				->removeBefore(Middleware\ReadyGate::getMiddlewareId())
 				->removeAfter(Middleware\StatusArbiter::getMiddlewareId())
+				->setUser($user)
 				->setParams(['payload' => $payload])
 				->perform()
 			;
@@ -1846,11 +2177,6 @@ class ProxyIntegrator implements IntegratorInterface
 	 */
 	public function updateChart(int $id, array $fields): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
 		return
 			$this
 				->createDefaultRequest(self::PROXY_ACTION_UPDATE_CHART)
@@ -1869,11 +2195,6 @@ class ProxyIntegrator implements IntegratorInterface
 	 */
 	public function deleteChart(int $id): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
 		return
 			$this
 				->createDefaultRequest(self::PROXY_ACTION_DELETE_CHART)

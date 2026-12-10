@@ -1,3 +1,5 @@
+import { Type } from 'main.core';
+import { LiveAnnouncer } from 'ui.a11y';
 import { BIcon, Outline, Solid } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
 import 'ui.icon-set.solid';
@@ -10,12 +12,54 @@ import {
 	SUBSCRIPTION_SCOPE_COLLECTION,
 	SUBSCRIPTION_SCOPE_DOCUMENT,
 } from 'note.ui.document-history';
+import { ActionMenuButton } from 'note.ui.action-menu';
 
+import { KeyboardMove } from '../application/keyboard-move-service';
+import {
+	buildDocumentRowMenu,
+	buildRowMenuMessages,
+	canMoveFavoriteNested,
+	resolveRowRights,
+	toActionMenuItems,
+} from '../application/row-menu/build-document-row-menu';
+import { toRowSheetSpec } from '../application/row-menu/build-row-sheet';
+import { FAVORITES_MODE_FAVORITES, FAVORITES_MODE_NOTIFICATIONS } from '../domain/sidebar-store/shared/constants';
 import { favoriteKey } from '../domain/sidebar-store/shared/keys';
-import { rowNameReserve } from '../utils/row-controls';
+import { documentMoveAnnouncement } from '../utils/move-announcement';
+import { restoreRowFocus } from '../utils/row-focus';
+import { rowMenuLabel, settleRowSwitch } from '../utils/row-result';
+import { createLongPress } from '../utils/long-press';
+import { focusRenameField, isApplyingEnter } from '../utils/rename-field';
+import { queueMove } from '../utils/move-queue';
+import { CollectionRowMenu } from './collection-row-menu';
 import { ExpandTransition } from './expand-transition';
 import { SidebarLoader } from './sidebar-loader';
-import { TreeNode } from './tree-node';
+import { indentStepFor, isTouchScreen, recordSwitch, TreeNode } from './tree-node';
+
+// The order of the block is the reader's own, and until now it could only be changed by dragging.
+const MOVE_BY_KEY = Object.freeze({
+	ArrowUp: KeyboardMove.UP,
+	ArrowDown: KeyboardMove.DOWN,
+});
+const MOVE_SHORTCUTS = 'Control+Shift+ArrowUp Control+Shift+ArrowDown';
+
+// What a branch row with no record of its own reads as - see nestedNotifyState.
+// A row of the block has no id of its own that is unique on the page: the same article may stand twice.
+let nameIdSequence = 0;
+
+function nextNameId(): string
+{
+	nameIdSequence += 1;
+
+	return `note-sidebar-favorite-name-${nameIdSequence}`;
+}
+
+const NESTED_NOTIFY_EMPTY = Object.freeze({
+	subscribed: false,
+	mode: null,
+	muted: false,
+	inherited: false,
+});
 
 // One row of the favorites block. The row carries no URL - the address is built here,
 // exactly as it is for every other tree row. A row with nested documents opens into its branch: the
@@ -24,7 +68,9 @@ import { TreeNode } from './tree-node';
 export const FavoriteRow = {
 	name: 'FavoriteRow',
 	components: {
+		ActionMenuButton,
 		BIcon,
+		CollectionRowMenu,
 		ExpandTransition,
 		SidebarLoader,
 		SubscriptionBellView,
@@ -45,14 +91,53 @@ export const FavoriteRow = {
 	},
 	inject: {
 		noteScheduleTreeMetrics: { default: null },
+		// The base of the addresses of the circuit the shell runs in; the combat one by
+		// default, so nothing changes where no base is provided.
+		noteRouterBase: { default: '/note/' },
+		// The "..." menu in place of the star and the bell - see TreeNode.
+		noteRowMenu: { default: null },
+		noteIndentStep: { default: null },
+		noteRename: { default: null },
+		noteIsMobile: { default: null },
+		// The sheet of the row in the mobile layout - see TreeNode.
+		noteRowSheet: { default: null },
+	},
+	// The rows of the branch read the state of this row for their menus, and key them by its place.
+	provide(): Object
+	{
+		return {
+			noteRowStates: () => ({
+				collectionArchived: this.item?.collectionArchived === true,
+				rightsPending: this.item?.rightsPending === true,
+			}),
+			noteRowMenuScope: () => this.rowMenuScope,
+		};
+	},
+	data()
+	{
+		return {
+			isRowMenuOpen: false,
+			nameId: nextNameId(),
+			renameCancelled: false,
+			renameSaving: false,
+			renameReturnFocus: false,
+			renameAfterSheet: false,
+		};
 	},
 	// The same pair of hooks a tree row keeps, and for the same reason: the title is capped against the
 	// visible right edge by a measure pass in the sidebar root, and only the row knows when it appeared
 	// or when its controls changed width. Rows of the block change without the root re-rendering - a
-	// page loaded, the filter switched - and an uncapped title runs on under the star.
+	// page loaded, the mode switched - and an uncapped title runs on under the star.
 	mounted(): void
 	{
 		this.noteScheduleTreeMetrics?.();
+		this.syncLongPress();
+	},
+	beforeUnmount(): void
+	{
+		this.unbindLongPress?.();
+		this.unbindLongPress = null;
+		this.stopRenameFocus?.();
 	},
 	updated(): void
 	{
@@ -66,6 +151,18 @@ export const FavoriteRow = {
 		{
 			return this.item.entityType === 'collection';
 		},
+		// Without an emoji a base keeps its book and an article its file.
+		rowEmoji(): string | null
+		{
+			return Type.isStringFilled(this.item.emoji) ? this.item.emoji : null;
+		},
+		// Which of the two lists this row stands in (STATE-01). The rows are the same component in both,
+		// and what the mode changes is what the row may be DONE to: the notifications list carries no
+		// membership of the favorites and no order of its own.
+		isNotificationsMode(): boolean
+		{
+			return this.state.favorites.mode === FAVORITES_MODE_NOTIFICATIONS;
+		},
 		href(): string
 		{
 			const id = Number(this.item?.entityId);
@@ -74,7 +171,10 @@ export const FavoriteRow = {
 				return '';
 			}
 
-			return this.isCollection ? `/note/workspace/${id}/` : `/note/document/${id}/`;
+			return this.isCollection
+				? `${this.noteRouterBase}workspace/${id}/`
+				: `${this.noteRouterBase}document/${id}/`
+			;
 		},
 		// Scope the row's subscription is written in: the map of shipped modes is read per scope, and
 		// a knowledge base and a document are two different scopes of it.
@@ -121,18 +221,6 @@ export const FavoriteRow = {
 		{
 			return this.item?.notify?.muted === true && this.isCovered;
 		},
-		// Room the title leaves before the visible right edge, by the same rule the tree rows follow: the
-		// star of a block row never hides, and a bell with something to say stays next to it. A bell that
-		// only shows under the pointer gets nothing - it may cover the tail of the title.
-		nameReserve(): string
-		{
-			// Q-2: the previous rule without the `muted` term, and only where a bell is offered at all -
-			// a row that carries none holds no room for one.
-			return rowNameReserve({
-				isFavorite: true,
-				hasBell: this.hasNotifyBell && this.isNotified,
-			});
-		},
 		notifyIcon(): string
 		{
 			if (this.isMuted)
@@ -141,6 +229,15 @@ export const FavoriteRow = {
 			}
 
 			return this.isNotified ? Solid.NOTIFICATION : Outline.NOTIFICATION;
+		},
+		// The star of the row. A row of the favorites list is in it by construction; a row of the
+		// notifications list may or may not be, and the answer is the index every list and the tree
+		// share (fed from `isFavorite` of DTO-01, so a page nobody loaded cannot make it read false).
+		isFavoriteRow(): boolean
+		{
+			return !this.isNotificationsMode
+				|| this.state.favorites.isFavorite(this.item.entityType, Number(this.item.entityId))
+			;
 		},
 		// Bootstrap flag off the sidebar root state - with the notifications option off the block has
 		// no bells at all, neither on its rows nor inside their branches.
@@ -199,6 +296,17 @@ export const FavoriteRow = {
 		{
 			return this.isCollection || this.item?.hasChildren === true || this.children.length > 0;
 		},
+		// A row of the block is the first level of the favorites tree, named by its title link.
+		rowTreeAttrs(): Object
+		{
+			return {
+				role: 'treeitem',
+				'aria-level': 1,
+				'aria-expanded': this.canExpand ? String(this.isExpanded) : null,
+				'aria-selected': String(this.isActive),
+				'aria-labelledby': this.nameId,
+			};
+		},
 		isExpanded(): boolean
 		{
 			return this.state.favorites.isExpanded(this.item.entityType, Number(this.item.entityId));
@@ -238,6 +346,29 @@ export const FavoriteRow = {
 		{
 			return this.getBranchChildren(this.branchCollectionId, this.branchParentId);
 		},
+		// A nested row is moved within this branch alone.
+		dragBoundary(): Object
+		{
+			return {
+				scope: this.rowScope,
+				collectionId: this.branchCollectionId,
+				parentId: this.branchParentId,
+			};
+		},
+		// The drag and its target reach the branch only while the drag is of this branch: the same article may
+		// stand in another branch of the block and in the tree, and only the place it was picked up in shows it.
+		branchDocDragItem(): Object | null
+		{
+			const item = this.state.docDragItem;
+
+			return item?.boundary?.scope === this.rowScope ? item : null;
+		},
+		branchDocDropTarget(): Object | null
+		{
+			const target = this.state.docDropTarget;
+
+			return target?.scope === this.rowScope ? target : null;
+		},
 		isBranchLoading(): boolean
 		{
 			return this.isBranchChildrenLoading(this.branchCollectionId, this.branchParentId);
@@ -251,6 +382,13 @@ export const FavoriteRow = {
 		{
 			return this.state.favorites.branchError(this.item.entityType, Number(this.item.entityId));
 		},
+		// The notice stands at the level of the branch rows, as the failure of a branch in the tree does.
+		branchErrorStyle(): Object
+		{
+			const step = Number(this.noteIndentStep?.());
+
+			return { paddingLeft: `${16 + (Number.isFinite(step) && step > 0 ? step : indentStepFor(false))}px` };
+		},
 		// Routes the load-more sentinel of the branch to the loader of the matching namespace.
 		treeNamespace(): string
 		{
@@ -260,13 +398,16 @@ export const FavoriteRow = {
 		{
 			return this.branchParentId === null ? 'root' : String(this.branchParentId);
 		},
-		// [P3] Order is a property of the whole list, and under the notification filter part of it is
-		// not on screen: a gap between two visible rows would mean something else once the filter is
-		// off. So the block is reordered only when all of it is shown (ADR section 9).
+		// Order is a property of the favorites list alone: the subscriptions list keeps none, so there is
+		// nothing for its rows to be reordered against.
 		canDrag(): boolean
 		{
 			// A row the server has not named yet has no id to reorder by: the order is written in row ids.
-			return this.state.favorites.onlyNotified !== true && this.item?.isProvisional !== true;
+			return !this.isNotificationsMode && this.item?.isProvisional !== true;
+		},
+		moveShortcuts(): string | null
+		{
+			return this.canDrag ? MOVE_SHORTCUTS : null;
 		},
 		isDragSource(): boolean
 		{
@@ -307,12 +448,200 @@ export const FavoriteRow = {
 		{
 			return this.isSharedBranch ? this.actions.canEditSharedDocument : this.actions.canEditDocument;
 		},
+		// The right a branch row has of its own, else the one of this row: a branch of a base outside the
+		// loaded pages of the tree knows its right only from here. Lent within the same live base of an
+		// own branch, and not while the right is being read again.
 		canManageNestedDocument(): Function
 		{
-			return this.isSharedBranch ? this.actions.canManageSharedDocument : this.actions.canManageDocument;
+			const ownRight = this.isSharedBranch
+				? this.actions.canManageSharedDocument
+				: this.actions.canManageDocument
+			;
+			if (!this.hasRowMenu || this.isSharedBranch)
+			{
+				return ownRight;
+			}
+
+			return (doc) => Boolean(ownRight(doc)) || (
+				Number(doc?.collectionId) === this.branchCollectionId
+				&& this.item?.canEditCollection === true
+				&& this.item?.collectionArchived !== true
+				&& this.item?.rightsPending !== true
+			);
+		},
+		hasRowMenu(): boolean
+		{
+			return this.noteRowMenu?.isEnabled?.() === true;
+		},
+		// The row of an article in the mobile layout; the row of a base keeps its own menu.
+		hasRowSheet(): boolean
+		{
+			return this.hasRowMenu && !this.isCollection && this.noteRowSheet?.isMobile?.() === true;
+		},
+		hasLongPress(): boolean
+		{
+			return this.hasRowSheet && !this.isRenaming;
+		},
+		// A long press of a finger on a draggable row starts a drag on the phone instead of the menu.
+		isRowDraggable(): boolean
+		{
+			return this.canDrag && !this.isRenaming && !(this.hasLongPress && isTouchScreen());
+		},
+		isMobileRow(): boolean
+		{
+			return this.noteIsMobile?.() === true;
+		},
+		// The place of the row: the same object stands in both lists, and each keeps a menu of its own.
+		rowMenuScope(): string
+		{
+			const list = this.isNotificationsMode ? FAVORITES_MODE_NOTIFICATIONS : FAVORITES_MODE_FAVORITES;
+
+			return `${list}:${this.rowScope}`;
+		},
+		rowMenuLabel(): string
+		{
+			return rowMenuLabel('document', this.item.title);
+		},
+		// The base of the row as its menu reads it: the same menu the row of the base has in the tree.
+		// The same item as in the tree, for the same right: the base is edited and lives.
+		rowCollection(): Object
+		{
+			return {
+				id: Number(this.item.entityId),
+				title: this.item.title,
+				emoji: this.rowEmoji,
+				canManagePermissions: this.item.canManagePermissions,
+				isArchived: this.item.collectionArchived,
+				rightsPending: this.item.rightsPending,
+			};
+		},
+		rowRenameKey(): string
+		{
+			return `${this.rowMenuScope}:favorite:${Number(this.item.id)}`;
+		},
+		isRenaming(): boolean
+		{
+			return this.noteRename !== null && this.noteRename.rowKey() === this.rowRenameKey;
+		},
+		canRenameRow(): boolean
+		{
+			return this.noteRename !== null
+				&& !this.isCollection
+				&& this.item.canEdit === true
+				&& this.item.isArchived !== true
+				&& this.item.rightsPending !== true
+			;
+		},
+	},
+	watch: {
+		hasLongPress(): void
+		{
+			this.syncLongPress();
+		},
+		// See TreeNode.
+		isRenaming(value)
+		{
+			this.renameCancelled = false;
+			this.stopRenameFocus?.();
+			this.stopRenameFocus = null;
+			if (!value && this.renameReturnFocus)
+			{
+				this.renameReturnFocus = false;
+				this.$nextTick(() => this.$refs.titleLink?.focus());
+			}
+			if (value)
+			{
+				const afterSheet = this.renameAfterSheet;
+				this.$nextTick(() => {
+					this.stopRenameFocus = focusRenameField(() => this.$refs.renameInput, { afterSheet });
+				});
+			}
+			this.renameAfterSheet = false;
 		},
 	},
 	methods: {
+		// See TreeNode.
+		onRenameInputMounted(vnode: { el: HTMLInputElement }): void
+		{
+			const input = vnode.el;
+			input.value = String(this.item.title ?? '');
+		},
+		startRename(): void
+		{
+			if (this.canRenameRow)
+			{
+				this.noteRename.start(this.toRowDocument(), this.rowRenameKey);
+			}
+		},
+		canRenameByDoubleClick(): boolean
+		{
+			return this.canRenameRow && window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches === true;
+		},
+		onTitleMouseDown(event: MouseEvent): void
+		{
+			if (event.detail > 1 && this.canRenameByDoubleClick())
+			{
+				event.preventDefault();
+			}
+		},
+		onTitleDoubleClick(event: MouseEvent): void
+		{
+			if (this.canRenameByDoubleClick())
+			{
+				event.preventDefault();
+				this.startRename();
+			}
+		},
+		// See TreeNode.
+		onRenameKeyEnter(event: KeyboardEvent): void
+		{
+			if (!isApplyingEnter(event))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			this.applyRename();
+		},
+		applyRename(): void
+		{
+			// A finger needs no focus back on the row: on a phone it would only draw the ring of the focus.
+			this.renameReturnFocus = !this.isMobileRow;
+			this.$refs.renameInput?.blur();
+		},
+		onRenameKeyEscape(event: KeyboardEvent): void
+		{
+			event.preventDefault();
+			this.renameCancelled = true;
+			this.renameReturnFocus = true;
+			this.$refs.renameInput?.blur();
+		},
+		// Nothing unchanged goes to the server, and a failed save leaves the field open as typed.
+		async onRenameBlur(event: FocusEvent): Promise<void>
+		{
+			if (this.renameSaving || !this.isRenaming)
+			{
+				return;
+			}
+
+			const value = event.target.value.trim();
+			if (this.renameCancelled || value === '' || value === String(this.item.title ?? ''))
+			{
+				this.noteRename.cancel();
+
+				return;
+			}
+
+			this.renameSaving = true;
+			const saved = await this.noteRename.save(this.toRowDocument(), value).finally(() => {
+				this.renameSaving = false;
+			});
+			if (!saved && this.isRenaming)
+			{
+				this.renameReturnFocus = false;
+				this.$refs.renameInput?.focus();
+			}
+		},
 		// One read path per namespace, shared by the row and by every level under it.
 		getBranchChildren(collectionId: number, parentId: number | null): Object[]
 		{
@@ -334,6 +663,57 @@ export const FavoriteRow = {
 				? this.state.hasNextSharedChildren(collectionId, parentId)
 				: this.state.hasNextChildren(collectionId, parentId)
 			;
+		},
+		async onMoveKeyDown(event: KeyboardEvent): Promise<void>
+		{
+			if (!this.canDrag || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey)
+			{
+				return;
+			}
+
+			const direction = MOVE_BY_KEY[event.key] ?? null;
+			if (direction === null)
+			{
+				return;
+			}
+
+			event.preventDefault();
+
+			// A held key would queue a move per repeat, and the row would keep travelling long after
+			// the hand let go.
+			if (event.repeat)
+			{
+				return;
+			}
+
+			await queueMove(async () => {
+				const result = await this.actions.moveFavoriteByKeyboard(
+					this.state.favorites.items,
+					this.item,
+					direction,
+				);
+				await this.$nextTick();
+				this.restoreMovedRowFocus();
+				LiveAnnouncer.announce(this.moveAnnouncement(result), 'assertive');
+			});
+		},
+		moveAnnouncement(result: Object | null): string
+		{
+			if (result === null)
+			{
+				return this.messages.keyboardMoveEdge;
+			}
+
+			const phrase = result.direction === KeyboardMove.UP
+				? this.messages.keyboardFavoriteMovedUp
+				: this.messages.keyboardFavoriteMovedDown
+			;
+
+			return String(phrase).replace('#TITLE#', String(this.item.title ?? ''));
+		},
+		restoreMovedRowFocus(): void
+		{
+			restoreRowFocus(`[data-favorite-row-id="${Number(this.item.id)}"] .favorite-row__title`);
 		},
 		onOpen(event: MouseEvent): void
 		{
@@ -357,20 +737,217 @@ export const FavoriteRow = {
 
 			this.actions.startFavoriteDrag(this.item, event);
 		},
-		onRemove(): void
+		onToggleFavorite(): Promise<boolean>
 		{
-			void this.actions.toggleFavorite({
-				entityType: this.item.entityType,
-				entityId: Number(this.item.entityId),
-			});
+			const { target, hint } = this.favoriteRequest();
+
+			return this.actions.toggleFavorite(target, hint);
+		},
+		favoriteRequest(): { target: Object, hint: Object }
+		{
+			return {
+				target: {
+					entityType: this.item.entityType,
+					entityId: Number(this.item.entityId),
+				},
+				// What the row already knows about the article, so the favorites list draws it at once
+				// instead of after a read - the same hint a tree row hands over, and the row of either
+				// list carries every field of it (DTO-01).
+				hint: {
+					title: String(this.item.title ?? ''),
+					emoji: this.item.emoji ?? null,
+					collectionId: Number(this.item.collectionId),
+					parentId: this.item.parentId ?? null,
+					hasChildren: this.item.hasChildren === true,
+					expandVia: this.item.expandVia,
+				},
+			};
 		},
 		notifyTarget(): Object
 		{
 			return { entityType: this.item.entityType, entityId: Number(this.item.entityId) };
 		},
-		onToggleNotify(): void
+		onToggleNotify(): Promise<boolean>
 		{
-			void this.actions.toggleFavoriteNotify(this.notifyTarget());
+			return this.actions.toggleFavoriteNotify(this.notifyTarget());
+		},
+		// The document the actions and the move window take: the row is a record of the list, the article
+		// is its entity, and the right of the row goes with it.
+		toRowDocument(): Object
+		{
+			return {
+				id: Number(this.item.entityId),
+				collectionId: Number(this.item.collectionId),
+				parentId: this.item.parentId ?? null,
+				title: String(this.item.title ?? ''),
+				hasChildren: this.item.hasChildren === true,
+				canEditCollection: this.item.canEditCollection === true,
+				canEdit: this.item.canEdit === true,
+			};
+		},
+		// Composed at the press, from the rights and the state the row has right now. The block has no "+",
+		// so its sheet has no "create nested" either.
+		getRowMenuEntries(): Array<Object>
+		{
+			const rights = resolveRowRights({
+				context: 'favorites',
+				canEditCollection: this.item.canEditCollection,
+				isArchived: this.item.isArchived,
+				collectionArchived: this.item.collectionArchived,
+				rightsPending: this.item.rightsPending,
+			});
+
+			return buildDocumentRowMenu({
+				entityType: this.item.entityType,
+				rights,
+				isFavorite: this.isFavoriteRow,
+				canRename: this.canRenameRow,
+				hasNotifySurface: this.hasNotifyBell,
+				isNotified: this.isNotified,
+				isMuted: this.isMuted,
+			});
+		},
+		getRowMenuHandlers(): Object
+		{
+			const handlers = this.noteRowMenu?.handlers ?? {};
+			const options = (type) => ({
+				opener: this.$refs.rowMenu?.$el ?? null,
+				recorder: this.beginRecord(type),
+			});
+
+			return {
+				favorite: () => this.switchFavoriteFromMenu(),
+				rename: () => this.startRename(),
+				notify: () => this.switchNotifyFromMenu(),
+				move: () => handlers.openMove?.(this.toRowDocument(), options('move')),
+				archive: () => handlers.archive?.(this.toRowDocument(), options('archive')),
+				delete: () => handlers.remove?.(this.toRowDocument(), options('delete')),
+			};
+		},
+		getRowMenuItems(): Array<Object>
+		{
+			return toActionMenuItems(this.getRowMenuEntries(), this.getRowMenuHandlers(), buildRowMenuMessages());
+		},
+		// The record of an action for "Undo" - in the mobile layout only.
+		beginRecord(type: string): Object | null
+		{
+			if (!this.hasRowSheet)
+			{
+				return null;
+			}
+
+			return this.noteRowSheet.lastAction?.begin?.(type, this.toRowDocument()) ?? null;
+		},
+		// The "..." and the long press of the mobile layout - see TreeNode.
+		async openRowSheet(): Promise<void>
+		{
+			const port = this.noteRowSheet?.port;
+			if (port?.isNative?.() !== true)
+			{
+				this.$refs.rowMenu?.$el?.click();
+
+				return;
+			}
+
+			const handlers = this.getRowMenuHandlers();
+			const choice = await port.open(toRowSheetSpec(this.getRowMenuEntries(), {
+				title: String(this.item.title ?? ''),
+				emoji: this.rowEmoji,
+				collection: this.isCollection,
+				messages: buildRowMenuMessages(),
+			}));
+			const handler = choice ? handlers[choice.itemId] : null;
+			if (Type.isFunction(handler))
+			{
+				this.renameAfterSheet = choice.itemId === 'rename';
+				handler();
+			}
+		},
+		// In the application the "..." opens the native sheet in place of its web menu.
+		onRowActionsClickCapture(event: MouseEvent): void
+		{
+			const trigger = this.$refs.rowMenu?.$el;
+			if (
+				!this.hasRowSheet
+				|| this.noteRowSheet.port?.isNative?.() !== true
+				|| !(trigger instanceof HTMLElement)
+				|| !trigger.contains(event.target)
+			)
+			{
+				return;
+			}
+
+			event.preventDefault();
+			event.stopPropagation();
+			void this.openRowSheet();
+		},
+		syncLongPress(): void
+		{
+			const row = this.$refs.row;
+			if (this.hasLongPress && !this.unbindLongPress && row instanceof HTMLElement)
+			{
+				this.unbindLongPress = createLongPress({ onPress: () => this.openRowSheet() }).bind(row);
+			}
+			else if (!this.hasLongPress && this.unbindLongPress)
+			{
+				this.unbindLongPress();
+				this.unbindLongPress = null;
+			}
+		},
+		// The row may leave the block with the press: "Undo" switches back through the actions, not the row.
+		switchFavoriteFromMenu(): Promise<void>
+		{
+			const wasOn = this.isFavoriteRow;
+			const isDone = (isFavorite) => Type.isBoolean(isFavorite) && isFavorite !== wasOn;
+			const recorder = this.beginRecord('favorite');
+			const { target, hint } = this.favoriteRequest();
+			const toggleFavorite = this.actions.toggleFavorite;
+			recorder?.capture({
+				revert: async () => {
+					const isFavorite = await toggleFavorite(target, hint);
+
+					return Type.isBoolean(isFavorite) && isFavorite === wasOn;
+				},
+			});
+
+			return settleRowSwitch(() => recordSwitch(this.onToggleFavorite(), recorder, isDone, !wasOn), {
+				opener: this.$refs.rowMenu?.$el ?? null,
+				title: this.item.title,
+				wasOn,
+				onCode: 'NOTE_SIDEBAR_FAVORITE_ADDED_ARIA',
+				offCode: 'NOTE_SIDEBAR_FAVORITE_REMOVED_ARIA',
+				isDone,
+				// A recorded switch is told by its toast.
+				announce: recorder === null,
+			});
+		},
+		switchNotifyFromMenu(): Promise<void>
+		{
+			const wasOn = this.isNotified && !this.isMuted;
+			const isDone = (written) => written === true;
+			const recorder = this.beginRecord('notify');
+			const target = this.notifyTarget();
+			const toggleNotify = this.actions.toggleFavoriteNotify;
+			recorder?.capture({ revert: async () => await toggleNotify(target) === true });
+
+			return settleRowSwitch(() => recordSwitch(this.onToggleNotify(), recorder, isDone, !wasOn), {
+				opener: this.$refs.rowMenu?.$el ?? null,
+				title: this.item.title,
+				wasOn,
+				onCode: 'NOTE_SIDEBAR_NOTIFY_ON_DONE_ARIA',
+				offCode: 'NOTE_SIDEBAR_NOTIFY_OFF_DONE_ARIA',
+				isDone,
+				announce: recorder === null,
+			});
+		},
+		onRowMenuOpen(): void
+		{
+			// The press that opened the menu of another row may as well have closed this one.
+			this.isRowMenuOpen = this.$refs.rowMenu?.expanded === true;
+		},
+		onRowMenuClose(): void
+		{
+			this.isRowMenuOpen = false;
 		},
 		onSelectNotifyMode(mode: string): void
 		{
@@ -385,21 +962,23 @@ export const FavoriteRow = {
 		nestedNotifyState(doc: Object): Object | null
 		{
 			// The only source of a bell for a row of the branch: no state, no bell, no room held for one.
-			// Nothing else in tree-node has to know about either gate. MODES-01: what a nested row is
-			// offered is a `muted` row, and while that mode is not shipped its bell would suppress
-			// nothing - read from the shipped map, so returning `muted` to it brings those bells back
-			// by itself.
-			if (!this.notificationsEnabled
-				|| !isShippedSubscriptionMode(SUBSCRIPTION_SCOPE_DOCUMENT, SUBSCRIPTION_MODE_MUTED))
+			// Nothing else in tree-node has to know about the gate. Since the split a nested article takes
+			// a subscription of its own (`self`, shipped) rather than only a `muted` override of coverage
+			// from above, so the question is the same one the rows of the block and the activity line ask:
+			// does a subscription surface exist here at all.
+			if (!hasSubscriptionSurface(SUBSCRIPTION_SCOPE_DOCUMENT, this.notificationsEnabled))
 			{
 				return null;
 			}
 
-			return this.state.favorites.notifyOf('document', Number(doc?.id));
+			// A branch row the block knows nothing about is not "no bell" but "not subscribed": the whole
+			// point of the split is that an article outside the list can be followed. The empty state is a
+			// shared frozen object, so a row that stays unsubscribed keeps returning the same one.
+			return this.state.favorites.notifyOf('document', Number(doc?.id)) ?? NESTED_NOTIFY_EMPTY;
 		},
-		onToggleNestedNotify(doc: Object): void
+		onToggleNestedNotify(doc: Object): Promise<boolean>
 		{
-			void this.actions.toggleFavoriteNotify({ entityType: 'document', entityId: Number(doc?.id) });
+			return this.actions.toggleFavoriteNotify({ entityType: 'document', entityId: Number(doc?.id) });
 		},
 		onToggleExpanded(): void
 		{
@@ -436,7 +1015,70 @@ export const FavoriteRow = {
 		},
 		onOpenNested(doc: Object): void
 		{
-			void this.actions.openDocumentFromTree(doc);
+			void this.actions.openDocumentFromTree(doc, 'favorites');
+		},
+		canMoveNestedDocument(doc: Object): boolean
+		{
+			return canMoveFavoriteNested({
+				mode: this.state.favorites.mode,
+				row: this.item,
+				doc,
+				hasTreeRight: Boolean(this.actions.canManageDocument(doc)),
+			});
+		},
+		// The root of the branch takes a drag of its own nested rows; a top-level row or a file is the business
+		// of the list and goes on up to it.
+		rootBranchDragPayload(event: DragEvent): Object | null
+		{
+			if (!this.branchDocDragItem)
+			{
+				return null;
+			}
+
+			event.stopPropagation();
+
+			return {
+				branchElement: event.currentTarget,
+				collectionId: this.branchCollectionId,
+				parentId: this.branchParentId,
+				nativeEvent: event,
+				scope: this.rowScope,
+			};
+		},
+		onRootBranchDragEnter(event: DragEvent): void
+		{
+			const payload = this.rootBranchDragPayload(event);
+			if (payload)
+			{
+				this.actions.onDocBranchDragEnter(payload);
+			}
+		},
+		onRootBranchDragOver(event: DragEvent): void
+		{
+			const payload = this.rootBranchDragPayload(event);
+			if (payload)
+			{
+				this.actions.onDocBranchDragOver(payload);
+			}
+		},
+		onRootBranchDrop(event: DragEvent): void
+		{
+			const payload = this.rootBranchDragPayload(event);
+			if (payload)
+			{
+				void this.actions.onDocBranchDrop(payload);
+			}
+		},
+		// The focus follows the row into the branch of this row, not into the first place the article is drawn.
+		async onNestedMoveByKeyboard({ doc, direction }: Object): Promise<void>
+		{
+			await queueMove(async () => {
+				const result = await this.actions.moveDocumentByKeyboard(doc, direction, this.dragBoundary);
+				await this.$nextTick();
+				const row = `[data-favorite-key="${this.rowScope}"] [data-tree-row][data-doc-id="${Number(doc.id)}"]`;
+				restoreRowFocus(`${row} .tree-title-link`);
+				LiveAnnouncer.announce(documentMoveAnnouncement(result, doc, this.messages), 'assertive');
+			});
 		},
 		onPrefetchNested(doc: Object): void
 		{
@@ -450,13 +1092,27 @@ export const FavoriteRow = {
 			this.actions.prefetchDocumentChildren(doc);
 		},
 	},
+	// data-favorite-key: the key of the object the row stands for, carried by the holder rather than by
+	// the row itself - a control inside the branch opened under it belongs to this row as much as its own
+	// bell does, and the section reads the key off whatever holds the focus when a row leaves the list.
+	// The template holds one root element and no comment above it: a row is a child of a TransitionGroup,
+	// which takes single elements only.
 	template: `
-		<div class="favorite-item" :class="{ 'is-favorite-drop-after': isDropAfterExpanded }">
+		<div
+			class="favorite-item"
+			:class="{ 'is-favorite-drop-after': isDropAfterExpanded }"
+			:data-favorite-key="rowScope"
+		>
 			<div
+				ref="row"
 				class="favorite-row"
-				:class="[{ 'is-active': isActive, 'is-drag-source': isDragSource }, dropClass]"
+				:class="[
+					{ 'is-active': isActive, 'is-drag-source': isDragSource, 'is-row-menu-open': isRowMenuOpen },
+					dropClass,
+				]"
 				:data-favorite-row-id="item.id"
-				:draggable="canDrag"
+				v-bind="rowTreeAttrs"
+				:draggable="isRowDraggable"
 				@dragstart="onDragStart($event)"
 				@dragend="actions.endFavoriteDrag()"
 			>
@@ -471,6 +1127,7 @@ export const FavoriteRow = {
 					:title="expandLabel"
 					:aria-label="expandLabel"
 					:aria-expanded="isExpanded.toString()"
+					data-tree-toggle
 					data-testid="note-sidebar-favorite-disclosure"
 					@click.stop="onToggleExpanded"
 				>
@@ -478,29 +1135,85 @@ export const FavoriteRow = {
 				</button>
 				<span v-else class="favorite-row__disclosure-spacer" aria-hidden="true"></span>
 				<span
-					v-if="isCollection"
+					v-if="rowEmoji !== null"
+					class="favorite-row__icon favorite-row__icon--emoji"
+					aria-hidden="true"
+				>{{ rowEmoji }}</span>
+				<span
+					v-else-if="isCollection"
 					class="favorite-row__icon favorite-row__icon--collection note-collection-glyph"
 					aria-hidden="true"
 				></span>
 				<BIcon v-else class="favorite-row__icon" :name="Outline.FILE" :size="18" />
-				<a
-					class="favorite-row__title"
-					:data-kb-name="nameReserve"
-					:href="href"
-					:title="item.title"
-					draggable="false"
-					@click="onOpen($event)"
-				>{{ item.title }}</a>
+				<form v-if="isRenaming" class="tree-title-form" @submit.prevent="applyRename">
+					<input
+						class="tree-title-input"
+						type="text"
+						maxlength="255"
+						enterkeyhint="done"
+						autocomplete="off"
+						@vue:mounted="onRenameInputMounted"
+						@keydown.enter="onRenameKeyEnter($event)"
+						@keydown.escape="onRenameKeyEscape($event)"
+						:aria-label="noteRename ? noteRename.label : null"
+						@blur="onRenameBlur($event)"
+						@click.stop
+						ref="renameInput"
+					/>
+				</form>
+				<span v-else class="row-title">
+					<a
+						:id="nameId"
+						ref="titleLink"
+						class="favorite-row__title"
+						data-tree-focus
+						:href="href"
+						:title="item.title"
+						:aria-keyshortcuts="moveShortcuts"
+						draggable="false"
+						data-testid="note-sidebar-favorite-title"
+						@click="onOpen($event)"
+						@mousedown="onTitleMouseDown"
+						@dblclick="onTitleDoubleClick"
+						@keydown="onMoveKeyDown"
+					>{{ item.title }}</a>
+					<span class="row-title__clip" aria-hidden="true"></span>
+					<span class="row-title__cover" aria-hidden="true"></span>
+				</span>
 				<!-- The same holder the tree rows use, so both are pinned to the visible right edge of the
 				     one scroll area they share. In the flow they were pinned to the edge of the content
 				     instead, and the two drifted apart by a few pixels the moment a nested row made the
 				     block scroll sideways. -->
-				<span class="tree-actions-anchor">
-				<span class="favorite-row__actions">
+				<span v-if="!isRenaming" class="tree-actions-anchor">
+				<span class="favorite-row__actions" @click.capture="onRowActionsClickCapture">
 					<!-- Depth to choose - the popover of the editor, one and the same control.
 					     Nothing to choose - one press. -->
+					<CollectionRowMenu
+						v-if="hasRowMenu && isCollection"
+						ref="rowMenu"
+						class="favorite-row__btn favorite-row__btn--menu"
+						:collection="rowCollection"
+						:is-favorite="isFavoriteRow"
+						:toggle-favorite="onToggleFavorite"
+						:menu-key="rowMenuScope"
+						@open="isRowMenuOpen = true"
+						@close="onRowMenuClose"
+					/>
+					<ActionMenuButton
+						v-else-if="hasRowMenu"
+						ref="rowMenu"
+						class="favorite-row__btn favorite-row__btn--menu"
+						:get-items="getRowMenuItems"
+						:menu-key="rowMenuScope"
+						:service="noteRowMenu.service"
+						:aria-label="rowMenuLabel"
+						:size="20"
+						test-id="note-sidebar-row-menu"
+						@open="onRowMenuOpen"
+						@close="onRowMenuClose"
+					/>
 					<SubscriptionBellView
-						v-if="hasNotifyBell && hasNotifyDepth"
+						v-else-if="hasNotifyBell && hasNotifyDepth"
 						:state="bellState"
 						:is-saving="isNotifySaving"
 						:messages="messages.notifyPopover"
@@ -529,33 +1242,45 @@ export const FavoriteRow = {
 					>
 						<BIcon :name="notifyIcon" :size="16" />
 					</button>
+					<!-- Both facts about the article are managed from the row, in either mode: they are
+					     independent since the split, and a row of the notifications list that could not be
+					     starred was the old coupling left in the interface. The nested rows of the branch
+					     have always offered both. -->
 					<button
+						v-if="!hasRowMenu && !isMobileRow"
 						type="button"
 						class="favorite-row__btn favorite-row__btn--favorite"
-						:title="messages.favoriteOff"
+						:class="{ 'is-on': isFavoriteRow }"
+						:title="isFavoriteRow ? messages.favoriteOff : messages.favoriteOn"
 						:aria-label="messages.favoriteState"
-						aria-pressed="true"
-						@click.stop="onRemove"
+						:aria-pressed="isFavoriteRow.toString()"
+						data-testid="note-sidebar-favorite-star"
+						@click.stop="onToggleFavorite"
 					>
-						<BIcon :name="Solid.FAVORITE" :size="16" />
+						<BIcon :name="isFavoriteRow ? Solid.FAVORITE : Outline.FAVORITE" :size="16" />
 					</button>
 				</span>
 				</span>
 			</div>
 			<ExpandTransition :loading="isBranchLoading">
 			<div v-if="isExpanded" class="favorite-branch">
-				<ul class="tree-branch">
+				<ul
+					class="tree-branch"
+					role="group"
+					@dragenter="onRootBranchDragEnter"
+					@dragover="onRootBranchDragOver"
+					@drop="onRootBranchDrop"
+				>
 					<!-- Level 1, the same level a knowledge base gives its own root documents: the row above
 					     stands where a knowledge-base row stands (its chevron on the left edge of the block),
 					     not where a first-level document does. Handing the children the level they have in the
-					     tree put them 43px from their parent's chevron instead of 20 and left the guide line
-					     running down empty space. -->
+					     tree put them 43px from their parent's chevron instead of 20. -->
 					<tree-node
 						v-for="child in children"
 						:key="child.id"
 						:doc="child"
 						:level="1"
-						:selected-doc-id="state.selectedDocId"
+						:selected-doc-id="state.selectedDocIdIn('favorites')"
 						:expanded-docs="branchExpandedDocs"
 						:get-children="getBranchChildren"
 						:is-loading-children="isBranchChildrenLoading"
@@ -570,13 +1295,23 @@ export const FavoriteRow = {
 						:messages="messages"
 						:tree-namespace="treeNamespace"
 						row-context="favorites"
+						:can-move-document="canMoveNestedDocument"
+						:drag-scope="rowScope"
+						:doc-drag-item="branchDocDragItem"
+						:doc-drop-target="branchDocDropTarget"
 						@toggle="onToggleNested"
 						@open="onOpenNested"
 						@prefetch-children="onPrefetchNested"
 						@retry-branch="onRetryNested"
+						@start-drag="actions.startDocDrag($event.doc, $event.nativeEvent, dragBoundary)"
+						@end-drag="actions.endDocDrag()"
+						@branch-drag-enter="actions.onDocBranchDragEnter($event)"
+						@branch-drag-over="actions.onDocBranchDragOver($event)"
+						@branch-drop="actions.onDocBranchDrop($event)"
+						@move-by-keyboard="onNestedMoveByKeyboard($event)"
 					/>
-					<li v-if="isBranchLoading" class="sidebar-muted">
-						<SidebarLoader :level="1" />
+					<li v-if="isBranchLoading" class="sidebar-muted" role="none">
+						<SidebarLoader :level="1" :tree-level="2" />
 					</li>
 					<li
 						v-if="hasNextBranchPage"
@@ -584,14 +1319,21 @@ export const FavoriteRow = {
 						:data-collection-id="branchCollectionId"
 						:data-parent-id="sentinelParentId"
 						:data-tree-namespace="treeNamespace"
+						role="none"
 						aria-hidden="true"
 					/>
 				</ul>
 				<!-- The failure of one branch stays in its own row. An empty branch is not a
 				     failure: personal grants can leave a branch with nothing visible in it. -->
-				<div v-if="branchError !== null" class="favorites-empty">
+				<div
+					v-if="branchError !== null"
+					class="sidebar-muted sidebar-muted--flow favorites-empty"
+					:style="branchErrorStyle"
+					role="treeitem"
+					aria-level="2"
+				>
 					{{ branchError }}
-					<button type="button" class="favorites-retry" @click="onRetryBranch">
+					<button type="button" class="favorites-retry" data-testid="note-sidebar-favorite-branch-retry" @click="onRetryBranch">
 						{{ messages.favoritesRetry }}
 					</button>
 				</div>

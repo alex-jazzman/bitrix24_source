@@ -14,6 +14,11 @@ export class Analytics
 	static RECONNECT_SHOW_QR = 'reconnect_show_qr';
 	static RECONNECT_CLICK = 'reconnect_qr_click';
 	static RECONNECT_DEVICE_SUCCESS = 'reconnect_device_success';
+	static SHOW_CALL_CONFIRMATION = 'show_call_confirmation';
+	static CALL_CONFIRMATION_SUCCESS = 'call_confirmation_success';
+	static CALL_CONFIRMATION_EXPIRED = 'call_confirmation_expired';
+	static CALL_CONFIRMATION_UNAVAILABLE = 'call_confirmation_unavailable';
+	static SWITCH_CALL_TO_SMS = 'switch_call_to_sms';
 
 	static sendEvent(eventName: string): void
 	{

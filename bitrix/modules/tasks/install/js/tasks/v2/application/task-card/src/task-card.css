@@ -1,0 +1,5 @@
+@media (max-width: 600px) {
+	.tasks-compact-card-popup {
+		width: min(580px, calc(100vw - 20px)) !important;
+	}
+}

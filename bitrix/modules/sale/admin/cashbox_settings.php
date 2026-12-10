@@ -87,7 +87,10 @@ namespace Bitrix\Sale\Cashbox\AdminPage\Settings
 							$value++;
 						}
 
-						$result .= '<td width="45%" class="'.$itemClassName.'">'.htmlspecialcharsbx($item['LABEL']).':</td><td width="55%" valign="top" class="adm-detail-content-cell-r">'.Input\Manager::getEditHtml('SETTINGS['.$group.']['.$code.']', $item, $value).'</td></tr>';
+						$labelId = preg_replace('/[^A-Za-z0-9_-]/', '_', 'cashbox_setting_'.$group.'_'.$code);
+						$item['ARIA-LABELLEDBY'] = $labelId;
+
+						$result .= '<tr><td width="45%" class="'.$itemClassName.'" id="'.$labelId.'">'.htmlspecialcharsbx($item['LABEL']).':</td><td width="55%" valign="top" class="adm-detail-content-cell-r">'.Input\Manager::getEditHtml('SETTINGS['.$group.']['.$code.']', $item, $value).'</td></tr>';
 					}
 				}
 			}

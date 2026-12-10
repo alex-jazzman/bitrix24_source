@@ -4186,6 +4186,12 @@
 				}
 			}
 
+			// a param of a component is saved encoded (encodeDataValue): the form shows it as typed
+			if (fieldOptions.original_type === 'component' && BX.Type.isString(fieldOptions.value))
+			{
+				fieldOptions.value = BX.util.htmlspecialcharsback(fieldOptions.value);
+			}
+
 			return fieldFactory.create(fieldOptions);
 		},
 
@@ -4432,7 +4438,7 @@
 		getFormEditorAddBlockTour: function()
 		{
 			var rootWindow = BX.Landing.PageObject.getRootWindow();
-			return new rootWindow.BX.UI.Tour.Guide({
+			const guide = new rootWindow.BX.UI.Tour.Guide({
 				steps: [
 					{
 						target: '[data-id="save_settings"]',
@@ -4441,6 +4447,13 @@
 					},
 				],
 			});
+			const popup = guide.getPopup();
+			if (popup && popup.setClosingByEsc)
+			{
+				popup.setClosingByEsc(true);
+			}
+
+			return guide;
 		},
 
 		/**
@@ -4448,6 +4461,8 @@
 		 */
 		addBlockAfterThis: function()
 		{
+			var panel = this.panels.get('create_action');
+			var opener = panel && panel.buttons.get('insert_after');
 			var formSettingsPanel =
 				(BX.Landing.UI && BX.Landing.UI.Panel && BX.Landing.UI.Panel.FormSettingsPanel)
 					? BX.Landing.UI.Panel.FormSettingsPanel.getInstance()
@@ -4463,7 +4478,7 @@
 					formSettingsPanel
 						.hide()
 						.then(function() {
-							BX.Landing.Main.getInstance().showBlocksPanel(this, null, null, true);
+							BX.Landing.Main.getInstance().showBlocksPanel(this, null, opener, true);
 						}.bind(this));
 				}
 				else
@@ -4473,12 +4488,14 @@
 			}
 			else
 			{
-				BX.Landing.Main.getInstance().showBlocksPanel(this);
+				BX.Landing.Main.getInstance().showBlocksPanel(this, null, opener);
 			}
 		},
 
 		addBlockBeforeThis: function()
 		{
+			var panel = this.panels.get('create_before_action');
+			var opener = panel && panel.buttons.get('insert_before');
 			var formSettingsPanel = BX.Landing.UI.Panel.FormSettingsPanel.getInstance();
 			if (
 				this.isCrmFormPage()
@@ -4490,7 +4507,7 @@
 					formSettingsPanel
 						.hide()
 						.then(function() {
-							BX.Landing.Main.getInstance().showBlocksPanel(this, null, null, true);
+							BX.Landing.Main.getInstance().showBlocksPanel(this, null, opener, true);
 						}.bind(this));
 				}
 				else
@@ -4500,7 +4517,7 @@
 			}
 			else
 			{
-				BX.Landing.Main.getInstance().showBlocksPanel(this, null, null, true);
+				BX.Landing.Main.getInstance().showBlocksPanel(this, null, opener, true);
 			}
 		},
 
@@ -5284,6 +5301,20 @@
 				{
 					return Promise.resolve(data);
 				}
+			}
+
+			// a block whose content is rendered by another editor may take the reload over
+			var beforeReloadEvent = new BX.Event.BaseEvent({
+				data: {
+					blockId: this.id,
+					node: this.node,
+					data: data
+				}
+			});
+			BX.Event.EventEmitter.emit("BX.Landing.Block:onBeforeReload", beforeReloadEvent);
+			if (beforeReloadEvent.isDefaultPrevented())
+			{
+				return Promise.resolve(data);
 			}
 
 			var loader = new BX.Loader({target: this.parent.parentElement, color: "rgba(255, 255, 255, .8)"});

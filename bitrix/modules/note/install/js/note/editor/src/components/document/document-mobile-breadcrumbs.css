@@ -1,0 +1,138 @@
+/* The path above the article on the phone: one line, 44 px high - the hit area of every crumb. */
+.note-editor-mobile-breadcrumbs {
+	position: relative;
+	box-sizing: border-box;
+	width: min(100%, var(--note-document-width));
+	margin: 0 auto;
+	padding: 0 var(--note-mobile-text-inset, 18px);
+	overflow: hidden;
+	font-size: 13.5px;
+	line-height: var(--ui-font-line-height-sm, 18px);
+	color: var(--ui-color-base-2);
+}
+
+.note-editor-mobile-breadcrumbs__track {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	height: 44px;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.note-editor-mobile-breadcrumbs__crumb {
+	display: inline-flex;
+	align-items: center;
+	box-sizing: border-box;
+	min-width: 0;
+	height: 44px;
+	color: inherit;
+	text-decoration: none;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* The base and the parent split the row in equal shares, each no wider than its name: a short name stays whole
+ * and gives the rest to the other one. A name longer than its share ends in an ellipsis, never narrower than
+ * 56px. */
+.note-editor-mobile-breadcrumbs__crumb.--base,
+.note-editor-mobile-breadcrumbs__crumb.--parent {
+	flex: 1 1 0;
+	min-width: 56px;
+	max-width: max-content;
+}
+
+.note-editor-mobile-breadcrumbs__label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.note-editor-mobile-breadcrumbs__icon {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	margin-inline-end: var(--ui-space-inline-2xs, 4px);
+	font-size: 16px;
+	line-height: 1;
+}
+
+.note-editor-mobile-breadcrumbs__icon.--glyph {
+	-webkit-mask-image: url(/bitrix/js/note/ui/assets/images/collection.svg?v=2);
+	mask-image: url(/bitrix/js/note/ui/assets/images/collection.svg?v=2);
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+	-webkit-mask-position: center;
+	mask-position: center;
+	-webkit-mask-size: 15.5px auto;
+	mask-size: 15.5px auto;
+	background-color: var(--ui-color-base-3);
+}
+
+.note-editor-mobile-breadcrumbs__separator {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+/* A 28x24 plate in a 44px tap target that reaches over the separators around it. */
+.note-editor-mobile-breadcrumbs__more {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 44px;
+	height: 44px;
+	margin: 0 -10px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.note-editor-mobile-breadcrumbs__more.--open {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.note-editor-mobile-breadcrumbs__crumb:active,
+.note-editor-mobile-breadcrumbs__more:active {
+	color: var(--ui-color-accent-main-primary);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.note-editor-mobile-breadcrumbs__crumb:focus-visible,
+.note-editor-mobile-breadcrumbs__more:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+	border-radius: var(--ui-border-radius-sm);
+}
+
+/* The levels behind the "…": a small window under it, 168 to 260px wide, a level per 44px line cut with an
+ * ellipsis. */
+/* The cap is set on the content: the popup itself is held to the screen by the mobile layout of note.app. */
+.popup-window.note-action-menu.note-editor-mobile-breadcrumbs-menu {
+	min-width: 168px;
+}
+
+.popup-window.note-action-menu.note-editor-mobile-breadcrumbs-menu .popup-window-content {
+	/* 260 with the border of the popup. */
+	max-width: 258px;
+}
+
+.popup-window.note-action-menu.note-editor-mobile-breadcrumbs-menu .menu-popup-item {
+	height: 44px;
+}
+
+.popup-window.note-action-menu.note-editor-mobile-breadcrumbs-menu .note-action-menu-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

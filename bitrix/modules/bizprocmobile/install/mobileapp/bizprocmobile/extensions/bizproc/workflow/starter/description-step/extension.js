@@ -2,6 +2,7 @@
  * @module bizproc/workflow/starter/description-step
  */
 jn.define('bizproc/workflow/starter/description-step', (require, exports, module) => {
+	const { ajaxPublicErrorHandler } = require('error');
 	const { Loc } = require('loc');
 	const { NotifyManager } = require('notify-manager');
 	const { WizardStep } = require('layout/ui/wizard/step');
@@ -110,17 +111,21 @@ jn.define('bizproc/workflow/starter/description-step', (require, exports, module
 						);
 						setTimeout(() => resolve({ finish: true, next: false }), 1500);
 					})
-					.catch((response) => {
-						console.error(response.errors);
+					.catch(async (response) => {
 						NotifyManager.hideLoadingIndicator(false);
 
 						const isNetworkErrorHandled = handleNetworkError(response.errors, this.getLayoutWidget());
-						if (!isNetworkErrorHandled && Array.isArray(response.errors))
-						{
-							NotifyManager.showErrors(response.errors);
-						}
 
 						resolve({ finish: false, next: false });
+
+						if (!isNetworkErrorHandled && Array.isArray(response.errors))
+						{
+							await ajaxPublicErrorHandler({ errors: response.errors });
+						}
+						else
+						{
+							console.error(response.errors);
+						}
 					})
 				;
 			});

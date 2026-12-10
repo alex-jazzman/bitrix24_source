@@ -109,16 +109,18 @@ class StartScriptActivity
 			return;
 		}
 
-		ajax.runAction('bizproc.activity.request', {
-			data: {
-				documentType: this.#documentType,
-				activity: 'StartScriptActivity',
-				params: {
-					template_id: templateId,
-					form_name: this.#formName,
-					document_type: this.#documentType,
-				},
+		const data = {
+			documentType: this.#documentType,
+			activity: 'StartScriptActivity',
+			params: {
+				template_id: templateId,
+				form_name: this.#formName,
+				document_type: this.#documentType,
 			},
+		};
+
+		ajax.runAction('bizproc.activity.request', {
+			data: Reflection.getClass('BX.Bizproc.EditorTemplateContext')?.appendTo(data) ?? data,
 		}).then((response) => {
 			this.#parametersNode.innerHTML = response.data;
 		});

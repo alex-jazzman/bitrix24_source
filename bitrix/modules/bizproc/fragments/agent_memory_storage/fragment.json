@@ -1,0 +1,285 @@
+{
+	"FORMAT": 1,
+	"SORT": 500,
+	"NAME": "###BIZPROC_STOCK_FRAGMENT_MEMORY_NAME###",
+	"DESCRIPTION": "###BIZPROC_STOCK_FRAGMENT_MEMORY_DESCRIPTION###",
+	"NODES": [
+		{
+			"Name": "A1505_1001_1001_1001",
+			"Type": "CreateStorageNode",
+			"Activated": "Y",
+			"Properties": {
+				"StorageTitle": "###BIZPROC_STOCK_FRAGMENT_MEMORY_STORAGE_TITLE###",
+				"StorageDescription": "",
+				"StorageCode": "BP_STOCK_MEMORY_%COPY_TOKEN%_{=Workflow:TemplateId}",
+				"Mode": "Y",
+				"SelectedFields": [
+					{
+						"id": 0,
+						"storageId": 0,
+						"code": "memoryKey",
+						"sort": 500,
+						"name": "###BIZPROC_STOCK_FRAGMENT_MEMORY_FIELD_MEMORY_KEY###",
+						"description": "",
+						"type": "string",
+						"multiple": false,
+						"mandatory": false,
+						"settings": null
+					},
+					{
+						"id": 0,
+						"storageId": 0,
+						"code": "memoryValue",
+						"sort": 500,
+						"name": "###BIZPROC_STOCK_FRAGMENT_MEMORY_FIELD_MEMORY_VALUE###",
+						"description": "",
+						"type": "text",
+						"multiple": false,
+						"mandatory": false,
+						"settings": null
+					}
+				],
+				"Title": "###BIZPROC_STOCK_FRAGMENT_MEMORY_TITLE_CREATE_STORAGE###"
+			},
+			"Document": null,
+			"Node": {
+				"id": "A1505_1001_1001_1001",
+				"type": "simple",
+				"position": {
+					"x": 100,
+					"y": 200
+				},
+				"dimensions": {
+					"width": 200,
+					"height": 48
+				},
+				"ports": [
+					{
+						"id": "i0",
+						"type": "input"
+					},
+					{
+						"id": "o0",
+						"type": "output"
+					}
+				],
+				"node": {
+					"type": "simple",
+					"title": "###BIZPROC_STOCK_FRAGMENT_MEMORY_TITLE_CREATE_STORAGE###",
+					"colorIndex": 5,
+					"frameColorName": null,
+					"frameTextAlign": null,
+					"frameSeparatorPosition": null,
+					"icon": "DATABASE"
+				}
+			}
+		},
+		{
+			"Name": "A1505_1001_1001_1002",
+			"Type": "ReadDataStorageActivity",
+			"Activated": "Y",
+			"Properties": {
+				"StorageId": null,
+				"StorageCode": "BP_STOCK_MEMORY_%COPY_TOKEN%_{=Workflow:TemplateId}",
+				"ReturnMode": "single",
+				"IsExpanded": "Y",
+				"ReturnFields": [
+					"id",
+					"memoryValue"
+				],
+				"ReturnFieldsByStorageCode": [],
+				"DynamicFilterFields": {
+					"items": [
+						[
+							{
+								"object": "Document",
+								"field": "memoryKey",
+								"operator": "=",
+								"value": "agent"
+							},
+							"AND"
+						]
+					]
+				},
+				"OutputFields": {
+					"id": {
+						"Name": "ID",
+						"FieldName": "id",
+						"Type": "int",
+						"Required": false,
+						"AllowSelection": true
+					},
+					"memoryValue": {
+						"Name": "memoryValue",
+						"FieldName": "memoryValue",
+						"Type": "text"
+					}
+				},
+				"Title": "###BIZPROC_STOCK_FRAGMENT_MEMORY_TITLE_READ###"
+			},
+			"Document": null,
+			"Node": {
+				"id": "A1505_1001_1001_1002",
+				"type": "simple",
+				"position": {
+					"x": 500,
+					"y": 200
+				},
+				"dimensions": {
+					"width": 200,
+					"height": 48
+				},
+				"ports": [
+					{
+						"id": "i0",
+						"type": "input"
+					},
+					{
+						"id": "o0",
+						"type": "output"
+					}
+				],
+				"node": {
+					"type": "simple",
+					"title": "###BIZPROC_STOCK_FRAGMENT_MEMORY_TITLE_READ###",
+					"colorIndex": 5,
+					"frameColorName": null,
+					"frameTextAlign": null,
+					"frameSeparatorPosition": null,
+					"icon": "DATA_READING"
+				}
+			}
+		},
+		{
+			"Name": "A1505_1001_1001_1003",
+			"Type": "IfElseBranchActivity",
+			"Activated": "Y",
+			"Properties": {
+				"mixedcondition": [
+					{
+						"field": "id",
+						"operator": "!empty",
+						"value": "",
+						"joiner": 0,
+						"object": "A1505_1001_1001_1002"
+					}
+				],
+				"Title": "###BIZPROC_STOCK_FRAGMENT_MEMORY_TITLE_CONDITION###"
+			},
+			"Document": null,
+			"Node": {
+				"id": "A1505_1001_1001_1003",
+				"type": "operators",
+				"position": {
+					"x": 900,
+					"y": 200
+				},
+				"dimensions": {
+					"width": 230,
+					"height": 46
+				},
+				"ports": [
+					{
+						"id": "i0",
+						"title": "",
+						"type": "input",
+						"isActive": true
+					},
+					{
+						"id": "o0",
+						"title": "true",
+						"type": "output",
+						"isActive": true
+					},
+					{
+						"id": "o1",
+						"title": "false",
+						"type": "output",
+						"isActive": true
+					}
+				],
+				"node": {
+					"type": "operators",
+					"title": "###BIZPROC_STOCK_FRAGMENT_MEMORY_TITLE_CONDITION###",
+					"colorIndex": 3,
+					"frameColorName": null,
+					"frameTextAlign": null,
+					"frameSeparatorPosition": null,
+					"icon": "CONDITION"
+				}
+			}
+		},
+		{
+			"Name": "A1505_1001_1001_1004",
+			"Type": "WriteDataStorageActivity",
+			"Activated": "Y",
+			"Properties": {
+				"FieldValue": {
+					"memoryKey": "agent"
+				},
+				"Author": "{=Workflow:TemplateActivatedBy}",
+				"StorageId": null,
+				"StorageCode": "BP_STOCK_MEMORY_%COPY_TOKEN%_{=Workflow:TemplateId}",
+				"RewriteMode": "newItem",
+				"IsExpanded": "Y",
+				"Fields": {
+					"memoryKey": {
+						"Value": "agent",
+						"FieldName": "memoryKey"
+					}
+				},
+				"DynamicFilterFields": {
+					"items": []
+				},
+				"Title": "###BIZPROC_STOCK_FRAGMENT_MEMORY_TITLE_WRITE###"
+			},
+			"Document": null,
+			"Node": {
+				"id": "A1505_1001_1001_1004",
+				"type": "simple",
+				"position": {
+					"x": 1300,
+					"y": 300
+				},
+				"dimensions": {
+					"width": 200,
+					"height": 48
+				},
+				"ports": [
+					{
+						"id": "i0",
+						"type": "input"
+					},
+					{
+						"id": "o0",
+						"type": "output"
+					}
+				],
+				"node": {
+					"type": "simple",
+					"title": "###BIZPROC_STOCK_FRAGMENT_MEMORY_TITLE_WRITE###",
+					"colorIndex": 5,
+					"frameColorName": null,
+					"frameTextAlign": null,
+					"frameSeparatorPosition": null,
+					"icon": "EDIT_L"
+				}
+			}
+		}
+	],
+	"LINKS": [
+		[
+			"A1505_1001_1001_1001:o0",
+			"A1505_1001_1001_1002:i0"
+		],
+		[
+			"A1505_1001_1001_1002:o0",
+			"A1505_1001_1001_1003:i0"
+		],
+		[
+			"A1505_1001_1001_1003:o1",
+			"A1505_1001_1001_1004:i0"
+		]
+	],
+	"REVIEW": []
+}

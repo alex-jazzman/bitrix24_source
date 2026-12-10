@@ -1,3 +1,4 @@
+import { Dom } from 'main.core';
 import { LiveAnnouncer } from 'ui.a11y';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { HeadlineMd, TextLg } from 'ui.system.typography.vue';
@@ -5,7 +6,7 @@ import { HeadlineMd, TextLg } from 'ui.system.typography.vue';
 import { useLoc } from '../../../../shared/composables';
 import { PORT_TYPES } from '../../../../shared/constants';
 import { type Port } from '../../../../shared/types';
-import { CircuitBackdrop } from '../../../../shared/ui';
+import { EmptyStateIcon, EMPTY_STATE_ICON_PANEL_SIZE } from '../../../../shared/ui';
 // Direct path, not the barrel of the layer: the barrel re-exports this very component.
 import { resolveRuleCollection } from '../../stores/node-settings-store';
 import { type TRuleCard, type OrderPayload } from '../../types';
@@ -20,13 +21,12 @@ const EMPTY_RULE_CARDS: Array<TRuleCard> = Object.freeze([]);
 // Covers the vertical flow change of the pinned card while its size animation is running.
 const PINNED_RELEASE_SCROLL_OFFSET = 32;
 
-
 // @vue/component
 export const NodeSettingsRulesLayout = {
 	name: 'NodeSettingsRulesLayout',
 	components: {
 		BIcon,
-		CircuitBackdrop,
+		EmptyStateIcon,
 		HeadlineMd,
 		NodeSettingsRuleSection,
 		TextLg,
@@ -100,15 +100,30 @@ export const NodeSettingsRulesLayout = {
 			type: Boolean,
 			required: true,
 		},
+		/**
+		 * Whether the node has rules to work with. A node offered the general settings alone (an AI tool
+		 * node) has no rules card: nothing to select and nothing to add, only the block of its own.
+		 */
+		hasRulesSurface:
+		{
+			type: Boolean,
+			default: true,
+		},
+		showRulesHeadingWithoutSurface:
+		{
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: ['drop', 'scroll-layout', 'select-rule-port', 'toggle-rule', 'toggle-rule-card'],
-	setup(): { getMessage: () => string; iconSet: Outline }
+	setup(): { getMessage: () => string; iconSet: Outline; EMPTY_STATE_ICON_PANEL_SIZE: number }
 	{
 		const { getMessage } = useLoc();
 
 		return {
 			getMessage,
 			iconSet: Outline,
+			EMPTY_STATE_ICON_PANEL_SIZE,
 		};
 	},
 	data(): { pinned: boolean, liveRulePortIds: Array<string>, mountedExtraRulePorts: Array<Port> }
@@ -306,6 +321,7 @@ export const NodeSettingsRulesLayout = {
 				// The watcher remembers the current rule on its own; this covers the very first render.
 				extraPorts.push(this.currentRule);
 			}
+
 			for (const port of extraPorts)
 			{
 				if (renderedIds.has(port.id))
@@ -411,7 +427,13 @@ export const NodeSettingsRulesLayout = {
 				}
 			},
 		},
-		'nodeSettings.blockId'(): void
+		hasRulesSurface(): void
+		{
+			// the rules card comes and goes with the surface, e.g. once the descriptor of the node loads
+			this.resetStickyState();
+			this.$nextTick(() => this.observeRulesCard());
+		},
+		'nodeSettings.blockId': function(): void
 		{
 			// Another node: its rules share nothing with the ones mounted for the previous one, and a
 			// choice made in the previous one is not waiting to be announced any more.
@@ -599,6 +621,13 @@ export const NodeSettingsRulesLayout = {
 		},
 		updatePinned(): void
 		{
+			if (!this.hasRulesSurface)
+			{
+				this.pinned = false;
+
+				return;
+			}
+
 			const scrollTop = this.$el.scrollTop;
 
 			this.pinned = this.pinned
@@ -642,8 +671,8 @@ export const NodeSettingsRulesLayout = {
 			{
 				this.stickyThreshold = stickyOffset + cardMarginTop;
 				this.pinnedReleaseThreshold = Math.max(0, this.stickyThreshold - PINNED_RELEASE_SCROLL_OFFSET);
-				card.style.setProperty('--editor-chart-rules-card-sticky-offset', `${stickyOffset}px`);
-				this.$el.style.setProperty('--editor-chart-rules-card-pinned-height', `${card.offsetHeight - stickyOffset}px`);
+				Dom.style(card, '--editor-chart-rules-card-sticky-offset', `${stickyOffset}px`);
+				Dom.style(this.$el, '--editor-chart-rules-card-pinned-height', `${card.offsetHeight - stickyOffset}px`);
 			}
 			this.updatePinned();
 		},
@@ -658,9 +687,10 @@ export const NodeSettingsRulesLayout = {
 			<template v-if="nodeSettings">
 				<!-- Rules card per mockup 1383:21594, top down: header, description, port select, divider, chips -->
 				<div
+					v-if="hasRulesSurface || showRulesHeadingWithoutSurface"
 					ref="rulesCard"
 					class="editor-chart-node-settings-rules-layout__rules-card"
-					:class="{ '--pinned': pinned }"
+					:class="{ '--pinned': pinned && hasRulesSurface, '--heading-only': !hasRulesSurface }"
 					data-testid="bizprocdesigner-rules-layout-card"
 				>
 					<div class="editor-chart-node-settings-rules-layout__rules-card-metrics">
@@ -676,15 +706,16 @@ export const NodeSettingsRulesLayout = {
 								{{ cardDescription }}
 							</span>
 						</div>
-						<slot name="portSelector" />
+						<slot v-if="hasRulesSurface" name="portSelector" />
 					</div>
 					<div
+						v-if="hasRulesSurface"
 						ref="rulesCardDivider"
 						class="editor-chart-node-settings-rules-layout__rules-card-divider"
 					></div>
 					<!-- The panel adds to one rule: without a target rule there is nothing to add to -->
 					<slot
-						v-if="toolbarRulePort"
+						v-if="hasRulesSurface && toolbarRulePort"
 						name="addConstructionToolbar"
 						:rulePort="toolbarRulePort"
 					/>
@@ -725,7 +756,7 @@ export const NodeSettingsRulesLayout = {
 							<slot name="ruleCard" v-bind="slotProps" />
 						</template>
 					</NodeSettingsRuleSection>
-					<!-- Empty state per mockup 935:83190: centered head/text over the shared circuit backdrop.
+					<!-- Empty state per mockup 935:83190: gradient icon over centered head/text.
 					It stands for the whole flow of the tab, so it lives in that flow: a node whose single rule
 					is still empty shows it instead of a section of its own -->
 					<div
@@ -733,8 +764,11 @@ export const NodeSettingsRulesLayout = {
 						class="editor-chart-node-settings-rules-layout__empty"
 						:data-test-id="$testId('complexNodeRuleSettingsEmptyState')"
 					>
-						<CircuitBackdrop />
 						<div class="editor-chart-node-settings-rules-layout__empty-content">
+							<EmptyStateIcon
+								:name="iconSet.DATA_READING"
+								:size="EMPTY_STATE_ICON_PANEL_SIZE"
+							/>
 							<HeadlineMd
 								align="center"
 								:className="'editor-chart-node-settings-rules-layout__empty-head'"

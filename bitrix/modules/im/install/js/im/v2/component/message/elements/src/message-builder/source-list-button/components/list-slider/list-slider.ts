@@ -3,29 +3,62 @@ import { SidePanel } from 'main.sidepanel';
 import { Layout } from 'ui.sidepanel.layout';
 import { defineComponent, type PropType } from 'ui.vue3';
 
+import { type SourcesMap } from 'im.v2.const';
 import { Utils } from 'im.v2.lib.utils';
-import { type AnyBlockType } from 'im.v2.const';
 
 import './list-slider.css';
 
 export const SLIDER_ID_PREFIX = 'im:source-list-slider';
 const SLIDER_WIDTH = 546;
 
-type RawSource = { url?: string; metaData?: { title?: string; description?: string } };
-type SourceCarryingBlock = { sources: Record<string, RawSource> };
-type SourceEntry = { url: string; title: string; description: string };
+export type SourceEntry = { url: string; title: string; description: string };
 
-// Slider id is derived from the message id. The sources button is rendered only for fully
-// received messages, so `messageId` is stable for the component lifetime (not a temporary
-// sending id) and yields a stable, per-message unique slider id.
-export const buildSliderId = (messageId: number | string): string => `${SLIDER_ID_PREFIX}:${messageId}`;
+// Slider id is derived from the message id. The sources chip is rendered only for fully received
+// messages, so `messageId` is stable for the component lifetime (not a temporary sending id) and
+// yields a stable, unique slider id.
+export const buildSliderId = (messageId: number | string): string => {
+	return `${SLIDER_ID_PREFIX}:${messageId}`;
+};
+
+export const toSourceEntries = (sources?: SourcesMap | null): SourceEntry[] => {
+	return Object.values(sources ?? {}).map((source) => ({
+		url: source.url ?? '',
+		title: source.metaData?.title ?? '',
+		description: source.metaData?.description ?? '',
+	}));
+};
+
+// Only one source slider stands open at a time (AC-003): taking the place closes whoever held it.
+// Closing is idempotent - the previous slider's own beforeUnmount does nothing once getSlider() no
+// longer finds it.
+let openSliderId: string | null = null;
+
+export const takeSourceSliderPlace = (sliderId: string): void => {
+	if (openSliderId !== null && openSliderId !== sliderId)
+	{
+		closeSourceSlider(openSliderId);
+	}
+
+	openSliderId = sliderId;
+};
+
+export const releaseSourceSliderPlace = (sliderId: string): void => {
+	if (openSliderId === sliderId)
+	{
+		openSliderId = null;
+	}
+};
+
+export const closeSourceSlider = (sliderId: string): void => {
+	SidePanel.Instance.getSlider(sliderId)?.close();
+};
 
 // @vue/component
 export const SourceListSlider = defineComponent({
 	name: 'SourceListSlider',
 	props: {
-		messageBlocks: {
-			type: Array as PropType<AnyBlockType[]>,
+		sources: {
+			type: Array as PropType<SourceEntry[]>,
 			required: true,
 		},
 		messageId: {
@@ -42,24 +75,9 @@ export const SourceListSlider = defineComponent({
 		};
 	},
 	computed: {
-		blocks(): AnyBlockType[]
-		{
-			return this.messageBlocks;
-		},
 		title(): string
 		{
 			return this.loc('IM_MESSAGE_BUILDER_SOURCES_SLIDER_TITLE');
-		},
-		allSources(): SourceEntry[]
-		{
-			return this.blocks
-				.filter((block) => (block as SourceCarryingBlock).sources)
-				.flatMap((block) => Object.values((block as SourceCarryingBlock).sources))
-				.map((source) => ({
-					url: source.url ?? '',
-					title: source.metaData?.title ?? '',
-					description: source.metaData?.description ?? '',
-				}));
 		},
 	},
 	created()
@@ -127,9 +145,12 @@ export const SourceListSlider = defineComponent({
 	},
 	template: `
 		<Teleport :to="contentContainer">
-			<div class="bx-im-message-source-list-slider__container bx-im-messenger__scope">
+			<div
+				class="bx-im-message-source-list-slider__container bx-im-messenger__scope"
+				data-testid="im-message-source-list-slider"
+			>
 				<div
-					v-for="(source, index) in allSources"
+					v-for="(source, index) in sources"
 					:key="index"
 					class="bx-im-message-source-list-slider__item"
 				>
@@ -142,7 +163,12 @@ export const SourceListSlider = defineComponent({
 					>
 						{{ source.description }}
 					</div>
-					<a :href="source.url" target="_blank" class="bx-im-message-source-list-slider__item-link --ellipsis">
+					<a
+						:href="source.url"
+						target="_blank"
+						class="bx-im-message-source-list-slider__item-link --ellipsis"
+						data-testid="im-message-source-list-slider-item-link"
+					>
 						{{ source.url }}
 					</a>
 				</div>

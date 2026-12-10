@@ -5,6 +5,7 @@ jn.define('layout/ui/buttons/add-button', (require, exports, module) => {
 	const { plus, chevronRight } = require('assets/common');
 	const { merge } = require('utils/object');
 	const AppTheme = require('apptheme');
+	const { Typography } = require('tokens');
 	const { IconView } = require('ui-system/blocks/icon');
 	const color = AppTheme.colors.base4;
 
@@ -49,8 +50,7 @@ jn.define('layout/ui/buttons/add-button', (require, exports, module) => {
 			},
 			text: {
 				color,
-				fontSize: 15,
-				fontWeight: '400',
+				...Typography.text3.getValue(),
 				marginLeft: 2,
 			},
 		}, deepMergeStyles);

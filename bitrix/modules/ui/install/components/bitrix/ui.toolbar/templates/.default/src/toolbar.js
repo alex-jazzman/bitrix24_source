@@ -1,7 +1,7 @@
 import { bind, unbindAll, Dom, Event, Reflection, Text, Type, Uri, Loc } from 'main.core';
 import { type BaseEvent } from 'main.core.events';
 import { Popup } from 'main.popup';
-import { ButtonColor, ButtonIcon, ButtonManager } from 'ui.buttons';
+import { ButtonColor, ButtonIcon, ButtonManager, ButtonStyle, type Button } from 'ui.buttons';
 import 'ui.hint';
 
 import { TitleEditor, TitleEditorEvents, type TitleEditorOptions } from './title-editor';
@@ -25,6 +25,27 @@ export const ToolbarEvents = {
 	finishEditing: 'finishEditing',
 };
 
+type AirButtonState = {
+	button: Button;
+	initiallyCollapsed: boolean;
+	initialIcon: ?string;
+	initialIconMarkup: ?string;
+	initialModernIcon: boolean;
+	addedIcon: ?string;
+	iconBeforeAdded: ?string;
+	owned: boolean;
+};
+
+type AirButtonSnapshot = {
+	state: AirButtonState;
+	collapsed: boolean;
+	icon: ?string;
+	className: string;
+	owned: boolean;
+	addedIcon: ?string;
+	iconBeforeAdded: ?string;
+};
+
 export class Toolbar extends Event.EventEmitter
 {
 	titleMinWidth: number;
@@ -39,11 +60,12 @@ export class Toolbar extends Event.EventEmitter
 	#copyLinkButton: HTMLElement;
 	#fullscreenButton: HTMLElement | null;
 	#titleEditor: ?TitleEditor;
+	#airButtons: Map<string, AirButtonState>;
+	#airResizeFrame: ?number;
 
 	static TitleEditor = TitleEditor;
 	static Star = ToolbarStar;
 
-	// eslint-disable-next-line sonarjs/cognitive-complexity
 	constructor(options: ToolbarOptions = {})
 	{
 		super(options);
@@ -88,46 +110,40 @@ export class Toolbar extends Event.EventEmitter
 
 		this.buttons = Object.create(null);
 		this.buttonIds = Type.isArray(options.buttonIds) ? options.buttonIds : [];
+		this.#airButtons = new Map();
+		this.#airResizeFrame = null;
 
-		if (this.buttonIds.length > 0)
-		{
-			this.buttonIds.forEach((buttonId) => {
-				const button = ButtonManager.createByUniqId(buttonId);
-				if (button)
-				{
-					const container = button.getContainer();
-					container.originalWidth = container.offsetWidth;
-
-					if (!button.getIcon() && !Type.isStringFilled(button.getDataSet().toolbarCollapsedIcon))
-					{
-						if (button.getColor() === ButtonColor.PRIMARY)
-						{
-							button.setDataSet({
-								toolbarCollapsedIcon: ButtonIcon.ADD,
-							});
-						}
-						else
-						{
-							console.warn(
-								`BX.UI.Toolbar: the button "${button.getText()}" doesn't have an icon for collapsed mode. `
-								+ 'Use the "data-toolbar-collapsed-icon" attribute.',
-							);
-						}
-					}
-
-					this.buttons[buttonId] = button;
-				}
-				else
-				{
-					console.warn(`BX.UI.Toolbar: the button "${buttonId}" wasn't initialized.`);
-				}
-			});
-		}
+		this.buttonIds.forEach((buttonId) => this.#registerButton(buttonId));
 
 		this.windowWidth = document.body.offsetWidth;
 		this.reduceItemsWidth();
 
 		bind(window, 'resize', () => {
+			if (Dom.hasClass(this.toolbarContainer, '--air'))
+			{
+				if (this.#airResizeFrame === null)
+				{
+					this.#airResizeFrame = requestAnimationFrame(() => {
+						this.#airResizeFrame = null;
+						if (!this.toolbarContainer.isConnected)
+						{
+							return;
+						}
+
+						if (this.isWindowIncreased())
+						{
+							this.increaseItemsWidth();
+						}
+						else
+						{
+							this.reduceItemsWidth();
+						}
+					});
+				}
+
+				return;
+			}
+
 			if (this.isWindowIncreased())
 			{
 				this.increaseItemsWidth();
@@ -144,6 +160,64 @@ export class Toolbar extends Event.EventEmitter
 		}
 
 		BX.UI.Hint.init(this.getContainer());
+	}
+
+	#registerButton(buttonId: string): void
+	{
+		const originalNode = [...this.toolbarContainer.querySelectorAll('[data-btn-uniqid]')]
+			.find((node) => node.dataset.btnUniqid === buttonId);
+		const initiallyCollapsed = originalNode ? Dom.hasClass(originalNode, ButtonStyle.COLLAPSED) : false;
+		const initialModernIcon = originalNode ? Dom.hasClass(originalNode, '--with-icon') : false;
+		const initialIconMarkup = originalNode?.querySelector('.ui-icon-set')?.outerHTML ?? null;
+		const button = ButtonManager.createByUniqId(buttonId);
+		if (!button)
+		{
+			console.warn(`BX.UI.Toolbar: the button "${buttonId}" wasn't initialized.`);
+
+			return;
+		}
+
+		const container = button.getContainer();
+		if (Dom.hasClass(this.toolbarContainer, '--air'))
+		{
+			if (initiallyCollapsed && !button.isCollapsed())
+			{
+				button.setCollapsed(true);
+			}
+
+			if (initialModernIcon && container.querySelector('.ui-icon-set')?.outerHTML === initialIconMarkup)
+			{
+				Dom.addClass(container, '--with-icon');
+			}
+		}
+
+		container.originalWidth = container.offsetWidth;
+		if (!button.getIcon() && !Type.isStringFilled(button.getDataSet().toolbarCollapsedIcon))
+		{
+			if (button.getColor() === ButtonColor.PRIMARY)
+			{
+				button.setDataSet({ toolbarCollapsedIcon: ButtonIcon.ADD });
+			}
+			else
+			{
+				console.warn(
+					`BX.UI.Toolbar: the button "${button.getText()}" doesn't have an icon for collapsed mode. `
+					+ 'Use the "data-toolbar-collapsed-icon" attribute.',
+				);
+			}
+		}
+
+		this.buttons[buttonId] = button;
+		this.#airButtons.set(buttonId, {
+			button,
+			initiallyCollapsed,
+			initialIcon: button.getIcon(),
+			initialIconMarkup,
+			initialModernIcon,
+			addedIcon: null,
+			iconBeforeAdded: null,
+			owned: false,
+		});
 	}
 
 	getButtons(): Object
@@ -182,45 +256,57 @@ export class Toolbar extends Event.EventEmitter
 
 	reduceItemsWidth(): void
 	{
-		if (this.getInnerTotalWidth() <= this.getContainerSize())
+		const air = Dom.hasClass(this.toolbarContainer, '--air');
+		if (this.getInnerTotalWidth() > this.getContainerSize())
 		{
-			return;
+			const buttons = Object.values(this.getButtons()).reverse();
+			for (const button of buttons)
+			{
+				if (!button.getIcon() && !Type.isStringFilled(button.getDataSet()?.toolbarCollapsedIcon))
+				{
+					continue;
+				}
+
+				if (button.isCollapsed())
+				{
+					continue;
+				}
+
+				if (air)
+				{
+					this.#collapseAirButton(this.#airButtons.get(button.getContainer().dataset.btnUniqid));
+				}
+				else
+				{
+					button.setCollapsed(true);
+					if (!button.getIcon())
+					{
+						button.setIcon(button.getDataSet().toolbarCollapsedIcon);
+					}
+				}
+
+				if (this.getInnerTotalWidth() <= this.getContainerSize())
+				{
+					break;
+				}
+			}
 		}
 
-		const buttons = Object.values(this.getButtons()).reverse();
-		for (const button of buttons)
+		if (air)
 		{
-			if (!button.getIcon() && !Type.isStringFilled(button.getDataSet()?.toolbarCollapsedIcon))
-			{
-				continue;
-			}
-
-			if (button.isCollapsed())
-			{
-				continue;
-			}
-
-			button.setCollapsed(true);
-
-			if (!button.getIcon())
-			{
-				button.setIcon(button.getDataSet().toolbarCollapsedIcon);
-			}
-
-			if (this.getInnerTotalWidth() <= this.getContainerSize())
-			{
-				return;
-			}
+			this.#updateAirButtons();
 		}
 	}
 
 	increaseItemsWidth()
 	{
+		const air = Dom.hasClass(this.toolbarContainer, '--air');
 		const buttons = Object.values(this.getButtons());
 		for (const button of buttons)
 		{
 			const item = button.getContainer();
-			if (!button.isCollapsed())
+			const state = air ? this.#airButtons.get(item.dataset.btnUniqid) : null;
+			if (!button.isCollapsed() || state?.initiallyCollapsed)
 			{
 				continue;
 			}
@@ -237,13 +323,200 @@ export class Toolbar extends Event.EventEmitter
 				break;
 			}
 
-			button.setCollapsed(false);
-			if (button.getIcon() === button.getDataSet().toolbarCollapsedIcon)
+			if (air)
 			{
-				const icon = Type.isStringFilled(button.options.icon) ? button.options.icon : null;
-				button.setIcon(icon);
+				this.#expandAirButton(state);
+			}
+			else
+			{
+				button.setCollapsed(false);
+				if (button.getIcon() === button.getDataSet().toolbarCollapsedIcon)
+				{
+					const icon = Type.isStringFilled(button.options.icon) ? button.options.icon : null;
+					button.setIcon(icon);
+				}
 			}
 		}
+
+		if (air)
+		{
+			this.#updateAirButtons();
+		}
+	}
+
+	#updateAirButtons(): void
+	{
+		const root = this.toolbarContainer;
+		if (root.getClientRects().length === 0 || root.getBoundingClientRect().width === 0)
+		{
+			return;
+		}
+
+		const multipleRows = [root, this.afterTitleButtons, this.filterButtons, this.rightButtons]
+			.some((node) => this.#countAirRows(node) > 1);
+		if (!multipleRows)
+		{
+			return;
+		}
+
+		const snapshots = [...this.#airButtons.values()]
+			.filter(({ button, initiallyCollapsed, owned }) => (
+				owned && !initiallyCollapsed && button.isCollapsed()
+				&& !button.isInputType() && Type.isStringFilled(button.getText())
+				&& this.#isAirVisible(button.getContainer())
+			))
+			.map((state) => ({
+				state,
+				collapsed: state.button.isCollapsed(),
+				icon: state.button.getIcon(),
+				className: state.button.getContainer().className,
+				owned: state.owned,
+				addedIcon: state.addedIcon,
+				iconBeforeAdded: state.iconBeforeAdded,
+			}));
+		if (snapshots.length === 0)
+		{
+			return;
+		}
+
+		const candidates = snapshots.map(({ state }) => state);
+		for (const state of candidates)
+		{
+			this.#expandAirButton(state);
+		}
+
+		if (this.#areAirButtonsWithinToolbar(candidates))
+		{
+			return;
+		}
+
+		for (const snapshot of snapshots)
+		{
+			this.#restoreAirSnapshot(snapshot);
+		}
+	}
+
+	#expandAirButton(state: AirButtonState): void
+	{
+		const current = state;
+		current.button.setCollapsed(false);
+		this.#restoreAirIcon(current);
+		current.owned = false;
+		current.addedIcon = null;
+		current.iconBeforeAdded = null;
+	}
+
+	#restoreAirSnapshot(snapshot: AirButtonSnapshot): void
+	{
+		const { state, collapsed, icon, className, owned, addedIcon, iconBeforeAdded } = snapshot;
+		state.button.setCollapsed(collapsed);
+		if (state.button.getIcon() !== icon)
+		{
+			state.button.setIcon(icon);
+		}
+
+		Dom.attr(state.button.getContainer(), 'class', className);
+		state.owned = owned;
+		state.addedIcon = addedIcon;
+		state.iconBeforeAdded = iconBeforeAdded;
+	}
+
+	#areAirButtonsWithinToolbar(states: AirButtonState[]): boolean
+	{
+		const root = this.toolbarContainer.getBoundingClientRect();
+		let withinToolbar = true;
+
+		for (const { button } of states)
+		{
+			const rect = button.getContainer().getBoundingClientRect();
+			if (rect.left < root.left || rect.right > root.right)
+			{
+				withinToolbar = false;
+			}
+		}
+
+		return withinToolbar;
+	}
+
+	#collapseAirButton(state: AirButtonState): void
+	{
+		const current = state;
+		const { button, addedIcon } = current;
+		if (addedIcon
+			&& (button.getIcon() !== addedIcon || button.getContainer().querySelector('.ui-icon-set')))
+		{
+			current.addedIcon = null;
+			current.iconBeforeAdded = null;
+		}
+
+		if (!button.isCollapsed())
+		{
+			button.setCollapsed(true);
+			current.owned = true;
+		}
+
+		if (!button.getIcon() && !button.getContainer().querySelector('.ui-icon-set'))
+		{
+			const collapsedIcon = button.getDataSet()?.toolbarCollapsedIcon;
+			if (Type.isStringFilled(collapsedIcon))
+			{
+				current.iconBeforeAdded = button.getIcon();
+				button.setIcon(collapsedIcon);
+				current.addedIcon = collapsedIcon;
+			}
+		}
+	}
+
+	#restoreAirIcon(state: AirButtonState): void
+	{
+		if (state.addedIcon && state.button.getIcon() === state.addedIcon
+			&& !state.button.getContainer().querySelector('.ui-icon-set'))
+		{
+			state.button.setIcon(state.iconBeforeAdded);
+		}
+		else if (state.initialModernIcon && state.button.getIcon() === state.initialIcon)
+		{
+			const node = state.button.getContainer();
+			if (node.querySelector('.ui-icon-set')?.outerHTML === state.initialIconMarkup)
+			{
+				Dom.addClass(node, '--with-icon');
+			}
+		}
+	}
+
+	#isAirVisible(node: HTMLElement): boolean
+	{
+		return node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
+	}
+
+	#countAirRows(container: ?HTMLElement): number
+	{
+		if (!container)
+		{
+			return 0;
+		}
+
+		const intervals = [...container.children]
+			.filter((node) => this.#isAirVisible(node))
+			.map((node) => node.getBoundingClientRect())
+			.filter((rect) => rect.bottom > rect.top)
+			.sort((a, b) => a.top - b.top);
+		const rows = [];
+		for (const rect of intervals)
+		{
+			const row = rows.find(({ top, bottom }) => Math.min(bottom, rect.bottom) > Math.max(top, rect.top));
+			if (row)
+			{
+				row.top = Math.max(row.top, rect.top);
+				row.bottom = Math.min(row.bottom, rect.bottom);
+			}
+			else
+			{
+				rows.push({ top: rect.top, bottom: rect.bottom });
+			}
+		}
+
+		return rows.length;
 	}
 
 	setTitle(title: string): void

@@ -10,6 +10,7 @@ return [
 	'rel' => [
 		'main.core',
 		'tasks.scrum.dod',
+		'ui.a11y',
 		'ui.dialogs.messagebox',
 		'ui.notification',
 	],

@@ -91,6 +91,486 @@ jn.define('im/messenger/lib/parser/parser', (require, exports, module) => {
 		});
 	}
 
+	// The parser Table element leaves under its own name: a builder 'table' is the key-value block.
+	const BUILDER_TABLE_TYPE = 'gfmTable';
+
+	/**
+	 * Same as text.replace(/(?:\r?\n)+$/, ''), but linear: the regex backtracks quadratically on a long
+	 * run of line breaks followed by other text.
+	 *
+	 * @param {string} text
+	 * @returns {string}
+	 */
+	function cutTrailingNewLines(text)
+	{
+		let end = text.length;
+		while (end > 0 && text[end - 1] === NEW_LINE)
+		{
+			end--;
+			if (end > 0 && text[end - 1] === '\r')
+			{
+				end--;
+			}
+		}
+
+		return end === text.length ? text : text.slice(0, end);
+	}
+
+	/**
+	 * Each structure of a builder text block becomes a block of its own, so the text next to it is a
+	 * separate block too: a line break at the edge facing a structure would only draw an empty line, and
+	 * a text left with nothing but whitespace would draw an empty block.
+	 *
+	 * @param {Array<object>} elements
+	 * @returns {Array<object>}
+	 */
+	function trimTextAroundBuilderBlocks(elements)
+	{
+		const isBlock = (element) => Boolean(element) && element.type !== MessageText.getType();
+
+		return elements.filter((element, index) => {
+			if (element.type !== MessageText.getType())
+			{
+				return true;
+			}
+
+			if (isBlock(elements[index - 1]))
+			{
+				element.text = element.text.replace(/^(?:\r?\n)+/, '');
+			}
+
+			if (isBlock(elements[index + 1]))
+			{
+				element.text = cutTrailingNewLines(element.text);
+			}
+
+			return element.text.trim() !== '';
+		});
+	}
+
+	const QUOTE_LINE_SIGN = '>';
+	const BB_QUOTE_LINE_SIGN = '>>';
+	const QUOTE_LINE_START_PATTERN = /(^|\n)>/;
+	const OUTSIDE_FENCE_PATTERN = /^(`{3,}|~{3,})/;
+	// Not anchored at the end: with a line ending in '\r' an anchored `(.*)$` retries every fence length.
+	const QUOTE_FENCE_PATTERN = /^(`{3,}|~{3,})(.*)/s;
+	const CODE_TAG_PATTERN = /\[(\/?)code]/gi;
+	// The bracket of a [code] or [/code] tag as the code step reads it, the closing bracket optional.
+	const CODE_TAG_START_PATTERN = /\[(?=\/?code)/gi;
+	// The address of a [url=...], [url]...[/url] or [img]...[/img] tag; the converter writes no bracket into it.
+	const BB_ADDRESS_PATTERN = /\[url=[^\][]*]|\[url][^[]*\[\/url]|\[img[^\][]*][^[]*\[\/img]/gi;
+	// A dash of a server quote delimiter as the converter reads it: a dash, an escaped dash or a character
+	// reference the converter decodes into a dash.
+	const SERVER_QUOTE_DASH_SOURCE = String.raw`(?:-|\\-|&#0*45;|&#x0*2[Dd];)`;
+	const SERVER_QUOTE_DASH_COUNT = 54;
+	const SERVER_QUOTE_DASH_RUN_PATTERN = new RegExp(`${SERVER_QUOTE_DASH_SOURCE}{${SERVER_QUOTE_DASH_COUNT}}`);
+	const SERVER_QUOTE_DELIMITER_PATTERN = new RegExp(`^${SERVER_QUOTE_DASH_SOURCE}{${SERVER_QUOTE_DASH_COUNT}}$`);
+	const SERVER_QUOTE_CONTEXT_PATTERN = / #(?:chat\d+|\d+:\d+)\/\d+$/;
+	const QUOTE_MARKERS_PATTERN = /^(?:>[\t ]?)+/;
+
+	/**
+	 * Splits a line into the parts outside and inside a [code] block, the tags themselves dropped.
+	 *
+	 * @param {string} line
+	 * @param {boolean} isInCode - the line starts inside a [code] block
+	 * @returns {{parts: Array<{text: string, isCode: boolean}>, hasTags: boolean, isInCode: boolean}}
+	 */
+	function splitByCodeTags(line, isInCode)
+	{
+		const parts = [];
+		let hasTags = false;
+		let position = 0;
+		let inCode = isInCode;
+
+		for (const match of line.matchAll(CODE_TAG_PATTERN))
+		{
+			const isClosing = match[1] === '/';
+			if (isClosing !== inCode)
+			{
+				continue;
+			}
+
+			parts.push({ text: line.slice(position, match.index), isCode: inCode });
+			position = match.index + match[0].length;
+			inCode = !isClosing;
+			hasTags = true;
+		}
+		parts.push({ text: line.slice(position), isCode: inCode });
+
+		return { parts, hasTags, isInCode: inCode };
+	}
+
+	/**
+	 * Finds the line that closes a code block opened outside a quote, or -1 when the block is never closed:
+	 * like the converter, an unclosed fence or [code] is not code. The next closing of every line is found
+	 * in one backward pass per kind of closing, made on the first request, so a text full of unclosed
+	 * openings of any lengths stays linear.
+	 *
+	 * @param {Array<string>} lines
+	 * @returns {function(number): number}
+	 */
+	function createOutsideCodeEndFinder(lines)
+	{
+		let nextClosingTagLines = null;
+		let nextFenceLines = null;
+
+		const findNextClosingTagLine = (index) => {
+			if (!nextClosingTagLines)
+			{
+				nextClosingTagLines = Array.from({ length: lines.length + 1 }, () => -1);
+				for (let i = lines.length - 1; i >= 0; i--)
+				{
+					nextClosingTagLines[i] = /\[\/code]/i.test(lines[i]) ? i : nextClosingTagLines[i + 1];
+				}
+			}
+
+			return nextClosingTagLines[index + 1];
+		};
+
+		// A fence is closed by the next line starting with a run of its character at least as long. One pass
+		// from the end keeps a stack per character with run lengths growing towards its bottom: the runs
+		// shorter than the current one can close no line above it.
+		const findNextFenceLine = (index) => {
+			if (!nextFenceLines)
+			{
+				nextFenceLines = Array.from({ length: lines.length }, () => -1);
+				const stacks = { '`': [], '~': [] };
+				for (let i = lines.length - 1; i >= 0; i--)
+				{
+					const fence = lines[i].match(OUTSIDE_FENCE_PATTERN)?.[1];
+					if (!fence)
+					{
+						continue;
+					}
+
+					const stack = stacks[fence[0]];
+					while (stack.length > 0 && stack[stack.length - 1].length < fence.length)
+					{
+						stack.pop();
+					}
+
+					nextFenceLines[i] = stack.length > 0 ? stack[stack.length - 1].index : -1;
+					stack.push({ index: i, length: fence.length });
+				}
+			}
+
+			return nextFenceLines[index];
+		};
+
+		return (index) => {
+			if (OUTSIDE_FENCE_PATTERN.test(lines[index]))
+			{
+				return findNextFenceLine(index);
+			}
+
+			return splitByCodeTags(lines[index], false).isInCode ? findNextClosingTagLine(index) : -1;
+		};
+	}
+
+	/**
+	 * Code typed inside a builder quote stays lines of that quote: the fences and the [code] tags are dropped,
+	 * and the content of each code line is hidden behind a placeholder the Markdown rules leave alone, so the
+	 * restore puts it back as typed - no Markdown, no escaped BBCode. Code opened outside a quote is passed
+	 * through whole: its arrow lines are code. An unclosed code ends with its quote.
+	 *
+	 * A [code] tag typed in such a line is restored masked, so the code step does not cut the quote by it;
+	 * so is the indent of a code line past one separating space, which the arrow quote step would strip.
+	 * reveal takes the masks off the finished elements.
+	 *
+	 * @param {string} text
+	 * @returns {{text: string, restore: function(string): string, reveal: function(string): string}}
+	 */
+	function flattenCodeInBuilderQuotes(text)
+	{
+		const unchanged = { text, restore: (value) => value, reveal: (value) => value };
+		if (!QUOTE_LINE_START_PATTERN.test(text))
+		{
+			return unchanged;
+		}
+
+		const contents = [];
+		// Letters and digits only: no Markdown or BBCode rule reads such a word.
+		const prefix = `bxquotecode${createMarkdownNonce()}n`;
+		const suffix = 'e';
+		const hide = (content, indent = '') => {
+			if (content === '')
+			{
+				return '';
+			}
+			contents.push({ content, indent });
+
+			return `${prefix}${contents.length - 1}${suffix}`;
+		};
+
+		const lines = text.split(NEW_LINE);
+		const findOutsideCodeEnd = createOutsideCodeEndFinder(lines);
+		const result = [];
+		let quoteFence = null;
+		let isInQuoteCode = false;
+		let outsideCodeEnd = -1;
+
+		for (const [index, line] of lines.entries())
+		{
+			if (index <= outsideCodeEnd)
+			{
+				result.push(line);
+
+				continue;
+			}
+
+			if (!line.startsWith(QUOTE_LINE_SIGN))
+			{
+				quoteFence = null;
+				isInQuoteCode = false;
+				outsideCodeEnd = findOutsideCodeEnd(index);
+				result.push(line);
+
+				continue;
+			}
+
+			const sign = line.startsWith(BB_QUOTE_LINE_SIGN) ? BB_QUOTE_LINE_SIGN : QUOTE_LINE_SIGN;
+			const rest = line.slice(sign.length);
+			const indent = rest.match(/^[\t ]*/)[0];
+			const body = rest.slice(indent.length);
+			const separator = indent.startsWith(' ') ? ' ' : '';
+			const codeIndent = indent.slice(separator.length);
+			const fenceMatch = isInQuoteCode ? null : body.match(QUOTE_FENCE_PATTERN);
+
+			if (quoteFence)
+			{
+				const isClosing = fenceMatch
+					&& fenceMatch[1][0] === quoteFence[0]
+					&& fenceMatch[1].length >= quoteFence.length
+					&& fenceMatch[2].trim() === '';
+				if (isClosing)
+				{
+					quoteFence = null;
+				}
+				else
+				{
+					result.push(body === '' ? `${sign}${indent}` : `${sign}${separator}${hide(body, codeIndent)}`);
+				}
+
+				continue;
+			}
+
+			// A backtick fence takes no backtick in its info string, else the line is inline code.
+			if (fenceMatch && !(fenceMatch[1][0] === '`' && fenceMatch[2].includes('`')))
+			{
+				quoteFence = fenceMatch[1];
+
+				continue;
+			}
+
+			const split = splitByCodeTags(body, isInQuoteCode);
+			isInQuoteCode = split.isInCode;
+			if (split.hasTags && split.parts.every((part) => part.text.trim() === ''))
+			{
+				continue;
+			}
+
+			const [first, ...others] = split.parts;
+			const isIndentOfCode = first.isCode && first.text !== '';
+			const content = [
+				first.isCode ? hide(first.text, isIndentOfCode ? codeIndent : '') : first.text,
+				...others.map((part) => (part.isCode ? hide(part.text) : part.text)),
+			].join('');
+			result.push(`${sign}${isIndentOfCode ? separator : indent}${content}`);
+		}
+
+		if (contents.length === 0)
+		{
+			return { ...unchanged, text: result.join(NEW_LINE) };
+		}
+
+		const pattern = new RegExp(`${prefix}(\\d+)${suffix}`, 'g');
+
+		const tagMask = `${prefix}t`;
+		const spaceMask = `${prefix}s`;
+		const tabMask = `${prefix}h`;
+		const maskIndent = (indent) => indent.replaceAll(' ', spaceMask).replaceAll('\t', tabMask);
+		const expand = (match, index) => {
+			const hidden = contents[Number(index)];
+			if (hidden === undefined)
+			{
+				return match;
+			}
+
+			return maskIndent(hidden.indent) + hidden.content.replaceAll(CODE_TAG_START_PATTERN, tagMask);
+		};
+		// The scheme of an address was checked on the placeholder, so code put there is percent-encoded,
+		// not restored as typed: it can neither carry a scheme nor close the tag.
+		const expandInAddress = (match, index) => {
+			const hidden = contents[Number(index)];
+
+			return hidden === undefined ? match : encodeURIComponent(hidden.indent + hidden.content);
+		};
+
+		return {
+			text: result.join(NEW_LINE),
+			restore: (value) => value
+				.replaceAll(BB_ADDRESS_PATTERN, (address) => address.replaceAll(pattern, expandInAddress))
+				.replaceAll(pattern, expand),
+			reveal: (value) => value
+				.replaceAll(tagMask, '[')
+				.replaceAll(spaceMask, ' ')
+				.replaceAll(tabMask, '\t'),
+		};
+	}
+
+	/**
+	 * Reads the author line of a server quote the way the web does,
+	 * /^(.*?)\[([^\]]*)](?: #(?:chat\d+|\d+:\d+)\/\d+)?\s*$/, but in one pass: the regex goes quadratic
+	 * on a long line full of opening brackets.
+	 *
+	 * @param {string} line
+	 * @returns {{name: string, date: string} | null}
+	 */
+	function parseServerQuoteAuthor(line)
+	{
+		const head = line.trimEnd().replace(SERVER_QUOTE_CONTEXT_PATTERN, '');
+		if (!head.endsWith(']'))
+		{
+			return null;
+		}
+
+		// The date is in the last brackets; the name before them is one line, like the dot of the regex.
+		const dateStart = head.indexOf('[', head.lastIndexOf(']', head.length - 2) + 1);
+		const isOneLineName = (start) => !/[\n\r\u2028\u2029]/.test(head.slice(0, start));
+		if (dateStart === -1 || dateStart === head.length - 1 || !isOneLineName(dateStart))
+		{
+			return null;
+		}
+
+		return {
+			name: head.slice(0, dateStart).trim(),
+			date: head.slice(dateStart + 1, -1).trim(),
+		};
+	}
+
+	/**
+	 * @param {Array<string>} lines
+	 * @returns {Array<string>}
+	 */
+	function trimEmptyLines(lines)
+	{
+		let start = 0;
+		let end = lines.length;
+		while (start < end && lines[start].trim() === '')
+		{
+			start++;
+		}
+
+		while (end > start && lines[end - 1].trim() === '')
+		{
+			end--;
+		}
+
+		return lines.slice(start, end);
+	}
+
+	/**
+	 * The body of a server quote as lines of an arrow quote: the author line becomes the name in bold and the
+	 * date, the markers of quotes typed in the body are dropped, so the body stays one quote.
+	 *
+	 * @param {Array<string>} body
+	 * @returns {Array<string>}
+	 */
+	function serverQuoteBodyToQuoteLines(body)
+	{
+		let lines = trimEmptyLines(body.map((line) => line.replace(QUOTE_MARKERS_PATTERN, '')));
+		if (lines.length === 0)
+		{
+			return [];
+		}
+
+		const author = parseServerQuoteAuthor(lines[0]);
+		if (author && author.name !== '' && author.date !== '')
+		{
+			lines[0] = `[b]${author.name}[/b] ${author.date}`;
+		}
+		else if (author)
+		{
+			lines = trimEmptyLines(lines.slice(1));
+			if (lines.length === 0 && author.date !== '')
+			{
+				lines = [author.date];
+			}
+		}
+
+		return lines.map((line) => (line.trim() === '' ? BB_QUOTE_LINE_SIGN : `${BB_QUOTE_LINE_SIGN} ${line}`));
+	}
+
+	/**
+	 * A server quote - a pair of delimiter lines of 54 dashes - becomes lines of an arrow quote in its place, so
+	 * the builder quote path draws it like a quote typed in the text. A delimiter line inside code or a quote
+	 * line is not a delimiter, and a delimiter without a pair stays text. An empty line keeps the quote apart
+	 * from a quote right next to it.
+	 *
+	 * @param {string} text
+	 * @returns {string}
+	 */
+	function serverQuotesToBuilderQuoteLines(text)
+	{
+		if (!SERVER_QUOTE_DASH_RUN_PATTERN.test(text))
+		{
+			return text;
+		}
+
+		const lines = text.split(NEW_LINE);
+		const findOutsideCodeEnd = createOutsideCodeEndFinder(lines);
+		const delimiters = [];
+		for (let index = 0; index < lines.length; index++)
+		{
+			const line = lines[index];
+			if (line.startsWith(QUOTE_LINE_SIGN))
+			{
+				continue;
+			}
+
+			if (SERVER_QUOTE_DELIMITER_PATTERN.test(line.trim()))
+			{
+				delimiters.push(index);
+
+				continue;
+			}
+
+			index = Math.max(index, findOutsideCodeEnd(index));
+		}
+
+		if (delimiters.length < 2)
+		{
+			return text;
+		}
+
+		const result = [];
+		let position = 0;
+		for (let pair = 0; pair + 1 < delimiters.length; pair += 2)
+		{
+			const open = delimiters[pair];
+			const close = delimiters[pair + 1];
+			result.push(...lines.slice(position, open));
+
+			const quoteLines = serverQuoteBodyToQuoteLines(lines.slice(open + 1, close));
+			if (quoteLines.length > 0)
+			{
+				if (result.length > 0 && result[result.length - 1].trim() !== '')
+				{
+					result.push('');
+				}
+				result.push(...quoteLines);
+				if (close + 1 < lines.length && lines[close + 1].trim() !== '')
+				{
+					result.push('');
+				}
+			}
+			position = close + 1;
+		}
+		result.push(...lines.slice(position));
+
+		return result.join(NEW_LINE);
+	}
+
 	function repairMessageTextElements(elements)
 	{
 		for (const element of elements)
@@ -181,6 +661,80 @@ jn.define('im/messenger/lib/parser/parser', (require, exports, module) => {
 			repairMessageTextElements(elementList);
 
 			return removeExtraNewLinesAroundBlocks(elementList);
+		},
+
+		/**
+		 * Split the text of a builder text block into text and the structures the bubble draws as views of
+		 * their own: a code block, a quote and a GFM table. A server quote between delimiter lines becomes
+		 * quote lines in its place first, then canonical Markdown and the bubble's own steps in the bubble's
+		 * order - code, arrow quote, table - and nothing else: a [quote] tag stays in the text, smileys and
+		 * mentions are left to the native text path. The caller decides whether builder Markdown is on;
+		 * this function reads no flags.
+		 *
+		 * @param {string} text
+		 * @return {Array<{type: 'text', text: string} | {type: 'code', text: string}
+		 *   | {type: 'quote-inactive', text: string} | {type: 'gfmTable', header: Array, rows: Array}>}
+		 */
+		decodeBuilderText(text)
+		{
+			if (!Type.isStringFilled(text))
+			{
+				return [];
+			}
+
+			try
+			{
+				const tableNonce = createMarkdownNonce();
+				// A builder table takes the width of its widest row so no cell is lost; the bubble keeps the
+				// header's width.
+				const flattened = flattenCodeInBuilderQuotes(serverQuotesToBuilderQuoteLines(text));
+				let decoded = flattened.restore(markdownConverter.decode(flattened.text, {
+					renderMode: 'canonical',
+					tableNonce,
+					padTablesToWidestRow: true,
+				}));
+				decoded = parserQuote.decodeCode(decoded);
+				decoded = parserQuote.decodeArrowQuote(decoded);
+				decoded = parserTable.decodeTable(decoded, tableNonce);
+				decoded = parserQuote.decodeTextAroundQuotes(decoded);
+
+				return trimTextAroundBuilderBlocks(parsedElements.getOrderedList(decoded))
+					.map((element) => {
+						if (element.type === Table.getType())
+						{
+							return { type: BUILDER_TABLE_TYPE, header: element.header, rows: element.rows };
+						}
+
+						return { type: element.type, text: flattened.reveal(element.text ?? '') };
+					});
+			}
+			finally
+			{
+				parsedElements.clean();
+			}
+		},
+
+		/**
+		 * Canonical Markdown for a builder field drawn as one text view (a card description, a folded text
+		 * block): a table, a code block and a quote stay as typed, since the view cannot draw them.
+		 *
+		 * @param {string} text
+		 * @return {string}
+		 */
+		decodeBuilderRichText(text)
+		{
+			return markdownConverter.decode(text, { renderMode: 'canonical', keepStructures: true });
+		},
+
+		/**
+		 * Canonical inline Markdown for a short builder field: a list item, a key-value table cell.
+		 *
+		 * @param {string} text
+		 * @return {string}
+		 */
+		decodeBuilderInlineText(text)
+		{
+			return markdownConverter.decodeInline(text, { renderMode: 'canonical' });
 		},
 
 		decodeTextForAttachBlock(text)

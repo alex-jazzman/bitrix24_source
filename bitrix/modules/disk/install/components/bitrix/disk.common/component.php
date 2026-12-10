@@ -35,6 +35,13 @@ if (\Bitrix\Disk\User::isCurrentUserAdmin())
 	$arDefaultUrlTemplates404["disk_volume"] = "volume/#ACTION#";
 }
 
+// Restrictions are portal-wide administration: the page is offered under the same check
+// its own API uses, so an address that resolves is an address that answers.
+if (\Bitrix\Main\Engine\CurrentUser::get()->isAdmin())
+{
+	$arDefaultUrlTemplates404["disk_restrictions"] = "restrictions/";
+}
+
 $arDefaultVariableAliases404 = array(
 
 );

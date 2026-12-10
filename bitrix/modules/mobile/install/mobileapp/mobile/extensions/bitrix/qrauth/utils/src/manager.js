@@ -5,9 +5,10 @@ jn.define('qrauth/utils/src/manager', (require, exports, module) => {
 	const { Loc } = require('loc');
 	const { requireLazy } = require('require-lazy');
 	const { getMediumHeight } = require('utils/page-manager');
+	const { WidgetOpener } = require('widget-opener');
 
-	// eslint-disable-next-line no-undef
-	const componentUrl = availableComponents.qrcodeauth?.publicUrl;
+	const COMPONENT_NAME = 'qrcodeauth';
+	const COMPONENT_VERSION = '1';
 
 	/**
 	 * @param {QRCodeAuthProps} params
@@ -31,31 +32,27 @@ jn.define('qrauth/utils/src/manager', (require, exports, module) => {
 			}
 		}
 
-		PageManager.openComponent('JSStackComponent', {
-			scriptPath: componentUrl,
-			canOpenInDefault: true,
-			componentCode: 'qrcodeauth',
-			params: {
-				external,
-				...restParams,
-			},
-			rootWidget: {
-				name: 'layout',
-				settings: {
-					objectName: 'layout',
-					titleParams: {
-						text: title || Loc.getMessage('LOGIN_ON_DESKTOP_DEFAULT_TITLE_MSGVER_3'),
-						type: 'dialog',
-					},
-					backdrop: {
-						bounceEnable: true,
-						mediumPositionHeight: getMediumHeight({ height: pageManagerHeight }),
-					},
+		return new WidgetOpener()
+			.setParentWidget(parentLayout)
+			.setComponentName(COMPONENT_NAME, {
+				version: COMPONENT_VERSION,
+				componentParams: {
+					external,
+					...restParams,
 				},
-			},
-		}, parentLayout);
-
-		return Promise.resolve();
+			})
+			.setCanOpenInDefault()
+			.setWidgetSettings({
+				titleParams: {
+					text: title || Loc.getMessage('LOGIN_ON_DESKTOP_DEFAULT_TITLE_MSGVER_3'),
+					type: 'dialog',
+				},
+				backdrop: {
+					bounceEnable: true,
+					mediumPositionHeight: getMediumHeight({ height: pageManagerHeight }),
+				},
+			})
+			.open();
 	}
 
 	module.exports = { openManager };

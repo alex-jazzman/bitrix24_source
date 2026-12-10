@@ -222,7 +222,10 @@ jn.define('im/messenger/provider/push/message-handler/lib/helper', (require, exp
 				return sections;
 			}
 
-			if (this.getParentChatId() > 0)
+			// A discussion chat is shown on its parent post, not as a row of its own. Other nested
+			// chats - a task chat of a project, for one - keep their own section, so the check is by
+			// the type of the chat and not by the mere presence of a parent.
+			if (this.getChatType() === DialogType.comment)
 			{
 				return [];
 			}
@@ -260,12 +263,20 @@ jn.define('im/messenger/provider/push/message-handler/lib/helper', (require, exp
 		 */
 		isUserInChat()
 		{
-			if (Type.isArray(this.#event.params.userInChat))
+			const { userInChat } = this.#event.params;
+			if (Type.isArray(userInChat))
 			{
 				return true;
 			}
 
-			const chatUsers = this.#event.params.userInChat[this.getChatId()];
+			// Membership cannot be confirmed without the list, and the caller uses the answer to
+			// decide whether the event of an open channel reaches a non-member: absent data reads
+			// as "not a member".
+			const chatUsers = userInChat?.[this.getChatId()];
+			if (!Type.isArray(chatUsers))
+			{
+				return false;
+			}
 
 			return chatUsers.includes(this.getCurrentUserId());
 		}

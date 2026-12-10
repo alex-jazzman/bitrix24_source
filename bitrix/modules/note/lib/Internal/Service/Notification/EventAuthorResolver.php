@@ -14,8 +14,9 @@ use Bitrix\Note\Internal\Repository\EventAuthorRepository;
  * apart into notifying an author of their own edit.
  *
  * Distinct author ids of the event, sorted ascending so the primary pick is deterministic across
- * ticks. For a compacted content change that set is the people whose patches were folded into the
- * version — NEVER the compact trigger (USER_ID), who may not even be one of them. A rename carries
+ * ticks. For a content change that set is the people whose edits went into it and nobody else: not
+ * the compact trigger, not USER_ID of an event written before USER_ID stopped being filled for it.
+ * The set may be empty — the notification then has no face and keeps nobody out. A rename carries
  * no author set at all (EventLogService saves authors only when the caller passes them), so for it
  * the fallback to the event actor is the normal path rather than a defensive one.
  *
@@ -25,6 +26,8 @@ use Bitrix\Note\Internal\Repository\EventAuthorRepository;
  */
 final class EventAuthorResolver
 {
+	private const EVENT_TYPE_CONTENT_CHANGED = 'content_changed';
+
 	/** @var array<int, int[]> eventId -> author ids (stable within one drainer tick) */
 	private array $authorCache = [];
 
@@ -65,7 +68,7 @@ final class EventAuthorResolver
 	}
 
 	/**
-	 * @return int[] non-empty
+	 * @return int[]
 	 */
 	public function resolve(Event $event): array
 	{
@@ -76,7 +79,12 @@ final class EventAuthorResolver
 			))
 			: [];
 
-		return $authorIds !== [] ? $authorIds : [max(0, $event->getUserId())];
+		if ($authorIds !== [] || $event->getEventType() === self::EVENT_TYPE_CONTENT_CHANGED)
+		{
+			return $authorIds;
+		}
+
+		return [max(0, (int)$event->getUserId())];
 	}
 
 	/**
@@ -84,7 +92,7 @@ final class EventAuthorResolver
 	 * kept out of a group only when this set is exactly themselves — everything folded in was
 	 * their own doing — so a group carrying somebody else's event stays news for them.
 	 *
-	 * @return int[] non-empty
+	 * @return int[]
 	 */
 	public function resolveGroup(CompactedEventGroup $group): array
 	{
@@ -107,6 +115,7 @@ final class EventAuthorResolver
 	 * FROM_USER_ID for one recipient: an author of the group who is not the recipient themselves.
 	 * Picked per recipient, because a group that reaches somebody at all carries an event of
 	 * somebody else — showing them their own face on it would read as "you changed this article".
+	 * A group without authors has no face: 0.
 	 */
 	public function resolveFace(CompactedEventGroup $group, int $recipientId): int
 	{
@@ -118,7 +127,7 @@ final class EventAuthorResolver
 			}
 		}
 
-		return $this->resolve($group->getRepresentative())[0];
+		return $this->resolve($group->getRepresentative())[0] ?? 0;
 	}
 
 	/**

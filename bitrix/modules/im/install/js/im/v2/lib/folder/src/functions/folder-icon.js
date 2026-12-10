@@ -11,6 +11,8 @@ const IconBySystemFolderCode: Record<SystemFolderCodeItem, string> = {
 	[SystemFolderCode.default]: Solid.HOME,
 	[SystemFolderCode.tasksTask]: Solid.TASK,
 	[SystemFolderCode.tasksTaskRoot]: Solid.TASK,
+	[SystemFolderCode.meeting]: Solid.CALENDAR,
+	[SystemFolderCode.meetingRoot]: Solid.CALENDAR,
 	[SystemFolderCode.copilot]: Solid.BITRIX_GPT,
 	[SystemFolderCode.channel]: Solid.SPEAKER,
 	[SystemFolderCode.openChannel]: Solid.SPEAKER,

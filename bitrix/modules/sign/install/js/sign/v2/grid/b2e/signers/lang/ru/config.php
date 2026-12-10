@@ -34,4 +34,5 @@ $MESS['SIGN_SIGNERS_GRID_CREATE_LIST_CANCEL_BUTTON_TEXT'] = 'Отмена';
 $MESS['SIGN_SIGNERS_GRID_CREATE_LIST_DESCRIPTION'] = 'Создайте группу и добавьте в неё сотрудников для быстрой отправки кадровых электронных документов';
 
 $MESS['SIGN_SIGNERS_GRID_RENAME_LIST_POPUP_TITLE'] = 'Переименовать группу';
+$MESS['SIGN_SIGNERS_GRID_HAND_OUT_HINT_FAIL'] = 'Не удалось открыть выдачу документов, попробуйте ещё раз';
 $MESS['SIGN_SIGNERS_GRID_RENAME_LIST_DESCRIPTION'] = 'Отредактируйте название группы или укажите новое';

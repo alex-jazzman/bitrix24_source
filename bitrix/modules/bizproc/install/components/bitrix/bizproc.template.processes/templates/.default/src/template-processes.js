@@ -1,26 +1,76 @@
-import { Loc, Type } from 'main.core';
-import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
+import { Loc, Reflection, Type } from 'main.core';
 
+// The classes of these extensions are read off their globals when they are needed, not bound by a named
+// import: a named import hands the bundle an external that is read as soon as the script runs, and a page
+// that has not loaded the extension (the unit harness of the template does not) would fail on it at once.
+// The bare imports keep the extensions among the dependencies of the template.
+import 'ui.dialogs.messagebox';
 import 'ui.design-tokens';
-import '../style.css';
+import 'ui.design-tokens.air';
+import 'bizproc.router';
+
+import { ActivityColumn } from './activity-column';
+import { ForgottenList } from './forgotten-list';
+import { StartPointsColumn } from './start-points-cell';
+import { openTemplateEditor } from './template-editor';
+import { openTemplateJournal } from './template-journal';
+
+import './style.css';
+
+type TemplateProcessesOptions = {
+	signedParameters: string,
+	componentName: string,
+	gridId: string,
+	numberThousandsSeparator: string,
+	journalUrl: string,
+	journalEntryParam: string,
+};
 
 export class TemplateProcesses
 {
-	#signedParameters: string;
 	#componentName: string;
 	#gridId: string;
+	#journalUrl: string;
+	#journalEntryParam: string;
 
-	constructor(
-		options = {
-			signedParameters: string,
-			componentName: string,
-			gridId: string,
-		},
-	)
+	constructor(options: TemplateProcessesOptions)
 	{
-		this.#signedParameters = options.signedParameters;
 		this.#componentName = options.componentName;
 		this.#gridId = options.gridId;
+		this.#journalUrl = options.journalUrl;
+		this.#journalEntryParam = options.journalEntryParam;
+
+		const forgottenList = new ForgottenList({
+			componentName: this.#componentName,
+			gridId: this.#gridId,
+			// a page without the router of the module opens nothing instead of failing on the click
+			openWorkflow: (workflowId: string) => Reflection.getClass('BX.Bizproc.Router')?.openWorkflow(workflowId),
+			openTask: (taskId: number, userId: number) => Reflection.getClass('BX.Bizproc.Router')
+				?.openWorkflowTask(taskId, userId),
+			// the list is moved to the new number of the template, or closed when none is left, only by a
+			// fresh answer: a stale one means the grid has reloaded, and the reload closes the list itself
+			onBulkDone: (templateId: number): Promise<void> => activityColumn.reloadTemplate(templateId)
+				.then(({ fresh, anchor }) => {
+					if (fresh)
+					{
+						forgottenList.rebind(templateId, anchor);
+					}
+				}),
+		});
+
+		const activityColumn = new ActivityColumn({
+			componentName: this.#componentName,
+			gridId: this.#gridId,
+			thousandsSeparator: options.numberThousandsSeparator,
+			onForgottenOpen: (anchor: HTMLElement, templateId: number) => forgottenList.open(anchor, templateId),
+		});
+		activityColumn.subscribe();
+		activityColumn.load();
+
+		// the cells are drawn only while the start points are on, so without them nothing is done
+		const startPointsColumn = new StartPointsColumn({ gridId: this.#gridId });
+		startPointsColumn.subscribe();
+		startPointsColumn.collapseAll();
 	}
 
 	#getSelectedTemplateIds(): string[]
@@ -59,20 +109,23 @@ export class TemplateProcesses
 		}).then(() => {
 			this.#reloadGrid();
 		}).catch((response) => {
-			MessageBox.alert(response.errors[0].message);
+			getMessageBox().MessageBox.alert(response.errors[0].message);
 		});
 	}
 
 	editTemplateAction(id: number): void
 	{
-		const url = `/bizprocdesigner/editor/?ID=${encodeURIComponent(id)}`;
+		openTemplateEditor(id);
+	}
 
-		window.open(url, '_blank');
+	openJournalAction(id: number): Promise<void>
+	{
+		return openTemplateJournal(this.#journalUrl, id, this.#journalEntryParam);
 	}
 
 	deleteTemplateAction(id: number): void
 	{
-		const me = this;
+		const { MessageBox, MessageBoxButtons } = getMessageBox();
 
 		new MessageBox({
 			message: Loc.getMessage('BIZPROC_TEMPLATE_PROCESSES_DELETE_CONFIRMATION'),
@@ -81,10 +134,10 @@ export class TemplateProcesses
 				BX.ajax.runComponentAction(this.#componentName, 'deleteTemplate', {
 					mode: 'class',
 					data: {
-						id: id,
+						id,
 					},
 				}).then(() => {
-					me.#reloadGrid();
+					this.#reloadGrid();
 					messageBox.close();
 				}).catch((response) => {
 					MessageBox.alert(response.errors[0].message);
@@ -139,16 +192,21 @@ export class TemplateProcesses
 			return;
 		}
 
-		const action: object = actionsPanel.getValues();
+		const action: Object = actionsPanel.getValues();
 
-		if (!action.hasOwnProperty('groupAction'))
+		if (!Object.prototype.hasOwnProperty.call(action, 'groupAction'))
 		{
 			return;
 		}
 
-		if (action['groupAction'] === 'delete')
+		if (action.groupAction === 'delete')
 		{
 			this.deleteBulkTemplateAction();
 		}
 	}
+}
+
+function getMessageBox(): { MessageBox: Function, MessageBoxButtons: Object }
+{
+	return Reflection.getClass('BX.UI.Dialogs');
 }

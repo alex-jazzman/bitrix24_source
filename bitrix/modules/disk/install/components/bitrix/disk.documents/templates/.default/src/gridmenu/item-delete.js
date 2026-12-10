@@ -6,7 +6,7 @@ import Item from './item';
 
 export default class ItemDelete extends Item
 {
-	object: {id: number, name: string};
+	object: {id: number, name: string, isLink: boolean};
 
 	constructor(trackedObjectId, itemData)
 	{
@@ -14,6 +14,7 @@ export default class ItemDelete extends Item
 		this.object = {
 			id: itemData['dataset']['objectId'],
 			name: itemData['dataset']['objectName'],
+			isLink: itemData.dataset.isLink === true,
 		};
 
 		this.data['onclick'] = this.handleClick.bind(this);
@@ -23,9 +24,11 @@ export default class ItemDelete extends Item
 	{
 		this.emit('close');
 
+		const phrases = this.getConfirmPhrases();
+
 		showAirMessageBox({
-			title: Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_TITLE'),
-			message: formatFileName(Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_MESSAGE'), this.object.name),
+			title: phrases.title,
+			message: formatFileName(phrases.message, this.object.name),
 			className: 'disk-air-message-box-equal-buttons',
 			buttonsFactory: (messageBox) => {
 				const cancelButton = messageBox.getCancelButton({
@@ -34,7 +37,7 @@ export default class ItemDelete extends Item
 
 				return [
 					new Button({
-						text: Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_OK_BUTTON'),
+						text: phrases.okButton,
 						useAirDesign: true,
 						style: AirButtonStyle.FILLED,
 						onclick: (button) => {
@@ -46,6 +49,25 @@ export default class ItemDelete extends Item
 				];
 			},
 		});
+	}
+
+	// a link is removed without the trash, so its confirmation must not mention the trash
+	getConfirmPhrases(): {title: string, message: string, okButton: string}
+	{
+		if (this.object.isLink)
+		{
+			return {
+				title: Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_LINK_TITLE'),
+				message: Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_LINK_MESSAGE'),
+				okButton: Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_LINK_OK_BUTTON'),
+			};
+		}
+
+		return {
+			title: Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_TITLE'),
+			message: Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_MESSAGE'),
+			okButton: Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_OK_BUTTON'),
+		};
 	}
 
 	// BX.Promise does not pass fulfillment down the chain, so the outcome is handled in a single then().

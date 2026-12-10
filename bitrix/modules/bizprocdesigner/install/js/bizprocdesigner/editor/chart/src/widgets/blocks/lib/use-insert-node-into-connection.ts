@@ -1,25 +1,35 @@
 import { Text, Type } from 'main.core';
 import { nextTick, ref, toValue, watch } from 'ui.vue3';
 
-import { FeatureCode } from 'bizprocdesigner.feature';
-
+import { blocksToView, canvasViewOffsetY, pointToModel } from '../../../entities/blocks';
 import {
 	isSameInsertConnectionCandidate,
 	validateInsertConnectionSet,
 } from '../../../entities/blocks/utils';
-import { useFeature } from '../../../shared/composables';
 import { BLOCK_TYPES } from '../../../shared/constants';
 
 const CONNECTION_ID_ATTEMPTS = 16;
 
-// While the feature is on, a frame stays out of connection insertion: the insertion is built around
-// a single moving block and republishes the rest of the blocks from the store, so it would lose the
-// move of the nodes a frame can carry. The drag start hook gives no press modifiers, so the ban
-// covers every frame drag, including the ones that carry nothing. With the feature off the frame
-// travels alone and the insertion is available to it as it was before.
+// A frame stays out of connection insertion: the insertion is built around a single moving block and
+// republishes the rest of the blocks from the store, so it would lose the move of the nodes a frame
+// carries. The drag start hook gives no press modifiers, so the ban covers every frame drag,
+// including the ones that carry nothing.
 function isFrameBlock(block)
 {
 	return block?.type === BLOCK_TYPES.FRAME;
+}
+
+// Kept out of the insertion for the same reason a frame is: the drag of a container carries the
+// nodes inside it, and the insertion is built around a single moving block.
+function isPoolBlock(block)
+{
+	return block?.type === BLOCK_TYPES.POOL;
+}
+
+// A comment has no ports, so there is nothing of it to put into a connection.
+function isCommentBlock(block)
+{
+	return block?.type === BLOCK_TYPES.COMMENT;
 }
 
 function isPlacedBlock(block)
@@ -160,9 +170,6 @@ export function useInsertNodeIntoConnection(options = {})
 		cancelFrame = (frameId) => cancelAnimationFrame(frameId),
 	} = options;
 
-	// Read once: the flag comes from the server settings of the page and cannot change within a session.
-	const isFrameNodeStickingAvailable = useFeature().isFeatureAvailable(FeatureCode.frameNodeSticking);
-
 	let nextGestureToken = 0;
 	let nextPreviewActivation = 0;
 	let gesture = null;
@@ -203,6 +210,15 @@ export function useInsertNodeIntoConnection(options = {})
 	function getCurrentConnections()
 	{
 		return Type.isArray(diagramStore?.connections) ? diagramStore.connections : [];
+	}
+
+	// The store keeps the model and the canvas draws it this much lower: the blocks the engine reports
+	// come to the model before they are buffered, and its history gets the view.
+	function getCanvasOffsetY()
+	{
+		const offsetY = diagramStore ? canvasViewOffsetY(diagramStore) : 0;
+
+		return Type.isNumber(offsetY) && Number.isFinite(offsetY) ? offsetY : 0;
 	}
 
 	function invalidateModelSnapshot()
@@ -389,7 +405,7 @@ export function useInsertNodeIntoConnection(options = {})
 
 	function syncHistory(blocks = getCurrentBlocks(), connections = getCurrentConnections())
 	{
-		blockDiagram?.setHistoryBlocksCurrentState(blocks);
+		blockDiagram?.setHistoryBlocksCurrentState(blocksToView(blocks, getCanvasOffsetY()));
 		blockDiagram?.setHistoryConnectionsCurrentState(connections);
 	}
 
@@ -483,16 +499,17 @@ export function useInsertNodeIntoConnection(options = {})
 
 	function rejectCandidate(snapshot, candidate)
 	{
-		snapshot.rejectedCandidateKeys.add(getCandidateCacheKey(candidate.sourceConnection, null, null));
-		snapshot.rejectedCandidateKeys.add(getCandidateCacheKey(
+		const candidateCache = snapshot;
+		candidateCache.rejectedCandidateKeys.add(getCandidateCacheKey(candidate.sourceConnection, null, null));
+		candidateCache.rejectedCandidateKeys.add(getCandidateCacheKey(
 			candidate.sourceConnection,
 			candidate.inputPort.id,
 			candidate.outputPort.id,
 		));
-		if (snapshot.validatedCandidate === candidate)
+		if (candidateCache.validatedCandidate === candidate)
 		{
-			snapshot.validatedCandidateKey = null;
-			snapshot.validatedCandidate = null;
+			candidateCache.validatedCandidateKey = null;
+			candidateCache.validatedCandidate = null;
 		}
 	}
 
@@ -510,11 +527,13 @@ export function useInsertNodeIntoConnection(options = {})
 		{
 			return null;
 		}
+
 		if (!force && snapshot.validatedCandidateKey === cacheKey)
 		{
 			return snapshot.validatedCandidate;
 		}
 
+		const candidateCache = snapshot;
 		const candidate = validateInsertConnectionSet(getPolicyOptions(
 			snapshot,
 			sourceConnection,
@@ -526,12 +545,12 @@ export function useInsertNodeIntoConnection(options = {})
 		{
 			if (candidate === null)
 			{
-				snapshot.rejectedCandidateKeys.add(cacheKey);
+				candidateCache.rejectedCandidateKeys.add(cacheKey);
 			}
 			else
 			{
-				snapshot.validatedCandidateKey = cacheKey;
-				snapshot.validatedCandidate = candidate;
+				candidateCache.validatedCandidateKey = cacheKey;
+				candidateCache.validatedCandidate = candidate;
 			}
 		}
 
@@ -548,9 +567,13 @@ export function useInsertNodeIntoConnection(options = {})
 				return [];
 			}
 
+			// A connection leading to a block hidden behind a collapsed frame is drawn to the frame, and
+			// its hidden end is out of reach: such a connection is neither split nor reconnected.
+			const proxiedIds = toValue(blockDiagram?.proxiedConnectionIds) ?? null;
+
 			return hits.reduce((result, hit) => {
 				const connection = snapshot.connectionsById.get(hit?.connection?.id);
-				if (!Type.isObjectLike(hit) || !connection)
+				if (!Type.isObjectLike(hit) || !connection || proxiedIds?.has(connection.id) === true)
 				{
 					return result;
 				}
@@ -617,7 +640,7 @@ export function useInsertNodeIntoConnection(options = {})
 		});
 	}
 
-	function confirmPendingCandidate(token, version, snapshot, activationKey)
+	function commitPendingCandidate(token, version, snapshot, activationKey)
 	{
 		if (
 			!isCurrentFrame(token, version)
@@ -721,7 +744,7 @@ export function useInsertNodeIntoConnection(options = {})
 		{
 			frameId = requestFrame(() => {
 				frameId = null;
-				confirmPendingCandidate(token, version, snapshot, activationKey);
+				commitPendingCandidate(token, version, snapshot, activationKey);
 			});
 		}
 		catch
@@ -743,6 +766,62 @@ export function useInsertNodeIntoConnection(options = {})
 		;
 	}
 
+	function refreshShownCandidateForFrame(snapshot, canEdit, token, version)
+	{
+		if (shownCandidate === null || shownCandidateModelVersion === snapshot.version)
+		{
+			return true;
+		}
+
+		const refreshedCandidate = validateCandidate(
+			snapshot,
+			shownCandidate.sourceConnection,
+			shownCandidate.inputPort.id,
+			shownCandidate.outputPort.id,
+			canEdit,
+		);
+		if (!isCurrentFrame(token, version) || !isCurrentModelSnapshot(snapshot))
+		{
+			return false;
+		}
+
+		if (
+			refreshedCandidate === null
+			|| !isSameInsertConnectionCandidate(shownCandidate, refreshedCandidate)
+		)
+		{
+			invalidateActiveGesture();
+
+			return false;
+		}
+
+		shownCandidateModelVersion = snapshot.version;
+
+		return true;
+	}
+
+	function handlePendingCandidateForFrame(hits, snapshot)
+	{
+		if (pendingCandidate === null)
+		{
+			return false;
+		}
+
+		const pendingHit = hits.find((hit) => (
+			hit?.connection?.id === pendingCandidate.sourceConnection.id
+		));
+		if (
+			pendingCandidateModelVersion !== snapshot.version
+			|| !isPendingPreviewActive()
+			|| !pendingHit
+		)
+		{
+			clearActivePreview();
+		}
+
+		return true;
+	}
+
 	function processFrame(token, version, rect)
 	{
 		if (!isCurrentFrame(token, version))
@@ -760,6 +839,7 @@ export function useInsertNodeIntoConnection(options = {})
 
 			return;
 		}
+
 		if (!isGestureSelectionEligible(gesture.movingBlockId))
 		{
 			if (gesture?.token === token)
@@ -778,31 +858,9 @@ export function useInsertNodeIntoConnection(options = {})
 			return;
 		}
 
-		if (shownCandidate !== null && shownCandidateModelVersion !== snapshot.version)
+		if (!refreshShownCandidateForFrame(snapshot, canEdit, token, version))
 		{
-			const refreshedCandidate = validateCandidate(
-				snapshot,
-				shownCandidate.sourceConnection,
-				shownCandidate.inputPort.id,
-				shownCandidate.outputPort.id,
-				canEdit,
-			);
-			if (!isCurrentFrame(token, version) || !isCurrentModelSnapshot(snapshot))
-			{
-				return;
-			}
-
-			if (
-				refreshedCandidate === null
-				|| !isSameInsertConnectionCandidate(shownCandidate, refreshedCandidate)
-			)
-			{
-				invalidateActiveGesture();
-
-				return;
-			}
-
-			shownCandidateModelVersion = snapshot.version;
+			return;
 		}
 
 		const hits = findRouteHits(rect, snapshot);
@@ -810,20 +868,9 @@ export function useInsertNodeIntoConnection(options = {})
 		{
 			return;
 		}
-		if (pendingCandidate !== null)
-		{
-			const pendingHit = hits.find((hit) => (
-				hit?.connection?.id === pendingCandidate.sourceConnection.id
-			));
-			if (
-				pendingCandidateModelVersion !== snapshot.version
-				|| !isPendingPreviewActive()
-				|| !pendingHit
-			)
-			{
-				clearActivePreview();
-			}
 
+		if (handlePendingCandidateForFrame(hits, snapshot))
+		{
 			return;
 		}
 
@@ -942,6 +989,70 @@ export function useInsertNodeIntoConnection(options = {})
 		});
 	}
 
+	function materializePublicationBlocks(finalBlocks, movingBlockIndex, portPlan)
+	{
+		const movingBlock = finalBlocks[movingBlockIndex];
+		if (portPlan.materialize !== true)
+		{
+			return movingBlock.ports.some((port) => port.id === portPlan.publicationOutput.id)
+				? finalBlocks
+				: null
+			;
+		}
+
+		if (
+			movingBlock.ports.some((port) => port.id === portPlan.previewOutput.id)
+			|| movingBlock.ports.some((port) => port.id === portPlan.publicationOutput.id)
+		)
+		{
+			return null;
+		}
+
+		const publicationBlocks = [...finalBlocks];
+		publicationBlocks[movingBlockIndex] = {
+			...movingBlock,
+			ports: [
+				...movingBlock.ports,
+				{ ...portPlan.publicationOutput },
+			],
+		};
+
+		return publicationBlocks;
+	}
+
+	function createPublicationStamp(snapshot)
+	{
+		let timestamp = null;
+		try
+		{
+			timestamp = now();
+		}
+		catch
+		{
+			return null;
+		}
+
+		if (!Type.isNumber(timestamp) || !Number.isFinite(timestamp))
+		{
+			return null;
+		}
+
+		const usedIds = new Set(snapshot.connections.map((connection) => connection?.id));
+		const incomingId = createUniqueConnectionId(createConnectionId, usedIds);
+		if (incomingId === null)
+		{
+			return null;
+		}
+
+		const outgoingId = createUniqueConnectionId(createConnectionId, usedIds);
+		if (outgoingId === null)
+		{
+			return null;
+		}
+
+		return { timestamp, incomingId, outgoingId };
+	}
+
 	function prepareInsertionPublication(candidate, finalBlocks, snapshot, canEdit)
 	{
 		const finalCandidate = validateCandidate(
@@ -961,32 +1072,12 @@ export function useInsertNodeIntoConnection(options = {})
 			return null;
 		}
 
-		let timestamp = null;
-		try
-		{
-			timestamp = now();
-		}
-		catch
+		const stamp = createPublicationStamp(snapshot);
+		if (stamp === null)
 		{
 			return null;
 		}
-		if (!Type.isNumber(timestamp) || !Number.isFinite(timestamp))
-		{
-			return null;
-		}
-
-		const usedIds = new Set(snapshot.connections.map((connection) => connection?.id));
-		const incomingId = createUniqueConnectionId(createConnectionId, usedIds);
-		if (incomingId === null)
-		{
-			return null;
-		}
-
-		const outgoingId = createUniqueConnectionId(createConnectionId, usedIds);
-		if (outgoingId === null)
-		{
-			return null;
-		}
+		const { timestamp, incomingId, outgoingId } = stamp;
 
 		const portPlan = finalCandidate.portPlan;
 		const movingBlockIndex = finalBlocks.findIndex((block) => block.id === gesture.movingBlockId);
@@ -1006,28 +1097,8 @@ export function useInsertNodeIntoConnection(options = {})
 			return null;
 		}
 
-		const movingBlock = finalBlocks[movingBlockIndex];
-		let publicationBlocks = finalBlocks;
-		if (portPlan.materialize === true)
-		{
-			if (
-				movingBlock.ports.some((port) => port.id === portPlan.previewOutput.id)
-				|| movingBlock.ports.some((port) => port.id === portPlan.publicationOutput.id)
-			)
-			{
-				return null;
-			}
-
-			publicationBlocks = [...finalBlocks];
-			publicationBlocks[movingBlockIndex] = {
-				...movingBlock,
-				ports: [
-					...movingBlock.ports,
-					{ ...portPlan.publicationOutput },
-				],
-			};
-		}
-		else if (!movingBlock.ports.some((port) => port.id === portPlan.publicationOutput.id))
+		const publicationBlocks = materializePublicationBlocks(finalBlocks, movingBlockIndex, portPlan);
+		if (publicationBlocks === null)
 		{
 			return null;
 		}
@@ -1055,11 +1126,11 @@ export function useInsertNodeIntoConnection(options = {})
 			...newConnections,
 		];
 		const blockCurrentTimestamps = {
-			...(diagramStore.blockCurrentTimestamps ?? {}),
+			...diagramStore.blockCurrentTimestamps,
 			[gesture.movingBlockId]: timestamp,
 		};
 		const connectionCurrentTimestamps = {
-			...(diagramStore.connectionCurrentTimestamps ?? {}),
+			...diagramStore.connectionCurrentTimestamps,
 		};
 		delete connectionCurrentTimestamps[finalCandidate.sourceConnection.id];
 		connectionCurrentTimestamps[incomingId] = timestamp;
@@ -1087,7 +1158,7 @@ export function useInsertNodeIntoConnection(options = {})
 		}
 		catch
 		{
-			return;
+			// Keep the graph move even if scheduling its save fails.
 		}
 	}
 
@@ -1103,7 +1174,7 @@ export function useInsertNodeIntoConnection(options = {})
 		}
 		catch
 		{
-			return;
+			// Keep the graph move even if synchronizing settings fails.
 		}
 	}
 
@@ -1169,7 +1240,9 @@ export function useInsertNodeIntoConnection(options = {})
 		const snapshot = getGestureModelSnapshot();
 		if (
 			!canEdit
-			|| (isFrameNodeStickingAvailable && isFrameBlock(movingBlock))
+			|| isFrameBlock(movingBlock)
+			|| isPoolBlock(movingBlock)
+			|| isCommentBlock(movingBlock)
 			|| !isGestureSelectionEligible(movingBlock.id)
 			|| snapshot?.isGestureEligible !== true
 		)
@@ -1262,7 +1335,7 @@ export function useInsertNodeIntoConnection(options = {})
 		bufferedBlocks = [...newBlocks];
 		bufferedMovingBlock = {
 			...finalMovingBlock,
-			position: { ...finalMovingBlock.position },
+			position: { ...pointToModel(finalMovingBlock.position, getCanvasOffsetY()) },
 		};
 
 		return { handled: true };
@@ -1275,6 +1348,7 @@ export function useInsertNodeIntoConnection(options = {})
 		{
 			return;
 		}
+
 		if (movingBlock?.id !== gesture.movingBlockId)
 		{
 			closeGesture({ syncCurrentHistory: true });
@@ -1295,13 +1369,14 @@ export function useInsertNodeIntoConnection(options = {})
 			&& isPendingPreviewActive()
 		)
 		{
-			confirmPendingCandidate(
+			commitPendingCandidate(
 				gesture.token,
 				pendingRectVersion,
 				snapshot,
 				pendingActivationKey,
 			);
 		}
+
 		if (
 			gesture.isInvalid === true
 			|| bufferedBlocks === null

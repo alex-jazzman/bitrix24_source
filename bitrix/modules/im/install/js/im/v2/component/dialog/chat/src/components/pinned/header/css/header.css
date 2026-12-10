@@ -1,18 +1,25 @@
 .bx-im-dialog-chat__pinned_header {
-	--im-dialog-chat__header_pin_height: 52px;
+	/* 1 + 4 + 40 + 4 + 1: the rules, the insets and the right button */
+	--im-dialog-chat__header_pin_height: 50px;
 
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	gap: var(--ui-space-inset-xs);
+	box-sizing: border-box;
+	/* Without a position of its own the z-index below does not work at all, and the catcher of the
+	   click past the panel lands over the header - the loupe would close the list instead of opening
+	   the search. */
+	position: relative;
 	top: 0;
 	background-color: var(--im-dialog-chat__background-color_pinned);
 	font-size: var(--im-font-size-md);
 	color: var(--im-dialog-chat__font-color_pinned-title);
 	font-weight: var(--im-font-weight-semi-bold);
-	padding: 6px 18px;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-sm) var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
 	height: var(--im-dialog-chat__header_pin_height);
-	border-top: 1px solid var(--im-dialog-chat__background-color_pinned-separator);
-	border-bottom: 1px solid var(--im-dialog-chat__background-color_pinned-separator);
+	border-top: 1px solid var(--ui-color-divider-default);
+	border-bottom: 1px solid var(--ui-color-divider-default);
 	z-index: 111;
 }
 

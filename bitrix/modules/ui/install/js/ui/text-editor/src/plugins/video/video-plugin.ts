@@ -24,8 +24,7 @@ import {
 	type BBCodeConversionOutput,
 } from '../../bbcode';
 import { HIDE_DIALOG_COMMAND } from '../../commands';
-import { sanitizeUrl } from '../../helpers/sanitize-url';
-import { validateVideoUrl } from '../../helpers/validate-video-url';
+import { sanitizeUrl, validateVideoUrl } from 'ui.bbcode.parser';
 import { type TextEditor } from '../../text-editor';
 import { Button } from '../../toolbar/button';
 import { type SchemeValidationOptions } from '../../types/scheme-validation-options';

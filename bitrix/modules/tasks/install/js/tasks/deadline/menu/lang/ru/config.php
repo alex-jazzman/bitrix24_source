@@ -5,6 +5,7 @@ $MESS['TASKS_DEADLINE_MENU_ERROR_DESCRIPTION'] = 'Перезагрузите с�
 
 $MESS['TASKS_DEADLINE_MENU_DEFAULT_ITEM_TITLE'] = 'Крайний срок по умолчанию';
 $MESS['TASKS_DEADLINE_MENU_DEFAULT_ITEM_HINT'] = 'Крайний срок по умолчанию будет указываться во всех задачах, которые вы создаёте. При необходимости вы сможете изменять его';
+$MESS['TASKS_DEADLINE_MENU_DEFAULT_ITEM_HINT_MSGVER_1'] = 'Крайний срок по умолчанию будет установлен для этой и всех новых задач. Его всегда можно изменить';
 $MESS['TASKS_DEADLINE_MENU_DEFAULT_ITEM_1_DAY'] = '1 день';
 $MESS['TASKS_DEADLINE_MENU_DEFAULT_ITEM_3_DAYS'] = '3 дня';
 $MESS['TASKS_DEADLINE_MENU_DEFAULT_ITEM_1_WEEK'] = '1 неделя';

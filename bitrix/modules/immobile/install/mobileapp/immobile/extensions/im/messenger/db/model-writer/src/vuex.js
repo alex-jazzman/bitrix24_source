@@ -11,6 +11,9 @@ jn.define('im/messenger/db/model-writer/vuex', (require, exports, module) => {
 	const { TempMessageWriter } = require('im/messenger/db/model-writer/vuex/temp-message');
 	const { QueueWriter } = require('im/messenger/db/model-writer/vuex/queue');
 	const { PinMessageWriter } = require('im/messenger/db/model-writer/vuex/pin-message');
+	const {
+		PersonalPinMessageWriter,
+	} = require('im/messenger/db/model-writer/vuex/personal-pin-message');
 	const { ApplicationWriter } = require('im/messenger/db/model-writer/vuex/application');
 	const { CopilotWriter } = require('im/messenger/db/model-writer/vuex/copilot');
 	const { SidebarFileWriter } = require('im/messenger/db/model-writer/vuex/sidebar/file');
@@ -19,6 +22,7 @@ jn.define('im/messenger/db/model-writer/vuex', (require, exports, module) => {
 	const { VoteWriter } = require('im/messenger/db/model-writer/vuex/vote');
 	const { TranscriptWriter } = require('im/messenger/db/model-writer/vuex/transcript');
 	const { StickerWriter } = require('im/messenger/db/model-writer/vuex/sticker');
+	const { FolderPinWriter } = require('im/messenger/db/model-writer/src/vuex/folder-pin');
 
 	class VuexModelWriter
 	{
@@ -63,6 +67,7 @@ jn.define('im/messenger/db/model-writer/vuex', (require, exports, module) => {
 			this.tempMessageWriter = new TempMessageWriter(writerOptions);
 			this.queueWriter = new QueueWriter(writerOptions);
 			this.pinMessageWriter = new PinMessageWriter(writerOptions);
+			this.personalPinMessageWriter = new PersonalPinMessageWriter(writerOptions);
 			this.applicationWriter = new ApplicationWriter(writerOptions);
 			this.copilotWriter = new CopilotWriter(writerOptions);
 			this.sidebarFileWriter = new SidebarFileWriter(writerOptions);
@@ -71,6 +76,7 @@ jn.define('im/messenger/db/model-writer/vuex', (require, exports, module) => {
 			this.voteWriter = new VoteWriter(writerOptions);
 			this.transcriptWriter = new TranscriptWriter(writerOptions);
 			this.stickerWriter = new StickerWriter(writerOptions);
+			this.folderPinWriter = new FolderPinWriter(writerOptions);
 		}
 	}
 

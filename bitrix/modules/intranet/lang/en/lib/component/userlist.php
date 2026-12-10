@@ -1,4 +1,5 @@
 <?php
+$MESS['INTRANET_USER_LIST_DELETE_FAILED'] = 'Could not delete the employee. Please try again.';
 $MESS["INTRANET_USER_LIST_STATUS_ABSENT"] = "Out of office";
 $MESS["INTRANET_USER_LIST_STATUS_ADMIN"] = "Administrator";
 $MESS["INTRANET_USER_LIST_STATUS_INTEGRATOR"] = "Bitrix24 partner";

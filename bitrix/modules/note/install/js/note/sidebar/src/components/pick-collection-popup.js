@@ -6,6 +6,8 @@ import { openCollectionPicker } from 'note.ui.collection-picker';
 // moderator, so the composition is fixed and known before the request leaves.
 const PICKER_CREATE_STATS = { admin: 1, reductorsCount: 0, viewersCount: 0, customCount: 0 };
 
+const PICK_COLLECTION_LAYER = 'collection-picker';
+
 export type PickCollectionPopupResult = {
 	collectionId: number,
 	collectionTitle: string,
@@ -16,6 +18,11 @@ export type PickCollectionPopupOptions = {
 	store: Object,
 	canCreateCollection?: boolean,
 	onFail?: (error: mixed) => void,
+	// The registry of layers of the page: a back press closes the picker instead of leaving the screen.
+	layers?: {
+		openLayer: (id: string, close: () => void) => void,
+		closeLayer: (id: string) => void,
+	} | null,
 };
 
 export function openPickCollectionPopup(options: PickCollectionPopupOptions): Promise<PickCollectionPopupResult>
@@ -24,6 +31,10 @@ export function openPickCollectionPopup(options: PickCollectionPopupOptions): Pr
 	const store = options?.store;
 	const canCreateCollection = Boolean(options?.canCreateCollection);
 	const onFail = Type.isFunction(options?.onFail) ? options.onFail : () => {};
+	const layers = options?.layers ?? null;
+	const controller = new AbortController();
+
+	layers?.openLayer?.(PICK_COLLECTION_LAYER, () => controller.abort());
 
 	return openCollectionPicker({
 		title: Loc.getMessage('NOTE_SIDEBAR_PICK_COLLECTION_TITLE') || '',
@@ -34,6 +45,7 @@ export function openPickCollectionPopup(options: PickCollectionPopupOptions): Pr
 		primaryLabel: Loc.getMessage('NOTE_SIDEBAR_PICK_COLLECTION_PRIMARY') || '',
 		cancelLabel: Loc.getMessage('NOTE_SIDEBAR_PICK_COLLECTION_CANCEL') || '',
 		canCreateCollection,
+		signal: controller.signal,
 		createFooterLabel: Loc.getMessage('NOTE_SIDEBAR_PICK_COLLECTION_FOOTER_CREATE') || '',
 		onCreateCollection: async (name) => {
 			try
@@ -75,5 +87,7 @@ export function openPickCollectionPopup(options: PickCollectionPopupOptions): Pr
 				return null;
 			}
 		},
+	}).finally(() => {
+		layers?.closeLayer?.(PICK_COLLECTION_LAYER);
 	});
 }

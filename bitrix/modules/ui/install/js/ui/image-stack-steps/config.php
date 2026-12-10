@@ -9,13 +9,13 @@ return [
 	'css' => 'dist/image-stack-steps.bundle.css',
 	'js' => 'dist/image-stack-steps.bundle.js',
 	'rel' => [
-		'ui.vue3',
-		'main.core.events',
-		'ui.tooltip',
-		'ui.icon-set.api.vue',
 		'main.core',
+		'main.core.events',
 		'main.date',
 		'ui.design-tokens',
+		'ui.icon-set.api.vue',
+		'ui.tooltip',
+		'ui.vue3',
 	],
 	'skip_core' => false,
 ];

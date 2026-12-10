@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Catalog = this.BX.Catalog || {};
 this.BX.Catalog.Store = this.BX.Catalog.Store || {};
-(function (exports, catalog_toolAvailabilityManager, main_core, main_core_events, currency_currencyCore, ui_hint, main_popup, catalog_productModel, catalog_productSelector, catalog_storeSelector, catalog_documentCard, ui_tour, spotlight, ui_notification) {
+(function (exports, catalog_toolAvailabilityManager, main_core, main_core_events, currency_currencyCore, ui_hint, main_popup, catalog_productModel, catalog_productSelector, catalog_storeSelector, catalog_storeA11y, catalog_documentCard, ui_tour, spotlight, ui_notification) {
 	'use strict';
 
 	class HintPopup {
@@ -14,6 +14,7 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 				this.hintPopup = new main_popup.Popup('ui-hint-popup-' + this.editor.getId(), null, {
 					darkMode: true,
 					closeIcon: true,
+					closeByEsc: true,
 					animation: 'fading-slide'
 				});
 			}
@@ -211,6 +212,7 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 				// disable drag-n-drop events for text fields
 				main_core.Event.bind(node, 'mousedown', event => event.stopPropagation());
 				main_core.Event.bind(node, 'blur', editor.blurProductFieldHandler);
+				main_core.Event.bind(node, 'keydown', editor.keyDownProductFieldHandler);
 			});
 			this.getNode().querySelectorAll('select').forEach(node => {
 				main_core.Event.bind(node, 'change', editor.changeProductFieldHandler);
@@ -1426,10 +1428,14 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 		}
 		show() {
 			this.getPopup().show();
+			this.#focusItem(0);
+		}
+		isShown() {
+			return this.#cache.has('settings-popup') && this.getPopup().isShown();
 		}
 		getPopup() {
 			return this.#cache.remember('settings-popup', () => {
-				return new main_popup.Popup(this.#editor.getId() + '_' + Math.random() * 100, this.#target, {
+				const popup = new main_popup.Popup(this.#editor.getId() + '_' + Math.random() * 100, this.#target, catalog_storeA11y.withMenuDefaults({
 					autoHide: true,
 					draggable: false,
 					offsetLeft: 0,
@@ -1443,9 +1449,78 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 						forceBindPosition: true
 					},
 					closeByEsc: true,
-					content: this.#prepareSettingsContent()
-				});
+					focusTrap: false,
+					content: this.#prepareSettingsContent(),
+					events: {
+						onShow: () => this.#setExpanded(true),
+						onClose: () => this.#onClose()
+					}
+				}, main_core.Loc.getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_SETTINGS_ARIA')));
+				main_core.Event.bind(popup.getPopupContainer(), 'keydown', this.#onMenuKeyDown.bind(this));
+				return popup;
 			});
+		}
+		#getBindElement() {
+			const bindElement = this.#cache.has('settings-popup') ? this.getPopup().bindElement : this.#target;
+			return main_core.Type.isElementNode(bindElement) ? bindElement : null;
+		}
+		#setExpanded(expanded) {
+			const button = this.#getBindElement();
+			if (button) {
+				main_core.Dom.attr(button, 'aria-expanded', expanded ? 'true' : 'false');
+			}
+		}
+		#onClose() {
+			this.#setExpanded(false);
+			const button = this.#getBindElement();
+			const active = document.activeElement;
+			const focusLost = !active || active === document.body || this.getPopup().getPopupContainer().contains(active);
+			if (button && focusLost) {
+				button.focus();
+			}
+		}
+		#getItems() {
+			return [...this.getPopup().getContentContainer().querySelectorAll('[role="menuitemcheckbox"]')];
+		}
+		#focusItem(index) {
+			const items = this.#getItems();
+			if (items.length === 0) {
+				return;
+			}
+			const nextIndex = (index + items.length) % items.length;
+			items.forEach((item, itemIndex) => {
+				main_core.Dom.attr(item, 'tabindex', itemIndex === nextIndex ? '0' : '-1');
+			});
+			items[nextIndex].focus();
+		}
+		#onMenuKeyDown(event) {
+			const items = this.#getItems();
+			const index = items.indexOf(document.activeElement);
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				this.#focusItem(index + (event.key === 'ArrowDown' ? 1 : -1));
+			} else if (event.key === 'Home' || event.key === 'End') {
+				event.preventDefault();
+				this.#focusItem(event.key === 'Home' ? 0 : items.length - 1);
+			} else if ((event.key === 'Enter' || event.key === ' ') && index !== -1) {
+				event.preventDefault();
+				items[index].querySelector('input[type="checkbox"]')?.click();
+			} else if (event.key === 'Tab') {
+				const button = this.#getBindElement();
+				this.getPopup().close();
+				button?.focus();
+			}
+		}
+		handleButtonKeyDown(event) {
+			if (event.key !== 'ArrowDown') {
+				return;
+			}
+			event.preventDefault();
+			if (this.isShown()) {
+				this.#focusItem(0);
+			} else {
+				this.show();
+			}
 		}
 		#getSetting(id) {
 			return this.#settings.filter(item => {
@@ -1454,8 +1529,9 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 		}
 		#prepareSettingsContent() {
 			const content = main_core.Tag.render`
-			<div class='ui-entity-editor-popup-create-field-list'></div>
+			<div class='ui-entity-editor-popup-create-field-list' role="menu"></div>
 		`;
+			main_core.Dom.attr(content, 'aria-label', main_core.Loc.getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_SETTINGS_ARIA'));
 			this.#settings.forEach(item => {
 				content.append(this.#getSettingItem(item));
 			});
@@ -1463,13 +1539,18 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 		}
 		#getSettingItem(item) {
 			const input = main_core.Tag.render`
-			<input type="checkbox">
+			<input type="checkbox" tabindex="-1" aria-hidden="true">
 		`;
 			input.checked = item.checked;
 			input.dataset.settingId = item.id;
 			const descriptionNode = main_core.Type.isStringFilled(item.desc) ? main_core.Tag.render`<span class="ui-entity-editor-popup-create-field-item-desc">${item.desc}</span>` : '';
 			const setting = main_core.Tag.render`
-			<label class="ui-ctl-block ui-entity-editor-popup-create-field-item ui-ctl-w100">
+			<label
+				class="ui-ctl-block ui-entity-editor-popup-create-field-item ui-ctl-w100"
+				role="menuitemcheckbox"
+				tabindex="-1"
+				aria-checked="${item.checked ? 'true' : 'false'}"
+			>
 				<div class="ui-ctl-w10" style="text-align: center">${input}</div>
 				<div class="ui-ctl-w75">
 					<span class="ui-entity-editor-popup-create-field-item-title">${item.title}</span>
@@ -1477,7 +1558,10 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 				</div>
 			</label>
 		`;
-			main_core.Event.bind(setting, 'change', this.#setSetting.bind(this));
+			main_core.Event.bind(setting, 'change', event => {
+				main_core.Dom.attr(setting, 'aria-checked', input.checked ? 'true' : 'false');
+				this.#setSetting(event);
+			});
 			return setting;
 		}
 		#setSetting(event) {
@@ -1545,6 +1629,10 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 				const checkbox = popupContainer.querySelector('input[data-setting-id="' + item.id + '"]');
 				if (main_core.Type.isDomNode(checkbox)) {
 					checkbox.checked = allColumnsExist;
+					const menuItem = checkbox.closest('[role="menuitemcheckbox"]');
+					if (menuItem) {
+						main_core.Dom.attr(menuItem, 'aria-checked', allColumnsExist ? 'true' : 'false');
+					}
 				}
 			});
 		}
@@ -1759,6 +1847,7 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 		productRowCreateHandler = this.handleProductRowCreate.bind(this);
 		showBarcodeSettingsPopupHandler = this.handleShowBarcodeSettingsPopup.bind(this);
 		showSettingsPopupHandler = this.handleShowSettingsPopup.bind(this);
+		settingsButtonKeyDownHandler = this.handleSettingsButtonKeyDown.bind(this);
 		onSaveHandler = this.handleOnSave.bind(this);
 		onEditorSubmit = this.handleEditorSubmit.bind(this);
 		onFocusToProductList = this.handleProductListFocus.bind(this);
@@ -1772,6 +1861,9 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 		onScanEmitHandler = this.handleMobileScanEvent.bind(this);
 		changeProductFieldHandler = this.handleFieldChange.bind(this);
 		blurProductFieldHandler = this.handleFieldBlur.bind(this);
+		keyDownProductFieldHandler = this.handleFieldKeyDown.bind(this);
+		lastAnnouncedTotal = null;
+		totalAnnouncementTimer = null;
 		updateTotalDataDelayedHandler = main_core.Runtime.debounce(this.updateTotalDataDelayed, 100, this);
 		constructor(id) {
 			this.setId(id);
@@ -1792,6 +1884,7 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 			this.#initSupportCustomRowActions();
 			this.subscribeDomEvents();
 			this.subscribeCustomEvents();
+			this.lastAnnouncedTotal = this.getTotalCostText();
 			this.getContainer().querySelectorAll('.catalog-document-product-list-add-block').forEach(buttonBlock => {
 				BX.UI.Hint.init(buttonBlock);
 			});
@@ -1812,6 +1905,7 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 				}
 				container.querySelectorAll('[data-role="product-list-settings-button"]').forEach(configButton => {
 					main_core.Event.bind(configButton, 'click', this.showSettingsPopupHandler);
+					main_core.Event.bind(configButton, 'keydown', this.settingsButtonKeyDownHandler);
 				});
 				container.querySelectorAll('[data-role="product-list-barcode-settings-button"]').forEach(configButton => {
 					main_core.Event.bind(configButton, 'click', this.showBarcodeSettingsPopupHandler);
@@ -1832,6 +1926,7 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 				});
 				container.querySelectorAll('[data-role="product-list-settings-button"]').forEach(configButton => {
 					main_core.Event.unbind(configButton, 'click', this.showSettingsPopupHandler);
+					main_core.Event.unbind(configButton, 'keydown', this.settingsButtonKeyDownHandler);
 				});
 			}
 		}
@@ -2523,13 +2618,45 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 				}
 			}
 		}
-		handleFieldBlur(event) {
+		getFieldCodeByEvent(event) {
 			const row = event.target.closest('tr');
-			const value = event.target.value;
 			let fieldCode = event.target.getAttribute('data-name');
-			if (!main_core.Type.isStringFilled(fieldCode)) {
+			if (!main_core.Type.isStringFilled(fieldCode) && row) {
 				const cell = event.target.closest('td');
 				fieldCode = this.getFieldCodeByGridCell(row, cell);
+			}
+			return fieldCode;
+		}
+		isTotalAffectingField(fieldCode) {
+			return ['AMOUNT', 'PURCHASING_PRICE', 'BASE_PRICE'].includes(fieldCode);
+		}
+		handleFieldKeyDown(event) {
+			if (event.key === 'Enter' && this.isTotalAffectingField(this.getFieldCodeByEvent(event))) {
+				this.scheduleTotalAnnouncement();
+			}
+		}
+		scheduleTotalAnnouncement() {
+			clearTimeout(this.totalAnnouncementTimer);
+			// the total is recalculated with a debounce: announce it once the recalculation has settled
+			this.totalAnnouncementTimer = setTimeout(() => {
+				const total = this.getTotalCostText();
+				if (total !== '' && total !== this.lastAnnouncedTotal) {
+					this.lastAnnouncedTotal = total;
+					catalog_storeA11y.announceTotal(total);
+				}
+			}, 300);
+		}
+		getTotalCostText() {
+			const container = BX(this.getSettingValue('totalBlockContainerId', null));
+			const total = container?.querySelector('[data-total="totalCost"]');
+			const cell = total?.closest('td') ?? total;
+			return (cell?.textContent ?? '').replaceAll(/\s+/g, ' ').trim();
+		}
+		handleFieldBlur(event) {
+			const value = event.target.value;
+			const fieldCode = this.getFieldCodeByEvent(event);
+			if (this.isTotalAffectingField(fieldCode)) {
+				this.scheduleTotalAnnouncement();
 			}
 			if (this.isSalesOrdersDocument() && fieldCode === 'AMOUNT' && value <= 0) {
 				event.target.value = 1;
@@ -2600,6 +2727,9 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 		}
 		handleShowSettingsPopup() {
 			this.getSettingsPopup().show();
+		}
+		handleSettingsButtonKeyDown(event) {
+			this.getSettingsPopup().handleButtonKeyDown(event);
 		}
 		destroySettingsPopup() {
 			if (this.cache.has('settings-popup')) {
@@ -3173,5 +3303,5 @@ this.BX.Catalog.Store = this.BX.Catalog.Store || {};
 	exports.Editor = Editor;
 	exports.PageEventsManager = PageEventsManager;
 
-})(this.BX.Catalog.Store.ProductList = this.BX.Catalog.Store.ProductList || {}, BX.Catalog, BX, BX.Event, BX.Currency, BX.UI, BX.Main, BX.Catalog, BX.Catalog, BX.Catalog, BX.Catalog.DocumentCard, BX.UI.Tour, BX, BX);
+})(this.BX.Catalog.Store.ProductList = this.BX.Catalog.Store.ProductList || {}, BX.Catalog, BX, BX.Event, BX.Currency, BX.UI, BX.Main, BX.Catalog, BX.Catalog, BX.Catalog, BX.Catalog.StoreA11y, BX.Catalog.DocumentCard, BX.UI.Tour, BX, BX.UI.Notification);
 //# sourceMappingURL=script.js.map

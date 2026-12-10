@@ -12,6 +12,7 @@ $MESS["BICONNECTOR_CONTROLLER_SUPERSET_DELETE_LOCAL_ERROR_RIGHTS"] = "Insufficie
 $MESS["BICONNECTOR_CONTROLLER_SUPERSET_LINK_ADDRESS_ERROR"] = "Could not associate address with BI Builder. Please try again later.";
 $MESS["BICONNECTOR_CONTROLLER_SUPERSET_LINK_ADDRESS_ERROR_ONLY_BOX"] = "This action is only available in the on-premise version of Bitrix24.";
 $MESS["BICONNECTOR_CONTROLLER_SUPERSET_LINK_ADDRESS_ERROR_RIGHTS"] = "Insufficient permission to associate address with BI Builder.";
+$MESS['BICONNECTOR_CONTROLLER_SUPERSET_REBIND_CONFIRMATION_REQUIRED'] = 'Dashboards in this Bitrix24 may be linked to a different BI Builder server. If you relink, these dashboards will become unavailable and cannot be restored.';
 $MESS["BICONNECTOR_CONTROLLER_SUPERSET_REBIND_ERROR"] = "Could not register BI Builder with this Bitrix24. Please try again later.";
 $MESS["BICONNECTOR_CONTROLLER_SUPERSET_REBIND_ERROR_RIGHTS"] = "Insufficient permission to register BI Builder.";
 $MESS["BICONNECTOR_CONTROLLER_SUPERSET_REBIND_NOT_REQUIRED"] = "BI Builder doesn't need to be registered again with this Bitrix24.";

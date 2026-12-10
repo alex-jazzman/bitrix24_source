@@ -1,0 +1,2 @@
+<?php
+$MESS['BICONNECTOR_SETTINGS_GRID_KEY_ACTIVE_ARIA'] = 'Key active';

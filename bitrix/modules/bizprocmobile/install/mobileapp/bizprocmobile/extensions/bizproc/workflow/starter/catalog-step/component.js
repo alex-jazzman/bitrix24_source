@@ -4,7 +4,7 @@
 jn.define('bizproc/workflow/starter/catalog-step/component', (require, exports, module) => {
 	const { EventEmitter } = require('event-emitter');
 	const { StorageCache } = require('storage-cache');
-	const { NotifyManager } = require('notify-manager');
+	const { ajaxPublicErrorHandler } = require('error');
 	const { isNil } = require('utils/type');
 	const { Random } = require('utils/random');
 	const { PureComponent } = require('layout/pure-component');
@@ -87,7 +87,7 @@ jn.define('bizproc/workflow/starter/catalog-step/component', (require, exports, 
 				.then((response) => {
 					templates = (response.data && response.data.templates) || [];
 				})
-				.catch((response) => {
+				.catch(async (response) => {
 					if (handleNetworkError(response.errors, this.props.layout))
 					{
 						return;
@@ -95,7 +95,7 @@ jn.define('bizproc/workflow/starter/catalog-step/component', (require, exports, 
 
 					if (Array.isArray(response.errors))
 					{
-						NotifyManager.showErrors(response.errors);
+						await ajaxPublicErrorHandler(response);
 					}
 				})
 				.finally(() => {

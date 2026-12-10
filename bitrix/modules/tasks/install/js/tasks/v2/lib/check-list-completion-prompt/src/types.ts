@@ -1,4 +1,4 @@
-import { CompletionStates } from './const';
+import { CompletionStates, CompletionVariants } from './const';
 
 export type CheckListCompletionSourceItem = {
 	id: number | string,
@@ -33,7 +33,10 @@ export type CheckListCompletionSnapshot = Readonly<{
 export type CompletionActions = {
 	complete: () => Promise<unknown | null>,
 	completeWithChecklist: () => Promise<unknown | null>,
+	completeAsIs?: () => Promise<unknown | null>,
 };
+
+export type CompletionVariant = (typeof CompletionVariants)[keyof typeof CompletionVariants];
 
 export type CompletionPromptTitleLink = Readonly<{
 	text: string,
@@ -64,13 +67,15 @@ export type CompletionResult = Readonly<{
 export type PromptDialogState = {
 	loading: boolean,
 	error: boolean,
+	variant: CompletionVariant,
 };
 
 export type PromptDialogOptions = {
 	snapshot: CheckListCompletionSnapshot,
-	onComplete: () => Promise<void> | void,
+	onComplete: (variant?: CompletionVariant) => Promise<void> | void,
 	onReturn?: () => void,
 	onCancel: () => void,
 	onClosed?: () => void,
 	presentation?: CompletionPromptPresentation,
+	canCompleteAsIs?: boolean,
 };

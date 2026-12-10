@@ -1,0 +1,85 @@
+.bizprocdesigner-test-run-node-section
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	min-width: 0;
+	margin-top: var(--ui-space-stack-md);
+	padding-top: var(--ui-space-stack-md);
+	border-top: 1px solid var(--ui-color-divider-accent);
+	color: var(--ui-color-base-1);
+}
+
+.bizprocdesigner-test-run-node-section__title
+{
+	font-size: var(--ui-font-size-lg);
+	font-weight: var(--ui-font-weight-semi-bold);
+}
+
+.bizprocdesigner-test-run-node-section__label
+{
+	font-weight: var(--ui-font-weight-medium);
+}
+
+.bizprocdesigner-test-run-node-section__modes
+{
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-md);
+}
+
+.bizprocdesigner-test-run-node-section__modes .bizprocdesigner-test-run-node-section__label
+{
+	flex-basis: 100%;
+}
+
+.bizprocdesigner-test-run-node-section__mode
+{
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	cursor: pointer;
+}
+
+.bizprocdesigner-test-run-node-section__targets,
+.bizprocdesigner-test-run-node-section__fixed
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	min-width: 0;
+}
+
+.bizprocdesigner-test-run-node-section__note
+{
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm);
+	overflow-wrap: anywhere;
+}
+
+.bizprocdesigner-test-run-node-section__note:empty
+{
+	display: none;
+}
+
+.bizprocdesigner-test-run-node-section__error
+{
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	color: var(--ui-color-accent-main-alert);
+	font-size: var(--ui-font-size-sm);
+	overflow-wrap: anywhere;
+}
+
+.bizprocdesigner-test-run-node-section__action
+{
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	font: inherit;
+	cursor: pointer;
+}

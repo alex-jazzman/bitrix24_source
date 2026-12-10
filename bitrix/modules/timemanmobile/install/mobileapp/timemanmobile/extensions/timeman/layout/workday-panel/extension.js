@@ -221,6 +221,7 @@ jn.define('timeman/layout/workday-panel', (require, exports, module) => {
 		{
 			return View(
 				{
+					testId: this.getTestId('skeleton'),
 					style: {
 						flexDirection: 'row',
 						alignItems: 'center',

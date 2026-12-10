@@ -1,0 +1,2 @@
+<?php
+$MESS['IM_LIB_DATE_FORMATTER_DATE_AT_TIME'] = "#DATE# в #TIME#";

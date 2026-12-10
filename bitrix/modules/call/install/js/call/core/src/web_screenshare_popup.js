@@ -1,5 +1,6 @@
 import {Dom, Type} from 'main.core'
 import {Popup} from 'main.popup'
+import { MediaSource } from 'call.lib.media-log';
 
 export class WebScreenSharePopup
 {
@@ -82,7 +83,7 @@ export class WebScreenSharePopup
 								}),
 							],
 							events: {
-								click: () => this.callbacks.onStopSharingClick()
+								click: () => this.callbacks.onStopSharingClick({ origin: MediaSource.Popup }),
 							}
 						}),
 						Dom.create("div", {

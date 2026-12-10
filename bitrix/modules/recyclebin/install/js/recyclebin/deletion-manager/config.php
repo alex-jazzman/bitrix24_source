@@ -8,11 +8,11 @@ return [
 	'css' => 'dist/deletion-manager.bundle.css',
 	'js' => 'dist/deletion-manager.bundle.js',
 	'rel' => [
-		'main.core.cache',
-		'ui.progressbar',
-		'ui.design-tokens',
 		'main.core',
+		'main.core.cache',
 		'main.core.events',
+		'ui.design-tokens',
+		'ui.progressbar',
 	],
 	'skip_core' => false,
 ];

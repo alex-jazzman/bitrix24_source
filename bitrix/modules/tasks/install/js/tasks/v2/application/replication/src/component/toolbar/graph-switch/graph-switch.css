@@ -1,0 +1,17 @@
+.tasks-replication-graph-switch {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	cursor: pointer;
+}
+
+.tasks-replication-graph-switch[aria-disabled="true"] {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.tasks-replication-graph-switch:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-3xs);
+}

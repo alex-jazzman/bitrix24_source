@@ -10,6 +10,9 @@ export const Option = Object.freeze({
 	AhaTaskChatPopup: 'aha_task_chat',
 	AhaTaskImportantMessagesPopup: 'aha_task_important_messages',
 	AhaTasksAiPromo: 'aha_tasks_ai_promo',
+	AhaRecurringRemindersWeb: 'aha_recurring_reminders_web',
+	AhaRegularTaskTypes: 'aha_regular_task_types',
+	AhaCheckListItemTaskPopup: 'aha_checklist_item_task',
 	AhaFilesView: 'aha_files_view',
 
 	// UserOptions

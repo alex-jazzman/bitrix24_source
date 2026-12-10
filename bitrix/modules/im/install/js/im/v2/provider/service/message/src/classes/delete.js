@@ -10,6 +10,27 @@ import { ChatType, RestMethod, EventType, ActionByRole } from 'im.v2.const';
 
 import { type ImModelChat, type ImModelMessage, type ImModelRecentItem } from 'im.v2.model';
 
+export const canDeleteMessageCompletely = (messageId: number, chatId: number): boolean => {
+	const store = Core.getStore();
+	const message: ImModelMessage = store.getters['messages/getById'](messageId);
+	const chat: ImModelChat = store.getters['chats/getByChatId'](chatId);
+	const neverCompleteDeleteChats = [ChatType.comment, ChatType.lines];
+	if (neverCompleteDeleteChats.includes(chat.type))
+	{
+		return false;
+	}
+
+	const isMyOwnMessage = message.authorId === Core.getUserId();
+	const action = isMyOwnMessage ? ActionByRole.deleteCompleteOwnMessage : ActionByRole.deleteOthersMessage;
+	const hasPermission = PermissionManager.getInstance().canPerformActionByRole(action, chat.dialogId);
+	if (hasPermission)
+	{
+		return true;
+	}
+
+	return !message.isDeleted && !message.viewedByOthers;
+};
+
 export class DeleteService
 {
 	#store: Store;
@@ -51,7 +72,7 @@ export class DeleteService
 	{
 		const message: ImModelMessage = this.#store.getters['messages/getById'](messageId);
 
-		if (this.#canDeleteCompletely(message))
+		if (canDeleteMessageCompletely(messageId, this.#chatId))
 		{
 			void this.#completeMessageDelete(message);
 
@@ -73,26 +94,6 @@ export class DeleteService
 				replyId: 0,
 			},
 		});
-	}
-
-	#canDeleteCompletely(message: ImModelMessage): boolean
-	{
-		const chat = this.#getChat();
-		const neverCompleteDeleteChats = [ChatType.comment, ChatType.lines];
-		if (neverCompleteDeleteChats.includes(chat.type))
-		{
-			return false;
-		}
-
-		const isMyOwnMessage = message.authorId === Core.getUserId();
-		const action = isMyOwnMessage ? ActionByRole.deleteCompleteOwnMessage : ActionByRole.deleteOthersMessage;
-		const hasPermission = PermissionManager.getInstance().canPerformActionByRole(action, chat.dialogId);
-		if (hasPermission)
-		{
-			return true;
-		}
-
-		return !message.viewedByOthers;
 	}
 
 	#completeMessageDelete(message: ImModelMessage): Promise

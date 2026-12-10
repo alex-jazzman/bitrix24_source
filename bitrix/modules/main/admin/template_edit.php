@@ -271,15 +271,15 @@ $tabControl->BeginNextTab();
 	</tr>
 	<tr>
 		<td><?= GetMessage("MAIN_T_EDIT_NAME")?></td>
-		<td><input type="text" name="NAME" size="40" maxlength="50" value="<?= $formTemplFields["NAME"]?>"></td>
+		<td><input type="text" name="NAME" size="40" maxlength="50" value="<?= $formTemplFields["NAME"] ?? ''?>"></td>
 	</tr>
 	<tr>
 		<td class="adm-detail-valign-top"><?= GetMessage("MAIN_T_EDIT_DESCRIPTION")?></td>
-		<td><textarea name="DESCRIPTION" cols="30" rows="3"><?= $formTemplFields["DESCRIPTION"]?></textarea></td>
+		<td><textarea name="DESCRIPTION" cols="30" rows="3"><?= $formTemplFields["DESCRIPTION"] ?? ''?></textarea></td>
 	</tr>
 	<tr>
 		<td><?= GetMessage("SITE_TEMPL_EDIT_SORT")?></td>
-		<td><input type="text" name="SORT" size="20" value="<?= $formTemplFields["SORT"]?>"></td>
+		<td><input type="text" name="SORT" size="20" value="<?= $formTemplFields["SORT"] ?? ''?>"></td>
 	</tr>
 	<tr>
 		<td><?= GetMessage("MAIN_TEMPLATE_TYPE")?></td>
@@ -305,7 +305,7 @@ $tabControl->BeginNextTab();
 					));
 			}?>
 
-			<textarea rows="28" cols="60" style="width:100%" id="bxed_CONTENT" name="CONTENT" wrap="off"><?= $formTemplFields["CONTENT"]?></textarea>
+			<textarea rows="28" cols="60" style="width:100%" id="bxed_CONTENT" name="CONTENT" wrap="off"><?= $formTemplFields["CONTENT"] ?? ''?></textarea>
 
 		</td>
 	</tr>
@@ -313,7 +313,7 @@ $tabControl->BeginNextTab();
 $tabControl->BeginNextTab();
 ?>
 	<tr>
-		<td align="center" colspan="2"><textarea rows="25" cols="60" style="width:100%" id="__STYLES" name="STYLES" wrap="off"><?= $formTemplFields["STYLES"]?></textarea></td>
+		<td align="center" colspan="2"><textarea rows="25" cols="60" style="width:100%" id="__STYLES" name="STYLES" wrap="off"><?= $formTemplFields["STYLES"] ?? ''?></textarea></td>
 	</tr>
 	<tr class="heading">
 		<td align="center" colspan="2"><?= GetMessage("STYLE_DESCRIPTIONS")?></td>

@@ -50,31 +50,46 @@ class DocumentZipExportService
 			return null;
 		}
 
-		$stagingDir = rtrim(\CTempFile::GetDirectoryName(0), '/') . '/';
+		$stagingDir = rtrim(\CTempFile::GetDirectoryName(0), '/')
+			. '/note-export-'
+			. Random::getString(16)
+			. '/'
+		;
 		\CheckDirPath($stagingDir);
 
-		// Transliterate the article name to ASCII: CZip stores entry names as CP866 without the ZIP
-		// UTF-8 flag (main zip.php:1164-1166), so a Cyrillic name is mojibake in external extractors.
-		// The package name is already transliterated for the same reason.
-		$articleName = $this->translitBaseName($title, $documentId) . '.md';
-		if (IoFile::putFileContents($stagingDir . $articleName, $content) === false)
+		try
 		{
-			return null;
+			// Transliterate the article name to ASCII: CZip stores entry names as CP866 without the ZIP
+			// UTF-8 flag (main zip.php:1164-1166), so a Cyrillic name is mojibake in external extractors.
+			// The package name is already transliterated for the same reason.
+			$articleName = $this->translitBaseName($title, $documentId) . '.md';
+			if (IoFile::putFileContents($stagingDir . $articleName, $content) === false)
+			{
+				return null;
+			}
+
+			$this->packAttachments($stagingDir, $documentId, $attachments);
+
+			$packageId = Random::getString(32);
+			$packageDir = rtrim(\CTempFile::GetDirectoryName(self::PACKAGE_TTL_HOURS, $packageId), '/') . '/';
+			\CheckDirPath($packageDir);
+
+			$packagePath = $packageDir . $this->buildDisplayName($title, $documentId);
+			if (!$this->packArchive($stagingDir, $packagePath))
+			{
+				return null;
+			}
+
+			return $packageId;
 		}
-
-		$this->packAttachments($stagingDir, $documentId, $attachments);
-
-		$packageId = Random::getString(32);
-		$packageDir = rtrim(\CTempFile::GetDirectoryName(self::PACKAGE_TTL_HOURS, $packageId), '/') . '/';
-		\CheckDirPath($packageDir);
-
-		$packagePath = $packageDir . $this->buildDisplayName($title, $documentId);
-		if (!$this->packArchive($stagingDir, $packagePath))
+		finally
 		{
-			return null;
+			$stagingDirectory = new Directory($stagingDir);
+			if ($stagingDirectory->isExists())
+			{
+				$stagingDirectory->delete();
+			}
 		}
-
-		return $packageId;
 	}
 
 	/**

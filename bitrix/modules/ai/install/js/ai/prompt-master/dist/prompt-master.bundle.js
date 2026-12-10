@@ -1648,7 +1648,6 @@ this.BX = this.BX || {};
 		methods: {
 			handlePromptTypeSelect(selectedPromptType) {
 				this.promptType = selectedPromptType;
-				// this.currentStepIndex += 1;
 			},
 			handlePromptIconSelect(selectedIcon) {
 				this.promptIcon = selectedIcon;

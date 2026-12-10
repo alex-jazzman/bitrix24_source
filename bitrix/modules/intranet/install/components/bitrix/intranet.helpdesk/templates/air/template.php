@@ -55,12 +55,31 @@ $notifyData = array_merge(\Bitrix\UI\InfoHelper::getParameters(), [
 			notifyUrl: '<?= $arResult["HELPDESK_URL"] . "/widget2/notify.php" ?>',
 			helpUrl: '<?= $arResult["HELPDESK_URL"] ?>',
 			runtimeUrl: '//helpdesk.bitrix24.ru/widget/hero/runtime.js',
-			isNewHelpdesk: '<?= \Bitrix\Main\Config\Option::get('intranet', 'isNewHelpdesk', 'N') === 'Y' ? 'Y' : 'N' ?>',
+			isNewHelpdesk: 'Y',
 		});
 
 		<?php if ($arResult['OPEN_HELPER_AFTER_PAGE_LOADING']): ?>
 			BX.ready(function() {
 				BX.Helper.show();
+			});
+		<?php endif;?>
+		<?php if (
+			$arResult['SHOULD_SHOW_NEW_HELPER_NOTIFICATION'] === 'Y'
+			&& !$arResult['OPEN_HELPER_AFTER_PAGE_LOADING']
+		): ?>
+			BX.ready(function() {
+				const helpBlock = BX('bx-help-block');
+				if (!helpBlock)
+				{
+					return;
+				}
+
+				BX.Runtime.loadExtension('intranet.helper-notification').then(({ HelperNotification }) => {
+					new HelperNotification({
+						bindElement: helpBlock,
+						userId: <?= Json::encode((int)$arResult['NEW_HELPER_NOTIFICATION_USER_ID']) ?>,
+					}).show();
+				});
 			});
 		<?php endif;?>
 		<?php

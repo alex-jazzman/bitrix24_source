@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Internal\Integration\Im;
 
+use Bitrix\Im\Model\MessageTable;
+use Bitrix\Main\Error;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
+use Bitrix\Main\Result;
+use Bitrix\Note\Internal\Configuration;
 use Bitrix\Note\Internal\Mention\MentionType;
 use Bitrix\Note\Internal\Repository\CollectionRepository;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Service\Notification\CompactedEventGroup;
 use Bitrix\Note\Internal\Service\Notification\EventAuthorResolver;
+use Bitrix\Note\Internal\Service\User\AuthorResolver;
 
 /**
  * Encapsulates every \Bitrix\Im\... call for Block 7 delivery - same
@@ -34,11 +39,30 @@ use Bitrix\Note\Internal\Service\Notification\EventAuthorResolver;
  * send can go wrong are told apart on purpose: im's own documented `false` is a refusal that makes
  * the drainer hold its cursor and resend, while a throwable out of the im call leaves the outcome
  * unknown and is counted as delivered (see send()).
+ *
+ * The access request notification (notifyAccessRequest, EVENT-01 of the access request SDD - not
+ * the push contract of the same name) travels the same send() but is not a journal delivery at
+ * all: it is one transactional confirmable message to one person, with its own tag shape and its
+ * own answer buttons. Withdrawing those messages
+ * (dropAccessRequestNotifications) belongs here for the same reason sending does: the subtag that
+ * finds them is this class's format, and a second builder of it anywhere would drift from this one
+ * silently - leaving notifications nothing can address.
  */
-final class ImNotificationGateway
+final class ImNotificationGateway implements AccessRequestNotifier
 {
 	private const TAG_PREFIX = 'NOTE';
 	private const TAG_AGGREGATE = 'AGG';
+	private const TAG_ACCESS_REQUEST = 'ACCESS_REQUEST';
+	private const TAG_ACCESS_REQUEST_RESULT = 'ACCESS_REQUEST_RESULT';
+	private const EVENT_ACCESS_REQUEST = 'access_request';
+	private const EVENT_ACCESS_REQUEST_RESULT = 'access_request_result';
+
+	private const ACCESS_REQUEST_RESULT_MESSAGE_KEYS = [
+		'granted' => 'NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST_RESULT_GRANTED',
+		'declined' => 'NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST_RESULT_DECLINED',
+		'failed' => 'NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST_RESULT_FAILED',
+		'obsolete' => 'NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST_RESULT_OBSOLETE',
+	];
 
 	/**
 	 * Explicit kind -> lang key maps, NOT built by string concat. Every key stays a
@@ -71,15 +95,18 @@ final class ImNotificationGateway
 		'access_changed' => 'NOTE_NOTIFY_MESSAGE_AGGREGATE_ACCESS_CHANGED',
 	];
 
-	/** @var array<int, string> */
-	private array $documentTitleCache = [];
+	/** @var array<int, array{title: string, collectionId: int}> one read per document, whatever of it a message needs */
+	private array $documentMetaCache = [];
 	/** @var array<int, string> */
 	private array $collectionNameCache = [];
+	/** @var array<int, string> */
+	private array $userNameCache = [];
 
 	public function __construct(
 		private readonly DocumentRepository $documentRepository = new DocumentRepository(),
 		private readonly CollectionRepository $collectionRepository = new CollectionRepository(),
 		private readonly EventAuthorResolver $eventAuthorResolver = new EventAuthorResolver(),
+		private readonly AuthorResolver $authorResolver = new AuthorResolver(),
 	) {}
 
 	/**
@@ -98,7 +125,7 @@ final class ImNotificationGateway
 
 		$documentId = $group->getEntityId();
 		$kind = $group->getKind();
-		$title = $this->resolveDocumentTitle($documentId);
+		$title = $this->documentMeta($documentId)['title'];
 		$link = MentionType::Document->urlFor($documentId);
 
 		$tag = self::buildTag($group->getScope(), $kind, $documentId);
@@ -164,6 +191,145 @@ final class ImNotificationGateway
 	}
 
 	/**
+	 * Confirmable notification of one access request to ONE recipient (EVENT-01 of the access request
+	 * SDD). The recipient list is walked by the background delivery, which alone knows about batches,
+	 * its cursor and its watchdog: here one call is one message. The generation the message belongs
+	 * to arrives as
+	 * $requestId - the request row is never re-read to look it up, so a message can never carry a
+	 * generation other than the one its caller decided to send.
+	 *
+	 * The article title and the knowledge base name are spelled out on purpose: every recipient
+	 * holds at least moderate on the collection, so both are already theirs to see.
+	 *
+	 * With the access request scenario off nothing is sent and the delivery is told to move on, like on
+	 * a portal without im: whatever path reached this call, the moderators hear nothing.
+	 *
+	 * @return bool see notify()
+	 */
+	public function notifyAccessRequest(int $recipientId, int $documentId, int $requesterId, string $requestId): bool
+	{
+		if (!Configuration::isAccessRequestEnabled() || !Loader::includeModule('im'))
+		{
+			return true;
+		}
+
+		$subTag = self::buildAccessRequestSubTag($documentId, $requesterId, $requestId);
+		$meta = $this->documentMeta($documentId);
+		$title = $meta['title'];
+		$collectionName = $this->resolveCollectionName($meta['collectionId']);
+		$requesterName = $this->resolveUserName($requesterId);
+		$link = MentionType::Document->urlFor($documentId);
+
+		return self::send([
+			'TO_USER_ID' => $recipientId,
+			'FROM_USER_ID' => $requesterId,
+			'NOTIFY_TYPE' => IM_NOTIFY_CONFIRM,
+			'NOTIFY_MODULE' => 'note',
+			'NOTIFY_EVENT' => self::EVENT_ACCESS_REQUEST,
+			// Personal, and it has to be: for a confirm notification im looks the previous ones up by
+			// tag alone, across chats (Notify::deleteOldNotifyByTag), so a tag shared by the recipients
+			// would leave the notification with whoever was written last.
+			'NOTIFY_TAG' => $subTag . '|' . $recipientId,
+			// Shared by every recipient of the request - the answer withdraws the rest by it.
+			'NOTIFY_SUB_TAG' => $subTag,
+			'NOTIFY_LINK' => $link,
+			'NOTIFY_BUTTONS' => self::accessRequestButtons(),
+			// In-app message links the title; the OUT (mail/push) variant stays plain (see notify()).
+			'NOTIFY_MESSAGE' => self::accessRequestMessage($requesterName, $title, $collectionName, $link),
+			'NOTIFY_MESSAGE_OUT' => self::accessRequestMessage($requesterName, $title, $collectionName),
+		]);
+	}
+
+	/**
+	 * Withdraws every notification of one request generation, wherever it landed: the generation's
+	 * NOTIFY_SUB_TAG is what the recipients' copies share. A different REQUEST_ID is a different
+	 * subtag, so a newer request of the same pair is never touched.
+	 *
+	 * What DeleteBySubTag answers is deliberately ignored: it is false both when nothing matched -
+	 * the state this call works towards, and the normal answer on a repeat - and when the subtag is
+	 * empty, which cannot happen here. Real trouble arrives as a throwable and is left to the caller:
+	 * the removal is idempotent, so the durable cleanup task simply runs it again.
+	 *
+	 * @return Result failed when im could not be asked at all. Unlike a send, where a portal without im
+	 *              means no message was ever written and there is nothing to withdraw, a removal that
+	 *              could not be asked leaves the obligation standing - LIFECYCLE-01 keeps the cleanup
+	 *              task and retries once the service is back.
+	 */
+	public function dropAccessRequestNotifications(int $documentId, int $requesterId, string $requestId): Result
+	{
+		$result = new Result();
+		if (!Loader::includeModule('im'))
+		{
+			return $result->addError(new Error('The im module is unavailable.'));
+		}
+
+		try
+		{
+			\CIMNotify::DeleteBySubTag(self::buildAccessRequestSubTag($documentId, $requesterId, $requestId));
+		}
+		catch (\Throwable $e)
+		{
+			if (MessageTable::query()
+				->setSelect(['ID'])
+				->where('NOTIFY_SUB_TAG', self::buildAccessRequestSubTag($documentId, $requesterId, $requestId))
+				->setLimit(1)
+				->fetch() === false
+			)
+			{
+				return $result;
+			}
+
+			return $result->addError(new Error($e->getMessage()));
+		}
+
+		return $result;
+	}
+
+	public function notifyRequester(
+		int $requesterId,
+		int $documentId,
+		string $requestId,
+		string $outcome,
+	): Result
+	{
+		$result = new Result();
+		if (!isset(self::ACCESS_REQUEST_RESULT_MESSAGE_KEYS[$outcome]))
+		{
+			return $result->addError(new Error('Unknown access request result.'));
+		}
+		// With the scenario off every close is silent: the requester is not told how it ended.
+		if (!Configuration::isAccessRequestEnabled())
+		{
+			return $result;
+		}
+		if (!Loader::includeModule('im'))
+		{
+			return $result->addError(new Error('The im module is unavailable.'));
+		}
+
+		$link = $outcome === 'granted' ? MentionType::Document->urlFor($documentId) : null;
+		$title = $outcome === 'granted' ? $this->documentMeta($documentId)['title'] : '';
+		$tag = implode('|', [self::TAG_PREFIX, self::TAG_ACCESS_REQUEST_RESULT, $documentId, $requesterId, $requestId]);
+		$delivered = self::send([
+			'TO_USER_ID' => $requesterId,
+			'FROM_USER_ID' => 0,
+			'NOTIFY_TYPE' => IM_NOTIFY_SYSTEM,
+			'NOTIFY_MODULE' => 'note',
+			'NOTIFY_EVENT' => self::EVENT_ACCESS_REQUEST_RESULT,
+			'NOTIFY_TAG' => $tag,
+			'NOTIFY_SUB_TAG' => $tag,
+			'NOTIFY_LINK' => $link ?? '',
+			'NOTIFY_MESSAGE' => self::accessRequestResultMessage($outcome, $title, $link),
+			'NOTIFY_MESSAGE_OUT' => self::accessRequestResultMessage($outcome, $title),
+		]);
+
+		return $delivered
+			? $result
+			: $result->addError(new Error('The im module refused the notification.'))
+		;
+	}
+
+	/**
 	 * Hands one prepared payload to im and answers whether the drain cursor may pass the group.
 	 *
 	 * The two ways this can go wrong are not symmetric. `false` is im's own documented refusal,
@@ -226,15 +392,25 @@ final class ImNotificationGateway
 		return $latest;
 	}
 
-	private function resolveDocumentTitle(int $documentId): string
+	/**
+	 * Title and knowledge base of one document, read once per gateway instance: an access request
+	 * needs both, and two helpers asking for one field each read the same row twice.
+	 *
+	 * @return array{title: string, collectionId: int} zeroes and an empty title for a document that
+	 *         no longer resolves - a message about it is built and refused by im, not by this.
+	 */
+	private function documentMeta(int $documentId): array
 	{
-		if (!isset($this->documentTitleCache[$documentId]))
+		if (!isset($this->documentMetaCache[$documentId]))
 		{
-			$document = $this->documentRepository->getMetaById($documentId, ['ID', 'TITLE']);
-			$this->documentTitleCache[$documentId] = $document !== null ? (string)$document->getTitle() : '';
+			$document = $this->documentRepository->getMetaById($documentId, ['ID', 'TITLE', 'COLLECTION_ID']);
+			$this->documentMetaCache[$documentId] = [
+				'title' => $document !== null ? (string)$document->getTitle() : '',
+				'collectionId' => $document !== null ? (int)$document->getCollectionId() : 0,
+			];
 		}
 
-		return $this->documentTitleCache[$documentId];
+		return $this->documentMetaCache[$documentId];
 	}
 
 	private function resolveCollectionName(int $collectionId): string
@@ -246,6 +422,22 @@ final class ImNotificationGateway
 		}
 
 		return $this->collectionNameCache[$collectionId];
+	}
+
+	/**
+	 * The requester's name, formatted the way the module formats a name everywhere else
+	 * (AuthorResolver) and cached per gateway instance: one request is one requester and many
+	 * recipients, so the batch that walks them reads the name once.
+	 */
+	private function resolveUserName(int $userId): string
+	{
+		if (!isset($this->userNameCache[$userId]))
+		{
+			$meta = $this->authorResolver->resolve([$userId])[$userId] ?? null;
+			$this->userNameCache[$userId] = $meta !== null ? (string)$meta['name'] : '';
+		}
+
+		return $this->userNameCache[$userId];
 	}
 
 	/**
@@ -265,6 +457,21 @@ final class ImNotificationGateway
 	private static function buildAggregateTag(string $kind, int $collectionId): string
 	{
 		return implode('|', [self::TAG_PREFIX, self::TAG_AGGREGATE, $kind, $collectionId]);
+	}
+
+	/**
+	 * Access request tag base: NOTE|ACCESS_REQUEST|{documentId}|{requesterId}|{requestId}
+	 * (EVENT-01 of the access request SDD). It ships as NOTIFY_SUB_TAG, one per request generation;
+	 * the personal NOTIFY_TAG is this plus the recipient. The answer side reads it back with
+	 * explode('|'), so no segment may carry the separator - REQUEST_ID is hex.
+	 *
+	 * Public because the format has exactly one holder: whoever sends, withdraws or looks these
+	 * messages up asks here. Two builders of it would agree right up to the day one of them changed,
+	 * and the loser of that divergence is a moderator left with a notification nobody can withdraw.
+	 */
+	public static function buildAccessRequestSubTag(int $documentId, int $requesterId, string $requestId): string
+	{
+		return implode('|', [self::TAG_PREFIX, self::TAG_ACCESS_REQUEST, $documentId, $requesterId, $requestId]);
 	}
 
 	/**
@@ -302,6 +509,73 @@ final class ImNotificationGateway
 				$languageId,
 			);
 		};
+	}
+
+	/**
+	 * Unlike the journal texts, this one does interpolate the actor's name: a request also travels
+	 * by mail and push, where im renders no author face at all, and a request with no visible asker
+	 * cannot be answered.
+	 */
+	private static function accessRequestMessage(
+		string $requesterName,
+		string $title,
+		string $collectionName,
+		?string $link = null,
+	): \Closure
+	{
+		return static function (?string $languageId = null) use ($requesterName, $title, $collectionName, $link): string {
+			$untitled = static fn(string $value): string => $value !== ''
+				? $value
+				: (string)Loc::getMessage('NOTE_NOTIFY_UNTITLED', null, $languageId)
+			;
+
+			return (string)Loc::getMessage(
+				'NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST',
+				[
+					'#USER#' => self::neutralizeBbCode($requesterName),
+					'#TITLE#' => self::linkToken($untitled($title), $link),
+					'#COLLECTION#' => self::neutralizeBbCode($untitled($collectionName)),
+				],
+				$languageId,
+			);
+		};
+	}
+
+	private static function accessRequestResultMessage(string $outcome, string $title, ?string $link = null): \Closure
+	{
+		return static function (?string $languageId = null) use ($outcome, $title, $link): string {
+			$replace = [];
+			if ($outcome === 'granted')
+			{
+				$display = $title !== '' ? $title : (string)Loc::getMessage('NOTE_NOTIFY_UNTITLED', null, $languageId);
+				$replace['#TITLE#'] = self::linkToken($display, $link);
+			}
+
+			return (string)Loc::getMessage(self::ACCESS_REQUEST_RESULT_MESSAGE_KEYS[$outcome], $replace, $languageId);
+		};
+	}
+
+	/**
+	 * Spelled out because im substitutes its own "accept/cancel" captions for a confirm
+	 * notification that arrives without buttons. Titles stay closures: im resolves them against the
+	 * recipient's language exactly like the message itself (CIMNotify::Add).
+	 */
+	private static function accessRequestButtons(): array
+	{
+		return [
+			[
+				'TITLE' => static fn(?string $languageId = null): string
+					=> (string)Loc::getMessage('NOTE_NOTIFY_ACCESS_REQUEST_BUTTON_GRANT', null, $languageId),
+				'VALUE' => 'Y',
+				'TYPE' => 'accept',
+			],
+			[
+				'TITLE' => static fn(?string $languageId = null): string
+					=> (string)Loc::getMessage('NOTE_NOTIFY_ACCESS_REQUEST_BUTTON_DECLINE', null, $languageId),
+				'VALUE' => 'N',
+				'TYPE' => 'cancel',
+			],
+		];
 	}
 
 	/**

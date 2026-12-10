@@ -99,6 +99,7 @@
 			this.copilot = new Copilot({
 				moduleId: 'landing',
 				contextId: 'settings',
+				contextParameters: { siteId: this.input.closest('form')?.dataset.copilotSiteId },
 				category: 'landing_setting',
 			});
 			this.copilot.subscribe('finish-init', this.copilotFinishInitHandler.bind(this));
@@ -320,6 +321,7 @@
 			this.copilot = new Copilot({
 				moduleId: 'landing',
 				contextId: 'settings',
+				contextParameters: { siteId: this.field.closest('form')?.dataset.copilotSiteId },
 				category: 'landing_setting',
 			});
 			this.copilot.subscribe('finish-init', this.copilotFinishInitHandler.bind(this));

@@ -18,6 +18,6 @@ $MESS["TASKS_TT_NOT_FOUND_OR_NOT_ACCESSIBLE"] = "The task was not found, or acce
 $MESS["TASKS_TT_NOT_FOUND_OR_NOT_ACCESSIBLE_COPY"] = "Task to be copied was not found or access was denied.";
 $MESS["TASKS_TT_SAVE_AS_TEMPLATE_ERROR_MESSAGE_PREFIX"] = "Template was not created";
 $MESS["TASKS_TT_SOCIALNETWORK_MODULE_NOT_INSTALLED"] = "The Social Network module is not installed.";
-$MESS["TASKS_TT_STAGE_MOVE_FAILED"] = "Could not move task to final stage.";
+$MESS["TASKS_TT_STAGE_MOVE_FAILED"] = "Could not move task.";
 $MESS["TASKS_TT_STAGE_ROLLBACK_FAILED"] = "Could not move task to previous stage.";
 $MESS["TASKS_TT_TASKS_MODULE_NOT_INSTALLED"] = "The Tasks module is not installed.";

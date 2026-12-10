@@ -17,7 +17,7 @@ export default function decodeAttributeValue(value: unknown): unknown
 			result = decodedValue;
 		}
 
-		if (result === decodedValue && /^[\d.]+[.]?\d+$/.test(result as string))
+		if (result === decodedValue && /^[\d.]+\.?\d+$/.test(result as string))
 		{
 			return Number(result);
 		}

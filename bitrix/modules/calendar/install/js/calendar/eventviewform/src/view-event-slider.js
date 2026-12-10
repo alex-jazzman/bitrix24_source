@@ -1,8 +1,10 @@
 "use strict";
 
+import 'ui.buttons';
+import './view-event-slider.css';
 import { Util } from 'calendar.util';
 import { Entry } from 'calendar.entry';
-import { Runtime, Event } from 'main.core';
+import { Runtime, Event, Loc, Text } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { UserAvatar	} from './user-avatar';
 
@@ -56,6 +58,15 @@ export const ViewEventSlider = {
 			entry: new Entry({data: this.params.entry, userIndex: this.params.userIndex}),
 			isInvited: false,
 
+			guestLinkAvailable: Boolean(this.params.guestLinkAvailable),
+			guestLinkUrl: this.params.guestLinkUrl ?? null,
+			guestLinkLoading: false,
+			// Two independent generations: the pull-driven reload and the explicit link request
+			// race each other, and a shared counter would let whichever started last discard the
+			// other's answer (see handleGetGuestLink and the reload below).
+			guestLinkReloadId: 0,
+			guestLinkActionId: 0,
+
 			updateParamsDebounce: Runtime.debounce(this.updateParams, 500, this),
 			hasPulls: false,
 			backgroundPullEvent: null,
@@ -95,6 +106,8 @@ export const ViewEventSlider = {
 	},
 	beforeUnmount()
 	{
+		this.guestLinkActionId += 1;
+
 		if (this.params.eventExists)
 		{
 			EventEmitter.unsubscribe('onPullEvent-calendar', this.handlePullEvent);
@@ -292,6 +305,13 @@ export const ViewEventSlider = {
 				this.accessibility = pullData.ACCESSIBILITY;
 			}
 
+			// The guest link is written both here and by the explicit link request, so this reload
+			// is tagged with a monotonic id and applies the link only while it stays the latest one.
+			this.guestLinkReloadId += 1;
+			const guestLinkReloadId = this.guestLinkReloadId;
+			const guestLinkActionId = this.guestLinkActionId;
+			const guestLinkActionInProgress = this.guestLinkLoading;
+
 			BX.ajax.runAction('calendar.api.calendareventviewform.getCalendarViewSliderParams', {
 				data: {
 					entryId: this.eventId,
@@ -329,6 +349,18 @@ export const ViewEventSlider = {
 				this.canAttendeeEditCalendar = newData.canAttendeeEditCalendar;
 				this.canDeleteEvent = newData.canDeleteEvent;
 				this.showComments = newData.showComments;
+				if (guestLinkReloadId === this.guestLinkReloadId)
+				{
+					this.guestLinkAvailable = Boolean(newData.guestLinkAvailable);
+					const reloadedUrl = newData.guestLinkUrl ?? null;
+					const overlapsGuestLinkAction = guestLinkActionInProgress
+						|| guestLinkActionId !== this.guestLinkActionId
+					;
+					if (reloadedUrl !== null || !overlapsGuestLinkAction)
+					{
+						this.guestLinkUrl = reloadedUrl;
+					}
+				}
 				this.filesView = this.getComponentHTML(newData.filesView);
 				if (this.filesView)
 				{
@@ -344,6 +376,86 @@ export const ViewEventSlider = {
 				this.updateUserList();
 				this.reloadPlanner();
 			});
+		},
+		handleGetGuestLink()
+		{
+			if (this.guestLinkLoading)
+			{
+				return;
+			}
+
+			this.guestLinkLoading = true;
+			this.guestLinkActionId += 1;
+			const guestLinkActionId = this.guestLinkActionId;
+
+			BX.ajax.runAction('calendar.api.calendarajax.getEventGuestLink', {
+				data: {
+					entryId: this.eventId,
+				},
+			}).then(
+				(response) => {
+					// Only a newer click of the same button may supersede this answer - a reload
+					// that started in between no longer counts.
+					if (guestLinkActionId === this.guestLinkActionId)
+					{
+						this.guestLinkLoading = false;
+						this.guestLinkUrl = response.data.url;
+						this.$nextTick(() => this.$refs.guestLinkCopyButton?.focus());
+					}
+				},
+				(response) => {
+					if (guestLinkActionId !== this.guestLinkActionId)
+					{
+						return;
+					}
+
+					this.guestLinkLoading = false;
+					const errorMessage = response.errors && response.errors.length > 0
+						? response.errors[0].message
+						: Loc.getMessage('EC_GUEST_LINK_ERROR_UNKNOWN');
+					// ui.dialogs.messagebox is intentionally not a hard dependency:
+					// the alert is needed in the error branch only, so the dialog
+					// is loaded on demand instead of on every card render.
+					Runtime.loadExtension('ui.dialogs.messagebox')
+						.then(({ MessageBox }) => {
+							if (guestLinkActionId === this.guestLinkActionId)
+							{
+								MessageBox.alert(errorMessage);
+							}
+						})
+						.catch(() => {});
+				},
+			);
+		},
+		handleCopyGuestLink()
+		{
+			if (!this.guestLinkUrl || !BX.clipboard.copy(this.guestLinkUrl))
+			{
+				return;
+			}
+
+			const popup = new BX.PopupWindow(
+				`calendar_guest_link_copy_${Text.getRandom().toLowerCase()}`,
+				this.$refs.guestLinkCopyButton,
+				{
+					content: Loc.getMessage('EC_GUEST_LINK_COPIED'),
+					darkMode: true,
+					autoHide: true,
+					zIndex: 1000,
+					angle: true,
+					offsetLeft: 20,
+					cachable: false,
+				},
+			);
+			popup.show();
+			setTimeout(() => popup.close(), 1500);
+
+			// ui.a11y is intentionally not a hard dependency: the announcer is
+			// loaded only when the link actually gets copied (the visual popup
+			// above does not depend on it).
+			Runtime.loadExtension('ui.a11y')
+				.then(({ LiveAnnouncer }) => LiveAnnouncer.announce(Loc.getMessage('EC_GUEST_LINK_COPIED')))
+				.catch(() => {});
 		},
 		handleCopilotMenuShow()
 		{
@@ -542,6 +654,43 @@ export const ViewEventSlider = {
 						<div class="calendar-slider-sidebar-row calendar-slider-sidebar-border-bottom" v-if="isRrule">
 							<div class="calendar-slider-sidebar-string-name">{{$Bitrix.Loc.getMessage('EC_T_REPEAT')}}:</div>
 							<div class="calendar-slider-sidebar-string-value calendar-slider-sidebar-rrule-desc">{{rruleDescription}}</div>
+						</div>
+						<div class="calendar-slider-sidebar-row calendar-slider-sidebar-border-bottom" v-if="guestLinkAvailable" data-testid="calendar-event-guest-link-block">
+							<div class="calendar-slider-sidebar-string-name calendar-slider-sidebar-guest-link-name">{{$Bitrix.Loc.getMessage('EC_GUEST_LINK_TITLE')}}:</div>
+							<div class="calendar-slider-sidebar-string-value calendar-slider-sidebar-guest-link-value">
+								<template v-if="guestLinkUrl !== null">
+									<a
+										class="calendar-slider-sidebar-guest-link-url"
+										:href="guestLinkUrl"
+										target="_blank"
+										rel="noopener"
+										:title="guestLinkUrl"
+										data-testid="calendar-event-guest-link-url"
+									>{{guestLinkUrl}}</a>
+									<button
+										type="button"
+										ref="guestLinkCopyButton"
+										class="ui-btn ui-btn-xs ui-btn-light-border calendar-slider-sidebar-guest-link-btn"
+										data-testid="calendar-event-guest-link-copy-btn"
+										@click="handleCopyGuestLink"
+									>
+										{{$Bitrix.Loc.getMessage('EC_GUEST_LINK_COPY')}}
+									</button>
+								</template>
+								<template v-else>
+									<button
+										type="button"
+										class="ui-btn ui-btn-xs ui-btn-light-border calendar-slider-sidebar-guest-link-btn"
+										:class="{ 'ui-btn-wait': guestLinkLoading }"
+										:disabled="guestLinkLoading"
+										:aria-busy="guestLinkLoading ? 'true' : 'false'"
+										data-testid="calendar-event-guest-link-get-btn"
+										@click="handleGetGuestLink"
+									>
+										{{$Bitrix.Loc.getMessage('EC_GUEST_LINK_GET')}}
+									</button>
+								</template>
+							</div>
 						</div>
 					</div>
 					<div class="calendar-slider-sidebar-copy" style="display: none;">

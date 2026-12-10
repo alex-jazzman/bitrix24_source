@@ -12,6 +12,7 @@ jn.define('layout/ui/fields/string', (require, exports, module) => {
 	const { Type } = require('type');
 	const { PropTypes } = require('utils/validation');
 	const { CollapsibleText } = require('layout/ui/collapsible-text');
+	const { Typography } = require('tokens');
 
 	const ReadOnlyElementType = {
 		BB_CODE_TEXT: 'BBCodeText',
@@ -179,7 +180,9 @@ jn.define('layout/ui/fields/string', (require, exports, module) => {
 				},
 				title: {
 					...styles.title,
-					fontSize: isFocusedEmptyEditable ? 16 : 10,
+					fontSize: isFocusedEmptyEditable
+						? Typography.text3.getValue().fontSize
+						: Typography.text7.getValue().fontSize,
 					marginBottom: isFocusedEmptyEditable ? 0 : 2,
 				},
 				container: {

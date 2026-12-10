@@ -1,0 +1,39 @@
+.bizproc-ai-agents-load-graph {
+	--bizproc-ai-agents-load-graph-fill-from: #1BCE7B;
+	--bizproc-ai-agents-load-graph-fill-to: #34D5CA;
+	--bizproc-ai-agents-load-graph-fill-highlight: #63F2CD;
+	--bizproc-ai-agents-load-graph-average: #0F9F5E;
+	--bizproc-ai-agents-load-graph-band: rgba(52, 213, 202, .12);
+	--bizproc-ai-agents-load-graph-band-edge: rgba(52, 213, 202, .45);
+
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	pointer-events: none;
+	contain: strict;
+}
+
+.bizproc-ai-agents-load-graph__canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.bizproc-ai-agents-load-graph__description {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+.--load-graph-live > .ai-agents-header-graph-stub,
+.--load-graph-live > .ai-agents-header-graph-stub-black-and-white,
+.--load-graph-live > .with-blur {
+	display: none;
+}

@@ -88,6 +88,26 @@ jn.define('settings-v2/structure/helpers/cache-item-create-helper', (require, ex
 	}
 
 	/**
+	 * @param {SettingDeviceStorageBar} props
+	 * @return {SettingDeviceStorageBar}
+	 */
+	function createDeviceStorageBar(props)
+	{
+		const {
+			id,
+			prefilter,
+		} = props;
+
+		assertDefined(['id'], props, 'DeviceStorageBar');
+
+		return {
+			id,
+			prefilter,
+			type: SettingItemType.DEVICE_STORAGE_BAR,
+		};
+	}
+
+	/**
 	 * @param {SettingCacheInfoButton} props
 	 * @returns {SettingCacheInfoButton}
 	 */
@@ -113,6 +133,7 @@ jn.define('settings-v2/structure/helpers/cache-item-create-helper', (require, ex
 		createCacheInfo,
 		createCacheIntervalSelector,
 		createCacheBanner,
+		createDeviceStorageBar,
 		createCacheInfoButton,
 	};
 });

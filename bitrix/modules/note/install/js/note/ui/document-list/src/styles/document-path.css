@@ -1,0 +1,73 @@
+/* The path is a service line — "where this is from". One line, cut with an ellipsis; it must not
+   compete with the title of the card for weight. */
+.note-document-path {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	overflow: hidden;
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.note-document-path__segment {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	max-width: 180px;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ui-color-base-4);
+	font: inherit;
+	cursor: pointer;
+	transition: color 0.12s ease;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.note-document-path__segment:hover {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.note-document-path__segment:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: 2px;
+}
+
+.note-document-path__label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
+}
+
+/* Icon the size of the line's font: at 14px it outweighed the label and the whole row looked
+   bigger than it is. */
+.note-document-path__icon {
+	flex: 0 0 auto;
+	display: inline-flex;
+}
+
+.note-document-path__base-icon {
+	flex: 0 0 auto;
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	background-color: currentColor;
+	-webkit-mask: url(/bitrix/js/note/ui/assets/images/collection.svg) center / 12px 12px no-repeat;
+	        mask: url(/bitrix/js/note/ui/assets/images/collection.svg) center / 12px 12px no-repeat;
+}
+
+.note-document-path__separator {
+	flex: 0 0 auto;
+	padding: 0 2px;
+	color: var(--ui-color-base-5);
+}
+
+.note-document-path__ellipsis {
+	flex: 0 0 auto;
+	color: var(--ui-color-base-3);
+	cursor: default;
+}

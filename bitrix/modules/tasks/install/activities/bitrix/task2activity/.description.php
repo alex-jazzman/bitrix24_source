@@ -61,6 +61,7 @@ if (
 {
 	$arActivityDescription->setNodeActionSettings([
 		'HANDLES_DOCUMENT' => false,
+		'CREATES_DOCUMENT' => true,
 		'ACTION_GROUP' => ActionGroup::CREATE->value,
 		'ACTION_AREA' => ActionArea::TASKS->value,
 		'ACTION_OBJECTS' => [

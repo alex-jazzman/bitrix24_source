@@ -181,9 +181,13 @@ jn.define('im/messenger/provider/services/chat/service', (require, exports, modu
 			return this.loadService.loadCommentChatWithMessages(dialogId);
 		}
 
-		loadCommentChatWithMessagesByPostId(postId)
+		/**
+		 * @param {number} postId
+		 * @param {PerfPoint} [perfPoint] of the gesture that asked for the thread
+		 */
+		loadCommentChatWithMessagesByPostId(postId, perfPoint = null)
 		{
-			return this.loadService.loadCommentChatWithMessagesByPostId(postId);
+			return this.loadService.loadCommentChatWithMessagesByPostId(postId, perfPoint);
 		}
 
 		getByDialogId(dialogId)
@@ -194,6 +198,14 @@ jn.define('im/messenger/provider/services/chat/service', (require, exports, modu
 		readMessage(chatId, messageId)
 		{
 			this.readService.readMessage(chatId, messageId);
+		}
+
+		/**
+		 * @param {number} chatId
+		 */
+		resumeReading(chatId)
+		{
+			this.readService.resumeReading(chatId);
 		}
 
 		muteChat(dialogId)
@@ -285,24 +297,58 @@ jn.define('im/messenger/provider/services/chat/service', (require, exports, modu
 			return this.userService.deleteChat(dialogId);
 		}
 
-		subscribeToComments(dialogId)
+		/**
+		 * @param {DialogId} dialogId
+		 * @return {Promise<void>}
+		 */
+		clearChatHistoryForAll(dialogId)
 		{
-			return this.commentsService.subscribe(dialogId);
+			return this.userService.clearHistoryForAll(dialogId);
 		}
 
-		subscribeToCommentsByPostId(postId)
+		/**
+		 * @param {DialogId} dialogId
+		 * @return {Promise<void>}
+		 */
+		clearChatHistoryForSelf(dialogId)
 		{
-			return this.commentsService.subscribeByPostId(postId);
+			return this.userService.clearHistoryForSelf(dialogId);
 		}
 
-		unsubscribeFromComments(dialogId)
+		/**
+		 * @param {DialogId} dialogId
+		 * @param {?string} [source] - a CommentSubscriptionSource value, the surface of the gesture
+		 */
+		subscribeToComments(dialogId, source = null)
 		{
-			return this.commentsService.unsubscribe(dialogId);
+			return this.commentsService.subscribe(dialogId, source);
 		}
 
-		unsubscribeFromCommentsByPostId(postId)
+		/**
+		 * @param {MessageId} postId
+		 * @param {?string} [source] - a CommentSubscriptionSource value, the surface of the gesture
+		 */
+		subscribeToCommentsByPostId(postId, source = null)
 		{
-			return this.commentsService.unsubscribeByPostId(postId);
+			return this.commentsService.subscribeByPostId(postId, source);
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 * @param {?string} [source] - a CommentSubscriptionSource value, the surface of the gesture
+		 */
+		unsubscribeFromComments(dialogId, source = null)
+		{
+			return this.commentsService.unsubscribe(dialogId, source);
+		}
+
+		/**
+		 * @param {MessageId} postId
+		 * @param {?string} [source] - a CommentSubscriptionSource value, the surface of the gesture
+		 */
+		unsubscribeFromCommentsByPostId(postId, source = null)
+		{
+			return this.commentsService.unsubscribeByPostId(postId, source);
 		}
 
 		readChannelComments(dialogId)

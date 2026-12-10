@@ -726,7 +726,7 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base/src/view', (requir
 							// with a guaranteed tall slider so the header hides without clipping.
 							this.syncOverflowWithSelectedTab();
 							this.collapseHeaderWithTallSlider();
-							this.notifyTabSelectionChanged(previousTabId, tab);
+							this.notifyTabSelectionChanged(previousTabId, tab, true);
 						}
 						else
 						{
@@ -755,15 +755,17 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base/src/view', (requir
 		 * @protected
 		 * @param {string} [previousTabId]
 		 * @param {SidebarTabDescriptor} tab
+		 * @param {boolean} [selectedByUser=false] true for a tap on the title of the tab; a swipe
+		 *        walks through the tabs on its way and names none of them a choice
 		 */
-		notifyTabSelectionChanged(previousTabId, tab)
+		notifyTabSelectionChanged(previousTabId, tab, selectedByUser = false)
 		{
 			if (previousTabId && previousTabId !== tab.id)
 			{
 				this.listViewMap?.[previousTabId]?.onDeselectedTab?.({ tabId: previousTabId });
 			}
 
-			this.listViewMap?.[tab.id]?.onSelectedTab?.({ tab });
+			this.listViewMap?.[tab.id]?.onSelectedTab?.({ tab, selectedByUser });
 		}
 
 		renderTabSlider()

@@ -65,3 +65,6 @@ $MESS['TASKS_GET_INFO_SELECT_FIELD_CLOSED_DATE'] = 'Дата завершени�
 $MESS['TASKS_GET_INFO_SELECT_FIELD_CREATED_DATE'] = 'Дата создания';
 $MESS['TASKS_GET_INFO_SELECT_FIELD_ID'] = 'Идентификатор';
 $MESS['TASKS_GET_INFO_SELECT_FIELD_STATUS_CHANGED_DATE'] = 'Дата изменения статуса';
+
+$MESS['TASKS_GET_INFO_FIELD_TASK_TOTAL_LIMIT'] = 'Максимальное количество задач в полном отборе';
+$MESS['TASKS_GET_INFO_FIELD_TASK_TOTAL_LIMIT_NAME'] = 'Максимальное количество задач в полном отборе';

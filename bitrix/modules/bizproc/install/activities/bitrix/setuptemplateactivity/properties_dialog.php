@@ -14,6 +14,7 @@ Bitrix\Main\UI\Extension::load([
 	'bizproc.setup-template-activity',
 	'bizproc.setup-template',
 ]);
+Main\Page\Asset::getInstance()->addJs('/bitrix/activities/bitrix/setuptemplateactivity/renderer.js');
 
 /** @var PropertiesDialog $dialog */
 /** @var ConstantConfiguration[] $constantConfigurationList */

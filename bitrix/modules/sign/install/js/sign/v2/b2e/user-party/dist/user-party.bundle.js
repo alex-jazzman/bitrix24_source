@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Sign = this.BX.Sign || {};
 this.BX.Sign.V2 = this.BX.Sign.V2 || {};
-(function (exports, main_core, sign_v2_helper, ui_entitySelector, sign_v2_b2e_userPartyCounters, sign_v2_b2e_userPartyPopup, sign_v2_api, sign_featureStorage, sign_type, sign_v2_b2e_userPartyRefused) {
+(function (exports, main_core, sign_featureStorage, sign_type, sign_v2_api, sign_v2_b2e_handOutRecipients, sign_v2_b2e_userPartyCounters, sign_v2_b2e_userPartyPopup, sign_v2_b2e_userPartyRefused, sign_v2_helper, ui_entitySelector) {
 	'use strict';
 
 	const Mode = Object.freeze({
@@ -21,12 +21,12 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 	class UserParty {
 		#api;
 		#ui = {
-			container: HTMLDivElement = null,
-			itemContainer: HTMLDivElement = null,
-			header: HTMLSpanElement = null,
-			description: HTMLParagraphElement = null,
-			userPartyCounterContainer: HTMLDivElement = null,
-			showMoreSignersContainer: HTMLDivElement = null
+			container: null,
+			itemContainer: null,
+			header: null,
+			description: null,
+			userPartyCounterContainer: null,
+			showMoreSignersContainer: null
 		};
 		#items = new Map();
 		#preselectedUserData = [];
@@ -40,10 +40,24 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		#counterDelayTimeout = null;
 		#role = sign_type.MemberRole.signer;
 		#userPartyRefused;
-		constructor(options) {
-			this.#api = new sign_v2_api.Api();
+		#handOutRecipients = null;
+		#handOutContext = {};
+		#recipientPreview = null;
+		#recipientPending = false;
+		#recipientError = null;
+		#handOutEnabled = false;
+		#disposed = false;
+		#counterGeneration = 0;
+		#refusedChangeHandler = null;
+		#handOutChangeHandler = null;
+		#handOutPreviewHandler = null;
+		#dependencies;
+		constructor(options, dependencies = {}) {
+			this.#dependencies = dependencies;
+			this.#api = dependencies.createApi?.() ?? new sign_v2_api.Api();
 			this.#viewMode = options.mode;
 			this.#role = options.role ?? sign_type.MemberRole.signer;
+			this.#handOutEnabled = options.handOutEnabled === true && this.#viewMode === Mode.edit;
 			this.#init(options);
 		}
 		#init(options) {
@@ -53,15 +67,28 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			}
 			const {
 				b2eSignersLimitCount,
+				preselectedSigners,
 				region
 			} = options;
-			this.#userPartyCounters = new sign_v2_b2e_userPartyCounters.UserPartyCounters({
+			const counterOptions = {
 				userCountersLimit: b2eSignersLimitCount
-			});
-			this.#userPartyRefused = new sign_v2_b2e_userPartyRefused.UserPartyRefused();
-			this.#userPartyRefused.subscribe('onChange', event => {
+			};
+			this.#userPartyCounters = this.#dependencies.createUserPartyCounters?.(counterOptions) ?? new sign_v2_b2e_userPartyCounters.UserPartyCounters(counterOptions);
+			if (this.#handOutEnabled) {
+				this.#updateLocalCounter(0);
+			}
+			this.#userPartyRefused = this.#dependencies.createUserPartyRefused?.() ?? new sign_v2_b2e_userPartyRefused.UserPartyRefused();
+			this.#refusedChangeHandler = () => {
 				this.#updateEditModeCounter();
-			});
+			};
+			this.#userPartyRefused.subscribe('onChange', this.#refusedChangeHandler);
+			if (this.#handOutEnabled) {
+				this.#handOutRecipients = this.#dependencies.createHandOutRecipients?.() ?? new sign_v2_b2e_handOutRecipients.HandOutRecipients();
+				this.#handOutChangeHandler = () => this.#handleHandOutChange();
+				this.#handOutPreviewHandler = event => this.#handleHandOutPreview(event);
+				this.#handOutRecipients.subscribe('change', this.#handOutChangeHandler);
+				this.#handOutRecipients.subscribe('previewChanged', this.#handOutPreviewHandler);
+			}
 			this.#ui.container = this.getLayout(region);
 			const tabs = [];
 			const entities = [{
@@ -84,8 +111,8 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					id: 'sign-document'
 				});
 			}
-			const preselectedItems = (options.preselectedSigners ?? []).map(entity => [entity.entityType, entity.entityId]);
-			this.#tagSelector = new ui_entitySelector.TagSelector({
+			const preselectedItems = (preselectedSigners ?? []).map(entity => [entity.entityType, entity.entityId]);
+			const tagSelectorOptions = {
 				events: {
 					onTagRemove: event => {
 						const {
@@ -112,7 +139,8 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					hideOnDeselect: false,
 					preselectedItems
 				}
-			});
+			};
+			this.#tagSelector = this.#dependencies.createTagSelector?.(tagSelectorOptions) ?? new ui_entitySelector.TagSelector(tagSelectorOptions);
 			this.#tagSelector.renderTo(this.#ui.itemContainer);
 			if (preselectedItems.length > 0) {
 				// the dialog resolves the preselected entities and the selector shows them as cards;
@@ -149,7 +177,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				return this.#ui.itemContainer;
 			}
 			this.#ui.description = this.#renderDescription(region);
-			return main_core.Tag.render`
+			const layout = main_core.Tag.render`
 			<div>
 				<div class="sign-b2e-settings__header-wrapper">
 					<h1 class="sign-b2e-settings__header">${main_core.Loc.getMessage('SIGN_USER_PARTY_HEADER')}</h1>
@@ -163,6 +191,10 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				</div>
 			</div>
 		`;
+			if (this.#handOutRecipients) {
+				main_core.Dom.append(this.#handOutRecipients.getLayout(), layout.querySelector('.sign-b2e-settings__item'));
+			}
+			return layout;
 		}
 		#renderTitle() {
 			return main_core.Tag.render`
@@ -192,6 +224,10 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				dialog
 			} = this.#tagSelector;
 			dialog.preselectedItems = ids.map(userId => ['user', userId]);
+			if (ids.length === 0) {
+				this.#tagSelector.removeTags();
+				return;
+			}
 			const promise = new Promise(resolve => {
 				dialog.subscribeOnce('onLoad', resolve);
 			});
@@ -234,6 +270,11 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			let isShowMoreBtn = false;
 			let showMoreCount = 0;
 			const shownUsers = this.#preselectedUserData.reduce((count, item) => item.entityType === 'user' ? count + 1 : count, 0);
+			if (this.#role === sign_type.MemberRole.signer && this.#userCount === 0 && shownUsers === 0) {
+				this.#ui.showMoreSignersContainer.querySelector('.--count-placeholder').textContent = 0;
+				main_core.Dom.hide(this.#ui.showMoreSignersContainer);
+				return;
+			}
 			if (this.#role === sign_type.MemberRole.signer) {
 				const signersCountResponse = await this.#api.getUniqUserCountForDocument(this.#documentUid, false);
 				showMoreCount = signersCountResponse.count - shownUsers;
@@ -274,11 +315,11 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.#hideLoader();
 		}
 		#showLoader() {
-			this.#ui.itemContainer.style.display = 'none';
+			main_core.Dom.style(this.#ui.itemContainer, 'display', 'none');
 			this.#getLoader().show();
 		}
 		#hideLoader() {
-			this.#ui.itemContainer.style.display = 'flex';
+			main_core.Dom.style(this.#ui.itemContainer, 'display', 'flex');
 			this.#getLoader().hide();
 		}
 		#getLoader() {
@@ -321,24 +362,121 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		}
 		#updateEditModeCounter() {
 			if (this.#viewMode === Mode.edit) {
-				this.#updateCounterWithDelay(this.#tagSelector.getTags().map(member => {
-					return {
-						entityId: member.id,
-						entityType: member.entityId
-					};
-				}));
+				const selectedMembers = this.#getSignerSelections();
+				if (!this.#handOutEnabled) {
+					this.#updateCounterWithDelay(selectedMembers);
+					return;
+				}
+				this.#handOutRecipients?.setExcludedHint(0);
+				void this.#refreshHandOutContext();
+				if (this.#handOutRecipients?.getSelection().enabled) {
+					this.#cancelLegacyCounter();
+					return;
+				}
+				this.#updateCounterWithDelay(selectedMembers);
 			}
+		}
+		#getSignerSelections() {
+			return this.#tagSelector.getTags().map(member => {
+				return {
+					entityId: member.id,
+					entityType: member.entityId
+				};
+			});
 		}
 		#updateCounterWithDelay(selectedMembers) {
 			clearTimeout(this.#counterDelayTimeout);
+			this.#counterGeneration += 1;
+			const generation = this.#counterGeneration;
+			if (selectedMembers.length === 0) {
+				this.#updateLocalCounter(0);
+				return;
+			}
 			this.#counterDelayTimeout = setTimeout(async () => {
 				const response = await this.#api.getUniqUserCountForMembers(selectedMembers, this.isRejectExcludedEnabled());
-				this.#userPartyCounters?.update(response.count);
+				if (this.#disposed || this.#handOutEnabled && generation !== this.#counterGeneration) {
+					return;
+				}
+				if (this.#handOutEnabled) {
+					this.#handOutRecipients?.setExcludedHint(response.excludedCount);
+					this.#userPartyCounters?.updateComposition({
+						signerCount: response.count,
+						handOutCount: 0,
+						enabled: true,
+						pending: false,
+						error: null
+					});
+				} else {
+					this.#userPartyCounters?.update(response.count);
+				}
 			}, 100);
+		}
+		#updateLocalCounter(signerCount) {
+			if (!this.#handOutEnabled) {
+				this.#userPartyCounters?.update(signerCount);
+				return;
+			}
+			this.#userPartyCounters?.updateComposition({
+				signerCount,
+				handOutCount: 0,
+				enabled: true,
+				pending: false,
+				error: null
+			});
+		}
+		#cancelLegacyCounter() {
+			clearTimeout(this.#counterDelayTimeout);
+			this.#counterGeneration += 1;
+		}
+		async #refreshHandOutContext() {
+			if (this.#disposed || !this.#handOutRecipients) {
+				return;
+			}
+			await this.#handOutRecipients.setContext(this.#getSignerSelections(), this.isRejectExcludedEnabled(), this.#handOutContext);
+		}
+		#handleHandOutChange() {
+			if (this.#disposed || !this.#handOutRecipients) {
+				return;
+			}
+			if (!this.#handOutRecipients.getSelection().enabled) {
+				this.#updateCounterWithDelay(this.#getSignerSelections());
+				return;
+			}
+			this.#cancelLegacyCounter();
+			this.#updateCompositionCounter();
+		}
+		#handleHandOutPreview(event) {
+			if (this.#disposed) {
+				return;
+			}
+			const {
+				preview,
+				pending,
+				error
+			} = event.getData();
+			this.#recipientPreview = preview;
+			this.#recipientPending = pending;
+			this.#recipientError = error;
+			this.#updateCompositionCounter();
+		}
+		#updateCompositionCounter() {
+			if (!this.#handOutRecipients?.getSelection().enabled) {
+				return;
+			}
+			this.#userPartyCounters.updateComposition({
+				signerCount: this.#recipientPreview?.signerCount ?? 0,
+				handOutCount: this.#recipientPreview?.handOutCount ?? 0,
+				enabled: true,
+				pending: this.#recipientPending,
+				error: this.#recipientError
+			});
 		}
 		validate() {
 			this.closeCounterGuide();
-			const isValid = this.#items.size > 0 && this.#userPartyCounters.getCount() > 0;
+			const handOutSelection = this.#handOutRecipients?.getSelection() ?? null;
+			const isHandOutActive = handOutSelection?.enabled === true;
+			const isHandOutValid = !isHandOutActive || this.#handOutRecipients.validate();
+			const isValid = isHandOutActive ? isHandOutValid && this.#recipientPreview !== null && !this.#recipientPending && this.#recipientError === null && (this.#recipientPreview.signerCount > 0 || this.#recipientPreview.handOutCount > 0) : this.#items.size > 0 && this.#userPartyCounters.getCount() > 0;
 			const tagSelectorContainer = this.#tagSelector.getOuterContainer();
 			if (isValid) {
 				main_core.Dom.removeClass(tagSelectorContainer, '--invalid');
@@ -352,6 +490,79 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		}
 		getEntities() {
 			return [...this.#items.values()];
+		}
+		async setHandOutContext(context) {
+			if (!this.#handOutRecipients || this.#disposed) {
+				return;
+			}
+			this.#handOutContext = {
+				...context
+			};
+			await this.#refreshHandOutContext();
+		}
+		getRecipientSelection() {
+			if (!this.#handOutRecipients) {
+				return null;
+			}
+			return {
+				...this.#handOutRecipients.getSelection(),
+				deliveryMethods: this.#handOutRecipients.getDeliveryMethods()
+			};
+		}
+		getRecipientPreview() {
+			return this.#recipientPreview;
+		}
+		async refreshRecipientPreview() {
+			if (!this.#handOutRecipients || this.#disposed) {
+				return;
+			}
+			await this.#handOutRecipients.refreshPreview();
+		}
+		destroy() {
+			if (this.#disposed) {
+				return;
+			}
+			this.#disposed = true;
+			this.#cancelLegacyCounter();
+			if (this.#refusedChangeHandler) {
+				this.#userPartyRefused?.unsubscribe('onChange', this.#refusedChangeHandler);
+			}
+			if (this.#handOutRecipients) {
+				this.#handOutRecipients.unsubscribe('change', this.#handOutChangeHandler);
+				this.#handOutRecipients.unsubscribe('previewChanged', this.#handOutPreviewHandler);
+				this.#handOutRecipients.destroy();
+			}
+			this.#tagSelector?.getDialog()?.destroy();
+			this.closeCounterGuide();
+			main_core.Dom.remove(this.#ui.container);
+		}
+
+		/**
+		 * Drops a signer picked by name, so that a second pass of the step does not put him back.
+		 *
+		 * A signer that came from a department, a signers list or another document has no tag of his own:
+		 * the selection stores the source, the server expands it, and nothing here can subtract a single
+		 * user from it. Such a signer stays in the selection, and the answer tells the caller so.
+		 *
+		 * @return {boolean} whether the signer was picked by name and left the selection
+		 */
+		removeUser(userId) {
+			const id = Number(userId);
+			if (this.#viewMode !== Mode.edit || !Number.isInteger(id) || id <= 0) {
+				return false;
+			}
+			const tag = {
+				id,
+				entityId: sign_type.EntityType.USER
+			};
+			if (!this.#items.has(this.#makeItemMapKeyByTag(tag))) {
+				return false;
+			}
+
+			// The selector owns the tag: removing it there fires onTagRemove, and #removeItem() takes the
+			// card and the counter down the usual way.
+			this.#tagSelector.removeTag(tag);
+			return !this.#items.has(this.#makeItemMapKeyByTag(tag));
 		}
 		resetUserPartyPopup() {
 			this.#userPartyPopup.resetData();
@@ -462,6 +673,19 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			} = tag;
 			return `${entityId}_${id}`;
 		}
+		loadPreselectedSigners(preselectedSigners) {
+			if (preselectedSigners.length === 0) {
+				return;
+			}
+			const dialog = this.#tagSelector.getDialog();
+			if (!dialog || dialog.isLoaded() || dialog.isLoading()) {
+				return;
+			}
+			if (dialog.getPreselectedItems().length === 0) {
+				dialog.setPreselectedItems(preselectedSigners.map(entity => [entity.entityType, entity.entityId]));
+			}
+			dialog.load();
+		}
 
 		/**
 		 * @protected
@@ -487,5 +711,5 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 
 	exports.UserParty = UserParty;
 
-})(this.BX.Sign.V2.B2e = this.BX.Sign.V2.B2e || {}, BX, BX.Sign.V2, BX.UI.EntitySelector, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign.V2, BX.Sign, BX.Sign, BX.Sign.V2.B2e);
+})(this.BX.Sign.V2.B2e = this.BX.Sign.V2.B2e || {}, BX, BX.Sign, BX.Sign, BX.Sign.V2, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign.V2, BX.UI.EntitySelector);
 //# sourceMappingURL=user-party.bundle.js.map

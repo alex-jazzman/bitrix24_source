@@ -1,0 +1,12 @@
+/* The gradient is assembled here, not in design-tokens.css: BIcon masks its background by the icon
+   svg, so the gradient passed as its colour becomes the icon itself. 135deg keeps the light end of
+   the palette in the top left corner and the dark one in the bottom right, and the tints are mixed
+   with the surface handed down by the state, so the icon sits as softly on a white panel as it does
+   over the canvas. */
+.bizprocdesigner-empty-state-icon {
+	--designer-bp-empty-state-icon-gradient: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--designer-bp-empty-state-icon-from) var(--designer-bp-empty-state-icon-strength), var(--designer-bp-empty-state-icon-surface)) 0%,
+		color-mix(in srgb, var(--designer-bp-empty-state-icon-to) var(--designer-bp-empty-state-icon-strength), var(--designer-bp-empty-state-icon-surface)) 100%
+	);
+}

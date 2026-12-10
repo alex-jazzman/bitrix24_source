@@ -1,6 +1,8 @@
 import { Event, Loc } from 'main.core';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
+
 import { findTableAtSelection, normalizeTableAlignment } from '../../utils/table-alignment';
+import { TeleportTargetMixin } from '../../utils/teleport-target';
 
 const VIEWPORT_PADDING = 8;
 const TABLE_CONTROL_GAP = 8;
@@ -31,6 +33,7 @@ function resolveTableElement(editor: Object, position: number): ?HTMLElement
 
 export const TableAlignmentControls = {
 	name: 'NoteTableAlignmentControls',
+	mixins: [TeleportTargetMixin],
 	components: {
 		BIcon,
 	},
@@ -112,12 +115,21 @@ export const TableAlignmentControls = {
 		this.handleViewportChange = this.handleViewportChange.bind(this);
 		Event.bind(document, 'scroll', this.handleViewportChange, { passive: true, capture: true });
 		Event.bind(window, 'resize', this.handleViewportChange, { passive: true });
+		if (window.visualViewport)
+		{
+			Event.bind(window.visualViewport, 'resize', this.handleViewportChange, { passive: true });
+		}
+
 		this.sync();
 	},
 	beforeUnmount()
 	{
 		Event.unbind(document, 'scroll', this.handleViewportChange, true);
 		Event.unbind(window, 'resize', this.handleViewportChange);
+		if (window.visualViewport)
+		{
+			Event.unbind(window.visualViewport, 'resize', this.handleViewportChange);
+		}
 	},
 	methods: {
 		sync(): void
@@ -191,7 +203,9 @@ export const TableAlignmentControls = {
 				? clamp(preferredLeft, minLeft, maxLeft)
 				: clamp(preferredLeft, viewportMinLeft, viewportMaxLeft);
 			const minTop = VIEWPORT_PADDING + controlHeight;
-			const maxTop = window.innerHeight - VIEWPORT_PADDING;
+			// on iOS the on-screen keyboard shrinks the visual viewport only
+			const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+			const maxTop = viewportHeight - VIEWPORT_PADDING;
 			const preferredTop = tableRect.top - TABLE_CONTROL_GAP;
 			this.position = {
 				left,
@@ -210,12 +224,13 @@ export const TableAlignmentControls = {
 	},
 	// language=Vue
 	template: `
-		<teleport to="#note-editor-app">
+		<teleport v-if="hasTeleportTarget('#note-editor-app')" to="#note-editor-app">
 			<div
 				v-if="visible"
 				ref="controls"
 				class="note-editor-table-alignment-controls"
 				data-testid="note-editor-table-alignment-controls"
+				data-block-overlay
 				:style="{ left: position.left + 'px', top: position.top + 'px' }"
 				contenteditable="false"
 				@mousedown.prevent

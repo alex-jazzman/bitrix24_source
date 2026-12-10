@@ -10,3 +10,4 @@ $MESS['BI_UNUSED_ELEMENTS_POPUP_DELETE_BUTTON_NO'] = 'Отмена';
 $MESS['BI_UNUSED_ELEMENTS_DELETE_ERROR'] = 'Не удалось удалить элементы. Попробуйте ещё раз';
 $MESS['BI_UNUSED_ELEMENTS_DELETE_ERROR_SINGLE'] = 'Не удалось удалить элемент. Попробуйте ещё раз';
 $MESS['BI_UNUSED_ELEMENTS_OPEN_ERROR'] = 'Не удалось открыть элемент. Попробуйте ещё раз';
+$MESS['BI_UNUSED_ELEMENTS_ROW_ACTIONS_ARIA'] = 'Открыть меню действий: #TITLE#';

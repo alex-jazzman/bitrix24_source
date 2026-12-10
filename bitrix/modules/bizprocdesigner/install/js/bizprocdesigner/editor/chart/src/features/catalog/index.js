@@ -6,3 +6,5 @@ export * from './ui/back-to-groups-btn/back-to-groups-btn';
 export * from './ui/change-founded-catalog-item/change-founded-catalog-item';
 export * from './ui/change-founded-catalog-group/change-founded-catalog-group';
 export * from './composables/use-default-title';
+export * from './composables/use-catalog-keyboard-navigation';
+export * from './composables/use-search-results-announcement';

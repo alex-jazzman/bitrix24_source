@@ -1,6 +1,7 @@
-import { ajax, Loc } from 'main.core';
+import { ajax, Loc, Reflection, Type } from 'main.core';
 import { Messenger } from 'im.public';
 import { Dialog } from 'ui.entity-selector';
+import { createSpacesControlButtonClass } from './spaces-control-button';
 import { UserSelector } from './user-selector/user-selector';
 
 type Params = {
@@ -14,6 +15,7 @@ export class Chat
 	#entityType: 'group' | 'user';
 	#entityId: number;
 	#groupMembersList: any;
+	#controlButton: ?Object = null;
 
 	constructor(params: Params)
 	{
@@ -22,7 +24,50 @@ export class Chat
 		this.#groupMembersList = params.groupMembersList;
 	}
 
-	startVideoCall()
+	startVideoCall(bindElement: ?HTMLElement = null)
+	{
+		const controlButton = this.#getControlButton(bindElement);
+		if (controlButton)
+		{
+			controlButton.startVideoCall();
+
+			return;
+		}
+
+		this.#startLegacyVideoCall();
+	}
+
+	// One instance per chat, as its state guards against a repeated click while the request is in flight.
+	#getControlButton(bindElement: ?HTMLElement): ?Object
+	{
+		if (!this.#controlButton)
+		{
+			const ControlButton = Reflection.getClass('BX.Intranet.ControlButton');
+			if (!Type.isFunction(ControlButton))
+			{
+				return null;
+			}
+
+			const SpacesControlButton = createSpacesControlButtonClass(ControlButton);
+			this.#controlButton = new SpacesControlButton({
+				container: document.createElement('div'),
+				entityType: this.#entityType === 'group' ? 'workgroup' : 'user',
+				entityId: this.#entityId,
+				analyticsLabel: {
+					entity: this.#entityType,
+				},
+			});
+		}
+
+		if (bindElement)
+		{
+			this.#controlButton.hintBindElement = bindElement;
+		}
+
+		return this.#controlButton;
+	}
+
+	#startLegacyVideoCall()
 	{
 		// eslint-disable-next-line promise/catch-or-return
 		ajax.runAction('intranet.controlbutton.getVideoCallChat', {
@@ -47,7 +92,7 @@ export class Chat
 			)
 			{
 				this.chatLockCounter++;
-				this.startVideoCall();
+				this.#startLegacyVideoCall();
 			}
 		});
 	}

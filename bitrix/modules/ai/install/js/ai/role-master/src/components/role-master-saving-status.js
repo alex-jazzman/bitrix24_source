@@ -4,7 +4,6 @@ import { RoleMasterBtn } from './role-master-btn';
 import { Loader } from 'main.loader';
 import { BIcon, Set as IconSet } from 'ui.icon-set.api.vue';
 
-// ButtonColor.LIGHT_BORDER
 import 'ui.icon-set.main';
 
 import '../css/role-master-saving-status.css';

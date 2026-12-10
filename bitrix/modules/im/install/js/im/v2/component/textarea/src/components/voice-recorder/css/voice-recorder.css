@@ -42,19 +42,8 @@
 	cursor: default;
 }
 
+/* the copy inside the panel carries no mark of its own: the recording is already marked to the left
+   of the wave, and two marks of one thing read as two things */
 .bx-im-voice-recorder-button.--recording {
-	position: relative;
 	cursor: default;
-}
-
-.bx-im-voice-recorder-button.--recording::after {
-	content: '';
-	position: absolute;
-	top: calc(var(--ui-size-3xs) * -1);
-	right: calc(var(--ui-size-3xs) * -1);
-	width: var(--ui-size-xs);
-	height: var(--ui-size-xs);
-	background-color: var(--ui-color-accent-main-alert);
-	border: var(--ui-size-3xs) solid var(--ui-color-bg-content-primary);
-	border-radius: var(--ui-border-radius-circle);
 }

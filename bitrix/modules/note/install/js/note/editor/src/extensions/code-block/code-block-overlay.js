@@ -4,6 +4,7 @@ import { BIcon } from 'ui.icon-set.api.vue';
 import { Dialog } from 'ui.entity-selector';
 import { NoteThemeContext } from 'note.ui.theme-context';
 import { SUPPORTED_LANGUAGES, getLanguageLabel } from '../lowlight-languages';
+import { isMobileLayout } from '../../utils/open-link';
 
 const ENTITY_ID = 'note-code-block-language';
 const TAB_ID = 'note-code-block-language';
@@ -128,7 +129,7 @@ export const NoteCodeBlockOverlay = {
 				return null;
 			}
 
-			const isMobile = document.documentElement.classList.contains('note-mobile');
+			const isMobile = isMobileLayout();
 			const instance = new Dialog({
 				id: this.dialogId,
 				targetNode: anchor,

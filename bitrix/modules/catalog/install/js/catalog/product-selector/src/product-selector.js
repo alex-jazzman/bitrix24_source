@@ -435,6 +435,32 @@ export class ProductSelector extends EventEmitter
 		return this;
 	}
 
+	// Focuses the name input in the current task. Used right after a re-layout removed the focused
+	// node: a deferred focus leaves the document without focus for a frame, and ui.a11y FocusMonitor
+	// (or a screen reader) moves it to a previously focused control of the form first.
+	focusNameImmediately(): this
+	{
+		if (this.searchInput)
+		{
+			this.searchInput.focusNameImmediately();
+		}
+
+		return this;
+	}
+
+	// True when the focus is inside the selector or nowhere (the document body).
+	isFocusWithinOrLost(): boolean
+	{
+		const wrapper = this.getWrapper();
+		const activeElement = (wrapper?.ownerDocument ?? document).activeElement;
+
+		return (
+			!activeElement
+			|| activeElement === activeElement.ownerDocument.body
+			|| Boolean(wrapper?.contains(activeElement))
+		);
+	}
+
 	getImageContainer(): HTMLElement
 	{
 		return this.cache.remember('imageContainer', () => (
@@ -1131,6 +1157,10 @@ export class ProductSelector extends EventEmitter
 
 		if (this.isEnabledChangesRendering())
 		{
+			// The user may have left the row while the product was loading: the focus is kept
+			// only when it was inside the selector (or lost), never taken from another control.
+			const keepFocus = isProductAction && this.isFocusWithinOrLost();
+
 			this.clearLayout();
 			this.layout();
 
@@ -1141,7 +1171,10 @@ export class ProductSelector extends EventEmitter
 			// radiogroup so arrow-key navigation can continue (B1).
 			if (isProductAction)
 			{
-				this.focusName();
+				if (keepFocus)
+				{
+					this.focusNameImmediately();
+				}
 			}
 			else if (this.variationChangeFromKeyboard)
 			{

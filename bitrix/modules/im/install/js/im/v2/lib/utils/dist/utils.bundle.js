@@ -713,6 +713,32 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const roundedSize = Math.round(resultFileSize);
 			return `${roundedSize} ${phrase}`;
 		},
+		/**
+		 * Splits a file name into the part a layout may shorten and the extension it may not.
+		 * Unlike getFileExtension, which normalizes the extension for an icon lookup, the parts are kept
+		 * exactly as they are written: a name with no dot, or one that only starts with it (`.gitignore`),
+		 * has no extension at all.
+		 */
+		getFileNameParts(fileName) {
+			if (!main_core.Type.isStringFilled(fileName)) {
+				return {
+					base: '',
+					extension: ''
+				};
+			}
+			const dotIndex = fileName.lastIndexOf('.');
+			const hasExtension = dotIndex > 0 && dotIndex < fileName.length - 1;
+			if (!hasExtension) {
+				return {
+					base: fileName,
+					extension: ''
+				};
+			}
+			return {
+				base: fileName.slice(0, dotIndex),
+				extension: fileName.slice(dotIndex)
+			};
+		},
 		getShortFileName(fileName, maxLength) {
 			if (!fileName || fileName.length < maxLength) {
 				return fileName;
@@ -813,6 +839,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 		},
 		downloadFiles(files) {
+			// an empty urlDownload is a valid server answer, and putting it into href reloads the page
+			const downloadableFiles = files.filter(file => main_core.Type.isStringFilled(file.urlDownload));
+			if (downloadableFiles.length === 0) {
+				return false;
+			}
 			const a = main_core.Dom.create('a');
 			main_core.Dom.style(a, {
 				display: 'none'
@@ -821,11 +852,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 			// we need delay for some browsers, like Safari
 			const downloadFileWithDelay = index => {
-				if (index >= files.length) {
+				if (index >= downloadableFiles.length) {
 					return;
 				}
-				main_core.Dom.attr(a, 'download', files[index].name);
-				a.setAttribute('href', files[index].urlDownload);
+				main_core.Dom.attr(a, 'download', downloadableFiles[index].name);
+				a.setAttribute('href', downloadableFiles[index].urlDownload);
 				a.click();
 				setTimeout(() => {
 					downloadFileWithDelay(index + 1);
@@ -833,6 +864,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 			downloadFileWithDelay(0);
 			main_core.Dom.remove(a);
+			return true;
 		},
 		getViewerDataForImageSrc({
 			src,

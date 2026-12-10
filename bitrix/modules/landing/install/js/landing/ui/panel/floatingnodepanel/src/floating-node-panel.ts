@@ -1,5 +1,5 @@
 import { Dom, Event, Tag, Text, Type } from 'main.core';
-import { BasePanel } from 'landing.ui.panel.base';
+import { BasePanel, EscapeCoordinator } from 'landing.ui.panel.base';
 // base .ui-icon-set machinery; the concrete icon set (main/outline/...)
 // is loaded by the consumer that provides the button iconClass
 import 'ui.icon-set';
@@ -30,7 +30,8 @@ const PANEL_INSET = 12;
  * back `focusin`/`focusout`, so the panel is fully reachable by keyboard:
  * focusing the node (made focusable on attach) shows it and, when the focus
  * came from the keyboard, moves focus onto the panel button.
- * A shown panel is also dismissable with the Escape key (WCAG 1.4.13).
+ * A shown panel is also dismissable with the Escape key (WCAG 1.4.13): it is
+ * a layer of EscapeCoordinator, so one Escape hides it and nothing below.
  *
  * The panel knows nothing about node types: buttons (icon + click handler)
  * are fully provided by the caller.
@@ -100,7 +101,6 @@ export class FloatingNodePanel extends BasePanel
 		Event.bind(targetNode, 'mouseleave', this.#onMouseLeave);
 		Event.bind(targetNode, 'focusin', this.#onMouseEnter);
 		Event.bind(targetNode, 'focusout', this.#onMouseLeave);
-		Event.bind(targetNode.ownerDocument, 'keydown', this.#onKeyDown);
 		this.renderTo(targetNode.ownerDocument.body);
 		Event.bind(this.layout, 'focusout', this.#onMouseLeave);
 	}
@@ -120,7 +120,6 @@ export class FloatingNodePanel extends BasePanel
 		Event.unbind(this.#targetNode, 'mouseleave', this.#onMouseLeave);
 		Event.unbind(this.#targetNode, 'focusin', this.#onMouseEnter);
 		Event.unbind(this.#targetNode, 'focusout', this.#onMouseLeave);
-		Event.unbind(this.#targetNode.ownerDocument, 'keydown', this.#onKeyDown);
 		Event.unbind(this.layout, 'focusout', this.#onMouseLeave);
 		this.#restoreTargetNodeTabIndex();
 		this.#targetNode = null;
@@ -155,6 +154,7 @@ export class FloatingNodePanel extends BasePanel
 		{
 			Dom.removeClass(this.layout, this.classHide);
 			Dom.addClass(this.layout, this.classShow);
+			EscapeCoordinator.getInstance().register(this);
 		}
 
 		this.#adjustPosition();
@@ -170,6 +170,7 @@ export class FloatingNodePanel extends BasePanel
 
 		if (this.isShown())
 		{
+			EscapeCoordinator.getInstance().unregister(this);
 			Dom.removeClass(this.layout, this.classShow);
 			Dom.addClass(this.layout, this.classHide);
 		}
@@ -240,14 +241,6 @@ export class FloatingNodePanel extends BasePanel
 
 		// relatedTarget is null when the cursor leaves the window: hide as well
 		void this.hide();
-	};
-
-	// hover content must be dismissable without moving the pointer (WCAG 1.4.13)
-	#onKeyDown = (event: KeyboardEvent): void => {
-		if (event.key === 'Escape' && this.isShown())
-		{
-			void this.hide();
-		}
 	};
 
 	#adjustPosition(): void

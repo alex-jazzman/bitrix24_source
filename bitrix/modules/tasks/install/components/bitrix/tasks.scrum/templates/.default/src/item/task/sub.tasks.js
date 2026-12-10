@@ -23,7 +23,7 @@ export class SubTasks extends EventEmitter
 	{
 		this.removeYourself();
 
-		this.node = Tag.render`<div class="tasks-scrum__item-sub-tasks"></div>`;
+		this.node = Tag.render`<div class="tasks-scrum__item-sub-tasks" role="presentation"></div>`;
 
 		Event.bind(this.node, 'transitionend', this.onTransitionEnd.bind(this, this.node));
 

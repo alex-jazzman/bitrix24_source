@@ -7,6 +7,7 @@ return [
 		'utils/uuid',
 		'im:messenger/const',
 		'im:messenger/lib/logger',
+		'im:messenger/lib/mute',
 		'im:messenger/lib/utils',
 		'im:messenger/lib/helper',
 		'im:messenger/lib/feature',

@@ -30,4 +30,6 @@ $MESS["BP_SERVICE_USER_UF_FACEBOOK"] = "Facebook";
 $MESS["BP_SERVICE_USER_UF_LINKEDIN"] = "LinkedIn";
 $MESS["BP_SERVICE_USER_UF_XING"] = "Xing";
 $MESS["BP_SERVICE_USER_UF_WEB_SITES"] = "Другие сайты";
+$MESS['BP_SERVICE_USER_ID'] = 'ID пользователя';
+$MESS['BP_SERVICE_USER_TIME_ZONE'] = 'Часовой пояс';
 $MESS["BP_SERVICE_USER_UF_PHONE_INNER"] = "Внутренний телефон";

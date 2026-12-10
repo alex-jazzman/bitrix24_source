@@ -4,4 +4,4 @@ jn.define('bbcode/parser', (require, exports, module) => {
 	const Model = jn.require('bbcode/model');
 	const {BBCodeEncoder} = jn.require('bbcode/encoder');
 	const {AstProcessor} = jn.require('bbcode/ast-processor');
-	const {Linkify} = jn.require('linkify');
+	const {LinkParser} = jn.require('link-parser');

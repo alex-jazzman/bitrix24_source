@@ -63,8 +63,7 @@ class biconnectormobile extends CModule
 			'getPath',
 		);
 
-		// The module keeps no tables, and its only option is the feature switch: nothing here is worth keeping,
-		// and a switch left behind would silently bring the section back on the next installation.
+		// The module keeps no tables and no options of its own: the call only sweeps what earlier versions left.
 		Option::delete($this->MODULE_ID);
 
 		ModuleManager::unRegisterModule($this->MODULE_ID);

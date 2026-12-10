@@ -63,6 +63,46 @@ class CollectionRestoreService
 		return $result;
 	}
 
+	/**
+	 * Return from the recycle bin, next to the return from the archive above and not inside it: a base
+	 * can be archived and trashed at once, and one action must not lift both states.
+	 * `transitioned = false` means the base is already back or purged - not a failure.
+	 *
+	 * @param (\Closure(): bool)|null $notifyOwners runs in the job before the global copy, which carries
+	 *                                           `ownersNotified: true` when it said yes
+	 */
+	public function restoreFromRecycleBin(int $collectionId, ?\Closure $notifyOwners = null): Result
+	{
+		$result = new Result();
+
+		if ($collectionId <= 0)
+		{
+			$result->setData(['transitioned' => false, 'collection' => null]);
+
+			return $result;
+		}
+
+		if (!$this->collectionRepository->untrashById($collectionId))
+		{
+			$result->setData([
+				'transitioned' => false,
+				'collection' => $this->collectionRepository->getById($collectionId),
+			]);
+
+			return $result;
+		}
+
+		$restored = $this->collectionRepository->getById($collectionId);
+		$this->emitCollectionRestoreFromBin($collectionId, $restored, $notifyOwners);
+
+		$result->setData([
+			'transitioned' => true,
+			'collection' => $restored,
+		]);
+
+		return $result;
+	}
+
 	private function emitCollectionRestore(int $collectionId, ?Collection $collection): void
 	{
 		$pushService = $this->pushService;
@@ -71,10 +111,36 @@ class CollectionRestoreService
 			'name' => $collection !== null ? (string)$collection->getName() : '',
 			'position' => $collection !== null ? (int)$collection->getPosition() : 0,
 			'policyLevel' => $collection !== null ? (int)$collection->getPolicyLevel() : 0,
+			'emoji' => $collection?->getEmoji(),
 		];
 
 		$pushService->dispatchAfterCommit(static function () use ($pushService, $payload): void {
 			$pushService->sendGlobal('collectionRestore', $payload);
+		});
+	}
+
+	private function emitCollectionRestoreFromBin(
+		int $collectionId,
+		?Collection $collection,
+		?\Closure $notifyOwners,
+	): void
+	{
+		$pushService = $this->pushService;
+		$payload = [
+			'collectionId' => $collectionId,
+			'name' => $collection !== null ? (string)$collection->getName() : '',
+			'position' => $collection !== null ? (int)$collection->getPosition() : 0,
+			'policyLevel' => $collection !== null ? (int)$collection->getPolicyLevel() : 0,
+			'emoji' => $collection?->getEmoji(),
+			'isArchived' => $collection !== null && $collection->getIsArchived(),
+		];
+
+		$pushService->dispatchAfterCommit(static function () use ($pushService, $payload, $notifyOwners): void {
+			if ($notifyOwners !== null && $notifyOwners())
+			{
+				$payload['ownersNotified'] = true;
+			}
+			$pushService->sendGlobal('collectionRestoreFromBin', $payload);
 		});
 	}
 }

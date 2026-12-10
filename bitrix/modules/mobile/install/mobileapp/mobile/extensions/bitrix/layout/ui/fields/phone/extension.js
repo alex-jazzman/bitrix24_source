@@ -16,6 +16,7 @@ jn.define('layout/ui/fields/phone', (require, exports, module) => {
 	const { BaseField } = require('layout/ui/fields/base');
 	const { chevronDown } = require('assets/common');
 	const { PropTypes } = require('utils/validation');
+	const { Typography } = require('tokens');
 
 	const DEFAULT = 'default';
 
@@ -247,7 +248,7 @@ jn.define('layout/ui/fields/phone', (require, exports, module) => {
 					flex: 1,
 					marginRight: 10,
 					color: this.isReadOnly() ? AppTheme.colors.accentMainLinks : AppTheme.colors.base1,
-					fontSize: 16,
+					fontSize: Typography.text3.getValue().fontSize,
 					alignSelf: 'center',
 				},
 				leftIconWrapper: {

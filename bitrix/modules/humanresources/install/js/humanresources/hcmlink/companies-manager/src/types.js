@@ -6,4 +6,5 @@ export type CompanyData = {
 
 export type CompanyManagerOptions = {
 	companies: Array<CompanyData>,
+	canDisconnect: boolean,
 };

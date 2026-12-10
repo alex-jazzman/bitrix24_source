@@ -3,6 +3,8 @@ import {Event, Loc, Runtime, Tag, Text, Type} from 'main.core';
 import {Popup} from 'main.popup';
 import {EventEmitter} from 'main.core.events';
 
+import {connectActionPanelDialogState} from '../utility/action.panel.dialog.state';
+
 import '../css/disk.manager.css';
 
 type Params = {
@@ -41,11 +43,11 @@ export class DiskManager extends EventEmitter
 
 	}
 
-	showAttachmentMenu(node)
+	showAttachmentMenu(node, lifecycleId: ?number = null)
 	{
 		const controlId = Text.getRandom();
 
-		this.popup = new Popup(
+		const popup = this.createAttachmentPopup(
 			`disk-manager-attachment-menu-${Text.getRandom()}`,
 			node,
 			{
@@ -58,40 +60,58 @@ export class DiskManager extends EventEmitter
 			}
 		);
 
-		this.popup.subscribe('onShow', () => {
-			const uploadMenu = BX.Disk.UF.add({
-				UID: controlId,
-				controlName: `[${controlId}][]`,
-				hideSelectDialog: false,
-				urlSelect: this.diskUrls.urlSelect,
-				urlRenameFile: this.diskUrls.urlRenameFile,
-				urlDeleteFile: this.diskUrls.urlDeleteFile,
-				urlUpload: this.diskUrls.urlUpload,
-			});
+		this.popup = popup;
 
-			const filesChooser = this.popup.contentContainer.querySelector('#files_chooser');
-
-			/* eslint-disable */
-			BX.onCustomEvent(filesChooser, 'DiskLoadFormController', ['show']);
-			/* eslint-enable */
-
-			if (DiskPicker.isEnabled())
-			{
-				const diskSelector = filesChooser.querySelector('.diskuf-selector-link');
-				if (diskSelector && uploadMenu)
-				{
-					this.bindDiskPicker(diskSelector, uploadMenu.getUploader());
-				}
-			}
-			else if (BX.DiskFileDialog)
-			{
-				EventEmitter.subscribe(BX.DiskFileDialog, 'loadItemsDone', this.openDiskFileDialog.bind(this));
-			}
+		connectActionPanelDialogState({
+			publisher: this,
+			dialog: popup,
+			surface: 'attachment',
+			lifecycleId,
+			closeEvents: ['onClose', 'onDestroy'],
 		});
+
+		popup.subscribe('onShow', () => this.initAttachmentUploader(popup, controlId));
 
 		EventEmitter.subscribe('onFinish', () => this.popup.close());
 
-		this.popup.show();
+		popup.show();
+	}
+
+	createAttachmentPopup(popupId: string, bindElement: HTMLElement, options: Object): Popup
+	{
+		return new Popup(popupId, bindElement, options);
+	}
+
+	initAttachmentUploader(popup: Popup, controlId: string)
+	{
+		const uploadMenu = BX.Disk.UF.add({
+			UID: controlId,
+			controlName: `[${controlId}][]`,
+			hideSelectDialog: false,
+			urlSelect: this.diskUrls.urlSelect,
+			urlRenameFile: this.diskUrls.urlRenameFile,
+			urlDeleteFile: this.diskUrls.urlDeleteFile,
+			urlUpload: this.diskUrls.urlUpload,
+		});
+
+		const filesChooser = popup.contentContainer.querySelector('#files_chooser');
+
+		/* eslint-disable */
+		BX.onCustomEvent(filesChooser, 'DiskLoadFormController', ['show']);
+		/* eslint-enable */
+
+		if (DiskPicker.isEnabled())
+		{
+			const diskSelector = filesChooser.querySelector('.diskuf-selector-link');
+			if (diskSelector && uploadMenu)
+			{
+				this.bindDiskPicker(diskSelector, uploadMenu.getUploader());
+			}
+		}
+		else if (BX.DiskFileDialog)
+		{
+			EventEmitter.subscribe(BX.DiskFileDialog, 'loadItemsDone', this.openDiskFileDialog.bind(this));
+		}
 	}
 
 	closeAttachmentMenu()

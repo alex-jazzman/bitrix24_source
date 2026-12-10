@@ -20,6 +20,7 @@ export class InputRow
 	#lastNameInput: ?LastNameInput;
 	#id: number;
 	#invitationErrors: Array<string> = [];
+	#invitationErrorLink: ?HTMLElement = null;
 
 	constructor(options: InputRowOptions)
 	{
@@ -104,18 +105,20 @@ export class InputRow
 		this.#contactsInput.setError(error);
 	}
 
-	setInvitationError(error: string): void
+	setInvitationError(error: string, link: ?HTMLElement = null): void
 	{
 		if (!Type.isStringFilled(error))
 		{
 			this.#invitationErrors = [];
+			this.#invitationErrorLink = null;
 		}
 		else if (!this.#invitationErrors.includes(error))
 		{
 			this.#invitationErrors.push(error);
+			this.#invitationErrorLink ??= link;
 		}
 
-		syncFieldErrorMessage(this.#getTestId(), this.#invitationErrors.join(' '), false);
+		syncFieldErrorMessage(this.#getTestId(), this.#invitationErrors.join(' '), false, this.#invitationErrorLink);
 		this.#syncInvitationErrorState();
 	}
 
@@ -138,7 +141,7 @@ export class InputRow
 		this.#contactsInput.restoreError();
 		this.#lastNameInput?.restoreError();
 		this.#nameInput?.restoreError();
-		syncFieldErrorMessage(this.#getTestId(), this.#invitationErrors.join(' '), false);
+		syncFieldErrorMessage(this.#getTestId(), this.#invitationErrors.join(' '), false, this.#invitationErrorLink);
 		this.#syncInvitationErrorState();
 	}
 

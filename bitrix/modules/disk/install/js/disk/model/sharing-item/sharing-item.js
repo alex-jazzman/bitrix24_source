@@ -152,6 +152,13 @@
 		__proto__: BX.Disk.Model.Item.prototype,
 		constructor: BX.Disk.Model.SharingItem,
 
+		render: function ()
+		{
+			prepareRenderState(this.state, false);
+
+			return BX.Disk.Model.Item.prototype.render.apply(this, arguments);
+		},
+
 		bindEvents: function ()
 		{
 			var container = this.getContainer();
@@ -197,10 +204,30 @@
 				}
 			}).then(function () {
 				this.isDeleting = false;
+				BX.Disk.SharingEvents.emitPrivateSharingChanged(Number(this.state.object.id));
+
+				// the focus is read now, not on the gesture: while the request was in flight the user
+				// could have taken it out of the row, and then it is not taken back
+				var hadFocusInside = this.hasFocusInside();
+				var wrapper = this.getContainer();
+				var block = wrapper.closest('.disk-detail-properties-block, .disk-detail-sidebar-section');
+				// the row is gone by the time the focus moves, so its neighbour is taken now
+				var nextRow = findNextRecipientRow(wrapper);
 
 				this.remove();
 				this.onForgetSharingItem(this.state.entity.id);
 				this.deselectInDialog();
+
+				if (hadFocusInside)
+				{
+					focusAfterRemoval(nextRow, block);
+				}
+
+				BX.UI.Accessibility.LiveAnnouncer.announce(
+					BX.Loc.getMessage('DISK_JS_SHARING_ITEM_ACCESS_REMOVED', {
+						'#name#': this.state.entity.name
+					})
+				);
 
 				emitSharingMembersChanged({
 					sourceSurfaceId: this.surfaceId,
@@ -216,6 +243,7 @@
 				// the recipient keeps the access: the mark goes back where the dialog took it off
 				this.selectInDialog();
 
+				// the refusal is not announced: the modal window of the answer speaks for it
 				BX.Disk.showModalWithStatusAction(response);
 			}.bind(this));
 		},
@@ -251,12 +279,17 @@
 
 			this.render();
 
+			var request = this.save(previousTaskName);
+
 			if (hadFocusInside)
 			{
 				this.focusChangeRightTrigger();
 			}
 
-			this.save(previousTaskName);
+			announceOnSuccess(request, 'DISK_JS_SHARING_ITEM_RIGHT_CHANGED', {
+				'#name#': this.state.entity.name,
+				'#right#': this.state.sharing.name
+			});
 		},
 
 		hasFocusInside: function()
@@ -272,6 +305,8 @@
 			var trigger = this.getEntity(this.getContainer(), 'sharing-item-change-right');
 			if (trigger)
 			{
+				// preventScroll only here: the trigger has not moved, while the target taken after a
+				// removal may well be off screen
 				trigger.focus({preventScroll: true});
 			}
 		},
@@ -344,12 +379,17 @@
 
 		save: function (previousTaskName)
 		{
-			BX.ajax.runAction('disk.api.sharing.changeTaskName', {
+			var request = BX.ajax.runAction('disk.api.sharing.changeTaskName', {
 				data: {
 					sharingId: this.state.sharing.id,
 					newTaskName: this.state.sharing.taskName
 				}
-			}).then(function (response) {}, function (response) {
+			});
+
+			// the refusal is handled on a branch and the original request is what goes back: the
+			// promise then() builds is a kept one, and the announcement reading it would sound a
+			// success over a right the server never changed
+			request.then(function () {}, function (response) {
 				// the server left the right as it was: the list shows it that way again
 				if (previousTaskName)
 				{
@@ -361,6 +401,8 @@
 
 				BX.Disk.showModalWithStatusAction(response);
 			}.bind(this));
+
+			return request;
 		}
 	};
 
@@ -395,6 +437,13 @@
 	{
 		__proto__: BX.Disk.Model.Item.prototype,
 		constructor: BX.Disk.Model.DraftSharingItem,
+
+		render: function ()
+		{
+			prepareRenderState(this.state, true);
+
+			return BX.Disk.Model.Item.prototype.render.apply(this, arguments);
+		},
 
 		getAdditionalContainerClasses: function()
 		{
@@ -432,6 +481,7 @@
 				}
 
 				this.state.sharing.id = response.data.sharing.id;
+				var sharingChange = BX.Disk.SharingEvents.emitPrivateSharingChanged(Number(this.state.object.id));
 
 				var savedSharingItem = this.replaceByRealItem();
 
@@ -452,7 +502,8 @@
 				if (sliderByWindow)
 				{
 					BX.SidePanel.Instance.postMessageAll(window, 'Disk.File:onAddSharing', {
-						objectId: this.state.object.id
+						objectId: this.state.object.id,
+						eventId: sharingChange.eventId
 					});
 				}
 
@@ -500,6 +551,90 @@
 		{taskName: 'disk_access_edit', message: 'DISK_JS_SHARING_LABEL_RIGHT_EDIT'},
 		{taskName: 'disk_access_full', message: 'DISK_JS_SHARING_LABEL_RIGHT_FULL'}
 	];
+
+	/**
+	 * The fields the template prints on its own. They are written on every render because a draft
+	 * hands its very state over to the real item replacing it: written once, they would leave the
+	 * saved recipient without controls.
+	 */
+	function prepareRenderState(state, isDraft)
+	{
+		state.sharing.removeLabel = BX.Loc.getMessage('DISK_JS_SHARING_ITEM_REMOVE_ACCESS', {
+			'#name#': state.entity.name
+		});
+		// the level alone reads the same for every row of the list, so the trigger carries the
+		// recipient as well; the visible text opens the name, as speech input expects (2.5.3)
+		state.sharing.rightLabel = state.sharing.name + ' ' + state.entity.name;
+		state.sharing.canRemove = !isDraft && !!state.sharing.canDelete;
+		state.sharing.canOpenRights = !isDraft && !!state.sharing.canChange;
+	}
+
+	/**
+	 * The announcement waits for the answer of the server: a refused request must not sound like a
+	 * deed done. A refusal says nothing of its own - the modal window of showModalWithStatusAction
+	 * already reports it.
+	 */
+	function announceOnSuccess(request, code, replacements)
+	{
+		if (!request)
+		{
+			return;
+		}
+
+		request.then(function() {
+			BX.UI.Accessibility.LiveAnnouncer.announce(BX.Loc.getMessage(code, replacements));
+		}, function() {});
+	}
+
+	function findNextRecipientRow(wrapper)
+	{
+		var sibling = wrapper.nextElementSibling;
+
+		while (sibling)
+		{
+			// a draft is skipped: its row takes no pointer and holds no handler of its own
+			if (
+				sibling.querySelector('[data-entity="sharing-item"]')
+				&& !BX.hasClass(sibling, 'disk-item-container-disabled')
+			)
+			{
+				return sibling;
+			}
+
+			sibling = sibling.nextElementSibling;
+		}
+
+		return null;
+	}
+
+	function focusAfterRemoval(nextRow, block)
+	{
+		var target = null;
+
+		if (nextRow)
+		{
+			target = nextRow.querySelector('[data-entity="sharing-item-delete"]')
+				|| nextRow.querySelector('a');
+		}
+		else if (block)
+		{
+			target = block.querySelector('[data-testid="disk-detail-sharing-add"]');
+		}
+
+		if (target)
+		{
+			BX.UI.Accessibility.FocusNavigator.focusTarget(target);
+
+			return;
+		}
+
+		// the control of adding is printed for CAN_SHARE && CAN_CHANGE_RIGHTS only
+		var rowsContainer = block ? block.querySelector('[data-testid="disk-detail-sharing-section"]') : null;
+		if (rowsContainer)
+		{
+			BX.UI.Accessibility.FocusNavigator.focusContainer(rowsContainer);
+		}
+	}
 
 	function pseudoCompareTaskName(taskName1, taskName2)
 	{

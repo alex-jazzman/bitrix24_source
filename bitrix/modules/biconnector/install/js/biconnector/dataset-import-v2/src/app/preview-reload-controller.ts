@@ -1,7 +1,8 @@
 import { Loc } from 'main.core';
 import type { Store } from 'ui.vue3.vuex';
 import type { FileProperties, RootState } from '../types/state';
-import { showErrorPopup } from './error-popup';
+import { captureOpener, isFocusTarget } from '../lib/focus-return';
+import { showErrorPopup, type ErrorPopupFocus } from './error-popup';
 import {
 	extractPreviewRows,
 	hasPreviewSchemaMismatch,
@@ -12,6 +13,10 @@ import {
 
 const DEBOUNCE_MS = 400;
 const COLUMN_TRIGGER_KEYS: ReadonlyArray<keyof FileProperties> = ['encoding', 'separator', 'firstLineHeader'];
+
+const FORMATS_LINK_SELECTOR = '.biconnector-dataset-import-v2-card[data-card-id="file-settings"]'
+	+ ' .biconnector-dataset-import-v2-card__header-link';
+const FIELD_CARD_SELECTOR = '.biconnector-dataset-import-v2-field-card[tabindex]';
 
 type ReloadMode = 'columns' | 'preview';
 
@@ -142,6 +147,7 @@ export class PreviewReloadController
 		}
 
 		const requestId = ++this.currentRequestId;
+		const focus = this.makeErrorFocus(captureOpener());
 		const requestFileToken = state.fileProperties.fileToken;
 		this.store.commit('setPreviewReloading', true);
 		// Validation has to run on the reloaded preview, so it is called at the end of this cycle
@@ -168,7 +174,7 @@ export class PreviewReloadController
 			this.store.commit('setPreviewData', hasMismatch ? [] : extractPreviewRows(response));
 			if (hasMismatch)
 			{
-				await this.showSchemaMismatchError(requestId, requestFileToken);
+				await this.showSchemaMismatchError(requestId, requestFileToken, focus);
 			}
 		}
 		catch (error)
@@ -178,7 +184,7 @@ export class PreviewReloadController
 				this.store.commit('setPreviewData', []);
 				if (!isParsingSettingsError(error))
 				{
-					showErrorPopup(error, Loc.getMessage('DATASET_IMPORT_V2_ERROR_POPUP_TITLE_LOAD'));
+					showErrorPopup(error, Loc.getMessage('DATASET_IMPORT_V2_ERROR_POPUP_TITLE_LOAD'), null, focus);
 				}
 			}
 		}
@@ -199,7 +205,11 @@ export class PreviewReloadController
 		return this.store.state.config.fileProperties.fileToken === fileToken;
 	}
 
-	private async showSchemaMismatchError(requestId: number, fileToken: string): Promise<void>
+	private async showSchemaMismatchError(
+		requestId: number,
+		fileToken: string,
+		focus: ErrorPopupFocus,
+	): Promise<void>
 	{
 		try
 		{
@@ -209,8 +219,20 @@ export class PreviewReloadController
 		{
 			if (requestId === this.currentRequestId && this.isCurrentFile(fileToken))
 			{
-				showErrorPopup(error, Loc.getMessage('DATASET_IMPORT_V2_ERROR_POPUP_TITLE_LOAD'));
+				showErrorPopup(error, Loc.getMessage('DATASET_IMPORT_V2_ERROR_POPUP_TITLE_LOAD'), null, focus);
 			}
 		}
+	}
+
+	private makeErrorFocus(opener: HTMLElement | null): ErrorPopupFocus
+	{
+		return {
+			opener,
+			fallback: (): HTMLElement | null => {
+				const formatsLink = document.querySelector<HTMLElement>(FORMATS_LINK_SELECTOR);
+
+				return isFocusTarget(formatsLink) ? formatsLink : document.querySelector<HTMLElement>(FIELD_CARD_SELECTOR);
+			},
+		};
 	}
 }

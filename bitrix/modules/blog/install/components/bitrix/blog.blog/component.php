@@ -473,7 +473,9 @@ if($arParams["BLOG_URL"] <> '')
 			else
 			{
 				$CACHE_TIME = $arParams["CACHE_TIME_LONG"];
-				$cache_path = "/".SITE_ID."/blog/".$arBlog["URL"]."/pages/".intval($_GET["PAGEN_1"])."/";
+				// all pages share one directory, so that every cleaner of the blog drops them on any cache engine
+				$cache_path = "/".SITE_ID."/blog/".$arBlog["URL"]."/pages/";
+				$cache_id .= "_page".intval($_GET["PAGEN_1"]);
 			}
 
 			if ($CACHE_TIME > 0 && $cache->InitCache($CACHE_TIME, $cache_id, $cache_path))

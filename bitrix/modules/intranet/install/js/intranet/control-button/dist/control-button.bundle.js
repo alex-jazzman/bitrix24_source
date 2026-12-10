@@ -3,9 +3,31 @@ this.BX = this.BX || {};
 (function (exports, main_core, main_popup, im_public_iframe) {
 	'use strict';
 
+	// The request is not aborted after this time: only the repeated click is let through again
+	const SYNC_CALL_REQUEST_RELEASE_TIMEOUT_MS = 30000;
+	const VIDEO_CALL_START_ACTION = 'intranet.controlbutton.getVideoCallStart';
+
+	// The outcome of ajax.runAction for a failure without an answer of the controller
+	function createNetworkError(reason) {
+		return {
+			status: 'error',
+			data: {
+				ajaxRejectData: reason
+			},
+			errors: [{
+				code: 'NETWORK_ERROR',
+				message: 'Network error'
+			}]
+		};
+	}
 	class ControlButton {
 		constructor(params = {}) {
 			this.container = params.container;
+			// Shared with the per-click operations of subclasses, which inherit this object and must not shadow it.
+			this.syncCallState = {
+				requestInFlight: false,
+				request: null
+			};
 			if (!main_core.Type.isDomNode(this.container)) {
 				return;
 			}
@@ -247,6 +269,143 @@ this.BX = this.BX || {};
 			});
 		}
 		startVideoCall(videoCallContext = null) {
+			if (this.isSyncCallChosen()) {
+				if (this.syncCallState?.requestInFlight) {
+					return Promise.resolve();
+				}
+
+				// Only the request that holds the state releases it, so a late outcome of a request
+				// released by timeout does not release the newer one
+				const syncCallState = this.syncCallState;
+				const request = {
+					releaseTimeoutId: null
+				};
+				const release = () => {
+					if (syncCallState.request !== request) {
+						return;
+					}
+					clearTimeout(request.releaseTimeoutId);
+					syncCallState.request = null;
+					syncCallState.requestInFlight = false;
+				};
+				syncCallState.request = request;
+				syncCallState.requestInFlight = true;
+				request.releaseTimeoutId = setTimeout(release, SYNC_CALL_REQUEST_RELEASE_TIMEOUT_MS);
+				return this.startSyncVideoCall().finally(release);
+			}
+			return this.startLegacyVideoCall(videoCallContext);
+		}
+		isSyncCallChosen() {
+			return main_core.Type.isFunction(im_public_iframe.Messenger?.isSyncPrimaryCall) && main_core.Type.isFunction(im_public_iframe.Messenger?.startSyncCall) && Boolean(this.syncCallState) && im_public_iframe.Messenger.isSyncPrimaryCall('chat', {
+				beforeRequest: true
+			}) === true;
+		}
+		startSyncVideoCall() {
+			// The transport returns BX.Promise: its then() settles only when a callback returns a value,
+			// so the outcome is reported through a native promise instead of the transport chain
+			return new Promise((resolve, reject) => {
+				const settle = handler => response => {
+					try {
+						resolve(handler(response));
+					} catch (error) {
+						reject(error);
+					}
+				};
+				this.showLoader();
+				const config = {
+					data: this.getAjaxConfig().data
+				};
+				void this.requestSyncVideoCallStart(config).then(settle(response => {
+					this.chatLockCounter = 0;
+					this.hideLoader();
+					const chatId = parseInt(response.data?.chatId, 10);
+					if (chatId > 0 && !im_public_iframe.Messenger.startSyncCall(chatId)) {
+						this.showHintPopup(main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_SYNC_CLICK_AGAIN'));
+					}
+				}), settle(response => {
+					const error = response?.errors?.[0];
+					if (error?.code === 'lock_error' && this.chatLockCounter < 4) {
+						this.chatLockCounter++;
+						return this.startSyncVideoCall();
+					}
+					this.showHintPopup(error?.message);
+					this.hideLoader();
+					return null;
+				}));
+			});
+		}
+
+		// Safari and any browser on iOS/iPadOS (all of them run on WebKit) only: WebKit does not carry the user
+		// gesture through an XMLHttpRequest callback, so window.open of the Sync SDK after runAction is blocked
+		// even while navigator.userActivation.isActive is true; a fetch promise keeps the gesture
+		// (measured in Safari 26.6, 2026-11-05). Other browsers keep runAction.
+		requestSyncVideoCallStart(config) {
+			if (main_core.Browser.isSafari() || main_core.Browser.isIOS()) {
+				return this.fetchControllerAction(VIDEO_CALL_START_ACTION, config.data);
+			}
+			return main_core.ajax.runAction(VIDEO_CALL_START_ACTION, config);
+		}
+
+		// Repeats ajax.runAction for a controller action over fetch: the same URL, headers and form body,
+		// the same outcome objects, one repeat with the new token after invalid_csrf, onAjaxFailure on auth and status
+		fetchControllerAction(action, data, isCsrfRetry = false) {
+			const url = `/bitrix/services/main/ajax.php?action=${encodeURIComponent(action)}`;
+			const headers = {
+				'Bx-ajax': 'true',
+				'Content-Type': 'application/x-www-form-urlencoded',
+				'X-Bitrix-Csrf-Token': main_core.Loc.getMessage('bitrix_sessid') ?? ''
+			};
+			if (main_core.Loc.hasMessage('SITE_ID')) {
+				headers['X-Bitrix-Site-Id'] = main_core.Loc.getMessage('SITE_ID');
+			}
+			const body = main_core.ajax.prepareData(data);
+			const reportFailure = (reason, httpStatus) => {
+				main_core.Event.EventEmitter.emit('onAjaxFailure', new main_core.Event.BaseEvent({
+					compatData: [reason, httpStatus, {
+						url,
+						method: 'POST',
+						data: body
+					}]
+				}));
+			};
+			return window.fetch(url, {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers,
+				body
+			}).then(response => {
+				let failed = true;
+				if (!response.ok) {
+					reportFailure('status', response.status);
+				} else if (response.headers?.get('X-Bitrix-Ajax-Status') === 'Authorize') {
+					reportFailure('auth', response.status);
+				} else {
+					failed = false;
+				}
+				return response.json().then(answer => {
+					if (failed) {
+						throw answer;
+					}
+					return answer;
+				});
+			}).then(answer => {
+				const csrfError = main_core.Type.isPlainObject(answer) && main_core.Type.isArray(answer.errors) ? answer.errors.find(error => error?.code === 'invalid_csrf' && error.customData?.csrf) : null;
+				if (csrfError && !isCsrfRetry) {
+					main_core.Loc.setMessage('bitrix_sessid', csrfError.customData.csrf);
+					return this.fetchControllerAction(action, data, true);
+				}
+				if (!main_core.Type.isPlainObject(answer) || answer.status !== 'success') {
+					throw answer;
+				}
+				return answer;
+			}).catch(reason => {
+				if (main_core.Type.isPlainObject(reason) && reason.status && Object.hasOwn(reason, 'data')) {
+					throw reason;
+				}
+				throw createNetworkError(reason);
+			});
+		}
+		startLegacyVideoCall(videoCallContext = null) {
 			this.showLoader();
 			const analytics = this.analytics.startVideoCall || {};
 			if (main_core.Type.isPlainObject(analytics) && main_core.Type.isStringFilled(analytics.c_sub_section) && videoCallContext) {
@@ -268,7 +427,7 @@ this.BX = this.BX || {};
 			}, response => {
 				if (response.errors[0].code === 'lock_error' && this.chatLockCounter < 4) {
 					this.chatLockCounter++;
-					return this.startVideoCall();
+					return this.startLegacyVideoCall(videoCallContext);
 				}
 				this.showHintPopup(response.errors[0].message);
 				this.hideLoader();

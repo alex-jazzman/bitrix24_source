@@ -47,7 +47,13 @@ jn.define('im/messenger/controller/users-read-message-list', (require, exports, 
 		{
 			this.messageId = messageId;
 			this.items = [];
+			this.lastId = null;
+			this.hasNextPage = false;
+			this.isLoading = false;
+			this.isInitialLoading = true;
+			this.isClosed = false;
 			this.cache = cache;
+			this.actionRunner = runAction;
 			this.store = serviceLocator.get('core').getStore();
 			this.bindMethods();
 
@@ -126,11 +132,100 @@ jn.define('im/messenger/controller/users-read-message-list', (require, exports, 
 		async prepareDataFromRest()
 		{
 			const restResult = await this.getUserReadMessageList();
+			this.isInitialLoading = false;
+			if (!restResult)
+			{
+				this.items = [];
+				this.lastId = null;
+				this.hasNextPage = false;
+				if (!this.isClosed)
+				{
+					this.updateStateView();
+				}
+
+				return;
+			}
+
 			await this.saveUsers(restResult.users);
 			this.cache.set(this.messageId, restResult);
 
 			this.items = this.getUserDataItem(restResult);
-			this.updateStateView();
+			this.lastId = this.getLastId(restResult.views);
+			this.hasNextPage = Boolean(restResult.hasNextPage);
+			if (!this.isClosed)
+			{
+				this.updateStateView();
+			}
+		}
+
+		async loadNextPage()
+		{
+			if (this.isLoading || !this.hasNextPage)
+			{
+				return;
+			}
+
+			this.isLoading = true;
+
+			try
+			{
+				while (this.hasNextPage && !this.isClosed)
+				{
+					const restResult = await this.getUserReadMessageList(this.lastId);
+					if (!restResult)
+					{
+						return;
+					}
+
+					await this.saveUsers(restResult.users);
+					if (this.isClosed)
+					{
+						return;
+					}
+
+					const shownUserIds = new Set(this.items.map((item) => String(item.key)));
+					const uniqueViews = restResult.views.filter((view) => {
+						const userId = String(view.userId);
+						if (shownUserIds.has(userId))
+						{
+							return false;
+						}
+
+						shownUserIds.add(userId);
+
+						return true;
+					});
+					const items = this.getUserDataItem({ ...restResult, views: uniqueViews });
+					const lastId = this.getLastId(restResult.views) ?? this.lastId;
+					const hasNextPage = Boolean(restResult.hasNextPage);
+
+					this.items.push(...items);
+					try
+					{
+						await this.view.appendItems(items, hasNextPage);
+					}
+					catch (error)
+					{
+						this.items.splice(this.items.length - items.length, items.length);
+						throw error;
+					}
+
+					this.lastId = lastId;
+					this.hasNextPage = hasNextPage;
+					if (items.length > 0 || !hasNextPage)
+					{
+						return;
+					}
+				}
+			}
+			catch (error)
+			{
+				Logger.error('UsersReadMessageList.loadNextPage.error', error);
+			}
+			finally
+			{
+				this.isLoading = false;
+			}
 		}
 
 		/**
@@ -140,6 +235,9 @@ jn.define('im/messenger/controller/users-read-message-list', (require, exports, 
 		prepareDataFromCache()
 		{
 			const cacheRes = this.cache.get(this.messageId);
+			this.isInitialLoading = false;
+			this.lastId = this.getLastId(cacheRes.views);
+			this.hasNextPage = Boolean(cacheRes.hasNextPage);
 			this.items = this.getUserDataItem(cacheRes);
 		}
 
@@ -147,7 +245,12 @@ jn.define('im/messenger/controller/users-read-message-list', (require, exports, 
 		{
 			this.view = new UsersReadMessageListView({
 				itemList: this.items,
-				callbacks: { onItemClick: this.itemClickHandler },
+				hasNextPage: this.hasNextPage,
+				isInitialLoading: this.isInitialLoading,
+				callbacks: {
+					onItemClick: this.itemClickHandler,
+					onLoadMore: this.loadNextPage.bind(this),
+				},
 			});
 		}
 
@@ -155,17 +258,28 @@ jn.define('im/messenger/controller/users-read-message-list', (require, exports, 
 		 * @desc Get users data by message id from rest method imV2ChatMessageTailViewers
 		 * @return {Promise}
 		 */
-		getUserReadMessageList()
+		getUserReadMessageList(lastId = null)
 		{
 			const tailViewersData = {
 				id: this.messageId,
 			};
 
-			return runAction(RestMethod.imV2ChatMessageTailViewers, { data: tailViewersData })
+			if (lastId !== null)
+			{
+				tailViewersData.limit = 50;
+				tailViewersData.filter = { lastId };
+			}
+
+			return (this.actionRunner ?? runAction)(RestMethod.imV2ChatMessageTailViewers, { data: tailViewersData })
 				.catch((errors) => {
 					Logger.error('UsersReadMessageList.getUserReadMessageList.result.error', errors);
 				})
 			;
+		}
+
+		getLastId(views)
+		{
+			return views?.length > 0 ? Math.min(...views.map((view) => view.id)) : null;
 		}
 
 		async saveUsers(users)
@@ -277,7 +391,7 @@ jn.define('im/messenger/controller/users-read-message-list', (require, exports, 
 		 */
 		updateStateView()
 		{
-			this.view.updateItemState(this.items);
+			this.view.updateItemState(this.items, this.hasNextPage);
 		}
 
 		/**
@@ -304,6 +418,7 @@ jn.define('im/messenger/controller/users-read-message-list', (require, exports, 
 		 */
 		closeHandler()
 		{
+			this.isClosed = true;
 			this.unsubscribeExternalEvents();
 		}
 

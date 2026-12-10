@@ -2090,7 +2090,7 @@ this.BX.Crm = this.BX.Crm || {};
 	}
 
 	function getEntitySection(ownerTypeId) {
-		if (!Number.isInteger(ownerTypeId)) {
+		if (!main_core.Type.isInteger(ownerTypeId)) {
 			return null;
 		}
 		const crmEntityType = BX.CrmEntityType;
@@ -2101,20 +2101,81 @@ this.BX.Crm = this.BX.Crm || {};
 		const section = crmEntityType.isDynamicTypeByName(entityTypeName) ? 'dynamic' : entityTypeName.toLowerCase();
 		return section;
 	}
-	function sendReaction(type, context, ownerTypeId) {
+	function sendReaction(type, context, ownerTypeId, jobId) {
 		const section = getEntitySection(ownerTypeId);
-		ui_analytics.sendData({
+		const hasValidJobId = main_core.Type.isInteger(jobId) && jobId > 0 && jobId <= Number.MAX_SAFE_INTEGER;
+		const data = {
 			tool: 'ai',
 			category: 'crm_operations',
 			event: 'add_reaction',
 			type,
-			...(section === null ? {} : {
-				c_section: section
-			}),
 			c_sub_section: 'details',
 			status: 'success',
 			p1: context
-		});
+		};
+		if (section !== null) {
+			data.c_section = section;
+		}
+		if (hasValidJobId) {
+			data.p3 = `jobId_${jobId}`;
+		}
+		ui_analytics.sendData(data);
+	}
+
+	const AiAssistantFormsV2 = [{
+		zones: ['en'],
+		id: 834,
+		lang: 'en',
+		sec: 'qnauno'
+	}, {
+		zones: ['ru', 'by', 'kz', 'uz'],
+		id: 2982,
+		lang: 'ru',
+		sec: 'vqmcxn'
+	}];
+	const AiAssistantFormsLegacy = [{
+		zones: ['es'],
+		id: 838,
+		lang: 'es',
+		sec: 'm82wkx'
+	}, {
+		zones: ['en'],
+		id: 834,
+		lang: 'en',
+		sec: 'qnauno'
+	}, {
+		zones: ['de'],
+		id: 836,
+		lang: 'de',
+		sec: 'frcsm3'
+	}, {
+		zones: ['com.br'],
+		id: 840,
+		lang: 'com.br',
+		sec: 'ufjnte'
+	}, {
+		zones: ['ru', 'kz', 'by', 'uz'],
+		id: 2982,
+		lang: 'ru',
+		sec: 'vqmcxn'
+	}];
+
+	async function openFeedback() {
+		try {
+			const settings = main_core.Extension.getSettings('crm.ai.report-drawer');
+			const isBitrixGptV2Available = settings.get('isBitrixGptV2Available');
+			if (!main_core.Type.isBoolean(isBitrixGptV2Available)) {
+				throw new TypeError('crm.ai.report-drawer: isBitrixGptV2Available must be a boolean');
+			}
+			const forms = isBitrixGptV2Available ? AiAssistantFormsV2 : AiAssistantFormsLegacy;
+			await main_core.Runtime.loadExtension('ui.feedback.form');
+			BX.UI.Feedback.Form.open({
+				id: 'crm.ai.report-drawer.feedback',
+				forms
+			});
+		} catch (error) {
+			console.error(error);
+		}
 	}
 
 	const Assessment = ui_vue3.defineComponent({
@@ -2243,13 +2304,21 @@ this.BX.Crm = this.BX.Crm || {};
 				selectedReaction: null
 			};
 		},
+		watch: {
+			assessmentBlockData() {
+				this.selectedReaction = null;
+			}
+		},
 		methods: {
 			handleReactionClick(type) {
-				if (this.selectedReaction !== null) {
+				if (this.selectedReaction === type) {
 					return;
 				}
 				this.selectedReaction = type;
-				sendReaction(type, 'call_scoring', this.ownerTypeId);
+				sendReaction(type, 'call_scoring', this.ownerTypeId, this.assessmentBlockData.jobId);
+				if (type === 'dislike') {
+					void openFeedback();
+				}
 			},
 			async copyAssessment(event) {
 				const icon = event.currentTarget;
@@ -2538,21 +2607,6 @@ this.BX.Crm = this.BX.Crm || {};
 								@click="copyAssessment"
 							/>
 							<button
-								v-if="selectedReaction !== 'like'"
-								type="button"
-								:data-testid="testIdPrefix + '-dislike-button'"
-								:class="[
-									'crm-ai-report-drawer__content-block-action',
-									'--dislike',
-									{ '--selected': selectedReaction === 'dislike' },
-								]"
-								:aria-label="loc('CRM_AI_REPORT_DRAWER_ACTION_DISLIKE')"
-								:aria-pressed="selectedReaction === 'dislike'"
-								:disabled="selectedReaction !== null"
-								@click="handleReactionClick('dislike')"
-							/>
-							<button
-								v-if="selectedReaction !== 'dislike'"
 								type="button"
 								:data-testid="testIdPrefix + '-like-button'"
 								:class="[
@@ -2562,8 +2616,19 @@ this.BX.Crm = this.BX.Crm || {};
 								]"
 								:aria-label="loc('CRM_AI_REPORT_DRAWER_ACTION_LIKE')"
 								:aria-pressed="selectedReaction === 'like'"
-								:disabled="selectedReaction !== null"
 								@click="handleReactionClick('like')"
+							/>
+							<button
+								type="button"
+								:data-testid="testIdPrefix + '-dislike-button'"
+								:class="[
+									'crm-ai-report-drawer__content-block-action',
+									'--dislike',
+									{ '--selected': selectedReaction === 'dislike' },
+								]"
+								:aria-label="loc('CRM_AI_REPORT_DRAWER_ACTION_DISLIKE')"
+								:aria-pressed="selectedReaction === 'dislike'"
+								@click="handleReactionClick('dislike')"
 							/>
 						</div>
 						<div class="crm-ai-report-drawer__content-block-date ui-typography-text-xs" :data-testid="testIdPrefix + '-date'">
@@ -2575,6 +2640,100 @@ this.BX.Crm = this.BX.Crm || {};
 		</div>
 	`
 	});
+
+	const activeHighlights = new WeakMap();
+	const lifecycles = new WeakMap();
+	function highlightTextNodes(root, query) {
+		activeHighlights.get(root)?.();
+		const changes = [];
+		const cleanup = () => {
+			for (const {
+				node,
+				text,
+				inserted
+			} of changes) {
+				for (const insertedNode of inserted) {
+					insertedNode.parentNode?.removeChild(insertedNode);
+				}
+				node.data = text;
+			}
+			changes.length = 0;
+			if (activeHighlights.get(root) === cleanup) {
+				activeHighlights.delete(root);
+			}
+		};
+		activeHighlights.set(root, cleanup);
+		if (query === '' || root.closest('script, style')) {
+			return cleanup;
+		}
+		const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		const regex = new RegExp(escapedQuery, 'gi');
+		const document = root.ownerDocument;
+		const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+			acceptNode: node => {
+				if (node.nodeType === Node.TEXT_NODE) {
+					return NodeFilter.FILTER_ACCEPT;
+				}
+				const nodeName = node.nodeName.toLowerCase();
+				return nodeName === 'script' || nodeName === 'style' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+			}
+		});
+		const textNodes = [];
+		let current = walker.nextNode();
+		while (current) {
+			textNodes.push(current);
+			current = walker.nextNode();
+		}
+		for (const node of textNodes) {
+			const text = node.data;
+			const matches = [...text.matchAll(regex)];
+			if (matches.length === 0) {
+				continue;
+			}
+			const inserted = [];
+			const fragment = document.createDocumentFragment();
+			node.data = text.slice(0, matches[0].index);
+			let offset = matches[0].index;
+			for (const match of matches) {
+				if (match.index > offset) {
+					const preceding = document.createTextNode(text.slice(offset, match.index));
+					inserted.push(preceding);
+					fragment.append(preceding);
+				}
+				const mark = document.createElement('mark');
+				mark.textContent = match[0];
+				inserted.push(mark);
+				fragment.append(mark);
+				offset = match.index + match[0].length;
+			}
+			const trailing = document.createTextNode(text.slice(offset));
+			inserted.push(trailing);
+			fragment.append(trailing);
+			node.parentNode?.insertBefore(fragment, node.nextSibling);
+			changes.push({
+				node,
+				text,
+				inserted
+			});
+		}
+		return cleanup;
+	}
+	function registerHighlightsForRoot(root, lifecycle) {
+		lifecycles.set(root, lifecycle);
+		return () => {
+			lifecycle.clear();
+			if (lifecycles.get(root) === lifecycle) {
+				lifecycles.delete(root);
+			}
+		};
+	}
+	function clearHighlightsForRoot(root) {
+		activeHighlights.get(root)?.();
+		lifecycles.get(root)?.clear();
+	}
+	function refreshHighlightsForRoot(root) {
+		lifecycles.get(root)?.refresh();
+	}
 
 	const Search = ui_vue3.defineComponent({
 		name: 'Search',
@@ -2591,7 +2750,9 @@ this.BX.Crm = this.BX.Crm || {};
 		data() {
 			return {
 				searchText: '',
-				highlightTimeoutId: null
+				highlightTimeoutId: null,
+				highlightCleanup: null,
+				unregisterHighlights: null
 			};
 		},
 		computed: {
@@ -2600,6 +2761,19 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		},
 		methods: {
+			registerSearchArea() {
+				this.unregisterHighlights?.();
+				this.unregisterHighlights = null;
+				const root = this.searchArea;
+				if (main_core.Type.isNull(root)) {
+					return;
+				}
+				this.unregisterHighlights = registerHighlightsForRoot(root, {
+					clear: () => this.removeHighlight(),
+					refresh: () => this.highlightSearchText()
+				});
+				this.highlightSearchText();
+			},
 			clearSearch() {
 				this.searchText = '';
 				this.cancelHighlightUpdate();
@@ -2623,26 +2797,23 @@ this.BX.Crm = this.BX.Crm || {};
 				}, 250);
 			},
 			highlightSearchText() {
+				this.removeHighlight();
 				const searchText = this.searchText.trim();
 				const searchArea = this.$props.searchArea;
 				if (searchText === '' || main_core.Type.isNull(searchArea)) {
 					return;
 				}
-				const escapedText = searchText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-				const innerHTML = searchArea.innerHTML;
-				const regex = new RegExp(`(${escapedText})`, 'gi');
-				searchArea.innerHTML = innerHTML.replace(regex, '<mark>$1</mark>');
+				this.highlightCleanup = highlightTextNodes(searchArea, searchText);
 			},
 			removeHighlight() {
-				const searchArea = this.$props.searchArea;
-				if (main_core.Type.isNull(searchArea)) {
-					return;
-				}
-				const innerHTML = searchArea.innerHTML;
-				searchArea.innerHTML = innerHTML.replaceAll(/<\/*mark>/gm, '');
+				this.highlightCleanup?.();
+				this.highlightCleanup = null;
 			}
 		},
 		watch: {
+			searchArea() {
+				this.registerSearchArea();
+			},
 			searchText() {
 				if (this.searchText.trim() === '') {
 					this.cancelHighlightUpdate();
@@ -2652,8 +2823,14 @@ this.BX.Crm = this.BX.Crm || {};
 				this.scheduleHighlightUpdate();
 			}
 		},
+		mounted() {
+			this.registerSearchArea();
+		},
 		beforeUnmount() {
 			this.cancelHighlightUpdate();
+			this.unregisterHighlights?.();
+			this.unregisterHighlights = null;
+			this.removeHighlight();
 		},
 		template: `
 		<div
@@ -2684,7 +2861,7 @@ this.BX.Crm = this.BX.Crm || {};
 	const BlockShell = ui_vue3.defineComponent({
 		name: 'BlockShell',
 		components: {
-			Search
+			BlockSearch: Search
 		},
 		props: {
 			testIdPrefix: {
@@ -2707,11 +2884,6 @@ this.BX.Crm = this.BX.Crm || {};
 				type: Boolean
 			}
 		},
-		computed: {
-			hasSearchArea() {
-				return this.searchArea instanceof HTMLElement;
-			}
-		},
 		data() {
 			const id = main_core.Text.getRandom();
 			return {
@@ -2719,6 +2891,11 @@ this.BX.Crm = this.BX.Crm || {};
 				contentId: `crm-ai-report-drawer-block-content-${id}`,
 				titleId: `crm-ai-report-drawer-block-title-${id}`
 			};
+		},
+		computed: {
+			hasSearchArea() {
+				return this.searchArea instanceof HTMLElement;
+			}
 		},
 		methods: {
 			toggleContentSpoiler() {
@@ -2732,7 +2909,10 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		},
 		template: `
-		<div class="crm-ai-report-drawer__content-block --ui-context-content-light" :data-testid="testIdPrefix">
+		<div
+			:class="['crm-ai-report-drawer__content-block', '--ui-context-content-light', { '--minimized': isMinimized }]"
+			:data-testid="testIdPrefix"
+		>
 			<div
 				:class="[
 					'crm-ai-report-drawer__content-block-header',
@@ -2761,7 +2941,7 @@ this.BX.Crm = this.BX.Crm || {};
 					<div v-if="$slots.headerControls" class="crm-ai-report-drawer__content-block-header-control">
 						<slot name="headerControls" />
 					</div>
-					<Search
+					<BlockSearch
 						v-show="!isMinimized && hasSearchArea"
 						:searchArea="searchArea"
 						:testIdPrefix="testIdPrefix"
@@ -2805,11 +2985,158 @@ this.BX.Crm = this.BX.Crm || {};
 	`
 	});
 
+	function normalizeTranscriptTime(value) {
+		if (!main_core.Type.isString(value)) {
+			return null;
+		}
+		const match = /^(\d+):([0-5]\d)(?::([0-5]\d))?$/.exec(value);
+		if (match === null || match[0] !== value) {
+			return null;
+		}
+		const firstPart = Number(match[1]);
+		const hasHours = match[3] !== undefined;
+		const minutes = hasHours ? firstPart * 60 + Number(match[2]) : firstPart;
+		if (!Number.isSafeInteger(minutes)) {
+			return null;
+		}
+		const seconds = hasHours ? match[3] : match[2];
+		return `${String(minutes).padStart(2, '0')}:${seconds}`;
+	}
+	function prepareTranscriptSegments(segments) {
+		if (!main_core.Type.isArrayFilled(segments)) {
+			return null;
+		}
+		const participants = new Map();
+		const turns = [];
+		let participantCount = 0;
+		for (const segment of segments) {
+			if (!main_core.Type.isObjectLike(segment) || main_core.Type.isArray(segment)) {
+				return null;
+			}
+			const {
+				speaker,
+				text,
+				startTime,
+				trackId = null
+			} = segment;
+			if (!main_core.Type.isString(speaker) || speaker.trim() === '' || !main_core.Type.isString(text) || text.trim() === '' || trackId !== null && !main_core.Type.isString(trackId)) {
+				return null;
+			}
+			const normalizedTime = normalizeTranscriptTime(startTime);
+			if (normalizedTime === null) {
+				return null;
+			}
+			let trackParticipants = participants.get(trackId);
+			if (trackParticipants === undefined) {
+				trackParticipants = new Map();
+				participants.set(trackId, trackParticipants);
+			}
+			let participantNumber = trackParticipants.get(speaker);
+			if (participantNumber === undefined) {
+				participantCount++;
+				participantNumber = participantCount;
+				trackParticipants.set(speaker, participantNumber);
+			}
+			const previousTurn = turns[turns.length - 1];
+			if (previousTurn?.participantNumber === participantNumber) {
+				previousTurn.text += ` ${text}`;
+			} else {
+				turns.push({
+					participantNumber,
+					startTime: normalizedTime,
+					text
+				});
+			}
+		}
+		return turns;
+	}
+
+	const TranscriptContent = ui_vue3.defineComponent({
+		name: 'TranscriptContent',
+		props: {
+			blockData: {
+				type: Object,
+				required: true
+			},
+			testIdPrefix: {
+				type: String,
+				required: true
+			}
+		},
+		computed: {
+			turns() {
+				return prepareTranscriptSegments(this.blockData.segments);
+			},
+			showHint() {
+				return this.blockData.canSeparateSpeakers === true && this.turns === null;
+			}
+		},
+		methods: {
+			getTurnHeader(turn) {
+				return main_core.Loc.getMessage('CRM_AI_REPORT_DRAWER_TRANSCRIPT_PARTICIPANT', {
+					'#NUMBER#': String(turn.participantNumber),
+					'#TIMESTAMP#': turn.startTime
+				}) ?? '';
+			},
+			getCopyText() {
+				return this.turns?.map(turn => `${this.getTurnHeader(turn)}\n${turn.text}`).join('\n\n') ?? this.blockData.text;
+			},
+			getSearchArea() {
+				return this.$refs.textContainer;
+			},
+			openHelp() {
+				const helpdeskCode = 23240682;
+				const helper = window.top.BX?.Helper;
+				helper?.show(`redirect=detail&code=${helpdeskCode}`);
+			}
+		},
+		template: `
+		<div>
+			<div v-if="turns" :data-testid="testIdPrefix + '-body'" ref="textContainer">
+				<div
+					v-for="(turn, index) in turns"
+					:key="index"
+					class="crm-ai-report-drawer__transcript-turn"
+					:data-testid="testIdPrefix + '-turn'"
+				>
+					<div class="crm-ai-report-drawer__transcript-turn-header">
+						<span
+							class="crm-ai-report-drawer__transcript-participant"
+							:data-testid="testIdPrefix + '-turn-header'"
+						>{{ getTurnHeader(turn) }}</span>
+					</div>
+					<p class="crm-ai-report-drawer__text-transcription">{{ turn.text }}</p>
+				</div>
+			</div>
+			<p
+				v-else
+				class="crm-ai-report-drawer__text-transcription"
+				:data-testid="testIdPrefix + '-body'"
+				ref="textContainer"
+			>{{ blockData.text }}</p>
+			<div
+				v-if="showHint"
+				class="crm-ai-report-drawer__transcript-hint ui-typography-text-sm"
+				:data-testid="testIdPrefix + '-hint'"
+			>
+				{{ loc('CRM_AI_REPORT_DRAWER_TRANSCRIPT_HINT') }}
+				<button
+					type="button"
+					class="crm-ai-report-drawer__transcript-help"
+					:data-testid="testIdPrefix + '-help'"
+					@click="openHelp"
+				>{{ loc('CRM_AI_REPORT_DRAWER_TRANSCRIPT_HELP') }}</button>
+			</div>
+		</div>
+	`
+	});
+
 	const TextBlock = ui_vue3.defineComponent({
 		name: 'TextBlock',
 		components: {
 			BlockShell,
-			ScriptName
+			ScriptName,
+			TranscriptContent
 		},
 		props: {
 			blockData: {
@@ -2853,18 +3180,32 @@ this.BX.Crm = this.BX.Crm || {};
 				return formatCreatedAt(this.blockData.createdAt);
 			}
 		},
+		watch: {
+			blockData() {
+				this.selectedReaction = null;
+			}
+		},
 		methods: {
+			updateSearchArea() {
+				const transcript = this.$refs.transcriptContent;
+				this.searchArea = transcript?.getSearchArea() ?? this.$refs.textContainer;
+			},
 			handleReactionClick(type) {
-				if (this.selectedReaction !== null) {
+				if (this.selectedReaction === type) {
 					return;
 				}
 				this.selectedReaction = type;
 				const context = this.blockData.blockType === 'legacyAssessment' ? 'call_scoring' : this.blockData.blockType;
-				sendReaction(type, context, this.ownerTypeId);
+				sendReaction(type, context, this.ownerTypeId, this.blockData.jobId);
+				if (type === 'dislike') {
+					void openFeedback();
+				}
 			},
 			async copyText(event) {
 				const icon = event.currentTarget;
-				if (await copyToClipboard(this.blockData.text)) {
+				const transcript = this.$refs.transcriptContent;
+				const text = transcript?.getCopyText() ?? this.blockData.text;
+				if (await copyToClipboard(text)) {
 					showCopiedInformer(icon);
 				}
 			}
@@ -2876,7 +3217,23 @@ this.BX.Crm = this.BX.Crm || {};
 			};
 		},
 		mounted() {
-			this.searchArea = this.$refs.textContainer;
+			this.updateSearchArea();
+		},
+		beforeUpdate() {
+			if (this.searchArea) {
+				clearHighlightsForRoot(this.searchArea);
+			}
+		},
+		updated() {
+			this.updateSearchArea();
+			if (this.searchArea) {
+				refreshHighlightsForRoot(this.searchArea);
+			}
+		},
+		beforeUnmount() {
+			if (this.searchArea) {
+				clearHighlightsForRoot(this.searchArea);
+			}
 		},
 		template: `
 		<BlockShell
@@ -2896,7 +3253,14 @@ this.BX.Crm = this.BX.Crm || {};
 					/>
 				</div>
 			</template>
+			<TranscriptContent
+				v-if="blockData.blockType === 'transcription'"
+				:blockData="blockData"
+				:testIdPrefix="testIdPrefix"
+				ref="transcriptContent"
+			/>
 			<p
+				v-else
 				:class="textClass"
 				:data-testid="testIdPrefix + '-body'"
 				ref="textContainer"
@@ -2920,21 +3284,6 @@ this.BX.Crm = this.BX.Crm || {};
 						@click="copyText"
 					/>
 					<button
-						v-if="selectedReaction !== 'like'"
-						type="button"
-						:data-testid="testIdPrefix + '-dislike-button'"
-						:class="[
-							'crm-ai-report-drawer__content-block-action',
-							'--dislike',
-							{ '--selected': selectedReaction === 'dislike' },
-						]"
-						:aria-label="loc('CRM_AI_REPORT_DRAWER_ACTION_DISLIKE')"
-						:aria-pressed="selectedReaction === 'dislike'"
-						:disabled="selectedReaction !== null"
-						@click="handleReactionClick('dislike')"
-					/>
-					<button
-						v-if="selectedReaction !== 'dislike'"
 						type="button"
 						:data-testid="testIdPrefix + '-like-button'"
 						:class="[
@@ -2944,8 +3293,19 @@ this.BX.Crm = this.BX.Crm || {};
 						]"
 						:aria-label="loc('CRM_AI_REPORT_DRAWER_ACTION_LIKE')"
 						:aria-pressed="selectedReaction === 'like'"
-						:disabled="selectedReaction !== null"
 						@click="handleReactionClick('like')"
+					/>
+					<button
+						type="button"
+						:data-testid="testIdPrefix + '-dislike-button'"
+						:class="[
+							'crm-ai-report-drawer__content-block-action',
+							'--dislike',
+							{ '--selected': selectedReaction === 'dislike' },
+						]"
+						:aria-label="loc('CRM_AI_REPORT_DRAWER_ACTION_DISLIKE')"
+						:aria-pressed="selectedReaction === 'dislike'"
+						@click="handleReactionClick('dislike')"
 					/>
 				</div>
 				<div class="crm-ai-report-drawer__content-block-date ui-typography-text-xs" :data-testid="testIdPrefix + '-date'">
@@ -3053,6 +3413,10 @@ this.BX.Crm = this.BX.Crm || {};
 			shareLink: {
 				type: String,
 				default: null
+			},
+			targetBlock: {
+				type: String,
+				default: null
 			}
 		},
 		data() {
@@ -3065,11 +3429,40 @@ this.BX.Crm = this.BX.Crm || {};
 		},
 		setup() {
 			return {
-				anchoredBlockElements: {}
+				anchoredBlockElements: {},
+				isUnmounted: false
 			};
 		},
 		emits: ['showReassessmentPopup', 'chooseNewScript'],
+		async mounted() {
+			await this.$nextTick();
+			if (!this.isUnmounted) {
+				this.scrollToInitialBlock();
+			}
+		},
+		beforeUnmount() {
+			this.isUnmounted = true;
+		},
 		methods: {
+			scrollToInitialBlock() {
+				if (this.targetBlock !== 'summary' && this.targetBlock !== 'transcription') {
+					return;
+				}
+				const target = this.viewData.blocks.find(block => block.blockType === this.targetBlock);
+				const content = this.$refs.content;
+				const block = target ? this.getAnchoredBlockElement(target.blockId) : null;
+				if (!main_core.Type.isDomNode(content) || !main_core.Type.isDomNode(block)) {
+					return;
+				}
+				const contentTop = content.getBoundingClientRect().top + content.clientTop;
+				const blockTop = block.getBoundingClientRect().top;
+				const maxScrollTop = Math.max(content.scrollHeight - content.clientHeight, 0);
+				content.scrollTo({
+					top: Math.min(Math.max(content.scrollTop + blockTop - contentTop, 0), maxScrollTop),
+					behavior: 'auto'
+				});
+				this.finishProgrammaticScroll();
+			},
 			handleShowReassessmentPopup(assessmentSetting) {
 				this.$emit('showReassessmentPopup', assessmentSetting);
 			},
@@ -3264,6 +3657,7 @@ this.BX.Crm = this.BX.Crm || {};
 		scriptSelectorDialog = null;
 		confirmationPopup = null;
 		isDestroyed = false;
+		hasHandledInitialNavigation = false;
 		isReloading = false;
 		isAssessmentInProgress = false;
 		pendingAssessmentSettingsId = null;
@@ -3364,11 +3758,13 @@ this.BX.Crm = this.BX.Crm || {};
 				viewData: data,
 				ownerTypeId: Number(this.params.drawerRequest.ownerTypeId),
 				shareLink: this.getSliderLink(),
+				targetBlock: this.hasHandledInitialNavigation ? null : this.params.drawerRequest.targetBlock ?? null,
 				onShowReassessmentPopup: this.onShowReassessmentPopup.bind(this),
 				onChooseNewScript: this.onChooseNewScript.bind(this)
 			});
 			this.app.mixin(ui_vue3_mixins_locMixin.locMixin);
 			this.app.mount(this.container);
+			this.hasHandledInitialNavigation = true;
 		}
 		onShowReassessmentPopup(assessmentSetting) {
 			if (this.isDestroyed || this.isAssessmentInProgress || this.isReloading || !main_core.Type.isInteger(assessmentSetting?.id)) {

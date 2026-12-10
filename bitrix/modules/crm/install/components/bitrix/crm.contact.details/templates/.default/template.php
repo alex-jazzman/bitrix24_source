@@ -125,3 +125,4 @@ if($arResult['ENTITY_ID'] <= 0 && !empty($arResult['FIELDS_SET_DEFAULT_VALUE']))
 }
 
 echo \CCrmComponentHelper::prepareInitReceiverRepositoryJS(\CCrmOwnerType::Contact, (int)($arResult['ENTITY_ID'] ?? 0));
+echo \Bitrix\Crm\Tour\AhaMomentClientSummary::getInstance()->build();

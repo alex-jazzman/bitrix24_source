@@ -41,15 +41,7 @@ export function internalClone(value: any, map: WeakMap<any, any>): any
 	{
 		if (Type.isArray(value))
 		{
-			const cloned = [...value];
-
-			map.set(value, cloned);
-
-			value.forEach((item, index) => {
-				cloned[index] = internalClone(item, map);
-			});
-
-			return map.get(value);
+			return cloneArray(value, map);
 		}
 
 		if (Type.isDomNode(value))
@@ -59,28 +51,12 @@ export function internalClone(value: any, map: WeakMap<any, any>): any
 
 		if (Type.isMap(value))
 		{
-			const result = new Map();
-
-			map.set(value, result);
-
-			value.forEach((item, key) => {
-				result.set(internalClone(key, map), internalClone(item, map));
-			});
-
-			return result;
+			return cloneMap(value, map);
 		}
 
 		if (Type.isSet(value))
 		{
-			const result = new Set();
-
-			map.set(value, result);
-
-			value.forEach((item) => {
-				result.add(internalClone(item, map));
-			});
-
-			return result;
+			return cloneSet(value, map);
 		}
 
 		if (Type.isDate(value))
@@ -90,19 +66,7 @@ export function internalClone(value: any, map: WeakMap<any, any>): any
 
 		if (Type.isRegExp(value))
 		{
-			const regExpFlags = /\w*$/;
-			const flags = regExpFlags.exec(value as any);
-
-			let result = new RegExp(value.source);
-
-			if (flags && Type.isArray(flags))
-			{
-				result = new RegExp(value.source, flags[0]);
-			}
-
-			result.lastIndex = value.lastIndex;
-
-			return result;
+			return cloneRegExp(value);
 		}
 
 		const proto = Object.getPrototypeOf(value);
@@ -118,6 +82,62 @@ export function internalClone(value: any, map: WeakMap<any, any>): any
 	}
 
 	return value;
+}
+
+function cloneArray(value: any[], map: WeakMap<any, any>): any
+{
+	const cloned = [...value];
+
+	map.set(value, cloned);
+
+	value.forEach((item, index) => {
+		cloned[index] = internalClone(item, map);
+	});
+
+	return map.get(value);
+}
+
+function cloneMap(value: Map<any, any>, map: WeakMap<any, any>): Map<any, any>
+{
+	const result = new Map();
+
+	map.set(value, result);
+
+	value.forEach((item, key) => {
+		result.set(internalClone(key, map), internalClone(item, map));
+	});
+
+	return result;
+}
+
+function cloneSet(value: Set<any>, map: WeakMap<any, any>): Set<any>
+{
+	const result = new Set();
+
+	map.set(value, result);
+
+	value.forEach((item) => {
+		result.add(internalClone(item, map));
+	});
+
+	return result;
+}
+
+function cloneRegExp(value: RegExp): RegExp
+{
+	const regExpFlags = /\w*$/;
+	const flags = regExpFlags.exec(value as any);
+
+	let result = new RegExp(value.source);
+
+	if (flags && Type.isArray(flags))
+	{
+		result = new RegExp(value.source, flags[0]);
+	}
+
+	result.lastIndex = value.lastIndex;
+
+	return result;
 }
 
 /**

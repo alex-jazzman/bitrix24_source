@@ -17,6 +17,7 @@ jn.define('more-menu/block/company/whats-new', (require, exports, module) => {
 		selectIsIdleStatus,
 		selectIsLoadingStatus,
 		selectIsSuccessStatus,
+		selectLastNewsCheckTime,
 		selectNewCount,
 		selectUrlParams,
 		statusReset,
@@ -32,7 +33,7 @@ jn.define('more-menu/block/company/whats-new', (require, exports, module) => {
 	const { PropTypes } = require('utils/validation');
 	const { Card, CardCorner, CardDesign } = require('ui-system/layout/card');
 	const { IconView, Icon } = require('ui-system/blocks/icon');
-	const { Text2, Text3 } = require('ui-system/typography/text');
+	const { Text3 } = require('ui-system/typography/text');
 	const { BadgeCounter, BadgeCounterSize, BadgeCounterDesign } = require('ui-system/blocks/badges/counter');
 	const { ChipStatus, ChipStatusDesign, ChipStatusMode } = require('ui-system/blocks/chips/chip-status');
 	const { SwipeSlider, SliderNavigationMode } = require('ui-system/layout/swipe-slider');
@@ -64,7 +65,6 @@ jn.define('more-menu/block/company/whats-new', (require, exports, module) => {
 		CardDesign,
 		IconView,
 		Icon,
-		Text2,
 		Text3,
 		BadgeCounter,
 		BadgeCounterSize,
@@ -75,6 +75,10 @@ jn.define('more-menu/block/company/whats-new', (require, exports, module) => {
 		SwipeSlider,
 		SliderNavigationMode,
 		SafeImage,
+		snapshotCache: carouselModel.createSnapshotCache({
+			storage: Application.storage,
+			userId: env.userId,
+		}),
 	});
 
 	const mapStateToProps = (state) => {
@@ -86,6 +90,7 @@ jn.define('more-menu/block/company/whats-new', (require, exports, module) => {
 			isIdle: selectIsIdleStatus(state),
 			isLoading: selectIsLoadingStatus(state),
 			isSucceeded: selectIsSuccessStatus(state),
+			lastNewsCheckTime: selectLastNewsCheckTime(state),
 			urlParams: selectUrlParams(state),
 		};
 	};

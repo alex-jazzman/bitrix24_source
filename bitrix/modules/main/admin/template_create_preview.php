@@ -33,98 +33,7 @@ if($_SERVER["REQUEST_METHOD"] == "POST" && ($edit_php || $lpa) && check_bitrix_s
 	// *  *  *  *  *  *  *  *  *  *  *  *  *  *  *   LPA  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *
 	if ($lpa)
 	{
-		// Find all php fragments in $CONTENT
-		// 1. Kill all non-component 2.0 fragments
-		// 2. Get and check params of components
-		$content_ = $CONTENT;
-		$arPHP = PHPParser::ParseFile($content_);
-		$l = count($arPHP);
-		if ($l > 0)
-		{
-			$new_content = '';
-			$end = 0;
-			$php_count = 0;
-			for ($n = 0; $n<$l; $n++)
-			{
-				$start = $arPHP[$n][0];
-				$new_content .= LPA::EncodePHPTags(mb_substr($content_, $end, $start - $end));
-				$end = $arPHP[$n][1];
-
-				//Trim php tags
-				$src = $arPHP[$n][2];
-				if (str_starts_with($src, "<?php"))
-					$src = '<?'.substr($src, 5);
-
-				//If it's Component 2 - we handle it's params, non components2 will be erased
-				$comp2_begin = '<?$APPLICATION->INCLUDECOMPONENT(';
-				if (mb_strtoupper(mb_substr($src, 0, mb_strlen($comp2_begin))) == $comp2_begin)
-				{
-					$arRes = PHPParser::CheckForComponent2($src);
-					if ($arRes)
-					{
-						$comp_name = _replacer($arRes['COMPONENT_NAME']);
-						$template_name = _replacer($arRes['TEMPLATE_NAME']);
-						$arParams = $arRes['PARAMS'];
-						$arPHPparams = Array();
-						//all php fragments wraped by ={}
-						foreach ($arParams as $param_name => $paramval)
-						{
-							if (str_starts_with($paramval, '={') && str_ends_with($paramval, '}'))
-								$arPHPparams[] = $param_name;
-						}
-
-						$len = count($arPHPparams);
-						$br = "\r\n";
-
-						$code =  '$APPLICATION->IncludeComponent('.$br.
-								"\t".'"'.$comp_name.'",'.$br.
-								"\t".'"'.$template_name.'",'.$br;
-						// If exist at least one parameter with php code inside
-						if (!empty($arParams))
-						{
-							// Get array with description of component params
-							$arCompParams = CComponentUtil::GetComponentProps($comp_name);
-							$arTemplParams = CComponentUtil::GetTemplateProps($comp_name, $template_name);
-
-							$arParameters = array();
-							if (isset($arCompParams["PARAMETERS"]) && is_array($arCompParams["PARAMETERS"]))
-								$arParameters = $arParameters + $arCompParams["PARAMETERS"];
-							if (is_array($arTemplParams))
-								$arParameters = $arParameters + $arTemplParams;
-
-							// Replace values from 'DEFAULT'
-							for ($e = 0; $e < $len; $e++)
-							{
-								$par_name = $arPHPparams[$e];
-								$arParams[$par_name] = $arParameters[$par_name]['DEFAULT'] ?? '';
-							}
-
-							CComponentUtil::PrepareVariables($arParams);
-							//ReturnPHPStr
-							$params = PHPParser::ReturnPHPStr2($arParams, $arParameters);
-
-							$code .= "\t".'Array('.$br.
-								"\t".$params.$br.
-								"\t".')'.$br.
-								');';
-						}
-						else
-							$code .= "\t".'Array()'.$br.');';
-
-						$code = '<?'.$code.'?>';
-						$new_content .= $code;
-
-					}
-				}
-			}
-
-			$new_content .= LPA::EncodePHPTags(mb_substr($content_, $end));
-			$CONTENT = $new_content;
-		}
-		else
-		{
-			$CONTENT = LPA::EncodePHPTags($CONTENT);
-		}
+		$CONTENT = LPA::Process($CONTENT);
 
 		// Get array of PHP scripts from original template src
 		$template = ['CONTENT' => ''];
@@ -142,6 +51,7 @@ if($_SERVER["REQUEST_METHOD"] == "POST" && ($edit_php || $lpa) && check_bitrix_s
 
 		$old_content = $template['CONTENT'];
 		$arPHP = PHPParser::ParseFile($old_content);
+		$arPHPscripts = [];
 		$l = count($arPHP);
 		$s1 = "";
 
@@ -182,22 +92,7 @@ if($_SERVER["REQUEST_METHOD"] == "POST" && ($edit_php || $lpa) && check_bitrix_s
 			$s1 = $arPHP[0][2];
 		}
 
-		// Ok, so we already have array of php scripts lets check our new content
-		// LPA-users CAN delete PHP fragments and swap them but CAN'T add new or modify existent:
-		while (preg_match('/#PHP\d{4}#/i', $CONTENT, $res_php, PREG_OFFSET_CAPTURE))
-		{
-			$php_begin = (int)$res_php[0][1];
-			$php_fr_num = intval(mb_substr($CONTENT, $php_begin + 4, 4)) - 1; // Number of PHP fragment from #PHPXXXX# conctruction
-			if (isset($arPHPscripts[$php_fr_num]))
-			{
-				$codeFragment = '<?'.$arPHPscripts[$php_fr_num].'?>';
-			}
-			else
-			{
-				$codeFragment = '<??>';
-			}
-			$CONTENT = mb_substr($CONTENT, 0, $php_begin).$codeFragment.mb_substr($CONTENT, $php_begin + 9);
-		}
+		$CONTENT = LPA::RestorePHPFragments($CONTENT, $arPHPscripts);
 
 		//Add ..->ShowPanel() & "Secutity Stubs"
 		$sp = '<?$APPLICATION->ShowPanel();?>';

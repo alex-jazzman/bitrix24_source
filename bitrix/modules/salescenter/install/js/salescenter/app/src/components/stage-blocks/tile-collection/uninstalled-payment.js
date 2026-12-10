@@ -14,6 +14,7 @@ const UninstalledPayment = {
 				<tile-hint-img-block	v-if="tile.img.length > 0"
 					:src="tile.img"
 					:name="tile.name"
+					:connected="false"
 					v-on:tile-hint-img-on-click="openSlider(index)"
 					v-on:tile-label-img-hint-on-mouseenter="showHint(index, $event)"
 					v-on:tile-label-img-hint-on-mouseleave="hideHint"

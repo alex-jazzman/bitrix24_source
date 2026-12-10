@@ -1,4 +1,4 @@
-import { Cache, Event, Loc, Type } from 'main.core';
+import { Cache, Dom, Event, Loc, Type } from 'main.core';
 import { PopupWindow, PopupWindowButtonLink } from 'main.popup';
 import { UI } from 'ui.notification';
 import { sendData } from 'ui.analytics';
@@ -12,6 +12,7 @@ import type Stage, { Tunnel } from '../type/stage';
 import type TunnelScheme from '../type/tunnel-scheme';
 import type AnalyticsLabels from '../type/analytics-labels';
 import createStageStubs from './internal/create-stage-stubs';
+import isCategoryLimitReached from './internal/is-category-limit-reached';
 import makeErrorMessageFromResponse from './internal/make-error-message';
 import StageEditorController from './internal/stage-editor-controller';
 import { createLazyStageEditorFactory, toStageEditorData } from './internal/stage-editor-adapter';
@@ -104,6 +105,8 @@ export default class Manager
 		Event.bind(this.addCategoryButtonTop, 'click', this.onAddCategoryTopClick.bind(this));
 		Event.bind(this.helpButton, 'click', this.onHelpButtonClick.bind(this));
 
+		this.updateAddCategoryButtonsLock();
+
 		this.constructor.lastInstance = this;
 
 		sendData(this.analyticsLabels.openSliderLabel);
@@ -170,6 +173,37 @@ export default class Manager
 		}, 0);
 	}
 
+	isCategoryLimitReached(): boolean
+	{
+		return isCategoryLimitReached(BX.Crm.Restriction.Bitrix24, this.categories.size);
+	}
+
+	// The toolbar button is an AIR one, and AIR hides the legacy icon slot outright
+	// (`.ui-btn.--air:not(.ui-btn-dropdown)::after { display: none }`). It draws the icon in
+	// `.ui-btn-text::before` instead, which the slot modifier enables and the icon-set scope gives a
+	// path to, so the icon class on its own marks the button without showing anything. These are the
+	// three classes Button.setIcon() applies - see ui/install/js/ui/buttons/src/button/button.js.
+	updateAddCategoryButtonsLock(): void
+	{
+		const isLimitReached = this.isCategoryLimitReached();
+
+		if (this.addCategoryButtonTop)
+		{
+			Dom.toggleClass(
+				this.addCategoryButtonTop,
+				['ui-btn-icon-lock', 'ui-icon-set__scope', '--with-left-icon'],
+				isLimitReached,
+			);
+		}
+
+		const addCategoryButton = this.getAddCategoryButton();
+		if (addCategoryButton)
+		{
+			Dom.toggleClass(addCategoryButton, 'ui-btn-icon-lock', isLimitReached);
+			Dom.toggleClass(addCategoryButton, 'ui-btn-icon-add', !isLimitReached);
+		}
+	}
+
 	onAddCategoryClick(event)
 	{
 		event.preventDefault();
@@ -184,15 +218,11 @@ export default class Manager
 			return Promise.resolve(false);
 		}
 
-		if (BX.Crm.Restriction.Bitrix24.isRestricted('dealCategory'))
+		if (this.isCategoryLimitReached())
 		{
-			const restrictionData = BX.Crm.Restriction.Bitrix24.getData('dealCategory');
-			if (restrictionData && restrictionData.quantityLimit <= this.categories.size)
-			{
-				BX.Crm.Restriction.Bitrix24.getHandler('dealCategory').call();
+			BX.Crm.Restriction.Bitrix24.getHandler('dealCategory').call();
 
-				return Promise.resolve(false);
-			}
+			return Promise.resolve(false);
 		}
 
 		return Backend
@@ -853,6 +883,8 @@ export default class Manager
 			});
 
 		this.categories.set(String(options.ID), category);
+
+		this.updateAddCategoryButtonsLock();
 	}
 
 	updateColumnFromEditorData(column, stageData)

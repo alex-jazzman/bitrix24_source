@@ -10,6 +10,11 @@ type MapperOptions = {
 	companyId: number,
 	userIds: ?Set,
 	mode: 'direct' | 'reverse',
+	// The three below are meaningful in the mode "from participants of the document" only, and the
+	// window works without any of them: it is opened from the integration section too.
+	documentUid: ?string,
+	filledLegalDataUserIds: ?(Set | Array<number>),
+	removeFromSigningLabel: ?string,
 };
 
 const closeOnDoneDelay = 1000;
@@ -96,6 +101,13 @@ export class Mapper extends EventEmitter
 				companyId: this.options.companyId,
 				mode: this.options.mode,
 				userIdCollection: [...this.options.userIds],
+				documentUid: this.options.documentUid ?? '',
+				// An absent set is not an empty one: a window that was told nothing about legal data must
+				// say nothing about it.
+				filledLegalDataUserIds: Type.isNil(this.options.filledLegalDataUserIds)
+					? null
+					: [...this.options.filledLegalDataUserIds],
+				removeFromSigningLabel: this.options.removeFromSigningLabel ?? '',
 				toolbarContainer: '.hr-hcmlink-sync__toolbar .ui-sidepanel-layout-toolbar',
 				api: this.api,
 			});

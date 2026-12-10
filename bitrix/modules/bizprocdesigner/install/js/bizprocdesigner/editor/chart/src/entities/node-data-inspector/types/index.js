@@ -1,12 +1,23 @@
-import { type DocumentField } from '../../../shared/types';
-
+import { type DocumentField, type OutputKey } from '../../../shared/types';
 import { InspectorViewItemGroupColorDict, InspectorViewItemTypeDict } from '../constants';
+
+export type InspectorOutputSelection = {
+	keys: Array<OutputKey>,
+	state: 'all' | 'partial' | 'none',
+};
 
 export type InspectorViewItemType = $Values<InspectorViewItemTypeDict>;
 
 export type InspectorViewItemBase = {
+	outputSelection?: InspectorOutputSelection,
 	type: InspectorViewItemType,
 	text: string,
+	/** Title the user gave the node, carried next to its node type title in `text`. */
+	userText?: ?string,
+	/** Set on a level naming one output of a node: the node itself repeats `id` next to it. */
+	outputPortId?: ?string,
+	/** Set on a level naming one child activity of a complex node, next to the repeated `id`. */
+	activityName?: ?string,
 	id: string,
 	color?: $Keys<InspectorViewItemGroupColorDict>,
 	icon?: ?string,
@@ -20,6 +31,7 @@ export type InspectorViewItemBase = {
  * because the value carrier and the hint also read items that never have one, such as group rows.
  */
 export type InspectorViewItemData = {
+	outputSelection?: InspectorOutputSelection,
 	type: InspectorViewItemType,
 	text: string,
 	dataType: string,
@@ -48,7 +60,10 @@ export type InspectorViewFoundItemsItem = {
 export type InspectorViewItem = InspectorViewItemData | InspectorViewItemBase | InspectorViewFoundItemsItem;
 
 export type SelectedGridViewGroup = {
+	outputSelection?: InspectorOutputSelection,
 	id: string,
 	title: string,
+	/** Title the user gave the node of the group, kept apart from `title` so each is shown on its own. */
+	userTitle?: ?string,
 	values: Array<InspectorViewItem>,
 };

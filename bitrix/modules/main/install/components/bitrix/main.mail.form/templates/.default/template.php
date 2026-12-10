@@ -25,6 +25,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	'ui.mail.sender-selector',
 	'ui.system.chip',
 	'ui.system.alert',
+	'ui.icon-set.api.core',
+	'ui.icon-set.outline',
 ]);
 
 \CJSCore::Init("loader");
@@ -424,7 +426,7 @@ $isDraftLoading = !empty($arParams['DRAFT_LOADING']);
 				),
 				'BUTTONS' => $arParams['POST_FORM_BUTTONS'],
 				'BUTTONS_HTML' => (!empty($arParams['FOLD_QUOTE']) ?
-					['ReplyQuote' => '<span class="main-mail-form-quote-button-wrapper" data-toolbar-aria-label="'.htmlspecialcharsbx(Loc::getMessage('MAIN_MAIL_FORM_QUOTE_SHOW') ?? '').'"><span class="main-mail-form-quote-button">...</span></span>'] : []
+					['ReplyQuote' => '<span class="main-mail-form-quote-button-wrapper" data-toolbar-aria-label="'.htmlspecialcharsbx(Loc::getMessage('MAIN_MAIL_FORM_QUOTE_SHOW') ?? '').'"><span class="main-mail-form-quote-button"></span></span>'] : []
 				),
 				'TEXT' => array(
 					'INPUT_NAME' => 'dummy_'.$arParams['EDITOR']['name'],

@@ -1,6 +1,67 @@
 /* eslint-disable */
+type MarkdownOptions = {
+	enabled?: boolean;
+	/**
+	 * The longest paste the plugin passes on, 100 000 characters by default. The default is a ceiling
+	 * as well: a host may lower the limit, and a value above it disables Markdown paste for this
+	 * editor rather than raising the budget of the converter.
+	 */
+	maxSourceLength?: number;
+	converter?: MarkdownConversionProvider;
+};
+
+interface MarkdownConversionProvider {
+	/**
+	 * Answers what the pasted text becomes, without touching the editor: the call happens inside
+	 * the update of the paste, so a write of its own would land in the same commit, tagged as an
+	 * action of the user, and a change of the selection cancels the paste outright.
+	 *
+	 * The whole Markdown side is behind this call -- parsing the source included -- so the editor
+	 * carries no parser of its own and a page that never turns Markdown on loads none. 'no-evidence'
+	 * is the answer for a source that is not Markdown at all or keeps no formatting in the target,
+	 * and the paste stays native.
+	 */
+	convert(input: MarkdownConversionInput): MarkdownConversionResult;
+}
+
+type MarkdownConversionInput = {
+	readonly source: string;
+	readonly supportedTags: readonly string[];
+	readonly targetTag: string;
+	readonly allowBlocks: boolean;
+};
+
+type MarkdownConversionResult = ({
+	readonly status: 'converted';
+	readonly bbcode: string;
+	readonly kind: 'inline' | 'block';
+	readonly hasFormatting: boolean;
+	/**
+	 * Whether the source lost anything on its way to BBCode, and what: the host decides per paste
+	 * whether a loss is acceptable. A provider that does not track losses leaves both out.
+	 */
+	readonly lossy?: boolean;
+	readonly diagnostics?: readonly MarkdownConversionDiagnostic[];
+} | {
+	readonly status: 'unsupported';
+	readonly reason: 'capabilities' | 'context' | 'unsafe-url' | 'lossy-content' | 'no-evidence';
+} | {
+	readonly status: 'limit-exceeded' | 'invalid-source';
+});
+
+type MarkdownConversionDiagnostic = {
+	readonly code: string;
+	readonly range: {
+		readonly start: number;
+		readonly end: number;
+	} | null;
+	readonly nodeName: string | null;
+	readonly count: number;
+};
+
 type TextEditorOptions = {
 	content?: string;
+	markdown?: MarkdownOptions;
 	editorState?: InitialEditorStateType;
 	plugins?: Array<string | PluginConstructor>;
 	extraPlugins?: Array<string | PluginConstructor>;
@@ -48,6 +109,10 @@ type TextEditorOptions = {
 	list?: {
 		maxIndent?: number;
 	};
+	heading?: {
+		/** The deepest level the editor creates. Loaded content keeps deeper levels. */
+		maxLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+	};
 };
 
 type InitialEditorStateType = undefined | null | string | BX.UI.Lexical.Core.EditorState | ((editor: BX.UI.Lexical.Core.LexicalEditor) => void);
@@ -81,7 +146,7 @@ type BBCodeExportType = BBCodeExportNodeType | BBCodeExportFormat;
 
 type BBCodeExportNodeType = string;
 
-type BBCodeExportFormat = 'text:bold' | 'text:italic' | 'text:strikethrough' | 'text:underline';
+type BBCodeExportFormat = 'text:code' | 'text:bold' | 'text:italic' | 'text:strikethrough' | 'text:underline';
 
 type BBCodeExportFn = BBCodeExportNodeFn | BBCodeExportFormatFn;
 
@@ -151,6 +216,11 @@ declare namespace BX.UI.TextEditor {
 	class TextEditor extends BX.Event.EventEmitter {
 		constructor(editorOptions: TextEditorOptions);
 		static getBuiltinPlugins(): TypedPluginConstructor[];
+		/**
+		 * Plugins that can be requested by name (plugins, extraPlugins, removePlugins)
+		 * but are not part of the default set.
+		 */
+		static getOptionalPlugins(): TypedPluginConstructor[];
 		static getDefaultOptions(): TextEditorOptions;
 		/**
 		 * A value from the extension settings, or the fallback when the portal carries no such key.
@@ -168,6 +238,15 @@ declare namespace BX.UI.TextEditor {
 		getThemeClasses(): BX.UI.Lexical.Core.EditorThemeClasses;
 		getThemeClass(tagName: string): string;
 		getNewLineMode(): NewLineModeType;
+		/**
+		 * Holds onChange until the returned terminator is called. A caller that loses its terminator would
+		 * otherwise silence the event for every subscriber of this editor for good, so a batch left open
+		 * this long closes itself: a batch of the editor's own lasts milliseconds.
+		 *
+		 * The terminator answers whether it closed the batch: false means the watchdog or the teardown
+		 * got there first, and whatever the caller still meant to cover has been published without it.
+		 */
+		beginContentChangeBatch(): (() => boolean) | null;
 		getBBCodeScheme(): BX.UI.BBCode.BBCodeScheme;
 		getSchemeValidation(): SchemeValidation;
 		setText(text: string, options?: SetTextOptions): void;
@@ -316,6 +395,8 @@ declare namespace BX.UI.TextEditor {
 	class SchemeValidation {
 		constructor(editor: TextEditor);
 		isNodeAllowed(parent: BX.UI.Lexical.Core.LexicalNode | string, child: BX.UI.Lexical.Core.LexicalNode | string): boolean;
+		/** The bbcode tag the owning plugin declared for a node type, or undefined for a type nobody maps. */
+		getBBCodeType(nodeType: string): string | undefined;
 		findAllowedParent(node: BX.UI.Lexical.Core.LexicalNode): BX.UI.Lexical.Core.ElementNode | null;
 		moveToNextParent(node: BX.UI.Lexical.Core.LexicalNode | BX.UI.Lexical.Core.ElementNode, removeOnFail?: boolean): boolean;
 	}
@@ -338,7 +419,7 @@ declare namespace BX.UI.TextEditor {
 	}
 
 	class PluginCollection {
-		constructor(builtinPlugins?: PluginConstructor[], plugins?: Array<string | PluginConstructor>, pluginsToRemove?: Array<string | PluginConstructor>);
+		constructor(builtinPlugins?: PluginConstructor[], plugins?: Array<string | PluginConstructor>, pluginsToRemove?: Array<string | PluginConstructor>, optionalPlugins?: PluginConstructor[]);
 		init(textEditor: TextEditor): void;
 		getConstructors(): PluginConstructor[];
 		getDefaultOptions(): TextEditorOptions;
@@ -423,6 +504,7 @@ declare namespace BX.UI.TextEditor {
 		/**
 		 * The kind of surface the button opens: 'dialog', 'menu', 'listbox' and so on. No aria-expanded
 		 * goes with it — an open dialog is not an expanded state of the button itself.
+		 * A menu button has no pressed state (APG), so 'menu' drops aria-pressed; the --active look stays.
 		 */
 		setHasPopup(type: string | null): void;
 		setExpanded(expanded: boolean): void;
@@ -467,11 +549,14 @@ declare namespace BX.UI.TextEditor {
 		Code: typeof Code;
 		FloatingToolbar: typeof FloatingToolbar;
 		History: typeof History;
+		HorizontalRule: typeof HorizontalRule;
 		Image: typeof Image;
+		InlineCode: typeof InlineCode;
 		Italic: typeof Italic;
 		Link: typeof Link;
 		List: typeof List;
 		Mention: typeof Mention;
+		Markdown: typeof Markdown;
 		Quote: typeof Quote;
 		Strikethrough: typeof Strikethrough;
 		TabIndent: typeof TabIndent;
@@ -482,6 +567,7 @@ declare namespace BX.UI.TextEditor {
 		Smiley: typeof Smiley;
 		Table: typeof Table;
 		Hashtag: typeof Hashtag;
+		Heading: typeof Heading;
 		File: typeof File;
 		Copilot: typeof Copilot;
 	};
@@ -503,6 +589,7 @@ declare namespace BX.UI.TextEditor {
 		UNFORMATTED: 1;
 		SLIDER_IGNORE_AUTOBINDING_ATTRIBUTE: "data-slider-ignore-autobinding";
 		TRANSPARENT_GIF_SRC: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+		SET_TEXT_TAG: "set-text";
 		NewLineMode: Record<string, NewLineModeType>;
 	};
 

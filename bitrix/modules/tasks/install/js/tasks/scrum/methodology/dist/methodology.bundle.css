@@ -15,10 +15,24 @@
 }
 
 .tasks-scrum__widget-methodology {
+	display: block;
+	width: 100%;
+	max-width: 100%;
 	padding: 13px 10px 9px;
-	min-width: 156px;
+	min-width: 0;
+	border: none;
 	box-sizing: border-box;
 	border-radius: var(--ui-border-radius-lg, 12px);
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	text-decoration: none;
+	background: transparent;
+}
+
+.tasks-scrum__widget-methodology:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link, #2067b0);
+	outline-offset: 2px;
 }
 
 .tasks-scrum__widget-methodology.--active {
@@ -27,6 +41,8 @@
 
 .tasks-scrum__widget-methodology--conteiner {
 	display: flex;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .tasks-scrum__widget-methodology--icon {
@@ -39,18 +55,25 @@
 .tasks-scrum__widget-methodology--name {
 	display: flex;
 	align-items: center;
+	max-width: 100%;
 	font: 13px/15px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
 	color: var(--tasks_scrum_meetings-grey_alpha_87);
+	overflow-wrap: anywhere;
 }
 
-.tasks-scrum__widget-methodology--content .ui-hint {
+.tasks-scrum__methodology-hint {
+	display: inline-flex;
+	justify-content: center;
+	align-items: center;
 	width: 18px;
 	height: 13px;
 	line-height: 1;
 }
 
-.tasks-scrum__widget-methodology--content .ui-hint-icon {
+.tasks-scrum__methodology-hint > .ui-icon-set {
+	--ui-icon-set__icon-size: 12px;
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 	width: 12px;
 	height: 12px;
 	margin-top: 0;
@@ -62,39 +85,50 @@
 }
 
 .tasks-scrum__widget-methodology--btn-box .ui-qr-popupcomponentmaker__btn {
+	max-width: 100%;
 	padding: 0 7px;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .tasks-scrum__widget-methodology--description {
 	font: 11px/15px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: var(--tasks_scrum_meetings-grey_alpha_66);
+	color: var(--ui-color-base-2);
 	margin-bottom: 4px;
 	width: 100%;
+	overflow-wrap: anywhere;
 }
 
 .tasks-scrum__widget-methodology--btn-box-center {
+	display: block;
 	text-align: center;
 	margin-bottom: 5px;
 }
 
 .tasks-scrum__widget-methodology--image {
+	display: block;
 	height: 118px;
-	width: 304px;
+	width: 100%;
+	max-width: 304px;
 	margin: 5px 0 6px;
 	background-repeat: no-repeat;
 	background-position: center;
+	background-size: contain;
 	background-image: url(/bitrix/js/tasks/scrum/methodology/images/tasks-scrum-methodology--team-speed.svg);
 	pointer-events: all;
 	cursor: pointer;
 }
 
 .tasks-scrum__widget-methodology--image-diagram {
+	display: block;
 	height: 118px;
-	width: 304px;
+	width: 100%;
+	max-width: 304px;
 	margin: 5px 0 6px;
 	background-repeat: no-repeat;
 	background-position: center;
+	background-size: contain;
 	background-image: url(/bitrix/js/tasks/scrum/methodology/images/tasks-scrum-methodology--team-speed-diagram.svg);
 	pointer-events: all;
 	cursor: pointer;
@@ -104,6 +138,7 @@
 .tasks-scrum__widget-methodology--image.--disabled {
 	opacity: 0.15;
 	pointer-events: none;
+	cursor: default;
 }
 
 .tasks-scrum__widget-methodology--label {
@@ -132,6 +167,10 @@
 	cursor: pointer;
 }
 
+.tasks-scrum__widget-methodology--migration[aria-disabled="true"] {
+	cursor: default;
+}
+
 .tasks-scrum__widget-methodology--migration::before {
 	content: '';
 	display: block;
@@ -141,7 +180,7 @@
 	position: absolute;
 	left: 0;
 	top: 0;
-	border: 1px solid var(--tasks_scrum_meetings-green);
+	border: 1px solid var(--ui-color-accent-main-link, var(--tasks_scrum_meetings-green));
 	border-radius: var(--ui-border-radius-lg, 12px);
 	pointer-events: none;
 }
@@ -153,8 +192,21 @@
 .tasks-scrum__widget-methodology--content {
 	display: flex;
 	flex-wrap: wrap;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .tasks-scrum__widget-methodology--label.--migration {
+	color: var(--ui-color-base-1);
 	background: var(--tasks_scrum_meetings-green);
+}
+
+@media (max-width: 480px) {
+	.tasks-scrum__widget-methodology--content {
+		flex: 1 1 100%;
+	}
+
+	.tasks-scrum__widget-methodology--icon {
+		margin-bottom: 8px;
+	}
 }

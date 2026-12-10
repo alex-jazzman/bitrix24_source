@@ -230,6 +230,60 @@ jn.define('im/messenger/provider/services/analytics/src/folder', (require, expor
 		}
 
 		/**
+		 * @desc Taking a folder out of the navigation. Both halves of one visibility change answer the
+		 *       same question - which kind of folder leaves the bar and which comes back - so they share
+		 *       the payload of the click_edit next to them. The press is all the app reports: whether the
+		 *       hide had to return a section to the general list is known to the server alone, which
+		 *       counts that outcome itself.
+		 * @param {object} params
+		 * @param {number} params.folderId
+		 * @param {string} params.subSection - Analytics.SubSection.folderContextMenu
+		 */
+		sendClickHide({ folderId, subSection })
+		{
+			this.#sendVisibilityEvent(Analytics.Event.clickHide, { folderId, subSection });
+		}
+
+		/**
+		 * @desc Bringing a folder back to the navigation, marked on the folder list screen.
+		 * @param {object} params
+		 * @param {number} params.folderId
+		 * @param {string} params.subSection - Analytics.SubSection.folderList
+		 */
+		sendClickShow({ folderId, subSection })
+		{
+			this.#sendVisibilityEvent(Analytics.Event.clickShow, { folderId, subSection });
+		}
+
+		/**
+		 * @private
+		 * @param {string} event
+		 * @param {object} params
+		 * @param {number} params.folderId
+		 * @param {string} params.subSection
+		 */
+		#sendVisibilityEvent(event, { folderId, subSection })
+		{
+			try
+			{
+				const folder = this.store.getters['folderModel/getById'](folderId);
+
+				new AnalyticsEvent()
+					.setTool(Analytics.Tool.im)
+					.setCategory(Analytics.Category.folders)
+					.setEvent(event)
+					.setType(this.#getFolderType(folder))
+					.setSubSection(subSection)
+					.send()
+				;
+			}
+			catch (error)
+			{
+				this.logger.error('sendVisibilityEvent error', error);
+			}
+		}
+
+		/**
 		 * @param {object} params
 		 * @param {number} params.folderId
 		 */

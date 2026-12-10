@@ -15,6 +15,7 @@ return [
 		'ui.icon-set.api.vue',
 		'ui.icon-set.outline',
 		'ui.system.alert',
+		'ui.system.checkbox',
 		'ui.system.typography',
 		'ui.vue3',
 		'ui.vue3.components.button',

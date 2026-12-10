@@ -53,7 +53,7 @@
 
 .biconnector-empty__info {
 	font-size: var(--ui-font-size-lg);
-	color: var(--ui-color-base-50);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-empty__info a {
@@ -73,6 +73,55 @@
 	width: 22px;
 	min-width: 22px;
 	height: 22px;
+}
+
+.biconnector-grid-username-cell {
+	box-sizing: content-box;
+	display: inline-flex;
+	align-items: center;
+	vertical-align: middle;
+	overflow: hidden;
+	height: 22px;
+	padding: 3px 12px 3px 3px;
+	margin-top: -4px;
+	white-space: nowrap;
+	border: 0;
+	border-radius: 14px;
+	background: transparent;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
+	transition: 0.1s linear all;
+	cursor: pointer;
+}
+
+.biconnector-grid-username-cell:hover {
+	background: #C0EDFD;
+	text-decoration: none !important;
+}
+
+.biconnector-grid-username-cell-active {
+	background: #C0EDFD;
+	text-decoration: none !important;
+}
+
+.biconnector-grid-username {
+	display: inline-block;
+	padding-left: 10px;
+	height: 20px;
+	line-height: 20px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* At 200 % of a 1280 px window an author chip wraps its name instead of cutting it. */
+@media (max-width: 640px) {
+	.biconnector-grid-username-cell,
+	.biconnector-grid-username-cell .biconnector-grid-username {
+		height: auto;
+		overflow: visible;
+		white-space: normal;
+	}
 }
 
 .biconnector-grid-username-inner {
@@ -202,7 +251,7 @@
 }
 
 .biconnector-grid-date-time__time {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-gray-80);
 	font-size: var(--ui-font-size-xs);
 	line-height: var(--ui-font-line-height-sm);
 }
@@ -252,10 +301,89 @@
 	--ui-icon-set__icon-color: var(--ui-color-base-5);
 }
 
+/* ui-icon-set paints the icon mask with the background shorthand, so the colour variable takes a gradient. */
+.biconnector-grid-menu-item-icon-bitrix-gpt {
+	--ui-icon-set__icon-color: linear-gradient(
+		257.74deg,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-5, rgb(249, 98, 105)) 1.67%,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-4, rgb(240, 70, 183)) 21.82%,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-3, rgb(157, 72, 255)) 52.44%,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-2, rgb(63, 104, 255)) 76.41%,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-1, rgb(0, 152, 234)) 97.21%
+	);
+}
+
 .biconnector-grid-menu-item.alert {
-	color: var(--ui-color-accent-main-alert);
+	color: var(--ui-color-red-80);
 }
 
 .biconnector-grid-menu-item-icon.alert {
 	background-color: var(--ui-color-accent-soft-border-red);
+}
+
+h2.biconnector-grid-stub__title {
+	margin: 0;
+}
+
+.biconnector-grid-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* The same ring as the cell controls of main.ui.grid: the keyboard modality rule draws it where the engine
+   did not raise :focus-visible because the focus was moved by a script. */
+[data-bic-focus-role]:focus-visible,
+.editable-column-pencil:focus-visible,
+.editable-column-apply:focus-visible,
+.editable-column-cancel:focus-visible,
+html[data-input-modality="keyboard"] [data-bic-focus-role]:focus:not(:focus-visible),
+html[data-input-modality="keyboard"] .editable-column-pencil:focus:not(:focus-visible),
+html[data-input-modality="keyboard"] .editable-column-apply:focus:not(:focus-visible),
+html[data-input-modality="keyboard"] .editable-column-cancel:focus:not(:focus-visible) {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+html[data-input-modality="pointer"] [data-bic-focus-role]:focus-visible,
+html[data-input-modality="pointer"] .editable-column-pencil:focus-visible,
+html[data-input-modality="pointer"] .editable-column-apply:focus-visible,
+html[data-input-modality="pointer"] .editable-column-cancel:focus-visible {
+	outline: none;
+}
+
+/* The cell rule of main.ui.grid draws its ring inside the box; on the switcher of a key the coloured track and the
+   cursor paint over it. The ring goes outside, as ui.switcher draws it everywhere else. */
+#biconnector_key_list .main-grid-cell .ui-switcher[role="switch"]:focus-visible,
+html[data-input-modality="keyboard"] #biconnector_key_list
+	.main-grid-cell .ui-switcher[role="switch"]:focus:not(:focus-visible) {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+html[data-input-modality="pointer"] #biconnector_key_list .main-grid-cell .ui-switcher[role="switch"]:focus-visible {
+	outline: none;
+}
+
+@media (forced-colors: active) {
+	[data-bic-focus-role]:focus-visible,
+	.editable-column-pencil:focus-visible,
+	.editable-column-apply:focus-visible,
+	.editable-column-cancel:focus-visible,
+	html[data-input-modality="keyboard"] [data-bic-focus-role]:focus:not(:focus-visible),
+	html[data-input-modality="keyboard"] .editable-column-pencil:focus:not(:focus-visible),
+	html[data-input-modality="keyboard"] .editable-column-apply:focus:not(:focus-visible),
+	html[data-input-modality="keyboard"] .editable-column-cancel:focus:not(:focus-visible),
+	#biconnector_key_list .main-grid-cell .ui-switcher[role="switch"]:focus-visible,
+	html[data-input-modality="keyboard"] #biconnector_key_list
+		.main-grid-cell .ui-switcher[role="switch"]:focus:not(:focus-visible) {
+		outline-color: Highlight;
+	}
 }

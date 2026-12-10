@@ -111,17 +111,28 @@ jn.define('settings-v2/services/notification-load', (require, exports, module) =
 			});
 		}
 
-		static processResponse(response, key)
+		static processResponse(response, key, storage = Application.storage)
 		{
-			if (response.answer?.error)
+			if (response?.answer?.error)
 			{
-				console.error(response.answer?.error);
+				console.error(response.answer.error);
 
 				return null;
 			}
 
-			const result = response.answer.result;
-			Application.storage.set(key, result);
+			const result = response?.answer?.result;
+			const isStatus = key === NotificationsCacheKey.pushStatus
+				|| key === NotificationsCacheKey.smartFilterStatus
+			;
+			if (
+				typeof result === 'undefined'
+				|| (isStatus && typeof result !== 'boolean')
+			)
+			{
+				return null;
+			}
+
+			storage.set(key, result);
 
 			return result;
 		}

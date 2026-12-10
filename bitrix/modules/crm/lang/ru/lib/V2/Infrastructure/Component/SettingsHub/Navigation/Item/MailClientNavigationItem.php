@@ -1,0 +1,5 @@
+<?php
+$MESS['CRM_SETTINGS_HUB_MAILCLIENT_EXTERNAL_MAIL_UNAVAILABLE'] = 'Внешняя почта недоступна.';
+$MESS['CRM_SETTINGS_HUB_MAILCLIENT_INTRANET_UNAVAILABLE'] = 'Модуль интранета недоступен.';
+$MESS['CRM_SETTINGS_HUB_MAILCLIENT_MAIL_TOOL_UNAVAILABLE'] = 'Инструмент почты выключен.';
+$MESS['CRM_SETTINGS_HUB_MAILCLIENT_MAIL_UNAVAILABLE'] = 'Модуль почты недоступен.';

@@ -55,7 +55,7 @@ if (!empty($event_feed_action) && check_bitrix_sessid())
 
 		if ($status && $eventId)
 		{
-			$meetingStatusResult = CCalendarEvent::SetMeetingStatusEx([
+			$result = CCalendarEvent::SetMeetingStatusEx([
 				'attendeeId' => $userId,
 				'eventId' => $eventId,
 				'parentId' => (int)($_REQUEST['parent_id'] ?? null),
@@ -67,9 +67,10 @@ if (!empty($event_feed_action) && check_bitrix_sessid())
 				'currentDateFrom' => CCalendar::Date(CCalendar::Timestamp($_REQUEST['current_date_from'] ?? null), false)
 			]);
 
-			if ($meetingStatusResult === false)
+			if ($result === false)
 			{
-				return;
+				CMain::FinalActions();
+				die();
 			}
 
 			/** @var Factory $mapperFactory */

@@ -74,6 +74,29 @@
 	white-space: pre-line;
 }
 
+.bx-im-message-panel__file-line {
+	display: flex;
+	min-width: 0;
+}
+
+.bx-im-message-panel__file-name {
+	display: flex;
+	min-width: 0;
+}
+
+.bx-im-message-panel__file-name-base {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.bx-im-message-panel__file-name-ext,
+.bx-im-message-panel__file-size {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
 .bx-im-message-panel__bulk-forward-author {
 	display: inline-block;
 	text-overflow: ellipsis;

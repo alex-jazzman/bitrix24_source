@@ -5,6 +5,7 @@ import { Preset } from './preset';
 import './style.css';
 
 export { createMainToolPicker } from './application/menu-preset';
+export { MainToolPickerController } from './feature/main-tool-picker/main-tool-picker';
 
 export type MenuPresetParamsType = {
 	containerNode: HTMLElement,

@@ -6,11 +6,14 @@ namespace Bitrix\Note\Internal\Repository;
 
 use Bitrix\Main\Application;
 use Bitrix\Main\Error;
+use Bitrix\Main\ORM\Fields\DatetimeField;
 use Bitrix\Main\ORM\Fields\ExpressionField;
 use Bitrix\Main\Result;
+use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Internal\Model\DocumentTable;
 use Bitrix\Note\Internal\Model\DocumentUpdateTable;
 use Bitrix\Note\Internal\Service\RecycleBin\RecycleBinFilter;
+use Bitrix\Note\Internal\Util\IdNormalizer;
 
 class DocumentUpdateRepository
 {
@@ -24,6 +27,18 @@ class DocumentUpdateRepository
 	public const ERROR_DOCUMENT_NOT_FOUND = 'NOTE_DOCUMENT_NOT_FOUND';
 	public const ERROR_DOCUMENT_ARCHIVED = 'NOTE_DOCUMENT_ARCHIVED';
 	public const ERROR_DOCUMENT_TRASHED = 'NOTE_DOCUMENT_TRASHED';
+	public const ERROR_PATCH_TOO_LARGE = 'NOTE_PATCH_TOO_LARGE';
+
+	/**
+	 * A cut Yjs update makes the whole journal undecodable - the document stops opening for everyone, so a
+	 * patch is refused rather than written in part. The limit is the default max_allowed_packet of MySQL 5.6
+	 * and 5.7 (4 MiB) less room for the rest of the INSERT: a larger patch fails the query on such a server,
+	 * and the column (MEDIUMTEXT) would cut it past 16 MiB anyway. Applied on PostgreSQL too, so both
+	 * databases accept the same journal.
+	 */
+	public const PATCH_MAX_BYTES = 4_128_768;
+
+	private const IN_CHUNK_SIZE = 500;
 
 	private ?RecycleBinFilter $recycleBinFilter = null;
 
@@ -39,6 +54,84 @@ class DocumentUpdateRepository
 			'filter' => ['=DOCUMENT_ID' => $documentId],
 			'order' => ['ID' => 'ASC'],
 		])->fetchAll();
+	}
+
+	/**
+	 * Journal rows of one document up to and including $upToId, oldest first, at most $limit of them.
+	 * Read-only and without the identity of the writer: the content reader needs the patches and nothing else.
+	 * Every row comes with the base64 length of its patch; from the first row that takes the sum of the lengths over
+	 * $maxBytes on, the patches are not read and come as null.
+	 *
+	 * @return list<array{id: int, patch: ?string, bytes: int}>
+	 */
+	public function listPatchesUpToId(int $documentId, int $upToId, int $limit, int $maxBytes = PHP_INT_MAX): array
+	{
+		if ($documentId <= 0 || $upToId <= 0 || $limit <= 0)
+		{
+			return [];
+		}
+
+		return self::listPatchesWithin(['=DOCUMENT_ID' => $documentId, '<=ID' => $upToId], $limit, $maxBytes);
+	}
+
+	/**
+	 * Journal rows of one document strictly between two ids, oldest first, at most $limit of them: the rows a
+	 * writer did not see when it read the journal and that landed below its own row. The patches past $maxBytes
+	 * are not read, as in {@see listPatchesUpToId()}.
+	 *
+	 * @return list<array{id: int, patch: ?string, bytes: int}>
+	 */
+	public function listPatchesBetween(
+		int $documentId,
+		int $afterId,
+		int $beforeId,
+		int $limit,
+		int $maxBytes = PHP_INT_MAX,
+	): array
+	{
+		if ($documentId <= 0 || $beforeId <= $afterId + 1 || $limit <= 0)
+		{
+			return [];
+		}
+
+		return self::listPatchesWithin(
+			['=DOCUMENT_ID' => $documentId, '>ID' => $afterId, '<ID' => $beforeId],
+			$limit,
+			$maxBytes,
+		);
+	}
+
+	/**
+	 * Read-only journal of one document without the identity of whoever wrote it, plus the time each
+	 * patch was written.
+	 *
+	 * A separate method and not a flag on getByDocumentId(): this one feeds the public circuit, where
+	 * the reader is anonymous and has no business knowing which employees are editing right now, so
+	 * USER_ID must be impossible to hand out by accident. CREATED_AT rides along in the same query -
+	 * the caller needs the time of the last change and a second query for it would buy nothing.
+	 *
+	 * @return array<int, array{patch: string, createdAt: ?DateTime}>
+	 */
+	public function listPatchesWithoutAuthor(int $documentId): array
+	{
+		if ($documentId <= 0)
+		{
+			return [];
+		}
+
+		$rows = DocumentUpdateTable::getList([
+			'select' => ['PATCH', 'CREATED_AT'],
+			'filter' => ['=DOCUMENT_ID' => $documentId],
+			'order' => ['ID' => 'ASC'],
+		])->fetchAll();
+
+		return array_map(
+			static fn(array $row): array => [
+				'patch' => (string)$row['PATCH'],
+				'createdAt' => $row['CREATED_AT'] instanceof DateTime ? $row['CREATED_AT'] : null,
+			],
+			$rows,
+		);
 	}
 
 	/**
@@ -104,6 +197,14 @@ class DocumentUpdateRepository
 			return $result;
 		}
 
+		// After the lifecycle checks: a demoted document must still answer NOT_EDITABLE, whatever the size.
+		if (strlen($patch) > self::PATCH_MAX_BYTES)
+		{
+			$result->addError(new Error('Patch is too large', self::ERROR_PATCH_TOO_LARGE));
+
+			return $result;
+		}
+
 		$addResult = DocumentUpdateTable::add([
 			'DOCUMENT_ID' => $documentId,
 			'USER_ID' => $userId,
@@ -154,6 +255,132 @@ class DocumentUpdateRepository
 		$result->setData(['authorIds' => $authorIds]);
 
 		return $result;
+	}
+
+	/**
+	 * Deletes exactly the given rows of one document and returns the distinct USER_ID set of those rows
+	 * (co-authors), captured BEFORE the delete, like {@see deleteUpToIdReturningAuthors()}.
+	 *
+	 * A writer that knows which rows its state holds drains these and nothing else: a row that got an id
+	 * below its own but is not in its state (its INSERT was still in flight, or it was committed after the
+	 * writer's read view) must stay in the journal, a range delete would destroy it.
+	 *
+	 * Result.data['authorIds'] = int[] distinct USER_ID of the deleted rows.
+	 *
+	 * @param list<int> $ids
+	 */
+	public function deleteByIdsReturningAuthors(int $documentId, array $ids): Result
+	{
+		$result = new Result();
+		$ids = IdNormalizer::normalize($ids);
+		$authorIds = [];
+
+		// IN lists stay short for both MySQL 5.6 and PostgreSQL.
+		foreach (array_chunk($ids, self::IN_CHUNK_SIZE) as $chunk)
+		{
+			$rows = DocumentUpdateTable::query()
+				->setSelect(['USER_ID'])
+				->where('DOCUMENT_ID', $documentId)
+				->whereIn('ID', $chunk)
+				->setGroup(['USER_ID'])
+				->fetchAll()
+			;
+			foreach ($rows as $row)
+			{
+				$authorIds[(int)$row['USER_ID']] = true;
+			}
+
+			DocumentUpdateTable::deleteByFilter([
+				'=DOCUMENT_ID' => $documentId,
+				'=ID' => $chunk,
+			]);
+		}
+
+		$result->setData(['authorIds' => array_keys($authorIds)]);
+
+		return $result;
+	}
+
+	/**
+	 * Documents whose journal has gone quiet: they hold rows and the newest of them was written before
+	 * $cutoff. Ordered by document id after $afterId, at most $limit of them.
+	 *
+	 * The date of a row is set by PHP when it is added, so the cutoff is a PHP date as well: no date function
+	 * of the database takes part.
+	 *
+	 * @return list<int>
+	 */
+	public function listStaleDocumentIds(int $afterId, DateTime $cutoff, int $limit): array
+	{
+		if ($limit <= 0)
+		{
+			return [];
+		}
+
+		$rows = DocumentUpdateTable::query()
+			->registerRuntimeField(
+				(new ExpressionField('LAST_CREATED_AT', 'MAX(%s)', ['CREATED_AT']))
+					->configureValueType(DatetimeField::class),
+			)
+			->setSelect(['DOCUMENT_ID'])
+			->where('DOCUMENT_ID', '>', $afterId)
+			->where('LAST_CREATED_AT', '<', $cutoff)
+			->setGroup(['DOCUMENT_ID'])
+			->setOrder(['DOCUMENT_ID' => 'ASC'])
+			->setLimit($limit)
+			->fetchAll()
+		;
+
+		return array_map(static fn(array $row): int => (int)$row['DOCUMENT_ID'], $rows);
+	}
+
+	/**
+	 * When the newest row of the journal of one document was written, or NULL for an empty journal.
+	 */
+	public function getLastCreatedAt(int $documentId): ?DateTime
+	{
+		$row = DocumentUpdateTable::query()
+			->registerRuntimeField(
+				(new ExpressionField('LAST_CREATED_AT', 'MAX(%s)', ['CREATED_AT']))
+					->configureValueType(DatetimeField::class),
+			)
+			->setSelect(['LAST_CREATED_AT'])
+			->where('DOCUMENT_ID', $documentId)
+			->fetch()
+		;
+
+		return $row !== false && $row['LAST_CREATED_AT'] instanceof DateTime ? $row['LAST_CREATED_AT'] : null;
+	}
+
+	/**
+	 * Of the given documents, those that still hold undrained patches. One index-only query over
+	 * IX_NOTE_DOC_UPD_DOCID for the whole batch instead of a hasAnyByDocumentId() per document; the
+	 * PATCH body (MEDIUMTEXT) is never selected. GROUP BY on the selected column keeps it
+	 * MySQL 5.6 / PostgreSQL compatible.
+	 *
+	 * Callers use it to leave an actively edited document alone: while patches are pending,
+	 * Document.MARKDOWN is behind the live text, so anything derived from MARKDOWN alone
+	 * (file reachability above all) answers about a document that no longer exists.
+	 *
+	 * @param int[] $documentIds
+	 *
+	 * @return int[]
+	 */
+	public function filterDocumentIdsWithPatches(array $documentIds): array
+	{
+		$normalized = IdNormalizer::normalize($documentIds);
+		if (empty($normalized))
+		{
+			return [];
+		}
+
+		$rows = DocumentUpdateTable::getList([
+			'select' => ['DOCUMENT_ID'],
+			'filter' => ['=DOCUMENT_ID' => $normalized],
+			'group' => ['DOCUMENT_ID'],
+		])->fetchAll();
+
+		return array_map(static fn(array $row): int => (int)$row['DOCUMENT_ID'], $rows);
 	}
 
 	public function hasAnyByDocumentId(int $documentId): bool
@@ -262,5 +489,64 @@ class DocumentUpdateRepository
 		}
 
 		return (int)$row['MAX_ID'];
+	}
+
+	/**
+	 * The rows are weighed before any patch is read: a patch may be as long as its column allows, and a limit
+	 * checked after the fetch would come after the memory is spent. A row deleted between the two queries is
+	 * left out, as if it had been deleted before the first one.
+	 *
+	 * @return list<array{id: int, patch: ?string, bytes: int}>
+	 */
+	private static function listPatchesWithin(array $filter, int $limit, int $maxBytes): array
+	{
+		$weights = DocumentUpdateTable::getList([
+			'select' => ['ID', 'PATCH_BYTES'],
+			'filter' => $filter,
+			'order' => ['ID' => 'ASC'],
+			'limit' => $limit,
+			'runtime' => [new ExpressionField('PATCH_BYTES', 'OCTET_LENGTH(%s)', ['PATCH'])],
+		])->fetchAll();
+
+		$rows = [];
+		$readIds = [];
+		$total = 0;
+		foreach ($weights as $weight)
+		{
+			$id = (int)$weight['ID'];
+			$bytes = (int)$weight['PATCH_BYTES'];
+			$total += $bytes;
+			if ($total <= $maxBytes && count($readIds) === count($rows))
+			{
+				$readIds[] = $id;
+			}
+			$rows[$id] = ['id' => $id, 'patch' => null, 'bytes' => $bytes];
+		}
+
+		foreach (array_chunk($readIds, self::IN_CHUNK_SIZE) as $chunk)
+		{
+			$read = DocumentUpdateTable::getList([
+				'select' => ['ID', 'PATCH'],
+				'filter' => ['@ID' => $chunk],
+			]);
+			$found = [];
+			while ($row = $read->fetch())
+			{
+				$found[(int)$row['ID']] = (string)$row['PATCH'];
+			}
+			foreach ($chunk as $id)
+			{
+				if (isset($found[$id]))
+				{
+					$rows[$id]['patch'] = $found[$id];
+				}
+				else
+				{
+					unset($rows[$id]);
+				}
+			}
+		}
+
+		return array_values($rows);
 	}
 }

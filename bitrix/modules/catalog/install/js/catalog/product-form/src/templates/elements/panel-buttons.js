@@ -1,13 +1,16 @@
 import {Vuex} from 'ui.vue.vuex';
 import {Popup} from 'main.popup';
-import {ajax, Event, Loc, Tag, Text, Type} from 'main.core';
+import {ajax, Dom, Event, Loc, Tag, Text, Type} from 'main.core';
 import {Vue} from "ui.vue";
 import {config} from "../../config";
 import "./panel-compilation";
 import {EventEmitter} from "main.core.events";
 import 'ui.hint';
 import { MessageBox } from 'ui.dialogs.messagebox';
+import { FocusTrap } from 'ui.a11y';
 import { ProductCalculator } from 'catalog.product-calculator';
+import { ProductSelector } from 'catalog.product-selector';
+import { FormElementPosition } from '../../types/form-element-position';
 
 Vue.component(config.templatePanelButtons,
 {
@@ -23,7 +26,9 @@ Vue.component(config.templatePanelButtons,
 	},
 	data()
 	{
-		return {};
+		return {
+			isConfigPopupOpened: false,
+		};
 	},
 	methods:
 	{
@@ -38,6 +43,24 @@ Vue.component(config.templatePanelButtons,
 		addBasketItemForm()
 		{
 			this.$emit('addItem');
+			this.focusAddedRow();
+		},
+		focusAddedRow()
+		{
+			const basket = this.$store.getters['productList/getBasket']();
+			const addedItem = this.options.newItemPosition === FormElementPosition.BOTTOM
+				? basket[basket.length - 1]
+				: basket[0]
+			;
+			if (!addedItem?.selectorId)
+			{
+				return;
+			}
+
+			// The row is rendered on the next tick; the name input exists only after that.
+			this.$nextTick(() => {
+				ProductSelector.getById(addedItem.selectorId)?.focusName();
+			});
 		},
 		getInternalIndexByProductId(skuId)
 		{
@@ -175,6 +198,7 @@ Vue.component(config.templatePanelButtons,
 				newItem.sum = basePrice;
 
 				this.$root.$app.addProduct(newItem);
+				this.catalogAddedSelectorId = newItem.selectorId;
 			}
 		},
 		onUpdateBasketItem(inx, item)
@@ -251,8 +275,11 @@ Vue.component(config.templatePanelButtons,
 		showDialogProductSearch()
 		{
 			const funcName = 'addBasketItemFromDialogProductSearch';
-			window[funcName] = params => this.modifyBasketItem(params);
+			const addFromDialog = (params) => this.modifyBasketItem(params);
+			window[funcName] = addFromDialog;
+			this.catalogAddedSelectorId = null;
 
+			const size = this.getProductSearchDialogSize();
 			const popup = new BX.CDialog({
 				content_url: '/bitrix/tools/sale/product_search_dialog.php?'+
 					//todo: 'lang='+this._settings.languageId+
@@ -261,16 +288,91 @@ Vue.component(config.templatePanelButtons,
 					'&func_name='+funcName+
 					'&STORE_FROM_ID=0'+
 					'&public_mode=Y',
-				height: Math.max(500, window.innerHeight-400),
-				width: Math.max(800, window.innerWidth-400),
+				height: size.height,
+				width: size.width,
 				draggable: true,
 				resizable: true,
-				min_height: 500,
-				min_width: 800,
+				min_height: Math.min(500, size.height),
+				min_width: Math.min(800, size.width),
 				zIndex: 3100
 			});
 
+			// A size kept from a previous resize of the window may not fit the current viewport.
+			const contentSize = popup.GetInnerPos();
+			if (contentSize.width > size.width || contentSize.height > size.height)
+			{
+				popup.SetSize({
+					width: Math.min(contentSize.width, size.width),
+					height: Math.min(contentSize.height, size.height),
+				});
+			}
+
+			// The title is filled by the loaded content; SetTitle keeps the same node, so the id persists.
+			const titleId = `catalog-pf-product-search-dialog-title-${Text.getRandom(8).toLowerCase()}`;
+			popup.PARTS.TITLE_CONTAINER.id = titleId;
+			Dom.attr(popup.DIV, {
+				role: 'dialog',
+				'aria-modal': 'true',
+				'aria-labelledby': titleId,
+			});
+
+			// The window is registered once its content is loaded; Tab must not leave it for the page
+			// or the slider underneath while it is open.
+			const focusTrap = new FocusTrap(popup.DIV, {
+				initialFocus: ['input[id$="_query"]', true],
+				suppressFocusOnRestore: false,
+			});
+			focusTrap.captureActiveElement();
+			const compatOptions = { compatMode: true };
+			const onWindowRegister = () => focusTrap.activate();
+			const onWindowClose = () => {
+				EventEmitter.unsubscribe(popup, 'onWindowRegister', onWindowRegister, compatOptions);
+				EventEmitter.unsubscribe(popup, 'onWindowClose', onWindowClose, compatOptions);
+				if (window[funcName] === addFromDialog)
+				{
+					delete window[funcName];
+				}
+				focusTrap.destroy();
+				this.focusRowAddedFromCatalog();
+			};
+			EventEmitter.subscribe(popup, 'onWindowRegister', onWindowRegister, compatOptions);
+			EventEmitter.subscribe(popup, 'onWindowClose', onWindowClose, compatOptions);
+
 			popup.Show();
+		},
+		// The content size of the window: the usual size on wide screens, never larger than the viewport
+		// minus the frame of BX.CDialog (paddings, borders, title bar), so the whole window stays visible.
+		getProductSearchDialogSize()
+		{
+			const frameWidth = 26;
+			const frameHeight = 94;
+
+			return {
+				width: Math.max(
+					0,
+					Math.min(Math.max(800, window.innerWidth - 400), window.innerWidth - frameWidth),
+				),
+				height: Math.max(
+					0,
+					Math.min(Math.max(500, window.innerHeight - 400), window.innerHeight - frameHeight),
+				),
+			};
+		},
+		// The focus trap has already returned the focus to the opener, so the focus is never lost
+		// while the added row is moved to.
+		focusRowAddedFromCatalog()
+		{
+			const selectorId = this.catalogAddedSelectorId;
+			this.catalogAddedSelectorId = null;
+			if (!selectorId)
+			{
+				return;
+			}
+
+			// The row may still be rendering when the window is closed right after the product is added.
+			this.$nextTick(() => {
+				ProductSelector.getById(selectorId)?.focusName();
+			});
 		},
 		setSetting(event)
 		{
@@ -371,12 +473,38 @@ Vue.component(config.templatePanelButtons,
 						noAllPaddings: true,
 						bindOptions: {forceBindPosition: true},
 						closeByEsc: true,
+						focusTrap: true,
+						ariaLabel: this.localize.CATALOG_FORM_DISCOUNT_EDIT_PAGE_URL_TITLE,
+						events: {
+							onShow: () => {
+								this.isConfigPopupOpened = true;
+							},
+							onClose: () => {
+								this.isConfigPopupOpened = false;
+							},
+						},
 						content: this.prepareSettingsContent()
 					}
 				);
 			// }
 
 			this.popupMenu.show();
+		},
+		showConfigPopupFromKeyboard(event: KeyboardEvent): void
+		{
+			const trigger = event.currentTarget;
+			this.showConfigPopup(event);
+
+			const popup = this.popupMenu;
+			const content = popup.getContentContainer();
+			content?.querySelector('input:not([disabled])')?.focus();
+			popup.subscribeOnce('onClose', () => {
+				const focused = document.activeElement;
+				if (!focused || focused === document.body || content?.contains(focused))
+				{
+					trigger.focus();
+				}
+			});
 		},
 		openSlider(url, options)
 		{
@@ -433,20 +561,38 @@ Vue.component(config.templatePanelButtons,
 		<div>
 			<div class="catalog-pf-product-add">
 				<div class="catalog-pf-product-add-wrapper">
-					<span class="catalog-pf-product-add-link" @click="addBasketItemForm">{{localize.CATALOG_FORM_ADD_PRODUCT}}</span>
-					<span
+					<button
+						type="button"
+						class="catalog-pf-product-add-link"
+						@click="addBasketItemForm"
+						@keydown.enter.space.prevent="addBasketItemForm"
+					>{{localize.CATALOG_FORM_ADD_PRODUCT}}</button>
+					<button
 						v-if="hasAccessToCatalog && !isCatalogHidden"
+						type="button"
 						class="catalog-pf-product-add-link catalog-pf-product-add-link--gray"
+						aria-haspopup="dialog"
 						@click="showDialogProductSearch"
-					>{{localize.CATALOG_FORM_ADD_PRODUCT_FROM_CATALOG}}</span>
-					<span
+						@keydown.enter.space.prevent="showDialogProductSearch"
+					>{{localize.CATALOG_FORM_ADD_PRODUCT_FROM_CATALOG}}</button>
+					<button
 						v-else-if="!isCatalogHidden"
+						type="button"
 						class="catalog-pf-product-add-link catalog-pf-product-add-link--gray catalog-pf-product-add-link--disabled"
+						tabindex="-1"
+						aria-disabled="true"
 						:data-hint="localize.CATALOG_FORM_ADD_PRODUCT_FROM_CATALOG_DENIED_HINT"
 						data-hint-no-icon
-					>{{localize.CATALOG_FORM_ADD_PRODUCT_FROM_CATALOG}}</span>
+					>{{localize.CATALOG_FORM_ADD_PRODUCT_FROM_CATALOG}}</button>
 				</div>
-				<div class="catalog-pf-product-configure-link" @click="showConfigPopup">{{localize.CATALOG_FORM_DISCOUNT_EDIT_PAGE_URL_TITLE}}</div>
+				<button
+					type="button"
+					class="catalog-pf-product-configure-link"
+					aria-haspopup="dialog"
+					:aria-expanded="String(isConfigPopupOpened)"
+					@click="showConfigPopup"
+					@keydown.enter.space.prevent="showConfigPopupFromKeyboard"
+				>{{localize.CATALOG_FORM_DISCOUNT_EDIT_PAGE_URL_TITLE}}</button>
 			</div>
 		</div>
 	`

@@ -1,0 +1,105 @@
+.ui-data-grid-cell-editor {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+/* A field stands inside the paddings of its cell, which give it its room (body-row.css). */
+.ui-data-grid-cell-editor__field {
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* The value under a popup editor keeps the whole width of the cell, as it has outside the editor:
+   shrunk to its content, a stage bar would narrow to the name of the stage. */
+.ui-data-grid-cell-editor > .ui-data-grid-cell {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* While the popup of the editor loads, the place of the pencil shows the wait of a button, over the end
+   of the value as the tools stand: on the background of the cell, the value fading out under it. */
+.ui-data-grid-cell-editor__loader {
+	--ui-data-grid-loader-fade: var(--ui-space-inline-md);
+
+	position: absolute;
+	top: 50%;
+	right: var(--ui-space-inline-sm);
+	display: flex;
+	padding-left: var(--ui-data-grid-loader-fade);
+	background:
+		linear-gradient(var(--ui-data-grid-row-overlay), var(--ui-data-grid-row-overlay)),
+		var(--ui-data-grid-row-background);
+	transform: translateY(-50%);
+	pointer-events: none;
+	mask-image: linear-gradient(to right, transparent, var(--ui-color-base-black-fixed) var(--ui-data-grid-loader-fade));
+}
+
+/* A text opens a box over its cell and the cells beside it; the place it leaves keeps the lines
+   of the cell, so the row keeps its height while the text is edited. */
+.ui-data-grid-cell-editor.--expanded {
+	display: block;
+	min-height: calc(var(--ui-data-grid-lines, 1) * var(--ui-data-grid-text-line-height));
+}
+
+/* A name of three lines has gaps between its lines, and so has its place. */
+.ui-data-grid-cell-editor.--expanded.--title-three-lines {
+	min-height: var(--ui-data-grid-title-three-lines-height);
+}
+
+/* The box opens in the middle of the row, as a field stands, wide enough to be read whole, and grows
+   down with its text: its top follows the height it opened with (cell-editor.ts). */
+.ui-data-grid-cell-editor.--expanded > .ui-data-grid-cell-editor__field {
+	position: absolute;
+	top: calc(50% - var(--ui-data-grid-editor-box-height, var(--ui-data-grid-editor-height)) / 2);
+	left: var(--ui-data-grid-cell-padding-lr);
+	z-index: 1;
+	width: max(calc(100% - 2 * var(--ui-data-grid-cell-padding-lr)), 320px);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-bottom-m);
+}
+
+.ui-data-grid-cell-editor.--expanded.--align-end > .ui-data-grid-cell-editor__field {
+	right: var(--ui-data-grid-cell-padding-lr);
+	left: auto;
+}
+
+/* The currency stands inside the field at its end and opens the menu of currencies. */
+.ui-data-grid-cell-editor__currency {
+	position: absolute;
+	top: 50%;
+	right: var(--ui-space-inline-2xs);
+	display: inline-flex;
+	transform: translateY(-50%);
+}
+
+.ui-data-grid-cell-editor.--money > .ui-data-grid-cell-editor__field {
+	--ui-data-grid-editor-value-padding-block: var(--ui-space-stack-3xs);
+	--ui-data-grid-editor-value-padding-end: max(
+		var(--ui-space-inline-3xs),
+		var(--ui-data-grid-editor-currency-width, 0px) + var(--ui-space-inline-2xs) + var(--ui-space-inline-3xs) - var(--ui-space-inline-sm)
+	);
+}
+
+/* The text of a box keeps 15 from the edge of the field above and below, as at its start: a transparent
+   border, not a padding, so a text scrolled past six lines is cut there. The end keeps what
+   ui.system.input gives a textarea. */
+.ui-data-grid-cell-editor.--expanded {
+	--ui-data-grid-editor-value-padding-block: var(--ui-space-stack-3xs);
+	--ui-data-grid-editor-value-edge: var(--ui-space-stack-sm);
+	--ui-data-grid-editor-value-padding-end: calc(var(--ui-space-inline-sm) - var(--ui-space-inline-2xs));
+}
+
+/* The one place the editor reaches into ui.system.input, which has neither an addon at the end of a field
+   nor the padding of a box: the amount stops short of the currency, the box drops the gap for a resize handle. */
+.ui-data-grid-cell-editor:is(.--money, .--expanded) .ui-system-input-value {
+	margin-bottom: 0;
+	padding-top: var(--ui-data-grid-editor-value-padding-block);
+	padding-right: var(--ui-data-grid-editor-value-padding-end);
+	padding-bottom: var(--ui-data-grid-editor-value-padding-block);
+	border-block: var(--ui-data-grid-editor-value-edge, 0px) solid transparent;
+}

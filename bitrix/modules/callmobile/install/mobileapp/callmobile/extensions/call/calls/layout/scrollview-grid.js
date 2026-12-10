@@ -140,11 +140,16 @@ jn.define('call/calls/layout/scrollview-grid', (require, exports, module) => {
 								isReconnecting: this.props.isReconnecting,
 								videoStream,
 								user,
+								// A user paged out of the window gets no badge.
+								reaction: this.props.reactionBadges?.[user.data.id] || null,
 								index: globalIndex,
 								onUserClick: () => this.onUserClick(user.data.id),
 								onLongTap: () => this.props.onLongTap(user.data.id),
 								onReplaceCamera: this.props.onReplaceCamera,
 								getConnectedUserCount: this.props.getConnectedUserCount,
+								// Pass collector only to the local user tile so the debug drawer
+								// can display live metric values (Phase 2, P2.T3).
+								qosCollector: (user.data.localUser || String(user.data.id) === String(env.userId)) ? this.props.qosCollector : null,
 							})
 							: this.renderPlaceholder(user);
 					}),
@@ -257,13 +262,16 @@ jn.define('call/calls/layout/scrollview-grid', (require, exports, module) => {
 			);
 			return View(
 				{
+					// List-item anchor with the id suffix: a placeholder and a real card are the two
+					// halves of the paging window, and a test can only tell them apart by name.
+					testId: `scrollview-grid-placeholder-${item.data.id}`,
 					style: {
 						...styles.placeholder,
 						...size,
 					},
 				},
 				avatar,
-				new NameBadge({ name: item.data.name, microphoneState: item.data.microphoneState }),
+				new NameBadge({ userId: item.data.id, name: item.data.name, microphoneState: item.data.microphoneState }),
 			);
 		}
 

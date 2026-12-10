@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'css' => 'dist/stepprocessing.bundle.css',
 	'js' => 'dist/stepprocessing.bundle.js',
+	'namespace' => 'BX.UI.StepProcessing',
 	'rel' => [
 		'main.core',
 		'main.core.events',

@@ -6,25 +6,41 @@ namespace Bitrix\Note\Internal\Access\Service;
 
 use Bitrix\Main\Access\AccessCode;
 use Bitrix\Main\Application;
+use Bitrix\Main\Config\Feature;
+use Bitrix\Main\DB\Connection;
+use Bitrix\Main\DB\TransactionException;
 use Bitrix\Main\Engine\CurrentUser;
+use Bitrix\Main\ORM\Fields\Relations\Reference;
 use Bitrix\Main\ORM\Query\Filter\ConditionTree;
+use Bitrix\Main\ORM\Query\Join;
 use Bitrix\Main\ORM\Query\Query;
 use Bitrix\Main\Result;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Main\UserAccessTable;
 use Bitrix\Note\Internal\Access\PortalAdmin;
+use Bitrix\Note\Internal\Config\Feature\Templates;
 use Bitrix\Note\Internal\Configuration;
 use Bitrix\Note\Internal\Entity\RecycleBin\RecycleBinRecord;
 use Bitrix\Note\Internal\Model\CollectionTable;
 use Bitrix\Note\Internal\Model\DocumentAccessTable;
 use Bitrix\Note\Internal\Model\DocumentTable;
 use Bitrix\Note\Internal\Model\EventTable;
+use Bitrix\Note\Internal\Model\RecycleBinTable;
+use Bitrix\Note\Internal\Model\TemplateTable;
+use Bitrix\Note\Internal\Repository\CollectionRepository;
 use Bitrix\Note\Internal\Repository\RecycleBinRepository;
 use Bitrix\Note\Infrastructure\Agent\Access\SubtreeAclReconcileScheduler;
+use Bitrix\Note\Internal\Service\Access\AccessRequestCloser;
+use Bitrix\Note\Internal\Service\Access\AccessRequestRecipientResolver;
 use Bitrix\Note\Internal\Service\Access\SubtreeAclReconciler;
 use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
+use Bitrix\Note\Internal\Service\Document\ArticleFilter;
 use Bitrix\Note\Internal\Service\History\EventLogService;
 use Bitrix\Note\Internal\Service\Link\DocumentLinkIndexService;
+use Bitrix\Note\Internal\Service\Search\SearchCache;
+use Bitrix\Note\Internal\Service\Sidebar\SharedSectionReadService;
+use Bitrix\Note\Internal\Service\Template\TemplateAccessWriter;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 
 final class DocumentAccessService
 {
@@ -42,13 +58,35 @@ final class DocumentAccessService
 	public const SCOPE_DOCUMENT = 'document';
 	public const SCOPE_SUBTREE = 'subtree';
 
+	// States of a knowledge base a caller may let through. The live state needs no name: it
+	// is always allowed. The values match the ContentState of the read contracts, which the access
+	// layer may not reference - the domain does not depend on the public surface.
+	public const STATE_ARCHIVED = 'archived';
+	public const STATE_TRASHED = 'trashed';
+
 	private const ALLOWED_LEVELS = [self::LEVEL_NONE, self::LEVEL_VIEW, self::LEVEL_EDIT];
+
+	// Kinds of a document the rules tell apart: the knowledge base description, a saved template and
+	// an ordinary article.
+	public const KIND_MAIN = 'main';
+	public const KIND_TEMPLATE = 'template';
+	public const KIND_ARTICLE = 'article';
+
+	private const ERROR_TEMPLATE_PERMISSIONS = 'NOTE_ACCESS_TEMPLATE_PERMISSIONS';
 
 	// Single pull command for both cascade delivery paths (collection + personal channel).
 	private const COMMAND_ACCESS_CASCADE = PushNotificationService::COMMAND_ACCESS_CASCADE;
 
-	// Bounds the personal-channel fan-out when a subtree grant targets a huge group/department.
-	private const MAX_PERSONAL_RECIPIENTS = 5000;
+	/**
+	 * How many CANDIDATES an expansion of subject codes into people may produce - not a count of
+	 * recipients: the bound is applied before activity and effective level are looked at, so the
+	 * audience that survives is normally smaller. Candidates are taken unique and ascending by user
+	 * id, and one the later filters drop is NOT replaced from beyond the bound - counting the whole
+	 * audience is the work this exists to avoid, so reaching it means the audience MAY be truncated
+	 * and never that anyone certainly was. The personal-channel fan-out of a subtree grant and the
+	 * audience of an access request share it; whether one user may grant access is not bounded by it.
+	 */
+	public const MAX_PERSONAL_RECIPIENTS = 5000;
 
 	// Bounds the per-code membership expansion used for deny arithmetic. Held in memory as a
 	// code => users map, so unlike the merged expansion it cannot stop at the recipient cap; without
@@ -57,12 +95,24 @@ final class DocumentAccessService
 	private const MAX_CODE_EXPANSION_ROWS = 20000;
 
 	private const ERROR_INVALID_SCOPE_LEVEL = 'NOTE_ACCESS_INVALID_SCOPE_LEVEL';
-	private const ERROR_SUBTREE_DISABLED = 'NOTE_ACCESS_SUBTREE_DISABLED';
+	private const ERROR_ACCESS_REQUEST_OBSOLETE = 'NOTE_ACCESS_REQUEST_OBSOLETE';
+	public const ERROR_ACCESS_REQUEST_NO_RIGHTS = 'NOTE_ACCESS_REQUEST_NO_RIGHTS';
 
 	private static ?array $userHasAnyGrantCache = null;
 
-	/** @var array<int, bool> request-scoped IS_MAIN cache, keyed by documentId */
-	private static array $isMainDocumentCache = [];
+	/** @var array<int, string> request-scoped self::KIND_* cache, keyed by documentId */
+	private static array $documentKindCache = [];
+	/** @var array<int, int> template id => owner, filled together with the kind */
+	private static array $templateOwnerCache = [];
+	/** @var array<int, bool> template id => open to everybody, filled together with the kind */
+	private static array $templatePublicCache = [];
+
+	/**
+	 * @var array<int, array{archived: bool}|null> request-scoped state cache, keyed by
+	 *      collectionId; a null entry is a base with no row at all, remembered so a listing of old
+	 *      orphans does not re-ask for every card
+	 */
+	private static array $collectionStateCache = [];
 
 	public static function normalizeLevel(string|int|null $level): int
 	{
@@ -109,7 +159,7 @@ final class DocumentAccessService
 		], static fn($code) => is_string($code) && $code !== '' && $code !== '*')));
 
 		$query = DocumentAccessTable::query()
-			->setSelect(['LEVEL', 'SOURCE_DOCUMENT_ID'])
+			->setSelect(['SUBJECT_CODE', 'LEVEL', 'SOURCE_DOCUMENT_ID'])
 			->where('DOCUMENT_ID', $documentId)
 			->whereIn('SUBJECT_CODE', $codes)
 			->exec()
@@ -118,10 +168,14 @@ final class DocumentAccessService
 		$rows = [];
 		while ($row = $query->fetch())
 		{
-			$rows[] = ['level' => (int)$row['LEVEL'], 'source' => (int)$row['SOURCE_DOCUMENT_ID']];
+			$rows[] = [
+				'subject' => (string)$row['SUBJECT_CODE'],
+				'level' => (int)$row['LEVEL'],
+				'source' => (int)$row['SOURCE_DOCUMENT_ID'],
+			];
 		}
 
-		return self::reduceDocumentLevel($rows);
+		return self::reduceDocumentLevel($rows, self::personalPrecedenceCode(['U' . $userId]));
 	}
 
 	/**
@@ -130,16 +184,27 @@ final class DocumentAccessService
 	 * batchGetEffectiveLevels().
 	 *
 	 * Rows split into explicit (SOURCE_DOCUMENT_ID == SOURCE_NONE) and inherited (source != 0).
-	 * An explicit deny (LEVEL_NONE) collapses ONLY the explicit contribution to 0; inheritance is
-	 * hard — inheritedLevel enters the result as a separate max branch and a local explicit none
-	 * cannot revoke it. With no inherited rows, documentLevel == explicitLevel (prior semantics).
+	 * Without $personalSubjectCode every row weighs the same and any matched explicit deny collapses
+	 * the explicit branch. With it ({@see personalPrecedenceCode()}) a personal explicit row has
+	 * priority over group rows: a personal positive grant must open the document even if one of the
+	 * user's groups carries an explicit deny, while a personal deny still closes the whole explicit
+	 * branch. Without a personal row, any matched explicit deny collapses that branch as before.
+	 * Inheritance remains hard and enters the result as a separate max branch.
 	 *
-	 * @param array<int, array{level: int, source: int}> $rows
+	 * The personal grant opens the document, it does not lift the group deny: while a deny is in
+	 * play, the level is exactly the personal one, never raised by the groups the deny covers. A
+	 * personal `view` handed out from a notification therefore stays `view` even when one of the
+	 * user's other groups holds `edit` on the same document (ADR: "only a personal read of one
+	 * article is handed out; raising the level stays behind the permissions screen").
+	 *
+	 * @param array<int, array{level: int, source: int, subject?: string}> $rows
 	 */
-	public static function reduceDocumentLevel(array $rows): int
+	public static function reduceDocumentLevel(array $rows, ?string $personalSubjectCode = null): int
 	{
-		$explicitLevel = self::LEVEL_NONE;
-		$explicitDeny = false;
+		$personalLevel = null;
+		$personalDeny = false;
+		$sharedLevel = self::LEVEL_NONE;
+		$sharedDeny = false;
 		$inheritedLevel = self::LEVEL_NONE;
 
 		foreach ($rows as $row)
@@ -147,13 +212,23 @@ final class DocumentAccessService
 			$level = (int)$row['level'];
 			if ((int)$row['source'] === self::SOURCE_NONE)
 			{
-				if ($level === self::LEVEL_NONE)
+				$isPersonal = $personalSubjectCode !== null
+					&& (string)($row['subject'] ?? '') === $personalSubjectCode;
+				if ($isPersonal && $level === self::LEVEL_NONE)
 				{
-					$explicitDeny = true;
+					$personalDeny = true;
+				}
+				elseif ($isPersonal)
+				{
+					$personalLevel = max($personalLevel ?? self::LEVEL_NONE, $level);
+				}
+				elseif ($level === self::LEVEL_NONE)
+				{
+					$sharedDeny = true;
 				}
 				else
 				{
-					$explicitLevel = max($explicitLevel, $level);
+					$sharedLevel = max($sharedLevel, $level);
 				}
 			}
 			else
@@ -163,12 +238,46 @@ final class DocumentAccessService
 			}
 		}
 
-		if ($explicitDeny)
+		$explicitLevel = match (true)
 		{
-			$explicitLevel = self::LEVEL_NONE;
-		}
+			$personalDeny => self::LEVEL_NONE,
+			$personalLevel !== null => $sharedDeny ? $personalLevel : max($personalLevel, $sharedLevel),
+			$sharedDeny => self::LEVEL_NONE,
+			default => $sharedLevel,
+		};
 
 		return max($explicitLevel, $inheritedLevel);
+	}
+
+	/**
+	 * The code whose explicit row outweighs the user's group rows in {@see reduceDocumentLevel()} and
+	 * its SQL and audience twins, or null when that rule is off. The rule ships with access requests:
+	 * a personal grant handed out from a notification has to open the article under a group deny,
+	 * and with the scenario switched off the portal weighs ACL rows the way it did before it.
+	 *
+	 * @param string[] $accessCodes the user's codes; the first `U{id}` among them is the personal one
+	 */
+	public static function personalPrecedenceCode(array $accessCodes): ?string
+	{
+		if (!self::isPersonalPrecedenceEnabled())
+		{
+			return null;
+		}
+
+		foreach ($accessCodes as $code)
+		{
+			if (is_string($code) && preg_match('/^U\d+$/D', $code) === 1)
+			{
+				return $code;
+			}
+		}
+
+		return null;
+	}
+
+	private static function isPersonalPrecedenceEnabled(): bool
+	{
+		return Configuration::isAccessRequestEnabled();
 	}
 
 	public static function getEffectiveLevel(int $documentId, int $collectionId, int $userId, array $accessCodes): int
@@ -188,15 +297,22 @@ final class DocumentAccessService
 	 */
 	public static function getAccessLevels(int $documentId, int $collectionId, int $userId, array $accessCodes): array
 	{
+		// Nobody holds a level on the system base, and the rights of a template are columns of its row.
+		if (TemplatesCollection::isTemplates($collectionId))
+		{
+			return [
+				'collection' => self::LEVEL_NONE,
+				'document' => self::templateLevel($documentId, $userId),
+			];
+		}
+
 		$collectionLevel = $collectionId > 0
 			? CollectionAccessService::getUserLevel($collectionId, $userId, $accessCodes)
 			: self::LEVEL_NONE;
 
-		$documentLevel = self::getDocumentLevel($documentId, $userId, $accessCodes);
-
 		return [
 			'collection' => $collectionLevel,
-			'document' => $documentLevel,
+			'document' => self::getDocumentLevel($documentId, $userId, $accessCodes),
 		];
 	}
 
@@ -216,6 +332,8 @@ final class DocumentAccessService
 	 *  - sharedAccess — true when the viewer has no collection VIEW; the document is
 	 *    reachable only via a document-level grant.
 	 *
+	 * @param string[] $allowStates self::STATE_* of the knowledge base the caller lets
+	 *        through on top of the live state; the default is closed
 	 * @return array{
 	 *   canViewCollection: bool,
 	 *   canEditCollection: bool,
@@ -225,8 +343,32 @@ final class DocumentAccessService
 	 *   sharedAccess: bool,
 	 * }
 	 */
-	public static function getCurrentUserSnapshot(int $documentId, int $collectionId, bool $isArchived = false): array
+	public static function getCurrentUserSnapshot(
+		int $documentId,
+		int $collectionId,
+		bool $isArchived = false,
+		array $allowStates = [],
+	): array
 	{
+		// The state is checked before the administrator bypass: the bypass is a bypass of the
+		// access level, and the state closes access in a layer of its own. Otherwise "closed by
+		// default" would hold for everyone but the administrator. A template with the templates
+		// switched off is closed the same way.
+		if (
+			!self::collectionStateAllowed($collectionId, $allowStates)
+			|| self::isSwitchedOffTemplate($documentId, $collectionId)
+		)
+		{
+			return [
+				'canViewCollection' => false,
+				'canEditCollection' => false,
+				'canManagePermissions' => false,
+				'canView' => false,
+				'canEdit' => false,
+				'sharedAccess' => true,
+			];
+		}
+
 		if (PortalAdmin::isCurrentUserAdmin())
 		{
 			return [
@@ -292,7 +434,16 @@ final class DocumentAccessService
 			return true;
 		}
 
-		if ($userId <= 0 || $documentId <= 0)
+		if ($userId <= 0 || $documentId <= 0 || self::isSwitchedOffTemplate($documentId, $collectionId))
+		{
+			return false;
+		}
+
+		// The state of the base closes writing for everybody, the administrator included, and it is
+		// checked before the bypass for the same reason as in getCurrentUserSnapshot: the bypass is a
+		// bypass of the level, and the state is a layer of its own. An archived base takes no writes,
+		// whatever level the writer holds on it.
+		if ($requiredLevel >= self::LEVEL_EDIT && !self::collectionStateAllowed($collectionId, []))
 		{
 			return false;
 		}
@@ -314,6 +465,112 @@ final class DocumentAccessService
 	}
 
 	/**
+	 * Read access to the content of a document with the state of its base taken into account.
+	 *
+	 * A base in the recycle bin is governed as a whole by one right, and it is not the right to read:
+	 * deleting a base no longer takes its ACL rows away, so a VIEW left there must open nothing.
+	 * Every surface that serves the content of a document - versions, attachments, collaborative
+	 * editing - asks this instead of a bare level.
+	 */
+	public static function canViewDocumentContent(int $documentId, int $collectionId, int $userId): bool
+	{
+		if (self::isSwitchedOffTemplate($documentId, $collectionId))
+		{
+			return false;
+		}
+
+		if (!self::isCollectionAlive($collectionId))
+		{
+			return self::canManageCollectionInRecycleBin($userId, $collectionId);
+		}
+
+		// A public template keeps its row for all employees while it lies in the bin; the bin lets only
+		// its owner and an administrator see it, and the content must not outlive that by the id.
+		if (TemplatesCollection::isTemplates($collectionId))
+		{
+			$trashRecord = (new RecycleBinRepository())->getByDocumentId($documentId);
+			if ($trashRecord !== null)
+			{
+				return self::canViewInRecycleBin($userId, $trashRecord);
+			}
+		}
+
+		return self::userHasLevel($documentId, $collectionId, $userId, self::LEVEL_VIEW);
+	}
+
+	/**
+	 * {@see canViewDocumentContent()} for many documents at once: the states of their bases, the grants on the
+	 * documents and the levels on the bases are read in one go each, not once per document.
+	 *
+	 * @param array<int, int> $collectionIdByDocumentId
+	 * @return array<int, true> the documents whose content the user may read
+	 */
+	public static function documentsWithViewableContent(array $collectionIdByDocumentId, int $userId): array
+	{
+		if ($userId <= 0 || $collectionIdByDocumentId === [])
+		{
+			return [];
+		}
+
+		self::primeCollectionStates(array_values($collectionIdByDocumentId));
+
+		$templatesOn = Feature::isEnabled(Templates::class);
+		$viewable = [];
+		$alive = [];
+		$templateIds = [];
+		foreach ($collectionIdByDocumentId as $documentId => $collectionId)
+		{
+			$isTemplate = TemplatesCollection::isTemplates($collectionId);
+			if ($isTemplate && !$templatesOn)
+			{
+				continue;
+			}
+
+			if (self::isCollectionAlive($collectionId))
+			{
+				$alive[$documentId] = ['id' => $documentId, 'collectionId' => $collectionId];
+				if ($isTemplate)
+				{
+					$templateIds[] = $documentId;
+				}
+			}
+			elseif (self::canManageCollectionInRecycleBin($userId, $collectionId))
+			{
+				$viewable[$documentId] = true;
+			}
+		}
+
+		foreach ((new RecycleBinRepository())->getByDocumentIds($templateIds) as $documentId => $trashRecord)
+		{
+			unset($alive[$documentId]);
+			if (self::canViewInRecycleBin($userId, $trashRecord))
+			{
+				$viewable[$documentId] = true;
+			}
+		}
+
+		$levels = self::batchGetEffectiveLevels(
+			array_values($alive),
+			CollectionAccessService::buildUserAccessCodes($userId),
+			$userId,
+		);
+		foreach ($levels as $documentId => $level)
+		{
+			if ($level >= self::LEVEL_VIEW)
+			{
+				$viewable[$documentId] = true;
+			}
+		}
+
+		return $viewable;
+	}
+
+	public static function currentUserCanViewDocumentContent(int $documentId, int $collectionId): bool
+	{
+		return self::canViewDocumentContent($documentId, $collectionId, (int)CurrentUser::get()->getId());
+	}
+
+	/**
 	 * Write access to a document. Ordinary documents go by the effective level
 	 * (max of the collection and document grants); a collection's main document — the
 	 * knowledge base description — is writable only by a knowledge base administrator,
@@ -324,38 +581,135 @@ final class DocumentAccessService
 	 */
 	private static function allowsWrite(int $documentId, array $levels): bool
 	{
-		if (self::isMainDocument($documentId))
+		return match (self::resolveKind($documentId))
 		{
-			return $levels['collection'] >= CollectionAccessService::LEVEL_MODERATE;
-		}
-
-		return max($levels['collection'], $levels['document']) >= self::LEVEL_EDIT;
+			self::KIND_MAIN => $levels['collection'] >= CollectionAccessService::LEVEL_MODERATE,
+			default => max($levels['collection'], $levels['document']) >= self::LEVEL_EDIT,
+		};
 	}
 
 	/**
-	 * Costs one PK lookup per document per request; the answer never changes within a hit.
+	 * With the templates switched off a template is not there for anybody, the administrator included: every
+	 * surface that reaches a document by its id - collaboration, versions, attachments - asks the checks above.
+	 * The flag is read first, so with the templates on this costs nothing; the base the caller has read
+	 * spares the lookup for every document outside the base of templates.
 	 */
-	private static function isMainDocument(int $documentId): bool
+	private static function isSwitchedOffTemplate(int $documentId, ?int $collectionId = null): bool
 	{
-		if ($documentId <= 0)
+		if (Feature::isEnabled(Templates::class))
 		{
 			return false;
 		}
 
-		if (array_key_exists($documentId, self::$isMainDocumentCache))
+		if ($collectionId !== null && !TemplatesCollection::isTemplates($collectionId))
 		{
-			return self::$isMainDocumentCache[$documentId];
+			return false;
+		}
+
+		return self::resolveKind($documentId) === self::KIND_TEMPLATE;
+	}
+
+	/**
+	 * The kind of a document as the access rules see it: self::KIND_MAIN, self::KIND_TEMPLATE or
+	 * self::KIND_ARTICLE. A missing row is an article and is not remembered. Costs one PK lookup per
+	 * document per request; the answer never changes within a hit.
+	 */
+	public static function resolveKind(int $documentId): string
+	{
+		if ($documentId <= 0)
+		{
+			return self::KIND_ARTICLE;
+		}
+
+		if (isset(self::$documentKindCache[$documentId]))
+		{
+			return self::$documentKindCache[$documentId];
 		}
 
 		$row = DocumentTable::query()
-			->setSelect(['ID'])
+			->setSelect([
+				'IS_MAIN',
+				'COLLECTION_ID',
+				'TEMPLATE_OWNER_ID' => 'TEMPLATE.OWNER_ID',
+				'TEMPLATE_IS_PUBLIC' => 'TEMPLATE.IS_PUBLIC',
+			])
+			->registerRuntimeField(new Reference(
+				'TEMPLATE',
+				TemplateTable::class,
+				Join::on('this.ID', 'ref.DOCUMENT_ID'),
+				['join_type' => Join::TYPE_LEFT],
+			))
 			->where('ID', $documentId)
-			->where('IS_MAIN', DocumentTable::IS_MAIN_YES)
 			->setLimit(1)
 			->fetch()
 		;
 
-		return self::$isMainDocumentCache[$documentId] = ($row !== false);
+		if ($row === false)
+		{
+			return self::KIND_ARTICLE;
+		}
+
+		$kind = match (true)
+		{
+			$row['IS_MAIN'] === DocumentTable::IS_MAIN_YES => self::KIND_MAIN,
+			TemplatesCollection::isTemplates((int)$row['COLLECTION_ID']) => self::KIND_TEMPLATE,
+			default => self::KIND_ARTICLE,
+		};
+		if ($kind === self::KIND_TEMPLATE)
+		{
+			self::$templateOwnerCache[$documentId] = (int)$row['TEMPLATE_OWNER_ID'];
+			self::$templatePublicCache[$documentId] = TemplateAccessWriter::flag($row['TEMPLATE_IS_PUBLIC']);
+		}
+
+		return self::$documentKindCache[$documentId] = $kind;
+	}
+
+	/**
+	 * The level of a user on a template: its owner edits it, everybody reads a public one, nobody else
+	 * holds anything - whatever rows b_note_document_access may have on it. The administrator bypass and
+	 * the switched-off templates are the callers' layers.
+	 */
+	private static function templateLevel(int $documentId, int $userId): int
+	{
+		if ($userId <= 0 || self::resolveKind($documentId) !== self::KIND_TEMPLATE)
+		{
+			return self::LEVEL_NONE;
+		}
+
+		return self::templateLevelOf(
+			$userId,
+			self::$templateOwnerCache[$documentId] ?? 0,
+			self::$templatePublicCache[$documentId] ?? false,
+		);
+	}
+
+	private static function templateLevelOf(int $userId, int $ownerId, bool $isPublic): int
+	{
+		return match (true)
+		{
+			$ownerId > 0 && $ownerId === $userId => self::LEVEL_EDIT,
+			$isPublic => self::LEVEL_VIEW,
+			default => self::LEVEL_NONE,
+		};
+	}
+
+	/**
+	 * Who may change a template as a template - its visibility, its deletion: the owner and a portal
+	 * administrator. Reading and editing the text go by the ordinary rights of the article.
+	 */
+	public static function canManageTemplate(int $userId, int $templateId): bool
+	{
+		if ($userId <= 0 || !Feature::isEnabled(Templates::class))
+		{
+			return false;
+		}
+
+		if (self::resolveKind($templateId) !== self::KIND_TEMPLATE)
+		{
+			return false;
+		}
+
+		return PortalAdmin::isAdmin($userId) || (self::$templateOwnerCache[$templateId] ?? 0) === $userId;
 	}
 
 	/**
@@ -384,6 +738,11 @@ final class DocumentAccessService
 			$result->addError(new \Bitrix\Main\Error('Invalid document id'));
 
 			return $result;
+		}
+
+		if (self::resolveKind($documentId) === self::KIND_TEMPLATE)
+		{
+			return $result->addError(self::templatePermissionsError());
 		}
 
 		// Desired end-state, split by scope. documentGrants → SOURCE_NONE rows (level may be NONE =
@@ -431,24 +790,7 @@ final class DocumentAccessService
 
 		$oldExplicit = self::fetchGrantsBySource($documentId, self::SOURCE_NONE);
 		$oldMarkers = self::fetchGrantsBySource($documentId, $documentId);
-
-		// Creating a NEW subtree grant (a marker where the subject had none) is gated by the flag.
-		// Keeping, re-levelling or revoking an existing marker stays always-on.
-		if (!empty($subtreeGrants) && !Configuration::isSubtreeInheritanceEnabled())
-		{
-			foreach ($subtreeGrants as $subjectCode => $level)
-			{
-				if (!isset($oldMarkers[$subjectCode]))
-				{
-					$result->addError(new \Bitrix\Main\Error(
-						'Subtree inheritance is not available',
-						self::ERROR_SUBTREE_DISABLED,
-					));
-
-					return $result;
-				}
-			}
-		}
+		$oldStamps = self::fetchGrantStamps($documentId);
 
 		ksort($documentGrants);
 		ksort($subtreeGrants);
@@ -457,6 +799,15 @@ final class DocumentAccessService
 		$grantsChanged = $explicitChanged || $markersChanged;
 
 		$affectedSubjects = self::collectAffectedSubjects($oldExplicit, $documentGrants, $oldMarkers, $subtreeGrants);
+		$grantedSubjectCodes = [];
+		$newGrants = $documentGrants + $subtreeGrants;
+		foreach (array_keys($affectedSubjects) as $subjectCode)
+		{
+			if (($newGrants[$subjectCode] ?? self::LEVEL_NONE) >= self::LEVEL_VIEW)
+			{
+				$grantedSubjectCodes[] = $subjectCode;
+			}
+		}
 
 		$hadAclBefore = self::hasAnyAclRow($documentId);
 		$hasAclAfter = !empty($documentGrants) || !empty($subtreeGrants);
@@ -475,7 +826,7 @@ final class DocumentAccessService
 			]);
 			if (!empty($documentGrants))
 			{
-				self::insertExplicitRows($documentId, $documentGrants, $actorId);
+				self::insertExplicitRows($documentId, $documentGrants, $actorId, $oldStamps);
 			}
 
 			// Markers alone decide what this source pushes down, so an unchanged marker set means an
@@ -484,14 +835,15 @@ final class DocumentAccessService
 			// shares its subtree) must not pay for that walk.
 			if ($markersChanged)
 			{
-				self::convergeMarkers($connection, $documentId, $subtreeGrants, $actorId);
+				self::convergeMarkers($connection, $documentId, $subtreeGrants, $oldMarkers, $actorId, $oldStamps);
 
 				if ($collectionId > 0)
 				{
 					// A subtree grant to a huge audience can exceed the sync widen threshold; the queue
 					// sink hands that widen to the durable agent (P4.T6). Narrowing stays synchronous.
 					$descendantIds = (new SubtreeAclReconciler(null, new SubtreeAclReconcileScheduler()))
-						->reconcile($documentId, $collectionId);
+						->reconcile($documentId, $collectionId)
+					;
 					foreach ($descendantIds as $descId)
 					{
 						$affectedDocumentIds[] = (int)$descId;
@@ -516,6 +868,7 @@ final class DocumentAccessService
 		}
 
 		self::$userHasAnyGrantCache = null;
+		SearchCache::invalidateWindows();
 
 		if ($committed)
 		{
@@ -550,9 +903,188 @@ final class DocumentAccessService
 					$pushService,
 				);
 			}
+
+			if ($grantedSubjectCodes !== [])
+			{
+				// Never throws: it runs after the commit and outside the try/catch above, so a
+				// refusal of its own must not be reported as a failed permission save.
+				(new AccessRequestCloser())->closeGrantedOnDocument(
+					$documentId,
+					$grantedSubjectCodes,
+					$collectionId,
+				);
+			}
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Grants one user view access to one live document without replacing the rest of its ACL.
+	 */
+	public static function grantUserLevel(
+		int $documentId,
+		int $userId,
+		int $level,
+		int $actorId,
+		?PushNotificationService $pushService = null,
+	): Result
+	{
+		$result = new Result();
+		if ($documentId <= 0 || $userId <= 0 || $level !== self::LEVEL_VIEW)
+		{
+			return $result->addError(new \Bitrix\Main\Error('Invalid document grant parameters.'));
+		}
+
+		if (self::resolveKind($documentId) === self::KIND_TEMPLATE)
+		{
+			return $result->addError(self::templatePermissionsError());
+		}
+
+		$connection = Application::getConnection();
+		$connection->startTransaction();
+		$transactionStarted = true;
+		$collectionId = 0;
+		$changed = false;
+
+		try
+		{
+			$document = $connection->query(
+				'SELECT ID, COLLECTION_ID, IS_ARCHIVED FROM b_note_document'
+				. ' WHERE ID = ' . $documentId . ' FOR UPDATE',
+			)->fetch();
+			$trashed = RecycleBinTable::query()
+				->setSelect(['ID'])
+				->where('DOCUMENT_ID', $documentId)
+				->setLimit(1)
+				->fetch()
+			;
+
+			if ($document === false || $document['IS_ARCHIVED'] === 'Y' || $trashed !== false)
+			{
+				$transactionStarted = false;
+				$connection->commitTransaction();
+
+				return $result->addError(new \Bitrix\Main\Error(
+					'Document is no longer available.',
+					self::ERROR_ACCESS_REQUEST_OBSOLETE,
+				));
+			}
+
+			$collectionId = (int)$document['COLLECTION_ID'];
+			$collection = $connection->query(
+				'SELECT ID FROM b_note_collection WHERE ID = ' . $collectionId . ' FOR UPDATE',
+			)->fetch();
+			if (
+				$collection === false
+				|| !(new AccessRequestRecipientResolver())->canGrantFromMaterializedCodes($actorId, $documentId)
+			)
+			{
+				$transactionStarted = false;
+				$connection->commitTransaction();
+
+				return $result->addError(new \Bitrix\Main\Error(
+					'Access request grantor is no longer authorized.',
+					self::ERROR_ACCESS_REQUEST_NO_RIGHTS,
+				));
+			}
+
+			$subjectCode = 'U' . $userId;
+			$existing = DocumentAccessTable::query()
+				->setSelect(['ID', 'LEVEL'])
+				->where('DOCUMENT_ID', $documentId)
+				->where('SUBJECT_CODE', $subjectCode)
+				->where('SOURCE_DOCUMENT_ID', self::SOURCE_NONE)
+				->setLimit(1)
+				->fetch()
+			;
+
+			if ($existing !== false && (int)$existing['LEVEL'] >= $level)
+			{
+				$transactionStarted = false;
+				$connection->commitTransaction();
+
+				return $result;
+			}
+
+			$writeResult = $existing === false
+				? DocumentAccessTable::add([
+					'DOCUMENT_ID' => $documentId,
+					'SUBJECT_CODE' => $subjectCode,
+					'LEVEL' => $level,
+					'SOURCE_DOCUMENT_ID' => self::SOURCE_NONE,
+					'CREATED_BY' => $actorId,
+					'CREATED_AT' => new DateTime(),
+				])
+				: DocumentAccessTable::update((int)$existing['ID'], [
+					'LEVEL' => $level,
+					'CREATED_BY' => $actorId,
+					'CREATED_AT' => new DateTime(),
+				]);
+
+			if (!$writeResult->isSuccess())
+			{
+				$transactionStarted = false;
+				self::rollbackGrantTransaction($connection);
+
+				return $result->addErrors($writeResult->getErrors());
+			}
+
+			if (Configuration::isActivityEnabled())
+			{
+				(new EventLogService())->record(EventTable::SCOPE_DOCUMENT, $documentId, 'access_changed', $actorId);
+			}
+
+			$transactionStarted = false;
+			$connection->commitTransaction();
+			$changed = true;
+		}
+		catch (\Throwable $exception)
+		{
+			if ($transactionStarted)
+			{
+				$transactionStarted = false;
+				self::rollbackGrantTransaction($connection);
+			}
+
+			return $result->addError(new \Bitrix\Main\Error($exception->getMessage()));
+		}
+
+		self::$userHasAnyGrantCache = null;
+		SearchCache::invalidateWindows();
+
+		if ($changed)
+		{
+			try
+			{
+				self::dispatchDocumentCapabilities($documentId, $pushService);
+				self::dispatchAccessCascade($collectionId, [$documentId], ['U' . $userId], $pushService);
+			}
+			catch (\Throwable)
+			{
+			}
+		}
+
+		return $result;
+	}
+
+	private static function templatePermissionsError(): \Bitrix\Main\Error
+	{
+		return new \Bitrix\Main\Error(
+			'The visibility of a template is changed only by its switch.',
+			self::ERROR_TEMPLATE_PERMISSIONS,
+		);
+	}
+
+	private static function rollbackGrantTransaction(Connection $connection): void
+	{
+		try
+		{
+			$connection->rollbackTransaction();
+		}
+		catch (TransactionException)
+		{
+		}
 	}
 
 	private static function normalizeScope(string|null $scope): string
@@ -573,7 +1105,8 @@ final class DocumentAccessService
 			->where('DOCUMENT_ID', $documentId)
 			->where('SOURCE_DOCUMENT_ID', $source)
 			->where('SUBJECT_CODE', '!=', '*')
-			->fetchAll();
+			->fetchAll()
+		;
 
 		$map = [];
 		foreach ($rows as $row)
@@ -585,19 +1118,94 @@ final class DocumentAccessService
 		return $map;
 	}
 
-	private static function insertExplicitRows(int $documentId, array $grants, int $actorId): void
+	/**
+	 * When and by whom each subject was granted the document, explicitly or by a subtree marker; for a
+	 * subject that has both, the higher level wins, and of equal ones the later grant.
+	 *
+	 * @return array<string, array{level: int, createdAt: DateTime, createdBy: int}>
+	 */
+	private static function fetchGrantStamps(int $documentId): array
+	{
+		$rows = DocumentAccessTable::query()
+			->setSelect(['SUBJECT_CODE', 'LEVEL', 'CREATED_AT', 'CREATED_BY'])
+			->where('DOCUMENT_ID', $documentId)
+			->whereIn('SOURCE_DOCUMENT_ID', [self::SOURCE_NONE, $documentId])
+			->where('SUBJECT_CODE', '!=', '*')
+			->fetchAll()
+		;
+
+		$stamps = [];
+		foreach ($rows as $row)
+		{
+			$subjectCode = (string)$row['SUBJECT_CODE'];
+			$level = (int)$row['LEVEL'];
+			$createdAt = $row['CREATED_AT'];
+			if (!($createdAt instanceof DateTime))
+			{
+				continue;
+			}
+			$known = $stamps[$subjectCode] ?? null;
+			if ($known !== null)
+			{
+				$knownIsLater = $known['createdAt']->getTimestamp() >= $createdAt->getTimestamp();
+				if ($known['level'] > $level || ($known['level'] === $level && $knownIsLater))
+				{
+					continue;
+				}
+			}
+			$stamps[$subjectCode] = [
+				'level' => $level,
+				'createdAt' => $createdAt,
+				'createdBy' => (int)$row['CREATED_BY'],
+			];
+		}
+
+		return $stamps;
+	}
+
+	/**
+	 * The date and the author a grant is saved with. A grant keeps them while its level does not rise: a
+	 * re-save of the list, or a change of another subject's row, is not a new share for this subject, and
+	 * the "shared with me" section dates its rows and names who shared by them.
+	 *
+	 * @param array<string, array{level: int, createdAt: DateTime, createdBy: int}> $oldStamps
+	 * @return array{createdAt: DateTime, createdBy: int}
+	 */
+	private static function stampOf(
+		string $subjectCode,
+		int $level,
+		array $oldStamps,
+		DateTime $now,
+		int $actorId,
+	): array
+	{
+		$old = $oldStamps[$subjectCode] ?? null;
+		if ($old !== null && $level <= $old['level'])
+		{
+			return ['createdAt' => $old['createdAt'], 'createdBy' => $old['createdBy']];
+		}
+
+		return ['createdAt' => $now, 'createdBy' => $actorId];
+	}
+
+	/**
+	 * @param array<string, int> $grants subjectCode => level
+	 * @param array<string, array{level: int, createdAt: DateTime, createdBy: int}> $oldStamps
+	 */
+	private static function insertExplicitRows(int $documentId, array $grants, int $actorId, array $oldStamps): void
 	{
 		$now = new DateTime();
 		$rows = [];
 		foreach ($grants as $subjectCode => $level)
 		{
+			$stamp = self::stampOf((string)$subjectCode, (int)$level, $oldStamps, $now, $actorId);
 			$rows[] = [
-				'CREATED_AT' => $now,
+				'CREATED_AT' => $stamp['createdAt'],
 				'DOCUMENT_ID' => $documentId,
 				'SUBJECT_CODE' => (string)$subjectCode,
 				'LEVEL' => (int)$level,
 				'SOURCE_DOCUMENT_ID' => self::SOURCE_NONE,
-				'CREATED_BY' => $actorId,
+				'CREATED_BY' => $stamp['createdBy'],
 			];
 		}
 
@@ -606,11 +1214,21 @@ final class DocumentAccessService
 
 	/**
 	 * Converge subtree markers on the root to the desired set: drop markers whose subject
-	 * left the set, UPSERT the rest (cross-DB, LEVEL-only on conflict).
+	 * left the set, UPSERT the rest (cross-DB). A marker whose level rose is dated anew, like an
+	 * explicit grant; any other keeps its date and author on conflict.
 	 *
 	 * @param array<string, int> $newMarkers subjectCode => level
+	 * @param array<string, int> $oldMarkers subjectCode => level before the save
+	 * @param array<string, array{level: int, createdAt: DateTime, createdBy: int}> $oldStamps
 	 */
-	private static function convergeMarkers($connection, int $documentId, array $newMarkers, int $actorId): void
+	private static function convergeMarkers(
+		$connection,
+		int $documentId,
+		array $newMarkers,
+		array $oldMarkers,
+		int $actorId,
+		array $oldStamps,
+	): void
 	{
 		// The '*' marker is never produced by this path ('*' is rejected upstream), but both the
 		// empty and the non-empty converge must treat it the same way — never sweep it.
@@ -632,28 +1250,51 @@ final class DocumentAccessService
 
 		$sqlHelper = $connection->getSqlHelper();
 		$now = new DateTime();
-		$rows = [];
+		$raised = [];
+		$kept = [];
 		foreach ($newMarkers as $subjectCode => $level)
 		{
-			$rows[] = [
+			$subjectCode = (string)$subjectCode;
+			$stamp = self::stampOf($subjectCode, (int)$level, $oldStamps, $now, $actorId);
+			$row = [
 				'DOCUMENT_ID' => $documentId,
-				'SUBJECT_CODE' => (string)$subjectCode,
+				'SUBJECT_CODE' => $subjectCode,
 				'LEVEL' => (int)$level,
 				'SOURCE_DOCUMENT_ID' => $documentId,
-				'CREATED_BY' => $actorId,
-				'CREATED_AT' => $now,
+				'CREATED_BY' => $stamp['createdBy'],
+				'CREATED_AT' => $stamp['createdAt'],
 			];
+			if (isset($oldMarkers[$subjectCode]) && (int)$level > $oldMarkers[$subjectCode])
+			{
+				$raised[] = $row;
+			}
+			else
+			{
+				$kept[] = $row;
+			}
 		}
 
-		$sql = $sqlHelper->prepareMergeValues(
-			DocumentAccessTable::getTableName(),
-			['DOCUMENT_ID', 'SUBJECT_CODE', 'SOURCE_DOCUMENT_ID'],
-			$rows,
-			['LEVEL'],
-		);
-		if ($sql !== '')
+		$batches = [
+			[$kept, ['LEVEL']],
+			[$raised, ['LEVEL', 'CREATED_AT', 'CREATED_BY']],
+		];
+		foreach ($batches as [$rows, $updateFields])
 		{
-			$connection->queryExecute($sql);
+			if ($rows === [])
+			{
+				continue;
+			}
+
+			$sql = $sqlHelper->prepareMergeValues(
+				DocumentAccessTable::getTableName(),
+				['DOCUMENT_ID', 'SUBJECT_CODE', 'SOURCE_DOCUMENT_ID'],
+				$rows,
+				$updateFields,
+			);
+			if ($sql !== '')
+			{
+				$connection->queryExecute($sql);
+			}
 		}
 	}
 
@@ -671,7 +1312,7 @@ final class DocumentAccessService
 		array $oldExplicit,
 		array $newExplicit,
 		array $oldMarkers,
-		array $newMarkers
+		array $newMarkers,
 	): array
 	{
 		$affected = [];
@@ -707,7 +1348,7 @@ final class DocumentAccessService
 		int $collectionId,
 		array $affectedDocumentIds,
 		array $affectedSubjectCodes,
-		?PushNotificationService $pushService
+		?PushNotificationService $pushService,
 	): void
 	{
 		if (!Configuration::isAccessCascadeBroadcastEnabled())
@@ -719,6 +1360,12 @@ final class DocumentAccessService
 
 		// Path 1: collection cascade (threshold-aware payload handled inside emitDocumentCascade).
 		$push->emitDocumentCascade($collectionId, $affectedDocumentIds, self::COMMAND_ACCESS_CASCADE);
+
+		// The count of new shared rows is personal and costs a read of the section per reader, so it goes to
+		// readers named by their own code only, not to every member of a department or a group.
+		(new SharedSectionReadService())->notifyAccessChanged(
+			CollectionAccessService::splitSubjectCodes($affectedSubjectCodes)['userIds'],
+		);
 
 		// Path 2: personal channel per affected recipient.
 		$userIds = self::resolveSubjectUserIds($affectedSubjectCodes);
@@ -750,7 +1397,7 @@ final class DocumentAccessService
 		int $collectionId,
 		array $documentIds,
 		array $subjectCodes,
-		?PushNotificationService $pushService = null
+		?PushNotificationService $pushService = null,
 	): void
 	{
 		if ($collectionId <= 0 || empty($documentIds) || empty($subjectCodes))
@@ -762,50 +1409,30 @@ final class DocumentAccessService
 	}
 
 	/**
-	 * Reverse-resolves subject access codes to concrete user ids for the personal push path.
-	 * Direct `U{id}` codes resolve locally; group/department/other provider codes are expanded to
-	 * their members through the materialised user-access relations table (b_user_access). There is
-	 * no ready-made reverse helper in the module — buildUserAccessCodes only goes user → codes.
+	 * Reverse-resolves subject access codes to concrete user ids for the personal push path. The
+	 * split into people named outright and codes to look up is the shared one
+	 * ({@see CollectionAccessService::splitSubjectCodes()}); what is this method's own is the bound
+	 * it keeps - the query stops at what is left of the cap, without an order, because a push fan-out
+	 * past the cap is truncated whichever people it truncates to.
 	 *
 	 * @param string[] $subjectCodes
-	 * @return int[] distinct user ids (bounded by MAX_PERSONAL_RECIPIENTS)
+	 * @return int[] distinct user ids (bounded by {@see MAX_PERSONAL_RECIPIENTS})
 	 */
-	private static function resolveSubjectUserIds(array $subjectCodes): array
+	public static function resolveSubjectUserIds(array $subjectCodes): array
 	{
-		$codes = array_values(array_unique(array_filter(
-			$subjectCodes,
-			static fn($code) => is_string($code) && $code !== '' && $code !== '*',
-		)));
-		if (empty($codes))
-		{
-			return [];
-		}
+		$split = CollectionAccessService::splitSubjectCodes($subjectCodes);
 
 		$userIds = [];
-		$lookupCodes = [];
-		foreach ($codes as $code)
+		foreach ($split['userIds'] as $namedUserId)
 		{
-			if (preg_match('/^U(\d+)$/', $code, $matches) === 1)
+			$userIds[$namedUserId] = true;
+			if (count($userIds) >= self::MAX_PERSONAL_RECIPIENTS)
 			{
-				$uid = (int)$matches[1];
-				if ($uid <= 0)
-				{
-					continue;
-				}
-
-				$userIds[$uid] = true;
-				if (count($userIds) >= self::MAX_PERSONAL_RECIPIENTS)
-				{
-					return array_keys($userIds);
-				}
-			}
-			else
-			{
-				$lookupCodes[] = $code;
+				return array_keys($userIds);
 			}
 		}
 
-		foreach (array_chunk($lookupCodes, 500) as $chunk)
+		foreach (array_chunk($split['lookupCodes'], CollectionAccessService::QUERY_CHUNK_SIZE) as $chunk)
 		{
 			$remaining = self::MAX_PERSONAL_RECIPIENTS - count($userIds);
 			if ($remaining <= 0)
@@ -839,6 +1466,74 @@ final class DocumentAccessService
 	}
 
 	/**
+	 * The same expansion as {@see resolveSubjectUserIds()} under the caller's budget, telling whether the
+	 * result is the whole audience. The size of the result says nothing about that: a chunk query asks one
+	 * row past what is left of the budget, and only getting it - or running out of budget with codes still
+	 * unread - marks the audience incomplete. '*' has no membership rows, so it is never complete.
+	 *
+	 * @param string[] $subjectCodes
+	 * @return array{userIds: int[], complete: bool}
+	 */
+	public static function resolveSubjectAudience(array $subjectCodes, int $limit): array
+	{
+		$split = CollectionAccessService::splitSubjectCodes($subjectCodes);
+		$truncated = false;
+
+		$userIds = [];
+		foreach ($split['userIds'] as $namedUserId)
+		{
+			if (count($userIds) >= $limit)
+			{
+				return ['userIds' => array_keys($userIds), 'complete' => false];
+			}
+			$userIds[$namedUserId] = true;
+		}
+
+		foreach (array_chunk($split['lookupCodes'], CollectionAccessService::QUERY_CHUNK_SIZE) as $chunk)
+		{
+			$remaining = $limit - count($userIds);
+			if ($remaining <= 0)
+			{
+				$truncated = true;
+				break;
+			}
+
+			$rows = UserAccessTable::query()
+				->setSelect(['USER_ID'])
+				->whereIn('ACCESS_CODE', $chunk)
+				->setDistinct()
+				->setLimit($remaining + 1)
+				->exec()
+			;
+			$fetched = 0;
+			while ($row = $rows->fetch())
+			{
+				if (++$fetched > $remaining)
+				{
+					$truncated = true;
+					break;
+				}
+
+				$uid = (int)$row['USER_ID'];
+				if ($uid > 0)
+				{
+					$userIds[$uid] = true;
+				}
+			}
+
+			if ($truncated)
+			{
+				break;
+			}
+		}
+
+		return [
+			'userIds' => array_keys($userIds),
+			'complete' => !$truncated && !in_array('*', $subjectCodes, true),
+		];
+	}
+
+	/**
 	 * Users whose EFFECTIVE document-level access is above none on at least one of the given
 	 * documents. This is the audience of the "Shared with me" tree: they see these documents
 	 * without collection access, so tree changes must reach them through their personal pull
@@ -846,12 +1541,9 @@ final class DocumentAccessService
 	 * titles of documents they may not see).
 	 *
 	 * "Effective" is what {@see reduceDocumentLevel} computes, and it is NOT the same as "holds a
-	 * positive row": an explicit deny (LEVEL_NONE, SOURCE_NONE) zeroes the WHOLE explicit
-	 * contribution of whoever it covers, so a user reached by a group grant and denied personally
-	 * has no access at all — while the group's row stays positive and would pull them into the
-	 * audience together with the document title (documentCreate/documentUpdate/documentRestore
-	 * carry it). Inheritance is hard and a deny cannot touch it, so a derived row always keeps its
-	 * holder in, denied or not.
+	 * positive row": a matched deny closes the explicit branch. While access requests are on, a personal
+	 * positive grant overrides group denies ({@see personalPrecedenceCode()}); a personal deny never does.
+	 * Inheritance is hard and a deny cannot touch it, so a derived row always keeps its holder in.
 	 *
 	 * @param int[] $documentIds
 	 * @return int[] distinct user ids
@@ -876,7 +1568,7 @@ final class DocumentAccessService
 		/** @var array<int, array<string, true>> $denyByDocument */
 		$denyByDocument = [];
 
-		foreach (array_chunk($ids, 500) as $chunk)
+		foreach (array_chunk($ids, CollectionAccessService::QUERY_CHUNK_SIZE) as $chunk)
 		{
 			$rows = DocumentAccessTable::query()
 				->setSelect(['DOCUMENT_ID', 'SUBJECT_CODE', 'LEVEL', 'SOURCE_DOCUMENT_ID'])
@@ -949,20 +1641,41 @@ final class DocumentAccessService
 			$codesToExpand += $codes;
 		}
 		$usersByCode = self::expandCodesToUsers(array_keys($codesToExpand));
+		$personalPrecedence = self::isPersonalPrecedenceEnabled();
 
 		foreach ($explicitByDocument as $documentId => $codes)
 		{
 			$denied = [];
+			$personallyDenied = [];
 			foreach (array_keys($denyByDocument[$documentId]) as $code)
 			{
 				$denied += $usersByCode[$code] ?? [];
+				if (preg_match('/^U(\d+)$/D', $code, $matches) === 1)
+				{
+					$personallyDenied[(int)$matches[1]] = true;
+				}
+			}
+
+			$personallyGranted = [];
+			if ($personalPrecedence)
+			{
+				foreach (array_keys($codes) as $code)
+				{
+					if (preg_match('/^U(\d+)$/D', $code, $matches) === 1)
+					{
+						$personallyGranted[(int)$matches[1]] = true;
+					}
+				}
 			}
 
 			foreach (array_keys($codes) as $code)
 			{
 				foreach (array_keys($usersByCode[$code] ?? []) as $userId)
 				{
-					if (!isset($denied[$userId]))
+					if (
+						!isset($personallyDenied[$userId])
+						&& (isset($personallyGranted[$userId]) || !isset($denied[$userId]))
+					)
 					{
 						$userIds[$userId] = true;
 					}
@@ -1006,7 +1719,7 @@ final class DocumentAccessService
 		}
 
 		$budget = self::MAX_CODE_EXPANSION_ROWS;
-		foreach (array_chunk($lookupCodes, 500) as $chunk)
+		foreach (array_chunk($lookupCodes, CollectionAccessService::QUERY_CHUNK_SIZE) as $chunk)
 		{
 			if ($budget <= 0)
 			{
@@ -1139,7 +1852,7 @@ final class DocumentAccessService
 		}
 
 		$titles = [];
-		foreach (array_chunk($documentIds, 500) as $chunk)
+		foreach (array_chunk($documentIds, CollectionAccessService::QUERY_CHUNK_SIZE) as $chunk)
 		{
 			$rows = DocumentTable::query()
 				->setSelect(['ID', 'TITLE'])
@@ -1208,7 +1921,7 @@ final class DocumentAccessService
 		if (!empty($codes))
 		{
 			$query = DocumentAccessTable::query()
-				->setSelect(['DOCUMENT_ID', 'LEVEL', 'SOURCE_DOCUMENT_ID'])
+				->setSelect(['DOCUMENT_ID', 'SUBJECT_CODE', 'LEVEL', 'SOURCE_DOCUMENT_ID'])
 				->whereIn('DOCUMENT_ID', $documentIds)
 				->whereIn('SUBJECT_CODE', $codes)
 				->exec()
@@ -1219,17 +1932,21 @@ final class DocumentAccessService
 			{
 				$docId = (int)$row['DOCUMENT_ID'];
 				$rowsByDoc[$docId][] = [
+					'subject' => (string)$row['SUBJECT_CODE'],
 					'level' => (int)$row['LEVEL'],
 					'source' => (int)$row['SOURCE_DOCUMENT_ID'],
 				];
 			}
 
 			// Reuse the ALG-01 reducer so the batch path stays byte-for-byte identical to getDocumentLevel().
+			$personalSubjectCode = $userId > 0 ? self::personalPrecedenceCode(['U' . $userId]) : null;
 			foreach ($documentIds as $docId)
 			{
-				$documentLevels[$docId] = self::reduceDocumentLevel($rowsByDoc[$docId] ?? []);
+				$documentLevels[$docId] = self::reduceDocumentLevel($rowsByDoc[$docId] ?? [], $personalSubjectCode);
 			}
 		}
+
+		$templateLevels = self::batchTemplateLevels($documents, $userId);
 
 		$collectionLevels = [];
 		if (!empty($collectionIds) && !empty($accessCodes))
@@ -1249,12 +1966,58 @@ final class DocumentAccessService
 			{
 				continue;
 			}
+			if (TemplatesCollection::isTemplates($colId))
+			{
+				$result[$docId] = $templateLevels[$docId] ?? self::LEVEL_NONE;
+
+				continue;
+			}
 			$docLevel = $documentLevels[$docId] ?? self::LEVEL_NONE;
 			$colLevel = $collectionLevels[$colId] ?? self::LEVEL_NONE;
 			$result[$docId] = max($docLevel, $colLevel);
 		}
 
 		return $result;
+	}
+
+	/**
+	 * {@see templateLevel()} for the templates among the documents, in one query.
+	 *
+	 * @param array<int, array{id: int, collectionId: int}> $documents
+	 * @return array<int, int> template id => level
+	 */
+	private static function batchTemplateLevels(array $documents, int $userId): array
+	{
+		$templateIds = [];
+		foreach ($documents as $doc)
+		{
+			$docId = (int)($doc['id'] ?? 0);
+			if ($docId > 0 && TemplatesCollection::isTemplates((int)($doc['collectionId'] ?? 0)))
+			{
+				$templateIds[] = $docId;
+			}
+		}
+		if ($templateIds === [] || $userId <= 0 || !Feature::isEnabled(Templates::class))
+		{
+			return [];
+		}
+
+		$levels = [];
+		$rows = TemplateTable::query()
+			->setSelect(['DOCUMENT_ID', 'OWNER_ID', 'IS_PUBLIC'])
+			->whereIn('DOCUMENT_ID', array_values(array_unique($templateIds)))
+			->fetchAll()
+		;
+		foreach ($rows as $row)
+		{
+			$levels[(int)$row['DOCUMENT_ID']] = self::templateLevelOf(
+				$userId,
+				(int)$row['OWNER_ID'],
+				TemplateAccessWriter::flag($row['IS_PUBLIC']),
+			);
+		}
+
+		return $levels;
 	}
 
 	public static function deleteByDocumentId(int $documentId): Result
@@ -1268,6 +2031,7 @@ final class DocumentAccessService
 
 		DocumentAccessTable::deleteByFilter(['=DOCUMENT_ID' => $documentId]);
 		self::$userHasAnyGrantCache = null;
+		SearchCache::invalidateWindows();
 
 		return $result;
 	}
@@ -1288,6 +2052,7 @@ final class DocumentAccessService
 
 		DocumentAccessTable::deleteByFilter(['=DOCUMENT_ID' => $normalized]);
 		self::$userHasAnyGrantCache = null;
+		SearchCache::invalidateWindows();
 	}
 
 	public static function userHasAnyGrant(array $accessCodes): bool
@@ -1308,15 +2073,13 @@ final class DocumentAccessService
 			return self::$userHasAnyGrantCache[$cacheKey];
 		}
 
-		$row = DocumentAccessTable::query()
+		$has = DocumentAccessTable::query()
 			->setSelect(['ID'])
 			->whereIn('SUBJECT_CODE', $codes)
 			->where('LEVEL', '>=', self::LEVEL_VIEW)
 			->setLimit(1)
-			->fetch()
+			->fetch() !== false
 		;
-
-		$has = $row !== false;
 
 		if (self::$userHasAnyGrantCache === null)
 		{
@@ -1330,6 +2093,20 @@ final class DocumentAccessService
 	public static function clearRequestCache(): void
 	{
 		self::$userHasAnyGrantCache = null;
+		self::$collectionStateCache = [];
+		self::$documentKindCache = [];
+		self::$templateOwnerCache = [];
+		self::$templatePublicCache = [];
+	}
+
+	/**
+	 * The state of one knowledge base is resolved once per request. A request that changes it has to
+	 * say so, or everything asked afterwards answers by the state the base had at the start: a REST
+	 * batch that deletes a base and then writes into it is a single request.
+	 */
+	public static function forgetCollectionState(int $collectionId): void
+	{
+		unset(self::$collectionStateCache[$collectionId]);
 	}
 
 	/**
@@ -1381,6 +2158,7 @@ final class DocumentAccessService
 			->addOrder('ID', 'DESC')
 			->setLimit($limit + 1)
 		;
+		(new ArticleFilter())->applyExclusion($query);
 
 		if (!empty($accessibleCollectionIds))
 		{
@@ -1416,7 +2194,10 @@ final class DocumentAccessService
 	 * archive listing, search filter). Keeping one builder is not cosmetic: a second copy could drift
 	 * and make one surface show what another hides.
 	 *
-	 *   inherited positive (source != 0, VIEW+)  OR  (explicit positive (source = 0, VIEW+) AND NOT explicit deny (source = 0, NONE))
+	 *   inherited positive OR personal positive OR group positive without a group deny or personal deny,
+	 *
+	 * where "personal" is the code {@see personalPrecedenceCode()} picks; without one every code is a
+	 * group code and the formula is inherited positive OR (explicit positive AND NOT explicit deny).
 	 *
 	 * The OR-structure is load-bearing, not a conjunction: an inherited positive grant must win even
 	 * when a local explicit none exists (inheritance is hard per ADR), so the deny sub-query
@@ -1430,7 +2211,12 @@ final class DocumentAccessService
 	 */
 	public static function buildDocumentGrantFilter(string $documentField, array $codesPersonal): ConditionTree
 	{
-		return Query::filter()->logic('or')
+		$personalSubjectCode = self::personalPrecedenceCode($codesPersonal);
+		$sharedCodes = $personalSubjectCode === null
+			? $codesPersonal
+			: array_values(array_diff($codesPersonal, [$personalSubjectCode]));
+
+		$filter = Query::filter()->logic('or')
 			->whereIn(
 				$documentField,
 				DocumentAccessTable::query()
@@ -1439,26 +2225,94 @@ final class DocumentAccessService
 					->where('SOURCE_DOCUMENT_ID', '!=', self::SOURCE_NONE)
 					->where('LEVEL', '>=', self::LEVEL_VIEW),
 			)
-			->where(
-				Query::filter()
-					->whereIn(
-						$documentField,
-						DocumentAccessTable::query()
-							->setSelect(['DOCUMENT_ID'])
-							->whereIn('SUBJECT_CODE', $codesPersonal)
-							->where('SOURCE_DOCUMENT_ID', self::SOURCE_NONE)
-							->where('LEVEL', '>=', self::LEVEL_VIEW),
-					)
-					->whereNotIn(
-						$documentField,
-						DocumentAccessTable::query()
-							->setSelect(['DOCUMENT_ID'])
-							->whereIn('SUBJECT_CODE', $codesPersonal)
-							->where('SOURCE_DOCUMENT_ID', self::SOURCE_NONE)
-							->where('LEVEL', self::LEVEL_NONE),
-					),
-			)
 		;
+
+		if ($personalSubjectCode !== null)
+		{
+			$filter->whereIn(
+				$documentField,
+				DocumentAccessTable::query()
+					->setSelect(['DOCUMENT_ID'])
+					->where('SUBJECT_CODE', $personalSubjectCode)
+					->where('SOURCE_DOCUMENT_ID', self::SOURCE_NONE)
+					->where('LEVEL', '>=', self::LEVEL_VIEW),
+			);
+		}
+
+		if ($sharedCodes !== [])
+		{
+			$sharedFilter = Query::filter()
+				->whereIn(
+					$documentField,
+					DocumentAccessTable::query()
+						->setSelect(['DOCUMENT_ID'])
+						->whereIn('SUBJECT_CODE', $sharedCodes)
+						->where('SOURCE_DOCUMENT_ID', self::SOURCE_NONE)
+						->where('LEVEL', '>=', self::LEVEL_VIEW),
+				)
+				->whereNotIn(
+					$documentField,
+					DocumentAccessTable::query()
+						->setSelect(['DOCUMENT_ID'])
+						->whereIn('SUBJECT_CODE', $sharedCodes)
+						->where('SOURCE_DOCUMENT_ID', self::SOURCE_NONE)
+						->where('LEVEL', self::LEVEL_NONE),
+				)
+			;
+			if ($personalSubjectCode !== null)
+			{
+				$sharedFilter->whereNotIn(
+					$documentField,
+					DocumentAccessTable::query()
+						->setSelect(['DOCUMENT_ID'])
+						->where('SUBJECT_CODE', $personalSubjectCode)
+						->where('SOURCE_DOCUMENT_ID', self::SOURCE_NONE)
+						->where('LEVEL', self::LEVEL_NONE),
+				);
+			}
+			$filter->where($sharedFilter);
+		}
+
+		return $filter;
+	}
+
+	/**
+	 * Which of these documents the viewer holds a grant of their own on.
+	 *
+	 * Asked by the surfaces that draw something ABOUT a document the viewer reached without holding
+	 * its knowledge base - the path above a search hit, first of all. A grant is inherited downwards,
+	 * so the answer over a chain of ancestors is its lower part, and the part above it is what the
+	 * viewer is not allowed to learn the names of.
+	 *
+	 * @param int[] $documentIds
+	 * @param string[] $codesPersonal access codes without '*'
+	 * @return array<int, true> the granted ids, as a lookup
+	 */
+	public static function filterGrantedDocumentIds(array $documentIds, array $codesPersonal): array
+	{
+		$documentIds = array_values(array_unique(array_filter(
+			array_map('intval', $documentIds),
+			static fn(int $id): bool => $id > 0,
+		)));
+		if (empty($documentIds) || empty($codesPersonal))
+		{
+			return [];
+		}
+
+		$rows = DocumentTable::query()
+			->setSelect(['ID'])
+			->whereIn('ID', $documentIds)
+			->where(self::buildDocumentGrantFilter('ID', $codesPersonal))
+			->fetchAll()
+		;
+
+		$granted = [];
+		foreach ($rows as $row)
+		{
+			$granted[(int)$row['ID']] = true;
+		}
+
+		return $granted;
 	}
 
 	/**
@@ -1477,7 +2331,7 @@ final class DocumentAccessService
 	 * given an empty array, so calling the core with no personal codes would silently drop the
 	 * SUBJECT_CODE restriction inside its sub-queries and turn the predicate into "anything anyone
 	 * was ever granted". Both branches are therefore added only when they have input, and a
-	 * predicate with no branches at all must be false rather than empty — an empty ConditionTree
+	 * predicate with no branches at all must be false rather than empty - an empty ConditionTree
 	 * means "no conditions", i.e. everything. The PHP path this replaces behaves the same way
 	 * ({@see batchGetEffectiveLevels()} yields no levels without codes).
 	 *
@@ -1485,16 +2339,25 @@ final class DocumentAccessService
 	 * admin may see is a per-surface decision (backlinks and favorites show everything, /shared/
 	 * shows nothing).
 	 *
+	 * The state of the knowledge base gates the whole predicate and is not part of its OR:
+	 * a personal grant on a document is worthless once the base it lives in is gone. Deletion no
+	 * longer removes the base row, so it is the state gate below - not the missing row - that makes
+	 * the grant worthless while the base is in the recycle bin.
+	 * The allowance is the caller's decision and the default is closed - a surface whose job is to
+	 * show archived content asks for it by name.
+	 *
 	 * @param string $documentField document-id field of the OUTER query
 	 * @param string $collectionField collection-id field of the OUTER query
 	 * @param string[] $codesPersonal access codes without '*'
 	 * @param int[] $accessibleCollectionIds collections the user holds VIEW+ on
+	 * @param string[] $allowStates self::STATE_* the caller lets through on top of the live state
 	 */
 	public static function buildListVisibilityFilter(
 		string $documentField,
 		string $collectionField,
 		array $codesPersonal,
 		array $accessibleCollectionIds,
+		array $allowStates = [],
 	): ConditionTree
 	{
 		$filter = Query::filter()->logic('or');
@@ -1519,7 +2382,184 @@ final class DocumentAccessService
 			return Query::filter()->where($documentField, '<', 0);
 		}
 
-		return $filter;
+		$stateGate = self::buildCollectionStateFilter($collectionField, $allowStates);
+
+		return $stateGate === null
+			? $filter
+			: Query::filter()->where($filter)->where($stateGate)
+		;
+	}
+
+	/**
+	 * The state half of the predicate: knowledge bases the caller lets through, as a
+	 * sub-query rather than a list of ids - the set is bounded by the portal, not by the page, and
+	 * the columns it reads are indexed.
+	 *
+	 * Public because not every list is built through {@see buildListVisibilityFilter()}: the search
+	 * assembles its own ACL condition over the index table and needs the same gate on top of it.
+	 *
+	 * @param string[] $allowStates
+	 * @return ConditionTree|null null when every state is allowed and the gate is a no-op
+	 */
+	public static function buildCollectionStateFilter(string $collectionField, array $allowStates): ?ConditionTree
+	{
+		$allowArchived = in_array(self::STATE_ARCHIVED, $allowStates, true);
+		$allowTrashed = in_array(self::STATE_TRASHED, $allowStates, true);
+		if ($allowArchived && $allowTrashed)
+		{
+			return null;
+		}
+
+		$subQuery = CollectionTable::query()->setSelect(['ID']);
+		if (!$allowArchived)
+		{
+			$subQuery->where('IS_ARCHIVED', 'N');
+		}
+		if (!$allowTrashed)
+		{
+			$subQuery->whereNull('TRASHED_AT');
+		}
+
+		return Query::filter()->whereIn($collectionField, $subQuery);
+	}
+
+	/**
+	 * The same gate for a single knowledge base. A base that does not exist is not a state
+	 * and is left to the caller: "no row" and "deleted" stopped being the same thing.
+	 *
+	 * The recycle bin is closed by default just like the archive: a base lying there keeps its row
+	 * and its ACL, so without this branch every grant would keep working inside a deleted base.
+	 *
+	 * @param string[] $allowStates
+	 */
+	public static function collectionStateAllowed(int $collectionId, array $allowStates): bool
+	{
+		if ($collectionId <= 0)
+		{
+			return true;
+		}
+
+		$state = self::resolveCollectionState($collectionId);
+		if ($state === null)
+		{
+			return true;
+		}
+
+		if ($state['archived'] && !in_array(self::STATE_ARCHIVED, $allowStates, true))
+		{
+			return false;
+		}
+
+		return !$state['trashed'] || in_array(self::STATE_TRASHED, $allowStates, true);
+	}
+
+	/**
+	 * States of many knowledge bases in one read, for a caller that is about to ask the gate above
+	 * about each of them. The gate itself reads a base at a time - which is right for one document
+	 * and wrong for a page of sections, where it turned into a query per base.
+	 *
+	 * @param int[] $collectionIds
+	 */
+	public static function primeCollectionStates(array $collectionIds): void
+	{
+		$missing = [];
+		foreach ($collectionIds as $id)
+		{
+			$id = (int)$id;
+			if ($id > 0 && !array_key_exists($id, self::$collectionStateCache))
+			{
+				$missing[$id] = true;
+			}
+		}
+		if (empty($missing))
+		{
+			return;
+		}
+
+		$rows = CollectionTable::query()
+			->setSelect(['ID', 'IS_ARCHIVED', 'TRASHED_AT'])
+			->whereIn('ID', array_keys($missing))
+			->fetchAll()
+		;
+		foreach ($rows as $row)
+		{
+			$id = (int)$row['ID'];
+			unset($missing[$id]);
+			self::$collectionStateCache[$id] = self::stateRow($row);
+		}
+		// A base with no row is remembered as such: otherwise the gate would read it again, one
+		// query per base, which is what this method exists to avoid.
+		foreach (array_keys($missing) as $id)
+		{
+			self::$collectionStateCache[$id] = null;
+		}
+	}
+
+	/**
+	 * @return array{archived: bool, trashed: bool}|null null when there is no such knowledge base
+	 */
+	private static function resolveCollectionState(int $collectionId): ?array
+	{
+		if (array_key_exists($collectionId, self::$collectionStateCache))
+		{
+			return self::$collectionStateCache[$collectionId];
+		}
+
+		$row = CollectionTable::query()
+			->setSelect(['ID', 'IS_ARCHIVED', 'TRASHED_AT'])
+			->where('ID', $collectionId)
+			->setLimit(1)
+			->fetch()
+		;
+		if ($row === false)
+		{
+			return self::$collectionStateCache[$collectionId] = null;
+		}
+
+		return self::$collectionStateCache[$collectionId] = self::stateRow($row);
+	}
+
+	/**
+	 * @param array<string, mixed> $row
+	 * @return array{archived: bool, trashed: bool}
+	 */
+	private static function stateRow(array $row): array
+	{
+		return [
+			'archived' => ($row['IS_ARCHIVED'] ?? 'N') === 'Y',
+			'trashed' => ($row['TRASHED_AT'] ?? null) !== null,
+		];
+	}
+
+	/**
+	 * State of one knowledge base, read once per request. The gates above answer yes or no; this is
+	 * for a caller that has to tell live from archived and from trashed.
+	 *
+	 * @return array{archived: bool, trashed: bool}|null null when there is no such knowledge base
+	 */
+	public static function collectionState(int $collectionId): ?array
+	{
+		return $collectionId > 0 ? self::resolveCollectionState($collectionId) : null;
+	}
+
+	/**
+	 * Whether the knowledge base is there to be worked with at all: the row is present and the base
+	 * is not in the recycle bin. Replaces the presence check everywhere presence used to mean
+	 * exactly this - deletion no longer takes the row away.
+	 *
+	 * A caller that has to tell a base that never existed from a deleted one asks
+	 * {@see collectionState()} instead: that difference is what an orphan is.
+	 */
+	public static function isCollectionAlive(int $collectionId): bool
+	{
+		if ($collectionId <= 0)
+		{
+			return false;
+		}
+
+		$state = self::resolveCollectionState($collectionId);
+
+		return $state !== null && !$state['trashed'];
 	}
 
 	/**
@@ -1538,12 +2578,36 @@ final class DocumentAccessService
 	}
 
 	/**
+	 * Codes the stream of personal grants of the document list runs on, resolved in one place
+	 * because two callers deciding it apart is how one surface starts answering what another hides.
+	 *
+	 * Empty for a portal administrator: every base is theirs already, so the stream would name the
+	 * same documents the stream of bases has just named - the same reason /shared/ is empty for
+	 * them ({@see listSharedWithMeIds()}).
+	 *
+	 * @return string[]
+	 */
+	public static function personalGrantStreamCodes(int $userId): array
+	{
+		if ($userId <= 0 || self::isPortalAdmin($userId))
+		{
+			return [];
+		}
+
+		return self::personalCodes(CollectionAccessService::buildUserAccessCodes($userId));
+	}
+
+	/**
 	 * Collections of the given level map the user may read. Feeds the $accessibleCollectionIds
 	 * argument above.
 	 *
 	 * Lives next to the predicate rather than in each caller: the VIEW threshold is what decides
 	 * whether a whole knowledge base shows up in a list, and two copies of it would eventually be
 	 * raised in one place only.
+	 *
+	 * A base in the recycle bin drops out here and not in the level map: the map has to keep saying
+	 * that the user still moderates it, because that is what the card of the base in the bin is
+	 * granted by. The recycle-bin paths therefore take the map directly and skip this method.
 	 *
 	 * @param array<int|string, int|string> $collectionLevels collectionId => effective level, as
 	 *        {@see CollectionAccessService::getAllUserLevels()} returns under 'effective'
@@ -1560,7 +2624,14 @@ final class DocumentAccessService
 			}
 		}
 
-		return $ids;
+		if (empty($ids))
+		{
+			return [];
+		}
+
+		$trashed = array_flip((new CollectionRepository())->filterTrashedIds($ids));
+
+		return array_values(array_filter($ids, static fn(int $id): bool => !isset($trashed[$id])));
 	}
 
 	/**
@@ -1587,13 +2658,7 @@ final class DocumentAccessService
 		if (!$isAdmin)
 		{
 			$collectionLevels = CollectionAccessService::getAllUserLevels($accessCodes)['effective'] ?? [];
-			foreach ($collectionLevels as $cid => $level)
-			{
-				if ((int)$level >= CollectionAccessService::LEVEL_VIEW)
-				{
-					$accessibleCollectionIds[] = (int)$cid;
-				}
-			}
+			$accessibleCollectionIds = self::accessibleCollectionIds($collectionLevels);
 
 			if (empty($codesPersonal) && empty($accessibleCollectionIds))
 			{
@@ -1606,7 +2671,11 @@ final class DocumentAccessService
 			->where('IS_ARCHIVED', 'Y')
 			->whereNotNull('ARCHIVED_AT')
 			->whereNull('RECYCLE_BIN.ID')
+			// The archive of a base in the bin went to the bin with it; the gate also closes the
+			// personal-grant branch below, which the id list alone would leave open.
+			->where(self::buildCollectionStateFilter('COLLECTION_ID', [self::STATE_ARCHIVED]))
 		;
+		(new ArticleFilter())->applyExclusion($query);
 
 		if (!$isAdmin)
 		{
@@ -1631,8 +2700,8 @@ final class DocumentAccessService
 				->where('ARCHIVED_AT', '<', $cursorAt)
 				->where(Query::filter()
 					->where('ARCHIVED_AT', $cursorAt)
-					->where('ID', '<', $cursorId)
-				)
+					->where('ID', '<', $cursorId),
+				),
 			);
 		}
 
@@ -1691,16 +2760,19 @@ final class DocumentAccessService
 			return [];
 		}
 
+		$stateGate = self::buildCollectionStateFilter('COLLECTION_ID', [self::STATE_ARCHIVED]);
+
 		if (PortalAdmin::isAdmin($userId))
 		{
-			$rows = DocumentTable::query()
+			$query = DocumentTable::query()
 				->setSelect(['ID'])
 				->where('IS_ARCHIVED', 'Y')
 				->whereNull('RECYCLE_BIN.ID')
-				->fetchAll()
+				->where($stateGate)
 			;
+			(new ArticleFilter())->applyExclusion($query);
 
-			return array_map(static fn(array $row): int => (int)$row['ID'], $rows);
+			return array_map(static fn(array $row): int => (int)$row['ID'], $query->fetchAll());
 		}
 
 		$accessCodes = CollectionAccessService::buildUserAccessCodes($userId);
@@ -1720,15 +2792,16 @@ final class DocumentAccessService
 			return [];
 		}
 
-		$rows = DocumentTable::query()
+		$query = DocumentTable::query()
 			->setSelect(['ID'])
 			->where('IS_ARCHIVED', 'Y')
 			->whereIn('COLLECTION_ID', $manageCollectionIds)
 			->whereNull('RECYCLE_BIN.ID')
-			->fetchAll()
+			->where($stateGate)
 		;
+		(new ArticleFilter())->applyExclusion($query);
 
-		return array_map(static fn(array $row): int => (int)$row['ID'], $rows);
+		return array_map(static fn(array $row): int => (int)$row['ID'], $query->fetchAll());
 	}
 
 	public static function isPortalAdmin(int $userId): bool
@@ -1758,6 +2831,8 @@ final class DocumentAccessService
 
 		$isAdmin = self::isPortalAdmin($userId);
 
+		// Raw on purpose: {@see accessibleCollectionIds()} drops bases that are in the bin, which is
+		// what every other listing needs and the one thing the bin itself must not do.
 		$accessibleCollectionIds = [];
 		if (!$isAdmin)
 		{
@@ -1795,13 +2870,18 @@ final class DocumentAccessService
 	 * Visibility gate for trashed documents (controller getAction, mapping).
 	 * Aligned with listVisible:
 	 *   - admin → true
-	 *   - source collection alive → user must have VIEW+ on it (authorship/trashedBy alone
+	 *   - the base of the document is live -> user must have VIEW+ on it (authorship/trashedBy alone
 	 *     is not enough; revoking VIEW must hide the trashed document)
-	 *   - source collection gone (orphan) → trashedBy or document.createdBy may see it.
+	 *   - the base itself is in the bin -> MODERATE+ on it, the single right that governs the base
+	 *     as a whole; a grant on one document inside it, and authorship of it, grant nothing
+	 *   - no base at all (orphan) -> trashedBy or document.createdBy may see it.
+	 *
+	 * "No row" is the only orphan there is: a base in the bin keeps its row, so a document either
+	 * has a base - live, archived or trashed - or has none at all.
 	 */
 	public static function canViewInRecycleBin(int $userId, RecycleBinRecord $record): bool
 	{
-		if ($userId <= 0)
+		if ($userId <= 0 || self::isSwitchedOffTemplate($record->getDocumentId()))
 		{
 			return false;
 		}
@@ -1818,22 +2898,31 @@ final class DocumentAccessService
 		}
 
 		$collectionId = $meta['collectionId'];
-		$collectionAlive = $collectionId > 0 && self::collectionExists($collectionId);
+		if (TemplatesCollection::isTemplates($collectionId))
+		{
+			return $meta['createdBy'] === $userId;
+		}
 
-		if (!$collectionAlive)
+		$state = self::collectionState($collectionId);
+
+		if ($state === null)
 		{
 			return $record->getTrashedBy() === $userId || $meta['createdBy'] === $userId;
 		}
 
 		$accessCodes = CollectionAccessService::buildUserAccessCodes($userId);
 		$levels = CollectionAccessService::getAllUserLevels($accessCodes)['effective'] ?? [];
+		$threshold = $state['trashed']
+			? CollectionAccessService::LEVEL_MODERATE
+			: CollectionAccessService::LEVEL_VIEW
+		;
 
-		return ((int)($levels[$collectionId] ?? 0)) >= CollectionAccessService::LEVEL_VIEW;
+		return ((int)($levels[$collectionId] ?? 0)) >= $threshold;
 	}
 
 	public static function canRestoreFromRecycleBin(int $userId, RecycleBinRecord $record): bool
 	{
-		if ($userId <= 0)
+		if ($userId <= 0 || self::isSwitchedOffTemplate($record->getDocumentId()))
 		{
 			return false;
 		}
@@ -1850,11 +2939,25 @@ final class DocumentAccessService
 		}
 
 		$collectionId = $meta['collectionId'];
-		if ($collectionId <= 0 || !self::collectionExists($collectionId))
+		if (TemplatesCollection::isTemplates($collectionId))
 		{
-			// orphan: only the user who trashed it or the document author may restore
+			return $meta['createdBy'] === $userId;
+		}
+
+		$state = self::collectionState($collectionId);
+		if ($state === null)
+		{
+			// orphan - no base at all: only the user who trashed it or the document author may restore
 			// (target collection is picked separately and re-validated for MANAGE)
 			return $record->getTrashedBy() === $userId || $meta['createdBy'] === $userId;
+		}
+
+		// A document of a base in the bin does not come back on its own: the base is restored whole,
+		// and a document pulled out of it now would be missing from the restored base. The service
+		// refuses such a restore, so nothing offers it.
+		if ($state['trashed'])
+		{
+			return false;
 		}
 
 		$accessCodes = CollectionAccessService::buildUserAccessCodes($userId);
@@ -1865,7 +2968,65 @@ final class DocumentAccessService
 
 	public static function canHardDeleteFromRecycleBin(int $userId, RecycleBinRecord $record): bool
 	{
-		if ($userId <= 0)
+		if ($userId <= 0 || self::isSwitchedOffTemplate($record->getDocumentId()))
+		{
+			return false;
+		}
+
+		$isAdmin = self::isPortalAdmin($userId);
+
+		$meta = self::resolveDocumentMeta($record->getDocumentId());
+		if ($meta === null)
+		{
+			return $isAdmin;
+		}
+
+		$collectionId = $meta['collectionId'];
+		if (TemplatesCollection::isTemplates($collectionId))
+		{
+			return $isAdmin || $meta['createdBy'] === $userId;
+		}
+
+		$state = self::collectionState($collectionId);
+		if ($state === null)
+		{
+			return $isAdmin || $record->getTrashedBy() === $userId;
+		}
+
+		if ($state['trashed'])
+		{
+			// A base in the bin is taken away whole, by its own action: a document deleted for good
+			// out of it now would be missing from the base restored later (AC-005, AC-015).
+			return false;
+		}
+
+		if ($isAdmin)
+		{
+			return true;
+		}
+
+		$accessCodes = CollectionAccessService::buildUserAccessCodes($userId);
+		$levels = CollectionAccessService::getAllUserLevels($accessCodes)['effective'] ?? [];
+
+		return ((int)($levels[$collectionId] ?? 0)) >= CollectionAccessService::LEVEL_MANAGE;
+	}
+
+	/**
+	 * The one right that governs a knowledge base lying in the recycle bin: seeing its card, opening
+	 * it, restoring it and deleting it for good are the same decision, taken on the base as a whole
+	 * (unlike a single trashed document, where viewing and restoring part ways). The level map is
+	 * read raw on purpose - the base is out of {@see accessibleCollectionIds()} exactly while this
+	 * question is worth asking.
+	 */
+	public static function canManageCollectionInRecycleBin(int $userId, int $collectionId): bool
+	{
+		if ($userId <= 0 || $collectionId <= 0)
+		{
+			return false;
+		}
+
+		$state = self::collectionState($collectionId);
+		if ($state === null || !$state['trashed'])
 		{
 			return false;
 		}
@@ -1875,22 +3036,10 @@ final class DocumentAccessService
 			return true;
 		}
 
-		$meta = self::resolveDocumentMeta($record->getDocumentId());
-		if ($meta === null)
-		{
-			return false;
-		}
-
-		$collectionId = $meta['collectionId'];
-		if ($collectionId <= 0 || !self::collectionExists($collectionId))
-		{
-			return $record->getTrashedBy() === $userId;
-		}
-
 		$accessCodes = CollectionAccessService::buildUserAccessCodes($userId);
 		$levels = CollectionAccessService::getAllUserLevels($accessCodes)['effective'] ?? [];
 
-		return ((int)($levels[$collectionId] ?? 0)) >= CollectionAccessService::LEVEL_MANAGE;
+		return ((int)($levels[$collectionId] ?? 0)) >= CollectionAccessService::LEVEL_MODERATE;
 	}
 
 	/**
@@ -1908,16 +3057,11 @@ final class DocumentAccessService
 			return [];
 		}
 
-		if (self::isPortalAdmin($userId))
-		{
-			$out = [];
-			foreach ($records as $record)
-			{
-				$out[(int)$record->getId()] = ['canView' => true, 'canRestore' => true, 'canHardDelete' => true];
-			}
-
-			return $out;
-		}
+		// The admin bypasses the levels, not the state of the base: a document inside a base lying in
+		// the bin answers by the same rules for everyone, or the interface would draw an action the
+		// service refuses.
+		$isAdmin = self::isPortalAdmin($userId);
+		$templatesOn = Feature::isEnabled(Templates::class);
 
 		$documentIds = [];
 		foreach ($records as $record)
@@ -1931,7 +3075,8 @@ final class DocumentAccessService
 			$rows = DocumentTable::query()
 				->setSelect(['ID', 'COLLECTION_ID', 'CREATED_BY'])
 				->whereIn('ID', array_keys($documentIds))
-				->exec();
+				->exec()
+			;
 			while ($row = $rows->fetch())
 			{
 				$metaById[(int)$row['ID']] = [
@@ -1950,21 +3095,14 @@ final class DocumentAccessService
 			}
 		}
 
-		$aliveCollections = [];
-		if (!empty($collectionIds))
-		{
-			$rows = CollectionTable::query()
-				->setSelect(['ID'])
-				->whereIn('ID', array_keys($collectionIds))
-				->exec();
-			while ($row = $rows->fetch())
-			{
-				$aliveCollections[(int)$row['ID']] = true;
-			}
-		}
+		$collectionStates = (new CollectionRepository())->getStatesByIds(array_keys($collectionIds));
 
-		$accessCodes = CollectionAccessService::buildUserAccessCodes($userId);
-		$levels = CollectionAccessService::getAllUserLevels($accessCodes)['effective'] ?? [];
+		$levels = [];
+		if (!$isAdmin)
+		{
+			$accessCodes = CollectionAccessService::buildUserAccessCodes($userId);
+			$levels = CollectionAccessService::getAllUserLevels($accessCodes)['effective'] ?? [];
+		}
 
 		$out = [];
 		foreach ($records as $record)
@@ -1976,27 +3114,58 @@ final class DocumentAccessService
 
 			if ($meta === null)
 			{
-				$out[$recordId] = ['canView' => false, 'canRestore' => false, 'canHardDelete' => false];
+				$out[$recordId] = $isAdmin
+					? ['canView' => true, 'canRestore' => true, 'canHardDelete' => true]
+					: ['canView' => false, 'canRestore' => false, 'canHardDelete' => false]
+				;
 
 				continue;
 			}
 
 			$collectionId = $meta['collectionId'];
 			$createdBy = $meta['createdBy'];
-			$alive = $collectionId > 0 && isset($aliveCollections[$collectionId]);
-			$level = $alive ? (int)($levels[$collectionId] ?? 0) : 0;
 
-			$canView = $alive
+			// Nobody holds a level on the system base: a template in the bin is its owner's alone.
+			if (TemplatesCollection::isTemplates($collectionId))
+			{
+				$isOwner = $templatesOn && ($isAdmin || $createdBy === $userId);
+				$out[$recordId] = ['canView' => $isOwner, 'canRestore' => $isOwner, 'canHardDelete' => $isOwner];
+
+				continue;
+			}
+
+			// Presence of the base, not its archived state: an archived base still owns its
+			// documents; only a base gone from the table turns them into orphans.
+			$hasCollection = $collectionId > 0 && isset($collectionStates[$collectionId]);
+			$isTrashedCollection = $hasCollection && $collectionStates[$collectionId]['isTrashed'];
+			$level = $hasCollection ? (int)($levels[$collectionId] ?? 0) : 0;
+
+			if ($isTrashedCollection)
+			{
+				// Single-threshold branch, the same one the card of the base answers by. Neither
+				// restoring nor deleting for good is among them: the base goes back, and away, whole,
+				// so a document pulled out of it now would be missing from it afterwards. Both
+				// actions belong to the base itself (AC-005, AC-015).
+				$out[$recordId] = [
+					'canView' => $isAdmin || $level >= CollectionAccessService::LEVEL_MODERATE,
+					'canRestore' => false,
+					'canHardDelete' => false,
+				];
+
+				continue;
+			}
+
+			$canView = $isAdmin || ($hasCollection
 				? $level >= CollectionAccessService::LEVEL_VIEW
-				: ($trashedBy === $userId || $createdBy === $userId);
+				: ($trashedBy === $userId || $createdBy === $userId));
 
-			$canRestore = $alive
+			$canRestore = $isAdmin || ($hasCollection
 				? $level >= CollectionAccessService::LEVEL_MANAGE
-				: ($trashedBy === $userId || $createdBy === $userId);
+				: ($trashedBy === $userId || $createdBy === $userId));
 
-			$canHardDelete = $alive
+			$canHardDelete = $isAdmin || ($hasCollection
 				? $level >= CollectionAccessService::LEVEL_MANAGE
-				: $trashedBy === $userId;
+				: $trashedBy === $userId);
 
 			$out[$recordId] = [
 				'canView' => $canView,
@@ -2029,7 +3198,8 @@ final class DocumentAccessService
 			->setSelect(['COLLECTION_ID', 'CREATED_BY'])
 			->where('ID', $documentId)
 			->setLimit(1)
-			->fetch();
+			->fetch()
+		;
 
 		if ($row === false)
 		{
@@ -2040,22 +3210,6 @@ final class DocumentAccessService
 			'collectionId' => (int)($row['COLLECTION_ID'] ?? 0),
 			'createdBy' => (int)($row['CREATED_BY'] ?? 0),
 		];
-	}
-
-	private static function collectionExists(int $collectionId): bool
-	{
-		if ($collectionId <= 0)
-		{
-			return false;
-		}
-
-		$row = \Bitrix\Note\Internal\Model\CollectionTable::query()
-			->setSelect(['ID'])
-			->where('ID', $collectionId)
-			->setLimit(1)
-			->fetch();
-
-		return $row !== false;
 	}
 
 }

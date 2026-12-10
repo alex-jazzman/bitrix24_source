@@ -1,8 +1,10 @@
 import { Extension, Runtime } from 'main.core';
 
 import { Core } from 'tasks.v2.core';
-import { EntitySelectorEntity, Model } from 'tasks.v2.const';
+import { Endpoint, EntitySelectorEntity, GroupType, Model } from 'tasks.v2.const';
+import { analytics, type AnalyticsContext } from 'tasks.v2.lib.analytics';
 import { EntitySelectorDialog, type ItemId } from 'tasks.v2.lib.entity-selector-dialog';
+import { type TaskId } from 'tasks.v2.lib.id-utils';
 import { groupService } from 'tasks.v2.provider.service.group-service';
 import { flowService } from 'tasks.v2.provider.service.flow-service';
 import { taskService } from 'tasks.v2.provider.service.task-service';
@@ -14,6 +16,7 @@ type Params = {
 	taskId: number | string,
 	onClose: Function,
 	onUpdate?: Function,
+	analyticsContext?: AnalyticsContext,
 };
 
 class FlowDialog
@@ -22,12 +25,14 @@ class FlowDialog
 	#taskId: number | string;
 	#onClose: Function | null;
 	#onUpdate: Function | null;
+	#analyticsContext: AnalyticsContext | null;
 
 	show(params: Params): void
 	{
 		this.#taskId = params.taskId;
 		this.#onClose = params.onClose;
 		this.#onUpdate = params.onUpdate;
+		this.#analyticsContext = params.analyticsContext ?? null;
 
 		this.#dialog ??= this.#createDialog();
 		this.#dialog.selectItemsByIds(this.#items);
@@ -108,10 +113,19 @@ class FlowDialog
 				// (server unchanged) the refetch still restores the group's real right. Each call
 				// self-guards by task id kind: getScrumInfo for a real task, getEpicCreationRight for
 				// a create-mode draft.
-				void updatePromise.then(() => {
-					void groupService.getScrumInfo(taskId, { force: true });
-					void groupService.getEpicCreationRight(taskId);
-				});
+				const analyticsContext = this.#analyticsContext;
+
+				void updatePromise
+					.then((result: Object) => {
+						this.#sendAnalytics(analyticsContext, taskId, !result?.[Endpoint.TaskUpdate]?.length);
+					})
+					.catch(() => {
+						this.#sendAnalytics(analyticsContext, taskId, false);
+					})
+					.finally(() => {
+						void groupService.getScrumInfo(taskId, { force: true });
+						void groupService.getEpicCreationRight(taskId);
+					});
 
 				this.#onUpdate?.();
 			}
@@ -121,6 +135,27 @@ class FlowDialog
 			this.#onClose?.();
 		}
 	};
+
+	#sendAnalytics(context: ?AnalyticsContext, taskId: TaskId, isSuccess: boolean): void
+	{
+		if (!context)
+		{
+			return;
+		}
+
+		const task = taskService.getStoreTask(taskId);
+		const group = Core.getStore().getters[`${Model.Groups}/getById`](task?.groupId);
+
+		analytics.sendFlowLink(context.params, {
+			cardType: context.cardType,
+			embedded: context.embedded,
+			isSuccess,
+			taskId,
+			viewersCount: task?.auditorsIds?.length ?? 0,
+			coexecutorsCount: task?.accomplicesIds?.length ?? 0,
+			collabId: group?.type === GroupType.Collab ? group.id : null,
+		});
+	}
 
 	#fillStore = async (): Promise<?FlowModel> => {
 		const item = this.#dialog.getSelectedItems()[0];

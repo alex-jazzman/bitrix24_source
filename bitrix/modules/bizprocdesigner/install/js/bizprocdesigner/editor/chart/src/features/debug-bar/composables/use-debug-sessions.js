@@ -10,13 +10,10 @@ import { handleResponseError } from '../../../shared/utils';
 export function useDebugSessions()
 {
 	const sessions = ref([]);
-	const isLoading = ref(false);
 	const toastStore = useToastStore();
 
 	async function loadSessions(): Promise<void>
 	{
-		isLoading.value = true;
-
 		try
 		{
 			const templateId = diagramStore().templateId;
@@ -36,7 +33,7 @@ export function useDebugSessions()
 
 			if (response)
 			{
-				sessions.value = response;
+				sessions.value = [...response].reverse();
 			}
 			else
 			{
@@ -47,16 +44,10 @@ export function useDebugSessions()
 		{
 			handleResponseError(error);
 		}
-		finally
-		{
-			isLoading.value = false;
-		}
 	}
 
 	async function deleteAllSessions(): Promise<boolean>
 	{
-		isLoading.value = true;
-
 		try
 		{
 			const success = await debugBarApi.deleteAllSessions();
@@ -78,15 +69,10 @@ export function useDebugSessions()
 
 			return false;
 		}
-		finally
-		{
-			isLoading.value = false;
-		}
 	}
 
 	return {
 		sessions,
-		isLoading,
 		loadSessions,
 		deleteAllSessions,
 	};

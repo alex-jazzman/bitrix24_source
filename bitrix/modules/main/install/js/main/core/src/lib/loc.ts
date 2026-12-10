@@ -94,7 +94,8 @@ export default class Loc
 	 * @param {string} [languageId]
 	 * @return {?number}
 	 */
-	// eslint-disable-next-line sonarjs/cognitive-complexity
+	// oxlint-disable complexity -- one branch per language rule table
+	// eslint-disable-next-line sonarjs/cognitive-complexity -- one branch per language rule table
 	static getPluralForm(value: number, languageId?: string): number
 	{
 		let pluralForm = 1;
@@ -105,41 +106,31 @@ export default class Loc
 			lang = message('LANGUAGE_ID') as string;
 		}
 
-		const absValue = Math.abs(value);
+		const absValue = Math.abs(Math.trunc(value));
 
 		switch (lang)
 		{
 			case 'ar':
-				pluralForm = absValue === 1 ? 0 : 1;
-				/*
-    				if (absValue === 0)
-    				{
-    					pluralForm = 0;
-    				}
-    				else if (absValue === 1)
-    				{
-    					pluralForm = 1;
-    				}
-    				else if (absValue === 2)
-    				{
-    					pluralForm = 2;
-    				}
-    				else if (
-    					absValue % 100 >= 3
-    					&& absValue % 100 <= 10
-    				)
-    				{
-    					pluralForm = 3;
-    				}
-    				else if (absValue % 100 >= 11)
-    				{
-    					pluralForm = 4;
-    				}
-    				else
-    				{
-    					pluralForm = 5;
-    				}
-     */
+				if (absValue === 0)
+				{
+					pluralForm = 0;
+				}
+				else if (absValue === 1 || absValue % 100 === 0)
+				{
+					pluralForm = 1;
+				}
+				else if (absValue === 2)
+				{
+					pluralForm = 2;
+				}
+				else if (absValue % 100 >= 3 && absValue % 100 <= 10)
+				{
+					pluralForm = 3;
+				}
+				else
+				{
+					pluralForm = 4;
+				}
 				break;
 
 			case 'br':
@@ -204,4 +195,5 @@ export default class Loc
 
 		return pluralForm;
 	}
+	// oxlint-enable complexity
 }

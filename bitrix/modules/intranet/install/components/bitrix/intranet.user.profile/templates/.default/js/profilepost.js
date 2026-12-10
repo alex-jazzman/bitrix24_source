@@ -154,7 +154,7 @@
 						props: {
 							className: 'intranet-user-profile-container-body-title'
 						},
-						html: postData.TITLE
+						html: BX.Text.encode(postData.TITLE)
 					}));
 				}
 

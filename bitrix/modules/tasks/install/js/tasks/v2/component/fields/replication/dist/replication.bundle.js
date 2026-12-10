@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_core, main_core_events, ui_system_typography_vue, ui_system_skeleton_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_const, tasks_v2_lib_apiClient, tasks_v2_lib_idUtils, tasks_v2_provider_service_taskService, tasks_v2_component_elements_fieldList, tasks_v2_component_elements_fieldHoverButton, ui_vue3_directives_hint, tasks_v2_component_elements_fieldAdd, tasks_v2_component_elements_hint, tasks_v2_core, tasks_v2_component_elements_hoverPill, tasks_v2_provider_service_replicationService, tasks_v2_application_taskCard, main_date, tasks_v2_lib_timezone, tasks_v2_lib_calendar, tasks_v2_component_elements_bottomSheet, main_popup, ui_vue3, ui_vue3_components_richLoc, ui_dialogs_messagebox, tasks_v2_lib_reactiveUtils, ui_system_input_vue, tasks_v2_component_elements_select, tasks_v2_component_elements_questionMark, tasks_v2_component_elements_radio, tasks_v2_component_elements_checkbox, ui_vue3_components_button, tasks_v2_component_fields_replication, ui_vue3_components_popup, ui_datePicker, tasks_v2_component_fields_deadline, ui_system_menu_vue, tasks_v2_lib_fieldHighlighter, ui_system_chip_vue, tasks_v2_lib_showLimit) {
+(function (exports, main_core, main_core_events, ui_system_typography_vue, ui_system_skeleton_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_const, tasks_v2_lib_apiClient, tasks_v2_lib_idUtils, tasks_v2_lib_timezone, tasks_v2_provider_service_taskService, tasks_v2_component_elements_fieldList, tasks_v2_component_elements_fieldHoverButton, tasks_v2_component_replicationAgenda, main_popup, ui_hint, tasks_v2_component_elements_fieldAdd, tasks_v2_component_elements_hint, tasks_v2_component_elements_hoverPill, tasks_v2_provider_service_replicationService, tasks_v2_application_taskCard, main_date, tasks_v2_lib_calendar, tasks_v2_lib_deadlineOffset, tasks_v2_component_elements_bottomSheet, ui_vue3, ui_dialogs_messagebox, tasks_v2_lib_analytics, tasks_v2_lib_reactiveUtils, tasks_v2_lib_highlighter, ui_system_input_vue, ui_vue3_components_popup, ui_system_chip_vue, ui_vue3_components_richLoc, tasks_v2_component_elements_select, tasks_v2_component_elements_questionMark, tasks_v2_component_elements_radio, tasks_v2_component_elements_checkbox, ui_datePicker, ui_system_menu_vue, tasks_v2_component_fields_deadline, ui_switcher, ui_vue3_components_switcher, ui_vue3_components_button, tasks_v2_lib_fieldHighlighter, ui_vue3_directives_hint, tasks_v2_lib_ahaMoments, tasks_v2_lib_showLimit) {
 	'use strict';
 
 	const replicationMeta = Object.freeze({
@@ -11,34 +11,34 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		title: main_core.Loc.getMessage('TASKS_V2_REPLICATION_TITLE')
 	});
 
-	function getWeekDayGender(weekDay) {
-		if (weekDay === tasks_v2_const.ReplicationWeekDayIndex.Sunday) {
-			return '';
-		}
-		if (weekDay === tasks_v2_const.ReplicationWeekDayIndex.Monday || weekDay === tasks_v2_const.ReplicationWeekDayIndex.Tuesday || weekDay === tasks_v2_const.ReplicationWeekDayIndex.Thursday) {
-			return '_M';
-		}
-		return '_F';
-	}
-
 	class PeriodRuleDailyGenerator {
 		#replicateParams;
 		constructor(replicateParams) {
 			this.#replicateParams = replicateParams;
 		}
-		generate() {
-			const dailyMonthInterval = this.#replicateParams.dailyMonthInterval;
-			const everyDay = this.#replicateParams.everyDay || 1;
-			if (dailyMonthInterval > 0) {
-				return main_core.Loc.getMessage('TASKS_V2_REPLICATION_MONTHLY_2', {
-					'#DAY_NUMBER#': main_date.DateTimeFormat.format('ddiff', 0, everyDay * 60 * 60 * 24, true),
-					'#WEEKDAY_NAME#': '',
-					'#NUMBER#': ` ${dailyMonthInterval + 1}`
-				});
-			}
-			return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_DAILY', everyDay, {
-				'#NUMBER#': everyDay > 1 ? ` ${everyDay}` : ''
+		generateSchedule(time) {
+			return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_RULE3_SCH_DAILY', this.#everyDay, {
+				'#NUMBER#': this.#everyDay,
+				'#TIME#': time
 			});
+		}
+		generateDeadlineRhythm() {
+			return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_RULE3_DL_DAILY', this.#everyDay, {
+				'#NUMBER#': this.#everyDay
+			});
+		}
+
+		// Legacy template-only month-interval rule (MONTHLY_2 phrase). The phrase
+		// redesign does not cover it; preserved pending product cleanup.
+		generateLegacyMonthInterval() {
+			return main_core.Loc.getMessage('TASKS_V2_REPLICATION_MONTHLY_2', {
+				'#DAY_NUMBER#': main_date.DateTimeFormat.format('ddiff', 0, this.#everyDay * 60 * 60 * 24, true),
+				'#WEEKDAY_NAME#': '',
+				'#NUMBER#': ` ${this.#replicateParams.dailyMonthInterval + 1}`
+			});
+		}
+		get #everyDay() {
+			return this.#replicateParams.everyDay || 1;
 		}
 	}
 
@@ -47,13 +47,24 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		constructor(replicateParams) {
 			this.#replicateParams = replicateParams;
 		}
-		generate() {
-			const everyWeek = this.#replicateParams.everyWeek || 1;
-			const weekDaysLabel = this.#weekDays.length === 7 ? main_core.Loc.getMessage('TASKS_V2_REPLICATION_WEEKLY_EVERYDAY') : this.#weekDays.map(wd => main_core.Loc.getMessage(`TASKS_V2_REPLICATION_WD_${wd}`)).join(', ');
-			return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_WEEKLY', everyWeek, {
-				'#NUMBER#': everyWeek > 1 ? ` ${everyWeek}` : '',
-				'#WEEKDAYS#': ` (${weekDaysLabel})`
+		generateSchedule(time) {
+			return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_RULE3_SCH_WEEKLY', this.#everyWeek, {
+				'#NUMBER#': this.#everyWeek,
+				'#WEEKDAYS#': this.#weekDaysLabel,
+				'#TIME#': time
 			});
+		}
+		generateDeadlineRhythm() {
+			return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_RULE3_DL_WEEKLY', this.#everyWeek, {
+				'#NUMBER#': this.#everyWeek,
+				'#WEEKDAYS#': this.#weekDaysLabel
+			});
+		}
+		get #everyWeek() {
+			return this.#replicateParams.everyWeek || 1;
+		}
+		get #weekDaysLabel() {
+			return this.#weekDays.length === 7 ? main_core.Loc.getMessage('TASKS_V2_REPLICATION_WEEKLY_EVERYDAY') : this.#weekDays.map(wd => main_core.Loc.getMessage(`TASKS_V2_REPLICATION_WD_${wd}`)).join(', ');
 		}
 		get #weekDays() {
 			const weekDays = this.#replicateParams.weekDays;
@@ -61,43 +72,51 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		}
 	}
 
+	const OrdinalKey = ['FIRST', 'SECOND', 'THIRD', 'FOURTH', 'LAST'];
+
+	// Whole nominative "ordinal + weekday" phrase (e.g. "third Wednesday"): gender is
+	// baked into the phrase, so the caller neither concatenates nor agrees case.
+	// weekDayNum: 0..4 -> FIRST..LAST, weekDay: 1 (Mon) .. 7 (Sun).
+	function getOrdinalWeekDay(weekDayNum, weekDay) {
+		return main_core.Loc.getMessage(`TASKS_V2_REPLICATION_RULE3_ORD_WD_${OrdinalKey[weekDayNum]}_${weekDay}`);
+	}
+
 	class PeriodRuleMonthlyGenerator {
 		#replicateParams;
 		constructor(replicateParams) {
 			this.#replicateParams = replicateParams;
 		}
-		generate() {
-			return this.#replicateParams.monthlyType === tasks_v2_const.ReplicationMonthlyType.Absolute ? this.#generateAbsolute() : this.#generateRelative();
-		}
-		#generateAbsolute() {
-			const monthlyMonthNum = this.#replicateParams.monthlyMonthNum1 || 1;
-			return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_MONTHLY_1', monthlyMonthNum, {
-				'#NUMBER#': monthlyMonthNum > 1 ? ` ${monthlyMonthNum}` : '',
-				'#DAY_NUMBER#': this.#replicateParams.monthlyDayNum
+		generateSchedule(time) {
+			return this.#isAbsolute ? main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_RULE3_SCH_MONTHLY_ABS', this.#monthNum1, {
+				'#NUMBER#': this.#monthNum1,
+				'#DAY#': this.#replicateParams.monthlyDayNum,
+				'#TIME#': time
+			}) : main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_RULE3_SCH_MONTHLY_REL', this.#monthNum2, {
+				'#NUMBER#': this.#monthNum2,
+				'#WEEKDAY_ORDINAL#': this.#weekDayOrdinal,
+				'#TIME#': time
 			});
 		}
-		#generateRelative() {
-			const monthlyWeekDay = this.#replicateParams.monthlyWeekDay;
-			const weekDayNum = this.#replicateParams.monthlyWeekDayNum;
-			const localePostfix = getWeekDayGender(monthlyWeekDay);
-			const dayNumber = main_core.Loc.getMessage(`TASKS_V2_REPLICATION_NUMBER_${weekDayNum}${localePostfix}`);
-			const weekDay = main_core.Loc.getMessage(`TASKS_V2_REPLICATION_WD_ALT_${monthlyWeekDay + 1}`);
-			const monthlyMonthNum = this.#replicateParams.monthlyMonthNum2 || 1;
-			return main_core.Loc.getMessage(`TASKS_V2_REPLICATION_MONTHLY_2${this.#getLocaleMonthlyOfDayType2Alt()}`, {
-				'#DAY_NUMBER#': dayNumber,
-				'#WEEKDAY_NAME#': weekDay,
-				'#NUMBER#': monthlyMonthNum > 1 ? ` ${monthlyMonthNum}` : ''
+		generateDeadlineRhythm() {
+			return this.#isAbsolute ? main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_RULE3_DL_MONTHLY_ABS', this.#monthNum1, {
+				'#NUMBER#': this.#monthNum1,
+				'#DAY#': this.#replicateParams.monthlyDayNum
+			}) : main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_RULE3_DL_MONTHLY_REL', this.#monthNum2, {
+				'#NUMBER#': this.#monthNum2,
+				'#WEEKDAY_ORDINAL#': this.#weekDayOrdinal
 			});
 		}
-		#getLocaleMonthlyOfDayType2Alt() {
-			const weekDay = this.#replicateParams.monthlyWeekDay;
-			if (weekDay === tasks_v2_const.ReplicationWeekDayIndex.Sunday) {
-				return '_ALT_1';
-			}
-			if (weekDay === tasks_v2_const.ReplicationWeekDayIndex.Wednesday || weekDay === tasks_v2_const.ReplicationWeekDayIndex.Friday || weekDay === tasks_v2_const.ReplicationWeekDayIndex.Saturday) {
-				return '_ALT_0';
-			}
-			return '';
+		get #isAbsolute() {
+			return this.#replicateParams.monthlyType === tasks_v2_const.ReplicationMonthlyType.Absolute;
+		}
+		get #monthNum1() {
+			return this.#replicateParams.monthlyMonthNum1 || 1;
+		}
+		get #monthNum2() {
+			return this.#replicateParams.monthlyMonthNum2 || 1;
+		}
+		get #weekDayOrdinal() {
+			return getOrdinalWeekDay(this.#replicateParams.monthlyWeekDayNum, this.#replicateParams.monthlyWeekDay + 1);
 		}
 	}
 
@@ -106,63 +125,96 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		constructor(replicateParams) {
 			this.#replicateParams = replicateParams;
 		}
-		generate() {
-			return this.#replicateParams.yearlyType === tasks_v2_const.ReplicationYearlyType.Absolute ? this.#generateAbsolute() : this.#generateRelative();
-		}
-		#generateAbsolute() {
-			const yearlyDayNum = this.#replicateParams.yearlyDayNum || 1;
-			const yearlyMonth = this.#replicateParams.yearlyMonth1 || 1;
-			return main_core.Loc.getMessage('TASKS_V2_REPLICATION_YEARLY_1', {
-				'#NUMBER#': ` ${yearlyDayNum}`,
-				'#MONTH#': main_date.DateTimeFormat.format('F', new Date().setMonth(yearlyMonth - 1) / 1000)
+		generateSchedule(time) {
+			return this.#isAbsolute ? main_core.Loc.getMessage('TASKS_V2_REPLICATION_RULE3_SCH_YEARLY_ABS', {
+				'#DATE#': this.#dayMonthLabel,
+				'#TIME#': time
+			}) : main_core.Loc.getMessage('TASKS_V2_REPLICATION_RULE3_SCH_YEARLY_REL', {
+				'#WEEKDAY_ORDINAL#': this.#weekDayOrdinal,
+				'#MONTH#': this.#monthNominativeLabel,
+				'#TIME#': time
 			});
 		}
-		#generateRelative() {
-			const yearlyWeekDayNum = this.#replicateParams.yearlyWeekDayNum || 0;
-			const yearlyWeekDay = this.#replicateParams.yearlyWeekDay || 0;
-			const yearlyMonth = this.#replicateParams.yearlyMonth2 || 1;
-			const dayNumberLabel = main_core.Loc.getMessage(`TASKS_V2_REPLICATION_NUMBER_${yearlyWeekDayNum}${getWeekDayGender(yearlyWeekDay - 1)}`);
-			return main_core.Loc.getMessage(`TASKS_V2_REPLICATION_YEARLY_2${this.#getLocaleType2Alt()}`, {
-				'#DAY_NUMBER#': dayNumberLabel,
-				'#WEEK_DAY#': main_core.Loc.getMessage(`TASKS_V2_REPLICATION_WD_ALT_${yearlyWeekDay}`),
-				'#MONTH#': main_date.DateTimeFormat.format('F', new Date().setMonth(yearlyMonth - 1) / 1000)
+		generateDeadlineRhythm() {
+			return this.#isAbsolute ? main_core.Loc.getMessage('TASKS_V2_REPLICATION_RULE3_DL_YEARLY_ABS', {
+				'#DATE#': this.#dayMonthLabel
+			}) : main_core.Loc.getMessage('TASKS_V2_REPLICATION_RULE3_DL_YEARLY_REL', {
+				'#WEEKDAY_ORDINAL#': this.#weekDayOrdinal,
+				'#MONTH#': this.#monthNominativeLabel
 			});
 		}
-		#getLocaleType2Alt() {
-			const weekDay = this.#replicateParams.yearlyWeekDay;
-			if (weekDay === tasks_v2_const.ReplicationYearlyWeekDayIndex.Sunday) {
-				return '_ALT_1';
-			}
-			if (weekDay === tasks_v2_const.ReplicationYearlyWeekDayIndex.Wednesday || weekDay === tasks_v2_const.ReplicationYearlyWeekDayIndex.Saturday || weekDay === tasks_v2_const.ReplicationYearlyWeekDayIndex.Friday) {
-				return '_ALT_0';
-			}
-			return '';
+		get #isAbsolute() {
+			return this.#replicateParams.yearlyType === tasks_v2_const.ReplicationYearlyType.Absolute;
+		}
+		get #dayMonthLabel() {
+			const day = this.#replicateParams.yearlyDayNum || 1;
+			const month = this.#replicateParams.yearlyMonth1 || 1;
+			const date = new Date(2000, month - 1, day);
+			return main_date.DateTimeFormat.format(main_date.DateTimeFormat.getFormat('DAY_MONTH_FORMAT'), date.getTime() / 1000);
+		}
+		get #monthNominativeLabel() {
+			const month = this.#replicateParams.yearlyMonth2 || 1;
+			const date = new Date(2000, month - 1, 1);
+			return main_date.DateTimeFormat.format('f', date.getTime() / 1000);
+		}
+		get #weekDayOrdinal() {
+			return getOrdinalWeekDay(this.#replicateParams.yearlyWeekDayNum || 0, this.#replicateParams.yearlyWeekDay || 1);
 		}
 	}
 
-	class TimeStringConverter {
-		static format(timestamp) {
-			return main_date.DateTimeFormat.format(main_date.DateTimeFormat.getFormat('SHORT_TIME_FORMAT'), (timestamp + tasks_v2_lib_timezone.timezone.getOffset(timestamp)) / 1000);
+	const MINUTE_MS = 60 * 1000;
+	const HOUR_MS = 60 * MINUTE_MS;
+	const DAY_MS = 24 * HOUR_MS;
+	const WEEK_MS = 7 * DAY_MS;
+
+	/**
+	 * Deadline offset label. Same algorithm as ReplicationDeadline.deadlineLabel in the replication sheet,
+	 * but pure: the length of a day comes in as an argument instead of being read from task/DOM.
+	 *
+	 * @param {?number} offsetSec deadline offset in seconds; not a number means no deadline
+	 * @param {number} [dayMs] length of a day in ms (working day in the sheet, calendar day in the column)
+	 * @returns {string}
+	 */
+	function formatDeadlineOffset(offsetSec, dayMs = DAY_MS) {
+		if (!main_core.Type.isNumber(offsetSec)) {
+			return main_core.Loc.getMessage('TASKS_V2_REPLICATION_DEADLINE_NONE');
 		}
-		static parseServerTime(serverTimeString) {
-			return main_core.Type.isStringFilled(serverTimeString) ? serverTimeString : tasks_v2_lib_calendar.calendar.dayStartTime;
+		if (offsetSec === 0) {
+			return main_core.Loc.getMessage('TASKS_V2_REPLICATION_DEADLINE_CREATION_DAY');
 		}
-		static applyTimeToDate(date, timeString) {
-			const [hours, minutes] = timeString.split(':');
-			date.setHours(parseInt(hours, 10), parseInt(minutes, 10), 0, 0);
-			return date;
+		const ms = offsetSec * 1000;
+		if (ms < HOUR_MS || ms % HOUR_MS !== 0) {
+			const minutes = ms / MINUTE_MS;
+			return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_DEADLINE_IN_MINUTES', minutes, {
+				'#TASK_DEADLINE#': minutes
+			});
 		}
-		static convertTsToServerTimeString(browserTs) {
-			const serverTs = main_date.Timezone.BrowserTime.toServer(browserTs / 1000);
-			return main_date.DateTimeFormat.format('H:i', serverTs);
+		if (ms < dayMs || ms % dayMs !== 0) {
+			const hours = ms / HOUR_MS;
+			return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_DEADLINE_IN_HOURS', hours, {
+				'#TASK_DEADLINE#': hours
+			});
 		}
+		if (ms % WEEK_MS === 0) {
+			const weeks = ms / WEEK_MS;
+			return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_DEADLINE_IN_WEEKS', weeks, {
+				'#TASK_DEADLINE#': weeks
+			});
+		}
+		const days = ms / dayMs;
+		return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_DEADLINE_IN_DAYS', days, {
+			'#TASK_DEADLINE#': days
+		});
 	}
 
+	const SECONDS_IN_DAY = 24 * 60 * 60;
 	class ReplicateRuleGenerator {
 		#replicateParams;
+		#regularityType;
 		#periodRuleGenerator;
-		constructor(replicateParams) {
+		constructor(replicateParams, regularityType = tasks_v2_const.RegularityType.Schedule) {
 			this.#replicateParams = replicateParams;
+			this.#regularityType = regularityType ?? tasks_v2_const.RegularityType.Schedule;
 			this.#setPeriodRuleGenerator(replicateParams.period);
 		}
 		#setPeriodRuleGenerator(period) {
@@ -189,15 +241,149 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		}
 		generate() {
-			return [this.#periodRuleGenerator.generate(), this.#getStartTimeRule(), this.#getEndRule()].join(' ');
+			if (this.#isLegacyMonthInterval) {
+				return this.#generateLegacyMonthInterval();
+			}
+			switch (this.#regularityType) {
+				case tasks_v2_const.RegularityType.Deadline:
+					return this.#joinStatements([this.#periodRuleGenerator.generateDeadlineRhythm(), this.#getCreateDeadlineRule(), this.#getEndRule()]);
+				case tasks_v2_const.RegularityType.AfterCompletion:
+					return this.#joinStatements([this.#getCreateAfterRule(), this.#getEndRule()]);
+				default:
+					return this.#joinStatements([this.#periodRuleGenerator.generateSchedule(this.#time), this.#getEndRule()]);
+			}
 		}
-		#getStartTimeRule() {
-			const timeTs = this.#replicateParams.startTs;
-			return main_core.Loc.getMessage('TASKS_V2_REPLICATION_START_TIME', {
-				'#TIME#': TimeStringConverter.format(timeTs)
+
+		/**
+		 * Label of the section grid deadline column - the deadline of the task itself, not the rhythm
+		 * of the period: for `Schedule`/`AfterCompletion` it is the offset from the creation
+		 * (`deadlineOffset`), for `Deadline` the `createOffset` one, because there the deadline falls
+		 * on the rhythm date and the task is created exactly that many days earlier. The rhythm stays
+		 * in the repeat condition column.
+		 * Does not throw on incomplete `cadenceParams` - same as `generate()`.
+		 *
+		 * @param {boolean} matchesWorkTime "skip weekends": the deadline is stored in work time, so
+		 *   N days/hours are counted by the working day - as in the repeat sheet.
+		 */
+		generateDeadlineColumn(matchesWorkTime = false) {
+			switch (this.#regularityType) {
+				case tasks_v2_const.RegularityType.Deadline:
+					return formatDeadlineOffset(this.#deadlineCreateOffset);
+				case tasks_v2_const.RegularityType.AfterCompletion:
+				case tasks_v2_const.RegularityType.Schedule:
+					{
+						const dayMs = matchesWorkTime ? tasks_v2_lib_calendar.calendar.workdayDuration : undefined;
+						return formatDeadlineOffset(tasks_v2_lib_deadlineOffset.getEffectiveDeadlineOffset(this.#replicateParams), dayMs);
+					}
+				default:
+					return '';
+			}
+		}
+
+		// A task with the deadline regularity is created `createOffset` days before its deadline
+		// ({@see \Bitrix\Tasks\Replication\Template\Time\Service\DeadlineCreationTimeService}), so the
+		// deadline comes that same offset after the creation. An empty offset is read by the server as
+		// zero - "create on the deadline day", which means the deadline on the creation day.
+		get #deadlineCreateOffset() {
+			return (this.#replicateParams.createOffset ?? 0) * SECONDS_IN_DAY;
+		}
+		#joinStatements(statements) {
+			return statements.filter(Boolean).join('. ');
+		}
+		#getCreateDeadlineRule() {
+			const offset = this.#replicateParams.createOffset;
+			if (!offset || offset <= 0) {
+				return main_core.Loc.getMessage('TASKS_V2_REPLICATION_RULE3_DL_CREATE_SAME', {
+					'#TIME#': this.#time
+				});
+			}
+			return main_core.Loc.getMessage('TASKS_V2_REPLICATION_RULE3_DL_CREATE', {
+				'#DURATION#': this.#formatDurationDays(offset),
+				'#TIME#': this.#time
+			});
+		}
+		#getCreateAfterRule() {
+			const delay = this.#replicateParams.completionDelay;
+			if (!delay || delay <= 0) {
+				return main_core.Loc.getMessage('TASKS_V2_REPLICATION_RULE3_AF_IMMEDIATE', {
+					'#TIME#': this.#time
+				});
+			}
+			return main_core.Loc.getMessage('TASKS_V2_REPLICATION_RULE3_AF', {
+				'#DURATION#': this.#formatDurationDays(delay),
+				'#TIME#': this.#time
 			});
 		}
 		#getEndRule() {
+			const repeatTill = this.#replicateParams.repeatTill;
+			if (repeatTill === tasks_v2_const.ReplicationRepeatTill.Times) {
+				const times = this.#replicateParams.times;
+				return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_RULE3_END_TIMES', times, {
+					'#COUNT#': times
+				});
+			}
+			if (repeatTill === tasks_v2_const.ReplicationRepeatTill.Date && this.#replicateParams.endTs) {
+				return main_core.Loc.getMessage('TASKS_V2_REPLICATION_RULE3_END_DATE', {
+					'#DATE#': main_date.DateTimeFormat.format(main_date.DateTimeFormat.getFormat('SHORT_DATE_FORMAT'), new Date(this.#replicateParams.endTs))
+				});
+			}
+			return '';
+		}
+		#formatDurationDays(days) {
+			return new main_date.DurationFormat(days * main_date.DurationFormat.getUnitDurations().d).format({
+				format: 'd',
+				style: 'long'
+			});
+		}
+		get #time() {
+			return tasks_v2_lib_calendar.TimeStringConverter.format(this.#startTs);
+		}
+
+		// The card supplies a ready browser TS (mapReplicateParamsToModel), while section grid rows carry
+		// only the server startDate + time: without the same conversion format(undefined) gives NaN.
+		get #startTs() {
+			const {
+				startTs,
+				startDate,
+				time
+			} = this.#replicateParams;
+			return startTs ?? tasks_v2_lib_calendar.DateStringConverter.convertServerDateToTs(tasks_v2_lib_calendar.DateStringConverter.parseServerDate(startDate), tasks_v2_lib_calendar.TimeStringConverter.parseServerTime(time));
+		}
+
+		// --- Legacy template-only daily month-interval path -----------------------
+		// This regularity is set only for templates (replication-settings-day.js) and
+		// is not part of the phrase redesign. Reproduce today's join-based output so
+		// the behaviour does not regress pending product cleanup. It only affects the
+		// schedule/deadline rhythm; after-completion never uses the period rhythm.
+		get #isLegacyMonthInterval() {
+			return this.#replicateParams.period === tasks_v2_const.ReplicationPeriod.Daily && this.#regularityType !== tasks_v2_const.RegularityType.AfterCompletion && this.#replicateParams.dailyMonthInterval > 0;
+		}
+		#generateLegacyMonthInterval() {
+			const rhythm = this.#periodRuleGenerator.generateLegacyMonthInterval?.() ?? '';
+			if (this.#regularityType === tasks_v2_const.RegularityType.Deadline) {
+				const head = [main_core.Loc.getMessage('TASKS_V2_REPLICATION_RULE_DEADLINE', {
+					'#RHYTHM#': this.#lowerFirst(rhythm)
+				}), this.#getLegacyCreateOffsetRule()].filter(Boolean).join(', ');
+				return [head, this.#getLegacyStartTimeRule(), this.#getLegacyEndRule()].filter(Boolean).join(' ');
+			}
+			return [rhythm, this.#getLegacyStartTimeRule(), this.#getLegacyEndRule()].filter(Boolean).join(' ');
+		}
+		#getLegacyCreateOffsetRule() {
+			const offset = this.#replicateParams.createOffset;
+			if (!offset || offset <= 0) {
+				return main_core.Loc.getMessage('TASKS_V2_REPLICATION_RULE_CREATE_SAME_DAY');
+			}
+			const phraseCode = this.#replicateParams.offsetDayType === tasks_v2_const.OffsetDayType.Workday ? 'TASKS_V2_REPLICATION_RULE_CREATE_BEFORE_WORKDAY' : 'TASKS_V2_REPLICATION_RULE_CREATE_BEFORE_CALENDAR';
+			return main_core.Loc.getMessagePlural(phraseCode, offset, {
+				'#COUNT#': offset
+			});
+		}
+		#getLegacyStartTimeRule() {
+			return main_core.Loc.getMessage('TASKS_V2_REPLICATION_START_TIME', {
+				'#TIME#': this.#time
+			});
+		}
+		#getLegacyEndRule() {
 			const repeatTill = this.#replicateParams.repeatTill;
 			if (repeatTill === tasks_v2_const.ReplicationRepeatTill.Times) {
 				const times = this.#replicateParams.times;
@@ -207,10 +393,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 			if (repeatTill === tasks_v2_const.ReplicationRepeatTill.Date && this.#replicateParams.endTs) {
 				return main_core.Loc.getMessage('TASKS_V2_REPLICATION_END_DATE', {
-					'#DATE#': main_date.DateTimeFormat.format('d.m.Y', new Date(this.#replicateParams.endTs))
+					'#DATE#': main_date.DateTimeFormat.format(main_date.DateTimeFormat.getFormat('SHORT_DATE_FORMAT'), new Date(this.#replicateParams.endTs))
 				});
 			}
 			return '';
+		}
+		#lowerFirst(value) {
+			return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 		}
 	}
 
@@ -230,6 +419,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			isTemplate: {},
 			isEdit: {}
 		},
+		props: {
+			disabled: {
+				type: Boolean,
+				default: false
+			}
+		},
 		setup() {
 			return {
 				Outline: ui_iconSet_api_vue.Outline
@@ -240,19 +435,23 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return !this.task?.rights?.edit;
 			},
 			ruleFormatted() {
-				return new ReplicateRuleGenerator(this.task.replicateParams).generate();
+				return new ReplicateRuleGenerator(this.task.replicateParams, this.task.regularityType).generate();
 			},
 			isReplicate() {
 				return this.task.replicate;
 			},
+			isTemplateDeleted() {
+				return this.task.replicateTemplateDeleted === true;
+			},
 			isCreator() {
-				return tasks_v2_core.Core.getParams().currentUser.id === this.task.creatorId;
+				const creatorId = this.task?.creator?.id;
+				return creatorId !== null && creatorId !== undefined && tasks_v2_core.Core.getParams().currentUser.id === creatorId;
 			},
 			templateId() {
 				return this.task.forkedByTemplate?.id ?? this.task.replicateTemplate?.id;
 			},
 			hasLinkedTemplate() {
-				return !this.isTemplate && this.templateId;
+				return !this.isTemplateDeleted && !this.isTemplate && this.templateId;
 			},
 			linkedTemplate() {
 				return this.task.forkedByTemplate ?? this.task.replicateTemplate;
@@ -261,7 +460,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.linkedTemplate && this.linkedTemplate?.rights?.edit;
 			},
 			canToggle() {
-				return !this.readonly && (this.templateId && this.canEditLinkedTemplate || this.isTemplate);
+				return !this.isTemplateDeleted && (!this.disabled || this.isReplicate) && !this.readonly && (this.templateId && this.canEditLinkedTemplate || this.isTemplate);
 			},
 			toggleText() {
 				return this.isReplicate ? this.loc('TASKS_V2_REPLICATION_PAUSE_REPLICATE') : this.loc('TASKS_V2_REPLICATION_RESUME_REPLICATE');
@@ -294,15 +493,16 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		template: `
 		<HoverPill
 			class="tasks-replication-content-text-wrapper"
-			:readonly="readonly || (isEdit && !canEditLinkedTemplate)"
-			:withClear="!isEdit"
+			:readonly="disabled || isTemplateDeleted || readonly || (isEdit && !canEditLinkedTemplate)"
+			:withClear="!disabled && !isEdit"
+			:withTabStop="!disabled && !isTemplateDeleted"
 			:clearAriaLabel="loc('TASKS_V2_REPLICATION_CLEAR_ARIA_LABEL')"
 			:style="{ background: isEdit ? 'none' : '' }"
 			noOffset
 			data-testid="tasks-replication-state"
 			@clear="clearReplication"
 		>
-			<TextMd 
+			<TextMd
 				className="tasks-replication-content-text"
 				:class="{'task-replication-content-text-pause': task.replicateParams && !isReplicate}"
 			>
@@ -310,8 +510,17 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			</TextMd>
 		</HoverPill>
 		<div v-if="isEdit && task.replicateParams" class="task-replication-content-control">
+			<div
+				v-if="isTemplateDeleted"
+				class="tasks-replication-content-element --static"
+				data-testid="tasks-replication-template-deleted-hint"
+			>
+				<TextSm className="tasks-replication-content-element-text">
+					{{ loc('TASKS_V2_REPLICATION_TEMPLATE_DELETED_HINT') }}
+				</TextSm>
+			</div>
 			<button
-				v-if="canToggle"
+				v-else-if="canToggle"
 				type="button"
 				class="tasks-replication-content-element"
 				data-testid="tasks-replication-toggle-btn"
@@ -329,7 +538,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				</TextSm>
 			</button>
 			<div
-				v-else-if="!isReplicate"
+				v-else-if="!isReplicate && !isTemplateDeleted"
 				class="tasks-replication-content-element"
 				style="pointer-events: none"
 			>
@@ -337,13 +546,14 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					:name="Outline.PAUSE_L"
 					:size="20"
 					color="var(--ui-color-base-4)"
+					aria-hidden="true"
 				/>
 				<TextSm className="tasks-replication-content-element-text">
 					{{ loc('TASKS_V2_REPLICATION_ON_PAUSE') }}
 				</TextSm>
 			</div>
 			<button
-				v-if="hasLinkedTemplate"
+				v-if="!isTemplateDeleted && hasLinkedTemplate"
 				type="button"
 				class="tasks-replication-content-element"
 				data-testid="tasks-replication-open-template-btn"
@@ -372,9 +582,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			TextSm: ui_system_typography_vue.TextSm,
 			FieldAdd: tasks_v2_component_elements_fieldAdd.FieldAdd
 		},
-		directives: {
-			hint: ui_vue3_directives_hint.hint
-		},
 		inject: {
 			task: {},
 			isTemplate: {}
@@ -390,38 +597,504 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				Outline: ui_iconSet_api_vue.Outline
 			};
 		},
+		data() {
+			return {
+				descriptionId: `tasks-replication-disabled-${main_core.Text.getRandom(10)}`
+			};
+		},
 		computed: {
 			disabled() {
 				return this.isTemplate && (this.task.isForNewUser || tasks_v2_lib_idUtils.idUtils.isTemplate(this.task.parentId));
 			},
-			tooltip() {
-				if (!this.disabled) {
-					return null;
-				}
-				return () => tasks_v2_component_elements_hint.tooltip({
-					text: this.loc('TASKS_TASK_TEMPLATE_COMPONENT_TEMPLATE_NO_REPLICATION_TEMPLATE_NOTICE', {
-						'#TPARAM_FOR_NEW_USER#': this.loc('TASKS_V2_RESPONSIBLE_FOR_NEW_USER')
-					}),
-					popupOptions: {
-						offsetLeft: this.$refs.add.$el.offsetWidth / 2
-					},
-					timeout: 200
+			disabledReason() {
+				return this.loc('TASKS_TASK_TEMPLATE_COMPONENT_TEMPLATE_NO_REPLICATION_TEMPLATE_NOTICE', {
+					'#TPARAM_FOR_NEW_USER#': this.loc('TASKS_V2_RESPONSIBLE_FOR_NEW_USER')
 				});
+			}
+		},
+		watch: {
+			disabled(disabled) {
+				if (!disabled) {
+					this.destroyHint();
+				}
+			}
+		},
+		created() {
+			this.hintPopup = null;
+			this.hintTimeout = null;
+		},
+		beforeUnmount() {
+			this.destroyHint();
+		},
+		methods: {
+			scheduleHintShow() {
+				clearTimeout(this.hintTimeout);
+				if (!this.hintPopup) {
+					this.hintTimeout = setTimeout(this.showHint, 200);
+				}
+			},
+			showHint() {
+				const trigger = this.$refs.disabledAdd;
+				if (!this.disabled || !trigger) {
+					return;
+				}
+				const {
+					popupOptions
+				} = tasks_v2_component_elements_hint.tooltip({});
+				const popup = new main_popup.Popup({
+					...popupOptions,
+					role: 'tooltip',
+					bindElement: trigger,
+					offsetLeft: trigger.offsetWidth / 2,
+					className: `ui-hint-popup ui-hint-popup-interactivity ${popupOptions.className}`,
+					content: main_core.Tag.render`<span class="ui-hint-content">${main_core.Text.encode(this.disabledReason)}</span>`,
+					autoHide: false,
+					closeByEsc: true,
+					focusTrap: false,
+					cacheable: false,
+					animation: 'fading',
+					events: {
+						onPopupClose: () => {
+							if (this.hintPopup === popup) {
+								clearTimeout(this.hintTimeout);
+								this.hintPopup = null;
+							}
+						}
+					}
+				});
+				this.hintPopup = popup;
+				main_core.Event.bind(popup.getPopupContainer(), 'mouseenter', () => clearTimeout(this.hintTimeout));
+				main_core.Event.bind(popup.getPopupContainer(), 'mouseleave', this.scheduleHintHide);
+				popup.show();
+			},
+			scheduleHintHide() {
+				const trigger = this.$refs.disabledAdd;
+				if (!trigger || trigger.matches(':hover') || trigger.contains(document.activeElement)) {
+					return;
+				}
+				clearTimeout(this.hintTimeout);
+				const popup = this.hintPopup;
+				this.hintTimeout = setTimeout(() => {
+					if (this.hintPopup === popup && !trigger.matches(':hover') && !trigger.contains(document.activeElement) && !popup?.getPopupContainer()?.matches(':hover')) {
+						popup?.close();
+					}
+				}, 100);
+			},
+			destroyHint() {
+				clearTimeout(this.hintTimeout);
+				this.hintPopup?.destroy();
+				this.hintPopup = null;
 			}
 		},
 		template: `
 		<div class="tasks-field-replication-content">
-			<ReplicationContentState v-if="task.replicateParams"/>
+			<ReplicationContentState
+				v-if="task.replicateParams && (!disabled || task.replicate === true)"
+				:disabled
+			/>
+			<div
+				v-else-if="disabled"
+				class="tasks-field-replication-disabled-add"
+				role="button"
+				tabindex="0"
+				aria-disabled="true"
+				:aria-label="loc('TASKS_V2_REPLICATION_ADD_ARIA_LABEL')"
+				:aria-describedby="descriptionId"
+				data-testid="tasks-replication-add-btn"
+				ref="disabledAdd"
+				@mouseenter="scheduleHintShow"
+				@mouseleave="scheduleHintHide"
+				@focus="scheduleHintShow"
+				@blur="scheduleHintHide"
+				@click.stop
+				@keydown.enter.stop.prevent
+				@keydown.space.stop.prevent
+			>
+				<FieldAdd :icon="Outline.REPEAT" disabled :withTabStop="false"/>
+				<span :id="descriptionId" hidden>{{ disabledReason }}</span>
+			</div>
 			<FieldAdd
 				v-else
-				v-hint="tooltip"
 				:icon="Outline.REPEAT"
-				:disabled
 				:ariaLabel="loc('TASKS_V2_REPLICATION_ADD_ARIA_LABEL')"
 				:ariaHaspopup="'dialog'"
 				:ariaExpanded="isSheetShown"
 				data-testid="tasks-replication-add-btn"
-				ref="add"
+			/>
+		</div>
+	`
+	};
+
+	// @vue/component
+	const ReplicationType = {
+		name: 'ReplicationType',
+		components: {
+			TextMd: ui_system_typography_vue.TextMd,
+			TextXs: ui_system_typography_vue.TextXs,
+			BIcon: ui_iconSet_api_vue.BIcon
+		},
+		props: {
+			modelValue: {
+				type: Number,
+				default: tasks_v2_const.RegularityType.Schedule
+			},
+			disabled: {
+				type: Boolean,
+				default: false
+			}
+		},
+		emits: ['update:modelValue'],
+		setup() {
+			return {
+				Outline: ui_iconSet_api_vue.Outline
+			};
+		},
+		computed: {
+			cards() {
+				return [{
+					type: tasks_v2_const.RegularityType.Schedule,
+					modifier: 'schedule',
+					titleKey: 'TASKS_V2_REPLICATION_TYPE_SCHEDULE',
+					descriptionKey: 'TASKS_V2_REPLICATION_TYPE_SCHEDULE_DESC'
+				}, {
+					type: tasks_v2_const.RegularityType.Deadline,
+					modifier: 'deadline',
+					titleKey: 'TASKS_V2_REPLICATION_TYPE_DEADLINE',
+					descriptionKey: 'TASKS_V2_REPLICATION_TYPE_DEADLINE_DESC'
+				}, {
+					type: tasks_v2_const.RegularityType.AfterCompletion,
+					modifier: 'after',
+					titleKey: 'TASKS_V2_REPLICATION_TYPE_AFTER_COMPLETION',
+					descriptionKey: 'TASKS_V2_REPLICATION_TYPE_AFTER_COMPLETION_DESC'
+				}];
+			}
+		},
+		methods: {
+			isActive(type) {
+				return this.modelValue === type;
+			},
+			select(type) {
+				if (this.disabled || this.isActive(type)) {
+					return;
+				}
+				this.$emit('update:modelValue', type);
+			},
+			onKeydown(event, index) {
+				if (this.disabled) {
+					return;
+				}
+				const {
+					key
+				} = event;
+				if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
+					event.preventDefault();
+					this.select(this.cards[index].type);
+					return;
+				}
+				const lastIndex = this.cards.length - 1;
+				let nextIndex = null;
+				if (key === 'ArrowRight' || key === 'ArrowDown') {
+					nextIndex = index === lastIndex ? 0 : index + 1;
+				} else if (key === 'ArrowLeft' || key === 'ArrowUp') {
+					nextIndex = index === 0 ? lastIndex : index - 1;
+				}
+				if (nextIndex === null) {
+					return;
+				}
+				event.preventDefault();
+				this.select(this.cards[nextIndex].type);
+				// navigate by DOM order (guaranteed), not by $refs array order
+				event.currentTarget.parentElement?.children[nextIndex]?.focus?.();
+			}
+		},
+		template: `
+		<div
+			class="tasks-field-replication-type"
+			role="radiogroup"
+			:aria-label="loc('TASKS_V2_REPLICATION_SECTION_HOW')"
+		>
+			<div
+				v-for="(card, index) in cards"
+				:key="card.type"
+				class="tasks-field-replication-type-card"
+				:class="[
+					'--' + card.modifier,
+					{
+						'--active': isActive(card.type),
+						'--disabled': disabled,
+					},
+				]"
+				role="radio"
+				:aria-checked="isActive(card.type) ? 'true' : 'false'"
+				:aria-disabled="disabled ? 'true' : 'false'"
+				:tabindex="isActive(card.type) ? 0 : -1"
+				@click="select(card.type)"
+				@keydown="onKeydown($event, index)"
+			>
+				<span class="tasks-field-replication-type-card-media" aria-hidden="true">
+					<span
+						v-if="card.modifier === 'schedule'"
+						class="tasks-field-replication-type-viz --schedule"
+					>
+						<span class="tasks-field-replication-type-viz-dot"></span>
+						<span class="tasks-field-replication-type-viz-dot"></span>
+						<span class="tasks-field-replication-type-viz-dot"></span>
+						<span class="tasks-field-replication-type-viz-dot"></span>
+					</span>
+					<span
+						v-else-if="card.modifier === 'deadline'"
+						class="tasks-field-replication-type-viz --deadline"
+					>
+						<span class="tasks-field-replication-type-viz-dot"></span>
+						<span class="tasks-field-replication-type-viz-dash"></span>
+						<BIcon
+							class="tasks-field-replication-type-viz-icon"
+							:name="Outline.FLAG"
+							:size="20"
+						/>
+					</span>
+					<span
+						v-else
+						class="tasks-field-replication-type-viz --after"
+					>
+						<span class="tasks-field-replication-type-viz-box --filled">
+							<BIcon :name="Outline.CHECK_S" :size="16"/>
+						</span>
+						<BIcon
+							class="tasks-field-replication-type-viz-arrow"
+							:name="Outline.ARROW_RIGHT_S"
+							:size="18"
+						/>
+						<span class="tasks-field-replication-type-viz-box --dashed"></span>
+					</span>
+				</span>
+				<span class="tasks-field-replication-type-card-text">
+					<TextMd tag="div" className="tasks-field-replication-type-card-title">
+						{{ loc(card.titleKey) }}
+					</TextMd>
+					<TextXs tag="div" className="tasks-field-replication-type-card-description">
+						{{ loc(card.descriptionKey) }}
+					</TextXs>
+				</span>
+			</div>
+		</div>
+	`
+	};
+
+	/**
+	 * Label for the creation offset of a deadline-based regular task. The offset is stored in whole days
+	 * (`CREATE_OFFSET`, {@see \Bitrix\Tasks\Replication\Template\Time\Service\DeadlineCreationTimeService}).
+	 *
+	 * @param {?number} createOffset creation offset in days; not a number or 0 means the deadline day
+	 * @returns {string}
+	 */
+	function formatCreateOffset(createOffset) {
+		if (!main_core.Type.isNumber(createOffset) || createOffset <= 0) {
+			return main_core.Loc.getMessage('TASKS_V2_REPLICATION_CREATE_OFFSET_DEADLINE_DAY');
+		}
+		return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_CREATE_OFFSET_BEFORE', createOffset, {
+			'#COUNT#': createOffset
+		});
+	}
+
+	const MaxOffsetDays = 999;
+
+	// @vue/component
+	const ReplicationCreateOffsetPopup = {
+		name: 'ReplicationCreateOffsetPopup',
+		components: {
+			Popup: ui_vue3_components_popup.Popup,
+			BInput: ui_system_input_vue.BInput,
+			Chip: ui_system_chip_vue.Chip,
+			RichLoc: ui_vue3_components_richLoc.RichLoc,
+			TextMd: ui_system_typography_vue.TextMd,
+			TextSm: ui_system_typography_vue.TextSm
+		},
+		props: {
+			createOffset: {
+				type: Number,
+				default: 0
+			},
+			bindElement: {
+				type: HTMLElement,
+				required: true
+			}
+		},
+		emits: ['update:createOffset', 'close'],
+		setup() {
+			return {
+				ChipDesign: ui_system_chip_vue.ChipDesign
+			};
+		},
+		data() {
+			return {
+				offsetValue: ''
+			};
+		},
+		computed: {
+			options() {
+				return {
+					id: 'tasks-field-replication-create-offset-popup',
+					bindElement: this.bindElement,
+					width: 300,
+					padding: 24,
+					offsetTop: 5,
+					targetContainer: document.body,
+					focusTrap: true,
+					closeByEsc: true,
+					ariaLabel: this.loc('TASKS_V2_REPLICATION_CREATE_OFFSET_LABEL')
+				};
+			},
+			offsetLabel() {
+				return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_CREATE_OFFSET_UNIT', Number(this.offsetValue) || 0);
+			}
+		},
+		created() {
+			this.offsetValue = this.createOffset > 0 ? String(this.createOffset) : '';
+		},
+		methods: {
+			applyDeadlineDay() {
+				this.$emit('update:createOffset', 0);
+				this.$emit('close');
+			},
+			handleInput() {
+				const digits = this.offsetValue.replaceAll(/\D/g, '');
+				const offset = Number.parseInt(digits, 10);
+				if (main_core.Type.isInteger(offset) && offset > MaxOffsetDays) {
+					this.offsetValue = String(MaxOffsetDays);
+				} else {
+					this.offsetValue = digits;
+				}
+				this.$emit('update:createOffset', Number(this.offsetValue) || 0);
+			}
+		},
+		template: `
+		<Popup :options @close="$emit('close')">
+			<TextSm tag="div" className="tasks-field-replication-create-offset-text">
+				{{ loc('TASKS_V2_REPLICATION_CREATE_OFFSET_POPUP_TEXT') }}
+			</TextSm>
+			<div class="tasks-field-replication-create-offset-chips">
+				<Chip
+					:text="loc('TASKS_V2_REPLICATION_CREATE_OFFSET_DEADLINE_DAY')"
+					:design="ChipDesign.Outline"
+					:compact="false"
+					@click="applyDeadlineDay"
+				/>
+			</div>
+			<TextMd tag="div" className="tasks-field-replication-create-offset-phrase">
+				<RichLoc
+					class="tasks-field-replication-create-offset-custom"
+					:text="offsetLabel"
+					placeholder="[offset/]"
+				>
+					<template #offset>
+						<BInput
+							v-model="offsetValue"
+							:label="loc('TASKS_V2_REPLICATION_CREATE_OFFSET_CUSTOM')"
+							:ariaLabel="loc('TASKS_V2_REPLICATION_CREATE_OFFSET_ARIA')"
+							placeholder="0"
+							stretched
+							@input="handleInput"
+						/>
+					</template>
+				</RichLoc>
+			</TextMd>
+		</Popup>
+	`
+	};
+
+	// @vue/component
+	const ReplicationCreateOffset = {
+		name: 'ReplicationCreateOffset',
+		components: {
+			BInput: ui_system_input_vue.BInput,
+			TextMd: ui_system_typography_vue.TextMd,
+			ReplicationCreateOffsetPopup
+		},
+		inject: {
+			replicateParams: {}
+		},
+		emits: ['update'],
+		setup() {
+			return {
+				InputDesign: ui_system_input_vue.InputDesign,
+				InputSize: ui_system_input_vue.InputSize
+			};
+		},
+		data() {
+			return {
+				isPopupShown: false
+			};
+		},
+		computed: {
+			createOffset() {
+				return main_core.Type.isNumber(this.replicateParams.createOffset) ? this.replicateParams.createOffset : 0;
+			},
+			offsetLabel() {
+				return formatCreateOffset(this.createOffset);
+			}
+		},
+		watch: {
+			isPopupShown() {
+				void this.$nextTick(this.syncAria);
+			}
+		},
+		mounted() {
+			this.syncAria();
+		},
+		methods: {
+			syncAria() {
+				const trigger = this.$refs.offset?.$el;
+				const input = trigger?.querySelector('input');
+				if (!trigger || !input) {
+					return;
+				}
+				main_core.Dom.attr(trigger, 'role', 'button');
+				main_core.Dom.attr(trigger, 'aria-label', this.loc('TASKS_V2_REPLICATION_CREATE_OFFSET_LABEL'));
+				main_core.Dom.attr(trigger, 'aria-haspopup', 'dialog');
+				main_core.Dom.attr(trigger, 'aria-expanded', String(this.isPopupShown));
+				main_core.Dom.attr(trigger, 'tabindex', '0');
+				main_core.Dom.attr(input, 'tabindex', '-1');
+			},
+			handleKeydown(event) {
+				if (!['Enter', ' '].includes(event.key)) {
+					return;
+				}
+				event.preventDefault();
+				this.isPopupShown = true;
+			},
+			updateOffset(createOffset) {
+				this.$emit('update', {
+					createOffset
+				});
+			}
+		},
+		template: `
+		<div class="tasks-field-replication-row tasks-field-replication-create-offset">
+			<TextMd tag="span" className="tasks-field-replication-secondary">
+				{{ loc('TASKS_V2_REPLICATION_CREATE_OFFSET_LABEL') }}
+			</TextMd>
+			<BInput
+				ref="offset"
+				class="tasks-field-replication-value-select"
+				:modelValue="offsetLabel"
+				:design="InputDesign.Naked"
+				:size="InputSize.Md"
+				readonly
+				clickable
+				dropdown
+				:active="isPopupShown"
+				:ariaLabel="loc('TASKS_V2_REPLICATION_CREATE_OFFSET_LABEL')"
+				data-testid="tasks-replication-create-offset-btn"
+				@click="isPopupShown = true"
+				@keydown="handleKeydown"
+			/>
+			<ReplicationCreateOffsetPopup
+				v-if="isPopupShown"
+				:createOffset
+				:bindElement="$refs.offset.$el"
+				@update:createOffset="updateOffset"
+				@close="isPopupShown = false"
 			/>
 		</div>
 	`
@@ -490,7 +1163,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		<div class="task-field-replication-interval">
 			<BInput
 				v-model="intervalValue"
-				:size="InputSize.Lg"
+				:size="InputSize.Md"
 				:design="InputDesign.Grey"
 				:ariaLabel="loc('TASKS_V2_REPLICATION_INTERVAL_ARIA_LABEL')"
 				data-testid="tasks-replication-interval-input"
@@ -569,7 +1242,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					<template #day>
 						<BInput
 							:modelValue="String(dayNumber)"
-							:size="InputSize.Sm"
+							:size="InputSize.Md"
 							:design="!disabled ? InputDesign.Grey : InputDesign.Disabled"
 							:disabled
 							stretched
@@ -603,6 +1276,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			weekDay: {
 				type: Number,
 				default: null
+			},
+			ariaLabel: {
+				type: String,
+				default: ''
 			}
 		},
 		emits: ['update:modelValue'],
@@ -638,6 +1315,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.items.find(({
 					id
 				}) => id === this.modelValue);
+			},
+			selectAriaLabel() {
+				return this.ariaLabel || this.loc('TASKS_V2_REPLICATION_SERIAL_NUMBER_SELECT_ARIA_LABEL');
 			}
 		},
 		template: `
@@ -645,7 +1325,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			:item
 			:items
 			:disabled
-			:ariaLabel="loc('TASKS_V2_REPLICATION_SERIAL_NUMBER_SELECT_ARIA_LABEL')"
+			:ariaLabel="selectAriaLabel"
 			@update:item="$emit('update:modelValue', $event.id)"
 		/>
 	`
@@ -677,6 +1357,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			disabled: {
 				type: Boolean,
 				default: false
+			},
+			ariaLabel: {
+				type: String,
+				default: ''
 			}
 		},
 		emits: ['update:modelValue'],
@@ -708,6 +1392,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.items.find(({
 					id
 				}) => id === this.modelValue);
+			},
+			selectAriaLabel() {
+				return this.ariaLabel || this.loc('TASKS_V2_REPLICATION_WEEK_DAY_SELECT_ARIA_LABEL');
 			}
 		},
 		template: `
@@ -715,7 +1402,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			:item
 			:items
 			:disabled
-			:ariaLabel="loc('TASKS_V2_REPLICATION_WEEK_DAY_SELECT_ARIA_LABEL')"
+			:ariaLabel="selectAriaLabel"
 			@update:item="$emit('update:modelValue', $event.id)"
 		/>
 	`
@@ -777,12 +1464,14 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				:modelValue="weekDayNumber"
 				:weekDay
 				:disabled
+				:ariaLabel="loc('TASKS_V2_REPLICATION_WEEK_NUMBER_ARIA')"
 				data-testid="tasks-replication-monthly-week-day-number-select"
 				@update:modelValue="$emit('update:weekDayNumber', $event)"
 			/>
 			<WeekDaySelect
 				:modelValue="weekDay"
 				:disabled
+				:ariaLabel="loc('TASKS_V2_REPLICATION_WEEK_DAY_ARIA')"
 				data-testid="tasks-replication-monthly-week-day-select"
 				@update:modelValue="$emit('update:weekDay', $event)"
 			/>
@@ -1043,6 +1732,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			disabled: {
 				type: Boolean,
 				default: false
+			},
+			ariaLabel: {
+				type: String,
+				default: ''
 			}
 		},
 		emits: ['update:modelValue'],
@@ -1072,6 +1765,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			:item
 			:items
 			:disabled
+			:ariaLabel
 			:menuOptions
 			:ariaLabel="loc('TASKS_V2_REPLICATION_MONTH_SELECT_ARIA_LABEL')"
 			@update:item="$emit('update:modelValue', $event.id)"
@@ -1180,7 +1874,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			</UiRadio>
 			<BInput
 				:modelValue="localDayNumber"
-				:size="InputSize.Sm"
+				:size="InputSize.Md"
 				:design="disabled ? InputDesign.Disabled : InputDesign.Grey"
 				:disabled
 				stretched
@@ -1190,7 +1884,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				@update:modelValue="updateDayNumber"
 				@blur="handleDayNumberBlur"
 			/>
-			<MonthSelect v-model="month" :disabled data-testid="tasks-replication-yearly-month-select"/>
+			<MonthSelect
+				v-model="month"
+				:disabled
+				:ariaLabel="loc('TASKS_V2_REPLICATION_MONTH_ARIA')"
+				data-testid="tasks-replication-yearly-month-select"
+			/>
 		</div>
 	`
 	};
@@ -1279,18 +1978,21 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				v-model="weekDayNum"
 				:weekDay
 				:disabled
+				:ariaLabel="loc('TASKS_V2_REPLICATION_WEEK_NUMBER_ARIA')"
 				data-testid="tasks-replication-yearly-week-day-number-select"
 				style="max-width: 9em"
 			/>
 			<WeekDaySelect
 				v-model="weekDay"
 				:disabled
+				:ariaLabel="loc('TASKS_V2_REPLICATION_WEEK_DAY_ARIA')"
 				data-testid="tasks-replication-yearly-week-day-select"
 				style="max-width: 11em"
 			/>
 			<MonthSelect
 				v-model="month"
 				:disabled
+				:ariaLabel="loc('TASKS_V2_REPLICATION_MONTH_ARIA')"
 				data-testid="tasks-replication-yearly-relative-month-select"
 				style="max-width: 11em"
 			/>
@@ -1393,10 +2095,17 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			ReplicationInterval,
 			ReplicationSettingsMonth,
 			ReplicationSettingsWeek,
-			ReplicationSettingsYear
+			ReplicationSettingsYear,
+			RichLoc: ui_vue3_components_richLoc.RichLoc
 		},
 		inject: {
 			replicateParams: {}
+		},
+		props: {
+			titleBaseKey: {
+				type: String,
+				default: 'TASKS_V2_REPLICATION_SETTINGS_EVERY'
+			}
 		},
 		emits: ['update'],
 		setup() {
@@ -1466,24 +2175,35 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.period !== tasks_v2_const.ReplicationPeriod.Yearly;
 			},
 			title() {
-				return this.period === tasks_v2_const.ReplicationPeriod.Weekly ? this.loc('TASKS_V2_REPLICATION_SETTINGS_TITLE_ALT') : this.loc('TASKS_V2_REPLICATION_SETTINGS_TITLE');
+				return this.loc(this.titleMessageKey);
+			},
+			titleMessageKey() {
+				if (this.period === tasks_v2_const.ReplicationPeriod.Yearly) {
+					return `${this.titleBaseKey}_YEAR`;
+				}
+				const pluralForm = main_core.Loc.getPluralForm(this.interval);
+				if (pluralForm === 0) {
+					const gender = this.period === tasks_v2_const.ReplicationPeriod.Weekly ? 'FEM' : 'MASC';
+					return `${this.titleBaseKey}_${gender}_PLURAL_0`;
+				}
+				return `${this.titleBaseKey}_PLURAL_${pluralForm}`;
 			},
 			items() {
 				return [{
 					id: tasks_v2_const.ReplicationPeriod.Daily,
-					title: this.loc('TASKS_V2_REPLICATION_SETTINGS_TAB_DAY'),
+					title: this.unitTitle(tasks_v2_const.ReplicationPeriod.Daily),
 					component: null
 				}, {
 					id: tasks_v2_const.ReplicationPeriod.Weekly,
-					title: this.loc('TASKS_V2_REPLICATION_SETTINGS_TAB_WEEK'),
+					title: this.unitTitle(tasks_v2_const.ReplicationPeriod.Weekly),
 					component: ReplicationSettingsWeek
 				}, {
 					id: tasks_v2_const.ReplicationPeriod.Monthly,
-					title: this.loc('TASKS_V2_REPLICATION_SETTINGS_TAB_MONTH'),
+					title: this.unitTitle(tasks_v2_const.ReplicationPeriod.Monthly),
 					component: ReplicationSettingsMonth
 				}, {
 					id: tasks_v2_const.ReplicationPeriod.Yearly,
-					title: this.loc('TASKS_V2_REPLICATION_SETTINGS_TAB_YEAR'),
+					title: this.unitTitle(tasks_v2_const.ReplicationPeriod.Yearly),
 					component: ReplicationSettingsYear
 				}];
 			},
@@ -1501,6 +2221,15 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		methods: {
 			update(params) {
 				this.$emit('update', params);
+			},
+			unitTitle(period) {
+				const unit = {
+					[tasks_v2_const.ReplicationPeriod.Daily]: 'DAY',
+					[tasks_v2_const.ReplicationPeriod.Weekly]: 'WEEK',
+					[tasks_v2_const.ReplicationPeriod.Monthly]: 'MONTH',
+					[tasks_v2_const.ReplicationPeriod.Yearly]: 'YEAR'
+				}[period];
+				return main_core.Loc.getMessagePlural(`TASKS_V2_REPLICATION_SETTINGS_UNIT_${unit}`, this.interval);
 			},
 			onSelectItem(selectedItem) {
 				const prevPeriod = this.replicateParams.period;
@@ -1568,25 +2297,35 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		template: `
 		<div class="tasks-field-replication-settings">
 			<div class="tasks-field-replication-repeat-select">
-				<TextMd tag="div" className="tasks-field-replication-secondary">
-					{{ title }}
+				<TextMd tag="div">
+					<RichLoc
+						class="tasks-field-replication-repeat-phrase"
+						:text="title"
+						:placeholder="['[interval/]', '[unit/]']"
+					>
+						<template #interval>
+							<ReplicationInterval
+								v-if="showInterval"
+								v-model:interval="interval"
+								:period="period"
+							/>
+						</template>
+						<template #unit>
+							<div class="tasks-field-replication-period-select">
+								<UiSelect
+									:item="item"
+									:items="items"
+									:ariaLabel="loc('TASKS_V2_REPLICATION_PERIOD_ARIA')"
+									:size="InputSize.Md"
+									:style="{ width: selectWidth }"
+									:menuOptions="menuOptions"
+									data-testid="tasks-replication-period-select"
+									@update:item="onSelectItem"
+								/>
+							</div>
+						</template>
+					</RichLoc>
 				</TextMd>
-				<ReplicationInterval
-					v-if="showInterval"
-					v-model:interval="interval"
-					:period="period"
-				/>
-				<div class="tasks-field-replication-period-select">
-					<UiSelect
-						:item="item"
-						:items="items"
-						:size="InputSize.Lg"
-						:ariaLabel="title"
-						:menuOptions="menuOptions"
-						data-testid="tasks-replication-period-select"
-						@update:item="onSelectItem"
-					/>
-				</div>
 			</div>
 			<component
 				:is="item.component"
@@ -1596,38 +2335,153 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	`
 	};
 
-	class DateStringConverter {
-		static format(timestamp) {
-			const offset = tasks_v2_lib_timezone.timezone.getOffset(timestamp);
-			const today = new Date(Date.now() + offset);
-			const day = new Date(timestamp + offset);
-			const isToday = today.getFullYear() === day.getFullYear() && today.getMonth() === day.getMonth() && today.getDate() === day.getDate();
-			if (isToday) {
-				return main_core.Text.capitalize(main_date.DateTimeFormat.format('today'));
+	// @vue/component
+	const ReplicationDeadlineType = {
+		name: 'ReplicationDeadlineType',
+		components: {
+			HeadlineXs: ui_system_typography_vue.HeadlineXs,
+			TextXs: ui_system_typography_vue.TextXs,
+			ReplicationCreateOffset,
+			ReplicationSettings
+		},
+		inject: {
+			replicateParams: {}
+		},
+		props: {
+			error: {
+				type: String,
+				default: ''
 			}
-			return tasks_v2_lib_calendar.calendar.formatDate(timestamp);
-		}
-		static parseServerDate(serverDateString) {
-			if (main_core.Type.isStringFilled(serverDateString)) {
-				return main_date.DateTimeFormat.parse(serverDateString);
+		},
+		emits: ['update'],
+		computed: {
+			createOffset() {
+				return main_core.Type.isNumber(this.replicateParams.createOffset) ? this.replicateParams.createOffset : 0;
+			},
+			periodIntervalDays() {
+				const params = this.replicateParams;
+				switch (params.period) {
+					case tasks_v2_const.ReplicationPeriod.Weekly:
+						return (params.everyWeek || 1) * 7;
+					case tasks_v2_const.ReplicationPeriod.Monthly:
+						return (params.monthlyMonthNum1 || params.monthlyMonthNum2 || 1) * 30;
+					case tasks_v2_const.ReplicationPeriod.Yearly:
+						return 365;
+					default:
+						return params.everyDay || 1;
+				}
+			},
+			showOverlapWarning() {
+				return this.createOffset > 0 && this.createOffset >= this.periodIntervalDays;
 			}
-			const date = new Date();
-			date.setHours(0, 0, 0, 0);
-			return date;
-		}
-		static convertServerDateToTs(serverDate, serverTime = null) {
-			if (main_core.Type.isStringFilled(serverTime)) {
-				tasks_v2_component_fields_replication.TimeStringConverter.applyTimeToDate(serverDate, serverTime);
+		},
+		methods: {
+			update(params) {
+				this.$emit('update', params);
 			}
-			return main_date.Timezone.ServerTime.toBrowser(serverDate) * 1000;
-		}
-		static convertTsToServerDateString(browserTs) {
-			const browserDate = new Date(browserTs);
-			const serverDate = main_date.Timezone.BrowserTime.toServerDate(browserDate);
-			const serverTsAsMidnight = serverDate.setHours(0, 0, 0, 0) / 1000;
-			return main_date.DateTimeFormat.format(main_date.DateTimeFormat.getFormat('FORMAT_DATETIME'), serverTsAsMidnight);
-		}
-	}
+		},
+		template: `
+		<div class="tasks-field-replication-deadline-type">
+			<ReplicationSettings
+				titleBaseKey="TASKS_V2_REPLICATION_DEADLINE_RHYTHM_EVERY"
+				@update="update"
+			/>
+			<div class="tasks-field-replication-settings">
+				<div class="tasks-field-replication-section">
+					<HeadlineXs tag="h4" className="tasks-field-replication-card-title">
+						{{ loc('TASKS_V2_REPLICATION_SECTION_TASK_TIME') }}
+					</HeadlineXs>
+					<ReplicationCreateOffset @update="update"/>
+					<div v-if="showOverlapWarning" role="status" class="tasks-field-replication-deadline-type-warning">
+						<TextXs>{{ loc('TASKS_V2_REPLICATION_OVERLAP_WARNING') }}</TextXs>
+					</div>
+				</div>
+			</div>
+			<div v-if="error" role="alert" class="tasks-field-replication-deadline-type-error">
+				<TextXs>{{ error }}</TextXs>
+			</div>
+		</div>
+	`
+	};
+
+	// @vue/component
+	const ReplicationAfterCompletion = {
+		name: 'ReplicationAfterCompletion',
+		components: {
+			BInput: ui_system_input_vue.BInput,
+			TextMd: ui_system_typography_vue.TextMd,
+			TextXs: ui_system_typography_vue.TextXs,
+			RichLoc: ui_vue3_components_richLoc.RichLoc
+		},
+		inject: {
+			replicateParams: {}
+		},
+		emits: ['update'],
+		setup() {
+			return {
+				InputDesign: ui_system_input_vue.InputDesign,
+				InputSize: ui_system_input_vue.InputSize
+			};
+		},
+		computed: {
+			completionDelay() {
+				return main_core.Type.isNumber(this.replicateParams.completionDelay) ? this.replicateParams.completionDelay : 0;
+			},
+			delayLabel() {
+				return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_COMPLETION_DELAY', this.completionDelay);
+			},
+			// zero is the default, so the field shows it as a placeholder instead of a typed value
+			delayValue() {
+				return this.isImmediately ? '' : String(this.completionDelay);
+			},
+			isImmediately() {
+				return this.completionDelay === 0;
+			}
+		},
+		methods: {
+			update(params) {
+				this.$emit('update', params);
+			},
+			updateDelay(value) {
+				const digits = String(value).replaceAll(/\D/g, '');
+				let delay = parseInt(digits, 10);
+				if (!main_core.Type.isInteger(delay) || delay < 0) {
+					delay = 0;
+				}
+				this.update({
+					completionDelay: delay
+				});
+			}
+		},
+		template: `
+		<div class="tasks-field-replication-settings">
+			<div class="tasks-field-replication-section">
+				<TextMd tag="div" className="tasks-field-replication-row tasks-field-replication-secondary">
+					<RichLoc
+						class="tasks-field-replication-row"
+						:text="delayLabel"
+						:placeholder="['[count/]']"
+					>
+						<template #count>
+							<BInput
+								:modelValue="delayValue"
+								placeholder="0"
+								:ariaLabel="loc('TASKS_V2_REPLICATION_COMPLETION_DELAY_ARIA')"
+								:size="InputSize.Md"
+								:design="InputDesign.Grey"
+								style="max-width: 4em; padding-bottom: 0;"
+								@blur="updateDelay($event.target.value)"
+							/>
+						</template>
+					</RichLoc>
+				</TextMd>
+				<TextXs v-if="isImmediately" tag="div" className="tasks-field-replication-secondary">
+					{{ loc('TASKS_V2_REPLICATION_COMPLETION_DELAY_IMMEDIATELY') }}
+				</TextXs>
+			</div>
+		</div>
+	`
+	};
 
 	// @vue/component
 	const ReplicationDatepicker = {
@@ -1711,11 +2565,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	const ReplicationStart = {
 		name: 'ReplicationStart',
 		components: {
-			RichLoc: ui_vue3_components_richLoc.RichLoc,
 			TextMd: ui_system_typography_vue.TextMd,
-			HoverPill: tasks_v2_component_elements_hoverPill.HoverPill,
-			ReplicationDatepicker,
-			UiButton: ui_vue3_components_button.Button
+			BIcon: ui_iconSet_api_vue.BIcon,
+			BInput: ui_system_input_vue.BInput,
+			ReplicationDatepicker
 		},
 		inject: {
 			replicateParams: {}
@@ -1723,8 +2576,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		emits: ['update'],
 		setup() {
 			return {
-				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
-				ButtonSize: ui_vue3_components_button.ButtonSize
+				Outline: ui_iconSet_api_vue.Outline,
+				InputDesign: ui_system_input_vue.InputDesign,
+				InputSize: ui_system_input_vue.InputSize
 			};
 		},
 		data() {
@@ -1744,7 +2598,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 			},
 			startLabel() {
-				return DateStringConverter.format(this.startTs);
+				return tasks_v2_lib_calendar.DateStringConverter.format(this.startTs);
+			}
+		},
+		watch: {
+			isDatepickerOpened() {
+				void this.$nextTick(this.syncAria);
 			}
 		},
 		beforeMount() {
@@ -1754,36 +2613,68 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.startTs = serverTs - tasks_v2_lib_timezone.timezone.getOffset(serverTs);
 			}
 		},
+		mounted() {
+			this.syncAria();
+		},
+		methods: {
+			syncAria() {
+				const trigger = this.$refs.startOpener?.$el;
+				const input = trigger?.querySelector('input');
+				if (!trigger || !input) {
+					return;
+				}
+				main_core.Dom.attr(trigger, 'role', 'button');
+				main_core.Dom.attr(trigger, 'aria-label', this.loc('TASKS_V2_REPLICATION_ROW_START'));
+				main_core.Dom.attr(trigger, 'aria-haspopup', 'dialog');
+				main_core.Dom.attr(trigger, 'aria-expanded', String(this.isDatepickerOpened));
+				main_core.Dom.attr(trigger, 'tabindex', '0');
+				main_core.Dom.attr(input, 'tabindex', '-1');
+			},
+			handleKeydown(event) {
+				if (!['Enter', ' '].includes(event.key)) {
+					return;
+				}
+				event.preventDefault();
+				this.isDatepickerOpened = true;
+			}
+		},
 		template: `
-		<div class="tasks-field-replication-settings">
-			<TextMd tag="div" className="tasks-field-replication-section">
-				<RichLoc
-					class="tasks-field-replication-row tasks-field-replication-secondary"
-					:text="loc('TASKS_V2_REPLICATION_START_MSGVER_1')"
-					placeholder="[date/]"
-				>
-					<template #date>
-						<HoverPill
-							textOnly
-							noOffset
-							:ariaLabel="loc('TASKS_V2_REPLICATION_START_DATE_ARIA_LABEL')"
-							:ariaHaspopup="'dialog'"
-							:ariaExpanded="isDatepickerOpened"
-							data-testid="tasks-replication-start-date-btn"
-							ref="datepickerStartOpener"
-							@click="isDatepickerOpened = true"
-						>
-							<span class="tasks-field-replication-link">{{ startLabel }}</span>
-						</HoverPill>
-						<ReplicationDatepicker
-							v-if="isDatepickerOpened"
-							v-model:dateTs="startTs"
-							:bindElement="$refs.datepickerStartOpener.$el"
-							@close="isDatepickerOpened = false"
-						/>
-					</template>
-				</RichLoc>
-			</TextMd>
+		<div class="tasks-field-replication-setting-row">
+			<div class="tasks-field-replication-setting-row-label">
+				<BIcon
+					class="tasks-field-replication-setting-row-icon"
+					:name="Outline.CALENDAR"
+					:size="20"
+					aria-hidden="true"
+				/>
+				<TextMd tag="span" className="tasks-field-replication-setting-row-label-text">
+					{{ loc('TASKS_V2_REPLICATION_ROW_START') }}
+				</TextMd>
+			</div>
+			<div class="tasks-field-replication-setting-row-value">
+				<BInput
+					ref="startOpener"
+					class="tasks-field-replication-value-select"
+					:modelValue="startLabel"
+					:design="InputDesign.Naked"
+					:size="InputSize.Md"
+					readonly
+					clickable
+					dropdown
+					:active="isDatepickerOpened"
+					:ariaLabel="loc('TASKS_V2_REPLICATION_ROW_START')"
+					data-testid="tasks-replication-start-date-btn"
+					@click="isDatepickerOpened = true"
+					@keydown="handleKeydown"
+				/>
+				<ReplicationDatepicker
+					v-if="isDatepickerOpened"
+					class="tasks-field-replication-value-picker"
+					v-model:dateTs="startTs"
+					:bindElement="$refs.startOpener.$el"
+					@close="isDatepickerOpened = false"
+				/>
+			</div>
 		</div>
 	`
 	};
@@ -1792,15 +2683,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	const ReplicationFinish = {
 		name: 'ReplicationFinish',
 		components: {
-			HoverPill: tasks_v2_component_elements_hoverPill.HoverPill,
-			ReplicationDatepicker,
-			TextMd: ui_system_typography_vue.TextMd,
-			TextSm: ui_system_typography_vue.TextSm,
-			TextXs: ui_system_typography_vue.TextXs,
-			UiButton: ui_vue3_components_button.Button,
+			BIcon: ui_iconSet_api_vue.BIcon,
 			BInput: ui_system_input_vue.BInput,
-			UiRadio: tasks_v2_component_elements_radio.UiRadio,
-			RichLoc: ui_vue3_components_richLoc.RichLoc
+			BMenu: ui_system_menu_vue.BMenu,
+			ReplicationDatepicker,
+			RichLoc: ui_vue3_components_richLoc.RichLoc,
+			TextMd: ui_system_typography_vue.TextMd
 		},
 		inject: {
 			replicateParams: {}
@@ -1808,8 +2696,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		emits: ['update'],
 		setup() {
 			return {
-				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
-				ButtonSize: ui_vue3_components_button.ButtonSize,
+				Outline: ui_iconSet_api_vue.Outline,
 				InputDesign: ui_system_input_vue.InputDesign,
 				InputSize: ui_system_input_vue.InputSize,
 				ReplicationRepeatTill: tasks_v2_const.ReplicationRepeatTill
@@ -1818,6 +2705,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		data() {
 			return {
 				isDatepickerOpened: false,
+				isMenuShown: false,
 				prevTimes: this.replicateParams.times || 1
 			};
 		},
@@ -1836,6 +2724,39 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					}
 				}
 			},
+			finishItems() {
+				const items = [{
+					id: tasks_v2_const.ReplicationRepeatTill.Endless,
+					value: this.loc('TASKS_V2_REPLICATION_FINISH_HAND')
+				}, {
+					id: tasks_v2_const.ReplicationRepeatTill.Times,
+					value: this.loc('TASKS_V2_REPLICATION_FINISH_TIMES')
+				}, {
+					id: tasks_v2_const.ReplicationRepeatTill.Date,
+					value: this.loc('TASKS_V2_REPLICATION_FINISH_DATE')
+				}];
+				return items.map(option => ({
+					id: option.id,
+					title: option.value,
+					isSelected: option.id === this.repeatTill,
+					onClick: () => {
+						this.repeatTill = option.id;
+						this.isMenuShown = false;
+					}
+				}));
+			},
+			currentFinishItem() {
+				return this.finishItems.find(item => item.id === this.repeatTill);
+			},
+			options() {
+				return {
+					id: 'replication-finish-type-popup',
+					bindElement: this.$refs.finishType.$el,
+					items: this.finishItems,
+					offsetTop: 5,
+					targetContainer: document.body
+				};
+			},
 			endDateTs() {
 				return main_core.Type.isNil(this.replicateParams.endTs) ? Date.now() + 5 * 24 * 60 * 60 * 1000 : this.replicateParams.endTs;
 			},
@@ -1843,7 +2764,52 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.endDateTs ? tasks_v2_lib_calendar.calendar.formatDate(this.endDateTs) : this.loc('TASKS_V2_REPLICATION_FINISH_DATE_UNSET');
 			}
 		},
+		watch: {
+			isMenuShown() {
+				void this.$nextTick(this.syncFinishTypeAria);
+			},
+			isDatepickerOpened() {
+				void this.$nextTick(this.syncEndDateAria);
+			}
+		},
+		mounted() {
+			this.syncFinishTypeAria();
+			this.syncEndDateAria();
+		},
 		methods: {
+			syncTriggerAria(refName, role, hasPopup, expanded) {
+				const trigger = this.$refs[refName]?.$el;
+				const input = trigger?.querySelector('input');
+				if (!trigger || !input) {
+					return;
+				}
+				main_core.Dom.attr(trigger, 'role', role);
+				main_core.Dom.attr(trigger, 'aria-label', this.loc('TASKS_V2_REPLICATION_ROW_FINISH'));
+				main_core.Dom.attr(trigger, 'aria-haspopup', hasPopup);
+				main_core.Dom.attr(trigger, 'aria-expanded', String(expanded));
+				main_core.Dom.attr(trigger, 'tabindex', '0');
+				main_core.Dom.attr(input, 'tabindex', '-1');
+			},
+			syncFinishTypeAria() {
+				this.syncTriggerAria('finishType', 'combobox', 'menu', this.isMenuShown);
+			},
+			syncEndDateAria() {
+				this.syncTriggerAria('datepickerFinishOpener', 'button', 'dialog', this.isDatepickerOpened);
+			},
+			handleFinishTypeKeydown(event) {
+				if (!['Enter', ' ', 'ArrowDown'].includes(event.key)) {
+					return;
+				}
+				event.preventDefault();
+				this.isMenuShown = !this.isMenuShown;
+			},
+			handleEndDateKeydown(event) {
+				if (!['Enter', ' '].includes(event.key)) {
+					return;
+				}
+				event.preventDefault();
+				this.togglePopup();
+			},
 			update(params) {
 				this.$emit('update', params);
 			},
@@ -1888,123 +2854,81 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			isRowActive(repeatTill) {
 				return repeatTill === this.repeatTill;
-			},
-			handleClickDatepickerFinishOpener(event) {
-				if (!this.isRowActive(tasks_v2_const.ReplicationRepeatTill.Date)) {
-					return;
-				}
-				const target = event.currentTarget;
-				const disabled = target.getAttribute('disabled');
-				if (!(disabled === 'true')) {
-					this.togglePopup();
-				}
 			}
 		},
 		template: `
-		<div class="tasks-field-replication-settings">
-			<div class="tasks-field-replication-section">
-				<TextMd tag="div" className="tasks-field-replication-row" style="margin-bottom: 14px;">
-					<span class="tasks-field-replication-secondary">
-						{{ loc('TASKS_V2_REPLICATION_FINISH_MSGVER_1') }}
-					</span>
+		<div class="tasks-field-replication-setting-row">
+			<div class="tasks-field-replication-setting-row-label">
+				<BIcon
+					class="tasks-field-replication-setting-row-icon"
+					:name="Outline.HOURGLASS"
+					:size="20"
+					aria-hidden="true"
+				/>
+				<TextMd tag="span" className="tasks-field-replication-setting-row-label-text">
+					{{ loc('TASKS_V2_REPLICATION_ROW_FINISH') }}
 				</TextMd>
-				<div>
-					<div
-						class="tasks-field-replication-sheet__stack"
-						role="radiogroup"
-						:aria-label="loc('TASKS_V2_REPLICATION_FINISH_MSGVER_1')"
-					>
-						<div
-							class="tasks-replication-sheet-action-row --selectable"
-							:class="{'--active': isRowActive(ReplicationRepeatTill.Endless)}"
-							@click.self="repeatTill = ReplicationRepeatTill.Endless"
-						>
-							<UiRadio
-								tag="label"
-								class="tasks-replication-sheet-action-row__option"
-								v-model="repeatTill"
-								:value="ReplicationRepeatTill.Endless"
-								inputName="tasks-replication-sheet-finish-type"
-								data-testid="tasks-replication-finish-endless-radio"
-							>
-								<TextXs className="tasks-replication-sheet-action-row__text">
-									{{ loc('TASKS_V2_REPLICATION_FINISH_HAND') }}
-								</TextXs>
-							</UiRadio>
-						</div>
-						<div
-							class="tasks-replication-sheet-action-row --selectable"
-							:class="{'--active': isRowActive(ReplicationRepeatTill.Times)}"
-							@click.self="repeatTill = ReplicationRepeatTill.Times"
-						>
-							<UiRadio
-								tag="label"
-								class="tasks-replication-sheet-action-row__option"
-								v-model="repeatTill"
-								:value="ReplicationRepeatTill.Times"
-								inputName="tasks-replication-sheet-finish-type"
-								data-testid="tasks-replication-finish-times-radio"
-							>
-								<RichLoc
-									class="tasks-field-replication-row"
-									:text="loc('TASKS_V2_REPLICATION_AFTER_COUNT_REPETITIONS')"
-									placeholder="[count/]"
-								>
-									<template #count>
-										<BInput
-											:modelValue="String(replicateParams.times ?? '')"
-											:size="InputSize.Sm"
-											:design="isRowActive(ReplicationRepeatTill.Times) ? InputDesign.Grey : InputDesign.Disabled"
-											:disabled="!isRowActive(ReplicationRepeatTill.Times)"
-											:ariaLabel="loc('TASKS_V2_REPLICATION_TIMES_ARIA_LABEL')"
-											data-testid="tasks-replication-times-input"
-											style="max-width: 4em; padding-bottom: 0;"
-											@blur="updateTimes($event.target.value)"
-										/>
-									</template>
-								</RichLoc>
-							</UiRadio>
-						</div>
-						<div
-							class="tasks-replication-sheet-action-row --selectable"
-							:class="{'--active': isRowActive(ReplicationRepeatTill.Date)}"
-							@click.self="repeatTill = ReplicationRepeatTill.Date"
-						>
-							<UiRadio
-								tag="label"
-								class="tasks-replication-sheet-action-row__option"
-								v-model="repeatTill"
-								:value="ReplicationRepeatTill.Date"
-								inputName="tasks-replication-sheet-finish-type"
-								data-testid="tasks-replication-finish-date-radio"
-							>
-								<TextXs className="tasks-replication-sheet-action-row__text">
-									{{ loc('TASKS_V2_REPLICATION_FINISH_DATE') }}
-								</TextXs>
-							</UiRadio>
-							<HoverPill
-								:readonly="!isRowActive(ReplicationRepeatTill.Date)"
-								textOnly
-								noOffset
-								:ariaLabel="isRowActive(ReplicationRepeatTill.Date) ? loc('TASKS_V2_REPLICATION_FINISH_DATE_ARIA_LABEL') : ''"
-								:ariaHaspopup="isRowActive(ReplicationRepeatTill.Date) ? 'dialog' : ''"
-								:ariaExpanded="isRowActive(ReplicationRepeatTill.Date) ? isDatepickerOpened : null"
-								data-testid="tasks-replication-finish-date-btn"
-								ref="datepickerFinishOpener"
-								@click="handleClickDatepickerFinishOpener"
-							>
-								<span class="tasks-field-replication-link">{{ endDateLabel }}</span>
-							</HoverPill>
-							<ReplicationDatepicker
-								v-if="isDatepickerOpened"
-								:dateTs="endDateTs"
-								:bindElement="$refs.datepickerFinishOpener.$el"
-								@update:dateTs="updateEndDate"
-								@close="isDatepickerOpened = false"
-							/>
-						</div>
-					</div>
-				</div>
+			</div>
+			<div class="tasks-field-replication-setting-row-value">
+				<BInput
+					ref="finishType"
+					class="tasks-field-replication-value-select"
+					:modelValue="currentFinishItem?.title || ''"
+					:design="InputDesign.Naked"
+					:size="InputSize.Md"
+					readonly
+					clickable
+					dropdown
+					:active="isMenuShown"
+					:ariaLabel="loc('TASKS_V2_REPLICATION_ROW_FINISH')"
+					data-testid="tasks-replication-finish-type-select"
+					@click="isMenuShown = true"
+					@keydown="handleFinishTypeKeydown"
+				/>
+				<BMenu v-if="isMenuShown" :options @vue:mounted="syncFinishTypeAria" @close="isMenuShown = false"/>
+				<RichLoc
+					v-if="isRowActive(ReplicationRepeatTill.Times)"
+					class="tasks-field-replication-rich-value"
+					:text="loc('TASKS_V2_REPLICATION_FINISH_TIMES_UNIT')"
+					placeholder="[count/]"
+				>
+					<template #count>
+						<BInput
+							:modelValue="String(replicateParams.times ?? '')"
+							:ariaLabel="loc('TASKS_V2_REPLICATION_FINISH_TIMES_ARIA')"
+							:size="InputSize.Md"
+							:design="InputDesign.Grey"
+							data-testid="tasks-replication-times-input"
+							style="max-width: 4em; padding-bottom: 0;"
+							@blur="updateTimes($event.target.value)"
+						/>
+					</template>
+				</RichLoc>
+				<template v-if="isRowActive(ReplicationRepeatTill.Date)">
+					<BInput
+						ref="datepickerFinishOpener"
+						class="tasks-field-replication-value-select"
+						:modelValue="endDateLabel"
+						:design="InputDesign.Naked"
+						:size="InputSize.Md"
+						readonly
+						clickable
+						dropdown
+						:active="isDatepickerOpened"
+						:ariaLabel="loc('TASKS_V2_REPLICATION_ROW_FINISH')"
+						data-testid="tasks-replication-finish-date-btn"
+						@click="togglePopup"
+						@keydown="handleEndDateKeydown"
+					/>
+					<ReplicationDatepicker
+						v-if="isDatepickerOpened"
+						class="tasks-field-replication-value-picker"
+						:dateTs="endDateTs"
+						:bindElement="$refs.datepickerFinishOpener.$el"
+						@update:dateTs="updateEndDate"
+						@close="isDatepickerOpened = false"
+					/>
+				</template>
 			</div>
 		</div>
 	`
@@ -2014,14 +2938,22 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	const ReplicationStartTime = {
 		name: 'ReplicationStartTime',
 		components: {
-			RichLoc: ui_vue3_components_richLoc.RichLoc,
 			TextMd: ui_system_typography_vue.TextMd,
-			HoverPill: tasks_v2_component_elements_hoverPill.HoverPill
+			BIcon: ui_iconSet_api_vue.BIcon,
+			BInput: ui_system_input_vue.BInput,
+			RichLoc: ui_vue3_components_richLoc.RichLoc
 		},
 		inject: {
 			replicateParams: {}
 		},
 		emits: ['update'],
+		setup() {
+			return {
+				Outline: ui_iconSet_api_vue.Outline,
+				InputDesign: ui_system_input_vue.InputDesign,
+				InputSize: ui_system_input_vue.InputSize
+			};
+		},
 		data() {
 			return {
 				isPickerShown: false
@@ -2039,10 +2971,38 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 			},
 			startTimeFormatted() {
-				return TimeStringConverter.format(this.startTs);
+				return tasks_v2_lib_calendar.TimeStringConverter.format(this.startTs);
 			}
 		},
+		watch: {
+			isPickerShown() {
+				void this.$nextTick(this.syncAria);
+			}
+		},
+		mounted() {
+			this.syncAria();
+		},
 		methods: {
+			syncAria() {
+				const trigger = this.$refs.time?.$el;
+				const input = trigger?.querySelector('input');
+				if (!trigger || !input) {
+					return;
+				}
+				main_core.Dom.attr(trigger, 'role', 'button');
+				main_core.Dom.attr(trigger, 'aria-label', this.loc('TASKS_V2_REPLICATION_ROW_CREATE_TIME'));
+				main_core.Dom.attr(trigger, 'aria-haspopup', 'dialog');
+				main_core.Dom.attr(trigger, 'aria-expanded', String(this.isPickerShown));
+				main_core.Dom.attr(trigger, 'tabindex', '0');
+				main_core.Dom.attr(input, 'tabindex', '-1');
+			},
+			handleKeydown(event) {
+				if (!['Enter', ' '].includes(event.key)) {
+					return;
+				}
+				event.preventDefault();
+				this.showPicker();
+			},
 			showPicker() {
 				this.datePicker ??= new ui_datePicker.DatePicker({
 					selectedDates: [this.startTs + tasks_v2_lib_timezone.timezone.getOffset(this.startTs)],
@@ -2071,28 +3031,44 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		template: `
-		<TextMd tag="div" className="tasks-field-replication-section">
-			<RichLoc
-				class="tasks-field-replication-row tasks-field-replication-secondary"
-				:text="loc('TASKS_V2_REPLICATION_CREATE_AT')"
-				placeholder="[time/]"
-			>
-				<template #time>
-					<HoverPill
-						textOnly
-						noOffset
-						:ariaLabel="loc('TASKS_V2_REPLICATION_START_TIME_ARIA_LABEL')"
-						:ariaHaspopup="'dialog'"
-						:ariaExpanded="isPickerShown"
-						data-testid="tasks-replication-start-time-btn"
-						ref="time"
-						@click="showPicker"
-					>
-						<span class="tasks-field-replication-link">{{ startTimeFormatted }}</span>
-					</HoverPill>
-				</template>
-			</RichLoc>
-		</TextMd>
+		<div class="tasks-field-replication-setting-row">
+			<div class="tasks-field-replication-setting-row-label">
+				<BIcon
+					class="tasks-field-replication-setting-row-icon"
+					:name="Outline.CLOCK"
+					:size="20"
+					aria-hidden="true"
+				/>
+				<TextMd tag="span" className="tasks-field-replication-setting-row-label-text">
+					{{ loc('TASKS_V2_REPLICATION_ROW_CREATE_TIME') }}
+				</TextMd>
+			</div>
+			<div class="tasks-field-replication-setting-row-value">
+				<RichLoc
+					class="tasks-field-replication-rich-value"
+					:text="loc('TASKS_V2_REPLICATION_TIME_AT')"
+					placeholder="[time/]"
+				>
+					<template #time>
+						<BInput
+							ref="time"
+							class="tasks-field-replication-value-select"
+							:modelValue="startTimeFormatted"
+							:design="InputDesign.Naked"
+							:size="InputSize.Md"
+							readonly
+							clickable
+							dropdown
+							:active="isPickerShown"
+							:ariaLabel="loc('TASKS_V2_REPLICATION_ROW_CREATE_TIME')"
+							data-testid="tasks-replication-start-time-btn"
+							@click="showPicker"
+							@keydown="handleKeydown"
+						/>
+					</template>
+				</RichLoc>
+			</div>
+		</div>
 	`
 	};
 
@@ -2101,8 +3077,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		name: 'ReplicationDeadline',
 		components: {
 			TextMd: ui_system_typography_vue.TextMd,
-			DeadlineAfterPopup: tasks_v2_component_fields_deadline.DeadlineAfterPopup,
-			HoverPill: tasks_v2_component_elements_hoverPill.HoverPill
+			BIcon: ui_iconSet_api_vue.BIcon,
+			BInput: ui_system_input_vue.BInput,
+			DeadlineAfterPopup: tasks_v2_component_fields_deadline.DeadlineAfterPopup
 		},
 		inject: {
 			replicateParams: {},
@@ -2110,6 +3087,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			task: {}
 		},
 		emits: ['update'],
+		setup() {
+			return {
+				Outline: ui_iconSet_api_vue.Outline,
+				InputDesign: ui_system_input_vue.InputDesign,
+				InputSize: ui_system_input_vue.InputSize
+			};
+		},
 		data() {
 			return {
 				isDeadlinePopupShown: false
@@ -2117,33 +3101,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		computed: {
 			deadlineLabel() {
-				let deadlineAfter = this.replicateParams.deadlineOffset || null;
-				if (!deadlineAfter) {
-					return this.loc('TASKS_V2_REPLICATION_DEADLINE_NOT_SET');
-				}
-				deadlineAfter *= 1000;
-				if (this.isMinutes(deadlineAfter)) {
-					const minutes = deadlineAfter / (60 * 1000);
-					return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_DEADLINE_IN_MINUTES', minutes, {
-						'#TASK_DEADLINE#': minutes
-					});
-				}
-				if (this.isHours(deadlineAfter)) {
-					const hours = deadlineAfter / (60 * 60 * 1000);
-					return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_DEADLINE_IN_HOURS', hours, {
-						'#TASK_DEADLINE#': hours
-					});
-				}
-				if (this.isWeeks(deadlineAfter)) {
-					const weeks = deadlineAfter / (7 * 24 * 60 * 60 * 1000);
-					return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_DEADLINE_IN_WEEKS', weeks, {
-						'#TASK_DEADLINE#': weeks
-					});
-				}
-				const days = deadlineAfter / this.dayDuration;
-				return main_core.Loc.getMessagePlural('TASKS_V2_REPLICATION_DEADLINE_IN_DAYS', days, {
-					'#TASK_DEADLINE#': days
-				});
+				return formatDeadlineOffset(tasks_v2_lib_deadlineOffset.getEffectiveDeadlineOffset(this.replicateParams), this.dayDuration);
+			},
+			// The stored value is deadlineOffset (seconds); the popup works in milliseconds, so seed it from
+			// the effective offset to prefill it on reopen (a legacy zero without the type stays null → "no deadline").
+			deadlineOffsetMs() {
+				const deadlineOffset = tasks_v2_lib_deadlineOffset.getEffectiveDeadlineOffset(this.replicateParams);
+				return main_core.Type.isNumber(deadlineOffset) ? deadlineOffset * 1000 : null;
 			},
 			dayDuration() {
 				return this.task?.matchesWorkTime ? tasks_v2_lib_calendar.calendar.workdayDuration : 24 * 60 * 60 * 1000;
@@ -2153,54 +3117,81 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return new Date(today.getFullYear(), today.getMonth(), today.getDate());
 			}
 		},
+		watch: {
+			isDeadlinePopupShown() {
+				void this.$nextTick(this.syncAria);
+			}
+		},
+		mounted() {
+			this.syncAria();
+		},
 		methods: {
+			syncAria() {
+				const trigger = this.$refs.deadline?.$el;
+				const input = trigger?.querySelector('input');
+				if (!trigger || !input) {
+					return;
+				}
+				main_core.Dom.attr(trigger, 'role', 'button');
+				main_core.Dom.attr(trigger, 'aria-label', this.loc('TASKS_V2_REPLICATION_ROW_TASK_DEADLINE'));
+				main_core.Dom.attr(trigger, 'aria-haspopup', 'dialog');
+				main_core.Dom.attr(trigger, 'aria-expanded', String(this.isDeadlinePopupShown));
+				main_core.Dom.attr(trigger, 'tabindex', '0');
+				main_core.Dom.attr(input, 'tabindex', '-1');
+			},
+			handleKeydown(event) {
+				if (!['Enter', ' '].includes(event.key)) {
+					return;
+				}
+				event.preventDefault();
+				this.isDeadlinePopupShown = true;
+			},
 			update(deadlineOffset) {
-				this.$emit('update', {
-					deadlineOffset
-				});
+				this.$emit('update', tasks_v2_lib_deadlineOffset.withDeadlineOffset({}, deadlineOffset));
 			},
 			updateDeadlineAfter(deadlineTs) {
 				this.update(main_core.Type.isNumber(deadlineTs) ? deadlineTs / 1000 : deadlineTs);
-			},
-			isMinutes(durationTs) {
-				const hourTs = 60 * 60 * 1000;
-				return durationTs < hourTs || durationTs % hourTs !== 0;
-			},
-			isHours(durationTs) {
-				return durationTs < this.dayDuration || durationTs % this.dayDuration !== 0;
-			},
-			isWeeks(durationTs) {
-				const weekTs = 7 * 24 * 60 * 60 * 1000;
-				return durationTs % weekTs === 0;
 			}
 		},
 		template: `
-		<div class="tasks-field-replication-section">
-			<TextMd tag="div" className="tasks-field-replication-row tasks-field-replication-secondary">
-				<span>
-					{{ loc('TASKS_V2_REPLICATION_DEADLINE') }}
-				</span>
-				<HoverPill
-					textOnly
-					noOffset
-					:ariaLabel="loc('TASKS_V2_REPLICATION_DEADLINE')"
-					:ariaHaspopup="'dialog'"
-					:ariaExpanded="isDeadlinePopupShown"
-					data-testid="tasks-replication-deadline-btn"
+		<div class="tasks-field-replication-setting-row">
+			<div class="tasks-field-replication-setting-row-label">
+				<BIcon
+					class="tasks-field-replication-setting-row-icon"
+					:name="Outline.FLAG"
+					:size="20"
+					aria-hidden="true"
+				/>
+				<TextMd tag="span" className="tasks-field-replication-setting-row-label-text">
+					{{ loc('TASKS_V2_REPLICATION_ROW_TASK_DEADLINE') }}
+				</TextMd>
+			</div>
+			<div class="tasks-field-replication-setting-row-value">
+				<BInput
 					ref="deadline"
+					class="tasks-field-replication-value-select"
+					:modelValue="deadlineLabel"
+					:design="InputDesign.Naked"
+					:size="InputSize.Md"
+					readonly
+					clickable
+					dropdown
+					:active="isDeadlinePopupShown"
+					:ariaLabel="loc('TASKS_V2_REPLICATION_ROW_TASK_DEADLINE')"
+					data-testid="tasks-replication-deadline-btn"
 					@click="isDeadlinePopupShown = true"
-				>
-					<span class="tasks-field-replication-link">{{ deadlineLabel }}</span>
-				</HoverPill>
+					@keydown="handleKeydown"
+				/>
 				<DeadlineAfterPopup
 					v-if="isDeadlinePopupShown"
-					:deadlineAfter="replicateParams.deadlineAfter"
+					:initialDuration="deadlineOffsetMs"
+					hasRepeatRule
 					:taskId
 					:bindElement="$refs.deadline.$el"
 					@update:deadlineAfter="updateDeadlineAfter"
 					@close="isDeadlinePopupShown = false"
 				/>
-			</TextMd>
+			</div>
 		</div>
 	`
 	};
@@ -2209,99 +3200,79 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	const ReplicationWeekend = {
 		name: 'ReplicationWeekend',
 		components: {
-			RichLoc: ui_vue3_components_richLoc.RichLoc,
 			TextMd: ui_system_typography_vue.TextMd,
-			BMenu: ui_system_menu_vue.BMenu,
-			HoverPill: tasks_v2_component_elements_hoverPill.HoverPill
+			BIcon: ui_iconSet_api_vue.BIcon,
+			Switcher: ui_vue3_components_switcher.Switcher,
+			QuestionMark: tasks_v2_component_elements_questionMark.QuestionMark
 		},
 		inject: {
 			replicateParams: {}
 		},
 		emits: ['update'],
-		data() {
+		setup() {
 			return {
-				isMenuShown: false
+				Outline: ui_iconSet_api_vue.Outline
 			};
 		},
 		computed: {
-			workdayOnly: {
-				get() {
-					return this.replicateParams.workdayOnly;
-				},
-				set(value) {
-					this.update({
-						workdayOnly: value
-					});
-				}
+			isChecked() {
+				return this.replicateParams.workdayOnly === 'Y';
 			},
-			item() {
-				return this.weekendAttitudeItems.find(item => item.id === this.workdayOnly);
-			},
-			weekendAttitudeItems() {
-				const items = [{
-					id: 'N',
-					value: this.loc('TASKS_V2_REPLICATION_WEEKEND_CREATE')
-				}, {
-					id: 'Y',
-					value: this.loc('TASKS_V2_REPLICATION_WEEKEND_NOT_CREATE')
-				}];
-				return items.map(option => ({
-					id: option.id,
-					title: option.value,
-					isSelected: option.id === this.workdayOnly,
-					onClick: () => {
-						this.workdayOnly = option.id;
-					}
-				}));
-			},
-			options() {
+			switcherOptions() {
 				return {
-					id: 'weekend-attitude-replicant-popup',
-					bindElement: this.$refs.skipWeekends.$el,
-					items: this.weekendAttitudeItems,
-					offsetTop: 5,
-					targetContainer: document.body
+					size: ui_switcher.SwitcherSize.extraSmall,
+					useAirDesign: true
 				};
 			}
 		},
-		beforeMount() {
-			if (!this.replicateParams.workdayOnly) {
-				this.workdayOnly = 'N';
-			}
-		},
 		methods: {
-			update({
-				workdayOnly
-			}) {
+			update(checked) {
 				this.$emit('update', {
-					workdayOnly
+					workdayOnly: checked ? 'Y' : 'N',
+					matchesWorkTime: checked
 				});
+			},
+			handleKeydown(event) {
+				if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') {
+					return;
+				}
+				event.preventDefault();
+				this.update(!this.isChecked);
 			}
 		},
 		template: `
-		<TextMd tag="div" className="tasks-field-replication-section">
-			<RichLoc
-				class="tasks-field-replication-row tasks-field-replication-secondary"
-				:text="loc('TASKS_V2_REPLICATION_ON_WEEKEND_DO')"
-				placeholder="[do/]"
-			>
-				<template #do>
-					<HoverPill
-						textOnly
-						noOffset
-						:ariaLabel="loc('TASKS_V2_REPLICATION_WEEKEND_ARIA_LABEL')"
-						:ariaHaspopup="'menu'"
-						:ariaExpanded="isMenuShown"
-						data-testid="tasks-replication-weekend-btn"
-						ref="skipWeekends"
-						@click="isMenuShown = true"
-					>
-						<span class="tasks-field-replication-link">{{ item?.title || '' }}</span>
-					</HoverPill>
-					<BMenu v-if="isMenuShown" :options @close="isMenuShown = false"/>
-				</template>
-			</RichLoc>
-		</TextMd>
+		<div class="tasks-field-replication-setting-row">
+			<div class="tasks-field-replication-setting-row-label">
+				<BIcon
+					class="tasks-field-replication-setting-row-icon"
+					:name="Outline.CALENDAR"
+					:size="20"
+					aria-hidden="true"
+				/>
+				<TextMd tag="span" className="tasks-field-replication-setting-row-label-text">
+					{{ loc('TASKS_V2_REPLICATION_ROW_WORK_TIME') }}
+				</TextMd>
+				<QuestionMark :hintText="loc('TASKS_V2_REPLICATION_ROW_WORK_TIME_HINT')"/>
+			</div>
+			<div class="tasks-field-replication-setting-row-value">
+				<div
+					class="tasks-field-replication-work-time-control"
+					role="switch"
+					tabindex="0"
+					:aria-label="loc('TASKS_V2_REPLICATION_ROW_WORK_TIME')"
+					:aria-checked="String(isChecked)"
+					data-testid="tasks-replication-weekend-btn"
+					@click="update(!isChecked)"
+					@keydown="handleKeydown"
+				>
+					<Switcher
+						:isChecked="isChecked"
+						:options="switcherOptions"
+						aria-hidden="true"
+					/>
+				</div>
+			</div>
+		</div>
 	`
 	};
 
@@ -2320,9 +3291,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			replicateParams: {
 				type: Object,
 				required: true
+			},
+			isSaving: {
+				type: Boolean,
+				default: false
 			}
 		},
-		emits: ['cancel', 'save'],
+		emits: ['close', 'save'],
 		setup() {
 			return {
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
@@ -2340,6 +3315,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		methods: {
 			async save() {
+				if (this.isSaving) {
+					return;
+				}
 				if (this.wasEmpty) {
 					void tasks_v2_lib_fieldHighlighter.fieldHighlighter.setContainer(this.$root.$el).highlight(replicationMeta.id);
 				}
@@ -2349,17 +3327,22 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		template: `
 		<div class="tasks-field-replication-sheet-footer" data-testid="tasks-replication-sheet-footer">
 			<UiButton
+				:text="loc('TASKS_V2_REPLICATION_SAVE')"
+				:dataset="{ testid: 'tasks-replication-save-btn' }"
+				:size="ButtonSize.MEDIUM"
+				:color="ButtonColor.PRIMARY"
+				:loading="isSaving"
+				:disabled="isSaving"
+				@click="save"
+			/>
+			<UiButton
 				:text="loc('TASKS_V2_REPLICATION_CANCEL')"
+				:dataset="{ testid: 'tasks-replication-cancel-btn' }"
 				:size="ButtonSize.MEDIUM"
 				:color="ButtonColor.LIGHT"
 				:style="AirButtonStyle.PLAIN"
-				@click="$emit('cancel')"
-			/>
-			<UiButton
-				:text="loc('TASKS_V2_REPLICATION_SAVE')"
-				:size="ButtonSize.MEDIUM"
-				:color="ButtonColor.PRIMARY"
-				@click="save"
+				:disabled="isSaving"
+				@click="$emit('close')"
 			/>
 		</div>
 	`
@@ -2371,7 +3354,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		components: {
 			BIcon: ui_iconSet_api_vue.BIcon,
 			HeadlineMd: ui_system_typography_vue.HeadlineMd,
+			HeadlineXs: ui_system_typography_vue.HeadlineXs,
+			TextSm: ui_system_typography_vue.TextSm,
 			HoverPill: tasks_v2_component_elements_hoverPill.HoverPill,
+			ReplicationType,
+			ReplicationDeadlineType,
+			ReplicationAfterCompletion,
 			ReplicationSettings,
 			ReplicationStart,
 			ReplicationStartTime,
@@ -2379,15 +3367,25 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			ReplicationFinish,
 			ReplicationDeadline,
 			ReplicationWeekend,
-			ReplicationSheetFooter,
-			RichLoc: ui_vue3_components_richLoc.RichLoc,
-			TextMd: ui_system_typography_vue.TextMd
+			ReplicationSheetFooter
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			taskId: {},
 			isTemplate: {},
 			isEdit: {}
+		},
+		props: {
+			// ReplicationSheetSection.* the opener pointed at; empty means "no particular section"
+			highlightSection: {
+				type: String,
+				default: ''
+			}
 		},
 		provide() {
 			return {
@@ -2403,120 +3401,290 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		data() {
 			return {
 				replicateParams: tasks_v2_provider_service_taskService.ReplicateCreator.createEmptyReplicateParams(),
-				initialReplicateParams: {}
+				initialReplicateParams: {},
+				regularityType: this.task?.regularityType ?? tasks_v2_provider_service_taskService.ReplicateCreator.createDefaultRegularityType(),
+				initialRegularityType: tasks_v2_provider_service_taskService.ReplicateCreator.createDefaultRegularityType(),
+				matchesWorkTime: Boolean(this.task?.matchesWorkTime),
+				initialMatchesWorkTime: Boolean(this.task?.matchesWorkTime),
+				sessionParamsByType: {},
+				deadlineError: '',
+				isDeadlineTouched: false,
+				isSaving: false
 			};
 		},
 		computed: {
-			isDailyPeriod() {
-				return this.replicateParams.period === tasks_v2_const.ReplicationPeriod.Daily;
+			isTypeSelectorEnabled() {
+				return Boolean(tasks_v2_core.Core.getParams().features?.isRegularTaskTypesEnabled);
+			},
+			linkedTemplate() {
+				return this.task?.forkedByTemplate ?? this.task?.replicateTemplate;
+			},
+			canEditType() {
+				if (!this.isEdit) {
+					return true;
+				}
+				if (this.isTemplate) {
+					return true;
+				}
+
+				// Adding regularity to a task with no linked template yet means defining a brand-new
+				// rule (save() -> replicationService.add), so the type is free to choose — consistent
+				// with the rest of the sheet, whose fields are editable in this state. Once a linked
+				// template exists, editability follows the template rights (AC-T-00D); the server
+				// enforces Task.Replication.add access either way.
+				if (!this.linkedTemplate) {
+					return true;
+				}
+				return Boolean(this.linkedTemplate?.rights?.edit);
+			},
+			type: {
+				get() {
+					return this.isTypeSelectorEnabled ? this.regularityType : tasks_v2_const.RegularityType.Schedule;
+				},
+				set(type) {
+					this.changeRegularityType(type);
+				}
+			},
+			isSchedule() {
+				return this.type === tasks_v2_const.RegularityType.Schedule;
+			},
+			isDeadline() {
+				return this.type === tasks_v2_const.RegularityType.Deadline;
+			},
+			isAfterCompletion() {
+				return this.type === tasks_v2_const.RegularityType.AfterCompletion;
+			},
+			// ERR-T-001 (AC-T-004): a deadline rhythm must be configured; the only
+			// reachable "unset" state is a weekly rhythm with no weekdays selected.
+			isDeadlineRitmValid() {
+				if (this.replicateParams.period === tasks_v2_const.ReplicationPeriod.Weekly) {
+					const weekDays = this.replicateParams.weekDays;
+					return Array.isArray(weekDays) && weekDays.length > 0;
+				}
+				return true;
 			},
 			hasChanges() {
-				return JSON.stringify(this.replicateParams) !== JSON.stringify(this.initialReplicateParams);
+				return JSON.stringify(this.replicateParams) !== JSON.stringify(this.initialReplicateParams) || this.regularityType !== this.initialRegularityType || this.matchesWorkTime !== this.initialMatchesWorkTime;
 			}
 		},
 		created() {
 			this.initReplicateParams();
+
+			// The single "working days" toggle reads its state from workdayOnly, so seed it
+			// from the task's initial matchesWorkTime — otherwise unchecking wouldn't stick for
+			// tasks/templates that already had matchesWorkTime on. mounted() captures the initial
+			// snapshot after this, so the normalization doesn't create a false dirty state.
+			const workdayOnly = this.matchesWorkTime || this.replicateParams.workdayOnly === 'Y' ? 'Y' : 'N';
+			this.replicateParams = {
+				...this.replicateParams,
+				workdayOnly
+			};
 		},
 		mounted() {
 			this.initialReplicateParams = tasks_v2_lib_reactiveUtils.deepToRaw(this.replicateParams);
-
-			// main.popup closes the sheet from a capture-phase keyup listener on the document
-			// and offers no veto, so the discard confirm has to claim Esc earlier: capture at
-			// the window always runs before capture at the document, whatever the bind order.
-			main_core.Event.bind(window, 'keyup', this.handleWindowKeyUp, true);
-		},
-		beforeUnmount() {
-			main_core.Event.unbind(window, 'keyup', this.handleWindowKeyUp, true);
+			this.initialRegularityType = this.regularityType;
+			this.initialMatchesWorkTime = this.matchesWorkTime;
+			void this.$nextTick(() => this.highlightRequestedSection());
 		},
 		methods: {
+			// The opener (a grid column, a row action) names the setting it is about: bring that card
+			// into view and highlight it, so the sheet does not drop the user at its top every time.
+			highlightRequestedSection() {
+				if (!this.highlightSection) {
+					return;
+				}
+				const section = this.$el?.querySelector?.(`[data-replication-section="${CSS.escape(this.highlightSection)}"]`);
+				if (!section) {
+					return;
+				}
+				this.scrollSectionToTop(section);
+				void tasks_v2_lib_highlighter.highlighter.highlight(section);
+			},
+			/**
+			 * Brings the card to the top of the sheet's own scroll area.
+			 *
+			 * Not `scrollIntoView()`: it walks every scrollable ancestor, and the sheet is rendered
+			 * inside the card's scroll container ({@see createSheetBindProps}) - so it scrolled the card
+			 * under the sheet too, which reads as the whole card jumping. Offsetting the body's own
+			 * `scrollTop` keeps the movement inside the sheet.
+			 */
+			scrollSectionToTop(section) {
+				const body = this.$el?.querySelector?.('.tasks-field-replication-sheet-body');
+				if (!body) {
+					return;
+				}
+				body.scrollTo({
+					top: body.scrollTop + section.getBoundingClientRect().top - body.getBoundingClientRect().top,
+					behavior: 'smooth'
+				});
+			},
 			initReplicateParams() {
-				if (!main_core.Type.isObject(this.task?.replicateParams || null)) {
+				this.isDeadlineTouched = false;
+				if (main_core.Type.isObject(this.task?.replicateParams || null)) {
+					this.replicateParams = {
+						...this.replicateParams,
+						...this.task.replicateParams,
+						weekDays: [...(this.task.replicateParams.weekDays || [])]
+					};
+				}
+				this.seedTemplateDeadlineOffset();
+			},
+			// For a template the sheet's per-task deadline offset (seconds) and the template's
+			// own deadlineAfter (ms) are the same value — the backend keeps DEADLINE_OFFSET and
+			// DEADLINE_AFTER in sync. Seed the offset from the freshest deadlineAfter so the sheet
+			// never shows a stale value and never overwrites the field on save. The deadline rhythm
+			// type keeps its own null offset (the deadline comes from the schedule).
+			//
+			// Only a positive deadlineAfter is worth seeding: an empty DEADLINE_AFTER column reads
+			// back as zero, so seeding it would turn "no deadline" into "on the creation day". The
+			// repeat rule keeps those two apart, and the deadline field writes both values at once,
+			// so its own offset is already the freshest value in that case.
+			seedTemplateDeadlineOffset() {
+				if (!this.isTemplate || this.isDeadline) {
+					return;
+				}
+				const deadlineAfter = this.task?.deadlineAfter;
+				if (!main_core.Type.isNumber(deadlineAfter) || deadlineAfter <= 0) {
 					return;
 				}
 				this.replicateParams = {
 					...this.replicateParams,
-					...this.task.replicateParams,
-					weekDays: [...(this.task.replicateParams.weekDays || [])]
+					deadlineOffset: deadlineAfter / 1000
 				};
 			},
 			updateReplicateParams(params = {}) {
+				this.deadlineError = '';
 				this.replicateParams = {
 					...this.replicateParams,
 					...params
 				};
 			},
-			updateReplication() {
+			// Only an explicit choice in the deadline control may clear the linked template's deadline:
+			// the task loads the rule params alone, so a legacy template keeps its deadline in
+			// DEADLINE_AFTER only, and the sheet cannot tell that state from "no deadline".
+			updateDeadline(params = {}) {
+				this.isDeadlineTouched = true;
+				this.updateReplicateParams(params);
+			},
+			// The single "working days" toggle keeps the replication workdayOnly and the
+			// template-wide matchesWorkTime in sync — both are persisted on save.
+			updateWorkTime({
+				workdayOnly,
+				matchesWorkTime
+			}) {
+				this.matchesWorkTime = matchesWorkTime;
+				this.updateReplicateParams({
+					workdayOnly
+				});
+			},
+			typeSpecificKeys(type) {
+				switch (type) {
+					case tasks_v2_const.RegularityType.Deadline:
+						return ['createOffset'];
+					case tasks_v2_const.RegularityType.AfterCompletion:
+						return ['completionDelay'];
+					default:
+						return [];
+				}
+			},
+			pickTypeParams(type) {
+				const params = {};
+				this.typeSpecificKeys(type).forEach(key => {
+					params[key] = this.replicateParams[key];
+				});
+				return params;
+			},
+			clearTypeParams(type) {
+				const params = {};
+				this.typeSpecificKeys(type).forEach(key => {
+					params[key] = null;
+				});
+				return params;
+			},
+			getDefaultTypeParams(type) {
+				switch (type) {
+					case tasks_v2_const.RegularityType.Deadline:
+						return tasks_v2_provider_service_taskService.ReplicateCreator.createDefaultReplicationParamsDeadline();
+					case tasks_v2_const.RegularityType.AfterCompletion:
+						return tasks_v2_provider_service_taskService.ReplicateCreator.createDefaultReplicationParamsAfterCompletion();
+					default:
+						return {};
+				}
+			},
+			changeRegularityType(type) {
+				const prevType = this.regularityType;
+				if (prevType === type) {
+					return;
+				}
+
+				// keep this session's edits for the type we are leaving (AC-T-00B)
+				this.sessionParamsByType[prevType] = this.pickTypeParams(prevType);
+
+				// common params (start date, finish condition, creation time, weekends)
+				// are intentionally preserved across type switches (AC-T-015)
+				const restored = this.sessionParamsByType[type];
+				this.regularityType = type;
+				this.deadlineError = '';
+				this.updateReplicateParams({
+					...this.clearTypeParams(prevType),
+					...(restored ?? this.getDefaultTypeParams(type))
+				});
+			},
+			getSaveState() {
+				return {
+					replicateParams: tasks_v2_lib_reactiveUtils.deepToRaw(this.replicateParams),
+					regularityType: this.regularityType,
+					type: this.type,
+					matchesWorkTime: this.matchesWorkTime
+				};
+			},
+			getSaveStateSignature(state) {
+				return JSON.stringify(state);
+			},
+			applySavedState(state) {
+				this.initialReplicateParams = tasks_v2_lib_reactiveUtils.deepToRaw(state.replicateParams);
+				this.initialRegularityType = state.regularityType;
+				this.initialMatchesWorkTime = state.matchesWorkTime;
+			},
+			async updateReplication(state = this.getSaveState()) {
 				const payload = {
 					replicate: true,
-					replicateParams: this.replicateParams
+					replicateParams: state.replicateParams,
+					regularityType: state.type,
+					matchesWorkTime: state.matchesWorkTime
 				};
-				this.$emit('close');
+				if ((this.isTemplate || this.isEdit && this.linkedTemplate && this.isDeadlineTouched) && state.type !== tasks_v2_const.RegularityType.Deadline) {
+					const deadlineOffset = tasks_v2_lib_deadlineOffset.getEffectiveDeadlineOffset(state.replicateParams);
+					payload.deadlineAfter = main_core.Type.isNumber(deadlineOffset) ? deadlineOffset * 1000 : null;
+				}
 				if (!this.isEdit) {
-					const deadlineOffset = this.replicateParams.deadlineOffset;
+					const deadlineOffset = state.replicateParams.deadlineOffset;
 					if (deadlineOffset) {
 						const deadlineOffsetTs = deadlineOffset * 1000;
 						const now = Date.now();
-						payload.deadlineTs = this.task.matchesWorkTime ? tasks_v2_lib_calendar.calendar.calculateEndTs(now, now, deadlineOffsetTs) : now + deadlineOffsetTs;
+						payload.deadlineTs = state.matchesWorkTime ? tasks_v2_lib_calendar.calendar.calculateEndTs(now, now, deadlineOffsetTs) : now + deadlineOffsetTs;
 					}
 					tasks_v2_provider_service_taskService.taskService.updateStoreTask(this.taskId, payload);
-					return;
+					return true;
 				}
-				void tasks_v2_provider_service_replicationService.replicationService.update(this.task, payload);
+				return tasks_v2_provider_service_replicationService.replicationService.update(this.task, payload);
 			},
-			showHelpDesk() {
-				top.BX.Helper.show('redirect=detail&code=26946040');
-			},
-			handleWindowKeyUp(event) {
-				if (event.key !== 'Escape' || !this.hasChanges || !this.isTopPopupLayer()) {
-					return;
-				}
-				event.stopImmediatePropagation();
-				this.showDiscardConfirmDialog();
-			},
-			isTopPopupLayer() {
-				const shownPopups = main_popup.PopupManager.getPopups().filter(popup => popup.isShown());
-				const ownPopup = shownPopups.find(popup => popup.getPopupContainer()?.contains(this.$el));
-				const ownZIndex = ownPopup ? ownPopup.getZindex() : 0;
-				return shownPopups.every(popup => popup.getZindex() <= ownZIndex);
-			},
-			handleCancel() {
-				if (!this.hasChanges) {
-					this.$emit('close');
-					return;
-				}
-				this.showDiscardConfirmDialog();
-			},
-			showDiscardConfirmDialog() {
+			// The dialog is shown only when leaving via the close icon, so its Cancel closes the sheet:
+			// the user is leaving anyway, the changes are simply dropped.
+			showConfirmDialog(message, onConfirm) {
 				ui_dialogs_messagebox.MessageBox.show({
-					title: this.loc('TASKS_V2_REPLICATION_DISCARD_CHANGES_TITLE'),
-					message: this.loc('TASKS_V2_REPLICATION_DISCARD_CHANGES_MESSAGE'),
+					title: this.loc('TASKS_V2_REPLICATION_SAVE_CHANGES_TITLE'),
+					message,
 					useAirDesign: true,
-					buttons: ui_dialogs_messagebox.MessageBoxButtons.YES_NO,
-					yesCaption: this.loc('TASKS_V2_REPLICATION_DISCARD_CHANGES_DISCARD'),
-					noCaption: this.loc('TASKS_V2_REPLICATION_DISCARD_CHANGES_CANCEL'),
 					popupOptions: {
 						closeByEsc: true
 					},
-					onYes: box => {
-						box.close();
-						this.$emit('close');
-					},
-					onNo: box => {
-						box.close();
-					}
-				});
-			},
-			showSaveConfirmDialog() {
-				ui_dialogs_messagebox.MessageBox.show({
-					title: this.loc('TASKS_V2_REPLICATION_SAVE_CHANGES_TITLE'),
-					message: this.loc('TASKS_V2_REPLICATION_SAVE_CHANGES_MESSAGE'),
-					useAirDesign: true,
 					buttons: ui_dialogs_messagebox.MessageBoxButtons.YES_NO,
 					yesCaption: this.loc('TASKS_V2_REPLICATION_SAVE_CHANGES_SAVE'),
 					noCaption: this.loc('TASKS_V2_REPLICATION_SAVE_CHANGES_CANCEL'),
 					onYes: box => {
 						box.close();
-						this.updateReplication();
+						onConfirm();
 					},
 					onNo: box => {
 						box.close();
@@ -2524,71 +3692,167 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					}
 				});
 			},
-			async save() {
-				if (!this.isEdit) {
-					this.updateReplication();
+			async addReplication(state = this.getSaveState()) {
+				if (!this.isEdit || this.isTemplate) {
+					return this.updateReplication(state);
+				}
+				return tasks_v2_provider_service_replicationService.replicationService.add(this.taskId, {
+					...this.task,
+					replicate: true,
+					replicateParams: state.replicateParams,
+					regularityType: state.type,
+					matchesWorkTime: state.matchesWorkTime
+				});
+			},
+			validateBeforeSave() {
+				if (this.isDeadline && !this.isDeadlineRitmValid) {
+					this.deadlineError = this.loc('TASKS_V2_REPLICATION_ERROR_SCHEDULE_REQUIRED');
+					return false;
+				}
+				this.deadlineError = '';
+				return true;
+			},
+			async performSave() {
+				if (this.isSaving) {
+					return false;
+				}
+				this.isSaving = true;
+				const state = this.getSaveState();
+				const stateSignature = this.getSaveStateSignature(state);
+				try {
+					const hasExistingReplication = this.isEdit && Boolean(this.task?.replicateParams);
+					const saved = hasExistingReplication ? await this.updateReplication(state) : await this.addReplication(state);
+
+					// Editing an existing schedule is not the act of making the task recurring.
+					if (!hasExistingReplication) {
+						this.sendAnalytics(saved);
+					}
+					if (!saved) {
+						return false;
+					}
+					const hasNewChanges = stateSignature !== this.getSaveStateSignature(this.getSaveState());
+					this.applySavedState(state);
+					if (!hasNewChanges) {
+						this.$emit('close');
+					}
+					return true;
+				} finally {
+					this.isSaving = false;
+				}
+			},
+			sendAnalytics(isSuccess) {
+				const group = this.$store.getters[`${tasks_v2_const.Model.Groups}/getById`](this.task?.groupId);
+				tasks_v2_lib_analytics.analytics.sendRecurringSet(this.analytics, {
+					cardType: this.cardType,
+					embedded: this.embedded,
+					isSuccess,
+					taskId: this.taskId,
+					viewersCount: this.task?.auditorsIds?.length ?? 0,
+					coexecutorsCount: this.task?.accomplicesIds?.length ?? 0,
+					collabId: group?.type === tasks_v2_const.GroupType.Collab ? group.id : null
+				});
+			},
+			// Explicit footer Save is a direct action: no confirmation dialog. The "save changes?" question
+			// stays only on leaving via the close icon ({@see saveWithConfirm}).
+			save() {
+				if (this.isSaving) {
 					return;
 				}
-				const hasExistingReplication = Boolean(this.task?.replicateParams);
-				if (!hasExistingReplication) {
-					if (this.isTemplate) {
-						this.updateReplication();
-						return;
-					}
+				if (!this.validateBeforeSave()) {
+					return;
+				}
+				if (this.isEdit && Boolean(this.task?.replicateParams) && !this.hasChanges) {
 					this.$emit('close');
-					await tasks_v2_provider_service_replicationService.replicationService.add(this.taskId, {
-						...this.task,
-						replicate: true,
-						replicateParams: this.replicateParams
-					});
+					return;
+				}
+				void this.performSave();
+			},
+			saveWithConfirm() {
+				if (this.isSaving) {
 					return;
 				}
 				if (!this.hasChanges) {
 					this.$emit('close');
 					return;
 				}
-				this.showSaveConfirmDialog();
+				if (!this.validateBeforeSave()) {
+					return;
+				}
+				const hasExistingReplication = this.isEdit && Boolean(this.task?.replicateParams);
+				const message = hasExistingReplication ? this.loc('TASKS_V2_REPLICATION_SAVE_CHANGES_MESSAGE') : this.loc('TASKS_V2_REPLICATION_ADD_CHANGES_MESSAGE');
+				this.showConfirmDialog(message, () => this.performSave());
 			}
 		},
 		template: `
-		<div class="tasks-field-replication-sheet" data-testid="tasks-replication-sheet">
+		<div
+			class="tasks-field-replication-sheet"
+			:aria-busy="isSaving"
+			data-testid="tasks-replication-sheet"
+		>
 			<div class="tasks-field-replication-sheet-header">
-				<HeadlineMd>{{ loc('TASKS_V2_REPLICATION_TITLE_SHEET') }}</HeadlineMd>
+				<div class="tasks-field-replication-sheet-header-text">
+					<HeadlineMd tag="h2">{{ loc('TASKS_V2_REPLICATION_TITLE_SHEET') }}</HeadlineMd>
+					<TextSm tag="div" className="tasks-field-replication-sheet-subtitle">
+						{{ loc('TASKS_V2_REPLICATION_SHEET_SUBTITLE') }}
+					</TextSm>
+				</div>
 				<button
 					type="button"
 					class="tasks-field-replication-sheet-close"
-					:aria-label="loc('TASKS_V2_REPLICATION_SHEET_CLOSE_ARIA_LABEL')"
+					:aria-label="loc('TASKS_V2_REPLICATION_CLOSE')"
+					:disabled="isSaving"
 					data-testid="tasks-replication-sheet-close-btn"
-					@click="save"
+					@click="saveWithConfirm"
 				>
 					<BIcon :name="Outline.CROSS_L" hoverable aria-hidden="true"/>
 				</button>
 			</div>
 			<div class="tasks-field-replication-sheet-body">
-				<div v-if="!isTemplate && !task.replicateParams" class="tasks-field-replication-sheet-description">
-					<span class="tasks-field-replication-sheet-description-text">
-						<RichLoc :text="loc('TASKS_V2_REPLICATION_SHEET_DESCRIPTION')" placeholder="[helpdesk]">
-							<template #helpdesk="{ text }">
-								<button
-									type="button"
-									class="tasks-field-replication-helpdesk"
-									data-testid="tasks-replication-helpdesk-btn"
-									@click="showHelpDesk"
-								>{{ text }}</button>
-							</template>
-						</RichLoc>
-					</span>
-				</div>
-				<ReplicationSettings @update="updateReplicateParams"/>
-				<ReplicationStart @update="updateReplicateParams"/>
-				<ReplicationFinish @update="updateReplicateParams"/>
-				<div class="tasks-field-replication-settings">
-					<ReplicationStartTime @update="updateReplicateParams"/>
-					<ReplicationDeadline v-if="!isTemplate" @update="updateReplicateParams"/>
-					<ReplicationWeekend v-if="isDailyPeriod" @update="updateReplicateParams"/>
-				</div>
+				<section v-if="isTypeSelectorEnabled" class="tasks-field-replication-card">
+					<HeadlineXs tag="h3" className="tasks-field-replication-card-title">
+						{{ loc('TASKS_V2_REPLICATION_SECTION_HOW') }}
+					</HeadlineXs>
+					<ReplicationType v-model="type" :disabled="!canEditType"/>
+				</section>
+
+				<section v-if="isSchedule" class="tasks-field-replication-card" data-replication-section="cadence">
+					<HeadlineXs tag="h3" className="tasks-field-replication-card-title">
+						{{ loc('TASKS_V2_REPLICATION_SECTION_REPEAT') }}
+					</HeadlineXs>
+					<ReplicationSettings @update="updateReplicateParams"/>
+				</section>
+				<section v-else-if="isDeadline" class="tasks-field-replication-card" data-replication-section="cadence">
+					<HeadlineXs tag="h3" className="tasks-field-replication-card-title">
+						{{ loc('TASKS_V2_REPLICATION_SECTION_DEADLINE') }}
+					</HeadlineXs>
+					<ReplicationDeadlineType :error="deadlineError" @update="updateReplicateParams"/>
+				</section>
+				<section v-else-if="isAfterCompletion" class="tasks-field-replication-card" data-replication-section="cadence">
+					<HeadlineXs tag="h3" className="tasks-field-replication-card-title">
+						{{ loc('TASKS_V2_REPLICATION_SECTION_CREATE') }}
+					</HeadlineXs>
+					<ReplicationAfterCompletion @update="updateReplicateParams"/>
+				</section>
+
+				<section class="tasks-field-replication-card" data-replication-section="common">
+					<HeadlineXs tag="h3" className="tasks-field-replication-card-title">
+						{{ loc('TASKS_V2_REPLICATION_SECTION_COMMON') }}
+					</HeadlineXs>
+					<div class="tasks-field-replication-rows">
+						<ReplicationStart @update="updateReplicateParams"/>
+						<ReplicationStartTime @update="updateReplicateParams"/>
+						<ReplicationDeadline v-if="!isDeadline" @update="updateDeadline"/>
+						<ReplicationFinish @update="updateReplicateParams"/>
+						<ReplicationWeekend @update="updateWorkTime"/>
+					</div>
+				</section>
 			</div>
-			<ReplicationSheetFooter :replicateParams @cancel="handleCancel" @save="save"/>
+			<ReplicationSheetFooter
+				:replicateParams
+				:isSaving
+				@close="$emit('close')"
+				@save="save"
+			/>
 		</div>
 	`
 	};
@@ -2608,6 +3872,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			sheetBindProps: {
 				type: Object,
 				required: true
+			},
+			highlightSection: {
+				type: String,
+				default: ''
 			}
 		},
 		emits: ['close'],
@@ -2623,7 +3891,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			customClass="tasks-bottom-sheet-replicate-content"
 			@close="$emit('close')"
 		>
-			<ReplicationSheetContent @close="$emit('close')"/>
+			<ReplicationSheetContent :highlightSection @close="$emit('close')"/>
 		</BottomSheet>
 	`
 	};
@@ -2653,6 +3921,84 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			>
 				<BIcon :name="Outline.CROSS_L" hoverable aria-hidden="true"/>
 			</button>
+		</div>
+	`
+	};
+
+	/**
+	 * History bottom-sheet content of the replication field: mounts the agenda in drawer variant
+	 * instead of the server-side history grid.
+	 */
+	// @vue/component
+	const ReplicationHistorySheetContent = {
+		name: 'ReplicationHistorySheetContent',
+		components: {
+			ReplicationAgenda: tasks_v2_component_replicationAgenda.ReplicationAgenda
+		},
+		inject: {
+			task: {
+				default: null
+			},
+			taskId: {}
+		},
+		props: {
+			// The period the sheet was opened with (a click on a period cell in the section).
+			// From then on the range belongs to the sheet - the user drives it with the agenda controls.
+			initialRange: {
+				/** @type {{ from: ?number, to: ?number }} */
+				type: Object,
+				default: null
+			}
+		},
+		emits: ['close'],
+		setup() {
+			return {
+				AgendaScope: tasks_v2_component_replicationAgenda.AgendaScope,
+				AgendaVariant: tasks_v2_component_replicationAgenda.AgendaVariant,
+				AgendaGrouping: tasks_v2_component_replicationAgenda.AgendaGrouping
+			};
+		},
+		data() {
+			return {
+				range: {
+					from: this.initialRange?.from ?? null,
+					to: this.initialRange?.to ?? null
+				},
+				statusFilter: 'all'
+			};
+		},
+		computed: {
+			templateId() {
+				return tasks_v2_lib_idUtils.idUtils.unbox(this.taskId) ?? this.task?.replicateTemplate?.id ?? this.task?.forkedByTemplate?.id;
+			},
+			// viewer timezone offset: unix + tzOffset = local time (sec).
+			// Profile timezone, not the browser one: the agenda applies tzOffset to server timestamps, and a
+			// browser in another timezone would show times that disagree with the card.
+			tzOffset() {
+				return Math.round(tasks_v2_lib_timezone.timezone.getTimezoneOffset(Date.now()) / 1000);
+			}
+		},
+		methods: {
+			handleOpenTask(taskId) {
+				BX.Tasks?.V2?.Application?.TaskCard?.showFullCard({
+					taskId
+				});
+			}
+		},
+		template: `
+		<div class="tasks-field-replication-sheet__history-agenda-container">
+			<ReplicationAgenda
+				v-model:range="range"
+				v-model:statusFilter="statusFilter"
+				:scope="AgendaScope.Template"
+				:templateId="templateId"
+				:variant="AgendaVariant.Drawer"
+				:grouping="AgendaGrouping.Week"
+				:tzOffset="tzOffset"
+				showClose
+				@open-task="handleOpenTask"
+				@close="$emit('close')"
+			/>
 		</div>
 	`
 	};
@@ -2893,8 +4239,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 
 	const gridId = 'tasks-template-history-grid';
 
+	/**
+	 * Server-side template history grid (Template.History.*), used as a fallback while the regular
+	 * tasks section is off and its agenda controllers are unavailable.
+	 */
 	// @vue/component
-	const ReplicationHistorySheetContent = {
+	const ReplicationHistoryGridContent = {
+		name: 'ReplicationHistoryGridContent',
 		components: {
 			TimeFields,
 			MessageFields,
@@ -2961,15 +4312,28 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		components: {
 			BottomSheet: tasks_v2_component_elements_bottomSheet.BottomSheet,
 			ReplicationSheetHeader,
-			ReplicationHistorySheetContent
+			ReplicationHistorySheetContent,
+			ReplicationHistoryGridContent
 		},
 		props: {
 			sheetBindProps: {
 				type: Object,
 				required: true
+			},
+			initialRange: {
+				/** @type {{ from: ?number, to: ?number }} */
+				type: Object,
+				default: null
 			}
 		},
 		emits: ['close', 'update'],
+		computed: {
+			// Agenda lives on the section controllers: with the section off they answer with an error,
+			// so the sheet falls back to the server-side history grid it showed before the section.
+			isAgendaAvailable() {
+				return Boolean(tasks_v2_core.Core.getParams().features?.isRegularTasksSectionEnabled);
+			}
+		},
 		methods: {
 			update(params) {
 				this.$emit('update', params);
@@ -2977,16 +4341,26 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		template: `
 		<BottomSheet
+			v-if="isAgendaAvailable"
+			:sheetBindProps
+			:ariaLabel="loc('TASKS_V2_REPLICATION_HISTORY_SHEET')"
+			:padding="0"
+			:popupPadding="0"
+			@close="$emit('close')"
+		>
+			<div class="tasks-field-replication-sheet">
+				<ReplicationHistorySheetContent :initialRange @close="$emit('close')"/>
+			</div>
+		</BottomSheet>
+		<BottomSheet
+			v-else
 			:sheetBindProps
 			:ariaLabel="loc('TASKS_V2_REPLICATION_HISTORY_SHEET')"
 			@close="$emit('close')"
 		>
 			<div class="tasks-field-replication-sheet">
-				<ReplicationSheetHeader
-					:head="loc('TASKS_V2_REPLICATION_HISTORY_SHEET')"
-					@close="$emit('close')"
-				/>
-				<ReplicationHistorySheetContent/>
+				<ReplicationSheetHeader @close="$emit('close')"/>
+				<ReplicationHistoryGridContent/>
 			</div>
 		</BottomSheet>
 	`
@@ -3020,6 +4394,15 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				type: Boolean,
 				required: true
 			},
+			highlightSection: {
+				type: String,
+				default: ''
+			},
+			agendaRange: {
+				/** @type {{ from: ?number, to: ?number }} */
+				type: Object,
+				default: null
+			},
 			sheetBindProps: {
 				type: Object,
 				required: true
@@ -3034,15 +4417,20 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		data() {
 			return {
-				logCount: null,
+				historyCount: null,
 				isLoading: true,
 				isHovered: false
 			};
 		},
 		computed: {
+			// Agenda lives on the section controllers: with the section off they answer with an error,
+			// so the counter falls back to the template history log it counted before the section.
+			isAgendaAvailable() {
+				return Boolean(tasks_v2_core.Core.getParams().features?.isRegularTasksSectionEnabled);
+			},
 			historyTitle() {
 				return this.loc('TASKS_V2_REPLICATION_HISTORY', {
-					'#COUNT#': this.logCount
+					'#COUNT#': this.historyCount
 				});
 			},
 			readonly() {
@@ -3064,7 +4452,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.isTemplate && (this.task.isForNewUser || tasks_v2_lib_idUtils.idUtils.isTemplate(this.task.parentId));
 			},
 			canOpenSheet() {
-				return !this.isEdit || this.isTemplate || this.linkedTemplate?.rights?.edit;
+				return !this.task.replicateTemplateDeleted && (!this.isEdit || this.isTemplate || this.linkedTemplate?.rights?.edit);
 			},
 			fields() {
 				return [{
@@ -3077,32 +4465,57 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		created() {
-			void this.getLogCount();
-			main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.UpdateReplicateParams, this.getLogCount);
+			void this.getHistoryCount();
+			main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.UpdateReplicateParams, this.getHistoryCount);
 			if (!this.isTemplate && this.linkedTemplateId) {
 				main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.UpdateReplicateParams, this.handleUpdateReplicateParams);
 			}
 		},
 		unmounted() {
-			main_core_events.EventEmitter.unsubscribe(tasks_v2_const.EventName.UpdateReplicateParams, this.getLogCount);
+			main_core_events.EventEmitter.unsubscribe(tasks_v2_const.EventName.UpdateReplicateParams, this.getHistoryCount);
 			if (!this.isTemplate && this.linkedTemplateId) {
 				main_core_events.EventEmitter.unsubscribe(tasks_v2_const.EventName.UpdateReplicateParams, this.handleUpdateReplicateParams);
 			}
 		},
 		methods: {
-			async getLogCount() {
-				if (!this.isEdit || !this.isTemplate) {
+			async getHistoryCount() {
+				if (!this.isEdit || !this.isTemplate || this.disabled && this.task.replicate !== true) {
+					this.historyCount = 0;
+					this.isLoading = false;
 					return;
 				}
 				this.isLoading = true;
+				try {
+					this.historyCount = await this.fetchHistoryCount();
+				} catch (error) {
+					// a rejected count must not leave the field stuck in its loading state
+					console.error(error);
+					this.historyCount = 0;
+				} finally {
+					this.isLoading = false;
+				}
+			},
+			async fetchHistoryCount() {
 				const templateId = tasks_v2_lib_idUtils.idUtils.unbox(this.taskId);
+				if (!this.isAgendaAvailable) {
+					const {
+						count
+					} = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TemplateHistoryGetCount, {
+						templateId
+					});
+					return count ?? 0;
+				}
 				const {
-					count
-				} = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TemplateHistoryGetCount, {
-					templateId
+					counts
+				} = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.ReplicationAgendaTail, {
+					templateId,
+					statusFilter: tasks_v2_component_replicationAgenda.AgendaEffStatus.All,
+					from: null,
+					to: null,
+					limit: 1,
+					tzOffset: Math.round(tasks_v2_lib_timezone.timezone.getTimezoneOffset(Date.now()) / 1000)
 				});
-				this.logCount = count ?? 0;
-				this.isLoading = false;
+				return counts?.total ?? 0;
 			},
 			handleUpdateReplicateParams(event) {
 				const {
@@ -3161,11 +4574,17 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				<FieldList :fields/>
 			</div>
 			<template v-if="isEdit && isTemplate && task.replicateParams">
-				<div v-if="isLoading" class="tasks-field-replication-history">
+				<div
+					v-if="isLoading"
+					class="tasks-field-replication-history"
+					role="status"
+					aria-live="polite"
+					:aria-label="loc('TASKS_V2_REPLICATION_HISTORY_LOADING')"
+				>
 					<BLine :width="120"/>
 				</div>
 				<button
-					v-else-if="logCount > 0"
+					v-else-if="historyCount > 0"
 					type="button"
 					class="tasks-field-replication-history"
 					aria-haspopup="dialog"
@@ -3178,8 +4597,18 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				</button>
 			</template>
 		</div>
-		<ReplicationSheet v-if="isSheetShown" :sheetBindProps @close="setSheetShown(false)"/>
-		<ReplicationHistorySheets v-if="isHistorySheetShown" :sheetBindProps @close="setHistorySheetShown(false)"/>
+		<ReplicationSheet
+			v-if="isSheetShown"
+			:sheetBindProps
+			:highlightSection
+			@close="setSheetShown(false)"
+		/>
+		<ReplicationHistorySheets
+			v-if="isHistorySheetShown"
+			:sheetBindProps
+			:initialRange="agendaRange"
+			@close="setHistorySheetShown(false)"
+		/>
 	`
 	};
 
@@ -3202,6 +4631,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			isSheetShown: {
 				type: Boolean,
 				required: true
+			},
+			highlightSection: {
+				type: String,
+				default: ''
 			},
 			sheetBindProps: {
 				type: Object,
@@ -3262,6 +4695,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		mounted() {
 			this.syncAria();
+			this.showRegularTaskTypesAha();
 		},
 		methods: {
 			syncAria() {
@@ -3273,6 +4707,27 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				main_core.Dom.attr(el, 'aria-haspopup', this.opensSheet ? 'dialog' : null);
 				main_core.Dom.attr(el, 'aria-expanded', this.opensSheet ? String(this.isSheetShown) : null);
 				main_core.Dom.attr(el, 'aria-disabled', this.disabled ? 'true' : null);
+			},
+			showRegularTaskTypesAha() {
+				if (this.disabled || !tasks_v2_lib_ahaMoments.ahaMoments.shouldShow(tasks_v2_const.Option.AhaRegularTaskTypes)) {
+					return;
+				}
+				const chipEl = this.$refs.chip?.$el;
+				if (!main_core.Type.isDomNode(chipEl) || !document.body.contains(chipEl)) {
+					return;
+				}
+				tasks_v2_lib_ahaMoments.ahaMoments.setActive(tasks_v2_const.Option.AhaRegularTaskTypes);
+				void tasks_v2_lib_ahaMoments.ahaMoments.show({
+					id: 'tasks_regular_task_types',
+					ahaMoment: tasks_v2_const.Option.AhaRegularTaskTypes,
+					title: this.loc('TASKS_V2_REPLICATION_CHIP_AHA_TITLE'),
+					text: this.loc('TASKS_V2_REPLICATION_CHIP_AHA_TEXT'),
+					target: chipEl,
+					top: true
+				}).then(() => {
+					tasks_v2_lib_ahaMoments.ahaMoments.setShown(tasks_v2_const.Option.AhaRegularTaskTypes);
+					tasks_v2_lib_ahaMoments.ahaMoments.setInactive(tasks_v2_const.Option.AhaRegularTaskTypes);
+				});
 			},
 			handleClick() {
 				if (this.isLocked) {
@@ -3322,17 +4777,17 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		<ReplicationSheet
 			v-if="isSheetShown && !isSelected"
 			:sheetBindProps
+			:highlightSection
 			@close="setSheetShown(false)"
 		/>
 	`
 	};
 
-	exports.DateStringConverter = DateStringConverter;
+	exports.ReplicateRuleGenerator = ReplicateRuleGenerator;
 	exports.Replication = Replication;
 	exports.ReplicationChip = ReplicationChip;
 	exports.ReplicationSheet = ReplicationSheet;
-	exports.TimeStringConverter = TimeStringConverter;
 	exports.replicationMeta = replicationMeta;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Event, BX.UI.System.Typography.Vue, BX.UI.System.Skeleton.Vue, BX.UI.IconSet, window, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Vue3.Directives, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Application, BX.Main, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.Main, BX.Vue3, BX.UI.Vue3.Components, BX.UI.Dialogs, BX.Tasks.V2.Lib, BX.UI.System.Input.Vue, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Vue3.Components, BX.Tasks.V2.Component.Fields, BX.UI.Vue3.Components, BX.UI.DatePicker, BX.Tasks.V2.Component.Fields, BX.UI.System.Menu, BX.Tasks.V2.Lib, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Event, BX.UI.System.Typography.Vue, BX.UI.System.Skeleton.Vue, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component, BX.Main, BX.UI, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Application, BX.Main, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.Vue3, BX.UI.Dialogs, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.System.Input.Vue, BX.UI.Vue3.Components, BX.UI.System.Chip.Vue, BX.UI.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.UI.DatePicker, BX.UI.System.Menu, BX.Tasks.V2.Component.Fields, BX.UI, BX.UI.Vue3.Components, BX.Vue3.Components, BX.Tasks.V2.Lib, BX.Vue3.Directives, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib);
 //# sourceMappingURL=replication.bundle.js.map

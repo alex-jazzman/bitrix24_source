@@ -256,11 +256,11 @@ this.BX.Intranet = this.BX.Intranet || {};
 				return '';
 			}
 			if (this.#promoteMode === 'high') {
-				return main_core.Loc.getMessage('NOTIFY_BANNER_INFO_REQ_BLOCK_HIGH_PROMOTE_MSGVER_1', {
+				return main_core.Loc.getMessage('NOTIFY_BANNER_INFO_REQ_BLOCK_HIGH_PROMOTE_MSGVER_2', {
 					'#END_DATE#': main_date.DateTimeFormat.format(this.#formatEndDate, this.#endDateTs)
 				});
 			}
-			return main_core.Loc.getMessage('NOTIFY_BANNER_INFO_REQ_BLOCK_MSGVER_1', {
+			return main_core.Loc.getMessage('NOTIFY_BANNER_INFO_REQ_BLOCK_MSGVER_3', {
 				'#END_DATE#': main_date.DateTimeFormat.format(this.#formatEndDate, this.#endDateTs)
 			});
 		}
@@ -311,11 +311,11 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 		getAlertContentBlock() {
 			if (this.#promoteMode === 'high') {
-				return main_core.Loc.getMessage('NOTIFY_BANNER_INFO_REQ_BLOCK_HIGH_PROMOTE_MSGVER_1', {
+				return main_core.Loc.getMessage('NOTIFY_BANNER_INFO_REQ_BLOCK_HIGH_PROMOTE_MSGVER_2', {
 					'#END_DATE#': main_date.DateTimeFormat.format(this.#formatEndDate, this.#endDateTs)
 				});
 			}
-			return main_core.Loc.getMessage('NOTIFY_BANNER_INFO_REQ_BLOCK_MSGVER_1', {
+			return main_core.Loc.getMessage('NOTIFY_BANNER_INFO_REQ_BLOCK_MSGVER_3', {
 				'#END_DATE#': main_date.DateTimeFormat.format(this.#formatEndDate, this.#endDateTs)
 			});
 		}
@@ -364,7 +364,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 				blockMode: true
 			});
 			return main_popup.PopupWindowManager.create(content.getId(), null, {
-				content: this.#renderContent(content),
+				content: this.#renderContent(content, {
+					blockMode: true,
+					helpdeskUrl: options.helpdeskUrl
+				}),
 				buttons: content.getButtons(),
 				closeByEsc: false,
 				padding: 24,
@@ -372,7 +375,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 				overlay: true
 			});
 		}
-		#renderContent(content) {
+		#renderContent(content, options = {}) {
 			return main_core.Tag.render`
 			<div id="popup-content-1" class="intranet-otp-motivating-popup__content-wrapper">
 				<div class="intranet-otp-motivating-popup__content">
@@ -383,7 +386,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 							${content.getMiddleBlock()}
 							${this.#renderSecondContentBlock(content)}
 						</div>
-						<a onclick="top.BX.Helper.show('redirect=detail&code=26676294')" class="intranet-otp-motivating-popup__link ui-link ui-link-dashed">${main_core.Loc.getMessage('NOTIFY_BANNER_INFO_MORE_BTN')}</a>
+						${this.#renderHelpLink(options)}
 						${this.#renderAlertBlock(content.getAlertContentBlock())}
 					</div>
 					<aside class="intranet-otp-motivating-popup__animation">
@@ -391,6 +394,19 @@ this.BX.Intranet = this.BX.Intranet || {};
 					</aside>
 				</div>
 			</div>
+		`;
+		}
+		#renderHelpLink(options) {
+			if (options.blockMode === true) {
+				if (!main_core.Type.isStringFilled(options.helpdeskUrl)) {
+					return null;
+				}
+				return main_core.Tag.render`
+				<a href="${options.helpdeskUrl}" target="_blank" rel="noopener noreferrer" class="intranet-otp-motivating-popup__link ui-link ui-link-dashed">${main_core.Loc.getMessage('NOTIFY_BANNER_INFO_MORE_BTN')}</a>
+			`;
+			}
+			return main_core.Tag.render`
+			<a onclick="top.BX.Helper.show('redirect=detail&code=26676294')" class="intranet-otp-motivating-popup__link ui-link ui-link-dashed">${main_core.Loc.getMessage('NOTIFY_BANNER_INFO_MORE_BTN')}</a>
 		`;
 		}
 		#renderVideo() {

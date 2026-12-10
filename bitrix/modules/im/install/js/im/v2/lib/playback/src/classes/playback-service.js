@@ -9,7 +9,9 @@ import { PlaybackPauseReason } from '../const/pause-reason';
 import { CallPriority } from './call-priority';
 import { PlaybackBroadcast } from './playback-broadcast';
 import { PlaybackRate } from './playback-rate';
-import { PlaybackSnapshot, type PlaybackTrack } from './playback-snapshot';
+import { getRecordKey, PlaybackSnapshot, type PlaybackTrack, type RecordAddress } from './playback-snapshot';
+
+import '../css/playback.css';
 
 const FORMAT_ERROR_CODES = new Set([
 	MediaError.MEDIA_ERR_DECODE,
@@ -24,6 +26,11 @@ const LOST_TRACK_STATES = new Set([
 
 const UNPLAYABLE_TRACK_STATES = new Set([...LOST_TRACK_STATES, PlaybackTrackState.fileProcessing]);
 
+const FAILED_TRACK_STATES = new Set([PlaybackTrackState.unsupportedFormat, PlaybackTrackState.loadingError]);
+
+// Firefox fails a seek exactly to the duration with a decode error instead of ending the record
+const END_SEEK_OFFSET = 0.001;
+
 export type PlaybackState = {
 	trackState: $Values<typeof PlaybackTrackState>,
 	position: number,
@@ -35,12 +42,17 @@ export class PlaybackService
 {
 	static instance: PlaybackService;
 
-	#audioElement: HTMLAudioElement;
+	#mediaElement: HTMLVideoElement;
+	#hiddenContainer: HTMLElement;
+	// a message rendered twice (a channel post under open comments, a task chat over the messenger)
+	// offers several places, kept in the order of registration
+	#places: Map<string, HTMLElement[]> = new Map();
 	#broadcast: PlaybackBroadcast;
 	#state: PlaybackState;
 	#snapshot = ref(null);
 	#stopped: boolean = false;
 	#playedToEnd: boolean = false;
+	#playbackAttempt: number = 0;
 
 	static getInstance(): PlaybackService
 	{
@@ -65,7 +77,7 @@ export class PlaybackService
 			rate: PlaybackRate.get(),
 			pauseReason: null,
 		});
-		this.#audioElement = this.#mountAudioElement();
+		this.#mountMediaElement();
 		this.#subscribeToElement();
 		this.#broadcast = new PlaybackBroadcast(this.#onOtherTabStart);
 
@@ -79,8 +91,7 @@ export class PlaybackService
 
 	play(track: PlaybackTrack): void
 	{
-		this.#snapshot.value = new PlaybackSnapshot(track);
-		this.#resetProgress();
+		this.#setCurrentRecord(track);
 
 		if (track.status !== FileStatus.done)
 		{
@@ -93,13 +104,27 @@ export class PlaybackService
 
 		this.#state.trackState = PlaybackTrackState.loading;
 
-		this.#audioElement.src = track.src;
-		this.#audioElement.currentTime = 0;
+		this.#mediaElement.src = track.src;
+		this.#mediaElement.currentTime = 0;
 		this.#startPlayback();
+	}
+
+	// makes the record current without a sound, so the play button of the bar starts it from the beginning
+	cue(track: PlaybackTrack): void
+	{
+		this.#setCurrentRecord(track);
+
+		this.#stopped = true;
+		this.#state.trackState = PlaybackTrackState.paused;
+
+		this.#mediaElement.src = track.src;
+		this.#mediaElement.currentTime = 0;
 	}
 
 	resume(): void
 	{
+		this.#placeElement();
+
 		if (this.#hasNothingToPlay())
 		{
 			return;
@@ -108,7 +133,7 @@ export class PlaybackService
 		const isRetryAfterFailure = this.#state.trackState !== PlaybackTrackState.paused;
 
 		this.#state.pauseReason = null;
-		this.#audioElement.currentTime = this.#audioElement.ended ? 0 : this.#state.position;
+		this.#moveElementTo(this.#mediaElement.ended ? 0 : this.#state.position);
 
 		if (isRetryAfterFailure)
 		{
@@ -126,13 +151,13 @@ export class PlaybackService
 		}
 
 		this.#state.pauseReason = reason;
-		this.#audioElement.pause();
+		this.#mediaElement.pause();
 	}
 
 	stop(state: $Values<typeof PlaybackTrackState>): void
 	{
 		this.#stopped = true;
-		this.#audioElement.pause();
+		this.#mediaElement.pause();
 		this.#state.trackState = state;
 		this.#state.pauseReason = null;
 
@@ -149,7 +174,7 @@ export class PlaybackService
 			return;
 		}
 
-		this.#audioElement.currentTime = position;
+		this.#moveElementTo(position);
 		this.#state.position = position;
 	}
 
@@ -168,11 +193,51 @@ export class PlaybackService
 	close(): void
 	{
 		this.#stopped = true;
-		this.#audioElement.pause();
+		this.#mediaElement.pause();
 		this.#releaseSource();
+		this.#placeElement(this.#hiddenContainer);
 		this.#snapshot.value = null;
 		this.#state.trackState = PlaybackTrackState.paused;
 		this.#resetProgress();
+
+		EventEmitter.emit(EventType.playback.onServiceClose, {});
+	}
+
+	registerPlace(address: RecordAddress, place: HTMLElement): void
+	{
+		const key = getRecordKey(address);
+		const places = this.#places.get(key) ?? [];
+
+		if (!places.includes(place))
+		{
+			this.#places.set(key, [...places, place]);
+		}
+
+		this.#placeElement();
+	}
+
+	unregisterPlace(place: HTMLElement): void
+	{
+		this.#places.forEach((places, key) => {
+			const rest = places.filter((registered) => registered !== place);
+
+			if (rest.length > 0)
+			{
+				this.#places.set(key, rest);
+			}
+			else
+			{
+				this.#places.delete(key);
+			}
+		});
+
+		this.#placeElement();
+	}
+
+	// the position of the snapshot follows timeupdate only, too rarely for a smooth progress ring
+	getCurrentTime(): number
+	{
+		return this.#snapshot.value ? this.#mediaElement.currentTime : 0;
 	}
 
 	getState(): PlaybackState
@@ -256,8 +321,8 @@ export class PlaybackService
 
 	#releaseSource(): void
 	{
-		this.#audioElement.removeAttribute('src');
-		this.#audioElement.load();
+		this.#mediaElement.removeAttribute('src');
+		this.#mediaElement.load();
 	}
 
 	#acceptsPauseReason(reason: $Values<typeof PlaybackPauseReason>): boolean
@@ -281,15 +346,52 @@ export class PlaybackService
 		return Boolean(snapshot) && String(snapshot.messageId) === String(messageId);
 	}
 
-	#mountAudioElement(): HTMLAudioElement
+	#mountMediaElement(): void
 	{
-		const audioElement = Tag.render`<audio class="bx-im-playback__source" preload="auto"></audio>`;
-		const container = Tag.render`<div class="bx-im-playback__container" hidden></div>`;
+		// Firefox puts a media element without controls into the Tab order, the players around it are the controls
+		this.#mediaElement = Tag.render`
+			<video
+				class="bx-im-playback__source"
+				preload="auto"
+				playsinline
+				disablepictureinpicture
+				tabindex="-1"
+			></video>
+		`;
+		this.#hiddenContainer = Tag.render`<div class="bx-im-playback__container" aria-hidden="true"></div>`;
 
-		Dom.append(audioElement, container);
-		Dom.append(container, document.body);
+		Dom.append(this.#mediaElement, this.#hiddenContainer);
+		Dom.append(this.#hiddenContainer, document.body);
+	}
 
-		return audioElement;
+	// A layer underneath is marked inert, so the place outside of it is the visible one. Places outside
+	// of any inert layer belong to apps stacked over each other: the one registered last is on top.
+	#targetOfCurrentRecord(): HTMLElement
+	{
+		const snapshot = this.#snapshot.value;
+		if (!snapshot)
+		{
+			return this.#hiddenContainer;
+		}
+
+		const registeredPlaces = this.#places.get(getRecordKey(snapshot)) ?? [];
+		const places = registeredPlaces.filter((place) => place.isConnected);
+		const topPlaces = places.filter((place) => place.closest('[inert]') === null);
+
+		return topPlaces.at(-1) ?? places.at(-1) ?? this.#hiddenContainer;
+	}
+
+	// The element is moved by a single insertion: taken out of the document even for a moment, it would
+	// be paused by the browser. A place may leave the document before its unregisterPlace (a closed slider
+	// drops its content first), then the element is detached and goes straight to the remaining place.
+	#placeElement(target: HTMLElement = this.#targetOfCurrentRecord()): void
+	{
+		if (this.#mediaElement.parentNode === target || !target.isConnected)
+		{
+			return;
+		}
+
+		Dom.append(this.#mediaElement, target);
 	}
 
 	#subscribeToElement(): void
@@ -305,30 +407,55 @@ export class PlaybackService
 		};
 
 		Object.entries(handlerByEvent).forEach(([eventName, handler]) => {
-			Event.bind(this.#audioElement, eventName, handler);
+			Event.bind(this.#mediaElement, eventName, handler);
 		});
+	}
+
+	#setCurrentRecord(track: PlaybackTrack): void
+	{
+		this.#snapshot.value = new PlaybackSnapshot(track);
+		this.#placeElement();
+		this.#resetProgress();
 	}
 
 	#startPlayback(): void
 	{
 		this.#stopped = false;
 		this.#playedToEnd = false;
+		this.#playbackAttempt += 1;
+
+		const attempt = this.#playbackAttempt;
 
 		if (this.#snapshot.value)
 		{
-			EventEmitter.emit(EventType.playback.onServiceStart, { fileId: this.#snapshot.value.fileId });
-			this.#broadcast.announceStart(this.#snapshot.value.fileId);
+			const { messageId, fileId } = this.#snapshot.value;
+			EventEmitter.emit(EventType.playback.onServiceStart, { messageId, fileId });
+			this.#broadcast.announceStart({ messageId, fileId });
 		}
 
-		this.#audioElement.playbackRate = this.#state.rate;
-		this.#audioElement.play().catch(() => {
-			if (this.#stopped)
+		this.#mediaElement.playbackRate = this.#state.rate;
+		// a failed source fires error before it rejects the promise, and the error may have started another record
+		this.#mediaElement.play().catch(() => {
+			if (
+				this.#stopped
+				|| attempt !== this.#playbackAttempt
+				|| FAILED_TRACK_STATES.has(this.#state.trackState)
+			)
 			{
 				return;
 			}
 
 			this.#state.trackState = PlaybackTrackState.paused;
 		});
+	}
+
+	#moveElementTo(position: number): void
+	{
+		const { duration } = this.#mediaElement;
+
+		this.#mediaElement.currentTime = Number.isFinite(duration)
+			? Math.min(position, duration - END_SEEK_OFFSET)
+			: position;
 	}
 
 	#resetProgress(): void
@@ -338,12 +465,12 @@ export class PlaybackService
 	}
 
 	#onDurationChange = (): void => {
-		if (!this.#snapshot.value || !Number.isFinite(this.#audioElement.duration))
+		if (!this.#snapshot.value || !Number.isFinite(this.#mediaElement.duration))
 		{
 			return;
 		}
 
-		this.#snapshot.value.duration = this.#audioElement.duration;
+		this.#snapshot.value.duration = this.#mediaElement.duration;
 	};
 
 	#onTimeUpdate = (): void => {
@@ -352,7 +479,7 @@ export class PlaybackService
 			return;
 		}
 
-		this.#state.position = this.#audioElement.currentTime;
+		this.#state.position = this.#mediaElement.currentTime;
 	};
 
 	#onPlaying = (): void => {
@@ -393,6 +520,7 @@ export class PlaybackService
 		this.#state.trackState = PlaybackTrackState.paused;
 
 		EventEmitter.emit(EventType.playback.onTrackEnded, {
+			messageId: this.#snapshot.value.messageId,
 			fileId: this.#snapshot.value.fileId,
 			scope: this.#snapshot.value.scope,
 		});
@@ -404,9 +532,16 @@ export class PlaybackService
 			return;
 		}
 
-		this.#state.trackState = FORMAT_ERROR_CODES.has(this.#audioElement.error?.code)
+		this.#state.trackState = FORMAT_ERROR_CODES.has(this.#mediaElement.error?.code)
 			? PlaybackTrackState.unsupportedFormat
 			: PlaybackTrackState.loadingError;
+
+		EventEmitter.emit(EventType.playback.onTrackFailed, {
+			messageId: this.#snapshot.value.messageId,
+			fileId: this.#snapshot.value.fileId,
+			scope: this.#snapshot.value.scope,
+			trackState: this.#state.trackState,
+		});
 	};
 
 	// a switch made anywhere - the bar, a voice message, a video note - reaches the record that is
@@ -415,7 +550,7 @@ export class PlaybackService
 		const { rate } = event.getData();
 
 		this.#state.rate = rate;
-		this.#audioElement.playbackRate = rate;
+		this.#mediaElement.playbackRate = rate;
 	};
 
 	#onExternalPlayerStart = (): void => {

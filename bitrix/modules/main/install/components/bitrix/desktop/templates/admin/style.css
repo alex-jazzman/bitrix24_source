@@ -7,7 +7,7 @@ table.data-table-gadget {width: 100%; background-color:white; margin-bottom:10px
 .gdcorn {position:absolute; left: -1px; top: -1px; width: 4px; height: 4px; background-image:url(images/gadget.gif); overflow: hidden;}
 .gdbcorn {position:absolute; left: -1px; top: -3px; width: 4px; height: 4px; background-image:url(images/gadget.gif); background-position: 0px -4px; overflow: hidden;}
 .gdheader {background-color: #d8e3e8; padding: 10px; margin: 1px; font-family: "Helvetica Neue",Helvetica,Arial,sans-serif; font-size: 14px; font-weight: bold;}
-.gdcontent {padding: 10px; zoom: 1;}
+.gdcontent {padding: 10px;}
 
 a.gdremove, a.gdsettings, a.gdremove:hover, a.gdsettings:hover
 {
@@ -138,7 +138,6 @@ div.bx-gd-button a {display:block; color: black; text-decoration: none; font-siz
 	background: #fff;
 	box-shadow: inset 0 1px 0 #e5e5e5;
 	transition: border-color 0.2s linear;
-	zoom: 1;
 }
 
 .bx-gadgets:hover .bx-gadgets-content { border-color: rgba(60, 82, 95, .55); }

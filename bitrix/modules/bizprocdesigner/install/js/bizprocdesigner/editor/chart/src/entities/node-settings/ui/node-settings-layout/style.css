@@ -18,6 +18,14 @@
 	margin-bottom: -3px;
 }
 
+.editor-chart-node-settings-layout__controls .editor-chart-tabs_tab:not(.--selected) {
+	color: var(--ui-color-base-2);
+}
+
+.editor-chart-node-settings-layout .ui-chip.editor-chart-data-inspector-toggle {
+	--text-color: var(--ui-color-accent-main-link);
+}
+
 .editor-chart-node-settings-layout.--saving {
 	pointer-events: none;
 }

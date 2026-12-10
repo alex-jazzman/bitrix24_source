@@ -11,7 +11,8 @@ export class BaseField
 		fieldId: string,
 		gridId: string,
 		fieldNode: HTMLElement,
-	}) {
+	})
+	{
 		this.#fieldId = params?.fieldId;
 		this.#gridId = params?.gridId;
 		this.#fieldNode = params?.fieldNode;

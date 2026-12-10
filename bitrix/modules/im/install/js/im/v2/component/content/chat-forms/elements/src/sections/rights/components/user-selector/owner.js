@@ -49,6 +49,10 @@ export const OwnerSelector = {
 	{
 		this.membersSelector.renderTo(this.$refs.owner);
 	},
+	beforeUnmount()
+	{
+		this.membersSelector.getDialog()?.destroy();
+	},
 	methods:
 	{
 		loc(phraseCode: string): string

@@ -5,10 +5,16 @@ jn.define('im/messenger/controller/recent/config/src/global/collab', (require, e
 	const {
 		DialogType,
 		ActionByUserType,
+		NavigationTabId,
 	} = require('im/messenger/const');
 	const { Feature } = require('im/messenger/lib/feature');
 	const { UserPermission } = require('im/messenger/lib/permission-manager');
 	const { openChatCreateByActiveRecentTab } = require('im/messenger/lib/open-chat-create');
+	const {
+		createFolderScopedServerLoad,
+		withFolderId,
+	} = require('im/messenger/controller/recent/config/src/lib/folder-scope');
+	const { createActiveCallServiceConfig } = require('im/messenger/controller/recent/config/src/lib/active-call');
 	const { RecentServiceName } = require('im/messenger/controller/recent/const');
 
 	const CollabConfig = {
@@ -19,19 +25,19 @@ jn.define('im/messenger/controller/recent/config/src/global/collab', (require, e
 			},
 			[RecentServiceName.databaseLoad]: {
 				extension: 'im/messenger/controller/recent/service/database-load/common',
-				props: {
+				props: withFolderId(NavigationTabId.collab, {
 					savePageAction: 'recentModel/setCollab',
 					filter: {
 						dialogTypes: [DialogType.collab],
 						parentChatId: 0,
 						limit: 50,
 					},
-				},
+				}),
 			},
-			[RecentServiceName.serverLoad]: {
+			[RecentServiceName.serverLoad]: createFolderScopedServerLoad(NavigationTabId.collab, {
 				extension: 'im/messenger/controller/recent/service/server-load/collab',
 				props: {},
-			},
+			}),
 			[RecentServiceName.floatingButton]: {
 				extension: 'im/messenger/controller/recent/service/floating-button/common',
 				props: {
@@ -58,11 +64,11 @@ jn.define('im/messenger/controller/recent/config/src/global/collab', (require, e
 			},
 			[RecentServiceName.render]: {
 				extension: 'im/messenger/controller/recent/service/render/common',
-				props: {
-					sections: ['pinned', 'general'],
+				props: withFolderId(NavigationTabId.collab, {
+					sections: ['call', 'pinned', 'general'],
 					defaultSection: 'general',
 					convertorExtension: 'im/messenger/controller/recent/service/render/lib/convertor/common',
-				},
+				}),
 			},
 			[RecentServiceName.vuex]: {
 				extension: 'im/messenger/controller/recent/service/vuex/collab',
@@ -76,6 +82,7 @@ jn.define('im/messenger/controller/recent/config/src/global/collab', (require, e
 				extension: 'im/messenger/controller/recent/service/select/common',
 				props: {},
 			},
+			[RecentServiceName.activeCall]: createActiveCallServiceConfig(),
 		},
 	};
 

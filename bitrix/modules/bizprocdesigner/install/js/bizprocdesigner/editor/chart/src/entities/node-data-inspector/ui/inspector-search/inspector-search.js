@@ -58,6 +58,7 @@ export const InspectorSearch = {
 		<div class='inspector-search-container' :class="{ '--active': isActive }">
 			<input
 				class="inspector-search__input"
+				data-testid="bizprocdesigner-node-data-inspector-search"
 				:placeholder="placeholderText"
 				:value="modelValue"
 				@focus="onFocus"

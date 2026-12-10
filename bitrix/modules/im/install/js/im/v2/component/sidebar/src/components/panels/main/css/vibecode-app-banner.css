@@ -1,0 +1,94 @@
+.bx-im-sidebar-vibecode-app-banner__container {
+	--ui-color: var(--ui-color-bg-content-primary);
+
+	position: relative;
+	display: grid;
+	/* With overflow hidden the card has no automatic minimum height, so the list of blocks would squash it. */
+	flex-shrink: 0;
+	grid-template-columns: minmax(0, 1fr) auto;
+	box-sizing: border-box;
+	padding: var(--ui-space-inset-sm2);
+	overflow: hidden;
+	isolation: isolate;
+	background-color: var(--ui-color);
+	transition: background-color 200ms ease;
+}
+
+.bx-im-sidebar-vibecode-app-banner__container:hover {
+	background-color: var(--ui-color-hover);
+}
+
+.bx-im-sidebar-vibecode-app-banner__container:active {
+	background-color: var(--ui-color-active);
+}
+
+.bx-im-sidebar-vibecode-app-banner__button {
+	display: block;
+	grid-row: 1;
+	grid-column: 1;
+	align-self: center;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: inherit;
+	background: none;
+	text-align: start;
+	cursor: pointer;
+}
+
+/* Covers the whole card above the illustration, so the illustration is pressed as the button. */
+.bx-im-sidebar-vibecode-app-banner__button::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	border-radius: inherit;
+}
+
+.bx-im-sidebar-vibecode-app-banner__button:focus-visible {
+	outline: none;
+}
+
+/* The ring is drawn inside the card: the card clips the illustration, the list of blocks clips the card. */
+.bx-im-sidebar-vibecode-app-banner__button:focus-visible::after {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.bx-im-sidebar-vibecode-app-banner__title {
+	color: var(--ui-color-accent-main-link);
+}
+
+.bx-im-sidebar-vibecode-app-banner__arrow {
+	--ui-icon-set__icon-size: var(--ui-size-lg);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-link);
+
+	vertical-align: middle;
+}
+
+.bx-im-sidebar-vibecode-app-banner__description {
+	display: block;
+	margin-top: var(--ui-space-stack-2xs);
+	color: var(--ui-color-base-2);
+}
+
+/* The negative margins take the illustration beyond the padding and the edge; its column keeps the text clear of it. */
+.bx-im-sidebar-vibecode-app-banner__illustration {
+	grid-row: 1;
+	grid-column: 2;
+	align-self: end;
+	margin-right: calc(-1 * (var(--ui-space-inset-sm2) + var(--ui-space-inset-2xs2)));
+	margin-bottom: calc(-1 * (var(--ui-space-inset-sm2) + var(--ui-space-inset-lg2)));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.bx-im-sidebar-vibecode-app-banner__illustration {
+		transition: transform 350ms cubic-bezier(0.34, 1.56, 0.64, 1);
+	}
+
+	.bx-im-sidebar-vibecode-app-banner__container:hover .bx-im-sidebar-vibecode-app-banner__illustration,
+	.bx-im-sidebar-vibecode-app-banner__button:focus-visible + .bx-im-sidebar-vibecode-app-banner__illustration {
+		transform: translateY(calc(-1 * var(--ui-space-inset-2xs2))) rotate(-5deg);
+	}
+}

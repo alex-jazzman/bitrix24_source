@@ -7,11 +7,14 @@ use Bitrix\Landing\Manager;
 use Bitrix\Landing\File;
 use Bitrix\Landing\Folder;
 use Bitrix\Landing\Metrika;
+use Bitrix\Landing\Rights;
 use Bitrix\Landing\Sanitizer;
 use Bitrix\Landing\Site;
 use Bitrix\Landing\Block as BlockCore;
 use Bitrix\Landing\TemplateRef;
 use Bitrix\Landing\Landing as LandingCore;
+use Bitrix\Landing\Domain;
+use Bitrix\Landing\Vibe\Vibe;
 use Bitrix\Landing\PublicActionResult;
 use Bitrix\Landing\Internals\BlockFavouriteTable;
 use Bitrix\Landing\History;
@@ -94,12 +97,29 @@ class Landing
 		if ($landing->exist())
 		{
 			$result->setResult(
-				$landing->getPublicUrl()
+				self::getVibePublicUrl($landing) ?? $landing->getPublicUrl()
 			);
 		}
 		$result->setError($landing->getError());
 
 		return $result;
+	}
+
+	/**
+	 * Returns public url of the vibe (main page), if the landing is the page of the vibe.
+	 * The vibe is shown by its own route, not by the address of its site.
+	 * @param LandingCore $landing Landing instance.
+	 * @return string|null
+	 */
+	private static function getVibePublicUrl(LandingCore $landing): ?string
+	{
+		$vibe = Vibe::createBySiteId((int)$landing->getSiteId());
+		if ($vibe === null || $vibe->getLandingId() !== (int)$landing->getId())
+		{
+			return null;
+		}
+
+		return Domain::getHostUrl() . $vibe->getUrlPublic();
 	}
 
 	/**
@@ -454,6 +474,28 @@ class Landing
 	}
 
 	/**
+	 * Writes the history step of a cut block: the block stays on its page until it is pasted.
+	 * @param int $lid Id of landing.
+	 * @param int $block Block id.
+	 * @return PublicActionResult
+	 */
+	public static function cutBlock(int $lid, int $block): PublicActionResult
+	{
+		LandingCore::setEditMode();
+
+		$result = new PublicActionResult();
+		$landing = LandingCore::createInstance($lid);
+		if ($landing->exist())
+		{
+			History::activate();
+			$result->setResult($landing->cutBlock($block));
+		}
+		$result->setError($landing->getError());
+
+		return $result;
+	}
+
+	/**
 	 * Mark undelete the block.
 	 * @param int $lid Id of landing.
 	 * @param int $block Block id.
@@ -697,6 +739,8 @@ class Landing
 		}
 		$params['MOVE'] = true;
 		LandingCore::setEditMode();
+		// the paste of a cut block is a step of the page it stays on
+		History::activate();
 		return self::changeParentOfBlock($lid, $block, $params);
 	}
 
@@ -726,6 +770,18 @@ class Landing
 			}
 			if (isset($data['images']) && is_array($data['images']))
 			{
+				if (!$landing->canEdit())
+				{
+					$error = new \Bitrix\Landing\Error;
+					$error->addError(
+						'ACCESS_DENIED',
+						Loc::getMessage('LANDING_BLOCK_ACCESS_DENIED')
+					);
+					$result->setError($error);
+
+					return $result;
+				}
+
 				foreach ($data['images'] as $item)
 				{
 					if (isset($blocks[$item['block']]))
@@ -1125,6 +1181,18 @@ class Landing
 	{
 		$result = new PublicActionResult();
 		$error = new \Bitrix\Landing\Error;
+
+		// the table does not check rights of a page the user cannot read
+		if (!Rights::hasAccessForLanding($lid, Rights::ACCESS_TYPES['delete']))
+		{
+			$error->addError(
+				'ACCESS_DENIED',
+				Loc::getMessage('LANDING_BLOCK_ACCESS_DENIED')
+			);
+			$result->setError($error);
+
+			return $result;
+		}
 
 		if ($mark)
 		{

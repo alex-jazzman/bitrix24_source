@@ -1,0 +1,27 @@
+.landing-custom-code__frame {
+	display: block;
+	width: 100%;
+	border: 0;
+	/* the parent cannot measure a document with an opaque origin: until the frame reports its own
+	   height over the bridge, the block keeps a default one */
+	height: 600px;
+}
+
+.landing-custom-code--fullpage .landing-custom-code__frame {
+	height: 100vh;
+}
+
+/* outweighs the spacing landing_master.css gives the last block of the page */
+.landing-main .block-wrapper.landing-custom-code-block--fullpage:last-of-type {
+	margin-bottom: 0;
+	border-bottom-width: 0;
+}
+
+/* selection outline of the editor: it belongs to the hosting document, never to the frame */
+.landing-custom-code__pick-overlay {
+	position: fixed;
+	z-index: 9999;
+	border: 2px dashed #2fc6f6;
+	background-color: rgba(47, 198, 246, .15);
+	pointer-events: none;
+}

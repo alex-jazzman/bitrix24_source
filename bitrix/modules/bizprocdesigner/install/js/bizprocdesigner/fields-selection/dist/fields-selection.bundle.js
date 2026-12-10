@@ -1,57 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, ui_designTokens, main_core, bizproc_fields) {
+(function (exports, ui_designTokens, main_core, ui_a11y, bizproc_fields) {
 	'use strict';
-
-	const EXPRESSION_OPTION_ROLE = 'expression';
-	function declaresWriteOver(target) {
-		return target.getAttribute('data-select-mode') === 'replace';
-	}
-	function insertAtCaret(target, value) {
-		if (target instanceof HTMLSelectElement) {
-			selectExpression(target, value);
-			return;
-		}
-		const end = target.selectionEnd ?? target.value.length;
-		const start = target.selectionStart ?? end;
-		const before = target.value.slice(0, start);
-		const after = target.value.slice(end);
-		write(target, before + value + after, before.length + value.length);
-	}
-	function writeOver(target, value) {
-		if (target instanceof HTMLSelectElement) {
-			selectExpression(target, value);
-			return;
-		}
-		write(target, value, value.length);
-	}
-	function write(target, value, caret) {
-		target.value = value;
-		target.selectionEnd = caret;
-		announce(target);
-	}
-	function selectExpression(target, value) {
-		const option = expressionOption(target);
-		option.value = value;
-		option.textContent = value;
-		option.selected = true;
-		announce(target);
-	}
-	function expressionOption(target) {
-		const found = target.querySelector(`option[data-role="${EXPRESSION_OPTION_ROLE}"]`);
-		if (!main_core.Type.isNull(found)) {
-			return found;
-		}
-		const option = main_core.Tag.render`<option data-role="${EXPRESSION_OPTION_ROLE}"></option>`;
-		main_core.Dom.append(option, target);
-		return option;
-	}
-	function announce(target) {
-		target.focus();
-		target.dispatchEvent(new globalThis.Event('change', {
-			bubbles: true
-		}));
-	}
 
 	const WRAPPER_CLASS = 'bizprocdesigner-fields-selection';
 	const WRAPPER_TESTID = 'bizprocdesigner-fields-selection-wrap';
@@ -90,19 +40,26 @@ this.BX = this.BX || {};
 			sourcesProvider,
 			onApply: value => {
 				if (!main_core.Type.isNull(target) && target.isConnected) {
-					writeApplied(target, value);
+					bizproc_fields.writeApplied(target, value);
 				}
 				close();
 			},
 			onClose: close
 		};
 	}
-	function writeApplied(target, value) {
-		if (declaresWriteOver(target)) {
-			writeOver(target, value);
-			return;
-		}
-		insertAtCaret(target, value);
+	function reportFailedOpening(error) {
+		console.error('[bizprocdesigner.fields-selection] the value constructor could not be loaded, ' + 'the click opened nothing', error);
+	}
+	function watchFocus() {
+		let lastFocused = document.activeElement;
+		const onFocusIn = event => {
+			lastFocused = event.target;
+		};
+		main_core.Event.bind(document, 'focusin', onFocusIn, true);
+		return {
+			getLastFocused: () => lastFocused,
+			release: () => main_core.Event.unbind(document, 'focusin', onFocusIn, true)
+		};
 	}
 	class DesignerSelectionProvider {
 		#sourcesProvider;
@@ -123,6 +80,9 @@ this.BX = this.BX || {};
 			if (main_core.Type.isNull(target)) {
 				return controlNode;
 			}
+			if (!main_core.Type.isFunction(bizproc_fields.writeApplied)) {
+				return controlNode;
+			}
 			const button = this.#renderInsertButton(fieldName);
 			const wrapper = main_core.Tag.render`
 			<div class="${WRAPPER_CLASS}" data-testid="${WRAPPER_TESTID}"></div>
@@ -130,20 +90,46 @@ this.BX = this.BX || {};
 			main_core.Dom.append(controlNode, wrapper);
 			main_core.Dom.append(button, wrapper);
 			main_core.Event.bind(button, 'click', () => {
-				this.#showWindow(button, target, property, context).catch(error => {
-					console.error('[bizprocdesigner.fields-selection] the value constructor could not be loaded, ' + 'the click opened nothing', error);
-				});
+				this.#showWindow(button, target, property, context).catch(reportFailedOpening);
 			});
 			return wrapper;
 		}
 		decorateByRole(_role, controlNode, property, context) {
 			return this.decorate(controlNode, property, context);
 		}
+		openSelection(anchor, property, context, options) {
+			this.#mountWindow(anchor, close => {
+				const closeAndRestoreFocus = () => {
+					close();
+					if (anchor.isConnected) {
+						anchor.focus();
+					}
+				};
+				return {
+					bindElement: anchor,
+					initialValue: options.initialValue,
+					sourcesProvider: () => this.#sourcesProvider(property, context),
+					onApply: value => {
+						options.onApply(value);
+						closeAndRestoreFocus();
+					},
+					onClose: closeAndRestoreFocus
+				};
+			}).catch(reportFailedOpening);
+		}
 		release() {
 			this.#cancelOpening();
 			this.#closeWindow();
 		}
 		async #showWindow(bindElement, target, property, context) {
+			await this.#mountWindow(bindElement, close => buildBuilderProps({
+				bindElement,
+				target,
+				sourcesProvider: () => this.#sourcesProvider(property, context),
+				close
+			}));
+		}
+		async #mountWindow(bindElement, buildProps) {
 			const request = this.#cancelOpening();
 			this.#closeWindow();
 			const loaded = await main_core.Runtime.loadExtension([BUILDER_EXTENSION, VUE_EXTENSION]);
@@ -151,37 +137,63 @@ this.BX = this.BX || {};
 			if (request !== this.#openRequest || !bindElement.isConnected) {
 				return;
 			}
+			const focusWatch = watchFocus();
 			const container = document.createElement('div');
 			main_core.Dom.append(container, document.body);
-			const app = builder.BitrixVue.createApp(builder.ExpressionBuilder, buildBuilderProps({
-				bindElement,
-				target,
-				sourcesProvider: () => this.#sourcesProvider(property, context),
-				close: () => {
+			try {
+				const app = builder.BitrixVue.createApp(builder.ExpressionBuilder, buildProps(() => {
 					this.#closeWindow();
-				}
-			}));
-			app.mount(container);
-			main_core.Dom.attr(bindElement, 'aria-expanded', 'true');
-			const observer = new MutationObserver(() => {
-				if (!bindElement.isConnected) {
-					this.#closeWindow();
-				}
-			});
-			observer.observe(document.body, {
-				childList: true,
-				subtree: true
-			});
-			this.#window = {
-				app,
-				container,
-				bindElement,
-				observer
-			};
+				}));
+				app.mount(container);
+				main_core.Dom.attr(bindElement, 'aria-expanded', 'true');
+				const observer = new MutationObserver(() => {
+					if (!bindElement.isConnected) {
+						this.#closeWindowFollowingAnchor();
+					}
+				});
+				observer.observe(document.body, {
+					childList: true,
+					subtree: true
+				});
+				this.#window = {
+					app,
+					container,
+					bindElement,
+					observer,
+					focusWatch
+				};
+			} catch (error) {
+				focusWatch.release();
+				main_core.Dom.remove(container);
+				throw error;
+			}
 		}
 		#cancelOpening() {
 			this.#openRequest += 1;
 			return this.#openRequest;
+		}
+		#closeWindowFollowingAnchor() {
+			if (main_core.Type.isNull(this.#window)) {
+				return;
+			}
+			const focusedBeforeClosing = this.#focusBeforeClosing(this.#window.focusWatch);
+			this.#closeWindow();
+			if (this.#closingDroppedFocus(focusedBeforeClosing)) {
+				ui_a11y.FocusMonitor.Instance.restoreFocus();
+			}
+		}
+		#focusBeforeClosing(focusWatch) {
+			const lastFocused = focusWatch.getLastFocused();
+			if (main_core.Type.isElementNode(lastFocused) && !lastFocused.isConnected) {
+				return lastFocused;
+			}
+			return document.activeElement;
+		}
+		#closingDroppedFocus(focusedBeforeClosing) {
+			const wasHeld = main_core.Type.isElementNode(focusedBeforeClosing) && focusedBeforeClosing !== document.body;
+			const focused = document.activeElement;
+			const isHeldNow = main_core.Type.isElementNode(focused) && focused !== document.body;
+			return wasHeld && !isHeldNow;
 		}
 		#closeWindow() {
 			if (main_core.Type.isNull(this.#window)) {
@@ -191,10 +203,12 @@ this.BX = this.BX || {};
 				app,
 				container,
 				bindElement,
-				observer
+				observer,
+				focusWatch
 			} = this.#window;
 			this.#window = null;
 			observer.disconnect();
+			focusWatch.release();
 			main_core.Dom.attr(bindElement, 'aria-expanded', 'false');
 			app.unmount();
 			main_core.Dom.remove(container);
@@ -205,12 +219,12 @@ this.BX = this.BX || {};
 			<button
 				type="button"
 				class="${INSERT_BUTTON_CLASS}"
-				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('BIZPROCDESIGNER_FIELDS_SELECTION_INSERT_VALUE') ?? '')}"
+				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('BIZPROCDESIGNER_FIELDS_SELECTION_BUILD_VALUE') ?? '')}"
 				aria-haspopup="dialog"
 				aria-expanded="false"
 				data-testid="${main_core.Text.encode(testId)}"
 			>
-				<div class="ui-icon-set --more-l" aria-hidden="true"></div>
+				<div class="ui-icon-set --o-sigma-summ" aria-hidden="true"></div>
 			</button>
 		`;
 			return button;
@@ -219,5 +233,5 @@ this.BX = this.BX || {};
 
 	exports.DesignerSelectionProvider = DesignerSelectionProvider;
 
-})(this.BX.Bizprocdesigner = this.BX.Bizprocdesigner || {}, window, BX, BX.Bizproc.Fields);
+})(this.BX.Bizprocdesigner = this.BX.Bizprocdesigner || {}, window, BX, BX.UI.Accessibility, BX.Bizproc.Fields);
 //# sourceMappingURL=fields-selection.bundle.js.map

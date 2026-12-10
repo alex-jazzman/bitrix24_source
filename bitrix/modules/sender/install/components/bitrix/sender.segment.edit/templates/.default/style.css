@@ -200,10 +200,10 @@
 	height: 14px;
 	width: 20px;
 
-	background: url("images/sender/bx-admin-sprite-small-2.png") no-repeat 0 -4351px!important;
+	background: url("images/sender/bx-admin-sprite-small-2.webp") no-repeat 0 -4351px!important;
 }
 .sender-box-list-item-hidden .sender-box-list-item-caption-image{
-	background: url("images/sender/bx-admin-sprite-small-2.png") no-repeat 0 -4331px!important;
+	background: url("images/sender/bx-admin-sprite-small-2.webp") no-repeat 0 -4331px!important;
 }
 .sender-box-list-item-caption-delete{
 	float: right;
@@ -212,7 +212,7 @@
 	margin-top: -2px;
 	cursor: pointer;
 	opacity: 0.5;
-	background: url(images/sender/bx-admin-sprite-small-2.png) no-repeat 6px -2446px;
+	background: url(images/sender/bx-admin-sprite-small-2.webp) no-repeat 6px -2446px;
 }
 .sender-box-list-item-caption-delete:hover {
 	opacity: 1;
@@ -310,6 +310,50 @@ div.sender-group-address-counter .sender-group-address-counter-cnttext{
 	font-size: small;
 	padding-right: 20px;
 	color: #3E494D;
+}
+
+/*
+    segment refresh: the date of the last build and the button, closing row of the connector card
+*/
+/*
+    Both halves of the row are conditional, so the button is pushed to the right edge by the date
+    rather than by space-between: with the date gone the button stays where it is.
+*/
+.sender-segment-edit-refresh {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--ui-space-inline-sm);
+}
+
+/*
+    Both of these are taken off the screen by the hidden attribute, and both carry a display of
+    their own - the browser rule behind [hidden] loses to any author declaration.
+*/
+[data-bx-segment-busy-alert][hidden],
+.sender-segment-edit-last-build[hidden] {
+	display: none;
+}
+
+.sender-segment-edit-last-build {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	margin-right: auto;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-md);
+}
+
+/*
+    The waiting state of ui.buttons drops the outline of .ui-btn:focus-visible at equal specificity.
+    The ring is restored with the values ui.buttons declares for it; they are literal there and stay
+    literal here, because a focus ring has no token of its own and the border width scale is about
+    borders. Any token put in their place would make this ring differ from every other button.
+*/
+.sender-segment-edit-refresh .ui-btn-wait.ui-btn:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
 }
 
 .sender-box-connector {
@@ -438,12 +482,6 @@ div.sender-group-address-counter .sender-group-address-counter-cnttext{
 	display: none;
 }
 .loading .sender-segment-edit-loader {
-	display: inline-block;
-}
-.loading-partial .sender-segment-edit-count {
-	display: inline-block;
-}
-.loading-partial .sender-segment-edit-loader {
 	display: inline-block;
 }
 

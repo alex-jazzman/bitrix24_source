@@ -123,6 +123,11 @@ jn.define('im/messenger/controller/recent/service/vuex/lib/sync/filter', (requir
 				.on('recentModel/recentFilteredModel/setCurrentFilter', this.setCurrentFilterHandler)
 				.on('counterModel/set', this.counterSetHandler)
 				.on('counterModel/delete', this.counterDeleteHandler)
+				.on('folderModel/add', this.folderAddHandler)
+				.on('folderModel/update', this.folderModelHandler)
+				.on('folderModel/delete', this.folderReloadHandler)
+				.on('folderModel/setChats', this.folderChatsHandler)
+				.on('folderModel/setState', this.folderReloadHandler)
 			;
 		}
 
@@ -145,6 +150,11 @@ jn.define('im/messenger/controller/recent/service/vuex/lib/sync/filter', (requir
 				.off('recentModel/recentFilteredModel/setCurrentFilter', this.setCurrentFilterHandler)
 				.off('counterModel/set', this.counterSetHandler)
 				.off('counterModel/delete', this.counterDeleteHandler)
+				.off('folderModel/add', this.folderAddHandler)
+				.off('folderModel/update', this.folderModelHandler)
+				.off('folderModel/delete', this.folderReloadHandler)
+				.off('folderModel/setChats', this.folderChatsHandler)
+				.off('folderModel/setState', this.folderReloadHandler)
 			;
 		}
 
@@ -234,6 +244,86 @@ jn.define('im/messenger/controller/recent/service/vuex/lib/sync/filter', (requir
 		};
 
 		/**
+		 * The unread resolver reads the folder rule set, so a rule mutation is as relevant as a
+		 * counter mutation. An unmute may reveal rows that the unread server page did not return;
+		 * reload that page first, then converge the local filtered set. Mute can be applied locally.
+		 *
+		 * @param {MutationPayload<FolderAddData|FolderUpdateData|FolderDeleteData|FolderChatsData>} mutation
+		 */
+		folderAddHandler = async ({ payload }) => {
+			if (payload?.data?.folder?.isMuted === true)
+			{
+				await this.#syncAfterFolderMutation(false, payload);
+			}
+		};
+
+		folderModelHandler = async ({ payload }) => {
+			const fields = payload?.data?.fields;
+			if (!Type.isPlainObject(fields))
+			{
+				return;
+			}
+
+			const folder = this.store.getters?.['folderModel/getById']?.(payload?.data?.id);
+			const applicabilityFields = ['isMuted', 'hiddenBySystem'];
+			const changesRuleApplicability = applicabilityFields.some((field) => Object.hasOwn(fields, field));
+			if (changesRuleApplicability)
+			{
+				const isRuleApplied = folder?.isMuted === true && folder.hiddenBySystem !== true;
+				await this.#syncAfterFolderMutation(!isRuleApplied, payload);
+
+				return;
+			}
+
+			const boundaryFields = [
+				'chatIds',
+				'recentSection',
+				'parentChatId',
+				'sourceFolders',
+				'type',
+				'hiddenBySystem',
+			];
+			const changesRuleBoundary = boundaryFields.some((field) => Object.hasOwn(fields, field));
+			if (changesRuleBoundary && folder?.isMuted === true)
+			{
+				await this.#syncAfterFolderMutation(true, payload);
+			}
+		};
+
+		folderChatsHandler = async ({ payload }) => {
+			const folder = this.store.getters?.['folderModel/getById']?.(payload?.data?.folderId);
+			if (folder?.isMuted === true)
+			{
+				await this.#syncAfterFolderMutation(true, payload);
+			}
+		};
+
+		folderReloadHandler = async ({ payload }) => {
+			await this.#syncAfterFolderMutation(true, payload);
+		};
+
+		async #syncAfterFolderMutation(mayRevealUnreadRows, payload)
+		{
+			if (!this.#isUnreadFilterActive())
+			{
+				return;
+			}
+
+			this.logger.log('recentFilteredSync: folderModelHandler', payload);
+			if (mayRevealUnreadRows)
+			{
+				// Do not make the folder mutation wait for controller startup: a startup snapshot may
+				// itself be the source of this mutation. The recent mutations produced by the reload
+				// schedule their own convergence pass when the response arrives.
+				void this.recentLocator.get('controller')?.reloadFirstPage?.()
+					.catch((error) => this.logger.error('recentFilteredSync: reloadFirstPage error', error))
+				;
+			}
+
+			await this.#syncForTab(this.tabId, this.parentChatId);
+		}
+
+		/**
 		 * @description Recalculates the filtered collection of this tab on demand. Used when the
 		 * composition of a composite tab changes: the set was built for the previous sections, and
 		 * a source added to the folder brings unread chats the set does not know yet.
@@ -244,6 +334,13 @@ jn.define('im/messenger/controller/recent/service/vuex/lib/sync/filter', (requir
 			this.logger.log('recentFilteredSync: resync');
 
 			return this.#syncForTab(this.tabId, this.parentChatId);
+		}
+
+		#isUnreadFilterActive()
+		{
+			const getCurrentFilterId = this.store.getters?.['recentModel/recentFilteredModel/getCurrentFilterId'];
+
+			return getCurrentFilterId?.(this.tabId, this.parentChatId) === RecentFilterId.unread;
 		}
 
 		/**
@@ -280,7 +377,7 @@ jn.define('im/messenger/controller/recent/service/vuex/lib/sync/filter', (requir
 
 				if (token !== this.#syncToken)
 				{
-					return undefined;
+					return null;
 				}
 
 				return this.store.dispatch('recentModel/syncFilteredIdCollection', {

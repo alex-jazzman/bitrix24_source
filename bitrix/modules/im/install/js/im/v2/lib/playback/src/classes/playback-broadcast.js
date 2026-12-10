@@ -7,6 +7,7 @@ type PlaybackStartedMessage = {
 	type: string,
 	senderId: string,
 	fileId: string,
+	messageId?: string | number,
 };
 
 export class PlaybackBroadcast
@@ -21,12 +22,13 @@ export class PlaybackBroadcast
 		this.#channel = this.#openChannel();
 	}
 
-	announceStart(fileId: string): void
+	announceStart({ messageId, fileId }: { messageId: string | number, fileId: string }): void
 	{
 		this.#channel?.postMessage({
 			type: PLAYBACK_STARTED,
 			senderId: this.#senderId,
 			fileId,
+			messageId,
 		});
 	}
 

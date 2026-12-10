@@ -179,6 +179,25 @@ jn.define('im/messenger/model/sidebar/src/links/model', (require, exports, modul
 					},
 				});
 			},
+			/** @function sidebarModel/sidebarLinksModel/deleteByIdList */
+			deleteByIdList: (store, payload) => {
+				const { chatId, idList } = payload;
+				const isValidParams = Type.isNumber(chatId) && Type.isArrayFilled(idList);
+				const hasCollection = store.state.collection[chatId];
+
+				if (!isValidParams || !hasCollection)
+				{
+					return;
+				}
+
+				store.commit('deleteByIdList', {
+					actionName: 'deleteByIdList',
+					data: {
+						chatId,
+						idList,
+					},
+				});
+			},
 			/** @function sidebarModel/sidebarLinksModel/deleteByChatId */
 			deleteByChatId: (store, payload) => {
 				const { chatId } = payload;
@@ -238,6 +257,24 @@ jn.define('im/messenger/model/sidebar/src/links/model', (require, exports, modul
 				{
 					state.collection[chatId].links.delete(id);
 				}
+			},
+			/**
+			 * A single mutation for the whole batch: every subscribed panel redraws its list once
+			 * instead of once per link.
+			 * @param state
+			 * @param {MutationPayload<SidebarLinksDeleteByIdListData, SidebarLinksDeleteByIdListActions>} payload
+			 */
+			deleteByIdList: (state, payload) => {
+				logger.log('SidebarLinksModel: deleteByIdList mutation', payload);
+				const { chatId, idList } = payload.data;
+
+				const collectionItem = state.collection[chatId];
+				if (!collectionItem)
+				{
+					return;
+				}
+
+				idList.forEach((id) => collectionItem.links.delete(id));
 			},
 			/**
 			 * @param state

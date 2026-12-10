@@ -1,8 +1,9 @@
+import { Outline } from 'ui.icon-set.api.core';
 import { BLine, BCircle } from 'ui.system.skeleton.vue';
 import { HeadlineMd, TextLg } from 'ui.system.typography.vue';
 
 import { useLoc, type GetMessage } from '../../../../shared/composables';
-import { CircuitBackdrop } from '../../../../shared/ui';
+import { EmptyStateIcon } from '../../../../shared/ui';
 
 import './app-skeleton.css';
 
@@ -19,7 +20,7 @@ export const AppSkeleton = {
 	components: {
 		BLine,
 		BCircle,
-		CircuitBackdrop,
+		EmptyStateIcon,
 		HeadlineMd,
 		TextLg,
 	},
@@ -29,6 +30,7 @@ export const AppSkeleton = {
 
 		return {
 			getMessage,
+			Outline,
 			catalogItems: Array.from({ length: CATALOG_ITEMS_COUNT }, (_, index) => index),
 		};
 	},
@@ -226,7 +228,7 @@ export const AppSkeleton = {
 
 				<div class="editor-chart-app-skeleton__hero">
 					<div class="editor-chart-app-skeleton__hero-inner">
-						<CircuitBackdrop />
+						<EmptyStateIcon :name="Outline.BUSINES_PROCESS_STAGES"/>
 						<div class="editor-chart-app-skeleton__hero-text">
 							<HeadlineMd
 								align="center"

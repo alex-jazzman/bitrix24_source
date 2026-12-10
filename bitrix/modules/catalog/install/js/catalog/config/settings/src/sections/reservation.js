@@ -2,6 +2,8 @@ import { Loc } from 'main.core';
 import { Alert, AlertColor, AlertSize } from 'ui.alerts';
 import { BaseSettingsPage, SettingsSection, SettingsRow, SettingsField } from 'ui.form-elements.field';
 import ReservationMode from '../fields/reservation-mode';
+import { makeCheckerAccessible } from '../fields/accessible-checker';
+import { helperLink } from '../fields/helper-link';
 import { Checker } from 'ui.form-elements.view';
 import { Section, Row } from 'ui.section';
 import 'ui.icon-set.crm';
@@ -50,9 +52,7 @@ export default class ReservationSection
 					text: storeControlMode === ModeList.MODE_B24
 						? `
 							${Loc.getMessage('CAT_CONFIG_SETTINGS_RESERVATION_SECTION_DESCRIPTION')}
-							<a class="ui-section__link" onclick="top.BX.Helper.show('redirect=detail&code=15706692&anchor=reservation')">
-								${Loc.getMessage('INTRANET_SETTINGS_CANCEL_MORE')}
-							</a>
+							${helperLink('redirect=detail&code=15706692&anchor=reservation', Loc.getMessage('INTRANET_SETTINGS_CANCEL_MORE'))}
 						`
 						: Loc.getMessage('CAT_CONFIG_SETTINGS_RESERVATION_SECTION_DESCRIPTION_1C'),
 					inline: true,
@@ -104,14 +104,14 @@ export default class ReservationSection
 		});
 		const autoWriteOffValue = dealSettings.values.autoWriteOffOnFinalize;
 
-		const checker = new Checker({
+		const checker = makeCheckerAccessible(new Checker({
 			inputName: ReservationSection.AUTO_WRITE_OFF_FIELD_NAME,
 			title: autoWriteOffSetting.name,
 			checked: autoWriteOffValue,
 			hintOn: autoWriteOffSetting.description,
 			isFieldDisabled: autoWriteOffSetting.disabled,
 			hideSeparator: true,
-		});
+		}));
 
 		new SettingsRow({
 			parent: settingsSection,

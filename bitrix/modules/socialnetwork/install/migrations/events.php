@@ -79,6 +79,7 @@ $event
 	->register('socialnetwork', '\Bitrix\Socialnetwork\Log::' . \Bitrix\Main\Entity\DataManager::EVENT_ON_AFTER_UPDATE, '\Bitrix\Socialnetwork\Item\LogIndex', 'OnAfterLogUpdate')
 	->register('bitrix24', 'OnManualModuleAddDelete', '\Bitrix\Socialnetwork\Integration\Bitrix24\Bitrix24Event', 'OnManualModuleAddDelete')
 	->register('landing', 'OnBuildSourceList', '\Bitrix\Socialnetwork\Integration\Landing\Livefeed', 'onBuildSourceListHandler')
+	->register('landing', 'OnBeforeDynamicBlockCache', '\Bitrix\Socialnetwork\Integration\Landing\Livefeed', 'onBeforeDynamicBlockCache')
 	->register('forum', 'onTaskCommentContentViewed', '\Bitrix\Socialnetwork\Integration\Forum\TaskComment', 'onViewed')
 	->register('im', 'onDiskRecordShare', '\Bitrix\Socialnetwork\Integration\Im\Chat\CallRecord', 'onDiskRecordShare')
 	->register('ai', 'onContextGetMessages', '\Bitrix\Socialnetwork\Integration\AI\Controller', 'onContextGetMessages')

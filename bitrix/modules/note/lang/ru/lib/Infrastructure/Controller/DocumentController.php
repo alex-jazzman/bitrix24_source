@@ -1,12 +1,24 @@
 <?php
 
 $MESS['NOTE_ACCESS_DENIED'] = 'Недостаточно прав доступа, обратитесь к администратору вашего Битрикс24';
+$MESS['NOTE_ACCESS_REQUEST_ALREADY_HAS_ACCESS'] = 'Доступ к статье уже открыт. Обновите страницу';
+$MESS['NOTE_ACCESS_REQUEST_UNAVAILABLE'] = 'Запросить доступ к статье сейчас нельзя';
+$MESS['NOTE_ACCESS_REQUEST_NO_RECIPIENTS'] = 'Запросить доступ к статье нельзя: сейчас его некому открыть. Обратитесь к администратору Битрикс24';
+$MESS['NOTE_ACCESS_REQUEST_RATE_LIMITED'] = 'Доступ к статье недавно запрашивался. Новый запрос можно отправить чуть позже';
+$MESS['NOTE_ACCESS_REQUEST_TOO_MANY_OPEN'] = 'Слишком много ваших запросов доступа ждут ответа. Новый запрос можно отправить, когда на предыдущие ответят';
 $MESS['NOTE_COLLECTION_NOT_FOUND'] = 'База знаний не найдена';
 $MESS['NOTE_DOCUMENT_CREATE_ERROR'] = 'Не удалось создать статью, попробуйте ещё раз немного позже';
+$MESS['NOTE_DOCUMENT_UNTITLED_TITLE'] = 'Без названия';
 $MESS['NOTE_DOCUMENT_MARKDOWN_TOO_LARGE'] = 'Превышен допустимый размер содержимого статьи';
 $MESS['NOTE_DOCUMENT_UPDATE_ERROR'] = 'Не удалось сохранить статью, попробуйте ещё раз немного позже';
 $MESS['NOTE_DOCUMENT_MOVE_ERROR'] = 'Не удалось переместить статью, попробуйте ещё раз немного позже';
+$MESS['NOTE_DOCUMENT_DUPLICATE_ERROR'] = 'Не удалось создать копию статьи. Попробуйте ещё раз';
+$MESS['NOTE_DOCUMENT_DUPLICATE_NOT_ALLOWED'] = 'Эту статью сейчас нельзя скопировать';
+$MESS['NOTE_DOCUMENT_DUPLICATE_TOO_LARGE'] = 'Не удалось создать копию: статья слишком большая. Скопировать можно статью размером до #MAX_SIZE#, в которой не больше #MAX_ATTACHMENTS# вложений';
+$MESS['NOTE_DOCUMENT_DUPLICATE_BRANCH_BUSY'] = 'Не удалось создать копию: в этом разделе сейчас выполняется другая операция. Попробуйте ещё раз через несколько секунд';
 $MESS['NOTE_DOCUMENT_MOVE_ACCESS_ESCALATION'] = 'Переместить сюда нельзя: ветка получит доступ к поддереву. Нужен уровень модератора базы знаний';
+$MESS['NOTE_DOCUMENT_MOVE_TARGET_ARCHIVED'] = 'Нельзя переместить в статью из архива. Выберите другое место';
+$MESS['NOTE_DOCUMENT_MOVE_TARGET_NOT_FOUND'] = 'Нельзя переместить в статью, которой больше нет в этой базе знаний. Выберите другое место';
 $MESS['NOTE_DOCUMENT_ARCHIVE_ERROR'] = 'Не удалось архивировать статью, попробуйте ещё раз немного позже';
 $MESS['NOTE_DOCUMENT_RESTORE_ERROR'] = 'Не удалось восстановить статью, попробуйте ещё раз немного позже';
 $MESS['NOTE_DOCUMENT_RESTORE_ALL_ERROR'] = 'Не удалось восстановить статьи, попробуйте ещё раз немного позже';
@@ -18,4 +30,10 @@ $MESS['NOTE_BULK_EMPTY_SELECTION'] = 'Статьи не выбраны';
 $MESS['NOTE_BULK_LIMIT_EXCEEDED'] = 'Выберите меньше статей и попробуйте ещё раз';
 $MESS['NOTE_BULK_INVALID_SECTION'] = 'Недопустимый раздел для группового действия';
 $MESS['NOTE_BULK_ERROR'] = 'Не удалось выполнить групповое действие, попробуйте ещё раз немного позже';
+$MESS['NOTE_COLLECTION_IN_RECYCLE_BIN'] = 'База знаний удалена и лежит в корзине. Восстановите её, чтобы продолжить работу';
+$MESS['NOTE_COLLECTION_READ_ONLY'] = 'База знаний в архиве. Восстановите её, чтобы добавить статью';
 $MESS['NOTE_INVALID_TARGET'] = 'Нельзя переместить статьи в выбранный раздел';
+$MESS['NOTE_DOCUMENT_EMOJI_ERROR'] = 'Не удалось сменить иконку документа, попробуйте ещё раз немного позже';
+$MESS['NOTE_DOCUMENT_EMOJI_INVALID'] = 'Иконкой может быть только одно эмодзи';
+$MESS['NOTE_DOCUMENT_EMOJI_READ_ONLY'] = 'База знаний в архиве. Восстановите её, чтобы сменить иконку документа';
+$MESS['NOTE_TREE_TOO_MANY_BRANCHES'] = 'Можно восстановить не больше #MAX# раскрытых веток за раз';

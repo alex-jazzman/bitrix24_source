@@ -1,922 +1,416 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Note = this.BX.Note || {};
-(function (exports, main_core, main_sidepanel, ui_notification, ui_iconSet_outline, note_ui_themeContext, main_popup, ui_buttons, ui_entitySelector, ui_hint, ui_system_checkbox, ui_system_dialog, main_core_events, note_analytics) {
+(function (exports, main_core, main_sidepanel, ui_designTokens, ui_designTokens_air, ui_iconSet_outline, note_ui_themeContext, main_popup, ui_buttons, ui_hint, ui_notification, ui_system_dialog, ui_vue3, ui_vue3_mixins_locMixin, ui_vue3_pinia, note_ui_notify, main_core_events, note_analytics, note_client, ui_system_typography_vue, ui_vue3_components_button, ui_a11y, ui_system_checkbox, ui_entitySelector, ui_system_input_vue, ui_iconSet_api_vue) {
 	'use strict';
 
-	class PermissionsApi {
-		loadCollectionPermissions(collectionId) {
-			return main_core.ajax.runAction('note.infrastructure.CollectionController.getPermissions', {
-				data: {
-					id: collectionId
-				}
-			}).then(response => response?.data || {});
-		}
-		saveCollectionPermissions(collectionId, policyLevel, permissions) {
-			return main_core.ajax.runAction('note.infrastructure.CollectionController.savePermissions', {
-				data: {
-					id: collectionId,
-					policyLevel,
-					permissions: Array.isArray(permissions) ? permissions : []
-				}
-			}).then(response => response?.data || false);
-		}
-		loadDocumentPermissions(documentId) {
-			return main_core.ajax.runAction('note.infrastructure.DocumentController.getPermissions', {
-				data: {
-					id: documentId
-				}
-			}).then(response => response?.data || {});
-		}
-		saveDocumentPermissions(documentId, permissions) {
-			return main_core.ajax.runAction('note.infrastructure.DocumentController.savePermissions', {
-				data: {
-					id: documentId,
-					permissions: Array.isArray(permissions) ? permissions : []
-				}
-			}).then(response => response?.data || false);
-		}
-		createCollection(name, position = 0) {
-			return main_core.ajax.runAction('note.infrastructure.CollectionController.create', {
-				data: {
-					name,
-					position
-				}
-			}).then(response => response?.data || null);
-		}
-		updateCollection(collectionId, name) {
-			return main_core.ajax.runAction('note.infrastructure.CollectionController.update', {
-				data: {
-					id: collectionId,
-					name
-				}
-			}).then(response => response?.data || null);
-		}
-		deleteCollection(collectionId) {
-			return main_core.ajax.runAction('note.infrastructure.CollectionController.delete', {
-				data: {
-					id: collectionId
-				}
-			}).then(response => Boolean(response?.data));
-		}
-	}
-
-	const LEVEL_NONE = 'none';
-	const LEVEL_VIEW = 'view';
-	const LEVEL_EDIT = 'edit';
-	const LEVEL_MANAGE = 'manage';
-	const LEVEL_MODERATE = 'moderate';
-
-	// Grant scope (mirrors backend DocumentAccessService): a grant applies to this
-	// document only, or to this document and its whole subtree. `subtree` is valid
-	// only with a positive level (view/edit) and gated by the availability flag.
-	const SCOPE_DOCUMENT = 'document';
-	const SCOPE_SUBTREE = 'subtree';
-	const ENTITY_TYPE_USER = 'user';
-	const ENTITY_TYPE_DEPARTMENT = 'department';
-	const ENTITY_TYPE_PROJECT = 'project';
-	const ENTITY_TYPE_META_USER = 'meta-user';
+	const GrantLevel = Object.freeze({
+		View: 'view',
+		Edit: 'edit',
+		Manage: 'manage',
+		Moderate: 'moderate'
+	});
+	const POLICY_LEVEL_NONE = 'none';
+	const GrantScope = Object.freeze({
+		Document: 'document',
+		Subtree: 'subtree'
+	});
+	const SUBTREE_CAPABLE_LEVELS = [GrantLevel.View, GrantLevel.Edit];
+	const EntityType = Object.freeze({
+		User: 'user',
+		Department: 'department',
+		Project: 'project',
+		MetaUser: 'meta-user'
+	});
 	const META_USER_ALL_USERS = 'all-users';
 	const ALL_USERS_SUBJECT_CODE = '*';
+	const PermissionsKind = Object.freeze({
+		Collection: 'collection',
+		Document: 'document'
+	});
+	const PermissionsMode = Object.freeze({
+		Create: 'create',
+		Edit: 'edit'
+	});
+	const GRANT_LEVELS = [GrantLevel.Moderate, GrantLevel.Manage, GrantLevel.Edit, GrantLevel.View];
+	const SECTION_LAYOUT = Object.freeze({
+		[PermissionsKind.Collection]: Object.freeze([Object.freeze({
+			level: GrantLevel.Moderate,
+			required: true
+		}), Object.freeze({
+			level: GrantLevel.Manage,
+			required: false
+		}), Object.freeze({
+			level: GrantLevel.View,
+			required: false
+		})]),
+		[PermissionsKind.Document]: Object.freeze([Object.freeze({
+			level: GrantLevel.Edit,
+			required: false
+		}), Object.freeze({
+			level: GrantLevel.View,
+			required: false
+		})])
+	});
+	Object.freeze({
+		[EntityType.User]: 'o-person',
+		[EntityType.Department]: 'o-department',
+		[EntityType.Project]: 'o-group',
+		[EntityType.MetaUser]: 'o-globe-extranet'
+	});
+	const PermissionsTab = Object.freeze({
+		Members: 'members',
+		Public: 'public'
+	});
+	const PERMISSIONS_TAB_ID = Object.freeze({
+		[PermissionsTab.Members]: 'note-permissions-tab-members',
+		[PermissionsTab.Public]: 'note-permissions-tab-public'
+	});
+	const PERMISSIONS_PANEL_ID = Object.freeze({
+		[PermissionsTab.Members]: 'note-permissions-panel-members',
+		[PermissionsTab.Public]: 'note-permissions-panel-public'
+	});
 
-	const ALL_LEVELS = [LEVEL_MODERATE, LEVEL_MANAGE, LEVEL_EDIT, LEVEL_VIEW];
-	class NotePermissionsMembers {
-		createEmptyByLevel() {
-			const byLevel = {};
-			for (const level of ALL_LEVELS) {
-				byLevel[level] = new Map();
+	function createDeferredWrite(delay, write) {
+		let timer = null;
+		function stop() {
+			if (timer === null) {
+				return false;
 			}
-			return byLevel;
-		}
-		hydrateState(payload) {
-			this.byLevel = this.createEmptyByLevel();
-			// Inherited rows are kept apart from byLevel: they are shown inside the selector as
-			// non-removable tags and never take part in the save payload.
-			this.inheritedByLevel = this.createEmptyByLevel();
-			this.subtreeAvailable = payload?.subtreeAvailable === true;
-			const permissions = Array.isArray(payload?.permissions) ? payload.permissions : [];
-			for (const permission of permissions) {
-				const subjectCode = String(permission?.subjectCode || '').trim();
-				if (!subjectCode || subjectCode === ALL_USERS_SUBJECT_CODE) {
-					continue;
-				}
-				const level = this.normalizeLevel(permission?.level);
-				if (!level) {
-					continue;
-				}
-				const titleHint = String(permission?.name || '');
-				if (permission?.inherited === true) {
-					const sourceId = Number(permission?.sourceDocumentId) || null;
-					const sourceTitle = String(permission?.sourceDocumentTitle || '');
-					this.inheritedByLevel[level].set(subjectCode, this.buildMember(subjectCode, titleHint, SCOPE_DOCUMENT, true, sourceId, sourceTitle));
-					continue;
-				}
-				const scope = this.normalizeScope(permission?.scope);
-				this.byLevel[level].set(subjectCode, this.buildMember(subjectCode, titleHint, scope));
-			}
-			const policyLevel = this.normalizeLevel(payload?.policyLevel);
-			if (policyLevel) {
-				this.byLevel[policyLevel].set(ALL_USERS_SUBJECT_CODE, {
-					subjectCode: ALL_USERS_SUBJECT_CODE,
-					title: this.getAllEmployeesTitle(),
-					entityId: ENTITY_TYPE_META_USER,
-					entityItemId: META_USER_ALL_USERS,
-					scope: SCOPE_DOCUMENT,
-					inherited: false,
-					sourceDocumentId: null,
-					sourceDocumentTitle: ''
-				});
-			}
-		}
-		getAllEmployeesTitle() {
-			return main_core.Loc.getMessage('NOTE_PERMISSIONS_POPUP_ALL_EMPLOYEES') || '';
-		}
-		buildMember(subjectCode, titleHint = '', scope = SCOPE_DOCUMENT, inherited = false, sourceDocumentId = null, sourceDocumentTitle = '') {
-			const decoded = this.decodeSubjectCode(subjectCode);
-			return {
-				subjectCode,
-				title: titleHint || subjectCode,
-				entityId: decoded?.entityId || '',
-				entityItemId: decoded?.entityItemId || '',
-				scope,
-				inherited,
-				sourceDocumentId,
-				sourceDocumentTitle
-			};
-		}
-		moveMemberToLevel(targetLevel, member) {
-			for (const level of ALL_LEVELS) {
-				if (level !== targetLevel && this.byLevel[level]?.has(member.subjectCode)) {
-					this.byLevel[level].delete(member.subjectCode);
-				}
-			}
-			if (this.byLevel[targetLevel]) {
-				this.byLevel[targetLevel].set(member.subjectCode, member);
-			}
-		}
-		removeMemberFromLevel(level, subjectCode) {
-			this.byLevel[level]?.delete(subjectCode);
-		}
-		findMemberLevel(subjectCode) {
-			for (const level of ALL_LEVELS) {
-				if (this.byLevel[level]?.has(subjectCode)) {
-					return level;
-				}
-			}
-			return null;
-		}
-		collectStateForSave() {
-			const byLevel = {};
-			for (const level of ALL_LEVELS) {
-				byLevel[level] = Array.from(this.byLevel[level]?.values?.() || []);
-			}
-			return {
-				name: String(this.popupName || ''),
-				byLevel
-			};
-		}
-		hasModerator() {
-			return (this.byLevel[LEVEL_MODERATE]?.size || 0) > 0;
-		}
-		normalizeLevel(level) {
-			const value = String(level || '').toLowerCase().trim();
-			if (ALL_LEVELS.includes(value)) {
-				return value;
-			}
-			return '';
-		}
-		normalizeScope(scope) {
-			return String(scope || '').toLowerCase().trim() === SCOPE_SUBTREE ? SCOPE_SUBTREE : SCOPE_DOCUMENT;
-		}
-
-		// Single scope toggle drives every editable grant uniformly. Untouched hydrated
-		// scope is preserved (the toggle is only rewritten on an explicit flip), so a
-		// mixed initial state is never silently changed.
-		applyScopeToEditableMembers(scope) {
-			for (const level of ALL_LEVELS) {
-				const map = this.byLevel?.[level];
-				if (!map) {
-					continue;
-				}
-				for (const member of map.values()) {
-					member.scope = scope;
-				}
-			}
-		}
-		hasSubtreeMember() {
-			for (const level of ALL_LEVELS) {
-				const map = this.byLevel?.[level];
-				if (!map) {
-					continue;
-				}
-				for (const member of map.values()) {
-					if (member.scope === SCOPE_SUBTREE) {
-						return true;
-					}
-				}
-			}
-			return false;
-		}
-		getInheritedMembers(level) {
-			return Array.from(this.inheritedByLevel?.[level]?.values?.() || []);
-		}
-		decodeSubjectCode(subjectCode) {
-			const normalized = String(subjectCode || '');
-			if (normalized === ALL_USERS_SUBJECT_CODE) {
-				return {
-					entityId: ENTITY_TYPE_META_USER,
-					entityItemId: META_USER_ALL_USERS
-				};
-			}
-			let match = normalized.match(/^U(\d+)$/);
-			if (match) {
-				return {
-					entityId: ENTITY_TYPE_USER,
-					entityItemId: match[1]
-				};
-			}
-			match = normalized.match(/^DR(\d+)$/);
-			if (match) {
-				return {
-					entityId: ENTITY_TYPE_DEPARTMENT,
-					entityItemId: match[1]
-				};
-			}
-
-			// Socnet group: a bare SG{id} (added through the UI) or a role-suffixed
-			// SG{id}_K/_E/_A (written by the wiki import) — both denote the same group.
-			match = normalized.match(/^SG(\d+)(?:_[AEK])?$/);
-			if (match) {
-				return {
-					entityId: ENTITY_TYPE_PROJECT,
-					entityItemId: match[1]
-				};
-			}
-			return null;
-		}
-		encodeSubjectCode(entityId, entityItemId) {
-			const id = String(entityItemId || '').trim();
-			if (!id) {
-				return '';
-			}
-			const type = String(entityId || '');
-			if (type === ENTITY_TYPE_META_USER && id === META_USER_ALL_USERS) {
-				return ALL_USERS_SUBJECT_CODE;
-			}
-			switch (type) {
-				case ENTITY_TYPE_USER:
-					return `U${id}`;
-				case ENTITY_TYPE_DEPARTMENT:
-				case 'structure-node':
-					return `DR${id}`;
-				case ENTITY_TYPE_PROJECT:
-					// Store the member code: group members carry SG{id}_K in their access
-					// codes, so this is the variant that actually grants the group access
-					// (a bare SG{id} matches no user's codes and would grant nobody).
-					return `SG${id}_K`;
-				default:
-					return '';
-			}
-		}
-	}
-
-	class NotePermissionsPopup extends NotePermissionsMembers {
-		createPopup() {
-			const content = this.createPopupShell();
-			const primaryButton = new ui_buttons.Button({
-				size: ui_buttons.ButtonSize.LARGE,
-				style: ui_buttons.AirButtonStyle.FILLED,
-				useAirDesign: true,
-				text: this.popupConfig.primaryButtonText || this.getMessage('NOTE_PERMISSIONS_POPUP_SAVE'),
-				// Identity for tests: the footer buttons are otherwise reachable only through
-				// ui.system.dialog internals (`.ui-system-dialog__footer button.--style-filled`).
-				dataset: {
-					testid: 'note-permissions-save'
-				},
-				onclick: () => {
-					if (!this.canSavePermissions) {
-						return;
-					}
-					void this.handlePrimaryAction();
-				}
-			});
-			primaryButton.setDisabled(true);
-			this.canSavePermissions = false;
-			this.primaryButton = primaryButton;
-			const cancelButton = new ui_buttons.Button({
-				size: ui_buttons.ButtonSize.LARGE,
-				style: ui_buttons.AirButtonStyle.PLAIN,
-				useAirDesign: true,
-				text: this.getMessage('NOTE_PERMISSIONS_POPUP_CANCEL'),
-				dataset: {
-					testid: 'note-permissions-cancel'
-				},
-				onclick: () => this.popup?.hide()
-			});
-			this.popup = new ui_system_dialog.Dialog({
-				title: this.popupConfig.dialogTitle || '',
-				content,
-				width: 700,
-				hasOverlay: true,
-				overlay: true,
-				hasCloseButton: false,
-				hasVerticalPadding: false,
-				hasHorizontalPadding: false,
-				rightButtons: [cancelButton, primaryButton],
-				events: {
-					onHide: () => {
-						ui_hint.Hint.hide();
-						this.destroyPopup(true);
-					}
-				}
-			});
-			this.popup.show();
-			const popupEl = this.popupBody?.closest('.popup-window');
-			if (popupEl) {
-				main_core.Dom.addClass(popupEl, 'note-permissions-dialog');
-				main_core.Dom.addClass(popupEl, note_ui_themeContext.NoteThemeContext.resolveDesignSystemContext(this.popupTheme));
-				// `note-permissions-dialog` sets height:600px after the first adjust ran on a smaller popup; recenter.
-				main_popup.PopupManager.getPopupById(popupEl.id)?.adjustPosition({
-					forceBindPosition: true
-				});
-			}
-		}
-		async handlePrimaryAction() {
-			if (!this.popupConfig || !this.primaryButton) {
-				return;
-			}
-			this.primaryButton.setWaiting(true);
-			try {
-				const state = this.collectStateForSave();
-				await this.popupConfig.save(state);
-				this.showNotification(this.popupConfig.successMessage);
-				this.popup?.hide?.();
-			} catch (error) {
-				console.error('note.permissions: failed to save', error);
-				const fallbackMessage = error?.noteRollbackFailed ? this.getMessage('NOTE_PERMISSIONS_POPUP_ROLLBACK_FAILED') : '';
-				this.showNotification(fallbackMessage || this.popupConfig.errorMessage);
-			} finally {
-				this.primaryButton?.setWaiting(false);
-			}
-		}
-		createPopupShell() {
-			this.popupBody = main_core.Tag.render`<div class="note-permissions-popup-shell"></div>`;
-			return this.popupBody;
-		}
-		renderPopupLoader() {
-			if (!this.popupBody) {
-				return;
-			}
-			this.canSavePermissions = false;
-			this.primaryButton?.setDisabled(true);
-			main_core.Dom.clean(this.popupBody);
-			main_core.Dom.append(main_core.Tag.render`
-			<div class="note-permissions-popup-loader">
-				<div class="note-permissions-popup-loader__spinner"></div>
-			</div>
-		`, this.popupBody);
-		}
-		renderPopupLoadError() {
-			if (!this.popupBody) {
-				return;
-			}
-			this.canSavePermissions = false;
-			this.primaryButton?.setDisabled(true);
-			main_core.Dom.clean(this.popupBody);
-			main_core.Dom.append(main_core.Tag.render`
-			<div class="note-permissions-popup-loader note-permissions-popup-loader--error">
-				<div class="note-permissions-popup-loader__spinner"></div>
-			</div>
-		`, this.popupBody);
-		}
-		async renderPopupContent() {
-			if (!this.popupBody || !this.popupConfig) {
-				return;
-			}
-			const container = this.buildPopupContainer();
-			main_core.Dom.clean(this.popupBody);
-			main_core.Dom.append(container, this.popupBody);
-			this.mountSections();
-			this.canSavePermissions = true;
-			this.updateValidationState();
-			this.popupNameInput?.focus();
-		}
-		buildPopupContainer() {
-			const container = main_core.Tag.render`
-			<div class="note-permissions-popup">
-				<div class="note-permissions-popup__sections"></div>
-			</div>
-		`;
-			if (this.popupConfig?.name?.visible) {
-				const initialValue = String(this.popupConfig.name.initialValue || '');
-				const placeholder = String(this.popupConfig.name.placeholder || '');
-				const nameBlock = main_core.Tag.render`
-				<div class="note-permissions-popup__name">
-					<div class="note-permissions-popup__name-field">
-						<input
-							type="text"
-							class="note-permissions-popup__name-input"
-							placeholder="${placeholder}"
-							maxlength="255"
-						/>
-						<span class="ui-icon-set --edit-m note-permissions-popup__name-icon" aria-hidden="true"></span>
-					</div>
-				</div>
-			`;
-				const input = nameBlock.querySelector('.note-permissions-popup__name-input');
-				input.value = initialValue;
-				this.popupName = initialValue;
-				this.popupNameInput = input;
-				main_core.Event.bind(input, 'input', () => {
-					this.popupName = input.value;
-					this.updateValidationState();
-				});
-				main_core.Event.bind(input, 'keydown', event => {
-					if (event.key === 'Enter' && this.canSavePermissions) {
-						event.preventDefault();
-						void this.handlePrimaryAction();
-					}
-				});
-				main_core.Dom.prepend(nameBlock, container);
-			} else {
-				this.popupName = '';
-				this.popupNameInput = null;
-			}
-			const scopeBlock = this.buildScopeBlock();
-			if (scopeBlock) {
-				// Scope control sits above the level sections, next to the document identity.
-				main_core.Dom.prepend(scopeBlock, container);
-			}
-			this.sectionsContainer = container.querySelector('.note-permissions-popup__sections');
-			return container;
-		}
-
-		// Subtree-scope checkbox: document mode only and only once the server confirms the
-		// feature is available. A single toggle drives every editable grant uniformly.
-		// `ui.system.checkbox` wraps a real <input type="checkbox">, so keyboard access and the
-		// accessible name come from the platform — no ARIA augmentation needed here.
-		buildScopeBlock() {
-			this.scopeCheckbox = null;
-			if (this.popupConfig?.kind !== 'document' || !this.subtreeAvailable) {
-				return null;
-			}
-
-			// Reflect an existing subtree grant so the initial state matches the data; a
-			// mixed hydrated state stays untouched until the user explicitly flips the toggle.
-			this.subtreeScopeEnabled = this.hasSubtreeMember();
-			const inputId = `note-permissions-scope-${Number(this.popupConfig?.targetId) || 0}`;
-			const titleText = this.getMessage('NOTE_PERMISSIONS_POPUP_SCOPE_TITLE');
-			const hintText = this.getMessage('NOTE_PERMISSIONS_POPUP_SCOPE_HINT');
-			const checkbox = new ui_system_checkbox.Checkbox({
-				checked: this.subtreeScopeEnabled,
-				size: ui_system_checkbox.CheckboxSize.Md,
-				attributes: {
-					id: inputId
-				},
-				onChange: ({
-					checked
-				}) => this.handleScopeToggle(checked === true)
-			});
-
-			// The checkbox renders its own <label> around the box, so the caption is a sibling
-			// <label for>, not a wrapper — nesting labels would be invalid markup.
-			const block = main_core.Tag.render`
-			<div class="note-permissions-popup__scope">
-				${checkbox.render()}
-				<label class="note-permissions-popup__scope-text" for="${inputId}">
-					<span class="note-permissions-popup__scope-title">${titleText}</span>
-					<span class="note-permissions-popup__scope-hint">${hintText}</span>
-				</label>
-			</div>
-		`;
-			this.scopeCheckbox = checkbox;
-			return block;
-		}
-		handleScopeToggle(enabled) {
-			this.subtreeScopeEnabled = enabled === true;
-			this.applyScopeToEditableMembers(this.subtreeScopeEnabled ? SCOPE_SUBTREE : SCOPE_DOCUMENT);
-		}
-		mountSections() {
-			if (!this.sectionsContainer || !this.popupConfig) {
-				return;
-			}
-			this.sectionSelectors = {};
-			main_core.Dom.clean(this.sectionsContainer);
-			for (const section of this.popupConfig.sections) {
-				const block = this.buildSectionBlock(section);
-				main_core.Dom.append(block, this.sectionsContainer);
-			}
-		}
-		buildSectionBlock(section) {
-			const titleText = String(section.title || '');
-			const titleNode = main_core.Tag.render`
-			<div class="note-permissions-popup__section-title">
-				<span class="note-permissions-popup__section-title-text">${titleText}</span>
-			</div>
-		`;
-			if (section.required) {
-				const titleTextNode = titleNode.querySelector('.note-permissions-popup__section-title-text');
-				main_core.Dom.append(main_core.Tag.render`<span class="note-permissions-popup__section-title-required" aria-hidden="true">*</span>`, titleTextNode);
-			}
-			const hintText = String(section.hintText || '').trim();
-			if (hintText) {
-				const hintNode = ui_hint.Hint.createNode(hintText);
-				if (hintNode) {
-					main_core.Dom.addClass(hintNode, 'note-permissions-popup__section-title-hint');
-					main_core.Dom.append(hintNode, titleNode);
-				}
-			}
-			const selectorContainer = main_core.Tag.render`<div class="note-permissions-popup__selector"></div>`;
-			const block = main_core.Tag.render`
-			<div class="note-permissions-popup__section" data-level="${section.level}">
-				${titleNode}
-				${selectorContainer}
-			</div>
-		`;
-			const selector = this.createSectionSelector(section);
-			selector.renderTo(selectorContainer);
-			this.applyThemeToSelector(selector);
-			// Covers tags that were already materialised before `onAfterTagAdd` was subscribed.
-			this.decorateInheritedTags(selector, section.level);
-			this.sectionSelectors[section.level] = selector;
-			return block;
-		}
-		applyThemeToSelector(selector) {
-			// TagSelector hardcodes `--ui-context-content-light` on its outer container
-			// (entity-selector/src/tag-selector/tag-selector.js); rewrite it to the active note theme.
-			const outer = selector?.getOuterContainer?.();
-			if (!outer) {
-				return;
-			}
-			main_core.Dom.removeClass(outer, '--ui-context-content-light');
-			main_core.Dom.removeClass(outer, '--ui-context-content-dark');
-			main_core.Dom.addClass(outer, note_ui_themeContext.NoteThemeContext.getDesignSystemContext());
-		}
-		createSectionSelector(section) {
-			const preselectedItems = this.buildPreselectedItems(section.level);
-			// Inherited grants ride in as ordinary preselected items — that is what resolves their
-			// real names through the entity providers — but `undeselectedItems` makes the platform
-			// render them without a remove cross and refuse deselection.
-			const undeselectedItems = this.buildInheritedItems(section.level);
-			const entities = this.buildEntitiesForSection();
-			const isMobile = document.documentElement.classList.contains('note-mobile');
-			let scrollSyncHandler = null;
-			const tagSelector = new ui_entitySelector.TagSelector({
-				multiple: true,
-				addButtonCaption: this.getMessage('NOTE_PERMISSIONS_POPUP_ADD'),
-				dialogOptions: {
-					context: `${this.popupConfig.tagSelectorContext}_${String(section.level).toUpperCase()}`,
-					entities,
-					preselectedItems,
-					undeselectedItems,
-					height: isMobile ? 280 : 420,
-					// Disable keyboard-focus on the first list item: after every ajax load and on tab change
-					// Dialog calls focusOnFirstNode() → itemNode.focus(), which blurs the textbox and
-					// dismisses the mobile soft keyboard mid-typing. Keyboard navigation isn't relevant on
-					// touch devices anyway.
-					focusOnFirst: isMobile ? false : undefined,
-					popupOptions: {
-						className: `${note_ui_themeContext.NoteThemeContext.getDesignSystemContext()} note-permissions-tag-selector-popup`
-					},
-					// dialog.handleAutoHide(entity-selector/dialog.js) returns true (close) for any outside
-					// click except inside the popup or a non-empty textbox. On mobile that means tapping the
-					// empty textbox closes the dropdown AND auto-hides the textbox via handlePopupAfterClose
-					// → hideTextBox(). Override so any tap within the tag-selector container keeps it open.
-					autoHideHandler: isMobile ? (event, dialog) => {
-						const tsContainer = dialog?.getTagSelector?.()?.getContainer?.();
-						if (tsContainer && event?.target instanceof Node && tsContainer.contains(event.target)) {
-							return false;
-						}
-						return true;
-					} : undefined,
-					events: {
-						'Item:onSelect': event => {
-							this.handleItemSelect(section.level, event);
-						},
-						'Item:onDeselect': event => {
-							this.handleItemDeselect(section.level, event);
-						},
-						'onShow': event => {
-							const dialog = event?.getTarget?.();
-							scrollSyncHandler = scrollEvent => {
-								const popup = dialog?.getPopup?.();
-								const popupEl = popup?.getPopupContainer?.();
-								if (popupEl && scrollEvent.target instanceof Node && popupEl.contains(scrollEvent.target)) {
-									return;
-								}
-								popup?.adjustPosition?.({
-									forceBindPosition: true
-								});
-							};
-							document.addEventListener('scroll', scrollSyncHandler, {
-								capture: true,
-								passive: true
-							});
-						},
-						'onHide': () => {
-							if (scrollSyncHandler) {
-								document.removeEventListener('scroll', scrollSyncHandler, true);
-								scrollSyncHandler = null;
-							}
-						}
-					}
-				},
-				events: {
-					// Preselected items resolve asynchronously through the providers, so inherited
-					// tags appear after construction — this is where their "inherited" hint is attached.
-					onAfterTagAdd: event => {
-						this.decorateInheritedTag(section.level, event?.getData?.()?.tag);
-					}
-				}
-			});
-			if (isMobile) {
-				// Suppress every programmatic focus on the textbox. TagSelector.handleAddButtonClick
-				// calls focusTextBox synchronously (input.focus()) which on mobile pops the soft keyboard
-				// the user didn't ask for. Dialog also calls focusTextBox via focusSearch from popup show
-				// (double-rAF), every ajax load, Item:onSelect, tag remove, tab switch — each re-focus on
-				// an already-focused input dismisses the keyboard. Patch must be installed at construction
-				// time, before handleAddButtonClick can fire (it runs before Dialog's onShow event).
-				tagSelector.focusTextBox = () => {};
-			}
-			return tagSelector;
-		}
-		buildPreselectedItems(level) {
-			const items = [];
-			const map = this.byLevel?.[level];
-			if (map) {
-				for (const member of map.values()) {
-					if (member.entityId && member.entityItemId) {
-						items.push([member.entityId, member.entityItemId]);
-					}
-				}
-			}
-
-			// Inherited grants are shown inside the selector rather than in a separate list, so they
-			// are preselected too. They stay out of `byLevel`, hence out of the save payload.
-			for (const item of this.buildInheritedItems(level)) {
-				items.push(item);
-			}
-			return items;
-		}
-
-		// A subject can hold both an inherited grant from an ancestor and an explicit grant of its own
-		// at the same level — different rows, same tag in the selector. The explicit one wins here: it
-		// is the row this popup owns, and listing the subject as inherited would preselect it twice and
-		// lock the tag through `undeselectedItems`, leaving the moderator unable to revoke their own
-		// grant. Revoking it uncovers the inherited grant, which reappears as read-only on reopen.
-		buildInheritedItems(level) {
-			const items = [];
-			for (const member of this.getInheritedMembers(level)) {
-				if (this.hasExplicitMember(level, member.subjectCode)) {
-					continue;
-				}
-				if (member.entityId && member.entityItemId) {
-					items.push([member.entityId, member.entityItemId]);
-				}
-			}
-			return items;
-		}
-
-		// Is this subject covered by a grant made ON this document (as opposed to an inherited one)?
-		hasExplicitMember(level, subjectCode) {
-			return this.byLevel?.[level]?.has(String(subjectCode || '')) === true;
-		}
-
-		// The hint names the document the grant comes from whenever the server reported it: the tag is
-		// read-only here, so without the source name a moderator has no way to find where to revoke.
-		buildInheritedHint(member) {
-			const sourceTitle = String(member?.sourceDocumentTitle || '').trim();
-			if (sourceTitle === '') {
-				return this.getMessage('NOTE_PERMISSIONS_POPUP_INHERITED_HINT');
-			}
-			return this.getMessage('NOTE_PERMISSIONS_POPUP_INHERITED_HINT_FROM').replace('#DOCUMENT#', main_core.Text.encode(sourceTitle));
-		}
-
-		// Marks a tag that stands for an inherited grant with the "inherited from the parent document"
-		// hint. Non-removability itself comes from `undeselectedItems`, not from here.
-		decorateInheritedTag(level, tag) {
-			if (!tag || typeof tag.getContainer !== 'function') {
-				return;
-			}
-			const subjectCode = this.encodeSubjectCode(String(tag.getEntityId?.() || ''), String(tag.getId?.() || ''));
-			const member = this.inheritedByLevel?.[level]?.get(subjectCode);
-			// An own grant on the same subject keeps the tag removable, so it must not be dressed up as
-			// read-only inherited either.
-			if (!subjectCode || !member || this.hasExplicitMember(level, subjectCode)) {
-				return;
-			}
-			const container = tag.getContainer();
-			if (!container) {
-				return;
-			}
-			main_core.Dom.addClass(container, 'note-permissions-popup__inherited-tag');
-			container.setAttribute('data-hint', this.buildInheritedHint(member));
-			container.setAttribute('data-hint-no-icon', 'Y');
-			ui_hint.Hint.initNode(container);
-		}
-		decorateInheritedTags(selector, level) {
-			const tags = selector?.getTags?.();
-			if (!Array.isArray(tags)) {
-				return;
-			}
-			for (const tag of tags) {
-				this.decorateInheritedTag(level, tag);
-			}
-		}
-		buildEntitiesForSection() {
-			// Suppress SN footer ("Invite employee" / "Create project" / "Create chat"):
-			// UserProvider reads showInvitationFooter; ProjectProvider reads createProjectLink.
-			const baseEntities = [{
-				id: 'user',
-				options: {
-					showInvitationFooter: false
-				}
-			}, {
-				id: 'project',
-				options: {
-					createProjectLink: false
-				}
-			}, {
-				id: 'department',
-				options: {
-					selectMode: 'usersAndDepartments',
-					allowSelectRootDepartment: true
-				}
-			}];
-			if (this.popupConfig?.kind === 'collection') {
-				baseEntities.push({
-					id: ENTITY_TYPE_META_USER,
-					options: {
-						[META_USER_ALL_USERS]: true
-					}
-				});
-			}
-			return baseEntities;
-		}
-		handleItemSelect(level, event) {
-			if (this.suppressSelectorSync) {
-				return;
-			}
-			const item = event?.getData?.()?.item || event?.data?.item;
-			if (!item) {
-				return;
-			}
-			const member = this.itemToMember(item);
-			if (!member.subjectCode) {
-				return;
-			}
-			const previousLevel = this.findMemberLevel(member.subjectCode);
-			if (previousLevel && previousLevel !== level) {
-				this.removeFromSelectorSilently(previousLevel, member);
-			}
-			this.moveMemberToLevel(level, member);
-			this.updateValidationState();
-		}
-		handleItemDeselect(level, event) {
-			if (this.suppressSelectorSync) {
-				return;
-			}
-			const item = event?.getData?.()?.item || event?.data?.item;
-			if (!item) {
-				return;
-			}
-			const subjectCode = this.encodeSubjectCode(String(item.getEntityId?.() || ''), String(item.getId?.() || ''));
-			if (!subjectCode) {
-				return;
-			}
-
-			// Inherited grants live outside byLevel; `undeselectedItems` should already block this,
-			// so the guard only keeps a stray deselect from silently doing nothing meaningful. A subject
-			// that ALSO holds an own grant is not blocked — that grant is exactly what is being revoked.
-			if (!this.hasExplicitMember(level, subjectCode) && this.inheritedByLevel?.[level]?.has(subjectCode)) {
-				return;
-			}
-			this.removeMemberFromLevel(level, subjectCode);
-			this.updateValidationState();
-		}
-		removeFromSelectorSilently(level, member) {
-			const selector = this.sectionSelectors?.[level];
-			if (!selector) {
-				return;
-			}
-			const dialog = selector.getDialog?.();
-			if (!dialog) {
-				return;
-			}
-			const dialogItem = dialog.getItem?.([member.entityId, member.entityItemId]);
-			if (!dialogItem) {
-				return;
-			}
-			this.suppressSelectorSync = true;
-			try {
-				dialogItem.deselect();
-			} finally {
-				this.suppressSelectorSync = false;
-			}
-		}
-		itemToMember(item) {
-			const entityId = String(item?.getEntityId?.() || '');
-			const entityItemId = String(item?.getId?.() || '');
-			const subjectCode = this.encodeSubjectCode(entityId, entityItemId);
-			const title = String(item?.getTitle?.() || subjectCode);
-			return {
-				subjectCode,
-				title,
-				entityId,
-				entityItemId,
-				// A newly added grant follows the current scope toggle.
-				scope: this.subtreeScopeEnabled ? SCOPE_SUBTREE : SCOPE_DOCUMENT,
-				inherited: false,
-				sourceDocumentId: null
-			};
-		}
-		updateValidationState() {
-			if (!this.primaryButton || !this.popupConfig) {
-				return;
-			}
-			const isValid = this.isStateValid();
-			this.canSavePermissions = isValid;
-			this.primaryButton.setDisabled(!isValid);
-		}
-		isStateValid() {
-			if (this.popupConfig?.name?.visible) {
-				const trimmed = String(this.popupName || '').trim();
-				if (!trimmed) {
-					return false;
-				}
-			}
-			const sections = this.popupConfig?.sections || [];
-			for (const section of sections) {
-				if (!section.required) {
-					continue;
-				}
-				const map = this.byLevel?.[section.level];
-				if (!map || map.size === 0) {
-					return false;
-				}
-			}
+			clearTimeout(timer);
+			timer = null;
 			return true;
 		}
-		getMessage(code, fallback) {
-			return main_core.Loc.getMessage(code) || fallback || '';
-		}
+		return {
+			schedule(ownDelay) {
+				stop();
+				timer = setTimeout(() => {
+					timer = null;
+					void write();
+				}, ownDelay ?? delay);
+			},
+			async flush() {
+				if (!stop()) {
+					return;
+				}
+				await write();
+			},
+			cancel() {
+				stop();
+			}
+		};
 	}
 
-	const EVENT_COLLECTION_RENAMED = 'Note:collectionRenamed';
-	const COLLECTION_SECTION_ORDER = [LEVEL_MODERATE, LEVEL_MANAGE, LEVEL_VIEW];
-	const DOCUMENT_SECTION_ORDER = [LEVEL_EDIT, LEVEL_VIEW];
-	function getMessage(code) {
+	const pending = new WeakMap();
+	function inTurn(holder, operation) {
+		const previous = pending.get(holder);
+		const result = previous === undefined ? operation() : previous.then(operation, operation);
+		const settled = result.then(() => null, () => null);
+		pending.set(holder, settled);
+		void settled.then(() => {
+			if (pending.get(holder) === settled) {
+				pending.delete(holder);
+			}
+		});
+		return result;
+	}
+
+	const WriteState = Object.freeze({
+		Idle: 'idle',
+		Writing: 'writing',
+		Saved: 'saved',
+		Failed: 'failed'
+	});
+
+	function createEmptyGrants$1() {
+		return Object.fromEntries(GRANT_LEVELS.map(level => [level, {}]));
+	}
+	function signGrants(byLevel) {
+		return GRANT_LEVELS.flatMap(level => Object.values(byLevel?.[level] ?? {}).map(member => `${level}:${member.subjectCode}:${member.scope}`).sort()).join('|');
+	}
+	function cloneGrants(byLevel) {
+		return Object.fromEntries(GRANT_LEVELS.map(level => [level, Object.fromEntries(Object.entries(byLevel?.[level] ?? {}).map(([code, member]) => [code, {
+			...member
+		}]))]));
+	}
+	function hasSubtreeGrant(byLevel) {
+		return GRANT_LEVELS.some(level => Object.values(byLevel?.[level] ?? {}).some(member => member.scope === GrantScope.Subtree));
+	}
+	function getMessage$2(code) {
 		return main_core.Loc.getMessage(code) || '';
 	}
 	function getLevelTitle(level) {
-		switch (level) {
-			case LEVEL_MODERATE:
-				return getMessage('NOTE_PERMISSIONS_POPUP_LEVEL_MODERATE');
-			case LEVEL_MANAGE:
-				return getMessage('NOTE_PERMISSIONS_POPUP_LEVEL_EDIT');
-			case LEVEL_EDIT:
-				return getMessage('NOTE_PERMISSIONS_POPUP_LEVEL_EDIT');
-			case LEVEL_VIEW:
-				return getMessage('NOTE_PERMISSIONS_POPUP_LEVEL_VIEW');
+		if (level === GrantLevel.Moderate) {
+			return getMessage$2('NOTE_PERMISSIONS_POPUP_LEVEL_MODERATE');
+		}
+		if (level === GrantLevel.View) {
+			return getMessage$2('NOTE_PERMISSIONS_POPUP_LEVEL_VIEW');
+		}
+		return getMessage$2('NOTE_PERMISSIONS_POPUP_LEVEL_EDIT');
+	}
+	function getLevelHint(level, kind) {
+		const suffix = kind === PermissionsKind.Document ? '_DOCUMENT' : '';
+		return getMessage$2(`NOTE_PERMISSIONS_POPUP_HINT_${level.toUpperCase()}${suffix}`);
+	}
+	const useNotePermissionsStore = ui_vue3_pinia.defineStore('notePermissions', {
+		state: () => ({
+			kind: PermissionsKind.Collection,
+			mode: PermissionsMode.Edit,
+			targetId: null,
+			name: '',
+			initialName: '',
+			byLevel: createEmptyGrants$1(),
+			inheritedByLevel: createEmptyGrants$1(),
+			subtreeScopeEnabled: false,
+			initialSignature: signGrants(createEmptyGrants$1()),
+			confirmed: {
+				byLevel: createEmptyGrants$1(),
+				name: '',
+				subtreeScopeEnabled: false
+			},
+			isLoading: false,
+			error: null,
+			writeState: WriteState.Idle,
+			writeError: null
+		}),
+		getters: {
+			sections: state => SECTION_LAYOUT[state.kind].map(section => ({
+				level: section.level,
+				title: getLevelTitle(section.level),
+				hintText: getLevelHint(section.level, state.kind),
+				required: section.required
+			})),
+			isValid: state => {
+				if (state.kind === PermissionsKind.Collection && state.name.trim() === '') {
+					return false;
+				}
+				return SECTION_LAYOUT[state.kind].every(section => !section.required || Object.keys(state.byLevel[section.level] ?? {}).length > 0);
+			},
+			isDirty: state => state.name.trim() !== state.initialName.trim() || signGrants(state.byLevel) !== state.initialSignature,
+			hasExplicitMember: state => (level, subjectCode) => state.byLevel[level]?.[subjectCode] !== undefined,
+			inheritedMembers: state => level => Object.values(state.inheritedByLevel[level] ?? {})
+		},
+		actions: {
+			hydrate(model) {
+				this.byLevel = model.byLevel;
+				this.inheritedByLevel = model.inheritedByLevel;
+				this.subtreeScopeEnabled = hasSubtreeGrant(model.byLevel);
+				this.initialName = this.name;
+				this.initialSignature = signGrants(model.byLevel);
+				this.confirmed = {
+					byLevel: cloneGrants(this.byLevel),
+					name: this.name,
+					subtreeScopeEnabled: this.subtreeScopeEnabled
+				};
+				this.error = null;
+			},
+			confirmGrants(byLevel) {
+				this.confirmed.byLevel = cloneGrants(byLevel);
+				this.confirmed.subtreeScopeEnabled = hasSubtreeGrant(byLevel);
+				this.initialSignature = signGrants(byLevel);
+			},
+			confirmName(name) {
+				this.confirmed.name = name;
+				this.initialName = name;
+			},
+			beginWrite() {
+				this.writeState = WriteState.Writing;
+				this.writeError = null;
+			},
+			commitWrite() {
+				this.writeState = WriteState.Saved;
+				this.writeError = null;
+			},
+			rollbackWrite(snapshot, message) {
+				if (snapshot !== null) {
+					this.byLevel = cloneGrants(snapshot.byLevel);
+					this.name = snapshot.name;
+					this.subtreeScopeEnabled = snapshot.subtreeScopeEnabled;
+				}
+				this.writeState = WriteState.Failed;
+				this.writeError = message;
+			},
+			setName(name) {
+				this.name = String(name ?? '');
+			},
+			moveMemberToLevel(level, member) {
+				for (const other of GRANT_LEVELS) {
+					if (other !== level) {
+						delete this.byLevel[other][member.subjectCode];
+					}
+				}
+				this.byLevel[level][member.subjectCode] = member;
+			},
+			removeMember(level, subjectCode) {
+				delete this.byLevel[level][subjectCode];
+			},
+			setSubtreeScope(enabled) {
+				this.subtreeScopeEnabled = enabled === true;
+				const scope = this.subtreeScopeEnabled ? GrantScope.Subtree : GrantScope.Document;
+				for (const level of GRANT_LEVELS) {
+					for (const member of Object.values(this.byLevel[level] ?? {})) {
+						member.scope = scope;
+					}
+				}
+			}
+		}
+	});
+
+	const USER_CODE = /^U(\d+)$/;
+	const DEPARTMENT_CODE = /^DR(\d+)$/;
+	const PROJECT_CODE = /^SG(\d+)(?:_[AEK])?$/;
+	const STRUCTURE_NODE_ENTITY = 'structure-node';
+	function decodeSubjectCode(subjectCode) {
+		const normalized = String(subjectCode ?? '').trim();
+		if (normalized === ALL_USERS_SUBJECT_CODE) {
+			return {
+				entityId: EntityType.MetaUser,
+				entityItemId: META_USER_ALL_USERS
+			};
+		}
+		const user = USER_CODE.exec(normalized);
+		if (user) {
+			return {
+				entityId: EntityType.User,
+				entityItemId: user[1]
+			};
+		}
+		const department = DEPARTMENT_CODE.exec(normalized);
+		if (department) {
+			return {
+				entityId: EntityType.Department,
+				entityItemId: department[1]
+			};
+		}
+		const project = PROJECT_CODE.exec(normalized);
+		if (project) {
+			return {
+				entityId: EntityType.Project,
+				entityItemId: project[1]
+			};
+		}
+		return null;
+	}
+	function encodeSubjectCode(entityId, entityItemId) {
+		const id = String(entityItemId ?? '').trim();
+		if (id === '') {
+			return '';
+		}
+		const type = String(entityId ?? '');
+		if (type === EntityType.MetaUser && id === META_USER_ALL_USERS) {
+			return ALL_USERS_SUBJECT_CODE;
+		}
+		switch (type) {
+			case EntityType.User:
+				return `U${id}`;
+			case EntityType.Department:
+			case STRUCTURE_NODE_ENTITY:
+				return `DR${id}`;
+			case EntityType.Project:
+				return `SG${id}_K`;
 			default:
 				return '';
 		}
 	}
-	function getLevelHint(level, kind) {
-		const suffix = kind === 'document' ? '_DOCUMENT' : '';
-		const code = `NOTE_PERMISSIONS_POPUP_HINT_${String(level).toUpperCase()}${suffix}`;
-		return getMessage(code);
+	function normalizeSubjectCode(subjectCode) {
+		const trimmed = String(subjectCode ?? '').trim();
+		const decoded = decodeSubjectCode(trimmed);
+		if (!decoded) {
+			return trimmed;
+		}
+		return encodeSubjectCode(decoded.entityId, decoded.entityItemId) || trimmed;
 	}
-	function buildCollectionSections() {
-		return COLLECTION_SECTION_ORDER.map(level => ({
-			level,
-			title: getLevelTitle(level),
-			hintText: getLevelHint(level, 'collection'),
-			required: level === LEVEL_MODERATE
-		}));
+
+	function createEmptyGrants() {
+		return Object.fromEntries(GRANT_LEVELS.map(level => [level, {}]));
 	}
-	function buildDocumentSections() {
-		return DOCUMENT_SECTION_ORDER.map(level => ({
-			level,
-			title: getLevelTitle(level),
-			hintText: getLevelHint(level, 'document'),
-			required: false
-		}));
+	function normalizeLevel(level) {
+		const value = String(level ?? '').toLowerCase().trim();
+		return GRANT_LEVELS.includes(value) ? value : null;
 	}
-	function flattenStateForCollection(state) {
-		let policyLevel = LEVEL_NONE;
+	function normalizeScope(scope) {
+		return String(scope ?? '').toLowerCase().trim() === GrantScope.Subtree ? GrantScope.Subtree : GrantScope.Document;
+	}
+	function buildMember(row, subjectCode, wireCode, scope) {
+		const decoded = decodeSubjectCode(subjectCode);
+		const inherited = row.inherited === true;
+		return {
+			subjectCode,
+			wireCodes: [wireCode],
+			title: String(row.name ?? '') || subjectCode,
+			entityId: decoded?.entityId ?? '',
+			entityItemId: decoded?.entityItemId ?? '',
+			scope,
+			inherited,
+			sourceDocumentId: inherited ? Number(row.sourceDocumentId) || null : null,
+			sourceDocumentTitle: inherited ? String(row.sourceDocumentTitle ?? '') : ''
+		};
+	}
+	function buildAllUsersMember() {
+		return {
+			subjectCode: ALL_USERS_SUBJECT_CODE,
+			wireCodes: [ALL_USERS_SUBJECT_CODE],
+			title: main_core.Loc.getMessage('NOTE_PERMISSIONS_POPUP_ALL_EMPLOYEES') || '',
+			entityId: EntityType.MetaUser,
+			entityItemId: META_USER_ALL_USERS,
+			scope: GrantScope.Document,
+			inherited: false,
+			sourceDocumentId: null,
+			sourceDocumentTitle: ''
+		};
+	}
+	function mapDtoToModel(dto) {
+		const byLevel = createEmptyGrants();
+		const inheritedByLevel = createEmptyGrants();
+		const rows = Array.isArray(dto?.permissions) ? dto.permissions : [];
+		for (const row of rows) {
+			const wireCode = String(row?.subjectCode ?? '').trim();
+			const subjectCode = normalizeSubjectCode(wireCode);
+			if (subjectCode === '' || subjectCode === ALL_USERS_SUBJECT_CODE) {
+				continue;
+			}
+			const level = normalizeLevel(row?.level);
+			if (!level) {
+				continue;
+			}
+			const target = row?.inherited === true ? inheritedByLevel : byLevel;
+			const known = target[level][subjectCode];
+			if (known) {
+				if (!known.wireCodes.includes(wireCode)) {
+					known.wireCodes.push(wireCode);
+				}
+				continue;
+			}
+			const scope = row?.inherited === true ? GrantScope.Document : normalizeScope(row?.scope);
+			target[level][subjectCode] = buildMember(row, subjectCode, wireCode, scope);
+		}
+		const policyLevel = normalizeLevel(dto?.policyLevel);
+		if (policyLevel) {
+			byLevel[policyLevel][ALL_USERS_SUBJECT_CODE] = buildAllUsersMember();
+		}
+		return {
+			byLevel,
+			inheritedByLevel
+		};
+	}
+	function wireCodesOf(member) {
+		return (member.wireCodes?.length ?? 0) > 0 ? member.wireCodes : [member.subjectCode];
+	}
+	function mapCollectionModelToDto(byLevel) {
 		const permissions = [];
-		for (const level of Object.keys(state.byLevel)) {
-			const members = state.byLevel[level] || [];
-			for (const member of members) {
+		let policyLevel = POLICY_LEVEL_NONE;
+		for (const level of GRANT_LEVELS) {
+			for (const member of Object.values(byLevel?.[level] ?? {})) {
 				if (member.subjectCode === ALL_USERS_SUBJECT_CODE) {
 					policyLevel = level;
 					continue;
 				}
-				permissions.push({
-					subjectCode: member.subjectCode,
-					level
-				});
+				for (const subjectCode of wireCodesOf(member)) {
+					permissions.push({
+						subjectCode,
+						level
+					});
+				}
 			}
 		}
 		return {
@@ -924,327 +418,1353 @@ this.BX.Note = this.BX.Note || {};
 			permissions
 		};
 	}
-	function flattenStateForDocument(state) {
+	function mapDocumentModelToDto(byLevel) {
 		const permissions = [];
-		for (const level of Object.keys(state.byLevel)) {
-			const members = state.byLevel[level] || [];
-			for (const member of members) {
+		for (const level of GRANT_LEVELS) {
+			for (const member of Object.values(byLevel?.[level] ?? {})) {
 				if (member.subjectCode === ALL_USERS_SUBJECT_CODE) {
 					continue;
 				}
-
-				// Subtree scope is valid only for positive levels; mirror the backend guard
-				// so a malformed level never ships an invalid scope pairing.
-				const scope = member.scope === SCOPE_SUBTREE && (level === LEVEL_VIEW || level === LEVEL_EDIT) ? SCOPE_SUBTREE : SCOPE_DOCUMENT;
-				permissions.push({
-					subjectCode: member.subjectCode,
-					level,
-					scope
-				});
+				const scope = member.scope === GrantScope.Subtree && SUBTREE_CAPABLE_LEVELS.includes(level) ? GrantScope.Subtree : GrantScope.Document;
+				for (const subjectCode of wireCodesOf(member)) {
+					permissions.push({
+						subjectCode,
+						level,
+						scope
+					});
+				}
 			}
 		}
-		return permissions;
+		return {
+			permissions
+		};
+	}
+	function mapModelToDto(kind, byLevel) {
+		return kind === PermissionsKind.Collection ? mapCollectionModelToDto(byLevel) : mapDocumentModelToDto(byLevel);
+	}
+	function mapCollectionDtoToModel(dto, fallbackName) {
+		const id = Number(dto?.id ?? 0);
+		if (!id) {
+			return null;
+		}
+		return {
+			id,
+			name: String(dto?.name ?? '') || fallbackName,
+			position: Number(dto?.position ?? 0)
+		};
 	}
 
-	// Collection ACL popup only exposes MODERATE/MANAGE/VIEW sections, so byLevel[EDIT] stays empty
-	// for collections (backend collection levels: NONE/VIEW/MANAGE/MODERATE). EDIT is folded into
-	// reductorsCount as a no-loss safeguard. Counts include the ALL_USERS policy subject as-is.
-	function buildCollectionCreateStats(state) {
-		const byLevel = state?.byLevel || {};
-		const countAt = level => Array.isArray(byLevel[level]) ? byLevel[level].length : 0;
+	const ACTION = Object.freeze({
+		CollectionLoad: 'note.infrastructure.CollectionController.getPermissions',
+		CollectionSave: 'note.infrastructure.CollectionController.savePermissions',
+		CollectionCreate: 'note.infrastructure.CollectionController.create',
+		CollectionUpdate: 'note.infrastructure.CollectionController.update',
+		CollectionDelete: 'note.infrastructure.CollectionController.delete',
+		DocumentLoad: 'note.infrastructure.DocumentController.getPermissions',
+		DocumentSave: 'note.infrastructure.DocumentController.savePermissions'
+	});
+	function toError(error) {
+		return error instanceof Error ? error : new Error(String(error));
+	}
+	class PermissionsService {
+		static async load(kind, targetId) {
+			const action = kind === PermissionsKind.Collection ? ACTION.CollectionLoad : ACTION.DocumentLoad;
+			try {
+				const dto = await note_client.getNoteClient().run(action, {
+					id: targetId
+				});
+				return [null, mapDtoToModel(dto ?? {})];
+			} catch (error) {
+				return [toError(error), null];
+			}
+		}
+		static async save(kind, targetId, byLevel) {
+			const action = kind === PermissionsKind.Collection ? ACTION.CollectionSave : ACTION.DocumentSave;
+			try {
+				await note_client.getNoteClient().run(action, {
+					id: targetId,
+					...mapModelToDto(kind, byLevel)
+				});
+				return [null, true];
+			} catch (error) {
+				return [toError(error), null];
+			}
+		}
+		static async create(name, position = 0) {
+			try {
+				const dto = await note_client.getNoteClient().run(ACTION.CollectionCreate, {
+					name,
+					position
+				});
+				const collection = mapCollectionDtoToModel(dto, name);
+				if (!collection) {
+					return [new Error('note.permissions: collection create returned no id'), null];
+				}
+				return [null, collection];
+			} catch (error) {
+				return [toError(error), null];
+			}
+		}
+		static async update(collectionId, name) {
+			try {
+				await note_client.getNoteClient().run(ACTION.CollectionUpdate, {
+					id: collectionId,
+					name
+				});
+				return [null, true];
+			} catch (error) {
+				return [toError(error), null];
+			}
+		}
+		static async delete(collectionId) {
+			try {
+				await note_client.getNoteClient().run(ACTION.CollectionDelete, {
+					id: collectionId
+				});
+				return [null, true];
+			} catch (error) {
+				return [toError(error), null];
+			}
+		}
+	}
 
-		// Web-created collection is never an import, so no importType/import counters are sent.
+	const EVENT_COLLECTION_RENAMED = 'Note:collectionRenamed';
+	function reportOutcome(kind, success) {
+		if (kind === PermissionsKind.Document) {
+			note_analytics.NoteAnalytics.documentAccessChanged(success);
+			return;
+		}
+		note_analytics.NoteAnalytics.collectionAccessChanged(success);
+	}
+	class SavePermissions {
+		static async execute() {
+			const store = useNotePermissionsStore();
+			const targetId = Number(store.targetId);
+			if (!targetId) {
+				return [new Error('note.permissions: nothing to save without a target'), null];
+			}
+			const byLevel = store.byLevel;
+			const [saveError] = await PermissionsService.save(store.kind, targetId, byLevel);
+			if (saveError) {
+				reportOutcome(store.kind, false);
+				return [saveError, null];
+			}
+			store.confirmGrants(byLevel);
+			const name = store.name.trim();
+			const renamed = store.kind === PermissionsKind.Collection && name !== '' && name !== store.initialName.trim();
+			if (renamed) {
+				const [renameError] = await PermissionsService.update(targetId, name);
+				if (renameError) {
+					reportOutcome(store.kind, false);
+					return [renameError, null];
+				}
+				store.confirmName(name);
+				main_core_events.EventEmitter.emit(EVENT_COLLECTION_RENAMED, new main_core_events.BaseEvent({
+					data: {
+						id: targetId,
+						name
+					}
+				}));
+			}
+			reportOutcome(store.kind, true);
+			return [null, true];
+		}
+	}
+
+	const NOTIFICATION_HIDE_DELAY$1 = 3000;
+	const PERMISSIONS_WRITE_DELAY = 800;
+	const FIELD_WRITE_DELAY = 400;
+	let deferred = null;
+	let holder = null;
+	function getMessage$1(code) {
+		return main_core.Loc.getMessage(code) || '';
+	}
+	function refuse(store, snapshot, message) {
+		store.rollbackWrite(snapshot, message);
+		note_ui_notify.notifyError({
+			content: message,
+			position: ui_notification.Position.TOP_RIGHT,
+			autoHideDelay: NOTIFICATION_HIDE_DELAY$1
+		});
+	}
+	function requirementOf(store) {
+		if (store.kind === PermissionsKind.Collection && store.name.trim() === '') {
+			return getMessage$1('NOTE_PERMISSIONS_POPUP_WRITE_NEEDS_NAME');
+		}
+		return getMessage$1('NOTE_PERMISSIONS_POPUP_WRITE_NEEDS_MODERATOR');
+	}
+	function writeBatch(store) {
+		return inTurn(store, async () => {
+			if (!store.isValid) {
+				refuse(store, null, requirementOf(store));
+				return;
+			}
+			store.beginWrite();
+			const [error] = await SavePermissions.execute();
+			if (error) {
+				console.error('note.permissions: failed to write permissions', error);
+				refuse(store, store.confirmed, getMessage$1('NOTE_PERMISSIONS_POPUP_WRITE_FAILED'));
+				return;
+			}
+			store.commitWrite();
+		});
+	}
+	class AutosavePermissions {
+		static schedule(delay = PERMISSIONS_WRITE_DELAY) {
+			const store = useNotePermissionsStore();
+			if (store.mode === PermissionsMode.Create || !Number(store.targetId)) {
+				return;
+			}
+			if (holder !== store) {
+				deferred?.cancel();
+				holder = store;
+				deferred = createDeferredWrite(PERMISSIONS_WRITE_DELAY, () => writeBatch(store));
+			}
+			deferred?.schedule(delay);
+		}
+		static async flush() {
+			await deferred?.flush();
+		}
+		static cancel() {
+			deferred?.cancel();
+			deferred = null;
+			holder = null;
+		}
+	}
+
+	function buildCreateStats(byLevel) {
+		const countAt = level => Object.keys(byLevel?.[level] ?? {}).length;
 		return {
-			admin: countAt(LEVEL_MODERATE),
-			reductorsCount: countAt(LEVEL_MANAGE) + countAt(LEVEL_EDIT),
-			viewersCount: countAt(LEVEL_VIEW),
+			admin: countAt(GrantLevel.Moderate),
+			reductorsCount: countAt(GrantLevel.Manage) + countAt(GrantLevel.Edit),
+			viewersCount: countAt(GrantLevel.View),
 			customCount: 0
 		};
 	}
-	function createCollectionEditConfig(api, collectionId, options = {}) {
-		const initialName = String(options?.collectionName || '');
-		return {
-			kind: 'collection',
-			mode: 'edit',
-			targetId: collectionId,
-			sections: buildCollectionSections(),
-			name: {
-				visible: true,
-				initialValue: initialName,
-				placeholder: getMessage('NOTE_PERMISSIONS_POPUP_NAME_PLACEHOLDER')
-			},
-			tagSelectorContext: `NOTE_COLLECTION_PERMISSIONS_${collectionId}`,
-			load: () => api.loadCollectionPermissions(collectionId),
-			save: async state => {
-				try {
-					const trimmedName = String(state.name || '').trim();
-					const renamed = trimmedName && trimmedName !== initialName.trim();
-					if (renamed) {
-						await api.updateCollection(collectionId, trimmedName);
-					}
-					const {
-						policyLevel,
-						permissions
-					} = flattenStateForCollection(state);
-					await api.saveCollectionPermissions(collectionId, policyLevel, permissions);
-					if (renamed) {
-						main_core_events.EventEmitter.emit(EVENT_COLLECTION_RENAMED, new main_core_events.BaseEvent({
-							data: {
-								id: collectionId,
-								name: trimmedName
-							}
-						}));
-					}
-					note_analytics.NoteAnalytics.collectionAccessChanged(true);
-				} catch (error) {
-					note_analytics.NoteAnalytics.collectionAccessChanged(false);
-					throw error;
+	class CreateCollection {
+		static async execute(options = {}) {
+			const store = useNotePermissionsStore();
+			const stats = buildCreateStats(store.byLevel);
+			const [createError, collection] = await PermissionsService.create(store.name.trim());
+			if (createError) {
+				note_analytics.NoteAnalytics.collectionCreated(stats, false);
+				return [createError, null];
+			}
+			const [saveError] = await PermissionsService.save(PermissionsKind.Collection, collection.id, store.byLevel);
+			if (saveError) {
+				const [rollbackError] = await PermissionsService.delete(collection.id);
+				note_analytics.NoteAnalytics.collectionCreated(stats, false);
+				if (rollbackError) {
+					rollbackError.noteRollbackFailed = true;
+					return [rollbackError, null];
 				}
-			},
-			successMessage: getMessage('NOTE_PERMISSIONS_POPUP_SAVE_SUCCESS'),
-			errorMessage: getMessage('NOTE_PERMISSIONS_POPUP_SAVE_ERROR'),
-			loadErrorMessage: getMessage('NOTE_PERMISSIONS_POPUP_LOAD_ERROR'),
-			primaryButtonText: getMessage('NOTE_PERMISSIONS_POPUP_SAVE'),
-			dialogTitle: ''
-		};
-	}
-	function createCollectionCreateConfig(api, options = {}) {
-		return {
-			kind: 'collection',
-			mode: 'create',
-			targetId: null,
-			sections: buildCollectionSections(),
-			name: {
-				visible: true,
-				initialValue: '',
-				placeholder: getMessage('NOTE_PERMISSIONS_POPUP_NAME_PLACEHOLDER')
-			},
-			tagSelectorContext: 'NOTE_COLLECTION_PERMISSIONS_NEW',
-			load: () => {
-				const userId = Number(main_core.Loc.getMessage('USER_ID'));
-				const permissions = [];
-				if (Number.isInteger(userId) && userId > 0) {
-					permissions.push({
-						subjectCode: `U${userId}`,
-						level: LEVEL_MODERATE,
-						name: ''
-					});
-				}
-				return Promise.resolve({
-					permissions,
-					policyLevel: LEVEL_NONE
-				});
-			},
-			save: async state => {
-				// Single create_collection event by the outcome of both hits (create + save perms).
-				// Backend does not emit create_collection for web (removed in P3), so no double-count.
-				const stats = buildCollectionCreateStats(state);
-				try {
-					const trimmedName = String(state.name || '').trim();
-					const collection = await api.createCollection(trimmedName);
-					const collectionId = Number(collection?.id || 0);
-					if (!collectionId) {
-						throw new Error('note.permissions: collection create returned no id');
-					}
-					const {
-						policyLevel,
-						permissions
-					} = flattenStateForCollection(state);
-					try {
-						await api.saveCollectionPermissions(collectionId, policyLevel, permissions);
-					} catch (savePermissionsError) {
-						try {
-							await api.deleteCollection(collectionId);
-						} catch (rollbackError) {
-							// Surface a more specific error so popup can show an extra hint
-							rollbackError.noteRollbackFailed = true;
-							throw rollbackError;
-						}
-						throw savePermissionsError;
-					}
-					note_analytics.NoteAnalytics.collectionCreated(stats, true);
-					if (typeof options.onCreated === 'function') {
-						options.onCreated({
-							id: collectionId,
-							name: String(collection?.name || trimmedName),
-							position: Number(collection?.position || 0)
-						});
-					}
-				} catch (error) {
-					note_analytics.NoteAnalytics.collectionCreated(stats, false);
-					throw error;
-				}
-			},
-			successMessage: getMessage('NOTE_PERMISSIONS_POPUP_CREATE_SUCCESS'),
-			errorMessage: getMessage('NOTE_PERMISSIONS_POPUP_CREATE_ERROR'),
-			loadErrorMessage: getMessage('NOTE_PERMISSIONS_POPUP_LOAD_ERROR'),
-			primaryButtonText: getMessage('NOTE_PERMISSIONS_POPUP_CREATE_BUTTON'),
-			dialogTitle: ''
-		};
-	}
-	function createDocumentEditConfig(api, documentId, options = {}) {
-		return {
-			kind: 'document',
-			mode: 'edit',
-			targetId: documentId,
-			sections: buildDocumentSections(),
-			name: {
-				visible: false,
-				initialValue: String(options?.documentTitle || ''),
-				placeholder: ''
-			},
-			tagSelectorContext: `NOTE_DOCUMENT_PERMISSIONS_${documentId}`,
-			load: () => api.loadDocumentPermissions(documentId),
-			save: async state => {
-				const permissions = flattenStateForDocument(state);
-				try {
-					await api.saveDocumentPermissions(documentId, permissions);
-					note_analytics.NoteAnalytics.documentAccessChanged(true);
-				} catch (error) {
-					note_analytics.NoteAnalytics.documentAccessChanged(false);
-					throw error;
-				}
-			},
-			successMessage: getMessage('NOTE_PERMISSIONS_POPUP_SAVE_SUCCESS_DOCUMENT'),
-			errorMessage: getMessage('NOTE_PERMISSIONS_POPUP_SAVE_ERROR_DOCUMENT'),
-			loadErrorMessage: getMessage('NOTE_PERMISSIONS_POPUP_LOAD_ERROR_DOCUMENT'),
-			primaryButtonText: getMessage('NOTE_PERMISSIONS_POPUP_SAVE'),
-			dialogTitle: getMessage('NOTE_PERMISSIONS_POPUP_TITLE_EDIT_DOCUMENT')
-		};
+				return [saveError, null];
+			}
+			note_analytics.NoteAnalytics.collectionCreated(stats, true);
+			options.onCreated?.(collection);
+			return [null, collection];
+		}
 	}
 
-	class NotePermissionsApp extends NotePermissionsPopup {
-		constructor() {
-			super();
-			this.api = new PermissionsApi();
-			this.popup = null;
-			this.popupBody = null;
-			this.popupConfig = null;
-			this.popupTheme = note_ui_themeContext.NoteTheme.LIGHT;
-			this.popupLoadRequestToken = 0;
-			this.canSavePermissions = false;
-			this.primaryButton = null;
-			this.byLevel = this.createEmptyByLevel();
-			this.inheritedByLevel = this.createEmptyByLevel();
-			this.subtreeAvailable = false;
-			this.subtreeScopeEnabled = false;
-			this.scopeCheckbox = null;
-			this.popupName = '';
-			this.popupNameInput = null;
-			this.sectionsContainer = null;
-			this.sectionSelectors = {};
-			this.suppressSelectorSync = false;
-		}
-		resolveTheme(option) {
-			if (option === note_ui_themeContext.NoteTheme.DARK || option === note_ui_themeContext.NoteTheme.LIGHT) {
-				return option;
+	function buildNewCollectionModel() {
+		const userId = Number(main_core.Loc.getMessage('USER_ID'));
+		const permissions = Number.isInteger(userId) && userId > 0 ? [{
+			subjectCode: `U${userId}`,
+			level: GrantLevel.Moderate,
+			name: ''
+		}] : [];
+		return mapDtoToModel({
+			permissions,
+			policyLevel: POLICY_LEVEL_NONE
+		});
+	}
+	function getLoadErrorMessage(kind) {
+		const code = kind === PermissionsKind.Document ? 'NOTE_PERMISSIONS_POPUP_LOAD_ERROR_DOCUMENT' : 'NOTE_PERMISSIONS_POPUP_LOAD_ERROR';
+		return main_core.Loc.getMessage(code) || '';
+	}
+	class LoadPermissions {
+		static async execute(kind, targetId, isAborted = () => false) {
+			const store = useNotePermissionsStore();
+			store.kind = kind;
+			store.targetId = targetId;
+			store.error = null;
+			if (targetId === null) {
+				const model = buildNewCollectionModel();
+				store.hydrate(model);
+				return [null, model];
 			}
-			return note_ui_themeContext.NoteThemeContext.get();
+			store.isLoading = true;
+			const [error, model] = await PermissionsService.load(kind, targetId);
+			if (isAborted()) {
+				return error ? [error, null] : [null, model];
+			}
+			store.isLoading = false;
+			if (error) {
+				store.error = getLoadErrorMessage(kind);
+				return [error, null];
+			}
+			store.hydrate(model);
+			return [null, model];
 		}
-		resolveDesignContext(theme) {
-			return note_ui_themeContext.NoteThemeContext.resolveDesignSystemContext(this.resolveTheme(theme));
+	}
+
+	function isMobileLayout() {
+		return main_core.Dom.hasClass(document.documentElement, 'note-mobile');
+	}
+	const MOBILE_DIALOG_HEIGHT = 280;
+	const DESKTOP_DIALOG_HEIGHT = 420;
+	const NotePermissionsLevelSection = ui_vue3.defineComponent({
+		name: 'NotePermissionsLevelSection',
+		components: {
+			TextSm: ui_system_typography_vue.TextSm
+		},
+		props: {
+			level: {
+				type: String,
+				required: true
+			},
+			title: {
+				type: String,
+				default: ''
+			},
+			hintText: {
+				type: String,
+				default: ''
+			},
+			required: {
+				type: Boolean,
+				default: false
+			}
+		},
+		data() {
+			return {
+				selector: null,
+				scrollSyncHandler: null,
+				syncing: false
+			};
+		},
+		computed: {
+			titleId() {
+				return `note-permissions-section-title-${this.level}`;
+			},
+			requiredId() {
+				return `note-permissions-section-required-${this.level}`;
+			},
+			hintId() {
+				return `note-permissions-section-hint-${this.level}`;
+			},
+			groupLabelledBy() {
+				return this.required ? `${this.titleId} ${this.requiredId}` : this.titleId;
+			},
+			...ui_vue3_pinia.mapState(useNotePermissionsStore, ['kind', 'targetId', 'byLevel', 'subtreeScopeEnabled', 'hasExplicitMember', 'inheritedMembers']),
+			memberCodes() {
+				return Object.keys(this.byLevel[this.level] ?? {});
+			},
+			selectorContext() {
+				const base = this.kind === PermissionsKind.Document ? `NOTE_DOCUMENT_PERMISSIONS_${this.targetId}` : `NOTE_COLLECTION_PERMISSIONS_${this.targetId ?? 'NEW'}`;
+				return `${base}_${this.level.toUpperCase()}`;
+			}
+		},
+		watch: {
+			memberCodes(next, previous) {
+				for (const subjectCode of previous) {
+					if (!next.includes(subjectCode)) {
+						this.dropTag(subjectCode);
+					}
+				}
+			}
+		},
+		mounted() {
+			const selector = ui_vue3.markRaw(this.createSelector());
+			this.selector = selector;
+			note_ui_themeContext.NoteThemeContext.applyToTagSelectorOnce(selector);
+			selector.renderTo(this.$refs.selector);
+			for (const tag of selector.getTags() ?? []) {
+				this.decorateInheritedTag(tag);
+			}
+			this.renderHint();
+		},
+		beforeUnmount() {
+			this.unsubscribeScrollSync();
+			this.selector?.getDialog()?.destroy();
+			this.selector = null;
+		},
+		methods: {
+			...ui_vue3_pinia.mapActions(useNotePermissionsStore, ['moveMemberToLevel', 'removeMember']),
+			renderHint() {
+				const hintText = this.hintText.trim();
+				if (hintText === '') {
+					return;
+				}
+				const hintNode = ui_hint.Hint.createNode(hintText);
+				if (hintNode) {
+					main_core.Dom.addClass(hintNode, 'note-permissions-popup__section-title-hint');
+					main_core.Dom.attr(hintNode, 'aria-hidden', 'true');
+					main_core.Dom.append(hintNode, this.$refs.title);
+				}
+			},
+			createSelector() {
+				const undeselectedItems = this.buildInheritedItems();
+				const isMobile = isMobileLayout();
+				const dialogOptions = {
+					context: this.selectorContext,
+					entities: this.buildEntities(),
+					preselectedItems: [...this.buildExplicitItems(), ...undeselectedItems],
+					undeselectedItems,
+					height: isMobile ? MOBILE_DIALOG_HEIGHT : DESKTOP_DIALOG_HEIGHT,
+					focusOnFirst: isMobile ? false : undefined,
+					popupOptions: {
+						className: `${note_ui_themeContext.NoteThemeContext.getDesignSystemContext()} note-permissions-tag-selector-popup`
+					},
+					autoHideHandler: isMobile ? this.keepOpenInsideSelector : undefined,
+					events: {
+						'Item:onSelect': event => this.handleItemSelect(event),
+						'Item:onDeselect': event => this.handleItemDeselect(event),
+						onShow: event => this.subscribeScrollSync(event?.getTarget?.()),
+						onHide: () => this.unsubscribeScrollSync()
+					}
+				};
+				const tagSelector = new ui_entitySelector.TagSelector({
+					multiple: true,
+					addButtonCaption: this.loc('NOTE_PERMISSIONS_POPUP_ADD'),
+					dialogOptions: dialogOptions,
+					events: {
+						onAfterTagAdd: event => this.decorateInheritedTag(event?.getData?.()?.tag)
+					}
+				});
+				if (isMobile) {
+					tagSelector.focusTextBox = () => {};
+				}
+				return tagSelector;
+			},
+			keepOpenInsideSelector(event, dialog) {
+				const container = dialog?.getTagSelector()?.getContainer();
+				return !(container && event?.target instanceof Node && container.contains(event.target));
+			},
+			subscribeScrollSync(dialog) {
+				this.unsubscribeScrollSync();
+				this.scrollSyncHandler = scrollEvent => {
+					const popup = dialog?.getPopup();
+					const popupEl = popup?.getPopupContainer();
+					if (popupEl && scrollEvent.target instanceof Node && popupEl.contains(scrollEvent.target)) {
+						return;
+					}
+					popup?.adjustPosition({
+						forceBindPosition: true
+					});
+				};
+				main_core.Event.bind(document, 'scroll', this.scrollSyncHandler, {
+					capture: true,
+					passive: true
+				});
+			},
+			unsubscribeScrollSync() {
+				if (this.scrollSyncHandler) {
+					main_core.Event.unbind(document, 'scroll', this.scrollSyncHandler, true);
+					this.scrollSyncHandler = null;
+				}
+			},
+			buildExplicitItems() {
+				return Object.values(this.byLevel[this.level] ?? {}).filter(member => member.entityId !== '' && member.entityItemId !== '').map(member => [member.entityId, member.entityItemId]);
+			},
+			buildInheritedItems() {
+				return this.inheritedMembers(this.level).filter(member => member.entityId !== '' && member.entityItemId !== '' && !this.hasExplicitMember(this.level, member.subjectCode)).map(member => [member.entityId, member.entityItemId]);
+			},
+			buildEntities() {
+				const entities = [{
+					id: 'user',
+					options: {
+						showInvitationFooter: false
+					}
+				}, {
+					id: 'project',
+					options: {
+						createProjectLink: false
+					}
+				}, {
+					id: 'department',
+					options: {
+						selectMode: 'usersAndDepartments',
+						allowSelectRootDepartment: true
+					}
+				}];
+				if (this.kind === PermissionsKind.Collection) {
+					entities.push({
+						id: EntityType.MetaUser,
+						options: {
+							[META_USER_ALL_USERS]: true
+						}
+					});
+				}
+				return entities;
+			},
+			handleItemSelect(event) {
+				if (this.syncing) {
+					return;
+				}
+				const item = event?.getData?.()?.item;
+				const member = item ? this.itemToMember(item) : null;
+				if (member?.subjectCode) {
+					this.moveMemberToLevel(this.level, member);
+					AutosavePermissions.schedule();
+				}
+			},
+			handleItemDeselect(event) {
+				if (this.syncing) {
+					return;
+				}
+				const item = event?.getData?.()?.item;
+				const subjectCode = item ? this.subjectCodeOf(item) : '';
+				if (subjectCode === '') {
+					return;
+				}
+				if (!this.hasExplicitMember(this.level, subjectCode)) {
+					return;
+				}
+				this.removeMember(this.level, subjectCode);
+				AutosavePermissions.schedule();
+			},
+			dropTag(subjectCode) {
+				const selector = this.selector;
+				const tag = selector?.getTags()?.find(candidate => this.subjectCodeOf(candidate) === subjectCode);
+				if (!selector || !tag) {
+					return;
+				}
+				this.syncing = true;
+				try {
+					selector.removeTag(tag, false);
+				} finally {
+					this.syncing = false;
+				}
+			},
+			subjectCodeOf(item) {
+				return encodeSubjectCode(String(item?.getEntityId?.() ?? ''), String(item?.getId?.() ?? ''));
+			},
+			itemToMember(item) {
+				const entityId = String(item?.getEntityId?.() ?? '');
+				const entityItemId = String(item?.getId?.() ?? '');
+				const subjectCode = encodeSubjectCode(entityId, entityItemId);
+				return {
+					subjectCode,
+					wireCodes: [subjectCode],
+					title: String(item?.getTitle?.() ?? '') || subjectCode,
+					entityId,
+					entityItemId,
+					scope: this.subtreeScopeEnabled ? GrantScope.Subtree : GrantScope.Document,
+					inherited: false,
+					sourceDocumentId: null,
+					sourceDocumentTitle: ''
+				};
+			},
+			inheritedHintText(member) {
+				const sourceTitle = member.sourceDocumentTitle.trim();
+				if (sourceTitle === '') {
+					return this.loc('NOTE_PERMISSIONS_POPUP_INHERITED_HINT');
+				}
+				return this.loc('NOTE_PERMISSIONS_POPUP_INHERITED_HINT_FROM').replace('#DOCUMENT#', sourceTitle);
+			},
+			buildInheritedHint(member) {
+				return main_core.Text.encode(this.inheritedHintText(member));
+			},
+			decorateInheritedTag(tag) {
+				const container = tag?.getContainer?.();
+				if (!container) {
+					return;
+				}
+				const subjectCode = this.subjectCodeOf(tag);
+				const member = this.inheritedMembers(this.level).find(candidate => candidate.subjectCode === subjectCode);
+				if (!member || this.hasExplicitMember(this.level, subjectCode)) {
+					return;
+				}
+				main_core.Dom.addClass(container, 'note-permissions-popup__inherited-tag');
+				container.setAttribute('data-hint', this.buildInheritedHint(member));
+				container.setAttribute('data-hint-no-icon', 'Y');
+				ui_hint.Hint.initNode(container);
+				this.explainInheritedTag(container, this.inheritedHintText(member));
+			},
+			explainInheritedTag(container, text) {
+				if (container.querySelector('.note-permissions-visually-hidden')) {
+					return;
+				}
+				const note = document.createElement('span');
+				note.className = 'note-permissions-visually-hidden';
+				note.textContent = text;
+				main_core.Dom.append(note, container);
+			}
+		},
+		template: `
+		<div class="note-permissions-popup__section" :data-level="level">
+			<div ref="title" class="note-permissions-popup__section-title">
+				<TextSm :id="titleId" accent tag="span" className="note-permissions-popup__section-title-text">
+					{{ title }}<span
+						v-if="required"
+						class="note-permissions-popup__section-title-required"
+						aria-hidden="true"
+					>*</span>
+				</TextSm>
+				<span
+					v-if="required"
+					:id="requiredId"
+					class="note-permissions-visually-hidden"
+				>{{ loc('NOTE_PERMISSIONS_POPUP_SECTION_REQUIRED') }}</span>
+				<span
+					v-if="hintText !== ''"
+					:id="hintId"
+					class="note-permissions-visually-hidden"
+				>{{ hintText }}</span>
+			</div>
+			<div
+				ref="selector"
+				class="note-permissions-popup__selector"
+				role="group"
+				:aria-labelledby="groupLabelledBy"
+				:aria-describedby="hintText !== '' ? hintId : null"
+			></div>
+		</div>
+	`
+	});
+
+	const NotePermissionsMemberTab = ui_vue3.defineComponent({
+		name: 'NotePermissionsMemberTab',
+		components: {
+			Checkbox: ui_system_checkbox.Vue.Checkbox,
+			NotePermissionsLevelSection,
+			TextSm: ui_system_typography_vue.TextSm,
+			TextXs: ui_system_typography_vue.TextXs
+		},
+		setup() {
+			return {
+				CheckboxSize: ui_system_checkbox.CheckboxSize
+			};
+		},
+		computed: {
+			...ui_vue3_pinia.mapState(useNotePermissionsStore, ['kind', 'targetId', 'sections', 'subtreeScopeEnabled', 'isLoading', 'error']),
+			hasScopeField() {
+				return this.kind === PermissionsKind.Document;
+			},
+			scopeInputId() {
+				return `note-permissions-scope-${this.targetId ?? 0}`;
+			}
+		},
+		watch: {
+			isLoading(value, previous) {
+				if (previous && !value && this.error === null) {
+					ui_a11y.LiveAnnouncer.announce(this.loc('NOTE_PERMISSIONS_POPUP_LOADED'));
+				}
+			}
+		},
+		methods: {
+			...ui_vue3_pinia.mapActions(useNotePermissionsStore, ['setSubtreeScope']),
+			changeScope(enabled) {
+				this.setSubtreeScope(enabled);
+				AutosavePermissions.schedule();
+			}
+		},
+		template: `
+		<div class="note-permissions-popup" :aria-busy="isLoading ? 'true' : null">
+			<div v-if="hasScopeField" class="note-permissions-popup__scope">
+				<Checkbox
+					:id="scopeInputId"
+					:modelValue="subtreeScopeEnabled"
+					:size="CheckboxSize.Md"
+					@update:modelValue="changeScope"
+				/>
+				<label class="note-permissions-popup__scope-text" :for="scopeInputId">
+					<TextSm accent className="note-permissions-popup__scope-title">
+						{{ loc('NOTE_PERMISSIONS_POPUP_SCOPE_TITLE') }}
+					</TextSm>
+					<TextXs className="note-permissions-popup__scope-hint">
+						{{ loc('NOTE_PERMISSIONS_POPUP_SCOPE_HINT') }}
+					</TextXs>
+				</label>
+			</div>
+
+			<div
+				v-if="isLoading || error"
+				class="note-permissions-popup-loader"
+				:class="{ '--error': error !== null }"
+				role="status"
+			>
+				<div class="note-permissions-popup-loader__spinner"></div>
+				<span v-if="isLoading" class="note-permissions-visually-hidden">
+					{{ loc('NOTE_PERMISSIONS_POPUP_LOADING') }}
+				</span>
+			</div>
+			<div v-else class="note-permissions-popup__sections">
+				<NotePermissionsLevelSection
+					v-for="section in sections"
+					:key="section.level"
+					:level="section.level"
+					:title="section.title"
+					:hintText="section.hintText"
+					:required="section.required"
+				/>
+			</div>
+		</div>
+	`
+	});
+
+	const NAME_MAX_LENGTH = 255;
+	const NotePermissionsNameField = ui_vue3.defineComponent({
+		name: 'NotePermissionsNameField',
+		components: {
+			BInput: ui_system_input_vue.BInput
+		},
+		setup() {
+			return {
+				InputDesign: ui_system_input_vue.InputDesign,
+				InputSize: ui_system_input_vue.InputSize
+			};
+		},
+		computed: {
+			...ui_vue3_pinia.mapState(useNotePermissionsStore, ['name'])
+		},
+		mounted() {
+			this.markNameInput();
+		},
+		methods: {
+			...ui_vue3_pinia.mapActions(useNotePermissionsStore, ['setName']),
+			changeName(name) {
+				this.setName(name);
+				AutosavePermissions.schedule(FIELD_WRITE_DELAY);
+			},
+			markNameInput() {
+				const input = this.$refs.nameField?.querySelector('input');
+				if (!input) {
+					return;
+				}
+				main_core.Dom.addClass(input, 'note-permissions-popup__name-input');
+				main_core.Dom.attr(input, 'aria-label', this.loc('NOTE_PERMISSIONS_POPUP_NAME_PLACEHOLDER'));
+				input.maxLength = NAME_MAX_LENGTH;
+				input.focus();
+			}
+		},
+		template: `
+		<div ref="nameField" class="note-permissions-popup__name">
+			<BInput
+				:modelValue="name"
+				:design="InputDesign.Naked"
+				:size="InputSize.Lg"
+				:placeholder="loc('NOTE_PERMISSIONS_POPUP_NAME_PLACEHOLDER')"
+				stretched
+				@update:modelValue="changeName"
+			/>
+		</div>
+	`
+	});
+
+	const TAB_ORDER = [PermissionsTab.Members, PermissionsTab.Public];
+	const ARROW_STEP = Object.freeze({
+		ArrowRight: 1,
+		ArrowLeft: -1
+	});
+	const NotePermissionsTabBar = ui_vue3.defineComponent({
+		name: 'NotePermissionsTabBar',
+		components: {
+			UiButton: ui_vue3_components_button.Button
+		},
+		props: {
+			activeTab: {
+				type: String,
+				required: true
+			}
+		},
+		emits: ['update:activeTab'],
+		setup() {
+			return {
+				ButtonSize: ui_vue3_components_button.ButtonSize,
+				Outline: ui_iconSet_api_vue.Outline,
+				PermissionsTab
+			};
+		},
+		mounted() {
+			this.applyTabSemantics();
+		},
+		updated() {
+			this.applyTabSemantics();
+		},
+		methods: {
+			styleOf(tab) {
+				return this.activeTab === tab ? ui_vue3_components_button.AirButtonStyle.SELECTION : ui_vue3_components_button.AirButtonStyle.OUTLINE;
+			},
+			handleSelect(tab) {
+				if (tab !== this.activeTab) {
+					this.$emit('update:activeTab', tab);
+				}
+			},
+			buttonOf(tab) {
+				const bar = this.$el;
+				return bar?.querySelector(`[data-testid="${PERMISSIONS_TAB_ID[tab]}"]`) ?? null;
+			},
+			applyTabSemantics() {
+				for (const tab of TAB_ORDER) {
+					const button = this.buttonOf(tab);
+					if (!button) {
+						continue;
+					}
+					const isActive = tab === this.activeTab;
+					main_core.Dom.attr(button, {
+						role: 'tab',
+						id: PERMISSIONS_TAB_ID[tab],
+						'aria-selected': isActive ? 'true' : 'false',
+						'aria-controls': PERMISSIONS_PANEL_ID[tab],
+						tabindex: isActive ? '0' : '-1'
+					});
+				}
+			},
+			handleKeydown(event) {
+				const next = this.tabByKey(event.key);
+				if (next === null) {
+					return;
+				}
+				event.preventDefault();
+				this.handleSelect(next);
+				void this.$nextTick(() => this.buttonOf(next)?.focus());
+			},
+			tabByKey(key) {
+				const step = ARROW_STEP[key];
+				if (step !== undefined) {
+					const index = TAB_ORDER.indexOf(this.activeTab);
+					return TAB_ORDER[(index + step + TAB_ORDER.length) % TAB_ORDER.length];
+				}
+				if (key === 'Home') {
+					return TAB_ORDER[0];
+				}
+				if (key === 'End') {
+					return TAB_ORDER[TAB_ORDER.length - 1];
+				}
+				return null;
+			}
+		},
+		template: `
+		<div class="note-permissions-tab-bar" role="tablist" @keydown="handleKeydown">
+			<div class="note-permissions-tab-bar__item" role="none">
+				<UiButton
+					:text="loc('NOTE_PERMISSIONS_POPUP_TAB_MEMBERS')"
+					:size="ButtonSize.MEDIUM"
+					:style="styleOf(PermissionsTab.Members)"
+					:leftIcon="Outline.GROUP"
+					:dataset="{ testid: 'note-permissions-tab-members' }"
+					removeRightCorners
+					wide
+					@click="handleSelect(PermissionsTab.Members)"
+				/>
+			</div>
+			<div class="note-permissions-tab-bar__item" role="none">
+				<UiButton
+					:text="loc('NOTE_PERMISSIONS_POPUP_TAB_PUBLIC')"
+					:size="ButtonSize.MEDIUM"
+					:style="styleOf(PermissionsTab.Public)"
+					:leftIcon="Outline.EARTH"
+					:dataset="{ testid: 'note-permissions-tab-public' }"
+					removeLeftCorners
+					wide
+					@click="handleSelect(PermissionsTab.Public)"
+				/>
+			</div>
+		</div>
+	`
+	});
+
+	const EXTENSION = 'note.permissions.internal.public-tab';
+	let tabPromise = null;
+	function ensurePublicTab() {
+		if (tabPromise === null) {
+			tabPromise = main_core.Runtime.loadExtension(EXTENSION)
+			.then(exports => {
+				const component = exports?.NotePublicTab;
+				if (!main_core.Type.isObject(component)) {
+					throw new TypeError(`${EXTENSION} extension API is not available`);
+				}
+				return component;
+			}).catch(error => {
+				tabPromise = null;
+				throw error;
+			});
 		}
+		return tabPromise;
+	}
+
+	const App$1 = ui_vue3.defineComponent({
+		name: 'NotePermissionsApp',
+		components: {
+			NotePermissionsMemberTab,
+			NotePermissionsNameField,
+			NotePermissionsTabBar,
+			TextSm: ui_system_typography_vue.TextSm,
+			UiButton: ui_vue3_components_button.Button
+		},
+		props: {
+			publicTabAvailable: {
+				type: Boolean,
+				default: false
+			},
+			collectionId: {
+				type: Number,
+				default: 0
+			},
+			headerSlot: {
+				type: HTMLElement,
+				default: null
+			}
+		},
+		emits: ['close'],
+		expose: ['getPublicTab'],
+		setup() {
+			return {
+				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
+				ButtonSize: ui_vue3_components_button.ButtonSize,
+				PermissionsTab
+			};
+		},
+		data() {
+			return {
+				activeTab: PermissionsTab.Members,
+				publicTab: null,
+				isPublicTabLoading: false,
+				isPublicTabReading: false,
+				isPublicTabBusy: false,
+				hasPublicTabLoadFailed: false
+			};
+		},
+		computed: {
+			...ui_vue3_pinia.mapState(useNotePermissionsStore, ['kind']),
+			hasNameField() {
+				return this.kind === PermissionsKind.Collection;
+			},
+			isPublicTabActive() {
+				return this.activeTab === PermissionsTab.Public;
+			},
+			isPublicTabWaiting() {
+				if (this.hasPublicTabLoadFailed) {
+					return false;
+				}
+				return this.publicTab === null ? this.isPublicTabLoading : this.isPublicTabReading;
+			},
+			isPublicPanelBusy() {
+				if (this.hasPublicTabLoadFailed) {
+					return false;
+				}
+				return this.isPublicTabWaiting || this.isPublicTabBusy;
+			},
+			membersPanelAttrs() {
+				return this.panelAttrs(PermissionsTab.Members);
+			},
+			publicPanelAttrs() {
+				return this.panelAttrs(PermissionsTab.Public);
+			}
+		},
+		watch: {
+			activeTab(tab) {
+				if (tab === PermissionsTab.Public) {
+					void this.loadPublicTab();
+				}
+			}
+		},
+		methods: {
+			panelAttrs(tab) {
+				if (!this.publicTabAvailable) {
+					return {};
+				}
+				return {
+					id: PERMISSIONS_PANEL_ID[tab],
+					role: 'tabpanel',
+					'aria-labelledby': PERMISSIONS_TAB_ID[tab]
+				};
+			},
+			getPublicTab() {
+				return this.$refs.publicTab ?? null;
+			},
+			async loadPublicTab() {
+				if (this.publicTab !== null || this.isPublicTabLoading) {
+					return;
+				}
+				this.isPublicTabLoading = true;
+				this.isPublicTabReading = true;
+				this.isPublicTabBusy = true;
+				this.hasPublicTabLoadFailed = false;
+				try {
+					this.publicTab = ui_vue3.markRaw(await ensurePublicTab());
+				} catch (error) {
+					console.error('note.permissions: failed to load the public tab', error);
+					this.hasPublicTabLoadFailed = true;
+				} finally {
+					this.isPublicTabLoading = false;
+				}
+			},
+			handlePublicTabLoading(value) {
+				this.isPublicTabReading = value === true;
+			},
+			handlePublicTabBusy(value) {
+				this.isPublicTabBusy = value === true;
+			}
+		},
+		template: `
+		<div class="note-permissions-popup-shell">
+			<Teleport v-if="hasNameField && headerSlot !== null" :to="headerSlot">
+				<NotePermissionsNameField/>
+			</Teleport>
+			<!-- Without the heading row of the window the field falls back into its body: a window
+					 that cannot be named at all would be worse than one named in the wrong place. -->
+			<NotePermissionsNameField v-else-if="hasNameField"/>
+
+			<NotePermissionsTabBar v-if="publicTabAvailable" v-model:activeTab="activeTab"/>
+
+			<div v-show="!isPublicTabActive" v-bind="membersPanelAttrs">
+				<NotePermissionsMemberTab/>
+			</div>
+
+			<!-- The tab is hidden while the window waits for it to arrive, so the panel is what says
+					 the wait is on: the busy state of the tab itself would be out of reach behind
+					 display: none. Later waits of the tab hide nothing and are said here all the same. -->
+			<div
+				v-if="publicTabAvailable"
+				v-show="isPublicTabActive"
+				v-bind="publicPanelAttrs"
+				:aria-busy="isPublicPanelBusy ? 'true' : null"
+			>
+				<component
+					:is="publicTab"
+					v-if="publicTab !== null"
+					v-show="!isPublicTabWaiting"
+					ref="publicTab"
+					:collectionId="collectionId"
+					@update:loading="handlePublicTabLoading"
+					@update:busy="handlePublicTabBusy"
+					@close="$emit('close')"
+				/>
+				<div v-if="hasPublicTabLoadFailed" class="note-permissions-tab-error">
+					<TextSm className="note-permissions-tab-error__text">
+						{{ loc('NOTE_PERMISSIONS_POPUP_TAB_LOAD_FAILED') }}
+					</TextSm>
+					<UiButton
+						:text="loc('NOTE_PERMISSIONS_POPUP_TAB_RETRY')"
+						:size="ButtonSize.MEDIUM"
+						:style="AirButtonStyle.OUTLINE"
+						:dataset="{ testid: 'note-permissions-tab-retry' }"
+						@click="loadPublicTab"
+					/>
+				</div>
+				<div
+					v-if="isPublicTabWaiting"
+					class="note-permissions-popup-loader"
+					role="status"
+					data-testid="note-public-tab-loader"
+				>
+					<div class="note-permissions-popup-loader__spinner"></div>
+					<span class="note-permissions-visually-hidden">
+						{{ loc('NOTE_PERMISSIONS_POPUP_LOADING') }}
+					</span>
+				</div>
+			</div>
+		</div>
+	`
+	});
+
+	const NOTIFICATION_HIDE_DELAY = 3000;
+	function onClick(handler) {
+		return () => {
+			handler();
+			return {};
+		};
+	}
+	function createButton(options) {
+		return new ui_buttons.Button(options);
+	}
+	function getMessage(code) {
+		return main_core.Loc.getMessage(code) || '';
+	}
+	function notify(content) {
+		show(content, note_ui_notify.notify);
+	}
+	function notifyError(content) {
+		show(content, note_ui_notify.notifyError);
+	}
+	function show(content, notifier) {
+		if (content === '') {
+			return;
+		}
+		notifier({
+			content,
+			position: ui_notification.Position.TOP_RIGHT,
+			autoHideDelay: NOTIFICATION_HIDE_DELAY
+		});
+	}
+	class NotePermissionsWindow {
+		#options;
+		#pinia = null;
+		#app = null;
+		#root = null;
+		#dialog = null;
+		#createButton = null;
+		#unsubscribeStore = null;
+		#isCreating = false;
+		#loadToken = 0;
+		constructor(options) {
+			this.#options = options;
+		}
+		async open() {
+			this.#pinia = ui_vue3_pinia.createPinia();
+			ui_vue3_pinia.setActivePinia(this.#pinia);
+			const store = this.#store();
+			store.kind = this.#options.kind;
+			store.mode = this.#options.mode;
+			store.targetId = this.#options.targetId;
+			store.setName(this.#options.name ?? '');
+			store.isLoading = true;
+			this.#render();
+			const token = ++this.#loadToken;
+			const [error] = await LoadPermissions.execute(this.#options.kind, this.#options.targetId, () => token !== this.#loadToken);
+			if (token !== this.#loadToken) {
+				return;
+			}
+			store.isLoading = false;
+			if (error) {
+				console.error('note.permissions: failed to load permissions', error);
+				notifyError(this.#store().error ?? '');
+			}
+		}
+		close() {
+			if (this.#dialog) {
+				this.#dialog.hide();
+				return;
+			}
+			this.#dispose();
+		}
+		#store() {
+			return useNotePermissionsStore(this.#pinia);
+		}
+		#render() {
+			const container = main_core.Tag.render`<div></div>`;
+			const title = getMessage('NOTE_PERMISSIONS_POPUP_TITLE');
+			const footerButtons = this.#createFooterButtons();
+			const events = {
+				onHide: () => {
+					ui_hint.Hint.hide();
+					this.#loadToken += 1;
+					void this.#flushAndDispose();
+				}
+			};
+			this.#dialog = new ui_system_dialog.Dialog({
+				title: this.#hasNameInHeading() ? '' : title,
+				content: container,
+				hasOverlay: true,
+				hasCloseButton: true,
+				hasVerticalPadding: false,
+				hasHorizontalPadding: false,
+				leftButtons: [],
+				rightButtons: footerButtons,
+				events: events
+			});
+			this.#dialog.show();
+			const popupEl = container.closest('.popup-window');
+			this.#mountApp(container, popupEl?.querySelector('.ui-system-dialog__header-left') ?? null);
+			if (popupEl) {
+				main_core.Dom.addClass(popupEl, 'note-permissions-dialog');
+				if (footerButtons.length === 0) {
+					main_core.Dom.addClass(popupEl, '--no-footer');
+				}
+				main_core.Dom.addClass(popupEl, note_ui_themeContext.NoteThemeContext.resolveDesignSystemContext(this.#options.theme ?? ''));
+				main_core.Dom.attr(popupEl, 'aria-label', title);
+				main_popup.PopupManager.getPopupById(popupEl.id)?.adjustPosition({
+					forceBindPosition: true
+				});
+			}
+			if (this.#createButton) {
+				this.#unsubscribeStore = this.#store().$subscribe(() => this.#syncCreateButton(), {
+					flush: 'sync'
+				});
+				this.#syncCreateButton();
+			}
+		}
+		#syncCreateButton() {
+			const button = this.#createButton;
+			if (!button || this.#isCreating) {
+				return;
+			}
+			const store = this.#store();
+			button.setDisabled(!store.isValid || store.isLoading);
+		}
+		#createFooterButtons() {
+			if (this.#options.mode !== PermissionsMode.Create) {
+				return [];
+			}
+			const cancel = createButton({
+				size: ui_buttons.ButtonSize.LARGE,
+				style: ui_buttons.AirButtonStyle.PLAIN,
+				useAirDesign: true,
+				text: getMessage('NOTE_PERMISSIONS_POPUP_CANCEL'),
+				dataset: {
+					testid: 'note-permissions-cancel'
+				},
+				onclick: onClick(() => this.#dialog?.hide())
+			});
+			const create = createButton({
+				size: ui_buttons.ButtonSize.LARGE,
+				style: ui_buttons.AirButtonStyle.FILLED,
+				useAirDesign: true,
+				text: getMessage('NOTE_PERMISSIONS_POPUP_CREATE_BUTTON'),
+				dataset: {
+					testid: 'note-permissions-save'
+				},
+				onclick: onClick(() => {
+					void this.#handleCreate();
+				})
+			});
+			this.#createButton = create;
+			return [cancel, create];
+		}
+		#hasNameInHeading() {
+			return this.#options.kind === PermissionsKind.Collection;
+		}
+		#isPublicTabAvailable() {
+			return this.#options.externalAccessEnabled === true && this.#options.kind === PermissionsKind.Collection && this.#options.mode === PermissionsMode.Edit && Number(this.#options.targetId) > 0;
+		}
+		#mountApp(container, headerSlot) {
+			const pinia = this.#pinia;
+			if (!pinia) {
+				return;
+			}
+			const app = ui_vue3.BitrixVue.createApp(App$1, {
+				publicTabAvailable: this.#isPublicTabAvailable(),
+				collectionId: Number(this.#options.targetId ?? 0),
+				headerSlot,
+				onClose: () => this.close()
+			});
+			app.use(pinia);
+			app.mixin(ui_vue3_mixins_locMixin.locMixin);
+			this.#root = app.mount(container);
+			this.#app = app;
+		}
+		async #handleCreate() {
+			if (this.#isCreating) {
+				return;
+			}
+			if (this.#pinia) {
+				ui_vue3_pinia.setActivePinia(this.#pinia);
+			}
+			const store = this.#store();
+			if (!store.isValid || store.isLoading) {
+				return;
+			}
+			this.#isCreating = true;
+			this.#createButton?.setWaiting(true);
+			try {
+				const [error] = await CreateCollection.execute({
+					onCreated: this.#options.onCreated
+				});
+				if (error) {
+					console.error('note.permissions: failed to create the knowledge base', error);
+					notifyError(error.noteRollbackFailed ? getMessage('NOTE_PERMISSIONS_POPUP_ROLLBACK_FAILED') : getMessage('NOTE_PERMISSIONS_POPUP_CREATE_ERROR'));
+					return;
+				}
+			} finally {
+				this.#isCreating = false;
+				this.#createButton?.setWaiting(false);
+				this.#syncCreateButton();
+			}
+			notify(getMessage('NOTE_PERMISSIONS_POPUP_CREATE_SUCCESS'));
+			this.#dialog?.hide();
+		}
+		async #flushAndDispose() {
+			try {
+				await Promise.all([AutosavePermissions.flush(), this.#root?.getPublicTab()?.flush() ?? Promise.resolve()]);
+			} catch (error) {
+				console.error('note.permissions: failed to flush a pending write', error);
+			} finally {
+				this.#dispose();
+			}
+		}
+		#dispose() {
+			this.#loadToken += 1;
+			AutosavePermissions.cancel();
+			this.#unsubscribeStore?.();
+			this.#unsubscribeStore = null;
+			this.#app?.unmount();
+			this.#app = null;
+			this.#root = null;
+			this.#createButton = null;
+			this.#dialog = null;
+			if (this.#pinia) {
+				const pinia = this.#pinia;
+				this.#pinia = null;
+				ui_vue3_pinia.disposePinia(pinia);
+				if (ui_vue3_pinia.getActivePinia() === pinia) {
+					ui_vue3_pinia.setActivePinia(undefined);
+				}
+			}
+		}
+	}
+
+	const GLOBAL_SETTINGS_PATH = '/note/settings/permissions/';
+	const GLOBAL_SETTINGS_WIDTH = 1200;
+	function toTargetId(value) {
+		const id = Number(value);
+		return Number.isInteger(id) && id > 0 ? id : null;
+	}
+	class NotePermissionsApp {
+		#window = null;
 		openGlobalSettings(options = {}) {
-			const sidePanel = this.getSidePanel();
+			const sidePanel = main_sidepanel.SidePanel?.Instance ?? null;
 			if (!sidePanel || !main_core.Type.isFunction(sidePanel.open)) {
 				return;
 			}
-			sidePanel.open('/note/settings/permissions/', {
+			sidePanel.open(GLOBAL_SETTINGS_PATH, {
 				cacheable: false,
-				width: 1200,
-				designSystemContext: this.resolveDesignContext(options?.theme)
+				width: GLOBAL_SETTINGS_WIDTH,
+				designSystemContext: note_ui_themeContext.NoteThemeContext.resolveDesignSystemContext(this.#resolveTheme(options?.theme))
 			});
 		}
 		async openCollectionPopup(collectionId, options = {}) {
-			const normalizedId = Number(collectionId);
-			if (!Number.isInteger(normalizedId) || normalizedId <= 0) {
+			const targetId = toTargetId(collectionId);
+			if (targetId === null) {
 				return;
 			}
-			await this.openPopup(createCollectionEditConfig(this.api, normalizedId, options), this.resolveTheme(options?.theme));
-		}
-		async openCollectionCreatePopup(options = {}) {
-			await this.openPopup(createCollectionCreateConfig(this.api, options), this.resolveTheme(options?.theme));
-		}
-		async openDocumentPopup(documentId, options = {}) {
-			const normalizedId = Number(documentId);
-			if (!Number.isInteger(normalizedId) || normalizedId <= 0) {
-				return;
-			}
-			await this.openPopup(createDocumentEditConfig(this.api, normalizedId, options), this.resolveTheme(options?.theme));
-		}
-		async openPopup(config, theme = null) {
-			this.destroyPopup();
-			this.popupConfig = config;
-			this.popupTheme = theme === note_ui_themeContext.NoteTheme.DARK ? note_ui_themeContext.NoteTheme.DARK : note_ui_themeContext.NoteTheme.LIGHT;
-			this.byLevel = this.createEmptyByLevel();
-			this.inheritedByLevel = this.createEmptyByLevel();
-			this.subtreeAvailable = false;
-			this.subtreeScopeEnabled = false;
-			this.scopeCheckbox = null;
-			this.popupName = String(config?.name?.initialValue || '');
-			const requestToken = ++this.popupLoadRequestToken;
-			this.createPopup();
-			this.renderPopupLoader();
-			let payload = {};
-			try {
-				payload = await config.load();
-			} catch (error) {
-				if (requestToken !== this.popupLoadRequestToken || !this.popupBody) {
-					return;
-				}
-				console.error('note.permissions: failed to load permissions', error);
-				this.renderPopupLoadError();
-				this.showNotification(config.loadErrorMessage);
-				return;
-			}
-			if (requestToken !== this.popupLoadRequestToken || !this.popupBody) {
-				return;
-			}
-			this.hydrateState(payload);
-			await this.renderPopupContent();
-		}
-		destroy() {
-			this.destroyPopup();
-		}
-		getSidePanel() {
-			return main_sidepanel.SidePanel?.Instance || null;
-		}
-		showNotification(content) {
-			const normalizedContent = String(content || '');
-			if (!normalizedContent) {
-				return;
-			}
-			BX.UI.Notification.Center.notify({
-				content: normalizedContent,
-				position: 'top-right',
-				autoHideDelay: 3000
+			await this.#open({
+				kind: PermissionsKind.Collection,
+				mode: PermissionsMode.Edit,
+				targetId,
+				name: String(options?.collectionName ?? ''),
+				externalAccessEnabled: options?.externalAccessEnabled === true,
+				theme: this.#resolveTheme(options?.theme)
 			});
 		}
-		destroyPopup(skipPopupDestroy = false) {
-			this.popupLoadRequestToken += 1;
-			const popup = this.popup;
-			this.popup = null;
-			if (popup && !skipPopupDestroy) {
-				if (main_core.Type.isFunction(popup.destroy)) {
-					popup.destroy();
-				} else if (main_core.Type.isFunction(popup.hide)) {
-					popup.hide();
-				}
+		async openCollectionCreatePopup(options = {}) {
+			await this.#open({
+				kind: PermissionsKind.Collection,
+				mode: PermissionsMode.Create,
+				targetId: null,
+				theme: this.#resolveTheme(options?.theme),
+				onCreated: options?.onCreated
+			});
+		}
+		async openDocumentPopup(documentId, options = {}) {
+			const targetId = toTargetId(documentId);
+			if (targetId === null) {
+				return;
 			}
-			this.popupBody = null;
-			this.popupConfig = null;
-			this.canSavePermissions = false;
-			this.primaryButton = null;
-			this.byLevel = this.createEmptyByLevel();
-			this.inheritedByLevel = this.createEmptyByLevel();
-			this.subtreeAvailable = false;
-			this.subtreeScopeEnabled = false;
-			this.scopeCheckbox = null;
-			this.popupName = '';
-			this.popupNameInput = null;
-			this.sectionsContainer = null;
-			this.sectionSelectors = {};
-			this.suppressSelectorSync = false;
+			await this.#open({
+				kind: PermissionsKind.Document,
+				mode: PermissionsMode.Edit,
+				targetId,
+				theme: this.#resolveTheme(options?.theme)
+			});
+		}
+		destroy() {
+			this.#window?.close();
+			this.#window = null;
+		}
+		async #open(options) {
+			this.destroy();
+			const window = new NotePermissionsWindow(options);
+			this.#window = window;
+			await window.open();
+		}
+		#resolveTheme(theme) {
+			if (theme === note_ui_themeContext.NoteTheme.DARK || theme === note_ui_themeContext.NoteTheme.LIGHT) {
+				return theme;
+			}
+			return note_ui_themeContext.NoteThemeContext.get();
 		}
 	}
 	const App = new NotePermissionsApp();
@@ -1252,5 +1772,5 @@ this.BX.Note = this.BX.Note || {};
 	exports.App = App;
 	exports.NotePermissionsApp = NotePermissionsApp;
 
-})(this.BX.Note.Permissions = this.BX.Note.Permissions || {}, BX, BX.SidePanel, BX.UI.Notification, window, BX.Note.Ui, BX.Main, BX.UI, BX.UI.EntitySelector, BX.UI, BX.UI.System.Checkbox, BX.UI.System, BX.Event, BX.Note);
+})(this.BX.Note.Permissions = this.BX.Note.Permissions || {}, BX, BX.SidePanel, window, window, window, BX.Note.Ui, BX.Main, BX.UI, BX.UI, BX.UI.Notification, BX.UI.System, BX.Vue3, BX.Vue3.Mixins, BX.Vue3.Pinia, BX.Note.Ui, BX.Event, BX.Note, BX.Note, BX.UI.System.Typography.Vue, BX.Vue3.Components, BX.UI.Accessibility, BX.UI.System.Checkbox, BX.UI.EntitySelector, BX.UI.System.Input.Vue, BX.UI.IconSet);
 //# sourceMappingURL=permissions.bundle.js.map

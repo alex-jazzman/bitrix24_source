@@ -5,6 +5,7 @@ import 'ui.a11y';
 import { AriaHasPopup } from './helpers/aria';
 import { createCssTooltip } from './helpers/create-css-tooltip';
 import { guardedClick } from './helpers/guarded-click';
+import { releasePointerFocus } from './helpers/release-pointer-focus';
 import { panelTestId } from './helpers/test-id';
 
 // Popup kind of the view contract mapped onto the ARIA token: the two vocabularies coincide today
@@ -53,6 +54,9 @@ export class SimpleButton
 		this.isPopupOpen = false;
 		this.deferredPopupKind = null;
 		this.hasDeferredPopupKind = false;
+		// opt-in: a button that switches a state of the call gives the focus back to a press of a
+		// pointer, so that `Space` of the window is not spent on switching it a second time
+		this.releasesPointerFocus = config.releasesPointerFocus === true;
 		// opt-in state description: the button carries the state of its feature as a description,
 		// which keeps the state readable under Tab without touching the name of the button
 		this.stateDescriptionId = config.hasStateDescription === true
@@ -152,7 +156,7 @@ export class SimpleButton
 				textNode,
 			],
 			events: {
-				click: this.callbacks.onClick,
+				click: (event) => this.#handleClick(event),
 			},
 		});
 
@@ -160,6 +164,19 @@ export class SimpleButton
 		this.syncDescribedBy();
 
 		return this.elements.root;
+	}
+
+	// the focus goes back before the button acts: a layer opening from here must not remember a
+	// trigger that `Space` would activate again. A blocked button releases it as well — the click it
+	// swallows is still a press of a pointer.
+	#handleClick(event)
+	{
+		if (this.releasesPointerFocus)
+		{
+			releasePointerFocus(event, this.elements.root);
+		}
+
+		this.callbacks.onClick(event);
 	}
 
 	#applyInitialState()

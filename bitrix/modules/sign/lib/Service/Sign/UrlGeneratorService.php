@@ -34,6 +34,11 @@ class UrlGeneratorService
 		return '/sign/b2e/signers/';
 	}
 
+	public function makeHandOutResultUrl(int $operationId): string
+	{
+		return '/sign/b2e/hand-out/' . $operationId . '/';
+	}
+
 	public function makeEditSignersListUrl(int $listId): string
 	{
 		$uri = new Uri('/sign/b2e/signers/'.$listId.'/');
@@ -117,6 +122,21 @@ class UrlGeneratorService
 	{
 		$uri = new Uri(self::B2E_TEMPLATE_SEND_URL);
 		$uri->addParams(['folderId' => 0]);
+
+		if ($signersListId > 0)
+		{
+			$uri->addParams(['signersListId' => $signersListId]);
+		}
+
+		return $uri->getUri();
+	}
+
+	/**
+	 * Address of the B2E wizard. Zero list identifier opens it without a group context.
+	 */
+	public function makeOpenWizardForSignersListUrl(int $signersListId = 0): string
+	{
+		$uri = new Uri(self::B2E_WIZARD_URL);
 
 		if ($signersListId > 0)
 		{

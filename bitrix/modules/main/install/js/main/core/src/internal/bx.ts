@@ -1,3 +1,5 @@
+import { rebindGlobal } from '../legacy/internal/global';
+
 const bxTmp: any = (window as any).BX;
 
 (window as any).BX = function(node: any)
@@ -26,6 +28,8 @@ if (bxTmp)
 		(window as any).BX[key] = bxTmp[key];
 	});
 }
+
+rebindGlobal();
 
 // @ts-ignore: reassign rollup IIFE exports to window.BX
 exports = (window as any).BX;

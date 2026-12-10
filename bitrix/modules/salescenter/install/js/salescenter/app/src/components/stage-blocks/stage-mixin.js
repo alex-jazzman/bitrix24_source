@@ -1,6 +1,12 @@
 import {StatusTypes as Status} from 'salescenter.component.stage-block';
 
 const StageMixin = {
+	provide()
+	{
+		return {
+			getStageStatus: () => this.status,
+		};
+	},
 	computed:
 		{
 			statusClassMixin()

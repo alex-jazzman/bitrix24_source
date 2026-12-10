@@ -1,11 +1,11 @@
 import './autosave-status.css';
-import { LiveAnnouncer } from 'ui.a11y';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { hint, type HintParams } from 'ui.vue3.directives.hint';
 
-import { Loader } from '../../../../shared/ui';
+import { IconLoader } from '../../../../shared/ui';
 import { useLoc, type GetMessage } from '../../../../shared/composables';
 import { formatRelativeTime, getNextRelativeTimeChange } from '../../../../shared/utils';
+import { announce, announceError } from '../../../../shared/a11y';
 // eslint-disable-next-line no-unused-vars
 import { type SaveStatus } from '../../../../shared/types';
 import { SAVE_STATUSES, EDITOR_LOCK_REASONS } from '../../stores/diagram';
@@ -16,17 +16,13 @@ const LOCK_REASON_MESSAGE_IDS = {
 	[EDITOR_LOCK_REASONS.TEMPLATE_BUSY]: 'BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_STATUS_HINT',
 };
 
-const HINT_BACKGROUND_COLOR = '#085DC1';
-
 const STATUS_HINT_POPUP_OPTIONS = {
 	width: 339,
 	offsetTop: 20,
-	background: HINT_BACKGROUND_COLOR,
 };
 
 const RETRY_HINT_POPUP_OPTIONS = {
 	offsetTop: 8,
-	background: HINT_BACKGROUND_COLOR,
 };
 
 const STATUS_ICON_SIZE = 22;
@@ -59,7 +55,7 @@ export const AutosaveStatus = {
 	name: 'BizprocdesignerAutosaveStatus',
 	components: {
 		BIcon,
-		Loader,
+		IconLoader,
 	},
 	directives: {
 		hint,
@@ -216,6 +212,7 @@ export const AutosaveStatus = {
 	{
 		this.savingDelay = null;
 		this.accessibleSavedHintRefresh = null;
+		this.lastAnnouncementKey = null;
 		this.refreshAccessibleSavedHintText();
 	},
 	mounted(): void
@@ -267,12 +264,21 @@ export const AutosaveStatus = {
 		},
 		announceStatus(status: SaveStatus): void
 		{
+			// A status and its reason can arrive in one tick and reach this method from two watchers,
+			// and a reason can drop out and come back while the error stays on screen: what the reader
+			// has already heard is not said again. A status that is not announced still moves the key,
+			// so after it the same error is news again, and so does a retry (see onRetryClick).
+			const announcementKey = `${status}|${this.lockReason ?? ''}`;
+			if (announcementKey === this.lastAnnouncementKey)
+			{
+				return;
+			}
+
+			this.lastAnnouncementKey = announcementKey;
+
 			if (status === SAVE_STATUSES.SAVING)
 			{
-				LiveAnnouncer.announce(
-					this.getMessage('BIZPROCDESIGNER_EDITOR_TOP_PANEL_AUTOSAVE_STATUS_SAVING'),
-					'polite',
-				);
+				announce(this.getMessage('BIZPROCDESIGNER_EDITOR_TOP_PANEL_AUTOSAVE_STATUS_SAVING'));
 
 				return;
 			}
@@ -287,18 +293,25 @@ export const AutosaveStatus = {
 					: `${notSaved}. ${this.errorHint.text}`
 				;
 
-				LiveAnnouncer.announce(message, 'assertive');
+				announceError(message);
 
 				return;
 			}
 
 			if (status === SAVE_STATUSES.SAVED)
 			{
-				LiveAnnouncer.announce(
-					this.getMessage('BIZPROCDESIGNER_EDITOR_TOP_PANEL_AUTOSAVE_STATUS_SAVED'),
-					'polite',
-				);
+				announce(this.getMessage('BIZPROCDESIGNER_EDITOR_TOP_PANEL_AUTOSAVE_STATUS_SAVED'));
 			}
+		},
+		/**
+		 * The person asked for a new attempt, so its outcome is news even when it matches what was
+		 * said before: a refusal faster than SAVING_VISIBILITY_DELAY never leaves the error on screen,
+		 * and without the reset the same reason coming back would stay silent.
+		 */
+		onRetryClick(): void
+		{
+			this.lastAnnouncementKey = null;
+			this.$emit('retry');
 		},
 		clearSavingDelay(): void
 		{
@@ -332,9 +345,7 @@ export const AutosaveStatus = {
 			class="bizprocdesigner-editor-header-save-status-box"
 			:data-testid="$testId('bizprocdesigner-autosave-status-saving')"
 		>
-			<div class="bizprocdesigner-editor-header-save-status-box__indicator">
-				<Loader/>
-			</div>
+			<IconLoader :size="statusIconSize" :color="savedIconColor"/>
 			{{ getMessage('BIZPROCDESIGNER_EDITOR_TOP_PANEL_AUTOSAVE_STATUS_SAVING') }}
 		</div>
 		<div
@@ -360,7 +371,7 @@ export const AutosaveStatus = {
 				:disabled="isRetryBlocked"
 				:aria-label="getMessage('BIZPROCDESIGNER_EDITOR_TOP_PANEL_AUTOSAVE_STATUS_RETRY')"
 				:data-testid="$testId('bizprocdesigner-autosave-status-retry-button')"
-				@click="$emit('retry')"
+				@click="onRetryClick"
 			>
 				<BIcon
 					:name="iconSet.REFRESH"

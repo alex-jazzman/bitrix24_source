@@ -11,6 +11,7 @@ return [
 		'main.core',
 		'tasks.v2.const',
 		'tasks.v2.core',
+		'tasks.v2.lib.deadline-offset',
 		'tasks.v2.lib.id-utils',
 		'tasks.v2.provider.service.deadline-service',
 		'tasks.v2.provider.service.task-service',

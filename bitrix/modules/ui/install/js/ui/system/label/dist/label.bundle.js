@@ -48,12 +48,13 @@ this.BX.UI.System = this.BX.UI.System || {};
 	});
 
 	let Label$1 = class Label {
-		#size;
+		#size = LabelSize.MD;
 		#value;
-		#style;
+		#style = LabelStyle.FILLED;
 		#border;
 		#icon;
 		#wrapper = null;
+		#ownsWrapper = false;
 		constructor(options = {}) {
 			this.setSize(options.size ?? LabelSize.MD);
 			this.setStyle(options.style ?? LabelStyle.FILLED);
@@ -62,27 +63,21 @@ this.BX.UI.System = this.BX.UI.System || {};
 			this.#icon = options.icon ?? null;
 		}
 		render() {
-			this.#wrapper = main_core.Tag.render`
+			const wrapper = main_core.Tag.render`
 			<div class="${this.#getClassname()}">
 				<div class="ui-system-label__inner">
 					<div class="ui-system-label__value"></div>
 				</div>
 			</div>
 		`;
+			this.#wrapper = wrapper;
+			this.#ownsWrapper = true;
 			this.setValue(this.#value);
-			return this.#wrapper;
+			return wrapper;
 		}
-
-		/*
-		* @deprecated used only in vue extension
-		* */
 		renderOnNode(node) {
-			// eslint-disable-next-line no-param-reassign
 			node.className = '';
-			// eslint-disable-next-line no-param-reassign
 			node.innerHTML = '';
-
-			// eslint-disable-next-line no-param-reassign
 			node.className = this.#getClassname();
 			const nodeInner = main_core.Tag.render`
 			<div class="ui-system-label__inner">
@@ -91,6 +86,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 		`;
 			main_core.Dom.append(nodeInner, node);
 			this.#wrapper = node;
+			this.#ownsWrapper = false;
 			this.setValue(this.#value);
 		}
 		getStyle() {
@@ -153,8 +149,11 @@ this.BX.UI.System = this.BX.UI.System || {};
 			}
 		}
 		destroy() {
-			main_core.Dom.remove(this.#wrapper);
+			if (this.#ownsWrapper) {
+				main_core.Dom.remove(this.#wrapper);
+			}
 			this.#wrapper = null;
+			this.#ownsWrapper = false;
 		}
 		#getClassname() {
 			const classes = ['ui-system-label', `--size-${this.#size}`, `--style-${this.#style}`];
@@ -217,6 +216,20 @@ this.BX.UI.System = this.BX.UI.System || {};
 				validator: value => Object.values(LabelIcon).includes(value)
 			}
 		},
+		computed: {
+			labelClasses() {
+				const size = Object.values(LabelSize).includes(this.size) ? this.size : LabelSize.MD;
+				const style = Object.values(LabelStyle).includes(this.style) ? this.style : LabelStyle.FILLED;
+				const classes = ['ui-system-label', `--size-${size}`, `--style-${style}`];
+				if (this.bordered) {
+					classes.push('--bordered');
+				}
+				if (this.icon) {
+					classes.push('--icon-mode', `--icon-${this.icon}`);
+				}
+				return classes;
+			}
+		},
 		watch: {
 			value(newValue) {
 				this.label?.setValue(newValue);
@@ -238,24 +251,27 @@ this.BX.UI.System = this.BX.UI.System || {};
 			this.label = new Label$1({
 				size: this.size,
 				style: this.style,
-				bordered: this.bordered,
+				border: this.bordered,
 				value: this.value,
 				icon: this.icon
 			});
 		},
-		unmount() {
+		unmounted() {
 			this.label.destroy();
 			this.label = null;
 		},
 		mounted() {
-			this.label.renderOnNode(this.$refs.container);
+			const container = this.$refs.container;
+			const classesByVue = [...container.classList];
+			this.label.renderOnNode(container);
+			main_core.Dom.addClass(container, classesByVue);
 		},
 		template: `
-		<div ref="container"></div>
+		<div ref="container" :class="labelClasses"></div>
 	`
 	};
 
-	var vue = /*#__PURE__*/Object.freeze({
+	var vue = Object.freeze({
 		__proto__: null,
 		Label: Label,
 		UiLabel: Label

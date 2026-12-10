@@ -192,7 +192,7 @@ export const AllFolderSettings = {
 					</HeadlineLg>
 				</div>
 				<div class="bx-im-content-folder-forms__heading" data-testid="all-folder-settings-base-note">
-					{{ loc('IM_FOLDER_ALL_SETTINGS_HEADING_TITLE') }}
+					{{ loc('IM_FOLDER_ALL_SETTINGS_HEADING_TITLE_MSGVER_1') }}
 				</div>
 				<TextSm
 					tag="div"

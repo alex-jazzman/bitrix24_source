@@ -28,9 +28,6 @@
 
 	--debug-bar-border-light: rgba(0, 0, 0, 0.05);
 
-	--debug-bar-loading-color: rgb(51, 153, 255);
-	--debug-bar-loading-color-rgb: 51, 153, 255;
-
 	--debug-bar-scrollbar-thumb: rgba(0, 0, 0, 0.15);
 	--debug-bar-scrollbar-track: rgba(0, 0, 0, 0.03);
 	--debug-bar-scrollbar-hover: rgba(0, 0, 0, 0.25);
@@ -39,12 +36,8 @@
 
 	--debug-bar-transition-fast: 0.15s;
 	--debug-bar-transition-base: 0.3s;
-	--debug-bar-transition-slow: 0.5s;
-
-	--debug-bar-loading-duration: 1.5s;
 
 	--debug-bar-easing-default: ease;
-	--debug-bar-easing-in-out: ease-in-out;
 
 	--debug-bar-z-index-normal: 100;
 	--debug-bar-z-index-maximized: 1000;
@@ -60,8 +53,6 @@
 	:root {
 		--debug-bar-transition-fast: 0.01s;
 		--debug-bar-transition-base: 0.01s;
-		--debug-bar-transition-slow: 0.01s;
-		--debug-bar-loading-duration: 0.01s;
 	}
 }
 

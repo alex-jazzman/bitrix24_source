@@ -41,6 +41,7 @@ $MESS['IMCONNECTOR_ERROR_PROVIDER_GENERAL_REQUEST_DYNAMIC_METHOD'] = 'Попыт
 $MESS['IMCONNECTOR_ERROR_COULD_NOT_GET_PROVIDER_OBJECT'] = 'Не удалось получить объект провайдера';
 $MESS['IMCONNECTOR_ERROR_PROVIDER_DOES_NOT_SUPPORT_THIS_METHOD_CALL'] = 'Данный провайдер не поддерживает подобный вариант вызова';
 $MESS['IMCONNECTOR_ERROR_PROVIDER_UNSUPPORTED_TYPE_INCOMING_MESSAGE'] = 'Неподдерживаемый тип входящего сообщения от серввера.';
+$MESS['IMCONNECTOR_ERROR_MESSAGE_NOT_ACCEPTED'] = 'Не удалось принять сообщение';
 $MESS['IMCONNECTOR_ERROR_PUBLIC_URL_EMPTY'] = "В настройках модуля \"Коннекторы для внешних мессенджеров\" необходимо указать публичный адрес сайта";
 $MESS['IMCONNECTOR_ERROR_PUBLIC_URL_MALFORMED'] = "Указан некорректный публичный адрес сайта";
 $MESS['IMCONNECTOR_ERROR_PUBLIC_URL_LOCALHOST'] = "Публичный адрес сайта указывает на локальный хост: #HOST#";

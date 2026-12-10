@@ -98,6 +98,11 @@ jn.define('im/messenger/lib/date-formatter', (require, exports, module) => {
 			return Loc.getMessage('IMMOBILE_DATE_FORMATTER_YESTERDAY');
 		}
 
+		getTomorrowMessage()
+		{
+			return Loc.getMessage('IMMOBILE_DATE_FORMATTER_TOMORROW');
+		}
+
 		getShortTime(date)
 		{
 			return this.format(date, DateFormat.SHORT_TIME_FORMAT, this.locale);
@@ -241,6 +246,79 @@ jn.define('im/messenger/lib/date-formatter', (require, exports, module) => {
 			}
 
 			return '';
+		}
+
+		/**
+		 * The reading of a moment yet to come: the near days are said in words, the further ones by
+		 * the calendar. The point the moment is weighed against is a parameter, because the caller
+		 * may reason about a moment other than the one the clock of the device shows.
+		 *
+		 * @param {Date} date
+		 * @param {Date} [now]
+		 * @return {string}
+		 */
+		getScheduledFormat(date, now = new Date())
+		{
+			const moment = new Moment(date);
+			moment.setNow(new Moment(now));
+
+			if (moment.isToday)
+			{
+				return `${this.getTodayMessage()}, ${this.getShortTime(date)}`;
+			}
+
+			if (moment.isTomorrow)
+			{
+				return `${this.getTomorrowMessage()}, ${this.getShortTime(date)}`;
+			}
+
+			if (moment.inThisYear)
+			{
+				return this.getMediaFormat(date);
+			}
+
+			return `${this.getLongDate(date)}, ${this.getShortTime(date)}`;
+		}
+
+		/**
+		 * @desc Formats the read receipt date and time.
+		 * @param {Date} date
+		 * @return {string}
+		 */
+		getReadFormat(date)
+		{
+			return Loc.getMessage('IMMOBILE_DATE_FORMATTER_DATE_AT_TIME', {
+				'#DATE#': this.getReadFormatDatePart(date),
+				'#TIME#': this.getShortTime(date),
+			});
+		}
+
+		/**
+		 * @private
+		 * @param {Date} date
+		 * @return {string}
+		 */
+		getReadFormatDatePart(date)
+		{
+			const moment = new Moment(date);
+
+			if (moment.isToday)
+			{
+				return this.getTodayMessage();
+			}
+
+			if (moment.isYesterday)
+			{
+				return this.getYesterdayMessage();
+			}
+
+			const dayShortMonth = this.getDayShortMonth(date).replace('.', '');
+			if (moment.inThisYear)
+			{
+				return dayShortMonth;
+			}
+
+			return `${dayShortMonth} ${date.getFullYear()}`;
 		}
 
 		isToday(date)

@@ -1659,7 +1659,7 @@ body.--right-panel-expanded .app__avatar .air-user-profile-avatar__work-time-sta
 	width: 24px;
 	height: 1px;
 	bottom: 0;
-	right: 0;
+	right: 1px;
 	background: var(--ui-color-divider-accent);
 
 	opacity: 0;
@@ -1817,18 +1817,19 @@ body.--right-panel-expanded .app__avatar .air-user-profile-avatar__work-time-sta
 
 .app__right-bar {
 	transition: background-position 0.3s ease-in-out;
+	background-color: var(--air-shell-background, transparent);
 }
 
 .bitrix24-light-theme .app__right-bar.--transparent {
-	background-color: rgba(0, 0, 0, .2);
+	background-color: var(--air-shell-background, rgba(0, 0, 0, .2));
 }
 
 .bitrix24-dark-theme .app__right-bar.--transparent {
-	background-color: rgba(255, 255, 255, .6);
+	background-color: var(--air-shell-background, rgba(255, 255, 255, .6));
 }
 
 .bitrix24-default-theme .app__right-bar.--transparent {
-	background-color: rgba(255, 255, 255, .6);
+	background-color: var(--air-shell-background, rgba(255, 255, 255, .6));
 }
 
 .im-chat-recent-list {
@@ -3245,6 +3246,10 @@ body {
 	font-weight: var(--ui-font-weight-medium);
 }
 
+:root.--ui-context-high-contrast .today-birth .user-birth-date {
+	color: var(--ui-color-accent-main-success);
+}
+
 .user-post-name {
 	width: 100%;
 	display: inline-block;
@@ -3405,6 +3410,7 @@ body {
 	transform: translateY(-100%);
 	transition: transform 200ms;
 	box-sizing: border-box;
+	background-color: var(--air-shell-background, transparent);
 }
 
 .im-chat-menu.--open {

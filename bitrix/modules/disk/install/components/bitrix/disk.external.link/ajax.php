@@ -4,6 +4,7 @@ use Bitrix\Disk\ExternalLink;
 use Bitrix\Disk\Internal\Service\ExternalLink\ExternalLinkPasswordProtectionService;
 use Bitrix\Disk\Internal\Service\ExternalLink\ExternalLinkPasswordService;
 use Bitrix\Disk\Internal\Service\ExternalLink\PasswordProtectionResult;
+use Bitrix\Disk\Internal\Service\UnifiedLink\ShortLinkOpening;
 use Bitrix\Disk\Public\Provider\ExternalLinkProvider;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Engine\ActionFilter;
@@ -36,23 +37,33 @@ class DiskExternalLinkAjaxController extends \Bitrix\Main\Engine\Controller
 	 * On success the password service confirms the session (TTL 24h) so the next
 	 * render of the same page returns the document.
 	 *
+	 * A page of a short opening names its link by the code of the opening and not by the HASH.
+	 *
 	 * @return array{status: string, captchaRequired: bool, captchaSid: ?string}|null
 	 */
 	public function checkPasswordAction(
-		string $hash,
+		string $hash = '',
 		string $password = '',
 		?string $captchaSid = null,
 		?string $captchaWord = null,
+		string $shortLinkCode = '',
 	): ?array
 	{
-		if ($hash === '' || !ExternalLink::isValidValueForField('HASH', $hash))
+		if ($shortLinkCode !== '')
+		{
+			$externalLink = ShortLinkOpening::resolve($shortLinkCode)?->getExternalLink();
+		}
+		elseif ($hash !== '' && ExternalLink::isValidValueForField('HASH', $hash))
+		{
+			$externalLink = $this->getExternalLinkProvider()->getForComponentByHash($hash);
+		}
+		else
 		{
 			$this->addError(new Error('Invalid request.', 'arguments'));
 
 			return null;
 		}
 
-		$externalLink = $this->getExternalLinkProvider()->getForComponentByHash($hash);
 		if ($externalLink === null || $externalLink->isExpired() || !$externalLink->getObject())
 		{
 			// Do not disclose whether the file exists.

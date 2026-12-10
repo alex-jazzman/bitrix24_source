@@ -3,16 +3,18 @@ import {
 	PORT_POSITION,
 	SOURCE_PORT_STUB_SLOT_NAME,
 	TARGET_PORT_STUB_SLOT_NAME,
-} from 'ui.block-diagram';
+} from 'bizprocdesigner.block-diagram';
 import type {
 	DiagramValidationPortRuleFn,
 	DiagramNormalyzeConnectionFn,
-} from 'ui.block-diagram';
+	DiagramPort,
+} from 'bizprocdesigner.block-diagram';
 
 import {
 	validationAuxRule,
 	normalyzeAuxConnection,
 } from '../../utils';
+import { describePortAttrs } from '../../utils/port-accessible-name';
 
 import './port-aux.css';
 
@@ -28,6 +30,7 @@ type PortAuxSetup = {
 	TARGET_PORT_STUB_SLOT_NAME: string;
 	validationAuxRule: DiagramValidationPortRuleFn;
 	normalyzeAuxConnection: DiagramNormalyzeConnectionFn;
+	describePortAttrs: (port: DiagramPort) => Object;
 };
 
 export const PortAux = {
@@ -75,6 +78,7 @@ export const PortAux = {
 			TARGET_PORT_STUB_SLOT_NAME,
 			validationAuxRule,
 			normalyzeAuxConnection,
+			describePortAttrs,
 		};
 	},
 	methods: {
@@ -90,6 +94,7 @@ export const PortAux = {
 	},
 	template: `
 		<Port
+			v-bind="describePortAttrs(port)"
 			:block="block"
 			:port="port"
 			:disabled="disabled"

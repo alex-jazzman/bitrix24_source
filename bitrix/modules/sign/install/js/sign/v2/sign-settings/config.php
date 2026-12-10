@@ -12,10 +12,11 @@ return [
 	'rel' => [
 		'main.core',
 		'main.core.cache',
+		'main.core.events',
 		'sign.type',
 		'sign.v2.analytics',
-		'sign.v2.document-setup',
 		'sign.v2.preview',
+		'ui.dialogs.messagebox',
 		'ui.wizard',
 	],
 	'skip_core' => false,

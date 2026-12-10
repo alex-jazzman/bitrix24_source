@@ -160,7 +160,7 @@ $diskFiles =  isset($entity['DISK_FILES']) ? $entity['DISK_FILES'] : array();
 			<hr/>
 			<div class="crm_block_content">
 				<div class="crm_block_content_title"><?=htmlspecialcharsbx(GetMessage('M_CRM_ACTIVITY_VIEW_DESCRIPTION'))?>:</div>
-				<p><span><?=$description?></span><?if($descriptionCut !== ''):?><a class="tdn" href="#" onclick="this.style.display = 'none'; BX.findNextSibling(this, { tagName: 'SPAN' }).style.display = ''; return false;"> <?=htmlspecialcharsbx(GetMessage('M_CRM_ACTIVITY_VIEW_CUT'))?></a><span style="display:none;"><?=$descriptionCut?></span><?endif;?></p>
+				<p><span><?=$description?></span><?if($descriptionCut !== ''):?><a class="tdn" href="#" data-testid="crm-activity-description-expand" onclick="event.stopPropagation(); this.style.display = 'none'; BX.findNextSibling(this, { tagName: 'SPAN' }).style.display = ''; return false;"> <?=htmlspecialcharsbx(GetMessage('M_CRM_ACTIVITY_VIEW_CUT'))?></a><span style="display:none;"><?=$descriptionCut?></span><?endif;?></p>
 			</div>
 			<?endif;?>
 			<?if($storageTypeID === \Bitrix\Crm\Integration\StorageType::Disk && !empty($diskFiles)):?>

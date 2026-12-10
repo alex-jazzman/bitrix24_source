@@ -382,6 +382,8 @@ export const ResultEditor = {
 		{
 			if (this.isEdit)
 			{
+				this.entityTextEditor.flushChanges();
+
 				// Keep the editor open only after an edit leaves it invalid (no text and no completed file).
 				if (this.hasEditorChanges && this.buttonDisabled)
 				{
@@ -434,6 +436,7 @@ export const ResultEditor = {
 					:entityType="EntityTextTypes.Result"
 					:readonly
 					:removeFromServer="!isEdit"
+					data-testid="tasks-result-editor-text-area"
 					ref="resultTextArea"
 					@change="handleEditorChange"
 					@filesChange="handleFilesChange"

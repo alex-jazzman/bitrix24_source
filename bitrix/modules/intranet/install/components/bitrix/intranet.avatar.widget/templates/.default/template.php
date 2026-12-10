@@ -186,6 +186,7 @@ $frame = $this->createFrame()->begin('');
 			signDocumentsCounter: <?= (int)$arResult['signDocumentsCounter'] ?>,
 			signDocumentsPullEventName: '<?= \CUtil::JSEscape($arResult['signDocumentsPullEventName']) ?>',
 			verifyPhoneCounter: <?= isset($arResult['verifyPhoneCounter']) && $arResult['verifyPhoneCounter'] ? 'true' : 'false' ?>,
+			hasLostDevice: <?= !empty($arResult['hasLostDevice']) ? 'true' : 'false' ?>,
 			verifyPhonePullEventName: '<?= \CUtil::JSEscape($arResult['verifyPhonePullEventName'] ?? '') ?>',
 			workTimeAvailable: '<?= \CUtil::JSEscape($arResult['workTimeData']['workTimeAvailable']) ?>',
 			workTimeState: '<?= \CUtil::JSEscape($arResult['workTimeData']['workTimeState']) ?>',

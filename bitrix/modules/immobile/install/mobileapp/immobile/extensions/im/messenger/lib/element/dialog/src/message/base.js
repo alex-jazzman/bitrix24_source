@@ -9,7 +9,14 @@ jn.define('im/messenger/lib/element/dialog/message/base', (require, exports, mod
 	const { Color } = require('tokens');
 
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
-	const { OwnMessageStatus, BotCode, BotType, DialogType, ErrorCode, MessageType } = require('im/messenger/const');
+	const {
+		OwnMessageStatus,
+		BotCode,
+		BotType,
+		DialogType,
+		isManualSendError,
+		MessageType,
+	} = require('im/messenger/const');
 	const { MessengerParams } = require('im/messenger/lib/params');
 	const { DateFormatter } = require('im/messenger/lib/date-formatter');
 	const { parser } = require('im/messenger/lib/parser');
@@ -104,6 +111,7 @@ jn.define('im/messenger/lib/element/dialog/message/base', (require, exports, mod
 			this.isAuthorTopMessage = false;
 
 			this.commentInfo = null;
+			this.showThreadButton = false;
 			this.message = [];
 			this.testId = '';
 			this.dialogCode = options.dialogCode || '';
@@ -138,7 +146,7 @@ jn.define('im/messenger/lib/element/dialog/message/base', (require, exports, mod
 				.setMarginBottom(options.marginBottom)
 				.setAttach(modelMessage)
 				.setKeyboard(modelMessage)
-				.setCommentInfo(modelMessage, Boolean(options.showCommentInfo))
+				.setCommentInfo(modelMessage, Boolean(options.showCommentInfo), options.threadFlagsByChatId)
 				.setQuoteContentStyle(modelMessage)
 				.setAiTaskAnimation(modelMessage)
 			;
@@ -174,6 +182,7 @@ jn.define('im/messenger/lib/element/dialog/message/base', (require, exports, mod
 				showAvatar: this.showAvatar,
 				showAvatarsInReaction: this.showAvatarsInReaction,
 				showReaction: this.showReaction,
+				showThreadButton: this.showThreadButton,
 				showUsername: this.showUsername,
 				status: this.status,
 				statusText: this.statusText,
@@ -677,18 +686,32 @@ jn.define('im/messenger/lib/element/dialog/message/base', (require, exports, mod
 		/**
 		 * @param {MessagesModelState} modelMessage
 		 * @param {boolean} showCommentInfo
+		 * @param {?Map<number, ThreadFlags>} threadFlagsByChatId the thread signs of the pass of the converter
 		 */
-		setCommentInfo(modelMessage, showCommentInfo)
+		setCommentInfo(modelMessage, showCommentInfo, threadFlagsByChatId = null)
 		{
 			if (!showCommentInfo)
 			{
 				return this;
 			}
 
-			this.commentInfo = CommentInfo.createByMessagesModel({
+			const commentInfoElement = CommentInfo.createByMessagesModel({
 				messageId: modelMessage.id,
 				channelId: modelMessage.chatId,
-			}).toMessageFormat();
+				threadFlagsByChatId,
+			});
+
+			const commentInfo = commentInfoElement.toMessageFormat();
+			if (commentInfo)
+			{
+				this.commentInfo = commentInfo;
+
+				return this;
+			}
+
+			// AC-003: where the plate is absent, the entry into a thread is the native chip beside
+			// the time - native draws it by `showThreadButton && commentInfo == nil`
+			this.showThreadButton = commentInfoElement.showsThreadButton();
 
 			return this;
 		}
@@ -994,9 +1017,7 @@ jn.define('im/messenger/lib/element/dialog/message/base', (require, exports, mod
 					dateThreeDayAgo.setDate(dateThreeDayAgo.getDate() - 3);
 
 					const isWaitExpired = dateSend.getTime() < dateThreeDayAgo.getTime();
-					const isServerError = modelMessage.errorReason === 0
-						|| modelMessage.errorReason === ErrorCode.INTERNAL_SERVER_ERROR
-					;
+					const isServerError = isManualSendError(modelMessage.errorReason);
 					this.status = (isWaitExpired || isServerError) ? OwnMessageStatus.error : OwnMessageStatus.sending;
 
 					return this;

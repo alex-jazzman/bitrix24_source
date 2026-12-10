@@ -8,6 +8,7 @@ use \Bitrix\Crm\WebForm\Preset;
 use \Bitrix\Landing\Rights;
 use \Bitrix\Landing\Block;
 use \Bitrix\Landing\Manager;
+use Bitrix\Landing\Mobile\LegacyKnowledgeAccess;
 use Bitrix\Landing\Site\PortalPreview;
 use Bitrix\Landing\Site\Type;
 use \Bitrix\Main\Localization\Loc;
@@ -77,6 +78,27 @@ if (
 			);
 		}
 	}
+}
+
+$checkLegacyKnowledgeAccess = static function (string $type, int $siteId = 0, int $landingId = 0): bool {
+	if (!LegacyKnowledgeAccess::isRequestAllowed($type, $siteId, $landingId))
+	{
+		\CHTTP::setStatus('403 Forbidden');
+		ShowError(Loc::getMessage('LANDING_CMP_ACCESS_DENIED2'));
+
+		return false;
+	}
+
+	return true;
+};
+
+if (!$checkLegacyKnowledgeAccess(
+	(string)($arParams['TYPE'] ?? ''),
+	(int)($arParams['SITE_ID'] ?? 0),
+	(int)($arParams['LID'] ?? 0),
+))
+{
+	return;
 }
 
 // something about crm
@@ -344,6 +366,15 @@ else
 		}
 		$arParams[$paramCode] = urldecode($uri->getUri());
 	}
+}
+
+if (!$checkLegacyKnowledgeAccess(
+	(string)$arParams['TYPE'],
+	(int)($variables['site_show'] ?? $variables['site_edit'] ?? 0),
+	(int)($variables['landing_edit'] ?? 0),
+))
+{
+	return;
 }
 
 $arResult['VARS'] = $variables;

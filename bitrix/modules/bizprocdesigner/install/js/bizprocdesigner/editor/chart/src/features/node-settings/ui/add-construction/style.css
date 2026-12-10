@@ -5,11 +5,6 @@
 	/* Room for the focus ring: 2px outline plus its 2px offset, given back to the card by the
 	   negative margins below - the clipping box would cut a whole segment of the ring off. */
 	--editor-chart-add-construction-focus-ring-room: 4px;
-	/* Side inset of the rules card, owned elsewhere: entities/node-settings/ui/
-	   node-settings-rules-layout/style.css, `__rules-card { margin: 18px 18px 0 }`
-	   and its `.--pinned` compensations. Changed there - change it here too. */
-	--editor-chart-add-construction-card-side-inset: 18px;
-
 	position: relative;
 	flex: none;
 	display: flex;
@@ -27,16 +22,6 @@
 	   (measureVisibleChipCount), not the padded one. */
 	padding-inline: var(--editor-chart-add-construction-focus-ring-room);
 	margin-inline: calc(-1 * var(--editor-chart-add-construction-focus-ring-room));
-}
-
-/* The pinned strip drops the side margins of the card, and the row takes them back, as the head of the
-   card does (-metrics): without it the row grows by both insets the moment the card pins, so a plain
-   scroll past the threshold moves a chip between the row and the menu. */
-.editor-chart-node-settings-rules-layout__rules-card.--pinned .editor-chart-node-settings-add-construction-toolbar {
-	margin-inline: calc(
-		var(--editor-chart-add-construction-card-side-inset)
-		- var(--editor-chart-add-construction-focus-ring-room)
-	);
 }
 
 /* Native-button reset: chips and the more-trigger are <button> for a11y,
@@ -128,7 +113,8 @@
 	width: max-content;
 }
 
-.editor-chart-node-settings-add-construction-toolbar__item.--condition {
+.editor-chart-node-settings-add-construction-toolbar__item.--condition,
+.editor-chart-node-settings-add-construction-toolbar__item.--loop {
 	border-color: var(--ui-color-designer-bp-rules-blue-stroke);
 	background: var(--ui-color-designer-bp-rules-blue-bg);
 	color: var(--ui-color-designer-bp-rules-blue-text);
@@ -209,7 +195,8 @@
 	--ui-icon-set__icon-color: var(--ui-color-designer-bp-rules-grey-text);
 }
 
-.editor-chart-node-settings-add-construction-menu-item.--condition {
+.editor-chart-node-settings-add-construction-menu-item.--condition,
+.editor-chart-node-settings-add-construction-menu-item.--loop {
 	color: var(--ui-color-designer-bp-rules-blue-text);
 	--ui-icon-set__icon-color: var(--ui-color-designer-bp-rules-blue-text);
 }

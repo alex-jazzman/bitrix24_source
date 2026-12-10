@@ -45,6 +45,8 @@ type FeaturesParams = {
 	isProjectsEnabled: boolean,
 	isTemplateEnabled: boolean,
 	isCopilotEnabled: boolean,
+	isRegularTaskTypesEnabled: boolean,
+	isRegularTasksSectionEnabled: boolean,
 	crm: boolean,
 	im: boolean,
 	disk: boolean,

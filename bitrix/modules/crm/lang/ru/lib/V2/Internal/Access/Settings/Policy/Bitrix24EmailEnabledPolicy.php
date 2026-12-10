@@ -1,0 +1,2 @@
+<?php
+$MESS['CRM_SETTINGS_POLICY_BITRIX24_EMAIL_ENABLED_DENIED'] = 'Почта Битрикс24 отключена';

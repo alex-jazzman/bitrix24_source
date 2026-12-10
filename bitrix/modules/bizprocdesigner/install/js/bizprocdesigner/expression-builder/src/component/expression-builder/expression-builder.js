@@ -50,6 +50,12 @@ export const ExpressionBuilder = {
 			type: String,
 			default: '',
 		},
+		/** Types of the value the field holds, as the host knows them; handed on to the body. */
+		initialValueTypes:
+		{
+			type: Object,
+			default: null,
+		},
 		/** Source sections owned by the host, handed on to the body as they are. */
 		sourceSections:
 		{
@@ -58,6 +64,15 @@ export const ExpressionBuilder = {
 		},
 		/** Collects the source sections on demand, handed on to the body as it is. */
 		sourcesProvider:
+		{
+			type: Function,
+			default: null,
+		},
+		/**
+		 * The source picker of the host, handed on to the body as it is: a host that already has one
+		 * keeps the choice of a source the same inside the window and outside it.
+		 */
+		sourcePicker:
 		{
 			type: Function,
 			default: null,
@@ -298,8 +313,10 @@ export const ExpressionBuilder = {
 			<ExpressionBuilderBody
 				ref="body"
 				:initialValue="initialValue"
+				:initialValueTypes="initialValueTypes"
 				:sourceSections="sourceSections"
 				:sourcesProvider="sourcesProvider"
+				:sourcePicker="sourcePicker"
 				:allowSourceSectionLabels="allowSourceSectionLabels"
 				@apply="handleApply"
 				@close="handleClose"

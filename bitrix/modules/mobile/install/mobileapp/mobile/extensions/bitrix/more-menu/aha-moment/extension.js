@@ -10,6 +10,14 @@ jn.define('more-menu/aha-moment', (require, exports, module) => {
 	const { RefRegistry } = require('more-menu/ref-registry');
 	const { MoreMenuAnalytics, AHA_EVENT_KEY } = require('more-menu/analytics');
 	const { MyCompany } = require('my-company');
+	const {
+		AhaType,
+		buildViewAhaMoment,
+		sendMyCompanyEvent,
+		setActiveAhaMoment,
+		clearActiveAhaMoment,
+		resolveMenuEntry,
+	} = require('my-company/analytics');
 	const { Indent } = require('tokens');
 
 	const TYPE = {
@@ -54,11 +62,13 @@ jn.define('more-menu/aha-moment', (require, exports, module) => {
 			imageName: 'zephyr-employees.png',
 			refKey: 'my_company_entry_plate',
 			testId: 'more-menu-aha-moment-my-company-relocation',
+			ahaType: AhaType.MIGRATION,
 		},
 		[TYPE.MY_COMPANY_INVITE]: {
 			imageName: 'zephyr-employees.png',
 			refKey: 'my_company_entry_plate',
 			testId: 'more-menu-aha-moment-my-company-invite',
+			ahaType: AhaType.BANNER_GONE,
 		},
 	};
 
@@ -102,7 +112,7 @@ jn.define('more-menu/aha-moment', (require, exports, module) => {
 			switch (type)
 			{
 				case TYPE.INVITATION:
-					return this.buildInvitationConfig(dto, menuNavigator);
+					return null;
 				case TYPE.RELOCATION:
 					return this.buildRelocationConfig(dto);
 				case TYPE.CALL_LIST:
@@ -256,18 +266,31 @@ jn.define('more-menu/aha-moment', (require, exports, module) => {
 				refKey,
 				imageName,
 				testId,
+				ahaType,
 			} = TYPE_CONFIG[type];
-			let isRemembered = false;
-			const remember = () => {
-				if (!isRemembered && Type.isStringFilled(eventName))
+			let isShown = false;
+			const handleShow = () => {
+				setActiveAhaMoment(ahaType);
+				if (isShown)
 				{
-					isRemembered = true;
+					return;
+				}
+
+				isShown = true;
+				if (Type.isStringFilled(eventName))
+				{
 					Tourist.rememberFirstTime(eventName);
 				}
+
+				sendMyCompanyEvent(buildViewAhaMoment(ahaType));
 			};
 
 			const handleTargetClick = () => {
-				MyCompany.open({ highlight: EMPLOYEES_HIGHLIGHT, context: { parentWidget } }).catch(console.error);
+				MyCompany.open({
+					highlight: EMPLOYEES_HIGHLIGHT,
+					context: { parentWidget },
+					entry: resolveMenuEntry(),
+				}).catch(console.error);
 			};
 
 			return {
@@ -288,7 +311,8 @@ jn.define('more-menu/aha-moment', (require, exports, module) => {
 					resizeMode: 'contain',
 				}),
 				onTargetClick: handleTargetClick,
-				onShow: remember,
+				onShow: handleShow,
+				onHide: () => clearActiveAhaMoment(),
 				targetParams: { useHighlight: false },
 				shouldShowImageBackgroundColor: false,
 				disableHideByOutsideClick: true,

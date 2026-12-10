@@ -11,7 +11,6 @@ import { BasePage } from './page/base-page';
 import { ClientPage } from './page/client-page';
 import { ControlPage } from './page/control-page';
 import { SettingsPage } from './page/settings-page';
-import { availabilityType } from './enum/availability-type';
 
 /**
  * @see BasePage
@@ -62,6 +61,7 @@ export const CallAssessment = {
 
 		return {
 			id,
+			scriptIsEnabled: data.isEnabled ?? true,
 			pagesData: this.initPagesData(data),
 			activePageId: 'about',
 			title: data.title ?? null,
@@ -92,8 +92,6 @@ export const CallAssessment = {
 					data: {
 						callTypeId: data?.callTypeId,
 						autoCheckTypeId: data?.autoCheckTypeId,
-						availabilityType: data?.availabilityType ?? availabilityType.always_active,
-						availabilityData: data?.availabilityData ?? [],
 					},
 				},
 				control: {
@@ -162,6 +160,11 @@ export const CallAssessment = {
 					...this.$refs[pageId]?.getData(),
 				};
 			});
+
+			if (!this.id)
+			{
+				data.isEnabled = this.scriptIsEnabled;
+			}
 
 			const dataParams = {
 				id: this.id,

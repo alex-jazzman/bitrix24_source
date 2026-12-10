@@ -39,6 +39,7 @@ jn.define('calendar/ajax/base', (require, exports, module) => {
 				executor
 					.setHandler((result) => resolve(result))
 					.call(false)
+					.catch(console.error)
 				;
 			});
 		}

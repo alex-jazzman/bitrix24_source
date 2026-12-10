@@ -6,6 +6,8 @@ return [
 		'layout/ui/image-stack',
 		'utils/object',
 		'animation',
+		'tokens',
+		'apptheme',
 	],
 	'bundle' => [
 		'./styles',

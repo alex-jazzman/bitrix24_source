@@ -99,7 +99,7 @@ jn.define('ui-system/blocks/setting-selector', (require, exports, module) => {
 							paddingVertical: Indent.XS2.toNumber(),
 						},
 					},
-					this.renderIcon(),
+					this.renderLeftContent(),
 					this.renderTitle(),
 				),
 				this.#renderModeComponent(),
@@ -151,6 +151,20 @@ jn.define('ui-system/blocks/setting-selector', (require, exports, module) => {
 			}
 
 			return IconView(iconProps);
+		}
+
+		renderLeftContent()
+		{
+			const { leftContent, locked } = this.props;
+			if (locked || !leftContent)
+			{
+				return this.renderIcon();
+			}
+
+			return View(
+				{ style: { marginRight: Indent.XS.toNumber() } },
+				leftContent,
+			);
 		}
 
 		renderSubtitle()
@@ -339,6 +353,7 @@ jn.define('ui-system/blocks/setting-selector', (require, exports, module) => {
 		additionalContent: PropTypes.object,
 		style: PropTypes.object,
 		onClick: PropTypes.func,
+		leftContent: PropTypes.object,
 	};
 
 	module.exports = {

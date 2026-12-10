@@ -1,0 +1,23 @@
+<?php
+$MESS['CRM_TIMELINE_NAV_TYPES_CHIP_ALL'] = 'Все события';
+$MESS['CRM_TIMELINE_NAV_SEARCH_PLACEHOLDER'] = 'Найти событие';
+$MESS['CRM_TIMELINE_NAV_EMPTY'] = 'Ничего не найдено';
+$MESS['CRM_TIMELINE_NAV_RETRY'] = 'Повторить';
+$MESS['CRM_TIMELINE_NAV_ERROR'] = 'Не удалось загрузить типы событий';
+$MESS['CRM_TIMELINE_NAV_TECHNICAL'] = 'Технические события';
+
+$MESS['CRM_TIMELINE_NAV_TYPES_ARIA_OPEN'] = 'Выбрать типы событий';
+$MESS['CRM_TIMELINE_NAV_TYPES_ARIA_DIALOG'] = 'Типы событий';
+$MESS['CRM_TIMELINE_NAV_SEARCH_ARIA_LABEL'] = 'Поиск по истории';
+$MESS['CRM_TIMELINE_NAV_SEARCH_CLEAR_ARIA_LABEL'] = 'Очистить поиск по истории';
+$MESS['CRM_TIMELINE_NAV_LOADING_ARIA_STATUS'] = 'История обновляется';
+$MESS['CRM_TIMELINE_NAV_ERROR_ARIA_STATUS'] = 'Не удалось обновить историю';
+
+$MESS['CRM_TIMELINE_NAV_STOCK_FILTER'] = 'Фильтр истории';
+$MESS['CRM_TIMELINE_NAV_TYPES_ALL'] = 'Показывать';
+$MESS['CRM_TIMELINE_NAV_TYPES_CHIP_EXCEPT_MORE'] = 'Кроме: #TYPE# +#COUNT#';
+$MESS['CRM_TIMELINE_NAV_TYPES_CHIP_EXCEPT_ONE'] = 'Кроме: #TYPE#';
+$MESS['CRM_TIMELINE_NAV_TYPES_CHIP_EXCEPT_TITLE'] = 'Скрыты: #TYPES#';
+$MESS['CRM_TIMELINE_NAV_TYPES_CHIP_MORE'] = '#TYPE# +#COUNT#';
+$MESS['CRM_TIMELINE_NAV_TYPES_CHIP_TITLE'] = 'Тип дела';
+$MESS['CRM_TIMELINE_NAV_TYPES_MODE_EXCEPT'] = 'Показывать кроме';

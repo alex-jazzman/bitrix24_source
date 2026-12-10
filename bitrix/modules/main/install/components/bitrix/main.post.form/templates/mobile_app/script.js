@@ -707,8 +707,6 @@
 		})();
 	BX.MPF = (function(){
 		var d = function(params) {
-			if (!window.app.enableInVersion(4))
-				throw this.errors["error00"];
 			if (repo[params["formId"]])
 				repo[params["formId"]].destroy();
 

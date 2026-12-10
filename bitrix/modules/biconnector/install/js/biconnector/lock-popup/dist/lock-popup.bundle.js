@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_core_events, ui_buttons, ui_bannerDispatcher, ui_system_dialog, ui_system_typography) {
+(function (exports, main_core, main_core_events, ui_buttons, ui_bannerDispatcher, ui_system_dialog, ui_system_typography, ui_designTokens_air, biconnector_dialogA11y) {
 	'use strict';
 
 	const ButtonStyle = Object.freeze({
@@ -12,6 +12,8 @@ this.BX = this.BX || {};
 		#options;
 		#dialog = null;
 		#contentContainer = null;
+		#titleNode = null;
+		#buttons = [];
 		#onDone = null;
 		constructor(options = {}) {
 			const preparedOptions = {
@@ -54,10 +56,11 @@ this.BX = this.BX || {};
 			this.#dialog?.hide();
 		}
 		#showDialog() {
+			this.#buttons = this.#createButtons();
 			const dialogOptions = {
 				title: this.#options.hasCloseButton ? ' ' : '',
 				content: this.#renderContent(),
-				centerButtons: this.#createButtons(),
+				centerButtons: this.#buttons,
 				hasOverlay: this.#options.hasOverlay,
 				width: this.#options.width,
 				hasCloseButton: this.#options.hasCloseButton,
@@ -72,6 +75,11 @@ this.BX = this.BX || {};
 			});
 			this.#dialog.subscribe('onHide', () => {
 				this.#handleHide();
+			});
+			biconnector_dialogA11y.DialogA11y.bind(this.#dialog, this.#contentContainer, {
+				labelNode: () => this.#titleNode,
+				initialFocus: () => this.#buttons[0]?.getContainer() ?? null,
+				narrow: true
 			});
 			this.#dialog.show();
 		}
@@ -122,6 +130,7 @@ this.BX = this.BX || {};
 				align: 'center',
 				className: 'biconnector-lock-popup__title'
 			});
+			this.#titleNode = main_core.Type.isStringFilled(this.#options.title) ? title : null;
 			const content = ui_system_typography.Text.render('', {
 				tag: 'div',
 				size: 'md',
@@ -174,5 +183,5 @@ this.BX = this.BX || {};
 	exports.LimitLockPopup = LimitLockPopup;
 	exports.LockPopup = LockPopup;
 
-})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Event, BX.UI, BX.UI, BX.UI.System, BX.UI.System.Typography);
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Event, BX.UI, BX.UI, BX.UI.System, BX.UI.System.Typography, window, BX.BIConnector);
 //# sourceMappingURL=lock-popup.bundle.js.map

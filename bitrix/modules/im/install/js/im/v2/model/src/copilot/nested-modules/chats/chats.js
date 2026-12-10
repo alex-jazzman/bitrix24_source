@@ -25,6 +25,7 @@ type CopilotChat = {
 	aiModel: string,
 	titleIsCustom: boolean,
 	reasoningEnabled: boolean,
+	researchEnabled: boolean,
 	forceSearchEnabled: boolean,
 	agentModeEnabled: boolean,
 	mcpAuth: ?ImModelCopilotMcpAuth,
@@ -32,6 +33,21 @@ type CopilotChat = {
 	mcpSelectionStatus: string,
 	mcpSelectionLoaded: boolean,
 	generationState: ?ImModelCopilotGenerationState,
+	regenerateLock: ?RegenerateLock,
+}
+
+// Ephemeral state of a repeat command in flight. Anchored to the answer it was sent for, so
+// the command survives the deletion of that answer and a switch to another chat. The attempt id
+// tells two commands for the same answer apart, so a late response cannot free a later attempt.
+type RegenerateLock = {
+	messageId: number | string,
+	attemptId: string,
+}
+
+type SetRegenerateLockPayload = {
+	dialogId: string,
+	messageId: number | string,
+	attemptId: string,
 }
 
 type SetMcpAuthPayload = {
@@ -61,6 +77,7 @@ export class ChatsModel extends BuilderModel
 			aiModel: '',
 			titleIsCustom: false,
 			reasoningEnabled: false,
+			researchEnabled: false,
 			forceSearchEnabled: false,
 			agentModeEnabled: false,
 			mcpAuth: null,
@@ -68,6 +85,7 @@ export class ChatsModel extends BuilderModel
 			mcpSelectionStatus: CopilotMcpSelectionStatus.ready,
 			mcpSelectionLoaded: false,
 			generationState: null,
+			regenerateLock: null,
 		};
 	}
 
@@ -118,15 +136,18 @@ export class ChatsModel extends BuilderModel
 
 				return state.collection[dialogId].titleIsCustom;
 			},
-			/** @function copilot/chats/isReasoningEnabled */
+			/** @function copilot/chats/isResearchEnabled */
 			isReasoningEnabled: (state: ChatsState) => (dialogId: string): boolean => {
+				return state.collection[dialogId]?.reasoningEnabled === true;
+			},
+			isResearchEnabled: (state: ChatsState) => (dialogId: string): boolean => {
 				const chat = state.collection[dialogId];
 				if (!chat)
 				{
 					return false;
 				}
 
-				return state.collection[dialogId].reasoningEnabled;
+				return state.collection[dialogId].researchEnabled;
 			},
 			/** @function copilot/chats/isForceSearchEnabled */
 			isForceSearchEnabled: (state: ChatsState) => (dialogId: string): boolean => {
@@ -151,6 +172,10 @@ export class ChatsModel extends BuilderModel
 			/** @function copilot/chats/getGenerationState */
 			getGenerationState: (state: ChatsState) => (dialogId: string): ?ImModelCopilotGenerationState => {
 				return state.collection[dialogId]?.generationState ?? null;
+			},
+			/** @function copilot/chats/getRegenerateLock */
+			getRegenerateLock: (state: ChatsState) => (dialogId: string): ?RegenerateLock => {
+				return state.collection[dialogId]?.regenerateLock ?? null;
 			},
 			/** @function copilot/chats/getMcpAuth */
 			getMcpAuth: (state: ChatsState) => (dialogId: string): ?ImModelCopilotMcpAuth => {
@@ -252,14 +277,20 @@ export class ChatsModel extends BuilderModel
 
 				store.commit('setTitleIsCustom', payload);
 			},
-			/** @function copilot/chats/toggleReasoning */
+			/** @function copilot/chats/toggleResearch */
 			toggleReasoning: (store: Store, dialogId: string) => {
+				if (store.state.collection[dialogId])
+				{
+					store.commit('toggleReasoning', dialogId);
+				}
+			},
+			toggleResearch: (store: Store, dialogId: string) => {
 				if (!store.state.collection[dialogId])
 				{
 					return;
 				}
 
-				store.commit('toggleReasoning', dialogId);
+				store.commit('toggleResearch', dialogId);
 			},
 			/** @function copilot/chats/toggleForceSearch */
 			toggleForceSearch: (store: Store, dialogId: string) => {
@@ -287,7 +318,16 @@ export class ChatsModel extends BuilderModel
 					return;
 				}
 
-				// only the active generation is kept; any terminal status clears the state
+				// Only a terminal event for the active question may clear the state.
+				const messageId = Number(generationState?.messageId);
+				const hasMessageId = Number.isSafeInteger(messageId) && messageId > 0;
+				const currentMessageId = store.state.collection[dialogId]?.generationState?.messageId;
+				if (generationState?.status !== CopilotGenerationStatus.generating
+					&& hasMessageId && currentMessageId && messageId !== currentMessageId)
+				{
+					return;
+				}
+
 				if (generationState?.status !== CopilotGenerationStatus.generating)
 				{
 					if (store.state.collection[dialogId])
@@ -302,6 +342,10 @@ export class ChatsModel extends BuilderModel
 					status: CopilotGenerationStatus.generating,
 					initiatorId: Number(generationState.initiatorId) || 0,
 				};
+				if (hasMessageId)
+				{
+					preparedState.messageId = messageId;
+				}
 
 				if (store.state.collection[dialogId])
 				{
@@ -323,6 +367,36 @@ export class ChatsModel extends BuilderModel
 				}
 
 				store.commit('setGenerationState', { dialogId, generationState: null });
+			},
+			/** @function copilot/chats/setRegenerateLock */
+			setRegenerateLock: (store: Store, payload: SetRegenerateLockPayload) => {
+				const { dialogId, messageId, attemptId } = payload ?? {};
+				if (!Type.isStringFilled(dialogId) || !messageId || !Type.isStringFilled(attemptId))
+				{
+					return;
+				}
+
+				const regenerateLock = { messageId, attemptId };
+				if (store.state.collection[dialogId])
+				{
+					store.commit('setRegenerateLock', { dialogId, regenerateLock });
+
+					return;
+				}
+
+				store.commit('add', {
+					dialogId,
+					fields: { ...this.getElementState(), dialogId, regenerateLock },
+				});
+			},
+			/** @function copilot/chats/clearRegenerateLock */
+			clearRegenerateLock: (store: Store, dialogId: string) => {
+				if (!store.state.collection[dialogId])
+				{
+					return;
+				}
+
+				store.commit('setRegenerateLock', { dialogId, regenerateLock: null });
 			},
 			/** @function copilot/chats/setMcpAuth */
 			setMcpAuth: (store: Store, payload: SetMcpAuthPayload) => {
@@ -375,6 +449,8 @@ export class ChatsModel extends BuilderModel
 				}
 
 				const userFields = {
+					reasoningEnabled: source.reasoningEnabled,
+					researchEnabled: source.researchEnabled,
 					forceSearchEnabled: source.forceSearchEnabled,
 					agentModeEnabled: source.agentModeEnabled,
 					mcpAuth: source.mcpAuth,
@@ -478,6 +554,9 @@ export class ChatsModel extends BuilderModel
 			toggleReasoning: (state: ChatsState, dialogId: string) => {
 				state.collection[dialogId].reasoningEnabled = !state.collection[dialogId].reasoningEnabled;
 			},
+			toggleResearch: (state: ChatsState, dialogId: string) => {
+				state.collection[dialogId].researchEnabled = !state.collection[dialogId].researchEnabled;
+			},
 			toggleForceSearch: (state: ChatsState, dialogId: string) => {
 				state.collection[dialogId].forceSearchEnabled = !state.collection[dialogId].forceSearchEnabled;
 			},
@@ -486,6 +565,9 @@ export class ChatsModel extends BuilderModel
 			},
 			setGenerationState: (state: ChatsState, payload: { dialogId: string, generationState: ?ImModelCopilotGenerationState }) => {
 				state.collection[payload.dialogId].generationState = payload.generationState;
+			},
+			setRegenerateLock: (state: ChatsState, payload: { dialogId: string, regenerateLock: ?RegenerateLock }) => {
+				state.collection[payload.dialogId].regenerateLock = payload.regenerateLock;
 			},
 			setMcpAuth: (state: ChatsState, payload: SetMcpAuthPayload) => {
 				state.collection[payload.dialogId].mcpAuth = payload.mcpAuth;

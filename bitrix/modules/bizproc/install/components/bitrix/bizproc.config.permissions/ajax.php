@@ -60,6 +60,7 @@ class BizprocConfigPermissionsAjaxController extends Controller
 			// What the page could not express, this save must not delete: the answer comes from the render that
 			// built this payload, not from the portal state at the moment of writing it.
 			preserveInexpressibleValues: !PermissionMatrixProvider::pageCouldExpressOwnSentinel($parameters),
+			manualStartRightsConfirmed: SaveRolePermissionsCommand::isManualStartConfirmed($parameters),
 		);
 
 		$result = $command->run();

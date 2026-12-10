@@ -8,6 +8,7 @@ import {
 	type RawFile,
 	type RawMessage,
 	type RawMessagesAutoDeleteConfig,
+	type RawPersonalPin,
 	type RawPin,
 	type RawReaction,
 	type RawShortUser,
@@ -27,6 +28,10 @@ export type ChatLoadRestResult = {
 	hasPrevPage: boolean,
 	messages?: RawMessage[],
 	pins: RawPin[],
+	// Additive keys of the personal pin contract: a server older than the client sends none of them.
+	personalPins?: RawPersonalPin[],
+	pinsHasNextPage?: boolean,
+	personalPinsHasNextPage?: boolean,
 	reactions: RawReaction[],
 	users: RawUser[],
 	usersShort: RawShortUser[],
@@ -34,6 +39,14 @@ export type ChatLoadRestResult = {
 	tariffRestrictions: RawTariffRestrictions,
 	messagesAutoDeleteConfigs: RawMessagesAutoDeleteConfig[],
 	stickers?: RawSticker[]
+};
+
+// A probing load answers its caller and nobody else: the refusal it gets is not the user's failure but
+// the answer to a question about an address, and the open the probe stands beside reports the same
+// refusal itself (Router.openChatLink). The loading flag is left untouched for the same reason - a
+// probe never raises it, so clearing it would clear the flag of whoever did.
+export type LoadChatOptions = {
+	silent?: boolean,
 };
 
 export type CommentInfoRestResult = {

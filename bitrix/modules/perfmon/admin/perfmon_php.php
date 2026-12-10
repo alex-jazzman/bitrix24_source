@@ -23,34 +23,32 @@ if ($RIGHT == 'D')
 }
 
 $data = [
-	'tuning' => [
-		'NAME' => Loc::getMessage('PERFMON_PHP_TUNING_NAME'),
-		'TITLE' => Loc::getMessage('PERFMON_PHP_TUNING_TITLE'),
-		'HEADERS' => [
-			[
-				'id' => 'PARAMETER',
-				'content' => Loc::getMessage('PERFMON_PHP_TUNING_PARAMETER'),
-				'default' => true,
-			],
-			[
-				'id' => 'VALUE',
-				'content' => Loc::getMessage('PERFMON_PHP_TUNING_VALUE'),
-				'align' => 'right',
-				'default' => true,
-			],
-			[
-				'id' => 'RECOMMENDATION',
-				'content' => Loc::getMessage('PERFMON_PHP_TUNING_RECOMMENDATION'),
-				'default' => true,
-			],
+	'NAME' => Loc::getMessage('PERFMON_PHP_TUNING_NAME'),
+	'TITLE' => Loc::getMessage('PERFMON_PHP_TUNING_TITLE'),
+	'HEADERS' => [
+		[
+			'id' => 'PARAMETER',
+			'content' => Loc::getMessage('PERFMON_PHP_TUNING_PARAMETER'),
+			'default' => true,
 		],
-		'ITEMS' => [],
+		[
+			'id' => 'VALUE',
+			'content' => Loc::getMessage('PERFMON_PHP_TUNING_VALUE'),
+			'align' => 'right',
+			'default' => true,
+		],
+		[
+			'id' => 'RECOMMENDATION',
+			'content' => Loc::getMessage('PERFMON_PHP_TUNING_RECOMMENDATION'),
+			'default' => true,
+		],
 	],
+	'ITEMS' => [],
 ];
 
 $php_version = phpversion();
 $is_ok = version_compare($php_version, '7.4.0', '>=');
-$data['tuning']['ITEMS'][] = [
+$data['ITEMS'][] = [
 	'PARAMETER' => Loc::getMessage('PERFMON_PHP_VERSION'),
 	'IS_OK' => $is_ok,
 	'VALUE' => (
@@ -64,7 +62,7 @@ $data['tuning']['ITEMS'][] = [
 
 $open_basedir = ini_get('open_basedir');
 $is_ok = $open_basedir == '';
-$data['tuning']['ITEMS'][] = [
+$data['ITEMS'][] = [
 	'PARAMETER' => 'open_basedir',
 	'IS_OK' => $is_ok,
 	'VALUE' => '&nbsp;' . $open_basedir,
@@ -73,7 +71,7 @@ $data['tuning']['ITEMS'][] = [
 
 $size = CPerfAccel::unformat(ini_get('realpath_cache_size'));
 $is_ok = ($size >= 4 * 1024 * 1024);
-$data['tuning']['ITEMS'][] = [
+$data['ITEMS'][] = [
 	'PARAMETER' => 'realpath_cache_size',
 	'IS_OK' => $is_ok,
 	'VALUE' => ini_get('realpath_cache_size'),
@@ -85,7 +83,7 @@ $arKnownAccels = ['zendopcache' => '<a href="http://pecl.php.net/package/ZendOpc
 $allAccelerators = CPerfomanceMeasure::GetAllAccelerators();
 if (!$allAccelerators)
 {
-	$data['tuning']['ITEMS'][] = [
+	$data['ITEMS'][] = [
 		'PARAMETER' => Loc::getMessage('PERFMON_PHP_PRECOMPILER'),
 		'IS_OK' => false,
 		'VALUE' => Loc::getMessage('PERFMON_PHP_PRECOMPILER_NOT_INSTALLED'),
@@ -103,7 +101,7 @@ else
 			$arRecommendations = $accel->GetRecommendations();
 			foreach ($arRecommendations as $i => $ar)
 			{
-				$data['tuning']['ITEMS'][] = $ar;
+				$data['ITEMS'][] = $ar;
 			}
 			break;
 		}
@@ -116,7 +114,7 @@ else
 			$arRecommendations = $accel->GetRecommendations();
 			foreach ($arRecommendations as $i => $ar)
 			{
-				$data['tuning']['ITEMS'][] = $ar;
+				$data['ITEMS'][] = $ar;
 			}
 		}
 	}
@@ -128,43 +126,39 @@ $APPLICATION->SetTitle(Loc::getMessage('PERFMON_PHP_TITLE'));
 
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
 
-foreach ($data as $i => $arTable)
+$lAdmin = new CAdminList($sTableID);
+
+$lAdmin->BeginPrologContent();
+
+echo '<h4>' . $data['TITLE'] . "</h4>\n";
+
+$lAdmin->EndPrologContent();
+$lAdmin->AddHeaders($data['HEADERS']);
+
+$rsData = new CDBResult;
+$rsData->InitFromArray($data['ITEMS']);
+$rsData = new CAdminResult($rsData, $sTableID);
+
+$j = 0;
+while ($arRes = $rsData->Fetch())
 {
-	$lAdmin = new CAdminList($sTableID . $i);
-
-	$lAdmin->BeginPrologContent();
-	if (array_key_exists('TITLE', $arTable))
+	$row = $lAdmin->AddRow($j++, $arRes);
+	$row->AddViewField('PARAMETER', $arRes['PARAMETER']);
+	if ($arRes['IS_OK'])
 	{
-		echo '<h4>' . $arTable['TITLE'] . "</h4>\n";
+		$row->AddViewField('VALUE', $arRes['VALUE'] . '&nbsp;');
+		$row->AddViewField('RECOMMENDATION', '&nbsp;');
 	}
-
-	$lAdmin->EndPrologContent();
-	$lAdmin->AddHeaders($arTable['HEADERS']);
-
-	$rsData = new CDBResult;
-	$rsData->InitFromArray($arTable['ITEMS']);
-	$rsData = new CAdminResult($rsData, $sTableID . $i);
-
-	$j = 0;
-	while ($arRes = $rsData->Fetch())
+	else
 	{
-		$row = $lAdmin->AddRow($j++, $arRes);
-		$row->AddViewField('PARAMETER', $arRes['PARAMETER']);
-		if ($arRes['IS_OK'])
-		{
-			$row->AddViewField('VALUE', $arRes['VALUE'] . '&nbsp;');
-			$row->AddViewField('RECOMMENDATION', '&nbsp;');
-		}
-		else
-		{
-			$row->AddViewField('VALUE', '<span class="errortext">' . $arRes['VALUE'] . '&nbsp;</span>');
-			$row->AddViewField('RECOMMENDATION', $arRes['RECOMMENDATION']);
-		}
+		$row->AddViewField('VALUE', '<span class="errortext">' . $arRes['VALUE'] . '&nbsp;</span>');
+		$row->AddViewField('RECOMMENDATION', $arRes['RECOMMENDATION']);
 	}
-
-	$lAdmin->CheckListMode();
-	$lAdmin->DisplayList();
 }
+
+$lAdmin->CheckListMode();
+$lAdmin->DisplayList();
+
 
 echo BeginNote(), '<a href="phpinfo.php?test_var1=AAA&amp;test_var2=BBB">' . Loc::getMessage('PERFMON_PHP_SETTINGS') . '</a>', EndNote();
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_admin.php';

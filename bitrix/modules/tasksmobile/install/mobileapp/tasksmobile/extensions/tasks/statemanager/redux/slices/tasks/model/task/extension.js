@@ -70,16 +70,6 @@ jn.define('tasks/statemanager/redux/slices/tasks/model/task', (require, exports,
 				preparedTask.timeEstimate = Number(serverTask.timeEstimate);
 			}
 
-			if (!Type.isUndefined(serverTask.commentsCount))
-			{
-				preparedTask.commentsCount = Number(serverTask.commentsCount);
-			}
-
-			if (!Type.isUndefined(serverTask.serviceCommentsCount))
-			{
-				preparedTask.serviceCommentsCount = Number(serverTask.serviceCommentsCount);
-			}
-
 			if (!Type.isUndefined(serverTask.newCommentsCount))
 			{
 				preparedTask.newCommentsCount = Number(serverTask.newCommentsCount);
@@ -153,6 +143,11 @@ jn.define('tasks/statemanager/redux/slices/tasks/model/task', (require, exports,
 			if (!Type.isUndefined(serverTask.crm))
 			{
 				preparedTask.crm = serverTask.crm;
+			}
+
+			if (Object.prototype.hasOwnProperty.call(serverTask, 'email'))
+			{
+				preparedTask.email = serverTask.email;
 			}
 
 			if (!Type.isUndefined(serverTask.tags))
@@ -262,6 +257,11 @@ jn.define('tasks/statemanager/redux/slices/tasks/model/task', (require, exports,
 			if (!Type.isUndefined(serverTask.activityDate))
 			{
 				preparedTask.activityDate = serverTask.activityDate;
+			}
+
+			if (!Type.isUndefined(serverTask.createdDate))
+			{
+				preparedTask.createdDate = serverTask.createdDate;
 			}
 
 			if (!Type.isUndefined(serverTask.updateDate))
@@ -408,8 +408,6 @@ jn.define('tasks/statemanager/redux/slices/tasks/model/task', (require, exports,
 				groupId: undefined,
 				timeElapsed: undefined,
 				timeEstimate: undefined,
-				commentsCount: undefined,
-				serviceCommentsCount: undefined,
 				newCommentsCount: 0,
 				resultsCount: 0,
 				parentId: undefined,
@@ -427,6 +425,7 @@ jn.define('tasks/statemanager/redux/slices/tasks/model/task', (require, exports,
 				// subTasks: undefined,
 
 				crm: undefined,
+				email: undefined,
 				tags: undefined,
 				files: undefined,
 				uploadedFiles: [],
@@ -451,6 +450,7 @@ jn.define('tasks/statemanager/redux/slices/tasks/model/task', (require, exports,
 
 				deadline: undefined,
 				activityDate: undefined,
+				createdDate: undefined,
 				updateDate: undefined,
 				startDatePlan: undefined,
 				endDatePlan: undefined,
@@ -525,8 +525,6 @@ jn.define('tasks/statemanager/redux/slices/tasks/model/task', (require, exports,
 				groupId: 0,
 				timeElapsed: 0,
 				timeEstimate: 0,
-				commentsCount: 0,
-				serviceCommentsCount: 0,
 				newCommentsCount: 0,
 				resultsCount: 0,
 				parentId: 0,
@@ -570,6 +568,7 @@ jn.define('tasks/statemanager/redux/slices/tasks/model/task', (require, exports,
 
 				deadline: null,
 				activityDate: Math.ceil(Date.now() / 1000),
+				createdDate: Math.ceil(Date.now() / 1000),
 				updateDate: null,
 				startDatePlan: null,
 				endDatePlan: null,

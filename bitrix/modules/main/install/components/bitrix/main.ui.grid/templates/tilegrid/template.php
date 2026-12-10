@@ -10,7 +10,7 @@ if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
-CJSCore::Init(array('popup', 'ui', 'resize_observer', 'loader', 'ui.actionpanel',));
+CJSCore::Init(array('popup', 'ui', 'loader', 'ui.actionpanel',));
 
 \Bitrix\Main\Page\Asset::getInstance()->addJs('/bitrix/js/main/dd.js');
 
@@ -107,6 +107,7 @@ if (\Bitrix\Main\Context::getCurrent()->getRequest()->isAjaxRequest())
 				container: document.getElementById('<?= $arParams['GRID_ID'] ?>_tile_grid_container'),
 				items: <?= \Bitrix\Main\Web\Json::encode($arResult['TILE_GRID_ITEMS']) ?>,
 				checkBoxing: <?= $arParams["SHOW_ROW_CHECKBOXES"] ? 'true' : 'false' ?>,
+				cssLayout: <?= !empty($arParams['TILE_GRID_CSS_LAYOUT']) ? 'true' : 'false' ?>,
 				itemType: '<?= CUtil::JSEscape($arParams['JS_CLASS_TILE_GRID_ITEM']) ?>',
 				userOptions: <?=\Bitrix\Main\Web\Json::encode($arResult['OPTIONS'])?>,
 				userOptionsActions: <?=\Bitrix\Main\Web\Json::encode($arResult['OPTIONS_ACTIONS'])?>,

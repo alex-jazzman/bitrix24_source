@@ -165,3 +165,8 @@
 	transition: background-color 0.2s linear, color 0.2s linear;
 	-webkit-font-smoothing: antialiased;
 }
+
+/* The upload zone of a tile file field is as wide as the "Name" input (size="30"), not the whole cell */
+.bx-edit-tab-inner [data-role="lists-file-field"] .ui-tile-uploader-drop-area {
+	max-width: 257px;
+}

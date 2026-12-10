@@ -35,10 +35,25 @@
 	--ui-icon-set__icon-size: 18px;
 }
 
-.biconnector-dataset-import-v2-card__title-hint {
+.biconnector-dataset-import-v2-card__title-hint,
+.biconnector-dataset-import-v2-readonly-chip__hint {
 	display: inline-flex;
 	align-items: center;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
 	line-height: 1;
+	cursor: default;
+}
+
+.biconnector-dataset-import-v2-card__title-hint:focus-visible,
+.biconnector-dataset-import-v2-readonly-chip__hint:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+	border-radius: 4px;
 }
 
 .biconnector-dataset-import-v2-card__header-extra {
@@ -55,7 +70,7 @@
 	padding: 0 4px;
 	border: 0;
 	background: transparent;
-	color: var(--ui-color-accent-main-primary, #0075ff);
+	color: var(--ui-color-accent-main-link);
 	cursor: pointer;
 	font-family: inherit;
 	font-weight: 500;
@@ -102,7 +117,7 @@
 	font-family: inherit;
 	font-size: 14px;
 	line-height: 20px;
-	color: var(--ui-color-accent-main-primary, #0075ff);
+	color: var(--ui-color-accent-main-link);
 }
 
 .biconnector-dataset-import-v2-connection__avatar {
@@ -135,7 +150,7 @@
 	border: 1px solid var(--ui-color-accent-soft-blue-1, #c4e6ff);
 	border-radius: 8px;
 	background: var(--ui-color-base-white-fixed, #fff);
-	color: var(--ui-color-accent-main-primary, #0075ff);
+	color: var(--ui-color-accent-main-link);
 	font-size: 15px;
 	line-height: 20px;
 	letter-spacing: -0.05px;
@@ -151,7 +166,7 @@
 .biconnector-dataset-import-v2-related__empty {
 	font-size: 14px;
 	line-height: 20px;
-	color: var(--ui-color-base-3, #828b95);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-dataset-import-v2-card__row {
@@ -175,7 +190,7 @@
 .biconnector-dataset-import-v2-card__field-error {
 	font-size: 12px;
 	line-height: 16px;
-	color: var(--ui-color-accent-main-alert, #ff5752);
+	color: var(--ui-color-red-80);
 }
 
 .biconnector-dataset-import-v2-card__input,
@@ -184,7 +199,7 @@
 	width: 100%;
 	padding: 9px 12px;
 	box-sizing: border-box;
-	border: 1px solid var(--ui-color-design-outline-stroke-alt1, #dfe0e3);
+	border: 1px solid var(--ui-color-base-3);
 	border-radius: 8px;
 	background: var(--ui-color-design-outline-bg-alt, #fff);
 	color: var(--ui-color-base-1, #333);
@@ -207,6 +222,13 @@
 .biconnector-dataset-import-v2-card__select:focus,
 .biconnector-dataset-import-v2-card__textarea:focus {
 	border-color: var(--ui-color-accent-main-primary, #0075ff);
+}
+
+.biconnector-dataset-import-v2-card__input:focus-visible,
+.biconnector-dataset-import-v2-card__select:focus-visible,
+.biconnector-dataset-import-v2-card__textarea:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .biconnector-dataset-import-v2-card__input--error,
@@ -252,7 +274,7 @@
 	flex: 0 0 auto;
 	width: 40px;
 	height: 22px;
-	background: var(--ui-color-base-6, #c6cdd3);
+	background: var(--ui-color-base-3);
 	border-radius: 11px;
 	transition: background-color 0.15s ease-in-out;
 	position: relative;
@@ -288,7 +310,7 @@
 	text-align: center;
 	font-size: 14px;
 	line-height: 19px;
-	color: var(--ui-color-base-3, #828b95);
+	color: var(--ui-color-gray-80);
 	background: var(--ui-color-bg-content-secondary, #f7f9fb);
 	border-radius: 12px;
 }
@@ -308,4 +330,20 @@
 
 .biconnector-dataset-import-v2-card__column-row-stub {
 	font-size: 13px;
+}
+
+.biconnector-dataset-import-v2-card__toggle-input:focus-visible + .biconnector-dataset-import-v2-card__toggle-track {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+@media (forced-colors: active) {
+	.biconnector-dataset-import-v2-card__title-hint:focus-visible,
+	.biconnector-dataset-import-v2-readonly-chip__hint:focus-visible,
+	.biconnector-dataset-import-v2-card__input:focus-visible,
+	.biconnector-dataset-import-v2-card__select:focus-visible,
+	.biconnector-dataset-import-v2-card__textarea:focus-visible,
+	.biconnector-dataset-import-v2-card__toggle-input:focus-visible + .biconnector-dataset-import-v2-card__toggle-track {
+		outline-color: Highlight;
+	}
 }

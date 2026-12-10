@@ -1044,12 +1044,22 @@ import { Type } from 'main.core';
 
 		getActionsMenu()
 		{
+			if (this.actionsMenu && this.actionsMenu.getPopupWindow().isDestroyed())
+			{
+				this.actionsMenu = null;
+			}
+
 			if (!this.actionsMenu && this.hasActionsButton())
 			{
 				const buttonRect = this.getActionsButton().getBoundingClientRect();
+				const menuId = `main-grid-actions-menu-${this.getId()}`;
+
+				// Menu ids are global, and rows of different grids on one page can share an id.
+				// BX.PopupMenu.create() would return a menu left by such a row, with that row's actions.
+				BX.PopupMenu.getMenuById(menuId)?.destroy();
 
 				this.actionsMenu = BX.PopupMenu.create(
-					`main-grid-actions-menu-${this.getId()}`,
+					menuId,
 					this.getActionsButton(),
 					this.getMenuItems(),
 					{

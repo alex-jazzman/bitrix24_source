@@ -521,7 +521,7 @@ while ($check = $dbResultList->Fetch())
 		{
 			$link = $cashbox->getCheckLink($check['LINK_PARAMS']);
 			if ($link)
-				$checkLink = '<a href="'.$link.'" target="_blank">'.Loc::getMessage('SALE_CHECK_LOOK').'</a>';
+				$checkLink = '<a href="'.htmlspecialcharsbx($link).'" target="_blank">'.Loc::getMessage('SALE_CHECK_LOOK').'</a>';
 		}
 	}
 	$row->AddField("LINK_PARAMS", $checkLink);
@@ -529,7 +529,7 @@ while ($check = $dbResultList->Fetch())
 	$errorMessage = null;
 	if ($check['ERROR_MESSAGE'] && $check['STATUS'] === 'E')
 	{
-		$errorMessage = ' (' . $check['ERROR_MESSAGE'] . ')';
+		$errorMessage = ' (' . htmlspecialcharsbx($check['ERROR_MESSAGE']) . ')';
 	}
 
 	$row->AddField("STATUS", Loc::getMessage('SALE_CASHBOX_STATUS_'.$check['STATUS']) . $errorMessage);

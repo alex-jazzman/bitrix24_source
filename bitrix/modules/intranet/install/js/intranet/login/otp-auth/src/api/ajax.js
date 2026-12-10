@@ -1,4 +1,5 @@
 import { ajax } from 'main.core';
+import { ConfirmationScenario, PhoneConfirmationApi } from 'intranet.phone-confirmation';
 
 export class Ajax
 {
@@ -34,5 +35,10 @@ export class Ajax
 	static resetOtpSession(): Promise
 	{
 		return ajax.runAction('intranet.v2.Otp.resetOtpSession', {});
+	}
+
+	static createConfirmationCallApi(): PhoneConfirmationApi
+	{
+		return new PhoneConfirmationApi(ConfirmationScenario.Login);
 	}
 }

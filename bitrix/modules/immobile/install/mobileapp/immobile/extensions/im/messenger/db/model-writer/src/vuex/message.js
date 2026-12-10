@@ -193,7 +193,20 @@ jn.define('im/messenger/db/model-writer/vuex/message', (require, exports, module
 			const messageIds = payload.data.messageList.map((message) => message.id);
 			const messagesModelState = this.store.getters['messagesModel/getListByIds'](messageIds);
 
-			const chatId = messagesModelState[0]?.chatId;
+			if (messagesModelState.length !== payload.data.messageList.length)
+			{
+				const messageModelIdsSet = new Set(messagesModelState.map((messageModelState) => messageModelState.id));
+
+				const lostMessageIds = messageIds.filter((messageId) => !messageModelIdsSet.has(messageId));
+				Logger.warn(`MessageWriter.updateRouter.updateList: there is no messages with ids "${lostMessageIds}" in model`);
+			}
+
+			if (messagesModelState.length === 0)
+			{
+				return;
+			}
+
+			const chatId = messagesModelState[0].chatId;
 			const dialog = this.store.getters['dialoguesModel/getByChatId'](chatId);
 			if (DialogType.comment === dialog?.type)
 			{
@@ -203,16 +216,6 @@ jn.define('im/messenger/db/model-writer/vuex/message', (require, exports, module
 			const dialogHelper = DialogHelper.createByChatId(chatId);
 			if (!dialogHelper?.isLocalStorageSupported)
 			{
-				return;
-			}
-
-			if (messagesModelState.length !== payload.data.messageList.length)
-			{
-				const messageModelIdsSet = new Set(messagesModelState.map((messageModelState) => messageModelState.id));
-
-				const lostMessageIds = messageIds.filter((messageId) => !messageModelIdsSet.has(messageId));
-				Logger.warn(`MessageWriter.updateRouter.updateList: there is no messages with ids "${lostMessageIds}" in model`);
-
 				return;
 			}
 
@@ -304,12 +307,19 @@ jn.define('im/messenger/db/model-writer/vuex/message', (require, exports, module
 			}
 
 			const messageList = [];
+			/** @type {Map<number, DialogHelper|null>} */
+			const dialogHelperByChatId = new Map();
 			data.messageList.forEach((message) => {
 				const modelMessage = this.store.getters['messagesModel/getById'](message.id);
 
 				const chatId = modelMessage.chatId;
 
-				const dialogHelper = DialogHelper.createByChatId(chatId);
+				if (!dialogHelperByChatId.has(chatId))
+				{
+					dialogHelperByChatId.set(chatId, DialogHelper.createByChatId(chatId));
+				}
+
+				const dialogHelper = dialogHelperByChatId.get(chatId);
 				if (!dialogHelper?.isLocalStorageSupported)
 				{
 					return;

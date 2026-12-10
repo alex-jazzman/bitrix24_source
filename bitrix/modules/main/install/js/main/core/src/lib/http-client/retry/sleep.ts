@@ -1,9 +1,5 @@
 import Type from '../../type';
-
-function getAbortReason(signal: AbortSignal): unknown
-{
-	return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
-}
+import { getAbortReason } from '../abort-reason';
 
 /**
  * A pause interruptible by an abort signal: it resolves when the time is up and

@@ -1,4 +1,4 @@
-import { ajax, Type } from 'main.core';
+import { getNoteClient } from 'note.client';
 import {
 	normalizeCheckConnectionResponse,
 	normalizeCheckOverlapResponse,
@@ -25,9 +25,16 @@ import type {
 	GetConvertedCollectionsResponse,
 } from '../type';
 
+type ApiClient = {
+	run(action: string, data?: Object): Promise<mixed>,
+};
+
 export class ImportApi
 {
 	#controller: string;
+
+	// The wizard builds the api itself, so the client comes from the module point of note.client.
+	#client: ApiClient = getNoteClient();
 
 	constructor(controller: string = 'note.infrastructure.ImportController')
 	{
@@ -102,53 +109,9 @@ export class ImportApi
 		return normalizeGetConvertedCollectionsResponse(response);
 	}
 
+	// The client takes the action name whole, so the controller name is glued here, where it is known.
 	#call(action: string, data: Object): Promise<mixed>
 	{
-		return ajax.runAction(`${this.#controller}.${action}`, { data })
-			.then((response) => response?.data)
-			.catch((error) => {
-				const wrapped = new Error(this.#extractErrorMessage(error));
-				const code = this.#extractErrorCode(error);
-				if (code !== '')
-				{
-					wrapped.code = code;
-				}
-
-				throw wrapped;
-			})
-		;
-	}
-
-	#extractErrorMessage(error: mixed): string
-	{
-		if (Type.isPlainObject(error))
-		{
-			const firstError = error?.errors?.[0]?.message;
-			if (Type.isStringFilled(firstError))
-			{
-				return firstError;
-			}
-
-			if (Type.isStringFilled(error.message))
-			{
-				return error.message;
-			}
-		}
-
-		return 'Request failed';
-	}
-
-	#extractErrorCode(error: mixed): string
-	{
-		if (Type.isPlainObject(error))
-		{
-			const code = error?.errors?.[0]?.code;
-			if (Type.isStringFilled(code))
-			{
-				return code;
-			}
-		}
-
-		return '';
+		return this.#client.run(`${this.#controller}.${action}`, data);
 	}
 }

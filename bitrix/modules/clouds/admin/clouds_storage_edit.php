@@ -320,7 +320,8 @@ $tabControl->BeginNextTab();
 			<td><?php echo GetMessage('CLO_STORAGE_EDIT_SERVICE_ID')?>:</td>
 			<td>
 			<?php
-			/* @var $obService CCloudStorageService */
+			/** @var CCloudStorageService|false $obService */
+			$obService = false;
 			foreach (CCloudStorage::GetServiceList() as $SERVICE_ID => $obService)
 			{
 				if ($arRes['SERVICE_ID'] === $SERVICE_ID)
@@ -367,7 +368,7 @@ $tabControl->BeginNextTab();
 			<select name="SERVICE_ID" onchange="ChangeLocation(this)">
 			<?php
 			$bServiceSet = false;
-			/* @var $obService CCloudStorageService */
+			/** @var CCloudStorageService $obService */
 			foreach (CCloudStorage::GetServiceList() as $SERVICE_ID => $obService)
 			{
 				?><option value="<?php echo htmlspecialcharsbx($SERVICE_ID)?>"<?php echo $arRes['SERVICE_ID'] === $SERVICE_ID ? ' selected' : ''?>><?php echo htmlspecialcharsEx($obService->GetName())?></option><?php
@@ -381,7 +382,7 @@ $tabControl->BeginNextTab();
 			</td>
 		</tr>
 		<?php
-		/* @var $obService CCloudStorageService */
+		/** @var CCloudStorageService $obService */
 		foreach (CCloudStorage::GetServiceList() as $SERVICE_ID => $obService)
 		{
 		?>

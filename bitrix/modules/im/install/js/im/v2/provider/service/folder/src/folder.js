@@ -1,9 +1,12 @@
+import { Type } from 'main.core';
+
 import { Core } from 'im.v2.application.core';
 import { RestMethod, type SystemFolderCodeItem } from 'im.v2.const';
 import { FolderManager } from 'im.v2.lib.folder';
 import { Logger } from 'im.v2.lib.logger';
 import { Notifier } from 'im.v2.lib.notifier';
 import { runAction } from 'im.v2.lib.rest';
+import { UuidManager } from 'im.v2.lib.uuid';
 import { type ImModelFolder, type ImModelFolderChat } from 'im.v2.model';
 
 type FolderFields = {
@@ -30,11 +33,20 @@ export type FolderSourceItem = {
 	code: SystemFolderCodeItem,
 	enabled: boolean,
 	togglable: boolean,
+	lockReason?: string,
 };
 
 type FolderSourcesResult = {
 	sources: FolderSourceItem[],
 	folders: ImModelFolder[],
+};
+
+// The order of the visible folders as the client knew it, the folders coming back to it and the
+// folders leaving it: one screen, one save.
+export type FolderListSaveFields = {
+	order: number[],
+	restore: number[],
+	hide: number[],
 };
 
 const CLEAR_COMPOSITION_FLAG = 'N';
@@ -95,18 +107,105 @@ export class FolderService
 		await Core.getStore().dispatch('recent/folders/delete', { id: folderId });
 	}
 
+	// The model gets the answer and not the request: the client knows neither the resulting
+	// `hiddenByUser`, published against an invariant of the server, nor the composition that invariant
+	// may have given back to the general list. That new composition arrives as an ordinary folder of
+	// the same set, so one action applies the whole answer and no branch tells the two apart.
+	async hide(folderId: number): Promise<void>
+	{
+		Logger.warn('FolderService: hide', folderId);
+
+		const queryParams = { data: { folderId } };
+		const hideResult: { folders: ImModelFolder[] } = await runAction(RestMethod.imV2FolderHide, queryParams)
+			.catch(([error]) => {
+				console.error('FolderService: hide error:', error);
+				// The right to hide is decided by the server anew, so the refusal of the invariant is
+				// the likely one here and is named by the same reader the save of the list uses.
+				Notifier.folder.handleSaveListError(error);
+				throw error;
+			});
+
+		// Before the answer reaches the model, as in `delete` above: the exit is resolved against the
+		// registry the user was looking at, and the rail loses the folder only once the screen has moved.
+		FolderManager.handleOpenedFolder(folderId);
+
+		await this.#applyFolderList(hideResult.folders);
+
+		Notifier.folder.onHideComplete();
+	}
+
+	// The rule of the folder goes to the model first and the request follows it: both menus and the card
+	// of the rail read the folder itself, so a click waiting for the answer would show nothing at all.
+	// A refusal puts the folder back the way it stood before the click; the answer of the success is not
+	// applied - the same folder arrives again as its own `folderUpdate`.
+	async setMuted(folderId: number, isMuted: boolean): Promise<void>
+	{
+		Logger.warn('FolderService: setMuted', folderId, isMuted);
+
+		const store = Core.getStore();
+		const folder: ?ImModelFolder = store.getters['recent/folders/getById'](folderId);
+		if (!folder)
+		{
+			return;
+		}
+
+		const previousValue = folder.isMuted === true;
+
+		await store.dispatch('recent/folders/update', { id: folderId, isMuted });
+
+		const method = isMuted ? RestMethod.imV2FolderMute : RestMethod.imV2FolderUnmute;
+		await runAction(method, { data: { folderId } })
+			.catch(async ([error]) => {
+				console.error('FolderService: setMuted error:', error);
+				await store.dispatch('recent/folders/update', { id: folderId, isMuted: previousValue });
+
+				throw error;
+			});
+	}
+
+	// The order goes to the server and no further: when it reaches the model is the caller's to say.
+	// The one caller is the drag of the strip, which applies the order while it lasts.
 	async sort(orderedIds: number[]): Promise<void>
 	{
 		Logger.warn('FolderService: sort', orderedIds);
 
-		const queryParams = { data: { folderIds: orderedIds } };
+		const queryParams = {
+			data: {
+				folderIds: orderedIds,
+				actionUuid: UuidManager.getInstance().getActionUuid(),
+			},
+		};
 		await runAction(RestMethod.imV2FolderSort, queryParams)
 			.catch(([error]) => {
 				console.error('FolderService: sort error:', error);
 				throw error;
 			});
+	}
 
-		await Core.getStore().dispatch('recent/folders/sort', orderedIds);
+	// The model gets the answer and not the request, as in `hide` above: the folders the save touched
+	// are not in the order it sent, and a folder coming back would stay marked invisible. The order and
+	// the new composition of the general list arrive inside the folders themselves.
+	async saveList(fields: FolderListSaveFields): Promise<void>
+	{
+		Logger.warn('FolderService: saveList', fields);
+
+		const queryParams = {
+			data: {
+				folderIds: fields.order,
+				showFolderIds: fields.restore,
+				hideFolderIds: fields.hide,
+			},
+		};
+		const saveResult: { folders: ImModelFolder[] } = await runAction(RestMethod.imV2FolderSaveList, queryParams)
+			.catch(([error]) => {
+				console.error('FolderService: saveList error:', error);
+				throw error;
+			});
+
+		// Before the answer reaches the model: after the write there is nothing left to compare with.
+		fields.hide.forEach((folderId) => FolderManager.handleOpenedFolder(folderId));
+
+		await this.#applyFolderList(saveResult.folders);
 	}
 
 	async addChats(folderId: number, chats: ImModelFolderChat[]): Promise<void>
@@ -176,6 +275,26 @@ export class FolderService
 		const definition = { ...folder.definition, sourceFolders: codes };
 
 		await store.dispatch('recent/folders/update', { id: folderId, definition });
+	}
+
+	// The answer of the hide and of the save is the whole folder list, so the model takes it as a
+	// snapshot. A folder missing from it was deleted from another device and its own event has not come
+	// yet: the screen leaves it first, as it does for a hidden one. An empty list is never a legal
+	// answer - the system sections are always there - and would empty the whole rail.
+	async #applyFolderList(folders: ImModelFolder[]): Promise<void>
+	{
+		if (!Type.isArrayFilled(folders))
+		{
+			return;
+		}
+
+		const answerIds = new Set(folders.map((folder) => Number(folder.id)));
+		const storedFolders: ImModelFolder[] = Core.getStore().getters['recent/folders/getList'];
+		storedFolders
+			.filter((folder) => !answerIds.has(folder.id))
+			.forEach((folder) => FolderManager.handleOpenedFolder(folder.id));
+
+		await Core.getStore().dispatch('recent/folders/replace', folders);
 	}
 }
 

@@ -281,7 +281,6 @@ export const RelationTasks = {
 		handleMenuClose(): void
 		{
 			this.isMenuShown = false;
-			this.$refs.settings?.focus();
 		},
 		async handleRemove(id: number): void
 		{
@@ -354,13 +353,14 @@ export const RelationTasks = {
 					<TextMd accent>{{ text }}</TextMd>
 				</component>
 				<div class="tasks-field-results-title-actions">
+					<!-- aria-expanded stays false: the menu stamps the open state itself and writes this value back on close. -->
 					<button
 						v-if="useOptions && idsLoaded"
 						type="button"
 						class="tasks-field-relation-tasks-icon print-ignore"
 						ref="settings"
 						aria-haspopup="menu"
-						:aria-expanded="isMenuShown"
+						aria-expanded="false"
 						:aria-label="loc('TASKS_V2_RELATION_TASKS_SETTINGS_ARIA_LABEL')"
 						:data-task-relation-settings="meta.id"
 						@click="isMenuShown = true"

@@ -1,0 +1,19 @@
+.bx-imol-history-opener__container {
+	height: 100%;
+}
+
+.bx-imol-history-opener__container .bx-im-dialog-chat__float-buttons {
+	display: none;
+}
+
+.bx-imol-history-opener__empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	height: 100%;
+	padding: 24px;
+	text-align: center;
+	font-size: 15px;
+	color: var(--ui-color-base-4);
+}

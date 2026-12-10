@@ -38,7 +38,13 @@ jn.define('bizproc/task/buttons/detail-button', (require, exports, module) => {
 				return;
 			}
 
-			void requireLazy('bizproc:task/details').then(({ TaskDetails }) => {
+			void requireLazy('bizproc:task/details').then((loaded) => {
+				const { TaskDetails } = loaded ?? {};
+				if (!TaskDetails)
+				{
+					return;
+				}
+
 				void TaskDetails.open(
 					this.props.layout,
 					{

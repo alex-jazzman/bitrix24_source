@@ -291,6 +291,59 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		}
 	}();
 
+	class TimeStringConverter {
+		static format(timestamp) {
+			return main_date.DateTimeFormat.format(main_date.DateTimeFormat.getFormat('SHORT_TIME_FORMAT'), (timestamp + tasks_v2_lib_timezone.timezone.getOffset(timestamp)) / 1000);
+		}
+		static parseServerTime(serverTimeString) {
+			return main_core.Type.isStringFilled(serverTimeString) ? serverTimeString : calendar.dayStartTime;
+		}
+		static applyTimeToDate(date, timeString) {
+			const [hours, minutes] = timeString.split(':');
+			date.setHours(parseInt(hours, 10), parseInt(minutes, 10), 0, 0);
+			return date;
+		}
+		static convertTsToServerTimeString(browserTs) {
+			const serverTs = main_date.Timezone.BrowserTime.toServer(browserTs / 1000);
+			return main_date.DateTimeFormat.format('H:i', serverTs);
+		}
+	}
+
+	class DateStringConverter {
+		static format(timestamp) {
+			const offset = tasks_v2_lib_timezone.timezone.getOffset(timestamp);
+			const today = new Date(Date.now() + offset);
+			const day = new Date(timestamp + offset);
+			const isToday = today.getFullYear() === day.getFullYear() && today.getMonth() === day.getMonth() && today.getDate() === day.getDate();
+			if (isToday) {
+				return main_core.Text.capitalize(main_date.DateTimeFormat.format('today'));
+			}
+			return calendar.formatDate(timestamp);
+		}
+		static parseServerDate(serverDateString) {
+			if (main_core.Type.isStringFilled(serverDateString)) {
+				return main_date.DateTimeFormat.parse(serverDateString);
+			}
+			const date = new Date();
+			date.setHours(0, 0, 0, 0);
+			return date;
+		}
+		static convertServerDateToTs(serverDate, serverTime = null) {
+			if (main_core.Type.isStringFilled(serverTime)) {
+				TimeStringConverter.applyTimeToDate(serverDate, serverTime);
+			}
+			return main_date.Timezone.ServerTime.toBrowser(serverDate) * 1000;
+		}
+		static convertTsToServerDateString(browserTs) {
+			const browserDate = new Date(browserTs);
+			const serverDate = main_date.Timezone.BrowserTime.toServerDate(browserDate);
+			const serverTsAsMidnight = serverDate.setHours(0, 0, 0, 0) / 1000;
+			return main_date.DateTimeFormat.format(main_date.DateTimeFormat.getFormat('FORMAT_DATETIME'), serverTsAsMidnight);
+		}
+	}
+
+	exports.DateStringConverter = DateStringConverter;
+	exports.TimeStringConverter = TimeStringConverter;
 	exports.calendar = calendar;
 
 })(this.BX.Tasks.V2.Lib = this.BX.Tasks.V2.Lib || {}, BX, BX.Main, BX.Tasks.V2.Lib);

@@ -75,7 +75,7 @@
 	display: block;
 	font-size: var(--ui-typography-text-xs-font-size);
 	font-weight: var(--ui-font-weight-bold);
-	color: var(--ui-color-accent-light-blue);
+	color: var(--ui-color-accent-main-link);
 }
 
 .dashboard-login-popup-info-data-row .ui-icon-set {
@@ -105,7 +105,7 @@
 
 .attention-link {
 	cursor: pointer;
-	color: #0a9ac9;
+	color: var(--ui-color-accent-main-link);
 }
 
 .dashboard-login-popup .popup-window-titlebar-text {
@@ -171,7 +171,7 @@
 }
 
 .biconnector-dashboard-grid-menu-item.alert {
-	color: var(--ui-color-accent-main-alert);
+	color: var(--ui-color-red-80);
 }
 
 .biconnector-dashboard-grid-menu-item-icon.alert {

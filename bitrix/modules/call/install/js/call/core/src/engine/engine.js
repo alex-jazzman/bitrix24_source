@@ -1,11 +1,12 @@
-import {Type} from 'main.core'
+import {Loc, Type} from 'main.core'
 import {DesktopApi} from 'im.v2.lib.desktop-api';
 import { JoinResponseError } from '../sdk/errors';
 import { ClientPlatform } from '../sdk/const';
 import {ServerPlainCall} from './server_plain_call'
 import {BitrixCall} from './bitrix_call'
 import {CallStub} from './stub'
-import {Hardware} from '../call_hardware';
+import { CameraStateReason, Hardware } from '../call_hardware';
+import { MediaKind, MediaLog, MediaLogEvent, MediaSource } from 'call.lib.media-log';
 import Util from '../util'
 import { stuckCallFinishTracker } from 'call.lib.stuck-call-finish-tracker';
 import {AbstractCall} from './abstract_call';
@@ -62,6 +63,8 @@ type CreateCallOptions = {
 	enableMicAutoParameters?: boolean,
 	debug?: boolean,
 	invitePeriod?: number,
+	// Set by an entry that records camera.initial_state itself: the camera is applied under it, unrecorded.
+	cameraTrace?: { source: string, reason?: string },
 }
 
 const ajaxActions = {
@@ -84,7 +87,18 @@ class Engine
 		'Call::callTokenUpdate': this.#onCallTokenUpdate.bind(this),
 		'Call::clearCallTokens': this.#onCallTokenClear.bind(this),
 		'Call::callV2AvailabilityChanged': this.#onCallV2AvailabilityChanged.bind(this),
+		// Not a JWT-only command: this map is dispatched before the CallScheme.jwt early return,
+		// and callUserNameUpdate carries no call object to read the scheme from.
+		callUserNameUpdate: this.#onUserNameUpdate.bind(this),
 	};
+
+	// Last known own name; published into every room the user joins.
+	#ownUserName = null;
+
+	// Grows on every rename of the local user the server confirms, and on nothing else. A caller
+	// that snapped it before a round trip can tell whether the server has spoken about the name
+	// meanwhile, and so whether the name its own answer carries is already the previous one.
+	#ownNameGeneration = 0;
 
 	constructor()
 	{
@@ -128,8 +142,41 @@ class Engine
 
 	setCurrentUserId(userId)
 	{
-		this.userId = Number(userId);
+		const nextUserId = Number(userId);
+
+		if (nextUserId !== this.userId)
+		{
+			// The name belongs to the identity that earned it. Carrying it over would publish it
+			// into every room the next identity joins.
+			this.#ownUserName = null;
+		}
+
+		this.userId = nextUserId;
 	};
+
+	getOwnUserName(): string | null
+	{
+		return this.#ownUserName;
+	}
+
+	getOwnNameGeneration(): number
+	{
+		return this.#ownNameGeneration;
+	}
+
+	// The name republished to the room on every connect and reconnect. It must follow EVERY
+	// confirmed rename of the local user, not only the ones that arrive by pull: a rename
+	// confirmed by the server is already announced in the JWT, and leaving this behind would let
+	// the next publish overwrite the room name back to the previous one.
+	setOwnUserName(name: string): void
+	{
+		if (!name)
+		{
+			return;
+		}
+
+		this.#ownUserName = name;
+	}
 
 	setRestClient(restClient)
 	{
@@ -163,6 +210,28 @@ class Engine
 		}]);
 	}
 
+	#applyInitialCameraState(config: CreateCallOptions, attachedToExisting: boolean): void
+	{
+		const isCameraOn = config.videoEnabled === true;
+		const trace = config.cameraTrace ?? { source: MediaSource.Join };
+		const previous = Hardware.isCameraOn;
+
+		Hardware.setIsCameraOn({ isCameraOn, reason: CameraStateReason.Policy, trace });
+
+		if (!config.cameraTrace)
+		{
+			MediaLog.write({
+				event: MediaLogEvent.CameraInitialState,
+				kind: MediaKind.Camera,
+				...trace,
+				requested: isCameraOn,
+				applied: Hardware.isCameraOn,
+				previous,
+				attachedToExisting,
+			});
+		}
+	}
+
 	createCall(config: CreateCallOptions): Promise<AbstractCall>
 	{
 		return new Promise(async (resolve, reject) =>
@@ -185,7 +254,7 @@ class Engine
 							this.log(callId, "Found existing call, attaching to it");
 							this.onCallCreated(call);
 
-							Hardware.isCameraOn = config.videoEnabled === true;
+							this.#applyInitialCameraState(config, true);
 
 							if (call.hasConnectionData)
 							{
@@ -276,7 +345,8 @@ class Engine
 				}
 			}
 
-			Hardware.isCameraOn = config.videoEnabled === true;
+			MediaLog.beginCall();
+			this.#applyInitialCameraState(config, false);
 			const callFactory = this.#getCallFactory(callProvider);
 			// Seed initiatorId only when the media-balancer actually created a
 			// brand-new room for this client (data.result.isNew === true).
@@ -522,7 +592,7 @@ class Engine
 
 		const callScheme = params?.call?.SCHEME || params?.call?.scheme;
 
-		if (callScheme !== CallScheme.jwt)
+		if (callScheme !== CallScheme.jwt && command !== 'Call::finish')
 		{
 			return;
 		}
@@ -586,7 +656,9 @@ class Engine
 
 		const isStale = extra.server_time_ago > 30;
 		const isCardOnly = extra.cardOnly === true;
-		const isManualInvite = extra.manualInvite === true;
+		const isManualInvite = extra.manualInvite === true || params.isManualInvite === true;
+		const incomingEventTimestamp = Date.now()
+			- (Type.isNumber(extra.server_time_ago) ? extra.server_time_ago * 1000 : 0);
 		if (isStale && !isManualInvite)
 		{
 			this.log(uuid, 'Call::incoming is stale (server_time_ago > 30); ringer suppressed');
@@ -626,6 +698,7 @@ class Engine
 			call = callFactory.createCall({
 				uuid,
 				instanceId,
+				ringingDeviceId: Util.getRingingDeviceId(),
 				logToken,
 				parentId: callFields.parentId || null,
 				parentUuid: callFields.parentUuid || null,
@@ -665,11 +738,19 @@ class Engine
 		{
 			this.#registerRingingDevice(call);
 
+			// The invite sender goes into the event, not into the call object: the object is
+			// reused across invites and its `initiatorId` means the call creator.
 			BX.onCustomEvent(window, 'CallEvents::incomingCall', [{
 				call,
 				video: params.video === true,
 				isLegacyMobile: params.isLegacyMobile === true,
+				isManualInvite,
 				isRepeated: params.isRepeated === true,
+				incomingEventTimestamp,
+				inviteId: params.inviteId,
+				inviteGenerationId: params.inviteGenerationId,
+				inviteTimestamp: params.inviteTimestamp,
+				inviteSenderId: params.inviteSenderId,
 			}]);
 		}
 		this.log(call.uuid, `Incoming call ${call.uuid}`);
@@ -695,6 +776,7 @@ class Engine
 			data: {
 				callUuid: call.uuid,
 				callInstanceId: call.instanceId,
+				ringingDeviceId: call.ringingDeviceId,
 			},
 		}).catch(() => {
 			call.ringingDeviceRegistered = false;
@@ -718,6 +800,47 @@ class Engine
 	#onCallTokenClear()
 	{
 		CallTokenManager.clearTokenList();
+		// The name is announced by the tokens that are being dropped here, and setOwnUserName
+		// ignores an empty name, so nothing else would ever clear it. A room is never left with
+		// the previous name by this: an own name that is gone publishes nothing at all, and the
+		// name of the reloaded JWT is what the next join announces.
+		this.#ownUserName = null;
+	}
+
+	#onUserNameUpdate(params): void
+	{
+		const renamedUserId = Number(params?.userId);
+		const name = params?.name;
+
+		if (!renamedUserId || !name)
+		{
+			return;
+		}
+
+		const currentUserId = Number(this.getCurrentUserId()) || Number(Loc.getMessage('USER_ID'));
+
+		if (!currentUserId || renamedUserId !== currentUserId)
+		{
+			return;
+		}
+
+		CallTokenManager.invalidateUserToken();
+		// The only place the name generation moves: pull is the only word of the server about the
+		// name of the local user, and both side effects below are applied here with that very name.
+		this.#ownNameGeneration++;
+		this.setOwnUserName(name);
+		this.log('callUserNameUpdate: own name changed, user token invalidated');
+
+		// Calls running right now. Those connecting later pick the name up themselves.
+		for (const call of Object.values(this.calls))
+		{
+			if (!Type.isFunction(call?.updateUserData))
+			{
+				continue;
+			}
+
+			call.updateUserData({ name });
+		}
 	}
 
 	#onCallV2AvailabilityChanged(params, extra)

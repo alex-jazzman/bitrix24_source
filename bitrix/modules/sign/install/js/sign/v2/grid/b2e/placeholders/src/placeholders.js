@@ -13,7 +13,7 @@ export class Placeholders
 {
 	#mount = null;
 
-	async show(): Promise<any>
+	async show(documentUid: string | null = null): Promise<any>
 	{
 		return new Promise((resolve) => {
 			BX.SidePanel.Instance.open(sidePanelConfig.link, {
@@ -21,7 +21,7 @@ export class Placeholders
 				cacheable: false,
 				contentCallback: async () => {
 					const container = this.#createContainer();
-					this.#mount = new PlaceholdersMount({ container });
+					this.#mount = new PlaceholdersMount({ container, documentUid });
 					await this.#mount.load();
 
 					return container;

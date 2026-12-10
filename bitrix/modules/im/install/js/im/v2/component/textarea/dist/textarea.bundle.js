@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core, main_core_events, ui_iconSet_api_vue, ui_iconSet_outline, ui_uploader_core, ui_vue3, im_v2_application_core, im_v2_component_elements_iconButton, im_v2_component_elements_sendButton, im_v2_const, im_v2_lib_analytics, im_v2_lib_confirm, im_v2_lib_copilot, im_v2_lib_draft, im_v2_lib_escManager, im_v2_lib_feature, im_v2_lib_hotkey, im_v2_lib_inputAction, im_v2_lib_localStorage, im_v2_lib_logger, im_v2_lib_market, im_v2_lib_message, im_v2_lib_notifier, im_v2_lib_parser, im_v2_lib_permission, im_v2_lib_soundNotification, im_v2_lib_textarea, im_v2_lib_uploading, im_v2_lib_utils, im_v2_lib_voiceRecorder, im_v2_provider_service_message, im_v2_provider_service_sending, im_v2_provider_service_uploading, im_v2_lib_rest, im_v2_lib_desktopApi, im_v2_css_classes, im_v2_component_elements_autoDelete, im_v2_provider_service_chat, im_v2_lib_autoDelete, main_popup, ui_a11y, ui_system_chip_vue, im_v2_component_elements_popup, im_v2_lib_a11y, im_v2_lib_smileManager, im_v2_lib_sticker, im_v2_component_sticker, im_v2_provider_service_sticker, im_v2_component_elements_loader, main_polyfill_intersectionobserver, im_v2_lib_menu, im_v2_lib_directives, im_v2_lib_quote, ui_system_input_vue, im_v2_lib_channel, im_v2_lib_search, im_v2_lib_collab, im_v2_lib_user, im_v2_component_elements_scrollWithGradient, im_v2_component_elements_avatar, im_v2_component_elements_chatTitle, im_v2_lib_textHighlighter, ui_iconSet_api_core, im_v2_lib_access, im_v2_provider_service_collabInvitation, im_public, ui_vue3_components_richLoc, im_v2_provider_service_command, im_v2_component_elements_button, ui_system_typography_vue, calendar_sharing_interface, vote_application, im_v2_component_elements_menu, im_v2_lib_entityCreator, file_dialog, disk_diskPicker, ui_vue3_vuex, im_v2_component_elements_airPopup, main_core_zIndexManager, ui_system_checkbox, ui_system_illustration_vue, im_v2_component_elements_mediaGallery, ui_system_tooltip_vue, ui_vue3_components_button, im_v2_component_elements_progressbar, ui_icons, im_v2_lib_call, im_v2_lib_promo) {
+(function (exports, main_core, main_core_events, ui_iconSet_api_vue, ui_iconSet_outline, ui_uploader_core, ui_vue3, im_v2_application_core, im_v2_component_elements_iconButton, im_v2_const, im_v2_lib_analytics, im_v2_lib_confirm, im_v2_lib_copilot, im_v2_lib_draft, im_v2_lib_escManager, im_v2_lib_feature, im_v2_lib_hotkey, im_v2_lib_inputAction, im_v2_lib_localStorage, im_v2_lib_logger, im_v2_lib_market, im_v2_lib_message, im_v2_lib_notifier, im_v2_lib_parser, im_v2_lib_scheduledMessage, im_v2_lib_permission, im_v2_lib_soundNotification, im_v2_lib_textarea, im_v2_lib_uploading, im_v2_lib_utils, im_v2_lib_voiceRecorder, im_v2_provider_service_message, im_v2_provider_service_sending, im_v2_provider_service_uploading, im_v2_lib_rest, im_v2_lib_desktopApi, im_v2_css_classes, im_v2_component_elements_autoDelete, im_v2_provider_service_chat, im_v2_lib_autoDelete, main_popup, ui_a11y, ui_system_chip_vue, im_v2_component_elements_popup, im_v2_lib_a11y, im_v2_lib_emojiSearch, im_v2_lib_smileManager, im_v2_lib_sticker, im_v2_component_sticker, im_v2_provider_service_sticker, im_v2_component_elements_loader, main_polyfill_intersectionobserver, im_v2_lib_menu, im_v2_lib_directives, im_v2_lib_quote, ui_system_input_vue, im_v2_lib_channel, im_v2_lib_search, im_v2_lib_collab, im_v2_lib_user, im_v2_component_elements_scrollWithGradient, im_v2_component_elements_avatar, im_v2_component_elements_chatTitle, im_v2_lib_textHighlighter, ui_iconSet_api_core, im_v2_lib_access, im_v2_provider_service_collabInvitation, im_public, ui_vue3_components_richLoc, im_v2_component_elements_scheduledMessagePicker, im_v2_provider_service_scheduledMessage, im_v2_component_elements_sendButton, ui_system_typography_vue, ui_vue3_components_button, im_v2_lib_promo, im_v2_provider_service_command, im_v2_component_elements_button, calendar_sharing_interface, vote_application, im_v2_component_elements_menu, im_v2_lib_entityCreator, file_dialog, disk_diskPicker, ui_vue3_vuex, im_v2_component_elements_airPopup, main_core_zIndexManager, ui_system_checkbox, ui_system_illustration_vue, im_v2_component_elements_mediaGallery, ui_system_tooltip_vue, im_v2_component_elements_progressbar, ui_icons, ui_iconSet_solid, im_v2_lib_call) {
 	'use strict';
 
 	const EVENT_NAMESPACE$1 = 'BX.Messenger.v2.Textarea.FormatToolbarManager';
@@ -477,6 +477,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	}
 
 	const CHAT_MENTION_CODE = 'chat';
+	const MENTION_BOUNDARY = '\u2063';
 	class MentionReplacementMap {
 		#replacements = {};
 		#mentionTextByUserId = new Map();
@@ -491,6 +492,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			return this.#replacements;
 		}
+
+		// Boundaries persist with the draft and distinguish an inserted name from ordinary text.
+		addBounded(text, bbCode, userId) {
+			let token = `${MENTION_BOUNDARY}${text}${MENTION_BOUNDARY}`;
+			while (this.#replacements[token] && this.#replacements[token] !== bbCode) {
+				token = `${MENTION_BOUNDARY}${token}${MENTION_BOUNDARY}`;
+			}
+			this.add(token, bbCode, userId);
+			return token;
+		}
 		hasMentionOfUser(text, userId) {
 			const mentionText = this.#mentionTextByUserId.get(userId.toString());
 			return Boolean(mentionText) && text.includes(mentionText);
@@ -501,11 +512,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 		}
 		apply(text) {
-			let resultText = text;
-			Object.entries(this.#replacements).forEach(([textToReplace, textToInsert]) => {
-				resultText = resultText.replaceAll(textToReplace, textToInsert);
-			});
-			return resultText;
+			const names = Object.keys(this.#replacements).filter(Boolean).sort((a, b) => b.length - a.length);
+			const pattern = names.map(name => name.replaceAll(/[$()*+.?[\\\]^{|}]/g, '\\$&')).join('|');
+			// One pass keeps a shorter name from rewriting another mention or the generated BBCode.
+			const result = names.length > 0 ? text.replaceAll(new RegExp(pattern, 'g'), name => this.#replacements[name]) : text;
+			return result.replaceAll(MENTION_BOUNDARY, '');
 		}
 		extract(text) {
 			const mentions = {};
@@ -839,7 +850,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	}
 
-	const ICON_SIZE$a = 24;
+	const ICON_SIZE$b = 24;
 
 	// @vue/component
 	const AudioInput = {
@@ -867,9 +878,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 		},
 		computed: {
-			ICON_SIZE: () => ICON_SIZE$a,
+			ICON_SIZE: () => ICON_SIZE$b,
+			// the icon set keeps a glyph of its own for the dictation: the canonical microphone belongs to
+			// the voice recorder standing next to it. A running dictation is stopped by this very button,
+			// so the glyph names that action
 			iconName() {
-				return this.audioMode ? ui_iconSet_api_vue.Outline.STOP_M : ui_iconSet_api_vue.Outline.MICROPHONE_ON;
+				return this.audioMode ? ui_iconSet_api_vue.Outline.STOP_M : ui_iconSet_api_vue.Outline.VOICE_TO_MESSAGE;
 			},
 			audioButtonLabel() {
 				return this.audioMode ? this.loc('IM_TEXTAREA_ICON_SEND_VOICE_STOP_ARIA') : this.loc('IM_TEXTAREA_ICON_SEND_VOICE');
@@ -980,7 +994,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
-	const ICON_SIZE$9 = 24;
+	const ICON_SIZE$a = 24;
 	const AutoDeleteSelector = {
 		name: 'AutoDeleteSelector',
 		components: {
@@ -1010,7 +1024,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		computed: {
 			OutlineIcons: () => ui_iconSet_api_vue.Outline,
-			ICON_SIZE: () => ICON_SIZE$9,
+			ICON_SIZE: () => ICON_SIZE$a,
 			Color: () => im_v2_const.Color,
 			isAutoDeleteAllowed() {
 				return im_v2_lib_autoDelete.AutoDeleteManager.isAutoDeleteAllowed(this.dialogId);
@@ -4443,6 +4457,154 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}]
 	}];
 
+	// @vue/component
+	const EmojiSearchInput = {
+		name: 'EmojiSearchInput',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon
+		},
+		props: {
+			modelValue: {
+				type: String,
+				required: true
+			},
+			resultsId: {
+				type: String,
+				required: true
+			},
+			// Whether the block carrying `resultsId` is in the document at all. Not the same question as
+			// `expanded`: an empty outcome collapses the combobox but still renders a block with that id.
+			resultsRendered: {
+				type: Boolean,
+				required: true
+			},
+			activeDescendant: {
+				type: String,
+				default: ''
+			},
+			expanded: {
+				type: Boolean,
+				required: true
+			},
+			loading: {
+				type: Boolean,
+				default: false
+			},
+			placeholder: {
+				type: String,
+				required: true
+			},
+			clearLabel: {
+				type: String,
+				required: true
+			}
+		},
+		emits: ['update:modelValue', 'clear', 'keydown'],
+		computed: {
+			Outline: () => ui_iconSet_api_vue.Outline
+		},
+		methods: {
+			focus() {
+				this.$refs.input.focus();
+			}
+		},
+		template: `
+		<div class="bx-im-emoji-search-input__container">
+			<input
+				ref="input"
+				type="search"
+				role="combobox"
+				class="bx-im-emoji-search-input__field"
+				:value="modelValue"
+				:placeholder="placeholder"
+				:aria-label="placeholder"
+				:readonly="loading"
+				:aria-busy="loading ? 'true' : null"
+				:aria-controls="resultsRendered ? resultsId : null"
+				:aria-expanded="expanded"
+				:aria-activedescendant="activeDescendant || undefined"
+				aria-autocomplete="list"
+				@input="$emit('update:modelValue', $event.target.value)"
+				@keydown="$emit('keydown', $event)"
+			>
+			<button
+				v-if="modelValue"
+				type="button"
+				class="bx-im-emoji-search-input__clear"
+				:aria-label="clearLabel"
+				@click="$emit('clear')"
+			>
+				<BIcon :name="Outline.CROSS_L" />
+			</button>
+		</div>
+	`
+	};
+
+	/**
+	 * The visible outcome of a search, and nothing else: the panel announces that outcome from a live
+	 * region of its own, which is why the empty block here stays out of the accessibility tree
+	 * (`aria-hidden`) instead of saying the same thing a second time.
+	 */
+	// @vue/component
+	const EmojiSearchResults = {
+		name: 'EmojiSearchResults',
+		props: {
+			results: {
+				type: Array,
+				required: true
+			},
+			resultsId: {
+				type: String,
+				required: true
+			},
+			activeIndex: {
+				type: Number,
+				required: true
+			},
+			emptyText: {
+				type: String,
+				required: true
+			}
+		},
+		emits: ['select', 'activate'],
+		template: `
+		<div class="bx-im-emoji-search-results__container">
+			<div
+				v-if="results.length > 0"
+				:id="resultsId"
+				role="listbox"
+				class="bx-im-emoji-search-results__list"
+			>
+				<button
+					v-for="(result, index) in results"
+					:id="resultsId + '-option-' + index"
+					:key="result.key"
+					type="button"
+					role="option"
+					tabindex="-1"
+					class="bx-im-emoji-search-results__option"
+					:class="{'--active': index === activeIndex}"
+					:aria-label="result.accessibleName"
+					:aria-selected="index === activeIndex"
+					@mouseenter="$emit('activate', index)"
+					@mousedown.prevent
+					@click="$emit('select', result)"
+				>
+					<span aria-hidden="true">{{ result.symbol }}</span>
+				</button>
+			</div>
+			<div
+				v-else
+				:id="resultsId"
+				class="bx-im-emoji-search-results__empty"
+				aria-hidden="true"
+			>
+				{{ emptyText }}
+			</div>
+		</div>
+	`
+	};
+
 	const emojiVariationSelector = '\uFE0F';
 	const emojiPresentationCatalog = new Set(emoji.flatMap(category => category.emoji).map(item => item.symbol).filter(symbol => symbol.endsWith(emojiVariationSelector)));
 	const toEmojiPresentation = symbol => {
@@ -4474,24 +4636,52 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	// the sticker grid). The cells of the frequently-used block and of every category are chunked into
 	// real role="row" rows of this size, the last row of each section as short as its remainder.
 	const COLUMNS = 8;
+	// States the index never leaves on its own: the asset failed, and this panel gets no search input.
+	// `retryable` is one of them here - the retry happens on the next `ensureReady`, that is on the next
+	// opening of the panel, not within this one.
+	const SEARCH_UNAVAILABLE_STATES = new Set(['retryable', 'degraded']);
+	// A one letter query matches hundreds of names - "с" alone matches 550 of 1188 emoji. Rendering all
+	// of them is a thousand nodes with ids and aria attributes, rebuilt on every keystroke, and no one
+	// scrolls that far: the ranking already puts exact and prefix matches first. The rest stay reachable
+	// by typing one more letter, and the counter says how many were found in total.
+	const MAX_VISIBLE_RESULTS = 100;
 
 	// @vue/component
 	const TabEmoji = {
 		name: 'TabEmoji',
+		components: {
+			EmojiSearchInput,
+			EmojiSearchResults
+		},
 		props: {
 			dialogId: {
 				type: String,
 				required: true
+			},
+			autofocusSearch: {
+				type: Boolean,
+				default: false
+			},
+			opener: {
+				type: Object,
+				default: null
 			}
 		},
+		emits: ['searchFocusOwner', 'ownFocusMove'],
 		data() {
 			return {
 				excludedEmoji: new Set(),
 				recentEmoji: new Set(),
-				recentEmojiNeedsResave: false
+				recentEmojiNeedsResave: false,
+				searchEnabled: false,
+				searchState: 'idle',
+				query: '',
+				activeResultIndex: -1,
+				didAutofocusSearch: false
 			};
 		},
 		computed: {
+			Loc: () => main_core.Loc,
 			listAriaLabel() {
 				return main_core.Loc.getMessage('IM_TEXTAREA_EMOJI_LIST_ARIA');
 			},
@@ -4543,11 +4733,105 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						rows
 					};
 				});
+			},
+			// Excluded categories must match SEARCH_EXCLUDED_CATEGORIES in im/dev/emoji-search/lib.mjs:
+			// the generator counts the same positions into catalogDigest, and a mismatch makes the
+			// client reject the whole dataset. The CI job emoji-search-catalog-digest guards the pair.
+			searchCatalog() {
+				return this.visibleEmoji.filter(category => category.code !== 'FLAGS' && (category.showForWindows ?? true)).flatMap(category => category.emoji);
+			},
+			searchResponse() {
+				if (this.searchState !== 'ready') {
+					return {
+						effective: false,
+						results: []
+					};
+				}
+				return this.getSearchService().search(this.query);
+			},
+			searchResults() {
+				return this.searchResponse.results.slice(0, MAX_VISIBLE_RESULTS);
+			},
+			totalResultCount() {
+				return this.searchResponse.results.length;
+			},
+			isSearchMode() {
+				return this.searchResponse.effective;
+			},
+			// The field is on screen from the mounting of the panel, index or no index: it is the one place
+			// the initial focus of a keyboard open belongs in, and a field that appears only on `ready` would
+			// leave the popup with nowhere to put that focus for as long as the asset takes to arrive.
+			isSearchInputVisible() {
+				return this.searchEnabled && !SEARCH_UNAVAILABLE_STATES.has(this.searchState);
+			},
+			// `readonly` and not `disabled`: a disabled field takes no focus, which is the very gap this
+			// exists to close. Typing is impossible until the index arrives, focus is not.
+			isSearchLoading() {
+				return this.searchState !== 'ready';
+			},
+			searchEmptyText() {
+				return main_core.Loc.getMessage('IM_TEXTAREA_EMOJI_SEARCH_EMPTY');
+			},
+			resultsId() {
+				return `bx-im-emoji-search-results-${this.dialogId.replaceAll(/[^a-z0-9_-]/giu, '-')}`;
+			},
+			activeDescendant() {
+				return this.activeResultIndex >= 0 && this.searchResults[this.activeResultIndex] ? `${this.resultsId}-option-${this.activeResultIndex}` : '';
+			},
+			resultCountText() {
+				if (!this.isSearchMode) {
+					return '';
+				}
+				if (this.totalResultCount > this.searchResults.length) {
+					return main_core.Loc.getMessage('IM_TEXTAREA_EMOJI_SEARCH_RESULT_COUNT_LIMITED', {
+						'#TOTAL#': this.totalResultCount,
+						'#COUNT#': this.searchResults.length
+					});
+				}
+				return main_core.Loc.getMessage('IM_TEXTAREA_EMOJI_SEARCH_RESULT_COUNT', {
+					'#COUNT#': this.searchResults.length
+				});
+			},
+			/**
+			 * One announcement per search, from a region that is in the document before its text changes.
+			 * The region lives here and not with the results: a live region inserted with its text ready is
+			 * not read by every screen reader, and the results themselves come and go with every search
+			 * session - entering search mounts them, clearing the query takes them away again.
+			 *
+			 * The visible empty state keeps its place on screen but stays out of the accessibility tree
+			 * (`aria-hidden`) - this region has already said the same thing.
+			 */
+			announcement() {
+				if (!this.isSearchMode) {
+					return '';
+				}
+				return this.searchResults.length > 0 ? this.resultCountText : this.searchEmptyText;
+			}
+		},
+		watch: {
+			// The grid is the `v-else` of the results, so every crossing of the search boundary swaps the
+			// container: leaving search mounts a brand new one, and the zone built in `mounted` still holds
+			// the old node - no roving cell, no arrows, and nothing for the popup entry to find. Entering
+			// search detaches that node while the zone is still bound to it.
+			isSearchMode(searching) {
+				this.destroyGridFocusZone();
+				if (searching) {
+					return;
+				}
+
+				// The new container exists only after the re-render; the roving cell then lands on the first
+				// cell, the default of the primitive.
+				void this.$nextTick(() => {
+					this.initGridFocusZone();
+				});
 			}
 		},
 		created() {
 			this.gridFocusZone = null;
 			this.categoryTitleIdPrefix = `bx-im-emoji-category-${main_core.Text.getRandom(8)}`;
+			this.pendingEscapeKeyupHandler = null;
+			this.searchFocusClaimed = false;
+			this.searchFocusHandedOver = false;
 			const settings = main_core.Extension.getSettings('im.v2.component.textarea');
 			const excludedEmoji = settings.get('emojiPickerExcluded');
 			if (main_core.Type.isArray(excludedEmoji) && excludedEmoji.every(symbol => main_core.Type.isString(symbol))) {
@@ -4570,8 +4854,29 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		mounted() {
 			this.initGridFocusZone();
+			this.searchEnabled = im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isEmojiSearchAvailable);
+			if (!this.searchEnabled) {
+				return;
+			}
+			this.claimSearchFocus();
+			this.unsubscribeFromSearch = this.getSearchService().subscribe(({
+				state
+			}) => {
+				this.searchState = state;
+				if (SEARCH_UNAVAILABLE_STATES.has(state)) {
+					this.releaseSearchFocus();
+				}
+			});
+			void this.getSearchService().ensureReady(this.searchCatalog);
+			// The field the focus goes to is rendered by this very mounting, so the move waits for the next
+			// tick and not for the index: a panel opened from the keyboard holds focus from its first frame,
+			// whatever state the asset is in.
+			this.focusSearchAfterKeyboardOpen();
 		},
 		beforeUnmount() {
+			this.releasePendingEscapeKeyup();
+			this.unsubscribeFromSearch?.();
+			this.query = '';
 			this.destroyGridFocusZone();
 			const smileManager = im_v2_lib_smileManager.SmileManager.getInstance();
 			const hasNewEmoji = this.recentEmoji.size > smileManager.recentEmoji.size;
@@ -4582,7 +4887,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		methods: {
 			initGridFocusZone() {
 				const container = this.$refs.grid;
-				if (!container) {
+				// A second zone over a live container would double every arrow move; the ref is null while the
+				// results are shown and after unmount, so a deferred call finds nothing to bind to.
+				if (!container || this.gridFocusZone !== null) {
 					return;
 				}
 
@@ -4602,6 +4909,143 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			getCategoryTitleId(categoryCode) {
 				return `${this.categoryTitleIdPrefix}-${categoryCode}`;
+			},
+			getSearchService() {
+				return im_v2_lib_emojiSearch.EmojiSearchService.getInstance();
+			},
+			clearSearch() {
+				this.query = '';
+				this.activeResultIndex = -1;
+				this.$nextTick(() => this.$refs.searchInput?.focus());
+			},
+			// The initial focus of a keyboard open belongs to the search input, so the selector is told to
+			// stand down before it starts waiting for a grid cell. Told once and up front, the outcome no
+			// longer depends on whether the index arrives before or after that wait.
+			claimSearchFocus() {
+				if (!this.autofocusSearch || this.searchFocusClaimed) {
+					return;
+				}
+				this.searchFocusClaimed = true;
+				this.$emit('searchFocusOwner', true);
+			},
+			// The asset is not coming, so there will be no input to focus: the grid entry of the selector
+			// takes the initial focus back, and this panel never claims it again.
+			releaseSearchFocus() {
+				if (!this.searchFocusClaimed) {
+					return;
+				}
+				this.searchFocusClaimed = false;
+				this.searchFocusHandedOver = true;
+				this.$emit('searchFocusOwner', false);
+			},
+			focusSearchAfterKeyboardOpen() {
+				if (!this.autofocusSearch || this.didAutofocusSearch || this.searchFocusHandedOver) {
+					return;
+				}
+				this.$nextTick(() => {
+					if (!this.autofocusSearch || this.didAutofocusSearch || this.searchFocusHandedOver) {
+						return;
+					}
+					const activeElement = document.activeElement;
+					// `opener` is the container the popup is bound to, not the trigger inside it: after a
+					// keyboard open focus stands on that button, so the context is a subtree and not one node.
+					const focusStayedInOpeningContext = this.opener?.contains(activeElement) === true || this.$refs.container?.contains(activeElement);
+					if (!focusStayedInOpeningContext) {
+						return;
+					}
+					this.didAutofocusSearch = true;
+					// Our own move, not the user going elsewhere: without the mark the popup would read the
+					// focusin it raises as a reason to cancel the very autofocus it belongs to.
+					this.$emit('ownFocusMove');
+					this.$refs.searchInput?.focus();
+				});
+			},
+			onQueryUpdate(query) {
+				const activeKey = this.searchResults[this.activeResultIndex]?.key;
+				this.query = query;
+				const previousIndex = this.searchResults.findIndex(result => result.key === activeKey);
+				this.activeResultIndex = previousIndex >= 0 ? previousIndex : this.searchResults.length > 0 ? 0 : -1;
+			},
+			onSearchResultSelect(result) {
+				this.onEmojiClick(result.symbol);
+				this.returnFocusToSearch();
+			},
+			// The insert hands focus to the message field (im.v2.lib.textarea does it inside the handler of
+			// the event, synchronously), so the query the next keystroke belongs to would end up in the
+			// draft. The field takes focus back after that move, not before it.
+			returnFocusToSearch() {
+				void this.$nextTick(() => {
+					// Our own move: without the mark the popup reads the focusin it raises as the user
+					// leaving and cancels the autofocus of the panel.
+					this.$emit('ownFocusMove');
+					this.$refs.searchInput?.focus();
+				});
+			},
+			onSearchKeydown(event) {
+				if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) {
+					return;
+				}
+				if (event.key === 'Escape') {
+					if (!this.query) {
+						return;
+					}
+					event.preventDefault();
+					event.stopPropagation();
+					this.clearSearch();
+					this.consumeNextEscapeKeyup();
+					return;
+				}
+				const lastIndex = this.searchResults.length - 1;
+				const handlers = {
+					ArrowDown: () => {
+						this.activeResultIndex = Math.min(this.activeResultIndex + 1, lastIndex);
+					},
+					ArrowUp: () => {
+						this.activeResultIndex = this.activeResultIndex < 0 ? lastIndex : Math.max(this.activeResultIndex - 1, 0);
+					},
+					Enter: () => {
+						const result = this.searchResults[this.activeResultIndex];
+						if (result) {
+							this.onSearchResultSelect(result);
+						}
+					}
+				};
+				if (!handlers[event.key]) {
+					return;
+				}
+				event.preventDefault();
+				handlers[event.key]();
+				this.$nextTick(() => {
+					document.getElementById(this.activeDescendant)?.scrollIntoView({
+						block: 'nearest'
+					});
+				});
+			},
+			consumeNextEscapeKeyup() {
+				if (this.pendingEscapeKeyupHandler) {
+					return;
+				}
+
+				// MessengerPopup closes on the document keyup, so the keyup of the Escape the search
+				// has just consumed is stopped at window capture: without it, clearing the query
+				// would close the panel as well.
+				this.pendingEscapeKeyupHandler = event => {
+					if (event.key !== 'Escape') {
+						return;
+					}
+					event.stopPropagation();
+					this.releasePendingEscapeKeyup();
+				};
+				main_core.Event.bind(window, 'keyup', this.pendingEscapeKeyupHandler, true);
+				main_core.Event.bind(window, 'blur', this.releasePendingEscapeKeyup);
+			},
+			releasePendingEscapeKeyup() {
+				if (!this.pendingEscapeKeyupHandler) {
+					return;
+				}
+				main_core.Event.unbind(window, 'keyup', this.pendingEscapeKeyupHandler, true);
+				main_core.Event.unbind(window, 'blur', this.releasePendingEscapeKeyup);
+				this.pendingEscapeKeyupHandler = null;
 			},
 			insertInTextarea(emojiText) {
 				this.getEmitter().emit(im_v2_const.EventType.textarea.insertText, {
@@ -4642,8 +5086,39 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 		},
 		template: `
-		<div class="bx-im-emoji-content__scope">
+		<div ref="container" class="bx-im-emoji-content__scope">
+			<EmojiSearchInput
+				v-if="isSearchInputVisible"
+				ref="searchInput"
+				:modelValue="query"
+				:resultsId="resultsId"
+				:resultsRendered="isSearchMode"
+				:activeDescendant="activeDescendant"
+				:expanded="isSearchMode && searchResults.length > 0"
+				:loading="isSearchLoading"
+				:placeholder="Loc.getMessage('IM_TEXTAREA_EMOJI_SEARCH_PLACEHOLDER')"
+				:clearLabel="Loc.getMessage('IM_TEXTAREA_EMOJI_SEARCH_CLEAR')"
+				@update:modelValue="onQueryUpdate"
+				@clear="clearSearch"
+				@keydown="onSearchKeydown"
+			/>
 			<div
+				class="bx-im-textarea__sr-only"
+				role="status"
+				aria-live="polite"
+				aria-atomic="true"
+			>{{announcement}}</div>
+			<EmojiSearchResults
+				v-if="searchState === 'ready' && isSearchMode"
+				:results="searchResults"
+				:resultsId="resultsId"
+				:activeIndex="activeResultIndex"
+				:emptyText="searchEmptyText"
+				@activate="activeResultIndex = $event"
+				@select="onSearchResultSelect"
+			/>
+			<div
+				v-else
 				ref="grid"
 				class="bx-im-emoji-content__box"
 				role="grid"
@@ -4808,7 +5283,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	}
 
-	const ICON_SIZE$8 = 24;
+	const ICON_SIZE$9 = 24;
 	// The roving focus of the grid lands on the button inside a sticker cell, never on the gridcell around
 	// it, so a return of focus has to name that button.
 	const STICKER_BUTTON_SELECTOR = '.bx-im-sticker-item__button';
@@ -4858,7 +5333,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		computed: {
 			OutlineIcons: () => ui_iconSet_api_vue.Outline,
 			Color: () => im_v2_const.Color,
-			ICON_SIZE: () => ICON_SIZE$8,
+			ICON_SIZE: () => ICON_SIZE$9,
 			canShowContextMenu() {
 				return this.packItem.type === im_v2_const.StickerPackType.custom || this.isRecentPack;
 			},
@@ -4939,7 +5414,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				event,
 				sticker
 			}) {
-				if (!im_v2_lib_utils.Utils.key.isCombination(event, ['Shift+F10', 'ContextMenu'])) {
+				if (!im_v2_lib_utils.Utils.key.isCombination(event, im_v2_const.HotkeyCombination.list.contextMenu)) {
 					return;
 				}
 				event.preventDefault();
@@ -5067,7 +5542,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
-	const ICON_SIZE$7 = 32;
+	const ICON_SIZE$8 = 32;
 
 	// @vue/component
 	const HeaderAddButton = {
@@ -5090,7 +5565,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		computed: {
 			OutlineIcons: () => ui_iconSet_api_vue.Outline,
-			ICON_SIZE: () => ICON_SIZE$7
+			ICON_SIZE: () => ICON_SIZE$8
 		},
 		methods: {
 			onAddClick() {
@@ -5695,6 +6170,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	// The two switcher chips share their container: horizontal arrows rove focus between them, selection
 	// stays on Enter/Space (deferred activation, matching the sticker pack toolbar below).
 	const TAB_SELECTOR = '[role="tab"]';
+	const FOCUSABLE_SELECTOR = ['a[href]', 'button:not([disabled])', 'input:not([disabled])', 'select:not([disabled])', 'textarea:not([disabled])', '[tabindex]:not([tabindex="-1"])'].join(',');
 
 	// @vue/component
 	const EmotePopup = {
@@ -5713,12 +6189,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			dialogId: {
 				type: String,
 				required: true
+			},
+			autofocusSearch: {
+				type: Boolean,
+				default: false
 			}
 		},
-		emits: ['close'],
+		emits: ['close', 'searchFocusOwner'],
 		data() {
 			return {
-				currentTab: this.getInitialTab()
+				currentTab: this.getInitialTab(),
+				autofocusCancelled: false
 			};
 		},
 		computed: {
@@ -5757,11 +6238,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			// The zone holds DOM nodes and must stay out of reactive state.
 			this.tabSwitcherFocusZone = null;
 			this.cancelTabSwitcherActivation = null;
+			this.ownFocusMovePending = false;
 		},
 		mounted() {
 			this.initTabSwitcherFocusZone();
+			main_core.Event.bind(document, 'focusin', this.onDocumentFocusIn, true);
 		},
 		beforeUnmount() {
+			main_core.Event.unbind(document, 'focusin', this.onDocumentFocusIn, true);
 			this.destroyTabSwitcherFocusZone();
 		},
 		methods: {
@@ -5801,6 +6285,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return this.$Bitrix.Loc.getMessage(phraseCode);
 			},
 			selectTab(type) {
+				if (type !== this.currentTab) {
+					this.cancelPendingAutofocus();
+				}
 				this.currentTab = type;
 				im_v2_lib_localStorage.LocalStorageManager.getInstance().set(im_v2_const.LocalStorageKey.emotePopupTab, type);
 				if (type === TabType.stickers) {
@@ -5812,6 +6299,37 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			isTabSelected(type) {
 				return this.currentTab === type;
+			},
+			cancelPendingAutofocus() {
+				this.autofocusCancelled = true;
+			},
+			/**
+			 * Announces the focus move the popup is about to make itself - the autofocus into the search
+			 * input, the entry into the grid the selector places.
+			 *
+			 * `autofocusCancelled` means "focus went somewhere of the user's choosing", and only a foreign
+			 * move may set it. Reading our own moves as foreign made the outcome depend on the order they
+			 * happen in: the entry into the grid, landing first, cancelled the autofocus that was to follow.
+			 * The mark is spent by the focusin the move raises, and dropped on the next tick if the move
+			 * raised none (the element already held focus, or it went away).
+			 */
+			markOwnFocusMove() {
+				this.ownFocusMovePending = true;
+				void this.$nextTick(() => {
+					this.ownFocusMovePending = false;
+				});
+			},
+			onDocumentFocusIn(event) {
+				const target = event.target;
+				const popupContainer = this.$refs.container;
+				if (!(target instanceof Element) || target === this.bindElement || !target.matches(FOCUSABLE_SELECTOR) || target === popupContainer || popupContainer && target.contains(popupContainer)) {
+					return;
+				}
+				if (this.ownFocusMovePending) {
+					this.ownFocusMovePending = false;
+					return;
+				}
+				this.cancelPendingAutofocus();
 			}
 		},
 		template: `
@@ -5820,14 +6338,23 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			:id="PopupType.emoteSelector"
 			@close="$emit('close')"
 		>
-			<div class="bx-im-emote-popup__container" data-testid="im-textarea-emote-popup">
+			<div
+				ref="container"
+				class="bx-im-emote-popup__container"
+				data-testid="im-textarea-emote-popup"
+				@pointerdown.capture="cancelPendingAutofocus"
+			>
 				<TabEmoji
 					v-if="currentTab === TabType.emoji"
 					:dialogId="dialogId"
+					:autofocusSearch="autofocusSearch && !autofocusCancelled"
+					:opener="bindElement"
 					role="tabpanel"
 					:id="panelId(TabType.emoji)"
 					:aria-labelledby="tabId(TabType.emoji)"
 					data-testid="im-textarea-emote-panel-emoji"
+					@searchFocusOwner="$emit('searchFocusOwner', $event)"
+					@ownFocusMove="markOwnFocusMove"
 				/>
 				<TabStickers
 					v-if="currentTab === TabType.stickers"
@@ -5877,7 +6404,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
-	const ICON_SIZE$6 = 24;
+	const ICON_SIZE$7 = 24;
 
 	// The roving entry (`tabindex="0"`) of the active grid - the cell Tab would land on. Focusing the
 	// first focusable element of the popup instead would land on the create-pack button or a pack tab of
@@ -5903,12 +6430,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		data() {
 			return {
-				showPopup: false
+				showPopup: false,
+				openedByKeyboard: false,
+				// Set by the emoji panel while the search is the surface a keyboard open belongs in. It is the
+				// panel that knows it: the feature flag, the tab it is rendered for and the fate of the search
+				// asset all live there.
+				searchOwnsInitialFocus: false
 			};
 		},
 		computed: {
 			OutlineIcons: () => ui_iconSet_api_vue.Outline,
-			ICON_SIZE: () => ICON_SIZE$6,
+			ICON_SIZE: () => ICON_SIZE$7,
 			iconColor() {
 				return im_v2_const.Color.gray40;
 			}
@@ -5921,6 +6453,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.cancelPopupFocus?.();
 		},
 		methods: {
+			onOpenerPointerDown() {
+				this.openedByKeyboard = false;
+			},
+			onOpenerKeyDown(event) {
+				if (event.key === 'Enter' || event.key === ' ') {
+					this.openedByKeyboard = true;
+				}
+			},
 			openSelector(event) {
 				this.showPopup = true;
 				im_v2_lib_analytics.Analytics.getInstance().stickers.onOpenEmoteSelector(this.dialogId);
@@ -5928,12 +6468,35 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				// A click without pointer data means the button was activated from the keyboard. Opening with
 				// the mouse leaves focus in the input field, where the click handler put it.
 				if (event.detail === 0) {
+					this.openedByKeyboard = true;
 					void this.$nextTick(() => {
 						this.focusPopupContent();
 					});
 				}
 			},
+			/**
+			 * The emoji panel takes the initial focus of a keyboard open while its search is the surface to
+			 * land in, and hands it back when the search asset never arrives.
+			 *
+			 * Two owners moving focus one after another is what made the outcome depend on which of them was
+			 * first, so there is only ever one: the grid entry below runs when the search does not.
+			 */
+			onSearchFocusOwner(searchOwnsFocus) {
+				this.searchOwnsInitialFocus = searchOwnsFocus;
+				if (searchOwnsFocus) {
+					// A wait already running would land on a cell the search is about to take focus from.
+					this.cancelPopupFocus?.();
+					return;
+				}
+				if (this.showPopup && this.openedByKeyboard) {
+					this.focusPopupContent();
+				}
+			},
 			focusPopupContent() {
+				if (this.searchOwnsInitialFocus) {
+					return;
+				}
+
 				// The popup content is rendered at the end of the document, so Tab does not lead into it:
 				// without this move the grid is unreachable from the keyboard.
 				const popup = main_popup.PopupManager.getPopupById(im_v2_const.PopupType.emoteSelector) ?? null;
@@ -5949,6 +6512,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					// that is the state this move exists to replace - so the container itself does not count
 					// as "already inside". Order does not matter: the trap applies its initial focus only
 					// while nothing inside the dialog holds it.
+					// Rechecked here and not only on entry: the claim of the panel may land while the wait
+					// for the cell is still running.
+					if (this.searchOwnsInitialFocus) {
+						return;
+					}
 					const activeElement = document.activeElement;
 					if (activeElement !== container && container.contains(activeElement)) {
 						return;
@@ -5957,6 +6525,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}, () => getGridEntry(container) !== null);
 			},
 			focusGridEntry(container) {
+				// Our own move: the popup must not read the focusin it raises as the user going elsewhere.
+				this.$refs?.popup?.markOwnFocusMove?.();
 				const gridEntry = getGridEntry(container);
 				if (gridEntry !== null) {
 					gridEntry.focus({
@@ -5978,6 +6548,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.cancelPopupFocus?.();
 				this.returnFocusToTrigger();
 				this.showPopup = false;
+				// The next opening asks the panel again: the tab, the flag and the state of the asset may all
+				// have changed by then.
+				this.searchOwnsInitialFocus = false;
 			},
 			returnFocusToTrigger() {
 				// Focus has to leave the popup while it is still alive: main.popup removes the whole subtree
@@ -6013,19 +6586,24 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				aria-haspopup="dialog"
 				class="bx-im-textarea__icon"
 				data-testid="im-textarea-emote-btn"
+				@pointerdown="onOpenerPointerDown"
+				@keydown="onOpenerKeyDown"
 				@click="openSelector"
 			/>
 		</div>
 		<EmotePopup
 			v-if="showPopup"
+			ref="popup"
 			:bindElement="$refs.stickerSelectorIcon"
 			:dialogId="dialogId"
+			:autofocusSearch="openedByKeyboard"
+			@searchFocusOwner="onSearchFocusOwner"
 			@close="onPopupClose"
 		/>
 	`
 	};
 
-	const ICON_SIZE$5 = 34;
+	const ICON_SIZE$6 = 34;
 
 	// @vue/component
 	const LinkInput = {
@@ -6044,7 +6622,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			OutlineIcons: () => ui_iconSet_api_vue.Outline,
 			InputSize: () => ui_system_input_vue.InputSize,
 			InputDesign: () => ui_system_input_vue.InputDesign,
-			ICON_SIZE: () => ICON_SIZE$5,
+			ICON_SIZE: () => ICON_SIZE$6,
 			isValidLink() {
 				if (this.linkUrl === '') {
 					return false;
@@ -7673,6 +8251,52 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
+	const collator = new Intl.Collator(undefined, {
+		sensitivity: 'base'
+	});
+	const COMBINING_MARKS = /\p{M}/gu;
+
+	/**
+	 * The letters of a text, as many as a reader would count. The marks a letter carries are dropped
+	 * instead of being counted: the rule ignores diacritics anyway, and a mark left in makes one letter
+	 * count as two. Composing first is not enough for that - 'Б' with a stress mark has no composed form
+	 * at all, and counting its mark would take 'Ба' out of 'Барлығы' for a query of a single letter. What
+	 * is left is composed back, so that a script decomposed into letters rather than marks - Hangul - is
+	 * counted by its syllables again.
+	 */
+	function lettersOf(text) {
+		return [...text.normalize('NFD').replace(COMBINING_MARKS, '').normalize('NFC')];
+	}
+
+	/**
+	 * Whether what has been typed opens the title of a mention row: the query has to be the beginning of one
+	 * of the words of the title. An empty query opens no title.
+	 *
+	 * The rule follows the one the module already matches people by locally - `LocalSearch#doesItemMatchQuery`
+	 * (`im.v2.lib.search`, `src/local-search.js`), down to the collator - but it is a copy with a difference,
+	 * not the same rule: `LocalSearch` splits the query into words as well and wants every one of them
+	 * matched, while here the query is one word. Typing into an open popup does let a space into the query
+	 * (`MentionDetector` checks only its first symbol then), and a query with a space inside opens no title.
+	 *
+	 * The direction is part of the rule and not an implementation detail: the beginning is the query, so
+	 * 'vsevolod' does not open the title 'All'. The comparison ignores case and diacritics on its own, which
+	 * is why nothing is lowercased here.
+	 */
+	function matchesMentionTitle(query, title) {
+		// The opening of a word is cut by letters and not by UTF-16 code units: an emoji takes two units,
+		// a letter with a mark takes two as well, and a cut by their number would take 'Al' out of 'Alle'
+		// for a query of a single letter and match nothing. A query of marks alone opens no title either.
+		const queryLetters = lettersOf(query);
+		if (queryLetters.length === 0) {
+			return false;
+		}
+		const strippedQuery = queryLetters.join('');
+		return im_v2_lib_utils.Utils.text.getWordsFromString(title).some(word => {
+			const opening = lettersOf(word).slice(0, queryLetters.length).join('');
+			return collator.compare(strippedQuery, opening) === 0;
+		});
+	}
+
 	// the pause before a request and the minimal interval between two of them: both values come from
 	// measurements and are confirmed on a production portal after the rollout
 	const SERVER_SEARCH_DELAY = 200;
@@ -7747,9 +8371,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			items() {
 				if (!this.isEmptyQuery) {
-					return this.dynamicItemsToShow;
+					return [...this.matchedFixedItems, ...this.dynamicItemsBesideFixed];
 				}
 				return [...this.fixedItemsToShow, ...this.dynamicItemsToShow];
+			},
+			// filters the rows already built, so typing can drop a fixed row from the list, never add one
+			matchedFixedItems() {
+				return this.fixedItemsToShow.filter(item => matchesMentionTitle(this.preparedQuery, item.title));
 			},
 			fixedItemsToShow() {
 				const items = [{
@@ -7775,6 +8403,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			dynamicItemsToShow() {
 				return this.formattedDynamicItems(this.dynamicItems);
+			},
+			// a dialog the search brings beside a matched fixed row keeps the fixed one: one row per dialog
+			dynamicItemsBesideFixed() {
+				const matchedIds = new Set(this.matchedFixedItems.map(({
+					id
+				}) => id));
+				return this.dynamicItemsToShow.filter(({
+					id
+				}) => !matchedIds.has(id));
 			},
 			// the start screen and the result of a query are separate branches: with an empty query the list
 			// shows the composition of the chat (or the recent people) as a whole, there is nothing to search
@@ -7809,16 +8446,21 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			isLoading() {
 				return this.pendingRequests > 0;
 			},
-			// fixed items are not counted: they are shown by their own rules and never mean 'something found'
+			// what the search of people answered, and not what the list holds: a fixed row is shown by rules of
+			// its own and is no part of an answer of the search
 			hasFoundItems() {
 				return this.dynamicItems.length > 0;
+			},
+			// counted off the visible list: a fixed row on the screen is neither nothing found nor zero
+			matchesCount() {
+				return this.items.length;
 			},
 			// the order of the checks matters: a missing chat composition outranks the search outcome,
 			// and a failed outcome outranks a request in flight, so the notice does not blink while typing goes on
 			listState() {
-				// on the start screen the failure of the composition is itself what there is to report: with
-				// the recent people empty too, the popup would otherwise stay blank without a word of why
-				if ((this.hasFoundItems || this.isEmptyQuery) && this.chatParticipantsOutcome === SearchOutcome.failure) {
+				// the notice belongs to what is on the screen: a blank start screen and a list holding the
+				// matched row alone both leave the failure of the composition unreported otherwise
+				if ((this.matchesCount > 0 || this.isEmptyQuery) && this.chatParticipantsOutcome === SearchOutcome.failure) {
 					return MentionListState.partialList;
 				}
 				if (this.lastSearchOutcome === SearchOutcome.failure) {
@@ -7830,7 +8472,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (this.isLoading) {
 					return MentionListState.loadingFirstPortion;
 				}
-				return this.isEmptyQuery ? MentionListState.items : MentionListState.nothingFound;
+
+				// by here the search of people has brought none, so the count is the matched fixed rows alone
+				if (this.isEmptyQuery || this.matchesCount > 0) {
+					return MentionListState.items;
+				}
+				return MentionListState.nothingFound;
 			},
 			// searchUnavailable and degradedSearch report the same failure, so they share one notice
 			statusLineText() {
@@ -7858,7 +8505,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (this.isLoading) {
 					return this.loc('IM_TEXTAREA_MENTION_SEARCH_IN_PROGRESS');
 				}
-				return this.locPlural('IM_TEXTAREA_MENTION_SEARCH_RESULTS_COUNT', this.dynamicItems.length);
+				return this.locPlural('IM_TEXTAREA_MENTION_SEARCH_RESULTS_COUNT', this.matchesCount);
 			},
 			searchConfig() {
 				const exclude = [];
@@ -8385,7 +9032,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
-	const NAME_MAX_LENGTH = 40;
 	const GALLERY_STACK_MAX = 3;
 
 	// @vue/component
@@ -8489,8 +9135,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 				return this.messageFile ? !this.messageFile.urlPreview : false;
 			},
-			truncatedFileName() {
-				return im_v2_lib_utils.Utils.file.getShortFileName(this.messageFile.name, NAME_MAX_LENGTH);
+			fileNameParts() {
+				return im_v2_lib_utils.Utils.file.getFileNameParts(this.messageFile?.name ?? '');
 			},
 			fileSize() {
 				if (!this.messageFile?.size) {
@@ -8519,9 +9165,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 				if (this.isGallery) {
 					return `${this.loc('IM_PARSER_ICON_TYPE_GALLERY')}, ${this.mediaCountText}`;
-				}
-				if (this.isFile) {
-					return this.fileSize ? `${this.truncatedFileName}, ${this.fileSize}` : this.truncatedFileName;
 				}
 				if (this.isAudio) {
 					return this.loc('IM_TEXTAREA_REPLY_AUDIO_TITLE');
@@ -8617,7 +9260,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			</div>
 			<div class="bx-im-message-panel__content">
 				<div class="bx-im-message-panel__title">{{ replyTitle }}</div>
-				<div class="bx-im-message-panel__text" :class="{'--contact-message': isContactMessage}" data-testid="im-textarea-reply-text">{{ messageText }}</div>
+				<div class="bx-im-message-panel__text" :class="{'--contact-message': isContactMessage}" data-testid="im-textarea-reply-text">
+					<span v-if="isFile" class="bx-im-message-panel__file-line" data-testid="im-textarea-reply-file-line">
+						<span class="bx-im-message-panel__file-name" :title="messageFile.name" data-testid="im-textarea-reply-file-name">
+							<span class="bx-im-message-panel__file-name-base" data-testid="im-textarea-reply-file-name-base">{{ fileNameParts.base }}</span>
+							<span
+								v-if="fileNameParts.extension"
+								class="bx-im-message-panel__file-name-ext"
+								data-testid="im-textarea-reply-file-name-ext"
+							>{{ fileNameParts.extension }}</span>
+						</span>
+						<span v-if="fileSize" class="bx-im-message-panel__file-size">, {{ fileSize }}</span>
+					</span>
+					<template v-else>{{ messageText }}</template>
+				</div>
 			</div>
 			<IconButton
 				class="bx-im-message-panel__close"
@@ -9041,6 +9697,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const MAX_EXPANDED_ITEMS = 5;
 	const MAX_COLLAPSED_ITEMS = 15;
 
+	// the row is sized by its own css, and the fit is counted off the very same values
+	const RowSizeVariable = {
+		item: '--im-market-apps-panel__width_item',
+		shortItem: '--im-market-apps-panel__width_item-short',
+		gap: '--im-market-apps-panel__gap_items',
+		shortGap: '--im-market-apps-panel__gap_items-short'
+	};
+
 	// @vue/component
 	const MarketAppsPanel = {
 		name: 'MarketAppsPanel',
@@ -9055,19 +9719,37 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				required: true
 			}
 		},
+		data() {
+			return {
+				// nothing is measured yet: until the row reports a width the panel shows what it always did
+				rowWidth: null
+			};
+		},
 		computed: {
 			marketMenuItems() {
 				return im_v2_lib_market.MarketManager.getInstance().getAvailablePlacementsByType(im_v2_const.PlacementType.textarea, this.dialogId);
 			},
 			marketItemsToShow() {
-				const maxItems = this.hideTitle ? MAX_COLLAPSED_ITEMS : MAX_EXPANDED_ITEMS;
 				return {
-					displayedItems: this.marketMenuItems.slice(0, maxItems),
-					hiddenItems: this.marketMenuItems.slice(maxItems)
+					displayedItems: this.marketMenuItems.slice(0, this.maxItems),
+					hiddenItems: this.marketMenuItems.slice(this.maxItems)
 				};
 			},
+			// What is left over is not lost: it goes to the show more popup, and the room that button takes
+			// is already out of the measured width of the row.
+			maxItems() {
+				const limit = this.hideTitle ? MAX_COLLAPSED_ITEMS : MAX_EXPANDED_ITEMS;
+				const fittingItems = this.getFittingItems(this.hideTitle);
+				return fittingItems === null ? limit : Math.min(limit, fittingItems);
+			},
 			hideTitle() {
-				return this.marketMenuItems.length > MAX_EXPANDED_ITEMS;
+				if (this.marketMenuItems.length > MAX_EXPANDED_ITEMS) {
+					return true;
+				}
+				const fittingItems = this.getFittingItems(false);
+
+				// a title is worth its room only while every application of the chat keeps one
+				return fittingItems !== null && fittingItems < this.marketMenuItems.length;
 			},
 			needMoreButton() {
 				return this.marketItemsToShow.hiddenItems.length > 0;
@@ -9079,12 +9761,62 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return this.loc('IM_TEXTAREA_MARKET_APPS_EMPTY_STATE_MSGVER_2');
 			}
 		},
+		mounted() {
+			this.resizeObserver = new ResizeObserver(([entry]) => {
+				this.scheduleRowMeasure(entry.target, entry.contentRect.width);
+			});
+			this.observeRow();
+		},
+		updated() {
+			// the row arrives with the first application of the chat and leaves with the last one
+			this.observeRow();
+		},
 		beforeUnmount() {
+			this.resizeObserver?.disconnect();
+			cancelAnimationFrame(this.measureFrame);
+
 			// the panel is closed or the chat is switched: the placement is only closed, its iframe
 			// stays warm in the cache of the manager and opens instantly with its data on the next click
 			im_v2_lib_market.MarketManager.getInstance().closeDialogPlacement(this.dialogId);
 		},
 		methods: {
+			observeRow() {
+				const row = this.$refs.items;
+				if (!row || row === this.observedRow) {
+					return;
+				}
+				this.resizeObserver.disconnect();
+				this.resizeObserver.observe(row);
+				this.observedRow = row;
+			},
+			// The answer to a measure changes the row it came from: the show more button appears in the
+			// panel or leaves it. Given a frame of its own, that answer does not re-enter the observer.
+			scheduleRowMeasure(row, width) {
+				cancelAnimationFrame(this.measureFrame);
+				this.measureFrame = requestAnimationFrame(() => {
+					this.rowSizes = this.readRowSizes(row);
+					this.rowWidth = width;
+				});
+			},
+			readRowSizes(row) {
+				const styles = getComputedStyle(row);
+				const sizes = {};
+				Object.entries(RowSizeVariable).forEach(([key, variable]) => {
+					sizes[key] = Number.parseFloat(styles.getPropertyValue(variable));
+				});
+				return sizes;
+			},
+			// How many items of the asked kind the measured row holds, or null while it holds no measure.
+			// A row measured at nothing left is still a measure: reading it as none would give the room
+			// back to the items, and the panel would flap between the two answers forever.
+			getFittingItems(short) {
+				if (this.rowWidth === null) {
+					return null;
+				}
+				const itemWidth = short ? this.rowSizes.shortItem : this.rowSizes.item;
+				const gap = short ? this.rowSizes.shortGap : this.rowSizes.gap;
+				return Math.max(1, Math.floor((this.rowWidth + gap) / (itemWidth + gap)));
+			},
 			onEmptyStateLinkClick() {
 				im_v2_lib_market.MarketManager.openChatMarket();
 			},
@@ -9108,7 +9840,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				<div class="bx-im-market-apps-panel__empty-state-button"></div>
 			</div>
 			<div v-else class="bx-im-market-apps-panel__container">
-				<div class="bx-im-market-apps-panel__items-container" :class="{'--short': hideTitle}">
+				<div
+					class="bx-im-market-apps-panel__items-container"
+					:class="{'--short': hideTitle}"
+					ref="items"
+				>
 					<MarketAppItem
 						v-for="item in marketItemsToShow.displayedItems"
 						:key="item.id"
@@ -9162,6 +9898,455 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		<ReplyPanel v-if="type === PanelType.reply" :messageId="configContext.messageId" @close="$emit('close')" />
 		<ForwardPanel v-if="type === PanelType.forward" :context="configContext" @close="$emit('close')" />
 		<MarketAppsPanel v-if="type === PanelType.market" :dialogId="dialogId" />
+	`
+	};
+
+	// @vue/component
+	const ScheduledMessageFlow = {
+		name: 'ScheduledMessageFlow',
+		components: {
+			ScheduledMessagePicker: im_v2_component_elements_scheduledMessagePicker.ScheduledMessagePicker
+		},
+		props: {
+			dialogId: {
+				type: String,
+				required: true
+			}
+		},
+		emits: ['created', 'close'],
+		data() {
+			return {
+				isPickerShown: false,
+				isSchedulingMessage: false
+			};
+		},
+		computed: {
+			dialog() {
+				return this.$store.getters['chats/get'](this.dialogId, true);
+			}
+		},
+		created() {
+			this.service = null;
+			this.uuid = '';
+			this.text = '';
+		},
+		methods: {
+			openPicker(text) {
+				this.text = text;
+				this.uuid = this.uuid || im_v2_lib_utils.Utils.text.getUuidV4();
+				this.isPickerShown = true;
+			},
+			async handleSelect(sendAt) {
+				if (this.isSchedulingMessage) {
+					return;
+				}
+				this.isSchedulingMessage = true;
+				try {
+					await this.getService().create({
+						chatId: this.dialog.chatId,
+						uuid: this.uuid,
+						message: this.text,
+						sendAt
+					});
+					this.uuid = '';
+					this.isPickerShown = false;
+					this.$emit('created');
+					im_v2_lib_notifier.Notifier.scheduledMessage.onCreateComplete();
+				} catch (error) {
+					im_v2_lib_notifier.Notifier.scheduledMessage.onError(error.code);
+				} finally {
+					this.isSchedulingMessage = false;
+				}
+			},
+			handleClose() {
+				// the attempt ends with the dialog: a retry of a failed create keeps the picker open and so keeps
+				// the id, while a reopened dialog is a new record - the old id would return the already created
+				// one and clear a text that was never scheduled
+				this.uuid = '';
+				this.isPickerShown = false;
+				this.$emit('close');
+			},
+			getService() {
+				this.service = this.service ?? new im_v2_provider_service_scheduledMessage.ScheduledMessageService();
+				return this.service;
+			}
+		},
+		template: `
+		<ScheduledMessagePicker
+			v-if="isPickerShown"
+			:dialogId="dialogId"
+			:isSubmitting="isSchedulingMessage"
+			@select="handleSelect"
+			@close="handleClose"
+		/>
+	`
+	};
+
+	const ICON_SIZE$5 = 24;
+
+	// @vue/component
+	const ScheduledMessagesIcon = {
+		name: 'ScheduledMessagesIcon',
+		components: {
+			IconButton: im_v2_component_elements_iconButton.IconButton
+		},
+		props: {
+			dialogId: {
+				type: String,
+				required: true
+			}
+		},
+		computed: {
+			OutlineIcons: () => ui_iconSet_api_vue.Outline,
+			ICON_SIZE: () => ICON_SIZE$5,
+			dialog() {
+				return this.$store.getters['chats/get'](this.dialogId, true);
+			},
+			chatId() {
+				return this.dialog.chatId;
+			},
+			isScheduledSectionOpened() {
+				return this.$store.getters['scheduledMessages/isSectionOpened'] && this.$store.getters['scheduledMessages/getOpenedChatId'] === this.chatId;
+			},
+			hasScheduled() {
+				return this.$store.getters['scheduledMessages/hasScheduled'](this.chatId);
+			},
+			iconColor() {
+				return this.hasScheduled ? im_v2_const.Color.accentBlue : im_v2_const.Color.gray40;
+			}
+		},
+		watch: {
+			chatId() {
+				this.refreshPresence();
+			}
+		},
+		created() {
+			this.scheduledMessageService = new im_v2_provider_service_scheduledMessage.ScheduledMessageService();
+			this.refreshPresence();
+		},
+		methods: {
+			refreshPresence() {
+				if (this.chatId <= 0) {
+					return;
+				}
+				void this.scheduledMessageService.refreshPresence(this.chatId);
+			},
+			handleClick() {
+				if (this.isScheduledSectionOpened) {
+					this.getEmitter().emit(im_v2_const.EventType.sidebar.close, {
+						panel: im_v2_const.SidebarDetailBlock.scheduled
+					});
+					return;
+				}
+				this.getEmitter().emit(im_v2_const.EventType.sidebar.open, {
+					panel: im_v2_const.SidebarDetailBlock.scheduled,
+					dialogId: this.dialogId
+				});
+			},
+			getEmitter() {
+				return this.$Bitrix.eventEmitter;
+			},
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
+		template: `
+		<IconButton
+			:iconName="OutlineIcons.PLANNING_2"
+			:label="loc('IM_TEXTAREA_ICON_SCHEDULED_MESSAGES')"
+			:iconSize="ICON_SIZE"
+			:iconColor="iconColor"
+			:expanded="isScheduledSectionOpened"
+			class="bx-im-textarea__icon"
+			data-testid="im-textarea-scheduled-messages-btn"
+			@click="handleClick"
+		/>
+	`
+	};
+
+	const PROMO_POPUP_ID = 'im-send-button-schedule-promo';
+	const PROMO_POPUP_WIDTH = 300;
+	const SEND_BUTTON_HALF_WIDTH = 18;
+
+	// @vue/component
+	const ScheduledSendPromo = {
+		name: 'ScheduledSendPromo',
+		components: {
+			HeadlineXs: ui_system_typography_vue.HeadlineXs,
+			MessengerPopup: im_v2_component_elements_popup.MessengerPopup,
+			TextXs: ui_system_typography_vue.TextXs,
+			UiButton: ui_vue3_components_button.Button
+		},
+		props: {
+			bindElement: {
+				type: HTMLElement,
+				required: true
+			}
+		},
+		emits: ['close'],
+		setup() {
+			return {
+				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
+				ButtonSize: ui_vue3_components_button.ButtonSize
+			};
+		},
+		data() {
+			return {
+				isShown: false
+			};
+		},
+		computed: {
+			PROMO_POPUP_ID: () => PROMO_POPUP_ID,
+			popupConfig() {
+				return {
+					bindElement: this.bindElement,
+					targetContainer: document.body,
+					bindOptions: {
+						position: 'top'
+					},
+					width: PROMO_POPUP_WIDTH,
+					offsetLeft: SEND_BUTTON_HALF_WIDTH,
+					angle: true,
+					closeIcon: true,
+					className: 'bx-im-textarea-scheduled-send-promo'
+				};
+			}
+		},
+		created() {
+			const promoManager = im_v2_lib_promo.PromoManager.getInstance();
+			if (!promoManager.needToShow(im_v2_const.PromoId.scheduledMessage)) {
+				return;
+			}
+			this.isShown = true;
+			ui_a11y.LiveAnnouncer.announce(this.loc('IM_TEXTAREA_SCHEDULED_PROMO_TEXT'), 'polite');
+			void promoManager.markAsWatched(im_v2_const.PromoId.scheduledMessage);
+		},
+		methods: {
+			handleClose() {
+				this.isShown = false;
+				this.$emit('close');
+			},
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
+		template: `
+		<MessengerPopup
+			v-if="isShown"
+			:id="PROMO_POPUP_ID"
+			:config="popupConfig"
+			@close="handleClose"
+		>
+			<div
+				class="bx-im-textarea-scheduled-send-promo__content --ui-context-content-light"
+				data-testid="im-elements-send-schedule-promo"
+			>
+				<HeadlineXs className="bx-im-textarea-scheduled-send-promo__title">
+					{{ loc('IM_TEXTAREA_SCHEDULED_PROMO_TITLE') }}
+				</HeadlineXs>
+				<TextXs className="bx-im-textarea-scheduled-send-promo__text">
+					{{ loc('IM_TEXTAREA_SCHEDULED_PROMO_TEXT') }}
+				</TextXs>
+				<div
+					class="bx-im-textarea-scheduled-send-promo__accept"
+					data-testid="im-elements-send-schedule-promo-accept"
+				>
+					<UiButton
+						:text="loc('IM_TEXTAREA_SCHEDULED_PROMO_ACCEPT')"
+						:size="ButtonSize.SMALL"
+						:style="AirButtonStyle.FILLED_WHITE"
+						@click="handleClose"
+					/>
+				</div>
+			</div>
+		</MessengerPopup>
+	`
+	};
+
+	const SEND_LATER_ITEM_ID = 'im-elements-send-later-item';
+	class SendMenu extends im_v2_lib_menu.BaseMenu {
+		static events = {
+			...im_v2_lib_menu.BaseMenu.events,
+			scheduleLater: 'scheduleLater'
+		};
+		constructor() {
+			super();
+			this.id = im_v2_const.PopupType.sendButtonMenu;
+		}
+		getMenuOptions() {
+			return {
+				...super.getMenuOptions(),
+				angle: false
+			};
+		}
+		getMenuItems() {
+			return [this.getScheduleLaterItem()];
+		}
+		getScheduleLaterItem() {
+			return {
+				id: SEND_LATER_ITEM_ID,
+				title: main_core.Loc.getMessage('IM_TEXTAREA_SEND_LATER'),
+				icon: ui_iconSet_api_core.Outline.CLOCK,
+				onClick: () => {
+					this.emit(SendMenu.events.scheduleLater, {
+						dialogId: this.context.dialogId
+					});
+					this.close();
+				}
+			};
+		}
+	}
+
+	const MORE_ICON_SIZE = 20;
+
+	// @vue/component
+	const ScheduledSendButton = {
+		name: 'ScheduledSendButton',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			SendButton: im_v2_component_elements_sendButton.SendButton,
+			ScheduledSendPromo
+		},
+		inheritAttrs: false,
+		props: {
+			dialogId: {
+				type: String,
+				required: true
+			},
+			editMode: {
+				type: Boolean,
+				default: false
+			},
+			isDisabled: {
+				type: Boolean,
+				default: false
+			},
+			isStopGenerationState: {
+				type: Boolean,
+				default: false
+			},
+			canSchedule: {
+				type: Boolean,
+				default: false
+			}
+		},
+		emits: ['click', 'stop', 'scheduleLater'],
+		setup() {
+			return {
+				MORE_ICON_SIZE,
+				Outline: ui_iconSet_api_vue.Outline
+			};
+		},
+		data() {
+			return {
+				isSchedulePromoShown: false
+			};
+		},
+		computed: {
+			canScheduleMessage() {
+				if (this.isStopGenerationState || this.editMode) {
+					return false;
+				}
+				return this.canSchedule;
+			}
+		},
+		watch: {
+			canScheduleMessage() {
+				this.offerSchedulePromo();
+			}
+		},
+		created() {
+			this.menu = null;
+			this.schedulePromoOffered = false;
+		},
+		mounted() {
+			this.offerSchedulePromo();
+		},
+		beforeUnmount() {
+			this.menu?.destroy();
+			this.menu = null;
+		},
+		methods: {
+			handleMoreClick(event) {
+				event.stopPropagation();
+				this.openMenu(event.currentTarget);
+			},
+			handleContextMenu(event) {
+				if (!this.canScheduleMessage) {
+					return;
+				}
+				event.preventDefault();
+				this.openMenu({
+					left: event.pageX,
+					top: event.pageY
+				});
+			},
+			openMenu(target) {
+				if (!this.canScheduleMessage) {
+					return;
+				}
+				if (!this.menu) {
+					this.menu = new SendMenu();
+					this.menu.subscribe(SendMenu.events.scheduleLater, () => {
+						this.$emit('scheduleLater');
+					});
+				}
+				this.menu.openMenu({
+					dialogId: this.dialogId
+				}, target);
+			},
+			offerSchedulePromo() {
+				if (this.schedulePromoOffered || !this.canScheduleMessage) {
+					return;
+				}
+				this.schedulePromoOffered = true;
+				this.isSchedulePromoShown = true;
+			},
+			closeSchedulePromo() {
+				this.isSchedulePromoShown = false;
+			},
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
+		template: `
+		<div
+			class="bx-im-textarea-scheduled-send-button"
+			@contextmenu="handleContextMenu"
+		>
+			<SendButton
+				v-bind="$attrs"
+				ref="sendButton"
+				class="bx-im-textarea-scheduled-send-button__send"
+				:dialogId="dialogId"
+				:editMode="editMode"
+				:isDisabled="isDisabled"
+				:isStopGenerationState="isStopGenerationState"
+				@click="$emit('click', $event)"
+				@stop="$emit('stop')"
+			/>
+			<button
+				v-if="canScheduleMessage"
+				type="button"
+				tabindex="0"
+				class="bx-im-textarea-scheduled-send-button__more --focus-visible"
+				:aria-label="loc('IM_TEXTAREA_SCHEDULED_SEND_MORE_ARIA')"
+				:title="loc('IM_TEXTAREA_SCHEDULED_SEND_MORE_ARIA')"
+				data-testid="im-elements-send-more-btn"
+				@click="handleMoreClick"
+			><!-- the mockup names #FFFFFF 70%, which is how this colour reads on its dark surface; the
+				composer is white in the light theme, so the icon takes the token that follows the theme -->
+				<BIcon
+					:name="Outline.MORE_L"
+					:size="MORE_ICON_SIZE"
+					color="var(--ui-color-base-2)"
+				/></button>
+			<ScheduledSendPromo
+				v-if="isSchedulePromoShown"
+				:bindElement="$refs.sendButton?.$el"
+				@close="closeSchedulePromo"
+			/>
+		</div>
 	`
 	};
 
@@ -9554,6 +10739,119 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		});
 	}
 
+	const POPUP_ID$1 = 'im-voice-recorder-promo';
+	const POPUP_WIDTH$1 = 320;
+	// the distance from the left edge of the arrow box to the tip of the arrow inside it
+	const ARROW_TIP_OFFSET = 17;
+
+	// who gets the promo is counted on the server; the client only asks whether this user is among them
+	const isPromoUnspent = () => im_v2_lib_promo.PromoManager.getInstance().needToShow(im_v2_const.PromoId.voiceMessageRecording);
+
+	// The verdict of this promo for whoever gives way to it, asked here instead of being repeated there.
+	// The promo hangs on the recorder button, so it can still show only where that button can appear at
+	// all: the recording is switched on for this portal and the browser can record. What the field holds
+	// right now is left out - a draft or an open preview hides the button for a moment, not for this chat.
+	const canVoiceRecorderPromoShow = async () => {
+		if (!isPromoUnspent() || !im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isVoiceMessageRecordingAvailable)) {
+			return false;
+		}
+		return (await im_v2_lib_voiceRecorder.CapabilityResolver.resolve()) !== im_v2_lib_voiceRecorder.Capability.unavailable;
+	};
+
+	// @vue/component
+	const VoiceRecorderPromo = {
+		name: 'VoiceRecorderPromo',
+		components: {
+			MessengerPopup: im_v2_component_elements_popup.MessengerPopup,
+			TextMd: ui_system_typography_vue.TextMd,
+			TextSm: ui_system_typography_vue.TextSm
+		},
+		props: {
+			bindElement: {
+				/** @type HTMLElement */
+				type: Object,
+				required: true
+			}
+		},
+		data() {
+			return {
+				isVisible: isPromoUnspent()
+			};
+		},
+		computed: {
+			POPUP_ID: () => POPUP_ID$1,
+			popupConfig() {
+				return {
+					bindElement: this.bindElement,
+					bindOptions: {
+						position: 'top'
+					},
+					className: 'bx-im-voice-recorder-promo-popup',
+					width: POPUP_WIDTH$1,
+					padding: 0,
+					background: 'var(--ui-color-accent-soft-element-blue)',
+					designSystemContext: '--ui-context-content-dark',
+					angle: true,
+					closeIcon: {
+						top: '6px',
+						right: '6px'
+					},
+					overlay: false,
+					ariaLabel: this.loc('IM_TEXTAREA_VOICE_RECORDER_PROMO_TITLE'),
+					// a hint nobody asked for must neither take focus nor trap it
+					focusTrap: false
+				};
+			}
+		},
+		mounted() {
+			if (!this.isVisible) {
+				return;
+			}
+			this.pointArrowAtButton();
+			// the promo takes no focus, so a screen reader would pass it over: it is announced once instead
+			ui_a11y.LiveAnnouncer.announce(this.loc('IM_TEXTAREA_VOICE_RECORDER_PROMO_ANNOUNCE'));
+			// the showing itself spends the promo: nothing that closes the popup brings it back
+			void im_v2_lib_promo.PromoManager.getInstance().markAsWatched(im_v2_const.PromoId.voiceMessageRecording);
+		},
+		methods: {
+			// the popup keeps its arrow near its own left edge, and a popup wider than the place left of
+			// the button gets moved away from it: the arrow is put back over the button it belongs to
+			pointArrowAtButton() {
+				const popup = main_popup.PopupManager.getPopupById(POPUP_ID$1);
+				if (!popup) {
+					return;
+				}
+				const buttonRect = this.bindElement.getBoundingClientRect();
+				const popupRect = popup.getPopupContainer().getBoundingClientRect();
+				popup.setAngle({
+					offset: Math.round(buttonRect.left + buttonRect.width / 2 - popupRect.left - ARROW_TIP_OFFSET)
+				});
+			},
+			close() {
+				this.isVisible = false;
+			},
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
+		template: `
+		<MessengerPopup
+			v-if="isVisible"
+			:id="POPUP_ID"
+			:config="popupConfig"
+			@close="close"
+		>
+			<div class="bx-im-voice-recorder-promo" data-testid="im-textarea-voice-recorder-promo">
+				<TextMd accent tag="div">{{ loc('IM_TEXTAREA_VOICE_RECORDER_PROMO_TITLE') }}</TextMd>
+				<TextSm
+					tag="div"
+					class="bx-im-voice-recorder-promo__text"
+				>{{ loc('IM_TEXTAREA_VOICE_RECORDER_PROMO_TEXT') }}</TextSm>
+			</div>
+		</MessengerPopup>
+	`
+	};
+
 	const FILE_DIALOG_ID = 'im-file-dialog';
 	function mapPickerFiles(items) {
 		return items.reduce((files, item) => {
@@ -9657,6 +10955,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	const ICON_SIZE$3 = 24;
 	const DOCUMENT_SIGN_SLIDER_URL = '/sign/doc/0/?chat_id=';
+	const CHECK_IN_EXTENSION = 'stafftrack.user-statistics-link';
+	const CHECK_IN_PROMO_EXTENSION = 'im.v2.component.elements.check-in-promo';
+
+	// Chats a check-in may be sent from: private conversations, group chats - the ones visible in search
+	// among them - and channels (BRIEF, P-4). Collabs, open lines and copilot chats are absent from the
+	// list, and that absence keeps the item out of them (BRIEF, P-5); so are both places of the portal that
+	// hold the whole company - the general chat and the general channel - where an attendance mark of one
+	// person would reach everyone. The general channel is named next to the general chat on purpose: an
+	// ordinary channel lets only its managers write and so shows no paperclip to a subscriber, while the
+	// general one is open to every member by default (GeneralChannel::getDefaultManageMessages()).
+	// A chat with a bot is not kept out this way either - it shares the type of a private conversation -
+	// so it is refused by a verdict of its own.
+	const CHECK_IN_CHAT_TYPES = new Set([im_v2_const.ChatType.user, im_v2_const.ChatType.chat, im_v2_const.ChatType.open, im_v2_const.ChatType.channel, im_v2_const.ChatType.openChannel]);
 
 	// @vue/component
 	const UploadMenu = {
@@ -9681,7 +10992,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		data() {
 			return {
 				showMenu: false,
-				showDiskPopup: false
+				showDiskPopup: false,
+				showCheckInPromo: false,
+				checkInPromoWatched: false,
+				checkInPromoComponent: null
 			};
 		},
 		computed: {
@@ -9704,19 +11018,27 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					title: this.loc('IM_TEXTAREA_SELECT_TASK'),
 					testId: 'im-upload-menu-task-item',
 					clickHandler: this.onCreateTaskClick,
-					showCondition: () => !this.isCopilotChat && !this.isGuest
+					showCondition: () => !this.isCopilotChat && this.isTaskCreationAvailable
 				}, {
 					icon: im_v2_component_elements_menu.MenuItemIcon.meeting,
 					title: this.loc('IM_TEXTAREA_SELECT_MEETING'),
 					testId: 'im-upload-menu-meeting-item',
 					clickHandler: this.onCreateMeetingClick,
-					showCondition: () => !this.isCopilotChat && !this.isGuest
+					showCondition: () => !this.isCopilotChat && this.isMeetingCreationAvailable
 				}, {
 					icon: im_v2_component_elements_menu.MenuItemIcon.calendarSlot,
 					title: this.loc('IM_TEXTAREA_SELECT_CALENDAR_SLOT'),
 					testId: 'im-upload-menu-calendar-slot-item',
 					clickHandler: this.onCreateCalendarSlotClick,
 					showCondition: () => this.isCalendarSlotAvailable && !this.isGuest
+				}, {
+					icon: im_v2_component_elements_menu.MenuItemIcon.checkIn,
+					title: this.loc('IM_TEXTAREA_SELECT_CHECK_IN'),
+					testId: 'im-upload-menu-check-in-item',
+					// the choice opens the dialog with the code, and the item says so beforehand
+					ariaHasPopup: 'dialog',
+					clickHandler: this.onCheckInClick,
+					showCondition: () => this.isCheckInAvailable
 				}, {
 					icon: im_v2_component_elements_menu.MenuItemIcon.documentSign,
 					title: this.loc('IM_TEXTAREA_SELECT_DOCUMENT_SIGN'),
@@ -9760,6 +11082,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			isCopilotChat() {
 				return this.chatType === im_v2_const.ChatType.copilot;
 			},
+			// A mark of being on the spot is sent to people, and a bot is not one of them: the chat carries
+			// the type of a private conversation, and only the user behind it tells the two apart.
+			isChatWithBot() {
+				if (this.chatType !== im_v2_const.ChatType.user) {
+					return false;
+				}
+				return this.$store.getters['users/isBot'](this.dialogId);
+			},
 			chatId() {
 				return this.dialog.chatId;
 			},
@@ -9770,11 +11100,41 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 				return im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(im_v2_const.ActionByRole.createDocumentSign, this.dialogId);
 			},
+			isTaskCreationAvailable() {
+				return im_v2_lib_entityCreator.EntityCreator.canCreateTaskForChat(this.dialogId);
+			},
+			isMeetingCreationAvailable() {
+				return im_v2_lib_entityCreator.EntityCreator.canCreateMeetingForChat(this.dialogId);
+			},
 			isCalendarSlotAvailable() {
 				return im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(im_v2_const.ActionByRole.createCalendarSlots, this.dialogId);
 			},
+			isCheckInAvailable() {
+				if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isCheckInAvailable)) {
+					return false;
+				}
+
+				// External users are not told apart here: the web has no such flag, and the server drops
+				// isCheckInAvailable for them and for guests alike (BRIEF, ERR-10).
+				return CHECK_IN_CHAT_TYPES.has(this.chatType) && !this.isGuest && !this.isChatWithBot;
+			},
+			needToShowCheckInPromo() {
+				if (!this.isCheckInAvailable) {
+					return false;
+				}
+
+				// The hint greets the person who already knows the check-in, and the startup answer folds
+				// that history together with the gates the server can settle once (BRIEF, R-11).
+				return im_v2_application_core.Core.getApplicationData().shouldShowCheckInPromo === true && im_v2_lib_promo.PromoManager.getInstance().needToShow(im_v2_const.PromoId.checkInFromChat);
+			},
 			isVoteCreationAvailable() {
-				if (!vote_application.VoteApplication?.canCreateVoteInChat(this.chatType)) {
+				// A thread is judged by the chat it hangs on: a poll belongs in a thread exactly where the
+				// parent admits one, and the whitelist of the vote module lists no comment chat at all. The
+				// comments of a channel post share that type and are no thread - they keep the answer they
+				// had before threads existed. Until the parent is loaded the chat answers for itself, and
+				// the whitelist refuses it, so the item waits.
+				const hostChat = im_v2_lib_channel.ThreadManager.isThread(this.dialogId) ? this.$store.getters['chats/getByChatId'](this.dialog.parentChatId) : this.dialog;
+				if (!hostChat || !vote_application.VoteApplication?.canCreateVoteInChat(hostChat.type)) {
 					return false;
 				}
 				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.voteCreationAvailable);
@@ -9800,12 +11160,73 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			attachLabel() {
 				return this.loc('IM_TEXTAREA_ICON_UPLOAD_TITLE');
+			},
+			// the promo hint speaks for the paperclip while it is shown, so the native tooltip stands down
+			attachTitle() {
+				return this.showCheckInPromo ? null : this.attachLabel;
+			}
+		},
+		watch: {
+			// R-11 asks for the hint on an opened chat, and this component outlives the chat it was mounted
+			// in: switching chats only replaces the dialogId prop, so the verdict is read on every change
+			// and not once per mount.
+			async needToShowCheckInPromo(needToShow) {
+				if (!needToShow) {
+					this.showCheckInPromo = false;
+					return;
+				}
+				await this.tryToShowCheckInPromo();
 			}
 		},
 		created() {
 			this.uploadManager = new im_v2_lib_uploading.UploadManager();
 		},
+		async mounted() {
+			await this.tryToShowCheckInPromo();
+		},
 		methods: {
+			async tryToShowCheckInPromo() {
+				// one show per person, remembered here rather than asked of the promo manager: markAsWatched
+				// hands back nothing to wait for, so the promo leaves the local list a microtask later and a
+				// chat switched inside that gap would be given the hint a second time
+				if (this.checkInPromoWatched || !this.needToShowCheckInPromo) {
+					return;
+				}
+
+				// The hint gives way at the field: the promo of the voice recorder came with another feature,
+				// greets the same opened chat and spends its single show on the showing itself. Only a rival
+				// that can still show holds the queue - a spent one, or one this portal and browser will never
+				// put up, delays nothing, or the hint would wait forever where no rival can appear.
+				if (await canVoiceRecorderPromoShow()) {
+					return;
+				}
+
+				// The hint and the pulsar it draws live in an extension of their own, pulled only for the
+				// person who is about to see them: kept as a plain import they would ride in the textarea
+				// bundle of every chat opening, check-in on the portal or not.
+				if (!this.checkInPromoComponent) {
+					try {
+						const {
+							CheckInPromo
+						} = await main_core.Runtime.loadExtension(CHECK_IN_PROMO_EXTENSION);
+
+						// the component is a definition, not state: a reactive proxy over it buys nothing
+						this.checkInPromoComponent = ui_vue3.markRaw(CheckInPromo);
+					} catch (error) {
+						console.error('ChatTextarea: UploadMenu: load check-in promo error', error);
+						return;
+					}
+				}
+
+				// the chat could have been left while the extension was on its way, and the show is single
+				if (this.checkInPromoWatched || !this.needToShowCheckInPromo) {
+					return;
+				}
+
+				// the hint binds to the paperclip, so it waits for the icon to be in the document
+				await this.$nextTick();
+				this.showCheckInPromo = true;
+			},
 			onSelectLocalFile() {
 				this.$refs.fileInput.click();
 				this.showMenu = false;
@@ -9846,7 +11267,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (this.showMenu !== true) {
 					im_v2_lib_analytics.Analytics.getInstance().attachMenu.onOpenUploadMenu(this.dialogId);
 				}
+
+				// the hint lives between the opened chat and the first press of the paperclip (BRIEF, R-11)
+				if (this.showCheckInPromo) {
+					this.onCloseCheckInPromo();
+				}
 				this.showMenu = true;
+			},
+			onCloseCheckInPromo() {
+				this.showCheckInPromo = false;
+				this.checkInPromoWatched = true;
+				void im_v2_lib_promo.PromoManager.getInstance().markAsWatched(im_v2_const.PromoId.checkInFromChat);
 			},
 			async onCreateCalendarSlotClick(event) {
 				if (!calendar_sharing_interface.GroupSharingController) {
@@ -9863,6 +11294,27 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				} catch (errors) {
 					im_v2_lib_notifier.Notifier.onDefaultError();
 					console.error('ChatTextarea: UploadMenu: select slots error', errors);
+				}
+			},
+			async onCheckInClick() {
+				this.showMenu = false;
+				// the chat is taken once, before the first await: this component outlives the chat it is
+				// mounted in, and a person who leaves for another one while the module is loading would
+				// otherwise get the code of the chat they left for, reported to analytics as the one they left
+				const dialogId = this.dialogId;
+				im_v2_lib_analytics.Analytics.getInstance().chatEntities.onCreateCheckInFromTextareaClick(dialogId);
+				try {
+					// The check-in module is optional on a portal, so its popup is pulled on demand
+					// instead of becoming a dependency of the whole textarea.
+					const {
+						UserStatisticsLink
+					} = await main_core.Runtime.loadExtension(CHECK_IN_EXTENSION);
+					new UserStatisticsLink({
+						dialogId
+					}).show();
+					im_v2_lib_analytics.Analytics.getInstance().checkIn.onOpenCheckInPopupFromTextarea();
+				} catch (error) {
+					console.error('ChatTextarea: UploadMenu: open check-in popup error', error);
 				}
 			},
 			onCreateDocumentSignClick() {
@@ -9889,6 +11341,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			<IconButton
 				:iconName="OutlineIcons.ATTACH"
 				:label="attachLabel"
+				:title="attachTitle"
 				:iconColor="iconColor"
 				:iconSize="ICON_SIZE"
 				:expanded="showMenu"
@@ -9898,12 +11351,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				@click="onUploadButtonClick"
 			/>
 		</div>
+		<component
+			:is="checkInPromoComponent"
+			v-if="showCheckInPromo"
+			:bindElement="$refs.upload"
+			@close="onCloseCheckInPromo"
+		/>
 		<MessengerMenu v-if="showMenu" :config="menuConfig" @close="showMenu = false" className="bx-im-file-menu__scope">
 			<MenuItem
 				v-for="item in availableMenuItems"
 				:icon="item.icon"
 				:title="item.title"
 				:data-testid="item.testId"
+				:aria-haspopup="item.ariaHasPopup"
 				@click="item.clickHandler"
 			/>
 			<input
@@ -11806,8 +13266,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
-	const POPUP_ID$1 = 'im-chat-upload-preview-popup';
-	const POPUP_WIDTH$1 = 400;
+	const POPUP_ID = 'im-chat-upload-preview-popup';
+	const POPUP_WIDTH = 400;
 
 	// @vue/component
 	const UploadPreviewPopup = {
@@ -11872,12 +13332,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				isContentReady: false,
 				batchFilesCount: null,
 				// a shared DOM id would collide the teleport targets of two mounted textareas
-				popupId: `${POPUP_ID$1}-${im_v2_lib_utils.Utils.text.getUuidV4()}`
+				popupId: `${POPUP_ID}-${im_v2_lib_utils.Utils.text.getUuidV4()}`
 			};
 		},
 		computed: {
-			POPUP_ID: () => POPUP_ID$1,
-			POPUP_WIDTH: () => POPUP_WIDTH$1,
+			POPUP_ID: () => POPUP_ID,
+			POPUP_WIDTH: () => POPUP_WIDTH,
 			// the session keeps its files outside Vue reactivity, so the store keys are what makes the batch
 			// reactive: a file joining it adds a key here
 			...ui_vue3_vuex.mapState({
@@ -12025,107 +13485,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
-	const POPUP_ID = 'im-voice-recorder-promo';
-	const POPUP_WIDTH = 320;
-	// the distance from the left edge of the arrow box to the tip of the arrow inside it
-	const ARROW_TIP_OFFSET = 17;
-
-	// @vue/component
-	const VoiceRecorderPromo = {
-		name: 'VoiceRecorderPromo',
-		components: {
-			MessengerPopup: im_v2_component_elements_popup.MessengerPopup,
-			TextMd: ui_system_typography_vue.TextMd,
-			TextSm: ui_system_typography_vue.TextSm
-		},
-		props: {
-			bindElement: {
-				/** @type HTMLElement */
-				type: Object,
-				required: true
-			}
-		},
-		data() {
-			return {
-				// who gets the promo is counted on the server; the client only asks whether this user is among them
-				isVisible: im_v2_lib_promo.PromoManager.getInstance().needToShow(im_v2_const.PromoId.voiceMessageRecording)
-			};
-		},
-		computed: {
-			POPUP_ID: () => POPUP_ID,
-			popupConfig() {
-				return {
-					bindElement: this.bindElement,
-					bindOptions: {
-						position: 'top'
-					},
-					className: 'bx-im-voice-recorder-promo-popup',
-					width: POPUP_WIDTH,
-					padding: 0,
-					background: 'var(--ui-color-accent-soft-element-blue)',
-					designSystemContext: '--ui-context-content-dark',
-					angle: true,
-					closeIcon: {
-						top: '6px',
-						right: '6px'
-					},
-					overlay: false,
-					ariaLabel: this.loc('IM_TEXTAREA_VOICE_RECORDER_PROMO_TITLE'),
-					// a hint nobody asked for must neither take focus nor trap it
-					focusTrap: false
-				};
-			}
-		},
-		mounted() {
-			if (!this.isVisible) {
-				return;
-			}
-			this.pointArrowAtButton();
-			// the promo takes no focus, so a screen reader would pass it over: it is announced once instead
-			ui_a11y.LiveAnnouncer.announce(this.loc('IM_TEXTAREA_VOICE_RECORDER_PROMO_ANNOUNCE'));
-			// the showing itself spends the promo: nothing that closes the popup brings it back
-			void im_v2_lib_promo.PromoManager.getInstance().markAsWatched(im_v2_const.PromoId.voiceMessageRecording);
-		},
-		methods: {
-			// the popup keeps its arrow near its own left edge, and a popup wider than the place left of
-			// the button gets moved away from it: the arrow is put back over the button it belongs to
-			pointArrowAtButton() {
-				const popup = main_popup.PopupManager.getPopupById(POPUP_ID);
-				if (!popup) {
-					return;
-				}
-				const buttonRect = this.bindElement.getBoundingClientRect();
-				const popupRect = popup.getPopupContainer().getBoundingClientRect();
-				popup.setAngle({
-					offset: Math.round(buttonRect.left + buttonRect.width / 2 - popupRect.left - ARROW_TIP_OFFSET)
-				});
-			},
-			close() {
-				this.isVisible = false;
-			},
-			loc(phraseCode) {
-				return this.$Bitrix.Loc.getMessage(phraseCode);
-			}
-		},
-		template: `
-		<MessengerPopup
-			v-if="isVisible"
-			:id="POPUP_ID"
-			:config="popupConfig"
-			@close="close"
-		>
-			<div class="bx-im-voice-recorder-promo" data-testid="im-textarea-voice-recorder-promo">
-				<TextMd accent tag="div">{{ loc('IM_TEXTAREA_VOICE_RECORDER_PROMO_TITLE') }}</TextMd>
-				<TextSm
-					tag="div"
-					class="bx-im-voice-recorder-promo__text"
-				>{{ loc('IM_TEXTAREA_VOICE_RECORDER_PROMO_TEXT') }}</TextSm>
-			</div>
-		</MessengerPopup>
-	`
-	};
-
-	const ICON_SIZE$1 = 26;
+	const ICON_SIZE$1 = 22;
 	const MAIN_POINTER_BUTTON = 0;
 
 	// @vue/component
@@ -12166,7 +13526,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 		},
 		computed: {
-			OutlineIcons: () => ui_iconSet_api_vue.Outline,
+			SolidIcons: () => ui_iconSet_api_vue.Solid,
 			ICON_SIZE: () => ICON_SIZE$1,
 			// a button that only greys out leaves the user guessing what took the microphone
 			buttonHint() {
@@ -12267,7 +13627,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			@keydown="handleActivationKeydown"
 			@click="handleActivationClick"
 		>
-			<BIcon :name="OutlineIcons.MICROPHONE_ON" :size="ICON_SIZE" />
+			<BIcon :name="SolidIcons.MICROPHONE_ON" :size="ICON_SIZE" />
 			<VoiceRecorderPromo v-if="showPromo" :bindElement="promoBindElement" />
 		</button>
 	`
@@ -12295,7 +13655,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	let lastTypedTextHoldId = 0;
 
 	// loaded on the first press and not with the chat: only the user who pressed the microphone needs it
-	const VOICE_RECORDING_EXTENSION = 'im.v2.lib.voice-recorder.recording';
+	const VOICE_RECORDING_EXTENSION = 'im.v2.component.voice-recorder';
 	const VOICE_RECORD_NAME = 'voice-message';
 	// the storage reads the kind of a file from its extension: an mp4 container of audio has to arrive
 	// as m4a, or the chat would show a video
@@ -12310,7 +13670,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			BIcon: ui_iconSet_api_vue.BIcon,
 			UploadMenu,
 			EmoteSelector,
-			SendButton: im_v2_component_elements_sendButton.SendButton,
+			ScheduledMessageFlow,
+			ScheduledMessagesIcon,
+			ScheduledSendButton,
 			UploadPreviewPopup,
 			MentionPopup,
 			SlashCommandPopup,
@@ -12369,6 +13731,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			// default off: untouched surfaces keep their existing input behavior; enabling surfaces opt in
 			withKeyboardNavigation: {
+				type: Boolean,
+				default: false
+			},
+			withScheduledMessages: {
 				type: Boolean,
 				default: false
 			},
@@ -12523,6 +13889,18 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			marketMode() {
 				return this.panelType === im_v2_const.TextareaPanelType.market;
+			},
+			hasText() {
+				return this.text.trim() !== '';
+			},
+			isScheduledMessagesEnabled() {
+				return this.withScheduledMessages && im_v2_lib_scheduledMessage.isScheduledMessageAvailable(this.dialogId);
+			},
+			canScheduleMessage() {
+				return this.isScheduledMessagesEnabled && this.hasText && !this.hasActiveMessageAction();
+			},
+			textToSchedule() {
+				return this.mentionReplacementMap ? this.mentionReplacementMap.apply(this.text) : this.text;
 			},
 			isDisabled() {
 				if (this.disabled) {
@@ -13030,6 +14408,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			clear() {
 				this.text = '';
 				this.mentionReplacementMap?.clear();
+			},
+			onScheduleLater() {
+				im_v2_lib_analytics.Analytics.getInstance().scheduledMessages.onClickSendLater(this.dialogId);
+				this.$refs.scheduledMessageFlow.openPicker(this.textToSchedule);
+			},
+			onScheduledMessageCreated() {
+				this.resetTextarea();
 			},
 			hasActiveMessageAction() {
 				return MESSAGE_ACTION_PANELS.has(this.panelType);
@@ -13650,7 +15035,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (!this.isOwnInsertEvent(event.getData())) {
 					return;
 				}
-				this.text = im_v2_lib_textarea.Textarea.insertText(this.$refs.textarea, event.getData());
+				const data = event.getData();
+				const text = data.text.replaceAll(/\[user=(\d+)](.+?)\[\/user]/gi, (bbCode, userId, mentionText) => {
+					const token = this.mentionReplacementMap.addBounded(mentionText, bbCode, userId);
+					this.getDraftManager().setDraftMentions(this.draftKey, this.mentionReplacementMap.getAll());
+					return token;
+				});
+				this.text = im_v2_lib_textarea.Textarea.insertText(this.$refs.textarea, {
+					...data,
+					text
+				});
 			},
 			onEditMessage(event) {
 				const {
@@ -14265,10 +15659,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					type: this.panelType,
 					context: this.panelContext
 				};
-				let textWithMentions = text;
+				let mentions = {};
 				let sentSomething = false;
 				try {
-					textWithMentions = this.mentionReplacementMap?.apply(text) ?? text;
+					mentions = this.mentionReplacementMap?.getAll() ?? {};
+					const textWithMentions = this.mentionReplacementMap?.apply(text) ?? text;
 
 					// the caption is handed over to the sending pipeline right away, so the whole state goes
 					// down before the upload await: afterwards the field may hold the next typed message
@@ -14281,19 +15676,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					} = this;
 					const diskFiles = files.filter(file => file.getOrigin() === ui_uploader_core.FileOrigin.SERVER);
 					const localFiles = files.filter(file => file.getOrigin() !== ui_uploader_core.FileOrigin.SERVER);
-					if (main_core.Type.isArrayFilled(diskFiles)) {
-						this.getUploadingService().sendDiskFilesFromPreview({
-							files: diskFiles,
-							dialogId,
-							text: textWithMentions,
-							replyId,
-							sendAsFile
-						});
-						sentSomething = true;
-					}
+					let multiUploadingResult = null;
 					if (main_core.Type.isArrayFilled(localFiles)) {
 						const policy = this.getUploadManager().getPolicy(dialogId);
-						const multiUploadingResult = await this.getUploadManager().upload({
+						multiUploadingResult = await this.getUploadManager().upload({
 							files: localFiles,
 							dialogId,
 							autoUpload: false,
@@ -14301,6 +15687,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 							maxFilesCount: policy?.maxFilesPerMessage
 						});
 						await multiUploadingResult.loadAllComplete;
+					}
+					if (main_core.Type.isArrayFilled(diskFiles)) {
+						await this.getUploadingService().sendDiskFilesFromPreview({
+							files: diskFiles,
+							dialogId,
+							text: textWithMentions,
+							replyId,
+							sendAsFile,
+							uploadingId: multiUploadingResult?.uploadingId
+						});
+						sentSomething = true;
+					}
+					if (multiUploadingResult) {
 						multiUploadingResult.uploaderIds.forEach((uploaderId, index) => {
 							this.getUploadingService().sendMessageWithFiles({
 								uploaderId,
@@ -14319,7 +15718,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					if (!sentSomething) {
 						this.restoreUnsentCaption({
 							text,
-							textWithMentions,
+							mentions,
 							panel
 						});
 					}
@@ -14338,14 +15737,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					im_v2_lib_notifier.Notifier.onDefaultError();
 					this.restoreUnsentCaption({
 						text,
-						textWithMentions,
+						mentions,
 						panel
 					});
 				}
 			},
 			restoreUnsentCaption({
 				text,
-				textWithMentions,
+				mentions,
 				panel
 			}) {
 				// the user may have started the next message while the files were uploading: their input wins
@@ -14353,7 +15752,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					return;
 				}
 				if (this.mentionReplacementMap) {
-					const mentions = this.mentionReplacementMap.extract(textWithMentions);
 					this.mentionReplacementMap.set(mentions);
 					this.getDraftManager().setDraftMentions(this.draftKey, mentions);
 				}
@@ -14639,6 +16037,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 							v-if="isAutoDeleteEnabled"
 							:dialogId="dialogId"
 						/>
+						<ScheduledMessagesIcon
+							v-if="isScheduledMessagesEnabled"
+							:dialogId="dialogId"
+						/>
 						<IconButton
 							v-if="showMarketIcon"
 							ref="marketIcon"
@@ -14668,15 +16070,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 							:isAudioInputActive="isAudioInputActive"
 							@press="startVoiceRecording"
 						/>
-						<SendButton
+						<ScheduledSendButton
 							v-else
 							:dialogId="dialogId"
 							:editMode="editMode"
 							:isDisabled="isDisabled"
 							:isStopGenerationState="isStopGenerationState"
+							:canSchedule="canScheduleMessage"
 							:data-testid="isStopGenerationState ? 'copilot-generation-stop-btn' : 'im-textarea-send-btn'"
 							@click="sendMessage"
 							@stop="stopGeneration"
+							@scheduleLater="onScheduleLater"
 						/>
 					</div>
 				</div>
@@ -14688,6 +16092,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					class="bx-im-textarea__sr-only"
 				>{{ loc('IM_TEXTAREA_KEYBOARD_NAV_ARIA') }}</span>
 			</div>
+			<ScheduledMessageFlow
+				ref="scheduledMessageFlow"
+				:dialogId="dialogId"
+				@created="onScheduledMessageCreated"
+				@close="focus"
+			/>
 			<UploadPreviewPopup
 				v-if="previewSessionId"
 				:dialogId="dialogId"
@@ -14738,5 +16148,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.MentionAddUserService = MentionAddUserService;
 	exports.VoiceRecorderButton = VoiceRecorderButton;
 	exports.canAddToChat = canAddToChat;
-})(this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {}, BX??{}, BX?.Event??{}, BX?.UI?.IconSet??{}, window??{}, BX?.UI?.Uploader??{}, BX?.Vue3??{}, BX?.Messenger?.v2?.Application??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Const??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Css??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Main??{}, BX?.UI?.Accessibility??{}, BX?.UI?.System?.Chip?.Vue??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component??{}, BX?.Messenger?.v2?.Provider?.Service??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.System?.Input?.Vue??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.IconSet??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.Vue3?.Components??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.UI?.System?.Typography?.Vue??{}, BX?.Calendar?.Sharing??{}, BX?.Vote??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX??{}, BX?.Disk??{}, BX?.Vue3?.Vuex??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, BX?.UI?.System?.Checkbox??{}, BX?.UI?.System?.Illustration?.Vue??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.UI?.System?.Tooltip?.Vue??{}, BX?.Vue3?.Components??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{});;
+})(this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {}, BX??{}, BX?.Event??{}, BX?.UI?.IconSet??{}, window??{}, BX?.UI?.Uploader??{}, BX?.Vue3??{}, BX?.Messenger?.v2?.Application??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Const??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Css??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Main??{}, BX?.UI?.Accessibility??{}, BX?.UI?.System?.Chip?.Vue??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component??{}, BX?.Messenger?.v2?.Provider?.Service??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.System?.Input?.Vue??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.IconSet??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.Vue3?.Components??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.UI?.System?.Typography?.Vue??{}, BX?.Vue3?.Components??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Calendar?.Sharing??{}, BX?.Vote??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX??{}, BX?.Disk??{}, BX?.Vue3?.Vuex??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, BX?.UI?.System?.Checkbox??{}, BX?.UI?.System?.Illustration?.Vue??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.UI?.System?.Tooltip?.Vue??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, window??{}, BX?.Messenger?.v2?.Lib??{});;
 //# sourceMappingURL=textarea.bundle.js.map

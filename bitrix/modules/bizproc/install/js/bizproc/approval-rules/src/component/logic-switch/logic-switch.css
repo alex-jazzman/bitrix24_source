@@ -1,0 +1,43 @@
+.bizproc-approval-rules-logic {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-approval-rules-logic__caption {
+	color: var(--ui-color-base-3);
+}
+
+/* Two options side by side: the chosen one is lifted onto the ground of the form, not coloured in. */
+.bizproc-approval-rules-logic__options {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	padding: var(--ui-space-inset-3xs);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-tertiary);
+}
+
+.bizproc-approval-rules-logic__option {
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-2);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-approval-rules-logic__option:hover:not(:disabled) {
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-approval-rules-logic__option.--selected {
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-approval-rules-logic__option:disabled {
+	color: var(--ui-color-base-4);
+	cursor: default;
+}

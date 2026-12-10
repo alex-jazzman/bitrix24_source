@@ -26,6 +26,7 @@ export class BatchManager
 	_hasLayout = false;
 
 	_isRunning = false;
+	#isRunStateReported = false;
 
 	_progressChangeHandler = this.onProgress.bind(this);
 	_documentUnloadHandler = this.onDocumentUnload.bind(this);
@@ -128,6 +129,11 @@ export class BatchManager
 	getId(): string
 	{
 		return this._id;
+	}
+
+	getGridId(): string
+	{
+		return this._gridId;
 	}
 
 	getEntityIds(): null | number[]
@@ -261,6 +267,7 @@ export class BatchManager
 		}
 		this._isRunning = true;
 		ProcessRegistry.Instance.registerProcessRun(this._gridId);
+		this.#reportRunState(true);
 
 		BX.bind(window, 'beforeunload', this._documentUnloadHandler);
 		this.enableGridFilter(false);
@@ -351,6 +358,24 @@ export class BatchManager
 		{
 			BX.Main.gridManager?.reload(this._gridId);
 		}
+
+		if (this.#isRunStateReported)
+		{
+			this.#reportRunState(false);
+		}
+	}
+
+	/**
+	 * The event stays in the window of the manager: the process registry is shared with window.top,
+	 * and the grids of the cards of one type have the same id, so it can't tell whose process runs.
+	 */
+	#reportRunState(isRunning: boolean): void
+	{
+		this.#isRunStateReported = isRunning;
+
+		// the subscribers listen with BX.addCustomEvent, as to the other events of the managers
+		// eslint-disable-next-line @bitrix24/bitrix24-rules/no-bx
+		BX.onCustomEvent(window, 'BX.Crm.Autorun.BatchManager:onRunStateChange', [this, isRunning]);
 	}
 
 	enableGridFilter(enable)

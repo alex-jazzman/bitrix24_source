@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Catalog = this.BX.Catalog || {};
-(function (exports, catalog_entityCard, catalog_storeEnableWizard, main_core, main_core_events, main_popup, ui_buttons, ui_entitySelector, ui_label, currency_currencyCore) {
+(function (exports, catalog_entityCard, catalog_storeA11y, catalog_storeEnableWizard, main_core, main_core_events, main_popup, ui_buttons, ui_entitySelector, ui_label, currency_currencyCore) {
 	'use strict';
 
 	class StoreDocumentFieldConfigurator extends BX.UI.EntityEditorFieldConfigurator {
@@ -689,6 +689,9 @@ this.BX.Catalog = this.BX.Catalog || {};
 
 	function _callSuper(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct = function () { return !!t; })(); }
+	const CREATED_DOCUMENT_MAX_AGE = 60_000;
+	const PENDING_ACTION_MAX_AGE = 60 * 1000;
+	const RELOADING_ACTIONS = new Set(['CONDUCT', 'CANCEL_CONDUCT']);
 	let DocumentCard = /*#__PURE__*/function (_BaseCard) {
 		function DocumentCard(id, settings) {
 			var _this;
@@ -707,6 +710,7 @@ this.BX.Catalog = this.BX.Catalog || {};
 			_this.lockedCancellation = settings.lockedCancellation || false;
 			_this.activeTabId = 'main';
 			_this.insidePageTitleConfig = settings.insidePageTitleConfig || {};
+			_this.pageTitle = main_core.Type.isStringFilled(settings.pageTitle) ? settings.pageTitle : '';
 			_this.isTabAnalyticsSent = false;
 			if (main_core.Type.isPlainObject(_this.insidePageTitleConfig)) {
 				_this.appendInsidePageTitle(_this.insidePageTitleConfig);
@@ -737,14 +741,10 @@ this.BX.Catalog = this.BX.Catalog || {};
 				let editButton = null;
 				let pageLink = null;
 				if (config.enableEditTitle) {
-					editButton = main_core.Tag.render`
-				<span id="pagetitle_edit" class="pagetitle-edit-button"></span>
-			`;
+					editButton = DocumentCard.makeKeyboardButton(main_core.Tag.render`<span id="pagetitle_edit" class="pagetitle-edit-button"></span>`, main_core.Loc.getMessage('CATALOG_DOCUMENT_CARD_EDIT_TITLE_ARIA'));
 				}
 				if (config.enablePageLink) {
-					pageLink = main_core.Tag.render`
-				<span id="${this.settings.copyLinkButtonId}" class="page-link-btn"></span>
-			`;
+					pageLink = DocumentCard.makeKeyboardButton(main_core.Tag.render`<span id="${this.settings.copyLinkButtonId}" class="page-link-btn"></span>`, main_core.Loc.getMessage('CATALOG_DOCUMENT_CARD_COPY_LINK_ARIA'));
 				}
 				if (editButton || pageLink) {
 					const buttonContainer = main_core.Tag.render`
@@ -771,6 +771,11 @@ this.BX.Catalog = this.BX.Catalog || {};
 					main_core.Dom.append(label.render(), titleContainer);
 				}
 			}
+
+			/**
+			 * The CRM entity editor puts the caption of the document into the page title, and the caption of a new
+			 * document is empty. The page title also names the slider of the card, so the title given by the server is kept.
+			 */
 		}, {
 			key: "initDocumentTypeSelector",
 			value: function initDocumentTypeSelector() {
@@ -809,14 +814,33 @@ this.BX.Catalog = this.BX.Catalog || {};
 						}
 					});
 				});
-				const popupMenu = main_popup.MenuManager.create({
+				main_core.Dom.attr(documentTypeSelector, {
+					role: 'button',
+					tabindex: 0,
+					'aria-haspopup': 'menu',
+					'aria-expanded': 'false'
+				});
+				const popupMenu = main_popup.MenuManager.create(catalog_storeA11y.withMenuDefaults({
 					id: 'document-type-selector',
 					bindElement: documentTypeSelector,
-					items: menuItems
-				});
+					items: menuItems,
+					focusTrap: {
+						initialFocus: 'container'
+					},
+					events: {
+						onShow: () => main_core.Dom.attr(documentTypeSelector, 'aria-expanded', 'true'),
+						onClose: () => main_core.Dom.attr(documentTypeSelector, 'aria-expanded', 'false')
+					}
+				}, main_core.Loc.getMessage('CATALOG_DOCUMENT_CARD_TYPE_MENU_ARIA')));
 				documentTypeSelector.addEventListener('click', e => {
 					e.preventDefault();
 					popupMenu.show();
+				});
+				main_core.Event.bind(documentTypeSelector, 'keydown', e => {
+					if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+						e.preventDefault();
+						popupMenu.show();
+					}
 				});
 			}
 		}, {
@@ -927,6 +951,9 @@ this.BX.Catalog = this.BX.Catalog || {};
 		}, {
 			key: "subscribeToEvents",
 			value: function subscribeToEvents() {
+				main_core_events.EventEmitter.subscribe(`${this.editorName}:onInit`, () => {
+					DocumentCard.restorePageTitle(this.pageTitle);
+				});
 				this.subscribeToUserSelectorEvent();
 				this.subscribeToValidationFailedEvent();
 				this.subscribeToOnSaveEvent();
@@ -936,6 +963,249 @@ this.BX.Catalog = this.BX.Catalog || {};
 				this.subscribeToBeforeEntityRedirectEvent();
 				this.subscribeToCreateUserFieldEvent();
 				this.subscribeToFieldConfiguratorEvent();
+				this.subscribeToAnnouncementEvents();
+			}
+		}, {
+			key: "subscribeToAnnouncementEvents",
+			value: function subscribeToAnnouncementEvents() {
+				this.pendingActionId = null;
+				main_core_events.EventEmitter.subscribe(`${this.editorName}:onSave`, event => {
+					this.pendingActionId = event.data[1]?.cancel ? null : event.data[1]?.actionId || 'SAVE';
+				});
+				main_core_events.EventEmitter.subscribe(`${this.editorName}:onDirectAction`, event => {
+					if (event.data[1]?.cancel) {
+						// The request is not sent: the card is not reloaded, and nothing is announced after a reload.
+						this.takePendingAction();
+						this.pendingActionId = null;
+						return;
+					}
+					this.pendingActionId = event.data[1]?.actionId || null;
+				});
+				main_core_events.EventEmitter.subscribe(`${this.editorName}:onFailedValidation`, event => {
+					this.announceValidationFailure(event.data[1]);
+				});
+				const announceSaved = event => {
+					if (RELOADING_ACTIONS.has(this.pendingActionId)) {
+						// Conducting and cancelling reload the card, and the reloaded card announces the outcome.
+						this.pendingActionId = null;
+						return;
+					}
+					const savedTitle = DocumentCard.getSavedDocumentTitle(event);
+					const createdId = Number(event?.data?.[0]?.entityId ?? 0);
+					if (savedTitle === '' && this.entityId <= 0 && createdId > 0) {
+						// The title of a new document is given by the server: the card it reloads into announces it.
+						DocumentCard.rememberCreatedDocument(createdId, this.pendingActionId || 'SAVE');
+						this.pendingActionId = null;
+						return;
+					}
+					this.announceActionSuccess(savedTitle || this.getDocumentTitle());
+				};
+				main_core_events.EventEmitter.subscribe(this.getEditorGlobalEventName('onEntityUpdate'), announceSaved);
+				main_core_events.EventEmitter.subscribe(this.getEditorGlobalEventName('onEntityCreate'), announceSaved);
+				this.announceReloadedActionOutcome();
+				main_core_events.EventEmitter.subscribe('beforeEntityRedirect', () => {
+					const actionId = this.takePendingAction();
+					if (actionId) {
+						this.pendingActionId = actionId;
+						this.announceActionSuccess();
+					}
+				});
+				main_core.Event.bind(document, 'click', this.onToolPanelClick.bind(this), true);
+				this.observeToolPanelErrors();
+			}
+
+			/**
+			 * The CRM editor fires the global events of the entity under its own names.
+			 */
+		}, {
+			key: "getEditorGlobalEventName",
+			value: function getEditorGlobalEventName(eventName) {
+				if (this.editorName !== 'BX.Crm.EntityEditor') {
+					return eventName;
+				}
+				const aliases = {
+					onEntityUpdate: 'onCrmEntityUpdate',
+					onEntityCreate: 'onCrmEntityCreate'
+				};
+				return aliases[eventName] ?? eventName;
+			}
+
+			/**
+			 * The title of the document as saved: a new document gets its title on the server,
+			 * while the page still shows the title of the creation form.
+			 */
+		}, {
+			key: "takeCreatedAction",
+			value:
+			/**
+			 * The action that created this document, if the card was opened right after it.
+			 */
+			function takeCreatedAction(now = Date.now()) {
+				try {
+					const key = DocumentCard.getCreatedDocumentKey(this.entityId);
+					const [actionId, at] = String(sessionStorage.getItem(key) ?? '').split('|');
+					sessionStorage.removeItem(key);
+					return actionId && DocumentCard.isRecent(at, CREATED_DOCUMENT_MAX_AGE, now) ? actionId : null;
+				} catch {
+					return null;
+				}
+			}
+		}, {
+			key: "rememberPendingAction",
+			value:
+			/**
+			 * Conducting and cancelling reload the card: the action is remembered before the request
+			 * and its outcome is announced by the reloaded card.
+			 */
+			function rememberPendingAction(actionId, now = Date.now()) {
+				try {
+					sessionStorage.setItem(DocumentCard.getPendingActionKey(this.entityId), `${actionId}|${now}`);
+				} catch {
+					// Storage is unavailable: the outcome after the reload stays unannounced.
+				}
+			}
+
+			/**
+			 * The action remembered for this document, if it was remembered recently enough
+			 * to be the one whose outcome the card shows.
+			 */
+		}, {
+			key: "takePendingAction",
+			value: function takePendingAction(now = Date.now()) {
+				try {
+					const key = DocumentCard.getPendingActionKey(this.entityId);
+					const [actionId, at] = String(sessionStorage.getItem(key) ?? '').split('|');
+					sessionStorage.removeItem(key);
+					return RELOADING_ACTIONS.has(actionId) && DocumentCard.isRecent(at, PENDING_ACTION_MAX_AGE, now) ? actionId : null;
+				} catch {
+					return null;
+				}
+			}
+		}, {
+			key: "announceReloadedActionOutcome",
+			value: function announceReloadedActionOutcome() {
+				DocumentCard.forgetOutdatedActions();
+				const createdActionId = this.takeCreatedAction();
+				if (createdActionId && (createdActionId !== 'SAVE_AND_CONDUCT' || this.isDocumentConducted)) {
+					this.pendingActionId = createdActionId;
+					this.announceActionSuccess();
+					return;
+				}
+				const actionId = this.takePendingAction();
+				if (actionId === 'CONDUCT' && this.isDocumentConducted) {
+					this.pendingActionId = actionId;
+					this.announceActionSuccess();
+				} else if (actionId === 'CANCEL_CONDUCT' && !this.isDocumentConducted) {
+					this.pendingActionId = actionId;
+					this.announceActionSuccess();
+				}
+			}
+		}, {
+			key: "onToolPanelClick",
+			value: function onToolPanelClick(event) {
+				const actionId = [...RELOADING_ACTIONS].find(id => event.target?.closest?.(`#ui-entity-section-control-${id}`));
+				if (actionId) {
+					// A cancellation that opens the confirmation dialog is dropped by the cancelled direct action
+					// and remembered again when it is confirmed.
+					this.rememberPendingAction(actionId);
+				}
+			}
+
+			/**
+			 * Request errors are shown in the error block of the tool panel of the card editor;
+			 * the editor is laid out after the card is created.
+			 */
+		}, {
+			key: "observeToolPanelErrors",
+			value: function observeToolPanelErrors() {
+				this.observedErrorBlocks = new WeakSet();
+				this.observeEditorToolPanelErrors(this.getEditorInstance());
+				main_core_events.EventEmitter.subscribe(`${this.editorName}:onInit`, event => {
+					this.observeEditorToolPanelErrors(event.data[0]);
+				});
+			}
+		}, {
+			key: "observeEditorToolPanelErrors",
+			value: function observeEditorToolPanelErrors(editor) {
+				const errorBlock = editor?._toolPanel?._errorContainer;
+				if (!main_core.Type.isDomNode(errorBlock) || this.observedErrorBlocks.has(errorBlock) || !this.isOwnEditor(editor)) {
+					return;
+				}
+				this.observedErrorBlocks.add(errorBlock);
+				const announced = new WeakSet();
+				const observer = new MutationObserver(() => {
+					const texts = [...errorBlock.querySelectorAll('.ui-entity-section-control-error-text')].filter(node => !announced.has(node)).map(node => {
+						announced.add(node);
+						return node.textContent;
+					});
+					if (texts.length > 0) {
+						const reloadActionId = this.takePendingAction();
+						this.announceActionFailure(texts, this.pendingActionId ?? reloadActionId);
+					}
+				});
+				observer.observe(errorBlock, {
+					childList: true
+				});
+			}
+		}, {
+			key: "isOwnEditor",
+			value: function isOwnEditor(editor) {
+				const editorContainer = main_core.Type.isFunction(editor?.getContainer) ? editor.getContainer() : null;
+				return !main_core.Type.isDomNode(this.container) || !main_core.Type.isDomNode(editorContainer) || this.container.contains(editorContainer);
+			}
+		}, {
+			key: "announceActionSuccess",
+			value: function announceActionSuccess(documentTitle = this.getDocumentTitle()) {
+				const phrases = {
+					SAVE: 'CATALOG_DOCUMENT_CARD_SAVED_ARIA',
+					SAVE_AND_CONDUCT: 'CATALOG_DOCUMENT_CARD_CONDUCTED_ARIA',
+					CONDUCT: 'CATALOG_DOCUMENT_CARD_CONDUCTED_ARIA',
+					CANCEL_CONDUCT: 'CATALOG_DOCUMENT_CARD_CONDUCT_CANCELLED_ARIA'
+				};
+				const phrase = phrases[this.pendingActionId] ?? phrases.SAVE;
+				this.pendingActionId = null;
+				catalog_storeA11y.announceOperationResult(main_core.Loc.getMessage(phrase, {
+					'#DOCUMENT_TITLE#': documentTitle
+				}), false);
+			}
+		}, {
+			key: "announceActionFailure",
+			value: function announceActionFailure(errors, actionId = this.pendingActionId) {
+				const phrase = DocumentCard.getActionFailurePhrase(actionId);
+				this.pendingActionId = null;
+				const texts = DocumentCard.extractErrorTexts(errors);
+				if (texts.length === 0) {
+					catalog_storeA11y.announceOperationResult(main_core.Loc.getMessage(phrase, {
+						'#DOCUMENT_TITLE#': this.getDocumentTitle()
+					}), true);
+					return;
+				}
+				catalog_storeA11y.announceError(texts.join(' '));
+			}
+
+			/**
+			 * Every request of the card goes through the editor save, which defaults to SAVE,
+			 * or through conducting and cancelling, which are remembered before the request.
+			 */
+		}, {
+			key: "announceValidationFailure",
+			value:
+			/**
+			 * The request is not sent when the fields fail validation: the errors shown under the fields are announced,
+			 * and the action remembered for the reload is dropped.
+			 */
+			function announceValidationFailure(result) {
+				this.takePendingAction();
+				this.announceActionFailure(DocumentCard.getValidationErrorTexts(result));
+			}
+
+			/**
+			 * The fields that failed validation, each with the error shown under it.
+			 */
+		}, {
+			key: "getDocumentTitle",
+			value: function getDocumentTitle() {
+				return document.title.trim();
 			}
 		}, {
 			key: "subscribeToFieldConfiguratorEvent",
@@ -1231,6 +1501,7 @@ this.BX.Catalog = this.BX.Catalog || {};
 					}
 				});
 				popup.show();
+				catalog_storeA11y.announceOperationResult(main_core.Loc.getMessage('DOCUMENT_LINK_COPIED'), false);
 				setTimeout(() => {
 					popup.close();
 				}, 1500);
@@ -1269,7 +1540,7 @@ this.BX.Catalog = this.BX.Catalog || {};
 		}, {
 			key: "showCancellationInfo",
 			value: function showCancellationInfo() {
-				const popup = new main_popup.Popup(null, null, {
+				const popup = new main_popup.Popup(null, null, catalog_storeA11y.withDialogDefaults({
 					events: {
 						onPopupClose: () => {
 							popup.destroy();
@@ -1282,6 +1553,7 @@ this.BX.Catalog = this.BX.Catalog || {};
 						color: ui_buttons.Button.Color.PRIMARY,
 						onclick: () => {
 							this.lockedCancellation = false;
+							this.rememberPendingAction('CANCEL_CONDUCT');
 							this.getEditorInstance()?.performAction('CANCEL_CONDUCT');
 							popup.close();
 						}
@@ -1292,7 +1564,7 @@ this.BX.Catalog = this.BX.Catalog || {};
 							popup.close();
 						}
 					})]
-				});
+				}, main_core.Loc.getMessage('CANCEL_CONDUCT_CANCELLATION_POPUP_TITLE')));
 				popup.show();
 			}
 		}, {
@@ -1321,6 +1593,131 @@ this.BX.Catalog = this.BX.Catalog || {};
 			key: "getInstance",
 			value: function getInstance() {
 				return _instance._;
+			}
+		}, {
+			key: "restorePageTitle",
+			value: function restorePageTitle(pageTitle) {
+				if (main_core.Type.isStringFilled(pageTitle) && document.title.trim() === '') {
+					document.title = pageTitle;
+				}
+			}
+
+			/**
+			 * The title icons are spans handled by click (the edit button by ui.entity-editor): they get a button role,
+			 * a name and activation by Enter and Space.
+			 */
+		}, {
+			key: "makeKeyboardButton",
+			value: function makeKeyboardButton(node, accessibleName) {
+				main_core.Dom.attr(node, {
+					role: 'button',
+					tabindex: 0,
+					'aria-label': accessibleName
+				});
+				main_core.Dom.addClass(node, 'catalog-store-a11y-focusable');
+				main_core.Event.bind(node, 'keydown', event => {
+					if (event.key === 'Enter' || event.key === ' ') {
+						event.preventDefault();
+						node.click();
+					}
+				});
+				return node;
+			}
+		}, {
+			key: "getSavedDocumentTitle",
+			value: function getSavedDocumentTitle(event) {
+				const params = main_core.Type.isArray(event?.data) ? event.data[0] : event?.data;
+				const title = params?.entityData?.TITLE;
+				return main_core.Type.isStringFilled(title) ? title.trim() : '';
+			}
+		}, {
+			key: "getCreatedDocumentKey",
+			value: function getCreatedDocumentKey(entityId) {
+				return `catalog-document-card-created-${entityId}`;
+			}
+		}, {
+			key: "rememberCreatedDocument",
+			value: function rememberCreatedDocument(entityId, actionId) {
+				try {
+					sessionStorage.setItem(DocumentCard.getCreatedDocumentKey(entityId), `${actionId}|${Date.now()}`);
+				} catch {
+					// Storage is unavailable: the saving of a new document stays unannounced.
+				}
+			}
+		}, {
+			key: "getPendingActionKey",
+			value: function getPendingActionKey(entityId) {
+				return `catalog-document-card-pending-action-${entityId}`;
+			}
+		}, {
+			key: "isRecent",
+			value: function isRecent(at, maxAge, now) {
+				const age = now - Number(at);
+				return age >= 0 && age < maxAge;
+			}
+
+			/**
+			 * Records left by the cards of other documents are removed once they are too old to be announced.
+			 */
+		}, {
+			key: "forgetOutdatedActions",
+			value: function forgetOutdatedActions(now = Date.now()) {
+				try {
+					const maxAges = {
+						[DocumentCard.getPendingActionKey('')]: PENDING_ACTION_MAX_AGE,
+						[DocumentCard.getCreatedDocumentKey('')]: CREATED_DOCUMENT_MAX_AGE
+					};
+					const outdatedKeys = [];
+					for (let index = 0; index < sessionStorage.length; index++) {
+						const key = sessionStorage.key(index) ?? '';
+						const prefix = Object.keys(maxAges).find(keyPrefix => key.startsWith(keyPrefix));
+						const at = String(sessionStorage.getItem(key) ?? '').split('|')[1];
+						if (prefix && !DocumentCard.isRecent(at, maxAges[prefix], now)) {
+							outdatedKeys.push(key);
+						}
+					}
+					outdatedKeys.forEach(key => sessionStorage.removeItem(key));
+				} catch {
+					// Storage is unavailable: there is nothing to clean up.
+				}
+			}
+		}, {
+			key: "getActionFailurePhrase",
+			value: function getActionFailurePhrase(actionId) {
+				const phrases = {
+					SAVE: 'CATALOG_DOCUMENT_CARD_SAVE_FAILED_ARIA',
+					SAVE_AND_CONDUCT: 'CATALOG_DOCUMENT_CARD_CONDUCT_FAILED_ARIA',
+					CONDUCT: 'CATALOG_DOCUMENT_CARD_CONDUCT_FAILED_ARIA',
+					CANCEL_CONDUCT: 'CATALOG_DOCUMENT_CARD_CANCEL_CONDUCT_FAILED_ARIA'
+				};
+				return phrases[actionId] ?? phrases.SAVE;
+			}
+		}, {
+			key: "getValidationErrorTexts",
+			value: function getValidationErrorTexts(result) {
+				const errors = main_core.Type.isFunction(result?.getErrors) ? result.getErrors() : [];
+				const texts = errors.map(error => {
+					const field = main_core.Type.isFunction(error?.getField) ? error.getField() : null;
+					const wrapper = main_core.Type.isFunction(field?.getWrapper) ? field.getWrapper() : null;
+					const shownText = main_core.Type.isDomNode(wrapper) ? wrapper.querySelector('.ui-entity-editor-field-error-text')?.textContent : '';
+					const errorMessage = main_core.Type.isFunction(error?.getMessage) ? error.getMessage() : '';
+					const message = String(errorMessage || shownText || '').trim();
+					const title = String(main_core.Type.isFunction(field?.getTitle) ? field.getTitle() : '').trim();
+					return [title, message].filter(part => part !== '').join(': ');
+				});
+				return [...new Set(texts.filter(text => text !== ''))];
+			}
+		}, {
+			key: "extractErrorTexts",
+			value: function extractErrorTexts(errors) {
+				const list = main_core.Type.isArray(errors) ? errors : [errors];
+				return list.map(error => {
+					const text = main_core.Type.isPlainObject(error) ? error.message ?? error.text ?? '' : error;
+					if (!main_core.Type.isStringFilled(text)) {
+						return '';
+					}
+					return main_core.Text.decode(text.replaceAll(/<br\s*\/?>/gi, ' ').replaceAll(/<[^>]+>/g, '')).replaceAll(/\s+/g, ' ').trim();
+				}).filter(text => text !== '');
 			}
 		}, {
 			key: "registerFieldFactory",
@@ -1445,5 +1842,5 @@ this.BX.Catalog = this.BX.Catalog || {};
 	exports.ProductListController = ProductListController;
 	exports.Slider = Slider;
 
-})(this.BX.Catalog.DocumentCard = this.BX.Catalog.DocumentCard || {}, BX.Catalog.EntityCard, BX.Catalog.Store, BX, BX.Event, BX.Main, BX.UI, BX.UI.EntitySelector, BX.UI, BX.Currency);
+})(this.BX.Catalog.DocumentCard = this.BX.Catalog.DocumentCard || {}, BX.Catalog.EntityCard, BX.Catalog.StoreA11y, BX.Catalog.Store, BX, BX.Event, BX.Main, BX.UI, BX.UI.EntitySelector, BX.UI, BX.Currency);
 //# sourceMappingURL=document-card.bundle.js.map

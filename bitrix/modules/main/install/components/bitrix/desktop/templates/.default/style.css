@@ -29,7 +29,7 @@ a.gdhide:hover {background-position: -23px -19px;}
 a.gdremove:hover {background-position: -42px -19px;}
 .gdhided a.gdhide:hover {background-position: -61px -19px;}
 */
-.gdcontent {padding: 10px; zoom: 1;}
+.gdcontent {padding: 10px;}
 
 
 a.gdremove, a.gdsettings, a.gdhide, a.gdshow, a.gdshow:hover, a.gdremove:hover, a.gdsettings:hover, a.gdhide:hover 

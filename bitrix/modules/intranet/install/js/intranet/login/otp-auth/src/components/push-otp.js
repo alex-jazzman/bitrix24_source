@@ -36,6 +36,14 @@ export const PushOtp = {
 			type: String,
 			required: true,
 		},
+		accountChangeUrl: {
+			type: String,
+			default: '',
+		},
+		backButtonLabel: {
+			type: String,
+			default: '',
+		},
 		rememberOtp: {
 			type: Boolean,
 			default: false,
@@ -296,6 +304,15 @@ export const PushOtp = {
 			<input type="hidden" name="USER_OTP" />
 			<input type="hidden" name="sessid" :value="this.$Bitrix.Loc.getMessage('bitrix_sessid')"/>
 
+			<a
+				v-if="isPushBlockVisible && accountChangeUrl"
+				:href="accountChangeUrl"
+				:aria-label="backButtonLabel"
+				class="intranet-back-button --push"
+				data-testid="bx-intranet-2fa-push-back-button"
+			>
+				<i aria-hidden="true" class="ui-icon-set --arrow-left-l intranet-back-button__arrow"></i>
+			</a>
 			<div v-show="isPushBlockVisible" class="intranet-island-otp-push__wrapper">
 				<Headline size='lg' class="intranet-form-title">
 					{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_CONFIRM_AUTH') }}

@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
-(function (exports, main_core, ui_uploader_vue, main_popup, ui_uploader_tileWidget, main_core_events, ui_uploader_core, ui_buttons, ui_iconSet_api_core, ui_system_menu, disk_diskPicker, ui_infoHelper, disk_document, ui_vue3_components_richLoc, ui_icons_generator, ui_iconSet_api_vue) {
+(function (exports, main_core, ui_uploader_vue, main_popup, ui_uploader_tileWidget, main_core_events, ui_uploader_core, ui_buttons, ui_iconSet_api_core, ui_system_menu, ui_infoHelper, disk_document, ui_vue3_components_richLoc, ui_icons_generator, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_alert, ui_system_alert_vue, ui_system_typography_vue) {
 	'use strict';
 
 	class HtmlParser {
@@ -53,16 +53,9 @@ this.BX.Disk = this.BX.Disk || {};
 				});
 				this.getHtmlEditor().SaveContent();
 			} else {
+				// The item has already left the list of the control, so only the tags of the item itself are cut.
 				const content = this.getHtmlEditor().GetContent().replace(this.#regexp, (str, foundId) => {
-					const {
-						objectId,
-						attachedId
-					} = this.#getIds(foundId);
-					const items = this.#form.getUserFieldControl().getItems();
-					const item = items.find(item => {
-						return item.serverFileId === attachedId || item.customData.objectId === objectId;
-					});
-					return item ? '' : str;
+					return this.#isTagOfItem(foundId, item) ? '' : str;
 				});
 				this.getHtmlEditor().SetContent(content);
 				this.getHtmlEditor().Focus();
@@ -162,6 +155,16 @@ this.BX.Disk = this.BX.Disk || {};
 				return this.createItemBBCode(uploaderFile);
 			}
 			return '';
+		}
+		#isTagOfItem(id, item) {
+			if (id === String(item.serverFileId)) {
+				return true;
+			}
+			const {
+				objectId,
+				attachedId
+			} = this.#getIds(id);
+			return attachedId !== null && attachedId === item.serverFileId || objectId !== null && objectId === item.customData?.objectId;
 		}
 		#getIds(id) {
 			let objectId = null;
@@ -620,6 +623,12 @@ this.BX.Disk = this.BX.Disk || {};
 		Board: 'board'
 	});
 
+	// The codes a refusal of a write arrives under; the module names them in
+	// Bitrix\Disk\Public\Service\Restrictions\WriteErrorTransportMap. Read by the row of a file and by
+	// the summary above the list, and both must mean the same refusal by them.
+	const FORMAT_ERROR_CODE = 'FILE_TYPE_NOT_ALLOWED';
+	const QUOTA_ERROR_CODE = 'PERSONAL_QUOTA_EXCEEDED';
+
 	const settings = main_core.Extension.getSettings('disk.uploader.user-field-widget');
 	class UserFieldSettings {
 		canCreateDocuments() {
@@ -647,6 +656,9 @@ this.BX.Disk = this.BX.Disk || {};
 		}
 		isBoardsEnabled() {
 			return settings.get('isBoardsEnabled', false);
+		}
+		isPickerCloudSourcesEnabled() {
+			return settings.get('isPickerCloudSourcesEnabled', false) === true;
 		}
 	}
 	const userFieldSettings = new UserFieldSettings();
@@ -771,6 +783,9 @@ this.BX.Disk = this.BX.Disk || {};
 		getFile(id) {
 			return this.#adapter.getUploader().getFile(id);
 		}
+		getCollabId() {
+			return this.#widgetComponent.widgetOptions.collabId ?? null;
+		}
 		getUploader() {
 			return this.#adapter.getUploader();
 		}
@@ -872,7 +887,7 @@ this.BX.Disk = this.BX.Disk || {};
 		}
 		getCurrentDocumentService() {
 			let currentServiceCode = BX.Disk.getDocumentService();
-			if (!currentServiceCode && BX.Disk.isAvailableOnlyOffice()) {
+			if (!currentServiceCode && BX.Disk.isAvailableOfficeEditor()) {
 				currentServiceCode = DocumentService.OnlyOffice;
 			} else if (!currentServiceCode) {
 				currentServiceCode = DocumentService.Local;
@@ -1459,130 +1474,6 @@ this.BX.Disk = this.BX.Disk || {};
 		}
 	}
 
-	const loadingDialogs$1 = new Set();
-	const adaptPickerResultItemToLegacy = item => {
-		const id = `n${item.objectId}`;
-		const adaptedItem = {
-			id,
-			type: 'file',
-			name: item.name,
-			size: ui_uploader_core.formatFileSize(item.size),
-			sizeInt: item.size,
-			ext: item.extension ?? '',
-			storage: item.parentFolderName
-		};
-		if (main_core.Type.isStringFilled(item.previewUrl)) {
-			adaptedItem.previewUrl = item.previewUrl;
-		}
-		if (item.editorFileType !== null) {
-			adaptedItem.fileType = item.editorFileType;
-		}
-		return adaptedItem;
-	};
-	const resolveOnOpen = options => {
-		if (main_core.Type.isFunction(options.onOpen)) {
-			return options.onOpen;
-		}
-		return main_core.Type.isFunction(options.onLoad) ? options.onLoad : null;
-	};
-	const openDiskFileDialog = options => {
-		const dialogOptions = main_core.Type.isPlainObject(options) ? options : {};
-		const dialogId = main_core.Type.isStringFilled(dialogOptions.dialogId) ? dialogOptions.dialogId : `file-dialog-${main_core.Text.getRandom(5)}`;
-		if (disk_diskPicker.DiskPicker.isEnabled()) {
-			openUniversalDiskPicker(dialogId, dialogOptions);
-			return;
-		}
-		openLegacyDiskFileDialog(dialogId, dialogOptions);
-	};
-	const openUniversalDiskPicker = (dialogId, options) => {
-		const onOpen = resolveOnOpen(options);
-		const onSelect = main_core.Type.isFunction(options.onSelect) ? options.onSelect : null;
-		const onClose = main_core.Type.isFunction(options.onClose) ? options.onClose : null;
-		const onError = main_core.Type.isFunction(options.onError) ? options.onError : null;
-		const uploader = options.uploader instanceof ui_uploader_core.Uploader ? options.uploader : null;
-		if (loadingDialogs$1.has(dialogId)) {
-			return;
-		}
-		loadingDialogs$1.add(dialogId);
-		const picker = new disk_diskPicker.DiskPicker();
-		picker.open({
-			selectionMode: 'multiple',
-			onOpen: () => {
-				if (onOpen !== null) {
-					onOpen();
-				}
-			},
-			onSelect: result => {
-				const selectedItems = {};
-				result.items.forEach(item => {
-					const adaptedItem = adaptPickerResultItemToLegacy(item);
-					selectedItems[adaptedItem.id] = adaptedItem;
-					if (uploader !== null) {
-						uploader.addFile(adaptedItem.id, {
-							name: adaptedItem.name,
-							preload: true
-						});
-					}
-				});
-				if (onSelect !== null) {
-					onSelect(null, null, selectedItems);
-				}
-			},
-			onClose: () => {
-				loadingDialogs$1.delete(dialogId);
-				if (onClose !== null) {
-					onClose();
-				}
-			},
-			onError: error => {
-				loadingDialogs$1.delete(dialogId);
-				if (onError !== null) {
-					onError(error);
-				}
-			}
-		});
-	};
-	const openLegacyDiskFileDialog = (dialogId, options) => {
-		const onOpen = resolveOnOpen(options);
-		const onSelect = main_core.Type.isFunction(options.onSelect) ? options.onSelect : null;
-		const onClose = main_core.Type.isFunction(options.onClose) ? options.onClose : null;
-		const uploader = options.uploader instanceof ui_uploader_core.Uploader ? options.uploader : null;
-		if (loadingDialogs$1.has(dialogId)) {
-			return;
-		}
-		loadingDialogs$1.add(dialogId);
-		loadDiskFileDialog(dialogId).then(() => {
-			loadingDialogs$1.delete(dialogId);
-			if (onOpen !== null) {
-				onOpen();
-			}
-			BX.DiskFileDialog.obCallback[dialogId] = {
-				saveButton: (tab, path, selectedItems) => {
-					Object.values(selectedItems).forEach(item => {
-						if (uploader !== null) {
-							uploader.addFile(item.id, {
-								name: item.name,
-								preload: true
-							});
-						}
-					});
-					if (onSelect !== null) {
-						onSelect(tab, path, selectedItems);
-					}
-				},
-				popupDestroy: () => {
-					loadingDialogs$1.delete(dialogId);
-					if (onClose !== null) {
-						onClose();
-					}
-				}
-			};
-			if (BX.DiskFileDialog.popupWindow === null) {
-				BX.DiskFileDialog.openDialog(dialogId);
-			}
-		});
-	};
-
 	class CloudLoadController extends ui_uploader_core.AbstractLoadController {
 		constructor(server, options = {}) {
 			super(server, options);
@@ -1630,7 +1521,179 @@ this.BX.Disk = this.BX.Disk || {};
 		abort() {}
 	}
 
+	const adaptCloudFileToLegacy = file => {
+		const size = main_core.Text.toNumber(file.size);
+		return {
+			id: file.id,
+			type: 'file',
+			name: file.name,
+			size: ui_uploader_core.formatFileSize(size),
+			sizeInt: size,
+			ext: main_core.Type.isStringFilled(file.extension) ? file.extension : ui_uploader_core.getFileExtension(file.name),
+			provider: file.serviceId
+		};
+	};
+	const addCloudFiles = (uploader, files) => {
+		const cloudFiles = main_core.Type.isArray(files) ? files : [];
+		return main_core.Runtime.loadExtension('disk.legacy.external-loader').then(() => {
+			const legacyItems = {};
+			cloudFiles.forEach(file => {
+				const legacyItem = adaptCloudFileToLegacy(file);
+				legacyItems[legacyItem.id] = legacyItem;
+				if (uploader !== null && uploader instanceof ui_uploader_core.Uploader) {
+					const controllerOptions = {
+						fileId: file.id,
+						serviceId: file.serviceId
+					};
+					uploader.addFile({
+						id: file.id,
+						serverFileId: file.id,
+						name: file.name,
+						size: legacyItem.sizeInt,
+						loadController: new CloudLoadController(uploader.getServer(), controllerOptions),
+						uploadController: new CloudUploadController(uploader.getServer(), controllerOptions)
+					});
+				}
+			});
+			return legacyItems;
+		});
+	};
+
+	const loadingDialogs$1 = new Set();
+	const adaptPickerResultItemToLegacy = item => {
+		const id = `n${item.objectId}`;
+		const adaptedItem = {
+			id,
+			type: 'file',
+			name: item.name,
+			size: ui_uploader_core.formatFileSize(item.size),
+			sizeInt: item.size,
+			ext: item.extension ?? '',
+			storage: item.parentFolderName
+		};
+		if (main_core.Type.isStringFilled(item.previewUrl)) {
+			adaptedItem.previewUrl = item.previewUrl;
+		}
+		if (item.editorFileType !== null) {
+			adaptedItem.fileType = item.editorFileType;
+		}
+		return adaptedItem;
+	};
+	const resolveOnOpen = options => {
+		if (main_core.Type.isFunction(options.onOpen)) {
+			return options.onOpen;
+		}
+		return main_core.Type.isFunction(options.onLoad) ? options.onLoad : null;
+	};
+	const openDiskFileDialog = options => {
+		const dialogOptions = main_core.Type.isPlainObject(options) ? options : {};
+		const dialogId = main_core.Type.isStringFilled(dialogOptions.dialogId) ? dialogOptions.dialogId : `file-dialog-${main_core.Text.getRandom(5)}`;
+		openUniversalDiskPicker(dialogId, dialogOptions);
+	};
+	const resolveCloudSources = options => {
+		if (!userFieldSettings.isPickerCloudSourcesEnabled() || !userFieldSettings.canUseImportService()) {
+			return null;
+		}
+		return {
+			initialServiceId: main_core.Type.isStringFilled(options.cloudServiceId) ? options.cloudServiceId : null
+		};
+	};
+	const openUniversalDiskPicker = (dialogId, options) => {
+		const onOpen = resolveOnOpen(options);
+		const onSelect = main_core.Type.isFunction(options.onSelect) ? options.onSelect : null;
+		const onClose = main_core.Type.isFunction(options.onClose) ? options.onClose : null;
+		const onError = main_core.Type.isFunction(options.onError) ? options.onError : null;
+		const uploader = options.uploader instanceof ui_uploader_core.Uploader ? options.uploader : null;
+		if (loadingDialogs$1.has(dialogId)) {
+			return;
+		}
+		loadingDialogs$1.add(dialogId);
+		const cloudSources = resolveCloudSources(options);
+		const cloudParams = cloudSources === null ? {} : {
+			cloudSources
+		};
+		main_core.Runtime.loadExtension('disk.disk-picker').then(exports => {
+			const picker = new exports.DiskPicker();
+			picker.open(createPickerOptions(dialogId, cloudParams, {
+				onOpen,
+				onSelect,
+				onClose,
+				onError,
+				uploader
+			}));
+		}).catch(error => {
+			loadingDialogs$1.delete(dialogId);
+			if (onError !== null) {
+				onError(error);
+			}
+		});
+	};
+	const createPickerOptions = (dialogId, cloudParams, callbacks) => {
+		const {
+			onOpen,
+			onSelect,
+			onClose,
+			onError,
+			uploader
+		} = callbacks;
+		return {
+			selectionMode: 'multiple',
+			...cloudParams,
+			onOpen: () => {
+				if (onOpen !== null) {
+					onOpen();
+				}
+			},
+			onSelect: result => {
+				const selectedItems = {};
+				result.items.forEach(item => {
+					const adaptedItem = adaptPickerResultItemToLegacy(item);
+					selectedItems[adaptedItem.id] = adaptedItem;
+					if (uploader !== null) {
+						uploader.addFile(adaptedItem.id, {
+							name: adaptedItem.name,
+							preload: true
+						});
+					}
+				});
+				const cloudItems = main_core.Type.isArray(result.cloudItems) ? result.cloudItems : [];
+				if (cloudItems.length === 0) {
+					if (onSelect !== null) {
+						onSelect(null, null, selectedItems);
+					}
+					return;
+				}
+				addCloudFiles(uploader, cloudItems).then(cloudLegacyItems => {
+					if (onSelect !== null) {
+						onSelect(null, null, {
+							...selectedItems,
+							...cloudLegacyItems
+						});
+					}
+				}).catch(error => {
+					console.error(error);
+					if (onSelect !== null) {
+						onSelect(null, null, selectedItems);
+					}
+				});
+			},
+			onClose: () => {
+				loadingDialogs$1.delete(dialogId);
+				if (onClose !== null) {
+					onClose();
+				}
+			},
+			onError: error => {
+				loadingDialogs$1.delete(dialogId);
+				if (onError !== null) {
+					onError(error);
+				}
+			}
+		};
+	};
+
 	const loadingDialogs = new Set();
+	let notificationExtensionPromise = null;
 	const openCloudFileDialog = options => {
 		if (!userFieldSettings.canUseImportService()) {
 			ui_infoHelper.FeaturePromotersRegistry.getPromoter({
@@ -1645,6 +1708,13 @@ this.BX.Disk = this.BX.Disk || {};
 		const onSelect = main_core.Type.isFunction(options.onSelect) ? options.onSelect : null;
 		const onClose = main_core.Type.isFunction(options.onClose) ? options.onClose : null;
 		const uploader = options.uploader instanceof ui_uploader_core.Uploader ? options.uploader : null;
+		if (serviceId !== DocumentService.Google && userFieldSettings.isPickerCloudSourcesEnabled()) {
+			openDiskFileDialog({
+				...options,
+				cloudServiceId: serviceId
+			});
+			return;
+		}
 		if (loadingDialogs.has(dialogId)) {
 			return;
 		}
@@ -1659,25 +1729,13 @@ this.BX.Disk = this.BX.Disk || {};
 			}
 			BX.DiskFileDialog.obCallback[dialogId] = {
 				saveButton: (tab, path, selectedItems) => {
-					main_core.Runtime.loadExtension('disk.legacy.external-loader').then(() => {
-						Object.values(selectedItems).forEach(item => {
-							if (item.type === 'file' && uploader !== null) {
-								uploader.addFile({
-									id: item.id,
-									serverFileId: item.id,
-									name: item.name,
-									size: main_core.Text.toNumber(item.sizeInt),
-									loadController: new CloudLoadController(uploader.getServer(), {
-										fileId: item.id,
-										serviceId: item.provider
-									}),
-									uploadController: new CloudUploadController(uploader.getServer(), {
-										fileId: item.id,
-										serviceId: item.provider
-									})
-								});
-							}
-						});
+					const files = Object.values(selectedItems).filter(item => item.type === 'file').map(item => ({
+						serviceId: item.provider,
+						id: item.id,
+						name: item.name,
+						size: main_core.Text.toNumber(item.sizeInt)
+					}));
+					addCloudFiles(uploader, files).then(() => {
 						if (onSelect !== null) {
 							onSelect(tab, path, selectedItems);
 						}
@@ -1695,18 +1753,10 @@ this.BX.Disk = this.BX.Disk || {};
 					url: '/bitrix/tools/disk/uf.php?action=getGoogleAppData',
 					dataType: 'json',
 					onsuccess(data) {
-						if (data.authUrl) {
-							openAuthPopup(data.authUrl, options);
-							return;
-						}
-						initGooglePicker(data, dialogId).then(picker => {
-							picker.loadAndShowPicker();
-						}).catch(error => {
-							console.error(error);
-						});
+						handleGoogleAppDataResponse(data, options, dialogId);
 					},
-					onfailure(data) {
-						BX.DiskFileDialog.sendRequest = false;
+					onfailure() {
+						handleGoogleAppDataFailure();
 					}
 				});
 				return;
@@ -1714,6 +1764,37 @@ this.BX.Disk = this.BX.Disk || {};
 			if (BX.DiskFileDialog.popupWindow === null) {
 				BX.DiskFileDialog.openDialog(dialogId);
 			}
+		});
+	};
+	const handleGoogleAppDataResponse = (data, options, dialogId) => {
+		if (main_core.Type.isPlainObject(data) && main_core.Type.isStringFilled(data.authUrl)) {
+			openAuthPopup(data.authUrl, options);
+			return Promise.resolve();
+		}
+		if (main_core.Type.isPlainObject(data) && data.status === 'success') {
+			return initGooglePicker(data, dialogId).then(picker => {
+				picker.loadAndShowPicker();
+			}).catch(error => {
+				console.error(error);
+			});
+		}
+		return handleGoogleAppDataFailure();
+	};
+	const handleGoogleAppDataFailure = () => {
+		BX.DiskFileDialog.sendRequest = false;
+		if (notificationExtensionPromise === null) {
+			notificationExtensionPromise = main_core.Runtime.loadExtension('ui.notification').catch(error => {
+				notificationExtensionPromise = null;
+				throw error;
+			});
+		}
+		return notificationExtensionPromise.then(({
+			Center
+		}) => {
+			Center.notify({
+				content: main_core.Loc.getMessage('DISK_UF_WIDGET_GOOGLE_PICKER_LOAD_ERROR'),
+				autoHideDelay: 8000
+			});
 		});
 	};
 	const openAuthPopup = function (authUrl, dialogOptions) {
@@ -1742,7 +1823,7 @@ this.BX.Disk = this.BX.Disk || {};
 
 		// TODO: load disk and disk.document extensions on demand
 		if (!BX.Disk.getDocumentService()) {
-			const service = BX.Disk.isAvailableOnlyOffice() ? DocumentService.OnlyOffice : DocumentService.Local;
+			const service = BX.Disk.isAvailableOfficeEditor() ? DocumentService.OnlyOffice : DocumentService.Local;
 			BX.Disk.saveDocumentService(service);
 		}
 		let newTab = null;
@@ -1751,27 +1832,34 @@ this.BX.Disk = this.BX.Disk || {};
 		}
 		if (BX.Disk.Document.Local.Instance.isSetWorkWithLocalBDisk() || documentType === 'board') {
 			BX.Disk.Document.Local.Instance.createFile({
-				type: documentType
+				type: documentType,
+				collabId: options.collabId
 			}).then(response => {
-				if (response.status === 'success') {
-					if (documentType === 'board') {
-						BX.UI.Analytics.sendData({
-							event: 'create',
-							tool: 'boards',
-							category: 'boards',
-							c_element: 'docs_attach_uploader_widget'
-						});
-					}
-					uploader.addFile(`n${response.object.id}`, {
-						name: response.object.name,
-						preload: true
+				if (documentType === 'board') {
+					BX.UI.Analytics.sendData({
+						event: 'create',
+						tool: 'boards',
+						category: 'boards',
+						c_element: 'docs_attach_uploader_widget'
 					});
-					onAddFile?.();
-					options.onSuccess?.(response);
-					if (newTab !== null && response.openUrl) {
+				}
+				uploader.addFile(`n${response.object.id}`, {
+					name: response.object.name,
+					preload: true
+				});
+				onAddFile?.();
+				options.onSuccess?.(response);
+				if (newTab !== null) {
+					if (response.openUrl) {
 						newTab.location.href = response.openUrl;
+					} else {
+						// The document was created but there is nowhere to navigate: don't leave an empty tab.
+						newTab.close();
 					}
 				}
+			}, () => {
+				// The transport reports the refusal; the tab prepared in the click handler has nowhere to go.
+				newTab?.close();
 			});
 		} else {
 			const documentService = BX.Disk.getDocumentService();
@@ -1794,6 +1882,7 @@ this.BX.Disk = this.BX.Disk || {};
 			const createProcess = new BX.Disk.Document.CreateProcess({
 				typeFile: documentType,
 				serviceCode: documentService,
+				collabId: options.collabId,
 				byUnifiedLink,
 				triggerNode: options.node,
 				onAfterSave: saveCallback,
@@ -1914,7 +2003,8 @@ this.BX.Disk = this.BX.Disk || {};
 					uploader: this.uploader,
 					serviceId,
 					onLoad: finalize,
-					onClose: finalize
+					onClose: finalize,
+					onError: finalize
 				});
 			}
 		},
@@ -2028,6 +2118,7 @@ this.BX.Disk = this.BX.Disk || {};
 			createDocument(documentType) {
 				createDocumentDialog({
 					uploader: this.uploader,
+					collabId: this.userFieldControl.getCollabId(),
 					documentType,
 					documentHandlers: Object.values(userFieldSettings.getDocumentServices()),
 					onAddFile: () => this.userFieldControl.showUploaderPanel(),
@@ -2104,6 +2195,14 @@ this.BX.Disk = this.BX.Disk || {};
 	const CROP_FILENAME_END_LENGTH = 5;
 	const FILE_ICON_SIZE = 24;
 
+	// The row shows the reason of any refusal, but a mark names the refusals this feature is about:
+	// a network failure carries a reason too, and a smoke counting the marks must not take it for one
+	// of these. A reason the company itself put in the way of the upload gets a mark of its own.
+	const REFUSAL_NOTE_TEST_IDS = Object.freeze({
+		[FORMAT_ERROR_CODE]: 'disk-uploader-format-file-note',
+		[QUOTA_ERROR_CODE]: 'disk-uploader-quota-file-note'
+	});
+
 	// @vue/component
 	const FileListItem = {
 		name: 'DiskUserFieldFileListItem',
@@ -2163,6 +2262,21 @@ this.BX.Disk = this.BX.Disk || {};
 			},
 			sizeFormatted() {
 				return this.file.sizeFormatted || '';
+			},
+			// The refusal of a single file arrives as the error of that file: ui.uploader.core puts it
+			// into the state before the failed status, so the row reads it from the item it already has.
+			// The text is the server's own - the module tells the user why the file was refused.
+			errorText() {
+				const {
+					error
+				} = this.file;
+				if (!error) {
+					return '';
+				}
+				return [error.message, error.description].filter(Boolean).join('. ');
+			},
+			refusalTestId() {
+				return REFUSAL_NOTE_TEST_IDS[this.file.error?.code] ?? null;
 			},
 			isComplete() {
 				return this.file.status === ui_uploader_core.FileStatus.COMPLETE;
@@ -2233,6 +2347,7 @@ this.BX.Disk = this.BX.Disk || {};
 				v-bind="canOpen ? viewerAttrs : {}"
 				:role="canOpen ? 'button' : null"
 				:tabindex="canOpen ? 0 : null"
+				:data-testid="canOpen ? 'disk-file-list-item-open-btn' : null"
 				@keydown.enter.prevent="handleOpenClick"
 				@keydown.space.prevent="handleOpenClick"
 			>
@@ -2253,6 +2368,12 @@ this.BX.Disk = this.BX.Disk || {};
 						<span class="disk-user-field-file-list-item-extension">{{ formattedExtension }}</span>
 					</div>
 					<span v-if="sizeFormatted" class="disk-user-field-file-list-item-size">{{ sizeFormatted }}</span>
+					<span
+						v-if="errorText"
+						class="disk-user-field-file-list-item-error"
+						:data-testid="refusalTestId"
+						:title="errorText"
+					>{{ errorText }}</span>
 				</div>
 			</div>
 			<BIcon
@@ -2325,6 +2446,138 @@ this.BX.Disk = this.BX.Disk || {};
 	};
 
 	/**
+	 * The reasons the card speaks of, in the order it puts them.
+	 *
+	 * A reason is a row of the card of its own - its own words and its own count - and a batch refused
+	 * for both reasons shows both rows: one refusal never stands for the other. Everything else a file
+	 * may be refused for is left to the row of that file alone; the card names only what the company
+	 * itself put in the way of the upload.
+	 *
+	 * Every phrase key is written out whole. A key put together from parts is found by no search over
+	 * the sources, and the report of unused phrases would call all six of them dead.
+	 */
+	const REASONS = [{
+		code: FORMAT_ERROR_CODE,
+		phrases: {
+			title: 'DISK_UF_WIDGET_FORMAT_REJECTED_TITLE',
+			description: 'DISK_UF_WIDGET_FORMAT_REJECTED_DESC',
+			count: 'DISK_UF_WIDGET_FORMAT_REJECTED_COUNT'
+		},
+		testIds: {
+			card: 'disk-uploader-format-error-card',
+			title: 'disk-uploader-format-error-title',
+			description: 'disk-uploader-format-error-desc',
+			count: 'disk-uploader-format-error-count'
+		}
+	}, {
+		code: QUOTA_ERROR_CODE,
+		phrases: {
+			title: 'DISK_UF_WIDGET_QUOTA_REJECTED_TITLE',
+			description: 'DISK_UF_WIDGET_QUOTA_REJECTED_DESC',
+			count: 'DISK_UF_WIDGET_QUOTA_REJECTED_COUNT'
+		},
+		testIds: {
+			card: 'disk-uploader-quota-error-card',
+			title: 'disk-uploader-quota-error-title',
+			description: 'disk-uploader-quota-error-desc',
+			count: 'disk-uploader-quota-error-count'
+		}
+	}];
+
+	/**
+	 * Files of a batch refused by the company, counted by reason in one place above the list.
+	 *
+	 * The refusals are read off the items themselves, not off a counter of our own: the error events
+	 * of the uploader put the error of a file into its state before the widget hears of them, so the
+	 * items already hold the whole answer. A counter kept aside would part with the list the moment a
+	 * refused file is taken out of it.
+	 */
+	// @vue/component
+	const RejectedSummary = {
+		name: 'DiskUserFieldRejectedSummary',
+		components: {
+			Alert: ui_system_alert_vue.Alert,
+			HeadlineXs: ui_system_typography_vue.HeadlineXs,
+			TextXs: ui_system_typography_vue.TextXs
+		},
+		props: {
+			items: {
+				type: Array,
+				default: () => []
+			}
+		},
+		setup() {
+			return {
+				AlertDesign: ui_system_alert.AlertDesign
+			};
+		},
+		computed: {
+			rows() {
+				return REASONS.map(reason => {
+					return makeRow(reason, countRejections(this.items, reason.code));
+				}).filter(row => row !== null);
+			}
+		},
+		// The card arrives with its text already in place, and a live region inserted together with its
+		// content is announced by no means every reader. So the region is the root and stays in the
+		// markup empty: an empty div costs the panel nothing, the card keeps its own spacing.
+		// The alert lays its content out as one text, so the parts of the card stay inline elements.
+		template: `
+		<div role="status">
+			<Alert
+				v-if="rows.length > 0"
+				class="disk-user-field-rejected-summary"
+				:design="AlertDesign.tintedAlert"
+				data-testid="disk-uploader-rejected-summary-box"
+			>
+				<span
+					v-for="row in rows"
+					:key="row.code"
+					class="disk-user-field-rejected-summary__body"
+					:data-testid="row.testIds.card"
+				>
+					<HeadlineXs
+						tag="span"
+						class="disk-user-field-rejected-summary__title"
+						:data-testid="row.testIds.title"
+					>{{ row.title }}</HeadlineXs>
+					<TextXs
+						tag="span"
+						class="disk-user-field-rejected-summary__description"
+						:data-testid="row.testIds.description"
+					>{{ row.description }}</TextXs>
+					<TextXs
+						tag="span"
+						class="disk-user-field-rejected-summary__count"
+						:data-testid="row.testIds.count"
+					>{{ row.countText }}</TextXs>
+				</span>
+			</Alert>
+		</div>
+	`
+	};
+	function countRejections(items, code) {
+		return items.filter(item => item.error?.code === code).length;
+	}
+	function makeRow(reason, count) {
+		if (count === 0) {
+			return null;
+		}
+		return {
+			code: reason.code,
+			title: phrase(reason.phrases.title),
+			description: phrase(reason.phrases.description),
+			countText: phrase(reason.phrases.count, {
+				'#count#': String(count)
+			}),
+			testIds: reason.testIds
+		};
+	}
+	function phrase(code, replacements) {
+		return main_core.Loc.getMessage(code, replacements) ?? '';
+	}
+
+	/**
 	 * @memberof BX.Disk.Uploader
 	 * @vue/component
 	 */
@@ -2333,7 +2586,8 @@ this.BX.Disk = this.BX.Disk || {};
 		components: {
 			TileWidgetComponent: ui_uploader_tileWidget.TileWidgetComponent,
 			DocumentPanel,
-			FileList
+			FileList,
+			RejectedSummary
 		},
 		extends: ui_uploader_vue.VueUploaderComponent,
 		provide() {
@@ -2511,6 +2765,7 @@ this.BX.Disk = this.BX.Disk || {};
 				:class="[{ '--hidden': finalVisibility !== 'uploader' && finalVisibility !== 'both' }]"
 				ref="uploader-container"
 			>
+				<RejectedSummary :items="items"/>
 				<FileList
 					v-if="viewMode === 'list'"
 					:items="items"
@@ -2579,7 +2834,7 @@ this.BX.Disk = this.BX.Disk || {};
 		constructor(params) {
 			this.#params = params;
 			if (!BX.Disk.getDocumentService()) {
-				const service = BX.Disk.isAvailableOnlyOffice() ? DocumentService.OnlyOffice : DocumentService.Local;
+				const service = BX.Disk.isAvailableOfficeEditor() ? DocumentService.OnlyOffice : DocumentService.Local;
 				BX.Disk.saveDocumentService(service);
 			}
 		}
@@ -2682,6 +2937,7 @@ this.BX.Disk = this.BX.Disk || {};
 					const targetNode = node?.closest('.ui-popup-menu-item') ?? null;
 					createDocumentDialog({
 						uploader: this.#params.uploader,
+						collabId: this.#params.collabId,
 						documentType,
 						documentHandlers: Object.values(userFieldSettings.getDocumentServices()),
 						node: targetNode,
@@ -2748,5 +3004,5 @@ this.BX.Disk = this.BX.Disk || {};
 	exports.openCloudFileDialog = openCloudFileDialog;
 	exports.openDiskFileDialog = openDiskFileDialog;
 
-})(this.BX.Disk.Uploader = this.BX.Disk.Uploader || {}, BX, BX.UI.Uploader, BX.Main, BX.UI.Uploader, BX.Event, BX.UI.Uploader, BX.UI, BX.UI.IconSet, BX.UI.System, BX.Disk, BX.UI, BX, BX.UI.Vue3.Components, BX.UI.Icons.Generator, BX.UI.IconSet);
+})(this.BX.Disk.Uploader = this.BX.Disk.Uploader || {}, BX, BX.UI.Uploader, BX.Main, BX.UI.Uploader, BX.Event, BX.UI.Uploader, BX.UI, BX.UI.IconSet, BX.UI.System, BX.UI, BX, BX.UI.Vue3.Components, BX.UI.Icons.Generator, BX.UI.IconSet, window, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.UI.System.Typography.Vue);
 //# sourceMappingURL=disk.uploader.uf-file.bundle.js.map

@@ -19,6 +19,41 @@ BX.namespace("BX.Tasks.Kanban");
  */
 var activeDeadlinelessHintItem = null;
 
+const CARD_SELECTION_CONTROL_SELECTOR = [
+	'a',
+	'button',
+	'input',
+	'select',
+	'textarea',
+	'[role="button"]',
+	'[role="checkbox"]',
+].join(', ');
+
+BX.Tasks.Kanban.DraftItem = function(options)
+{
+	BX.Kanban.DraftItem.apply(this, arguments);
+};
+
+BX.Tasks.Kanban.DraftItem.prototype = {
+	__proto__: BX.Kanban.DraftItem.prototype,
+	constructor: BX.Tasks.Kanban.DraftItem,
+
+	isSelectionAvailable: function()
+	{
+		return false;
+	},
+
+	select: function() {},
+
+	renderLayout: function()
+	{
+		const container = BX.Kanban.DraftItem.prototype.renderLayout.apply(this, arguments);
+		BX.remove(this.layout.checkbox);
+
+		return container;
+	},
+};
+
 BX.Tasks.Kanban.Item = function(options)
 {
 	BX.Kanban.Item.apply(this, arguments);
@@ -26,6 +61,7 @@ BX.Tasks.Kanban.Item = function(options)
 	/** @var {Element} **/
 	this.container = null;
 	this.timer = null;
+	this.moveMenuFocusToken = null;
 
 	this.isSprintView = (options.isSprintView === 'Y');
 	this.networkEnabled = options.networkEnabled || false;
@@ -100,15 +136,15 @@ BX.Tasks.Kanban.Item.prototype = {
 	 */
 	clipTitle: function (fullTitle)
 	{
-		let title = fullTitle;
+		const title = BX.util.htmlspecialchars(fullTitle);
 		const arrTitle = title.split(' ');
 		const lastWord = '<span>' + arrTitle[arrTitle.length - 1] + '</span>';
 
 		arrTitle.splice(arrTitle.length - 1);
 
-		title = arrTitle.join(" ") + " " + lastWord;
+		arrTitle.push(lastWord);
 
-		return title;
+		return arrTitle.join(' ');
 	},
 
 	/**
@@ -132,6 +168,11 @@ BX.Tasks.Kanban.Item.prototype = {
 	{
 		var data = this.getData();
 		return data[key];
+	},
+
+	getItemAriaLabel: function()
+	{
+		return this.getData().name || "";
 	},
 
 	/**
@@ -557,6 +598,11 @@ BX.Tasks.Kanban.Item.prototype = {
 		this.moveMenu.getPopupWindow().getPopupContainer().setAttribute("data-testid", "tasks-kanban-stage-menu");
 
 		this.moveButton.setAttribute("aria-expanded", "true");
+
+		// ALG-03: the initiating control is described while it still holds the focus, before the
+		// popup takes it away. A menu opened by the mouse gets no token
+		this.moveMenuFocusToken = this.getGrid().requestMoveMenuFocusToken(this);
+
 		this.moveMenu.show();
 	},
 
@@ -576,6 +622,10 @@ BX.Tasks.Kanban.Item.prototype = {
 	 */
 	destroyMoveMenu: function()
 	{
+		// a destroyed menu has no initiator left to return the focus to, so the context is only
+		// dropped; one a running move already consumed is left to that move
+		this.getGrid().cancelMoveMenuFocusToken(this.moveMenuFocusToken);
+
 		if (this.moveMenu)
 		{
 			this.moveMenu.destroy();
@@ -584,13 +634,42 @@ BX.Tasks.Kanban.Item.prototype = {
 	},
 
 	/**
+	 * ALG-03 cancel of a move that will not happen: the focus goes back to the initiator the way a
+	 * close without a selection returns it. The spent token is kept as it is - it matches no
+	 * context of the grid any more, while a context a running move owns must survive this call.
+	 * @returns {void}
+	 */
+	cancelMoveMenuFocus: function()
+	{
+		if (this.getGrid().cancelMoveMenuFocusToken(this.moveMenuFocusToken))
+		{
+			this.restoreFocusFromMoveMenu();
+		}
+	},
+
+	/**
 	 * The stage menu keeps a popup of its own, and a popup is cacheable by default: closing
 	 * it leaves both its markup and its record in the popup registry behind the removed card.
+	 * The deadlineless hint of SC-005 leaves the same trail, plus a pending close timer and the
+	 * module wide reference to the item that shows it.
 	 * @returns {void}
 	 */
 	dispose: function()
 	{
 		this.destroyMoveMenu();
+
+		clearTimeout(this.deadlinelessHintCloseTimer);
+
+		if (this.deadlinelessHintPopup)
+		{
+			this.deadlinelessHintPopup.destroy();
+			this.deadlinelessHintPopup = null;
+		}
+
+		if (activeDeadlinelessHintItem === this)
+		{
+			activeDeadlinelessHintItem = null;
+		}
 
 		BX.Kanban.Item.prototype.dispose.apply(this, arguments);
 	},
@@ -601,7 +680,15 @@ BX.Tasks.Kanban.Item.prototype = {
 	handleMoveMenuClose: function()
 	{
 		this.moveButton.setAttribute("aria-expanded", "false");
-		this.restoreFocusFromMoveMenu();
+
+		const menuContainer = (this.moveMenu ? this.moveMenu.getPopupWindow().getPopupContainer() : null);
+
+		// a close without a selection owes the focus to the initiator; a chosen move is owned by
+		// the grid, which restores the exact control once its own mutation is over
+		if (this.getGrid().handleMoveMenuFocusClose(this.moveMenuFocusToken, menuContainer))
+		{
+			this.restoreFocusFromMoveMenu();
+		}
 	},
 
 	/**
@@ -649,8 +736,15 @@ BX.Tasks.Kanban.Item.prototype = {
 	 */
 	moveToColumn: function(column)
 	{
+		this.getGrid().markMoveMenuFocusSelected(this.moveMenuFocusToken);
 		this.closeMoveMenu();
 		column.acceptItem(this);
+
+		// ALG-03: the operation of this menu is over. A context still unconsumed here belongs to a
+		// move that never opened a boundary of its own - a nested moveItem() takes no snapshot -
+		// and would wait for a mutation that never reports back, so it goes back to the legacy
+		// return. A consumed or already cleared context is not touched by this call
+		this.cancelMoveMenuFocus();
 	},
 
 	/**
@@ -880,15 +974,51 @@ BX.Tasks.Kanban.Item.prototype = {
 
 	/**
 	 *
+	 * @returns {boolean}
+	 */
+	isDraggable: function()
+	{
+		return (
+			BX.Kanban.Item.prototype.isDraggable.apply(this, arguments)
+			&& this.getGrid().getSelectedItems().length <= 1
+		);
+	},
+
+	onDragStart: function()
+	{
+		const grid = this.getGrid();
+		if (!this.isSelected() || grid.getSelectedItems().length !== 1 || !grid.isMultiSelect())
+		{
+			BX.Kanban.Item.prototype.onDragStart.apply(this, arguments);
+
+			return;
+		}
+
+		const multiSelect = grid.multiSelect;
+		grid.multiSelect = false;
+		try
+		{
+			BX.Kanban.Item.prototype.onDragStart.apply(this, arguments);
+		}
+		finally
+		{
+			grid.multiSelect = multiSelect;
+		}
+	},
+
+	/**
+	 *
 	 * @param {Element} itemNode
 	 * @param {number} x
 	 * @param {number} y
 	 */
 	onDragDrop: function(itemNode, x, y)
 	{
-		if(this.selectable && this.getGrid().getSelectedItems().size > 1)
+		if (this.getGrid().isMultiSelect() && this.getGrid().getSelectedItems().length > 1)
 		{
-			return this.onDragDropMultiple();
+			this.hideDragTarget();
+
+			return false;
 		}
 
 		this.hideDragTarget();
@@ -903,9 +1033,32 @@ BX.Tasks.Kanban.Item.prototype = {
 		if (!event.isActionAllowed())
 		{
 			this.getGrid().forgetSourcePosition(draggableItem);
+
+			// same mirror as below: the drop itself owns no context, the call answers for one
+			// left by an earlier keyboard move
+			if (draggableItem)
+			{
+				draggableItem.cancelMoveMenuFocus();
+			}
 			this.getColumn().announceRefusedMove(draggableItem);
 
 			return;
+		}
+
+		const completionRequired = (
+			Boolean(draggableItem)
+			&& this.isSprintView
+			&& (this.getColumn().isFinishType())
+			&& (!draggableItem.getColumn().isFinishType())
+		);
+
+		// mirror of the keyboard route of Column.acceptItem(): the deferred completion chain
+		// leaves the boundary of one synchronous operation, so the context of the menu is
+		// cancelled before the focus is read. A drop is made by the pointer and holds no context
+		// of its own - the call answers only for one left by an earlier keyboard move
+		if (completionRequired)
+		{
+			draggableItem.cancelMoveMenuFocus();
 		}
 
 		// read before the completion chain opens its dialog and takes the focus away: by the
@@ -915,11 +1068,7 @@ BX.Tasks.Kanban.Item.prototype = {
 
 		var taskCompletePromise = new BX.Promise();
 
-		if (
-			this.isSprintView
-			&& (this.getColumn().isFinishType())
-			&& (!draggableItem.getColumn().isFinishType())
-		)
+		if (completionRequired)
 		{
 			top.BX.loadExt('tasks.scrum.dod').then(function() {
 				if (typeof top.BX.Tasks.Scrum === 'undefined' || typeof top.BX.Tasks.Scrum.Dod === 'undefined')
@@ -954,15 +1103,13 @@ BX.Tasks.Kanban.Item.prototype = {
 		// the rejection handler must be registered in the same then() call: BX.Promise replays
 		// every fulfilment handler on each subscription made after the promise is settled
 		taskCompletePromise.then(function() {
-			// the first half of the focus return: moveItem re-attaches the cards of both
-			// columns, and the node under focus inside the moved card drops to the body
+			// the focus of a successful move belongs to the transaction of the grid: it restores
+			// the exact control instead of the card container this call used to return to.
+			// The pointer keeps the coarse return of the card container it always had
 			var success = this.getGrid().moveItem(draggableItem, this.getColumn(), this);
 			if (success)
 			{
-				if (heldFocus)
-				{
-					draggableItem.focusCard();
-				}
+				this.getGrid().restoreLostCardFocus(draggableItem, heldFocus);
 
 				BX.onCustomEvent(this.getGrid(), "Kanban.Grid:onItemMoved", [draggableItem, this.getColumn(), this]);
 			}
@@ -1003,6 +1150,28 @@ BX.Tasks.Kanban.Item.prototype = {
 		var filterManager = BX.Main.filterManager.getById(gridData.gridId);
 
 		filterManager.getApi().extendFilter({ EPIC: String(epicId) });
+	},
+
+	updateTaskCounter(counterData)
+	{
+		if (counterData === 0)
+		{
+			counterData = { value: 0 };
+		}
+
+		if (counterData.value > 0)
+		{
+			this.task_counter.setColor(counterData.color);
+		}
+		if (Number(this.task_counter.getValue()) !== Number(counterData.value))
+		{
+			this.task_counter.update(counterData.value);
+		}
+		this.task_counter_container.setAttribute(
+			"aria-label",
+			BX.message("TASKS_KANBAN_A11Y_COMMENTS_COUNTER").replace("#count#", counterData.value)
+		);
+		this.switchVisible(this.task_counter_container, (counterData.value > 0));
 	},
 
 	/**
@@ -1049,7 +1218,10 @@ BX.Tasks.Kanban.Item.prototype = {
 			data.high
 		);
 		this.switchVisible(this.link, data.name !== '');
-		this.getContainer().setAttribute("aria-label", data.name);
+		if (this.layout.checkbox)
+		{
+			this.layout.checkbox.setAttribute('aria-label', data.name || String(this.getId()));
+		}
 
 		this.updateEpic();
 		this.updateTags(data.tags);
@@ -1124,19 +1296,7 @@ BX.Tasks.Kanban.Item.prototype = {
 		);
 
 		// new comments
-		if (data.counter.value > 0)
-		{
-			this.task_counter.setColor(data.counter.color);
-			if (Number(this.task_counter.getValue()) !== Number(data.counter.value))
-			{
-				this.task_counter.update(data.counter.value);
-			}
-		}
-		this.task_counter_container.setAttribute(
-			"aria-label",
-			BX.message("TASKS_KANBAN_A11Y_COMMENTS_COUNTER").replace("#count#", data.counter.value)
-		);
-		this.switchVisible(this.task_counter_container, (data.counter.value > 0));
+		this.updateTaskCounter(data.counter);
 
 		//region checklist
 		this.switchVisible(
@@ -1457,6 +1617,52 @@ BX.Tasks.Kanban.Item.prototype = {
 		this.getGrid().restoreCardControlsTabIndex(this);
 
 		return container;
+	},
+
+	getCheckbox: function()
+	{
+		const checkbox = BX.Kanban.Item.prototype.getCheckbox.apply(this, arguments);
+		checkbox.setAttribute('role', 'checkbox');
+		checkbox.setAttribute('tabindex', '-1');
+		checkbox.setAttribute('data-testid', `tasks-kanban-card-checkbox-${this.getId()}`);
+		checkbox.setAttribute('aria-label', this.getData().name || String(this.getId()));
+		checkbox.setAttribute('aria-checked', this.isSelected() ? 'true' : 'false');
+		if (!this.checkboxSelectionBound)
+		{
+			const toggleSelection = BX.delegate(function(event) {
+				if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ')
+				{
+					return;
+				}
+
+				event.preventDefault();
+				event.stopPropagation();
+				this.adjustSelection();
+			}, this);
+			BX.bind(checkbox, 'click', toggleSelection);
+			BX.bind(checkbox, 'keydown', toggleSelection);
+			this.checkboxSelectionBound = true;
+		}
+
+		return checkbox;
+	},
+
+	select: function()
+	{
+		BX.Kanban.Item.prototype.select.apply(this, arguments);
+		if (this.layout.checkbox)
+		{
+			this.layout.checkbox.setAttribute('aria-checked', 'true');
+		}
+	},
+
+	unSelect: function()
+	{
+		BX.Kanban.Item.prototype.unSelect.apply(this, arguments);
+		if (this.layout.checkbox)
+		{
+			this.layout.checkbox.setAttribute('aria-checked', 'false');
+		}
 	},
 
 	updateEpic: function()
@@ -2087,24 +2293,6 @@ BX.Tasks.Kanban.Item.prototype = {
 		this.deadlinelessHintCloseTimer = null;
 	},
 
-	dispose: function()
-	{
-		clearTimeout(this.deadlinelessHintCloseTimer);
-
-		if (this.deadlinelessHintPopup)
-		{
-			this.deadlinelessHintPopup.destroy();
-			this.deadlinelessHintPopup = null;
-		}
-
-		if (activeDeadlinelessHintItem === this)
-		{
-			activeDeadlinelessHintItem = null;
-		}
-
-		BX.Kanban.Item.prototype.dispose.apply(this, arguments);
-	},
-
 	createUserAvatar: function(control)
 	{
 		if (!this.getData()[control.permission])
@@ -2209,12 +2397,13 @@ BX.Tasks.Kanban.Item.prototype = {
 				tabindex: "-1",
 				"data-id": this.getId(),
 				"data-type": "item",
+				'data-element': 'kanban-element',
 				"data-testid": "tasks-kanban-card"
 			},
 			children: [
 				this.getDragTarget(),
 				this.getBodyContainer()
-			]
+			],
 		});
 
 		this.makeDraggable();
@@ -2231,6 +2420,31 @@ BX.Tasks.Kanban.Item.prototype = {
 		}
 
 		return this.layout.container;
+	},
+
+	handleContainerClick: function(event)
+	{
+		if (
+			!this.getGrid().isMultiSelect()
+			|| event.target.closest(CARD_SELECTION_CONTROL_SELECTOR)
+		)
+		{
+			return;
+		}
+
+		this.adjustSelection();
+	},
+
+	adjustSelection: function()
+	{
+		const grid = this.getGrid();
+		if (
+			this.isSelectionAvailable()
+			&& !(typeof grid.isSelectionLocked === 'function' && grid.isSelectionLocked())
+		)
+		{
+			BX.Kanban.Item.prototype.adjustSelection.call(this);
+		}
 	},
 
 	/**

@@ -4,6 +4,7 @@ import { type NavigationMenuItemParams } from 'im.v2.lib.navigation';
 import { type OpenChatCreationParams, type CreatableChatTypeItem } from 'im.v2.lib.create-chat';
 import { type ChatEmbeddedApplicationType, type ChatEmbeddedApplicationInstance } from 'im.v2.application.launch';
 import { type OpenCollabOptions, type LayoutType, type NavigationMenuItemType } from 'im.v2.const';
+import { type ImModelLayout } from 'im.v2.model';
 
 import { legacyMessenger, legacyDesktop } from './legacy';
 import { Desktop } from './classes/desktop';
@@ -15,10 +16,16 @@ type Opener = {
 	openChat: (dialogId?: string, messageId?: number) => Promise,
 	openNavigationItem: (menuItem: NavigationMenuItemParams) => Promise,
 	openChatWithBotContext: (dialogId: string, context: JsonObject) => Promise,
-	openLines: (dialogId?: string) => Promise,
+	openLines: (dialogId?: string, messageId?: number) => Promise,
 	openCopilot: (dialogId?: string) => Promise,
 	openCollab: (dialogId?: string, options: OpenCollabOptions) => Promise,
 	openChannel: (dialogId?: string) => Promise,
+	openChannelComments: (
+		channelDialogId?: string,
+		postId?: number,
+		commentMessageId?: number,
+		layout?: ?ImModelLayout,
+	) => Promise,
 	openTaskComments: (dialogId?: string) => Promise,
 	openLinesHistory: (dialogId?: string) => Promise,
 	openNotifications: () => Promise,
@@ -86,7 +93,7 @@ class Messenger
 		return getOpener()?.openChatWithBotContext(dialogId, context);
 	}
 
-	async openLines(dialogId: string = ''): Promise
+	async openLines(dialogId: string = '', messageId: number = 0): Promise
 	{
 		if (!this.v2enabled)
 		{
@@ -100,10 +107,10 @@ class Messenger
 		const isRedirectAllowed = await DesktopManager?.getInstance().checkForRedirect();
 		if (isRedirectAllowed)
 		{
-			return DesktopManager?.getInstance().redirectToLines(dialogId);
+			return DesktopManager?.getInstance().redirectToLines(dialogId, messageId);
 		}
 
-		return getOpener()?.openLines(dialogId);
+		return getOpener()?.openLines(dialogId, messageId);
 	}
 
 	async openCopilot(dialogId: string = '', contextId: number = 0): Promise
@@ -147,6 +154,26 @@ class Messenger
 		}
 
 		return getOpener()?.openChannel(dialogId);
+	}
+
+	// Opens a reply of a channel post in the panel of comments over its parent channel. Called from the
+	// message search of an already open messenger only, so it has neither the desktop redirect nor the
+	// new-tab branch of `openChat`, and the legacy stack carries no comments panel at all. The optional
+	// layout names the section the parent channel opens in; without it the channel goes where regular
+	// chats live.
+	async openChannelComments(
+		channelDialogId: string = '',
+		postId: number = 0,
+		commentMessageId: number = 0,
+		layout: ?ImModelLayout = null,
+	): Promise
+	{
+		if (!this.v2enabled)
+		{
+			return Promise.resolve();
+		}
+
+		return getOpener()?.openChannelComments(channelDialogId, postId, commentMessageId, layout);
 	}
 
 	async openTaskComments(dialogId: string = '', messageId: number = 0): Promise
@@ -461,6 +488,24 @@ class Messenger
 		}
 
 		return getOpener()?.openNavigationItem(payload);
+	}
+
+	// Opens the phone keypad next to the anchor without the messenger slider when telephony
+	// is already initialized on the page; otherwise falls back to the messenger "call" item.
+	async openPhoneKeyPad(params: { bindElement?: HTMLElement } = {}): Promise<void>
+	{
+		const { bindElement } = params;
+		const Core = Reflection.getClass('BX.Messenger.v2.Application.Core');
+		const PhoneManager = Reflection.getClass('BX.Messenger.v2.Lib.PhoneManager');
+		const phoneSettings = Core?.getApplicationData()?.phoneSettings;
+		if (phoneSettings && PhoneManager)
+		{
+			PhoneManager.getInstance().openKeyPad({ bindElement });
+
+			return Promise.resolve();
+		}
+
+		return this.openNavigationItem({ id: 'call', target: bindElement });
 	}
 
 	getNavigationItemId(layoutName: LayoutType): NavigationMenuItemType | ''

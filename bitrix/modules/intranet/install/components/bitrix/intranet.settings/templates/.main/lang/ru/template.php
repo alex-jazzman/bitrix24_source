@@ -347,3 +347,4 @@ $MESS['INTRANET_SETTINGS_POPUP_OTP_DISABLE_TEXT'] = 'Требование нас
 $MESS['INTRANET_SETTINGS_POPUP_OTP_DISABLE_TITLE'] = 'Отключить обязательную двухфакторную аутентификацию?';
 $MESS['INTRANET_SETTINGS_SECURITY_OTP_DISABLED_BY'] = 'Обязательная двухфакторная аутентификация отключена #DATE#. Автор изменения — #USER_NAME#';
 $MESS['INTRANET_SETTINGS_SECURITY_OTP_DISABLED_BY_UNKNOWN_USER'] = 'Обязательная двухфакторная аутентификация отключена #DATE#';
+$MESS['INTRANET_SETTINGS_SECTION_TITLE_SITE_TITLE_DESCRIPTION_MSGVER_1'] = 'Назовите свой Битрикс24 или добавьте логотип. Все сотрудники увидят его в правом верхнем углу';

@@ -40,9 +40,11 @@
 }
 
 .biconnector-superset-source-list-card__desc-title {
+	margin: 0 0 8px;
+	font-family: inherit;
 	font-size: var(--ui-font-size-lg);
 	font-weight: var(--ui-font-weight-bold);
-	margin-bottom: 8px;
+	line-height: normal;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
@@ -64,7 +66,7 @@
 .biconnector-superset-source-list-card__second-connect-check {
 	width: 36px;
 	height: 36px;
-	--ui-icon-set__icon-color: #9dcf00;
+	--ui-icon-set__icon-color: var(--ui-color-green-90);
 }
 
 .biconnector-superset-source-list-card__second-connect-button {

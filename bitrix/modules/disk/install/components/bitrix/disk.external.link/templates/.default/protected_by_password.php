@@ -65,9 +65,21 @@ $nativePasswordInputHtml =
 	. '</noscript>'
 ;
 
+// A short opening posts the form back to its own address as a continuation of the opening.
+$shortLink = is_array($arResult['SHORT_LINK'] ?? null) ? $arResult['SHORT_LINK'] : null;
+$shortLinkFieldsHtml = $shortLink === null
+	? ''
+	: '<input type="hidden" name="shortLinkCode" value="' . htmlspecialcharsbx($shortLink['CODE']) . '">'
+		. '<input type="hidden" name="operation" value="' . htmlspecialcharsbx($shortLink['OPERATION']) . '">'
+		. '<input type="hidden" name="requestedMode" value="' . htmlspecialcharsbx($shortLink['REQUESTED_MODE']) . '">'
+;
+
 $slotHtml
-	= '<form method="post" id="disk-access-password-form" class="disk-access-card__form" data-testid="disk-ext-password-form">'
+	= '<form method="post" id="disk-access-password-form" class="disk-access-card__form" data-testid="disk-ext-password-form"'
+	. ($shortLink === null ? '' : ' action="' . htmlspecialcharsbx($shortLink['CANONICAL_URL']) . '"')
+	. '>'
 	. bitrix_sessid_post()
+	. $shortLinkFieldsHtml
 	. '<input type="hidden" id="disk-access-password-value" value="">'
 	. '<input type="hidden" name="CAPTCHA_SID" id="disk-access-captcha-sid" value="' . htmlspecialcharsbx($captchaSid) . '">'
 	. ($passwordProtectionErrorMessage === ''
@@ -110,7 +122,8 @@ BX.ready(function() {
 		return;
 	}
 
-	var hash = '<?= CUtil::JSEscape($arResult['HASH']) ?>';
+	var hash = '<?= CUtil::JSEscape((string)$arResult['HASH']) ?>';
+	var shortLinkCode = '<?= CUtil::JSEscape((string)($shortLink['CODE'] ?? '')) ?>';
 	var captchaSid = '<?= CUtil::JSEscape($captchaSid) ?>';
 	var captchaVisible = <?= $captchaRequired ? 'true' : 'false' ?>;
 	var placeholder = '<?= CUtil::JSEscape($component->getMessage('DISK_EXT_LINK_PASSWORD_PLACEHOLDER')) ?>';
@@ -268,6 +281,7 @@ BX.ready(function() {
 				mode: 'ajax',
 				data: {
 					hash: hash,
+					shortLinkCode: shortLinkCode,
 					password: password,
 					captchaSid: captchaSid,
 					captchaWord: captchaInput ? captchaInput.value : '',
@@ -276,7 +290,15 @@ BX.ready(function() {
 				if (response.data && response.data.status === 'success')
 				{
 					clearAlert();
-					window.location.reload();
+					if (shortLinkCode !== '')
+					{
+						// The opening goes on at its own address, chosen again by the server.
+						form.submit();
+					}
+					else
+					{
+						window.location.reload();
+					}
 
 					return;
 				}

@@ -442,16 +442,12 @@
 		},
 
 		/**
+		 * @deprecated
 		 * @return {boolean}
 		 */
 		isIE()
 		{
-			if (!BX.type.isBoolean(this.ie))
-			{
-				this.ie = BX.hasClass(document.documentElement, 'bx-ie');
-			}
-
-			return this.ie;
+			return false;
 		},
 
 		/**
@@ -737,6 +733,7 @@
 						const bodyRows = this.getBodyRows();
 
 						self.getUpdater().updateContainer(this.getContainer());
+						self.getUpdater().updateSettingsWindow(this.getContainer());
 						self.getUpdater().updateHeadRows(this.getHeadRows());
 						self.getUpdater().updateBodyRows(bodyRows);
 						self.getUpdater().updateFootRows(this.getFootRows());
@@ -930,9 +927,27 @@
 			return this.editor;
 		},
 
+		/**
+		 * Reloads the grid.
+		 * Navigation between pages goes by ajax and does not change the address bar,
+		 * so baseUrl always points to the first page. Without the page number a reload
+		 * throws the user back to the first page, therefore the number is taken
+		 * from the navigation and added to the url of the request.
+		 * @param {string} [url]
+		 */
 		reload(url)
 		{
-			this.reloadTable('GET', {}, null, url);
+			if (BX.type.isNotEmptyString(url))
+			{
+				this.reloadTable('GET', {}, null, url);
+
+				return;
+			}
+
+			// Handlers of Grid::beforeRequest put their own url only into an empty one (lazy grids
+			// of CRM send a reload to their loader this way), so the page goes after the event,
+			// and only to the base url.
+			this.reloadTable('GET', {}, null, '', this.getPagination().getCurrentPageParams());
 		},
 
 		getPanels()
@@ -961,15 +976,14 @@
 			});
 
 			if (
-				!BX.hasClass(document.documentElement, 'bx-ie')
-				&& filteredRows.length === 1
+				filteredRows.length === 1
 				&& BX.hasClass(filteredRows[0], this.settings.get('classEmptyRows'))
 			)
 			{
 				const gridRect = BX.pos(this.getContainer());
 				const scrollBottom = BX.scrollTop(window) + BX.height(window);
 				const diff = gridRect.bottom - scrollBottom;
-				const panelsHeight = BX.height(this.getPanels());
+				const panelsHeight = this.getPanelsHeight();
 				var emptyBlock = this.getEmptyBlock();
 				const containerWidth = BX.width(this.getContainer());
 
@@ -1038,7 +1052,14 @@
 			}
 		},
 
-		reloadTable(method, data, callback, url)
+		/**
+		 * @param {string} [method]
+		 * @param {object} [data]
+		 * @param {function} [callback]
+		 * @param {string} [url]
+		 * @param {?object} [urlParams] added to the base url after Grid::beforeRequest
+		 */
+		reloadTable(method, data, callback, url, urlParams)
 		{
 			let bodyRows;
 
@@ -1066,6 +1087,7 @@
 				bodyRows = this.getBodyRows();
 
 				self.getUpdater().updateContainer(this.getContainer());
+				self.getUpdater().updateSettingsWindow(this.getContainer());
 				self.getUpdater().updateHeadRows(this.getHeadRows());
 				self.getUpdater().updateBodyRows(bodyRows);
 				self.getUpdater().updateFootRows(this.getFootRows());
@@ -1114,7 +1136,7 @@
 				{
 					self.getPinHeader()._onGridUpdate();
 				}
-			});
+			}, null, urlParams);
 		},
 
 		getGroupEditButton()
@@ -1271,6 +1293,31 @@
 			const columns = this.getParam('DEFAULT_COLUMNS');
 
 			return Boolean(name) && name in columns ? columns[name] : null;
+		},
+
+		/**
+		 * Шапка перерисовывается из разметки каждого ответа, поэтому её ячейка знает
+		 * текущее направление сортировки даже тогда, когда DEFAULT_COLUMNS остался
+		 * от первой отрисовки страницы.
+		 * @param {?object} column
+		 * @param {?HTMLTableCellElement} headerCell
+		 * @return {?object}
+		 */
+		getSortStateByHeaderCell(column, headerCell)
+		{
+			if (!column || !BX.type.isDomNode(headerCell))
+			{
+				return column;
+			}
+
+			const { sortBy, sortOrder, sortUrl } = headerCell.dataset;
+
+			return {
+				...column,
+				sort_by: sortBy ?? column.sort_by,
+				sort_order: sortOrder ?? column.sort_order,
+				sort_url: sortUrl ?? column.sort_url,
+			};
 		},
 
 		/**
@@ -2061,7 +2108,7 @@
 			else
 			{
 				headerCell = this.getColumnHeaderCellByName(column);
-				header = this.getColumnByName(column);
+				header = this.getSortStateByHeaderCell(this.getColumnByName(column), headerCell);
 			}
 
 			if (header && (Boolean(headerCell) && !BX.hasClass(headerCell, this.settings.get('classLoad')) || !headerCell))
@@ -3362,15 +3409,39 @@
 		},
 
 		/**
+		 * The height the panels take when they are shown, whether or not they are shown now:
+		 * an empty grid hides them but still has to keep their space out of its own stretch.
+		 * @private
+		 * @return {number}
+		 */
+		getPanelsHeight()
+		{
+			const panels = this.getPanels();
+			const hidden = BX.Type.isDomNode(panels) && panels.hidden;
+
+			if (hidden)
+			{
+				panels.hidden = false;
+			}
+
+			const height = BX.height(panels);
+
+			if (hidden)
+			{
+				panels.hidden = true;
+			}
+
+			return height;
+		},
+
+		/**
 		 * @return {BX.Grid.Row}
 		 */
 		getTemplateRow()
 		{
-			const templateRow = BX.Runtime.clone(
-				this.getRows().getBodyChild(true).find((row) => {
-					return row.getId() === 'template_0';
-				}),
-			);
+			const templateRow = this.getRows().getBodyChild(true).find((row) => {
+				return row.getId() === 'template_0';
+			});
 			const cloned = BX.Runtime.clone(templateRow.getNode());
 			BX.Dom.prepend(cloned, this.getBody());
 
@@ -3395,58 +3466,6 @@
 			return this.getRows().getSelected(withTemplate).map((row) => {
 				return row.getEditorValue();
 			});
-		},
-
-		/**
-		 * @private
-		 * @return {HTMLElement|HTMLBodyElement}
-		 */
-		getRowEditorActionPanel()
-		{
-			if (!this.rowEditorActionPanel)
-			{
-				this.rowEditorActionPanel = BX.Dom.create({
-					tag: 'div',
-					props: { className: 'main-ui-grid-row-editor-actions-panel' },
-					children: [
-						BX.Dom.create({
-							tag: 'span',
-							props: { className: 'ui-btn ui-btn-success' },
-							text: this.arParams.SAVE_BUTTON_LABEL,
-							events: {
-								click: this.saveRows.bind(this),
-							},
-						}),
-						BX.Dom.create({
-							tag: 'span',
-							props: { className: 'ui-btn ui-btn-link' },
-							text: this.arParams.CANCEL_BUTTON_LABEL,
-							events: {
-								click: this.hideRowsEditor.bind(this),
-							},
-						}),
-					],
-				});
-			}
-
-			return this.rowEditorActionPanel;
-		},
-
-		/**
-		 * @private
-		 */
-		showRowEditorActionsPanel()
-		{
-			const panel = this.getRowEditorActionPanel();
-			BX.Dom.append(panel, this.actionPanel.getPanel());
-		},
-
-		/**
-		 * @private
-		 */
-		hideRowEditorActionsPanel()
-		{
-			BX.Dom.remove(this.getRowEditorActionPanel());
 		},
 
 		/**

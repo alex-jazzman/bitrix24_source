@@ -38,6 +38,7 @@ $arActivityDescription = (new ActivityDescription(
 			'OPENLINE_ANSWER' => -1,
 			'OPENLINE_ANSWER_CTRL' => 1,
 			'OPENLINE_MSG' => 2,
+			'OPENLINE_OUTGOING_MSG' => 3,
 		],
 		'SORT' => 1200,
 	])

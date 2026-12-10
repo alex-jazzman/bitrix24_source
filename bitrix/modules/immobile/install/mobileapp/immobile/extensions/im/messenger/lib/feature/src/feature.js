@@ -9,6 +9,21 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 	const { NativeFeatureName, UserType } = require('im/messenger/const');
 	const { contacts } = require('native/contacts');
 
+	/**
+	 * A limit that is not a positive integer is the same as an absent one: the client shows no counter
+	 * and runs no length check, and the record goes to the catalog for its answer. The other limit
+	 * keeps working on its own.
+	 *
+	 * @param {string} field
+	 * @return {?number}
+	 */
+	function getAiRequestTemplateLimit(field)
+	{
+		const value = MessengerParams.getAiRequestTemplateLimits()?.[field];
+
+		return Type.isInteger(value) && value > 0 ? value : null;
+	}
+
 	const dynamicProperties = {
 		localStorageEnable: true,
 		localStorageReadOnlyModeEnable: false,
@@ -221,6 +236,20 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 			return MessengerParams.getImFeatures().chatSharingLinkAvailable === true;
 		}
 
+		static get isMessageSearchAvailable()
+		{
+			// im.v2.Search.Message.search is not in the guest controller allowlist, so a guest gets no
+			// section: its every request could only fail. The portal option travels to the clients as
+			// is, and the visibility event is addressed to a device and not to a user, so the guest is
+			// ruled out here - the single point both the snapshot and the event are read through.
+			if (MessengerParams.getUserInfo()?.type === UserType.guest)
+			{
+				return false;
+			}
+
+			return MessengerParams.getImFeatures().messageSearchAvailable === true;
+		}
+
 		static get isForwardMultipleRecipientsAvailable()
 		{
 			return MessengerParams.getImFeatures().isForwardMultipleRecipientsAvailable === true;
@@ -269,6 +298,11 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 		static get isBitrixGptV2Available()
 		{
 			return MessengerParams.getImFeatures().isBitrixGptV2Available;
+		}
+
+		static get isBitrixGptResearchAvailable()
+		{
+			return MessengerParams.getImFeatures().isBitrixGptResearchAvailable === true;
 		}
 
 		static get isBitrixGptV2Enabled()
@@ -491,6 +525,15 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 			return Application.getApiVersion() >= 60 && Feature.nativeFeature.isFeatureEnabled('chat-multi-pin');
 		}
 
+		/**
+		 * @desc Native support for the avatar stack inside a popupMenu item (read-info row).
+		 * Gates the iconStack payload; on builds without it the row degrades to a plain text counter.
+		 */
+		static get isPopupMenuIconStackSupported()
+		{
+			return Feature.nativeFeature.isFeatureEnabled('popup_menu_icon_stack');
+		}
+
 		static get isChatAvatarAccentTypePurpleAvailable()
 		{
 			return Application.getApiVersion() >= 60;
@@ -635,6 +678,16 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 			);
 		}
 
+		// both gates are needed: the native key carries its own per-platform default, so the server
+		// option alone does not align the platforms and must not offer the download by itself
+		static get isVideoNoteDownloadAvailable()
+		{
+			return (
+				Feature.nativeFeature.isFeatureEnabled('chat_video_note_download')
+				&& MessengerParams.getImFeatures().isVideoNoteDownloadAvailable === true
+			);
+		}
+
 		/**
 		 * @desc If available, means (animations, methods, sizes, and multiple states) are available for chat.
 		 */
@@ -733,6 +786,20 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 				&& Feature.isMarkdownNativeRendererSupported;
 		}
 
+		static get isBuilderMarkdownSupported()
+		{
+			return Feature.nativeFeature?.isFeatureEnabled('chat_builder_markdown_v1') ?? false;
+		}
+
+		/**
+		 * Canonical BBCode and markdown blocks inside builder message blocks:
+		 * requires the canonical render mode and the native builder capability.
+		 */
+		static get isBuilderMarkdownEnabled()
+		{
+			return Feature.isMarkdownNativeRendererEnabled && Feature.isBuilderMarkdownSupported;
+		}
+
 		static get isOpenlinesInMessengerAvailable()
 		{
 			return MessengerParams.isOpenlinesInMessengerAvailable();
@@ -806,6 +873,11 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 			return MessengerParams.getImFeatures().isAiAssistantRegenerateAvailable;
 		}
 
+		static get isAiAssistantRegenerateSignalsReady()
+		{
+			return MessengerParams.getImFeatures().isAiAssistantRegenerateSignalsReady;
+		}
+
 		static get isCopilotDraftChatAvailable()
 		{
 			return MessengerParams.getImFeatures().isCopilotDraftChatAvailable;
@@ -827,6 +899,27 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 		static get isAgentButtonAvailable()
 		{
 			return MessengerParams.getImFeatures().isAiAssistantAgentModeAvailable;
+		}
+
+		static get isAiRequestTemplatesAvailable()
+		{
+			return MessengerParams.getImFeatures().isAiRequestTemplatesAvailable;
+		}
+
+		/**
+		 * @return {?number} the limit of the server, or null when there is none
+		 */
+		static get aiRequestTemplateTitleLimit()
+		{
+			return getAiRequestTemplateLimit('titleLength');
+		}
+
+		/**
+		 * @return {?number}
+		 */
+		static get aiRequestTemplateInstructionLimit()
+		{
+			return getAiRequestTemplateLimit('instructionLength');
 		}
 
 		static get isAssistantMarketButtonAvailable()
@@ -897,6 +990,38 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 		}
 
 		/**
+		 * Native capability for the footer of a builder block: the rows of buttons or chips the
+		 * application draws under the block content ('chat_builder_buttons').
+		 *
+		 * The flag is separate from 'chat_builder': released builds can render blocks
+		 * without supporting the footer, which the client must hide in that case.
+		 *
+		 * @return {boolean}
+		 */
+		static get isMessageBlockFooterSupported()
+		{
+			return Feature.nativeFeature?.isFeatureEnabled('chat_builder_buttons') ?? false;
+		}
+
+		/**
+		 * Server FEAT flag isMessageBlockFooterAvailable from getImFeatures()
+		 * (backend Option im/message_block_footer_available, default off).
+		 *
+		 * Defensive client gate next to the native capability above: the server stops giving the
+		 * footer out once the flag is off, but a footer that reached the device earlier stays —
+		 * in the local database, in a broadcast event (PushFormat sends the footer to everyone)
+		 * and on a screen drawn before the flag was switched. A tap on such a button is refused
+		 * with FOOTER_NOT_AVAILABLE and the refusal is not shown to the person, so without this
+		 * gate switching the flag off leaves dead buttons behind.
+		 *
+		 * @return {boolean}
+		 */
+		static get isMessageBlockFooterAvailable()
+		{
+			return MessengerParams.getImFeatures().isMessageBlockFooterAvailable === true;
+		}
+
+		/**
 		 * Server FEAT flag isMessageFormBlockAvailable from getImFeatures()
 		 * (backend Option im/message_form_block_available, default off).
 		 *
@@ -950,6 +1075,19 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 			return Feature.nativeFeature?.isFeatureEnabled('chat_multilevel_menu') ?? false;
 		}
 
+		/**
+		 * Single source of both availability flags of the text selection mechanics: linkLongTap of the
+		 * chat widget settings and textSelection of the message menu payload. It mirrors the native
+		 * capability the native side reads as its own kill switch; there is no portal option and no
+		 * second switch of our own.
+		 *
+		 * @return {boolean}
+		 */
+		static get isMessageTextSelectionAvailable()
+		{
+			return Feature.nativeFeature?.isFeatureEnabled(NativeFeatureName.chatTextSelection) ?? false;
+		}
+
 		static get isChatDialogExpandingQuoteSupported()
 		{
 			return Feature.nativeFeature.isFeatureEnabled('chat_message_quote_expanding');
@@ -970,9 +1108,9 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 			return MessengerParams.getImFeatures().isNestedChatAvailable;
 		}
 
-		static get isChatThreadsAvailable()
+		static get isFolderScopedPinsAvailable()
 		{
-			return MessengerParams.getImFeatures().isChatThreadsAvailable === true;
+			return MessengerParams.getImFeatures().isFolderScopedPinsAvailable === true;
 		}
 
 		static get isMessageActionsSupported()
@@ -1046,9 +1184,60 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 			return Feature.getChatFoldersUnavailabilityReason() === null;
 		}
 
+		/**
+		 * The rule of the folder is a feature of its own, standing under the folders themselves:
+		 * a portal without folders has nothing to put a rule on.
+		 *
+		 * @return {boolean}
+		 */
+		static get isFolderMuteAvailable()
+		{
+			return MessengerParams.getImFeatures().isFolderMuteAvailable === true;
+		}
+
 		static get isAttachChatToProjectAvailable()
 		{
 			return MessengerParams.getImFeatures().isAttachChatToProjectAvailable === true;
+		}
+
+		/**
+		 * Single gate of the scheduled messages feature: it closes the input row button, the sidebar
+		 * row, the section and the sheet at once. The entry points rely on independent build
+		 * capabilities, and a build where a message can be scheduled but never seen again is worse
+		 * than a disabled feature.
+		 *
+		 * Conjunction of three conditions:
+		 *   - server flag isScheduledMessagesAvailable from getImFeatures();
+		 *   - sidebar of the new kind, the only way into the section (native api >= 60);
+		 *   - native 'chat_input_buttons', the build capability behind the input row button.
+		 *
+		 * isChatBotCommandsButtonAvailable is deliberately not reused: it also asks for the bot
+		 * commands server flag, which would put out scheduling on a portal with commands disabled.
+		 *
+		 * @return {boolean}
+		 */
+		static get isScheduledMessagesAvailable()
+		{
+			return MessengerParams.getImFeatures().isScheduledMessagesAvailable === true
+				&& Feature.isSidebarV2Enabled
+				&& Feature.nativeFeature.isFeatureEnabled('chat_input_buttons');
+		}
+
+		/**
+		 * FLAG-01: threads outside the channel family (server Option im/chat_threads_available).
+		 *
+		 * Single-gated on purpose (Q-1): a thread reaches the native side as a channel comment,
+		 * so no native capability is involved and none is combined here. Readiness of the build is
+		 * the presence of this getter and its callers: an older build has no branch reading the flag.
+		 *
+		 * Gates creation, posting and the entry points; reading an existing thread does not depend on
+		 * it, and the channel family bypasses it entirely (see DialogHelper.hostsDiscussions).
+		 *
+		 * @return {boolean}
+		 */
+		static get isChatThreadsAvailable()
+		{
+			return MessengerParams.getImFeatures().isChatThreadsAvailable === true;
 		}
 
 		static get isMessageDateNavigationAvailable()
@@ -1093,6 +1282,49 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 		{
 			return Feature.isMessageDateNavigationAvailable
 				&& Feature.isSearchBarRightButtonSupported;
+		}
+
+		/**
+		 * Server flag isCheckInAvailable from getImFeatures(): the check-in domain answers whether the
+		 * entry point is open for this user. It opens the entry point only - the right to send a given
+		 * check-in still belongs to the server checks of the domain.
+		 *
+		 * @return {boolean}
+		 */
+		static get isCheckInAvailable()
+		{
+			return MessengerParams.getImFeatures().isCheckInAvailable === true;
+		}
+
+		/**
+		 * Server FEAT flag isPersonalPinAvailable from getImFeatures()
+		 * (backend Option im/personal_pin_available, default off).
+		 *
+		 * Full switch of the personal pin: with the flag down the personal set is not filled from
+		 * any source and the entry points of the user are not shown. It answers a second question
+		 * too, whether the server knows the feature at all: on a box the application can be newer
+		 * than the portal.
+		 *
+		 * @return {boolean}
+		 */
+		static get isPersonalPinAvailable()
+		{
+			return MessengerParams.getImFeatures().isPersonalPinAvailable === true;
+		}
+
+		/**
+		 * Server flag IS_RECENT_LIGHT_REFRESH_AVAILABLE: the portal knows the light fragments of the
+		 * recent list and the option of the refresh is on.
+		 *
+		 * No native probe stands next to it, and that is deliberate: the light refresh is a question
+		 * to the portal and not to the build, so every application reaching this code is able to ask
+		 * for the fragments. With the flag down the chats tab keeps requesting the full list.
+		 *
+		 * @return {boolean}
+		 */
+		static get isRecentLightRefreshAvailable()
+		{
+			return MessengerParams.isRecentLightRefreshAvailable();
 		}
 	}
 

@@ -662,6 +662,7 @@
 		}
 	}
 
+	const REWRITE_MODE_FIELDS = ['RewriteMode', 'rewrite_mode'];
 	class WriteDataStorageActivityRenderer {
 		#form = null;
 		#options = null;
@@ -669,16 +670,20 @@
 		#documentType = [];
 		#currentStorageId = '';
 		#rewriteModeElement = null;
-		#rewriteModeSelect = null;
+		#rewriteModeFieldName = null;
 		#currentRewriteMode = '';
+		#rewriteModeExpression = '';
+		#context = null;
 		#document = null;
 		#storageSelector;
-		#onRewriteModeChangeHandler;
+		#onFormChangeHandler;
 		#storageBlocks = [];
 		#filterFieldsManager = null;
 		#writeFieldsManager = null;
+		#visibilityController = null;
+		#hasActiveVisibility = false;
 		constructor() {
-			this.#onRewriteModeChangeHandler = this.#onRewriteModeChange.bind(this);
+			this.#onFormChangeHandler = this.#onFormChange.bind(this);
 		}
 		getControlRenderers() {
 			return {
@@ -708,20 +713,35 @@
 				}
 			};
 		}
-		async afterFormRender(form) {
+		async afterFormRender(form, activityFields, context) {
+			this.#context = main_core.Type.isObject(context) ? context : null;
 			const {
 				StorageSelector,
 				mapStorageBlocksToFilterFields,
 				resolveCurrentStorageId
 			} = await main_core.Runtime.loadExtension('bizproc.storage-selector');
+			if (this.#isStale()) {
+				return;
+			}
 			this.#form = form;
+			const fields = main_core.Type.isPlainObject(activityFields) ? Object.values(activityFields) : [];
+			const filterField = main_core.Type.isPlainObject(activityFields) ? activityFields.filter_fields : null;
+			this.#hasActiveVisibility = filterField?.meta?.visibilityActive === true && Object.hasOwn(filterField.property ?? {}, 'Visibility');
+			if (this.#hasActiveVisibility) {
+				await this.#loadVisibilityController(form, fields);
+				if (this.#isStale()) {
+					this.#visibilityController?.destroy();
+					this.#visibilityController = null;
+					return;
+				}
+			}
 			if (main_core.Type.isPlainObject(this.#options)) {
 				this.#documentType = this.#options.documentType;
 				if (!main_core.Type.isNil(this.#form)) {
 					this.#currentStorageId = resolveCurrentStorageId(this.#form, 'StorageCode');
 					this.#rewriteModeElement = this.#form.querySelector('[data-role="bpa-sra-storage-id-dependent"]');
-					this.#rewriteModeSelect = this.#form.RewriteMode ?? this.#form.rewrite_mode ?? null;
-					this.#currentRewriteMode = this.#rewriteModeSelect?.value || '';
+					this.#rewriteModeFieldName = REWRITE_MODE_FIELDS.find(name => this.#hasField(name)) ?? null;
+					this.#readRewriteMode();
 				}
 				this.#document = new bizproc_automation.Document({
 					rawDocumentType: this.#documentType,
@@ -729,6 +749,9 @@
 					title: 'document'
 				});
 				main_core_events.EventEmitter.subscribeOnce('BX.Bizproc.CommonNodeSettings:onBlocksReady', event => {
+					if (this.#isStale()) {
+						return;
+					}
 					const {
 						blocks
 					} = event.getData();
@@ -752,18 +775,27 @@
 					});
 					this.#writeFieldsManager.init();
 					this.#render();
+					const filterRow = this.#form.querySelector('#row_filter_fields') ?? this.#rewriteModeElement;
+					if (this.#hasActiveVisibility && filterRow && !filterRow.hidden && main_core.Dom.style(filterRow, 'display') !== 'none') {
+						this.#filterFieldsManager.render();
+					}
 				});
 				this.#initAutomationContext();
 				this.#initStorageSelector(StorageSelector);
-				if (this.#rewriteModeSelect) {
-					main_core.Event.bind(this.#rewriteModeSelect, 'change', this.#onRewriteModeChangeHandler);
+				if (this.#form) {
+					// The fields of bizproc.fields sound their change from their root and without a name.
+					main_core.Event.bind(this.#form, 'change', this.#onFormChangeHandler);
+					main_core.Event.bind(this.#form, 'input', this.#onFormChangeHandler);
 				}
 				this.#render();
 			}
 		}
 		destroy() {
-			if (this.#rewriteModeSelect) {
-				main_core.Event.unbind(this.#rewriteModeSelect, 'change', this.#onRewriteModeChangeHandler);
+			this.#visibilityController?.destroy();
+			this.#visibilityController = null;
+			if (this.#form) {
+				main_core.Event.unbind(this.#form, 'change', this.#onFormChangeHandler);
+				main_core.Event.unbind(this.#form, 'input', this.#onFormChangeHandler);
 			}
 			if (this.#writeFieldsManager) {
 				this.#writeFieldsManager.destroy();
@@ -771,6 +803,28 @@
 			if (this.#storageSelector) {
 				this.#storageSelector.destroy();
 				this.#storageSelector = null;
+			}
+		}
+		async #loadVisibilityController(form, fields) {
+			try {
+				const {
+					VisibilityController
+				} = await main_core.Runtime.loadExtension('bizproc.feature.settings-visibility');
+				this.#visibilityController = new VisibilityController({
+					form,
+					activityFields: fields,
+					getCurrentValue: (propertyKey, fieldName) => this.#getVisibilityValue(propertyKey, fieldName),
+					resolveElement: settingKey => {
+						return settingKey === 'DynamicFilterFields' ? form.querySelector('#row_filter_fields') ?? this.#rewriteModeElement : null;
+					},
+					onKnownState: (settingKey, state) => {
+						if (settingKey === 'DynamicFilterFields' && state === 'visible') {
+							this.#filterFieldsManager?.render();
+						}
+					}
+				});
+			} catch {
+				this.#visibilityController = null;
 			}
 		}
 		#initAutomationContext() {
@@ -808,12 +862,49 @@
 				}
 			}
 		}
-		#onRewriteModeChange() {
-			this.#currentRewriteMode = this.#rewriteModeSelect?.value || '';
-			this.#render();
+		#isStale() {
+			return this.#context !== null && !this.#context.isActive();
+		}
+		#onFormChange() {
+			if (this.#isStale()) {
+				return;
+			}
+			const previousMode = this.#currentRewriteMode;
+			const previousExpression = this.#rewriteModeExpression;
+			this.#readRewriteMode();
+			if (previousMode !== this.#currentRewriteMode || previousExpression !== this.#rewriteModeExpression) {
+				this.#render();
+			}
+		}
+		#readRewriteMode() {
+			const name = this.#rewriteModeFieldName;
+			const value = name ? this.#readValue(name) : null;
+			this.#currentRewriteMode = main_core.Type.isString(value) ? value : '';
+			// The legacy markup keeps its former behaviour: the block follows the value of the select only.
+			this.#rewriteModeExpression = name && this.#context ? this.#readExpression(name) : '';
+		}
+		#isExpressionMode() {
+			return this.#rewriteModeExpression.trim() !== '';
 		}
 		#render() {
 			const hasStorage = this.#currentStorageId && this.#currentStorageId !== '0';
+			if (this.#hasActiveVisibility) {
+				this.#visibilityController?.refresh();
+				// The mode of an expression is unknown to the declaration: the filter of a storage stays at hand.
+				if (hasStorage && this.#isExpressionMode()) {
+					this.#showExpressionFilter();
+				}
+				return;
+			}
+			if (this.#isExpressionMode()) {
+				// The mode is unknown until run: the filter of a storage stays on screen and keeps its conditions.
+				if (hasStorage) {
+					this.#showExpressionFilter();
+				} else {
+					main_core.Dom.hide(this.#rewriteModeElement);
+				}
+				return;
+			}
 			const isMergeOrRewrite = ['mergeFields', 'rewriteFields'].includes(this.#currentRewriteMode);
 			if (hasStorage && isMergeOrRewrite) {
 				main_core.Dom.show(this.#rewriteModeElement);
@@ -821,6 +912,58 @@
 			} else {
 				main_core.Dom.hide(this.#rewriteModeElement);
 			}
+		}
+		#showExpressionFilter() {
+			const filterRow = this.#form?.querySelector('#row_filter_fields');
+			if (filterRow) {
+				// The visibility controller hides the row by its style.
+				main_core.Dom.style(filterRow, 'display', '');
+				main_core.Dom.show(filterRow);
+			}
+			main_core.Dom.show(this.#rewriteModeElement);
+			this.#filterFieldsManager?.render();
+		}
+		#getVisibilityValue(propertyKey, fieldName) {
+			if (propertyKey === 'StorageId') {
+				return /^\d+$/.test(this.#currentStorageId) ? this.#currentStorageId : this.#form?.querySelector('input[name="storage_id"]')?.value;
+			}
+			if (propertyKey === 'RewriteMode') {
+				return this.#rewriteModeFieldName ? this.#readValue(this.#rewriteModeFieldName) ?? undefined : undefined;
+			}
+			const control = this.#form?.elements.namedItem(fieldName);
+			return control && 'value' in control ? control.value : undefined;
+		}
+		#hasField(name) {
+			return this.#form?.querySelector(`[name="${CSS.escape(name)}"]`) !== null;
+		}
+
+		/**
+		 * The value of a field by its name in both markups: a native select, the checked option of
+		 * a framework list, otherwise the named input (the hidden input of a framework dropdown).
+		 */
+		#readValue(name) {
+			const form = this.#form;
+			if (!form) {
+				return null;
+			}
+			const escaped = CSS.escape(name);
+			const select = form.querySelector(`select[name="${escaped}"]`);
+			if (select) {
+				return select.value;
+			}
+			const inputs = [...form.querySelectorAll(`input[name="${escaped}"]`)];
+			if (inputs.length === 0) {
+				return null;
+			}
+			const input = inputs.find(item => !['radio', 'checkbox'].includes(item.type) || item.checked);
+			return input ? input.value : '';
+		}
+		#readExpression(name) {
+			if (!this.#form) {
+				return '';
+			}
+			const expression = main_core.ajax.prepareForm(this.#form).data?.[`${name}_text`];
+			return main_core.Type.isString(expression) ? expression : '';
 		}
 	}
 

@@ -1,0 +1,166 @@
+/* The window is as tall as the viewport allows, up to its own measure: the columns scroll each on their
+   own, so the head, the banners and the footer stay on screen however long the contract is. */
+.bizprocdesigner-template-block-contract-window
+{
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	height: min(760px, calc(100vh - 64px));
+	padding: var(--ui-space-inset-xl);
+	gap: var(--ui-space-stack-md);
+}
+
+.bizprocdesigner-template-block-contract-window__head
+{
+	display: flex;
+	flex-shrink: 0;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-md);
+}
+
+.bizprocdesigner-template-block-contract-window__heading
+{
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.bizprocdesigner-template-block-contract-window__title
+{
+	color: var(--ui-color-base-1);
+}
+
+.bizprocdesigner-template-block-contract-window__subtitle
+{
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-template-block-contract-window__close
+{
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--ui-color-base-4);
+	cursor: pointer;
+}
+
+.bizprocdesigner-template-block-contract-window__close:focus-visible
+{
+	border-radius: var(--ui-border-radius-xs);
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.bizprocdesigner-template-block-contract-window__banners
+{
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bizprocdesigner-template-block-contract-window__banners:empty
+{
+	display: none;
+}
+
+.bizprocdesigner-template-block-contract-window__banner
+{
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* The navigation and the pane scroll independently: picking a port keeps the list of ports in place. */
+.bizprocdesigner-template-block-contract-window__body
+{
+	display: grid;
+	flex: 1;
+	grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
+	min-height: 0;
+	gap: var(--ui-space-inline-lg);
+}
+
+.bizprocdesigner-template-block-contract-window__nav,
+.bizprocdesigner-template-block-contract-window__pane
+{
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.bizprocdesigner-template-block-contract-window__nav
+{
+	border-right: 1px solid var(--ui-color-divider-default);
+	padding-right: var(--ui-space-inline-md);
+}
+
+.bizprocdesigner-template-block-contract-window__footer
+{
+	display: flex;
+	flex-shrink: 0;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-md);
+	padding-top: var(--ui-space-stack-md);
+	border-top: 1px solid var(--ui-color-divider-default);
+}
+
+.bizprocdesigner-template-block-contract-window__issues
+{
+	flex: 1;
+	min-width: 0;
+}
+
+.bizprocdesigner-template-block-contract-window__actions
+{
+	display: flex;
+	flex-shrink: 0;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* A narrow viewport has no room for two columns: the navigation goes above the pane. */
+@media (max-width: 720px)
+{
+	.bizprocdesigner-template-block-contract-window__body
+	{
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
+	}
+
+	.bizprocdesigner-template-block-contract-window__nav
+	{
+		max-height: 30vh;
+		border-right: none;
+		padding-right: 0;
+	}
+}
+
+/* A short viewport has no room for columns scrolling each on its own: the window takes the height of its
+   content and the popup scrolls it whole, so nothing is squeezed to nothing (WCAG 1.4.10). */
+@media (max-height: 560px)
+{
+	.bizprocdesigner-template-block-contract-window
+	{
+		height: auto;
+	}
+
+	.bizprocdesigner-template-block-contract-window__body
+	{
+		flex: none;
+	}
+
+	.bizprocdesigner-template-block-contract-window__nav,
+	.bizprocdesigner-template-block-contract-window__pane
+	{
+		max-height: none;
+		overflow-y: visible;
+	}
+}

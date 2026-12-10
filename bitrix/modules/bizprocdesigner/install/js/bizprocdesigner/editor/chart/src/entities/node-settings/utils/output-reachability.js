@@ -1,3 +1,5 @@
+import { Type } from 'main.core';
+
 import { type PortId } from '../../../shared/types';
 import { CONSTRUCTION_TYPES } from '../constants';
 import { type Construction, type Rule, type TRuleCard } from '../types';
@@ -11,6 +13,8 @@ export type OutputNamesMap = { [nodeRef: string]: number | string };
 
 export type ActivityProperties = {
 	OutputNames?: OutputNamesMap,
+	// Saved rules of the node, keyed by the input port: the very rules the panel shows once opened.
+	Rules?: { [portId: PortId]: Rule },
 };
 
 export type OutputReachabilitySources = {
@@ -29,10 +33,10 @@ const toPortNumber = (value: PortId | number | string): number => {
 	return Number.parseInt(String(value ?? '').replaceAll(/\D/g, ''), 10);
 };
 
-const collectRuleOutputPortIds = (settingsRules: Map<PortId, Rule>): Set<PortId> => {
+const collectRuleOutputPortIds = (rules: Array<Rule>): Set<PortId> => {
 	const portIds = new Set();
 
-	for (const rule: Rule of settingsRules.values())
+	for (const rule: Rule of rules)
 	{
 		for (const ruleCard: TRuleCard of rule?.ruleCards ?? [])
 		{
@@ -50,10 +54,22 @@ const collectRuleOutputPortIds = (settingsRules: Map<PortId, Rule>): Set<PortId>
 	return portIds;
 };
 
+/**
+ * Numbers of the outputs the saved node leads to. The saved rules answer alongside OutputNames: the map
+ * is written only for a node whose rules convert in full, while a node saved with an unfinished card
+ * keeps its rules alone (NotFilled), and an "Output" construction of those rules still points at the
+ * output.
+ */
 const collectSavedOutputPortNumbers = (activityProperties: ActivityProperties | null): Set<number> => {
-	const portNumbers = Object.values(activityProperties?.OutputNames ?? {})
-		.map((outputPortNumber: number | string) => toPortNumber(outputPortNumber))
+	const savedRules = activityProperties?.Rules;
+	const savedRulePortIds = Type.isPlainObject(savedRules)
+		? collectRuleOutputPortIds(Object.values(savedRules))
+		: []
 	;
+	const portNumbers = [
+		...Object.values(activityProperties?.OutputNames ?? {}),
+		...savedRulePortIds,
+	].map((outputPortNumber: PortId | number | string) => toPortNumber(outputPortNumber));
 
 	return new Set(portNumbers.filter((portNumber: number) => !Number.isNaN(portNumber)));
 };
@@ -69,7 +85,7 @@ const createReachabilityCheck = (sources: OutputReachabilitySources): Reachabili
 
 	if (settingsRules instanceof Map)
 	{
-		const boundPortIds = collectRuleOutputPortIds(settingsRules);
+		const boundPortIds = collectRuleOutputPortIds([...settingsRules.values()]);
 
 		return (portId: PortId): boolean => boundPortIds.has(portId);
 	}
@@ -86,7 +102,8 @@ const createReachabilityCheck = (sources: OutputReachabilitySources): Reachabili
  *
  * The source of the answer is the state the user is looking at. While the settings panel of this node
  * is open, its rules are - the unsaved constructions included, otherwise the answer would lie right
- * after the user adds one; with the panel closed the saved OutputNames map of the node is.
+ * after the user adds one; with the panel closed the saved state of the node is - its OutputNames map
+ * and its saved rules.
  */
 export const isOutputReachable = (portId: PortId, sources: OutputReachabilitySources): boolean => {
 	return createReachabilityCheck(sources)(portId);
@@ -104,7 +121,7 @@ export const isOutputReachable = (portId: PortId, sources: OutputReachabilitySou
 export const isOutputReachableInAnyState = (portId: PortId, sources: OutputReachabilitySources): boolean => {
 	const { settingsRules, activityProperties } = sources ?? {};
 
-	return (settingsRules instanceof Map && collectRuleOutputPortIds(settingsRules).has(portId))
+	return (settingsRules instanceof Map && collectRuleOutputPortIds([...settingsRules.values()]).has(portId))
 		|| collectSavedOutputPortNumbers(activityProperties).has(toPortNumber(portId));
 };
 

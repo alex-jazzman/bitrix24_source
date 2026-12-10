@@ -32,6 +32,7 @@ export class ProductSearchInputBase
 		this.searchInDialogHandler = Runtime.debounce(this.searchInDialog, 500, this);
 		this.nameInputBlurHandler = this.#handleNameInputBlur.bind(this);
 		this.nameInputKeyDownHandler = this.handleNameInputKeyDown.bind(this);
+		this.comboboxKeyDownHandler = this.#handleComboboxKeyDown.bind(this);
 		this.iconsSwitchingOnNameInputHandler = this.#handleIconsSwitchingOnNameInput.bind(this);
 		this.nameInputChangeHandler = this.#handleNameInputChange.bind(this);
 	}
@@ -64,6 +65,7 @@ export class ProductSearchInputBase
 			Event.bind(this.getNameInput(), 'click', this.clickNameInputHandler);
 			Event.bind(this.getNameInput(), 'input', this.searchInDialogHandler);
 			Event.bind(this.getNameInput(), 'blur', this.nameInputBlurHandler);
+			Event.bind(this.getNameInput(), 'keydown', this.comboboxKeyDownHandler);
 			Event.bind(this.getNameInput(), 'keydown', this.nameInputKeyDownHandler);
 
 			this.dialogMode = this.model.isCatalogExisted()
@@ -170,6 +172,13 @@ export class ProductSearchInputBase
 				input.setAttribute('aria-label', accessibleName);
 			}
 
+			if (this.isSearchEnabled())
+			{
+				input.setAttribute('role', 'combobox');
+				input.setAttribute('aria-expanded', 'false');
+				input.setAttribute('aria-autocomplete', 'list');
+			}
+
 			if (this.selector.getConfig('SELECTOR_INPUT_DISABLED', false))
 			{
 				Dom.addClass(input, 'ui-ctl-disabled');
@@ -203,6 +212,46 @@ export class ProductSearchInputBase
 	handleNameInputKeyDown(event: KeyboardEvent): void
 	{}
 
+	#handleComboboxKeyDown(event: KeyboardEvent): void
+	{
+		if (event.key === 'ArrowDown' && (event.altKey || !this.#isDialogOpen()))
+		{
+			event.preventDefault();
+			if (!this.#isDialogOpen())
+			{
+				this.showItems();
+			}
+
+			return;
+		}
+
+		if (event.key === 'Enter' && this.#isDialogOpen())
+		{
+			// the list is open: Enter picks an item and must not submit the form
+			event.preventDefault();
+		}
+	}
+
+	#isDialogOpen(): boolean
+	{
+		return this.cache.has('dialog') && this.getDialog().isOpen();
+	}
+
+	#setExpanded(expanded: boolean, popupContainer: ?HTMLElement = null): void
+	{
+		const input = this.getNameInput();
+		if (input.getAttribute('role') !== 'combobox')
+		{
+			return;
+		}
+
+		input.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+		if (expanded && Type.isStringFilled(popupContainer?.id))
+		{
+			input.setAttribute('aria-controls', popupContainer.id);
+		}
+	}
+
 	clearErrors(): void
 	{
 		const errors = this.model.getErrorCollection().getErrors();
@@ -220,6 +269,11 @@ export class ProductSearchInputBase
 		requestAnimationFrame(() => this.getNameInput().focus());
 	}
 
+	focusNameImmediately(): void
+	{
+		this.getNameInput().focus();
+	}
+
 	removeSpotlight(): void
 	{}
 
@@ -232,6 +286,7 @@ export class ProductSearchInputBase
 		Event.unbind(this.getNameInput(), 'input', this.searchInDialogHandler);
 		Event.unbind(this.getNameInput(), 'blur', this.nameInputBlurHandler);
 		Event.unbind(this.getNameInput(), 'keydown', this.nameInputKeyDownHandler);
+		Event.unbind(this.getNameInput(), 'keydown', this.comboboxKeyDownHandler);
 		Event.unbind(this.getNameInput(), 'click', this.iconsSwitchingOnNameInputHandler);
 		Event.unbind(this.getNameInput(), 'input', this.iconsSwitchingOnNameInputHandler);
 		Event.unbind(this.getNameInput(), 'change', this.nameInputChangeHandler);
@@ -349,8 +404,20 @@ export class ProductSearchInputBase
 			entities: [entity],
 			events: {
 				'Item:onSelect': this.onProductSelect.bind(this),
-				onShow: this.onDialogShow.bind(this),
+				...this.getComboboxEvents(),
 			},
+		};
+	}
+
+	// Keeps aria-expanded / aria-controls of the combobox input in sync with the dialog.
+	getComboboxEvents(): Object
+	{
+		return {
+			onShow: (event: BaseEvent) => {
+				this.#setExpanded(true, event.getTarget().getPopup().getPopupContainer());
+				this.onDialogShow(event);
+			},
+			onHide: () => this.#setExpanded(false),
 		};
 	}
 
@@ -384,7 +451,8 @@ export class ProductSearchInputBase
 
 			// Return focus to the name input of the freshly rendered row (Q-2):
 			// the catalog tears down the old row DOM and draws a new one on select.
-			this.selector.focusName();
+			// The focus is moved in the same task, before anything else can take the lost focus.
+			this.selector.focusNameImmediately();
 		}
 
 		this.dialogMode = DialogMode.SHOW_PRODUCT_ITEM;

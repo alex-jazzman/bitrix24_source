@@ -11,6 +11,7 @@ final class SearchIndexEntry implements EntityInterface
 	public function __construct(
 		private readonly int $documentId,
 		private string $body,
+		private readonly ?string $title = null,
 	) {}
 
 	public function getId(): int
@@ -33,5 +34,10 @@ final class SearchIndexEntry implements EntityInterface
 		$this->body = $body;
 
 		return $this;
+	}
+
+	public function getTitle(): ?string
+	{
+		return $this->title;
 	}
 }

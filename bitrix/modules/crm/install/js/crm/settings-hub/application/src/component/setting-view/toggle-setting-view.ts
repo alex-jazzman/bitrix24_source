@@ -37,6 +37,14 @@ export const CrmSettingsHubToggleSettingView = defineComponent({
 			type: String,
 			default: '',
 		},
+		readonlyTrueLabel: {
+			type: String,
+			default: '',
+		},
+		additionalDisabled: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	setup(): ToggleSettingViewSetup
 	{
@@ -53,15 +61,21 @@ export const CrmSettingsHubToggleSettingView = defineComponent({
 		},
 		displayTitle(): string
 		{
-			return this.title === '' ? (this.state.title ?? '') : this.title;
+			return this.state.title ?? '';
 		},
 		displayDescription(): string
 		{
-			return this.description === '' ? (this.state.hint ?? '') : this.description;
+			return this.state.description || this.state.note || this.state.optionKey || '';
 		},
 		isDisabled(): boolean
 		{
-			return this.state.canEdit !== true || this.settingsStateContext.isPending(this.settingId);
+			return this.state.editable !== true
+				|| this.settingsStateContext.isPending(this.settingId)
+				|| this.additionalDisabled;
+		},
+		showReadonlyTrue(): boolean
+		{
+			return this.readonlyTrueLabel !== '' && this.state.editable === false && this.state.raw === true;
 		},
 		titleId(): string
 		{
@@ -85,10 +99,16 @@ export const CrmSettingsHubToggleSettingView = defineComponent({
 				:title="displayTitle"
 				:title-id="titleId"
 				:description="displayDescription"
-				:unavailable="state.canEdit === false"
+				:unavailable="state.editable === false"
+				:disabled-reason="state.disabledReason ?? null"
 			>
 				<template #control>
+					<span
+						v-if="showReadonlyTrue"
+						class="crm-settings-hub-application__setting-field-readonly-value"
+					>{{ readonlyTrueLabel }}</span>
 					<Switcher
+						v-else
 						class="crm-settings-hub-application__setting-field-switch"
 						:data-testid="'crm-settings-hub-application-setting-' + settingId + '-switcher'"
 						:is-checked="state.raw === true"

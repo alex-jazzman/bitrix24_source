@@ -48,9 +48,24 @@ jn.define('im/messenger/db/repository/validators/folder', (require, exports, mod
 			result.sort = folder.sort;
 		}
 
-		if (Type.isBoolean(folder.visible))
+		// Only the two states are stored. canHide is deliberately absent: the permission is
+		// recomputed by the server with every snapshot, so it has neither a column nor a place
+		// in this whitelist.
+		if (Type.isBoolean(folder.hiddenBySystem))
 		{
-			result.visible = folder.visible;
+			result.hiddenBySystem = folder.hiddenBySystem;
+		}
+
+		if (Type.isBoolean(folder.hiddenByUser))
+		{
+			result.hiddenByUser = folder.hiddenByUser;
+		}
+
+		// The row is written with insertOrReplace, so a rule left out of this whitelist would come
+		// back from the column default and the folder would sound again after a restart.
+		if (Type.isBoolean(folder.isMuted))
+		{
+			result.isMuted = folder.isMuted;
 		}
 
 		// Invariant: validateFolder only ever receives already-normalized flat folders.

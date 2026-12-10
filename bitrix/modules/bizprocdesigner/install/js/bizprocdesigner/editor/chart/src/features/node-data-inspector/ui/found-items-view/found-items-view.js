@@ -15,8 +15,9 @@ import {
 	NodeFilterSourceState,
 } from '../../../../shared/api';
 import { useLoc } from '../../../../shared/composables';
-import { useNodeDataInspectorStore } from '../../../../shared/stores/node-data-inspector-store';
+import { CHECK_SOURCE, useNodeDataInspectorStore } from '../../../../shared/stores/node-data-inspector-store';
 import { documentFieldsCache } from '../../../../shared/utils/document-fields-cache';
+import { revealInScrollArea } from '../../../../shared/utils/scroll';
 import { formatLastValue } from '../../../../widgets/node-data-inspector/utils/format-last-value';
 
 import './style.css';
@@ -57,7 +58,12 @@ export const FoundItemsView = {
 			'foundItemsErrors',
 			'selectedFoundItemIds',
 			'foundItemValues',
+			'foundItemsFocusRequest',
 		]),
+		isCheckList(): boolean
+		{
+			return this.list?.source === CHECK_SOURCE;
+		},
 		expression(): string
 		{
 			return this.item.collectionExpression ?? '';
@@ -192,7 +198,9 @@ export const FoundItemsView = {
 
 			if (this.sourceState === NodeFilterSourceState.empty)
 			{
-				return this.getMessage('BIZPROCDESIGNER_EDITOR_NODE_DATA_INSPECTOR_FOUND_ITEMS_EMPTY');
+				return this.isCheckList
+					? this.getMessage('BIZPROCDESIGNER_EDITOR_NODE_DATA_INSPECTOR_FOUND_ITEMS_CHECK_EMPTY')
+					: this.getMessage('BIZPROCDESIGNER_EDITOR_NODE_DATA_INSPECTOR_FOUND_ITEMS_EMPTY');
 			}
 
 			if (this.sourceState === NodeFilterSourceState.noSnapshot)
@@ -246,6 +254,16 @@ export const FoundItemsView = {
 				this.requestItemValues();
 			},
 		},
+		foundItemsFocusRequest: {
+			immediate: true,
+			handler(request: ?{ expression: string, id: number }): void
+			{
+				if (request?.expression === this.expression)
+				{
+					void this.revealSelf(request.id);
+				}
+			},
+		},
 	},
 	methods: {
 		...mapActions(useNodeDataInspectorStore, [
@@ -254,7 +272,20 @@ export const FoundItemsView = {
 			'loadFoundItemValues',
 			'retryFoundItems',
 			'retryFoundItemValues',
+			'completeFoundItemsFocus',
 		]),
+		async revealSelf(requestId: number): Promise<void>
+		{
+			await this.$nextTick();
+			const header = this.$refs.header?.$el;
+			const scrollArea = header?.closest('.node-data-inspector-layout__content__data-viewer');
+			if (scrollArea)
+			{
+				revealInScrollArea(header, scrollArea);
+			}
+
+			this.completeFoundItemsFocus(requestId);
+		},
 		requestItemValues(): void
 		{
 			// an answer to an empty set of fields is an empty map, and it would be cached as the
@@ -309,6 +340,7 @@ export const FoundItemsView = {
 	},
 	template: `
 		<InspectorSchemeCollapsibleItemView
+			ref="header"
 			:item="item"
 			:item-type="item.type"
 			:collapsed="collapsed"
@@ -352,6 +384,12 @@ export const FoundItemsView = {
 			</template>
 		</InspectorSchemeCollapsibleItemView>
 		<ul v-if="!collapsed" class="inspector-scheme-view__item-list">
+			<li v-if="isCheckList" class="inspector-scheme-view__item">
+				<p
+					class="editor-chart-found-items__notice"
+					:data-test-id="$testId('nodeDataInspectorFoundItemsCheckCaption')"
+				>{{ getMessage('BIZPROCDESIGNER_EDITOR_NODE_DATA_INSPECTOR_FOUND_ITEMS_CHECK_CAPTION') }}</p>
+			</li>
 			<li v-if="notice" class="inspector-scheme-view__item">
 				<p
 					class="editor-chart-found-items__notice"

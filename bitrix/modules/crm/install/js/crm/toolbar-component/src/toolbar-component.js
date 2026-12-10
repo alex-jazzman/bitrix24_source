@@ -2,8 +2,8 @@ import { Router } from 'crm.router';
 import { PULL } from 'pull.client';
 import { ajax as Ajax, Dom, Event, Loc, Reflection, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
-import { Menu } from 'main.popup';
-import { BaseButton, Button, ButtonIcon } from 'ui.buttons';
+import { Menu, type MenuItem } from 'main.popup';
+import { type BaseButton, type Button, ButtonIcon } from 'ui.buttons';
 import { Guide } from 'ui.tour';
 
 import 'ui.hint';
@@ -11,6 +11,7 @@ import 'ui.hint';
 import './style.css';
 
 const MENU_ID_PREFIX = 'toolbar-category-';
+const SETTINGS_MENU_KEEP_OPEN_KEY = 'crmSettingsMenuKeepOpen';
 
 let instance = null;
 
@@ -26,7 +27,16 @@ class ToolbarEvents
  */
 export default class ToolbarComponent extends EventEmitter
 {
+	/**
+	 * Menu item option `dataset` for a settings menu branch that the toolbar must not auto-close on click:
+	 * items inside such a branch close the menu themselves where needed
+	 * (used by crm.settings-button-extender for Push CRM).
+	 * On a page with an older toolbar the branch just gets the old behaviour, nothing breaks.
+	 */
+	static SETTINGS_MENU_KEEP_OPEN_DATASET: { [string]: string } = Object.freeze({ [SETTINGS_MENU_KEEP_OPEN_KEY]: 'Y' });
+
 	#categoryMenuStateByMenu: WeakMap<Menu, Object> = new WeakMap();
+	#isSettingsMenuAutoCloseBound: boolean = false;
 
 	constructor()
 	{
@@ -60,6 +70,8 @@ export default class ToolbarComponent extends EventEmitter
 
 	bindEvents(): void
 	{
+		this.#bindSettingsMenuAutoClose();
+
 		const buttonNode = document.querySelector('[data-role="bx-crm-toolbar-categories-button"]');
 		if (buttonNode)
 		{
@@ -149,11 +161,84 @@ export default class ToolbarComponent extends EventEmitter
 			return null;
 		}
 
-		for (const [key: string, button: Button] of Object.entries(toolbar.getButtons()))
+		for (const button: Button of Object.values(toolbar.getButtons()))
 		{
 			if (button.getIcon() === ButtonIcon.SETTING)
 			{
 				return button;
+			}
+		}
+
+		return null;
+	}
+
+	#bindSettingsMenuAutoClose(): void
+	{
+		if (this.#isSettingsMenuAutoCloseBound)
+		{
+			return;
+		}
+
+		Event.bind(document, 'click', this.#handleSettingsMenuClick.bind(this), true);
+		this.#isSettingsMenuAutoCloseBound = true;
+	}
+
+	#handleSettingsMenuClick(event: MouseEvent): void
+	{
+		const menu = this.getSettingsButton()?.getMenuWindow();
+		if (!menu?.getPopupWindow().isShown() || !Type.isElementNode(event.target))
+		{
+			return;
+		}
+
+		const itemContainer = event.target.closest('.menu-popup-item');
+		if (
+			!itemContainer
+			|| Dom.hasClass(itemContainer, 'menu-popup-item-disabled')
+			// an item with a submenu must not close the menu: the submenu opens on hover after a delay,
+			// and closing the menu on click would hide it before it opens
+			|| Dom.hasClass(itemContainer, 'menu-popup-item-submenu')
+			|| this.#isInsideKeepOpenBranch(menu, itemContainer)
+		)
+		{
+			return;
+		}
+
+		setTimeout(() => menu.close(), 0);
+	}
+
+	// a branch marked with SETTINGS_MENU_KEEP_OPEN_DATASET (Push CRM) closes the menu by itself where needed:
+	// e.g. the ping list is a multi-select that must stay open while pings are toggled
+	#isInsideKeepOpenBranch(menu: Menu, itemContainer: HTMLElement): boolean
+	{
+		let item = this.#findMenuItemByContainer(menu, itemContainer);
+		while (item)
+		{
+			if (item.getContainer()?.dataset[SETTINGS_MENU_KEEP_OPEN_KEY] === 'Y')
+			{
+				return true;
+			}
+
+			item = item.getMenuWindow()?.getParentMenuItem();
+		}
+
+		return false;
+	}
+
+	#findMenuItemByContainer(menu: Menu, itemContainer: HTMLElement): ?MenuItem
+	{
+		for (const item: MenuItem of menu.getMenuItems())
+		{
+			if (item.getContainer() === itemContainer)
+			{
+				return item;
+			}
+
+			const subMenu = item.getSubMenu();
+			const subMenuItem = subMenu ? this.#findMenuItemByContainer(subMenu, itemContainer) : null;
+			if (subMenuItem)
+			{
+				return subMenuItem;
 			}
 		}
 

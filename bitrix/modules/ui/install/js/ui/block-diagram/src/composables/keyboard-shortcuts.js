@@ -14,6 +14,9 @@ type ShortcutConfig = {
 	// Omitted means the browser action is suppressed, as it always was. A record opts out when the
 	// handler decides for itself whether the press belongs to the browser.
 	preventDefault?: boolean,
+	// Omitted means an editable field keeps the press, as it always did. A record that opts in has its
+	// handler decide which fields give the press up - see `InputState.on()`/`onAction()`.
+	allowInInputs?: boolean,
 };
 
 // A record has to name a key to fire on: a modifier alone never triggers a shortcut. Which
@@ -73,17 +76,17 @@ export function useKeyboardShortcuts(shortcutsConfig: ShortcutConfig[]): void
 	let unsubscribes: Array<() => void> = [];
 
 	onMounted(() => {
-		unsubscribes = configs.map(({ keys, actionId, handler, preventDefault }) => {
+		unsubscribes = configs.map(({ keys, actionId, handler, preventDefault, allowInInputs }) => {
 			const listener = (event) => handler(event, inputState.pointer);
 
 			if (Type.isStringFilled(actionId))
 			{
-				return inputState.onAction(actionId, listener, { preventDefault });
+				return inputState.onAction(actionId, listener, { preventDefault, allowInInputs });
 			}
 
 			// The record goes as a list, not as a joined string: '+' is a key of its own and a
 			// joined string has no way to tell it from the separator.
-			return inputState.on(keys, listener, { preventDefault });
+			return inputState.on(keys, listener, { preventDefault, allowInInputs });
 		});
 	});
 

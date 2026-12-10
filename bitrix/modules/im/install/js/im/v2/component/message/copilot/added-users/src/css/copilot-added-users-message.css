@@ -13,7 +13,10 @@
 
 .bx-im-message-copilot-added-users__image {
 	width: 151px;
-	background-image: url('./images/logo-v2.png');
+	background-image: image-set(
+		url('./images/logo-v2.webp?no-inline') 1x,
+		url('./images/logo-v2-2x.webp?no-inline') 2x
+	);
 	background-size: 151px 114px;
 	background-position: center;
 	background-repeat: no-repeat;
@@ -77,7 +80,7 @@
 }
 
 .bx-im-message-copilot-added-users__container.--legacy .bx-im-message-copilot-added-users__image {
-	background-image: url('./images/logo.svg');
+	background-image: url('./images/logo.svg?no-inline');
 	background-size: auto;
 }
 

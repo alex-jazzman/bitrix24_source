@@ -563,8 +563,10 @@ jn.define('more-menu/block/company/bitrix-answers/screen/src/screen', (require, 
 			this.scheduleSearchChange(text);
 		};
 
+		// iOS reports the key of the keyboard as `{ text }`, Android as the bare string.
 		handleSearchApply = (params = {}) => {
-			const text = Type.isString(params?.text) ? params.text : '';
+			const reported = Type.isString(params) ? params : params?.text;
+			const text = Type.isString(reported) ? reported : '';
 
 			this.navState.update({ searchValue: text });
 			this.sendWebViewEvent(AnswersScreenEvent.SEARCH_APPLY, { text });

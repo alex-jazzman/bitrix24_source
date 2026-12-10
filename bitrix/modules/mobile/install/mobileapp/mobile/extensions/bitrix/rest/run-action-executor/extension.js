@@ -231,7 +231,7 @@ jn.define('rest/run-action-executor', (require, exports, module) => {
 			const errors = Array.isArray(response?.errors) ? response.errors : [];
 
 			if (
-				errors.some((error) => error.code === 'NETWORK_ERROR')
+				errors.some((error) => error?.code === 'NETWORK_ERROR')
 				&& !isTimeoutActionTriggered
 				&& this.onNetworkError
 			)

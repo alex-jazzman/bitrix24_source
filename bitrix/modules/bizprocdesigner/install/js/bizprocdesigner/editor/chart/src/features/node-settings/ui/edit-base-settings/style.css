@@ -28,9 +28,14 @@
 	color: var(--ui-color-palette-gray-70);
 }
 
-.editor-chart-node-settings-edit-base-settings__field-label.--project-deleted {
+.editor-chart-node-settings-edit-base-settings__field-label.--project-deleted,
+.editor-chart-node-settings-edit-base-settings__field-label.--with-hint {
 	display: inline-flex;
 	align-items: center;
+}
+
+.editor-chart-node-settings-edit-base-settings__field-hint {
+	vertical-align: middle;
 }
 
 /* Rhythm between the fields inside the head card: the legacy form spaces its boxes wider. The room
@@ -62,4 +67,30 @@
 .editor-chart-node-settings-edit-base-settings__status.--loading {
 	position: relative;
 	min-height: 60px;
+}
+
+.editor-chart-node-settings-edit-base-settings__content {
+	position: relative;
+}
+
+.editor-chart-node-settings-edit-base-settings__status.--loading.--with-form {
+	position: absolute;
+	inset: 0;
+	min-height: 0;
+	pointer-events: none;
+}
+
+.editor-chart-node-settings-edit-base-settings__field-warning {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	margin-top: 5px;
+	padding-left: 2px;
+	font-size: 13px;
+	line-height: 17px;
+	color: var(--ui-color-base-2);
+}
+
+.editor-chart-node-settings-edit-base-settings__field-warning .ui-icon-set {
+	flex-shrink: 0;
 }

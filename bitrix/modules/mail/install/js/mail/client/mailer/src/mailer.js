@@ -1,4 +1,4 @@
-import { ajax, Dom, Loc, Tag } from 'main.core';
+import { ajax, Dom, Loc, Tag, Type } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 
 import { Binding } from 'mail.client.binding';
@@ -7,6 +7,9 @@ import { ErrorBox } from 'mail.client.errorbox';
 import { FilterToolbar } from 'mail.client.filtertoolbar';
 import { getMigrationState } from 'mail.migration-state';
 
+const MAILBOX_GRID_COUNTER_REFRESH_DELAY_MS = 2000;
+const MAILBOX_GRID_COUNTER_REFRESH_JITTER_MS = 3000;
+
 export class Mailer
 {
 	#filter;
@@ -14,10 +17,12 @@ export class Mailer
 	#mailboxId;
 	#mailboxGridButtonCounterRequest = null;
 	#isMailboxGridButtonCounterRefreshQueued = false;
+	#mailboxGridButtonCounterRefreshTimer = null;
 	#migrationMailboxIds = [];
 	#migrationReloadStarted = false;
 	#migrationActiveMailboxIds = new Set();
 	#reloadPage;
+	#destroyed = false;
 	focusReset = false;
 
 	constructor(config = {
@@ -28,6 +33,7 @@ export class Mailer
 		mailboxSelectorConfig: null,
 		isDraftMode: false,
 		staticCounter: null,
+		mailboxGridCounterWatchTag: null,
 	})
 	{
 		// delete the loader (the envelope is bouncing)
@@ -70,10 +76,10 @@ export class Mailer
 			errorLink: config.configPath,
 			currentMailboxId: this.#mailboxId,
 			mailboxConnected: config.mailboxConnected,
-			migrationNotice: config.migrationNotice,
 		});
 
-		const filterToolbar = new FilterToolbar({
+		const createFilterToolbar = config.filterToolbarFactory ?? ((options) => new FilterToolbar(options));
+		const filterToolbar = createFilterToolbar({
 			wrapper: mailCounterWrapper,
 			filter: this.#filter,
 			staticCounter: config.staticCounter,
@@ -85,6 +91,7 @@ export class Mailer
 		this.binding = new Binding(this.#mailboxId);
 		Binding.initButtons();
 		this.#subscribeToMailboxGridButtonRefresh();
+		this.#extendMailboxGridCounterWatch(config.mailboxGridCounterWatchTag);
 		this.#initMigrationState();
 
 		EventEmitter.subscribe('Grid::updated', (event) => {
@@ -239,8 +246,36 @@ export class Mailer
 				return;
 			}
 
-			this.#refreshMailboxGridButtonCounter();
+			this.#scheduleMailboxGridButtonCounterRefresh();
 		});
+	}
+
+	#extendMailboxGridCounterWatch(tag)
+	{
+		if (!Type.isStringFilled(tag) || !Type.isFunction(BX.PULL?.extendWatch))
+		{
+			return;
+		}
+
+		BX.PULL.extendWatch(tag);
+	}
+
+	#scheduleMailboxGridButtonCounterRefresh()
+	{
+		if (!this.#getMailboxGridButton() || this.#mailboxGridButtonCounterRefreshTimer !== null)
+		{
+			return;
+		}
+
+		// Spread the requests of many open pages that received the same broadcast at once.
+		const delay = MAILBOX_GRID_COUNTER_REFRESH_DELAY_MS
+			+ Math.floor(Math.random() * (MAILBOX_GRID_COUNTER_REFRESH_JITTER_MS + 1))
+		;
+
+		this.#mailboxGridButtonCounterRefreshTimer = setTimeout(() => {
+			this.#mailboxGridButtonCounterRefreshTimer = null;
+			this.#refreshMailboxGridButtonCounter();
+		}, delay);
 	}
 
 	#refreshMailboxGridButtonCounter()
@@ -337,6 +372,18 @@ export class Mailer
 	getFilterToolbar()
 	{
 		return this.#filterToolbar;
+	}
+
+	destroy()
+	{
+		if (this.#destroyed)
+		{
+			return;
+		}
+
+		this.#destroyed = true;
+		this.#filterToolbar?.destroy();
+		this.#filterToolbar = null;
 	}
 
 	#initMailboxSelector(selectorConfig)

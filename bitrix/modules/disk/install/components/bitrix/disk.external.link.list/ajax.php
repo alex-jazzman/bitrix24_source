@@ -1,8 +1,10 @@
 <?php
+use Bitrix\Disk\Driver;
 use Bitrix\Disk\ExternalLink;
 use Bitrix\Disk\File;
 use Bitrix\Disk\Internal\Service\ExternalLink\ExternalLinkAccessService;
 use Bitrix\Disk\Internals\Error\Error;
+use Bitrix\Disk\UrlManager;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Localization\Loc;
 
@@ -43,6 +45,9 @@ class DiskExternalLinkListAjaxController extends \Bitrix\Disk\Internals\Controll
 	{
 		return array(
 			'disableExternalLink' => array(
+				'method' => array('POST'),
+			),
+			'getExternalLink' => array(
 				'method' => array('POST'),
 			),
 		);
@@ -97,6 +102,37 @@ class DiskExternalLinkListAjaxController extends \Bitrix\Disk\Internals\Controll
 			$this->sendJsonSuccessResponse();
 		}
 		$this->sendJsonErrorResponse();
+	}
+
+	protected function processActionGetExternalLink()
+	{
+		/** @var File $file */
+		/** @var ExternalLink $extLink */
+		[$file, $extLink] = $this->getFileAndExternalLink();
+		if (!$extLink)
+		{
+			$this->errorCollection->addOne(
+				new Error(
+					Loc::getMessage('DISK_BREADCRUMBS_ERROR_COULD_NOT_FIND_OBJECT'),
+					self::ERROR_COULD_NOT_FIND_OBJECT,
+				),
+			);
+			$this->sendJsonErrorResponse();
+		}
+
+		// the list shows a user only the links they created
+		if ((int)$extLink->getCreatedBy() !== (int)$this->getUser()->getId())
+		{
+			$this->sendJsonAccessDeniedResponse();
+		}
+
+		$this->sendJsonSuccessResponse([
+			'link' => Driver::getInstance()->getUrlManager()->getCopyablePublicExternalLinkForConsumer(
+				$extLink,
+				UrlManager::PUBLIC_LINK_CONSUMER_UNMARKED_COPY,
+				$file,
+			),
+		]);
 	}
 }
 $controller = new DiskExternalLinkListAjaxController();

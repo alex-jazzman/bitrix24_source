@@ -17,3 +17,4 @@ $MESS['BICONNECTOR_CONTROLLER_SUPERSET_REBIND_NO_KEY'] = 'Не найден кл
 $MESS['BICONNECTOR_CONTROLLER_SUPERSET_CACHE_CLEAR_ERROR'] = 'Не удалось обновить данные отчётов. Попробуйте позже';
 $MESS['BICONNECTOR_CONTROLLER_SUPERSET_REBIND_ERROR'] = 'Не удалось перепривязать BI Конструктор. Попробуйте позже';
 $MESS['BICONNECTOR_CONTROLLER_SUPERSET_LINK_ADDRESS_ERROR'] = 'Не удалось привязать адрес к BI Конструктору. Попробуйте позже';
+$MESS['BICONNECTOR_CONTROLLER_SUPERSET_REBIND_CONFIRMATION_REQUIRED'] = 'Отчёты этого Битрикс24 могут быть связаны с другим сервером BI Конструктора. После перепривязки такие отчёты станут недоступны — восстановить их не получится';

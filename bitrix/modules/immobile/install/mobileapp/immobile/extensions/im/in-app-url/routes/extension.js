@@ -13,6 +13,7 @@ jn.define('im/in-app-url/routes', (require, exports, module) => {
 	const {
 		EventType,
 		ComponentCode,
+		DialogActionType,
 		FileType,
 		OpenDialogContextType,
 	} = require('im/messenger/const');
@@ -61,6 +62,64 @@ jn.define('im/in-app-url/routes', (require, exports, module) => {
 		}
 
 		MessengerEmitter.emit(EventType.messenger.openDialog, openDialogEvent);
+	};
+
+	/**
+	 * LINK-01: the address names the parent chat that carries the thread and, in IM_MESSAGE, the root
+	 * message the thread hangs on; the flag asks for the thread of that message to be opened over it.
+	 *
+	 * The screen of a thread is opened by the plate of its root message, and the plate belongs to the
+	 * dialog of the parent chat - so the gesture is handed to that dialog. An open parent takes it
+	 * straight away, a closed one right after it opens: reopening the chat the user is already in does
+	 * nothing, and the action after opening would never run.
+	 *
+	 * @param {string} parentDialogId
+	 * @param {string} messageId
+	 */
+	const openThread = async (parentDialogId, messageId) => {
+		const rootMessageId = parseInt(messageId, 10);
+		if (!Type.isNumber(rootMessageId) || rootMessageId <= 0)
+		{
+			return;
+		}
+
+		const openParentDialog = await getOpenDialog(parentDialogId);
+		if (openParentDialog)
+		{
+			await openParentDialog.goToMessage({ messageId: rootMessageId });
+			await openParentDialog.openDiscussionByPostId(rootMessageId);
+
+			return;
+		}
+
+		MessengerEmitter.emit(EventType.messenger.openDialog, {
+			dialogId: parentDialogId,
+			context: OpenDialogContextType.link,
+			messageId: rootMessageId,
+			withMessageHighlight: true,
+			actionsAfterOpen: [
+				{
+					type: DialogActionType.openComments,
+					messageId: rootMessageId,
+				},
+			],
+		});
+	};
+
+	/**
+	 * @param {string} dialogId
+	 * @return {Promise<?Dialog>} the dialog of the chat while it is the open one, null otherwise
+	 */
+	const getOpenDialog = async (dialogId) => {
+		if (!checkIsMessengerComponent())
+		{
+			return null;
+		}
+
+		const { serviceLocator } = await requireLazy('im:messenger/lib/di/service-locator');
+		const lastOpenDialog = serviceLocator.get('dialog-manager')?.getLastOpenDialog();
+
+		return String(lastOpenDialog?.getDialogId()) === String(dialogId) ? lastOpenDialog : null;
 	};
 
 	/**
@@ -330,6 +389,17 @@ jn.define('im/in-app-url/routes', (require, exports, module) => {
 			'/online/\\?IM_COPILOT=:dialogId&IM_MESSAGE=:messageId$',
 			({ dialogId, messageId }) => openDialog(dialogId, messageId),
 		).name('im:copilot:goToMessageContext');
+
+		// thread (LINK-01)
+		// Stands above the openlines route for IM_DIALOG: a route is picked by the first match, and the
+		// message routes above end at IM_MESSAGE, so this very address would otherwise be read as an
+		// openlines one and open nothing at all. The order of the parameters is part of the form - the
+		// web writes the parent, the message and the flag exactly so - and the flag is only ever Y.
+		inAppUrl
+			.addRoute('/online/\\?IM_DIALOG=:dialogId&IM_MESSAGE=:messageId&IM_THREAD=Y$')
+			.addRoute('/online/\\?IM_TASK=:dialogId&IM_MESSAGE=:messageId&IM_THREAD=Y$')
+			.handler(({ dialogId, messageId }) => openThread(dialogId, messageId))
+			.name('im:thread:openByLink');
 
 		inAppUrl.register(
 			'/online/\\?AI_UX_TRIGGER=box_agreement$',

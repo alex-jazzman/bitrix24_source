@@ -11,3 +11,4 @@ $MESS['BICONNECTOR_AI_DIGEST_ONBOARDING_SUBTITLE'] = 'Получайте в ча
 $MESS['BICONNECTOR_AI_DIGEST_ONBOARDING_TITLE_MSGVER_1'] = 'AI-сводки по BI-отчётам — регулярно в чате';
 $MESS['BICONNECTOR_AI_DIGEST_ONBOARDING_TRY_MSGVER_1'] = 'Настроить AI-сводку';
 $MESS['BICONNECTOR_AI_DIGEST_SETUP_ERROR'] = 'Не удалось открыть настройки AI-сводки. Попробуйте ещё раз';
+$MESS['BICONNECTOR_AI_DIGEST_SETUP_PREPARING_ARIA'] = 'Загружаются настройки AI-сводки';

@@ -136,9 +136,9 @@ export class HistoryImageGroupItem extends Base
 	}
 
 	/**
-	 * Prevent CORS error, see 180894
-	 * @param image
-	 * @return {*}
+	 * Adds a cache-busting query parameter to avoid a CORS error on the cached image.
+	 * @param {string} image
+	 * @return {string}
 	 */
 	#prepareImageToSelect(image: string)
 	{

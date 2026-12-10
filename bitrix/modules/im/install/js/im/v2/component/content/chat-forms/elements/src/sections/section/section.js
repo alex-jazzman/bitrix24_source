@@ -16,11 +16,13 @@ const CHEVRON_SIZE = 26;
 
 // Glyph of every section the forms use, so the sections themselves pass nothing but their name.
 // The settings glyph comes from the project wizard, the rights one keeps the lock of the legacy
-// section, and conference keeps the camera of its menu item.
+// section, conference keeps the camera of its menu item and threads keep the glyph the sidebar
+// block of threads already uses.
 const IconBySectionName = {
 	settings: Outline.FILTER_2_LINES,
 	rights: Outline.LOCK_L,
 	conference: Outline.RECORD_VIDEO,
+	threads: Outline.THREADS,
 };
 
 // @vue/component

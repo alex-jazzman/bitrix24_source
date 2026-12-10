@@ -1,4 +1,10 @@
-import { type ActivityData, type PortId, type Block } from '../../../shared/types';
+import {
+	type ActivityData,
+	type BaseSettingsSummaryItem,
+	type PortId,
+	type Block,
+	type SourceContext,
+} from '../../../shared/types';
 import {
 	CONSTRUCTION_OPERATORS,
 	CONSTRUCTION_TYPES,
@@ -83,7 +89,7 @@ export type AutofillConflict = {
 };
 
 export type RelationAutofillResult = {
-	autofillMap: Record<string, string>,
+	autofillMap: { [string]: string },
 	autofillRequiredFields?: Array<string>,
 	autofillConflicts?: Array<AutofillConflict>,
 };
@@ -165,15 +171,28 @@ export type NodeSettings = {
 	actions: Map<ActionDictEntry['id'], ActionDictEntry>;
 	fixedDocumentType: Array | null;
 	fixedDocumentTypeSigned: string | null;
+	// Document the condition block is decided on, as it stood when the node was opened. The panel answers
+	// with its own context once it has one (see conditionDocumentType of the store), and this stays the
+	// loaded value: the mechanism writes nothing into the settings of the node.
+	conditionDocumentType?: Array<string> | null;
+	// Form properties the document of the condition is derived from. Empty means the node declares no
+	// such channel, and the panel asks the server about it never.
+	conditionDocumentSourceFields?: Array<string>;
 	relationAction: ?ActionDictEntry;
 	filterSupported: boolean;
 	availableBlocks?: AvailableBlocks,
+	// Return properties of the loop activity, published by the server when the node offers the loop.
+	loopReturnProperties?: Array<Object>,
+	// Server summary for the unbound block of the general settings seeded on open (see initPortlessBaseSettings).
+	baseSettingsSummary?: Array<BaseSettingsSummaryItem> | null,
 };
 
 export type ConnectedBlocksContext = {
+	sourceContext: SourceContext,
 	syntheticSourceBlock: Block | null,
 	siblingBlocks: Block[],
 	ancestorBlocks: Block[],
+	ancestorDistances: { [string]: number },
 	allBlocks: Block[],
 };
 

@@ -26,9 +26,17 @@ class DocumentHeaderService
 {
 	#actionPrefix: string = 'disk.api.documentHeader';
 
-	async getComposition(documentSessionHash: string): Promise<HeaderServiceResult<CompositionModel>>
+	async getComposition(
+		documentSessionHash: string,
+		unifiedLinkSignature?: string,
+		shortLinkCode?: string,
+	): Promise<HeaderServiceResult<CompositionModel>>
 	{
-		const request: CompositionRequest = { documentSessionHash };
+		const request: CompositionRequest = {
+			documentSessionHash,
+			...signatureField(unifiedLinkSignature),
+			...(Type.isStringFilled(shortLinkCode) ? { shortLinkCode } : {}),
+		};
 		const response = await this.#runAction('getComposition', request);
 		if (!response.success)
 		{
@@ -40,9 +48,12 @@ class DocumentHeaderService
 		return composition === null ? refuseInvalidResponse() : { success: true, data: composition };
 	}
 
-	async getPresence(documentSessionHash: string): Promise<HeaderServiceResult<PresenceRoster>>
+	async getPresence(
+		documentSessionHash: string,
+		unifiedLinkSignature?: string,
+	): Promise<HeaderServiceResult<PresenceRoster>>
 	{
-		const request: PresenceRequest = { documentSessionHash };
+		const request: PresenceRequest = { documentSessionHash, ...signatureField(unifiedLinkSignature) };
 		const response = await this.#runAction('getPresence', request);
 		if (!response.success)
 		{
@@ -84,6 +95,16 @@ class DocumentHeaderService
 			return { success: false, error: extractError(rejection) };
 		}
 	}
+}
+
+/**
+ * The signature travels in the body of the request, next to the session, and the server reads it from
+ * the parameters of the request by its own name. An opening which holds no unified link asks exactly
+ * the way it asked before: an empty field is a different request, not an absent one.
+ */
+function signatureField(unifiedLinkSignature: string | undefined): { _uls?: string }
+{
+	return Type.isStringFilled(unifiedLinkSignature) ? { _uls: unifiedLinkSignature } : {};
 }
 
 function refuseInvalidResponse(): HeaderServiceResult<never>

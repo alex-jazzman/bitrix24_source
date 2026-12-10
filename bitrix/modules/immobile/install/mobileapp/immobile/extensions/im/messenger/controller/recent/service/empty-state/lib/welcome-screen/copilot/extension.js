@@ -44,12 +44,20 @@ jn.define('im/messenger/controller/recent/service/empty-state/lib/welcome-screen
 
 		toLayoutComponent()
 		{
-			return new ZefirWelcomeScreen({
+			return new ZefirWelcomeScreen(this.getLayoutProps());
+		}
+
+		/**
+		 * @return {ZefirWelcomeScreenProps}
+		 */
+		getLayoutProps()
+		{
+			return {
 				title: MessengerParams.getCopilotBotName(),
 				description: this.greeting,
 				iconType: IconType.copilotEmptyState,
 				showArrow: true,
-			});
+			};
 		}
 	}
 

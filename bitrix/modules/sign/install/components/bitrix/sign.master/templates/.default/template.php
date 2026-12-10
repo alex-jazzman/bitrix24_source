@@ -105,8 +105,9 @@ if ((!$document && \Bitrix\Sign\Config\Storage::instance()->isNewSignEnabled()) 
 				isOpenedAsFolder: <?= $arParams['IS_OPENED_AS_FOLDER'] ? 'true' : 'false' ?>,
 				fromTemplateFolder: <?= $arResult['FROM_TEMPLATE_FOLDER'] ? 'true' : 'false' ?>,
 				fromRobot: <?= \Bitrix\Main\Application::getInstance()->getContext()->getRequest()->get('FROM_ROBOT') ? 'true' : 'false' ?>,
-					b2eDocumentLimitCount: <?= (int)($arResult['MAX_DOCUMENT_COUNT'] ?? 20) ?>,
-				},
+				b2eDocumentLimitCount: <?= (int)($arResult['MAX_DOCUMENT_COUNT'] ?? 20) ?>,
+				signersListId: <?= (int)($arResult['PRESELECTED_SIGNERS_LIST_ID'] ?? 0) ?>,
+			},
 				<?= JsonHelper::encodeOrDefault('{}', $arResult['ANALYTIC_CONTEXT'] ?? '') ?>
 			);
 		});

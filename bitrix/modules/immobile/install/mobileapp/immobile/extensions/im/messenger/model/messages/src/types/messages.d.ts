@@ -14,6 +14,8 @@ declare type MessagesModelCollection = {
 	temporaryMessages: Record<string, MessagesModelState>,
 	// @ts-ignore
 	uploadingMessageCollection: Set<string>,
+	// the last message a cleanup hid in a chat, by chatId
+	historyBorderCollection: Record<number, number>,
 }
 
 export type MessagesMessengerModel = MessengerModel<MessagesModelCollection>;
@@ -35,7 +37,7 @@ export type MessagesModelState = {
 	viewedByOthers: boolean,
 	sending: boolean,
 	error: boolean,
-	errorReason: number,
+	errorReason: number | string,
 	retry: boolean,
 	isPlaying: boolean,
 	playingTime: number,
@@ -129,6 +131,7 @@ export type MessagesModelActions =
 	| 'messagesModel/deleteByChatId'
 	| 'messagesModel/deleteAttach'
 	| 'messagesModel/clearChatCollection'
+	| 'messagesModel/setHistoryBorder'
 	| 'messagesModel/disableKeyboardByMessageId'
 	| 'messagesModel/setPlayingState'
 	| 'messagesModel/interruptTaskAnimationMessages'
@@ -143,6 +146,7 @@ export type MessagesModelMutation =
 	| 'messagesModel/delete'
 	| 'messagesModel/deleteByChatId'
 	| 'messagesModel/clearCollection'
+	| 'messagesModel/setHistoryBorder'
 	| 'messagesModel/setTemporaryMessages'
 	| 'messagesModel/deleteTemporaryMessage'
 	| 'messagesModel/deleteTemporaryMessages'
@@ -231,6 +235,14 @@ export type MessagesDeleteActions =
 export interface MessagesDeleteData extends PayloadData
 {
 	messageIdList: Array<MessageId>;
+}
+
+
+export type MessagesSetHistoryBorderActions = 'setHistoryBorder';
+export interface MessagesSetHistoryBorderData extends PayloadData
+{
+	chatId: number;
+	border: number;
 }
 
 

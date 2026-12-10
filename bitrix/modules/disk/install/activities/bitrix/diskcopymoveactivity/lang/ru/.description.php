@@ -5,4 +5,5 @@ $MESS ['BPDCM_DESCR_OBJECT_ID'] = "ID объектов Диска";
 $MESS ['BPDCM_DESCR_DETAIL_URL'] = "URL для просмотра";
 $MESS ['BPDCM_DESCR_DOWNLOAD_URL'] = "URL для загрузки";
 $MESS ['BPDCM_DESCR_CATEGORY'] = "Диск";
+$MESS['BPDCM_NODE_DESCRIPTION'] = 'Копирует и перемещает файлы на Диске, поддерживая порядок в документах';
 ?>

@@ -28,6 +28,11 @@ export class PlayerManager
 	{
 		if (this.#isStarted)
 		{
+			// A player added later may already be visible and won't get a scroll to start it.
+			setTimeout(() => {
+				this.#handleScroll();
+			}, 50);
+
 			return;
 		}
 
@@ -78,16 +83,10 @@ export class PlayerManager
 
 		let topVisiblePlayer = null;
 
+		this.#players = this.#players.filter((player: Player) => document.getElementById(player.id));
 		const players = [...this.#players];
-		for (const [index, player] of players.entries())
+		for (const player of players)
 		{
-			if (!document.getElementById(player.id))
-			{
-				this.#players.splice(index, 1);
-
-				continue;
-			}
-
 			if (player.lazyload && !player.isInited() && this.isVisibleOnScreen(player.id, 2))
 			{
 				player.init();

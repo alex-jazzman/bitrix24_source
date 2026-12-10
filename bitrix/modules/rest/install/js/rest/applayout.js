@@ -1457,6 +1457,21 @@
 
 		closeApplication: function(params, cb)
 		{
+			var closeCallback = function()
+			{
+				try
+				{
+					if (typeof cb === 'function')
+					{
+						cb();
+					}
+				}
+				catch (error)
+				{
+					BX.debug(error);
+				}
+			};
+
 			var url = BX.message('REST_APPLICATION_VIEW_URL').replace('#APP#', this.params.appId);
 			if (
 				top.BX.SidePanel.Instance.isOpen()
@@ -1465,7 +1480,7 @@
 				)
 			)
 			{
-				top.BX.SidePanel.Instance.close(false, cb);
+				top.BX.SidePanel.Instance.close(false, closeCallback);
 			}
 			else
 			{
@@ -1477,7 +1492,7 @@
 					)
 				)
 				{
-					top.BX.SidePanel.Instance.close(false, cb);
+					top.BX.SidePanel.Instance.close(false, closeCallback);
 				}
 				else
 				{
@@ -1489,7 +1504,7 @@
 						)
 					)
 					{
-						top.BX.SidePanel.Instance.close(false, cb);
+						top.BX.SidePanel.Instance.close(false, closeCallback);
 					}
 				}
 			}

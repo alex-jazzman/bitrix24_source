@@ -53,6 +53,7 @@
 }
 
 .tasks-scrum__side-panel-completion--info-basic-description {
+	display: block;
 	font: 14px/20px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	color: var(--tasks_scrum_completion-dark-grey);
 	overflow: hidden;
@@ -148,7 +149,7 @@
 	left: 94%;
 	font: 10px/15px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-	color: var(--tasks_scrum_completion-white);
+	color: var(--ui-color-base-0);
 	text-align: center;
 	padding: 0 4px 0 5px;
 	white-space: nowrap;
@@ -181,7 +182,8 @@
 	height: 6px;
 	margin-left: 3px;
 	margin-bottom: 1px;
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6' viewBox='0 0 6 6'%3E%3Cpath fill='%23FFF' fill-rule='evenodd' d='M27.5517032,4.48179431 L30.238262,7.16835313 L28.3491444,7.16779431 L28.3499196,10.2225467 L26.7861376,10.2225467 L26.7851444,7.16779431 L24.8651444,7.16835313 L27.5517032,4.48179431 Z' transform='translate(-24.55 -4.55)'/%3E%3C/svg%3E");
+	background-color: currentColor;
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6' viewBox='0 0 6 6'%3E%3Cpath fill='%23FFF' fill-rule='evenodd' d='M27.5517032,4.48179431 L30.238262,7.16835313 L28.3491444,7.16779431 L28.3499196,10.2225467 L26.7861376,10.2225467 L26.7851444,7.16779431 L24.8651444,7.16835313 L27.5517032,4.48179431 Z' transform='translate(-24.55 -4.55)'/%3E%3C/svg%3E");
 }
 
 .tasks-scrum__side-panel-completion--plan-block-number.--arrow-down .tasks-scrum__side-panel-completion--progress::after,
@@ -195,8 +197,8 @@
 
 
 .tasks-scrum__side-panel-completion--plan-block-number.--success {
-	background: var(--tasks_scrum_completion-light-green_alpha_10);
-	box-shadow: 0 0 0 3px var(--tasks_scrum_completion-light-green);
+	background: var(--ui-color-bg-content-primary, var(--tasks_scrum_completion-white));
+	box-shadow: 0 0 0 3px var(--ui-color-accent-main-success-alt-2, var(--tasks_scrum_completion-light-green));
 }
 
 .tasks-scrum__side-panel-completion--plan-block-number.--success .tasks-scrum__side-panel-completion--progress {
@@ -205,7 +207,8 @@
 
 .tasks-scrum__side-panel-completion--plan-block-number.--warning {
 	background: var(--tasks_scrum_completion-orange-warning_alpha_10);
-	box-shadow: 0 0 0 3px var(--tasks_scrum_completion-orange-warning);
+	box-shadow: none;
+	outline: 3px dashed var(--ui-color-accent-soft-element-orange, var(--tasks_scrum_completion-orange-warning));
 }
 
 .tasks-scrum__side-panel-completion--plan-block-number.--warning .tasks-scrum__side-panel-completion--progress {
@@ -239,15 +242,21 @@
 }
 
 .tasks-scrum__side-panel-completion--sprint-timing {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	column-gap: 7px;
 	font: 14px/24px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
-.tasks-scrum__side-panel-completion--date-name-block {
-	color: var(--tasks_scrum_completion-dark-grey_alpha_50);
-	margin-right: 7px;
+.tasks-scrum__side-panel-completion--date-row {
+	display: contents;
 }
 
-.tasks-scrum__side-panel-completion--date-result-block {
+.tasks-scrum__side-panel-completion--date-name {
+	color: var(--tasks_scrum_completion-dark-grey);
+}
+
+.tasks-scrum__side-panel-completion--date-result {
 	color: var(--tasks_scrum_completion-dark-grey);
 }
 
@@ -257,8 +266,13 @@
 }
 
 .tasks-scrum__side-panel-completion--info-basic-title-icon {
+	box-sizing: border-box;
+	max-width: 100%;
+	min-width: 0;
 	padding-left: 46px;
 	position: relative;
+	overflow-wrap: anywhere;
+	white-space: normal;
 }
 
 .tasks-scrum__side-panel-completion--info-basic-title-icon:before {
@@ -275,8 +289,72 @@
 	margin: 8px 0 16px;
 }
 
+.tasks-scrum__side-panel-completion--info-select-control:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link, #2067b0);
+	outline-offset: 2px;
+}
+
 .tasks-scrum__side-panel-completion--info-items {
 	background: var(--tasks_scrum_completion-grey-6);
 	border-radius: var(--ui-border-radius-xs, 2px);
 	padding: 13px;
+}
+
+@media (max-width: 540px) {
+	.tasks-scrum__side-panel-completion--block {
+		max-width: 100%;
+		padding: 12px;
+	}
+
+	.tasks-scrum__side-panel-completion--info-additional {
+		max-width: 100%;
+		padding: 12px;
+	}
+
+	.tasks-scrum__side-panel-completion--info-row {
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.tasks-scrum__side-panel-completion--info-title,
+	.tasks-scrum__side-panel-completion--info-content {
+		width: 100%;
+		min-width: 0;
+	}
+
+	.tasks-scrum__epic-label {
+		max-width: 100%;
+	}
+
+	.tasks-scrum__side-panel-completion--plan-block {
+		justify-content: center;
+		flex-wrap: wrap;
+		gap: 16px;
+		width: 100%;
+		min-width: 0;
+		padding: 20px 12px;
+	}
+
+	.tasks-scrum__side-panel-completion--sprint-plans {
+		flex: 1 1 108px;
+		min-width: 0;
+	}
+
+	.tasks-scrum__side-panel-completion--sprint-plans:first-of-type {
+		margin-right: 0;
+	}
+
+	.tasks-scrum__side-panel-completion--sprint-timing {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.tasks-scrum__side-panel-completion--date-name,
+	.tasks-scrum__side-panel-completion--date-result {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.tasks-scrum__side-panel-completion--info-items {
+		padding: 8px;
+	}
 }

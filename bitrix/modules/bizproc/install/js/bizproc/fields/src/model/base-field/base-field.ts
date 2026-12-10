@@ -34,15 +34,15 @@ import {
 } from '../../lib/timezone/timezone';
 import {FieldLayout, initFieldHints} from '../field-layout/field-layout';
 import {
-	applySelectionDecorator,
-	canApplySelectionDecorator,
 	type SelectionContext,
 	type SelectionProvider,
 } from '../selection/selection';
 import {NullSelectionProvider} from '../selection/null-selection-provider';
+import { isWriteTarget } from '../../lib/write-target/write-target';
+import { writeApplied } from '../../lib/value-write/value-write';
 import {
 	buildValueModeSwitcher,
-	type ValueModeLabels,
+	EXPRESSION_LINE_CLASS,
 	type ValueModeSwitcher,
 } from '../value-mode/value-mode';
 import {
@@ -59,6 +59,7 @@ import {buildTextControl, type TextControl, type TextControlOptions} from './tex
  */
 export type BaseFieldParams = RenderFieldParams & {
 	selectionProvider?: SelectionProvider,
+	builderProvider?: SelectionProvider,
 };
 
 /**
@@ -80,6 +81,13 @@ type CarrierPair = {
 	expressionNode: HTMLElement,
 	namedNode: HTMLElement,
 };
+
+/**
+ * The class of the `sigma-A` button. Its own and never `.bizproc-fields-insert`: the old designer
+ * catches the click on that one from the form and would open the old selector over this button too
+ * (bp-selector-button.js `findSelectorButton`).
+ */
+const BUILDER_BUTTON_CLASS = 'bizproc-fields-builder';
 
 /** Marks a carrier so the mode can fade it; the modifier is what says which one is off. */
 const CARRIER_CLASS = 'bizproc-fields-mode-carrier';
@@ -119,6 +127,7 @@ export abstract class BaseField
 	readonly #showDescriptions: boolean;
 	readonly #documentType: string[] | undefined;
 	readonly #selectionProvider: SelectionProvider;
+	readonly #builderProvider: SelectionProvider;
 	#value: string | string[] | null;
 	#valueNodes: HTMLElement[] = [];
 	/**
@@ -190,6 +199,7 @@ export abstract class BaseField
 		this.#fieldName = params.fieldName;
 		this.#value = params.value ?? null;
 		this.#selectionProvider = params.selectionProvider ?? new NullSelectionProvider();
+		this.#builderProvider = params.builderProvider ?? new NullSelectionProvider();
 		this.#renderMode = params.renderMode ?? RenderMode.NewDesigner;
 		this.#showLabels = params.showLabels ?? true;
 		this.#showDescriptions = params.showDescriptions ?? true;
@@ -256,19 +266,6 @@ export abstract class BaseField
 	supportsExpressionMode(): boolean
 	{
 		return false;
-	}
-
-	/**
-	 * What the two tabs above the control are called. The default names the control of the only
-	 * type that declares mode support today - a toggle; a type shaped differently answers with
-	 * its own word for its own control.
-	 */
-	getValueModeLabels(): ValueModeLabels
-	{
-		return {
-			value: Loc.getMessage('BIZPROC_FIELDS_VALUE_MODE_SWITCH') ?? '',
-			expression: Loc.getMessage('BIZPROC_FIELDS_VALUE_MODE_EXPRESSION') ?? '',
-		};
 	}
 
 	/**
@@ -405,9 +402,9 @@ export abstract class BaseField
 			this.#applyGroupAria(assembled);
 		}
 
-		// Before the switcher is built: it takes the active tab from the mode the field stands in.
+		// Before the switcher is built: it takes its state from the mode the field stands in.
 		this.#adoptRenderedValueMode();
-		this.#renderValueModeSwitcher(assembled);
+		this.#renderValueModeSwitcher();
 		this.#applyValueModeState();
 
 		initFieldHints(assembled);
@@ -507,11 +504,11 @@ export abstract class BaseField
 	 * entry points of one field never disagree about one string: a list carrying nothing but an
 	 * expression reaches the companion, a list mixing the two keeps the values and drops the
 	 * expression. The carrier the mode leaves behind is emptied into the stash rather than dropped,
-	 * the way picking a tab empties it: the field switched back gives it up again.
+	 * the way switching the mode empties it: the field switched back gives it up again.
 	 */
 	setValue(value: string | string[]): void
 	{
-		if (!this.#offersExpressionMode())
+		if (!this.offersExpressionMode())
 		{
 			this.#writeValue(value);
 
@@ -632,6 +629,9 @@ export abstract class BaseField
 	 * reaches the backend and the expressions of the earlier ones reach nobody (see
 	 * FieldManager.getValues). A companion standing empty carries nothing, mode or no mode - and
 	 * so does one holding text that is no expression at all (ERR-01).
+	 *
+	 * The same rule is asked of a snapshot rather than of a standing field in SelectField.setValueState,
+	 * which is handed one for a field already moved off the companion.
 	 */
 	carriesExpression(): boolean
 	{
@@ -654,7 +654,7 @@ export abstract class BaseField
 	{
 		this.#writeValue(state.value);
 
-		const mode = this.#offersExpressionMode() ? state.mode : ValueMode.Value;
+		const mode = this.offersExpressionMode() ? state.mode : ValueMode.Value;
 
 		this.#restoreExpression(state.expression, mode);
 		this.setValueMode(mode);
@@ -676,14 +676,14 @@ export abstract class BaseField
 	 */
 	#restoreExpression(expression: string, mode: ValueModeValue): void
 	{
-		if (!this.#offersExpressionMode())
+		if (!this.offersExpressionMode())
 		{
 			return;
 		}
 
 		const active = mode === ValueMode.Expression;
 
-		// Kept aside rather than dropped: the tab the user picks next gives it back, by the same
+		// Kept aside rather than dropped: the mode the user picks next gives it back, by the same
 		// rule a carrier going quiet is emptied into the stash.
 		const stash = !active && Type.isStringFilled(expression);
 
@@ -764,10 +764,7 @@ export abstract class BaseField
 
 	/**
 	 * The `...` insert button, identical across every type: one markup, one class, one phrase.
-	 * The fallback button of a field whose insertion no provider takes over - where one does,
-	 * the button comes with the provider's markup and this one must not be drawn on top of it
-	 * (see decoratesSelection). Shown by renderTextControl(); a type that keeps the button
-	 * elsewhere in its markup (select) places it itself.
+	 * The core draws it at every place insertion is allowed (see #buildSelectionButton).
 	 */
 	protected renderInsertButton(): HTMLElement
 	{
@@ -811,7 +808,7 @@ export abstract class BaseField
 		const readOnly = this.isReadOnly();
 		const fieldName = this.getFieldName();
 		const removeLabel = Loc.getMessage('BIZPROC_FIELDS_MULTIPLE_REMOVE') ?? '';
-		const addLabel = Loc.getMessage('BIZPROC_FIELDS_MULTIPLE_ADD') ?? '';
+		const addLabel = Loc.getMessage('BIZPROC_FIELDS_MULTIPLE_ADD_1') ?? '';
 
 		const onRemove = (control: HTMLElement): void =>
 		{
@@ -850,63 +847,141 @@ export abstract class BaseField
 		return FieldLayout.wrapMultiple(controls, {readOnly, onAddClick, onRemove, removeLabel, addLabel, fieldName});
 	}
 
-	protected renderSelectionControl(control: RenderedControl): RenderedControl
+	/**
+	 * Whether the field shows its insert buttons beside its own control. The permission of the
+	 * property read in the mode the field is rendered in, and nothing about any provider: the `...`
+	 * button stands whether or not anything is behind it, because the old designer catches the click
+	 * on it by class from the form (bp-selector-button.js). A type whose control holds no text an
+	 * inserted value could go into narrows this.
+	 */
+	protected showsInsertButtons(): boolean
 	{
-		if (!this.decoratesSelection())
-		{
-			return control;
-		}
-
-		return this.#decorateSelection(control);
+		return isSelectionAllowed(this.#property, this.#renderMode) && !this.isReadOnly();
 	}
 
 	/**
-	 * Hands the pair to the provider; whether it should be decorated is the caller's to settle. A
-	 * control of a type is asked about with decoratesSelection(), the one row the core builds
-	 * beside the rows of a multiple with decoratesSharedExpressionRow().
+	 * The buttons of one place in the markup, in the order they stand there and are reached by Tab:
+	 * the value constructor first, the old value selector after it. `target` is the node
+	 * this place fills in - what the window opens on and where an applied value goes.
+	 *
+	 * One question for every place of a field, the one expression row the core builds beside the
+	 * rows of a multiple included: a type narrowing showsInsertButtons() narrows all of them at
+	 * once, which is what `user` does in the live document.
 	 */
-	#decorateSelection(control: RenderedControl): RenderedControl
+	protected renderInsertButtons(target: HTMLElement): HTMLElement[]
 	{
-		return applySelectionDecorator(
-			control,
-			this.#property,
-			this.#selectionProvider,
-			this.getSelectionContext(),
-		);
+		if (!this.showsInsertButtons())
+		{
+			return [];
+		}
+
+		const buttons: HTMLElement[] = [];
+
+		if (this.#opens(this.#builderProvider))
+		{
+			buttons.push(this.#buildBuilderButton(target));
+		}
+
+		buttons.push(this.#buildSelectionButton(target));
+
+		return buttons;
 	}
 
 	/**
-	 * Whether the selection provider will take value insertion over for this field, and with
-	 * it the `...` button. Every gate is a property of the field, not of its markup, so the
-	 * answer holds before renderControl() runs - which is what lets a type decide there
-	 * whether to draw its own button (see renderInsertButton).
+	 * The `sigma-A` button: the entry into the value constructor, drawn only where a constructor
+	 * stands behind it. Says it opens a dialog and whether that dialog stands open now - the
+	 * provider is what writes the state, the way it does over its own button.
 	 */
-	decoratesSelection(): boolean
+	#buildBuilderButton(target: HTMLElement): HTMLElement
 	{
-		if (!isSelectionAllowed(this.#property, this.#renderMode))
-		{
-			return false;
-		}
+		const button: HTMLElement = Tag.render`
+			<button
+				type="button"
+				class="${BUILDER_BUTTON_CLASS}"
+				aria-label="${Text.encode(Loc.getMessage('BIZPROC_FIELDS_BUILD_VALUE') ?? '')}"
+				aria-haspopup="dialog"
+				aria-expanded="false"
+				data-testid="${Text.encode(`bizproc-field-builder-${this.#fieldName}`)}"
+			>
+				<div class="ui-icon-set --o-sigma-summ" aria-hidden="true"></div>
+			</button>
+		`;
 
-		if (this.isReadOnly())
-		{
-			return false;
-		}
+		Event.bind(button, 'click', () => this.#openInsertion(this.#builderProvider, button, target));
 
-		return canApplySelectionDecorator(this.#property, this.#selectionProvider);
+		return button;
 	}
 
 	/**
-	 * The same question for the one expression row the core puts beside the rows of a multiple
-	 * (see #buildSharedExpressionRow). Asked apart from decoratesSelection() because the two
-	 * answers differ for a type whose rows hold no text an inserted value could go into: such a
-	 * type keeps the provider off its rows, while that row is the carrier the expression of the
-	 * field travels in - insertion has nowhere else to go there. A type answering the same way
-	 * for both keeps this default.
+	 * The `...` button: the entry into the old value selector. Drawn wherever insertion is allowed,
+	 * with or without a provider - a form that passed none gets the field it got before this pair
+	 * existed, and the old designer goes on catching the click on it by class. The aria of
+	 * a dialog opener is written only where something really opens.
 	 */
-	protected decoratesSharedExpressionRow(): boolean
+	#buildSelectionButton(target: HTMLElement): HTMLElement
 	{
-		return this.decoratesSelection();
+		const button = this.renderInsertButton();
+
+		if (this.#opens(this.#selectionProvider))
+		{
+			Dom.attr(button, 'aria-haspopup', 'dialog');
+			Dom.attr(button, 'aria-expanded', 'false');
+			Event.bind(button, 'click', () => this.#openInsertion(this.#selectionProvider, button, target));
+		}
+
+		return button;
+	}
+
+	/** Whether a point of insertion has a provider that is there, takes this property and opens. */
+	#opens(provider: SelectionProvider): boolean
+	{
+		return provider.isAvailable()
+			&& provider.supports(this.#property)
+			&& !Type.isUndefined(provider.openSelection);
+	}
+
+	/**
+	 * Opens a point of insertion over its own button. The window belongs to the provider - it
+	 * closes itself and tells the field of an apply alone (SelectionProvider.openSelection) - so
+	 * the whole of the exchange is the value it opens on and the value that comes back.
+	 */
+	#openInsertion(provider: SelectionProvider, anchor: HTMLElement, target: HTMLElement): void
+	{
+		provider.openSelection?.(anchor, this.#property, this.getSelectionContext(), {
+			initialValue: this.insertionInitialValue(target),
+			onApply: (value: string): void => this.applyInsertedValue(target, value),
+		});
+	}
+
+	/**
+	 * The value the window opens on: an expression the place already holds, and nothing otherwise.
+	 * Text that is no expression is none to go on building - seeded with it, the window would hand
+	 * back what the field already shows.
+	 */
+	protected insertionInitialValue(target: HTMLElement): string
+	{
+		if (!isWriteTarget(target))
+		{
+			return '';
+		}
+
+		return isExpressionValue(target.value) ? target.value : '';
+	}
+
+	/**
+	 * What an applied value does to the place it was applied over: it is written into the control
+	 * by the rule the control itself declares (see value-write). Nothing is written into a node that
+	 * left the document under the open window - that would report success while the value is gone.
+	 * A type whose value lives in a widget rather than in the node overrides this.
+	 */
+	protected applyInsertedValue(target: HTMLElement, value: string): void
+	{
+		if (!target.isConnected || !isWriteTarget(target))
+		{
+			return;
+		}
+
+		writeApplied(target, value);
 	}
 
 	/**
@@ -968,7 +1043,7 @@ export abstract class BaseField
 	 * exactly one of the two carriers is filled at any moment). The core owns no such control, so
 	 * the base writes nothing.
 	 *
-	 * Called on a picked tab alone, never from render(): a render only ever says that an expression
+	 * Called on a picked mode alone, never from render(): a render only ever says that an expression
 	 * is standing in for a value (see #adoptRenderedValueMode), and writing the control state then
 	 * would fill the value node behind that expression.
 	 */
@@ -1032,9 +1107,6 @@ export abstract class BaseField
 	{
 		const readOnly = this.isReadOnly();
 		const selectable = this.isSelectable();
-		// Where the provider decorates the control it brings its own button into the same row,
-		// so the field's own one would be the second `...` of the field.
-		const ownInsertButton = selectable && !readOnly && !this.decoratesSelection();
 
 		return buildTextControl({
 			...options,
@@ -1043,7 +1115,9 @@ export abstract class BaseField
 			placeholder: this.getPlaceholder(),
 			readOnly,
 			selectable,
-			insertButton: ownInsertButton ? this.renderInsertButton() : null,
+			// Asked with the node the row was built around: the buttons of a place fill in the
+			// control of that place and nothing else (see renderInsertButtons).
+			insertButtons: (target: HTMLElement): HTMLElement[] => this.renderInsertButtons(target),
 		});
 	}
 
@@ -1067,21 +1141,18 @@ export abstract class BaseField
 		// Nothing where the companion is the field's rather than the control's: there the core
 		// builds the one row beside the group itself (see #buildSharedExpressionRow), and a type
 		// answering with one per control would put several inputs under the one `{name}_text`.
-		if (!this.#offersExpressionMode() || this.hasSharedExpressionRow())
+		if (!this.offersExpressionMode() || this.hasSharedExpressionRow())
 		{
 			return null;
 		}
 
 		const readOnly = this.isReadOnly();
-		// Where the provider decorates the row it brings its own button into it, so the field's
-		// own one would be the second `...` of the field.
-		const ownInsertButton = !readOnly && !this.decoratesSelection();
 
 		const control = buildExpressionControl({
 			...options,
 			fieldName: this.#fieldName,
 			readOnly,
-			insertButton: ownInsertButton ? this.renderInsertButton() : null,
+			insertButtons: (target: HTMLElement): HTMLElement[] => this.renderInsertButtons(target),
 		});
 
 		this.watchExpressionCarrier(control.node, EXPRESSION_INPUT_SELECTOR);
@@ -1217,6 +1288,8 @@ export abstract class BaseField
 			`;
 
 			Dom.attr(this.#errorNode, 'id', this.#errorId);
+			// Inside the line of the mode the reason takes the column of the row (see style.css), so it
+			// starts under the input rather than under the checkbox.
 			Dom.insertAfter(this.#errorNode, carrier);
 		}
 
@@ -1342,7 +1415,7 @@ export abstract class BaseField
 	 */
 	#splitItems(items: string[]): {values: string[], expression: string}
 	{
-		if (!this.#offersExpressionMode())
+		if (!this.offersExpressionMode())
 		{
 			return {values: items, expression: ''};
 		}
@@ -1390,12 +1463,12 @@ export abstract class BaseField
 		this.#rowsWrapNode = controlNode;
 		this.#nameRows();
 
-		return { controlNode, expressionRowNode: this.#buildSharedExpressionRow(seedExpression, controlNode) };
+		return { controlNode, expressionRowNode: this.#buildSharedExpressionRow(seedExpression) };
 	}
 
 	#buildControl(value: string | string[] | null): RenderedControl
 	{
-		const control = this.renderSelectionControl(this.renderControl(value));
+		const control = this.renderControl(value);
 
 		this.#valueNodes.push(control.valueNode);
 		this.#namedNodes.push(control.namedNode ?? control.valueNode);
@@ -1419,27 +1492,20 @@ export abstract class BaseField
 	/**
 	 * Whether the companion of this field is the shared one the core puts beside the rows. Asked
 	 * by a type before it declares an insert anchor: a row of such a field has no companion to
-	 * anchor at, and an anchor left undeclared sends the decorator to the value node instead
-	 * (see applySelectionDecorator).
+	 * anchor at, and the one the core builds beside the rows is where insertion belongs instead.
 	 */
 	protected hasSharedExpressionRow(): boolean
 	{
-		return this.#buildsRows() && this.#offersExpressionMode();
+		return this.#buildsRows() && this.offersExpressionMode();
 	}
 
 	/**
 	 * The one expression row of a core-driven multiple, built after the rows so it stands beside
 	 * them rather than inside one. Returns null where the field offers no modes at all - then
-	 * there is no row and no switcher, exactly as for a single field.
-	 *
-	 * The row is described to the provider the way a control of a type is (see #buildControl), so
-	 * insertion into a multiple field reaches the same companion the user types into. The anchor
-	 * is spelled out rather than left to the default: undeclared, it is the value node - and here
-	 * that is the wrapper around the rows, whose inputs hold the values the field already has.
-	 * The rows are what the anchor is kept away from, which is the very check isDecoratableAnchor
-	 * makes, so they are named here as the value node of the pair.
+	 * there is no row and no switcher, exactly as for a single field. Its insert buttons fill in
+	 * the row's own input, never the rows.
 	 */
-	#buildSharedExpressionRow(value: string, rowsWrapNode: HTMLElement): HTMLElement | null
+	#buildSharedExpressionRow(value: string): HTMLElement | null
 	{
 		if (!this.hasSharedExpressionRow())
 		{
@@ -1447,48 +1513,22 @@ export abstract class BaseField
 		}
 
 		const readOnly = this.isReadOnly();
-		// Where the provider decorates the row it brings its own button into it, so the field's own
-		// one would be the second `...` of the field - the rule renderExpressionControl keeps for a
-		// companion belonging to a control.
-		const decorates = this.decoratesSharedExpressionRow();
-		const ownInsertButton = !readOnly && !decorates;
 		const row = buildExpressionControl({
 			value,
 			fieldName: this.#fieldName,
 			readOnly,
-			insertButton: ownInsertButton ? this.renderInsertButton() : null,
+			insertButtons: (target: HTMLElement): HTMLElement[] => this.renderInsertButtons(target),
 		});
 
-		// A value node outside the root is the exception documented on RenderedControl; it holds
-		// here because this pair always takes the anchor branch.
-		const pair: RenderedControl = {
-			root: row.node,
-			valueNode: rowsWrapNode,
-			insertAnchor: row.input,
-			expressionNode: row.input,
-		};
-
-		// Decorated past renderSelectionControl(): that one answers for a control of the type, while
-		// this row belongs to the core - a type keeping the provider off its rows still gets it here.
-		const decorated = decorates ? this.#decorateSelection(pair) : pair;
-
-		// The live copy the decoration handed back, or the input itself where none happened: the
-		// name and everything read off the companion afterwards have to reach the node on screen.
-		const input = decorated.expressionNode ?? row.input;
-
-		Dom.attr(input, 'name', getExpressionFieldName(this.#fieldName));
-		this.#sharedExpressionNode = input;
+		Dom.attr(row.input, 'name', getExpressionFieldName(this.#fieldName));
+		this.#sharedExpressionNode = row.input;
 
 		this.watchExpressionCarrier(row.node, EXPRESSION_INPUT_SELECTOR);
 
-		return decorated.root;
+		return row.node;
 	}
 
-	/**
-	 * Takes the expression companion of one control into the list and names it. Done here, after
-	 * the decorator ran, because the node the type declared may have been replaced by the live
-	 * copy inside the decoration - and it is that copy the value has to be read off.
-	 */
+	/** Takes the expression companion of one control into the list and names it. */
 	#trackExpressionNode(expressionNode: HTMLElement | undefined): void
 	{
 		if (Type.isUndefined(expressionNode))
@@ -1517,7 +1557,7 @@ export abstract class BaseField
 	/**
 	 * Every companion takes the one expression, by the same rule #readExpression reads it, and what
 	 * was put aside for it goes: the stash left behind would be handed back over this the next time
-	 * the tab is picked. Restoring a state is the other case and belongs to #restoreExpression,
+	 * the mode is picked. Restoring a state is the other case and belongs to #restoreExpression,
 	 * where the mode decides which of the two the expression goes into.
 	 */
 	#applyExpression(expression: string): void
@@ -1550,35 +1590,49 @@ export abstract class BaseField
 	 * Whether the field offers the two modes at all: the type has to declare the pair, and the
 	 * field has to be allowed to insert anything - in the live document an AllowSelection left
 	 * unsaid means "no". Without both there is neither a switcher nor an expression row.
+	 *
+	 * Open to the types because a property change can take the pair away, and only the type knows
+	 * where its value then belongs: the core drops the expression of a state it can no longer put
+	 * anywhere (see #restoreExpression), so a type holding its value its own way is the one to fold
+	 * that expression into the carrier that is left (see SelectField.setValueState).
 	 */
-	#offersExpressionMode(): boolean
+	protected offersExpressionMode(): boolean
 	{
 		return this.supportsExpressionMode() && isSelectionAllowed(this.#property, this.#renderMode);
 	}
 
 	/**
-	 * Puts the row of tabs above everything the field row holds - above the control and above the
-	 * name block standing beside it. In a group it goes behind the <legend>, which names its
-	 * <fieldset> only as its first child (WCAG 1.3.1).
+	 * Puts the checkbox in front of the expression row, on one line with it: the row and the
+	 * checkbox move into a line of their own, which takes the place the row had. The checkbox stays
+	 * outside the row because the row is the carrier going quiet in the value mode, and an `inert`
+	 * put on it would take the checkbox that brings it back out of reach as well.
+	 *
+	 * A field carries one expression whatever its multiplicity, so there is one row to stand by.
 	 */
-	#renderValueModeSwitcher(assembled: HTMLElement): void
+	#renderValueModeSwitcher(): void
 	{
-		if (!this.#offersExpressionMode())
+		if (!this.offersExpressionMode())
+		{
+			return;
+		}
+
+		const expressionNode = this.#sharedExpressionNode ?? this.getExpressionNodes()[0];
+
+		if (Type.isUndefined(expressionNode))
 		{
 			return;
 		}
 
 		const switcher = buildValueModeSwitcher({
-			labels: this.getValueModeLabels(),
 			activeMode: this.#valueMode,
-			// A single field nests the group in nothing that carries its name, so the name goes
-			// into the phrase: several fields on one page otherwise announce the same group
-			// (WCAG 4.1.2, 2.4.6).
-			groupLabel: Loc.getMessage('BIZPROC_FIELDS_VALUE_MODE_LABEL', {
+			// The name of the field goes into the phrase: the checkbox stands beside the row rather
+			// than under the name, and several fields on one page would otherwise announce the same
+			// checkbox (WCAG 4.1.2, 2.4.6).
+			label: Loc.getMessage('BIZPROC_FIELDS_VALUE_MODE_EXPRESSION_TOGGLE', {
 				'#NAME#': this.accessibleName(),
 			}) ?? '',
 			fieldName: this.#fieldName,
-			// The tabs of a read-only field announce the mode and take no pick - see #selectValueMode.
+			// The checkbox of a read-only field shows the mode and takes no pick - see #selectValueMode.
 			readOnly: this.isReadOnly(),
 			onSelect: (mode: ValueModeValue): void => {
 				this.#selectValueMode(mode);
@@ -1587,16 +1641,24 @@ export abstract class BaseField
 
 		this.#valueModeSwitcher = switcher;
 
-		const legend = assembled.querySelector<HTMLElement>(':scope > legend');
+		const row = this.#expressionRowOf(expressionNode);
 
-		if (Type.isNull(legend))
+		if (Type.isNull(row.parentElement))
 		{
-			Dom.prepend(switcher.node, assembled);
-
 			return;
 		}
 
-		Dom.insertAfter(switcher.node, legend);
+		const line = Tag.render`<div class="${EXPRESSION_LINE_CLASS}"></div>`;
+
+		Dom.insertBefore(line, row);
+		Dom.append(switcher.node, line);
+		Dom.append(row, line);
+
+		// A reason flagged before the line was there stays with the row it explains.
+		if (this.#errorNode?.previousElementSibling === line)
+		{
+			Dom.append(this.#errorNode, line);
+		}
 	}
 
 	/**
@@ -1614,7 +1676,7 @@ export abstract class BaseField
 	 */
 	#adoptRenderedValueMode(): void
 	{
-		if (!this.#offersExpressionMode() || !Type.isStringFilled(this.#readExpression()))
+		if (!this.offersExpressionMode() || !Type.isStringFilled(this.#readExpression()))
 		{
 			return;
 		}
@@ -1629,15 +1691,15 @@ export abstract class BaseField
 	}
 
 	/**
-	 * What picking a tab means: the mode is the user's choice now, the value moves to the carrier
+	 * What ticking or clearing the checkbox means: the mode is the user's choice now, the value moves to the carrier
 	 * the mode names, the type finishes what that move could not (see onValueModeChanged), and the
 	 * change is announced the way every other value change is.
 	 *
 	 * A read-only field picks nothing. This is the one point a pick reaches the transfer through, and
 	 * the transfer takes the value away from the carrier it leaves behind: without this, one click on
-	 * a tab would empty the value a field forbade editing - and for bool an empty value is "not set"
-	 * to the backend, not "No". The switcher of such a field binds no selection at all (see
-	 * buildValueModeSwitcher), so this guards the data while that guards the promise the markup makes.
+	 * the checkbox would empty the value a field forbade editing - and for bool an empty value is "not
+	 * set" to the backend, not "No". The checkbox of such a field is locked (see buildValueModeSwitcher),
+	 * so this guards the data while that guards the promise the markup makes.
 	 * Programmatic changes are unaffected: they go through setValueMode(), which moves no value.
 	 */
 	#selectValueMode(mode: ValueModeValue): void
@@ -1720,8 +1782,8 @@ export abstract class BaseField
 			});
 		}
 
-		// The tab coming back hands the carrier what it had put aside, hand-typed text included,
-		// so the ERR-01 mark follows the text between the tabs instead of staying on the one it
+		// The mode coming back hands the carrier what it had put aside, hand-typed text included,
+		// so the ERR-01 mark follows the text between the modes instead of staying on the one it
 		// was raised on.
 		this.checkExpressionCarrier();
 	}
@@ -1952,12 +2014,16 @@ export abstract class BaseField
 	 * What names the announced unit at this position: the field itself, or the numbered row of a
 	 * core-driven multiple. The numbering is the one #nameRows uses, so a row and its companion
 	 * are announced under the same name.
+	 *
+	 * Asked of rendersOwnMultiple() and not of rendersGroup(): a type may draw the whole multiple
+	 * case in one control without that control being a group of them (the chips of select, the
+	 * widget of user), and there is no row to number then - the one companion belongs to the field.
 	 */
 	#rowOwnerName(index: number): string
 	{
 		const name = this.accessibleName();
 
-		if (!this.isMultiple() || this.rendersGroup())
+		if (!this.isMultiple() || this.rendersOwnMultiple())
 		{
 			return name;
 		}

@@ -31,6 +31,8 @@ export class BaseTour implements TourInterface
 	#guideBindElement: ?HTMLElement = null;
 	#targetElementRect: ?DOMRect = null;
 	#observerTimeoutId: number = null;
+	#isShown: boolean = false;
+	#suppressSave: boolean = false;
 
 	constructor(params: MenuBarTourParams)
 	{
@@ -41,12 +43,15 @@ export class BaseTour implements TourInterface
 
 		this.#params = params;
 		this.onWindowResize = Runtime.debounce(this.onWindowResize.bind(this), 100);
-
-		Event.bind(window, 'resize', this.onWindowResize);
 	}
 
 	onWindowResize(): void
 	{
+		if (!this.#isShown)
+		{
+			return;
+		}
+
 		const target = this.#getGuideBindElement(true);
 
 		this.#guide.getCurrentStep().setTarget(target);
@@ -55,9 +60,19 @@ export class BaseTour implements TourInterface
 		this.#spotlight.setTargetElement(target);
 	}
 
+	getId(): string
+	{
+		return this.#params.itemCode;
+	}
+
 	canShow(): boolean
 	{
 		return true;
+	}
+
+	isShown(): boolean
+	{
+		return this.#isShown;
 	}
 
 	show(): void
@@ -65,6 +80,30 @@ export class BaseTour implements TourInterface
 		this.#spotlight = this.#getSpotlight();
 		this.#spotlight.show();
 		this.getGuide().showNextStep();
+
+		if (!this.#isShown)
+		{
+			this.#reset();
+
+			return;
+		}
+
+		Event.bind(window, 'resize', this.onWindowResize);
+		this.#targetElementRect = Dom.getPosition(this.#getGuideBindElement());
+		this.#observerTimeoutId = setInterval(this.#handleTargetElementResize.bind(this), 1000);
+	}
+
+	closeWithoutSave(): void
+	{
+		if (!this.#isShown)
+		{
+			this.#reset();
+
+			return;
+		}
+
+		this.#suppressSave = true;
+		this.#guide.close();
 	}
 
 	getGuide(): Guide
@@ -73,6 +112,7 @@ export class BaseTour implements TourInterface
 		{
 			const guideCfg = {
 				onEvents: true,
+				canShowWithoutTarget: false,
 				steps: [{
 					target: this.#getGuideBindElement(),
 					title: this.#params.title,
@@ -80,17 +120,10 @@ export class BaseTour implements TourInterface
 					position: GUIDE_POPUP_POSITION,
 					rounded: true,
 					events: {
-						onClose: () => {
-							this.saveUserOption(this.#params.userOptionName);
-							this.#spotlight.close();
-							if (this.#observerTimeoutId)
-							{
-								clearInterval(this.#observerTimeoutId);
-								this.#observerTimeoutId = null;
-							}
-
-							Event.unbind(window, 'resize', this.onWindowResize);
+						onShow: () => {
+							this.#isShown = true;
 						},
+						onClose: () => this.#onGuideClosed(),
 					},
 				}],
 			};
@@ -109,13 +142,42 @@ export class BaseTour implements TourInterface
 			const link = guidePopup.contentContainer.querySelector('.ui-tour-popup-link');
 			Dom.addClass(link, GUIDE_LINK_CLASS_NAME);
 
-			this.#targetElementRect = Dom.getPosition(this.#getGuideBindElement());
-			this.#observerTimeoutId = setInterval(this.#handleTargetElementResize.bind(this), 1000);
-
 			this.#guide = guide;
 		}
 
 		return this.#guide;
+	}
+
+	#onGuideClosed(): void
+	{
+		if (!this.#suppressSave)
+		{
+			this.saveUserOption(this.#params.userOptionName);
+		}
+
+		this.#suppressSave = false;
+		this.#reset();
+	}
+
+	#reset(): void
+	{
+		this.#spotlight?.close();
+		if (this.#observerTimeoutId)
+		{
+			clearInterval(this.#observerTimeoutId);
+			this.#observerTimeoutId = null;
+		}
+
+		Event.unbind(window, 'resize', this.onWindowResize);
+
+		if (!this.#isShown)
+		{
+			this.#guide?.getPopup().destroy();
+		}
+
+		this.#guide = null;
+		this.#spotlight = null;
+		this.#isShown = false;
 	}
 
 	saveUserOption(optionName: ?string = null): void

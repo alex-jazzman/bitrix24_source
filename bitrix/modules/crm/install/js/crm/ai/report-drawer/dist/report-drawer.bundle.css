@@ -254,6 +254,10 @@ body.crm-ai-report-drawer-frame #workarea-content > .crm-ai-report-drawer__slide
 	box-shadow: var(--ui-shadow-bottom-2xs, 0px 1px 1px rgba(0, 0, 0, 0.06));
 }
 
+.crm-ai-report-drawer__content-block.--minimized:not(.crm-ai-report-drawer__assessment-block) {
+	padding: var(--ui-space-inset-xl, 24px);
+}
+
 .crm-ai-report-drawer__content-block-header {
 	display: flex;
 	flex-direction: row;
@@ -342,6 +346,46 @@ body.crm-ai-report-drawer-frame #workarea-content > .crm-ai-report-drawer__slide
 
 .crm-ai-report-drawer__content-block-note {
 	margin-top: var(--ui-space-stack-md, 16px);
+}
+
+.crm-ai-report-drawer__transcript-turn + .crm-ai-report-drawer__transcript-turn {
+	margin-top: var(--ui-space-stack-lg);
+}
+
+.crm-ai-report-drawer__transcript-turn-header {
+	display: flex;
+	align-items: baseline;
+	gap: var(--ui-space-inline-sm);
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+.crm-ai-report-drawer__transcript-participant {
+	font-weight: var(--ui-font-weight-medium);
+}
+
+.crm-ai-report-drawer__transcript-time,
+.crm-ai-report-drawer__transcript-hint {
+	color: var(--ui-color-base-3);
+}
+
+.crm-ai-report-drawer__transcript-hint {
+	margin-top: var(--ui-space-stack-md);
+}
+
+.crm-ai-report-drawer__transcript-help {
+	padding: 0;
+	border: none;
+	background: transparent;
+	font: inherit;
+	color: var(--ui-color-accent-main-primary);
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.crm-ai-report-drawer__transcript-help:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
 }
 
 .crm-ai-report-drawer__content-block-footer {

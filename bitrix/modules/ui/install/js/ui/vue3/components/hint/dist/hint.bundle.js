@@ -1,26 +1,11 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Vue3 = this.BX.Vue3 || {};
-(function (exports, ui_vue3_directives_hint, ui_iconSet_api_vue, main_core) {
+(function (exports, ui_vue3_directives_hint, ui_iconSet_api_vue, main_core, ui_vue3) {
 	'use strict';
 
-	/**
-	 * Hint Vue directive
-	 *
-	 * @package bitrix
-	 * @subpackage ui
-	 * @copyright 2001-2021 Bitrix
-	 */
-
-
-	/*
-		<Hint :text="$Bitrix.Loc.getMessage('HINT_PLAIN')"/>
-		<Hint :html="$Bitrix.Loc.getMessage('HINT_PLAIN')"/>
-		<Hint text="Custom position top and light mode" position="top" :popupOptions="{darkMode: false}"/>
-	*/
-
-	// @vue/component
-	const Hint = {
+	const Hint = ui_vue3.defineComponent({
+		name: 'UiHint',
 		directives: {
 			hint: ui_vue3_directives_hint.hint
 		},
@@ -29,15 +14,19 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 		},
 		props: {
 			text: {
+				type: String,
 				default: ''
 			},
 			html: {
+				type: String,
 				default: ''
 			},
 			position: {
+				type: String,
 				default: 'bottom'
 			},
 			size: {
+				type: String,
 				default: null
 			},
 			outline: {
@@ -53,18 +42,13 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 				default: null
 			},
 			popupOptions: {
+				type: Object,
 				default() {
 					return {};
 				}
 			}
 		},
 		computed: {
-			set() {
-				return {
-					Main: ui_iconSet_api_vue.Main,
-					Outline: ui_iconSet_api_vue.Outline
-				};
-			},
 			hintClasses() {
 				const classes = [];
 				if (this.size) {
@@ -85,12 +69,26 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 			},
 			wrapperClasses() {
 				return this.icon ? 'ui-hint' : '';
+			},
+			hintParams() {
+				const {
+					text,
+					html,
+					position,
+					popupOptions
+				} = this;
+				return {
+					text,
+					html,
+					position,
+					popupOptions
+				};
 			}
 		},
 		template: `
-		<span
-			:class="[wrapperClasses, ...hintClasses]"
-				v-hint="{text, html, position, popupOptions, size, outline}"
+			<span
+				:class="[wrapperClasses, ...hintClasses]"
+				v-hint="hintParams"
 				data-hint-init="vue"
 				>
 			<BIcon
@@ -101,9 +99,9 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 			<slot v-else></slot>
 		</span>
 	`
-	};
+	});
 
 	exports.Hint = Hint;
 
-})(this.BX.Vue3.Components = this.BX.Vue3.Components || {}, BX.Vue3.Directives, BX.UI.IconSet, BX);
+})(this.BX.Vue3.Components = this.BX.Vue3.Components || {}, BX.Vue3.Directives, BX.UI.IconSet, BX, BX.Vue3);
 //# sourceMappingURL=hint.bundle.js.map

@@ -3,7 +3,7 @@
  */
 jn.define('calendar/layout/avatars/avatars', (require, exports, module) => {
 	const AppTheme = require('apptheme');
-	const { Avatar } = require('layout/ui/user/avatar');
+	const { Avatar } = require('ui-system/blocks/avatar');
 
 	class Avatars extends LayoutComponent
 	{
@@ -38,12 +38,12 @@ jn.define('calendar/layout/avatars/avatars', (require, exports, module) => {
 						paddingLeft: this.size * this.density,
 					},
 				},
-				...this.avatars.slice(0, this.limit).map((avatar) => this.renderAvatar(avatar)),
+				...this.avatars.slice(0, this.limit).map((avatar, index) => this.renderAvatar(avatar, index)),
 				this.renderMoreAvatars(this.avatars.length - this.limit),
 			);
 		}
 
-		renderAvatar(avatar)
+		renderAvatar(avatar, index)
 		{
 			const borderWidth = 2;
 			const size = this.size;
@@ -51,21 +51,19 @@ jn.define('calendar/layout/avatars/avatars', (require, exports, module) => {
 
 			return Avatar({
 				size,
-				image: this.isAvatar(avatar) ? avatar : null,
-				additionalStyles: {
-					wrapper: {
-						marginLeft: - size * this.density,
-						width: containerSize,
-						alignItems: 'center',
-						justifyContent: 'center',
-						height: containerSize,
-						borderRadius: containerSize,
-						borderColor: AppTheme.colors.bgContentPrimary,
-						borderWidth,
-					},
-					image: {
-						backgroundColor: AppTheme.colors.base5,
-					},
+				testId: `calendar-members-avatar-${index}`,
+				uri: this.isAvatar(avatar) ? avatar : null,
+				// only an image uri is known here, so there is nothing for the redux provider to resolve
+				withRedux: false,
+				style: {
+					marginLeft: -size * this.density,
+					width: containerSize,
+					alignItems: 'center',
+					justifyContent: 'center',
+					height: containerSize,
+					borderRadius: containerSize,
+					borderColor: AppTheme.colors.bgContentPrimary,
+					borderWidth,
 				},
 			});
 		}
@@ -89,7 +87,7 @@ jn.define('calendar/layout/avatars/avatars', (require, exports, module) => {
 				{
 					testId: 'CalendarmobileMembersDots',
 					style: {
-						marginLeft: - this.size / 2,
+						marginLeft: -this.size / 2,
 						width: containerSize,
 						height: containerSize,
 						backgroundColor: AppTheme.colors.base7,

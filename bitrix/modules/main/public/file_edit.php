@@ -381,37 +381,7 @@ if(!$bVarsFromForm)
 	// ###########  L  P  A  ############
 	if ($limit_php_access)
 	{
-		$arPHP = PHPParser::ParseFile($filesrc);
-		$l = count($arPHP);
-		if ($l > 0)
-		{
-			$new_filesrc = '';
-			$end = 0;
-			$php_count = 0;
-			for ($n = 0; $n<$l; $n++)
-			{
-				$start = $arPHP[$n][0];
-				$new_filesrc .= mb_substr($filesrc, $end, $start - $end);
-				$end = $arPHP[$n][1];
-
-				//Trim php tags
-				$src = $arPHP[$n][2];
-				if (str_starts_with($src, "<?php"))
-					$src = substr($src, 5);
-				else
-					$src = substr($src, 2);
-				$src = substr($src, 0, -2);
-
-				//If it's Component 2, keep the php code. If it's component 1 or ordinary PHP - than replace code by #PHPXXXX# (XXXX - count of PHP scripts)
-				$comp2_begin = '$APPLICATION->INCLUDECOMPONENT(';
-				if (mb_strtoupper(mb_substr($src, 0, mb_strlen($comp2_begin))) == $comp2_begin)
-					$new_filesrc .= $arPHP[$n][2];
-				else
-					$new_filesrc .= '#PHP'.str_pad(++$php_count, 4, "0", STR_PAD_LEFT).'#';
-			}
-			$new_filesrc .= mb_substr($filesrc, $end);
-			$filesrc = $new_filesrc;
-		}
+		$filesrc = LPA::PrepareContent($filesrc);
 	}
 
 	$bEditProps = (mb_strpos($res["PROLOG"], "prolog_before") > 0 || mb_strpos($res["PROLOG"], "header.php") > 0);

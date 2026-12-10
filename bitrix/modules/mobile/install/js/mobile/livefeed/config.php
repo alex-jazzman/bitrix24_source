@@ -90,12 +90,12 @@ return [
 //	'css' => '/bitrix/js/mobile/livefeed/mobile.livefeed.css',
 	'lang_additional' => $langAdditional,
 	'rel' => [
-		'ui.analytics',
 		'main.core',
 		'main.core.events',
-		'mobile.utils',
 		'mobile.ajax',
 		'mobile.imageviewer',
+		'mobile.utils',
+		'ui.analytics',
 	],
 	'skip_core' => false,
 ];

@@ -16,6 +16,8 @@ use Bitrix\Main\UI\Extension;
 use Bitrix\UI\Toolbar\Facade\Toolbar;
 
 $isInitialShell = isset($arResult['operation']) && !isset($arResult['id']);
+// no access or no such document: the slider shows only the error, with nothing to preview, print or download
+$hasDocument = $isInitialShell || isset($arResult['id']);
 $extensions = [
 	'ui.buttons',
 	'ui.buttons.icons',
@@ -93,7 +95,10 @@ if (\Bitrix\Main\Loader::includeModule('bitrix24'))
 if (\Bitrix\Main\Loader::includeModule('ui'))
 {
 	Toolbar::deleteFavoriteStar();
+}
 
+if ($hasDocument && \Bitrix\Main\Loader::includeModule('ui'))
+{
 	$printButton = new \Bitrix\UI\Buttons\Button([
 		'color' => \Bitrix\UI\Buttons\Color::LIGHT_BORDER,
 		'icon' => \Bitrix\UI\Buttons\Icon::PRINT,
@@ -273,7 +278,7 @@ endif;?>>
 				</div>
 			</div>
 			<div class="crm__document-view--upload crm__document-view--upload-img" id="crm__document-view--node"<?php
-			if (!$arResult['isTransformationError'] && empty($arResult['pdfUrl'])):
+			if ($hasDocument && !$arResult['isTransformationError'] && empty($arResult['pdfUrl'])):
 				?> style="display: block;"<?php
 			endif;?>>
 				<div class="crm__document-view--upload-message">

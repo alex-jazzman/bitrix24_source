@@ -34,6 +34,7 @@ $MESS['INTRANET_MAIN_TOOL_PICKER_SOCIAL_DESCRIPTION'] = 'Когда нужно �
 $MESS['INTRANET_MAIN_TOOL_PICKER_SOCIAL_LABEL'] = 'Совместная работа';
 $MESS['INTRANET_MAIN_TOOL_PICKER_SOCIAL_TITLE'] = 'Рабочий день [line]начинается с [accent]Мессенджера[/accent][/line]';
 $MESS['INTRANET_MAIN_TOOL_PICKER_SYNC_DESCRIPTION'] = 'Когда нужно регулярно созваниваться с коллегами и клиентами, получать резюме встреч от BitrixGPT';
+$MESS['INTRANET_MAIN_TOOL_PICKER_SYNC_DESCRIPTION_MSGVER_1'] = 'Когда нужно регулярно созваниваться с коллегами и клиентами, получать резюме встреч от #COPILOT_NAME#';
 $MESS['INTRANET_MAIN_TOOL_PICKER_SYNC_LABEL'] = 'Синк';
 $MESS['INTRANET_MAIN_TOOL_PICKER_SYNC_TITLE'] = 'Рабочий день [line]начинается с [accent]Синка[/accent][/line]';
 $MESS['INTRANET_MAIN_TOOL_PICKER_TASKS_DESCRIPTION'] = 'Когда важно планировать и контролировать работу, распределять задачи и следить за сроками вместе с командой';

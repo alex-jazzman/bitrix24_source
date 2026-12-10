@@ -13,9 +13,11 @@ export const SubTasks = {
 		RelationTasks,
 	},
 	inject: {
+		analytics: {},
+		cardType: {},
+		embedded: { default: false },
 		taskId: {},
 		isTemplate: {},
-		analytics: {},
 	},
 	setup(): Object
 	{
@@ -41,7 +43,11 @@ export const SubTasks = {
 			subTasksDialog.show({
 				targetNode,
 				taskId: this.taskId,
-				analytics: this.analytics,
+				analyticsContext: {
+					params: this.analytics,
+					cardType: this.cardType,
+					embedded: this.embedded,
+				},
 				onClose: () => {
 					Dom.attr(targetNode, 'aria-expanded', 'false');
 					restoreOpenerFocus(targetNode);

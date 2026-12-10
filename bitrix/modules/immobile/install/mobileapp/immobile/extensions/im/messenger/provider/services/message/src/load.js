@@ -9,8 +9,8 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { Feature } = require('im/messenger/lib/feature');
 	const { UserManager } = require('im/messenger/lib/user-manager');
-	const { RestManager } = require('im/messenger/lib/rest-manager');
 	const { runAction, runAbortableAction, ABORT_ERROR } = require('im/messenger/lib/rest');
+	const { RestManager } = require('im/messenger/lib/rest-manager');
 	const { MessageContextCreator } = require('im/messenger/provider/services/lib/message-context-creator');
 	const { getLogger } = require('im/messenger/lib/logger');
 	const { DialogHelper, DateHelper } = require('im/messenger/lib/helper');
@@ -206,7 +206,8 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 		 */
 		async #loadHistoryMessagesFromDb(lastHistoryMessageId)
 		{
-			if (!this.#shouldLoadFromDb())
+			const dialogHelper = DialogHelper.createByChatId(this.chatId);
+			if (!this.#shouldLoadFromDb(dialogHelper))
 			{
 				logger.warn(`${this.className}: should not load history messages from the database by current chat`);
 
@@ -222,7 +223,7 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 			logger.log(`${this.className}: loadHistoryMessagesFromDb`, options);
 
 			const result = await this.messageRepository.getTopPage(options);
-			const resultWithValidPlan = this.checkPlanLimits(result);
+			const resultWithValidPlan = this.checkPlanLimits(result, false, dialogHelper);
 			await this.updateModelsByDbResult(resultWithValidPlan);
 
 			const resultTemp = await this.tempMessageRepository.getList();
@@ -308,7 +309,8 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 		 */
 		async #loadUnreadMessagesFromDb(lastUnreadMessageId)
 		{
-			if (!this.#shouldLoadFromDb())
+			const dialogHelper = DialogHelper.createByChatId(this.chatId);
+			if (!this.#shouldLoadFromDb(dialogHelper))
 			{
 				logger.warn(`${this.className}: should not load unread messages from the database by current chat`);
 
@@ -322,7 +324,7 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 			};
 			logger.log(`${this.className}: loadUnreadMessagesFromDb`, options);
 			const result = await this.messageRepository.getBottomPage(options);
-			const resultWithValidPlan = this.checkPlanLimits(result);
+			const resultWithValidPlan = this.checkPlanLimits(result, false, dialogHelper);
 			await this.updateModelsByDbResult(resultWithValidPlan);
 
 			return Type.isArrayFilled(result.messageList);
@@ -449,46 +451,100 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 			;
 		}
 
+		/**
+		 * Load context and mark the message read in one request. The read mark may fail without
+		 * discarding a successful context response.
+		 *
+		 * @param {number} messageId
+		 * @return {Promise<object>}
+		 */
 		async loadContextAndRead(messageId)
 		{
 			logger.log('MessageService: loadContext for: ', messageId);
+
+			const contextParams = { id: messageId, range: LoadService.getMessageRequestLimit() };
+			const readParams = { chatId: this.chatId, ids: [messageId] };
+			const contextKey = `${RestMethod.imV2ChatMessageGetContext}|${JSON.stringify(contextParams)}`;
+			const readKey = `${RestMethod.imV2ChatMessageRead}|${JSON.stringify(readParams)}`;
+			const manager = new RestManager();
+			manager.on(RestMethod.imV2ChatMessageGetContext, contextParams);
+			manager.on(RestMethod.imV2ChatMessageRead, readParams);
 			this.isHistoryLoading = true;
 			this.isUnreadLoading = true;
 
-			const restManager = new RestManager();
-			restManager
-				.once(RestMethod.imV2ChatMessageGetContext, {
-					id: messageId,
-					range: LoadService.getMessageRequestLimit(),
-				})
-				.once(RestMethod.imV2ChatMessageRead, {
-					chatId: this.chatId,
-					ids: [messageId],
-				})
-			;
-
+			let results = null;
 			try
 			{
-				const response = await restManager.callBatch({
-					shouldExtractResponseByMethod: true,
-				});
-
-				logger.log(`${this.className}: loadContext result `, response);
-				this.isHistoryLoading = false;
-				this.isUnreadLoading = false;
-
-				return response[RestMethod.imV2ChatMessageGetContext];
+				results = await manager.callBatch();
 			}
 			catch (error)
 			{
-				logger.log(`${this.className}: loadContext error `, error);
+				// RestManager rejects the entire result map when either subrequest fails.
+				results = error;
+			}
+			finally
+			{
 				this.isHistoryLoading = false;
 				this.isUnreadLoading = false;
-
-				const errorKey = Object.keys(error).filter((key) => key.startsWith(RestMethod.imV2ChatMessageGetContext));
-
-				return error[errorKey] || error;
 			}
+
+			const readError = results?.[readKey]?.error?.();
+			if (readError)
+			{
+				logger.error(`${this.className}: loadContext read error `, readError);
+			}
+
+			const contextResult = results?.[contextKey];
+			if (!Type.isFunction(contextResult?.error))
+			{
+				logger.error(`${this.className}: loadContext batch error `, results);
+				const reason = Type.isStringFilled(results?.message)
+					|| Type.isStringFilled(results?.error)
+					|| Type.isStringFilled(results?.answer?.error)
+					? results
+					: new Error('Context result is missing from batch');
+
+				return LoadService.#toContextRefusal(reason);
+			}
+
+			const contextError = contextResult.error();
+			if (contextError)
+			{
+				logger.error(`${this.className}: loadContext error `, contextError);
+				const answer = contextResult.answer;
+				if (Type.isObject(answer) && Type.isStringFilled(answer.error))
+				{
+					return { answer };
+				}
+
+				const error = contextError.ex ?? contextError;
+				const reason = error.error ?? error.message ?? 'CONTEXT_LOAD_FAILED';
+
+				return { answer: { error: reason, error_description: error.error_description ?? reason } };
+			}
+
+			logger.log(`${this.className}: loadContext result `, contextResult);
+
+			return contextResult.data();
+		}
+
+		/**
+		 * The caller tells a refusal from a context by `answer.error`, the way the result of the
+		 * batch carried it. A refusal that never reached the method has no answer of its own.
+		 *
+		 * @param {object} error
+		 * @return {object}
+		 */
+		static #toContextRefusal(error)
+		{
+			if (Type.isObject(error?.answer))
+			{
+				return error;
+			}
+
+			const reason = Type.isStringFilled(error?.error) ? error.error : (error?.message ?? 'CONTEXT_LOAD_FAILED');
+
+			return { answer: { error: reason, error_description: reason } };
 		}
 
 		/**
@@ -504,18 +560,28 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 			const queryParams = {
 				data: { commentChatId },
 			};
-			const result = await runAction(RestMethod.imV2ChatMessageGetContext, queryParams)
-				.catch((error) => {
-					logger.error('MessageService: loadContextByChatId error ', error);
-					this.isHistoryLoading = false;
-					this.isUnreadLoading = false;
-				});
-			logger.log(`${this.className}: loadContextByChatId result `, result);
-			this.isHistoryLoading = false;
-			this.isUnreadLoading = false;
+			let result;
+			try
+			{
+				result = await runAction(RestMethod.imV2ChatMessageGetContext, queryParams);
+			}
+			catch (error)
+			{
+				logger.error('MessageService: loadContextByChatId error ', error);
 
-			const commentInfo = result.commentInfo;
-			const targetCommentInfo = commentInfo.find((item) => {
+				// A swallowed error left the result undefined and the caller crashed on it a few lines
+				// below, losing the reason. The caller gets the rest error itself instead.
+				throw error;
+			}
+			finally
+			{
+				this.isHistoryLoading = false;
+				this.isUnreadLoading = false;
+			}
+
+			logger.log(`${this.className}: loadContextByChatId result `, result);
+
+			const targetCommentInfo = result.commentInfo?.find((item) => {
 				return item.chatId === commentChatId;
 			});
 			const contextMessageId = targetCommentInfo?.messageId;
@@ -536,11 +602,12 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 
 		/**
 		 * @param {number} messageId
+		 * @param {DialogHelper|null} [dialogHelper] the helper of the operation the context is loaded for
 		 * @return {Promise<{result: MessageRepositoryContext, isCompleteContext: boolean}>}
 		 */
-		async loadLocalStorageContext(messageId)
+		async loadLocalStorageContext(messageId, dialogHelper = DialogHelper.createByChatId(this.chatId))
 		{
-			if (!this.#shouldLoadFromDb())
+			if (!this.#shouldLoadFromDb(dialogHelper))
 			{
 				return {
 					isCompleteContext: false,
@@ -553,7 +620,7 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 				messageId,
 				LoadService.getMessageRequestLimit(),
 			);
-			this.checkPlanLimits(result, true);
+			this.checkPlanLimits(result, true, dialogHelper);
 			if (result.dialogFields)
 			{
 				await this.updateDialogFields(result.dialogFields);
@@ -592,7 +659,8 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 		 */
 		async loadLocalStorageContextWithPush(messageId)
 		{
-			if (!this.#shouldLoadFromDb())
+			const dialogHelper = DialogHelper.createByChatId(this.chatId);
+			if (!this.#shouldLoadFromDb(dialogHelper))
 			{
 				return {
 					isCompleteContext: false,
@@ -604,7 +672,7 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 				fromMessageId: messageId,
 			});
 
-			let localStorageContext = await this.loadLocalStorageContext(messageId);
+			let localStorageContext = await this.loadLocalStorageContext(messageId, dialogHelper);
 
 			if (!Type.isArrayFilled(pushMessages.messageList))
 			{
@@ -624,7 +692,7 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 				});
 
 				logger.warn(`${this.className}.loadLocalStorageContextWithPush: load context again with min previous id from push message`, minPreviousId);
-				localStorageContext = await this.loadLocalStorageContext(minPreviousId);
+				localStorageContext = await this.loadLocalStorageContext(minPreviousId, dialogHelper);
 			}
 
 			localStorageContext.result = this.#fillContextWithPush(localStorageContext.result, pushMessages);
@@ -953,21 +1021,28 @@ jn.define('im/messenger/provider/services/message/load', (require, exports, modu
 			return this.store.getters['dialoguesModel/getByChatId'](this.chatId);
 		}
 
-		#shouldLoadFromDb()
+		/**
+		 * @param {DialogHelper|null} dialogHelper
+		 * @return {boolean}
+		 */
+		#shouldLoadFromDb(dialogHelper)
 		{
-			const helper = DialogHelper.createByChatId(this.chatId);
-
-			return Boolean(helper?.isLocalStorageSupported);
+			return Boolean(dialogHelper?.isLocalStorageSupported);
 		}
 
 		/**
 		 * @param {MessageRepositoryPage} requestPageResult
 		 * @param {boolean} [isContextLoad=false]
+		 * @param {DialogHelper|null} [dialogHelper] the helper of the operation the page is loaded for
 		 * @return {MessageRepositoryPage|*}
 		 */
-		checkPlanLimits(requestPageResult, isContextLoad = false)
+		checkPlanLimits(
+			requestPageResult,
+			isContextLoad = false,
+			dialogHelper = DialogHelper.createByChatId(this.chatId),
+		)
 		{
-			if (DialogHelper.createByChatId(this.chatId)?.isChannelOrComment)
+			if (dialogHelper?.isExemptFromHistoryLimit)
 			{
 				return true;
 			}

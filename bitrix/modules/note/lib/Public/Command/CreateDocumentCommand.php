@@ -6,6 +6,7 @@ namespace Bitrix\Note\Public\Command;
 
 use Bitrix\Main\Command\AbstractCommand;
 use Bitrix\Main\Result;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 use Bitrix\Note\Public\Event\OnDocumentLifecycleEvent;
 use Bitrix\Note\Internal\Configuration;
 use Bitrix\Note\Internal\Exceptions\MainDocumentOperationException;
@@ -34,6 +35,7 @@ class CreateDocumentCommand extends AbstractCommand
 	private readonly bool $notifyInitiator;
 	private readonly DomainEventPublisher $eventPublisher;
 	private readonly string $analyticsType;
+	private readonly bool $titleDefault;
 	private bool $succeeded = false;
 
 	public function __construct(
@@ -51,9 +53,12 @@ class CreateDocumentCommand extends AbstractCommand
 		?DomainEventPublisher $eventPublisher = null,
 		?EventLogService $eventLogService = null,
 		string $analyticsType = AnalyticsDictionary::TYPE_BK,
+		// The title is the server default given to an untitled article from the UI.
+		bool $titleDefault = false,
 	)
 	{
 		$this->analyticsType = $analyticsType;
+		$this->titleDefault = $titleDefault;
 		$this->collectionId = $collectionId;
 		$this->parentId = $parentId;
 		$this->title = $title;
@@ -70,9 +75,11 @@ class CreateDocumentCommand extends AbstractCommand
 
 	protected function execute(): Result
 	{
-		// The main document lives outside the tree (PARENT_ID is always NULL) and can never
-		// be a parent: nesting anything under it would break the "About the knowledge base" tab.
-		if ($this->parentId !== null && $this->repository->isMainDocument($this->parentId))
+		TemplatesCollection::assertNotTemplates($this->collectionId);
+
+		// The main document and a template live outside the tree (PARENT_ID is always NULL) and can
+		// never be a parent: anything nested under them would be hidden with them.
+		if ($this->parentId !== null && $this->repository->isServiceDocument($this->parentId))
 		{
 			throw new MainDocumentOperationException();
 		}
@@ -88,6 +95,7 @@ class CreateDocumentCommand extends AbstractCommand
 			$this->markdown,
 			$this->userId,
 			$this->contentFormat,
+			$this->titleDefault,
 		);
 
 		if ($document !== null && Configuration::isActivityEnabled())
@@ -109,11 +117,12 @@ class CreateDocumentCommand extends AbstractCommand
 
 		if ($document !== null)
 		{
-			$this->emitDocumentCreate($document);
+			$this->pushService->notifyDocumentCreated($document, $this->notifyInitiator ? null : $this->userId);
 			$this->eventPublisher->emitLifecycle(
 				OnDocumentLifecycleEvent::CREATED,
 				(int)$document->getCollectionId(),
 				[(int)$document->getId()],
+				initiatorId: $this->userId,
 			);
 		}
 
@@ -129,57 +138,5 @@ class CreateDocumentCommand extends AbstractCommand
 	{
 		// Plain (non-import) create carries no p1; importType is sent only on the import path.
 		AnalyticsService::documentCreated($this->succeeded, null, $this->analyticsType);
-	}
-
-	private function emitDocumentCreate(\Bitrix\Note\Internal\Model\Document $document): void
-	{
-		$documentId = (int)$document->getId();
-		$collectionId = (int)$document->getCollectionId();
-		$parentId = $document->getParentId() !== null ? (int)$document->getParentId() : null;
-		$title = (string)$document->getTitle();
-		$position = (int)$document->getPosition();
-		$initiatorUserId = $this->notifyInitiator ? null : $this->userId;
-		$pushService = $this->pushService;
-
-		// A document created under a granted subtree is already materialised into the ACL by
-		// DocumentService::create, so its own id resolves the audience — and only that audience:
-		// resolving through the parent would notify users whose grant does not reach this child.
-		$pushService->notifyDocumentGrantees(
-			$collectionId,
-			[$documentId],
-			$initiatorUserId,
-			'documentCreate',
-			[
-				'documentId' => $documentId,
-				'parentId' => $parentId,
-				'title' => $title,
-				'position' => $position,
-				'hasChildren' => false,
-			],
-		);
-
-		$pushService->dispatchAfterCommit(static function () use (
-			$pushService,
-			$documentId,
-			$collectionId,
-			$parentId,
-			$title,
-			$position,
-			$initiatorUserId,
-		): void {
-			$pushService->sendToCollection(
-				$collectionId,
-				'documentCreate',
-				[
-					'documentId' => $documentId,
-					'collectionId' => $collectionId,
-					'parentId' => $parentId,
-					'title' => $title,
-					'position' => $position,
-					'hasChildren' => false,
-				],
-				$initiatorUserId,
-			);
-		});
 	}
 }

@@ -30,6 +30,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					remove: true,
 					toggle: true
 				},
+				link: null,
 				panelIsShown: false,
 				myFilterActive: false,
 				collapsed: false,

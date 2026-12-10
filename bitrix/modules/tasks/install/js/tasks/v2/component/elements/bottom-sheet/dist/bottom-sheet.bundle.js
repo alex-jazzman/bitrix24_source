@@ -6,6 +6,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 (function (exports, main_core, ui_vue3, ui_vue3_components_popup) {
 	'use strict';
 
+	const showAnimationClassName = '--show';
 	const BottomSheet = ui_vue3.defineComponent({
 		components: {
 			Popup: ui_vue3_components_popup.Popup
@@ -45,7 +46,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				default: ''
 			}
 		},
-		emits: ['close'],
+		emits: ['close', 'opened'],
 		computed: {
 			popupOptions() {
 				const baseClass = 'b24-bottom-sheet';
@@ -60,7 +61,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					borderRadius: '18px 18px 0 0',
 					padding: this.popupPadding,
 					animation: {
-						showClassName: '--show',
+						showClassName: showAnimationClassName,
 						closeClassName: '--close',
 						closeAnimationType: 'animation'
 					},
@@ -83,16 +84,37 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		created() {
 			this.unfreezeDebounced = main_core.Runtime.debounce(this.unfreeze, 500, this);
+			this.openingPopup = null;
 		},
 		mounted() {
+			this.notifyWhenOpened();
 			main_core.Event.EventEmitter.subscribe('BX.UI.Viewer.Controller:onBeforeShow', this.freeze);
 			main_core.Event.EventEmitter.subscribe('BX.UI.Viewer.Controller:onClose', this.unfreezeDebounced);
 		},
 		beforeUnmount() {
+			this.openingPopup?.unsubscribe('onAfterShow', this.handlePopupOpened);
 			main_core.Event.EventEmitter.unsubscribe('BX.UI.Viewer.Controller:onBeforeShow', this.freeze);
 			main_core.Event.EventEmitter.unsubscribe('BX.UI.Viewer.Controller:onClose', this.unfreezeDebounced);
 		},
 		methods: {
+			// ui.vue3.components.popup shows the popup in its own beforeMount, before this ref exists:
+			// a sheet opening without animation is already open here and its onAfterShow is long gone.
+			notifyWhenOpened() {
+				const popup = this.$refs.popup?.getPopupInstance();
+				if (!popup) {
+					return;
+				}
+				if (popup.isShown() && !main_core.Dom.hasClass(popup.getPopupContainer(), showAnimationClassName)) {
+					this.handlePopupOpened();
+					return;
+				}
+				this.openingPopup = popup;
+				popup.subscribeOnce('onAfterShow', this.handlePopupOpened);
+			},
+			handlePopupOpened() {
+				this.openingPopup = null;
+				this.$emit('opened');
+			},
 			freeze() {
 				this.$refs.popup?.freeze();
 			},

@@ -1,9 +1,13 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Bizprocdesigner = this.BX.Bizprocdesigner || {};
-(function (exports, main_core, ui_a11y, ui_system_alert, ui_system_alert_vue, ui_system_dialog, ui_system_input_vue, ui_system_skeleton_vue, ui_vue3, ui_vue3_components_button, bizprocdesigner_editor_chart, ui_buttons, ui_iconSet_api_vue, ui_system_checkbox) {
+(function (exports, main_core, ui_a11y, ui_system_alert, ui_system_alert_vue, ui_system_dialog, ui_system_input_vue, ui_system_skeleton_vue, ui_vue3, ui_vue3_components_button, bizprocdesigner_lib_search, bizprocdesigner_editor_chart, ui_buttons, ui_iconSet_api_vue, ui_system_checkbox) {
 	'use strict';
 
+	const TYPE_LABEL_FALLBACKS = {
+		rag_knowledge_base: '\u0411\u0430\u0437\u0430 \u0437\u043d\u0430\u043d\u0438\u0439 RAG',
+		project: '\u041f\u0440\u043e\u0435\u043a\u0442'
+	};
 	function purposeLabel(purpose) {
 		return main_core.Loc.getMessage(`BIZPROCDESIGNER_EDITOR_PROCESS_DATA_PURPOSE_${purpose.toUpperCase()}`) ?? '';
 	}
@@ -14,7 +18,10 @@ this.BX.Bizprocdesigner = this.BX.Bizprocdesigner || {};
 		if (!main_core.Type.isStringFilled(type)) {
 			return '';
 		}
-		return main_core.Loc.getMessage(`BIZPROCDESIGNER_EDITOR_PROCESS_DATA_FORM_TYPE_${type.toUpperCase()}`) ?? type;
+		const normalizedType = type.toLowerCase();
+		const messageId = `BIZPROCDESIGNER_EDITOR_PROCESS_DATA_FORM_TYPE_${type.toUpperCase()}`;
+		const message = main_core.Loc.getMessage(messageId);
+		return message && message !== messageId ? message : TYPE_LABEL_FALLBACKS[normalizedType] ?? type;
 	}
 
 	const SKELETON_LINES$1 = [0, 1, 2];
@@ -874,7 +881,11 @@ this.BX.Bizprocdesigner = this.BX.Bizprocdesigner || {};
 					{{ group.hint }}
 				</p>
 				<ul v-else class="bizprocdesigner-process-data-list__items">
-					<li v-for="item in group.items" :key="itemId(item)">
+					<li
+						v-for="item in group.items"
+						:key="itemId(item)"
+						data-testid="bizprocdesigner-process-data-list-item"
+					>
 						<button
 							type="button"
 							class="bizprocdesigner-process-data-item"
@@ -1035,7 +1046,7 @@ this.BX.Bizprocdesigner = this.BX.Bizprocdesigner || {};
 		},
 		created() {
 			this.applyQuery = main_core.Runtime.debounce(() => {
-				this.needle = this.query.trim().toLowerCase();
+				this.needle = bizprocdesigner_lib_search.normalizeSearchText(this.query.trim());
 			}, SEARCH_DEBOUNCE_MS, this);
 		},
 		mounted() {
@@ -1101,7 +1112,7 @@ this.BX.Bizprocdesigner = this.BX.Bizprocdesigner || {};
 				}
 				return elements.filter(element => {
 					const name = main_core.Type.isStringFilled(element.property?.Name) ? element.property.Name : '';
-					return element.key.toLowerCase().includes(this.needle) || name.toLowerCase().includes(this.needle);
+					return bizprocdesigner_lib_search.normalizeSearchText(element.key).includes(this.needle) || bizprocdesigner_lib_search.normalizeSearchText(name).includes(this.needle);
 				});
 			},
 			handleSelect(element) {
@@ -1210,5 +1221,5 @@ this.BX.Bizprocdesigner = this.BX.Bizprocdesigner || {};
 
 	exports.ProcessDataWindow = ProcessDataWindow;
 
-})(this.BX.Bizprocdesigner.Editor = this.BX.Bizprocdesigner.Editor || {}, BX, BX.UI.Accessibility, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.UI.System, BX.UI.System.Input.Vue, BX.UI.System.Skeleton.Vue, BX.Vue3, BX.Vue3.Components, BX.Bizprocdesigner.Editor, BX.UI, BX.UI.IconSet, BX.UI.System.Checkbox);
+})(this.BX.Bizprocdesigner.Editor = this.BX.Bizprocdesigner.Editor || {}, BX, BX.UI.Accessibility, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.UI.System, BX.UI.System.Input.Vue, BX.UI.System.Skeleton.Vue, BX.Vue3, BX.Vue3.Components, BX.Bizprocdesigner.Lib, BX.Bizprocdesigner.Editor, BX.UI, BX.UI.IconSet, BX.UI.System.Checkbox);
 //# sourceMappingURL=process-data.bundle.js.map

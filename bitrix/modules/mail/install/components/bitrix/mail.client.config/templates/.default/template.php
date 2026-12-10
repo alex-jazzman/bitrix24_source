@@ -18,6 +18,11 @@ if ($arParams['IS_CONNECTION_REQUEST_BUTTON'] ?? false)
 	$extensions[] = 'mail.client.dialog.mailbox-connection-request';
 }
 
+if (!empty($arResult['MAILBOX_GRID_COUNTER_WATCH_TAG']))
+{
+	$extensions[] = 'pull.client';
+}
+
 \Bitrix\Main\UI\Extension::load($extensions);
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
@@ -156,6 +161,7 @@ $hasUserMailbox = empty(MailboxTable::getUserMailboxes($USER->getId(), onlyIds: 
 
 	let mailboxGridButtonCounterRequest = null;
 	let isMailboxGridButtonCounterRefreshQueued = false;
+	let mailboxGridButtonCounterRefreshTimer = null;
 
 	function getMailboxGridButtonNode()
 	{
@@ -222,6 +228,19 @@ $hasUserMailbox = empty(MailboxTable::getUserMailboxes($USER->getId(), onlyIds: 
 		});
 	}
 
+	function scheduleMailboxGridButtonCounterRefresh()
+	{
+		if (mailboxGridButtonCounterRefreshTimer !== null)
+		{
+			return;
+		}
+
+		mailboxGridButtonCounterRefreshTimer = setTimeout(function() {
+			mailboxGridButtonCounterRefreshTimer = null;
+			refreshMailboxGridButtonCounter();
+		}, 2000 + Math.floor(Math.random() * 3001));
+	}
+
 	BX.addCustomEvent('onPullEvent-mail', function(command) {
 		if (
 			command !== 'mailbox_grid_button_counter_refresh'
@@ -231,8 +250,12 @@ $hasUserMailbox = empty(MailboxTable::getUserMailboxes($USER->getId(), onlyIds: 
 			return;
 		}
 
-		refreshMailboxGridButtonCounter();
+		scheduleMailboxGridButtonCounterRefresh();
 	});
+
+	<?php if (!empty($arResult['MAILBOX_GRID_COUNTER_WATCH_TAG'])): ?>
+	BX.PULL?.extendWatch('<?= \CUtil::JSEscape($arResult['MAILBOX_GRID_COUNTER_WATCH_TAG']) ?>');
+	<?php endif; ?>
 
 	BX.ready(function()
 	{

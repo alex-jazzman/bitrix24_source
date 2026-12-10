@@ -59,6 +59,13 @@ class im extends \CModule
 		$eventManager->registerEventHandlerCompatible("main", "OnProlog", "main", "", "", 3, "/modules/im/ajax_hit.php");
 		$eventManager->registerEventHandlerCompatible('rest', 'onRestCheckAuth', 'im', '\Bitrix\Im\V2\Guest\Auth\GuestRestAuth', 'onRestCheckAuth', 50);
 		$eventManager->registerEventHandlerCompatible('main', 'OnApplicationsBuildList', 'main', '\Bitrix\Im\V2\Guest\Auth\GuestApplication', 'onApplicationsBuildList', 100, 'modules/im/lib/V2/Guest/Auth/GuestApplication.php'); // module 'main' + explicit path: handler must be loadable before im module is included
+		$eventManager->registerEventHandler(
+			'disk',
+			'onAfterRenameObject',
+			'im',
+			'\Bitrix\Im\V2\Link\File\DiskObjectRenameHandler',
+			'onAfterRenameObject',
+		);
 
 		$solution = \Bitrix\Main\Config\Option::get("main", "wizard_solution", false);
 		if ($solution == 'community')
@@ -337,6 +344,13 @@ class im extends \CModule
 		$eventManager->unRegisterEventHandler("main", "OnProlog", "main", "", "", "/modules/im/ajax_hit.php");
 		$eventManager->unRegisterEventHandler('rest', 'onRestCheckAuth', 'im', '\Bitrix\Im\V2\Guest\Auth\GuestRestAuth', 'onRestCheckAuth');
 		$eventManager->unRegisterEventHandler('main', 'OnApplicationsBuildList', 'main', '\Bitrix\Im\V2\Guest\Auth\GuestApplication', 'onApplicationsBuildList', 'modules/im/lib/V2/Guest/Auth/GuestApplication.php');
+		$eventManager->unRegisterEventHandler(
+			'disk',
+			'onAfterRenameObject',
+			'im',
+			'\Bitrix\Im\V2\Link\File\DiskObjectRenameHandler',
+			'onAfterRenameObject',
+		);
 		$this->UnInstallUserFields($arParams);
 
 		\Bitrix\Main\ModuleManager::unRegisterModule("im");

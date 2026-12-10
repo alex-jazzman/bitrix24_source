@@ -20,6 +20,14 @@ export const BaseRecentList = {
 			type: Array,
 			required: true,
 		},
+		// Pins of the scope this list shows: a folder list passes the set of its folder, a list
+		// without a folder the set collected from its own items. Required on purpose - with an
+		// optional one a folder list that forgot it would show pins of another scope.
+		pinnedIds: {
+			/** @type Set<string> */
+			type: Set,
+			required: true,
+		},
 		withPinnedItems: {
 			type: Boolean,
 			default: true,
@@ -40,6 +48,13 @@ export const BaseRecentList = {
 			type: Object,
 			default: null,
 		},
+		// Folder of the host, relayed as is into the menu context of the keyboard path - the mouse
+		// path builds its own context in the host. Nothing here reads it: the component neither
+		// resolves the folder nor asks the store about it.
+		folderId: {
+			type: Number,
+			default: null,
+		},
 	},
 	emits: ['listScroll', 'loadNextPage', 'selectChat', 'itemRightClick', 'closeMenu'],
 	computed: {
@@ -49,7 +64,7 @@ export const BaseRecentList = {
 		},
 		pinnedItems(): ImModelRecentItem[]
 		{
-			return this.preparedItems.filter((item) => item.pinned === true);
+			return this.preparedItems.filter((item: ImModelRecentItem) => this.pinnedIds.has(item.dialogId));
 		},
 		generalItems(): ImModelRecentItem[]
 		{
@@ -58,7 +73,7 @@ export const BaseRecentList = {
 				return this.preparedItems;
 			}
 
-			return this.preparedItems.filter((item) => item.pinned === false);
+			return this.preparedItems.filter((item: ImModelRecentItem) => !this.pinnedIds.has(item.dialogId));
 		},
 		isEmptyCollection(): boolean
 		{
@@ -116,7 +131,7 @@ export const BaseRecentList = {
 				// Open the menu anchored to the focused row (keyboard path); the manager returns
 				// focus to the row on close.
 				this.contextMenuManager?.openMenuFromKeyboard(
-					{ dialogId: item.dialogId, recentItem: item },
+					{ dialogId: item.dialogId, recentItem: item, folderId: this.folderId },
 					row,
 				);
 
@@ -142,22 +157,40 @@ export const BaseRecentList = {
 				<KeyboardNavigation v-if="!showMainLoader" ref="keyboardNavigation" @scroll="onScroll" @keydown="onRowKeydown">
 					<slot name="before-list"></slot>
 					<slot v-if="isEmptyCollection" name="empty-state" />
-					<FixedItemContainer v-if="showPinnedItems" class="bx-im-list-base__pinned_container">
+					<FixedItemContainer
+						v-if="showPinnedItems"
+						class="bx-im-list-base__pinned_container"
+						data-testid="im-recent-pinned-items"
+					>
 						<template v-for="item in pinnedItems" :key="item.dialogId">
-							<slot name="item" :item="item" :onClick="onClick" :onRightClick="onRightClick">
+							<slot
+								name="item"
+								:item="item"
+								:isPinned="true"
+								:onClick="onClick"
+								:onRightClick="onRightClick"
+							>
 								<BaseRecentItem
 									:item="item"
+									isPinned
 									@click="onClick(item)"
 									@click.right="onRightClick(item, $event)"
 								/>
 							</slot>
 						</template>
 					</FixedItemContainer>
-					<div class="bx-im-list-base__general_container">
+					<div class="bx-im-list-base__general_container" data-testid="im-recent-general-items">
 						<template v-for="item in generalItems" :key="item.dialogId">
-							<slot name="item" :item="item" :onClick="onClick" :onRightClick="onRightClick">
+							<slot
+								name="item"
+								:item="item"
+								:isPinned="false"
+								:onClick="onClick"
+								:onRightClick="onRightClick"
+							>
 								<BaseRecentItem
 									:item="item"
+									:isPinned="false"
 									@click="onClick(item)"
 									@click.right="onRightClick(item, $event)"
 								/>

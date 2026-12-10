@@ -526,10 +526,12 @@ BX.Disk.MeasureClass = (function ()
 							{
 								if(response.DROP_UNNECESSARY_VERSION_COUNT > 0)
 								{
-									totalUnnecessary.innerText =
-										BX.message('DISK_VOLUME_VERSION_FILES').replace('#FILE_SIZE#', response.DROP_UNNECESSARY_VERSION_FORMAT);
+									BX.Disk.helperHint.rewriteHintAnchor(totalUnnecessary, function () {
+										totalUnnecessary.innerText =
+											BX.message('DISK_VOLUME_VERSION_FILES')
+												.replace('#FILE_SIZE#', response.DROP_UNNECESSARY_VERSION_FORMAT);
+									});
 									BX.show(totalUnnecessary, 'inline-block');
-									BX.Disk.helperHint.initHints(totalUnnecessary, true);
 								}
 								else
 								{
@@ -804,6 +806,7 @@ BX.Disk.MeasureClass = (function ()
 			var progressBarLine = BX.findChildByClassName(this.progressBar, 'disk-volume-loader-progress-bar-line-active', true);
 			if(percent > 100) percent = 100;
 			if(percent < 0) percent = 0;
+			this.progressBar.setAttribute('aria-valuenow', String(percent));
 			progressBarNumber.innerHTML = percent + "%";
 			progressBarLine.style.width = percent + '%';
 
@@ -1046,6 +1049,7 @@ BX.Disk.MeasureClass = (function ()
 			if (row)
 			{
 				row.getNode().style.opacity = 0.5;
+				row.getNode().setAttribute('aria-busy', 'true');
 			}
 		}
 	};
@@ -1058,6 +1062,7 @@ BX.Disk.MeasureClass = (function ()
 			if (row)
 			{
 				row.getNode().style.opacity = 1;
+				row.getNode().removeAttribute('aria-busy');
 			}
 		}
 	};
@@ -1134,14 +1139,14 @@ BX.Disk.MeasureClass = (function ()
 			if (!!stepperBlock)
 			{
 				BX.append(
-					BX.create('span', {
+					BX.create('button', {
+						props: {
+							className: 'disk-volume-header-link'
+						},
 						attrs: {
 							'id': 'bx-disk-volume-cancel-workers',
-							'className': 'disk-volume-header-link',
+							'type': 'button',
 							'title': BX.message('DISK_VOLUME_CANCEL_WORKERS')
-						},
-						events: {
-							"click": BX.proxy(this.showHintBalloon, this)
 						},
 						text: BX.message('DISK_VOLUME_CANCEL_BUTTON')
 					}),
@@ -1168,6 +1173,7 @@ BX.Disk.MeasureClass = (function ()
 	{
 		if (this.stepperAlert && this.suppressStepperAlert !== true)
 		{
+			this.stepperAlert.setAttribute('role', 'alert');
 			BX.show(this.stepperAlert);
 		}
 	};
@@ -1198,7 +1204,7 @@ BX.Disk.MeasureClass = (function ()
 	{
 		if (BX.Disk.helperHint)
 		{
-			var stepperHint = BX.findChildByClassName(this.stepper, BX.Disk.helperHint.classNameMarker);
+			var stepperHint = BX.findChildByClassName(this.stepper, 'disk-volume-stepper-hint');
 			if(stepperHint === null)
 			{
 				var stepperInner = BX.findChildByClassName(this.stepper, 'main-stepper-steps');
@@ -1225,6 +1231,11 @@ BX.Disk.MeasureClass = (function ()
 			measureLink.disabled = true;
 
 			this.progressBarShow(0);
+			var processTitle = BX('bx-disk-volume-process-title');
+			if (processTitle)
+			{
+				processTitle.focus();
+			}
 			this.runQueue(1);
 		}
 		else
@@ -1353,24 +1364,115 @@ BX.Disk.HintClass = (function ()
 		}
 	};
 
-	HintClass.prototype.appendHint = function (node, text)
+	HintClass.prototype.createMarker = function (id, text, isStepperHint, describedHost)
 	{
-		var id = hintTags.push(text);
-		hintText[id] = text;
-
-		BX.append(
-			BX.create('span', {
+		var className = isStepperHint ? 'ui-hint disk-volume-stepper-hint' : this.classNameMarker;
+		var marker;
+		if (describedHost)
+		{
+			marker = BX.create('span', {
+				props: {
+					className: className
+				},
 				attrs: {
-					"className": this.classNameMarker,
-					"data-id": id
+					"data-id": id,
+					"aria-hidden": 'true'
 				},
 				events: {
 					"click": BX.proxy(this.showHintBalloon, this)
 				},
-				text: '?'
-			}),
-			node
-		);
+				text: isStepperHint ? '' : '?'
+			});
+		}
+		else
+		{
+			marker = BX.create('button', {
+				props: {
+					className: className
+				},
+				attrs: {
+					"type": 'button',
+					"data-id": id,
+					"aria-label": text,
+					"aria-expanded": 'false'
+				},
+				events: {
+					"click": BX.proxy(this.showHintBalloon, this)
+				},
+				text: isStepperHint ? '' : '?'
+			});
+		}
+		if (isStepperHint)
+		{
+			var icon = new BX.UI.IconSet.Icon({ icon: BX.UI.IconSet.Main.HELP }).render();
+			BX.addClass(icon, 'ui-hint-icon');
+			BX.append(icon, marker);
+		}
+
+		return marker;
+	};
+
+	HintClass.prototype.appendHint = function (node, text)
+	{
+		var id = hintTags.push(text);
+		hintText[id] = text;
+		var isStepperHint = BX.hasClass(node, 'main-stepper-steps')
+			&& BX.data(node, 'hint') === 'stepper_steps';
+		var describedHost = node.closest('[role="checkbox"]');
+
+		BX.append(this.createMarker(id, text, isStepperHint, describedHost), node);
+
+		if (describedHost)
+		{
+			this.describeHost(node, text, describedHost, id);
+		}
+	};
+
+	/**
+	 * A marker inside a checkbox card stays hidden: its hint ends the description of the card instead.
+	 */
+	HintClass.prototype.describeHost = function (node, text, host, id)
+	{
+		var textId = host.id ? host.id + '-hint' : 'disk-volume-hint-text-' + id;
+		var textNode = null;
+		var candidates = node.querySelectorAll('span.disk-volume-visually-hidden');
+		for (var i = 0; i < candidates.length; i++)
+		{
+			if (candidates[i].id === textId)
+			{
+				textNode = candidates[i];
+				break;
+			}
+		}
+
+		if (textNode)
+		{
+			textNode.textContent = text;
+		}
+		else
+		{
+			BX.append(
+				BX.create('span', {
+					props: {
+						className: 'disk-volume-visually-hidden'
+					},
+					attrs: {
+						"id": textId
+					},
+					text: text
+				}),
+				node
+			);
+		}
+
+		var describedBy = (host.getAttribute('aria-describedby') || '').split(/\s+/).filter(function (item) {
+			return item.length > 0;
+		});
+		if (describedBy.indexOf(textId) < 0)
+		{
+			describedBy.push(textId);
+			host.setAttribute('aria-describedby', describedBy.join(' '));
+		}
 	};
 
 	HintClass.prototype.addHintAfter = function (node, text)
@@ -1378,33 +1480,31 @@ BX.Disk.HintClass = (function ()
 		var id = hintTags.push(text);
 		hintText[id] = text;
 
-		BX.insertAfter(
-			BX.create('span', {
-				attrs: {
-					"className": this.classNameMarker,
-					"data-id": id
-				},
-				events: {
-					"click": BX.proxy(this.showHintBalloon, this)
-				},
-				text: '?'
-			}),
-			node
-		);
+		BX.insertAfter(this.createMarker(id, text, false, null), node);
 	};
 
 	HintClass.prototype.showHintBalloon = function (e)
 	{
 		BX.eventCancelBubble(e);
+
+		var node = BX(e.currentTarget || e.target);
+		var id = BX.data(node, 'id');
+
+		if (hintPopup[id] && typeof(hintPopup[id].isShown) === "function" && hintPopup[id].isShown())
+		{
+			hintPopup[id].close();
+
+			return BX.PreventDefault(e);
+		}
+
 		BX.fireEvent(document.body, 'click');
 
-		var node = BX(e.target);
-		var id = BX.data(node, 'id');
 		var content = hintText[id];
 
 		if (typeof(hintPopup[id]) !== "object" || !hintPopup[id] instanceof BX.PopupWindow)
 		{
-			hintPopup[id] = new BX.PopupWindow("disk-hint-"+id, node,
+			var balloon = null;
+			balloon = new BX.PopupWindow("disk-hint-"+id, node,
 				{
 					className: this.classNameBalloon,
 					lightShadow: true,
@@ -1415,8 +1515,29 @@ BX.Disk.HintClass = (function ()
 					angle: true,
 					bindOptions: {position: "bottom"},
 					content : content,
+					events: {
+						onPopupShow: function ()
+						{
+							if (node.hasAttribute('aria-expanded'))
+							{
+								node.setAttribute('aria-expanded', 'true');
+							}
+						},
+						onPopupClose: function ()
+						{
+							if (node.hasAttribute('aria-expanded'))
+							{
+								node.setAttribute('aria-expanded', 'false');
+							}
+							if (balloon && balloon.getPopupContainer().contains(document.activeElement))
+							{
+								node.focus();
+							}
+						}
+					}
 				}
 			);
+			hintPopup[id] = balloon;
 		}
 		var popup = hintPopup[id];
 		popup.show();
@@ -1424,5 +1545,353 @@ BX.Disk.HintClass = (function ()
 		return BX.PreventDefault(e);
 	};
 
+	/**
+	 * Rewrites the content of a hint anchor and rebuilds its marker, keeping the focus on the marker.
+	 */
+	HintClass.prototype.rewriteHintAnchor = function (node, rewrite)
+	{
+		var active = document.activeElement;
+		var oldIds = [];
+		var hadFocus = false;
+		var markerSelector = '.' + this.classNameMarker + ', .disk-volume-stepper-hint';
+		var markers = node.querySelectorAll(markerSelector);
+		for (var i = 0; i < markers.length; i++)
+		{
+			var oldId = BX.data(markers[i], 'id');
+			oldIds.push(oldId);
+			if (markers[i] === active)
+			{
+				hadFocus = true;
+			}
+			else if (hintPopup[oldId] && hintPopup[oldId].getPopupContainer().contains(active))
+			{
+				hadFocus = true;
+			}
+		}
+
+		rewrite();
+		this.initHints(node, true);
+
+		for (var j = 0; j < oldIds.length; j++)
+		{
+			if (hintPopup[oldIds[j]])
+			{
+				hintPopup[oldIds[j]].destroy();
+				delete hintPopup[oldIds[j]];
+			}
+		}
+
+		if (hadFocus)
+		{
+			var newMarkers = node.querySelectorAll(markerSelector);
+			if (newMarkers.length > 0)
+			{
+				newMarkers[newMarkers.length - 1].focus();
+			}
+		}
+	};
+
 	return HintClass;
+})();
+
+
+/**
+ * "Used in N" popups of the file rows. A row only registers its items, the popup is built on the first open by
+ * the single click handler delegated to the grid container, which outlives grid reloads.
+ */
+BX.Disk.VolumeUsingPopup = (function ()
+{
+	var buttonIdPrefix = 'bx-disk-volume-file-using-';
+	var popupIdPrefix = 'popupMenuFileUsing';
+	var boundFlag = 'bxDiskVolumeUsingPopupBound';
+	var itemsByRow = {};
+
+	var getPopup = function (rowId)
+	{
+		var popup = BX.Main.PopupManager.getPopupById(popupIdPrefix + rowId);
+
+		return popup ? popup : null;
+	};
+
+	var setExpanded = function (rowId, expanded)
+	{
+		var button = BX(buttonIdPrefix + rowId);
+		if (button)
+		{
+			button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+		}
+	};
+
+	var buildContent = function (items)
+	{
+		var domItems = [];
+		for (var i = 0; i < items.length; i++)
+		{
+			var attrs = {};
+			if (items[i].url)
+			{
+				attrs.href = items[i].url;
+			}
+			domItems.push(BX.create(items[i].url ? 'a' : 'span', {
+				props: {
+					className: 'menu-popup-item menu-popup-no-icon'
+				},
+				attrs: attrs,
+				children: [
+					BX.create('span', {props: {className: 'menu-popup-item-icon'}}),
+					BX.create('span', {
+						props: {className: 'menu-popup-item-text'},
+						text: items[i].title
+					})
+				]
+			}));
+		}
+
+		return BX.create('div', {
+			props: {className: 'menu-popup'},
+			children: [
+				BX.create('div', {
+					props: {className: 'menu-popup-items'},
+					children: domItems
+				})
+			]
+		});
+	};
+
+	var findButton = function (target, container)
+	{
+		var node = target;
+		while (node && node !== container)
+		{
+			if (
+				node.nodeType === 1
+				&& node.tagName === 'BUTTON'
+				&& BX.hasClass(node, 'disk-volume-file-using-count')
+			)
+			{
+				return node;
+			}
+			node = node.parentNode;
+		}
+
+		return null;
+	};
+
+	var open = function (rowId, button, options)
+	{
+		BX.fireEvent(document, 'click');
+
+		var popup = getPopup(rowId);
+		if (popup && popup.bindElement !== button)
+		{
+			popup.destroy();
+			popup = null;
+		}
+
+		if (!popup)
+		{
+			popup = new BX.Main.Popup(popupIdPrefix + rowId, button, {
+				lightShadow: true,
+				offsetTop: 0,
+				offsetLeft: 0,
+				autoHide: true,
+				closeByEsc: true,
+				noAllPaddings: true,
+				bindOptions: {position: 'bottom'},
+				focusTrap: true,
+				ariaLabel: options.ariaLabel,
+				content: buildContent(itemsByRow[rowId] || []),
+				events: {
+					onPopupShow: function ()
+					{
+						setExpanded(rowId, true);
+					},
+					onPopupClose: function ()
+					{
+						setExpanded(rowId, false);
+					}
+				}
+			});
+		}
+
+		popup.show();
+	};
+
+	return {
+		register: function (rowId, items)
+		{
+			rowId = '' + rowId;
+			itemsByRow[rowId] = items;
+
+			// the grid was reloaded: the popup left from the previous render is bound to a detached button
+			var popup = getPopup(rowId);
+			if (popup)
+			{
+				popup.destroy();
+			}
+		},
+
+		bind: function (container, options)
+		{
+			if (!container || container[boundFlag])
+			{
+				return;
+			}
+			container[boundFlag] = true;
+			options = options || {};
+
+			// Capture phase: the grid selects a row by a click inside it, the button has to get the click first
+			// and keep it from the row, as the handler bound to the button itself did.
+			container.addEventListener('click', function (event)
+			{
+				var button = findButton(event.target, container);
+				if (!button || button.id.indexOf(buttonIdPrefix) !== 0)
+				{
+					return;
+				}
+
+				var rowId = button.id.substr(buttonIdPrefix.length);
+
+				BX.eventCancelBubble(event);
+				event.preventDefault();
+
+				var popup = getPopup(rowId);
+				if (popup && popup.isShown() && popup.bindElement === button)
+				{
+					popup.close();
+
+					return;
+				}
+
+				open(rowId, button, options);
+			}, true);
+		}
+	};
+})();
+
+/**
+ * Shows the parents path hint of a row link on keyboard focus, the same BX.hint instance the mouse opens.
+ */
+BX.Disk.VolumePathHint = (function ()
+{
+	var describedByPrefix = 'bx-disk-volume-parents-';
+	var boundFlag = 'bxDiskVolumePathHintBound';
+	var focusedHost = null;
+
+	var findDescribedLink = function (target, container)
+	{
+		var node = target;
+		while (node && node !== container)
+		{
+			if (
+				node.nodeType === 1
+				&& node.tagName === 'A'
+				&& (node.getAttribute('aria-describedby') || '').indexOf(describedByPrefix) === 0
+			)
+			{
+				return node;
+			}
+			node = node.parentNode;
+		}
+
+		return null;
+	};
+
+	var findHintNode = function (target, container)
+	{
+		var node = target;
+		while (node && node !== container)
+		{
+			if (node.nodeType === 1 && node.hasAttribute('onmouseover'))
+			{
+				return node;
+			}
+			node = node.parentNode;
+		}
+
+		return null;
+	};
+
+	var hide = function ()
+	{
+		if (focusedHost && focusedHost.BXHINT)
+		{
+			focusedHost.BXHINT.Hide();
+		}
+		focusedHost = null;
+	};
+
+	return {
+		bind: function (container)
+		{
+			if (!container || container[boundFlag])
+			{
+				return;
+			}
+			container[boundFlag] = true;
+
+			BX.bind(container, 'focusin', function (event)
+			{
+				var link = findDescribedLink(event.target, container);
+				if (!link)
+				{
+					return;
+				}
+
+				var host = link.hasAttribute('onmouseover') ? link : link.querySelector('[onmouseover]');
+				if (!host)
+				{
+					return;
+				}
+
+				if (focusedHost && focusedHost !== host)
+				{
+					hide();
+				}
+
+				if (!host.BXHINT)
+				{
+					if (typeof host.onmouseover === 'function')
+					{
+						host.onmouseover.call(host);
+					}
+				}
+				else
+				{
+					host.BXHINT.Show();
+				}
+				focusedHost = host;
+			});
+
+			BX.bind(container, 'focusout', function ()
+			{
+				if (focusedHost)
+				{
+					hide();
+				}
+			});
+
+			BX.bind(container, 'keydown', function (event)
+			{
+				if (focusedHost && (event.key === 'Escape' || event.key === 'Esc'))
+				{
+					hide();
+				}
+			});
+
+			BX.bind(container, 'mouseover', function (event)
+			{
+				if (!focusedHost)
+				{
+					return;
+				}
+
+				var node = findHintNode(event.target, container);
+				if (node && node !== focusedHost)
+				{
+					hide();
+				}
+			});
+		}
+	};
 })();

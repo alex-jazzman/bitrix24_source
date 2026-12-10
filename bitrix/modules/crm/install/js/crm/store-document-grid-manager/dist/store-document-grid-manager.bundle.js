@@ -100,9 +100,10 @@ this.BX = this.BX || {};
 						action: 'cancelDeduct',
 						inventoryManagementSource: this.inventoryManagementSource
 					}
-				}).then(() => {
+				}).then(response => {
 					messageBox.close();
 					this.reloadGrid();
+					this.notifyWarnings(response);
 				}).catch(response => {
 					if (response.errors) {
 						BX.UI.Notification.Center.notify({
@@ -112,6 +113,19 @@ this.BX = this.BX || {};
 					messageBox.close();
 				});
 			}, main_core.Loc.getMessage('DOCUMENT_GRID_DOCUMENT_CANCEL_BUTTON_CONFIRM'), messageBox => messageBox.close(), main_core.Loc.getMessage('DOCUMENT_GRID_BUTTON_BACK'));
+		}
+		notifyWarnings(response) {
+			const warnings = response?.data?.warnings;
+			if (!Array.isArray(warnings)) {
+				return;
+			}
+			warnings.forEach(warning => {
+				if (warning) {
+					BX.UI.Notification.Center.notify({
+						content: main_core.Text.encode(warning)
+					});
+				}
+			});
 		}
 		deleteSelectedDocuments() {
 			const documentIds = this.getSelectedIds();

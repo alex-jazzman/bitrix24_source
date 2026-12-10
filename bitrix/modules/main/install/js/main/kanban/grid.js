@@ -230,6 +230,8 @@ BX.Kanban.Grid.prototype =
 			{
 				this.getGridContainer().appendChild(column.render());
 			}
+
+			column.addTitleHint(column.layout.nameInner);
 		}
 
 		return column;
@@ -452,9 +454,22 @@ BX.Kanban.Grid.prototype =
 
 	removeItems: function()
 	{
-		this.getColumns().forEach(function(column) {
-			this.removeColumnItems(column);
-		}, this);
+		var refreshDisabled = jsDD.bDisableDestRefresh;
+		jsDD.bDisableDestRefresh = true;
+		try
+		{
+			this.getColumns().forEach(function(column) {
+				this.removeColumnItems(column);
+			}, this);
+		}
+		finally
+		{
+			jsDD.bDisableDestRefresh = refreshDisabled;
+			if (!refreshDisabled)
+			{
+				jsDD.refreshDestArea();
+			}
+		}
 	},
 
 	updateItem: function(item, options)
@@ -1317,8 +1332,21 @@ BX.Kanban.Grid.prototype =
 		}
 
 		var currentColumn = item.getColumn();
-		currentColumn.removeItem(item);
-		targetColumn.addItem(item, beforeItem);
+		var refreshDisabled = jsDD.bDisableDestRefresh;
+		jsDD.bDisableDestRefresh = true;
+		try
+		{
+			currentColumn.removeItem(item);
+			targetColumn.addItem(item, beforeItem);
+		}
+		finally
+		{
+			jsDD.bDisableDestRefresh = refreshDisabled;
+			if (!refreshDisabled && (jsDD.bStarted || jsDD.bPreStarted))
+			{
+				jsDD.refreshDestArea();
+			}
+		}
 
 		return true;
 	},

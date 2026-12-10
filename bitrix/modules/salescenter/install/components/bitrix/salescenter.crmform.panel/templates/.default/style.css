@@ -5,6 +5,8 @@
 
 .salescenter-crmform-panel-app {
 	margin-bottom: 57px;
+	/* The work area clips its content: the tiles of the outer columns keep room for the focus ring. */
+	padding-inline: calc(var(--salescenter-a11y-focus-ring-width) + var(--salescenter-a11y-focus-ring-offset));
 }
 
 .salescenter-crmform-panel-item {
@@ -16,7 +18,19 @@
 	bottom: 0;
 	left: 0;
 	box-shadow: 0 1px 2px 0 rgba(0,0,0,.14);
-	transition: 180ms linear all;
+	/* Not «all»: the focus ring appears at once, as everywhere else. */
+	transition: 180ms linear;
+	transition-property: transform, box-shadow, background-color;
+}
+
+/* The keyboard focus fills the gap under the ring at once: only the shift of the hover stays animated. */
+.salescenter-crmform-panel-item.salescenter-a11y-focusable:focus-visible {
+	transition-property: transform;
+	box-shadow: var(--salescenter-a11y-focus-ring-gap), 0 1px 2px 0 rgba(0,0,0,.14);
+}
+
+.salescenter-crmform-panel-item.salescenter-a11y-focusable:focus-visible:hover {
+	box-shadow: var(--salescenter-a11y-focus-ring-gap), 0 2px 2px 1px rgba(0,0,0,.14);
 }
 
 .salescenter-crmform-panel-item:hover{
@@ -99,6 +113,11 @@
 	margin-bottom: 13px;
 	padding-bottom: 13px;
 	border-bottom: 1px solid rgba(82,92,105,.10);
+}
+
+/* The link inside the text differs from it not by color alone. */
+.salescenter-crmform-panel-description a {
+	text-decoration: underline;
 }
 
 .salescenter-crmform-panel-item-selected .salescenter-crmform-panel-item-title { color: #fff; }

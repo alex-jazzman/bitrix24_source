@@ -1,6 +1,7 @@
 import { Event, Loc, Text, Type, ajax } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { Loader } from 'main.loader';
+import { LiveAnnouncer } from 'ui.a11y';
 import { Messenger } from 'im.public';
 import { DashboardManager } from 'biconnector.apache-superset-dashboard-manager';
 import { ApacheSupersetAnalytics } from 'biconnector.apache-superset-analytics';
@@ -13,6 +14,11 @@ import { InfoBlock } from './blocks/info';
 import { GalleryBlock } from './blocks/gallery';
 import { DescriptionBlock } from './blocks/description';
 
+// The stars that can no longer be rated are inert: their holder, which tells the rating, takes the focus instead.
+const STARS_SELECTOR = '[data-role="rating-stars-input"][tabindex="-1"], '
+	+ '[data-role="rating-stars-input"] .market-rating-stars-input';
+const MORE_BUTTON_SELECTOR = '#more-btn';
+
 type InfoConfig = {
 	appNodeId?: string,
 	componentName?: string,
@@ -22,6 +28,7 @@ type InfoConfig = {
 	emptyIconPath?: string,
 	emptyDescriptionPath?: string,
 	isMarketModuleInstalled?: boolean,
+	marketBackgroundExtension?: string,
 	canModifySettings?: boolean,
 	canDelete?: boolean,
 };
@@ -49,7 +56,11 @@ export class InfoInstance
 		this.emptyIconPath = this.imagesPath ? `${this.imagesPath}/icon_empty.webp` : '';
 		this.emptyDescriptionPath = this.imagesPath ? `${this.imagesPath}/description_empty.webp` : '';
 		this.isMarketModuleInstalled = config.isMarketModuleInstalled === true;
-		this.marketBackgroundPath = CoverBlock.getRandomMarketBackgroundPath(this.isMarketModuleInstalled);
+		const marketBackgroundExtension = config.marketBackgroundExtension === 'webp' ? 'webp' : 'png';
+		this.marketBackgroundPath = CoverBlock.getRandomMarketBackgroundPath(
+			this.isMarketModuleInstalled,
+			marketBackgroundExtension,
+		);
 		this.canModifySettings = config.canModifySettings === true;
 		this.canDelete = config.canDelete === true;
 		this.currentCanModifySettings = this.canModifySettings;
@@ -95,6 +106,7 @@ export class InfoInstance
 
 				this.renderDashboard(dashboard);
 				this.bindDynamicElements();
+				this.focusFirstAction();
 				ApacheSupersetAnalytics.sendAnalytics('view', 'card_report_view', {
 					type: (dashboard.TYPE ?? '').toLowerCase(),
 					c_element: 'context_menu',
@@ -184,7 +196,7 @@ export class InfoInstance
 			return;
 		}
 
-		this.reloadDashboard();
+		this.reloadDashboard({ focusSelector: MORE_BUTTON_SELECTOR });
 	}
 
 	onSettingsSaved(): void
@@ -194,7 +206,7 @@ export class InfoInstance
 			return;
 		}
 
-		this.reloadDashboard();
+		this.reloadDashboard({ focusSelector: MORE_BUTTON_SELECTOR });
 	}
 
 	isDocumentAttached(): boolean
@@ -218,6 +230,7 @@ export class InfoInstance
 
 		const refreshMarket = options?.refreshMarket === true;
 		this.showLoader();
+		LiveAnnouncer.announce(this.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_LOADING_ARIA'));
 
 		const requestPromise = ajax.runComponentAction(this.componentName, 'getDashboardData', {
 			mode: 'class',
@@ -340,6 +353,13 @@ export class InfoInstance
 				</div>
 			</section>
 		`;
+
+		const messageNode = this.appNode.querySelector('.report__description-content');
+		const messageText = (messageNode?.textContent ?? '').replaceAll(/\s+/g, ' ').trim();
+		if (Type.isStringFilled(messageText))
+		{
+			LiveAnnouncer.announce(messageText);
+		}
 	}
 
 	getErrorHtml(response: Object, fallbackMessage: string = ''): string
@@ -468,7 +488,9 @@ export class InfoInstance
 			dashboard,
 			publishedDate,
 			updatedDate,
-			reloadDashboardCallback: this.reloadDashboard.bind(this),
+			reloadDashboardCallback: (options = {}) => {
+				this.reloadDashboard({ ...options, focusSelector: STARS_SELECTOR });
+			},
 			isMarketModuleInstalled: this.isMarketModuleInstalled,
 			appCode: this.appCode,
 			imagesPath: this.imagesPath,
@@ -664,16 +686,72 @@ export class InfoInstance
 		return Loc.getMessage(code, replacements) ?? '';
 	}
 
-	reloadDashboard(options: { refreshMarket?: boolean } = {}): void
+	reloadDashboard(options: { refreshMarket?: boolean, focusSelector?: string } = {}): void
 	{
 		const refreshMarket = options?.refreshMarket === true;
+		const focusSelector = Type.isStringFilled(options?.focusSelector) ? options.focusSelector : '';
 		this.loadDashboardData({ refreshMarket }).then((response) => {
 			const dashboard = response?.data?.dashboard;
-			if (Type.isPlainObject(dashboard))
+			if (!Type.isPlainObject(dashboard))
 			{
-				this.renderDashboard(dashboard);
-				this.bindDynamicElements();
+				throw new TypeError('Dashboard data was not returned.');
 			}
-		}).catch(() => {});
+
+			this.renderDashboard(dashboard);
+			this.bindDynamicElements();
+			this.restoreFocus(focusSelector);
+		}).catch((response) => {
+			if (!this.isDocumentAttached())
+			{
+				return;
+			}
+
+			// The card keeps its previous markup, so the error is only announced.
+			const messageText = Text.decode(this.getErrorHtml(response));
+			if (Type.isStringFilled(messageText))
+			{
+				LiveAnnouncer.announce(messageText);
+			}
+
+			this.restoreFocus(focusSelector);
+		});
+	}
+
+	// The slider focuses its own container, so the opened card gives no visible focus by itself.
+	focusFirstAction(): void
+	{
+		if (!Type.isDomNode(this.discussButton) || !this.isFocusUnset())
+		{
+			return;
+		}
+
+		this.discussButton.focus({ preventScroll: true });
+	}
+
+	isFocusUnset(): boolean
+	{
+		const activeElement = document.activeElement;
+
+		return !activeElement || activeElement === document.body || activeElement === document.documentElement;
+	}
+
+	restoreFocus(selector: string): void
+	{
+		if (!Type.isStringFilled(selector) || !Type.isDomNode(this.appNode))
+		{
+			return;
+		}
+
+		// The new markup has replaced the focused node; the focus that has gone elsewhere is left alone.
+		if (!this.isFocusUnset())
+		{
+			return;
+		}
+
+		const target = this.appNode.querySelector(selector);
+		if (Type.isDomNode(target))
+		{
+			target.focus();
+		}
 	}
 }

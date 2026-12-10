@@ -1,6 +1,6 @@
 import { Event } from 'main.core';
 import { EventEmitter, type BaseEvent } from 'main.core.events';
-import { type Store } from 'ui.vue3.vuex';
+import type { Store } from 'ui.vue3.vuex';
 
 import { Core } from 'im.v2.application.core';
 import { EventType } from 'im.v2.const';
@@ -31,6 +31,7 @@ const ScrollPinConfig = {
 	// the gap of the mockup below it, and sharing it keeps the pin and scrollToMessage on one line.
 	topOffset: ScrollManager.FLOATING_DATE_OFFSET,
 	pendingAnchorTtl: 15000, // start-screen pending anchor lifetime, ms
+	pendingPinTtl: 15000, // active-feed anchor lifetime while its message DOM is still unavailable, ms
 	retryRepinTtl: 4000, // ms to wait for the pull-recreated question before giving up the pin (copilot retry)
 };
 
@@ -88,15 +89,38 @@ if (EventType.dialog?.pinQuestion)
 	EventEmitter.subscribe(EventType.dialog.pinQuestion, handlePinQuestionAtModuleLevel);
 }
 
-export function consumePendingAnchor(dialogId: string): ?{ messageId: number | string }
+export function consumePendingAnchor(
+	dialogId: string,
+	messages: ImModelMessage[] = [],
+): ?{ messageId: number | string }
 {
-	if (!pendingAnchor || pendingAnchor.dialogId !== dialogId)
+	if (!pendingAnchor)
 	{
 		return null;
 	}
 
-	const expired = Date.now() > pendingAnchor.expiresAt;
-	const result = expired ? null : { messageId: pendingAnchor.messageId };
+	if (pendingAnchor.dialogId !== dialogId)
+	{
+		return null;
+	}
+
+	if (Date.now() > pendingAnchor.expiresAt)
+	{
+		pendingAnchor = null;
+
+		return null;
+	}
+
+	const matchingMessage = messages.find((message) => {
+		return String(message.id) === String(pendingAnchor.messageId)
+			|| String(message.temporaryId) === String(pendingAnchor.messageId);
+	});
+	if (!matchingMessage)
+	{
+		return null;
+	}
+
+	const result = { messageId: pendingAnchor.messageId };
 	pendingAnchor = null;
 
 	return result;
@@ -159,6 +183,8 @@ export class ScrollPinController
 	// I-4: pin() may run before Vue paints the anchor; these drive the bounded retry.
 	#pinRetryFrameId: number | null = null;
 	#pinRetriesLeft: number = 0;
+	#pendingPin: { expiresAt: number, animate: boolean } | null = null;
+	#pendingPinTimerId: number | null = null;
 
 	// lands the real target one frame after the spacer is armed at 0, so CSS has a state to leave
 	#riseFrameId: number | null = null;
@@ -211,6 +237,7 @@ export class ScrollPinController
 		this.#unbindInputListeners();
 		this.#cancelManualIntentFrame();
 		this.#cancelPinRetry();
+		this.#clearPendingPin();
 		this.#cancelPinScrollFrame();
 		this.#cancelRiseFrame();
 		this.#cancelRecalcFrame();
@@ -249,6 +276,7 @@ export class ScrollPinController
 		this.#cancelRiseFrame();
 		this.#spacerRising = false;
 		this.#cancelPinRetry();
+		this.#clearPendingPin();
 		this.#cancelPinScrollFrame();
 		this.#pinScrollGeneration++;
 		// the previous pin's own scroll is over; #fixAnchorToTop fixes the direction of this one anew
@@ -286,11 +314,14 @@ export class ScrollPinController
 				return;
 			}
 
-			// anchor never rendered within the retry budget: release so the pin never stays active-but-inert (I-4)
-			this.release({ compensate: false });
+			// File uploads can replace a temporary message only after the initial DOM retry budget is spent.
+			// Keep the logical anchor until its next store mutation, but still bound the wait by a TTL.
+			this.#beginPendingPin(animate);
 
 			return;
 		}
+
+		this.#clearPendingPin();
 
 		if (this.#tryAnimateSpacerRise(anchorEl, animate))
 		{
@@ -437,6 +468,64 @@ export class ScrollPinController
 		}
 	}
 
+	#beginPendingPin(animate: boolean): void
+	{
+		if (this.#pendingPin)
+		{
+			return;
+		}
+
+		this.#pendingPin = {
+			expiresAt: Date.now() + ScrollPinConfig.pendingPinTtl,
+			animate,
+		};
+		this.#pendingPinTimerId = setTimeout(() => {
+			this.#pendingPinTimerId = null;
+			if (this.#pendingPin && Date.now() >= this.#pendingPin.expiresAt)
+			{
+				this.#pendingPin = null;
+				this.release({ compensate: false });
+			}
+		}, ScrollPinConfig.pendingPinTtl);
+	}
+
+	#resumePendingPin(): void
+	{
+		const pending = this.#pendingPin;
+		if (!pending)
+		{
+			return;
+		}
+
+		if (Date.now() >= pending.expiresAt)
+		{
+			this.#pendingPin = null;
+			this.#clearPendingPinTimer();
+			this.release({ compensate: false });
+
+			return;
+		}
+
+		this.#cancelRecalcFrame();
+		this.#pinRetriesLeft = PIN_ANCHOR_MAX_RETRIES;
+		this.#applyPin(pending.animate);
+	}
+
+	#clearPendingPin(): void
+	{
+		this.#pendingPin = null;
+		this.#clearPendingPinTimer();
+	}
+
+	#clearPendingPinTimer(): void
+	{
+		if (this.#pendingPinTimerId !== null)
+		{
+			clearTimeout(this.#pendingPinTimerId);
+			this.#pendingPinTimerId = null;
+		}
+	}
+
 	#cancelPinScrollFrame(): void
 	{
 		if (this.#pinScrollFrameId !== null)
@@ -446,12 +535,11 @@ export class ScrollPinController
 		}
 	}
 
-	// First send from the draft empty state (AC-005/006): the feed is only now mounting,
-	// so the pin lands instantly. The stashed id is the send-time temporaryId; by mount it
-	// may already be swapped for the server id, hence the resolve.
+	// The stashed id is the send-time temporaryId; by mount it may already be swapped for the
+	// server id, hence the resolve. The first message uses the regular spacer-rise animation.
 	pinFromStart(messageId: number | string): void
 	{
-		this.pin(this.#resolveSentMessageId(messageId), { animate: false });
+		this.pin(this.#resolveSentMessageId(messageId));
 	}
 
 	// also disposes a spacer left frozen by a manual cancel (down-button, AC-008)
@@ -466,6 +554,7 @@ export class ScrollPinController
 		this.#active = false;
 		this.#anchor = null;
 		this.#cancelPinRetry();
+		this.#clearPendingPin();
 		this.#cancelPinScrollFrame();
 		this.#cancelRiseFrame();
 		this.#pendingRepin = null;
@@ -492,6 +581,7 @@ export class ScrollPinController
 
 		this.#getScrollManager().cancelAnimatedScroll();
 		this.#cancelPinRetry();
+		this.#clearPendingPin();
 		this.#cancelPinScrollFrame();
 		this.#cancelRiseFrame();
 		this.#spacerRising = false;
@@ -846,10 +936,17 @@ export class ScrollPinController
 			this.#tryConsumePendingRepin(mutation.payload);
 		}
 
+		if (mutation.type === 'messages/setChatCollection')
+		{
+			this.#rebindAnchorToServerMessage(mutation.payload);
+		}
+
 		if (!this.#anchor)
 		{
 			return;
 		}
+
+		const targetsAnchor = this.#mutationTargetsAnchor(mutation);
 
 		if (typeof mutation.type === 'string' && mutation.type.startsWith('messages/'))
 		{
@@ -860,7 +957,7 @@ export class ScrollPinController
 
 		if (mutation.type === 'messages/updateWithId')
 		{
-			const { id, fields } = mutation.payload;
+			const { id, fields } = mutation.payload ?? {};
 			// rebind only when the swap targets our anchor AND the new server id stays in the
 			// anchor's chat (SEC-NIT-01: the logical anchor is chat + message, not message alone)
 			if (this.#isAnchorId(id) && fields?.id != null && this.#belongsToAnchorChat(fields.id))
@@ -874,21 +971,67 @@ export class ScrollPinController
 				{
 					this.#setAnchorGap(fields.id);
 				}
+
+				this.#resumePendingPin();
 			}
 
 			return;
 		}
 
+		if (targetsAnchor)
+		{
+			this.#resumePendingPin();
+		}
+
+		const deletedMessageId = mutation.payload?.id;
 		if (
 			mutation.type === 'messages/delete'
-			&& this.#isAnchorId(mutation.payload.id)
-			&& this.#belongsToAnchorChat(mutation.payload.id)
+			&& deletedMessageId != null
+			&& this.#isAnchorId(deletedMessageId)
+			&& this.#belongsToAnchorChat(deletedMessageId)
 		)
 		{
 			// the pair recreated by a copilot retry arrives by pull and emits no pinQuestion
 			this.#beginPendingRepin();
 		}
 	};
+
+	#rebindAnchorToServerMessage(payload: { messages?: ImModelMessage[] }): void
+	{
+		if (!this.#anchor || !Array.isArray(payload?.messages))
+		{
+			return;
+		}
+
+		const serverMessage = payload.messages.find((message) => {
+			return String(message.temporaryId) === String(this.#anchor.messageId)
+				&& Number(message.chatId) === Number(this.#anchor.chatId);
+		});
+		if (!serverMessage)
+		{
+			return;
+		}
+
+		this.#anchor = { ...this.#anchor, messageId: serverMessage.id };
+		this.#observeGeometry();
+		this.#resumePendingPin();
+	}
+
+	#mutationTargetsAnchor(mutation: StoreMutation): boolean
+	{
+		if (typeof mutation.type !== 'string' || !mutation.type.startsWith('messages/'))
+		{
+			return false;
+		}
+
+		const { id, fields } = mutation.payload ?? {};
+		if (this.#isAnchorId(id) || this.#isAnchorId(fields?.id ?? ''))
+		{
+			return true;
+		}
+
+		return false;
+	}
 
 	#isAnchorId(id: number | string): boolean
 	{

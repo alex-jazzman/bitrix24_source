@@ -5,6 +5,9 @@ import { TaskStatus } from './task-status';
 import { UserStatus } from './user-status';
 
 export { InlineTaskView } from './inline-task-view';
+export { taskButtonPaletteClass, TASK_BUTTON_STYLES } from './button-appearance';
+export { taskButtonAirAppearance, DELEGATE_AIR_STYLE } from './air-button-style';
+export type { AirTaskButtonAppearance } from './air-button-style';
 
 export {
 	TaskStatus,
@@ -30,6 +33,8 @@ export type TaskUserData = {
 };
 
 export type TaskButton = {
+	// the palette picked by the node author; a legacy task has no such key
+	STYLE?: ?string,
 	targetUserStatus: number,
 	text: string,
 	name: string,

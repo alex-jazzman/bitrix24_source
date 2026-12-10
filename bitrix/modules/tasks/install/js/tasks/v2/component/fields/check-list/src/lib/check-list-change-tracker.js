@@ -14,6 +14,7 @@ type CheckListSnapshot = {
 	sortIndex: number,
 	isImportant: boolean,
 	isComplete: boolean,
+	areCompletedCollapsed: boolean,
 	accomplices: any[],
 	auditors: any[],
 	attachments: any[],
@@ -24,6 +25,7 @@ export class CheckListChangeTracker
 {
 	#params: Params;
 	#initialSnapshot: Map<number | string, CheckListSnapshot> = new Map();
+	#reportedRootIds: Set<number | string> = new Set();
 	#isInitialized: boolean = false;
 
 	constructor(params: Params)
@@ -34,6 +36,7 @@ export class CheckListChangeTracker
 	createSnapshot(): void
 	{
 		this.#initialSnapshot.clear();
+		this.#reportedRootIds.clear();
 		const checkLists = this.#getCheckLists();
 
 		checkLists.forEach((item: CheckListModel) => {
@@ -48,6 +51,7 @@ export class CheckListChangeTracker
 				sortIndex: item.sortIndex || 0,
 				isImportant: item.isImportant || false,
 				isComplete: item.isComplete || false,
+				areCompletedCollapsed: item.areCompletedCollapsed || false,
 				accomplices: [...(item.accomplices || [])],
 				auditors: [...(item.auditors || [])],
 				attachments: [...(item.attachments || [])],
@@ -100,6 +104,38 @@ export class CheckListChangeTracker
 		return false;
 	}
 
+	// A root check list is the list itself; its children are items inside it.
+	hasAddedRootCheckLists(): boolean
+	{
+		if (!this.#isInitialized)
+		{
+			return false;
+		}
+
+		return this.#getAddedRootCheckLists().length > 0;
+	}
+
+	/**
+	 * Marks the check lists added so far as already reported. Unlike a new snapshot this keeps
+	 * every unsaved change of the sheet visible, so nothing added by the user gets lost.
+	 */
+	acknowledgeAddedRootCheckLists(): void
+	{
+		this.#getAddedRootCheckLists().forEach((item: CheckListModel) => this.#reportedRootIds.add(item.id));
+	}
+
+	#getAddedRootCheckLists(): CheckListModel[]
+	{
+		if (!this.#isInitialized)
+		{
+			return [];
+		}
+
+		return this.#getCheckLists().filter((item: CheckListModel) => {
+			return !item.parentId && !this.#initialSnapshot.has(item.id) && !this.#reportedRootIds.has(item.id);
+		});
+	}
+
 	getLastUpdatedCheckListId(getRootParentByChildId: (id: number | string) => ?CheckListModel): number | string
 	{
 		if (!this.hasChanges())
@@ -136,6 +172,7 @@ export class CheckListChangeTracker
 			|| currentItem.sortIndex !== initialItem.sortIndex
 			|| currentItem.isImportant !== initialItem.isImportant
 			|| currentItem.isComplete !== initialItem.isComplete
+			|| Boolean(currentItem.areCompletedCollapsed) !== initialItem.areCompletedCollapsed
 		)
 		{
 			return true;

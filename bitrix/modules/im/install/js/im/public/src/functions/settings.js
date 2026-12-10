@@ -1,5 +1,6 @@
 const AvailableSectionNameMap = {
 	appearance: 'appearance',
+	sound: 'sound',
 	notify: 'notification',
 	notification: 'notification',
 	hotkey: 'hotkey',

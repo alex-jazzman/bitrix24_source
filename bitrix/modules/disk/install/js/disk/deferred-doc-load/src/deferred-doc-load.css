@@ -26,10 +26,6 @@
 
 .disk-deferred-doc-load__link {
 	color: var(--ui-color-accent-main-link);
-	text-decoration: none;
-	transition: color 200ms ease;
-}
-
-.disk-deferred-doc-load__link:hover {
 	text-decoration: underline;
+	transition: color 200ms ease;
 }

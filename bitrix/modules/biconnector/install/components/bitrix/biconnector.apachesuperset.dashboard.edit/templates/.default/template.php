@@ -80,18 +80,22 @@ $APPLICATION->setTitle(htmlspecialcharsbx($arResult['TITLE']));
 $isEditMode = !empty($arResult['SETTINGS']['isEditMode']);
 if (!$isEditMode && SupersetInitializer::isSupersetExist())
 {
-	Toolbar::addButton(
-		new \Bitrix\UI\Buttons\Button([
-			'color' => \Bitrix\UI\Buttons\Color::LIGHT_BORDER,
-			'size' => \Bitrix\UI\Buttons\Size::MEDIUM,
-			'icon' => \Bitrix\UI\Buttons\Icon::DOTS,
-			'className' => 'dashboard-edit-more-btn',
-			'dataset' => [
-				'testid' => 'biconnector-dashboard-edit-more-button',
-			],
-			'click' => new \Bitrix\UI\Buttons\JsCode('BX.BIConnector.SupersetDashboardEditManager.Instance.onMoreButtonClick();'),
-		])
-	);
+	$moreButton = new \Bitrix\UI\Buttons\Button([
+		'color' => \Bitrix\UI\Buttons\Color::LIGHT_BORDER,
+		'size' => \Bitrix\UI\Buttons\Size::MEDIUM,
+		'icon' => \Bitrix\UI\Buttons\Icon::DOTS,
+		'className' => 'dashboard-edit-more-btn',
+		'dataset' => [
+			'testid' => 'biconnector-dashboard-edit-more-button',
+		],
+		'click' => new \Bitrix\UI\Buttons\JsCode('BX.BIConnector.SupersetDashboardEditManager.Instance.onMoreButtonClick();'),
+	]);
+	$moreButton
+		->addAttribute('aria-label', Loc::getMessage('DASHBOARD_EDIT_MORE_BUTTON_ARIA'))
+		->addAttribute('aria-haspopup', 'menu')
+		->addAttribute('aria-expanded', 'false')
+	;
+	Toolbar::addButton($moreButton);
 }
 
 $settings = $arResult['SETTINGS'];

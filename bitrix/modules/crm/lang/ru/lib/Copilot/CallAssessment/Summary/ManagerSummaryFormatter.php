@@ -16,4 +16,4 @@ $MESS['CRM_MANAGER_SUMMARY_FORMATTER_SCOPE'] = 'Относится к: скри�
 $MESS['CRM_MANAGER_SUMMARY_FORMATTER_SCOPE_SCRIPTS'] = 'Относится к: скрипты — #SCRIPTS#';
 $MESS['CRM_MANAGER_SUMMARY_FORMATTER_SCOPE_CRITERIA'] = 'Относится к: критерии — #CRITERIA#';
 $MESS['CRM_MANAGER_SUMMARY_FORMATTER_EXAMPLE'] = 'Пример: #EXAMPLE#';
-$MESS['CRM_MANAGER_SUMMARY_FORMATTER_EMPTY'] = 'Пока недостаточно данных для сводки по менеджеру.';
+$MESS['CRM_MANAGER_SUMMARY_FORMATTER_EMPTY'] = 'Недостаточно данных для сводки по менеджеру';

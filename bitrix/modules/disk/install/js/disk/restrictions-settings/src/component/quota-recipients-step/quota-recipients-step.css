@@ -1,0 +1,20 @@
+.disk-restrictions-settings-quota-recipients-step {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.disk-restrictions-settings-quota-recipients-step__field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.disk-restrictions-settings-quota-recipients-step__label,
+.disk-restrictions-settings-quota-recipients-step__count {
+	color: var(--ui-color-base-3);
+}
+
+.disk-restrictions-settings-quota-recipients-step__notice {
+	color: var(--ui-color-accent-main-alert);
+}

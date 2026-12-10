@@ -11,11 +11,13 @@ import {
 	CreateChatHeading,
 	SettingsSection,
 	RightsSection,
+	ThreadsSection,
 	ChatMemberDiffManager,
 	checkParentAccess,
 } from 'im.v2.component.content.chat-forms.elements';
 import { ChatType, EventType, PopupType, SidebarDetailBlock, type UserRole, type SelectorEntityItem } from 'im.v2.const';
 import { Analytics } from 'im.v2.lib.analytics';
+import { ThreadManager } from 'im.v2.lib.channel';
 import { showExitUpdateChatConfirm } from 'im.v2.lib.confirm';
 import { type ImModelChat } from 'im.v2.model';
 import { ChatService } from 'im.v2.provider.service.chat';
@@ -35,6 +37,7 @@ export const CollabChatUpdating = {
 		ChatMembersSelector,
 		SettingsSection,
 		RightsSection,
+		ThreadsSection,
 	},
 	props: {
 		dialogId: {
@@ -63,6 +66,12 @@ export const CollabChatUpdating = {
 				manageUsersDelete: '',
 				manageUi: '',
 				manageMessages: '',
+			},
+			// the keys repeat the keys of the transport, so the block travels to it as it is
+			threadSettings: {
+				threadsEnabled: true,
+				manageThreadCreate: '',
+				manageThreadPost: '',
 			},
 		};
 	},
@@ -93,6 +102,19 @@ export const CollabChatUpdating = {
 			});
 
 			return [element];
+		},
+		// Asked of the chat and not of the form: the predicate is the client mirror of the server
+		// Chat::ownsThreadSettings() - the feature flag, the thread capability of the chat out of its
+		// payload and the channel family left out.
+		hasThreadSettings(): boolean
+		{
+			return ThreadManager.areThreadsAvailable(this.dialogId);
+		},
+		// A chat that shows no section sends none of its fields: the switch defaults to true in the
+		// model, so an unconditional payload would turn the threads of such a chat back on.
+		threadFieldsToSend(): JsonObject
+		{
+			return this.hasThreadSettings ? { ...this.threadSettings } : {};
 		},
 	},
 	async created()
@@ -125,6 +147,14 @@ export const CollabChatUpdating = {
 		{
 			this.settings.description = description;
 		},
+		onThreadsEnabledChange(threadsEnabled: boolean)
+		{
+			this.threadSettings.threadsEnabled = threadsEnabled;
+		},
+		onThreadRuleChange({ name, value }: { name: string, value: UserRoleItem })
+		{
+			this.threadSettings[name] = value;
+		},
 		async fillForm()
 		{
 			this.chatTitle = this.dialog.name;
@@ -137,6 +167,9 @@ export const CollabChatUpdating = {
 			this.rights.manageUi = this.dialog.permissions.manageUi;
 			this.rights.manageUsersAdd = this.dialog.permissions.manageUsersAdd;
 			this.rights.manageUsersDelete = this.dialog.permissions.manageUsersDelete;
+			this.threadSettings.threadsEnabled = this.dialog.threadsEnabled;
+			this.threadSettings.manageThreadCreate = this.dialog.permissions.manageThreadCreate;
+			this.threadSettings.manageThreadPost = this.dialog.permissions.manageThreadPost;
 		},
 		async getMemberEntities(): Promise<[string, number][]>
 		{
@@ -192,6 +225,7 @@ export const CollabChatUpdating = {
 				manageUsersDelete: this.rights.manageUsersDelete,
 				manageUi: this.rights.manageUi,
 				manageMessages: this.rights.manageMessages,
+				...this.threadFieldsToSend,
 			}).catch(() => {
 				this.isUpdating = false;
 			});
@@ -218,6 +252,8 @@ export const CollabChatUpdating = {
 			MenuManager.getMenuById(PopupType.createChatManageUsersDeleteMenu)?.close();
 			MenuManager.getMenuById(PopupType.createChatManageUiMenu)?.close();
 			MenuManager.getMenuById(PopupType.createChatManageMessagesMenu)?.close();
+			MenuManager.getMenuById(PopupType.createChatManageThreadCreateMenu)?.close();
+			MenuManager.getMenuById(PopupType.createChatManageThreadPostMenu)?.close();
 		},
 		getChatService(): ChatService
 		{
@@ -301,6 +337,14 @@ export const CollabChatUpdating = {
 					@ownerChange="onOwnerChange"
 					@managersChange="onManagersChange"
 					@rightChange="onRightChange"
+				/>
+				<ThreadsSection
+					v-if="hasThreadSettings"
+					:threadsEnabled="threadSettings.threadsEnabled"
+					:manageThreadCreate="threadSettings.manageThreadCreate"
+					:manageThreadPost="threadSettings.manageThreadPost"
+					@threadsEnabledChange="onThreadsEnabledChange"
+					@ruleChange="onThreadRuleChange"
 				/>
 			</template>
 		</div>

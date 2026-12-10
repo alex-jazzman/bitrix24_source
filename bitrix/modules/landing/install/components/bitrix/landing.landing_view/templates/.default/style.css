@@ -461,52 +461,31 @@
 	line-height: 0;
 }
 
-.landing-ui-panel-top-ai .landing-ui-panel-top-chat-toggle {
-	width: 34px;
-	height: 28px;
+.landing-ui-panel-top-chat-toggle.landing-ai-assistant-panel__toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 36px;
+	width: 36px;
+	height: 36px;
+	padding: 0;
 	border: none;
-	border-radius: 8px;
-	background:
-		url(/bitrix/js/landing/aiassistant/widgetpanel/images/btn-bitrix-gpt.svg) center no-repeat,
-		linear-gradient(269.7deg, #FEF5F4 1.77%, #FCEFF8 16.38%, #F1F0FF 50.5%, #F0F7FF 99.23%);
-	background-position: center;
-	background-repeat: no-repeat;
-	font-size: 0;
+	background: none;
 }
 
-.landing-ui-panel-top-ai:not(.landing-ai-assistant-panel-top--compact) .landing-ui-panel-top-chat-toggle {
-	border: 1px solid transparent;
-	background-image:
-		url(/bitrix/js/landing/aiassistant/widgetpanel/images/btn-bitrix-gpt.svg),
-		linear-gradient(#fff, #fff),
-		linear-gradient(263.75deg, #F89ECB -5.96%, #ED99E0 15.13%, #CC9AFD 47.18%, #92AEFE 72.28%, #73C6F3 94.05%);
-	background-origin: padding-box, padding-box, border-box;
-	background-clip: padding-box, padding-box, border-box;
-	background-position: center, center, center;
-	background-repeat: no-repeat;
+.landing-ai-assistant-panel__toggle-avatar {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	transform: scale(.82);
+	transform-origin: center;
+	pointer-events: none;
 }
 
-.landing-ui-panel-top:not(.landing-ui-panel-top-ai) .landing-ui-panel-top-chat-toggle {
-	width: 34px;
-	height: 28px;
-	border: none;
-	border-radius: 8px;
-	background:
-		url(/bitrix/js/landing/aiassistant/widgetpanel/images/btn-bitrix-gpt.svg) center no-repeat,
-		linear-gradient(269.7deg, #FEF5F4 1.77%, #FCEFF8 16.38%, #F1F0FF 50.5%, #F0F7FF 99.23%);
-	font-size: 0;
-}
-
-.landing-ui-panel-top:not(.landing-ui-panel-top-ai):not(.landing-ai-assistant-panel-top--compact) .landing-ui-panel-top-chat-toggle {
-	border: 1px solid transparent;
-	background-image:
-		url(/bitrix/js/landing/aiassistant/widgetpanel/images/btn-bitrix-gpt.svg),
-		linear-gradient(#fff, #fff),
-		linear-gradient(263.75deg, #F89ECB -5.96%, #ED99E0 15.13%, #CC9AFD 47.18%, #92AEFE 72.28%, #73C6F3 94.05%);
-	background-origin: padding-box, padding-box, border-box;
-	background-clip: padding-box, padding-box, border-box;
-	background-position: center, center, center;
-	background-repeat: no-repeat;
+.landing-ai-assistant-panel__toggle-avatar .aiassistant-marta__avatar {
+	display: block;
 }
 
 .landing-ui-panel-top-chat-toggle:disabled,

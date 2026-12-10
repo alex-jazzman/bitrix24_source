@@ -1,0 +1,47 @@
+/* The numbers stand under the card of the list and in the middle of it: a short row of controls
+   rather than a continuation of the table. */
+.disk-restrictions-settings-quota-pagination {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+/* A number is as wide as the widest of them and no narrower, so the row keeps its step. */
+.disk-restrictions-settings-quota-pagination__item {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 32px;
+	height: 32px;
+	padding: 0 var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: transparent;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.disk-restrictions-settings-quota-pagination__item:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.disk-restrictions-settings-quota-pagination__item:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+/* The page open is filled the way the open section of the rail is, and the fill is not the only
+   mark of it: `aria-current` says the same where the fill is not seen. */
+.disk-restrictions-settings-quota-pagination__item.--current {
+	background: var(--ui-color-accent-soft-blue-2);
+	color: var(--ui-color-base-1);
+	cursor: default;
+}
+
+.disk-restrictions-settings-quota-pagination__gap {
+	padding: 0 var(--ui-space-inset-2xs);
+	color: var(--ui-color-base-4);
+}

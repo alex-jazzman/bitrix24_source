@@ -1,0 +1,400 @@
+/* The titles stand without lines between them: a column shows itself by the plate of its hovered title. */
+.ui-data-grid-header-cell {
+	color: var(--ui-color-base-0);
+	text-align: left;
+}
+
+/* A step stronger than the blue of a selected row: over a blue page the lightest one hardly shows. */
+.ui-data-grid-header-cell.--sorted {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-2);
+}
+
+.ui-data-grid-header-cell__content {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+	/* The fade of the title under the menu is measured from the end of the content (100cqw). */
+	container-type: inline-size;
+}
+
+.ui-data-grid-header-cell.--numeric .ui-data-grid-header-cell__content {
+	flex-direction: row-reverse;
+}
+
+.ui-data-grid-header-cell__sort {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-3xs);
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.ui-data-grid-header-cell.--numeric .ui-data-grid-header-cell__sort {
+	flex-direction: row-reverse;
+}
+
+.ui-data-grid-header-cell__sort:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.ui-data-grid-header-cell__title {
+	display: block;
+	min-width: 0;
+	opacity: var(--ui-opacity-60);
+}
+
+/* .ui-text paints its own colour. */
+.ui-data-grid-header-cell .ui-data-grid-header-cell__title {
+	color: inherit;
+}
+
+.ui-data-grid-header-cell.--sorted .ui-data-grid-header-cell__title {
+	color: var(--ui-color-accent-main-primary);
+	opacity: var(--ui-opacity-full);
+}
+
+/* The arrow keeps its room and is only shown, so the pointer neither cuts the title anew nor grows
+   the header: its negative margins keep the icon, taller than the title, within the line. Grey under the
+   keyboard, blue as the title of a sorted or a hovered column. */
+.ui-data-grid-header-cell__sort-icon {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+
+	display: inline-flex;
+	flex: none;
+	margin-block: var(--ui-space-stack-3xs-neg);
+	visibility: hidden;
+}
+
+.ui-data-grid-header-cell.--sorted .ui-data-grid-header-cell__sort-icon {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.ui-data-grid-header-cell:hover .ui-data-grid-header-cell__sort-icon,
+.ui-data-grid-header-cell__sort:focus-visible .ui-data-grid-header-cell__sort-icon,
+.ui-data-grid-header-cell.--sorted .ui-data-grid-header-cell__sort-icon {
+	visibility: visible;
+}
+
+/* The sign of the hint of the column follows the words of its title, before the arrow, grey as the arrow under the
+   keyboard; a right-aligned title keeps it after its words too. A press on it neither sorts nor drags the column. */
+.ui-data-grid-header-cell__hint {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	margin-block: var(--ui-space-stack-3xs-neg);
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-circle);
+	background: none;
+	color: inherit;
+	cursor: help;
+}
+
+.ui-data-grid-header-cell__hint-icon {
+	display: inline-flex;
+}
+
+.ui-data-grid-header-cell__hint:hover {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.ui-data-grid-header-cell__hint:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.ui-data-grid-header-cell.--numeric .ui-data-grid-header-cell__hint {
+	order: -1;
+}
+
+/* A narrow column cuts the words of its title, but keeps their start beside the sign. */
+.ui-data-grid-header-cell.--with-hint .ui-data-grid-header-cell__title {
+	min-width: 2em;
+}
+
+/* The menu comes over the end of the content, or over the start of a right-aligned one: a title with a hint keeps
+   that room free instead of fading under the menu, so its sign stays where the pointer and the eye find it. */
+.ui-data-grid-header-cell.--with-hint.--with-menu:not(.--numeric) .ui-data-grid-header-cell__content {
+	padding-inline-end: calc(var(--ui-data-grid-tool-width) - var(--ui-space-inline-xs));
+}
+
+.ui-data-grid-header-cell.--with-hint.--with-menu.--numeric:not(.--with-tools) .ui-data-grid-header-cell__content {
+	padding-inline-start: calc(var(--ui-data-grid-tool-width) - var(--ui-space-inline-xs));
+}
+
+/* No plate of its own: over the translucent header a plate would stand out as a patch. */
+.ui-data-grid-header-cell__menu {
+	position: absolute;
+	top: 50%;
+	right: calc(-1 * var(--ui-space-inline-xs));
+	display: inline-flex;
+	transform: translateY(-50%);
+	visibility: hidden;
+}
+
+/* The grey veil of the plain button turns the blue of a sorted or a hovered column dull; the tokens have no
+   step between soft-blue-2 and soft-blue-1, so the hover takes their middle. */
+.ui-data-grid-header-cell:is(.--sorted, :hover) .ui-data-grid-header-cell__menu .ui-btn.--air {
+	--ui-btn-background-hover: color-mix(in srgb, var(--ui-color-accent-soft-blue-1), var(--ui-color-accent-soft-blue-2));
+	--ui-btn-background-active: var(--ui-color-accent-soft-blue-1);
+}
+
+.ui-data-grid-header-cell.--numeric .ui-data-grid-header-cell__menu {
+	right: auto;
+	left: calc(-1 * var(--ui-space-inline-xs));
+}
+
+/* One with tools keeps room for them at the right edge, and the menu stands in it over the last of
+   them, sm from the edge: it covers nothing and needs no fade. */
+.ui-data-grid-header-cell.--numeric.--with-tools .ui-data-grid-header-cell__menu {
+	right: calc(var(--ui-space-inline-sm) - var(--ui-data-grid-tools-space));
+	left: auto;
+}
+
+/* The title, its arrow and its focus ring fade out under the menu over md instead of being cut:
+   the fade ends where the button starts, counted from the far end of the content, and the mask
+   reaches past the title by the ring. A right-aligned title fades towards its start. */
+.ui-data-grid-header-cell {
+	--ui-data-grid-menu-fade: var(--ui-space-inline-md);
+	--ui-data-grid-menu-ring: var(--ui-space-inline-xs);
+	--ui-data-grid-menu-start: calc(100cqw + var(--ui-space-inline-xs) - var(--ui-data-grid-tool-width) + var(--ui-data-grid-menu-ring));
+	--ui-data-grid-menu-side: to right;
+}
+
+.ui-data-grid-header-cell.--numeric {
+	--ui-data-grid-menu-side: to left;
+}
+
+.ui-data-grid-header-cell.--with-menu:not(.--resizing, .--numeric.--with-tools, .--with-hint):is(
+	:hover,
+	:focus-within,
+	.--menu-shown
+) {
+	--ui-data-grid-title-mask: linear-gradient(
+		var(--ui-data-grid-menu-side),
+		var(--ui-color-base-black-fixed) calc(var(--ui-data-grid-menu-start) - var(--ui-data-grid-menu-fade)),
+		transparent var(--ui-data-grid-menu-start)
+	);
+}
+
+.ui-data-grid-header-cell__sort,
+.ui-data-grid-header-cell__content > .ui-data-grid-header-cell__title {
+	mask-image: var(--ui-data-grid-title-mask, none);
+	mask-position: calc(-1 * var(--ui-data-grid-menu-ring)) calc(-1 * var(--ui-data-grid-menu-ring));
+	mask-size: calc(100% + 2 * var(--ui-data-grid-menu-ring)) calc(100% + 2 * var(--ui-data-grid-menu-ring));
+	mask-repeat: no-repeat;
+	mask-clip: no-clip;
+}
+
+/* A title the keyboard is on stops short of the menu instead of fading out under it, as the fade would take
+   its focus ring along: it ends in an ellipsis there. */
+.ui-data-grid-header-cell.--with-menu:not(.--resizing, .--numeric.--with-tools, .--with-hint)
+	.ui-data-grid-header-cell__sort:focus-visible {
+	max-width: calc(100cqw + var(--ui-space-inline-xs) - var(--ui-data-grid-tool-width) - var(--ui-data-grid-focus-room));
+	mask-image: none;
+}
+
+.ui-data-grid-header-cell:hover .ui-data-grid-header-cell__menu,
+.ui-data-grid-header-cell:focus-within .ui-data-grid-header-cell__menu,
+.ui-data-grid-header-cell.--menu-shown .ui-data-grid-header-cell__menu {
+	visibility: visible;
+}
+
+.ui-data-grid-header-cell.--resizing .ui-data-grid-header-cell__menu {
+	visibility: hidden;
+}
+
+.ui-data-grid-header-cell__resizer {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 1;
+	width: var(--ui-space-inline-xs);
+	cursor: col-resize;
+	touch-action: none;
+}
+
+/* A service cell has no resizer, so before the first column it draws the line of its border itself. */
+.ui-data-grid-header-cell__resizer::after,
+.ui-data-grid-table__header-cell.--service::after {
+	content: '';
+	position: absolute;
+	top: var(--ui-space-stack-xs);
+	right: 0;
+	bottom: var(--ui-space-stack-xs);
+	width: var(--ui-border-width-thick);
+	border-radius: var(--ui-border-radius-3xs);
+	background: transparent;
+	transition: background-color 150ms ease;
+}
+
+/* A hovered column lifts its title: a pale blue plate with rounded top corners and a blue line under it, the
+   look of the copy of its title that goes with the pointer when the column is dragged. In the place the column
+   lands in, its title keeps the plate without the line (only the taken one shows it then). The plate and the
+   line lie under the content of the cell, and the cell keeps the background of the header, so its corners show
+   the header and not the page. The border has no line of its own: the resizer shows itself by the pointer and
+   draws the line only while it moves. */
+.ui-data-grid-table:not(.--column-dragging) .ui-data-grid-header-cell:not(.--resizing):hover,
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell {
+	isolation: isolate;
+}
+
+.ui-data-grid-table:not(.--column-dragging) .ui-data-grid-header-cell:not(.--resizing):hover::before,
+.ui-data-grid-table:not(.--column-dragging) .ui-data-grid-header-cell:not(.--resizing):hover::after,
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	pointer-events: none;
+}
+
+.ui-data-grid-table:not(.--column-dragging) .ui-data-grid-header-cell:not(.--resizing):hover::before,
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell::before {
+	inset: 0;
+	border-start-start-radius: var(--ui-border-radius-sm);
+	border-start-end-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-accent-soft-blue-3);
+}
+
+/* The line is a quieter blue than the content: the primary one stood out of the plate. */
+.ui-data-grid-table:not(.--column-dragging) .ui-data-grid-header-cell:not(.--resizing):hover::after {
+	inset-inline: 0;
+	bottom: calc(-1 * var(--ui-border-width-thin));
+	height: var(--ui-border-width-thick);
+	background: var(--ui-color-accent-soft-border-blue);
+}
+
+/* On the plate the title is blue throughout, as a sorted one: its text, its arrow, its grip and its menu take
+   the primary blue. The menu keeps it while it is open, and in a sorted column. */
+.ui-data-grid-table:not(.--column-dragging)
+	.ui-data-grid-header-cell:not(.--resizing):hover
+	.ui-data-grid-header-cell__title {
+	color: var(--ui-color-accent-main-primary);
+	opacity: var(--ui-opacity-full);
+}
+
+.ui-data-grid-table:not(.--column-dragging)
+	.ui-data-grid-header-cell:not(.--resizing):hover
+	.ui-data-grid-header-cell__sort-icon {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.ui-data-grid-header-cell:is(.--sorted, :hover, .--menu-shown) .ui-data-grid-header-cell__menu .ui-icon-set {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell::before {
+	opacity: var(--ui-data-grid-column-taken, 0);
+}
+
+.ui-data-grid-header-cell.--resizing .ui-data-grid-header-cell__resizer::after {
+	background: var(--ui-color-accent-main-primary);
+}
+
+/* The grip of a column that can move stands in the start padding of the title, which keeps its place, and comes
+   with the pointer over the header in the primary blue. Its icon may be wider than the padding and takes no
+   pointer: a press in the padding goes to the grip. */
+.ui-data-grid-header-cell__drag {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	inset-inline-start: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-data-grid-cell-padding-lr);
+	cursor: grab;
+	touch-action: none;
+	visibility: hidden;
+}
+
+.ui-data-grid-header-cell__drag > * {
+	flex: none;
+	pointer-events: none;
+}
+
+.ui-data-grid-header-cell:hover .ui-data-grid-header-cell__drag {
+	visibility: visible;
+}
+
+.ui-data-grid-header-cell.--resizing .ui-data-grid-header-cell__drag {
+	visibility: hidden;
+}
+
+/* A column on the way (lib/column-drag): the pointer holds it over the buttons of the titles too, and no text is
+   selected on the way. */
+.ui-data-grid-table.--column-dragging,
+.ui-data-grid-table.--column-dragging * {
+	cursor: grabbing;
+	user-select: none;
+}
+
+/* The header leaves out what a column on the way does not need: the grips (the copy has its own), the menus,
+   the arrows of the columns not sorted and the borders of a column. */
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell__drag,
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell__menu,
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell:not(.--sorted) .ui-data-grid-header-cell__sort-icon {
+	visibility: hidden;
+}
+
+.ui-data-grid-table.--column-dragging .ui-data-grid-header-cell .ui-data-grid-header-cell__resizer::after,
+.ui-data-grid-table.--column-dragging .ui-data-grid-table__header-cell.--service::after {
+	background: transparent;
+}
+
+/* The copy of the title that goes with the pointer: the plate of a hovered title of the size of the header cell,
+   pale blue with rounded top corners and the quiet blue line under it, with the grip and the title in blue. It
+   has no shadow: it slides over the other titles and stays within the header. It stands at the corner of the
+   grid and goes by a transform (lib/column-drag), which lays nothing out anew. */
+.ui-data-grid-column-ghost {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	padding-inline: var(--ui-data-grid-cell-padding-lr);
+	border-start-start-radius: var(--ui-border-radius-sm);
+	border-start-end-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-accent-soft-blue-3);
+	color: var(--ui-color-base-0);
+	pointer-events: none;
+	will-change: transform;
+}
+
+.ui-data-grid-column-ghost::after {
+	content: '';
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
+	height: var(--ui-border-width-thick);
+	background: var(--ui-color-accent-soft-border-blue);
+}
+
+.ui-data-grid-column-ghost.--numeric {
+	justify-content: flex-end;
+}
+
+.ui-data-grid-column-ghost .ui-data-grid-header-cell__drag {
+	visibility: visible;
+}
+
+.ui-data-grid-column-ghost .ui-data-grid-header-cell__title {
+	color: var(--ui-color-accent-main-primary);
+	opacity: var(--ui-opacity-full);
+}

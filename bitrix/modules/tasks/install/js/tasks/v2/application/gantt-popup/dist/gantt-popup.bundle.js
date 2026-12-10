@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
-(function (exports, main_popup, ui_vue3, ui_vue3_mixins_locMixin, tasks_v2_core, ui_vue3_components_richLoc, ui_vue3_components_button, ui_system_input_vue, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_const, tasks_v2_lib_relationError, tasks_v2_lib_relationTasksDialog, tasks_v2_provider_service_relationService, ui_system_menu_vue, ui_vue3_components_popup) {
+(function (exports, main_core, main_popup, ui_vue3, ui_vue3_mixins_locMixin, tasks_v2_core, ui_vue3_components_richLoc, ui_vue3_components_button, ui_system_input_vue, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_const, tasks_v2_lib_analytics, tasks_v2_lib_entitySelectorDialog, tasks_v2_lib_relationError, tasks_v2_lib_relationTasksDialog, tasks_v2_provider_service_relationService, tasks_v2_provider_service_taskService, ui_system_menu_vue, ui_vue3_components_popup) {
 	'use strict';
 
 	const sectionCodeHelp = 'help';
@@ -13,6 +13,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			BMenu: ui_system_menu_vue.BMenu
 		},
 		props: {
+			id: {
+				type: String,
+				required: true
+			},
 			type: {
 				type: String,
 				required: true
@@ -27,6 +31,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			menuOptions() {
 				return {
 					bindElement: this.bindElement,
+					ariaLabel: this.loc('TASKS_V2_GANTT_POPUP_TYPE_MENU_ARIA_LABEL'),
 					sections: [{
 						code: sectionCodeHelp
 					}],
@@ -77,9 +82,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			}
 		},
 		template: `
-		<BMenu :options="menuOptions" @close="$emit('close')"/>
+		<BMenu :id="id" :options="menuOptions" @close="$emit('close')"/>
 	`
 	};
+
+	const ganttPopupTaskFieldSelector = '[data-gantt-popup-task-field]';
 
 	// @vue/component
 	const GanttPopupContent = {
@@ -94,7 +101,16 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			GanttMenu
 		},
 		inject: {
-			analytics: {}
+			// The popup is also mounted as a standalone app by GanttPopupApi, which provides nothing.
+			analytics: {
+				default: () => ({})
+			},
+			cardType: {
+				default: tasks_v2_const.CardType.Full
+			},
+			embedded: {
+				default: false
+			}
 		},
 		props: {
 			taskId: {
@@ -129,11 +145,23 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			return {
 				task: null,
 				type: 'finish_start',
+				taskDialogId: `tasks-v2-gantt-popup-task-dialog-${main_core.Text.getRandom(8).toLowerCase()}`,
+				typeMenuId: `tasks-v2-gantt-popup-type-menu-${main_core.Text.getRandom(8).toLowerCase()}`,
+				taskErrorId: `tasks-v2-gantt-popup-task-error-${main_core.Text.getRandom(8).toLowerCase()}`,
+				isDialogShown: false,
 				isMenuShown: false,
 				error: null
 			};
 		},
 		computed: {
+			taskAriaLabel() {
+				if (!this.task) {
+					return this.loc('TASKS_V2_GANTT_POPUP_TASK');
+				}
+				return this.loc('TASKS_V2_GANTT_POPUP_TASK_ARIA_LABEL', {
+					'#VALUE#': this.task.title
+				});
+			},
 			typeTitle() {
 				return {
 					finish_start: this.loc('TASKS_V2_GANTT_FINISH_START'),
@@ -141,28 +169,63 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					start_finish: this.loc('TASKS_V2_GANTT_START_FINISH'),
 					finish_finish: this.loc('TASKS_V2_GANTT_FINISH_FINISH')
 				}[this.type];
+			},
+			typeAriaLabel() {
+				return this.loc('TASKS_V2_GANTT_POPUP_TYPE_ARIA_LABEL', {
+					'#VALUE#': this.typeTitle
+				});
+			}
+		},
+		mounted() {
+			this.syncFieldAccessibility();
+		},
+		updated() {
+			this.syncFieldAccessibility();
+		},
+		beforeUnmount() {
+			this.handleClose = null;
+			if (this.isDialogShown) {
+				this.isDialogShown = false;
+				tasks_v2_lib_relationTasksDialog.ganttDialog.dialog.hide();
 			}
 		},
 		methods: {
 			showDialog() {
+				if (this.isDialogShown) {
+					return;
+				}
+				this.isDialogShown = true;
 				this.freeze();
 				this.handleClose = this.handleDialogClose;
 				tasks_v2_lib_relationTasksDialog.ganttDialog.show({
-					targetNode: this.$refs.task.$refs.inputContainer,
+					targetNode: this.$refs.task.$el,
 					targetContainer: this.$refs.task.$el.closest('body'),
 					taskId: this.taskId,
 					ids: this.task ? [this.task.id] : [],
-					analytics: this.analytics,
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
+					},
 					onClose: items => this.handleClose?.(items[0])
 				});
+				tasks_v2_lib_relationTasksDialog.ganttDialog.dialog.getPopup().getPopupContainer().id = this.taskDialogId;
 			},
 			clearTask() {
+				const taskField = this.$refs.task.$el;
 				this.handleClose = null;
 				this.task = null;
 				this.error = null;
+				this.$nextTick(() => taskField.focus());
 			},
 			handleDialogClose(item) {
+				const taskField = this.$refs.task?.$el;
+				if (!taskField) {
+					return;
+				}
+				this.isDialogShown = false;
 				this.unfreeze();
+				tasks_v2_lib_entitySelectorDialog.restoreOpenerFocus(taskField);
 				if (this.task && item && this.task.id === item.getId()) {
 					return;
 				}
@@ -176,6 +239,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 			},
 			showMenu() {
+				if (this.isMenuShown) {
+					return;
+				}
 				this.isMenuShown = true;
 				this.freeze();
 			},
@@ -185,6 +251,32 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			},
 			showHelpDesk() {
 				top.BX.Helper.show('redirect=detail&code=18127718');
+			},
+			handleTaskKeyDown(event) {
+				if (!['Enter', ' ', 'ArrowDown'].includes(event.key)) {
+					return;
+				}
+				event.preventDefault();
+				this.showDialog();
+			},
+			handleTypeKeyDown(event) {
+				if (!['Enter', ' ', 'ArrowDown'].includes(event.key)) {
+					return;
+				}
+				event.preventDefault();
+				this.showMenu();
+			},
+			syncFieldAccessibility() {
+				this.syncField(this.$refs.task, this.taskAriaLabel);
+				this.syncField(this.$refs.type, this.typeAriaLabel);
+				const error = this.$refs.task.$el.querySelector('.ui-system-input-label.--error');
+				if (error) {
+					error.id = this.taskErrorId;
+				}
+			},
+			syncField(field, ariaLabel) {
+				field.$el.setAttribute('aria-label', ariaLabel);
+				field.$refs.input.setAttribute('tabindex', '-1');
 			},
 			async checkDependence(dependentId) {
 				this.error = await tasks_v2_provider_service_relationService.ganttService.checkDependence({
@@ -199,48 +291,106 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					dependentId: this.task.id,
 					type: this.type
 				});
+				this.sendAnalytics(!error);
 				if (error) {
 					void tasks_v2_lib_relationError.relationError.setTaskId(this.taskId).showError(error, tasks_v2_const.TaskField.Gantt);
 					return;
 				}
 				this.updated?.();
+			},
+			// The component `task` is the dependent task, so the counters come from the store.
+			sendAnalytics(isSuccess) {
+				const task = tasks_v2_provider_service_taskService.taskService.getStoreTask(this.taskId);
+				const group = tasks_v2_core.Core.getStore().getters[`${tasks_v2_const.Model.Groups}/getById`](task?.groupId);
+				tasks_v2_lib_analytics.analytics.sendGanttAdd(this.analytics, {
+					cardType: this.cardType,
+					embedded: this.embedded,
+					isSuccess,
+					taskId: this.taskId,
+					viewersCount: task?.auditorsIds?.length ?? 0,
+					coexecutorsCount: task?.accomplicesIds?.length ?? 0,
+					collabId: group?.type === tasks_v2_const.GroupType.Collab ? group.id : null
+				});
 			}
 		},
 		template: `
-		<div class="tasks-field-gantt-popup">
+		<div class="tasks-field-gantt-popup" :data-testid="'tasks-gantt-popup-content-' + taskId">
 			<div class="tasks-field-gantt-popup-header">
 				<HeadlineMd>{{ loc('TASKS_V2_GANTT_POPUP_TITLE') }}</HeadlineMd>
-				<BIcon :name="Outline.CROSS_L" hoverable @click="close"/>
+				<button
+					type="button"
+					class="tasks-field-gantt-popup-icon-button"
+					:data-testid="'tasks-gantt-popup-close-btn-' + taskId"
+					:aria-label="loc('TASKS_V2_GANTT_POPUP_CLOSE_ARIA_LABEL')"
+					@click="close"
+				>
+					<BIcon :name="Outline.CROSS_L" hoverable aria-hidden="true"/>
+				</button>
 			</div>
 			<TextMd className="tasks-field-gantt-popup-description">
 				<RichLoc :text="loc('TASKS_V2_GANTT_POPUP_DESCRIPTION')" placeholder="[helpdesk]">
 					<template #helpdesk="{ text }">
-						<span class="tasks-field-gantt-popup-description-help" @click="showHelpDesk">
-							<BIcon :name="Outline.KNOWLEDGE_BASE"/>
+						<button
+							type="button"
+							class="tasks-field-gantt-popup-description-help"
+							:data-testid="'tasks-gantt-popup-help-btn-' + taskId"
+							@click="showHelpDesk"
+						>
+							<BIcon :name="Outline.KNOWLEDGE_BASE" aria-hidden="true"/>
 							<TextXs>{{ text }}</TextXs>
-						</span>
+						</button>
 					</template>
 				</RichLoc>
 			</TextMd>
-			<BInput
-				:modelValue="task?.title ?? ''"
-				:label="loc('TASKS_V2_GANTT_POPUP_TASK')"
-				dropdown
-				:withClear="Boolean(task)"
-				clickable
-				:error
-				ref="task"
-				@click="showDialog"
-				@clear="clearTask"
-			/>
+			<div class="tasks-field-gantt-popup-task-field">
+				<BInput
+					:modelValue="task?.title ?? ''"
+					:label="loc('TASKS_V2_GANTT_POPUP_TASK')"
+					:ariaLabel="taskAriaLabel"
+					dropdown
+					clickable
+					:error
+					ref="task"
+					:data-testid="'tasks-gantt-popup-task-field-' + taskId"
+					role="combobox"
+					aria-haspopup="dialog"
+					:aria-expanded="String(isDialogShown)"
+					:aria-controls="taskDialogId"
+					tabindex="0"
+					:data-gantt-popup-task-field="true"
+					:aria-invalid="error ? 'true' : null"
+					:aria-describedby="error ? taskErrorId : null"
+					@click="showDialog"
+					@keydown="handleTaskKeyDown"
+				/>
+				<button
+					v-if="task"
+					type="button"
+					class="tasks-field-gantt-popup-task-clear"
+					:data-testid="'tasks-gantt-popup-task-clear-btn-' + taskId"
+					:aria-label="loc('TASKS_V2_GANTT_POPUP_TASK_CLEAR_ARIA_LABEL')"
+					@click="clearTask"
+				>
+					<BIcon :name="Outline.CROSS_L" aria-hidden="true"/>
+				</button>
+			</div>
 			<BInput
 				:modelValue="typeTitle"
 				:label="loc('TASKS_V2_GANTT_POPUP_TYPE')"
+				:ariaLabel="typeAriaLabel"
 				dropdown
 				clickable
 				:active="isMenuShown"
 				ref="type"
+				:data-testid="'tasks-gantt-popup-type-field-' + taskId"
+				role="combobox"
+				aria-haspopup="menu"
+				aria-expanded="false"
+				:aria-controls="typeMenuId"
+				tabindex="0"
+				:data-gantt-popup-type-field="true"
 				@click="showMenu"
+				@keydown="handleTypeKeyDown"
 			/>
 			<div class="tasks-field-gantt-popup-buttons">
 				<UiButton
@@ -248,17 +398,25 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					:style="AirButtonStyle.PRIMARY"
 					:size="ButtonSize.LARGE"
 					:disabled="Boolean(!task || error)"
+					:data-testid="'tasks-gantt-popup-add-btn-' + taskId"
 					@click="handleAdd"
 				/>
 				<UiButton
 					:text="loc('TASKS_V2_GANTT_POPUP_CANCEL')"
 					:style="AirButtonStyle.OUTLINE"
 					:size="ButtonSize.LARGE"
+					:data-testid="'tasks-gantt-popup-cancel-btn-' + taskId"
 					@click="close"
 				/>
 			</div>
 		</div>
-		<GanttMenu v-if="isMenuShown" v-model:type="type" :bindElement="$refs.type.$refs.inputContainer" @close="hideMenu"/>
+		<GanttMenu
+			v-if="isMenuShown"
+			v-model:type="type"
+			:id="typeMenuId"
+			:bindElement="$refs.type.$el"
+			@close="hideMenu"
+		/>
 	`
 	};
 
@@ -292,6 +450,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				autoHide: true,
 				closeByEsc: true,
 				animation: 'fading',
+				ariaLabel: main_core.Loc.getMessage('TASKS_V2_GANTT_POPUP_TITLE'),
+				focusTrap: {
+					initialFocus: ganttPopupTaskFieldSelector
+				},
 				bindOptions: {
 					forceBindPosition: true
 				},
@@ -352,7 +514,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					bindElement: this.bindElement,
 					padding: 14,
 					width: 470,
-					targetContainer: document.body
+					targetContainer: document.body,
+					ariaLabel: this.loc('TASKS_V2_GANTT_POPUP_TITLE'),
+					focusTrap: {
+						initialFocus: ganttPopupTaskFieldSelector
+					}
 				};
 			}
 		},
@@ -376,5 +542,5 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	exports.GanttPopup = GanttPopup;
 	exports.GanttPopupApi = GanttPopupApi;
 
-})(this.BX.Tasks.V2.Application = this.BX.Tasks.V2.Application || {}, BX.Main, BX.Vue3, BX.Vue3.Mixins, BX.Tasks.V2, BX.UI.Vue3.Components, BX.Vue3.Components, BX.UI.System.Input.Vue, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.UI.System.Menu, BX.UI.Vue3.Components);
+})(this.BX.Tasks.V2.Application = this.BX.Tasks.V2.Application || {}, BX, BX.Main, BX.Vue3, BX.Vue3.Mixins, BX.Tasks.V2, BX.UI.Vue3.Components, BX.Vue3.Components, BX.UI.System.Input.Vue, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.UI.System.Menu, BX.UI.Vue3.Components);
 //# sourceMappingURL=gantt-popup.bundle.js.map

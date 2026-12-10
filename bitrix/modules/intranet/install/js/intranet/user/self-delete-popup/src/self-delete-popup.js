@@ -2,8 +2,7 @@ import { ajax, Loc, Type } from 'main.core';
 import { UI } from 'ui.notification';
 import { Dialog } from 'ui.system.dialog';
 
-import { Messenger } from 'im.public';
-import 'im.v2.lib.opener';
+import { Messenger } from 'im.public.iframe';
 
 import { FreeLicenseScreen } from './component/free-license-screen';
 import { PaidLicenseScreen } from './component/paid-license-screen';

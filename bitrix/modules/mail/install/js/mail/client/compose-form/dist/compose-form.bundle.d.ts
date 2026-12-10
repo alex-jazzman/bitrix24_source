@@ -59,6 +59,8 @@ type ComposeInitialData = {
 		templates?: boolean;
 		saveTemplate?: boolean;
 		subjectGeneration?: boolean;
+		/** Whether the sender selector may offer an SMTP sender; the server follows the rule of the old form. */
+		smtpSender?: boolean;
 	};
 	/** IANA identifier of the zone the author schedules a letter in. */
 	authorTimezoneId?: string;

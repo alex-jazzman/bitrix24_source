@@ -1,0 +1,10 @@
+.disk-restrictions-settings-format-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-xs);
+}
+
+/* An empty list takes no room: the card would otherwise keep a gap under the field. */
+.disk-restrictions-settings-format-chips.--empty {
+	display: none;
+}

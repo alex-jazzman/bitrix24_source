@@ -126,10 +126,12 @@
 .editor-chart-catalog-item__content {
 	display: flex;
 	flex-direction: column;
+	flex-shrink: 0;
 	height: 100%;
 	width: 260px;
 	padding-top: 4px;
 	padding-right: 5px;
+	overflow: hidden;
 
 }
 
@@ -169,10 +171,11 @@
 	-webkit-box-orient: vertical;
 	overflow: hidden;
 	text-overflow: ellipsis;
+	flex-shrink: 0;
+	height: 30px;
 	font-size: var(--ui-font-size-xs);
 	line-height: 15px;
 	color: var(--ui-color-gray-50);
-	min-height: 0;
 }
 
 .ui-node-item__dragging .editor-chart-catalog-item__subtitle {
@@ -185,8 +188,29 @@
 
 .editor-chart-catalog-item__icon-container
 {
+	position: relative;
 	display: flex;
 	align-items: flex-start;
 	height: 100%;
 	padding-top: 4px;
+	/* The tab sticks out to the left of the tile and must not be clipped. */
+	overflow: visible;
+}
+
+/*
+ * The trigger wears the same tab its block wears on the canvas: a blue rounded strip that peeks out
+ * from under the tile. Only 4px of it show; the rest hides behind the tile, whose background colours
+ * are all opaque, so nothing shows through. The tile is 38px here, so the strip keeps the canvas
+ * proportion - about two thirds of the tile height. The container pads 4px from the top before the
+ * tile starts, and the strip is positioned against the container, so centring it on the tile is
+ * 4 + (38 - 26) / 2 = 10.
+ */
+.editor-chart-catalog-item__trigger-tab {
+	position: absolute;
+	top: 10px;
+	left: -4px;
+	width: 14px;
+	height: 26px;
+	border-radius: 6px;
+	background-color: var(--trigger-tab-color, #5C9EF5);
 }

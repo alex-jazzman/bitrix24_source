@@ -9,41 +9,6 @@ $page = (isset($_GET["page"])) ? $_GET["page"] : "list";
 
 switch ($page)
 {
-	case "list":
-		$APPLICATION->IncludeComponent("bitrix:mobile.crm.contact.list", "", array(
-			"GRID_ID" => "mobile_crm_contact_list",
-			"ITEM_PER_PAGE" => 20,
-			"CONTACT_VIEW_URL_TEMPLATE" => SITE_DIR."mobile/crm/contact/?page=view&contact_id=#contact_id#",
-			"CONTACT_EDIT_URL_TEMPLATE" => SITE_DIR."mobile/crm/contact/?page=edit&contact_id=#contact_id#",
-			"CONTACT_CREATE_URL_TEMPLATE" => SITE_DIR."mobile/crm/contact/?page=edit",
-			'COMPANY_SHOW_URL_TEMPLATE' => SITE_DIR.'mobile/crm/company?page=view&company_id=#company_id#',
-		));
-		break;
-	case "fields":
-		$fields = CCrmMobileHelper::getContactFields();
-		$APPLICATION->IncludeComponent("bitrix:mobile.interface.fields", "", array(
-			"GRID_ID" => "mobile_crm_contact_list",
-			"ALL_FIELDS" => $fields,
-			"SELECTED_FIELDS" => array("NAME", "TITLE", "ASSIGNED_BY", "POST", "COMPANY_ID", "PHOTO", "PHONE", "EMAIL"),
-			"EVENT_NAME" => "onContactListFields"
-		));
-		break;
-	case "sort":
-		$sortFields = CCrmMobileHelper::getContactSortFields();
-		$APPLICATION->IncludeComponent("bitrix:mobile.interface.sort", "", array(
-			"GRID_ID" => "mobile_crm_contact_list",
-			"SORT_FIELDS" => $sortFields,
-			"EVENT_NAME" => "onContactListSort"
-		));
-		break;
-	case "filter":
-		$filterFields = CCrmMobileHelper::getContactFilterFields();
-		$APPLICATION->IncludeComponent("bitrix:mobile.interface.filter", "", array(
-			"GRID_ID" => "mobile_crm_contact_list",
-			"FIELDS" => $filterFields,
-			"EVENT_NAME" => "onContactListFilter"
-		));
-		break;
 	case "edit":
 		$APPLICATION->IncludeComponent(
 			"bitrix:mobile.crm.contact.edit",

@@ -62,7 +62,22 @@ jn.define('statemanager/redux/slices/field-filter', (require, exports, module) =
 		entity.values = {};
 		entity.search = '';
 		entity.currentFilterId = null;
+		Object.assign(entity, { presetSnapshot: null });
 	};
+
+	const createPresetSnapshot = (currentFilterId, values, search) => (
+		Type.isStringFilled(currentFilterId)
+			? {
+				currentFilterId,
+				values: JSON.parse(JSON.stringify(Type.isPlainObject(values) ? values : {})),
+				search: Type.isStringFilled(search) ? search : '',
+			}
+			: null
+	);
+
+	const updatePresetSnapshot = (entity) => Object.assign(entity, {
+		presetSnapshot: createPresetSnapshot(entity.currentFilterId, entity.values, entity.search),
+	});
 
 	/**
 	 * The fields of the form once a preset has been applied: the ones the form already shows, and
@@ -116,6 +131,7 @@ jn.define('statemanager/redux/slices/field-filter', (require, exports, module) =
 					entity.values = Type.isPlainObject(values) ? values : {};
 					entity.search = Type.isStringFilled(search) ? search : '';
 					entity.currentFilterId = currentFilterId ?? null;
+					updatePresetSnapshot(entity);
 					entity.rows = Type.isArray(rows) ? [...rows] : [];
 
 					return;
@@ -128,6 +144,7 @@ jn.define('statemanager/redux/slices/field-filter', (require, exports, module) =
 					values: Type.isPlainObject(values) ? values : {},
 					search: Type.isStringFilled(search) ? search : '',
 					currentFilterId: currentFilterId ?? null,
+					presetSnapshot: createPresetSnapshot(currentFilterId, values, search),
 					rows: Type.isArray(rows) ? [...rows] : [],
 				});
 			},
@@ -162,6 +179,7 @@ jn.define('statemanager/redux/slices/field-filter', (require, exports, module) =
 			}),
 			filterCurrentFilterIdChanged: withEntity((entity, { currentFilterId }) => {
 				entity.currentFilterId = currentFilterId ?? null;
+				updatePresetSnapshot(entity);
 			}),
 			// the answer carries the pointer of the pinned preset next to the list, so both are put
 			// down together: a screen that kept the pointer of its own could not show a pin
@@ -256,6 +274,7 @@ jn.define('statemanager/redux/slices/field-filter', (require, exports, module) =
 				entity.values = Type.isPlainObject(values) ? { ...values } : {};
 				entity.search = Type.isStringFilled(search) ? search : '';
 				entity.currentFilterId = currentFilterId ?? null;
+				updatePresetSnapshot(entity);
 				// the form keeps its fields and takes the ones the preset brings on top, see mergeRows
 				entity.rows = mergeRows(entity.rows, rows);
 			}),

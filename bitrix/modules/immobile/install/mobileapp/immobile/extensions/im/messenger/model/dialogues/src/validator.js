@@ -106,6 +106,12 @@ jn.define('im/messenger/model/dialogues/validator', (require, exports, module) =
 			result.markedId = fields.markedId;
 		}
 
+		// written by the client alone - the server has no such field, so a loaded chat leaves it as it is
+		if (Type.isNumber(fields.localMarkedId))
+		{
+			result.localMarkedId = fields.localMarkedId;
+		}
+
 		if (!Type.isUndefined(fields.last_message_id))
 		{
 			fields.lastMessageId = fields.last_message_id;
@@ -394,6 +400,16 @@ jn.define('im/messenger/model/dialogues/validator', (require, exports, module) =
 			result.parentMessageId = fields.parent_message_id ?? fields.parentMessageId;
 		}
 
+		if (Type.isBoolean(fields.canHaveThreads))
+		{
+			result.canHaveThreads = fields.canHaveThreads;
+		}
+
+		if (Type.isBoolean(fields.threadsEnabled))
+		{
+			result.threadsEnabled = fields.threadsEnabled;
+		}
+
 		if (fields.tariffRestrictions)
 		{
 			result.tariffRestrictions = fields.tariffRestrictions;
@@ -432,6 +448,15 @@ jn.define('im/messenger/model/dialogues/validator', (require, exports, module) =
 		{
 			// server data is the source of truth: an explicit null resets the local state
 			result.copilotGenerationState = null;
+		}
+
+		if (Type.isPlainObject(fields.copilotRegenerateLock))
+		{
+			result.copilotRegenerateLock = prepareCopilotRegenerateLock(fields.copilotRegenerateLock);
+		}
+		else if (Type.isNull(fields.copilotRegenerateLock))
+		{
+			result.copilotRegenerateLock = null;
 		}
 
 		return result;
@@ -604,10 +629,34 @@ jn.define('im/messenger/model/dialogues/validator', (require, exports, module) =
 			return null;
 		}
 
+		const messageId = Number(rawState.messageId);
+
 		return {
 			status: CopilotGenerationStatus.generating,
 			initiatorId: Number.parseInt(rawState.initiatorId, 10) || 0,
+			messageId: Number.isInteger(messageId) && messageId > 0 ? messageId : null,
 		};
+	}
+
+	/**
+	 * Both fields of the lock are normalized to numbers. An unparsable value gives no lock at all:
+	 * neither the answer of the subscriber nor the upper bound of the waiting could release a lock
+	 * whose attempt number is not a number, and the chat would stay shut until a restart.
+	 *
+	 * @param {CopilotRegenerateLock} rawLock
+	 * @return {CopilotRegenerateLock|null}
+	 */
+	function prepareCopilotRegenerateLock(rawLock)
+	{
+		const messageId = Number.parseInt(rawLock.messageId, 10);
+		const attemptId = Number.parseInt(rawLock.attemptId, 10);
+
+		if (Number.isNaN(messageId) || Number.isNaN(attemptId))
+		{
+			return null;
+		}
+
+		return { messageId, attemptId };
 	}
 
 	/**
@@ -650,6 +699,18 @@ jn.define('im/messenger/model/dialogues/validator', (require, exports, module) =
 		if (Type.isStringFilled(fields.manage_delete) || Type.isStringFilled(fields.manageDelete))
 		{
 			result.manageDelete = fields.manage_delete || fields.manageDelete;
+		}
+
+		// the thread rules come in camelCase only, both in the rest and in the pull format: the legacy
+		// snake_case serializer of a chat carries no thread rules at all
+		if (Type.isStringFilled(fields.manageThreadCreate))
+		{
+			result.manageThreadCreate = fields.manageThreadCreate;
+		}
+
+		if (Type.isStringFilled(fields.manageThreadPost))
+		{
+			result.manageThreadPost = fields.manageThreadPost;
 		}
 
 		return result;

@@ -1,7 +1,7 @@
 import { ajax, Cache, Dom, Tag, Type, Loc } from 'main.core';
 import 'main.qrcode';
 import { AirButtonStyle, Button } from 'ui.buttons';
-import { PULL } from 'pull.client';
+import { PULL, PullClient } from 'pull.client';
 import { Loader } from 'main.loader';
 import './style.css';
 
@@ -12,6 +12,10 @@ export type ShortQrAuthOptions = {
 	stub?: boolean;
 };
 
+// The scan event names the hash it consumed; the code that was on screen a moment before the last
+// reissue may still be the one the person scanned.
+const KEPT_ISSUED_LINKS = 2;
+
 export class ShortQrAuth
 {
 	#cache = new Cache.MemoryCache();
@@ -20,6 +24,8 @@ export class ShortQrAuth
 	#ttlInterval: number;
 	#small: boolean;
 	#stub: boolean;
+	#issuedLinks: string[] = [];
+	#unsubscribe: ?() => void = null;
 
 	constructor(options: ShortQrAuthOptions = {})
 	{
@@ -132,6 +138,7 @@ export class ShortQrAuth
 			const link = response.data?.link;
 			if (link)
 			{
+				this.#issuedLinks = [...this.#issuedLinks, link].slice(-KEPT_ISSUED_LINKS);
 				this.#clean();
 				// eslint-disable-next-line no-undef
 				new QRCode(this.#getQrNode(), {
@@ -151,21 +158,71 @@ export class ShortQrAuth
 
 	#getQrSize(): number
 	{
-		return this.#small ? 98 : 151;
+		return this.#small ? 98 : 300;
 	}
 
 	#subscribeEventRefresh()
 	{
 		if (PULL)
 		{
-			PULL.subscribe({
-				type: 'BX.PullClient.SubscriptionType.Server',
+			this.#unsubscribe = PULL.subscribe({
+				type: PullClient.SubscriptionType.Server,
 				moduleId: 'mobile',
 				command: 'onDeeplinkShouldRefresh',
-				callback: () => {
-					this.#createQrCodeImage();
+				callback: (params = {}) => {
+					if (this.#isOwnHash(params.previous_hash))
+					{
+						this.#createQrCodeImage();
+					}
 				},
 			});
 		}
 	}
+
+	// The event comes for any one-time sign-in hash of the user - another QR code, a link from a
+	// letter - so only the hash of a code issued here means this code was used. A server that does
+	// not name the hash leaves nothing to compare, and the event is taken as before.
+	#isOwnHash(hash: mixed): boolean
+	{
+		if (Type.isNil(hash))
+		{
+			return true;
+		}
+
+		if (!Type.isStringFilled(hash))
+		{
+			return false;
+		}
+
+		return this.#issuedLinks.some((link) => decodeLink(link).includes(hash));
+	}
+
+	destroy(): void
+	{
+		clearInterval(this.#ttlInterval);
+		this.#ttlInterval = null;
+		this.#unsubscribe?.();
+		this.#unsubscribe = null;
+		this.isSubscribe = false;
+	}
+}
+
+// The hash sits in the portal address, which is itself a parameter of the service address,
+// so it may be encoded once or twice.
+function decodeLink(link: string): string
+{
+	let decoded = link;
+	for (let i = 0; i < 2; i++)
+	{
+		try
+		{
+			decoded = decodeURIComponent(decoded);
+		}
+		catch
+		{
+			break;
+		}
+	}
+
+	return decoded;
 }

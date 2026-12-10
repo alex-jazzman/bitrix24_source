@@ -6,9 +6,10 @@ import { RestMethod, type RecentTypeItem, type ParentChatIdType } from 'im.v2.co
 import { Logger } from 'im.v2.lib.logger';
 import { UuidManager } from 'im.v2.lib.uuid';
 import { runAction } from 'im.v2.lib.rest';
+import { ThreadManager } from 'im.v2.lib.channel';
 import { CounterManager } from 'im.v2.lib.counter';
-import { type ImModelChat } from 'im.v2.model';
-import { UnreadModeManager } from 'im.v2.lib.unread-mode';
+import { Notifier } from 'im.v2.lib.notifier';
+import { type ImModelChat, type ImModelFolderDefinition } from 'im.v2.model';
 
 type ReadResult = {
 	chatId: number,
@@ -34,15 +35,30 @@ export class ReadService
 
 	readAllByRecentType(recentType: RecentTypeItem, parentChatId: ParentChatIdType): void
 	{
-		CounterManager.clearCountersByRecentType(recentType, parentChatId);
-
-		UnreadModeManager.removeClosedChats(recentType, parentChatId);
+		this.#clearSectionOnClient(recentType, parentChatId);
 
 		runAction(RestMethod.imV2ChatReadByRecentType, {
 			data: { recentSection: recentType, parentId: parentChatId },
 		}).catch(([error]) => {
 			console.error('ReadService: readAllByRecentType error', error);
 		});
+	}
+
+	readAllByFolder(folderId: number, definitions: ImModelFolderDefinition[]): Promise<void>
+	{
+		Logger.warn('ReadService: readAllByFolder', folderId);
+
+		return runAction(RestMethod.imV2FolderReadAll, { data: { folderId } }).then(
+			() => {
+				definitions.forEach(({ recentSection, parentChatId }) => {
+					this.#clearSectionOnClient(recentSection, parentChatId);
+				});
+			},
+			([error]) => {
+				console.error('ReadService: readAllByFolder error', error);
+				Notifier.folder.onReadAllError();
+			},
+		);
 	}
 
 	readAll(): void
@@ -60,7 +76,7 @@ export class ReadService
 	{
 		Logger.warn('ReadService: readDialog', dialogId);
 		const { chatId }: ImModelChat = this.#store.getters['chats/get'](dialogId);
-		void this.#store.dispatch('counters/clearById', { chatId });
+		void this.#store.dispatch('counters/clearById', { chatId, keepNonAnswered: true });
 
 		this.#restClient.callMethod(RestMethod.imV2ChatRead, { dialogId })
 			.catch((result: RestResult) => {
@@ -129,6 +145,11 @@ export class ReadService
 		});
 	}
 
+	#clearSectionOnClient(recentType: RecentTypeItem, parentChatId: ParentChatIdType): void
+	{
+		CounterManager.clearCountersByRecentType(recentType, parentChatId);
+	}
+
 	async #readMessagesForChat(rawChatId: string, messageIds: Set<number>): Promise<boolean>
 	{
 		const queueChatId = Number.parseInt(rawChatId, 10);
@@ -160,11 +181,25 @@ export class ReadService
 	{
 		const maxMessageId = Math.max(...messageIds);
 		const dialog = this.#getDialogByChatId(chatId);
+		const fields = {};
 		if (maxMessageId > dialog.lastReadId)
+		{
+			fields.lastId = maxMessageId;
+		}
+
+		// the local mark stands for the unread the server created for it, so it ends where that unread
+		// does - on the marked message being read out (CONTRACT-UNREAD-01)
+		if (dialog.localMarkedId > 0 && maxMessageId >= dialog.localMarkedId)
+		{
+			fields.localMarkedId = 0;
+			ThreadManager.forgetLocalMark(dialog.dialogId);
+		}
+
+		if (Object.keys(fields).length > 0)
 		{
 			void this.#store.dispatch('chats/update', {
 				dialogId: this.#getDialogIdByChatId(chatId),
-				fields: { lastId: maxMessageId },
+				fields,
 			});
 		}
 

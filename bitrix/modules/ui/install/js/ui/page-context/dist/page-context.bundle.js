@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.UI = this.BX.UI || {};
-(function (exports, main_core_events) {
+(function (exports, main_core, main_core_events) {
 	'use strict';
 
 	class ContextStack {
@@ -26,13 +26,6 @@ this.BX.UI = this.BX.UI || {};
 		return window.location.pathname + window.location.search + window.location.hash;
 	}
 
-	/**
-	 * Maps a portal URL path to the module that is presumed to own its content.
-	 *
-	 * Derived from the portal left menu (intranet `.superleft.menu_ext.php`) and the
-	 * components mounted by the matching public pages. The first matching rule wins,
-	 * so more specific paths must come before the generic ones.
-	 */
 	const MODULE_ROUTE_MAP = [[/^\/company\/personal\/user\/\d+\/tasks(\/|$)/, 'tasks'], [/^\/company\/personal\/user\/\d+\/calendar(\/|$)/, 'calendar'], [/^\/company\/personal\/user\/\d+\/(disk|files)(\/|$)/, 'disk'], [/^\/company\/personal\/bizproc(\/|$)/, 'bizproc'], [/^\/shop\/documents(\/|$|-)/, 'catalog'], [/^\/stream(\/|$)/, 'socialnetwork'], [/^\/tasks(\/|$)/, 'tasks'], [/^\/calendar(\/|$)/, 'calendar'], [/^\/(docs|disk)(\/|$)/, 'disk'], [/^\/crm(\/|$)/, 'crm'], [/^\/contact_center(\/|$)/, 'crm'], [/^\/booking(\/|$)/, 'booking'], [/^\/shop(\/|$)/, 'sale'], [/^\/(sites|kb)(\/|$)/, 'landing'], [/^\/bi(\/|$)/, 'biconnector'], [/^\/note(\/|$)/, 'note'], [/^\/marketing(\/|$)/, 'sender'], [/^\/(online|desktop_app)(\/|$)/, 'im'], [/^\/sign(\/|$)/, 'sign'], [/^\/mail(\/|$)/, 'mail'], [/^\/workgroups(\/|$)/, 'socialnetwork'], [/^\/spaces(\/|$)/, 'socialnetwork'], [/^\/bizproc(\/|$)/, 'bizproc'], [/^\/automation(\/|$)/, 'bizproc'], [/^\/marketplace(\/|$)/, 'rest'], [/^\/market(\/|$)/, 'market'], [/^\/devops(\/|$)/, 'rest'], [/^\/mcp(\/|$)/, 'aiassistant'], [/^\/conference(\/|$)/, 'call'], [/^\/timeman(\/|$)/, 'timeman'], [/^\/settings(\/|$)/, 'intranet'], [/^\/company(\/|$)/, 'intranet']];
 	function extractPath(url) {
 		const path = String(url).split('#')[0].split('?')[0];
@@ -57,10 +50,12 @@ this.BX.UI = this.BX.UI || {};
 		}
 		set(moduleId, key, value) {
 			const layer = this.#stack.current();
-			if (!layer.has(moduleId)) {
-				layer.set(moduleId, new Map());
+			let moduleData = layer.get(moduleId);
+			if (!moduleData) {
+				moduleData = new Map();
+				layer.set(moduleId, moduleData);
 			}
-			layer.get(moduleId).set(key, value);
+			moduleData.set(key, value);
 		}
 		delete(moduleId, key) {
 			const moduleData = this.#stack.current().get(moduleId);
@@ -72,7 +67,8 @@ this.BX.UI = this.BX.UI || {};
 			}
 		}
 		getSystem(key) {
-			return this.#collectSystem()[key];
+			const system = this.#collectSystem();
+			return Object.prototype.hasOwnProperty.call(system, key) ? system[key] : undefined;
 		}
 		getModule() {
 			return getModule();
@@ -91,11 +87,7 @@ this.BX.UI = this.BX.UI || {};
 			return this.#collectSystem();
 		}
 		getAllCustom() {
-			const result = {};
-			for (const [moduleId, moduleData] of this.#stack.current()) {
-				result[moduleId] = Object.fromEntries(moduleData);
-			}
-			return result;
+			return Object.fromEntries(Array.from(this.#stack.current(), ([moduleId, moduleData]) => [moduleId, Object.fromEntries(moduleData)]));
 		}
 		getAll() {
 			return {
@@ -124,5 +116,5 @@ this.BX.UI = this.BX.UI || {};
 
 	exports.PageContext = PageContext;
 
-})(this.BX.UI.PageContext = this.BX.UI.PageContext || {}, BX.Event);
+})(this.BX.UI.PageContext = this.BX.UI.PageContext || {}, BX, BX.Event);
 //# sourceMappingURL=page-context.bundle.js.map

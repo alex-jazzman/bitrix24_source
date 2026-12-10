@@ -5,10 +5,15 @@
 
 export type CompositionRequest = {
 	documentSessionHash: string,
+	/** The proof of holding the unified link, under the name the server reads it by. */
+	_uls?: string,
+	/** The code of the short public address the opening stays on; the server resolves it again. */
+	shortLinkCode?: string,
 };
 
 export type PresenceRequest = {
 	documentSessionHash: string,
+	_uls?: string,
 };
 
 export type RenameRequest = {
@@ -50,6 +55,12 @@ export type CompositionDto = {
 	boost: {
 		containerRequired: boolean,
 	},
+	/** Why the portal itself keeps the opening from editing; `null` or absent when nothing does. */
+	fileChat?: { fileId: number } | null,
+	editRefusal?: {
+		code: string,
+		message: string,
+	} | null,
 };
 
 export type ParticipantDto = {
@@ -57,6 +68,7 @@ export type ParticipantDto = {
 	name: string,
 	avatar: string,
 	isGuest: boolean,
+	isConfirming: boolean,
 };
 
 /** The starting roster of the opening. */
@@ -76,7 +88,6 @@ export type HeaderServiceError = {
 	message: string,
 };
 
-export type HeaderServiceResult<TData> =
-	| { success: true, data: TData }
+export type HeaderServiceResult<TData> = { success: true, data: TData }
 	| { success: false, error: HeaderServiceError }
 ;

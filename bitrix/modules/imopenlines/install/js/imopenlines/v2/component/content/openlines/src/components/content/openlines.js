@@ -1,16 +1,17 @@
 import { Core } from 'im.v2.application.core';
 import { BaseChatContent } from 'im.v2.component.content.elements';
 import { ChatDialog } from 'im.v2.component.dialog.chat';
-import { ChatType } from 'im.v2.const';
-import { MessageMenuManager, type MessageMenuContext } from 'im.v2.lib.menu';
+import { MessageMenuManager } from 'im.v2.lib.menu';
+import { SidebarManager } from 'im.v2.lib.sidebar';
 import { type ImModelChat } from 'im.v2.model';
 
 import { StatusGroup } from 'imopenlines.v2.const';
 import { QueueType, type QueueTypeName } from 'imopenlines.v2.lib.queue';
 import { type ImolModelSession } from 'imopenlines.v2.model';
 
-import { OpenLinesMessageMenu } from './classes/message-menu';
+import { isLinesMessageContext, OpenLinesMessageMenu } from './classes/message-menu';
 import { OpenLinesHeader } from './components/header/header';
+import { isLinesChat, openLinesSidebarPreset } from './classes/sidebar-preset';
 import { BlockedPanel } from './components/join-panel/components/blocked-panel';
 import { ChatControlPanel } from './components/join-panel/components/chat-control-panel';
 import { JoinPanelContainer } from './components/join-panel/join-panel-container';
@@ -99,16 +100,17 @@ export const OpenLinesContent = {
 	created()
 	{
 		this.registerMessageMenu();
+		this.registerSidebarPreset();
 	},
 	methods:
 	{
 		registerMessageMenu()
 		{
-			MessageMenuManager.getInstance().registerMenuByCallback((context: MessageMenuContext) => {
-				const chat: ImModelChat = this.$store.getters['chats/get'](context.dialogId);
-
-				return chat.type === ChatType.lines;
-			}, OpenLinesMessageMenu);
+			MessageMenuManager.getInstance().registerMenuByCallback(isLinesMessageContext, OpenLinesMessageMenu);
+		},
+		registerSidebarPreset()
+		{
+			SidebarManager.getInstance().registerConfig(isLinesChat, openLinesSidebarPreset);
 		},
 		getSessionByDialogId(dialogId: string): ?ImolModelSession
 		{
@@ -118,10 +120,14 @@ export const OpenLinesContent = {
 	template: `
 		<BaseChatContent :dialogId="dialogId">
 			<template #header>
-				<OpenLinesHeader :dialogId="dialogId" :key="dialogId" :isQueueTypeAll="isQueueTypeAll" />
+				<OpenLinesHeader :dialogId="dialogId" :key="dialogId" />
 			</template>
 			<template #textarea="{ onTextareaMount }">
-				<div v-if="shouldShowBlockedPanel || shouldShowControlPanel" class="bx-imol-textarea_action-buttons-panel">
+				<div
+					v-if="shouldShowBlockedPanel || shouldShowControlPanel"
+					class="bx-imol-textarea_action-buttons-panel"
+					data-testid="openlines-action-buttons-panel"
+				>
 					<BlockedPanel v-if="shouldShowBlockedPanel" :dialogId="dialogId"/>
 					<ChatControlPanel v-else :dialogId="dialogId" :isQueueTypeAll="isQueueTypeAll"/>
 				</div>

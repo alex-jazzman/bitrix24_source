@@ -9,6 +9,7 @@ export class TaskRecentMenu extends RecentMenu
 		return [
 			this.getUnreadMessageItem(),
 			this.getPinMessageItem(),
+			this.getAddToFolderItem(),
 			this.getMuteItem(),
 			this.getHideItem(),
 		];

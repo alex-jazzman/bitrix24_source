@@ -159,7 +159,7 @@ export class ActiveSprint extends View
 			sidePanel: this.sidePanel,
 			views: this.views,
 		});
-		sprintSidePanel.showCompletionForm();
+		sprintSidePanel.showCompletionForm(baseEvent.getData());
 
 		sprintSidePanel.subscribe('showTask', (innerBaseEvent: BaseEvent) => {
 			const path = BX.Uri.addParam(this.getPathToTask().replace('#task_id#', innerBaseEvent.getData()), {

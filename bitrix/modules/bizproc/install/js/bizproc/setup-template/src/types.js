@@ -15,7 +15,18 @@ export type ConstantValueRule = {
 // The value rule lives next to the settings the other constant types declare for themselves.
 export type ConstantSettings = {
 	ValueRule?: ConstantValueRule;
+	visibleWhen?: VisibilityCondition;
 	[key: string]: mixed;
+};
+
+/**
+ * Condition under which the item is shown, authored in the template: the item appears once the leading
+ * constant is filled, or filled with the exact value the condition names.
+ */
+export type VisibilityCondition = {
+	constantId: string;
+	state?: 'filled' | 'equals';
+	value?: string | number;
 };
 
 export type Item = {
@@ -47,7 +58,7 @@ export type ConstantItem = Item & {
 	default: string;
 	description: string;
 	required: boolean;
-	options: Record<string, string>;
+	options: { [string]: string };
 	settings: ConstantSettings;
 };
 

@@ -277,6 +277,10 @@ if ($result !== null)
 		{
 			$data['errorCode'] = $result['ERROR_CODE'];
 		}
+		if (isset($result['STATUS_RESULTS']))
+		{
+			$data['statusResults'] = $result['STATUS_RESULTS'];
+		}
 
 		print Json::encode(JsonCompatibleConverter::convert($data, true));
 	}

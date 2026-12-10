@@ -2030,6 +2030,19 @@ this.BX = this.BX || {};
 					value: versionJoinOptions.value,
 					type: 'number'
 				});
+				const versionJoinInput = versionJoinField.getInputNode();
+				versionJoinInput.setAttribute('min', '0');
+				main_core.Event.bind(versionJoinInput, 'keydown', event => {
+					if (event.key === '-' && !event.ctrlKey && !event.metaKey) {
+						event.preventDefault();
+					}
+				});
+				main_core.Event.bind(versionJoinInput, 'paste', event => {
+					const pastedValue = event.clipboardData?.getData('text/plain') ?? '';
+					if (pastedValue.trim().startsWith('-')) {
+						event.preventDefault();
+					}
+				});
 				CommunicationPage.addToSectionHelper(versionJoinField, settingsSection);
 			}
 			new ui_formElements_field.SettingsRow({
@@ -2661,9 +2674,7 @@ this.BX = this.BX || {};
 				color: 'rgba(82, 92, 105, 0.9)',
 				mode: 'inline'
 			});
-			this.#loader.show().then(() => {
-				console.log('The loader is shown');
-			});
+			void this.#loader.show();
 		}
 		#removeLoader() {
 			if (this.#loader) {
@@ -2871,7 +2882,7 @@ this.BX = this.BX || {};
 			// 1. This is a description on blue box
 			sectionView.append(new ui_section.Row({
 				content: new ui_alerts.Alert({
-					text: main_core.Loc.getMessage('INTRANET_SETTINGS_SECTION_TITLE_SITE_TITLE_DESCRIPTION'),
+					text: main_core.Loc.getMessage('INTRANET_SETTINGS_SECTION_TITLE_SITE_TITLE_DESCRIPTION_MSGVER_1'),
 					inline: true,
 					size: ui_alerts.AlertSize.SMALL,
 					color: ui_alerts.AlertColor.PRIMARY
@@ -4435,6 +4446,15 @@ this.BX = this.BX || {};
 					parent: section
 				});
 				this.#describeOTPPeriodSelector(this.#getOTPChecker().isChecked());
+			}
+			if (this.hasValue('fieldMessengerConfirmation')) {
+				const messengerConfirmation = new ui_formElements_view.Checker(this.getValue('fieldMessengerConfirmation'));
+				new ui_formElements_field.SettingsRow({
+					parent: section,
+					child: new ui_formElements_field.SettingsField({
+						fieldView: messengerConfirmation
+					})
+				});
 			}
 			if (this.hasValue('fieldAllowSkipDeviceConnect')) {
 				const allowSkipDeviceConnectChecker = new ui_formElements_view.Checker(this.getValue('fieldAllowSkipDeviceConnect'));

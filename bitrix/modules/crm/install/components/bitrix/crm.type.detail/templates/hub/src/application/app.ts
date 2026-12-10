@@ -50,6 +50,8 @@ import { isTypeHubPanelFixed } from '../lib/panel-fixed-state/panel-fixed-state'
 import { CrmTypeHubRelationControl } from '../component/relation-control';
 import { CrmTypeHubCustomSectionControl } from '../component/custom-section-control';
 import { CrmTypeHubLinkedUserFieldsControl } from '../component/linked-user-fields-control';
+import { CrmTypeHubStartCatalogControl } from '../component/start-catalog-control';
+import { CrmTypeHubStartCatalogCheckboxControl } from '../component/start-catalog-checkbox-control';
 import { CrmTypeHubCardsSection } from '../component/cards-section';
 import { CrmTypeHubPassport } from '../component/passport';
 import { CrmTypeHubPermissionsSection } from '../component/permissions-section';
@@ -92,9 +94,10 @@ const HubApp = defineComponent({
 	{
 		const params = props.params;
 		const store = useTypeHubStore();
+		const isSmartProcessStartFormsEnabled = params.isSmartProcessStartFormsEnabled === true;
 
-		// Which tree the hub draws. Decided by the server (module option crm/type_hub_sections_v2)
-		// because the left menu is already rendered by PHP when this runs; the client only follows.
+		// Start-catalog visibility follows the server's feature flag because PHP has already rendered
+		// the left menu; the client applies the same value to its records and section navigation.
 
 		// Everything the creation mode costs the screen, decided once (src/lib/creation-preview). The
 		// flag itself is the server's: the same template serves the draft and the saved type.
@@ -108,6 +111,17 @@ const HubApp = defineComponent({
 		const currentSliderEvent = ref<any>(null);
 
 		const linkedUserFieldsMeta = buildLinkedUserFieldsMeta(params.linkedUserFields);
+		// The forms of this smart process and whether it exists yet: read-only server meta, kept out of
+		// the store exactly like the custom-section meta next to it.
+		const startCatalogMeta = {
+			forms: isSmartProcessStartFormsEnabled && Array.isArray(params.startCatalogForms)
+				? params.startCatalogForms
+				: [],
+			isNew: Boolean(params.isNew),
+			entityTypeId: Number(params.type?.entityTypeId ?? 0),
+			bindingState: String(params.startCatalogBindingState ?? 'none'),
+			boundFormId: Number(params.type?.startCatalogFormId ?? 0),
+		};
 		const customSectionMeta = {
 			isCreateSectionsViaAutomatedSolutionDetails: Boolean(params.isCreateSectionsViaAutomatedSolutionDetails),
 			canEditAutomatedSolution: Boolean(params.canEditAutomatedSolution),
@@ -118,7 +132,11 @@ const HubApp = defineComponent({
 
 		store.init(
 			buildInitialValues(params),
-			resolveActiveSectionId(String(params.activeTabId ?? 'common'), Boolean(params.isExternal)),
+			resolveActiveSectionId(
+				String(params.activeTabId ?? 'common'),
+				Boolean(params.isExternal),
+				isSmartProcessStartFormsEnabled,
+			),
 		);
 
 		const adapter = markRaw(new TypeFormAdapter(
@@ -402,7 +420,10 @@ const HubApp = defineComponent({
 			closeSlider: () => getCurrentSlider()?.close?.(),
 		}));
 
-		const records = resolveHubRecords(Boolean(params.isCustomSectionsAvailable));
+		const records = resolveHubRecords(
+			Boolean(params.isCustomSectionsAvailable),
+			isSmartProcessStartFormsEnabled,
+		);
 
 		const controlRegistry: Record<string, any> = {};
 		provide('hubControlRegistry', controlRegistry);
@@ -411,11 +432,13 @@ const HubApp = defineComponent({
 			[SpControlType.Relation]: CrmTypeHubRelationControl,
 			[SpControlType.CustomSection]: CrmTypeHubCustomSectionControl,
 			[SpControlType.LinkedUserFields]: CrmTypeHubLinkedUserFieldsControl,
+			[SpControlType.StartCatalog]: CrmTypeHubStartCatalogControl,
+			[SpControlType.Checkbox]: CrmTypeHubStartCatalogCheckboxControl,
 		});
 
 		return {
 			store,
-			sections: resolveHubSections(),
+			sections: resolveHubSections(isSmartProcessStartFormsEnabled),
 			records,
 			formControls,
 			adapter,
@@ -429,6 +452,7 @@ const HubApp = defineComponent({
 			linkedUserFieldsMeta,
 			customSectionMeta,
 			creationPreview,
+			startCatalogMeta,
 			isWaiting,
 			errors,
 			isCancelEventRegistered,
@@ -437,7 +461,7 @@ const HubApp = defineComponent({
 			// Read once here, while the app is being mounted: by then the page has already filled the
 			// crm.router registry from its own below_pagetitle script (see resolveCategoryListUrl).
 			categoryListUrl: resolveCategoryListUrl(params),
-			DESIGNED_SECTION_IDS: resolveDesignedSectionIds(),
+			DESIGNED_SECTION_IDS: resolveDesignedSectionIds(isSmartProcessStartFormsEnabled),
 			// Slot name precomputed rather than built in the template: a dynamic slot name is a
 			// dynamic directive argument, and an expression with quotes and spaces inside one is not
 			// read reliably by the compiler.
@@ -544,6 +568,7 @@ const HubApp = defineComponent({
 				linkedUserFieldsMeta: this.linkedUserFieldsMeta,
 				relationsCatalog: this.params.relationsCatalog,
 				customSectionMeta: this.customSectionMeta,
+				startCatalogMeta: this.startCatalogMeta,
 			};
 		},
 		handleUpdate(payload: { id: string, valueKey: string, value: any }): void
@@ -1162,6 +1187,8 @@ function buildInitialValues(params: Record<string, any>): Record<string, unknown
 		customSectionId: Number(type.customSectionId ?? 0),
 		customSections: Array.isArray(type.customSections) ? type.customSections : [],
 		isExternal: Boolean(params.isExternal),
+		// Not a boolean, so pickBooleans leaves it behind: the bound form is seeded by name.
+		startCatalogFormId: Number(type.startCatalogFormId ?? 0) > 0 ? Number(type.startCatalogFormId) : null,
 	};
 
 	return { ...pickBooleans(type), ...values };

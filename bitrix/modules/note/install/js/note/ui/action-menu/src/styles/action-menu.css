@@ -15,7 +15,8 @@
 }
 
 .note-action-menu-trigger:focus-visible {
-	outline: none;
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
 }
 
 .note-action-menu-trigger[disabled] {
@@ -49,6 +50,15 @@
 	cursor: pointer;
 	text-decoration: none;
 	transition: background 0.12s ease;
+}
+
+/* Section break. Inset to the same 10px as the items so the line ends where their hover
+   background does: a line running edge to edge reads as detached from the list. */
+.popup-window.note-action-menu .popup-window-delimiter {
+	display: block;
+	height: 1px;
+	margin: 6px 10px;
+	background: var(--ui-color-divider-default);
 }
 
 .popup-window.note-action-menu .menu-popup-item > .menu-popup-item-icon {
@@ -104,6 +114,22 @@
 	--ui-icon-set__icon-color: var(--ui-color-base-1);
 }
 
+/* Toggle item: the slot is reserved in both states so the label does not shift when checked */
+.popup-window.note-action-menu .note-action-menu-check {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	flex-shrink: 0;
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.popup-window.note-action-menu .note-action-menu-check .ui-icon-set {
+	width: 24px;
+	height: 24px;
+}
+
 .popup-window.note-action-menu .note-action-menu-item--danger {
 	color: var(--ui-color-accent-main-alert, #ff5752);
 }
@@ -116,5 +142,65 @@
 
 .popup-window.note-action-menu .note-action-menu-item--danger:hover,
 .popup-window.note-action-menu .note-action-menu-item--danger.--focus {
-	background: color-mix(in srgb, var(--ui-color-accent-main-alert, #ff5752) 8%, transparent);
+	background: var(--ui-color-design-tinted-alert-bg, #ffe8e8);
+}
+
+/* A list of sections: a row is shifted by its level and is tall enough for a finger */
+.popup-window.note-action-menu .note-action-menu-item--level {
+	min-height: 48px;
+}
+
+.popup-window.note-action-menu .note-action-menu-item--level .note-action-menu-row {
+	padding-inline-start: calc(18px + var(--note-action-menu-depth, 0) * 16px);
+}
+
+.popup-window.note-action-menu .note-action-menu-item--current .note-action-menu-text {
+	font-weight: 500;
+}
+
+.popup-window.note-action-menu .note-action-menu-current {
+	flex-shrink: 0;
+	font-family: var(--ui-font-family-primary), 'Inter', sans-serif;
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: var(--ui-font-line-height-sm, 18px);
+	color: var(--ui-color-base-3);
+	white-space: nowrap;
+}
+
+/* Compact variant: smaller type, tighter rows and icons for menus opened from small controls */
+.popup-window.note-action-menu.--compact {
+	min-width: 176px;
+	--menu-popup-padding: var(--ui-space-stack-2xs2) 0;
+}
+
+.popup-window.note-action-menu.--compact .menu-popup-item {
+	height: 32px;
+	margin: 0 var(--ui-space-inline-xs);
+	border-radius: var(--ui-border-radius-sm);
+}
+
+.popup-window.note-action-menu.--compact .popup-window-delimiter {
+	margin: 5px var(--ui-space-inline-xs);
+}
+
+.popup-window.note-action-menu.--compact .note-action-menu-row {
+	padding: 0 var(--ui-space-inset-sm);
+}
+
+.popup-window.note-action-menu.--compact .note-action-menu-text {
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+	letter-spacing: normal;
+}
+
+.popup-window.note-action-menu.--compact .note-action-menu-icon {
+	width: 18px;
+	height: 18px;
+}
+
+/* No hover means a finger: the rows keep the height of the regular menu to stay easy to hit */
+@media (hover: none) {
+	.popup-window.note-action-menu.--compact .menu-popup-item {
+		height: 36px;
+	}
 }

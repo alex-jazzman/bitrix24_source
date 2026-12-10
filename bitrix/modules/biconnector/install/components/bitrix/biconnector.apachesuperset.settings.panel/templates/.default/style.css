@@ -28,7 +28,7 @@
 	font-style: normal;
 	font-weight: 400;
 	line-height: normal;
-	color: #828b95;
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-default-filter-prefix {
@@ -36,8 +36,19 @@
 }
 
 .biconnector-superset-settings-panel-range__hint-link {
-	cursor: pointer;
+	padding: 0;
+	border: 0;
 	border-bottom: 1px dashed #2066b0;
+	border-radius: 0;
+	background: none;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+
+.biconnector-superset-settings-panel-range__hint-link:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 #biconnector-superset-settings-panel__wrapper {
@@ -67,7 +78,7 @@
 .ui-entity-editor-section-edit[data-cid="DASHBOARD_SHARE_SETTING"] .biconnector-share-setting__description {
 	margin-top: 17px;
 	padding: 10px;
-	color: #828b95;
+	color: var(--ui-color-gray-80);
 	font-size: 14px;
 }
 
@@ -91,7 +102,7 @@
 .biconnector-dashboard-timezone-current-title {
 	font-weight: var(--ui-font-weight-normal);
 	font-size: var(--ui-font-size-md);
-	color: var(--ui-color-palette-gray-50);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-dashboard-language-current-block,
@@ -146,7 +157,7 @@
 }
 
 .biconnector-superset-settings-panel-dashboard-range-reset__subtitle {
-	color: #959CA4;
+	color: var(--ui-color-gray-80);
 	font-size: 14px;
 	font-style: normal;
 	font-weight: 400;
@@ -201,3 +212,8 @@
 	font-weight: var(--ui-font-weight-normal);
 }
 
+@media (forced-colors: active) {
+	.biconnector-superset-settings-panel-range__hint-link:focus-visible {
+		outline-color: Highlight;
+	}
+}

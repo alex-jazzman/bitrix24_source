@@ -11,6 +11,7 @@ use Bitrix\Note\Internal\Model\CollectionTable;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Repository\RecycleBinRepository;
 use Bitrix\Note\Internal\Service\Document\DocumentCardMetaResolver;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 use Bitrix\Note\Internal\Service\User\SystemUser;
 
 final class RecycleBinProvider
@@ -30,6 +31,11 @@ final class RecycleBinProvider
 	 * Privacy: documents visible only via document-grant (no collection-VIEW) hide collectionId
 	 * and collectionTitle, mirroring the /shared/ contract. Orphan rows (collection already gone)
 	 * are unaffected and keep collectionId for the restore flow.
+	 *
+	 * An entry the reader may not view is dropped whole - title, excerpt, author, parent and the
+	 * name of its base alike. The selection is deliberately wider than that: it keeps a base that
+	 * is in the bin itself, which answers at MODERATE and not at VIEW, so the answer is cut by the
+	 * ACL already computed here, the same way {@see ContentList\LevelProvider} cuts its levels.
 	 *
 	 * @param array<int, string> $accessCodes
 	 * @param array{trashedAt: string, recycleBinId: int}|null $afterCursor
@@ -109,7 +115,12 @@ final class RecycleBinProvider
 			$collectionId = $document !== null ? (int)$document->getCollectionId() : 0;
 			$collectionAlive = isset($collectionTitles[$collectionId]);
 			$trashedBy = (int)$record->getTrashedBy();
-			$entryAcl = $acl[(int)$record->getId()] ?? ['canRestore' => false, 'canHardDelete' => false];
+			$entryAcl = $acl[(int)$record->getId()]
+				?? ['canView' => false, 'canRestore' => false, 'canHardDelete' => false];
+			if ($entryAcl['canView'] !== true)
+			{
+				continue;
+			}
 
 			$meta = $cardMeta[$documentId] ?? ['excerpt' => '', 'author' => null];
 			$collectionLevel = $collectionLevels[$collectionId] ?? CollectionAccessService::LEVEL_NONE;
@@ -120,6 +131,7 @@ final class RecycleBinProvider
 				'id' => (int)$record->getId(),
 				'documentId' => $documentId,
 				'title' => $document !== null ? (string)$document->getTitle() : '',
+				'isTemplate' => $document !== null && TemplatesCollection::isTemplates((int)$document->getCollectionId()),
 				'parentId' => $document !== null && $document->getParentId() !== null
 					? (int)$document->getParentId()
 					: null,

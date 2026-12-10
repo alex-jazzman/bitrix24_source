@@ -174,7 +174,7 @@ jn.define('biconnector/dashboard-list', (require, exports, module) => {
 	};
 
 	// Codes come from biconnector BIConstructorAccess, plus our own FEATURE_DISABLED (MobileBIFeatureAccess
-	// prefilter) - a zone tab left in the client cache still reaches the list after the flag goes off. Of the
+	// prefilter) - a zone tab left in the client cache still reaches the list after biconnector is removed. Of the
 	// biconnector codes only TARIFF is reachable in the normal flow (the menu item is hidden on missing rights /
 	// disabled tool); the rest are a defensive fallback for deeplinks / state races.
 	const NoAccessCode = {
@@ -185,7 +185,7 @@ jn.define('biconnector/dashboard-list', (require, exports, module) => {
 	};
 
 	// A known code without an entry here falls back to DEFAULT_NO_ACCESS_VIEW: FEATURE_DISABLED deliberately has
-	// none, because a switched-off feature is nothing the user can be told to act on.
+	// none, because a removed BI Builder is nothing the user can be told to act on.
 	const NO_ACCESS_VIEW = {
 		[NoAccessCode.TARIFF]: {
 			titleId: 'M_BIC_DASHBOARD_LIST_NO_ACCESS_TARIFF_TITLE',

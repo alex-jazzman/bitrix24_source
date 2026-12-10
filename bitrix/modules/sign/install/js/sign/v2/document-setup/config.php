@@ -10,11 +10,11 @@ return [
 	'rel' => [
 		'main.core',
 		'main.core.events',
-		'sign.v2.blank-selector',
 		'sign.v2.api',
+		'sign.v2.blank-selector',
 		'sign.v2.sign-settings',
-		'ui.buttons',
 		'ui.alerts',
+		'ui.buttons',
 	],
 	'skip_core' => false,
 ];

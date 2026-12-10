@@ -1,0 +1,4 @@
+/* The grey of the link «Подробнее» of ui.tour gives 3.67:1 on white, the dark grey of the palette 6.9:1. */
+.biconnector-key-onboarding-popup .ui-tour-popup-link {
+	color: var(--ui-color-base-2);
+}

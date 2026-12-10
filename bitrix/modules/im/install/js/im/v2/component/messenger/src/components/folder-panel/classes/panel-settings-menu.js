@@ -1,5 +1,5 @@
 import { Loc } from 'main.core';
-import { type MenuItemOptions, type MenuSectionOptions } from 'ui.system.menu';
+import { type MenuItemOptions } from 'ui.system.menu';
 
 import { Analytics } from 'im.v2.lib.analytics';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
@@ -8,10 +8,6 @@ import { FolderManager } from 'im.v2.lib.folder';
 import { LayoutManager } from 'im.v2.lib.layout';
 import { Layout, SystemFolderCode } from 'im.v2.const';
 import { type ImModelFolder } from 'im.v2.model';
-
-const SectionCode = Object.freeze({
-	settings: 'settings',
-});
 
 // Test label of every item of this menu is `{menu id}-{action}` - the same rule the folder panel item
 // menu follows, so a label never has to be looked up to be known.
@@ -35,14 +31,9 @@ export class PanelSettingsMenu extends BaseMenu
 		return [
 			this.getCreateItem(),
 			this.getListItem(),
+			this.getSettingsItem(),
 			this.getEditAllItem(),
-			...this.groupItems([this.getSettingsItem()], SectionCode.settings),
 		];
-	}
-
-	getMenuGroups(): MenuSectionOptions[]
-	{
-		return [{ code: SectionCode.settings }];
 	}
 
 	getCreateItem(): MenuItemOptions

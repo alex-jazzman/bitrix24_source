@@ -1,11 +1,11 @@
-import {Dom} from 'main.core';
+import { Dom, Type } from 'main.core';
 
-import {PlanBuilder} from '../view/plan/plan.builder';
+import type {PlanBuilder} from '../view/plan/plan.builder';
 
-import {EntityStorage} from '../entity/entity.storage';
+import type {EntityStorage} from '../entity/entity.storage';
 
-import {Sprint} from '../entity/sprint/sprint';
-import {Item} from '../item/item';
+import type {Sprint} from '../entity/sprint/sprint';
+import type {Item} from '../item/item';
 
 type Params = {
 	planBuilder: PlanBuilder,
@@ -57,8 +57,6 @@ export class Scroller
 	{
 		window.scrollTo({ top: 240, behavior: 'smooth' });
 
-		// todo dynamic focus to sprint node (loadItems)
-
 		const offset = 80;
 
 		const sprintsContainer = this.planBuilder.getSprintsContainer();
@@ -68,6 +66,13 @@ export class Scroller
 			top: sprintsContainer.scrollTop + position - offset,
 			behavior: 'smooth'
 		});
+
+		const titleNode = sprint.getNode().querySelector('.tasks-scrum__title');
+		if (Type.isDomNode(titleNode))
+		{
+			Dom.attr(titleNode, 'tabindex', '-1');
+			titleNode.focus({ preventScroll: true });
+		}
 	}
 
 	isItemInViewport(item: Item): boolean

@@ -11,6 +11,7 @@ return [
 		'utils/color',
 
 		'assets/icons',
+		'assets/icons/disk',
 
 		'layout/pure-component',
 		'layout/ui/safe-image',

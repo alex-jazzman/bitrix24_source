@@ -1,4 +1,5 @@
 import { Type } from 'main.core';
+import { normalizeSearchText } from 'bizprocdesigner.lib.search';
 
 import {
 	type ActivityData,
@@ -61,6 +62,13 @@ export async function prepareCurrentItems(
 	return preparedItems;
 }
 
+/**
+ * Keeps the branches whose caption matches `searchValue`.
+ *
+ * `searchValue` arrives already prepared - trimmed and passed through `normalizeSearchText` - because
+ * the panel prepares the query once per pass, not once per caption. An unprepared needle silently
+ * finds nothing: the captions it is compared with are normalized here.
+ */
 export function filterWorkflowData(
 	data: { groups: Array<InspectorViewItemBase> },
 	searchValue: string,
@@ -98,8 +106,10 @@ function filterItems(items: ?Array<InspectorViewItemBase>, searchValue: string):
 
 	return normalizedItems
 		.map((item) => {
-			const itemText = Type.isStringFilled(item?.text) ? item.text.toLowerCase() : '';
-			const isTextMatch = itemText.includes(searchValue);
+			const isTextMatch = [item?.text, item?.userText]
+				.filter((title) => Type.isStringFilled(title))
+				.some((title) => normalizeSearchText(title).includes(searchValue))
+			;
 
 			if (isTextMatch)
 			{

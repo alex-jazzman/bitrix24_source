@@ -1,12 +1,13 @@
-import { Loc } from 'main.core';
+import { Dom, Loc } from 'main.core';
 import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
 import { bindAppCreation } from 'vibecodeconnector.app-creation';
 
 import { getIconName } from '../utils/icons.js';
-import { isEmbedCreateEnabled } from '../utils/links';
 
 export type CatalogPopupFabOptions = {
 	onCreateClosed?: () => void,
+	getInitialPrompt?: () => string,
+	compact?: boolean,
 };
 
 export class CatalogPopupFab
@@ -31,24 +32,27 @@ export class CatalogPopupFab
 	{
 		this.#unbind?.();
 		this.#unbind = null;
+		if (this.#node)
+		{
+			Dom.remove(this.#node);
+		}
 		this.#node = null;
 	}
 
 	#renderButton(): HTMLElement
 	{
+		const label = Loc.getMessage('VIBECODECONNECTOR_CATALOG_CREATE_LABEL');
+		const shortLabel = Loc.getMessage('UI_BUTTONS_CREATE_BTN_TEXT');
 		const fab = new Button({
-			className: 'vibecode-catalog__fab',
-			size: ButtonSize.EXTRA_LARGE,
+			className: `vibecode-catalog__fab${this.#options.compact ? ' vibecode-catalog__fab--compact' : ''}`,
+			size: this.#options.compact ? ButtonSize.MEDIUM : ButtonSize.EXTRA_LARGE,
 			useAirDesign: true,
 			style: AirButtonStyle.TINTED,
 			icon: getIconName('plus'),
+			text: this.#options.compact && shortLabel ? shortLabel : label,
 			props: {
 				type: 'button',
-				'aria-label': Loc.getMessage(
-					isEmbedCreateEnabled()
-						? 'VIBECODECONNECTOR_CATALOG_CREATE_LABEL'
-						: 'VIBECODECONNECTOR_CATALOG_ADD_APP_LABEL',
-				),
+				'aria-label': label,
 			},
 		}).render();
 
@@ -58,6 +62,7 @@ export class CatalogPopupFab
 				category: 'vibecode_catalog',
 				c_section: 'fab',
 			},
+			getInitialPrompt: () => this.#options.getInitialPrompt?.(),
 			onClose: () => this.#options.onCreateClosed?.(),
 		});
 

@@ -1,42 +1,55 @@
-import { mapState, mapWritableState } from 'ui.vue3.pinia';
+import { mapState } from 'ui.vue3.pinia';
+import { inject } from 'ui.vue3';
+import { Outline } from 'ui.icon-set.api.vue';
+
 import {
 	DropdownMenuOption,
-	StopIcon,
 	diagramStore as useDiagramStore,
 	TEMPLATE_PUBLISH_STATUSES,
 } from '../../../../entities/blocks';
+import { PublishOptionGraphic } from '../publish-option-graphic/publish-option-graphic';
+import { usePublishMenuOption } from '../../composables/use-publish-menu-option';
 
-// @vue/components
+/**
+ * The item of the publish menu that publishes the common version and stops the processes started before
+ * it. It is an action and not a switch of the main button: the rounds of confirmations the server asks
+ * for open right from the click, and the mode of publication changes only after the server has accepted
+ * the scheme.
+ *
+ * The consequences, the confirmations and the outcome of the publication stay inside the scenario: it
+ * is started from the main button as well, and an item of the menu is only one of the ways in.
+ */
+// @vue/component
 export const PublishFullDropdownOption = {
 	name: 'PublishFullDropdownOption',
 	components:
 	{
 		DropdownMenuOption,
-		StopIcon,
+		PublishOptionGraphic,
+	},
+	setup(): Object
+	{
+		// Outside the publish menu there is no publication to start.
+		const publishStoppingRunning = inject('publishStoppingRunning', null);
+
+		return {
+			Outline,
+			// The refusal of the write lock and of the permission comes from the scenario itself: a copy
+			// of those checks here would answer a click the scenario would have refused anyway, and the
+			// two copies would part ways the first time one of them is changed.
+			...usePublishMenuOption({
+				start: () => publishStoppingRunning?.(),
+				startedAnnounceId: 'BIZPROCDESIGNER_EDITOR_FULL_PUBLISH_STARTED_ANNOUNCE',
+				endedAnnounceId: 'BIZPROCDESIGNER_EDITOR_FULL_PUBLISH_ENDED_ANNOUNCE',
+			}),
+		};
 	},
 	computed:
 	{
-		...mapWritableState(useDiagramStore, ['templatePublishStatus']),
-		...mapState(useDiagramStore, ['isWriteLocked']),
+		...mapState(useDiagramStore, ['templatePublishStatus', 'isWriteLocked']),
 		isActive(): boolean
 		{
 			return this.templatePublishStatus === TEMPLATE_PUBLISH_STATUSES.FULL;
-		},
-	},
-	methods:
-	{
-		onChangeOption()
-		{
-			// The refusal is here and not only in the interception of the click: the border of the row is
-			// part of what a pointer hits, and the handler of the owner sits on the row, so a click on that
-			// strip reaches it past the control. Writing the mode while the write is locked is small harm,
-			// but it is harm all the same.
-			if (this.isWriteLocked)
-			{
-				return;
-			}
-
-			this.templatePublishStatus = TEMPLATE_PUBLISH_STATUSES.FULL;
 		},
 	},
 	template: `
@@ -46,11 +59,13 @@ export const PublishFullDropdownOption = {
 			:title="$Bitrix.Loc.getMessage('BIZPROCDESIGNER_EDITOR_MENU_FULL_TITLE')"
 			:description="$Bitrix.Loc.getMessage('BIZPROCDESIGNER_EDITOR_MENU_FULL_DESCR')"
 			:isActive="isActive"
-			:toggle="true"
-			@click="onChangeOption"
+			:busy="isRunning"
+			@click="handleClick"
 		>
 			<template #icon>
-				<StopIcon :active="isActive"/>
+				<PublishOptionGraphic
+					:icon="Outline.PROCESS_STOP"
+				/>
 			</template>
 		</DropdownMenuOption>
 	`,

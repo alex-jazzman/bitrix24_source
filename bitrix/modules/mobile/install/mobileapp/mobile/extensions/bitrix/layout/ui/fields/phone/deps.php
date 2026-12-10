@@ -3,11 +3,13 @@
 return [
 	'extensions' => [
 		'apptheme',
-		'utils/phone',
-		'utils/string',
 		'assets/common',
-		'utils/validation',
 		'layout/ui/fields/base',
 		'layout/ui/fields/string',
+		'loc',
+		'tokens',
+		'utils/phone',
+		'utils/string',
+		'utils/validation',
 	],
 ];

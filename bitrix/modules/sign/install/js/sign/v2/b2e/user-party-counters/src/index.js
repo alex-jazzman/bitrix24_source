@@ -1,12 +1,20 @@
-import { Dom, Tag, Type, Loc } from 'main.core';
-import { Icon, Main, Actions } from 'ui.icon-set.api.core';
-
-import './style.css';
+import { Dom, Loc, Tag, Type } from 'main.core';
 import { Popup } from 'main.popup';
 import { Guide } from 'sign.tour';
+import { Actions, Icon, Main } from 'ui.icon-set.api.core';
+
+import './style.css';
 
 type UserPartyCountersOption = {
 	userCountersLimit: ?Number,
+}
+
+export type UserPartyComposition = {
+	signerCount: number,
+	handOutCount: number,
+	enabled: boolean,
+	pending: boolean,
+	error: mixed,
 }
 
 export class UserPartyCounters
@@ -17,6 +25,7 @@ export class UserPartyCounters
 	#isShowLimitPopup: Boolean = false;
 	#incrementTariffLinkContainer: ?HTMLAnchorElement = null;
 	#guide: ?Guide = null;
+	#compositionContainer: ?HTMLDivElement = null;
 
 	constructor(options: UserPartyCountersOption)
 	{
@@ -64,7 +73,85 @@ export class UserPartyCounters
 
 	update(size: number): void
 	{
+		if (this.#compositionContainer)
+		{
+			this.#removeComposition();
+			Dom.show(this.#getLegacyContainer());
+		}
 		this.#counterNode.textContent = size;
+		this.#updateLimit(size);
+	}
+
+	updateComposition(composition: UserPartyComposition): void
+	{
+		const { signerCount, handOutCount, enabled, pending, error } = composition;
+		if (!enabled)
+		{
+			this.#removeComposition();
+			Dom.show(this.#getLegacyContainer());
+			this.update(signerCount);
+
+			return;
+		}
+
+		this.#counterNode.textContent = signerCount;
+		this.#removeComposition();
+		Dom.hide(this.#getLegacyContainer());
+		if (pending || error)
+		{
+			this.#clearLimitState();
+			const messageKey = pending
+				? 'SIGN_V2_B2E_USER_PARTY_COUNTER_PENDING'
+				: 'SIGN_V2_B2E_USER_PARTY_COUNTER_ERROR'
+			;
+			this.#compositionContainer = Tag.render`
+				<div
+					class="sign-b2e-settings__user-party-counter-composition"
+					data-testid="sign-user-party-counter-status"
+				>
+					${Loc.getMessage(messageKey)}
+				</div>
+			`;
+		}
+		else
+		{
+			this.#updateLimit(signerCount);
+			const handOutText = handOutCount === 0
+				? Loc.getMessage('SIGN_V2_B2E_USER_PARTY_COUNTER_HAND_OUT_EMPTY')
+				: Loc.getMessage('SIGN_V2_B2E_USER_PARTY_COUNTER_HAND_OUT', { '#COUNT#': handOutCount })
+			;
+			this.#compositionContainer = Tag.render`
+				<div
+					class="sign-b2e-settings__user-party-counter-composition"
+					data-testid="sign-user-party-counter-composition"
+				>
+					<span data-testid="sign-user-party-counter-signing">
+						${Loc.getMessage('SIGN_V2_B2E_USER_PARTY_COUNTER_SIGNING', { '#COUNT#': signerCount })}
+					</span>
+					<span data-testid="sign-user-party-counter-hand-out">${handOutText}</span>
+				</div>
+			`;
+		}
+
+		Dom.append(this.#compositionContainer, this.#container);
+	}
+
+	#removeComposition(): void
+	{
+		if (this.#compositionContainer)
+		{
+			Dom.remove(this.#compositionContainer);
+			this.#compositionContainer = null;
+		}
+	}
+
+	#getLegacyContainer(): HTMLElement
+	{
+		return this.#container.querySelector('.sign-b2e-settings__user-party-counter_limit-block');
+	}
+
+	#updateLimit(size: number): void
+	{
 		if (!Type.isNumber(this.#userCountersLimit))
 		{
 			return;
@@ -98,7 +185,7 @@ export class UserPartyCounters
 								bottom: false,
 								color: 'primary',
 							},
-							link: 'javascript:void(0);',
+							link: '#',
 						},
 					],
 					popupOptions: {
@@ -116,7 +203,19 @@ export class UserPartyCounters
 		}
 		else
 		{
-			Dom.removeClass(this.#container, '--alert');
+			this.#clearLimitState();
+		}
+	}
+
+	#clearLimitState(): void
+	{
+		Dom.removeClass(this.#container, '--alert');
+		this.closeGuide();
+		this.#guide = null;
+		if (this.#incrementTariffLinkContainer)
+		{
+			Dom.remove(this.#incrementTariffLinkContainer);
+			this.#incrementTariffLinkContainer = null;
 		}
 	}
 
@@ -141,7 +240,7 @@ export class UserPartyCounters
 			color: getComputedStyle(document.body).getPropertyValue('--ui-color-link-primary-base'),
 		});
 		this.#incrementTariffLinkContainer = Tag.render`
-			<a class="sign-b2e-settings__user-party-counter-increment-tariff" href="javascript:void(0);" onclick="BX.PreventDefault();top.BX.UI.InfoHelper.show('limit_office_e_signature');">
+			<a class="sign-b2e-settings__user-party-counter-increment-tariff" href="#" onclick="BX.PreventDefault();top.BX.UI.InfoHelper.show('limit_office_e_signature');">
 				 -
 				 <div class="sign-b2e-settings__user-party-counter-increment-tariff_text">
 					${Loc.getMessage('SIGN_V2_B2E_USER_PARTY_COUNTER_LIMIT_INCREMENT_TARIFF')}

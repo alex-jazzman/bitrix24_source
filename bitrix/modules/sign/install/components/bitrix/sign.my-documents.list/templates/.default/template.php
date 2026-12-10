@@ -15,6 +15,9 @@ use Bitrix\Main\Grid\Panel\Actions;
 use Bitrix\Main\Grid\Panel\Types;
 use Bitrix\Main\Web\Json;
 use Bitrix\Sign\Helper\JsonHelper;
+use Bitrix\Sign\Item\MyDocumentsGrid\HandedOutRow;
+use Bitrix\Sign\Type\MyDocumentsGrid\BulkAction;
+use Bitrix\Sign\Ui\MyDocumentsGrid\HandedOutTemplate;
 use Bitrix\Sign\Ui\MyDocumentsGrid\TextGenerator;
 use Bitrix\Sign\Ui\MyDocumentsGrid\Template;
 
@@ -36,26 +39,39 @@ $isBulkActionAvailable = (bool)($arParams['IS_BULK_ACTION_AVAILABLE'] ?? false);
 $rows = $arResult['DOCUMENTS']->rows ?? [];
 foreach ($rows as $row)
 {
-	$textGenerator = new TextGenerator($row);
-	$template = new Template($textGenerator, $row, $isAnnulMarkEnabled);
-	$bulkActions = $arResult['BULK_ACTIONS'][$row->id] ?? [];
+	$gridId = $row->getGridId();
+	if ($row instanceof HandedOutRow)
+	{
+		$template = new HandedOutTemplate($row);
+		$bulkActions = [];
+		$dataId = $gridId;
+	}
+	else
+	{
+		$textGenerator = new TextGenerator($row);
+		$template = new Template($textGenerator, $row, $isAnnulMarkEnabled);
+		$bulkActions = $arResult['BULK_ACTIONS'][$row->id] ?? [];
+		$dataId = $row->id;
+	}
 
 	$gridRow = [
-		'id' => $row->id,
+		'id' => $gridId,
 		'data' => [
-			'ID' => $row->id,
+			'ID' => $dataId,
 			'TITLE' => $template->getDocumentTitle(),
 			'MEMBERS' => $template->getParticipants(),
 			'ACTION' => $template->getAction(),
 		],
 	];
-	if ($isBulkActionAvailable)
+	if ($isBulkActionAvailable && $row->isBulkSelectable())
 	{
-		// every row stays selectable: what the selection allows is said by the action buttons of the
-		// panel, so a row without actions blocks them with a reason instead of refusing the checkbox.
-		// the key itself has to stay: the grid template reads it without checking that it is there
 		$gridRow['attrs'] = ['data-bulk-actions' => implode(',', $bulkActions)];
 		$gridRow['editable'] = true;
+	}
+	elseif ($isBulkActionAvailable)
+	{
+		// main.ui.grid reads the key unchecked and disables the checkbox of such a row, "select all" included
+		$gridRow['editable'] = false;
 	}
 
 	$gridRows[] = $gridRow;
@@ -69,37 +85,29 @@ $actionPanelRenderTo = $isBulkActionAvailable ? '.ui-side-panel-toolbar, .page__
 $actionPanel = [];
 if ($isBulkActionAvailable)
 {
+	$panelItems = [];
+	foreach (BulkAction::cases() as $bulkAction)
+	{
+		$value = $bulkAction->value;
+		$panelItems[] = [
+			'TYPE' => Types::BUTTON,
+			'ID' => 'sign-my-documents-bulk-action-' . $value,
+			'TEXT' => Loc::getMessage('SIGN_MY_DOCUMENTS_BULK_ACTION_' . strtoupper($value)),
+			'ONCHANGE' => [
+				[
+					'ACTION' => Actions::CALLBACK,
+					'DATA' => [
+						['JS' => 'myDocumentsGrid.applyBulkAction(\'' . $value . '\');'],
+					],
+				],
+			],
+		];
+	}
+
 	$actionPanel = [
 		'GROUPS' => [
 			[
-				'ITEMS' => [
-					[
-						'TYPE' => Types::BUTTON,
-						'ID' => 'sign-my-documents-bulk-action-approve',
-						'TEXT' => Loc::getMessage('SIGN_MY_DOCUMENTS_BULK_ACTION_APPROVE'),
-						'ONCHANGE' => [
-							[
-								'ACTION' => Actions::CALLBACK,
-								'DATA' => [
-									['JS' => 'myDocumentsGrid.applyBulkAction(\'approve\');'],
-								],
-							],
-						],
-					],
-					[
-						'TYPE' => Types::BUTTON,
-						'ID' => 'sign-my-documents-bulk-action-reject',
-						'TEXT' => Loc::getMessage('SIGN_MY_DOCUMENTS_BULK_ACTION_REJECT'),
-						'ONCHANGE' => [
-							[
-								'ACTION' => Actions::CALLBACK,
-								'DATA' => [
-									['JS' => 'myDocumentsGrid.applyBulkAction(\'reject\');'],
-								],
-							],
-						],
-					],
-				],
+				'ITEMS' => $panelItems,
 			],
 		],
 	];
@@ -163,8 +171,13 @@ $APPLICATION->IncludeComponent(
 			disabledHint: {
 				approve: '<?= CUtil::JSEscape(Loc::getMessage('SIGN_MY_DOCUMENTS_BULK_ACTION_APPROVE_DISABLED_HINT') ?? '') ?>',
 				reject: '<?= CUtil::JSEscape(Loc::getMessage('SIGN_MY_DOCUMENTS_BULK_ACTION_REJECT_DISABLED_HINT') ?? '') ?>',
+				download: '<?= CUtil::JSEscape(Loc::getMessage('SIGN_MY_DOCUMENTS_BULK_ACTION_DOWNLOAD_DISABLED_HINT') ?? '') ?>',
 			},
 		},
+		bulkActionAggregation: <?= Json::encode(array_combine(
+			array_map(static fn (BulkAction $action): string => $action->value, BulkAction::cases()),
+			array_map(static fn (BulkAction $action): string => $action->aggregation(), BulkAction::cases()),
+		)) ?>,
 		needActionCounterId: '<?= CUtil::JSEscape($arResult['NEED_ACTION_COUNTER_ID'] ?? '') ?>',
 		counterPullEventName: '<?= CUtil::JSEscape($arResult['COUNTER_PULL_EVENT_NAME'] ?? '') ?>',
 	});

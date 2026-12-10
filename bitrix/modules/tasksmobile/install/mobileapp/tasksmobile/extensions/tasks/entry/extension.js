@@ -3,12 +3,12 @@
  */
 jn.define('tasks/entry', (require, exports, module) => {
 	const { Loc } = require('loc');
+	const { getFeatureFlags, FeatureFlagType } = require('feature-flag');
 	const { Color } = require('tokens');
 	const { checkDisabledToolById } = require('settings/disabled-tools');
 	const { InfoHelper } = require('layout/ui/info-helper');
 	const { FeatureId, TaskStatus } = require('tasks/enum');
 	const { getFeatureRestriction, tariffPlanRestrictionsReady } = require('tariff-plan-restriction');
-	const { RunActionExecutor } = require('rest/run-action-executor');
 	const { requireLazy } = require('require-lazy');
 	const { dispatch, getState } = require('statemanager/redux/store');
 	const { showToast } = require('toast');
@@ -119,8 +119,13 @@ jn.define('tasks/entry', (require, exports, module) => {
 			} = params;
 			const taskId = data.id || data.taskId;
 			const taskGuid = guid();
-			const isFlowToolDisabled = await checkDisabledToolById('flows', false);
-			const isChatFeatureEnabled = await Entry.#isChatFeatureEnabled();
+			const [
+				isFlowToolDisabled,
+				{ isTextEditorFeatureEnabled, isTaskEmailFeatureEnabled },
+			] = await Promise.all([
+				checkDisabledToolById('flows', false),
+				Entry.#getTaskCardFeatureFlags(),
+			]);
 
 			if (parentWidget)
 			{
@@ -137,7 +142,8 @@ jn.define('tasks/entry', (require, exports, module) => {
 					kanbanOwnerId,
 					projectId,
 					isFlowToolDisabled,
-					isChatFeatureEnabled,
+					isTextEditorFeatureEnabled,
+					isTaskEmailFeatureEnabled,
 				});
 			}
 			else
@@ -167,7 +173,8 @@ jn.define('tasks/entry', (require, exports, module) => {
 						analyticsLabel,
 						kanbanOwnerId,
 						IS_FLOW_TOOL_DISABLED: isFlowToolDisabled,
-						IS_CHAT_FEATURE_ENABLED: isChatFeatureEnabled,
+						IS_TEXT_EDITOR_FEATURE_ENABLED: isTextEditorFeatureEnabled,
+						IS_TASK_EMAIL_FEATURE_ENABLED: isTaskEmailFeatureEnabled,
 					},
 				});
 			}
@@ -194,6 +201,8 @@ jn.define('tasks/entry', (require, exports, module) => {
 
 		/**
 		 * @public
+		 * @deprecated opens the read-only legacy comments screen; removed together with the rest
+		 * of the legacy comments stack (task 726159)
 		 * @param {OpenCommentsOptions} options
 		 * @returns {Promise<void>}
 		 */
@@ -404,7 +413,7 @@ jn.define('tasks/entry', (require, exports, module) => {
 
 			addObserverInFlight.add(key);
 
-			let outcome;
+			let outcome = null;
 			try
 			{
 				const { data } = await BX.ajax.runAction(
@@ -490,17 +499,31 @@ jn.define('tasks/entry', (require, exports, module) => {
 		}
 
 		/**
-		 * @returns {Promise<boolean>}
+		 * Both flags travel in one response, so they are read together to keep a single request
+		 * on the critical path of the card.
+		 *
+		 * @returns {Promise<{isTextEditorFeatureEnabled: boolean, isTaskEmailFeatureEnabled: boolean}>}
 		 */
-		static async #isChatFeatureEnabled()
+		static async #getTaskCardFeatureFlags()
 		{
-			return new Promise((resolve) => {
-				new RunActionExecutor('tasksmobile.Settings.isChatFeatureEnabled')
-					.setHandler((response) => resolve(response.data))
-					.call()
-					.catch(console.error)
-				;
-			});
+			try
+			{
+				const { data } = await getFeatureFlags();
+
+				return {
+					isTextEditorFeatureEnabled: data[FeatureFlagType.TEXT_EDITOR] === true,
+					isTaskEmailFeatureEnabled: data[FeatureFlagType.TASK_EMAIL] === true,
+				};
+			}
+			catch (error)
+			{
+				console.error(error);
+
+				return {
+					isTextEditorFeatureEnabled: false,
+					isTaskEmailFeatureEnabled: false,
+				};
+			}
 		}
 
 		/**

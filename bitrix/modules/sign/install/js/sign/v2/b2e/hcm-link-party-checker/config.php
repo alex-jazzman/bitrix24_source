@@ -11,8 +11,8 @@ return [
 		'main.core',
 		'main.core.events',
 		'main.loader',
-		'sign.v2.b2e.hcm-link-mapping',
 		'sign.v2.b2e.hcm-link-employee-selector',
+		'sign.v2.b2e.hcm-link-mapping',
 	],
 	'skip_core' => false,
 ];

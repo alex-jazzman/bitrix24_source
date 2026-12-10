@@ -3,7 +3,11 @@ global $MESS;
 
 use Bitrix\Disk\Configuration;
 use Bitrix\Disk\Document\DocumentHandlersManager;
+use Bitrix\Disk\Internal\EventHandlers\Audit\AuditEventHandler;
+use Bitrix\Disk\Internal\Service\UnifiedLink\ShortPublicLinkRouting;
+use Bitrix\Disk\Public\Event\Audit\AuditDomainEvent;
 use Bitrix\Disk\Public\Event\DeletingCustomServerEvent;
+use Bitrix\Main\Application;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Localization\Loc;
 
@@ -95,6 +99,9 @@ Class disk extends CModule
 
 		RegisterModule("disk");
 
+		\Bitrix\Main\Loader::requireModule('disk');
+		(new \Bitrix\Disk\Document\Vibeoffice\Webhook\SignaturePolicyRepository())->restoreBindingAfterInstall();
+
 		static::InstallUserFields();
 
 		if(!$isWebdavInstalled)
@@ -140,8 +147,6 @@ Class disk extends CModule
 		}
 
 		self::tryToEnableZipNginx();
-
-		\Bitrix\Main\Config\Option::set('disk', 'unified_link.allow_document_handler_onlyoffice', 'Y');
 
 		return true;
 	}
@@ -203,6 +208,13 @@ Class disk extends CModule
 		RegisterModuleDependences('main', 'onUserDelete', 'disk', "\\Bitrix\\Disk\\Integration\\Volume", 'onUserDelete');
 
 		$eventManager = \Bitrix\Main\EventManager::getInstance();
+		$eventManager->registerEventHandler(
+			'visualeditor',
+			'onRegisterEditorAdapters',
+			'disk',
+			\Bitrix\Disk\Internal\Integration\VisualEditor\RegisterHtmlFileAdapter::class,
+			'handle',
+		);
 		$eventManager->registerEventHandler("main", "onFileTransformationComplete", "disk", "\\Bitrix\\Disk\\Integration\\TransformerManager", "resetCacheInUfAfterTransformation");
 		$eventManager->registerEventHandler('disk', 'OnRetrievingUserRights', 'disk', "\\Bitrix\\Disk\\Integration\\Collab\\CollabHandlers", 'onRetrievingUserRights');
 		$eventManager->registerEventHandler('disk', 'OnPreloadUserRights', 'disk', "\\Bitrix\\Disk\\Integration\\Collab\\CollabHandlers", 'onPreloadUserRights');
@@ -237,6 +249,15 @@ Class disk extends CModule
 			toClass: '\\Bitrix\\Disk\\Internal\\EventHandlers\\RestrictDeleteCustomServerHandler',
 			toMethod: 'handle',
 		);
+
+		$eventManager->registerEventHandler(
+			fromModuleId: 'disk',
+			/** @see AuditDomainEvent::EVENT_NAME */
+			eventType: 'onAuditDomainEvent',
+			toModuleId: 'disk',
+			toClass: AuditEventHandler::class,
+			toMethod: 'handle',
+		);
 	}
 
 	function UnInstallDB($arParams = Array())
@@ -262,7 +283,42 @@ Class disk extends CModule
 			return false;
 		}
 
-		COption::removeOption('disk');
+		$pool = Application::getInstance()->getConnectionPool();
+		$pool->useMasterOnly(true);
+		try
+		{
+			$connection = Application::getConnection();
+			$connection->startTransaction();
+			try
+			{
+				$bindingOption = 'disk_vibeoffice_webhook_binding';
+				$binding = $dropTables ? false : $connection->query(
+					"SELECT VALUE FROM b_option WHERE MODULE_ID = 'disk' AND NAME = '{$bindingOption}' FOR UPDATE",
+				)->fetch();
+				$initialNamespace = $dropTables ? null
+					: Option::getRealValue('disk', 'disk_vibeoffice_initial_namespace', '');
+				COption::removeOption('disk');
+				if ($binding)
+				{
+					Option::set('disk', $bindingOption, $binding['VALUE']);
+				}
+				if ($initialNamespace !== null)
+				{
+					Option::set('disk', 'disk_vibeoffice_initial_namespace', $initialNamespace);
+				}
+				$connection->commitTransaction();
+			}
+			catch (Throwable $error)
+			{
+				$connection->rollbackTransaction();
+				throw $error;
+			}
+		}
+		finally
+		{
+			$pool->useMasterOnly(false);
+			Application::getInstance()->getManagedCache()->clean('b_option:disk', 'b_option');
+		}
 
 		UnRegisterModule("disk");
 
@@ -271,6 +327,15 @@ Class disk extends CModule
 
 	function InstallEvents()
 	{
+		\Bitrix\Main\EventManager::getInstance()->registerEventHandler(
+			fromModuleId: 'disk',
+			/** @see AuditDomainEvent::EVENT_NAME */
+			eventType: 'onAuditDomainEvent',
+			toModuleId: 'disk',
+			toClass: AuditEventHandler::class,
+			toMethod: 'handle',
+		);
+
 		return true;
 	}
 
@@ -288,6 +353,32 @@ Class disk extends CModule
 		CopyDirFiles($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/disk/install/js", $_SERVER["DOCUMENT_ROOT"]."/bitrix/js", true, true);
 		CopyDirFiles($_SERVER['DOCUMENT_ROOT'].'/bitrix/modules/disk/install/tools/', $_SERVER['DOCUMENT_ROOT'].'/bitrix/tools', true, true);
 		CopyDirFiles($_SERVER['DOCUMENT_ROOT'].'/bitrix/modules/disk/install/services/', $_SERVER['DOCUMENT_ROOT'].'/bitrix/services', true, true);
+
+		require_once dirname(__DIR__) . '/lib/Internal/Service/UnifiedLink/ShortPublicLinkRouting.php';
+		$routingErrors = [];
+		$sites = \Bitrix\Main\SiteTable::getList([
+			'select' => ['LID'],
+			'filter' => ['=ACTIVE' => 'Y'],
+			'order' => ['LID' => 'ASC'],
+		]);
+		while ($site = $sites->fetch())
+		{
+			try
+			{
+				ShortPublicLinkRouting::installForSite($site['LID']);
+			}
+			catch (\Throwable $exception)
+			{
+				$routingErrors[] = "[{$site['LID']}] " . $exception->getMessage();
+			}
+		}
+		if ($routingErrors)
+		{
+			$APPLICATION->ThrowException(implode('<br>', array_map('htmlspecialcharsbx', $routingErrors)));
+
+			return false;
+		}
+
 		CopyDirFiles($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/disk/install/images", $_SERVER["DOCUMENT_ROOT"]."/bitrix/images", true, true);
 		CopyDirFiles($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/disk/install/public/docs", $_SERVER["DOCUMENT_ROOT"]."/docs", true, true);
 		CopyDirFiles($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/disk/install/public/templates", $_SERVER["DOCUMENT_ROOT"]."/bitrix/templates", true, true);
@@ -295,6 +386,8 @@ Class disk extends CModule
 		CopyDirFiles($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/disk/install/activities", $_SERVER["DOCUMENT_ROOT"]."/bitrix/activities", true, true);
 		$this->InstallRoutes();
 
+		$currentSiteId = defined('SITE_ID') ? (string)SITE_ID : null;
+		ShortPublicLinkRouting::invalidateRulesCache($currentSiteId);
 		CUrlRewriter::add(
 				array(
 					"CONDITION" => "#^/docs/pub/(?<hash>[0-9a-f]{32})/(?<action>[0-9a-zA-Z]+)/\?#",
@@ -303,6 +396,7 @@ Class disk extends CModule
 					"PATH" => "/docs/pub/index.php"
 				)
 		);
+		ShortPublicLinkRouting::invalidateRulesCache($currentSiteId);
 
 		CUrlRewriter::add(
 			array(
@@ -312,6 +406,7 @@ Class disk extends CModule
 				"PATH" => "/bitrix/services/disk/index.php",
 			)
 		);
+		ShortPublicLinkRouting::invalidateRulesCache($currentSiteId);
 
 		$APPLICATION->SetFileAccessPermission('/bitrix/tools/disk/', array('*' => 'R'));
 		$APPLICATION->SetFileAccessPermission('/bitrix/services/disk/', array('*' => 'R'));
@@ -364,6 +459,20 @@ Class disk extends CModule
 	{
 		global $APPLICATION;
 
+		require_once dirname(__DIR__) . '/lib/Internal/Service/UnifiedLink/ShortPublicLinkRouting.php';
+		$routingErrors = [];
+		$sites = \Bitrix\Main\SiteTable::getList(['select' => ['LID'], 'order' => ['LID' => 'ASC']]);
+		while ($site = $sites->fetch())
+		{
+			try
+			{
+				ShortPublicLinkRouting::uninstallForSite($site['LID']);
+			}
+			catch (\Throwable $exception)
+			{
+				$routingErrors[] = "[{$site['LID']}] " . $exception->getMessage();
+			}
+		}
 		DeleteDirFiles($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/disk/install/admin", $_SERVER["DOCUMENT_ROOT"]."/bitrix/admin");
 		DeleteDirFilesEx("/bitrix/js/disk/");
 		DeleteDirFilesEx("/bitrix/tools/disk/");
@@ -375,6 +484,18 @@ Class disk extends CModule
 
 		$APPLICATION->SetFileAccessPermission('/bitrix/tools/disk/', array('*' => 'D'));
 		$APPLICATION->SetFileAccessPermission('/bitrix/services/disk/', array('*' => 'D'));
+
+		if ($routingErrors)
+		{
+			$details = implode('<br>', array_map('htmlspecialcharsbx', $routingErrors));
+			if ($previousException = $APPLICATION->GetException())
+			{
+				$details = $previousException->GetString() . '<br>' . $details;
+			}
+			$APPLICATION->ThrowException($details);
+
+			return false;
+		}
 
 		return true;
 	}
@@ -442,9 +563,11 @@ Class disk extends CModule
 	{
 		global $APPLICATION, $step;
 
-		$this->InstallFiles();
-		$this->InstallDB();
-		$this->InstallEvents();
+		if ($this->InstallFiles())
+		{
+			$this->InstallDB();
+			$this->InstallEvents();
+		}
 
 		$APPLICATION->IncludeAdminFile(GetMessage("DISK_INSTALL_TITLE"), $_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/disk/install/step1.php");
 	}

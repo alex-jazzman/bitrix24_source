@@ -10,6 +10,7 @@ jn.define('layout/ui/field-filter/filter/src/saved-filters/builder', (require, e
 	const { parseSavedFilter } = require('layout/ui/field-filter/filter/src/saved-filters/parser');
 	const { runPresetMutation } = require('layout/ui/field-filter/filter/src/saved-filters/mutation');
 	const { PureComponent } = require('layout/pure-component');
+	const { FilterAnalyticsStatus } = require('layout/ui/field-filter/analytics');
 	const { createTestIdGenerator } = require('utils/test');
 	const { Input } = require('ui-system/form/inputs/input');
 	const { AreaList } = require('ui-system/layout/area-list');
@@ -54,6 +55,8 @@ jn.define('layout/ui/field-filter/filter/src/saved-filters/builder', (require, e
 			// the search string of a preset has no control on this form, so it is kept aside and
 			// written back on save: an edit must not drop a condition it never showed
 			this.search = stored.search;
+			/** @type {boolean} see save() */
+			this.saveRequested = false;
 			this.state = {
 				name: props.preset?.name ?? '',
 				values: stored.values,
@@ -191,7 +194,14 @@ jn.define('layout/ui/field-filter/filter/src/saved-filters/builder', (require, e
 			}
 
 			// the form closes on the tap, so the button is latched instead of being re-enabled:
-			// a second tap would save the same preset twice
+			// a second tap would save the same preset twice. The field latches the tap that comes
+			// before the disabled button is drawn
+			if (this.saveRequested)
+			{
+				return;
+			}
+
+			this.saveRequested = true;
 			this.setState({ saving: true });
 
 			const { filter, service, onChanged } = this.props;
@@ -209,6 +219,14 @@ jn.define('layout/ui/field-filter/filter/src/saved-filters/builder', (require, e
 				// the screen that stayed behind it
 				onChange: onChanged,
 			});
+
+			// only a brand new filter is a save in the markup; an edit changes a filter already counted
+			if (!this.isEditMode())
+			{
+				void filter.getAnalytics?.()?.sendSave({
+					status: result.success ? FilterAnalyticsStatus.SUCCESS : FilterAnalyticsStatus.ERROR,
+				});
+			}
 
 			if (result.success)
 			{

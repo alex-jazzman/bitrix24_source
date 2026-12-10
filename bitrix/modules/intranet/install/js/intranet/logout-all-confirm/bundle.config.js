@@ -4,6 +4,8 @@ module.exports = {
 	namespace: 'BX.Intranet',
 	browserslist: true,
 	cssImages: {
-		type: 'copy',
+		exclude: [
+			'src/images/logo.webp',
+		],
 	},
 };

@@ -1,20 +1,40 @@
+/* The pill of a bubbleless message. The mockup fills it with the technical veil of the chat and
+   keeps the glyph and the count white at any theme - the same pair of tokens it uses for the time
+   pill lying over a video note. The veil has no hover token of its own, so the pointer state is the
+   veil of the design system laid over that very fill - the formula of `.--ui-hoverable-overlay`.
+   A literal of the palette here would stop following the fill the moment the theme changes it. */
 .bx-im-message-compact-comments-panel__container {
-	--im-message-compact-comments-panel__background-color_container: rgba(var(--im-color-palette-black-solid-rgb), 0.3);
-	--im-message-compact-comments-panel__background-color_container-hover: rgba(var(--im-color-palette-black-solid-rgb), 0.4);
-	--im-message-compact-comments-panel__color_unread-counter: var(--im-color-palette-white-base);
+	--im-message-compact-comments-panel__background-color_container: var(--ui-color-chat-overall-tech);
+	--im-message-compact-comments-panel__background-color_container-hover: color-mix(
+		in srgb,
+		var(--im-message-compact-comments-panel__background-color_container) 100%,
+		var(--ui-color-bg-state-hover-default-overlay-hex) var(--ui-color-bg-state-hover-default-overlay-opacity)
+	);
+	--im-message-compact-comments-panel__color_unread-counter: var(--ui-color-base-white-fixed);
 	--im-message-compact-comments-panel__background-color_unread-counter: #1bce7b;
 	--im-message-compact-comments-panel__border-color_unread-counter: var(--im-color-palette-white-base-rgb, 0.7);
 
 	display: flex;
-	height: 28px;
-	padding: 4px;
+	height: 32px;
+	min-width: 32px;
+	margin: 0;
+	padding: 0;
 	justify-content: center;
 	align-items: center;
-	gap: 2px;
-	border-radius: 98px;
+	gap: 4px;
+	border: none;
+	border-radius: var(--ui-border-radius-pill);
+	font: inherit;
+	color: inherit;
 	background-color: var(--im-message-compact-comments-panel__background-color_container);
 	width: fit-content;
 	cursor: pointer;
+	--ui-icon-set__icon-color: var(--ui-color-base-white-fixed);
+}
+
+.bx-im-message-compact-comments-panel__container:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
 }
 
 .bx-im-message-compact-comments-panel__container:hover {
@@ -22,13 +42,11 @@
 }
 
 .bx-im-message-compact-comments-panel__container.--has-comments {
-	padding: 4px 6px;
+	padding: 0 10px;
 }
 
 .bx-im-message-compact-comments-panel__icon {
-	width: 20px;
-	height: 20px;
-	background: url("./images/white-icon.svg") center center no-repeat;
+	flex-shrink: 0;
 }
 
 .bx-im-message-compact-comments-panel__counter-container {

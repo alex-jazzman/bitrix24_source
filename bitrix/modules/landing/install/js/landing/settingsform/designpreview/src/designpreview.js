@@ -4,7 +4,6 @@ import { BaseEvent, EventEmitter } from 'main.core.events';
 import 'ui.design-tokens';
 
 import './css/style.css';
-import 'main.polyfill.intersectionobserver';
 
 type Controls = {
 	theme: {

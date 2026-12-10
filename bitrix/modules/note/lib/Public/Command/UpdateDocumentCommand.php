@@ -6,9 +6,11 @@ namespace Bitrix\Note\Public\Command;
 
 use Bitrix\Main\Command\AbstractCommand;
 use Bitrix\Main\Result;
+use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
 use Bitrix\Note\Internal\Configuration;
 use Bitrix\Note\Internal\Exceptions\DocumentArchivedException;
 use Bitrix\Note\Internal\Exceptions\DocumentInRecycleBinException;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 use Bitrix\Note\Public\Event\OnDocumentContentSettledEvent;
 use Bitrix\Note\Internal\Model\EventTable;
 use Bitrix\Note\Internal\Service\DomainEventPublisher;
@@ -42,6 +44,8 @@ class UpdateDocumentCommand extends AbstractCommand
 		?DomainEventPublisher $eventPublisher = null,
 		?EventLogService $eventLogService = null,
 		?BacklinkLifecycleNotifier $backlinkNotifier = null,
+		// The title is the server default of an untitled article: the flag is set along with it.
+		private readonly bool $titleDefault = false,
 	)
 	{
 		$this->documentService = $documentService ?? new DocumentService();
@@ -66,6 +70,24 @@ class UpdateDocumentCommand extends AbstractCommand
 			throw new DocumentArchivedException();
 		}
 
+		// Archiving a base does not touch its documents, so their own flags say nothing about it:
+		// the ban lives on the state of the base and has to be asked for separately.
+		if ($existing !== null)
+		{
+			CollectionAccessService::assertCollectionAcceptsWrites((int)$existing->getCollectionId());
+		}
+
+		$isTemplate = $existing !== null && TemplatesCollection::isTemplates((int)$existing->getCollectionId());
+
+		// A template is never untitled (AC-029): an empty rename keeps the title it has.
+		if ($isTemplate && $this->title !== null && ($this->titleDefault || trim($this->title) === ''))
+		{
+			$result = new Result();
+			$result->setData(['document' => $existing]);
+
+			return $result;
+		}
+
 		// Uncached previous title for accurate change detection (see getTitleById): the cached $existing
 		// above may hold a stale title, which would mis-fire (or miss) the titleChanged event.
 		// Read the uncached previous title ONLY when a title change is actually requested ($this->title !== null)
@@ -84,6 +106,7 @@ class UpdateDocumentCommand extends AbstractCommand
 			title: $this->title,
 			markdown: null,
 			userId: $this->userId,
+			titleDefault: $this->titleDefault,
 		);
 
 		// title_changed fires only when the persisted title actually changed — not on
@@ -115,8 +138,9 @@ class UpdateDocumentCommand extends AbstractCommand
 			$pushService = $this->pushService;
 
 			// Only a real title change is visible in a tree, and the grantee fan-out costs an ACL
-			// lookup — do not pay it for updates that leave the title as it was.
-			if ($title !== $oldTitle)
+			// lookup — do not pay it for updates that leave the title as it was. A template is in no tree
+			// and is no backlink source.
+			if ($title !== $oldTitle && !$isTemplate)
 			{
 				$pushService->notifyDocumentGrantees(
 					$collectionId,
@@ -138,13 +162,19 @@ class UpdateDocumentCommand extends AbstractCommand
 				$collectionId,
 				$title,
 				$initiatorUserId,
+				$isTemplate,
 			): void {
 				$payload = [
 					'documentId' => $documentId,
 					'collectionId' => $collectionId,
 					'title' => $title,
 				];
-				$pushService->sendToCollection($collectionId, 'documentUpdate', $payload, $initiatorUserId);
+				// The base channel feeds its tree and lists, where a template has no place; only those who
+				// have the template itself open hear of its new title.
+				if (!$isTemplate)
+				{
+					$pushService->sendToCollection($collectionId, 'documentUpdate', $payload, $initiatorUserId);
+				}
 				$pushService->sendToDocument($documentId, 'documentUpdate', $payload, $initiatorUserId);
 			});
 

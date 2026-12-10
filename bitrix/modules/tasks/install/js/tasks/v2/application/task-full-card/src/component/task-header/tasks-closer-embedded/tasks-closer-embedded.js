@@ -34,6 +34,7 @@ export const TasksCloserEmbedded = {
 			class="tasks-closer-embedded"
 			data-testid="task-full-card-header-close-btn"
 			:aria-label="loc('TASKS_V2_TASK_FULL_CARD_CLOSE')"
+			:title="loc('TASKS_V2_TASK_FULL_CARD_CLOSE')"
 			@click="handleClickCloser"
 		>
 			<BIcon

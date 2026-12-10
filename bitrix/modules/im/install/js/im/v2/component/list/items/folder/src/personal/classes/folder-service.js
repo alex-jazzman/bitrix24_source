@@ -12,7 +12,6 @@ export class FolderRecentService extends BaseRecentService
 {
 	static #instances: Map<number, FolderRecentService> = new Map();
 
-	#folderId: number;
 	#tailLoaded: boolean = false;
 	#firstPageRequest: ?Promise = null;
 	// The composition the tail request went out with: the answer it brings back speaks for these
@@ -21,13 +20,6 @@ export class FolderRecentService extends BaseRecentService
 	// Comes from onAfterRequest(), which the base service calls before it saves the response: until
 	// a request says otherwise, the response being saved is the first page.
 	#savingFirstPage: boolean = true;
-
-	constructor(props: { folderId: number })
-	{
-		super(props);
-
-		this.#folderId = props.folderId;
-	}
 
 	// One service per folder: the list component is recreated on every folder entry, so what the
 	// service already knows about the loaded tail has to outlive it.
@@ -133,7 +125,7 @@ export class FolderRecentService extends BaseRecentService
 	getQueryParams(firstPage: boolean = false): BaseRecentQueryParams
 	{
 		return {
-			folderId: this.#folderId,
+			folderId: this.getFolderId(),
 			limit: this.getItemsPerPage(),
 			filter: this.getRequestFilter(firstPage),
 		};
@@ -190,7 +182,7 @@ export class FolderRecentService extends BaseRecentService
 	// recentSection, so there is no list of dialogIds to compare anything against.
 	#getFolderDialogIds(): string[]
 	{
-		const folder: ?ImModelFolder = Core.getStore().getters['recent/folders/getById'](this.#folderId);
+		const folder: ?ImModelFolder = Core.getStore().getters['recent/folders/getById'](this.getFolderId());
 		if (folder?.type !== FolderType.personal)
 		{
 			return [];

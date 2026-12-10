@@ -243,11 +243,16 @@
 .disk-detail-properties-file-name {
 	display: block;
 	overflow: hidden;
+	margin-top: var(--ui-space-stack-none);
 	font-family: var(--ui-font-family-system);
 	font-weight: var(--ui-font-weight-light);
 	font-size: var(--ui-font-size-xl);
+	/* the site template paints h1 with a color of its own, the token has to be stated here */
+	color: var(--ui-color-base-1);
 	margin-bottom: var(--ui-space-stack-2xs2);
 	word-wrap: break-word;
+	text-align: left;
+	unicode-bidi: plaintext;
 }
 
 .disk-detail-properties-table {
@@ -269,6 +274,27 @@
 	bottom: -8px;
 	left: 0;
 	background: var(--ui-color-divider-default);
+}
+
+.disk-detail-properties-table-param {
+	/* th reset: the cell is a row header now, its look is the one it had as a td */
+	font-weight: inherit;
+	text-align: left;
+}
+
+/* same properties as the <visually-hidden> element of ui.a11y
+(ui/install/js/ui/a11y/src/visually-hidden/visually-hidden.ts): the server template
+needs the text hidden before any extension loads, so it keeps its own class */
+.disk-detail-properties-table-param-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
 }
 
 .disk-detail-properties-table-value {
@@ -303,7 +329,9 @@
 .disk-detail-properties-owner-name {
 	display: flex;
 	flex: 1;
-	overflow: hidden;
+	/* min-width, not overflow: hidden - the column has to shrink below its text for the ellipsis of
+	   the rows inside, and each row clips itself, so nothing here has to cut the focus ring */
+	min-width: 0;
 	flex-flow: row wrap;
 	align-items: flex-start;
 	align-content: flex-start;
@@ -337,8 +365,9 @@
 }
 
 .disk-detail-properties-public-link {
-	display: block;
-	overflow: hidden;
+	/* flow-root keeps the block formatting context overflow: hidden gave it for the floated rows
+	   inside, and lets their focus ring reach the eye whole */
+	display: flow-root;
 	max-width: 100%;
 }
 
@@ -357,6 +386,19 @@
 	cursor: pointer;
 	--ui-icon-set__icon-size: 16px;
 	--ui-icon-set__icon-color: var(--ui-color-accent-main-link);
+}
+
+.disk-detail-properties-link-settings {
+	/* button reset: the control is a button now, and of the native look only the dashed underline
+	   of the rule above is kept - the font is the inherited one the row had as a div */
+	padding: var(--ui-space-inset-none) var(--ui-space-inset-none) var(--ui-space-inset-3xs);
+	background: none;
+	border: 0;
+	border-bottom: 1px dashed var(--ui-color-accent-main-link-underline);
+	appearance: none;
+	text-align: left;
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
 }
 
 .disk-detail-properties-public-link-copy-link:hover,
@@ -431,11 +473,6 @@
 	cursor: pointer;
 }
 
-.disk-detail-properties-public-link {
-	display: block;
-	max-width: 100%;
-}
-
 .disk-detail-properties-user-access-name-block {
 	flex: 1;
 	height: 20px;
@@ -454,8 +491,16 @@
 	right: 0;
 	top: 50%;
 	transform: translate(3px, -50%);
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	width: 20px;
 	height: 20px;
+	padding: var(--ui-space-inset-none);
+	border: none;
+	background: none;
+	appearance: none;
+	font: inherit;
 	opacity: 0;
 	cursor: pointer;
 	transition: .2s;
@@ -465,19 +510,20 @@
 	content: '';
 	width: 10px;
 	height: 10px;
-	position: absolute;
-	top: 7px;
-	left: 50%;
-	transform: translateY(-50%);
 	background: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTAiIGhlaWdodD0iMTAiIHZpZXdCb3g9IjAgMCAxMCAxMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNNy43ODcgMUw1IDMuNzg3IDIuMjEzIDEgMSAyLjIxMyAzLjc4NyA1IDEgNy43ODcgMi4yMTMgOSA1IDYuMjEzIDcuNzg3IDkgOSA3Ljc4NyA2LjIxMyA1IDkgMi4yMTMiIGZpbGw9IiM5OTkiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjwvc3ZnPg==) center center no-repeat;
 }
 
-.disk-detail-properties-owner:hover .disk-detail-properties-user-access-remove {
+.disk-detail-properties-owner:hover .disk-detail-properties-user-access-remove,
+.disk-detail-properties-owner:focus-within .disk-detail-properties-user-access-remove {
 	transform: translateY(-50%);
 	opacity: .5;
 }
 
 .disk-detail-properties-owner:hover .disk-detail-properties-user-access-remove:hover {
+	opacity: 1;
+}
+
+.disk-detail-properties-owner .disk-detail-properties-user-access-remove:focus-visible {
 	opacity: 1;
 }
 
@@ -521,9 +567,19 @@
 .disk-detail-properties-public-link-copy-link:focus-visible,
 .disk-detail-properties-link-settings:focus-visible,
 .disk-detail-properties-user-access-more:focus-visible,
+.disk-detail-properties-user-access-remove:focus-visible,
 .disk-detail-properties-section-title-action:focus-visible {
 	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
 	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* the ring goes inside the box: every block of the row clips whatever leaves it. The ancestor
+   holds the name link rule to the recipient row - the author link of the file carries the same
+   class and keeps the default offset */
+.disk-detail-properties-user-access-remove:focus-visible,
+.disk-detail-properties-user-access-name-block .disk-detail-properties-owner-link:focus-visible,
+.disk-detail-properties-owner-position:focus-visible {
+	outline-offset: var(--ui-focus-outline-offset-inset);
 }
 
 .disk-air-message-box-file-name-tail {

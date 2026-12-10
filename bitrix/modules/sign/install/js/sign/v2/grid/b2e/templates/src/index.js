@@ -1,10 +1,11 @@
 import { Dom, Event, Loc, Type, Uri } from 'main.core';
+import { LiveAnnouncer } from 'ui.a11y';
 import { AirButtonStyle, ButtonSize } from 'ui.buttons';
 import { MessageBox } from 'ui.dialogs.messagebox';
 import { Switcher, SwitcherSize } from 'ui.switcher';
 
 import { FeatureStorage } from 'sign.feature-storage';
-import { DocumentInitiated, TemplateEntity, type TemplateEntityType } from 'sign.type';
+import { DocumentInitiated, TemplateEntity, type TemplateEntityType, EntityType } from 'sign.type';
 import { Analytics } from 'sign.v2.analytics';
 import { Api } from 'sign.v2.api';
 import { ActionPanel } from 'sign.v2.grid.components.action-panel';
@@ -34,8 +35,6 @@ type DeleteConfirmationTexts = {
 
 type Grid = BX.Main.grid;
 
-const SIGNERS_LIST_ENTITY_TYPE = 'signers-list';
-
 export class Templates
 {
 	#gridId: string;
@@ -52,6 +51,7 @@ export class Templates
 	#analytics = new Analytics();
 	#api = new Api();
 	#actionPanel = new ActionPanel();
+	#blankDownloadInProgress: boolean = false;
 
 	#changeVisibilityForTemplate(templateId: number, visibility: string): Promise<any>
 	{
@@ -140,6 +140,7 @@ export class Templates
 							const container = BX.Tag.render`<div id="sign-b2e-templates-settings-container-${entityId}-${entityType}"></div>`;
 							const templatesSignSettings = new B2ETemplatesSignSettings(templateIds, sliderUrl, {
 								preselectedSigners: this.#getPreselectedSigners(preselectedSignersListId),
+								handOutEnabled: FeatureStorage.isHandOutWizardEnabled(),
 							});
 							templatesSignSettings.renderToContainer(container);
 
@@ -165,7 +166,7 @@ export class Templates
 			return [];
 		}
 
-		return [{ entityType: SIGNERS_LIST_ENTITY_TYPE, entityId: String(signersListId) }];
+		return [{ entityType: EntityType.SIGNERS_LIST, entityId: String(signersListId) }];
 	}
 
 	async renderSwitcher(
@@ -321,12 +322,17 @@ export class Templates
 	reload(): Promise<void>
 	{
 		Event.ready(() => {
-			const grid = this.#getFolderGrid() ?? this.#getTemplateListGrid();
+			const grid = this.#getGrid();
 			if (Type.isObject(grid))
 			{
 				grid.reload();
 			}
 		});
+	}
+
+	#getGrid(): ?Grid
+	{
+		return this.#getFolderGrid() ?? this.#getTemplateListGrid();
 	}
 
 	#getFolderGrid(): ?Grid
@@ -384,18 +390,149 @@ export class Templates
 		}
 	}
 
+	async downloadTemplateBlank(templateId: number): Promise<void>
+	{
+		await this.#downloadBlanks([{ id: templateId, entityType: TemplateEntity.template }]);
+	}
+
+	async downloadFolderBlank(folderId: number): Promise<void>
+	{
+		await this.#downloadBlanks([{ id: folderId, entityType: TemplateEntity.folder }]);
+	}
+
+	async downloadSelectedBlanks(): Promise<void>
+	{
+		const selectedItems = this.#getSelectedItems();
+		if (selectedItems.length > 0)
+		{
+			await this.#downloadBlanks(selectedItems);
+		}
+	}
+
+	/**
+	 * The set is addressed by {id, entityType} pairs only: a folder is expanded into its templates
+	 * on the server, so the client never learns the document ids behind them.
+	 */
+	async #downloadBlanks(entities: TemplateSelectedEntity[]): Promise<void>
+	{
+		if (this.#blankDownloadInProgress)
+		{
+			return;
+		}
+
+		this.#blankDownloadInProgress = true;
+		const api = this.#api.template;
+		const grid = this.#getGrid();
+		const gridContainer = grid?.getContainer() ?? null;
+		const initiator = this.#getFocusRestoreTarget(entities);
+		grid?.tableFade();
+		Dom.attr(gridContainer, 'aria-busy', 'true');
+		try
+		{
+			// the number of skipped templates comes with the file itself, so the whole operation
+			// costs the server one resolve instead of two
+			const { blob, fileName, skippedCount } = await api.downloadBlank(entities);
+			if (skippedCount > 0)
+			{
+				const skipped = Loc.getMessage('SIGN_TEMPLATE_GRID_DOWNLOAD_BLANK_SKIPPED');
+				window.top.BX.UI.Notification.Center.notify({ content: skipped });
+				// the balloon of ui.notification stays out of the accessibility tree, so the
+				// outcome of the operation is announced here
+				LiveAnnouncer.announce(skipped, 'polite');
+			}
+
+			this.#downloadBlobAsFile(
+				blob,
+				fileName ?? Loc.getMessage('SIGN_TEMPLATE_GRID_DOWNLOAD_BLANK_DEFAULT_FILE_NAME'),
+			);
+		}
+		catch (error)
+		{
+			// the notification is already shown by the api layer and its text is the message of the error
+			console.error(error);
+			if (Type.isStringFilled(error?.message))
+			{
+				LiveAnnouncer.announce(error.message, 'assertive');
+			}
+		}
+		finally
+		{
+			grid?.tableUnfade();
+			Dom.attr(gridContainer, 'aria-busy', null);
+			this.#blankDownloadInProgress = false;
+			this.#restoreFocus(initiator);
+		}
+	}
+
 	#downloadStringLikeFile(data: string, filename: string, mimeType: string): void
 	{
-		const blob = new Blob([data], { type: mimeType });
+		this.#downloadBlobAsFile(new Blob([data], { type: mimeType }), filename);
+	}
+
+	#downloadBlobAsFile(blob: Blob, filename: string): void
+	{
 		const url = window.URL.createObjectURL(blob);
 		const a = document.createElement('a');
 		Dom.style(a, 'display', 'none');
 		a.href = url;
 		a.download = filename;
+		// the group action panel drops the row selection on every click that reaches the window,
+		// so the service click of the anchor must not leave it
+		Event.bind(a, 'click', (event) => event.stopPropagation());
 		Dom.append(a, document.body);
 		a.click();
 		window.URL.revokeObjectURL(url);
 		Dom.remove(a);
+	}
+
+	/**
+	 * Where the focus belongs once the operation is over. Everywhere but in a row menu that is the
+	 * active element itself. There it is an item of the popup that the click has already closed:
+	 * restoring the focus to it hands it to a node about to be removed, and the browser then drops
+	 * the focus to the body - so the burger the menu belongs to is taken instead of the item.
+	 */
+	#getFocusRestoreTarget(entities: TemplateSelectedEntity[]): ?HTMLElement
+	{
+		const active = document.activeElement;
+		if (!Type.isElementNode(active) || active === document.body)
+		{
+			return null;
+		}
+
+		if (active.closest('.popup-window, .menu-popup') === null)
+		{
+			return active;
+		}
+
+		return entities.length === 1 ? this.#getRowActionButton(entities[0]) : null;
+	}
+
+	/**
+	 * The row is addressed by the pair {id, entityType}: templates and sets are numbered by tables of
+	 * their own, so the same id belongs to a template and to a set at once often enough, and the id
+	 * alone would point at whichever of the two the grid drew first.
+	 */
+	#getRowActionButton(entity: TemplateSelectedEntity): ?HTMLElement
+	{
+		const rows: GridRow[] = this.#getGrid()?.getRows().getRows() ?? [];
+		const row = rows.find((gridRow) => {
+			const metadata = extractRowMetadata(gridRow);
+
+			return metadata !== null
+				&& String(metadata.id) === String(entity.id)
+				&& metadata.entityType === entity.entityType
+			;
+		});
+
+		return row?.getActionsButton() ?? null;
+	}
+
+	#restoreFocus(element: ?HTMLElement): void
+	{
+		if (element?.isConnected && document.activeElement !== element)
+		{
+			element.focus();
+		}
 	}
 
 	async copyTemplate(templateId: number, folderId: number): Promise<void>
@@ -457,6 +594,7 @@ export class Templates
 	#showDeleteConfirmationPopup(
 		entityType: TemplateEntityType,
 		deleteOperation: () => Promise<void>,
+		entityId: number | null = null,
 	): void
 	{
 		const texts = this.#getDeleteConfirmationTexts(entityType);
@@ -465,6 +603,7 @@ export class Templates
 			message: texts.message,
 			confirmButtonText: Loc.getMessage('SIGN_TEMPLATE_GRID_DELETE_POPUP_YES'),
 			cancelButtonText: Loc.getMessage('SIGN_TEMPLATE_GRID_DELETE_POPUP_NO'),
+			...this.#getUsagesOptions(entityType, entityId),
 			onConfirm: async () => {
 				try
 				{
@@ -488,6 +627,26 @@ export class Templates
 		});
 
 		popup.show();
+	}
+
+	/**
+	 * The block of usages is asked for by the grid, not by the popup: the popup lives in the
+	 * component layer and may not reach the api itself. Only the deletion of a single template
+	 * gets it - a folder and a group deletion pass nothing and stay as they were.
+	 */
+	#getUsagesOptions(entityType: TemplateEntityType, entityId: number | null): Object
+	{
+		if (entityType !== TemplateEntity.template || entityId === null)
+		{
+			return {};
+		}
+
+		return {
+			usages: () => this.#api.template.getUsages(entityId),
+			onUsagesFolderClick: (folderId: number) => {
+				this.openSliderTemplateFolderContent(folderId);
+			},
+		};
 	}
 
 	#getDeleteConfirmationTexts(entityType: TemplateEntityType): DeleteConfirmationTexts
@@ -545,7 +704,7 @@ export class Templates
 				default:
 					throw new Error(`Unknown entity type: ${entityType}`);
 			}
-		});
+		}, entityId);
 	}
 
 	async deleteSelectedItems(): Promise<void>
@@ -612,7 +771,8 @@ export class Templates
 
 	openSliderTemplateFolderContent(folderId: number = 0): boolean | any
 	{
-		window.event.stopPropagation();
+		// the method is also called from the deletion popup, where there is no event of the row
+		window.event?.stopPropagation();
 		if (BX.SidePanel && BX.SidePanel.Instance)
 		{
 			const basePath = folderId === 0 ? 'employee/templates/folder/' : 'templates/folder/';
@@ -643,7 +803,7 @@ export class Templates
 	subscribeOnGridEvents(): void
 	{
 		Event.ready(() => {
-			const grid: ?Grid = this.#getFolderGrid() ?? this.#getTemplateListGrid();
+			const grid: ?Grid = this.#getGrid();
 			if (!Type.isObject(grid))
 			{
 				return;

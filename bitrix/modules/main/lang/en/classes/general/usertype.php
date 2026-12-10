@@ -14,4 +14,5 @@ $MESS["USER_TYPE_TABLE_CREATION_ERROR"] = "An error occurred while creating the 
 $MESS["USER_TYPE_ADD_ERROR"] = "An error occurred while trying to add #FIELD_NAME# to entity #ENTITY_ID#.";
 $MESS["USER_TYPE_UPDATE_ERROR"] = "Error editing #FIELD_NAME# for #ENTITY_ID# object.";
 $MESS["USER_TYPE_DELETE_ERROR"] = "Error deleting #FIELD_NAME# for #ENTITY_ID# object.";
+$MESS['USER_TYPE_FIELD_VALUE_TYPE_INVALID'] = 'Invalid value type for field #FIELD_NAME#.';
 ?>

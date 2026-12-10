@@ -51,6 +51,7 @@ Loc::loadMessages(__FILE__);
 $isIFrame = isset($_REQUEST['IFRAME']) && $_REQUEST['IFRAME'] === 'Y';
 
 $data = $arResult['DATA'];
+$bulkActions = $data['bulkActions'] ?? ['enabled' => false, 'items' => []];
 
 if ($arParams['TIMELINE_MODE'] === 'Y')
 {
@@ -113,7 +114,10 @@ if (Loader::includeModule('intranet'))
 
 if ($arResult['IS_COLLAB'])
 {
-	Toolbar::deleteFavoriteStar();
+	if (!$arResult['IS_FAVORITE_STAR_ALLOWED'])
+	{
+		Toolbar::deleteFavoriteStar();
+	}
 
 	$collabName = HtmlFilter::encode($arResult['COLLAB_NAME']);
 
@@ -376,6 +380,14 @@ else
 }
 ?>
 
+<?php if (defined('AIR_SITE_TEMPLATE')): ?>
+	<?php $this->setViewTarget($isIFrame ? 'above_pagetitle' : 'page_menu', 100); ?>
+	<div class="tasks-kanban-action-panel-container">
+		<div class="tasks-kanban-action-panel"></div>
+	</div>
+	<?php $this->endViewTarget(); ?>
+<?php endif; ?>
+
 <div id="task_kanban" class="--ui-context-content-light">
 	<?php
 	if ($emptyKanban):?>
@@ -438,9 +450,11 @@ else
 
 		'use strict';
 
+		const bulkActions = <?= CUtil::PhpToJSObject($bulkActions, false, false, true) ?>;
+
 		Kanban = new BX.Tasks.Kanban.Grid({
 			renderTo: BX('task_kanban'),
-			//multiSelect: true,
+			multiSelect: bulkActions.enabled,
 			itemType: 'BX.Tasks.Kanban.Item',
 			columnType: 'BX.Tasks.Kanban.Column',
 			canAddColumn: <?= $demoAccess
@@ -467,6 +481,7 @@ else
 			data: {
 				kanbanType: "<?= htmlspecialcharsbx($type);?>",
 				ajaxHandlerPath: ajaxHandlerPath,
+				bulkActions: bulkActions,
 				groupId: '<?=$arParams['GROUP_ID']?>',
 				pathToTask: "<?= CUtil::JSEscape(str_replace('#action#', 'view', $arParams['~PATH_TO_TASKS_TASK']))?>",
 				pathToGroupTask: "<?= CUtil::JSEscape(str_replace(['#group_id#', '#action#'],

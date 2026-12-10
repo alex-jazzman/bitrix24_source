@@ -20,6 +20,7 @@ $MESS["DOCUMENT_LIST_ERR_ACCESS_DENIED_CLOUD"] = "You do not have permission to 
 $MESS["DOCUMENT_LIST_FIELDS_SETTINGS"] = "Custom fields settings";
 $MESS["DOCUMENT_LIST_NO_VIEW_RIGHTS_ERROR"] = "Insufficient permissions to view inventory object list.";
 $MESS["DOCUMENT_LIST_SELECT_GROUP_ACTION"] = "Select action";
+$MESS['DOCUMENT_LIST_SETTINGS_BUTTON_ARIA'] = 'Configure document custom fields';
 $MESS["DOCUMENT_LIST_STATUS_CANCELLED"] = "Canceled";
 $MESS["DOCUMENT_LIST_STATUS_N"] = "Draft";
 $MESS["DOCUMENT_LIST_STATUS_Y"] = "Processed";

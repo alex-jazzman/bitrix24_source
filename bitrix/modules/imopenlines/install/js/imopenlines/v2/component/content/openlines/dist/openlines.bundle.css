@@ -6,20 +6,25 @@
 	--imol-textarea__background-color_panel-dark: rgba(var(--ui-color-palette-white-base-rgb), 0.06);
 	--imol-textarea__background-color_panel-light: rgba(var(--ui-color-palette-white-base-rgb), 0.3);
 
-	position: absolute;
-	bottom: 0;
+	/* in flow, like the im blocked-input placeholder: an overlay would let messages run under the bar */
+	flex-shrink: 0;
 	width: 100%;
 	display: flex;
 	align-items: center;
-	justify-content: center;
-	height: 64px;
+	/* min-height, not height: the row wraps in a narrow column and must not be clipped */
+	min-height: 64px;
+	/* border-box keeps the single-row bar at exactly 64px and gives the wrapped row the same air */
+	box-sizing: border-box;
+	padding: 12px 0;
 	background: linear-gradient(180deg,
 	var(--imol-textarea__background-color_panel-dark) 0%,
 	var(--imol-textarea__background-color_panel-light) 100%);
 }
 
+/* no gradient bar here: inside the im textarea container it cannot reach the edges */
 .bx-imol-textarea_action-buttons-panel {
 	display: flex;
+	/* the blocked panel is not a full-width list and needs the wrapper to center it */
 	justify-content: center;
 }
 
@@ -40,6 +45,8 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
+	justify-content: center;
+	width: 100%;
 	gap: 12px;
 	margin: 0;
 	padding: 0;
@@ -92,6 +99,137 @@
 .bx-imol-header-button__icon-container.--active .fa-arrows-turn-right {
 	color: var(--imol-header-button__color_icon-active);
 }
+
+/*
+ * Air design: these buttons land in the shared chat header via the "before-actions" slot, so they
+ * share the spacing model of the header's own icons — a 13px flex gap, with the legacy per-item
+ * margin dropped so it cannot stack on top of the gap. The wider "__right" gap of the shared header
+ * is meant for the call button, which the operator header never renders (withCallButton=false), so
+ * here it would only show up as an extra step before the add-member icon. Flag-off keeps the legacy
+ * margin layout untouched.
+ */
+.bx-im-chat-header__container.--air .bx-imol-header-button_container-list {
+	gap: 13px;
+}
+
+.bx-im-chat-header__container.--air .bx-imol-header-button_container-item {
+	margin-right: 0;
+}
+
+.bx-imol-header-button_container .bx-im-chat-header__container.--air .bx-im-chat-header__right {
+	gap: 13px;
+}
+
+.bx-imol-close-confirm-popup .popup-window-content {
+	padding: 32px 20px 18px;
+}
+
+.bx-imol-add-to-chat-entity-selector__popup {
+	--imol-entity-selector-add-to-chat__color_popup-title: var(--ui-color-palette-black-base);
+	--imol-entity-selector-add-to-chat__font-size: var(--ui-font-size-2xl);
+	--imol-entity-selector-add-to-chat__font-weight: var(--ui-font-weight-semi-bold);
+	--imol-entity-selector-add-to-chat__background-color_scroll: rgba(var(--ui-color-base-90-rgb), var(--ui-opacity-20));
+
+	width: 400px;
+	height: 600px;
+}
+
+.bx-imol-add-to-chat-entity-selector__popup * {
+	box-sizing: border-box;
+}
+
+.bx-imol-add-to-chat-entity-selector__popup *::-webkit-scrollbar {
+	width: 6px;
+}
+
+.bx-imol-add-to-chat-entity-selector__popup *::-webkit-scrollbar-thumb {
+	background-color: transparent;
+	border-radius: 32px;
+}
+
+.bx-imol-add-to-chat-entity-selector__popup *:hover::-webkit-scrollbar-thumb {
+	background-color: var(--imol-entity-selector-add-to-chat__background-color_scroll);
+	border-radius: 32px;
+}
+
+.bx-imol-add-to-chat-entity-selector__popup .popup-window-titlebar-text {
+	font-size: var(--imol-entity-selector-add-to-chat__font-size);
+	font-weight: var(--imol-entity-selector-add-to-chat__font-weight);
+	color: var(--imol-entity-selector-add-to-chat__color_popup-title);
+	padding-left: 16px;
+}
+
+.bx-imol-add-to-chat-entity-selector__container {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+.bx-imol-add-to-chat-entity-selector__input {
+	padding: 0 16px 16px;
+}
+
+.bx-imol-add-to-chat-entity-selector__search-result-container {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	min-height: 0;
+	overflow: hidden auto;
+}
+
+.bx-imol-add-to-chat-entity-selector__buttons {
+	display: flex;
+	flex-shrink: 0;
+	justify-content: center;
+	align-items: center;
+	gap: 12px;
+	height: 63px;
+	padding: 12px 24px 24px;
+}
+
+.bx-imol-add-to-chat-entity-selector__department-list {
+	flex-shrink: 0;
+	max-height: 250px;
+	overflow-y: auto;
+	padding: 16px 0 0 6px;
+	background-color: var(--ui-color-palette-white-base);
+}
+
+.bx-imol-add-to-chat-entity-selector__department-list-title {
+	height: 32px;
+	padding-left: 11px;
+	padding-top: 6px;
+	overflow: hidden;
+	font: var(--ui-font-size-md)/var(--ui-font-line-height-3xs) var(--ui-font-family-system);
+	font-weight: var(--ui-font-weight-medium);
+	color: var(--ui-color-palette-gray-60);
+}
+
+.bx-imol-add-to-chat-entity-selector__department-avatar {
+	--ui-icon-set__icon-size: 24px;
+	--ui-icon-set__icon-color: var(--ui-color-palette-white-base);
+
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	width: 48px;
+	height: 48px;
+	border-radius: 50%;
+	background-color: var(--ui-color-palette-blue-50);
+}
+
+.bx-imol-add-to-chat-entity-selector__department-title {
+	align-self: baseline;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font: var(--ui-font-size-lg)/var(--ui-font-line-height-3xs) var(--ui-font-family-system);
+	font-weight: var(--ui-font-weight-medium);
+	color: var(--ui-color-palette-black-base);
+}
+
 .bx-imol-chat-transfer-entity-selector__container {
 	--imol-entity-selector-chat-transfer__color_popup-title: var(--ui-color-palette-black-base);
 	--imol-entity-selector-chat-transfer__font-size: var(--ui-font-size-2xl);
@@ -198,11 +336,11 @@
 	color: var(--ui-color-palette-black-base);
 }
 
-.openlines-header-menu .ui-popup-menu-item {
+.openlines-sidebar-menu .ui-popup-menu-item {
 	max-width: 270px;
 }
 
-.openlines-header-menu .ui-popup-menu-item-title-text {
+.openlines-sidebar-menu .ui-popup-menu-item-title-text {
 	white-space: normal;
 	text-overflow: clip;
 }

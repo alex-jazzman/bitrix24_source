@@ -1,6 +1,7 @@
 /** @memberof BX.Crm.Timeline.MenuBar */
 
 import { Dom } from 'main.core';
+import { TourManager } from 'crm.tour-manager';
 import Context from './context';
 import Factory from './factory';
 import Item from './item';
@@ -25,6 +26,10 @@ declare type Extras = {
 	analytics: Object;
 }
 
+declare type SetActiveItemOptions = {
+	byUser?: Boolean,
+}
+
 export class MenuBar
 {
 	#entityTypeId: Number = null;
@@ -36,9 +41,13 @@ export class MenuBar
 	#extras: Extras = {};
 	#selectedItemId: String = null;
 	#menu: BX.Main.interfaceButtons = null;
+	#pauseSourceId: String = '';
+	#isAnyFormOpen: Boolean = false;
+	#loadFailedItemIds: Set<String> = new Set();
 
 	constructor(id: String, params: MenuBarParams)
 	{
+		this.#pauseSourceId = `crm.timeline.menubar:${id}`;
 		this.#entityTypeId = params.entityTypeId;
 		this.#entityId = params.entityId;
 		this.#entityCategoryId = params.entityCategoryId;
@@ -63,12 +72,15 @@ export class MenuBar
 			const item = Factory.createItem(id, context, itemData.settings ?? null);
 			if (item)
 			{
-				item.addFinishEditListener(this.#onItemFinishEdit.bind(this));
 				this.#items[id] = item;
+				item.addFinishEditListener(() => this.#onItemFinishEdit(item));
+				item.addLoadFailedListener(() => this.#onItemLoadFailed(id));
+				item.addFormStateChangeListener(() => this.#syncTourPause());
 			}
 		});
 
-		this.setActiveItemById(this.getFirstItemIdWithLayout());
+		this.setActiveItemById(this.getFirstItemIdWithLayout({ exclude: this.#loadFailedItemIds }), { byUser: false });
+		this.#syncTourPause();
 	}
 
 	getItemById(id: String): ?Item
@@ -87,17 +99,30 @@ export class MenuBar
 		{
 			return;
 		}
+		this.#loadFailedItemIds.delete(selectedItemId);
 		this.setActiveItemById(selectedItemId);
 	}
 
-	setActiveItemById(selectedItemId: String): Boolean
+	setActiveItemById(selectedItemId: String, options: SetActiveItemOptions = {}): Boolean
 	{
 		if (!selectedItemId)
 		{
 			return false;
 		}
 		const menuBarItem = this.#items[selectedItemId];
-		if (!menuBarItem || (this.#selectedItemId === selectedItemId && menuBarItem.isVisible()))
+		if (!menuBarItem)
+		{
+			return false;
+		}
+
+		const { byUser = true } = options;
+		if (byUser && menuBarItem.supportsLayout())
+		{
+			// mark before the same-item check: re-selecting the current item still opens its form
+			menuBarItem.markUserSelected();
+		}
+
+		if (this.#selectedItemId === selectedItemId && menuBarItem.isVisible())
 		{
 			return false;
 		}
@@ -132,25 +157,51 @@ export class MenuBar
 		;
 	}
 
-	#onItemFinishEdit(): void
+	#onItemFinishEdit(item: Item): void
 	{
-		this.setActiveItemById(this.getFirstItemIdWithLayout());
+		item.resetUserSelected();
+		this.setActiveItemById(this.getFirstItemIdWithLayout({ exclude: this.#loadFailedItemIds }), { byUser: false });
 	}
 
-	getFirstItemIdWithLayout(): ?Item
+	#onItemLoadFailed(itemId: String): void
+	{
+		this.#loadFailedItemIds.add(itemId);
+		if (this.#selectedItemId !== itemId)
+		{
+			return;
+		}
+
+		this.#items[itemId].setVisible(false);
+		this.setActiveItemById(this.getFirstItemIdWithLayout({ exclude: this.#loadFailedItemIds }), { byUser: false });
+	}
+
+	#syncTourPause(): void
+	{
+		const isAnyFormOpen = Object.values(this.#items).some((item) => item.isFormOpen());
+		if (isAnyFormOpen === this.#isAnyFormOpen)
+		{
+			return;
+		}
+
+		this.#isAnyFormOpen = isAnyFormOpen;
+		TourManager.getInstance().setPaused(this.#pauseSourceId, isAnyFormOpen);
+	}
+
+	getFirstItemIdWithLayout(options: { exclude?: Set<String> } = {}): ?Item
 	{
 		if (this.#isReadonly || !this.#menu)
 		{
 			return null;
 		}
 
+		const excludedIds = new Set(options.exclude ?? []);
 		let firstId = null;
 		this.#menu.getAllItems().forEach(function (itemElement) {
 			if (firstId === null)
 			{
 				const id = itemElement.dataset.id;
 				const item = this.#items[id];
-				if (item && item.supportsLayout())
+				if (item && item.supportsLayout() && !excludedIds.has(id))
 				{
 					firstId = id;
 				}

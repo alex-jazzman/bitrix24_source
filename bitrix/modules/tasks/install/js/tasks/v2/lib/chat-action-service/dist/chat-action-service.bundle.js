@@ -45,6 +45,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		async refreshData(payload) {
 			return true;
 		}
+		releaseTransientData(payload) {
+			// Most actions keep no transient data.
+		}
 		requiresCard(payload) {
 			return true;
 		}
@@ -295,19 +298,22 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			return true;
 		}
 		isReady(payload) {
-			return this.#hasLoadedTask(payload) && !this.#isStoreBehind(payload);
+			return this.#hasLoadedTask(payload) && (payload.isCardMounted === true || Array.isArray(payload.freshCheckListTree));
 		}
 
-		// the refreshed tree is merged into the store task, so there is nothing to refresh without one
+		// A chat link may outlive the store snapshot, so without a mounted card it validates its entity
+		// against the server before it either opens the card or reports a removal.
 		needsRefresh(payload) {
-			return this.#hasLoadedTask(payload) && this.#isStoreBehind(payload);
+			return this.#hasLoadedTask(payload) && payload.isCardMounted !== true;
 		}
 		async refreshData(payload) {
 			try {
-				await tasks_v2_provider_service_checkListService.checkListService.refresh(payload.taskId, this.getCheckedEntityIds(payload));
+				// eslint-disable-next-line no-param-reassign
+				payload.freshCheckListTree = await tasks_v2_provider_service_checkListService.checkListService.getFreshTree(payload.taskId);
 				return true;
 			} catch {
 				this.#showLoadFailedHint(payload.bindElement, payload.coordinates);
+				this.releaseTransientData(payload);
 				return false;
 			}
 		}
@@ -323,28 +329,38 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				coordinates
 			});
 		}
-		getCheckedEntityIds(payload) {
-			return [payload.entityId];
+		releaseTransientData(payload) {
+			// eslint-disable-next-line no-param-reassign
+			payload.freshCheckListTree = null;
+		}
+		isCheckListExists(payload, checkListId) {
+			const freshTree = this.#getFreshTree(payload);
+			return freshTree ? freshTree.some(({
+				id
+			}) => id === checkListId) : tasks_v2_provider_service_checkListService.checkListService.isCheckListExists(checkListId);
+		}
+		filterItemsBelongingToCheckList(payload, checkListId, checkListItemIds) {
+			const freshTree = this.#getFreshTree(payload);
+			if (!freshTree) {
+				return tasks_v2_provider_service_checkListService.checkListService.filterItemsBelongingToCheckList(checkListId, checkListItemIds);
+			}
+			const items = new Map(freshTree.map(item => [item.id, item]));
+			return checkListItemIds.filter(itemId => this.#getRootId(items, itemId) === checkListId);
+		}
+		#getFreshTree(payload) {
+			return payload.isCardMounted === true ? null : payload.freshCheckListTree;
+		}
+		#getRootId(items, itemId) {
+			const visited = new Set();
+			let item = items.get(itemId);
+			while (item?.parentId && !visited.has(item.id)) {
+				visited.add(item.id);
+				item = items.get(item.parentId);
+			}
+			return item?.parentId === 0 ? item.id : 0;
 		}
 		#hasLoadedTask(payload) {
 			return tasks_v2_provider_service_taskService.taskService.hasStoreTask(payload.taskId, false);
-		}
-
-		// an entity missing from the store is a removal only once the server was asked about this very
-		// entity: a tree loaded before the entity appeared misses it exactly like a tree where it was
-		// deleted, and the local revision moves only with pull, so it cannot vouch for the whole tree
-		#isStoreBehind(payload) {
-			return this.#lacksEntity(payload) && !tasks_v2_provider_service_checkListService.checkListService.hasCheckedEntities(payload.taskId, this.getCheckedEntityIds(payload));
-		}
-
-		// the check is made against the tree of payload.taskId, while the check list store keeps the trees
-		// of every loaded task, so an entity outside this task's tree confirms nothing about this task
-		#lacksEntity(payload) {
-			if (this.isTooltipOnly(payload)) {
-				return true;
-			}
-			const checkListIds = tasks_v2_provider_service_taskService.taskService.getStoreTask(payload.taskId)?.checklist ?? [];
-			return !checkListIds.includes(payload.entityId);
 		}
 		#showLoadFailedHint(bindElement, coordinates) {
 			void chatHint.show(main_core.Loc.getMessage('TASKS_V2_CHAT_ACTION_CHECK_LIST_LOAD_FAILED'), {
@@ -367,16 +383,21 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				bindElement,
 				coordinates
 			} = payload;
-			if (!tasks_v2_provider_service_checkListService.checkListService.isCheckListExists(entityId)) {
+			if (!this.isCheckListExists(payload, entityId)) {
 				this.showCheckListRemovedHint(bindElement, coordinates);
+				this.releaseTransientData(payload);
 				return;
 			}
-			main_core_events.EventEmitter.emit(tasks_v2_const.EventName.ShowCheckList, {
-				checkListId: entityId
-			});
+			try {
+				main_core_events.EventEmitter.emit(tasks_v2_const.EventName.ShowCheckList, {
+					checkListId: entityId
+				});
+			} finally {
+				this.releaseTransientData(payload);
+			}
 		}
 		isTooltipOnly(payload) {
-			return !tasks_v2_provider_service_checkListService.checkListService.isCheckListExists(payload.entityId);
+			return !this.isCheckListExists(payload, payload.entityId);
 		}
 	}
 	const showCheckListAction = new ShowCheckListAction();
@@ -395,34 +416,88 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				bindElement,
 				coordinates
 			} = payload;
-			if (!tasks_v2_provider_service_checkListService.checkListService.isCheckListExists(entityId)) {
+			if (!this.isCheckListExists(payload, entityId)) {
 				this.showCheckListRemovedHint(bindElement, coordinates);
+				this.releaseTransientData(payload);
 				return;
 			}
-			const filteredItems = tasks_v2_provider_service_checkListService.checkListService.filterItemsBelongingToCheckList(entityId, childrenIds);
+			const filteredItems = this.filterItemsBelongingToCheckList(payload, entityId, childrenIds);
 			if (filteredItems.length === 0) {
 				this.showCheckListItemsRemovedHint(bindElement, coordinates);
+				this.releaseTransientData(payload);
 				return;
 			}
-			main_core_events.EventEmitter.emit(tasks_v2_const.EventName.ShowCheckListItems, {
-				checkListItemIds: filteredItems.slice(0, 10)
-			});
+			try {
+				main_core_events.EventEmitter.emit(tasks_v2_const.EventName.ShowCheckListItems, {
+					checkListItemIds: filteredItems.slice(0, 10)
+				});
+			} finally {
+				this.releaseTransientData(payload);
+			}
 		}
 		isTooltipOnly(payload) {
 			const {
 				entityId,
 				childrenIds
 			} = payload;
-			if (!tasks_v2_provider_service_checkListService.checkListService.isCheckListExists(entityId)) {
+			if (!this.isCheckListExists(payload, entityId)) {
 				return true;
 			}
-			return tasks_v2_provider_service_checkListService.checkListService.filterItemsBelongingToCheckList(entityId, childrenIds).length === 0;
-		}
-		getCheckedEntityIds(payload) {
-			return [payload.entityId, ...(payload.childrenIds ?? [])];
+			return this.filterItemsBelongingToCheckList(payload, entityId, childrenIds).length === 0;
 		}
 	}
 	const showCheckListItemsAction = new ShowCheckListItemsAction();
+
+	/**
+	 * Shows the item where the card is showing its check lists right now: in the card itself, or in the sheet of
+	 * check lists when it already stands open. Unlike ShowCheckListItems it never opens that sheet, and the message
+	 * about files added to an item keeps ShowCheckListItems, so the two are separate actions.
+	 */
+	class HighlightCheckListItemAction extends CheckListBaseAction {
+		getName() {
+			return tasks_v2_const.ChatAction.HighlightCheckListItem;
+		}
+		async execute(payload) {
+			if (!this.isValid(payload)) {
+				throw new Error('Invalid payload');
+			}
+			const {
+				entityId,
+				childrenIds,
+				bindElement,
+				coordinates
+			} = payload;
+			if (!this.isCheckListExists(payload, entityId)) {
+				this.showCheckListRemovedHint(bindElement, coordinates);
+				this.releaseTransientData(payload);
+				return;
+			}
+			const filteredItems = this.filterItemsBelongingToCheckList(payload, entityId, childrenIds);
+			if (filteredItems.length === 0) {
+				this.showCheckListItemsRemovedHint(bindElement, coordinates);
+				this.releaseTransientData(payload);
+				return;
+			}
+			try {
+				main_core_events.EventEmitter.emit(tasks_v2_const.EventName.RevealCheckListItems, {
+					checkListItemIds: filteredItems.slice(0, 10)
+				});
+			} finally {
+				this.releaseTransientData(payload);
+			}
+		}
+		isTooltipOnly(payload) {
+			const {
+				entityId,
+				childrenIds
+			} = payload;
+			if (!this.isCheckListExists(payload, entityId)) {
+				return true;
+			}
+			return this.filterItemsBelongingToCheckList(payload, entityId, childrenIds).length === 0;
+		}
+	}
+	const highlightCheckListItemAction = new HighlightCheckListItemAction();
 
 	async function announce(text, politeness) {
 		const announcer = (await announcerLoader.load())?.LiveAnnouncer;
@@ -545,7 +620,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				return false;
 			}
 			const currentUserId = this.$store.getters[`${tasks_v2_const.Model.Interface}/currentUserId`];
-			return !tasks_v2_core.Core.getParams().rights.user.admin && currentUserId !== task.creatorId && !this.#hasOpenedResults(payload.taskId);
+			const creatorId = task.creator?.id;
+			const isCreator = creatorId !== null && creatorId !== undefined && currentUserId === creatorId;
+			return !tasks_v2_core.Core.getParams().rights.user.admin && !isCreator && !this.#hasOpenedResults(payload.taskId);
 		}
 		#isRefused(payload) {
 			return this.#isCompleted(payload) || !this.hasPermission(payload);
@@ -745,7 +822,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	const openTimeTrackingAction = new OpenTimeTrackingAction();
 
 	class ChatActionService {
-		#defaultActions = [addObserverAction, changeDeadlineAction, completeTaskAction, openGroupAction, openResultAction, showCheckListAction, showCheckListItemsAction, openTimeTrackingAction];
+		#defaultActions = [addObserverAction, changeDeadlineAction, completeTaskAction, openGroupAction, openResultAction, showCheckListAction, showCheckListItemsAction, highlightCheckListItemAction, openTimeTrackingAction];
 		#actionDispatcher;
 		#linkParser;
 		#pendingActions = new Map();
@@ -819,7 +896,25 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				return;
 			}
 			this.#pendingActions.delete(taskId);
-			const isCardMounted = this.#isCardMounted(taskId);
+			const isCardMounted = extraPayload.isCardMounted ?? this.#isCardMounted(taskId);
+			if (!isCardMounted) {
+				await Promise.all(pendingActions.map(async ({
+					actionName,
+					payload,
+					fallbackUrl
+				}) => {
+					const action = this.#actionDispatcher.get(actionName);
+					if (!action) {
+						return;
+					}
+					try {
+						await this.#executeOnOpenedCard(action, actionName, payload, taskId, fallbackUrl, extraPayload);
+					} catch (error) {
+						console.error('ChatActionService: Failed to execute pending action', actionName, error);
+					}
+				}));
+				return;
+			}
 			for (const {
 				actionName,
 				payload
@@ -845,7 +940,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			if (this.#isCardOpened(taskId)) {
 				return;
 			}
-			this.#pendingActions.delete(taskId);
+			this.#discardPendingActions(taskId);
 		};
 
 		// the registry knows every card instance, including the ones mounted before this service was even loaded;
@@ -873,20 +968,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				if (!action) {
 					return;
 				}
-				if (tasks_v2_core.Core.getStore()) {
-					// a stale store must not pass for a removed entity, so the verdict waits for fresh data
-					if (action.needsRefresh(payload)) {
-						const refreshed = await action.refreshData(payload);
-						if (!refreshed) {
-							return;
-						}
-					}
-
-					// warm store lets a refusal answer with a hint right away, without the preload below
-					if (action.isReady(payload) && action.isTooltipOnly(payload)) {
-						await action.execute(payload);
-						return;
-					}
+				if (tasks_v2_core.Core.getStore() && !action.needsRefresh(payload) && action.isReady(payload) && action.isTooltipOnly(payload)) {
+					await action.execute(payload);
+					return;
 				}
 				const taskId = Number(payload.taskId);
 				const {
@@ -895,10 +979,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				if (this.#isCardOpened(taskId)) {
 					// the card is registered before it loads, so wait for its data instead of reopening the card
 					if (!this.#isCardBootstrapped(taskId)) {
-						this.#addPendingAction(taskId, actionName, payload);
+						this.#addPendingAction(taskId, actionName, payload, link.url);
 						return;
 					}
-					await this.#runDeduplicated(actionName, taskId, () => this.#executeOnOpenedCard(action, actionName, payload, taskId));
+					await this.#runDeduplicated(actionName, taskId, () => this.#executeOnOpenedCard(action, actionName, payload, taskId, link.url));
 					return;
 				}
 				await this.#runDeduplicated(actionName, taskId, () => this.#runAction(action, actionName, payload, taskId, link.url));
@@ -925,12 +1009,40 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		}
 
 		// the card is already opened, so the action goes straight to it, without the card-opening handshake
-		async #executeOnOpenedCard(action, actionName, payload, taskId) {
-			const actionPayload = await this.#buildActionPayload(action, payload, taskId);
+		async #executeOnOpenedCard(action, actionName, payload, taskId, fallbackUrl, extraPayload = {}) {
+			const actionPayload = {
+				...(await this.#buildActionPayload(action, payload, taskId)),
+				...extraPayload
+			};
+			if (action.needsRefresh(actionPayload)) {
+				if (!(await action.refreshData(actionPayload))) {
+					return;
+				}
+				actionPayload.isCardMounted = this.#isCardMounted(taskId);
+				if (action.isReady(actionPayload) && action.isTooltipOnly(actionPayload)) {
+					await action.execute(actionPayload);
+					return;
+				}
+			}
+			if (!actionPayload.isCardMounted && action.redirectsToTaskWhenNotReady) {
+				action.releaseTransientData(actionPayload);
+				if (main_core.Type.isStringFilled(fallbackUrl)) {
+					main_core.Page.redirect(fallbackUrl);
+				}
+				return;
+			}
 			await this.#actionDispatcher.execute(actionName, actionPayload);
 		}
 		async #runAction(action, actionName, payload, taskId, fallbackUrl) {
 			const actionPayload = await this.#buildActionPayload(action, payload, taskId);
+			const needsRefresh = action.needsRefresh(actionPayload);
+			if (needsRefresh && !(await action.refreshData(actionPayload))) {
+				return;
+			}
+			if (needsRefresh && action.isReady(actionPayload) && action.isTooltipOnly(actionPayload)) {
+				await action.execute(actionPayload);
+				return;
+			}
 			const cardRequired = !actionPayload.isTaskDataReady || action.requiresCard(actionPayload);
 			if (cardRequired) {
 				const event = new main_core_events.BaseEvent({
@@ -938,12 +1050,18 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						taskId
 					}
 				});
-				await main_core_events.EventEmitter.emitAsync(tasks_v2_const.EventName.ChatActionBeforeExecute, event);
+				try {
+					await main_core_events.EventEmitter.emitAsync(tasks_v2_const.EventName.ChatActionBeforeExecute, event);
+				} catch (error) {
+					action.releaseTransientData(actionPayload);
+					throw error;
+				}
 				if (event.isDefaultPrevented()) {
-					this.#addPendingAction(taskId, actionName, actionPayload);
+					this.#addPendingAction(taskId, actionName, actionPayload, fallbackUrl);
 					return;
 				}
 				if (action.redirectsToTaskWhenNotReady && !action.isReady(actionPayload)) {
+					action.releaseTransientData(actionPayload);
 					main_core.Page.redirect(fallbackUrl);
 					return;
 				}
@@ -1035,13 +1153,24 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				return resultService.hasStoreResult(resultId);
 			});
 		}
-		#addPendingAction(taskId, actionName, payload) {
+		#addPendingAction(taskId, actionName, payload, fallbackUrl) {
 			const pendingActions = this.#pendingActions.get(taskId) ?? [];
 			pendingActions.push({
 				actionName,
-				payload
+				payload,
+				fallbackUrl
 			});
 			this.#pendingActions.set(taskId, pendingActions);
+		}
+		#discardPendingActions(taskId) {
+			const pendingActions = this.#pendingActions.get(taskId);
+			this.#pendingActions.delete(taskId);
+			pendingActions?.forEach(({
+				actionName,
+				payload
+			}) => {
+				this.#actionDispatcher.get(actionName)?.releaseTransientData(payload);
+			});
 		}
 		#isCardOpened(taskId) {
 			return ChatActionService.isTaskOpened(taskId);

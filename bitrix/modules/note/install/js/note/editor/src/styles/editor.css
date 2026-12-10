@@ -1,9 +1,33 @@
+/* The room for the head of a window, a length so the switch of a view can move it (see size-motion.js) together
+   with the card drawn under it. */
+@property --note-editor-frame-head-space {
+	syntax: '<length>';
+	inherits: true;
+	initial-value: 0px;
+}
+
 .note-editor-root {
 	--note-editor-toolbar-height: 44px;
-	/* Reserved left field for heading anchor controls (#, chevron). The content
-	 * keeps at least this much left padding so the controls never slide off the
-	 * usable area on narrow / mobile viewports. */
-	--note-heading-gutter: 48px;
+	/* One duration for everything that moves when edit mode is entered or left: the toolbar and
+	 * the geometry of the text under it. The unmount delay in note-editor.js animateToolbar
+	 * mirrors this value. */
+	--note-editor-mode-anim: 200ms;
+	/* The window of an HTML file moves the way the table of contents does (note.ui.document-toc): the same
+	 * times and curve as its --note-toc-motion-popup, -color and -easing, its popup radius and shadow. */
+	--note-editor-frame-motion-popup: 180ms;
+	--note-editor-frame-motion-color: 200ms;
+	--note-editor-frame-motion-size: 200ms;
+	/* What leaves the block as it moves (the plaque, the page) fades out this fast, over the start of the move;
+	 * the plaque coming back fades in over the last of the move. */
+	--note-editor-frame-motion-out: 90ms;
+	--note-editor-frame-motion-in: 100ms;
+	--note-editor-frame-motion-tools: 80ms;
+	/* The line above a window with its name and its actions, close to the window it names. */
+	--note-editor-frame-head-height: 16px;
+	--note-editor-frame-head-gap: 4px;
+	--note-editor-frame-motion-easing: ease-out;
+	--note-editor-frame-radius: var(--ui-border-radius-lg);
+	--note-editor-frame-shadow: 0 8px 17px rgba(0, 0, 0, 0.105);
 	color: var(--ui-color-base-1);
 	width: 100%;
 	height: 100%;
@@ -93,7 +117,7 @@
  */
 .note-editor-toolbar-wrap {
 	opacity: 0;
-	transition: opacity 200ms ease;
+	transition: opacity var(--note-editor-mode-anim, 200ms) ease;
 }
 
 .note-editor-toolbar-wrap.is-visible {
@@ -103,7 +127,7 @@
 .note-editor-toolbar-placeholder {
 	height: 0;
 	overflow: hidden;
-	transition: height 200ms ease;
+	transition: height var(--note-editor-mode-anim, 200ms) ease;
 }
 
 .note-editor-toolbar-placeholder.is-visible {
@@ -112,7 +136,9 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.note-editor-toolbar-wrap,
-	.note-editor-toolbar-placeholder {
+	.note-editor-toolbar-placeholder,
+	.note-editor-document-content--with-children .note-editor-document-host .ProseMirror.note-editor-prose,
+	.note-editor-document-content--with-children .note-editor-children-block {
 		transition: none;
 	}
 }
@@ -159,6 +185,61 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
+}
+
+/* Video sub-mode: the first content of this popover taller than a single row of icons, so the pill
+   card drops its fixed height for it and keeps its width inside a phone screen. */
+.note-editor-popover-card.--list {
+	display: block;
+	height: auto;
+	width: max-content;
+	max-width: min(280px, calc(100vw - 32px));
+	padding: var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-md);
+}
+
+.note-editor-popover-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.note-editor-popover-item {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	width: 100%;
+	/* Comfortable to hit with a finger: the 24px of the icon rows is for a pointer. */
+	min-height: 36px;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: 0;
+	border-radius: var(--ui-border-radius-xs);
+	background: transparent;
+	color: var(--ui-color-base-3);
+	text-align: left;
+	cursor: pointer;
+	box-sizing: border-box;
+	transition: color 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.note-editor-popover-item:hover {
+	color: var(--ui-color-accent-main-primary);
+	background-color: color-mix(in srgb, var(--ui-color-accent-main-primary) 8%, transparent);
+}
+
+.note-editor-popover-item:disabled {
+	opacity: 0.3;
+	pointer-events: none;
+}
+
+.note-editor-popover-item:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+.note-editor-popover-item-text {
+	flex: 1 1 auto;
+	min-width: 0;
 }
 
 .note-editor-popover-separator {
@@ -302,20 +383,180 @@
 	min-width: 12rem;
 }
 
+/* The comfortable width of the document column, the one value for the module: the title, the activity
+   line, the text and the nested documents take it. The personal "documents at full width" preference,
+   the tablet layout and the printed sheet override it lower in the tree. note.ui.rail-geometry keeps a
+   copy of the number (DOC_COMFORT_WIDTH). */
+:root {
+	--note-document-comfort-width: 680px;
+	--note-document-width: var(--note-document-comfort-width);
+}
+
 .note-editor-title-block {
-	width: min(100%, 1000px);
+	width: min(100%, var(--note-document-width));
 	margin: 0 auto;
-	/* Align the title's left edge with the heading text (which is inset by the
-	 * reserved anchor gutter). */
-	padding: 1.5rem 1rem 0 var(--note-heading-gutter, 48px);
+	/* Side fields belong to the wrapper of the column, so the title keeps only the air above it
+	 * and starts at the same left edge as the text below. */
+	padding: 1.5rem 0 0;
+	/* The title flows around the state glyph and the emoji, so its next lines start at the left edge
+	   instead of a column indented by them. */
+	display: flow-root;
+	--note-title-line-height: 54px;
+}
+
+/* Under the activity line the air above the article is the line's own: the title follows close. */
+.note-activity-line + .note-editor-title-block {
+	padding-top: 2px;
+}
+
+/* The glyph of the state carries its own fields inside the box, so the gap between the boxes
+   is small: what the eye measures is the distance between the shapes, not between the boxes. */
+.note-editor-title-block .note-editor-title-icon,
+.note-editor-title-block .note-emoji-slot {
+	float: left;
+	margin-right: 4px;
+}
+
+/* On the web page of a document the emoji hangs in the left side field, so the title starts at the same
+   edge as the activity line and the text. Its margins keep the gap to the title. */
+html:not(.note-mobile) .note-editor-document-content .note-editor-title-block {
+	position: relative;
+}
+
+html:not(.note-mobile) .note-editor-document-content .note-editor-title-block .note-emoji-slot {
+	position: absolute;
+	right: 100%;
+	float: none;
+}
+
+/* The title's slot has no arrow: the glyph itself tells it is a control, and on the web it fits the side field. */
+.note-editor-title-block .note-emoji-slot__arrow {
+	display: none;
+}
+
+/* The narrow right field of the slot was the arrow's; without it the glyph stands in the middle. */
+.note-editor-title-block .note-emoji-slot.--editable {
+	padding-right: 4px;
+}
+
+/* The glyph of the state stands on the first line of the title and stays there however many lines
+   the title takes: its box is exactly one line tall, and the glyph is centred in it. */
+.note-editor-title-icon {
+	display: inline-flex;
+	align-items: center;
+	flex: 0 0 auto;
+	height: var(--note-title-line-height);
+	color: var(--ui-color-base-1);
+}
+
+.note-editor-title-block .note-editor-title {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* An empty editable block under a float puts the caret at the left edge, under the emoji, while the hint
+   flows past it. While empty, the title stands beside the emoji instead. */
+.note-editor-title-block .note-editor-title:empty {
+	display: flow-root;
+}
+
+/* The emoji slot is sized to the title and, like the glyph of the state, is one line tall. */
+.note-editor-title-block .note-emoji-slot {
+	--note-emoji-slot-size: 42px;
+	--note-emoji-slot-font: 36px;
+}
+
+.note-editor-title-block .note-emoji-slot.--readonly {
+	min-height: var(--note-title-line-height);
+	/* An emoji is drawn slightly wider than its box; without the arrow it would touch the title. */
+	margin-right: 8px;
+}
+
+/* The button's inner field is pulled into the gutter, so the emoji stands at the edge of the column
+   in both modes and does not jump when editing starts. */
+.note-editor-title-block .note-emoji-slot.--editable {
+	/* One line of the title tall, like the read-only slot, so the glyph sits on the middle of the line. */
+	min-height: var(--note-title-line-height);
+	margin-left: -4px;
+}
+
+/* Opening and closing of the slot with the mode, in the same step as the toolbar. The classes live only
+   for the length of the move; at rest the slot is laid out exactly as before. The closed state also takes
+   back the margin to the title, so the title is not pushed by an empty slot. */
+.note-editor-title-block .note-emoji-slot.is-mode-animating {
+	max-width: calc(var(--note-emoji-slot-size) + 26px);
+	overflow: hidden;
+	pointer-events: none;
+	transition:
+		max-width var(--note-editor-mode-anim, 200ms) ease,
+		padding var(--note-editor-mode-anim, 200ms) ease,
+		margin var(--note-editor-mode-anim, 200ms) ease,
+		opacity var(--note-editor-mode-anim, 200ms) ease;
+}
+
+html.note-mobile .note-editor-title-block .note-emoji-slot.is-mode-animating.is-collapsed.--empty,
+.note-editor-title-block .note-emoji-slot.is-mode-animating.is-collapsed.--empty {
+	min-width: 0;
+	max-width: 0;
+	padding-right: 0;
+	padding-left: 0;
+	margin-right: 0;
+	margin-left: 0;
+	opacity: 0;
+}
+
+/* With an emoji the closed state is the read-only mark: the bare glyph, with the margin it has there. */
+html.note-mobile .note-editor-title-block .note-emoji-slot.is-mode-animating.is-collapsed:not(.--empty),
+.note-editor-title-block .note-emoji-slot.is-mode-animating.is-collapsed:not(.--empty) {
+	min-width: 0;
+	max-width: calc(var(--note-emoji-slot-size) + 4px);
+	padding-right: 0;
+	margin-right: 8px;
+	margin-left: -4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.note-editor-title-block .note-emoji-slot.is-mode-animating {
+		transition: none;
+	}
+}
+
+/* Out of the flow and out of sight, but painted: a mask is not fetched under display:none. */
+.note-editor-title-icons-preload {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* The picker's own arrow is drawn for a sidebar row; next to a 44px heading it is enlarged and
+   darkened so it reads as part of the control. The chevron is drawn in the middle of its box, so the
+   box is pulled under the glyph to keep the pair tight. */
+.note-editor-title-block .note-emoji-slot__arrow {
+	--ui-icon-set__icon-size: 24px;
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+	margin-left: -6px;
+}
+
+/* An empty slot is one more hint of the empty article: the same pale tone as the hints of the title
+   and the text, the glyph and the arrow alike. It comes back to its own tone under the pointer and
+   the focus, where it is a control. */
+.note-editor-title-block .note-emoji-slot.--editable.--empty:not(:hover, :focus-visible, .--open) {
+	color: var(--ui-color-base-4);
+}
+
+.note-editor-title-block .note-emoji-slot.--editable.--empty:not(:hover, :focus-visible, .--open) .note-emoji-slot__arrow {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
 }
 
 .note-editor-title {
 	font-family: inherit;
-	font-size: 36px;
+	font-size: 44px;
 	font-weight: 700;
-	line-height: 44px;
-	letter-spacing: -0.5px;
+	line-height: var(--note-title-line-height, 54px);
+	letter-spacing: -1px;
 	color: var(--ui-color-base-1);
 	margin: 0;
 	word-break: break-word;
@@ -324,6 +565,15 @@
 .note-editor-title[contenteditable="true"] {
 	outline: none;
 	cursor: text;
+}
+
+/* The empty alternative text keeps the hint out of the heading's name; the first declaration is for
+   browsers without that syntax. Every hint of the empty article takes the same pale base-4. */
+.note-editor-title.--title-hint:empty::before {
+	content: attr(data-placeholder);
+	content: attr(data-placeholder) / '';
+	color: var(--ui-color-base-4);
+	pointer-events: none;
 }
 
 .note-editor-content-wrapper {
@@ -355,12 +605,13 @@
 
 /* [version-diff] The diff is baked into the merged preview doc (version N + spliced-in removed N-1
    slices): text carries the `diffChange` mark (span[data-diff]) and atoms (image / file / video /
-   mention) carry a `note-version-diff-node--*` class from their NodeView. Removed content is always
-   present in the doc but only SHOWN when the wrapper has `--diff` (the "выделить изменения" toggle);
-   with the toggle off it collapses to display:none, leaving exactly version N. No decorations, no
-   transactions on toggle — a pure CSS flip. */
+   mention) carry a `note-version-diff-node--*` class from their NodeView. It is baked only while the
+   "highlight changes" toggle is on - turning it off rebuilds the document as plain version N, so
+   nothing is left to hover and nothing hidden is left to copy out (see renderPreviewDoc). */
 
-/* Toggle OFF: hide every removed span/atom so the preview reads as a clean version N. !important is
+/* Toggle OFF: hide every removed span/atom. Not dead code, though the rebuild above normally leaves
+   nothing for it to match: it covers the frame between the wrapper losing `--diff` and the rebuilt
+   document arriving, where the old doc would otherwise flash its removed slices. !important is
    deliberate — the atom nodes carry their own display (flow-root / inline-block) at equal specificity,
    so a plain rule would tie and lose on source order; hide must win unconditionally. */
 .note-editor-content-wrapper--preview:not(.note-editor-content-wrapper--diff) .note-version-diff-mark[data-diff="removed"],
@@ -410,6 +661,32 @@
 	background: var(--ui-color-accent-soft-red, rgba(240, 65, 52, 0.24));
 }
 
+/* Toggle ON: the side of the difference, said to a screen reader before every marked run and atom.
+   The words come from the preview wrapper (see previewDiffLabelStyle in note-editor.js). Generated
+   content, not text in the document: a selection never includes it, so it is not copied out of the
+   preview, and the wash above keeps its own ::after. Visually hidden, but not display: none - that
+   would take it out of the accessibility tree too. */
+.note-editor-content-wrapper--diff .note-version-diff-mark[data-diff="added"]::before,
+.note-editor-content-wrapper--diff .note-version-diff-node--added::before {
+	content: var(--note-version-diff-added-label) " ";
+}
+
+.note-editor-content-wrapper--diff .note-version-diff-mark[data-diff="removed"]::before,
+.note-editor-content-wrapper--diff .note-version-diff-node--removed::before {
+	content: var(--note-version-diff-removed-label) " ";
+}
+
+.note-editor-content-wrapper--diff .note-version-diff-mark[data-diff]::before,
+.note-editor-content-wrapper--diff .note-version-diff-node--added::before,
+.note-editor-content-wrapper--diff .note-version-diff-node--removed::before {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .ProseMirror.note-editor-prose {
 	/* flow-root makes the editor its own BFC so it contains trailing floated media
 	   (align-left/right): without it the box collapses to the in-flow text and the
@@ -418,7 +695,7 @@
 	   block (handled by note-gapcursor's handleClick); border-box keeps it inside
 	   min-height:100% so a short document gets no extra scroll. */
 	display: flow-root;
-	padding: 1rem 1rem 8rem var(--note-heading-gutter, 48px);
+	padding: 1rem 0 8rem;
 	min-height: 100%;
 	box-sizing: border-box;
 	outline: none;
@@ -430,6 +707,17 @@
 .ProseMirror.note-editor-prose p {
 	margin: 0.6rem 0;
 	line-height: 22px;
+}
+
+/* Hint of the empty text: the same pale color as the title hint, kept out of the paragraph's text
+   for assistive technology. Floated with no height so the caret stays at the start of the line. */
+.ProseMirror.note-editor-prose p.is-empty[data-placeholder]::before {
+	content: attr(data-placeholder);
+	content: attr(data-placeholder) / '';
+	float: left;
+	height: 0;
+	color: var(--ui-color-base-4);
+	pointer-events: none;
 }
 
 .ProseMirror.note-editor-prose h1,
@@ -463,13 +751,21 @@
 	scroll-margin-top: 90px;
 }
 
+/* A section heading is where the wrap ends: text runs beside a floated media down to the next
+ * heading of the article and no further, so the media stays in the section the author put it in.
+ * The child combinator is the whole of the scope — a heading nested in a quote, callout, cell or
+ * list item marks no section of the article and must not clear the article's media. */
+.ProseMirror.note-editor-prose > .note-heading {
+	clear: both;
+}
+
 .ProseMirror.note-editor-prose .note-heading__text {
 	margin: 0;
 }
 
 .note-heading__gutter {
 	position: absolute;
-	right: calc(100% + var(--note-heading-anchor-inset, 0px));
+	right: 100%;
 	top: 0;
 	display: inline-flex;
 	align-items: center;
@@ -498,7 +794,7 @@
 
 /* Headings nested in a blockquote or callout are plain: the NodeView renders
  * them without the gutter (no anchor/collapse controls), so there is nothing to
- * inset here — they keep only the shared .note-heading text styling above. */
+ * place beside them — they keep only the shared .note-heading text styling above. */
 
 .note-heading__hash {
 	appearance: none;
@@ -521,6 +817,14 @@
 
 .note-heading:hover .note-heading__hash {
 	opacity: 1;
+}
+
+/* A heading of the document that has the block handle copies its link from the menu of the handle, and the
+ * handle takes the place of the button in the side field. A collapsed heading has no handle and a heading
+ * nested in a list item is reached by the handle of the item: they keep the button. */
+html:not(.note-mobile) .ProseMirror.note-editor-prose[data-block-handle] > .note-heading:not([data-collapsed="true"])
+	> .note-heading__gutter > .note-heading__hash {
+	display: none;
 }
 
 .note-heading__hash:hover {
@@ -577,6 +881,113 @@ html:not(.note-mobile) .note-heading:hover .note-heading__toggle {
 	border-radius: 4px;
 }
 
+/* Block handle: one per editor, placed by BlockHandleView in the side field before view.dom. */
+.note-block-handle {
+	appearance: none;
+	border: 0;
+	margin: 0;
+	padding: 0;
+	background: transparent;
+	position: absolute;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--ui-border-radius-xs);
+	/* The lightest gray of the palette that keeps 3:1 on the white of the document (WCAG 1.4.11). */
+	color: var(--ui-color-base-70, #828b95);
+	cursor: grab;
+	transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+/* Bridges the gap to the text, so the pointer on its way to the handle never leaves both. */
+.note-block-handle::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 100%;
+	width: 4px;
+}
+
+.note-block-handle .ui-icon-set {
+	--ui-icon-set__icon-size: 16px;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.note-block-handle[hidden] {
+	display: none;
+}
+
+.note-block-handle:hover {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.note-block-handle[data-dragging="true"] {
+	cursor: grabbing;
+}
+
+.note-block-handle:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+/* One drop line for the editor: ProseMirror's for any drag, the handle's for a drag by it. */
+.note-block-handle-drop-line,
+.note-editor-dropcursor {
+	border-radius: 1px;
+	background: var(--ui-color-accent-main-primary);
+}
+
+/* Where a block dragged by the handle lands, an item at the level it would take; ProseMirror's own line is
+ * hidden meanwhile. */
+.note-block-handle-drop-line {
+	position: absolute;
+	z-index: 50;
+	height: 2px;
+	margin-top: -1px;
+	pointer-events: none;
+}
+
+.note-block-handle-drop-line[hidden],
+[data-note-handle-drag] > .prosemirror-dropcursor-block,
+[data-note-handle-drag] > .prosemirror-dropcursor-inline {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.note-block-handle {
+		transition: none;
+	}
+}
+
+/* The button a hint points at: lit in the accent with a soft ring round it, which breathes unless the motion
+   is reduced. */
+.ProseMirror.note-editor-prose .note-editor-file-attachment-more.--spotlight {
+	color: var(--ui-color-accent-main-primary);
+	background: color-mix(in srgb, var(--ui-color-accent-main-primary) 12%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-color-accent-main-primary) 24%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.ProseMirror.note-editor-prose .note-editor-file-attachment-more.--spotlight {
+		animation: note-editor-hint-spotlight 1600ms ease-in-out infinite;
+	}
+}
+
+@keyframes note-editor-hint-spotlight {
+	50% {
+		box-shadow: 0 0 0 6px color-mix(in srgb, var(--ui-color-accent-main-primary) 8%, transparent);
+	}
+}
+
+/* The view does not show it there; this only guards a layout switched while it is shown. */
+html.note-mobile .note-block-handle {
+	display: none;
+}
+
 /* !important so the mask always wins over a masked block's own display — e.g. a
    callout sets `display: flex` at higher specificity and would otherwise stay
    visible inside a collapsed section. */
@@ -584,10 +995,368 @@ html:not(.note-mobile) .note-heading:hover .note-heading__toggle {
 	display: none !important;
 }
 
-/* Collapsed sections must be readable in the printed document. */
+/* The frame of a video drawn for the sheet (print-video-frames.ts) and the icon printed when there is none. The
+   icon is laid out out of sight rather than not at all: its image is loaded with the page, and one the sheet
+   asks for only once the print has started is not there in time. */
+.note-editor-video-print-frame {
+	display: none;
+}
+
+.note-editor-video-print-fallback {
+	position: absolute;
+	width: 0;
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+}
+
+/* The printed sheet is the article itself: its title and its text, laid out as on the screen. On every
+   level of the page only the link to the article is kept, so whatever else lands there later stays off
+   the paper too. A collapsed section stays collapsed: the mask above is not lifted here. */
 @media print {
-	.note-heading-collapsed-block {
-		display: revert !important;
+	.note-editor-document-shell {
+		--note-document-width: 100%;
+		min-height: 0;
+	}
+
+	.note-editor-document-main {
+		min-height: 0;
+	}
+
+	/* The browsers leave backgrounds off the sheet by default, and the text of the article carries meaning in
+	   them: the chip of a mention with its stripe and icon, code, highlights, the fill of table headers,
+	   checkboxes. The value is inherited, so the whole text keeps its backgrounds. */
+	.ProseMirror.note-editor-prose {
+		print-color-adjust: exact;
+		-webkit-print-color-adjust: exact;
+	}
+
+	/* Both content wrappers stay: the sheet carries the one the screen shows - the article, or the version
+	   under preview, beside which the screen already hides the article. */
+	.note-editor-document-shell > :not(.note-editor-document-main),
+	.note-editor-document-content > :not(.note-editor-document-host),
+	.note-editor-root > :not(.note-editor-title-block):not(.note-editor-content-wrapper) {
+		display: none !important;
+	}
+
+	/* Teleported out of the editor root, so the rule above does not reach them. */
+	.note-editor-context-menu,
+	.note-editor-table-alignment-controls,
+	.note-editor-popover--floating {
+		display: none !important;
+	}
+
+	.ProseMirror.note-editor-prose .collaboration-cursor__caret,
+	.ProseMirror.note-editor-prose .collaboration-cursor__label,
+	.ProseMirror.note-editor-prose .note-rest-typing-flag,
+	.ProseMirror.note-editor-prose .note-rest-typing-ghost,
+	.ProseMirror.note-editor-prose .note-heading__gutter,
+	.ProseMirror.note-editor-prose .note-editor-code-block-overlay,
+	.ProseMirror.note-editor-prose .column-resize-handle,
+	.ProseMirror.note-editor-prose .note-editor-media-overlay,
+	.ProseMirror.note-editor-prose .note-editor-html-frame__head-actions,
+	.ProseMirror.note-editor-prose .note-editor-file-attachment-more,
+	.ProseMirror.note-editor-prose .note-editor-media-resize-handle,
+	.ProseMirror.note-editor-prose .note-editor-upload-asset,
+	.ProseMirror.note-editor-prose .ProseMirror-gapcursor {
+		display: none !important;
+	}
+
+	/* The selection of a collaborator is painted by an inline style. */
+	.ProseMirror.note-editor-prose .note-editor-link-selection-retained,
+	.ProseMirror.note-editor-prose .ProseMirror-yjs-selection {
+		background: none !important;
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-remote-node-selected {
+		box-shadow: none;
+	}
+
+	/* A diagram prints as the screen shows it. Only one the reader zoomed or panned is printed whole, fitted
+	   to the column: the viewport keeps zoom and pan in inline styles, and they come back once the page is
+	   printed. An untouched diagram keeps its own width and its centering. */
+	.note-editor-code-block-diagram .note-editor-diagram-viewport--zoomed {
+		height: auto !important;
+		overflow: visible !important;
+	}
+
+	.note-editor-code-block-diagram .note-editor-diagram-viewport--zoomed > .note-editor-diagram-media {
+		width: 100% !important;
+		max-width: 100%;
+		margin: 0;
+		transform: none !important;
+	}
+
+	/* A page prints as the frame shows it, without the shield, and never taller than a sheet. */
+	.ProseMirror.note-editor-prose .note-editor-file-attachment--frame {
+		break-inside: avoid;
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-html-frame__shield {
+		display: none !important;
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-file-attachment--frame::before {
+		box-shadow: 0 0 0 1px var(--ui-color-divider-default);
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-html-frame__frame {
+		max-height: 230mm;
+	}
+
+	/* The browser prints no frame of a video, and a tall one would leave a blank sheet of its own. The sheet
+	   shows the frame drawn into the canvas, kept to the proportions of the video, no wider than the block and
+	   no higher than the sheet less the name of the file under it; without a frame - an icon over the name. */
+	.ProseMirror.note-editor-prose .note-editor-video-attachment {
+		break-inside: avoid;
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-video-player,
+	.ProseMirror.note-editor-prose .note-editor-video-native {
+		display: none !important;
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-video-print-frame[data-print-frame] {
+		display: block;
+		width: auto;
+		height: auto;
+		max-width: 100%;
+		max-height: 230mm;
+		border-radius: 6px;
+	}
+
+	.note-editor-video-print-frame:not([data-print-frame]) + .note-editor-video-print-fallback,
+	.note-editor-video-preview > .note-editor-video-print-fallback {
+		position: static;
+		display: flex;
+		justify-content: center;
+		width: auto;
+		height: auto;
+		padding: 1rem;
+		overflow: visible;
+		visibility: visible;
+		--ui-icon-set__icon-color: var(--ui-color-base-2);
+	}
+
+	.note-editor-video-print-frame[data-print-frame] + .note-editor-video-print-fallback {
+		display: none;
+	}
+
+	/* The icon is painted as a background, which the browsers leave off the sheet by default. */
+	.ProseMirror.note-editor-prose .note-editor-video-print-fallback .ui-icon-set {
+		print-color-adjust: exact;
+		-webkit-print-color-adjust: exact;
+	}
+
+	/* The sheet does not scroll: a long line of code wraps within its block. The gutter numbers the rows of the
+	   screen, so the sheet prints the copy of the block line by line instead (print-code-lines.ts), a number
+	   beside the first row of its line; a block left without the copy prints wrapped and without the numbers. The
+	   selectors hold the wrapper: the screen rules of pre come later in the file. */
+	.ProseMirror.note-editor-prose .note-editor-code-block > pre {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		overflow: visible;
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-code-block-gutter {
+		display: none;
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-code-block--print-lines > pre:not(.note-editor-code-block-print) {
+		display: none;
+	}
+
+	/* Over the screen rule that hides the copy, which comes later at the same weight. */
+	.ProseMirror.note-editor-prose .note-editor-code-block.note-editor-code-block--print-lines
+		> pre.note-editor-code-block-print {
+		display: block;
+		padding: 0;
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-code-block > pre.note-editor-code-block-print > code {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-code-block-print-line {
+		display: contents;
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-code-block-print-number {
+		padding: 0 8px 0 12px;
+		border-right: 1px solid var(--ui-color-divider-accent);
+		background-color: var(--ui-color-accent-soft-grey-2);
+		color: var(--ui-color-base-1);
+		opacity: 0.4;
+		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+		font-size: 0.875rem;
+		line-height: var(--note-code-line-height);
+		text-align: right;
+		white-space: pre;
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-code-block-print-text {
+		padding: 0 1rem;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-code-block-print-line:first-child > * {
+		padding-top: 1rem;
+	}
+
+	.ProseMirror.note-editor-prose .note-editor-code-block-print-line:last-child > * {
+		padding-bottom: 1rem;
+	}
+}
+
+/* A table wider than the sheet is laid out in the column of the sheet (print-table-fit.ts): the widths of the
+   table and of its columns give way to the automatic layout, the columns narrow to their content, the text wraps
+   by words, links and code inside a word, and the media of a cell shrink to it; the font stays. The same layout
+   is given twice: on the sheet to the fitted table, and on the screen for the moment the print starts to the
+   measured one, which tells whether the words fit whole. */
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure > table {
+	width: 100% !important;
+	min-width: 0 !important;
+	table-layout: auto !important;
+}
+
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure > table > colgroup > col {
+	width: auto !important;
+	min-width: 0 !important;
+}
+
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th {
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td a,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td code,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td pre,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th a,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th code,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th pre {
+	overflow-wrap: anywhere;
+}
+
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td pre,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th pre {
+	white-space: pre-wrap;
+}
+
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td img,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td canvas,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td iframe,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td video,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td .note-editor-image-attachment,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td .note-editor-video-attachment,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td .note-editor-code-block-diagram,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td .note-editor-diagram-viewport,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td .note-editor-diagram-media,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th img,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th canvas,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th iframe,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th video,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th .note-editor-image-attachment,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th .note-editor-video-attachment,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th .note-editor-code-block-diagram,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th .note-editor-diagram-viewport,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th .note-editor-diagram-media {
+	max-width: 100% !important;
+}
+
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td img,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure td canvas,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th img,
+.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-measure th canvas {
+	height: auto;
+}
+
+@media print {
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit > table {
+		width: 100% !important;
+		min-width: 0 !important;
+		table-layout: auto !important;
+	}
+
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit > table > colgroup > col {
+		width: auto !important;
+		min-width: 0 !important;
+	}
+
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th {
+		min-width: 0;
+		overflow-wrap: break-word;
+	}
+
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td a,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td code,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td pre,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th a,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th code,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th pre {
+		overflow-wrap: anywhere;
+	}
+
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td pre,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th pre {
+		white-space: pre-wrap;
+	}
+
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td img,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td canvas,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td iframe,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td video,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td .note-editor-image-attachment,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td .note-editor-video-attachment,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td .note-editor-code-block-diagram,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td .note-editor-diagram-viewport,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td .note-editor-diagram-media,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th img,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th canvas,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th iframe,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th video,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th .note-editor-image-attachment,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th .note-editor-video-attachment,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th .note-editor-code-block-diagram,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th .note-editor-diagram-viewport,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th .note-editor-diagram-media {
+		max-width: 100% !important;
+	}
+
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td img,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit td canvas,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th img,
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit th canvas {
+		height: auto;
+	}
+
+	/* What still does not fit is clipped at the edge of the column: a table sticking out of the sheet makes the
+	   browser shrink the whole article. */
+	.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit {
+		overflow: hidden;
+	}
+
+	/* A table whose words do not fit whole is scaled down whole, laid out at the width of the column divided by
+	   the scale. zoom changes the layout, so the space under the table and the breaks of the sheet follow it. */
+	@supports (zoom: 1) {
+		.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit--scaled > table {
+			zoom: var(--note-editor-table-print-scale);
+		}
+	}
+
+	/* Firefox before 126 has no zoom. A transform leaves the layout as it is, so the margin takes off the space
+	   the table measured at its layout width leaves under itself. */
+	@supports not (zoom: 1) {
+		.ProseMirror.note-editor-prose .tableWrapper.note-editor-table-print-fit--scaled > table {
+			width: calc(100% / var(--note-editor-table-print-scale)) !important;
+			margin-bottom: calc(var(--note-editor-table-print-height) * (var(--note-editor-table-print-scale) - 1));
+			transform: scale(var(--note-editor-table-print-scale));
+			transform-origin: 0 0;
+		}
 	}
 }
 
@@ -638,6 +1407,13 @@ html:not(.note-mobile) .note-heading:hover .note-heading__toggle {
 	display: flow-root;
 }
 
+/* A heading inside a quote marks no section of the article, so it bounds the wrap of the quote's own
+   media and nothing else. The BFC above is what keeps that local: clearing here reaches the floats of
+   this quote, never the article media the quote itself stands beside. */
+.ProseMirror.note-editor-prose blockquote > .note-heading {
+	clear: both;
+}
+
 /* Callout / Admonition blocks */
 .ProseMirror.note-editor-prose div[data-type="callout"] {
 	margin: 1rem 0;
@@ -665,6 +1441,12 @@ html:not(.note-mobile) .note-heading:hover .note-heading__toggle {
 
 .ProseMirror.note-editor-prose .note-editor-callout-content > *:last-child {
 	margin-bottom: 0;
+}
+
+/* Same local boundary as in a quote. The content is a flex item and therefore its own formatting
+   context already, so it needs the clear and nothing else. */
+.ProseMirror.note-editor-prose .note-editor-callout-content > .note-heading {
+	clear: both;
 }
 
 /* Use air design-tokens `tinted-*` palette: bg/stroke/content auto-flip
@@ -733,6 +1515,38 @@ html:not(.note-mobile) .note-heading:hover .note-heading__toggle {
 .ProseMirror.note-editor-prose ol {
 	padding-left: 1.25rem;
 	margin: 0.6rem 0;
+}
+
+/* An ordinary item is the one container of the editor with no formatting context of its own: a clear
+   declared inside it reaches the floats of the article and drags the whole item below the article
+   media. Layout containment gives the item that context while preserving its list-item display and
+   visible overflow, so the marker survives without clipping. Beside a floated media the item shrinks
+   instead of running under it, which ADR §3 accepts as the price of the boundary. A task item is a
+   flex container of another kind and is excluded. */
+.ProseMirror.note-editor-prose ul:not([data-type="taskList"]) > li,
+.ProseMirror.note-editor-prose ol > li {
+	display: list-item;
+	overflow: visible;
+	contain: layout;
+}
+
+/* Firefox takes the baseline away from a layout-contained box, so the outside marker loses the first
+   line of the item and sticks to its top edge. An engine that reads a multi-keyword display gets the
+   same isolation from flow-root instead, which keeps the baseline; the containment above stays for
+   Chrome 109–114 and Safari, which have no such display and align the marker fine. */
+@supports (display: flow-root list-item) {
+	.ProseMirror.note-editor-prose ul:not([data-type="taskList"]) > li,
+	.ProseMirror.note-editor-prose ol > li {
+		display: flow-root list-item;
+		contain: none;
+	}
+}
+
+/* The local boundary of an item: its heading bounds the wrap of the item's own media and nothing
+   else. A task item heading hangs off the item content div rather than off the li, so this selector
+   never reaches it — that item needs no boundary of its own. */
+.ProseMirror.note-editor-prose li > .note-heading {
+	clear: both;
 }
 
 /* Task list (checklist) */
@@ -1055,6 +1869,11 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	display: none;
 }
 
+/* The copy of the block line by line is for the sheet only (print-code-lines.ts). */
+.ProseMirror.note-editor-prose .note-editor-code-block > pre.note-editor-code-block-print {
+	display: none;
+}
+
 .note-editor-code-block-diagram {
 	display: none;
 }
@@ -1170,8 +1989,9 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	--note-diagram-control-hover: var(--ui-color-bg-state-hover-default);
 	position: fixed;
 	inset: 0;
-	/* Above the mobile page header (110) and the note popups (120): while the reader is in here,
-	   nothing from the page should show through. */
+	/* A fallback only: on open the layer gets an inline z-index from the shared ZIndexManager stack,
+	   above every window of main.popup. Even without it it stays above the mobile page header (110)
+	   and the note popups (120). */
 	z-index: 200;
 	display: flex;
 	flex-direction: column;
@@ -1465,10 +2285,13 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 }
 
 .ProseMirror.note-editor-prose .note-editor-file-attachment {
+	/* Its own formatting context, selected (no overflow clip) or not: beside a window floated to a side it
+	   stands next to it, and does not slip under it. */
+	display: flow-root;
 	margin: 1rem 0;
 	border: none;
 	border-radius: 10px;
-	padding: 0.625rem;
+	padding: 0;
 	overflow: hidden;
 }
 
@@ -1501,24 +2324,37 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 }
 
 /* Float media cap at 70% of the container so the wrapped text always keeps a usable column and
-   BFC neighbours (callout/code/table) can't be squeezed to a sliver. */
+   BFC neighbours (callout/code/table) can't be squeezed to a sliver.
+   Clearing is one-sided on purpose: a media is a boundary of the wrap it starts, so it never shares
+   a line with an earlier media of its own side, and the text of that earlier section is never cut in
+   two. An opposite pair is left alone — left and right blocks standing across from each other are a
+   layout the author asked for. */
 .ProseMirror.note-editor-prose .note-editor-media--align-left {
 	float: left;
+	clear: left;
 	max-width: 70%;
 	margin: 0.25rem 2rem 1rem 0;
 }
 
 .ProseMirror.note-editor-prose .note-editor-media--align-right {
 	float: right;
+	clear: right;
 	max-width: 70%;
 	margin: 0.25rem 0 1rem 2rem;
 }
 
 /* Demote: float → block when the hypothetical text column would drop below the readability
-   threshold. Width/max-width are intentionally kept as-is (set inline by JS) so the media
-   does not resize on demote — this is what prevents oscillation. */
+   threshold. The 70% cap goes with the float it was made for: it buys the wrapped text a usable
+   column, and a demoted block has no text beside it to buy the column for — keeping the cap would
+   shrink the media for nobody, which on a phone is exactly where it hurts. The width itself (set
+   inline by JS) is untouched, so the demote moves the media without resizing anything the author
+   sized by hand. Cancelling the clear goes with the float for the same reason: a demoted block starts
+   no wrap, so a boundary on it would push it down for nobody, and on a narrow column that reads as an
+   unexplained gap. Same specificity as the alignment rules and placed after them, so it wins. */
 .ProseMirror.note-editor-prose .note-editor-media--stacked {
 	float: none;
+	clear: none;
+	max-width: 100%;
 }
 
 .ProseMirror.note-editor-prose .note-editor-media--align-left.note-editor-media--stacked {
@@ -1617,6 +2453,424 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-color-accent-main-link) 20%, transparent);
 }
 
+/* HTML file shown as a page (view=full): one card, the page (HtmlFrameCard) with its name and actions in a
+   head above it. The block carries the width % (set inline by the node-view; the whole column without one) and
+   the shared .note-editor-media--align-* / --stacked classes; the height of the page is the author's, set
+   inline on __frame. The place is held from the first frame, so nothing below jumps when the page arrives.
+   The card takes the radius and the shadow of the popup of the table of contents; its border is a ring of
+   the shadow, so the plaque and the frame keep one size of the row. */
+.ProseMirror.note-editor-prose .note-editor-file-attachment--frame {
+	width: 100%;
+	overflow: visible;
+	isolation: isolate;
+	--note-editor-frame-head-space: calc(
+		var(--note-editor-frame-head-height, 16px) + var(--note-editor-frame-head-gap, 4px)
+	);
+	border-radius: var(--note-editor-frame-radius, 12px);
+	padding-top: var(--note-editor-frame-head-space);
+}
+
+/* The head of a window stands in the block, above the card: the block keeps the margins of any other block, so the
+   space above it is the one of an image (a margin added for the head would collapse with the one of a table
+   above it), and the card is drawn under the head. */
+.ProseMirror.note-editor-prose .note-editor-file-attachment--frame::before {
+	content: '';
+	position: absolute;
+	inset: var(--note-editor-frame-head-space) 0 0 0;
+	z-index: -1;
+	border-radius: inherit;
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: 0 0 0 1px var(--ui-color-divider-default), var(--note-editor-frame-shadow, none);
+	pointer-events: none;
+}
+
+/* WebKit moves a selection around a block whose page is inert under the shield to the next paragraph, and the
+   block loses its node selection at once; a block selected as a whole keeps it. */
+.ProseMirror.note-editor-prose[contenteditable="true"] .note-editor-file-attachment--frame {
+	-webkit-user-select: all;
+	user-select: all;
+}
+
+.ProseMirror.note-editor-prose .note-editor-file-attachment--frame.ProseMirror-selectednode,
+.ProseMirror.note-editor-prose .note-editor-file-attachment--frame:focus-within {
+	box-shadow: none;
+}
+
+.ProseMirror.note-editor-prose .note-editor-file-attachment--frame.ProseMirror-selectednode::before,
+.ProseMirror.note-editor-prose .note-editor-file-attachment--frame:focus-within::before {
+	box-shadow:
+		0 0 0 1px var(--ui-color-divider-default),
+		0 0 0 3px color-mix(in srgb, var(--ui-color-accent-main-link) 20%, transparent),
+		var(--note-editor-frame-shadow, none)
+	;
+}
+
+/* The switch between the plaque and the frame (see size-motion.js): the block moves its box - the width by
+   layout, so its alignment holds, and the shift of its top by a transform - and the stage its height, by one
+   curve, while the plaque and the frame cross fade. The one leaving is taken out of the flow at once, the one
+   coming stands at its full height from the start: nothing inside resizes on the way, the text below follows
+   the stage. Two classes, so it is not lost to the transition of the shadow of the card, and the cap of a
+   side block lets the whole column of the plaque in on the way. */
+.ProseMirror.note-editor-prose .note-editor-file-attachment.note-editor-file-attachment--switching {
+	max-width: none;
+	transition:
+		width var(--note-editor-frame-motion-size, 200ms) var(--note-editor-frame-motion-easing, ease-out),
+		--note-editor-frame-head-space var(--note-editor-frame-motion-size, 200ms)
+			var(--note-editor-frame-motion-easing, ease-out),
+		transform var(--note-editor-frame-motion-size, 200ms) var(--note-editor-frame-motion-easing, ease-out)
+	;
+}
+
+.ProseMirror.note-editor-prose .note-editor-file-attachment-stage {
+	position: relative;
+}
+
+/* The stage cuts what is below its height as it moves, with the round corners of the window, but not what is
+   above it: the toolbar stands there, and it has to stay seen and pressable through the move (overflow would cut
+   it off and let a click through to the text above). */
+.ProseMirror.note-editor-prose .note-editor-file-attachment-stage--moving {
+	clip-path: inset(-4rem 0 0 0 round 0 0 var(--note-editor-frame-radius, 12px) var(--note-editor-frame-radius, 12px));
+	transition: height var(--note-editor-frame-motion-size, 200ms) var(--note-editor-frame-motion-easing, ease-out);
+}
+
+/* One layer at a time in the block. The block moves at once; what is in it fades out over the slow start of the
+   move, the block goes on as a bare surface, and what comes fades in over the end of the move: the page (or its
+   skeleton) over the last third, the plaque over its last moment, in its own place. */
+.ProseMirror.note-editor-prose .note-editor-file-swap-leave-active {
+	transition: opacity var(--note-editor-frame-motion-out, 90ms) ease-out;
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame.note-editor-file-swap-enter-active {
+	transition:
+		opacity calc(var(--note-editor-frame-motion-size, 200ms) / 3) ease-out
+		calc(var(--note-editor-frame-motion-size, 200ms) * 2 / 3)
+	;
+}
+
+.ProseMirror.note-editor-prose .note-editor-file-attachment-plaque.note-editor-file-swap-enter-active {
+	transition: opacity var(--note-editor-frame-motion-in, 100ms) ease-out calc(
+		var(--note-editor-frame-motion-size, 200ms) - var(--note-editor-frame-motion-in, 100ms)
+	);
+}
+
+.ProseMirror.note-editor-prose .note-editor-file-swap-leave-active {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	pointer-events: none;
+}
+
+.ProseMirror.note-editor-prose .note-editor-file-swap-enter-from,
+.ProseMirror.note-editor-prose .note-editor-file-swap-leave-to {
+	opacity: 0;
+}
+
+/* The tools of a window leaving go first: its handles and its head are gone over the first moment of the
+   fold, before the page itself has faded, so only the block is left drawing a frame. */
+.ProseMirror.note-editor-prose .note-editor-html-frame.note-editor-file-swap-leave-active
+	.note-editor-media-resize-handle,
+.ProseMirror.note-editor-prose .note-editor-html-frame.note-editor-file-swap-leave-active
+	.note-editor-html-frame__head {
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity var(--note-editor-frame-motion-tools, 80ms) linear;
+}
+
+/* A block that changes its place as its view switches (beside a window floated to a side or below it) fades in
+   at the new place instead of leaping there. */
+@media (prefers-reduced-motion: no-preference) {
+	.ProseMirror.note-editor-prose .note-editor-file-attachment--arriving {
+		animation: note-editor-html-frame-in var(--note-editor-frame-motion-arrive, 320ms) ease-out;
+	}
+}
+
+@keyframes note-editor-html-frame-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.ProseMirror.note-editor-prose .note-editor-file-attachment--frame::before {
+		transition: box-shadow var(--note-editor-frame-motion-color, 200ms) var(--note-editor-frame-motion-easing, ease-out);
+	}
+
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame {
+	display: block;
+	width: 100%;
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame__preview {
+	position: relative;
+	width: 100%;
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame__frame {
+	position: relative;
+	box-sizing: border-box;
+	width: 100%;
+	border-radius: var(--note-editor-frame-radius, 12px);
+	background: var(--ui-color-bg-content-primary);
+	overflow: hidden;
+}
+
+/* A page that paints no background of its own is drawn for a white sheet: it keeps one in the dark theme
+   too, or its black text would sit on the dark column. */
+.ProseMirror.note-editor-prose .note-editor-html-frame__iframe {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	background: var(--ui-color-base-white-fixed);
+	transition: opacity var(--note-editor-frame-motion-color, 200ms) var(--note-editor-frame-motion-easing, ease-out);
+}
+
+/* The page loads unseen under the skeleton - hidden, not taken out of the layout, so it loads and runs its
+   scripts as a shown one - and fades in once (see HtmlFrameCardComponent). */
+.ProseMirror.note-editor-prose .note-editor-html-frame__iframe--hidden {
+	opacity: 0;
+}
+
+/* Over the shared attachment skeleton (fill), which comes later in this file: the frame clips the corners.
+   A band lighter than the sheet passes over it; the sheet itself stays still. Both are mixed from the text
+   color over the surface of the block: the content fills sit too close to each other in the dark theme. */
+/* The words of the skeleton are for a screen reader: the eye sees the skeleton itself. */
+.ProseMirror.note-editor-prose .note-editor-html-frame__status-text {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame__frame > .note-editor-html-frame__skeleton {
+	--note-editor-html-frame-skeleton-sheet: color-mix(
+		in srgb,
+		var(--ui-color-base-1) 10%,
+		var(--ui-color-bg-content-primary)
+	);
+	--note-editor-html-frame-skeleton-band: var(--ui-color-bg-content-primary);
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	border-radius: 0;
+	background: var(--note-editor-html-frame-skeleton-sheet);
+	pointer-events: none;
+}
+
+.--ui-context-content-dark .ProseMirror.note-editor-prose .note-editor-html-frame__frame
+	> .note-editor-html-frame__skeleton {
+	--note-editor-html-frame-skeleton-sheet: color-mix(
+		in srgb,
+		var(--ui-color-base-1) 7%,
+		var(--ui-color-bg-content-primary)
+	);
+	--note-editor-html-frame-skeleton-band: color-mix(
+		in srgb,
+		var(--ui-color-base-1) 22%,
+		var(--ui-color-bg-content-primary)
+	);
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame__skeleton::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		100deg,
+		transparent 15%,
+		var(--note-editor-html-frame-skeleton-band) 50%,
+		transparent 85%
+	);
+	transform: translateX(-100%);
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.ProseMirror.note-editor-prose .note-editor-html-frame__skeleton::after {
+		opacity: 1;
+		animation: note-editor-html-frame-shimmer 1.5s ease-in-out infinite;
+	}
+}
+
+@keyframes note-editor-html-frame-shimmer {
+	to {
+		transform: translateX(100%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ProseMirror.note-editor-prose .note-editor-html-frame__iframe {
+		transition: none;
+	}
+}
+
+/* Click-catcher over the page while the block is not selected or something is dragged: the first click
+   selects the block, a drop lands in the document. Below the handles (z-index:2). */
+.ProseMirror.note-editor-prose .note-editor-html-frame__shield {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	cursor: pointer;
+	border-radius: var(--note-editor-frame-radius, 12px);
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame__preview--resizing {
+	user-select: none;
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame__preview--resizing .note-editor-html-frame__iframe {
+	pointer-events: none;
+}
+
+/* The stage of a window over the whole screen (see html-frame-fullscreen.js): the very stage of the block in
+   the top layer, a lightbox with margins over the dimmed page; its buttons stand above it, on the backdrop. */
+.note-editor-html-frame-fullscreen-lock {
+	overflow: hidden;
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame__frame.note-editor-html-frame-fullscreen {
+	position: fixed;
+	inset: 56px 24px 24px;
+	width: auto !important;
+	height: auto !important;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	color: inherit;
+	box-shadow: var(--ui-shadow-bottom-3xl);
+}
+
+.note-editor-html-frame-fullscreen::backdrop {
+	background: transparent;
+}
+
+.note-editor-html-frame-fullscreen.note-editor-html-frame-fullscreen--dim::backdrop {
+	background: color-mix(in srgb, var(--ui-color-base-black-fixed) 60%, transparent);
+}
+
+/* A stop of Tab only: it hands the focus on at once and is never seen. */
+.note-editor-html-frame-fullscreen__tail {
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	outline: none;
+}
+
+.note-editor-html-frame-fullscreen__bar {
+	position: fixed;
+	inset: 12px 24px auto;
+	width: auto;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	overflow: visible;
+	background: none;
+	/* The row spans the width: the backdrop between its name and its buttons is still the backdrop. */
+	pointer-events: none;
+}
+
+.note-editor-html-frame-fullscreen__bar > * {
+	pointer-events: auto;
+}
+
+/* The name of the file over the page, as the head of the window shows it in the article; light on the backdrop,
+   which is dark in both themes. */
+.note-editor-html-frame-fullscreen__title {
+	--ui-icon-set__icon-size: 20px;
+	--ui-icon-set__icon-color: var(--ui-color-base-white-fixed);
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	/* The free room of the row goes between the name and the buttons. */
+	margin-right: auto;
+	color: var(--ui-color-base-white-fixed);
+}
+
+.note-editor-html-frame-fullscreen__title > .ui-icon-set {
+	flex: none;
+}
+
+.note-editor-html-frame-fullscreen__name {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-family: var(--ui-font-family-primary, var(--ui-font-family-system));
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: 20px;
+}
+
+/* Light round buttons on the backdrop, the same in both themes: the backdrop is dark in both. */
+.note-editor-html-frame-fullscreen__button {
+	--ui-icon-set__icon-size: 20px;
+	--ui-icon-set__icon-color: var(--ui-color-base-black-fixed);
+	box-sizing: border-box;
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 92%, transparent);
+	box-shadow: var(--ui-shadow-bottom-s);
+	cursor: pointer;
+	text-decoration: none;
+}
+
+.note-editor-html-frame-fullscreen__button:hover {
+	background: var(--ui-color-base-white-fixed);
+}
+
+.note-editor-html-frame-fullscreen__button:focus-visible {
+	outline: 2px solid var(--ui-color-base-white-fixed);
+	outline-offset: 2px;
+}
+
+/* The phone gives the page the whole width and all the height under the row of its name and buttons. */
+.note-mobile .ProseMirror.note-editor-prose .note-editor-html-frame__frame.note-editor-html-frame-fullscreen {
+	inset: calc(56px + env(safe-area-inset-top, 0px)) 0 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.note-mobile .note-editor-html-frame-fullscreen__bar {
+	inset: calc(12px + env(safe-area-inset-top, 0px)) 12px auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.note-editor-html-frame-fullscreen::backdrop {
+		transition: background 280ms ease;
+	}
+
+	.note-editor-html-frame-fullscreen__bar {
+		animation: note-editor-html-frame-in 180ms ease-out 220ms backwards;
+	}
+}
+
+.ProseMirror.note-editor-prose .note-editor-file-attachment-notice {
+	color: var(--ui-color-base-2);
+}
+
 .ProseMirror.note-editor-prose .note-editor-video-inner {
 	display: flex;
 	flex-direction: column;
@@ -1650,16 +2904,56 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	border-radius: 6px;
 }
 
+/* Inside the native shell the player keeps drawing the frame and stops taking clicks: the video is
+   played by the app, full screen, and the button over the frame is what starts it. Height comes
+   from the frame, the same as with a player, so the block does not jump when the reader resizes it
+   and the handles of the resize sit on the same wrapper. The floor is for a frame that never
+   arrives - a video attachment carries no still of its own, and a box of zero height would leave
+   the button nothing to sit in. */
+.ProseMirror.note-editor-prose .note-editor-video-poster {
+	pointer-events: none;
+	min-height: 120px;
+}
+
+.ProseMirror.note-editor-prose .note-editor-video-native {
+	position: absolute;
+	inset: 0;
+	/* Same layer as the shield of an embed: over the frame, under the handles (2) and the pill (3). */
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	/* Dark enough for the glyph to hold its shape over a light frame, light enough to leave the
+	   frame readable. */
+	background: color-mix(in srgb, #000 20%, transparent);
+	cursor: pointer;
+}
+
+/* The glyph sits on the frame of the video, not on a surface of the interface, so it takes the
+   fixed light colour instead of a text one. */
+.ProseMirror.note-editor-prose .note-editor-video-native-play {
+	color: var(--ui-color-white-base);
+}
+
 /* Resolving skeleton borrows the player class but has no video to give it height. */
 .ProseMirror.note-editor-prose .note-editor-video-player.note-editor-attachment-skeleton {
 	min-height: 190px;
 }
 
-.ProseMirror.note-editor-prose[contenteditable="true"] .note-editor-video-player {
+/* While editing, the first click belongs to the block — it selects it, which is what brings the
+   handles and the align pill out — and only a click on a selected block reaches the video, as with
+   the link of an image. Inside the shell the button over the frame is what plays the video, so it
+   waits for the selection on the same terms the controls of the player do. */
+.ProseMirror.note-editor-prose[contenteditable="true"] .note-editor-video-player,
+.ProseMirror.note-editor-prose[contenteditable="true"] .note-editor-video-native {
 	pointer-events: none;
 }
 
-.ProseMirror.note-editor-prose[contenteditable="true"] .note-editor-video-attachment.ProseMirror-selectednode .note-editor-video-player {
+.ProseMirror.note-editor-prose[contenteditable="true"] .note-editor-video-attachment.ProseMirror-selectednode .note-editor-video-player,
+.ProseMirror.note-editor-prose[contenteditable="true"] .note-editor-video-attachment.ProseMirror-selectednode .note-editor-video-native {
 	pointer-events: auto;
 }
 
@@ -1705,7 +2999,7 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	   float-aware trick as .note-editor-image/video-attachment). */
 	display: flow-root;
 	margin: 1rem 0;
-	border: 1px dashed color-mix(in srgb, var(--ui-color-accent-main-primary) 55%, #8f64ff);
+	border: 1px dashed color-mix(in srgb, var(--ui-color-accent-main-primary) 55%, var(--ui-color-accent-soft-element-violet));
 	border-radius: 10px;
 	background: transparent;
 }
@@ -1726,6 +3020,22 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	font-weight: 600;
 	line-height: 1.2;
 	text-align: center;
+}
+
+/* The share of the upload when no widget of the web uploader draws it: a native upload, or a web one
+   whose widget has not come or failed to come. */
+.ProseMirror.note-editor-prose .note-editor-upload-asset-progress {
+	width: 100%;
+	height: 4px;
+	border-radius: 2px;
+	background-color: var(--ui-color-divider-default);
+	overflow: hidden;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-progress-bar {
+	height: 100%;
+	background-color: var(--ui-color-accent-main-primary);
+	transition: width 0.2s ease-out;
 }
 
 .ProseMirror.note-editor-prose .note-editor-upload-asset .ui-tile-uploader-items {
@@ -1756,19 +3066,155 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	box-sizing: border-box;
 }
 
-.ProseMirror.note-editor-prose .note-editor-upload-asset .ui-tile-uploader-drop-label {
-	border: 2px dashed var(--ui-color-base-5);
-	color: var(--ui-color-base-5);
-	background-color: transparent;
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	align-self: stretch;
+	min-height: 64px;
+	padding: 10px 16px;
+	border: 1px solid transparent;
+	border-radius: var(--ui-border-radius-sm, 8px);
+	background-color: var(--ui-color-bg-content-tertiary);
+	text-align: center;
+	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease;
 }
 
-.ProseMirror.note-editor-prose .note-editor-upload-asset .ui-tile-uploader-drop-label:hover {
-	border-color: var(--ui-color-base-5);
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop:hover {
+	background-image: linear-gradient(var(--ui-color-bg-state-hover-default), var(--ui-color-bg-state-hover-default));
 }
 
-.ProseMirror.note-editor-prose .note-editor-upload-asset .ui-tile-uploader.--drag-over .ui-tile-uploader-drop-label {
-	background-color: var(--ui-color-bg-content-primary);
+.ProseMirror.note-editor-prose .note-editor-upload-asset .ui-tile-uploader-items ~ .note-editor-upload-asset-drop {
+	margin-top: 8px;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop:has(.note-editor-upload-asset-drop__input:focus-visible) {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+/* The real input of the uploader: reached by Tab, opened by its label, never in the way of the pointer. */
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop__input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop__body {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop__icon {
+	flex: none;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop:hover .note-editor-upload-asset-drop__icon {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop__head {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop__title {
+	color: var(--ui-color-base-1);
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 20px;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop__choose {
+	color: var(--ui-color-base-2);
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop__link {
+	display: inline;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--ui-color-accent-main-link);
+	font: inherit;
+	cursor: pointer;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop__link:hover,
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop:hover:not(:has(button:hover)) .note-editor-upload-asset-drop__link.--computer {
+	text-decoration: underline;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop__link:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 1px;
+	border-radius: var(--ui-border-radius-3xs, 2px);
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop__link:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop__hint {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* A file over the area: the area answers it and says what letting go does. */
+.ProseMirror.note-editor-prose .note-editor-upload-asset-drop__release {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 16px;
+	color: var(--ui-color-accent-main-primary);
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 20px;
+	visibility: hidden;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset .ui-tile-uploader.--drag-over .note-editor-upload-asset-drop {
+	border-style: dashed;
 	border-color: var(--ui-color-accent-main-primary);
+	background-color: var(--ui-color-accent-soft-blue-3);
+	background-image: none;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset .ui-tile-uploader.--drag-over .note-editor-upload-asset-drop__body {
+	visibility: hidden;
+}
+
+.ProseMirror.note-editor-prose .note-editor-upload-asset .ui-tile-uploader.--drag-over .note-editor-upload-asset-drop__release {
+	visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ProseMirror.note-editor-prose .note-editor-upload-asset-drop {
+		transition: none;
+	}
 }
 
 .ProseMirror.note-editor-prose .note-editor-upload-asset-inner.--error {
@@ -1784,11 +3230,279 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	text-align: center;
 }
 
+.ProseMirror.note-editor-prose .note-editor-upload-asset-actions {
+	display: flex;
+	justify-content: center;
+	gap: 8px;
+	margin-top: 0.6rem;
+}
+
+/* The BitrixGPT part of the HTML field under the upload: the input and the presets. */
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt,
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__idle {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	align-self: stretch;
+}
+
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__idle {
+	margin-top: 12px;
+}
+
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__stack {
+	container-type: inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs, 8px);
+	align-self: stretch;
+	text-align: left;
+}
+
+/* The request field: the input of BitrixGPT (ai.copilot, redesign) by its declarations, one line of fixed height.
+   The stroke is the gradient of copilot main.css (.ai__copilot.--bitrixgpt-redesign), without the popup shadow. */
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__field {
+	--note-editor-interactive-block-outline: linear-gradient(250deg,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-5, #f96269) 1.67%,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-4, #f046b7) 21.82%,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-3, #9d48ff) 52.44%,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-2, #3f68ff) 76.41%,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-1, #0098ea) 97.21%
+	);
+	position: relative;
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	width: 100%;
+	height: 42px;
+	border: var(--ui-border-width-thin, 1px) solid transparent;
+	border-radius: var(--ui-border-radius-sm, 8px);
+	background:
+		linear-gradient(var(--ui-color-bg-content-primary, #fff), var(--ui-color-bg-content-primary, #fff)) padding-box,
+		var(--note-editor-interactive-block-outline) border-box;
+	cursor: text;
+}
+
+/* The glyph of BitrixGPT (24px, the gradient of ui.system.menu), in the place of the avatar of the popup field. */
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__avatar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	margin-left: 7px;
+}
+
+/* The text starts 38px in from the stroke, as the text of the popup field does. */
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__input {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 100%;
+	margin: 0;
+	padding: 0 10px 0 3px;
+	border: 0;
+	outline: none;
+	background: transparent;
+	box-shadow: none;
+	color: var(--ui-color-base-1);
+	font-family: var(--ui-font-family-primary);
+	font-size: var(--ui-font-size-lg, 15px);
+	line-height: 20px;
+	letter-spacing: -0.05px;
+}
+
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__input::placeholder {
+	color: var(--ui-color-base-50, #a8adb4);
+	opacity: 1;
+}
+
+/* "Enter" before the arrow, as the hotkey of the popup field: grey text alone. */
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__hotkey {
+	flex: none;
+	margin-right: 10px;
+	color: var(--ui-color-base-4, #a8adb4);
+	font-size: var(--ui-font-size-md, 14px);
+	font-weight: var(--ui-font-weight-normal, 400);
+	line-height: var(--ui-font-line-height-3xs, 1.2);
+	user-select: none;
+}
+
+@container (max-width: 370px) {
+	.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__hotkey {
+		display: none;
+	}
+}
+
+/* The arrow: the submit button of the popup field (copilot-submit-btn.css), 9px in from the stroke. */
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__send {
+	--note-editor-interactive-block-send: linear-gradient(
+		263.02deg,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-5, #f96269) 2.92%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-4, #f046b7) 25.99%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-3, #9d48ff) 49.07%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-2, #3f68ff) 76.77%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-1, #0098ea) 86%
+	);
+	--ui-icon-set__icon-color: #fff;
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 28px;
+	height: 28px;
+	margin: 0 9px 0 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-sm, 8px);
+	background: var(--note-editor-interactive-block-send);
+	cursor: pointer;
+	transition: 0.2s ease-out opacity;
+}
+
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__send:hover {
+	opacity: 0.85;
+}
+
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__send:active {
+	opacity: 0.7;
+}
+
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__send:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+/* The field shows its focus by its stroke and caret, as in the popup; the ring is for the arrow and the chips. */
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__send:focus-visible,
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__presets .ui-chip:focus-visible,
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__building:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__send:focus:not(:focus-visible) {
+	outline: none;
+}
+
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__presets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-xs);
+}
+
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__presets > * {
+	flex: 0 0 auto;
+	max-width: 100%;
+}
+
+/* The build: the gradient text of the copilot loader, run as a shimmer, over a running bar. */
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__building {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	align-self: stretch;
+	gap: 10px;
+	padding: 16px 0;
+	border-radius: var(--ui-border-radius-md);
+}
+
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__building:focus:not(:focus-visible) {
+	outline: none;
+}
+
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__building-text {
+	background: linear-gradient(
+		90deg,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-1, #0098ea),
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-3, #9d48ff),
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-5, #f96269),
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-3, #9d48ff),
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-1, #0098ea)
+	) 0 0 / 200% 100%;
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	font-size: var(--ui-font-size-md, 14px);
+	font-weight: 600;
+	-webkit-text-fill-color: transparent;
+	animation: note-editor-interactive-block-shimmer 2s linear infinite;
+}
+
+.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__building-bar {
+	width: 60%;
+	height: 4px;
+	border-radius: 2px;
+	background: linear-gradient(
+		263.02deg,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-5, #f96269) 2.92%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-4, #f046b7) 25.99%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-3, #9d48ff) 49.07%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-2, #3f68ff) 76.77%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-1, #0098ea) 86%
+	) 0 0 / 200% 100%;
+	animation: note-editor-interactive-block-shimmer 1.6s linear infinite;
+}
+
+@keyframes note-editor-interactive-block-shimmer {
+	from {
+		background-position: 0 0;
+	}
+
+	to {
+		background-position: -200% 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__building-text,
+	.ProseMirror.note-editor-prose .note-editor-interactive-block-prompt__building-bar {
+		animation: none;
+	}
+}
+
+/* Video-by-link card: a form the author types a link into, not content - it never reaches markdown
+   (see video-embed-form.ts). Own rules cover the card layout only; the field, the buttons and the
+   text come from the design system. */
+.ProseMirror.note-editor-prose .note-editor-video-link-card {
+	/* Own BFC, like the neighbouring transient card: the box shrinks to the column left beside a
+	   floated media neighbour instead of stretching underneath it. */
+	display: flow-root;
+	margin: 1rem 0;
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-md);
+	background: transparent;
+}
+
+.ProseMirror.note-editor-prose .note-editor-video-link-card__inner {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-sm);
+	/* The card is not prose: the editor keeps document whitespace as typed, and the form's own
+	   markup must not have its indentation rendered along with the phrases. */
+	white-space: normal;
+}
+
+.ProseMirror.note-editor-prose .note-editor-video-link-card__error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.ProseMirror.note-editor-prose .note-editor-video-link-card__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-xs);
+}
+
 .ProseMirror.note-editor-prose .note-editor-file-attachment-inner {
 	display: flex;
 	align-items: center;
 	gap: 0.625rem;
+	box-sizing: border-box;
 	width: 100%;
+	/* On the row, not on the block: the same row heads the window of an HTML file. */
+	padding: 0.625rem;
 }
 
 .ProseMirror.note-editor-prose .note-editor-file-attachment-link {
@@ -1868,6 +3582,16 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	right: 0;
 }
 
+.ProseMirror.note-editor-prose .note-editor-media-resize-input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: ew-resize;
+}
+
 .ProseMirror.note-editor-prose .note-editor-media-resize-handle::after {
 	content: "";
 	width: 4px;
@@ -1876,6 +3600,130 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	border-radius: 4px;
 	background: var(--ui-color-accent-main-primary);
 	box-shadow: 0 0 0 1px var(--ui-color-bg-content-primary);
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle:focus-within::after,
+.ProseMirror.note-editor-prose .note-editor-media-overlay-btn:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+/* The handles of an HTML frame are a finer kin of the bar of an image, inside the block: 3px, of the accent of
+   the bar of an image at rest, under the pointer and while dragged, in either theme, with no ring of their own.
+   In the bottom corners the bar bends round the corner (both sizes), below in the middle it lies down (the height
+   alone). The zone to grab is much wider than the bar. They fade in on selection. */
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner,
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--bottom {
+	--note-editor-frame-handle-offset: 5px;
+	--note-editor-frame-handle-bar: 3px;
+	top: auto;
+	bottom: 0;
+	width: 32px;
+	height: 32px;
+	color: var(--ui-color-accent-main-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner,
+	.ProseMirror.note-editor-prose .note-editor-media-resize-handle--bottom {
+		animation: note-editor-html-frame-in var(--note-editor-frame-motion-popup, 180ms) var(--note-editor-frame-motion-easing, ease-out);
+	}
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner-left {
+	left: 0;
+	cursor: nesw-resize;
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner-right {
+	right: 0;
+	cursor: nwse-resize;
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner .note-editor-media-resize-input {
+	cursor: inherit;
+}
+
+/* The corner is an arc of the bar, concentric with the round corner of the window: two sides of a box rounded
+   at that corner draw it, a dot at either end and its copy round the ends off. */
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner::before,
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner::after {
+	content: "";
+	position: absolute;
+	box-sizing: border-box;
+	max-height: none;
+	background: none;
+	box-shadow: none;
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner::after {
+	bottom: var(--note-editor-frame-handle-offset);
+	width: 14px;
+	height: 14px;
+	border: 0 solid currentColor;
+	border-bottom-width: var(--note-editor-frame-handle-bar);
+	border-radius: 0;
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner-left::after {
+	left: var(--note-editor-frame-handle-offset);
+	border-left-width: var(--note-editor-frame-handle-bar);
+	border-bottom-left-radius: calc(var(--note-editor-frame-radius, 12px) - var(--note-editor-frame-handle-offset));
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner-right::after {
+	right: var(--note-editor-frame-handle-offset);
+	border-right-width: var(--note-editor-frame-handle-bar);
+	border-bottom-right-radius: calc(var(--note-editor-frame-radius, 12px) - var(--note-editor-frame-handle-offset));
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner::before {
+	bottom: calc(var(--note-editor-frame-handle-offset) + 14px - var(--note-editor-frame-handle-bar) / 2);
+	width: var(--note-editor-frame-handle-bar);
+	height: var(--note-editor-frame-handle-bar);
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner-left::before {
+	left: var(--note-editor-frame-handle-offset);
+	box-shadow: 12.5px 12.5px 0 0 currentColor;
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner-right::before {
+	right: var(--note-editor-frame-handle-offset);
+	box-shadow: -12.5px 12.5px 0 0 currentColor;
+}
+
+/* The bar below lies on the same line as the arms of the corners. */
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--bottom {
+	left: 50%;
+	width: 72px;
+	height: 18px;
+	align-items: flex-end;
+	padding-bottom: var(--note-editor-frame-handle-offset);
+	box-sizing: border-box;
+	transform: translateX(-50%);
+	cursor: ns-resize;
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--bottom::after {
+	width: 32px;
+	height: var(--note-editor-frame-handle-bar);
+	border-radius: var(--note-editor-frame-handle-bar);
+	background: currentColor;
+	box-shadow: none;
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner:focus-within::after,
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner:focus-within::before {
+	outline: none;
+}
+
+.ProseMirror.note-editor-prose .note-editor-media-resize-handle--corner:focus-within {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+	border-radius: 6px;
 }
 
 .ProseMirror.note-editor-prose .note-editor-image-attachment-preview--resizing,
@@ -1936,11 +3784,191 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	background-color: color-mix(in srgb, var(--ui-color-accent-main-primary) 12%, transparent);
 }
 
+.ProseMirror.note-editor-prose .note-editor-media-overlay-btn:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+/* The head of a window: a thin line above it, on the page of the article and outside its frame, as wide as the
+   window, so the alignment moves both. The name of the file on the left, quiet actions on the right: they come
+   out under the pointer, on selection and with the focus; on a phone, with no pointer to hover, they stay. */
+.ProseMirror.note-editor-prose .note-editor-html-frame__head {
+	position: absolute;
+	bottom: 100%;
+	left: 0;
+	right: 0;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 4px);
+	box-sizing: border-box;
+	height: var(--note-editor-frame-head-height, 16px);
+	margin-bottom: var(--note-editor-frame-head-gap, 4px);
+	padding: 0 2px;
+	caret-color: transparent;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame__name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: var(--ui-font-size-xs, 12px);
+	line-height: var(--note-editor-frame-head-height, 16px);
+	color: var(--ui-color-base-3);
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame__head-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	opacity: 0;
+}
+
+.ProseMirror.note-editor-prose .note-editor-file-attachment--frame:hover .note-editor-html-frame__head-actions,
+.ProseMirror.note-editor-prose .note-editor-file-attachment--frame.ProseMirror-selectednode .note-editor-html-frame__head-actions,
+.ProseMirror.note-editor-prose .note-editor-file-attachment--frame:focus-within .note-editor-html-frame__head-actions,
+.ProseMirror.note-editor-prose .note-editor-html-frame__head--pinned .note-editor-html-frame__head-actions {
+	opacity: 1;
+}
+
+/* The quiet buttons of the head and of the plaque: an icon without a background, the color of the text it
+   stands by, the accent under the pointer. */
+.ProseMirror.note-editor-prose .note-editor-html-frame__head-btn,
+.ProseMirror.note-editor-prose .note-editor-file-attachment-more {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-sm, 6px);
+	background: none;
+	color: var(--ui-color-base-3);
+	--ui-icon-set__icon-color: currentColor;
+	cursor: pointer;
+}
+
+/* The head is a line of small text: its buttons stand over it to the edge of the window, no further. */
+.ProseMirror.note-editor-prose .note-editor-html-frame__head-btn {
+	height: calc(var(--note-editor-frame-head-height, 16px) + 2 * var(--note-editor-frame-head-gap, 4px));
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame__head-btn:hover,
+.ProseMirror.note-editor-prose .note-editor-file-attachment-more:hover,
+.ProseMirror.note-editor-prose .note-editor-file-more[aria-expanded="true"] {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame__head-btn:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.ProseMirror.note-editor-prose .note-editor-html-frame__head-btn:focus-visible,
+.ProseMirror.note-editor-prose .note-editor-file-attachment-more:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 1px;
+}
+
+/* The menu of a plaque stands at the right end of its row, out as the actions of the head. */
+.ProseMirror.note-editor-prose .note-editor-file-attachment-plaque {
+	display: flex;
+	align-items: center;
+}
+
+.ProseMirror.note-editor-prose .note-editor-file-attachment-plaque > .note-editor-file-attachment-inner {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.ProseMirror.note-editor-prose .note-editor-file-attachment-more {
+	margin-right: 0.625rem;
+	opacity: 0;
+}
+
+.ProseMirror.note-editor-prose .note-editor-file-attachment:hover .note-editor-file-attachment-more,
+.ProseMirror.note-editor-prose .note-editor-file-attachment.ProseMirror-selectednode .note-editor-file-attachment-more,
+.ProseMirror.note-editor-prose .note-editor-file-attachment:focus-within .note-editor-file-attachment-more,
+.ProseMirror.note-editor-prose .note-editor-file-more[aria-expanded="true"] {
+	opacity: 1;
+}
+
+/* The button a hint points at stays in sight while the hint is up, not only under the pointer. */
+.ProseMirror.note-editor-prose .note-editor-file-attachment .note-editor-file-attachment-more.--spotlight {
+	opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.ProseMirror.note-editor-prose .note-editor-html-frame__head-actions,
+	.ProseMirror.note-editor-prose .note-editor-file-attachment-more {
+		transition: opacity var(--note-editor-frame-motion-popup, 180ms) var(--note-editor-frame-motion-easing, ease-out);
+	}
+}
+
+/* The head of a window stands over the block. */
+.ProseMirror.note-editor-prose .note-editor-file-attachment {
+	position: relative;
+}
+
+.ProseMirror.note-editor-prose .note-editor-file-attachment.ProseMirror-selectednode {
+	overflow: visible;
+}
+
 .ProseMirror.note-editor-prose .note-editor-media-overlay-divider {
 	width: 1px;
 	height: 24px;
 	background: var(--ui-color-divider-default);
 	flex: 0 0 auto;
+}
+
+/* Source panel: repoints a selected player at another link. Sits under the player rather than over
+   it, and the align pill and the resize handles step aside while it is open (video-embed-card.js),
+   so the video being repointed stays in full view. The class name is also the seam the node view's
+   stopEvent keeps ProseMirror out by, so it must not be renamed. Skin follows the insert card
+   (.note-editor-video-link-card) and the pill; the inner layout comes from the card's own rules,
+   because the form inside is the very same component. */
+.ProseMirror.note-editor-prose .note-editor-media-source-form {
+	position: absolute;
+	top: calc(100% + 8px);
+	left: 0;
+	z-index: 4;
+	/* No narrower than the field needs, so a player shrunk to its 10% minimum still gets a usable
+	   form. The viewport cap is the last resort for a column narrower than that minimum. */
+	width: max(100%, 17.5rem);
+	max-width: calc(100vw - var(--ui-space-inset-3xl));
+	box-sizing: border-box;
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-bottom-3xl);
+}
+
+/* The panel is wider than the player it belongs to whenever the player is narrower than the form,
+   so the edge it hangs from decides whether it stays inside the text column. The block always
+   carries one of the three align classes (node-view.js applies center for no alignment at all),
+   and each of them says which edge of the player is flush with the column: the panel is hung from
+   that one. Without this a right-aligned or resized-down player puts the panel past the column and,
+   on a phone, past the screen. */
+.ProseMirror.note-editor-prose .note-editor-media--align-right .note-editor-media-source-form {
+	left: auto;
+	right: 0;
+}
+
+/* Hung from the middle instead, which is the edge a centred player shares with the column: the
+   panel then grows equally to both sides of it. Shifted by half of itself rather than centred by
+   auto margins, because those fall back to the left edge as soon as centring would need a negative
+   margin - which is exactly the case here, a panel wider than the player it belongs to. */
+.ProseMirror.note-editor-prose .note-editor-media--align-center .note-editor-media-source-form {
+	left: 50%;
+	right: auto;
+	transform: translateX(-50%);
 }
 
 .ProseMirror.note-editor-prose .note-editor-image-attachment-preview .note-editor-attachment-tile-link {
@@ -2100,9 +4128,26 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	vertical-align: top;
 }
 
+/* Header row fill. A cell's own fill is an inline style and wins over it; the bold comes from th itself. */
+.ProseMirror.note-editor-prose table th {
+	background-color: #ebebeb;
+}
+
+/* #ebebeb under light text is unreadable on a dark background. */
+.--ui-context-content-dark .ProseMirror.note-editor-prose table th {
+	background-color: rgba(255, 255, 255, 0.08);
+}
+
 .ProseMirror.note-editor-prose table td > *,
 .ProseMirror.note-editor-prose table th > * {
 	margin-bottom: 0;
+}
+
+/* Same local boundary again, with the cell as the formatting context — that one is native, so the
+   cell needs no isolation either. Full width here means the width of the cell content. */
+.ProseMirror.note-editor-prose table td > .note-heading,
+.ProseMirror.note-editor-prose table th > .note-heading {
+	clear: both;
 }
 
 .ProseMirror.note-editor-prose table .selectedCell:after {
@@ -2183,6 +4228,19 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	background-color: color-mix(in srgb, var(--ui-color-accent-main-primary) 12%, transparent);
 }
 
+/* A finger needs a bigger target than a mouse pointer does, so on touch the buttons grow
+   around the same icon and the panel grows with them. */
+@media (pointer: coarse) {
+	.note-editor-table-alignment-controls {
+		height: 56px;
+	}
+
+	.note-editor-table-alignment-controls_button {
+		min-width: 40px;
+		height: 40px;
+	}
+}
+
 .note-editor-icon {
 	width: auto;
 	height: 24px;
@@ -2234,6 +4292,28 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 
 .note-editor-context-menu-item:disabled:hover {
 	background: transparent;
+}
+
+.note-editor-context-menu-item-check {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	margin-right: 0.375rem;
+	vertical-align: -3px;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+/* Menu rows get the same touch target as the panel buttons. Must stay below the base
+   `.note-editor-context-menu-item` rules: equal specificity, no cascade layers, so an
+   earlier override would lose `display` to the base `display: block`. */
+@media (pointer: coarse) {
+	.note-editor-context-menu-item {
+		display: flex;
+		align-items: center;
+		min-height: 40px;
+	}
 }
 
 .note-editor-context-menu-separator {
@@ -2296,6 +4376,18 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 }
 
 .note-editor-document-page {
+	/* Width the heading anchor controls (#, chevron) take: two 16px buttons, the gap between them
+	 * and the air before the text. On the web they are drawn to the left of the text, in the side
+	 * field of the content area, so the column reserves nothing for them and the text, the title
+	 * and the block of nested articles share one left edge - the side field is what keeps room for
+	 * them instead. The mobile layout, having no side field to draw into, keeps the reserve inside
+	 * the column - see editor.mobile.css. */
+	--note-heading-gutter: 40px;
+	/* Table of contents at the right edge of the scroll area. The side field is the air on either side of
+	 * the column; the band is the strip at the right edge the table of contents is drawn in. The look of
+	 * it has tokens of its own, see note.ui.document-toc. */
+	--note-document-side-field: 55px;
+	--note-toc-band-width: 40px;
 	display: flex;
 	flex-direction: column;
 	flex: 1 1 auto;
@@ -2310,6 +4402,23 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	min-height: 240px;
 	padding: 24px;
 	color: var(--ui-color-base-3);
+}
+
+.note-editor-document-import-reading {
+	position: fixed;
+	inset: 0;
+	/* Over the article, under the mobile page header (110) and the note popups (120). */
+	z-index: 100;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+}
+
+.note-editor-document-import-reading__plate {
+	padding: 16px 24px;
+	border-radius: 12px;
+	background-color: var(--ui-color-bg-content-primary);
 }
 
 .note-page-document-header {
@@ -2390,9 +4499,99 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	display: flex;
 	flex-direction: column;
 	background: none;
-	/* No static bottom padding — feature/create-document-feature.js's
-	   #ensureRoomToScrollTargetToTop tops it up inline only when an anchor
-	   navigation actually needs the extra runway. */
+	/* The document column spans the whole content area. The side field is picked by eye rather
+	   than derived: it has to be at least --note-heading-gutter, since the anchor controls of a
+	   heading are drawn into it, and beyond that floor the width is a reading decision. The field
+	   lives on the wrapper, so the title, the text and the nested-documents block all keep their
+	   own paddings and stay aligned with each other. The lists of the section keep their own
+	   wider formula, see workspace.css.
+	   The right field also holds the band of the table of contents. The left one grows by as much as
+	   the window allows, up to the same width, so on a roomy window the column stays centred in the
+	   scroll area; on a tight one the column moves left and narrows by at most the band. At full width
+	   both fields take the band, see below. Percentages of padding are taken from the width
+	   of the page. */
+	padding-inline-end: calc(var(--note-document-side-field) + var(--note-toc-band-width));
+	padding-inline-start: clamp(
+		var(--note-document-side-field),
+		calc(
+			100% - var(--note-document-side-field) - var(--note-toc-band-width)
+			- var(--note-document-width)
+		),
+		calc(var(--note-document-side-field) + var(--note-toc-band-width))
+	);
+	/* No bottom padding: an anchor jump stops at the real end of the document. */
+}
+
+/* Mobile layout is untouched by the new geometry: there the text already runs edge to edge. */
+html.note-mobile .note-editor-document-content {
+	padding-inline: 0;
+}
+
+/* At full width both fields take the band, so the column is centred on the page like the comfortable one
+   and the emoji of the title has air in the left field. The sheet keeps its own fields, see @media print. */
+@media screen {
+	html:not(.note-mobile) .note-editor-app--full-width .note-editor-document-content {
+		padding-inline-start: calc(var(--note-document-side-field) + var(--note-toc-band-width));
+	}
+}
+
+/* The table of contents is drawn in the band, the outer part of the right field, the whole height of the
+   document; its popups open over the page to the left. Whatever it moves past the right edge of the page is
+   cut off here instead of widening the scroll area: clip is no scroll container, the rail stays sticky. */
+.note-editor-document-toc {
+	position: absolute;
+	inset: 0;
+	overflow-x: clip;
+	pointer-events: none;
+}
+
+.note-editor-document-toc > .note-document-toc {
+	left: auto;
+	width: var(--note-toc-band-width);
+}
+
+/* The sheet has no table of contents: both fields are the side field, which print-table-fit.ts counts on. */
+@media print {
+	.note-editor-document-content {
+		padding-inline: var(--note-document-side-field);
+	}
+}
+
+/* Warning of a deleted node — the topmost thing in the content area, above the path and the title.
+   The deadline of the automatic cleanup is not a caption to the name: it frames how the whole
+   screen is read, so it is what the eye meets first. */
+.note-editor-document-notice {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	/* Side fields are the text's alone, so the warning spans the column and keeps only the air
+	   above and below it. */
+	margin: 16px 0 12px;
+	padding: 8px 12px;
+	border: 1px solid var(--ui-color-accent-soft-orange-1);
+	border-radius: var(--ui-border-radius-sm, 8px);
+	background: var(--ui-color-accent-soft-orange-3);
+	/* Full text colour and the reading size of the interface: the deadline of the automatic
+	   cleanup is what the eye meets first, not a footnote under something else. */
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--ui-color-base-1);
+}
+
+.note-editor-document-notice__icon {
+	flex: 0 0 auto;
+	display: inline-flex;
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-warning);
+}
+
+/* The mark of a template says what is being edited, not that something is wrong. */
+.note-editor-document-notice.--template {
+	border-color: var(--ui-color-accent-soft-blue-1);
+	background: var(--ui-color-accent-soft-blue-3);
+}
+
+.note-editor-document-notice.--template .note-editor-document-notice__icon {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
 }
 
 .note-editor-document-host {
@@ -2411,7 +4610,7 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 }
 
 .note-editor-document-host .note-editor-title-block {
-	width: min(100%, 1000px);
+	width: min(100%, var(--note-document-width));
 	margin: 0 auto;
 }
 
@@ -2423,8 +4622,8 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 }
 
 .note-editor-document-host .note-editor-content {
-	width: min(100%, 1000px);
-	margin: 0 auto 80px auto;
+	width: min(100%, var(--note-document-width));
+	margin: 0 auto 80px;
 	display: flex;
 	flex-direction: column;
 	flex: 1 1 auto;
@@ -2440,6 +4639,27 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 
 .note-editor-document-host .ProseMirror.note-editor-prose > * + * {
 	margin-top: 0.75em;
+}
+
+/* The flex column and the field below the text are the screen's: they stretch the editor to the window and
+   leave a place to click into below the last block. On the sheet the column carried the whole text over to the
+   second sheet when the article was a little higher than what the title left of the first one. The rules of
+   the field are more specific in edit mode and beside nested documents, hence the priority. */
+@media print {
+	.note-editor-document-host .note-editor-root,
+	.note-editor-document-host .note-editor-content-wrapper,
+	.note-editor-document-host .note-editor-content {
+		display: block;
+	}
+
+	.note-editor-document-host .note-editor-content {
+		margin-bottom: 0;
+	}
+
+	.note-editor-document-host .ProseMirror.note-editor-prose {
+		min-height: 0 !important;
+		padding-bottom: 0 !important;
+	}
 }
 
 /* Inline embed surface (NoteDocumentEmbedComponent): the same editor mounted outside the full
@@ -2543,10 +4763,22 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	50% { opacity: 0.3; }
 }
 
+/* The block of nested documents is the section plaque of the lists (note.ui.document-list), so
+   the seam between a document and what lies inside it reads the same everywhere.
+
+   It carries no side fields. Only the text keeps them: the anchor controls of a heading are drawn
+   in its left one. So the plaque spans the whole column and its edges do not line up with the
+   first letter of the text above — deliberately, the column is wider that way. */
 .note-editor-children-block {
-	width: min(100%, 1000px);
-	margin: 2rem auto 0;
-	padding: 0 1rem 2rem;
+	width: min(100%, var(--note-document-width));
+	margin: 24px auto 0;
+	padding: 0 0 48px;
+}
+
+/* Inside one document the cards sit as densely as inside one section of a list: the block reads
+   as the composition of a single document and not as scattered tiles. */
+.note-editor-children-block .note-document-cards__grid {
+	gap: 8px;
 }
 
 .note-editor-document-content--with-children .note-editor-document-host {
@@ -2557,6 +4789,14 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 	margin-bottom: 0;
 }
 
+/* The generous field below the last block is a place to click into the text and keep writing. A
+   reader has nothing to click it for, and under the block of nested documents it turned into a
+   hole between the text and the block: the mockup puts them a paragraph apart, and that distance
+   is the block's own margin. Editing keeps the field — there it is a control, not air. */
+.note-editor-document-content--with-children:not(.note-editor-document-content--edit-mode) .note-editor-document-host .ProseMirror.note-editor-prose {
+	padding-bottom: 0;
+}
+
 .note-editor-document-content--edit-mode .note-editor-children-block {
 	flex: 1 1 auto;
 	min-height: 300px;
@@ -2564,6 +4804,27 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 
 .note-editor-document-content--edit-mode.note-editor-document-content--with-children .note-editor-document-host .ProseMirror.note-editor-prose {
 	min-height: 200px;
+}
+
+/* iOS in the app: the keyboard covers the page, and the web view pans the whole page to show the box that
+   takes the focus. The text is as high as its lines there, and a press on the field below it types at the
+   end all the same. As specific as the floor of the text over nested documents above, to override it. */
+.note-editor-document-host .note-editor-root.note-editor-root--keyboard-over-page .ProseMirror.note-editor-prose {
+	flex: none;
+	min-height: 0;
+}
+
+/* Entering edit mode gives the text back its click-to-type field (8rem) and a floor of its own,
+   and both land at once - so the block below dropped in a single frame while the toolbar above it
+   was still easing its placeholder open. The two move together now: same duration, same easing.
+   Only the block of nested documents carries this - without it there is nothing under the text
+   whose jump would be visible, and a transition on the padding of every editor would animate a
+   property the browser lays out on. */
+.note-editor-document-content--with-children .note-editor-document-host .ProseMirror.note-editor-prose,
+.note-editor-document-content--with-children .note-editor-children-block {
+	transition:
+		padding-bottom var(--note-editor-mode-anim, 200ms) ease,
+		min-height var(--note-editor-mode-anim, 200ms) ease;
 }
 
 .collaboration-cursor__caret {
@@ -2578,35 +4839,383 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 
 .collaboration-cursor__label {
 	position: absolute;
-	top: -1.6em;
+	top: -1.9em;
 	left: 0;
+	z-index: 10;
+}
+
+/* The author's flag: the caret label of a co-author and the flag of a REST edit. */
+.note-author-flag {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	padding: 2px 8px;
-	border-radius: 6px;
-	font-size: 11px;
+	gap: 6px;
+	box-sizing: border-box;
+	padding: 3px 10px 3px 3px;
+	border-radius: 12px;
+	font-size: 13px;
 	font-style: normal;
 	font-weight: 600;
-	line-height: normal;
+	line-height: 16px;
+	text-indent: 0;
 	color: var(--ui-color-base-1);
 	white-space: nowrap;
 	user-select: none;
-	z-index: 10;
-	/* Glass effect */
-	background: color-mix(in srgb, var(--ui-color-bg-content-primary) 30%, transparent);
-	-webkit-backdrop-filter: blur(3px) saturate(150%);
-	backdrop-filter: blur(3px) saturate(150%);
-	border: 1px solid color-mix(in srgb, var(--caret-color) 20%, color-mix(in srgb, var(--ui-color-bg-content-primary) 30%, transparent));
-	box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08), inset 0 1px 0 color-mix(in srgb, var(--ui-color-bg-content-primary) 40%, transparent);
+	pointer-events: none;
+	/* Opaque: the flag stands over text and must not mix with it; the surface flips with the theme. */
+	background: var(--ui-color-bg-content-primary, #fff);
+	border: 1px solid var(--note-author-flag-color, #555555);
+	box-shadow: var(--ui-shadow-bottom-s, 0 2px 4px rgba(0, 0, 0, 0.08));
 }
 
-.collaboration-cursor__label-dot {
-	display: inline-block;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
+.note-author-flag__avatar {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+	overflow: hidden;
+	border-radius: 50%;
+	font-size: 9px;
+	font-weight: 600;
+	line-height: 1;
+}
+
+.note-author-flag__image {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.note-author-flag__name {
+	overflow: hidden;
+	max-width: 240px;
+	text-overflow: ellipsis;
+}
+
+.note-author-flag.--bitrixgpt {
+	background:
+		linear-gradient(var(--ui-color-bg-content-primary, #fff), var(--ui-color-bg-content-primary, #fff)) padding-box,
+		linear-gradient(
+			251deg,
+			var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-5, #f89ecb) 1.67%,
+			var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-4, #ed99e0) 21.82%,
+			var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-3, #cc9afd) 52.44%,
+			var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-2, #92aefe) 76.41%,
+			var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-1, #73c6f3) 97.21%
+		) border-box;
+	border-color: transparent;
+}
+
+/* The BitrixGPT icon of note.ui.ai-chat-avatar, scaled down to the avatar of the flag. */
+.note-author-flag .note-author-flag__avatar.aiassistant-marta__avatar-wrapper {
+	--aiassistant-marta__avatar-size: 16px;
+
+	overflow: visible;
+	border-radius: 0;
+}
+
+.note-author-flag .aiassistant-marta__avatar-wrapper .aiassistant-marta__avatar {
+	width: 16px;
+	height: 16px;
+}
+
+/*
+ * The typing effect of a REST edit. Every class keeps the place of what it hides: the edit is in the
+ * document from the start, so nothing jumps when the front reaches it. Only a ghost of removed text
+ * takes extra room, and it collapses away.
+ */
+.ProseMirror.note-editor-prose .note-rest-typing-hidden,
+.ProseMirror.note-editor-prose .note-rest-typing-pending {
+	visibility: hidden;
+}
+
+.ProseMirror.note-editor-prose .note-rest-typing-enter {
+	animation: note-rest-typing-appear 120ms ease-out both;
+}
+
+/*
+ * The line numbers of a code block being typed: the gutter is there with the frame, at its full width, and
+ * the numbers below the typed lines are covered by its own surface.
+ */
+.ProseMirror.note-editor-prose .note-rest-typing-code > .note-editor-code-block-gutter {
+	position: relative;
+}
+
+.ProseMirror.note-editor-prose .note-rest-typing-code > .note-editor-code-block-gutter::after {
+	content: '';
+	position: absolute;
+	top: calc(1rem + var(--note-rest-code-lines, 0) * var(--note-code-line-height));
+	right: 0;
+	bottom: 0;
+	left: 0;
+	background: inherit;
+}
+
+.ProseMirror.note-editor-prose .note-rest-typing-reveal {
+	animation: note-rest-typing-appear 220ms ease-out both;
+}
+
+/* How bright the marker is: a registered property, so that a change of it is a transition. */
+@property --note-rest-marker {
+	syntax: '<number>';
+	inherits: false;
+	initial-value: 0;
+}
+
+/*
+ * The marker over the typed text, line by line. The text just behind the front is fresh and brighter,
+ * it dries as the front goes on, and all of it fades at the end.
+ */
+.ProseMirror.note-editor-prose .note-rest-typing-highlight {
+	--note-rest-marker: 0.6;
+
+	border-radius: 3px;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+	background-color: color-mix(
+		in srgb,
+		var(--rest-author-color, #555555) calc(var(--note-rest-marker) * 32%),
+		transparent
+	);
+	transition: --note-rest-marker 600ms ease-out;
+}
+
+.ProseMirror.note-editor-prose .note-rest-typing-highlight--fresh {
+	--note-rest-marker: 1;
+
+	transition: none;
+}
+
+.ProseMirror.note-editor-prose .note-rest-typing-highlight.note-rest-typing-fade {
+	--note-rest-marker: 0;
+
+	transition-duration: 400ms;
+}
+
+.ProseMirror.note-editor-prose.note-rest-typing--bitrixgpt .note-rest-typing-highlight {
+	--note-rest-marker-glow: calc(var(--note-rest-marker) * 12%);
+	--note-rest-marker-tint: calc(var(--note-rest-marker) * 100%);
+
+	background-color: transparent;
+	background-image:
+		linear-gradient(
+			90deg,
+			color-mix(
+				in srgb,
+				var(--ui-color-design-tinted-bitrix-gpt-content-gradient-5, #f96269) var(--note-rest-marker-glow),
+				transparent
+			),
+			color-mix(
+				in srgb,
+				var(--ui-color-design-tinted-bitrix-gpt-content-gradient-3, #9d48ff) var(--note-rest-marker-glow),
+				transparent
+			),
+			color-mix(
+				in srgb,
+				var(--ui-color-design-tinted-bitrix-gpt-content-gradient-1, #0098ea) var(--note-rest-marker-glow),
+				transparent
+			)
+		),
+		linear-gradient(
+			90deg,
+			color-mix(
+				in srgb,
+				var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-1, #fef5f4) var(--note-rest-marker-tint),
+				transparent
+			),
+			color-mix(
+				in srgb,
+				var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-2, #fceff8) var(--note-rest-marker-tint),
+				transparent
+			),
+			color-mix(
+				in srgb,
+				var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-3, #f1f0ff) var(--note-rest-marker-tint),
+				transparent
+			),
+			color-mix(
+				in srgb,
+				var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-4, #f0f7ff) var(--note-rest-marker-tint),
+				transparent
+			)
+		);
+}
+
+/*
+ * A block with a frame of its own, or an indivisible one, is outlined along its radius instead. The line is
+ * drawn inside the block: a code block clips what sticks out, a table scrolls it.
+ */
+.ProseMirror.note-editor-prose .note-rest-typing-outline {
+	position: relative;
+}
+
+.ProseMirror.note-editor-prose .note-rest-typing-outline::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	box-sizing: border-box;
+	border: 1.5px solid var(--rest-author-color, #555555);
+	border-radius: inherit;
+	pointer-events: none;
+	transition: opacity 400ms ease-out;
+}
+
+.ProseMirror.note-editor-prose .note-rest-typing-outline.note-rest-typing-fade::after {
+	opacity: 0;
+}
+
+.ProseMirror.note-editor-prose.note-rest-typing--bitrixgpt .note-rest-typing-outline::after {
+	padding: 1.5px;
+	border: 0;
+	background: linear-gradient(
+		251deg,
+		var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-5, #f89ecb) 1.67%,
+		var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-4, #ed99e0) 21.82%,
+		var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-3, #cc9afd) 52.44%,
+		var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-2, #92aefe) 76.41%,
+		var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-1, #73c6f3) 97.21%
+	);
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+.ProseMirror.note-editor-prose .note-rest-typing-ghost {
+	display: inline;
+	color: var(--ui-color-base-3, #828b95);
+	text-decoration: line-through;
+	white-space: pre-wrap;
+	pointer-events: none;
+	user-select: none;
+	animation: note-rest-typing-ghost-inline 250ms ease-in forwards;
+}
+
+/* A removed block: in the flow without margins of its own, so that its height is all it takes to close. */
+.ProseMirror.note-editor-prose .note-rest-typing-ghost--block {
+	display: block;
+	overflow: hidden;
+	margin: 0;
+	line-height: 22px;
+	animation: none;
+}
+
+.ProseMirror.note-editor-prose .note-rest-typing-ghost__text {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+
+/* The front: a caret of the author's color with the author's flag over its line. */
+.note-rest-typing-flag {
+	position: relative;
+	display: inline;
+}
+
+/* The caret of a co-author in geometry; it does not blink while typing, and dims when the typing is over. */
+.note-rest-typing-caret {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: -1px;
+	width: 2px;
+	border-radius: 1px;
+	background: var(--rest-author-color, #555555);
+	pointer-events: none;
+	transition: opacity 600ms ease-out;
+}
+
+.note-rest-typing--bitrixgpt .note-rest-typing-caret {
+	background: linear-gradient(
+		180deg,
+		var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-1, #73c6f3),
+		var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-3, #cc9afd),
+		var(--ui-color-design-outline-bitrix-gpt-stroke-gradient-5, #f89ecb)
+	);
+}
+
+.note-rest-typing-flag--hold > .note-rest-typing-caret,
+.note-rest-typing-flag--fade > .note-rest-typing-caret {
+	opacity: 0;
+}
+
+/* Between blocks there is no line for a caret: the flag stands over the block the front has reached. */
+.note-rest-typing-flag--between > .note-rest-typing-caret,
+.note-rest-typing--static .note-rest-typing-caret {
+	display: none;
+}
+
+.note-rest-typing-flag > .note-author-flag {
+	position: absolute;
+	bottom: calc(100% + 2px);
+	left: -1px;
+	z-index: 10;
+	transition: opacity 400ms ease-out;
+}
+
+.note-rest-typing-flag--enter > .note-author-flag {
+	animation: note-rest-typing-flag-enter 140ms ease-out backwards;
+}
+
+.note-rest-typing-flag--fade > .note-author-flag {
+	opacity: 0;
+}
+
+@keyframes note-rest-typing-appear {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+@keyframes note-rest-typing-flag-enter {
+	from { opacity: 0; transform: translateY(4px); }
+	to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes note-rest-typing-ghost-inline {
+	from { opacity: 1; }
+	to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ProseMirror.note-editor-prose .note-rest-typing-enter,
+	.ProseMirror.note-editor-prose .note-rest-typing-reveal,
+	.ProseMirror.note-editor-prose .note-rest-typing-ghost,
+	.note-rest-typing-flag--enter > .note-author-flag {
+		animation: none;
+	}
+
+	.note-rest-typing-caret {
+		display: none;
+	}
+}
+
+@media print {
+	/* A sheet printed in the middle of the effect has the whole edit on it. */
+	.ProseMirror.note-editor-prose .note-rest-typing-hidden,
+	.ProseMirror.note-editor-prose .note-rest-typing-pending {
+		visibility: visible !important;
+	}
+
+	.ProseMirror.note-editor-prose .note-rest-typing-enter,
+	.ProseMirror.note-editor-prose .note-rest-typing-reveal {
+		animation: none !important;
+	}
+
+	.ProseMirror.note-editor-prose .note-rest-typing-highlight {
+		background: none !important;
+	}
+
+	.ProseMirror.note-editor-prose .note-rest-typing-outline::after,
+	.ProseMirror.note-editor-prose .note-rest-typing-code > .note-editor-code-block-gutter::after,
+	.note-rest-typing-flag,
+	.note-rest-typing-ghost {
+		display: none !important;
+	}
 }
 
 /* Suggestion mode (model A): search field is visible so the user can click into it
@@ -2680,10 +5289,10 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 
 /* The shift now follows whoever occupies the rail, not the timeline alone: the chat panel
    has an arbitrary, draggable width. `--note-rail-width` is published by the shell on `.note-page`;
-   its absence means a resident of the fixed 340px kind (timeline, hotkeys panel) — hence the
-   fallback, which is the same value `--note-history-width` carries. */
+   its absence means a resident of fixed width - hence the fallback, which is the same value
+   `--note-history-width` carries. The hotkeys panel is narrower, but the button hides while it is open. */
 .note-hotkeys-fab.is-shifted {
-	right: calc(var(--note-rail-width, 340px) + 24px);
+	right: calc(var(--note-rail-width, 380px) + 24px);
 }
 
 /* The 0.3s on `right` is for the panel sliding open and closed. During a resize gesture the rail width
@@ -2708,4 +5317,61 @@ html:not(.note-mobile) .ProseMirror.note-editor-prose[contenteditable="true"] .n
 }
 .note-editor-link--pending {
 	cursor: progress;
+}
+
+/* The alignment of a window in its menu "more" (file-attachment.js): one row of three buttons, the current one lit
+   as in the toolbar of an image. The row of the menu around it takes no highlight of its own. */
+.popup-window.note-action-menu .menu-popup-item .note-action-menu-row.note-editor-file-menu-align {
+	justify-content: normal;
+	gap: var(--ui-space-inline-2xs, 4px);
+	padding-block: 4px;
+}
+
+.menu-popup-item:has(> .note-editor-file-menu-align),
+.menu-popup-item:has(> * > .note-editor-file-menu-align) {
+	background: none !important;
+	cursor: default;
+}
+
+.note-editor-file-menu-align__btn {
+	display: inline-flex;
+	flex: 1 1 0;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+	height: 32px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	outline: none;
+}
+
+.note-editor-file-menu-align__btn-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 32px;
+	height: 28px;
+	border-radius: var(--ui-border-radius-3xs, 6px);
+}
+
+.note-editor-file-menu-align__btn:hover {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.note-editor-file-menu-align__btn--active {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.note-editor-file-menu-align__btn--active .note-editor-file-menu-align__btn-mark {
+	background-color: color-mix(in srgb, var(--ui-color-accent-main-primary) 12%, transparent);
+}
+
+.note-editor-file-menu-align__btn:focus-visible .note-editor-file-menu-align__btn-mark {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 1px;
 }

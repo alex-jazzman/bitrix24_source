@@ -1,3 +1,32 @@
+/*
+ * Third-party notice
+ *
+ * @jitsi/rnnoise-wasm 0.2.1, dist/rnnoise-sync.js
+ * https://github.com/jitsi/rnnoise-wasm
+ * Jitsi project contributors (8x8, Inc.). Copyright (c) 2013 ESTOS GmbH. Copyright (c) 2013 BlueJimp SARL.
+ * Licensed under the Apache License, Version 2.0:
+ * https://raw.githubusercontent.com/jitsi/rnnoise-wasm/master/LICENSE
+ *
+ * Contains RNNoise, https://github.com/xiph/rnnoise
+ * Copyright (c) 2007-2017, 2024 Jean-Marc Valin. Copyright (c) 2023 Amazon. Copyright (c) 2017, Mozilla. Copyright (c) 2005-2017, Xiph.Org Foundation. Copyright (c) 2003-2004, Mark Borgerding.
+ * Licensed under the BSD 3-Clause License:
+ * https://raw.githubusercontent.com/xiph/rnnoise/v0.2/COPYING
+ *
+ * Contains Emscripten runtime code, https://github.com/emscripten-core/emscripten
+ * Copyright (c) 2010-2014 Emscripten authors, see AUTHORS file. Copyright Joyent, Inc. and other Node contributors. All rights reserved.
+ * Emscripten is available under the MIT License or the University of Illinois/NCSA Open Source License:
+ * https://raw.githubusercontent.com/emscripten-core/emscripten/main/LICENSE
+ *
+ * Contains musl libc code, part of Emscripten, https://musl.libc.org/
+ * Copyright © 2005-2020 Rich Felker, et al.
+ * Licensed under the MIT License:
+ * https://raw.githubusercontent.com/emscripten-core/emscripten/3.1.14/system/lib/libc/musl/COPYRIGHT
+ *
+ * Not modified; this notice is the only addition.
+ *
+ * Full notices: /bitrix/js/call/THIRD_PARTY_NOTICES.txt
+ */
+
 var createRNNWasmModuleSync = (() => {
   var _scriptDir = import.meta.url;
   

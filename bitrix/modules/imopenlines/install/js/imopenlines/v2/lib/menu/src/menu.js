@@ -1,6 +1,7 @@
 import { Loc } from 'main.core';
 
 import { Layout, ChatType } from 'im.v2.const';
+import { FolderManager } from 'im.v2.lib.folder';
 import { LayoutManager } from 'im.v2.lib.layout';
 import { BaseMenu } from 'im.v2.lib.menu';
 import { Utils } from 'im.v2.lib.utils';
@@ -43,7 +44,7 @@ export class RecentContextMenu extends BaseMenu
 		const chat = this.store.getters['chats/get'](this.context.dialogId);
 		const isOpenLinesChat = chat && chat.type === ChatType.lines;
 
-		return isOpenLinesChat ? Layout.openlinesV2 : Layout.chat;
+		return isOpenLinesChat ? Layout.openlinesV2 : FolderManager.getRegularChatsLayout().name;
 	}
 
 	#getOpenItemInNewTab(): MenuItemOptions

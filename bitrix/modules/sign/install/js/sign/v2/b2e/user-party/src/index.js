@@ -1,16 +1,23 @@
-import { Dom, Loc, Tag, Text as TextFormat, Event } from 'main.core';
-import type { Loader } from 'main.loader';
-import { Helpdesk } from 'sign.v2.helper';
-import { Dialog, TagSelector, TagItem } from 'ui.entity-selector';
-import type { PreselectedSignerEntity, UserPartyOptions } from './type';
-import type { CardItem } from './types/card-item';
+import { Dom, Event, Loc, Tag, Text as TextFormat } from 'main.core';
+import { type Loader } from 'main.loader';
+import { FeatureStorage } from 'sign.feature-storage';
+import { EntityType, MemberRole, type MemberRoleType } from 'sign.type';
+import { Api, type CountMember, type PreviewResponse, type Selection } from 'sign.v2.api';
+import { HandOutRecipients } from 'sign.v2.b2e.hand-out-recipients';
 import { UserPartyCounters } from 'sign.v2.b2e.user-party-counters';
 import { UserPartyPopup } from 'sign.v2.b2e.user-party-popup';
-import { Api, CountMember } from 'sign.v2.api';
-import { FeatureStorage } from 'sign.feature-storage';
-import { MemberRole, type MemberRoleType, EntityType } from 'sign.type';
 import { UserPartyRefused } from 'sign.v2.b2e.user-party-refused';
+import { Helpdesk } from 'sign.v2.helper';
+import { Dialog, TagSelector, type TagItem } from 'ui.entity-selector';
 import 'ui.icon-set.main';
+
+import {
+	type PreselectedSignerEntity,
+	type UserPartyOptions,
+	type UserPartyHandOutContext,
+	type UserPartyRecipientSelection,
+} from './type';
+import { type CardItem } from './types/card-item';
 
 import './style.css';
 
@@ -19,7 +26,20 @@ export type UserPartyConfig = {
 	b2eSignersLimitCount: number,
 }
 
-export type { CardItem, PreselectedSignerEntity };
+export type {
+	CardItem,
+	PreselectedSignerEntity,
+	UserPartyHandOutContext,
+	UserPartyRecipientSelection,
+};
+
+type UserPartyDependencies = {
+	createApi?: () => Api,
+	createUserPartyCounters?: (options: Object) => UserPartyCounters,
+	createTagSelector?: (options: Object) => TagSelector,
+	createUserPartyRefused?: () => UserPartyRefused,
+	createHandOutRecipients?: () => HandOutRecipients,
+};
 
 const Mode = Object.freeze({
 	view: 'view',
@@ -42,12 +62,12 @@ export class UserParty
 	#api: Api;
 
 	#ui = {
-		container: HTMLDivElement = null,
-		itemContainer: HTMLDivElement = null,
-		header: HTMLSpanElement = null,
-		description: HTMLParagraphElement = null,
-		userPartyCounterContainer: HTMLDivElement = null,
-		showMoreSignersContainer: HTMLDivElement = null,
+		container: null,
+		itemContainer: null,
+		header: null,
+		description: null,
+		userPartyCounterContainer: null,
+		showMoreSignersContainer: null,
 	};
 
 	#items: Map<String, CardItem> = new Map();
@@ -68,12 +88,26 @@ export class UserParty
 	#role: MemberRoleType = MemberRole.signer;
 
 	#userPartyRefused: UserPartyRefused;
+	#handOutRecipients: ?HandOutRecipients = null;
+	#handOutContext: UserPartyHandOutContext = {};
+	#recipientPreview: ?PreviewResponse = null;
+	#recipientPending: boolean = false;
+	#recipientError: mixed = null;
+	#handOutEnabled: boolean = false;
+	#disposed: boolean = false;
+	#counterGeneration: number = 0;
+	#refusedChangeHandler: ?Function = null;
+	#handOutChangeHandler: ?Function = null;
+	#handOutPreviewHandler: ?Function = null;
+	#dependencies: UserPartyDependencies;
 
-	constructor(options: UserPartyOptions)
+	constructor(options: UserPartyOptions, dependencies: UserPartyDependencies = {})
 	{
-		this.#api = new Api();
+		this.#dependencies = dependencies;
+		this.#api = dependencies.createApi?.() ?? new Api();
 		this.#viewMode = options.mode;
 		this.#role = options.role ?? MemberRole.signer;
+		this.#handOutEnabled = options.handOutEnabled === true && this.#viewMode === Mode.edit;
 		this.#init(options);
 	}
 
@@ -86,15 +120,32 @@ export class UserParty
 			return;
 		}
 
-		const { b2eSignersLimitCount, region } = options;
-		this.#userPartyCounters = new UserPartyCounters({
+		const { b2eSignersLimitCount, preselectedSigners, region } = options;
+		const counterOptions = {
 			userCountersLimit: b2eSignersLimitCount,
-		});
+		};
+		this.#userPartyCounters = this.#dependencies.createUserPartyCounters?.(counterOptions)
+			?? new UserPartyCounters(counterOptions)
+		;
+		if (this.#handOutEnabled)
+		{
+			this.#updateLocalCounter(0);
+		}
 
-		this.#userPartyRefused = new UserPartyRefused();
-		this.#userPartyRefused.subscribe('onChange', (event) => {
+		this.#userPartyRefused = this.#dependencies.createUserPartyRefused?.() ?? new UserPartyRefused();
+		this.#refusedChangeHandler = () => {
 			this.#updateEditModeCounter();
-		});
+		};
+		this.#userPartyRefused.subscribe('onChange', this.#refusedChangeHandler);
+
+		if (this.#handOutEnabled)
+		{
+			this.#handOutRecipients = this.#dependencies.createHandOutRecipients?.() ?? new HandOutRecipients();
+			this.#handOutChangeHandler = () => this.#handleHandOutChange();
+			this.#handOutPreviewHandler = (event) => this.#handleHandOutPreview(event);
+			this.#handOutRecipients.subscribe('change', this.#handOutChangeHandler);
+			this.#handOutRecipients.subscribe('previewChanged', this.#handOutPreviewHandler);
+		}
 
 		this.#ui.container = this.getLayout(region);
 
@@ -122,11 +173,11 @@ export class UserParty
 			entities.push({ id: 'sign-document' });
 		}
 
-		const preselectedItems = (options.preselectedSigners ?? []).map(
+		const preselectedItems = (preselectedSigners ?? []).map(
 			(entity: PreselectedSignerEntity) => [entity.entityType, entity.entityId],
 		);
 
-		this.#tagSelector = new TagSelector({
+		const tagSelectorOptions = {
 			events: {
 				onTagRemove: (event) => {
 					const { tag } = event.getData();
@@ -149,7 +200,10 @@ export class UserParty
 				hideOnDeselect: false,
 				preselectedItems,
 			},
-		});
+		};
+		this.#tagSelector = this.#dependencies.createTagSelector?.(tagSelectorOptions)
+			?? new TagSelector(tagSelectorOptions)
+		;
 		this.#tagSelector.renderTo(this.#ui.itemContainer);
 
 		if (preselectedItems.length > 0)
@@ -200,7 +254,7 @@ export class UserParty
 
 		this.#ui.description = this.#renderDescription(region);
 
-		return Tag.render`
+		const layout = Tag.render`
 			<div>
 				<div class="sign-b2e-settings__header-wrapper">
 					<h1 class="sign-b2e-settings__header">${Loc.getMessage('SIGN_USER_PARTY_HEADER')}</h1>
@@ -214,6 +268,15 @@ export class UserParty
 				</div>
 			</div>
 		`;
+		if (this.#handOutRecipients)
+		{
+			Dom.append(
+				this.#handOutRecipients.getLayout(),
+				layout.querySelector('.sign-b2e-settings__item'),
+			);
+		}
+
+		return layout;
 	}
 
 	#renderTitle(): HTMLElement
@@ -254,6 +317,13 @@ export class UserParty
 	{
 		const { dialog } = this.#tagSelector;
 		dialog.preselectedItems = ids.map((userId) => ['user', userId]);
+		if (ids.length === 0)
+		{
+			this.#tagSelector.removeTags();
+
+			return;
+		}
+
 		const promise = new Promise((resolve) => {
 			dialog.subscribeOnce('onLoad', resolve);
 		});
@@ -324,6 +394,14 @@ export class UserParty
 			.reduce((count, item) => (item.entityType === 'user' ? count + 1 : count), 0)
 		;
 
+		if (this.#role === MemberRole.signer && this.#userCount === 0 && shownUsers === 0)
+		{
+			this.#ui.showMoreSignersContainer.querySelector('.--count-placeholder').textContent = 0;
+			Dom.hide(this.#ui.showMoreSignersContainer);
+
+			return;
+		}
+
 		if (this.#role === MemberRole.signer)
 		{
 			const signersCountResponse = await this.#api.getUniqUserCountForDocument(
@@ -380,13 +458,13 @@ export class UserParty
 
 	#showLoader(): void
 	{
-		this.#ui.itemContainer.style.display = 'none';
+		Dom.style(this.#ui.itemContainer, 'display', 'none');
 		this.#getLoader().show();
 	}
 
 	#hideLoader(): void
 	{
-		this.#ui.itemContainer.style.display = 'flex';
+		Dom.style(this.#ui.itemContainer, 'display', 'flex');
 		this.#getLoader().hide();
 	}
 
@@ -451,32 +529,177 @@ export class UserParty
 	{
 		if (this.#viewMode === Mode.edit)
 		{
-			this.#updateCounterWithDelay(this.#tagSelector.getTags().map((member) => {
-				return {
-					entityId: member.id,
-					entityType: member.entityId,
-				};
-			}));
+			const selectedMembers = this.#getSignerSelections();
+			if (!this.#handOutEnabled)
+			{
+				this.#updateCounterWithDelay(selectedMembers);
+
+				return;
+			}
+
+			this.#handOutRecipients?.setExcludedHint(0);
+			void this.#refreshHandOutContext();
+			if (this.#handOutRecipients?.getSelection().enabled)
+			{
+				this.#cancelLegacyCounter();
+
+				return;
+			}
+
+			this.#updateCounterWithDelay(selectedMembers);
 		}
+	}
+
+	#getSignerSelections(): Selection[]
+	{
+		return this.#tagSelector.getTags().map((member) => {
+			return {
+				entityId: member.id,
+				entityType: member.entityId,
+			};
+		});
 	}
 
 	#updateCounterWithDelay(selectedMembers: CountMember[]): void
 	{
 		clearTimeout(this.#counterDelayTimeout);
+		this.#counterGeneration += 1;
+		const generation = this.#counterGeneration;
+		if (selectedMembers.length === 0)
+		{
+			this.#updateLocalCounter(0);
+
+			return;
+		}
 
 		this.#counterDelayTimeout = setTimeout(async () => {
 			const response = await this.#api.getUniqUserCountForMembers(
 				selectedMembers,
 				this.isRejectExcludedEnabled(),
 			);
-			this.#userPartyCounters?.update(response.count);
+			if (this.#disposed || (this.#handOutEnabled && generation !== this.#counterGeneration))
+			{
+				return;
+			}
+
+			if (this.#handOutEnabled)
+			{
+				this.#handOutRecipients?.setExcludedHint(response.excludedCount);
+				this.#userPartyCounters?.updateComposition({
+					signerCount: response.count,
+					handOutCount: 0,
+					enabled: true,
+					pending: false,
+					error: null,
+				});
+			}
+			else
+			{
+				this.#userPartyCounters?.update(response.count);
+			}
 		}, 100);
+	}
+
+	#updateLocalCounter(signerCount: number): void
+	{
+		if (!this.#handOutEnabled)
+		{
+			this.#userPartyCounters?.update(signerCount);
+
+			return;
+		}
+
+		this.#userPartyCounters?.updateComposition({
+			signerCount,
+			handOutCount: 0,
+			enabled: true,
+			pending: false,
+			error: null,
+		});
+	}
+
+	#cancelLegacyCounter(): void
+	{
+		clearTimeout(this.#counterDelayTimeout);
+		this.#counterGeneration += 1;
+	}
+
+	async #refreshHandOutContext(): Promise<void>
+	{
+		if (this.#disposed || !this.#handOutRecipients)
+		{
+			return;
+		}
+
+		await this.#handOutRecipients.setContext(
+			this.#getSignerSelections(),
+			this.isRejectExcludedEnabled(),
+			this.#handOutContext,
+		);
+	}
+
+	#handleHandOutChange(): void
+	{
+		if (this.#disposed || !this.#handOutRecipients)
+		{
+			return;
+		}
+
+		if (!this.#handOutRecipients.getSelection().enabled)
+		{
+			this.#updateCounterWithDelay(this.#getSignerSelections());
+
+			return;
+		}
+
+		this.#cancelLegacyCounter();
+		this.#updateCompositionCounter();
+	}
+
+	#handleHandOutPreview(event): void
+	{
+		if (this.#disposed)
+		{
+			return;
+		}
+
+		const { preview, pending, error } = event.getData();
+		this.#recipientPreview = preview;
+		this.#recipientPending = pending;
+		this.#recipientError = error;
+		this.#updateCompositionCounter();
+	}
+
+	#updateCompositionCounter(): void
+	{
+		if (!this.#handOutRecipients?.getSelection().enabled)
+		{
+			return;
+		}
+
+		this.#userPartyCounters.updateComposition({
+			signerCount: this.#recipientPreview?.signerCount ?? 0,
+			handOutCount: this.#recipientPreview?.handOutCount ?? 0,
+			enabled: true,
+			pending: this.#recipientPending,
+			error: this.#recipientError,
+		});
 	}
 
 	validate(): boolean
 	{
 		this.closeCounterGuide();
-		const isValid = this.#items.size > 0 && this.#userPartyCounters.getCount() > 0;
+		const handOutSelection = this.#handOutRecipients?.getSelection() ?? null;
+		const isHandOutActive = handOutSelection?.enabled === true;
+		const isHandOutValid = !isHandOutActive || this.#handOutRecipients.validate();
+		const isValid = isHandOutActive
+			? isHandOutValid
+				&& this.#recipientPreview !== null
+				&& !this.#recipientPending
+				&& this.#recipientError === null
+				&& (this.#recipientPreview.signerCount > 0 || this.#recipientPreview.handOutCount > 0)
+			: this.#items.size > 0 && this.#userPartyCounters.getCount() > 0
+		;
 		const tagSelectorContainer = this.#tagSelector.getOuterContainer();
 		if (isValid)
 		{
@@ -498,6 +721,100 @@ export class UserParty
 	getEntities(): Array<CardItem>
 	{
 		return [...this.#items.values()];
+	}
+
+	async setHandOutContext(context: UserPartyHandOutContext): Promise<void>
+	{
+		if (!this.#handOutRecipients || this.#disposed)
+		{
+			return;
+		}
+
+		this.#handOutContext = { ...context };
+		await this.#refreshHandOutContext();
+	}
+
+	getRecipientSelection(): ?UserPartyRecipientSelection
+	{
+		if (!this.#handOutRecipients)
+		{
+			return null;
+		}
+
+		return {
+			...this.#handOutRecipients.getSelection(),
+			deliveryMethods: this.#handOutRecipients.getDeliveryMethods(),
+		};
+	}
+
+	getRecipientPreview(): ?PreviewResponse
+	{
+		return this.#recipientPreview;
+	}
+
+	async refreshRecipientPreview(): Promise<void>
+	{
+		if (!this.#handOutRecipients || this.#disposed)
+		{
+			return;
+		}
+
+		await this.#handOutRecipients.refreshPreview();
+	}
+
+	destroy(): void
+	{
+		if (this.#disposed)
+		{
+			return;
+		}
+
+		this.#disposed = true;
+		this.#cancelLegacyCounter();
+		if (this.#refusedChangeHandler)
+		{
+			this.#userPartyRefused?.unsubscribe('onChange', this.#refusedChangeHandler);
+		}
+
+		if (this.#handOutRecipients)
+		{
+			this.#handOutRecipients.unsubscribe('change', this.#handOutChangeHandler);
+			this.#handOutRecipients.unsubscribe('previewChanged', this.#handOutPreviewHandler);
+			this.#handOutRecipients.destroy();
+		}
+		this.#tagSelector?.getDialog()?.destroy();
+		this.closeCounterGuide();
+		Dom.remove(this.#ui.container);
+	}
+
+	/**
+	 * Drops a signer picked by name, so that a second pass of the step does not put him back.
+	 *
+	 * A signer that came from a department, a signers list or another document has no tag of his own:
+	 * the selection stores the source, the server expands it, and nothing here can subtract a single
+	 * user from it. Such a signer stays in the selection, and the answer tells the caller so.
+	 *
+	 * @return {boolean} whether the signer was picked by name and left the selection
+	 */
+	removeUser(userId: number): boolean
+	{
+		const id = Number(userId);
+		if (this.#viewMode !== Mode.edit || !Number.isInteger(id) || id <= 0)
+		{
+			return false;
+		}
+
+		const tag = { id, entityId: EntityType.USER };
+		if (!this.#items.has(this.#makeItemMapKeyByTag(tag)))
+		{
+			return false;
+		}
+
+		// The selector owns the tag: removing it there fires onTagRemove, and #removeItem() takes the
+		// card and the counter down the usual way.
+		this.#tagSelector.removeTag(tag);
+
+		return !this.#items.has(this.#makeItemMapKeyByTag(tag));
 	}
 
 	resetUserPartyPopup(): void
@@ -636,6 +953,29 @@ export class UserParty
 		const { id, entityId } = tag;
 
 		return `${entityId}_${id}`;
+	}
+
+	loadPreselectedSigners(preselectedSigners: PreselectedSignerEntity[]): void
+	{
+		if (preselectedSigners.length === 0)
+		{
+			return;
+		}
+
+		const dialog = this.#tagSelector.getDialog();
+		if (!dialog || dialog.isLoaded() || dialog.isLoading())
+		{
+			return;
+		}
+
+		if (dialog.getPreselectedItems().length === 0)
+		{
+			dialog.setPreselectedItems(preselectedSigners.map(
+				(entity: PreselectedSignerEntity) => [entity.entityType, entity.entityId],
+			));
+		}
+
+		dialog.load();
 	}
 
 	/**

@@ -25,12 +25,21 @@ class Config
 	cancelButton: ?Button = null;
 	deleteButton: ?Button = null;
 	moduleId: string;
+	contextParams: {} = {};
+	settingsRendererAvailableByType: {} = {};
+	settingsRendererAvailable: boolean = false;
+	settingsRequestId: number = 0;
+	settingsLoadReady: boolean = true;
+	settingsRenderPromise: Promise = Promise.resolve();
 
 	constructor(params: {
 		id: number,
 		container: Element,
 		errorsContainer: Element,
 		moduleId: string,
+		contextParams: {},
+		settingsRendererAvailableByType: {},
+		settingsRendererAvailable: boolean,
 	})
 	{
 		this.tabs = new Map();
@@ -63,6 +72,9 @@ class Config
 				this.errorsContainer = params.errorsContainer;
 			}
 			this.moduleId = params.moduleId;
+			this.contextParams = Type.isPlainObject(params.contextParams) ? params.contextParams : {};
+			this.settingsRendererAvailableByType = params.settingsRendererAvailableByType || {};
+			this.settingsRendererAvailable = params.settingsRendererAvailable === true;
 		}
 
 		this.bindEvents();
@@ -333,7 +345,18 @@ class Config
 			return;
 		}
 
-		this.startProgress();
+		const requestId = ++this.settingsRequestId;
+		this.settingsLoadReady = false;
+		this.saveButton.setDisabled(true);
+		this.hideErrors();
+
+		if (!this.hasSettingsRenderer(userTypeId))
+		{
+			this.renderSettings(requestId, '');
+			return;
+		}
+
+		this.getLoader().show(this.container);
 		Ajax.runComponentAction('bitrix:main.field.config.detail', 'getSettings', {
 			data: {
 				userTypeId,
@@ -343,18 +366,51 @@ class Config
 			analyticsLabel: 'mainUserFieldConfigGetSettings',
 			mode: 'class',
 		}).then((response) => {
-			this.stopProgress();
-			let html = '';
-			if (response.data.html && response.data.html.length > 0)
+			if (requestId !== this.settingsRequestId)
 			{
-				html = response.data.html;
+				return;
 			}
-			Runtime.html(settingsTable, html).then(() => {
-				this.adjustVisibility();
-			});
+			this.renderSettings(requestId, response.data.html || '');
 		}).catch((response) => {
-			this.stopProgress();
-			this.showErrors(response.errors);
+			if (requestId === this.settingsRequestId)
+			{
+				this.getLoader().hide();
+				this.showErrors(response.errors);
+			}
+		});
+	}
+
+	hasSettingsRenderer(userTypeId: string): boolean
+	{
+		if (this.id > 0)
+		{
+			return this.settingsRendererAvailable;
+		}
+
+		return this.settingsRendererAvailableByType[userTypeId] === true;
+	}
+
+	renderSettings(requestId: number, html: string)
+	{
+		this.settingsRenderPromise = this.settingsRenderPromise.catch(() => {}).then(() => {
+			if (requestId === this.settingsRequestId)
+			{
+				return Runtime.html(this.getSettingsTable(), html);
+			}
+		}).then(() => {
+			if (requestId === this.settingsRequestId)
+			{
+				this.settingsLoadReady = true;
+				this.saveButton.setDisabled(false);
+				this.getLoader().hide();
+				this.adjustVisibility();
+			}
+		}).catch((error) => {
+			if (requestId === this.settingsRequestId)
+			{
+				this.getLoader().hide();
+				this.showErrors([error.message || String(error)]);
+			}
 		});
 	}
 
@@ -503,7 +559,7 @@ class Config
 			fieldName = this.getInputValue('fieldPrefix') + fieldName;
 		}
 
-		return {
+		const field = {
 			id,
 			editFormLabel,
 			helpMessage,
@@ -515,14 +571,23 @@ class Config
 			showFilter: this.getInputValue('showFilter'),
 			isSearchable: this.getInputValue('isSearchable'),
 			userTypeId,
-			settings: this.getSettings(),
 			enum: list,
 		};
+		if (this.hasSettingsRenderer(userTypeId))
+		{
+			field.settings = this.getSettings();
+		}
+		if (id <= 0 && Object.keys(this.contextParams).length > 0)
+		{
+			field.contextParams = this.contextParams;
+		}
+
+		return field;
 	}
 
 	save()
 	{
-		if (this.isProgress)
+		if (this.isProgress || !this.settingsLoadReady)
 		{
 			return;
 		}

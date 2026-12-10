@@ -6,6 +6,7 @@ import { OPERATION } from 'bizproc.dataview';
 import {
 	ExpressionBuilderBody,
 	EXPRESSION_BUILDER_MODES,
+	FUNCTIONS_MODE,
 	resolveExpressionMode,
 } from 'bizprocdesigner.expression-builder';
 
@@ -72,6 +73,11 @@ export const ValueModifierDialog = {
 		};
 	},
 	computed: {
+		// The window names its own modes; the host asks for one by that name instead of retyping it.
+		insertFunctionsMode(): string
+		{
+			return FUNCTIONS_MODE.insert;
+		},
 		/** The column a formula may bind to: a stamp holds a constant instead of a source value. */
 		formulaColumn(): ?Object
 		{
@@ -304,6 +310,7 @@ export const ValueModifierDialog = {
 								:boundSource="boundColumnSource"
 								:boundSourceTypes="boundColumnTypes"
 								:allowedFunctions="allowedFormulaFunctions"
+								:functionsMode="insertFunctionsMode"
 								applyOnChange
 								@apply="onFormulaAssembled"
 							/>

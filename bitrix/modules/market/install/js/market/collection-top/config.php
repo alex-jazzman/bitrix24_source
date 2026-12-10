@@ -8,9 +8,9 @@ return [
 	'css' => 'dist/collection-top.bundle.css',
 	'js' => 'dist/collection-top.bundle.js',
 	'rel' => [
-		'market.rating-stars',
-		'market.market-links',
 		'main.core',
+		'market.market-links',
+		'market.rating-stars',
 		'ui.ears',
 	],
 	'skip_core' => false,

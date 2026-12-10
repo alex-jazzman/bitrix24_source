@@ -1,6 +1,12 @@
 <?php
 
 return [
+	'feature-flags' => [
+		'value' => [
+			'defaultNamespace' => '\\Bitrix\\Im\\Public\\Features',
+		],
+		'readonly' => true,
+	],
 	'controllers' => [
 		'value' => [
 			'namespaces' => [
@@ -34,6 +40,12 @@ return [
 			'Im.AccessService' => [
 				'className' => \Bitrix\Im\V2\Service\AccessService::class,
 			],
+			\Bitrix\Im\V2\Public\Provider\Copilot\AnswerProvider::class => [
+				'className' => \Bitrix\Im\V2\Public\Provider\Copilot\AnswerProvider::class,
+				'constructorParams' => static function (): array {
+					return [\Bitrix\Im\V2\Integration\AI\AIHelper::getExistingCopilotBotId()];
+				},
+			],
 			'Im.GuestInviteSmsTransport' => [
 				'className' => \Bitrix\Im\V2\SharingLink\Transport\DefaultGuestInviteSmsTransport::class,
 			],
@@ -60,6 +72,11 @@ return [
 					'id' => 'im.chatOnlyDataFilter',
 					'entityId' => 'im-chat-only',
 					'className' => \Bitrix\Im\V2\Integration\UI\EntitySelector\ChannelAndChatDataFilter::class,
+				],
+				[
+					'id' => 'im.recentChatTypeDataFilter',
+					'entityId' => 'im-recent-v2',
+					'className' => \Bitrix\Im\V2\Integration\UI\EntitySelector\RecentChatTypeDataFilter::class,
 				],
 			],
 			'entities' => [
@@ -112,6 +129,15 @@ return [
 	],
 	'messenger' => [
 		'value' => [
+			'brokers' => [
+				'scheduled_messages_db' => [
+					'type' => \Bitrix\Main\Messenger\Internals\Broker\DbBroker::TYPE_CODE,
+					'params' => [
+						'table' => \Bitrix\Im\Model\ScheduledMessageQueueTable::class,
+						'module' => 'im',
+					],
+				],
+			],
 			'queues' => [
 				/** @see \Bitrix\Im\V2\Async\QueueId */
 				'im_department_tree_sync' => [
@@ -120,6 +146,33 @@ return [
 						'max_retries' => 5,
 						'delay' => 5,
 						'multiplier' => 3,
+					],
+				],
+				'im_scheduled_message_send' => [
+					'broker' => 'scheduled_messages_db',
+					'handler' => \Bitrix\Im\V2\Message\Scheduled\Async\ScheduledMessageSendReceiver::class,
+					'limit' => 50,
+					'total_processing_limit' => 100,
+					/*
+					Expected failures use a custom retry delay to spread load and are bounded by the sending window.
+					This strategy limits retries for unexpected exceptions.
+					*/
+					'retry_strategy' => [
+						'max_retries' => 7,
+						'delay' => 60,
+						'multiplier' => 2,
+					],
+				],
+				'im_scheduled_message_cleanup' => [
+					'broker' => 'scheduled_messages_db',
+					'handler' => \Bitrix\Im\V2\Message\Scheduled\Async\ScheduledMessageCleanupReceiver::class,
+					'limit' => 50,
+					'total_processing_limit' => 100,
+					'retry_strategy' => [
+						'max_retries' => 10,
+						'delay' => 60,
+						'multiplier' => 2,
+						'max_delay' => 600,
 					],
 				],
 			],

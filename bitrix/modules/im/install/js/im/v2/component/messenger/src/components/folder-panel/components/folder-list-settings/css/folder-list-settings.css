@@ -11,6 +11,10 @@
 	z-index: 2;
 }
 
+.bx-im-messenger__layout_content.--with-player-bar .bx-im-folder-list__panel {
+	height: calc(100% - var(--im-messenger__player-bar_height));
+}
+
 /*
  * The panel comes in from the left edge the strip and the list stand against, and leaves the same
  * way: it covers exactly those two columns, so arriving from the right would drive the whole panel
@@ -97,9 +101,68 @@
 	flex-direction: column;
 }
 
+/* The drop preview of the CLONE mode is a copy of the dragged row, and among rows of the same shape it
+   reads as a second folder rather than as a place. The extension offers no option to leave it out, so
+   the hook on its internal class is a compromise taken knowingly: a rename there puts the copy back. */
+.bx-im-folder-list__items .ui-draggable--drop-preview {
+	display: none;
+}
+
+.bx-im-folder-list__items.--drop-target,
+.bx-im-folder-list__items.--drop-zone {
+	border-radius: var(--ui-border-radius-sm);
+	outline: var(--ui-border-width-thin) dashed var(--ui-color-divider-accent);
+	outline-offset: 4px;
+}
+
+.bx-im-folder-list__items.--drop-target {
+	min-height: var(--ui-size-6xl);
+	margin-top: var(--ui-space-stack-md);
+	background-color: var(--ui-color-bg-content-secondary);
+}
+
+.bx-im-folder-list__drop-area {
+	position: relative;
+}
+
+.bx-im-folder-list__drop-hint {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 var(--ui-space-inline-md);
+	color: var(--ui-color-base-3);
+	pointer-events: none;
+}
+
+.bx-im-folder-list-section {
+	display: flex;
+	flex-direction: column;
+}
+
+.bx-im-folder-list-section__title {
+	margin-top: var(--ui-space-stack-md);
+	color: var(--ui-color-base-2);
+}
+
+.bx-im-folder-list-section__note {
+	margin: var(--ui-space-stack-2xs) 0;
+	color: var(--ui-color-base-3);
+}
+
 .bx-im-folder-list__footer {
 	display: flex;
 	flex: 0 0 71px;
 	gap: 12px;
 	padding: 16px 24px;
+}
+
+.bx-im-folder-list-unsaved__container {
+	max-width: 352px;
+	padding: 12px 0;
+}
+
+.bx-im-folder-list-unsaved__text {
+	font: var(--im-font-size-xl)/21px var(--im-font-family-system);
 }

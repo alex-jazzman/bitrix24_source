@@ -13,7 +13,7 @@ class AppLocal extends EventEmitter {
 
 	open(tile: Tile.Base, options = {})
 	{
-		this.openLink(tile.link, options, {data:{type: tile.getType()}});
+		this.openLink(tile.link, { ...options, title: tile.name }, {data:{type: tile.getType()}});
 	}
 
 	openLink(link, options = {}, eventOptions = {})

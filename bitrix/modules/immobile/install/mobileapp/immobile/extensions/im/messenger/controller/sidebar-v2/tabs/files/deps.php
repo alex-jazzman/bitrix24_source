@@ -2,7 +2,7 @@
 
 return [
 	'extensions' => [
-		'assets/icons',
+		'assets/icons/disk',
 		'layout/ui/menu',
 		'native/filesystem',
 		'notify-manager',

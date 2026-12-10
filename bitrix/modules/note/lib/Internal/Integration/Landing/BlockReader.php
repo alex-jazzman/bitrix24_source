@@ -76,6 +76,42 @@ class BlockReader
 	}
 
 	/**
+	 * One block of a page as {@see listForPages} reads it - active, not deleted, the draft copy - or null
+	 * when there is no such block. A file of Disk is copied only out of a block a reader of the base sees.
+	 *
+	 * @return array{ID:int, LID:int, CONTENT:string}|null
+	 */
+	public function getDraftBlock(int $blockId): ?array
+	{
+		if ($blockId <= 0 || !Loader::includeModule('landing'))
+		{
+			return null;
+		}
+
+		$row = BlockTable::getList([
+			'select' => ['ID', 'LID', 'CONTENT'],
+			'filter' => [
+				'=ID' => $blockId,
+				'=ACTIVE' => 'Y',
+				'=DELETED' => 'N',
+				'=PUBLIC' => 'N',
+			],
+			'limit' => 1,
+		])->fetch();
+
+		if ($row === false)
+		{
+			return null;
+		}
+
+		return [
+			'ID' => (int)$row['ID'],
+			'LID' => (int)$row['LID'],
+			'CONTENT' => (string)($row['CONTENT'] ?? ''),
+		];
+	}
+
+	/**
 	 * The pages the given blocks belong to (b_landing_block.LID), whatever state those blocks are in.
 	 *
 	 * Unfiltered on purpose, unlike {@see listForPages}: this answers where a block lives and not

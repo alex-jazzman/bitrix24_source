@@ -11,6 +11,7 @@ jn.define('layout/ui/fields/select', (require, exports, module) => {
 	const { EmptyScreen } = require('layout/ui/empty-screen');
 	const { ContextMenu } = require('layout/ui/context-menu');
 	const { UIMenu } = require('layout/ui/menu');
+	const { Typography } = require('tokens');
 
 	const Type = {
 		Picker: 'picker',
@@ -627,7 +628,7 @@ jn.define('layout/ui/fields/select', (require, exports, module) => {
 				},
 				value: {
 					color: this.isEmpty() ? AppTheme.colors.base4 : AppTheme.colors.base1,
-					fontSize: 16,
+					...Typography.text3.getValue(),
 					flexShrink: 2,
 				},
 			};

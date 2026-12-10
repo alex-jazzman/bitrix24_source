@@ -173,7 +173,7 @@
 }
 
 .landing-widget-view-sidebar .landing-widget-kb-title {
-	column-gap: var(--ui-space-inline-2xs2);
+	column-gap: var(--ui-space-inline-lg);
 	font-size: 17px;
 	font-weight: var(--ui-font-weight-medium);
 	padding-bottom: 18px;

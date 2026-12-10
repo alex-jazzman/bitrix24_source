@@ -1,5 +1,5 @@
-import type { AnimationItem } from 'ui.block-diagram';
-import { ANIMATED_TYPES } from 'ui.block-diagram';
+import type { AnimationItem } from 'bizprocdesigner.block-diagram';
+import { ANIMATED_TYPES } from 'bizprocdesigner.block-diagram';
 
 import type { Block, Connection } from '../../../shared/types';
 

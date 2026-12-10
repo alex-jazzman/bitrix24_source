@@ -1,5 +1,10 @@
 <?php
 
+$MESS['IM_NS_PRODUCT_SOURCE_IM_NAME'] = 'Веб-мессенджер';
+$MESS['IM_NS_PRODUCT_SOURCE_IM_DESCRIPTION'] = 'Сообщения из важных чатов';
+$MESS['IM_NS_PRODUCT_SOURCE_TELEPHONY_NAME'] = 'Телефония';
+$MESS['IM_NS_PRODUCT_SOURCE_TELEPHONY_DESCRIPTION'] = 'Пропущенные и входящие звонки';
+
 $MESS["IM_NS_IM_MSGVER_1"] = "Чат и звонки";
 $MESS["IM_NS_DEFAULT_MSGVER_1"] = "Прочие уведомления";
 $MESS["IM_NS_MESSAGE_NEW_MSGVER_2"] = "Сообщения в личных чатах";

@@ -4,14 +4,14 @@ type AnswerId = string; // but number value
 export type VoteInit = {
 	anonymity: number;
 	options: number;
-	questions: Record<QuestionId, VoteInitQuestion>;
+	questions: { [questionId: QuestionId]: VoteInitQuestion };
 };
 
 export type VoteInitQuestion = {
 	id: number;
 	question: string;
 	fieldType: number;
-	answers: Record<AnswerId, VoteInitAnswer>;
+	answers: { [answerId: AnswerId]: VoteInitAnswer };
 };
 
 export type VoteInitAnswer = {

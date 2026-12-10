@@ -9,6 +9,14 @@ const MODIFIERS = {
 	Shift: { mac: '⇧', other: 'Shift' },
 };
 
+// An arrow reads as an arrow in every language, and "ArrowUp" spelled out reads as nothing.
+const KEYS = {
+	ArrowUp: '↑',
+	ArrowDown: '↓',
+	ArrowLeft: '←',
+	ArrowRight: '→',
+};
+
 /**
  * Render a TipTap mod-notation combo for the current OS.
  * macOS packs symbols with no separator (⌘⇧L); other platforms join with "+" (Ctrl+Shift+L).
@@ -27,6 +35,11 @@ export function formatShortcut(combo: string): string
 		if (modifier)
 		{
 			return isMac ? modifier.mac : modifier.other;
+		}
+
+		if (KEYS[token])
+		{
+			return KEYS[token];
 		}
 
 		// Single-letter keys are shown uppercase; symbols and digits are left untouched.

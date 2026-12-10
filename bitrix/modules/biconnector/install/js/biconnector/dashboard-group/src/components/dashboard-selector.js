@@ -1,8 +1,63 @@
 import type { BitrixVueComponentProps } from 'ui.vue3';
+import { Event } from 'main.core';
 import { DashboardType, type Dashboard } from '../type';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { Dialog, Item } from 'ui.entity-selector';
 import { Store } from '../store';
+
+const DIALOG_HEIGHT = 370;
+const ADD_BUTTON_ID = 'biconnector-dashboard-group-add-dashboard';
+// The gap the popup keeps under its button and above the bottom edge of the screen.
+const SCREEN_MARGIN = 16;
+const MIN_DIALOG_HEIGHT = 120;
+
+/**
+ * The selector opens under its button and is never moved above it, so on a low or zoomed screen
+ * its height is the room left below the button.
+ */
+export function fitDialogHeight(targetNode: HTMLElement, maxHeight: number): number
+{
+	const room = window.innerHeight - targetNode.getBoundingClientRect().bottom - SCREEN_MARGIN * 2;
+
+	return Math.max(Math.min(maxHeight, Math.floor(room)), Math.min(maxHeight, MIN_DIALOG_HEIGHT));
+}
+
+/**
+ * A selector moves the focus into its search when it has opened and when its items have loaded, even while it is
+ * being closed, and one closed before its focus trap is on does not give the focus back: the focus would die with
+ * the hidden field, so while the selector closes it goes back to the element the selector was opened from.
+ */
+export function keepFocusOffClosingSelector(
+	getDialog: () => ?Dialog,
+	getOpener: () => ?HTMLElement,
+): { onShow: Function, onClose: Function }
+{
+	let closing = false;
+	let watchedContainer: ?HTMLElement = null;
+	const returnFocus = (): void => {
+		const container: ?HTMLElement = getDialog()?.getPopup().getPopupContainer();
+		if (closing && container?.contains(document.activeElement))
+		{
+			getOpener()?.focus({ preventScroll: true });
+		}
+	};
+
+	return {
+		onShow: (): void => {
+			closing = false;
+		},
+		onClose: (): void => {
+			closing = true;
+			const container: ?HTMLElement = getDialog()?.getPopup().getPopupContainer();
+			if (container && container !== watchedContainer)
+			{
+				watchedContainer = container;
+				Event.bind(container, 'focusin', returnFocus);
+			}
+			setTimeout(returnFocus);
+		},
+	};
+}
 
 export const DashboardSelector: BitrixVueComponentProps = {
 	props: {
@@ -17,6 +72,7 @@ export const DashboardSelector: BitrixVueComponentProps = {
 		return {
 			initialDashboardIds: [],
 			bypassDeselectHandler: false,
+			addButtonId: ADD_BUTTON_ID,
 		};
 	},
 	mounted()
@@ -27,6 +83,7 @@ export const DashboardSelector: BitrixVueComponentProps = {
 		onAddDashboardClick()
 		{
 			this.initialDashboardIds = this.dashboards.map((dashboard: Dashboard) => dashboard.id);
+			void this.dialog.setHeight(fitDialogHeight(this.$refs.addDashboardButton, DIALOG_HEIGHT));
 			this.dialog.show();
 		},
 		initDialog()
@@ -36,12 +93,18 @@ export const DashboardSelector: BitrixVueComponentProps = {
 			{
 				preselectedItems.push(['biconnector-superset-dashboard', dashboard.id]);
 			}
+			const focusGuard = keepFocusOffClosingSelector(() => this.dialog, () => this.$refs.addDashboardButton);
 			this.dialog = new Dialog({
 				id: 'group-dashboard-selector',
 				targetNode: this.$refs.addDashboardButton,
 				width: 400,
-				height: 370,
+				height: DIALOG_HEIGHT,
 				dropdownMode: true,
+				popupOptions: {
+					ariaLabelledBy: ADD_BUTTON_ID,
+					className: 'biconnector-dashboard-group-selector-dialog',
+					events: focusGuard,
+				},
 				enableSearch: true,
 				preload: true,
 				preselectedItems,
@@ -59,22 +122,7 @@ export const DashboardSelector: BitrixVueComponentProps = {
 				tagSelectorOptions: {
 					events: {
 						onBeforeTagRemove: (event: BaseEvent) => {
-							if (this.bypassDeselectHandler)
-							{
-								return;
-							}
-
-							const tag = event.data.tag;
-							const dashboardId = tag.getId();
-							if (
-								this.$store.getters.isSaveEnabled
-								&& this.$store.getters.shouldShowDeleteWarning(dashboardId)
-							)
-							{
-								event.preventDefault();
-								this.dialog.setAutoHide(false);
-								this.$emit('onBeforeRemoveConfirmation', { dashboardId });
-							}
+							this.askBeforeRemoval(event, event.data.tag.getId(), 'tag');
 						},
 					},
 				},
@@ -92,22 +140,7 @@ export const DashboardSelector: BitrixVueComponentProps = {
 						this.$emit('onDashboardsChange');
 					},
 					'Item:onBeforeDeselect': (event: BaseEvent) => {
-						if (this.bypassDeselectHandler)
-						{
-							return;
-						}
-
-						const item: Item = event.data.item;
-						const dashboardId = item.getId();
-						if (
-							this.$store.getters.isSaveEnabled
-							&& this.$store.getters.shouldShowDeleteWarning(dashboardId)
-						)
-						{
-							event.preventDefault();
-							this.dialog.setAutoHide(false);
-							this.$emit('onBeforeRemoveConfirmation', { dashboardId });
-						}
+						this.askBeforeRemoval(event, event.data.item.getId(), 'item');
 					},
 					'Item:onDeselect': (event: BaseEvent) => {
 						const item: Item = event.data.item;
@@ -129,6 +162,23 @@ export const DashboardSelector: BitrixVueComponentProps = {
 					},
 				},
 			});
+		},
+		askBeforeRemoval(event: BaseEvent, dashboardId: number, source: string): void
+		{
+			if (this.bypassDeselectHandler)
+			{
+				return;
+			}
+
+			if (
+				this.$store.getters.isSaveEnabled
+				&& this.$store.getters.shouldShowDeleteWarning(dashboardId)
+			)
+			{
+				event.preventDefault();
+				this.dialog.setAutoHide(false);
+				this.$emit('onBeforeRemoveConfirmation', { dashboardId, source });
+			}
 		},
 		deselect(dashboardId: number)
 		{
@@ -159,13 +209,17 @@ export const DashboardSelector: BitrixVueComponentProps = {
 		},
 	},
 	template: `
-		<div class="ui-btn --air ui-btn-md ui-btn-icon-add ui-icon-set__scope --with-left-icon --style-tinted ui-btn-no-caps"
+		<button
+			type="button"
+			class="ui-btn --air ui-btn-md ui-btn-icon-add ui-icon-set__scope --with-left-icon --style-tinted ui-btn-no-caps"
+			:id="addButtonId"
+			:aria-label="$Bitrix.Loc.getMessage('BI_GROUP_ADD_DASHBOARD')"
 			@click="onAddDashboardClick"
 			ref="addDashboardButton"
 		>
 			<span class="ui-btn-text">
 				{{ $Bitrix.Loc.getMessage('BI_GROUP_ADD_DASHBOARD') }}
 			</span>
-		</div>
+		</button>
 	`,
 };

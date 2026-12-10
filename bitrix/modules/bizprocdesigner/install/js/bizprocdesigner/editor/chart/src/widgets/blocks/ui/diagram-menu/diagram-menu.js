@@ -1,39 +1,81 @@
 import { Runtime } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { Outline } from 'ui.icon-set.api.core';
+import { ref } from 'ui.vue3';
 import { AirButtonStyle } from 'ui.vue3.components.button';
 import { type MenuOptions } from 'ui.vue3.components.menu';
 import { mapActions, mapState } from 'ui.vue3.pinia';
+import { useKeyboardShortcuts } from 'bizprocdesigner.block-diagram';
 
 import { FeatureCode } from 'bizprocdesigner.feature';
 
 import { diagramStore as useDiagramStore } from '../../../../entities/blocks';
 import { useVersionHistoryStore } from '../../../../entities/blocks/stores/version-history';
 import { VersionHistoryDialog } from '../../../../features/blocks/ui/version-history-dialog/version-history-dialog';
+import { HotkeysDialog } from '../../../../features/hotkeys';
 import { PROCESS_DATA_EVENTS } from '../../../../features/process-data';
 import { useFeature, isTemplateEditLockAvailable } from '../../../../shared/composables';
 import { FRAGMENT_LIBRARY_EVENTS } from '../../../../shared/constants';
 import { useToastStore } from '../../../../shared/stores';
 import { MenuButton } from '../../../../shared/ui';
 import { showVersionRestoreDialog } from '../version-view-bar/version-view-bar';
+import { EDITOR_ACTION_ID } from '../../../../entities/hotkeys';
+
+// The windows of this menu give the focus back to its button when the item they were opened from has
+// closed along with the menu, or when a shortcut opened them with the focus nowhere.
+const MENU_BUTTON_SELECTOR = '[data-testid="bizprocdesigner-editor-menu-button"]';
+
+// The button of the menu and the shortcut both go through this: neither owns a second way to open
+// the storages.
+function openStorageList(): void
+{
+	Runtime.loadExtension('bizproc.router').then(({ Router }) => {
+		Router.openStorageList();
+	}).catch((e) => console.error(e));
+}
 
 // @vue/component
 export const DiagramMenu = {
 	name: 'DiagramMenu',
 	components: {
+		HotkeysDialog,
 		MenuButton,
 		VersionHistoryDialog,
 	},
 	setup(): {...}
 	{
+		// A ref rather than data(): the version-history shortcut below opens it from outside `this`,
+		// and a ref returned here reads and writes through `this.isVersionHistoryShown` all the same.
+		const isVersionHistoryShown = ref(false);
+
+		useKeyboardShortcuts([
+			{
+				actionId: EDITOR_ACTION_ID.OPEN_VERSION_HISTORY,
+				handler: () => {
+					if (!useFeature().isFeatureAvailable(FeatureCode.versionHistory))
+					{
+						return;
+					}
+
+					isVersionHistoryShown.value = true;
+				},
+			},
+			{
+				actionId: EDITOR_ACTION_ID.OPEN_STORAGE_LIST,
+				handler: openStorageList,
+			},
+		]);
+
 		return {
 			AirButtonStyle,
+			MENU_BUTTON_SELECTOR,
+			isVersionHistoryShown,
 		};
 	},
 	data(): Object
 	{
 		return {
-			isVersionHistoryShown: false,
+			isHotkeysShown: false,
 		};
 	},
 	computed: {
@@ -73,12 +115,7 @@ export const DiagramMenu = {
 		{
 			return this.$bitrix.Loc.getMessage(locString);
 		},
-		openStorageList(): void
-		{
-			Runtime.loadExtension('bizproc.router').then(({ Router }) => {
-				Router.openStorageList();
-			}).catch((e) => console.error(e));
-		},
+		openStorageList,
 		openProcessData(): void
 		{
 			EventEmitter.emit(PROCESS_DATA_EVENTS.OPEN, {});
@@ -96,6 +133,14 @@ export const DiagramMenu = {
 		closeVersionHistory(): void
 		{
 			this.isVersionHistoryShown = false;
+		},
+		openHotkeys(): void
+		{
+			this.isHotkeysShown = true;
+		},
+		closeHotkeys(): void
+		{
+			this.isHotkeysShown = false;
 		},
 		viewVersion(versionId: number): void
 		{
@@ -154,6 +199,14 @@ export const DiagramMenu = {
 						dataset: { testid: 'bizprocdesigner-editor-menu-version-history' },
 						onClick: () => this.openVersionHistory(),
 					}] : []),
+					// No readonly guard here on purpose: the combinations are a personal setting and
+					// change nothing in the template, so a session that may not write still gets them.
+					{
+						title: this.loc('BIZPROCDESIGNER_EDITOR_HOTKEYS_TITLE'),
+						icon: Outline.KEYBOARD,
+						dataset: { testid: 'bizprocdesigner-editor-menu-hotkeys' },
+						onClick: () => this.openHotkeys(),
+					},
 					...(this.isReleaseTemplateAvailable ? [{
 						title: this.loc('BIZPROCDESIGNER_EDITOR_TOP_PANEL_MENU_ACTION_RELEASE_TEMPLATE'),
 						icon: Outline.UNLOCK_M,
@@ -172,7 +225,7 @@ export const DiagramMenu = {
 						design: 'disabled',
 						disabled: true,
 						dataset: { testid: 'bizprocdesigner-editor-menu-market' },
-						badgeText: 'Скоро',
+						badgeText: this.loc('BIZPROCDESIGNER_EDITOR_TOP_PANEL_MENU_ACTION_MARKET_BADGE'),
 						// uiButtonOptions: {
 						// 	disabled: true,
 						// },
@@ -195,9 +248,15 @@ export const DiagramMenu = {
 		/>
 		<VersionHistoryDialog
 			v-if="isVersionHistoryShown"
+			:openerFallbackSelector="MENU_BUTTON_SELECTOR"
 			@close="closeVersionHistory"
 			@view="viewVersion"
 			@restore="restoreVersion"
+		/>
+		<HotkeysDialog
+			v-if="isHotkeysShown"
+			:openerFallbackSelector="MENU_BUTTON_SELECTOR"
+			@close="closeHotkeys"
 		/>
 	`,
 };

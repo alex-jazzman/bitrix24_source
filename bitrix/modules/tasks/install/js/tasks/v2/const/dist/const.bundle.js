@@ -40,15 +40,41 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		TimeEntryCreate: 'time_entry_create',
 		DescriptionEdit: 'description_edit',
 		DescriptionExpand: 'description_expand',
+		LinkTaskCreate: 'link_task_create',
+		LinkTaskClick: 'link_task_click',
+		LinkRemove: 'link_remove',
 		CloseSuggestBanner: 'close_suggest_banner',
-		ClickSuggestBanner: 'click_suggest_banner'
+		ClickSuggestBanner: 'click_suggest_banner',
+		SaveAsTemplate: 'save_as_template',
+		AddToFavourite: 'add_to_favourite',
+		OpenSection: 'open_section',
+		WindowTaskForm: 'window_task_form',
+		SoundState: 'sound_state',
+		CopyLink: 'copy_link',
+		CopyClickCreate: 'copy_click_create',
+		OpenMarket: 'open_market',
+		StopViewing: 'stop_viewing',
+		CheckListAdd: 'checklist_add',
+		AttachFileAnalytics: 'attach_file_analytics',
+		FlowLink: 'flow_link',
+		TagAdd: 'tag_add',
+		ReminderAdd: 'reminder_add',
+		CrmLink: 'crm_link',
+		ParentLinked: 'parent_linked',
+		SubTaskLinked: 'subtask_linked',
+		RelatedLink: 'related_link',
+		GanttAdd: 'gantt_add',
+		TimelinePlanning: 'timeline_planning',
+		TimeTrackingEnable: 'time_tracking_enable',
+		RecurringSet: 'recurring_set'
 	});
 	const Type = Object.freeze({
 		TaskMini: 'task_mini',
 		Task: 'task',
 		Auto: 'auto',
 		Manual: 'manual',
-		Notification: 'notification'
+		Notification: 'notification',
+		ChatTask: 'chat_task'
 	});
 	const Section = Object.freeze({
 		Tasks: 'tasks',
@@ -61,12 +87,14 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	const SubSection = Object.freeze({
 		FullTaskForm: 'full_task_form',
 		TaskCard: 'task_card',
+		ChatTaskCard: 'chat_task_card',
 		Chat: 'chat',
 		TemplatesCard: 'templates_card',
 		MyFiles: 'my_files',
 		Bitrix24Files: 'bitrix24_files',
 		List: 'list',
-		Deadline: 'deadline'
+		Deadline: 'deadline',
+		Automation: 'automation'
 	});
 	const Element = Object.freeze({
 		FullFormButton: 'full_form_button',
@@ -95,9 +123,25 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		ViewerButton: 'viewer_button',
 		AddResult: 'add_result',
 		ChatContextMenu: 'chat_context_menu',
+		CheckListItemPanel: 'checklist_item_panel',
+		CheckListItemChip: 'checklist_item_chip',
+		TaskLink: 'task_link',
 		Deadline: 'deadline',
 		Executor: 'executor',
-		Refresh: 'refresh'
+		Refresh: 'refresh',
+		CheckListAddButton: 'checklist_add_button',
+		AttachButton: 'attach_button',
+		FlowLinkButton: 'flow_link_button',
+		TagAddButton: 'tag_add_button',
+		ReminderAddButton: 'reminder_add_button',
+		CrmLinkButton: 'crm_link_button',
+		ParentLinkButton: 'parent_link_button',
+		SubTaskLinkButton: 'subtask_link_button',
+		RelatedLinkButton: 'related_link_button',
+		GanttAddedButton: 'gantt_added_button',
+		TimelinePlanningButton: 'timeline_planning_button',
+		TimeTrackingEnableButton: 'time_tracking_enable_button',
+		RecurringSetButton: 'recurring_set_button'
 	});
 	const Status = Object.freeze({
 		Success: 'success',
@@ -118,7 +162,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		FileExtension: extension => `ext_${extension}`,
 		IsDemo: isDemo => `isDemo_${isDemo ? 'Y' : 'N'}`,
 		FilterEnabled: enabled => `filter_${enabled ? 'on' : 'off'}`,
-		TaskId: taskId => `taskId_${taskId}`
+		TaskId: taskId => `taskId_${taskId}`,
+		ProjectId: projectId => `projectId_${projectId}`,
+		ItemId: itemId => `itemId_${itemId}`
 	});
 	const Analytics = Object.freeze({
 		Tool,
@@ -151,6 +197,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		OpenResult: 'openResult',
 		ShowCheckList: 'showCheckList',
 		ShowCheckListItems: 'showCheckListItems',
+		HighlightCheckListItem: 'highlightCheckListItem',
 		OpenGroup: 'openGroup',
 		OpenTimeTracking: 'openTimeTracking'
 	});
@@ -187,6 +234,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		AllUser: 'all-users'
 	});
 
+	const EntityType = Object.freeze({
+		Task: 'task',
+		Template: 'template'
+	});
+
 	const EventName = Object.freeze({
 		CloseCard: 'tasks:card:close',
 		CloseFullCard: 'tasks:full-card:close',
@@ -203,13 +255,12 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		TaskBeforeUpdate: 'tasks:card:taskBeforeUpdate',
 		TaskAfterUpdate: 'tasks:card:taskAfterUpdate',
 		TaskPullUpdated: 'tasks:card:taskPullUpdated',
-		TaskStageSyncFailed: 'tasks:card:taskStageSyncFailed',
-		TaskStageSyncRestored: 'tasks:card:taskStageSyncRestored',
 		TaskDeleted: 'tasks:card:taskDeleted',
 		TemplateAdded: 'tasks:templateAdded',
 		TemplateBeforeUpdate: 'tasks:templateBeforeUpdate',
 		TemplateDeleted: 'tasks:templateDeleted',
 		ReplicateTemplateAdded: 'tasks:replicateTemplateAdded',
+		ReplicationTaskUpdated: 'tasks:replication:taskUpdated',
 		TagDeleted: 'tasks:card:tagDeleted',
 		UserMenuExternalItems: 'tasks:card:userMenuExternalItems',
 		OpenSliderCard: 'tasks:card:openSliderCard',
@@ -221,6 +272,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		AddCheckListFromText: 'tasks:card:check-list:addFromText',
 		// Fires when the action finished; not emitted when the picker is cancelled without a choice.
 		CheckListAddFromTextResolved: 'tasks:card:check-list:addFromTextResolved',
+		// Fires after a check list created from text is stored, so the sheet stops counting it as new.
+		CheckListAddFromTextSaved: 'tasks:card:check-list:addFromTextSaved',
 		CloseCheckList: 'tasks:card:check-list:close',
 		OpenDeadlinePicker: 'tasks:deadline:openPicker',
 		OpenResultFromChat: 'task:card:open-result-from-chat',
@@ -237,6 +290,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		HighlightCheckListItem: 'tasks:card:check-list-item:highlight',
 		ShowCheckList: 'tasks:card:check-list:show',
 		ShowCheckListItems: 'tasks:card:check-list-items:show',
+		RevealCheckListItems: 'tasks:card:check-list-items:reveal',
 		OpenHistory: 'tasks:full-card:openHistory',
 		OpenTemplateHistory: 'tasks:template:openHistory',
 		UpdateReplicateParams: 'tasks:template:update-replicate-params',
@@ -246,6 +300,14 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		ToggleReplicate: 'tasks:template:toggle-replicate',
 		OpenTimeTrackingPopup: 'task:card:open-time-tracking-popup',
 		CloseAllBottomSheets: 'tasks:card:close-all-bottom-sheets'
+	});
+
+	/**
+	 * Names of the pull commands the card listens to. The value belongs to the push contract of the server, the client
+	 * only spells it out in one place.
+	 */
+	const PullCommand = Object.freeze({
+		CheckListLinkUpdated: 'checklist_link_update'
 	});
 
 	/**
@@ -311,6 +373,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		AhaTaskChatPopup: 'aha_task_chat',
 		AhaTaskImportantMessagesPopup: 'aha_task_important_messages',
 		AhaTasksAiPromo: 'aha_tasks_ai_promo',
+		AhaRecurringRemindersWeb: 'aha_recurring_reminders_web',
+		AhaRegularTaskTypes: 'aha_regular_task_types',
+		AhaCheckListItemTaskPopup: 'aha_checklist_item_task',
 		AhaFilesView: 'aha_files_view',
 		// UserOptions
 		FilesViewMode: 'files_view_mode'
@@ -328,6 +393,16 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		taskViewDrawer: 'TASK_VIEW_DRAWER'
 	});
 
+	// Mirrors the backend enum Bitrix\Tasks\V2\Internal\Service\Ranking\RelationKind:
+	// the discriminator the relation selectors send so the server knows which kind of
+	// link is being created and which task the ranking journal must credit.
+	const RelationKind = Object.freeze({
+		Parent: 'parent',
+		Related: 'related',
+		Subtask: 'subtask',
+		Gantt: 'gantt'
+	});
+
 	const RemindTo = Object.freeze({
 		Myself: 'myself',
 		Creator: 'creator',
@@ -343,6 +418,15 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		Email: 'email'
 	});
 
+	const RegularityType = Object.freeze({
+		Schedule: 0,
+		Deadline: 1,
+		AfterCompletion: 2
+	});
+	const OffsetDayType = Object.freeze({
+		Calendar: 'calendar',
+		Workday: 'workday'
+	});
 	const ReplicationPeriod = Object.freeze({
 		Daily: 'daily',
 		Weekly: 'weekly',
@@ -392,12 +476,20 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		Sunday: 7
 	});
 
+	// Section of the replication sheet an opener can point at (scrolled to and highlighted).
+	// Cadence is the rhythm card, whose title depends on the regularity type.
+	const ReplicationSheetSection = Object.freeze({
+		Cadence: 'cadence',
+		Common: 'common'
+	});
+
 	const TaskStatus = Object.freeze({
 		Pending: 'pending',
 		InProgress: 'in_progress',
 		Completed: 'completed',
 		SupposedlyCompleted: 'supposedly_completed',
-		Deferred: 'deferred'
+		Deferred: 'deferred',
+		Declined: 'declined'
 	});
 
 	const TaskField = Object.freeze({
@@ -449,8 +541,13 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		CheckListComplete: 'CheckList.complete',
 		CheckListExpand: 'CheckList.expand',
 		CheckListGet: 'CheckList.get',
+		CheckListLinkCreateTask: 'CheckList.Link.createTask',
+		CheckListLinkGetTaskDraft: 'CheckList.Link.getTaskDraft',
+		CheckListLinkList: 'CheckList.Link.list',
+		CheckListLinkUnlink: 'CheckList.Link.unlink',
 		CheckListRenew: 'CheckList.renew',
 		CheckListSave: 'CheckList.save',
+		CheckListSetHideCompleted: 'CheckList.setHideCompleted',
 		FileAttach: 'File.attach',
 		FileDetach: 'File.detach',
 		FileList: 'File.list',
@@ -468,6 +565,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		ScrumUpdateTask: 'Scrum.updateTask',
 		ScrumGetTaskInfo: 'Scrum.getTaskInfo',
 		ScrumGetEpicCreationRight: 'Scrum.getEpicCreationRight',
+		ScrumMoveTaskToBacklog: 'Scrum.moveTaskToBacklog',
+		ScrumMoveTaskToActiveSprint: 'Scrum.moveTaskToActiveSprint',
 		TaskAdd: 'Task.add',
 		TaskGet: 'Task.get',
 		TaskCopy: 'Copy.Task.copy',
@@ -479,7 +578,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		TaskAccessAddObserver: 'Task.Access.addObserver',
 		TaskAttentionMute: 'Task.Attention.mute',
 		TaskAttentionUnmute: 'Task.Attention.unmute',
+		TaskInteractionOpen: 'Task.Interaction.open',
 		TaskCheckListFileList: 'Task.CheckList.File.list',
+		TaskCrmItemAdd: 'Task.CRM.Item.add',
+		TaskCrmItemDelete: 'Task.CRM.Item.delete',
 		TaskCrmItemSet: 'Task.CRM.Item.set',
 		TaskCrmItemList: 'Task.CRM.Item.list',
 		TaskDeadlineGetDeadlineChangeCount: 'Task.Deadline.getDeadlineChangeCount',
@@ -540,11 +642,20 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		TemplateAdd: 'Template.add',
 		TemplateAddFromExistingTask: 'Task.Template.add',
 		TemplateAddFromTaskEntity: 'Task.Template.addFromData',
+		TemplateCheckListSetHideCompleted: 'Template.CheckList.setHideCompleted',
 		TemplateCopy: 'Copy.Template.copy',
 		TemplateDelete: 'Template.delete',
 		TemplateGet: 'Template.get',
 		TemplateHistoryGetCount: 'Template.History.getCount',
 		TemplateHistoryGetGrid: 'Template.History.getGrid',
+		ReplicationGridGetGrid: 'Replication.Grid.getGrid',
+		ReplicationGridGetGridData: 'Replication.Grid.getGridData',
+		ReplicationGridGetGridRows: 'Replication.Grid.getGridRows',
+		ReplicationScheduleGet: 'Replication.Schedule.get',
+		ReplicationScheduleGetLoad: 'Replication.Schedule.getLoad',
+		ReplicationAgendaTail: 'Replication.Agenda.tail',
+		ReplicationBatchSetReplicateState: 'Replication.Batch.setReplicateState',
+		ReplicationBatchRun: 'Replication.Batch.run',
 		TemplateReplicationSetState: 'Template.Replication.setState',
 		TemplateRelationChildAdd: 'Template.Relation.Child.add',
 		TemplateRelationChildDelete: 'Template.Relation.Child.delete',
@@ -596,15 +707,20 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	exports.DurationUnit = DurationUnit;
 	exports.Endpoint = Endpoint;
 	exports.EntitySelectorEntity = EntitySelectorEntity;
+	exports.EntityType = EntityType;
 	exports.EventName = EventName;
 	exports.GroupType = GroupType;
 	exports.Limit = Limit;
 	exports.Mark = Mark;
 	exports.Model = Model;
 	exports.Module = Module;
+	exports.OffsetDayType = OffsetDayType;
 	exports.Option = Option;
 	exports.PermissionType = PermissionType;
 	exports.PlacementType = PlacementType;
+	exports.PullCommand = PullCommand;
+	exports.RegularityType = RegularityType;
+	exports.RelationKind = RelationKind;
 	exports.RemindBy = RemindBy;
 	exports.RemindTo = RemindTo;
 	exports.RemindVia = RemindVia;
@@ -612,6 +728,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	exports.ReplicationMonthlyType = ReplicationMonthlyType;
 	exports.ReplicationPeriod = ReplicationPeriod;
 	exports.ReplicationRepeatTill = ReplicationRepeatTill;
+	exports.ReplicationSheetSection = ReplicationSheetSection;
 	exports.ReplicationWeekDayIndex = ReplicationWeekDayIndex;
 	exports.ReplicationWeekDayNum = ReplicationWeekDayNum;
 	exports.ReplicationYearlyType = ReplicationYearlyType;

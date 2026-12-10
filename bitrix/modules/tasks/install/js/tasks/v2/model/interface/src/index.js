@@ -1,2 +1,2 @@
 export { Interface } from './interface';
-export type { DeadlineUserOption, InterfaceModelParams, StateFlags, UserFieldScheme, TaskListOptions, FilesViewMode } from './types';
+export type { DeadlineUserOption, HideCompleted, InterfaceModelParams, InterfaceModelState, StateFlags, UserFieldScheme, TaskListOptions, FilesViewMode } from './types';

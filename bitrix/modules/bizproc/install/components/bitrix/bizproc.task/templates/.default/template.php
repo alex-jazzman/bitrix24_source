@@ -49,6 +49,8 @@ if (empty($arResult['DOCUMENT_ICON']))
 				data: {
 					workflowId: '<?= CUtil::JSEscape($arResult["TASK"]["WORKFLOW_ID"]) ?>',
 					userId: BX.message('USER_ID'),
+					// the page shows the forum alone, never the live chat
+					chatIncluded: 'N',
 				},
 			});
 		}, 200);
@@ -89,11 +91,19 @@ if (empty($arResult['DOCUMENT_ICON']))
 			switch ($arResult["TASK"]['USER_STATUS'])
 			{
 				case CBPTaskUserStatus::Yes:
-					echo '<span class="bp-status-ready"><span>'.GetMessage('BPATL_USER_STATUS_YES').'</span></span>';
+					$statusText = ($arResult['TASK']['AUTO_DECISION'] ?? null) === 'yes'
+						? GetMessage('BPATL_USER_STATUS_AUTO_YES')
+						: GetMessage('BPATL_USER_STATUS_YES')
+					;
+					echo '<span class="bp-status-ready"><span>'.$statusText.'</span></span>';
 					break;
 				case CBPTaskUserStatus::No:
 				case CBPTaskUserStatus::Cancel:
-					echo '<span class="bp-status-cancel"><span>'.GetMessage('BPATL_USER_STATUS_NO').'</span></span>';
+					$statusText = ($arResult['TASK']['AUTO_DECISION'] ?? null) === 'no'
+						? GetMessage('BPATL_USER_STATUS_AUTO_NO')
+						: GetMessage('BPATL_USER_STATUS_NO')
+					;
+					echo '<span class="bp-status-cancel"><span>'.$statusText.'</span></span>';
 					break;
 				default:
 					echo '<span class="bp-status-ready"><span>'.GetMessage('BPATL_USER_STATUS_OK').'</span></span>';
@@ -105,12 +115,6 @@ if (empty($arResult['DOCUMENT_ICON']))
 				if ($arParams['POPUP']):
 				$isFirstControl = true;
 				foreach ($arResult['TaskControls']['BUTTONS'] as $control):
-					$isDecline =
-						$control['TARGET_USER_STATUS'] == CBPTaskUserStatus::No
-						|| $control['TARGET_USER_STATUS'] == CBPTaskUserStatus::Cancel
-					;
-					$class = $isDecline ? 'danger' : 'success';
-					$icon = $isDecline ? 'cancel' : 'done';
 					$props = CUtil::PhpToJSObject(array(
 						'TASK_ID' => $arResult["TASK"]['ID'],
 						$control['NAME'] => $control['VALUE']
@@ -118,10 +122,10 @@ if (empty($arResult['DOCUMENT_ICON']))
 					?>
 					<a href="#"
 						onclick="return BX.Bizproc.doInlineTask(<?= $props ?>, function(){ if (!!BX.Bizproc.taskPopupInstance) BX.Bizproc.taskPopupInstance.close(); if (BX.Bizproc.taskPopupCallback) return BX.Bizproc.taskPopupCallback(); window.location.reload()}, this)"
-						class="ui-btn ui-btn-<?= $class ?> ui-btn-icon-<?= $icon ?>"
+						class="<?= \Bitrix\Bizproc\UI\Helpers\TaskButtonAppearance::classes($control) ?>"
 						data-testid="task-detail-action-btn"
 						<?if ($isFirstControl):?> data-autofocus<?endif?>
-					><?= $control['TEXT'] ?></a>
+					><?= \Bitrix\Bizproc\UI\Helpers\TaskTextDecoder::toHtml($control['TEXT']) ?></a>
 				<?
 					$isFirstControl = false;
 				endforeach;
@@ -135,12 +139,6 @@ if (empty($arResult['DOCUMENT_ICON']))
 						<input type="hidden" name="back_url" value="<?= htmlspecialcharsbx($arResult['backUrl']) ?>" />
 						<?
 						foreach ($arResult['TaskControls']['BUTTONS'] as $control):
-							$isDecline =
-								$control['TARGET_USER_STATUS'] == CBPTaskUserStatus::No
-								|| $control['TARGET_USER_STATUS'] == CBPTaskUserStatus::Cancel
-							;
-							$class = $isDecline ? 'danger' : 'success';
-							$icon = $isDecline ? 'cancel' : 'done';
 							$props = CUtil::PhpToJSObject(array(
 								'TASK_ID' => $arResult["TASK"]['ID'],
 								$control['NAME'] => $control['VALUE']
@@ -148,8 +146,8 @@ if (empty($arResult['DOCUMENT_ICON']))
 							?>
 							<button type="submit" name="<?= htmlspecialcharsbx($control['NAME']) ?>"
 									value="<?= htmlspecialcharsbx($control['VALUE']) ?>"
-									class="ui-btn ui-btn-<?= $class ?> ui-btn-icon-<?= $icon ?>"
-							><?= $control['TEXT'] ?>
+									class="<?= \Bitrix\Bizproc\UI\Helpers\TaskButtonAppearance::classes($control) ?>"
+							><?= \Bitrix\Bizproc\UI\Helpers\TaskTextDecoder::toHtml($control['TEXT']) ?>
 							</button>
 						<?php
 						endforeach;
@@ -222,11 +220,6 @@ if (empty($arResult['DOCUMENT_ICON']))
 						<?
 						$isFirstControl = true;
 						foreach ($arResult['TaskControls']['BUTTONS'] as $control):
-							$isDecline =
-								$control['TARGET_USER_STATUS'] == CBPTaskUserStatus::No
-								|| $control['TARGET_USER_STATUS'] == CBPTaskUserStatus::Cancel
-							;
-							$class = $isDecline ? 'danger' : 'success';
 							$props = CUtil::PhpToJSObject(array(
 								'TASK_ID' => $arResult["TASK"]['ID'],
 								$control['NAME'] => $control['VALUE']
@@ -234,10 +227,10 @@ if (empty($arResult['DOCUMENT_ICON']))
 							?>
 							<button type="submit" name="<?= htmlspecialcharsbx($control['NAME']) ?>"
 									value="<?= htmlspecialcharsbx($control['VALUE']) ?>"
-									class="ui-btn ui-btn-<?= $class ?>"
+									class="<?= \Bitrix\Bizproc\UI\Helpers\TaskButtonAppearance::classes($control, false) ?>"
 									data-testid="task-detail-action-btn"
 									<?if ($isFirstControl):?> data-autofocus<?endif?>
-							><?= $control['TEXT'] ?>
+							><?= \Bitrix\Bizproc\UI\Helpers\TaskTextDecoder::toHtml($control['TEXT']) ?>
 							</button>
 						<?php
 							$isFirstControl = false;

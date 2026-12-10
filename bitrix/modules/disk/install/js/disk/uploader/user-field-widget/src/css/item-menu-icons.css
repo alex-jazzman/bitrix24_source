@@ -13,7 +13,7 @@
 	margin: 0 18px 0 12px;
 	width: 24px;
 	height: 24px;
-	--ui-icon-set__icon-color: #a8adb4;
+	--ui-icon-set__icon-color: var(--ui-color-raw-text-aab, #a8adb4);
 }
 
 /* Submenu chevron (rename) aligned to the same 18px inset */
@@ -23,9 +23,9 @@
 
 /* Destructive remove: red text + red icon */
 .disk-uf-file-menu-item--remove .menu-popup-item-text {
-	color: #ff5752;
+	color: var(--ui-color-raw-text-f55, #ff5752);
 }
 
 .disk-uf-file-menu-item--remove .menu-popup-item-icon {
-	--ui-icon-set__icon-color: #ff5752;
+	--ui-icon-set__icon-color: var(--ui-color-raw-text-f55, #ff5752);
 }

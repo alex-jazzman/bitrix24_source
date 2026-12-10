@@ -2,14 +2,14 @@ import { defineComponent, type Component, type PropType } from 'ui.vue3';
 
 import {
 	FormFieldType,
-	RestMethod,
 	type FormBlockType,
 	type FormFieldBlockType,
 	type RequestButtonBlockType,
 } from 'im.v2.const';
-import { runAction, type RunActionError } from 'im.v2.lib.rest';
+import { type RunActionError } from 'im.v2.lib.rest';
 import { type ImModelMessage } from 'im.v2.model';
 
+import { runBlockAction, logBlockActionErrors } from '../../footer/helpers/run-action';
 import { BaseBlock } from '../base/base';
 import { ButtonBlock } from '../button/button';
 import { FormFieldCheckbox } from './components/field-checkbox';
@@ -143,19 +143,17 @@ export const FormBlock = defineComponent({
 				}
 			}
 
-			const payload = {
-				messageId: this.message.id,
-				blockId: this.block.id,
-				buttonId: button.id,
-				values,
-			};
-
 			try
 			{
 				// A successful `{ status: 'accepted' }` ack (API-01) carries no block update (SC-006 / AC-032),
 				// so release the lock right here instead of waiting only for `watch.block`. The form never
 				// enters a success state on its own (AC-029 / AC-031); no store mutation, no values reset.
-				await runAction(RestMethod.imV2ChatMessageBlockFormSubmit, { data: payload });
+				await runBlockAction({
+					messageId: this.message.id,
+					blockId: String(this.block.id),
+					buttonId: String(button.id),
+					values,
+				});
 				this.isSubmitting = false;
 			}
 			catch (errors)
@@ -170,10 +168,7 @@ export const FormBlock = defineComponent({
 		logSubmitErrors(errors: RunActionError[]): void
 		{
 			// Technical details go to the console only, never to the user (AC-043) — cf. SendingService#logSendErrors.
-			const list = Array.isArray(errors) ? errors : [errors];
-			list.forEach((error) => {
-				console.error(`FormBlock: submit error: code: ${error?.code} message: ${error?.message}`);
-			});
+			logBlockActionErrors('FormBlock: submit error', errors);
 		},
 		loc(phraseCode: string): string
 		{

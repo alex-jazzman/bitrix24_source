@@ -84,6 +84,9 @@ export class ParticipantsButton
 				type: 'button',
 				className: 'bx-messenger-videocall-top-participants-inner active',
 			},
+			attrs: {
+				'data-testid': 'call-top-add',
+			},
 			children: [
 				Dom.create('div', {
 					props: { className: 'bx-messenger-videocall-top-participants-text' },

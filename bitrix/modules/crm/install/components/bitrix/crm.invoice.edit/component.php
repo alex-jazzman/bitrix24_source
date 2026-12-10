@@ -26,8 +26,11 @@ if (!CModule::IncludeModule('sale'))
 }
 
 $CCrmInvoice = new CCrmInvoice();
+$deleteRequest = \Bitrix\Crm\Component\InvoiceEdit\DeleteRequest::createFromCurrentRequest((int)($arParams['ELEMENT_ID'] ?? 0));
+$isDeleteRequest = $deleteRequest->isDelete();
 if (
-	!\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->entityType()->canUpdateItems(CCrmOwnerType::Invoice)
+	!$isDeleteRequest
+	&& !\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->entityType()->canUpdateItems(CCrmOwnerType::Invoice)
 	&& !\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->entityType()->canAddItems(CCrmOwnerType::Invoice)
 )
 {
@@ -176,7 +179,7 @@ elseif ($bEdit || $bCopy)
 {
 	$arFilter = array(
 		'ID' => $arParams['ELEMENT_ID'],
-		'PERMISSION' => 'WRITE'
+		'PERMISSION' => $deleteRequest->getLoadPermission()
 	);
 	$obFields = CCrmInvoice::GetList(array(), $arFilter);
 	$arFields = $obFields->GetNext();
@@ -496,8 +499,9 @@ if (!$bEdit && !$bCopy)
 }
 
 if (
-	($bEdit && !\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->item()->canUpdate(CCrmOwnerType::Invoice, $arParams['ELEMENT_ID']))
-	|| (!$bEdit && !\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->entityType()->canAddItems(CCrmOwnerType::Invoice))
+	($isDeleteRequest && !$bEdit)
+	|| (!$isDeleteRequest && $bEdit && !\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->item()->canUpdate(CCrmOwnerType::Invoice, $arParams['ELEMENT_ID']))
+	|| (!$isDeleteRequest && !$bEdit && !\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->entityType()->canAddItems(CCrmOwnerType::Invoice))
 )
 {
 	ShowError(GetMessage('CRM_PERMISSION_DENIED'));

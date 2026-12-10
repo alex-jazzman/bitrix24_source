@@ -7,8 +7,6 @@ class CallMobile extends \CModule
 {
 	public $MODULE_ID = 'callmobile';
 
-	private $workspaceClass = \Bitrix\CallMobile\Workspace::class;
-
 	public function __construct()
 	{
 		$arModuleVersion = [];
@@ -26,34 +24,44 @@ class CallMobile extends \CModule
 
 	public function installDB()
 	{
+		global $APPLICATION;
+
 		\Bitrix\Main\ModuleManager::registerModule($this->MODULE_ID);
 
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
+		$migrationResult = $this->installMigrations();
+		if (!$migrationResult->isSuccess())
+		{
+			// migrations run after the registration, so roll it back to avoid a half-installed module
+			\Bitrix\Main\ModuleManager::unRegisterModule($this->MODULE_ID);
+			$APPLICATION->throwException($this->formatMigrationErrors($migrationResult));
 
-		$eventManager->registerEventHandler(
-			'mobileapp',
-			'onJNComponentWorkspaceGet',
-			$this->MODULE_ID,
-			$this->workspaceClass,
-			'getPath'
-		);
+			return false;
+		}
 
 		return true;
 	}
 
 	public function uninstallDB()
 	{
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
+		global $APPLICATION;
 
-		$eventManager->unRegisterEventHandler(
-			'mobileapp',
-			'onJNComponentWorkspaceGet',
-			$this->MODULE_ID,
-			$this->workspaceClass,
-			'getPath'
-		);
+		$migrationResult = $this->uninstallMigrations(false);
+		if (!$migrationResult->isSuccess())
+		{
+			$APPLICATION->throwException($this->formatMigrationErrors($migrationResult));
+
+			return false;
+		}
 
 		\Bitrix\Main\ModuleManager::unRegisterModule($this->MODULE_ID);
+
+		return true;
+	}
+
+	// admin messages render migration errors as raw HTML, so the texts are escaped here
+	private function formatMigrationErrors(\Bitrix\Main\Result $result): string
+	{
+		return implode('<br>', array_map('htmlspecialcharsbx', $result->getErrorMessages()));
 	}
 
 	public function installFiles()
@@ -95,9 +103,11 @@ class CallMobile extends \CModule
 			return;
 		}
 
-		$this->installDB();
-		$this->installFiles();
-		$this->installDependencies();
+		if ($this->installDB())
+		{
+			$this->installFiles();
+			$this->installDependencies();
+		}
 
 		$APPLICATION->IncludeAdminFile(
 			Loc::getMessage('CALLMOBILE_INSTALL_TITLE'),
@@ -124,9 +134,10 @@ class CallMobile extends \CModule
 		}
 		elseif($step === 2)
 		{
-			$this->uninstallDB();
-			$this->uninstallFiles();
-			$this->uninstallEvents();
+			if ($this->uninstallDB())
+			{
+				$this->uninstallFiles();
+			}
 
 			$APPLICATION->IncludeAdminFile(
 				Loc::getMessage('CALLMOBILE_UNINSTALL_TITLE'),

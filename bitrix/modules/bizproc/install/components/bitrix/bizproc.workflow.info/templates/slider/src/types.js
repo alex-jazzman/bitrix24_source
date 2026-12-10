@@ -5,6 +5,9 @@ export type TaskField = {
 	Type: string,
 	// the type of `Bitrix\Bizproc\BaseType` the control is drawn by; empty for a type the server cannot resolve
 	BaseType?: ?string,
+	Options?: Object,
+	Settings?: Object,
+	SourceUnavailable?: boolean,
 	Required: boolean,
 	Multiple: boolean,
 	Description?: string,

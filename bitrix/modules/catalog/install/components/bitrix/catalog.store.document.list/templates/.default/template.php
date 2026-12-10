@@ -19,6 +19,7 @@ Extension::load([
 	'main.core',
 	'catalog.document-grid',
 	'catalog.store-enable-wizard',
+	'catalog.store-a11y',
 ]);
 
 global $APPLICATION;
@@ -182,23 +183,26 @@ if ($arResult['OPEN_INVENTORY_MANAGEMENT_SLIDER'])
 		BX.Runtime.loadExtension('ui.dialogs.messagebox').then((exports) => {
 			const { MessageBox } = exports;
 
-			MessageBox.confirm(
-				BX.Tag.render`
+			const title = <?= CUtil::PhpToJSObject(Loc::getMessage('BATCH_METHOD_POPUP_TITLE')) ?>;
+			MessageBox.show({
+				message: BX.Tag.render`
 					<div>
 						<p>${<?= CUtil::PhpToJSObject(Loc::getMessage('BATCH_METHOD_POPUP_TEXT_1_MSGVER_1')) ?>}</p>
 						<p>
 							${<?= CUtil::PhpToJSObject(Loc::getMessage(
 								'BATCH_METHOD_POPUP_TEXT_2_MSGVER_1',
 								[
-									'[link]' => '<a href="#" onclick="openHelpdesk()">',
+									'[link]' => '<a href="#" role="button" onclick="openHelpdesk(); return false;">',
 									'[/link]' => '</a>',
 								],
 							)) ?>}
 						</p>
 					</div>
 				`,
-				<?= CUtil::PhpToJSObject(Loc::getMessage('BATCH_METHOD_POPUP_TITLE')) ?>,
-				(messageBox) => {
+				title,
+				buttons: BX.UI.Dialogs.MessageBoxButtons.OK_CANCEL,
+				okCaption: <?= CUtil::PhpToJSObject(Loc::getMessage('BATCH_METHOD_POPUP_GO_TO_SETTINGS')) ?>,
+				onOk: (messageBox) => {
 					BX.Runtime.loadExtension('catalog.config.settings').then((exports) => {
 						const { Slider } = exports;
 						Slider.open(<?= CUtil::PhpToJSObject($arResult['INVENTORY_MANAGEMENT_SOURCE']) ?>);
@@ -206,13 +210,13 @@ if ($arResult['OPEN_INVENTORY_MANAGEMENT_SLIDER'])
 					messageBox.close();
 					BX.userOptions.save('catalog', 'document-list', 'was_batch_method_popup_shown', 'Y');
 				},
-				<?= CUtil::PhpToJSObject(Loc::getMessage('BATCH_METHOD_POPUP_GO_TO_SETTINGS')) ?>,
-				(messageBox) => {
+				cancelCaption: <?= CUtil::PhpToJSObject(Loc::getMessage('BATCH_METHOD_POPUP_LATER')) ?>,
+				onCancel: (messageBox) => {
 					messageBox.close();
 					BX.userOptions.save('catalog', 'document-list', 'was_batch_method_popup_shown', 'Y');
 				},
-				<?= CUtil::PhpToJSObject(Loc::getMessage('BATCH_METHOD_POPUP_LATER')) ?>,
-			);
+				popupOptions: BX.Catalog.StoreA11y.withDialogDefaults({}, title),
+			});
 		});
 	}
 

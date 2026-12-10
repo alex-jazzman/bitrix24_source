@@ -1,0 +1,486 @@
+.note-import-article {
+	--note-import-article-elastic: cubic-bezier(.24, 1.34, .38, 1);
+
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	color: var(--ui-color-base-1);
+}
+
+.note-import-article__hint {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 11px 14px;
+	border-radius: var(--ui-border-radius-md, 10px);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.note-import-article__hint .note-import-article__hint-icon {
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+	--ui-icon-set__icon-size: 18px;
+	flex: none;
+	margin-top: 1px;
+}
+
+.note-import-article__hint-text {
+	color: var(--ui-color-base-2);
+}
+
+.note-import-article__drop-wrap {
+	position: relative;
+}
+
+.note-import-article__drop-wrap.--refused {
+	animation: note-import-article-shake 420ms ease;
+}
+
+@keyframes note-import-article-shake {
+	20% { translate: -7px 0; }
+	40% { translate: 6px 0; }
+	60% { translate: -4px 0; }
+	80% { translate: 2px 0; }
+}
+
+.note-import-article__drop {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	height: 176px;
+	padding: 0 16px;
+	overflow: hidden;
+	border-radius: 20px;
+	background: var(--ui-color-bg-content-secondary);
+	color: var(--ui-color-base-1);
+	text-align: center;
+	cursor: pointer;
+	transition: scale 420ms var(--note-import-article-elastic), background-color 220ms ease;
+}
+
+.note-import-article__drop:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.note-import-article__drop:not(.--drag-over):hover {
+	background-color: color-mix(in srgb, var(--ui-color-base-1) 3%, var(--ui-color-bg-content-secondary));
+}
+
+.note-import-article__drop.--drag-over:not(.--drag-many) {
+	scale: 1.02;
+}
+
+.note-import-article__drop-badge {
+	display: grid;
+	place-items: center;
+	width: 38px;
+	height: 38px;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--ui-color-base-1) 6%, var(--ui-color-bg-content-secondary));
+	transition: translate 420ms var(--note-import-article-elastic);
+}
+
+.note-import-article__drop-badge .note-import-article__drop-icon {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+	--ui-icon-set__icon-size: 20px;
+}
+
+.note-import-article__drop.--drag-over:not(.--drag-many) .note-import-article__drop-badge {
+	translate: 0 -4px;
+}
+
+.note-import-article__drop.--drag-over:not(.--drag-many) .note-import-article__drop-icon {
+	--ui-icon-set__icon-color: var(--ui-color-base-1);
+}
+
+.note-import-article__drop-texts {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+}
+
+.note-import-article__drop-title,
+.note-import-article__drag-title {
+	color: var(--ui-color-base-1);
+}
+
+.note-import-article__drag-sub {
+	color: var(--ui-color-base-3);
+}
+
+.note-import-article__drag-title,
+.note-import-article__drag-sub,
+.note-import-article__drop.--drag-over .note-import-article__drop-title {
+	display: none;
+}
+
+.note-import-article__drop.--drag-over .note-import-article__drag-title,
+.note-import-article__drop.--drag-over .note-import-article__drag-sub {
+	display: block;
+}
+
+.note-import-article__drop.--drag-many .note-import-article__drag-title,
+.note-import-article__drop-wrap.--refused .note-import-article__drop-title {
+	color: var(--ui-color-accent-main-alert);
+}
+
+/* The web zone: a fan of three formats, the texts and a pill; a file over it spreads the fan out. */
+.note-import-article.--fan {
+	--note-import-article-ease: cubic-bezier(.22, 1, .36, 1);
+	--note-import-article-ink: var(--ui-color-base-1);
+	--note-import-article-mute: var(--ui-color-base-3);
+	--note-import-article-line: var(--ui-color-divider-default);
+	--note-import-article-surface: var(--ui-color-bg-content-primary);
+
+	gap: 12px;
+}
+
+.note-import-article__zone {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 20px;
+	min-height: 256px;
+	padding: 40px 24px;
+	box-sizing: border-box;
+	border: 1px dashed color-mix(in srgb, var(--note-import-article-ink) 20%, transparent);
+	border-radius: 18px;
+	background: var(--note-import-article-surface);
+	color: var(--note-import-article-ink);
+	text-align: center;
+	cursor: pointer;
+	transition: border-color .2s ease, background-color .2s ease;
+}
+
+.note-import-article__zone:hover {
+	border-color: color-mix(in srgb, var(--note-import-article-ink) 35%, transparent);
+	background: color-mix(in srgb, var(--ui-color-bg-content-secondary) 35%, var(--note-import-article-surface));
+}
+
+.note-import-article__zone:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.note-import-article__zone.--drag-over {
+	padding: 39.5px 23.5px;
+	border: 1.5px solid var(--ui-color-accent-main-primary);
+	background: color-mix(in srgb, var(--ui-color-accent-main-primary) 3%, var(--note-import-article-surface));
+}
+
+.note-import-article__zone.--drag-many {
+	border-color: color-mix(in srgb, var(--ui-color-accent-main-alert) 35%, var(--note-import-article-surface));
+	background: color-mix(in srgb, var(--ui-color-accent-main-alert) 2%, var(--note-import-article-surface));
+}
+
+.note-import-article__fan {
+	position: relative;
+	width: 144px;
+	height: 56px;
+}
+
+.note-import-article__tile {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	display: grid;
+	place-items: center;
+	width: 48px;
+	height: 48px;
+	border-radius: 12px;
+	background: var(--note-import-article-surface);
+	color: var(--note-import-article-mute);
+	box-shadow:
+		0 0 0 1px var(--note-import-article-line),
+		0 1px 2px color-mix(in srgb, var(--note-import-article-ink) 5%, transparent);
+	transition:
+		transform .5s var(--note-import-article-ease),
+		color .5s,
+		box-shadow .5s;
+}
+
+.note-import-article__tile .note-import-article__tile-icon {
+	--ui-icon-set__icon-color: currentColor;
+	--ui-icon-set__icon-size: 20px;
+}
+
+.note-import-article__tile.--first {
+	transform: translate(-78%, -50%) rotate(-8deg);
+}
+
+.note-import-article__tile.--second {
+	z-index: 1;
+	transform: translate(-50%, -50%);
+}
+
+.note-import-article__tile.--third {
+	transform: translate(-22%, -50%) rotate(8deg);
+}
+
+.note-import-article__zone.--drag-over .note-import-article__tile {
+	color: var(--note-import-article-ink);
+	box-shadow:
+		0 0 0 1px var(--note-import-article-line),
+		0 6px 14px -4px color-mix(in srgb, var(--note-import-article-ink) 14%, transparent);
+}
+
+.note-import-article__zone.--drag-over .note-import-article__tile.--first {
+	transform: translate(-114%, -50%) rotate(-12deg) scale(1.08);
+}
+
+.note-import-article__zone.--drag-over .note-import-article__tile.--second {
+	transform: translate(-50%, -50%) scale(1.18);
+}
+
+.note-import-article__zone.--drag-over .note-import-article__tile.--third {
+	transform: translate(14%, -50%) rotate(12deg) scale(1.08);
+}
+
+.note-import-article__zone-texts {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.note-import-article__zone-title {
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.note-import-article__zone-formats,
+.note-import-article__zone-error {
+	font-size: 12px;
+	color: var(--note-import-article-mute);
+}
+
+.note-import-article__zone .note-import-article__zone-error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.note-import-article__zone-error[hidden] {
+	display: none;
+}
+
+.note-import-article__pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 12px;
+	border-radius: 999px;
+	background: var(--note-import-article-surface);
+	box-shadow: inset 0 0 0 1px var(--note-import-article-line);
+	font-size: 12px;
+	color: var(--note-import-article-mute);
+}
+
+.note-import-article__pill .note-import-article__pill-icon {
+	--ui-icon-set__icon-color: currentColor;
+	--ui-icon-set__icon-size: 14px;
+}
+
+.note-import-article__pill-drop,
+.note-import-article__zone.--drag-over .note-import-article__pill-idle {
+	display: none;
+}
+
+.note-import-article__zone.--drag-over .note-import-article__pill-drop {
+	display: inline;
+}
+
+.note-import-article__zone.--drag-many .note-import-article__pill-drop {
+	display: none;
+}
+
+.note-import-article__zone.--drag-many .note-import-article__pill-idle {
+	display: inline;
+}
+
+/* "Or pick on Disk" under the zone. */
+.note-import-article__disk {
+	text-align: center;
+}
+
+.note-import-article__disk[hidden] {
+	display: none;
+}
+
+.note-import-article__disk-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: 13px;
+	color: var(--ui-color-accent-main-link);
+	cursor: pointer;
+}
+
+.note-import-article__disk-link:hover {
+	text-decoration: underline;
+}
+
+.note-import-article__disk-link:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.note-import-article__disk-link .note-import-article__disk-icon {
+	--ui-icon-set__icon-color: currentColor;
+	--ui-icon-set__icon-size: 16px;
+}
+
+/* The picked file under the zone: an icon of its kind, the name, what it is and how its loading goes. */
+.note-import-article__file {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 12px;
+	border-radius: 12px;
+	background: var(--note-import-article-surface);
+	box-shadow: inset 0 0 0 1px var(--note-import-article-line);
+}
+
+.note-import-article__file-icon {
+	flex: none;
+	overflow: visible;
+}
+
+.note-import-article__file-icon-line {
+	fill: none;
+	stroke: color-mix(in srgb, var(--note-import-article-ink) 32%, var(--note-import-article-surface));
+	stroke-width: 1.5;
+}
+
+.note-import-article__file-icon-badge {
+	fill: #475467;
+}
+
+.note-import-article__file-icon[data-kind="txt"] .note-import-article__file-icon-badge {
+	fill: #667085;
+}
+
+.note-import-article__file-icon[data-kind="docx"] .note-import-article__file-icon-badge {
+	fill: #155eef;
+}
+
+.note-import-article__file-icon[data-kind="html"] .note-import-article__file-icon-badge {
+	fill: #e04f16;
+}
+
+.note-import-article__file-icon[data-kind="csv"] .note-import-article__file-icon-badge {
+	fill: #079455;
+}
+
+.note-import-article__file-icon[data-kind="pdf"] .note-import-article__file-icon-badge {
+	fill: #d92d20;
+}
+
+.note-import-article__file-icon-ext {
+	fill: #fff;
+	font-size: 9px;
+	font-weight: 500;
+}
+
+.note-import-article__file-texts {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	text-align: left;
+}
+
+.note-import-article__file-name {
+	overflow: hidden;
+	font-size: 14px;
+	font-weight: 500;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.note-import-article__file-note {
+	font-size: 12px;
+	color: var(--note-import-article-mute);
+}
+
+.note-import-article__file-note.--error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.note-import-article__file-label {
+	flex: none;
+	padding: 4px 8px;
+	border-radius: 999px;
+	background: var(--ui-color-bg-content-secondary);
+	font-size: 12px;
+	color: var(--note-import-article-mute);
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.note-import-article__file[data-state="error"] .note-import-article__file-label {
+	background: color-mix(in srgb, var(--ui-color-accent-main-alert) 10%, var(--note-import-article-surface));
+	color: var(--ui-color-accent-main-alert);
+}
+
+.note-import-article__zone.--busy {
+	cursor: default;
+}
+
+/* A finger needs 44 px: the field around the cross grows, the cross stays as it is. */
+.note-import-article-dialog.--phone .ui-system-dialog__header-close-btn::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 44px;
+	height: 44px;
+	translate: -50% -50%;
+}
+
+.note-import-article__input {
+	display: none;
+}
+
+.note-import-article__status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* The popup gets its theme class only after the first style pass, so transitions wait for the window to show. */
+.note-import-article:not(.--settled) .note-import-article__drop,
+.note-import-article:not(.--settled) .note-import-article__drop-badge,
+.note-import-article:not(.--settled) .note-import-article__zone,
+.note-import-article:not(.--settled) .note-import-article__tile {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.note-import-article__drop-wrap.--refused {
+		animation: none;
+	}
+
+	.note-import-article__drop,
+	.note-import-article__drop-badge {
+		transition: none;
+	}
+
+	.note-import-article__zone,
+	.note-import-article__tile {
+		animation: none;
+		transition: none;
+	}
+}

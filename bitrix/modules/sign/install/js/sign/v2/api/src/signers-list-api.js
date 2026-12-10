@@ -30,7 +30,12 @@ export class SignersListApi
 		return post('sign.api_v1.b2e.signers.renameList', { listId, title }, notifyError);
 	}
 
-	addSignersToList(listId: number, members: Array<Object>, excludeRejected: boolean = true, notifyError: boolean = true): Promise<void>
+	addSignersToList(
+		listId: number,
+		members: Array<Object>,
+		excludeRejected: boolean = true,
+		notifyError: boolean = true,
+	): Promise<void>
 	{
 		return post('sign.api_v1.b2e.signers.addSignersToList', { listId, members, excludeRejected }, notifyError);
 	}

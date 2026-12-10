@@ -6,6 +6,8 @@ return [
 		'entity-ready',
 		'im:chat/tables',
 		'pull/client',
+		'push/device-time-context',
+		'require-lazy',
 		'reload/listeners',
 		'tasks:entry',
 		'user/profile',
@@ -17,5 +19,6 @@ return [
 		'settings-v2/services/notification-load',
 		'settings-v2/services/db/messenger',
 		'in-app-url',
+		'invitation-counter',
 	],
 ];

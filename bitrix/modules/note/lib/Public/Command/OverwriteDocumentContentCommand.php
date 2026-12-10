@@ -7,12 +7,14 @@ namespace Bitrix\Note\Public\Command;
 use Bitrix\Main\Application;
 use Bitrix\Main\Command\AbstractCommand;
 use Bitrix\Main\Result;
+use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
 use Bitrix\Note\Internal\Configuration;
 use Bitrix\Note\Internal\Entity\History\DocumentVersion;
 use Bitrix\Note\Internal\Exceptions\DocumentArchivedException;
 use Bitrix\Note\Internal\Exceptions\DocumentHasUnsavedChangesException;
 use Bitrix\Note\Internal\Exceptions\DocumentInRecycleBinException;
 use Bitrix\Note\Internal\Exceptions\DocumentNotFoundException;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 use Bitrix\Note\Public\Event\OnDocumentContentSettledEvent;
 use Bitrix\Note\Internal\Service\DomainEventPublisher;
 use Bitrix\Note\Internal\Model\Document;
@@ -30,6 +32,7 @@ use Bitrix\Note\Internal\Service\Link\DocumentLinkIndexService;
 use Bitrix\Note\Internal\Service\Link\BacklinkLifecycleNotifier;
 use Bitrix\Note\Internal\Service\RecycleBin\RecycleBinFilter;
 use Bitrix\Note\Internal\Service\Search\SearchIndexService;
+use Bitrix\Note\Internal\Service\Template\TemplateChangeTracker;
 
 class OverwriteDocumentContentCommand extends AbstractCommand
 {
@@ -49,8 +52,11 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 		// Identifier of the client operation this overwrite carries out, travelling on to the push so the
 		// tab that asked for it can tell its own operation from a foreign write (see
 		// PushNotificationService::sendDocumentContentOverwritten). Nothing here stores it: it lives in the
-		// request and in the notification, and an overwrite nobody asked for simply has none.
+		// request and in the notification. An overwrite nobody asked for gets a name of the server's own.
 		private readonly ?string $operationId = null,
+		// Version the content was restored from and when it was made; only forwarded to the history event.
+		private readonly ?int $restoredFromVersionId = null,
+		private readonly ?DateTime $restoredFromCreatedAt = null,
 		private readonly DocumentRepository $documentRepository = new DocumentRepository(),
 		private readonly DocumentUpdateRepository $updateRepository = new DocumentUpdateRepository(),
 		private readonly PushNotificationService $pushService = new PushNotificationService(),
@@ -63,6 +69,10 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 		?BacklinkLifecycleNotifier $backlinkNotifier = null,
 		private readonly DocumentLockService $lockService = new DocumentLockService(),
 		private readonly DiskAttachmentSyncService $diskAttachmentSyncService = new DiskAttachmentSyncService(),
+		private readonly TemplateChangeTracker $templateChangeTracker = new TemplateChangeTracker(),
+		// The caller's own condition of the write, asked under the document lock right before anything is
+		// written; it throws to call the overwrite off.
+		private readonly ?\Closure $precondition = null,
 	)
 	{
 		$this->backlinkNotifier = $backlinkNotifier ?? new BacklinkLifecycleNotifier($this->linkIndexService);
@@ -81,7 +91,7 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 
 		try
 		{
-			$document = $this->writeContent();
+			[$document, $contentPushed] = $this->writeContent();
 		}
 		finally
 		{
@@ -118,17 +128,22 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 
 		// Same key as the neighbouring write commands: the caller that has just overwritten a document
 		// already holds its saved state, and re-reading it to answer is a query nobody needs.
+		// contentPushed tells it whether documentContentOverwritten follows; without it the caller has
+		// to read the document back on its own.
 		$result = new Result();
-		$result->setData(['document' => $document]);
+		$result->setData(['document' => $document, 'contentPushed' => $contentPushed]);
 
 		return $result;
 	}
 
 	/**
 	 * The whole protected part of the overwrite: guards, the content transaction and the journal drain.
-	 * Returns the saved document - the lifecycle event needs its collection, the caller needs the rest.
+	 * Returns the saved document - the lifecycle event needs its collection, the caller needs the rest -
+	 * and whether documentContentOverwritten is pushed after the commit.
+	 *
+	 * @return array{0: Document, 1: bool}
 	 */
-	private function writeContent(): Document
+	private function writeContent(): array
 	{
 		// The guards need IS_ARCHIVED and CONTENT_FORMAT; the rest is the ordinary meta of the row, read
 		// in the same select so the caller gets a whole document back instead of a stub with holes.
@@ -137,7 +152,7 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 			[
 				'ID', 'COLLECTION_ID', 'PARENT_ID', 'TITLE', 'POSITION', 'IS_ARCHIVED',
 				'CONTENT_FORMAT', 'CREATED_BY', 'UPDATED_BY', 'CREATED_AT', 'UPDATED_AT',
-				'CONTENT_UPDATED_AT',
+				'CONTENT_UPDATED_AT', 'COLLECTION_ID',
 			],
 		);
 		if ($document === null)
@@ -153,6 +168,15 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 		if ($document->getIsArchived())
 		{
 			throw new DocumentArchivedException();
+		}
+
+		// Archiving a base does not touch its documents, so their own flags say nothing about it:
+		// the ban lives on the state of the base and has to be asked for separately.
+		CollectionAccessService::assertCollectionAcceptsWrites((int)$document->getCollectionId());
+
+		if ($this->precondition !== null)
+		{
+			($this->precondition)();
 		}
 
 		$format = (string)$document->getContentFormat();
@@ -215,8 +239,9 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 			}
 
 			// Overwrite indexes both derived projections inline (search below + link rebuild after
-			// commit), so the derived-stale flag stays 'N'. Content date is now. Unlike materialization,
-			// overwrite goes through save() and deliberately moves UPDATED_AT.
+			// commit), so the derived-stale flag is written 'N' and stays so unless that link rebuild fails
+			// and raises it. Content date is now. Unlike materialization, overwrite goes through save() and
+			// deliberately moves UPDATED_AT.
 			$document->setContentUpdatedAt(new DateTime());
 			$document->setDerivedStale(false);
 			if ($journalWatermark !== null)
@@ -231,7 +256,7 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 			}
 
 			// Version + content_changed for every overwrite (REST-overwrite and restore
-			// alike): the actor is always $this->userId, never a race-winning collab client.
+			// alike): the only author is $this->userId, never a race-winning collab client.
 			// Title-change-only overwrites do not get a separate title_changed — the content
 			// event subsumes it (see $titleChanged usage below, which stays push-only).
 			if (Configuration::isActivityEnabled())
@@ -240,7 +265,7 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 				if ($this->markdown !== '')
 				{
 					$version = $this->documentVersionRepository->save(
-						DocumentVersion::create($this->documentId, $this->markdown, (string)$document->getTitle(), $this->userId),
+						DocumentVersion::create($this->documentId, $this->markdown, (string)$document->getTitle()),
 					);
 					$versionId = $version->getId();
 				}
@@ -249,10 +274,18 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 					EventTable::SCOPE_DOCUMENT,
 					$this->documentId,
 					'content_changed',
-					$this->userId,
+					null,
 					$versionId,
 					[$this->userId],
+					restoredFromVersionId: $this->restoredFromVersionId,
+					restoredFromCreatedAt: $this->restoredFromCreatedAt,
 				);
+			}
+			else
+			{
+				// With the journal off there is no event to carry it, and a template still has to know it was
+				// edited since it was taken from its article.
+				$this->templateChangeTracker->markEditedIfTemplate($this->documentId);
 			}
 
 			$connection->commitTransaction();
@@ -267,12 +300,14 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 		$documentId = $this->documentId;
 		$userId = $this->userId;
 		$overwrite = $this->overwrite;
-		$operationId = $this->operationId;
+		// Same shape as the one a client names (32 hex characters), so the push always carries one.
+		$operationId = $this->operationId ?? bin2hex(random_bytes(16));
 		$searchIndexService = $this->searchIndexService;
 		$pushService = $this->pushService;
 		$collectionId = (int)$document->getCollectionId();
 		$titleChanged = $this->titleChanged;
 		$newTitle = (string)$document->getTitle();
+		$isTemplate = TemplatesCollection::isTemplates((int)$document->getCollectionId());
 		// Both already persisted above — hand them to the indexer so it skips the re-read SELECT.
 		$newMarkdown = $this->markdown;
 
@@ -284,6 +319,7 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 			$operationId,
 			$isCollaborative,
 			$titleChanged,
+			$isTemplate,
 			$newTitle,
 			$newMarkdown,
 			$searchIndexService,
@@ -291,7 +327,7 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 		): void {
 			try
 			{
-				$searchIndexService->indexDocument($documentId, $newMarkdown, $newTitle);
+				$searchIndexService->indexDocument($documentId, $newMarkdown, $newTitle, $collectionId);
 			}
 			catch (\Throwable)
 			{
@@ -312,11 +348,15 @@ class OverwriteDocumentContentCommand extends AbstractCommand
 					'collectionId' => $collectionId,
 					'title' => $newTitle,
 				];
-				$pushService->sendToCollection($collectionId, 'documentUpdate', $payload);
+				// The base channel feeds its tree and lists, where a template has no place.
+				if (!$isTemplate)
+				{
+					$pushService->sendToCollection($collectionId, 'documentUpdate', $payload);
+				}
 				$pushService->sendToDocument($documentId, 'documentUpdate', $payload);
 			}
 		});
 
-		return $document;
+		return [$document, $isCollaborative];
 	}
 }

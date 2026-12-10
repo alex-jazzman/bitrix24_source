@@ -22,8 +22,8 @@ export const CALC_OP = Object.freeze({
 	round: 'round',
 });
 
-// Operation id -> assembly metadata. `symbol` is the infix operator (null for round, whose scope is
-// the whole prefix of the chain) and the only field the assembly reads. `displaySymbol` is the sign
+// Operation id -> assembly metadata. `symbol` is the infix operator (null for round, which writes a
+// call around the one term before it) and the only field the assembly reads. `displaySymbol` is the sign
 // shown in the chain: a display-only field, never part of an assembled expression.
 export const CALC_OPERATIONS = Object.freeze([
 	{
@@ -268,21 +268,11 @@ const areGroupsPlaced = (groups: Array<FormulaGroup>, operandCount: number): boo
 };
 
 /**
- * Whether the last sign inside the group is a round one - the sign that puts the parenthesis of a
- * call on the right boundary of the range. A group of a single operand has no sign inside it at
- * all, and the sign at that index is the one standing right after the group.
+ * Whether the rounding standing right after the group takes that group as its argument: the call
+ * puts its own parentheses around the range, so the group needs none of its own.
  */
-const endsWithRoundCall = (group: FormulaGroup, signs: Array<string>): boolean => {
-	return group.to > group.from && signs[group.to - 1] === CALC_OP.round;
-};
-
-/**
- * Whether the group assembles the very string the chain assembles without it: on a group that
- * starts the chain and ends with a round call, both parentheses of the call already stand on the
- * boundaries of the range, so the string carries no group and the reading gives none back.
- */
-const assemblesAsFlatCall = (group: FormulaGroup, signs: Array<string>): boolean => {
-	return group.from === 0 && endsWithRoundCall(group, signs);
+const isRoundedAsWhole = (group: FormulaGroup, signs: Array<string>): boolean => {
+	return signs[group.to] === CALC_OP.round;
 };
 
 /**
@@ -291,12 +281,7 @@ const assemblesAsFlatCall = (group: FormulaGroup, signs: Array<string>): boolean
  */
 const isGroupPlacementAllowed = (group: FormulaGroup, signs: Array<string>): boolean => {
 	// The string of the group would take the place of the precision, and a precision is one operand.
-	if (group.from > 0 && signs[group.from - 1] === CALC_OP.round)
-	{
-		return false;
-	}
-
-	return !assemblesAsFlatCall(group, signs);
+	return !(group.from > 0 && signs[group.from - 1] === CALC_OP.round);
 };
 
 const sameDrafts = (left: FormulaDraft, right: FormulaDraft): boolean => {
@@ -310,6 +295,18 @@ const sameDrafts = (left: FormulaDraft, right: FormulaDraft): boolean => {
 		})
 	;
 };
+
+/**
+ * How many operands one chain of the window may hold. The length the parse reads back would allow
+ * some five hundred of them - hundreds of component subtrees mounted at once and a full pass over
+ * every one of them on every keystroke - while a formula anyone assembles by hand stays within a
+ * handful. The ceiling is an order of magnitude above that hand and an order below the pathology.
+ *
+ * Kept with the model of the chain and not with the window: the highlight of the value and the tree
+ * of the functions mode both size themselves by this one number, and a ceiling owned by one of them
+ * would leave the others measuring something else.
+ */
+export const MAX_CHAIN_OPERANDS = 50;
 
 /**
  * The circular invariant holds exactly on canonical drafts, and confirmation is unavailable outside
@@ -414,6 +411,66 @@ export const setSign = (draft: FormulaDraft, gapIndex: number, signId: string): 
 };
 
 /**
+ * Turns the gap into a rounding of the term before it, with a number of decimal places of its own.
+ * The call needs a second argument, and taking the value standing after the gap for it would cost
+ * the chain that value: `1 + 2` would stop adding 2 and start rounding 1 to two decimal places. So
+ * the number is a new operand of its own, put right after the gap, and the sign that stood there
+ * moves along with the value it belonged to - the chain keeps every term it had.
+ *
+ * A gap that already rounds comes back untouched: the call has its number of decimals already.
+ */
+export const setRoundSign = (draft: FormulaDraft, gapIndex: number, precision: string): FormulaDraft => {
+	const next = cloneDraft(draft);
+
+	if (gapIndex < 0 || gapIndex >= next.signs.length || next.signs[gapIndex] === CALC_OP.round)
+	{
+		return next;
+	}
+
+	next.operands.splice(gapIndex + 1, 0, precision);
+	next.signs.splice(gapIndex, 0, CALC_OP.round);
+	// The operand landed at gapIndex + 1, so every place past the gap moved by one. A group ending
+	// right on the gap keeps its end there and becomes the argument of the call; a group starting
+	// right after it moves away from the place of the number of decimals instead of standing in it.
+	next.groups = next.groups.map((group: FormulaGroup) => ({
+		from: group.from > gapIndex ? group.from + 1 : group.from,
+		to: group.to > gapIndex ? group.to + 1 : group.to,
+	}));
+
+	return next;
+};
+
+/**
+ * Whether the gap can become a rounding one. The term a rounding takes is written out inside the
+ * call, and a call around a group is the one term that cannot be written out again: the reading
+ * gives the group back from the parentheses of the inner call, and a group inside a call is a
+ * nesting the model does not express (see closeCallIntoGroup). So a rounding over a rounding is
+ * allowed - `round(round(1, 2), 3)` reads back whole - while a rounding over a call that took a
+ * group is not. Everything else the assembly says and the reading takes back.
+ */
+export const canRoundAt = (draft: FormulaDraft, gapIndex: number): boolean => {
+	if (!isDraftShape(draft) || gapIndex < 0 || gapIndex >= draft.signs.length)
+	{
+		return false;
+	}
+
+	const groupEnds = new Set(draft.groups.map((group: FormulaGroup) => group.to));
+	let index = gapIndex;
+
+	while (index > 0 && draft.signs[index - 1] === CALC_OP.round)
+	{
+		index -= 1;
+
+		if (groupEnds.has(index))
+		{
+			return false;
+		}
+	}
+
+	return true;
+};
+
+/**
  * The sign a removed operand takes with it: the one on its left, except where the operand is the
  * first of a group opened by a round sign. That sign rounds the very operand being removed, and
  * after the shrink it would stand right before the group, where the group reads as the precision of
@@ -459,10 +516,14 @@ export const removeOperand = (draft: FormulaDraft, index: number): FormulaDraft 
 			to: group.to >= index ? group.to - 1 : group.to,
 		}))
 		.filter((group: FormulaGroup) => group.to >= group.from)
-		// A chain shrunk from the left can leave a group at its head that the assembly says flat,
-		// and the reading would give no group back. Dropping it changes not a character of the
-		// string and keeps the draft one the window can confirm.
-		.filter((group: FormulaGroup) => !assemblesAsFlatCall(group, next.signs))
+		// A shrunk chain can leave a group of one operand taken whole by a rounding: the assembly
+		// writes it without parentheses of its own, and the reading of `round(x, 2)` gives an
+		// operand and a precision - no group. Dropping it changes not a character of the string and
+		// keeps the draft one the window can confirm.
+		.filter((group: FormulaGroup) => {
+			return !(group.from === group.to && isRoundedAsWhole(group, next.signs));
+		})
+
 	;
 
 	return next;
@@ -515,11 +576,15 @@ const infixSymbol = (signId: string): string => {
 };
 
 /**
- * One pass left to right over the terms of a chain: an infix sign appends a term to the accumulated
- * prefix, a round sign closes the whole prefix into a call and the chain continues over its result.
+ * One pass left to right over the terms of a chain: an infix sign appends a term to the row, a round
+ * sign closes into a call the one term standing right before it - the term that sign rounds - and
+ * the row continues over the result. A rounding reaches no further than its own argument: what
+ * stands left of that argument keeps its place in the row, and taking a wider range into the call
+ * is what a group is for.
  */
 const assembleChain = (terms: Array<string>, signs: Array<string>): string => {
-	let acc = terms[0] ?? '';
+	const row = terms.length > 0 ? [terms[0]] : [];
+	const symbols = [];
 
 	for (const [index, term] of terms.entries())
 	{
@@ -528,19 +593,26 @@ const assembleChain = (terms: Array<string>, signs: Array<string>): string => {
 			continue;
 		}
 
-		acc = signs[index - 1] === CALC_OP.round
-			? `round(${acc}, ${term})`
-			: `${acc} ${infixSymbol(signs[index - 1])} ${term}`
-		;
+		if (signs[index - 1] === CALC_OP.round)
+		{
+			row[row.length - 1] = `round(${row[row.length - 1]}, ${term})`;
+
+			continue;
+		}
+
+		symbols.push(infixSymbol(signs[index - 1]));
+		row.push(term);
 	}
 
-	return acc;
+	return row.reduce((acc: string, term: string, index: number) => {
+		return index === 0 ? term : `${acc} ${symbols[index - 1]} ${term}`;
+	}, '');
 };
 
 /**
- * The one term a group stands as in the chain above it. Its own parentheses are left out where the
- * call already put a pair on both boundaries of the range (see endsWithRoundCall): a second pair
- * would read back as a nesting the model does not express.
+ * The one term a group stands as in the chain above it. Its own parentheses are left out where a
+ * rounding right after the group already puts a pair around the very same range (see
+ * isRoundedAsWhole): a second pair would read back as a nesting the model does not express.
  */
 const groupTerm = (draft: FormulaDraft, group: FormulaGroup): string => {
 	const inner = assembleChain(
@@ -548,7 +620,7 @@ const groupTerm = (draft: FormulaDraft, group: FormulaGroup): string => {
 		draft.signs.slice(group.from, group.to),
 	);
 
-	return endsWithRoundCall(group, draft.signs) ? inner : `(${inner})`;
+	return isRoundedAsWhole(group, draft.signs) ? inner : `(${inner})`;
 };
 
 /**
@@ -587,7 +659,7 @@ export const buildFormulaString = (draft: FormulaDraft): string => {
  * here instead of keeping a second copy of the condition.
  */
 export const omitsGroupParens = (draft: FormulaDraft, group: FormulaGroup): boolean => {
-	return endsWithRoundCall(group, draft.signs);
+	return isRoundedAsWhole(group, draft.signs);
 };
 
 const meaningfulTokens = (tokens: Array<ExpressionToken>): Array<ExpressionToken> => {
@@ -663,9 +735,20 @@ const parseRoundTerm = (tokens: Array<ExpressionToken>, start: number): Object |
 		return null;
 	}
 
-	appendTermToChain(inner.draft, CALC_OP.round, precision.draft);
+	// What the call rounds is one term of the chain, and a chain held together by infix signs becomes
+	// that one term only as a group. Roundings alone are no such chain: each of them closes the value
+	// before it into a call, so the whole of `round(round(1, 2), 3)` is one term already. A group
+	// inside the call is a nesting the model does not express.
+	const holdsInfixSign = inner.draft.signs.some((sign: string) => sign !== CALC_OP.round);
+	const argument = holdsInfixSign ? closeCallIntoGroup(inner.draft) : inner.draft;
+	if (argument === null)
+	{
+		return null;
+	}
 
-	return { draft: inner.draft, cursor: precision.cursor + 1 };
+	appendTermToChain(argument, CALC_OP.round, precision.draft);
+
+	return { draft: argument, cursor: precision.cursor + 1 };
 };
 
 // `[unary sign] operand`: the sign is absorbed by the operand at the head of a chain and right after
@@ -699,11 +782,10 @@ const parseTerm = (tokens: Array<ExpressionToken>, start: number): Object | null
 };
 
 /**
- * The draft of a round call read past the head of its chain: its first argument is written out
- * between its own parentheses and not taken from the prefix on its left, which is exactly what a
- * group is. A group already inside the call is a nesting the model does not express - and the
- * parentheses of precedence it stands for carry meaning, so the value stays raw instead of losing
- * them: `1 + round((2 + 3) * 4, 5)` counts 20, and the same chain without them counts 14.
+ * The chain written out inside a round call, closed into the one term that call rounds - which is
+ * exactly what a group is. A group already inside the call is a nesting the model does not express
+ * - and the parentheses of precedence it stands for carry meaning, so the value stays raw instead
+ * of losing them: `1 + round((2 + 3) * 4, 5)` counts 20, and the same chain without them counts 14.
  */
 const closeCallIntoGroup = (draft: FormulaDraft): FormulaDraft | null => {
 	if (draft.groups.length > 0)
@@ -715,8 +797,6 @@ const closeCallIntoGroup = (draft: FormulaDraft): FormulaDraft | null => {
 };
 
 const parseChain = (tokens: Array<ExpressionToken>, start: number): Object | null => {
-	// The leftmost term is the one place a round call is read flat: there its first argument is the
-	// whole prefix of the chain by construction, and that is how every value saved so far is read.
 	const first = parseTerm(tokens, start);
 	if (first === null)
 	{
@@ -731,20 +811,13 @@ const parseChain = (tokens: Array<ExpressionToken>, start: number): Object | nul
 	while (tokens[cursor]?.kind === TOKEN_KIND.operator)
 	{
 		const signId = OPERATION_BY_SYMBOL[tokens[cursor].text];
-		const isRoundCall = isRoundCallAt(tokens, cursor + 1);
 		const term = parseTerm(tokens, cursor + 1);
 		if (!signId || term === null)
 		{
 			return null;
 		}
 
-		const termDraft = isRoundCall ? closeCallIntoGroup(term.draft) : term.draft;
-		if (termDraft === null)
-		{
-			return null;
-		}
-
-		appendTermToChain(draft, signId, termDraft);
+		appendTermToChain(draft, signId, term.draft);
 		cursor = term.cursor;
 	}
 
@@ -958,11 +1031,12 @@ const reduceGroups = (
 	return { ok: true, items, itemSigns };
 };
 
-// A round sign is a boundary of the computation: the prefix is computed by the usual precedence, the
-// result is rounded and the chain continues over that result.
+// A round sign rounds the one value standing right before it - the call the assembly writes around
+// that value, and nothing wider (see assembleChain). What is left is an ordinary chain of values and
+// infix signs, computed by the usual precedence.
 const evaluateSegments = (items: Array<PreviewValue>, itemSigns: Array<string>): Object => {
-	let values = [items[0]];
-	let signs = [];
+	const values = [items[0]];
+	const signs = [];
 
 	for (const [index, item] of items.entries())
 	{
@@ -973,20 +1047,13 @@ const evaluateSegments = (items: Array<PreviewValue>, itemSigns: Array<string>):
 
 		if (itemSigns[index - 1] === CALC_OP.round)
 		{
-			const segment = evaluateInfix(values, signs);
-			if (!segment.ok)
-			{
-				return segment;
-			}
+			values[values.length - 1] = overKnown(values[values.length - 1], item, roundTo);
 
-			values = [overKnown(segment.value, item, roundTo)];
-			signs = [];
+			continue;
 		}
-		else
-		{
-			values.push(item);
-			signs.push(itemSigns[index - 1]);
-		}
+
+		values.push(item);
+		signs.push(itemSigns[index - 1]);
 	}
 
 	return evaluateInfix(values, signs);

@@ -64,7 +64,8 @@
 	opacity: 1;
 }
 
-.vibecode-catalog-open-app.--fullscreen .vibecode-catalog-open-app__header {
+.vibecode-catalog-open-app.--fullscreen .vibecode-catalog-open-app__header,
+.vibecode-catalog-open-app.--access-denied .vibecode-catalog-open-app__header {
 	display: none;
 }
 
@@ -238,4 +239,10 @@
 	overflow: hidden;
 	clip-path: inset(50%);
 	white-space: nowrap;
+}
+
+.vibecode-open-app-denied-controls {
+	opacity: 0;
+	pointer-events: none;
+	transform: translateX(100%);
 }

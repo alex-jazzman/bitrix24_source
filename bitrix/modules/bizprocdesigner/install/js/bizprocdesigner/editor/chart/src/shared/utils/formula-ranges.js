@@ -26,7 +26,7 @@ const CAPTION_MASK_CHAR = '_';
 // name either and leaves the match a literal, so the braces inside it are the formula's own.
 function maskCaptions(value: string): string
 {
-	return value.replace(
+	return value.replaceAll(
 		new RegExp(AUTOMATION_SOURCE, 'g'),
 		(caption: string) => (
 			caption.includes(BRACED_FORMULA_OPEN)

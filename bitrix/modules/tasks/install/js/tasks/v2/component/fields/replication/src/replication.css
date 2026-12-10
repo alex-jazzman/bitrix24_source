@@ -17,6 +17,12 @@
 }
 
 .tasks-field-replication-history {
+	appearance: none;
+	width: 100%;
+	border: 0;
+	background: none;
+	font: inherit;
+	text-align: left;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -25,16 +31,6 @@
 	padding: 8px 16px;
 	cursor: pointer;
 }
-
-/* history button reset */
-.tasks-field-replication-history {
-	width: 100%;
-	font: inherit;
-	color: inherit;
-	background-color: transparent;
-	border: none;
-}
-/* history button reset end */
 
 .tasks-field-replication-history:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);

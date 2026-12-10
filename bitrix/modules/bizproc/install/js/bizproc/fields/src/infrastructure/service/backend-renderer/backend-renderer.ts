@@ -1,3 +1,4 @@
+import 'ui.system.skeleton';
 import { Tag, Dom, Text, Loc, ajax, Type, Runtime } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { type Property, type ManagerOptions, type RenderModeValue } from '../../../const/type';
@@ -8,10 +9,17 @@ import { isWriteTarget } from '../../../lib/write-target/write-target';
 import type { SelectionContext, SelectionProvider } from '../../../model/selection/selection';
 
 /**
+ * A placeholder waiting for the server is the skeleton line of the design system, as tall as the field
+ * it stands for (see the extension stylesheet). Taken off the moment the placeholder stops waiting:
+ * the line has a fixed height and draws its shimmer over whatever it holds.
+ */
+const SKELETON_CLASS: string = 'ui-skeleton';
+
+/**
  * Value insertion handed in by the application layer: this layer may not import the domain
  * at runtime, so the strategy and the rule saying whether it applies to a property both arrive
  * as parameters. `canApply` is canApplySelectionDecorator() alone, and not the whole of
- * BaseField.decoratesSelection(): the render-mode half of that answer is carried by the markup
+ * a registered type: the render-mode half of that answer is carried by the markup
  * here, which prints `inline-selector-target` only under $allowSelection.
  */
 export type BackendRendererSelection = {
@@ -26,6 +34,7 @@ type PendingItem = {
 	documentType: string[] | undefined,
 	renderMode: RenderModeValue | undefined,
 	placeholderNode: HTMLElement,
+	onSettled: (() => void) | undefined,
 };
 
 const CHUNK_SIZE = 100;
@@ -53,6 +62,7 @@ export class BackendRenderer
 	readonly #selection: BackendRendererSelection | null;
 	#pending: PendingItem[] = [];
 	#flushScheduled: boolean = false;
+	#settled: WeakSet<PendingItem> = new WeakSet();
 
 	constructor(options: ManagerOptions, selection?: BackendRendererSelection)
 	{
@@ -60,24 +70,30 @@ export class BackendRenderer
 		this.#selection = selection ?? null;
 	}
 
+	/**
+	 * `onSettled` is called once, where the placeholder stops being busy: filled with the markup
+	 * or showing the render error. A placeholder taken out of the queue by cancelPending() or
+	 * cancelPlaceholder() is never settled.
+	 */
 	renderPlaceholder(
 		fieldName: string,
 		property: Property,
 		value: string | string[] | null,
 		documentType?: string[],
 		renderMode?: RenderModeValue,
+		onSettled?: () => void,
 	): HTMLElement
 	{
 		const placeholderNode = Tag.render`
 			<div
-				class="bizproc-fields-backend-placeholder"
+				class="bizproc-fields-backend-placeholder ${SKELETON_CLASS}"
 				data-role="field-placeholder"
 				data-field-name="${Text.encode(fieldName)}"
 				aria-busy="true"
 			></div>
 		`;
 
-		this.#pending.push({ fieldName, property, value, documentType, renderMode, placeholderNode });
+		this.#pending.push({ fieldName, property, value, documentType, renderMode, placeholderNode, onSettled });
 
 		if (!this.#flushScheduled)
 		{
@@ -231,6 +247,7 @@ export class BackendRenderer
 						return;
 					}
 
+					Dom.removeClass(item.placeholderNode, SKELETON_CLASS);
 					Dom.clean(item.placeholderNode);
 					const runtimeResult = Runtime.html(item.placeholderNode, html);
 					if (!Type.isString(runtimeResult))
@@ -241,6 +258,7 @@ export class BackendRenderer
 								{
 									Dom.attr(item.placeholderNode, 'aria-busy', null);
 									this.#initSelectors(item, documentType);
+									this.#settle(item);
 								})
 								// The placeholder was cleaned before Runtime.html ran, so a script or
 								// extension that fails to load leaves it empty: without marking it the
@@ -255,6 +273,7 @@ export class BackendRenderer
 					{
 						Dom.attr(item.placeholderNode, 'aria-busy', null);
 						this.#initSelectors(item, documentType);
+						this.#settle(item);
 					}
 				});
 
@@ -279,17 +298,35 @@ export class BackendRenderer
 
 	#markChunkError(items: PendingItem[]): void
 	{
-		const errorMessage = Loc.getMessage('BIZPROC_FIELDS_BACKEND_RENDER_ERROR') ?? '';
+		const errorMessage = Loc.getMessage('BIZPROC_FIELDS_BACKEND_RENDER_ERROR_1') ?? '';
 
 		items.forEach((item) =>
 		{
 			Dom.attr(item.placeholderNode, 'aria-busy', null);
+			Dom.removeClass(item.placeholderNode, SKELETON_CLASS);
 			Dom.addClass(item.placeholderNode, 'bizproc-fields-backend-placeholder--error');
 			Dom.attr(item.placeholderNode, 'data-role', 'field-placeholder-error');
 			// A string child of Dom.adjust goes through insertAdjacentHTML - an HTML sink, unlike
 			// Dom.attr above, so the phrase must be encoded to land as literal text.
 			Dom.adjust(item.placeholderNode, { children: [Text.encode(errorMessage)] });
+			this.#settle(item);
 		});
+	}
+
+	/**
+	 * Tells the owner of a placeholder that its render is over, whatever the outcome. Remembered per
+	 * item: a chunk whose selectors throw after a placeholder was filled goes on to the error path of
+	 * the whole chunk, and the owner hears of each placeholder once.
+	 */
+	#settle(item: PendingItem): void
+	{
+		if (this.#settled.has(item))
+		{
+			return;
+		}
+
+		this.#settled.add(item);
+		item.onSettled?.();
 	}
 
 	/**

@@ -38,24 +38,24 @@ export class EpicSelector
 
 	renderTo(container: HTMLElement)
 	{
-		if (this.mode === 'view')
-		{
-			(new ViewSelector({
-				groupId: this.groupId,
-				taskId: this.taskId,
-				epic: this.epic,
-				canEdit: this.canEdit
-			}))
-				.renderTo(container)
-			;
-		}
-		else
+		if (this.mode === 'edit' && this.canEdit)
 		{
 			(new EditSelector({
 				groupId: this.groupId,
 				taskId: this.taskId,
 				epic: this.epic,
 				inputName: this.inputName
+			}))
+				.renderTo(container)
+			;
+		}
+		else
+		{
+			(new ViewSelector({
+				groupId: this.groupId,
+				taskId: this.taskId,
+				epic: this.epic,
+				canEdit: this.canEdit
 			}))
 				.renderTo(container)
 			;

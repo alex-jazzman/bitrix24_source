@@ -11,6 +11,7 @@ $MESS["BIZPROC_SRA_FIELD_RECORD_NAME"] = "Name";
 $MESS["BIZPROC_SRA_FILTER_FIELDS_COLLAPSED_TEXT"] = "Filter applied, click Expand to view.";
 $MESS["BIZPROC_SRA_FILTER_FIELDS_PROPERTY"] = "Field filter";
 $MESS["BIZPROC_SRA_ITEM_NOT_FOUND"] = "The filters you selected don't match any storage items.";
+$MESS['BIZPROC_SRA_NODE_READ_FAILED'] = 'Could not read data from storage.';
 $MESS["BIZPROC_SRA_QUOTA_EXCEEDED"] = "Cannot read storage data because your Bitrix24 is out of free disk space. Free up some disk space and try again.";
 $MESS["BIZPROC_SRA_RETURN_FIELDS_SELECTION"] = "Return fields";
 $MESS["BIZPROC_SRA_RETURN_JSON_COLLECTION"] = "JSON collection";

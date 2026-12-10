@@ -2,6 +2,7 @@ import { Tag } from 'main.core';
 import { PULL } from 'pull.client';
 import { BitrixVue, type VueCreateAppResult } from 'ui.vue3';
 import { ActivatorAppComponent } from './component/app';
+import { FillTracker } from './lib/fill-tracker/fill-tracker';
 import type { Block, FieldsSubmitReview, SetupTemplateData } from './types';
 
 /**
@@ -19,6 +20,7 @@ type MountData = SetupTemplateData & {
 	singleStep?: boolean,
 	submitCaption?: string,
 	title?: string,
+	fillTracker?: ?FillTracker,
 };
 
 type SetupTemplateOptions = {
@@ -58,6 +60,7 @@ export type { ConstantTimezone, ParsedConstantDateValue } from './lib/constant-d
 // The wire format of a bool constant: the wizard shows the same stored value, so the synonyms the
 // server normalizes to Y/N are recognized in one place for both surfaces.
 export { BOOL_VALUES, isBoolValueChecked, normalizeBoolValue } from './lib/constant-bool/constant-bool';
+export { resolveListDefault, resolveListOptionValue } from './lib/constant-list/constant-list';
 
 export class SetupTemplate
 {
@@ -82,6 +85,7 @@ export class SetupTemplate
 			singleStep: this.#pushData.singleStep === true,
 			submitCaption: this.#pushData.submitCaption ?? '',
 			title: this.#pushData.title ?? '',
+			fillTracker: this.#pushData.fillTracker ?? null,
 		});
 		this.#application.mount(this.#container);
 	}
@@ -112,9 +116,21 @@ export class SetupTemplate
 		return app;
 	}
 
-	static showSidePanel(params: SetupTemplateData): void
+	/**
+	 * Opens the setup wizard of a launch and resolves once it is closed (UI-01) - by a click outside
+	 * the slider, the Cancel button, the close cross, Esc or the wizard itself after the final step,
+	 * all of which end in onCloseComplete. A submit still on its way at that moment is waited for, so
+	 * the owner asks the server about the launch only after its answer. Resolves with no value:
+	 * whether the launch was confirmed is up to the server. Never rejects.
+	 */
+	static showSidePanel(params: SetupTemplateData): Promise<void>
 	{
 		let layout: ?SetupTemplate = null;
+		const tracker = new FillTracker();
+		let resolveClosed: () => void = () => {};
+		const closed: Promise<void> = new Promise((resolve) => {
+			resolveClosed = resolve;
+		});
 
 		BX.SidePanel.Instance.open('bizproc:setup-template-fill', {
 			width: 700,
@@ -124,7 +140,7 @@ export class SetupTemplate
 			// visual header, so there is no duplicate with the Vue title.
 			title: params.templateName ?? '',
 			contentCallback: () => {
-				layout = SetupTemplate.createLayout(params);
+				layout = SetupTemplate.createLayout({ ...params, fillTracker: tracker });
 
 				return layout.getContainer();
 			},
@@ -132,12 +148,16 @@ export class SetupTemplate
 				// Tear down the Vue app when the panel finishes closing so the
 				// fields' beforeUnmount hooks (dialogs/pickers) run and detached
 				// DOM/listeners are not leaked.
-				onCloseComplete: () => {
+				onCloseComplete: async () => {
 					layout?.unmount();
 					layout = null;
+					await tracker.settle();
+					resolveClosed();
 				},
 			},
 		});
+
+		return closed;
 	}
 
 	/**

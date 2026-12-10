@@ -4,6 +4,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { isSupportedType } from './mention-type-registry';
 import { createMentionTriggerPlugin } from './mention-trigger-plugin';
 import { MentionNodeView } from './mention-node-view';
+import { buildOccurrenceIndex, createRunIndexCache, findIndexedOccurrence } from '../marked-run-index';
 
 const MENTION_SELECTION_KEY = new PluginKey('noteMentionSelection');
 
@@ -67,6 +68,12 @@ function createMentionSelectionPlugin()
 // Used by both start() and tokenize() so the pattern is consistent.
 const MENTION_TOKEN_RE = /^@\{([a-z]+):(\d+)\}/;
 
+const MENTION_PREFIX = '@{';
+
+// Every `@{` of the inline run: start() is asked on each inline step and would otherwise search the
+// rest of the paragraph every time.
+const mentionRuns = createRunIndexCache((text: string) => buildOccurrenceIndex(text, MENTION_PREFIX));
+
 /**
  * TipTap inline-atom node for entity mentions.
  *
@@ -89,6 +96,7 @@ export const NoteMentionNode = Node.create({
 		return {
 			onMentionClick: null,
 			labelCache: null,
+			isPublicMode: false,
 		};
 	},
 
@@ -195,11 +203,15 @@ export const NoteMentionNode = Node.create({
 
 		start(src)
 		{
-			return src.indexOf('@{');
+			const run = mentionRuns.forStart(src);
+			const found = run ? findIndexedOccurrence(src, run, MENTION_PREFIX) : null;
+
+			return found ?? src.indexOf(MENTION_PREFIX);
 		},
 
-		tokenize(src)
+		tokenize(src, tokens)
 		{
+			mentionRuns.remember(src, tokens);
 			const match = MENTION_TOKEN_RE.exec(src);
 			if (!match)
 			{

@@ -1,7 +1,13 @@
+import { Type } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { isShippedSubscriptionMode, SHIPPED_SUBSCRIPTION_MODES } from 'note.ui.document-history';
-import { PAGE_SIZE, REFRESH_DEBOUNCE_JITTER_MS, REFRESH_DEBOUNCE_MIN_MS } from '../shared/constants';
+import {
+	FAVORITES_MODE_FAVORITES,
+	FAVORITES_MODE_NOTIFICATIONS,
+	PAGE_SIZE,
+} from '../shared/constants';
 import { favoriteExpandKey, favoriteKey } from '../shared/keys';
+import { RefreshKey } from '../shared/refresh-coordinator';
 import { NoteEvent } from '../../../services/note-events';
 import type { FavoriteNotifyState, SidebarApi } from '../../../services/sidebar-api';
 
@@ -11,10 +17,15 @@ type FavoriteSnapshot = { row: Object | null };
 // cannot be drawn, and the caller that has none keeps the old behaviour (a re-read of the list).
 type FavoriteHint = {
 	title?: mixed,
+	emoji?: mixed,
 	collectionId?: mixed,
 	parentId?: mixed,
 	hasChildren?: mixed,
 	expandVia?: mixed,
+	canEditCollection?: mixed,
+	canManagePermissions?: mixed,
+	isArchived?: mixed,
+	collectionArchived?: mixed,
 };
 // A row of the block or a document nested in a branch of it: the second one carries the expansion
 // path of the row it hangs under, so both take the same route through ALG-02.
@@ -27,6 +38,17 @@ type FavoriteExpandTarget = {
 	// favoriteExpandKey).
 	scope: string,
 };
+// A change of the rows of articles the lists hold, made on this side before the lists are read
+// again: the rows of whole knowledge bases marked pending, or one article put in its new place.
+type RowOperation = {
+	generation: number,
+	collectionIds?: Set<number>,
+	documentId?: number,
+	patch: Object,
+};
+
+const LIST_FAVORITES = 'favorites';
+const LIST_SUBSCRIPTIONS = 'subscriptions';
 
 const ENTITY_TYPES = ['document', 'collection'];
 const POSITIVE_MODES = ['self', 'subtree', 'all'];
@@ -34,9 +56,6 @@ const POSITIVE_MODES = ['self', 'subtree', 'all'];
 // and every bell under it changes with them.
 const COVERING_MODES = ['subtree', 'all'];
 const MODE_MUTED = 'muted';
-// The one refusal the interface is not supposed to be able to reach: the target left the
-// list between the read and the press. The state is re-read rather than guessed at.
-const FAVORITE_REQUIRED_ERROR = 'FAVORITE_REQUIRED';
 
 const EMPTY_NOTIFY = Object.freeze({
 	mode: null,
@@ -93,12 +112,11 @@ export class SidebarFavoriteActions
 	#inheritanceRefreshQueued: boolean = false;
 	#announcingNotify: boolean = false;
 	#announcingFavorite: boolean = false;
-	// Rows the notification filter took off the screen, held on to so that switching it back
-	// off can put them back within the frame of the press instead of after a round trip. Kept level with
-	// the block while it is on (see #putRow, #dropRow), and the server page that follows the switch
-	// replaces the list outright anyway - so anything that went stale out of our sight is corrected a
-	// moment later, and until then a list that is right about the rows we know of beats an empty wait.
-	#hiddenByFilter: Object[] = [];
+	// The page of the subscriptions list on the wire, if any: the mode switch and the scroll sentinel
+	// both ask for one, and the second of them must join the first instead of reading the same page
+	// again - which of the two pages it is decides whether joining answers the second caller at all.
+	#subscriptionsRequest: Promise<void> | null = null;
+	#subscriptionsRequestAppend: boolean = false;
 	// Presses still waiting for their answer, by key. A page read dispatched before the press was
 	// built from state older than it, so its response must not be allowed to undo the press. `row` is
 	// the provisional row the press put in the block, if it could build one, and `hadRow` whether a
@@ -109,8 +127,52 @@ export class SidebarFavoriteActions
 		row: Object | null,
 		hadRow?: boolean,
 	}> = new Map();
-	// Debounce of the re-read a change of composition asks for (see invalidateComposition).
-	#accessRefreshTimer: TimeoutID | null = null;
+	// Presses whose answer has already arrived, and which a read still on its way may not undo. The
+	// hold above is released the moment the answer lands, and a page read dispatched before that
+	// answer was built from state older than it: landing afterwards it rebuilt the list from rows the
+	// server had not changed yet, and the row the user had just put out came back with nothing left to
+	// take it away again. An answered press therefore stays here, stamped with the count below, until
+	// every read that set out before it has landed.
+	#settled: Map<string, {
+		target: FavoriteTarget,
+		value: boolean,
+		row: Object | null,
+		generation: number,
+	}> = new Map();
+	// Answers counted, in order. A read carries the count it set out at, and on landing it is bound by
+	// every answer stamped later - those are the ones it cannot know about.
+	#generation: number = 0;
+	// Reads on their way, by their own number, each with the count it set out at: what says whether an
+	// answer is still worth holding on to.
+	#readsInFlight: Map<number, number> = new Map();
+	#readSeq: number = 0;
+	// The sequence of favorites pages: every first page starts a new one. A next page belongs to the
+	// sequence it set out in, and once the list is being replaced it has no say - neither its rows, nor
+	// its cursor, its error or the loading state.
+	#favoritesSequence: number = 0;
+	// Generations of invalidation: every mark and every patch of the rows of a list is one. A read
+	// carries the generation it set out at, and on landing it is bound by every change made later -
+	// it was read from a server that had not seen them (see #replayRowOperations).
+	#invalidation: number = 0;
+	#rowOperations: { [list: string]: RowOperation[] } = { [LIST_FAVORITES]: [], [LIST_SUBSCRIPTIONS]: [] };
+	// The generation the subscriptions list was marked stale at, and the one the first page on the
+	// wire set out at: only a page read from that generation on answers the mark.
+	#subscriptionsStaleGeneration: number = 0;
+	#subscriptionsRequestGeneration: number = 0;
+	// The refresh coordinator: what a push changed is marked here and re-read when it is seen.
+	#markStale: (key: string) => void = () => {};
+	#onSectionOpen: (key: string) => void = () => {};
+	// What a read answers in the coordinator: a page read anywhere covers the marks it set out after, and
+	// a page carrying the counters covers theirs.
+	#isRefreshMarked: (key: string) => boolean = () => false;
+	#refreshGenerationOf: (key: string) => number = () => 0;
+	#settleRefresh: (key: string, generation: number) => void = () => {};
+	// Whether the personal lists of an account exist for this reader at all. They do for anyone with
+	// an account, and they do not for a reader who has none: there is no list to read, so the block
+	// is not read rather than read and refused.
+	#personalListsEnabled: boolean = true;
+	// Without the mode switch nothing shows the counters, so they are not re-read.
+	#isModeSwitchEnabled: () => boolean = () => true;
 
 	constructor({
 		api,
@@ -124,6 +186,13 @@ export class SidebarFavoriteActions
 		isAccessibleBranchLoaded,
 		getBranchDocs,
 		notifyStateOf,
+		personalListsEnabled = true,
+		isModeSwitchEnabled = () => true,
+		markStale = () => {},
+		onSectionOpen = () => {},
+		isMarked = () => false,
+		generationOf = () => 0,
+		settle = () => {},
 	}: {
 		api: SidebarApi,
 		state: Object,
@@ -136,6 +205,13 @@ export class SidebarFavoriteActions
 		isAccessibleBranchLoaded: (collectionId: number, parentId: number) => boolean,
 		getBranchDocs: (collectionId: number, parentId: number | null, isShared: boolean) => Object[],
 		notifyStateOf: (entityType: string, entityId: number) => Object | null,
+		personalListsEnabled?: boolean,
+		isModeSwitchEnabled?: () => boolean,
+		markStale?: (key: string) => void,
+		onSectionOpen?: (key: string) => void,
+		isMarked?: (key: string) => boolean,
+		generationOf?: (key: string) => number,
+		settle?: (key: string, generation: number) => void,
 	})
 	{
 		this.#api = api;
@@ -149,26 +225,63 @@ export class SidebarFavoriteActions
 		this.#isAccessibleBranchLoaded = isAccessibleBranchLoaded;
 		this.#getBranchDocs = getBranchDocs;
 		this.#notifyStateOf = notifyStateOf;
+		this.#personalListsEnabled = personalListsEnabled !== false;
+		this.#isModeSwitchEnabled = isModeSwitchEnabled;
+		this.#markStale = markStale;
+		this.#onSectionOpen = onSectionOpen;
+		this.#isRefreshMarked = isMarked;
+		this.#refreshGenerationOf = generationOf;
+		this.#settleRefresh = settle;
 	}
 
-	// A row of the block carries its own copy of the title (the list is its own read, not a view over
-	// the tree), so a rename has to reach it as well - including for an object no loaded branch holds.
-	// Called from the local patchers of documents and collections: one gesture, one place to change.
-	patchFavoriteTitle(entityType: string, entityId: number, title: mixed): boolean
+	// A row of the block carries its own copy of the title and the emoji (the list is its own read, not a
+	// view over the tree), so a change has to reach it as well - including for an object no loaded branch
+	// holds. Called from the local patchers of documents and collections: one gesture, one place to change.
+	// Only the fields present are applied: an empty title is never one, a null emoji removes the emoji.
+	patchFavorite(entityType: string, entityId: number, fields: { title?: mixed, emoji?: mixed } = {}): boolean
 	{
 		const target = this.#normalizeTarget({ entityType, entityId });
-		if (target === null || typeof title !== 'string' || title === '')
+		if (target === null || !Type.isPlainObject(fields))
 		{
 			return false;
 		}
 
 		const row = this.#findRow(target);
-		if (row === null || row.title === title)
+		const patched = row !== null && this.#applyCopyPatch(row, fields, (patch) => this.#patchRow(target, patch));
+		// The tracked list holds rows of its own, loaded apart from the favorites.
+		const subscription = this.#findSubscriptionRow(target);
+		const patchedSubscription = subscription !== null && this.#applyCopyPatch(
+			subscription,
+			fields,
+			(patch) => this.#patchSubscriptionRow(target, patch),
+		);
+
+		return patched || patchedSubscription;
+	}
+
+	#applyCopyPatch(row: Object, fields: Object, apply: (patch: Object) => void): boolean
+	{
+		const patch = {};
+		if (Type.isStringFilled(fields.title) && row.title !== fields.title)
+		{
+			patch.title = fields.title;
+		}
+
+		if ('emoji' in fields)
+		{
+			const emoji = Type.isStringFilled(fields.emoji) ? fields.emoji : null;
+			if ((row.emoji ?? null) !== emoji)
+			{
+				patch.emoji = emoji;
+			}
+		}
+
+		if (Object.keys(patch).length === 0)
 		{
 			return false;
 		}
 
-		this.#patchRow(target, { title });
+		apply(patch);
 
 		return true;
 	}
@@ -252,77 +365,463 @@ export class SidebarFavoriteActions
 	// The membership row itself is deliberately left alone by the server when access changes (a
 	// favorite outlives the access), so a returned grant brings the row back where it stood.
 	//
-	// Debounced like the other readers of the same pushes: a cascade names every document it touched
-	// and arrives as a burst, and one read after it answers the whole burst.
-	invalidateComposition(): void
+	// The same holds for the notifications list. Which of the two a push touches is the answer of the
+	// rules table; here they are marked like the other readers of the same pushes: a cascade names every
+	// document it touched and arrives as a burst, and one read after it answers the whole burst.
+	invalidateLists({ favorites, subscriptions, counts }: {
+		favorites: boolean,
+		subscriptions: boolean,
+		counts: boolean,
+	}): void
 	{
-		if (!this.#state.favoritesHydrated.value)
+		if (!this.#personalListsEnabled)
 		{
-			// Nothing has been read yet, so there is nothing on screen to correct: the first read of the
-			// block carries the change on its own.
 			return;
 		}
 
-		if (this.#accessRefreshTimer !== null)
+		// The lists go first, so the counters can see that a page is coming to carry them.
+		this.#scheduleReread([
+			...(favorites ? [LIST_FAVORITES] : []),
+			...(subscriptions ? [LIST_SUBSCRIPTIONS] : []),
+		]);
+
+		if (counts)
 		{
-			clearTimeout(this.#accessRefreshTimer);
+			this.#markStale(RefreshKey.FAVORITES_COUNT);
+			this.#markStale(RefreshKey.SUBSCRIPTIONS_COUNT);
+		}
+	}
+
+	// Every list a burst touched is marked for the refresh coordinator, which reads it once after the burst.
+	// A list nothing has been read into yet has nothing on screen to correct - its first read carries the
+	// change on its own.
+	#scheduleReread(lists: string[]): void
+	{
+		const due = lists.filter((list) => this.#isListRead(list) || this.#isListReading(list));
+		if (due.includes(LIST_FAVORITES))
+		{
+			this.#markStale(RefreshKey.FAVORITES);
 		}
 
-		const delay = REFRESH_DEBOUNCE_MIN_MS + Math.floor(Math.random() * REFRESH_DEBOUNCE_JITTER_MS);
-		this.#accessRefreshTimer = setTimeout(() => {
-			this.#accessRefreshTimer = null;
-			void this.reloadFavorites();
-		}, delay);
+		if (due.includes(LIST_SUBSCRIPTIONS))
+		{
+			this.#markStale(RefreshKey.SUBSCRIPTIONS);
+		}
+	}
+
+	#isListRead(list: string): boolean
+	{
+		return list === LIST_SUBSCRIPTIONS
+			? this.#state.subscriptionsLoaded.value
+			: this.#state.favoritesHydrated.value
+		;
+	}
+
+	// A page on its way was read from a server that may not know a change made now - even into a list
+	// that holds nothing yet, or none of the rows the change touches.
+	#isListReading(list: string): boolean
+	{
+		return list === LIST_SUBSCRIPTIONS
+			? this.#subscriptionsRequest !== null
+			: this.#readsInFlight.size > 0
+		;
+	}
+
+	// A move out of a knowledge base, an archive or a deletion changes what may be done to every
+	// article of the base it touched, and only the server knows how. The rows of articles of these
+	// bases in both lists lose their manage items until the lists are read again; a list with no such
+	// row is neither marked nor read.
+	suspendRowRights(collectionIds: mixed): void
+	{
+		const ids = new Set(
+			(Array.isArray(collectionIds) ? collectionIds : [])
+				.map((id) => Number(id))
+				.filter((id) => Number.isInteger(id) && id > 0),
+		);
+		if (ids.size === 0)
+		{
+			return;
+		}
+
+		this.#recordRowOperation({ collectionIds: ids, patch: { rightsPending: true } }, true);
+	}
+
+	// The rows of a moved article follow it to its new place in both lists. The right in the new base
+	// is known after a move of our own (true), known to be absent (false) or unknown (null): an unknown
+	// one keeps the manage items away until the lists are read again.
+	patchFavoritePlacement(
+		documentId: mixed,
+		{ collectionId, parentId = null, canEditCollection = null }: {
+			collectionId: number,
+			parentId?: number | null,
+			canEditCollection?: boolean | null,
+		} = {},
+	): void
+	{
+		const id = Number(documentId);
+		const targetCollectionId = Number(collectionId);
+		if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(targetCollectionId) || targetCollectionId <= 0)
+		{
+			return;
+		}
+
+		const targetParentId = Number(parentId);
+		const patch: Object = {
+			collectionId: targetCollectionId,
+			parentId: Number.isInteger(targetParentId) && targetParentId > 0 ? targetParentId : null,
+			collectionArchived: false,
+		};
+		if (canEditCollection === true)
+		{
+			// A manager of the base reads the article through the tree of the base, not through a grant.
+			Object.assign(patch, { canEditCollection: true, expandVia: 'tree', rightsPending: false });
+		}
+		else if (canEditCollection === false)
+		{
+			Object.assign(patch, { canEditCollection: false, rightsPending: false });
+		}
+		else
+		{
+			patch.rightsPending = true;
+		}
+
+		this.#recordRowOperation({ documentId: id, patch }, patch.rightsPending === true);
+	}
+
+	// A change of the rows starts a new generation for every list holding a row it touches: it is
+	// applied now, kept against the reads already on their way, and - when it leaves something unknown -
+	// answered by a read of those lists.
+	#recordRowOperation(change: Object, needsReread: boolean): void
+	{
+		const lists = [LIST_FAVORITES, LIST_SUBSCRIPTIONS].filter((list) => (
+			this.#isListReading(list)
+			|| this.#rowsOf(list).value.some((row) => this.#concernsRow(row, change))
+		));
+		if (lists.length === 0)
+		{
+			return;
+		}
+
+		this.#invalidation += 1;
+		const operation: RowOperation = { ...change, generation: this.#invalidation };
+		for (const list of lists)
+		{
+			this.#rowOperations[list].push(operation);
+			const rows = this.#rowsOf(list);
+			rows.value = rows.value.map((row) => this.#applyRowOperation(row, operation));
+		}
+
+		if (!needsReread)
+		{
+			return;
+		}
+
+		// Stale at once rather than when the timer fires: a read already on its way lands before it, and
+		// it must not take the mark for its own answer.
+		if (lists.includes(LIST_FAVORITES))
+		{
+			this.#state.favoritesStale.value = true;
+			this.#state.favoritesStaleToken++;
+		}
+
+		if (lists.includes(LIST_SUBSCRIPTIONS))
+		{
+			this.#state.subscriptionsStale.value = true;
+			this.#subscriptionsStaleGeneration = this.#invalidation;
+		}
+
+		this.#scheduleReread(lists);
+	}
+
+	#rowsOf(list: string): { value: Object[] }
+	{
+		return list === LIST_SUBSCRIPTIONS ? this.#state.subscriptions : this.#state.favorites;
+	}
+
+	// Only rows of articles: a knowledge base row answers for itself.
+	#concernsRow(row: Object, operation: Object): boolean
+	{
+		if (row?.entityType !== 'document')
+		{
+			return false;
+		}
+
+		return operation.collectionIds instanceof Set
+			? operation.collectionIds.has(Number(row.collectionId))
+			: Number(row.entityId) === operation.documentId
+		;
+	}
+
+	#applyRowOperation(row: Object, operation: Object): Object
+	{
+		return this.#concernsRow(row, operation) ? { ...row, ...operation.patch } : row;
+	}
+
+	// A landing page was read before every change made after it set out, so those are applied over it.
+	// A first page read from a server that knew a change answers it, and the change is forgotten; a
+	// failed read leaves the rows as they are, marks included.
+	#replayRowOperations(list: string, readGeneration: number, isFirstPage: boolean): void
+	{
+		const later = this.#rowOperations[list].filter((operation) => operation.generation > readGeneration);
+		if (later.length > 0)
+		{
+			const rows = this.#rowsOf(list);
+			rows.value = rows.value.map((row) => later.reduce(
+				(current, operation) => this.#applyRowOperation(current, operation),
+				row,
+			));
+		}
+
+		if (isFirstPage)
+		{
+			this.#rowOperations[list] = later;
+		}
 	}
 
 	setFavoritesSectionExpanded(expanded: boolean): void
 	{
-		this.#state.favoritesSectionExpanded.value = expanded === true;
+		this.#setSectionExpanded(expanded === true);
 	}
 
 	toggleFavoritesSection(): void
 	{
-		this.#state.favoritesSectionExpanded.value = !this.#state.favoritesSectionExpanded.value;
+		this.#setSectionExpanded(!this.#state.favoritesSectionExpanded.value);
 	}
 
-	// The filter is a request parameter, not a client-side sieve: filtering on the client would
-	// hand out pages with holes in them and break the cursor. Both directions of the press are answered
-	// here all the same, in the frame of the press: the rows on screen carry the same `notified` the
-	// server filters by, so switching it on drops what it excludes, and what was dropped is kept, so
-	// switching it off puts it back. The page still comes from the server - it alone knows what lies
-	// past the rows already read, and it is what makes either answer exact.
-	async setFavoritesFilter(onlyNotified: boolean): Promise<void>
+	// The list and the counters of the mode switch are drawn only in an open block, so what a push
+	// marked while it was closed is read when it opens.
+	#setSectionExpanded(expanded: boolean): void
 	{
-		const next = onlyNotified === true;
-		if (this.#state.favoritesOnlyNotified.value === next)
+		const opened = expanded && !this.#state.favoritesSectionExpanded.value;
+		this.#state.favoritesSectionExpanded.value = expanded;
+		if (opened)
+		{
+			// Only the list of the mode on screen is read; the counters wait for it if it carries them.
+			this.#onSectionOpen(RefreshKey.FAVORITES);
+			this.#onSectionOpen(RefreshKey.SUBSCRIPTIONS);
+			this.#onCountsVisible();
+		}
+	}
+
+	// The two modes hold two lists, so a switch replaces nothing and waits for nothing: the rows of
+	// the mode being left stay where they are, and the mode being entered draws whatever it has already
+	// read. Only a mode that has never been read costs a request, and only its first one.
+	hydrateHasSubscriptions(hasSubscriptions: mixed): void
+	{
+		this.#state.hasSubscriptions.value = hasSubscriptions === true;
+	}
+
+	// Seeded from the mount payload so the counters show without a request.
+	setFavoritesCount(count: mixed, cap: mixed = 0): void
+	{
+		this.#state.favoritesCount.value = Math.max(0, Number(count) || 0);
+		this.#state.favoritesCountCap.value = Math.max(0, Number(cap) || 0);
+	}
+
+	setSubscriptionsCount(count: mixed, cap: mixed = 0): void
+	{
+		this.#state.subscriptionsCount.value = Math.max(0, Number(count) || 0);
+		this.#state.subscriptionsCountCap.value = Math.max(0, Number(cap) || 0);
+	}
+
+	// Counts are server-side, so every change applied in place must re-read them.
+	async refreshFavoritesCount(): Promise<void>
+	{
+		await this.#refreshCount({
+			read: () => this.#api.countFavorites(),
+			apply: (count: number, cap: number) => this.setFavoritesCount(count, cap),
+			pending: 'favoritesCountRequest',
+			queued: 'favoritesCountQueued',
+			again: () => this.refreshFavoritesCount(),
+		});
+	}
+
+	async refreshSubscriptionsCount(): Promise<void>
+	{
+		await this.#refreshCount({
+			read: () => this.#api.countSubscriptions(),
+			apply: (count: number, cap: number) => {
+				this.setSubscriptionsCount(count, cap);
+				// Keep the flag in sync: the block relies on it while nothing is starred.
+				this.#state.hasSubscriptions.value = this.#state.subscriptionsCount.value > 0;
+			},
+			pending: 'subscriptionsCountRequest',
+			queued: 'subscriptionsCountQueued',
+			again: () => this.refreshSubscriptionsCount(),
+		});
+	}
+
+	// A call during a running read queues exactly one extra read: the running one may predate the change.
+	async #refreshCount({ read, apply, pending, queued, again }: {
+		read: () => Promise<{ count: number, cap: number }>,
+		apply: (count: number, cap: number) => void,
+		pending: string,
+		queued: string,
+		again: () => Promise<void>,
+	}): Promise<void>
+	{
+		if (!this.#isModeSwitchEnabled())
 		{
 			return;
 		}
 
-		this.#state.favoritesOnlyNotified.value = next;
-		if (next)
+		if (this.#state[pending])
 		{
-			const rows = this.#state.favorites.value;
-			this.#hiddenByFilter = rows.filter((row) => !this.#passesFilter(row));
-			this.#state.favorites.value = rows.filter((row) => this.#passesFilter(row));
+			this.#state[queued] = true;
+			await this.#state[pending];
+
+			return;
+		}
+
+		const request = (async () => {
+			try
+			{
+				const { count, cap } = await read();
+				apply(count, cap);
+			}
+			catch
+			{
+				// Keep the previous value: zero would read as "nothing here".
+			}
+			finally
+			{
+				this.#state[pending] = null;
+			}
+
+			if (this.#state[queued])
+			{
+				this.#state[queued] = false;
+				await again();
+			}
+		})();
+
+		this.#state[pending] = request;
+		await request;
+	}
+
+	async setFavoritesMode(mode: mixed): Promise<void>
+	{
+		const next = mode === FAVORITES_MODE_NOTIFICATIONS
+			? FAVORITES_MODE_NOTIFICATIONS
+			: FAVORITES_MODE_FAVORITES
+		;
+		if (this.#state.favoritesMode.value === next)
+		{
+			return;
+		}
+
+		this.#state.favoritesMode.value = next;
+		if (next === FAVORITES_MODE_NOTIFICATIONS)
+		{
+			// A list never read costs its first page, and so does one a subscription written elsewhere has
+			// marked stale (EVENT-01): both are answered by the same first page, never by an append. A list
+			// a push marked while the other mode was on screen is read by the coordinator, once.
+			if (!this.#state.subscriptionsLoaded.value || this.#state.subscriptionsStale.value)
+			{
+				await this.#loadSubscriptions(false);
+			}
+			else
+			{
+				this.#onSectionOpen(RefreshKey.SUBSCRIPTIONS);
+			}
+
+			this.#onCountsVisible();
+
+			return;
+		}
+
+		if (this.#state.favoritesHydrated.value)
+		{
+			this.#onSectionOpen(RefreshKey.FAVORITES);
 		}
 		else
 		{
-			this.#state.favorites.value = this.#restoreHidden();
+			await this.loadFavoritesPage();
 		}
 
-		// Marked for the length of this read alone: switching the filter off with nothing to restore
-		// leaves the block empty and unfiltered until the page lands, and the block is not allowed to
-		// collapse under the pointer that is still on its button. Every other read of the list leaves the
-		// visibility of the block to its contents.
-		this.#state.favoritesFilterReloading.value = true;
-		try
+		this.#onCountsVisible();
+	}
+
+	// The coordinator reads the notifications list through here: always its first page, and never by
+	// joining a read that set out before the mark it answers.
+	async reloadSubscriptions(): Promise<void>
+	{
+		while (this.#subscriptionsRequest !== null)
 		{
-			await this.reloadFavorites();
+			// eslint-disable-next-line no-await-in-loop
+			await this.#subscriptionsRequest;
 		}
-		finally
+
+		await this.#loadSubscriptions(false);
+	}
+
+	// The counters are read on their own only when no page of the list on screen is coming to carry them;
+	// the coordinator tells which. Asked again whenever that may have changed.
+	#onCountsVisible(): void
+	{
+		this.#onSectionOpen(RefreshKey.FAVORITES_COUNT);
+		this.#onSectionOpen(RefreshKey.SUBSCRIPTIONS_COUNT);
+	}
+
+	// Whether a first page about to be read should carry both counters: they are marked, and the switch
+	// that draws them is there.
+	#countGenerations(): { favorites: number, subscriptions: number } | null
+	{
+		const marked = this.#isRefreshMarked(RefreshKey.FAVORITES_COUNT)
+			|| this.#isRefreshMarked(RefreshKey.SUBSCRIPTIONS_COUNT)
+		;
+		if (!marked || !this.#isModeSwitchEnabled())
 		{
-			this.#state.favoritesFilterReloading.value = false;
+			return null;
+		}
+
+		return {
+			favorites: this.#refreshGenerationOf(RefreshKey.FAVORITES_COUNT),
+			subscriptions: this.#refreshGenerationOf(RefreshKey.SUBSCRIPTIONS_COUNT),
+		};
+	}
+
+	// What a first page answered: the marks of its list made before it set out, and the counters if it
+	// carried them. A server that did not carry them leaves the counters to reads of their own.
+	#settleFirstPage(
+		listKey: string,
+		listGeneration: number,
+		counted: { favorites: number, subscriptions: number } | null,
+		counts: mixed,
+	): void
+	{
+		this.#settleRefresh(listKey, listGeneration);
+		if (counted !== null && counts)
+		{
+			this.setFavoritesCount(counts.favorites.count, counts.favorites.cap);
+			this.setSubscriptionsCount(counts.subscriptions.count, counts.subscriptions.cap);
+			this.#state.hasSubscriptions.value = this.#state.subscriptionsCount.value > 0;
+			this.#settleRefresh(RefreshKey.FAVORITES_COUNT, counted.favorites);
+			this.#settleRefresh(RefreshKey.SUBSCRIPTIONS_COUNT, counted.subscriptions);
+		}
+
+		this.#onCountsVisible();
+	}
+
+	// First read and every following page of the subscriptions list, the same way loadFavoritesPage
+	// answers for the favorites: which of the two it is follows from the state. It is the retry as well -
+	// a failed first page left the list unread, a failed next page left the cursor where it was.
+	async loadSubscriptionsPage(): Promise<void>
+	{
+		// A stale list is answered by its first page, never by an append: the retry after a failed re-read
+		// and the scroll sentinel included.
+		if (!this.#state.subscriptionsLoaded.value || this.#state.subscriptionsStale.value)
+		{
+			await this.#loadSubscriptions(false);
+
+			return;
+		}
+
+		// The end of the list is the absent cursor, never a short page: the server drops rows whose
+		// document went out of sight between two reads.
+		if (this.#state.subscriptionsCursor.value !== null)
+		{
+			await this.#loadSubscriptions(true);
 		}
 	}
 
@@ -359,6 +858,11 @@ export class SidebarFavoriteActions
 		{
 			delete this.#state.favoritesPending[key];
 			this.#unanswered.delete(key);
+			// The press is answered - by the write, or by the refusal that rolled it back - so what the
+			// block holds now is what a read older than the answer may not undo. Read off the state
+			// rather than from the intent: a rolled-back press settles at the value it went back to.
+			const value = this.#isFavorite(normalized.entityType, normalized.entityId);
+			this.#settle(normalized, value, value ? this.#findRow(normalized) : null);
 		}
 	}
 
@@ -387,6 +891,26 @@ export class SidebarFavoriteActions
 			return;
 		}
 
+		await this.#loadFavoriteBranch(target, key);
+	}
+
+	// Opening on the way of a move inside a branch of the block (a hover, a keystroke into a row): a row
+	// already open stays open - a toggle would close it under the pointer. The tree is not touched.
+	async expandFavoriteNested(item: mixed): Promise<void>
+	{
+		const target = this.#normalizeExpandTarget(item);
+		if (target === null)
+		{
+			return;
+		}
+
+		const key = this.#expandKeyOf(target);
+		if (this.#state.favoritesExpanded[key] === true)
+		{
+			return;
+		}
+
+		this.#state.favoritesExpanded[key] = true;
 		await this.#loadFavoriteBranch(target, key);
 	}
 
@@ -521,6 +1045,13 @@ export class SidebarFavoriteActions
 			do
 			{
 				this.#inheritanceRefreshQueued = false;
+				// The rows of the notifications list carry the same bells: read now if that mode is on
+				// screen, on entering it otherwise.
+				if (this.#state.subscriptionsLoaded.value)
+				{
+					this.#markStale(RefreshKey.SUBSCRIPTIONS);
+					this.#onSectionOpen(RefreshKey.SUBSCRIPTIONS);
+				}
 				// eslint-disable-next-line no-await-in-loop
 				await this.reloadFavorites();
 				// Every opened branch at once, not a request per branch: one press on a knowledge base with
@@ -641,12 +1172,13 @@ export class SidebarFavoriteActions
 	// MODES-01: every branch that leans on a mode outside the shipping stands behind the map, so in the
 	// shipping the press comes down to a pair - a shipped subscription goes off, anything else goes on.
 	// The branches themselves stay in working order: returning a mode to the map is all it takes.
-	async toggleFavoriteNotify(target: mixed): Promise<void>
+	// True once the server has taken the change.
+	async toggleFavoriteNotify(target: mixed): Promise<boolean>
 	{
 		const normalized = this.#normalizeTarget(target);
 		if (normalized === null)
 		{
-			return;
+			return false;
 		}
 
 		const current = this.#notifyStateOf(normalized.entityType, normalized.entityId);
@@ -663,18 +1195,14 @@ export class SidebarFavoriteActions
 		;
 		if (isMuted || isSubscribed)
 		{
-			await this.clearFavoriteNotify(normalized);
-
-			return;
+			return this.clearFavoriteNotify(normalized);
 		}
 
 		if (canMute && current?.inherited === true)
 		{
 			// Outside the list only muting is on offer, and muting is what a covered object
 			// gets here too: the depth of the covering subscription is not this row's to change.
-			await this.setFavoriteNotify(normalized, MODE_MUTED);
-
-			return;
+			return this.setFavoriteNotify(normalized, MODE_MUTED);
 		}
 
 		const mode = this.#shippedModeOf(normalized.entityType);
@@ -683,22 +1211,22 @@ export class SidebarFavoriteActions
 			// Nothing to write: a knowledge base is subscribed with `all` alone, and `all` is not shipped.
 			// Its row carries no bell either, so this is unreachable from the interface - it only keeps the
 			// action honest for a caller that has one.
-			return;
+			return false;
 		}
 
-		await this.setFavoriteNotify(normalized, mode);
+		return this.setFavoriteNotify(normalized, mode);
 	}
 
 	// Explicit depth, chosen in the popover of a row with nested documents.
-	async setFavoriteNotify(target: mixed, mode: string): Promise<void>
+	async setFavoriteNotify(target: mixed, mode: string): Promise<boolean>
 	{
-		await this.#writeNotify(target, mode);
+		return this.#writeNotify(target, mode);
 	}
 
 	// "Off" for a direct subscription and "resume" for a muted object are the same call.
-	async clearFavoriteNotify(target: mixed): Promise<void>
+	async clearFavoriteNotify(target: mixed): Promise<boolean>
 	{
-		await this.#writeNotify(target, null);
+		return this.#writeNotify(target, null);
 	}
 
 	// subscriptionSet. Idempotent: the initiator is not excluded from the broadcast, so
@@ -706,14 +1234,113 @@ export class SidebarFavoriteActions
 	// skipped - inventing a state for them would light a bell on a row nobody asked about.
 	applySubscriptionSet(params: Object): void
 	{
-		this.#applyRemoteMode(params, this.#normalizeMode(params?.mode));
+		const mode = this.#normalizeMode(params?.mode);
+		const target = this.#normalizeTarget({
+			entityType: params?.scope,
+			entityId: Number(params?.entityId),
+		});
+		this.#raiseHasSubscriptions(target, mode);
+		// EVENT-01: a subscription written in another tab belongs somewhere in this list, and where is
+		// the server's answer - the order is keyed on row ids the client has never seen. So the list is
+		// marked stale and re-read from its first page on the next entry into the mode, instead of a row
+		// being invented at a place of our choosing. Our own echo has nothing to re-read for.
+		if (!this.#holdsSubscription(target, mode))
+		{
+			this.#markSubscriptionsStale();
+		}
+
+		this.#applyRemoteMode(params, mode);
+		this.#markStale(RefreshKey.SUBSCRIPTIONS_COUNT);
 	}
 
-	// subscriptionRemove. Also arrives from the cascade of a star being taken off, and the
-	// handler makes no distinction: the row is gone either way.
+	// subscriptionRemove. Since [P1] this is a subscription of its own going away and nothing else: a
+	// star taken off no longer cascades into one (EVENT-01).
 	applySubscriptionRemove(params: Object): void
 	{
+		const target = this.#normalizeTarget({
+			entityType: params?.scope,
+			entityId: Number(params?.entityId),
+		});
+		if (target !== null)
+		{
+			// AC-013. Done outside #applyRemoteMode on purpose: that path answers the bell of a row, and a
+			// row that stands ONLY in the notifications list has no notification state to read, so it
+			// would be taken for an object the sidebar knows nothing about and left alone.
+			this.#dropSubscriptionRow(target);
+		}
+
 		this.#applyRemoteMode(params, null);
+		this.#markStale(RefreshKey.SUBSCRIPTIONS_COUNT);
+	}
+
+	// A list nobody has read yet has nothing to lose and nothing to re-read: the first entry into the
+	// mode will read it whole anyway.
+	#markSubscriptionsStale(): void
+	{
+		// Unless its first page is on its way: that page may be older than the mark.
+		if (!this.#state.subscriptionsLoaded.value && this.#subscriptionsRequest === null)
+		{
+			return;
+		}
+
+		this.#state.subscriptionsStale.value = true;
+		this.#subscriptionsStaleGeneration = this.#invalidation;
+		// The mode is already on screen, so there is no next entry into it to carry the re-read: the
+		// list would stand without the row until the user switched modes or reloaded the page. The read
+		// the switch would have done happens here instead, and the flag above still covers the mode
+		// nobody is looking at.
+		if (this.#state.favoritesMode.value === FAVORITES_MODE_NOTIFICATIONS)
+		{
+			void this.#loadSubscriptions(false);
+		}
+	}
+
+	// DTO-02: the section itself is the only way into the notifications mode, and with nothing starred
+	// it stands on this flag alone. So the flag follows the first subscription that reaches the list,
+	// whoever wrote it - otherwise the mode is out of reach until the page is reloaded.
+	#raiseHasSubscriptions(target: FavoriteTarget | null, mode: string | null): void
+	{
+		if (target !== null && isShippedSubscriptionMode(target.entityType, mode))
+		{
+			this.#state.hasSubscriptions.value = true;
+		}
+	}
+
+	// And the one fact that lowers it again. The client keeps no count of subscriptions, but a list read
+	// to its end IS one: its rows are judged by the very predicate the server answers DTO-02 with, so an
+	// empty list with no cursor left is "follows nothing" and not a guess. Asked only of a list that has
+	// been read - an unread one says nothing about the world.
+	#settleHasSubscriptions(): void
+	{
+		if (!this.#state.subscriptionsLoaded.value || this.#state.subscriptionsCursor.value !== null)
+		{
+			return;
+		}
+
+		this.#state.hasSubscriptions.value = this.#state.subscriptions.value.length > 0;
+	}
+
+	// Whether the list on screen already stands as the event describes it. Our own write comes back
+	// through the push channel as well (the initiator is not excluded from the broadcast), and by then
+	// this tab has applied it: the mode is the one the block holds - the test #applyRemoteMode makes
+	// for the same reason - and the row is where the write left it. A write that would ADD a row to the
+	// list is not settled by that: the place of a new row is the server's answer.
+	#holdsSubscription(target: FavoriteTarget | null, mode: string | null): boolean
+	{
+		if (target === null)
+		{
+			return false;
+		}
+
+		const current = this.#notifyStateOf(target.entityType, target.entityId);
+		if (current === null || (current.mode ?? null) !== mode)
+		{
+			return false;
+		}
+
+		return !isShippedSubscriptionMode(target.entityType, mode)
+			|| this.#findSubscriptionRow(target) !== null
+		;
 	}
 
 	#applyRemoteMode(params: Object, mode: string | null): void
@@ -752,18 +1379,18 @@ export class SidebarFavoriteActions
 		}
 	}
 
-	async #writeNotify(target: mixed, mode: string | null): Promise<void>
+	async #writeNotify(target: mixed, mode: string | null): Promise<boolean>
 	{
 		const normalized = this.#normalizeTarget(target);
 		if (normalized === null)
 		{
-			return;
+			return false;
 		}
 
 		const key = favoriteKey(normalized.entityType, normalized.entityId);
 		if (this.#state.favoritesNotifyPending[key] === true)
 		{
-			return;
+			return false;
 		}
 
 		// Optimistic: the state a successful call leads to follows from DTO-02 alone - a direct row
@@ -778,6 +1405,27 @@ export class SidebarFavoriteActions
 				? this.#api.removeSubscription(normalized)
 				: this.#api.setSubscription(normalized, mode));
 
+			this.#raiseHasSubscriptions(normalized, mode);
+
+			// The list gained a row, and where it belongs in the order is the server's answer, so it is
+			// re-read rather than invented here (EVENT-01) - the same treatment a subscription written in
+			// another tab gets. Asked for on our own write instead of waiting for its echo from the push:
+			// the write has to reach the list even where the channel is silent.
+			if (isShippedSubscriptionMode(normalized.entityType, mode)
+				&& this.#findSubscriptionRow(normalized) === null)
+			{
+				this.#markSubscriptionsStale();
+			}
+
+			// AC-008 / AC-009: the row leaves the notifications list once the removal is ANSWERED. Not
+			// optimistically: the list is paged by a cursor over a server-side order, so a row taken out
+			// of the middle of a read window has nowhere to be put back if the call fails. A press that
+			// only resumes a muted object drops nothing - a muted object is on no page of this list.
+			if (mode === null)
+			{
+				this.#dropSubscriptionRow(normalized);
+			}
+
 			if (this.#coversOtherRows(normalized, previous?.mode ?? null, mode))
 			{
 				await this.#refreshInheritance();
@@ -791,21 +1439,18 @@ export class SidebarFavoriteActions
 				this.#notifyStateOf(normalized.entityType, normalized.entityId),
 				true,
 			);
+			void this.refreshSubscriptionsCount();
+
+			return true;
 		}
 		catch (error)
 		{
 			// The failed change goes back to what it was and the composition of the list is
 			// untouched: notifications and membership are separate things.
 			this.#patchNotify(normalized, previous);
-			if (String(error?.code || '') === FAVORITE_REQUIRED_ERROR)
-			{
-				// The target is not in the list any more. Which rows are is the server's answer.
-				await this.reloadFavorites();
-
-				return;
-			}
-
 			this.#notify(this.#messages.favoriteNotifyFailed || error?.message || '');
+
+			return false;
 		}
 		finally
 		{
@@ -825,6 +1470,10 @@ export class SidebarFavoriteActions
 		{
 			this.#patchRow(target, { notify });
 		}
+
+		// The same object may stand in both lists, and the row of the notifications mode reads its bell
+		// from its own copy of the DTO - patching only the favorites would leave that bell behind.
+		this.#patchSubscriptionRow(target, { notify });
 
 		if (target.entityType === 'document' && this.#state.favoritesCoverage[String(target.entityId)] !== undefined)
 		{
@@ -909,6 +1558,22 @@ export class SidebarFavoriteActions
 			this.#applyingExternalNotify = false;
 		}
 
+		if (params?.confirmed === true)
+		{
+			// A subscription written anywhere makes the section reachable, the bell of the editor
+			// included. Only the confirmed announcement counts: an optimistic one may still fail.
+			this.#raiseHasSubscriptions(target, state.mode ?? null);
+
+			// And the list of the mode gains a row the same way, whoever pressed the bell. The editor
+			// stands in this tab, so this is the announcement the list hears - the push is the same news
+			// arriving again, and by then the mark is spent.
+			if (isShippedSubscriptionMode(target.entityType, state.mode ?? null)
+				&& this.#findSubscriptionRow(target) === null)
+			{
+				this.#markSubscriptionsStale();
+			}
+		}
+
 		// Only once the sender has the server's answer: re-reading on the optimistic announcement would
 		// read the state from before the write and put it back on screen (`confirmed` in the payload).
 		if (params?.confirmed === true && this.#coversOtherRows(target, previous?.mode ?? null, state.mode ?? null))
@@ -970,6 +1635,7 @@ export class SidebarFavoriteActions
 
 		this.#setIndex(target, true);
 		this.#applyPositions(params?.affectedPositions);
+		this.#markStale(RefreshKey.FAVORITES_COUNT);
 
 		// The push carries the finished row, in the same shape a page of the list does - so a
 		// row the block has never seen goes in from here, and one it holds (the provisional row of a press
@@ -1010,6 +1676,7 @@ export class SidebarFavoriteActions
 
 		this.#setIndex(target, false);
 		this.#dropRow(target);
+		this.#markStale(RefreshKey.FAVORITES_COUNT);
 	}
 
 	// favoriteMove. Mass renumbering arrives as requestRefetch instead of positions.
@@ -1046,20 +1713,20 @@ export class SidebarFavoriteActions
 	// Manual order. The gap comes from the drag as a pair of row ids; the order moves at once
 	// and is then overwritten by what the server confirmed - two sessions reordering the same list can
 	// only converge on the server's answer.
-	async moveFavoriteRow(dragId: number, targetId: number, placement: string): Promise<void>
+	async moveFavoriteRow(dragId: number, targetId: number, placement: string): Promise<boolean>
 	{
 		const rows = this.#state.favorites.value;
 		const dragRow = rows.find((row) => Number(row.id) === Number(dragId)) ?? null;
 		const targetRow = rows.find((row) => Number(row.id) === Number(targetId)) ?? null;
 		if (dragRow === null || targetRow === null || dragRow === targetRow)
 		{
-			return;
+			return false;
 		}
 
 		const target = this.#normalizeTarget(dragRow);
 		if (target === null)
 		{
-			return;
+			return false;
 		}
 
 		// The position the server last confirmed for this row. Putting that one value back is
@@ -1082,10 +1749,12 @@ export class SidebarFavoriteActions
 			}
 			this.#notify(this.#messages.favoriteMoveFailed || error?.message || '');
 
-			return;
+			return false;
 		}
 
 		this.#applyServerPosition(target, response);
+
+		return true;
 	}
 
 	// The moved row is patched last: the renumbering carries a value for it too, and the one the
@@ -1199,6 +1868,7 @@ export class SidebarFavoriteActions
 		}
 
 		this.#applyPositions(response.affectedPositions);
+		void this.refreshFavoritesCount();
 		if (response.item !== null)
 		{
 			this.#putRow(response.item);
@@ -1237,6 +1907,7 @@ export class SidebarFavoriteActions
 			entityType: target.entityType,
 			entityId: target.entityId,
 			title,
+			emoji: typeof hint?.emoji === 'string' && hint.emoji !== '' ? hint.emoji : null,
 			position: this.#topPosition() + 1,
 			collectionId: Number.isInteger(collectionId) && collectionId > 0 ? collectionId : 0,
 			parentId: Number.isInteger(parentId) && parentId > 0 ? parentId : null,
@@ -1244,6 +1915,12 @@ export class SidebarFavoriteActions
 			hasChildren: hint?.hasChildren === true && Number.isInteger(collectionId) && collectionId > 0,
 			expandVia: hint?.expandVia === 'accessibleTree' ? 'accessibleTree' : 'tree',
 			notify: { ...EMPTY_NOTIFY },
+			// What the star knows about the base; an unknown right is a refusal, as in a page of the list.
+			canEditCollection: hint?.canEditCollection === true,
+			canManagePermissions: hint?.canManagePermissions === true,
+			isArchived: hint?.isArchived === true,
+			collectionArchived: hint?.collectionArchived === true,
+			rightsPending: false,
 			isProvisional: true,
 		};
 	}
@@ -1258,7 +1935,7 @@ export class SidebarFavoriteActions
 		}
 
 		const row = this.#provisionalRow(target, hint);
-		if (row === null || !this.#passesFilter(row))
+		if (row === null)
 		{
 			return false;
 		}
@@ -1275,8 +1952,7 @@ export class SidebarFavoriteActions
 		return true;
 	}
 
-	// One finished row into the block, in place of whatever stood under its key. Under the
-	// notification filter a row that nothing reaches has no place on screen.
+	// One finished row into the block, in place of whatever stood under its key.
 	#putRow(row: Object): void
 	{
 		const target = this.#normalizeTarget(row);
@@ -1288,70 +1964,7 @@ export class SidebarFavoriteActions
 		const rest = this.#state.favorites.value.filter((item) => !(
 			item.entityType === target.entityType && Number(item.entityId) === target.entityId
 		));
-		if (this.#passesFilter(row))
-		{
-			this.#forgetHidden(target);
-			this.#state.favorites.value = this.#sort([...rest, row]);
-
-			return;
-		}
-
-		// Off the screen, but into the snapshot the filter is switched off from: kept out of it, the row
-		// would come back as it was before this update.
-		this.#rememberHidden(row);
-		this.#state.favorites.value = rest;
-	}
-
-	// The snapshot only holds rows the filter itself excluded, so it is written to and read from nowhere
-	// but here, #dropRow and setFavoritesFilter.
-	#rememberHidden(row: Object): void
-	{
-		const target = this.#normalizeTarget(row);
-		if (target === null)
-		{
-			return;
-		}
-
-		this.#forgetHidden(target);
-		this.#hiddenByFilter = [...this.#hiddenByFilter, row];
-	}
-
-	#forgetHidden(target: FavoriteTarget): void
-	{
-		if (this.#hiddenByFilter.length === 0)
-		{
-			return;
-		}
-
-		this.#hiddenByFilter = this.#hiddenByFilter.filter((row) => !(
-			row.entityType === target.entityType && Number(row.entityId) === target.entityId
-		));
-	}
-
-	// Rows back onto the screen, in the order the server keeps them. A row on both sides is taken from
-	// the screen: that copy is the one the block has been keeping level with the server.
-	#restoreHidden(): Object[]
-	{
-		const visible = this.#state.favorites.value;
-		if (this.#hiddenByFilter.length === 0)
-		{
-			return visible;
-		}
-
-		const shown = new Set(visible.map((row) => favoriteKey(row.entityType, Number(row.entityId))));
-		const restored = this.#hiddenByFilter.filter(
-			(row) => !shown.has(favoriteKey(row.entityType, Number(row.entityId))),
-		);
-		this.#hiddenByFilter = [];
-
-		return this.#sort([...visible, ...restored]);
-	}
-
-	// The filter is a request parameter, so a row that arrives from anywhere but a page of the
-	// list has to be held to it here.
-	#passesFilter(row: Object): boolean
-	{
-		return this.#state.favoritesOnlyNotified.value !== true || row?.notify?.notified === true;
+		this.#state.favorites.value = this.#sort([...rest, row]);
 	}
 
 	// Position of the first row of the block; order is POSITION DESC.
@@ -1381,6 +1994,8 @@ export class SidebarFavoriteActions
 			return true;
 		}
 
+		void this.refreshFavoritesCount();
+
 		// Taking a row out reports nothing: the star itself is the feedback, and a toast for every press
 		// is noise. There is no undo offer - the row goes back by pressing the star again, so the
 		// removal response is not read here.
@@ -1389,6 +2004,29 @@ export class SidebarFavoriteActions
 
 	async #load(append: boolean): Promise<void>
 	{
+		// No lists, no read: the block settles empty instead of standing with a loader and then an
+		// error. Held here rather than at every caller - the block, the scroll sentinel, the pushes
+		// and every gesture that re-reads the list all end up in this one place.
+		if (!this.#personalListsEnabled)
+		{
+			this.#state.favoritesHydrated.value = true;
+			this.#state.favoritesStale.value = false;
+			this.#state.favoritesLoading.value = false;
+			this.#state.favoritesError.value = null;
+
+			return;
+		}
+
+		// A next page asked for while the first page of the list is read anew ("Retry" after a failed next
+		// page, the scroll sentinel) would be a page of the old list, its cursor from the old pages: the new
+		// first page answers it, and its own next page is asked for from there.
+		if (append && this.#state.favoritesRequest)
+		{
+			await this.#state.favoritesRequest;
+
+			return;
+		}
+
 		// Concurrent first reads collapse into one, the same way the accessible tree does it.
 		while (!append && this.#state.favoritesRequest)
 		{
@@ -1425,14 +2063,28 @@ export class SidebarFavoriteActions
 	async #loadRequest(append: boolean): Promise<void>
 	{
 		this.#state.favoritesLoading.value = true;
+		const sequence = append ? this.#favoritesSequence : ++this.#favoritesSequence;
+		const isCurrent = () => sequence === this.#favoritesSequence;
 		const staleToken = this.#state.favoritesStaleToken;
+		// The count this read sets out at: the answers stamped after it are the ones its page cannot
+		// know about, and they are applied over it when it lands.
+		const readGeneration = this.#generation;
+		const readInvalidation = this.#invalidation;
+		const readId = ++this.#readSeq;
+		this.#readsInFlight.set(readId, readGeneration);
+		const listGeneration = this.#refreshGenerationOf(RefreshKey.FAVORITES);
+		const counted = append ? null : this.#countGenerations();
 		try
 		{
 			const response = await this.#api.listFavorites({
 				limit: PAGE_SIZE,
 				afterCursor: append ? this.#state.favoritesCursor.value : null,
-				onlyNotified: this.#state.favoritesOnlyNotified.value,
+				...(counted === null ? {} : { withCounts: true }),
 			});
+			if (!isCurrent())
+			{
+				return;
+			}
 
 			this.#state.favorites.value = append
 				? this.#merge(this.#state.favorites.value, response.items)
@@ -1453,10 +2105,21 @@ export class SidebarFavoriteActions
 				this.#state.favoriteIndex[favoriteKey(row.entityType, row.entityId)] = true;
 			}
 
+			this.#reapplySettled(readGeneration);
 			this.#reapplyUnanswered();
+			this.#replayRowOperations(LIST_FAVORITES, readInvalidation, !append);
+			if (!append)
+			{
+				this.#settleFirstPage(RefreshKey.FAVORITES, listGeneration, counted, response.counts);
+			}
 		}
 		catch (error)
 		{
+			if (!isCurrent())
+			{
+				return;
+			}
+
 			// The failure stays inside the block: the rest of the sidebar is untouched and
 			// the block itself offers a retry.
 			this.#state.favoritesError.value = this.#messages.favoritesLoadError || error?.message || '';
@@ -1464,7 +2127,105 @@ export class SidebarFavoriteActions
 		}
 		finally
 		{
-			this.#state.favoritesLoading.value = false;
+			if (isCurrent())
+			{
+				this.#state.favoritesLoading.value = false;
+			}
+
+			this.#readsInFlight.delete(readId);
+			this.#pruneSettled();
+		}
+	}
+
+	async #loadSubscriptions(append: boolean): Promise<void>
+	{
+		while (this.#subscriptionsRequest !== null)
+		{
+			// Joining the request in flight answers the caller only when both ask for the same page. A
+			// first read that joined an append would return with the list still holding its old rows and
+			// its stale mark still up - the re-read the mark asked for would be lost until the next entry
+			// into the mode. So it waits the append out and then reads its own page. The same goes for a
+			// first page that set out before the list was marked: it cannot answer the mark.
+			const joined = this.#subscriptionsRequestAppend === append
+				&& (append || this.#subscriptionsRequestGeneration >= this.#subscriptionsStaleGeneration)
+			;
+			// eslint-disable-next-line no-await-in-loop
+			await this.#subscriptionsRequest;
+			if (joined)
+			{
+				return;
+			}
+		}
+
+		const readGeneration = this.#invalidation;
+		const request = this.#readSubscriptionsPage(append, readGeneration);
+		this.#subscriptionsRequest = request;
+		this.#subscriptionsRequestAppend = append;
+		this.#subscriptionsRequestGeneration = readGeneration;
+		try
+		{
+			await request;
+		}
+		finally
+		{
+			if (this.#subscriptionsRequest === request)
+			{
+				this.#subscriptionsRequest = null;
+			}
+		}
+	}
+
+	async #readSubscriptionsPage(append: boolean, readGeneration: number): Promise<void>
+	{
+		this.#state.subscriptionsLoading.value = true;
+		this.#state.subscriptionsError.value = null;
+		const listGeneration = this.#refreshGenerationOf(RefreshKey.SUBSCRIPTIONS);
+		const counted = append ? null : this.#countGenerations();
+		try
+		{
+			const page = await this.#api.listSubscriptions({
+				limit: PAGE_SIZE,
+				afterCursor: append ? this.#state.subscriptionsCursor.value : null,
+				...(counted === null ? {} : { withCounts: true }),
+			});
+
+			this.#state.subscriptions.value = append
+				? [...this.#state.subscriptions.value, ...page.items]
+				: page.items
+			;
+			this.#state.subscriptionsCursor.value = page.nextCursor;
+			this.#state.subscriptionsLoaded.value = true;
+			if (!append && readGeneration >= this.#subscriptionsStaleGeneration)
+			{
+				this.#state.subscriptionsStale.value = false;
+			}
+
+			this.#settleHasSubscriptions();
+
+			// The star of a row of this list comes from the same index the favorites pages feed, so both
+			// modes and the tree answer with one state. The rows carry the server's flag (DTO-01), and a
+			// press still outlives the page it raced - hence the reapply below, as in the favorites read.
+			for (const row of page.items)
+			{
+				this.#state.favoriteIndex[favoriteKey(row.entityType, row.entityId)] = row.isFavorite === true;
+			}
+
+			this.#reapplyUnanswered();
+			this.#replayRowOperations(LIST_SUBSCRIPTIONS, readGeneration, !append);
+			if (!append)
+			{
+				this.#settleFirstPage(RefreshKey.SUBSCRIPTIONS, listGeneration, counted, page.counts);
+			}
+		}
+		catch (error)
+		{
+			// The failure stays inside the mode that asked for the page: the favorites list keeps its
+			// own rows and its own error, and the section offers a retry.
+			this.#state.subscriptionsError.value = this.#messages.favoritesLoadError || error?.message || '';
+		}
+		finally
+		{
+			this.#state.subscriptionsLoading.value = false;
 		}
 	}
 
@@ -1488,6 +2249,77 @@ export class SidebarFavoriteActions
 			if (row !== null && this.#findRow(target) === null)
 			{
 				this.#putRow(row);
+			}
+		}
+	}
+
+	/**
+	 * The answer to a press, remembered until every read that set out before it has landed. Called
+	 * where the hold of {@see #unanswered} is released - the moment the block stops being protected
+	 * by it and a read older than the answer could still hand the old row back.
+	 *
+	 * `row` is what the block is to hold for this object; null for a removal, and null for an addition
+	 * whose row the block already carries - a landing page brings its own copy of that one.
+	 */
+	#settle(target: FavoriteTarget, value: boolean, row: Object | null = null): void
+	{
+		if (this.#readsInFlight.size === 0)
+		{
+			// Nothing is on its way, so nothing can arrive built from state older than this answer: a read
+			// dispatched from here on asks a server that already knows it.
+			this.#settled.clear();
+
+			return;
+		}
+
+		this.#generation += 1;
+		this.#settled.set(favoriteKey(target.entityType, target.entityId), {
+			target,
+			value,
+			row,
+			generation: this.#generation,
+		});
+	}
+
+	// Answers the landing page could not know about - those stamped after it set out - applied over it.
+	#reapplySettled(readGeneration: number): void
+	{
+		for (const { target, value, row, generation } of this.#settled.values())
+		{
+			if (generation < readGeneration)
+			{
+				continue;
+			}
+
+			this.#setIndex(target, value);
+			if (!value)
+			{
+				this.#dropRow(target);
+
+				continue;
+			}
+
+			if (row !== null && this.#findRow(target) === null)
+			{
+				this.#putRow(row);
+			}
+		}
+	}
+
+	// An answer older than every read still on its way is one no page can contradict any more.
+	#pruneSettled(): void
+	{
+		let oldest = Number.POSITIVE_INFINITY;
+		for (const generation of this.#readsInFlight.values())
+		{
+			oldest = Math.min(oldest, generation);
+		}
+
+		for (const [key, entry] of this.#settled)
+		{
+			if (entry.generation < oldest)
+			{
+				this.#settled.delete(key);
 			}
 		}
 	}
@@ -1573,7 +2405,10 @@ export class SidebarFavoriteActions
 		const pending = this.#unanswered.get(key) ?? null;
 		if (confirmed)
 		{
+			// The hold goes, so what the answer decided is kept against the reads that set out before it
+			// (see #settle). The row of an addition arrives with the answer below, and is put there.
 			this.#unanswered.delete(key);
+			this.#settle(target, value, null);
 		}
 
 		const row = this.#findRow(target);
@@ -1611,6 +2446,12 @@ export class SidebarFavoriteActions
 		if (item !== null)
 		{
 			this.#putRow(item);
+			if (confirmed)
+			{
+				// The finished row belongs to the answer as much as the flag does: a page read older than
+				// it carries no such row, and this is what puts it back over one (see #reapplySettled).
+				this.#settle(target, true, item);
+			}
 
 			return;
 		}
@@ -1651,12 +2492,18 @@ export class SidebarFavoriteActions
 		this.#state.favorites.value = this.#state.favorites.value.filter((row) => !(
 			row.entityType === target.entityType && Number(row.entityId) === target.entityId
 		));
-		// An object unstarred while the filter is on leaves the block whether it was on screen or waiting
-		// out of it.
-		this.#forgetHidden(target);
-		// A row that leaves the block takes its expansion with it - its own and that of everything opened
-		// inside its branch, whose keys carry the row's key as their scope. Starred again, it comes back
-		// closed rather than with the branches it had before it was removed.
+		if (this.#findSubscriptionRow(target) === null)
+		{
+			this.#clearRowExpansion(target);
+		}
+	}
+
+	// A row that leaves the block takes its expansion with it - its own and that of everything opened
+	// inside its branch, whose keys carry the row's key as their scope. Back in the block, it comes back
+	// closed rather than with the branches it had before it was removed. The expansion space is shared by
+	// the two modes (one key per object), so it is only cleared once the object is out of both lists.
+	#clearRowExpansion(target: FavoriteTarget): void
+	{
 		const key = favoriteKey(target.entityType, target.entityId);
 		const scopePrefix = `${key}/`;
 		for (const map of [this.#state.favoritesExpanded, this.#state.favoritesBranchError, this.#state.favoritesBranchContext])
@@ -1668,6 +2515,53 @@ export class SidebarFavoriteActions
 					delete map[stored];
 				}
 			}
+		}
+	}
+
+	// The second list (STATE-01). Its rows are read-only apart from these three: the list has no
+	// order to maintain, no index behind it and no provisional rows, so it needs none of the bookkeeping
+	// the favorites list carries.
+
+	#findSubscriptionRow(target: FavoriteTarget): Object | null
+	{
+		return this.#state.subscriptions.value.find((row) => (
+			row.entityType === target.entityType && Number(row.entityId) === target.entityId
+		)) ?? null;
+	}
+
+	#patchSubscriptionRow(target: FavoriteTarget, patch: Object): void
+	{
+		if (this.#findSubscriptionRow(target) === null)
+		{
+			return;
+		}
+
+		this.#state.subscriptions.value = this.#state.subscriptions.value.map((row) => (
+			row.entityType === target.entityType && Number(row.entityId) === target.entityId
+				? { ...row, ...patch }
+				: row
+		));
+	}
+
+	// The row is taken out of the array in place. The page is NOT re-read and the cursor is NOT moved:
+	// the cursor names the window already read, and a row leaving the middle of it moves nothing - a
+	// re-read from the old cursor would skip rows nobody has scrolled past yet.
+	#dropSubscriptionRow(target: FavoriteTarget): void
+	{
+		if (!this.#state.subscriptionsLoaded.value || this.#findSubscriptionRow(target) === null)
+		{
+			return;
+		}
+
+		this.#state.subscriptions.value = this.#state.subscriptions.value.filter((row) => !(
+			row.entityType === target.entityType && Number(row.entityId) === target.entityId
+		));
+		// The row that just left may have been the last one the user followed, and the section stands on
+		// that answer once the favorites are empty too.
+		this.#settleHasSubscriptions();
+		if (this.#findRow(target) === null)
+		{
+			this.#clearRowExpansion(target);
 		}
 	}
 

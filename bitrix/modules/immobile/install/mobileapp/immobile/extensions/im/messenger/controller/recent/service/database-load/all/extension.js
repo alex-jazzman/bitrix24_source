@@ -28,6 +28,7 @@ jn.define('im/messenger/controller/recent/service/database-load/all', (require, 
 			const filter = {
 				sections: this.sections,
 				parentChatId: ROOT_PARENT_CHAT_ID,
+				folderId: this.folderId,
 				limit: this.limit,
 				...(withCursor && { lastActivityDate: this.lastActivityDate }),
 			};

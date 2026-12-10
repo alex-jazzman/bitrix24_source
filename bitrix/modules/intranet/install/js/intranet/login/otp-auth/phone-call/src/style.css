@@ -1,0 +1,171 @@
+.intranet-otp-phone-call {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	width: 424px;
+	max-width: 100%;
+	padding: 44px;
+	text-align: center;
+}
+
+.intranet-otp-phone-call__back {
+	--ui-icon-set__icon-color: var(--ui-color-base-1);
+	position: absolute;
+	top: var(--ui-space-inset-lg2, 22px);
+	left: var(--ui-space-inset-lg2, 22px);
+	display: flex;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-sm, 8px);
+	background: none;
+	opacity: var(--ui-opacity-70, 0.7);
+	cursor: pointer;
+	transition: opacity 200ms ease;
+}
+
+.intranet-otp-phone-call__back:hover {
+	opacity: 1;
+}
+
+.intranet-otp-phone-call__title {
+	margin: 0;
+	color: var(--ui-color-base-1);
+	font-size: 20px;
+	font-weight: var(--ui-font-weight-medium, 500);
+	line-height: 30px;
+	text-wrap: balance;
+}
+
+.intranet-otp-phone-call__content {
+	display: flex;
+	flex-direction: column;
+	margin-top: var(--ui-space-stack-5xl, 40px);
+	gap: var(--ui-space-stack-xl, 24px);
+}
+
+.intranet-otp-phone-call__instruction {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-sm, 12px);
+}
+
+.intranet-otp-phone-call__description,
+.intranet-otp-phone-call__dial-manually {
+	margin: 0;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-xl, 16px);
+	font-weight: var(--ui-font-weight-regular, 400);
+	line-height: normal;
+}
+
+.intranet-otp-phone-call__qr {
+	display: flex;
+	box-sizing: border-box;
+	width: 182px;
+	height: 182px;
+	padding: var(--ui-space-inset-xs2, 10px);
+	border-radius: var(--ui-border-radius-md, 10px);
+	background: var(--ui-color-base-white-fixed, #fff);
+	box-shadow: 0 5px 10px rgba(0, 0, 0, 0.12);
+}
+
+.intranet-otp-phone-call__number-block {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-xs, 8px);
+}
+
+.intranet-otp-phone-call__number {
+	color: var(--ui-color-accent-main-primary);
+	font-size: 20px;
+	font-weight: var(--ui-font-weight-medium, 500);
+	line-height: normal;
+	text-decoration: none;
+	border-radius: var(--ui-border-radius-sm, 8px);
+	overflow-wrap: anywhere;
+}
+
+.intranet-otp-phone-call__footer {
+	display: flex;
+	flex-direction: column;
+	margin-top: var(--ui-space-stack-5xl, 40px);
+	gap: var(--ui-space-stack-xs, 8px);
+}
+
+.intranet-otp-phone-call__footer:empty {
+	display: none;
+}
+
+/* The live region stays in the accessibility tree while it has nothing to announce. */
+.intranet-otp-phone-call__status:empty {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.intranet-otp-phone-call__status-text.--alert {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.intranet-otp-phone-call__description.--inactive,
+.intranet-otp-phone-call__qr.--inactive,
+.intranet-otp-phone-call__number-block.--inactive {
+	opacity: var(--ui-opacity-40, 0.4);
+}
+
+.intranet-otp-phone-call__link {
+	align-self: center;
+	min-height: 34px;
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--ui-color-design-plain-na-content);
+	font-family: inherit;
+	font-size: var(--ui-font-size-md, 14px);
+	font-weight: var(--ui-font-weight-medium, 500);
+	line-height: 19px;
+	letter-spacing: -0.05px;
+	cursor: pointer;
+	transition: color 200ms ease;
+}
+
+.intranet-otp-phone-call__link:hover {
+	color: var(--ui-color-base-1);
+}
+
+.intranet-otp-phone-call__retry {
+	padding: 0;
+	border: none;
+	background: none;
+	font-family: inherit;
+}
+
+.intranet-otp-phone-call__retry:disabled {
+	color: var(--ui-color);
+	opacity: var(--ui-opacity-50, 0.5);
+	cursor: default;
+}
+
+.intranet-otp-phone-call__back:focus-visible,
+.intranet-otp-phone-call__number:focus-visible,
+.intranet-otp-phone-call__retry:focus-visible,
+.intranet-otp-phone-call__link:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+	.intranet-otp-phone-call {
+		padding: var(--ui-space-inset-5xl, 40px) var(--ui-space-inset-md, 16px) var(--ui-space-inset-xl, 24px);
+	}
+
+	.intranet-otp-phone-call__back {
+		top: var(--ui-space-inset-xs, 8px);
+		left: var(--ui-space-inset-xs, 8px);
+	}
+}

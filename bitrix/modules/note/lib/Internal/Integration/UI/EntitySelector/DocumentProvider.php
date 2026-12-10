@@ -14,7 +14,8 @@ use Bitrix\Note\Internal\Access\PortalAdmin;
 use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
 use Bitrix\Note\Internal\Access\Service\DocumentAccessService;
 use Bitrix\Note\Internal\Model\DocumentTable;
-use Bitrix\Note\Internal\Service\Document\MainDocumentFilter;
+use Bitrix\Note\Internal\Repository\DocumentViewRepository;
+use Bitrix\Note\Internal\Service\Document\ArticleFilter;
 use Bitrix\Note\Internal\Service\License\LicenseService;
 use Bitrix\Note\Internal\Service\RecycleBin\RecycleBinFilter;
 use Bitrix\UI\EntitySelector\BaseProvider;
@@ -97,7 +98,7 @@ class DocumentProvider extends BaseProvider
 		(new RecycleBinFilter())->applyExclusion($query);
 		// A collection's main document is not a standalone page: it has no tree node and
 		// /note/document/{id}/ cannot open it, so mentioning it would produce a dead link.
-		(new MainDocumentFilter())->applyExclusion($query);
+		(new ArticleFilter())->applyExclusion($query);
 
 		$documents = $query->fetchCollection()->getAll();
 		if (empty($documents))
@@ -202,7 +203,7 @@ class DocumentProvider extends BaseProvider
 			->whereIn('ID', $ids)
 			->where('IS_ARCHIVED', 'N');
 		(new RecycleBinFilter())->applyExclusion($query);
-		(new MainDocumentFilter())->applyExclusion($query);
+		(new ArticleFilter())->applyExclusion($query);
 		$documents = $query->fetchCollection()->getAll();
 		if (empty($documents))
 		{
@@ -306,86 +307,59 @@ class DocumentProvider extends BaseProvider
 	}
 
 	/**
-	 * Returns up to RECENT_DISPLAY_LIMIT recent VIEW-accessible documents, ranked by the later of
-	 * UPDATED_AT and CONTENT_UPDATED_AT (see applyRecencyOrder). Fetches RECENT_PREFETCH_LIMIT rows
-	 * from DB and filters by access so the final list stays ≤20.
+	 * Up to RECENT_DISPLAY_LIMIT documents from the current user's own view history, in its order.
+	 * Candidates are the RECENT_PREFETCH_LIMIT latest views; those that no longer exist, are archived,
+	 * trashed, main or no longer viewable drop out without a top-up from the rest of the portal, so
+	 * the list may be short or empty.
 	 *
 	 * @return Item[]
 	 */
 	private function loadRecentItems(): array
 	{
-		$query = DocumentTable::query()
-			->setSelect(['ID', 'COLLECTION_ID', 'TITLE', 'COLLECTION.NAME'])
-			->where('IS_ARCHIVED', 'N')
-			->setLimit(self::RECENT_PREFETCH_LIMIT);
-		$this->applyRecencyOrder($query);
-		(new RecycleBinFilter())->applyExclusion($query);
-		// Main documents are touched on every About-tab edit, so without this they would
-		// dominate the recent list the dialog shows before the user types anything.
-		(new MainDocumentFilter())->applyExclusion($query);
-
-		$documents = $query->fetchCollection()->getAll();
-		if (empty($documents))
-		{
-			return [];
-		}
-
-		if ($this->isAdmin())
-		{
-			$items = [];
-			foreach ($documents as $document)
-			{
-				$items[] = $this->makeItem(
-					(int)$document->getId(),
-					(string)$document->getTitle(),
-					(string)($document->getCollection()?->getName() ?? ''),
-				);
-				if (count($items) >= self::RECENT_DISPLAY_LIMIT)
-				{
-					break;
-				}
-			}
-
-			return $items;
-		}
-
 		$userId = (int)CurrentUser::get()->getId();
 		if ($userId <= 0)
 		{
 			return [];
 		}
 
-		$docDescriptors = [];
-		foreach ($documents as $document)
+		$candidateIds = (new DocumentViewRepository())->listRecentDocumentIdsOfUser(
+			$userId,
+			self::RECENT_PREFETCH_LIMIT,
+		);
+		if (empty($candidateIds))
 		{
-			$docDescriptors[] = [
-				'id' => (int)$document->getId(),
-				'collectionId' => (int)$document->getCollectionId(),
-			];
+			return [];
 		}
 
-		$accessCodes = CollectionAccessService::buildUserAccessCodes($userId);
-		$levels = DocumentAccessService::batchGetEffectiveLevels($docDescriptors, $accessCodes, $userId);
+		$query = DocumentTable::query()
+			->setSelect(['ID', 'COLLECTION_ID', 'TITLE', 'COLLECTION.NAME'])
+			->whereIn('ID', $candidateIds)
+			->where('IS_ARCHIVED', 'N');
+		(new RecycleBinFilter())->applyExclusion($query);
+		// A main document has no tree node, so a mention of it would be a dead link.
+		(new ArticleFilter())->applyExclusion($query);
 
-		$items = [];
-		foreach ($documents as $document)
+		$documentsById = [];
+		foreach ($query->fetchCollection() as $document)
 		{
-			$docId = (int)$document->getId();
-			if (($levels[$docId] ?? 0) >= DocumentAccessService::LEVEL_VIEW)
+			$documentsById[(int)$document->getId()] = $document;
+		}
+
+		$documents = [];
+		foreach ($candidateIds as $documentId)
+		{
+			if (isset($documentsById[$documentId]))
 			{
-				$items[] = $this->makeItem(
-					$docId,
-					(string)$document->getTitle(),
-					(string)($document->getCollection()?->getName() ?? ''),
-				);
-				if (count($items) >= self::RECENT_DISPLAY_LIMIT)
-				{
-					break;
-				}
+				$documents[] = $documentsById[$documentId];
 			}
 		}
 
-		return $items;
+		if (empty($documents))
+		{
+			return [];
+		}
+
+		return $this->accessibleDocumentItems($documents, self::RECENT_DISPLAY_LIMIT);
 	}
 
 	private function makeItem(int $id, string $title, string $collectionName = ''): Item

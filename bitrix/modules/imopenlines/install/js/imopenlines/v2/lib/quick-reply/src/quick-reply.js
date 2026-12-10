@@ -3,6 +3,7 @@ import { type Store } from 'ui.vue3.vuex';
 import { Core } from 'im.v2.application.core';
 
 import { QuickReplyService, type RawQuickReply, type QuickReplyLoadListResult, type QuickReplySaveFormData } from 'imopenlines.v2.provider.service';
+import { resolveLineId } from 'imopenlines.v2.lib.utils';
 
 export const ALL_SECTIONS_ID = 0;
 export const PAGE_SIZE = 50;
@@ -39,11 +40,7 @@ export class QuickReplyManager
 
 	#getLineId(dialogId: string): number
 	{
-		const chatId = this.#store.getters['chats/get'](dialogId, true).chatId;
-		const session = this.#store.getters['openLines/sessions/getByChatId'](chatId);
-		const connector = this.#store.getters['openLines/connector/getByDialogId'](dialogId);
-
-		return session?.queueId ?? connector?.lineId ?? 0;
+		return resolveLineId(dialogId, this.#store);
 	}
 
 	hasStaleCache(dialogId: string): boolean
@@ -145,6 +142,13 @@ export class QuickReplyManager
 		}
 
 		return savedReply;
+	}
+
+	saveFromMessage(dialogId: string, messageId: number): Promise<?number>
+	{
+		const lineId = this.#getLineId(dialogId);
+
+		return this.#quickReplyService.saveFromMessage({ dialogId, messageId, lineId });
 	}
 
 	resetCache(dialogId: string): void

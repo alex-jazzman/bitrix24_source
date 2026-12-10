@@ -2,9 +2,16 @@ import { Type } from 'main.core';
 import { BIcon } from 'ui.icon-set.api.vue';
 import { mapState } from 'ui.vue3.pinia';
 
-import { useLoc } from '../../../../shared/composables';
+import { FeatureCode } from 'bizprocdesigner.feature';
+
+import { useFeature, useLoc } from '../../../../shared/composables';
 import { isPortRulesAllowedBlockType } from '../../../../shared/constants';
-import { type Block } from '../../../../shared/types';
+import {
+	type BaseSettingsSummaryItem,
+	type Block,
+	type ContentBlock,
+	type ContentBlockItem,
+} from '../../../../shared/types';
 import { NODE_BLOCK_TYPES } from '../../block-registry/types';
 // Direct paths, not the barrels of those layers: a barrel re-exports the UI of its layer along with
 // the stores, and the neighbour of this row (readable-expression-text) reads the diagram the same way.
@@ -13,9 +20,20 @@ import { isContentBlockPlaceholder } from '../../../blocks/utils/content-block-s
 import { useCatalogStore } from '../../../catalog/stores/catalog';
 import { CONSTRUCTION_TYPES, CONSTRUCTION_LABELS } from '../../constants';
 // Direct path, not the barrel of the layer: the barrel has already caught a cycle here.
-import { useNodeSettingsStore, resolveRuleCollection } from '../../stores/node-settings-store';
-import { type ConstructionLabels, type Construction, type Rule, type TRuleCard } from '../../types';
 import {
+	CONDITION_CONSTRUCTION_TYPES,
+	resolveRuleCollection,
+	useNodeSettingsStore,
+} from '../../stores/node-settings-store';
+import {
+	type ConstructionLabels,
+	type Construction,
+	type NodeSettings,
+	type Rule,
+	type TRuleCard,
+} from '../../types';
+import {
+	conditionDocumentReadContext,
 	evaluateConditionExpressionFieldTitle,
 	getConditionFieldFailoverTitle,
 	getConditionFieldTitleSignature,
@@ -23,19 +41,26 @@ import {
 	getFilterEntityTitle,
 	getVisibleConditionFieldUnresolvedReason,
 } from '../../utils';
-// Direct path, not the barrel of the layer: the barrel has already caught a cycle here.
+import { normalizeActionCode } from '../../utils/action-catalog';
+// Direct paths, not the barrel of the layer: the barrel has already caught a cycle here.
 import { ReadableExpressionText } from '../readable-expression-text/readable-expression-text';
+import { SettingsSummary, hasSummaryContent } from '../settings-summary/settings-summary';
 import { UnresolvedFieldHint } from '../unresolved-field-hint/unresolved-field-hint';
 
 import './style.css';
 
-// A caption of a picked field belongs to a condition and to nothing else, so the types are listed rather
-// than excluded: a construction type added later would otherwise walk into the captions on its own.
-const FIELD_TITLE_TYPES = new Set(Object.values(CONSTRUCTION_TYPES.CONDITION));
-
 function isFieldConstruction({ expression, type }: Construction): boolean
 {
-	return FIELD_TITLE_TYPES.has(type) && Boolean(expression?.field);
+	return CONDITION_CONSTRUCTION_TYPES.has(type) && Boolean(expression?.field);
+}
+
+// Values typed into the form and not saved yet: the summary of the server describes the last save, so
+// it would show what the form no longer holds until the answer of saveRule replaces the construction.
+function hasUnsavedFormValues(construction: Construction): boolean
+{
+	const rawActivityData = construction?.expression?.rawActivityData;
+
+	return Type.isPlainObject(rawActivityData) && Object.keys(rawActivityData).length > 0;
 }
 
 /**
@@ -73,10 +98,56 @@ export function getActionContentBlockText(
 	return String(activity.ContentBlock?.text ?? '').trim();
 }
 
+/**
+ * What the row calls the action a construction is bound to. The action the node declares for its
+ * relations answers first: a relation input speaks for that one, and the dictionary of the node may
+ * well hold another action under the same key. An action the node hands out nothing about is named
+ * nothing at all - a resolve of its own must not start inside a render.
+ * The key is compared normalized: a construction may store `setfieldactivity` while the dictionary is
+ * keyed by the class `CBPSetFieldActivity`. An exact key of the dictionary still answers first.
+ * A plain function rather than a method: the answer is decided by the dictionaries of the node alone,
+ * and every kind of construction bound to an action reads it the same way.
+ */
+function resolveActionTitle(nodeSettings: ?NodeSettings, actionId: ?string): string
+{
+	if (!Type.isStringFilled(actionId))
+	{
+		return '';
+	}
+
+	const normalizedId = normalizeActionCode(actionId);
+	const relationAction = nodeSettings?.relationAction;
+	if (relationAction && normalizeActionCode(relationAction.id) === normalizedId)
+	{
+		return relationAction.title;
+	}
+
+	const actions = nodeSettings?.actions;
+	if (!actions)
+	{
+		return '';
+	}
+
+	if (actions.has(actionId))
+	{
+		return actions.get(actionId)?.title ?? '';
+	}
+
+	for (const [key, action] of actions)
+	{
+		if (normalizeActionCode(key) === normalizedId)
+		{
+			return action?.title ?? '';
+		}
+	}
+
+	return '';
+}
+
 // @vue/component
 export const NodeSettingsPreview = {
 	name: 'NodeSettingsPreview',
-	components: { BIcon, ReadableExpressionText, UnresolvedFieldHint },
+	components: { BIcon, ReadableExpressionText, SettingsSummary, UnresolvedFieldHint },
 	props:
 	{
 		/** @type Port */
@@ -111,13 +182,14 @@ export const NodeSettingsPreview = {
 		},
 	},
 	emits: ['showConstructions', 'deletePreview'],
-	setup(): { getMessage: () => string, store: Object }
+	setup(): { getMessage: () => string, isFeatureAvailable: (code: string) => boolean, store: Object }
 	{
 		const { getMessage } = useLoc();
+		const { isFeatureAvailable } = useFeature();
 
 		// The store itself and not a mapped getter: the verdict over the base settings is asked per
 		// construction, and a mapped getter of that shape reads no better here than the store does.
-		return { getMessage, store: useNodeSettingsStore() };
+		return { getMessage, isFeatureAvailable, store: useNodeSettingsStore() };
 	},
 	data(): Object
 	{
@@ -128,9 +200,19 @@ export const NodeSettingsPreview = {
 	},
 	computed:
 	{
+		// The document the conditions of this node are read against: the captions of their fields and the
+		// references inside their values alike. The store answers it, not the settings passed in as a
+		// prop: the panel keeps a context of its own, updated without the node being saved.
+		...mapState(useNodeSettingsStore, ['conditionDocumentType']),
 		// Read here rather than handed over by a place of use: the row has two of them, and a value the
 		// other one does not pass would take the resolve of a placeholder down with it.
-		...mapState(diagramStore, ['contentBlockScope']),
+		...mapState(diagramStore, ['contentBlockScope', 'isViewMode']),
+		// The row can be neither dragged nor removed where the set of rules is fixed, and in the view of a
+		// system template nothing is changed at all.
+		isRowFixed(): boolean
+		{
+			return this.fixedPort || this.isViewMode;
+		},
 		...mapState(useCatalogStore, ['contentBlockProducers', 'contentBlockConsumers']),
 		// The collection the row takes its item from, resolved by the port through the one reading of it
 		// there is (resolveRuleCollection): the settings of a relation for a relation port, the rules of
@@ -160,7 +242,7 @@ export const NodeSettingsPreview = {
 		},
 		/**
 		 * A node with base settings is named by them and not by the port it keeps them on: the row
-		 * shows "Общие настройки" the way it shows a condition or an action, and the caption of the
+		 * shows "General settings" the way it shows a condition or an action, and the caption of the
 		 * input would say nothing next to it.
 		 */
 		hasBaseSettingsBlock(): boolean
@@ -218,6 +300,43 @@ export const NodeSettingsPreview = {
 		baseSettingsLabel(): string
 		{
 			return this.getMessage(CONSTRUCTION_LABELS[CONSTRUCTION_TYPES.BASE_SETTINGS]);
+		},
+		isSummaryAvailable(): boolean
+		{
+			return this.isFeatureAvailable(FeatureCode.rulesSummary);
+		},
+		/**
+		 * The representation the node declares about itself, as the panel reads it off the block. A
+		 * placeholder tells nothing about the settings, so it is not handed to the summary at all: the
+		 * row then keeps the verdict it says today.
+		 */
+		summaryContentBlock(): ?ContentBlock
+		{
+			const isPlaceholder = isContentBlockPlaceholder(
+				this.block,
+				this.contentBlockScope,
+				this.contentBlockProducers,
+				this.contentBlockConsumers,
+			);
+
+			return isPlaceholder ? null : this.block?.activity?.ContentBlock;
+		},
+		summaryItems(): Array<ContentBlockItem>
+		{
+			return this.summaryContentBlock?.items ?? [];
+		},
+		summaryText(): string
+		{
+			return this.summaryContentBlock?.text ?? '';
+		},
+		/**
+		 * Whether the row of the base settings says what the node does instead of whether it is filled in.
+		 * The verdict answers "is there anything in this form"; a summary next to it would repeat itself,
+		 * so it replaces the verdict rather than joins it. With nothing to say the row stays as it is.
+		 */
+		isBaseSettingsSummaryShown(): boolean
+		{
+			return this.isSummaryAvailable && hasSummaryContent(this.summaryItems, this.summaryText);
 		},
 		constructionLabels(): ConstructionLabels
 		{
@@ -334,7 +453,9 @@ export const NodeSettingsPreview = {
 		// `KeepAlive` of the tabs.
 		fieldConstructionsSignature(): string
 		{
-			return this.fieldConstructions
+			// The document of the condition opens the signature: the captions are read against it, and it
+			// follows the settings form of the node while the panel stays open.
+			const constructionSignatures = this.fieldConstructions
 				.map(({ construction }) => [
 					construction.id,
 					getConditionFieldTitleSignature(
@@ -346,8 +467,9 @@ export const NodeSettingsPreview = {
 						[construction.expression.field],
 					),
 				].join('|'))
-				.join(';')
 			;
+
+			return [(this.conditionDocumentType ?? []).join(','), ...constructionSignatures].join(';');
 		},
 	},
 	watch:
@@ -395,6 +517,7 @@ export const NodeSettingsPreview = {
 				const { title, pending, unresolved } = evaluateConditionExpressionFieldTitle(
 					this.constructionBlocks[construction.id],
 					construction.expression.field,
+					this.conditionDocumentType,
 				);
 
 				fields[construction.id] = {
@@ -402,6 +525,7 @@ export const NodeSettingsPreview = {
 					unresolved: getVisibleConditionFieldUnresolvedReason(unresolved, {
 						field: construction.expression.field,
 						nodeSettings: this.nodeSettings,
+						...conditionDocumentReadContext(this.conditionDocumentType),
 						widerContextBlocks: this.widerContextBlocks,
 					}),
 				};
@@ -420,6 +544,19 @@ export const NodeSettingsPreview = {
 		{
 			this.$emit('showConstructions');
 		},
+		onPreviewKeydown(event: KeyboardEvent): void
+		{
+			if (!this.isViewMode || event.defaultPrevented || event.target !== event.currentTarget)
+			{
+				return;
+			}
+
+			if (event.key === 'Enter' || event.key === ' ')
+			{
+				event.preventDefault();
+				this.onPreviewClick();
+			}
+		},
 		onDeletePreview(): void
 		{
 			this.$emit('deletePreview');
@@ -429,25 +566,26 @@ export const NodeSettingsPreview = {
 			const { expression, id, type } = construction;
 			if (type === CONSTRUCTION_TYPES.FILTER)
 			{
-				// The entity the filter selects, not the word "Объект" the label already says. It is read
+				// The entity the filter selects, not the word "Object" the label already says. It is read
 				// off the committed data of the filter, so nothing is asked of the server for it; a filter
 				// with nothing picked yet names nothing and the row says so.
 				return getFilterEntityTitle(construction);
 			}
 
-			if (type === CONSTRUCTION_TYPES.ACTION)
+			// Base settings bound to an action are described by that action, exactly as a row of an
+			// action is: their form is the editor of that action (node-settings-rules.js #base-settings),
+			// so the verdict of the form of the node has no source to answer from there. Unbound ones
+			// name no action and keep the verdict (isUnboundBaseSettingsConstruction).
+			if (type === CONSTRUCTION_TYPES.ACTION || type === CONSTRUCTION_TYPES.BASE_SETTINGS)
 			{
-				if (!expression.actionId)
-				{
-					return '';
-				}
+				return resolveActionTitle(this.nodeSettings, expression.actionId);
+			}
 
-				if (this.nodeSettings?.relationAction?.id === expression.actionId)
-				{
-					return this.nodeSettings.relationAction.title;
-				}
-
-				return this.nodeSettings?.actions?.get(expression.actionId)?.title ?? '';
+			// The line of a loop is built by the server on save («3 times, every 2 minutes»): the limit and
+			// the interval read together, and a loop not saved yet has none and reads as not filled in.
+			if (type === CONSTRUCTION_TYPES.LOOP)
+			{
+				return this.getActionValue(construction);
 			}
 
 			if (type === CONSTRUCTION_TYPES.OUTPUT || !expression.field)
@@ -467,9 +605,25 @@ export const NodeSettingsPreview = {
 		{
 			return this.expressionFields[construction.id]?.unresolved ?? null;
 		},
-		isBaseSettingsConstruction({ type }: Construction): boolean
+		/**
+		 * Document the references inside the value of a construction are read against. Only a condition is
+		 * read against the document of the condition: a filter and an output name the document of the node
+		 * itself, as they always did.
+		 */
+		getExpressionDocumentType(construction: Construction): Array<string> | null
 		{
-			return type === CONSTRUCTION_TYPES.BASE_SETTINGS;
+			return CONDITION_CONSTRUCTION_TYPES.has(construction.type) ? this.conditionDocumentType : null;
+		},
+		/**
+		 * A base-settings block with no action of its own - the form of the node itself, host-merged
+		 * into it. Only such a block is described by a verdict below: a bound one is rendered by the
+		 * editor of its action, which fills no verdict registry, so the row of every relation input
+		 * would read "not filled in" for good. The binding is read off the expression, the very way
+		 * the slot of the form chooses its editor (node-settings-rules.js #base-settings).
+		 */
+		isUnboundBaseSettingsConstruction({ expression, type }: Construction): boolean
+		{
+			return type === CONSTRUCTION_TYPES.BASE_SETTINGS && !Type.isStringFilled(expression?.actionId);
 		},
 		/**
 		 * What the row says about the base settings of the node: whether anything is filled in, and
@@ -493,6 +647,46 @@ export const NodeSettingsPreview = {
 		isBaseSettingsFilled(construction: Construction): boolean
 		{
 			return this.store.isBaseSettingsFilled(construction, this.block);
+		},
+		/**
+		 * What the summary of the unbound base settings lists, by the order of its sources: the
+		 * representation the node declares about itself, then the summary the server put on the
+		 * construction. Nothing at all with `rulesSummary` off - the row keeps its verdict and never reads
+		 * the server summary.
+		 */
+		getBaseSettingsSummaryItems(construction: Construction): Array<ContentBlockItem | BaseSettingsSummaryItem>
+		{
+			if (!this.isSummaryAvailable)
+			{
+				return [];
+			}
+
+			if (this.isBaseSettingsSummaryShown)
+			{
+				return this.summaryItems;
+			}
+
+			if (hasUnsavedFormValues(construction))
+			{
+				return [];
+			}
+
+			return construction.expression?.summary ?? [];
+		},
+		isBaseSettingsSummaryShownFor(construction: Construction): boolean
+		{
+			return this.isBaseSettingsSummaryShown || this.getBaseSettingsSummaryItems(construction).length > 0;
+		},
+		// The verdict is cut by the width of the card and read whole in the hint, as the caption of an
+		// expression or an action is; only with `rulesSummary`, otherwise the row keeps its markup.
+		getBaseSettingsVerdictTitle(construction: Construction): ?string
+		{
+			if (!this.isSummaryAvailable || this.isBaseSettingsSummaryShownFor(construction))
+			{
+				return null;
+			}
+
+			return this.baseSettingsSummary(construction);
 		},
 		/**
 		 * True for a construction that names nothing yet: the label of its type is on the row, and
@@ -520,6 +714,11 @@ export const NodeSettingsPreview = {
 
 			return value;
 		},
+		/** A condition and an output read their value as an expression; an action and a loop have none. */
+		hasReadableValue({ type }: Construction): boolean
+		{
+			return type !== CONSTRUCTION_TYPES.ACTION && type !== CONSTRUCTION_TYPES.LOOP;
+		},
 		getActionValue(construction: Construction): string
 		{
 			return getActionContentBlockText(
@@ -534,10 +733,13 @@ export const NodeSettingsPreview = {
 		<div
 			class="editor-chart-node-settings-preview"
 			:data-test-id="$testId('complexNodeSettingsPreview', port.id)"
+			:role="isViewMode ? 'button' : null"
+			:tabindex="isViewMode ? 0 : null"
 			@click="onPreviewClick"
+			@keydown="onPreviewKeydown"
 		>
 			<BIcon
-				v-if="!fixedPort"
+				v-if="!isRowFixed"
 				class="editor-chart-node-settings-preview__dnd-icon"
 				:data-test-id="$testId('complexNodeSettingsPreview', port.id, 'drag')"
 				:size="20"
@@ -585,15 +787,27 @@ export const NodeSettingsPreview = {
 						</span>
 						<!-- The caption is cut by the width of the card, and the source is what the ellipsis eats
 						first: the full text stays available on hover, exactly as in the select of the editor. -->
-						<!-- Base settings name no expression of their own: the row tells whether they are
-						filled in at all (baseSettingsSummary) -->
+						<!-- Base settings of the node itself name no expression of their own: the row tells
+						what the form holds - the representation the node declares, else the summary the
+						server put on the construction (getBaseSettingsSummaryItems) - and otherwise
+						whether it is filled in at all (baseSettingsSummary). Bound to an action, they
+						name that action and go the way of every other caption below. -->
 						<span
-							v-if="isBaseSettingsConstruction(construction)"
+							v-if="isUnboundBaseSettingsConstruction(construction)"
 							class="editor-chart-node-settings-preview__expression-part"
-							:class="{ '--not-selected': !isBaseSettingsFilled(construction) }"
+							:class="{
+								'--not-selected': !isBaseSettingsFilled(construction),
+								'--ellipsis': Boolean(getBaseSettingsVerdictTitle(construction)),
+							}"
+							:title="getBaseSettingsVerdictTitle(construction)"
 							:data-test-id="$testId('complexNodeSettingsPreview', port.id, construction.id, 'base-settings')"
 						>
-							{{ baseSettingsSummary(construction) }}
+							<SettingsSummary
+								v-if="isBaseSettingsSummaryShownFor(construction)"
+								:items="getBaseSettingsSummaryItems(construction)"
+								:text="isBaseSettingsSummaryShown ? summaryText : ''"
+							/>
+							<template v-else>{{ baseSettingsSummary(construction) }}</template>
 						</span>
 						<span
 							v-else-if="isExpressionEmpty(construction)"
@@ -623,12 +837,13 @@ export const NodeSettingsPreview = {
 							{{ construction.expression.operator }}
 						</span>
 						<span
-							v-if="groupedConstructionTypes[construction.type] !== groupedConstructionTypes.action"
+							v-if="hasReadableValue(construction)"
 							class="editor-chart-node-settings-preview__expression-part"
 						>
 							<ReadableExpressionText
 								:value="getExpressionValue(construction)"
 								:contextBlocks="constructionBlocks[construction.id] ?? connectedBlocks"
+								:documentType="getExpressionDocumentType(construction)"
 							/>
 						</span>
 						<!-- The other half of the row of an action: the caption the nested activity gives itself.
@@ -652,7 +867,7 @@ export const NodeSettingsPreview = {
 			>
 				{{ emptyRowText }}
 			</span>
-			<div class="editor-chart-node-settings-preview__actions">
+			<div v-if="!isViewMode" class="editor-chart-node-settings-preview__actions">
 				<button
 					type="button"
 					class="editor-chart-node-settings-preview__edit-btn"
@@ -668,7 +883,7 @@ export const NodeSettingsPreview = {
 					/>
 				</button>
 				<button
-					v-if="!fixedPort"
+					v-if="!isRowFixed"
 					type="button"
 					class="editor-chart-node-settings-preview__delete-btn"
 					:aria-label="getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_PREVIEW_DELETE_ARIA_LABEL')"

@@ -1,0 +1,20 @@
+<?php
+$MESS['LANDING_MARKUP_VALIDATOR_NO_ENTRY'] = 'В пакете нет входного HTML-документа или он пустой';
+$MESS['LANDING_MARKUP_VALIDATOR_ENTRY_TOO_BIG'] = 'Входной HTML-документ больше 1 МБ';
+$MESS['LANDING_MARKUP_VALIDATOR_TOO_MANY_FILES'] = 'В пакете больше 50 файлов';
+$MESS['LANDING_MARKUP_VALIDATOR_PACKAGE_TOO_BIG'] = 'Общий размер пакета больше 15 МБ';
+$MESS['LANDING_MARKUP_VALIDATOR_FILE_TOO_BIG'] = 'Файл «#PATH#» больше 5 МБ';
+$MESS['LANDING_MARKUP_VALIDATOR_BAD_PATH'] = 'Недопустимый или повторяющийся путь файла «#PATH#»';
+$MESS['LANDING_MARKUP_VALIDATOR_BAD_TYPE'] = 'Формат файла «#PATH#» не поддерживается или не совпадает с содержимым';
+$MESS['LANDING_MARKUP_VALIDATOR_TOO_MANY_VIDEO'] = 'В пакете больше одного видеофайла';
+$MESS['LANDING_MARKUP_VALIDATOR_BAD_TOKEN'] = 'Неверный формат токена «#TOKEN#»';
+$MESS['LANDING_MARKUP_VALIDATOR_BAD_KIND'] = 'Недопустимый вид изображения для токена «#TOKEN#»';
+$MESS['LANDING_MARKUP_VALIDATOR_BAD_URL'] = 'Для токена «#TOKEN#» допустима только https-ссылка';
+$MESS['LANDING_MARKUP_VALIDATOR_FORBIDDEN_API'] = 'Файл «#PATH#» содержит запрещённый код. Правило: #RULE#';
+$MESS['LANDING_MARKUP_VALIDATOR_REPAIRABLE_CODE'] = 'Файл «#PATH#» содержит код, который не заработает на странице. Правило: #RULE#';
+$MESS['LANDING_MARKUP_VALIDATOR_UNDECLARED_TOKEN'] = 'Токен «#TOKEN#» из файла «#PATH#» не объявлен в пакете';
+$MESS['LANDING_MARKUP_VALIDATOR_UNREFERENCED_FILE'] = 'На файл «#PATH#» не ссылается ни один другой файл пакета';
+$MESS['LANDING_MARKUP_VALIDATOR_BAD_FORM'] = 'Описание формы «#TOKEN#» не соответствует формату';
+$MESS['LANDING_MARKUP_VALIDATOR_REPEATED_FORM'] = 'Форма «#TOKEN#» описана в пакете больше одного раза';
+$MESS['LANDING_MARKUP_VALIDATOR_TOO_MANY_FORMS'] = 'В пакете больше 5 форм';
+$MESS['LANDING_MARKUP_VALIDATOR_TOO_MANY_FORM_FIELDS'] = 'В форме «#TOKEN#» больше 15 полей';

@@ -2,6 +2,8 @@
 
 namespace Bitrix\BIConnector\Rest;
 
+use Bitrix\BIConnector\Access\Service\SourceAccessService;
+use Bitrix\BIConnector\ExternalSource\Access\SourceAccessGuard;
 use Bitrix\BIConnector\ExternalSource\Internal\ExternalSourceRestConnector;
 use Bitrix\BIConnector\ExternalSource\Internal\ExternalSourceSettingsCollection;
 use Bitrix\BIConnector\ExternalSource\Internal\ExternalSourceRestConnectorTable;
@@ -179,6 +181,13 @@ class Source extends Base
 
 			return $result;
 		}
+		if (SourceAccessGuard::checkAdd())
+		{
+			$result->addError(self::createSourceAccessError());
+
+			return $result;
+		}
+
 		$fields['code'] = Type::Rest->value . '_' . $fields['connector_id'];
 		$fields['type'] = Type::Rest->value;
 
@@ -204,6 +213,8 @@ class Source extends Base
 		}
 
 		$sourceId = $addConnectionResult->getData()['connection']['id'];
+		SourceAccessService::getInstance()->grantCreatorRoles((int)$sourceId, (int)CurrentUser::get()->getId());
+
 		$result->setData(['id' => $sourceId]);
 
 		return $result;
@@ -217,7 +228,8 @@ class Source extends Base
 			| Converter::TO_SNAKE
 		);
 		$fields = $converter->process($params['fields']);
-		$fields['type'] = Type::Rest->value;
+		$active = $fields['active'] ?? null;
+		unset($fields['active']);
 		$sourceId = (int)$params['id'];
 
 		$source = ExternalSourceTable::getById($sourceId)->fetchObject();
@@ -232,6 +244,19 @@ class Source extends Base
 			return $result;
 		}
 
+		if (SourceAccessGuard::checkManage($sourceId))
+		{
+			$result->addError(self::createSourceAccessError());
+
+			return $result;
+		}
+
+		if ($active !== null && $fields === [])
+		{
+			return SourceManager::updateConnectionActive($sourceId, $active);
+		}
+
+		$fields['type'] = Type::Rest->value;
 		$isDiagnosticsEnabled = self::isConnectionDiagnosticsEnabled();
 		$checkResult = self::checkConnectionBeforeUpdate($sourceId, $fields['settings'] ?? [], $isDiagnosticsEnabled);
 		if (!$checkResult->isSuccess())
@@ -245,7 +270,7 @@ class Source extends Base
 			return $result;
 		}
 
-		$updateConnectionResult = SourceManager::updateConnection($sourceId, $fields);
+		$updateConnectionResult = SourceManager::updateConnection($sourceId, $fields, $active);
 
 		if (!$updateConnectionResult->isSuccess())
 		{
@@ -273,6 +298,14 @@ class Source extends Base
 
 			return $result;
 		}
+
+		if (SourceAccessGuard::checkManage($id))
+		{
+			$result->addError(self::createSourceAccessError());
+
+			return $result;
+		}
+
 		return SourceManager::deleteSource($id);
 	}
 
@@ -289,6 +322,13 @@ class Source extends Base
 		)
 		{
 			$result->addError(new Error('Source was not found.', 'SOURCE_NOT_FOUND'));
+
+			return $result;
+		}
+
+		if (SourceAccessGuard::checkUse($sourceId))
+		{
+			$result->addError(self::createSourceAccessError());
 
 			return $result;
 		}
@@ -312,12 +352,16 @@ class Source extends Base
 		}
 		$connectorId = $sourceConnectorRelation->getConnectorId();
 
-		$settings = ExternalSourceSettingsTable::getList([
-			'select' => ['CODE',  'NAME', 'TYPE', 'VALUE'],
-			'filter' => ['SOURCE_ID' => $sourceId],
-		])->fetchCollection()->collectValues();
+		$settings = [];
+		if (SourceAccessService::getInstance()->canManage($sourceId))
+		{
+			$settings = ExternalSourceSettingsTable::getList([
+				'select' => ['CODE',  'NAME', 'TYPE', 'VALUE'],
+				'filter' => ['SOURCE_ID' => $sourceId],
+			])->fetchCollection()->collectValues();
 
-		$settings = array_values($settings);
+			$settings = array_values($settings);
+		}
 
 		$resultArray = [
 			'connection' => $connection,
@@ -341,6 +385,12 @@ class Source extends Base
 		$offset = $params['offset'];
 		$limit = self::ORM_LIMIT;
 
+		$usableSourceIds = SourceAccessGuard::getUsableSourceIds();
+		if ($usableSourceIds !== null)
+		{
+			$filter['@SOURCE_ID'] = $usableSourceIds ?: [0];
+		}
+
 		$sourceCollection = ExternalSourceRestTable::getList([
 			'select' => $selectSource,
 			'filter' => $filter,
@@ -350,7 +400,12 @@ class Source extends Base
 		])->fetchCollection();
 
 		$settingsArray = [];
-		if ($selectSetting && $sourceIdList = $sourceCollection->getSourceCollection()->getIdList())
+		$sourceIdList = $sourceCollection->getSourceCollection()->getIdList();
+		$sourceIdList = array_values(array_filter(
+			$sourceIdList,
+			static fn($sourceId) => SourceAccessService::getInstance()->canManage((int)$sourceId),
+		));
+		if ($selectSetting && $sourceIdList)
 		{
 			$settingsCollection = ExternalSourceSettingsTable::getList([
 				'select' => $selectSetting,
@@ -400,6 +455,11 @@ class Source extends Base
 		$result->setData($resultArray);
 
 		return $result;
+	}
+
+	private static function createSourceAccessError(): Error
+	{
+		return new Error('Access to the source is denied.', SourceAccessGuard::ERROR_SOURCE_ACCESS_DENIED);
 	}
 
 	private static function checkConnectionBeforeAdd(

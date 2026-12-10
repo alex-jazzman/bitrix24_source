@@ -1,0 +1,37 @@
+<?php
+
+$MESS['SALE_REST_V3_BASKET_ITEM_BARCODE_MULTI'] = 'Уникальный штрихкод у каждой единицы';
+$MESS['SALE_REST_V3_BASKET_ITEM_BASE_PRICE'] = 'Цена без скидки';
+$MESS['SALE_REST_V3_BASKET_ITEM_BASE_PRICE_WITH_VAT'] = 'Цена без скидки с НДС';
+$MESS['SALE_REST_V3_BASKET_ITEM_CAN_BUY'] = 'Товар доступен к покупке';
+$MESS['SALE_REST_V3_BASKET_ITEM_CATALOG_XML_ID'] = 'Внешний код каталога';
+$MESS['SALE_REST_V3_BASKET_ITEM_CURRENCY'] = 'Валюта позиции';
+$MESS['SALE_REST_V3_BASKET_ITEM_CUSTOM_PRICE'] = 'Цена задана вручную';
+$MESS['SALE_REST_V3_BASKET_ITEM_DATE_INSERT'] = 'Дата добавления позиции';
+$MESS['SALE_REST_V3_BASKET_ITEM_DATE_UPDATE'] = 'Дата изменения позиции';
+$MESS['SALE_REST_V3_BASKET_ITEM_DELAY'] = 'Позиция отложена';
+$MESS['SALE_REST_V3_BASKET_ITEM_DIMENSIONS'] = 'Габариты товара';
+$MESS['SALE_REST_V3_BASKET_ITEM_DISCOUNT_PRICE'] = 'Скидка на позицию';
+$MESS['SALE_REST_V3_BASKET_ITEM_FINAL_PRICE'] = 'Итог по позиции с НДС';
+$MESS['SALE_REST_V3_BASKET_ITEM_ID'] = 'Идентификатор позиции корзины';
+$MESS['SALE_REST_V3_BASKET_ITEM_INITIAL_PRICE'] = 'Итог по позиции без НДС';
+$MESS['SALE_REST_V3_BASKET_ITEM_MEASURE_CODE'] = 'Код единицы измерения';
+$MESS['SALE_REST_V3_BASKET_ITEM_MEASURE_NAME'] = 'Название единицы измерения';
+$MESS['SALE_REST_V3_BASKET_ITEM_NAME'] = 'Название товара';
+$MESS['SALE_REST_V3_BASKET_ITEM_ORDER_ID'] = 'Заказ';
+$MESS['SALE_REST_V3_BASKET_ITEM_PRICE'] = 'Цена за единицу';
+$MESS['SALE_REST_V3_BASKET_ITEM_PRICE_WITH_VAT'] = 'Цена за единицу с НДС';
+$MESS['SALE_REST_V3_BASKET_ITEM_PRODUCT_ID'] = 'Товар';
+$MESS['SALE_REST_V3_BASKET_ITEM_PRODUCT_XML_ID'] = 'Внешний код товара';
+$MESS['SALE_REST_V3_BASKET_ITEM_PROPERTIES'] = 'Свойства позиции корзины';
+$MESS['SALE_REST_V3_BASKET_ITEM_QUANTITY'] = 'Количество';
+$MESS['SALE_REST_V3_BASKET_ITEM_RESERVATIONS'] = 'Резервы позиции корзины';
+$MESS['SALE_REST_V3_BASKET_ITEM_RESERVED_QUANTITY'] = 'Количество в резерве';
+$MESS['SALE_REST_V3_BASKET_ITEM_SORT'] = 'Сортировка позиции';
+$MESS['SALE_REST_V3_BASKET_ITEM_TYPE'] = 'Тип позиции корзины';
+$MESS['SALE_REST_V3_BASKET_ITEM_VAT_AMOUNT'] = 'Сумма НДС по позиции';
+$MESS['SALE_REST_V3_BASKET_ITEM_VAT_INCLUDED'] = 'НДС включён в цену';
+$MESS['SALE_REST_V3_BASKET_ITEM_VAT_RATE'] = 'Ставка НДС';
+$MESS['SALE_REST_V3_BASKET_ITEM_WEIGHT'] = 'Вес единицы товара';
+$MESS['SALE_REST_V3_BASKET_ITEM_WITHOUT_PRODUCT_PROVIDER'] = 'Позиция добавлена вручную';
+$MESS['SALE_REST_V3_BASKET_ITEM_XML_ID'] = 'Внешний код позиции корзины';

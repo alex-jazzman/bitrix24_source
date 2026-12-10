@@ -112,6 +112,70 @@ class BlockRepository
 	}
 
 	/**
+	 * @param list<int> $blankIds
+	 *
+	 * @return array<int, Item\BlockCollection>
+	 */
+	public function getCollectionsByBlankIds(array $blankIds): array
+	{
+		$blankIds = array_values(array_unique(array_filter(
+			array_map('intval', $blankIds),
+			static fn(int $blankId): bool => $blankId > 0,
+		)));
+		if ($blankIds === [])
+		{
+			return [];
+		}
+
+		$collections = array_fill_keys($blankIds, null);
+		foreach ($collections as $blankId => $collection)
+		{
+			$collections[$blankId] = new Item\BlockCollection();
+		}
+		$models = Internal\BlockTable::query()
+			->setSelect(['*'])
+			->whereIn('BLANK_ID', $blankIds)
+			->addOrder('ID')
+			->fetchCollection()
+		;
+		foreach ($models as $model)
+		{
+			$item = $this->extractItemFromModel($model);
+			$collections[$item->blankId]->add($item);
+		}
+
+		return $collections;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public function getPlaceholderAliasesByBlankId(int $blankId): array
+	{
+		if ($blankId <= 0)
+		{
+			return [];
+		}
+
+		$rows = Internal\BlockTable::query()
+			->setSelect(['DATA'])
+			->where('BLANK_ID', $blankId)
+			->exec()
+		;
+		$aliases = [];
+		while ($row = $rows->fetch())
+		{
+			$alias = $row['DATA']['placeholderAlias'] ?? null;
+			if (is_string($alias) && $alias !== '')
+			{
+				$aliases[] = $alias;
+			}
+		}
+
+		return array_values(array_unique($aliases, SORT_STRING));
+	}
+
+	/**
 	 * Returns which B2E regional block codes (registration number / creation date) exist for the blank,
 	 * regardless of role or party. A persistent regional block is a faithful signal that the matching
 	 * placeholder is present in the document, because such blocks are created only from real placeholders

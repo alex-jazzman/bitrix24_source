@@ -4,8 +4,16 @@ import { BitrixVue, reactive, type VueCreateAppResult } from 'ui.vue3';
 import { Popup } from 'ui.vue3.components.popup';
 import { locMixin } from 'ui.vue3.mixins.loc-mixin';
 
-import { type CheckListCompletionSnapshot, type CompletionPromptPresentation, type CompletionPromptTitleLink, type PromptDialogOptions, type PromptDialogState } from 'tasks.v2.lib.check-list-completion-prompt';
+import {
+	type CheckListCompletionSnapshot,
+	type CompletionPromptPresentation,
+	type CompletionPromptTitleLink,
+	type CompletionVariant,
+	type PromptDialogOptions,
+	type PromptDialogState,
+} from 'tasks.v2.lib.check-list-completion-prompt';
 
+import { Variant } from './const';
 import {
 	createPopupClosingLock,
 	type PopupClosingLock,
@@ -43,12 +51,13 @@ type ComponentThis = {
 	state: PromptDialogState,
 	snapshot: CheckListCompletionSnapshot,
 	presentation: CompletionPromptPresentation | null,
+	canCompleteAsIs: boolean,
 	title: string,
 	titleId: string,
 	closingLock: PopupClosingLock | null,
 	focusDialog: () => void,
-	onComplete: () => Promise<void> | void,
-	onLoadingChange: (loading: boolean) => void,
+	onComplete: (variant?: CompletionVariant) => Promise<void> | void,
+	onLoadingChange: (loading: boolean, variant?: CompletionVariant) => void,
 	onReturn: (onAfterClose?: () => void) => void,
 	onCancel: () => void,
 	onPassiveClose: () => void,
@@ -80,6 +89,10 @@ const PromptDialogComponent = {
 			/** @type CompletionPromptPresentation */
 			type: Object,
 			default: null,
+		},
+		canCompleteAsIs: {
+			type: Boolean,
+			default: false,
 		},
 		onComplete: {
 			type: Function,
@@ -209,6 +222,7 @@ const PromptDialogComponent = {
 					:subtitle="presentation?.subtitle"
 					:completeButtonText="presentation?.completeButtonText"
 					:returnButtonText="presentation?.returnButtonText"
+					:canCompleteAsIs="canCompleteAsIs"
 					:onComplete="onComplete"
 					:onLoadingChange="onLoadingChange"
 					:onReturn="onReturn"
@@ -224,23 +238,33 @@ export class CheckListCompletionPromptDialog
 {
 	#snapshot: CheckListCompletionSnapshot;
 	#presentation: CompletionPromptPresentation | null;
-	#onComplete: () => Promise<void> | void;
+	#canCompleteAsIs: boolean;
+	#onComplete: (variant?: CompletionVariant) => Promise<void> | void;
 	#onReturn: () => void;
 	#onCancel: () => void;
 	#onClosed: () => void;
 	#application: VueCreateAppResult | null = null;
 	#component: PromptDialogComponentInstance | null = null;
 	#container: HTMLElement = Tag.render`<div></div>`;
-	#state = reactive({ loading: false, error: false });
+	#state: PromptDialogState = reactive({ loading: false, error: false, variant: Variant.Checklist });
 	#settled = false;
 	#cleanupScheduled = false;
 	#onSettledAfterClose: (() => void) | null = null;
 	#onAfterClose: (() => void) | null = null;
 
-	constructor({ snapshot, onComplete, onReturn, onCancel, onClosed, presentation }: PromptDialogOptions)
+	constructor({
+		snapshot,
+		onComplete,
+		onReturn,
+		onCancel,
+		onClosed,
+		presentation,
+		canCompleteAsIs,
+	}: PromptDialogOptions)
 	{
 		this.#snapshot = snapshot;
 		this.#presentation = presentation ?? null;
+		this.#canCompleteAsIs = canCompleteAsIs === true;
 		this.#onComplete = onComplete;
 		this.#onReturn = onReturn ?? onCancel;
 		this.#onCancel = onCancel;
@@ -258,8 +282,9 @@ export class CheckListCompletionPromptDialog
 			state: this.#state,
 			snapshot: this.#snapshot,
 			presentation: this.#presentation,
+			canCompleteAsIs: this.#canCompleteAsIs,
 			onComplete: this.#onComplete,
-			onLoadingChange: (loading: boolean) => this.setLoading(loading),
+			onLoadingChange: (loading: boolean, variant?: CompletionVariant) => this.setLoading(loading, variant),
 			onReturn: (onAfterClose?: () => void) => this.returnToTask(onAfterClose),
 			onCancel: () => this.cancel(),
 			onPassiveClose: () => this.#handlePassiveClose(),
@@ -282,11 +307,12 @@ export class CheckListCompletionPromptDialog
 		this.#requestClose();
 	}
 
-	setLoading(loading: boolean): void
+	setLoading(loading: boolean, variant?: CompletionVariant): void
 	{
 		this.#state.loading = loading;
 		if (loading)
 		{
+			this.#state.variant = variant ?? Variant.Checklist;
 			this.#state.error = false;
 		}
 	}

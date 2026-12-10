@@ -7,6 +7,7 @@ namespace Bitrix\Note\Public\Command;
 use Bitrix\Main\Application;
 use Bitrix\Main\Command\AbstractCommand;
 use Bitrix\Main\Result;
+use Bitrix\Note\Internal\Access\Service\DocumentAccessService;
 use Bitrix\Note\Public\Event\OnDocumentLifecycleEvent;
 use Bitrix\Note\Internal\Configuration;
 use Bitrix\Note\Internal\Exceptions\MainDocumentOperationException;
@@ -17,6 +18,7 @@ use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Repository\RecycleBinRepository;
 use Bitrix\Note\Internal\Service\Analytics\AnalyticsDictionary;
 use Bitrix\Note\Internal\Service\Analytics\AnalyticsService;
+use Bitrix\Note\Internal\Service\Access\AccessRequestLifecycleCoordinator;
 use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
 use Bitrix\Note\Internal\Service\Document\ReparentService;
 use Bitrix\Note\Internal\Service\History\EventLogService;
@@ -39,8 +41,11 @@ class DeleteDocumentCommand extends AbstractCommand
 	private readonly BacklinkLifecycleNotifier $backlinkNotifier;
 	private readonly bool $withNested;
 	private readonly string $analyticsType;
+	private readonly AccessRequestLifecycleCoordinator $accessRequestLifecycle;
 	// Failure is signalled via data['success']=false, so track the real delete outcome here.
 	private bool $succeeded = false;
+	// A template is in no tree and is no article: its delete reaches neither the base channel nor analytics.
+	private bool $isTemplate = false;
 
 	public function __construct(
 		int $id,
@@ -61,6 +66,7 @@ class DeleteDocumentCommand extends AbstractCommand
 		?ReparentService $reparentService = null,
 		string $analyticsType = AnalyticsDictionary::TYPE_BK,
 		?BacklinkLifecycleNotifier $backlinkNotifier = null,
+		?AccessRequestLifecycleCoordinator $accessRequestLifecycle = null,
 	)
 	{
 		$this->analyticsType = $analyticsType;
@@ -77,6 +83,7 @@ class DeleteDocumentCommand extends AbstractCommand
 		$this->withNested = $withNested;
 		$this->reparentService = $reparentService ?? new ReparentService();
 		$this->backlinkNotifier = $backlinkNotifier ?? new BacklinkLifecycleNotifier();
+		$this->accessRequestLifecycle = $accessRequestLifecycle ?? new AccessRequestLifecycleCoordinator();
 	}
 
 	protected function execute(): Result
@@ -98,6 +105,8 @@ class DeleteDocumentCommand extends AbstractCommand
 		{
 			return $this->createResult(['success' => false]);
 		}
+
+		$this->isTemplate = DocumentAccessService::resolveKind($this->id) === DocumentAccessService::KIND_TEMPLATE;
 
 		// Re-hang direct children onto the node's parent BEFORE trashing the node, so they
 		// survive the delete. reorder runs its own transaction, hence outside the one below.
@@ -124,6 +133,13 @@ class DeleteDocumentCommand extends AbstractCommand
 				$this->eventLogService->record(EventTable::SCOPE_DOCUMENT, $this->id, 'trashed', $this->userId);
 			}
 
+			$closeResult = $this->accessRequestLifecycle->closeByUnavailableDocuments($trashedIds);
+			if (!$closeResult->isSuccess())
+			{
+				throw new \RuntimeException('Unable to close access requests for trashed documents.');
+			}
+			$closedRequests = $closeResult->getData()['closedRequests'] ?? [];
+
 			$connection->commitTransaction();
 		}
 		catch (\Throwable $e)
@@ -131,6 +147,8 @@ class DeleteDocumentCommand extends AbstractCommand
 			$connection->rollbackTransaction();
 			throw $e;
 		}
+
+		$this->accessRequestLifecycle->finishUnavailableDocuments($closedRequests);
 
 		try
 		{
@@ -140,14 +158,21 @@ class DeleteDocumentCommand extends AbstractCommand
 		{
 		}
 
-		$this->emitDocumentDelete((int)$document->getCollectionId(), $trashedIds);
-		$this->eventPublisher->emitLifecycle(
-			OnDocumentLifecycleEvent::DELETED,
-			(int)$document->getCollectionId(),
-			$trashedIds,
-		);
-		// [D1] trashing changes this source's visibility; refresh the backlinks of what it points at.
-		$this->backlinkNotifier->sourcesChanged($trashedIds);
+		if ($this->isTemplate)
+		{
+			$this->emitTemplateDelete((int)$document->getCollectionId(), $trashedIds);
+		}
+		else
+		{
+			$this->emitDocumentDelete((int)$document->getCollectionId(), $trashedIds);
+			$this->eventPublisher->emitLifecycle(
+				OnDocumentLifecycleEvent::DELETED,
+				(int)$document->getCollectionId(),
+				$trashedIds,
+			);
+			// [D1] trashing changes this source's visibility; refresh the backlinks of what it points at.
+			$this->backlinkNotifier->sourcesChanged($trashedIds);
+		}
 
 		$this->succeeded = true;
 
@@ -156,7 +181,40 @@ class DeleteDocumentCommand extends AbstractCommand
 
 	protected function afterRun(): void
 	{
+		if ($this->isTemplate)
+		{
+			return;
+		}
+
 		AnalyticsService::documentDeleted($this->succeeded, $this->analyticsType);
+	}
+
+	/**
+	 * Only the editors that have the template open hear of the delete (ERR-011 "Template deleted"): the
+	 * document channel, never the tree of the base.
+	 */
+	private function emitTemplateDelete(int $collectionId, array $trashedIds): void
+	{
+		if (empty($trashedIds))
+		{
+			return;
+		}
+
+		$documentId = $this->id;
+		$payload = [
+			'collectionId' => $collectionId,
+			'documentIds' => array_values(array_map('intval', $trashedIds)),
+		];
+		$initiatorUserId = $this->notifyInitiator ? null : $this->userId;
+		$pushService = $this->pushService;
+		$pushService->dispatchAfterCommit(static function () use (
+			$pushService,
+			$documentId,
+			$payload,
+			$initiatorUserId,
+		): void {
+			$pushService->sendToDocument($documentId, 'documentDelete', $payload, $initiatorUserId);
+		});
 	}
 
 	private function emitDocumentDelete(int $collectionId, array $trashedIds): void

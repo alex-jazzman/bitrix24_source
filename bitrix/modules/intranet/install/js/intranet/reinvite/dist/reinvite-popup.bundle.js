@@ -47,6 +47,11 @@ this.BX.Intranet = this.BX.Intranet || {};
 	}
 
 	class PhoneForm extends Form {
+		#onButtonStateChange;
+		constructor(options) {
+			super(options);
+			this.#onButtonStateChange = main_core.Type.isFunction(options.onButtonStateChange) ? options.onButtonStateChange : null;
+		}
 		getTitleRender() {
 			return main_core.Tag.render`<div class="intranet-reinvite-popup-title">
 			${main_core.Loc.getMessage('INTRANET_JS_PHONE_POPUP_TITLE', {
@@ -70,7 +75,13 @@ this.BX.Intranet = this.BX.Intranet || {};
 				defaultCountry: 'ru',
 				flagNode: form.querySelector('#intranet_reinvite_phone_flag'),
 				flagSize: 24,
-				onChange: function (e) {}
+				onChange: ({
+					value
+				}) => {
+					if (this.#onButtonStateChange) {
+						this.#onButtonStateChange(main_core.Type.isStringFilled(value));
+					}
+				}
 			});
 			return form;
 		}

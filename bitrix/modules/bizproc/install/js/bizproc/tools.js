@@ -574,9 +574,17 @@ if (typeof BX.Bizproc.WorkflowFaces === 'undefined')
 	{
 		if (typeof scope.__popup === 'undefined')
 		{
-			scope.setAttribute('aria-haspopup', 'true');
+			// the opener may tell the kind of the popup itself, e.g. the compact queue announces it as a dialog
+			if (!scope.hasAttribute('aria-haspopup'))
+			{
+				scope.setAttribute('aria-haspopup', 'true');
+			}
 			scope.setAttribute('aria-expanded', 'false');
+			var popupLabel = BX.message['BIZPROC_JS_WORKFLOW_FACES_COMPACT_STEP_ARIA']
+				|| BX.message['BPATL_A11Y_PROCESS_FACES_LABEL']
+				|| '';
 			scope.__popup = new BX.PopupWindow('bp-wf-faces-'+Math.round(Math.random() * 100000), scope, {
+				ariaLabel: popupLabel,
 				lightShadow : true,
 				offsetLeft: -51,
 				offsetTop: 3,

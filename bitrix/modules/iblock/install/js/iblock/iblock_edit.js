@@ -356,6 +356,7 @@ JCIBlockAccess.prototype.Add = function()
 JCIBlockAccess.prototype.InsertRights = function(obSelected)
 {
 	var tbl = BX(this.table_id);
+	var idPrefix = this.variable_name.replace(/[^a-zA-Z0-9_]/g, '_');
 	for(var provider in obSelected)
 	{
 		if (obSelected.hasOwnProperty(provider))
@@ -373,8 +374,21 @@ JCIBlockAccess.prototype.InsertRights = function(obSelected)
 					row.cells[0].style.textAlign = 'right';
 					row.cells[0].style.verticalAlign = 'middle';
 					row.cells[0].innerHTML = BX.Access.GetProviderName(provider)+' '+BX.Text.encode(obSelected[provider][id].name)+':'+'<input type="hidden" name="'+this.variable_name+'[][RIGHT_ID]" value=""><input type="hidden" name="'+this.variable_name+'[][GROUP_CODE]" value="'+id+'">';
+					row.cells[0].id = idPrefix + '_group_' + id.replace(/[^a-zA-Z0-9_]/g, '_');
 					row.cells[1].align = 'left';
 					row.cells[1].innerHTML = this.sSelect + ' ' + '<a href="javascript:void(0);" onclick="JCIBlockAccess.DeleteRow(this, \''+id+'\', \''+this.variable_name+'\')" class="access-delete"></a><span title="'+BX.message('langApplyTitle')+'" id="overwrite_'+id+'"></span>';
+
+					var taskSelect = row.cells[1].querySelector('select');
+					if (taskSelect)
+					{
+						taskSelect.setAttribute('aria-labelledby', row.cells[0].id);
+					}
+					var deleteLink = row.cells[1].querySelector('a.access-delete');
+					if (deleteLink && BX.message('langRightsDeleteAria'))
+					{
+						var accessName = (BX.Access.GetProviderName(provider) + ' ' + obSelected[provider][id].name).trim();
+						deleteLink.setAttribute('aria-label', BX.message('langRightsDeleteAria').replace('#NAME#', accessName));
+					}
 
 					var parents = BX.findChildren(tbl, {'class' : this.variable_name + '_row_for_' + id}, true);
 					if(parents)
@@ -412,7 +426,10 @@ JCIBlockAccess.prototype.InsertRights = function(obSelected)
 							mess = BX.message('langApply3Title');
 
 						if(mess)
-							BX('overwrite_'+id).innerHTML = '<br><input type="checkbox" name="'+this.variable_name+'[][DO_CLEAN]" value="Y" checked="checked" disabled="disabled">'+mess+' ('+(s+e)+')';
+						{
+							var doCleanId = idPrefix + '_do_clean_' + id.replace(/[^a-zA-Z0-9_]/g, '_');
+							BX('overwrite_'+id).innerHTML = '<br><input type="checkbox" name="'+this.variable_name+'[][DO_CLEAN]" id="'+doCleanId+'" value="Y" checked="checked" disabled="disabled"><label for="'+doCleanId+'">'+mess+' ('+(s+e)+')</label>';
+						}
 					}
 				}
 			}

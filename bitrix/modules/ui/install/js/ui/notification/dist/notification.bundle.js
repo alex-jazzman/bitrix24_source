@@ -461,10 +461,23 @@ this.BX.UI = this.BX.UI || {};
 	}
 
 	const AUTOFOCUS_ATTRIBUTE = 'data-a11y-autofocus';
+	const FOCUSED_BALLOON_ROLE = 'dialog';
 	const ACTION_CLASS_NAME = 'ui-notification-balloon-action';
 	const ANNOUNCEMENT_SEPARATOR = '. ';
 	const ANNOUNCEMENT_PART_END = /[!,.:;?…]$/;
 	const TRANSITION_END_GRACE_MS = 50;
+	const AUTOFOCUS_HOLDER_KEY = Symbol.for('BX.UI.Notification.autofocusHolder');
+	function getAutofocusHolderRegistry() {
+		try {
+			const top = window.top;
+			if (top !== null) {
+				void top.document;
+				return top;
+			}
+		} catch {
+		}
+		return window;
+	}
 	function getDocumentChain(container) {
 		const documents = [container.ownerDocument];
 		let frame = container.ownerDocument.defaultView?.frameElement ?? null;
@@ -600,6 +613,7 @@ this.BX.UI = this.BX.UI || {};
 			babelHelpers.defineProperty(this, "hasAnnounced", false);
 			babelHelpers.defineProperty(this, "autofocus", false);
 			babelHelpers.defineProperty(this, "hasFocusedActions", false);
+			babelHelpers.defineProperty(this, "labelledAsDialog", false);
 			babelHelpers.defineProperty(this, "lastAnnouncementText", null);
 			babelHelpers.defineProperty(this, "rerendering", false);
 			babelHelpers.defineProperty(this, "focusedActionId", null);
@@ -690,7 +704,7 @@ this.BX.UI = this.BX.UI || {};
 				this.setState(State.OPENING);
 				this.adjustPosition();
 				main_core.ZIndexManager.bringToFront(this.getContainer());
-				if (!paused && !this.hasAnnounced) {
+				if (!paused && !this.hasAnnounced && !this.getAutofocus()) {
 					this.hasAnnounced = true;
 					this.announceBalloon();
 				}
@@ -699,7 +713,15 @@ this.BX.UI = this.BX.UI || {};
 						return;
 					}
 					this.setState(State.OPEN);
-					this.focusFirstAction();
+					const tookFocus = this.focusFirstAction();
+					if (!this.hasAnnounced) {
+						this.hasAnnounced = true;
+						if (tookFocus || this.labelledAsDialog) {
+							this.lastAnnouncementText = this.getAnnouncementText();
+						} else {
+							this.announceBalloon();
+						}
+					}
 					if (firstLaunch) {
 						this.fireEvent('onOpen');
 					}
@@ -712,24 +734,77 @@ this.BX.UI = this.BX.UI || {};
 			key: "focusFirstAction",
 			value: function focusFirstAction() {
 				if (this.hasFocusedActions) {
-					return;
+					return false;
 				}
 				this.hasFocusedActions = true;
 				if (!this.getAutofocus()) {
-					return;
+					return false;
 				}
 				const container = this.getContainer();
 				const activeElement = getFocusedElement(container);
 				if (containsFocus(container, activeElement) || ui_a11y.InteractivityChecker.isTextInput(activeElement)) {
+					return false;
+				}
+				const target = this.findAutofocusTarget();
+				if (target === null) {
+					return false;
+				}
+				this.rememberFramedFocusOrigin(activeElement);
+				const robbed = this.findBalloonHoldingAutofocus(activeElement);
+				this.labelAsDialog();
+				this.focusElement(target);
+				getAutofocusHolderRegistry()[AUTOFOCUS_HOLDER_KEY] = new WeakRef(this);
+				robbed?.announceBalloon();
+				return true;
+			}
+		}, {
+			key: "findBalloonHoldingAutofocus",
+			value: function findBalloonHoldingAutofocus(element) {
+				const balloon = getAutofocusHolderRegistry()[AUTOFOCUS_HOLDER_KEY]?.deref() ?? null;
+				if (element === null || balloon === null || balloon === this) {
+					return null;
+				}
+				return balloon.autofocusedElement === element ? balloon : null;
+			}
+		}, {
+			key: "findAutofocusTarget",
+			value: function findAutofocusTarget() {
+				const container = this.getContainer();
+				const canTakeFocus = element => {
+					return container.contains(element) && !ui_a11y.InteractivityChecker.isDisabled(element) && ui_a11y.InteractivityChecker.isFocusable(element);
+				};
+				const action = this.getActions().find(item => canTakeFocus(item.getContainer()));
+				if (action) {
+					return action.getContainer();
+				}
+				if (this.isCloseButtonVisible() && canTakeFocus(this.getCloseButton())) {
+					return this.getCloseButton();
+				}
+				return null;
+			}
+		}, {
+			key: "labelAsDialog",
+			value: function labelAsDialog() {
+				const label = this.getMessageText();
+				if (label === '') {
+					this.unlabelDialog();
 					return;
 				}
-				const action = this.getActions().find(item => {
-					const element = item.getContainer();
-					return container.contains(element) && !ui_a11y.InteractivityChecker.isDisabled(element) && ui_a11y.InteractivityChecker.isFocusable(element);
+				this.labelledAsDialog = true;
+				main_core.Dom.attr(this.getContainer(), {
+					role: FOCUSED_BALLOON_ROLE,
+					'aria-label': label
 				});
-				if (action) {
-					this.rememberFramedFocusOrigin(activeElement);
-					this.focusElement(action.getContainer());
+			}
+		}, {
+			key: "unlabelDialog",
+			value: function unlabelDialog() {
+				this.labelledAsDialog = false;
+				if (this.container !== null) {
+					main_core.Dom.attr(this.container, {
+						role: null,
+						'aria-label': null
+					});
 				}
 			}
 		}, {
@@ -767,12 +842,26 @@ this.BX.UI = this.BX.UI || {};
 		}, {
 			key: "getAnnouncementText",
 			value: function getAnnouncementText() {
-				if (this.announcement === false) {
-					return '';
-				}
 				if (this.announcement !== null) {
-					return this.announcement;
+					return this.announcement === false ? '' : this.announcement;
 				}
+				const {
+					text,
+					titles
+				} = this.readMessage();
+				return joinAnnouncementParts([text, ...titles]);
+			}
+		}, {
+			key: "getMessageText",
+			value: function getMessageText() {
+				if (this.announcement !== null) {
+					return this.announcement === false ? '' : this.announcement;
+				}
+				return joinAnnouncementParts([this.readMessage().text]);
+			}
+		}, {
+			key: "readMessage",
+			value: function readMessage() {
 				const container = this.getContainer();
 				const actionElements = new Set();
 				const titles = [];
@@ -784,7 +873,10 @@ this.BX.UI = this.BX.UI || {};
 					actionElements.add(element);
 					titles.push(action.getTitle() ?? element.textContent ?? '');
 				});
-				return joinAnnouncementParts([readAnnouncementText(container, actionElements), ...titles]);
+				return {
+					text: readAnnouncementText(container, actionElements),
+					titles
+				};
 			}
 		}, {
 			key: "announceBalloon",
@@ -828,6 +920,14 @@ this.BX.UI = this.BX.UI || {};
 				this.setOptions(options);
 				this.deactivateAutoHide();
 				this.refreshContent();
+				if (this.labelledAsDialog) {
+					const container = this.getContainer();
+					if (container.contains(container.ownerDocument.activeElement)) {
+						this.labelAsDialog();
+					} else {
+						this.unlabelDialog();
+					}
+				}
 				this.resumeAutoHide();
 				if (this.hasAnnounced && this.getAnnouncementText() !== previousText) {
 					this.announceBalloon();
@@ -933,6 +1033,7 @@ this.BX.UI = this.BX.UI || {};
 				this.focusReturnTarget = null;
 				this.framedFocusOrigin = null;
 				this.clearAutofocusRing();
+				this.unlabelDialog();
 			}
 		}, {
 			key: "blink",
@@ -1448,6 +1549,7 @@ this.BX.UI = this.BX.UI || {};
 				if (main_core.Type.isDomNode(event.relatedTarget) && this.getContainer().contains(event.relatedTarget)) {
 					return;
 				}
+				this.labelAsDialog();
 				this.focusReturnTarget = main_core.Type.isElementNode(event.relatedTarget) ? event.relatedTarget : this.framedFocusOrigin;
 				this.pausedByFocus = true;
 				this.deactivateAutoHide();
@@ -1462,6 +1564,7 @@ this.BX.UI = this.BX.UI || {};
 				if (main_core.Type.isDomNode(event.relatedTarget) && this.getContainer().contains(event.relatedTarget)) {
 					return;
 				}
+				this.unlabelDialog();
 				this.pausedByFocus = false;
 				this.resumeAutoHide();
 			}

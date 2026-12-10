@@ -16,6 +16,8 @@ import type {
 	SavedFiltersHost,
 } from './service';
 import type { FieldOpenHandler, FieldOpenRequest, SortingTypeMap } from './component';
+import type { FilterAnalyticsProvider } from '../../analytics/types/analytics-context';
+import type { AppliedFilterType } from '../../analytics/types/filter-type';
 
 /**
  * Redux entry per consumer grid.
@@ -25,6 +27,7 @@ export type FieldFilterEntity = {
 	values: FilterValues,
 	search: string,
 	currentFilterId: string | null,
+	presetSnapshot: { currentFilterId: string, values: FilterValues, search: string } | null,
 	/** Rows of the current filter; empty means "no preset", see FieldFilter.getRows(). */
 	rows: string[],
 	presets: SavedFilter[],
@@ -96,9 +99,12 @@ export type FieldFilterProps = {
 	 * action namespace, a story supplies its own. Without it the set lives as long as the app runs.
 	 */
 	saveFieldSet?: FilterFieldSetWriter,
-	onApply: (data: FieldFilterData) => void,
+	/** Settles with the application of the list; a failure reaches `FieldFilter.apply()`. */
+	onApply: (data: FieldFilterData) => void | Promise<void>,
 	/** Takes a field over from the generic controls, see FieldOpenHandler. */
 	onOpenField?: FieldOpenHandler,
+	/** Describes the list to the analytics of the filter; omitted means the filter is not marked up. */
+	analytics?: FilterAnalyticsProvider | null,
 };
 
 /**
@@ -136,8 +142,10 @@ export type ListFilterConfig = {
 	loadListFilter?: () => Promise<{ ListFilter?: Function } | undefined>,
 	/** Hands the loaded filter to a screen that started with the stand-in. */
 	onResolve?: (filter: ListFilterInstance) => void,
-	onApply?: () => void,
+	onApply?: () => void | Promise<void>,
 	onOpenField?: FieldOpenHandler,
+	/** Handed to `FieldFilter` as is, see FieldFilterProps.analytics. */
+	analytics?: FilterAnalyticsProvider,
 };
 
 /**
@@ -235,5 +243,7 @@ export type FieldFilterHost = SavedFiltersHost & {
 	/** True when the consumer took the field over; the row then only displays the value. */
 	openField: (params: FieldOpenRequest) => boolean,
 	getSavedFiltersService: () => SavedFiltersApi | null,
-	apply: () => void,
+	/** The type of the filter the form holds right now, in the words of the markup. */
+	getAppliedFilterType?: () => AppliedFilterType,
+	apply: () => Promise<void>,
 };

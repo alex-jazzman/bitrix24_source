@@ -1,6 +1,7 @@
 import { Event, Loc, Runtime, Type } from 'main.core';
 import { ZIndexManager } from 'main.core.z-index-manager';
 import { FocusTrap } from 'ui.a11y';
+import { normalizeSearchText } from 'bizprocdesigner.lib.search';
 // The Vue checkbox comes from the vanilla extension, which re-exports it and carries its styles:
 // ui.system.checkbox.vue has no bundle of its own and crashes on load.
 import { Vue as CheckboxVue, CheckboxSize } from 'ui.system.checkbox';
@@ -65,7 +66,7 @@ function matchesSearch(field: Object, search: string): boolean
 		return true;
 	}
 
-	return `${field.name} ${field.code}`.toLowerCase().includes(search);
+	return normalizeSearchText(`${field.name} ${field.code}`).includes(search);
 }
 
 /**
@@ -257,7 +258,7 @@ export const AddParameterDialog = {
 		},
 		normalizedSearch(): string
 		{
-			return this.appliedSearch.trim().toLowerCase();
+			return normalizeSearchText(this.appliedSearch.trim());
 		},
 		/** Rows of every list as the user sees them: the key on top, the rest filtered by the search. */
 		visibleRowsByAlias(): Map<string, Array<Object>>

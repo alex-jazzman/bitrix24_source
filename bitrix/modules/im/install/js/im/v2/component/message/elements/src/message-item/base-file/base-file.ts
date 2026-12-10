@@ -35,11 +35,9 @@ export const BaseFileItem = defineComponent({
 		{
 			return this.$store.getters['files/get'](this.id, true);
 		},
-		fileShortName(): string
+		fileNameParts(): { base: string, extension: string }
 		{
-			const NAME_MAX_LENGTH = 20;
-
-			return Utils.file.getShortFileName(this.file.name, NAME_MAX_LENGTH);
+			return Utils.file.getFileNameParts(this.file.name);
 		},
 		fileSize(): string
 		{
@@ -105,7 +103,7 @@ export const BaseFileItem = defineComponent({
 		},
 	},
 	template: `
-		<div class="bx-im-base-file-item__container">
+		<div class="bx-im-base-file-item__container" data-testid="im-message-file-item">
 			<div class="bx-im-base-file-item__viewer-container" v-bind="viewerAttributes" @click="download">
 				<div class="bx-im-base-file-item__icon-container" ref="loader-icon">
 					<ProgressBar 
@@ -118,8 +116,13 @@ export const BaseFileItem = defineComponent({
 					<div v-else :class="iconClass" class="bx-im-base-file-item__type-icon ui-icon"><i></i></div>
 				</div>
 				<div class="bx-im-base-file-item__content">
-					<span :title="file.name" class="bx-im-base-file-item__title">
-						{{ fileShortName }}
+					<span :title="file.name" class="bx-im-base-file-item__title" data-testid="im-message-file-name">
+						<span class="bx-im-base-file-item__title-base" data-testid="im-message-file-name-base">{{ fileNameParts.base }}</span>
+						<span
+							v-if="fileNameParts.extension"
+							class="bx-im-base-file-item__title-ext"
+							data-testid="im-message-file-name-ext"
+						>{{ fileNameParts.extension }}</span>
 					</span>
 					<div class="bx-im-base-file-item__size">{{ fileSize }}</div>
 				</div>
@@ -129,6 +132,7 @@ export const BaseFileItem = defineComponent({
 				:class="{'--not-active': !isLoaded}"
 				:hoverable="isLoaded"
 				class="bx-im-base-file-item__download-icon"
+				data-testid="im-message-file-download-btn"
 				@click.stop="openContextMenu"
 			/>
 		</div>

@@ -1,6 +1,4 @@
-import type {
-	DEBUG_TRACE_TYPES,
-} from '../constants';
+import { type DEBUG_TRACE_TYPES } from '../constants';
 
 export type DebugSessionSchema = {
 	id: number,
@@ -23,4 +21,20 @@ export type DebugTraceSchema = {
 	data: Object | null,
 	context: Object | null,
 	createdAt: string | null,
+	displayLabel?: string | null,
+};
+
+/**
+ * The private snapshot of the version a protected test run went on, `DebugTrace.getNodeSnapshot`.
+ * `versionFingerprint` is the version of the run, `templateFingerprint` repeats it for older clients;
+ * `currentTemplateFingerprint` comes on request alone: the same hash of the draft as it is now, null once
+ * the draft is not that version any more.
+ */
+export type TestRunNodeSnapshot = {
+	draftId: number,
+	draftRevision: number,
+	versionFingerprint?: string,
+	templateFingerprint?: string,
+	currentTemplateFingerprint?: string | null,
+	nodes: { [alias: string]: { blockId?: string, displayLabel: string } },
 };

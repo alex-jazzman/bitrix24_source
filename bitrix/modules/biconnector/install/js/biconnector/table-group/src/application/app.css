@@ -4,6 +4,17 @@
 	flex-direction: column;
 }
 
+/* The width and the height are set inline; on a narrow or zoomed screen the window keeps inside it. */
+.biconnector-table-group-popup {
+	max-width: calc(100vw - 32px);
+	max-height: calc(100vh - 32px);
+}
+
+/* The selector of the tables keeps its width of 400 px inline, so on a narrow screen it is held by the class. */
+.biconnector-table-group-selector-dialog .ui-selector-dialog {
+	max-width: calc(100vw - 32px);
+}
+
 .biconnector-table-group {
 	display: flex;
 	flex: 1;
@@ -18,8 +29,10 @@
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
+	flex-shrink: 0;
 	gap: var(--ui-space-inline-sm);
-	padding: var(--ui-space-inset-lg) var(--ui-space-inset-xl) var(--ui-space-inset-md);
+	/* The gap under the header belongs to the panel: the focus ring of its button is not under the header. */
+	padding: var(--ui-space-inset-lg) var(--ui-space-inset-xl) 0;
 }
 
 .biconnector-table-group__header-controls {
@@ -29,14 +42,26 @@
 }
 
 .biconnector-table-group__close {
+	display: flex;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
 	cursor: pointer;
+}
+
+.biconnector-table-group__close:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .biconnector-table-group__panel {
 	display: flex;
 	flex-direction: row;
 	align-items: center;
-	padding: 0 var(--ui-space-inset-xl) var(--ui-space-inset-md);
+	flex-shrink: 0;
+	padding: var(--ui-space-inset-md) var(--ui-space-inset-xl);
 	border-bottom: 1px solid var(--ui-color-divider-default);
 }
 
@@ -44,8 +69,11 @@
 	display: flex;
 	flex: 1;
 	flex-direction: column;
+	min-height: 0;
 	overflow-y: auto;
 	padding: 0 var(--ui-space-inset-xl);
+	/* A row that Tab scrolls in keeps room for the focus ring at the edge of the list. */
+	scroll-padding-block: 8px;
 }
 
 .biconnector-table-group__list.--scrollable {
@@ -70,12 +98,15 @@
 	flex: 1;
 	flex-direction: column;
 	align-items: center;
-	justify-content: center;
+	justify-content: safe center;
+	overflow: auto;
+	min-height: 0;
 	padding: var(--ui-space-inset-xl);
 	text-align: center;
 }
 
 .biconnector-table-group__empty-image {
+	flex-shrink: 0;
 	width: 120px;
 	height: 110px;
 	margin-bottom: var(--ui-space-stack-lg);
@@ -91,7 +122,7 @@
 
 .biconnector-table-group__empty-subtitle {
 	margin-top: var(--ui-space-stack-2xs2);
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-gray-80);
 	font-size: var(--ui-font-size-lg);
 	line-height: var(--ui-font-line-height-sm);
 }
@@ -105,4 +136,16 @@
 	flex-shrink: 0;
 	gap: var(--ui-space-inline-sm);
 	padding: var(--ui-space-inset-lg) var(--ui-space-inset-xl);
+}
+
+.biconnector-table-group [data-bic-initial-focus]:focus {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+@media (forced-colors: active) {
+	.biconnector-table-group__close:focus-visible,
+	.biconnector-table-group [data-bic-initial-focus]:focus {
+		outline-color: Highlight;
+	}
 }

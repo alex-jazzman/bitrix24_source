@@ -1,0 +1,22 @@
+<?php
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_ACTIVE_RUN_EXISTS'] = 'У этого шаблона уже есть активный тестовый запуск. Завершите его, чтобы начать новый';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_DOCUMENT_CREATE_FAILED'] = 'Не удалось создать тестовый документ. Попробуйте ещё раз';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_DOCUMENT_FIELDS_EMPTY'] = 'Заполните хотя бы одно поле документа';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_DOCUMENT_NOT_FOUND'] = 'Документ не найден. Выберите другой';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_DOCUMENT_SOURCE_UNAVAILABLE'] = 'Для этого типа документа тестовый запуск пока недоступен';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_DRAFT_CHANGED'] = 'Черновик шаблона изменился после подготовки тестового запуска. Обновите страницу и заполните форму заново';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_DRAFT_NOT_FOUND'] = 'Черновик шаблона не найден. Сохраните шаблон и попробуйте ещё раз';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_FINISH_FAILED'] = 'Не удалось завершить тестовый запуск. Попробуйте ещё раз';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_INVALID_VALUES'] = 'Проверьте выделенные поля';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_NODE_SETTINGS_TOO_LARGE'] = 'В тестовых настройках ноды слишком много данных. Сократите значения и попробуйте ещё раз';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_NO_SAVED_RUN'] = 'Данных прошлого тестового запуска нет. Заполните форму и запустите новый тест';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_PLAN_CHANGED'] = 'План запуска изменился. Проверьте обновлённый план и запустите тест ещё раз';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_SESSION_NOT_FOUND'] = 'Тестовый запуск не найден. Обновите страницу';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_SETTINGS_CHANGED'] = 'Тестовые настройки ноды изменились. Проверьте их и попробуйте ещё раз';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_START_FAILED'] = 'Не удалось начать тестовый запуск. Попробуйте ещё раз';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_TASK_ANSWER_FAILED'] = 'Не удалось ответить на задание. Попробуйте ещё раз';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_TASK_FORM_REQUIRED'] = 'Ответьте через форму задания';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_TASK_NOT_WAITING'] = 'Задание уже не ждёт вашего ответа. Панель отладки обновится автоматически';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_TRIGGER_NOT_SUPPORTED'] = 'Тестовый запуск этого триггера пока недоступен';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_UNSAFE_CONFIGURATION'] = 'Не удалось начать тестовый запуск: задание в шаблоне нельзя назначить только автору запуска';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_WAIT_NOT_FOUND'] = 'Активных ожиданий уже нет. Обновите страницу';

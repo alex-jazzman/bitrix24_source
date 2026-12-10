@@ -213,6 +213,7 @@
 					bindElement: this.addButton.layout,
 					content: this.itemsArea,
 					autoHide: true,
+					closeByEsc: true,
 					height: 176
 				});
 

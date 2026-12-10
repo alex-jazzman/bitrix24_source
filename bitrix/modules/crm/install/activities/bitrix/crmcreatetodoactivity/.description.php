@@ -53,3 +53,23 @@ $arActivityDescription = [
 		'HANDLES_DOCUMENT' => true,
 	],
 ];
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'executors',
+			'path' => ['Responsible'],
+			'field' => 'Responsible',
+			'emptyValue' => [],
+			'source' => 'owner',
+		],
+		[
+			'id' => 'participants',
+			'path' => ['Colleagues'],
+			'field' => 'Colleagues',
+			'emptyValue' => [],
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

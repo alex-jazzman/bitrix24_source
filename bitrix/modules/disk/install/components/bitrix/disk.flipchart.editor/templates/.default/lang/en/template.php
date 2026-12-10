@@ -7,3 +7,7 @@ $MESS["DISK_FLIPCHART_EDITOR_ACCESS_RIGHTS"] = "Permissions and sharing";
 $MESS["DISK_FLIPCHART_EDITOR_ACCESS_RIGHTS_MSGVER_1"] = "Share";
 $MESS["DISK_FLIPCHART_EDITOR_AUTOSAVE"] = "Autosave";
 $MESS["DISK_FLIPCHART_EDITOR_HEADER_BOARDS"] = "Boards";
+$MESS['DISK_FLIPCHART_EDITOR_SKIP_TO_CONTENT'] = 'Skip to board';
+$MESS['DISK_FLIPCHART_SHARE_IN_CHAT_FAILED'] = 'Could not confirm that the link was sent. Check the chat before trying again.';
+$MESS['DISK_FLIPCHART_SHARE_IN_CHAT_OPEN_CHAT'] = 'Open chat';
+$MESS['DISK_FLIPCHART_SHARE_IN_CHAT_SUCCESS'] = 'Link sent to the selected chat';

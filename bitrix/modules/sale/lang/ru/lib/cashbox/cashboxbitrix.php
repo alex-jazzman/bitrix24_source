@@ -19,3 +19,5 @@ $MESS['SALE_CASHBOX_BITRIX_SETTINGS_Z_REPORT'] = 'Настройки печат�
 $MESS['SALE_CASHBOX_BITRIX_SETTINGS_Z_REPORT_LABEL'] = 'Время закрытия кассовой смены и печати Z-отчета';
 $MESS['SALE_CASHBOX_BITRIX_VALIDATE_E_KKM_ID'] = 'Не указана марка ККМ';
 $MESS['SALE_CASHBOX_BITRIX_VALIDATE_E_NUMBER_KKM'] = 'Не указан внешний идентификатор кассы';
+$MESS['SALE_CASHBOX_BITRIX_SETTINGS_Z_REPORT_LABEL_H'] = 'Час закрытия кассовой смены';
+$MESS['SALE_CASHBOX_BITRIX_SETTINGS_Z_REPORT_LABEL_M'] = 'Минуты закрытия кассовой смены';

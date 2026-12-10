@@ -97,6 +97,7 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 				// one is only written. Hiding the singleton layout to show it again would blink the snackbar,
 				// add a mutation of its own to the region and hand focus back to the page while it stays up.
 				if (!this.isShown()) {
+					landing_ui_panel_base.EscapeCoordinator.getInstance().register(this);
 					void _superPropGet(Alert, "show", this)([this]);
 				}
 				return this.writeMessage(type, text || type, hideSupportLink);
@@ -104,8 +105,27 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 		}, {
 			key: "hide",
 			value: function hide() {
+				// `Utils.Hide` leaves the snackbar on screen until its enter animation ends, and it keeps the layer then.
+				if (this.isShown() && BX.Landing.Utils.isShown(this.layout)) {
+					var _EscapeCoordinator$pe;
+					(_EscapeCoordinator$pe = landing_ui_panel_base.EscapeCoordinator.peekInstance()) === null || _EscapeCoordinator$pe === void 0 || _EscapeCoordinator$pe.unregister(this);
+				}
 				this.leaving = _superPropGet(Alert, "hide", this)([]);
 				return this.leaving;
+			}
+
+			// Above the panels whatever the order of showing: closing a snackbar loses nothing, closing a panel does.
+		}, {
+			key: "getEscapeLayerPriority",
+			value: function getEscapeLayerPriority() {
+				return 1;
+			}
+
+			// Until the enter animation ends `Utils.Hide` does nothing, so the press goes to the layers below.
+		}, {
+			key: "getEscapeLayerState",
+			value: function getEscapeLayerState() {
+				return this.closeByEsc !== false && BX.Landing.Utils.isShown(this.layout) ? 'active' : 'inactive';
 			}
 
 			// The leave class lands on the layout when the animation starts, the mark of the enter animation

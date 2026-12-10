@@ -1,6 +1,7 @@
 import { Runtime, Type } from 'main.core';
 
 import { editorAPI } from '../../../shared/api';
+import { usePropertyDialog } from '../../../shared/composables/property-dialog';
 
 /**
  * Requests of the block forms of the rules surface, kept for as long as one node stays open.
@@ -38,15 +39,16 @@ const inFlight: Map<string, Promise<mixed>> = new Map();
 let generation = 0;
 
 /**
- * Deterministic 32-bit hash of a string - the algorithm of the core (BX.util.hashCode), taken here as
- * a few lines instead of a legacy global.
+ * Deterministic 32-bit polynomial hash over UTF-16 code units.
  */
 const hashOf = (value: string): number => {
 	let hash = 0;
-	for (let i = 0; i < value.length; i++)
+	let index = 0;
+	while (index < value.length)
 	{
-		hash = ((hash << 5) - hash) + value.charCodeAt(i);
-		hash |= 0;
+		hash = ((hash << 5) - hash) + value[index].codePointAt(0);
+		hash = Math.imul(hash, 1);
+		index++;
 	}
 
 	return hash;
@@ -60,10 +62,12 @@ const hashOf = (value: string): number => {
  */
 const secondHashOf = (value: string): number => {
 	let hash = 0x811C9DC5;
-	for (let i = 0; i < value.length; i++)
+	let index = 0;
+	while (index < value.length)
 	{
-		hash ^= value.charCodeAt(i);
+		hash ^= value[index].codePointAt(0);
 		hash = Math.imul(hash, 0x01000193);
+		index++;
 	}
 
 	return hash >>> 0;
@@ -80,10 +84,12 @@ const fingerprintOf = (value: mixed): string => {
 	{
 		return `${value.length}.${hashOf(value)}.${secondHashOf(value)}`;
 	}
+
 	if (Type.isArray(value))
 	{
-		return `[${value.map(fingerprintOf).join(',')}]`;
+		return `[${value.map((item) => fingerprintOf(item)).join(',')}]`;
 	}
+
 	if (Type.isPlainObject(value))
 	{
 		const fields = Object.keys(value).sort().map((name) => `${name}:${fingerprintOf(value[name])}`);
@@ -144,7 +150,8 @@ const forget = (key: string, shared: Promise<mixed>): void => {
  */
 const abortableOnce = (key: string, sharedOf: () => Promise<mixed>, xhr: XMLHttpRequest): XMLHttpRequest => {
 	const abort = xhr.abort.bind(xhr);
-	xhr.abort = (...args) => {
+	const requestHandle = xhr;
+	requestHandle.abort = (...args) => {
 		forget(key, sharedOf());
 
 		return abort(...args);
@@ -196,11 +203,13 @@ const requestOnce = (
 
 export const settingsFormRequestCache = Object.freeze({
 	/** Controls of a property dialog: the form of an action, and the base settings of a node. */
-	getNodeSettingsControls(data: Object, options: RequestOptions = {}): Promise<mixed>
+	getNodeSettingsControls(data: Object, options: RequestOptions = {}, viewTemplateId: ?number = null): Promise<mixed>
 	{
+		const { requestSettingsControls } = usePropertyDialog();
+
 		return requestOnce(
 			buildSettingsFormRequestKey('Activity.getSettingsControls', data),
-			(requestOptions: RequestOptions) => editorAPI.getNodeSettingsControls(data, requestOptions),
+			(requestOptions: RequestOptions) => requestSettingsControls(data, requestOptions, viewTemplateId),
 			options,
 		);
 	},

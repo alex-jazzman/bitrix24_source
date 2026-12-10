@@ -1,8 +1,9 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_popup, main_loader, pull_client) {
+(function (exports, main_core, main_loader, main_popup, main_qrcode, ui_designTokens, ui_fonts_opensans, ui_iconSet_main, pull_client) {
 	'use strict';
 
+	const DEFAULT_TTL = 60;
 	class QrAuthorization {
 		constructor(options = {}) {
 			this.title = options.title || null;
@@ -18,19 +19,27 @@ this.BX = this.BX || {};
 			this.payload = options.payload || null;
 			this.popup = null;
 			this.loader = null;
-			this.ttl = main_core.Extension.getSettings('ui.qrauthorization')?.ttl ?? 60;
+			this.ttl = QrAuthorization.normalizeTtl(main_core.Extension.getSettings('ui.qrauthorization').get('ttl', 60));
 			this.ttlInterval = null;
 			this.qrNode = null;
 			this.successNode = null;
 			this.loadingNode = null;
 			this.isSubscribe = false;
+			this.isOpen = false;
+			this.unsubscribe = null;
+			this.issuedLinks = [];
 			this.isScanned = false;
+		}
+		static normalizeTtl(value) {
+			const ttl = Number.parseInt(String(value ?? ''), 10);
+			return Number.isFinite(ttl) && ttl > 0 ? ttl : DEFAULT_TTL;
 		}
 		createQrCodeImage() {
 			if (this.isScanned) {
 				return;
 			}
 			main_core.Dom.clean(this.getQrNode());
+			const QRCode = Reflect.get(window, 'QRCode');
 			if (main_core.Type.isString(this.qr)) {
 				this.clean();
 				new QRCode(this.getQrNode(), {
@@ -44,29 +53,24 @@ this.BX = this.BX || {};
 			main_core.ajax.runAction('mobile.deeplink.get', {
 				data: this.getRequestData()
 			}).then(response => {
-				// The scan may land while this request is on the wire. The code it brings back was issued
-				// after the scan, so it carries the payload away from the code the person entered by.
 				if (this.isScanned) {
 					return;
 				}
 				const link = response.data?.link;
 				if (link) {
+					this.issuedLinks = [...this.issuedLinks, link].slice(-2);
 					this.clean();
 					new QRCode(this.getQrNode(), {
 						text: link,
 						width: 180,
 						height: 180
 					});
-					if (!this.isSubscribe) {
-						this.isSubscribe = true;
+					if (this.isOpen) {
 						this.subscribe();
 					}
 				}
 			}).catch(() => {});
 		}
-
-		// The code is reissued on a timer, and every reissue invalidates the previous one, so the payload
-		// has to travel with each request - not only with the first one.
 		getRequestData() {
 			const data = {
 				intent: this.intent,
@@ -78,16 +82,40 @@ this.BX = this.BX || {};
 			return data;
 		}
 		subscribe() {
-			if (pull_client.PULL) {
-				pull_client.PULL.subscribe({
-					type: 'BX.PullClient.SubscriptionType.Server',
+			if (this.isSubscribe) {
+				return;
+			}
+			const PULL = Reflect.get(window, 'BX').PULL;
+			if (PULL) {
+				this.isSubscribe = true;
+				const unsubscribe = PULL.subscribe({
+					type: pull_client.PullClient.SubscriptionType.Server,
 					moduleId: 'mobile',
 					command: 'onDeeplinkShouldRefresh',
-					callback: params => {
-						this.success();
+					callback: (params = {}) => {
+						if (this.isOwnHash(params.previous_hash)) {
+							this.success();
+						}
 					}
 				});
+				this.unsubscribe = () => {
+					unsubscribe();
+				};
 			}
+		}
+		stopListening() {
+			this.unsubscribe?.();
+			this.unsubscribe = null;
+			this.isSubscribe = false;
+		}
+		isOwnHash(hash) {
+			if (main_core.Type.isNil(hash)) {
+				return true;
+			}
+			if (!main_core.Type.isStringFilled(hash)) {
+				return false;
+			}
+			return this.issuedLinks.some(link => decodeLink(link).includes(hash));
 		}
 		getQrNode() {
 			if (!this.qrNode) {
@@ -99,16 +127,18 @@ this.BX = this.BX || {};
 		}
 		getPopup() {
 			if (!this.popup) {
-				const title = main_core.Type.isObject(this.title) ? this.title?.text : this.title;
-				const titleSize = main_core.Type.isObject(this.title) ? this.title?.size : '';
+				const title = this.renderTitle();
 				const container = main_core.Tag.render`
 				<div class="ui-qr-authorization__popup-wrapper">
 					<div class="ui-qr-authorization__popup-top ${this.content ? '' : '--direction-column'}">
 						<div class="ui-qr-authorization__popup-left ${title ? '' : '--flex'}">
-							${title ? `<div class="ui-qr-authorization__popup-title --${titleSize}">${title}</div>` : ''}
+							${title}
 							${this.content ? `<div class="ui-qr-authorization__popup-text">${this.content}</div>` : ''}
 						</div>
-						<div class="ui-qr-authorization__popup-right ${this.title ? '' : '--no-margin'}" data-role="ui-qr-authorization__qr-node"></div>
+						<div
+							class="ui-qr-authorization__popup-right ${title ? '' : '--no-margin'}"
+							data-role="ui-qr-authorization__qr-node"
+						></div>
 					</div>
 					${this.renderFishingWarning()}
 					${this.renderBottom()}
@@ -119,7 +149,7 @@ this.BX = this.BX || {};
 					className: this.popupParam?.className ?? 'ui-qr-authorization__popup ui-qr-authorization__popup-scope',
 					width: this.popupParam?.width ?? popupWidth,
 					content: container,
-					closeByEsc: this.popupParam?.closeByEsc ? this.popupParam?.className : true,
+					closeByEsc: this.popupParam?.closeByEsc ?? true,
 					overlay: this.popupParam?.overlay ?? false,
 					autoHide: this.popupParam?.autoHide ?? true,
 					closeIcon: {
@@ -128,6 +158,7 @@ this.BX = this.BX || {};
 					},
 					events: {
 						onPopupShow: () => {
+							this.isOpen = true;
 							this.isScanned = false;
 							this.createQrCodeImage();
 							this.ttlInterval = setInterval(() => {
@@ -139,7 +170,15 @@ this.BX = this.BX || {};
 							}
 						},
 						onPopupClose: () => {
+							this.isOpen = false;
 							this.stopReissue();
+							this.stopListening();
+						},
+						onPopupDestroy: () => {
+							this.isOpen = false;
+							this.stopReissue();
+							this.stopListening();
+							this.popup = null;
 						}
 					},
 					padding: 0,
@@ -148,6 +187,14 @@ this.BX = this.BX || {};
 				this.popup = new main_popup.Popup(popupParam);
 			}
 			return this.popup;
+		}
+		renderTitle() {
+			const title = main_core.Type.isObject(this.title) ? this.title?.text : this.title;
+			if (!title) {
+				return '';
+			}
+			const titleSize = main_core.Type.isObject(this.title) ? this.title?.size : '';
+			return `<div class="ui-qr-authorization__popup-title ${titleSize ? `--${titleSize}` : ''}">${title}</div>`;
 		}
 		renderFishingWarning() {
 			if (!this.showFishingWarning) {
@@ -168,7 +215,7 @@ this.BX = this.BX || {};
 			const bottomTextSize = main_core.Type.isObject(this.bottomText) ? this.bottomText?.size : '';
 			return main_core.Tag.render`
 			<div class="ui-qr-authorization__popup-bottom">
-				<div class="ui-qr-authorization__popup-bottom--title ${bottomTextSize ? '--' + bottomTextSize : ''}">
+				<div class="ui-qr-authorization__popup-bottom--title ${bottomTextSize ? `--${bottomTextSize}` : ''}">
 					${bottomText}
 				</div>
 				${this.renderHelpLink()}
@@ -177,14 +224,14 @@ this.BX = this.BX || {};
 		}
 		renderHelpLink() {
 			if (this.helpCode) {
-				const onclick = e => {
-					e.preventDefault();
-					top.BX.Helper.show(`redirect=detail&code=${this.helpCode}`);
+				const onclick = event => {
+					event.preventDefault();
+					Reflect.get(top, 'BX').Helper.show(`redirect=detail&code=${this.helpCode}`);
 				};
 				return main_core.Tag.render`
 				<a onclick="${onclick}" class="ui-qr-authorization__popup-bottom--link">
 					${main_core.Loc.getMessage('UI_QR_AUTHORIZE_HELP')}
-				</a onc>
+				</a>
 			`;
 			}
 			if (this.helpLink) {
@@ -203,12 +250,8 @@ this.BX = this.BX || {};
 			main_core.Dom.addClass(this.getQrNode(), '--success');
 			main_core.Dom.append(this.getSuccessNode(), this.getQrNode());
 		}
-
-		// Every reissue invalidates the previous code and carries the payload over to the new one, so past
-		// the scan the timer must stay silent: a code issued after the scan would take the payload away
-		// from the code the person actually entered by.
 		stopReissue() {
-			clearInterval(this.ttlInterval);
+			clearInterval(this.ttlInterval ?? undefined);
 			this.ttlInterval = null;
 		}
 		getSuccessNode() {
@@ -267,9 +310,27 @@ this.BX = this.BX || {};
 				this.getPopup().close();
 			}
 		}
+		destroy() {
+			this.isOpen = false;
+			this.stopReissue();
+			this.stopListening();
+			this.popup?.destroy();
+			this.popup = null;
+		}
+	}
+	function decodeLink(link) {
+		let decoded = link;
+		for (let i = 0; i < 2; i++) {
+			try {
+				decoded = decodeURIComponent(decoded);
+			} catch {
+				break;
+			}
+		}
+		return decoded;
 	}
 
 	exports.QrAuthorization = QrAuthorization;
 
-})(this.BX.UI = this.BX.UI || {}, BX, BX.Main, BX, BX);
+})(this.BX.UI = this.BX.UI || {}, BX, BX, BX.Main, BX, window, BX, window, BX);
 //# sourceMappingURL=qrauthorization.bundle.js.map

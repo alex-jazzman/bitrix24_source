@@ -1,4 +1,6 @@
 import { ChatType, GetParameter, RecentType } from 'im.v2.const';
+import { Analytics } from 'im.v2.lib.analytics';
+import { Router } from 'im.v2.lib.router';
 import { Messenger } from 'im.public';
 
 import { BindingsCondition } from '../const/bindings';
@@ -11,6 +13,7 @@ export class BindingsManager
 		[BindingsCondition.openLinesHistory]: (params) => this.#openLinesHistory(params),
 		[BindingsCondition.openLines]: (params) => this.#openLines(params),
 		[BindingsCondition.openCollab]: (params) => this.#openCollab(params),
+		[BindingsCondition.openThread]: (params) => this.#openThread(params),
 		[BindingsCondition.openTaskComments]: (params) => this.#openTaskComments(params),
 		[BindingsCondition.openBotContext]: (params) => this.#openChatWithBotContext(params),
 		[BindingsCondition.openChat]: (params) => this.#openChat(params),
@@ -68,7 +71,9 @@ export class BindingsManager
 	#openLines(params: URLSearchParams)
 	{
 		const dialogId = params.get(GetParameter.openLines);
-		void Messenger.openLines(dialogId);
+		const messageId = Number(params.get(GetParameter.openMessage)) || 0;
+
+		void Messenger.openLines(dialogId, messageId);
 	}
 
 	#openCopilot(params: URLSearchParams)
@@ -98,12 +103,22 @@ export class BindingsManager
 		void Messenger.openTaskComments(dialogId, messageId);
 	}
 
+	// Both handlers below share the address reading with the router: a clicked link and a loaded page
+	// carry the same LINK-01 form, and a thread must be resolved the same way from either of them.
+	#openThread(params: URLSearchParams)
+	{
+		// a click on a link inside the portal: the link is the source the open is announced with
+		Analytics.getInstance().thread.onOpenFromLink();
+
+		void Router.openThreadLink(params);
+	}
+
 	#openChat(params: URLSearchParams)
 	{
 		const dialogId = params.get(GetParameter.openChat);
 		const messageId = Number(params.get(GetParameter.openMessage)) || 0;
 
-		void Messenger.openChat(dialogId, messageId);
+		void Router.openChatLink(dialogId, messageId);
 	}
 
 	#openChatWithBotContext(params: URLSearchParams)

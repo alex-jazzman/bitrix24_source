@@ -60,9 +60,8 @@ export class RequestChatScreen extends BaseScreen
 			id: SelfDeletePopupElementId.CreateChatButton,
 			text: Loc.getMessage('INTRANET_SELF_DELETE_POPUP_BUTTON_CREATE_CHAT'),
 			style: this.getFilledButtonStyle(),
-			disabled: true,
 			onClick: (button) => this.getActions().createChat(button),
-		});
+		}).setDisabled();
 
 		return [
 			this.#createChatButton,

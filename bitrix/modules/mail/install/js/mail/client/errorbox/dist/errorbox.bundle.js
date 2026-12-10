@@ -4,10 +4,6 @@ this.BX.Mail = this.BX.Mail || {};
 (function (exports, main_core, ui_alerts, ui_buttons) {
 	'use strict';
 
-	// The only decision code this alert draws: every other one belongs to a migration message, and a
-	// mailbox that gets one is never offered Bitrix24 Mail here (ERR-008).
-	const OFFER_CODE = 'err_1_offer';
-
 	/** Where the stored state of the connection is read from: the mailbox itself is never asked. */
 	const CONNECTION_COMPONENT = 'bitrix:mail.client.message.list';
 	const CONNECTION_ACTION = 'getMailboxCachedConnectionStatus';
@@ -34,15 +30,12 @@ this.BX.Mail = this.BX.Mail || {};
 		#wrapper;
 		#errorLink;
 		#mailboxId;
-		// Only what this alert reads of the show decision: the decision itself is the server's.
-		#migrationNotice;
 		#alert = null;
 		constructor(config) {
 			const {
 				wrapper = [],
 				errorLink = '',
 				currentMailboxId = null,
-				migrationNotice = null,
 				mailboxConnected = true
 			} = config;
 			if (currentMailboxId !== null) {
@@ -50,7 +43,6 @@ this.BX.Mail = this.BX.Mail || {};
 			}
 			this.#wrapper = wrapper;
 			this.#errorLink = errorLink;
-			this.#migrationNotice = migrationNotice;
 			top.BX.addCustomEvent('MailClient:syncWasSuccessful', data => {
 				this.#onSyncEvent(data, true);
 			});
@@ -79,7 +71,7 @@ this.BX.Mail = this.BX.Mail || {};
 
 			// No close button: the alert leaves on its own once the mailbox syncs again (AC-032).
 			this.#alert = new ui_alerts.Alert({
-				text: this.#getText(),
+				text: main_core.Loc.getMessage('MAIL_ERROR_BOX_MAILBOX_CONNECTION_ERROR'),
 				color: ui_alerts.Alert.Color.DANGER,
 				icon: ui_alerts.Alert.Icon.DANGER,
 				size: ui_alerts.Alert.Size.MD,
@@ -87,7 +79,6 @@ this.BX.Mail = this.BX.Mail || {};
 				// the class the buttons take their colours from the branded background of the portal behind
 				// the section, and a plain button hovers in colours drawn for another surface.
 				customClass: 'ui-alert-mail-error-box --ui-context-content-light',
-				beforeMessageHtml: this.#renderTitle(),
 				afterMessageHtml: this.#renderActions()
 			});
 			const container = this.#alert.render();
@@ -155,33 +146,16 @@ this.BX.Mail = this.BX.Mail || {};
 				// A request of ours failed, not the mailbox: the alert stays as it was
 			}
 		}
-
-		/** The wording of the offer is the server's (ERR-1); without an offer the alert speaks for itself. */
-		#getText() {
-			const offer = this.#getOffer();
-			return offer !== null && main_core.Type.isStringFilled(offer.text) ? main_core.Text.encode(offer.text) : main_core.Loc.getMessage('MAIL_ERROR_BOX_MAILBOX_CONNECTION_ERROR');
-		}
-		#renderTitle() {
-			const offer = this.#getOffer();
-			if (offer === null || !main_core.Type.isStringFilled(offer.title)) {
-				return null;
-			}
-			return main_core.Tag.render`<span class="mail-error-box__title">${main_core.Text.encode(offer.title)}</span>`;
-		}
 		#renderActions() {
 			const actions = main_core.Tag.render`<div class="mail-error-box__actions"></div>`;
 			this.#getButtons().forEach(button => button.renderTo(actions));
 			return actions;
 		}
 
-		/**
-		 * The way to the mailbox settings is mandatory and comes first (AC-030); after it goes whatever
-		 * the server offered, and nothing at all when it offered nothing.
-		 */
+		/** The settings action belongs to the connection alert. */
 		#getButtons() {
 			// The settings of the mailbox are a page of this portal, and a page of the portal opens in place:
-			// a second tab of the same portal reads as "nothing happened". The offer beside it goes the same
-			// way, and two buttons of one alert must not part ways over it.
+
 			const settingsButton = new ui_buttons.Button({
 				text: main_core.Loc.getMessage('MAIL_ERROR_BOX_SETTINGS_BUTTON'),
 				link: this.#errorLink,
@@ -193,37 +167,7 @@ this.BX.Mail = this.BX.Mail || {};
 				useAirDesign: true,
 				style: ui_buttons.AirButtonStyle.FILLED
 			});
-			return [settingsButton, ...this.#getOfferButtons()];
-		}
-
-		/**
-		 * The offer and its wording come from the decision (DTO-01, DTO-02): the alert chooses nothing.
-		 *
-		 * The alert answers no message and has no way to, so a button of the offer is drawn only when it
-		 * carries the address it leads to: one without it would be a button that does nothing at all.
-		 */
-		#getOfferButtons() {
-			const offer = this.#getOffer();
-			if (offer === null || !main_core.Type.isArray(offer.buttons)) {
-				return [];
-			}
-			return offer.buttons.filter(button => main_core.Type.isStringFilled(button?.label) && main_core.Type.isStringFilled(button?.url)).map(button => new ui_buttons.Button({
-				text: button.label,
-				link: button.url,
-				dataset: {
-					testid: 'mail-error-box-offer-btn'
-				},
-				className: 'mail-error-box__action',
-				size: ui_buttons.ButtonSize.SMALL,
-				useAirDesign: true,
-				// Outlined and not plain: the two are different offers, not an action and its refusal, and
-				// a plain button on the tinted card of the alert loses its edges and stops looking like one
-				style: ui_buttons.AirButtonStyle.OUTLINE
-			}));
-		}
-		#getOffer() {
-			const decision = this.#migrationNotice;
-			return decision?.code === OFFER_CODE ? decision : null;
+			return [settingsButton];
 		}
 	}
 

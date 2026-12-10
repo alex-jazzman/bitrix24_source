@@ -262,19 +262,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		emits: ['edit', 'remove'],
-		computed: {
-			isSafari() {
-				return BX.browser.IsSafari();
-			}
-		},
 		template: `
-		<div
-			class="tasks-field-users"
-			:class="{
-				'--safari': isSafari,
-				'--overflow': fromPopup,
-			}"
-		>
+		<div class="tasks-field-users" :class="{ '--overflow': fromPopup }">
 			<template v-for="(userId, index) in userIds" :key="userId">
 				<User
 					:taskId
@@ -288,7 +277,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					:userAriaLabelTemplate
 					:ariaHaspopup
 					:ariaExpanded
-					:clearAriaLabel
 					@edit="$emit('edit')"
 					@remove="$emit('remove', userId)"
 				>
@@ -379,6 +367,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				type: Boolean,
 				default: false
 			},
+			hintAction: {
+				type: Function,
+				default: null
+			},
 			hintText: {
 				type: String,
 				default: ''
@@ -459,6 +451,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				isDialogShown: false,
 				isMoreShown: false,
 				isHintShown: false,
+				isHintActionPending: false,
 				isHovered: false,
 				isFocusWithin: false,
 				returnFocusElement: null
@@ -640,7 +633,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					return;
 				}
 				const root = this.$refs.root;
-				const trigger = root?.querySelector('.b24-field-hover-button, .b24-hover-pill-content');
+				const trigger = root?.querySelector('.b24-field-hover-button') ?? root?.querySelector('.b24-hover-pill-content');
 				if (trigger?.isConnected) {
 					trigger.focus();
 				}
@@ -648,10 +641,26 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			updateUsers(userIds) {
 				this.$emit('update', userIds);
 			},
-			handleHintClick() {
-				this.$emit('hintClick');
-				this.hintPromise.resolve(true);
-				this.isHintShown = false;
+			async handleHintClick() {
+				if (this.isHintActionPending) {
+					return;
+				}
+				this.isHintActionPending = true;
+				try {
+					if (this.hintAction && (await this.hintAction()) === false) {
+						return;
+					}
+					if (!this.isHintShown) {
+						return;
+					}
+					this.$emit('hintClick');
+					this.hintPromise.resolve(true);
+					this.isHintShown = false;
+				} catch (error) {
+					console.error(error);
+				} finally {
+					this.isHintActionPending = false;
+				}
 			},
 			closeHint() {
 				this.hintPromise.resolve(false);
@@ -702,17 +711,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					@removeAll="removeAll"
 				/>
 			</div>
-			<div v-else>
-				<FieldHoverButton
-					v-if="canAdd && !inline"
-					:icon="Outline.PLUS_L"
-					:isVisible="isDialogShown || isHovered || isFocusWithin"
-					:isLocked
-					:ariaLabel
-					:ariaHaspopup
-					:ariaExpanded="ariaLabel ? isDialogShown : null"
-					@click="showDialog(true)"
-				/>
+			<div v-else class="tasks-field-users-value">
 				<Users
 					:taskId
 					:isEdit
@@ -736,6 +735,16 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						<slot name="user" v-bind="slotProps"/>
 					</template>
 				</Users>
+				<FieldHoverButton
+					v-if="canAdd && !inline"
+					:icon="Outline.PLUS_L"
+					:isVisible="isDialogShown || isHovered || isFocusWithin"
+					:isLocked
+					:ariaLabel
+					:ariaHaspopup
+					:ariaExpanded="ariaLabel ? isDialogShown : null"
+					@click="showDialog(true)"
+				/>
 				<More
 					:count="moreUserIds.length"
 					:withRemove

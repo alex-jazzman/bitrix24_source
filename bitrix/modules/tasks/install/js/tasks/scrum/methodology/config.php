@@ -10,9 +10,12 @@ return [
 	'rel' => [
 		'main.core',
 		'main.core.events',
+		'main.popup',
+		'ui.a11y',
 		'ui.dialogs.messagebox',
 		'ui.fonts.opensans',
 		'ui.hint',
+		'ui.icon-set.outline',
 		'ui.manual',
 		'ui.popupcomponentsmaker',
 	],

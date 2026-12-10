@@ -6,6 +6,11 @@ export type FilterMetadataParams = {
 	documentType: Array<string>,
 	onlyDynamicEntities: boolean,
 	includeRelatedEntityTypes: boolean,
+	templateId?: number,
+	viewTemplateId?: number,
+	activityName?: string,
+	draftId?: number,
+	authoringDocumentType?: Array<string>,
 };
 
 // Every filter construction of a node asks for the same metadata, so within one open panel the
@@ -22,6 +27,11 @@ function buildKey(params: FilterMetadataParams): string
 		params.documentType.join('@'),
 		params.onlyDynamicEntities,
 		params.includeRelatedEntityTypes,
+		params.templateId ?? '',
+		params.viewTemplateId ?? '',
+		params.activityName ?? '',
+		params.draftId ?? '',
+		JSON.stringify(params.authoringDocumentType ?? []),
 	].join('|');
 }
 

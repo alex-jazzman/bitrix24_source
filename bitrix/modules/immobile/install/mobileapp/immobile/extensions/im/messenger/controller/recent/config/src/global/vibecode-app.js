@@ -4,12 +4,18 @@
 jn.define('im/messenger/controller/recent/config/src/global/vibecode-app', (require, exports, module) => {
 	const {
 		ChatSearchSelectorSection,
+		NavigationTabId,
 		RecentTab,
 	} = require('im/messenger/const');
+	const {
+		createFolderScopedServerLoad,
+		withFolderId,
+	} = require('im/messenger/controller/recent/config/src/lib/folder-scope');
 	const {
 		createItemButtonItemOptions,
 		createItemButtonServiceConfig,
 	} = require('im/messenger/controller/recent/config/src/lib/item-button');
+	const { createActiveCallServiceConfig } = require('im/messenger/controller/recent/config/src/lib/active-call');
 	const { RecentServiceName } = require('im/messenger/controller/recent/const');
 
 	const VibecodeAppConfig = {
@@ -20,20 +26,20 @@ jn.define('im/messenger/controller/recent/config/src/global/vibecode-app', (requ
 			},
 			[RecentServiceName.databaseLoad]: {
 				extension: 'im/messenger/controller/recent/service/database-load/common',
-				props: {
+				props: withFolderId(NavigationTabId.vibecodeApp, {
 					recentSection: RecentTab.vibecodeApp,
 					savePageAction: 'recentModel/setByRecentSection',
 					filter: {
 						limit: 50,
 					},
-				},
+				}),
 			},
-			[RecentServiceName.serverLoad]: {
+			[RecentServiceName.serverLoad]: createFolderScopedServerLoad(NavigationTabId.vibecodeApp, {
 				extension: 'im/messenger/controller/recent/service/server-load/nested-list',
 				props: {
 					recentSection: RecentTab.vibecodeApp,
 				},
-			},
+			}),
 			[RecentServiceName.floatingButton]: {
 				extension: 'im/messenger/controller/recent/service/floating-button/dummy',
 				props: {},
@@ -61,12 +67,12 @@ jn.define('im/messenger/controller/recent/config/src/global/vibecode-app', (requ
 			},
 			[RecentServiceName.render]: {
 				extension: 'im/messenger/controller/recent/service/render/common',
-				props: {
-					sections: ['pinned', 'general'],
+				props: withFolderId(NavigationTabId.vibecodeApp, {
+					sections: ['call', 'pinned', 'general'],
 					defaultSection: 'general',
 					convertorExtension: 'im/messenger/controller/recent/service/render/lib/convertor/vibecode-app',
 					itemOptions: createItemButtonItemOptions(),
-				},
+				}),
 			},
 			[RecentServiceName.vuex]: {
 				extension: 'im/messenger/controller/recent/service/vuex/vibecode-app',
@@ -85,6 +91,7 @@ jn.define('im/messenger/controller/recent/config/src/global/vibecode-app', (requ
 				},
 			},
 			[RecentServiceName.itemButton]: createItemButtonServiceConfig(),
+			[RecentServiceName.activeCall]: createActiveCallServiceConfig(),
 		},
 	};
 

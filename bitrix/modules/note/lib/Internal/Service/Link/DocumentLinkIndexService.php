@@ -5,22 +5,23 @@ declare(strict_types=1);
 namespace Bitrix\Note\Internal\Service\Link;
 
 use Bitrix\Main\Application;
-use Bitrix\Note\Infrastructure\Agent\Link\DocumentLinkRepairScheduler;
 use Bitrix\Note\Internal\Model\DocumentTable;
 use Bitrix\Note\Internal\Repository\DocumentLinkRepository;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Service\Collaboration\DocumentLockService;
 use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 
 /**
  * The only writer of b_note_document_link. One source's whole target set is
  * rewritten from its current content; every write path — compaction, REST overwrite, import,
  * hard delete — arrives here and nowhere else.
  *
- * The rebuild runs in a transaction of its own, AFTER the one that saved the content, so "content
- * plus index" is deliberately not atomic: a torn index is repaired by the next save or by
- * {@see \Bitrix\Note\Infrastructure\Agent\Link\DocumentLinkRepairAgent}, whereas holding the
- * content save hostage to the index would trade a stale counter for a lost edit.
+ * The rebuild runs in a transaction of its own, AFTER the one that saved the content, unless the caller
+ * already holds one (the welcome installer) — then the rebuild and its failure flag commit or roll back
+ * with it. So "content plus index" is deliberately not atomic: a torn index is repaired by the next save
+ * or by the derived-projection queue the failure puts the document into, whereas holding the content save
+ * hostage to the index would trade a stale counter for a lost edit.
  *
  * {@see rebuild()} therefore never throws: the write commands that call it must not fail because
  * of the index.
@@ -36,8 +37,8 @@ final class DocumentLinkIndexService
 	// [B2] Rebuilds of one source are serialized under this lock scope. Two saves of the same document
 	// could otherwise apply their target sets in reverse of the order their content was written, both
 	// looking successful, with no torn state for repair to notice. The wait is short: real contention on
-	// one document is rare, and a rebuild that cannot get the lock in time is deferred to the repair
-	// agent rather than racing.
+	// one document is rare, and a rebuild that cannot get the lock in time goes to the derived-projection
+	// queue rather than racing.
 	private const LOCK_SCOPE = 'link_index';
 	private const LOCK_TIMEOUT_SECONDS = 5;
 
@@ -46,15 +47,14 @@ final class DocumentLinkIndexService
 		private readonly DocumentLinkRepository $linkRepository = new DocumentLinkRepository(),
 		private readonly DocumentLinkExtractor $extractor = new DocumentLinkExtractor(),
 		private readonly PushNotificationService $pushService = new PushNotificationService(),
-		private readonly DocumentLinkRepairScheduler $repairScheduler = new DocumentLinkRepairScheduler(),
 		private readonly DocumentLockService $lockService = new DocumentLockService(),
 	)
 	{
 	}
 
 	/**
-	 * Brings the source's target set in step with its content. A failure is logged and handed to the
-	 * repair agent instead of reaching the caller.
+	 * Brings the source's target set in step with its content. A failure is logged and the document is put
+	 * into the derived-projection queue instead of the failure reaching the caller.
 	 */
 	public function rebuild(int $sourceId): void
 	{
@@ -62,12 +62,15 @@ final class DocumentLinkIndexService
 	}
 
 	/**
-	 * The rebuild with its failure left visible. Only {@see DocumentLinkRepairAgent} calls this: the
-	 * agent owns the retry budget and cannot count attempts it never learns about.
+	 * The rebuild with its failure left visible, for the callers that own the queue themselves — the
+	 * derived-projection agent and the backfill. There is no retry budget: a document that keeps failing
+	 * keeps going back into the queue.
 	 *
+	 * @param int $lockTimeout seconds to wait for the per-source lock; the agent passes 0 so a busy
+	 *                         document costs its tick nothing
 	 * @throws \Throwable
 	 */
-	public function rebuildOrFail(int $sourceId): void
+	public function rebuildOrFail(int $sourceId, int $lockTimeout = self::LOCK_TIMEOUT_SECONDS): void
 	{
 		if ($sourceId <= 0)
 		{
@@ -76,7 +79,7 @@ final class DocumentLinkIndexService
 
 		// [B2] Read the content and apply the new set under the per-source lock, so a concurrent save
 		// cannot slip its own rebuild in between and leave the index reflecting the older content.
-		if (!$this->lockService->acquireLock($sourceId, self::LOCK_TIMEOUT_SECONDS, self::LOCK_SCOPE))
+		if (!$this->lockService->acquireLock($sourceId, $lockTimeout, self::LOCK_SCOPE))
 		{
 			throw new \RuntimeException(
 				'DocumentLinkIndexService: could not acquire link_index lock for source ' . $sourceId,
@@ -87,11 +90,19 @@ final class DocumentLinkIndexService
 		{
 			$document = $this->documentRepository->getMetaById(
 				$sourceId,
-				['ID', 'CONTENT_FORMAT', 'MARKDOWN'],
+				['ID', 'CONTENT_FORMAT', 'MARKDOWN', 'COLLECTION_ID'],
 				useCache: false,
 			);
 			if ($document === null)
 			{
+				return;
+			}
+
+			// A template links nowhere: whatever its text says, its outgoing set stays empty.
+			if (TemplatesCollection::isTemplates((int)$document->getCollectionId()))
+			{
+				$this->apply($sourceId, []);
+
 				return;
 			}
 
@@ -118,8 +129,11 @@ final class DocumentLinkIndexService
 	 * unchanged. The caller passes only non-json documents; a document that flipped format or vanished
 	 * mid-scan is skipped defensively.
 	 *
+	 * "attempted" counts the documents really handed to the rebuild — json and vanished ones are not —
+	 * so a chunk of nothing but those never reads as a chunk that failed.
+	 *
 	 * @param int[] $sourceIds
-	 * @return array{rebuilt: int, failedIds: int[]}
+	 * @return array{rebuilt: int, failedIds: int[], attempted: int}
 	 */
 	public function rebuildBatch(array $sourceIds): array
 	{
@@ -129,10 +143,10 @@ final class DocumentLinkIndexService
 		)));
 		if (empty($ids))
 		{
-			return ['rebuilt' => 0, 'failedIds' => []];
+			return ['rebuilt' => 0, 'failedIds' => [], 'attempted' => 0];
 		}
 
-		$documents = $this->documentRepository->getByIds($ids, ['ID', 'CONTENT_FORMAT', 'MARKDOWN']);
+		$documents = $this->documentRepository->getByIds($ids, ['ID', 'CONTENT_FORMAT', 'MARKDOWN', 'COLLECTION_ID']);
 		$oldTargetsMap = $this->linkRepository->getTargetIdsBySources($ids);
 
 		$rebuilt = 0;
@@ -145,7 +159,10 @@ final class DocumentLinkIndexService
 				continue;
 			}
 
-			$newTargets = $this->extractor->extract((string)($row['MARKDOWN'] ?? ''), $sourceId);
+			$newTargets = TemplatesCollection::isTemplates((int)($row['COLLECTION_ID'] ?? 0))
+				? []
+				: $this->extractor->extract((string)($row['MARKDOWN'] ?? ''), $sourceId)
+			;
 			if ($this->setEquals($oldTargetsMap[$sourceId] ?? [], $newTargets))
 			{
 				// Already indexed correctly (a replay, or a document whose links never changed): no lock,
@@ -169,7 +186,7 @@ final class DocumentLinkIndexService
 			}
 		}
 
-		return ['rebuilt' => $rebuilt, 'failedIds' => $failedIds];
+		return ['rebuilt' => $rebuilt, 'failedIds' => $failedIds, 'attempted' => $rebuilt + count($failedIds)];
 	}
 
 	/**
@@ -205,9 +222,9 @@ final class DocumentLinkIndexService
 			}
 			catch (\Throwable)
 			{
-				// Hard delete calls the rebuild from inside its own transaction, and a nested
-				// rollback complains after undoing the savepoint. The undo is what matters; letting
-				// the complaint through would replace the real cause in the log.
+				// Called from inside an outer transaction, a nested rollback complains after undoing the
+				// savepoint. The undo is what matters; letting the complaint through would replace the
+				// real cause in the log.
 			}
 
 			throw $e;
@@ -496,7 +513,18 @@ final class DocumentLinkIndexService
 		catch (\Throwable $e)
 		{
 			$this->logError('DocumentLinkIndexService: ' . $e->getMessage());
-			$this->repairScheduler->schedule($sourceId);
+
+			try
+			{
+				$this->documentRepository->markDerivedStale([$sourceId]);
+			}
+			catch (\Throwable $flagError)
+			{
+				$this->logError(
+					'DocumentLinkIndexService: putting source ' . $sourceId . ' into the projection queue failed: '
+					. $flagError->getMessage(),
+				);
+			}
 		}
 	}
 

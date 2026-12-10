@@ -1,3 +1,5 @@
+import { Type } from 'main.core';
+
 export function updateIdUrl(templateId): void
 {
 	const url = new URL(window.location.href);
@@ -15,7 +17,35 @@ export function getCreateTemplateUrl(): string
 	return `${url.pathname}${url.search}`;
 }
 
+const LINK_PROTOCOLS = new Set(['http:', 'https:']);
+
+export function toSafeLinkUrl(url: ?string): string
+{
+	if (!Type.isStringFilled(url))
+	{
+		return '';
+	}
+
+	try
+	{
+		return LINK_PROTOCOLS.has(new URL(url, window.location.href).protocol) ? url : '';
+	}
+	catch
+	{
+		return '';
+	}
+}
+
 export const TEMPLATE_LIST_URL = '/bizproc/templateprocesses/';
+
+// An object rather than a bare assignment, so a unit test replaces the navigation instead of making it:
+// a real one unloads the page all the specs of the module share.
+export const pageNavigation = {
+	assign(url: string): void
+	{
+		window.location.href = url;
+	},
+};
 
 /**
  * Where to send the user back from the editor: the back_url the editor was opened with,

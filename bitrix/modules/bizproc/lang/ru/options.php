@@ -10,6 +10,7 @@ $MESS["BIZPROC_OPTIONS_NAME_IN_SITE_FORMAT"] = "Формат сайта";
 $MESS["BIZPROC_LOG_SKIP_TYPES"] = "Не сохранять в лог события";
 $MESS["BIZPROC_LOG_SKIP_TYPES_1_1"] = "запуск действия";
 $MESS["BIZPROC_LOG_SKIP_TYPES_2_1"] = "завершение действия";
+$MESS["BIZPROC_LOG_NODES_PROGRESS"] = "Сохранять в лог завершение и пропуск нод в шаблонах нового редактора";
 $MESS["BIZPROC_LIMIT_SIMULTANEOUS_PROCESSES"] = "Максимальное количество одновременно запущенных над документом процессов";
 $MESS["BIZPROC_LIMIT_WHILE_ITERATIONS"] = "Максимальное количество итераций цикла в рамках одного запуска";
 $MESS["BIZPROC_OPT_USE_GZIP_COMPRESSION"] = "Использовать компрессию при хранении данных";

@@ -90,6 +90,10 @@ jn.define('im/messenger/lib/element/recent/item/call', (require, exports, module
 			this.backgroundColor = Theme.colors.accentSoftBlue2;
 			this.useBackgroundColor = true;
 			this.sectionCode = 'call';
+			// a self-injected service row of the render: no content set ever carries it. The literal
+			// repeats RecentItemType.call the same way `cache/shared-storage/recent` does, and for the
+			// same reason: an element must not depend on the recent controller.
+			this.type = 'call';
 
 			this.params = {
 				call: {
@@ -171,6 +175,7 @@ jn.define('im/messenger/lib/element/recent/item/call', (require, exports, module
 				styles: this.styles,
 				subtitle: this.subtitle,
 				title: this.title,
+				type: this.type,
 				unselectable: this.unselectable,
 				useBackgroundColor: this.useBackgroundColor,
 				useColor: this.useColor,

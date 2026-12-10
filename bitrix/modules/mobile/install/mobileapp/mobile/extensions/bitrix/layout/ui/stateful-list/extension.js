@@ -61,7 +61,6 @@ jn.define('layout/ui/stateful-list', (require, exports, module) => {
 			this.menuProps = null;
 			this.floatingButton = null;
 			this.floatingButtonAccentByDefault = null;
-			this.floatingButtonUpdateTimeout = null;
 			this.floatingButtonPointerRef = null;
 			this.fabSpotlightId = null;
 
@@ -177,6 +176,9 @@ jn.define('layout/ui/stateful-list', (require, exports, module) => {
 			{
 				this.initMenu();
 				this.initSearchBar();
+			}
+			if (this.needInitMenu || Type.isFunction(this.props.getVoiceContext))
+			{
 				this.initFloatingButton();
 			}
 
@@ -190,7 +192,7 @@ jn.define('layout/ui/stateful-list', (require, exports, module) => {
 			this.removeSearchBarEventListeners();
 			this.layout.removeEventListener('onViewShown', this.onViewShow);
 			clearTimeout(this.requestRenderTimeout);
-			clearTimeout(this.floatingButtonUpdateTimeout);
+			this.floatingButton?.dispose();
 			this.requestRenderTimeout = null;
 			this.currentRequestUid = null;
 
@@ -235,6 +237,14 @@ jn.define('layout/ui/stateful-list', (require, exports, module) => {
 
 			this.state.itemParams = this.getValue(newProps, 'itemParams', {});
 			this.state.itemActions = this.getValue(newProps, 'itemActions', []);
+		}
+
+		componentDidUpdate(prevProps)
+		{
+			if (prevProps.isShowFloatingButton !== this.props.isShowFloatingButton)
+			{
+				this.updateFloatingButton();
+			}
 		}
 
 		loadFirstItems()
@@ -1300,9 +1310,22 @@ jn.define('layout/ui/stateful-list', (require, exports, module) => {
 			return Boolean(this.props.isFloatingButtonAccent);
 		}
 
+		getVoiceContext()
+		{
+			const { itemType, getVoiceContext } = this.props;
+
+			return {
+				screen: 'mobile.list',
+				listId: this.getTestId(),
+				itemType: typeof itemType === 'string' ? itemType : undefined,
+				filter: { search: this.state.searchText ?? '', presetId: this.state.searchPresetId },
+				...getVoiceContext?.(),
+			};
+		}
+
 		initFloatingButton()
 		{
-			if (!this.isShowFloatingButton())
+			if (!this.isShowFloatingButton() && !Type.isFunction(this.props.getVoiceContext))
 			{
 				return;
 			}
@@ -1319,6 +1342,7 @@ jn.define('layout/ui/stateful-list', (require, exports, module) => {
 				testId: `${this.getTestId()}_ADD_BTN`,
 				accentByDefault: this.floatingButtonAccentByDefault,
 				layout: this.layout,
+				getVoiceContext: () => this.getVoiceContext(),
 				onClick: onFloatingButtonClick,
 				onLongClick: onFloatingButtonLongClick,
 				...this.fabSpotlightId
@@ -1326,7 +1350,14 @@ jn.define('layout/ui/stateful-list', (require, exports, module) => {
 					: {},
 			});
 
-			this.floatingButton.show();
+			if (this.isShowFloatingButton())
+			{
+				this.floatingButton.show();
+			}
+			else
+			{
+				this.floatingButton.showVoiceOnly();
+			}
 		}
 
 		getFabSpotlightId()
@@ -1478,20 +1509,45 @@ jn.define('layout/ui/stateful-list', (require, exports, module) => {
 		 */
 		updateFloatingButton(params)
 		{
-			if (!this.isShowFloatingButton())
+			if (params?.hide)
 			{
 				this.floatingButton?.hide();
+				this.floatingButtonAccentByDefault = null;
+
+				return;
+			}
+			if (!this.isShowFloatingButton())
+			{
+				if (!this.floatingButton)
+				{
+					this.initFloatingButton();
+				}
+				else if (Type.isFunction(this.props.getVoiceContext))
+				{
+					this.floatingButton.showVoiceOnly();
+				}
+				else
+				{
+					this.floatingButton.hide();
+				}
+				this.floatingButtonAccentByDefault = null;
+
+				return;
 			}
 
-			const floatingButtonParams = params || {
-				accentByDefault: this.isFloatingButtonAccent(),
+			const floatingButtonParams = {
+				accentByDefault: params?.accentByDefault ?? this.isFloatingButtonAccent(),
 			};
 
-			if (!this.floatingButton && !floatingButtonParams.hide)
+			if (!this.floatingButton)
 			{
 				this.initFloatingButton();
 
 				return;
+			}
+			if (this.floatingButton.isVoiceOnly())
+			{
+				this.floatingButton.show();
 			}
 
 			if (this.floatingButtonAccentByDefault === floatingButtonParams.accentByDefault)
@@ -1501,13 +1557,7 @@ jn.define('layout/ui/stateful-list', (require, exports, module) => {
 
 			this.floatingButtonAccentByDefault = floatingButtonParams.accentByDefault;
 			this.floatingButton?.updateOption('accentByDefault', floatingButtonParams.accentByDefault);
-			this.floatingButton?.hide();
-
-			clearTimeout(this.floatingButtonUpdateTimeout);
-			this.floatingButtonUpdateTimeout = setTimeout(() => {
-				this.floatingButton?.update();
-				this.floatingButtonUpdateTimeout = null;
-			}, FLOATING_BUTTON_UPDATE_DELAY);
+			this.floatingButton?.updateAppearance(FLOATING_BUTTON_UPDATE_DELAY);
 		}
 
 		// search

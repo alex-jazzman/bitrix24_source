@@ -20,6 +20,7 @@
 }
 
 .tasks-scrum__input--textarea {
+	box-sizing: border-box;
 	height: 60px;
 	grid-column: 1 / 6;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
@@ -31,6 +32,20 @@
 	resize: none;
 	padding: 0;
 	border: none;
+	outline: none;
+}
+
+.tasks-scrum__input--textarea:focus-visible,
+html[data-input-modality="keyboard"] .tasks-scrum__input--textarea:focus:not(:focus-visible) {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4A9DFF);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.tasks-scrum__input--textarea[data-focus-origin="pointer"]:focus-visible {
+	outline: none;
+}
+
+html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-origin="pointer"]:focus {
 	outline: none;
 }
 

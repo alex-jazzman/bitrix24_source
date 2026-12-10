@@ -6,6 +6,7 @@ import type { PreselectedSignerEntity } from 'sign.v2.b2e.user-party';
  */
 export type B2ETemplatesSignSettingsOptions = {
 	preselectedSigners?: Array<PreselectedSignerEntity>,
+	handOutEnabled?: boolean,
 };
 
 export type DocumentSettings = {

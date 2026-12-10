@@ -71,7 +71,7 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 			this.iblocks = main_core.Type.isArray(data.iblocks) ? data.iblocks : null;
 			this.allowedTypes = main_core.Type.isArray(data.allowedTypes) ? data.allowedTypes : [LinkUrl.TYPE_BLOCK, LinkUrl.TYPE_PAGE];
 			if (this.allowedTypes.length === 1) {
-				this.constantType = this.allowedTypes[0];
+				this.constantType = this.getConstantType(this.allowedTypes[0], data.detailPageMode);
 				this.constantTypeData = data.typeData;
 			}
 			this.allowedCatalogEntityTypes = main_core.Type.isArray(data.allowedCatalogEntityTypes) ? data.allowedCatalogEntityTypes : null;
@@ -158,6 +158,12 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 			if (this.disallowType) {
 				main_core.Dom.addClass(this.gridLeftCell, "grid-disallow");
 			}
+		}
+		getConstantType(allowedType, detailPageMode) {
+			if (detailPageMode === true && allowedType === LinkUrl.TYPE_HREF_PAGE) {
+				return LinkUrl.TYPE_PAGE;
+			}
+			return allowedType;
 		}
 
 		/**
@@ -754,7 +760,7 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 						value: this.constantType
 					}];
 				}
-				if (this.constantType === LinkUrl.TYPE_PAGE) {
+				if (this.constantType === LinkUrl.TYPE_PAGE && !this.detailPageMode) {
 					setItems = [{
 						name: BX.Landing.Loc.getMessage("LANDING_LINK_URL_ACTION_SELECT_PAGE"),
 						value: this.constantType

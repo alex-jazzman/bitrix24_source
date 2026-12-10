@@ -4007,6 +4007,11 @@ if (typeof(BX.Main.interfaceButtons) === 'undefined')
 			this.recalculateItemsCounters(roots);
 		},
 
+		keepsOwnLink: function(itemData)
+		{
+			return itemData['KEEP_URL_WITH_MENU'] === true && BX.Type.isStringFilled(itemData['URL']);
+		},
+
 		pinItem: function(itemData, flag = true)
 		{
 			const itemId = itemData['ID'];
@@ -4052,7 +4057,7 @@ if (typeof(BX.Main.interfaceButtons) === 'undefined')
 										return !isPinned && !isDisbanded && !isDelimiter;
 									});
 
-									if (!hasVisibleSubItems)
+									if (!hasVisibleSubItems && !this.keepsOwnLink(parentItem))
 									{
 										parentItem['IS_DISBANDED'] = true;
 
@@ -4080,7 +4085,7 @@ if (typeof(BX.Main.interfaceButtons) === 'undefined')
 									);
 								});
 
-								if (hasActiveSubItems)
+								if (hasActiveSubItems || parentItem['IS_OWN_ACTIVE'] === true)
 								{
 									parentItem['IS_ACTIVE'] = true;
 									if (firstLevel)

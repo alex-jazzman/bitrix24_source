@@ -14,11 +14,13 @@ use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\ActionExpres
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\BaseExpressionDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\BaseSettingsExpressionDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\ConstructionDto;
+use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\LoopExpressionDto;
 use Bitrix\BizprocDesigner\Infrastructure\Enum\ConstructionType;
 use Bitrix\BizprocDesigner\Internal\Command\AbstractCommand;
 use Bitrix\BizprocDesigner\Internal\Config\Feature;
 use Bitrix\BizprocDesigner\Internal\Service\Activity\ActionDocumentValue;
 use Bitrix\BizprocDesigner\Internal\Service\Activity\BaseSettingsPayload;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\LoopActivityData;
 use Bitrix\BizprocDesigner\Internal\Service\Container as DesignerContainer;
 use Bitrix\BizprocDesigner\Internal\Trait\NodeActionResolver;
 use Bitrix\BizprocDesigner\Public\Service\Activity\TriggerUpgradeResolver;
@@ -36,13 +38,17 @@ class ValidateSingleRuleCommand extends AbstractCommand
 
 	/**
 	 * Construction types a relation-port card may carry, mirroring what the rules toolbar offers on a
-	 * relation port (`base-settings` and `filter` declare `applies: input port only`). Relation cards are
-	 * validated without a node capability catalog on purpose - the relation action is declared apart from
-	 * actionDictionary and is therefore absent from the node catalog, so catalog membership would reject
-	 * valid cards. This list is what replaces the block-availability check for those cards; the action
-	 * itself is validated against the node's declared relation action in the controller.
+	 * relation port. The general settings are the head block of a relation input: they stand for the very
+	 * action the node declares for its relations, so they arrive bound to it and become a child activity of
+	 * their own - never a merge into the properties of the host ({@see self::validateBaseSettings()}). A
+	 * `filter` stays out: it belongs to an input port of the node. Relation cards are validated without a
+	 * node capability catalog on purpose - the relation action is declared apart from actionDictionary and
+	 * is therefore absent from the node catalog, so catalog membership would reject valid cards. This list
+	 * is what replaces the block-availability check for those cards; the action itself is validated against
+	 * the node's declared relation action in the controller.
 	 */
 	public const RELATION_PORT_CONSTRUCTION_TYPES = [
+		ConstructionType::BASE_SETTINGS,
 		ConstructionType::IF_CONDITION,
 		ConstructionType::AND_CONDITION,
 		ConstructionType::OR_CONDITION,
@@ -68,6 +74,11 @@ class ValidateSingleRuleCommand extends AbstractCommand
 		ConstructionType::ACTION,
 	];
 
+	private const LOOP_LIMIT_MIN = 1;
+	private const LOOP_INTERVAL_MIN = 1;
+	/** Units the loop activity counts a duration in; none given, it counts in minutes. */
+	public const LOOP_DURATION_UNITS = ['m', 'h', 'd'];
+
 	private ValidationService $validationService;
 	private readonly Searcher $searcher;
 
@@ -90,6 +101,9 @@ class ValidateSingleRuleCommand extends AbstractCommand
 	 *   of its event from them ({@see \Bitrix\Bizproc\Internal\Service\Activity\ComplexActivityService::getPublishedDocumentTypeForNode()}),
 	 *   so the catalog this command validates against is built in the same document context the settings
 	 *   panel published - otherwise a card the panel offered would be rejected here.
+	 * @param bool $isRelationPort Whether the rule belongs to a relation port. The general settings of such a
+	 *   port stand for the relation action the node declares, so a construction bound to no action at all is
+	 *   refused: it would be host-merged, and a relation container merges nothing into its host.
 	 */
 	public function __construct(
 		public readonly PortRuleDto $portRuleDto,
@@ -98,6 +112,7 @@ class ValidateSingleRuleCommand extends AbstractCommand
 		public readonly ?array $documentType = null,
 		public readonly ?array $allowedConstructionTypes = null,
 		public readonly ?array $activityProperties = null,
+		public readonly bool $isRelationPort = false,
 	)
 	{
 		Loader::requireModule('bizproc');
@@ -113,7 +128,10 @@ class ValidateSingleRuleCommand extends AbstractCommand
 			$result = $this->validateConstructions($rule->constructions);
 			if (!$result->isSuccess())
 			{
-				return new ValidateSingleRuleCommandResult(isFilled: false);
+				$commandResult = new ValidateSingleRuleCommandResult(isFilled: false);
+				$commandResult->addErrors($result->getErrors());
+
+				return $commandResult;
 			}
 		}
 
@@ -153,6 +171,12 @@ class ValidateSingleRuleCommand extends AbstractCommand
 			}
 		}
 
+		$loopPlacementResult = $this->validateLoopPlacement($constructions);
+		if (!$loopPlacementResult->isSuccess())
+		{
+			return $loopPlacementResult;
+		}
+
 		foreach ($constructions as $construction)
 		{
 			$expression = $construction->expression;
@@ -181,6 +205,17 @@ class ValidateSingleRuleCommand extends AbstractCommand
 				continue;
 			}
 
+			if ($expression instanceof LoopExpressionDto)
+			{
+				$loopResult = $this->validateLoop($construction->id, $expression);
+				if (!$loopResult->isSuccess())
+				{
+					return $loopResult;
+				}
+
+				continue;
+			}
+
 			$result = $this->validateExpression($expression, $construction->constructionType);
 			if (!$result->isSuccess())
 			{
@@ -189,6 +224,218 @@ class ValidateSingleRuleCommand extends AbstractCommand
 		}
 
 		return new Result();
+	}
+
+	/**
+	 * A group holds at most one loop, and the loop repeats what stands below it, so an action has to follow it.
+	 * Loops of different groups are independent and are not counted together.
+	 *
+	 * @param list<ConstructionDto> $constructions Constructions of one group.
+	 */
+	private function validateLoopPlacement(array $constructions): Result
+	{
+		$loopId = null;
+		$hasActionBelowLoop = false;
+
+		foreach ($constructions as $construction)
+		{
+			if ($construction->constructionType === ConstructionType::LOOP)
+			{
+				if ($loopId !== null)
+				{
+					return $this->createLoopError(
+						$construction->id,
+						'ERR-LOOP-SECOND-IN-GROUP',
+						'BIZPROCDESIGNER_COMMAND_VALIDATE_SINGLE_RULE_LOOP_SECOND_IN_GROUP',
+						'Only one loop is allowed per group.',
+					);
+				}
+
+				$loopId = $construction->id;
+			}
+			elseif ($loopId !== null && $construction->constructionType === ConstructionType::ACTION)
+			{
+				$hasActionBelowLoop = true;
+			}
+		}
+
+		if ($loopId !== null && !$hasActionBelowLoop)
+		{
+			return $this->createLoopError(
+				$loopId,
+				'ERR-LOOP-NO-ACTION-BELOW',
+				'BIZPROCDESIGNER_COMMAND_VALIDATE_SINGLE_RULE_LOOP_NO_ACTION_BELOW',
+				'Add an action below the loop.',
+			);
+		}
+
+		return new Result();
+	}
+
+	/**
+	 * The loop checks of every group alone. A rule saved on its own is normalised and not validated whole - an
+	 * unfinished card is kept - while a loop it carries is refused right away, addressed to its construction.
+	 */
+	public function validateLoops(): Result
+	{
+		foreach ($this->portRuleDto->rules as $rule)
+		{
+			$result = $this->validateLoopPlacement($rule->constructions);
+			if (!$result->isSuccess())
+			{
+				return $result;
+			}
+
+			foreach ($rule->constructions as $construction)
+			{
+				if ($construction->expression instanceof LoopExpressionDto)
+				{
+					$result = $this->validateLoopSettings($construction->id, $construction->expression);
+					if (!$result->isSuccess())
+					{
+						return $result;
+					}
+				}
+			}
+		}
+
+		return new Result();
+	}
+
+	private function validateLoop(string $constructionId, LoopExpressionDto $expression): Result
+	{
+		$result = $this->validateLoopSettings($constructionId, $expression);
+		if (!$result->isSuccess())
+		{
+			return $result;
+		}
+
+		foreach ($expression->getConditionConstructions() as $condition)
+		{
+			$conditionResult = $this->validateExpression($condition->expression, $condition->constructionType);
+			if (!$conditionResult->isSuccess())
+			{
+				return $conditionResult;
+			}
+		}
+
+		return new Result();
+	}
+
+	private function validateLoopSettings(string $constructionId, LoopExpressionDto $expression): Result
+	{
+		if (!$this->isEmptyLoopValue($expression->limit) && !$this->isValidLoopLimit($expression->limit))
+		{
+			return $this->createLoopError(
+				$constructionId,
+				'ERR-LOOP-LIMIT-INVALID',
+				'BIZPROCDESIGNER_COMMAND_VALIDATE_SINGLE_RULE_LOOP_LIMIT_INVALID',
+				sprintf('Loop limit must be an integer not less than %d.', self::LOOP_LIMIT_MIN),
+				['#MIN#' => self::LOOP_LIMIT_MIN],
+			);
+		}
+
+		$interval = $expression->interval;
+		if (!$this->isValidLoopInterval($interval['value'] ?? null) || !$this->isValidLoopUnit($interval['unit'] ?? null))
+		{
+			return $this->createLoopError(
+				$constructionId,
+				'ERR-LOOP-INTERVAL-INVALID',
+				'BIZPROCDESIGNER_COMMAND_VALIDATE_SINGLE_RULE_LOOP_INTERVAL_INVALID',
+				'Loop interval must be a whole number not less than 1 or an expression.',
+			);
+		}
+
+		if (!$this->isEmptyLoopValue($expression->endAt) && !$this->isValidLoopEndAt($expression->endAt))
+		{
+			return $this->createLoopError(
+				$constructionId,
+				'ERR-LOOP-END-AT-INVALID',
+				'BIZPROCDESIGNER_COMMAND_VALIDATE_SINGLE_RULE_LOOP_END_AT_INVALID',
+				'Loop end date must be a date and time.',
+			);
+		}
+
+		if (
+			$this->isEmptyLoopValue($expression->limit)
+			&& $this->isEmptyLoopValue($expression->endAt)
+			&& $expression->getConditionConstructions() === []
+		)
+		{
+			return $this->createLoopError(
+				$constructionId,
+				'ERR-LOOP-NO-BOUND',
+				'BIZPROCDESIGNER_COMMAND_VALIDATE_SINGLE_RULE_LOOP_NO_BOUND',
+				'Loop needs a limit, an end date or an exit condition.',
+			);
+		}
+
+		return new Result();
+	}
+
+	private function isEmptyLoopValue(int|float|string|null $value): bool
+	{
+		return $value === null || (is_string($value) && trim($value) === '');
+	}
+
+	private function isValidLoopLimit(int|float|string $limit): bool
+	{
+		if (is_string($limit) && preg_match('/^\d+$/', $limit))
+		{
+			$limit = (int)$limit;
+		}
+
+		return is_int($limit) && $limit >= self::LOOP_LIMIT_MIN;
+	}
+
+	/**
+	 * A literal is whole units, as the standard delay counts them. An expression is only known when the process runs,
+	 * so it is left to the loop activity itself.
+	 */
+	private function isValidLoopInterval(?string $value): bool
+	{
+		$value = trim((string)$value);
+		if ($value === '')
+		{
+			return false;
+		}
+
+		if (\CBPActivity::isExpression($value))
+		{
+			return true;
+		}
+
+		return preg_match('/^\d+$/D', $value) === 1 && (int)$value >= self::LOOP_INTERVAL_MIN;
+	}
+
+	private function isValidLoopUnit(?string $unit): bool
+	{
+		return $unit === null || $unit === '' || in_array($unit, self::LOOP_DURATION_UNITS, true);
+	}
+
+	/**
+	 * A literal is parsed the way the loop activity parses it; an expression is only known when the process runs.
+	 */
+	private function isValidLoopEndAt(string $endAt): bool
+	{
+		$endAt = trim($endAt);
+
+		return \CBPActivity::isExpression($endAt) || LoopActivityData::resolveEndAtDate($endAt) !== null;
+	}
+
+	private function createLoopError(
+		string $constructionId,
+		string $code,
+		string $messageCode,
+		string $fallbackMessage,
+		array $replace = [],
+	): Result
+	{
+		return (new Result())->addError(new Error(
+			Loc::getMessage($messageCode, $replace) ?? $fallbackMessage,
+			$code,
+			['constructionId' => $constructionId],
+		));
 	}
 
 	/**
@@ -239,11 +486,26 @@ class ValidateSingleRuleCommand extends AbstractCommand
 		$result = new Result();
 		$activityData = $expression->activityData ?? [];
 		$actualType = (string)($activityData['Type'] ?? '');
+		$isBoundToAction = $expression->actionId !== null && $expression->actionId !== '';
+
+		// The head block of a relation input speaks for the action of that input and for nothing else. A
+		// construction arriving there bound to no action would take the host-merge route and write the
+		// properties it carries into the node itself, so it is refused instead. Which action it is bound to
+		// is the controller's to answer: only there is the relation action the node declares known.
+		if ($this->isRelationPort && !$isBoundToAction)
+		{
+			$result->addError(new Error(
+				'Base settings of a relation port must be bound to the relation action of the node.',
+				'ERR-BASE-SETTINGS-NOT-BOUND-ON-RELATION-PORT',
+			));
+
+			return $result;
+		}
 
 		// Node-action-backed base-settings (actionId !== null): it describes an action of its own and is
 		// converted into a child activity, so its document answers to the rules an ACTION answers to, and
 		// its action answers to the catalog of the node - the declared-vs-actual payload guard included.
-		if ($expression->actionId !== null && $expression->actionId !== '')
+		if ($isBoundToAction)
 		{
 			// The editor puts the block on the node the moment the node is opened
 			// (initBaseSettingsIfNeeded), so a form nobody ever filled is the normal state of a node
@@ -272,7 +534,12 @@ class ValidateSingleRuleCommand extends AbstractCommand
 
 		// Bound to a node-action by its type alone: the converter builds it as a proxy child - or drops it
 		// on the portless container - and never host-merges it, so the guard below must not speak about it.
-		if ($this->isNodeActionBackingType($actualType))
+		// A payload carrying the class of the host is the node's own form and is host-merged whatever its
+		// class is able to serve as, so it goes to that guard - which checks that very equality.
+		if (
+			!$this->isHostOwnBaseSettings($expression, $actualType, (string)$this->activityType)
+			&& $this->isNodeActionBackingType($actualType)
+		)
 		{
 			return $result;
 		}
@@ -585,6 +852,7 @@ class ValidateSingleRuleCommand extends AbstractCommand
 			// Blocks a direct payload that sends BASE_SETTINGS on a node where the block
 			// is not declared as available (availableBlocks['base-settings'].available === false).
 			ConstructionType::BASE_SETTINGS => NodeBlockType::BASE_SETTINGS,
+			ConstructionType::LOOP => NodeBlockType::LOOP,
 			default => null,
 		};
 	}

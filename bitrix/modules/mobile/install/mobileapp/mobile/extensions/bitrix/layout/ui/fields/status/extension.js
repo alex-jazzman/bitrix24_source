@@ -4,6 +4,7 @@
 jn.define('layout/ui/fields/status', (require, exports, module) => {
 	const { chevronRight } = require('assets/common');
 	const { BaseField } = require('layout/ui/fields/base');
+	const { Typography } = require('tokens');
 
 	/**
 	 * @class StatusField
@@ -66,7 +67,7 @@ jn.define('layout/ui/fields/status', (require, exports, module) => {
 				}),
 				statusItemText: (color) => ({
 					color,
-					fontSize: 9,
+					fontSize: Typography.text7.getValue().fontSize,
 					fontWeight: '700',
 				}),
 				wrapper: {

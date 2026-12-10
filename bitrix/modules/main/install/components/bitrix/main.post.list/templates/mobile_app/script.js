@@ -548,7 +548,7 @@
 	window.mobileShowActions = function(ENTITY_XML_ID, ID, e) {
 		e = e || window.event;
 
-		var isKeyboardShown = (window.app.enableInVersion(14) && window.platform == "ios")
+		var isKeyboardShown = (window.platform == "ios")
 								? window.BXMobileAppContext.isKeyboardShown()
 								: inner.keyBoardIsShown;
 
@@ -1120,7 +1120,7 @@
 				eventData = event.getData(),
 				menuItems = eventData.menuItems,
 				targetNode = eventData.targetNode,
-				isKeyboardShown = (window.app.enableInVersion(14) && window.platform === 'ios')
+				isKeyboardShown = (window.platform === 'ios')
 					? window.BXMobileAppContext.isKeyboardShown()
 					: inner.keyBoardIsShown;
 

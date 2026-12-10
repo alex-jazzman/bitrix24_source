@@ -1,0 +1,30 @@
+.popup-window.disk-rights-popup {
+	position: fixed !important;
+	left: 50% !important;
+	top: 50% !important;
+	transform: translate(-50%, -50%);
+	/* sized here, not by the dialog: a width given to the dialog lands in the inline min-width and
+	   max-width of the node, which no media query narrows */
+	width: min(550px, calc(100vw - 2 * var(--ui-space-inset-md)));
+	/* a window centred by a transform is bounded by nothing, so it scrolls itself on a short viewport */
+	max-height: calc(100vh - 2 * var(--ui-space-inset-md));
+	max-height: calc(100dvh - 2 * var(--ui-space-inset-md));
+	overflow-y: auto;
+}
+
+/* the desktop width is a cap here, not the width itself */
+.disk-rights-popup__content {
+	width: 100%;
+	max-width: 502px;
+	margin: 0 auto;
+}
+
+.disk-rights-popup__body {
+	display: flex;
+	flex-direction: column;
+}
+
+.disk-rights-popup__card {
+	background: var(--ui-color-bg-content-primary);
+	border-radius: var(--ui-border-radius-lg);
+}

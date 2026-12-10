@@ -87,7 +87,7 @@ const UserListItem = {
 					: 'BX_IM_COMPONENT_CALL_USER_LIST_STATUS_PARTICIPANT',
 			);
 
-			if (this.user.id === this.currentUser)
+			if (this.user.id === this.currentUserId)
 			{
 				subtitle = this.$Bitrix.Loc.getMessage('BX_IM_COMPONENT_CALL_USER_LIST_STATUS_CURRENT_USER_MSGVER_1', {
 					'#ROLE#': role,

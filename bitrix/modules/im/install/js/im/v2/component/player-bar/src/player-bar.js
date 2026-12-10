@@ -1,24 +1,26 @@
-import { Dom } from 'main.core';
 import { type EventEmitter } from 'main.core.events';
 import { FocusMonitor, FocusNavigator } from 'ui.a11y';
-import { Outline } from 'ui.icon-set.api.core';
+import { Animated, BIcon, Outline, Solid } from 'ui.icon-set.api.vue';
+import 'ui.icon-set.animated';
 import 'ui.icon-set.outline';
-import { TextXs } from 'ui.system.typography.vue';
-import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
+import 'ui.icon-set.solid';
+import { TextSm, TextXs } from 'ui.system.typography.vue';
 
-import { Timeline } from 'im.v2.component.elements.player';
 import { EventType, PlaybackTrackState } from 'im.v2.const';
 import 'im.v2.css.classes';
 import {
 	PlaybackPauseReason,
+	PlaybackQueue,
+	PlaybackQueuePhase,
+	PlaybackQueueStopReason,
 	PlaybackRate,
 	PlaybackService,
+	type PlaybackQueueState,
 	type PlaybackSnapshot,
 	type PlaybackState,
 } from 'im.v2.lib.playback';
 import { Utils } from 'im.v2.lib.utils';
 
-import { TrackInfo } from './components/track-info';
 import { TrackState } from './components/track-state';
 
 import './css/player-bar.css';
@@ -31,23 +33,10 @@ const LostSourceStates = new Set([
 	PlaybackTrackState.fileDeleted,
 ]);
 
-const ControlTestId = {
-	play: 'im-player-bar-play',
-	rate: 'im-player-bar-rate',
-	goToMessage: 'im-player-bar-go-to-message',
-	close: 'im-player-bar-close',
-};
-
-const ControlDataset = {
-	play: { testid: ControlTestId.play },
-	rate: { testid: ControlTestId.rate },
-	goToMessage: { testid: ControlTestId.goToMessage },
-	close: { testid: ControlTestId.close },
-};
-
 const SeekStepSeconds = 5;
 const SeekBackwardKeys = new Set(['ArrowLeft', 'ArrowDown']);
 const SeekForwardKeys = new Set(['ArrowRight', 'ArrowUp']);
+const PageKeys = new Set(['PageUp', 'PageDown']);
 
 const isNamedControl = (element: HTMLElement): boolean => {
 	return element.hasAttribute('aria-label') || element.textContent.trim() !== '';
@@ -56,14 +45,19 @@ const isNamedControl = (element: HTMLElement): boolean => {
 // @vue/component
 export const PlayerBar = {
 	name: 'PlayerBar',
-	components: { TextXs, Timeline, TrackInfo, TrackState, UiButton },
+	components: { BIcon, TextSm, TextXs, TrackState },
 	setup(): Object
 	{
-		return { AirButtonStyle, ButtonSize, ControlDataset, Outline };
+		return {
+			Animated,
+			Outline,
+			Solid,
+			sourceActionId: `bx-im-player-bar-source-action-${Utils.text.getUuidV4()}`,
+		};
 	},
 	data(): Object
 	{
-		return { announcedPosition: 0 };
+		return { announcedPosition: 0, dragPosition: null };
 	},
 	computed:
 	{
@@ -79,25 +73,49 @@ export const PlayerBar = {
 		{
 			return this.playbackService.getState();
 		},
-		trackState(): string
+		queueState(): PlaybackQueueState
 		{
+			return PlaybackQueue.getInstance().getState();
+		},
+		// the ended record is paused for the service, while the queue is still fetching the next one
+		shownTrackState(): string
+		{
+			if (this.queueState.phase === PlaybackQueuePhase.awaitingPortion)
+			{
+				return PlaybackTrackState.loading;
+			}
+
 			return this.playbackState.trackState;
+		},
+		isQueueEnded(): boolean
+		{
+			return this.queueState.phase === PlaybackQueuePhase.stopped
+				&& this.queueState.stopReason === PlaybackQueueStopReason.endOfHistory
+			;
 		},
 		isPlaying(): boolean
 		{
-			return this.trackState === PlaybackTrackState.playing;
+			return this.shownTrackState === PlaybackTrackState.playing;
 		},
 		isPlayable(): boolean
 		{
-			return PlayableStates.has(this.trackState);
+			return PlayableStates.has(this.shownTrackState);
 		},
 		isLoading(): boolean
 		{
-			return this.trackState === PlaybackTrackState.loading;
+			return this.shownTrackState === PlaybackTrackState.loading;
+		},
+		isWaitingForSource(): boolean
+		{
+			return this.isLoading || this.shownTrackState === PlaybackTrackState.fileProcessing;
 		},
 		isSourceReachable(): boolean
 		{
-			return !LostSourceStates.has(this.trackState);
+			return !LostSourceStates.has(this.shownTrackState);
+		},
+		isSeekable(): boolean
+		{
+			return this.isPlayable && this.duration > 0;
 		},
 		duration(): number
 		{
@@ -106,6 +124,10 @@ export const PlayerBar = {
 		position(): number
 		{
 			return this.playbackState.position;
+		},
+		shownPosition(): number
+		{
+			return this.dragPosition ?? this.position;
 		},
 		rate(): number
 		{
@@ -117,15 +139,36 @@ export const PlayerBar = {
 		},
 		trackTypeText(): string
 		{
-			return this.snapshot?.isVideoNote
-				? this.loc('IM_PLAYER_BAR_TRACK_TYPE_VIDEO_NOTE')
-				: this.loc('IM_PLAYER_BAR_TRACK_TYPE_AUDIO');
-		},
-		timeText(): string
-		{
-			const time = this.isPlaying ? this.duration - this.position : this.duration;
+			if (this.snapshot?.isVideoNote)
+			{
+				return this.loc('IM_PLAYER_BAR_TRACK_TYPE_VIDEO_NOTE');
+			}
 
-			return Utils.date.formatMediaDurationTime(time);
+			return this.snapshot?.isVoiceNote
+				? this.loc('IM_PLAYER_BAR_TRACK_TYPE_VOICE_NOTE')
+				: this.loc('IM_PLAYER_BAR_TRACK_TYPE_AUDIO_FILE');
+		},
+		sourceName(): string
+		{
+			const replacements = {
+				'#TYPE#': this.trackTypeText,
+				'#AUTHOR#': this.snapshot.authorName,
+			};
+
+			if (this.chatTitle === '')
+			{
+				return this.loc('IM_PLAYER_BAR_SOURCE_NAME_WITHOUT_CHAT', replacements);
+			}
+
+			return this.loc('IM_PLAYER_BAR_SOURCE_NAME', { ...replacements, '#CHAT#': this.chatTitle });
+		},
+		positionText(): string
+		{
+			return Utils.date.formatMediaDurationTime(this.shownPosition);
+		},
+		durationText(): string
+		{
+			return Utils.date.formatMediaDurationTime(this.duration);
 		},
 		playbackActionText(): string
 		{
@@ -141,9 +184,13 @@ export const PlayerBar = {
 		{
 			return this.loc('IM_PLAYER_BAR_ACTION_RATE', { '#RATE#': this.rateText });
 		},
+		progressPosition(): number
+		{
+			return this.dragPosition ?? this.announcedPosition;
+		},
 		progressValue(): number
 		{
-			return Math.round(this.announcedPosition);
+			return Math.round(this.progressPosition);
 		},
 		progressMax(): number
 		{
@@ -152,31 +199,31 @@ export const PlayerBar = {
 		progressText(): string
 		{
 			return this.loc('IM_PLAYER_BAR_PROGRESS_VALUE', {
-				'#CURRENT#': Utils.date.formatMediaDurationTime(this.announcedPosition),
-				'#TOTAL#': Utils.date.formatMediaDurationTime(this.duration),
+				'#CURRENT#': Utils.date.formatMediaDurationTime(this.progressPosition),
+				'#TOTAL#': this.durationText,
 			});
 		},
-		controlNames(): {[string]: string}
+		progressStyle(): {[string]: string}
 		{
-			return {
-				[ControlTestId.play]: this.playbackActionText,
-				[ControlTestId.rate]: this.rateActionText,
-				[ControlTestId.goToMessage]: this.loc('IM_PLAYER_BAR_ACTION_GO_TO_MESSAGE'),
-				[ControlTestId.close]: this.loc('IM_PLAYER_BAR_ACTION_CLOSE'),
-			};
+			// the handle steps by whole seconds, so the fill follows the same grid
+			const filled = this.progressMax > 0 ? Math.round(this.shownPosition) / this.progressMax : 0;
+
+			return { '--im-player-bar__progress_filled': String(filled) };
 		},
 		controlsLayout(): string
 		{
-			return [Boolean(this.snapshot), this.trackState, this.rate].join('/');
+			return [Boolean(this.snapshot), this.shownTrackState, this.isSeekable].join('/');
 		},
 	},
 	watch:
 	{
 		snapshot()
 		{
+			this.dragPosition = null;
+			this.releasedDragPosition = null;
 			this.syncAnnouncedPosition();
 		},
-		trackState(state: string)
+		shownTrackState(state: string)
 		{
 			if (state === PlaybackTrackState.paused)
 			{
@@ -188,11 +235,13 @@ export const PlayerBar = {
 	{
 		this.focusedControl = null;
 		this.appliedControlsLayout = null;
+		this.dragStartPosition = null;
+		this.releasedDragPosition = null;
 		this.syncAnnouncedPosition();
 	},
 	mounted()
 	{
-		this.applyControlsLayout();
+		this.appliedControlsLayout = this.controlsLayout;
 	},
 	beforeUpdate()
 	{
@@ -210,32 +259,26 @@ export const PlayerBar = {
 			return;
 		}
 
-		this.applyControlsLayout();
+		this.appliedControlsLayout = this.controlsLayout;
 		this.moveFocusOffTheGoneControl();
+	},
+	beforeUnmount()
+	{
+		this.focusedControl = this.getFocusedControl();
+	},
+	unmounted()
+	{
+		// the focus history of FocusMonitor keeps offering the control until it leaves the document
+		if (this.focusedControl)
+		{
+			FocusMonitor.Instance.restoreFocus();
+		}
 	},
 	methods:
 	{
 		syncAnnouncedPosition()
 		{
 			this.announcedPosition = this.position;
-		},
-		applyControlsLayout()
-		{
-			this.appliedControlsLayout = this.controlsLayout;
-			this.nameControls();
-		},
-		nameControls()
-		{
-			Object.entries(this.controlNames).forEach(([testId, name]) => {
-				const control = this.$refs.container?.querySelector(`[data-testid="${testId}"]`);
-
-				if (!control || control.getAttribute('aria-label') === name)
-				{
-					return;
-				}
-
-				Dom.attr(control, 'aria-label', name);
-			});
 		},
 		getFocusedControl(): ?HTMLElement
 		{
@@ -250,7 +293,7 @@ export const PlayerBar = {
 
 			this.focusedControl = null;
 
-			if (!goneControl || !FocusNavigator.isFocusLost())
+			if (!goneControl || !this.hasControlGone(goneControl))
 			{
 				return;
 			}
@@ -265,6 +308,16 @@ export const PlayerBar = {
 			}
 
 			FocusNavigator.focusFirst(container, { preventScroll: true, accept: isNamedControl });
+		},
+		// Chromium drops the focus of a control disabled in place, Firefox and WebKit leave it there
+		hasControlGone(control: HTMLElement): boolean
+		{
+			if (FocusNavigator.isFocusLost())
+			{
+				return true;
+			}
+
+			return control.disabled === true && FocusNavigator.getActiveElement(control) === control;
 		},
 		togglePlayback()
 		{
@@ -285,10 +338,6 @@ export const PlayerBar = {
 		{
 			this.playbackService.setRate(PlaybackRate.getNext(this.rate));
 		},
-		seek(progress: number)
-		{
-			this.seekTo(this.duration / 100 * progress);
-		},
 		seekTo(time: number)
 		{
 			if (this.duration <= 0)
@@ -299,8 +348,73 @@ export const PlayerBar = {
 			this.announcedPosition = Math.min(Math.max(time, 0), this.duration);
 			this.playbackService.seek(this.announcedPosition);
 		},
+		handleProgressPointerDown(event: PointerEvent)
+		{
+			if (!this.isSeekable)
+			{
+				return;
+			}
+
+			this.dragStartPosition = Number(event.target.value);
+			this.dragPosition = this.dragStartPosition;
+		},
+		handleProgressInput(event: InputEvent)
+		{
+			this.dragPosition = Number(event.target.value);
+		},
+		handleProgressChange(event: Event)
+		{
+			const position = Number(event.target.value);
+			const isReleasedByPointer = position === this.releasedDragPosition;
+
+			this.releasedDragPosition = null;
+
+			if (!isReleasedByPointer)
+			{
+				this.finishDrag(position);
+			}
+		},
+		/*
+		 * Browsers fire change and pointerup in either order. Whichever comes first seeks, and a pointerup
+		 * that moved the handle leaves its position for the change that is still to come.
+		 */
+		handleProgressPointerUp(event: PointerEvent)
+		{
+			if (this.dragPosition === null)
+			{
+				return;
+			}
+
+			const position = Number(event.target.value);
+
+			if (position === this.dragStartPosition)
+			{
+				this.dragPosition = null;
+
+				return;
+			}
+
+			this.releasedDragPosition = position;
+			this.finishDrag(position);
+		},
+		handleProgressPointerCancel()
+		{
+			this.dragPosition = null;
+		},
+		finishDrag(position: number)
+		{
+			this.dragPosition = null;
+			this.seekTo(position);
+		},
 		handleProgressKeydown(event: KeyboardEvent)
 		{
+			if (PageKeys.has(event.key))
+			{
+				event.preventDefault();
+
+				return;
+			}
+
 			const time = this.getTimeByKey(event.key);
 
 			if (time === null)
@@ -360,79 +474,118 @@ export const PlayerBar = {
 			ref="container"
 			class="bx-im-player-bar__container"
 			role="region"
-			:aria-label="trackTypeText"
+			:aria-label="loc('IM_PLAYER_BAR_REGION')"
 			data-testid="im-player-bar"
 		>
-			<TrackInfo :authorName="snapshot.authorName" :chatTitle="chatTitle" />
-			<div class="bx-im-player-bar__playback">
-				<div
-					v-if="isPlayable"
-					class="bx-im-player-bar__progress --focus-visible"
-					role="slider"
+			<input
+				type="range"
+				tabindex="0"
+				class="bx-im-player-bar__progress --focus-visible"
+				min="0"
+				step="1"
+				:max="progressMax"
+				:value="shownPosition"
+				:disabled="!isSeekable"
+				:style="progressStyle"
+				:aria-label="loc('IM_PLAYER_BAR_PROGRESS')"
+				:aria-valuenow="progressValue"
+				:aria-valuetext="progressText"
+				data-testid="im-player-bar-progress"
+				@focus="syncAnnouncedPosition"
+				@pointerdown="handleProgressPointerDown"
+				@pointerup="handleProgressPointerUp"
+				@pointercancel="handleProgressPointerCancel"
+				@input="handleProgressInput"
+				@change="handleProgressChange"
+				@keydown="handleProgressKeydown"
+			/>
+			<button
+				type="button"
+				tabindex="0"
+				class="bx-im-player-bar__play --ui-hoverable --focus-visible"
+				:aria-label="playbackActionText"
+				:disabled="!isPlayable && !isLoading"
+				data-testid="im-player-bar-play"
+				@click="togglePlayback"
+			>
+				<BIcon
+					v-if="isWaitingForSource"
+					:name="Animated.LOADER_WAIT"
+					:size="22"
+					data-testid="im-player-bar-loader"
+				/>
+				<BIcon v-else :name="isPlaying ? Solid.PAUSE : Solid.PLAY" :size="18" />
+			</button>
+			<div class="bx-im-player-bar__rows">
+				<button
+					type="button"
 					tabindex="0"
-					:aria-label="loc('IM_PLAYER_BAR_PROGRESS')"
-					aria-valuemin="0"
-					:aria-valuemax="progressMax"
-					:aria-valuenow="progressValue"
-					:aria-valuetext="progressText"
-					data-testid="im-player-bar-progress"
-					@focus="syncAnnouncedPosition"
-					@keydown="handleProgressKeydown"
-				>
-					<Timeline
-						stretched
-						:loaded="duration > 0"
-						:timeCurrent="position"
-						:timeTotal="duration"
-						:waveformIndex="snapshot.waveformIndex"
-						@change="seek"
-					/>
-				</div>
-				<TrackState
-					:state="trackState"
-					:src="snapshot.src"
-					@retry="retryPlayback"
-				/>
-			</div>
-			<TextXs
-				v-if="isPlayable"
-				class="bx-im-player-bar__time"
-				data-testid="im-player-bar-time"
-			>{{ timeText }}</TextXs>
-			<div class="bx-im-player-bar__controls">
-				<UiButton
-					collapsed
-					:leftIcon="isPlaying ? Outline.PAUSE_M : Outline.PLAY_M"
-					:size="ButtonSize.SMALL"
-					:style="AirButtonStyle.PLAIN"
-					:disabled="!isPlayable && !isLoading"
-					:dataset="ControlDataset.play"
-					@click="togglePlayback"
-				/>
-				<UiButton
-					:text="rateText"
-					:size="ButtonSize.EXTRA_SMALL"
-					:style="AirButtonStyle.PLAIN_NO_ACCENT"
-					:dataset="ControlDataset.rate"
-					@click="changeRate"
-				/>
-				<UiButton
-					collapsed
-					:leftIcon="Outline.GO_TO_MESSAGE"
-					:size="ButtonSize.SMALL"
-					:style="AirButtonStyle.PLAIN_NO_ACCENT"
+					class="bx-im-player-bar__source --focus-visible"
+					:aria-label="sourceName"
+					:aria-describedby="sourceActionId"
 					:disabled="!isSourceReachable"
-					:dataset="ControlDataset.goToMessage"
+					data-testid="im-player-bar-source"
 					@click="goToSource"
-				/>
-				<UiButton
-					collapsed
-					:leftIcon="Outline.CROSS_M"
-					:size="ButtonSize.SMALL"
-					:style="AirButtonStyle.PLAIN_NO_ACCENT"
-					:dataset="ControlDataset.close"
-					@click="close"
-				/>
+				>
+					<TextSm
+						accent
+						class="bx-im-player-bar__source_author"
+						wrap="truncate"
+						data-testid="im-player-bar-author"
+					>{{ snapshot.authorName }}</TextSm>
+					<TextSm
+						v-if="chatTitle"
+						class="bx-im-player-bar__source_preposition"
+						data-testid="im-player-bar-preposition"
+					>{{ loc('IM_PLAYER_BAR_SOURCE_IN_CHAT') }}</TextSm>
+					<TextSm
+						v-if="chatTitle"
+						class="bx-im-player-bar__source_chat"
+						wrap="truncate"
+						data-testid="im-player-bar-chat"
+					>{{ chatTitle }}</TextSm>
+				</button>
+				<span
+					:id="sourceActionId"
+					hidden
+					data-testid="im-player-bar-source-action"
+				>{{ loc('IM_PLAYER_BAR_ACTION_GO_TO_MESSAGE') }}</span>
+				<div class="bx-im-player-bar__meta">
+					<div
+						v-if="isPlayable"
+						class="bx-im-player-bar__time"
+						data-testid="im-player-bar-time"
+					>
+						<TextXs class="bx-im-player-bar__time_position">{{ positionText }}</TextXs>
+						<TextXs class="bx-im-player-bar__time_duration">{{ ' / ' + durationText }}</TextXs>
+					</div>
+					<button
+						type="button"
+						tabindex="0"
+						class="bx-im-player-bar__action --rate --focus-visible"
+						:aria-label="rateActionText"
+						data-testid="im-player-bar-rate"
+						@click="changeRate"
+					>
+						<TextXs accent>{{ rateText }}</TextXs>
+					</button>
+					<TrackState
+						:state="shownTrackState"
+						:src="snapshot.src"
+						:isQueueEnded="isQueueEnded"
+						@retry="retryPlayback"
+					/>
+					<button
+						type="button"
+						tabindex="0"
+						class="bx-im-player-bar__action --close --focus-visible"
+						:aria-label="loc('IM_PLAYER_BAR_ACTION_CLOSE')"
+						data-testid="im-player-bar-close"
+						@click="close"
+					>
+						<BIcon hoverable :name="Outline.CROSS_M" :size="24" />
+					</button>
+				</div>
 			</div>
 		</div>
 	`,

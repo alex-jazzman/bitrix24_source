@@ -1,3 +1,4 @@
+import { Loc } from 'main.core';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { type VueUploaderAdapter } from 'ui.uploader.vue';
 import 'ui.icon-set.outline';
@@ -87,6 +88,8 @@ export const DescriptionPreview = {
 			const actionQuoteChecklist = this.task.rights.checklistAdd && {
 				type: TYPES_QUOTE_ACTIONS.CHECKLIST,
 				icon: Outline.MOVE_TO_CHECKLIST,
+				label: Loc.getMessage('TASKS_V2_DESCRIPTION_QUOTE_TO_CHECKLIST'),
+				testId: 'tasks-description-add-to-checklist',
 				// Keep the panel open as the picker's anchor; it closes on CheckListAddFromTextResolved.
 				isClosingPrevented: true,
 			};
@@ -126,27 +129,22 @@ export const DescriptionPreview = {
 		editButtonClick(): void
 		{
 			this.$emit('editButtonClick');
-
-			void analytics.sendDescriptionEdit({
-				...this.analytics,
-				element: Analytics.Element.DescriptionEditButton,
-			}, { taskId: this.taskId });
 		},
 		updateOpened(opened: boolean, event: string): void
 		{
 			if (event === EntityCollapsibleTextEvent.HtmlFormatterComponentMouseUp)
 			{
-				void analytics.sendDescriptionExpand({
-					...this.analytics,
+				void analytics.sendDescriptionExpand(this.analytics, {
+					taskId: this.taskId,
 					element: Analytics.Element.DescriptionExpandClick,
-				}, { taskId: this.taskId });
+				});
 			}
 			else if (event === EntityCollapsibleTextEvent.ExpandButtonClick && opened)
 			{
-				void analytics.sendDescriptionExpand({
-					...this.analytics,
+				void analytics.sendDescriptionExpand(this.analytics, {
+					taskId: this.taskId,
 					element: Analytics.Element.DescriptionExpandButton,
-				}, { taskId: this.taskId });
+				});
 			}
 		},
 		handleClickButtonQuote(dataQuote: TypeDataQuote): void

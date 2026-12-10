@@ -11,15 +11,15 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 	// sign.v2.api stays the contract owner; tests/unit/bulk-action-type.test.js asserts both match.
 	const BulkActionType = Object.freeze({
 		approve: 'approve',
-		reject: 'reject'
+		reject: 'reject',
+		download: 'download'
 	});
 
-	const APPROVE_CONTROL_ID = 'sign-my-documents-bulk-action-approve';
-	const REJECT_CONTROL_ID = 'sign-my-documents-bulk-action-reject';
 	const GRID_SELECTION_EVENTS = ['Grid::thereSelectedRows', 'Grid::allRowsSelected', 'Grid::allRowsUnselected', 'Grid::noSelectedRows', 'Grid::selectRow', 'Grid::unselectRow'];
 	class BulkActionPanel {
 		#gridId;
 		#labels;
+		#aggregation;
 		#onApply;
 		#actionPanel = new sign_v2_grid_components_actionPanel.ActionPanel();
 		#availableActions = [];
@@ -49,10 +49,16 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 		constructor({
 			gridId,
 			labels,
+			aggregation,
 			onApply
 		}) {
 			this.#gridId = gridId;
 			this.#labels = labels;
+			this.#aggregation = aggregation ?? {
+				[BulkActionType.approve]: 'all',
+				[BulkActionType.reject]: 'all',
+				[BulkActionType.download]: 'any'
+			};
 			this.#onApply = onApply;
 		}
 		subscribe() {
@@ -155,13 +161,17 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 			if (!main_core.Type.isObject(grid)) {
 				return [];
 			}
-			let intersection = null;
-			for (const memberId of memberIds) {
+			const actionsByRow = memberIds.map(memberId => {
 				const row = grid.getContainer().querySelector(`.main-grid-row[data-id="${memberId}"]`);
-				const actions = (row?.dataset.bulkActions ?? '').split(',').filter(action => Object.values(BulkActionType).includes(action));
-				intersection = intersection === null ? actions : intersection.filter(action => actions.includes(action));
-			}
-			return intersection ?? [];
+				return (row?.dataset.bulkActions ?? '').split(',').filter(action => Object.values(BulkActionType).includes(action));
+			});
+			return Object.values(BulkActionType).filter(actionType => {
+				const mode = this.#aggregation[actionType] ?? 'all';
+				if (mode === 'any') {
+					return actionsByRow.some(actions => actions.includes(actionType));
+				}
+				return actionsByRow.every(actions => actions.includes(actionType));
+			});
 		}
 		#render() {
 			Object.values(BulkActionType).forEach(actionType => {
@@ -239,7 +249,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 			targetControl.setAttribute('aria-label', text === '' ? reason : `${text}. ${reason}`);
 		}
 		#getControlId(actionType) {
-			return actionType === BulkActionType.approve ? APPROVE_CONTROL_ID : REJECT_CONTROL_ID;
+			return `sign-my-documents-bulk-action-${actionType}`;
 		}
 		#prepareRowCheckboxes() {
 			const grid = this.#getGrid();
@@ -261,6 +271,18 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 	const BULK_PROCESS_EXTENSION = 'sign.v2.grid.b2e.my-documents.bulk-action-process';
 	const NOTIFICATION_EXTENSION = 'ui.notification';
 	const NOTIFICATION_AUTO_HIDE_DELAY = 6000;
+	const VIEWER_EXTENSION = 'sign.v2.document.viewer';
+	const POPUP_EXTENSION = 'main.popup';
+	const API_EXTENSION = 'sign.v2.api';
+	const A11Y_EXTENSION = 'ui.a11y';
+	const VIEW_BUTTON_SELECTOR = '.sign-grid-view-link';
+	const DOWNLOAD_MENU_SELECTOR = '.sign-grid-download-btn';
+	const PROCESSING_DECISION_EXTENSION = 'sign.v2.b2e.processing-decision';
+	// only the rows with a decision of the representative need the buttons
+	const BUTTONS_EXTENSION = 'ui.buttons';
+	const PROCESSING_DECISION_SELECTOR = '.sign-grid-processing-decision';
+	// answers of sign.v2.b2e.processing-decision after which the row no longer shows what the document is
+	const DECISION_RESULTS_CHANGING_ROW = new Set(['done', 'alreadyMade', 'notYet']);
 	class MyDocuments {
 		#options;
 		#bulkActionPanel = null;
@@ -274,11 +296,18 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 		#dialogClosed = false;
 		#focusTrigger = null;
 		#frozenGridContainer = null;
+		#downloadMenu = null;
+		#bulkDownloadInProgress = false;
 		#gridUpdateTimeoutId = null;
+		#decisionInProgress = false;
 		#onGridUpdated = event => {
 			if (!this.#isOwnGridEvent(event)) {
 				return;
 			}
+			this.#renderProcessingDecisions(this.#getGrid()?.getContainer());
+
+			// the update replaces rows whole, so a menu left open has nothing to stay bound to
+			this.#downloadMenu?.destroy();
 			if (this.#bulkOperationRunning) {
 				this.#freezeGrid();
 				return;
@@ -295,6 +324,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 				this.#bulkActionPanel = new BulkActionPanel({
 					gridId: this.#getGridId(),
 					labels: options.bulkActionLabels,
+					aggregation: options.bulkActionAggregation,
 					onApply: selection => this.#startBulkAction(selection)
 				});
 			}
@@ -312,7 +342,25 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 				if (!gridContainer) {
 					return;
 				}
+				this.#renderProcessingDecisions(gridContainer);
 				main_core.Event.bind(gridContainer, 'click', async event => {
+					// "Download" with a print version is wrapped and opens the format menu; the plain
+					// download link without a print version is not wrapped and keeps its href
+					const downloadMenu = event.target?.closest?.(DOWNLOAD_MENU_SELECTOR);
+					if (downloadMenu) {
+						event.preventDefault();
+						await this.#openDownloadMenu(downloadMenu);
+						return;
+					}
+
+					// the view button keeps an href to the file for keyboard and no-JS access, so the click
+					// opens the viewer only after the navigation away from the list is cancelled
+					const viewButton = event.target?.closest?.(VIEW_BUTTON_SELECTOR);
+					if (viewButton) {
+						event.preventDefault();
+						await this.#openDocumentViewer(viewButton);
+						return;
+					}
 					let target = event.target;
 					if (main_core.Dom.hasClass(target, 'ui-btn-text')) {
 						target = target.parentNode;
@@ -350,6 +398,163 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 					}
 				});
 			});
+		}
+
+		// a reviewed document is decided right in the row: the representative approves it or cancels it
+		// with a reason, and neither goes through the signing slider
+		#renderProcessingDecisions(container) {
+			const placeholders = [...(container?.querySelectorAll(PROCESSING_DECISION_SELECTOR) ?? [])].filter(placeholder => {
+				return placeholder.childElementCount === 0 && main_core.Type.isStringFilled(placeholder.dataset.documentUid);
+			});
+			if (placeholders.length === 0) {
+				return;
+			}
+			main_core.Runtime.loadExtension(BUTTONS_EXTENSION).then(buttons => {
+				placeholders.forEach(placeholder => {
+					// another update of the grid may have filled the row while the buttons were loading
+					if (placeholder.childElementCount > 0) {
+						return;
+					}
+					const {
+						documentUid
+					} = placeholder.dataset;
+					main_core.Dom.append(this.#createDecisionButton(buttons, {
+						text: main_core.Loc.getMessage('SIGN_MY_DOCUMENTS_PROCESSING_APPROVE'),
+						color: buttons.ButtonColor.SUCCESS,
+						testid: 'sign-my-documents-processing-approve',
+						decide: decision => decision.approve(documentUid)
+					}), placeholder);
+					main_core.Dom.append(this.#createDecisionButton(buttons, {
+						text: main_core.Loc.getMessage('SIGN_MY_DOCUMENTS_PROCESSING_CANCEL'),
+						color: buttons.ButtonColor.LIGHT_BORDER,
+						testid: 'sign-my-documents-processing-cancel',
+						decide: decision => decision.openCancelDialog(documentUid)
+					}), placeholder);
+				});
+			}).catch(error => {
+				console.error(error);
+			});
+		}
+		#createDecisionButton(buttons, options) {
+			return new buttons.Button({
+				text: options.text,
+				color: options.color,
+				size: buttons.ButtonSize.SMALL,
+				round: true,
+				dataset: {
+					testid: options.testid
+				},
+				onclick: (button, event) => {
+					event?.preventDefault();
+					void this.#decide(button, options.decide);
+				}
+			}).render();
+		}
+		async #decide(button, decide) {
+			if (this.#decisionInProgress) {
+				return;
+			}
+			this.#decisionInProgress = true;
+			button.setWaiting(true);
+			try {
+				const {
+					ProcessingDecision
+				} = await main_core.Runtime.loadExtension(PROCESSING_DECISION_EXTENSION);
+				if (!main_core.Type.isFunction(ProcessingDecision)) {
+					throw new TypeError(`${PROCESSING_DECISION_EXTENSION} does not export ProcessingDecision`);
+				}
+				const result = await decide(new ProcessingDecision());
+				if (DECISION_RESULTS_CHANGING_ROW.has(result)) {
+					this.#reload();
+				}
+			} catch (error) {
+				console.error(error);
+			} finally {
+				button.setWaiting(false);
+				this.#decisionInProgress = false;
+			}
+		}
+
+		// the menu is built for the click and dies with its own closing: the grid replaces rows over
+		// AJAX, and a menu kept alive would stay bound to a node that is already gone
+		async #openDownloadMenu(downloadMenu) {
+			const {
+				printUrl,
+				archiveUrl
+			} = downloadMenu.dataset;
+			this.#downloadMenu?.destroy();
+			try {
+				const {
+					Menu
+				} = await main_core.Runtime.loadExtension(POPUP_EXTENSION);
+				if (!main_core.Type.isFunction(Menu)) {
+					throw new TypeError(`${POPUP_EXTENSION} does not export Menu`);
+				}
+				const focusTrigger = () => {
+					const trigger = downloadMenu.querySelector('.sign-grid-download-link') ?? downloadMenu;
+					if (main_core.Type.isElementNode(trigger) && main_core.Type.isFunction(trigger.focus)) {
+						trigger.focus();
+					}
+				};
+				const menu = new Menu({
+					bindElement: downloadMenu,
+					// MenuItem.focus() moves DOM focus only with a trap; the default Menu
+					// skips it when useFocusTrapInDialogs is off, so force one here.
+					focusTrap: {
+						initialFocus: 'container'
+					},
+					items: [{
+						text: main_core.Loc.getMessage('SIGN_MY_DOCUMENTS_DOWNLOAD_PRINTED'),
+						href: printUrl
+					}, {
+						text: main_core.Loc.getMessage('SIGN_MY_DOCUMENTS_DOWNLOAD_ARCHIVE'),
+						href: archiveUrl
+					}],
+					events: {
+						onPopupClose: () => menu.destroy(),
+						onPopupDestroy: () => {
+							if (this.#downloadMenu === menu) {
+								this.#downloadMenu = null;
+							}
+							focusTrigger();
+						}
+					}
+				});
+				this.#downloadMenu = menu;
+				menu.show();
+				menu.getNavigation()?.focusFirst();
+			} catch (error) {
+				console.error(error);
+			}
+		}
+
+		// the viewer is loaded on demand: it belongs to a single row action and must not come
+		// with every opening of the list
+		async #openDocumentViewer(viewButton) {
+			const {
+				viewUrl,
+				title,
+				downloadUrl
+			} = viewButton.dataset;
+			try {
+				const {
+					openDocument
+				} = await main_core.Runtime.loadExtension(VIEWER_EXTENSION);
+				if (!main_core.Type.isFunction(openDocument)) {
+					throw new TypeError(`${VIEWER_EXTENSION} does not export openDocument`);
+				}
+				const actions = main_core.Type.isStringFilled(downloadUrl) ? [{
+					type: 'download',
+					href: downloadUrl
+				}] : [];
+				await openDocument({
+					viewUrl,
+					title,
+					actions
+				});
+			} catch (error) {
+				console.error(error);
+			}
 		}
 		#reload() {
 			main_core.Event.ready(() => this.#getGrid()?.reload());
@@ -393,12 +598,128 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 			});
 		}
 		#startBulkAction(selection) {
-			if (this.#bulkOperationRunning || this.#awaitingGridUpdate || this.#bulkProcessLoading || this.#bulkActionProcess !== null) {
+			if (this.#bulkOperationRunning || this.#awaitingGridUpdate || this.#bulkProcessLoading || this.#bulkActionProcess !== null || this.#bulkDownloadInProgress) {
+				return;
+			}
+			if (selection.actionType === BulkActionType.download) {
+				void this.#openBulkDownloadMenu(selection);
 				return;
 			}
 			this.#dialogClosed = false;
 			this.#focusTrigger = selection.trigger ?? null;
 			void this.#showBulkActionProcess(selection);
+		}
+		async #openBulkDownloadMenu(selection) {
+			const bindElement = selection.trigger ?? document.getElementById('sign-my-documents-bulk-action-download');
+			if (bindElement === null) {
+				return;
+			}
+			this.#downloadMenu?.destroy();
+			try {
+				const {
+					Menu
+				} = await main_core.Runtime.loadExtension(POPUP_EXTENSION);
+				if (!main_core.Type.isFunction(Menu)) {
+					throw new TypeError(`${POPUP_EXTENSION} does not export Menu`);
+				}
+				const menu = new Menu({
+					bindElement,
+					// Same as row download: MenuItem.focus() needs an explicit trap when
+					// useFocusTrapInDialogs is off, otherwise focusFirst leaves the trigger focused.
+					focusTrap: {
+						initialFocus: 'container'
+					},
+					items: [{
+						text: main_core.Loc.getMessage('SIGN_MY_DOCUMENTS_DOWNLOAD_PRINTED'),
+						onclick: () => {
+							menu.close();
+							void this.#downloadSelectedArchive(selection.memberIds, 'print');
+						}
+					}, {
+						text: main_core.Loc.getMessage('SIGN_MY_DOCUMENTS_DOWNLOAD_ARCHIVE'),
+						onclick: () => {
+							menu.close();
+							void this.#downloadSelectedArchive(selection.memberIds, 'signed');
+						}
+					}],
+					events: {
+						onPopupClose: () => menu.destroy(),
+						onPopupDestroy: () => {
+							if (this.#downloadMenu === menu) {
+								this.#downloadMenu = null;
+							}
+							if (main_core.Type.isElementNode(bindElement) && main_core.Type.isFunction(bindElement.focus)) {
+								bindElement.focus();
+							}
+						}
+					}
+				});
+				this.#downloadMenu = menu;
+				menu.show();
+				menu.getNavigation()?.focusFirst();
+			} catch (error) {
+				console.error(error);
+			}
+		}
+		async #downloadSelectedArchive(memberIds, format) {
+			if (this.#bulkDownloadInProgress || memberIds.length === 0) {
+				return;
+			}
+			this.#bulkDownloadInProgress = true;
+			this.#bulkActionPanel?.setDisabled(true);
+			const grid = this.#getGrid();
+			const gridContainer = grid?.getContainer() ?? null;
+			grid?.tableFade();
+			main_core.Dom.attr(gridContainer, 'aria-busy', 'true');
+			try {
+				const [{
+					Api
+				}, a11yExports] = await Promise.all([main_core.Runtime.loadExtension(API_EXTENSION), main_core.Runtime.loadExtension(A11Y_EXTENSION).catch(() => ({}))]);
+				const LiveAnnouncer = a11yExports?.LiveAnnouncer;
+				const {
+					blob,
+					fileName,
+					skippedCount
+				} = await new Api().myDocuments.downloadArchive(memberIds, format);
+				if (skippedCount > 0) {
+					const skipped = main_core.Loc.getMessage('SIGN_MY_DOCUMENTS_BULK_DOWNLOAD_SKIPPED', {
+						'#COUNT#': String(skippedCount)
+					});
+					await this.#notify(skipped);
+					LiveAnnouncer?.announce?.(skipped, 'polite');
+				}
+				this.#downloadBlobAsFile(blob, fileName ?? 'documents.zip');
+			} catch (error) {
+				console.error(error);
+				if (main_core.Type.isStringFilled(error?.message)) {
+					const a11yExports = await main_core.Runtime.loadExtension(A11Y_EXTENSION).catch(() => ({}));
+					a11yExports?.LiveAnnouncer?.announce?.(error.message, 'assertive');
+				}
+			} finally {
+				grid?.tableUnfade();
+				main_core.Dom.attr(gridContainer, 'aria-busy', null);
+				this.#bulkDownloadInProgress = false;
+				this.#bulkActionPanel?.setDisabled(false);
+			}
+		}
+		#downloadBlobAsFile(blob, filename) {
+			const url = window.URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			main_core.Dom.style(a, 'display', 'none');
+			a.href = url;
+			a.download = filename;
+			main_core.Event.bind(a, 'click', event => event.stopPropagation());
+			main_core.Dom.append(a, document.body);
+			a.click();
+			window.URL.revokeObjectURL(url);
+			main_core.Dom.remove(a);
+		}
+		async #notify(content) {
+			await main_core.Runtime.loadExtension(NOTIFICATION_EXTENSION);
+			window.top.BX.UI.Notification.Center.notify({
+				content,
+				autoHideDelay: NOTIFICATION_AUTO_HIDE_DELAY
+			});
 		}
 		async #showBulkActionProcess(selection) {
 			this.#bulkProcessLoading = true;

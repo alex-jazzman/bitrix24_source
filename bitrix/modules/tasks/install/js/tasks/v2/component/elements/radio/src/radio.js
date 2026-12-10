@@ -27,6 +27,10 @@ export const UiRadio = {
 			type: String,
 			default: '',
 		},
+		ariaLabel: {
+			type: String,
+			default: '',
+		},
 		tag: {
 			type: String,
 			default: 'span',
@@ -56,13 +60,14 @@ export const UiRadio = {
 				:disabled
 				:value
 				:name="inputName"
+				:aria-label="ariaLabel || undefined"
 				:class="[
 					'tasks-elements-radio',
 					inputClassName
 				].flat(1)"
 				@focus="$emit('focus', $event)"
-				@blur="$emit('focus', $event)"
-				@change="$emit('focus', $event)"
+				@blur="$emit('blur', $event)"
+				@change="$emit('change', $event)"
 			/>
 			<slot/>
 		</Component>

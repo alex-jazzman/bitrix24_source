@@ -17,7 +17,9 @@ use Bitrix\Main\Web\Json;
 Extension::load([
 	'biconnector.grid',
 	'biconnector.dataset-import-v2',
+	'biconnector.dialog-a11y',
 	'biconnector.error-message',
+	'biconnector.focus-keeper',
 	'biconnector.file-export',
 	'biconnector.loading-popup',
 	'ui.hint',

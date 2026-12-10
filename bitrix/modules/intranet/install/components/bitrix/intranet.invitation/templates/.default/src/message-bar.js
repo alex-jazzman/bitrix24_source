@@ -54,7 +54,7 @@ export class MessageBar
 		Dom.style(this.#errorContainer, 'display', 'block');
 	}
 
-	showFieldError(id: string, message: string, announce: boolean = true): void
+	showFieldError(id: string, message: string, announce: boolean = true, link: ?HTMLElement = null): void
 	{
 		if (!this.#errorContainer || !Type.isStringFilled(id) || !Type.isStringFilled(message))
 		{
@@ -68,15 +68,20 @@ export class MessageBar
 		}
 		else
 		{
-			errorElement = this.#wrapMessage(message);
+			errorElement = Tag.render`<span>${BX.util.htmlspecialchars(message)}</span>`;
 			Dom.attr(errorElement, {
 				id,
 				'data-testid': id,
 			});
 			this.#fieldErrorElements.set(id, errorElement);
-			Dom.append(errorElement, this.#errorContainer);
+			Dom.append(Tag.render`<div class="ui-alert-message">${errorElement}</div>`, this.#errorContainer);
 		}
 		this.#syncAlertRole(errorElement, announce);
+
+		if (link && link.parentElement !== errorElement.parentElement)
+		{
+			errorElement.after(' ', link);
+		}
 
 		Dom.style(this.#errorContainer, 'display', 'block');
 	}
@@ -89,7 +94,7 @@ export class MessageBar
 			return;
 		}
 
-		Dom.remove(errorElement);
+		Dom.remove(errorElement.parentElement);
 		this.#fieldErrorElements.delete(id);
 		this.#hideEmptyErrorContainer();
 	}

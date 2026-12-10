@@ -16,10 +16,11 @@ export const SimilarChoice = Object.freeze({
 	ApplyToAll: 'applyToAll',
 	OneByOne: 'oneByOne',
 	ShowList: 'showList',
+	Refuse: 'refuse',
 	Cancel: 'cancel',
 });
 
-export type SimilarChoiceValue = 'applyToAll' | 'oneByOne' | 'showList' | 'cancel';
+export type SimilarChoiceValue = 'applyToAll' | 'oneByOne' | 'showList' | 'refuse' | 'cancel';
 
 /** How the person split the group in the list surface: what the decision repeats for, and the rest. */
 export type SimilarGroupSplit = {
@@ -33,7 +34,8 @@ export type SimilarGroupSplit = {
  */
 export type SimilarInformer = {
 	askSimilar: (group: Array<RuleTask>) => Promise<SimilarChoiceValue>,
-	askList: (group: Array<RuleTask>) => Promise<SimilarGroupSplit>,
+	// absent where the caller has nowhere to show the group; the question then never offers to look at it
+	askList: ?(group: Array<RuleTask>) => Promise<SimilarGroupSplit>,
 };
 
 export type SimilarRuleOptions = {
@@ -96,6 +98,15 @@ export class SimilarRule
 			return this.#runByList(group, decision);
 		}
 
+		// The person asked not to be offered groups of this kind. Nothing of the group is performed and
+		// nothing is reported about it, while the rest of the pass goes on: the answer is about the
+		// offers and not about the queue. What the answer means beyond this group belongs to whoever
+		// asked the question - the rule knows nothing of refusals and never goes to the server.
+		if (choice === SimilarChoice.Refuse)
+		{
+			return emptyRuleResult();
+		}
+
 		// The person walked out of the pass. An answer that names no known choice ends up here as
 		// well: a decision is never repeated for a group on a guess.
 		return {
@@ -107,6 +118,13 @@ export class SimilarRule
 
 	async #runByList(group: Array<RuleTask>, decision: ?Object): Promise<RuleResult>
 	{
+		// asked to look at the group where there is nothing to look at it on: the tasks are then walked
+		// one by one rather than dropped - the person asked to see them, not to skip them
+		if (!Type.isFunction(this.#informer.askList))
+		{
+			return this.#oneByOneRule.run(group);
+		}
+
 		const { selected, rest } = splitGroup(group, await this.#informer.askList([...group]));
 
 		const result = await this.#batchRule.run(selected, decision);

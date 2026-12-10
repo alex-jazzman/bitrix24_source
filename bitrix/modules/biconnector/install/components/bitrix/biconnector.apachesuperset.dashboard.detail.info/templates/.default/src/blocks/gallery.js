@@ -58,15 +58,18 @@ export class GalleryBlock
 			return '';
 		}
 
-		const items = images
-			.map((imageSrc) => {
-				const normalizedImageSrc = normalizeImageUrl(imageSrc);
-				if (!Type.isStringFilled(normalizedImageSrc))
-				{
-					return '';
-				}
-
-				const safeImageSrc = Text.encode(normalizedImageSrc);
+		const imageSources = images
+			.map((imageSrc) => normalizeImageUrl(imageSrc))
+			.filter((imageSrc) => Type.isStringFilled(imageSrc))
+		;
+		const total = imageSources.length;
+		const items = imageSources
+			.map((imageSrc, index) => {
+				const safeImageSrc = Text.encode(imageSrc);
+				const itemLabel = Loc.getMessage(
+					'BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_GALLERY_ITEM_ARIA',
+					{ '#NUMBER#': String(index + 1), '#TOTAL#': String(total) },
+				) ?? '';
 
 				return `
 					<a
@@ -74,6 +77,7 @@ export class GalleryBlock
 						href="${safeImageSrc}"
 						target="_blank"
 						rel="noopener"
+						aria-label="${Text.encode(itemLabel)}"
 						style="background-image: url('${safeImageSrc}')"
 						data-viewer
 						data-viewer-type="image"
@@ -82,7 +86,6 @@ export class GalleryBlock
 					></a>
 				`;
 			})
-			.filter((item) => item !== '')
 			.join('')
 		;
 		if (items === '')
@@ -90,6 +93,7 @@ export class GalleryBlock
 			return '';
 		}
 
+		const galleryLabel = Text.encode(Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_GALLERY_ARIA'));
 		const navPrevLabel = Text.encode(Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_GALLERY_NAV_PREV'));
 		const navNextLabel = Text.encode(Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_GALLERY_NAV_NEXT'));
 
@@ -100,7 +104,13 @@ export class GalleryBlock
 						<div class="ui-icon-set --chevron-left-l"></div>
 					</button>
 
-					<div class="report-gallery__viewport" tabindex="0" data-role="viewport">
+					<div
+						class="report-gallery__viewport"
+						tabindex="0"
+						role="region"
+						aria-label="${galleryLabel}"
+						data-role="viewport"
+					>
 						<div class="report-gallery__track" data-role="track">
 							${items}
 						</div>
@@ -207,8 +217,7 @@ export class GalleryBlock
 		{
 			Dom.removeClass(this.gallery, 'has-left-fade');
 			Dom.removeClass(this.gallery, 'has-right-fade');
-			this.setButtonVisibility(btnPrev, false);
-			this.setButtonVisibility(btnNext, false);
+			this.setButtonsVisibility(btnPrev, false, btnNext, false);
 
 			return;
 		}
@@ -219,8 +228,7 @@ export class GalleryBlock
 		this.toggleClass(this.gallery, 'has-left-fade', !atStart);
 		this.toggleClass(this.gallery, 'has-right-fade', !atEnd);
 
-		this.setButtonVisibility(btnPrev, !atStart);
-		this.setButtonVisibility(btnNext, !atEnd);
+		this.setButtonsVisibility(btnPrev, !atStart, btnNext, !atEnd);
 	}
 
 	getStepPx(): number
@@ -242,12 +250,36 @@ export class GalleryBlock
 
 	setButtonVisibility(button: ?Element, isVisible: boolean): void
 	{
-		if (!Type.isDomNode(button))
+		if (Type.isDomNode(button))
+		{
+			Dom.style(button, 'visibility', isVisible ? 'visible' : 'hidden');
+		}
+	}
+
+	// A button hidden under the focus would drop it onto the body: the focus moves on to the opposite button, which is
+	// visible at either end of the strip, or to the strip itself. Both buttons are updated before the focus moves,
+	// so the opposite one is judged by its new visibility.
+	setButtonsVisibility(btnPrev: ?Element, isPrevVisible: boolean, btnNext: ?Element, isNextVisible: boolean): void
+	{
+		const active = this.gallery.ownerDocument.activeElement;
+		const isPrevLosingFocus = !isPrevVisible && Type.isDomNode(btnPrev) && active === btnPrev;
+		const isNextLosingFocus = !isNextVisible && Type.isDomNode(btnNext) && active === btnNext;
+
+		this.setButtonVisibility(btnPrev, isPrevVisible);
+		this.setButtonVisibility(btnNext, isNextVisible);
+
+		if (!isPrevLosingFocus && !isNextLosingFocus)
 		{
 			return;
 		}
 
-		Dom.style(button, 'visibility', isVisible ? 'visible' : 'hidden');
+		const opposite = isPrevLosingFocus ? btnNext : btnPrev;
+		const isOppositeVisible = isPrevLosingFocus ? isNextVisible : isPrevVisible;
+		const target = isOppositeVisible && Type.isDomNode(opposite)
+			? opposite
+			: this.gallery.querySelector('[data-role="viewport"]')
+		;
+		target?.focus({ preventScroll: true });
 	}
 
 	toggleClass(node: Element, className: string, isEnabled: boolean): void

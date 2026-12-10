@@ -528,6 +528,39 @@ if (
 			$showRuNotification = false;
 		}
 
+		if ($arResult['SHOW_REGISTRATION_DATA'])
+		{
+			?>
+			<div
+				class="intranet-user-profile-container"
+				data-testid="intranet-user-profile-registration-data"
+			>
+				<div class="intranet-user-profile-container-header">
+					<div class="intranet-user-profile-container-title"><?= Loc::getMessage('INTRANET_USER_PROFILE_REGISTRATION_DATA_TITLE') ?></div>
+				</div>
+				<div class="intranet-user-profile-container-body intranet-user-profile-about-wrapper">
+					<div
+						class="intranet-user-profile-about intranet-user-profile-registration-data --registration-loading"
+						id="intranet-user-profile-registration-content"
+						aria-busy="true"
+					>
+						<div class="intranet-user-profile-registration-loader" id="intranet-user-profile-registration-loader"></div>
+						<div class="intranet-user-profile-registration-fields">
+							<div>
+								<div class="intranet-user-profile-container-body-title"><?= Loc::getMessage('INTRANET_USER_PROFILE_REGISTRATION_DATA_EMAIL') ?></div>
+								<div id="intranet-user-profile-registration-email"><?= Loc::getMessage('INTRANET_USER_PROFILE_REGISTRATION_DATA_NOT_SET') ?></div>
+							</div>
+							<div>
+								<div class="intranet-user-profile-container-body-title"><?= Loc::getMessage('INTRANET_USER_PROFILE_REGISTRATION_DATA_PHONE') ?></div>
+								<div id="intranet-user-profile-registration-phone"><?= Loc::getMessage('INTRANET_USER_PROFILE_REGISTRATION_DATA_NOT_SET') ?></div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+			<?php
+		}
+
 		if ($arResult['IS_ADDITIONAL_BLOCK'])
 		{
 			foreach ($arResult['ADDITIONAL_BLOCKS'] as $block):

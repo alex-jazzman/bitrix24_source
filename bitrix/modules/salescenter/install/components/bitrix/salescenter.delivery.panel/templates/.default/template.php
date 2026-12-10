@@ -28,6 +28,7 @@ Extension::load([
 	'ui.design-tokens',
 	'ui.dialogs.messagebox',
 	'ui.fonts.opensans',
+	'salescenter.a11y',
 ]);
 
 \Bitrix\UI\Toolbar\Facade\Toolbar::deleteFavoriteStar();
@@ -56,11 +57,6 @@ Bitrix24Manager::getInstance()->addIntegrationRequestButtonToToolbar(
 		deliveryParams.tileMargin = 7;
 		deliveryParams.itemType = 'BX.SaleCenterDelivery.TileGrid';
 
-		BX.SaleCenterDelivery.init({
-			deliveryParams: deliveryParams,
-			signedParameters: '<?=CUtil::JSEscape($this->getComponent()->getSignedParameters())?>',
-		});
-
 		var otherDeliveryParams = <?=CUtil::PhpToJSObject($arResult['otherDeliveryPanelParams']);?>;
 		otherDeliveryParams.container = document.getElementById('salescenter-other-delivery');
 		otherDeliveryParams.sizeRatio = "55%";
@@ -69,7 +65,8 @@ Bitrix24Manager::getInstance()->addIntegrationRequestButtonToToolbar(
 		otherDeliveryParams.itemType = 'BX.SaleCenterDelivery.TileGrid';
 
 		BX.SaleCenterDelivery.init({
-			deliveryParams: otherDeliveryParams,
+			deliveryParams: deliveryParams,
+			otherDeliveryParams: otherDeliveryParams,
 			signedParameters: '<?=CUtil::JSEscape($this->getComponent()->getSignedParameters())?>',
 		});
 	});

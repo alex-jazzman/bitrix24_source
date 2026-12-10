@@ -10,6 +10,10 @@ export const EXPECTED_EMPTIED = 'bxExpectedEmptied';
 // watcher of the element must not miss is a volume change nobody asked for.
 export const EXPECTED_VOLUME_CHANGE = 'bxExpectedVolumeChange';
 
+// Marks the play event that our own restart of playback causes: the restart after a change of the
+// sink is written by the record of the selection, not by one record per element.
+export const EXPECTED_PLAY = 'bxExpectedPlay';
+
 /* eslint-disable no-param-reassign -- writing on the element given is the whole job of these helpers */
 // Assigned and not raised: on a freshly created element the assignment queues no emptied at all,
 // because its networkState is still empty, and a second assignment before the event is delivered
@@ -27,6 +31,21 @@ export function setVolume(element, volume)
 {
 	element[EXPECTED_VOLUME_CHANGE] = volume !== element.volume;
 	element.volume = volume;
+}
+
+// Attaches the stream again to route it through a new sink. The second assignment drops the emptied
+// the first one queued and queues its own, which is ours as well.
+export function reattachSrcObject(element)
+{
+	const stream = element.srcObject;
+	setSrcObject(element, null);
+	setSrcObject(element, stream);
+	element[EXPECTED_EMPTIED] = true;
+}
+
+export function setPlayExpected(element, expected)
+{
+	element[EXPECTED_PLAY] = expected;
 }
 /* eslint-enable no-param-reassign */
 

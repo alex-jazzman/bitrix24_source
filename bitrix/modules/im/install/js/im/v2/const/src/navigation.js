@@ -12,6 +12,7 @@ export const NavigationMenuItem = Object.freeze({
 	[Layout.market]: Layout.market,
 	[Layout.settings]: Layout.settings,
 	[Layout.taskComments]: Layout.taskComments,
+	[Layout.meeting]: Layout.meeting,
 	[Layout.vibecodeApp]: Layout.vibecodeApp,
 	call: 'call',
 	timemanager: 'timemanager',

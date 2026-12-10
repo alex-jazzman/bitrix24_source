@@ -1,0 +1,5 @@
+<?php
+
+$MESS['SIGN_PROTOCOL_KIND_UNEP'] = 'УНЭП';
+$MESS['SIGN_PROTOCOL_KIND_UKEP'] = 'УКЭП';
+$MESS['SIGN_PROTOCOL_KIND_PEP'] = 'ПЭП';

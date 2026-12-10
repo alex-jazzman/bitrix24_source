@@ -92,7 +92,11 @@ else
 
 if ($arResult["IS_COLLAB"])
 {
-	Toolbar::deleteFavoriteStar();
+	if (!$arResult["IS_FAVORITE_STAR_ALLOWED"])
+	{
+		Toolbar::deleteFavoriteStar();
+	}
+
 	$shortTitle = Loc::getMessage('TASKS_TITLE');
 
 	$collabName = HtmlFilter::encode($arResult['COLLAB_NAME']);

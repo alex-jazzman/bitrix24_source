@@ -32,6 +32,7 @@ $MESS["CATALOG_SELECTOR_MOBILE_POPUP_TITLE"] = "Доступен поиск по
 $MESS["CATALOG_SELECTOR_MOBILE_POPUP_INSTRUCTION"] = "Наведите камеру телефона на QR-код ниже, чтобы открыть мобильное приложение на телефоне";
 $MESS["CATALOG_SELECTOR_MOBILE_POPUP_HELP_BUTTON"] = "Подробнее";
 $MESS["CATALOG_SELECTOR_MOBILE_POPUP_SEND_PUSH_BUTTON"] = "У меня есть сканер";
+$MESS["CATALOG_SELECTOR_MOBILE_POPUP_CLOSE_ARIA"] = "Закрыть подсказку о поиске по штрихкоду";
 $MESS["CATALOG_SELECTOR_SEND_PUSH_ON_SCANNER_NOTIFICATION"] = "Мы отправили push-уведомление для запуска сканера на ваш телефон";
 $MESS["CATALOG_SELECTOR_SEND_PUSH_ON_SCANNER_NOTIFICATION_REPEAT"] = "Отправить повторно";
 $MESS["CATALOG_SELECTOR_BARCODE_ICON_TITLE"] = "Сканировать смартфоном";

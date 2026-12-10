@@ -1,3 +1,7 @@
+.biconnector-tag-footer #tags-widget-custom-footer-conjunction:not([hidden]) {
+	display: inline !important;
+}
+
 .ui-toolbar-after-title-buttons {
 	flex-shrink: 0;
 	margin-left: 0 !important;
@@ -28,7 +32,12 @@
 	padding: 3px 12px 3px 3px;
 	margin-top: -4px;
 	white-space: nowrap;
+	border: 0;
 	border-radius: 14px;
+	background: transparent;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
 	transition: 0.1s linear all;
 	cursor: pointer;
 }
@@ -96,12 +105,25 @@
 }
 
 .dashboard-title-wrapper__item i.dashboard-unpin-icon {
-	--ui-icon-set__icon-color: var(--ui-color-palette-gray-60) !important;
+	--ui-icon-set__icon-color: var(--ui-color-base-2) !important;
 }
 
 .dashboard-title-buttons {
 	display: flex;
 	flex-direction: row;
+}
+
+.dashboard-title-pin-button {
+	display: inline-flex;
+	align-items: center;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	color: inherit;
+	line-height: 0;
+	cursor: pointer;
 }
 
 .dashboard-title-constructor-button {
@@ -129,23 +151,46 @@
 
 .main-grid-row:hover .dashboard-title-constructor-icon,
 .main-grid-row.biconnector-constructor-hint-row .dashboard-title-constructor-icon {
-	background: var(--ui-color-palette-gray-40);
+	background: var(--ui-color-base-3);
 }
 
 .dashboard-title-constructor-button:hover .dashboard-title-constructor-icon {
-	background: var(--ui-color-palette-gray-60);
+	background: var(--ui-color-base-2);
 }
 
-.group-title-wrapper__item a i:hover,
-.dashboard-title-wrapper__item a i:hover {
-	--ui-icon-set__icon-color: var(--ui-color-palette-gray-60) !important;
+.dashboard-title-pin-button i:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-2) !important;
 	transition: .2s !important;
 }
 
-.group-title-wrapper__item a i,
-.dashboard-title-wrapper a i {
+.dashboard-title-pin-button i {
 	display: block;
 	cursor: pointer;
+}
+
+/* The icons of a row show on hover; the keyboard gets them on the focus of the button or of the row. */
+.dashboard-title-pin-button:focus-visible i,
+html[data-input-modality="keyboard"] .main-grid-row:focus-within .dashboard-title-pin-button i {
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.dashboard-title-constructor-button:focus-visible .dashboard-title-constructor-icon,
+html[data-input-modality="keyboard"] .main-grid-row:focus-within .dashboard-title-constructor-icon {
+	background: var(--ui-color-base-3);
+}
+
+/* The «+» of the tags is transparent until the row is hovered, its ring included: the keyboard gets it the same way
+   as the icons of the title. */
+html[data-input-modality="keyboard"] #biconnector-dashboard-grid .main-grid-row:focus-within .main-grid-tag-add {
+	opacity: .7;
+}
+
+/* Our ring over the inset one of main.ui.grid: the «+» is too small for a ring inside it. */
+#biconnector-dashboard-grid .main-grid-tag-add:focus-visible,
+html[data-input-modality="keyboard"] #biconnector-dashboard-grid .main-grid-tag-add:focus {
+	opacity: 1;
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 #biconnector-dashboard-grid .dashboard-status-label .ui-label-inner {
@@ -183,7 +228,7 @@
 }
 
 .dashboard-status-label.ui-label-danger .ui-label-inner {
-	color: var(--ui-color-design-outline-alert-content);
+	color: var(--ui-color-red-80);
 }
 
 .main-grid-row i {
@@ -192,7 +237,7 @@
 
 .main-grid-row:hover i,
 .main-grid-row.biconnector-constructor-hint-row i {
-	--ui-icon-set__icon-color: var(--ui-color-palette-gray-40);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
 }
 
 .main-grid-row.biconnector-constructor-hint-row td {
@@ -209,6 +254,11 @@
 
 
 .dashboard-status-label-error-btn {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	font: inherit;
+	color: inherit;
 	background: #DFE0E3;
 	border-radius: 20px;
 	height: 20px;
@@ -241,7 +291,7 @@
 	height: 17px;
 	margin-left: 1px;
 	width: 17px;
-	background: #828B95;
+	background: var(--ui-color-base-2);
 }
 
 .dashboard-status-label-error-icon:hover {
@@ -328,6 +378,12 @@
 	margin-right: 2px;
 }
 
+/* The lock follows the title in the DOM, so that the name of the button starts with the title, and stays in front
+   of it on the screen. */
+.biconnector-grid-name-link > [role="img"] {
+	order: -1;
+}
+
 /* Reset of the browser look of a button used where the name of a locked report opens the restriction. Colour is
    left to the shared class above, so the name looks exactly as it does in the link variants. */
 .biconnector-grid-name-link-button {
@@ -336,6 +392,10 @@
 	padding: 0;
 	font: inherit;
 	text-align: inherit;
+}
+
+.biconnector-grid-name-link-button:hover {
+	text-decoration: underline;
 }
 
 .market-dashboard-delete-popup {
@@ -389,6 +449,12 @@
 }
 
 .dashboard-share-link {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
 	font-size: 14px;
 	line-height: 19px;
 	font-weight: 400;
@@ -401,12 +467,197 @@
 }
 
 .dashboard-share-link--inactive {
-	color: var(--ui-color-base-3, #828B95);
-	border-bottom: 1px dashed color-mix(in srgb, var(--ui-color-base-3, #828B95) 50%, transparent);
+	color: var(--ui-color-gray-80);
+	border-bottom: 1px dashed color-mix(in srgb, var(--ui-color-gray-80) 50%, transparent);
 	cursor: pointer;
 }
 
 .dashboard-share-link--banned {
-	color: var(--ui-color-base-3, #828B95);
+	color: var(--ui-color-gray-80);
 	cursor: default;
+}
+
+/* At 200 % of a 1280 px window an author chip wraps its name instead of cutting it. */
+@media (max-width: 640px) {
+	.biconnector-grid-username-cell,
+	.biconnector-grid-username-cell .biconnector-grid-username {
+		height: auto;
+		overflow: visible;
+		white-space: normal;
+	}
+}
+
+/*
+ * The plate is white with soft glows in the BitrixGPT colours: the light values of the BitrixGPT gradient
+ * tokens of the design system, fixed here so the plate looks the same on every portal theme.
+ */
+.biconnector-ai-agents-promo {
+	--biconnector-ai-agents-promo-ink: #1D1E1F;
+	--biconnector-ai-agents-promo-cyan: #73C6F3;
+	--biconnector-ai-agents-promo-blue: #92AEFE;
+	--biconnector-ai-agents-promo-violet: #CC9AFD;
+	--biconnector-ai-agents-promo-pink: #F89ECB;
+	--biconnector-ai-agents-promo-yellow: #F7C14B;
+
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	margin-bottom: var(--ui-space-stack-sm);
+	padding: 16px 20px;
+	border-radius: var(--ui-border-radius-2xl);
+	background:
+		radial-gradient(40% 160% at 0% 0%, color-mix(in srgb, var(--biconnector-ai-agents-promo-cyan) 26%, transparent), transparent),
+		radial-gradient(30% 140% at 22% 110%, color-mix(in srgb, var(--biconnector-ai-agents-promo-yellow) 16%, transparent), transparent),
+		radial-gradient(38% 170% at 62% 0%, color-mix(in srgb, var(--biconnector-ai-agents-promo-violet) 18%, transparent), transparent),
+		radial-gradient(36% 170% at 100% 100%, color-mix(in srgb, var(--biconnector-ai-agents-promo-pink) 24%, transparent), transparent),
+		radial-gradient(30% 150% at 86% 0%, color-mix(in srgb, var(--biconnector-ai-agents-promo-blue) 22%, transparent), transparent),
+		var(--ui-color-base-white-fixed, #FFFFFF);
+	color: var(--biconnector-ai-agents-promo-ink);
+}
+
+.biconnector-ai-agents-promo__icon {
+	position: relative;
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 48px;
+	height: 48px;
+}
+
+/* The BitrixGPT logo of the AI agent promo in the messenger: 3D, matte, for light surfaces. */
+.biconnector-ai-agents-promo__logo {
+	display: block;
+	width: 48px;
+	height: 48px;
+}
+
+@keyframes biconnector-ai-agents-promo-twinkle {
+	from {
+		opacity: 1;
+		transform: scale(1);
+	}
+
+	to {
+		opacity: 0.3;
+		transform: scale(0.7);
+	}
+}
+
+/* Sparkles in the BitrixGPT colours around the logo; each twinkles on its own beat. */
+.biconnector-ai-agents-promo__sparkle {
+	position: absolute;
+	width: 10px;
+	height: 10px;
+	background: linear-gradient(
+		135deg,
+		var(--biconnector-ai-agents-promo-cyan),
+		var(--biconnector-ai-agents-promo-violet),
+		var(--biconnector-ai-agents-promo-pink)
+	);
+	-webkit-mask: url('images/sparkle.svg') center / contain no-repeat;
+	mask: url('images/sparkle.svg') center / contain no-repeat;
+	animation: biconnector-ai-agents-promo-twinkle 2.6s ease-in-out infinite alternate;
+	pointer-events: none;
+}
+
+.biconnector-ai-agents-promo__sparkle.--top {
+	top: -4px;
+	right: -6px;
+}
+
+.biconnector-ai-agents-promo__sparkle.--side {
+	top: 6px;
+	left: -9px;
+	width: 7px;
+	height: 7px;
+	animation-duration: 3.4s;
+	animation-delay: -1.2s;
+}
+
+.biconnector-ai-agents-promo__sparkle.--bottom {
+	right: -9px;
+	bottom: 2px;
+	width: 6px;
+	height: 6px;
+	animation-duration: 2.2s;
+	animation-delay: -0.7s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.biconnector-ai-agents-promo__sparkle {
+		animation: none;
+	}
+}
+
+.biconnector-ai-agents-promo__text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	color: inherit;
+}
+
+.biconnector-ai-agents-promo__title {
+	color: inherit;
+}
+
+.biconnector-ai-agents-promo__hint {
+	color: inherit;
+	opacity: 0.75;
+}
+
+.biconnector-ai-agents-promo__link {
+	flex-shrink: 0;
+}
+
+/* The cross hides the plate for good; the section stays in the BI menu. */
+.biconnector-ai-agents-promo__close {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	margin-right: -8px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+	transition: background 150ms ease;
+}
+
+.biconnector-ai-agents-promo__close > .ui-icon-set {
+	--ui-icon-set__icon-size: 20px;
+	--ui-icon-set__icon-color: color-mix(in srgb, var(--biconnector-ai-agents-promo-ink) 55%, transparent);
+}
+
+.biconnector-ai-agents-promo__close:hover {
+	background: color-mix(in srgb, var(--biconnector-ai-agents-promo-ink) 8%, transparent);
+}
+
+.biconnector-ai-agents-promo__close:hover > .ui-icon-set {
+	--ui-icon-set__icon-color: var(--biconnector-ai-agents-promo-ink);
+}
+
+.biconnector-ai-agents-promo__close:focus-visible {
+	outline: 2px solid var(--biconnector-ai-agents-promo-ink);
+	outline-offset: 2px;
+}
+
+/* The table takes the focus when the plate of the AI agents is hidden from the keyboard; the card of the grid
+   clips an outer ring, so the ring is drawn inside the edge. */
+#biconnector-dashboard-grid .main-grid-table:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+@media (forced-colors: active) {
+	#biconnector-dashboard-grid .main-grid-tag-add:focus-visible,
+	html[data-input-modality="keyboard"] #biconnector-dashboard-grid .main-grid-tag-add:focus,
+	#biconnector-dashboard-grid .main-grid-table:focus-visible {
+		outline-color: Highlight;
+	}
 }

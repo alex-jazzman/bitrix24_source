@@ -1,0 +1,127 @@
+.bizproc-task-node-buttons {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.bizproc-task-node-buttons__hint {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-buttons__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.bizproc-task-node-buttons__card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-xs);
+	border: 1px solid var(--ui-color-divider-less);
+	border-radius: var(--ui-border-radius-md);
+}
+
+.bizproc-task-node-buttons__row {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-task-node-buttons__title {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+/* The handle is the only place a drag starts from, so the title stays an ordinary text field. */
+.bizproc-task-node-buttons__drag-handle {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-inset-3xs) 0;
+	color: var(--ui-color-base-4);
+	cursor: grab;
+	transition: color 200ms ease;
+}
+
+.bizproc-task-node-buttons__drag-handle:hover {
+	color: var(--ui-color-base-2);
+}
+
+.bizproc-task-node-buttons__card.--over {
+	border-color: var(--ui-color-accent-main-primary);
+}
+
+.bizproc-task-node-buttons__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+}
+
+.bizproc-task-node-buttons__action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-inset-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-task-node-buttons__action:hover {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-task-node-buttons__action.--disabled {
+	color: var(--ui-color-base-4);
+	pointer-events: none;
+}
+
+.bizproc-task-node-buttons__styles {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-2xs);
+}
+
+/* The swatch is the button itself in that style: the palette is the one of ui.buttons. */
+.bizproc-task-node-buttons__style {
+	opacity: 0.55;
+	transition: opacity 200ms ease, box-shadow 200ms ease;
+}
+
+.bizproc-task-node-buttons__style:hover,
+.bizproc-task-node-buttons__style.--selected {
+	opacity: 1;
+}
+
+.bizproc-task-node-buttons__style.--selected {
+	box-shadow: 0 0 0 2px var(--ui-color-accent-main-primary);
+}
+
+.bizproc-task-node-buttons__add {
+	display: flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-task-node-buttons__add:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-task-node-buttons__add.--disabled {
+	color: var(--ui-color-base-4);
+	cursor: default;
+}

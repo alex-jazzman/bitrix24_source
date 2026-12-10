@@ -31,6 +31,7 @@ class ImageInput
 		this.iblockId = options.iblockId;
 		this.saveable = options.saveable;
 		this.inputId = options.inputId;
+		this.inputAriaLabel = options.inputAriaLabel;
 		this.ajaxStatus = ImageInput.WAIT_STATUS;
 		if (options.hideAddButton === true)
 		{
@@ -54,7 +55,8 @@ class ImageInput
 			}
 		}
 
-		if (this.isSaveable())
+		const isLabelled = this.labelFileInput();
+		if (this.isSaveable() || !isLabelled)
 		{
 			EventEmitter.subscribe('onUploaderIsInited', this.onUploaderIsInitedHandler);
 		}
@@ -67,25 +69,51 @@ class ImageInput
 		return (this.saveable === true);
 	}
 
+	labelFileInput(): boolean
+	{
+		if (!Type.isStringFilled(this.inputId) || !Type.isStringFilled(this.inputAriaLabel))
+		{
+			return true;
+		}
+
+		// The file input is created by BX.UI.FileInput (main) without a label
+		const fileInput = document.getElementById(`${this.inputId}_input`);
+		if (Type.isDomNode(fileInput))
+		{
+			fileInput.setAttribute('aria-label', this.inputAriaLabel);
+
+			return true;
+		}
+
+		return false;
+	}
+
 	handleOnUploaderIsInited(event)
 	{
 		const [id, uploader] = event.getCompatData();
-		if (Type.isStringFilled(this.inputId) && this.inputId === id)
+		if (!Type.isStringFilled(this.inputId) || this.inputId !== id)
 		{
-			this.uploaderFieldMap = new Map();
-			EventEmitter.subscribe(uploader, 'onFileIsDeleted', this.onFileDelete.bind(this));
-			EventEmitter.subscribe(uploader, 'onFileIsUploaded', this.onFileUpload.bind(this));
-			EventEmitter.subscribe(uploader, 'onDone', this.onDone.bind(this));
-			EventEmitter.subscribe(uploader, 'onQueueIsChanged', this.onQueueIsChanged.bind(this));
+			return;
 		}
+
+		this.labelFileInput();
+		if (!this.isSaveable())
+		{
+			this.unsubscribeEvents();
+
+			return;
+		}
+
+		this.uploaderFieldMap = new Map();
+		EventEmitter.subscribe(uploader, 'onFileIsDeleted', this.onFileDelete.bind(this));
+		EventEmitter.subscribe(uploader, 'onFileIsUploaded', this.onFileUpload.bind(this));
+		EventEmitter.subscribe(uploader, 'onDone', this.onDone.bind(this));
+		EventEmitter.subscribe(uploader, 'onQueueIsChanged', this.onQueueIsChanged.bind(this));
 	}
 
 	unsubscribeEvents()
 	{
-		if (this.isSaveable())
-		{
-			EventEmitter.unsubscribe('onUploaderIsInited', this.onUploaderIsInitedHandler);
-		}
+		EventEmitter.unsubscribe('onUploaderIsInited', this.onUploaderIsInitedHandler);
 	}
 
 	unsubscribeImageInputEvents()

@@ -48,6 +48,7 @@ export class FileService extends EventEmitter
 	#saveAttachedFilesDebounced: Function;
 	#saveDetachedFilesDebounced: Function;
 	#isDraftActive: boolean = false;
+	#isSynchronizing: boolean = false;
 
 	constructor(entityId: number | string, entityType: EntityType = EntityTypes.Task)
 	{
@@ -98,11 +99,21 @@ export class FileService extends EventEmitter
 
 				this.emit('onFileComplete', file);
 			},
+			'Item:onError': (event: BaseEvent) => {
+				const { item: file, error } = event.getData();
+
+				this.emit('onFileError', { file, error });
+			},
 			'Item:onRemove': (event: BaseEvent) => {
 				const { item: file } = event.getData();
 
 				const idsToRemove = new Set(this.#getIdsByObjectId(file.customData.objectId));
 				this.#removeLoadedObjectsIds(idsToRemove);
+
+				if (this.#isSynchronizing)
+				{
+					return;
+				}
 
 				this.#detachFiles(this.#getEntityFileIds(idsToRemove), file);
 
@@ -161,8 +172,10 @@ export class FileService extends EventEmitter
 	isUploading(): boolean
 	{
 		return this.getFileItems().some(({ status }) => [
-			FileStatus.UPLOADING,
 			FileStatus.LOADING,
+			FileStatus.PENDING,
+			FileStatus.PREPARING,
+			FileStatus.UPLOADING,
 		].includes(status));
 	}
 
@@ -350,22 +363,31 @@ export class FileService extends EventEmitter
 		}
 	}
 
-	remove(idsToRemove: FileId[]): void
+	remove(idsToRemove: FileId[], { synchronize = false }: { synchronize?: boolean } = {}): void
 	{
-		const uploaderFiles = this.getFileItems().map(({ id, serverFileId }) => ({ id, serverFileId }));
+		const retainedIds = new Set(synchronize
+			? this.#entityFileIds.map((file) => file?.id ?? file)
+			: []);
 
-		uploaderFiles.forEach((file) => {
-			const fileIds = new Set([file.serverFileId]);
-			if (this.#isObjectId(file.serverFileId))
+		[...this.getFileItems()].forEach((file: UploaderFileInfo) => {
+			const fileIds = new Set([file.serverFileId, ...this.#getIdsByObjectId(file.customData.objectId)]);
+			if (
+				![...fileIds].some((id: FileId) => idsToRemove.includes(id))
+				|| [...fileIds].some((id: FileId) => retainedIds.has(id))
+			)
 			{
-				const objectId = Number(file.serverFileId.slice(1));
-
-				this.#getIdsByObjectId(objectId).forEach((id: FileId) => fileIds.add(id));
+				return;
 			}
 
-			if ([...fileIds].some((id: FileId) => idsToRemove.includes(id)))
+			const isAttached = [...fileIds].some((id: FileId) => Type.isNumber(id) && id > 0);
+			this.#isSynchronizing = synchronize;
+			try
 			{
-				this.#adapter.getUploader().removeFile(file.id);
+				this.#adapter.getUploader().removeFile(file.id, { removeFromServer: !synchronize || !isAttached });
+			}
+			finally
+			{
+				this.#isSynchronizing = false;
 			}
 		});
 	}
@@ -472,6 +494,8 @@ export class FileService extends EventEmitter
 
 				if (this.#isDetachedErrorMode)
 				{
+					this.#emitFileAttachComplete(attachedFile, true);
+
 					return;
 				}
 
@@ -483,7 +507,12 @@ export class FileService extends EventEmitter
 					{
 						this.#saveAttachedFilesDebounced();
 					}
+
+					// The link is confirmed by the attach request, not by the queueing.
+					break;
 				}
+
+				this.#emitFileAttachComplete(attachedFile, true);
 
 				break;
 			}
@@ -491,6 +520,8 @@ export class FileService extends EventEmitter
 			case EntityTypes.CheckListItem:
 			{
 				this.#processCheckListFileIds(fileIds);
+
+				this.#emitFileAttachComplete(attachedFile, true);
 
 				break;
 			}
@@ -502,12 +533,19 @@ export class FileService extends EventEmitter
 					fields: { fileIds },
 				});
 
+				this.#emitFileAttachComplete(attachedFile, true);
+
 				break;
 			}
 
 			default:
 				break;
 		}
+	}
+
+	#emitFileAttachComplete(file: UploaderFileInfo, isSuccess: boolean): void
+	{
+		this.emit('onFileAttachComplete', { file, isSuccess });
 	}
 
 	#detachFiles(fileIds: FileId[], detachedFile: UploaderFileInfo): void
@@ -593,10 +631,11 @@ export class FileService extends EventEmitter
 		}
 
 		const id = idUtils.unbox(this.#entityId);
+		const filesToAttach = this.#filesToAttach;
 
 		try
 		{
-			const ids = this.#filesToAttach.map((file) => file.serverFileId);
+			const ids = filesToAttach.map((file) => file.serverFileId);
 			this.#filesToAttach = [];
 
 			if (idUtils.isTemplate(this.#entityId))
@@ -607,10 +646,14 @@ export class FileService extends EventEmitter
 			{
 				await apiClient.post(Endpoint.FileAttach, { task: { id }, ids });
 			}
+
+			filesToAttach.forEach((file: UploaderFileInfo) => this.#emitFileAttachComplete(file, true));
 		}
 		catch (error)
 		{
 			console.error('FileService: saveAttachedFiles error', error);
+
+			filesToAttach.forEach((file: UploaderFileInfo) => this.#emitFileAttachComplete(file, false));
 
 			this.notifyError(Loc.getMessage('TASKS_V2_NOTIFY_FILE_ATTACH_ERROR'));
 		}

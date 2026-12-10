@@ -1,9 +1,22 @@
 <?php
 $MESS["VOTE_ADD_QUESTION"] = "Add question";
+$MESS["VOTE_PUBLISH_ERROR"] = "Could not publish poll.";
+$MESS["VOTE_PUBLISH_RETRY"] = "Retry";
 $MESS["VOTE_QUESTION_ADD_ANSWER"] = "Add option";
 $MESS["VOTE_QUESTION_ANSWER_OPTIONS"] = "Options";
+$MESS["VOTE_QUESTION_ERROR_ANSWERS_MIN_PLURAL_0"] = "Add at least #COUNT# option.";
+$MESS["VOTE_QUESTION_ERROR_ANSWERS_MIN_PLURAL_1"] = "Add at least #COUNT# options.";
+$MESS["VOTE_QUESTION_ERROR_ANSWERS_MIN_PLURAL_2"] = "Add at least #COUNT# options.";
+$MESS["VOTE_QUESTION_ERROR_EMPTY"] = "Enter a question.";
 $MESS["VOTE_QUESTION_LABEL"] = "Question";
 $MESS["VOTE_QUESTION_MULTIPLE_ANSWERS"] = "Allow multiple choices";
 $MESS["VOTE_SETTINGS_TITLE"] = "Settings";
 $MESS["VOTE_SETTING_ALLOW_REVOTING"] = "Allow revoting";
 $MESS["VOTE_SETTING_ANONYMOUS"] = "Anonymous poll";
+$MESS["VOTE_SETTING_ANONYMOUS_POLL"] = "Anonymous poll";
+$MESS["VOTE_SETTING_CAN_REVOTE"] = "Allow revoting";
+$MESS["VOTE_SETTING_MULTIPLE_ANSWERS"] = "Allow multiple choices";
+$MESS["VOTE_SETTING_MULTIPLE_ANSWERS_HINT"] = "Participants can select multiple options.";
+$MESS["VOTE_SETTING_OWN_ANSWER"] = "Add \"Other\" option";
+$MESS["VOTE_SETTING_OWN_ANSWER_ANONYMOUS_WARNING"] = "Custom answers are visible in the results. Their text may reveal who wrote them.";
+$MESS["VOTE_SETTING_OWN_ANSWER_HINT"] = "Participants can answer in their own words.";

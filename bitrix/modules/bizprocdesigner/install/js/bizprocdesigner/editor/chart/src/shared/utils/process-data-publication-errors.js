@@ -1,6 +1,6 @@
 import { Type } from 'main.core';
 
-import type { ProcessDataSelector } from '../types';
+import { type ProcessDataSelector } from '../types';
 
 const UNRESOLVED_REFERENCE_CODE = 'PROCESS_DATA_UNRESOLVED_REFERENCE';
 

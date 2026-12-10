@@ -15,6 +15,7 @@ return [
 		'sign.v2.api',
 		'sign.v2.grid.components.action-panel',
 		'sign.v2.grid.components.folder',
+		'ui.a11y',
 		'ui.buttons',
 		'ui.dialogs.messagebox',
 		'ui.switcher',

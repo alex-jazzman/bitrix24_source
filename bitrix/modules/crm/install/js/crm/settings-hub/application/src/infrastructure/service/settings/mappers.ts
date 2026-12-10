@@ -89,12 +89,12 @@ function parseScalarValue(value: unknown, path: string): SettingScalarValue
 function parseOption(value: unknown, path: string): SettingOption
 {
 	const option = readRecord(value, path);
-	assertExactKeys(option, ['value', 'title', 'hint'], path);
+	assertExactKeys(option, ['value', 'title', 'description'], path);
 
 	return {
 		value: parseScalarValue(option.value, `${path}.value`),
 		title: readString(option.title, `${path}.title`),
-		hint: readNullableString(option.hint, `${path}.hint`),
+		description: readNullableString(option.description, `${path}.description`),
 	};
 }
 
@@ -120,12 +120,15 @@ function parseOptions(value: unknown, path: string): readonly SettingOption[]
 function parseObjectField(value: unknown, path: string): ObjectSettingField
 {
 	const field = readRecord(value, path);
-	assertExactKeys(field, ['code', 'title', 'hint', 'required', 'schema'], path);
+	assertExactKeys(field, ['id', 'title', 'description', 'note', 'optionKey', 'searchText', 'required', 'schema'], path);
 
 	return {
-		code: readNonEmptyString(field.code, `${path}.code`),
+		id: readNonEmptyString(field.id, `${path}.id`),
 		title: readString(field.title, `${path}.title`),
-		hint: readNullableString(field.hint, `${path}.hint`),
+		description: readNullableString(field.description, `${path}.description`),
+		note: readNullableString(field.note, `${path}.note`),
+		optionKey: readNullableString(field.optionKey, `${path}.optionKey`),
+		searchText: readString(field.searchText, `${path}.searchText`),
 		required: readBoolean(field.required, `${path}.required`),
 		schema: parseSettingSchema(field.schema, `${path}.schema`),
 	};
@@ -173,9 +176,9 @@ function parseObjectSchema(schema: UnknownRecord, path: string): SettingSchema
 	const fields = schema.fields.map((field, index) => parseObjectField(field, `${path}.fields[${index}]`));
 	for (const [index, field] of fields.entries())
 	{
-		if (fields.slice(0, index).some((existing) => existing.code === field.code))
+		if (fields.slice(0, index).some((existing) => existing.id === field.id))
 		{
-			fail(`${path}.fields[${index}].code`, 'duplicate object field');
+			fail(`${path}.fields[${index}].id`, 'duplicate object field');
 		}
 	}
 
@@ -290,29 +293,29 @@ function parseObjectValue(
 ): SettingObjectValue
 {
 	const object = readRecord(value, path);
-	const fieldsByCode = new Map(schema.fields.map((field) => [field.code, field]));
-	for (const code of Object.keys(object))
+	const fieldsById = new Map(schema.fields.map((field) => [field.id, field]));
+	for (const id of Object.keys(object))
 	{
-		if (!fieldsByCode.has(code))
+		if (!fieldsById.has(id))
 		{
-			fail(`${path}.${code}`, 'unknown object field');
+			fail(`${path}.${id}`, 'unknown object field');
 		}
 	}
 
 	const result: Record<string, SettingValue> = {};
 	for (const field of schema.fields)
 	{
-		if (!Object.hasOwn(object, field.code))
+		if (!Object.hasOwn(object, field.id))
 		{
 			if (field.required)
 			{
-				fail(`${path}.${field.code}`, 'required object field is missing');
+				fail(`${path}.${field.id}`, 'required object field is missing');
 			}
 
 			continue;
 		}
 
-		result[field.code] = parseValue(object[field.code], field.schema, `${path}.${field.code}`);
+		result[field.id] = parseValue(object[field.id], field.schema, `${path}.${field.id}`);
 	}
 
 	return result;
@@ -342,24 +345,37 @@ function parseValue(value: unknown, schema: SettingSchema, path: string): Settin
 function parseSettingPresentation(value: unknown, path: string): SettingPresentation
 {
 	const setting = readRecord(value, path);
-	assertExactKeys(setting, ['code', 'value', 'visible', 'canEdit', 'meta'], path);
+	assertExactKeys(setting, ['id', 'value', 'visible', 'editable', 'disabledReason', 'meta'], path);
 	if (setting.visible !== true)
 	{
 		fail(`${path}.visible`, 'literal true expected');
 	}
 
+	const editable = readBoolean(setting.editable, `${path}.editable`);
+	const disabledReason = setting.disabledReason === null
+		? null
+		: readString(setting.disabledReason, `${path}.disabledReason`);
+	if (editable ? disabledReason !== null : disabledReason === null || disabledReason.trim() === '')
+	{
+		fail(`${path}.disabledReason`, 'incompatible with editable');
+	}
+
 	const meta = readRecord(setting.meta, `${path}.meta`);
-	assertExactKeys(meta, ['title', 'hint', 'schema'], `${path}.meta`);
+	assertExactKeys(meta, ['title', 'description', 'note', 'optionKey', 'searchText', 'schema'], `${path}.meta`);
 	const schema = parseSettingSchema(meta.schema, `${path}.meta.schema`);
 
 	return {
-		code: readNonEmptyString(setting.code, `${path}.code`),
+		id: readNonEmptyString(setting.id, `${path}.id`),
 		value: parseValue(setting.value, schema, `${path}.value`),
 		visible: true,
-		canEdit: readBoolean(setting.canEdit, `${path}.canEdit`),
+		editable,
+		disabledReason,
 		meta: {
 			title: readString(meta.title, `${path}.meta.title`),
-			hint: readNullableString(meta.hint, `${path}.meta.hint`),
+			description: readNullableString(meta.description, `${path}.meta.description`),
+			note: readNullableString(meta.note, `${path}.meta.note`),
+			optionKey: readNullableString(meta.optionKey, `${path}.meta.optionKey`),
+			searchText: readString(meta.searchText, `${path}.meta.searchText`),
 			schema,
 		},
 	};
@@ -376,15 +392,15 @@ export function parseSettingsPresentation(value: unknown): SettingsPresentation
 	const settings = presentation.settings.map((setting, index) => (
 		parseSettingPresentation(setting, `root.settings[${index}]`)
 	));
-	const codes = new Set<string>();
+	const ids = new Set<string>();
 	for (const setting of settings)
 	{
-		if (codes.has(setting.code))
+		if (ids.has(setting.id))
 		{
-			fail('root.settings', `duplicate setting code "${setting.code}"`);
+			fail('root.settings', `duplicate setting id "${setting.id}"`);
 		}
 
-		codes.add(setting.code);
+		ids.add(setting.id);
 	}
 
 	return { settings };
@@ -396,7 +412,10 @@ function getProjectedSetting(
 ): Readonly<{
 	value: SettingValue,
 	title: string,
-	hint: string | null,
+	description: string | null,
+	note: string | null,
+	optionKey: string | null,
+	searchText: string,
 	schema: SettingSchema,
 }>
 {
@@ -405,26 +424,32 @@ function getProjectedSetting(
 		return {
 			value: setting.value,
 			title: setting.meta.title,
-			hint: setting.meta.hint,
+			description: setting.meta.description,
+			note: setting.meta.note,
+			optionKey: setting.meta.optionKey,
+			searchText: setting.meta.searchText,
 			schema: setting.meta.schema,
 		};
 	}
 
 	if (setting.meta.schema.type !== 'object' || !isPlainRecord(setting.value))
 	{
-		return fail(setting.code, `object schema expected for value path "${valuePath}"`);
+		return fail(setting.id, `object schema expected for value path "${valuePath}"`);
 	}
 
-	const field = setting.meta.schema.fields.find((item) => item.code === valuePath);
+	const field = setting.meta.schema.fields.find((item) => item.id === valuePath);
 	if (field === undefined || !Object.hasOwn(setting.value, valuePath))
 	{
-		return fail(setting.code, `value path "${valuePath}" is missing`);
+		return fail(setting.id, `value path "${valuePath}" is missing`);
 	}
 
 	return {
 		value: setting.value[valuePath] as SettingValue,
 		title: field.title,
-		hint: field.hint,
+		description: field.description,
+		note: field.note,
+		optionKey: field.optionKey,
+		searchText: field.searchText,
 		schema: field.schema,
 	};
 }
@@ -438,11 +463,15 @@ function createHydratedState(
 	const commonState = {
 		state: 'explicit' as const,
 		raw: projected.value,
-		code: setting.code,
+		id: setting.id,
 		valuePath: binding.valuePath,
-		canEdit: setting.canEdit,
+		editable: setting.editable,
+		disabledReason: setting.disabledReason,
 		title: projected.title,
-		hint: projected.hint,
+		description: projected.description,
+		note: projected.note,
+		optionKey: projected.optionKey,
+		searchText: projected.searchText,
 		schema: projected.schema,
 		setting,
 	};
@@ -482,8 +511,8 @@ function createHydratedState(
 export function hydrateSettingsPresentation(value: unknown): HydratedSettingsPresentation
 {
 	const presentation = parseSettingsPresentation(value);
-	const settingsByCode = new Map<string, SettingPresentation>(
-		presentation.settings.map((setting) => [setting.code, setting]),
+	const settingsById = new Map<string, SettingPresentation>(
+		presentation.settings.map((setting) => [setting.id, setting]),
 	);
 	const settingsState: Record<string, HydratedSettingState> = {};
 	const visibleSettingIds = new Set<string>();
@@ -501,7 +530,7 @@ export function hydrateSettingsPresentation(value: unknown): HydratedSettingsPre
 			continue;
 		}
 
-		const setting = settingsByCode.get(binding.code);
+		const setting = settingsById.get(binding.id);
 		if (setting === undefined)
 		{
 			continue;
@@ -513,7 +542,7 @@ export function hydrateSettingsPresentation(value: unknown): HydratedSettingsPre
 
 	return {
 		presentation,
-		settingsByCode,
+		settingsById,
 		settingsState,
 		visibleSettingIds,
 	};

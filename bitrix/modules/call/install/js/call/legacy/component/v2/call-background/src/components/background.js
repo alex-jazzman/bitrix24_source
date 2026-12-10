@@ -20,7 +20,11 @@ export const BackgroundComponent = {
 	emits: ['click', 'remove', 'cancel'],
 	data()
 	{
-		return {};
+		return {
+			// a css background-image is fetched whether or not the item is on screen, and the
+			// shipped catalogue is about 2 MB of jpeg before the intranet themes are added
+			previewVisible: false,
+		};
 	},
 	computed:
 	{
@@ -52,7 +56,7 @@ export const BackgroundComponent = {
 		imageStyle(): {backgroundImage: string}
 		{
 			let backgroundImage = '';
-			if (this.background.preview)
+			if (this.previewVisible && this.background.preview)
 			{
 				backgroundImage = `url('${this.background.preview}')`;
 			}
@@ -74,13 +78,44 @@ export const BackgroundComponent = {
 	mounted()
 	{
 		this.initProgressBar();
+		this.observePreview();
 	},
 	beforeUnmount()
 	{
 		this.removeProgressBar();
+		this.stopObservingPreview();
 	},
 	methods:
 	{
+		// The url reaches the browser only once the item has been scrolled to, so the gallery
+		// shows its first screen without waiting for previews nobody has looked at yet.
+		observePreview()
+		{
+			if (typeof IntersectionObserver === 'undefined')
+			{
+				this.previewVisible = true;
+
+				return;
+			}
+
+			this.previewObserver = new IntersectionObserver((entries) => {
+				if (!entries.some((entry) => entry.isIntersecting))
+				{
+					return;
+				}
+
+				this.previewVisible = true;
+				this.stopObservingPreview();
+			// a screenful of margin: the picture is on its way before the item is actually seen
+			}, {rootMargin: '200px'});
+
+			this.previewObserver.observe(this.$refs['container']);
+		},
+		stopObservingPreview()
+		{
+			this.previewObserver?.disconnect();
+			this.previewObserver = null;
+		},
 		initProgressBar()
 		{
 			if (!this.background.uploadState || this.background.uploadState.progress === 100)

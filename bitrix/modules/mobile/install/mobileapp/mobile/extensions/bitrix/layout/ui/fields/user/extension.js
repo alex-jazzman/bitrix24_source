@@ -16,6 +16,7 @@ jn.define('layout/ui/fields/user', (require, exports, module) => {
 	const { usersUpsertedFromEntitySelector } = require('statemanager/redux/slices/users');
 	const { UserProfile } = require('user-profile');
 	const { requireLazy } = require('require-lazy');
+	const { Typography } = require('tokens');
 
 	const EMPTY_AVATAR = '/bitrix/mobileapp/mobile/extensions/bitrix/layout/ui/fields/user/images/empty-avatar.png';
 	const DEFAULT_AVATAR = '/bitrix/mobileapp/mobile/extensions/bitrix/layout/ui/fields/user/images/default-avatar.png';
@@ -379,12 +380,12 @@ jn.define('layout/ui/fields/user', (require, exports, module) => {
 				},
 				userTitle: {
 					color: AppTheme.colors.accentMainLinks,
-					fontSize: 16,
+					...Typography.text3.getValue(),
 					flexShrink: 2,
 				},
 				userSubtitle: {
 					color: AppTheme.colors.base4,
-					fontSize: 12,
+					...Typography.text6.getValue(),
 					flexShrink: 2,
 				},
 			};

@@ -1,4 +1,4 @@
-import { Loc } from 'main.core';
+import { Loc, Text, Type } from 'main.core';
 
 import { ChatNotifier } from './functions/chat';
 import { MessageNotifier } from './functions/message';
@@ -14,9 +14,15 @@ import { RecentNotifier } from './functions/recent';
 import { NotificationNotifier } from './functions/notification';
 import { SharedLinkNotifier } from './functions/shared-link';
 import { FolderNotifier } from './functions/folder';
+import { ScheduledMessageNotifier } from './functions/scheduled-message';
 import { ForwardNotifier } from './functions/forward';
 
 import { showNotification } from './utils/notification';
+
+// The reader of a rest refusal, offered next to the notifier itself: a caller that picks between two
+// texts by the code of the error needs the very same reading the notifier does inside.
+export { extractRestErrorCode } from './utils/error';
+export type { RestError } from './utils/error';
 
 export const Notifier = {
 	chat: ChatNotifier,
@@ -33,6 +39,7 @@ export const Notifier = {
 	notification: NotificationNotifier,
 	sticker: StickerNotifier,
 	folder: FolderNotifier,
+	scheduledMessage: ScheduledMessageNotifier,
 	forward: ForwardNotifier,
 
 	onCopyTextComplete(): void
@@ -48,6 +55,22 @@ export const Notifier = {
 	onDefaultError(): void
 	{
 		showNotification(Loc.getMessage('IM_NOTIFIER_DEFAULT_ERROR'));
+	},
+
+	/**
+	 * The phrase belongs to aiassistant and arrives already translated, so it is not localized here.
+	 * It is foreign text and the balloon renders its content as markup, hence the encoding.
+	 */
+	onCopilotRegenerateError(text: string): void
+	{
+		if (!Type.isStringFilled(text))
+		{
+			this.onDefaultError();
+
+			return;
+		}
+
+		showNotification(Text.encode(text));
 	},
 
 	onCopyLinkError(): void

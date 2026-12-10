@@ -1,18 +1,15 @@
-/* eslint-disable prefer-promise-reject-errors */
 /**
  * @module disk/pull
  */
 jn.define('disk/pull', (require, exports, module) => {
 	const { Pull: StatefulListPull } = require('layout/ui/stateful-list/pull');
-
-	const Command = {
-		OBJECT_ADDED: 'objectAdded',
-		OBJECT_RENAMED: 'objectRenamed',
-		CONTENT_UPDATED: 'contentUpdated',
-		OBJECT_MARK_DELETED: 'objectMarkDeleted',
-		NEW_RECENTS_FILE: 'newRecentsFile',
-		RECENT_FILE_MOVED: 'recentFileMoved',
-	};
+	const { Command, ObjectType, UnifiedLinkPullStrategy } = require('disk/pull/src/const');
+	const {
+		createAddedObjectRecipientsMiddleware,
+		isParentFolderOnlyRecipient,
+	} = require('disk/pull/src/added-object-recipients');
+	const { createCommandAllowedMiddleware } = require('disk/pull/src/command-allowed');
+	const { buildListMessage } = require('disk/pull/src/list-message');
 
 	const StatefulListActionType = {
 		[Command.OBJECT_ADDED]: StatefulListPull.command.ADDED,
@@ -21,17 +18,6 @@ jn.define('disk/pull', (require, exports, module) => {
 		[Command.OBJECT_MARK_DELETED]: StatefulListPull.command.DELETED,
 		[Command.NEW_RECENTS_FILE]: StatefulListPull.command.ADDED,
 		[Command.RECENT_FILE_MOVED]: StatefulListPull.command.ADDED,
-	};
-
-	const ObjectType = {
-		FOLDER: 2,
-		FILE: 3,
-	};
-
-	const UnifiedLinkPullStrategy = {
-		RELOAD_LIST: 'reloadList',
-		UPDATE_ROW: 'updateRow',
-		DEFAULT: 'default',
 	};
 
 	const isCommandExists = (command) => Boolean(StatefulListActionType[command]);
@@ -67,22 +53,24 @@ jn.define('disk/pull', (require, exports, module) => {
 		return pullMessage.params?.object?.id;
 	};
 
+	/**
+	 * Builds the message for the list engine from a message marked by this layer.
+	 *
+	 * @param {Object} message
+	 * @return {Object}
+	 */
+	const buildPullListMessage = (message) => buildListMessage(message, StatefulListPull.command);
+
 	const createCommandExistsMiddleware = () => (data) => (isCommandExists(data?.command)
 		? Promise.resolve(data)
-		: Promise.reject(`Unknown pull command ${data?.command}`));
-
-	const createCommandAllowedMiddleware = (allowedCommands = []) => (data) => {
-		return allowedCommands.includes(data?.command)
-			? Promise.resolve(data)
-			: Promise.reject(`Ignore pull command ${data?.command}`);
-	};
+		: Promise.reject(new Error(`Unknown pull command ${data?.command}`)));
 
 	const createResolveObjectIdMiddleware = () => (data) => {
 		const objectId = resolveObjectId(data);
 
 		return objectId
 			? Promise.resolve({ ...data, objectId })
-			: Promise.reject('Unknown object id');
+			: Promise.reject(new Error('Unknown object id'));
 	};
 
 	const createResolveActionTypeMiddleware = () => (data) => {
@@ -90,7 +78,7 @@ jn.define('disk/pull', (require, exports, module) => {
 
 		return actionType
 			? Promise.resolve({ ...data, actionType })
-			: Promise.reject('Unknown action type');
+			: Promise.reject(new Error('Unknown action type'));
 	};
 
 	const createRenameOnlyFilesMiddleware = () => (data) => {
@@ -99,21 +87,8 @@ jn.define('disk/pull', (require, exports, module) => {
 			const type = data?.params?.object?.type;
 			if (type === ObjectType.FOLDER)
 			{
-				return Promise.reject('Only file renaming allowed');
+				return Promise.reject(new Error('Only file renaming allowed'));
 			}
-		}
-
-		return Promise.resolve(data);
-	};
-
-	const createAddObjectsOnlyFromCurrentFolderMiddleware = (currentFolderId) => (data) => {
-		if (data?.command === Command.OBJECT_ADDED)
-		{
-			const receivedFolderId = data?.params?.object?.id;
-
-			return (currentFolderId && receivedFolderId && currentFolderId === receivedFolderId)
-				? Promise.resolve(data)
-				: Promise.reject('Adding object from another folder - skip');
 		}
 
 		return Promise.resolve(data);
@@ -128,7 +103,7 @@ jn.define('disk/pull', (require, exports, module) => {
 
 			return (currentFolderId && receivedFolderId && currentFolderId === receivedFolderId)
 				? Promise.resolve(data)
-				: Promise.reject('Updating object from another folder - skip');
+				: Promise.reject(new Error('Updating object from another folder - skip'));
 		}
 
 		return Promise.resolve(data);
@@ -143,7 +118,7 @@ jn.define('disk/pull', (require, exports, module) => {
 
 			return itemIds.includes(objectId)
 				? Promise.resolve(data)
-				: Promise.reject('Updating object not presented in current list - skip');
+				: Promise.reject(new Error('Updating object not presented in current list - skip'));
 		}
 
 		return Promise.resolve(data);
@@ -159,7 +134,7 @@ jn.define('disk/pull', (require, exports, module) => {
 
 			return (receivedStorageId && receivedStorageId === currentStorageId)
 				? Promise.resolve(data)
-				: Promise.reject('Add recent file from another storage - skip');
+				: Promise.reject(new Error('Add recent file from another storage - skip'));
 		}
 
 		return Promise.resolve(data);
@@ -176,12 +151,14 @@ jn.define('disk/pull', (require, exports, module) => {
 	module.exports = {
 		DiskPull,
 		UnifiedLinkPullStrategy,
+		buildPullListMessage,
 		createCommandExistsMiddleware,
 		createCommandAllowedMiddleware,
 		createResolveObjectIdMiddleware,
 		createResolveActionTypeMiddleware,
 		createRenameOnlyFilesMiddleware,
-		createAddObjectsOnlyFromCurrentFolderMiddleware,
+		createAddedObjectRecipientsMiddleware,
+		isParentFolderOnlyRecipient,
 		createUpdateObjectsOnlyFromCurrentFolderMiddleware,
 		createUpdateObjectsOnlyFromCurrentStatefulListMiddleware,
 		createAddRecentFileOnlyFromCurrentStorageMiddleware,

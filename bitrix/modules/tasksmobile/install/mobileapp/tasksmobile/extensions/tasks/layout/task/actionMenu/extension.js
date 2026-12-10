@@ -10,6 +10,33 @@ jn.define('tasks/layout/task/actionMenu', (require, exports, module) => {
 	const { ActionMenuButton } = require('tasks/layout/task/actionMenu/src/button');
 	const { EntitySelectorFactory } = require('selector/widget/factory');
 	const { Notify } = require('notify');
+	const { requireLazy } = require('require-lazy');
+	const { showErrorToast } = require('toast');
+
+	let completionActionPromise = null;
+	const getCompletionAction = () => {
+		if (completionActionPromise === null)
+		{
+			completionActionPromise = requireLazy('tasks:layout/action-menu/actions', false)
+				.then(({ ActionId, ActionMeta } = {}) => {
+					const completionAction = ActionMeta?.[ActionId?.COMPLETE];
+					if (typeof completionAction?.handleAction !== 'function')
+					{
+						throw new TypeError('Task completion action is unavailable');
+					}
+
+					return completionAction;
+				})
+				.catch((error) => {
+					completionActionPromise = null;
+
+					throw error;
+				})
+			;
+		}
+
+		return completionActionPromise;
+	};
 
 	class ActionMenu
 	{
@@ -46,6 +73,20 @@ jn.define('tasks/layout/task/actionMenu', (require, exports, module) => {
 			this.task = options.task;
 
 			this.eventEmitter = EventEmitter.createWithUid(this.task.id);
+		}
+
+		createCompletionTask()
+		{
+			return {
+				activeDodTypeId: this.task.activeDodTypeId ?? null,
+				creator: Number(this.task.creator?.id ?? this.task.creator),
+				dodTypes: this.task.dodTypes ?? [],
+				groupId: Number(this.task.groupId ?? this.task.group?.id ?? 0),
+				id: Number(this.task.id),
+				isDodNecessary: Boolean(this.task.isDodNecessary),
+				isOpenResultExists: Boolean(this.task.isOpenResultExists),
+				isResultRequired: Boolean(this.task.isResultRequired),
+			};
 		}
 
 		show()
@@ -221,11 +262,30 @@ jn.define('tasks/layout/task/actionMenu', (require, exports, module) => {
 						svgUri: `${imagePrefix}complete.svg`,
 					},
 					onClickCallback: () => {
-						void this.task.complete();
-						if (!this.task.isResultRequired || this.task.isOpenResultExists)
-						{
-							this.eventEmitter.emit('tasks.task.actionMenu:complete');
-						}
+						void getCompletionAction()
+							.then((completionAction) => completionAction.handleAction({
+								layout: this.layoutWidget,
+								options: {
+									callbacks: {
+										onCompletionStarted: () => {
+											this.eventEmitter.emit('tasks.task.actionMenu:complete');
+										},
+									},
+								},
+								task: this.createCompletionTask(),
+							}))
+							.catch((error) => {
+								console.error(error);
+								try
+								{
+									showErrorToast({}, this.layoutWidget);
+								}
+								catch (toastError)
+								{
+									console.error(toastError);
+								}
+							})
+						;
 					},
 				},
 				{

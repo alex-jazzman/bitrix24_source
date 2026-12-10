@@ -4,7 +4,9 @@ import { TextMd, TextSm } from 'ui.system.typography.vue';
 
 import { MessengerPopup } from 'im.v2.component.elements.popup';
 import { PromoId } from 'im.v2.const';
+import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { PromoManager } from 'im.v2.lib.promo';
+import { Capability, CapabilityResolver } from 'im.v2.lib.voice-recorder';
 
 import './css/voice-recorder-promo.css';
 
@@ -12,6 +14,22 @@ const POPUP_ID = 'im-voice-recorder-promo';
 const POPUP_WIDTH = 320;
 // the distance from the left edge of the arrow box to the tip of the arrow inside it
 const ARROW_TIP_OFFSET = 17;
+
+// who gets the promo is counted on the server; the client only asks whether this user is among them
+const isPromoUnspent = (): boolean => PromoManager.getInstance().needToShow(PromoId.voiceMessageRecording);
+
+// The verdict of this promo for whoever gives way to it, asked here instead of being repeated there.
+// The promo hangs on the recorder button, so it can still show only where that button can appear at
+// all: the recording is switched on for this portal and the browser can record. What the field holds
+// right now is left out - a draft or an open preview hides the button for a moment, not for this chat.
+export const canVoiceRecorderPromoShow = async (): Promise<boolean> => {
+	if (!isPromoUnspent() || !FeatureManager.isFeatureAvailable(Feature.isVoiceMessageRecordingAvailable))
+	{
+		return false;
+	}
+
+	return (await CapabilityResolver.resolve()) !== Capability.unavailable;
+};
 
 // @vue/component
 export const VoiceRecorderPromo = {
@@ -28,8 +46,7 @@ export const VoiceRecorderPromo = {
 	data(): Object
 	{
 		return {
-			// who gets the promo is counted on the server; the client only asks whether this user is among them
-			isVisible: PromoManager.getInstance().needToShow(PromoId.voiceMessageRecording),
+			isVisible: isPromoUnspent(),
 		};
 	},
 	computed:

@@ -1,6 +1,8 @@
 <?php
 
 use Bitrix\Main\Localization\Loc;
+use Bitrix\Main\UI\Extension;
+use Bitrix\Main\Web\Json;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
@@ -10,6 +12,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 global $APPLICATION;
 
 $APPLICATION->SetTitle(Loc::getMessage('CATALOG_STORE_LIST_TITLE'));
+
+Extension::load('catalog.store-a11y');
 
 $this->setViewTarget('above_pagetitle');
 $APPLICATION->IncludeComponent(
@@ -43,6 +47,10 @@ $APPLICATION->IncludeComponent(
 ?>
 
 <script>
+	BX.message(<?= Json::encode([
+		'CATALOG_STORE_ADMIN_LIST_DETAIL_SLIDER_ARIA' => Loc::getMessage('CATALOG_STORE_ADMIN_LIST_DETAIL_SLIDER_ARIA'),
+	]) ?>);
+
 	BX.ready(function() {
 
 		BX.Catalog.Store.Grid.init(<?= CUtil::PhpToJSObject([

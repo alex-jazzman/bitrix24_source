@@ -1,16 +1,18 @@
 import { Loc } from 'main.core';
 
 import { VotedUsersList } from '../voted-users/voted-users';
+import { VoteOwnAnswersList } from '../own-answers/own-answers';
 import type { BackendVotedUser, CurrentVoteType, QuestionsType, CurrentUserVotesType } from '../../types';
 
 import './style.css';
 
 const ANONYMOUS_VOTE = 2;
+const OWN_ANSWER_FIELD_TYPE = 4;
 
 // @vue/component
 export const VoteResultDisplay = {
 	name: 'VoteResultDisplay',
-	components: { VotedUsersList },
+	components: { VotedUsersList, VoteOwnAnswersList },
 	props:
 	{
 		loadedData: {
@@ -50,6 +52,7 @@ export const VoteResultDisplay = {
 		{
 			const questionsData = this.loadedData.attach?.QUESTIONS;
 			const calculatedPercentages = this.calculatePercentages(questionsData);
+			const allowOwnAnswer = this.loadedData.attach?.allowOwnAnswer === true;
 
 			const questions = {};
 			Object.keys(questionsData).forEach((questionId) => {
@@ -64,6 +67,7 @@ export const VoteResultDisplay = {
 						percent: isMultiple ? Math.round(answer.PERCENT) : calculatedPercentages[questionId][index],
 						text: answer.MESSAGE,
 						counter: Number(answer.COUNTER),
+						isOwn: allowOwnAnswer && Number(answer.FIELD_TYPE) === OWN_ANSWER_FIELD_TYPE,
 					};
 				});
 
@@ -202,6 +206,10 @@ export const VoteResultDisplay = {
 							:answerId="answer.id"
 							:pageSize="votedPageSize"
 							:showUsers="!isAnonymousVote"
+						/>
+						<VoteOwnAnswersList
+							v-if="answer.isOwn && hasVotes(answer.counter)"
+							:signedAttachId="currentVote.signedAttachId"
 						/>
 					</div>
 				</div>

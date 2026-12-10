@@ -22,6 +22,12 @@ div.vote-item-footer{
 div.vote-item-image{
 	float:left;
 	padding-right:0.55em;}
+div.vote-item-footer div.vote-item-image{
+	max-width:100%;
+	box-sizing:border-box;}
+div.vote-item-footer div.vote-item-image img{
+	max-width:100%;
+	height:auto;}
 div.vote-item-lamp{
 	display:none;}
 .vote-item-lamp-green span {

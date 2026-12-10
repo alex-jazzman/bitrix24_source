@@ -13,7 +13,6 @@
 	z-index: 90;
 	text-align: center;
 	height: 0;
-	outline:none;
 }
 
 .tasks-scrum__action-panel {
@@ -23,12 +22,18 @@
 	border-radius: var(--ui-border-radius-xs, 2px);
 	z-index: 100;
 	display: inline-flex;
-	flex-wrap: nowrap;
+	flex-wrap: wrap;
 	flex-direction: row;
+	row-gap: var(--ui-space-stack-2xs, 4px);
+	max-width: calc(100vw - 40px);
 	min-height: 34px;
 	box-sizing: border-box;
 	right: auto;
 	user-select: none;
+}
+
+.tasks-scrum__action-panel:focus {
+	outline: none;
 }
 
 .tasks-scrum__action-panel--btn {
@@ -39,11 +44,28 @@
 	white-space: nowrap;
 	display: flex;
 	align-items: center;
+	appearance: none;
+	background-color: transparent;
+	border: none;
+	margin: 0;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
 }
 
 .tasks-scrum__action-panel--btn.--disabled{
 	opacity: 0.5;
 	pointer-events: none;
+}
+
+.tasks-scrum__action-panel--btn-hint {
+	display: flex;
+}
+
+.tasks-scrum__action-panel--btn:focus-visible,
+.tasks-scrum__action-panel--unselect-btn:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__action-panel--text {
@@ -71,7 +93,9 @@
 	background-position: center 5px;
 	background-repeat: no-repeat;
 	opacity: 0.7;
-	transition: .2s;
+	/* the unselect button is an icon and a control at once: a blanket transition would animate its
+	   focus ring in instead of showing it at once */
+	transition: opacity .2s;
 }
 
 .tasks-scrum__action-panel--btn:hover .tasks-scrum__action-panel--icon {
@@ -112,6 +136,15 @@
 
 .tasks-scrum__action-panel--btn-selected .tasks-scrum__action-panel--icon:hover {
 	opacity: 1;
+}
+
+.tasks-scrum__action-panel--unselect-btn {
+	appearance: none;
+	background-color: transparent;
+	border: none;
+	padding: 0;
+	font: inherit;
+	color: inherit;
 }
 
 .tasks-scrum__action-panel--separator {

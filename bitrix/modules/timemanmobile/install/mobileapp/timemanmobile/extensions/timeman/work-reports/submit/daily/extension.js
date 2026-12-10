@@ -101,7 +101,15 @@ jn.define('timeman/work-reports/submit/daily', (require, exports, module) => {
 		 * @param {DailyReportBoxOpenReportOptions} [options]
 		 * @returns {Promise<LayoutWidget>} resolved once the sheet is up
 		 */
-		async openReport({ userId, dateFilter, recordId, data: prefetchedData, reportFlags, viewOptions } = {})
+		async openReport({
+			userId,
+			dateFilter,
+			recordId,
+			dayTimestamp,
+			data: prefetchedData,
+			reportFlags,
+			viewOptions,
+		} = {})
 		{
 			const initialHeight = DailyReportView.getInitialHeight({ data: prefetchedData, reportFlags });
 
@@ -110,6 +118,7 @@ jn.define('timeman/work-reports/submit/daily', (require, exports, module) => {
 					userId,
 					dateFilter,
 					recordId,
+					dayTimestamp,
 					data: prefetchedData,
 					reportFlags,
 					initialHeight,
@@ -217,14 +226,23 @@ jn.define('timeman/work-reports/submit/daily', (require, exports, module) => {
 		 * @param {CreateReportComponentParams} params
 		 * @returns {function(LayoutWidget): DailyReportView}
 		 */
-		#createReportComponent({ userId, dateFilter, recordId, data, reportFlags, initialHeight, viewOptions })
+		#createReportComponent({
+			userId,
+			dateFilter,
+			recordId,
+			dayTimestamp,
+			data,
+			reportFlags,
+			initialHeight,
+			viewOptions,
+		})
 		{
 			return (layoutWidget) => new DailyReportView({
 				layoutWidget,
 				data,
 				reportFlags,
 				initialHeight,
-				loadData: () => this.#fetch({ userId, dateFilter, recordId }),
+				loadData: () => this.#fetch({ userId, dateFilter, recordId, dayTimestamp }),
 				renderReport: (report) => this.#createReportForm({ data: report, layoutWidget, viewOptions }),
 				onLoadError: () => this.#onReportLoadFailure({ layoutWidget }),
 			});
@@ -337,7 +355,13 @@ jn.define('timeman/work-reports/submit/daily', (require, exports, module) => {
 		 * @param {DailyReportBoxFetchOptions} [options]
 		 * @returns {Promise<DailyReport|null>}
 		 */
-		async #fetch({ prepareRequest = null, userId = env.userId, dateFilter = null, recordId = null } = {})
+		async #fetch({
+			prepareRequest = null,
+			userId = env.userId,
+			dateFilter = null,
+			recordId = null,
+			dayTimestamp = null,
+		} = {})
 		{
 			const isSuccess = (res) => res.status === 'fulfilled';
 
@@ -350,9 +374,10 @@ jn.define('timeman/work-reports/submit/daily', (require, exports, module) => {
 				resolvedRecordId = result?.recordId ?? resolvedRecordId;
 			}
 
+			// the count stands next to the report, so it is asked for the same employee and the same day
 			const [reportRes, checkInRes] = await Promise.allSettled([
 				this.#api.getDailyReport({ userId, dateFilter: resolvedDateFilter, recordId: resolvedRecordId }),
-				this.#api.getManualCheckInCount(),
+				this.#api.getManualCheckInCount({ userId, timestamp: dayTimestamp }),
 			]);
 
 			if (!isSuccess(reportRes) || !reportRes.value)
@@ -360,6 +385,14 @@ jn.define('timeman/work-reports/submit/daily', (require, exports, module) => {
 				console.error('DailyReportBox: getDailyReport failed', reportRes.reason ?? 'no data');
 
 				return null;
+			}
+
+			// A count that was refused is not a day without check-ins, but the report is readable without
+			// it and the map is the only thing the zero takes off the sheet, so the refusal is logged
+			// rather than shown - showing the count of anybody but this employee is what it guards against.
+			if (!isSuccess(checkInRes))
+			{
+				console.error('DailyReportBox: getManualCheckInCount failed', checkInRes.reason ?? 'no data');
 			}
 
 			return {

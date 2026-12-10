@@ -31,14 +31,21 @@ this.BX.Disk = this.BX.Disk || {};
 		messageBox.show();
 		return messageBox;
 	}
-	function formatFileName(message, name) {
-		const safeName = main_core.Text.encode(name);
+	function splitFileName(name) {
 		const chars = [...name];
 		const dotIndex = chars.lastIndexOf('.');
 		const extLength = dotIndex > 0 ? chars.length - dotIndex : 0;
 		const tailLength = Math.min(chars.length, Math.max(MIN_TAIL_LENGTH, Math.min(extLength + 2, MAX_TAIL_LENGTH)));
-		const head = main_core.Text.encode(chars.slice(0, chars.length - tailLength).join(''));
-		const tail = main_core.Text.encode(chars.slice(chars.length - tailLength).join(''));
+		return {
+			head: chars.slice(0, chars.length - tailLength).join(''),
+			tail: chars.slice(chars.length - tailLength).join('')
+		};
+	}
+	function formatFileName(message, name) {
+		const safeName = main_core.Text.encode(name);
+		const parts = splitFileName(name);
+		const head = main_core.Text.encode(parts.head);
+		const tail = main_core.Text.encode(parts.tail);
 		const fileName = `<span class="disk-air-message-box-file-name-sr-only">${safeName}</span>` + `<span class="disk-air-message-box-file-name" aria-hidden="true">${head}</span>` + `<span class="disk-air-message-box-file-name-tail" aria-hidden="true">${tail}</span>`;
 		const wrapFileName = (leftPart, rightPart) => {
 			return '<span class="disk-air-message-box-file-name-wrapper"' + ' data-testid="disk-air-message-box-file-name"' + ` title="${safeName}">${leftPart}${fileName}${rightPart}</span>`;
@@ -48,6 +55,7 @@ this.BX.Disk = this.BX.Disk || {};
 
 	exports.formatFileName = formatFileName;
 	exports.showAirMessageBox = showAirMessageBox;
+	exports.splitFileName = splitFileName;
 
 })(this.BX.Disk.AirMessageBox = this.BX.Disk.AirMessageBox || {}, BX, BX.UI.Dialogs);
 //# sourceMappingURL=air-message-box.bundle.js.map

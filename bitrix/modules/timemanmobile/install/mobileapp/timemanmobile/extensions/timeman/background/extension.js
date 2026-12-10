@@ -3,7 +3,11 @@
  */
 jn.define('timeman/background', (require, exports, module) => {
 	const { WorkdayIntent } = require('timeman/workday-intent');
-	const { subscribeDayCloseListener } = require('timeman/work-reports/listeners');
+	const {
+		subscribeDayCloseListener,
+		subscribeReportOpenListener,
+		subscribeReportPushListener,
+	} = require('timeman/work-reports/listeners');
 
 	class Background
 	{
@@ -11,6 +15,8 @@ jn.define('timeman/background', (require, exports, module) => {
 		{
 			new WorkdayIntent();
 			subscribeDayCloseListener();
+			subscribeReportOpenListener();
+			subscribeReportPushListener();
 		}
 	}
 

@@ -20,7 +20,7 @@ use Bitrix\Ui\Public\Enum\IconSet\Outline;
 
 $arActivityDescription = (new ActivityDescription(
 	name: Loc::GetMessage('BPSA_DESCR_NAME'),
-	description: Loc::GetMessage('BPSA_DESCR_DESCR'),
+	description: Loc::GetMessage('BPSA_DESCR_DESCR_1'),
 	type: [ActivityType::NODE->value],
 ))
 	->setClass('StateNode')

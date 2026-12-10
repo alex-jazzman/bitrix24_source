@@ -1,7 +1,6 @@
 import { Messenger } from 'im.public';
 import { RestClient } from 'rest.client';
 import { Type, Loc } from 'main.core';
-import { EventEmitter } from 'main.core.events';
 import { CallManager } from 'call.lib.call-manager';
 import { Util } from 'call.core';
 import { CompactFormLauncher } from 'calendar.compacteventform-launcher';
@@ -10,9 +9,6 @@ import { Analytics } from 'call.lib.analytics';
 import { Logger } from 'call.adapter.logger';
 import { Clipboard } from 'call.adapter.clipboard';
 
-// CompactEventForm sets this namespace and emits 'onClose' when it is really closed
-const COMPACT_FORM_CLOSE_EVENT = 'BX.Calendar.CompactEventForm:onClose';
-
 export class SyncPageService
 {
 	#actionMap;
@@ -20,7 +16,6 @@ export class SyncPageService
 	#isOpeningMeetingForm = false;
 	#isOpeningFreeSlots = false;
 	#meetingFormLauncher = null;
-	#meetingFormCloseSubscribed = false;
 
 	constructor()
 	{
@@ -209,15 +204,24 @@ export class SyncPageService
 		}
 
 		this.#isOpeningMeetingForm = true;
-		this.#subscribeMeetingFormClose();
 
 		try
 		{
 			// a single launcher reuses its own form, so a repeated show replaces the popup
 			// instead of stacking an independent one
-			this.#meetingFormLauncher ??= new CompactFormLauncher();
+			this.#meetingFormLauncher ??= new CompactFormLauncher({
+				onClose: ({ launcher }) => {
+					if (launcher !== this.#meetingFormLauncher)
+					{
+						return;
+					}
 
-			await this.#meetingFormLauncher.showNewEventForm({
+					this.#isOpeningMeetingForm = false;
+				},
+			});
+			const launcher = this.#meetingFormLauncher;
+
+			await launcher.showNewEventForm({
 				eventType: '#call_sync#',
 			});
 
@@ -230,21 +234,6 @@ export class SyncPageService
 			// the form never opened, so no close event will arrive to release the guard
 			this.#isOpeningMeetingForm = false;
 		}
-	}
-
-	#subscribeMeetingFormClose()
-	{
-		if (this.#meetingFormCloseSubscribed)
-		{
-			return;
-		}
-
-		this.#meetingFormCloseSubscribed = true;
-
-		EventEmitter.subscribe(COMPACT_FORM_CLOSE_EVENT, () =>
-		{
-			this.#isOpeningMeetingForm = false;
-		});
 	}
 
 	async #handleFreeSlots()

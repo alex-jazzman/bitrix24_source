@@ -1,0 +1,560 @@
+/*
+ * The destination column lives inside the frame's nav region, which already carries the
+ * column padding and the gap between the search field and the list (picker-layout.css).
+ */
+.disk-destination-picker-storage-sidebar {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	width: 100%;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.disk-destination-picker-storage-sidebar__search {
+	flex-shrink: 0;
+}
+
+/* The field keeps the fill and the insets of its design and gives up only the border it
+   rests behind: on the glass that border read as a frame drawn around the field. The
+   focus border stays - it is what tells the keyboard where it is.
+ *
+ * The design class sets this variable on the same element, so the override carries both
+ * class names: on our class alone it lost to `.ui-system-input.--light-grey` and the
+ * border stayed where it was.
+ */
+.ui-system-input.--light-grey.disk-destination-picker-storage-sidebar__search {
+	--border-color: transparent;
+}
+
+/* Fully rounded, the way the messenger draws its own search: the field stands on glass
+   with no surface of its own, and a rounded one reads as a field rather than as a box cut
+   into the column.
+ *
+ * Reached through a class of the design system, as the border above already is: the radius
+ * belongs to the container inside the field, and the component exposes neither a property
+ * nor a variable for it. Ask the design system for one and this goes. */
+.disk-destination-picker-storage-sidebar__search .ui-system-input-container {
+	border-radius: var(--ui-border-radius-pill);
+}
+
+/* The field of the design system draws no visible focus of its own yet, so the column draws
+   the ring itself: a local measure that goes once the field gets one. The ring sits inside the
+   container - the column clips what overflows it, and a ring drawn outside would be cut off. */
+.disk-destination-picker-storage-sidebar__search:focus-within .ui-system-input-container {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+.disk-destination-picker-storage-sidebar__group-title-short {
+	display: none;
+}
+
+/* The search button stands in for the field where the field has no width. On a wide
+   column the field itself is there, so the button has nothing to do. */
+.disk-destination-picker-storage-sidebar__search-btn {
+	display: none;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	height: var(--ui-size-2xl);
+	border: none;
+	/* The button stands in for the field, so it carries the field's own roundness. */
+	border-radius: var(--ui-border-radius-circle);
+	background: none;
+	cursor: pointer;
+}
+
+.disk-destination-picker-storage-sidebar__search-btn:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.disk-destination-picker-storage-sidebar__search-btn:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+.disk-destination-picker-storage-sidebar__search-btn:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.disk-destination-picker-storage-sidebar__scroll-area {
+	position: relative;
+	flex-grow: 1;
+	min-height: 0;
+}
+
+/* The bar of the scroll runs along the right edge of this surface, and the rows end where
+   it begins: without this gap the names of the disks touched the thumb. The gap is the
+   width of the bar itself, so the thumb floats beside the list rather than on it. */
+.disk-destination-picker-storage-sidebar__scroll {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	padding-right: var(--ui-space-inline-xs);
+	overflow: hidden auto;
+}
+
+.disk-destination-picker-storage-sidebar__group {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+}
+
+/* The air above the heading is what separates one section from the disks over it, so the
+   sections need no rule of their own. Same height and shade as the file picker gives it. */
+.disk-destination-picker-storage-sidebar__group-title {
+	display: flex;
+	align-items: center;
+	/* One advance for the whole heading, air included, as the file picker declares it: the air
+	   is padding rather than margin, so the heading occupies exactly that advance and nothing
+	   of it can collapse into the row below. */
+	box-sizing: border-box;
+	height: var(--disk-destination-picker-source-group-advance);
+	padding:
+		var(--ui-space-stack-sm)
+		var(--ui-space-inset-xs)
+		var(--ui-space-stack-2xs2);
+}
+
+/* The shade sits on the text itself, not on the row that holds it: the typography of the
+   design system carries a colour of its own, and an inherited one never outweighs it - the
+   headings came out in the white of a title instead of the grey the file picker gives them. */
+.disk-destination-picker-storage-sidebar__group-title-full,
+.disk-destination-picker-storage-sidebar__group-title-short {
+	color: var(--ui-color-base-5);
+}
+
+.disk-destination-picker-storage-sidebar__item {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	width: 100%;
+	/* 8 + 28 avatar + 8, as the file picker has it. */
+	/* Height and air come from the advance declared once in picker-layout.css, the way the file
+	   picker derives them. */
+	box-sizing: border-box;
+	height: calc(var(--disk-destination-picker-source-row-advance) - var(--disk-destination-picker-source-row-gap));
+	margin-bottom: var(--disk-destination-picker-source-row-gap);
+	padding: var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-xl);
+	background: none;
+	cursor: pointer;
+	text-align: left;
+	transition:
+		background-color var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease),
+		transform var(--disk-destination-picker-duration-press) var(--disk-destination-picker-ease);
+}
+
+.disk-destination-picker-storage-sidebar__item:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+/* The picked disk is a film over the glass rather than a plate on it: the column is
+   translucent, so a solid fill would cut a hole in the dialog. The name keeps the shade of
+   its neighbours - the fill and the ring below are what mark the row. */
+.disk-destination-picker-storage-sidebar__item.--selected {
+	position: relative;
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 14%, transparent);
+}
+
+/* The ring runs the corners as one gradient rather than as four edge colours: at full
+   strength along the top, gone by the far corner and back to a trace along the left, so the
+   row reads as lit from above the way the avatars' rings do. Drawn over the fill and cut out
+   by a mask, not set in the element's edge, where a border would add 2px to the row. */
+.disk-destination-picker-storage-sidebar__item.--selected::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	padding: var(--ui-border-width-thin);
+	border-radius: inherit;
+	background: linear-gradient(
+		160deg,
+		var(--ui-color-base-white-fixed) 0%,
+		transparent 55%,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 40%, transparent) 100%
+	);
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	mask-composite: exclude;
+	opacity: 0.5;
+	pointer-events: none;
+	animation: disk-destination-picker-disk-pick var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease);
+}
+
+.disk-destination-picker-storage-sidebar__item:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+/* The column goes down while the operation is on its way and while the dialog of a
+   taken name is asking about it: the pick it was sent with cannot move under it. */
+.disk-destination-picker-storage-sidebar__item:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.disk-destination-picker-storage-sidebar__item:disabled:hover {
+	background: transparent;
+}
+
+.disk-destination-picker-storage-sidebar__item.--selected:disabled:hover {
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 14%, transparent);
+}
+
+.disk-destination-picker-storage-sidebar__avatar {
+	display: flex;
+	flex: 0 0 var(--ui-size-2xl);
+	width: var(--ui-size-2xl);
+	height: var(--ui-size-2xl);
+}
+
+/* The personal disk and a disk with no picture of its own have no avatar to draw: the glyph
+   or the initials sit in an avatar-sized circle, so the column keeps one row of round marks
+   instead of falling back to the flat grey of the design-system avatar. */
+.disk-destination-picker-storage-sidebar__icon-avatar {
+	/* The glyph is a mask over `background`, so its colour variable takes a gradient. The
+	   circle under it carries its own blue gradient in every theme, so the glyph stays fixed
+	   white rather than following the context - the contextual whites are translucent and
+	   would let that gradient wash the glyph out. */
+	--ui-icon-set__icon-color: linear-gradient(
+		180deg,
+		var(--ui-color-base-white-fixed) 0%,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 80%, transparent) 100%
+	);
+
+	box-sizing: border-box;
+	position: relative;
+	display: flex;
+	flex: 0 0 var(--ui-size-2xl);
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-2xl);
+	height: var(--ui-size-2xl);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--disk-destination-picker-icon-avatar-fill);
+}
+
+/* Same construction as the row's ring: drawn over the fill and cut hollow by a mask,
+   because in the element's edge it sank into the gradient underneath. */
+.disk-destination-picker-storage-sidebar__icon-avatar::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	padding: var(--ui-border-width-thin);
+	border-radius: inherit;
+	background: linear-gradient(
+		140deg,
+		color-mix(in srgb, var(--ui-color-base-8) 30%, transparent) 0%,
+		color-mix(in srgb, var(--ui-color-divider-vibrant-accent-more-alt) 30%, transparent) 50%,
+		color-mix(in srgb, var(--ui-color-base-8) 30%, transparent) 100%
+	);
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	mask-composite: exclude;
+	pointer-events: none;
+}
+
+.disk-destination-picker-storage-sidebar__icon-avatar.--personal {
+	--disk-destination-picker-icon-avatar-fill: linear-gradient(
+		180deg,
+		var(--ui-color-accent-main-primary-alt-2) 0%,
+		var(--ui-color-blue-80) 100%
+	);
+}
+
+/* Tints for lettered avatars, built on the same light-to-dark pair as the personal disk.
+   The design system carries four hue scales, so there are four tints; resolveAvatarTint in
+   lib/storage-avatar picks one by storage id, so keep TINT_COUNT in step. Blue comes last
+   and on a lighter upper stop, to stay distinct from the personal disk above. */
+.disk-destination-picker-storage-sidebar__icon-avatar.--tint-1 {
+	--disk-destination-picker-icon-avatar-fill: linear-gradient(
+		180deg,
+		var(--ui-color-green-50) 0%,
+		var(--ui-color-green-80) 100%
+	);
+}
+
+.disk-destination-picker-storage-sidebar__icon-avatar.--tint-2 {
+	--disk-destination-picker-icon-avatar-fill: linear-gradient(
+		180deg,
+		var(--ui-color-orange-50) 0%,
+		var(--ui-color-orange-80) 100%
+	);
+}
+
+.disk-destination-picker-storage-sidebar__icon-avatar.--tint-3 {
+	--disk-destination-picker-icon-avatar-fill: linear-gradient(
+		180deg,
+		var(--ui-color-red-50) 0%,
+		var(--ui-color-red-80) 100%
+	);
+}
+
+.disk-destination-picker-storage-sidebar__icon-avatar.--tint-4 {
+	--disk-destination-picker-icon-avatar-fill: linear-gradient(
+		180deg,
+		var(--ui-color-blue-50) 0%,
+		var(--ui-color-blue-70) 100%
+	);
+}
+
+/* Fixed white for the same reason as the glyph above: the contextual whites are
+   translucent and the gradient would wash the letters out. */
+.disk-destination-picker-storage-sidebar__initials {
+	color: var(--ui-color-base-white-fixed);
+	user-select: none;
+}
+
+.disk-destination-picker-storage-sidebar__name {
+	flex-grow: 1;
+	min-width: 0;
+	/* The solid step of the context rather than the quiet one: on the glass the quieter step
+	   read as a disabled row, and the file picker names its disks in the same white. */
+	color: var(--ui-color-base-1);
+}
+
+/* A storage closed by the tariff keeps its place in the section and reads as locked:
+   it opens the tariff slider instead of a folder tree. */
+.disk-destination-picker-storage-sidebar__item.--restricted .disk-destination-picker-storage-sidebar__name {
+	color: var(--ui-color-base-4);
+}
+
+.disk-destination-picker-storage-sidebar__lock {
+	flex-shrink: 0;
+}
+
+.disk-destination-picker-storage-sidebar__empty {
+	padding: var(--ui-space-inset-xs);
+	color: var(--ui-color-base-4);
+}
+
+.disk-destination-picker-storage-sidebar__error {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-xs);
+	color: var(--ui-color-base-3);
+}
+
+/* A refusal the retry cannot pass names itself in the same block, with the reason
+   under the title instead of a control. */
+.disk-destination-picker-storage-sidebar__failure-title {
+	color: var(--ui-color-base-1);
+}
+
+.disk-destination-picker-storage-sidebar__retry {
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+}
+
+.disk-destination-picker-storage-sidebar__retry:hover {
+	text-decoration: underline;
+}
+
+.disk-destination-picker-storage-sidebar__retry:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.disk-destination-picker-storage-sidebar__retry:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+/* Collapsed rail on a narrow window: the column keeps its disks and drops their names.
+   Row heights stay as they are, so nothing but the horizontal content changes. */
+@media (max-width: 999px) {
+	.disk-destination-picker-storage-sidebar__item {
+		position: relative;
+		justify-content: center;
+	}
+
+	/* The rail has no names to keep clear of the bar, and the gap that holds them off it
+	   would shift the whole column of avatars left of the search button above them: that
+	   button stands outside the scrolling area and keeps the centre of the rail. */
+	.disk-destination-picker-storage-sidebar__scroll {
+		padding-right: 0;
+	}
+
+	/* The name leaves the layout but stays in the accessibility tree: the row still
+	   answers by the name of its disk. */
+	.disk-destination-picker-storage-sidebar__name {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	/* The lock rides the avatar instead of standing after the name that is gone. */
+	.disk-destination-picker-storage-sidebar__lock {
+		position: absolute;
+		right: var(--ui-space-inset-2xs);
+		bottom: var(--ui-space-inset-2xs);
+	}
+
+	/* The rail swaps the heading for its short form and drops the inset, so the whole
+	   width goes to the text. */
+	.disk-destination-picker-storage-sidebar__group-title {
+		justify-content: center;
+		padding: 0;
+	}
+
+	.disk-destination-picker-storage-sidebar__group-title-full {
+		display: none;
+	}
+
+	.disk-destination-picker-storage-sidebar__group-title-short {
+		display: inline;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	/* A section whose short name has not arrived keeps its place in the rail as a rule:
+	   the sections still have to be told apart, and a line says that without a word. */
+	.disk-destination-picker-storage-sidebar__group-title-short:empty {
+		width: var(--ui-size-lg);
+		height: var(--ui-border-width-thin);
+		background: color-mix(in srgb, var(--ui-color-base-white-fixed) 24%, transparent);
+	}
+
+	/* The search over a rail of icons has no width left to type in: the button takes its
+	   place and asks the column back to its full width. */
+	.disk-destination-picker-storage-sidebar__search {
+		display: none;
+	}
+
+	.disk-destination-picker-storage-sidebar__search-btn {
+		display: flex;
+	}
+
+	/* The column asked back for its width: everything the rail put away comes back, and
+	   the button steps aside for the field it opened. */
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__search {
+		display: block;
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__search-btn {
+		display: none;
+	}
+
+	/* Opened back to its full width, the column shows names again - and gives them back the
+	   gap before the bar. */
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__scroll {
+		padding-right: var(--ui-space-inline-xs);
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__item {
+		justify-content: flex-start;
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__name {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip-path: none;
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__lock {
+		position: static;
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__group-title {
+		justify-content: flex-start;
+		padding: 0 var(--ui-space-inset-xs);
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__group-title-full {
+		display: inline;
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__group-title-short {
+		display: none;
+	}
+}
+
+/* A disk answers the press like a folder row does, and its film fades in over the same beat,
+   so moving between disks reads as one motion with the tree that follows it. */
+.disk-destination-picker-storage-sidebar__item:active:not(:disabled) {
+	transform: scale(0.99);
+}
+
+@keyframes disk-destination-picker-disk-pick {
+	from {
+		opacity: 0;
+	}
+
+	to {
+		opacity: 0.5;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.disk-destination-picker-storage-sidebar__item,
+	.disk-destination-picker-storage-sidebar__item:active:not(:disabled) {
+		transform: none;
+		transition: background-color var(--disk-destination-picker-duration-state) ease;
+	}
+
+	.disk-destination-picker-storage-sidebar__item.--selected::after {
+		animation: none;
+	}
+}
+
+/* On a phone the column is a screen of its own rather than a rail beside the tree: the
+   rules of the rail above are undone, so the disks stand with their names, their full
+   section headings and the field that searches them. */
+@media (max-width: 560px) {
+	.disk-destination-picker-storage-sidebar__item {
+		justify-content: flex-start;
+		/* The finger needs more than the 44 the pointer was given. */
+		height: 52px;
+	}
+
+	.disk-destination-picker-storage-sidebar__name {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip-path: none;
+	}
+
+	.disk-destination-picker-storage-sidebar__lock {
+		position: static;
+	}
+
+	.disk-destination-picker-storage-sidebar__group-title {
+		justify-content: flex-start;
+		padding: 0 var(--ui-space-inset-xs);
+	}
+
+	.disk-destination-picker-storage-sidebar__group-title-full {
+		display: inline;
+	}
+
+	.disk-destination-picker-storage-sidebar__group-title-short {
+		display: none;
+	}
+
+	.disk-destination-picker-storage-sidebar__search {
+		display: block;
+	}
+
+	.disk-destination-picker-storage-sidebar__search-btn {
+		display: none;
+	}
+}
+

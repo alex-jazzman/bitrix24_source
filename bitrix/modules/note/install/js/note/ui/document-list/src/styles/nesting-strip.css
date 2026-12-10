@@ -1,0 +1,112 @@
+/* The plaque that opens nesting. One element of the mock-up drawn in two places — the header of a
+   section of a list (`note-section__strip`) and the block of documents nested in a document
+   (`note-document-section__header`) — so the look lives here and the two cannot drift apart.
+
+   Colours are the tinted family of the design system: the fill of the selected row of the sidebar,
+   the regular stroke of that same family and its main blue for the content. The blue is the main
+   one and not `-alt`: the lighter shade gives 3.04 of contrast on this fill, below the 4.5 the
+   norm asks for. The nesting toggle of a card takes a lighter shade of the same family (see
+   document-list.css) — one action on two levels, the outer one heavier than the inner.
+
+   Hover is a step of the same family and not a change of the colour of the text: the plaque opens
+   a list in place, it leads nowhere, and a link-like hover belongs to rows that do lead somewhere. */
+.note-nesting-strip {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	min-width: 0;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-xs2);
+	border: var(--ui-border-width-thin) solid var(--ui-color-design-tinted-stroke-alt);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-design-tinted-bg);
+	color: var(--ui-color-design-tinted-content);
+	cursor: pointer;
+	transition: background-color 0.12s ease;
+}
+
+.note-nesting-strip:hover {
+	background: var(--ui-color-design-tinted-stroke-alt);
+}
+
+/* The whole plaque is one click zone. The button is not wrapped around it — the counter inside
+   renders a div, which a button may not hold — so the button is stretched over the plaque instead
+   and the parts it covers stay plain markup. */
+.note-nesting-strip__toggle {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+/* The clickable layer of the toggle, stretched over the plaque that holds it. The focus ring is
+   drawn on it too: what answers the click is the whole plaque, so that is what has to be outlined. */
+.note-nesting-strip__toggle::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: var(--ui-border-radius-sm);
+}
+
+.note-nesting-strip__toggle:focus-visible {
+	outline: none;
+}
+
+.note-nesting-strip__toggle:focus-visible::after {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+/* The chevron lies on the left of the caption and turns instead of being swapped for another
+   glyph: one shape that says both states. */
+.note-nesting-strip__chevron {
+	display: inline-flex;
+	flex: 0 0 auto;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.note-nesting-strip__chevron.--open {
+	transform: rotate(90deg);
+}
+
+/* The caption carries no colour of its own: it inherits the blue of the plaque so it reads as one
+   whole with the chevron and the digit of the counter. */
+.note-nesting-strip__title {
+	margin: 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: inherit;
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-md);
+}
+
+/* The badge is wrapped rather than styled directly: the counter of the design system overwrites the
+   className of the node it is given, so a class handed to the component itself is lost on mount. */
+.note-nesting-strip__counter {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+}
+
+/* ui.cnt has no tinted accent variant. Keep the counter in the same tinted palette as the
+   switcher instead of falling back to the neutral no-accent colors. */
+.note-nesting-strip__counter .ui-counter.--air {
+	--ui-counter-bg-color: var(--ui-color-design-tinted-bg);
+	--ui-counter-color: var(--ui-color-design-tinted-content);
+}
+
+/* Empty body up to the right edge, so the plaque keeps its full width when the caption is short. */
+.note-nesting-strip__filler {
+	flex: 1 1 auto;
+}

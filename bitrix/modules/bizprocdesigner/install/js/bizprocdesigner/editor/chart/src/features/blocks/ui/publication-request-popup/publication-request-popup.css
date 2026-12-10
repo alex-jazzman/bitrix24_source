@@ -1,0 +1,28 @@
+.bizprocdesigner-publication-request {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.bizprocdesigner-publication-request__description {
+	margin: 0;
+}
+
+.bizprocdesigner-publication-request__label {
+	display: block;
+}
+
+.bizprocdesigner-publication-request__comment {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 96px;
+	padding: var(--ui-space-stack-sm);
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-sm);
+	font: inherit;
+	resize: vertical;
+}
+
+.bizprocdesigner-publication-request__error {
+	color: var(--ui-color-accent-main-alert);
+}

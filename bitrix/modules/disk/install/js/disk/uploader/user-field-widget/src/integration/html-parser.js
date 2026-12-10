@@ -76,16 +76,11 @@ export default class HtmlParser
 		}
 		else
 		{
+			// The item has already left the list of the control, so only the tags of the item itself are cut.
 			const content = this.getHtmlEditor().GetContent().replace(
 				this.#regexp,
 				(str, foundId): string => {
-					const { objectId, attachedId } = this.#getIds(foundId);
-					const items: TileWidgetItem[] = this.#form.getUserFieldControl().getItems();
-					const item: TileWidgetItem = items.find((item: TileWidgetItem) => {
-						return item.serverFileId === attachedId || item.customData.objectId === objectId;
-					});
-
-					return item ? '' : str;
+					return this.#isTagOfItem(foundId, item) ? '' : str;
 				},
 			);
 
@@ -230,6 +225,21 @@ export default class HtmlParser
 		}
 
 		return '';
+	}
+
+	#isTagOfItem(id: string, item: TileWidgetItem): boolean
+	{
+		if (id === String(item.serverFileId))
+		{
+			return true;
+		}
+
+		const { objectId, attachedId } = this.#getIds(id);
+
+		return (
+			(attachedId !== null && attachedId === item.serverFileId)
+			|| (objectId !== null && objectId === item.customData?.objectId)
+		);
 	}
 
 	#getIds(id: string): { objectId: ?number, attachedId: ?number}

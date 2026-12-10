@@ -16,13 +16,44 @@
 	--im-message-status__background-color_date-overlay: rgba(var(--im-color-palette-black-solid-rgb), 0.3);
 
 	display: flex;
-	align-items: flex-end;
+	/* The entry into a thread is 24px tall against the 11px of the time, the edit mark and the status
+	   check, and bottoms lined up leave its centre 6.5px above the centre of the time. Where the row
+	   draws no entry every child of it is exactly 11px, so the line has nothing to centre and the row
+	   stands where flex-end left it. */
+	align-items: center;
 }
 
 .bx-im-message-status__container.--overlay {
 	border-radius: 12px;
 	padding: 4px 6px;
 	background-color: var(--im-message-status__background-color_date-overlay);
+}
+
+/* The space above the row was measured under 11px of faint text: the content of the message ends
+   where the row begins, and the half-leading of the last line was the whole of the gap. The capsule
+   fills that space with a drawn outline and ends up against the descenders, so the row that carries
+   it asks for the gap of its own. A row without the entry is left untouched - a message with no
+   thread must keep the height it always had. Over the media the row is a pill positioned by its own
+   container, and a margin there would only move the pill away from the corner of the picture. */
+.bx-im-message-status__container.--with-thread-entry:not(.--overlay) {
+	margin-top: var(--ui-space-stack-2xs);
+}
+
+/* Over an overlay the whole time row is already a dark pill lying on top of the content, and a
+   capsule inside a capsule reads as a nested frame - so there the entry keeps the bare glyph it
+   always was and only follows the white of the row. The mockup draws no such state: it puts the
+   entry of a picture without a caption under the bubble, not over the picture. */
+.bx-im-message-status__container.--overlay .bx-im-message-thread-entry {
+	--ui-icon-set__icon-color: var(--im-message-status__font-color_overlay-status);
+
+	min-width: auto;
+	height: auto;
+	border: none;
+}
+
+/* The capsule stands next to the clock, not against it: 6px by the mockup */
+.bx-im-message-status__container .bx-im-message-thread-entry {
+	margin-right: var(--ui-space-inline-2xs2);
 }
 
 .bx-im-message-status__edit-mark {
@@ -102,6 +133,322 @@
 	color: var(--ui-color-chat-other-base-1_1);
 }
 
+/* AC-007: the entry into a thread that has not started, as it stands in the time row of a message
+   with a bubble. Measured off the mockup: 30x24 (the width a minimum, not a fixed box), no fill, a
+   thin soft blue outline, pill corners and the accent glyph. It has to read as an invitation, not as
+   one more muted mark of the time row. A bubbleless message draws no capsule at all - the mockup
+   gives it the dark pill of CompactCommentsPanel beside the content instead. */
+.bx-im-message-thread-entry {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	flex-shrink: 0;
+	min-width: 30px;
+	height: 24px;
+	margin: 0;
+	padding: 0;
+	border: var(--ui-border-width-thin) solid var(--ui-color-accent-soft-blue-1);
+	border-radius: var(--ui-border-radius-pill);
+	background: none;
+	cursor: pointer;
+}
+
+/* AC-007: the entry is a button and has to say so before the click. The mockup answers the pointer
+   with the glyph growing a little and nothing else - no fill, no second tone (its own stylesheet:
+   `.thread-entry-btn:hover .thread-entry-icon { transform: scale(1.15) }`). Reduced motion takes the
+   growth away, as the mockup does too. */
+.bx-im-message-thread-entry .ui-icon-set {
+	transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+	transform-origin: center;
+}
+
+.bx-im-message-thread-entry:hover .ui-icon-set {
+	transform: scale(1.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-message-thread-entry .ui-icon-set {
+		transition: none;
+	}
+
+	.bx-im-message-thread-entry:hover .ui-icon-set {
+		transform: none;
+	}
+}
+
+.bx-im-message-thread-entry:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/* The plate keeps its own tone per side of the message, the way the mockup draws it: on a white
+   bubble of the opponent it is the light `chat-other-channel-cmnt`, on the green bubble of one's own
+   message it is the deeper `chat-my-channel-cmnt` - a step darker than the bubble it hangs under, so
+   the plate reads as part of the message and not as a stripe glued to it. Both tokens are the design
+   ones for a plate of comments and carry their own values for the dark context, which a fixed green
+   of the palette could not. */
+.bx-im-message-comments-panel__container {
+	--im-message-comments-panel__background-color_container: var(--ui-color-chat-other-channel-cmnt);
+	--im-message-comments-panel__background-color_container-shadow: rgba(var(--im-color-palette-black-solid-rgb), 0.03);
+	--im-message-comments-panel__background-color_counter: var(--im-color-palette-green-55);
+	/* The mockup writes the caption in the accent of the design system, and the literal that stood
+	   here was a shade of its own that no token carries. */
+	--im-message-comments-panel__font-color_text: var(--ui-color-accent-main-primary-alt);
+	--im-message-comments-panel__font-color_counter: var(--im-color-palette-white-base);
+
+	position: relative;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	min-width: 250px;
+	/* 44px is what the mockup measures for the strip, on both sides of the message */
+	height: 44px;
+	padding: 0 12px;
+	border-bottom-left-radius: inherit;
+	border-bottom-right-radius: inherit;
+	background-color: var(--im-message-comments-panel__background-color_container);
+	box-shadow: 0 1px 0.1px 0 var(--im-message-comments-panel__background-color_container-shadow) inset;
+
+	cursor: pointer;
+}
+
+.bx-im-message-base__wrap.--self .bx-im-message-comments-panel__container {
+	--im-message-comments-panel__background-color_container: var(--ui-color-chat-my-channel-cmnt);
+}
+
+/* Under the pointer the plate darkens by the same 3% every control of the messenger darkens by, laid
+   over its own tone as a layer: in the mockup both sides answer exactly by that step
+   (#F5FCDE → #EEF5D7 and #E0F5C3 → #D9EEBD), and a layer keeps one rule for both instead of a second
+   pair of fixed colours. */
+.bx-im-message-comments-panel__container::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background-color: transparent;
+	transition: background-color 160ms ease;
+	pointer-events: none;
+}
+
+.bx-im-message-comments-panel__container:hover::after {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-message-comments-panel__container::after {
+		transition: none;
+	}
+}
+
+.bx-im-message-comments-panel__container.--no-comments {
+	min-width: 208px;
+}
+
+/* The caption keeps its colour under the pointer: in the mockup the answer of the plate is the wash
+   above and nothing else, the text stays as it is. */
+
+/* Button reset: the informational half of the plate became the button that opens the discussion,
+   so it keeps the geometry of the flex row it used to be. */
+.bx-im-message-comments-panel__left {
+	display: flex;
+	align-items: center;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
+	cursor: pointer;
+}
+
+.bx-im-message-comments-panel__left:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/* The wrapper stays the pointer area, 34x34, and draws nothing itself: the answer under the pointer
+   is a circle of 31px on a pseudo-element, the way the mockup asks for it
+   (`.follow-eye::before` + `.follow-eye-btn:hover .follow-eye::before`, 160ms) - the glyph inside
+   does not change. Drawn by a pseudo-element so the pointer area keeps its size. */
+.bx-im-message-comments-panel__right {
+	position: relative;
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	width: 34px;
+	height: 34px;
+}
+
+.bx-im-message-comments-panel__right::before {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 31px;
+	height: 31px;
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
+	background-color: transparent;
+	transition: background-color 160ms ease;
+	pointer-events: none;
+}
+
+.bx-im-message-comments-panel__right:hover::before {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+.bx-im-message-comments-panel__text {
+	margin-right: 4px;
+	font: var(--im-font-size-md)/17px var(--im-font-family-system);
+	font-weight: var(--im-font-weight-medium);
+	color: var(--im-message-comments-panel__font-color_text);
+}
+
+/* A new number arrives softly instead of blinking in place, the way the mockup asks
+   (`count-pop`, 260ms). The count is keyed by its own value, so the span is remounted on every
+   change and the animation plays again. The modifier is put on by the component only for a value
+   that has changed - a plate that arrives with the first reply is mounted with it already on: on the
+   class alone the animation would also play on the first paint of a feed, popping every plate of a
+   channel at the same moment. */
+@keyframes bx-im-message-comments-panel-count-pop {
+	from {
+		opacity: 0;
+		transform: translateY(7px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.bx-im-message-comments-panel__text.--count {
+	animation: bx-im-message-comments-panel-count-pop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-message-comments-panel__text.--count {
+		animation: none;
+	}
+}
+
+/* empty */
+.bx-im-message-comments-panel__empty_container {
+	display: flex;
+	align-items: center;
+}
+
+.bx-im-message-comments-panel__empty_icon {
+	width: 24px;
+	height: 24px;
+	margin-right: 8px;
+	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' viewBox='0 0 24 24'%3E%3Cpath fill='%2300ace3' d='M7.037 19.26a.68.68 0 0 1-.482-.2.68.68 0 0 1-.141-.808c.412-.85.603-1.358.674-1.618C5.087 15.346 3.9 13.348 3.9 11.21 3.88 7.455 7.52 4.4 11.995 4.4S20.1 7.455 20.1 11.21s-3.64 6.811-8.105 6.811c-.613 0-1.227-.06-1.82-.17-.181.03-1.247.49-2.806 1.319a.7.7 0 0 1-.332.08zM11.995 5.6c-3.811 0-6.908 2.516-6.908 5.612 0 1.788 1.065 3.496 2.855 4.544.433.25.483.73.121 1.698 1.8-.889 2.142-.82 2.333-.78.523.1 1.056.15 1.589.15 3.811 0 6.908-2.516 6.908-5.612S15.796 5.6 11.995 5.6'/%3E%3C/svg%3E");
+}
+/* end empty */
+
+.bx-im-message-comments-panel__meta_container {
+	display: flex;
+	align-items: center;
+}
+
+/* User avatars */
+.bx-im-message-comments-panel__user_container {
+	display: flex;
+	flex-direction: row-reverse;
+	align-items: center;
+
+	max-width: 50px;
+	margin-right: 8px;
+	transition: width 0.2s ease;
+}
+
+.bx-im-message-comments-panel__user_avatar {
+	width: 24px;
+	height: 24px;
+	margin-left: -9px;
+	border: 1px solid var(--im-message-comments-panel__background-color_container);
+	border-radius: 50%;
+	background-size: contain;
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+.bx-im-message-comments-panel__user_avatar:last-child {
+	margin-left: 0;
+}
+
+.bx-im-message-comments-panel__user_avatar.--image-1 {
+	z-index: 5;
+}
+
+.bx-im-message-comments-panel__user_avatar.--image-2 {
+	z-index: 6;
+}
+
+.bx-im-message-comments-panel__user_avatar.--image-3 {
+	z-index: 7;
+}
+
+.bx-im-message-comments-panel__user_animation-move,
+.bx-im-message-comments-panel__user_animation-enter-active,
+.bx-im-message-comments-panel__user_animation-leave-active {
+	transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.bx-im-message-comments-panel__user_animation-enter-from {
+	transform: translateX(-100%);
+	opacity: 0;
+}
+
+.bx-im-message-comments-panel__user_animation-leave-active {
+	position: absolute;
+}
+/* End user avatars */
+
+.bx-im-message-comments-panel__unread-counter {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 20px;
+	padding: 0 6px;
+	border-radius: 30px;
+
+	font: var(--im-font-size-xs) var(--im-font-family-system);
+	font-weight: var(--im-font-weight-medium);
+	color: var(--im-message-comments-panel__font-color_counter);
+	background-color: var(--im-message-comments-panel__background-color_counter);
+}
+
+/* Button reset: the bell is a button of its own, drawn by the same background image as before.
+   The hover ring around it stays on the wrapper, so the pointer area is unchanged. */
+.bx-im-message-comments-panel__subscribe-icon {
+	width: 20px;
+	height: 20px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background-color: transparent;
+	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' viewBox='0 0 20 20'%3E%3Cpath fill='%23525c69' fill-opacity='.4' fill-rule='evenodd' d='m4.736 4.38 10.297 10.297-.919.919-1.526-1.527-.062.029a5.9 5.9 0 0 1-2.425.519q-3.7 0-6.71-4.537a.21.21 0 0 1-.02-.2l.02-.037.137-.204q1.03-1.508 2.14-2.492L3.817 5.3zm5.365.927q3.701 0 6.71 4.536c.04.06.047.135.02.2l-.02.037-.136.204q-1.008 1.476-2.09 2.449l-2.183-2.183q.073-.283.074-.588A2.375 2.375 0 0 0 9.512 7.66L7.677 5.826a5.9 5.9 0 0 1 2.424-.52M7.727 9.962a2.374 2.374 0 0 0 3.034 2.281L7.82 9.302q-.091.315-.093.66' clip-rule='evenodd'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: center;
+	cursor: pointer;
+}
+
+.bx-im-message-comments-panel__subscribe-icon:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-circle);
+}
+
+.bx-im-message-comments-panel__subscribe-icon.--active {
+	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' viewBox='0 0 20 20'%3E%3Cpath fill='%238dbb00' fill-rule='evenodd' d='M16.789 10.138c-.546.78-3.34 4.523-6.707 4.523-3.365 0-6.16-3.744-6.706-4.523a.24.24 0 0 1 0-.283c.546-.78 3.34-4.524 6.706-4.524s6.161 3.744 6.707 4.524c.06.087.06.196 0 .282m-4.327-.142a2.38 2.38 0 1 1-4.76 0 2.38 2.38 0 0 1 4.76 0' clip-rule='evenodd'/%3E%3C/svg%3E");
+}
 /*
  * Indication of an AI task being created from the message: the BitrixGPT magic around the message
  * plus a stage caption.
@@ -1231,12 +1578,23 @@
 }
 
 .bx-im-message-quote__file-name {
-	max-width: 340px;
+	display: flex;
+	min-width: 0;
 	overflow: hidden;
 	color: var(--ui-color-base-1);
 	font: var(--im-font-weight-medium) 13px/17px var(--im-font-family-system);
+}
+
+.bx-im-message-quote__file-name-base {
+	min-width: 0;
+	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
+}
+
+.bx-im-message-quote__file-name-ext {
+	flex-shrink: 0;
+	white-space: nowrap;
 }
 
 .bx-im-message-quote__file-size {
@@ -1529,6 +1887,14 @@
 	gap: 2px;
 }
 
+/* The avatar stands where the forward glyph stands, and the row keeps the gap of the mockup: 2 px of the container plus 4 px here. */
+/* flex-shrink is the one the glyph gets from ui-icon-set: in a narrow bubble the caption truncates its text, never the avatar. */
+.bx-im-message-header__forward-avatar {
+	display: flex;
+	flex-shrink: 0;
+	margin-right: 4px;
+}
+
 .bx-im-message-header__author-name {
 	font-size: var(--im-font-size-lg);
 }
@@ -1542,167 +1908,6 @@
 	padding: 4px 8px;
 }
 
-.bx-im-message-comments-panel__container {
-	--im-message-comments-panel__background-color_container: var(--im-color-palette-green-20);
-	--im-message-comments-panel__background-color_container-shadow: rgba(var(--im-color-palette-black-solid-rgb), 0.03);
-	--im-message-comments-panel__background-color_container-hover: var(--im-color-palette-green-25);
-	--im-message-comments-panel__background-color_counter: var(--im-color-palette-green-55);
-	--im-message-comments-panel__background-color_subscribe-hover: rgba(var(--im-color-palette-black-solid-rgb), 0.05);
-	--im-message-comments-panel__font-color_text: #00ace3;
-	--im-message-comments-panel__font-color_counter: var(--im-color-palette-white-base);
-	--im-message-comments-panel__font-color_text-hover: var(--im-color-palette-blue-70);
-
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	min-width: 250px;
-	height: 42px;
-	padding: 0 12px;
-	border-bottom-left-radius: inherit;
-	border-bottom-right-radius: inherit;
-	background-color: var(--im-message-comments-panel__background-color_container);
-	box-shadow: 0 1px 0.1px 0 var(--im-message-comments-panel__background-color_container-shadow) inset;
-	transition: background-color ease 100ms;
-
-	cursor: pointer;
-}
-
-.bx-im-message-comments-panel__container:hover {
-	background-color: var(--im-message-comments-panel__background-color_container-hover);
-}
-
-.bx-im-message-comments-panel__container.--no-comments {
-	min-width: 208px;
-}
-
-.bx-im-message-comments-panel__container:hover .bx-im-message-comments-panel__text {
-	color: var(--im-message-comments-panel__font-color_text-hover);
-}
-
-.bx-im-message-comments-panel__left {
-	display: flex;
-	align-items: center;
-}
-
-.bx-im-message-comments-panel__right {
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	width: 34px;
-	height: 34px;
-	border-radius: 50%;
-	background-color: transparent;
-	transition: background-color ease 100ms;
-}
-
-.bx-im-message-comments-panel__right:hover {
-	background-color: var(--im-message-comments-panel__background-color_subscribe-hover);
-}
-
-.bx-im-message-comments-panel__text {
-	margin-right: 4px;
-	font: var(--im-font-size-md)/17px var(--im-font-family-system);
-	font-weight: var(--im-font-weight-medium);
-	color: var(--im-message-comments-panel__font-color_text);
-}
-
-/* empty */
-.bx-im-message-comments-panel__empty_container {
-	display: flex;
-	align-items: center;
-}
-
-.bx-im-message-comments-panel__empty_icon {
-	width: 24px;
-	height: 24px;
-	margin-right: 8px;
-	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' viewBox='0 0 24 24'%3E%3Cpath fill='%2300ace3' d='M7.037 19.26a.68.68 0 0 1-.482-.2.68.68 0 0 1-.141-.808c.412-.85.603-1.358.674-1.618C5.087 15.346 3.9 13.348 3.9 11.21 3.88 7.455 7.52 4.4 11.995 4.4S20.1 7.455 20.1 11.21s-3.64 6.811-8.105 6.811c-.613 0-1.227-.06-1.82-.17-.181.03-1.247.49-2.806 1.319a.7.7 0 0 1-.332.08zM11.995 5.6c-3.811 0-6.908 2.516-6.908 5.612 0 1.788 1.065 3.496 2.855 4.544.433.25.483.73.121 1.698 1.8-.889 2.142-.82 2.333-.78.523.1 1.056.15 1.589.15 3.811 0 6.908-2.516 6.908-5.612S15.796 5.6 11.995 5.6'/%3E%3C/svg%3E");
-}
-/* end empty */
-
-.bx-im-message-comments-panel__meta_container {
-	display: flex;
-	align-items: center;
-}
-
-/* User avatars */
-.bx-im-message-comments-panel__user_container {
-	display: flex;
-	flex-direction: row-reverse;
-	align-items: center;
-
-	max-width: 50px;
-	margin-right: 8px;
-	transition: width 0.2s ease;
-}
-
-.bx-im-message-comments-panel__user_avatar {
-	width: 24px;
-	height: 24px;
-	margin-left: -9px;
-	border: 1px solid var(--im-message-comments-panel__background-color_container);
-	border-radius: 50%;
-	background-size: contain;
-	-webkit-user-select: none;
-	        user-select: none;
-}
-
-.bx-im-message-comments-panel__user_avatar:last-child {
-	margin-left: 0;
-}
-
-.bx-im-message-comments-panel__user_avatar.--image-1 {
-	z-index: 5;
-}
-
-.bx-im-message-comments-panel__user_avatar.--image-2 {
-	z-index: 6;
-}
-
-.bx-im-message-comments-panel__user_avatar.--image-3 {
-	z-index: 7;
-}
-
-.bx-im-message-comments-panel__user_animation-move,
-.bx-im-message-comments-panel__user_animation-enter-active,
-.bx-im-message-comments-panel__user_animation-leave-active {
-	transition: transform 0.2s ease, opacity 0.2s ease;
-}
-
-.bx-im-message-comments-panel__user_animation-enter-from {
-	transform: translateX(-100%);
-	opacity: 0;
-}
-
-.bx-im-message-comments-panel__user_animation-leave-active {
-	position: absolute;
-}
-/* End user avatars */
-
-.bx-im-message-comments-panel__unread-counter {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	height: 20px;
-	padding: 0 6px;
-	border-radius: 30px;
-
-	font: var(--im-font-size-xs) var(--im-font-family-system);
-	font-weight: var(--im-font-weight-medium);
-	color: var(--im-message-comments-panel__font-color_counter);
-	background-color: var(--im-message-comments-panel__background-color_counter);
-}
-
-.bx-im-message-comments-panel__subscribe-icon {
-	width: 20px;
-	height: 20px;
-	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' viewBox='0 0 20 20'%3E%3Cpath fill='%23525c69' fill-opacity='.4' fill-rule='evenodd' d='m4.736 4.38 10.297 10.297-.919.919-1.526-1.527-.062.029a5.9 5.9 0 0 1-2.425.519q-3.7 0-6.71-4.537a.21.21 0 0 1-.02-.2l.02-.037.137-.204q1.03-1.508 2.14-2.492L3.817 5.3zm5.365.927q3.701 0 6.71 4.536c.04.06.047.135.02.2l-.02.037-.136.204q-1.008 1.476-2.09 2.449l-2.183-2.183q.073-.283.074-.588A2.375 2.375 0 0 0 9.512 7.66L7.677 5.826a5.9 5.9 0 0 1 2.424-.52M7.727 9.962a2.374 2.374 0 0 0 3.034 2.281L7.82 9.302q-.091.315-.093.66' clip-rule='evenodd'/%3E%3C/svg%3E");
-	background-position: center;
-}
-
-.bx-im-message-comments-panel__subscribe-icon.--active {
-	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' viewBox='0 0 20 20'%3E%3Cpath fill='%238dbb00' fill-rule='evenodd' d='M16.789 10.138c-.546.78-3.34 4.523-6.707 4.523-3.365 0-6.16-3.744-6.706-4.523a.24.24 0 0 1 0-.283c.546-.78 3.34-4.524 6.706-4.524s6.161 3.744 6.707 4.524c.06.087.06.196 0 .282m-4.327-.142a2.38 2.38 0 1 1-4.76 0 2.38 2.38 0 0 1 4.76 0' clip-rule='evenodd'/%3E%3C/svg%3E");
-}
 .bx-im-message-default-content__attach {
 	margin: 8px 0 5px;
 }
@@ -1729,28 +1934,32 @@
 	margin: 10px 8px 0 0;
 }
 
+/* The pill itself is the design system chip; only the place it takes under the message is ours. */
 .bx-im-message-source-list-button__container {
-	--ui-color: var(--ui-color-chat-other-citation);
-	--ui-icon-set__icon-color: var(--ui-color-chat-my-base-1_2);
-	--ui-icon-set__icon-size: 18px;
-
 	display: inline-flex;
-	max-width: 122px;
-	padding: 3px 8px 3px 4px;
-	border-radius: 512px;
+	max-width: 100%;
 	margin-top: 8px;
-	background-color: var(--ui-color);
-	color: var(--ui-color-chat-my-base-0_2);
-	cursor: pointer;
-	font: var(--ui-font-size-sm)/17px var(--ui-font-family-primary);
-	gap: 2px;
 	vertical-align: baseline;
 }
 
-.bx-im-message-base__wrap.--self .bx-im-message-source-list-button__container {
-	--ui-color: var(--ui-color-chat-my-channel-cmnt);
+/*
+ * The chip keeps the colors it had before it became a design system chip: they follow the message
+ * bubble it sits in, which the design system knows nothing about. Without these lines the chip
+ * turns grey for every user who already sees it today, so they are not a leftover to be dropped.
+ *
+ * Specificity: `.bx-im-message-base__wrap .bx-im-message-source-chip.ui-chip` = (0,3,0) beats chip.css
+ * `.ui-chip.--filled-no-accent` = (0,2,0) regardless of stylesheet order. The hover values of the
+ * design system reference the base ones, so they follow these without being listed.
+ */
+.bx-im-message-base__wrap .bx-im-message-source-chip.ui-chip {
+	--background: var(--ui-color-chat-other-citation);
+	--border-color: var(--background);
+	--text-color: var(--ui-color-chat-my-base-0_2);
+	--icon-color: var(--ui-color-chat-my-base-1_2);
+}
 
-	color: var(--ui-color-chat-my-base-0_2);
+.bx-im-message-base__wrap.--self .bx-im-message-source-chip.ui-chip {
+	--background: var(--ui-color-chat-my-channel-cmnt);
 }
 
 .bx-im-message-source-list-slider__container {
@@ -1946,6 +2155,52 @@
 	}
 }
 
+/* The gap to the content of the block is named by the sender; the four steps below are the whole
+   set the contract knows. A block that names none is drawn by `--spacing-sm`, which the component
+   puts on by itself - the rule here holds no default of its own, so a footer that somehow lost its
+   step keeps a readable gap rather than sticking to the text. */
+.bx-im-message-block-footer {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	max-width: 100%;
+	padding-top: var(--ui-space-inset-xs);
+	gap: 8px;
+}
+
+.bx-im-message-block-footer.--spacing-none {
+	padding-top: var(--ui-space-inset-none);
+}
+
+.bx-im-message-block-footer.--spacing-sm {
+	padding-top: var(--ui-space-inset-xs);
+}
+
+.bx-im-message-block-footer.--spacing-md {
+	padding-top: var(--ui-space-inset-sm2);
+}
+
+.bx-im-message-block-footer.--spacing-lg {
+	padding-top: var(--ui-space-inset-lg);
+}
+
+.bx-im-message-block-footer__row {
+	display: flex;
+	flex-wrap: wrap;
+	max-width: 100%;
+	gap: 8px;
+}
+
+.bx-im-message-block-footer__element {
+	display: flex;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.bx-im-message-block-footer__element.--pending {
+	opacity: 0.7;
+}
+
 /*
 	The player is a foreign component without vertical padding of its own, so the block adds the
 	space the design puts around it: 2px of the block layout plus 8px of the player row.
@@ -2031,10 +2286,10 @@
 }
 
 /*
-	The design gives the file row a fixed 280px and does not stretch the block with the bubble, so
-	the download icon stays next to the name. Here it is a max-width, not a width: a sibling block
-	may widen the bubble past 280px, and a narrow chat panel may leave less than that (the tile
-	keeps its own min-width then, exactly as in a plain file message).
+	The design caps the file row at 280px and does not stretch the block with the bubble, so the
+	download icon stays next to the name. It is a max-width, not a width: a sibling block may widen
+	the bubble past 280px, and in a narrow chat panel the row shrinks below 280px together with the
+	bubble - the card has no width of its own any more, so the name column gives up the room.
 */
 .bx-im-message-block-file__container {
 	display: flex;
@@ -2078,7 +2333,6 @@
 
 	display: flex;
 	cursor: pointer;
-	min-width: 261px;
 	width: 100%;
 	font-family: var(--im-font-family-system);
 	line-height: var(--im-font-line-height-2xs);
@@ -2093,6 +2347,7 @@
 .bx-im-base-file-item__icon-container {
 	width: 44px;
 	height: 44px;
+	flex-shrink: 0;
 	position: relative;
 	margin-right: 8px;
 }
@@ -2115,7 +2370,7 @@
 }
 
 .bx-im-base-file-item__content {
-	max-width: 185px;
+	min-width: 0;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
@@ -2123,9 +2378,23 @@
 }
 
 .bx-im-base-file-item__title {
+	display: flex;
+	min-width: 0;
 	font-size: var(--im-font-size-md);
 	font-weight: var(--im-font-weight-medium);
 	color: var(--im-base-file-item__color_file-name);
+}
+
+.bx-im-base-file-item__title-base {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.bx-im-base-file-item__title-ext {
+	flex-shrink: 0;
+	white-space: nowrap;
 }
 
 .bx-im-base-file-item__size {
@@ -2433,6 +2702,18 @@
 	transform: translate(-50%, -50%);
 }
 
+.bx-im-message-block-map__marker {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 17px;
+	height: 23px;
+	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='23' fill='none' viewBox='0 0 17 23'%3E%3Cpath fill='%23ff5752' fill-rule='evenodd' d='M8.708.667A7.77 7.77 0 0 0 .917 8.459c0 4.561 4.629 10.929 6.751 13.608a1.305 1.305 0 0 0 2.07-.009c2.118-2.712 6.762-9.167 6.762-13.599A7.77 7.77 0 0 0 8.708.667m0 11.333a3.51 3.51 0 0 1-3.542-3.542 3.51 3.51 0 0 1 3.542-3.542 3.51 3.51 0 0 1 3.543 3.542A3.51 3.51 0 0 1 8.708 12' clip-rule='evenodd'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: center;
+	transform: translate(-50%, -50%);
+}
+
 .bx-im-message-block-space-divider__container.--size-s {
 	height: 10px;
 }
@@ -2509,23 +2790,43 @@
 	-webkit-text-fill-color: transparent;
 }
 
+/* The pill of a bubbleless message. The mockup fills it with the technical veil of the chat and
+   keeps the glyph and the count white at any theme - the same pair of tokens it uses for the time
+   pill lying over a video note. The veil has no hover token of its own, so the pointer state is the
+   veil of the design system laid over that very fill - the formula of `.--ui-hoverable-overlay`.
+   A literal of the palette here would stop following the fill the moment the theme changes it. */
 .bx-im-message-compact-comments-panel__container {
-	--im-message-compact-comments-panel__background-color_container: rgba(var(--im-color-palette-black-solid-rgb), 0.3);
-	--im-message-compact-comments-panel__background-color_container-hover: rgba(var(--im-color-palette-black-solid-rgb), 0.4);
-	--im-message-compact-comments-panel__color_unread-counter: var(--im-color-palette-white-base);
+	--im-message-compact-comments-panel__background-color_container: var(--ui-color-chat-overall-tech);
+	--im-message-compact-comments-panel__background-color_container-hover: color-mix(
+		in srgb,
+		var(--im-message-compact-comments-panel__background-color_container) 100%,
+		var(--ui-color-bg-state-hover-default-overlay-hex) var(--ui-color-bg-state-hover-default-overlay-opacity)
+	);
+	--im-message-compact-comments-panel__color_unread-counter: var(--ui-color-base-white-fixed);
 	--im-message-compact-comments-panel__background-color_unread-counter: #1bce7b;
 	--im-message-compact-comments-panel__border-color_unread-counter: var(--im-color-palette-white-base-rgb, 0.7);
 
 	display: flex;
-	height: 28px;
-	padding: 4px;
+	height: 32px;
+	min-width: 32px;
+	margin: 0;
+	padding: 0;
 	justify-content: center;
 	align-items: center;
-	gap: 2px;
-	border-radius: 98px;
+	gap: 4px;
+	border: none;
+	border-radius: var(--ui-border-radius-pill);
+	font: inherit;
+	color: inherit;
 	background-color: var(--im-message-compact-comments-panel__background-color_container);
 	width: fit-content;
 	cursor: pointer;
+	--ui-icon-set__icon-color: var(--ui-color-base-white-fixed);
+}
+
+.bx-im-message-compact-comments-panel__container:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
 }
 
 .bx-im-message-compact-comments-panel__container:hover {
@@ -2533,13 +2834,11 @@
 }
 
 .bx-im-message-compact-comments-panel__container.--has-comments {
-	padding: 4px 6px;
+	padding: 0 10px;
 }
 
 .bx-im-message-compact-comments-panel__icon {
-	width: 20px;
-	height: 20px;
-	background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' viewBox='0 0 20 20'%3E%3Cpath fill='%23fff' d='M10 3.584c3.88 0 7.25 2.551 7.25 5.949s-3.37 5.95-7.25 5.95a9 9 0 0 1-1.65-.154 31 31 0 0 1-2.901 1.426c-.85.365-1.608-.494-1.33-1.272.19-.527.414-1.216.571-1.894-1.186-1.046-1.94-2.468-1.94-4.056 0-3.398 3.37-5.95 7.25-5.95m0 1.166c-3.484 0-6.083 2.253-6.083 4.783 0 1.222.588 2.36 1.6 3.23.265.227.42.596.334.979-.14.63-.333 1.264-.511 1.787.686-.305 1.58-.731 2.485-1.243a1 1 0 0 1 .697-.112 7.7 7.7 0 0 0 1.478.143c3.484 0 6.084-2.254 6.084-4.784S13.484 4.75 10 4.75'/%3E%3C/svg%3E") center center no-repeat;
+	flex-shrink: 0;
 }
 
 .bx-im-message-compact-comments-panel__counter-container {

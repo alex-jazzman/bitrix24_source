@@ -1,0 +1,23 @@
+<?php
+$MESS["SIGN_REST_V3_EXCEPTION_AUTHTYPENOTALLOWEDEXCEPTION_MSG"] = 'This method is available to apps and inbound webhooks only.';
+$MESS["SIGN_REST_V3_EXCEPTION_B2EACCESSDENIEDEXCEPTION_MSG"] = 'Insufficient permissions to perform this action in HR documents. Please contact your Bitrix24 administrator.';
+$MESS["SIGN_REST_V3_EXCEPTION_B2ETARIFFRESTRICTEDEXCEPTION_MSG"] = 'HR documents are not available on your current plan.';
+$MESS["SIGN_REST_V3_EXCEPTION_B2EUNAVAILABLEEXCEPTION_MSG"] = 'HR documents are not available in this Bitrix24.';
+$MESS["SIGN_REST_V3_EXCEPTION_BATCHNOTSUPPORTEDEXCEPTION_MSG"] = 'This method cannot be called in a batch request. Call it separately.';
+$MESS["SIGN_REST_V3_EXCEPTION_EXTERNALSETTINGSFROMINTEGRATIONEXCEPTION_MSG"] = 'This field is populated from 1C based on the template settings. Remove it from the request.';
+$MESS["SIGN_REST_V3_EXCEPTION_LEGALACCESSDENIEDEXCEPTION_MSG"] = 'Insufficient permissions to view or edit personal details in the employee profile. Please contact your Bitrix24 administrator.';
+$MESS["SIGN_REST_V3_EXCEPTION_LEGALFIELDSINVALIDEXCEPTION_MSG"] = 'Check the personal details fields you passed.';
+$MESS["SIGN_REST_V3_EXCEPTION_LEGALUSERINACTIVEEXCEPTION_MSG"] = 'Cannot specify personal details because this employee has been dismissed.';
+$MESS["SIGN_REST_V3_EXCEPTION_LEGALUSERNOTFOUNDEXCEPTION_MSG"] = 'Employee with this ID was not found.';
+$MESS["SIGN_REST_V3_EXCEPTION_LEGALUSERNOTSUPPORTEDEXCEPTION_MSG"] = 'Cannot specify personal details because this employee is a service account or a project guest.';
+$MESS["SIGN_REST_V3_EXCEPTION_MEMBERROLENOTRESOLVEDEXCEPTION_MSG"] = 'No employee with the role specified in the template was found for this signer. Check the company structure or specify another signer.';
+$MESS["SIGN_REST_V3_EXCEPTION_RESPONSIBLENOTALLOWEDEXCEPTION_MSG"] = 'Cannot assign this employee as the responsible person. Specify an employee with permission to send documents using this template.';
+$MESS["SIGN_REST_V3_EXCEPTION_SCOPEREQUIREDEXCEPTION_MSG"] = 'Missing access permission: #SCOPE#. Add it in the settings of your app or inbound webhook.';
+$MESS["SIGN_REST_V3_EXCEPTION_SIGNERNOTFOUNDEXCEPTION_MSG"] = 'Employee was not found or cannot sign documents. Please specify another signer.';
+$MESS["SIGN_REST_V3_EXCEPTION_SIGNINGSERVICETEMPORARYERROREXCEPTION_MSG"] = 'The signing service is temporarily unavailable. The document was not sent. Please retry the request later.';
+$MESS["SIGN_REST_V3_EXCEPTION_TEMPLATECOMPANYNOTFOUNDEXCEPTION_MSG"] = 'The company associated with the template was not found.';
+$MESS["SIGN_REST_V3_EXCEPTION_TEMPLATEFILEINVALIDEXCEPTION_MSG"] = 'The template file is unavailable. Replace it in Bitrix24 or select another template.';
+$MESS["SIGN_REST_V3_EXCEPTION_TEMPLATEFOLDERNOTFOUNDEXCEPTION_MSG"] = 'Bundle not found or unavailable for sending. Select one of the available bundles.';
+$MESS["SIGN_REST_V3_EXCEPTION_TEMPLATEFOLDERSUNAVAILABLEEXCEPTION_MSG"] = 'Template bundles are not available in this Bitrix24.';
+$MESS["SIGN_REST_V3_EXCEPTION_TEMPLATENOTFOUNDEXCEPTION_MSG"] = 'Template not found or unavailable for sending. Select one of the available templates.';
+$MESS["SIGN_REST_V3_EXCEPTION_TEMPLATESUNAVAILABLEEXCEPTION_MSG"] = 'Templates for HR documents are not available in this Bitrix24.';

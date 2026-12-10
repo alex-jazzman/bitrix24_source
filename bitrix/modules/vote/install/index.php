@@ -91,7 +91,16 @@ Class vote extends CModule
 				]
 			);
 
+			\Bitrix\Main\Loader::registerNamespace('Bitrix\\Vote', dirname(__DIR__) . '/lib');
+			$migrations = $this->installMigrations();
+			if (!$migrations->isSuccess())
+			{
+				$APPLICATION->ThrowException(implode("<br>", $migrations->getErrorMessages()));
+				return false;
+			}
+
 			RegisterModule("vote");
+			\Bitrix\Vote\Integration\Im\PollLifecycleDeliveryAgent::ensure();
 			return true;
 		}
 	}
@@ -106,6 +115,13 @@ Class vote extends CModule
 		{
 			$this->UnInstallUserFields();
 			$this->errors = $DB->RunSQLBatch($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/vote/install/db/".$connection->getType()."/uninstall.sql");
+		}
+
+		$migrationResult = $this->uninstallMigrations(($arParams['savedata'] ?? 'N') !== 'Y');
+		if (!$migrationResult->isSuccess())
+		{
+			$APPLICATION->ThrowException(implode('<br>', $migrationResult->getErrorMessages()));
+			return false;
 		}
 
 		//delete agents

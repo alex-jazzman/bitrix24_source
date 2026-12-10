@@ -1,0 +1,159 @@
+.bizproc-approval-rules-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	transition: opacity 200ms ease;
+}
+
+/* The automation is off: the list is quieted down, the rules stay where they are. */
+.bizproc-approval-rules-list.--dimmed .bizproc-approval-rules-list__cards {
+	opacity: 0.5;
+}
+
+.bizproc-approval-rules-list__cards {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bizproc-approval-rules-list__empty {
+	padding: var(--ui-space-inset-sm) 0;
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-approval-rule-card {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	padding: var(--ui-space-inset-xs);
+	border: 1px solid var(--ui-color-divider-less);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.bizproc-approval-rule-card.--over {
+	border-color: var(--ui-color-accent-main-primary);
+}
+
+/* The handle is the only place a drag starts from, so the card itself stays an ordinary button. */
+.bizproc-approval-rule-card__drag-handle {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--ui-color-base-4);
+	cursor: grab;
+	transition: color 200ms ease;
+}
+
+.bizproc-approval-rule-card__drag-handle:hover {
+	color: var(--ui-color-base-2);
+}
+
+.bizproc-approval-rule-card__body {
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	text-align: left;
+	cursor: pointer;
+}
+
+/* A set of a head is only read: the body of a card opens nothing and is no control at all. */
+.bizproc-approval-rule-card__body.--static {
+	cursor: default;
+}
+
+.bizproc-approval-rule-card__outcome.--terminal {
+	color: var(--ui-color-accent-main-warning);
+}
+
+.bizproc-approval-rule-card__groups,
+.bizproc-approval-rule-card__terminal {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-approval-rule-card__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+}
+
+.bizproc-approval-rule-card__action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-inset-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-approval-rule-card__action:hover {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-approval-rule-card__action.--disabled {
+	color: var(--ui-color-base-4);
+	pointer-events: none;
+}
+
+.bizproc-approval-rules-list__add {
+	display: flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-approval-rules-list__add:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-approval-rules-list__add.--disabled {
+	color: var(--ui-color-base-4);
+	cursor: default;
+}
+
+/* The check refused the rule: the card says so where the employee pressed «Сохранить». */
+.bizproc-approval-rule-card.--invalid {
+	border-color: var(--ui-color-accent-main-alert);
+}
+
+.bizproc-approval-rule-card__error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+/* A suggested rule tells how many decisions of the employee it rests on until the set is saved. */
+.bizproc-approval-rule-card__basis {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	color: var(--ui-color-accent-main-primary);
+}
+
+/* Read by a screen reader, never drawn. */
+.bizproc-approval-rule-card__sr-only {
+	position: absolute;
+	overflow: hidden;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	white-space: nowrap;
+	clip: rect(0, 0, 0, 0);
+}

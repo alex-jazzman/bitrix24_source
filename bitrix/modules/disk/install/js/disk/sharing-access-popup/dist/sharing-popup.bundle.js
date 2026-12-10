@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_popup, ui_system_dialog, ui_vue3, ui_vue3_components_button, ui_iconSet_api_vue, ui_notificationPanel, ui_iconSet_api_core, ui_iconSet_main, ui_system_input_vue, ui_system_menu_vue, ui_datePicker, ui_system_typography_vue, main_date, ui_vue3_components_switcher, ui_entitySelector, main_loader) {
+(function (exports, main_core, main_popup, ui_a11y, ui_system_dialog, ui_vue3, ui_vue3_components_button, ui_iconSet_api_vue, ui_notificationPanel, ui_iconSet_api_core, ui_iconSet_main, disk_sharingEvents, ui_system_input_vue, ui_system_menu_vue, ui_datePicker, ui_system_typography_vue, main_date, ui_vue3_components_switcher, ui_entitySelector, ui_vue3_components_popup, main_loader) {
 	'use strict';
 
 	const SharingAccessWrapper = {
@@ -12,6 +12,13 @@ this.BX = this.BX || {};
 	`
 	};
 
+	function getTabId(tabsId, isPublic) {
+		return `${tabsId}-${isPublic ? 'public' : 'private'}`;
+	}
+	function getTabPanelId(tabsId) {
+		return `${tabsId}-panel`;
+	}
+
 	// @vue/component
 	const SharingAccessButtons = {
 		name: 'SharingAccessButtons',
@@ -22,6 +29,10 @@ this.BX = this.BX || {};
 			isPublic: {
 				type: Boolean,
 				required: true
+			},
+			tabsId: {
+				type: String,
+				required: true
 			}
 		},
 		emits: ['update:isPublic'],
@@ -30,14 +41,79 @@ this.BX = this.BX || {};
 			ButtonSize: () => ui_vue3_components_button.ButtonSize,
 			Outline: () => ui_iconSet_api_vue.Outline
 		},
+		mounted() {
+			this.applyTabAttributes();
+		},
+		updated() {
+			this.applyTabAttributes();
+		},
 		methods: {
+			tabId(isPublic) {
+				return getTabId(this.tabsId, isPublic);
+			},
+			// the design system button is rendered by its own vanilla class and reads its dataset once,
+			// so the tab state is written on the rendered node after every render
+			findTab(isPublic) {
+				return this.$el.querySelector(`#${this.tabId(isPublic)}`);
+			},
+			applyTabAttributes() {
+				[false, true].forEach(isPublicTab => {
+					const isSelected = isPublicTab === this.isPublic;
+					main_core.Dom.attr(this.findTab(isPublicTab), {
+						role: 'tab',
+						'aria-selected': isSelected ? 'true' : 'false',
+						'aria-controls': getTabPanelId(this.tabsId),
+						tabindex: '0',
+						'data-autofocus': isSelected ? '' : null
+					});
+				});
+			},
+			// not FocusZone: its observer puts tabindex="-1" back on the other tab whenever the buttons
+			// re-render their content, while both tabs have to stay in the tab order;
+			// the arrows only move the focus: a tab is switched on its activation, as it is by a click
+			onTabsKeyDown(event) {
+				if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || !main_core.Type.isElementNode(event.target) || event.target.getAttribute('role') !== 'tab') {
+					return;
+				}
+				const tabs = [...this.$el.querySelectorAll('[role="tab"]')];
+				const index = tabs.indexOf(event.target);
+				if (index === -1) {
+					return;
+				}
+				const lastIndex = tabs.length - 1;
+				let nextIndex = null;
+				switch (event.key) {
+					case 'ArrowRight':
+						nextIndex = index === lastIndex ? 0 : index + 1;
+						break;
+					case 'ArrowLeft':
+						nextIndex = index === 0 ? lastIndex : index - 1;
+						break;
+					case 'Home':
+						nextIndex = 0;
+						break;
+					case 'End':
+						nextIndex = lastIndex;
+						break;
+					default:
+						return;
+				}
+				event.preventDefault();
+				tabs[nextIndex].focus();
+			},
 			setPublic(value) {
 				this.$emit('update:isPublic', value);
 			}
 		},
 		template: `
-		<div class="disk-sharing-access-popup__buttons">
+		<div
+			class="disk-sharing-access-popup__buttons"
+			role="tablist"
+			data-testid="disk-sharing-access-tabs"
+			@keydown="onTabsKeyDown"
+		>
 			<UiButton
+				:id="tabId(false)"
 				text="${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_ACCESSIBILITY_BUTTON')}"
 				:dataset="{ testid: 'disk-sharing-access-tab-private' }"
 				:leftIcon="Outline.GROUP"
@@ -48,6 +124,7 @@ this.BX = this.BX || {};
 				@click="setPublic(false)"
 			/>
 			<UiButton
+				:id="tabId(true)"
 				text="${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_ACCESSIBILITY_BUTTON')}"
 				:dataset="{ testid: 'disk-sharing-access-tab-public' }"
 				:leftIcon="Outline.EARTH"
@@ -79,8 +156,12 @@ this.BX = this.BX || {};
 	}
 	function notify(messageKey) {
 		hideActivePanel();
+		const message = main_core.Loc.getMessage(messageKey);
+
+		// the panel carries no live region of its own, so the text is announced here
+		ui_a11y.LiveAnnouncer.announce(message, 'assertive');
 		const panel = new ui_notificationPanel.NotificationPanel({
-			content: main_core.Loc.getMessage(messageKey),
+			content: message,
 			backgroundColor: 'var(--ui-color-accent-main-alert)',
 			textColor: 'var(--ui-color-base-white-fixed)',
 			crossColor: 'var(--ui-color-base-white-fixed)',
@@ -104,6 +185,9 @@ this.BX = this.BX || {};
 				panel.hide();
 			}
 		}, AUTO_HIDE_DELAY);
+	}
+	function announce(messageKey) {
+		ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage(messageKey), 'polite');
 	}
 
 	const ACCESS_PUBLIC_RIGHT_LABELS = {
@@ -177,6 +261,13 @@ this.BX = this.BX || {};
 		showStateTitle: false,
 		useAirDesign: true
 	};
+	function buildAccessibleSwitcherOptions(labelId) {
+		return {
+			...SWITCHER_OPTIONS,
+			accessible: true,
+			ariaLabelledBy: labelId
+		};
+	}
 	const TYPE_FILE_DOCUMENT = 4;
 	const TYPE_FILE_BOARD = 12;
 	const HELP_DESK_SLIDER_CODE_DESCRIPTION = '25483894';
@@ -203,6 +294,25 @@ this.BX = this.BX || {};
 			}
 		});
 		return response.data;
+	}
+
+	async function getAccessContact({
+		objectId = null,
+		uniqueCode = null
+	}) {
+		if (!objectId && !uniqueCode) {
+			throw new Error('getAccessContact: objectId or uniqueCode is required');
+		}
+		const response = uniqueCode ? await main_core.ajax.runAction('disk.accessrights.getUnifiedAccessContact', {
+			data: {
+				uniqueCode
+			}
+		}) : await main_core.ajax.runAction('disk.api.accessrights.getAccessContact', {
+			data: {
+				objectId
+			}
+		});
+		return response.data?.contact ?? null;
 	}
 
 	async function postAccessPublicRights({
@@ -236,6 +346,7 @@ this.BX = this.BX || {};
 				...payload
 			}
 		});
+		disk_sharingEvents.emitPrivateSharingChanged(Number(objectId));
 		return response.data;
 	}
 
@@ -269,6 +380,7 @@ this.BX = this.BX || {};
 		computed: {
 			InputDesign: () => ui_system_input_vue.InputDesign,
 			InputSize: () => ui_system_input_vue.InputSize,
+			ariaLabel: () => main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_ACCESS_LEVEL'),
 			rootClass() {
 				return `access-${this.variant}-block__select`;
 			},
@@ -308,6 +420,7 @@ this.BX = this.BX || {};
 				:active="isMenuShown"
 				:size="InputSize.Md"
 				:design="InputDesign.Primary"
+				:ariaLabel="ariaLabel"
 				@click="openMenu"
 			/>
 			<BMenu
@@ -332,13 +445,12 @@ this.BX = this.BX || {};
 		}
 		return date;
 	}
-	function formatAccessUntil(value) {
+	function formatAccessDate(value) {
 		const date = createAccessDate(value);
 		if (!date) {
 			return '';
 		}
-		const formattedDate = main_date.DateTimeFormat.format(ACCESS_DAY_MONTH_FORMAT, date);
-		return (main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_ACCESS_UNTIL') ?? '').replace('#DATE#', formattedDate);
+		return main_date.DateTimeFormat.format(ACCESS_DAY_MONTH_FORMAT, date);
 	}
 	function formatAccessUntilForInput(value) {
 		const date = createAccessDate(value);
@@ -399,6 +511,7 @@ this.BX = this.BX || {};
 		computed: {
 			InputSize: () => ui_system_input_vue.InputSize,
 			InputDesign: () => ui_system_input_vue.InputDesign,
+			ariaLabel: () => main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_DATE_PICKER_LABEL'),
 			foreverTitle() {
 				return main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_DATE_PICKER_FOREVER_OPTION');
 			},
@@ -699,9 +812,8 @@ this.BX = this.BX || {};
 		template: `
 		<div class="access-public-block__date-picker-wrapper">
 			<TextSm
-				tag="label"
+				tag="div"
 				className="access-public-block__date-picker-label"
-				for="access-public-block__date-picker"
 			>
 				${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_DATE_PICKER_LABEL')}
 			</TextSm>
@@ -715,6 +827,7 @@ this.BX = this.BX || {};
 					:size="InputSize.Md"
 					:design="InputDesign.Primary"
 					:active="isMenuShown"
+					:ariaLabel="ariaLabel"
 					placeholder="${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_DATE_PICKER_PLACEHOLDER')}"
 					@click="openMenu"
 				/>
@@ -746,6 +859,14 @@ this.BX = this.BX || {};
 	};
 
 	// @vue/component
+
+	// an empty suffix means the access carries no restriction to tell about
+	function getRestrictionSuffix(accessDate, isPassword) {
+		if (!accessDate) {
+			return isPassword ? '_WITH_PASSWORD' : '';
+		}
+		return isPassword ? '_WITH_UNTIL_AND_PASSWORD' : '_WITH_UNTIL';
+	}
 	const PublicAccessDescription = {
 		name: 'PublicAccessDescription',
 		components: {
@@ -789,20 +910,19 @@ this.BX = this.BX || {};
 				if (this.isFullSettings) {
 					return main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_SELECT_ACCESS_PUBLIC_USERS');
 				}
-				let text = '';
-				if (this.selectedAccessId === 'read') {
-					text = main_core.Loc.getMessage(`DISK_SHARING_ACCESS_POPUP_ACTIVE_VIEW_PUBLIC_DESCRIPTION_${this.entityType}`);
-				} else {
-					text = main_core.Loc.getMessage(`DISK_SHARING_ACCESS_POPUP_ACTIVE_EDIT_PUBLIC_DESCRIPTION_${this.entityType}`);
+				const rights = this.selectedAccessId === 'read' ? 'VIEW' : 'EDIT';
+				const baseMessageId = `DISK_SHARING_ACCESS_POPUP_ACTIVE_${rights}_PUBLIC_DESCRIPTION_${this.entityType}`;
+				const accessDate = formatAccessDate(this.accessEndDate);
+				const suffix = getRestrictionSuffix(accessDate, this.isPassword);
+				if (suffix === '') {
+					return main_core.Loc.getMessage(baseMessageId);
 				}
-				const until = formatAccessUntil(this.accessEndDate);
-				if (until) {
-					text = `${text} ${until}`;
-				}
-				if (this.isPassword) {
-					text = `${text}. ${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_DESCRIPTION_PASSWORD_PROTECTED')}`;
-				}
-				return text;
+				const text = main_core.Loc.getMessage(`${baseMessageId}${suffix}`, {
+					'#DATE#': accessDate
+				});
+
+				// a restriction phrase missing from the locale must not hide the description itself
+				return text || main_core.Loc.getMessage(baseMessageId);
 			}
 		},
 		methods: {
@@ -831,7 +951,6 @@ this.BX = this.BX || {};
 		<button
 			v-if="isActive && !isFullSettings"
 			type="button"
-			data-testid="disk-sharing-public-settings-button"
 			@click="onToggleSettings"
 			class="access-public-block__open-settings"
 			data-testid="disk-sharing-access-public-settings-toggle"
@@ -925,9 +1044,11 @@ this.BX = this.BX || {};
 			}
 		},
 		emits: ['toggle', 'blockedToggle'],
-		setup() {
+		data() {
+			const titleId = `disk-sharing-public-access-title-${main_core.Text.getRandom()}`;
 			return {
-				SWITCHER_OPTIONS
+				titleId,
+				switcherOptions: buildAccessibleSwitcherOptions(titleId)
 			};
 		},
 		methods: {
@@ -948,12 +1069,13 @@ this.BX = this.BX || {};
 				data-testid="disk-sharing-access-public-switcher"
 				:isChecked="isActive"
 				:isDisabled="isDisabled"
-				:options="SWITCHER_OPTIONS"
+				:options="switcherOptions"
 				@check="handleToggle(true)"
 				@uncheck="handleToggle(false)"
 			/>
 			<TextXl
 				tag="div"
+				:id="titleId"
 				className="access-public-block__title"
 			>
 				${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_SWITCHER_ACTION')}
@@ -993,7 +1115,10 @@ this.BX = this.BX || {};
 		emits: ['update:isPassword', 'update:password', 'save'],
 		data() {
 			return {
-				isPasswordStubCleared: false
+				isPasswordStubCleared: false,
+				passwordFieldKey: 0,
+				passwordCheckboxId: `disk-sharing-public-password-checkbox-${main_core.Text.getRandom()}`,
+				passwordWarningId: `disk-sharing-public-password-warning-${main_core.Text.getRandom()}`
 			};
 		},
 		computed: {
@@ -1002,6 +1127,10 @@ this.BX = this.BX || {};
 			AirButtonStyle: () => ui_vue3_components_button.AirButtonStyle,
 			ButtonSize: () => ui_vue3_components_button.ButtonSize,
 			passwordPlaceholder: () => main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_PASSWORD_PLACEHOLDER'),
+			passwordAriaLabel: () => main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_PASSWORD_FIELD'),
+			hasPasswordWarning() {
+				return this.password.length > 0;
+			},
 			isSaveDisabled() {
 				return this.isSaving || this.password.trim().length < 8;
 			},
@@ -1010,6 +1139,12 @@ this.BX = this.BX || {};
 			}
 		},
 		watch: {
+			showPasswordStub(next) {
+				if (next) {
+					// recreate the field to reset its inner "password visible" state
+					this.passwordFieldKey++;
+				}
+			},
 			hasSavedPassword(next) {
 				if (next) {
 					this.isPasswordStubCleared = false;
@@ -1027,7 +1162,34 @@ this.BX = this.BX || {};
 				this.isPasswordStubCleared = false;
 			}
 		},
+		mounted() {
+			this.syncPasswordDescription();
+			this.syncPasswordToggle();
+		},
+		updated() {
+			this.syncPasswordDescription();
+			this.syncPasswordToggle();
+		},
 		methods: {
+			syncPasswordToggle() {
+				// PasswordField has no prop to disable its show/hide button alone
+				const toggle = this.$refs.passwordInputWrap?.querySelector('button');
+				if (toggle) {
+					toggle.disabled = this.showPasswordStub;
+				}
+			},
+			syncPasswordDescription() {
+				// PasswordField has no prop for aria-describedby of its inner input
+				const input = this.$refs.passwordInputWrap?.querySelector('input');
+				if (!input) {
+					return;
+				}
+				if (this.hasPasswordWarning) {
+					input.setAttribute('aria-describedby', this.passwordWarningId);
+				} else {
+					input.removeAttribute('aria-describedby');
+				}
+			},
 			onToggle(event) {
 				if (this.isSaving) {
 					return;
@@ -1054,6 +1216,7 @@ this.BX = this.BX || {};
 				<input
 					class="ui-ctl-element"
 					type="checkbox"
+					:id="passwordCheckboxId"
 					:checked="isPassword"
 					:disabled="isSaving"
 					data-testid="disk-sharing-access-public-password-toggle"
@@ -1061,6 +1224,8 @@ this.BX = this.BX || {};
 				>
 				<TextSm
 					tag="label"
+					:for="passwordCheckboxId"
+					data-testid="disk-sharing-access-public-password-label"
 					className="access-public-block__password-label"
 				>
 					${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_SET_PASSWORD')}
@@ -1068,7 +1233,7 @@ this.BX = this.BX || {};
 			</div>
 			<div class="access-public-block__save-wrapper" v-if="isPassword">
 				<div class="access-public-block__save-container">
-					<div class="access-public-block__password-unput-wrapper">
+					<div class="access-public-block__password-unput-wrapper" ref="passwordInputWrap">
 						<span
 							v-if="showPasswordStub"
 							class="access-public-block__password-stub"
@@ -1077,6 +1242,7 @@ this.BX = this.BX || {};
 							••••••••
 						</span>
 						<PasswordField
+							:key="passwordFieldKey"
 							:modelValue="password"
 							@update:modelValue="onPasswordChange"
 							@focus="onPasswordFocus"
@@ -1086,6 +1252,7 @@ this.BX = this.BX || {};
 							:stretched="true"
 							:disabled="isSaving"
 							:placeholder="showPasswordStub ? '' : passwordPlaceholder"
+							:ariaLabel="passwordAriaLabel"
 							data-testid="disk-sharing-access-public-password-input"
 						/>
 					</div>
@@ -1100,9 +1267,10 @@ this.BX = this.BX || {};
 					/>
 				</div>
 				<Text2Xs
-					tag="label"
+					tag="span"
+					:id="passwordWarningId"
 					className="access-public-block__password-warning"
-					v-if="password.length > 0"
+					v-if="hasPasswordWarning"
 				>
 					${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_PASSWORD_LABEL')}
 				</Text2Xs>
@@ -1170,6 +1338,7 @@ this.BX = this.BX || {};
 			},
 			setCopiedState() {
 				this.isCopied = true;
+				announce('DISK_SHARING_ACCESS_POPUP_COPY_LINK_BUTTON_SUCCESS');
 				clearTimeout(this.resetCopiedStateTimeout);
 				this.resetCopiedStateTimeout = setTimeout(() => {
 					this.isCopied = false;
@@ -1311,7 +1480,7 @@ this.BX = this.BX || {};
 				return [externalLinkDisableReasons.option, externalLinkDisableReasons.feature, externalLinkDisableReasons.objectOption].includes(this.publicLinkDisabledReason);
 			},
 			visibleCopyLink() {
-				return this.isActivePublicLink && !this.isCopyLinkHiddenByDisableReason;
+				return this.isActivePublicLink && main_core.Type.isStringFilled(this.getPublicLink) && !this.isCopyLinkHiddenByDisableReason;
 			},
 			hasSavedPassword() {
 				return Boolean(this.publicLink?.password);
@@ -1829,7 +1998,7 @@ this.BX = this.BX || {};
 			imageKey: MemberImageKey.Group
 		},
 		department: {
-			labelKey: 'DISK_SHARING_ACCESS_POPUP_MEMBER_TYPE_DEPARTMENT',
+			labelKey: 'DISK_SHARING_ACCESS_POPUP_MEMBER_TYPE_DEPARTMENT_MSGVER_1',
 			labelColor: '--ui-color-base-4',
 			nameColor: '--ui-color-base-1',
 			imageKey: MemberImageKey.Department
@@ -1971,6 +2140,7 @@ this.BX = this.BX || {};
 			},
 			getMenuOptions() {
 				return {
+					// the menu keeps aria-expanded of its trigger while it is open and puts the closed state back
 					bindElement: this.$refs.accessButton,
 					targetContainer: document.body,
 					closeOnItemClick: true,
@@ -1989,52 +2159,56 @@ this.BX = this.BX || {};
 		<div
 			class="access-private-user__wrapper"
 			:data-testid="'disk-sharing-access-private-member-' + entityId"
-			role="listitem"
+			role="row"
 			:style="{ color: rowColor }"
 		>
-			<img
-				v-if="ownAvatar"
-				class="access-private-user__avatar"
-				data-testid="disk-sharing-member-avatar"
-				loading="lazy"
-				decoding="async"
-				:src="ownAvatar"
-				alt=""
-			>
-			<span
-				v-else
-				class="access-private-user__avatar"
-				data-testid="disk-sharing-member-avatar"
-				:class="avatarModifier"
-			></span>
-			<div class="access-private-user__info-wrapper">
-				<Text3Xs
-					v-if="memberLabel"
-					tag="p"
-					wrap="truncate"
-					data-testid="disk-sharing-member-label"
-					:title="memberLabel"
-					:style="{ color: memberLabelColor }"
+			<div class="access-private-user__member" role="cell">
+				<img
+					v-if="ownAvatar"
+					class="access-private-user__avatar"
+					data-testid="disk-sharing-member-avatar"
+					loading="lazy"
+					decoding="async"
+					:src="ownAvatar"
+					alt=""
 				>
-					{{ memberLabel }}
-				</Text3Xs>
-				<TextXs
-					tag="p"
-					wrap="truncate"
-					data-testid="disk-sharing-member-name"
-					:title="title"
-					:style="{ color: 'inherit' }"
-				>
-					{{ title }}
-				</TextXs>
+				<span
+					v-else
+					class="access-private-user__avatar"
+					data-testid="disk-sharing-member-avatar"
+					:class="avatarModifier"
+				></span>
+				<div class="access-private-user__info-wrapper">
+					<Text3Xs
+						v-if="memberLabel"
+						tag="p"
+						wrap="break-words"
+						data-testid="disk-sharing-member-label"
+						:title="memberLabel"
+						:style="{ color: memberLabelColor }"
+					>
+						{{ memberLabel }}
+					</Text3Xs>
+					<TextXs
+						tag="p"
+						wrap="break-words"
+						data-testid="disk-sharing-member-name"
+						:title="title"
+						:style="{ color: 'inherit' }"
+					>
+						{{ title }}
+					</TextXs>
+				</div>
 			</div>
-			<div class="access-private-user__change-access">
+			<div class="access-private-user__change-access" role="cell">
 				<button
 					ref="accessButton"
 					type="button"
 					class="access-private-user__access-button"
 					:data-testid="'disk-sharing-access-private-member-right-' + entityId"
 					:aria-label="accessButtonLabel"
+					aria-haspopup="menu"
+					aria-expanded="false"
 					:disabled="readOnly"
 					@click="openMenu"
 				>
@@ -2267,17 +2441,20 @@ this.BX = this.BX || {};
 			v-if="items.length"
 			class="access-private-add-employess__selected"
 			data-testid="disk-sharing-members-selected"
+			role="table"
 		>
-			<div class="access-private-head__menu">
+			<div class="access-private-head__menu" role="row">
 				<TextSm
 					tag="p"
 					className="access-private-head__user-title"
+					role="columnheader"
 				>
 					${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_USERS_NAME')}
 				</TextSm>
 				<TextSm
 					tag="p"
 					className="access-private-head__access-level"
+					role="columnheader"
 				>
 					${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_ACCESS_LEVEL')}
 				</TextSm>
@@ -2285,7 +2462,7 @@ this.BX = this.BX || {};
 			<div
 				class="access-private-user__users-container"
 				data-testid="disk-sharing-access-private-members"
-				role="list"
+				role="rowgroup"
 			>
 				<PrivateUserItem
 					v-for="item in items"
@@ -2304,13 +2481,259 @@ this.BX = this.BX || {};
 	`
 	};
 
+	const STATUS_IDLE = 'idle';
+	const STATUS_LOADING = 'loading';
+	const STATUS_EMPTY = 'empty';
+	const STATUS_ERROR = 'error';
+
+	// @vue/component
+	const AccessContact = {
+		name: 'AccessContact',
+		components: {
+			Popup: ui_vue3_components_popup.Popup
+		},
+		props: {
+			objectId: {
+				type: [Number, String],
+				required: true
+			},
+			uniqueCode: {
+				type: String,
+				default: null
+			},
+			initialContact: {
+				type: Object,
+				default: null
+			},
+			openChatInNewTab: {
+				type: Boolean,
+				default: false
+			}
+		},
+		data() {
+			return {
+				isOpen: false,
+				contact: this.initialContact,
+				status: STATUS_IDLE,
+				requestPromise: null,
+				profilePromise: null,
+				popupId: `disk-sharing-access-contact-${main_core.Text.getRandom(8)}`,
+				actionId: `disk-sharing-access-contact-action-${main_core.Text.getRandom(8)}`
+			};
+		},
+		computed: {
+			popupOptions() {
+				return {
+					id: this.popupId,
+					bindElement: this.$refs.profileAnchor,
+					width: 284,
+					padding: 14,
+					angle: true,
+					autoHide: true,
+					closeByEsc: true,
+					targetContainer: document.body,
+					className: 'disk-sharing-access-contact-popup'
+				};
+			}
+		},
+		watch: {
+			initialContact(contact) {
+				if (contact) {
+					this.contact = contact;
+					this.status = STATUS_IDLE;
+				}
+			}
+		},
+		methods: {
+			// the phrases are read on render: a template string would freeze them at the import of the module
+			loc(code) {
+				return main_core.Loc.getMessage(code);
+			},
+			onOpen() {
+				if (this.contact) {
+					void this.showContactProfile();
+					return;
+				}
+				this.isOpen = true;
+				if (this.status === STATUS_IDLE) {
+					void this.loadContact();
+				}
+			},
+			onClose() {
+				if (!this.isOpen) {
+					// the window is taken away by the component itself for the mini profile, which owns the focus then
+					return;
+				}
+				this.isOpen = false;
+				this.returnFocus();
+			},
+			returnFocus() {
+				const action = this.$refs.action;
+				const activeElement = document.activeElement;
+				const isFocusLost = !activeElement || activeElement === document.body || !activeElement.isConnected;
+				const isFocusInside = Boolean(document.getElementById(this.popupId)?.contains(activeElement));
+
+				// a click outside has already put the focus where the user wanted it
+				if (action && (isFocusLost || isFocusInside)) {
+					action.focus();
+				}
+			},
+			loadContact() {
+				if (this.requestPromise !== null) {
+					return this.requestPromise;
+				}
+				this.status = STATUS_LOADING;
+				this.requestPromise = getAccessContact({
+					objectId: this.objectId,
+					uniqueCode: this.uniqueCode
+				}).then(async contact => {
+					this.contact = contact;
+					this.status = contact ? STATUS_IDLE : STATUS_EMPTY;
+					if (contact && this.isOpen) {
+						await this.showContactProfile();
+					}
+				}).catch(() => {
+					this.status = STATUS_ERROR;
+				}).finally(() => {
+					this.requestPromise = null;
+				});
+				return this.requestPromise;
+			},
+			onRetry() {
+				if (this.contact) {
+					void this.showContactProfile();
+					return;
+				}
+				void this.loadContact();
+			},
+			showContactProfile() {
+				if (!this.contact?.id || this.profilePromise !== null) {
+					return this.profilePromise;
+				}
+				const userId = Number(this.contact.id);
+				if (this.isOpen) {
+					this.status = STATUS_LOADING;
+				}
+				this.profilePromise = main_core.Runtime.loadExtension('intranet.user.mini-profile').then(async ({
+					UserMiniProfileManager
+				}) => {
+					if (!UserMiniProfileManager) {
+						throw new Error('UserMiniProfileManager is not available');
+					}
+					this.isOpen = false;
+					await this.$nextTick();
+					UserMiniProfileManager.create({
+						id: `disk-sharing-access-contact-${userId}`,
+						userId,
+						bindElement: this.$refs.profileAnchor,
+						direction: 'viewport',
+						openChatInNewTab: this.openChatInNewTab
+					}).show();
+				}).catch(() => {
+					this.status = STATUS_ERROR;
+					this.isOpen = true;
+				}).finally(() => {
+					this.profilePromise = null;
+				});
+				return this.profilePromise;
+			}
+		},
+		template: `
+		<span
+			ref="profileAnchor"
+			data-testid="disk-sharing-access-contact-profile-anchor"
+		>
+			<button
+				ref="action"
+				:id="actionId"
+				type="button"
+				class="access-private-block__contact-action"
+				data-testid="disk-sharing-access-contact-action"
+				aria-haspopup="dialog"
+				:aria-expanded="isOpen"
+				@click.stop="onOpen"
+			>
+				{{ loc('DISK_SHARING_ACCESS_POPUP_ACCESS_CONTACT_ACTION') }}
+			</button>
+		</span>
+		<Popup
+			v-if="isOpen"
+			:options="popupOptions"
+			@close="onClose"
+		>
+			<div
+				class="disk-sharing-access-contact"
+				data-testid="disk-sharing-access-contact-content"
+				role="dialog"
+				:aria-labelledby="actionId"
+			>
+				<div
+					v-if="status === '${STATUS_LOADING}'"
+					class="disk-sharing-access-contact__status"
+					data-testid="disk-sharing-access-contact-loading"
+					role="status"
+					aria-live="polite"
+					aria-busy="true"
+				>
+					<span>{{ loc('DISK_SHARING_ACCESS_POPUP_ACCESS_CONTACT_SEARCHING') }}</span>
+					<span class="disk-sharing-access-contact__dots" aria-hidden="true">
+						<span v-for="dot in 3" :key="dot" data-testid="disk-sharing-access-contact-dot">.</span>
+					</span>
+				</div>
+				<div
+					v-else-if="status === '${STATUS_EMPTY}'"
+					class="disk-sharing-access-contact__status"
+					data-testid="disk-sharing-access-contact-empty"
+					role="status"
+				>
+					{{ loc('DISK_SHARING_ACCESS_POPUP_ACCESS_CONTACT_NOT_FOUND') }}
+				</div>
+				<div
+					v-else-if="status === '${STATUS_ERROR}'"
+					class="disk-sharing-access-contact__status"
+					data-testid="disk-sharing-access-contact-error"
+					role="status"
+				>
+					<span>{{ loc('DISK_SHARING_ACCESS_POPUP_ACCESS_CONTACT_ERROR') }}</span>
+					<button
+						type="button"
+						class="disk-sharing-access-contact__retry"
+						data-testid="disk-sharing-access-contact-retry"
+						@click="onRetry"
+					>
+						{{ loc('DISK_SHARING_ACCESS_POPUP_ACCESS_CONTACT_RETRY') }}
+					</button>
+				</div>
+			</div>
+		</Popup>
+	`
+	};
+
 	// @vue/component
 	const PrivateAccessDescription = {
 		name: 'PrivateAccessDescription',
 		components: {
+			AccessContact,
+			TextSm: ui_system_typography_vue.TextSm,
 			TextXl: ui_system_typography_vue.TextXl
 		},
 		props: {
+			objectId: {
+				type: [Number, String],
+				required: true
+			},
+			uniqueCode: {
+				type: String,
+				default: null
+			},
+			accessContact: {
+				type: Object,
+				default: null
+			},
+			openChatInNewTab: {
+				type: Boolean,
+				default: false
+			},
 			isChangeSettings: {
 				type: Boolean,
 				required: true
@@ -2332,15 +2755,29 @@ this.BX = this.BX || {};
 			isSettingsBlocked: {
 				type: Boolean,
 				default: false
+			},
+			isReadOnlyCopyAccess: {
+				type: Boolean,
+				default: false
 			}
 		},
 		computed: {
+			// read on render: a template string would freeze the phrase at the import of the module
+			readOnlyHintText() {
+				return main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_READ_ONLY_PRIVATE_HINT');
+			},
 			accessIdToText() {
 				return ACCESS_PRIVATE_SELECT_FULL_TEXT[this.selectedAccessId];
 			},
 			privateDescriptionText() {
 				if (this.isChangeSettings) {
 					return main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_SELECT_ACCESS_PRIVATE_USERS');
+				}
+				if (this.isReadOnlyCopyAccess) {
+					if (this.accessIdToText === 'DENIED' && this.numberEmployees > 0) {
+						return main_core.Loc.getMessage(`DISK_SHARING_ACCESS_POPUP_READ_ONLY_PRIVATE_DESCRIPTION_DENIED_WITH_MEMBERS_${this.entityType}`);
+					}
+					return main_core.Loc.getMessage(`DISK_SHARING_ACCESS_POPUP_READ_ONLY_PRIVATE_DESCRIPTION_${this.accessIdToText}_${this.entityType}`);
 				}
 				if (this.numberEmployees > 0) {
 					return main_core.Loc.getMessage(`DISK_SHARING_ACCESS_POPUP_EXTENDED_PRIVATE_DESCRIPTION_${this.entityType}`);
@@ -2372,10 +2809,25 @@ this.BX = this.BX || {};
 			>
 				{{ privateDescriptionText }}
 			</TextXl>
+			<TextSm
+				v-if="isReadOnlyCopyAccess && !isChangeSettings"
+				tag="p"
+				className="access-private-block__read-only-hint"
+				data-testid="disk-sharing-access-private-read-only-hint"
+			>
+				<span data-testid="disk-sharing-access-private-read-only-hint-text">
+					{{ readOnlyHintText }}
+				</span>
+				<AccessContact
+					:objectId="objectId"
+					:uniqueCode="uniqueCode"
+					:initialContact="accessContact"
+					:openChatInNewTab="openChatInNewTab"
+				/>
+			</TextSm>
 		</div>
 		<button
 			v-if="!isChangeSettings && (canChangeRights || isSettingsBlocked)"
-			data-testid="disk-sharing-private-settings-button"
 			@click="onChangeSettingsClick"
 			class="access-private-block__open-settings"
 			data-testid="disk-sharing-access-private-settings-toggle"
@@ -2408,9 +2860,11 @@ this.BX = this.BX || {};
 			}
 		},
 		emits: ['toggle'],
-		setup() {
+		data() {
+			const titleId = `disk-sharing-private-full-settings-title-${main_core.Text.getRandom()}`;
 			return {
-				SWITCHER_OPTIONS
+				titleId,
+				switcherOptions: buildAccessibleSwitcherOptions(titleId)
 			};
 		},
 		template: `
@@ -2419,12 +2873,13 @@ this.BX = this.BX || {};
 				class="access-private-block__switcher"
 				data-testid="disk-sharing-access-private-switcher"
 				:isChecked="isActive"
-				:options="SWITCHER_OPTIONS"
+				:options="switcherOptions"
 				@check="$emit('toggle', true)"
 				@uncheck="$emit('toggle', false)"
 			/>
 			<TextXl
 				tag="p"
+				:id="titleId"
 				className="access-private-block__title"
 			>
 				${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_FULL_SETTINGS')}
@@ -2452,6 +2907,7 @@ this.BX = this.BX || {};
 		emits: ['update:isAllowControl', 'update:isDownload'],
 		data() {
 			return {
+				accessControlCheckboxId: `disk-sharing-private-access-control-checkbox-${main_core.Text.getRandom()}`,
 				downloadCheckboxId: `disk-sharing-private-download-checkbox-${main_core.Text.getRandom()}`
 			};
 		},
@@ -2468,12 +2924,15 @@ this.BX = this.BX || {};
 			<div class="ui-ctl ui-ctl-checkbox ui-ctl-xs access-private-block__allow-control">
 				<input
 					type="checkbox"
+					:id="accessControlCheckboxId"
 					:checked="isAllowControl"
 					data-testid="disk-sharing-access-private-allow-control"
 					@change="onToggleIsAllowControl"
 				>
 				<TextSm
 					tag="label"
+					:for="accessControlCheckboxId"
+					data-testid="disk-sharing-access-private-allow-control-label"
 					className="access-private-block__access-control-label"
 				>
 					${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_CHECKOUT_ACCESS_CONTROL_LABEL')}
@@ -2490,6 +2949,7 @@ this.BX = this.BX || {};
 				<TextSm
 					tag="label"
 					:for="downloadCheckboxId"
+					data-testid="disk-sharing-private-download-label"
 					className="access-private-block__download-label"
 				>
 					${main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_CHECKOUT_DOWNLOAD_LABEL')}
@@ -2601,9 +3061,17 @@ this.BX = this.BX || {};
 				type: [Number, String],
 				required: true
 			},
+			uniqueCode: {
+				type: String,
+				default: null
+			},
 			entityType: {
 				type: String,
 				default: 'FILE'
+			},
+			openChatInNewTab: {
+				type: Boolean,
+				default: false
 			},
 			// called directly instead of an event: saving may outlive the block on a tab switch
 			reloadAccessRights: {
@@ -2624,8 +3092,20 @@ this.BX = this.BX || {};
 		},
 		computed: {
 			getLink() {
-				const unifiedLink = this.accessRights?.membersAccess?.unifiedLink;
-				return unifiedLink?.link ?? '';
+				const membersAccess = this.accessRights?.membersAccess;
+				if (!membersAccess) {
+					return '';
+				}
+				const unifiedLink = membersAccess.unifiedLink;
+				if (unifiedLink?.link) {
+					return unifiedLink.link;
+				}
+
+				// the grid helper comes with the legacy script of the disk, which not every page carries
+				if (this.entityType === 'FOLDER' || !main_core.Type.isFunction(BX.Disk?.getUrlToShowObjectInGrid)) {
+					return '';
+				}
+				return new URL(BX.Disk.getUrlToShowObjectInGrid(this.objectId), window.location.origin).href;
 			},
 			canChangeRights() {
 				return this.accessRights?.membersAccess?.canChangeRights === true;
@@ -2635,6 +3115,10 @@ this.BX = this.BX || {};
 			},
 			isSettingsBlocked() {
 				return this.membersAccessDisableReason === membersAccessDisableReasons.feature;
+			},
+			// only a link for employees makes the read-only texts true: the internal fallback link is no such link
+			isReadOnlyCopyAccess() {
+				return this.accessRights?.membersAccess?.canChangeRights === false && this.membersAccessDisableReason === null && Boolean(this.accessRights?.membersAccess?.unifiedLink?.link);
 			},
 			memberItems() {
 				return Object.values(this.membersDraftById);
@@ -2847,12 +3331,17 @@ this.BX = this.BX || {};
 		<div>
 			<div class="access-private-block__wrapper" data-testid="disk-sharing-access-private-block">
 				<PrivateAccessDescription
+					:objectId="objectId"
+					:uniqueCode="uniqueCode"
+					:accessContact="accessRights?.membersAccess?.accessContact ?? null"
+					:openChatInNewTab="openChatInNewTab"
 					:isChangeSettings="isChangeSettings"
 					:entityType="entityType"
 					:selectedAccessId="selectedAccessId"
 					:numberEmployees="numberEmployees"
 					:canChangeRights="canChangeRights"
 					:isSettingsBlocked="isSettingsBlocked"
+					:isReadOnlyCopyAccess="isReadOnlyCopyAccess"
 					@changeSettings="toggleSettings"
 					@blockedSettings="handleBlockedPrivateSettings"
 				/>
@@ -2916,7 +3405,7 @@ this.BX = this.BX || {};
 			this.loader = null;
 		},
 		template: `
-		<div class="disk-sharing-access-popup__loader">
+		<div class="disk-sharing-access-popup__loader" aria-hidden="true">
 			<span ref="container"></span>
 		</div>
 	`
@@ -2994,6 +3483,10 @@ this.BX = this.BX || {};
 				type: Boolean,
 				required: true
 			},
+			tabsId: {
+				type: String,
+				required: true
+			},
 			objectId: {
 				type: [Number, String],
 				required: true
@@ -3010,6 +3503,10 @@ this.BX = this.BX || {};
 				type: String,
 				default: 'default'
 			},
+			openChatInNewTab: {
+				type: Boolean,
+				default: false
+			},
 			closeDialog: {
 				type: Function,
 				required: true
@@ -3019,6 +3516,7 @@ this.BX = this.BX || {};
 			return {
 				accessRights: this.initialAccessRights,
 				accessRightsLoading: this.initialAccessRights === null,
+				accessRightsReading: false,
 				// a saving of the public tab outlives the block that started it, so what it blocks is kept
 				// here, above the tabs, and comes back together with the tab
 				publicSavingState: {
@@ -3030,6 +3528,12 @@ this.BX = this.BX || {};
 			};
 		},
 		computed: {
+			tabPanelId() {
+				return getTabPanelId(this.tabsId);
+			},
+			selectedTabId() {
+				return getTabId(this.tabsId, this.isPublic);
+			},
 			entityType() {
 				const typeFile = this.accessRights?.typeFile;
 				if (typeFile === null) {
@@ -3052,6 +3556,7 @@ this.BX = this.BX || {};
 		},
 		methods: {
 			async loadAccessRights() {
+				this.accessRightsReading = true;
 				try {
 					this.accessRights = await getAccessRights({
 						objectId: this.objectId,
@@ -3062,6 +3567,7 @@ this.BX = this.BX || {};
 					this.closeDialog();
 				} finally {
 					this.accessRightsLoading = false;
+					this.accessRightsReading = false;
 				}
 			},
 			applyPublicLink(publicLink) {
@@ -3076,7 +3582,15 @@ this.BX = this.BX || {};
 		},
 		template: `
 		<SharingAccessLoader v-if="accessRightsLoading"/>
-		<div v-else-if="accessRights" class="disk-sharing-access-popup__state">
+		<div
+			v-else-if="accessRights"
+			:id="tabPanelId"
+			class="disk-sharing-access-popup__state"
+			data-testid="disk-sharing-access-tabpanel"
+			role="tabpanel"
+			:aria-labelledby="selectedTabId"
+			:aria-busy="accessRightsReading ? 'true' : null"
+		>
 			<AnimateWrapper>
 				<SharingAccessPublicSettings
 					v-if="isPublic"
@@ -3091,7 +3605,9 @@ this.BX = this.BX || {};
 					v-else
 					:accessRights="accessRights"
 					:objectId="objectId"
+					:uniqueCode="uniqueCode"
 					:entityType="entityType"
+					:openChatInNewTab="openChatInNewTab"
 					:reloadAccessRights="loadAccessRights"
 				/>
 			</AnimateWrapper>
@@ -3128,6 +3644,10 @@ this.BX = this.BX || {};
 				type: String,
 				default: 'default'
 			},
+			openChatInNewTab: {
+				type: Boolean,
+				default: false
+			},
 			closeDialog: {
 				type: Function,
 				required: true
@@ -3135,19 +3655,22 @@ this.BX = this.BX || {};
 		},
 		data() {
 			return {
-				isPublic: this.initialTab === 'public'
+				isPublic: this.initialTab === 'public',
+				tabsId: `disk-sharing-access-tabs-${main_core.Text.getRandom(8)}`
 			};
 		},
 		template: `
 		<SharingAccessWrapper data-testid="disk-sharing-access-popup">
-			<SharingAccessButtons v-model:isPublic="isPublic" />
+			<SharingAccessButtons v-model:isPublic="isPublic" :tabsId="tabsId" />
 			<SharingAccessMainSettings
 				:objectId="objectId"
 				:uniqueCode="uniqueCode"
 				:initialAccessRights="initialAccessRights"
 				:mode="mode"
+				:openChatInNewTab="openChatInNewTab"
 				:closeDialog="closeDialog"
 				:isPublic="isPublic"
+				:tabsId="tabsId"
 			/>
 		</SharingAccessWrapper>
 	`
@@ -3161,22 +3684,26 @@ this.BX = this.BX || {};
 		#uniqueCode = null;
 		#initialTab = null;
 		#mode = 'default';
+		#openChatInNewTab = false;
 		#onAfterHide = null;
 		#initialAccessRights = null;
 		#openGeneration = 0;
 		#pendingHide = null;
 		// a close of the window is under way and its handler has not been called yet
 		#hiding = false;
+		#focusTrap = null;
 		async open(params = {}) {
 			const openGeneration = ++this.#openGeneration;
 			const objectId = params.objectId;
 			const uniqueCode = params.uniqueCode ?? null;
 			const initialTab = params.initialTab ?? null;
 			const mode = params.mode ?? 'default';
+			const openChatInNewTab = params.openChatInNewTab === true;
 			const onAfterHide = params.onAfterHide ?? null;
 			if (!objectId) {
 				throw new Error('SharingPopupDialog.open: objectId is required');
 			}
+			announce('DISK_SHARING_ACCESS_POPUP_ANNOUNCE_LOADING');
 			let initialAccessRights;
 			try {
 				initialAccessRights = await getAccessRights({
@@ -3192,6 +3719,7 @@ this.BX = this.BX || {};
 			if (!this.#isCurrentOpen(openGeneration)) {
 				return;
 			}
+			let hadFocusInRebuiltContent = false;
 			if (this.#dialog && !this.#canShowDialog()) {
 				this.#discardDialog();
 
@@ -3202,12 +3730,14 @@ this.BX = this.BX || {};
 			} else if (this.#app) {
 				// the application is rebuilt inside a window that stays where it is: style.css keeps the window in
 				// the centre of the viewport on its own, so the content may change height without being repositioned
+				hadFocusInRebuiltContent = this.#findPopupNode()?.contains(document.activeElement) ?? false;
 				this.#unmount();
 			}
 			this.#objectId = objectId;
 			this.#uniqueCode = uniqueCode;
 			this.#initialTab = initialTab;
 			this.#mode = mode;
+			this.#openChatInNewTab = openChatInNewTab;
 			this.#onAfterHide = onAfterHide;
 			this.#initialAccessRights = initialAccessRights;
 			if (!this.#dialog) {
@@ -3215,11 +3745,15 @@ this.BX = this.BX || {};
 				this.#dialog = new ui_system_dialog.Dialog({
 					title: main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_ACCESS_DIALOG_TITLE'),
 					content: this.#container,
-					width: 550,
+					// no width is asked for here: style.css sizes the window
 					hasOverlay: true,
 					background: ui_system_dialog.DialogBackground.vibrant,
 					events: {
-						onAfterShow: () => this.#markPopup(),
+						onShow: () => this.#createFocusTrap(),
+						onAfterShow: () => {
+							this.#markPopup();
+							this.#focusTrap?.activate();
+						},
 						// every hide is seen here first: close(), the close button, the overlay and Esc alike
 						onHide: () => this.#handleHide(),
 						onAfterHide: () => this.#handleAfterHide()
@@ -3230,6 +3764,9 @@ this.BX = this.BX || {};
 				this.#mount();
 			}
 			this.#dialog.show();
+			if (hadFocusInRebuiltContent) {
+				this.#restoreInitialFocus();
+			}
 		}
 		#findPopupNode() {
 			return this.#container?.closest('.popup-window') ?? null;
@@ -3240,7 +3777,42 @@ this.BX = this.BX || {};
 				main_core.Dom.addClass(popup, 'disk-sharing-access-popup');
 				// the window belongs to main.popup and is built outside the application tree
 				popup.dataset.testid = 'disk-sharing-access-popup';
+				// the dialog draws its title but never binds it to the window
+				main_core.Dom.attr(popup, 'aria-label', main_core.Loc.getMessage('DISK_SHARING_ACCESS_POPUP_ACCESS_DIALOG_TITLE'));
 			}
+		}
+
+		// main.popup keeps a trap of its own when the portal turns it on: a second one would fight it for the focus
+		#createFocusTrap() {
+			const popupNode = this.#findPopupNode();
+			const popup = popupNode ? main_popup.PopupManager.getPopupById(popupNode.id) : null;
+			if (!popup || popup.getFocusTrap() !== null) {
+				return;
+			}
+			this.#focusTrap = new ui_a11y.FocusTrap(popupNode, {
+				initialFocus: ['[data-autofocus]', 'container'],
+				isolateOutside: true,
+				restoreFocus: true
+			});
+			// the focus is still on the initiator here and comes back to it on release
+			this.#focusTrap.captureActiveElement();
+			// exempts the overlay from the isolation the way main.popup does: an inert overlay takes no click to close
+			const overlay = document.getElementById(`popup-window-overlay-${popup.getId()}`);
+			main_core.Dom.attr(overlay, 'data-focus-trap', this.#focusTrap.getId());
+		}
+
+		// the window is shown already, so no trap sets its initial focus again, and the focused node is gone
+		// together with the old content
+		#restoreInitialFocus() {
+			const popupNode = this.#findPopupNode();
+			const trap = this.#focusTrap ?? main_popup.PopupManager.getPopupById(popupNode?.id)?.getFocusTrap();
+			if (trap?.isActive()) {
+				trap.applyInitialFocus();
+			}
+		}
+		#releaseFocusTrap() {
+			this.#focusTrap?.destroy();
+			this.#focusTrap = null;
 		}
 		close() {
 			if (this.#hiding) {
@@ -3291,6 +3863,7 @@ this.BX = this.BX || {};
 				callback: this.#onAfterHide
 			};
 			this.#hiding = true;
+			this.#releaseFocusTrap();
 		}
 		#handleAfterHide() {
 			const pendingHide = this.#pendingHide;
@@ -3313,6 +3886,7 @@ this.BX = this.BX || {};
 				initialTab: this.#initialTab,
 				initialAccessRights: this.#initialAccessRights,
 				mode: this.#mode,
+				openChatInNewTab: this.#openChatInNewTab,
 				closeDialog: this.close.bind(this)
 			});
 			this.#app.mount(this.#container);
@@ -3330,6 +3904,7 @@ this.BX = this.BX || {};
 				this.#initialTab = null;
 				this.#initialAccessRights = null;
 				this.#mode = 'default';
+				this.#openChatInNewTab = false;
 			}
 		}
 
@@ -3348,12 +3923,14 @@ this.BX = this.BX || {};
 		#reset() {
 			// the generation is left alone: the start of the hide has already devalued the openings in flight,
 			// and one more increment would cancel an opening started after the close
+			this.#releaseFocusTrap();
 			this.#unmount();
 			this.#destroyDialog();
 			this.#objectId = null;
 			this.#initialTab = null;
 			this.#initialAccessRights = null;
 			this.#mode = 'default';
+			this.#openChatInNewTab = false;
 			this.#onAfterHide = null;
 		}
 		#isCurrentOpen(openGeneration) {
@@ -3363,5 +3940,5 @@ this.BX = this.BX || {};
 
 	exports.SharingPopupDialog = SharingPopupDialog;
 
-})(this.BX.Disk = this.BX.Disk || {}, BX, BX.Main, BX.UI.System, BX.Vue3, BX.Vue3.Components, BX.UI.IconSet, BX.UI, BX.UI.IconSet, window, BX.UI.System.Input.Vue, BX.UI.System.Menu, BX.UI.DatePicker, BX.UI.System.Typography.Vue, BX.Main, BX.UI.Vue3.Components, BX.UI.EntitySelector, BX);
+})(this.BX.Disk = this.BX.Disk || {}, BX, BX.Main, BX.UI.Accessibility, BX.UI.System, BX.Vue3, BX.Vue3.Components, BX.UI.IconSet, BX.UI, BX.UI.IconSet, window, BX.Disk.SharingEvents, BX.UI.System.Input.Vue, BX.UI.System.Menu, BX.UI.DatePicker, BX.UI.System.Typography.Vue, BX.Main, BX.UI.Vue3.Components, BX.UI.EntitySelector, BX.UI.Vue3.Components, BX);
 //# sourceMappingURL=sharing-popup.bundle.js.map

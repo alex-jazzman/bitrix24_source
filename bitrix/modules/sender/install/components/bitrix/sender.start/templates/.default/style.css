@@ -43,6 +43,13 @@
 	cursor: pointer;
 }
 
+/* Both classes are needed to outweigh height: 50px from ui.tile.list, which loads later and wins on a tie. */
+/* .ui-tile-list-item pads only the bottom, so a grown tile needs a top pad to keep text off the edge. */
+.ui-tile-list-item.sender-ui-tile-custom-list-item {
+	height: auto;
+	padding-top: 15px;
+}
+
 .sender-ui-tile-custom-list-item-title {
 	margin-bottom: 10px;
 	text-align: center;
@@ -52,10 +59,7 @@
 .sender-ui-tile-custom-list-item-subtitle {
 	margin-bottom: 20px;
 	max-width: calc(100% - 20px);
-	max-height: calc(100% - 39px - 24px);
 	text-align: center;
-	overflow: hidden;
-	text-overflow: ellipsis;
 }
 
 .sender-ui-tile-icon-service-yandex-master {

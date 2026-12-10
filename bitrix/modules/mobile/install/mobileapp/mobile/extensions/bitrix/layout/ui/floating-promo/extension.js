@@ -179,6 +179,21 @@ jn.define('layout/ui/floating-promo', (require, exports, module) => {
 	};
 
 	/**
+	 * How high the visible part of the layer reaches from the bottom of the screen: the frame without the
+	 * air over the card.
+	 * @param {FloatingPromoReserveParams} params
+	 * @returns {FloatingPromoReserve}
+	 */
+	const getFloatingPromoCover = (params) => {
+		const frame = getFloatingPromoFrame(params);
+
+		return {
+			expanded: frame.expanded - PADDING_TOP,
+			collapsed: frame.collapsed - PADDING_TOP,
+		};
+	};
+
+	/**
 	 * @extends {PureComponent<FloatingPromoProps, FloatingPromoState>}
 	 */
 	class FloatingPromoComponent extends PureComponent
@@ -323,11 +338,11 @@ jn.define('layout/ui/floating-promo', (require, exports, module) => {
 		/**
 		 * The collapsed state grows out of its own centre, so it is centred in an anchor of its peak size.
 		 * Without the extra room the state hits the anchor bounds at the peak of the overshoot and loses its
-		 * corner radius; the anchor is inset by half of that room so that the edges of the settled state
-		 * still meet the edges of the card. The anchor is placed against the border box of the layer -
-		 * absolute children ignore the padding of their parent, the bottom band of the screen among it -
-		 * so the whole bottom padding of the layer is part of its offsets, and the gap above the band is
-		 * what keeps the peak inside the layer.
+		 * corner radius; the anchor is inset by half of that room so that the settled state lands on the
+		 * bottom of the card and on its own gap from the edge of the screen. The anchor is placed against
+		 * the border box of the layer - absolute children ignore the padding of their parent, the bottom
+		 * band of the screen among it - so the whole bottom padding of the layer is part of its offsets,
+		 * and the gap above the band is what keeps the peak inside the layer.
 		 *
 		 * Neither the tree nor the set of style keys changes with the state, and that is deliberate: the end
 		 * of the transition is a handover of numbers, and a node that also changes its place in the tree or
@@ -369,7 +384,7 @@ jn.define('layout/ui/floating-promo', (require, exports, module) => {
 				{
 					style: {
 						position: 'absolute',
-						right: PADDING_HORIZONTAL - GAP_MIN,
+						right: this.#getCollapsedInsetEnd() - GAP_MIN,
 						bottom: getPaddingBottom(safeArea) - GAP_MIN,
 						width: collapsedSize.width + BUTTON_OVERSHOOT,
 						height: collapsedSize.height + BUTTON_OVERSHOOT,
@@ -419,7 +434,15 @@ jn.define('layout/ui/floating-promo', (require, exports, module) => {
 				return { left: 0, paddingLeft: PADDING_HORIZONTAL };
 			}
 
-			return { width: PADDING_HORIZONTAL + collapsedWidth, paddingLeft: 0 };
+			return { width: this.#getCollapsedInsetEnd() + collapsedWidth, paddingLeft: 0 };
+		}
+
+		/**
+		 * @returns {number}
+		 */
+		#getCollapsedInsetEnd()
+		{
+			return this.props.collapsedInsetEnd ?? PADDING_HORIZONTAL;
 		}
 
 		/**
@@ -651,6 +674,7 @@ jn.define('layout/ui/floating-promo', (require, exports, module) => {
 		collapsed: requiredForCollapsible(PropTypes.func),
 		collapsedHeight: requiredForCollapsible(PropTypes.number),
 		collapsedWidth: requiredForCollapsible(PropTypes.number),
+		collapsedInsetEnd: PropTypes.number,
 		onCollapseStarted: PropTypes.func,
 		safeArea: PropTypes.bool,
 		style: PropTypes.object,
@@ -664,5 +688,6 @@ jn.define('layout/ui/floating-promo', (require, exports, module) => {
 		FloatingPromo: (props) => new FloatingPromoComponent(props),
 		getFloatingPromoReserve,
 		getFloatingPromoFrame,
+		getFloatingPromoCover,
 	};
 });

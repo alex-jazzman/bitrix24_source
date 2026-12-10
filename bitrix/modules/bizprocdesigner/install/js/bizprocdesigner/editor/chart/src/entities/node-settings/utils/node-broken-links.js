@@ -1,7 +1,9 @@
+import { Type } from 'main.core';
 import { PORT_TYPES } from '../../../shared/constants';
 import { type PortId } from '../../../shared/types';
 import { resolveBrokenLinkOwners } from '../../../shared/utils';
 import { PORTLESS_RULES_KEY } from '../api';
+import { TEMPLATE_DATA_FIELD_NAMES } from '../constants';
 import { PORTLESS_RULE } from '../stores/node-settings-store';
 import { type Construction, type NodeSettings, type Rule, type TRuleCard } from '../types';
 
@@ -55,9 +57,28 @@ type SectionCandidate = {
 	value: mixed,
 };
 
+// A base-settings snapshot carries the whole template for the legacy dialog: a reference written in
+// a default of a parameter, a variable or a constant is not written in the construction.
+function withoutTemplateData(rawActivityData: mixed): mixed
+{
+	if (!Type.isPlainObject(rawActivityData))
+	{
+		return rawActivityData;
+	}
+
+	const payload = { ...rawActivityData };
+	TEMPLATE_DATA_FIELD_NAMES.forEach((fieldName) => {
+		delete payload[fieldName];
+	});
+
+	return payload;
+}
+
 function payloadOf(expression: mixed): Array<mixed>
 {
-	return PAYLOAD_KEYS.map((key) => expression?.[key]);
+	return PAYLOAD_KEYS.map((key) => (
+		key === 'rawActivityData' ? withoutTemplateData(expression?.[key]) : expression?.[key]
+	));
 }
 
 function rulePortOf(ruleKey: string): NodeBrokenLinkRulePort

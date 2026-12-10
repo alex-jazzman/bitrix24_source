@@ -22,6 +22,22 @@ BX.TileGrid.Grid = function(options)
 	this.style = null;
 	this.containerWidth = null;
 	this.countItemsPerRow = null;
+	this.cssLayout = options.cssLayout === true;
+	this.cssLayoutColumns = null;
+	this.cssLayoutObserver = null;
+	if (this.cssLayout)
+	{
+		// In the CSS layout mode the count of tiles per row is always the one of the current host width.
+		Object.defineProperty(this, 'countItemsPerRow', {
+			configurable: true,
+			enumerable: true,
+			get()
+			{
+				return this.getCssLayoutColumns();
+			},
+			set() {},
+		});
+	}
 	this.layout = {
 		container: null,
 		content: null
@@ -29,6 +45,7 @@ BX.TileGrid.Grid = function(options)
 	this.emptyBlock = null;
 	this.loader = null;
 	this.dragger = new BX.TileGrid.DragDrop(this);
+	this.deferredDests = null;
 	this.gridTile = null;
 	this.backspaceButton = null;
 	this.deleteButton = null;
@@ -37,6 +54,10 @@ BX.TileGrid.Grid = function(options)
 	this.firstCurrentItem = null;
 	this.currentItem = null;
 	this.itemType = this.getItemType(options.itemType);
+	this.moveContexts = null;
+	this.movedBefore = null;
+	this.destAreaRefreshPending = false;
+	this.resetMoveRegistry();
 	this.loadData(options);
 	this.bindEvents();
 
@@ -177,6 +198,79 @@ BX.TileGrid.Grid.prototype =
 		this.items[this.items.length - 1].afterRender();
 	},
 
+	/**
+	 * Inserts the tiles with one operation and reads the position of each new DnD destination once, after it.
+	 */
+	appendItems: function(items)
+	{
+		if (!BX.type.isArray(items) || items.length === 0)
+		{
+			return;
+		}
+
+		var from = this.items.length;
+		for (var i = 0; i < items.length; i++)
+		{
+			this.addItem(items[i]);
+		}
+
+		var newItems = this.items.slice(from);
+		var fragment = document.createDocumentFragment();
+		var nodes = this.renderDeferringDests(newItems, fragment);
+		for (var node = fragment.firstChild; node; node = node.nextSibling)
+		{
+			BX.addClass(node, 'ui-grid-tile-item-inserted');
+		}
+
+		this.container.appendChild(fragment);
+		this.refreshDeferredDests(nodes);
+
+		for (var k = 0; k < newItems.length; k++)
+		{
+			newItems[k].afterRender();
+		}
+	},
+
+	isDeferringDests: function()
+	{
+		return BX.type.isArray(this.deferredDests);
+	},
+
+	/**
+	 * Renders the items into the target while the grid registers DnD destinations without reading their position.
+	 * Returns the nodes of the deferred destinations.
+	 */
+	renderDeferringDests: function(items, target)
+	{
+		this.deferredDests = [];
+		try
+		{
+			for (var i = 0; i < items.length; i++)
+			{
+				target.appendChild(items[i].render());
+			}
+
+			return this.deferredDests;
+		}
+		finally
+		{
+			this.deferredDests = null;
+		}
+	},
+
+	refreshDeferredDests: function(nodes)
+	{
+		if (!BX.type.isArray(nodes) || nodes.length === 0 || !this.dragger || !window.jsDD)
+		{
+			return;
+		}
+
+		for (var i = 0; i < nodes.length; i++)
+		{
+			window.jsDD.refreshDestArea(nodes[i]);
+		}
+	},
+
 	addItem: function (options)
 	{
 		// var item = new BX.TileGrid.Item(options);
@@ -191,6 +285,8 @@ BX.TileGrid.Grid.prototype =
 
 	_deleteItem: function(item, success)
 	{
+		this.captureMoveContext(item);
+		this.unregisterItemDragDrop(item);
 		item.removeNode();
 		for (var i = 0; i < this.items.length; i++)
 		{
@@ -220,6 +316,241 @@ BX.TileGrid.Grid.prototype =
 		this._deleteItem(item, function (item) {
 			BX.onCustomEvent(this, "TileGrid.Grid:onItemRemove", [item, this]);
 		}.bind(this));
+	},
+
+	/**
+	 * Takes the node of the item out of jsDD before the node is dropped; an active drag of the grid is cancelled.
+	 */
+	unregisterItemDragDrop: function(item)
+	{
+		if (!this.dragger || !item || !item.layout || !item.layout.container)
+		{
+			return;
+		}
+
+		var node = item.layout.container;
+		if (node.__bxddid === undefined && node.__bxddeid === undefined)
+		{
+			return;
+		}
+
+		this.dragger.cancelDrag();
+
+		if (node.__bxddid !== undefined)
+		{
+			this.dragger.unregisterItem(node);
+		}
+
+		if (node.__bxddeid !== undefined)
+		{
+			this.dragger.unregisterDrop(node);
+		}
+	},
+
+	/**
+	 * Forgets the places of the items taken out: after it restoreItem refuses them.
+	 */
+	resetMoveRegistry()
+	{
+		this.moveContexts = new WeakMap();
+		this.movedBefore = new WeakMap();
+	},
+
+	ensureMoveRegistry()
+	{
+		if (!this.moveContexts || !this.movedBefore)
+		{
+			this.resetMoveRegistry();
+		}
+	},
+
+	isPresentItem(item)
+	{
+		return this.items.includes(item);
+	},
+
+	/**
+	 * Remembers the neighbours of an item that is being taken out of the grid. The next item keeps the taken out
+	 * one as its "ghost", so an item taken out after it is attached to the ghost and not to an earlier item.
+	 */
+	captureMoveContext(item)
+	{
+		const index = this.items.indexOf(item);
+		if (index === -1)
+		{
+			return;
+		}
+
+		this.ensureMoveRegistry();
+
+		const ghost = this.movedBefore.get(item);
+		const previousItem = (ghost && !this.isPresentItem(ghost)) ? ghost : (this.items[index - 1] || null);
+		const nextItem = this.items[index + 1] || null;
+
+		this.moveContexts.set(item, { previousItem, nextItem });
+
+		if (nextItem)
+		{
+			const existing = this.movedBefore.get(nextItem);
+			if (!existing || existing === item || this.isPresentItem(existing))
+			{
+				this.movedBefore.set(nextItem, item);
+			}
+		}
+	},
+
+	/**
+	 * Puts an item taken out by moveItem or removeItem back at its old place: after the nearest previous item
+	 * still in the grid, or at the start. Returns false if the item has no place to return to (it was not taken
+	 * out, the grid was redrawn since) or an item with the same id is in the grid. Fires no events.
+	 *
+	 * The item is drawn again on the same object: render() and afterRender() of the item type must be repeatable
+	 * and draw the current fields of the item.
+	 *
+	 * @param {BX.TileGrid.Item} item
+	 * @return {boolean}
+	 */
+	restoreItem(item)
+	{
+		if (!item)
+		{
+			return false;
+		}
+
+		this.ensureMoveRegistry();
+
+		const context = this.moveContexts.get(item);
+		if (!context || this.getItem(item.id))
+		{
+			return false;
+		}
+
+		const place = this.findRestorePlace(context);
+
+		const oldNode = item.layout && item.layout.container;
+		if (oldNode && oldNode.parentNode)
+		{
+			BX.Dom.remove(oldNode);
+		}
+
+		if (this.items.length === 0)
+		{
+			this.removeEmptyBlock();
+			this.unSetMinHeightContainer();
+		}
+
+		// The returned item is drawn unselected: its old selection belonged to the drag that took it out.
+		/* eslint-disable no-param-reassign */
+		item.selected = false;
+		item.checked = false;
+		/* eslint-enable no-param-reassign */
+
+		const position = this.insertRestoredNode(item.render(), place);
+		this.items.splice(position, 0, item);
+		item.afterRender();
+		this.moveContexts.delete(item);
+
+		if (this.isDragPending())
+		{
+			this.scheduleDestAreaRefresh();
+		}
+
+		return true;
+	},
+
+	/**
+	 * The place of a restored item: after the nearest previous item still in the grid (anchorItem), before its
+	 * old next item (nextItem) when the chain of previous items breaks, or at the start (both null).
+	 */
+	findRestorePlace(context)
+	{
+		let cursor = context.previousItem;
+		let steps = this.items.length + 1000;
+		while (cursor && steps > 0)
+		{
+			steps--;
+			if (this.isPresentItem(cursor))
+			{
+				return { anchorItem: cursor, nextItem: null };
+			}
+
+			const cursorContext = this.moveContexts.get(cursor);
+			if (!cursorContext)
+			{
+				const nextItem = (context.nextItem && this.isPresentItem(context.nextItem)) ? context.nextItem : null;
+
+				return { anchorItem: null, nextItem };
+			}
+
+			cursor = cursorContext.previousItem;
+		}
+
+		return { anchorItem: null, nextItem: null };
+	},
+
+	/**
+	 * Inserts the node of a restored item at its place and returns the index of the item in the items.
+	 */
+	insertRestoredNode(node, place)
+	{
+		if (place.anchorItem)
+		{
+			BX.Dom.insertAfter(node, place.anchorItem.layout.container);
+
+			return this.items.indexOf(place.anchorItem) + 1;
+		}
+
+		const nextNode = place.nextItem
+			? place.nextItem.layout.container
+			: (this.items[0] && this.items[0].layout.container) || null
+		;
+		if (nextNode)
+		{
+			// BX.Dom.insertBefore is the main.core API the rule asks for.
+			// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods
+			BX.Dom.insertBefore(node, nextNode);
+		}
+		else
+		{
+			BX.Dom.append(node, this.container);
+		}
+
+		return place.nextItem ? this.items.indexOf(place.nextItem) : 0;
+	},
+
+	/**
+	 * Whether jsDD has a drag pressed (before the threshold) or going on: the grid registers its tiles in jsDD.
+	 */
+	isDragPending()
+	{
+		// The grid is built on the global jsDD of main/dd.js.
+		// eslint-disable-next-line @bitrix24/bitrix24-rules/no-jsdd, no-undef
+		return Boolean(jsDD.bPreStarted || jsDD.bStarted);
+	},
+
+	/**
+	 * Recalculates the jsDD targets once after a synchronous series of restores during a drag, before the next
+	 * mouse event.
+	 */
+	scheduleDestAreaRefresh()
+	{
+		if (this.destAreaRefreshPending)
+		{
+			return;
+		}
+
+		this.destAreaRefreshPending = true;
+		Promise.resolve()
+			.then(() => {
+				this.destAreaRefreshPending = false;
+				if (this.isDragPending())
+				{
+					// eslint-disable-next-line @bitrix24/bitrix24-rules/no-jsdd, no-undef
+					jsDD.refreshDestArea();
+				}
+			})
+			.catch(() => {})
+		;
 	},
 
 	moveItem: function(sourceItem, destinationItem)
@@ -304,8 +635,37 @@ BX.TileGrid.Grid.prototype =
 		this.setStyle();
 	},
 
+	isCssLayout()
+	{
+		return this.cssLayout === true;
+	},
+
+	getCssLayoutColumns()
+	{
+		return Math.max(1, this.calculateCountItemsPerRow());
+	},
+
+	applyCssLayoutColumns()
+	{
+		const columns = this.getCssLayoutColumns();
+		if (columns === this.cssLayoutColumns || !this.container)
+		{
+			return;
+		}
+
+		BX.Dom.style(this.container, '--ui-tile-grid-columns', String(columns));
+		this.cssLayoutColumns = columns;
+	},
+
 	setStyle: function()
 	{
+		if (this.isCssLayout())
+		{
+			this.applyCssLayoutColumns();
+
+			return;
+		}
+
 		if(this.calculateCountItemsPerRow() === this.countItemsPerRow)
 		{
 			return
@@ -480,8 +840,29 @@ BX.TileGrid.Grid.prototype =
 				margin: "0 -" + this.getTileMargin() + "px"
 			}
 		});
+		if (this.isCssLayout())
+		{
+			this.container = this.createCssLayoutContainer();
+		}
 
 		return this.container;
+	},
+
+	createCssLayoutContainer()
+	{
+		const container = BX.create('div', {
+			attrs: {
+				id: this.getId(),
+				className: 'ui-grid-tile ui-grid-tile--css-layout',
+			},
+		});
+		BX.Dom.style(container, '--ui-tile-grid-margin', `${this.getTileMargin()}px`);
+		if (this.getSizeRatio())
+		{
+			BX.Dom.style(container, '--ui-tile-grid-size-ratio', String(this.getSizeRatio()));
+		}
+
+		return container;
 	},
 
 	setMinHeightContainer: function()
@@ -507,7 +888,7 @@ BX.TileGrid.Grid.prototype =
 
 	setHeightContainer: function()
 	{
-		this.container.style.height = this.container.offsetHeight;
+		this.container.style.height = this.container.offsetHeight + 'px';
 	},
 
 	unSetHeightContainer: function()
@@ -560,7 +941,9 @@ BX.TileGrid.Grid.prototype =
 	redraw: function(items)
 	{
 		BX.onCustomEvent('BX.TileGrid.Grid:beforeRedraw', [this]);
+		this.resetMoveRegistry();
 
+		this.items.forEach(this.unregisterItemDragDrop, this);
 		this.items.forEach(function(item)
 		{
 			item.removeNode(false);
@@ -582,13 +965,16 @@ BX.TileGrid.Grid.prototype =
 		this.getWrapper();
 
 		this.setStyle(this.getContainerWidth());
-		for (var x = 0, item; x < this.items.length; x++)
+		if (this.isCssLayout() && !this.cssLayoutObserver && BX.type.isFunction(window.ResizeObserver))
 		{
-			item = this.items[x];
-			this.container.appendChild(item.render());
+			this.cssLayoutObserver = new ResizeObserver(this.setStyle.bind(this));
+			this.cssLayoutObserver.observe(this.renderTo);
 		}
 
+		var deferredDests = this.renderDeferringDests(this.items, this.container);
+
 		this.renderTo.appendChild(this.container);
+		this.refreshDeferredDests(deferredDests);
 
 		for (var i = 0; i < this.items.length; i++)
 		{

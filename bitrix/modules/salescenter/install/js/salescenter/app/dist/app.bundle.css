@@ -14,6 +14,78 @@
 	z-index: 1000;
 }
 
+.salescenter-app-wrapper,
+.salescenter-button-panel {
+	--salescenter-app-focus-ring-gap: calc(
+		var(--salescenter-a11y-focus-ring-width, 2px) + var(--salescenter-a11y-focus-ring-offset, 2px) + 1px
+	);
+}
+
+.salescenter-app-wrapper :is(a, button, input, select, textarea, [tabindex], [contenteditable="true"]),
+.salescenter-button-panel :is(a, button, input, select, textarea, [tabindex]) {
+	scroll-margin: 8px 0 80px;
+}
+
+.salescenter-app-wrapper :is(a, button, input, select, textarea, [tabindex], [contenteditable="true"]):focus-visible,
+.salescenter-button-panel :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+	outline: var(--salescenter-a11y-focus-ring-width) solid var(--salescenter-a11y-focus-ring-color);
+	outline-offset: var(--salescenter-a11y-focus-ring-offset);
+}
+
+/* Embedded controls with their own focus ring keep a single ring.
+   catalog.sku-tree variation pills draw an inset ring via ::before, so the shared outline is removed.
+   ui.entity-selector tags and buttons get a ring on their wrapper; the shared ring on the focused
+   control is kept because it has a gap from the border, and the wrapper ring is removed. */
+.salescenter-app-wrapper .product-item-scu-list .ui-ctl-radio-selector:focus-visible {
+	outline: none;
+}
+
+/* Row inputs of the product form are followed by the currency or unit box, which is painted over
+   the right part of the input ring. The focused input is lifted above its neighbours. */
+.salescenter-app-wrapper .catalog-pf-product-input-wrapper .catalog-pf-product-input:focus-visible {
+	position: relative;
+	z-index: 1;
+}
+
+.salescenter-app-wrapper .ui-tag-selector-item:has(.ui-tag-selector-tag-content:focus-visible), /* @chef-ignore */
+.salescenter-app-wrapper .ui-tag-selector-item:has(button:focus-visible), /* @chef-ignore */
+.salescenter-app-wrapper .ui-tag-selector-create-button:has(button:focus-visible) { /* @chef-ignore */
+	outline: none;
+}
+
+/* The tag item clips its content, so it stops clipping while its link is focused: the title truncates
+   on its own. The items row clips too, so 2px of the outer padding moves into the row to fit the ring
+   without shifting the tags; the create button keeps its position. */
+.salescenter-app-wrapper .ui-tag-selector-tag:has(> .ui-tag-selector-tag-content:focus-visible) { /* @chef-ignore */
+	overflow: visible;
+}
+
+.salescenter-app-wrapper .ui-tag-selector-outer-container {
+	padding-inline: 1px;
+}
+
+.salescenter-app-wrapper .ui-tag-selector-items {
+	box-sizing: border-box;
+	padding-inline: 2px;
+}
+
+.salescenter-app-wrapper .ui-tag-selector-create-button {
+	margin-right: 4px;
+}
+
+/* ui.text-editor: the editable area is full-width inside a scroll container that clips its outline,
+   so the shared ring is moved to the editor frame. Browsers without support keep the default ring. */
+@supports selector(:has(*)) {
+	.salescenter-app-wrapper .ui-text-editor-editable:focus-visible {
+		outline: none;
+	}
+
+	.salescenter-app-wrapper .ui-text-editor:has(.ui-text-editor-editable:focus-visible) { /* @chef-ignore */
+		outline: var(--salescenter-a11y-focus-ring-width) solid var(--salescenter-a11y-focus-ring-color);
+		outline-offset: var(--salescenter-a11y-focus-ring-offset);
+	}
+}
+
 .salescenter-app-left-side {
 	display: flex;
 	flex-direction: column;
@@ -538,6 +610,15 @@
 	padding-left: 4px;
 }
 
+.ui-sidepanel-sidebar.salescenter-app-sidebar .ui-sidepanel-menu {
+	margin: 0 var(--salescenter-app-focus-ring-gap) 0 0;
+}
+
+.ui-sidepanel-sidebar.salescenter-app-sidebar .ui-sidepanel-menu-link {
+	margin: var(--salescenter-app-focus-ring-gap) 0;
+	padding-left: 8px;
+}
+
 .btn-send-crm {
 	position: absolute;
 	right: 35px;
@@ -587,7 +668,11 @@
 }
 
 .salescenter-app-sidebar .salescenter-app-sidebar-menu-active .ui-sidepanel-menu-link .ui-sidepanel-menu-link-text {
-	margin: 0 0 0 -12px;
+	margin: 0 0 0 -8px;
+}
+
+.salescenter-app-sidebar .salescenter-app-sidebar-menu-link--static {
+	cursor: default;
 }
 
 .salescenter-form-error {
@@ -731,9 +816,12 @@
 
 /*salescenter-app-payment-by-sms-item*/
 
+/* clip instead of hidden: a hidden box is a scroll container, and scrolling a focused control into view
+   with its scroll-margin shifts the step content inside the clipped box. flow-root keeps the block
+   formatting context that overflow: hidden established. */
 .salescenter-app-payment-by-sms-item {
-	display: block;
-	overflow: hidden;
+	display: flow-root;
+	overflow: clip;
 	position: relative;
 	min-height: 20px;
 	padding: 16px 30px 5px 59px;
@@ -763,7 +851,7 @@
 	position: absolute;
 	left: 0;
 	top: 0;
-	width: 59px;
+	width: 54px;
 	bottom: 0;
 	background: var(--ui-color-primary-alt);
 }
@@ -907,7 +995,16 @@
 
 .salescenter-app-payment-by-sms-item-title-collapsible {
 	padding: 0 35px 17px 1px;
+}
+
+.salescenter-app-payment-by-sms-item-title-collapsible .salescenter-app-payment-by-sms-item-title-text,
+.salescenter-app-payment-by-sms-item-title-collapsible:after {
 	cursor: pointer;
+}
+
+.salescenter-app-payment-by-sms-item-title-collapsible
+.salescenter-app-payment-by-sms-item-container-payment-title-item-text:not([role="button"]) {
+	cursor: inherit;
 }
 
 .salescenter-app-payment-by-sms-item-title-collapsible:after {
@@ -1007,17 +1104,30 @@
 }
 
 .salescenter-app-payment-collapsible-block {
-	max-height: 2000px;
+	display: grid;
+	grid-template-rows: 1fr;
 	padding: 0;
 	opacity: var(--ui-opacity-full);
 	transition: .7s;
 }
 
+.salescenter-app-payment-collapsible-block__content {
+	min-width: 0;
+	min-height: 0;
+	/* Clip while expanding and reveal focus rings only after the expansion has finished. */
+	transition: overflow 0s linear .7s allow-discrete;
+}
+
 .salescenter-app-payment-collapsible-block.salescenter-app-payment-collapsible-block-collapsed {
-	max-height: 0;
+	visibility: hidden;
+	grid-template-rows: 0fr;
 	opacity: var(--ui-opacity-none);
-	overflow: hidden;
 	transition: .2s;
+}
+
+.salescenter-app-payment-collapsible-block-collapsed > .salescenter-app-payment-collapsible-block__content {
+	overflow: hidden;
+	transition: overflow 0s allow-discrete;
 }
 
 .salescenter-app-payment-by-sms-item-hide .salescenter-app-payment-by-sms-item-container {
@@ -1207,7 +1317,7 @@
 	border: none !important;
 	border-radius: 0;
 	appearance: none;
-	outline: none !important;
+	outline: none;
 	cursor: pointer;
 }
 
@@ -1230,7 +1340,7 @@
 	border-radius: var(--ui-border-radius-sm);
 	margin: 7px;
 	cursor: pointer;
-	transition: 180ms;
+	transition: 180ms, outline 0s, outline-offset 0s;
 }
 
 .salescenter-app-payment-by-sms-item-container-payment-item:before {
@@ -1376,6 +1486,47 @@
 
 .salescenter-app-payment-by-sms-item-container-payment-item-text-add + .salescenter-app-payment-by-sms-item-container-payment-item-text-add {
 	margin-left: 15px;
+}
+
+.salescenter-app-sberb2b-promo {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-xs, 8px);
+	vertical-align: top;
+	cursor: pointer;
+}
+
+.salescenter-app-payment-by-sms-item-container-payment-item-text-add + .salescenter-app-sberb2b-promo {
+	margin-left: 15px;
+}
+
+.salescenter-app-sberb2b-promo:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.salescenter-app-sberb2b-promo__banner {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs, 4px);
+	padding: 2px 8px 2px 4px;
+	border-radius: var(--ui-border-radius-pill, 99rem);
+	background: var(--ui-color-accent-soft-green-3, #e7fff5);
+}
+
+.salescenter-app-sberb2b-promo__icon {
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+	background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' viewBox='0 0 22 22'%3E%3Cg clip-path='url(%23a)'%3E%3Cpath fill='%2321a038' d='M19.272 4.236c.51.67.943 1.398 1.289 2.168l-9.8 7.322-4.096-2.602v-3.13l4.096 2.601z'/%3E%3Cpath fill='url(%23b)' d='M2.486 10.903q0-.21.01-.419l-2.482-.123q-.014.27-.014.544a11 11 0 0 0 .818 4.172A10.9 10.9 0 0 0 3.15 18.61l1.76-1.783a8.4 8.4 0 0 1-1.796-2.717 8.5 8.5 0 0 1-.63-3.208'/%3E%3Cpath fill='url(%23c)' d='M10.76 2.518q.207.001.412.012l.124-2.516a10.6 10.6 0 0 0-4.655.814 10.7 10.7 0 0 0-3.49 2.366l1.761 1.784a8.2 8.2 0 0 1 2.681-1.821 8.15 8.15 0 0 1 3.166-.639'/%3E%3Cpath fill='url(%23d)' d='M10.759 19.288c-.139 0-.276 0-.414-.011l-.124 2.515q.268.015.538.014c1.412.002 2.811-.28 4.116-.828a10.7 10.7 0 0 0 3.487-2.366l-1.757-1.783a8.2 8.2 0 0 1-2.681 1.82 8.2 8.2 0 0 1-3.165.639'/%3E%3Cpath fill='url(%23e)' d='m15.423 3.981 2.092-1.562A10.62 10.62 0 0 0 10.755 0v2.518a8.15 8.15 0 0 1 4.668 1.463'/%3E%3Cpath fill='%2321a038' d='M21.518 10.903a11 11 0 0 0-.17-1.954l-2.315 1.73v.224a8.5 8.5 0 0 1-.711 3.4 8.4 8.4 0 0 1-2.014 2.814l1.67 1.871a10.9 10.9 0 0 0 2.618-3.661c.61-1.393.924-2.9.922-4.424'/%3E%3Cpath fill='url(%23f)' d='M10.76 19.288a8.2 8.2 0 0 1-3.357-.721 8.3 8.3 0 0 1-2.777-2.041l-1.845 1.692a10.7 10.7 0 0 0 3.613 2.653 10.6 10.6 0 0 0 4.365.935z'/%3E%3Cpath fill='url(%23g)' d='m5.211 4.689-1.67-1.871A10.9 10.9 0 0 0 .924 6.479c-.61 1.393-.925 2.9-.923 4.424h2.486a8.5 8.5 0 0 1 .71-3.4 8.4 8.4 0 0 1 2.015-2.814'/%3E%3C/g%3E%3Cdefs%3E%3ClinearGradient id='b' x1='3.654' x2='.873' y1='18.297' y2='10.365' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='.14' stop-color='%23f1e813'/%3E%3Cstop offset='.3' stop-color='%23e6e418'/%3E%3Cstop offset='.58' stop-color='%23c9da26'/%3E%3Cstop offset='.89' stop-color='%23a2cc39'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='3.861' x2='10.879' y1='3.639' y2='1' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='.06' stop-color='%230fa7df'/%3E%3Cstop offset='.54' stop-color='%230098f8'/%3E%3Cstop offset='.92' stop-color='%230290ea'/%3E%3C/linearGradient%3E%3ClinearGradient id='d' x1='10.057' x2='17.976' y1='20.286' y2='18.521' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='.12' stop-color='%23a2cc39'/%3E%3Cstop offset='.28' stop-color='%2386c239'/%3E%3Cstop offset='.87' stop-color='%23219f38'/%3E%3C/linearGradient%3E%3ClinearGradient id='e' x1='10.239' x2='17.017' y1='.843' y2='2.907' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='.06' stop-color='%230290ea'/%3E%3Cstop offset='.79' stop-color='%230c89ca'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='3.405' x2='10.789' y1='17.911' y2='20.634' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='.13' stop-color='%23f1e813'/%3E%3Cstop offset='.3' stop-color='%23eae616'/%3E%3Cstop offset='.53' stop-color='%23d8df1f'/%3E%3Cstop offset='.8' stop-color='%23bad52d'/%3E%3Cstop offset='.98' stop-color='%23a2cc39'/%3E%3C/linearGradient%3E%3ClinearGradient id='g' x1='.926' x2='3.95' y1='11.208' y2='3.446' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='.07' stop-color='%23a2cc39'/%3E%3Cstop offset='.26' stop-color='%2381c45e'/%3E%3Cstop offset='.92' stop-color='%230fa7df'/%3E%3C/linearGradient%3E%3CclipPath id='a'%3E%3Cpath fill='%23fff' d='M0 0h22v22H0z'/%3E%3C/clipPath%3E%3C/defs%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.salescenter-app-sberb2b-promo__text {
+	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: 18px;
+	color: var(--ui-color-base-1, #333);
 }
 
 .salescenter-app-payment-by-sms-item-container-payment-title-item-wrapper {
@@ -1662,8 +1813,8 @@
 	content: '';
 	position: absolute;
 	top: 15px;
-	right: -15px;
-	width: 15px;
+	right: -7px;
+	width: 7px;
 	height: 1px;
 	background: #e0e2e4;
 }
@@ -1778,7 +1929,7 @@
 	border: none !important;
 	border-radius: 0;
 	appearance: none;
-	outline: none !important;
+	outline: none;
 	cursor: pointer;
 }
 
@@ -2319,7 +2470,7 @@
 	background: var(--ui-color-base-solid);
 	border-radius: var(--ui-border-radius-circle);
 	margin-right: 16px;
-	background: url("images/image/salescenter-explanation-userpic.png") center no-repeat;
+	background: url("images/image/salescenter-explanation-userpic.webp") center no-repeat;
 	background-size: cover;
 }
 
@@ -2586,14 +2737,14 @@
 .salescenter-popup-qr__icon {
 	width: var(--icon-phone-width);
 	height: 478px;
-	background-image: url("images/image/salescenter-qr-popup-phone.webp");
+	background-image: url("images/image/salescenter-qr-popup-phone.webp?v=2");
 	background-image: -webkit-image-set(
-		url("images/image/salescenter-qr-popup-phone.webp") 1x,
-		url("images/image/salescenter-qr-popup-phone-2x.webp") 2x
+		url("images/image/salescenter-qr-popup-phone.webp?v=2") 1x,
+		url("images/image/salescenter-qr-popup-phone-2x.webp?v=2") 2x
 	);
 	background-image: image-set(
-		url("images/image/salescenter-qr-popup-phone.webp") 1x,
-		url("images/image/salescenter-qr-popup-phone-2x.webp") 2x
+		url("images/image/salescenter-qr-popup-phone.webp?v=2") 1x,
+		url("images/image/salescenter-qr-popup-phone-2x.webp?v=2") 2x
 	);
 	background-repeat: no-repeat;
 }
@@ -2724,4 +2875,158 @@
 	cursor: pointer;
 }
 
+/* endregion */
+
+.salescenter-app-page-write-disabled,
+.salescenter-app-page-write-disabled:hover,
+.salescenter-app-sidebar .ui-sidepanel-edit-btn:hover .salescenter-app-page-write-disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+
+.salescenter-app-page-header .ui-btn-disabled:hover {
+	color: var(--ui-btn-color);
+}
+
+/* region reflow */
+@media (max-width: 1040px) {
+	.salescenter-app-right-side {
+		min-width: 0;
+	}
+}
+
+@media (max-width: 760px) {
+	.salescenter-app-wrapper {
+		flex-direction: column;
+	}
+
+	.ui-sidepanel-sidebar.salescenter-app-sidebar {
+		width: auto;
+	}
+
+	.salescenter-app-right-side {
+		max-width: none;
+	}
+}
+
+@media (max-width: 700px) {
+	.salescenter-app-payment-by-sms-item-title {
+		flex-wrap: wrap;
+	}
+
+	.salescenter-app-payment-by-sms-item-title-text {
+		flex-basis: 100%;
+	}
+
+	.salescenter-app-payment-by-sms-item-title-info {
+		height: auto;
+		margin-left: 0;
+		white-space: normal;
+	}
+
+	.salescenter-app-payment-by-sms-item-container-payment-item {
+		width: calc(50% - 14px);
+	}
+
+	.salescenter-app-payment-by-sms-item-container-select {
+		flex-wrap: wrap;
+	}
+
+	.salescenter-app-payment-by-sms-item-container-select-item {
+		width: auto;
+		white-space: normal;
+	}
+
+	.salescenter-app-payment-by-sms-message-sender-empty-state {
+		flex-wrap: wrap;
+	}
+
+	.salescenter-app-payment-by-sms-message-sender-empty-state-image {
+		max-width: 100%;
+	}
+
+	.salescenter-app-payment-by-sms-message-sender-empty-state-right-block {
+		flex: 1 1 200px;
+		min-width: 0;
+	}
+
+	.salescenter-app-payment-by-sms-message-sender-empty-state-text {
+		width: auto;
+	}
+
+	.salescenter-app-explanation-area {
+		min-width: 0;
+	}
+
+	.salescenter-app-explanation-text {
+		overflow-wrap: anywhere;
+	}
+
+	.ui-sidepanel-sidebar.salescenter-app-sidebar .ui-sidepanel-menu-link {
+		height: auto;
+		min-height: 36px;
+		line-height: 20px;
+	}
+
+	.salescenter-app-sidebar .ui-sidepanel-menu-link-text {
+		padding: 8px 0;
+		white-space: normal;
+	}
+}
+
+@media (max-width: 480px) {
+	.salescenter-app-right-side {
+		padding: 8px;
+	}
+
+	.salescenter-app-payment-by-sms-item {
+		padding: 16px 10px 5px 44px;
+	}
+
+	.salescenter-app-payment-by-sms-item-counter {
+		width: 40px;
+	}
+
+	.salescenter-app-payment-by-sms-item-counter-rounder {
+		left: 1px;
+	}
+
+	.salescenter-app-payment-by-sms-item-counter-number {
+		margin-left: 5px;
+	}
+
+	.salescenter-app-payment-by-sms-item-counter-line {
+		left: 19px;
+	}
+
+	.salescenter-app-payment-by-sms-message-sender-empty-state-right-block {
+		margin-left: 0;
+	}
+
+	.salescenter-app-payment-by-sms-message-sender-empty-state-text {
+		overflow-wrap: anywhere;
+	}
+
+	.salescenter-app-payment-by-sms-item-title-text {
+		overflow-wrap: anywhere;
+	}
+
+	.salescenter-app-payment-by-sms-item-container-payment-item {
+		width: calc(100% - 14px);
+	}
+
+	.salescenter-amount-block-amount-result {
+		width: 100%;
+	}
+
+	.salescenter-amount-block-stub-icon {
+		flex-shrink: 0;
+	}
+
+	.salescenter-amount-block-stub-text-wrapper {
+		min-width: 0;
+		margin-left: 8px;
+		overflow-wrap: anywhere;
+	}
+}
 /* endregion */

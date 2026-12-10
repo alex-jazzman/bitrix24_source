@@ -1,0 +1,3 @@
+<?php
+$MESS['BICONNECTOR_TABLE_PROVIDER_ERROR_LOAD_FAILED'] = 'Could not load data. Please try again.';
+$MESS['BICONNECTOR_TABLE_PROVIDER_TAB_LABEL'] = 'Tables';

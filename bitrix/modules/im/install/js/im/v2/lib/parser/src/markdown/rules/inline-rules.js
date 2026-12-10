@@ -8,9 +8,16 @@ import {
 	MARKDOWN_PLACEHOLDER_PREFIX,
 	MARKDOWN_PLACEHOLDER_SUFFIX,
 } from '../const.js';
+import { replaceAsteriskItalic } from '../utils/asterisk-italic-scanner.js';
 import { BbTagProtector } from '../utils/bb-tag-protector.js';
 import { EscapeHandler } from '../utils/escape-handler.js';
 import { toMarkdownInertToken } from '../utils/inert-token.js';
+import {
+	codePointEndingAt,
+	codePointStartingAt,
+	isDecimalDigit,
+	isLetterOrDigit,
+} from '../utils/letter-or-digit.js';
 import { scanLinkDestination } from '../utils/link-boundary-scanner.js';
 import { createMarkdownNonce } from '../utils/nonce.js';
 import { UrlProtector } from '../utils/url-protector.js';
@@ -41,6 +48,7 @@ type DestinationProtector = (url: string) => string;
 const MARKDOWN_IMAGE_DEFAULT_SIZE = 'medium';
 
 // Word-like characters for underscore boundary detection (ASCII + Latin Extended + Cyrillic).
+// Deliberately narrower than isLetterOrDigit: widening it changes _ italic in other alphabets.
 const WORD_CHAR = '[\\w\\u00C0-\\u024F\\u0400-\\u04FF]';
 const wordCharPattern = new RegExp(WORD_CHAR);
 
@@ -67,7 +75,6 @@ function inlineCodePlaceholderOnlyPattern(nonce: string): RegExp
 // Hoisted for the same reason as the underscore patterns above; these carry no template dependency.
 const ASTERISK_BOLD_ITALIC_PATTERN = /\*{3}(.+?)\*{3}/g;
 const ASTERISK_BOLD_PATTERN = /\*{2}(.+?)\*{2}/g;
-const ASTERISK_ITALIC_PATTERN = /\*([^\s*](?:.*?[^\s*])?)\*/g;
 const STRIKETHROUGH_PATTERN = /~~(.+?)~~/g;
 const AUTOLINK_URL_PATTERN = /<(https?:\/\/[^>]+)>/g;
 const AUTOLINK_EMAIL_PATTERN = /<([\w%+.-]+@[\d.A-Za-z-]+\.[A-Za-z]{2,})>/g;
@@ -658,6 +665,25 @@ function applyBold(text: string): string
 }
 
 /**
+ * Whether the asterisk at `index` may open or close emphasis. The only condition now: an asterisk
+ * between a letter or digit and a letter or digit, one of them a decimal digit (2*3*4, AB*12*CD),
+ * is an ordinary character. The mobile parser has the same rule; a change goes to both.
+ */
+export function canAsteriskDelimitEmphasis(text: string, index: number): boolean
+{
+	const prev = codePointEndingAt(text, index - 1);
+	const next = codePointStartingAt(text, index + 1);
+
+	// The cheap decimal-digit check first: most asterisks (*important*) have no digit beside them.
+	if (!isDecimalDigit(prev) && !isDecimalDigit(next))
+	{
+		return true;
+	}
+
+	return !(isLetterOrDigit(prev) && isLetterOrDigit(next));
+}
+
+/**
  * Italic: *text* or _text_ → [i]text[/i]
  * Content must not start or end with space for * variant.
  * Underscore variant requires word boundary.
@@ -669,10 +695,8 @@ function applyItalic(text: string): string
 		return text;
 	}
 
-	// Asterisk variant: content must not start/end with space
-	text = text.replaceAll(ASTERISK_ITALIC_PATTERN, (match, content) => {
-		return `[i]${content}[/i]`;
-	});
+	// Asterisk variant: content must not start/end with space (asterisk-italic-scanner.js)
+	text = replaceAsteriskItalic(text, (index) => canAsteriskDelimitEmphasis(text, index));
 
 	// Underscore variant (word boundaries — don't match some_var_name)
 	text = text.replaceAll(

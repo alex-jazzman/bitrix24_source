@@ -15,15 +15,35 @@ declare type ManagersViewState = {
 }
 
 declare type RulesListViewProps = {
+	dialogId: DialogId,
 	dialogType: string,
 	permissions: DialogPermissions,
+	threadsEnabled: boolean,
 	callbacks?: {
 		onChangeUserRoleInRule?: (rule: string, userRole: UserRole) => any,
+		onChangeThreadsEnabled?: (threadsEnabled: boolean) => Promise<boolean>,
 		onDestroyView: () => any,
 	},
 }
 
-declare type RulesListViewState = DialogPermissions
+declare type RulesListViewState = DialogPermissions & {
+	threadsEnabled: boolean,
+}
+
+declare type ThreadSettingsSectionProps = {
+	threadsEnabled?: boolean,
+	isChatType?: boolean,
+	permissions?: {
+		manageThreadCreate?: UserRole,
+		manageThreadPost?: UserRole,
+	},
+	// the store of the row refs, held by the host so that it outlives the render the section is built in
+	ruleRefs?: Record<string, LayoutComponent>,
+	callbacks: {
+		onChangeThreadsEnabled: (threadsEnabled: boolean) => Promise<boolean> | boolean,
+		onChangeUserRoleInRule: (rule: string, userRole: UserRole) => any,
+	},
+}
 
 declare type DialogTypeViewProps = {
 	dialogType: string,
@@ -52,6 +72,8 @@ declare type GroupChatViewProps = {
 	participantsList?: Array<NestedDepartmentSelectorItem>,
 	callbacks?: {
 		onChangeMessagesAutoDeleteDelay?: (delay: number) => any,
+		onChangeThreadsEnabled?: (threadsEnabled: boolean) => any,
+		onChangeThreadRule?: (rule: string, userRole: UserRole) => any,
 		onClickDoneButton?: (props: { title: string, description: string, avatar: string }) => any,
 		onClickCreateButton?: (props: { title: string, description: string, avatar: string }) => any,
 		onChangeAvatar?: () => any,
@@ -75,6 +97,11 @@ declare type GroupChatViewState = {
 	},
 	isInputChanged: boolean,
 	updateDialogInfoState: boolean,
+	threadsEnabled: boolean,
+	threadPermissions: {
+		manageThreadCreate?: UserRole,
+		manageThreadPost?: UserRole,
+	},
 }
 
 declare type ChannelViewProps = GroupChatViewProps;

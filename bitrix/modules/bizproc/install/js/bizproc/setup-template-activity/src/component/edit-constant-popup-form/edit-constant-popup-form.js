@@ -7,6 +7,8 @@ import {
 } from 'ui.vue3.components.button';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { TextXs } from 'ui.system.typography.vue';
+import { resolveListOptionValue } from 'bizproc.setup-template';
+import { revealElementInScrollParent } from '../../utils';
 import { CONSTANT_TYPES } from '../../constants';
 import { normalizeUserValue } from '../../lib/user-value';
 import { toSingleDefaultValue } from '../../lib/constant-default';
@@ -15,9 +17,12 @@ import './edit-constant-popup-form.css';
 import type { ConstantItem, ConstantConfiguration, ConstantSettings } from '../../types';
 
 type OptionModel = {
+	rowId: string,
 	value: string,
 	name: string,
 };
+
+let nextOptionRowId = 0;
 
 import { EntitySelectorConstantSettings } from '../constant-settings/entity-selector/entity-selector';
 import { ValueRuleIntConstantSettings } from '../constant-settings/value-rule/value-rule-int';
@@ -117,7 +122,15 @@ export const EditConstantPopupForm = {
 			options,
 			settings,
 			required: this.item.required,
-			initialOptionsSnapshot: JSON.stringify(options),
+			initialOptionsSnapshot: JSON.stringify(options.map(({ value, name }) => ({ value, name }))),
+			listSelection: (Array.isArray(this.item.default) ? this.item.default : [this.item.default ?? ''])
+				.filter((value) => value !== '')
+				.map((value) => {
+					const key = resolveListOptionValue(value, this.item.options ?? {});
+
+					return { rowId: options.find((option) => option.value === key)?.rowId ?? null, key };
+				}),
+			listDefaultChanged: false,
 			initialSettingsSnapshot: JSON.stringify(settings),
 			isDateMissing: false,
 			errors: {
@@ -132,6 +145,52 @@ export const EditConstantPopupForm = {
 		isSelectType(): boolean
 		{
 			return this.constantType === CONSTANT_TYPES.SELECT;
+		},
+		listResolvedSelection(): Array<{ rowId: ?string, key: string, missing: boolean }>
+		{
+			return this.listSelection.map((selection) => {
+				const row = this.options.find((option) => option.rowId === selection.rowId)
+					?? this.options.find((option) => this.getOptionValue(option) === selection.key);
+
+				return { rowId: row?.rowId ?? null, key: row ? this.getOptionValue(row) : selection.key, missing: !row };
+			});
+		},
+		listMissingValues(): Array<string>
+		{
+			return this.listResolvedSelection.filter((selection) => selection.missing).map((selection) => selection.key);
+		},
+		listSelectedValue: {
+			get(): string | Array<string> | symbol
+			{
+				const keys = this.listResolvedSelection
+					.filter((selection) => !selection.missing)
+					.map((selection) => selection.key);
+
+				if (this.multiple)
+				{
+					return keys;
+				}
+
+				// Keep unresolved defaults distinct from the explicit empty choice in the native select.
+				if (this.listMissingValues.length > 0 || keys.length > 1)
+				{
+					return Symbol('unresolved-list-default');
+				}
+
+				return keys[0] ?? '';
+			},
+			set(value: string | Array<string>): void
+			{
+				this.onListDefaultChange(value);
+			},
+		},
+		listOptionsChanged(): boolean
+		{
+			return JSON.stringify(this.options.map(({ value, name }) => ({ value, name }))) !== this.initialOptionsSnapshot;
+		},
+		listDefaultDescriptionId(): ?string
+		{
+			return this.listMissingValues.length > 0 || this.errors.value ? `list-default-description-${this.item.id}` : null;
 		},
 		isEntitySelector(): boolean
 		{
@@ -163,7 +222,8 @@ export const EditConstantPopupForm = {
 							!== JSON.stringify(normalizeUserValue(this.item.default, this.item.multiple))
 						: this.defaultValue !== this.item.default
 				)
-				|| JSON.stringify(this.options) !== this.initialOptionsSnapshot
+				|| Boolean(this.listDefaultChanged)
+				|| this.listOptionsChanged
 				|| JSON.stringify(this.settings) !== this.initialSettingsSnapshot;
 		},
 		errorMessages(): string
@@ -213,10 +273,23 @@ export const EditConstantPopupForm = {
 		},
 	},
 	watch: {
+		options: {
+			deep: true,
+			handler(): void
+			{
+				if (!this.isSelectType)
+				{
+					return;
+				}
+				this.listSelection = this.listResolvedSelection.map(({ rowId, key }) => ({ rowId, key }));
+			},
+		},
 		constantType(): void
 		{
 			this.options = [];
 			this.defaultValue = '';
+			this.listSelection = [];
+			this.listDefaultChanged = false;
 			// the value rule of the previous type is not allowed on the new one and the server refuses to
 			// save a template carrying it, while the new type offers no control to clear it - so the
 			// settings are dropped as a whole
@@ -251,15 +324,43 @@ export const EditConstantPopupForm = {
 		{
 			const optionLabel = this.$Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_OPTION_LABEL');
 			this.options.push({
+				rowId: `list-option-${nextOptionRowId++}`,
 				value: '',
 				name: `${optionLabel} ${this.options.length + 1}`,
 			});
 			this.errors.options.push('');
+			void this.$nextTick(() => revealElementInScrollParent(this.$refs.addOptionButton));
 		},
 		onDeleteOption(index: number): void
 		{
+			this.listSelection = this.listResolvedSelection.map(({ rowId, key }) => ({ rowId, key }));
 			this.options.splice(index, 1);
 			this.errors.options.splice(index, 1);
+		},
+		onListDefaultChange(value: string | Array<string>): void
+		{
+			const values = Array.isArray(value) ? value : [value];
+			const keys = values.includes('') ? [] : values;
+			this.listSelection = keys.map((key) => ({
+				key,
+				rowId: this.options.find((option) => this.getOptionValue(option) === key)?.rowId ?? null,
+			}));
+			if (this.multiple && values.includes('') && this.$refs.listDefault)
+			{
+				this.$refs.listDefault.selectedIndex = -1;
+			}
+			this.listDefaultChanged = true;
+			this.errors.value = '';
+		},
+		getListDefaultValue(): string | Array<string>
+		{
+			if (!this.listDefaultChanged && !this.listOptionsChanged && this.multiple === this.item.multiple)
+			{
+				return this.defaultValue;
+			}
+			const keys = this.listResolvedSelection.map((selection) => selection.key);
+
+			return this.multiple ? keys : (keys[0] ?? '');
 		},
 		validateName(): boolean
 		{
@@ -376,6 +477,23 @@ export const EditConstantPopupForm = {
 		{
 			this.errors.value = '';
 
+			if (this.isSelectType)
+			{
+				if (!this.multiple && this.listResolvedSelection.length > 1)
+				{
+					this.errors.value = this.$Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_DEFAULT_SINGLE_REQUIRED');
+
+					return false;
+				}
+
+				if ((this.listOptionsChanged || this.listDefaultChanged) && this.listMissingValues.length > 0)
+				{
+					this.errors.value = this.$Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_DEFAULT_UNAVAILABLE', { '#VALUE#': this.listMissingValues.join(', ') });
+
+					return false;
+				}
+			}
+
 			if (this.isDateMissing)
 			{
 				this.errors.value = this.errorMessages.dateRequired;
@@ -397,6 +515,11 @@ export const EditConstantPopupForm = {
 
 			if (!isValid)
 			{
+				if (this.isSelectType && this.errors.value)
+				{
+					this.$nextTick(() => this.$refs.listDefault.focus());
+				}
+
 				return;
 			}
 
@@ -414,7 +537,7 @@ export const EditConstantPopupForm = {
 					multiple: this.multiple,
 					options: this.convertOptionModelsToMap(this.options),
 					settings: this.settings,
-					default: this.defaultValue,
+					default: this.isSelectType ? this.getListDefaultValue() : this.defaultValue,
 					required: this.required,
 				},
 				setError: setUniqueError,
@@ -427,10 +550,10 @@ export const EditConstantPopupForm = {
 		convertMapToOptionsModelArray(options: Record<string, string>): Array<OptionModel>
 		{
 			const models = [];
-			Object.entries(options).forEach(([value: string, name: string]) => {
+			Object.entries(options ?? {}).forEach(([value: string, name: string]) => {
 				if (Type.isStringFilled(value))
 				{
-					models.push({ value, name });
+					models.push({ value, name, rowId: `list-option-${nextOptionRowId++}` });
 				}
 			});
 
@@ -563,9 +686,29 @@ export const EditConstantPopupForm = {
 							{{ $Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_REQUIRED_LABEL') }}
 						</label>
 					</div>
+					<div v-if="isSelectType" class="ui-ctl-container bizproc-setuptemplateactivity-edit-constant-popup__default">
+						<div class="ui-ctl-top">
+							<label class="ui-ctl-title" :for="'list-default-' + item.id">
+								{{ $Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_DEFAULT_VALUE') }}
+							</label>
+						</div>
+						<div class="ui-ctl ui-ctl-dropdown ui-ctl-w100" :class="{ 'ui-ctl-after-icon': !multiple }">
+							<div v-if="!multiple" class="ui-ctl-after ui-ctl-icon-angle"></div>
+							<select ref="listDefault" :id="'list-default-' + item.id" class="ui-ctl-element" :multiple="multiple"
+								v-model="listSelectedValue" :aria-describedby="listDefaultDescriptionId" :aria-invalid="errors.value ? 'true' : null"
+								data-testid="bizproc-setup-template-constant-edit-default-select">
+								<option value="">{{ $Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_DEFAULT_EMPTY') }}</option>
+								<option v-for="option in options" :key="option.rowId" :value="getOptionValue(option)">{{ option.name.trim() }}</option>
+							</select>
+						</div>
+						<div v-if="listDefaultDescriptionId" :id="listDefaultDescriptionId" class="ui-ctl-label-text-error">
+							<div v-for="(value, index) in listMissingValues" :key="index">{{ $Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_DEFAULT_UNAVAILABLE', { '#VALUE#': value }) }}</div>
+							<div v-if="errors.value" data-testid="bizproc-setup-template-constant-edit-value-error">{{ errors.value }}</div>
+						</div>
+					</div>
 					<div
 						class="ui-ctl-container"
-						v-if="!isEntitySelector && !isUserType"
+						v-if="!isEntitySelector && !isUserType && !isSelectType"
 						:data-testid="constantValueComponent ? 'bizproc-setup-template-constant-edit-value-control' : null"
 					>
 						<div class="ui-ctl-top">
@@ -617,7 +760,7 @@ export const EditConstantPopupForm = {
 					<template v-if="isSelectType">
 							<div
 								v-for="(option, index) in options"
-								:key="index"
+								:key="option.rowId"
 								class="bizproc-setuptemplateactivity-edit-constant-popup__option"
 							>
 								<div class="bizproc-setuptemplateactivity-edit-constant-popup__option-fields">
@@ -684,6 +827,7 @@ export const EditConstantPopupForm = {
 						class="ui-ctl-container"
 					>
 						<button
+							ref="addOptionButton"
 							class="ui-btn --air --wide --style-outline-no-accent ui-btn-no-caps"
 							type="button"
 							@click="onAddOption"

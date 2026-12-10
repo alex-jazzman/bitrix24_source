@@ -2,6 +2,7 @@ import { Node } from '@tiptap/core';
 import {
 	parseNoteAssetSyntax,
 	findNoteAssetStart,
+	rememberNoteAssetRun,
 	ASSET_TYPE_TO_NODE,
 } from './note-asset-parser';
 
@@ -13,6 +14,8 @@ type TokenAttrs = {
 	diskObjectId: number | null,
 	width: number | null,
 	align: string | null,
+	view?: 'full' | null,
+	height?: number | null,
 };
 
 type MarkdownToken = {
@@ -32,6 +35,8 @@ type ParsedNode = {
 		mimeType: null,
 		width?: number | null,
 		align?: string | null,
+		view?: 'full' | null,
+		height?: number | null,
 	},
 };
 
@@ -48,8 +53,9 @@ export const NoteAssetTokenizer: Object = Node.create({
 		{
 			return findNoteAssetStart(src);
 		},
-		tokenize(src: string): MarkdownToken | null
+		tokenize(src: string, tokens: Array<Object>): MarkdownToken | null
 		{
+			rememberNoteAssetRun(src, tokens);
 			const result = parseNoteAssetSyntax(src, 0);
 			if (!result)
 			{
@@ -65,6 +71,8 @@ export const NoteAssetTokenizer: Object = Node.create({
 					diskObjectId: result.diskObjectId,
 					width: result.width,
 					align: result.align,
+					view: result.view,
+					height: result.height,
 				},
 			};
 		},
@@ -90,11 +98,22 @@ export const NoteAssetTokenizer: Object = Node.create({
 			mimeType: null,
 		};
 
-		// Resizable media (image, video) carries presentation attributes (resize width, alignment); file does not.
+		// Resizable media (image, video) carries presentation attributes (resize width, alignment); a file
+		// carries its display mode, frame size and alignment, kept in both modes.
 		if (nodeType === 'imageAttachment' || nodeType === 'video')
 		{
 			attrs.width = token.attrs.width ?? null;
 			attrs.align = token.attrs.align ?? null;
+		}
+		else if (nodeType === 'fileAttachment')
+		{
+			attrs.view = token.attrs.view ?? null;
+			attrs.width = token.attrs.width ?? null;
+			attrs.height = token.attrs.height ?? null;
+			if (token.attrs.align !== undefined)
+			{
+				attrs.align = token.attrs.align;
+			}
 		}
 
 		return {

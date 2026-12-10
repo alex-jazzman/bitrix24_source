@@ -1,6 +1,26 @@
-import { Loc } from 'main.core';
+import { Loc, Type } from 'main.core';
 import { normalizeFileSize } from '../../utils/file-size';
-import { buildViewerDataAttrs, sanitizeAttachmentUrl } from '../../utils/viewer-attrs';
+import { openFileNative } from '../../utils/open-link';
+import { buildDiskViewerDataAttrs, buildViewerDataAttrs, sanitizeAttachmentUrl } from '../../utils/viewer-attrs';
+import { getDocumentService } from '../../application/document-service';
+import { FileMetaStore } from '../../services/file-meta-store';
+
+// In the public circuit an address naming a combat action is not an address: it was written into the
+// document by the workspace and answers a visitor with 401. Dropped before render, so the browser
+// never requests it - the node then waits for the resolver exactly like one that arrived without an
+// address, and degrades to "unavailable" if the resolver refuses it (see resolve-file-nodes.js).
+const COMBAT_ACTION_MARKER = 'action=note.infrastructure.';
+
+export function readAttachmentUrl(url: mixed): string
+{
+	const sanitized = sanitizeAttachmentUrl(url) || '';
+	if (sanitized === '' || !getDocumentService().isPublicMode())
+	{
+		return sanitized;
+	}
+
+	return sanitized.includes(COMBAT_ACTION_MARKER) ? '' : sanitized;
+}
 
 export const AttachmentNodeViewBaseComponent = {
 	props: {
@@ -36,6 +56,39 @@ export const AttachmentNodeViewBaseComponent = {
 			type: Function,
 			default: null,
 		},
+		// (url) => boolean, null when the node has no editable source. false means the url was
+		// refused, so the caller shows the error instead of closing its form.
+		onEditSource: {
+			type: Function,
+			default: null,
+		},
+		// True while the page lives inside the native shell. The node view keeps it fresh by a
+		// subscription: the bridge is announced later than the first frame.
+		nativeShell: {
+			type: Boolean,
+			default: false,
+		},
+		// () => editor; keys the FileMetaStore of the editor instance the node belongs to.
+		getEditor: {
+			type: Function,
+			default: null,
+		},
+		// Rendered block width in px, reported by the ResizeObserver of the node view.
+		blockWidth: {
+			type: Number,
+			default: 0,
+		},
+		// False until the node view measured the block for the first time.
+		layoutMeasured: {
+			type: Boolean,
+			default: true,
+		},
+	},
+	data(): Object
+	{
+		return {
+			fileMetaVersion: 0,
+		};
 	},
 	computed: {
 		width(): number | null
@@ -62,11 +115,11 @@ export const AttachmentNodeViewBaseComponent = {
 		// return when the attribute is missing, so the existing "no url" branches take over.
 		downloadUrl(): string
 		{
-			return sanitizeAttachmentUrl(this.attrs.downloadUrl) || '';
+			return readAttachmentUrl(this.attrs.downloadUrl);
 		},
 		showUrl(): string
 		{
-			return sanitizeAttachmentUrl(this.attrs.showUrl) || '';
+			return readAttachmentUrl(this.attrs.showUrl);
 		},
 		// Where an <img>/<video> may read the bytes from, as opposed to where the block points.
 		// For a file of ours the two coincide, so the show url stands in when there is no inline one.
@@ -76,7 +129,7 @@ export const AttachmentNodeViewBaseComponent = {
 		// to show at all.
 		mediaUrl(): string
 		{
-			const inlineUrl = sanitizeAttachmentUrl(this.attrs.inlineUrl);
+			const inlineUrl = readAttachmentUrl(this.attrs.inlineUrl);
 			if (this.diskObjectId !== null)
 			{
 				return inlineUrl || '';
@@ -97,14 +150,40 @@ export const AttachmentNodeViewBaseComponent = {
 			return Number.isInteger(value) && value > 0 ? value : null;
 		},
 		// Single filtering point for viewer attributes: descendants must never read
-		// `attrs.viewerAttrs` directly, it is author-controlled document data.
+		// `attrs.viewerAttrs` directly, it is author-controlled document data. A Disk attachment reads
+		// `diskViewerAttrs` instead: the server's answer, put there by the node view under a key the
+		// node schema does not declare. The public circuit keeps the narrow list, since Disk's own
+		// viewers are for signed-in users only.
 		viewerDataAttrs(): Object
 		{
+			if (this.diskObjectId !== null)
+			{
+				return getDocumentService().isPublicMode()
+					? buildViewerDataAttrs(this.attrs.diskViewerAttrs)
+					: buildDiskViewerDataAttrs(this.attrs.diskViewerAttrs)
+				;
+			}
+
 			return buildViewerDataAttrs(this.attrs.viewerAttrs);
 		},
 		isUnavailable(): boolean
 		{
 			return Boolean(this.attrs.unavailable);
+		},
+		isUploadError(): boolean
+		{
+			return this.attrs.uploadStatus === 'error';
+		},
+		isUploadPending(): boolean
+		{
+			return this.attrs.uploadStatus === 'pending';
+		},
+		uploadErrorMessage(): string
+		{
+			return this.isUploadError
+				? Loc.getMessage('NOTE_EDITOR_UPLOAD_NODE_ERROR_UPLOAD')
+				: ''
+			;
 		},
 		// Disk attachment: the object id the token carries, filled instead of fileId.
 		diskObjectId(): number | null
@@ -124,7 +203,7 @@ export const AttachmentNodeViewBaseComponent = {
 		restoreUrl(): string
 		{
 			return this.attrs.canRestore === true
-				? (sanitizeAttachmentUrl(this.attrs.restoreUrl) || '')
+				? readAttachmentUrl(this.attrs.restoreUrl)
 				: ''
 			;
 		},
@@ -149,6 +228,76 @@ export const AttachmentNodeViewBaseComponent = {
 		restoreMessage(): string
 		{
 			return Loc.getMessage('NOTE_EDITOR_FILE_ATTACHMENT_RESTORE');
+		},
+		// Where the bytes are, which is what the native viewer reads — not where the block points.
+		// For a file on Disk `showUrl` is Disk's own HTML page and the viewer would show its markup,
+		// so only the inline and the download addresses may stand here.
+		nativeFileUrl(): string
+		{
+			return this.mediaUrl || this.downloadUrl;
+		},
+		// Payload of a note file (sizes, preview copy) that is never written into the node attributes.
+		fileMeta(): Object | null
+		{
+			const editor = this.resolveEditor();
+			if (editor === null || this.fileId === null || this.diskObjectId !== null)
+			{
+				return null;
+			}
+
+			// The store is not reactive: reading the version ties this computed to its notifications.
+			return this.fileMetaVersion >= 0 ? FileMetaStore.get(editor, this.fileId) : null;
+		},
+	},
+	watch: {
+		fileId(): void
+		{
+			this.subscribeFileMeta();
+		},
+	},
+	mounted(): void
+	{
+		this.subscribeFileMeta();
+	},
+	beforeUnmount(): void
+	{
+		this.unsubscribeFileMeta?.();
+		this.unsubscribeFileMeta = null;
+	},
+	methods: {
+		resolveEditor(): Object | null
+		{
+			const editor = Type.isFunction(this.getEditor) ? this.getEditor() : null;
+
+			return Type.isObject(editor) ? editor : null;
+		},
+		subscribeFileMeta(): void
+		{
+			this.unsubscribeFileMeta?.();
+			this.unsubscribeFileMeta = null;
+
+			const editor = this.resolveEditor();
+			if (editor !== null && this.fileId !== null)
+			{
+				this.unsubscribeFileMeta = FileMetaStore.subscribe(editor, this.fileId, () => {
+					this.fileMetaVersion++;
+				});
+			}
+		},
+		// @returns true when the shell took the file over and the block must do nothing else.
+		openInNativeShell(event: Event): boolean
+		{
+			// No address of the bytes is no reason to swallow the tap: the viewer would have nothing to
+			// open, so the block takes its ordinary path instead of a dead touch.
+			if (!this.nativeShell || this.nativeFileUrl === '')
+			{
+				return false;
+			}
+
+			event.preventDefault();
+			openFileNative(this.nativeFileUrl, this.fileName);
+
+			return true;
 		},
 	},
 };

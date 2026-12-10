@@ -38,6 +38,8 @@ declare type DialogStoredData = {
 	textFieldEnabled: boolean,
 	backgroundId: string,
 	containsCollaber: boolean,
+	canHaveThreads: boolean,
+	threadsEnabled: boolean,
 };
 
 declare type DialoguesFilter = {

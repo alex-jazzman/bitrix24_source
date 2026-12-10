@@ -20,7 +20,7 @@ type MouseEventWithPointerType = MouseEvent & {
 	pointerType?: string,
 };
 
-type NonMousePointerDownState = {
+type PointerDownState = {
 	clientX: number,
 	clientY: number,
 	startedAt: number,
@@ -46,9 +46,31 @@ type ScrollbarTrackGeometry = {
 	thumbTravelHeight: number,
 };
 
+type PendingSelectionRestoreHandlers = {
+	cancel: Function,
+	schedule: Function,
+};
+
+type ScrollbarSessionHandlers = {
+	handleMouseDown: Function,
+	handleMove: Function,
+	hasActiveSession: Function,
+	stop: Function,
+};
+
+type ScrollbarSessionControls = {
+	clearScrollTimer: Function,
+	get: Function,
+	hasActiveSession: Function,
+	setScrollTimer: Function,
+	start: Function,
+	stop: Function,
+};
+
 const COMPATIBLE_MOUSE_EVENT_MAX_DELAY = 800;
 const COMPATIBLE_MOUSE_EVENT_MAX_DISTANCE = 25;
 const FALLBACK_SCROLLBAR_WIDTH = 16;
+const MIN_SCROLLBAR_INTERACTION_WIDTH = 20;
 const MIN_MEASURED_SCROLLBAR_WIDTH = 4;
 const MULTI_SELECT_SCROLLBAR_WIDTH_PROPERTY = '--bizprocdesigner-multi-select-scrollbar-width';
 const SCROLL_REPEAT_INTERVAL = 120;
@@ -194,6 +216,15 @@ function isPrimaryMouseDown(event: MouseEvent, requireTrusted: boolean): boolean
 	;
 }
 
+function isPrimaryMousePointerDown(event: MouseEvent, requireTrusted: boolean): boolean
+{
+	return event.type === 'pointerdown'
+		&& (!requireTrusted || event.isTrusted)
+		&& event.button === 0
+		&& getPointerType(event) === 'mouse'
+	;
+}
+
 function isNonMousePointerDown(event: MouseEvent): boolean
 {
 	const pointerType = getPointerType(event);
@@ -201,7 +232,7 @@ function isNonMousePointerDown(event: MouseEvent): boolean
 	return event.type === 'pointerdown' && Type.isStringFilled(pointerType) && pointerType !== 'mouse';
 }
 
-function createNonMousePointerDownState(event: MouseEvent): NonMousePointerDownState
+function createPointerDownState(event: MouseEvent): PointerDownState
 {
 	return {
 		clientX: event.clientX,
@@ -210,16 +241,16 @@ function createNonMousePointerDownState(event: MouseEvent): NonMousePointerDownS
 	};
 }
 
-function isCloseToNonMousePointerDown(event: MouseEvent, pointerState: NonMousePointerDownState): boolean
+function isCloseToPointerDown(event: MouseEvent, pointerState: PointerDownState): boolean
 {
 	return Math.abs(event.clientX - pointerState.clientX) <= COMPATIBLE_MOUSE_EVENT_MAX_DISTANCE
 		&& Math.abs(event.clientY - pointerState.clientY) <= COMPATIBLE_MOUSE_EVENT_MAX_DISTANCE
 	;
 }
 
-function isCompatibleMouseDownAfterNonMousePointer(
+function isCompatibleMouseDownAfterPointer(
 	event: MouseEvent,
-	pointerState: NonMousePointerDownState | null,
+	pointerState: PointerDownState | null,
 ): boolean
 {
 	if (event.type !== 'mousedown' || !pointerState)
@@ -228,23 +259,23 @@ function isCompatibleMouseDownAfterNonMousePointer(
 	}
 
 	return Date.now() - pointerState.startedAt <= COMPATIBLE_MOUSE_EVENT_MAX_DELAY
-		&& isCloseToNonMousePointerDown(event, pointerState)
+		&& isCloseToPointerDown(event, pointerState)
 	;
 }
 
 function createCompatibleMouseDownFilter(): Function
 {
-	let nonMousePointerDownState: NonMousePointerDownState | null = null;
+	let nonMousePointerDownState: PointerDownState | null = null;
 
 	return (event: MouseEvent): boolean => {
 		if (isNonMousePointerDown(event))
 		{
-			nonMousePointerDownState = createNonMousePointerDownState(event);
+			nonMousePointerDownState = createPointerDownState(event);
 
 			return true;
 		}
 
-		if (isCompatibleMouseDownAfterNonMousePointer(event, nonMousePointerDownState))
+		if (isCompatibleMouseDownAfterPointer(event, nonMousePointerDownState))
 		{
 			nonMousePointerDownState = null;
 
@@ -315,6 +346,19 @@ function getEffectiveScrollbarWidth(select: HTMLSelectElement): number
 	return scrollbarWidth >= MIN_MEASURED_SCROLLBAR_WIDTH ? scrollbarWidth : FALLBACK_SCROLLBAR_WIDTH;
 }
 
+function getScrollbarInteractionWidth(select: HTMLSelectElement): number
+{
+	return Math.max(getEffectiveScrollbarWidth(select), MIN_SCROLLBAR_INTERACTION_WIDTH);
+}
+
+function blurSelect(select: HTMLSelectElement): void
+{
+	if (document.activeElement === select)
+	{
+		select.blur();
+	}
+}
+
 function isOptionDisabled(option: HTMLOptionElement): boolean
 {
 	const select = getSelectFromOption(option);
@@ -383,7 +427,7 @@ function getScrollbarTrackScrollDelta(select: HTMLSelectElement, clientY: number
 
 function scrollSelect(select: HTMLSelectElement, scrollTop: number): void
 {
-	select.scrollTop = Math.max(0, Math.min(scrollTop, select.scrollHeight - select.clientHeight));
+	Reflect.set(select, 'scrollTop', Math.max(0, Math.min(scrollTop, select.scrollHeight - select.clientHeight)));
 }
 
 function scrollSelectBy(select: HTMLSelectElement, delta: number): void
@@ -403,6 +447,264 @@ function unbindBehaviorEvents(eventTarget: EventTarget, mouseDownHandler: Functi
 	MainEvent.unbind(eventTarget, 'mousedown', mouseDownHandler, true);
 }
 
+function createPendingSelectionRestoreHandlers(): PendingSelectionRestoreHandlers
+{
+	let pendingRestoreTimers: number[] = [];
+
+	const cancel = () => {
+		pendingRestoreTimers.forEach((timer) => clearTimeout(timer));
+		pendingRestoreTimers = [];
+	};
+
+	const schedule = (snapshot: MultipleSelectSnapshot) => {
+		cancel();
+		pendingRestoreTimers = scheduleSelectionRestore(snapshot);
+	};
+
+	return { cancel, schedule };
+}
+
+function createScrollbarSessionControls(
+	restoreHandlers: PendingSelectionRestoreHandlers,
+): ScrollbarSessionControls
+{
+	let scrollbarSession: ScrollbarSelectionSession | null = null;
+
+	const get = (): ScrollbarSelectionSession | null => scrollbarSession;
+	const hasActiveSession = (): boolean => Boolean(scrollbarSession);
+
+	const clearScrollTimer = () => {
+		if (scrollbarSession && scrollbarSession.scrollTimer !== null)
+		{
+			clearTimeout(scrollbarSession.scrollTimer);
+			scrollbarSession.scrollTimer = null;
+		}
+	};
+
+	const setScrollTimer = (timer: number) => {
+		if (scrollbarSession)
+		{
+			scrollbarSession.scrollTimer = timer;
+		}
+	};
+
+	const stop = () => {
+		if (!scrollbarSession)
+		{
+			return;
+		}
+
+		const { select, snapshot, restoreHandler, scrollTimer } = scrollbarSession;
+		scrollbarSession = null;
+		if (scrollTimer !== null)
+		{
+			clearTimeout(scrollTimer);
+		}
+		MainEvent.unbind(select, 'input', restoreHandler, true);
+		MainEvent.unbind(select, 'change', restoreHandler, true);
+		restoreHandlers.schedule(snapshot);
+	};
+
+	const start = (select: HTMLSelectElement, event: MouseEvent, mode: ScrollbarSelectionMode) => {
+		stop();
+		restoreHandlers.cancel();
+
+		const snapshot = createSelectionSnapshot(select);
+		const restoreHandler = (changeEvent: Event) => {
+			restoreHandlers.schedule(snapshot);
+			changeEvent.stopPropagation();
+			if (Type.isFunction(changeEvent.stopImmediatePropagation))
+			{
+				changeEvent.stopImmediatePropagation();
+			}
+		};
+		scrollbarSession = {
+			select,
+			snapshot,
+			restoreHandler,
+			startClientY: event.clientY,
+			startScrollTop: select.scrollTop,
+			scrollTimer: null,
+			mode,
+		};
+		MainEvent.bind(select, 'input', restoreHandler, true);
+		MainEvent.bind(select, 'change', restoreHandler, true);
+	};
+
+	return { clearScrollTimer, get, hasActiveSession, setScrollTimer, start, stop };
+}
+
+function repeatTrackScroll(
+	select: HTMLSelectElement,
+	clientY: number,
+	sessionControls: ScrollbarSessionControls,
+): void
+{
+	const scrollTrack = (): boolean => {
+		const delta = getScrollbarTrackScrollDelta(select, clientY);
+		if (delta === 0)
+		{
+			sessionControls.clearScrollTimer();
+
+			return false;
+		}
+
+		scrollSelectBy(select, delta);
+
+		return true;
+	};
+
+	scrollTrack();
+	if (sessionControls.hasActiveSession())
+	{
+		sessionControls.setScrollTimer(setTimeout(() => {
+			if (scrollTrack() && sessionControls.hasActiveSession())
+			{
+				sessionControls.setScrollTimer(setInterval(scrollTrack, SCROLL_REPEAT_INTERVAL));
+			}
+		}, SCROLL_REPEAT_START_DELAY));
+	}
+}
+
+function createScrollbarSessionHandlers(restoreHandlers: PendingSelectionRestoreHandlers): ScrollbarSessionHandlers
+{
+	const sessionControls = createScrollbarSessionControls(restoreHandlers);
+
+	const handleMouseDown = (event: MouseEvent, select: HTMLSelectElement): boolean => {
+		if (select.disabled || !isMultipleSelectScrollbarZone(select, event.clientX))
+		{
+			return false;
+		}
+
+		stopNativeScrollbarEvent(event);
+		blurSelect(select);
+
+		const trackDelta = getScrollbarTrackScrollDelta(select, event.clientY);
+		if (trackDelta !== 0)
+		{
+			sessionControls.start(select, event, 'track');
+			repeatTrackScroll(select, event.clientY, sessionControls);
+
+			return true;
+		}
+
+		sessionControls.start(select, event, 'thumb');
+
+		return true;
+	};
+
+	const handleMove = (event: Event) => {
+		const scrollbarSession = sessionControls.get();
+		if (!(event instanceof MouseEvent) || !scrollbarSession)
+		{
+			return;
+		}
+
+		if (event.buttons === 0)
+		{
+			sessionControls.stop();
+
+			return;
+		}
+
+		if (scrollbarSession.mode !== 'thumb')
+		{
+			return;
+		}
+
+		stopNativeScrollbarEvent(event);
+		const { select, startClientY, startScrollTop } = scrollbarSession;
+		const deltaY = event.clientY - startClientY;
+		scrollSelect(select, startScrollTop + deltaY * getScrollbarDragRatio(select));
+	};
+
+	return {
+		handleMouseDown,
+		handleMove,
+		hasActiveSession: sessionControls.hasActiveSession,
+		stop: sessionControls.stop,
+	};
+}
+
+function createSelectChangeHandler(
+	roots: Array<HTMLElement | null | void>,
+	restoreHandlers: PendingSelectionRestoreHandlers,
+	scrollbarHandlers: ScrollbarSessionHandlers,
+): Function
+{
+	return (event: Event) => {
+		if (scrollbarHandlers.hasActiveSession())
+		{
+			return;
+		}
+
+		const select = getMultipleSelectFromTarget(event.target);
+		if (select && isInsideRoots(select, roots))
+		{
+			restoreHandlers.cancel();
+		}
+	};
+}
+
+function createMouseDownHandler(
+	options: MultipleSelectBehaviorOptions,
+	roots: Array<HTMLElement | null | void>,
+	requireTrusted: boolean,
+	skipCompatibleMouseDown: Function,
+	restoreHandlers: PendingSelectionRestoreHandlers,
+	scrollbarHandlers: ScrollbarSessionHandlers,
+): Function
+{
+	let handledMousePointerDownState: PointerDownState | null = null;
+
+	return (event: Event) => {
+		if (!(event instanceof MouseEvent))
+		{
+			return;
+		}
+
+		if (event.type === 'pointerdown')
+		{
+			skipCompatibleMouseDown(event);
+			handledMousePointerDownState = null;
+
+			if (isPrimaryMousePointerDown(event, requireTrusted))
+			{
+				const select = getMultipleSelectFromMouseEvent(event, roots);
+				if (select && scrollbarHandlers.handleMouseDown(event, select))
+				{
+					handledMousePointerDownState = createPointerDownState(event);
+				}
+			}
+
+			return;
+		}
+
+		if (isCompatibleMouseDownAfterPointer(event, handledMousePointerDownState))
+		{
+			handledMousePointerDownState = null;
+
+			return;
+		}
+
+		handledMousePointerDownState = null;
+
+		if (skipCompatibleMouseDown(event) || !isPrimaryMouseDown(event, requireTrusted))
+		{
+			return;
+		}
+
+		const select = getMultipleSelectFromMouseEvent(event, roots);
+		if (select && scrollbarHandlers.handleMouseDown(event, select))
+		{
+			return;
+		}
+
+		restoreHandlers.cancel();
+		handleMultipleSelectMouseDown(event, options);
+	};
+}
+
 export function isMultipleSelectScrollbarZone(select: HTMLSelectElement, clientX: number): boolean
 {
 	if (select.scrollHeight <= select.clientHeight)
@@ -412,7 +714,7 @@ export function isMultipleSelectScrollbarZone(select: HTMLSelectElement, clientX
 
 	const rect = select.getBoundingClientRect();
 	const computedStyle = getComputedStyle(select);
-	const scrollbarWidth = getEffectiveScrollbarWidth(select);
+	const scrollbarWidth = getScrollbarInteractionWidth(select);
 	if (computedStyle.direction === 'rtl')
 	{
 		const scrollbarRight = rect.left + getStyleNumber(computedStyle, 'border-left-width') + scrollbarWidth;
@@ -456,7 +758,7 @@ export function handleMultipleSelectMouseDown(event: MouseEvent, options: Multip
 
 	const scrollTop = match.select.scrollTop;
 	event.preventDefault();
-	match.select.focus({ preventScroll: true });
+	blurSelect(match.select);
 	match.option.selected = !match.option.selected;
 	match.select.dispatchEvent(new window.Event('change', { bubbles: true }));
 
@@ -473,207 +775,43 @@ export function bindMultipleSelectBehavior(options: MultipleSelectBehaviorOption
 	const roots = options.roots ?? [];
 	const requireTrusted = options.requireTrusted !== false;
 	const skipCompatibleMouseDown = createCompatibleMouseDownFilter();
-	let scrollbarSession: ScrollbarSelectionSession | null = null;
-	let pendingRestoreTimers: number[] = [];
-
-	const cancelPendingSelectionRestore = () => {
-		pendingRestoreTimers.forEach((timer) => clearTimeout(timer));
-		pendingRestoreTimers = [];
-	};
-
-	const schedulePendingSelectionRestore = (snapshot: MultipleSelectSnapshot) => {
-		cancelPendingSelectionRestore();
-		pendingRestoreTimers = scheduleSelectionRestore(snapshot);
-	};
-
-	const cancelPendingSelectionRestoreOnSelectChange = (event: Event) => {
-		if (scrollbarSession)
-		{
-			return;
-		}
-
-		const select = getMultipleSelectFromTarget(event.target);
-		if (select && isInsideRoots(select, roots))
-		{
-			cancelPendingSelectionRestore();
-		}
-	};
-
-	const stopScrollbarSession = () => {
-		if (!scrollbarSession)
-		{
-			return;
-		}
-
-		const { select, snapshot, restoreHandler, scrollTimer } = scrollbarSession;
-		scrollbarSession = null;
-		if (scrollTimer !== null)
-		{
-			clearTimeout(scrollTimer);
-		}
-		MainEvent.unbind(select, 'input', restoreHandler, true);
-		MainEvent.unbind(select, 'change', restoreHandler, true);
-		schedulePendingSelectionRestore(snapshot);
-	};
-
-	const startScrollbarSession = (
-		select: HTMLSelectElement,
-		event: MouseEvent,
-		mode: ScrollbarSelectionMode,
-	) => {
-		stopScrollbarSession();
-		cancelPendingSelectionRestore();
-
-		const snapshot = createSelectionSnapshot(select);
-		const restoreHandler = (changeEvent: Event) => {
-			schedulePendingSelectionRestore(snapshot);
-			changeEvent.stopPropagation();
-			if (Type.isFunction(changeEvent.stopImmediatePropagation))
-			{
-				changeEvent.stopImmediatePropagation();
-			}
-		};
-		scrollbarSession = {
-			select,
-			snapshot,
-			restoreHandler,
-			startClientY: event.clientY,
-			startScrollTop: select.scrollTop,
-			scrollTimer: null,
-			mode,
-		};
-		MainEvent.bind(select, 'input', restoreHandler, true);
-		MainEvent.bind(select, 'change', restoreHandler, true);
-	};
-
-	const repeatTrackScroll = (select: HTMLSelectElement, clientY: number) => {
-		const scrollTrack = (): boolean => {
-			const delta = getScrollbarTrackScrollDelta(select, clientY);
-			if (delta === 0)
-			{
-				if (scrollbarSession && scrollbarSession.scrollTimer !== null)
-				{
-					clearTimeout(scrollbarSession.scrollTimer);
-					scrollbarSession.scrollTimer = null;
-				}
-
-				return false;
-			}
-
-			scrollSelectBy(select, delta);
-
-			return true;
-		};
-
-		scrollTrack();
-		if (scrollbarSession)
-		{
-			scrollbarSession.scrollTimer = setTimeout(() => {
-				if (scrollTrack() && scrollbarSession)
-				{
-					scrollbarSession.scrollTimer = setInterval(scrollTrack, SCROLL_REPEAT_INTERVAL);
-				}
-			}, SCROLL_REPEAT_START_DELAY);
-		}
-	};
-
-	const handleScrollbarMouseDown = (event: MouseEvent, select: HTMLSelectElement): boolean => {
-		if (select.disabled || !isMultipleSelectScrollbarZone(select, event.clientX))
-		{
-			return false;
-		}
-
-		stopNativeScrollbarEvent(event);
-		select.focus({ preventScroll: true });
-
-		const trackDelta = getScrollbarTrackScrollDelta(select, event.clientY);
-		if (trackDelta !== 0)
-		{
-			startScrollbarSession(select, event, 'track');
-			repeatTrackScroll(select, event.clientY);
-
-			return true;
-		}
-
-		startScrollbarSession(select, event, 'thumb');
-
-		return true;
-	};
-
-	const mouseDownHandler = (event: Event) => {
-		if (!(event instanceof MouseEvent))
-		{
-			return;
-		}
-
-		if (event.type === 'pointerdown')
-		{
-			skipCompatibleMouseDown(event);
-
-			return;
-		}
-
-		if (skipCompatibleMouseDown(event) || !isPrimaryMouseDown(event, requireTrusted))
-		{
-			return;
-		}
-
-		const select = getMultipleSelectFromMouseEvent(event, roots);
-		if (
-			select
-			&& handleScrollbarMouseDown(event, select)
-		)
-		{
-			return;
-		}
-
-		cancelPendingSelectionRestore();
-		handleMultipleSelectMouseDown(event, options);
-	};
-
-	const mouseMoveHandler = (event: Event) => {
-		if (!(event instanceof MouseEvent) || !scrollbarSession)
-		{
-			return;
-		}
-
-		if (event.buttons === 0)
-		{
-			stopScrollbarSession();
-
-			return;
-		}
-
-		if (scrollbarSession.mode !== 'thumb')
-		{
-			return;
-		}
-
-		stopNativeScrollbarEvent(event);
-		const { select, startClientY, startScrollTop } = scrollbarSession;
-		const deltaY = event.clientY - startClientY;
-		scrollSelect(select, startScrollTop + deltaY * getScrollbarDragRatio(select));
-	};
+	const restoreHandlers = createPendingSelectionRestoreHandlers();
+	const scrollbarHandlers = createScrollbarSessionHandlers(restoreHandlers);
+	const cancelPendingSelectionRestoreOnSelectChange = createSelectChangeHandler(
+		roots,
+		restoreHandlers,
+		scrollbarHandlers,
+	);
+	const mouseDownHandler = createMouseDownHandler(
+		options,
+		roots,
+		requireTrusted,
+		skipCompatibleMouseDown,
+		restoreHandlers,
+		scrollbarHandlers,
+	);
 
 	bindBehaviorEvents(eventTarget, mouseDownHandler);
 	MainEvent.bind(eventTarget, 'input', cancelPendingSelectionRestoreOnSelectChange, true);
 	MainEvent.bind(eventTarget, 'change', cancelPendingSelectionRestoreOnSelectChange, true);
-	MainEvent.bind(eventTarget, 'mousemove', mouseMoveHandler, true);
-	MainEvent.bind(eventTarget, 'mouseup', stopScrollbarSession, true);
-	MainEvent.bind(eventTarget, 'pointerup', stopScrollbarSession, true);
-	MainEvent.bind(eventTarget, 'pointercancel', stopScrollbarSession, true);
-	MainEvent.bind(window, 'blur', stopScrollbarSession);
+	MainEvent.bind(eventTarget, 'pointermove', scrollbarHandlers.handleMove, true);
+	MainEvent.bind(eventTarget, 'mousemove', scrollbarHandlers.handleMove, true);
+	MainEvent.bind(eventTarget, 'mouseup', scrollbarHandlers.stop, true);
+	MainEvent.bind(eventTarget, 'pointerup', scrollbarHandlers.stop, true);
+	MainEvent.bind(eventTarget, 'pointercancel', scrollbarHandlers.stop, true);
+	MainEvent.bind(window, 'blur', scrollbarHandlers.stop);
 
 	return () => {
-		stopScrollbarSession();
-		cancelPendingSelectionRestore();
+		scrollbarHandlers.stop();
+		restoreHandlers.cancel();
 		unbindBehaviorEvents(eventTarget, mouseDownHandler);
 		MainEvent.unbind(eventTarget, 'input', cancelPendingSelectionRestoreOnSelectChange, true);
 		MainEvent.unbind(eventTarget, 'change', cancelPendingSelectionRestoreOnSelectChange, true);
-		MainEvent.unbind(eventTarget, 'mousemove', mouseMoveHandler, true);
-		MainEvent.unbind(eventTarget, 'mouseup', stopScrollbarSession, true);
-		MainEvent.unbind(eventTarget, 'pointerup', stopScrollbarSession, true);
-		MainEvent.unbind(eventTarget, 'pointercancel', stopScrollbarSession, true);
-		MainEvent.unbind(window, 'blur', stopScrollbarSession);
+		MainEvent.unbind(eventTarget, 'pointermove', scrollbarHandlers.handleMove, true);
+		MainEvent.unbind(eventTarget, 'mousemove', scrollbarHandlers.handleMove, true);
+		MainEvent.unbind(eventTarget, 'mouseup', scrollbarHandlers.stop, true);
+		MainEvent.unbind(eventTarget, 'pointerup', scrollbarHandlers.stop, true);
+		MainEvent.unbind(eventTarget, 'pointercancel', scrollbarHandlers.stop, true);
+		MainEvent.unbind(window, 'blur', scrollbarHandlers.stop);
 	};
 }

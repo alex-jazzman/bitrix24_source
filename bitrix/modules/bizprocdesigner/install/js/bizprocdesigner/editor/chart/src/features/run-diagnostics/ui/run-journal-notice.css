@@ -1,0 +1,25 @@
+.editor-chart-run-journal-notice {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.editor-chart-run-journal-notice__content {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-xs);
+}
+
+.editor-chart-run-journal-notice__message {
+	margin: 0;
+}
+
+.editor-chart-run-journal-notice__action {
+	display: flex;
+}
+
+.editor-chart-run-journal-notice__read-at {
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+}

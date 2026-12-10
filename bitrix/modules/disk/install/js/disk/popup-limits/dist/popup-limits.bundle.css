@@ -1,5 +1,5 @@
 .disk-popup-limits.popup-window {
-	background: linear-gradient(223.95deg, rgba(255, 235, 166, 1) 15.93%, rgba(255, 255, 255, 1) 42.75%);
+	background: linear-gradient(223.95deg, var(--ui-color-raw-bg-fea, rgba(255, 235, 166, 1)) 15.93%, var(--ui-color-raw-bg-fff, rgba(255, 255, 255, 1)) 42.75%);
 }
 
 .disk-popup-limits.popup-window-with-titlebar .popup-window-content {
@@ -22,10 +22,24 @@
 	display: flex;
 }
 
-.disk-popup-limits__content_main a {
+.disk-popup-limits__partner-button {
+	display: inline;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	line-height: inherit;
 	color: var(--ui-color-link-primary-base);
 	text-decoration: none;
+	cursor: pointer;
+	appearance: none;
 	transition: border-bottom-color 0.2s linear;
+}
+
+.disk-popup-limits__partner-button:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
 }
 
 .disk-popup-limits__content_icon-box {

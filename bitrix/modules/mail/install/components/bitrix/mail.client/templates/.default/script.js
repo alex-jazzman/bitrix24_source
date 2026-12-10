@@ -1337,7 +1337,7 @@
 		{
 			if (self.syncData[params.sessid].new > 0 || params.updated > 0 || params.deleted > 0)
 			{
-				BX.Mail.Home.Grid.reloadTable();
+				BXMailMailbox.requestUiRefresh(self.mailbox.ID);
 			}
 
 			if (params.final > 0)
@@ -1361,6 +1361,27 @@
 			BXMailMailbox.sync(stepper, gridId, true);
 		}
 	}
+
+	BXMailMailbox.requestUiRefresh = function(mailboxId)
+	{
+		try
+		{
+			const messageList = BX.Mail && BX.Mail.Home && BX.Mail.Home.MessageList;
+			if (messageList && messageList.requestSyncUiRefresh(mailboxId))
+			{
+				return;
+			}
+
+			if (BX.Mail && BX.Mail.Home && BX.Mail.Home.Grid)
+			{
+				BX.Mail.Home.Grid.reloadTable();
+			}
+		}
+		catch
+		{
+			// UI refresh must not interrupt mailbox synchronization.
+		}
+	};
 
 	BXMailMailbox.toggleStepper = function(stepper, show)
 	{

@@ -1,4 +1,4 @@
-import { useBlockDiagram } from 'ui.block-diagram';
+import { useBlockDiagram } from 'bizprocdesigner.block-diagram';
 import { toValue } from 'ui.vue3';
 
 import { diagramStore as useDiagramStore, FRAME_TEXT_ALIGN_OPTIONS } from '../../../entities/blocks';

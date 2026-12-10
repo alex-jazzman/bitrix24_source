@@ -1,7 +1,9 @@
-import { MoveableBlock, PORT_POSITION } from 'ui.block-diagram';
+import { MoveableBlock, PORT_POSITION } from 'bizprocdesigner.block-diagram';
 import type { MenuItemOptions } from 'ui.system.menu';
 import { Outline } from 'ui.icon-set.api.vue';
+import { mapState } from 'ui.vue3.pinia';
 import { getBlockUserTitle } from '../../../../entities/blocks/utils';
+import { useTestRunStore } from '../../../../entities/test-run';
 import { IconDivider, IconButton } from '../../../../shared/ui';
 import { PORT_TYPES } from '../../../../shared/constants';
 import type { Block } from '../../../../shared/types';
@@ -20,6 +22,7 @@ import {
 	ChangeActivationTopBtn,
 	ChangeActivationBlockSwitcher,
 } from '../../../../features/blocks';
+import { useDiagramA11yStore } from '../../../../features/diagram-a11y';
 import { BlockLayoutWidget } from '../block-layout/block-layout';
 import { BlockTopTitleWidget } from '../block-top-title/block-top-title';
 
@@ -29,6 +32,7 @@ type BlockTriggerSetup = {
 	iconSet: { [string]: string };
 	blockMediator: BlockMediator,
 	toggleBlock: () => void;
+	diagramA11y: Object;
 };
 
 type Props = {
@@ -67,29 +71,38 @@ export const BlockTrigger = {
 		return {
 			iconSet: Outline,
 			blockMediator: new BlockMediator(),
+			diagramA11y: useDiagramA11yStore(),
 			portTypes: PORT_TYPES,
 			portPosition: PORT_POSITION,
 			blockLayoutSlotNames: BLOCK_LAYOUT_SLOT_NAMES,
 		};
 	},
 	computed: {
+		...mapState(useTestRunStore, ['activeRun']),
+		isRunTrigger(): boolean
+		{
+			return this.activeRun?.blockId === this.block.id;
+		},
 		userTitle(): ?string
 		{
 			return getBlockUserTitle(this.block);
 		},
 		contextMenuItems(): Array<MenuItemOptions>
 		{
-			return this.blockMediator.getCommonBlockMenuOptions(this.block);
+			const items = this.blockMediator.getCommonBlockMenuOptions(this.block);
+			const testRunItem = this.blockMediator.getCtxMenuItemTestRun(this.block);
+
+			return testRunItem === null ? items : [testRunItem, ...items];
 		},
 	},
 	template: `
-		<MoveableBlock :block="block">
+		<MoveableBlock :block="block" v-bind="diagramA11y.nodeAttrs(block.id)">
 			<template #default="{ isHighlighted, isDragged, isDisabled, isMakeNewConnection }">
 				<BlockContainer
 					:block="block"
 					:width="300"
 					:height="58"
-					:highlighted="isHighlighted && !isDragged"
+					:highlighted="(isHighlighted && !isDragged) || isRunTrigger"
 					:disabled="isDisabled"
 					:hoverable="!isMakeNewConnection"
 					:contextMenuItems="contextMenuItems"

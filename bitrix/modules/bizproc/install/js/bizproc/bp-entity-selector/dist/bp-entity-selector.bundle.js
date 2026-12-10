@@ -1,8 +1,32 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Bizproc = this.BX.Bizproc || {};
-(function (exports, main_core, ui_entitySelector) {
+(function (exports, main_core, ui_entitySelector, main_sidepanel) {
 	'use strict';
+
+	function openEntitySlider(url, onSaved, options = {}) {
+		main_sidepanel.SidePanel.Instance.open(url, {
+			cacheable: false,
+			...options,
+			width: 1000,
+			events: {
+				onCloseComplete: event => {
+					const data = event.getSlider()?.getData().get('data');
+					if (!main_core.Type.isPlainObject(data)) {
+						return;
+					}
+					const id = data.storageId || data.id;
+					if (!id) {
+						return;
+					}
+					onSaved({
+						id,
+						title: data.storageTitle || data.title || ''
+					});
+				}
+			}
+		});
+	}
 
 	class Footer extends ui_entitySelector.DefaultFooter {
 		constructor(dialog, options) {
@@ -10,6 +34,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			this.label = options.label ? options.label.toString() : '';
 			this.url = options.url ? options.url.toString() : '';
 			this.itemLink = options.itemLink ? options.itemLink.toString() : '';
+			this.requestMethod = options.requestMethod === 'get' ? 'get' : 'post';
 		}
 		getContent() {
 			const link = main_core.Tag.render`
@@ -23,40 +48,25 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		#bindEvent(link) {
 			main_core.Event.bind(link, 'click', event => {
 				event.preventDefault();
-				BX.SidePanel.Instance.open(this.url, {
-					width: 1000,
-					requestMethod: 'post',
-					events: {
-						onCloseComplete: event => {
-							const slider = event.getSlider();
-							const dictionary = slider ? slider.getData() : null;
-							let data = null;
-							if (dictionary && dictionary.has('data')) {
-								const rawData = dictionary.get('data');
-								data = {
-									id: rawData.storageId || rawData.id || null,
-									title: rawData.storageTitle || rawData.title || ''
-								};
-								if (data) {
-									this.#onItemCreated(data);
-								}
-							}
-						}
-					}
+				openEntitySlider(this.url, data => this.#onItemCreated(data), {
+					requestMethod: this.requestMethod
 				});
 			});
 		}
 		#onItemCreated(data) {
-			const item = this.getDialog().addItem({
+			const itemOptions = {
 				id: data.id,
 				entityId: this.getDialog().getEntities()[0].id,
-				title: data.title,
-				link: `${this.itemLink}${data.id}`
-			});
-			item.select();
+				title: data.title
+			};
+			if (main_core.Type.isStringFilled(this.itemLink)) {
+				itemOptions.link = `${this.itemLink}${data.id}`;
+			}
+			this.getDialog().addItem(itemOptions).select();
 		}
 	}
 
+	const HIDE_ON_SELECT_DELAY = 1000;
 	const ProjectEntityId = 'project';
 	class EntitySelector {
 		static selectors = null;
@@ -68,6 +78,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		#container = null;
 		#selector = null;
 		#hiddenInputsContainer = null;
+		#hideTimeout = null;
 		constructor(options) {
 			this.#containerId = options.containerId;
 			this.#config = options.config || {};
@@ -124,15 +135,80 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			}
 			this.#selector.dialog.subscribe('Item:onSelect', event => {
 				this.#handleItemSelect(event);
+				if (this.#config.dialogOptions.hideOnSelect === false) {
+					this.#scheduleHide();
+				}
 			});
 			this.#selector.dialog.subscribe('Item:onDeselect', event => {
 				this.#updateInputValues();
+			});
+			this.#selector.dialog.subscribe('onHide', () => {
+				this.#clearHideTimeout();
 			});
 			if (this.#isProjectSelector()) {
 				this.#selector.dialog.subscribe('Tab:onSelect', () => {
 					this.#addSelectedProjectItemsToProjectTabs();
 				});
 			}
+			if (this.#config.openLinkInSlider === true) {
+				this.#bindLinkOpening();
+			}
+		}
+		#bindLinkOpening() {
+			this.#selector.dialog.subscribe('ItemNode:onLinkClick', event => {
+				const {
+					node,
+					event: clickEvent
+				} = event.getData();
+				this.#openLinkInSlider(clickEvent, node.getItem());
+			});
+			main_core.Event.bind(this.#container, 'click', this.#handleTagLinkClick);
+		}
+		#handleTagLinkClick = event => {
+			const anchor = event.target.closest('a.ui-tag-selector-tag-content');
+			const tag = anchor && this.#selector?.getTags().find(tagItem => {
+				return tagItem.getContentContainer() === anchor;
+			});
+			if (tag) {
+				this.#openLinkInSlider(event, tag);
+			}
+		};
+		#openLinkInSlider(event, entity) {
+			const link = entity.getLink();
+			if (event.defaultPrevented || !main_core.Type.isStringFilled(link)) {
+				return;
+			}
+			event.preventDefault();
+			const itemId = {
+				id: entity.getId(),
+				entityId: entity.getEntityId()
+			};
+			openEntitySlider(link, ({
+				title
+			}) => this.#updateTitle(itemId, title));
+		}
+		#updateTitle(itemId, title) {
+			if (!main_core.Type.isStringFilled(title)) {
+				return;
+			}
+			this.#selector?.getDialog()?.getItem(itemId)?.setTitle(title);
+			const tag = this.#selector?.getTag(itemId);
+			tag?.setTitle(title);
+			tag?.render();
+		}
+		#scheduleHide() {
+			this.#clearHideTimeout();
+			this.#hideTimeout = setTimeout(() => {
+				this.#selector?.getDialog()?.hide();
+				this.#hideTimeout = null;
+			}, HIDE_ON_SELECT_DELAY);
+		}
+		#clearHideTimeout() {
+			if (this.#hideTimeout === null) {
+				return;
+			}
+			clearTimeout(this.#hideTimeout);
+			this.#hideTimeout = null;
 		}
 		#isProjectSelector() {
 			const entities = main_core.Type.isArray(this.#config.dialogOptions?.entities) ? this.#config.dialogOptions.entities : [];
@@ -238,6 +314,18 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				};
 			});
 			this.#renderHiddenInputs(items);
+			this.#notifyValueChange();
+		}
+
+		// The hidden inputs holding the value are written by hand, so no native event reaches the host form.
+		// Sent on a change of the value by the user only: on the initial render it would read as an edit.
+		#notifyValueChange() {
+			const input = this.#hiddenInputsContainer?.firstElementChild;
+			if (input) {
+				input.dispatchEvent(new window.Event('change', {
+					bubbles: true
+				}));
+			}
 		}
 		#renderHiddenInputs(items) {
 			if (!this.#hiddenInputsContainer) {
@@ -331,6 +419,8 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			return selector;
 		}
 		destroy() {
+			this.#clearHideTimeout();
+			main_core.Event.unbind(this.#container, 'click', this.#handleTagLinkClick);
 			this.#container = null;
 			this.#selector = null;
 			this.#hiddenInputsContainer = null;
@@ -340,5 +430,5 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 
 	exports.EntitySelector = EntitySelector;
 
-})(this.BX.Bizproc.EntitySelector = this.BX.Bizproc.EntitySelector || {}, BX, BX.UI.EntitySelector);
+})(this.BX.Bizproc.EntitySelector = this.BX.Bizproc.EntitySelector || {}, BX, BX.UI.EntitySelector, BX.SidePanel);
 //# sourceMappingURL=bp-entity-selector.bundle.js.map

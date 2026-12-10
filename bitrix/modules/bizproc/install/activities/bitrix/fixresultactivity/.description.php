@@ -34,5 +34,6 @@ $arActivityDescription = (new ActivityDescription(
 	->setGroups([ActivityGroup::WORKFLOW->value])
 	->setColorIndex(ActivityColorIndex::BLUE->value)
 	->setIcon(Outline::FLAG->name)
+	->set('NODE_DESCRIPTION', Loc::getMessage('BP_FRA_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;

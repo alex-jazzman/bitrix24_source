@@ -28,8 +28,10 @@ export const Captcha = {
 			this.isWaiting = true;
 		},
 	},
+	// The key drops the spent picture together with the word typed for it: a sid replaced in place
+	// would leave the answered image and the answer itself on the screen.
 	template: `
-		<div class="intranet-island-otp-captcha__wrapper">
+		<div :key="captchaCode" class="intranet-island-otp-captcha__wrapper">
 			<Headline size='md' class="intranet-form-add-block__headline --margin">
 				{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_CAPTCHA_PROMT') }}
 			</Headline>

@@ -29,6 +29,7 @@
 	justify-content: center;
 	margin-right: 9px;
 	background-color: var(--ui-color-bg-content-primary);
+	flex-shrink: 0;
 }
 
 .ui-access-rights-v2-section-header-expander:hover {
@@ -45,6 +46,7 @@
 	height: 18px;
 	border-radius: var(--ui-border-radius-circle);
 	margin-right: 5px;
+	flex-shrink: 0;
 }
 
 .ui-access-rights-v2-section-header-icon .ui-icon-set {
@@ -65,10 +67,37 @@
 .ui-access-rights-v2-section-subtitle {
 	color: var(--ui-color-palette-gray-90);
 	margin-left: 3px;
-	max-width: 200px;
+	/* Zero basis keeps the subtitle out of shrinking: it only takes free space, up to its own text width */
+	flex: 1 1 0;
+	max-width: max-content;
+}
+
+.ui-access-rights-v2-section-header .ui-access-rights-v2-hint-container {
+	flex-shrink: 0;
 }
 
 .ui-access-rights-v2-section-action {
 	margin-left: 12px;
 	cursor: pointer;
+	flex-shrink: 0;
+}
+
+.ui-access-rights-v2-section-read-only-lock {
+	--ui-icon-set__icon-size: 16px;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	margin-left: 12px;
+	flex-shrink: 0;
+}
+
+.ui-access-rights-v2-section-read-only {
+	margin-left: 4px;
+	color: var(--ui-color-base-4);
+	font-size: var(--ui-font-size-sm);
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	min-width: 0;
+	/* Zero basis keeps the caption out of shrinking: it takes free space only, so the title keeps its width */
+	flex: 1 1 0;
+	max-width: max-content;
 }

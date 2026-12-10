@@ -10,18 +10,11 @@ export type Agreement = {
 	accepted: boolean;
 }
 
-type PickerTextProps = PickerBaseProps | {
-	onCopy: Function;
-};
-
 export class PickerText extends PickerBase
 {
-	#onCopy: Function;
-
-	constructor(props: PickerTextProps = {}) {
+	constructor(props: PickerBaseProps = {}) {
 		super(props);
 
-		this.#onCopy = props.onCopy;
 		this.pickerType = 'text';
 
 		this.setEventNamespace('AI:PickerText');
@@ -62,8 +55,8 @@ export class PickerText extends PickerBase
 			items: this.items,
 			capacity: this.capacity,
 			onGenerate: generate,
-			onSelect: this.onSelect,
-			onCopy: this.#onCopy,
+			onSelect: (item) => this.handleSelect({ data: { item } }),
+			onCopy: (item) => this.handleCopy({ data: { item } }),
 		});
 	}
 

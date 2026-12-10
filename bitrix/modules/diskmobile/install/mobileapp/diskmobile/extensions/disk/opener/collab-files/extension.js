@@ -4,6 +4,7 @@
 jn.define('disk/opener/collab-files', (require, exports, module) => {
 	const { Color } = require('tokens');
 	const { Loc } = require('loc');
+	const { Uuid } = require('utils/uuid');
 	const { CollabRecentFiles } = require('disk/file-grid/collab-recent-files');
 	const { CollabAccessService } = require('collab/service/access');
 
@@ -20,7 +21,9 @@ jn.define('disk/opener/collab-files', (require, exports, module) => {
 		try
 		{
 			const isCollabToolEnabled = await CollabAccessService.checkAccess();
+			const widgetCode = `disk-collab-files-${Uuid.getV4()}`;
 			const layoutWidget = await parentWidget.openWidget('layout', {
+				code: widgetCode,
 				backgroundColor: Color.bgPrimary.toHex(),
 				titleParams: {
 					text: props.title ?? Loc.getMessage('M_DISK_OPENER_COLLAB_FILES_DEFAULT_COMPONENT_TITLE'),
@@ -31,6 +34,7 @@ jn.define('disk/opener/collab-files', (require, exports, module) => {
 			layoutWidget.showComponent(new CollabRecentFiles({
 				...props,
 				parentWidget: layoutWidget,
+				widgetCode,
 				isCollabToolEnabled,
 			}));
 

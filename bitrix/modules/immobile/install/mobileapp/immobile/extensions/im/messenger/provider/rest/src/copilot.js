@@ -69,6 +69,7 @@ jn.define('im/messenger/provider/rest/copilot', (require, exports, module) => {
 		 * @desc Requests the stop of an active BitrixGPT generation in the chat
 		 * @param {object} options
 		 * @param {string} options.dialogId
+		 * @param {number} [options.messageId]
 		 * @return {Promise<{status: string, initiatorId: number | null}>}
 		 */
 		stopGeneration(options = {})
@@ -81,6 +82,10 @@ jn.define('im/messenger/provider/rest/copilot', (require, exports, module) => {
 			const data = {
 				dialogId: options.dialogId,
 			};
+			if (Number.isInteger(options.messageId) && options.messageId > 0)
+			{
+				data.messageId = options.messageId;
+			}
 
 			return runAction(RestMethod.imV2CopilotGenerationStop, { data });
 		}

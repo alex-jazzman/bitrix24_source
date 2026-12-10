@@ -24,10 +24,11 @@ this.BX.Call = this.BX.Call || {};
 		clearSliderId() {
 			this.#sliderIdWithCall = '';
 		}
-		async #onCloseSliderWithCall({
-			data: events
-		}) {
-			const [event] = events;
+		async #onCloseSliderWithCall(closeEvent) {
+			const [event] = closeEvent.getData() ?? [];
+			if (!event) {
+				return;
+			}
 			const sliderId = event.getSlider().getUrl().toString();
 			if (sliderId !== this.#sliderIdWithCall || sliderId.startsWith('im:slider')) {
 				return;

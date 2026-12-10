@@ -2,6 +2,7 @@
  * @module layout/ui/map-opener/geo-point
  */
 jn.define('layout/ui/map-opener/geo-point', (require, exports, module) => {
+	const DECIMAL_NUMBER_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 
 	class GeoPoint
 	{
@@ -26,14 +27,47 @@ jn.define('layout/ui/map-opener/geo-point', (require, exports, module) => {
 				};
 			}
 
-			if (!BX.type.isPlainObject(coords) || !coords.lat || !coords.lng)
+			if (!BX.type.isPlainObject(coords) || !this.hasValidCoordinates(coords))
 			{
 				console.warn('GeoPoint: invalid coords', coords);
 
 				return null;
 			}
 
-			return coords;
+			return {
+				lat: this.normalizeCoordinate(coords.lat),
+				lng: this.normalizeCoordinate(coords.lng),
+			};
+		}
+
+		normalizeCoordinate(value)
+		{
+			return BX.type.isString(value) ? value.trim() : value;
+		}
+
+		hasValidCoordinates({ lat, lng })
+		{
+			const latitude = this.toCoordinate(lat);
+			const longitude = this.toCoordinate(lng);
+
+			return Number.isFinite(latitude)
+				&& Number.isFinite(longitude)
+				&& !(latitude === 0 && longitude === 0);
+		}
+
+		toCoordinate(value)
+		{
+			if (typeof value === 'number')
+			{
+				return value;
+			}
+
+			if (BX.type.isString(value) && DECIMAL_NUMBER_PATTERN.test(value.trim()))
+			{
+				return Number(value.trim());
+			}
+
+			return Number.NaN;
 		}
 
 		prepareAddress(address)

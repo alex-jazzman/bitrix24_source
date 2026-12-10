@@ -1,5 +1,5 @@
 import { getCurrentScope, onScopeDispose, watch } from 'ui.vue3';
-import { useBlockDiagram } from 'ui.block-diagram';
+import { useBlockDiagram } from 'bizprocdesigner.block-diagram';
 import { LiveAnnouncer } from 'ui.a11y';
 
 import { useAppStore } from '../../app/stores/app';
@@ -21,7 +21,7 @@ import { type Block, type BlockId, type Port } from '../../../shared/types';
  * panel never lags behind the canvas.
  *
  * The series steps on the large nodes only — the ones the user has to fill in by hand. The panel
- * lags a step behind the camera by the way the queue of ui.block-diagram is built (it moves the
+ * lags a step behind the camera by the way the queue of bizprocdesigner.block-diagram is built (it moves the
  * camera to the next node right after the transition the tour listens to), and a step on every node
  * of the graph makes that lag the main thing the user sees. The ordinary nodes are left to the
  * canvas alone; the node the series ends on is shown whatever its type is, because the user is owed
@@ -41,7 +41,7 @@ import { type Block, type BlockId, type Port } from '../../../shared/types';
  * time for it.
  */
 
-// Upper bound of a single queue step: the fallback timer of ui.block-diagram
+// Upper bound of a single queue step: the fallback timer of bizprocdesigner.block-diagram
 // (utils/animation-step/animation-step.js), not exported by that extension.
 const ANIMATION_STEP_FALLBACK_MS = 1200;
 
@@ -102,12 +102,9 @@ type BlockTransitionHook = {
 	off: (handler: (block: ?Block) => void) => void,
 };
 
-// The flags of the right panel the tour reads: the data block it hides for the length of the series,
-// and whether the panel itself is still open: a panel closed by hideRightPanel() has just dropped
-// the data block flag on purpose.
+// The flag of the right panel the tour reads: the data block it hides for the length of the series.
 type AppPanelState = {
 	isDataInspectorPanelShown: boolean,
-	isShownRightPanel: boolean,
 };
 
 type NodeSettingsFormState = {
@@ -462,8 +459,8 @@ export class SettingsTour
 	 * Arms the deferred return of the data-block flag. Returning it right at the end of the series
 	 * expands the data block over the process the agent has just built, hiding the very result the
 	 * user is waiting for, so the flag comes back on the first action of the user instead: a node
-	 * shown in the panel by anything but a show the series left in flight, or the panel closed (on a
-	 * close the tour only lets the saved value go, see #onPanelStateChanged).
+	 * shown in the panel by anything but a show the series left in flight, or the panel closed (see
+	 * #onPanelStateChanged).
 	 *
 	 * The flag itself is watched alongside: the user may reach it directly by the toggle button of the
 	 * panel, and that choice is the freshest one there is (see #onInspectorFlagChanged).
@@ -491,17 +488,6 @@ export class SettingsTour
 			{
 				this.#seriesBlockIds.clear();
 			}
-
-			return;
-		}
-
-		// A closed panel is the doing of hideRightPanel(), which drops the data block flag itself.
-		// Putting the saved value back over that would leave the panel of the next node opened with
-		// the data block, unlike the same close outside a series. The panel is closed either way, so
-		// the tour just lets the flag go.
-		if (!isOpen && !this.#appStore.isShownRightPanel)
-		{
-			this.#forgetSavedInspector();
 
 			return;
 		}

@@ -13,7 +13,7 @@ jn.define('timeman/layout/workday-intent-box-v3/src/intent-selection-slide', (re
 		ChipButtonMode,
 	} = require('ui-system/blocks/chips/chip-button');
 	const { H3 } = require('ui-system/typography/heading');
-	const { Component, Indent } = require('tokens');
+	const { Component, Indent, Typography } = require('tokens');
 	const { Loc } = require('loc');
 	const { Type } = require('type');
 	const { Haptics } = require('haptics');
@@ -36,7 +36,6 @@ jn.define('timeman/layout/workday-intent-box-v3/src/intent-selection-slide', (re
 	const INTENT_CHIPS_MARGIN_VERTICAL = 40 - Indent.XL.toNumber() / 2;
 	const FOOTER_HEIGHT = 96 + 2 * Indent.XL.toNumber();
 	const BASE_CONTENT_HEIGHT = HEADER_HEIGHT
-		+ DAY_DESCRIPTION_HEIGHT
 		+ FOOTER_HEIGHT
 		+ (2 * INTENT_CHIPS_MARGIN_VERTICAL);
 
@@ -51,6 +50,20 @@ jn.define('timeman/layout/workday-intent-box-v3/src/intent-selection-slide', (re
 
 	class IntentSelectionSlide extends PureComponent
 	{
+		static getDayDescriptionHeight()
+		{
+			if (Application.getPlatform() !== 'android')
+			{
+				return DAY_DESCRIPTION_HEIGHT;
+			}
+
+			const lineHeight = Typography.getTokenBySize({ size: 4 })?.getValue()?.lineHeight;
+
+			return Number.isFinite(lineHeight) && lineHeight > 0
+				? Math.max(DAY_DESCRIPTION_HEIGHT, lineHeight)
+				: DAY_DESCRIPTION_HEIGHT;
+		}
+
 		/**
 		 * The chips of the statuses and the block of the first check-in are the variable
 		 * terms of the height, so the sum is parametrized instead of getting more constants. Both
@@ -70,7 +83,7 @@ jn.define('timeman/layout/workday-intent-box-v3/src/intent-selection-slide', (re
 				? chipsContentHeight
 				: IntentSelectionSlide.getChipsContentHeightEstimate();
 
-			const height = BASE_CONTENT_HEIGHT + chips;
+			const height = BASE_CONTENT_HEIGHT + IntentSelectionSlide.getDayDescriptionHeight() + chips;
 
 			if (!isWorkdaySelected)
 			{
@@ -232,10 +245,12 @@ jn.define('timeman/layout/workday-intent-box-v3/src/intent-selection-slide', (re
 
 		#renderDayDescription()
 		{
+			const height = IntentSelectionSlide.getDayDescriptionHeight();
+
 			return View(
 				{
 					style: {
-						height: DAY_DESCRIPTION_HEIGHT,
+						...(Application.getPlatform() === 'android' ? { minHeight: height } : { height }),
 						alignItems: 'center',
 						justifyContent: 'flex-end',
 					},

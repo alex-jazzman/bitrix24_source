@@ -94,7 +94,8 @@ global $APPLICATION;
 		);
 		?>
 	</div>
-	<div class="catalog-document-card-right">
+	<?php // The timeline of a new document is under the overlay of the card. ?>
+	<div class="catalog-document-card-right"<?= $documentId <= 0 ? ' inert' : '' ?>>
 		<?php
 		if (isset($arResult['RIGHT_COLUMN']))
 		{

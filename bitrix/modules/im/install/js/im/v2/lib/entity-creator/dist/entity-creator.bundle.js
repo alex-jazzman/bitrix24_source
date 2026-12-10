@@ -2,18 +2,31 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core, main_core_events, calendar_sliderloader, im_v2_application_core, im_v2_const, im_v2_lib_rest) {
+(function (exports, main_core, main_core_events, calendar_sliderloader, im_v2_application_core, im_v2_const, im_v2_lib_permission, im_v2_lib_rest) {
 	'use strict';
 
 	// mirrors AnalyticsSection of im.v2.lib.analytics, which keeps the dictionary internal
 	const TaskAnalyticsSection = Object.freeze({
 		chat: 'chat',
-		taskChats: 'chat_tasks'
+		taskChats: 'chat_tasks',
+		createMenu: 'create_menu'
 	});
 	class EntityCreator {
 		#chatId = 0;
 		#restClient;
 		#onCalendarEntrySaveHandler;
+		static canCreateTask() {
+			return im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByUserType(im_v2_const.ActionByUserType.createAnyTask);
+		}
+		static canCreateMeeting() {
+			return im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByUserType(im_v2_const.ActionByUserType.createCalendarEvent);
+		}
+		static canCreateTaskForChat(dialogId) {
+			return EntityCreator.canCreateTask() && im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(im_v2_const.ActionByRole.createTask, dialogId);
+		}
+		static canCreateMeetingForChat(dialogId) {
+			return EntityCreator.canCreateMeeting() && im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(im_v2_const.ActionByRole.createMeeting, dialogId);
+		}
 		constructor(chatId) {
 			this.#restClient = im_v2_application_core.Core.getRestClient();
 			this.#chatId = chatId;
@@ -29,8 +42,18 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				ownerId: collabId
 			});
 		}
+		openMeetingCreationSlider(focusReturnTarget) {
+			this.#openCalendarSlider({
+				type: 'user',
+				ownerId: im_v2_application_core.Core.getUserId(),
+				focusReturnTarget
+			});
+		}
 		openTaskCreationFormInTaskChats() {
 			return this.openTaskCreationForm({}, TaskAnalyticsSection.taskChats);
+		}
+		openTaskCreationFormInCreateMenu() {
+			return this.openTaskCreationForm({}, TaskAnalyticsSection.createMenu);
 		}
 		openTaskCreationForm(additionalParams = {}, section = TaskAnalyticsSection.chat) {
 			return this.#openTaskV2Card({
@@ -169,5 +192,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	exports.EntityCreator = EntityCreator;
 
-})(this.BX.Messenger.v2.Lib = this.BX.Messenger.v2.Lib || {}, BX, BX.Event, BX.Calendar, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Lib = this.BX.Messenger.v2.Lib || {}, BX, BX.Event, BX.Calendar, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=entity-creator.bundle.js.map

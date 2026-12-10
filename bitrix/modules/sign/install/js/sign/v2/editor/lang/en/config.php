@@ -56,6 +56,7 @@ $MESS["SIGN_EDITOR_ERROR_REFERENCE_BLOCK_FIELD_NOT_SELECTED_HINT_TEXT"] = "Selec
 $MESS["SIGN_EDITOR_ERROR_REQUISITE_BLOCK_REQUISITE_ACCESS_DENIED"] = "Insufficient permission to view company.\nPlease contact your supervisor or Bitrix24 administrator";
 $MESS["SIGN_EDITOR_ERROR_SAVE_REFERENCE_BACK"] = "Back";
 $MESS["SIGN_EDITOR_ERROR_SAVE_REFERENCE_BACK_TITLE"] = "Attention";
+$MESS['SIGN_EDITOR_ERROR_STAMP_NOT_SAVED'] = 'Could not save the stamp.';
 $MESS["SIGN_EDITOR_HIDE_IN_MASTER"] = "Click to skip the document editor for all your documents in the future.";
 $MESS["SIGN_EDITOR_SAVE"] = "Continue";
 $MESS["SIGN_EDITOR_SHOW_IN_MASTER"] = "Click to show the document editor for all your documents in the future.";

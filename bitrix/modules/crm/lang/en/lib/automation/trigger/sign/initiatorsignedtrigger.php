@@ -4,4 +4,4 @@ $MESS["CRM_AUTOMATION_TRIGGER_SIGN_INITIATOR_SIGNED_EVENT_DATE_TIME"] = "First p
 $MESS["CRM_AUTOMATION_TRIGGER_SIGN_INITIATOR_SIGNED_NAME"] = "Document signed by initiator";
 $MESS["CRM_AUTOMATION_TRIGGER_SIGN_INITIATOR_SIGNED_NAME_1"] = "Run after the document has been signed by sender";
 $MESS["CRM_AUTOMATION_TRIGGER_SIGN_INITIATOR_SIGNED_NAME_2"] = "First party signature provided";
-$MESS["CRM_AUTOMATION_TRIGGER_SIGN_INITIATOR_SIGNED_NODE_DESCRIPTION"] = 'Triggered after your party signs a document.';
+$MESS["CRM_AUTOMATION_TRIGGER_SIGN_INITIATOR_SIGNED_NODE_DESCRIPTION"] = 'Starts a workflow after your company signs the document';

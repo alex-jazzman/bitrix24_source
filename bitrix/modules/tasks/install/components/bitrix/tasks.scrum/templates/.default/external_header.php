@@ -29,6 +29,7 @@ Extension::load([
 	'ui.design-tokens',
 	'ui.fonts.opensans',
 	'ui.analytics',
+	'ui.a11y',
 ]);
 
 Extension::load('date');

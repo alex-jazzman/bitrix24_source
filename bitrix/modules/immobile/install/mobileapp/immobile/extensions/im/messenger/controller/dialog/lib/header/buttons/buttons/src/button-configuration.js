@@ -44,6 +44,20 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/button-conf
 		name: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_HEADER_BUTTON_SUBSCRIBED_COMMENTS'),
 	};
 
+	/**
+	 * The "..." of the thread header: the menu behind it addresses the thread as a whole, while the
+	 * two buttons above switch a single state. An application that cannot draw an icon in the header
+	 * keeps the follow toggle instead, so the gesture never disappears altogether.
+	 *
+	 * @type DialogHeaderButton
+	 */
+	const ThreadMenuButton = {
+		id: 'thread_menu',
+		testId: 'dialog-header-thread-menu-btn',
+		type: Icon.MORE.getIconName(),
+		color: Theme.colors.base4,
+	};
+
 	/** @type DialogHeaderButton */
 	const AddUsersButton = {
 		id: 'add_users',
@@ -67,6 +81,7 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/button-conf
 		CallVideoButton,
 		UnsubscribedFromCommentsButton,
 		SubscribedToCommentsButton,
+		ThreadMenuButton,
 		AddUsersButton,
 		CancelMultipleSelectButton,
 	};

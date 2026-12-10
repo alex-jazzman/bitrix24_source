@@ -6,27 +6,20 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 	const { Haptics } = require('haptics');
 	const { Loc } = require('loc');
 	const { requireLazy } = require('require-lazy');
-	const { RunActionExecutor } = require('rest/run-action-executor');
 	const { showErrorToast, showToast } = require('toast');
 	const { Icon } = require('assets/icons');
 	const { PopupMenu, PopupMenuPosition } = require('ui-system/popups/popup-menu');
 	const { Logger, LogType } = require('utils/logger');
-	const { VibeCodeAppOpener } = require('vibecode/app-opener');
-	const {
-		CATALOG_STATE,
-		VIBECODE_MENU_SECTION_CODE,
-	} = require('vibecode/catalog/src/const');
-	const {
-		getPreparedItemsToUpdateAfterMove,
-		getVibeCodeItemMoveIndex,
-		prepareVibeCodeItemForState,
-	} = require('vibecode/catalog/src/list-item-move');
+	const VibeCodeAppOpenerAnalytics = require('vibecode/app-opener');
+	const { VibeCodeAppOpener } = VibeCodeAppOpenerAnalytics;
+	const { CATALOG_SELECTION, VIBECODE_MENU_SECTION_CODE } = require('vibecode/catalog/src/const');
 	const {
 		normalizeAbsoluteUrl,
 		normalizePositiveInteger,
 	} = require('vibecode/catalog/src/utils');
 
 	const logger = new Logger([LogType.ERROR]);
+	const viewedCatalogCards = new Set();
 
 	class VibeCodeCatalogItemActionsController
 	{
@@ -35,30 +28,55 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 			this.renderer = renderer;
 			this.vibeCodeItemPopupMenu = null;
 			this.pendingFavoriteGuards = new Map();
+			this.pendingFavoriteActions = new Map();
+			this.reactionStates = new Map();
+			this.chatOpeningItemIds = new Set();
+			this.newAppsCountHiddenStates = new Map();
+			this.isDisposed = false;
 		}
 
 		dispose()
 		{
+			this.isDisposed = true;
+			this.pendingFavoriteGuards.clear();
+			this.pendingFavoriteActions.clear();
+			this.reactionStates.clear();
+			this.chatOpeningItemIds.clear();
+			this.newAppsCountHiddenStates.clear();
 			this.vibeCodeItemPopupMenu?.hide?.();
 			this.vibeCodeItemPopupMenu = null;
 		}
 
-		handleItemClick = (itemId, itemData = null) => {
+		handleItemClick = (itemId, itemData = null, itemParams = {}) => {
 			const resolvedItem = this.resolveItem(itemId, itemData);
+			const analyticsSelection = itemParams?.analyticsSelection ?? null;
 			if (this.isItemClickOpensChat())
 			{
-				this.openVibeCodeItemChat(resolvedItem);
+				this.openVibeCodeItemChat(resolvedItem, analyticsSelection);
 
 				return;
 			}
 
-			this.openVibeCodeItem(resolvedItem);
+			this.openVibeCodeItem(resolvedItem, analyticsSelection);
 		};
 
 		handleItemActionClick = (itemId, itemData = null, itemParams = {}) => {
 			const resolvedItem = this.resolveItem(itemId, itemData);
 
-			this.showVibeCodeItemMenu(resolvedItem, itemParams?.targetRef ?? null);
+			this.showVibeCodeItemMenu(
+				resolvedItem,
+				itemParams?.targetRef ?? null,
+				itemParams?.analyticsSelection ?? null,
+			);
+		};
+
+		handleShelfFavoriteClick = (itemId, itemData = null) => {
+			if (this.renderer.getProvider().getPreviewUserId() !== null)
+			{
+				return;
+			}
+
+			this.toggleVibeCodeItemFavorite(this.resolveItem(itemId, itemData), true);
 		};
 
 		handleItemLongClick = (itemId, itemData = null, itemParams = {}) => {
@@ -69,7 +87,11 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 			}
 
 			Haptics.impactLight();
-			this.showVibeCodeItemMenu(resolvedItem, itemParams?.targetRef ?? null);
+			this.showVibeCodeItemMenu(
+				resolvedItem,
+				itemParams?.targetRef ?? null,
+				itemParams?.analyticsSelection ?? null,
+			);
 		};
 
 		resolveItem(itemId, itemData = null)
@@ -80,7 +102,44 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 			;
 		}
 
-		openVibeCodeItem(item = null)
+		getAnalyticsSource(analyticsSelection = null)
+		{
+			const selection = analyticsSelection
+				?? this.renderer.getRequestContext?.()?.selection
+				?? this.renderer.getCatalogState?.()
+				?? null
+			;
+
+			return VibeCodeAppOpenerAnalytics.catalogSource(selection);
+		}
+
+		handleCardsView(items = [], analyticsSelection = null)
+		{
+			if (this.isDisposed || !Array.isArray(items))
+			{
+				return;
+			}
+
+			const source = this.getAnalyticsSource(analyticsSelection);
+			items.forEach((item) => {
+				const appId = normalizePositiveInteger(item?.id);
+				if (appId === null)
+				{
+					return;
+				}
+
+				const viewKey = `${appId}:${source.section}:${source.subSection}`;
+				if (viewedCatalogCards.has(viewKey))
+				{
+					return;
+				}
+
+				viewedCatalogCards.add(viewKey);
+				VibeCodeAppOpenerAnalytics.sendCatalogEvent('card_view', 'success', source, appId);
+			});
+		}
+
+		openVibeCodeItem(item = null, analyticsSelection = null)
 		{
 			if (!item)
 			{
@@ -89,12 +148,12 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 
 			const title = item?.title ?? this.renderer.getHeaderTitle();
 			const catalogItemId = normalizePositiveInteger(item?.id);
+			const source = this.getAnalyticsSource(analyticsSelection);
 
 			if (this.canOpenVibeCodeItemAppPage(item))
 			{
 				this.handleSharedRecordOpenOutcome(
-					item,
-					() => VibeCodeAppOpener.open({ catalogItemId, title }),
+					() => VibeCodeAppOpener.open({ catalogItemId, title, source }),
 				);
 
 				return;
@@ -106,14 +165,33 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 				return;
 			}
 
+			let launch = null;
+			let navigationStarted = false;
 			if (catalogItemId !== null)
 			{
+				launch = VibeCodeAppOpenerAnalytics.startCatalogLaunch(catalogItemId, source);
 				this.handleSharedRecordOpenOutcome(
-					item,
 					() => VibeCodeAppOpener.recordOpen(catalogItemId),
+					(outcome) => VibeCodeAppOpenerAnalytics.finishCatalogLaunch(
+						launch,
+						outcome?.isSuccess === true && navigationStarted ? 'success' : 'error',
+					),
 				);
 			}
-			inAppUrl.open(openUrl, { title });
+
+			try
+			{
+				inAppUrl.open(openUrl, { title });
+				navigationStarted = true;
+			}
+			catch (error)
+			{
+				if (launch)
+				{
+					VibeCodeAppOpenerAnalytics.finishCatalogLaunch(launch, 'error');
+				}
+				throw error;
+			}
 		}
 
 		canOpenVibeCodeItemAppPage(item = {})
@@ -133,18 +211,31 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 			return this.renderer.isItemClickOpensChat?.() === true;
 		}
 
-		openVibeCodeItemChat(item = {})
+		openVibeCodeItemChat(item = {}, analyticsSelection = null)
 		{
 			const appChatId = this.getVibeCodeItemAppChatId(item);
 			if (appChatId === null)
 			{
-				this.openVibeCodeItem(item);
+				this.openVibeCodeItem(item, analyticsSelection);
 
 				return;
 			}
+			const catalogItemId = normalizePositiveInteger(item?.id);
+			const launch = catalogItemId === null
+				? null
+				: VibeCodeAppOpenerAnalytics.startCatalogLaunch(
+					catalogItemId,
+					this.getAnalyticsSource(analyticsSelection),
+					'chat_open',
+				)
+			;
 
 			if (item?.appChatAccessible !== true)
 			{
+				if (launch)
+				{
+					VibeCodeAppOpenerAnalytics.finishCatalogLaunch(launch, 'error');
+				}
 				showErrorToast({
 					message: Loc.getMessage('MOBILE_VIBECODE_CATALOG_CHAT_UNAVAILABLE'),
 				}, this.renderer.getParentWidget());
@@ -153,14 +244,74 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 			}
 
 			void this.openVibeCodeDialog(`chat${appChatId}`)
-				.then(() => this.recordVibeCodeItemOpen(item))
+				.then(() => {
+					if (launch)
+					{
+						VibeCodeAppOpenerAnalytics.finishCatalogLaunch(launch, 'success');
+					}
+				})
 				.catch((error) => {
+					if (launch)
+					{
+						VibeCodeAppOpenerAnalytics.finishCatalogLaunch(launch, 'error');
+					}
 					logger.error('[vibecode/catalog] failed to open the app chat', error);
 					showErrorToast({
 						message: Loc.getMessage('MOBILE_VIBECODE_CATALOG_CHAT_ERROR'),
 					}, this.renderer.getParentWidget());
 				})
 			;
+		}
+
+		/**
+		 * The menu goes through the server like the web catalog: openChat returns a user who left the chat
+		 * to it before the dialog opens, which a direct open of `appChatId` would not do.
+		 */
+		async openVibeCodeItemChatFromMenu(item = {}, analyticsSelection = null)
+		{
+			const catalogItemId = normalizePositiveInteger(item?.id);
+			if (catalogItemId === null || this.chatOpeningItemIds.has(catalogItemId))
+			{
+				return;
+			}
+
+			this.chatOpeningItemIds.add(catalogItemId);
+			let launch = null;
+			try
+			{
+				const chatId = await this.renderer.getProvider().openChat(catalogItemId);
+				if (this.isDisposed)
+				{
+					return;
+				}
+
+				launch = VibeCodeAppOpenerAnalytics.startCatalogLaunch(
+					catalogItemId,
+					this.getAnalyticsSource(analyticsSelection),
+					'chat_open',
+				);
+				await this.openVibeCodeDialog(`chat${chatId}`);
+				VibeCodeAppOpenerAnalytics.finishCatalogLaunch(launch, 'success');
+			}
+			catch (error)
+			{
+				if (launch)
+				{
+					VibeCodeAppOpenerAnalytics.finishCatalogLaunch(launch, 'error');
+				}
+
+				logger.error('[vibecode/catalog] failed to open the app chat', catalogItemId, error);
+				if (!this.isDisposed)
+				{
+					showErrorToast({
+						message: Loc.getMessage('MOBILE_VIBECODE_CATALOG_CHAT_UNAVAILABLE'),
+					}, this.renderer.getParentWidget());
+				}
+			}
+			finally
+			{
+				this.chatOpeningItemIds.delete(catalogItemId);
+			}
 		}
 
 		canOpenVibeCodeItemChat(item = {})
@@ -173,54 +324,32 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 			return normalizePositiveInteger(item?.appChatId);
 		}
 
-		recordVibeCodeItemOpen(item = {})
+		/**
+		 * An open is statistics only: novelty comes from the server `isNew`, so neither the list
+		 * nor the new apps counter changes here.
+		 */
+		handleSharedRecordOpenOutcome(recordOpen, onOutcome = null)
 		{
-			const catalogItemId = normalizePositiveInteger(item?.id);
-			if (catalogItemId === null)
-			{
-				return;
-			}
-
-			this.handleSharedRecordOpenOutcome(
-				item,
-				() => VibeCodeAppOpener.recordOpen(catalogItemId),
-			);
-		}
-
-		handleSharedRecordOpenOutcome(item = {}, recordOpen)
-		{
-			const wasNew = item?.isNew === true;
-
 			try
 			{
 				void Promise.resolve(recordOpen())
 					.then((outcome) => {
-						if (outcome?.isSuccess === true && wasNew)
-						{
-							this.refreshAfterSuccessfulRecordOpen();
-						}
+						onOutcome?.(outcome);
 					})
 					.catch((error) => {
+						onOutcome?.({ isSuccess: false });
 						console.error('[vibecode/catalog] failed to record item open', error);
 					})
 				;
 			}
 			catch (error)
 			{
+				onOutcome?.({ isSuccess: false });
 				console.error('[vibecode/catalog] failed to record item open', error);
 			}
 		}
 
-		refreshAfterSuccessfulRecordOpen()
-		{
-			// The item is no longer new server-side; reload rebuilds the list and
-			// rewrites the StatefulList cache so the "new" badge does not resurrect
-			// on the next open of the catalog.
-			this.renderer.refreshNewAppsCount();
-			this.renderer.handleRefresh();
-		}
-
-		showVibeCodeItemMenu(item = null, targetRef = null)
+		showVibeCodeItemMenu(item = null, targetRef = null, analyticsSelection = null)
 		{
 			if (!item)
 			{
@@ -229,7 +358,7 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 
 			this.vibeCodeItemPopupMenu?.hide?.();
 			this.vibeCodeItemPopupMenu = new PopupMenu({
-				items: this.getVibeCodeItemMenuItems(item),
+				items: this.getVibeCodeItemMenuItems(item, analyticsSelection),
 				sections: [
 					{
 						id: VIBECODE_MENU_SECTION_CODE,
@@ -248,7 +377,7 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 			this.vibeCodeItemPopupMenu.show(showOptions);
 		}
 
-		getVibeCodeItemMenuItems(item = {})
+		getVibeCodeItemMenuItems(item = {}, analyticsSelection = null)
 		{
 			const isPinned = item?.isPinned === true;
 			const isHidden = item?.isHidden === true;
@@ -264,7 +393,7 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 					title: Loc.getMessage('MOBILE_VIBECODE_CATALOG_MENU_OPEN'),
 					icon: Icon.OPEN_NEW,
 					sectionCode: VIBECODE_MENU_SECTION_CODE,
-					onItemSelected: () => this.openVibeCodeItem(item),
+					onItemSelected: () => this.openVibeCodeItem(item, analyticsSelection),
 				});
 			}
 
@@ -276,7 +405,9 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 					title: Loc.getMessage('MOBILE_VIBECODE_CATALOG_MENU_OPEN_CHAT'),
 					icon: Icon.MESSAGE,
 					sectionCode: VIBECODE_MENU_SECTION_CODE,
-					onItemSelected: () => this.openVibeCodeItemChat(item),
+					onItemSelected: () => {
+						void this.openVibeCodeItemChatFromMenu(item, analyticsSelection);
+					},
 				});
 			}
 
@@ -294,7 +425,7 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 				});
 			}
 
-			if (!isHidden)
+			if (!isHidden && this.renderer.getProvider().getPreviewUserId() === null)
 			{
 				items.push({
 					id: 'vibecode-pin',
@@ -320,7 +451,7 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 							? 'MOBILE_VIBECODE_CATALOG_MENU_UNFAVORITE'
 							: 'MOBILE_VIBECODE_CATALOG_MENU_FAVORITE',
 					),
-					icon: isFavorite ? Icon.NON_FAVORITE : Icon.FAVORITE,
+					icon: isFavorite ? Icon.SOLID_BOOKMARK : Icon.BOOKMARK,
 					sectionCode: VIBECODE_MENU_SECTION_CODE,
 					onItemSelected: () => this.toggleVibeCodeItemFavorite(item),
 				});
@@ -330,6 +461,20 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 			if (hiddenAction)
 			{
 				items.push(hiddenAction);
+			}
+
+			if (item?.canDelete === true)
+			{
+				items.push({
+					id: 'vibecode-delete',
+					testId: this.renderer.getTestId('vibecode-menu-delete'),
+					title: Loc.getMessage('MOBILE_VIBECODE_CATALOG_MENU_DELETE'),
+					icon: Icon.TRASHCAN,
+					sectionCode: VIBECODE_MENU_SECTION_CODE,
+					onItemSelected: () => {
+						void this.openVibeCodeItemDelete(item);
+					},
+				});
 			}
 
 			return items;
@@ -359,6 +504,43 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 					testId: this.renderer.getTestId('vibecode-share'),
 				},
 				this.renderer.getParentWidget() ?? PageManager,
+			);
+		}
+
+		async openVibeCodeItemDelete(item = {})
+		{
+			const { VibeCodeCatalogDeleteSheet, showDeleteOutcome } = await requireLazy('vibecode/catalog/delete') ?? {};
+			if (!VibeCodeCatalogDeleteSheet || !showDeleteOutcome)
+			{
+				logger.error('[vibecode/catalog] failed to load the deletion extension');
+				showErrorToast({
+					message: Loc.getMessage('MOBILE_VIBECODE_CATALOG_DELETE_LOAD_ERROR'),
+				}, this.renderer.getParentWidget());
+
+				return;
+			}
+
+			const parentWidget = this.renderer.getParentWidget() ?? PageManager;
+			const context = this.renderer.getRequestContext();
+
+			void VibeCodeCatalogDeleteSheet.open(
+				{
+					item,
+					testId: this.renderer.getTestId('vibecode-delete'),
+					onOutcome: (outcome) => {
+						showDeleteOutcome(outcome, item, parentWidget);
+
+						if (outcome?.cardRemoved === true)
+						{
+							void this.removeVibeCodeItemFromList(item, context);
+						}
+						else if (outcome?.reloadList === true)
+						{
+							void this.synchronizeMutation(context);
+						}
+					},
+				},
+				parentWidget,
 			);
 		}
 
@@ -401,32 +583,25 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 		toggleVibeCodeItemPin(item = {})
 		{
 			const catalogItemId = normalizePositiveInteger(item?.id);
-			if (catalogItemId === null)
+			if (catalogItemId === null || this.renderer.getProvider().getPreviewUserId() !== null)
 			{
 				return;
 			}
 
+			const context = this.renderer.getRequestContext();
 			const nextPinned = item.isPinned !== true;
-			const data = this.getCatalogItemActionData(catalogItemId);
 
-			const action = nextPinned
-				? 'vibecodeconnector.Catalog.pin'
-				: 'vibecodeconnector.Catalog.unpin'
-			;
-
-			void (new RunActionExecutor(action, data))
-				.call(false)
-				.then((response) => {
-					const errors = Array.isArray(response?.errors) ? response.errors : [];
-					if (errors.length > 0)
-					{
-						throw response;
-					}
-
-					return this.updateVibeCodeItemDynamically(item, nextPinned);
-				})
+			void this.renderer.getProvider().setPinned(catalogItemId, nextPinned)
+				.then(() => this.synchronizeMutation(context, () => this.patchItem(catalogItemId, {
+					isPinned: nextPinned,
+				})))
 				.catch((error) => {
 					console.error('[vibecode/catalog] failed to toggle pin', error);
+					if (!this.isMutationScopeCurrent(context))
+					{
+						return;
+					}
+
 					showErrorToast({
 						message: Loc.getMessage('MOBILE_VIBECODE_CATALOG_PIN_ERROR'),
 					}, this.renderer.getParentWidget());
@@ -434,170 +609,353 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 			;
 		}
 
-		getCatalogItemActionData(catalogItemId)
-		{
-			const data = {
-				catalogItemId,
-			};
-			const previewUserId = this.renderer.getProvider().getPreviewUserId();
-			if (previewUserId !== null)
-			{
-				data.previewUserId = previewUserId;
-			}
-
-			return data;
-		}
-
-		toggleVibeCodeItemFavorite(item = {})
+		toggleVibeCodeItemFavorite(item = {}, optimistic = false)
 		{
 			const catalogItemId = normalizePositiveInteger(item?.id);
-			if (catalogItemId === null)
+			if (catalogItemId === null || this.pendingFavoriteActions.has(String(catalogItemId)))
 			{
 				return;
 			}
 
-			const nextFavorite = item.isFavorite !== true;
-			const data = this.getVibeCodeItemFavoriteActionData(catalogItemId);
+			const context = this.renderer.getRequestContext();
+			const wasFavorite = item.isFavorite === true;
+			const nextFavorite = !wasFavorite;
+			this.pendingFavoriteActions.set(String(catalogItemId), context);
+			if (optimistic)
+			{
+				this.pendingFavoriteGuards.set(String(catalogItemId), { value: nextFavorite, context });
+				this.renderer.updateShelfItem?.(catalogItemId, {
+					isFavorite: nextFavorite,
+					favoritePending: true,
+				});
+			}
 
-			const action = nextFavorite
-				? 'vibecodeconnector.Catalog.favorite'
-				: 'vibecodeconnector.Catalog.unfavorite'
-			;
-
-			void (new RunActionExecutor(action, data))
-				.call(false)
-				.then((response) => {
-					const errors = Array.isArray(response?.errors) ? response.errors : [];
-					if (errors.length > 0)
+			void this.renderer.getProvider().setFavorite(catalogItemId, nextFavorite)
+				.then(() => {
+					if (!this.isMutationScopeCurrent(context))
 					{
-						throw response;
-					}
-
-					this.renderer.getProvider().bumpFavoriteCacheVersion();
-					this.pendingFavoriteGuards.set(String(catalogItemId), nextFavorite);
-
-					if (!nextFavorite && this.renderer.getCatalogState() === CATALOG_STATE.FAVORITE)
-					{
-						this.reloadFavoriteCatalogState();
-
+						// eslint-disable-next-line unicorn/no-useless-undefined -- Keep the cancelled branch synchronous.
 						return undefined;
 					}
 
-					return this.updateVibeCodeItemFavoriteDynamically(item, nextFavorite);
+					const guard = { value: nextFavorite, context, settledRevision: null };
+					this.pendingFavoriteGuards.set(String(catalogItemId), guard);
+					const refresh = this.synchronizeMutation(context, () => this.patchItem(catalogItemId, {
+						isFavorite: nextFavorite,
+					}));
+					// synchronizeMutation invalidates the cache synchronously, before starting the re-read.
+					guard.settledRevision = this.renderer.getProvider().getMutationRevision();
+
+					return refresh;
 				})
 				.catch((error) => {
 					console.error('[vibecode/catalog] failed to toggle favorite', error);
+					if (!this.isMutationScopeCurrent(context))
+					{
+						return;
+					}
+
+					if (optimistic)
+					{
+						this.pendingFavoriteGuards.delete(String(catalogItemId));
+						this.renderer.updateShelfItem?.(catalogItemId, { isFavorite: wasFavorite });
+					}
+
 					showErrorToast({
 						message: Loc.getMessage('MOBILE_VIBECODE_CATALOG_FAVORITE_ERROR'),
 					}, this.renderer.getParentWidget());
 				})
+				.finally(() => {
+					this.pendingFavoriteActions.delete(String(catalogItemId));
+					if (optimistic && this.isMutationScopeCurrent(context))
+					{
+						this.renderer.updateShelfItem?.(catalogItemId, { favoritePending: false });
+					}
+				})
 			;
 		}
 
-		getVibeCodeItemFavoriteActionData(catalogItemId)
-		{
-			return {
-				catalogItemId,
-			};
-		}
-
-		applyPendingFavoriteGuards(responseData = {}, config = {})
-		{
-			if (this.pendingFavoriteGuards.size === 0)
+		handleReactionClick = async (itemId, item) => {
+			const id = normalizePositiveInteger(itemId);
+			const current = this.reactionStates.get(String(id));
+			if (id === null || item?.isMine === true || current?.pending
+				|| this.renderer.getProvider().getPreviewUserId() !== null)
 			{
 				return;
 			}
 
-			const isPagedResponse = Boolean(config?.navigation);
-			const isFirstPage = isPagedResponse && Number(config.navigation.page ?? 1) === 1;
-			if (isPagedResponse && !isFirstPage)
+			const context = this.renderer.getRequestContext();
+			const previous = {
+				isReacted: current?.patch.isReacted ?? item.isReacted === true,
+				reactionCount: current?.patch.reactionCount ?? item.reactionCount ?? 0,
+				reactionPending: false,
+			};
+			const desired = !previous.isReacted;
+			const operation = {
+				context,
+				pending: true,
+				ownerId: item.owner?.id,
+				patch: {
+					isReacted: desired,
+					reactionCount: Math.max(0, previous.reactionCount + (desired ? 1 : -1)),
+					reactionPending: true,
+				},
+			};
+			this.reactionStates.set(String(id), operation);
+			this.applyReactionState(id, operation.patch);
+			const isCurrent = () => this.isMutationScopeCurrent(context)
+				&& this.reactionStates.get(String(id)) === operation;
+			try
+			{
+				const data = await this.renderer.getProvider().setReaction(id, desired);
+				if (isCurrent())
+				{
+					operation.patch = { isReacted: data.isReacted, reactionCount: data.reactionCount, reactionPending: false };
+				}
+			}
+			catch
+			{
+				if (isCurrent())
+				{
+					operation.patch = previous;
+					showErrorToast({
+						message: Loc.getMessage('MOBILE_VIBECODE_CATALOG_REACTION_ERROR'),
+					}, this.renderer.getParentWidget());
+				}
+			}
+			finally
+			{
+				if (isCurrent())
+				{
+					operation.pending = false;
+					this.renderer.getProvider().markCacheStale();
+					operation.settledRevision = this.renderer.getProvider().getMutationRevision();
+					this.applyReactionState(id, operation.patch);
+				}
+			}
+		};
+
+		applyPendingReactionGuards(responseData = {}, config = {})
+		{
+			if (!this.isMutationContextCurrent(config.context))
+			{
+				return;
+			}
+
+			(responseData.items ?? []).forEach((item) => {
+				const id = String(item.id);
+				const operation = this.reactionStates.get(id);
+				if (!operation)
+				{
+					return;
+				}
+
+				if (!this.isMutationScopeCurrent(operation.context) || item.owner?.id !== operation.ownerId)
+				{
+					this.reactionStates.delete(id);
+
+					return;
+				}
+
+				// Only a network answer requested after the reaction settled may replace the local state.
+				if (!operation.pending && config.fromCache !== true
+					&& config.context.mutationRevision >= operation.settledRevision)
+				{
+					this.reactionStates.delete(id);
+
+					return;
+				}
+
+				Object.assign(item, operation.patch);
+			});
+		}
+
+		applyReactionState(itemId, patch)
+		{
+			void this.patchItem(itemId, patch).catch(console.error);
+		}
+
+		/**
+		 * Changes fields of every copy of a card in place: the flat list, the shelves and the search
+		 * results. Positions and membership are never changed here; they come from the re-read.
+		 *
+		 * @param {number|string} itemId
+		 * @param {object} patch
+		 * @return {Promise<void>}
+		 */
+		patchItem(itemId, patch)
+		{
+			this.renderer.updateShelfItem(itemId, patch);
+			this.renderer.updateSearchItem?.(itemId, patch);
+			const list = this.renderer.statefulListRef;
+			const item = list?.getItem(itemId);
+			if (!item)
+			{
+				return Promise.resolve();
+			}
+
+			return list.updateItemsData([{ ...item, ...patch }]);
+		}
+
+		/**
+		 * An archived card leaves the current list and the shelves at once; everything else about
+		 * the archive is left to the re-read.
+		 *
+		 * @param {number|string} itemId
+		 * @return {Promise<void>}
+		 */
+		removeArchivedItem(itemId, options = {})
+		{
+			this.renderer.removeShelfItem(itemId, options);
+			const list = this.renderer.statefulListRef;
+			if (!list?.hasItem(itemId))
+			{
+				return Promise.resolve();
+			}
+
+			return list.deleteItem(itemId).then(() => {
+				if (list === this.renderer.statefulListRef)
+				{
+					this.renderer.setListItemsCount(list.getItems().length);
+				}
+			});
+		}
+
+		/**
+		 * A deleted card leaves the list and the shelves like an archived one; a late page of
+		 * the list must not bring it back, so the renderer remembers it first.
+		 *
+		 * @param {Object} item
+		 * @param {VibeCodeCatalogRequestContext} context
+		 * @return {Promise<void>}
+		 */
+		removeVibeCodeItemFromList(item = {}, context = this.renderer.getRequestContext())
+		{
+			this.renderer.rememberRemovedItem(item?.id);
+
+			return this.synchronizeMutation(context, () => this.removeArchivedItem(item?.id));
+		}
+
+		applyPendingFavoriteGuards(responseData = {}, config = {})
+		{
+			if (this.pendingFavoriteGuards.size === 0 || !this.isMutationContextCurrent(config.context))
+			{
+				return;
+			}
+
+			const hasCursor = Object.hasOwn(config.context ?? {}, 'cursor');
+			const isFirstPage = hasCursor
+				? config.context.cursor === null
+				: Boolean(config.navigation) && Number(config.navigation.page ?? 1) === 1;
+
+			if ((hasCursor || config.navigation) && !isFirstPage)
 			{
 				return;
 			}
 
 			const items = Array.isArray(responseData?.items) ? responseData.items : [];
-			this.pendingFavoriteGuards.forEach((value, itemId) => {
+			this.pendingFavoriteGuards.forEach(({ value, context, settledRevision }, itemId) => {
+				if (!this.isMutationScopeCurrent(context))
+				{
+					this.pendingFavoriteGuards.delete(itemId);
+
+					return;
+				}
+
 				const item = items.find((currentItem) => String(currentItem?.id ?? '') === itemId);
 				if (item)
 				{
 					item.isFavorite = value;
 				}
 
-				if (isFirstPage)
+				if (isFirstPage && config.fromCache !== true && settledRevision !== null
+					&& config.context.mutationRevision >= settledRevision)
 				{
 					this.pendingFavoriteGuards.delete(itemId);
 				}
 			});
 		}
 
-		reloadFavoriteCatalogState()
+		isMutationContextCurrent(context)
 		{
+			return !this.isDisposed && this.renderer.isRequestContextCurrent(context);
+		}
+
+		isMutationScopeCurrent(context)
+		{
+			const current = this.renderer.getRequestContext();
+
+			return this.isMutationContextCurrent(current)
+				&& context?.portal === current.portal
+				&& context?.user === current.user
+				&& context?.previewUserId === current.previewUserId;
+		}
+
+		/**
+		 * The re-read is the source of truth after every confirmed mutation; the optional local
+		 * update only bridges the time until it arrives.
+		 *
+		 * @param {VibeCodeCatalogRequestContext} context
+		 * @param {?function(): Promise<void>} update
+		 */
+		async synchronizeMutation(context, update = null)
+		{
+			if (!this.isMutationScopeCurrent(context))
+			{
+				return;
+			}
+
+			this.renderer.getProvider().markCacheStale();
 			try
 			{
-				this.renderer.handleRefresh();
+				if (update && this.isMutationContextCurrent(context))
+				{
+					await update();
+				}
 			}
 			catch (error)
 			{
-				console.error('[vibecode/catalog] failed to reload the favorites slice after unfavorite', error);
-				showErrorToast({
-					message: Loc.getMessage('MOBILE_VIBECODE_CATALOG_FAVORITE_ERROR'),
-				}, this.renderer.getParentWidget());
+				console.error('[vibecode/catalog] failed to update the confirmed mutation locally', error);
 			}
-		}
-
-		updateVibeCodeItemFavoriteDynamically(item = {}, isFavorite = false)
-		{
-			const updatePromise = this.applyVibeCodeItemFavoriteState(item, isFavorite);
-
-			return updatePromise.catch((error) => {
-				console.error('[vibecode/catalog] failed to update favorite item dynamically', error);
-				this.renderer.handleRefresh();
-			});
-		}
-
-		applyVibeCodeItemFavoriteState(item = {}, isFavorite = false)
-		{
-			const statefulList = this.renderer.statefulListRef;
-			const currentItems = statefulList?.state?.items;
-			if (!Array.isArray(currentItems))
+			finally
 			{
-				this.renderer.handleRefresh();
-
-				return Promise.resolve();
+				// The re-read covers the overview and the current view: the flat list, every mounted
+				// shelf (the others are marked dirty) or both search sections.
+				if (this.isMutationScopeCurrent(context))
+				{
+					this.renderer.reloadStatefulList();
+				}
 			}
-
-			const itemId = String(item?.id ?? '');
-			const nextItems = currentItems.map((currentItem) => (
-				String(currentItem?.id ?? '') === itemId
-					? { ...currentItem, isFavorite }
-					: currentItem
-			));
-
-			return this.applyVibeCodeItemsState(nextItems);
 		}
 
 		toggleVibeCodeItemHidden(item = {})
 		{
+			const context = this.renderer.getRequestContext();
 			const isHidden = item?.isHidden === true;
 			const nextHidden = !isHidden;
 			const wasPinned = item?.isPinned === true;
-			const action = nextHidden
-				? 'vibecodeconnector.Catalog.hide'
-				: 'vibecodeconnector.Catalog.unhide'
-			;
 
-			void this.runCatalogItemAction(item, action)
-				.then(() => this.updateVibeCodeItemHiddenDynamically(item, nextHidden, {
-					isPinned: false,
-				}))
-				.then(() => {
+			void this.setItemHidden(item, nextHidden)
+				.then(() => this.synchronizeMutation(context, async () => {
+					const newTotalAdjusted = this.adjustNewAppsCountAfterHiddenChange(item, nextHidden, context);
 					if (nextHidden)
 					{
-						this.showHideUndoToast({ ...item }, wasPinned);
+						await this.removeArchivedItem(item.id, { newTotalAdjusted });
+					}
+				}))
+				.then(() => {
+					if (nextHidden && this.isMutationScopeCurrent(context))
+					{
+						this.showHideUndoToast({ ...item }, wasPinned, context);
 					}
 				})
 				.catch((error) => {
 					console.error('[vibecode/catalog] failed to toggle hidden state', error);
+					if (!this.isMutationScopeCurrent(context))
+					{
+						return;
+					}
+
 					showErrorToast({
 						message: Loc.getMessage(
 							nextHidden
@@ -609,7 +967,37 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 			;
 		}
 
-		runCatalogItemAction(item = {}, action)
+		/**
+		 * Only known New shelf membership adjusts its total locally; other cards await the re-read.
+		 * Remember a counted hide so undo restores it once after its row has left the shelf.
+		 */
+		adjustNewAppsCountAfterHiddenChange(item = {}, isHidden = false, context = this.renderer.getRequestContext())
+		{
+			const itemId = String(item?.id ?? '');
+			if (
+				itemId === ''
+				|| !this.isMutationScopeCurrent(context)
+				|| this.newAppsCountHiddenStates.get(itemId) === isHidden
+			)
+			{
+				return false;
+			}
+
+			const belongsToNew = isHidden
+				? this.renderer.getShelfPager(CATALOG_SELECTION.NEW).items.some((entry) => String(entry.id) === itemId)
+				: this.newAppsCountHiddenStates.get(itemId) === true;
+			if (!belongsToNew)
+			{
+				return false;
+			}
+
+			this.newAppsCountHiddenStates.set(itemId, isHidden);
+			this.renderer.adjustNewAppsCount(isHidden ? -1 : 1);
+
+			return true;
+		}
+
+		setItemHidden(item, hidden)
 		{
 			const catalogItemId = normalizePositiveInteger(item?.id);
 			if (catalogItemId === null)
@@ -617,229 +1005,60 @@ jn.define('vibecode/catalog/src/item-actions-controller', (require, exports, mod
 				return Promise.reject(new Error('Catalog item id is invalid'));
 			}
 
-			return (new RunActionExecutor(action, this.getCatalogItemActionData(catalogItemId)))
-				.call(false)
-				.then((response) => {
-					const errors = Array.isArray(response?.errors) ? response.errors : [];
-					if (errors.length > 0)
-					{
-						throw response;
-					}
-
-					return response;
-				})
-			;
+			return this.renderer.getProvider().setHidden(catalogItemId, hidden);
 		}
 
-		showHideUndoToast(item = {}, wasPinned = false)
+		showHideUndoToast(item = {}, wasPinned = false, context = this.renderer.getRequestContext())
 		{
 			showToast({
 				message: Loc.getMessage('MOBILE_VIBECODE_CATALOG_HIDE_SUCCESS'),
 				buttonText: Loc.getMessage('MOBILE_VIBECODE_CATALOG_HIDE_UNDO'),
 				shouldCloseOnTap: false,
-				onButtonTap: () => this.undoVibeCodeItemHide(item, wasPinned),
+				onButtonTap: () => {
+					this.undoVibeCodeItemHide(item, wasPinned, context);
+				},
 			}, this.renderer.getParentWidget());
 		}
 
-		undoVibeCodeItemHide(item = {}, wasPinned = false)
+		undoVibeCodeItemHide(item = {}, wasPinned = false, context = this.renderer.getRequestContext())
 		{
-			void this.runCatalogItemAction(item, 'vibecodeconnector.Catalog.unhide')
+			if (!this.isMutationScopeCurrent(context))
+			{
+				return;
+			}
+
+			const updateContext = this.renderer.getRequestContext();
+			void this.setItemHidden(item, false)
 				.then(() => {
-					if (!wasPinned)
+					if (!wasPinned || !this.isMutationScopeCurrent(context))
 					{
-						return false;
+						return null;
 					}
 
-					return this.runCatalogItemAction(item, 'vibecodeconnector.Catalog.pin')
-						.then(() => true)
+					return this.renderer.getProvider().setPinned(normalizePositiveInteger(item.id), true)
 						.catch((error) => {
 							console.error('[vibecode/catalog] failed to restore pin after undo', error);
 							showErrorToast({
 								message: Loc.getMessage('MOBILE_VIBECODE_CATALOG_PIN_ERROR'),
 							}, this.renderer.getParentWidget());
-
-							return false;
 						})
 					;
 				})
-				.then((isPinned) => this.updateVibeCodeItemHiddenDynamically(item, false, { isPinned }))
+				.then(() => this.synchronizeMutation(updateContext, async () => {
+					this.adjustNewAppsCountAfterHiddenChange(item, false, updateContext);
+				}))
 				.catch((error) => {
 					console.error('[vibecode/catalog] failed to undo hide', error);
+					if (!this.isMutationScopeCurrent(context))
+					{
+						return;
+					}
+
 					showErrorToast({
 						message: Loc.getMessage('MOBILE_VIBECODE_CATALOG_UNHIDE_ERROR'),
 					}, this.renderer.getParentWidget());
 				})
 			;
-		}
-
-		updateVibeCodeItemHiddenDynamically(item = {}, isHidden = false, options = {})
-		{
-			// Unhide can move an app back into the new set; hiding a non-new app cannot
-			// change the count (the new-apps query is scoped to hiddenState(false)).
-			if (!isHidden || item?.isNew === true)
-			{
-				this.renderer.refreshNewAppsCount();
-			}
-
-			const updatePromise = this.applyVibeCodeItemHiddenState(item, isHidden, options);
-
-			return updatePromise.catch((error) => {
-				console.error('[vibecode/catalog] failed to update hidden item dynamically', error);
-				this.renderer.handleRefresh();
-			});
-		}
-
-		applyVibeCodeItemHiddenState(item = {}, isHidden = false, options = {})
-		{
-			const statefulList = this.renderer.statefulListRef;
-			const currentItems = statefulList?.state?.items;
-			if (!Array.isArray(currentItems))
-			{
-				this.renderer.handleRefresh();
-
-				return Promise.resolve();
-			}
-
-			const itemId = String(item?.id ?? '');
-			const currentIndex = currentItems.findIndex((currentItem) => String(currentItem?.id ?? '') === itemId);
-			const catalogState = this.renderer.getCatalogState();
-			const shouldShowItem = (
-				catalogState === CATALOG_STATE.ALL
-				|| (catalogState === CATALOG_STATE.ACTIVE && !isHidden)
-				|| (catalogState === CATALOG_STATE.HIDDEN && isHidden)
-			);
-			if (!shouldShowItem || currentIndex === -1)
-			{
-				this.renderer.handleRefresh();
-
-				return Promise.resolve();
-			}
-
-			const nextItems = currentItems.filter((currentItem) => String(currentItem?.id ?? '') !== itemId);
-			const updatedItem = {
-				...currentItems[currentIndex],
-				...item,
-				isHidden,
-				isPinned: isHidden ? false : options.isPinned === true,
-			};
-			let insertIndex = getVibeCodeItemMoveIndex(nextItems, updatedItem.isPinned);
-			if (
-				currentItems[currentIndex]?.isPinned !== true
-				&& updatedItem.isPinned !== true
-			)
-			{
-				insertIndex = Math.min(currentIndex, nextItems.length);
-			}
-
-			nextItems.splice(insertIndex, 0, updatedItem);
-
-			return this.applyVibeCodeItemsState(nextItems);
-		}
-
-		applyVibeCodeItemsState(nextItems = [])
-		{
-			const statefulList = this.renderer.statefulListRef;
-			if (!statefulList)
-			{
-				this.renderer.handleRefresh();
-
-				return Promise.resolve();
-			}
-
-			statefulList.state.items = nextItems;
-			this.renderer.setListItemsCount(nextItems.length);
-
-			if (typeof statefulList.updateSimpleList !== 'function')
-			{
-				statefulList.modifyCache?.();
-				this.renderer.handleRefresh();
-
-				return Promise.resolve();
-			}
-
-			return new Promise((resolve, reject) => {
-				statefulList.updateSimpleList(resolve, reject);
-			});
-		}
-
-		updateVibeCodeItemDynamically(item = {}, isPinned = false)
-		{
-			const updatePromise = this.moveVibeCodeItemDynamically(item, isPinned);
-
-			if (updatePromise && typeof updatePromise.catch === 'function')
-			{
-				return updatePromise.catch((error) => {
-					console.error('[vibecode/catalog] failed to update item dynamically', error);
-					this.renderer.handleRefresh();
-				});
-			}
-
-			return Promise.resolve();
-		}
-
-		moveVibeCodeItemDynamically(item = {}, isPinned = false)
-		{
-			const statefulList = this.renderer.statefulListRef;
-			const currentItems = statefulList?.state?.items;
-
-			if (
-				!Array.isArray(currentItems)
-				|| !statefulList?.simpleList
-				|| typeof statefulList.prepareItemsForRender !== 'function'
-			)
-			{
-				this.renderer.handleRefresh();
-
-				return Promise.resolve();
-			}
-
-			const itemId = String(item?.id ?? '');
-			const currentIndex = currentItems.findIndex((currentItem) => String(currentItem?.id ?? '') === itemId);
-			if (currentIndex === -1)
-			{
-				this.renderer.handleRefresh();
-
-				return Promise.resolve();
-			}
-
-			const nextItems = currentItems.filter((currentItem, index) => index !== currentIndex);
-			const insertIndex = getVibeCodeItemMoveIndex(nextItems, isPinned);
-			const updatedItem = prepareVibeCodeItemForState({
-				...currentItems[currentIndex],
-				...item,
-			}, isPinned);
-
-			nextItems.splice(insertIndex, 0, updatedItem);
-			statefulList.state.items = nextItems;
-
-			const preparedItems = statefulList.prepareItemsForRender(nextItems);
-			const preparedUpdatedItem = preparedItems.find((preparedItem) => String(preparedItem?.id ?? '') === itemId);
-			if (!preparedUpdatedItem)
-			{
-				this.renderer.handleRefresh();
-
-				return Promise.resolve();
-			}
-
-			const preparedItemsToUpdate = getPreparedItemsToUpdateAfterMove({
-				preparedItems,
-				itemId,
-				currentIndex,
-				insertIndex,
-			});
-			const updatePromise = statefulList.simpleList.updateRows(preparedItemsToUpdate, 'none');
-			const movePromise = currentIndex === insertIndex
-				? updatePromise
-				: updatePromise.then(() => statefulList.simpleList.moveRow(preparedUpdatedItem, insertIndex, 0, true))
-			;
-
-			return movePromise.then(() => {
-				const currentState = statefulList.simpleList.initItemsState(preparedItems);
-				statefulList.simpleList.currentIdsOrder = currentState.idsOrder;
-				statefulList.simpleList.currentItemsState = currentState.itemsState;
-
-				statefulList.modifyCache?.();
-			});
 		}
 	}
 

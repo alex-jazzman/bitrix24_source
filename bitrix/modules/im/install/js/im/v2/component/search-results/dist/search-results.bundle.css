@@ -1,0 +1,215 @@
+/* Outside the composite mode the layer puts no box of its own between the container of the list and the
+   chat search: the scroll of the chat search stays where it is today and sizes exactly as it does today.
+   The node that carries the listbox is boxless in both modes. Inside the composite results that is what
+   lets the two blocks of rows be laid out by the container itself, so a section header can stand between
+   them on the screen while staying outside the listbox in the markup. */
+.bx-im-search-results__container,
+.bx-im-search-results__block,
+.bx-im-search-results__listbox {
+	display: contents;
+}
+
+.bx-im-search-results__container.--composite {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	padding-top: var(--ui-space-inset-2xs);
+	overflow-y: auto;
+}
+
+.bx-im-search-results__container.--composite .bx-im-search-results__block {
+	display: flex;
+	flex-direction: column;
+	padding-bottom: var(--ui-space-inset-xs);
+}
+
+/* The headers and the panel of ERR-009 are siblings of the listbox and not of the rows they belong to, so
+   the column is ordered here: header of the chats, its rows, header of the messages, its rows, the panel
+   of the error -- and the empty state, which is only ever on the screen alone. */
+.bx-im-search-results__container.--composite .bx-im-search-results__header.--chats {
+	order: 1;
+}
+
+.bx-im-search-results__container.--composite .bx-im-search-results__block.--chats {
+	order: 2;
+}
+
+.bx-im-search-results__container.--composite .bx-im-search-results__header.--messages {
+	order: 3;
+}
+
+.bx-im-search-results__container.--composite .bx-im-search-results__block.--messages {
+	order: 4;
+}
+
+/* The panel used to live inside the list of the block, so it keeps the horizontal inset that list gave it
+   and takes over the bottom gap of the section - which the block gives up while the panel is on screen.
+   Together the two rules keep every distance around the panel exactly as it was. */
+.bx-im-search-results__container.--composite .bx-im-search-results__error-panel {
+	order: 5;
+	padding: 0 var(--ui-space-inset-xs) var(--ui-space-inset-xs);
+}
+
+.bx-im-search-results__container.--composite.--message-error .bx-im-search-results__block.--messages {
+	padding-bottom: 0;
+}
+
+.bx-im-search-results__container.--composite .bx-im-search-results__empty-state {
+	order: 6;
+}
+
+.bx-im-search-results__header {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	/* Stands where the top padding of the block held it while the header was a child of that block. */
+	margin-top: var(--ui-space-stack-xs);
+	padding: 0 var(--ui-space-inset-xs2);
+}
+
+.bx-im-search-results__title {
+	color: var(--ui-color-base-4);
+}
+
+.bx-im-search-results-message-block__list {
+	display: flex;
+	flex-direction: column;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-xs) 0;
+}
+
+.bx-im-search-results-message-skeleton {
+	display: flex;
+	flex-direction: row;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-xs2);
+}
+
+.bx-im-search-results-message-skeleton__avatar {
+	flex-shrink: 0;
+}
+
+.bx-im-search-results-message-skeleton__lines {
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	gap: var(--ui-space-stack-xs);
+	padding-top: var(--ui-space-inset-2xs);
+}
+
+.bx-im-search-results-message-skeleton__line.--author {
+	width: 40%;
+}
+
+.bx-im-search-results-message-skeleton__line.--chat {
+	width: 72%;
+}
+
+.bx-im-search-results-message-skeleton__line.--snippet {
+	width: 56%;
+}
+
+
+.bx-im-search-results-message-item {
+	display: flex;
+	flex-direction: row;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-xs2);
+	border-radius: var(--ui-border-radius-sm);
+	cursor: pointer;
+	transition: background-color 200ms ease;
+}
+
+.bx-im-search-results-message-item:hover {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+.bx-im-search-results-message-item__body {
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.bx-im-search-results-message-item__chat {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+.bx-im-search-results-message-item__chat-avatar {
+	flex-shrink: 0;
+}
+
+/* The title gives way to the ellipsis, the type subtitle never does: it is the shorter half and the
+   one that says what kind of chat the message came from. */
+.bx-im-search-results-message-item__chat-title {
+	min-width: 0;
+	color: var(--ui-color-base-3);
+}
+
+.bx-im-search-results-message-item__chat-type {
+	flex-shrink: 0;
+	color: var(--ui-color-base-4);
+}
+
+.bx-im-search-results-message-item__snippet {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	color: var(--ui-color-base-2);
+}
+
+.bx-im-search-results-message-item__snippet-segment.--highlighted {
+	color: var(--ui-color-base-1);
+	background-color: var(--ui-color-accent-soft-orange-1);
+	border-radius: var(--ui-border-radius-3xs);
+}
+
+.bx-im-search-results-message-item__date {
+	flex-shrink: 0;
+	color: var(--ui-color-base-4);
+}
+
+/* Keyboard cursor: the real focus stays in the search input, so :focus-visible never fires on the row
+   and the mark of the cursor is the only ring it can get. Inset offset like the rows of the chats block
+   (search-item-layout.css): the row fills its scroll container to the last pixel on the right, and an
+   outward ring would be clipped there. */
+.bx-im-search-results-message-item.--keyboard-active {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.bx-im-search-results-message-error {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-sm2);
+	padding: var(--ui-space-inset-5xl) var(--ui-space-inset-xl);
+}
+
+.bx-im-search-results-message-error__texts {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.bx-im-search-results-message-error__title {
+	color: var(--ui-color-base-1);
+}
+
+.bx-im-search-results-message-error__subtitle {
+	color: var(--ui-color-base-4);
+}
+
+.bx-im-search-results-sort-switcher {
+	display: flex;
+	align-items: center;
+}

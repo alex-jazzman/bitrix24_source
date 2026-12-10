@@ -5,26 +5,30 @@
 	width: 36px;
 	height: 36px;
 	cursor: pointer;
-	transition: all 0.2s ease;
-	background: var(--ui-color-palette-white-base, rgba(255, 255, 255, 1));
-	border-radius: 8px;
+	transition: color 200ms ease;
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--designer-bp-canvas-panel-shadow);
+	border-radius: var(--ui-border-radius-sm);
 	border-color: transparent;
+	color: var(--ui-color-base-4);
+}
+
+.bp-debug-button .ui-icon-set {
+	--ui-icon-set__icon-color: currentcolor;
 }
 
 .bp-debug-button:hover:not(:disabled) {
-	background-color: var(--ui-color-base-30);
+	color: var(--ui-color-accent-main-primary);
 }
 
-.bp-debug-button:active:not(:disabled) {
-	background-color: var(--ui-color-base-40);
+.bp-debug-button:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
+/* Debugging that is on is told by the colour of the icon and by its pulse */
 .bp-debug-button--active {
-	color: var(--designer-bp-entities-icons);
-}
-
-.bp-debug-button--active:hover:not(:disabled) {
-	background-color: var(--ui-color-primary);
+	color: var(--ui-color-accent-main-primary);
 }
 
 .bp-debug-button--loading {
@@ -40,7 +44,14 @@
 	0%, 100% {
 		transform: scale(1);
 	}
+
 	50% {
 		transform: scale(1.1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bp-debug-button--active .bp-debug-button__icon {
+		animation: none;
 	}
 }

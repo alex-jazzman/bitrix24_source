@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
-(function (exports, main_core, ui_vue3_vuex, ui_vue3_components_button, ui_dialogs_messagebox, tasks_v2_component_elements_hint, tasks_v2_const, tasks_v2_lib_fieldHighlighter, tasks_v2_provider_service_fileService, tasks_v2_component_fields_userFields) {
+(function (exports, main_core, ui_vue3_vuex, ui_vue3_components_button, ui_dialogs_messagebox, tasks_v2_component_elements_hint, tasks_v2_core, tasks_v2_const, tasks_v2_lib_fieldHighlighter, tasks_v2_provider_service_fileService, tasks_v2_component_fields_userFields) {
 	'use strict';
 
 	// @vue/component
@@ -15,9 +15,17 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		inject: {
 			task: {},
 			taskId: {},
-			isTemplate: {}
+			isTemplate: {},
+			// Item the form was opened from; its presence is the only sign of the create-from-item branch.
+			checkListItemId: {
+				default: 0
+			}
 		},
 		props: {
+			isScrumContext: {
+				type: Boolean,
+				default: false
+			},
 			size: {
 				type: String,
 				default: ui_vue3_components_button.ButtonSize.LARGE
@@ -27,7 +35,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				default: false
 			}
 		},
-		emits: ['addTask', 'copyTask', 'fromTemplate', 'update:hasError'],
+		emits: ['addTask', 'copyTask', 'fromTemplate', 'fromCheckListItem', 'update:hasError'],
 		setup() {},
 		data() {
 			return {
@@ -52,6 +60,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			},
 			isGroupLoading() {
 				if (!this.task.groupId) {
+					return false;
+				}
+				if (this.isScrumContext && !tasks_v2_core.Core.getParams().features.isProjectsEnabled) {
 					return false;
 				}
 				return Boolean(this.$store.getters[`${tasks_v2_const.Model.Groups}/getById`](this.task.groupId)) === false;
@@ -81,6 +92,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 				this.isLoading = true;
 				this.$emit('update:hasError', false);
+				if (this.checkListItemId) {
+					this.$emit('fromCheckListItem');
+					return;
+				}
 				if (this.task.copiedFromId) {
 					const result = await this.handleCopyTask();
 					if (!result) {
@@ -234,5 +249,5 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 
 	exports.AddTaskButton = AddTaskButton;
 
-})(this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {}, BX, BX.Vue3.Vuex, BX.Vue3.Components, BX.UI.Dialogs, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Fields);
+})(this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {}, BX, BX.Vue3.Vuex, BX.Vue3.Components, BX.UI.Dialogs, BX.Tasks.V2.Component.Elements, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Fields);
 //# sourceMappingURL=add-task-button.bundle.js.map

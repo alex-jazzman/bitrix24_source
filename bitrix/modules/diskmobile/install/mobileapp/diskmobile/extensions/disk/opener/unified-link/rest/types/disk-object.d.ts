@@ -24,6 +24,8 @@ declare type UnifiedLinkDiskObject = {
 		showInGrid?: string,
 		preview?: string,
 		external?: string | null,
+		// address of the html viewer page; absent whenever the viewer does not open this file
+		htmlViewer?: string,
 	},
 	rights?: FolderRights | FileRights,
 };

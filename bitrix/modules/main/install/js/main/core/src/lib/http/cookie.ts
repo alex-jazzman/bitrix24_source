@@ -18,6 +18,18 @@ function decodeSafely(value: string): string
 	}
 }
 
+/**
+ * Percent-encodes only what breaks the write: "=" and ";" end the name, a browser drops a cookie
+ * with control characters, tab included, and "%" would be decoded back by `getList`. Every other
+ * character goes byte for byte, because PHP does not decode cookie names: the names already in use
+ * must reach `$_COOKIE` exactly as before.
+ */
+function encodeName(name: string): string
+{
+	// eslint-disable-next-line no-control-regex
+	return name.replaceAll(/[\u0000-\u001F%;=\u007F]/g, encodeURIComponent);
+}
+
 export type CookieOptions = {
 	expires?: number | Date | string,
 	path?: string,
@@ -37,11 +49,13 @@ export default class Cookie
 	{
 		return document.cookie
 			.split(';')
-			.map((item) => item.split('='))
-			.map((item) => item.map((subItem) => subItem.trim()))
+			.filter((item) => item.trim() !== '')
 			.reduce((acc: Record<string, string>, item) => {
-				const [key, value] = item;
-				acc[decodeSafely(key)] = decodeSafely(value);
+				// A value may contain "=" itself, and a cookie written without "=" has no value
+				const separatorIndex = item.indexOf('=');
+				const key = separatorIndex === -1 ? item : item.slice(0, separatorIndex);
+				const value = separatorIndex === -1 ? '' : item.slice(separatorIndex + 1);
+				acc[decodeSafely(key.trim())] = decodeSafely(value.trim());
 
 				return acc;
 			}, {});
@@ -90,9 +104,7 @@ export default class Cookie
 			attributes.expires = attributes.expires.toUTCString();
 		}
 
-		const safeName = decodeSafely(String(name))
-			.replaceAll(/%(23|24|26|2B|5E|60|7C)/g, decodeURIComponent)
-			.replaceAll(/[()]/g, escape);
+		const safeName = encodeName(String(name)).replaceAll(/[()]/g, escape);
 
 		const safeValue = encodeURIComponent(String(value)).replaceAll(
 			/%(23|24|26|2B|3A|3C|3E|3D|2F|3F|40|5B|5D|5E|60|7B|7D|7C)/g,

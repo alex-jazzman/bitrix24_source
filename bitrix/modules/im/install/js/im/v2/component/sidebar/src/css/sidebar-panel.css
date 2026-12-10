@@ -1,12 +1,10 @@
 .bx-im-sidebar-panel__container {
-	--im-sidebar-panel__width_container: 320px;
+	--im-sidebar-panel__width_container: 328px;
 	--im-sidebar-panel__background-color_panel_container: var(--im-color-palette-white-base, #fff);
 
 	background-color: var(--im-sidebar-panel__background-color_panel_container);
 	height: 100%;
-	border-left: 1px solid rgb(0 0 0 / 6%);
 	position: relative;
-	left: -1px;
 }
 
 .bx-im-sidebar-panel__container.--second-level {
@@ -25,4 +23,7 @@
 	width: var(--im-sidebar-panel__width_container);
 	min-width: var(--im-sidebar-panel__width_container);
 	height: 100%;
+
+	/* the panel of a thread is the one that changes width, and it does it in place */
+	transition: width 0.3s ease;
 }

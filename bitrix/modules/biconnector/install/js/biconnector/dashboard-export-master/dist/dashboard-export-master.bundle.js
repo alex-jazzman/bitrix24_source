@@ -1,1 +1,519 @@
-this.BX=this.BX||{},function(t,e,r,n,i,a,o,s,l,c){"use strict";function u(){/*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/facebook/regenerator/blob/main/LICENSE */u=function(){return t};var t={},e=Object.prototype,r=e.hasOwnProperty,n=Object.defineProperty||function(t,e,r){t[e]=r.value},i="function"==typeof Symbol?Symbol:{},a=i.iterator||"@@iterator",o=i.asyncIterator||"@@asyncIterator",s=i.toStringTag||"@@toStringTag";function l(t,e,r){return Object.defineProperty(t,e,{value:r,enumerable:!0,configurable:!0,writable:!0}),t[e]}try{l({},"")}catch(t){l=function(t,e,r){return t[e]=r}}function c(t,e,r,i){var a=e&&e.prototype instanceof h?e:h,o=Object.create(a.prototype),s=new S(i||[]);return n(o,"_invoke",{value:E(t,r,s)}),o}function p(t,e,r){try{return{type:"normal",arg:t.call(e,r)}}catch(t){return{type:"throw",arg:t}}}t.wrap=c;var d={};function h(){}function v(){}function b(){}var f={};l(f,a,(function(){return this}));var g=Object.getPrototypeOf,y=g&&g(g(C([])));y&&y!==e&&r.call(y,a)&&(f=y);var w=b.prototype=h.prototype=Object.create(f);function m(t){["next","throw","return"].forEach((function(e){l(t,e,(function(t){return this._invoke(e,t)}))}))}function P(t,e){var i;n(this,"_invoke",{value:function(n,a){function o(){return new e((function(i,o){!function n(i,a,o,s){var l=p(t[i],t,a);if("throw"!==l.type){var c=l.arg,u=c.value;return u&&"object"==babelHelpers.typeof(u)&&r.call(u,"__await")?e.resolve(u.__await).then((function(t){n("next",t,o,s)}),(function(t){n("throw",t,o,s)})):e.resolve(u).then((function(t){c.value=t,o(c)}),(function(t){return n("throw",t,o,s)}))}s(l.arg)}(n,a,i,o)}))}return i=i?i.then(o,o):o()}})}function E(t,e,r){var n="suspendedStart";return function(i,a){if("executing"===n)throw new Error("Generator is already running");if("completed"===n){if("throw"===i)throw a;return H()}for(r.method=i,r.arg=a;;){var o=r.delegate;if(o){var s=_(o,r);if(s){if(s===d)continue;return s}}if("next"===r.method)r.sent=r._sent=r.arg;else if("throw"===r.method){if("suspendedStart"===n)throw n="completed",r.arg;r.dispatchException(r.arg)}else"return"===r.method&&r.abrupt("return",r.arg);n="executing";var l=p(t,e,r);if("normal"===l.type){if(n=r.done?"completed":"suspendedYield",l.arg===d)continue;return{value:l.arg,done:r.done}}"throw"===l.type&&(n="completed",r.method="throw",r.arg=l.arg)}}}function _(t,e){var r=e.method,n=t.iterator[r];if(void 0===n)return e.delegate=null,"throw"===r&&t.iterator.return&&(e.method="return",e.arg=void 0,_(t,e),"throw"===e.method)||"return"!==r&&(e.method="throw",e.arg=new TypeError("The iterator does not provide a '"+r+"' method")),d;var i=p(n,t.iterator,e.arg);if("throw"===i.type)return e.method="throw",e.arg=i.arg,e.delegate=null,d;var a=i.arg;return a?a.done?(e[t.resultName]=a.value,e.next=t.nextLoc,"return"!==e.method&&(e.method="next",e.arg=void 0),e.delegate=null,d):a:(e.method="throw",e.arg=new TypeError("iterator result is not an object"),e.delegate=null,d)}function I(t){var e={tryLoc:t[0]};1 in t&&(e.catchLoc=t[1]),2 in t&&(e.finallyLoc=t[2],e.afterLoc=t[3]),this.tryEntries.push(e)}function G(t){var e=t.completion||{};e.type="normal",delete e.arg,t.completion=e}function S(t){this.tryEntries=[{tryLoc:"root"}],t.forEach(I,this),this.reset(!0)}function C(t){if(t){var e=t[a];if(e)return e.call(t);if("function"==typeof t.next)return t;if(!isNaN(t.length)){var n=-1,i=function e(){for(;++n<t.length;)if(r.call(t,n))return e.value=t[n],e.done=!1,e;return e.value=void 0,e.done=!0,e};return i.next=i}}return{next:H}}function H(){return{value:void 0,done:!0}}return v.prototype=b,n(w,"constructor",{value:b,configurable:!0}),n(b,"constructor",{value:v,configurable:!0}),v.displayName=l(b,s,"GeneratorFunction"),t.isGeneratorFunction=function(t){var e="function"==typeof t&&t.constructor;return!!e&&(e===v||"GeneratorFunction"===(e.displayName||e.name))},t.mark=function(t){return Object.setPrototypeOf?Object.setPrototypeOf(t,b):(t.__proto__=b,l(t,s,"GeneratorFunction")),t.prototype=Object.create(w),t},t.awrap=function(t){return{__await:t}},m(P.prototype),l(P.prototype,o,(function(){return this})),t.AsyncIterator=P,t.async=function(e,r,n,i,a){void 0===a&&(a=Promise);var o=new P(c(e,r,n,i),a);return t.isGeneratorFunction(r)?o:o.next().then((function(t){return t.done?t.value:o.next()}))},m(w),l(w,s,"Generator"),l(w,a,(function(){return this})),l(w,"toString",(function(){return"[object Generator]"})),t.keys=function(t){var e=Object(t),r=[];for(var n in e)r.push(n);return r.reverse(),function t(){for(;r.length;){var n=r.pop();if(n in e)return t.value=n,t.done=!1,t}return t.done=!0,t}},t.values=C,S.prototype={constructor:S,reset:function(t){if(this.prev=0,this.next=0,this.sent=this._sent=void 0,this.done=!1,this.delegate=null,this.method="next",this.arg=void 0,this.tryEntries.forEach(G),!t)for(var e in this)"t"===e.charAt(0)&&r.call(this,e)&&!isNaN(+e.slice(1))&&(this[e]=void 0)},stop:function(){this.done=!0;var t=this.tryEntries[0].completion;if("throw"===t.type)throw t.arg;return this.rval},dispatchException:function(t){if(this.done)throw t;var e=this;function n(r,n){return o.type="throw",o.arg=t,e.next=r,n&&(e.method="next",e.arg=void 0),!!n}for(var i=this.tryEntries.length-1;i>=0;--i){var a=this.tryEntries[i],o=a.completion;if("root"===a.tryLoc)return n("end");if(a.tryLoc<=this.prev){var s=r.call(a,"catchLoc"),l=r.call(a,"finallyLoc");if(s&&l){if(this.prev<a.catchLoc)return n(a.catchLoc,!0);if(this.prev<a.finallyLoc)return n(a.finallyLoc)}else if(s){if(this.prev<a.catchLoc)return n(a.catchLoc,!0)}else{if(!l)throw new Error("try statement without catch or finally");if(this.prev<a.finallyLoc)return n(a.finallyLoc)}}}},abrupt:function(t,e){for(var n=this.tryEntries.length-1;n>=0;--n){var i=this.tryEntries[n];if(i.tryLoc<=this.prev&&r.call(i,"finallyLoc")&&this.prev<i.finallyLoc){var a=i;break}}a&&("break"===t||"continue"===t)&&a.tryLoc<=e&&e<=a.finallyLoc&&(a=null);var o=a?a.completion:{};return o.type=t,o.arg=e,a?(this.method="next",this.next=a.finallyLoc,d):this.complete(o)},complete:function(t,e){if("throw"===t.type)throw t.arg;return"break"===t.type||"continue"===t.type?this.next=t.arg:"return"===t.type?(this.rval=this.arg=t.arg,this.method="return",this.next="end"):"normal"===t.type&&e&&(this.next=e),d},finish:function(t){for(var e=this.tryEntries.length-1;e>=0;--e){var r=this.tryEntries[e];if(r.finallyLoc===t)return this.complete(r.completion,r.afterLoc),G(r),d}},catch:function(t){for(var e=this.tryEntries.length-1;e>=0;--e){var r=this.tryEntries[e];if(r.tryLoc===t){var n=r.completion;if("throw"===n.type){var i=n.arg;G(r)}return i}}throw new Error("illegal catch attempt")},delegateYield:function(t,e,r){return this.delegate={iterator:C(t),resultName:e,nextLoc:r},"next"===this.method&&(this.arg=void 0),d}},t}function p(t,e){h(t,e),e.add(t)}function d(t,e,r){h(t,e),e.set(t,r)}function h(t,e){if(e.has(t))throw new TypeError("Cannot initialize the same private elements twice on an object")}function v(t,e,r){if(!e.has(t))throw new TypeError("attempted to get private field on non-instance");return r}var b=new WeakMap,f=new WeakMap,g=new WeakMap,y=new WeakMap,w=new WeakMap,m=new WeakSet,P=new WeakSet,E=new WeakSet,_=new WeakSet,I=new WeakSet,G=new WeakSet,S=new WeakSet,C=function(){function t(e){babelHelpers.classCallCheck(this,t),p(this,S),p(this,G),p(this,I),p(this,_),p(this,E),p(this,P),p(this,m),d(this,b,{writable:!0,value:void 0}),d(this,f,{writable:!0,value:void 0}),d(this,g,{writable:!0,value:void 0}),d(this,y,{writable:!0,value:void 0}),d(this,w,{writable:!0,value:void 0}),babelHelpers.classPrivateFieldSet(this,b,e.dashboardId),babelHelpers.classPrivateFieldSet(this,f,e.openedFrom)}return babelHelpers.createClass(t,[{key:"showPopup",value:function(){var t=this;return new Promise((function(r,n){v(t,m,H).call(t,babelHelpers.classPrivateFieldGet(t,b)).then((function(e){babelHelpers.classPrivateFieldSet(t,y,e.data),v(t,P,x).call(t,e.data),r(e)})).catch((function(t){e.UI.Notification.Center.notify({content:e.Loc.getMessage("BIC_EXPORT_ERROR")}),n(t)}))}))}}]),t}();function H(t){return new Promise((function(n,i){e.ajax.runAction("biconnector.dashboard.getExportData",{data:{id:t}}).then((function(t){r.EventEmitter.emit("BIConnector.ExportMaster:onDashboardDataLoaded"),n(t)})).catch((function(t){i(t)}))}))}function x(t){var r=this;if(babelHelpers.classPrivateFieldSet(this,g,new i.Popup({content:v(this,E,B).call(this,t),closeIcon:!0,closeByEsc:!0,cacheable:!1,overlay:!0,width:360,padding:0})),babelHelpers.classPrivateFieldGet(this,g).show(),babelHelpers.classPrivateFieldSet(this,w,new s.Button({text:e.Loc.getMessage("BIC_EXPORT_BUTTON"),size:s.Button.Size.SMALL,round:!0,color:s.Button.Color.PRIMARY,className:"bic-export-button",disabled:!t.group,state:t.group?s.Button.State.ACTIVE:s.Button.State.DISABLED,onclick:function(){return v(r,_,F).call(r,babelHelpers.classPrivateFieldGet(r,b))}})),babelHelpers.classPrivateFieldGet(this,w).renderTo(babelHelpers.classPrivateFieldGet(this,g).getContentContainer().querySelector(".bic-export-footer")),!t.group){var n=babelHelpers.classPrivateFieldGet(this,w).getContainer();n.setAttribute("data-hint",e.Loc.getMessage("BIC_EXPORT_NO_GROUP_ERROR")),n.setAttribute("data-hint-no-icon","Y"),n.setAttribute("data-hint-html","Y"),BX.UI.Hint.init(babelHelpers.classPrivateFieldGet(this,g).getContentContainer())}babelHelpers.classPrivateFieldGet(this,g).getContentContainer().querySelector(".bic-settings-link").onclick=v(this,I,O).bind(this,babelHelpers.classPrivateFieldGet(this,b));var a=babelHelpers.classPrivateFieldGet(this,g).getContentContainer().querySelector("#bic-group-selector-button"),o=[];t.group&&o.push(["biconnector-superset-group",t.group.id]);var l=new c.Dialog({targetNode:a,width:325,height:260,autoHide:!0,multiple:!1,showAvatars:!0,dropdownMode:!0,preselectedItems:o,events:{"Item:onSelect":function(t){var n=t.getData().item;if(a.textContent=e.Text.encode(n.getTitle()),!babelHelpers.classPrivateFieldGet(r,y).group){var i=babelHelpers.classPrivateFieldGet(r,w).getContainer();i.removeAttribute("data-hint"),i.removeAttribute("data-hint-no-icon"),i.removeAttribute("data-hint-html"),BX.UI.Hint.init(babelHelpers.classPrivateFieldGet(r,g).getContentContainer()),babelHelpers.classPrivateFieldGet(r,w).setState(s.Button.State.ACTIVE),babelHelpers.classPrivateFieldGet(r,w).setDisabled(!1)}babelHelpers.classPrivateFieldGet(r,y).group={id:n.getId(),name:n.getTitle()}},"Item:onBeforeDeselect":function(t){a.innerHTML=v(r,S,T).call(r);var n=babelHelpers.classPrivateFieldGet(r,w).getContainer();n.setAttribute("data-hint",e.Loc.getMessage("BIC_EXPORT_NO_GROUP_ERROR")),n.setAttribute("data-hint-no-icon","Y"),n.setAttribute("data-hint-html","Y"),BX.UI.Hint.init(babelHelpers.classPrivateFieldGet(r,g).getContentContainer()),babelHelpers.classPrivateFieldGet(r,w).setDisabled(!0),babelHelpers.classPrivateFieldGet(r,w).setState(s.Button.State.INIT),babelHelpers.classPrivateFieldGet(r,y).group=null}},entities:[{id:"biconnector-superset-group",dynamicLoad:!0,options:{onlySystemGroups:!0,checkAccessRights:!1}}]});e.Dom.addClass(l.getContainer(),"biconnector-group-selector"),e.Event.bind(a,"click",(function(){l.show()}))}function B(t){var r,n;return'\n\t\t\t<div class="bic-export-container">\n\t\t\t\t<div class="bic-export-header">\n\t\t\t\t\t<div class="bic-export-subtitle">'.concat(e.Loc.getMessage("BIC_EXPORT_SUBTITLE"),'</div>\n\t\t\t\t\t<div class="bic-export-dashboard-title" title="').concat(t.title,'">').concat(t.title,'</div>\n\t\t\t\t</div>\n\t\t\t\t<div class="bic-export-separator"></div>\n\t\t\t\t<div class="bic-export-body">\n\t\t\t\t\t<div class="bic-export-hint">').concat(e.Loc.getMessage("BIC_EXPORT_HINT_MSGVER_2"),'</div>\n\n\t\t\t\t\t<div class="bic-setting-item bic-setting-item-group">\n\t\t\t\t\t\t<div class="bic-setting-title">\n\t\t\t\t\t\t\t<span>').concat(e.Loc.getMessage("BIC_EXPORT_GROUP_TITLE"),'</span>\n\t\t\t\t\t\t</div>\n\t\t\t\t\t\t<div class="bic-setting-value ui-ctl ui-ctl-after-icon ui-ctl-dropdown ui-ctl-w100">\n\t\t\t\t\t\t\t<div class="ui-ctl-after ui-ctl-icon-angle"></div>\n\t\t\t\t\t\t\t<button \n\t\t\t\t\t\t\t\tclass="ui-btn ui-btn-sm ui-btn-light-border bic-group-selector-button" \n\t\t\t\t\t\t\t\tid="bic-group-selector-button"\n\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t').concat(null!==(r=null===(n=t.group)||void 0===n?void 0:n.name)&&void 0!==r?r:v(this,S,T).call(this),'\n\t\t\t\t\t\t\t</button>\n\t\t\t\t\t\t</div>\n\t\t\t\t\t</div>\n\n\t\t\t\t\t<div class="bic-setting-item">\n\t\t\t\t\t\t<span class="bic-settings-link">').concat(e.Loc.getMessage("BIC_EXPORT_OPEN_SETTINGS"),'</span>\n\t\t\t\t\t</div>\n\n\t\t\t\t</div>\n\t\t\t\t<div class="bic-export-separator"></div>\n\t\t\t\t<div class="bic-export-footer"></div>\n\t\t\t</div>\n\t\t')}function F(t){return L.apply(this,arguments)}function L(){return(L=babelHelpers.asyncToGenerator(u().mark((function t(r){var n=this;return u().wrap((function(t){for(;;)switch(t.prev=t.next){case 0:if(babelHelpers.classPrivateFieldGet(this,y).group){t.next=3;break}return BX.UI.Notification.Center.notify({content:e.Loc.getMessage("BIC_EXPORT_NO_GROUP_ERROR")}),t.abrupt("return",Promise.resolve());case 3:if(babelHelpers.classPrivateFieldGet(this,w).setState(s.Button.State.WAITING),!babelHelpers.classPrivateFieldGet(this,y).issetScopeNotToExport){t.next=7;break}return t.next=7,new Promise((function(t){l.MessageBox.alert(e.Loc.getMessage("BIC_EXPORT_SCOPE_HINT_MSGVER1"),(function(){return t(),!0}))}));case 7:return t.abrupt("return",e.ajax.runAction("biconnector.dashboard.export",{data:{id:r,groupId:babelHelpers.classPrivateFieldGet(this,y).group.id}}).then((function(t){var e=t.data.filePath;e&&window.open(e,"_self"),babelHelpers.classPrivateFieldGet(n,g).close(),a.ApacheSupersetAnalytics.sendAnalytics("edit","report_export",{type:babelHelpers.classPrivateFieldGet(n,y).type.toLowerCase(),p1:a.ApacheSupersetAnalytics.buildAppIdForAnalyticRequest(babelHelpers.classPrivateFieldGet(n,y).appId),p2:r,status:"success",c_element:babelHelpers.classPrivateFieldGet(n,f)})})).catch((function(){e.UI.Notification.Center.notify({content:e.Loc.getMessage("BIC_EXPORT_ERROR")}),babelHelpers.classPrivateFieldGet(n,w).setState(s.Button.State.ACTIVE),a.ApacheSupersetAnalytics.sendAnalytics("edit","report_export",{type:babelHelpers.classPrivateFieldGet(n,y).type.toLowerCase(),p1:a.ApacheSupersetAnalytics.buildAppIdForAnalyticRequest(babelHelpers.classPrivateFieldGet(n,y).appId),p2:r,status:"error",c_element:babelHelpers.classPrivateFieldGet(n,f)})})));case 8:case"end":return t.stop()}}),t,this)})))).apply(this,arguments)}function O(t){var e,n;r.EventEmitter.subscribe("BX.BIConnector.Settings:onAfterSave",v(this,G,R).bind(this)),o.DashboardManager.openSettingsSlider(t,null!==(e=null===(n=babelHelpers.classPrivateFieldGet(this,y))||void 0===n?void 0:n.type)&&void 0!==e?e:null)}function R(){var t=this;(r.EventEmitter.unsubscribe("BX.BIConnector.Settings:onAfterSave",v(this,G,R).bind(this)),babelHelpers.classPrivateFieldGet(this,g).isDestroyed())||(new n.Loader({target:babelHelpers.classPrivateFieldGet(this,g).getContentContainer()}).show(),v(this,m,H).call(this,babelHelpers.classPrivateFieldGet(this,b)).then((function(e){babelHelpers.classPrivateFieldSet(t,y,e.data),babelHelpers.classPrivateFieldGet(t,g).close(),v(t,P,x).call(t,e.data)})).catch((function(){e.UI.Notification.Center.notify({content:e.Loc.getMessage("BIC_EXPORT_ERROR")})})))}function T(){return'<span class="bic-group-placeholder">'.concat(e.Loc.getMessage("BIC_EXPORT_GROUP_EMPTY"),"</span>")}t.DashboardExportMaster=C}(this.BX.BIConnector=this.BX.BIConnector||{},BX,BX.Event,BX,BX.Main,BX.BIConnector,BX.BIConnector,BX.UI,BX.UI.Dialogs,BX.UI.EntitySelector);
+/* eslint-disable */
+this.BX = this.BX || {};
+(function (exports, main_core, main_core_events, main_loader, main_popup, biconnector_apacheSupersetAnalytics, biconnector_apacheSupersetDashboardManager, ui_buttons, ui_dialogs_messagebox, ui_entitySelector, ui_a11y) {
+	'use strict';
+
+	const GROUP_SELECTOR_BUTTON_ID = 'bic-group-selector-button';
+
+	// Popups of their own outside the export window that must stay usable under its trap: the list of groups, the
+	// settings slider (the window is recreated while it is open) and the hint before the export.
+	const OUTSIDE_EXCEPTION_SELECTORS = ['.biconnector-group-selector', '.side-panel', '.ui-message-box'];
+	const DASHBOARD_SAVED_EVENT = 'BIConnector.CreateForm:onDashboardSaved';
+	const SETTINGS_SAVED_EVENT = 'BX.BIConnector.Settings:onAfterSave';
+	const SLIDER_CLOSE_EVENT = 'SidePanel.Slider:onCloseComplete';
+	const SETTINGS_SLIDER_URLS = ['/biconnector.apachesuperset.dashboard.edit/slider.php', '/biconnector.apachesuperset.dashboard.setting/slider.php'];
+
+	// Where the focus goes when the element that opened the window is gone or hidden by the time it closes.
+	const FALLBACK_FOCUS_CONTAINERS = ['#workarea-content', '#dashboard'];
+	/**
+	 * @namespace BX.BIConnector
+	 */
+	class DashboardExportMaster {
+		#dashboardId;
+		#openedFrom;
+		#popup;
+		#dashboardData;
+		#exportButton;
+		#returnFocusTarget = null;
+		#opener = null;
+		#restoreTarget = null;
+		#isRecreatingPopup = false;
+		#exportReasonIds = {};
+		#isPopupClosed = false;
+		#isSliderOpen = false;
+		#isGroupFocusPending = false;
+		#onDashboardSavedHandler;
+		#onSettingsSavedHandler;
+		#onSliderCloseHandler;
+		constructor(props) {
+			this.#dashboardId = props.dashboardId;
+			this.#openedFrom = props.openedFrom;
+			this.#opener = main_core.Type.isElementNode(props.opener) ? props.opener : null;
+			this.#restoreTarget = main_core.Type.isFunction(props.restoreTarget) ? props.restoreTarget : null;
+			this.#onDashboardSavedHandler = this.#onDashboardSaved.bind(this);
+			this.#onSettingsSavedHandler = this.#reloadPopup.bind(this);
+			this.#onSliderCloseHandler = this.#onSliderCloseComplete.bind(this);
+		}
+		#loadInfo(dashboardId) {
+			return new Promise((resolve, reject) => {
+				main_core.ajax.runAction('biconnector.dashboard.getExportData', {
+					data: {
+						id: dashboardId
+					}
+				}).then(response => {
+					main_core_events.EventEmitter.emit('BIConnector.ExportMaster:onDashboardDataLoaded');
+					resolve(response);
+				}).catch(response => {
+					reject(response);
+				});
+			});
+		}
+		#createPopup(dashboardData, {
+			initialFocus = true
+		} = {}) {
+			this.#popup = this.#buildPopup(dashboardData, initialFocus);
+			this.#popup.show();
+			this.#hideCloseIconFromReader();
+			this.#renderExportButton(dashboardData);
+			const settingsLink = this.#popup.getContentContainer().querySelector('.bic-settings-link');
+			settingsLink.onclick = this.#openSettingsSlider.bind(this, this.#dashboardId);
+			const groupSelectorButton = this.#popup.getContentContainer().querySelector(`#${GROUP_SELECTOR_BUTTON_ID}`);
+			const preselectedItems = [];
+			if (dashboardData.group) {
+				preselectedItems.push(['biconnector-superset-group', dashboardData.group.id]);
+			}
+			const groupSelector = new ui_entitySelector.Dialog({
+				targetNode: groupSelectorButton,
+				width: 325,
+				height: 260,
+				autoHide: true,
+				multiple: false,
+				showAvatars: true,
+				dropdownMode: true,
+				preselectedItems,
+				events: {
+					onShow: () => {
+						main_core.Dom.attr(groupSelectorButton, 'aria-expanded', 'true');
+					},
+					onHide: () => {
+						main_core.Dom.attr(groupSelectorButton, 'aria-expanded', 'false');
+						this.#focusGroupButtonIfLost(groupSelectorButton, groupSelector);
+					},
+					'Item:onSelect': event => {
+						const item = event.getData().item;
+						groupSelectorButton.textContent = main_core.Text.encode(item.getTitle());
+						groupSelectorButton.focus({
+							preventScroll: true
+						});
+						if (!this.#dashboardData.group) {
+							const buttonNode = this.#exportButton.getContainer();
+							buttonNode.removeAttribute('data-hint');
+							buttonNode.removeAttribute('data-hint-no-icon');
+							buttonNode.removeAttribute('data-hint-html');
+							BX.UI.Hint.init(this.#popup.getContentContainer());
+							this.#setExportState('ready');
+						}
+						this.#dashboardData.group = {
+							id: item.getId(),
+							name: item.getTitle()
+						};
+					},
+					'Item:onBeforeDeselect': event => {
+						groupSelectorButton.innerHTML = this.#getPlaceholderForGroupSelector();
+						const buttonNode = this.#exportButton.getContainer();
+						buttonNode.setAttribute('data-hint', main_core.Loc.getMessage('BIC_EXPORT_NO_GROUP_ERROR'));
+						buttonNode.setAttribute('data-hint-no-icon', 'Y');
+						buttonNode.setAttribute('data-hint-html', 'Y');
+						BX.UI.Hint.init(this.#popup.getContentContainer());
+						this.#setExportState('unavailable');
+						this.#dashboardData.group = null;
+					}
+				},
+				entities: [{
+					id: 'biconnector-superset-group',
+					dynamicLoad: true,
+					options: {
+						onlySystemGroups: true,
+						checkAccessRights: false
+					}
+				}]
+			});
+			main_core.Dom.addClass(groupSelector.getContainer(), 'biconnector-group-selector');
+			main_core.Event.bind(groupSelectorButton, 'click', () => {
+				groupSelector.show();
+			});
+		}
+
+		// The cross is named by its own label, the picture inside it is decoration.
+		#hideCloseIconFromReader() {
+			const icons = this.#popup.getPopupContainer().querySelectorAll('.popup-window-close-icon .ui-icon-set');
+			icons.forEach(icon => {
+				main_core.Dom.attr(icon, 'aria-hidden', 'true');
+			});
+		}
+		#renderExportButton(dashboardData) {
+			const footer = this.#popup.getContentContainer().querySelector('.bic-export-footer');
+			this.#exportReasonIds = {};
+			const reasons = {
+				unavailable: main_core.Loc.getMessage('BIC_EXPORT_NO_GROUP_REASON_ARIA'),
+				waiting: main_core.Loc.getMessage('BIC_EXPORT_IN_PROGRESS_ARIA')
+			};
+			Object.entries(reasons).forEach(([state, text]) => {
+				const reasonNode = document.createElement('visually-hidden');
+				reasonNode.id = `bic-export-reason-${state}-${main_core.Text.getRandom()}`;
+				// Read only as the description of the button, not on its own in the reading mode
+				reasonNode.hidden = true;
+				reasonNode.textContent = text;
+				main_core.Dom.append(reasonNode, footer);
+				this.#exportReasonIds[state] = reasonNode.id;
+			});
+			this.#exportButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('BIC_EXPORT_BUTTON'),
+				size: ui_buttons.Button.Size.SMALL,
+				round: true,
+				color: ui_buttons.Button.Color.PRIMARY,
+				className: 'bic-export-button',
+				onclick: () => this.#exportDashboard(this.#dashboardId)
+			});
+			this.#exportButton.renderTo(footer);
+			this.#setExportState(dashboardData.group ? 'ready' : 'unavailable');
+			if (!dashboardData.group) {
+				const buttonNode = this.#exportButton.getContainer();
+				buttonNode.setAttribute('data-hint', main_core.Loc.getMessage('BIC_EXPORT_NO_GROUP_ERROR'));
+				buttonNode.setAttribute('data-hint-no-icon', 'Y');
+				buttonNode.setAttribute('data-hint-html', 'Y');
+				BX.UI.Hint.init(this.#popup.getContentContainer());
+			}
+		}
+
+		// Unavailable and waiting keep the button in the Tab order, the reason is read from its description.
+		#setExportState(state) {
+			const states = {
+				ready: ui_buttons.Button.State.ACTIVE,
+				unavailable: ui_buttons.Button.State.DISABLED,
+				waiting: ui_buttons.Button.State.WAITING
+			};
+			this.#exportButton.setState(states[state]);
+			const buttonNode = this.#exportButton.getContainer();
+			const reasonId = this.#exportReasonIds[state] ?? null;
+			main_core.Dom.attr(buttonNode, {
+				'aria-disabled': reasonId ? 'true' : null,
+				'aria-describedby': reasonId
+			});
+		}
+		#isExportBlocked() {
+			return this.#exportButton.getContainer().getAttribute('aria-disabled') === 'true';
+		}
+		#buildPopup(dashboardData, initialFocus) {
+			const subtitleId = `bic-export-subtitle-${main_core.Text.getRandom()}`;
+			const groupTitleId = `bic-export-group-title-${main_core.Text.getRandom()}`;
+			const popup = new main_popup.Popup({
+				content: this.#getPopupContent(dashboardData, {
+					subtitleId,
+					groupTitleId
+				}),
+				className: 'bic-export-popup',
+				ariaLabelledBy: subtitleId,
+				closeIcon: true,
+				closeByEsc: true,
+				cacheable: false,
+				overlay: true,
+				width: 360,
+				padding: 0,
+				focusTrap: {
+					initialFocus: initialFocus ? `#${GROUP_SELECTOR_BUTTON_ID}` : false,
+					isolateOutside: true,
+					outsideExceptionSelectors: OUTSIDE_EXCEPTION_SELECTORS,
+					restoreFocus: false
+				},
+				events: {
+					onClose: () => {
+						if (!this.#isRecreatingPopup) {
+							this.#isPopupClosed = true;
+							this.#isGroupFocusPending = false;
+							this.#unsubscribeFromSettings();
+						}
+					},
+					onAfterClose: () => {
+						if (!this.#isRecreatingPopup) {
+							this.#returnFocus(popup.getPopupContainer());
+						}
+					}
+				}
+			});
+			return popup;
+		}
+		#focusGroupButtonIfLost(groupSelectorButton, groupSelector) {
+			const activeElement = this.#getFocusedElement();
+			const isFocusInList = activeElement !== null && groupSelector.getPopup().getPopupContainer().contains(activeElement);
+			if ((activeElement === null || isFocusInList) && groupSelectorButton.isConnected) {
+				groupSelectorButton.focus({
+					preventScroll: true
+				});
+			}
+		}
+		#getFocusedElement() {
+			const activeElement = document.activeElement;
+			if (!main_core.Type.isElementNode(activeElement) || activeElement === document.body) {
+				return null;
+			}
+			return activeElement;
+		}
+		#returnFocus(container) {
+			const target = this.#returnFocusTarget;
+			const activeElement = this.#getFocusedElement();
+			const isFocusOutside = activeElement !== null && activeElement !== document.documentElement && !container?.contains(activeElement) && ui_a11y.InteractivityChecker.isVisible(activeElement);
+			// The mouse keeps the page as is; a screen reader in its browse mode leaves the input unknown.
+			if (isFocusOutside || ui_a11y.FocusMonitor.Instance.getLastInputModality() === 'pointer') {
+				return;
+			}
+			const focusTarget = target && ui_a11y.InteractivityChecker.isFocusable(target) ? target : this.#getRestoreTarget() ?? this.#getFallbackFocusTarget();
+			focusTarget?.focus({
+				preventScroll: true
+			});
+		}
+		#getRestoreTarget() {
+			const target = this.#restoreTarget?.() ?? null;
+			return target && ui_a11y.InteractivityChecker.isFocusable(target) ? target : null;
+		}
+		#getFallbackFocusTarget() {
+			for (const selector of FALLBACK_FOCUS_CONTAINERS) {
+				const node = document.querySelector(selector);
+				const first = node ? ui_a11y.FocusNavigator.getFirst(node, {
+					tabbableOnly: true
+				}) : null;
+				if (first) {
+					return first;
+				}
+			}
+			return ui_a11y.FocusNavigator.getFirst(document.body, {
+				tabbableOnly: true
+			});
+		}
+		#getPopupContent(dashboardData, ids) {
+			return `
+			<div class="bic-export-container">
+				<div class="bic-export-header">
+					<div class="bic-export-subtitle" id="${ids.subtitleId}">
+						${main_core.Loc.getMessage('BIC_EXPORT_SUBTITLE')}
+					</div>
+					<div class="bic-export-dashboard-title" title="${dashboardData.title}">${dashboardData.title}</div>
+				</div>
+				<div class="bic-export-separator"></div>
+				<div class="bic-export-body">
+					<div class="bic-export-hint">${main_core.Loc.getMessage('BIC_EXPORT_HINT_MSGVER_2')}</div>
+
+					<div class="bic-setting-item bic-setting-item-group">
+						<div class="bic-setting-title">
+							<span id="${ids.groupTitleId}">${main_core.Loc.getMessage('BIC_EXPORT_GROUP_TITLE')}</span>
+						</div>
+						<div class="bic-setting-value ui-ctl ui-ctl-after-icon ui-ctl-dropdown ui-ctl-w100">
+							<div class="ui-ctl-after ui-ctl-icon-angle" aria-hidden="true"></div>
+							<button
+								type="button"
+								class="ui-btn ui-btn-sm ui-btn-light-border bic-group-selector-button"
+								id="${GROUP_SELECTOR_BUTTON_ID}"
+								aria-haspopup="dialog"
+								aria-expanded="false"
+								aria-labelledby="${ids.groupTitleId} ${GROUP_SELECTOR_BUTTON_ID}"
+							>
+								${dashboardData.group?.name ?? this.#getPlaceholderForGroupSelector()}
+							</button>
+						</div>
+					</div>
+
+					<div class="bic-setting-item">
+						<button type="button" class="bic-settings-link">${main_core.Loc.getMessage('BIC_EXPORT_OPEN_SETTINGS')}</button>
+					</div>
+
+				</div>
+				<div class="bic-export-separator"></div>
+				<div class="bic-export-footer"></div>
+			</div>
+		`;
+		}
+		showPopup() {
+			this.#returnFocusTarget = this.#opener ?? this.#getFocusedElement();
+			this.#isPopupClosed = false;
+			return new Promise((resolve, reject) => {
+				this.#loadInfo(this.#dashboardId).then(response => {
+					this.#dashboardData = response.data;
+					this.#createPopup(response.data);
+					resolve(response);
+				}).catch(response => {
+					main_core.UI.Notification.Center.notify({
+						content: main_core.Loc.getMessage('BIC_EXPORT_ERROR')
+					});
+					reject(response);
+				});
+			});
+		}
+		async #exportDashboard(dashboardId) {
+			if (!this.#dashboardData.group || this.#isExportBlocked()) {
+				return Promise.resolve();
+			}
+			this.#setExportState('waiting');
+			if (this.#dashboardData.issetScopeNotToExport) {
+				const isConfirmed = await this.#showScopeHint();
+				if (!isConfirmed) {
+					return Promise.resolve();
+				}
+			}
+			return main_core.ajax.runAction('biconnector.dashboard.export', {
+				data: {
+					id: dashboardId,
+					groupId: this.#dashboardData.group.id
+				}
+			}).then(response => {
+				const filePath = response.data.filePath;
+				if (filePath) {
+					window.open(filePath, '_self');
+				}
+				this.#popup.close();
+				biconnector_apacheSupersetAnalytics.ApacheSupersetAnalytics.sendAnalytics('edit', 'report_export', {
+					type: this.#dashboardData.type.toLowerCase(),
+					p1: biconnector_apacheSupersetAnalytics.ApacheSupersetAnalytics.buildAppIdForAnalyticRequest(this.#dashboardData.appId),
+					p2: dashboardId,
+					status: 'success',
+					c_element: this.#openedFrom
+				});
+			}).catch(() => {
+				main_core.UI.Notification.Center.notify({
+					content: main_core.Loc.getMessage('BIC_EXPORT_ERROR')
+				});
+				this.#setExportState('ready');
+				biconnector_apacheSupersetAnalytics.ApacheSupersetAnalytics.sendAnalytics('edit', 'report_export', {
+					type: this.#dashboardData.type.toLowerCase(),
+					p1: biconnector_apacheSupersetAnalytics.ApacheSupersetAnalytics.buildAppIdForAnalyticRequest(this.#dashboardData.appId),
+					p2: dashboardId,
+					status: 'error',
+					c_element: this.#openedFrom
+				});
+			});
+		}
+
+		// The hint is shown above the export window: the trap of the window steps aside while it is open, and the focus
+		// comes back onto the export button once it closes, by OK or by Escape.
+		#showScopeHint() {
+			return new Promise(resolve => {
+				const exportTrap = this.#popup.getFocusTrap();
+				exportTrap?.deactivate();
+				let isConfirmed = false;
+				const messageBox = ui_dialogs_messagebox.MessageBox.alert(main_core.Loc.getMessage('BIC_EXPORT_SCOPE_HINT_MSGVER1'), () => {
+					isConfirmed = true;
+					return true;
+				});
+				const hintPopup = messageBox.getPopupWindow();
+				let hintTrap = null;
+				if (!hintPopup.getFocusTrap()) {
+					hintTrap = new ui_a11y.FocusTrap(hintPopup.getPopupContainer(), {
+						initialFocus: () => messageBox.getOkButton().getContainer(),
+						isolateOutside: true,
+						restoreFocus: false
+					});
+					hintTrap.activate();
+				}
+				hintPopup.subscribe('onAfterClose', () => {
+					hintTrap?.destroy();
+					if (!this.#popup.isDestroyed()) {
+						exportTrap?.activate({
+							initialFocus: false
+						});
+						this.#exportButton.getContainer().focus({
+							preventScroll: true
+						});
+					}
+					this.#setExportState(isConfirmed ? 'waiting' : 'ready');
+					resolve(isConfirmed);
+				});
+			});
+		}
+
+		// The settings are saved in a slider: the window listens on the bus of the top page, where the slider sends it.
+		#getEventBus() {
+			return window.top?.BX?.Event?.EventEmitter ?? main_core_events.EventEmitter;
+		}
+		#openSettingsSlider(dashboardId) {
+			this.#unsubscribeFromSettings();
+			const eventBus = this.#getEventBus();
+			eventBus.subscribe(DASHBOARD_SAVED_EVENT, this.#onDashboardSavedHandler);
+			eventBus.subscribe(SETTINGS_SAVED_EVENT, this.#onSettingsSavedHandler);
+			eventBus.subscribe(SLIDER_CLOSE_EVENT, this.#onSliderCloseHandler);
+			this.#isSliderOpen = true;
+			biconnector_apacheSupersetDashboardManager.DashboardManager.openSettingsSlider(dashboardId, this.#dashboardData?.type ?? null);
+		}
+		#unsubscribeFromSaves() {
+			const eventBus = this.#getEventBus();
+			eventBus.unsubscribe(DASHBOARD_SAVED_EVENT, this.#onDashboardSavedHandler);
+			eventBus.unsubscribe(SETTINGS_SAVED_EVENT, this.#onSettingsSavedHandler);
+		}
+		#unsubscribeFromSettings() {
+			this.#unsubscribeFromSaves();
+			this.#getEventBus().unsubscribe(SLIDER_CLOSE_EVENT, this.#onSliderCloseHandler);
+			this.#isSliderOpen = false;
+		}
+		#onDashboardSaved(event) {
+			const rawData = main_core.Type.isFunction(event?.getData) ? event.getData() : null;
+			const data = Array.isArray(rawData) ? rawData[0] : rawData;
+			const dashboardId = main_core.Text.toNumber(data?.dashboard?.id);
+			if (data?.isEditMode !== true || dashboardId <= 0 || dashboardId !== main_core.Text.toNumber(this.#dashboardId)) {
+				return;
+			}
+			this.#reloadPopup();
+		}
+		#onSliderCloseComplete(event) {
+			const rawData = main_core.Type.isFunction(event?.getData) ? event.getData() : null;
+			const sliderEvent = Array.isArray(rawData) ? rawData[0] : rawData;
+			const url = String(sliderEvent?.getSlider?.()?.getUrl?.() ?? '');
+			if (!SETTINGS_SLIDER_URLS.some(settingsUrl => url.includes(settingsUrl))) {
+				return;
+			}
+			this.#isSliderOpen = false;
+			this.#focusGroupWhenReady();
+		}
+
+		// The window is read again after the settings are saved: the group and the scopes may have changed.
+		#reloadPopup() {
+			if (!this.#popup || this.#popup.isDestroyed() || this.#isPopupClosed) {
+				return;
+			}
+			this.#unsubscribeFromSaves();
+			ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('BIC_EXPORT_LOADING_ARIA'), 'polite');
+			const loader = new main_loader.Loader({
+				target: this.#popup.getContentContainer()
+			});
+			loader.show();
+			this.#loadInfo(this.#dashboardId).then(response => {
+				if (this.#isPopupClosed || this.#popup.isDestroyed()) {
+					return;
+				}
+				this.#dashboardData = response.data;
+				this.#isRecreatingPopup = true;
+				this.#popup.close();
+				this.#isRecreatingPopup = false;
+				this.#createPopup(response.data, {
+					initialFocus: false
+				});
+				this.#isGroupFocusPending = true;
+				this.#focusGroupWhenReady();
+			}).catch(() => {
+				main_core.UI.Notification.Center.notify({
+					content: main_core.Loc.getMessage('BIC_EXPORT_ERROR')
+				});
+			});
+		}
+
+		// The slider gives the focus back only after its close is complete, so the focus is put a task later.
+		#focusGroupWhenReady() {
+			if (!this.#isGroupFocusPending || this.#isSliderOpen) {
+				return;
+			}
+			setTimeout(() => {
+				if (!this.#isGroupFocusPending || this.#isSliderOpen || this.#isPopupClosed || this.#popup.isDestroyed()) {
+					return;
+				}
+				this.#isGroupFocusPending = false;
+				const groupSelectorButton = this.#popup.getContentContainer().querySelector(`#${GROUP_SELECTOR_BUTTON_ID}`);
+				groupSelectorButton?.focus({
+					preventScroll: true
+				});
+			}, 0);
+		}
+		#getPlaceholderForGroupSelector() {
+			return `<span class="bic-group-placeholder">${main_core.Loc.getMessage('BIC_EXPORT_GROUP_EMPTY')}</span>`;
+		}
+	}
+
+	exports.DashboardExportMaster = DashboardExportMaster;
+
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Event, BX, BX.Main, BX.BIConnector, BX.BIConnector, BX.UI, BX.UI.Dialogs, BX.UI.EntitySelector, BX.UI.Accessibility);

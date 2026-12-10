@@ -24,7 +24,7 @@
 .intranet-push-otp-connect-popup__view-phone-number-phone {
 	width: 183px;
 	height: 240px;
-	background: url('../images/phone-screen.webp') bottom no-repeat;
+	background: url('../images/phone-screen.webp?v=2') bottom no-repeat;
 	background-size: contain;
 }
 

@@ -47,7 +47,7 @@ jn.define('disk/statemanager/redux/slices/files/thunk', (require, exports, modul
 		`${sliceName}/rename`,
 		({ objectId, newName, uniqueCode }) => (
 			isUnifiedLinkOperation(uniqueCode)
-				? runUnifiedLinkRequest(renameByUnifiedLink(uniqueCode, newName, true))
+				? runUnifiedLinkRequest(renameByUnifiedLink(uniqueCode, newName))
 				: runActionPromise({
 					action: 'disk.api.commonActions.rename',
 					options: {

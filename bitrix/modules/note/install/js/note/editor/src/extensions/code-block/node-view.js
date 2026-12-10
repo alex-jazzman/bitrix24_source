@@ -3,17 +3,11 @@ import { BitrixVue } from 'ui.vue3';
 import { NodeSelection } from '@tiptap/pm/state';
 import { NoteThemeContext } from 'note.ui.theme-context';
 import { NoteCodeBlockOverlay } from './code-block-overlay';
-import {
-	buildDiagramFrame,
-	buildDiagramImage,
-	renderDiagramSource,
-	themeDiagramSvg,
-	usesFrameDelivery,
-	whenVisible,
-} from './mermaid-diagram';
-import { DiagramViewport } from './diagram-viewport';
-import { openDiagramFullscreen } from './diagram-fullscreen';
+import { isMobileLayout } from '../../utils/open-link';
+import { trackDiagramDraw, usesFrameDelivery, whenVisible } from './mermaid-diagram';
+import { loadDiagramChunk, type DiagramChunk } from './diagram-loader';
 import { normalizeLanguage, MERMAID_LANGUAGE } from '../lowlight-languages';
+import { unmountVueApp } from '../../utils/unmount-vue-app';
 
 const OVERLAY_HOST_CLASS = 'note-editor-code-block-overlay-host';
 const WRAPPER_CLASS = 'note-editor-code-block';
@@ -50,12 +44,16 @@ export class CodeBlockNodeView
 	#diagramSvg: string | null;
 	#diagramSvgKey: string | null;
 	#diagramTheme: string | null;
-	#diagramViewport: DiagramViewport | null;
+	#diagramViewport: Object | null;
+	#diagramChunk: DiagramChunk | null;
 	#frameWatchTimer: number | null;
 	#frameWatchEl: HTMLIFrameElement | null;
 	#onFrameLoad: (() => void) | null;
 	#renderToken: number;
 	#renderTimer: number | null;
+	// Settle the promise of the draw under way and of the deferred redraw, which drawPendingDiagrams awaits.
+	#settleDraw: (() => void) | null;
+	#settleRedraw: (() => void) | null;
 	#cancelVisibility: (() => void) | null;
 	#themeUnsubscribe: (() => void) | null;
 	#vueApp: Object | null;
@@ -74,6 +72,8 @@ export class CodeBlockNodeView
 		this.dom.className = WRAPPER_CLASS;
 		this.dom.setAttribute('data-type', 'codeBlock');
 		this.dom.dataset.testid = 'note-code-block-root';
+		// Inherited by pre, code, the line-number gutter and the language overlay: none of them is natural language.
+		this.dom.setAttribute('spellcheck', 'false');
 
 		this.#overlayHost = document.createElement('div');
 		this.#overlayHost.className = OVERLAY_HOST_CLASS;
@@ -105,11 +105,14 @@ export class CodeBlockNodeView
 		this.#diagramSvgKey = null;
 		this.#diagramTheme = null;
 		this.#diagramViewport = null;
+		this.#diagramChunk = null;
 		this.#frameWatchTimer = null;
 		this.#frameWatchEl = null;
 		this.#onFrameLoad = null;
 		this.#renderToken = 0;
 		this.#renderTimer = null;
+		this.#settleDraw = null;
+		this.#settleRedraw = null;
 		this.#cancelVisibility = null;
 		this.#themeUnsubscribe = null;
 
@@ -186,7 +189,7 @@ export class CodeBlockNodeView
 	{
 		return Boolean(this.editor?.isEditable)
 			&& Boolean(this.editor?.view?.editable)
-			&& !Dom.hasClass(document.documentElement, 'note-mobile');
+			&& !isMobileLayout();
 	}
 
 	#isSelected(pos: number): boolean
@@ -237,7 +240,7 @@ export class CodeBlockNodeView
 	#syncEditableState(): void
 	{
 		const isEditable = Boolean(this.editor?.isEditable);
-		if (!isEditable || Dom.hasClass(document.documentElement, 'note-mobile'))
+		if (!isEditable || isMobileLayout())
 		{
 			this.#clearGutterHover();
 		}
@@ -279,7 +282,7 @@ export class CodeBlockNodeView
 			// where another layout costs hundreds, and layout is blocking work on the main thread.
 			if (NoteThemeContext.get() !== this.#diagramTheme && this.#diagramSvg !== null)
 			{
-				this.#paintDiagram();
+				this.#repaintDiagram();
 			}
 
 			return;
@@ -288,13 +291,14 @@ export class CodeBlockNodeView
 		const isFirstPaint = this.#diagramKey === null;
 		this.#diagramKey = source;
 		const token = ++this.#renderToken;
+		this.#finishDraw();
 		this.#cancelPendingRender();
 
 		// This exact source has already been drawn - reading it again after an edit-mode round trip, or
 		// after the block was dropped and picked up. Nothing to ask the engine for.
 		if (this.#diagramSvg !== null && this.#diagramSvgKey === source)
 		{
-			this.#paintDiagram();
+			this.#repaintDiagram();
 
 			return;
 		}
@@ -308,10 +312,15 @@ export class CodeBlockNodeView
 		}
 
 		// Reaching here means the source changed under a reader - a co-author typing inside the
-		// block streams a patch per keystroke, so collapse the burst into one render.
+		// block streams a patch per keystroke, so collapse the burst into one render. The redraw counts as
+		// one in progress from now on, so a print being prepared does not go ahead with the old diagram.
+		trackDiagramDraw(new Promise((resolve: Function) => {
+			this.#settleRedraw = resolve;
+		}));
 		this.#renderTimer = setTimeout(() => {
 			this.#renderTimer = null;
 			this.#renderDiagram(source, token);
+			this.#finishRedraw();
 		}, DIAGRAM_RENDER_DEBOUNCE);
 	}
 
@@ -320,14 +329,30 @@ export class CodeBlockNodeView
 	// The theme is read here, not passed in: a block below the fold waits for the reader to scroll to
 	// it, and the reader may well switch the theme in between. Painting with the theme captured when
 	// the render was scheduled left those diagrams in the old palette.
-	#paintDiagram(): void
+	#paintDiagram(chunk: DiagramChunk): void
 	{
 		this.#diagramTheme = NoteThemeContext.get();
-		const svg = themeDiagramSvg(this.#diagramSvg, this.#diagramTheme, this.#diagramHost);
+		const svg = chunk.themeDiagramSvg(this.#diagramSvg, this.#diagramTheme, this.#diagramHost);
+		// Repainted for a dark page, the diagram still prints as drawn: the sheet is light.
+		const printSvg = svg === this.#diagramSvg ? null : this.#diagramSvg;
 
-		this.#mountMedia(usesFrameDelivery()
-			? buildDiagramFrame(svg, this.#diagramHost)
-			: buildDiagramImage(svg, this.#diagramHost));
+		this.#mountMedia(chunk, usesFrameDelivery()
+			? chunk.buildDiagramFrame(svg, this.#diagramHost, printSvg)
+			: chunk.buildDiagramImage(svg, this.#diagramHost));
+	}
+
+	// The SVG at hand was drawn with the code of the chunk, so the chunk is loaded and this lands a microtask
+	// later. The theme is taken right away all the same: a burst of transactions must not repaint it again.
+	#repaintDiagram(): void
+	{
+		const token = this.#renderToken;
+		this.#diagramTheme = NoteThemeContext.get();
+		loadDiagramChunk().then((chunk: DiagramChunk) => {
+			if (token === this.#renderToken && this.#diagramSvg !== null)
+			{
+				this.#paintDiagram(chunk);
+			}
+		}).catch(() => {});
 	}
 
 	#renderDiagram(source: string, token: number): void
@@ -346,36 +371,54 @@ export class CodeBlockNodeView
 			this.#cancelVisibility = null;
 			if (token !== this.#renderToken)
 			{
-				return;
+				return null;
 			}
 
-			renderDiagramSource(source).then((svg: ?string) => {
-				if (token !== this.#renderToken)
-				{
-					return;
-				}
+			// Settles once the diagram is shown and its carrier loaded, or the block fell back to its source,
+			// or the draw went stale, or the block was destroyed.
+			return new Promise((resolve: Function) => {
+				this.#settleDraw = resolve;
+				const env = { usesFrameDelivery: usesFrameDelivery() };
+				loadDiagramChunk().then((chunk: DiagramChunk) => {
+					return chunk.renderDiagramSource(source, env).then((svg: ?string) => {
+						if (token !== this.#renderToken)
+						{
+							return;
+						}
 
-				if (svg === null)
-				{
-					this.#showSource();
+						if (svg === null)
+						{
+							this.#showSource();
+							this.#finishDraw();
 
-					return;
-				}
+							return;
+						}
 
-				this.#diagramSvg = svg;
-				this.#diagramSvgKey = source;
-				this.#paintDiagram();
+						this.#diagramSvg = svg;
+						this.#diagramSvgKey = source;
+						this.#paintDiagram(chunk);
+					});
+				}).catch(() => {
+					// The code that draws diagrams did not load: the block keeps its source, and the next
+					// diagram to be drawn asks for the code again.
+					if (token === this.#renderToken)
+					{
+						this.#showSource();
+						this.#finishDraw();
+					}
+				});
 			});
 		});
 	}
 
 	// The carrier goes into a viewport that owns zooming and panning; the same viewport backs the
 	// fullscreen viewer, so both read the diagram the same way.
-	#mountMedia(media: HTMLElement): void
+	#mountMedia(chunk: DiagramChunk, media: HTMLElement): void
 	{
 		this.#releaseViewport();
 
-		this.#diagramViewport = new DiagramViewport({
+		this.#diagramChunk = chunk;
+		this.#diagramViewport = new chunk.DiagramViewport({
 			media,
 			onChange: (state: Object) => this.#applyZoomState(state),
 			onActivate: () => this.#openFullscreen(),
@@ -390,6 +433,24 @@ export class CodeBlockNodeView
 		this.#diagramHost.replaceChildren(this.#diagramViewport.element);
 		this.#applyZoomState(this.#diagramViewport.state());
 		this.#watchFrameLoad(media);
+		this.#watchImageDecode(media);
+	}
+
+	#watchImageDecode(media: HTMLElement): void
+	{
+		if (!(media instanceof HTMLImageElement) || this.#settleDraw === null)
+		{
+			return;
+		}
+
+		const token = this.#renderToken;
+		const finish = () => {
+			if (token === this.#renderToken)
+			{
+				this.#finishDraw();
+			}
+		};
+		media.decode().then(finish).catch(finish);
 	}
 
 	// A webview that refuses to load a document from srcdoc leaves the block showing nothing at all, and
@@ -407,7 +468,10 @@ export class CodeBlockNodeView
 		// diagram that has since been drawn again is worse than the blank it guards against.
 		const token = this.#renderToken;
 
-		this.#onFrameLoad = () => this.#clearFrameWatch();
+		this.#onFrameLoad = () => {
+			this.#clearFrameWatch();
+			this.#finishDraw();
+		};
 		this.#frameWatchEl = media;
 		media.addEventListener('load', this.#onFrameLoad, { once: true });
 
@@ -416,6 +480,7 @@ export class CodeBlockNodeView
 			if (token === this.#renderToken)
 			{
 				this.#showSource();
+				this.#finishDraw();
 			}
 		}, DIAGRAM_FRAME_LOAD_TIMEOUT);
 	}
@@ -439,7 +504,7 @@ export class CodeBlockNodeView
 
 	#openFullscreen(trigger: ?HTMLElement = null): void
 	{
-		openDiagramFullscreen(this.#diagramViewport?.cloneMedia(), trigger);
+		this.#diagramChunk?.openDiagramFullscreen(this.#diagramViewport?.cloneMedia(), trigger);
 	}
 
 	// The mounted carrier goes with the viewport it lives in, so the watch on it has to go too - every
@@ -488,6 +553,20 @@ export class CodeBlockNodeView
 			clearTimeout(this.#renderTimer);
 			this.#renderTimer = null;
 		}
+
+		this.#finishRedraw();
+	}
+
+	#finishDraw(): void
+	{
+		this.#settleDraw?.();
+		this.#settleDraw = null;
+	}
+
+	#finishRedraw(): void
+	{
+		this.#settleRedraw?.();
+		this.#settleRedraw = null;
 	}
 
 	// Degradation path: the block goes back to being a plain code block with its source visible.
@@ -517,6 +596,7 @@ export class CodeBlockNodeView
 
 		// Invalidate whatever render is in flight so its result cannot land after the switch.
 		this.#renderToken++;
+		this.#finishDraw();
 		this.#diagramKey = null;
 		this.#showSource();
 	}
@@ -778,9 +858,10 @@ export class CodeBlockNodeView
 	destroy(): void
 	{
 		this.#dropDiagram();
+		this.#finishDraw();
 		this.#unbindPointerEvents();
 		this.#unbindEditorEvents();
-		this.#vueApp?.unmount?.();
+		unmountVueApp(this.#vueApp, this.dom);
 		this.#vueApp = null;
 		this.#vm = null;
 	}

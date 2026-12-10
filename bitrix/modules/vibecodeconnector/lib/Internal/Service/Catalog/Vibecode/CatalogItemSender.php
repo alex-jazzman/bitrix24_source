@@ -9,6 +9,7 @@ use Bitrix\Main\Error;
 use Bitrix\Main\Result;
 use Bitrix\Main\Web\Json;
 use Bitrix\Main\Service\MicroService\BaseSender;
+use Bitrix\Vibecodeconnector\Internal\Dto\Catalog\Sharing\CatalogShareState;
 use Bitrix\Vibecodeconnector\Internal\Entity\Catalog\CatalogItem;
 use Bitrix\Vibecodeconnector\Internal\Entity\Embedding\EmbeddingUrl;
 use Bitrix\Vibecodeconnector\Internal\Exception\CatalogSyncFailedException;
@@ -38,6 +39,7 @@ class CatalogItemSender extends BaseSender implements CatalogItemUpdateSender
 		private readonly PairingRepository $pairingRepository = new PairingRepository(),
 		private readonly NetworkService $networkService = new NetworkService(),
 		private readonly CatalogSharingResponseMapper $sharingResponseMapper = new CatalogSharingResponseMapper(),
+		private array $httpClientParameters = [],
 	) {
 		parent::__construct();
 	}
@@ -132,7 +134,10 @@ class CatalogItemSender extends BaseSender implements CatalogItemUpdateSender
 
 		return $this->sharingResponseMapper->mapShare($this->request(
 			self::ACTION_GET_SHARE,
-			['b24_catalog_item_id' => (int)$item->getId()],
+			[
+				'b24_catalog_item_id' => (int)$item->getId(),
+				'department_format' => CatalogShareState::DEPARTMENT_FORMAT_ACCESS_CODE,
+			],
 		));
 	}
 
@@ -159,15 +164,18 @@ class CatalogItemSender extends BaseSender implements CatalogItemUpdateSender
 	): Result {
 		$this->selectEndpoint($item);
 
+		$params = [
+			'b24_catalog_item_id' => (int)$item->getId(),
+			'acting_user_id' => (string)$actingUserId,
+			'audience' => $audience,
+			'users' => $users,
+			'departments' => $departments,
+			'department_format' => CatalogShareState::DEPARTMENT_FORMAT_ACCESS_CODE,
+		];
+
 		return $this->sharingResponseMapper->mapShare($this->request(
 			self::ACTION_SET_SHARE,
-			[
-				'b24_catalog_item_id' => (int)$item->getId(),
-				'acting_user_id' => (string)$actingUserId,
-				'audience' => $audience,
-				'users' => $users,
-				'departments' => $departments,
-			],
+			$params,
 		));
 	}
 
@@ -199,9 +207,23 @@ class CatalogItemSender extends BaseSender implements CatalogItemUpdateSender
 
 	public function getHttpClientParameters(): array
 	{
-		return array_replace(parent::getHttpClientParameters(), [
+		return array_replace(parent::getHttpClientParameters(), $this->httpClientParameters, [
 			'disableSslVerification' => false,
 		]);
+	}
+
+	public function getShareWithHttpClientParameters(CatalogItem $item, array $parameters): Result
+	{
+		$previous = $this->httpClientParameters;
+		$this->httpClientParameters = array_replace($previous, $parameters);
+		try
+		{
+			return $this->getShare($item);
+		}
+		finally
+		{
+			$this->httpClientParameters = $previous;
+		}
 	}
 
 	protected function createAnswerForJsonResponse($queryResult, $response, $errors, $status): Result

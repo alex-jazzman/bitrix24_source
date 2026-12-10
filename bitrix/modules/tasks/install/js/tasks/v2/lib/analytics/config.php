@@ -23,6 +23,7 @@ return [
 	'rel' => [
 		'main.core',
 		'tasks.v2.const',
+		'tasks.v2.lib.id-utils',
 		'ui.analytics',
 		'ui.uploader.core',
 	],

@@ -6,19 +6,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
 /**
  * @var StoreCatalogListBlockV3 $classBlock
  */
-
-$sectionId = $classBlock->get('SECTION_ID');
-$sectionCode = $classBlock->get('SECTION_CODE');
-$sectionUrl = $classBlock->get('SECTION_URL');
-$detailUrl = $classBlock->get('DETAIL_URL');
-
-// for replace in public mode
-if ($sectionUrl) {
-	$sectionUrl = '#system_catalog#SECTION_CODE_PATH#/';
-}
-if ($detailUrl) {
-	$detailUrl = '#system_catalogitem/#ELEMENT_CODE#/';
-}
 ?>
 
 <? $APPLICATION->IncludeComponent(
@@ -38,8 +25,8 @@ if ($detailUrl) {
 			[
 				'IBLOCK_TYPE' => '',
 				'IBLOCK_ID' => $classBlock->get('IBLOCK_ID'),
-				'SECTION_ID' => $sectionId,
-				'SECTION_CODE' => $sectionCode,
+				'SECTION_ID' => '={$classBlock->get("SECTION_ID")}',
+				'SECTION_CODE' => '={$classBlock->get("SECTION_CODE")}',
 				'SECTION_USER_FIELDS' => [],
 				'ELEMENT_SORT_FIELD' => 'sort',
 				'ELEMENT_SORT_ORDER' => 'desc',
@@ -85,8 +72,8 @@ if ($detailUrl) {
 				'MESS_BTN_SUBSCRIBE' => '',
 				'MESS_BTN_DETAIL' => '',
 				'MESS_NOT_AVAILABLE' => '',
-				'SECTION_URL' => $sectionUrl,
-				'DETAIL_URL' => $detailUrl,
+				'SECTION_URL' => '={$classBlock->get("SECTION_URL")}',
+				'DETAIL_URL' => '={$classBlock->get("DETAIL_URL")}',
 				'HIDE_DETAIL_URL' => $classBlock->get('HIDE_DETAIL_URL'),
 				'SECTION_ID_VARIABLE' => 'SECTION_CODE',
 				'AJAX_MODE' => 'N',
@@ -166,7 +153,7 @@ if ($detailUrl) {
 				'RCM_PROD_ID' => '',
 				'USE_OFFER_NAME' => 'Y',
 				'LAZY_LOAD' => 'Y',
-				'LOAD_ON_SCROLL' => $classBlock->get('EDIT_MODE') ? 'N' : 'Y',
+				'LOAD_ON_SCROLL' => '={$classBlock->get("LOAD_ON_SCROLL")}',
 				'DEFERRED_LOAD' => 'N',
 				'CYCLIC_LOADING' => 'N',
 				'CYCLIC_LOADING_COUNTER_NAME' => 'cycleCount',

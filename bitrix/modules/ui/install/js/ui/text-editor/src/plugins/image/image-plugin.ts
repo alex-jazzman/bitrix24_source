@@ -27,7 +27,7 @@ import {
 } from '../../bbcode';
 import { HIDE_DIALOG_COMMAND } from '../../commands';
 import { registerDraggableNode } from '../../helpers/register-draggable-node';
-import { validateImageUrl } from '../../helpers/validate-image-url';
+import { validateImageUrl } from 'ui.bbcode.parser';
 import { type TextEditor } from '../../text-editor';
 import { Button } from '../../toolbar/button';
 import { type SchemeValidationOptions } from '../../types/scheme-validation-options';
@@ -74,14 +74,16 @@ export class ImagePlugin extends DialogPlugin<ImageDialog>
 				conversion: (node: BBCodeNode): BBCodeConversionOutput | null => {
 					// [img]{url}[/img]
 					// [img width={width} height={height}]{url}[/img]
+					// [img width={width} height={height} alt="{alt}"]{url}[/img]
 					const src = (node as BBCodeElementNode).getContent().trim();
 					const width = Number((node as BBCodeElementNode).getAttribute('width'));
 					const height = Number((node as BBCodeElementNode).getAttribute('height'));
+					const alt: unknown = (node as BBCodeElementNode).getAttribute('alt');
 
 					if (validateImageUrl(src))
 					{
 						return {
-							node: $createImageNode({ src, width, height }),
+							node: $createImageNode({ src, width, height, alt: Type.isString(alt) ? alt : undefined }),
 						};
 					}
 
@@ -105,6 +107,12 @@ export class ImagePlugin extends DialogPlugin<ImageDialog>
 				{
 					attributes.width = width;
 					attributes.height = height;
+				}
+
+				const alt = (lexicalNode as ImageNode).getAlt();
+				if (Type.isStringFilled(alt))
+				{
+					attributes.alt = alt;
 				}
 
 				const scheme = this.getEditor().getBBCodeScheme();

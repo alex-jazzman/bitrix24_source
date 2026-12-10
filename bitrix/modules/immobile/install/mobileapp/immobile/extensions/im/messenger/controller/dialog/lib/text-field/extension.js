@@ -109,6 +109,14 @@ jn.define('im/messenger/controller/dialog/lib/text-field', (require, exports, mo
 		}
 
 		/**
+		 * @desc Redraws the input buttons alone, leaving the visibility of the field as it is.
+		 */
+		updateInputButtons()
+		{
+			this.#updateInputButtons();
+		}
+
+		/**
 		 * @desc Recomputes the input-buttons model together with text-field visibility,
 		 * so the "/" button appears/disappears on chat-state changes (e.g. a bot leaving). A no-op
 		 * when the model is undefined - the native default set is then left untouched.
@@ -124,6 +132,23 @@ jn.define('im/messenger/controller/dialog/lib/text-field', (require, exports, mo
 
 		setJoinButton()
 		{
+			// The bar under a thread is a join/mute control, and a thread whose switch is off has nothing
+			// to join and no reason to be muted: the tap would silence the whole chat instead. The place
+			// of the field is given to the explanation of why it is gone, the way the web panel does it
+			// (ERR-002).
+			if (this.dialogHelper?.threadsTurnedOff)
+			{
+				this.view.showChatJoinButton({
+					text: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_THREAD_DISABLED_PANEL_HINT'),
+					backgroundColor: Theme.colors.chatOverallTech3.length === 7
+						? transparent(Theme.colors.chatOverallTech3, 0.16)
+						: Theme.colors.chatOverallTech3,
+					testId: 'DIALOG_THREAD_DISABLED_PANEL',
+				});
+
+				return;
+			}
+
 			const dialogModel = this.dialogHelper?.dialogModel;
 
 			if (dialogModel?.role === UserRole.guest)
@@ -179,7 +204,8 @@ jn.define('im/messenger/controller/dialog/lib/text-field', (require, exports, mo
 		 */
 		#shouldHideByPermissions()
 		{
-			const canPost = ChatPermission.canPost(this.dialogId);
+			const canPost = ChatPermission.canPost(this.dialogId)
+				&& this.dialogHelper?.allowsThreadPosting !== false;
 			const isGroupDialog = DialogHelper.isDialogId(this.dialogId);
 
 			return !canPost && isGroupDialog;

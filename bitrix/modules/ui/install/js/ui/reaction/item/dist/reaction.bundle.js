@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.UI = this.BX.UI || {};
 this.BX.UI.Reaction = this.BX.UI.Reaction || {};
-(function (exports, main_core, main_core_events, ui_vue3) {
+(function (exports, ui_vue3, main_core, main_core_events) {
 	'use strict';
 
 	const ReactionName = Object.freeze({
@@ -53,8 +53,79 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 		questionMark: 'questionMark',
 		exclamationMark: 'exclamationMark',
 		lightBulb: 'lightBulb',
-		bomb: 'bomb'
+		bomb: 'bomb',
+		saluteFace: 'saluteFace',
+		sunny: 'sunny',
+		newMoonFace: 'newMoonFace',
+		brokenHeart: 'brokenHeart',
+		nailPolish: 'nailPolish',
+		meltingFace: 'meltingFace',
+		plusOne: 'plusOne',
+		smilingFaceWithTear: 'smilingFaceWithTear',
+		wiltedFlower: 'wiltedFlower',
+		smilingFaceWithHalo: 'smilingFaceWithHalo'
 	});
+
+	const ReactionTitle = {
+		[ReactionName.like]: main_core.Loc.getMessage('UI_REACTIONS_LIKE'),
+		[ReactionName.faceWithTearsOfJoy]: main_core.Loc.getMessage('UI_REACTIONS_LAUGH_AND_CRY'),
+		[ReactionName.redHeart]: main_core.Loc.getMessage('UI_REACTIONS_HEART'),
+		[ReactionName.neutralFace]: main_core.Loc.getMessage('UI_REACTIONS_INDIFFERENT'),
+		[ReactionName.fire]: main_core.Loc.getMessage('UI_REACTIONS_FIRE'),
+		[ReactionName.cry]: main_core.Loc.getMessage('UI_REACTIONS_SORRY'),
+		[ReactionName.slightlySmilingFace]: main_core.Loc.getMessage('UI_REACTIONS_SMILE'),
+		[ReactionName.winkingFace]: main_core.Loc.getMessage('UI_REACTIONS_WINK'),
+		[ReactionName.laugh]: main_core.Loc.getMessage('UI_REACTIONS_LAUGH'),
+		[ReactionName.kiss]: main_core.Loc.getMessage('UI_REACTIONS_ADMIRE'),
+		[ReactionName.wonder]: main_core.Loc.getMessage('UI_REACTIONS_SHOCK'),
+		[ReactionName.slightlyFrowningFace]: main_core.Loc.getMessage('UI_REACTIONS_SAD'),
+		[ReactionName.loudlyCryingFace]: main_core.Loc.getMessage('UI_REACTIONS_CRY'),
+		[ReactionName.faceWithStuckOutTongue]: main_core.Loc.getMessage('UI_REACTIONS_TONGUE'),
+		[ReactionName.faceWithStuckOutTongueAndWinkingEye]: main_core.Loc.getMessage('UI_REACTIONS_TEASING'),
+		[ReactionName.smilingFaceWithSunglasses]: main_core.Loc.getMessage('UI_REACTIONS_COOL'),
+		[ReactionName.confusedFace]: main_core.Loc.getMessage('UI_REACTIONS_DONT_KNOW'),
+		[ReactionName.flushedFace]: main_core.Loc.getMessage('UI_REACTIONS_EMBARRASSMENT'),
+		[ReactionName.thinkingFace]: main_core.Loc.getMessage('UI_REACTIONS_DOUBT'),
+		[ReactionName.angry]: main_core.Loc.getMessage('UI_REACTIONS_ANGRY'),
+		[ReactionName.smilingFaceWithHorns]: main_core.Loc.getMessage('UI_REACTIONS_MALEVOLENCE'),
+		[ReactionName.faceWithThermometer]: main_core.Loc.getMessage('UI_REACTIONS_ILL'),
+		[ReactionName.facepalm]: main_core.Loc.getMessage('UI_REACTIONS_NONSENSE_2'),
+		[ReactionName.poo]: main_core.Loc.getMessage('UI_REACTIONS_POO'),
+		[ReactionName.flexedBiceps]: main_core.Loc.getMessage('UI_REACTIONS_POWERFUL'),
+		[ReactionName.clappingHands]: main_core.Loc.getMessage('UI_REACTIONS_GREAT'),
+		[ReactionName.raisedHand]: main_core.Loc.getMessage('UI_REACTIONS_UP_FIVE'),
+		[ReactionName.dislike]: main_core.Loc.getMessage('UI_REACTIONS_DISLIKE'),
+		[ReactionName.smilingFaceWithHeartEyes]: main_core.Loc.getMessage('UI_REACTIONS_BEAUTIFUL'),
+		[ReactionName.smilingFaceWithHearts]: main_core.Loc.getMessage('UI_REACTIONS_ADORE'),
+		[ReactionName.pleadingFace]: main_core.Loc.getMessage('UI_REACTIONS_BEG'),
+		[ReactionName.relievedFace]: main_core.Loc.getMessage('UI_REACTIONS_ZEN'),
+		[ReactionName.foldedHands]: main_core.Loc.getMessage('UI_REACTIONS_THANKS'),
+		[ReactionName.okHand]: main_core.Loc.getMessage('UI_REACTIONS_OK'),
+		[ReactionName.signHorns]: main_core.Loc.getMessage('UI_REACTIONS_ROCK'),
+		[ReactionName.loveYouGesture]: main_core.Loc.getMessage('UI_REACTIONS_ALL_COOL'),
+		[ReactionName.clownFace]: main_core.Loc.getMessage('UI_REACTIONS_CLOWN'),
+		[ReactionName.partyingFace]: main_core.Loc.getMessage('UI_REACTIONS_CONGRATS'),
+		[ReactionName.questionMark]: main_core.Loc.getMessage('UI_REACTIONS_QUESTION'),
+		[ReactionName.exclamationMark]: main_core.Loc.getMessage('UI_REACTIONS_ATTENTION'),
+		[ReactionName.lightBulb]: main_core.Loc.getMessage('UI_REACTIONS_IDEA'),
+		[ReactionName.bomb]: main_core.Loc.getMessage('UI_REACTIONS_BOMB'),
+		[ReactionName.sleepingSymbol]: main_core.Loc.getMessage('UI_REACTIONS_SLEEPING'),
+		[ReactionName.crossMark]: main_core.Loc.getMessage('UI_REACTIONS_CROSS_MARK'),
+		[ReactionName.whiteHeavyCheckMark]: main_core.Loc.getMessage('UI_REACTIONS_CHECK_MARK'),
+		[ReactionName.eyes]: main_core.Loc.getMessage('UI_REACTIONS_EYES'),
+		[ReactionName.handshake]: main_core.Loc.getMessage('UI_REACTIONS_HANDSHAKE'),
+		[ReactionName.hundredPoints]: main_core.Loc.getMessage('UI_REACTIONS_HUNDRED_POINTS'),
+		[ReactionName.saluteFace]: main_core.Loc.getMessage('UI_REACTIONS_SALUTE'),
+		[ReactionName.sunny]: main_core.Loc.getMessage('UI_REACTIONS_SUNNY'),
+		[ReactionName.newMoonFace]: main_core.Loc.getMessage('UI_REACTIONS_NEW_MOON_FACE'),
+		[ReactionName.brokenHeart]: main_core.Loc.getMessage('UI_REACTIONS_BROKEN_HEART'),
+		[ReactionName.nailPolish]: main_core.Loc.getMessage('UI_REACTIONS_NAIL_POLISH'),
+		[ReactionName.meltingFace]: main_core.Loc.getMessage('UI_REACTIONS_MELTING_FACE'),
+		[ReactionName.plusOne]: main_core.Loc.getMessage('UI_REACTIONS_PLUS_ONE'),
+		[ReactionName.smilingFaceWithTear]: main_core.Loc.getMessage('UI_REACTIONS_SMILING_FACE_WITH_TEAR'),
+		[ReactionName.wiltedFlower]: main_core.Loc.getMessage('UI_REACTIONS_WILTED_FLOWER'),
+		[ReactionName.smilingFaceWithHalo]: main_core.Loc.getMessage('UI_REACTIONS_SMILING_FACE_WITH_HALO')
+	};
 
 	const e1 = '/bitrix/js/ui/reaction/item/animations/emoji_01.json';
 	const e2 = '/bitrix/js/ui/reaction/item/animations/emoji_02.json';
@@ -104,6 +175,16 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 	const e46 = '/bitrix/js/ui/reaction/item/animations/emoji_46.json';
 	const e47 = '/bitrix/js/ui/reaction/item/animations/emoji_47.json';
 	const e48 = '/bitrix/js/ui/reaction/item/animations/emoji_48.json';
+	const e49 = '/bitrix/js/ui/reaction/item/animations/saluting-face.json';
+	const e50 = '/bitrix/js/ui/reaction/item/animations/sunny.json';
+	const e54 = '/bitrix/js/ui/reaction/item/animations/new-moon-face.json';
+	const e55 = '/bitrix/js/ui/reaction/item/animations/broken-heart.json';
+	const e56 = '/bitrix/js/ui/reaction/item/animations/nail-polish.json';
+	const e57 = '/bitrix/js/ui/reaction/item/animations/melting-face.json';
+	const e58 = '/bitrix/js/ui/reaction/item/animations/plus-one.json';
+	const e59 = '/bitrix/js/ui/reaction/item/animations/smiling-face-with-tear.json';
+	const e60 = '/bitrix/js/ui/reaction/item/animations/wilted-flower.json';
+	const e61 = '/bitrix/js/ui/reaction/item/animations/smiling-face-with-halo.json';
 	const LottieAnimation = {
 		[ReactionName.like]: e28,
 		[ReactionName.faceWithTearsOfJoy]: e5,
@@ -152,58 +233,17 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 		[ReactionName.whiteHeavyCheckMark]: e45,
 		[ReactionName.sleepingSymbol]: e46,
 		[ReactionName.hundredPoints]: e47,
-		[ReactionName.handshake]: e48
-	};
-
-	const ReactionTitle = {
-		[ReactionName.like]: main_core.Loc.getMessage('UI_REACTIONS_LIKE'),
-		[ReactionName.faceWithTearsOfJoy]: main_core.Loc.getMessage('UI_REACTIONS_LAUGH_AND_CRY'),
-		[ReactionName.redHeart]: main_core.Loc.getMessage('UI_REACTIONS_HEART'),
-		[ReactionName.neutralFace]: main_core.Loc.getMessage('UI_REACTIONS_INDIFFERENT'),
-		[ReactionName.fire]: main_core.Loc.getMessage('UI_REACTIONS_FIRE'),
-		[ReactionName.cry]: main_core.Loc.getMessage('UI_REACTIONS_SORRY'),
-		[ReactionName.slightlySmilingFace]: main_core.Loc.getMessage('UI_REACTIONS_SMILE'),
-		[ReactionName.winkingFace]: main_core.Loc.getMessage('UI_REACTIONS_WINK'),
-		[ReactionName.laugh]: main_core.Loc.getMessage('UI_REACTIONS_LAUGH'),
-		[ReactionName.kiss]: main_core.Loc.getMessage('UI_REACTIONS_ADMIRE'),
-		[ReactionName.wonder]: main_core.Loc.getMessage('UI_REACTIONS_SHOCK'),
-		[ReactionName.slightlyFrowningFace]: main_core.Loc.getMessage('UI_REACTIONS_SAD'),
-		[ReactionName.loudlyCryingFace]: main_core.Loc.getMessage('UI_REACTIONS_CRY'),
-		[ReactionName.faceWithStuckOutTongue]: main_core.Loc.getMessage('UI_REACTIONS_TONGUE'),
-		[ReactionName.faceWithStuckOutTongueAndWinkingEye]: main_core.Loc.getMessage('UI_REACTIONS_TEASING'),
-		[ReactionName.smilingFaceWithSunglasses]: main_core.Loc.getMessage('UI_REACTIONS_COOL'),
-		[ReactionName.confusedFace]: main_core.Loc.getMessage('UI_REACTIONS_DONT_KNOW'),
-		[ReactionName.flushedFace]: main_core.Loc.getMessage('UI_REACTIONS_EMBARRASSMENT'),
-		[ReactionName.thinkingFace]: main_core.Loc.getMessage('UI_REACTIONS_DOUBT'),
-		[ReactionName.angry]: main_core.Loc.getMessage('UI_REACTIONS_ANGRY'),
-		[ReactionName.smilingFaceWithHorns]: main_core.Loc.getMessage('UI_REACTIONS_MALEVOLENCE'),
-		[ReactionName.faceWithThermometer]: main_core.Loc.getMessage('UI_REACTIONS_ILL'),
-		[ReactionName.facepalm]: main_core.Loc.getMessage('UI_REACTIONS_NONSENSE_2'),
-		[ReactionName.poo]: main_core.Loc.getMessage('UI_REACTIONS_POO'),
-		[ReactionName.flexedBiceps]: main_core.Loc.getMessage('UI_REACTIONS_POWERFUL'),
-		[ReactionName.clappingHands]: main_core.Loc.getMessage('UI_REACTIONS_GREAT'),
-		[ReactionName.raisedHand]: main_core.Loc.getMessage('UI_REACTIONS_UP_FIVE'),
-		[ReactionName.dislike]: main_core.Loc.getMessage('UI_REACTIONS_DISLIKE'),
-		[ReactionName.smilingFaceWithHeartEyes]: main_core.Loc.getMessage('UI_REACTIONS_BEAUTIFUL'),
-		[ReactionName.smilingFaceWithHearts]: main_core.Loc.getMessage('UI_REACTIONS_ADORE'),
-		[ReactionName.pleadingFace]: main_core.Loc.getMessage('UI_REACTIONS_BEG'),
-		[ReactionName.relievedFace]: main_core.Loc.getMessage('UI_REACTIONS_ZEN'),
-		[ReactionName.foldedHands]: main_core.Loc.getMessage('UI_REACTIONS_THANKS'),
-		[ReactionName.okHand]: main_core.Loc.getMessage('UI_REACTIONS_ОК'),
-		[ReactionName.signHorns]: main_core.Loc.getMessage('UI_REACTIONS_ROCK'),
-		[ReactionName.loveYouGesture]: main_core.Loc.getMessage('UI_REACTIONS_ALL_COOL'),
-		[ReactionName.clownFace]: main_core.Loc.getMessage('UI_REACTIONS_CLOWN'),
-		[ReactionName.partyingFace]: main_core.Loc.getMessage('UI_REACTIONS_CONGRATS'),
-		[ReactionName.questionMark]: main_core.Loc.getMessage('UI_REACTIONS_QUESTION'),
-		[ReactionName.exclamationMark]: main_core.Loc.getMessage('UI_REACTIONS_ATTENTION'),
-		[ReactionName.lightBulb]: main_core.Loc.getMessage('UI_REACTIONS_IDEA'),
-		[ReactionName.bomb]: main_core.Loc.getMessage('UI_REACTIONS_BOMB'),
-		[ReactionName.sleepingSymbol]: main_core.Loc.getMessage('UI_REACTIONS_SLEEPING'),
-		[ReactionName.crossMark]: main_core.Loc.getMessage('UI_REACTIONS_CROSS_MARK'),
-		[ReactionName.whiteHeavyCheckMark]: main_core.Loc.getMessage('UI_REACTIONS_CHECK_MARK'),
-		[ReactionName.eyes]: main_core.Loc.getMessage('UI_REACTIONS_EYES'),
-		[ReactionName.handshake]: main_core.Loc.getMessage('UI_REACTIONS_HANDSHAKE'),
-		[ReactionName.hundredPoints]: main_core.Loc.getMessage('UI_REACTIONS_HUNDRED_POINTS')
+		[ReactionName.handshake]: e48,
+		[ReactionName.saluteFace]: e49,
+		[ReactionName.sunny]: e50,
+		[ReactionName.newMoonFace]: e54,
+		[ReactionName.brokenHeart]: e55,
+		[ReactionName.nailPolish]: e56,
+		[ReactionName.meltingFace]: e57,
+		[ReactionName.plusOne]: e58,
+		[ReactionName.smilingFaceWithTear]: e59,
+		[ReactionName.wiltedFlower]: e60,
+		[ReactionName.smilingFaceWithHalo]: e61
 	};
 
 	const ReactionEvent = Object.freeze({
@@ -213,6 +253,7 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 		static #LottieInstance = null;
 		#name;
 		#size;
+		#useAlternativeImage;
 		#animate;
 		#infiniteAnimate;
 		#id;
@@ -226,6 +267,7 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 			this.setEventNamespace('UI.Reaction.Item');
 			this.#name = options.name;
 			this.#size = main_core.Type.isNumber(options.size) ? options.size : null;
+			this.#useAlternativeImage = options.useAlternativeImage === true;
 			this.#animate = options.animation?.animate === true;
 			this.#infiniteAnimate = options.animation?.infinite === true;
 			this.#id = `${this.#name}_${Math.round(Math.random() * 1_000_000_000)}`;
@@ -241,16 +283,15 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 			}
 			return this.#wrapper;
 		}
-
-		/**
-		 * @deprecated used only for a vue component
-		 */
 		renderOnNode(node) {
 			const wrapper = this.#renderEmojiWrapper();
 			main_core.Dom.attr(node, {
 				class: main_core.Dom.attr(wrapper, 'class'),
 				title: main_core.Dom.attr(wrapper, 'title')
 			});
+			if (main_core.Type.isNumber(this.#size)) {
+				main_core.Dom.style(node, '--ui-reaction-size', `${this.#size}px`);
+			}
 			main_core.Dom.append(this.#renderStatic(), node);
 			this.#wrapper = node;
 			if (this.#animate) {
@@ -268,6 +309,9 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 		#renderStatic() {
 			if (!this.#staticReaction) {
 				const reaction = main_core.Tag.render`<span class="ui-reaction__inner --${this.#name}"></span>`;
+				if (this.#useAlternativeImage) {
+					main_core.Dom.addClass(reaction, '--alternative');
+				}
 				main_core.Dom.style(reaction, 'color-scheme', 'only light');
 				this.#staticReaction = reaction;
 			}
@@ -281,9 +325,10 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 		}
 		async #initAnimatedReaction() {
 			return new Promise((resolve, reject) => {
-				main_core.Runtime.loadExtension(['ui.lottie']).then(({
-					Lottie
-				}) => {
+				main_core.Runtime.loadExtension(['ui.lottie']).then(exports => {
+					const {
+						Lottie
+					} = exports;
 					Reaction.#LottieInstance = Lottie;
 					if (!this.#lottieAnimation) {
 						const wrapper = main_core.Tag.render`<span class="ui-reaction__animation-wrapper"></span>`;
@@ -300,19 +345,13 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 								className: `ui-reaction__lottie-animation --${this.#name}`
 							}
 						});
-
-						// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-events-binding
 						this.#lottieAnimation.addEventListener('DOMLoaded', () => {
 							this.#animatedReaction = wrapper;
 							resolve();
 						});
-
-						// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-events-binding
 						this.#lottieAnimation.addEventListener('data_failed', () => {
 							reject(new Error('UI.ReactionsSelect: V2: Lottie animation data failed to load:'));
 						});
-
-						// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-events-binding
 						this.#lottieAnimation.addEventListener('loopComplete', () => {
 							if (this.#infiniteAnimate === false || this.#isAnimationPaused) {
 								this.#lottieAnimation.pause();
@@ -342,9 +381,9 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 			});
 		}
 		setSize(size) {
-			this.#size = size;
+			this.#size = main_core.Type.isNumber(size) ? size : null;
 			if (this.#wrapper) {
-				main_core.Dom.style(this.#wrapper, '--ui-reaction-size', `${this.#size}px`);
+				main_core.Dom.style(this.#wrapper, '--ui-reaction-size', this.#size === null ? null : `${this.#size}px`);
 			}
 		}
 		setInfiniteAnimate(value) {
@@ -374,9 +413,7 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 		}
 	};
 
-	// @vue/component
-	const Reaction = {
-		emits: ['animationFinish'],
+	const Reaction = ui_vue3.defineComponent({
 		props: {
 			name: {
 				required: true,
@@ -386,7 +423,12 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 			size: {
 				type: Number,
 				required: false,
-				default: 16
+				default: undefined
+			},
+			useAlternativeImage: {
+				type: Boolean,
+				required: false,
+				default: false
 			},
 			animate: {
 				type: Boolean,
@@ -399,6 +441,7 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 				default: false
 			}
 		},
+		emits: ['animationFinish'],
 		data() {
 			return {
 				reaction: null
@@ -423,6 +466,7 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 			this.reaction = ui_vue3.markRaw(new Reaction$1({
 				name: this.name,
 				size: this.size,
+				useAlternativeImage: this.useAlternativeImage,
 				animation: {
 					animate: this.animate,
 					infinite: this.infiniteAnimate
@@ -450,19 +494,21 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 		template: `
 		<span></span>
 	`
-	};
+	});
 
-	var vue = /*#__PURE__*/Object.freeze({
+	var VueComponents = Object.freeze({
 		__proto__: null,
 		Reaction: Reaction
 	});
+
+	const Vue = VueComponents;
 
 	exports.LottieAnimation = LottieAnimation;
 	exports.Reaction = Reaction$1;
 	exports.ReactionEvent = ReactionEvent;
 	exports.ReactionName = ReactionName;
 	exports.ReactionTitle = ReactionTitle;
-	exports.Vue = vue;
+	exports.Vue = Vue;
 
-})(this.BX.UI.Reaction.Item = this.BX.UI.Reaction.Item || {}, BX, BX.Event, BX.Vue3);
+})(this.BX.UI.Reaction.Item = this.BX.UI.Reaction.Item || {}, BX.Vue3, BX, BX.Event);
 //# sourceMappingURL=reaction.bundle.js.map

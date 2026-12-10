@@ -7,6 +7,7 @@ $MESS["IMCONNECTOR_ERROR_CONVERTING_PUNYCODE"] = "Error converting hostname #HOS
 $MESS["IMCONNECTOR_ERROR_COULD_NOT_GET_PROVIDER_OBJECT"] = 'Cannot get provider object';
 $MESS["IMCONNECTOR_ERROR_INCORRECT_INCOMING_DATA"] = 'Invalid input data';
 $MESS["IMCONNECTOR_ERROR_LICENCE_ERROR"] = "This website's license is invalid";
+$MESS['IMCONNECTOR_ERROR_MESSAGE_NOT_ACCEPTED'] = 'Could not accept the message.';
 $MESS["IMCONNECTOR_ERROR_NETWORK_ERROR"] = "Network connectivity error";
 $MESS["IMCONNECTOR_ERROR_NO_CORRECT_PROVIDER"] = 'Cannot find a matching connector provider';
 $MESS["IMCONNECTOR_ERROR_NO_DOMAIN"] = "Client Bitrix24 domain not specified.";

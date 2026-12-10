@@ -30,21 +30,17 @@
 }
 
 .tasks-replication-content-element {
+	appearance: none;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
 	display: flex;
 	align-items: center;
 	cursor: pointer;
 	color: var(--ui-color-base-4);
 	gap: var(--ui-space-inline-2xs);
 }
-
-/* content control button reset */
-.tasks-replication-content-element {
-	padding: 0;
-	font: inherit;
-	background-color: transparent;
-	border: none;
-}
-/* content control button reset end */
 
 .tasks-replication-content-element:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);
@@ -58,4 +54,22 @@
 
 .tasks-replication-content-element-text:hover {
 	color: var(--ui-color-base-3);
+}
+
+.tasks-replication-content-element.--static {
+	margin-left: 4px;
+	cursor: default;
+}
+
+.tasks-replication-content-element.--static .tasks-replication-content-element-text:hover {
+	color: var(--ui-color-base-4);
+}
+
+.tasks-field-replication-disabled-add {
+	align-self: flex-start;
+}
+
+.tasks-field-replication-disabled-add:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	border-radius: var(--ui-border-radius-pill);
 }

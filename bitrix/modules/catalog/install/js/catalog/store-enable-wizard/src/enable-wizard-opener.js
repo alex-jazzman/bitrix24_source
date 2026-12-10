@@ -25,6 +25,7 @@ export class EnableWizardOpener
 			if (Type.isString(sliderUrl) && sliderUrl.length > 1)
 			{
 				BX.SidePanel.Instance.open(sliderUrl, {
+					title: Loc.getMessage('CATALOG_STORE_ENABLE_WIZARD_SLIDER_ARIA'),
 					cacheable: false,
 					allowChangeHistory: false,
 					events,

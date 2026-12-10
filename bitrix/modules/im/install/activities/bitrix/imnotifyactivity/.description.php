@@ -27,6 +27,7 @@ $description = (new ActivityDescription(
 	->setGroups([ ActivityGroup::INTERNAL_COMMUNICATION->value ])
 	->setColorIndex(ActivityColorIndex::ORANGE->value)
 	->setIcon(Outline::NOTIFICATION->name)
+	->set('NODE_DESCRIPTION', Loc::getMessage('BPIMNA_NODE_DESCRIPTION') ?? '')
 ;
 
 if (

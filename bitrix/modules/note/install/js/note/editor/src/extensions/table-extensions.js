@@ -7,7 +7,8 @@ import {
 } from '@tiptap/extension-table';
 import { columnResizing, tableEditing } from 'prosemirror-tables';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { closeHistory } from '@tiptap/pm/history';
+import { ySyncPluginKey, yUndoPluginKey } from '@tiptap/y-tiptap';
 import { escapeTableCellPlainPipes, sharedMarked } from './shared-marked';
 import { findValidEnrichedAssetMatches, parseAllEnrichedAssets } from './attachments/enriched-asset-parser';
 import { findNoteAssetMatches, isEscapedAt } from './attachments/note-asset-parser';
@@ -16,6 +17,8 @@ import {
 	isTableAlignment,
 	normalizeTableAlignment,
 } from '../utils/table-alignment';
+import { hasTableHeaderRow } from '../utils/table-header-row.ts';
+import { CellWidthsStep } from '../utils/cell-widths-step.ts';
 
 // prosemirror-tables sizes a table to the sum of its column widths ONLY when every
 // column carries an explicit width (its `fixedWidth` path). Otherwise the table
@@ -30,6 +33,12 @@ const TABLE_ALIGNMENT_MARKER = /^<!--\s*b24-note-table-align:([^\s>]+)\s*-->/;
 // border-collapse paints the outer cell borders ~1px beyond the table box, so a
 // column-width sum equal to the wrapper overflows it by a hairline. Reserve it.
 const TABLE_BORDER_ALLOWANCE = 2;
+const TABLE_HEADER_ROW_STEP = 'noteTableHeaderRowStep';
+
+function getCollaborativeUndoManager(editor: Object): Object | null
+{
+	return yUndoPluginKey.getState(editor.state)?.undoManager ?? null;
+}
 
 // Per-column view of the first row (prosemirror-tables sizes columns from it):
 // `known` holds every explicit width, `hasMissing` flags any column without one,
@@ -80,7 +89,7 @@ function applyMeasuredColwidths(view)
 	}
 
 	const { state } = view;
-	let tr = null;
+	const widths = [];
 
 	state.doc.descendants((node, pos) => {
 		if (node.type.name !== 'table')
@@ -117,7 +126,6 @@ function applyMeasuredColwidths(view)
 			fillWidth = Math.max(MIN_COLUMN_WIDTH, Math.round(mean));
 		}
 
-		tr = tr || state.tr;
 		state.doc.nodesBetween(pos, pos + node.nodeSize, (cell, cellPos) => {
 			if (cell.type.name === 'tableCell' || cell.type.name === 'tableHeader')
 			{
@@ -138,7 +146,7 @@ function applyMeasuredColwidths(view)
 				});
 				if (changed)
 				{
-					tr.setNodeAttribute(cellPos, 'colwidth', next);
+					widths.push([cellPos, next]);
 				}
 			}
 
@@ -148,8 +156,10 @@ function applyMeasuredColwidths(view)
 		return false;
 	});
 
-	if (tr)
+	if (widths.length > 0)
 	{
+		// One step for all the cells: the collaboration binding re-indexes the document per step.
+		const tr = state.tr.step(new CellWidthsStep(widths));
 		// Not an editing step — keep it out of the undo stack.
 		tr.setMeta('addToHistory', false);
 		view.dispatch(tr);
@@ -160,30 +170,52 @@ function createTableColwidthPlugin()
 {
 	return new Plugin({
 		key: tableColwidthKey,
+		// Only backfill on a local structural edit (table insert, column add, resize of a legacy table).
+		// Skipping remote/initial-load changes keeps this from silently writing width attrs into the
+		// shared Yjs document on mere open and from baking one client's screen width into everyone's
+		// copy. Each transaction is judged by its own meta: the view sees only the latest state, and a
+		// plugin view that dispatches inside the update of a remote change hides the origin of that
+		// change from the views after it. No ySync plugin (non-collaborative editor) → no meta → local.
+		state: {
+			init: () => 0,
+			apply: (tr, localChanges) => {
+				if (!tr.docChanged || tr.getMeta(ySyncPluginKey)?.isChangeOrigin)
+				{
+					return localChanges;
+				}
+
+				return localChanges + 1;
+			},
+		},
 		view: (editorView) => {
+			let frame = 0;
+			let measured = tableColwidthKey.getState(editorView.state);
 			const schedule = (targetView) => {
-				requestAnimationFrame(() => applyMeasuredColwidths(targetView));
+				cancelAnimationFrame(frame);
+				frame = requestAnimationFrame(() => {
+					frame = 0;
+					// The editor can be gone before the frame runs (an unmount on a route change):
+					// measuring reads the layout through the view, which by then has no document.
+					if (!targetView.isDestroyed)
+					{
+						applyMeasuredColwidths(targetView);
+					}
+				});
 			};
 
 			return {
-				update: (updatedView, prevState) => {
-					if (updatedView.state.doc === prevState.doc)
+				update: (updatedView) => {
+					const localChanges = tableColwidthKey.getState(updatedView.state);
+					if (localChanges === measured)
 					{
 						return;
 					}
 
-					// Only backfill on a local structural edit (table insert, column add,
-					// resize of a legacy table). Skipping remote/initial-load changes keeps
-					// this from silently writing width attrs into the shared Yjs document on
-					// mere open and from baking one client's screen width into everyone's copy.
-					// No ySync plugin (non-collaborative editor) → getState is undefined → local.
-					const syncState = ySyncPluginKey.getState(updatedView.state);
-					if (syncState?.isChangeOrigin)
-					{
-						return;
-					}
-
+					measured = localChanges;
 					schedule(updatedView);
+				},
+				destroy: () => {
+					cancelAnimationFrame(frame);
 				},
 			};
 		},
@@ -991,6 +1023,26 @@ function parseTableAlignment(header): { alignment: string, firstHeaderText: ?str
 	};
 }
 
+const TABLE_SEPARATOR_LINE = /^[ \t|:]*-[ \t|:-]*$/;
+
+// The stock tokenizer decides by the first two lines, but splits the whole rest of the text to read
+// them - on every block, which is quadratic on a long text. The same check over the two lines only.
+function isSecondLineTableSeparator(src: string): boolean
+{
+	const firstEnd = src.indexOf('\n');
+	if (firstEnd === -1)
+	{
+		return false;
+	}
+
+	const secondEnd = src.indexOf('\n', firstEnd + 1);
+	const separator = src.slice(firstEnd + 1, secondEnd === -1 ? src.length : secondEnd);
+
+	return TABLE_SEPARATOR_LINE.test(separator) && separator.includes('|');
+}
+
+const stockTableTokenizer = Table.config.markdownTokenizer;
+
 function applyTableAlignmentToView(view: Object, node: Object): void
 {
 	const alignment = normalizeTableAlignment(node.attrs.alignment);
@@ -1049,7 +1101,54 @@ const CustomTable = Table.extend({
 
 				return true;
 			},
+			toggleTableHeaderRow: () => ({ state, tr, dispatch, editor }) => {
+				const table = findTableAtSelection(state.selection);
+				const firstRow = table?.node.firstChild;
+				if (!firstRow || firstRow.childCount === 0)
+				{
+					return false;
+				}
+
+				if (!dispatch)
+				{
+					return true;
+				}
+
+				// Start of the toggle's own undo step: what was typed before it must not be rolled
+				// back with it (the far side is closed in onTransaction).
+				closeHistory(tr);
+				getCollaborativeUndoManager(editor)?.stopCapturing();
+
+				// Unlike the stock toggleHeaderRow, the whole first row switches as one, so the corner
+				// cell of a single-row table and a mixed row both end up of the same kind.
+				const nextType = hasTableHeaderRow(table.node)
+					? state.schema.nodes.tableCell
+					: state.schema.nodes.tableHeader
+				;
+				const firstCellPos = table.pos + 2;
+				firstRow.forEach((cell, offset) => {
+					if (cell.type !== nextType)
+					{
+						tr.setNodeMarkup(firstCellPos + offset, nextType, cell.attrs, cell.marks);
+					}
+				});
+				tr.setMeta(TABLE_HEADER_ROW_STEP, true);
+
+				return true;
+			},
 		};
+	},
+	onTransaction({ editor, transaction })
+	{
+		if (transaction.getMeta(TABLE_HEADER_ROW_STEP) !== true)
+		{
+			return;
+		}
+
+		// End of the toggle's undo step under a collaboration provider: this hook runs after the
+		// change reached the Yjs document, so a keystroke within the captureTimeout is not merged
+		// into the toggle (same as in attachments/video-embed.js).
+		getCollaborativeUndoManager(editor)?.stopCapturing();
 	},
 	addNodeView()
 	{
@@ -1096,6 +1195,27 @@ const CustomTable = Table.extend({
 
 		return plugins;
 	},
+	markdownTokenizer: {
+		...stockTableTokenizer,
+		start(src: string): number
+		{
+			if (!isSecondLineTableSeparator(src))
+			{
+				return -1;
+			}
+
+			return src.slice(0, src.indexOf('\n')).includes('|') ? 0 : -1;
+		},
+		tokenize(src: string, tokens: Array<Object>, helper: Object): Object | void
+		{
+			if (!isSecondLineTableSeparator(src))
+			{
+				return undefined;
+			}
+
+			return stockTableTokenizer.tokenize(src, tokens, helper);
+		},
+	},
 	parseMarkdown(token, h)
 	{
 		const rows = [];
@@ -1108,7 +1228,13 @@ const CustomTable = Table.extend({
 		// the table non-empty; a header-only table falls back to showing the (blank) header.
 		const hasBody = Array.isArray(token.rows) && token.rows.length > 0;
 		const headerIsBlank = header.length > 0
-			&& header.every((cell) => {
+			&& header.every((cell, index) => {
+				// The alignment marker sits in the first header cell and is not its content.
+				if (index === 0 && firstHeaderText !== null)
+				{
+					return firstHeaderText.trim() === '';
+				}
+
 				const text = (cell && typeof cell === 'object' && typeof cell.text === 'string') ? cell.text : '';
 
 				return text.trim() === '';

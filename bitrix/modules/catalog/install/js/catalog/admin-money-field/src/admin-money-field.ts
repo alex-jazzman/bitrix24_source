@@ -1,5 +1,6 @@
 import { Type, Event } from 'main.core';
 import { CurrencyCore } from 'currency.currency-core';
+import { formatMoneyForDisplay } from 'catalog.money-rounding';
 
 const MARKER: string = 'catalog-money-edit';
 const DEFAULT_DECIMALS: number = 2;
@@ -32,7 +33,7 @@ type DomEvent = {
  * handlers and the actual submit run.
  *
  * Behaviour:
- *   - on user change of the input: `data-money-raw` is updated with the typed full-precision value;
+ *   - on user input: `data-money-raw` is updated with the typed full-precision value;
  *   - on change of the bound currency control: the displayed value is reformatted by the new DECIMALS;
  *   - on form submit: for fields whose displayed value still represents `data-money-raw` at the
  *     current precision (untouched), the full-precision raw value is restored, so the server
@@ -54,6 +55,7 @@ export class AdminMoneyField
 
 		this.#bound = true;
 
+		Event.bind(document, 'input', this.#handleInput, true);
 		Event.bind(document, 'change', this.#handleChange, true);
 		Event.bind(document, 'submit', this.#handleSubmit, true);
 	}
@@ -106,13 +108,7 @@ export class AdminMoneyField
 
 	#format(rawValue: string, currency: string): string
 	{
-		const num: number | null = this.#parseAmount(rawValue);
-		if (num === null)
-		{
-			return '';
-		}
-
-		return num.toFixed(this.#getDecimals(currency));
+		return formatMoneyForDisplay(rawValue, this.#getDecimals(currency));
 	}
 
 	#getCurrencyControl(input: HTMLInputElement): HTMLInputElement | null
@@ -179,7 +175,7 @@ export class AdminMoneyField
 
 		// The displayed value still represents the raw value at the current precision:
 		// submit the full-precision raw value so formatting never truncates a stored price.
-		if (current.toFixed(decimals) === rawNum.toFixed(decimals))
+		if (formatMoneyForDisplay(input.value, decimals) === formatMoneyForDisplay(raw as string, decimals))
 		{
 			input.value = (raw as string);
 		}
@@ -204,6 +200,15 @@ export class AdminMoneyField
 
 		callback();
 	}
+
+	#handleInput = (event: DomEvent): void => {
+		const target: HTMLElement | null = this.#toElement(event.target);
+		if (this.#isMoneyInput(target))
+		{
+			const input: HTMLInputElement = target as HTMLInputElement;
+			input.setAttribute('data-money-raw', input.value);
+		}
+	};
 
 	#handleChange = (event: DomEvent): void => {
 		const target: HTMLElement | null = this.#toElement(event.target);

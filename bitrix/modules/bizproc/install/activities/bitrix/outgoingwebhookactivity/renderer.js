@@ -1,15 +1,10 @@
 /* eslint-disable */
-(function (exports, main_core, ui_buttons) {
+(function (exports, main_core) {
 	'use strict';
 
 	const RENDER_MODE = 'designer';
 	const RENDER_FINISHED_EVENT = 'BX.Bizproc.FieldType.onCollectionRenderControlFinished';
 	const SUMMARY_SEPARATOR = ' · ';
-	const ACTIVITY_TYPE = 'OutgoingWebHookActivity';
-	const EXPRESSION_PATTERNS = [/\{=\s*[a-z0-9_]+\s*:\s*[a-z0-9_.]+(\s*>\s*[a-z0-9_:]+(\s*,\s*[a-z0-9_]+)?)?\s*\}/i, /\{\{=[\s\S]*?\}\}(?=[^}]|$)/, /^\s*=/, /^\s*\{\{[\s\S]*?\}\}\s*$/];
-	const HTTP_CODE_ERROR = 300;
-	const BODY_PREVIEW_LENGTH_MAX = 4096;
-	const TEST_REQUEST_FIELDS = ['method', 'url', 'query_params', 'headers', 'body_type', 'body', 'body_params', 'timeout'];
 	class OutgoingWebHookActivityRenderer {
 		#pendingFields = [];
 		#isFlushScheduled = false;
@@ -18,26 +13,9 @@
 		#rowIndex = 0;
 		getControlRenderers() {
 			return {
-				webhookRequestLine: field => this.#renderRequestLine(field),
 				webhookParams: field => this.#renderParams(field),
-				webhookBody: field => this.#renderBody(field),
-				webhookExtra: field => this.#renderExtra(field),
-				webhookTest: field => this.#renderTest(field)
+				webhookExtra: field => this.#renderExtra(field)
 			};
-		}
-		#renderRequestLine(field) {
-			const options = this.#getOptions(field);
-			const paired = options.pairedField ?? {};
-			return main_core.Tag.render`
-			<div class="bizproc-webhook-request-line" data-testid="bizproc-webhook-request-line">
-				<div class="bizproc-webhook-request-line__method">
-					${this.#renderSelect(options.fieldName, options.selectOptions, field.value ?? options.defaultValue, 'bizproc-webhook-method')}
-				</div>
-				<div class="bizproc-webhook-request-line__url" data-testid="bizproc-webhook-url">
-					${this.#renderEngineField(paired, options)}
-				</div>
-			</div>
-		`;
 		}
 		#renderParams(field) {
 			const options = this.#getOptions(field);
@@ -75,29 +53,6 @@
 		static #countFilledPairs(table) {
 			return [...table.querySelectorAll('.bizproc-webhook-pairs__name')].filter(input => input.value.trim() !== '').length;
 		}
-		#renderBody(field) {
-			const options = this.#getOptions(field);
-			const paired = options.pairedField ?? {};
-			const select = this.#renderSelect(options.fieldName, options.selectOptions, field.value ?? options.defaultValue, 'bizproc-webhook-body-type');
-			const text = this.#renderLabeledField('', this.#renderEngineField(paired, options), 'bizproc-webhook-body');
-			const pairsTable = this.#renderPairsTable(options.pairsOptions ?? {}, options.pairsValue);
-			const pairs = this.#renderLabeledField('', pairsTable, 'bizproc-webhook-body-params');
-			const showPairs = () => {
-				const isPairsMode = select.value === options.pairsOptionValue;
-				main_core.Dom.style(text, 'display', isPairsMode ? 'none' : '');
-				main_core.Dom.style(pairs, 'display', isPairsMode ? '' : 'none');
-			};
-			main_core.Event.bind(select, 'change', showPairs);
-			showPairs();
-			const body = main_core.Tag.render`
-			<div class="bizproc-webhook-fields">
-				${this.#renderLabeledField(field.property.Name, select)}
-				${text}
-				${pairs}
-			</div>
-		`;
-			return this.#renderSection(paired.Name ?? field.property.Name, body, 'bizproc-webhook-section-body', () => options.selectOptions?.[select.value] ?? '');
-		}
 		#renderExtra(field) {
 			const options = this.#getOptions(field);
 			const paired = options.pairedField ?? {};
@@ -121,147 +76,9 @@
 		`;
 			return this.#renderSection(options.sectionCaption ?? field.property.Name, body, 'bizproc-webhook-section-extra', () => [timeout.value, paired.Options?.[behaviour.value]].filter(Boolean).join(SUMMARY_SEPARATOR));
 		}
-		#renderTest(field) {
-			const options = this.#getOptions(field);
-			const result = main_core.Tag.render`
-			<div class="bizproc-webhook-test__result" data-testid="bizproc-webhook-test-result"></div>
-		`;
-			const button = new ui_buttons.Button({
-				text: options.buttonCaption ?? '',
-				size: ui_buttons.ButtonSize.MEDIUM,
-				style: ui_buttons.AirButtonStyle.FILLED,
-				useAirDesign: true,
-				// The settings panel is a <form> without a submit handler: a button without type submits it
-				// natively and navigates the designer away.
-				props: {
-					type: 'button',
-					'data-testid': 'bizproc-webhook-test-button'
-				},
-				onclick: () => this.#runTestRequest(button, result, options)
-			});
-			return main_core.Tag.render`
-			<div class="bizproc-webhook-test" data-testid="bizproc-webhook-test">
-				${button.render()}${result}
-			</div>
-		`;
-		}
-		async #runTestRequest(button, result, options) {
-			const form = button.getContainer().closest('form');
-			if (!form) {
-				return;
-			}
-			const request = this.#collectTestRequest(form);
-			main_core.Dom.clean(result);
-			if (this.#hasExpression(this.#pickFieldsInUse(request, options))) {
-				main_core.Dom.append(this.#renderTestMessage(options.expressionWarning ?? ''), result);
-				return;
-			}
-			button.setDisabled(true);
-			const documentType = options.documentType ?? [];
-			try {
-				const response = await main_core.ajax.runAction('bizproc.activity.request', {
-					data: {
-						documentType,
-						activity: ACTIVITY_TYPE,
-						params: {
-							...request,
-							document_type: documentType,
-							form_name: form.getAttribute('id') ?? ACTIVITY_TYPE
-						}
-					}
-				});
-				this.#showTestResponse(result, response.data ?? {}, options);
-			} catch (response) {
-				main_core.Dom.append(this.#renderTestMessage(response?.errors?.[0]?.message ?? ''), result);
-			} finally {
-				button.setDisabled(false);
-			}
-		}
-		#collectTestRequest(form) {
-			const values = main_core.ajax.prepareForm(form).data;
-			const request = {};
-			TEST_REQUEST_FIELDS.forEach(name => {
-				request[name] = values[name] ?? '';
-			});
-			return request;
-		}
-		#pickFieldsInUse(request, options) {
-			const {
-				body,
-				body_params: bodyParams,
-				...fields
-			} = request;
-			if (!(options.methodsWithBody ?? []).includes(request.method)) {
-				return fields;
-			}
-			return request.body_type === options.formBodyType ? {
-				...fields,
-				bodyParams
-			} : {
-				...fields,
-				body
-			};
-		}
-		#hasExpression(value) {
-			if (main_core.Type.isString(value)) {
-				return EXPRESSION_PATTERNS.some(pattern => pattern.test(value));
-			}
-			if (main_core.Type.isArray(value) || main_core.Type.isPlainObject(value)) {
-				return Object.values(value).some(item => this.#hasExpression(item));
-			}
-			return false;
-		}
-		#showTestResponse(result, data, options) {
-			if (data.success !== true) {
-				main_core.Dom.append(this.#renderTestMessage(String(data.errorMessage ?? '')), result);
-				return;
-			}
-			main_core.Dom.append(this.#renderTestStatus(data, options), result);
-			const body = String(data.responseBody ?? '');
-			if (body !== '') {
-				const bodyNode = main_core.Tag.render`
-				<pre class="bizproc-webhook-test__body" data-testid="bizproc-webhook-test-body"></pre>
-			`;
-				main_core.Dom.adjust(bodyNode, {
-					text: this.#getBodyPreview(body, options)
-				});
-				main_core.Dom.append(bodyNode, result);
-			}
-		}
-		#getBodyPreview(body, options) {
-			if (body.length <= BODY_PREVIEW_LENGTH_MAX) {
-				return body;
-			}
-			return `${body.slice(0, BODY_PREVIEW_LENGTH_MAX)}\n\n${String(options.bodyTruncatedCaption ?? '')}`;
-		}
-		#renderTestStatus(data, options) {
-			const code = main_core.Text.toInteger(data.responseCode);
-			const size = main_core.Text.toInteger(data.responseBodySize);
-			const details = [this.#formatPhrase(options.durationCaption, '#MS#', main_core.Text.toInteger(data.durationMs)), this.#getContentType(data.responseHeaders), size === 0 ? '' : this.#formatPhrase(options.sizeCaption, '#SIZE#', size)];
-			return main_core.Tag.render`
-			<div class="bizproc-webhook-test__status" data-testid="bizproc-webhook-test-status">
-				<span class="bizproc-webhook-test__code ${code >= HTTP_CODE_ERROR ? '--error' : '--success'}">
-					${main_core.Text.encode(String(code))}
-				</span>
-				<span class="bizproc-webhook-test__details">
-					${main_core.Text.encode(details.filter(Boolean).join(SUMMARY_SEPARATOR))}
-				</span>
-			</div>
-		`;
-		}
-		#getContentType(headers) {
-			const header = Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === 'content-type');
-			return header ? String(header[1]).split(';')[0].trim() : '';
-		}
-		#formatPhrase(phrase, marker, value) {
-			return phrase ? phrase.replace(marker, String(value)) : '';
-		}
-		#renderTestMessage(text) {
-			return this.#renderMessage(text, 'bizproc-webhook-test-message');
-		}
 		#renderMessage(text, testId) {
 			const message = main_core.Tag.render`
-			<div class="bizproc-webhook-test__message" data-testid="${main_core.Text.encode(testId)}"></div>
+			<div class="bizproc-webhook__message" data-testid="${main_core.Text.encode(testId)}"></div>
 		`;
 			main_core.Dom.adjust(message, {
 				text
@@ -331,9 +148,9 @@
 				bubbles: true
 			}));
 		}
-		#renderLabeledField(caption, control, testId = '') {
+		#renderLabeledField(caption, control) {
 			return main_core.Tag.render`
-			<div class="bizproc-webhook-fields__item" data-testid="${main_core.Text.encode(testId)}">
+			<div class="bizproc-webhook-fields__item">
 				<div class="bizproc-webhook-fields__label">${main_core.Text.encode(caption)}</div>
 				${control}
 			</div>
@@ -359,8 +176,8 @@
 		}
 
 		// The engine renders the field server-side, so every call would cost its own request: collected here
-		// and flushed in one batch. The settings panel learns that the fields have arrived through
-		// whenControlsRendered(): every property of this activity is custom, so the panel itself renders none.
+		// and flushed in one batch. The settings panel learns that the value cells of the tables have arrived
+		// through whenControlsRendered().
 		#renderEngineField(field, options) {
 			const container = main_core.Tag.render`<div class="bizproc-webhook__engine-field"></div>`;
 			const fieldName = field.FieldName ?? '';
@@ -384,7 +201,7 @@
 		/** The settings panel awaits it before it treats the form as rendered: the engine fills the fields asynchronously. */
 		whenControlsRendered() {
 			this.#flushEngineFields();
-			return Promise.all(this.#renderings).then(() => undefined);
+			return Promise.all(this.#renderings).then(() => {});
 		}
 		destroy() {
 			this.#renderFinishedHandlers.forEach(handler => main_core.Event.EventEmitter.unsubscribe(RENDER_FINISHED_EVENT, handler));
@@ -445,5 +262,5 @@
 
 	exports.OutgoingWebHookActivityRenderer = OutgoingWebHookActivityRenderer;
 
-})(this.window = this.window || {}, BX, BX.UI);
+})(this.window = this.window || {}, BX);
 //# sourceMappingURL=renderer.js.map

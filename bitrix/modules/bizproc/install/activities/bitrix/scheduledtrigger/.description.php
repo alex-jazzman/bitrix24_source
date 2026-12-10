@@ -11,7 +11,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 $description = (new \Bitrix\Bizproc\Activity\ActivityDescription(
 	Loc::getMessage('BPSCT_DESCR_NAME'),
-	Loc::getMessage('BPSCT_DESCR_DESCR'),
+	Loc::getMessage('BPSCT_DESCR_DESCR_1'),
 	[\Bitrix\Bizproc\Activity\Enum\ActivityType::TRIGGER->value],
 ))
 	->setClass('ScheduledTrigger')

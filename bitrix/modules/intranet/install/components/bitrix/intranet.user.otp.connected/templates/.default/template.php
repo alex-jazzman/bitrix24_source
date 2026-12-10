@@ -178,6 +178,8 @@ use Bitrix\Main\Localization\Loc;
 ?>
 </div>
 
+<?php include __DIR__ . '/current-provisioning.php'; ?>
+
 <?php
 $arJSParams = [
 	"signedParameters" => $this->getComponent()->getSignedParameters(),

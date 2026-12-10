@@ -76,6 +76,7 @@ export const PublicAccessDateRange = {
 	computed: {
 		InputSize: () => InputSize,
 		InputDesign: () => InputDesign,
+		ariaLabel: () => Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_DATE_PICKER_LABEL'),
 		foreverTitle()
 		{
 			return Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_DATE_PICKER_FOREVER_OPTION');
@@ -509,9 +510,8 @@ export const PublicAccessDateRange = {
 	template: `
 		<div class="access-public-block__date-picker-wrapper">
 			<TextSm
-				tag="label"
+				tag="div"
 				className="access-public-block__date-picker-label"
-				for="access-public-block__date-picker"
 			>
 				${Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_DATE_PICKER_LABEL')}
 			</TextSm>
@@ -525,6 +525,7 @@ export const PublicAccessDateRange = {
 					:size="InputSize.Md"
 					:design="InputDesign.Primary"
 					:active="isMenuShown"
+					:ariaLabel="ariaLabel"
 					placeholder="${Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_DATE_PICKER_PLACEHOLDER')}"
 					@click="openMenu"
 				/>

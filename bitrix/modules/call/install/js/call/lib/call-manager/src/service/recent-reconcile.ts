@@ -21,6 +21,10 @@ type RecentReconcileDeps = {
 	addMissingActiveCalls: (calls: Object) => void,
 	// Injected clock, so the throttle window is testable without waiting it out.
 	now: () => number,
+	// Milliseconds since navigation start, i.e. the age of the activeCalls preload rendered with the page.
+	pageAge: () => number,
+	// How long the preload stands in for a reconcile on the first pull connect.
+	freshPreloadMs: number,
 	// Minimum interval between two server passes.
 	minIntervalMs: number,
 	onWarn: (message: string, ...args: unknown[]) => void,
@@ -28,13 +32,18 @@ type RecentReconcileDeps = {
 
 // Reconciles recent with the server after a pull outage: while the socket was down the client
 // missed the pull events that put active calls into recent, so a card can be absent with no
-// event left to deliver it. Runs on the offline -> online front only, throttled.
+// event left to deliver it. Runs on the offline -> online front, and on the first connect only
+// when the activeCalls preload is already stale; throttled.
 export class RecentReconcile
 {
 	#deps: RecentReconcileDeps;
-	// Starts offline: the first Online status is a front and reconciles, which also covers a page
-	// that loaded while pull was down.
-	#pullOffline: boolean = true;
+	// The first connect is not a recovery: the preload carries the snapshot the page was rendered
+	// with. It only reconciles when pull reported Offline first or connected after the preload went
+	// stale. Accepted gap: a call event published between rendering and the first connect (pull
+	// starts on window.load) is not caught up. A SharedWorker hands a new tab no missed messages,
+	// and without the worker the server replays them only for a session restored within 20 s.
+	#pullOffline: boolean = false;
+	#wasOnline: boolean = false;
 	#inFlight: boolean = false;
 	#pending: boolean = false;
 	#lastRunAt: number = 0;
@@ -56,10 +65,14 @@ export class RecentReconcile
 	{
 		if (data.status === this.#deps.pullStatus.online)
 		{
-			// Reconcile only on the offline -> online front to dedupe status jitter.
-			if (this.#pullOffline)
+			// Reconcile on the offline -> online front (dedupes status jitter) or on a first connect
+			// the preload no longer covers.
+			const isFront = this.#pullOffline || (!this.#wasOnline && this.#isPreloadStale());
+			this.#pullOffline = false;
+			this.#wasOnline = true;
+
+			if (isFront)
 			{
-				this.#pullOffline = false;
 				void this.reconcile();
 			}
 
@@ -70,6 +83,13 @@ export class RecentReconcile
 		{
 			this.#pullOffline = true;
 		}
+	}
+
+	#isPreloadStale(): boolean
+	{
+		const age = this.#deps.pageAge();
+
+		return !Number.isFinite(age) || age > this.#deps.freshPreloadMs;
 	}
 
 	async reconcile(): Promise<void>

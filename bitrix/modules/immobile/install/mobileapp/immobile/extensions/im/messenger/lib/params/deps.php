@@ -6,6 +6,7 @@ return [
 		'native/memorystore',
 		'entity-ready',
 		'im:messenger/const',
+		'im:messenger/const/pin',
 		'im:messenger/lib/logger',
 	],
 	'bundle' => [

@@ -11,6 +11,8 @@ export type SheetBindProps = {
 	getTargetContainer: Function,
 };
 
+const showAnimationClassName = '--show';
+
 export const BottomSheet = defineComponent({
 	components: {
 		Popup,
@@ -50,7 +52,7 @@ export const BottomSheet = defineComponent({
 			default: '',
 		},
 	},
-	emits: ['close'],
+	emits: ['close', 'opened'],
 	computed: {
 		popupOptions(): PopupOptions
 		{
@@ -70,7 +72,7 @@ export const BottomSheet = defineComponent({
 				borderRadius: '18px 18px 0 0',
 				padding: this.popupPadding,
 				animation: {
-					showClassName: '--show',
+					showClassName: showAnimationClassName,
 					closeClassName: '--close',
 					closeAnimationType: 'animation',
 				},
@@ -95,18 +97,48 @@ export const BottomSheet = defineComponent({
 	created(): void
 	{
 		this.unfreezeDebounced = Runtime.debounce(this.unfreeze, 500, this);
+		this.openingPopup = null;
 	},
 	mounted(): void
 	{
+		this.notifyWhenOpened();
+
 		Event.EventEmitter.subscribe('BX.UI.Viewer.Controller:onBeforeShow', this.freeze);
 		Event.EventEmitter.subscribe('BX.UI.Viewer.Controller:onClose', this.unfreezeDebounced);
 	},
 	beforeUnmount(): void
 	{
+		this.openingPopup?.unsubscribe('onAfterShow', this.handlePopupOpened);
+
 		Event.EventEmitter.unsubscribe('BX.UI.Viewer.Controller:onBeforeShow', this.freeze);
 		Event.EventEmitter.unsubscribe('BX.UI.Viewer.Controller:onClose', this.unfreezeDebounced);
 	},
 	methods: {
+		// ui.vue3.components.popup shows the popup in its own beforeMount, before this ref exists:
+		// a sheet opening without animation is already open here and its onAfterShow is long gone.
+		notifyWhenOpened(): void
+		{
+			const popup = this.$refs.popup?.getPopupInstance();
+			if (!popup)
+			{
+				return;
+			}
+
+			if (popup.isShown() && !Dom.hasClass(popup.getPopupContainer(), showAnimationClassName))
+			{
+				this.handlePopupOpened();
+
+				return;
+			}
+
+			this.openingPopup = popup;
+			popup.subscribeOnce('onAfterShow', this.handlePopupOpened);
+		},
+		handlePopupOpened(): void
+		{
+			this.openingPopup = null;
+			this.$emit('opened');
+		},
 		freeze(): void
 		{
 			this.$refs.popup?.freeze();

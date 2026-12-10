@@ -82,6 +82,7 @@ jn.define('tab-presets/managed/src/managed/tab-presets-navigation', (require, ex
 		const {
 			parentWidget,
 			preset = null,
+			currentPresetId,
 			getEditorContext,
 			onSave,
 			onInstallSelf,
@@ -115,6 +116,7 @@ jn.define('tab-presets/managed/src/managed/tab-presets-navigation', (require, ex
 		const editor = new ManagedPresetEditor({
 			tabs,
 			preset,
+			currentPresetId,
 			parentWidget: layoutWidget,
 			canAssign: preset?.isAssignable ?? capabilities?.canManage === true,
 			canSetMainTool: capabilities?.canSetPortalDefault === true,

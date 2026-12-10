@@ -1,11 +1,17 @@
 import { Event } from 'main.core';
+import { provide } from 'ui.vue3';
 import { BInput, InputDesign, InputSize } from 'ui.system.input.vue';
+
+import { NODE_CARD_DUPLICATE_TEXT_HIDDEN } from '../../../../shared/constants';
+import { focusProgrammatically } from '../../../../shared/utils/focus';
+import { getCanvasFocusReturn } from '../../../../shared/utils/canvas-action-focus';
 import { BlockTopTitle } from '../block-top-title/block-top-title';
 import './node-title.css';
 
 type NodeTitleData = {
 	editedTitle: string,
 	focusRestored: boolean,
+	menuKeyPressed: boolean,
 };
 
 const TEST_ID = 'bizprocdesigner-node-title';
@@ -21,6 +27,11 @@ const OUTSIDE_COMMIT_EVENT = 'mousedown';
 function isComposingKey(event: KeyboardEvent): boolean
 {
 	return event.isComposing === true || event.keyCode === 229;
+}
+
+function isMenuKey(event: KeyboardEvent): boolean
+{
+	return event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');
 }
 
 // @vue/component
@@ -57,6 +68,10 @@ export const NodeTitle = {
 	emits: ['editRequest', 'confirm', 'cancel'],
 	setup(): Object
 	{
+		// The title of a frame or a pool is a focusable group named by its own phrase, not by the title:
+		// the title it shows is the only place it is read from, so it is not hidden as a repeat.
+		provide(NODE_CARD_DUPLICATE_TEXT_HIDDEN, false);
+
 		return {
 			InputDesign,
 			InputSize,
@@ -67,6 +82,7 @@ export const NodeTitle = {
 		return {
 			editedTitle: this.title,
 			focusRestored: false,
+			menuKeyPressed: false,
 		};
 	},
 	computed: {
@@ -128,8 +144,9 @@ export const NodeTitle = {
 		},
 		stopEditing(): void
 		{
-			// the focused input is about to be removed: the focus has to move to the title itself
-			const holdsFocus = this.$el.contains(document.activeElement);
+			// The focused input is about to be removed.
+			const focusedElement = document.activeElement;
+			const holdsFocus = this.$el.contains(focusedElement);
 			this.unbindOutsideCommit();
 
 			if (holdsFocus)
@@ -137,8 +154,26 @@ export const NodeTitle = {
 				// the focus is given back, not navigated to: no ring of the keyboard navigation for it
 				this.focusRestored = document.activeElement !== this.$el;
 				this.$nextTick(() => {
-					this.$el?.focus({ preventScroll: true });
-					if (document.activeElement !== this.$el)
+					const currentFocus = document.activeElement;
+					if (currentFocus !== focusedElement && currentFocus !== document.body)
+					{
+						this.focusRestored = false;
+
+						return;
+					}
+
+					const canvasRoot = this.$el?.closest('.ui-block-diagram');
+					const receiver = canvasRoot ?? this.$el;
+					if (canvasRoot)
+					{
+						focusProgrammatically(canvasRoot);
+					}
+					else
+					{
+						this.$el?.focus({ preventScroll: true });
+					}
+					getCanvasFocusReturn()?.complete();
+					if (document.activeElement !== receiver)
 					{
 						// only a blur of the title drops the mark, and a focus that never landed brings none
 						this.focusRestored = false;
@@ -198,6 +233,47 @@ export const NodeTitle = {
 		{
 			// the title is left: the next focus on it is navigation again and shows the ring
 			this.focusRestored = false;
+			this.menuKeyPressed = false;
+		},
+		// The menu of the block belongs to the container of the block, which opens it on contextmenu.
+		// The keys that ask for the menu send that event from here, under the title: not every
+		// platform sends it on its own (Shift+F10 on macOS never does).
+		onMenuKeydown(event: KeyboardEvent): void
+		{
+			if (!isMenuKey(event))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			// dropped first, or a mark left by an earlier press would swallow the event sent here
+			this.menuKeyPressed = false;
+			const { left = 0, bottom = 0 } = this.$el.getBoundingClientRect();
+			this.$el.dispatchEvent(new MouseEvent('contextmenu', {
+				bubbles: true,
+				cancelable: true,
+				clientX: left,
+				clientY: bottom,
+			}));
+			// A platform may still send its own contextmenu for the ContextMenu key, whatever the press
+			// did (Windows does it on the release): that one would open the menu a second time.
+			this.menuKeyPressed = event.key === 'ContextMenu';
+		},
+		onContextMenu(event: MouseEvent): void
+		{
+			if (!this.menuKeyPressed)
+			{
+				return;
+			}
+
+			this.menuKeyPressed = false;
+			event.preventDefault();
+			event.stopPropagation();
+		},
+		// a pointer asks for the menu itself, and its contextmenu is never the echo of the key
+		onPointerDown(): void
+		{
+			this.menuKeyPressed = false;
 		},
 		onPressOutside(event: MouseEvent): void
 		{
@@ -213,11 +289,15 @@ export const NodeTitle = {
 			:class="{ '--editing': editing, '--focus-restored': focusRestored }"
 			:data-testid="rootTestId"
 			role="group"
-			tabindex="0"
-			aria-keyshortcuts="Enter"
+			:tabindex="editing ? 0 : -1"
+			:aria-hidden="editing ? null : true"
+			aria-keyshortcuts="Enter Shift+F10"
 			:aria-label="accessibleName"
 			@dblclick.stop="requestEdit"
 			@keydown.enter.self.prevent="requestEdit"
+			@keydown.self="onMenuKeydown"
+			@contextmenu="onContextMenu"
+			@pointerdown="onPointerDown"
 			@blur="onBlur"
 		>
 			<BInput

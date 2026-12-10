@@ -50,6 +50,10 @@ return array(
 			'name' => Loc::getMessage('LANDING_BLOCK_6_THREE_COLS_FIX_TARIFFS_NODES_LANDINGBLOCK_CARD'),
 			'type' => array('columns', 'animation'),
 		),
+		'.landing-block-card article' => array(
+			'name' => Loc::getMessage('LANDING_BLOCK_6_THREE_COLS_FIX_TARIFFS_NODES_LANDINGBLOCK_CARD'),
+			'type' => array('margins'),
+		),
 		'.landing-block-node-title' => array(
 			'name' => Loc::getMessage('LANDING_BLOCK_6_THREE_COLS_FIX_TARIFFS_STYLE_LANDINGBLOCKNODETITLE'),
 			'type' => 'typo',

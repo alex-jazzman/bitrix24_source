@@ -7,6 +7,7 @@ use Bitrix\Crm\Agent\Duplicate\Volatile\IndexRebuild;
 use Bitrix\Crm\Agent\Requisite\CompanyAddressConvertAgent;
 use Bitrix\Crm\Agent\Requisite\CompanyUfAddressConvertAgent;
 use Bitrix\Crm\CompanyAddress;
+use Bitrix\Crm\Component\EntityList\ClientTab\ClientTabContext;
 use Bitrix\Crm\Component\EntityList\FieldRestrictionManager;
 use Bitrix\Crm\Component\EntityList\FieldRestrictionManagerTypes;
 use Bitrix\Crm\Component\EntityList\UserField\GridHeaders;
@@ -71,16 +72,53 @@ $category = $factory?->getCategory($arResult['CATEGORY_ID']);
 $arResult['IS_DEFAULT_CATEGORY'] = $factory?->getDefaultCategory()?->getId() === $category?->getId();
 
 $userPermissionsService = \Bitrix\Crm\Service\Container::getInstance()->getUserPermissions();
-if (!$isErrorOccured && !$userPermissionsService->entityType()->canReadItemsInCategory(CCrmOwnerType::Company, $arResult['CATEGORY_ID']))
+
+//region Client tab
+// The companies bound to the contact. The parameter comes only from the signed parameters of the tab loader.
+// The tab is admitted by the read access to the owner only, the right to the company type is not required:
+// without it all the rows are hidden.
+$clientTabContext = null;
+$isClientTab = !$isErrorOccured && ClientTabContext::hasParameter($arParams);
+if ($isClientTab)
+{
+	$clientTabContext = ClientTabContext::tryCreate($arParams, CCrmOwnerType::Company);
+	if ($clientTabContext === null)
+	{
+		$errorMessage = GetMessage('CRM_PERMISSION_DENIED');
+		$isErrorOccured = true;
+	}
+	else
+	{
+		unset(
+			$arParams['INTERNAL_FILTER'],
+			$arParams['~INTERNAL_FILTER'],
+			$arParams['MYCOMPANY_MODE'],
+			$arParams['~MYCOMPANY_MODE'],
+		);
+		$arParams['GRID_ID_SUFFIX'] = $clientTabContext->getGridIdSuffix();
+	}
+}
+//endregion
+
+if (
+	!$isErrorOccured
+	&& !$isClientTab
+	&& !$userPermissionsService->entityType()->canReadItemsInCategory(CCrmOwnerType::Company, $arResult['CATEGORY_ID'])
+)
 {
 	$errorMessage = GetMessage('CRM_PERMISSION_DENIED');
 	$isErrorOccured = true;
 }
 
 //region Export params
-$sExportType = !empty($arParams['EXPORT_TYPE'])
-	? strval($arParams['EXPORT_TYPE'])
-	: (!empty($_REQUEST['type']) ? strval($_REQUEST['type']) : '');
+// The tab of a card is never exported: the export is an action of the main list
+$sExportType = '';
+if ($clientTabContext === null)
+{
+	$sExportType = !empty($arParams['EXPORT_TYPE'])
+		? strval($arParams['EXPORT_TYPE'])
+		: (!empty($_REQUEST['type']) ? strval($_REQUEST['type']) : '');
+}
 $isInExportMode = false;
 $isStExport = false;    // Step-by-step export mode
 if (!empty($sExportType))
@@ -284,7 +322,7 @@ else
 $bInternal = false;
 $arResult['FORM_ID'] = isset($arParams['FORM_ID']) ? $arParams['FORM_ID'] : '';
 $arResult['TAB_ID'] = isset($arParams['TAB_ID']) ? $arParams['TAB_ID'] : '';
-if (!empty($arParams['INTERNAL_FILTER']) || $isInGadgetMode)
+if (!empty($arParams['INTERNAL_FILTER']) || $isInGadgetMode || $clientTabContext !== null)
 	$bInternal = true;
 $arResult['INTERNAL'] = $bInternal;
 
@@ -445,7 +483,8 @@ $regAddressLabels = EntityAddress::getShortLabels(EntityAddressType::Registered)
 $requisite = new \Bitrix\Crm\EntityRequisite();
 
 //region Filter Presets Initialization
-if (!$bInternal)
+// the client tab has the presets, as the "Deals" tab of a contact card (EXTENDED_INTERNAL_MODE of crm.deal.list)
+if (!$bInternal || $clientTabContext !== null)
 {
 	$filterFlags = Crm\Filter\CompanySettings::FLAG_NONE;
 	if($enableOutmodedFields)
@@ -492,7 +531,8 @@ $fieldRestrictionManager->removeRestrictedFields($filterOptions, $gridOptions);
 //endregion
 
 //region Filter initialization
-if (!$bInternal)
+// the client tab builds the filter fields as the regular list, the owner binding is applied after the user filter
+if (!$bInternal || $clientTabContext !== null)
 {
 	$arResult['FILTER2LOGIC'] = ['TITLE', 'BANKING_DETAILS', 'COMMENTS'];
 
@@ -851,6 +891,7 @@ $settings = \CCrmViewHelper::initGridSettings(
 	$category?->getId(),
 	isMyCompany: $isMyCompanyMode,
 );
+$settings->setClientTab($clientTabContext?->toPanelOptions());
 
 $arResult['PANEL'] = \CCrmViewHelper::initGridPanel(
 	\CCrmOwnerType::Company,
@@ -917,7 +958,11 @@ $arFilter = $relatedEntitiesParameters['filter'];
 $CCrmUserType->PrepareListFilterValues($arResult['FILTER'], $arFilter, $arResult['GRID_ID']);
 $USER_FIELD_MANAGER->AdminListAddFilter(CCrmCompany::$sUFEntityID, $arFilter);
 
-$arFilter['@CATEGORY_ID'] = $arResult['CATEGORY_ID'];
+// the client tab lists the items bound to the owner in any category, each row is checked by ClientTabContext
+if ($clientTabContext === null)
+{
+	$arFilter['@CATEGORY_ID'] = $arResult['CATEGORY_ID'];
+}
 
 //region Apply Search Restrictions
 $searchRestriction = \Bitrix\Crm\Restriction\RestrictionManager::getSearchLimitRestriction();
@@ -1089,6 +1134,11 @@ foreach ($arFilter as $k => $v)
 \Bitrix\Crm\Filter\FieldsTransform\DateTimeField::applyTimezoneOffset(CCrmOwnerType::Company, $arFilter);
 
 \Bitrix\Crm\UI\Filter\EntityHandler::internalize($arResult['FILTER'], $arFilter);
+
+if ($clientTabContext !== null)
+{
+	$arFilter = $clientTabContext->applyTo($arFilter);
+}
 
 // POST & GET actions processing -->
 \CCrmViewHelper::processGridRequest(\CCrmOwnerType::Company, $arResult['GRID_ID'], $arResult['PANEL']);
@@ -1474,6 +1524,43 @@ if ($isInExportMode && $isStExport && $pageNum === 1)
 $lastExportedId = -1;
 $limit = $pageSize + 1;
 
+//region Client tab listing
+// The ID step goes without permissions: the filter is restricted to the owner the user can read.
+// The page is split afterwards, only readable rows are selected, the hidden ones stay IDs.
+$clientTabListFilter = $arFilter;
+$clientTabListOptions = $arOptions;
+if ($clientTabContext?->isPermissionFreeListing($arFilter))
+{
+	// IS_EXTERNAL_CONTEXT drops CHECK_PERMISSIONS from the filter: the filter is sanitized the same way here
+	// and the option is not passed
+	if (isset($clientTabListOptions['IS_EXTERNAL_CONTEXT']))
+	{
+		unset(
+			$clientTabListFilter['CHECK_PERMISSIONS'],
+			$clientTabListFilter['__JOINS'],
+			$clientTabListFilter['__CONDITIONS'],
+			$clientTabListOptions['IS_EXTERNAL_CONTEXT'],
+		);
+	}
+	$clientTabListFilter['CHECK_PERMISSIONS'] = 'N';
+}
+$clientTabPageIds = [];
+$clientTabHiddenIds = [];
+$clientTabSplitPage = static function (array $pageIds) use ($clientTabContext, &$clientTabPageIds, &$clientTabHiddenIds): array
+{
+	if ($clientTabContext === null)
+	{
+		return $pageIds;
+	}
+
+	$split = $clientTabContext->splitReadable($pageIds);
+	$clientTabPageIds = array_map('intval', $pageIds);
+	$clientTabHiddenIds = $split['hidden'];
+
+	return $split['readable'];
+};
+//endregion
+
 /**
  * During step export, sorting will only be done by ID
  * and optimized selection with pagination by ID > LAST_ID instead of offset
@@ -1547,7 +1634,7 @@ elseif(isset($arSort['nearest_activity']))
 	$navListOptions = ($isInExportMode && !$isStExport)
 		? []
 		: array_merge(
-			$arOptions,
+			$clientTabListOptions,
 			array('QUERY_OPTIONS' => array('LIMIT' => $limit, 'OFFSET' => $pageSize * ($pageNum - 1)))
 		);
 
@@ -1555,7 +1642,7 @@ elseif(isset($arSort['nearest_activity']))
 		CCrmOwnerType::Company,
 		$userID,
 		$arSort['nearest_activity'],
-		$arFilter,
+		$clientTabListFilter,
 		false,
 		$navListOptions
 	);
@@ -1584,7 +1671,7 @@ elseif(isset($arSort['nearest_activity']))
 	$_SESSION['CRM_GRID_DATA'][$arResult['GRID_ID']] = array('FILTER' => $arFilter);
 	//endregion
 
-	$entityIDs = array_keys($arResult['COMPANY']);
+	$entityIDs = $clientTabSplitPage(array_keys($arResult['COMPANY']));
 	if(!empty($entityIDs))
 	{
 		if ($isInExportMode && $isStExport)
@@ -1653,14 +1740,14 @@ else
 		$navListOptions = ($isInExportMode && !$isStExport)
 			? []
 			: array_merge(
-				$arOptions,
+				$clientTabListOptions,
 				array('QUERY_OPTIONS' => array('LIMIT' => $limit, 'OFFSET' => $pageSize * ($pageNum - 1)))
 			);
 
 		$navDbResult = \Bitrix\Crm\CompanyAddress::getEntityList(
 			$addressTypeID,
 			$addressSort,
-			$arFilter,
+			$clientTabListFilter,
 			false,
 			$navListOptions
 		);
@@ -1689,7 +1776,7 @@ else
 		$_SESSION['CRM_GRID_DATA'][$arResult['GRID_ID']] = array('FILTER' => $arFilter);
 		//endregion
 
-		$entityIDs = array_keys($arResult['COMPANY']);
+		$entityIDs = $clientTabSplitPage(array_keys($arResult['COMPANY']));
 		if(!empty($entityIDs))
 		{
 			$arSort['ID'] = array_shift(array_slice($addressSort, 0, 1));
@@ -1701,6 +1788,63 @@ else
 				false,
 				$arSelect,
 				$arOptions
+			);
+			while($arCompany = $dbResult->GetNext())
+			{
+				$arResult['COMPANY'][$arCompany['ID']] = $arCompany;
+			}
+		}
+	}
+	elseif ($clientTabContext !== null && !$isInExportMode)
+	{
+		// The same two steps as ListEntity\Entity::getItems, the second one selects readable rows only
+		$navDbResult = CCrmCompany::GetListEx(
+			$arSort,
+			$clientTabListFilter,
+			false,
+			false,
+			['ID'],
+			array_merge(
+				$clientTabListOptions,
+				['QUERY_OPTIONS' => ['LIMIT' => $limit, 'OFFSET' => $pageSize * ($pageNum - 1)]]
+			)
+		);
+
+		$qty = 0;
+		while($arCompany = $navDbResult->Fetch())
+		{
+			if($pageSize > 0 && ++$qty > $pageSize)
+			{
+				$enableNextPage = true;
+				break;
+			}
+
+			$arResult['COMPANY'][$arCompany['ID']] = $arCompany;
+			$arResult['COMPANY_ID'][$arCompany['ID']] = $arCompany['ID'];
+			$arResult['COMPANY_UF'][$arCompany['ID']] = [];
+		}
+
+		//region Navigation data storing
+		$arResult['PAGINATION'] = array('PAGE_NUM' => $pageNum, 'ENABLE_NEXT_PAGE' => $enableNextPage);
+		$arResult['DB_FILTER'] = $arFilter;
+		if(!isset($_SESSION['CRM_GRID_DATA']))
+		{
+			$_SESSION['CRM_GRID_DATA'] = [];
+		}
+		$_SESSION['CRM_GRID_DATA'][$arResult['GRID_ID']] = array('FILTER' => $arFilter);
+		//endregion
+
+		$entityIDs = $clientTabSplitPage(array_keys($arResult['COMPANY']));
+		if(!empty($entityIDs))
+		{
+			//Permissions are already checked.
+			$dbResult = CCrmCompany::GetListEx(
+				$arSort,
+				array('@ID' => $entityIDs, 'CHECK_PERMISSIONS' => 'N'),
+				false,
+				false,
+				$arSelect,
+				$clientTabListOptions
 			);
 			while($arCompany = $dbResult->GetNext())
 			{
@@ -1784,6 +1928,11 @@ else
 		$_SESSION['CRM_GRID_DATA'][$arResult['GRID_ID']] = array('FILTER' => $arFilter);
 		//endregion
 	}
+}
+
+foreach ($clientTabHiddenIds as $hiddenId)
+{
+	unset($arResult['COMPANY'][$hiddenId], $arResult['COMPANY_ID'][$hiddenId], $arResult['COMPANY_UF'][$hiddenId]);
 }
 
 $arResult['STEXPORT_IS_FIRST_PAGE'] = $pageNum === 1 ? 'Y' : 'N';
@@ -1877,6 +2026,12 @@ foreach($arResult['COMPANY'] as &$arCompany)
 		$arParams['PATH_TO_COMPANY_DETAILS'],
 		array('company_id' => $entityID)
 	);
+	if ($isMyCompanyMode)
+	{
+		$arCompany['PATH_TO_COMPANY_DETAILS'] = (string)(new Uri($arCompany['PATH_TO_COMPANY_DETAILS']))
+			->addParams(['mycompany_list' => 'Y'])
+		;
+	}
 
 	if($arResult['ENABLE_SLIDER'])
 	{
@@ -2303,6 +2458,39 @@ if (is_array($arResult['COMPANY_ID']) && !empty($arResult['COMPANY_ID']))
 	$entityBadges = new Bitrix\Crm\Kanban\EntityBadge(CCrmOwnerType::Company, $arResult['COMPANY_ID']);
 	$entityBadges->appendToEntityItems($arResult['COMPANY']);
 }
+
+//region Client tab result
+if ($clientTabContext !== null)
+{
+	$arResult['CLIENT_TAB'] = [
+		'OWNER' => $clientTabContext->getOwner(),
+		'CAN_UPDATE_OWNER' => $clientTabContext->canUpdateOwner(),
+		'CLIENT_FIELD_NAME' => $clientTabContext->getClientFieldName(),
+		'SUPPORTS_PRIMARY' => $clientTabContext->supportsPrimary(),
+		'CAN_BIND' => $clientTabContext->canBindChildren(),
+		'CAN_CREATE' => $clientTabContext->canCreateChild(),
+		'CAN_READ_CHILD_TYPE' => $clientTabContext->canReadChildType(),
+	];
+	$arResult['CLIENT_TAB_HIDDEN_IDS'] = $clientTabHiddenIds;
+	$arResult['CLIENT_TAB_PRIMARY_ID'] = $clientTabContext->getPrimaryChildId();
+
+	// Hidden rows keep their place on the page and carry nothing but the ID
+	$clientTabRows = [];
+	foreach ($clientTabPageIds as $pageId)
+	{
+		if (isset($arResult['COMPANY'][$pageId]))
+		{
+			$clientTabRows[$pageId] = $arResult['COMPANY'][$pageId];
+		}
+		elseif (in_array($pageId, $clientTabHiddenIds, true))
+		{
+			$clientTabRows[$pageId] = ['ID' => $pageId];
+		}
+	}
+	$arResult['COMPANY'] = $clientTabRows;
+	unset($clientTabRows, $pageId);
+}
+//endregion
 
 if (!$isInExportMode)
 {

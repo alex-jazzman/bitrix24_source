@@ -1,6 +1,8 @@
 <?if(!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED!==true)die();
 
+use Bitrix\Disk\Internal\Service\ExternalLink\ExternalLinkAccessService;
 use Bitrix\Disk\Public\Provider\ExternalLinkProvider;
+use Bitrix\Disk\Public\Provider\ExternalLinkTariffProvider;
 use Bitrix\Main\DI\ServiceLocator;
 
 /**
@@ -24,7 +26,13 @@ else if (mb_strpos($this->__page, "show") === 0)
 			$externalLinkProvider = ServiceLocator::getInstance()->get(ExternalLinkProvider::class);
 			$externalLink = $externalLinkProvider->getForUse($fileModel->getRealObjectId());
 
-			if (!$externalLink)
+			$externalLinkAccessService = ServiceLocator::getInstance()->get(ExternalLinkAccessService::class);
+			$externalLinkTariffProvider = ServiceLocator::getInstance()->get(ExternalLinkTariffProvider::class);
+			if (
+				!$externalLink
+				&& $externalLinkAccessService->isExternalLinkEnabledOnPortal()
+				&& $externalLinkTariffProvider->isManualLinkCreationAllowed($fileModel)
+			)
 			{
 				$externalLink = $fileModel->getRealObject()->addExternalLink(array(
 					'CREATED_BY' => $arParams["RECIPIENT_ID"],

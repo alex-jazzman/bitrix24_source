@@ -1,5 +1,6 @@
 import { EventEmitter } from 'main.core.events';
 
+import { CHAT_SURFACE, ChatSurface } from 'im.v2.const';
 import { SlideAnimation } from 'im.v2.component.animation';
 import { Analytics } from 'im.v2.lib.analytics';
 
@@ -25,6 +26,10 @@ export const CopilotWidgetLayout = {
 		},
 	},
 	emits: ['select', 'createChat', 'recentVisibilityChanged', 'selectSuggestion'],
+	// the surface for everything below: the main messenger provides nothing and its default stands
+	provide: {
+		[CHAT_SURFACE]: ChatSurface.sidebar,
+	},
 	data(): { isPanelOpen: boolean }
 	{
 		return {

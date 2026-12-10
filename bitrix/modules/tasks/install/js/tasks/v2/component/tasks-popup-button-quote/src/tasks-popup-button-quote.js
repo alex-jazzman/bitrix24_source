@@ -1,4 +1,4 @@
-import { Runtime, Event } from 'main.core';
+import { Event, Loc, Runtime } from 'main.core';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
 
@@ -203,6 +203,7 @@ export const TasksPopupButtonQuote = {
 			return {
 				type: TYPES_DEFAULT_QUOTE_ACTIONS.MESSAGE,
 				icon: Outline.QUOTE,
+				label: Loc.getMessage('TASKS_V2_POPUP_BUTTON_QUOTE_MESSAGE'),
 			};
 		},
 		actionsDefault(): boolean
@@ -405,6 +406,9 @@ export const TasksPopupButtonQuote = {
 				>
 					<button
 						class="tasks-popup-button-quote__action"
+						:title="action.label"
+						:aria-label="action.label"
+						:data-testid="action.testId"
 						@click="handleClickButton(action)"
 					>
 						<div class="tasks-popup-button-quote__action-bg"></div>

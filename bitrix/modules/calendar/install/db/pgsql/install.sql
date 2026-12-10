@@ -248,6 +248,7 @@ CREATE TABLE b_calendar_queue_handled_message (
   PRIMARY KEY (ID)
 );
 CREATE INDEX ix_b_calendar_queue_handled_message_queue_id_hash ON b_calendar_queue_handled_message (queue_id, hash);
+CREATE INDEX ix_b_calendar_queue_handled_message_date_id ON b_calendar_queue_handled_message (queue_id, date_create, id);
 CREATE INDEX ix_cal_queue_handled_message_id ON b_calendar_queue_handled_message (message_id);
 
 CREATE TABLE b_calendar_sharing_link (

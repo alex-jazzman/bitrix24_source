@@ -64,7 +64,8 @@
 .bizproc-automation-status {
 	clear: both;
 	display: block;
-	width: 100%;
+	width: max-content;
+	min-width: 100%;
 	margin: -25px 0 15px 0;
 }
 
@@ -93,6 +94,10 @@
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
+}
+
+.bizproc-automation-status-list > .bizproc-automation-status-list-item {
+	width: 190px;
 }
 
 .bizproc-automation-status:last-child .bizproc-automation-status-list-item {
@@ -817,8 +822,6 @@
 	position: absolute;
 	top: 0;
 	right: 7px;
-	pointer-events: none;
-	opacity: 0;
 	transition: .15s;
 	z-index: 99;
 }
@@ -2173,4 +2176,50 @@
 
 .popup-window.bizproc-new-entities-aha-moment .popup-window-content .ui-tour-popup-text {
 	color: var(--ui-color-base-white-fixed);
+}
+
+/*
+	Focus ring of the page controls, on the same tokens as the extension rule. The design system
+	drops the outline of an icon control inside a field with `!important`, so the search clear button
+	restores it at the same weight and keeps the ring inside the field.
+*/
+.bizproc-automation-status-list-config:focus-visible,
+.automation-toolbar-search .ui-ctl-element:focus-visible {
+	outline-width: var(--ui-focus-outline-width, 2px);
+	outline-style: solid;
+	outline-color: var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.automation-toolbar-search .ui-ctl-icon-clear:focus-visible {
+	outline:
+		var(--ui-focus-outline-width, 2px)
+		solid
+		var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0))
+		!important
+	;
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+}
+
+
+/*
+	The rules of this file are an older copy of the extension stylesheet, and this file wins: it is
+	loaded after the bundle. Those copies animate every property, outline-color included, so a focus
+	ring faded in from the colour of the text (white on the light theme) instead of appearing at once.
+	The ring must never be animated, hence the explicit list of what may be; the durations set by the
+	shorthands above are kept.
+*/
+.bizproc-automation-btn-add,
+.bizproc-automation-robot-btn-add,
+.bizproc-automation-robot-btn-prohibit,
+.bizproc-automation-robot-link,
+.bizproc-automation-robot-title-text,
+.bizproc-automation-robot-btn-copy,
+.bizproc-automation-robot-btn-settings,
+.bizproc-automation-robot-btn-delete,
+.bizproc-automation-robot-btn-set,
+.bizproc-automation-trigger-item-wrapper-edit,
+.bizproc-automation-trigger-btn-copy,
+.bizproc-automation-trigger-btn-delete {
+	transition-property: color, opacity, background-color, box-shadow, border-color;
 }

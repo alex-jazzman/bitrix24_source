@@ -22,9 +22,10 @@ import {
 //
 // On the CREATION screen (creationMode) the same hero opens straight in edit mode and stays there: the
 // caret is in the empty name with its grey placeholder, the description is an editable two-row
-// textarea with no prompt, and under the hero stand "Сохранить" and "Отменить". The pattern is the one
-// accepted on the creation screen of a digital workplace (D-19). On the editing screen of a saved
-// type none of it applies: the name and the description open for editing from the pencil or a click.
+// textarea with a grey prompt of its own, and under the hero stand "Сохранить" and "Отменить". The
+// pattern is the one accepted on the creation screen of a digital workplace (D-19). On the editing
+// screen of a saved type none of it applies: the name and the description open for editing from the
+// pencil or a click on the description, and an empty description reads as a grey link.
 //
 // The placement button is the same on both screens (owner, T12: "и на настройке тоже"): the stock
 // outline accent-2 AIR style and the caption "Расположен в: <workplace>", CRM when there is none.
@@ -106,12 +107,14 @@ export const CrmTypeHubPassport = defineComponent({
 	{
 		return { AirButtonStyle, ButtonSize };
 	},
-	data(): { placementAnchor: HTMLElement | null }
+	data(): { placementAnchor: HTMLElement | null, isHeroEditing: boolean }
 	{
 		return {
 			// Anchor of the workplace dropdown; resolved after mount, the control reads it lazily when
 			// the dialog is opened.
 			placementAnchor: null,
+			// Mirror of the hero's own edit mode, see mirrorHeroEditing().
+			isHeroEditing: false,
 		};
 	},
 	// The creation screen opens straight in edit mode: the name is always empty there, and the
@@ -122,6 +125,7 @@ export const CrmTypeHubPassport = defineComponent({
 	mounted(): void
 	{
 		this.placementAnchor = (this.$refs.placementAnchor as HTMLElement) ?? null;
+		this.mirrorHeroEditing();
 		this.pinEditMode();
 		this.focusTitle();
 	},
@@ -142,6 +146,17 @@ export const CrmTypeHubPassport = defineComponent({
 		description(): string
 		{
 			return String(this.snapshot.description ?? '');
+		},
+		// The kit uses one phrase twice: with the field closed and the description empty it is the grey
+		// link under the name, with the field open it is the field's placeholder. The two jobs need two
+		// texts — the link invites ("Добавить описание"), the placeholder answers what to write, the
+		// question an empty field raised (review of 09.10) — so the phrase handed over follows the hero's
+		// edit mode. On the creation screen the field never closes, and the placeholder is always there.
+		descriptionPlaceholder(): string
+		{
+			return this.creationMode || this.isHeroEditing
+				? 'CRM_TYPE_DETAIL_HUB_DESCRIPTION_FIELD_PLACEHOLDER'
+				: 'CRM_TYPE_DETAIL_HUB_DESCRIPTION_PLACEHOLDER';
 		},
 		customSectionRecord(): SettingsRecord | null
 		{
@@ -226,6 +241,24 @@ export const CrmTypeHubPassport = defineComponent({
 		// The price is a tie to the kit's internal isEditing field, of the same kind as calling
 		// startEdit() through a ref. Should the field be renamed, the pin silently comes off; the live
 		// check catches that. Esc is not part of it: the slider closes on it by itself.
+		// Keeps isHeroEditing equal to the hero's own edit mode, which descriptionPlaceholder reads. The kit
+		// emits nothing when the mode opens or closes, so the field is watched on the instance, the same
+		// tie to its internal isEditing as in pinEditMode below and paid for the same way: should the
+		// field be renamed, the open field on the editing screen silently shows the link's text instead
+		// of its placeholder, and the live check catches that.
+		mirrorHeroEditing(): void
+		{
+			const hero = this.$refs.hero as {
+				$watch?: (
+					source: string,
+					callback: (value: boolean) => void,
+					options?: { immediate?: boolean },
+				) => void,
+			} | null;
+			hero?.$watch?.('isEditing', (editing: boolean) => {
+				this.isHeroEditing = editing;
+			}, { immediate: true });
+		},
 		pinEditMode(): void
 		{
 			if (!this.creationMode)
@@ -320,10 +353,10 @@ export const CrmTypeHubPassport = defineComponent({
 			this.$emit('creation-cancel');
 		},
 	},
-	// The description is editable on both screens and limited by the kit's field rule. On the creation
-	// screen it is a textarea with no prompt, the same as on the creation screen of a workplace; on the
-	// editing screen an empty one shows the placeholder phrase. The note lives out here and not as an
-	// HTML comment: a comment at the root of the template would make the root a fragment in a dev build.
+	// The description is editable on both screens and limited by the kit's field rule. An empty one is a
+	// grey link while the field is closed and a placeholder saying what to write once it is open (see
+	// descriptionPlaceholder). The note lives out here and not as an HTML comment: a comment at the root of
+	// the template would make the root a fragment in a dev build.
 	template: `
 		<CrmHubPassportHero
 			ref="hero"
@@ -331,7 +364,7 @@ export const CrmTypeHubPassport = defineComponent({
 			:title="title"
 			:title-label="titleRecord ? titleRecord.title : ''"
 			:description="description"
-			:description-placeholder="creationMode ? '' : 'CRM_TYPE_DETAIL_HUB_DESCRIPTION_PLACEHOLDER'"
+			:description-placeholder="descriptionPlaceholder"
 			:description-read-only="readOnly"
 			limit-description
 			:read-only="readOnly"
@@ -374,14 +407,15 @@ export const CrmTypeHubPassport = defineComponent({
 				slot template itself, so with the flag off the slot is not handed over to the kit at
 				all and that row stays unrendered: the editing screen keeps today's markup.
 				"Сохранить" and "Отменить" stand in one row, as on the creation screen of a workplace:
-				the same plain style of the cancel, the same gap between the two (src/style.css).
+				the same plain style of the cancel, the same gap between the two (src/style.css). Both are
+				one size up from the placement button above them (PM, 09.10): they finish the screen.
 			-->
 			<template v-if="showCreationSaveButton" #action>
 				<div class="crm-type-hub-passport__creation-actions">
 					<UiButton
 						:text="creationSaveText"
 						:style="AirButtonStyle.FILLED"
-						:size="ButtonSize.MEDIUM"
+						:size="ButtonSize.LARGE"
 						:loading="creationSaveInProgress"
 						:disabled="isCreationSaveButtonDisabled"
 						:dataset="{ testid: 'crm-type-hub-creation-save-btn' }"
@@ -390,7 +424,7 @@ export const CrmTypeHubPassport = defineComponent({
 					<UiButton
 						:text="creationCancelText"
 						:style="AirButtonStyle.PLAIN"
-						:size="ButtonSize.MEDIUM"
+						:size="ButtonSize.LARGE"
 						:disabled="creationSaveInProgress"
 						:dataset="{ testid: 'crm-type-hub-creation-cancel-btn' }"
 						@click="handleCreationCancel"

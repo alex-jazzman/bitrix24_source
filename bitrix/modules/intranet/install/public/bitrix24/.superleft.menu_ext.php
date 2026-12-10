@@ -7,15 +7,20 @@ if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED !== true)
 use Bitrix\BIConnector;
 use Bitrix\Catalog\Access\AccessController;
 use Bitrix\Catalog\Access\ActionDictionary;
+use Bitrix\ContactCenter\Public\Access\SectionAccess;
+use Bitrix\ContactCenter\Public\Features\NewContactCenter;
+use Bitrix\ContactCenter\Public\Navigation\SectionMenuFacade;
 use Bitrix\Intranet\Binding\Marketplace;
 use Bitrix\Intranet\Integration\Socialnetwork\Collab\CollabProviderData;
 use Bitrix\Intranet\Internal\Integration\Ui\CopilotService;
 use Bitrix\Intranet\Site\Sections\AutomationSection;
 use \Bitrix\Landing\Rights;
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Intranet\Settings\Tools\ToolsManager;
 use Bitrix\Main\Web\Uri;
+use Bitrix\StaffTrack\Public\Provider\Delivery\DeliveriesMenuItemProvider;
 use Bitrix\Tasks\Util\Restriction\Bitrix24Restriction\Limit\ProjectLimit;
 
 IncludeModuleLangFile($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/intranet/public_bitrix24/.superleft.menu_ext.php");
@@ -192,20 +197,59 @@ if (\Bitrix\Intranet\Integration\Crm::getInstance()->canReadSomeItemsInCrm())
 }
 else
 {
-	$arMenu[] = [
-		Loc::getMessage('MENU_CONTACT_CENTER'),
-		'/contact_center/',
-		[],
-		[
-			'real_link' => getLeftMenuItemLink(
-				'top_menu_id_contact_center',
-				'/contact_center/'
-			),
-			'menu_item_id' => 'menu_contact_center',
-			'top_menu_id' => 'top_menu_id_contact_center',
-		],
-		'',
-	];
+	// A contactcenter without the section access is older than the new section and counts as off
+	$isNewContactCenter =
+		Loader::includeModule('contactcenter')
+		&& class_exists(SectionAccess::class)
+		&& Feature::isEnabled(NewContactCenter::class)
+	;
+
+	if (!$isNewContactCenter)
+	{
+		$arMenu[] = [
+			Loc::getMessage('MENU_CONTACT_CENTER'),
+			'/contact_center/',
+			[],
+			[
+				'real_link' => getLeftMenuItemLink(
+					'top_menu_id_contact_center',
+					'/contact_center/'
+				),
+				'menu_item_id' => 'menu_contact_center',
+				'top_menu_id' => 'top_menu_id_contact_center',
+			],
+			'',
+		];
+	}
+	elseif (SectionAccess::forUser((int)$userId)->canEnter())
+	{
+		// The same item leads to the new section, so the place the user gave it in the menu stays
+		$contactCenterLink = (string)(new SectionMenuFacade())->getUrl(SectionMenuFacade::SHOWCASE);
+
+		$arMenu[] = [
+			Loc::getMessage('MENU_CONTACT_CENTER'),
+			$contactCenterLink,
+			[],
+			[
+				'real_link' => $contactCenterLink,
+				'menu_item_id' => 'menu_contact_center',
+				'counter_id' => 'contactcenter_problems',
+			],
+			'',
+		];
+	}
+}
+
+if (
+	Loader::includeModule('stafftrack')
+	&& class_exists(DeliveriesMenuItemProvider::class)
+)
+{
+	$deliveriesMenuItem = (new DeliveriesMenuItemProvider())->getMenuItem((int)$userId);
+	if (!empty($deliveriesMenuItem))
+	{
+		$arMenu[] = $deliveriesMenuItem;
+	}
 }
 
 if (Loader::includeModule('booking'))
@@ -391,14 +435,25 @@ if (
 
 if (Loader::includeModule('call') && \Bitrix\Call\Settings::isSyncPresetEnabled())
 {
+	$syncItemParams = [
+		'menu_item_id' => 'menu_sync',
+		'can_be_first_item' => false,
+	];
+
+	// Checked apart from the condition above: were it folded in, a portal whose call module lags behind
+	// would lose the menu item itself instead of the number on it. The starting number is not declared
+	// alongside: this menu reads it out of the portal counters by this very code, see
+	// templates/bitrix24/components/bitrix/menu/left_vertical/result_modifier.php.
+	if (class_exists(\Bitrix\Call\Integration\Intranet\SyncMenuCounter::class))
+	{
+		$syncItemParams['counter_id'] = \Bitrix\Call\Integration\Intranet\SyncMenuCounter::getCounterId();
+	}
+
 	$arMenu[] = [
 		Loc::getMessage('MENU_SYNC'),
 		'/sync/',
 		[],
-		[
-			'menu_item_id' => 'menu_sync',
-			'can_be_first_item' => false
-		],
+		$syncItemParams,
 		''
 	];
 }

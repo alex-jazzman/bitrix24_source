@@ -1,0 +1,83 @@
+/* The window has no footer any more and no fixed height with it: it is as tall as what is inside
+ * it, as in the sharing window of Disk. `ui.system.dialog` clamps neither width nor height, so both
+ * clamps live here — without them a long list of members runs off a short screen. */
+.note-permissions-dialog {
+	--note-permissions-dialog-gutter: 24px;
+	/* On mobile the room the browser chrome leaves is measured into this variable by note.app. */
+	--note-permissions-dialog-vh-gutter: var(--note-popup-vh-gutter, var(--note-permissions-dialog-gutter));
+
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	width: min(700px, calc(100vw - var(--note-permissions-dialog-gutter))) !important;
+	min-width: 0 !important;
+	max-width: min(700px, calc(100vw - var(--note-permissions-dialog-gutter))) !important;
+	max-height: min(80dvh, calc(100dvh - var(--note-permissions-dialog-vh-gutter)));
+}
+
+/* `ui.system.input` leaves the font of its <input> to the browser, and a form control does not
+ * inherit it: the name, the term and the password came out in the default face of controls while
+ * the rest of the window is set in the font of the module. */
+.note-permissions-dialog .ui-system-input-value {
+	font-family: inherit;
+}
+
+.note-permissions-dialog .ui-system-dialog__content-wrapper {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+/* The footer is drawn by `ui.system.dialog` even when nothing was put into it, and an empty row of
+ * it would still take the height the window no longer needs. */
+.note-permissions-dialog.--no-footer .ui-system-dialog__footer {
+	display: none;
+}
+
+/* What gives way when the window meets the clamp: the heading stays, the members scroll. */
+.note-permissions-dialog .ui-system-dialog__content {
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.note-permissions-popup-shell {
+	padding: var(--ui-space-inset-xl);
+}
+
+.note-permissions-popup-loader {
+	min-height: 320px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	gap: var(--ui-space-stack-xs2);
+}
+
+.note-permissions-popup-loader__spinner {
+	width: 34px;
+	height: 34px;
+	border-radius: var(--ui-border-radius-circle);
+	border: 3px solid var(--ui-color-base-3);
+	border-top-color: var(--ui-color-accent-main-primary);
+	animation: note-permissions-popup-spin 0.9s linear infinite;
+}
+
+@keyframes note-permissions-popup-spin {
+	from { transform: rotate(0deg); }
+	to { transform: rotate(360deg); }
+}
+
+/* Text meant for a screen reader only: it names what the window shows by colour, by an icon or by a
+ * hint on hover, none of which is read aloud. */
+.note-permissions-visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+}

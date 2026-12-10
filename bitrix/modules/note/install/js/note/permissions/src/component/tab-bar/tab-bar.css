@@ -1,0 +1,28 @@
+/* The bar spans the whole width of the window contents and the two tabs share it in equal halves.
+   They are sewn into one segmented control: nothing between them, and the corners where they meet
+   are taken off in the template. */
+.note-permissions-tab-bar {
+	display: flex;
+	gap: 0;
+	margin-bottom: var(--ui-space-stack-lg);
+}
+
+.note-permissions-tab-bar__item {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+/* The pane the bar switches to while its bundle is still on the way or never arrived. */
+.note-permissions-tab-error {
+	min-height: 320px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	gap: var(--ui-space-stack-sm);
+}
+
+.note-permissions-tab-error__text {
+	color: var(--ui-color-base-3);
+}

@@ -7,4 +7,6 @@ $MESS["main_mail_sender_user_id_title"] = "ID пользователя";
 $MESS["main_mail_sender_options_title"] = "Параметры";
 $MESS["main_mail_sender_password_title"] = "Пароль";
 $MESS["main_mail_sender_is_public_title"] = "Для всех пользователей";
+$MESS['MAIN_MAIL_SENDER_SMTP_GENERATION_CHANGED'] = 'Настройки SMTP изменились. Обновите страницу';
+$MESS['MAIN_MAIL_SENDER_SMTP_UNAVAILABLE'] = 'Не удалось сохранить настройки SMTP';
 $MESS["main_mail_sender_is_confirmed_title"] = "Подтвержден";

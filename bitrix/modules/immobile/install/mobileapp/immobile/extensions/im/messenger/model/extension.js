@@ -16,6 +16,11 @@ jn.define('im/messenger/model', (require, exports, module) => {
 	const { anchorModel, anchorDefaultElement } = require('im/messenger/model/anchor');
 	const { stickerPackModel } = require('im/messenger/model/sticker-pack');
 	const { folderModel, folderDefaultElement } = require('im/messenger/model/folder');
+	const {
+		scheduledMessageModel,
+		scheduledMessageDefaultElement,
+	} = require('im/messenger/model/scheduled-message');
+	const { folderPinModel } = require('im/messenger/model/folder-pin');
 
 	module.exports = {
 		applicationModel,
@@ -32,6 +37,8 @@ jn.define('im/messenger/model', (require, exports, module) => {
 		anchorModel,
 		stickerPackModel,
 		folderModel,
+		scheduledMessageModel,
+		folderPinModel,
 
 		recentDefaultElement,
 		messageDefaultElement,
@@ -44,5 +51,6 @@ jn.define('im/messenger/model', (require, exports, module) => {
 		commentDefaultElement,
 		anchorDefaultElement,
 		folderDefaultElement,
+		scheduledMessageDefaultElement,
 	};
 });

@@ -37,6 +37,14 @@ this.BX.Main = this.BX.Main || {};
 			return counter;
 		}
 		handleCounterClick(gridId, counter) {
+			const {
+				width,
+				height
+			} = counter.getBoundingClientRect();
+			main_core.Dom.style(counter, {
+				'min-width': `${width}px`,
+				'min-height': `${height}px`
+			});
 			main_core.Dom.clean(counter);
 			main_core.Dom.append(main_core.Tag.render`
 				<svg class="main-pagination-lazyload-count_loader" viewBox="25 25 50 50">

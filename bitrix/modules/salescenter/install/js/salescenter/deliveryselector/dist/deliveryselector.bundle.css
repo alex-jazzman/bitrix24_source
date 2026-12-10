@@ -1,6 +1,8 @@
 .salescenter-delivery {
-	display: block;
-	overflow: hidden;
+	--salescenter-delivery-focus-ring-gap: calc(
+		var(--salescenter-a11y-focus-ring-width, 2px) + var(--salescenter-a11y-focus-ring-offset, 2px) + 1px
+	);
+	display: flow-root;
 	width: 100%;
 	max-width: 100%;
 	padding: 10px 0 0 0;
@@ -159,8 +161,7 @@
 
 .salescenter-delivery-car {
 	display: block;
-	white-space: nowrap;
-	margin: 9px -9px 15px -9px;
+	margin: 9px calc(var(--salescenter-delivery-focus-ring-gap) - 9px) 1px;
 	padding-top: 7px;
 }
 
@@ -192,9 +193,10 @@
 	display: inline-block;
 	position: relative;
 	width: 255px;
+	max-width: calc(100% - 18px);
 	box-sizing: border-box;
 	vertical-align: top;
-	margin: 0 9px;
+	margin: 0 9px 14px;
 	padding: 7px 14px 9px 14px;
 	border: 1px solid rgba(168,173,180,.58);
 	border-radius: 3px;
@@ -422,9 +424,8 @@
 }
 
 .salescenter-delivery-path-item {
-	display: block;
+	display: flow-root;
 	position: relative;
-	overflow: hidden;
 }
 
 .salescenter-delivery-path-item:last-child .salescenter-delivery-path-control {
@@ -448,7 +449,7 @@
 .salescenter-delivery-path-title {
 	display: block;
 	overflow: hidden;
-	margin: 0 0 -5px 27px;
+	margin: 0 0 var(--salescenter-delivery-focus-ring-gap) 27px;
 	opacity: .9;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-size: 13px;
@@ -577,8 +578,7 @@
 }
 
 .salescenter-delivery-bottom {
-	display: block;
-	overflow: hidden;
+	display: flow-root;
 	padding: 10px 0 0 0;
 	clear: both;
 	width: 100%;
@@ -848,6 +848,12 @@ textarea.ui-ctl-element.salescenter-delivery-comment-textarea {
 	padding: 20px 0;
 }
 
+/* the change control sits on the top border of the card, so its focus ring needs room below the label */
+.ui-ctl-label-text.salescenter-delivery-manager-label {
+	margin-bottom: calc(7px + var(--salescenter-delivery-focus-ring-gap));
+	padding-bottom: 0;
+}
+
 .salescenter-delivery-manager {
 	display: flex;
 	max-width: 450px;
@@ -897,20 +903,45 @@ textarea.ui-ctl-element.salescenter-delivery-comment-textarea {
 	vertical-align: middle;
 	opacity: 0;
 	cursor: pointer;
-	transition: .2s;
+	transition: opacity .2s;
 }
 
-.salescenter-delivery-manager:hover .salescenter-delivery-manager-edit {
+.salescenter-delivery-manager:hover .salescenter-delivery-manager-edit,
+.salescenter-delivery-manager-edit:focus-visible {
 	opacity: 1;
 }
 
 .salescenter-delivery-method {
 	display: block;
-	margin: 0 -7px;
+	margin: 0 calc(var(--salescenter-delivery-focus-ring-gap) - 7px);
+	padding: 7px 0 0;
 }
 
-.salescenter-delivery-method.ui-ear-container {
-	padding: 7px 0 4px 0;
+/*
+	the radio group of the services keeps the cards in the flow of the carousel, next to the add tile;
+	it is an inline box rather than display: contents, which drops the role from the accessibility tree in Safari
+*/
+.salescenter-delivery-method > .salescenter-delivery-method-group {
+	display: inline;
+	white-space: inherit;
+}
+
+.salescenter-delivery-method-group > * {
+	white-space: normal;
+}
+
+/* on a narrow screen (including a 1280 px window zoomed to 200%) the cards wrap instead of scrolling */
+@media (max-width: 800px) {
+	.salescenter-delivery .salescenter-delivery-method.ui-ear-container,
+	.salescenter-delivery .salescenter-delivery-car.ui-ear-container {
+		min-width: 0;
+		overflow: visible;
+		white-space: normal;
+	}
+
+	.salescenter-delivery .ui-ear {
+		display: none;
+	}
 }
 
 .salescenter-delivery-header .ui-ear {
@@ -929,7 +960,8 @@ textarea.ui-ctl-element.salescenter-delivery-comment-textarea {
 	display: inline-flex;
 	position: relative;
 	width: 194px;
-	margin: 0 7px;
+	max-width: calc(100% - 14px);
+	margin: 0 7px 10px;
 	box-sizing: border-box;
 	padding: 6px 7px;
 	border: 1px solid rgba(168,173,180,.58);
@@ -938,7 +970,7 @@ textarea.ui-ctl-element.salescenter-delivery-comment-textarea {
 }
 
 .salescenter-delivery-method-item--selected {
-	margin: -1px 7px;
+	margin: -1px 7px 9px;
 	border: 2px solid #2fc6f6;
 }
 
@@ -958,6 +990,24 @@ textarea.ui-ctl-element.salescenter-delivery-comment-textarea {
 	no-repeat center;
 	box-shadow: 0 2px 4px 0 rgba(0,0,0,.11);
 	z-index: 9;
+}
+
+/* the badge sits above the native outline, so the ring of a selected item is drawn above the badge */
+.salescenter-delivery-method-item--selected:focus-visible {
+	outline: none;
+}
+
+.salescenter-delivery-method-item--selected:focus-visible:after {
+	content: '';
+	position: absolute;
+	inset: calc(
+		-2px - var(--salescenter-a11y-focus-ring-offset, 2px) - var(--salescenter-a11y-focus-ring-width, 2px)
+	);
+	box-sizing: border-box;
+	border: var(--salescenter-a11y-focus-ring-width, 2px) solid var(--salescenter-a11y-focus-ring-color, #2066b0);
+	border-radius: 6px;
+	pointer-events: none;
+	z-index: 10;
 }
 
 .salescenter-delivery-method-item--add {
@@ -1064,8 +1114,9 @@ textarea.ui-ctl-element.salescenter-delivery-comment-textarea {
 	padding: 11px 24px 11px 11px;
 	clear: both;
 	float: left;
-	min-width: 500px;
+	min-width: min(500px, 100%);
 	max-width: 760px;
+	box-sizing: border-box;
 }
 
 .salescenter-delivery-car-lable {
@@ -1081,6 +1132,42 @@ textarea.ui-ctl-element.salescenter-delivery-comment-textarea {
 	font-size: 11px;
 	line-height: 16px;
 	color: #fff;
+}
+
+@media (max-width: 600px) {
+	.salescenter-delivery-method-title,
+	.salescenter-delivery-method-name,
+	.salescenter-delivery-car-title {
+		white-space: normal;
+	}
+
+	.salescenter-delivery-method-info,
+	.salescenter-delivery-car-param,
+	.salescenter-delivery-path-title {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.salescenter-delivery-method-item,
+	.salescenter-delivery-car-container {
+		flex-wrap: wrap;
+	}
+
+	.salescenter-delivery-method-info,
+	.salescenter-delivery-car-param {
+		flex: 1 1 100px;
+	}
+
+	.salescenter-delivery-car--ya-delivery .salescenter-delivery-car-item {
+		padding: 12px;
+	}
+
+	.salescenter-delivery-car-image {
+		min-width: 0;
+		max-width: calc(100% - 10px);
+		height: auto;
+		aspect-ratio: 1 / 1;
+	}
 }
 
 .sale-address-control-top-margin-5 {

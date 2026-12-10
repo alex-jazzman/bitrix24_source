@@ -428,6 +428,21 @@ export class CommunicationPage extends BaseSettingsPage
 				value: versionJoinOptions.value,
 				type: 'number',
 			});
+			const versionJoinInput = versionJoinField.getInputNode();
+			versionJoinInput.setAttribute('min', '0');
+			Event.bind(versionJoinInput, 'keydown', (event) => {
+				if (event.key === '-' && !event.ctrlKey && !event.metaKey)
+				{
+					event.preventDefault();
+				}
+			});
+			Event.bind(versionJoinInput, 'paste', (event) => {
+				const pastedValue = event.clipboardData?.getData('text/plain') ?? '';
+				if (pastedValue.trim().startsWith('-'))
+				{
+					event.preventDefault();
+				}
+			});
 
 			CommunicationPage.addToSectionHelper(versionJoinField, settingsSection);
 		}

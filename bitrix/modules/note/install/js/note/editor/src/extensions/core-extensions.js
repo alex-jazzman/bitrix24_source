@@ -20,7 +20,8 @@ export function createCoreExtensions({ hasCollaborationProvider, documentId = nu
 		HardBreak,
 		HeadingAnchor.configure({ levels: [1, 2, 3, 4], documentId }),
 		HeadingCollapseEnter,
-		Dropcursor,
+		// The color comes from editor.css, the same as the line of a drag by the block handle.
+		Dropcursor.configure({ color: false, width: 2, class: 'note-editor-dropcursor' }),
 		NoteGapcursor,
 		...(hasCollaborationProvider ? [] : [UndoRedo]),
 	];

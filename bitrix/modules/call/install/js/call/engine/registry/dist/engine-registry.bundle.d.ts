@@ -82,7 +82,7 @@ type ActiveCallContract = {
 	}) => void;
 	isScreenSharingStarted: () => boolean;
 	isAnyoneParticipating: () => boolean;
-	inviteUsers: (config?: InviteUsersConfig) => void;
+	inviteUsers: (config?: InviteUsersConfig) => Promise<void>;
 	answer: (config?: AnswerCallConfig) => void;
 	decline: (code?: number, reason?: string) => void;
 	hangup: (...args: Array<unknown>) => void;
@@ -130,6 +130,7 @@ type BroadcastRequestOptions = {
 interface CallCapabilities {
 	getUserLimit(): number;
 	isWebRTCSupported(): boolean;
+	isClassicChatCall(): boolean;
 }
 
 interface RecentCallsSource {

@@ -2,16 +2,18 @@
 
 return [
 	'extensions' => [
-		'loc',
 		'apptheme',
+		'apptheme/extended',
 		'assets/icons',
 		'layout/ui/address',
 		'layout/ui/safe-image',
-		'utils/url',
+		'loc',
+		'tokens',
 		'tokens',
 		'ui-system/blocks/icon',
 		'utils/object',
-		'crm:assets/entity'
+		'utils/url',
+		'crm:assets/entity',
 	],
 	'bundle' => [
 		'./title',

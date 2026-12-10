@@ -9,6 +9,7 @@ return [
 	'js' => 'dist/growing-text-area.bundle.js',
 	'rel' => [
 		'main.core',
+		'tasks.v2.lib.focus-visible',
 		'ui.vue3',
 		'ui.vue3.directives.hint',
 	],

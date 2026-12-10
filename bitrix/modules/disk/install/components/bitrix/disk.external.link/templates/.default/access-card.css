@@ -35,7 +35,7 @@
 
 .disk-ext-page.--internal::after {
 	z-index: -1;
-	background-color: rgba(0, 32, 78, 0.5);
+	background-color: var(--ui-color-raw-bg-024-a8, rgba(0, 32, 78, 0.5));
 	-webkit-backdrop-filter: blur(15px);
 	backdrop-filter: blur(15px);
 }
@@ -59,7 +59,7 @@
 	margin: 0;
 	padding: 0 var(--disk-ext-header-inset-right) 0 var(--ui-space-inset-lg2);
 	/* White 8% over the photo backdrop, as in the mockup; there is no token for it. */
-	background: rgba(255, 255, 255, 0.08);
+	background: var(--ui-color-raw-bg-fff-a1, rgba(255, 255, 255, 0.08));
 	text-align: left;
 	flex-wrap: wrap;
 }
@@ -300,6 +300,11 @@
 		var(--ui-color-accent-soft-blue-1) 3%,
 		var(--ui-color-base-white-fixed) 35%
 	);
+}
+
+/* The action state reports an unsupported edit flow, not an access refusal. */
+.disk-access-card.--action {
+	background: var(--ui-color-bg-content-primary);
 }
 
 .disk-access-card__illustration {

@@ -1,0 +1,107 @@
+.disk-favorite-star {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 24px;
+	height: 24px;
+	margin: 0 var(--ui-space-inline-2xs) 0 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-xs);
+	background: none;
+	color: var(--ui-color-base-4);
+	vertical-align: middle;
+	cursor: pointer;
+	/* Transparent, not hidden: the empty star stays reachable from the keyboard. */
+	opacity: 0;
+	transition: opacity .15s, color .15s;
+}
+
+.disk-favorite-star__icon {
+	width: 18px;
+	height: 18px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linejoin: round;
+}
+
+.disk-favorite-star:hover {
+	color: var(--ui-color-base-3);
+}
+
+.disk-favorite-star.--active {
+	color: var(--ui-color-accent-main-warning);
+	opacity: 1;
+}
+
+.disk-favorite-star.--active .disk-favorite-star__icon {
+	fill: currentColor;
+}
+
+.disk-favorite-star[aria-busy="true"] {
+	cursor: progress;
+}
+
+.disk-favorite-star:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 1px;
+}
+
+.disk-favorite-star:focus,
+.main-grid-row:hover .disk-favorite-star,
+.main-grid-row:focus-within .disk-favorite-star,
+.ui-grid-tile-item:hover .disk-favorite-star,
+.ui-grid-tile-item:focus-within .disk-favorite-star,
+.disk-folder-list-item:hover .disk-favorite-star,
+.disk-folder-list-item:focus-within .disk-favorite-star {
+	opacity: 1;
+}
+
+/*
+ * The actions of the name cell of a row of the list: on the right of the name, to the left of the information button
+ * of a folder, and of the same height as it.
+ */
+.main-grid-cell-content-actions .disk-favorite-star {
+	width: 28px;
+	height: 28px;
+	margin: 0;
+}
+
+/*
+ * The grid keeps the actions of a cell at a fixed offset from its top, above the middle of a row as tall as the icon
+ * of the object: the actions with the star span the whole cell and center the star and the information button.
+ */
+.main-grid-cell .main-grid-cell-content-actions:has(> .disk-favorite-star) {
+	align-items: center;
+	margin-top: 0;
+	/* The text of the row sits 3px below the middle of the cell: the star and the button follow its line. */
+	padding-top: 6px;
+}
+
+/*
+ * The top right corner of a card of the tile: in the place of the checkbox of the selection while the checkbox is
+ * hidden, and to the left of it while the checkbox shows (ui.tilegrid shows it on the hover of the card and in the
+ * mode of the multiple selection).
+ */
+.disk-folder-list-item .disk-favorite-star {
+	position: absolute;
+	z-index: 2;
+	top: 7px;
+	right: 8px;
+	margin: 0;
+	transition: opacity .15s, color .15s, right .15s;
+}
+
+.ui-grid-tile-item:hover .disk-folder-list-item .disk-favorite-star,
+.ui-grid-tile-item:focus-within .disk-folder-list-item .disk-favorite-star,
+.ui-grid-tile-multi-select-mode .disk-folder-list-item .disk-favorite-star {
+	right: 34px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.disk-folder-list-item .disk-favorite-star {
+		transition: none;
+	}
+}

@@ -43,6 +43,7 @@ $MESS["LANDING_TPL_MODIF"] = "Modified";
 $MESS["LANDING_TPL_ONBOARDING_AI_BUTTON"] = "Create a site";
 $MESS["LANDING_TPL_ONBOARDING_AI_ITEM_1_DESC_MSGVER_1"] = "AI will create the site structure, add content and publish the new landing site.";
 $MESS["LANDING_TPL_ONBOARDING_AI_ITEM_1_TITLE_MSGVER_1"] = "Just ask #COPILOT_NAME#";
+$MESS["LANDING_TPL_ONBOARDING_AI_ITEM_2_DESC_AGENT"] = "Ask Cowork/Code Agent to add a new block, change text, update contacts or polish the design.";
 $MESS["LANDING_TPL_ONBOARDING_AI_ITEM_2_DESC_MSGVER_1"] = "Ask AI to add a new block, change text, update contacts or polish the design.";
 $MESS["LANDING_TPL_ONBOARDING_AI_ITEM_2_TITLE_MSGVER_1"] = "Edit your site by conversing with AI in the chat";
 $MESS["LANDING_TPL_ONBOARDING_AI_ITEM_3_DESC_MSGVER_1"] = "The sites you created before will remain up and running. You can edit these sites in the good old Site Builder.";

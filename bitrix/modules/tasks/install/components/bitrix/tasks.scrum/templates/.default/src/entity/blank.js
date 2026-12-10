@@ -26,7 +26,10 @@ export class Blank
 	renderBacklog(): HTMLElement
 	{
 		this.node = Tag.render`
-			<div class="tasks-scrum__backlog-empty">
+			<div class="tasks-scrum__backlog-empty" role="note">
+				<div class="tasks-scrum__visually-hidden" role="heading" aria-level="3">
+					${Loc.getMessage('TASKS_SCRUM_A11Y_BACKLOG_BLANK_HEADING')}
+				</div>
 				<div class="tasks-scrum__backlog-empty--icon"></div>
 				<div class="tasks-scrum__backlog-empty--title">
 					${Loc.getMessage('TASKS_SCRUM_BACKLOG_BLANK_1')}
@@ -49,7 +52,7 @@ export class Blank
 	renderCompletedSprint(): HTMLElement
 	{
 		this.node = Tag.render`
-			<div class="tasks-scrum__sprints--completed-empty">
+			<div class="tasks-scrum__sprints--completed-empty" role="note">
 				${Loc.getMessage('TASKS_SCRUM_COMPLETED_SPRINT_EMPTY')}
 			</div>
 		`;

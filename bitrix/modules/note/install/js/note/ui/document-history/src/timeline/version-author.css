@@ -1,0 +1,38 @@
+/* The author column of every kind of history row. It is pushed to the end of the line and gives way
+ * first; the limit of its width comes from the panel (--note-history-author-max-width in style.css),
+ * the same for a version, the current version and a run. */
+.note-version-author {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	max-width: var(--note-history-author-max-width);
+	margin-left: auto;
+}
+
+/* 16px avatar of the row - smaller than the stack's own 28px default, which would swell the line.
+ * The stack declares that default on its own root, the very element this class lands on, so the
+ * override has to outweigh it rather than merely come later: bundle order between two extensions is
+ * nothing to rely on. */
+.note-version-author .note-version-author__avatars {
+	--note-avatar-stack-size: 16px;
+}
+
+.note-version-author__avatars {
+	flex: 0 0 auto;
+}
+
+/* The stack overlaps every avatar onto the next one. A joint version ends the column with an avatar
+ * rather than a name, and nothing follows it to overlap, so it keeps its own width and stops at the
+ * right edge every row shares. */
+.note-version-author .note-avatar-stack__avatar:last-child {
+	margin-right: 0;
+}
+
+.note-version-author__name {
+	overflow: hidden;
+	color: var(--ui-color-base-2);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

@@ -1,0 +1,5 @@
+<?php
+$MESS['SALE_REST_V3_STATUS_LANG_DESCRIPTION'] = 'Status description';
+$MESS['SALE_REST_V3_STATUS_LANG_LID'] = 'Language ID';
+$MESS['SALE_REST_V3_STATUS_LANG_NAME'] = 'Status name';
+$MESS['SALE_REST_V3_STATUS_LANG_STATUS_ID'] = 'Status code';

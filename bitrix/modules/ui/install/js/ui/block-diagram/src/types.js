@@ -227,6 +227,17 @@ export type DiagramDraggedBlock = {
 	isBackdrop?: boolean,
 };
 
+/**
+ * The members a container names itself, on top of the nodes lying entirely inside its area (see the
+ * `resolveMembers` prop of `Groupable`). Asked once at the press of a gesture with the block of the
+ * live model and the whole model of blocks, both unwrapped from reactivity and read-only for the
+ * function; the answer joins the geometric capture.
+ */
+export type DiagramContainerMembersResolver = (
+	container: DiagramBlock,
+	blocks: Array<DiagramBlock>,
+) => Array<DiagramBlockId>;
+
 export type DragData = {
 	dragData: DiagramDraggedBlock,
 	dragImage: HTMLElement,
@@ -280,6 +291,7 @@ export type State = {
 	blockDiagramLeft: number;
 
 	isDisabled: boolean;
+	isHandMode: boolean;
 
 	blocks: Array<DiagramBlock>;
 	connections: Array<DiagramConnection>;
@@ -320,6 +332,10 @@ export type State = {
 	// selection frame never reaches a block component, so the registry is the one channel through
 	// which both gestures learn about containers.
 	groupableBlockIds: Set<DiagramBlockId>;
+	// The members function of a container, kept beside its record in `groupableBlockIds` and by the
+	// same rules: it outlives a culled component and goes with the record. A container without one
+	// captures by geometry alone.
+	groupableMembersResolvers: Map<DiagramBlockId, DiagramContainerMembersResolver>;
 
 	// The node under the cursor, raised above the rest of the canvas. A single id, not a set:
 	// the shape of the storage is what keeps exactly one node raised at a time.

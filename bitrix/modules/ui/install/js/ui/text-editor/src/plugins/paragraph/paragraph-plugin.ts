@@ -1,5 +1,5 @@
 import { BBCodeNode } from 'ui.bbcode.model';
-import { $insertDataTransferForPlainText } from 'ui.lexical.clipboard';
+import { $insertDataTransferForPlainText, $insertGeneratedNodes } from 'ui.lexical.clipboard';
 import {
 	RootNode,
 	ParagraphNode,
@@ -36,7 +36,7 @@ import {
 } from '../../bbcode';
 import { NewLineMode } from '../../constants';
 import { $isEscapableBlock } from '../../helpers/is-escapable-block';
-import { wrapTextInParagraph } from '../../helpers/wrap-text-in-paragraph';
+import { $createParagraphsFromText } from '../../helpers/create-paragraphs-from-text';
 
 import { type SchemeValidationOptions } from '../../types/scheme-validation-options';
 
@@ -262,24 +262,18 @@ export class ParagraphPlugin extends BasePlugin
 		event.preventDefault();
 		event.stopPropagation();
 
-		const html = wrapTextInParagraph(text);
-		const dataTransfer = new DataTransfer();
-		dataTransfer.setData('text/plain', clipboardData.getData('text/plain'));
-		dataTransfer.setData('text/html', html);
-		const pasteEvent = new ClipboardEvent('paste', {
-			clipboardData: dataTransfer,
-			bubbles: true,
-			cancelable: true,
-		});
-
-		if (pasteEvent.clipboardData!.items.length === 0)
-		{
-			// Firefox
-			pasteEvent.clipboardData!.setData('text/plain', clipboardData.getData('text/plain'));
-			pasteEvent.clipboardData!.setData('text/html', html);
-		}
-
-		this.getEditor().getEditableContainer().dispatchEvent(pasteEvent);
+		this.getEditor().update(
+			() => {
+				const selection = $getSelection();
+				if ($isRangeSelection(selection))
+				{
+					$insertGeneratedNodes(this.getLexicalEditor(), $createParagraphsFromText(text), selection);
+				}
+			},
+			{
+				tag: 'paste',
+			},
+		);
 
 		return true;
 	}

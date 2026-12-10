@@ -1,8 +1,9 @@
 import {Loc, Type, Text, Dom} from 'main.core';
 import {BaseEvent, EventEmitter} from 'main.core.events';
 import {Menu} from 'main.popup';
-import {MessageBox} from 'ui.dialogs.messagebox';
+import {MessageBox, MessageBoxButtons} from 'ui.dialogs.messagebox';
 import {Draggable} from 'ui.draganddrop.draggable';
+import {Dialog} from 'ui.entity-selector';
 
 import {PlanBuilder} from '../view/plan/plan.builder';
 
@@ -10,12 +11,23 @@ import {EntityStorage} from '../entity/entity.storage';
 import {Entity} from '../entity/entity';
 import {Sprint} from '../entity/sprint/sprint';
 
-import {Item} from './item';
+import {Item, ItemParams} from './item';
 
 import {EntityCounters} from '../counters/entity.counters';
 
 import {RequestSender} from '../utility/request.sender';
 import {Scroller} from "../utility/scroller";
+import {
+	hasFocusInsidePopups,
+	restoreFocusToTrigger as restoreTriggerFocus,
+	setTriggerExpanded as setExpanded,
+} from '../utility/trigger.focus';
+
+const ITEM_NODE_SELECTOR = '.tasks-scrum__item[data-sort]';
+const MOVE_TO_ITEM_ENTITY_ID = 'scrum-item';
+const ITEM_SORT_STEP = 1024;
+const MOVE_TO_ITEM_TAB_ID = 'recents';
+const SORT_SYNC_RETRY_DELAY = 1000;
 
 export type ItemsSortInfo = {
 	[id: number]: {
@@ -24,7 +36,9 @@ export type ItemsSortInfo = {
 		currentSort?: number,
 		entityId?: number,
 		tmpId?: string,
-		updatedItemId?: number
+		updatedItemId?: number,
+		normalized?: boolean,
+		normalizationRequired?: boolean,
 	}
 }
 
@@ -32,7 +46,8 @@ type Params = {
 	requestSender: RequestSender,
 	planBuilder: PlanBuilder,
 	entityStorage: EntityStorage,
-	entityCounters: EntityCounters
+	entityCounters: EntityCounters,
+	groupId: number
 }
 
 export class ItemMover extends EventEmitter
@@ -47,6 +62,7 @@ export class ItemMover extends EventEmitter
 		this.planBuilder = params.planBuilder;
 		this.entityStorage = params.entityStorage;
 		this.entityCounters = params.entityCounters;
+		this.groupId = parseInt(params.groupId, 10);
 
 		this.scroller = new Scroller({
 			planBuilder: this.planBuilder,
@@ -56,6 +72,13 @@ export class ItemMover extends EventEmitter
 		this.dragItems = new Set();
 
 		this.lastOutContainer = null;
+
+		this.moveToItemDialog = null;
+
+		this.operationSnapshot = null;
+		this.sortRequests = new Map();
+
+		this.creatingSprint = false;
 
 		this.bindHandlers();
 	}
@@ -121,71 +144,72 @@ export class ItemMover extends EventEmitter
 			return;
 		}
 
-		const itemId = parseInt(dragBeforeStartEvent.source.dataset.id, 10);
+		const sourceContainer = dragBeforeStartEvent.sourceContainer;
+		if (Type.isUndefined(sourceContainer))
+		{
+			baseEvent.preventDefault();
 
-		const item = this.entityStorage.findItemByItemId(itemId);
+			return;
+		}
+
+		const sourceEntityId = parseInt(sourceContainer.dataset.entityId, 10);
+		const sourceEntity = this.entityStorage.findEntityByEntityId(sourceEntityId);
+		const itemId = this.getSavedItemId(sourceEntity, dragBeforeStartEvent.source.dataset.id);
+		const item = (sourceEntity && Type.isInteger(itemId) ? sourceEntity.getItems().get(itemId) : null);
 
 		if (!item || item.isSubTask() || item.isDisabled())
 		{
 			baseEvent.preventDefault();
+
+			return;
 		}
-		else
+
+		const itemIdsToMove = this.getItemIdsToMove(sourceEntity, item);
+		if (!this.areItemIdsSaved(sourceEntity, itemIdsToMove))
 		{
-			if (item.isShownSubTasks())
-			{
-				item.hideSubTasks();
-			}
+			baseEvent.preventDefault();
+			this.announceMoveDeniedNotSaved();
 
-			const sourceContainer = dragBeforeStartEvent.sourceContainer;
-			if (Type.isUndefined(sourceContainer))
-			{
-				baseEvent.preventDefault();
-
-				return;
-			}
-
-			const sourceEntityId = parseInt(sourceContainer.dataset.entityId, 10);
-			const sourceEntity = this.entityStorage.findEntityByEntityId(sourceEntityId);
-			if (!sourceEntity)
-			{
-				baseEvent.preventDefault();
-
-				return;
-			}
-
-			this.dragItems.clear();
-
-			sourceEntity.getGroupModeItems()
-				.forEach((selectedItem: Item) => {
-					if (selectedItem.getId() !== item.getId())
-					{
-						this.dragItems.add(selectedItem);
-					}
-				})
-			;
-
-			const isMultipleDrag = (this.dragItems.size > 0);
-			if (isMultipleDrag)
-			{
-				this.addMultipleMode(item, this.dragItems);
-			}
-
-			this.entityStorage.getAllEntities()
-				.forEach((entity: Entity) => {
-					entity.deactivateGroupMode();
-					entity.getItems()
-						.forEach((entityItem: Item) => {
-							if (entityItem.isShownSubTasks())
-							{
-								entityItem.hideSubTasks();
-							}
-						})
-					;
-				})
-			;
-
-			this.emit('dragStart');
+			return;
 		}
+
+		if (item.isShownSubTasks())
+		{
+			item.hideSubTasks();
+		}
+
+		this.dragItems.clear();
+
+		sourceEntity.getGroupModeItems()
+			.forEach((selectedItem: Item) => {
+				if (selectedItem.getId() !== item.getId())
+				{
+					this.dragItems.add(selectedItem);
+				}
+			})
+		;
+
+		const isMultipleDrag = (this.dragItems.size > 0);
+		if (isMultipleDrag)
+		{
+			this.addMultipleMode(item, this.dragItems);
+		}
+
+		this.entityStorage.getAllEntities()
+			.forEach((entity: Entity) => {
+				entity.deactivateGroupMode();
+				entity.getItems()
+					.forEach((entityItem: Item) => {
+						if (entityItem.isShownSubTasks())
+						{
+							entityItem.hideSubTasks();
+						}
+					})
+				;
+			})
+		;
+
+		this.emit('dragStart');
 	}
 
 	onDragStart(baseEvent: BaseEvent)
@@ -229,11 +253,10 @@ export class ItemMover extends EventEmitter
 			return;
 		}
 
-		const dragItems = new Set(this.dragItems);
-		const isMultipleDrag = (dragItems.size > 0);
+		const isMultipleDrag = (this.dragItems.size > 0);
 		if (isMultipleDrag)
 		{
-			this.removeMultipleMode(item, dragItems);
+			this.removeMultipleMode(item, this.dragItems);
 		}
 
 		this.planBuilder.unblockScrumContainerSelect();
@@ -270,10 +293,11 @@ export class ItemMover extends EventEmitter
 		if (sourceEntity && endEntity)
 		{
 			this.onItemMove(item, sourceEntity, endEntity)
-				.then((moveSucceeded) => {
-					if (moveSucceeded && isMultipleDrag)
+				.then(() => {
+					const isMultipleDrag = (this.dragItems.size > 0);
+					if (isMultipleDrag)
 					{
-						return this.dragGroupItems(item, dragItems, sourceEntity, endEntity);
+						this.dragGroupItems(item, this.dragItems, sourceEntity, endEntity);
 					}
 				})
 			;
@@ -328,23 +352,20 @@ export class ItemMover extends EventEmitter
 		const itemId = parseInt(itemNode.dataset.id, 10);
 
 		const item = this.entityStorage.findItemByItemId(itemId);
-		const dragItems = new Set(this.dragItems);
 
 		if (this.planBuilder.isSprintDropzone(dropzone))
 		{
 			this.planBuilder.createSprint()
 				.then((sprint: Sprint) => {
 					this.addSprintContainers(sprint);
-					this.moveTo(sourceEntity, sprint, item, true, false);
-					return this.moveInAnotherContainer(new Set([item.getId()]), sourceEntity, sprint)
-						.then((moveSucceeded) => {
-							if (moveSucceeded && dragItems.size > 0)
-							{
-								return this.dragGroupItems(item, dragItems, sourceEntity, sprint);
-							}
-						})
-					;
+					this.moveTo(sourceEntity, sprint, item);
+					const isMultipleDrag = (this.dragItems.size > 0);
+					if (isMultipleDrag)
+					{
+						this.dragGroupItems(item, this.dragItems, sourceEntity, sprint);
+					}
 				})
+				.catch(() => {})
 			;
 		}
 		else
@@ -358,19 +379,17 @@ export class ItemMover extends EventEmitter
 				if (item)
 				{
 					this.onItemMove(item, sourceEntity, endEntity, true)
-						.then((moveSucceeded) => {
-							let groupMovePromise = null;
-							if (moveSucceeded && dragItems.size > 0)
+						.then(() => {
+							const isMultipleDrag = (this.dragItems.size > 0);
+							if (isMultipleDrag)
 							{
-								groupMovePromise = this.dragGroupItems(item, dragItems, sourceEntity, endEntity);
+								this.dragGroupItems(item, this.dragItems, sourceEntity, endEntity);
 							}
 
 							sourceEntity.adjustListItemsWidth();
 							endEntity.adjustListItemsWidth();
 
 							this.planBuilder.adjustSprintListWidth();
-
-							return groupMovePromise;
 						})
 					;
 				}
@@ -421,30 +440,27 @@ export class ItemMover extends EventEmitter
 			const message = Loc.getMessage('TASKS_SCRUM_CONFIRM_TEXT_MOVE_TASK_FROM_ACTIVE');
 
 			return this.onMoveConfirm(sourceEntity, message)
-				.then(
-					() => {
-						if (insertDom)
-						{
-							Dom.insertBefore(item.getNode(), endEntity.getLoaderNode());
-						}
-						this.moveItemFromEntityToEntity(item, sourceEntity, endEntity);
-						return this.moveInAnotherContainer(new Set([item.getId()]), sourceEntity, endEntity);
-					},
-					() => {
-						Dom.insertBefore(
-							item.getNode(),
-							sourceEntity.getListItemsNode().children[item.getSort() - 1]
-						);
-						return false;
+				.then(() => {
+					if (insertDom)
+					{
+						Dom.insertBefore(item.getNode(), endEntity.getLoaderNode());
 					}
-				)
+					this.moveItemFromEntityToEntity(item, sourceEntity, endEntity);
+					this.moveInAnotherContainer(new Set([item.getId()]), sourceEntity, endEntity);
+				})
+				.catch(() => {
+					Dom.insertBefore(
+						item.getNode(),
+						sourceEntity.getListItemsNode().children[item.getSort() - 1]
+					);
+				})
 			;
 		}
 	}
 
 	onMoveItemUpdate(entityFrom: Entity, entityTo: Entity, item: Item)
 	{
-		this.requestSender.updateItemSort({
+		this.enqueueSortRequest([entityFrom, entityTo], {
 			entityId: entityTo.getId(),
 			itemIds: [item.getId()],
 			sortInfo: this.calculateSort(entityTo.getListItemsNode(), new Set([item.getId()]), true),
@@ -453,47 +469,55 @@ export class ItemMover extends EventEmitter
 				this.updateEntityCounters(entityFrom, entityTo);
 			})
 			.catch((response) => {
-				this.handleUpdateItemSortError(response);
+				this.requestSender.showErrorAlert(response);
 			})
 		;
-	}
-
-	handleUpdateItemSortError(response)
-	{
-		const alert = response?.errors ? this.requestSender.showErrorAlert(response) : null;
-		const title = Loc.getMessage('TASKS_SCRUM_ERROR_TITLE_POPUP');
-		const messageBox = alert || MessageBox.alert(title, title);
-		messageBox.getPopupWindow().subscribe('onClose', () => {
-			window.location.reload();
-		});
 	}
 
 	onMoveConfirm(entity: Entity, message: string): Promise
 	{
 		return new Promise((resolve, reject) => {
-			if (entity.isActive())
-			{
-				MessageBox.confirm(
-					message,
-					(messageBox) => {
-						messageBox.close();
-						resolve();
-					},
-					Loc.getMessage('TASKS_SCRUM_BUTTON_TEXT_MOVE'),
-					(messageBox) => {
-						messageBox.close();
-						reject();
-					},
-				);
-			}
-			else
+			if (!entity.isActive())
 			{
 				resolve();
+
+				return;
 			}
+
+			let buttonPressed = false;
+
+			const messageBox = MessageBox.create({
+				message,
+				okCaption: Loc.getMessage('TASKS_SCRUM_BUTTON_TEXT_MOVE'),
+				buttons: MessageBoxButtons.OK_CANCEL,
+				popupOptions: {
+					closeByEsc: true,
+					focusTrap: true,
+				},
+				onOk: (box) => {
+					buttonPressed = true;
+					box.close();
+					resolve();
+				},
+				onCancel: (box) => {
+					buttonPressed = true;
+					box.close();
+					reject();
+				},
+			});
+
+			messageBox.getPopupWindow().subscribe('onClose', () => {
+				if (!buttonPressed)
+				{
+					setTimeout(reject, 0);
+				}
+			});
+
+			messageBox.show();
 		});
 	}
 
-	dragGroupItems(dragItem: Item, dragItems: Set<Item>, entityFrom: Entity, entityTo: Entity): Promise
+	dragGroupItems(dragItem: Item, dragItems: Set<Item>, entityFrom: Entity, entityTo: Entity)
 	{
 		const isMoveInCurrentContainer = (entityFrom.getId() === entityTo.getId());
 
@@ -518,11 +542,11 @@ export class ItemMover extends EventEmitter
 
 		if (isMoveInCurrentContainer)
 		{
-			return this.moveInCurrentContainer(dragItemIds, entityFrom);
+			this.moveInCurrentContainer(dragItemIds, entityFrom);
 		}
 		else
 		{
-			return this.moveInAnotherContainer(dragItemIds, entityFrom, entityTo);
+			this.moveInAnotherContainer(dragItemIds, entityFrom, entityTo);
 		}
 	}
 
@@ -562,14 +586,59 @@ export class ItemMover extends EventEmitter
 
 	moveItem(item: Item, button)
 	{
+		if (!Type.isInteger(item.getId()))
+		{
+			this.announceMoveDeniedNotSaved();
+
+			return;
+		}
+
 		const entity = this.entityStorage.findEntityByItemId(item.getId());
+		if (!entity || !this.areItemIdsSaved(entity, this.getItemIdsToMove(entity, item)))
+		{
+			this.announceMoveDeniedNotSaved();
+
+			return;
+		}
 
 		const listToMove = [];
 
 		if (!entity.isFirstItem(item))
 		{
 			listToMove.push({
+				text: Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_MOVE_ONE_UP'),
+				attrs: {
+					'data-testid': 'tasks-scrum-move-menu-one-up'
+				},
+				onclick: (event, menuItem) => {
+					menuItem.getMenuWindow().close();
+
+					this.moveItemOnePositionUp(item);
+				}
+			});
+		}
+		if (this.canMoveItemDown(entity, item))
+		{
+			listToMove.push({
+				text: Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_MOVE_ONE_DOWN'),
+				attrs: {
+					'data-testid': 'tasks-scrum-move-menu-one-down'
+				},
+				onclick: (event, menuItem) => {
+					menuItem.getMenuWindow().close();
+
+					this.moveItemOnePositionDown(item);
+				}
+			});
+		}
+
+		if (!entity.isFirstItem(item))
+		{
+			listToMove.push({
 				text: Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_MOVE_UP'),
+				attrs: {
+					'data-testid': 'tasks-scrum-move-menu-to-top'
+				},
 				onclick: (event, menuItem) => {
 					const groupModeItems = entity.getGroupModeItems();
 
@@ -585,28 +654,34 @@ export class ItemMover extends EventEmitter
 						{
 							groupModeItem.hideSubTasks();
 						}
-						this.moveItemToUp(groupModeItem, entity.getListItemsNode(), false);
+						this.moveItemToUp(groupModeItem, entity.getListItemsNode(), false, false);
 						groupModeItem.activateBlinking();
 					});
+					this.emit('itemPositionChanged');
 
 					this.scroller.scrollToItem(sortedItems.values().next().value);
 
-					this.requestSender.updateItemSort({
+					this.enqueueSortRequest([entity], {
 						sortInfo: this.calculateSort(entity.getListItemsNode(), sortedItemsIds),
+					}).then(() => {
+						this.announceItemPosition(entity, item);
 					}).catch((response) => {
-						this.handleUpdateItemSortError(response);
+						this.handleMoveRequestFailed(response);
 					});
 
-					entity.deactivateGroupMode();
-
 					menuItem.getMenuWindow().close();
+
+					entity.deactivateGroupMode();
 				}
 			});
 		}
-		if (!entity.isLastItem(item))
+		if (this.canMoveItemDown(entity, item))
 		{
 			listToMove.push({
 				text: Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_MOVE_DOWN'),
+				attrs: {
+					'data-testid': 'tasks-scrum-move-menu-to-bottom'
+				},
 				onclick: (event, menuItem) => {
 					const groupModeItems = entity.getGroupModeItems();
 
@@ -619,7 +694,7 @@ export class ItemMover extends EventEmitter
 
 					menuItem.getMenuWindow().close();
 
-					this.loadEntityList(entity, !entity.isWaitingLoadItems())
+					this.loadEntityList(entity, !this.hasUnloadedItems(entity))
 						.then(() => {
 							this.fadeInEntity(entity);
 
@@ -630,34 +705,694 @@ export class ItemMover extends EventEmitter
 								{
 									groupModeItem.hideSubTasks();
 								}
-								this.moveItemToDown(groupModeItem, entity.getListItemsNode(), false);
+								this.moveItemToDown(groupModeItem, entity.getListItemsNode(), false, false);
 								groupModeItem.activateBlinking();
 							});
+							this.emit('itemPositionChanged');
 
 							this.scroller.scrollToItem(sortedItems.values().next().value);
 
 							const containerPosition = Dom.getPosition(this.planBuilder.getScrumContainer());
 							window.scrollTo({ top: containerPosition.top, behavior: 'smooth' });
 
-							this.requestSender.updateItemSort({
+							this.enqueueSortRequest([entity], {
 								sortInfo: this.calculateSort(entity.getListItemsNode(), sortedItemsIds),
+							}).then(() => {
+								this.announceItemPosition(entity, item);
 							}).catch((response) => {
-								this.handleUpdateItemSortError(response);
+								this.handleMoveRequestFailed(response);
 							});
 
 							entity.deactivateGroupMode();
+						})
+						.catch(() => {
+							this.fadeInEntity(entity);
+							this.restoreFocusToTrigger(button);
+							this.handleMoveFailed();
 						})
 					;
 				}
 			});
 		}
 
+		listToMove.push({
+			text: Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_MOVE_TO_ITEM'),
+			attrs: {
+				'aria-haspopup': 'dialog',
+				'data-testid': 'tasks-scrum-move-menu-to-item'
+			},
+			onclick: (event, menuItem) => {
+				menuItem.getMenuWindow().close();
+
+				this.moveToItem(item, button);
+			}
+		});
+
 		this.showMoveItemMenu(item, button, listToMove);
 	}
 
-	moveItemToUp(item: Item, listItemsNode, updateSort = true)
+	moveItemOnePositionUp(item: Item): ?Promise
+	{
+		if (!Type.isInteger(item.getId()))
+		{
+			this.announceMoveDeniedNotSaved();
+
+			return;
+		}
+
+		const entity = this.entityStorage.findEntityByItemId(item.getId());
+
+		if (!entity || !this.areItemIdsSaved(entity, this.getItemIdsToMove(entity, item)))
+		{
+			this.announceMoveDeniedNotSaved();
+
+			return;
+		}
+
+		const movedItemIds = this.getItemIdsToMove(entity, item);
+
+		this.hideSubTasksInEntity(entity);
+
+		const itemNodes = this.getItemNodes(entity);
+		const movedNodes = this.filterMovedNodes(itemNodes, movedItemIds);
+
+		if (movedNodes.length === 0 || itemNodes.indexOf(movedNodes[0]) === 0)
+		{
+			this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_AT_LIST_START'));
+
+			return;
+		}
+
+		movedNodes.forEach((movedNode: HTMLElement) => {
+			Dom.insertBefore(movedNode, this.getPreviousItemNode(movedNode));
+		});
+		this.emit('itemPositionChanged');
+
+		this.scrollItemIntoView(item);
+
+		return this.updateItemsOrder(entity, movedItemIds, () => this.announceItemPosition(entity, item));
+	}
+
+	moveItemOnePositionDown(item: Item): ?Promise
+	{
+		if (!Type.isInteger(item.getId()))
+		{
+			this.announceMoveDeniedNotSaved();
+
+			return;
+		}
+
+		const entity = this.entityStorage.findEntityByItemId(item.getId());
+
+		if (!entity || !this.areItemIdsSaved(entity, this.getItemIdsToMove(entity, item)))
+		{
+			this.announceMoveDeniedNotSaved();
+
+			return;
+		}
+
+		const movedItemIds = this.getItemIdsToMove(entity, item);
+
+		this.hideSubTasksInEntity(entity);
+
+		const itemNodes = this.getItemNodes(entity);
+		const movedNodes = this.filterMovedNodes(itemNodes, movedItemIds);
+
+		const lastMovedNode = movedNodes[movedNodes.length - 1];
+
+		if (movedNodes.length === 0)
+		{
+			this.announce(Loc.getMessage(
+				this.#isEntityListFullyLoaded(entity)
+					? 'TASKS_SCRUM_A11Y_AT_LIST_END'
+					: 'TASKS_SCRUM_A11Y_AT_LOADED_END'
+			));
+
+			return;
+		}
+
+		if (itemNodes.indexOf(lastMovedNode) === itemNodes.length - 1)
+		{
+			if (!this.hasUnloadedItems(entity))
+			{
+				this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_AT_LIST_END'));
+
+				return;
+			}
+
+			const loadedItemsCount = entity.getNumberRootItems();
+
+			this.fadeOutEntity(entity);
+
+			return this.loadNextEntityItems(entity)
+				.then(() => {
+					this.fadeInEntity(entity);
+
+					if (entity.getNumberRootItems() <= loadedItemsCount)
+					{
+						this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_AT_LIST_END'));
+
+						return;
+					}
+
+					return this.moveItemOnePositionDown(item);
+				}, () => {
+					this.fadeInEntity(entity);
+					this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_MOVE_FAILED'), 'assertive');
+				})
+			;
+		}
+
+		[...movedNodes].reverse().forEach((movedNode: HTMLElement) => {
+			entity.appendNodeAfterItem(movedNode, this.getNextItemNode(movedNode));
+		});
+		this.emit('itemPositionChanged');
+
+		this.scrollItemIntoView(item);
+
+		return this.updateItemsOrder(entity, movedItemIds, () => this.announceItemPosition(entity, item));
+	}
+
+	scrollItemIntoView(item: Item)
+	{
+		const itemNode = this.findItemNode(item.getId());
+
+		if (!itemNode)
+		{
+			return;
+		}
+
+		itemNode.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+	}
+
+	updateItemsOrder(entity: Entity, movedItemIds: Set, announceSuccess: Function, snapshot: ?Object = null): Promise
+	{
+		const sortInfo = this.calculateSort(entity.getListItemsNode(), movedItemIds);
+
+		return this.enqueueSortRequest([entity], { sortInfo })
+			.then(
+				() => {
+					this.restoreFocus(snapshot, 'success');
+
+					announceSuccess();
+				},
+				(response) => this.handleMoveRequestFailed(response, snapshot),
+			)
+		;
+	}
+
+	canMoveItemDown(entity: Entity, item: Item): boolean
+	{
+		return !entity.isLastItem(item) || this.hasUnloadedItems(entity);
+	}
+
+	hasUnloadedItems(entity: Entity): boolean
+	{
+		return entity.getNumberRootItems() < entity.getNumberTasks();
+	}
+
+	enqueueSortRequest(entities: Array<Entity>, data: Object): Promise
+	{
+		const entityIds = [...new Set(entities.map((entity: Entity) => entity.getId()))];
+		const previousRequests = entityIds.map((entityId) => (
+			this.sortRequests.get(entityId) ?? Promise.resolve()
+		));
+		const request = Promise.all(previousRequests)
+			.then(() => this.updateItemSort(data))
+		;
+		const queuedRequest = request.catch(() => {});
+
+		entityIds.forEach((entityId) => this.sortRequests.set(entityId, queuedRequest));
+
+		queuedRequest.then(() => {
+			entityIds.forEach((entityId) => {
+				if (this.sortRequests.get(entityId) === queuedRequest)
+				{
+					this.sortRequests.delete(entityId);
+				}
+			});
+		});
+
+		return request;
+	}
+
+	getItemIdsToMove(entity: Entity, item: Item): Set
+	{
+		const itemIds = new Set();
+
+		entity.getGroupModeItems().forEach((groupModeItem: Item) => {
+			itemIds.add(groupModeItem.getId());
+		});
+
+		itemIds.add(item.getId());
+
+		return itemIds;
+	}
+
+	hideSubTasksInEntity(entity: Entity)
+	{
+		entity.getItems().forEach((entityItem: Item) => {
+			if (entityItem.isParentTask() && entityItem.isShownSubTasks())
+			{
+				entityItem.hideSubTasks();
+			}
+		});
+	}
+
+	getItemNodes(entity: Entity): Array<HTMLElement>
+	{
+		return this.getItemNodesInContainer(entity.getListItemsNode());
+	}
+
+	getItemNodesInContainer(container: ?HTMLElement): Array<HTMLElement>
+	{
+		if (!container)
+		{
+			return [];
+		}
+
+		return [...container.children].filter((node: HTMLElement) => node.matches(ITEM_NODE_SELECTOR));
+	}
+
+	getSavedItemId(entity: ?Entity, itemId: number | string): ?number
+	{
+		if (!entity)
+		{
+			return null;
+		}
+
+		const normalizedId = (Type.isInteger(itemId) ? itemId : Number(itemId));
+		if (!Type.isInteger(normalizedId) || String(normalizedId) !== String(itemId))
+		{
+			return null;
+		}
+
+		const item = entity.getItems().get(normalizedId);
+
+		return (item && Type.isInteger(item.getId()) ? normalizedId : null);
+	}
+
+	areItemIdsSaved(entity: Entity, itemIds: Set): boolean
+	{
+		return [...itemIds].every((itemId: number | string) => (
+			Type.isInteger(itemId) && entity.getItems().has(itemId)
+		));
+	}
+
+	filterMovedNodes(itemNodes: Array<HTMLElement>, movedItemIds: Set): Array<HTMLElement>
+	{
+		const movedIds = new Set([...movedItemIds].map((itemId: number | string) => String(itemId)));
+
+		return itemNodes.filter((node: HTMLElement) => movedIds.has(node.dataset.id));
+	}
+
+	getPreviousItemNode(itemNode: HTMLElement): ?HTMLElement
+	{
+		let node = itemNode.previousElementSibling;
+
+		while (node && !node.matches(ITEM_NODE_SELECTOR))
+		{
+			node = node.previousElementSibling;
+		}
+
+		return node;
+	}
+
+	getNextItemNode(itemNode: HTMLElement): ?HTMLElement
+	{
+		let node = itemNode.nextElementSibling;
+
+		while (node && !node.matches(ITEM_NODE_SELECTOR))
+		{
+			node = node.nextElementSibling;
+		}
+
+		return node;
+	}
+
+	announceItemPosition(entity: Entity, item: Item)
+	{
+		const itemNodes = this.getItemNodes(entity);
+
+		const position = itemNodes.findIndex((node: HTMLElement) => node.dataset.id === String(item.getId()));
+
+		if (position < 0)
+		{
+			return;
+		}
+
+		const positionPhraseCode = (
+			this.#isEntityListFullyLoaded(entity)
+				? 'TASKS_SCRUM_A11Y_POSITION'
+				: 'TASKS_SCRUM_A11Y_POSITION_LOADED'
+		);
+
+		this.announce(Loc.getMessage(positionPhraseCode, {
+			'#num#': position + 1,
+			'#total#': itemNodes.length,
+		}));
+	}
+
+	announce(message: string, politeness: string = 'polite')
+	{
+		this.emit('a11yAnnounce', {message, politeness});
+	}
+
+	announceMoveSuccess(snapshot: ?Object, entityTo: Entity)
+	{
+		const entityName = this.getEntityName(entityTo);
+
+		if (snapshot && snapshot.selectedCount > 1)
+		{
+			this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_MOVED_GROUP', {
+				'#count#': snapshot.selectedCount,
+				'#name#': entityName,
+			}));
+
+			return;
+		}
+
+		if (entityTo.isBacklog())
+		{
+			this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_MOVED_TO_BACKLOG'));
+
+			return;
+		}
+
+		this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_MOVED_TO_SPRINT', {
+			'#name#': entityName,
+		}));
+	}
+
+	handleMoveCanceled(snapshot: ?Object)
+	{
+		this.restoreFocus(snapshot, 'confirmCanceled');
+
+		this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_MOVE_CANCELED'), 'assertive');
+	}
+
+	handleMoveFailed(snapshot: ?Object = null)
+	{
+		this.restoreFocus(snapshot, 'serverFailure');
+
+		this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_MOVE_FAILED'), 'assertive');
+	}
+
+	handleMoveRequestFailed(response: Object, snapshot: ?Object = null)
+	{
+		this.handleMoveFailed(snapshot);
+		this.requestSender.showErrorAlert(response);
+	}
+
+	announceMoveDenied()
+	{
+		this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_MOVE_DENIED'), 'assertive');
+	}
+
+	announceMoveDeniedNotSaved()
+	{
+		this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_MOVE_DENIED_NOT_SAVED'), 'assertive');
+	}
+
+	getEntityName(entity: Entity): string
+	{
+		return (entity.isBacklog() ? Loc.getMessage('TASKS_SCRUM_BACKLOG_TITLE') : entity.getName());
+	}
+
+	takeOperationSnapshot(entityFrom: Entity, item: Item, triggerButton: ?HTMLElement): Object
+	{
+		const focusedItemId = this.getFocusedItemId();
+		const movedItemIds = [...this.getItemIdsToMove(entityFrom, item)];
+
+		this.operationSnapshot = {
+			focusedItemId,
+			neighbourItemIds: this.getNeighbourItemIds(entityFrom, focusedItemId),
+			entityFromId: entityFrom.getId(),
+			entityToId: null,
+			movedItemIds,
+			selectedCount: movedItemIds.length,
+			invokedFrom: (triggerButton ? 'panelButton' : 'card'),
+			triggerButton,
+			focusOrigin: (Type.isElementNode(document.activeElement) ? document.activeElement : null),
+		};
+
+		return this.operationSnapshot;
+	}
+
+	updateOperationSnapshotTarget(snapshot: ?Object, entityTo: Entity, itemsInTargetOrder: Array<Item>)
+	{
+		if (!snapshot)
+		{
+			return;
+		}
+
+		snapshot.entityToId = entityTo.getId();
+		snapshot.movedItemIds = itemsInTargetOrder.map((movedItem: Item) => movedItem.getId());
+		snapshot.selectedCount = itemsInTargetOrder.length;
+	}
+
+	dropOperationSnapshot(snapshot: ?Object)
+	{
+		if (!snapshot || this.operationSnapshot === snapshot)
+		{
+			this.operationSnapshot = null;
+		}
+	}
+
+	isItemInOperation(itemId: number | string): boolean
+	{
+		if (!this.operationSnapshot)
+		{
+			return false;
+		}
+
+		return this.operationSnapshot.movedItemIds
+			.some((movedItemId: number | string) => String(movedItemId) === String(itemId))
+		;
+	}
+
+	takeFocusedItemSnapshot(item: Item, entity: ?Entity): ?Object
+	{
+		if (!entity || this.isItemInOperation(item.getId()))
+		{
+			return null;
+		}
+
+		const itemNode = item.getNode();
+
+		if (!itemNode || !itemNode.contains(document.activeElement))
+		{
+			return null;
+		}
+
+		return {
+			focusedItemId: item.getId(),
+			neighbourItemIds: this.getNeighbourItemIds(entity, item.getId()),
+			entityFromId: entity.getId(),
+			entityToId: null,
+			movedItemIds: [item.getId()],
+			selectedCount: 0,
+			invokedFrom: 'card',
+			triggerButton: null,
+			focusOrigin: document.activeElement,
+		};
+	}
+
+	restoreFocusAfterExternalChange(snapshot: ?Object)
+	{
+		if (!snapshot)
+		{
+			return;
+		}
+
+		const listNode = this.getEntityListNode(snapshot.entityFromId);
+		const itemNode = this.findItemNode(snapshot.focusedItemId, listNode);
+
+		if (itemNode)
+		{
+			const focusOrigin = snapshot.focusOrigin;
+			const focusTarget = (
+				Type.isElementNode(focusOrigin)
+				&& focusOrigin.isConnected
+				&& itemNode.contains(focusOrigin)
+					? focusOrigin
+					: itemNode
+			);
+
+			if (this.canMoveFocus(snapshot))
+			{
+				focusTarget.focus({ preventScroll: true });
+			}
+
+			return;
+		}
+
+		const focusTarget = this.restoreFocus(snapshot, 'itemLeftList');
+
+		if (!focusTarget)
+		{
+			return;
+		}
+
+		this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_ITEM_LEFT_LIST', {
+			'#name#': focusTarget.getAttribute('aria-label') ?? '',
+		}));
+	}
+
+	restoreFocus(snapshot: ?Object, outcome: string): ?HTMLElement
+	{
+		if (!snapshot)
+		{
+			return null;
+		}
+
+		const focusTarget = this.getFocusTarget(snapshot, outcome);
+
+		if (focusTarget && this.canMoveFocus(snapshot))
+		{
+			focusTarget.focus({ preventScroll: true });
+		}
+
+		this.dropOperationSnapshot(snapshot);
+
+		return focusTarget;
+	}
+
+	getFocusTarget(snapshot: Object, outcome: string): ?HTMLElement
+	{
+		if (outcome === 'success')
+		{
+			return this.findItemNode(snapshot.movedItemIds[0]) ?? this.findNeighbourNode(snapshot);
+		}
+
+		if (outcome === 'itemLeftList')
+		{
+			return this.findNeighbourNode(snapshot);
+		}
+
+		const button = snapshot.triggerButton;
+
+		if (snapshot.invokedFrom === 'panelButton' && button && button.isConnected)
+		{
+			return button;
+		}
+
+		return this.findItemNode(snapshot.focusedItemId);
+	}
+
+	canMoveFocus(snapshot: Object): boolean
+	{
+		const activeElement = document.activeElement;
+
+		if (!Type.isElementNode(activeElement) || activeElement === document.body)
+		{
+			return true;
+		}
+
+		const isCaretInTextField = (activeElement.matches('input, textarea') || activeElement.isContentEditable);
+
+		if (isCaretInTextField || activeElement.closest('.popup-window'))
+		{
+			return false;
+		}
+
+		return activeElement === snapshot.focusOrigin || activeElement === snapshot.triggerButton;
+	}
+
+	keepFocusOnMovedItem(item: Item)
+	{
+		if (!this.operationSnapshot || document.activeElement !== document.body)
+		{
+			return;
+		}
+
+		const itemNode = this.findItemNode(item.getId());
+
+		if (itemNode)
+		{
+			itemNode.focus({ preventScroll: true });
+		}
+	}
+
+	getFocusedItemId(): ?string
+	{
+		const activeElement = document.activeElement;
+
+		if (!Type.isElementNode(activeElement))
+		{
+			return null;
+		}
+
+		const itemNode = activeElement.closest(ITEM_NODE_SELECTOR);
+
+		return (itemNode ? itemNode.dataset.id : null);
+	}
+
+	getNeighbourItemIds(entity: Entity, itemId: ?number | ?string): Array<string>
+	{
+		if (!itemId)
+		{
+			return [];
+		}
+
+		const itemNodes = this.getItemNodes(entity);
+
+		const position = itemNodes.findIndex((node: HTMLElement) => node.dataset.id === String(itemId));
+
+		if (position < 0)
+		{
+			return [];
+		}
+
+		return [itemNodes[position + 1], itemNodes[position - 1]]
+			.filter((node: ?HTMLElement) => Boolean(node))
+			.map((node: HTMLElement) => node.dataset.id)
+		;
+	}
+
+	findNeighbourNode(snapshot: Object): ?HTMLElement
+	{
+		const listNode = this.getEntityListNode(snapshot.entityFromId);
+
+		if (!listNode)
+		{
+			return null;
+		}
+
+		const neighbourNode = snapshot.neighbourItemIds
+			.map((itemId: string) => this.findItemNode(itemId, listNode))
+			.find((node: ?HTMLElement) => Boolean(node))
+		;
+
+		return neighbourNode ?? listNode;
+	}
+
+	findItemNode(itemId: ?number | ?string, container: ?HTMLElement): ?HTMLElement
+	{
+		const searchNode = container ?? this.planBuilder.getScrumContainer();
+
+		if (!itemId || !searchNode)
+		{
+			return null;
+		}
+
+		return searchNode.querySelector(`.tasks-scrum__item[data-id="${CSS.escape(String(itemId))}"]`);
+	}
+
+	getEntityListNode(entityId: number): ?HTMLElement
+	{
+		const entity = this.entityStorage.findEntityByEntityId(entityId);
+
+		return (entity ? entity.getListItemsNode() : null);
+	}
+
+	moveItemToUp(item: Item, listItemsNode, updateSort = true, notifyPositionChanged = true)
 	{
 		Dom.insertBefore(item.getNode(), listItemsNode.firstElementChild);
+		if (notifyPositionChanged)
+		{
+			this.emit('itemPositionChanged');
+		}
 
 		if (updateSort)
 		{
@@ -665,9 +1400,13 @@ export class ItemMover extends EventEmitter
 		}
 	}
 
-	moveItemToDown(item, listItemsNode, updateSort = true)
+	moveItemToDown(item, listItemsNode, updateSort = true, notifyPositionChanged = true)
 	{
 		Dom.insertBefore(item.getNode(), listItemsNode.lastElementChild);
+		if (notifyPositionChanged)
+		{
+			this.emit('itemPositionChanged');
+		}
 
 		if (updateSort)
 		{
@@ -677,39 +1416,61 @@ export class ItemMover extends EventEmitter
 
 	updateItemsSort(item: Item, listItemsNode: HTMLElement)
 	{
-		this.requestSender.updateItemSort({
+		if (!Type.isInteger(item.getId()))
+		{
+			this.announceMoveDeniedNotSaved();
+
+			return;
+		}
+
+		const entity = this.entityStorage.findEntityByItemId(item.getId());
+		if (!entity || !this.areItemIdsSaved(entity, new Set([item.getId()])))
+		{
+			this.announceMoveDeniedNotSaved();
+
+			return;
+		}
+
+		this.enqueueSortRequest([entity], {
 			itemIds: [item.getId()],
 			sortInfo: this.calculateSort(listItemsNode, new Set([item.getId()])),
 		}).catch((response) => {
-			this.handleUpdateItemSortError(response);
+			this.requestSender.showErrorAlert(response);
 		});
 	}
 
-	moveInCurrentContainer(itemIds: Set<Item>, entity: Entity): Promise
+	moveInCurrentContainer(itemIds: Set<Item>, entity: Entity)
 	{
-		return this.requestSender.updateItemSort({
+		if (!this.areItemIdsSaved(entity, itemIds))
+		{
+			this.announceMoveDeniedNotSaved();
+
+			return Promise.resolve(false);
+		}
+
+		return this.enqueueSortRequest([entity], {
 			sortInfo: this.calculateSort(entity.getListItemsNode(), itemIds),
-		}).then(() => true).catch((response) => {
-			this.handleUpdateItemSortError(response);
-			return false;
+		}).catch((response) => {
+			this.requestSender.showErrorAlert(response);
 		});
 	}
 
-	moveInAnotherContainer(itemIds: Set<Item>, sourceEntity: Entity, endEntity: Entity): Promise
+	moveInAnotherContainer(itemIds: Set<Item>, sourceEntity: Entity, endEntity: Entity)
 	{
-		return this.requestSender.updateItemSort({
+		if (!this.areItemIdsSaved(endEntity, itemIds))
+		{
+			this.announceMoveDeniedNotSaved();
+
+			return Promise.resolve(false);
+		}
+
+		return this.enqueueSortRequest([sourceEntity, endEntity], {
 			entityId: endEntity.getId(),
 			itemIds: [...itemIds],
 			sortInfo: this.calculateSort(endEntity.getListItemsNode(), itemIds, true),
 		})
-			.then(() => {
-				this.updateEntityCounters(sourceEntity, endEntity);
-				return true;
-			})
-			.catch((response) => {
-				this.handleUpdateItemSortError(response);
-				return false;
-			})
+			.then(() => this.updateEntityCounters(sourceEntity, endEntity))
+			.catch((response) => this.requestSender.showErrorAlert(response))
 		;
 	}
 
@@ -729,89 +1490,114 @@ export class ItemMover extends EventEmitter
 	calculateSort(container, updatedItemsIds?: Set, moveToAnotherEntity = false): ItemsSortInfo
 	{
 		const listSortInfo = {};
-		const items = [...container.querySelectorAll('[data-sort]')];
+		const entity = this.entityStorage.findEntityByEntityId(container.dataset.entityId);
+		const itemIdsByNode = new Map();
+		const items = this.getItemNodesInContainer(container).filter((itemNode: HTMLElement) => {
+			const itemId = this.getSavedItemId(entity, itemNode.dataset.id);
+			if (!Type.isInteger(itemId))
+			{
+				return false;
+			}
+
+			itemIdsByNode.set(itemNode, itemId);
+
+			return true;
+		});
 
 		const currentValues = new Map();
 		items.forEach((itemNode) => {
-			const itemId = parseInt(itemNode.dataset.id, 10);
+			const itemId = itemIdsByNode.get(itemNode);
 			const sortValue = parseFloat(itemNode.dataset.sort) || 0;
 			currentValues.set(itemId, sortValue);
 		});
 
 		if (updatedItemsIds && updatedItemsIds.size > 0)
 		{
-			const itemIdToIndexMap = new Map();
-			items.forEach((itemNode, index) => {
-				const itemId = parseInt(itemNode.dataset.id, 10);
-				itemIdToIndexMap.set(itemId, index);
-			});
+			const updatedItemIds = new Set([...updatedItemsIds].filter((itemId: number | string) => (
+				Type.isInteger(itemId) && entity && entity.getItems().has(itemId)
+			)));
 
 			const newSortValues = new Map();
-
-			updatedItemsIds.forEach((itemId) => {
-				const currentIndex = itemIdToIndexMap.get(itemId);
-				if (Type.isUndefined(currentIndex))
+			let currentIndex = 0;
+			while (currentIndex < items.length)
+			{
+				if (!updatedItemIds.has(itemIdsByNode.get(items[currentIndex])))
 				{
-					return;
+					currentIndex++;
+
+					continue;
 				}
 
-				let previousItemId = null;
-				let nextItemId = null;
-				let newSort = 1024;
-
-				if (currentIndex > 0)
+				const groupStartIndex = currentIndex;
+				while (
+					currentIndex < items.length
+					&& updatedItemIds.has(itemIdsByNode.get(items[currentIndex]))
+				)
 				{
-					previousItemId = parseInt(items[currentIndex - 1].dataset.id, 10);
+					currentIndex++;
 				}
 
-				if (currentIndex < items.length - 1)
+				const groupEndIndex = currentIndex - 1;
+				const groupSize = groupEndIndex - groupStartIndex + 1;
+				const previousItemId = (
+					groupStartIndex > 0 ? itemIdsByNode.get(items[groupStartIndex - 1]) : null
+				);
+				const nextItemId = (
+					currentIndex < items.length ? itemIdsByNode.get(items[currentIndex]) : null
+				);
+				const previousSort = (
+					previousItemId === null ? null : (currentValues.get(previousItemId) || null)
+				);
+				const nextSort = (
+					nextItemId === null ? null : (currentValues.get(nextItemId) || null)
+				);
+
+				let sortStep = ITEM_SORT_STEP;
+				let firstSort = ITEM_SORT_STEP;
+				if (previousSort !== null && nextSort !== null && nextSort > previousSort)
 				{
-					nextItemId = parseInt(items[currentIndex + 1].dataset.id, 10);
+					sortStep = (nextSort - previousSort) / (groupSize + 1);
+					firstSort = previousSort + sortStep;
+				}
+				else if (previousSort !== null)
+				{
+					firstSort = previousSort + ITEM_SORT_STEP;
+				}
+				else if (nextSort !== null)
+				{
+					sortStep = nextSort / (groupSize + 1);
+					firstSort = sortStep;
 				}
 
-				if (previousItemId === null && nextItemId !== null)
+				for (let index = groupStartIndex; index <= groupEndIndex; index++)
 				{
-					const nextSort = currentValues.get(nextItemId) || 0;
-					newSort = nextSort / 2;
-				}
-				else if (previousItemId !== null && nextItemId === null)
-				{
-					const previousSort = currentValues.get(previousItemId) || 0;
-					newSort = previousSort + 1024;
-				}
-				else if (previousItemId !== null && nextItemId !== null)
-				{
-					const previousSort = currentValues.get(previousItemId) || 0;
-					const nextSort = currentValues.get(nextItemId) || 0;
-					newSort = (previousSort + nextSort) / 2;
-				}
+					const itemId = itemIdsByNode.get(items[index]);
+					const itemPreviousId = (index > 0 ? itemIdsByNode.get(items[index - 1]) : null);
+					const itemNextId = (
+						index < items.length - 1 ? itemIdsByNode.get(items[index + 1]) : null
+					);
 
-				newSortValues.set(itemId, newSort);
+					newSortValues.set(itemId, firstSort + sortStep * (index - groupStartIndex));
 
-				const tmpId = Text.getRandom();
-				listSortInfo[itemId] = {
-					previousItemId,
-					nextItemId,
-				};
+					listSortInfo[itemId] = {
+						previousItemId: itemPreviousId,
+						nextItemId: itemNextId,
+						tmpId: Text.getRandom(),
+						updatedItemId: itemId,
+					};
 
-				if (moveToAnotherEntity)
-				{
-					listSortInfo[itemId].entityId = parseInt(container.dataset.entityId, 10);
-				}
-
-				listSortInfo[itemId].tmpId = tmpId;
-				listSortInfo[itemId].updatedItemId = itemId;
-			});
-
-			updatedItemsIds.forEach((itemId) => {
-				const newSort = newSortValues.get(itemId);
-				if (newSort)
-				{
-					const item = this.entityStorage.findItemByItemId(itemId);
-					if (item)
+					if (moveToAnotherEntity)
 					{
-						item.setSort(newSort);
+						listSortInfo[itemId].entityId = parseInt(container.dataset.entityId, 10);
 					}
+				}
+			}
+
+			newSortValues.forEach((newSort: number, itemId: number) => {
+				const item = (entity ? entity.getItems().get(itemId) : null);
+				if (item)
+				{
+					item.setSort(newSort);
 				}
 			});
 		}
@@ -821,48 +1607,122 @@ export class ItemMover extends EventEmitter
 		return listSortInfo;
 	}
 
-	moveToAnotherEntity(entityFrom: Entity, item: Item, targetEntity: ?Entity, bindButton?: HTMLElement)
+	updateItemSort(data): Promise
 	{
+		return this.requestSender.updateItemSort(data)
+			.then((response) => {
+				const itemsSortInfo = (
+					Type.isPlainObject(response.data) ? response.data.items : null
+				);
+				if (Type.isPlainObject(itemsSortInfo))
+				{
+					Object.entries(itemsSortInfo).forEach(([itemId, sortInfo]) => {
+						const item = this.entityStorage.findItemByItemId(parseInt(itemId, 10));
+						const sort = parseFloat(sortInfo.sort);
+						if (item && Number.isFinite(sort))
+						{
+							item.setSort(sort);
+						}
+					});
+				}
+
+				return response;
+			})
+		;
+	}
+
+	moveToAnotherEntity(entityFrom: Entity, item: Item, targetEntity: ?Entity, bindButton?: HTMLElement): Promise
+	{
+		if (!this.areItemIdsSaved(entityFrom, this.getItemIdsToMove(entityFrom, item)))
+		{
+			this.announceMoveDeniedNotSaved();
+
+			return Promise.resolve(false);
+		}
+
 		const isMoveToSprint = (Type.isNull(targetEntity));
 
 		const sprints = (isMoveToSprint ? this.entityStorage.getSprintsAvailableForFilling(entityFrom) : null);
+
+		const needsNewSprint = (isMoveToSprint && sprints.size === 0);
+
+		if (needsNewSprint && this.creatingSprint)
+		{
+			return Promise.resolve(false);
+		}
+
+		const snapshot = this.takeOperationSnapshot(entityFrom, item, bindButton);
 
 		if (isMoveToSprint)
 		{
 			if (sprints.size > 1)
 			{
-				this.showListSprintsToMove(entityFrom, item, bindButton);
-			}
-			else
-			{
-				if (sprints.size === 0)
-				{
-					this.planBuilder.createSprint().then((sprint: Sprint) => {
-						this.moveToWithGroupMode(entityFrom, sprint, item, true, false);
-					});
-				}
-				else
-				{
-					sprints.forEach((sprint: Sprint) => {
-						this.moveToWithGroupMode(entityFrom, sprint, item, true, false);
-					});
-				}
-			}
-		}
-		else
-		{
-			const message = Loc.getMessage('TASKS_SCRUM_CONFIRM_TEXT_MOVE_TASKS_FROM_ACTIVE');
+				this.showListSprintsToMove(entityFrom, item, bindButton, snapshot);
 
-			this.onMoveConfirm(entityFrom, message)
-				.then(() => {
-					this.moveToWithGroupMode(entityFrom, targetEntity, item, false, false);
-				})
-				.catch(() => {})
-			;
+				return Promise.resolve(false);
+			}
+
+			if (needsNewSprint)
+			{
+				this.creatingSprint = true;
+
+				return this.planBuilder.createSprint()
+					.then((sprint: ?Sprint) => {
+						if (!sprint)
+						{
+							this.handleMoveFailed(snapshot);
+
+							return false;
+						}
+
+						this.moveToWithGroupMode(entityFrom, sprint, item, true, false, snapshot);
+
+						return true;
+					})
+					.finally(() => {
+						this.creatingSprint = false;
+					})
+				;
+			}
+
+			this.moveToWithGroupMode(
+				entityFrom,
+				sprints.values().next().value,
+				item,
+				true,
+				false,
+				snapshot,
+			);
+
+			return Promise.resolve(true);
 		}
+
+		const message = Loc.getMessage('TASKS_SCRUM_CONFIRM_TEXT_MOVE_TASKS_FROM_ACTIVE');
+
+		return this.onMoveConfirm(entityFrom, message)
+			.then(
+				() => {
+					this.moveToWithGroupMode(entityFrom, targetEntity, item, false, false, snapshot);
+
+					return true;
+				},
+				() => {
+					this.handleMoveCanceled(snapshot);
+
+					return false;
+				},
+			)
+		;
 	}
 
-	moveToWithGroupMode(entityFrom: Entity, entityTo: Entity, item?: Item, moveToEnd = true, update = true)
+	moveToWithGroupMode(
+		entityFrom: Entity,
+		entityTo: Entity,
+		item?: Item,
+		moveToEnd = true,
+		update = true,
+		snapshot: ?Object = null,
+	)
 	{
 		const groupModeItems = entityFrom.getGroupModeItems();
 
@@ -884,53 +1744,75 @@ export class ItemMover extends EventEmitter
 			}
 		});
 
+		const itemsInTargetOrder = (moveToEnd ? sortedItems : [...sortedItems].reverse());
+
+		this.updateOperationSnapshotTarget(snapshot, entityTo, itemsInTargetOrder);
+
 		const updateVisibilitySprints = (
 			entityTo.isBacklog()
 				? Promise.resolve()
 				: this.planBuilder.updateVisibilitySprints(entityTo)
 		);
 
-		updateVisibilitySprints.then(() => {
+		updateVisibilitySprints
+			.then(() => {
+				this.fadeOutEntity(entityTo);
 
-			this.fadeOutEntity(entityTo);
+				const immediately = (!moveToEnd || !entityTo.isWaitingLoadItems());
 
-			const immediately = (!moveToEnd || !entityTo.isWaitingLoadItems());
+				return this.loadEntityList(entityTo, immediately)
+					.then(() => {
+						this.fadeInEntity(entityTo);
 
-			this.loadEntityList(entityTo, immediately)
-				.then(() => {
-					this.fadeInEntity(entityTo);
+						const sortedItemsIds = new Set();
 
-					const sortedItemsIds = new Set();
+						sortedItems.forEach((groupModeItem: Item) => {
+							this.moveTo(entityFrom, entityTo, groupModeItem, moveToEnd, update);
+							sortedItemsIds.add(groupModeItem.getId());
+							groupModeItem.activateBlinking();
+						});
 
-					sortedItems.forEach((groupModeItem: Item) => {
-						this.moveTo(entityFrom, entityTo, groupModeItem, moveToEnd, update);
-						sortedItemsIds.add(groupModeItem.getId());
-						groupModeItem.activateBlinking();
-					});
+						this.scroller.scrollToItem(sortedItems.values().next().value);
 
-					this.scroller.scrollToItem(sortedItems.values().next().value);
+						this.enqueueSortRequest([entityFrom, entityTo], {
+							entityId: entityTo.getId(),
+							itemIds: [...sortedItemsIds],
+							sortInfo: this.calculateSort(entityTo.getListItemsNode(), sortedItemsIds, true),
+						})
+							.then(() => {
+								this.updateEntityCounters(entityFrom, entityTo);
 
-					this.requestSender.updateItemSort({
-						entityId: entityTo.getId(),
-						itemIds: [...sortedItemsIds],
-						sortInfo: this.calculateSort(entityTo.getListItemsNode(), sortedItemsIds, true),
+								if (snapshot)
+								{
+									this.restoreFocus(snapshot, 'success');
+
+									this.announceMoveSuccess(snapshot, entityTo);
+								}
+							})
+							.catch((response) => this.handleMoveRequestFailed(response, snapshot))
+						;
+
+						entityFrom.deactivateGroupMode();
+						entityTo.deactivateGroupMode();
 					})
-						.then(() => {
-							this.updateEntityCounters(entityFrom, entityTo);
-						})
-						.catch((response) => {
-							this.handleUpdateItemSortError(response);
-						})
-					;
+				;
+			})
+			.catch(() => {
+				this.fadeInEntity(entityTo);
 
-					entityFrom.deactivateGroupMode();
-					entityTo.deactivateGroupMode();
-				})
-			;
-		});
+				this.handleMoveFailed(snapshot);
+			})
+		;
 	}
 
-	moveTo(entityFrom: Entity, entityTo: Entity, item: Item, moveToEnd = true, update = true)
+	moveTo(
+		entityFrom: Entity,
+		entityTo: Entity,
+		item: Item,
+		moveToEnd = true,
+		update = true,
+		notifyPositionChanged = true
+	)
 	{
 		const itemNode = item.getNode();
 		const entityListNode = entityTo.getListItemsNode();
@@ -950,6 +1832,12 @@ export class ItemMover extends EventEmitter
 		}
 
 		this.moveItemFromEntityToEntity(item, entityFrom, entityTo);
+		if (notifyPositionChanged)
+		{
+			this.emit('itemPositionChanged');
+		}
+
+		this.keepFocusOnMovedItem(item);
 
 		if (update)
 		{
@@ -963,8 +1851,13 @@ export class ItemMover extends EventEmitter
 		const itemSort = item.getSort();
 
 		const entityListNode = entityTo.getListItemsNode();
+		if (entityFrom.getId() === entityTo.getId() && itemNode.parentNode === entityListNode)
+		{
+			Dom.remove(itemNode);
+		}
 
 		const bindItemNode = this.#findInsertionPosition(entityListNode, itemSort);
+		const loaderNode = entityTo.getLoaderNode();
 
 		if (Dom.hasClass(bindItemNode, 'tasks-scrum__item'))
 		{
@@ -976,19 +1869,26 @@ export class ItemMover extends EventEmitter
 
 			Dom.insertBefore(itemNode, bindItemNode);
 		}
+		else if (loaderNode)
+		{
+			Dom.insertBefore(itemNode, loaderNode);
+		}
 		else
 		{
 			Dom.append(itemNode, entityListNode);
 		}
 
 		this.moveItemFromEntityToEntity(item, entityFrom, entityTo);
+		this.emit('itemPositionChanged');
 
 		this.updateEntityCounters(entityFrom, entityTo);
 	}
 
 	#findInsertionPosition(container: HTMLElement, targetSort: number): ?HTMLElement
 	{
-		const items = [...container.querySelectorAll('.tasks-scrum__item[data-sort]')];
+		const items = [...container.children]
+			.filter((itemNode) => Dom.hasClass(itemNode, 'tasks-scrum__item') && !Type.isUndefined(itemNode.dataset.sort))
+		;
 		if (items.length === 0)
 		{
 			return null;
@@ -1019,14 +1919,23 @@ export class ItemMover extends EventEmitter
 
 	moveItemFromEntityToEntity(item: Item, entityFrom: Entity, entityTo: Entity)
 	{
+		if (entityFrom.getId() !== entityTo.getId() && !item.isSubTask())
+		{
+			entityFrom.adjustNumberTasks(-1);
+			entityTo.adjustNumberTasks(1);
+		}
+
 		entityFrom.removeItem(item);
 
 		item.setParentEntity(entityTo.getId(), entityTo.getEntityType());
 
 		entityTo.setItem(item);
+
+		entityFrom.getListItems()?.refreshFocusZone();
+		entityTo.getListItems()?.refreshFocusZone();
 	}
 
-	showListSprintsToMove(entityFrom: Entity, item: Item, button: HTMLElement)
+	showListSprintsToMove(entityFrom: Entity, item: Item, button: HTMLElement, snapshot: Object)
 	{
 		const id = `item-sprint-action-${entityFrom.getEntityType() + entityFrom.getId() + item.getId()}`;
 
@@ -1041,8 +1950,14 @@ export class ItemMover extends EventEmitter
 			id: id,
 			bindElement: button,
 			offsetTop: 12,
-			offsetLeft: -32
+			offsetLeft: -32,
+			ariaLabel: Loc.getMessage('TASKS_SCRUM_A11Y_SPRINT_MENU_LABEL'),
+			focusTrap: true
 		});
+
+		this.setMenuTriggerState(button, true);
+
+		let sprintSelected = false;
 
 		this.entityStorage.getSprints().forEach((sprint) => {
 			if (!sprint.isCompleted() && !this.isSameSprint(entityFrom, sprint))
@@ -1055,11 +1970,18 @@ export class ItemMover extends EventEmitter
 						{
 							message = Loc.getMessage('TASKS_SCRUM_CONFIRM_TEXT_MOVE_TASKS_FROM_ACTIVE');
 						}
+
+						sprintSelected = true;
+
 						this.onMoveConfirm(entityFrom, message)
-							.then(() => {
-								this.moveToWithGroupMode(entityFrom, sprint, item, true, false);
-							})
-							.catch(() => {})
+							.then(
+								() => {
+									this.moveToWithGroupMode(entityFrom, sprint, item, true, false, snapshot);
+								},
+								() => {
+									this.handleMoveCanceled(snapshot);
+								},
+							)
 						;
 						menuItem.getMenuWindow().close();
 					}
@@ -1068,8 +1990,18 @@ export class ItemMover extends EventEmitter
 		});
 
 		this.moveToSprintMenu.getPopupWindow().subscribe('onClose', () => {
+			const menuContainer = this.moveToSprintMenu.getPopupWindow().getPopupContainer();
+
 			this.moveToSprintMenu.destroy();
 			this.moveToSprintMenu = null;
+			this.setMenuTriggerState(button, false);
+
+			if (!sprintSelected)
+			{
+				this.restoreFocusToTrigger(button, menuContainer);
+				this.dropOperationSnapshot(snapshot);
+			}
+
 			this.emit('moveToSprintMenuClose');
 		});
 
@@ -1096,25 +2028,325 @@ export class ItemMover extends EventEmitter
 			id: id,
 			bindElement: button,
 			offsetTop: 12,
-			offsetLeft: -28
+			offsetLeft: -28,
+			ariaLabel: Loc.getMessage('TASKS_SCRUM_A11Y_MOVE_MENU_LABEL'),
+			focusTrap: true
 		});
+
+		this.setMenuTriggerState(button, true);
 
 		listToMove.forEach((item) => {
 			this.moveItemMenu.addMenuItem(item);
 		});
 
 		this.moveItemMenu.getPopupWindow().subscribe('onClose', () => {
+			const menuContainer = this.moveItemMenu.getPopupWindow().getPopupContainer();
+
 			this.moveItemMenu.destroy();
 			this.moveItemMenu = null;
+			this.setMenuTriggerState(button, false);
+			this.restoreFocusToTrigger(button, menuContainer);
 			this.emit('moveMenuClose');
 		});
 
 		this.moveItemMenu.show();
 	}
 
+	setMenuTriggerState(button: ?HTMLElement, expanded: boolean)
+	{
+		if (!button)
+		{
+			return;
+		}
+
+		Dom.attr(button, 'aria-haspopup', 'menu');
+
+		setExpanded(button, expanded);
+	}
+
+	restoreFocusToTrigger(button: ?HTMLElement, closingContainer: ?HTMLElement = null)
+	{
+		restoreTriggerFocus(button, document, closingContainer);
+	}
+
+	moveToItem(item: Item, button: HTMLElement)
+	{
+		const entity = this.entityStorage.findEntityByItemId(item.getId());
+
+		if (!entity)
+		{
+			return;
+		}
+
+		const snapshot = this.takeOperationSnapshot(entity, item, button);
+
+		if (this.#isEntityListFullyLoaded(entity))
+		{
+			this.showMoveToItemDialog(entity, item, button, snapshot);
+
+			return;
+		}
+
+		this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_LIST_LOADING'));
+
+		this.fadeOutEntity(entity);
+
+		this.loadEntityList(entity, false)
+			.then(() => {
+				this.fadeInEntity(entity);
+
+				if (!this.isMoveToItemRequestActual(item, button, snapshot))
+				{
+					this.dropOperationSnapshot(snapshot);
+
+					return;
+				}
+
+				this.showMoveToItemDialog(entity, item, button, snapshot);
+			})
+			.catch(() => {
+				this.fadeInEntity(entity);
+
+				if (!this.isMoveToItemRequestActual(item, button, snapshot))
+				{
+					this.dropOperationSnapshot(snapshot);
+
+					return;
+				}
+
+				this.handleMoveFailed(snapshot);
+			})
+		;
+	}
+
+	isMoveToItemRequestActual(item: Item, button: HTMLElement, snapshot: Object): boolean
+	{
+		const itemNode = item.getNode();
+
+		return Boolean(
+			this.operationSnapshot === snapshot
+			&& snapshot.movedItemIds.every((movedItemId: number | string) => {
+				const movedItemEntity = this.entityStorage.findEntityByItemId(movedItemId);
+
+				return Boolean(movedItemEntity && movedItemEntity.getId() === snapshot.entityFromId);
+			})
+			&& button.isConnected
+			&& Dom.isShown(button)
+			&& itemNode
+			&& itemNode.isConnected
+		);
+	}
+
+	#isEntityListFullyLoaded(entity: Entity): boolean
+	{
+		return (
+			this.planBuilder.isAllItemsLoaded(entity)
+			|| (!entity.isWaitingLoadItems() && !this.planBuilder.isLoadItemsRepeatLimitReached(entity))
+		);
+	}
+
+	showMoveToItemDialog(entity: Entity, item: Item, button: HTMLElement, snapshot: Object)
+	{
+		if (this.moveToItemDialog)
+		{
+			this.dropOperationSnapshot(snapshot);
+
+			return;
+		}
+
+		if (!this.isMoveToItemRequestActual(item, button, snapshot))
+		{
+			this.dropOperationSnapshot(snapshot);
+
+			return;
+		}
+
+		const targets = this.getMoveToItemTargets(entity, snapshot);
+
+		if (targets.length === 0)
+		{
+			this.announceMoveDenied();
+			this.dropOperationSnapshot(snapshot);
+
+			return;
+		}
+
+		let neighbourSelected = false;
+
+		this.moveToItemDialog = new Dialog({
+			targetNode: button,
+			enableSearch: true,
+			ariaLabel: Loc.getMessage('TASKS_SCRUM_A11Y_MOVE_TO_ITEM_DIALOG_LABEL'),
+			items: targets,
+			events: {
+				'Item:onSelect': (baseEvent: BaseEvent) => {
+					const selectedItem = baseEvent.getData().item;
+
+					neighbourSelected = true;
+
+					this.moveToItemDialog.hide();
+
+					this.moveItemBeforeItem(
+						entity,
+						item,
+						selectedItem.getId(),
+						selectedItem.getTitle(),
+						snapshot,
+					);
+				},
+				onHide: () => {
+					const dialogContainer = this.moveToItemDialog.getPopup().getPopupContainer();
+
+					this.moveToItemDialog.destroy();
+					this.moveToItemDialog = null;
+
+					this.restoreFocusToTrigger(button, dialogContainer);
+
+					if (!neighbourSelected)
+					{
+						this.dropOperationSnapshot(snapshot);
+					}
+				}
+			}
+		});
+
+		this.moveToItemDialog.show();
+	}
+
+	getMoveToItemTargets(entity: Entity, snapshot: Object): Array<Object>
+	{
+		const excludedItemIds = new Set(snapshot.movedItemIds);
+
+		const itemNodes = this.getItemNodes(entity);
+
+		const itemsByNodeId = new Map();
+
+		entity.getItems().forEach((entityItem: Item) => {
+			itemsByNodeId.set(String(entityItem.getId()), entityItem);
+		});
+
+		const targets = [];
+
+		itemNodes.forEach((node: HTMLElement, index: number) => {
+			const targetItem = itemsByNodeId.get(node.dataset.id);
+
+			if (!targetItem || !Type.isInteger(targetItem.getId()) || excludedItemIds.has(targetItem.getId()))
+			{
+				return;
+			}
+
+			targets.push({
+				id: targetItem.getId(),
+				entityId: MOVE_TO_ITEM_ENTITY_ID,
+				tabs: MOVE_TO_ITEM_TAB_ID,
+				title: targetItem.getName().getValue(),
+				subtitle: Loc.getMessage('TASKS_SCRUM_A11Y_POSITION', {
+					'#num#': index + 1,
+					'#total#': itemNodes.length,
+				}),
+			});
+		});
+
+		return targets;
+	}
+
+	moveItemBeforeItem(
+		entity: Entity,
+		item: Item,
+		neighbourId: number | string,
+		neighbourName: string,
+		snapshot: ?Object,
+	)
+	{
+		const movedItemIds = (
+			snapshot
+				? new Set(snapshot.movedItemIds)
+				: this.getItemIdsToMove(entity, item)
+		);
+
+		this.hideSubTasksInEntity(entity);
+
+		const itemNodes = this.getItemNodes(entity);
+
+		const neighbourNode = itemNodes.find((node: HTMLElement) => node.dataset.id === String(neighbourId));
+
+		if (!neighbourNode)
+		{
+			this.restoreFocus(snapshot, 'clientDenied');
+
+			this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_MOVE_FAILED'), 'assertive');
+
+			return;
+		}
+
+		this.filterMovedNodes(itemNodes, movedItemIds).forEach((movedNode: HTMLElement) => {
+			Dom.insertBefore(movedNode, neighbourNode);
+		});
+		this.emit('itemPositionChanged');
+
+		this.updateItemsOrder(
+			entity,
+			movedItemIds,
+			() => {
+				this.announce(Loc.getMessage('TASKS_SCRUM_A11Y_MOVED_BEFORE_ITEM', {
+					'#name#': neighbourName,
+				}));
+			},
+			snapshot,
+		);
+	}
+
+	retryLoadedItemsSortSync(entity: Entity): Promise
+	{
+		return new Promise((resolve, reject) => {
+			setTimeout(() => {
+				this.syncLoadedItemsSort(entity).then(resolve, reject);
+			}, SORT_SYNC_RETRY_DELAY);
+		});
+	}
+
+	syncLoadedItemsSort(entity: Entity): Promise
+	{
+		const itemIds = this.getItemNodes(entity)
+			.map((node: HTMLElement) => parseInt(node.dataset.id, 10))
+			.filter((itemId: number) => itemId > 0)
+		;
+
+		if (itemIds.length === 0)
+		{
+			return Promise.resolve();
+		}
+
+		return this.requestSender.getItemData({itemIds})
+			.then((response) => {
+				response.data.forEach((itemData: ItemParams) => {
+					const loadedItem = this.entityStorage.findItemByItemId(itemData.id);
+					if (loadedItem && !Type.isUndefined(itemData.sort))
+					{
+						loadedItem.setSort(itemData.sort);
+					}
+				});
+			})
+		;
+	}
+
 	hasActionPanelDialog(): boolean
 	{
-		return (this.moveItemMenu || this.moveToSprintMenu)
+		return Boolean(this.moveItemMenu || this.moveToSprintMenu || this.moveToItemDialog);
+	}
+
+	hasFocusInsideActionPanelDialog(): boolean
+	{
+		return hasFocusInsidePopups(this.getActionPanelDialogPopups(), document);
+	}
+
+	getActionPanelDialogPopups(): Array<Object>
+	{
+		return [
+			(this.moveItemMenu ? this.moveItemMenu.getPopupWindow() : null),
+			(this.moveToSprintMenu ? this.moveToSprintMenu.getPopupWindow() : null),
+			(this.moveToItemDialog ? this.moveToItemDialog.getPopup() : null),
+		].filter((popup: ?Object) => Boolean(popup));
 	}
 
 	closeActionPanelDialogs()
@@ -1128,20 +2360,33 @@ export class ItemMover extends EventEmitter
 		{
 			this.moveToSprintMenu.getPopupWindow().close();
 		}
+
+		if (this.moveToItemDialog)
+		{
+			this.moveToItemDialog.hide();
+		}
+	}
+
+	cancelPendingOperation()
+	{
+		this.closeActionPanelDialogs();
+
+		this.dropOperationSnapshot();
 	}
 
 	loadEntityList(entity: Entity, immediately: boolean = false): Promise
 	{
-		return new Promise((resolve) => {
-			if (immediately)
-			{
-				resolve();
-			}
-			else
-			{
-				this.planBuilder.loadAllItems(entity).then(() => resolve());
-			}
-		});
+		if (immediately)
+		{
+			return Promise.resolve();
+		}
+
+		return this.planBuilder.loadAllItems(entity);
+	}
+
+	loadNextEntityItems(entity: Entity): Promise
+	{
+		return Promise.resolve(this.planBuilder.loadItems(entity, true));
 	}
 
 	fadeOutEntity(entity: Entity)

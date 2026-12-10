@@ -9,6 +9,7 @@ return [
 	'js' => 'dist/base.bundle.js',
 	'rel' => [
 		'landing.loc',
+		'landing.pageobject',
 		'landing.ui.a11y',
 		'landing.utils',
 		'main.core',

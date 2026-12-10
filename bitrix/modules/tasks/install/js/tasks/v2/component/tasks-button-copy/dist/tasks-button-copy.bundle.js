@@ -87,6 +87,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			class="tasks-button-copy"
 			data-testid="tasks-button-copy"
 			:aria-describedby="ariaLabel ? descriptionId : null"
+			:title="ariaLabel || null"
 			@click="handleClickButton"
 		>
 			<span v-if="name" class="tasks-button-copy__text tasks-button-copy__text_name print-font-color-base-1">{{ name }}</span>

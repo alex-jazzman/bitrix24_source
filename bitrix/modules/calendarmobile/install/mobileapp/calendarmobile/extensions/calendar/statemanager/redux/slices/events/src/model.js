@@ -72,6 +72,17 @@ jn.define('calendar/statemanager/redux/slices/events/model', (require, exports, 
 			const meeting = BX.prop.getObject(eventData, 'MEETING', {});
 			preparedEvent.chatId = BX.prop.getNumber(meeting, 'CHAT_ID', 0);
 
+			// raw list/pull payloads don't carry guest link fields - keep the preloaded values
+			preparedEvent.guestLinkAvailable = BX.prop.getBoolean(
+				eventData,
+				'guestLinkAvailable',
+				existingReduxEvent?.guestLinkAvailable ?? false,
+			);
+			preparedEvent.guestLinkUrl = Type.isUndefined(eventData.guestLinkUrl)
+				? (existingReduxEvent?.guestLinkUrl ?? null)
+				: (BX.prop.getString(eventData, 'guestLinkUrl', null) || null)
+			;
+
 			const dateFrom = preparedEvent.dateFromFormatted ? new Date(preparedEvent.dateFromFormatted) : new Date();
 			if (preparedEvent.fullDay)
 			{
@@ -132,6 +143,8 @@ jn.define('calendar/statemanager/redux/slices/events/model', (require, exports, 
 				reminders: [{ type: 'min', count: 15 }],
 				collabId: 0,
 				chatId: 0,
+				guestLinkAvailable: false,
+				guestLinkUrl: null,
 				permissions: {},
 				files: [],
 				entityRelation: null,

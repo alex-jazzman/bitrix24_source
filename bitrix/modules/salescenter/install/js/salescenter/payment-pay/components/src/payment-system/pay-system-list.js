@@ -28,7 +28,7 @@ BitrixVue.component('salescenter-payment_pay-components-payment_system-pay_syste
 	// language=Vue
 	template: `
 		<div>
-			<div class="page-section-title" v-if="title">{{ title }}</div>
+			<div class="page-section-title" role="heading" aria-level="2" v-if="title">{{ title }}</div>
 			<div class="order-payment-method-list" role="list" data-testid="salescenter-payment-system-list">
 				<slot>
 					<salescenter-payment_pay-components-payment_system-pay_system_row 

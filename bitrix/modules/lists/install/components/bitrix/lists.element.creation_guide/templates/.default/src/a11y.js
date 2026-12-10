@@ -16,6 +16,11 @@ const CALENDAR_CONTROL_SELECTOR = ':scope > input.ui-ctl-element';
 // search box out of sight: the button that opens the list of items is the only node of such a field
 // the keyboard reaches
 const TAG_SELECTOR_BUTTON_SELECTOR = '.ui-tag-selector-add-button-caption';
+// the dropzone of a file tile (lists.element.file-field): an input of ui.uploader.tile-widget that is the
+// only control of such a field, the value lives in hidden inputs of the tile
+const FILE_DROP_INPUT_SELECTOR = '[data-role="lists-file-field"] input.ui-tile-uploader-drop-input';
+// keeps the description a dropzone had before it was marked invalid, to give it back on cleanup
+const FILE_KEPT_DESCRIPTION_ATTR = 'data-lists-a11y-kept-describedby';
 const GENERATED_ID_PREFIX = 'lists-element-creation-guide-a11y';
 const STEP_HEADING_LEVEL = '2';
 // the pass repeats on every mutation of the form, so an already processed node has to be skipped:
@@ -61,6 +66,14 @@ type BizprocA11yHelpers = {
 // a control of an erroneous field, resolved to the form of the step it belongs to
 export type StepInvalidField = InvalidControl & {
 	formRoot: HTMLFormElement,
+};
+
+// the dropzones of the file tiles of a form, when the form has any
+export type FileFieldTargets = {
+	// the dropzone of the tile the form shows for the field
+	findByName: (formRoot: HTMLFormElement, name: string) => ?HTMLElement,
+	// the dropzone of the first required tile left without a file
+	findUnfilledRequired: (formRoot: HTMLFormElement) => ?HTMLElement,
 };
 
 /**
@@ -201,6 +214,17 @@ export function focusStepHeading(heading: ?HTMLElement): void
 }
 
 /**
+ * Speaks a change of the wizard that no move of the focus reports.
+ */
+export function announce(message: string): void
+{
+	if (Type.isStringFilled(message))
+	{
+		getA11yHelpers()?.announce(message);
+	}
+}
+
+/**
  * The wizard closes its slider right after a successful start, so the message has to outlive this
  * document: it is spoken by the live region of the top window. A polite message would be dropped
  * along the way, hence the assertive one.
@@ -211,13 +235,73 @@ export function announceStartResult(message: string): void
 }
 
 /**
+ * Marks the dropzone of a file tile the way the helpers mark a control of a field. The helpers find a
+ * control by the name of the field, and a dropzone has no name, so the mark is put here.
+ */
+function markFileFieldInvalid(control: HTMLElement, messageId: string): void
+{
+	const describedBy = control.getAttribute('aria-describedby') ?? '';
+	if (!control.hasAttribute(FILE_KEPT_DESCRIPTION_ATTR))
+	{
+		Dom.attr(control, FILE_KEPT_DESCRIPTION_ATTR, describedBy);
+	}
+
+	const ids = describedBy.split(' ').filter((id) => id !== '');
+	if (!ids.includes(messageId))
+	{
+		ids.push(messageId);
+	}
+
+	Dom.attr(control, { 'aria-invalid': 'true', 'aria-describedby': ids.join(' ') });
+}
+
+/**
+ * Has to run before the cleanup of the helpers: they take the mark off every control with aria-invalid,
+ * and a dropzone they did not mark themselves would lose its whole description there - the keyboard hint
+ * of the tile and the note of the requirement included.
+ */
+function clearFileFieldsInvalid(formRoot: HTMLFormElement): void
+{
+	formRoot.querySelectorAll(`[${FILE_KEPT_DESCRIPTION_ATTR}]`).forEach((control) => {
+		const kept = control.getAttribute(FILE_KEPT_DESCRIPTION_ATTR);
+		Dom.attr(control, {
+			'aria-invalid': null,
+			'aria-describedby': kept === '' ? null : kept,
+			[FILE_KEPT_DESCRIPTION_ATTR]: null,
+		});
+	});
+}
+
+function clearFormInvalidControls(formRoot: HTMLFormElement, helpers: BizprocA11yHelpers): void
+{
+	clearFileFieldsInvalid(formRoot);
+	helpers.clearInvalidControls(formRoot);
+}
+
+/**
+ * Of two controls, the one that comes first in the document: the order the user walks the form in.
+ */
+function firstInDocument(first: ?HTMLElement, second: ?HTMLElement): ?HTMLElement
+{
+	if (!first || !second)
+	{
+		return first ?? second ?? null;
+	}
+
+	return (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_PRECEDING) === 0 ? first : second;
+}
+
+/**
  * Takes the error mark off the controls of the step: cleaning the message container alone would
  * leave them with a description pointing at a node that no longer exists.
  */
 export function clearStepInvalidControls(stepNode: HTMLElement): void
 {
 	const helpers = getA11yHelpers();
-	getStepForms(stepNode).forEach((formRoot) => helpers?.clearInvalidControls(formRoot));
+	if (helpers)
+	{
+		getStepForms(stepNode).forEach((formRoot) => clearFormInvalidControls(formRoot, helpers));
+	}
 }
 
 /**
@@ -234,28 +318,46 @@ export function clearStepInvalidControls(stepNode: HTMLElement): void
  * on, and the alert carries the very text its live region announces at that moment, while the heading
  * would name a step that has not changed — the same speech a successful step change gives. The heading
  * is left as the last resort, for a step whose errors went to no alert node.
+ *
+ * A file tile keeps its value in hidden inputs under a name of its own, so a field shown as a tile has
+ * no control by the name of the error: its dropzone is the control to mark and to focus. Nor is a
+ * dropzone ever found as a required control left empty - its input holds no value whatever the tile
+ * shows - so a required tile left without a file is looked up apart and weighed by its place in the form.
  */
 export function focusStepError(
 	stepNode: HTMLElement,
 	fields: Array<StepInvalidField>,
 	errorRegion: ?HTMLElement,
 	stepHeading: ?HTMLElement,
+	fileFields: ?FileFieldTargets = null,
 ): void
 {
 	const helpers = getA11yHelpers();
 	if (helpers)
 	{
 		const forms = getStepForms(stepNode);
-		forms.forEach((formRoot) => helpers.clearInvalidControls(formRoot));
+		forms.forEach((formRoot) => clearFormInvalidControls(formRoot, helpers));
 
 		let target = null;
 		fields.forEach(({ formRoot, name, messageId }) => {
-			const marked = helpers.markInvalidControls(formRoot, [{ name, messageId }]);
+			let marked = helpers.markInvalidControls(formRoot, [{ name, messageId }]);
+			if (!marked)
+			{
+				marked = fileFields?.findByName(formRoot, name) ?? null;
+				if (marked)
+				{
+					markFileFieldInvalid(marked, messageId);
+				}
+			}
+
 			target ??= marked;
 		});
 
 		forms.forEach((formRoot) => {
-			target ??= helpers.findUnfilledRequiredControl(formRoot);
+			target ??= firstInDocument(
+				helpers.findUnfilledRequiredControl(formRoot),
+				fileFields?.findUnfilledRequired(formRoot),
+			);
 		});
 
 		target?.focus();
@@ -352,6 +454,7 @@ export class StepFormsA11y
 
 		this.#markRequiredControls(formRoot);
 		this.#nameTagSelectorButtons(formRoot);
+		this.#nameFileDropzones(formRoot);
 		this.#activateCalendarIcons(stepNode, helpers);
 	}
 
@@ -417,6 +520,10 @@ export class StepFormsA11y
 	 * The list of required fields is not passed to the bundle: the form names an element field
 	 * as FIELD_ID[key][VALUE], while the server knows FIELD_ID only. The label cell of the row
 	 * is the single mark that works for element fields, process parameters and constants alike.
+	 *
+	 * The dropzone of a file tile is left out: Chrome exposes it as a button, where aria-required is not
+	 * allowed, and its input stays empty whatever the tile holds, so a filled tile would pass for an empty
+	 * required field. The tile puts the requirement into the description of its dropzone itself.
 	 */
 	#markRequiredControls(formRoot: HTMLFormElement): void
 	{
@@ -434,7 +541,10 @@ export class StepFormsA11y
 			}
 
 			valueCell.querySelectorAll(CONTROL_SELECTOR).forEach((control) => {
-				Dom.attr(control, 'aria-required', 'true');
+				if (!control.matches(FILE_DROP_INPUT_SELECTOR))
+				{
+					Dom.attr(control, 'aria-required', 'true');
+				}
 			});
 		});
 	}
@@ -463,6 +573,35 @@ export class StepFormsA11y
 				}
 
 				Dom.attr(button, 'aria-labelledby', `${ensureId(labelCell)} ${ensureId(button)}`);
+			});
+		});
+	}
+
+	/**
+	 * Names the dropzone of a file tile by the label cell of its row. The dropzone has a label of its own -
+	 * the invitation to drop a file - so the naming pass of the helpers passes it by, and every dropzone of
+	 * the step used to be called the same. Both labels are referenced, the row ahead of the dropzone: the
+	 * text seen on the dropzone has to stay part of its name. The tile mounts the dropzone anew with every
+	 * remount of its Vue application, so a node already named is the only one skipped.
+	 */
+	#nameFileDropzones(formRoot: HTMLFormElement): void
+	{
+		formRoot.querySelectorAll(ROW_SELECTOR).forEach((row) => {
+			const labelCell = row.querySelector(LABEL_CELL_SELECTOR);
+			const valueCell = row.querySelector(VALUE_CELL_SELECTOR);
+			if (!labelCell || !valueCell)
+			{
+				return;
+			}
+
+			valueCell.querySelectorAll(FILE_DROP_INPUT_SELECTOR).forEach((control) => {
+				if (control.hasAttribute('aria-labelledby'))
+				{
+					return;
+				}
+
+				const ownLabels = [...(control.labels ?? [])].map((label) => ensureId(label));
+				Dom.attr(control, 'aria-labelledby', [ensureId(labelCell), ...ownLabels].join(' '));
 			});
 		});
 	}

@@ -1,2 +1,3 @@
 <?php
 $MESS["CAT_CONFIG_SETTINGS_CANCEL"] = "Cancel";
+$MESS['CAT_CONFIG_SETTINGS_PAGE_TITLE_ARIA'] = 'Inventory management';

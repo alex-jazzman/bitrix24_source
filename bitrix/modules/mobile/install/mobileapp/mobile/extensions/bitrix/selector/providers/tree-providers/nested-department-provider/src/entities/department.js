@@ -51,6 +51,9 @@ jn.define('selector/providers/tree-providers/nested-department-provider/src/enti
 				allowedDepartmentIds,
 				userOptions,
 				onlyManagedHierarchy,
+				includedNodeEntityTypes,
+				restricted,
+				useMultipleTabs,
 			} = this.options;
 
 			return {
@@ -59,6 +62,9 @@ jn.define('selector/providers/tree-providers/nested-department-provider/src/enti
 				allowedDepartmentIds,
 				userOptions,
 				onlyManagedHierarchy,
+				includedNodeEntityTypes,
+				restricted,
+				useMultipleTabs,
 				selectMode: 'usersAndDepartments',
 				shouldCountSubdepartments: shouldAddCounters(),
 				shouldCountUsers: shouldAddCounters(),

@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Bizproc = this.BX.Bizproc || {};
 this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
-(function (exports, ui_designTokens, ui_iconSet_outline, main_core, main_core_events, bizproc_fields) {
+(function (exports, main_core, main_core_events, ui_designTokens, ui_iconSet_outline, bizproc_fields) {
 	'use strict';
 
 	const LEGACY_CLASS_NAME = 'BX.Bizproc.UserSelector';
@@ -22,8 +22,16 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 	}
 
 	const EXTENSION_ID = 'bizproc.fields.user';
+	const EXPRESSION_ENTITY_ID = 'bpuserroles';
 	const TAG_EVENTS = ['onTagAdd', 'onTagRemove'];
-	const SERVICE_CONFIG_KEYS = ['valueInputName', 'value', 'items', 'multiple', 'required', 'canUseHumanResources', 'groups', 'isOnlyDialogMode', 'callbacks'];
+	const USER_TAG_DESIGNS = Object.freeze({
+		extranet: 'outline-warning',
+		email: 'outline-warning',
+		collaber: 'outline-success',
+		inactive: 'outline-no-accent'
+	});
+	const EXPRESSION_TAG_DESIGN = 'outline-accent-2';
+	const SERVICE_CONFIG_KEYS = new Set(['valueInputName', 'value', 'items', 'multiple', 'required', 'canUseHumanResources', 'groups', 'isOnlyDialogMode', 'callbacks']);
 	const MAX_PARSED_VALUE_LENGTH = 10000;
 	class UserField extends bizproc_fields.BaseField {
 		#widgetContainer = null;
@@ -32,14 +40,14 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 		rendersOwnMultiple() {
 			return true;
 		}
-		decoratesSelection() {
-			return false;
+		showsInsertButtons() {
+			return this.getRenderMode() !== bizproc_fields.RenderMode.Public && super.showsInsertButtons();
 		}
 		namedNodeCarriesRequired() {
 			return false;
 		}
 		renderControl(value) {
-			const valueString = this.#toValueString(value);
+			const valueString = this.#toValueString(this.#printableValueOf(value));
 			const root = main_core.Tag.render`
 			<div
 				class="bizproc-fields-user"
@@ -48,12 +56,10 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 		`;
 			const widgetContainer = main_core.Tag.render`<div></div>`;
 			main_core.Dom.append(widgetContainer, root);
-			if (this.isSelectable() && !this.isReadOnly()) {
-				main_core.Dom.append(this.renderInsertButton(), root);
-			}
 			const selector = decorateNode(widgetContainer, this.#buildConfig(valueString));
 			if (main_core.Type.isNull(selector)) {
 				const fallbackNode = this.#renderFallbackValueNode(widgetContainer, valueString);
+				this.renderInsertButtons(fallbackNode).forEach(button => main_core.Dom.append(button, root));
 				this.#applyAccessibility(widgetContainer);
 				return {
 					root,
@@ -62,17 +68,54 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 				};
 			}
 			this.#attachWidget(widgetContainer, selector);
+			selector.tagSelector.setAddButtonCaptionMore(main_core.Loc.getMessage(this.isMultiple() ? 'BIZPROC_JS_USER_SELECTOR_CHOOSE' : 'BIZPROC_JS_USER_SELECTOR_EDIT') ?? undefined);
 			if (this.isReadOnly()) {
 				selector.tagSelector.setReadonly(true);
 				selector.tagSelector.hideAddButton();
 			}
 			selector.valueNode.value = valueString;
+			this.renderInsertButtons(selector.valueNode).forEach(button => main_core.Dom.append(button, root));
 			this.#applyAccessibility(widgetContainer);
 			return {
 				root,
 				valueNode: selector.valueNode,
 				namedNode: widgetContainer
 			};
+		}
+		insertionInitialValue(_target) {
+			if (this.isMultiple()) {
+				return '';
+			}
+			const value = this.getValue();
+			return bizproc_fields.isExpressionValue(value) ? value : '';
+		}
+		applyInsertedValue(_target, expression) {
+			const selector = this.#selector;
+			if (main_core.Type.isNull(selector)) {
+				return;
+			}
+			const options = this.#tagOptionsForExpression(expression);
+			this.#suppressChange = true;
+			let added = null;
+			try {
+				added = selector.tagSelector.addTag(options);
+			} finally {
+				this.#suppressChange = false;
+			}
+			if (main_core.Type.isNull(added)) {
+				return;
+			}
+			this.emitChange();
+		}
+		#tagOptionsForExpression(expression) {
+			const parsable = this.#parsableValue(expression);
+			const parsed = main_core.Type.isStringFilled(parsable) ? this.#selector?.parseValue(parsable) : null;
+			const [first] = parsed ?? [];
+			return this.#tagOptions({
+				id: expression,
+				entityId: EXPRESSION_ENTITY_ID,
+				title: first?.title ?? expression
+			});
 		}
 		#applyAccessibility(container) {
 			main_core.Dom.attr(container, 'role', 'group');
@@ -121,6 +164,7 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 				TAG_EVENTS.forEach(event => {
 					main_core_events.EventEmitter.unsubscribe(tagSelector, event, this.#handleTagChange);
 				});
+				main_core_events.EventEmitter.unsubscribe(tagSelector, 'onTagAdd', this.#handleTagAdd);
 				tagSelector.getDialog()?.destroy();
 				this.#selector = null;
 			}
@@ -132,6 +176,25 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 			TAG_EVENTS.forEach(event => {
 				main_core_events.EventEmitter.subscribe(selector.tagSelector, event, this.#handleTagChange);
 			});
+			if (main_core.Type.isFunction(selector.tagSelector.getTags)) {
+				selector.tagSelector.getTags().forEach(tag => this.#markTagDesign(tag));
+			}
+			main_core_events.EventEmitter.subscribe(selector.tagSelector, 'onTagAdd', this.#handleTagAdd);
+		}
+		#handleTagAdd = event => {
+			const {
+				tag
+			} = event.getData();
+			this.#markTagDesign(tag);
+		};
+		#markTagDesign(tag) {
+			if (![tag?.getEntityId, tag?.getEntityType, tag?.getContainer].every(method => main_core.Type.isFunction(method))) {
+				return;
+			}
+			const design = tag.getEntityId() === EXPRESSION_ENTITY_ID ? EXPRESSION_TAG_DESIGN : tag.getEntityId() === 'user' ? USER_TAG_DESIGNS[tag.getEntityType()] : undefined;
+			if (main_core.Type.isStringFilled(design)) {
+				main_core.Dom.addClass(tag.getContainer(), `--${design}`);
+			}
 		}
 		#handleTagChange = () => {
 			if (this.#suppressChange) {
@@ -151,12 +214,23 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 			if (main_core.Type.isStringFilled(parsable)) {
 				selector.parseValue(parsable).forEach(item => {
 					selector.tagSelector.addTag({
-						...item,
+						...this.#tagOptions(item),
 						animate: false
 					});
 				});
 			}
 			this.#restoreFocus(container, focusBefore);
+		}
+		#tagOptions(item) {
+			const entity = this.#selector?.tagSelector.getDialog()?.getEntity(item.entityId) ?? null;
+			if (main_core.Type.isNull(entity)) {
+				return item;
+			}
+			return {
+				...item,
+				textColor: entity.getTagOption('textColor'),
+				bgColor: entity.getTagOption('bgColor')
+			};
 		}
 		#restoreFocus(container, focusBefore) {
 			if (!main_core.Type.isNull(focusBefore)) {
@@ -187,9 +261,9 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 		}
 		#buildConfig(value) {
 			const settings = this.getProperty().Settings ?? {};
-			const gapFillers = {};
+			const gapFillers = Object.create(null);
 			Object.keys(settings).forEach(key => {
-				if (!SERVICE_CONFIG_KEYS.includes(key)) {
+				if (!SERVICE_CONFIG_KEYS.has(key)) {
 					gapFillers[key] = settings[key];
 				}
 			});
@@ -206,7 +280,7 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 			if (value.length <= MAX_PARSED_VALUE_LENGTH) {
 				return value;
 			}
-			console.warn(`[bizproc.fields.user] value of "${this.getFieldName()}" is ${value.length} characters long, over the ` + `${MAX_PARSED_VALUE_LENGTH} the legacy widget is asked to parse; the value is kept, its tags are not shown`);
+			console.error(`[bizproc.fields.user] value of "${this.getFieldName()}" is ${value.length} characters long, over the ` + `${MAX_PARSED_VALUE_LENGTH} the legacy widget is asked to parse; the value is kept, its tags are not shown`);
 			return '';
 		}
 		#renderFallbackValueNode(container, value) {
@@ -216,6 +290,26 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 			node.value = value;
 			main_core.Dom.append(node, container);
 			return node;
+		}
+		#printableValueOf(value) {
+			const property = this.getProperty();
+			const printable = property.Printable;
+			if (!main_core.Type.isPlainObject(printable)) {
+				return value;
+			}
+			const {
+				source,
+				text
+			} = printable;
+			const isPrintedForValue = main_core.Type.isArray(source) && main_core.Type.isArray(value) ? source.length === value.length && source.every((item, index) => item === value[index]) : source === value;
+			if (!isPrintedForValue) {
+				return value;
+			}
+			if (main_core.Type.isString(text)) {
+				return text;
+			}
+			console.error(`[bizproc.fields.user] no printable value for "${this.getFieldName()}", the stored value is shown as is`);
+			return value;
 		}
 		#toValueString(value) {
 			const text = main_core.Type.isArray(value) ? value.filter(item => item !== '').join(',') : value ?? '';
@@ -235,5 +329,5 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 
 	exports.UserField = UserField;
 
-})(this.BX.Bizproc.Fields.User = this.BX.Bizproc.Fields.User || {}, window, window, BX, BX.Event, BX.Bizproc.Fields);
+})(this.BX.Bizproc.Fields.User = this.BX.Bizproc.Fields.User || {}, BX, BX.Event, window, window, BX.Bizproc.Fields);
 //# sourceMappingURL=user.bundle.js.map

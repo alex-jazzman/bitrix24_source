@@ -44,6 +44,11 @@ export type StartEditRequest = {
 	editorCode: string,
 	/** Address of the transition; it is built by the server for this very opening. */
 	editUrl: string,
+	/**
+	 * Fields the transition is posted with instead of being navigated to: an opening by a short public
+	 * address keeps the mode out of its address and asks for editing by a form sent to that address.
+	 */
+	editForm?: Record<string, string>,
 	/** Absent for an opening which carries no header of its own; only the analytics reads it. */
 	composition: CompositionModel | null,
 	/** The scenario of the restriction binds itself to the pressed control. */
@@ -76,6 +81,11 @@ export async function startEdit(request: StartEditRequest): Promise<StartEditOut
 		return openInEditor(request.editorCode, request.composition);
 	}
 
+	if (isHtmlDocument(request.composition))
+	{
+		return openEditor(request.editUrl, request.editForm) ? 'opened' : 'unavailable';
+	}
+
 	const gate = await loadPromoGate(describeOpening(request.composition), PromoGateLoadLimit);
 	if (request.isStillWanted !== undefined && !request.isStillWanted())
 	{
@@ -89,7 +99,12 @@ export async function startEdit(request: StartEditRequest): Promise<StartEditOut
 		return 'refused';
 	}
 
-	return openEditor(request.editUrl) ? 'opened' : 'unavailable';
+	return openEditor(request.editUrl, request.editForm) ? 'opened' : 'unavailable';
+}
+
+function isHtmlDocument(composition: CompositionModel | null): boolean
+{
+	return composition !== null && ['html', 'htm'].includes(composition.object.extension.toLowerCase());
 }
 
 function showRestriction(gate: PromoGate, request: StartEditRequest): void
@@ -125,7 +140,7 @@ function describeOpening(composition: CompositionModel | null): Partial<Analytic
  * The editor takes the whole page it is opened on. Inside a slider that page is the slider itself, so
  * it is reopened at full width instead of being navigated from the inside.
  */
-function openEditor(url: string): boolean
+function openEditor(url: string, form?: Record<string, string>): boolean
 {
 	if (!Type.isStringFilled(url))
 	{
@@ -133,6 +148,13 @@ function openEditor(url: string): boolean
 	}
 
 	EventEmitter.emit(BeforeStartEditEvent);
+
+	if (Type.isPlainObject(form))
+	{
+		postForm(url, form);
+
+		return true;
+	}
 
 	const sidePanel = (Reflection.getClass('BX.SidePanel.Instance') ?? null) as SidePanel | null;
 	const slider = sidePanel === null ? null : sidePanel.getSliderByWindow(window);
@@ -155,6 +177,23 @@ function openEditor(url: string): boolean
 	});
 
 	return true;
+}
+
+/** The page itself goes on at the address, so the form is sent by the window and not by a slider. */
+function postForm(url: string, fields: Record<string, string>): void
+{
+	const form = document.createElement('form');
+	form.method = 'post';
+	form.action = url;
+	Object.entries(fields).forEach(([name, value]) => {
+		const input = document.createElement('input');
+		input.type = 'hidden';
+		input.name = name;
+		input.value = value;
+		form.append(input);
+	});
+	document.body.append(form);
+	form.submit();
 }
 
 async function openInEditor(serviceCode: string, composition: CompositionModel | null): Promise<StartEditOutcome>

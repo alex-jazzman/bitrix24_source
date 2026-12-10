@@ -9,7 +9,7 @@ jn.define('calendar/layout/sharing-joint/link-page', (require, exports, module) 
 	const { copyToClipboard } = require('utils/copy');
 	const { Moment } = require('utils/date');
 	const { date } = require('utils/date/formats');
-	const { Avatar } = require('layout/ui/user/avatar');
+	const { Avatar } = require('ui-system/blocks/avatar');
 	const { ContextMenu } = require('layout/ui/context-menu');
 	const { UserProfile } = require('user-profile');
 
@@ -219,10 +219,11 @@ jn.define('calendar/layout/sharing-joint/link-page', (require, exports, module) 
 		{
 			return Avatar({
 				size: avatarSize,
-				image: this.isAvatar(user.avatar) ? user.avatar : null,
-				additionalStyles: {
-					wrapper: styles.memberAvatarWrapper,
-				},
+				testId: `calendar-sharing-joint-member-avatar-${user.id}`,
+				uri: this.isAvatar(user.avatar) ? user.avatar : null,
+				// the link members come from the sharing payload, not from the users slice
+				withRedux: false,
+				style: styles.memberAvatarWrapper,
 			});
 		}
 

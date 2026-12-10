@@ -3,6 +3,7 @@
  */
 jn.define('im/messenger/controller/recent/config/src/nested/collab-copilot', (require, exports, module) => {
 	const { RecentTab, ChatSearchSelectorSection, DialogType, CopilotRoleType, OpenDialogContextType } = require('im/messenger/const');
+	const { createActiveCallServiceConfig } = require('im/messenger/controller/recent/config/src/lib/active-call');
 	const { RecentServiceName } = require('im/messenger/controller/recent/const');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { Notification } = require('im/messenger/lib/ui/notification');
@@ -14,7 +15,7 @@ jn.define('im/messenger/controller/recent/config/src/nested/collab-copilot', (re
 			[RecentServiceName.render]: {
 				extension: 'im/messenger/controller/recent/service/render/common',
 				props: {
-					sections: ['pinned', 'general'],
+					sections: ['call', 'pinned', 'general'],
 					defaultSection: 'general',
 					convertorExtension: 'im/messenger/controller/recent/service/render/lib/convertor/common',
 				},
@@ -72,7 +73,11 @@ jn.define('im/messenger/controller/recent/config/src/nested/collab-copilot', (re
 			},
 			[RecentServiceName.select]: {
 				extension: 'im/messenger/controller/recent/service/select/common',
-				props: {},
+				props: {
+					openDialogOptions: {
+						skipNestedStrategy: true,
+					},
+				},
 			},
 			[RecentServiceName.pagination]: {
 				extension: 'im/messenger/controller/recent/service/pagination/common',
@@ -93,6 +98,7 @@ jn.define('im/messenger/controller/recent/config/src/nested/collab-copilot', (re
 					sections: [ChatSearchSelectorSection.recent, ChatSearchSelectorSection.common],
 				},
 			},
+			[RecentServiceName.activeCall]: createActiveCallServiceConfig(),
 		},
 	};
 

@@ -1,3 +1,4 @@
+import { Type } from 'main.core';
 import { hint } from 'ui.vue3.directives.hint';
 
 import { getLastValueHintParams, hasHiddenCollectionItems, type LastValueHintParams } from '../../utils/last-value-hint';
@@ -60,8 +61,7 @@ export const InspectorValueCell = {
 	{
 		this.updateMetrics();
 
-		// typeof, not Type.isFunction: the identifier may be absent, and reading it would throw
-		if (typeof ResizeObserver === 'function')
+		if (Type.isFunction(globalThis.ResizeObserver))
 		{
 			this.resizeObserver = new ResizeObserver(() => this.updateMetrics());
 			this.resizeObserver.observe(this.$el);

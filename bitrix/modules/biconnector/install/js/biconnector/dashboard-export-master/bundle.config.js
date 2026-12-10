@@ -2,6 +2,6 @@ module.exports = {
 	input: 'src/dashboard-export-master.js',
 	output: 'dist/dashboard-export-master.bundle.js',
 	namespace: 'BX.BIConnector',
-	minification: true,
+	minification: false,
 	sourceMaps: false,
 };

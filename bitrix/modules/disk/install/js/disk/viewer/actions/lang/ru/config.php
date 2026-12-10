@@ -1,2 +1,3 @@
 <?php
-?>
+
+$MESS['DISK_VIEWER_ACTIONS_FILE_PROPERTIES_TITLE'] = 'Свойства файла';

@@ -1,11 +1,13 @@
 import {Slider} from "market.slider";
 import {ListItem} from "market.list-item";
 import {Rating} from "market.rating";
+import { RatingStars } from 'market.rating-stars';
 import {PopupUninstall} from "market.popup-uninstall";
 import {PopupRequestInstall} from "market.popup-request-install";
 import {ScopeList} from "market.scope-list";
 import {marketInstallState} from "market.install-store";
 import {marketUninstallState} from "market.uninstall-store";
+import { AiSearchEventType } from 'market.ai-search-event';
 import { Runtime } from 'main.core';
 import {EventEmitter} from 'main.core.events';
 import { MenuManager } from 'main.popup';
@@ -58,7 +60,7 @@ async function showVibePlusApplicationLimitPopup(projection)
 
 export const DetailComponent = {
 	components: {
-		Slider, ListItem, Rating, PopupUninstall, ScopeList, BIcon,
+		Slider, ListItem, Rating, RatingStars, PopupUninstall, ScopeList, BIcon,
 	},
 	props: [
 		'params', 'result',
@@ -148,15 +150,16 @@ export const DetailComponent = {
 		getRequestDemoInfo: function () {
 			return this.result.APP.REQUEST_DEMO ?? '';
 		},
-		countReviews: function () {
-			return parseInt(this.result.APP.REVIEWS.RATING.COUNT, 10);
+		hasReviews: function () {
+			const count = Number(this.reviewsNumber);
+
+			return Number.isFinite(count) && count > 0;
+		},
+		reviewsNumber: function () {
+			return this.result.APP.REVIEWS?.RATING?.COUNT ?? this.result.APP.REVIEWS_NUMBER ?? null;
 		},
 		totalRating: function () {
-			if (this.result.APP.REVIEWS.RATING && this.result.APP.REVIEWS.RATING.RATING) {
-				return this.result.APP.REVIEWS.RATING.RATING
-			}
-
-			return 0;
+			return this.result.APP.RATING ?? this.result.APP.REVIEWS?.RATING?.RATING ?? 0;
 		},
 		canShowAppForm: function () {
 			return this.result.APP.hasOwnProperty('HAS_APP_FORM')
@@ -199,6 +202,8 @@ export const DetailComponent = {
 		}
 
 		this.setAppInfo(this.result.APP);
+		this.setSearchContext(this.result.SEARCH_CONTEXT ?? '');
+		this.sendSearchEvent(AiSearchEventType.AppDetailOpened);
 
 		EventEmitter.subscribe('BX.Main.Popup:onShow', this.onShowPopup);
 		EventEmitter.subscribe('BX.Main.Popup:onClose', this.onClosePopup);
@@ -327,6 +332,8 @@ export const DetailComponent = {
 			if (!this.showInstallButton && !this.showNoAccessInstallButton) {
 				return;
 			}
+
+			this.sendSearchEvent(AiSearchEventType.AppInstallStarted);
 
 			if (await showVibePlusApplicationLimitPopup(this.result.VIBE_PLUS_APPLICATION_LIMIT)) {
 				return;
@@ -536,9 +543,9 @@ export const DetailComponent = {
 			BX.UI.InfoHelper.show(this.pricePolicySlider);
 		},
 		...mapActions(marketInstallState, [
-			'showInstallPopup', 'setAppInfo', 'openSliderWithContent', 'reloadSlider', 'isSubscriptionApp', 'isHiddenBuy',
+			'showInstallPopup', 'setAppInfo', 'setSearchContext', 'openSliderWithContent', 'reloadSlider', 'isSubscriptionApp', 'isHiddenBuy',
 			'closeDetailAfterInstall', 'openApplication', 'requestInstall', 'showError',
-			'stopOpenAppAfterInstall', 'isInstallPopupEvent',
+			'stopOpenAppAfterInstall', 'isInstallPopupEvent', 'sendSearchEvent',
 		]),
 		...mapActions(marketUninstallState, ['deleteAction', 'setDeleteActionInfo']),
 	},
@@ -567,6 +574,7 @@ export const DetailComponent = {
 							</button>
 							<button class="ui-btn ui-btn-success ui-btn-xs"
 									v-if="showInstallButton"
+									data-testid="market-detail-install-button"
 									@click="installApp"
 							>
 								{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ACTION_JS_INSTALL') }}
@@ -578,6 +586,7 @@ export const DetailComponent = {
 										:disabled="requestSent"
 										aria-haspopup="dialog"
 										data-test-id="market_detail__no-access-install-button"
+									data-testid="market-detail-request-install-button"
 								>
 									{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ACTION_JS_INSTALL') }}
 								</button>
@@ -704,6 +713,7 @@ export const DetailComponent = {
 						</button>
 						<button class="ui-btn ui-btn-success ui-btn-md"
 								v-if="showInstallButton"
+									data-testid="market-detail-install-button"
 								@click="installApp"
 						>
 							{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ACTION_JS_INSTALL') }}
@@ -715,6 +725,7 @@ export const DetailComponent = {
 									:disabled="requestSent"
 									aria-haspopup="dialog"
 									data-test-id="market_detail__no-access-install-button"
+									data-testid="market-detail-request-install-button"
 							>
 								{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ACTION_JS_INSTALL') }}
 							</button>
@@ -809,17 +820,21 @@ export const DetailComponent = {
 				<div class="market-detail__main-info_item">
 					<div class="market-detail__main-info_item-title">{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ITEM_JS_GRADE') }}</div>
 					<div class="market-detail__main-info_item-details --with-bg --number --cursor-pointer"
+						 role="button" tabindex="0"
 						 @click="feedbackHeaderClick"
+						 @keydown.enter.prevent="feedbackHeaderClick"
+						 @keydown.space.prevent="feedbackHeaderClick"
 					>
-						<template v-if="!countReviews || countReviews < 3">
+						<template v-if="!hasReviews">
 							{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ITEM_JS_FEW_RATINGS') }}
 						</template>
-						<div class="market-detail__main-info_stars-number" v-else>
-							{{ totalRating }}<span class="market-detail__main-info_stars-all-number">/5</span>
-							<svg class="market-rating__app-rating_star --active" width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
-								<path d="M5.53505 1.17539C5.70176 0.753947 6.29824 0.753947 6.46495 1.17539L7.55466 3.93021C7.62451 4.1068 7.78837 4.22857 7.97761 4.24452L10.8494 4.4866C11.2857 4.52338 11.4673 5.06336 11.142 5.35636L8.91785 7.35965C8.78333 7.48081 8.72481 7.66523 8.76486 7.84179L9.43787 10.8084C9.53688 11.2448 9.05662 11.5815 8.68007 11.3397L6.27019 9.79201C6.10558 9.68629 5.89442 9.68629 5.72981 9.79201L3.31993 11.3397C2.94338 11.5815 2.46312 11.2448 2.56213 10.8084L3.23514 7.84179C3.27519 7.66523 3.21667 7.48081 3.08215 7.35965L0.857969 5.35636C0.532663 5.06336 0.714337 4.52338 1.15059 4.4866L4.02239 4.24452C4.21163 4.22857 4.37549 4.1068 4.44534 3.93021L5.53505 1.17539Z"/>
-							</svg>
-						</div>
+						<RatingStars
+							v-else
+							:ratingFloat="result.APP.RATING_FLOAT"
+							:rating="totalRating"
+							:reviewsNumber="reviewsNumber"
+							:listRatingMode="true"
+						/>
 					</div>
 				</div>
 				<div class="market-detail__main-info_item">

@@ -703,6 +703,7 @@ HTML;
 									'moduleId' => 'socialnetwork',
 									'contextId' => 'sonet_post_' . $USER->GetID(),
 									'category' => 'livefeed',
+									'feature' => 'sonet_post',
 								],
 								'isCopilotImageEnabledBySettings' => \Bitrix\Socialnetwork\Integration\AI\Settings::isImageAvailable(),
 								'isCopilotTextEnabledBySettings' => \Bitrix\Socialnetwork\Integration\AI\Settings::isTextAvailable(),

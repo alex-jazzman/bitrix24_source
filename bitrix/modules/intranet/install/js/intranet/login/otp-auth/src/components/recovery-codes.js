@@ -102,7 +102,7 @@ export const RecoveryCodes = {
 						@code-complete="onRecoveryCodeComplete"
 					></RecoveryCodeInput>
 					<div class="intranet-otp-error-block" v-html="errorMessage"></div>
-	
+
 					<button
 						class="intranet-text-btn intranet-text-btn__reg ui-btn ui-btn-lg ui-btn-success --wide"
 						type="submit"
@@ -115,7 +115,7 @@ export const RecoveryCodes = {
 					</button>
 				</div>
 			</div>	
-			
+
 			<template v-if="captchaCode">
 				<captcha
 					v-show="isCaptchaBlockVisible"

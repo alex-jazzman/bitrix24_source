@@ -29,6 +29,7 @@ export class TaskFullCard
 	#onCloseByEscHandler: (event: SliderEvent) => void;
 	#needToReloadGrid: boolean = false;
 	#isCloseConfirmed: boolean = false;
+	#closedByEsc: boolean = false;
 	#shouldCloseComplete: boolean = true;
 	#isTornDown: boolean = false;
 
@@ -73,6 +74,7 @@ export class TaskFullCard
 			...mapSliderParamsToModel(queryParams, requestParams),
 			...this.#params,
 			...(['tasks_planning', 'tasks_kanban_sprint'].includes(queryParams.SCOPE) ? { deadlineTs: 0 } : {}),
+			isScrumContext: queryParams.SCOPE === 'tasks_kanban_sprint',
 			embedded: false,
 		};
 
@@ -170,8 +172,11 @@ export class TaskFullCard
 		}
 
 		event.denyAction();
+		const closedByEsc = this.#closedByEsc;
+		this.#closedByEsc = false;
 		new ClosePopup().show((dialog) => {
 			dialog.close();
+			this.#closedByEsc = closedByEsc;
 			this.#isCloseConfirmed = true;
 			this.#slider.close();
 		});
@@ -182,7 +187,11 @@ export class TaskFullCard
 		if (hasOpenPopups(this.#slider.getContainer()))
 		{
 			event.denyAction();
+
+			return;
 		}
+
+		this.#closedByEsc = true;
 	}
 
 	onCloseComplete(): void
@@ -226,22 +235,38 @@ export class TaskFullCard
 
 		const {
 			taskId,
+			checkListItemId,
 			analytics,
 			url,
 			link,
 			closeCompleteUrl,
 			embedded,
 			onCloseEmbedded,
+			openReplicationSheet,
+			replicationSheetSection,
+			openReplicationAgenda,
+			replicationAgendaRange,
+			filledFields,
+			focusVisible,
+			isScrumContext,
 			...initialTask
 		} = this.#params;
 
 		const application = BitrixVue.createApp(App, {
 			id: taskId,
 			initialTask: Object.fromEntries(Object.entries(initialTask).filter(([, value]) => !Type.isNil(value))),
+			checkListItemId,
 			analytics,
 			embedded,
 			onCloseEmbedded,
+			openReplicationSheet,
+			replicationSheetSection,
+			openReplicationAgenda,
+			replicationAgendaRange,
+			filledFields,
 			popupTeleportTarget,
+			focusVisible,
+			isScrumContext,
 		});
 
 		application.mixin(locMixin);
@@ -255,7 +280,10 @@ export class TaskFullCard
 	{
 		this.#application?.unmount();
 
-		EventEmitter.emit(EventName.FullCardClosed, this.#params);
+		EventEmitter.emit(EventName.FullCardClosed, {
+			...this.#params,
+			closedByEsc: this.#closedByEsc,
+		});
 	}
 
 	#subscribe(): void

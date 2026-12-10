@@ -1,0 +1,6 @@
+<?php
+$MESS['DISK_RENAME_FILE_ACTIVITY_DESCRIPTION_NAME'] = 'Переименовать файл на Диске';
+$MESS['DISK_RENAME_FILE_ACTIVITY_DESCRIPTION_RETURN_DETAIL_URL'] = 'URL для просмотра';
+$MESS['DISK_RENAME_FILE_ACTIVITY_DESCRIPTION_RETURN_NAME'] = 'Название файла';
+$MESS['DISK_RENAME_FILE_ACTIVITY_DESCRIPTION_RETURN_OBJECT_ID'] = 'ID файла Диска';
+$MESS['DISK_RENAME_FILE_ACTIVITY_DESCRIPTION_TEXT'] = 'Файл на Диске получит новое название. Исходное расширение сохранится';

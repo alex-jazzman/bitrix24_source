@@ -93,6 +93,11 @@ export const PopupWrapper = {
 					opacity: 50,
 				},
 				contentBorderRadius: POPUP_BORDER_RADIUS,
+				// The trap is on regardless of the platform setting. The autofocus of the text field
+				// comes first: the trap keeps a focus that is already inside the window.
+				focusTrap: {
+					initialFocus: ['[role="radio"][tabindex="0"]', 'container'],
+				},
 			};
 		},
 		closePopup()

@@ -6,8 +6,7 @@ jn.define('im/messenger/provider/rest/recent', (require, exports, module) => {
 
 	const { RestMethod, RecentFilterId } = require('im/messenger/const');
 	const { DialogHelper } = require('im/messenger/lib/helper');
-	const { runAction } = require('im/messenger/lib/rest');
-	const { callMethod } = require('im/messenger/lib/rest');
+	const { runAction, callMethod } = require('im/messenger/lib/rest');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
 
 	/**
@@ -70,7 +69,7 @@ jn.define('im/messenger/provider/rest/recent', (require, exports, module) => {
 				}
 			}
 
-			return BX.rest.callMethod(RestMethod.imV2RecentChannelTail, methodParams);
+			return callMethod(RestMethod.imV2RecentChannelTail, methodParams);
 		}
 
 		getCollabList(options = {})
@@ -92,7 +91,7 @@ jn.define('im/messenger/provider/rest/recent', (require, exports, module) => {
 				}
 			}
 
-			return BX.rest.callMethod(RestMethod.imV2RecentCollabTail, methodParams);
+			return callMethod(RestMethod.imV2RecentCollabTail, methodParams);
 		}
 
 		getNestedList(options = {})
@@ -151,13 +150,14 @@ jn.define('im/messenger/provider/rest/recent', (require, exports, module) => {
 				}
 			}
 
-			return BX.rest.callMethod(RestMethod.imV2RecentExternalChatTail, methodParams);
+			return callMethod(RestMethod.imV2RecentExternalChatTail, methodParams);
 		}
 
 		/**
 		 * @param {number|string} dialogId
+		 * @param {?number} [folderId]
 		 */
-		pinChat(dialogId)
+		pinChat(dialogId, folderId = null)
 		{
 			if (!dialogId)
 			{
@@ -175,15 +175,14 @@ jn.define('im/messenger/provider/rest/recent', (require, exports, module) => {
 				AnalyticsService.getInstance().sendPinChatNotes();
 			}
 
-			const data = { dialogId };
-
-			return runAction(RestMethod.imV2ChatPin, { data });
+			return runAction(RestMethod.imV2ChatPin, { data: this.#createPinRequestData(dialogId, folderId) });
 		}
 
 		/**
 		 * @param {DialogId|string} dialogId
+		 * @param {?number} [folderId]
 		 */
-		unpinChat(dialogId)
+		unpinChat(dialogId, folderId = null)
 		{
 			if (!dialogId)
 			{
@@ -195,9 +194,25 @@ jn.define('im/messenger/provider/rest/recent', (require, exports, module) => {
 				throw new Error(`${this.constructor.name}: dialogId is invalid.`);
 			}
 
-			const data = { dialogId };
+			return runAction(RestMethod.imV2ChatUnpin, { data: this.#createPinRequestData(dialogId, folderId) });
+		}
 
-			return runAction(RestMethod.imV2ChatUnpin, { data });
+		/**
+		 * The folder rides the request only when the caller named one. Without it the server resolves
+		 * the scope of the pin by the chat itself, which is what the sidebar header relies on.
+		 *
+		 * @param {DialogId|string} dialogId
+		 * @param {?number} folderId
+		 * @return {{dialogId: (DialogId|string), folderId?: number}}
+		 */
+		#createPinRequestData(dialogId, folderId)
+		{
+			if (Type.isNumber(folderId))
+			{
+				return { dialogId, folderId };
+			}
+
+			return { dialogId };
 		}
 
 		hideChat(options = {})
@@ -216,7 +231,7 @@ jn.define('im/messenger/provider/rest/recent', (require, exports, module) => {
 
 			methodParams.DIALOG_ID = options.dialogId;
 
-			return BX.rest.callMethod(RestMethod.imRecentHide, methodParams);
+			return callMethod(RestMethod.imRecentHide, methodParams);
 		}
 
 		read(options = {})
@@ -233,7 +248,7 @@ jn.define('im/messenger/provider/rest/recent', (require, exports, module) => {
 
 			const dialogId = options.dialogId;
 
-			return BX.rest.callMethod(RestMethod.imRecentUnread, { DIALOG_ID: dialogId, ACTION: 'N' });
+			return callMethod(RestMethod.imRecentUnread, { DIALOG_ID: dialogId, ACTION: 'N' });
 		}
 
 		readChat(options = {})
@@ -290,7 +305,7 @@ jn.define('im/messenger/provider/rest/recent', (require, exports, module) => {
 
 			methodParams.DIALOG_ID = options.dialogId;
 
-			return BX.rest.callMethod(RestMethod.imRecentUnread, methodParams);
+			return callMethod(RestMethod.imRecentUnread, methodParams);
 		}
 
 		/**

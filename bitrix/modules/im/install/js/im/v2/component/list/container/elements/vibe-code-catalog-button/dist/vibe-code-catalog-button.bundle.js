@@ -3,16 +3,12 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, main_core, main_core_events, ui_iconSet_api_vue, ui_vue3, im_v2_const) {
+(function (exports, main_core, ui_iconSet_api_vue, ui_vue3, im_v2_const, im_v2_lib_vibecodeCatalog) {
 	'use strict';
 
-	const CatalogEvent = {
-		request: 'im:vibe-code-catalog:request',
-		stateChanged: 'im:vibe-code-catalog:state-changed'
-	};
 	const ICON_NAME = ui_iconSet_api_vue.Outline.VIBECODE_CATALOG;
 	const COUNTER_DISPLAY_LIMIT = 99;
-	const AVAILABLE_LAYOUTS = new Set([im_v2_const.Layout.chat, im_v2_const.Layout.folderAll, im_v2_const.Layout.folderAllSettings, im_v2_const.Layout.notification]);
+	const AVAILABLE_LAYOUTS = new Set([im_v2_const.Layout.chat, im_v2_const.Layout.folderAll, im_v2_const.Layout.folderAllSettings, im_v2_const.Layout.notification, im_v2_const.Layout.vibecodeApp]);
 	const VibeCodeCatalogButton = ui_vue3.defineComponent({
 		name: 'VibeCodeCatalogButton',
 		components: {
@@ -21,7 +17,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		data() {
 			return {
 				isActive: false,
-				counter: 0
+				isListActive: true,
+				counter: 0,
+				catalogWindow: null
 			};
 		},
 		computed: {
@@ -30,7 +28,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.$store.getters['application/getLayout'].name;
 			},
 			shouldShow() {
-				if (!this.isAvailable) {
+				if (!this.isAvailable || !this.isListActive) {
 					return false;
 				}
 				return AVAILABLE_LAYOUTS.has(this.layoutName);
@@ -56,26 +54,26 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			}
 		},
 		created() {
-			main_core_events.EventEmitter.subscribe(CatalogEvent.stateChanged, this.onStateChanged);
+			this.catalogWindow = ui_vue3.markRaw(new im_v2_lib_vibecodeCatalog.VibecodeCatalogWindow({
+				onStateChange: isOpen => {
+					this.isActive = isOpen;
+				}
+			}));
+			this.isActive = this.catalogWindow.isOpen();
+		},
+		activated() {
+			this.isListActive = true;
+		},
+		deactivated() {
+			this.isListActive = false;
+			this.catalogWindow?.close();
 		},
 		beforeUnmount() {
-			if (this.isActive) {
-				main_core_events.EventEmitter.emit(CatalogEvent.request, {
-					open: false,
-					node: null
-				});
-			}
-			main_core_events.EventEmitter.unsubscribe(CatalogEvent.stateChanged, this.onStateChanged);
+			this.catalogWindow?.destroy();
 		},
 		methods: {
 			onClick() {
-				main_core_events.EventEmitter.emit(CatalogEvent.request, {
-					open: !this.isActive,
-					node: this.$el
-				});
-			},
-			onStateChanged(event) {
-				this.isActive = event.getData().active === true;
+				this.catalogWindow?.toggle(this.$el);
 			},
 			loc(phraseCode) {
 				return this.$Bitrix.Loc.getMessage(phraseCode);
@@ -112,5 +110,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 
 	exports.VibeCodeCatalogButton = VibeCodeCatalogButton;
 
-})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX, BX.Event, BX.UI.IconSet, BX.Vue3, BX.Messenger.v2.Const);
+})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX, BX.UI.IconSet, BX.Vue3, BX.Messenger.v2.Const, BX.Messenger.v2.Lib);
 //# sourceMappingURL=vibe-code-catalog-button.bundle.js.map

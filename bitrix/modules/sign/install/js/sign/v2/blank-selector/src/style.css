@@ -17,6 +17,14 @@
 	pointer-events: none;
 }
 
+/**
+ * The unavailable field is out of reach for the keyboard as well: pointer-events stop the pointer
+ * only, and a focusable input would keep opening the system dialog from the Tab order.
+ */
+.sign-blank-selector__list.--with-buttons.--disabled .sign-blank-selector__list_item-file-input {
+	display: none;
+}
+
 .sign-blank-selector__list_drag-area-label {
 	border: 2px dashed rgba(82, 92, 105, .15);
 	border-radius: 5px;
@@ -115,6 +123,79 @@
 	margin-bottom: 0;
 	flex-shrink: 0;
 	transition: opacity 0.2s ease;
+}
+
+/* One outline for the whole upload field, two described scenarios inside it. The areas are split
+   by spacing only: no inner border, because neither of them is a control. */
+.sign-blank-selector__list_item.--b2e.--sections {
+	display: block;
+}
+
+.sign-blank-selector__list_item.--b2e.--sections:before {
+	display: none;
+}
+
+/**
+ * Invisible but focusable: the file input keeps the native Tab stop and the system dialog. It
+ * covers the whole field instead of being clipped to a point, so a screen reader draws its cursor
+ * around the field itself. Pointer events stay off, so clicks and drops keep going to the field.
+ */
+.sign-blank-selector__list_item-file-input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	padding: 0;
+	margin: 0;
+	opacity: 0;
+	border: 0;
+	pointer-events: none;
+}
+
+/**
+ * The input itself is invisible, so its focus ring is drawn on the field it covers. The input is
+ * the only focusable node of the field and it takes no pointer events, so focus reaches it from
+ * the keyboard only: :focus-within needs no :focus-visible next to it here.
+ */
+.sign-blank-selector__list_item.--b2e:focus-within {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+.sign-blank-selector__list_item-sections {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 14px 24px;
+}
+
+.sign-blank-selector__list_item-section {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	flex: 1 1 240px;
+	min-width: 0;
+}
+
+.sign-blank-selector__list_item-section-icon {
+	display: inline-block;
+	flex-shrink: 0;
+	width: 40px;
+	height: 40px;
+	background-repeat: no-repeat;
+	background-position: center;
+	transition: opacity 0.2s ease;
+}
+
+.sign-blank-selector__list_item-section-icon.--placeholders {
+	background-image: url(images/placeholder-file-icon.svg);
+}
+
+.sign-blank-selector__list_item-section-icon.--mixed {
+	background-image: url(images/mixed-file-icon.svg);
+}
+
+.sign-blank-selector__list.--dragging .sign-blank-selector__list_item.--b2e .sign-blank-selector__list_item-section-icon {
+	opacity: 0;
 }
 
 .sign-blank-selector__list_item-content {

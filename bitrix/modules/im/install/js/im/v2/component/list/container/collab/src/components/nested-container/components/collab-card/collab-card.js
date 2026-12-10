@@ -44,7 +44,7 @@ export const CollabCard = {
 		{
 			return this.parentChat.name;
 		},
-		containerClass(): Record<string, boolean>
+		containerClass(): { [key: string]: boolean }
 		{
 			return { 'ui-highlighter': this.showPromo };
 		},

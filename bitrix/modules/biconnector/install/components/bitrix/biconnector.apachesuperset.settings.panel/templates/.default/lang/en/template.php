@@ -21,3 +21,5 @@ $MESS["BICONNECTOR_SUPERSET_SETTINGS_GROUP_FIELD_HINT_CLEARABLE"] = "Dashboard w
 $MESS["BICONNECTOR_SUPERSET_SETTINGS_GROUP_HINT"] = "Adding a dashboard to the group will add it to the Dashboards menu item in the top menu. #HINT_LINK#";
 $MESS["BICONNECTOR_SUPERSET_SETTINGS_KEY_UPDATE_FAILED"] = "Error refreshing key.";
 $MESS["BICONNECTOR_SUPERSET_SETTINGS_KEY_UPDATE_SUCCESS"] = "Key has been refreshed.";
+$MESS['BICONNECTOR_SUPERSET_SETTINGS_SAVE_NEED_GROUP_ARIA'] = 'Select a group to save settings';
+$MESS['BICONNECTOR_SUPERSET_SETTINGS_SAVE_NO_CHANGES_ARIA'] = 'No changes to save';

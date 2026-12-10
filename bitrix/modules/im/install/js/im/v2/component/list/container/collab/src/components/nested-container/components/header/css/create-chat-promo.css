@@ -18,7 +18,7 @@
 	flex-shrink: 0;
 	width: 98px;
 	height: 121px;
-	background-image: url('./images/create-chat-promo.png');
+	background-image: url('./images/create-chat-promo.webp?no-inline');
 	background-size: contain;
 	background-repeat: no-repeat;
 }

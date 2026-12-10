@@ -1,4 +1,4 @@
-import { Loc, Type } from 'main.core';
+import { Extension, Loc, Type } from 'main.core';
 
 import { StepImage, StepSide } from '../../const';
 import { type TourStep } from '../../types';
@@ -21,12 +21,13 @@ export function buildStepQueue(stepIds: string[], resolveTarget: TargetResolver)
 		}
 
 		const phrasePrefix = `BICONNECTOR_DASHBOARD_ONBOARDING_STEP_${stepId.toUpperCase()}`;
+		const replacements = { '#AGENT_NAME#': getAgentName() };
 
 		steps.push({
 			id: stepId,
 			target,
-			title: Loc.getMessage(`${phrasePrefix}_TITLE`) ?? '',
-			text: Loc.getMessage(`${phrasePrefix}_TEXT`) ?? '',
+			title: getMessage(`${phrasePrefix}_TITLE`, replacements),
+			text: getMessage(`${phrasePrefix}_TEXT`, replacements),
 			side: StepSide[stepId],
 			image: StepImage[stepId],
 		});
@@ -39,4 +40,22 @@ function isVisible(node: HTMLElement): boolean
 {
 	// A fixed target has no offsetParent in some engines, and it is on the screen all the same.
 	return node.offsetParent !== null || window.getComputedStyle(node).position === 'fixed';
+}
+
+/**
+ * A reworded phrase ships as CODE_MSGVER_1 next to the original CODE: the versioned one wins where it exists.
+ */
+function getMessage(key: string, replacements: { [placeholder: string]: string }): string
+{
+	const versioned = `${key}_MSGVER_1`;
+
+	return Loc.getMessage(Loc.hasMessage(versioned) ? versioned : key, replacements) ?? '';
+}
+
+// The agent name belongs to the ui module: the extension config hands it over, the script keeps no name of its own.
+function getAgentName(): string
+{
+	const name = Extension.getSettings('biconnector.dashboard-onboarding').get('agentName');
+
+	return Type.isStringFilled(name) ? name : '';
 }

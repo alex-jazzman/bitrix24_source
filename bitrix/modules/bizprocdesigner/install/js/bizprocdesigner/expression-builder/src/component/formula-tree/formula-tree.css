@@ -1,0 +1,163 @@
+/* The tree of the Functions mode, drawn on the elements the window already has: the chain backdrop
+   (`__chips`), the chip of a slot, the palette of the parts and the depth colors of the parentheses.
+   Only what a tree adds and a chain does not have lives here. */
+
+/* One call: its name, the parentheses, the arguments between them and the buttons of the call
+   itself, wrapping onto the next line in a narrow window the way the chain does. A nested call
+   stands on the card background, so a level of nesting is told apart from the backdrop of the
+   formula even where the parentheses alone would not be enough. */
+.bizprocdesigner-expression-builder__call {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	max-width: 100%;
+	padding: 1px var(--ui-space-inset-2xs);
+	border-radius: var(--ui-border-radius-2xs);
+	transition: background-color 200ms ease;
+}
+
+.bizprocdesigner-expression-builder__call.--nested {
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* Taking the call off is offered on the call itself: the pointer standing anywhere on it - its
+   name, its parentheses, the space between them - lights the whole call up and unfolds the cross
+   behind the closing parenthesis, so the way from the name to the cross runs over lit ground and
+   the cross does not fold back halfway. A call that wraps onto several lines is the case this is
+   for: there the cross ends up far from the name it belongs to.
+
+   What the call holds answers for itself: while the pointer stands on an argument - a value or a
+   nested call - that argument raises its own cross (see __clear in the chip) and the call around it
+   goes back to rest. So one cross stands at a time, and it is the cross of the thing under the
+   pointer.
+
+   Hidden, the cross takes no room at all: held open, the gap behind the closing parenthesis reads
+   as a hole in the formula. The button stays in the flow while it is folded, so the keyboard walk
+   still reaches it and the focus unfolds it.
+
+   The width switches at once and only the opacity is carried over: the formula is an inline flow
+   that wraps onto several lines, so a width in transition would have the whole of it re-wrapped on
+   every frame of the two hundred milliseconds, on every pass of the pointer. */
+.bizprocdesigner-expression-builder__call > .bizprocdesigner-expression-builder__call-button:not(.--add) {
+	width: 0;
+	min-width: 0;
+	overflow: hidden;
+	opacity: 0;
+	transition: opacity 200ms ease, background-color 200ms ease, color 200ms ease;
+}
+
+.bizprocdesigner-expression-builder__call.--hovered {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizprocdesigner-expression-builder__call.--nested.--hovered {
+	background: var(--ui-color-bg-content-primary);
+}
+
+.bizprocdesigner-expression-builder__call.--hovered > .bizprocdesigner-expression-builder__call-button:not(.--add),
+.bizprocdesigner-expression-builder__call > .bizprocdesigner-expression-builder-chip.--function:focus-within ~ .bizprocdesigner-expression-builder__call-button:not(.--add),
+.bizprocdesigner-expression-builder__call > .bizprocdesigner-expression-builder__call-button:not(.--add):focus-visible {
+	width: var(--ui-size-xl);
+	min-width: var(--ui-size-xl);
+	opacity: 1;
+}
+
+/* A slot of a nested call stands on the card background, so the plate the clear button covers the
+   value with is that background too - see __clear in the chip. */
+.bizprocdesigner-expression-builder__call.--nested > .bizprocdesigner-expression-builder-chip {
+	--bizprocdesigner-expression-builder-chip-plate: var(--ui-color-bg-content-primary);
+}
+
+/* The buttons of the formula that are not chips: the parenthesis-side ones of a call - take off the
+   default button look the same way the sign of the chain does, and keep the hit area of a control. */
+.bizprocdesigner-expression-builder__call-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	/* A square of one size above the glyphs these buttons carry: their highlight is round, and drawn
+	   exactly to a round icon it would read as a second circle around it. */
+	min-width: var(--ui-size-xl);
+	min-height: var(--ui-size-xl);
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-circle);
+	background: none;
+	font: inherit;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+/* The colour of the glyph stays what it is - the hover is told by the highlight under it. */
+.bizprocdesigner-expression-builder__call-button:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+/* The ring of a round button goes outside it: drawn inside, it would eat the circle itself. */
+.bizprocdesigner-expression-builder__call-button:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 1px;
+}
+
+/* Adding an argument is the action the call invites, so it is the one accent button of the formula:
+   the round plus of the icon set, in the accent colour. The colour holds through the hover, as it
+   does on the crosses - what tells the hover is the highlight under the glyph. */
+.bizprocdesigner-expression-builder__call-button.--add {
+	color: var(--ui-color-accent-main-primary);
+}
+
+/* The name of the call is the chip that opens the list of functions: painted in the function color
+   of the palette, on the same dashed slot outline every other chip of the window carries. */
+.bizprocdesigner-expression-builder-chip.--function .bizprocdesigner-expression-builder-chip__text {
+	color: var(--ui-color-accent-main-primary);
+}
+
+/* Wrapping a value into a function is offered on the value itself, so the button lives inside the
+   chip - beside the clear one, on the other side of the value. It is muted until the pointer stands
+   on it or it takes the focus: a row of slots with two accent buttons in every one of them reads as
+   a toolbar rather than as a formula. */
+.bizprocdesigner-expression-builder-chip__wrap {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	padding: 0 var(--ui-space-inset-2xs);
+	border: none;
+	/* The sign of the function is its own part of the slot, so a line of the outline separates it
+	   from the value: the two are different gestures - wrap the value into a call, and fill it. */
+	border-right: 1px dashed var(--ui-color-divider-accent);
+	border-radius: inherit;
+	background: none;
+	font: inherit;
+	color: var(--ui-color-base-4);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+/* The accent answers the pointer standing on the sign itself: lit from a hover of the whole chip,
+   it read as a state of the value - the slot being filled - and not of the button beside it. */
+.bizprocdesigner-expression-builder-chip__wrap:hover,
+.bizprocdesigner-expression-builder-chip__wrap:focus-visible {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.bizprocdesigner-expression-builder-chip__wrap:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizprocdesigner-expression-builder-chip__wrap:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+/* The value of a slot takes the padding of the chip from its own side, so the wrap button standing
+   left of it does not double that inset. */
+.bizprocdesigner-expression-builder-chip__wrap + .bizprocdesigner-expression-builder-chip__body {
+	padding-left: var(--ui-space-inset-2xs);
+}
+
+/* The tree grows down as well as sideways - a nested call is a row of its own inside the formula -
+   so the slots line up by their tops instead of by their middles. */
+.bizprocdesigner-expression-builder__chips.--tree {
+	align-items: flex-start;
+}

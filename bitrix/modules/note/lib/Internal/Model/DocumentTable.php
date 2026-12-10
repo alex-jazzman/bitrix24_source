@@ -33,6 +33,8 @@ use Bitrix\Main\Type\DateTime;
  * <li> CONTENT_UPDATED_AT datetime optional
  * <li> MATERIALIZED_UPTO_ID int optional
  * <li> IS_DERIVED_STALE bool mandatory
+ * <li> EMOJI string(128) optional
+ * <li> IS_TITLE_DEFAULT bool mandatory
  * <li> CREATED_BY int mandatory
  * <li> UPDATED_BY int mandatory
  * <li> CONTENT_FORMAT string optional default 'yjs'
@@ -56,6 +58,7 @@ use Bitrix\Main\Type\DateTime;
 class DocumentTable extends DataManager
 {
 	const MAX_TITLE_LENGTH = 255;
+	public const MAX_EMOJI_LENGTH = 128;
 
 	public const CONTENT_FORMAT_YJS = 'yjs';
 	/** @deprecated Legacy format, read-only. New documents use CONTENT_FORMAT_YJS. */
@@ -71,6 +74,11 @@ class DocumentTable extends DataManager
 	// (full-text search, link index) need a rebuild; 'N' means they are in step with MARKDOWN.
 	public const DERIVED_STALE_YES = 'Y';
 	public const DERIVED_STALE_NO = 'N';
+
+	// IS_TITLE_DEFAULT flag values (BooleanField CHAR(1)). 'Y' means the title is still the server
+	// default given on creation ("Untitled"); any title change resets it to 'N'.
+	public const IS_TITLE_DEFAULT_YES = 'Y';
+	public const IS_TITLE_DEFAULT_NO = 'N';
 
 	public static function getTableName()
 	{
@@ -167,6 +175,20 @@ class DocumentTable extends DataManager
 					'required' => true,
 					'values' => [self::DERIVED_STALE_NO, self::DERIVED_STALE_YES],
 					'default_value' => self::DERIVED_STALE_NO,
+				],
+			),
+			// One emoji, emoji-safe like the name; the modifiers keep NULL, which the plain encode/decode
+			// pair would turn into an empty string.
+			(new StringField('EMOJI'))
+				->configureNullable()
+				->addSaveDataModifier(static fn($value) => $value === null ? null : Emoji::encode($value))
+				->addFetchDataModifier(static fn($value) => $value === null ? null : Emoji::decode($value)),
+			new BooleanField(
+				'IS_TITLE_DEFAULT',
+				[
+					'required' => true,
+					'values' => [self::IS_TITLE_DEFAULT_NO, self::IS_TITLE_DEFAULT_YES],
+					'default_value' => self::IS_TITLE_DEFAULT_NO,
 				],
 			),
 			new IntegerField(

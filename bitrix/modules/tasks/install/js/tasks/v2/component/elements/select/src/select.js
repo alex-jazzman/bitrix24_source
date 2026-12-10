@@ -39,7 +39,7 @@ export const UiSelect = defineComponent({
 		},
 		size: {
 			type: String,
-			default: InputSize.Sm,
+			default: InputSize.Md,
 		},
 		targetContainer: {
 			type: [HTMLElement, null],
@@ -221,12 +221,12 @@ export const UiSelect = defineComponent({
 		<div class="tasks-select">
 			<BInput
 				:modelValue="item.title"
-				:ariaLabel="ariaLabel"
 				dropdown
 				clickable
 				:active="isShown"
 				:size
 				:design="disabled ? InputDesign.Disabled : InputDesign.Default"
+				:ariaLabel="ariaLabel || undefined"
 				ref="input"
 				@click="inputClick"
 				@keydown="handleKeydown"

@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.OpenLines = this.BX.OpenLines || {};
 this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
-(function (exports, im_v2_provider_service_chat, im_v2_application_core, imopenlines_v2_const) {
+(function (exports, im_v2_lib_rest, im_v2_lib_logger, im_v2_provider_service_chat, imopenlines_v2_const, im_v2_application_core) {
 	'use strict';
 
 	class OpenLinesDataExtractor {
@@ -68,9 +68,21 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 		createLoadService() {
 			return new LoadServiceOl();
 		}
+		addMembers(chatId, userIds, departmentIds) {
+			return im_v2_lib_rest.runAction(imopenlines_v2_const.RestMethod.linesV2ChatAddMembers, {
+				data: {
+					chatId,
+					userIds,
+					departmentIds
+				}
+			}).catch(error => {
+				im_v2_lib_logger.Logger.error('ChatServiceOl.addMembers: request error', error);
+				throw error;
+			});
+		}
 	}
 
 	exports.ChatServiceOl = ChatServiceOl;
 
-})(this.BX.OpenLines.v2.Service = this.BX.OpenLines.v2.Service || {}, BX.Messenger.v2.Service, BX.Messenger.v2.Application, BX.OpenLines.v2.Const);
+})(this.BX.OpenLines.v2.Service = this.BX.OpenLines.v2.Service || {}, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.OpenLines.v2.Const, BX.Messenger.v2.Application);
 //# sourceMappingURL=chat.bundle.js.map

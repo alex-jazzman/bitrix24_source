@@ -6,6 +6,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 	'use strict';
 
 	const signLinkSliderUrl = 'sign:stub:sign-link';
+	const signLinkExtensionName = 'sign.v2.b2e.sign-link';
 	class SignLink {
 		#container = null;
 		#memberId = null;
@@ -27,8 +28,8 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		constructor(options = {}) {
 			this.#api = new sign_v2_api.Api();
 			this.#memberId = options.memberId;
-			this.#requireBrowser = options?.requireBrowser || true;
-			this.#mobileAllowed = options?.mobileAllowed || true;
+			this.#requireBrowser = options?.requireBrowser ?? true;
+			this.#mobileAllowed = options?.mobileAllowed ?? true;
 			this.#slider = options?.slider || null;
 			this.#initializeSigningFrameEventHandler();
 		}
@@ -47,6 +48,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			if (!this.#loaded) {
 				await this.#loadData();
 			}
+			const assetsLoaded = this.#loadAssetsIntoSliderContext();
 			const signLink = this;
 			BX.SidePanel.Instance.open(signLinkSliderUrl, {
 				width: 900,
@@ -63,13 +65,25 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					bgColor: '#C48300'
 				},
 				contentCallback() {
-					return Promise.resolve(true).then(() => {
-						return signLink.render();
-					});
+					return assetsLoaded.then(() => signLink.render());
 				},
 				events: options?.events
 			});
 			this.#slider = BX.SidePanel.Instance.getSlider(signLinkSliderUrl);
+		}
+
+		// a slider opened from inside another slider is created in the root window and the content node
+		// moves there, so the extension styles have to be loaded in that window as well
+		async #loadAssetsIntoSliderContext() {
+			const context = main_core.Page.getRootWindow();
+			if (context === window) {
+				return;
+			}
+			try {
+				await context.BX.Runtime.loadExtension(signLinkExtensionName);
+			} catch (error) {
+				console.error(error);
+			}
 		}
 		renderTo(node) {
 			if (!this.#container) {

@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, pull_client, ui_vue3, main_core_events, ui_a11y, ui_bbcode_formatter, ui_iconSet_api_vue, ui_system_typography_vue, ui_entitySelector, bizproc_ragSelector, ui_uploader_tileWidget, ui_uploader_core, ui_datePicker, main_date, ui_switcher, ui_vue3_components_switcher) {
+(function (exports, main_core, pull_client, ui_vue3, main_core_events, ui_a11y, ui_alerts, ui_forms, ui_layoutForm, ui_sidepanelContent, ui_bbcode_formatter, ui_iconSet_api_vue, ui_system_typography_vue, ui_entitySelector, bizproc_ragSelector, ui_uploader_tileWidget, ui_uploader_core, ui_datePicker, main_date, ui_switcher, ui_vue3_components_switcher, ui_vue3_components_avatar) {
 	'use strict';
 
 	const ITEM_TYPES = Object.freeze({
@@ -129,6 +129,193 @@ this.BX = this.BX || {};
 			formatters.push(createTextWithoutSmileys());
 		}
 		return formatters;
+	}
+
+	// States the leading constant is checked against: filled with anything, filled with an exact value, or
+	// filled with a value that provides the named capability - the field type answers what its value provides.
+	const VISIBILITY_STATES = Object.freeze({
+		FILLED: 'filled',
+		EQUALS: 'equals',
+		PROVIDES: 'provides'
+	});
+
+	/**
+	 * A list of values is empty when every row of it is: getPreparedDataForRequest drops empty rows, so a
+	 * list of blank rows reaches the server as no value at all.
+	 */
+	function isValueEmpty(value) {
+		if (main_core.Type.isArray(value)) {
+			return value.every(item => isValueEmpty(item));
+		}
+		const stringValue = (value ?? '').toString();
+		return stringValue.trim().length === 0;
+	}
+	function matchesValue(leadingValue, expected) {
+		if (main_core.Type.isArray(leadingValue)) {
+			return leadingValue.some(item => matchesValue(item, expected));
+		}
+		return (leadingValue ?? '').toString() === (expected ?? '').toString();
+	}
+
+	/**
+	 * What the value of the leading constant provides, as its field type answered: a list of capability
+	 * codes, null while the answer is still on its way, and no entry at all when nothing was asked or the
+	 * answer never came. The last case shows the item - a field lost to an unanswered request would take
+	 * the setting away from the user, while an extra field only asks something the report ignores.
+	 */
+	function providesCapability(provisions, constantId, code) {
+		if (!Object.hasOwn(provisions, constantId)) {
+			return true;
+		}
+		const provided = provisions[constantId];
+		return main_core.Type.isArray(provided) ? provided.includes((code ?? '').toString()) : false;
+	}
+
+	/**
+	 * Whether a form item is shown. An item declaring no condition is always shown; a declared one reads
+	 * the value of the leading constant, so the answer follows what the user has entered by now and
+	 * changes as they type. The condition is authored in the template and travels in the settings of the
+	 * constant, which the template carries to the form verbatim.
+	 */
+	function isItemVisible(item, formData, provisions = {}) {
+		const condition = item.settings?.visibleWhen;
+		if (!main_core.Type.isPlainObject(condition) || !main_core.Type.isStringFilled(condition.constantId)) {
+			return true;
+		}
+		const leadingValue = formData[condition.constantId];
+		if (isValueEmpty(leadingValue)) {
+			return false;
+		}
+		if (condition.state === VISIBILITY_STATES.EQUALS) {
+			return matchesValue(leadingValue, condition.value);
+		}
+		if (condition.state === VISIBILITY_STATES.PROVIDES) {
+			return providesCapability(provisions, condition.constantId, condition.value);
+		}
+		return true;
+	}
+	function getVisibleItems(block, formData, provisions = {}) {
+		return block.items.filter(item => isItemVisible(item, formData, provisions));
+	}
+
+	const NAMED_LIMIT = 3;
+	const DEPARTMENT_ACCESS_STATES = Object.freeze({
+		NONE: 'none',
+		PARTIAL: 'partial'
+	});
+
+	// The counters come only to a holder of the right to manage BI rights; anyone else gets the state alone.
+
+	/**
+	 * The warning under a recipients field grows by reasons, not by people (AC-031): a reason takes one
+	 * line however many share it, and only the first names are spelled out. The note about people left
+	 * unchecked and the one about scope values of departments come last, as they speak of the whole list.
+	 */
+	function buildRecipientWarningLines({
+		recipients,
+		departments,
+		departmentTitles,
+		isTruncated,
+		checkedCount,
+		isDepartmentTruncated = false,
+		checkedDepartmentCount = 0,
+		hasScopeValue
+	}) {
+		const titled = departments.map(issue => ({
+			...issue,
+			title: departmentTitles.get(issue.id)
+		})).filter(issue => main_core.Type.isStringFilled(issue.title));
+		const lines = [...buildPeopleLines(recipients), ...buildNoAccessLines(titled.filter(issue => issue.state === DEPARTMENT_ACCESS_STATES.NONE)), ...buildPartialLines(titled.filter(issue => issue.state === DEPARTMENT_ACCESS_STATES.PARTIAL && (isUncounted(issue) || issue.withoutAccess > 0)))];
+		if (isTruncated) {
+			lines.push(main_core.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_RECIPIENT_ACCESS_TRUNCATED', {
+				'#COUNT#': checkedCount
+			}));
+		}
+		if (isDepartmentTruncated) {
+			lines.push(main_core.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_RECIPIENT_DEPARTMENTS_TRUNCATED', {
+				'#COUNT#': checkedDepartmentCount
+			}));
+		}
+		if (hasScopeValue && departmentTitles.size > 0) {
+			lines.push(main_core.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_RECIPIENT_DEPARTMENT_SCOPE'));
+		}
+		return lines;
+	}
+	function buildPeopleLines(recipients) {
+		const groups = new Map();
+		recipients.forEach(issue => {
+			const group = groups.get(issue.code) ?? {
+				text: issue.text,
+				names: []
+			};
+			group.names.push(issue.name);
+			groups.set(issue.code, group);
+		});
+		return [...groups.values()].map(({
+			text,
+			names
+		}) => {
+			const rest = names.length - NAMED_LIMIT;
+			if (rest > 0) {
+				return main_core.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_RECIPIENT_ACCESS_ISSUE_MORE', {
+					'#NAMES#': joinFirst(names),
+					'#COUNT#': rest,
+					'#REASON#': text
+				});
+			}
+			return main_core.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_RECIPIENT_ACCESS_ISSUE', {
+				'#NAME#': joinFirst(names),
+				'#REASON#': text
+			});
+		});
+	}
+	function buildNoAccessLines(issues) {
+		if (issues.length === 0) {
+			return [];
+		}
+		const titles = issues.map(issue => issue.title);
+		if (titles.length === 1) {
+			return [main_core.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_RECIPIENT_DEPARTMENT_NO_ACCESS', {
+				'#DEPARTMENT#': titles[0]
+			})];
+		}
+		const rest = titles.length - NAMED_LIMIT;
+		if (rest > 0) {
+			return [main_core.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_RECIPIENT_DEPARTMENTS_NO_ACCESS_MORE', {
+				'#DEPARTMENTS#': joinFirst(titles),
+				'#COUNT#': rest
+			})];
+		}
+		return [main_core.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_RECIPIENT_DEPARTMENTS_NO_ACCESS', {
+			'#DEPARTMENTS#': joinFirst(titles)
+		})];
+	}
+	function buildPartialLines(issues) {
+		const lines = issues.slice(0, NAMED_LIMIT).map(issue => {
+			if (isUncounted(issue)) {
+				return main_core.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_RECIPIENT_DEPARTMENT_PARTIAL_UNCOUNTED', {
+					'#DEPARTMENT#': issue.title
+				});
+			}
+			return main_core.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_RECIPIENT_DEPARTMENT_PARTIAL', {
+				'#DEPARTMENT#': issue.title,
+				'#COUNT#': issue.withoutAccess,
+				'#TOTAL#': issue.total
+			});
+		});
+		const rest = issues.length - NAMED_LIMIT;
+		if (rest > 0) {
+			lines.push(main_core.Loc.getMessagePlural('BIZPROC_JS_AI_AGENTS_ACTIVATOR_RECIPIENT_DEPARTMENTS_PARTIAL_REST', rest, {
+				'#COUNT#': rest
+			}));
+		}
+		return lines;
+	}
+	function isUncounted(issue) {
+		return !main_core.Type.isNumber(issue.withoutAccess) || !main_core.Type.isNumber(issue.total);
+	}
+	function joinFirst(names) {
+		return names.slice(0, NAMED_LIMIT).join(', ');
 	}
 
 	// @vue/component
@@ -263,6 +450,36 @@ this.BX = this.BX || {};
 	`
 	};
 
+	function resolveListOptionValue(value, options) {
+		if (value === '' || Object.hasOwn(options, value)) {
+			return value;
+		}
+		const legacyOption = Object.entries(options).find(([, label]) => label === value);
+		return legacyOption ? legacyOption[0] : value;
+	}
+	function resolveListDefault(value, options) {
+		const result = {
+			keys: [],
+			missing: [],
+			labels: []
+		};
+		const values = Array.isArray(value) ? value : [value];
+		values.forEach(entry => {
+			if (entry === '') {
+				return;
+			}
+			const key = resolveListOptionValue(entry, options);
+			if (Object.hasOwn(options, key)) {
+				result.keys.push(key);
+				result.labels.push(options[key]);
+			} else {
+				result.missing.push(entry);
+				result.labels.push(entry);
+			}
+		});
+		return result;
+	}
+
 	// @vue/component
 	const ConstantSelect = {
 		name: 'ConstantSelect',
@@ -325,16 +542,11 @@ this.BX = this.BX || {};
 				return `select-opt-${this.item.id}-${option.id}`;
 			},
 			getFieldTestId(option) {
-				return `bizproc-setup-template__form-select-${this.item.id}-${option.id}`;
+				return `bizproc-setup-template-form-select-${this.item.id}-${option.id}`;
 			},
 			// legacy wizard configs store the localized option label as the value; map it to the option id
 			normalizeOptionValue(value) {
-				const rawOptions = this.item.options ?? {};
-				if (!value || Object.hasOwn(rawOptions, value)) {
-					return value;
-				}
-				const legacyOption = Object.entries(rawOptions).find(([, name]) => name === value);
-				return legacyOption ? legacyOption[0] : value;
+				return resolveListOptionValue(value, this.item.options ?? {});
 			}
 		},
 		template: `
@@ -354,7 +566,7 @@ this.BX = this.BX || {};
 						:value="option.id"
 						v-model="selectedValue"
 						:id="getFieldId(option)"
-						:data-test-id="getFieldTestId(option)"
+						:data-testid="getFieldTestId(option)"
 					>
 					<label class="ui-ctl-label-text" :for="getFieldId(option)">{{ option.name }}</label>
 				</div>
@@ -367,7 +579,7 @@ this.BX = this.BX || {};
 						:value="option.id"
 						v-model="selectedValue"
 						:id="getFieldId(option)"
-						:data-test-id="getFieldTestId(option)"
+						:data-testid="getFieldTestId(option)"
 					>
 					<label class="ui-ctl-label-text" :for="getFieldId(option)">{{ option.name }}</label>
 				</div>
@@ -380,6 +592,9 @@ this.BX = this.BX || {};
 		USER: 'user',
 		DEPARTMENT: 'structure-node'
 	});
+
+	// A department tag chosen without its subdepartments (HR) carries this mark, one with them (HRR) does not.
+	const FLAT_DEPARTMENT_SUFFIX = ':F';
 	const VALUE_PARSERS = [{
 		template: /^group_hrr(\d+)$/,
 		format: match => [ENTITY_TYPES$2.DEPARTMENT, match[1]]
@@ -404,7 +619,7 @@ this.BX = this.BX || {};
 				default: ''
 			}
 		},
-		emits: ['update:modelValue'],
+		emits: ['update:modelValue', 'constantRecipients'],
 		mounted() {
 			this.initializeSelector();
 		},
@@ -428,8 +643,8 @@ this.BX = this.BX || {};
 						return `${title}[${rawId}]`;
 					}
 					if (entityId === ENTITY_TYPES$2.DEPARTMENT) {
-						if (main_core.Type.isString(rawId) && rawId.endsWith(':F')) {
-							const id = rawId.replace(':F', '');
+						if (main_core.Type.isString(rawId) && rawId.endsWith(FLAT_DEPARTMENT_SUFFIX)) {
+							const id = rawId.replace(FLAT_DEPARTMENT_SUFFIX, '');
 							return `${title}[HR${id}]`;
 						}
 						return `${title}[HRR${rawId}]`;
@@ -441,6 +656,28 @@ this.BX = this.BX || {};
 				} else {
 					this.$emit('update:modelValue', newValues.length > 0 ? newValues[0] : '');
 				}
+				this.announceRecipients(tags);
+			},
+			/**
+			 * Who the value names, told to the form apart: people by id and name, departments by id, with
+			 * whether their subdepartments come along, and title. A department is checked as a whole rather
+			 * than unfolded into the people it holds today: its list changes by itself.
+			 */
+			announceRecipients(tags) {
+				const recipients = tags.filter(tag => tag.getEntityId() === ENTITY_TYPES$2.USER).map(tag => ({
+					id: main_core.Text.toInteger(tag.getId()),
+					name: tag.getTitle()
+				})).filter(recipient => recipient.id > 0);
+				const departments = tags.filter(tag => tag.getEntityId() === ENTITY_TYPES$2.DEPARTMENT).map(tag => {
+					const rawId = String(tag.getId());
+					const withSubdepartments = !rawId.endsWith(FLAT_DEPARTMENT_SUFFIX);
+					return {
+						id: main_core.Text.toInteger(withSubdepartments ? rawId : rawId.slice(0, -FLAT_DEPARTMENT_SUFFIX.length)),
+						withSubdepartments,
+						title: tag.getTitle()
+					};
+				}).filter(department => department.id > 0);
+				this.$emit('constantRecipients', this.item.id, recipients, departments);
 			},
 			getPreselectedItems() {
 				const valuesToParse = this.normalizeModelValue();
@@ -520,7 +757,7 @@ this.BX = this.BX || {};
 	`
 	};
 
-	const MAX_TEXT_LENGTH = 2000;
+	const MAX_TEXT_LENGTH = 10000;
 
 	// @vue/component
 	const ConstantTextarea = {
@@ -573,18 +810,20 @@ this.BX = this.BX || {};
 				return `${length}/${this.maxTextLength}`;
 			},
 			onSingleInput(event) {
-				let currentValue = event.target.value;
+				const target = event.target;
+				let currentValue = target.value;
 				if (currentValue.length > this.maxTextLength) {
 					currentValue = currentValue.slice(0, this.maxTextLength);
-					event.target.value = currentValue;
+					target.value = currentValue;
 				}
 				this.$emit('update:modelValue', currentValue);
 			},
 			onMultipleInput(event, index) {
-				let currentValue = event.target.value;
+				const target = event.target;
+				let currentValue = target.value;
 				if (currentValue.length > this.maxTextLength) {
 					currentValue = currentValue.slice(0, this.maxTextLength);
-					event.target.value = currentValue;
+					target.value = currentValue;
 				}
 				const newValues = [...this.multipleValues];
 				newValues[index] = currentValue;
@@ -854,8 +1093,8 @@ this.BX = this.BX || {};
 						preselectedItems: this.getPreselectedItems()
 					},
 					events: {
-						onAfterTagAdd: this.syncValue,
-						onAfterTagRemove: this.syncValue
+						onTagAdd: this.syncValue,
+						onTagRemove: this.syncValue
 					}
 				});
 				this.tagSelector.renderTo(this.$refs.container);
@@ -901,7 +1140,7 @@ this.BX = this.BX || {};
 			}
 		},
 		template: `
-		<div ref="container" data-test-id="bizproc-setup-template__form-project"></div>
+		<div ref="container" data-testid="bizproc-setup-template-form-project"></div>
 	`
 	};
 
@@ -1418,7 +1657,7 @@ this.BX = this.BX || {};
 						:aria-describedby="describedbyId || null"
 						:aria-invalid="invalid ? 'true' : null"
 						:aria-required="required ? 'true' : null"
-						placeholder="HH:MM"
+						:placeholder="$Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_FORM_TIME_PLACEHOLDER')"
 						readonly
 						@change="onTimeChange"
 						@click="openTimePicker"
@@ -2474,17 +2713,52 @@ this.BX = this.BX || {};
 				default: false
 			}
 		},
-		emits: ['update:modelValue'],
+		emits: ['update:modelValue', 'constantProvisions'],
+		created() {
+			this.urlParametersRequestSequence = 0;
+		},
 		mounted() {
 			this.initializeSelector();
+			void this.announceUrlParameters(this.normalizeModelValues()[0] ?? null);
 		},
 		beforeUnmount() {
+			this.urlParametersRequestSequence++;
 			if (this.tagSelector) {
 				this.tagSelector.getDialog().destroy();
 				this.tagSelector = null;
 			}
 		},
 		methods: {
+			/**
+			 * The url parameters of the chosen report, told to the form so a field asking for one of them is
+			 * shown only by a report that has it. While the answer is on its way the form is told null, and a
+			 * request that fails tells nothing at all: a field is better asked for in vain than lost.
+			 */
+			async announceUrlParameters(dashboardId) {
+				const requestSequence = ++this.urlParametersRequestSequence;
+				if (!dashboardId) {
+					this.$emit('constantProvisions', this.item.id, []);
+					return;
+				}
+				this.$emit('constantProvisions', this.item.id, null);
+				try {
+					const response = await main_core.ajax.runAction('biconnector.dashboard.getDashboardUrlParameters', {
+						data: {
+							id: dashboardId
+						}
+					});
+					if (requestSequence !== this.urlParametersRequestSequence) {
+						return;
+					}
+					const parameters = response?.data?.urlParameters ?? [];
+					this.$emit('constantProvisions', this.item.id, parameters.map(parameter => parameter.code).filter(Boolean));
+				} catch {
+					if (requestSequence !== this.urlParametersRequestSequence) {
+						return;
+					}
+					this.$emit('constantProvisions', this.item.id);
+				}
+			},
 			syncValue() {
 				if (!this.tagSelector) {
 					return;
@@ -2493,7 +2767,9 @@ this.BX = this.BX || {};
 				const newValues = tags.map(tag => {
 					return tag.getId();
 				}).filter(Boolean);
-				this.$emit('update:modelValue', newValues.length > 0 ? newValues[0] : '');
+				const selectedId = newValues.length > 0 ? newValues[0] : '';
+				this.$emit('update:modelValue', selectedId);
+				void this.announceUrlParameters(selectedId === '' ? null : Number(selectedId));
 			},
 			getPreselectedItems() {
 				return this.normalizeModelValues().map(value => [ENTITY_TYPES.BI_DASHBOARD, value]);
@@ -2585,9 +2861,18 @@ this.BX = this.BX || {};
 			error: {
 				type: String,
 				default: ''
+			},
+			/**
+			 * Lines of a soft warning shown under the field. It stands apart from the error on purpose:
+			 * the warning tells what the value costs, not that it is wrong, and takes part in no check.
+			 * @type Array<string>
+			 */
+			warnings: {
+				type: Array,
+				default: () => []
 			}
 		},
-		emits: ['constantUpdate', 'constantDateMissing'],
+		emits: ['constantUpdate', 'constantDateMissing', 'constantProvisions', 'constantRecipients'],
 		computed: {
 			constantValue: {
 				get() {
@@ -2670,18 +2955,34 @@ this.BX = this.BX || {};
 				return ui_iconSet_api_vue.Outline;
 			},
 			/**
-			 * Only a date and time field reports a time picked with no date, and a listener a field does
-			 * not declare would fall through to its markup, so it is bound to that type alone.
+			 * A listener a field does not declare would fall through to its markup, so each is bound to the
+			 * type that raises it: only a date and time field reports a time picked with no date, only a
+			 * report field tells what the chosen report provides, and only a user field names the people
+			 * chosen in it.
 			 */
 			fieldListeners() {
-				if (this.item.constantType !== CONSTANT_TYPES.DATETIME) {
-					return {};
+				if (this.item.constantType === CONSTANT_TYPES.DATETIME) {
+					return {
+						dateMissingChange: isDateMissing => {
+							this.$emit('constantDateMissing', this.item.id, isDateMissing);
+						}
+					};
 				}
-				return {
-					dateMissingChange: isDateMissing => {
-						this.$emit('constantDateMissing', this.item.id, isDateMissing);
-					}
-				};
+				if (this.item.constantType === CONSTANT_TYPES.BI_DASHBOARD) {
+					return {
+						constantProvisions: (constantId, provided) => {
+							this.$emit('constantProvisions', constantId, provided);
+						}
+					};
+				}
+				if (this.item.constantType === CONSTANT_TYPES.USER) {
+					return {
+						constantRecipients: (constantId, recipients, departments) => {
+							this.$emit('constantRecipients', constantId, recipients, departments);
+						}
+					};
+				}
+				return {};
 			},
 			// Associate the visible label, required state and accompanying texts
 			// (value rule hint, error) with the native controls
@@ -2821,6 +3122,27 @@ this.BX = this.BX || {};
 						<div class="ui-icon-set --warning"></div>
 						{{ error }}
 					</div>
+					<div
+						v-if="warnings.length > 0"
+						class="bizproc-setup-template__warning"
+						role="status"
+						data-testid="bizproc-setup-template-form-warning-text"
+					>
+						<BIcon
+							class="bizproc-setup-template__warning-icon"
+							:name="iconSet.ALERT_ACCENT"
+							:size="16"
+							color="var(--ui-color-accent-main-warning)"
+						/>
+						<div>
+							<TextXs
+								v-for="(line, index) in warnings"
+								:key="index"
+								tag="div"
+								className="bizproc-setup-template__warning-text"
+							>{{ line }}</TextXs>
+						</div>
+					</div>
 				</div>
 			</div>
 		</template>
@@ -2941,9 +3263,17 @@ this.BX = this.BX || {};
 			errors: {
 				type: Object,
 				required: true
+			},
+			/**
+			 * Warning lines by constant id, for the fields the form has something soft to say about.
+			 * @type { [key: string]: Array<string> }
+			 */
+			warnings: {
+				type: Object,
+				default: () => ({})
 			}
 		},
-		emits: ['constantUpdate', 'constantDateMissing'],
+		emits: ['constantUpdate', 'constantDateMissing', 'constantProvisions', 'constantRecipients'],
 		computed: {
 			componentName() {
 				return componentMap[this.item.itemType] || null;
@@ -2961,6 +3291,12 @@ this.BX = this.BX || {};
 			},
 			constantDateMissing(constantId, isDateMissing) {
 				this.$emit('constantDateMissing', constantId, isDateMissing);
+			},
+			constantProvisions(constantId, provided) {
+				this.$emit('constantProvisions', constantId, provided);
+			},
+			constantRecipients(constantId, recipients, departments) {
+				this.$emit('constantRecipients', constantId, recipients, departments);
 			}
 		},
 		template: `
@@ -2970,14 +3306,333 @@ this.BX = this.BX || {};
 			:item="item"
 			:formData="constantFormData"
 			:error="errors[item.id]"
+			:warnings="warnings[item.id]"
 			@constantUpdate="constantUpdate"
 			@constantDateMissing="constantDateMissing"
+			@constantProvisions="constantProvisions"
+			@constantRecipients="constantRecipients"
 		/>
+	`
+	};
+
+	const MEMBERSHIP_ACTION = Object.freeze({
+		LIST: 'bizproc.v2.Integration.AiAgent.Membership.list',
+		ADD: 'bizproc.v2.Integration.AiAgent.Membership.add',
+		REMOVE: 'bizproc.v2.Integration.AiAgent.Membership.remove'
+	});
+
+	/**
+	 * Published for the list of agents: the columns "Used by" and "Action" of the row are built from the
+	 * composition, so the row is re-requested as soon as the owner changed it here. The event carries the
+	 * copy it happened to and nothing else - the list reads the new state from the server itself.
+	 */
+	const MEMBERS_CHANGED_EVENT = 'Bizproc.SetupTemplate:membersChanged';
+	const SELECTOR_ENTITY_USER = 'user';
+	const SELECTOR_CONTEXT = 'BIZPROC_AI_AGENT_MEMBERS';
+	const SELECTOR_WIDTH = 440;
+	const SELECTOR_HEIGHT = 300;
+	const AVATAR_SIZE = 32;
+	const TEST_ID = Object.freeze({
+		BLOCK: 'bizproc-setup-template__members',
+		ITEM: 'bizproc-setup-template__members-item',
+		ADD: 'bizproc-setup-template__members-add-btn',
+		REMOVE: 'bizproc-setup-template__members-remove-btn',
+		ERROR: 'bizproc-setup-template__members-error'
+	});
+	/**
+	 * The composition of a launched copy as its owner manages it: the people the agent is addressed to,
+	 * the owner among them, the add of an employee and the exclusion of a member.
+	 *
+	 * The block lives on its own actions and is no constant of the form: the composition is written right
+	 * away by the action it belongs to, so it never travels into the submit of the wizard.
+	 *
+	 * Whether the reader may see and manage the composition is answered by the server alone: a member
+	 * reads it narrowed down to himself and the owner and gets canManage: false, a stranger gets a
+	 * refusal - and in both cases the block shows nothing.
+	 */
+	// @vue/component
+	const SetupTemplateMembers = {
+		name: 'BizprocSetupTemplateMembers',
+		components: {
+			Avatar: ui_vue3_components_avatar.Avatar
+		},
+		props: {
+			templateId: {
+				type: Number,
+				required: true
+			}
+		},
+		data() {
+			return {
+				members: [],
+				canManage: false,
+				isLoaded: false,
+				isSaving: false,
+				errorMessage: ''
+			};
+		},
+		computed: {
+			isVisible() {
+				return this.isLoaded && this.canManage;
+			},
+			testId() {
+				return TEST_ID;
+			},
+			/**
+			 * One prepared object per member: written as a literal in the template it would be a new
+			 * object on every render of the block, and every avatar would be drawn anew for a change
+			 * that concerns none of them.
+			 */
+			avatarOptions() {
+				return Object.fromEntries(this.members.map(member => [member.id, {
+					size: AVATAR_SIZE,
+					userName: member.fullName,
+					userpicPath: member.photoUrl
+				}]));
+			}
+		},
+		async created() {
+			// Both stay out of the reactive state: the selector is a vanilla class, and a Proxy around it
+			// breaks the access to its private fields on destroy; the buffer of the chosen people is read
+			// only while the selector is open.
+			this.selectorDialog = null;
+			this.chosenUserIds = [];
+			await this.loadComposition();
+		},
+		beforeUnmount() {
+			this.selectorDialog?.destroy();
+			this.selectorDialog = null;
+		},
+		methods: {
+			async loadComposition() {
+				const composition = await this.request(MEMBERSHIP_ACTION.LIST, {
+					templateId: this.templateId
+				});
+				if (composition) {
+					this.applyComposition(composition);
+				} else {
+					// The block is not shown at all after a refusal, so there is nothing to report inside it.
+					this.errorMessage = '';
+				}
+				this.isLoaded = true;
+			},
+			async addMembers(userIds) {
+				const ids = (userIds ?? []).map(userId => main_core.Text.toInteger(userId)).filter(userId => userId > 0);
+				if (ids.length === 0) {
+					return;
+				}
+				await this.writeComposition(MEMBERSHIP_ACTION.ADD, {
+					templateId: this.templateId,
+					userIds: ids
+				});
+			},
+			async removeMember(userId) {
+				const id = main_core.Text.toInteger(userId);
+				if (id <= 0) {
+					return;
+				}
+				await this.writeComposition(MEMBERSHIP_ACTION.REMOVE, {
+					templateId: this.templateId,
+					userId: id
+				});
+			},
+			/**
+			 * A write answers with the composition the copy ended up with, so the list is replaced by the
+			 * answer instead of being guessed from the request. The add is written for everybody or for
+			 * nobody, so a refusal leaves the previous list in place and says why.
+			 */
+			async writeComposition(action, payload) {
+				if (this.isSaving) {
+					return;
+				}
+				this.isSaving = true;
+				this.errorMessage = '';
+				try {
+					const composition = await this.request(action, payload);
+					if (!composition) {
+						return;
+					}
+					this.applyComposition(composition);
+					this.emitMembersChanged();
+				} finally {
+					this.isSaving = false;
+				}
+			},
+			applyComposition(composition) {
+				this.members = main_core.Type.isArray(composition.members) ? composition.members : [];
+				this.canManage = composition.canManage === true;
+			},
+			async request(action, payload) {
+				try {
+					const response = await main_core.ajax.runAction(action, {
+						method: 'POST',
+						json: payload
+					});
+					return response?.data ?? null;
+				} catch (error) {
+					this.errorMessage = this.getErrorMessage(error);
+					return null;
+				}
+			},
+			getErrorMessage(response) {
+				const [firstError] = response?.errors ?? [];
+				return firstError?.message || this.$Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_MEMBERS_ERROR');
+			},
+			emitMembersChanged() {
+				main_core_events.EventEmitter.emit(MEMBERS_CHANGED_EVENT, new main_core_events.BaseEvent({
+					data: {
+						templateId: this.templateId
+					}
+				}));
+			},
+			/**
+			 * One selector for the whole life of the block: a dialog of its own per opening asks
+			 * ui.entityselector.load anew and builds the popup from scratch every time, while a reused one
+			 * keeps both. What must not survive an opening is the choice of the previous one, so that is
+			 * what is dropped - the people chosen last time would otherwise be offered as a new choice.
+			 */
+			handleAdd() {
+				if (this.isSaving) {
+					return;
+				}
+				const dialog = this.getSelectorDialog();
+				this.chosenUserIds = [];
+				dialog.deselectAll();
+				dialog.show();
+			},
+			getSelectorDialog() {
+				this.selectorDialog ??= new ui_entitySelector.Dialog({
+					targetNode: this.$refs.addButton,
+					context: SELECTOR_CONTEXT,
+					multiple: true,
+					dropdownMode: true,
+					showAvatars: true,
+					compactView: true,
+					enableSearch: true,
+					width: SELECTOR_WIDTH,
+					height: SELECTOR_HEIGHT,
+					entities: [{
+						id: SELECTOR_ENTITY_USER,
+						options: {
+							inviteEmployeeLink: false
+						}
+					}],
+					events: {
+						'Item:onSelect': event => this.rememberChosenUser(event),
+						'Item:onDeselect': event => this.forgetChosenUser(event),
+						onHide: () => {
+							void this.addChosenUsers();
+						}
+					}
+				});
+				return this.selectorDialog;
+			},
+			rememberChosenUser(event) {
+				const item = event.getData()?.item;
+				if (!item || item.getEntityId() !== SELECTOR_ENTITY_USER) {
+					return;
+				}
+				const userId = main_core.Text.toInteger(item.getId());
+				if (userId > 0 && !this.chosenUserIds.includes(userId)) {
+					this.chosenUserIds.push(userId);
+				}
+			},
+			forgetChosenUser(event) {
+				const item = event.getData()?.item;
+				if (!item || item.getEntityId() !== SELECTOR_ENTITY_USER) {
+					return;
+				}
+				const userId = main_core.Text.toInteger(item.getId());
+				this.chosenUserIds = this.chosenUserIds.filter(chosenUserId => chosenUserId !== userId);
+			},
+			/**
+			 * People who already take part are left out of the request: the add is atomic, and one of them
+			 * would turn the whole choice of the owner into a refusal.
+			 */
+			async addChosenUsers() {
+				const ids = this.chosenUserIds.filter(userId => !this.members.some(member => member.id === userId));
+				this.chosenUserIds = [];
+				await this.addMembers(ids);
+			},
+			handleRemove(userId) {
+				void this.removeMember(userId);
+			}
+		},
+		template: `
+		<div
+			v-if="isVisible"
+			class="ui-slider-section bizproc-setup-template__members"
+			:data-test-id="testId.BLOCK"
+		>
+			<div class="bizproc-setup-template__heading">
+				{{ $Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_MEMBERS_TITLE') }}
+			</div>
+			<div
+				v-if="errorMessage"
+				class="ui-alert ui-alert-danger"
+				role="alert"
+				:data-test-id="testId.ERROR"
+			>
+				<span class="ui-alert-message">{{ errorMessage }}</span>
+			</div>
+			<div class="bizproc-setup-template__members-list">
+				<div
+					v-for="member in members"
+					:key="member.id"
+					class="bizproc-setup-template__members-item"
+					:data-test-id="testId.ITEM"
+				>
+					<Avatar :options="avatarOptions[member.id]"/>
+					<span class="bizproc-setup-template__members-name">{{ member.fullName }}</span>
+					<span v-if="member.isOwner" class="bizproc-setup-template__members-role">
+						{{ $Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_MEMBERS_OWNER') }}
+					</span>
+					<button
+						v-else
+						class="ui-btn --air ui-btn-sm --style-plain ui-btn-no-caps"
+						type="button"
+						:disabled="isSaving"
+						:aria-label="$Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_MEMBERS_REMOVE')"
+						:data-test-id="testId.REMOVE"
+						@click="handleRemove(member.id)"
+					>
+						<span class="ui-btn-text">
+							<span class="ui-btn-text-inner">
+								{{ $Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_MEMBERS_REMOVE') }}
+							</span>
+						</span>
+					</button>
+				</div>
+			</div>
+			<button
+				ref="addButton"
+				class="ui-btn --air ui-btn-sm --style-tinted ui-btn-no-caps"
+				type="button"
+				:disabled="isSaving"
+				:data-test-id="testId.ADD"
+				@click="handleAdd"
+			>
+				<span class="ui-btn-text">
+					<span class="ui-btn-text-inner">
+						{{ $Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_FORM_ADD_USER') }}
+					</span>
+				</span>
+			</button>
+		</div>
 	`
 	};
 
 	const TOTAL_STEPS_COUNT = 2;
 	const BEFORE_SUBMIT_EVENT = 'Bizproc:SetupTemplate:beforeSubmit';
+	const RECIPIENT_ACCESS_ACTION = 'biconnector.dashboard.getDigestRecipientAccessIssues';
+	// The recipients field reports every added and removed tag, and checking a person costs a right
+	// lookup of its own: without a pause ten names picked in a row would buy ten heavy answers, and
+	// they would come back in an order of their own.
+	const RECIPIENT_ACCESS_DELAY = 400;
+
+	// A period pinned to dates rather than named by a preset (VALUE-PERIOD-01): the digest keeps reading
+	// the same window, so the form says so whichever way it was opened.
+	const FIXED_RANGE_PERIOD_PATTERN = /^range:\d{4}-\d{2}-\d{2}:\d{4}-\d{2}-\d{2}$/;
 
 	// The description editor gives the author emphasis, lists and links and nothing else (DTO-01), while
 	// the formatter renders everything BBCode can express. Naming the nodes of the editor keeps the two
@@ -2988,12 +3643,15 @@ this.BX = this.BX || {};
 		formatters: createDescriptionNodeFormatters(DESCRIPTION_ALLOWED_NODES)
 	});
 	const FOCUSABLE_SELECTOR = 'input:not([type="hidden"]), textarea, select, button, [role="button"], [tabindex]:not([tabindex="-1"])';
+	const COMFORTABLE_VISIBLE_ZONE_TOP = 1 / 3;
+	const COMFORTABLE_VISIBLE_ZONE_BOTTOM = 2 / 3;
 
 	// @vue/component
 	const ActivatorAppComponent = {
 		name: 'ActivatorAppComponent',
 		components: {
 			FormElement,
+			SetupTemplateMembers,
 			// Loaded on demand: the html formatter drags code-parser, smiley, video-service and typography
 			// along, and this extension rides on the agents grid and the step editor, where the form is
 			// never mounted. The description block is the only user of it, and it is optional. The node
@@ -3056,6 +3714,15 @@ this.BX = this.BX || {};
 			title: {
 				type: String,
 				default: ''
+			},
+			/**
+			 * Hears every submit of the fill flow, so the owner of the panel waits for the one still on
+			 * its way when the panel closes (UI-01). The render-only callback flow is not tracked.
+			 * @type ?FillTracker
+			 */
+			fillTracker: {
+				type: Object,
+				default: null
 			}
 		},
 		data() {
@@ -3067,6 +3734,15 @@ this.BX = this.BX || {};
 				// A date and time field with a time but no date: the value is empty while the field looks
 				// filled in, so the check runs on submit and asks for the date by name.
 				dateMissingConstants: {},
+				// What the value of a field provides, as its type answered: a report tells which url parameters
+				// it has, so a field asking for one is shown only by a report that has it.
+				constantProvisions: {},
+				// The people and the departments a user field names, as the field read its own tags: the names
+				// and titles come along because the warning is written with them.
+				recipientSelections: {},
+				departmentSelections: {},
+				// Lines of the warning under a recipients field, as the last answered check left them.
+				recipientWarnings: {},
 				// Local copy so the callback flow (Design A) can swap in the blocks
 				// still required on a repeated needs_review without a remount.
 				renderBlocks: this.blocks,
@@ -3077,11 +3753,38 @@ this.BX = this.BX || {};
 			descriptionFormatterOptions() {
 				return DESCRIPTION_FORMATTER_OPTIONS;
 			},
+			/**
+			 * Blocks as they are drawn: an item whose condition is not met is dropped, and a block left with
+			 * nothing to show goes with it, so an empty panel with a heading alone never appears.
+			 */
+			visibleBlocks() {
+				return this.renderBlocks.map(block => ({
+					...block,
+					items: getVisibleItems(block, this.formData, this.constantProvisions)
+				})).filter(block => block.items.length > 0);
+			},
+			/**
+			 * Only the constants on screen: a hidden field is not validated and its value is not sent, so a
+			 * value left over from an earlier choice cannot reach the server behind the user's back.
+			 */
 			allConstants() {
-				return this.renderBlocks.flatMap(block => block.items).filter(item => item.itemType === ITEM_TYPES.CONSTANT);
+				return this.visibleBlocks.flatMap(block => block.items).filter(item => item.itemType === ITEM_TYPES.CONSTANT);
 			},
 			isBtnDisabled() {
-				return this.isLoading;
+				// A form that cannot be sent does not offer the action: the step of the description is not
+				// about saving, so its own button stays alive and still opens the fields.
+				return this.isLoading || !this.isFirstStep && this.isSetupSessionMissing;
+			},
+			/**
+			 * The copy waits in no session of setup, and the submit of the constants needs one: a copy that
+			 * already went through its setup carries no instance, which is how the wizard opened by the link
+			 * of a notification about a request for access arrives. The values would reach no running step
+			 * on the server, so the form says so instead of sending them nowhere.
+			 *
+			 * The render-only flow needs no session at all - it hands the values to its own callback.
+			 */
+			isSetupSessionMissing() {
+				return !main_core.Type.isFunction(this.onSubmit) && !main_core.Type.isStringFilled(this.instanceId);
 			},
 			isFirstStep() {
 				return this.currentStep === 1;
@@ -3099,12 +3802,97 @@ this.BX = this.BX || {};
 			showProgressBar() {
 				return !this.singleStep;
 			},
+			/**
+			 * The composition belongs to the setup of a launched copy alone. The render-only flow of the
+			 * upgrade review opens the very same fields step (singleStep), and the composition is no part
+			 * of it: the block would ask the server for it and offer managing it where the flow is about
+			 * the constants of the new version.
+			 */
+			showMembers() {
+				return !main_core.Type.isFunction(this.onSubmit);
+			},
 			panelTitle() {
 				return this.title || this.$Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_TITLE');
 			},
 			buttonClickHandler() {
 				return this.isFirstStep ? this.proceedToNextStep : this.handleSubmit;
+			},
+			/**
+			 * The report the form is about, if it is about one at all. A form without such a field belongs
+			 * to an agent the recipient check knows nothing about, and nothing is asked for it.
+			 */
+			dashboardConstant() {
+				return this.allConstants.find(item => item.constantType === CONSTANT_TYPES.BI_DASHBOARD) ?? null;
+			},
+			selectedDashboardId() {
+				const value = this.dashboardConstant ? this.formData[this.dashboardConstant.id] : null;
+				const id = main_core.Text.toInteger(main_core.Type.isArray(value) ? value[0] : value);
+				return id > 0 ? id : null;
+			},
+			/**
+			 * Scope parameter code to the value chosen for it. A field standing for such a parameter is the
+			 * one shown by the report that provides it, so its own condition names the parameter. Only the
+			 * fields on screen are read: a value of a hidden field does not reach the server either.
+			 */
+			dashboardScopeValues() {
+				const values = {};
+				if (!this.dashboardConstant) {
+					return values;
+				}
+				this.allConstants.forEach(item => {
+					const condition = item.settings?.visibleWhen;
+					if (condition?.state !== VISIBILITY_STATES.PROVIDES || condition.constantId !== this.dashboardConstant.id || !main_core.Type.isStringFilled(condition.value)) {
+						return;
+					}
+					const rawValue = this.formData[item.id];
+					const selectedValue = main_core.Type.isArray(rawValue) ? rawValue[0] : rawValue;
+					const value = main_core.Text.toInteger(main_core.Type.isPlainObject(selectedValue) ? selectedValue.id : selectedValue);
+					if (value > 0) {
+						values[condition.value] = value;
+					}
+				});
+				return values;
+			},
+			// What the check is asked about apart from the people themselves: the answer goes stale as
+			// soon as any of it changes, and typing in an unrelated field never moves it.
+			recipientAccessSubject() {
+				return JSON.stringify([this.selectedDashboardId, this.dashboardScopeValues]);
+			},
+			/**
+			 * Only the fields on screen are read, and the value alone tells a fixed range from a preset:
+			 * the warning costs nothing to the submit and asks nothing of the module the period belongs to.
+			 */
+			periodWarnings() {
+				const warnings = {};
+				this.allConstants.forEach(item => {
+					if (this.isFixedRangeValue(this.formData[item.id])) {
+						warnings[item.id] = [this.$Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_PERIOD_FIXED_RANGE_WARNING')];
+					}
+				});
+				return warnings;
+			},
+			fieldWarnings() {
+				const warnings = {
+					...this.recipientWarnings
+				};
+				Object.entries(this.periodWarnings).forEach(([constantId, lines]) => {
+					warnings[constantId] = [...(warnings[constantId] ?? []), ...lines];
+				});
+				return warnings;
 			}
+		},
+		watch: {
+			recipientAccessSubject() {
+				Object.keys(this.recipientSelections).forEach(constantId => {
+					this.scheduleRecipientAccessCheck(constantId);
+				});
+			}
+		},
+		created() {
+			// Kept off the reactive state: a debounced runner per recipients field, and the number of the
+			// last check asked for, by which an answer to an older one is recognised.
+			this.recipientAccessRunners = {};
+			this.recipientAccessSequence = 0;
 		},
 		methods: {
 			getFormDataWithDefaultValues(blocks = this.blocks) {
@@ -3165,32 +3953,47 @@ this.BX = this.BX || {};
 				return firstError.message;
 			},
 			async handleSubmit() {
+				if (this.isSetupSessionMissing) {
+					// Before the validation and before the beforeSubmit event: there is nothing to collect
+					// and nobody to save it, and the nested controls must not start their own saves either.
+					this.submitError = this.$Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_SETUP_SESSION_MISSING');
+					return;
+				}
 				if (!this.validateForm()) {
 					// client-side validation only highlights fields; the screen reader
 					// gets nothing unless we announce the summary and move focus to the
 					// first invalid field (which then reads its aria-invalid + error text)
 					ui_a11y.LiveAnnouncer.announce(this.getValidationSummaryMessage(), 'assertive');
 					const target = await this.syncErrorAnchors();
-					target?.focus();
+					this.focusInvalidTarget(target);
 					return;
 				}
 				this.isLoading = true;
 				this.submitError = '';
+				const submission = this.submit();
+				if (!main_core.Type.isFunction(this.onSubmit)) {
+					// Handed to the tracker from the very start of the submit and not from the fill request:
+					// the panel may close while the before-submit handlers still run or while the fill is on
+					// its way, and the owner still has to wait for it to end.
+					this.fillTracker?.track(submission);
+				}
 				try {
-					const eventRes = await main_core_events.EventEmitter.emitAsync(BEFORE_SUBMIT_EVENT);
-					if (eventRes.includes(false)) {
-						this.isLoading = false;
-						return;
-					}
-					if (main_core.Type.isFunction(this.onSubmit)) {
-						await this.submitViaCallback();
-					} else {
-						await this.submitViaFillRequest();
-					}
+					await submission;
 				} catch (error) {
 					this.submitError = this.getErrorFromResponse(error);
 				}
 				this.isLoading = false;
+			},
+			async submit() {
+				const eventRes = await main_core_events.EventEmitter.emitAsync(BEFORE_SUBMIT_EVENT);
+				if (eventRes.includes(false)) {
+					return;
+				}
+				if (main_core.Type.isFunction(this.onSubmit)) {
+					await this.submitViaCallback();
+					return;
+				}
+				await this.submitViaFillRequest();
 			},
 			async submitViaFillRequest() {
 				await this.activateTemplateRequest();
@@ -3273,14 +4076,123 @@ this.BX = this.BX || {};
 			onConstantDateMissing(constantId, isDateMissing) {
 				this.dateMissingConstants[constantId] = isDateMissing;
 			},
-			isValueEmpty(value) {
-				// A list of values is empty when every row of it is: getPreparedDataForRequest drops empty
-				// rows, so a list of blank rows reaches the server as no value at all.
-				if (main_core.Type.isArray(value)) {
-					return value.every(item => this.isValueEmpty(item));
+			/**
+			 * `null` means the answer is still on its way; dropping the entry means nothing was answered at
+			 * all, and a field conditioned on it is then shown rather than lost.
+			 */
+			onConstantProvisions(constantId, provided) {
+				if (provided === undefined) {
+					delete this.constantProvisions[constantId];
+					return;
 				}
-				const stringValue = (value ?? '').toString();
-				return stringValue.trim().length === 0;
+				this.constantProvisions[constantId] = provided;
+			},
+			/**
+			 * The people and the departments a recipients field now holds, already told apart by the field.
+			 */
+			onConstantRecipients(constantId, recipients, departments = []) {
+				this.recipientSelections[constantId] = recipients;
+				this.departmentSelections[constantId] = departments;
+				this.scheduleRecipientAccessCheck(constantId);
+			},
+			scheduleRecipientAccessCheck(constantId) {
+				if (!this.recipientAccessRunners[constantId]) {
+					this.recipientAccessRunners[constantId] = main_core.Runtime.debounce(() => {
+						void this.checkRecipientAccess(constantId);
+					}, RECIPIENT_ACCESS_DELAY);
+				}
+				this.recipientAccessRunners[constantId]();
+			},
+			/**
+			 * Who of the chosen people and departments will not be sent the digest, asked of the module the
+			 * report belongs to. A check that did not answer says nothing at all: a warning made out of a
+			 * failed request would stand in the way of a setting it knows nothing about.
+			 */
+			async checkRecipientAccess(constantId) {
+				const dashboardId = this.selectedDashboardId;
+				const recipients = this.recipientSelections[constantId] ?? [];
+				const departments = this.departmentSelections[constantId] ?? [];
+				if (dashboardId === null || recipients.length === 0 && departments.length === 0) {
+					delete this.recipientWarnings[constantId];
+					return;
+				}
+				this.recipientAccessSequence++;
+				const sequence = this.recipientAccessSequence;
+				try {
+					const data = {
+						id: dashboardId,
+						recipients: recipients.map(recipient => recipient.id),
+						scopeValues: this.dashboardScopeValues
+					};
+					if (departments.length > 0) {
+						data.departments = departments.map(({
+							id,
+							withSubdepartments
+						}) => ({
+							id,
+							withSubdepartments
+						}));
+					}
+					const response = await this.requestRecipientAccessIssues(data);
+
+					// An answer to a request that is no longer the last one describes a form that has moved on.
+					if (sequence !== this.recipientAccessSequence) {
+						return;
+					}
+					this.recipientWarnings[constantId] = this.getRecipientWarningLines(response?.data, recipients, departments);
+				} catch {
+					if (sequence === this.recipientAccessSequence) {
+						delete this.recipientWarnings[constantId];
+					}
+				}
+			},
+			// The report goes under the key the action's own parameter is bound to: `id`, not its name.
+			requestRecipientAccessIssues(data) {
+				return main_core.ajax.runAction(RECIPIENT_ACCESS_ACTION, {
+					data
+				});
+			},
+			/**
+			 * What leaves the digest with no one to reach at all goes first, as the server wrote it; the rest
+			 * is grouped by reason, with the names and titles the form knows.
+			 */
+			getRecipientWarningLines(data, recipients, departments = []) {
+				if (!main_core.Type.isPlainObject(data)) {
+					return [];
+				}
+				const names = new Map(recipients.map(recipient => [recipient.id, recipient.name]));
+				const setupLines = (data.setupIssues ?? []).map(issue => issue.text).filter(text => main_core.Type.isStringFilled(text));
+				const recipientIssues = (data.recipients ?? []).map(issue => ({
+					name: names.get(main_core.Text.toInteger(issue.id)),
+					code: issue.code,
+					text: issue.text
+				})).filter(issue => main_core.Type.isStringFilled(issue.name) && main_core.Type.isStringFilled(issue.text));
+				const departmentIssues = (data.departments ?? []).map(issue => ({
+					id: main_core.Text.toInteger(issue.id),
+					state: issue.state,
+					withoutAccess: main_core.Type.isNil(issue.withoutAccess) ? null : main_core.Text.toInteger(issue.withoutAccess),
+					total: main_core.Type.isNil(issue.total) ? null : main_core.Text.toInteger(issue.total)
+				}));
+				return [...setupLines, ...buildRecipientWarningLines({
+					recipients: recipientIssues,
+					departments: departmentIssues,
+					departmentTitles: new Map(departments.map(department => [department.id, department.title])),
+					isTruncated: data.isTruncated === true,
+					checkedCount: main_core.Text.toInteger(data.checkedCount),
+					isDepartmentTruncated: data.isDepartmentTruncated === true,
+					checkedDepartmentCount: main_core.Text.toInteger(data.checkedDepartmentCount),
+					hasScopeValue: Object.keys(this.dashboardScopeValues ?? {}).length > 0
+				})];
+			},
+			isValueEmpty(value) {
+				return isValueEmpty(value);
+			},
+			isFixedRangeValue(value) {
+				const values = main_core.Type.isArray(value) ? value : [value];
+				return values.some(single => {
+					const id = main_core.Type.isPlainObject(single) ? single.id : single;
+					return main_core.Type.isString(id) && FIXED_RANGE_PERIOD_PATTERN.test(id);
+				});
 			},
 			validateForm() {
 				this.validationErrors = {};
@@ -3415,6 +4327,64 @@ this.BX = this.BX || {};
 				const focusable = content.querySelector(FOCUSABLE_SELECTOR);
 				focusable?.focus();
 			},
+			focusInvalidTarget(target) {
+				if (!target) {
+					return;
+				}
+				try {
+					target.focus({
+						preventScroll: true
+					});
+				} catch {
+					target.focus();
+				}
+				this.scrollInvalidRowIntoView(target);
+			},
+			scrollInvalidRowIntoView(target) {
+				const row = target.closest('.ui-form-row');
+				if (!row) {
+					return;
+				}
+				const container = this.findScrollableContainer(row);
+				if (!container) {
+					row.scrollIntoView({
+						block: 'center',
+						inline: 'nearest'
+					});
+					return;
+				}
+				if (this.isInvalidRowComfortablyVisible(row, container)) {
+					return;
+				}
+				const rowBox = row.getBoundingClientRect();
+				const containerBox = container.getBoundingClientRect();
+				container.scrollTop += rowBox.top + rowBox.height / 2 - (containerBox.top + containerBox.height / 2);
+			},
+			findScrollableContainer(row) {
+				let container = row.parentElement;
+				while (container && container !== document.body) {
+					if (this.isScrollableContainer(container)) {
+						return container;
+					}
+					container = container.parentElement;
+				}
+				return null;
+			},
+			isScrollableContainer(container) {
+				if (container.scrollHeight <= container.clientHeight) {
+					return false;
+				}
+				const overflowY = getComputedStyle(container).overflowY;
+				return ['auto', 'scroll', 'overlay'].includes(overflowY);
+			},
+			isInvalidRowComfortablyVisible(row, container) {
+				const rowBox = row.getBoundingClientRect();
+				const containerBox = container.getBoundingClientRect();
+				const comfortableTop = containerBox.top + containerBox.height * COMFORTABLE_VISIBLE_ZONE_TOP;
+				const comfortableBottom = containerBox.top + containerBox.height * COMFORTABLE_VISIBLE_ZONE_BOTTOM;
+				const rowCenter = rowBox.top + rowBox.height / 2;
+				return rowCenter >= comfortableTop && rowCenter <= comfortableBottom;
+			},
 			/**
 			 * Invalid rows carry the --error modifier (constant.js). A row whose control
 			 * cannot take focus (the uploader drop zone) is turned into a real tab stop
@@ -3431,14 +4401,14 @@ this.BX = this.BX || {};
 				}
 				let firstTarget = null;
 				content.querySelectorAll('.ui-form-row').forEach(row => {
-					const isInvalid = row.classList.contains('--error');
+					const isInvalid = main_core.Dom.hasClass(row, '--error');
 					const focusable = row.querySelector(FOCUSABLE_SELECTOR);
 					if (isInvalid && !focusable) {
 						row.setAttribute('tabindex', '0');
-						row.dataset.a11yErrorAnchor = 'true';
-					} else if (row.dataset.a11yErrorAnchor === 'true') {
+						row.setAttribute('data-a11y-error-anchor', 'true');
+					} else if (row.getAttribute('data-a11y-error-anchor') === 'true') {
 						row.removeAttribute('tabindex');
-						delete row.dataset.a11yErrorAnchor;
+						row.removeAttribute('data-a11y-error-anchor');
 					}
 					if (isInvalid && !firstTarget) {
 						firstTarget = focusable ?? row;
@@ -3496,10 +4466,19 @@ this.BX = this.BX || {};
 						</div>
 					</template>
 					<template v-else>
+						<div
+							v-if="isSetupSessionMissing"
+							class="ui-alert ui-alert-warning"
+							data-test-id="bizproc-setup-template__form-session-warning"
+						>
+							<span class="ui-alert-message">
+								{{ $Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_SETUP_SESSION_MISSING') }}
+							</span>
+						</div>
 						<div v-if="submitError" class="ui-alert ui-alert-danger" role="alert">
 							<span class="ui-alert-message">{{ submitError }}</span>
 						</div>
-						<template v-for="block in renderBlocks" :key="block.id">
+						<template v-for="block in visibleBlocks" :key="block.id">
 							<div class="ui-slider-section">
 								<div class="ui-slider-content-box">
 									<FormElement
@@ -3508,12 +4487,16 @@ this.BX = this.BX || {};
 										:item="item"
 										:formData="formData"
 										:errors="validationErrors"
+										:warnings="fieldWarnings"
 										@constantUpdate="onConstantUpdate"
 										@constantDateMissing="onConstantDateMissing"
+										@constantProvisions="onConstantProvisions"
+										@constantRecipients="onConstantRecipients"
 									/>
 								</div>
 							</div>
 						</template>
+						<SetupTemplateMembers v-if="showMembers" :templateId="templateId"/>
 					</template>
 				</div>
 			</div>
@@ -3552,6 +4535,31 @@ this.BX = this.BX || {};
 	`
 	};
 
+	/**
+	 * The submit still on its way when the setup wizard closes (UI-01): the owner of the panel waits
+	 * for it before asking the server how the launch ended, so the answer of the final step is not
+	 * overtaken. Whether the launch was confirmed is decided by the server only.
+	 */
+	class FillTracker {
+		#lastRequest = null;
+		track(request) {
+			this.#lastRequest = Promise.resolve(request).then(() => {}, () => {});
+		}
+
+		/**
+		 * Waits for the last tracked submit (and for any submit tracked meanwhile) and swallows its
+		 * error. Never rejects.
+		 */
+		async settle() {
+			let awaited = null;
+			while (this.#lastRequest !== null && this.#lastRequest !== awaited) {
+				awaited = this.#lastRequest;
+				// eslint-disable-next-line no-await-in-loop
+				await awaited;
+			}
+		}
+	}
+
 	class SetupTemplate {
 		#pushData;
 		#container;
@@ -3570,7 +4578,8 @@ this.BX = this.BX || {};
 				onSubmit: this.#pushData.onSubmit ?? null,
 				singleStep: this.#pushData.singleStep === true,
 				submitCaption: this.#pushData.submitCaption ?? '',
-				title: this.#pushData.title ?? ''
+				title: this.#pushData.title ?? '',
+				fillTracker: this.#pushData.fillTracker ?? null
 			});
 			this.#application.mount(this.#container);
 		}
@@ -3592,8 +4601,21 @@ this.BX = this.BX || {};
 			app.mount();
 			return app;
 		}
+
+		/**
+		 * Opens the setup wizard of a launch and resolves once it is closed (UI-01) - by a click outside
+		 * the slider, the Cancel button, the close cross, Esc or the wizard itself after the final step,
+		 * all of which end in onCloseComplete. A submit still on its way at that moment is waited for, so
+		 * the owner asks the server about the launch only after its answer. Resolves with no value:
+		 * whether the launch was confirmed is up to the server. Never rejects.
+		 */
 		static showSidePanel(params) {
 			let layout = null;
+			const tracker = new FillTracker();
+			let resolveClosed = () => {};
+			const closed = new Promise(resolve => {
+				resolveClosed = resolve;
+			});
 			BX.SidePanel.Instance.open('bizproc:setup-template-fill', {
 				width: 700,
 				cacheable: false,
@@ -3602,19 +4624,25 @@ this.BX = this.BX || {};
 				// visual header, so there is no duplicate with the Vue title.
 				title: params.templateName ?? '',
 				contentCallback: () => {
-					layout = SetupTemplate.createLayout(params);
+					layout = SetupTemplate.createLayout({
+						...params,
+						fillTracker: tracker
+					});
 					return layout.getContainer();
 				},
 				events: {
 					// Tear down the Vue app when the panel finishes closing so the
 					// fields' beforeUnmount hooks (dialogs/pickers) run and detached
 					// DOM/listeners are not leaked.
-					onCloseComplete: () => {
+					onCloseComplete: async () => {
 						layout?.unmount();
 						layout = null;
+						await tracker.settle();
+						resolveClosed();
 					}
 				}
 			});
+			return closed;
 		}
 
 		/**
@@ -3679,7 +4707,9 @@ this.BX = this.BX || {};
 	exports.isPickerOpenKey = isPickerOpenKey;
 	exports.normalizeBoolValue = normalizeBoolValue;
 	exports.parseValue = parseValue;
+	exports.resolveListDefault = resolveListDefault;
+	exports.resolveListOptionValue = resolveListOptionValue;
 	exports.serializeValue = serializeValue;
 
-})(this.BX.Bizproc = this.BX.Bizproc || {}, BX, BX, BX.Vue3, BX.Event, BX.UI.Accessibility, BX.UI.BBCode, BX.UI.IconSet, BX.UI.System.Typography.Vue, BX.UI.EntitySelector, BX.Bizproc.RagSelector, BX.UI.Uploader, BX.UI.Uploader, BX.UI.DatePicker, BX.Main, BX.UI, BX.UI.Vue3.Components);
+})(this.BX.Bizproc = this.BX.Bizproc || {}, BX, BX, BX.Vue3, BX.Event, BX.UI.Accessibility, BX.UI, BX, BX.UI, BX.UI.Sidepanel.Content, BX.UI.BBCode, BX.UI.IconSet, BX.UI.System.Typography.Vue, BX.UI.EntitySelector, BX.Bizproc.RagSelector, BX.UI.Uploader, BX.UI.Uploader, BX.UI.DatePicker, BX.Main, BX.UI, BX.UI.Vue3.Components, BX.UI.Vue3.Components);
 //# sourceMappingURL=setup-template.bundle.js.map

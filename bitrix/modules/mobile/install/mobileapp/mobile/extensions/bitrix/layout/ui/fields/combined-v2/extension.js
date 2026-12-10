@@ -12,6 +12,7 @@ jn.define('layout/ui/fields/combined-v2', (require, exports, module) => {
 	const { get } = require('utils/object');
 	const { getHttpPath } = require('utils/url');
 	const AppTheme = require('apptheme');
+	const { Typography } = require('tokens');
 
 	/**
 	 * @class CombinedV2Field
@@ -236,7 +237,7 @@ jn.define('layout/ui/fields/combined-v2', (require, exports, module) => {
 				},
 				secondaryFieldValue: {
 					color: AppTheme.colors.base3,
-					fontSize: 12,
+					fontSize: Typography.text6.getValue().fontSize,
 				},
 				secondaryArrowImage: {
 					marginLeft: 0,

@@ -12,7 +12,10 @@ $MESS["DISK_UF_FILE_STATUS_FAIL_LOADING"] = "Во время загрузки п
 $MESS["DISK_UF_FILE_DISABLE_AUTO_COMMENT"] = "Не добавлять автоматический комментарий";
 $MESS["DISK_UF_FILE_ENABLE_AUTO_COMMENT"] = "Добавлять автоматический комментарий";
 $MESS["DISK_UF_FILE_IS_DELETED"] = "(Удалён)";
+$MESS['DISK_UF_FILE_IS_UNAVAILABLE'] = 'Файл недоступен';
 $MESS["DISK_UF_FILE_RESTORE"] = "Восстановить";
 $MESS["DISK_UF_FILE_SHOW_GRID"] = "Показать как коллаж";
 $MESS["DISK_UF_FILE_SHOW_GALLERY"] = "Показать как галерею";
+$MESS["DISK_UF_FILE_MORE_ACTIONS_LABEL"] = "Ещё: действия с файлом «#FILE_NAME#»";
+$MESS["DISK_UF_FILE_LOCKED_TEXT"] = "Заблокирован";
 ?>

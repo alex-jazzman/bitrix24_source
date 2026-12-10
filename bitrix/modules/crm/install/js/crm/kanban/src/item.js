@@ -53,6 +53,11 @@ export class Item extends BX.Kanban.Item
 {
 	static messages = {};
 
+	// BX.Pull.QueueManager holds an event for 5000 ms before it reaches the grid
+	// (pull/install/js/pull/queuemanager/src/queue.js), and the echo of the move itself reaches the
+	// queue with a delay of its own, so the mark of the undo has to outlive both with a margin
+	static RESTORED_FROM_DROP_ZONE_TTL = 10000;
+
 	/** @var {BX.CRM.Kanban.Grid} */
 	grid = null;
 	container = null;
@@ -70,6 +75,14 @@ export class Item extends BX.Kanban.Item
 	isAnimationInProgress = false;
 	changedInPullRequest = false;
 	columnChangedInPullRequest = false;
+	capturedStages = null;
+	stageChangedOutsideCapture = false;
+	settlingFromDropZoneStage = null;
+	reloadAfterSettlingFromDropZone = false;
+	restoredFromDropZoneStage = null;
+	restoredFromDropZoneTimeout = null;
+	movePromise = null;
+	moveTargetColumn = null;
 	notChangeTotal = false;
 	activityAddingPopup = null;
 	ufTooltipNodes = [];
@@ -252,6 +265,10 @@ export class Item extends BX.Kanban.Item
 		}
 
 		this.layoutBadges();
+
+		// the elements the card draws by itself are refreshed above; the ones handed in by other
+		// extensions are theirs to refresh, and this is the only place they learn a render happened
+		BX.Event.EventEmitter.emit('BX.Crm.Kanban.Item::onAfterRender', { item: this });
 
 		return this.container;
 	}
@@ -1933,7 +1950,9 @@ export class Item extends BX.Kanban.Item
 	}
 
 	// runs only once and is not subsequently redrawn
-	// BX.Crm.Kanban.Item::onBeforeAsideCreate is sent only once when the item is created
+	// BX.Crm.Kanban.Item::onBeforeAsideCreate is sent only once when the item is created,
+	// so an element that follows the data of the card is refreshed by its own extension
+	// on BX.Crm.Kanban.Item::onAfterRender
 	createAside()
 	{
 		const limitExceededIcon = (
@@ -2009,13 +2028,23 @@ export class Item extends BX.Kanban.Item
 
 		BX.Event.EventEmitter.emit('BX.Crm.Kanban.Item::onBeforeAsideCreate', data);
 
-		const aside = Tag.render`<div class="crm-kanban-item-aside"></div>`;
+		this.aside = Tag.render`<div class="crm-kanban-item-aside"></div>`;
 
 		data.elements.forEach((element) => {
-			Dom.append(element.node, aside);
+			Dom.append(element.node, this.aside);
 		});
 
-		return aside;
+		return this.aside;
+	}
+
+	/**
+	 * The right column of the card, for the extensions that draw their own elements in it.
+	 *
+	 * @returns {?HTMLElement}
+	 */
+	getAside()
+	{
+		return this.aside ?? null;
 	}
 
 	createContactItemNode(type)
@@ -3178,6 +3207,145 @@ export class Item extends BX.Kanban.Item
 	isColumnChangedInPullRequest()
 	{
 		return (this.columnChangedInPullRequest === true);
+	}
+
+	/**
+	 * Remembers the stages a drop zone capture works with: the one the card came from and the one
+	 * the capture is moving it to. Both are needed to tell an outside stage change from the echo of
+	 * the capture itself, and neither can be derived from the grid: the stage of a drop zone may
+	 * also be a column of the grid (Kanban::isAlwaysShowInDropzone with the closed deals filter).
+	 * @param {string|number} sourceStageId
+	 * @param {string|number} targetStageId
+	 * @returns {void}
+	 */
+	setCapturedStages(sourceStageId, targetStageId)
+	{
+		this.capturedStages = {
+			sourceStageId: String(sourceStageId),
+			targetStageId: String(targetStageId),
+		};
+	}
+
+	/**
+	 * @returns {?{sourceStageId: string, targetStageId: string}}
+	 */
+	getCapturedStages()
+	{
+		return this.capturedStages;
+	}
+
+	/**
+	 * Ends the capture: the card is neither captured nor marked any more.
+	 * @returns {void}
+	 */
+	dropCapturedStages()
+	{
+		this.capturedStages = null;
+		this.stageChangedOutsideCapture = false;
+	}
+
+	setStageChangedOutsideCapture()
+	{
+		this.stageChangedOutsideCapture = true;
+	}
+
+	isStageChangedOutsideCapture()
+	{
+		return (this.stageChangedOutsideCapture === true);
+	}
+
+	setSettlingFromDropZone(stageId)
+	{
+		this.settlingFromDropZoneStage = String(stageId);
+		this.reloadAfterSettlingFromDropZone = false;
+	}
+
+	isSettlingFromDropZone()
+	{
+		return (this.settlingFromDropZoneStage !== null);
+	}
+
+	getSettlingFromDropZoneStage()
+	{
+		return this.settlingFromDropZoneStage;
+	}
+
+	deferReloadAfterSettlingFromDropZone()
+	{
+		this.reloadAfterSettlingFromDropZone = true;
+	}
+
+	shouldReloadAfterSettlingFromDropZone()
+	{
+		return (this.reloadAfterSettlingFromDropZone === true);
+	}
+
+	dropSettlingFromDropZone()
+	{
+		this.settlingFromDropZoneStage = null;
+		this.reloadAfterSettlingFromDropZone = false;
+	}
+
+	/**
+	 * The undo took the card out of this drop zone stage: while the mark lives, a pull event that
+	 * puts the card back into that very stage is the echo of the move the undo has already
+	 * cancelled, and PullOperation ignores it. The mark dies on its own, so nothing has to be
+	 * cleaned up on the paths the undo does not reach.
+	 * @param {string} stageId
+	 * @param {number} [ttl] milliseconds
+	 * @returns {void}
+	 */
+	setRestoredFromDropZoneStage(stageId, ttl = Item.RESTORED_FROM_DROP_ZONE_TTL)
+	{
+		this.dropRestoredFromDropZoneStage();
+
+		this.restoredFromDropZoneStage = String(stageId);
+		this.restoredFromDropZoneTimeout = setTimeout(() => this.dropRestoredFromDropZoneStage(), ttl);
+	}
+
+	/**
+	 * @returns {?string}
+	 */
+	getRestoredFromDropZoneStage()
+	{
+		return this.restoredFromDropZoneStage;
+	}
+
+	/**
+	 * @returns {void}
+	 */
+	dropRestoredFromDropZoneStage()
+	{
+		if (this.restoredFromDropZoneTimeout)
+		{
+			clearTimeout(this.restoredFromDropZoneTimeout);
+		}
+
+		this.restoredFromDropZoneStage = null;
+		this.restoredFromDropZoneTimeout = null;
+	}
+
+	/**
+	 * Remembers the move of the card between columns (Grid.movePromisedItem) until it lands: the
+	 * card leaves its column at once but joins the target one only when the animation of the
+	 * removal ends, so meanwhile neither its column nor the totals are final.
+	 * @param {Promise} promise
+	 * @param {BX.CRM.Kanban.Column} targetColumn
+	 * @returns {void}
+	 */
+	setMovePromise(promise, targetColumn)
+	{
+		this.movePromise = promise;
+		this.moveTargetColumn = targetColumn;
+
+		const forgetMove = () => {
+			if (this.movePromise === promise)
+			{
+				this.movePromise = null;
+				this.moveTargetColumn = null;
+			}
+		};
+		promise.then(forgetMove).catch(forgetMove);
 	}
 
 	/**

@@ -49,3 +49,5 @@ $MESS['SIGN_B2E_EMPLOYEE_TEMPLATE_LIST_ACTION_BUTTON_BLOCKED_HINT_INVISIBLE_FOLD
 $MESS['SIGN_B2E_EMPLOYEE_TEMPLATE_LIST_ACTION_BUTTON_BLOCKED_HINT_INVISIBLE_TEMPLATES_IN_FOLDER'] = 'Чтобы выбрать комплект, включите активность всех шаблонов в нём';
 $MESS['SIGN_B2E_EMPLOYEE_TEMPLATE_LIST_ACTION_BUTTON_BLOCKED_HINT_TEMPLATE_DISABLED'] = 'Чтобы выбрать шаблон, все необходимые данные в нём должны быть заполнены';
 $MESS['SIGN_B2E_EMPLOYEE_TEMPLATE_LIST_ACTION_BUTTON_BLOCKED_HINT_NO_READ_ACCESS'] = 'Недостаточно прав на просмотр шаблонов в комплекте. Обратитесь к администратору вашего Битрикс24';
+$MESS['SIGN_TEMPLATE_GRID_DOWNLOAD_BLANK_DEFAULT_FILE_NAME'] = 'Шаблоны документов';
+$MESS['SIGN_TEMPLATE_GRID_DOWNLOAD_BLANK_SKIPPED'] = 'Шаблоны без файлов пропущены';

@@ -5,6 +5,7 @@ jn.define('layout/ui/product-grid/components/inline-sku-tree', (require, exports
 	const { Loc } = require('loc');
 	const AppTheme = require('apptheme');
 	const { get } = require('utils/object');
+	const { Typography } = require('tokens');
 
 	class InlineSkuTree extends LayoutComponent
 	{
@@ -106,7 +107,7 @@ jn.define('layout/ui/product-grid/components/inline-sku-tree', (require, exports
 					numberOfLines: 1,
 					style: {
 						color: AppTheme.colors.base2,
-						fontSize: 16,
+						...Typography.text3.getValue(),
 						width: 200,
 					},
 				});
@@ -118,7 +119,7 @@ jn.define('layout/ui/product-grid/components/inline-sku-tree', (require, exports
 				numberOfLines: 1,
 				style: {
 					color: AppTheme.colors.base2,
-					fontSize: 16,
+					...Typography.text3.getValue(),
 					width: 200,
 				},
 			});
@@ -142,7 +143,7 @@ jn.define('layout/ui/product-grid/components/inline-sku-tree', (require, exports
 				Text({
 					text: Loc.getMessage('PRODUCT_GRID_CONTROL_INLINE_SKU_TREE_MAKE_CHANGE'),
 					style: {
-						fontSize: 13,
+						...Typography.text5.getValue(),
 						color: AppTheme.colors.base4,
 						textDecorationLine: 'underline',
 					},

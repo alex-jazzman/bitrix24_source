@@ -1,0 +1,68 @@
+.call-sync-calls-layout {
+	/* There is no inset of its own on either side: the page container of the portal pads the content
+	   area from both, and a second inset would add up with it. */
+	--call-sync-calls-layout-list-width: 336px;
+	/* The rule between the columns is the colour of the mockup. The divider of the design system is
+	   a warmer grey and reads as another line entirely next to the one the design asks for. */
+	--call-sync-calls-layout-color-divider: #edeff1;
+	/* The blue of the section: the mark of a chosen filter and the border of the search being typed in
+	   (css/call-list-header.css). It is the blue the list of chats fills its row with; the design system
+	   holds no token of this value, and its accent blue is far harder than the page asks for. */
+	--call-sync-calls-color-accent: #00ace3;
+
+	display: flex;
+	position: absolute;
+	inset: 0;
+}
+
+/* Text for the screen reader only. ui.a11y ships VisuallyHidden, but this extension does not
+   depend on ui.a11y, so its recipe is repeated here. */
+.call-sync-calls-layout__title {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	clip: rect(0, 0, 0, 0);
+	clip-path: inset(50%);
+}
+
+/* No overflow here on purpose: the scrolling area is the content inside, the list or the promo.
+
+   min-width holds the declared width of the column: a flex item is not allowed to go under its own
+   min-content by default, and a single long title of a row raises that min-content through the
+   whole column. Without the zero the column grows past its width instead of the title being cut. */
+.call-sync-calls-layout__column {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
+/* Only the outer top corners are rounded: the columns meet the bottom of the window and each other,
+   and a rounded corner there would cut a notch out of a solid edge. */
+.call-sync-calls-layout__column.--list {
+	flex: 0 0 var(--call-sync-calls-layout-list-width);
+	border-radius: var(--ui-border-radius-lg) 0 0 0;
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* The surface is translucent by the layout, and this token holds the same value in all four contexts
+   of the design system, so the column keeps its own colour instead of following the portal theme.
+
+   The rule is drawn by this column and not by the list one: the width of the list is declared in a
+   token, and a border there would have to be counted into that width.
+
+   The column clips what stands in it: the content of the slot comes from the caller and may paint a
+   solid background of its own over the rounded corner. The column of the list scrolls from the inside,
+   so the same clipping on the base rule would take that scrolling away. */
+.call-sync-calls-layout__column.--detail {
+	flex: 1 1 auto;
+	overflow: hidden;
+	border-left: 1px solid var(--call-sync-calls-layout-color-divider);
+	border-radius: 0 var(--ui-border-radius-lg) 0 0;
+	background: var(--ui-color-g-content-glass-1);
+}

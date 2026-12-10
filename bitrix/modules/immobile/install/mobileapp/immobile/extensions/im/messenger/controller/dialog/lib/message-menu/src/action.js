@@ -80,6 +80,43 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/action', (require
 		iconUrl: Url.createFromPath(Icon.UNPIN.getPath()).href,
 	};
 
+	/**
+	 * The general pin standing next to the personal one names its scope. The id and the testId stay
+	 * those of PinAction: it is the same operation under a title that tells the two kinds apart.
+	 *
+	 * @type MessageContextMultiLevelMenuActionItem
+	 */
+	const PinForAllAction = {
+		...PinAction,
+		title: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_PIN_FOR_ALL'),
+	};
+
+	/** @type MessageContextMultiLevelMenuActionItem */
+	const PersonalPinAction = {
+		id: MessageMenuActionType.personalPin,
+		testId: 'MESSAGE_MENU_ACTION_PERSONAL_PIN',
+		type: ActionViewType.base,
+		title: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_PERSONAL_PIN'),
+		iconName: Icon.PIN.getIconName(),
+		iconUrl: Url.createFromPath(Icon.PIN.getPath()).href,
+	};
+
+	/** @type MessageContextMultiLevelMenuActionItem */
+	const UnpinForAllAction = {
+		...UnpinAction,
+		title: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_UNPIN_FOR_ALL'),
+	};
+
+	/** @type MessageContextMultiLevelMenuActionItem */
+	const PersonalUnpinAction = {
+		id: MessageMenuActionType.personalUnpin,
+		testId: 'MESSAGE_MENU_ACTION_PERSONAL_UNPIN',
+		type: ActionViewType.base,
+		title: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_PERSONAL_UNPIN'),
+		iconName: Icon.UNPIN.getIconName(),
+		iconUrl: Url.createFromPath(Icon.UNPIN.getPath()).href,
+	};
+
 	/** @type MessageContextMultiLevelMenuActionItem */
 	const SubscribeAction = {
 		id: MessageMenuActionType.subscribe,
@@ -88,6 +125,14 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/action', (require
 		title: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_SUBSCRIBE'),
 		iconName: Icon.OBSERVER.getIconName(),
 		iconUrl: Url.createFromPath(Icon.OBSERVER.getPath()).href,
+	};
+
+	/** @type MessageContextMultiLevelMenuActionItem */
+	const CreateThreadAction = {
+		...SubscribeAction,
+		title: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_CREATE_THREAD'),
+		iconName: Icon.THREAD_SINGLE.getIconName(),
+		iconUrl: Url.createFromPath(Icon.THREAD_SINGLE.getPath()).href,
 	};
 
 	/** @type MessageContextMultiLevelMenuActionItem */
@@ -262,6 +307,23 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/action', (require
 		iconSvg: Icon.GO_TO_MESSAGE.getSvg(),
 	};
 
+	/**
+	 * AC-033: from a reply the gesture leads to the message the thread hangs on, and that message lives
+	 * in the parent chat. The wording and the icon are those of the item above - it is the same gesture,
+	 * and only the destination is resolved differently.
+	 *
+	 * @type MessageContextMultiLevelMenuActionItem
+	 */
+	const GoToRootMessageAction = {
+		id: MessageMenuActionType.goToRootMessage,
+		testId: 'messageMenuAction_go-to-root-message',
+		type: ActionViewType.base,
+		title: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_GO_TO_MESSAGE'),
+		iconName: Icon.GO_TO_MESSAGE.getIconName(),
+		iconUrl: Url.createFromPath(Icon.GO_TO_MESSAGE.getPath()).href,
+		iconSvg: Icon.GO_TO_MESSAGE.getSvg(),
+	};
+
 	/** @type MessageContextMultiLevelMenuActionItem */
 	const FinishVoteAction = {
 		id: MessageMenuActionType.finishVote,
@@ -326,6 +388,14 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/action', (require
 		iconUrl: Url.createFromPath(Icon.CHEVRON_TO_THE_RIGHT.getPath()).href,
 	};
 
+	/** @type MessageContextMultiLevelMenuActionItem */
+	const ReadInfoAction = {
+		id: MessageMenuActionType.readInfo,
+		testId: 'MESSAGE_MENU_ACTION_READ_INFO',
+		type: ActionViewType.base,
+		title: '',
+	};
+
 	/** @type MessageContextMenuSeparator */
 	const SeparatorAction = {
 		type: ActionViewType.separator,
@@ -339,6 +409,10 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/action', (require
 		MarkAction,
 		PinAction,
 		UnpinAction,
+		PinForAllAction,
+		PersonalPinAction,
+		UnpinForAllAction,
+		PersonalUnpinAction,
 		ForwardAction,
 		CreateAction,
 		DownloadToDeviceAction,
@@ -348,6 +422,7 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/action', (require
 		DeleteAction,
 		FeedbackAction,
 		SubscribeAction,
+		CreateThreadAction,
 		UnsubscribeAction,
 		ResendAction,
 		SeparatorAction,
@@ -356,10 +431,12 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/action', (require
 		RevoteAction,
 		OpenVoteResultAction,
 		GoToMessageAction,
+		GoToRootMessageAction,
 		AskCopilotAction,
 		CreateTaskAction,
 		CreateAiTaskAction,
 		CreateEventAction,
 		MoreAction,
+		ReadInfoAction,
 	};
 });

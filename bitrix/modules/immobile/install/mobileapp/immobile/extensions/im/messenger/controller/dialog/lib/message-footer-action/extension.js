@@ -5,12 +5,14 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 	const { Type } = require('type');
 	const { debounce } = require('utils/function');
 	const { Haptics } = require('haptics');
-	const { Color: ColorTokens } = require('tokens');
 	const { FeedbackForm } = require('layout/ui/feedback-form-opener');
 
 	const { EventType, MessageActionType, MessageActionVoteValue } = require('im/messenger/const');
 	const { isOnline } = require('device/connection');
+	const { CopilotManager } = require('im/messenger/lib/copilot');
+	const { DialogHelper, MessageHelper } = require('im/messenger/lib/helper');
 	const { Notification } = require('im/messenger/lib/ui/notification');
+	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
 	const { MessageFooterActionService } = require('im/messenger/provider/services/message-footer-action');
 	const { DialogTextHelper } = require('im/messenger/controller/dialog/lib/helper/text');
 	const { ForwardSelector } = require('im/messenger/controller/selector/forward');
@@ -23,16 +25,22 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 
 	const FEEDBACK_MESSAGE_MAX_LENGTH = 1000;
 
-	const ActionTint = Object.freeze({
-		active: ColorTokens.accentMainPrimaryalt.toHex(),
-		neutral: ColorTokens.chatOtherCopilot2.toHex(),
-	});
-
 	/**
 	 * @class MessageFooterActionManager
 	 */
 	class MessageFooterActionManager
 	{
+		/** @type {boolean} */
+		#isGenerationRunning = false;
+
+		/**
+		 * The answer the repeat is being waited for. Remembered because the release of the lock
+		 * takes the identifier out of the store, and the panel still has to be rebuilt.
+		 *
+		 * @type {number|null}
+		 */
+		#regenerateAnchorMessageId = null;
+
 		/**
 		 * @param {Object} options
 		 * @param {IServiceLocator<DialogLocatorServices>} options.dialogLocator
@@ -51,7 +59,6 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 
 			this.handleLike = debounce(this.handleLike, 500, this, true);
 			this.handleDislike = debounce(this.handleDislike, 500, this, true);
-			this.handleRegenerate = debounce(this.handleRegenerate, 3000, this, true);
 		}
 
 		/**
@@ -80,25 +87,43 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 
 		subscribeEvents()
 		{
-			this.view.on(EventType.dialog.actionTap, this.onActionTap);
+			this.view
+				.on(EventType.dialog.actionTap, this.onActionTap)
+				.on(EventType.dialog.visibleMessagesChanged, this.#handleVisibleMessagesChanged)
+			;
 		}
 
 		unsubscribeEvents()
 		{
-			this.view.off(EventType.dialog.actionTap, this.onActionTap);
+			this.view
+				.off(EventType.dialog.actionTap, this.onActionTap)
+				.off(EventType.dialog.visibleMessagesChanged, this.#handleVisibleMessagesChanged)
+			;
 		}
 
 		subscribeStoreEvents()
 		{
 			serviceLocator.get('core').getStoreManager()
 				.on('dialoguesModel/copilotModel/setVote', this.#handleUpdateVote)
+				.on('dialoguesModel/update', this.#handleDialogUpdate)
+				.on('messagesModel/setChatCollection', this.#handleMessagesUpdate)
+				.on('messagesModel/update', this.#handleMessagesUpdate)
 			;
+
+			this.#isGenerationRunning = CopilotManager.isGenerationRunning(this.dialogId);
+			this.#regenerateAnchorMessageId = this.#regenerateLock?.messageId ?? null;
+
+			// the release could have come while the chat was closed and nobody was subscribed
+			void CopilotManager.releaseRegenerateOnGenerationStart(this.dialogId);
 		}
 
 		unsubscribeStoreEvents()
 		{
 			serviceLocator.get('core').getStoreManager()
 				.off('dialoguesModel/copilotModel/setVote', this.#handleUpdateVote)
+				.off('dialoguesModel/update', this.#handleDialogUpdate)
+				.off('messagesModel/setChatCollection', this.#handleMessagesUpdate)
+				.off('messagesModel/update', this.#handleMessagesUpdate)
 			;
 		}
 
@@ -173,9 +198,13 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 		}
 
 		/**
+		 * The whole life cycle of the repeat command: the lock of the chat replaces the former
+		 * debounce, so a second tap is impossible until the answer of the subscriber, the start of
+		 * the generation or the upper bound of the waiting releases the lock.
+		 *
 		 * @param {string} messageId
 		 */
-		handleRegenerate(messageId)
+		async handleRegenerate(messageId)
 		{
 			logger.log('MessageFooterActionManager.handleRegenerate', messageId);
 
@@ -186,12 +215,82 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 				return;
 			}
 
-			this.#updateRegenerateAction(messageId, {
-				[MessageActionType.regenerate]: { tint: ActionTint.active },
-			});
-			this.feedbackService.sendRegenerate(messageId)
-				.catch(() => Notification.showErrorToast())
-			;
+			if (CopilotManager.isRegenerateLocked(this.dialogId))
+			{
+				return;
+			}
+
+			if (!CopilotManager.isRegenerateAvailable(this.dialogId, messageId))
+			{
+				return;
+			}
+
+			AnalyticsService.getInstance().sendClickRegenerate({ dialogId: this.dialogId, messageId });
+
+			// the panel of this answer is rebuilt by the mutation of the lock, and its color of the
+			// waiting comes from there too
+			const attemptId = await CopilotManager.lockRegenerate(this.dialogId, messageId);
+			if (attemptId === null)
+			{
+				return;
+			}
+
+			this.#anchorRepeatedTurn(messageId);
+
+			let response = null;
+			try
+			{
+				response = await this.feedbackService.sendRegenerate(messageId);
+			}
+			catch (error)
+			{
+				logger.error('MessageFooterActionManager.handleRegenerate.catch', error);
+
+				await this.messageRenderer?.cancelRepeatedAnswerRemoval();
+				await CopilotManager.releaseRegenerate(this.dialogId, attemptId);
+				Notification.showErrorToast();
+
+				return;
+			}
+
+			const outcome = CopilotManager.parseRegenerateOutcome(response);
+			if (!outcome.release)
+			{
+				return;
+			}
+
+			// a released attempt is a refused one: no answer will be deleted, so nothing is waited for
+			await this.messageRenderer?.cancelRepeatedAnswerRemoval();
+
+			const isReleased = await CopilotManager.releaseRegenerate(this.dialogId, attemptId);
+			if (isReleased && outcome.showErrorToast)
+			{
+				// the refusal text of the assistant is shown as it came and is not localized here
+				Notification.showErrorToast(outcome.errorText === null ? {} : { message: outcome.errorText });
+			}
+		}
+
+		/**
+		 * A sent question anchors its turn itself: MessageSender scrolls it to the top so the answer
+		 * grows under it. The repeat sends nothing, so the anchor is armed here and set by the
+		 * renderer when the former answer is deleted - that is the moment the question becomes the
+		 * last message again.
+		 *
+		 * @param {string} answerMessageId
+		 */
+		#anchorRepeatedTurn(answerMessageId)
+		{
+			if (!Feature.isCopilotAnimatedScrollSupported)
+			{
+				return;
+			}
+
+			if (!DialogHelper.createByDialogId(this.dialogId)?.isCopilotDirect)
+			{
+				return;
+			}
+
+			this.messageRenderer?.expectRepeatedAnswerRemoval(answerMessageId);
 		}
 
 		/**
@@ -230,6 +329,235 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 		}
 
 		/**
+		 * The feed reports the visible records on every move of the scroll, while the show of an
+		 * answer is reported once for the life of the application. The identifiers already reported
+		 * are therefore dropped first: in a settled scroll nothing is left and the display rule of
+		 * the whole chat is not built at all.
+		 *
+		 * @param {{ messageList: Array<{ id: number|string }> }} event
+		 */
+		#handleVisibleMessagesChanged = ({ messageList = [] }) => {
+			if (!this.#isRegenerateWatched)
+			{
+				return;
+			}
+
+			const analyticsService = AnalyticsService.getInstance();
+			const newMessageIdList = analyticsService.filterNotShownRegenerateMessageIds(
+				messageList.map(({ id }) => id),
+			);
+			if (newMessageIdList.length === 0)
+			{
+				return;
+			}
+
+			const isRegenerateAvailable = CopilotManager.createRegenerateAvailabilityCheck(this.dialogId);
+
+			newMessageIdList.forEach((messageId) => {
+				// the feed reports every visible record, and the panel with the button lives only at
+				// an answer of the assistant: a question of a human reports no show
+				if (MessageHelper.createById(messageId)?.isCopilot !== true)
+				{
+					return;
+				}
+
+				if (isRegenerateAvailable(messageId))
+				{
+					analyticsService.sendRegenerateShow({ dialogId: this.dialogId, messageId });
+				}
+			});
+		};
+
+		/**
+		 * The record of the dialog is updated on counters, drafts and the typing of the other side,
+		 * so the action of the mutation is asked first. Both arming and releasing the lock commit
+		 * the same action name.
+		 *
+		 * @param {MutationPayload<DialoguesUpdateData, DialoguesUpdateActions>} payload
+		 */
+		#handleDialogUpdate = ({ payload }) => {
+			const { actionName } = payload;
+			if (actionName !== 'setCopilotGenerationState' && actionName !== 'setCopilotRegenerateLock')
+			{
+				return;
+			}
+
+			// the mutation keeps the identifier as a string, while the dialog may be opened by a number
+			if (String(payload.data.dialogId) !== String(this.dialogId))
+			{
+				return;
+			}
+
+			if (!this.#isRegenerateWatched)
+			{
+				return;
+			}
+
+			if (actionName === 'setCopilotRegenerateLock')
+			{
+				void this.#redrawRegenerateAnchor();
+
+				return;
+			}
+
+			void this.#syncRegenerateOnGenerationStateChange();
+		};
+
+		/**
+		 * The placeholder of a live session is seen through two mutations of the messages model: it
+		 * arrives with the collection of the chat and loses its flag with an update of its params.
+		 * Both mutations also come on views, reactions and playback ticks, and none of those can
+		 * change the state of the generation - only the params of a message can.
+		 *
+		 * @param {MutationPayload<
+		 * MessagesSetChatCollectionData|MessagesUpdateData,
+		 * MessagesSetChatCollectionActions|MessagesUpdateActions
+		 * >} payload
+		 */
+		#handleMessagesUpdate = ({ payload }) => {
+			if (!this.#isRegenerateWatched)
+			{
+				return;
+			}
+
+			if (!this.#hasOwnChatMessageWithParams(payload.data))
+			{
+				return;
+			}
+
+			void this.#syncRegenerateOnGenerationStateChange();
+		};
+
+		/**
+		 * @param {MessagesSetChatCollectionData|MessagesUpdateData} mutationData
+		 * @return {boolean}
+		 */
+		#hasOwnChatMessageWithParams(mutationData)
+		{
+			const chatId = this.store.getters['dialoguesModel/getById'](this.dialogId)?.chatId;
+			if (!chatId)
+			{
+				return false;
+			}
+
+			// one mutation carries whole messages, the other identifiers with the fields to merge
+			const messageList = Type.isArrayFilled(mutationData.messageList)
+				? mutationData.messageList
+				: [mutationData]
+			;
+
+			return messageList.some((message) => {
+				const fields = message.fields ?? message;
+				if (!fields.params)
+				{
+					return false;
+				}
+
+				// the raw state answers the chat of a message without building a copy of it
+				const messageChatId = fields.chatId
+					?? this.store.state.messagesModel.collection[message.id]?.chatId
+				;
+
+				return Number(messageChatId) === chatId;
+			});
+		}
+
+		/**
+		 * The manager is created for every open dialog, and the mutations it watches are among the
+		 * most frequent ones, so every watcher asks this before doing anything: the repeat exists
+		 * only in a one-on-one chat with the assistant.
+		 *
+		 * @return {boolean}
+		 */
+		get #isRegenerateWatched()
+		{
+			if (!Feature.isAiAssistantRegenerateAvailable)
+			{
+				return false;
+			}
+
+			return DialogHelper.createByDialogId(this.dialogId)?.isCopilotDirect === true;
+		}
+
+		/**
+		 * The generation state drives two things at once: it releases the lock, and it hides the
+		 * button by the display rule. The release rebuilds only the answer of the lock, so without a
+		 * lock nobody would rebuild the panel and the button would stay on the screen while the
+		 * generation runs. Rebuilt are therefore the answers whose drawn panel disagrees with the
+		 * rule right now: the button leaves on the start of the generation and comes back on the end.
+		 */
+		async #syncRegenerateOnGenerationStateChange()
+		{
+			const isGenerationRunning = CopilotManager.isGenerationRunning(this.dialogId);
+
+			await CopilotManager.releaseRegenerateOnGenerationStart(this.dialogId, isGenerationRunning);
+
+			if (isGenerationRunning === this.#isGenerationRunning)
+			{
+				return;
+			}
+
+			this.#isGenerationRunning = isGenerationRunning;
+
+			await this.#updateFeedbackActions(this.#staleRegenerateMessageIdList);
+		}
+
+		/**
+		 * @return {string[]} answers whose drawn panel disagrees with the display rule
+		 */
+		get #staleRegenerateMessageIdList()
+		{
+			const isRegenerateAvailable = CopilotManager.createRegenerateAvailabilityCheck(this.dialogId);
+
+			return Object.entries(this.messageRenderer.viewMessageCollection)
+				.filter(([messageId, message]) => {
+					if (!Type.isArrayFilled(message?.actions))
+					{
+						return false;
+					}
+
+					const isDrawn = message.actions.some(
+						(action) => action.id === MessageActionType.regenerate,
+					);
+
+					return isDrawn !== isRegenerateAvailable(messageId);
+				})
+				.map(([messageId]) => messageId)
+			;
+		}
+
+		/**
+		 * Both the color of the waiting and the button itself are decided by the panel from the lock,
+		 * so every change of the lock has to rebuild the panel of the anchor answer. This is also the
+		 * only place that sees the release by the upper bound of the waiting: it comes from a timer
+		 * that lives next to CopilotManager and knows nothing about the open dialog.
+		 *
+		 * @return {Promise<void>}
+		 */
+		async #redrawRegenerateAnchor()
+		{
+			const lockedMessageId = this.#regenerateLock?.messageId ?? null;
+			const messageId = lockedMessageId ?? this.#regenerateAnchorMessageId;
+
+			this.#regenerateAnchorMessageId = lockedMessageId;
+
+			if (messageId === null)
+			{
+				return;
+			}
+
+			await this.#updateFeedbackActions([messageId]);
+		}
+
+		/**
+		 * @return {CopilotRegenerateLock|null}
+		 */
+		get #regenerateLock()
+		{
+			return this.store.getters['dialoguesModel/getCopilotRegenerateLock'](this.dialogId);
+		}
+
+		/**
 		 * @param state
 		 * @param {MutationPayload<CopilotSetVoteData, CopilotSetVoteActions>} payload
 		 */
@@ -240,7 +568,7 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 				return;
 			}
 
-			this.#updateFeedbackActions(messageId);
+			void this.#updateFeedbackActions([messageId]);
 		}
 
 		/**
@@ -299,41 +627,25 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 		}
 
 		/**
-		 * @param {string} messageId
-		 * @param {Object} [overrides]
+		 * The whole list goes to the renderer in one call instead of one call per message, and the
+		 * caller can wait for the redraw.
+		 *
+		 * @param {Array<string|number>} messageIdList
+		 * @return {Promise<void>}
 		 */
-		#updateRegenerateAction(messageId, overrides = {})
+		async #updateFeedbackActions(messageIdList)
 		{
-			const message = this.messageRenderer.viewMessageCollection[messageId];
-			if (!Type.isArrayFilled(message?.actions))
+			const messageList = messageIdList
+				.map((messageId) => this.messageRenderer.viewMessageCollection[messageId])
+				.filter((message) => Type.isArrayFilled(message?.actions))
+			;
+
+			if (messageList.length === 0)
 			{
 				return;
 			}
 
-			message.actions = message.actions.map((action) => {
-				if (overrides[action.id])
-				{
-					return { ...action, ...overrides[action.id] };
-				}
-
-				return action;
-			});
-
-			void this.view.updateMessageById(messageId, message, 'actions');
-		}
-
-		/**
-		 * @param {string} messageId
-		 */
-		#updateFeedbackActions(messageId)
-		{
-			const message = this.messageRenderer.viewMessageCollection[messageId];
-			if (!Type.isArrayFilled(message?.actions))
-			{
-				return;
-			}
-
-			this.messageRenderer.updateViewMessages([message]);
+			await this.messageRenderer.updateViewMessages(messageList);
 		}
 	}
 

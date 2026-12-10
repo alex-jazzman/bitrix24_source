@@ -8,6 +8,7 @@ import {
 	matchDateToken,
 	normalizeDateString,
 	normalizeDateValue,
+	rememberDateTokenRun,
 } from './note-date-parser';
 import { NoteDatePickerOwner } from './note-date-picker-owner';
 
@@ -23,22 +24,23 @@ const DIFF_STATE_CLASS = Object.freeze({
 });
 
 /**
- * The caption: always a concrete date in the portal's culture format, never a relative wording.
- * The year is dropped while the date sits in the current year and printed once it leaves it - the
- * only rule borrowed from the document history hub, whose own helper cannot be reused because every
- * API it exports glues a time and a relative day onto the day part.
+ * The caption: always a concrete date in the portal's culture format, never a relative wording, and
+ * always carrying the year. A date written into a phrase is read back long after the year it was
+ * written in - the document history hub may drop the current year because its entries are anchored
+ * to the moment they are shown, a date inside the text is not.
  */
 export function formatDateCaption(value: string): string
 {
 	const [year, month, day] = value.split('-').map(Number);
-	const isCurrentYear = year === new Date().getFullYear();
-	const format = isCurrentYear
-		? DateTimeFormat.getFormat('DAY_MONTH_FORMAT')
-		: DateTimeFormat.getFormat('LONG_DATE_FORMAT');
 
 	// The value is a calendar date, so its parts are printed from the UTC fields they were built
-	// from; local getters would shift the day west of Greenwich. Only "current year" above is local.
-	return DateTimeFormat.format(format, new Date(Date.UTC(year, month - 1, day)), null, true);
+	// from; local getters would shift the day west of Greenwich.
+	return DateTimeFormat.format(
+		DateTimeFormat.getFormat('LONG_DATE_FORMAT'),
+		new Date(Date.UTC(year, month - 1, day)),
+		null,
+		true,
+	);
 }
 
 // The calendar day the author sees, not UTC's - a hotkey pressed near midnight lands on the date
@@ -365,8 +367,9 @@ export const NoteDateNode = Node.create({
 			return findDateTokenStart(src);
 		},
 
-		tokenize(src)
+		tokenize(src, tokens)
 		{
+			rememberDateTokenRun(src, tokens);
 			const match = matchDateToken(src);
 			if (!match)
 			{

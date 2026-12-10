@@ -13,6 +13,7 @@ return [
 		'main.core',
 		'main.core.events',
 		'main.popup',
+		'ui.a11y',
 		'ui.entity-selector',
 		'ui.icon-set.api.core',
 		'ui.icon-set.api.vue',

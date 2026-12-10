@@ -4,11 +4,30 @@
 jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/base-saver', (require, exports, module) => {
 	const { Type } = require('type');
 	const { getLogger } = require('im/messenger/lib/logger');
+	const { Feature } = require('im/messenger/lib/feature');
 	const { Analytics, FileType } = require('im/messenger/const');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
 	const { SavedFilesKind, showSuccessSaveToast, showSaveFailureToast } = require(
 		'im/messenger/controller/dialog/lib/message-menu/src/saver/save-toast',
 	);
+
+	/**
+	 * Files of the given set the download policy allows to save. A video note leaves the set while
+	 * the portal keeps its download closed, so a message that mixes one with a document saves the
+	 * document alone instead of carrying the note out with it.
+	 *
+	 * @param {Array<FilesModelState>} files
+	 * @returns {Array<FilesModelState>}
+	 */
+	function selectDownloadableFiles(files)
+	{
+		if (Feature.isVideoNoteDownloadAvailable)
+		{
+			return files;
+		}
+
+		return files.filter((file) => !file.isVideoNote);
+	}
 
 	/**
 	 * @abstract
@@ -85,10 +104,18 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/base-saver'
 		 * single block), or all files of the message, its blocks included. The gallery of a block is
 		 * the last source, and it is not closed by the option that opens the file blocks: the media
 		 * viewer offers saving on its own, so what it opened on stays reachable as before the feature.
+		 * What the download policy does not allow leaves the set here, so the menu, the toast and the
+		 * download itself all speak of the same files.
 		 *
 		 * @returns {Array<FilesModelState>}
 		 */
 		getFiles()
+		{
+			return selectDownloadableFiles(this.#getFileScope());
+		}
+
+		/** @returns {Array<FilesModelState>} */
+		#getFileScope()
 		{
 			if (this.hasExplicitFileScope())
 			{
@@ -98,6 +125,19 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/base-saver'
 			const files = this.messageHelper.getAllFiles();
 
 			return files.length > 0 ? files : this.messageHelper.getBlockMediaFiles();
+		}
+
+		/**
+		 * Whether the download policy left files of the message out of the set of the action.
+		 *
+		 * @protected
+		 * @returns {boolean}
+		 */
+		hasRestrictedFiles()
+		{
+			const scope = this.#getFileScope();
+
+			return selectDownloadableFiles(scope).length < scope.length;
 		}
 
 		/**
@@ -192,5 +232,6 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/base-saver'
 
 	module.exports = {
 		BaseSaver,
+		selectDownloadableFiles,
 	};
 });

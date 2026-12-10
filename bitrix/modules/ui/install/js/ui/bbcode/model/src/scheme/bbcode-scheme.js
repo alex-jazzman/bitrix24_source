@@ -303,10 +303,15 @@ export class BBCodeScheme
 						aliases: Set,
 					} = map.get(name);
 
+					// #void names the form of a tag, a tag without a closing one; where it may stand is the tag's
+					// own rule, so the inline [disk] and the block [hr] lend the group neither limits nor groups
+					const placed: boolean = name !== '#void';
 					const newEntry = {
-						allowedChildren: new Set([...entry.allowedChildren, ...allowedChildren]),
-						allowedIn: new Set([...entry.allowedIn, ...allowedIn]),
-						aliases: new Set([name, ...groups, ...(tagScheme.isVoid() ? ['#void'] : [])]),
+						allowedChildren: new Set([...entry.allowedChildren, ...(placed ? allowedChildren : [])]),
+						allowedIn: new Set([...entry.allowedIn, ...(placed ? allowedIn : [])]),
+						aliases: placed
+							? new Set([name, ...groups, ...(tagScheme.isVoid() ? ['#void'] : [])])
+							: new Set([name]),
 					};
 
 					map.set(name, newEntry);

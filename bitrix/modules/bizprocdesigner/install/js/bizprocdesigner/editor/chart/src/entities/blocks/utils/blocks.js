@@ -2,6 +2,8 @@ import { type Block, type BlockId } from '../../../shared/types';
 import { deepEqual } from '../../../shared/utils/object';
 import { BLOCK_TOP_CONTEXT_MENU_PREFIX_NAME } from '../constants';
 
+export { getBlockUserTitle } from '../../../shared/utils/block-title';
+
 export function isBlockPropertiesDifferent(currentBlock: Block, newBlock: Block): boolean
 {
 	// Defensive invariant: block.id and activity.Name are identical by construction.
@@ -65,14 +67,6 @@ export function isBlockActivated(block: Block): boolean
 	}
 
 	return block.activity.Activated !== 'N';
-}
-
-export function getBlockUserTitle(block: Block): ?string
-{
-	const activityTitle = block.activity?.Properties?.Title;
-	const defaultNodeTitle = block.node?.title;
-
-	return activityTitle === defaultNodeTitle ? null : activityTitle;
 }
 
 export function getContextMenuName(blockId: BlockId): string

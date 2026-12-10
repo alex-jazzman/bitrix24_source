@@ -13,8 +13,8 @@ return [
     'css' => './dist/vibe-code-catalog-button.bundle.css',
     'rel' => [
 		'im.v2.const',
+		'im.v2.lib.vibecode-catalog',
 		'main.core',
-		'main.core.events',
 		'ui.icon-set.api.vue',
 		'ui.vue3',
 	],

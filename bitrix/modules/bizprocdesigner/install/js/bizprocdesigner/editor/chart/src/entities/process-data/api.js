@@ -1,13 +1,6 @@
 import { post } from '../../shared/api';
-import type { Block, Connection, DiagramTemplate } from '../../shared/types';
-import type {
-	ProcessDataCatalogResponse,
-	ProcessDataMutationResponse,
-	ProcessDataProperty,
-	ProcessDataUsagesResponse,
-	Purpose,
-	SharedElementResponse,
-} from './types';
+import { type Block, type Connection, type DiagramTemplate } from '../../shared/types';
+import { type ProcessDataCatalogResponse, type ProcessDataMutationResponse, type ProcessDataProperty, type ProcessDataUsagesResponse, type Purpose, type SharedElementResponse } from './types';
 
 /**
  * What every action of the controller receives besides its own parameters: the template as the

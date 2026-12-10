@@ -20,6 +20,7 @@ export type SettingsWidgetOptions = {
 	affiliate?: Object;
 	marketUrl: string;
 	isBitrix24: boolean;
+	region?: ?string;
 	isFreeLicense?: boolean;
 	isAdmin?: boolean;
 	requisite?: Object;

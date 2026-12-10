@@ -260,7 +260,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				const messageId = params.messageId ?? 0;
 				void im_public.Messenger.openChat(params.dialogId, messageId);
 			} else if (command === im_v2_const.DesktopBxLink.lines) {
-				void im_public.Messenger.openLines(params.dialogId);
+				const messageId = params.messageId ?? 0;
+				void im_public.Messenger.openLines(params.dialogId, messageId);
 			} else if (command === im_v2_const.DesktopBxLink.conference) {
 				void im_v2_lib_desktop.DesktopManager.getInstance().openConference(params.code);
 			} else if (command === im_v2_const.DesktopBxLink.call) {
@@ -858,9 +859,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.openBxLink(link);
 			return Promise.resolve();
 		}
-		redirectToLines(dialogId = '') {
+		redirectToLines(dialogId = '', messageId = 0) {
 			im_v2_lib_logger.Logger.warn('Desktop: redirectToLines', dialogId);
-			this.openBxLink(`bx://${im_v2_const.DesktopBxLink.lines}/dialogId/${dialogId}`);
+			let link = `bx://${im_v2_const.DesktopBxLink.lines}/dialogId/${dialogId}`;
+			if (messageId > 0) {
+				link += `/messageId/${messageId}`;
+			}
+			this.openBxLink(link);
 			return Promise.resolve();
 		}
 		redirectToCopilot(dialogId = '') {

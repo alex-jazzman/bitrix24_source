@@ -8,6 +8,7 @@ jn.define('layout/ui/product-grid/components/product-card', (require, exports, m
 	const { FocusContext } = require('layout/ui/product-grid/services/focus-context');
 	const { ImageStack } = require('layout/ui/image-stack');
 	const { transition, pause, chain } = require('animation');
+	const { Typography } = require('tokens');
 
 	class ProductCard extends LayoutComponent
 	{
@@ -61,7 +62,9 @@ jn.define('layout/ui/product-grid/components/product-card', (require, exports, m
 			}
 
 			const displayIndex = parseInt(this.props.index, 10);
-			const fontSize = displayIndex < 100 ? 12 : 10;
+			const fontSize = displayIndex < 100
+				? Typography.text6.getValue().fontSize
+				: Typography.text7.getValue().fontSize;
 
 			return View(
 				{
@@ -103,7 +106,7 @@ jn.define('layout/ui/product-grid/components/product-card', (require, exports, m
 				Text({
 					text: this.props.name,
 					style: {
-						fontSize: 18,
+						...Typography.text1.getValue(),
 						color: AppTheme.colors.base1,
 					},
 				}),

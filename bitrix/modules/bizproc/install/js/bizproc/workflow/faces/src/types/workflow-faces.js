@@ -7,6 +7,7 @@ export type WorkflowFacesData = {
 	showTimeStep?: boolean,
 	subscribeToPushes?: boolean,
 	isWorkflowFinished?: boolean,
+	useAirDesign?: boolean,
 };
 
 export type FacesData = {
@@ -32,4 +33,5 @@ export type StepData = {
 export type Avatar = {
 	id: number,
 	avatarUrl: ?string,
+	autoDecision?: 'yes' | 'no',
 };

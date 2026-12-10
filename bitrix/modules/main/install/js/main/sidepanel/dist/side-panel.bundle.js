@@ -3443,7 +3443,6 @@ this.BX = this.BX || {};
 	var _handleDocumentKeyDown = new WeakMap();
 	var _handleWindowResize = new WeakMap();
 	var _handleWindowScroll = new WeakMap();
-	var _handleTouchMove = new WeakMap();
 	let SliderManager = function () {
 		function SliderManager() {
 			babelHelpers.classCallCheck(this, SliderManager);
@@ -3673,9 +3672,6 @@ this.BX = this.BX || {};
 			_classPrivateFieldInitSpec(this, _handleWindowScroll, () => {
 				window.scrollTo(0, this.pageScrollTop);
 				this.adjustLayout();
-			});
-			_classPrivateFieldInitSpec(this, _handleTouchMove, event => {
-				event.preventDefault();
 			});
 			this.anchorRules = [];
 			this.anchorBinding = true;
@@ -4237,9 +4233,6 @@ this.BX = this.BX || {};
 				main_core.Event.bind(document, 'keydown', _classPrivateFieldGet(_handleDocumentKeyDown, this));
 				main_core.Event.bind(window, 'resize', _classPrivateFieldGet(_handleWindowResize, this));
 				main_core.Event.bind(window, 'scroll', _classPrivateFieldGet(_handleWindowScroll, this));
-				if (main_core.Browser.isMobile()) {
-					main_core.Event.bind(document.body, 'touchmove', _classPrivateFieldGet(_handleTouchMove, this));
-				}
 			}
 		}, {
 			key: "unbindEvents",
@@ -4247,9 +4240,6 @@ this.BX = this.BX || {};
 				main_core.Event.unbind(document, 'keydown', _classPrivateFieldGet(_handleDocumentKeyDown, this));
 				main_core.Event.unbind(window, 'resize', _classPrivateFieldGet(_handleWindowResize, this));
 				main_core.Event.unbind(window, 'scroll', _classPrivateFieldGet(_handleWindowScroll, this));
-				if (main_core.Browser.isMobile()) {
-					main_core.Event.unbind(document.body, 'touchmove', _classPrivateFieldGet(_handleTouchMove, this));
-				}
 			}
 		}, {
 			key: "disablePageScrollbar",

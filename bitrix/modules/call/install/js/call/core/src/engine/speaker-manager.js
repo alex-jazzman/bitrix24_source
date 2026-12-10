@@ -237,10 +237,11 @@ export class SpeakerManager
 		return Promise.allSettled(promises);
 	}
 
-	setSpeakerId(deviceId): Promise<void>
+	setSpeakerId(deviceId, { force = false } = {}): Promise<void>
 	{
 		const effectiveId = deviceId || '';
-		if (effectiveId === this.#currentDeviceId)
+		const isReapply = effectiveId === this.#currentDeviceId;
+		if (isReapply && !force)
 		{
 			return Promise.resolve();
 		}
@@ -256,6 +257,12 @@ export class SpeakerManager
 			}
 
 			const anyFailed = results?.some((r) => r.status === 'rejected') ?? false;
+			if (anyFailed && isReapply)
+			{
+				// A device that has just come back may refuse the sink for a moment; the choice itself still stands.
+				return;
+			}
+
 			if (anyFailed)
 			{
 				this.#currentDeviceId = '';
@@ -333,7 +340,8 @@ export class SpeakerManager
 			return Promise.resolve();
 		}
 
-		return this.setSpeakerId(deviceId);
+		// A reconnected device keeps its id, but the elements lost their sink while it was gone.
+		return this.setSpeakerId(deviceId, { force: deviceId === this.#currentDeviceId });
 	}
 
 	destroy()

@@ -98,6 +98,7 @@ export async function bootstrapMailDraft(options: BootstrapOptions): Promise<Dra
 			connector,
 			draft,
 			onFlushError: showFlushErrorDialog,
+			onSubmitFlushError: notifyMailDraftSaveFailed,
 			onDeleteDraft: (draftId) => connector.delete(draftId),
 			onCloseWithSavedDraft: notifyMailDraftClosed,
 			onStateChange: ({ draftId, revision }) => {
@@ -135,7 +136,18 @@ function handleMailDraftBootstrapError(options: BootstrapOptions): void
 
 function notifyMailDraftClosed(): void
 {
-	const content = Loc.getMessage('MAIL_DRAFT_SAVED_NOTIFICATION') ?? '';
+	showMailDraftNotification(Loc.getMessage('MAIL_DRAFT_SAVED_NOTIFICATION') ?? '');
+}
+
+function notifyMailDraftSaveFailed(error: Error): void
+{
+	// The reason stays in the console for the support; the user only learns that the draft is not saved.
+	console.error('Mail draft save failed before send', error);
+	showMailDraftNotification(Loc.getMessage('MAIL_DRAFT_SAVE_ERROR_CONTACT_ADMIN') ?? '');
+}
+
+function showMailDraftNotification(content: string): void
+{
 	const topWindow = window.top as (Window & { BX?: typeof BX }) | null;
 	const notificationCenter = mailDraftNotificationCenter ?? topWindow?.BX?.UI?.Notification?.Center;
 	if (notificationCenter)
@@ -250,6 +262,7 @@ export async function bootstrapCrmDraft(options: BootstrapOptions): Promise<Draf
 			connector,
 			draft: coordinatorDraft ?? null,
 			onFlushError: showFlushErrorDialog,
+			onSubmitFlushError: notifyMailDraftSaveFailed,
 			onDeleteDraft: () => connector.deleteCurrent(),
 			onCloseWithSavedDraft: notifyMailDraftClosed,
 			onStateChange: ({ draftId, revision }) => {

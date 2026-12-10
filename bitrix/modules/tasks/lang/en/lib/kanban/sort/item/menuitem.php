@@ -1,6 +1,6 @@
 <?php
-$MESS["TASKS_KANBAN_A11Y_SORT_NEW_ASC"] = "Show new tasks: at bottom";
-$MESS["TASKS_KANBAN_A11Y_SORT_NEW_DESC"] = "Show new tasks: on top";
+$MESS["TASKS_KANBAN_A11Y_SORT_NEW_ASC"] = "New tasks at bottom";
+$MESS["TASKS_KANBAN_A11Y_SORT_NEW_DESC"] = "New tasks on top";
 $MESS["TASKS_KANBAN_NEW_TASKS_SORT_TITLE"] = "Show new tasks";
 $MESS["TASKS_KANBAN_SORT_ACTUAL"] = "By last active date";
 $MESS["TASKS_KANBAN_SORT_ACTUAL_RECOMMENDED_LABEL"] = "Recommended";

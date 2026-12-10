@@ -1,5 +1,6 @@
 <?php
 
+use Bitrix\Bizproc\Integration\Sender\EmailTemplateProvider;
 use Bitrix\Bizproc\Integration\UI\EntitySelector\AccessTemplateProvider;
 use Bitrix\Bizproc\Integration\UI\EntitySelector\AutomationTemplateProvider;
 use Bitrix\Bizproc\Integration\UI\EntitySelector\DocumentProvider;
@@ -9,9 +10,13 @@ use Bitrix\Bizproc\Integration\UI\EntitySelector\StartWorkflowTemplateProvider;
 use Bitrix\Bizproc\Integration\UI\EntitySelector\StorageProvider;
 use Bitrix\Bizproc\Integration\UI\EntitySelector\SystemProvider;
 use Bitrix\Bizproc\Integration\UI\EntitySelector\TemplateEditorProvider;
+use Bitrix\Bizproc\Integration\UI\EntitySelector\TemplatePublisherProvider;
 use Bitrix\Bizproc\Integration\UI\EntitySelector\TemplateProvider;
 use Bitrix\Bizproc\Internal\Service\Trigger\SectionService;
 use Bitrix\Bizproc\Internal\Service\WorkflowTemplate\ManualStartTemplateAvailabilityService;
+use Bitrix\Bizproc\Internal\Service\Approval\Messenger\Receiver\ApprovalTaskReceiver;
+use Bitrix\Bizproc\Internal\Service\ProcessControl\RunStarted\RunStartedReceiver;
+use Bitrix\Bizproc\Internal\Model\Approval\TaskMessageTable as ApprovalTaskMessageTable;
 use Bitrix\Bizproc\Internal\Service\Scheduler\Messenger\Model\WorkflowStartMessageTable;
 use Bitrix\Bizproc\Internal\Service\Scheduler\Messenger\Model\WorkflowResumeMessageTable;
 use Bitrix\Bizproc\Internal\Service\Scheduler\Messenger\Receiver\WorkflowStartReceiver;
@@ -48,9 +53,16 @@ return [
 				\Bitrix\Bizproc\Cli\AiAgentGenerate::class,
 				\Bitrix\Bizproc\Cli\AiAgentReverse::class,
 				\Bitrix\Bizproc\Cli\AiAgentActivities::class,
+				\Bitrix\Bizproc\Cli\PilotDivergence::class,
+				\Bitrix\Bizproc\Cli\RunScanPass::class,
 			],
 		],
 		'readonly' => true,
+	],
+	'rest' => [
+		'value' => [
+			'defaultNamespace' => '\\Bitrix\\Bizproc\\Infrastructure\\Rest\\Controller',
+		],
 	],
 	'controllers' => [
 		'value' => [
@@ -108,6 +120,22 @@ return [
 						],
 					];
 				},
+			],
+			\Bitrix\Bizproc\Internal\Service\TemplateDigest\TemplateDigestFillSchedulerInterface::class => [
+				'className' => \Bitrix\Bizproc\Infrastructure\Stepper\TemplateDigestFillStepperScheduler::class,
+			],
+			'bizproc.workflow.observer.storage' => [
+				'className' => \Bitrix\Bizproc\Internal\Service\WorkflowObserver\WorkflowObserverTableStorage::class,
+			],
+			'bizproc.workflow.observer.access' => [
+				'className' => \Bitrix\Bizproc\Api\Service\WorkflowAccessService::class,
+			],
+			// Literal of TariffGate::SERVICE_ID: the constant would autoload the class while the settings are read.
+			'bizproc.rest.tariff' => [
+				'className' => \Bitrix\Bizproc\Infrastructure\Rest\Service\TariffGate::class,
+			],
+			'bizproc.service.tariff.freeTariffChecker' => [
+				'className' => \Bitrix\Bizproc\Internal\Service\Tariff\FreeTariffChecker::class,
 			],
 			'bizproc.service.schedulerService' => [
 				'className' => '\\CBPSchedulerService',
@@ -229,6 +257,9 @@ return [
 			],
 			'bizproc.service.activity.filterResultPropertyResolverRegistry' => [
 				'className' => \Bitrix\Bizproc\Public\Activity\Registry\FilterResultPropertyResolverRegistry::class,
+			],
+			'bizproc.service.activity.nodeFilterSourceRegistry' => [
+				'className' => \Bitrix\Bizproc\Public\Activity\Registry\NodeFilterSourceRegistry::class,
 			],
 			'bizproc.service.dataView.providerRegistry' => [
 				'className' => \Bitrix\Bizproc\Public\DataView\Registry\DataSourceProviderRegistry::class,
@@ -471,6 +502,9 @@ return [
 			'bizproc.service.activity.entityFilter' => [
 				'className' => \Bitrix\Bizproc\Public\Service\Activity\EntityFilterService::class,
 			],
+			\Bitrix\Bizproc\Public\Service\ProcessControl\ProcessControlEventService::class => [
+				'className' => \Bitrix\Bizproc\Public\Service\ProcessControl\ProcessControlEventService::class,
+			],
 			'bizproc.workflow.stuck_pause.detector' => [
 				'className' => \Bitrix\Bizproc\Internal\Service\WorkflowState\StuckPauseWorkflowDetector::class,
 			],
@@ -595,6 +629,12 @@ return [
 					];
 				},
 			],
+			'bizproc.ai_agent.access.member.repository' => [
+				'className' => \Bitrix\Bizproc\Internal\Repository\AiAgent\AgentMembershipRepository::class,
+			],
+			'bizproc.ai_agent.access.request.repository' => [
+				'className' => \Bitrix\Bizproc\Internal\Repository\AiAgent\AgentAccessRequestRepository::class,
+			],
 			/** @see \Bitrix\Bizproc\Internal\AiAgent\Lifecycle\Service\ManagedAgentResourceRegistry::SERVICE_CODE */
 			'bizproc.ai_agent.lifecycle.resource_registry' => [
 				'className' => \Bitrix\Bizproc\Internal\AiAgent\Lifecycle\Service\ManagedAgentResourceRegistry::class,
@@ -652,6 +692,18 @@ return [
 			// constructor itself, exactly as they are for the lifecycle participants above.
 			\Bitrix\Bizproc\Internal\Service\AiAgentGrid\OwnershipTransferService::class => [
 				'className' => \Bitrix\Bizproc\Internal\Service\AiAgentGrid\OwnershipTransferService::class,
+			],
+			\Bitrix\Bizproc\Integration\HumanResources\Structure\StructureGateway::class => [
+				'className' => \Bitrix\Bizproc\Integration\HumanResources\Structure\HumanResourcesStructureGateway::class,
+			],
+			\Bitrix\Bizproc\Integration\HumanResources\Structure\StructureDirectory::class => [
+				'className' => \Bitrix\Bizproc\Integration\HumanResources\Structure\HumanResourcesStructureDirectory::class,
+			],
+			\Bitrix\Bizproc\Integration\HumanResources\Structure\LegacyDepartmentMap::class => [
+				'className' => \Bitrix\Bizproc\Integration\HumanResources\Structure\HumanResourcesLegacyDepartmentMap::class,
+			],
+			\Bitrix\Bizproc\Integration\HumanResources\Structure\StructureNodeBindingGateway::class => [
+				'className' => \Bitrix\Bizproc\Integration\HumanResources\Structure\HumanResourcesStructureNodeBindingGateway::class,
 			],
 		],
 	],
@@ -735,6 +787,21 @@ return [
 						'className' => TemplateEditorProvider::class,
 					],
 				],
+				[
+					'entityId' => 'bizproc-template-publisher',
+					'substitutes' => 'user',
+					'provider' => [
+						'moduleId' => 'bizproc',
+						'className' => TemplatePublisherProvider::class,
+					],
+				],
+				[
+					'entityId' => 'bizproc-sender-template',
+					'provider' => [
+						'moduleId' => 'bizproc',
+						'className' => EmailTemplateProvider::class,
+					],
+				],
 			],
 			'extensions' => ['bizproc.entity-selector'],
 		],
@@ -778,7 +845,13 @@ return [
 					'params' => [
 						'table' => WorkflowResumeMessageTable::class,
 					]
-				]
+				],
+				'approval_db' => [
+					'type' => DbBroker::TYPE_CODE,
+					'params' => [
+						'table' => ApprovalTaskMessageTable::class,
+					],
+				],
 			],
 			'queues' => array_merge(
 				[
@@ -795,9 +868,26 @@ return [
 						'broker' => 'workflow_db',
 						'handler' => \Bitrix\Bizproc\Internal\Service\Trigger\Messenger\Receiver\ScheduledTriggerReceiver::class,
 					],
+					'process_control_run_started_queue' => [
+						'broker' => 'workflow_db',
+						'handler' => RunStartedReceiver::class,
+					],
+					'approval_autoprocess_queue' => [
+						'broker' => 'approval_db',
+						'handler' => ApprovalTaskReceiver::class,
+						'limit' => 5,
+					],
 				],
 				$pauseQueues,
 			),
+		],
+		'readonly' => true,
+	],
+	'aiassistant.marta' => [
+		'value' => [
+			'toolSets' => [
+				\Bitrix\Bizproc\Internal\Integration\AiAssistant\Mcp\ToolSet\BizprocRestToolSet::class,
+			],
 		],
 		'readonly' => true,
 	],

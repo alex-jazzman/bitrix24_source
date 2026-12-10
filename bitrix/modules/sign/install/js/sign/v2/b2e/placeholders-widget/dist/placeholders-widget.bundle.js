@@ -15,6 +15,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		#handleMouseMove = null;
 		#handleMouseUp = null;
 		async show() {
+			const documentUid = new URLSearchParams(window.location.search).get('signDocumentUid');
 			this.#widget = this.#createWidget();
 			main_core.Dom.append(this.#widget, document.body);
 			this.#initDrag();
@@ -22,7 +23,8 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.#initSliderDestroyHandler();
 			this.#mount = new sign_v2_grid_b2e_placeholders.PlaceholdersMount({
 				container: this.#widget.querySelector('.sign-placeholders-widget-body'),
-				showHeader: false
+				showHeader: false,
+				documentUid
 			});
 			await this.#mount.load();
 		}

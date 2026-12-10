@@ -12,8 +12,8 @@ return [
 		'assets/common',
 		'bottom-sheet',
 		'layout/ui/context-menu',
-		'layout/ui/user/avatar',
 		'tokens',
+		'ui-system/blocks/avatar',
 		'user-profile',
 
 		'calendar:layout/avatars',

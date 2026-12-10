@@ -4,6 +4,7 @@
 jn.define('feature', (require, exports, module) => {
 	const { feature } = require('native/feature');
 	const { requireLazy } = require('require-lazy');
+	const { Type } = require('type');
 	const isAndroid = Application.getPlatform() === 'android';
 
 	/**
@@ -88,6 +89,11 @@ jn.define('feature', (require, exports, module) => {
 			return Boolean(feature?.isFeatureEnabled('cache_module_api'));
 		}
 
+		static isDeviceStorageInfoSupported()
+		{
+			return Boolean(feature?.isFeatureEnabled('device_storage_info'));
+		}
+
 		static isAppFontSizeEnabled()
 		{
 			return Boolean(feature?.isFeatureEnabled('app_font_size_enabled'));
@@ -143,6 +149,11 @@ jn.define('feature', (require, exports, module) => {
 			return Boolean(feature?.isFeatureEnabled('device_location_status'));
 		}
 
+		static isDeviceTimeZoneIdSupported()
+		{
+			return Boolean(feature?.isFeatureEnabled('device_time_zone_id'));
+		}
+
 		static isLocationWatchSupported()
 		{
 			return Boolean(feature?.isFeatureEnabled('device_location_watch'));
@@ -156,6 +167,23 @@ jn.define('feature', (require, exports, module) => {
 		static isTextEditorSupported()
 		{
 			return feature?.isFeatureEnabled('text_editor_v1') === true;
+		}
+
+		/**
+		 * Whether a tab may be raised by its id from outside it - `makeTabActive(tabId)` of the
+		 * native navigator - with an outcome the caller can read.
+		 *
+		 * The version is the one from which the method answers with a promise: below it a raised
+		 * tab and a silently ignored call look the same from here, and a fallback cannot be
+		 * chosen on an outcome nobody reports. The method is checked as well, because it lives
+		 * in the repository of the application and may be renamed or dropped there. One check
+		 * does not stand for the other: the method is present on older builds too, just without
+		 * the argument and without the promise.
+		 */
+		static isTabActivationByIdSupported()
+		{
+			return minApiVersion(55, 'isTabActivationByIdSupported')
+				&& Type.isFunction(PageManager.getNavigator()?.makeTabActive);
 		}
 	}
 

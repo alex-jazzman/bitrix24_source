@@ -133024,6 +133024,311 @@ Expecting ` + he.join(", ") + ", got '" + (this.terminals_[j] || j) + "'" : ke =
 		 *)
 	*/
 
+	// The text of a diagram as mermaid reads it. Before mermaid tells the type and parses, its preprocessDiagram()
+	// makes every line end \n, takes the front matter off the start, then drops the directives and the comment lines.
+	// What is checked on any other text (the source as written, or with the directives dropped first) can be hidden
+	// from the check and still reach the parser. mermaid does not export the function, so its steps and patterns
+	// are repeated here, and the tests compare the result with the text the engine's parser gets.
+
+	const LINE_END = /\r\n?/g;
+	const TAG = /<(\w+)([^>]*)>/g;
+	const QUOTED_ATTRIBUTE = /="([^"]*)"/g;
+	const FRONT_MATTER = /^-{3}\s*[\n\r](.*?)[\n\r]-{3}\s*[\n\r]+/s;
+	const DIRECTIVE = /%{2}{\s*(?:(\w+)\s*:|(\w+))\s*(?:(\w+)|((?:(?!}%{2}).|\r?\n)*))?\s*(?:}%{2})?/gi;
+	const COMMENT_LINE = /^\s*%%(?!{)[^\n]+\n?/gm;
+	function preprocessDiagram(text) {
+		const cleaned = text.replace(LINE_END, '\n').replace(TAG, (tag, name, attributes) => `<${name}${attributes.replace(QUOTED_ATTRIBUTE, "='$1'")}>`);
+		const frontMatter = FRONT_MATTER.exec(cleaned);
+		const body = frontMatter === null ? cleaned : cleaned.slice(frontMatter[0].length);
+		return {
+			code: body.replace(DIRECTIVE, '').replace(COMMENT_LINE, '').trimStart(),
+			frontMatter: frontMatter === null ? null : frontMatter[1]
+		};
+	}
+
+	// mermaid keeps one configuration and one render state for the whole page, while several extensions
+	// (ui.markdown.to-html, note, disk) draw with it, each with its own config. The facade puts every call that
+	// draws or reads diagrams into one page queue, and renderDiagram() draws with a config of its own and then
+	// gives the page back exactly the config it had.
+
+	const NOT_INITIALIZED_CONFIG = Object.freeze({
+		startOnLoad: false
+	});
+
+	// A render may wait for the network forever (an image shape whose host never answers).
+	const RENDER_TIMEOUT = 10000;
+
+	// Draw or read diagrams with the current config, so they wait for an isolated render to end:
+	// on the library object and on its mermaidAPI alike.
+	const QUEUED_METHODS = Object.freeze(['render', 'parse']);
+	// Only mermaidAPI has it: it parses a diagram with the engine's shared state as well.
+	const QUEUED_API_METHODS = Object.freeze([...QUEUED_METHODS, 'getDiagramFromText']);
+	// Change the config: during an isolated render they wait for it in the queue.
+	const CONFIG_API_METHODS = Object.freeze(['setConfig', 'updateSiteConfig', 'reset', 'globalReset']);
+	function createIsolatedMermaid(engine) {
+		const api = engine.mermaidAPI;
+		// The last config a consumer passed to initialize(). mermaid keeps it internally (configFromInitialize)
+		// and reads it again, for example for the theme of an %%{init}%% directive, but gives no way to read it.
+		let consumerConfig = null;
+		let isolated = false;
+		// The config changes made during an isolated render that still wait for their turn.
+		let waiting = 0;
+		const enqueue = createQueue();
+
+		// During an isolated render a config change takes its turn in the queue: it applies after the render, in call
+		// order with the renders called around it, as on a free queue. A change called while such ones still wait
+		// follows them. The caller has returned by then, so an error is logged instead of thrown.
+		const changeConfig = change => {
+			if (!isolated && waiting === 0) {
+				return change();
+			}
+			waiting += 1;
+			enqueue(async () => {
+				waiting -= 1;
+				change();
+			}).catch(error => {
+				console.error('ui.mermaid: a config change made during an isolated render failed', error);
+			});
+			return undefined;
+		};
+		const applyConfig = config => {
+			engine.initialize(config);
+			// Only a config the engine took: one it throws on would throw again on every restore.
+			consumerConfig = {
+				...config
+			};
+		};
+		const initialize = (config = {}) => {
+			changeConfig(() => applyConfig(config));
+		};
+		const snapshot = () => {
+			return {
+				initialized: consumerConfig,
+				site: api.getSiteConfig(),
+				current: api.getConfig()
+			};
+		};
+		const mermaidAPI = Object.freeze({
+			...api,
+			initialize,
+			...Object.fromEntries(QUEUED_API_METHODS.map(name => [name, (...args) => enqueue(() => api[name](...args))])),
+			...Object.fromEntries(CONFIG_API_METHODS.map(name => [name, (...args) => changeConfig(() => api[name](...args))]))
+		});
+		const methods = new Map([['initialize', initialize], ['mermaidAPI', mermaidAPI], ...QUEUED_METHODS.map(name => [name, (...args) => enqueue(() => engine[name](...args))]), ['run', options => runDetached(engine, enqueue, callback => {
+			return engine.run(callback ? {
+				...options,
+				postRenderCallback: callback
+			} : options);
+		}, options?.postRenderCallback, options?.suppressErrors === true)], ['init', (config, nodes, callback) => runDetached(engine, enqueue, detached => {
+			// The library init() hands its config to the engine's own initialize(), past the facade:
+			// here it goes the facade's way, in the same turn of the queue.
+			if (config) {
+				applyConfig(config);
+			}
+			return engine.init(undefined, nodes, detached);
+		}, callback, false)]]);
+		const mermaid = createFacade(engine, methods);
+
+		/**
+		 * Draws one diagram with its own config, in the page queue, and leaves the page config as it was.
+		 * A render that takes longer than the timeout rejects. mermaid cannot stop it, and until it ends it writes
+		 * the engine's shared state, so the queue waits for it; its result is dropped.
+		 * The engine scratch nodes of the id are removed whether the render succeeds or fails.
+		 * With types, a diagram of another type, as mermaid detects it, is refused before its parser and its layout run.
+		 * With accepts, a diagram it refuses, given as mermaid reads it, is refused before it reaches the engine.
+		 */
+		const renderDiagram = (id, text, config, options = {}) => {
+			const {
+				timeout = RENDER_TIMEOUT,
+				types = null,
+				accepts = null
+			} = options;
+			return new Promise((resolve, reject) => {
+				if (accepts !== null && !accepts(preprocessDiagram(text))) {
+					throw new Error(`The diagram ${id} is not accepted`);
+				}
+				enqueue(async () => {
+					// Counted from the start of the render, not from the call: the queue may be busy.
+					const timer = setTimeout(() => {
+						reject(new Error(`The diagram ${id} took longer than ${timeout} ms`));
+					}, timeout);
+					const saved = snapshot();
+					isolated = true;
+					try {
+						engine.initialize({
+							...config,
+							...NOT_INITIALIZED_CONFIG
+						});
+						if (types !== null) {
+							await assertType(engine, id, text, types);
+						}
+						resolve(await api.render(id, text));
+					} finally {
+						clearTimeout(timer);
+						[id, `d${id}`, `i${id}`].forEach(scratchId => {
+							document.getElementById(scratchId)?.remove();
+						});
+						isolated = false;
+						restoreConfig(engine, saved);
+					}
+				}).catch(reject);
+			});
+		};
+		return {
+			mermaid,
+			renderDiagram
+		};
+	}
+
+	// Gives the page back the config it had before an isolated render. Each step is tried on its own: one that throws,
+	// such as a consumer config the engine no longer takes, is logged, and the steps after it still bring back what
+	// they can, instead of the page keeping the config of the isolated render.
+	function restoreConfig(engine, {
+		initialized,
+		site,
+		current
+	}) {
+		const api = engine.mermaidAPI;
+		const steps = [
+		// Never mermaid's default startOnLoad: true, which lets its load handler turn every .mermaid element
+		// of a page that got the engine early into live SVG.
+		() => engine.initialize(initialized ?? {
+			...NOT_INITIALIZED_CONFIG
+		}),
+		// What a consumer set besides initialize(): updateSiteConfig() and setConfig().
+		() => api.updateSiteConfig(initialized === null ? {
+			...site,
+			...NOT_INITIALIZED_CONFIG
+		} : site),
+		// Drops the %%{init}%% directives of the diagram, which would otherwise stay in the current config.
+		() => api.reset(),
+		// The current config of a page that never initialized holds the default startOnLoad: true as well,
+		// and the load handler reads it from there.
+		() => api.setConfig(initialized === null ? {
+			...current,
+			...NOT_INITIALIZED_CONFIG
+		} : current)];
+		steps.forEach(step => {
+			try {
+				step();
+			} catch (error) {
+				console.error('ui.mermaid: the page config was not fully restored after an isolated render', error);
+			}
+		});
+	}
+
+	// Throws unless mermaid tells the diagram to be of one of the types. No parser of another type runs.
+	async function assertType(engine, id, text, types) {
+		const api = engine.mermaidAPI;
+		const allow = type => {
+			if (!types.includes(type)) {
+				throw new Error(`The diagram ${id} is of type ${type}, which is not allowed`);
+			}
+		};
+		// The text the parser of render() gets: in the source as written, directives and line ends can hide
+		// the type from the detectors.
+		const {
+			code
+		} = preprocessDiagram(text);
+		// parse() preprocesses the text twice, render() once: a text that reads differently the second time
+		// would be checked below as one diagram and drawn as another.
+		if (preprocessDiagram(code).code !== code) {
+			throw new Error(`The diagram ${id} reads differently once preprocessed again`);
+		}
+		// Before any parser runs, by the detectors' patterns alone: a parser may cost by itself,
+		// the block one makes every blank block of space:N.
+		allow(engine.detectType(code, api.getConfig()));
+		// The type mermaid draws, with the config of the front matter and directives as well.
+		allow((await api.parse(text)).diagramType);
+	}
+
+	// A Proxy, not a prototype: what a consumer assigns (parseError, startOnLoad) must reach the library object,
+	// which reads it from itself. Assigning a facade method replaces it on the facade only, so a test can stub it.
+	function createFacade(engine, methods) {
+		return new Proxy(engine, {
+			get: (target, key) => methods.has(key) ? methods.get(key) : Reflect.get(target, key),
+			set: (target, key, value) => {
+				if (methods.has(key)) {
+					methods.set(key, value);
+					return true;
+				}
+				return Reflect.set(target, key, value);
+			},
+			getOwnPropertyDescriptor: (target, key) => {
+				const descriptor = Reflect.getOwnPropertyDescriptor(target, key);
+				return descriptor && methods.has(key) ? {
+					...descriptor,
+					value: methods.get(key)
+				} : descriptor;
+			},
+			defineProperty: (target, key, descriptor) => {
+				if (methods.has(key) && 'value' in descriptor) {
+					methods.set(key, descriptor.value);
+					return true;
+				}
+				return Reflect.defineProperty(target, key, descriptor);
+			}
+		});
+	}
+
+	// Jobs run one at a time, in call order. A job called while the queue is idle starts at once, as with mermaid's
+	// own queue: render() reads the config when it starts, so initialize(dark), render(a), initialize(light), render(b)
+	// draws a dark, as before the facade.
+	function createQueue() {
+		let queue = Promise.resolve();
+		let pending = 0;
+		const settle = () => {
+			pending -= 1;
+		};
+		return job => {
+			const previous = pending === 0 ? null : queue;
+			let begin = () => {};
+			const run = previous === null ? new Promise((resolve, reject) => {
+				begin = () => {
+					try {
+						resolve(job());
+					} catch (error) {
+						reject(error);
+					}
+				};
+			}) : previous.then(job);
+			// Taken before the job starts: a call the job makes at once waits for it instead of starting as well.
+			pending += 1;
+			queue = run.then(settle, settle);
+			begin();
+			return run;
+		};
+	}
+
+	// mermaid's run() awaits the postRenderCallback of each diagram, inside the queue: a callback that calls the facade
+	// would wait for itself. The library gets the callback without its promise, and the facade waits for the promises
+	// once run() has ended and the queue is free. A failed callback fails run() unless suppressErrors is set, and goes to
+	// parseError, as in the library.
+	function runDetached(engine, enqueue, run, callback, suppressErrors) {
+		// Each holds the error of its callback, or null.
+		const pending = [];
+		// One that throws at once still throws inside the library, as before.
+		const detached = callback ? (...args) => {
+			pending.push(Promise.resolve(callback(...args)).then(() => null, reason => ({
+				reason
+			})));
+		} : callback;
+		const callbacks = () => Promise.all(pending);
+		return enqueue(() => run(detached)).then(async value => {
+			const failed = (await callbacks()).find(result => result !== null);
+			if (failed) {
+				engine.parseError?.(failed.reason);
+				if (!suppressErrors) {
+					throw failed.reason;
+				}
+			}
+			return value;
+		}, async error => {
+			await callbacks();
+			throw error;
+		});
+	}
+
 	// Vendored mermaid library, exposed under BX.UI.Mermaid (mirrors BX.UI.Pdfjs).
 	//
 	// mermaid.bundle.mjs is a single self-contained ESM build of the full
@@ -133034,9 +133339,16 @@ Expecting ` + he.join(", ") + ", got '" + (this.terminals_[j] || j) + "'" : ke =
 	//
 	// Rendering runs in the parent frame and yields static SVG, so the markdown viewer
 	// can inject diagrams into its no-scripts sandboxed iframe.
-	const mermaid = Adr;
+	//
+	// The exported `mermaid` is a facade over the library object: render(), parse(), run(), init() and
+	// mermaidAPI.render()/parse()/getDiagramFromText() of every consumer go through one page queue, and a config
+	// change made during renderDiagram() takes its turn in it after the render, so renderDiagram() can draw
+	// with a config of its own and restore the consumers' one exactly. Everything else is the library object itself.
+	const isolated = createIsolatedMermaid(Adr);
+	const mermaid = isolated.mermaid;
+	const renderDiagram = isolated.renderDiagram;
 
 	exports.mermaid = mermaid;
+	exports.renderDiagram = renderDiagram;
 
 })(this.BX.UI.Mermaid = this.BX.UI.Mermaid || {});
-//# sourceMappingURL=mermaid.bundle.js.map

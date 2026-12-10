@@ -1,0 +1,47 @@
+/* The hint hangs on the wrapper, so it is shown over a button that is disabled as well. */
+.editor-chart-hand-tool-button {
+	display: inline-flex;
+}
+
+/* The button stands in the row of the canvas tools next to the notes switch and repeats it. */
+.editor-chart-hand-tool-button__control {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: transparent;
+	color: var(--ui-color-base-4);
+	cursor: pointer;
+	transition: color 200ms ease, background-color 200ms ease;
+}
+
+/* A hover paints nothing blue: blue on this button is the mode that is on. */
+.editor-chart-hand-tool-button__control:hover:not(:disabled) {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-2);
+}
+
+.editor-chart-hand-tool-button__control:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.editor-chart-hand-tool-button__control:disabled {
+	cursor: default;
+	opacity: 0.4;
+}
+
+/* Repeated for a hover of its own: the hover rule above is the more specific one. */
+.editor-chart-hand-tool-button__control.--active,
+.editor-chart-hand-tool-button__control.--active:hover:not(:disabled) {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.editor-chart-hand-tool-button__control .ui-icon-set {
+	--ui-icon-set__icon-color: currentcolor;
+}

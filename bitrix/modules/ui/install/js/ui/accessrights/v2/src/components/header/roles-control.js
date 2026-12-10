@@ -36,6 +36,7 @@ export const RolesControl = {
 			isMaxVisibleUserGroupsSet: 'application/isMaxVisibleUserGroupsSet',
 			isMaxVisibleUserGroupsReached: 'userGroups/isMaxVisibleUserGroupsReached',
 			userGroupsBySelectedMember: 'userGroups/userGroupsBySelectedMember',
+			isUserGroupManagementDisabled: 'application/isUserGroupManagementDisabled',
 		}),
 		shownGroupsCounter(): string {
 			return this.$Bitrix.Loc.getMessage(
@@ -74,7 +75,7 @@ export const RolesControl = {
 	},
 	methods: {
 		onCreateNewRoleClick(): void {
-			if (this.isMaxVisibleUserGroupsReached)
+			if (this.isMaxVisibleUserGroupsReached || this.isUserGroupManagementDisabled)
 			{
 				return;
 			}
@@ -89,7 +90,7 @@ export const RolesControl = {
 			this.showViewDialog(this.$refs.configure);
 		},
 		onCopyRoleClick(): void {
-			if (this.isMaxVisibleUserGroupsReached)
+			if (this.isMaxVisibleUserGroupsReached || this.isUserGroupManagementDisabled)
 			{
 				return;
 			}
@@ -179,6 +180,7 @@ export const RolesControl = {
 					>
 						<RichMenuPopup v-if="isPopupShown" @close="isPopupShown = false" :popup-options="{bindElement: $refs.configure}">
 							<RichMenuItem
+								v-if="!isUserGroupManagementDisabled"
 								:icon="RichMenuItemIcon.role"
 								:title="$Bitrix.Loc.getMessage('JS_UI_ACCESSRIGHTS_V2_NEW_ROLE')"
 								:subtitle="$Bitrix.Loc.getMessage('JS_UI_ACCESSRIGHTS_V2_NEW_ROLE_SUBTITLE')"
@@ -193,6 +195,7 @@ export const RolesControl = {
 								@click="onCreateNewRoleClick"
 							/>
 							<RichMenuItem
+								v-if="!isUserGroupManagementDisabled"
 								:icon="RichMenuItemIcon.copy"
 								:title="$Bitrix.Loc.getMessage('JS_UI_ACCESSRIGHTS_V2_COPY_ROLE')"
 								:subtitle="$Bitrix.Loc.getMessage('JS_UI_ACCESSRIGHTS_V2_COPY_ROLE_SUBTITLE')"

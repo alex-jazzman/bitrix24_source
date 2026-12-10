@@ -99,6 +99,7 @@ if (!class_exists('imconnector'))
 				'whatsappbyedna',
 				'wazzup',
 				'max',
+				'yandextravel',
 			];
 			Option::set($this->MODULE_ID, 'list_connector', implode(',', $listConnector));
 

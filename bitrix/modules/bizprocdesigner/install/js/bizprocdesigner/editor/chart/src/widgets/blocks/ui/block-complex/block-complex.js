@@ -1,6 +1,6 @@
 import { type MenuItemOptions } from 'ui.vue3.components.menu';
 
-import { MoveableBlock, Port, useBlockDiagram } from 'ui.block-diagram';
+import { MoveableBlock, Port, useBlockDiagram } from 'bizprocdesigner.block-diagram';
 
 import { IconDivider, IconButton } from '../../../../shared/ui';
 import {
@@ -21,11 +21,13 @@ import {
 	shouldAnimateBlock,
 	getComplexNodeMinRuleItemsCount,
 } from '../../../../entities/blocks';
+import { describePort, describePortAttrs } from '../../../../entities/blocks/utils/port-accessible-name';
 import {
 	DeleteBlockIconBtn,
 	UpdatePublishedStatusLabel,
 	ChangeActivationTopBtn,
 } from '../../../../features/blocks';
+import { useDiagramA11yStore } from '../../../../features/diagram-a11y';
 import { getUnreachableOutputPortIds, useNodeSettingsStore } from '../../../../entities/node-settings';
 import { BlockLayoutWidget } from '../block-layout/block-layout';
 
@@ -47,6 +49,9 @@ type Setup = {
 	blockMediator: BlockMediator,
 	getMessage: () => string,
 	addConnection: (connection: Object) => void,
+	diagramA11y: Object,
+	describePort: (port: TPort) => string,
+	describePortAttrs: (port: TPort) => Object,
 };
 
 // @vue/component
@@ -105,6 +110,9 @@ export const BlockComplex = {
 			getMessage,
 			shouldAnimateBlock,
 			addConnection,
+			diagramA11y: useDiagramA11yStore(),
+			describePort,
+			describePortAttrs,
 		};
 	},
 	computed:
@@ -177,7 +185,58 @@ export const BlockComplex = {
 		{
 			return port.type === PORT_TYPES.output && this.unreachableOutputPortIds.has(port.id);
 		},
-		onMaterializeInputDrop(item: { title: string }, connection: Object): void
+		isSourceVirtualPort(connection: Object, item: { id?: string }): boolean
+		{
+			return connection?.sourceBlockId === this.block.id && connection?.sourcePortId === item?.id;
+		},
+		getVirtualPortMaterializationSide(connection: Object, item: { id?: string }): string
+		{
+			const materialization = connection.virtualPortMaterialization;
+			if (materialization && item.id)
+			{
+				if (materialization.entries.source?.port?.id === item.id)
+				{
+					return 'source';
+				}
+
+				if (materialization.entries.target?.port?.id === item.id)
+				{
+					return 'target';
+				}
+			}
+
+			return this.isSourceVirtualPort(connection, item) ? 'source' : 'target';
+		},
+		finalizeVirtualPortMaterialization(
+			connection: Object,
+			side: string,
+			normalizeConnection: (connection: Object) => Object,
+		): void
+		{
+			const materialization = connection.virtualPortMaterialization;
+			if (!materialization)
+			{
+				this.addConnection(normalizeConnection(connection));
+
+				return;
+			}
+
+			materialization.materialized[side] = true;
+			const oppositeSide = side === 'source' ? 'target' : 'source';
+			const oppositeEntry = materialization.entries[oppositeSide];
+			if (oppositeEntry && !materialization.materialized[oppositeSide])
+			{
+				oppositeEntry.onDrop?.({
+					...connection,
+					virtualPortMaterialization: materialization,
+				});
+
+				return;
+			}
+
+			this.addConnection(normalizeConnection(connection));
+		},
+		onMaterializeInputDrop(item: { id?: string, title: string }, connection: Object): void
 		{
 			const portId = this.blockMediator.addComplexBlockPort(this.block, item.title);
 			if (!portId || !connection)
@@ -185,16 +244,27 @@ export const BlockComplex = {
 				return;
 			}
 
-			this.addConnection({
-				...this.normalyzeInputOutputConnection(connection),
-				targetBlockId: this.block.id,
-				targetPortId: portId,
-			});
+			const isSourceVirtualPort = this.isSourceVirtualPort(connection, item);
+			const materializedConnection = isSourceVirtualPort
+				? {
+					...connection,
+					sourcePortId: portId,
+					sourcePort: { ...connection.sourcePort, id: portId, title: item.title },
+				}
+				: {
+					...connection,
+					targetPortId: portId,
+					targetPort: { ...connection.targetPort, id: portId, title: item.title },
+				}
+			;
+
+			this.finalizeVirtualPortMaterialization(
+				materializedConnection,
+				this.getVirtualPortMaterializationSide(materializedConnection, item),
+				(connectionToNormalize) => this.normalyzeInputOutputConnection(connectionToNormalize),
+			);
 		},
-		// The dropped connection starts at an input port of another node, so normalyzation
-		// already turns this block into its source: only the placeholder id has to be
-		// replaced with the id of the materialized port.
-		onMaterializeOutputDrop(item: { title: string }, connection: Object): void
+		onMaterializeOutputDrop(item: { id?: string, title: string }, connection: Object): void
 		{
 			const portId = this.blockMediator.addComplexBlockOutputPort(this.block, item.title);
 			if (!portId || !connection)
@@ -202,11 +272,39 @@ export const BlockComplex = {
 				return;
 			}
 
-			this.addConnection({
-				...this.normalyzeInputOutputConnection(connection),
-				sourceBlockId: this.block.id,
-				sourcePortId: portId,
-			});
+			const isSourceVirtualPort = this.isSourceVirtualPort(connection, item);
+			const materializedConnection = isSourceVirtualPort
+				? {
+					...connection,
+					sourcePortId: portId,
+					sourcePort: {
+						...connection.sourcePort,
+						id: portId,
+						title: item.title,
+						type: PORT_TYPES.output,
+						position: 'right',
+					},
+				}
+				: {
+					...connection,
+					sourceBlockId: this.block.id,
+					sourcePortId: portId,
+					sourcePort: {
+						...connection.targetPort,
+						id: portId,
+						title: item.title,
+						type: PORT_TYPES.output,
+						position: 'right',
+					},
+					targetBlockId: connection.sourceBlockId,
+					targetPortId: connection.sourcePortId,
+					targetPort: connection.sourcePort,
+				};
+			this.finalizeVirtualPortMaterialization(
+				materializedConnection,
+				this.getVirtualPortMaterializationSide(materializedConnection, item),
+				(connectionToNormalize) => this.normalyzeInputOutputConnection(connectionToNormalize),
+			);
 		},
 		virtualInputPort(item: { id: string, title: string }): Object
 		{
@@ -290,6 +388,7 @@ export const BlockComplex = {
 		},
 		onAddAuxPort({ title, connection }: { title: string, connection?: Object }): void
 		{
+			const isSourceVirtualPort = connection?.sourceBlockId === this.block.id;
 			const existingAuxPort = this.block.ports.find((port) => port.type === PORT_TYPES.aux && port.title === title);
 			if (this.auxPortsCount >= MAX_AUX_COUNT && !existingAuxPort)
 			{
@@ -304,7 +403,10 @@ export const BlockComplex = {
 					type: PORT_TYPES.aux,
 					position: 'bottom',
 				};
-				if (!this.validationAuxRule({ ...connection, targetPort: { ...nextTargetPort, isActive: true } }))
+				const validationConnection = isSourceVirtualPort
+					? connection
+					: { ...connection, targetPort: { ...nextTargetPort, isActive: true } };
+				if (!this.validationAuxRule(validationConnection))
 				{
 					return;
 				}
@@ -323,12 +425,24 @@ export const BlockComplex = {
 				position: 'bottom',
 			};
 
-			this.addConnection(this.normalyzeAuxConnection({
-				...connection,
-				targetBlockId: this.block.id,
-				targetPortId: portId,
-				targetPort,
-			}));
+			const materializedConnection = isSourceVirtualPort
+				? {
+					...connection,
+					sourceBlockId: this.block.id,
+					sourcePortId: portId,
+					sourcePort: { ...connection.sourcePort, id: portId, title },
+				}
+				: {
+					...connection,
+					targetBlockId: this.block.id,
+					targetPortId: portId,
+					targetPort,
+				};
+			this.finalizeVirtualPortMaterialization(
+				materializedConnection,
+				isSourceVirtualPort ? 'source' : 'target',
+				(connectionToNormalize) => this.normalyzeAuxConnection(connectionToNormalize),
+			);
 		},
 		onDeletedBlock(blockId: BlockId): void
 		{
@@ -340,7 +454,7 @@ export const BlockComplex = {
 		},
 	},
 	template: `
-		<MoveableBlock :block="block">
+		<MoveableBlock :block="block" v-bind="diagramA11y.nodeAttrs(block.id)">
 			<template #default="{ isHighlighted, isDragged, isDisabled, isMakeNewConnection }">
 				<BlockContainer
 					:block="block"
@@ -446,6 +560,7 @@ export const BlockComplex = {
 									</template>
 									<template #port="{ item, disabled, position, index }">
 										<Port
+											v-bind="describePortAttrs(item)"
 											:block="block"
 											:port="item"
 											:index="index"
@@ -459,7 +574,10 @@ export const BlockComplex = {
 											:portTitle="item.title"
 											unreachable
 										/>
-										<span class="block-complex__content_col-value-text">
+										<span
+											class="block-complex__content_col-value-text"
+											:aria-hidden="describePort(item) ? 'true' : null"
+										>
 											{{ item.title }}
 										</span>
 									</template>
@@ -472,6 +590,7 @@ export const BlockComplex = {
 									</template>
 									<template #auxPort="{ item, index }">
 										<Port
+											v-bind="describePortAttrs(item)"
 											:block="block"
 											:port="item"
 											:disabled="isDisabled"

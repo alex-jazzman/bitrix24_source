@@ -68,6 +68,16 @@ jn.define('timeman/statemanager/redux/slices/worktime', (require, exports, modul
 					state.actions = payload.actions;
 					state.shift = payload.shift;
 					state.schedule = payload.schedule;
+					state.pullAppliedAt = Date.now();
+
+					// Once another record is set the boundary stays unbound until the next answer.
+					const boundary = state.expiryBoundary;
+					const isSameRecord = payload.record?.id === boundary?.recordId
+						&& Number(payload.record?.startTime) === boundary?.startTime;
+					if (boundary && !isSameRecord)
+					{
+						state.expiryBoundary = null;
+					}
 				},
 				prepare: (data) => {
 					const { status, actions } = prepareState(data);
@@ -92,6 +102,22 @@ jn.define('timeman/statemanager/redux/slices/worktime', (require, exports, modul
 				state.fetchStatus = FetchStatus.IDLE;
 				state.actionStatus = ActionStatus.IDLE;
 				state.recommendedCloseTimestamp = null;
+				state.expiryBoundary = null;
+			},
+			worktimeRecordExpired: (state) => {
+				const isActive = state.status === RecordStatus.OPENED || state.status === RecordStatus.PAUSED;
+				if (!state.expiryBoundary || !isActive)
+				{
+					return;
+				}
+
+				state.status = RecordStatus.EXPIRED;
+				state.actions = {
+					...state.actions,
+					canPause: false,
+					canContinue: false,
+					canStop: true,
+				};
 			},
 		},
 		extraReducers: (builder) => {
@@ -117,13 +143,14 @@ jn.define('timeman/statemanager/redux/slices/worktime', (require, exports, modul
 	const {
 		worktimeRecordSet,
 		worktimeRecordCleared,
+		worktimeRecordExpired,
 	} = worktimeSlice.actions;
 
 	const { reducer } = worktimeSlice;
 
 	ReducerRegistry.register(sliceName, reducer);
 
-	initSubscriptions(worktimeRecordSet);
+	initSubscriptions(worktimeRecordSet, worktimeRecordExpired);
 
 	// TODO: remove subscribeToWorkDayState
 	const { subscribe, getState } = require('statemanager/redux/store');

@@ -9,8 +9,10 @@ export const RelatedTasksChip = {
 		RelationTasksChip,
 	},
 	inject: {
-		taskId: {},
 		analytics: {},
+		cardType: {},
+		embedded: { default: false },
+		taskId: {},
 	},
 	setup(): Object
 	{
@@ -28,7 +30,11 @@ export const RelatedTasksChip = {
 					this.highlightField();
 					onClose?.();
 				},
-				analytics: this.analytics,
+				analyticsContext: {
+					params: this.analytics,
+					cardType: this.cardType,
+					embedded: this.embedded,
+				},
 			});
 		},
 		highlightField(): void

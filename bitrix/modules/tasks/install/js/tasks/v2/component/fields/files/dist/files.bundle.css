@@ -165,6 +165,13 @@
 	justify-content: space-between;
 }
 
+@container tasks-card (max-width: 520px) {
+	.tasks-field-files-bottom {
+		flex-wrap: wrap;
+		row-gap: var(--ui-space-stack-xs);
+	}
+}
+
 .tasks-field-files-toggle {
 	cursor: pointer;
 	font-size: var(--ui-font-size-md);

@@ -94,7 +94,10 @@ jn.define('calendar/booking/detail/fields/client', (require, exports, module) =>
 		{
 			return Avatar({
 				size: 32,
-				entityType: AvatarEntityType.user,
+				// the client is a CRM entity, not a portal user: with redux on, the users slice would
+				// answer for the id below and overwrite the uri that canReadClient() gates
+				withRedux: false,
+				entityType: AvatarEntityType.USER,
 				testId: 'calendar-booking-detail-client-avatar',
 				entityId: this.bookingInfo.hasClient() ? this.bookingInfo.getClient().id : 0,
 				uri: (this.bookingInfo.hasClient() && this.bookingInfo.canReadClient())

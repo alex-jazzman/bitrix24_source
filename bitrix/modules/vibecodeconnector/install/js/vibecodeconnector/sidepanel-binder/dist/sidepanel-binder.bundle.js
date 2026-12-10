@@ -49,13 +49,36 @@ this.BX = this.BX || {};
 	}
 
 	const OPEN_APP_EXTENSION = 'vibecodeconnector.open-app';
-	async function openAppSlider(catalogItemId) {
+	function openAppSlider(catalogItemId, anchor = null) {
+		return openWith(openApp => openApp.openAppSlider?.(catalogItemId, {}, sourceFromAnchor(anchor)));
+	}
+	function openAppSliderByUrl(url) {
+		return openWith(openApp => openApp.openAppSliderByUrl?.(url));
+	}
+	async function openWith(open) {
 		try {
-			const openApp = await main_core.Runtime.loadExtension(OPEN_APP_EXTENSION);
-			return openApp.openAppSlider?.(catalogItemId) === true;
+			return open(await main_core.Runtime.loadExtension(OPEN_APP_EXTENSION)) === true;
 		} catch {
 			return false;
 		}
+	}
+	function sourceFromAnchor(anchor) {
+		if (anchor?.closest('[data-testid="im-list-vibecode-app"]')) {
+			return {
+				section: 'folder',
+				subSection: 'apps'
+			};
+		}
+		if (anchor?.closest('.bx-im-list-recent-item__container, .bx-im-list-container-vibe-code-catalog-button__container')) {
+			return {
+				section: 'chat',
+				subSection: 'recent'
+			};
+		}
+		return {
+			section: 'link',
+			subSection: 'direct'
+		};
 	}
 
 	const SELF_EXTENSION = 'vibecodeconnector.sidepanel-binder';
@@ -88,13 +111,33 @@ this.BX = this.BX || {};
 		pendingItemIds.add(catalogItemId);
 		setLoadingState(anchor, true);
 		try {
-			if (!(await openAppSlider(catalogItemId))) {
+			if (!(await openAppSlider(catalogItemId, anchor))) {
 				main_core.Page.redirect(url);
 			}
 		} finally {
 			pendingItemIds.delete(catalogItemId);
 			setLoadingState(anchor, false);
 		}
+	}
+
+	function createBlackholeLinkRules() {
+		const domains = main_core.Extension.getSettings(SELF_EXTENSION).get('blackholeDomains', []);
+		if (domains.length === 0) {
+			return [];
+		}
+		const hosts = domains.map(domain => domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+		return [{
+			condition: [new RegExp(`^https?://app-[^./?#]+\\.(?:[\\w-]+\\.)*(?:${hosts})/?(?:[?#]|$)`, 'i')],
+			allowCrossDomain: true,
+			handler: (event, link) => {
+				if (!isOpenAppInIframeEnabled() || new URL(link.url).host === window.location.host) {
+					return false;
+				}
+				event.preventDefault();
+				void openAppSliderByUrl(link.url).then(opened => opened || main_core.Page.redirect(link.url));
+				return true;
+			}
+		}];
 	}
 
 	const ANCHORS_BOUND_FLAG = 'vibecodeconnectorAppPageAnchorsBound';
@@ -114,7 +157,7 @@ this.BX = this.BX || {};
 		const bindingWindow = rootWindow;
 		bindingWindow[ANCHORS_BOUND_FLAG] = true;
 		sliderManager.bindAnchors({
-			rules: [createAppPageRule()]
+			rules: [createAppPageRule(), ...createBlackholeLinkRules()]
 		});
 		return true;
 	}

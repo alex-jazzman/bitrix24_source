@@ -44,7 +44,7 @@ export class HeaderMartaButton
 		Dom.adjust(clone, {
 			attrs: {
 				'data-role': 'header-marta-clone',
-				'aria-label': 'Marta AI',
+				'aria-label': button.getAttribute('aria-label') || button.title || 'Marta AI',
 			},
 			events: {
 				click: (event) => {

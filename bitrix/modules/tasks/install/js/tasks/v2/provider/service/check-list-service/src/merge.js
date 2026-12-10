@@ -4,6 +4,8 @@ export const ATTACHMENT_FIELD = 'attachments';
 
 const CARRIED_LOCAL_FIELDS = [
 	'actions',
+	// the link of an item is read per reader and travels in its own push, so a tree without it must not clear it
+	'link',
 	'panelIsShown',
 	'myFilterActive',
 	'collapsed',
@@ -92,9 +94,16 @@ function scalarChanged(base, candidate, field)
 
 function resolveIncomingActions(incomingItem, options, localCanToggle = false)
 {
-	const creatorId = incomingItem?.creator?.id ?? null;
+	const creatorId = incomingItem?.creator?.id;
+	const currentUserId = options.currentUserId;
 	const canEdit = options.checklistEdit === true
-		|| (creatorId !== null && creatorId === options.currentUserId);
+		|| (
+			creatorId !== null
+			&& creatorId !== undefined
+			&& currentUserId !== null
+			&& currentUserId !== undefined
+			&& creatorId === currentUserId
+		);
 
 	return {
 		modify: canEdit,
@@ -108,6 +117,9 @@ export function mergeCheckLists(base, local, incoming, options = {})
 	const isFieldActive = typeof options.isFieldActive === 'function'
 		? options.isFieldActive
 		: () => false;
+	const getActiveFieldValue = typeof options.getActiveFieldValue === 'function'
+		? options.getActiveFieldValue
+		: () => undefined;
 
 	const baseMap = indexById(base ?? []);
 	const localMap = indexById(local ?? []);
@@ -134,7 +146,12 @@ export function mergeCheckLists(base, local, incoming, options = {})
 
 		if (!incomingItem && localItem && baseItem)
 		{
-			const localChanged = SEMANTIC_SCALAR_FIELDS.some((f) => scalarChanged(baseItem, localItem, f))
+			const activeTitle = getActiveFieldValue(id, 'title');
+			const localWithActiveTitle = activeTitle === undefined
+				? localItem
+				: { ...localItem, title: activeTitle }
+			;
+			const localChanged = SEMANTIC_SCALAR_FIELDS.some((f) => scalarChanged(baseItem, localWithActiveTitle, f))
 				|| !memberSetsEqual(baseItem.accomplices, localItem.accomplices)
 				|| !memberSetsEqual(baseItem.auditors, localItem.auditors)
 				|| !attachmentSetsEqual(baseItem.attachments, localItem.attachments);
@@ -145,11 +162,11 @@ export function mergeCheckLists(base, local, incoming, options = {})
 					id,
 					field: 'deleted',
 					base: baseItem,
-					local: localItem,
+					local: localWithActiveTitle,
 					incoming: null,
 					resolution: 'MANUAL',
 				});
-				mergedMap.set(id, localItem);
+				mergedMap.set(id, localWithActiveTitle);
 			}
 			return;
 		}

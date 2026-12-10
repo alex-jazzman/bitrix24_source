@@ -1,7 +1,8 @@
-import { Loc } from 'main.core';
-import { copyTextToClipboard } from '../utils/clipboard';
+import { Dom, Loc } from 'main.core';
+import { copyHeadingAnchorLink } from '../utils/heading-anchor-link';
 import { animateCollapse, cancelCollapseAnimation } from '../utils/heading-collapse-animator';
 import { isPlainHeadingContext, resolveHeadingContainer } from '../utils/heading-slug';
+import { isMobileLayout } from '../utils/open-link';
 
 const HEADING_TAGS = { 1: 'h1', 2: 'h2', 3: 'h3', 4: 'h4' };
 const DEFAULT_LEVEL = 2;
@@ -11,12 +12,6 @@ function resolveLevel(node: Object): number
 	const level = Number(node?.attrs?.level);
 
 	return level >= 1 && level <= 4 ? level : DEFAULT_LEVEL;
-}
-
-function isMobileLayout(): boolean
-{
-	return typeof document !== 'undefined'
-		&& document.documentElement.classList.contains('note-mobile');
 }
 
 // Plain ProseMirror NodeView for headings: a wrapper around the editable heading
@@ -35,6 +30,7 @@ export class HeadingBlockNodeView
 	toggleButton: HTMLButtonElement | null;
 	#animating: boolean;
 	#plain: boolean;
+	#onSelection: ?Function = null;
 
 	constructor({ node, editor, getPos, documentId }: {
 		node: Object,
@@ -74,35 +70,38 @@ export class HeadingBlockNodeView
 			return;
 		}
 
-		this.gutter = document.createElement('div');
-		this.gutter.className = 'note-heading__gutter';
-		this.gutter.contentEditable = 'false';
-
 		this.hashButton = this.#createHashButton();
 		this.toggleButton = this.#createToggleButton();
-		// The chevron stays in the left gutter on every layout.
-		this.gutter.appendChild(this.toggleButton);
 
 		// On touch there is no hover: a tap on the heading reveals the controls
 		// (mirroring web hover). It never toggles collapse (see #onHeadingClick).
 		this.contentDOM.addEventListener('click', (event) => this.#onHeadingClick(event));
 
-		this.dom.appendChild(this.gutter);
-		this.dom.appendChild(this.contentDOM);
-
-		// On the web the link icon sits next to the chevron in the left gutter.
-		// On mobile it trails the heading text (revealed by a tap on the heading).
+		// The chevron stands in the left gutter, as on the web. On the web the link stands there too, before
+		// the chevron; the field of the phone holds the chevron alone, so the link (shown on a tap, or while the
+		// caret is in the heading) ends the row of the heading.
+		this.gutter = document.createElement('div');
+		this.gutter.className = 'note-heading__gutter';
+		this.gutter.contentEditable = 'false';
 		if (isMobileLayout())
 		{
 			this.hashButton.contentEditable = 'false';
-			this.dom.appendChild(this.hashButton);
+			this.gutter.append(this.toggleButton);
+			this.dom.append(this.gutter, this.contentDOM, this.hashButton);
+			this.#onSelection = () => this.#syncCaretInside();
+			this.editor.on?.('selectionUpdate', this.#onSelection);
 		}
 		else
 		{
-			this.gutter.insertBefore(this.hashButton, this.toggleButton);
+			this.gutter.append(this.hashButton, this.toggleButton);
+			this.dom.append(this.gutter, this.contentDOM);
 		}
 
 		this.#applyCollapsedState();
+		if (this.#onSelection)
+		{
+			this.#syncCaretInside();
+		}
 	}
 
 	#createHashButton(): HTMLButtonElement
@@ -311,27 +310,30 @@ export class HeadingBlockNodeView
 		}
 	}
 
+	// Without hover the link of a heading being edited is shown while the caret stands in it.
+	#syncCaretInside(): void
+	{
+		const pos = this.#resolvePos();
+		const { from, to } = this.editor.state.selection;
+		const inside = pos !== null && from > pos && to < pos + this.node.nodeSize;
+		Dom.toggleClass(this.dom, 'is-caret-inside', inside);
+	}
+
+	destroy(): void
+	{
+		if (this.#onSelection)
+		{
+			this.editor.off?.('selectionUpdate', this.#onSelection);
+			this.#onSelection = null;
+		}
+	}
+
 	#onCopyAnchor(event: MouseEvent): void
 	{
 		event.preventDefault();
 		event.stopPropagation();
 
-		const slug = this.dom.getAttribute('id') || '';
-		if (slug === '' || this.documentId <= 0 || typeof window === 'undefined')
-		{
-			return;
-		}
-
-		const url = `${window.location.origin}/note/document/${this.documentId}/#${slug}`;
-		void copyTextToClipboard(url).then((copied) => {
-			if (copied && window.BX?.UI?.Notification?.Center)
-			{
-				window.BX.UI.Notification.Center.notify({
-					content: Loc.getMessage('NOTE_EDITOR_HEADING_ANCHOR_COPIED'),
-					position: 'top-right',
-				});
-			}
-		});
+		copyHeadingAnchorLink(this.documentId, this.dom.getAttribute('id') || '');
 	}
 
 	update(node: Object): boolean
@@ -366,7 +368,8 @@ export class HeadingBlockNodeView
 		}
 
 		return Boolean(this.gutter?.contains(event.target))
-			|| Boolean(this.hashButton?.contains(event.target));
+			|| Boolean(this.hashButton?.contains(event.target))
+			|| Boolean(this.toggleButton?.contains(event.target));
 	}
 
 	ignoreMutation(mutation: Object): boolean

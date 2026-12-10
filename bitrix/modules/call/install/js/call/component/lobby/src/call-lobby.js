@@ -1,4 +1,8 @@
 import { Text } from 'main.core';
+import { EventEmitter } from 'main.core.events';
+
+import { BackgroundDialogEvent } from 'call.lib.background-blur';
+import { MediaKind, MediaLog, MediaLogEvent, MediaLogLevel, MediaSource } from 'call.lib.media-log';
 
 import { LobbyDeviceCheck } from './component/lobby-device-check';
 import { LobbyUserForm } from './component/lobby-user-form';
@@ -10,6 +14,20 @@ const LobbyStep = Object.freeze({
 	RequestingPermissions: 'requesting-permissions',
 	Ready: 'ready',
 });
+
+// Each attempt is logged: the lobby narrows the request step by step, and the last one decides.
+function logCaptureFailure(constraints: { audio: boolean, video: boolean }, error, isLastAttempt: boolean): void
+{
+	MediaLog.write({
+		event: constraints.video ? MediaLogEvent.CameraGumFailed : MediaLogEvent.MicGumFailed,
+		level: isLastAttempt ? MediaLogLevel.Error : MediaLogLevel.Warning,
+		kind: constraints.video ? MediaKind.Camera : MediaKind.Microphone,
+		source: MediaSource.System,
+		phase: 'lobby',
+		constraints: JSON.stringify(constraints),
+		error: MediaLog.describeError(error),
+	});
+}
 
 // @vue/component
 export const CallLobby = {
@@ -46,6 +64,8 @@ export const CallLobby = {
 			micEnabled: true,
 			cameraBlocked: false,
 			micBlocked: false,
+			// the background dialog shows the same camera and cannot share it; see LobbyDeviceCheck
+			backgroundDialogOpen: false,
 		};
 	},
 	computed: {
@@ -64,9 +84,29 @@ export const CallLobby = {
 			return this.$Bitrix.Loc.getMessage('CALL_LOBBY_CALLER_INFO', { '#NAME#': nameSpan });
 		},
 	},
+	created()
+	{
+		// The background dialog opens a preview of the same camera, and one device is one
+		// capture: this screen lets go of it while the dialog is up and takes it back after.
+		this.backgroundDialogOpenHandler = () => {
+			this.backgroundDialogOpen = true;
+		};
+
+		this.backgroundDialogCloseHandler = () => {
+			this.backgroundDialogOpen = false;
+		};
+
+		EventEmitter.subscribe(BackgroundDialogEvent.opened, this.backgroundDialogOpenHandler);
+		EventEmitter.subscribe(BackgroundDialogEvent.closed, this.backgroundDialogCloseHandler);
+	},
 	mounted()
 	{
 		this.requestPermissions();
+	},
+	beforeUnmount()
+	{
+		EventEmitter.unsubscribe(BackgroundDialogEvent.opened, this.backgroundDialogOpenHandler);
+		EventEmitter.unsubscribe(BackgroundDialogEvent.closed, this.backgroundDialogCloseHandler);
 	},
 	methods: {
 		requestPermissions()
@@ -88,8 +128,9 @@ export const CallLobby = {
 					stream.getTracks().forEach((track) => track.stop());
 					this.step = LobbyStep.Ready;
 				})
-				.catch(() =>
+				.catch((fullCaptureError) =>
 				{
+					logCaptureFailure({ audio: true, video: true }, fullCaptureError, false);
 					navigator.mediaDevices.getUserMedia({ audio: true, video: false })
 						.then((stream) =>
 						{
@@ -98,8 +139,9 @@ export const CallLobby = {
 							this.cameraBlocked = true;
 							this.step = LobbyStep.Ready;
 						})
-						.catch(() =>
+						.catch((audioCaptureError) =>
 						{
+							logCaptureFailure({ audio: true, video: false }, audioCaptureError, false);
 							navigator.mediaDevices.getUserMedia({ audio: false, video: true })
 								.then((stream) =>
 								{
@@ -108,8 +150,9 @@ export const CallLobby = {
 									this.micBlocked = true;
 									this.step = LobbyStep.Ready;
 								})
-								.catch(() =>
+								.catch((videoCaptureError) =>
 								{
+									logCaptureFailure({ audio: false, video: true }, videoCaptureError, true);
 									this.cameraEnabled = false;
 									this.cameraBlocked = true;
 									this.micEnabled = false;
@@ -174,6 +217,7 @@ export const CallLobby = {
 						ref="deviceCheck"
 						:cameraEnabled="cameraEnabled"
 						:micEnabled="micEnabled"
+						:videoPaused="backgroundDialogOpen"
 						@cameraStateChanged="cameraEnabled = $event"
 						@micStateChanged="micEnabled = $event"
 					/>

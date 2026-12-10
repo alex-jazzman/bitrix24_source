@@ -1,4 +1,4 @@
-import type { JsonObject } from './json';
+import { type JsonObject } from './json';
 
 export type AjaxResponse<DataType> = {
 	status: 'success' | 'error' | 'denied';

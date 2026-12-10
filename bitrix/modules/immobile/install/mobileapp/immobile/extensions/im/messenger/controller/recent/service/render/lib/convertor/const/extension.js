@@ -5,6 +5,7 @@ jn.define('im/messenger/controller/recent/service/render/lib/convertor/const', (
 	const RecentItemType = {
 		loader: 'loading',
 		call: 'call',
+		emptyState: 'emptyState',
 	};
 
 	module.exports = { RecentItemType };

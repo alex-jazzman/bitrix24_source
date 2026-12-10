@@ -41,14 +41,65 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/player/base-player'
 			this.items = items;
 		}
 
-		play()
+		/**
+		 * Both players drive a single native player, so play and pause reach whatever file is
+		 * loaded in it. A row asks for its own file: a call for another one is refused here
+		 * instead of being applied to the audio the listener did not touch.
+		 *
+		 * @param {string|number} [fileId]
+		 */
+		play(fileId = null)
 		{
+			if (!this.isFileLoaded(fileId))
+			{
+				logger.warn('play: the file is not the one loaded in the player', fileId);
+
+				return;
+			}
+
 			this.player?.play();
 		}
 
-		pause()
+		/**
+		 * @param {string|number} [fileId]
+		 */
+		pause(fileId = null)
 		{
+			if (!this.isFileLoaded(fileId))
+			{
+				logger.warn('pause: the file is not the one loaded in the player', fileId);
+
+				return;
+			}
+
 			this.player?.pause();
+		}
+
+		/**
+		 * A call without a file id addresses the loaded audio, whichever it is: so does a call
+		 * made while the player holds nothing.
+		 *
+		 * @param {string|number} [fileId]
+		 * @returns {boolean}
+		 */
+		isFileLoaded(fileId = null)
+		{
+			const currentFileId = this.getCurrentFileId();
+			if (fileId === null || fileId === undefined || currentFileId === null || currentFileId === undefined)
+			{
+				return true;
+			}
+
+			return Number(fileId) === Number(currentFileId);
+		}
+
+		/**
+		 * @abstract
+		 * @returns {string|number|null} file loaded in the native player, null when there is none
+		 */
+		getCurrentFileId()
+		{
+			return null;
 		}
 
 		stop()

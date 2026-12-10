@@ -1535,6 +1535,7 @@
 
 		this.postForm = LHEPostForm.getHandler(this.formId+'_editor');
 		this.editor = BXHtmlEditor.Get(this.formId+'_editor');
+		this.applyToolbarIcons();
 		// this.editor.config.autoLink = false;
 		this.editorInited = false;
 
@@ -2325,6 +2326,9 @@
 			{
 				BX.onCustomEvent(field.form, 'MailForm:field:setMenuExt', [field.form, field]);
 
+				// The label of a field must not reach the selector as an entity: an entity registered under the
+				// same name would bring its own tabs and items into the menu.
+				const entityId = 'main-mail-form-field-menu';
 				const result = [];
 				field.__menuExt.forEach((item) => {
 					if (item.value === null
@@ -2339,7 +2343,7 @@
 					{
 						result.push({
 							id: item.value,
-							entityId: item.text,
+							entityId,
 							title: item.text,
 							customData: {
 								field: item.value,
@@ -2363,7 +2367,7 @@
 								{
 									supertitle: item.text,
 									id: child.value,
-									entityId: child.text,
+									entityId,
 									title: child.text,
 									customData: {
 										field: child.value,
@@ -2376,7 +2380,7 @@
 
 					result.push({
 						id: item.value,
-						entityId: item.text,
+						entityId,
 						title: item.text,
 						tabs: ['recents'],
 						children,
@@ -2392,6 +2396,7 @@
 					showAvatars: false,
 					compactView: true,
 					enableSearch: true,
+					entities: [{ id: entityId, dynamicLoad: false, dynamicSearch: false }],
 					items: result,
 					events: {
 						'Item:onBeforeSelect': (event) => {
@@ -3358,6 +3363,49 @@
 			ID: id,
 		});
 		this.signatureSelectButton = this.getSelectButton(id);
+	};
+
+	// the buttons of the toolbar take the icons of the compose form;
+	// some of them are added later by other extensions, so the toolbar is watched
+	BXMainMailForm.prototype.applyToolbarIcons = function()
+	{
+		const container = this.postForm?.getToolbar()?.container;
+		if (BX.Type.isElementNode(container) && !this.toolbarIconsObserver)
+		{
+			this.toolbarIconsObserver = new MutationObserver(() => this.applyToolbarIcons());
+			this.toolbarIconsObserver.observe(container, { childList: true });
+		}
+
+		const { Icon, Outline } = BX.UI.IconSet;
+		const icons = {
+			file: Outline.ATTACH,
+			'disk-document': Outline.CREATE_FILE,
+			'signature-select': Outline.DOCUMENT_SIGN,
+			'calendar-sharing-link': Outline.CALENDAR_WITH_SLOTS,
+		};
+		const items = this.postForm?.getToolbar()?.getItems() ?? [];
+		for (const item of Object.values(items))
+		{
+			if (!BX.Type.isElementNode(item))
+			{
+				continue;
+			}
+
+			const icon = icons[item.getAttribute('data-id')];
+			const node = icon ? item.querySelector(':scope > i, :scope > div:not(.--locked) > i') : null;
+			if (node && !BX.Dom.hasClass(node, 'main-mail-form-toolbar-icon'))
+			{
+				BX.Dom.addClass(item, 'main-mail-form-toolbar-button');
+				BX.Dom.addClass(node, 'main-mail-form-toolbar-icon');
+				new Icon({ icon, size: 20, color: 'currentColor' }).renderTo(node);
+			}
+
+			const quoteButton = item.querySelector('.main-mail-form-quote-button');
+			if (quoteButton && !quoteButton.hasChildNodes())
+			{
+				new Icon({ icon: Outline.MORE_L, size: 18, color: 'var(--ui-color-base-2)' }).renderTo(quoteButton);
+			}
+		}
 	};
 
 	BXMainMailForm.prototype.getSelectButton = function(id)

@@ -83,7 +83,10 @@ export const globalFieldsCache = {
 
 	find(mode: string, documentTypeSigned: string, fieldId: string): GlobalField | null
 	{
-		return cache.get(cacheKey(mode, documentTypeSigned))?.fields?.[fieldId] ?? null;
+		const fields = cache.get(cacheKey(mode, documentTypeSigned))?.fields;
+
+		// The id comes from the text of a reference: an inherited key of a plain object is no value of the list.
+		return Type.isObject(fields) && Object.hasOwn(fields, fieldId) ? fields[fieldId] ?? null : null;
 	},
 
 	/**
@@ -112,6 +115,7 @@ export const globalFieldsCache = {
 		{
 			return Promise.resolve(cache.get(key).fields);
 		}
+
 		if (failedRequests.has(key))
 		{
 			return Promise.resolve({});

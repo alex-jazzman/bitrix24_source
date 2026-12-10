@@ -109,6 +109,7 @@ this.BX = this.BX || {};
 				status
 			}, i) => {
 				let user = this.users.get(id);
+				const safePhoto = user.photo ? main_core.Text.encode(encodeURI(user.photo)) : '';
 				let sep = taskUsers.length - 1 !== i ? main_core.Tag.render`<span class="ui-item-detail-popup-item-separator">
 					${main_core.Loc.getMessage(this.data.participantJoint === 'and' ? 'RPA_TIMELINE_TASKS_SEPARATOR_AND' : 'RPA_TIMELINE_TASKS_SEPARATOR_OR')}
 					</span>` : '';
@@ -117,7 +118,7 @@ this.BX = this.BX || {};
 						 ${user.link ? `href="${user.link}"` : ''}
 						 target="_blank"
 						 title="${main_core.Text.encode(user.fullName)}"
-						 ${user.photo ? `style="background-image: url('${user.photo}'); background-size: 100%;"` : ''}></a>
+						 ${safePhoto ? `style="background-image: url('${safePhoto}'); background-size: 100%;"` : ''}></a>
 					<div class="ui-item-detail-popup-item-inner">
 						<span class="ui-item-detail-popup-item-name">${main_core.Text.encode(user.fullName)}</span>
 						<span class="ui-item-detail-popup-item-position">${user.workPosition}</span>
@@ -227,7 +228,11 @@ this.BX = this.BX || {};
 				return main_core.Tag.render`<span></span>`;
 			}
 			const safeFullName = main_core.Text.encode(userData.fullName);
-			return main_core.Tag.render`<span class="ui-item-detail-stream-content-employee" title="${safeFullName}" ${userData.photo ? `style="background-image: url('${userData.photo}'); background-size: 100%;"` : ''}></span>`;
+			const safePhoto = userData.photo ? main_core.Text.encode(encodeURI(userData.photo)) : '';
+			return main_core.Tag.render`
+			<span class="ui-item-detail-stream-content-employee" title="${safeFullName}"
+				${safePhoto ? `style="background-image: url('${safePhoto}'); background-size: 100%;"` : ''}></span>
+		`;
 		}
 		doTaskHandler(button) {
 			const ajaxData = {};

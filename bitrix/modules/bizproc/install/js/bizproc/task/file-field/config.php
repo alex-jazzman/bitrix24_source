@@ -9,6 +9,7 @@ return [
     'css' => './dist/file-field.bundle.css',
     'rel' => [
 		'main.core',
+		'ui.a11y',
 		'ui.design-tokens',
 		'ui.uploader.core',
 		'ui.uploader.tile-widget',

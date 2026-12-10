@@ -5,10 +5,12 @@ import { computed } from 'ui.vue3';
 import { AllFolderList, AllFolderUnreadList } from 'im.v2.component.list.items.folder';
 import { FilterRow, FilterMode, type FilterModeItem } from 'im.v2.component.list.container.elements.filter-row';
 import { HeaderMenu } from 'im.v2.component.list.container.elements.header-menu';
+import { ReadAllButton } from 'im.v2.component.list.container.elements.read-all-button';
 import { VibeCodeCatalogButton } from 'im.v2.component.list.container.elements.vibe-code-catalog-button';
 import { CreateChatMenu } from 'im.v2.component.list.container.recent';
-import { ChatSearchInput, RecentSearch } from 'im.v2.component.search';
-import { EventType, Layout, RecentType, SystemFolderCode, type LayoutType, type RecentTypeItem } from 'im.v2.const';
+import { ChatSearchInput, isSearchClosingClick } from 'im.v2.component.search';
+import { SearchResults } from 'im.v2.component.search-results';
+import { EventType, Layout, SystemFolderCode, type LayoutType, type RecentTypeItem } from 'im.v2.const';
 import { Analytics, AnalyticsSection } from 'im.v2.lib.analytics';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { Logger } from 'im.v2.lib.logger';
@@ -23,10 +25,11 @@ export const AllFolderListContainer = {
 		AllFolderList,
 		AllFolderUnreadList,
 		ChatSearchInput,
-		RecentSearch,
+		SearchResults,
 		CreateChatMenu,
 		FilterRow,
 		HeaderMenu,
+		ReadAllButton,
 		VibeCodeCatalogButton,
 	},
 	provide(): { avatarsOnly: boolean }
@@ -53,7 +56,6 @@ export const AllFolderListContainer = {
 		};
 	},
 	computed: {
-		RecentType: () => RecentType,
 		SystemFolderCode: () => SystemFolderCode,
 		layout(): ImModelLayout
 		{
@@ -62,6 +64,11 @@ export const AllFolderListContainer = {
 		layoutName(): LayoutType
 		{
 			return this.layout.name;
+		},
+		// The one layout this container opens a chat in - its own rows and both blocks of the results go here.
+		searchOpenLayout(): ImModelLayout
+		{
+			return { name: Layout.folderAll };
 		},
 		folder(): ?ImModelFolder
 		{
@@ -130,7 +137,7 @@ export const AllFolderListContainer = {
 		onSelectChat(dialogId: string): void
 		{
 			// Opening a chat keeps the user in the folder, so the folder layout travels with the event.
-			this.$emit('selectChat', { layoutName: Layout.folderAll, dialogId });
+			this.$emit('selectChat', { layoutName: this.searchOpenLayout.name, dialogId });
 		},
 		onOpenSearch()
 		{
@@ -159,8 +166,7 @@ export const AllFolderListContainer = {
 		},
 		onDocumentClick(event: MouseEvent)
 		{
-			const clickOnRecentContainer = event.composedPath().includes(this.$refs['all-folder-container']);
-			if (this.searchMode && !clickOnRecentContainer)
+			if (this.searchMode && isSearchClosingClick(event, this.$refs['all-folder-container']))
 			{
 				this.onCloseSearch();
 				Analytics.getInstance().recentSearch.onClose(this.layoutName);
@@ -199,6 +205,7 @@ export const AllFolderListContainer = {
 				:inert="avatarsOnly || null"
 			>
 				<VibeCodeCatalogButton />
+				<ReadAllButton :folderId="folderId" />
 				<HeaderMenu
 					v-if="!isShellNavigationAvailable"
 					data-testid="im-list-folder-all-header-menu-trigger"
@@ -224,14 +231,14 @@ export const AllFolderListContainer = {
 				v-if="isShellNavigationAvailable"
 				:mode="filterMode"
 				:counter="unreadCounter"
-				:readAllSection="RecentType.default"
+				:folderId="folderId"
 				:inert="avatarsOnly || null"
 				:aria-hidden="avatarsOnly ? 'true' : null"
 				@changeMode="onChangeFilterMode"
 			/>
 			<div class="bx-im-list-container-folder-all__elements_container">
 				<div class="bx-im-list-container-folder-all__elements">
-					<RecentSearch
+					<SearchResults
 						v-show="searchMode"
 						:searchMode="searchMode"
 						:query="searchQuery"
@@ -239,6 +246,8 @@ export const AllFolderListContainer = {
 						:additionalSearchParams="searchParams"
 						:withKeyboardNavigation="true"
 						:searchAreaId="searchAreaId"
+						:folderId="folderId"
+						:openLayout="searchOpenLayout"
 						@loading="onSearchLoading"
 						@openItem="onOpenSearchItem"
 						@closeSearch="onCloseSearch"

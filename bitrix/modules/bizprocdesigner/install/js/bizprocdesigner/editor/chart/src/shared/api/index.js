@@ -1,7 +1,7 @@
 import { ajax, Loc, Type } from 'main.core';
 
 import { DOCUMENT_FIELDS_ENTITY_ID } from '../constants';
-import type { DiagramData, GetNodeSettingsControlsData, UpdateTemplateData, EntitySelectorItem } from '../types';
+import { type DiagramData, type GetNodeSettingsControlsData, type UpdateTemplateData, type EntitySelectorItem } from '../types';
 
 const USER_ENTITY_ID = 'user';
 const AJAX_ENDPOINT = '/bitrix/services/main/ajax.php';
@@ -47,7 +47,7 @@ type PostOptions = {
 };
 
 const post = async (action: string, data: Object, options: PostOptions = {}): Promise => {
-	let response;
+	let response = null;
 	try
 	{
 		response = await ajax.runAction(`${AJAX_ACTION_PREFIX}${action}`, {
@@ -95,6 +95,9 @@ export type NodeFilterFoundItems = {
 	state: NodeFilterSourceStateValue,
 	items: Array<NodeFilterFoundItem>,
 	hasMore: boolean,
+	source?: 'check',
+	checkId?: string,
+	documentType?: ?Array<string>,
 };
 
 // One shape for the snapshot and for the read on demand (DTO-01): `truncated` marks a value cut
@@ -109,14 +112,34 @@ export type ValueRecord = {
 
 export type NodeFilterItemValues = { [fieldKey: string]: ValueRecord };
 
+export type NodeFilterConditionSubstitution = {
+	condition: number,
+	expressions: Array<{ expression: string, value: string, evaluated: boolean }>,
+	value: string,
+	empty: boolean,
+};
+
+export type NodeFilterCheckResult = NodeFilterFoundItems & {
+	checkId: string,
+	documentType: Array<string>,
+	substitutions: Array<NodeFilterConditionSubstitution>,
+};
+
 // One employee as the provider of users answers about them (DTO-01): an empty `name` means an item
-// that came without one, `avatarUrl` of `null` — an item that came without a photo.
+// that came without one, `avatarUrl` of `null` — an item that came without a photo. `isHidden` marks
+// what the dialog puts in the place of an employee it may not show: a placeholder whose name is a word
+// about the absence. Whether that word is worth showing is decided by the reader — a row of a feed says
+// more with it than with a gap, a screen that would also link to the profile says less.
 export type EditorUser = {
 	name: string,
 	avatarUrl: ?string,
+	isHidden: boolean,
 };
 
 const editorAPI: {...} = {
+	reserveTemplateBlockId: (data: Object): Promise<Object> => {
+		return post('TemplateBlock.reserveId', data);
+	},
 	getCatalogData: (): Promise<?Object> => {
 		return post('Catalog.get');
 	},
@@ -129,11 +152,33 @@ const editorAPI: {...} = {
 	): Promise<?Object> => {
 		return post('Diagram.get', params);
 	},
+	// The read-only view of a system AI-agent template. The server reads the scheme and the node from the
+	// stored row, so nothing but the id of the grid row and the name of the node is sent.
+	getViewDiagramData: (params: { templateId: number }): Promise<?Object> => {
+		return post('Integration.AiAgent.TemplateView.get', { templateId: params.templateId });
+	},
+	getViewNodeSettingsControls: (
+		params: { templateId: number, activityName: string },
+		options: PostOptions = {},
+	): Promise<?Object> => {
+		return post('Integration.AiAgent.TemplateView.getNodeSettingsControls', {
+			templateId: params.templateId,
+			activityName: params.activityName,
+		}, options);
+	},
 	updateTemplateData: (data: UpdateTemplateData): Promise<?Object> => {
 		return post('Diagram.updateTemplate', data);
 	},
 	publicDiagramData: (data: DiagramData): Promise<?Object> => {
 		return post('Diagram.publicate', data);
+	},
+	publicationPreflight: (params: { templateId: number }): Promise<?Object> => {
+		return post('Diagram.publicationPreflight', params);
+	},
+	requestPublication: (
+		params: { templateId: number, recipientId: number, comment: string },
+	): Promise<?Object> => {
+		return post('Diagram.requestPublication', params);
 	},
 	// draftRevision is optional on purpose: the server checks it only when the client sends one, so a
 	// tab that does not know the revision writes the way it did before the editing lease existed.
@@ -173,10 +218,15 @@ const editorAPI: {...} = {
 			payload,
 		);
 	},
-	getLastRunValues: async (params: { templateId: number }): Promise<Object> => {
+	getLastRunValues: async (params: { templateId: number, blockId?: string }): Promise<Object> => {
 		try
 		{
-			const data = await post('Diagram.getLastRunValues', params);
+			const data = await post(
+				'Diagram.getLastRunValues',
+				Type.isStringFilled(params.blockId)
+					? { templateId: params.templateId, blockId: params.blockId }
+					: { templateId: params.templateId },
+			);
 
 			return data?.values ?? {};
 		}
@@ -202,17 +252,48 @@ const editorAPI: {...} = {
 	},
 	// Values of one found item, keyed by the requested field key (API-02).
 	getNodeFilterItemValues: async (
-		params: { templateId: number, expression: string, itemId: string, fields: Array<string> },
+		params: {
+			templateId: number,
+			expression: string,
+			itemId: string,
+			fields: Array<string>,
+			source?: 'check',
+			checkId?: string,
+		},
 	): Promise<NodeFilterItemValues> => {
 		const data = await post('Diagram.getNodeFilterItemValues', params);
 
 		return data?.values ?? {};
+	},
+	checkNodeFilter: async (
+		params: {
+			templateId: number,
+			blockId: string,
+			constructionId: string,
+			activityData: Object,
+			previousFilterId: ?string,
+			definitionId?: ?string,
+		},
+	): Promise<NodeFilterCheckResult> => {
+		const data = await post('Diagram.checkNodeFilter', params);
+
+		return {
+			state: data?.state ?? NodeFilterSourceState.empty,
+			items: Array.isArray(data?.items) ? data.items : [],
+			hasMore: data?.hasMore === true,
+			documentType: Array.isArray(data?.documentType) ? data.documentType : [],
+			substitutions: Array.isArray(data?.substitutions) ? data.substitutions : [],
+			checkId: Type.isStringFilled(data?.checkId) ? data.checkId : '',
+		};
 	},
 	getTemplateVersions: (params: { templateId: number }): Promise<?Object> => {
 		return post('Diagram.getVersions', params);
 	},
 	getTemplateVersion: (params: { templateId: number, versionId: number }): Promise<?Object> => {
 		return post('Diagram.getVersion', params);
+	},
+	getTemplateVersionDifferences: (params: { templateId: number, versionId: number }): Promise<?Object> => {
+		return post('Diagram.getVersionDifferences', params);
 	},
 	getTemplateChangeEvents: (
 		params: { templateId: number, cursor: ?number, limit?: ?number },
@@ -270,8 +351,9 @@ const editorAPI: {...} = {
 		return post('TemplateNote.thread', params);
 	},
 	// The visibility rules of the portal are kept by the provider itself: an employee it answered
-	// nothing about — hidden, from the extranet — is absent from the map, and nothing here fills the
-	// gap. A missing name and a missing photo are independent of each other and of that.
+	// nothing about — hidden, from the extranet — comes back as a placeholder marked isHidden, and
+	// nothing here fills the gap. A missing name and a missing photo are independent of each other and
+	// of that.
 	fetchUsers: async (userIds: Array<number>): Promise<{ [string]: EditorUser }> => {
 		if (userIds.length === 0)
 		{
@@ -310,6 +392,7 @@ const editorAPI: {...} = {
 							// Whatever the provider answers goes on as it is: the only consumer is the
 							// avatar of the design system, which puts the value into an attribute.
 							avatarUrl: item.avatar ?? null,
+							isHidden: item.hidden === true,
 						},
 					]),
 			);
@@ -336,13 +419,26 @@ const editorAPI: {...} = {
 	},
 	getNodeFilterMetadata: (
 		data: {
+			viewTemplateId?: number,
+			activityName?: string,
+			draftId?: number,
+			authoringDocumentType?: Array<string>,
 			activityType: string,
 			contextActivityType?: ?string,
 			documentType: Array<string>,
 			onlyDynamicEntities: boolean,
 			includeRelatedEntityTypes: boolean,
+			templateId: number,
 		},
 	): Promise<?Object> => {
+		if (data.viewTemplateId > 0)
+		{
+			return post('Integration.AiAgent.TemplateView.getComplexNodeFilterMetadata', {
+				templateId: data.viewTemplateId,
+				activityName: data.activityName,
+			});
+		}
+
 		return post('Activity.getNodeFilterMetadata', data);
 	},
 	saveNodeSettings: (data: Object): Promise<?Object> => {
@@ -364,7 +460,10 @@ const editorAPI: {...} = {
 
 		return Type.isPlainObject(list) ? list : {};
 	},
-	fetchDocumentFields: async (documentType: string | Array<string>): Promise<Array<EntitySelectorItem>> => {
+	fetchDocumentFields: async (
+		documentType: string | Array<string>,
+		templateId: number = 0,
+	): Promise<Array<EntitySelectorItem>> => {
 		const key = Array.isArray(documentType) ? documentType.join(':') : String(documentType);
 		const response = await ajax.runAction('ui.entityselector.getChildren', {
 			json: {
@@ -382,6 +481,7 @@ const editorAPI: {...} = {
 						{
 							id: DOCUMENT_FIELDS_ENTITY_ID,
 							dynamicLoad: true,
+							options: { templateId },
 						},
 					],
 				},

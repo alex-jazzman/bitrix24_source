@@ -14,7 +14,6 @@ export type DialogA11yHandle = DialogHandle;
 export type DialogA11yOptions = {
 	label: string,
 	testId?: string,
-	closeTestId?: string,
 };
 
 /**
@@ -27,7 +26,6 @@ export type DialogA11yOptions = {
  * the content we built, so a test reaches them by the whole popup and not by the content.
  *
  * @param options.testId The test marker for the surface as a whole.
- * @param options.closeTestId The test marker for the cross of the layout, when the dialog has one.
  */
 export function setupDialogA11y(content: HTMLElement, options: DialogA11yOptions): ?DialogA11yHandle
 {
@@ -51,7 +49,7 @@ export function setupDialogA11y(content: HTMLElement, options: DialogA11yOptions
 		Dom.attr(container, 'data-testid', options.testId);
 	}
 
-	prepareCloseButton(container, options.closeTestId);
+	prepareCloseButton(container);
 
 	return setupDialog(container, { label: options.label });
 }
@@ -82,32 +80,14 @@ function popupContainer(popup: ?Object): ?HTMLElement
  * The dialog renders its cross as an icon-only button and leaves it unnamed, while the title makes
  * that cross a stop of the Tab order. An existing name is left alone: naming the cross belongs to the
  * component, and once it does so its own label wins.
- *
- * The cross comes from the component too, so its test marker is set from here as well - it is the
- * only control of the layout that leaves the question unanswered.
  */
-function prepareCloseButton(container: HTMLElement, testId: ?string): void
+function prepareCloseButton(container: HTMLElement): void
 {
 	const closeButton = container.querySelector(DIALOG_CLOSE_BUTTON_SELECTOR);
 
 	if (!closeButton)
 	{
-		// a marker is asked for only by a surface whose layout has a cross, so a cross asked for and not
-		// found is the markup of the dialog having changed under us
-		if (Type.isStringFilled(testId))
-		{
-			console.error(
-				'bizproc.task.performer: the close button of the dialog was not found, it stays unnamed',
-				container,
-			);
-		}
-
 		return;
-	}
-
-	if (Type.isStringFilled(testId))
-	{
-		Dom.attr(closeButton, 'data-testid', testId);
 	}
 
 	if (!Type.isStringFilled(Dom.attr(closeButton, 'aria-label')))

@@ -1,0 +1,30 @@
+.bx-im-message-upload-limit-error__container {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-md);
+}
+
+.bx-im-message-upload-limit-error__title {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.bx-im-message-upload-limit-error__description {
+	color: var(--ui-color-base-1);
+}
+
+.bx-im-message-upload-limit-error__tariff-link {
+	color: var(--ui-color-accent-main-link);
+	text-decoration: underline;
+	text-decoration-color: var(--ui-color-accent-main-link-underline);
+	cursor: pointer;
+}
+
+.bx-im-message-upload-limit-error__tariff-link:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.bx-im-message-upload-limit-error__retry-button {
+	display: flex;
+}

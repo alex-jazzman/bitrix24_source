@@ -1,6 +1,15 @@
 export { RestMethod } from './rest';
-export { EventType, DateNavigationJumpOutcome, DateNavigationJumpTimeout } from './events';
-export { ChatType, DialogBlockType, DialogScrollThreshold, DialogAlignment, DialogIdChatPrefix, TempAiAssistantPrefix } from './chat';
+export { EventType } from './events';
+export {
+	ChatType,
+	ChatSurface,
+	CHAT_SURFACE,
+	DialogBlockType,
+	DialogScrollThreshold,
+	DialogAlignment,
+	DialogIdChatPrefix,
+	TempAiAssistantPrefix,
+} from './chat';
 export {
 	CopilotRole,
 	CopilotGenerationStatus,
@@ -32,7 +41,7 @@ export {
 export { DeliveryTimeout } from './delivery';
 export { RecentCallStatus, RecentType } from './recent';
 export { NotificationTypesCodes, NotificationSettingsMode } from './notification';
-export { Layout } from './layout';
+export { Layout, CommentsLayout } from './layout';
 export { SearchEntityIdTypes } from './search-result';
 export { UserStatus, UserType, UserRole, UserIdNetworkPrefix } from './user';
 export { SidebarDetailBlock, SidebarFileGroups, SidebarFileTabGroups, SidebarMainPanelBlock } from './sidebar';
@@ -45,12 +54,12 @@ export { LocalStorageKey } from './local-storage';
 export { PlacementType } from './market';
 export { PopupType } from './popup';
 export { Settings, SettingsSection, NotificationSettingsType } from './settings';
-export { SoundType } from './sound';
+export { SoundType, SoundCategory, SoundTypeCategory, SoundCategoryPreview } from './sound';
 export { PromoId } from './promo';
 export { ActionByRole, ChatActionGroup, ActionByUserType } from './chat-action';
 export { BotType, RawBotType, BotCode, BotCommand } from './bot';
 export { Path } from './path';
-export { GetParameter } from './get-params';
+export { GetParameter, ThreadLinkFlag } from './get-params';
 export { TextareaPanelType, TextareaTarget } from './textarea';
 export { ChatEntityLinkType } from './chat-entity-link';
 export { MultidialogStatus } from './multidialog';
@@ -65,11 +74,22 @@ export { DataAttribute } from './data-attributе';
 export { StickerPackType, StickerType } from './sticker';
 export { TabId } from './tab';
 export { SelectorEntity } from './entity-selector';
-export { MessageBuilderPlainColorToken, MessageBuilderBackgroundPlainToken, MessageBuilderGradientColorToken, FormFieldType, AiAssistantThinkingBlockId } from './message-builder';
+export {
+	MessageBuilderPlainColorToken,
+	MessageBuilderBackgroundPlainToken,
+	MessageBuilderGradientColorToken,
+	FormFieldType,
+	FooterElementKind,
+	FooterElementBehavior,
+	FooterSpacing,
+	AiAssistantThinkingBlockId,
+} from './message-builder';
 export { ParentChatScope } from './parent-chat-scope';
-export { FolderType, SystemFolderCode } from './folder';
+export { FolderType, SystemFolderCode, UnmutableSystemFolderCodes } from './folder';
 export { AiTaskStatus, AiTaskContentType } from './ai-task';
 export type { AiTaskStatusValue, AiTaskContentTypeValue } from './ai-task';
+export { ScheduledMessageStatus, ScheduledMessageChatTypes, ScheduledMessageField } from './scheduled-message';
+export type { ScheduledMessageStatusItem } from './scheduled-message';
 
 export type {
 	OnLayoutChangeEvent,
@@ -98,11 +118,11 @@ export type { RawKeyboardButtonConfig, KeyboardButtonConfig } from './keyboard';
 export type { RawSettings, RawNotificationSettingsBlock, NotificationSettingsBlock, NotificationSettingsItem } from './settings';
 
 export type { SidebarMainPanelBlockType } from './sidebar';
-export type { LayoutType } from './layout';
+export type { LayoutType, CommentsLayoutType } from './layout';
 export type { NavigationMenuItemType } from './navigation';
 export type { RecentTypeItem } from './recent';
 export type { ApplicationContext } from './application';
-export type { ChatTypeItem } from './chat';
+export type { ChatTypeItem, ChatSurfaceItem } from './chat';
 export type { Relation } from './relation';
 
 export type {
@@ -126,6 +146,12 @@ export type {
 	FormBlockType,
 	FormFieldBlockType,
 	FormFieldOption,
+	SourceItem,
+	SourcesMap,
+	LinkFooterElement,
+	ActionFooterElement,
+	AnyFooterElement,
+	FooterRow,
 	AnyBlockType,
 } from './message-builder';
 

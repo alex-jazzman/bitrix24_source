@@ -50,6 +50,9 @@ $photoTemplateMode = $newEntityCreation ? 'auto' : 'manual';
 $isMainPostForm = isset($arParams['MAIN_POST_FORM']) && $arParams['MAIN_POST_FORM'] === true;
 $mainPostFormId = $arParams['MAIN_POST_FORM_ID'] ?? '';
 $multiple = !isset($arParams['arUserField']['MULTIPLE']) || $arParams['arUserField']['MULTIPLE'] === 'Y';
+$fieldBaseName = preg_replace('/\[\]$/', '', $arResult['controlName']);
+// The same name the widget gives its fields: with a bare name of a multiple field PHP keeps only the last value.
+$hiddenForeignFieldName = $multiple ? $fieldBaseName . '[]' : $fieldBaseName;
 ?>
 
 <?
@@ -57,6 +60,14 @@ $multiple = !isset($arParams['arUserField']['MULTIPLE']) || $arParams['arUserFie
 // A user field doesn't update entity files
 ?>
 <input type="hidden" name="<?=htmlspecialcharsbx($arResult['controlName'])?>" value="">
+<?php
+// Saved files the editor may not see are not given to the widget, but have to stay in the field on saving.
+foreach (($arResult['HIDDEN_FOREIGN_IDS'] ?? []) as $hiddenForeignId):
+?>
+<input type="hidden" name="<?=htmlspecialcharsbx($hiddenForeignFieldName)?>" value="<?=(int)$hiddenForeignId?>">
+<?php
+endforeach;
+?>
 <div id="disk-uf-file-container-<?=$arResult['UID']?>"></div>
 <script>
 (function() {
@@ -67,7 +78,7 @@ $multiple = !isset($arParams['arUserField']['MULTIPLE']) || $arParams['arUserFie
 	const widget = new BX.Disk.Uploader.UserFieldWidget(
 		{
 			id: 'disk-uf-file-<?=$arResult['UID']?>',
-			hiddenFieldName: '<?= \CUtil::jsEscape(preg_replace('/\[\]$/', '', $arResult['controlName'])) ?>',
+			hiddenFieldName: '<?= \CUtil::jsEscape($fieldBaseName) ?>',
 			hiddenFieldsContainer: `#${containerId}`,
 			imagePreviewHeight: 1200, <? // double size (see html-parser.js and DiskUploaderController ?>
 			imagePreviewWidth: 1200,

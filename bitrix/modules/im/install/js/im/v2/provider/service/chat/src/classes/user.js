@@ -3,6 +3,7 @@ import { type RestClient } from 'rest.client';
 
 import { Core } from 'im.v2.application.core';
 import { ChatType, RestMethod, UserRole, type SelectorEntityItem } from 'im.v2.const';
+import { ChannelManager } from 'im.v2.lib.channel';
 import { Logger } from 'im.v2.lib.logger';
 import { runAction, type RunActionError } from 'im.v2.lib.rest';
 import { Utils } from 'im.v2.lib.utils';
@@ -12,14 +13,6 @@ import { LayoutManager } from 'im.v2.lib.layout';
 import { type ImModelChat } from 'im.v2.model';
 
 import { type AddSelectionConfig } from '../types/add-selection';
-
-// join чата комментариев каскадно подписывает и на родительский канал — уведомления канальные
-const CHANNEL_TYPES: Set<string> = new Set([
-	ChatType.channel,
-	ChatType.openChannel,
-	ChatType.generalChannel,
-	ChatType.comment,
-]);
 
 const UNREPORTED_CALL_ERROR: RunActionError = { code: '', customData: null, message: '' };
 
@@ -148,7 +141,8 @@ export class UserService
 
 		Logger.warn(`UserService: join chat ${dialogId}`);
 		const { role: previousRole, type }: ImModelChat = this.#store.getters['chats/get'](dialogId, true);
-		const isChannel = CHANNEL_TYPES.has(type);
+		const isChannelSubscription = this.#isChannelSubscription(dialogId, type);
+		const isThreadSubscription = type === ChatType.comment && !isChannelSubscription;
 		void this.#store.dispatch('chats/update', {
 			dialogId,
 			fields: { role: UserRole.member },
@@ -157,9 +151,13 @@ export class UserService
 		try
 		{
 			await this.#restClient.callMethod(RestMethod.imV2ChatJoin, { dialogId });
-			if (isChannel)
+			if (isChannelSubscription)
 			{
 				Notifier.chat.onChannelSubscribeComplete();
+			}
+			else if (isThreadSubscription)
+			{
+				Notifier.chat.onThreadSubscribeComplete();
 			}
 
 			return true;
@@ -171,7 +169,7 @@ export class UserService
 				dialogId,
 				fields: { role: previousRole },
 			});
-			Notifier.chat.handleJoinError(isChannel);
+			Notifier.chat.handleJoinError(isChannelSubscription);
 
 			return false;
 		}
@@ -233,6 +231,21 @@ export class UserService
 			.catch(([error]) => {
 				console.error('UserService: remove manager error', error);
 			});
+	}
+
+	// Joining the comments of a post cascades into the channel itself, so the subscription is announced
+	// as a channel one. A thread of any other parent gives no such cascade (LBS 96) and is announced as
+	// a subscription to the discussion: the parent decides, never the type of the discussion chat.
+	#isChannelSubscription(dialogId: string, type: string): boolean
+	{
+		if (type !== ChatType.comment)
+		{
+			return ChannelManager.isChannel(dialogId);
+		}
+
+		const parentChat: ?ImModelChat = this.#store.getters['chats/getParent'](dialogId);
+
+		return Boolean(parentChat) && ChannelManager.isChannel(parentChat.dialogId);
 	}
 
 	async #addUsers(

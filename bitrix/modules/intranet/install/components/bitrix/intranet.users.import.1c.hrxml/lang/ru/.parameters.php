@@ -67,4 +67,3 @@ $MESS ['ISL_PERSONAL_COUNTRY_MSGVER_1'] = "Регион";
 $MESS ['ISL_PERSONAL_NOTES'] = "Дополнительные заметки";
 $MESS ['ISL_WORK_POSITION'] = "Должность";
 $MESS ['ISL_WORK_PHONE'] = "Рабочий";
-?>

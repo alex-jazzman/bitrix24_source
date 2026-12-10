@@ -8,8 +8,8 @@ jn.define('bizproc/workflow/timeline/components/step/user-list', (require, expor
 	const { check, cross } = require('bizproc/workflow/timeline/icons');
 	const { PureComponent } = require('layout/pure-component');
 	const { SafeImage } = require('layout/ui/safe-image');
-	const { ReduxAvatar } = require('layout/ui/user/avatar');
 	const { Type } = require('type');
+	const { Avatar } = require('ui-system/blocks/avatar');
 	const { UserProfile } = require('user-profile');
 
 	const UsersState = {
@@ -109,8 +109,11 @@ jn.define('bizproc/workflow/timeline/components/step/user-list', (require, expor
 					},
 					onClick: () => this.openUserProfile(user.id),
 				},
-				ReduxAvatar({
+				Avatar({
 					id: user.id,
+					testId: `bizproc-timeline-user-avatar-${user.id}`,
+					// the timeline fills the users slice, so the avatar is resolved from it by user id
+					withRedux: true,
 				}),
 				View(
 					{

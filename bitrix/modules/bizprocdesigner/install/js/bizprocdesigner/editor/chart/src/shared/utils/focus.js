@@ -2,7 +2,7 @@ import { Dom, Type } from 'main.core';
 
 // A focused text field owns Escape: it is the key a field cancels editing by, and the exclusive
 // channel of the canvas hands Escape over even from a field - it is the one key a field types
-// nothing with. The tags repeat what the input state of `ui.block-diagram` counts as a field,
+// nothing with. The tags repeat what the input state of `bizprocdesigner.block-diagram` counts as a field,
 // because the predicate deciding it is not part of its public exports.
 const EDITABLE_TAGS = {
 	INPUT: true,

@@ -22,6 +22,14 @@ use Bitrix\Main\Result;
  */
 final class ReadyDashboardGuard
 {
+	/**
+	 * Seconds a client waits before it repeats a call refused while the dashboard is preparing or BI is starting.
+	 */
+	public const RETRY_AFTER_SECONDS = 15;
+
+	public const CREATION_FAILED_MESSAGE = 'Dashboard creation failed and no BI dashboard was saved. '
+		. 'Do not retry this dashboard; create a new one or ask an administrator to restore it.';
+
 	private const PREPARING_MESSAGE = 'Dashboard is preparing, first open takes a moment. Try again shortly.';
 
 	private readonly DashboardGuard $dashboardGuard;
@@ -40,6 +48,14 @@ final class ReadyDashboardGuard
 		}
 		$dashboard = $viewResult->getData()['dashboard'];
 
+		if (
+			$dashboard->getStatus() === SupersetDashboardTable::DASHBOARD_STATUS_FAILED
+			&& !$dashboard->getExternalId() && (string)$dashboard->getAppId() === ''
+		)
+		{
+			return Refusal::error(FailureCode::DomainRule, self::CREATION_FAILED_MESSAGE);
+		}
+
 		$instanceStatus = SupersetInitializer::getSupersetStatus();
 		if ($instanceStatus !== SupersetInitializer::SUPERSET_STATUS_READY)
 		{
@@ -57,12 +73,16 @@ final class ReadyDashboardGuard
 				MarketDashboardManager::getInstance()->reinstallDashboard($dashboardId);
 			});
 
-			return Refusal::error(FailureCode::Unavailable, self::PREPARING_MESSAGE);
+			return Refusal::error(FailureCode::Unavailable, self::PREPARING_MESSAGE)
+				->setData(['retryAfter' => self::RETRY_AFTER_SECONDS])
+			;
 		}
 
 		if ($status === SupersetDashboardTable::DASHBOARD_STATUS_LOAD)
 		{
-			return Refusal::error(FailureCode::Unavailable, self::PREPARING_MESSAGE);
+			return Refusal::error(FailureCode::Unavailable, self::PREPARING_MESSAGE)
+				->setData(['retryAfter' => self::RETRY_AFTER_SECONDS])
+			;
 		}
 
 		$readyStatuses = [
@@ -101,7 +121,7 @@ final class ReadyDashboardGuard
 
 		return Refusal::error(
 			FailureCode::Unavailable,
-			Refusal::appendDebugDetail(Refusal::UNAVAILABLE_DASHBOARD_MESSAGE, $detail),
+			Refusal::UNAVAILABLE_DASHBOARD_MESSAGE,
 		);
 	}
 
@@ -120,7 +140,9 @@ final class ReadyDashboardGuard
 			return Refusal::error(
 				FailureCode::Unavailable,
 				'BI is preparing, this can take a moment on first use. Try again shortly.',
-			);
+			)
+				->setData(['retryAfter' => self::RETRY_AFTER_SECONDS])
+			;
 		}
 
 		if ($instanceStatus === SupersetInitializer::SUPERSET_STATUS_LIMIT_EXCEEDED)
@@ -146,7 +168,7 @@ final class ReadyDashboardGuard
 
 		return Refusal::error(
 			FailureCode::Unavailable,
-			Refusal::appendDebugDetail('BI is temporarily unavailable. Try again later.', $detail),
+			'BI is temporarily unavailable. Try again later.',
 		);
 	}
 }

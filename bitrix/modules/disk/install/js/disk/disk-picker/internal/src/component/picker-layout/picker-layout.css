@@ -61,7 +61,7 @@
 	/* The picture and the tint over it are laid by the layer below, which can be blurred; this
 	   sweep is what shows on a portal whose theme carries no picture at all. It repeats the
 	   tint's own hues, so a portal without a picture reads as the same surface. */
-	background-image: linear-gradient(291deg, rgba(12, 36, 120, 0.5) 15.73%, rgba(26, 58, 140, 0.5) 97.4%);
+	background-image: linear-gradient(291deg, var(--ui-color-raw-bg-027-a8, rgba(12, 36, 120, 0.5)) 15.73%, var(--ui-color-raw-bg-138-a8, rgba(26, 58, 140, 0.5)) 97.4%);
 	overflow: hidden;
 }
 
@@ -79,7 +79,7 @@
 	   background of its own element, so a tint left on the shell would have ended up under the
 	   picture rather than over it. Blurring it costs nothing — it is a flat sweep. */
 	background-image:
-		linear-gradient(291deg, rgba(12, 36, 120, 0.55) 15.73%, rgba(26, 58, 140, 0.55) 97.4%),
+		linear-gradient(291deg, var(--ui-color-raw-bg-027-a8, rgba(12, 36, 120, 0.55)) 15.73%, var(--ui-color-raw-bg-138-a8, rgba(26, 58, 140, 0.55)) 97.4%),
 		var(--disk-picker-ground);
 	background-size: auto, cover;
 	background-position: 0 0, center;

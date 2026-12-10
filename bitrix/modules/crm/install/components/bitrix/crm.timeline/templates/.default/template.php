@@ -37,6 +37,7 @@ Bitrix\Main\UI\Extension::load([
 	'ui.timeline',
 	'ui.forms',
 	'crm.timeline',
+	'crm.timeline.navigation',
 	'sidepanel',
 	'crm.restriction.bitrix24',
 	'ui.hint',
@@ -221,6 +222,7 @@ if (!empty($arResult['ERRORS']))
 						'ENTITY_CATEGORY_ID' => $categoryId,
 						'ENTITY_CONFIG_SCOPE' => $arParams['ENTITY_CONFIG_SCOPE'],
 						'READ_ONLY' => $arResult['READ_ONLY'] ?? false,
+						'COMMENT_TEXT_EDITOR_ENABLED' => ($arResult['COMMENT_TEXT_EDITOR_ENABLED'] ?? false) === true,
 						'EXTRAS' => [
 							'IS_MY_COMPANY' => $arResult['EXTRAS']['IS_MY_COMPANY'] ?? 'N',
 							'ANALYTICS' => $arResult['EXTRAS']['ANALYTICS'] ?? [],
@@ -235,7 +237,13 @@ if (!empty($arResult['ERRORS']))
 $filterClassName = $arResult['IS_HISTORY_FILTER_APPLIED']
 	? 'crm-entity-stream-section-filter-show' : 'crm-entity-stream-section-filter-hide';
 
-?><div id="timeline-filter" class="crm-entity-stream-section crm-entity-stream-section-filter <?=$filterClassName?>">
+?><div
+	id="crm-timeline-navigation-<?=htmlspecialcharsbx($guid)?>-<?=(int)$entityTypeId?>-<?=(int)$arResult['ENTITY_ID']?>"
+	class="crm-timeline-navigation-mount"
+></div><div
+	id="timeline-filter"
+	class="crm-entity-stream-section crm-entity-stream-section-filter <?=$filterClassName?>"
+>
 	<div class="crm-entity-stream-section-content">
 		<div>
 			<div class="crm-entity-stream-filter-container">
@@ -563,6 +571,23 @@ $filterClassName = $arResult['IS_HISTORY_FILTER_APPLIED']
 				}
 			);
 			BX.CrmTimelineManager.setDefault(timeline);
+			if (BX.Crm && BX.Crm.Timeline && BX.Crm.Timeline.Navigation && BX.Crm.Timeline.Navigation.NavigationIntegrator)
+			{
+				BX.Crm.Timeline.Navigation.NavigationIntegrator.integrate({
+					entityTypeId: <?=(int)$entityTypeId?>,
+					entityId: <?=(int)$arResult['ENTITY_ID']?>,
+					categoryId: <?=(int)$categoryId?>,
+					userId: <?=(int)$arResult['USER_ID']?>,
+					available: <?=($arResult['TIMELINE_NAVIGATION']['available'] ?? false) ? 'true' : 'false'?>,
+					managerId: "<?=CUtil::JSEscape($guid)?>",
+					scopeId: "<?=CUtil::JSEscape($arResult['HISTORY_FILTER_ID'])?>",
+					native: <?=\Bitrix\Main\Web\Json::encode($arResult['TIMELINE_NAVIGATION']['native'] ?? [
+						'fields' => [],
+						'find' => '',
+						'preset' => ['id' => null, 'fingerprint' => null],
+					])?>
+				});
+			}
 		}
 	);
 </script>

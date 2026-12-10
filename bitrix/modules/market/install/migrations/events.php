@@ -102,6 +102,18 @@ $event
 		'onUpdatePaySystem',
 	)
 	->register(
+		'sale',
+		'\Bitrix\Sale\Internals\PaySystemAction::OnAfterAdd',
+		\Bitrix\Market\Integration\Sale\TagHandler::class,
+		'onChangePaySystem',
+	)
+	->register(
+		'sale',
+		'\Bitrix\Sale\Internals\PaySystemAction::OnAfterDelete',
+		\Bitrix\Market\Integration\Sale\TagHandler::class,
+		'onChangePaySystem',
+	)
+	->register(
 		'messageservice',
 		'onGetSmsSenders',
 		'\Bitrix\Market\Integration\Messageservice\TagHandler',

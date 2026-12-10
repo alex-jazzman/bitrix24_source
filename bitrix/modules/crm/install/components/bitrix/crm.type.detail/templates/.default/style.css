@@ -683,3 +683,28 @@ body.crm-type-settings-presets #workarea-content {
 	-moz-appearance: textfield;
 	appearance: textfield;
 }
+
+.crm-type-start-catalog-control {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-md);
+}
+
+.crm-type-start-catalog-create {
+	flex: none;
+	color: var(--ui-color-accent-main-link);
+	border-bottom: 1px dotted;
+	cursor: pointer;
+	transition: color 220ms ease;
+}
+
+.crm-type-start-catalog-create:hover {
+	color: var(--ui-color-base-2);
+}
+
+.crm-type-start-catalog-note {
+	margin-top: var(--ui-space-stack-2xs);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-md);
+}

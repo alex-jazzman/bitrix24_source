@@ -7,11 +7,12 @@ jn.define('im/messenger/controller/sidebar-v2/controller/collab', (require, expo
 	const { CollabSidebarPermissionManager } = require('im/messenger/controller/sidebar-v2/controller/collab/src/permission-manager');
 	const { SidebarParticipantsTab } = require('im/messenger/controller/sidebar-v2/tabs/participants');
 	const { SidebarMediaTab } = require('im/messenger/controller/sidebar-v2/tabs/media');
+	const { SidebarThreadTab } = require('im/messenger/controller/sidebar-v2/tabs/thread');
 	const { SidebarAudioTab } = require('im/messenger/controller/sidebar-v2/tabs/audio');
 	const { SidebarLinksTab } = require('im/messenger/controller/sidebar-v2/tabs/links');
 	const { Loc } = require('im/messenger/controller/sidebar-v2/loc');
 	const { onAddParticipants } = require('im/messenger/controller/sidebar-v2/user-actions/participants');
-	const { onDeleteChat, onClearHistoryChat } = require('im/messenger/controller/sidebar-v2/user-actions/chat');
+	const { onDeleteChat } = require('im/messenger/controller/sidebar-v2/user-actions/chat');
 	const { onLeaveChat } = require('im/messenger/controller/sidebar-v2/user-actions/user');
 	const {
 		SidebarContextMenuActionId,
@@ -351,16 +352,6 @@ jn.define('im/messenger/controller/sidebar-v2/controller/collab', (require, expo
 			});
 		}
 
-		handleClearHistoryForMeDialogAction()
-		{
-			onClearHistoryChat({ dialogId: this.dialogId, forAll: false });
-		}
-
-		handleClearHistoryForAllDialogAction()
-		{
-			onClearHistoryChat({ dialogId: this.dialogId, forAll: true });
-		}
-
 		async handleEditDialogAction()
 		{
 			const collabId = this.collabId;
@@ -440,6 +431,7 @@ jn.define('im/messenger/controller/sidebar-v2/controller/collab', (require, expo
 					onClick: (ref) => this.handleToggleAutoDeleteAction(ref),
 					selected: this.dialogHelper.isMessagesAutoDeleteDelayEnabled,
 				}),
+				this.getScheduledMessagesButton(),
 			];
 		}
 
@@ -563,7 +555,16 @@ jn.define('im/messenger/controller/sidebar-v2/controller/collab', (require, expo
 
 		// endregion
 
-		// region tabs
+		// region tabs and initial data
+
+		/**
+		 * @protected
+		 * @return {SidebarDataProvider[]}
+		 */
+		getInitialDataProviders()
+		{
+			return [this.scheduledMessageService];
+		}
 
 		createTabs()
 		{
@@ -571,6 +572,7 @@ jn.define('im/messenger/controller/sidebar-v2/controller/collab', (require, expo
 
 			return [
 				new SidebarParticipantsTab(props),
+				...SidebarThreadTab.createForChat(props),
 				new SidebarMediaTab(props),
 				new SidebarLinksTab(props),
 				new SidebarAudioTab(props),

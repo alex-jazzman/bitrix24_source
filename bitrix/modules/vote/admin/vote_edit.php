@@ -472,15 +472,15 @@ if ($message)
 			</tr>
 			<tr>
 				<td>event1:</td>
-				<td><input type="text" id="event1" name="EVENT1" size="15" value="<?=$fields["EVENT1"]?>" <?=$fields["EVENTS_disabled"]?> /></td>
+				<td><input type="text" id="event1" name="EVENT1" size="15" value="<?=$fields["EVENT1"]?>" /></td>
 			</tr>
 			<tr>
 				<td>event2:</td>
-				<td><input type="text" id="event2" name="EVENT2" size="15" value="<?=$fields["EVENT2"]?>" <?=$fields["EVENTS_disabled"]?> /></td>
+				<td><input type="text" id="event2" name="EVENT2" size="15" value="<?=$fields["EVENT2"]?>" /></td>
 			</tr>
 			<tr>
 				<td>event3:</td>
-				<td><input type="text" id="event3" name="EVENT3" size="15" value="<?=$fields["EVENT3"]?>" <?=$fields["EVENTS_disabled"]?> /></td>
+				<td><input type="text" id="event3" name="EVENT3" size="15" value="<?=$fields["EVENT3"]?>" /></td>
 			</tr>
 		<?
 		endif;

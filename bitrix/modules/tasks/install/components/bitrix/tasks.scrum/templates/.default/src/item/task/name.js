@@ -58,6 +58,8 @@ export class Name extends EventEmitter
 				<a
 					href="${Text.encode(uri)}"
 					class="tasks-scrum__item--title ${visualClasses}"
+					tabindex="-1"
+					data-testid="tasks-scrum-item-title"
 				>
 					${value}
 				</a>
@@ -66,16 +68,23 @@ export class Name extends EventEmitter
 			Event.bind(this.node, 'click', () => {
 				this.emit('urlClick');
 			});
+			Event.bind(this.node, 'keydown', this.onLinkKeyDown.bind(this));
 		}
 		else
 		{
 			this.node = Tag.render`
-				<div class="tasks-scrum__item--title ${visualClasses}">
+				<div
+					class="tasks-scrum__item--title ${visualClasses}"
+					role="button"
+					tabindex="-1"
+					data-testid="tasks-scrum-item-title"
+				>
 					${value}
 				</div>
 			`;
 
 			Event.bind(this.node, 'click', this.onClick.bind(this));
+			Event.bind(this.node, 'keydown', this.onKeyDown.bind(this));
 		}
 
 		return this.node;
@@ -109,5 +118,29 @@ export class Name extends EventEmitter
 	onClick()
 	{
 		this.emit('click');
+	}
+
+	onKeyDown(event: KeyboardEvent)
+	{
+		if (event.key !== 'Enter' && event.key !== ' ')
+		{
+			return;
+		}
+
+		event.preventDefault();
+
+		this.onClick();
+	}
+
+	onLinkKeyDown(event: KeyboardEvent)
+	{
+		if (event.key !== ' ')
+		{
+			return;
+		}
+
+		event.preventDefault();
+
+		this.node.click();
 	}
 }

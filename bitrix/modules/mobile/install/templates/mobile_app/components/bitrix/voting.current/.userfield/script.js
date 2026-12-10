@@ -289,9 +289,11 @@
 		voteGetUsers = function(e, node) {
 			if (!node || !node.hasAttribute("bx-voters-count") || parseInt(node.getAttribute("bx-voters-count")) <= 0)
 				return false;
+			var sign = node.getAttribute("bx-voters-sign");
+			if (!sign)
+				return false;
 			BX.PreventDefault(e);
-			var id = node.getAttribute("id").replace("answer", ""),
-				url = "/bitrix/templates/mobile_app/components/bitrix/voting.current/.userfield/users.php?answer_id="+id+"&sessid="+BX.bitrix_sessid();
+			var url = "/bitrix/templates/mobile_app/components/bitrix/voting.current/.userfield/users.php?sign="+encodeURIComponent(sign)+"&sessid="+BX.bitrix_sessid();
 			app.openBXTable({
 				url: url,
 				TABLE_SETTINGS : {

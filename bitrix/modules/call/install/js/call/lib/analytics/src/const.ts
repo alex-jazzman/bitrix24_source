@@ -66,6 +66,15 @@ export const AnalyticsEvent = Object.freeze({
 	clickOpenSlots: 'click_open_slots',
 	clickBooking: 'click_booking',
 	openSection: 'open_section',
+
+	backgroundEffectOn: 'background_effect_on',
+	backgroundEffectOff: 'background_effect_off',
+	backgroundHiddenPerformance: 'background_hidden_performance',
+	backgroundHiddenBrowser: 'background_hidden_browser',
+	backgroundError: 'background_error',
+	backgroundPromoShow: 'background_promo_show',
+	backgroundPromoClose: 'background_promo_close',
+	backgroundPromoSettings: 'background_promo_settings',
 	syncTabBannerView: 'view_popup',
 	syncTabBannerButtonClick: 'click_sync',
 });
@@ -86,6 +95,7 @@ export const AnalyticsCategory = Object.freeze({
 	callFollowup: 'call_followup',
 	callRecord: 'call_record',
 	collabCall: 'collab_call',
+	callBackground: 'call_background',
 	sync: 'sync',
 	syncPopup: 'sync_popup',
 });
@@ -189,4 +199,10 @@ export const AnalyticsVpnStatus = Object.freeze({
 export const AnalyticsStorageType = Object.freeze({
 	cloud: 'cloud',
 	local: 'local',
+});
+
+export const AnalyticsBackgroundEffect = Object.freeze({
+	blurSoft: 'blur_soft',
+	blurHard: 'blur_hard',
+	image: 'image',
 });

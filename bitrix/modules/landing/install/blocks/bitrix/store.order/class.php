@@ -13,6 +13,33 @@ Loc::loadMessages(
 
 class StoreOrderBlock extends \Bitrix\Landing\LandingBlock
 {
+	/**
+	 * Returns the consent list of the order form: the agreements of the settings, or the single
+	 * agreement of the legacy setting.
+	 * @return array
+	 */
+	private function getUserConsents(): array
+	{
+		$agreements = $this->params['AGREEMENTS'] ?? null;
+		if (is_array($agreements))
+		{
+			return $agreements;
+		}
+
+		$agreementId = (int)($this->params['AGREEMENT_ID'] ?? 0);
+
+		return $agreementId > 0
+			? [
+				[
+					'ID' => $agreementId,
+					'CHECKED' => 'Y',
+					'REQUIRED' => 'Y',
+				],
+			]
+			: []
+		;
+	}
+
 	public function init(array $params = [])
 	{
 		$this->params = Settings::getDataForSite(
@@ -47,6 +74,7 @@ class StoreOrderBlock extends \Bitrix\Landing\LandingBlock
 		{
 			$this->params['USER_CONSENT'] = $this->params['AGREEMENT_ID'] > 0 ? 'Y' : 'N';
 		}
+		$this->params['USER_CONSENTS'] = $this->getUserConsents();
 		$this->params['MESS_REGION_BLOCK_NAME'] = Loc::getMessage('LANDING_BLOCK_STORE_ORDER--REGION_NAME');
 		$this->params['SITE_ID'] = $params['site_id'];
 		$this->params['LANDING_ID'] = $params['landing_id'];

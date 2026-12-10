@@ -1,5 +1,6 @@
 import { Reflection, Runtime, Type } from 'main.core';
 
+import { HeaderElement } from '../../const/element';
 import { type InfoHelper, loadInfoHelper } from '../../lib/deferred-ui/deferred-ui';
 import { type CompositionModel, type ObjectType } from '../../model/composition/types';
 
@@ -18,6 +19,7 @@ const RestrictionSlider: Record<ObjectType, string> = Object.freeze({
 type AccessPopupParams = {
 	objectId: number,
 	uniqueCode: string | null,
+	openChatInNewTab: boolean,
 };
 
 type AccessPopupDialog = {
@@ -45,7 +47,20 @@ export async function openAccess(composition: CompositionModel): Promise<void>
 		return;
 	}
 
-	await openAccessPopup(composition.object.id, composition.object.uniqueCode);
+	await openAccessPopup(
+		composition.object.id,
+		composition.object.uniqueCode,
+		shouldOpenChatInNewTab(composition),
+	);
+}
+
+/**
+ * A header with the save status belongs to an editor surface: a chat slider over it is out of scope,
+ * so the chat leaves the editor for a separate browser tab.
+ */
+export function shouldOpenChatInNewTab(composition: CompositionModel): boolean
+{
+	return composition.elements.includes(HeaderElement.SaveStatus);
 }
 
 /**
@@ -75,10 +90,14 @@ async function resolveInfoHelper(): Promise<InfoHelper | null>
 }
 
 /**
- * The header does not own the access popup: it loads `disk.sharing-access-popup` on demand and opens
- * it with the same parameters the editors pass today, changing neither its composition nor its rules.
+ * The header does not own the access popup: it loads `disk.sharing-access-popup` on demand and tells
+ * it whether a chat has to leave the editor surface for a separate browser tab.
  */
-export async function openAccessPopup(objectId: number, uniqueCode: string): Promise<void>
+export async function openAccessPopup(
+	objectId: number,
+	uniqueCode: string,
+	openChatInNewTab: boolean = false,
+): Promise<void>
 {
 	if (!Type.isNumber(objectId) || objectId <= 0)
 	{
@@ -92,7 +111,7 @@ export async function openAccessPopup(objectId: number, uniqueCode: string): Pro
 		return;
 	}
 
-	opening = openDialog(objectId, uniqueCode);
+	opening = openDialog(objectId, uniqueCode, openChatInNewTab);
 
 	try
 	{
@@ -104,7 +123,7 @@ export async function openAccessPopup(objectId: number, uniqueCode: string): Pro
 	}
 }
 
-async function openDialog(objectId: number, uniqueCode: string): Promise<void>
+async function openDialog(objectId: number, uniqueCode: string, openChatInNewTab: boolean): Promise<void>
 {
 	try
 	{
@@ -114,6 +133,7 @@ async function openDialog(objectId: number, uniqueCode: string): Promise<void>
 		await dialog.open({
 			objectId,
 			uniqueCode: Type.isStringFilled(uniqueCode) ? uniqueCode : null,
+			openChatInNewTab,
 		});
 	}
 	catch

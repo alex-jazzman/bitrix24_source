@@ -10,7 +10,6 @@ return [
 		'main.core',
 		'main.core.events',
 		'tasks.task-model',
-		'tasks.v2.component.fields.replication',
 		'tasks.v2.component.fields.user-fields',
 		'tasks.v2.const',
 		'tasks.v2.core',

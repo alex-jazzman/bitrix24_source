@@ -95,7 +95,12 @@ $arParams['bCache'] = $arParams['CACHE_TYPE'] == 'Y' && $arParams['CACHE_TIME'] 
 if ($arParams['bCache'])
 {
 	$cache_dir = '/'.SITE_ID.$this->GetRelativePath();
-	$cache_id = $this->GetName().'|'.$arParams['NUM_USERS'].'|'.SITE_ID.'|'.CTimeZone::GetOffset();//.'|'.$USER->GetGroups();
+	$cache_id = $this->GetName()
+		. '|' . $arParams['NUM_USERS']
+		. '|' . $arParams['DATE_INTERVAL']
+		. '|' . SITE_ID
+		. '|' . CTimeZone::GetOffset()
+	;
 	$obCache = new CPHPCache();
 }
 

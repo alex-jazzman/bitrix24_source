@@ -13,6 +13,7 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/perfmon/prolog.php';
 IncludeModuleLangFile(__FILE__);
 
 $RIGHT = CMain::GetGroupRight('perfmon');
+/** @var \Bitrix\Main\DB\Connection $connection */
 $connection = \Bitrix\Main\Application::getConnection();
 if ($RIGHT === 'D' || $connection->getType() !== 'mysql')
 {

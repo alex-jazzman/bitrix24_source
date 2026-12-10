@@ -1,14 +1,29 @@
 import 'ui.buttons';
 import 'ui.icon-set.outline';
-import { Loc } from 'main.core';
+import { Loc, Type } from 'main.core';
 import { BIcon } from 'ui.icon-set.api.vue';
 import { markRaw } from 'ui.vue3';
 import { Loader } from 'note.ui.loader';
 import { ActionMenuService } from 'note.ui.action-menu';
 import { NoteAvatarStack } from 'note.ui.avatar-stack';
+
 import { CollaborationStatus } from '../../collaboration/collaboration-status';
+import { canShowEditButton, canShowRestoreButton } from './reading-header-buttons';
 
 const ANCESTORS_MENU_MODIFIER = 'note-breadcrumb-ancestors-menu';
+
+function toEmoji(value: mixed): string | null
+{
+	return Type.isStringFilled(value) ? value : null;
+}
+
+// A crumb names its emoji only when there is one: a path without emoji keeps the crumbs it always had.
+function withEmoji(crumb: Object, value: mixed): Object
+{
+	const emoji = toEmoji(value);
+
+	return emoji ? { ...crumb, emoji } : crumb;
+}
 
 export const DocumentHeaderComponent = {
 	name: 'NoteEditorDocumentHeader',
@@ -26,6 +41,15 @@ export const DocumentHeaderComponent = {
 			type: Number,
 			default: 0,
 		},
+		// live | archived | trashed - the state of the base, not of the document lying in it.
+		collectionState: {
+			type: String,
+			default: 'live',
+		},
+		collectionEmoji: {
+			type: String,
+			default: null,
+		},
 		ancestors: {
 			type: Array,
 			default: () => [],
@@ -33,6 +57,10 @@ export const DocumentHeaderComponent = {
 		headerDocumentTitle: {
 			type: String,
 			required: true,
+		},
+		documentEmoji: {
+			type: String,
+			default: null,
 		},
 		isLoading: {
 			type: Boolean,
@@ -46,23 +74,35 @@ export const DocumentHeaderComponent = {
 			type: Boolean,
 			default: false,
 		},
+		// A template lies in a system base no one opens: its path is "Templates > name".
+		isTemplate: {
+			type: Boolean,
+			default: false,
+		},
 		isEditMode: {
 			type: Boolean,
 			default: false,
 		},
-		// [#11 rework] Whether the main editor currently shows a read-only version preview
-		// (note.editor's DocumentEditorComponent) — morphs the primary action button from
-		// Edit/Done into Restore (mockup's `pvActions="meta"`: editBtn → IC_RESTORE), and shows
-		// an explicit "exit preview" affordance alongside it.
+		// Whether the main editor currently shows a read-only version preview (note.editor's
+		// DocumentEditorComponent). While it does, the header offers no primary action: there is
+		// nothing to edit in a past version, and restoring it is offered by the strip above the
+		// document, not by the header - the header belongs to the document itself.
 		isPreviewing: {
 			type: Boolean,
 			default: false,
 		},
-		isRestoringVersion: {
+		canEdit: {
 			type: Boolean,
 			default: false,
 		},
-		canEdit: {
+		// Whether the reader may take the document out of the recycle bin, and whether they own the
+		// knowledge base enough to take it out of the archive - the two halves of the restore right,
+		// gated apart exactly as the menu gates them.
+		canRestore: {
+			type: Boolean,
+			default: false,
+		},
+		canEditCollection: {
 			type: Boolean,
 			default: false,
 		},
@@ -74,10 +114,6 @@ export const DocumentHeaderComponent = {
 			default: null,
 		},
 		isSaving: {
-			type: Boolean,
-			default: false,
-		},
-		isMobile: {
 			type: Boolean,
 			default: false,
 		},
@@ -101,11 +137,27 @@ export const DocumentHeaderComponent = {
 			type: Object,
 			required: true,
 		},
+		// AC-015: the page owns the document menu, so it is the page that says whether it is open.
+		moreMenuOpen: {
+			type: Boolean,
+			default: false,
+		},
+	},
+	// Hidden in the public circuit. The address this button copies is an internal one: outside the portal it is
+	// useless and misleading, so in the public circuit the button is not drawn at all. Provided by
+	// note.app; without the provide the default keeps the combat circuit as it is.
+	// The same flag hides the presence row - the connection dot and the avatar stack: a visitor is not
+	// a participant of collaborative editing, and no right of the permissions dictionary describes
+	// these two.
+	inject: {
+		isPublicMode: { default: false },
 	},
 	data()
 	{
 		return {
 			ancestorsMenu: null,
+			// The overflow menu of the breadcrumb row belongs to this component alone.
+			ancestorsMenuOpen: false,
 			// Width of the row and the natural widths of its units: what decides whether the root point
 			// still has room beside the document (see isRootPointCollapsed).
 			availableWidth: 0,
@@ -143,20 +195,39 @@ export const DocumentHeaderComponent = {
 		},
 	},
 	computed: {
+		// Deleting a base moves every document it held into the bin, so isTrashed alone covers that
+		// case too: the server refuses the write either way, so the button is not offered.
 		canShowEditButton(): boolean
 		{
-			return !this.isArchived && !this.isTrashed;
+			// The right, not the public flag: editing is what the permissions dictionary covers, and a
+			// visitor holds none of it.
+			return canShowEditButton({
+				canEdit: this.canEdit,
+				isEditMode: this.isEditMode,
+				isArchived: this.isArchived,
+				isTrashed: this.isTrashed,
+			});
 		},
-		// [#11 rework] Takes priority over the edit/done branch regardless of isEditMode — a
-		// version preview can in principle be opened while mid-edit (the sidebar tiles are always
-		// clickable), and Restore is the only sensible primary action for the header at that point.
-		showRestoreButton(): boolean
+		// A deleted or archived document has nothing to edit, and the place where the reader looks
+		// for the primary action stood empty - while the only thing worth doing to such a document,
+		// putting it back, hid inside the menu.
+		showDocumentRestoreButton(): boolean
 		{
-			return this.isPreviewing && this.canShowEditButton;
+			return canShowRestoreButton({
+				isLoading: this.isLoading,
+				isPreviewing: this.isPreviewing,
+				isArchived: this.isArchived,
+				isTrashed: this.isTrashed,
+				canRestore: this.canRestore,
+				canEditCollection: this.canEditCollection,
+			});
 		},
-		restoreButtonDisabled(): boolean
+		documentRestoreLabel(): string
 		{
-			return this.isLoading || !this.canEdit || this.isRestoringVersion;
+			return this.isTrashed
+				? (this.messages.restoreFromTrash ?? '')
+				: (this.messages.restore ?? '')
+			;
 		},
 		primaryButtonDisabled(): boolean
 		{
@@ -181,10 +252,8 @@ export const DocumentHeaderComponent = {
 			return Boolean(this.saveBlockedReason) && !this.primaryButtonDisabled;
 		},
 		// A11Y (WCAG 2.5.3, label in name): the accessible name has to contain the visible label, so the
-		// reason is appended to it rather than replacing it. On the mobile render there is no visible
-		// label, and this is what tells the icon apart from its neighbours - so that one always takes the
-		// name, while the desktop button takes it only while it carries the reason: with a visible label
-		// and nothing to add, an aria-label would only repeat what is written on the button.
+		// reason is appended to it rather than replacing it. The button takes it only while it carries
+		// the reason: with a visible label and nothing to add, an aria-label would only repeat it.
 		doneButtonAriaLabel(): string
 		{
 			return this.saveBlockedReason
@@ -197,6 +266,13 @@ export const DocumentHeaderComponent = {
 		},
 		effectiveMode(): string
 		{
+			// The public circuit has one section and no other: the archive, the recycle bin and
+			// "shared with me" are places of the portal, and the link opens none of them.
+			if (this.isPublicMode)
+			{
+				return 'public';
+			}
+
 			// Prefer the loaded document's flags when available, otherwise fall back to viewMode
 			// (so during loading the breadcrumb root matches the source page — archive/recyclebin/shared).
 			if (this.isTrashed)
@@ -207,6 +283,11 @@ export const DocumentHeaderComponent = {
 			if (this.isArchived)
 			{
 				return 'archive';
+			}
+
+			if (this.isTemplate)
+			{
+				return 'templates';
 			}
 
 			if (this.sharedAccess)
@@ -224,6 +305,13 @@ export const DocumentHeaderComponent = {
 		},
 		rootLabel(): string
 		{
+			// The root of the public path is the shared knowledge base itself: a visitor has no list of
+			// bases to name above it. Empty until the panel reports the name - see showRootSegment.
+			if (this.effectiveMode === 'public')
+			{
+				return String(this.collectionLabel || '');
+			}
+
 			if (this.effectiveMode === 'recyclebin')
 			{
 				return Loc.getMessage('NOTE_EDITOR_BREADCRUMB_TRASH');
@@ -239,26 +327,71 @@ export const DocumentHeaderComponent = {
 				return Loc.getMessage('NOTE_EDITOR_BREADCRUMB_SHARED');
 			}
 
+			if (this.effectiveMode === 'templates')
+			{
+				return Loc.getMessage('NOTE_EDITOR_BREADCRUMB_TEMPLATES');
+			}
+
 			return Loc.getMessage('NOTE_EDITOR_BREADCRUMB_COLLECTIONS');
 		},
+		// Only the public root names a base; every other root is a section of the portal.
+		rootEmoji(): string | null
+		{
+			return this.effectiveMode === 'public' ? toEmoji(this.collectionEmoji) : null;
+		},
+		currentEmoji(): string | null
+		{
+			return toEmoji(this.documentEmoji);
+		},
+		// What decides is the state of the base, not the list the document came from: a document may
+		// lie in the archive or in the bin while its base stands as it always did, and from the path
+		// one walks into that base.
 		canOpenCollection(): boolean
 		{
+			// An archived base has no page of its own to lead into: /note/workspace/{id}/ sends the
+			// reader back to the root for it. A base in the bin does have one, and that page is where
+			// what may still be done with the base is answered.
+			if (this.collectionState === 'archived')
+			{
+				return false;
+			}
+
 			return Boolean(this.collectionLabel) && Number(this.collectionId) > 0;
 		},
 		showCollectionSegment(): boolean
 		{
-			// Shared mode shows the container too - see rootPointCrumb for how it renders there.
-			return (this.effectiveMode === 'normal' || this.effectiveMode === 'shared')
-				&& Boolean(this.collectionLabel);
+			// In the public circuit the knowledge base is already the root, so a second crumb with the
+			// same name has nothing to add.
+			if (this.effectiveMode === 'public' || this.effectiveMode === 'templates')
+			{
+				return false;
+			}
+
+			// Which base a document lies in matters wherever else it is read: the archive and the bin
+			// group their lists by base, so the path repeats what the reader has just seen there -
+			// "Archive > Knowledge base > Document". Shared mode shows the container too - see
+			// rootPointCrumb for how it renders. A document with no base of its own (an orphan of the
+			// bin) has no label, and the segment is not there at all.
+			return Boolean(this.collectionLabel);
 		},
 		showAncestorsSegment(): boolean
 		{
 			// In shared mode the server already truncated the chain at the first ancestor the
-			// user may not see, so every crumb here is openable.
-			return this.effectiveMode === 'normal' || this.effectiveMode === 'shared';
+			// user may not see, so every crumb here is openable. In the public one the chain is built by
+			// the client from the tree of the scope, which holds nothing outside it.
+			return this.effectiveMode === 'normal'
+				|| this.effectiveMode === 'shared'
+				|| this.effectiveMode === 'public';
 		},
 		rootRouteName(): string
 		{
+			// The root of the link: `home` resolves against the base of the circuit, so the address is
+			// the public link itself and leads nowhere inside the portal.
+			if (this.effectiveMode === 'public')
+			{
+				return 'home';
+			}
+
 			if (this.effectiveMode === 'recyclebin')
 			{
 				return 'recyclebin';
@@ -274,15 +407,42 @@ export const DocumentHeaderComponent = {
 				return 'shared';
 			}
 
+			// Not a route: the page opens the window of the templates on it.
+			if (this.effectiveMode === 'templates')
+			{
+				return 'templates';
+			}
+
 			return '';
 		},
 		isRootClickable(): boolean
 		{
-			return this.rootRouteName !== '';
+			return this.rootRouteName !== '' && this.showRootSegment;
+		},
+		// The section is a fixed phrase everywhere but the public circuit, where it is the name of the
+		// shared base and arrives with the panel: until it does, the row starts at the document.
+		showRootSegment(): boolean
+		{
+			return this.rootLabel !== '';
+		},
+		// A separator belongs between two crumbs, so a unit draws its own only while something stands
+		// before it: without the section the row would open with a chevron.
+		showMoreSeparator(): boolean
+		{
+			return this.showRootSegment;
+		},
+		showCurrentSeparator(): boolean
+		{
+			return this.showRootSegment || this.showRootPointInline || this.showMoreButton;
 		},
 		rootHref(): string
 		{
-			return this.isRootClickable ? this.$router.resolve({ name: this.rootRouteName }).href : '';
+			if (!this.isRootClickable)
+			{
+				return '';
+			}
+
+			return this.rootRouteName === 'templates' ? '#' : this.$router.resolve({ name: this.rootRouteName }).href;
 		},
 		collectionHref(): string
 		{
@@ -306,7 +466,7 @@ export const DocumentHeaderComponent = {
 				return null;
 			}
 
-			return {
+			return withEmoji({
 				key: 'collection',
 				// Shared mode shows the container too, but as plain text: without a collectionId
 				// canOpenCollection stays false and the crumb renders non-clickable.
@@ -314,7 +474,7 @@ export const DocumentHeaderComponent = {
 				id: Number(this.collectionId) || 0,
 				title: String(this.collectionLabel),
 				href: this.canOpenCollection ? this.collectionHref : '',
-			};
+			}, this.collectionEmoji);
 		},
 		// Every document between the root point and the current one. Always behind the "…", however much
 		// room the row has: laid out inline they made the same document read differently at two window
@@ -329,13 +489,13 @@ export const DocumentHeaderComponent = {
 			return this.ancestors.map((ancestor) => {
 				const id = Number(ancestor.id) || 0;
 
-				return {
+				return withEmoji({
 					key: `anc-${id}`,
 					type: 'ancestor',
 					id,
 					title: String(ancestor.title || `#${id}`),
 					href: this.ancestorHref(id),
-				};
+				}, ancestor.emoji);
 			});
 		},
 		crumbSignature(): string
@@ -344,8 +504,11 @@ export const DocumentHeaderComponent = {
 			return JSON.stringify({
 				mode: this.effectiveMode,
 				root: this.rootLabel,
+				rootEmoji: this.rootEmoji,
 				point: this.rootPointCrumb?.title ?? '',
+				pointEmoji: this.rootPointCrumb?.emoji ?? null,
 				current: this.headerDocumentTitle,
+				currentEmoji: this.currentEmoji,
 				ancestors: this.ancestorCrumbs.length,
 			});
 		},
@@ -388,6 +551,13 @@ export const DocumentHeaderComponent = {
 		{
 			return this.collapsedCrumbs.length > 0;
 		},
+		// The dot reports a live editing session. An archived or deleted document has none - it is
+		// read-only for everyone - so the indicator has nothing to say there. The provider itself stays
+		// connected: remote hard delete, rename and state changes arrive through it.
+		showCollaborationStatus(): boolean
+		{
+			return !this.isArchived && !this.isTrashed;
+		},
 		effectiveCollaborationStatus(): string
 		{
 			// IDLE is the pre-connect window before the provider mounts; visually equivalent to CONNECTING.
@@ -408,7 +578,17 @@ export const DocumentHeaderComponent = {
 			return labels[this.effectiveCollaborationStatus] || labels[CollaborationStatus.UNKNOWN];
 		},
 	},
-	emits: ['open-collection', 'open-root', 'open-document', 'enter-edit-mode', 'finish-edit', 'copy-link', 'open-more', 'scroll-to-participant', 'restore-version', 'exit-preview'],
+	emits: [
+		'open-collection',
+		'open-root',
+		'open-document',
+		'enter-edit-mode',
+		'finish-edit',
+		'copy-link',
+		'open-more',
+		'scroll-to-participant',
+		'restore-document',
+	],
 	methods: {
 		handleRootClick(): void
 		{
@@ -450,11 +630,20 @@ export const DocumentHeaderComponent = {
 			}
 
 			const items = this.collapsedCrumbs.map((crumb) => ({
-				text: crumb.title,
+				text: crumb.emoji ? `${crumb.emoji} ${crumb.title}` : crumb.title,
 				onClick: () => this.handleCrumbClick(crumb),
 			}));
 
-			this.ancestorsMenu.open(items, target, { key: 'breadcrumb-overflow' });
+			this.ancestorsMenu.open(items, target, {
+				key: 'breadcrumb-overflow',
+				onClose: () => {
+					this.ancestorsMenuOpen = false;
+				},
+			});
+
+			// The same press can just as well have closed an open menu, so the flag is taken from
+			// the menu that is there now, not from the intent of the click.
+			this.ancestorsMenuOpen = this.ancestorsMenu.isOpen();
 		},
 		updateAvailableWidth(): void
 		{
@@ -503,15 +692,23 @@ export const DocumentHeaderComponent = {
 		<div class="note-page-document-header">
 			<div class="note-page-document-titles">
 				<div ref="breadcrumb" class="note-page-breadcrumb" :class="{ '--measuring': measurePass }">
-					<span ref="rootUnit" class="note-page-breadcrumb-unit --root">
+					<span v-if="showRootSegment" ref="rootUnit" class="note-page-breadcrumb-unit --root">
 						<a
 							v-if="isRootClickable"
 							class="note-page-breadcrumb-link note-page-breadcrumb-root"
 							:href="rootHref"
 							:title="rootLabel"
 							@click.prevent="handleRootClick"
-						>{{ rootLabel }}</a>
-						<span v-else class="note-page-breadcrumb-root" :title="rootLabel">{{ rootLabel }}</span>
+						><span
+							v-if="rootEmoji"
+							class="note-page-breadcrumb-emoji"
+							aria-hidden="true"
+						>{{ rootEmoji }}&nbsp;</span>{{ rootLabel }}</a>
+						<span v-else class="note-page-breadcrumb-root" :title="rootLabel"><span
+							v-if="rootEmoji"
+							class="note-page-breadcrumb-emoji"
+							aria-hidden="true"
+						>{{ rootEmoji }}&nbsp;</span>{{ rootLabel }}</span>
 					</span>
 					<span
 						v-if="rootPointCrumb"
@@ -526,36 +723,59 @@ export const DocumentHeaderComponent = {
 							:href="rootPointCrumb.href"
 							:title="rootPointCrumb.title"
 							@click.prevent="handleCrumbClick(rootPointCrumb)"
-						>{{ rootPointCrumb.title }}</a>
-						<span v-else class="note-page-breadcrumb-text" :title="rootPointCrumb.title">{{ rootPointCrumb.title }}</span>
+						><span
+							v-if="rootPointCrumb.emoji"
+							class="note-page-breadcrumb-emoji"
+							aria-hidden="true"
+						>{{ rootPointCrumb.emoji }}&nbsp;</span>{{ rootPointCrumb.title }}</a>
+						<span
+							v-else
+							class="note-page-breadcrumb-text"
+							:title="rootPointCrumb.title"
+						><span
+							v-if="rootPointCrumb.emoji"
+							class="note-page-breadcrumb-emoji"
+							aria-hidden="true"
+						>{{ rootPointCrumb.emoji }}&nbsp;</span>{{ rootPointCrumb.title }}</span>
 					</span>
 					<span
 						v-show="showMoreButton || measurePass"
 						ref="moreUnit"
 						class="note-page-breadcrumb-unit --more"
 					>
-						<BIcon class="note-page-breadcrumb-separator" name="chevron-right-s" :size="20" />
+						<BIcon v-if="showMoreSeparator" class="note-page-breadcrumb-separator" name="chevron-right-s" :size="20" />
 						<button
 							ref="moreButton"
 							type="button"
 							class="note-page-breadcrumb-more-button"
 							:aria-label="messages.more"
+							aria-haspopup="menu"
+							:aria-expanded="ancestorsMenuOpen ? 'true' : 'false'"
 							@click="handleMoreClick"
 						><BIcon class="note-page-breadcrumb-more" name="more-s" :size="20" /></button>
 					</span>
 					<span ref="currentUnit" class="note-page-breadcrumb-unit --current">
-						<BIcon class="note-page-breadcrumb-separator" name="chevron-right-s" :size="20" />
+						<BIcon v-if="showCurrentSeparator" class="note-page-breadcrumb-separator" name="chevron-right-s" :size="20" />
 						<Loader
 							v-if="isLoading && !headerDocumentTitle"
 							class="note-page-breadcrumb-current-loader"
 							:label="messages.loading"
 						/>
-						<span v-else class="note-page-breadcrumb-current" :title="headerDocumentTitle">{{ headerDocumentTitle }}</span>
+						<span
+							v-else
+							class="note-page-breadcrumb-current"
+							:title="headerDocumentTitle"
+						><span
+							v-if="currentEmoji"
+							class="note-page-breadcrumb-emoji"
+							aria-hidden="true"
+						>{{ currentEmoji }}&nbsp;</span>{{ headerDocumentTitle }}</span>
 					</span>
 				</div>
 			</div>
 			<div class="note-page-document-header-right">
 				<div
+					v-if="!isPublicMode && showCollaborationStatus"
 					class="note-editor-collaboration-status"
 					:data-status="effectiveCollaborationStatus"
 					:title="collaborationStatusLabel"
@@ -563,8 +783,8 @@ export const DocumentHeaderComponent = {
 					<span class="note-editor-collaboration-status-dot"></span>
 				</div>
 				<NoteAvatarStack
+					v-if="!isPublicMode"
 					:participants="participants"
-					:compact="isMobile"
 					:viewing-label="messages.participantViewing"
 					:editing-label="messages.participantEditing"
 					:self-label-template="messages.participantSelf"
@@ -573,114 +793,65 @@ export const DocumentHeaderComponent = {
 				/>
 				<div class="note-page-document-actions">
 					<button
-						v-if="isPreviewing"
+						v-if="showDocumentRestoreButton"
+						type="button"
+						class="ui-btn --air ui-btn-md --style-filled ui-btn-no-caps --with-left-icon"
+						data-testid="note-doc-restore"
+						@click="$emit('restore-document')"
+					>
+						<div class="ui-icon-set --o-undo"></div>
+						{{ documentRestoreLabel }}
+					</button>
+					<button
+						v-else-if="!isPreviewing && canShowEditButton && !isEditMode"
+						type="button"
+						class="ui-btn --air ui-btn-md --style-filled ui-btn-no-caps --with-left-icon"
+						:disabled="primaryButtonDisabled"
+						data-testid="note-doc-edit"
+						@click="$emit('enter-edit-mode')"
+					>
+						<div class="ui-icon-set --edit-l"></div>
+						{{ messages.edit }}
+					</button>
+					<button
+						v-else-if="!isPreviewing && canShowEditButton"
+						type="button"
+						class="ui-btn --air ui-btn-md --style-filled ui-btn-no-caps"
+						:class="{ 'ui-btn-disabled': isSaveBlocked }"
+						:title="saveBlockedReason"
+						:aria-label="saveBlockedReason ? doneButtonAriaLabel : null"
+						:aria-disabled="isSaveBlocked ? 'true' : null"
+						:disabled="primaryButtonDisabled"
+						data-testid="note-doc-done"
+						@click="$emit('finish-edit')"
+					>
+						{{ messages.done }}
+					</button>
+					<button
+						v-if="!isPublicMode"
 						type="button"
 						class="note-page-document-action-icon"
-						:title="messages.exitPreview"
-						:aria-label="messages.exitPreview"
-						@click="$emit('exit-preview')"
+						:title="messages.copyLink"
+						:aria-label="messages.copyLink"
+						:disabled="secondaryActionsDisabled"
+						data-testid="note-doc-copy-link"
+						@click="$emit('copy-link')"
 					>
-						<div class="ui-icon-set --cross-l"></div>
+						<div class="ui-icon-set --o-link"></div>
 					</button>
-					<template v-if="isMobile">
-						<!-- Mobile is view-only for versions: no restore action, and edit/done stay hidden while previewing. -->
-						<button
-							v-if="!isPreviewing && canShowEditButton && !isEditMode"
-							type="button"
-							class="note-page-document-action-icon"
-							:title="messages.edit"
-							:aria-label="messages.edit"
-							:disabled="primaryButtonDisabled"
-							data-testid="note-doc-edit"
-							@click="$emit('enter-edit-mode')"
-						>
-							<div class="ui-icon-set --edit-l"></div>
-						</button>
-						<button
-							v-else-if="!isPreviewing && canShowEditButton"
-							type="button"
-							class="note-page-document-action-icon"
-							:title="saveBlockedReason ?? messages.done"
-							:aria-label="doneButtonAriaLabel"
-							:aria-disabled="isSaveBlocked ? 'true' : null"
-							:disabled="primaryButtonDisabled"
-							data-testid="note-doc-done"
-							@click="$emit('finish-edit')"
-						>
-							<div class="ui-icon-set --check-l"></div>
-						</button>
-						<button
-							type="button"
-							class="note-page-document-action-icon"
-							:title="messages.more"
-							:aria-label="messages.more"
-							:disabled="secondaryActionsDisabled"
-							data-testid="note-doc-more"
-							@click="(e) => $emit('open-more', e.currentTarget)"
-						>
-							<div class="ui-icon-set --more-l"></div>
-						</button>
-					</template>
-					<template v-else>
-						<button
-							v-if="showRestoreButton"
-							type="button"
-							class="ui-btn --air ui-btn-md --style-filled ui-btn-no-caps --with-left-icon"
-							:disabled="restoreButtonDisabled"
-							data-testid="note-doc-restore-version"
-							@click="$emit('restore-version')"
-						>
-							<div class="ui-icon-set --o-undo"></div>
-							{{ isRestoringVersion ? messages.restoringVersion : messages.restoreVersion }}
-						</button>
-						<button
-							v-else-if="canShowEditButton && !isEditMode"
-							type="button"
-							class="ui-btn --air ui-btn-md --style-filled ui-btn-no-caps --with-left-icon"
-							:disabled="primaryButtonDisabled"
-							data-testid="note-doc-edit"
-							@click="$emit('enter-edit-mode')"
-						>
-							<div class="ui-icon-set --edit-l"></div>
-							{{ messages.edit }}
-						</button>
-						<button
-							v-else-if="canShowEditButton"
-							type="button"
-							class="ui-btn --air ui-btn-md --style-filled ui-btn-no-caps"
-							:class="{ 'ui-btn-disabled': isSaveBlocked }"
-							:title="saveBlockedReason"
-							:aria-label="saveBlockedReason ? doneButtonAriaLabel : null"
-							:aria-disabled="isSaveBlocked ? 'true' : null"
-							:disabled="primaryButtonDisabled"
-							data-testid="note-doc-done"
-							@click="$emit('finish-edit')"
-						>
-							{{ messages.done }}
-						</button>
-						<button
-							type="button"
-							class="note-page-document-action-icon"
-							:title="messages.copyLink"
-							:aria-label="messages.copyLink"
-							:disabled="secondaryActionsDisabled"
-							data-testid="note-doc-copy-link"
-							@click="$emit('copy-link')"
-						>
-							<div class="ui-icon-set --o-link"></div>
-						</button>
-						<button
-							type="button"
-							class="note-page-document-action-icon"
-							:title="messages.more"
-							:aria-label="messages.more"
-							:disabled="secondaryActionsDisabled"
-							data-testid="note-doc-more"
-							@click="(e) => $emit('open-more', e.currentTarget)"
-						>
-							<div class="ui-icon-set --more-l"></div>
-						</button>
-					</template>
+					<button
+						type="button"
+						class="note-page-document-action-icon"
+						:title="messages.more"
+						:aria-label="messages.more"
+						:disabled="secondaryActionsDisabled"
+						data-testid="note-doc-more"
+						aria-haspopup="menu"
+						:aria-expanded="moreMenuOpen ? 'true' : 'false'"
+						@click="(e) => $emit('open-more', e.currentTarget)"
+					>
+						<div class="ui-icon-set --more-l"></div>
+					</button>
 				</div>
 			</div>
 		</div>

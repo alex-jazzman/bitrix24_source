@@ -19,21 +19,32 @@ jn.define('settings-v2/ui/items/src/toggle', (require, exports, module) => {
 
 		render()
 		{
-			const { id, value } = this.props;
+			const {
+				id,
+				value,
+				disabled,
+				...props
+			} = this.props;
 
 			return SettingSelector({
-				...this.props,
+				...props,
 				testId: this.getTestId(id),
 				mode: SettingMode.TOGGLE,
+				locked: disabled === true || props.locked === true,
 				onClick: this.onChange,
 				checked: value,
 			});
 		}
 
 		onChange = (checked) => {
-			const { id, controller, onChange } = this.props;
+			const {
+				id,
+				controller,
+				disabled,
+				onChange,
+			} = this.props;
 
-			if (onChange)
+			if (!disabled && onChange)
 			{
 				onChange(id, controller, checked);
 			}

@@ -2,13 +2,51 @@
 this.BX = this.BX || {};
 this.BX.Sign = this.BX.Sign || {};
 this.BX.Sign.V2 = this.BX.Sign.V2 || {};
-(function (exports, main_core, sign_featureStorage, sign_type, sign_v2_api, sign_v2_b2e_documentSend, sign_v2_b2e_documentSetup, sign_v2_b2e_parties, sign_v2_b2e_regionalSettings, sign_v2_b2e_userParty, sign_v2_editor, sign_v2_helper, sign_v2_signSettings, sign_v2_b2e_signDropdown) {
+(function (exports, main_core, main_core_events, sign_featureStorage, sign_type, sign_v2_api, sign_v2_b2e_documentSend, sign_v2_b2e_documentSetup, sign_v2_b2e_parties, sign_v2_b2e_regionalSettings, sign_v2_b2e_userParty, sign_v2_editor, sign_v2_helper, sign_v2_signSettings, sign_v2_b2e_signDropdown) {
 	'use strict';
 
+	function isHandOutEnabledForMode(documentMode) {
+		return documentMode === sign_type.DocumentMode.document && sign_featureStorage.FeatureStorage.isHandOutWizardEnabled();
+	}
+	function getHandOutDocumentContext(documentsGroup) {
+		return {
+			documentIds: [...documentsGroup.values()].map(({
+				id
+			}) => Number(id)).filter(id => Number.isInteger(id) && id > 0)
+		};
+	}
+	async function prepareHandOutRecipients(userParty, documentsGroup, transport) {
+		const documentContext = getHandOutDocumentContext(documentsGroup);
+		await userParty.setHandOutContext(documentContext);
+		const selection = userParty.getRecipientSelection();
+		if (selection?.enabled !== true) {
+			return {
+				selection,
+				preview: null
+			};
+		}
+		const preview = await transport.preview({
+			...selection,
+			...documentContext
+		});
+		return {
+			selection,
+			preview
+		};
+	}
 	const createdTemplateUidSliderDataKey = 'signB2eDocumentActivityCreatedTemplateUid';
 
 	// requests in flight while the wizard catches up with a batch: kept under the per-host connection limit
 	const batchDocumentLoadLimit = 5;
+	function normalizeProcessingSettings(settings) {
+		return {
+			processingMethod: settings.processingMethod ?? 'sign',
+			responsibleEntityType: settings.responsibleEntityType ?? null,
+			responsibleEntityId: settings.responsibleEntityId ?? null,
+			taskEnabled: settings.taskEnabled === true,
+			taskDeadlineDays: settings.taskDeadlineDays ?? null
+		};
+	}
 	class B2ESignSettings extends sign_v2_signSettings.SignSettings {
 		#companyParty;
 		#regionalSettings;
@@ -19,8 +57,15 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		#previewDocumentDropdown = null;
 		#preventPreviewReady = false;
 		#waitingForPreviewAfterReplace = false;
+		#previewDocumentUid = null;
 		#fromRobot;
-		constructor(containerId, signOptions) {
+		#stageOrderEnabled = false;
+		#placeholderWarningCancelled = false;
+		#preselectedSigners = [];
+		#groupCreation = null;
+		#pendingBatchDocuments = new Map();
+		#savedProcessingSettings = new Map();
+		constructor(containerId, signOptions, dependencies = {}) {
 			super(containerId, signOptions, {
 				next: {
 					className: 'ui-btn-success'
@@ -37,24 +82,30 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				userPartyConfig
 			} = this.#prepareConfig(signOptions);
 			this.#fromRobot = Boolean(signOptions.fromRobot);
-			this.documentSetup = new sign_v2_b2e_documentSetup.DocumentSetup(blankSelectorConfig, () => this.groupId ?? 0);
+			this.#stageOrderEnabled = b2eFeatureConfig.stageOrderEnabled === true;
+			this.documentSetup = new sign_v2_b2e_documentSetup.DocumentSetup(blankSelectorConfig, () => this.groupId ?? 0, isCurrent => this.#ensureDocumentsGroupId(isCurrent));
 			this.documentSend = new sign_v2_b2e_documentSend.DocumentSend(documentSendConfig);
 			this.#companyParty = new sign_v2_b2e_parties.Parties({
 				...blankSelectorConfig,
 				documentInitiatedType: signOptions.initiatedByType,
 				documentMode: signOptions.documentMode
 			}, b2eFeatureConfig.hcmLinkAvailable);
+			this.#companyParty.setProcessingMethods(b2eFeatureConfig.representativeProcessingMethods ?? []);
 			this.#regionalSettings = new sign_v2_b2e_regionalSettings.RegionalSettings({
 				templateMode: this.isTemplateMode(),
 				regionDocumentTypes: blankSelectorConfig.regionDocumentTypes
 			});
 			this.#regionalSettings.isIntegrationVisible = !(this.isTemplateMode() && signOptions.initiatedByType === sign_type.DocumentInitiated.employee);
-			this.#api = new sign_v2_api.Api();
+			this.#api = dependencies.api ?? new sign_v2_api.Api();
 			this.#maxDocumentCount = signOptions.b2eDocumentLimitCount;
-			this.#userParty = new sign_v2_b2e_userParty.UserParty({
+			this.#userParty = dependencies.userParty ?? new sign_v2_b2e_userParty.UserParty({
 				mode: 'edit',
-				...userPartyConfig
+				...userPartyConfig,
+				handOutEnabled: isHandOutEnabledForMode(signOptions.documentMode)
 			});
+			if (!this.isEditMode() && !this.isTemplateMode()) {
+				this.#preselectedSigners = this.#getPreselectedSigners(signOptions.signersListId ?? 0);
+			}
 			this.subscribeOnEvents();
 			this.#needSkipEditorStep = documentSendConfig.needSkipEditorStep;
 			this.editor.setIsB2eDocumentSectionDisabled(!this.documentSetup.isRuRegion());
@@ -68,6 +119,15 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				this.#regionalSettings.isIntegrationEnabled = this.#isIntegrationEnabled(event.data?.provider?.code);
 			});
 			this.#createPreviewDocumentDropdown();
+		}
+		#getPreselectedSigners(signersListId) {
+			if (signersListId <= 0) {
+				return [];
+			}
+			return [{
+				entityType: sign_type.EntityType.SIGNERS_LIST,
+				entityId: String(signersListId)
+			}];
 		}
 		#prepareConfig(signOptions) {
 			const {
@@ -102,6 +162,11 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		}
 		subscribeOnEvents() {
 			super.subscribeOnEvents();
+			this.#subscribeOnDocumentUploadEvents();
+			this.#subscribeOnDocumentWorkflowEvents();
+			this.#subscribeOnEditorEvents();
+		}
+		#subscribeOnDocumentUploadEvents() {
 			this.documentSend.subscribe('changeTitle', ({
 				data
 			}) => {
@@ -122,7 +187,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				documentDetails.title = encodedTitle;
 				this.documentsGroup.set(uid, documentDetails);
 				this.documentSetup.updateDocumentBlock(documentDetails.id, title);
-				this.#regionalSettings.documentsGroup = this.documentsGroup;
+				this.#updateRegionalSettingsDocumentsGroup();
 				if (!this.isGroupDocuments()) {
 					return;
 				}
@@ -133,6 +198,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					return;
 				}
 				this.#previewDocumentDropdown.setItemSelected(selectedItemUid);
+			});
+			this.documentSend.subscribe('memberRemovedFromSigning', event => {
+				void this.#onMemberRemovedFromSigning(Number(event.getData()?.userId));
 			});
 			this.documentSend.subscribe('disableBack', () => {
 				this.wizard.toggleBtnActiveState('back', true);
@@ -150,10 +218,24 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.documentSetup.subscribe('batchDocumentsAdded', event => {
 				void this.#onBatchDocumentsAdded(event);
 			});
+			this.documentSetup.subscribe('batchDocumentRetryRequested', event => {
+				const pending = this.#pendingBatchDocuments.get(event.getData().documentId);
+				if (pending && !pending.loading && pending.isCurrent()) {
+					void this.#applyBatchDocuments([pending]);
+				}
+			});
+			this.documentSetup.subscribe('batchUploadDestroyed', () => {
+				const abandoned = [...this.#pendingBatchDocuments.values()];
+				this.#pendingBatchDocuments.clear();
+				void this.#discardBatchDocuments(abandoned);
+				this.#enableNextWhenPreviewReady();
+			});
 			this.documentSetup.subscribe('batchAddMoreRequested', () => {
 				// synchronous chain from the popup button click: the file dialog needs the user gesture
 				this.documentSetup.blankSelector.browseBatchFiles();
 			});
+		}
+		#subscribeOnDocumentWorkflowEvents() {
 			this.documentSetup.subscribe('changeDocumentTitle', this.#onChangeDocumentTitle.bind(this));
 			this.documentSetup.subscribe('deleteDocument', ({
 				data
@@ -168,11 +250,26 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.documentSetup.subscribe('replaceDocumentStart', this.#onReplaceDocumentStart.bind(this));
 			this.documentSetup.subscribe('replaceDocumentFinish', this.#onReplaceDocumentFinish.bind(this));
 			this.documentSetup.subscribe('replaceDocument', this.#onReplaceDocument.bind(this));
+			this.documentSetup.subscribe('replaceDocumentApplied', ({
+				data
+			}) => {
+				const documentData = this.documentsGroup.get(data.documentData.uid);
+				if (documentData) {
+					documentData.previewUrl = null;
+					documentData.urls = null;
+				}
+				this.hasPreviewUrls = false;
+				this.resetPreview();
+				this.disablePreviewReady();
+			});
 			this.documentSend.subscribe('enableComplete', () => {
 				this.wizard.toggleBtnActiveState('complete', false);
 			});
 			this.documentSend.subscribe('disableComplete', () => {
 				this.wizard.toggleBtnActiveState('complete', true);
+			});
+			this.documentSend.subscribe('compositionChanged', () => {
+				void this.#returnToEmployeesAfterCompositionChange();
 			});
 			this.documentSetup.subscribe('documentsLimitExceeded', () => {
 				this.documentSetup.setAvailabilityDocumentSection(false);
@@ -213,6 +310,8 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				}
 				this.#previewDocumentDropdown.selectItem(uid);
 			});
+		}
+		#subscribeOnEditorEvents() {
 			const showBlockEditorHandler = async ({
 				data
 			}) => {
@@ -251,13 +350,19 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				data
 			}) => {
 				const {
-					uid
+					uid,
+					editButton,
+					closePreview
 				} = data;
 				if (!uid || !this.documentsGroup.has(uid)) {
+					editButton?.setWaiting(false);
 					return;
 				}
 				const documentData = this.documentsGroup.get(uid);
-				await this.documentSetup.openOnlineEditor(documentData);
+				await this.documentSetup.openOnlineEditor(documentData, {
+					editButton,
+					closePreview
+				});
 			};
 			this.documentSetup.subscribe('editorLock', () => {
 				this.wizard.toggleBtnActiveState('back', true);
@@ -265,26 +370,36 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				this.wizard.toggleBtnActiveState('complete', true);
 			});
 			this.documentSetup.subscribe('editorUnlock', () => {
+				const pending = this.documentSetup.isEditorFlowPending;
 				this.wizard.toggleBtnActiveState('back', false);
-				this.wizard.toggleBtnActiveState('next', false);
-				this.wizard.toggleBtnActiveState('complete', false);
+				this.wizard.toggleBtnActiveState('next', pending);
+				this.wizard.toggleBtnActiveState('complete', pending);
+				if (!pending && this.hasPreviewUrls) {
+					this.enablePreviewReady();
+				}
 			});
 			this.documentSetup.subscribe('showBlockEditor', showBlockEditorHandler);
 			this.documentSend.subscribe('showPlaceholderEditor', showPlaceholderEditorHandler);
+			this.#regionalSettings.subscribe(this.#regionalSettings.events.onEditDocument, showPlaceholderEditorHandler);
 		}
-		async #onReplaceDocument(event) {
-			const documentData = event?.getData?.()?.documentData;
+		#onReplaceDocument(event) {
+			const data = event.getData();
+			data.previewPromise = this.#refreshReplacedDocument(data.documentData);
+		}
+		async #refreshReplacedDocument(documentData) {
 			if (!documentData) {
 				return;
 			}
 			if (this.documentsGroup.has(documentData.uid)) {
 				this.documentsGroup.set(documentData.uid, documentData);
 			}
+			await this.#syncHandOutContext();
 			if (this.editedDocument?.uid === documentData.uid) {
 				this.editedDocument = documentData;
 			}
 			this.documentSend.setDocumentsBlock(this.documentsGroup);
-			this.#regionalSettings.documentsGroup = this.documentsGroup;
+			this.#regionalSettings.beginDocumentPreviewReload(documentData.uid);
+			this.#updateRegionalSettingsDocumentsGroup();
 			if (this.isGroupDocuments()) {
 				this.#previewDocumentDropdown.setItemSelected(documentData.uid);
 			}
@@ -295,6 +410,8 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				await this.pagesLoadingPromise;
 			} finally {
 				this.#waitingForPreviewAfterReplace = false;
+				// Mini-preview is store-backed and races with page generation: reload only after pages settle.
+				this.#regionalSettings.reloadDocumentPreview(documentData.uid);
 			}
 		}
 		#blockNextWhilePreviewLoading() {
@@ -302,12 +419,16 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				return;
 			}
 			this.wizard.toggleBtnActiveState('next', true);
-			this.pagesLoadingPromise.finally(() => {
-				this.wizard.toggleBtnActiveState('next', false);
-			});
+			const pagesLoadingPromise = this.pagesLoadingPromise;
+			pagesLoadingPromise.finally(() => {
+				if (pagesLoadingPromise === this.pagesLoadingPromise && !this.documentSetup.isEditorFlowPending) {
+					this.wizard.toggleBtnActiveState('next', false);
+				}
+			}).catch(() => {});
 		}
 		#enableNextWhenPreviewReady() {
-			if (this.documentSetup.isEditorFlowPending) {
+			if (this.documentSetup.isEditorFlowPending || this.#pendingBatchDocuments.size > 0) {
+				this.wizard.toggleBtnActiveState('next', true);
 				return;
 			}
 			if (!this.pagesLoadingPromise) {
@@ -315,27 +436,32 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				return;
 			}
 			this.wizard.toggleBtnActiveState('next', true);
-			this.pagesLoadingPromise.finally(() => {
-				if (!this.documentSetup.isEditorFlowPending) {
+			const pagesLoadingPromise = this.pagesLoadingPromise;
+			// a refusal of the pages must return the button to work too, so the unblocking hangs on
+			// finally; the catch only keeps that refusal from surfacing as unhandled
+			pagesLoadingPromise.finally(() => {
+				if (pagesLoadingPromise === this.pagesLoadingPromise && !this.documentSetup.isEditorFlowPending && this.#pendingBatchDocuments.size === 0) {
 					this.wizard.toggleBtnActiveState('next', false);
 				}
-			});
+			}).catch(() => {});
 		}
 		#onReplaceDocumentStart() {
 			this.wizard.toggleBtnActiveState('next', true);
 		}
 		#onReplaceDocumentFinish(event) {
 			const data = event?.getData?.() ?? event?.data ?? {};
-			if (data?.isSuccess !== false) {
+			if (data.isSuccess === true) {
+				this.enablePreviewReady();
+				this.#enableNextWhenPreviewReady();
 				return;
 			}
-			this.wizard.toggleBtnActiveState('next', false);
+			this.wizard.toggleBtnActiveState('next', data.stateUnavailable === true);
 		}
 		#onDocumentSetupClearFiles() {
 			if (this.documentSetup.isEditorFlowPending) {
 				return;
 			}
-			if (this.documentsGroup.size > 0) {
+			if (this.documentsGroup.size > 0 && this.#pendingBatchDocuments.size === 0) {
 				this.wizard.toggleBtnActiveState('next', false);
 			}
 		}
@@ -355,7 +481,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			const documentDetails = this.documentsGroup.get(uid);
 			documentDetails.title = main_core.Text.encode(title);
 			this.documentsGroup.set(uid, documentDetails);
-			this.#regionalSettings.documentsGroup = this.documentsGroup;
+			this.#updateRegionalSettingsDocumentsGroup();
 			if (!this.isGroupDocuments()) {
 				return;
 			}
@@ -389,7 +515,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.#previewDocumentDropdown.setItemSelected(uid);
 		}
 		enablePreviewReady() {
-			if (this.#preventPreviewReady) {
+			if (this.#preventPreviewReady || this.documentSetup.isEditorFlowPending) {
 				return;
 			}
 			super.enablePreviewReady();
@@ -398,6 +524,11 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			// Reset until the new pages finish loading, otherwise #processSetupData() re-enables "next"
 			// on the stale flag and the user can advance past a still-loading document.
 			this.hasPreviewUrls = false;
+			if (this.#previewDocumentUid !== null) {
+				this.documentSetup.invalidateDocumentPages(this.#previewDocumentUid);
+			}
+			this.#previewDocumentUid = documentData.uid;
+			this.documentSetup.invalidateDocumentPages(documentData.uid);
 			await super.renderPages(documentData, preparedPages, isSelectBlank);
 		}
 		getLayoutTemplate(header, wizard, preview) {
@@ -498,23 +629,13 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			}
 			this.#scrollToTop();
 			this.documentSetup.documentCounters?.update(this.documentsGroup.size);
+			await this.#syncHandOutContext();
 			this.#resetDocument();
 			this.#enableNextWhenPreviewReady();
 		}
 		addInDocumentsGroupUids(uid) {
 			if (!this.documentsGroupUids.includes(uid)) {
 				this.documentsGroupUids.push(uid);
-			}
-		}
-
-		/**
-		 * The opposite of addInDocumentsGroupUids(): the order of the list is the order of the documents
-		 * in the group, so the entry is cut out and the rest keeps its places.
-		 */
-		#removeFromDocumentsGroupUids(uid) {
-			const index = this.documentsGroupUids.indexOf(uid);
-			if (index !== -1) {
-				this.documentsGroupUids.splice(index, 1);
 			}
 		}
 		async #handleEditedDocument(documentData) {
@@ -549,16 +670,26 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			const deletedElement = this.documentSetup.layout.querySelector(`[data-id="document-id-${documentId}"]`);
 			deletedElement?.remove();
 		}
+		async #ensureDocumentsGroupId(isCurrent = () => true) {
+			if (this.groupId > 0) {
+				return this.groupId;
+			}
+			this.#groupCreation ??= this.#api.createDocumentsGroup().finally(() => {
+				this.#groupCreation = null;
+			});
+			const {
+				groupId
+			} = await this.#groupCreation;
+			if (isCurrent()) {
+				this.groupId = groupId;
+			}
+			return groupId;
+		}
 		async #attachGroupToDocument(documentData) {
 			if (this.isTemplateMode()) {
 				return;
 			}
-			if (!this.groupId) {
-				const {
-					groupId
-				} = await this.#api.createDocumentsGroup();
-				this.groupId = groupId;
-			}
+			await this.#ensureDocumentsGroupId();
 			try {
 				const targetDocument = this.documentsGroup.get(documentData.uid);
 				if (targetDocument && !targetDocument.groupId) {
@@ -576,8 +707,33 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				this.documentsGroup.set(this.editedDocument.uid, updatedDocumentData);
 				this.addInDocumentsGroupUids(this.editedDocument.uid);
 				this.documentSend.setDocumentsBlock(this.documentsGroup);
-				this.#regionalSettings.documentsGroup = this.documentsGroup;
+				this.#updateRegionalSettingsDocumentsGroup();
+				await this.#syncHandOutContext();
 			}
+		}
+		#hasDocumentPlaceholders(documentDetails) {
+			if (main_core.Type.isBoolean(documentDetails.hasPlaceholders)) {
+				return documentDetails.hasPlaceholders;
+			}
+
+			// the flag is not stored on every document, so the blank it is built from answers instead
+			const {
+				blankId
+			} = documentDetails;
+			if (!main_core.Type.isNumber(blankId)) {
+				return false;
+			}
+			return this.documentSetup.blankSelector.getBlank(blankId)?.getLayout().dataset.hasPlaceholders === 'true';
+		}
+		#updateRegionalSettingsDocumentsGroup() {
+			const documentsGroup = new Map();
+			for (const [uid, documentDetails] of this.documentsGroup) {
+				documentsGroup.set(uid, {
+					...documentDetails,
+					hasPlaceholders: this.#hasDocumentPlaceholders(documentDetails)
+				});
+			}
+			this.#regionalSettings.documentsGroup = documentsGroup;
 		}
 		#togglePreviewDocumentDropdown() {
 			if (this.isGroupDocuments()) {
@@ -607,6 +763,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				this.#removeDocumentElement(id);
 				this.documentSend.deleteDocument(uid);
 				this.documentsGroup.delete(uid);
+				await this.#syncHandOutContext();
 				this.deleteFromDocumentsGroupUids(uid);
 				this.documentSetup.blankSelector.enableSelectedBlank(blankId);
 				this.documentSetup.deleteDocumentFromList(blankId);
@@ -661,6 +818,35 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					role: memberData?.role ?? null
 				};
 			});
+		}
+
+		/**
+		 * Stored before the members of the template are set up: the server builds them by the method.
+		 */
+		async #saveProcessingSettings() {
+			if (!this.isTemplateMode()) {
+				return;
+			}
+			const {
+				processingMethod,
+				responsible
+			} = this.#companyParty.getParties();
+			const settings = normalizeProcessingSettings({
+				processingMethod,
+				responsibleEntityType: responsible.entityType,
+				responsibleEntityId: responsible.entityId,
+				taskEnabled: responsible.taskEnabled,
+				taskDeadlineDays: responsible.taskDeadlineDays
+			});
+			const changedUids = [...this.documentsGroup.keys()].filter(uid => {
+				const storedSettings = this.#getStoredProcessingSettings(uid);
+				return Object.keys(settings).some(key => settings[key] !== storedSettings[key]);
+			});
+			await Promise.all(changedUids.map(uid => this.#api.modifyProcessingSettings(uid, settings)));
+			changedUids.forEach(uid => this.#savedProcessingSettings.set(uid, settings));
+		}
+		#getStoredProcessingSettings(uid) {
+			return this.#savedProcessingSettings.get(uid) ?? normalizeProcessingSettings(this.documentsGroup.get(uid) ?? {});
 		}
 		#isTemplateModeForCompany() {
 			const isInitiatedByCompany = this.documentSetup.setupData.initiatedByType === sign_type.DocumentInitiated.company;
@@ -738,6 +924,25 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				signerParty
 			};
 		}
+		#getHandOutCompanyContext() {
+			const {
+				company,
+				representative
+			} = this.#companyParty.getParties();
+			const {
+				members
+			} = this.#makeSetupMembers();
+			const assignee = members.find(member => member.role === sign_type.MemberRole.assignee);
+			if (!Number.isInteger(company?.entityId) || company.entityId <= 0 || !Number.isInteger(representative?.entityId) || representative.entityId <= 0 || ![sign_type.EntityType.USER, sign_type.EntityType.STRUCTURE_NODE_ROLE].includes(representative.entityType) || !Number.isInteger(assignee?.party) || assignee.party <= 0) {
+				throw new Error('Invalid hand-out company context');
+			}
+			return {
+				companyId: company.entityId,
+				representativeId: representative.entityId,
+				representativeType: representative.entityType,
+				party: assignee.party
+			};
+		}
 		#parseMembers(loadedMembers) {
 			return loadedMembers.reduce((acc, member) => {
 				const {
@@ -761,7 +966,14 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			}
 			if (setupData.groupId) {
 				const documentsGroupData = await this.#api.getDocumentListInGroup(setupData.groupId);
-				for (const item of documentsGroupData) {
+				const documents = documentsGroupData.length > 0 ? documentsGroupData : [setupData];
+				const iterator = documents[Symbol.iterator]();
+				const applyNextDocument = async () => {
+					const next = iterator.next();
+					if (next.done) {
+						return undefined;
+					}
+					const item = next.value;
 					this.addInDocumentsGroupUids(item.uid);
 					const blocks = await this.#api.loadBlocksByDocument(item.uid);
 					const updatedItem = {
@@ -771,7 +983,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					this.documentsGroup.set(item.uid, updatedItem);
 					this.documentSetup.renderDocumentBlock(updatedItem);
 					this.documentSetup.blankSelector.disableSelectedBlank(updatedItem.blankId);
-				}
+					return applyNextDocument();
+				};
+				await applyNextDocument();
 				this.groupId = setupData.groupId;
 				this.documentSetup.documentCounters?.update(this.documentsGroup.size);
 				this.#resetDocument();
@@ -788,7 +1002,12 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				representativeId,
 				companyUid,
 				companyEntityId,
-				hcmLinkCompanyId
+				hcmLinkCompanyId,
+				processingMethod,
+				responsibleEntityType,
+				responsibleEntityId,
+				taskEnabled,
+				taskDeadlineDays
 			} = firstDocument;
 			this.documentSend.documentData = this.documentsGroup;
 			this.documentSend.restoreSavedLanguage();
@@ -803,6 +1022,13 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				const assignee = members.find(member => member.role === sign_type.MemberRole.assignee);
 				this.#companyParty.loadRepresentative(representativeId, memberEntityType, assignee?.signingMethod);
 			}
+			this.#companyParty.loadProcessingSettings({
+				processingMethod,
+				responsibleEntityType,
+				responsibleEntityId,
+				taskEnabled,
+				taskDeadlineDays
+			});
 			const parsedMembers = this.#parseMembers(members);
 			const {
 				signers = [],
@@ -815,9 +1041,8 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				// workaround (assignee member) for old drafts/templates
 				companyEntityId ?? assignees[0] ?? null);
 			}
-			if (signers.length > 0) {
-				this.#userParty.load(signers);
-			}
+			await this.#userParty.load(signers);
+			await this.#syncHandOutContext();
 			this.#companyParty.loadValidator(members);
 			return true;
 		}
@@ -840,6 +1065,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				},
 				title: main_core.Loc.getMessage('SIGN_SETTINGS_B2B_LOAD_DOCUMENT'),
 				beforeCompletion: async () => {
+					if (this.#pendingBatchDocuments.size > 0) {
+						return false;
+					}
 					const blankIsSelected = this.documentSetup.blankSelector.selectedBlankId !== 0;
 					if (blankIsSelected || this.documentSetup.isFileAdded) {
 						const isValid = this.documentSetup.validate();
@@ -887,6 +1115,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					if (signSettings.isTemplateMode()) {
 						signSettings.#companyParty.setEditorAvailability(isTemplateModeForCompany);
 					}
+					if (!signSettings.isTemplateMode() || isTemplateModeForCompany) {
+						signSettings.#companyParty.setEditorVisibility(!signSettings.#isStageOrderEnabled());
+					}
 					sign_v2_helper.SignSettingsItemCounter.numerate(layout);
 					if (!signSettings.isEditMode()) {
 						if (!signSettings.#companyParty.isRepresentativeSelected()) {
@@ -909,12 +1140,13 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 							// eslint-disable-next-line no-await-in-loop
 							await this.#companyParty.save(uid);
 						}
+						await this.#saveProcessingSettings();
 						// After the company is stored, so that the document already knows the provider the
 						// answer depends on, and before the step is left, so that the person who may not sign
 						// as the head is corrected on the screen where he was chosen.
 						await this.#companyParty.validateRepresentativeSigningMethod(this.#documentUid);
 						this.#regionalSettings.companyId = this.#companyParty.getSelectedCompanyId();
-						this.#regionalSettings.documentsGroup = this.documentsGroup;
+						this.#updateRegionalSettingsDocumentsGroup();
 						this.editor.setSenderType(initiatedByType);
 						this.#setSecondPartySectionVisibility();
 						if (this.isTemplateMode()) {
@@ -958,17 +1190,40 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			return {
 				get content() {
 					const layout = signSettings.#userParty.getLayout();
+					void signSettings.#syncHandOutContext();
 					sign_v2_helper.SignSettingsItemCounter.numerate(layout);
 					return layout;
 				},
 				title: main_core.Loc.getMessage('SIGN_SETTINGS_B2E_EMPLOYEES'),
+				events: {
+					onBeforeRenderStep: () => {
+						signSettings.#userParty.loadPreselectedSigners(signSettings.#preselectedSigners);
+					}
+				},
 				beforeCompletion: async () => {
 					try {
+						await this.#syncHandOutContext();
 						const isValid = this.#userParty.validate();
 						if (!isValid) {
 							return isValid;
 						}
-						this.editor.entityData = await this.#setupParties();
+						const recipientPreparation = await prepareHandOutRecipients(this.#userParty, this.documentsGroup, this.#api.wizardRecipients);
+						if (recipientPreparation.selection?.enabled === true && recipientPreparation.preview?.canContinue !== true) {
+							return false;
+						}
+						const isHandOutOnly = recipientPreparation.selection?.enabled === true && recipientPreparation.preview?.signerCount === 0 && recipientPreparation.preview.handOutCount > 0;
+						if (isHandOutOnly) {
+							const response = await this.#api.wizardRecipients.prepareHandOutOnly({
+								...recipientPreparation.selection,
+								documentIds: [...this.documentsGroup.values()].map(document => document.id),
+								companyContext: this.#getHandOutCompanyContext()
+							});
+							if (response?.prepared !== true) {
+								throw new Error('Hand-out preparation failed');
+							}
+						}
+						this.editor.entityData = isHandOutOnly ? [] : await this.#setupParties();
+						this.documentSend.setRecipientComposition(recipientPreparation.selection);
 						const {
 							uid,
 							isTemplate,
@@ -994,18 +1249,83 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			};
 		}
 		async #executeDocumentSendActions() {
-			const partiesData = this.#companyParty.getParties();
+			const partiesData = this.#getPartiesDataForPreview();
 			Object.assign(partiesData, {
-				employees: this.#userParty.getEntities().map(entity => {
-					return {
-						entityType: entity.entityType,
-						entityId: entity.entityId
-					};
-				})
+				employees: this.#getSelectedEmployees()
 			});
 			this.documentSend.documentData = this.documentsGroup;
 			this.documentSend.resetUserPartyPopup();
 			this.documentSend.setPartiesData(partiesData);
+		}
+		#getPartiesDataForPreview() {
+			const {
+				representative,
+				company,
+				validation
+			} = this.#companyParty.getParties();
+			const partiesData = {
+				representative,
+				company,
+				validation
+			};
+			if (!this.#isStageOrderEnabled()) {
+				return partiesData;
+			}
+			return {
+				...partiesData,
+				validation: partiesData.validation.filter(item => item.role !== sign_type.MemberRole.editor)
+			};
+		}
+		#isStageOrderEnabled() {
+			return this.#stageOrderEnabled === true && this.documentSetup.setupData?.initiatedByType === sign_type.DocumentInitiated.company;
+		}
+
+		/**
+		 * @return {Array<{entityType: string, entityId: number}>} the sources the signers are picked by -
+		 *     a user of his own, a department, a signers list or another document
+		 */
+		#getSelectedEmployees() {
+			return this.#userParty.getEntities().map(entity => {
+				return {
+					entityType: entity.entityType,
+					entityId: entity.entityId
+				};
+			});
+		}
+		async #syncHandOutContext() {
+			await this.#userParty.setHandOutContext(getHandOutDocumentContext(this.documentsGroup));
+		}
+		async #returnToEmployeesAfterCompositionChange() {
+			try {
+				await this.#syncHandOutContext();
+				await this.#userParty.refreshRecipientPreview();
+				this.documentSend.setRecipientComposition(this.#userParty.getRecipientSelection());
+			} catch (error) {
+				console.error(error);
+			} finally {
+				this.wizard.moveOnStep(this.#isRegionalSettingsStepEnabled() ? 3 : 2);
+			}
+		}
+
+		/**
+		 * The member is already out of the document: the window of the preparation asked for it and the
+		 * banner rewrote the composition on the server. Here the wizard catches up with that.
+		 *
+		 * A signer picked by name leaves the selection too, so a second pass of the step of the employees
+		 * does not put him back. A signer that came from a department, a signers list or another document
+		 * stays in the selection: the wizard stores the source, the server expands it, and the next pass
+		 * of the step brings him back - a known limitation of the action.
+		 */
+		async #onMemberRemovedFromSigning(userId) {
+			if (!Number.isInteger(userId) || userId <= 0) {
+				return;
+			}
+			this.#userParty.removeUser(userId);
+			await this.#syncHandOutContext();
+
+			// The list of the send step is built out of what the server answers, so it drops the member
+			// however he was picked.
+			await this.documentSend.refreshEmployees(this.#getSelectedEmployees());
 		}
 		async #executeEditorActions(editorData) {
 			if (this.isTemplateCreateMode()) {
@@ -1032,10 +1352,59 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					return layout;
 				},
 				title: main_core.Loc.getMessage(titleLocCode),
-				beforeCompletion: async () => {
-					return this.documentSend.sendForSign();
-				}
+				beforeCompletion: sign_v2_signSettings.preventConcurrentExecution(async () => {
+					this.#placeholderWarningCancelled = false;
+					let cancelled = false;
+					let resolveCancellation = () => {};
+					const cancellation = new Promise(resolve => {
+						resolveCancellation = resolve;
+					});
+					const currentSidePanel = BX.SidePanel.Instance.getTopSlider();
+					const onSliderClose = () => {
+						cancelled = true;
+						this.#placeholderWarningCancelled = true;
+						this.documentSend.cancelWizardOperation();
+						resolveCancellation();
+					};
+					const preventRepeatedCompletion = event => {
+						if (main_core.Type.isElementNode(event.target) && event.target.closest('.sign-wizard__footer_button.ui-btn-wait')) {
+							event.preventDefault();
+							event.stopImmediatePropagation();
+						}
+					};
+					if (currentSidePanel) {
+						main_core_events.EventEmitter.subscribe(currentSidePanel, 'SidePanel.Slider:onCloseStart', onSliderClose);
+					}
+					main_core.Event.bind(document, 'click', preventRepeatedCompletion, {
+						capture: true
+					});
+					try {
+						const groupId = main_core.Type.isNumber(this.groupId) && this.groupId > 0 ? this.groupId : null;
+						const shouldContinue = await this.#validatePlaceholdersBeforeSend(groupId, () => cancelled, cancellation);
+						if (cancelled) {
+							return false;
+						}
+						if (!shouldContinue) {
+							this.#placeholderWarningCancelled = true;
+							return false;
+						}
+						return await this.documentSend.sendForSign();
+					} finally {
+						main_core.Event.unbind(document, 'click', preventRepeatedCompletion, {
+							capture: true
+						});
+						if (currentSidePanel) {
+							main_core_events.EventEmitter.unsubscribe(currentSidePanel, 'SidePanel.Slider:onCloseStart', onSliderClose);
+						}
+					}
+				})
 			};
+		}
+		async #validatePlaceholdersBeforeSend(groupId, isCancelled, cancellation) {
+			return sign_v2_signSettings.shouldContinueWithUnsupportedB2ePlaceholders(this.#api, groupId, [...this.documentsGroup.values()], {
+				isCancelled,
+				cancellation
+			});
 		}
 		getStepsMetadata(signSettings, documentUid, templateUid) {
 			this.#sendAnalyticsOnStart(documentUid);
@@ -1058,6 +1427,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		}
 		async init(uid, templateUid) {
 			await super.init(uid, templateUid);
+			if (main_core.Type.isStringFilled(uid) && !this.isTemplateMode()) {
+				this.documentSend.prepareProgressOverlay();
+			}
 			this.#setPreviewDocumentDropdownItems();
 			if (this.isEditMode()) {
 				this.documentSetup.setDocumentTitle(this.documentSetup.setupData.title);
@@ -1092,14 +1464,17 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		}
 		#decorateStepsBeforeCompletionWithAnalytics(steps, documentUid) {
 			const analytics = this.getAnalytics();
-			if (main_core.Type.isPlainObject(steps.setup)) {
-				steps.setup.beforeCompletion = sign_v2_signSettings.decorateResultBeforeCompletion(steps.setup.beforeCompletion, () => this.#sendAnalyticsOnSetupStep(analytics, documentUid), () => this.#sendAnalyticsOnSetupError(analytics));
+			const setupStep = steps.setup;
+			if (main_core.Type.isPlainObject(setupStep)) {
+				setupStep.beforeCompletion = sign_v2_signSettings.decorateResultBeforeCompletion(setupStep.beforeCompletion, () => this.#sendAnalyticsOnSetupStep(analytics, documentUid), () => this.#sendAnalyticsOnSetupError(analytics));
 			}
-			if (main_core.Type.isPlainObject(steps.company)) {
-				steps.company.beforeCompletion = sign_v2_signSettings.decorateResultBeforeCompletion(steps.company.beforeCompletion, () => this.#sendAnalyticsOnCompanyStepSuccess(analytics), () => this.#sendAnalyticsOnCompanyStepError(analytics));
+			const companyStep = steps.company;
+			if (main_core.Type.isPlainObject(companyStep)) {
+				companyStep.beforeCompletion = sign_v2_signSettings.decorateResultBeforeCompletion(companyStep.beforeCompletion, () => this.#sendAnalyticsOnCompanyStepSuccess(analytics), () => this.#sendAnalyticsOnCompanyStepError(analytics));
 			}
-			if (main_core.Type.isPlainObject(steps.send)) {
-				steps.send.beforeCompletion = sign_v2_signSettings.decorateResultBeforeCompletion(steps.send.beforeCompletion, () => this.#sendAnalyticsOnSendStepSuccess(analytics, this.documentSetup.setupData.uid), () => this.#sendAnalyticsOnSendStepError(analytics, this.documentSetup.setupData.uid));
+			const sendStep = steps.send;
+			if (main_core.Type.isPlainObject(sendStep)) {
+				sendStep.beforeCompletion = sign_v2_signSettings.decorateResultBeforeCompletion(sendStep.beforeCompletion, () => this.#sendAnalyticsOnSendStepSuccess(analytics, this.documentSetup.setupData.uid), () => this.#placeholderWarningCancelled ? undefined : this.#sendAnalyticsOnSendStepError(analytics, this.documentSetup.setupData.uid));
 			}
 		}
 		#sendAnalyticsOnSetupStep(analytics, documentUid) {
@@ -1200,109 +1575,129 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				this.wizard.toggleBtnActiveState('next', false);
 			}
 		}
-
-		/**
-		 * Batch documents are already created and attached to the group by the server, so the group
-		 * API is not called again here: only the wizard state catches up. Order of items repeats
-		 * the order of files chosen by the user.
-		 */
 		async #onBatchDocumentsAdded(event) {
 			const {
 				groupId,
 				items = [],
 				reservationToken = null,
+				isCurrent,
 				resolveGroup = null
 			} = event.getData() ?? {};
-			try {
-				const groupAccepted = this.#adoptBatchGroupId(groupId);
-				resolveGroup?.(groupAccepted);
-				if (!groupAccepted) {
-					this.#reportBatchDocumentsFailed(items.filter(item => item.success === true));
-					return;
-				}
-				await this.#applyBatchDocuments(items, reservationToken);
-			} finally {
-				// A safety net for the paths that return before the counter is synchronised: releasing
-				// a token that is already gone does nothing.
-				this.documentSetup.releaseBatchReservation(reservationToken);
-			}
-		}
-		async #applyBatchDocuments(items, reservationToken = null) {
-			const successItems = items.filter(item => item.success === true);
-			if (successItems.length === 0) {
+			if (!isCurrent()) {
+				resolveGroup?.(false);
 				return;
 			}
-			const loadings = this.#loadBatchDocuments(successItems.map(item => item.uid));
-			const failedItems = [];
-			let firstBatchDocument = null;
-			let previewRendering = null;
-			for (const [index, item] of successItems.entries()) {
-				// requests are already in flight; awaiting them by index keeps the order of the batch
+			const groupAccepted = this.#adoptBatchGroupId(groupId);
+			resolveGroup?.(groupAccepted);
+			if (!groupAccepted) {
+				// the documents of the commit stay out of the wizard: the rows of their files say so
+				// instead of showing them as uploaded, and the places they held go back to the limit
+				this.documentSetup.failBatchDocuments(items.filter(item => item.success === true).map(item => String(item.fileId)));
+				this.documentSetup.releaseBatchReservation(reservationToken);
+				return;
+			}
+			const documents = new Map();
+			items.filter(item => item.success === true && main_core.Type.isNumber(item.documentId) && item.documentId > 0).forEach(item => {
+				if (!documents.has(item.documentId)) {
+					documents.set(item.documentId, {
+						item,
+						fileIds: [],
+						reservationToken,
+						isCurrent,
+						loading: false
+					});
+				}
+				documents.get(item.documentId).fileIds.push(String(item.fileId));
+			});
+			documents.forEach((pending, documentId) => this.#pendingBatchDocuments.set(documentId, pending));
+			await this.#applyBatchDocuments([...documents.values()]);
+		}
+		async #applyBatchDocuments(documents) {
+			if (documents.length === 0) {
+				return;
+			}
+			this.wizard.toggleBtnActiveState('next', true);
+			for (const pending of documents) {
+				pending.loading = true;
+			}
+			this.documentSetup.startBatchAdoption();
+			try {
+				await this.#adoptBatchDocuments(documents);
+			} finally {
+				// every exit of the adoption passes here, the early ones by the check of actuality
+				// included: otherwise the step stays blocked with nothing left to unblock it
+				this.#enableNextWhenPreviewReady();
+				// last, so that a window closed during the adoption takes the documents left over
+				// off the group with a settled map and a released step behind it
+				this.documentSetup.finishBatchAdoption();
+			}
+		}
+		async #adoptBatchDocuments(documents) {
+			const loadings = this.#loadBatchDocuments(documents.map(({
+				item
+			}) => item.uid));
+			let firstDocument = null;
+			for (const [index, pending] of documents.entries()) {
 				// eslint-disable-next-line no-await-in-loop
 				const documentData = await loadings[index];
+				if (!pending.isCurrent()) {
+					return;
+				}
+				const {
+					item,
+					fileIds,
+					reservationToken
+				} = pending;
+				pending.loading = false;
 				if (documentData === null) {
-					failedItems.push(item);
+					this.documentSetup.failBatchDocuments(fileIds);
 					continue;
 				}
 				try {
-					// the placeholder flag is known to the server only: the blanks of a batch are
-					// created there and never reach the tiles of the blank selector
+					// eslint-disable-next-line no-await-in-loop
+					const named = await this.documentSetup.applyCombinedImageDocumentTitle(documentData, fileIds.length);
+					if (!pending.isCurrent()) {
+						return;
+					}
 					const documentDetails = {
-						...documentData,
+						...named,
 						groupId: this.groupId,
-						hasPlaceholders: item.hasPlaceholders === true
+						hasPlaceholders: main_core.Type.isBoolean(named.hasPlaceholders) ? named.hasPlaceholders : item.hasPlaceholders === true
 					};
+					this.documentSetup.renderDocumentBlock(documentDetails);
 					this.documentsGroup.set(item.uid, documentDetails);
 					this.addInDocumentsGroupUids(item.uid);
-					this.documentSetup.renderDocumentBlock(documentDetails);
 					this.documentSetup.blankSelector.disableSelectedBlank(documentDetails.blankId);
-					if (firstBatchDocument === null) {
-						firstBatchDocument = documentDetails;
-
-						// The dropdown selects documentSetup.setupData.uid, so setting it keeps the preview
-						// and the selected item on the same document even when the group already had documents.
-						this.documentSetup.setupData = documentDetails;
-
-						// the preview needs the first document only, so it starts without waiting for the rest.
-						// Batch documents already exist on the server, so their pages may be prepared before
-						// waitForPagesList() subscribes to blankIsReady.
-						// A failed preview must not stop the rest of the batch from reaching the wizard.
-						previewRendering = this.renderPages(documentDetails, true, false).catch(() => null);
-					}
+					this.documentSetup.recoverBatchDocument(item.documentId);
+					this.documentSetup.documentCounters?.update(this.documentsGroup.size);
+					this.documentSetup.releaseBatchReservation(reservationToken, 1);
+					firstDocument ??= documentDetails;
+					// the map keeps the documents the wizard has not taken yet, so the entry goes last:
+					// anything above may throw, and the document is then still not taken
+					this.#pendingBatchDocuments.delete(item.documentId);
 				} catch {
-					// the document did not make it into the wizard, so it must not stay in the group
-					// either: a row showing a failure while its document goes to the signing is worse
-					// than both. The rest of the batch is applied as usual.
+					// a half-applied document is not in the wizard and must not look like it is: the row
+					// of the file reports the failure and offers a repeat, while the document itself
+					// stays pending until the wizard either takes it or takes it off the group
 					this.documentsGroup.delete(item.uid);
-					this.#removeFromDocumentsGroupUids(item.uid);
-					failedItems.push(item);
-					if (firstBatchDocument?.uid === item.uid) {
-						// the role of the first document goes to the next one that makes it through:
-						// it sets the preview and the selected item on a document of the group
-						firstBatchDocument = null;
-						previewRendering = null;
-					}
+					this.deleteFromDocumentsGroupUids(item.uid);
+					this.documentSetup.failBatchDocuments(fileIds);
 				}
 			}
-			await this.#discardBatchDocuments(failedItems);
-			this.#reportBatchDocumentsFailed(failedItems);
-			this.documentSetup.documentCounters?.update(this.documentsGroup.size);
-			// The places of this commit are held by the counter from here on, so the reservation goes
-			// right away. Keeping it until the preview is ready would count these documents twice, and
-			// a selection made in the meantime would be rejected by a limit that is not reached.
-			this.documentSetup.releaseBatchReservation(reservationToken);
 			this.documentSend.setDocumentsBlock(this.documentsGroup);
-			this.#regionalSettings.documentsGroup = this.documentsGroup;
+			this.#updateRegionalSettingsDocumentsGroup();
 			this.#disableDocumentSectionIfLimitReached();
-			if (firstBatchDocument === null) {
-				return;
+			if (firstDocument !== null) {
+				this.documentSetup.setupData = firstDocument;
+				await this.renderPages(firstDocument, true, false).catch(() => null);
+				if (!documents[0].isCurrent()) {
+					return;
+				}
+				if (this.isGroupDocuments()) {
+					this.#setPreviewDocumentDropdownItems();
+				}
+				this.#togglePreviewDocumentDropdown();
 			}
-			await previewRendering;
-			if (this.isGroupDocuments()) {
-				this.#setPreviewDocumentDropdownItems();
-			}
-			this.#togglePreviewDocumentDropdown();
-			this.#enableNextWhenPreviewReady();
 		}
 
 		/**
@@ -1312,40 +1707,48 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		 * progress of the sending walk the server composition of the group, so a document hidden from
 		 * the user would either be sent along with the rest or hold the completion of the process for
 		 * good. One repeat covers a removal that failed on the way.
+		 *
+		 * The step does not wait for this, but the limit does: a document leaves the group only once
+		 * its removal comes back, so its place stays held until then and is given back one by one as
+		 * the cleanup goes on. Otherwise the next selection passes the count of free places here and
+		 * is refused by the server, which still counts the documents being removed.
 		 */
-		async #discardBatchDocuments(items) {
-			for (const item of items) {
-				const uid = item.uid;
-				if (!main_core.Type.isStringFilled(uid)) {
-					continue;
-				}
-				try {
-					// eslint-disable-next-line no-await-in-loop
-					await this.#api.removeDocument(uid);
-					continue;
-				} catch {
-					// a single repeat, right away
-				}
-				try {
-					// eslint-disable-next-line no-await-in-loop
-					await this.#api.removeDocument(uid);
-				} catch {
-					// The document stays in the group of the server. Nothing else here can take it out,
-					// and hiding the failure would be worse: the row of the file reports it, and the
-					// document itself shows up in the process the next time the group is read.
-				}
-			}
-		}
-
-		/**
-		 * The documents exist on the server but never made it into the wizard, so they would silently
-		 * stay out of the sending: the rows of their files say so instead of showing them as uploaded.
-		 */
-		#reportBatchDocumentsFailed(items) {
-			if (items.length === 0) {
+		async #discardBatchDocuments(documents) {
+			const discarded = documents.filter(({
+				item
+			}) => main_core.Type.isStringFilled(item?.uid));
+			if (discarded.length === 0) {
 				return;
 			}
-			this.documentSetup.failBatchDocuments(items.map(item => String(item.fileId)));
+			this.documentSetup.holdDiscardedDocuments(discarded.length);
+			let heldCount = discarded.length;
+			try {
+				for (const {
+					item
+				} of discarded) {
+					// eslint-disable-next-line no-await-in-loop
+					await this.#removeDiscardedDocument(item.uid);
+					heldCount--;
+					this.documentSetup.releaseDiscardedDocuments(1);
+				}
+			} finally {
+				this.documentSetup.releaseDiscardedDocuments(heldCount);
+			}
+		}
+		async #removeDiscardedDocument(uid) {
+			try {
+				await this.#api.removeDocument(uid);
+				return;
+			} catch {
+				// a single repeat, right away
+			}
+			try {
+				await this.#api.removeDocument(uid);
+			} catch {
+				// The document stays in the group of the server. Nothing else here can take it out,
+				// and hiding the failure would be worse: the row of the file reports it, and the
+				// document itself shows up in the process the next time the group is read.
+			}
 		}
 
 		/**
@@ -1474,6 +1877,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 	}
 
 	exports.B2ESignSettings = B2ESignSettings;
+	exports.getHandOutDocumentContext = getHandOutDocumentContext;
+	exports.isHandOutEnabledForMode = isHandOutEnabledForMode;
+	exports.prepareHandOutRecipients = prepareHandOutRecipients;
 
-})(this.BX.Sign.V2.B2e = this.BX.Sign.V2.B2e || {}, BX, BX.Sign, BX.Sign, BX.Sign.V2, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2.B2e);
+})(this.BX.Sign.V2.B2e = this.BX.Sign.V2.B2e || {}, BX, BX.Event, BX.Sign, BX.Sign, BX.Sign.V2, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2.B2e);
 //# sourceMappingURL=sign-settings.bundle.js.map

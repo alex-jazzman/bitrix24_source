@@ -183,8 +183,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			}
 		},
 		methods: {
+			// A section the user left keeps this field mounted off the document, and `hasFocus` survives a blur
+			// (see onBlur). Such a field must not clear its query or close the search kept for the user's return,
+			// nor answer `handled`: the manager would then skip the rest of its Escape steps.
 			onBeforeEscape() {
-				if (!this.hasFocus) {
+				if (!this.hasFocus || !this.isInDocument()) {
 					return im_v2_lib_escManager.EscEventAction.ignored;
 				}
 				if (this.isEmptyQuery) {
@@ -376,6 +379,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			// parks it). Anything else means the focus has already gone elsewhere and is not ours to move.
 			ownsFocus() {
 				return Boolean(this.$refs.searchContainer?.contains(document.activeElement));
+			},
+			isInDocument() {
+				return Boolean(this.$refs.searchContainer?.isConnected);
 			},
 			// The delayed start focus belongs to the owner of the field: something opened together with
 			// the field can take the focus first (a dialog of the panel), and then the pending focus has

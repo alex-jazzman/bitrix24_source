@@ -128,10 +128,11 @@ $MESS["CRM_TIMELINE_TODO_GUIDE_TITLE"] = "Планируйте всё и сра�
 $MESS["CRM_TIMELINE_TODO_GUIDE_TEXT"] = "Добавляйте дела в календарь, приглашайте коллег, выбирайте клиента и адрес встречи, выделяйте дела цветом";
 $MESS["CRM_TIMELINE_TODO_GUIDE_ARTICLE_TITLE"] = "Как это работает";
 
-$MESS['CRM_TIMELINE_BOOKING_AHA_BEFORE_RESOURCE_TITLE'] = 'Онлайн-запись теперь в CRM';
-$MESS['CRM_TIMELINE_BOOKING_AHA_BEFORE_RESOURCE_TEXT'] = 'Записывайте клиентов прямо из сделки на услуги, аренду или доставку';
-$MESS['CRM_TIMELINE_BOOKING_AHA_AFTER_RESOURCE_TITLE'] = 'Всё готово к работе';
-$MESS['CRM_TIMELINE_BOOKING_AHA_AFTER_RESOURCE_TEXT'] = 'В вашем Битрикс24 уже настроена Онлайн-запись, вы можете прямо сейчас записывать клиентов прямо из сделки на услуги, аренду или доставку';
+$MESS['CRM_TIMELINE_COMMENT_PIN_CHIP'] = 'Закрепить';
+$MESS['CRM_TIMELINE_COMMENT_PIN_LIMIT_HINT'] = 'Можно закрепить не больше #LIMIT# записей. После открепления одной записи можно закрепить новую';
+$MESS['CRM_TIMELINE_COMMENT_PIN_LIMIT_SWITCHED_OFF'] = 'Закрепление выключено. Можно закрепить не больше #LIMIT# записей';
+$MESS['CRM_TIMELINE_COMMENT_SEND_ERROR'] = 'Комментарий не отправлен, текст и вложения сохранились в форме';
+$MESS['CRM_TIMELINE_MENUBAR_COMMENT_EDITOR_LOAD_ERROR'] = 'Не удалось загрузить редактор комментария. Попробуйте ещё раз';
 $MESS['CRM_TIMELINE_SYNC_CHAT_OPEN_ERROR'] = 'Синк создан, но чат не удалось открыть';
 $MESS['CRM_TIMELINE_SYNC_CREATE_BUTTON'] = 'Создать';
 $MESS['CRM_TIMELINE_SYNC_CREATE_ERROR'] = 'Не удалось создать синк, попробуйте ещё раз';

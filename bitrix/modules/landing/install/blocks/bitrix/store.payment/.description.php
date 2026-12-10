@@ -14,5 +14,13 @@ return array(
 		'html' => false,
 		'namespace' => 'bitrix',
 	),
-	'nodes' => array(),
+	'nodes' => array(
+		'bitrix:sale.order.payment' => array(
+			'type' => 'component',
+			'extra' => array(
+				'editStub' => 'getEditStub',
+				'returnTo' => 'finishRequest',
+			),
+		),
+	),
 );

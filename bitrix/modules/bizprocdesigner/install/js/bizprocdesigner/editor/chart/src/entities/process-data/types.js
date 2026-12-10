@@ -1,4 +1,4 @@
-import type { Block, Connection, DiagramTemplate } from '../../shared/types';
+import { type Block, type Connection, type DiagramTemplate } from '../../shared/types';
 
 export type { ProcessDataSelector } from '../../shared/types';
 

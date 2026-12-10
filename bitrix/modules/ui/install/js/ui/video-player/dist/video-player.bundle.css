@@ -264,7 +264,7 @@
 
 .video-js.vjs-audio-wave-skin .vjs-play-progress {
 	height: 100%;
-	background: #468ee5 url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='63' height='30'%3E%3Cpath fill='%23FFF' fill-rule='evenodd' d='M0 0h63v30H0V0zm0 11h2v9H0v-9zm6-1h2v11H6V10zm3 1h2v9H9v-9zm6 1h2v7h-2v-7zm15-1h2v9h-2v-9zm30-1h2v11h-2V10zm-3 1h2v9h-2v-9zm-3 0h2v9h-2v-9zm-27 0h2v9h-2v-9zm12 0h2v9h-2v-9zm6 0h2v9h-2v-9zm-21-1h2v11h-2V10zm12 0h2v11h-2V10zm-24 3h2v5h-2v-5zm9 0h2v5h-2v-5zm21 0h2v5h-2v-5zm6 0h2v5h-2v-5zm-30 1h2v3h-2v-3zm33 0h2v3h-2v-3zM3 7h2v17H3V7zm30 0h2v17h-2V7z'/%3E%3C/svg%3E") left center repeat-x;
+	background: #468ee5 url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='63' height='30' viewBox='0 0 63 30'%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M0 0h63v30H0zm0 11h2v9H0zm6-1h2v11H6zm3 1h2v9H9zm6 1h2v7h-2zm15-1h2v9h-2zm30-1h2v11h-2zm-3 1h2v9h-2zm-3 0h2v9h-2zm-27 0h2v9h-2zm12 0h2v9h-2zm6 0h2v9h-2zm-21-1h2v11h-2zm12 0h2v11h-2zm-24 3h2v5h-2zm9 0h2v5h-2zm21 0h2v5h-2zm6 0h2v5h-2zm-30 1h2v3h-2zm33 0h2v3h-2zM3 7h2v17H3zm30 0h2v17h-2z'/%3E%3C/svg%3E") left center repeat-x;
 	background-size: auto 30px;
 }
 
@@ -284,7 +284,7 @@
 }
 
 .video-js.vjs-audio-wave-skin .vjs-slider {
-	background: #d2d5d9 url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='63' height='30'%3E%3Cpath fill='%23FFF' fill-rule='evenodd' d='M0 0h63v30H0V0zm0 11h2v9H0v-9zm6-1h2v11H6V10zm3 1h2v9H9v-9zm6 1h2v7h-2v-7zm15-1h2v9h-2v-9zm30-1h2v11h-2V10zm-3 1h2v9h-2v-9zm-3 0h2v9h-2v-9zm-27 0h2v9h-2v-9zm12 0h2v9h-2v-9zm6 0h2v9h-2v-9zm-21-1h2v11h-2V10zm12 0h2v11h-2V10zm-24 3h2v5h-2v-5zm9 0h2v5h-2v-5zm21 0h2v5h-2v-5zm6 0h2v5h-2v-5zm-30 1h2v3h-2v-3zm33 0h2v3h-2v-3zM3 7h2v17H3V7zm30 0h2v17h-2V7z'/%3E%3C/svg%3E") left center repeat-x;
+	background: #d2d5d9 url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='63' height='30' viewBox='0 0 63 30'%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M0 0h63v30H0zm0 11h2v9H0zm6-1h2v11H6zm3 1h2v9H9zm6 1h2v7h-2zm15-1h2v9h-2zm30-1h2v11h-2zm-3 1h2v9h-2zm-3 0h2v9h-2zm-27 0h2v9h-2zm12 0h2v9h-2zm6 0h2v9h-2zm-21-1h2v11h-2zm12 0h2v11h-2zm-24 3h2v5h-2zm9 0h2v5h-2zm21 0h2v5h-2zm6 0h2v5h-2zm-30 1h2v3h-2zm33 0h2v3h-2zM3 7h2v17H3zm30 0h2v17h-2z'/%3E%3C/svg%3E") left center repeat-x;
 }
 
 .video-js.vjs-audio-wave-skin .vjs-progress-holder .vjs-load-progress {

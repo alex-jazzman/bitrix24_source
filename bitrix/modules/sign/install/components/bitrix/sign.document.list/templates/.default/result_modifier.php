@@ -15,6 +15,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
  */
 
 $arResult['TOOLBAR_MENU'] = null;
+$menuItems = [];
 
 // Component types that have a server-side Excel export projection. Only these show
 // the gear-menu "Export to Excel" item; the personal/current grids have no export
@@ -58,9 +59,30 @@ if (
 		$exportItem['href'] = (new ExcelExporter())->getControl()->getLink();
 	}
 
+	$menuItems[] = $exportItem;
+}
+
+$protocolUrl = (string)($arResult['SIGNING_PROTOCOL_PRINT_URL'] ?? '');
+if ($protocolUrl !== '')
+{
+	/**
+	 * The protocol is a service view of the whole process, so it lives in the gear menu and not as a button
+	 * of its own next to the filter.
+	 *
+	 * It opens in a side panel of its own instead of following a link: this grid is itself shown inside the
+	 * panel of the "Signing" tab, so a plain link would navigate that panel away from the grid. No `href`
+	 * for the same reason as in the export item: the click of a menu item does not prevent the default.
+	 */
+	$menuItems[] = [
+		'text' => Loc::getMessage('SIGN_DOCUMENT_LIST_SIGNING_PROTOCOL_MENU_ITEM'),
+		'dataset' => ['testid' => 'sign-document-list-signing-protocol-menu-item'],
+		'onclick' => new JsCode(\Bitrix\Sign\Ui\Protocol\ProtocolEntryPoint::getOpenSliderScript($protocolUrl)),
+	];
+}
+
+if ($menuItems !== [])
+{
 	$arResult['TOOLBAR_MENU'] = (new SettingsButton())->setMenu([
-		'items' => [
-			$exportItem,
-		],
+		'items' => $menuItems,
 	]);
 }

@@ -17,7 +17,7 @@ use Bitrix\Vibecodeconnector\Internal\Dto\Catalog\OpenApp\OpenAppPayload;
 use Bitrix\Vibecodeconnector\Internal\Entity\Catalog\CatalogItem;
 use Bitrix\Vibecodeconnector\Internal\Entity\Catalog\CatalogItemType;
 use Bitrix\Vibecodeconnector\Internal\Exception\OpenAppException;
-use Bitrix\Vibecodeconnector\Internal\Integration\Bitrix24\VibePlusPolicy;
+use Bitrix\Vibecodeconnector\Internal\Integration\Bitrix24\VibecodeAvailabilityPolicy;
 use Bitrix\Vibecodeconnector\Internal\Integration\Main\AccessCodes;
 use Bitrix\Vibecodeconnector\Internal\Integration\Main\IconStorageService;
 use Bitrix\Vibecodeconnector\Internal\Repository\Catalog\CatalogItemRepository;
@@ -42,7 +42,7 @@ final class OpenAppLayoutService
 		private readonly OpenAppPayloadBuilder $payloadBuilder = new OpenAppPayloadBuilder(),
 		private readonly OpenAppLayoutRenderer $renderer = new OpenAppLayoutRenderer(),
 		private readonly AccessCodes $accessCodes = new AccessCodes(),
-		private readonly VibePlusPolicy $vibePlusPolicy = new VibePlusPolicy(),
+		private readonly VibecodeAvailabilityPolicy $vibecodeAvailabilityPolicy = new VibecodeAvailabilityPolicy(),
 		private readonly AppChatOnDemandService $appChatOnDemandService = new AppChatOnDemandService(),
 		private readonly LaunchService $launchService = new LaunchService(),
 		private readonly PortalNavigation $portalNavigation = new PortalNavigation(),
@@ -223,13 +223,13 @@ final class OpenAppLayoutService
 		if (!$this->itemRepository->isAccessibleToUser(
 			$catalogItemId,
 			$userId,
-			$this->accessCodes->getUserCodes($userId),
+			$this->accessCodes->getUserCodesForItems($userId, [$catalogItemId]),
 		))
 		{
 			return self::ERROR_ACCESS_DENIED;
 		}
 
-		if ($this->vibePlusPolicy->getAvailability() === false)
+		if ($this->vibecodeAvailabilityPolicy->getAvailability() === false)
 		{
 			return self::ERROR_FEATURE_NOT_AVAILABLE;
 		}
@@ -336,11 +336,21 @@ final class OpenAppLayoutService
 	 */
 	private function errorParams(string $code): array
 	{
+		$accessDenied = in_array($code, [self::ERROR_ACCESS_DENIED, self::ERROR_NOT_FOUND], true);
+
 		return [
 			$code,
-			(string)Loc::getMessage('VIBECODECONNECTOR_OPEN_APP_ERROR_TITLE'),
+			(string)Loc::getMessage(
+				$accessDenied
+					? 'VIBECODECONNECTOR_OPEN_APP_ERROR_ACCESS_DENIED_TITLE'
+					: 'VIBECODECONNECTOR_OPEN_APP_ERROR_TITLE'
+			),
 			(string)(
-				Loc::getMessage('VIBECODECONNECTOR_OPEN_APP_ERROR_' . $code)
+				Loc::getMessage(
+					$accessDenied
+						? 'VIBECODECONNECTOR_OPEN_APP_ERROR_ACCESS_DENIED_HINT'
+						: 'VIBECODECONNECTOR_OPEN_APP_ERROR_' . $code
+				)
 				?: Loc::getMessage('VIBECODECONNECTOR_OPEN_APP_ERROR_DEFAULT')
 			),
 		];

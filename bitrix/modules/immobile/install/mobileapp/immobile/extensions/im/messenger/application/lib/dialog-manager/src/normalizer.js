@@ -25,6 +25,13 @@ jn.define('im/messenger/application/lib/dialog-manager/src/normalizer', (require
 			normalizedOptions.onClose = () => {};
 		}
 
+		// declining by default: a caller that does not handle the error itself keeps the
+		// standard toast of the manager
+		if (!Type.isFunction(options.onOpenError))
+		{
+			normalizedOptions.onOpenError = () => false;
+		}
+
 		if (Type.isUndefined(options.actionsAfterOpen))
 		{
 			normalizedOptions.actionsAfterOpen = [];

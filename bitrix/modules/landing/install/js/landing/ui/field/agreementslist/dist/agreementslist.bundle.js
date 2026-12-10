@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Landing = this.BX.Landing || {};
 this.BX.Landing.UI = this.BX.Landing.UI || {};
-(function (exports, ui_designTokens, ui_designTokens_air, ui_hint, main_core, main_popup, landing_ui_field_basefield, ui_draganddrop_draggable, landing_ui_field_radiobuttonfield, landing_ui_field_smallswitch, landing_ui_field_textareafield, landing_ui_form_formsettingsform, crm_form_client, landing_ui_component_listitem, landing_ui_component_actionpanel, main_loader, landing_backend, landing_ui_panel_formsettingspanel) {
+(function (exports, ui_designTokens, ui_designTokens_air, ui_hint, main_core, main_popup, landing_ui_field_basefield, ui_draganddrop_draggable, landing_ui_field_radiobuttonfield, landing_ui_field_smallswitch, landing_ui_field_textareafield, landing_ui_form_formsettingsform, crm_form_client, landing_ui_component_listitem, landing_ui_component_actionpanel, main_loader, landing_backend, landing_ui_panel_formsettingspanel, main_sidepanel, ui_buttons) {
 	'use strict';
 
 	const PERSONAL_DATA_AGREEMENT_CODE = 'crm_def';
@@ -34,6 +34,454 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 		};
 	}
 
+	function createLazyLegalDocumentFacade(options, onLoaded = () => {})
+	{
+		let facade = null;
+		let document = null;
+		const savedHandlers = new Set();
+		const load = () => {
+			facade ??= main_core.Runtime.loadExtension('crm.legal-document').then(({ LegalDocument }) => {
+				onLoaded(LegalDocument);
+				document = new LegalDocument(options);
+				for (const subscription of savedHandlers)
+				{
+					subscription.unsubscribe = document.onDocumentSaved(subscription.handler);
+				}
+
+				return document;
+			});
+
+			return facade;
+		};
+
+		return {
+			openCatalog: async () => (await load()).openCatalog(),
+			openCard: async (cardOptions) => (await load()).openCard(cardOptions),
+			selectVersion: async (selectionOptions) => (await load()).selectVersion(selectionOptions),
+			onDocumentSaved: (handler) => {
+				const subscription = { handler, unsubscribe: document?.onDocumentSaved(handler) ?? null };
+				savedHandlers.add(subscription);
+
+				return () => {
+					savedHandlers.delete(subscription);
+					subscription.unsubscribe?.();
+				};
+			},
+		};
+	}
+
+	function isLocalPath(value)
+	{
+		return main_core.Type.isStringFilled(value) && value.startsWith('/') && !value.startsWith('//');
+	}
+
+	async function loadVersionChoices(formId, cursor, query)
+	{
+		const response = await main_core.ajax.runAction('crm.v2.LegalRegistry.Catalog.choices', {
+			data: { formId, cursor, limit: 50, query },
+		});
+		const envelope = response.data;
+		const nextCursor = envelope?.data?.nextCursor ?? null;
+		if (!envelope || !Array.isArray(envelope.errors) || envelope.errors.length > 0
+			|| !Array.isArray(envelope.data?.choices)
+			|| (nextCursor !== null && (!Number.isSafeInteger(nextCursor) || nextCursor <= 0)))
+		{
+			throw new Error('Invalid version choices response');
+		}
+
+		return { choices: envelope.data.choices, nextCursor };
+	}
+
+	function renderChoicesError(content, load)
+	{
+		main_core.Dom.clean(content);
+		content.append(main_core.Dom.create('div', {
+			attrs: { role: 'alert' },
+			text: main_core.Loc.getMessage('CRM_LEGAL_DOCUMENT_CATALOG_UNAVAILABLE'),
+		}));
+		new ui_buttons.Button({ text: main_core.Loc.getMessage('CRM_LEGAL_DOCUMENT_RELOAD'), onclick: load }).renderTo(content);
+	}
+
+	function renderChoicesLoading(content)
+	{
+		main_core.Dom.clean(content);
+		content.append(main_core.Dom.create('div', {
+			attrs: { role: 'status' },
+			text: main_core.Loc.getMessage('CRM_LEGAL_DOCUMENT_LOADING'),
+		}));
+	}
+
+	function mountChoicesPage(content, page, options, facade, LegalDocument, navigation, onSelected)
+	{
+		return LegalDocument.mountVersionSelector(content, {
+			choices: page.choices,
+			searchQuery: navigation.query,
+			nextCursor: page.nextCursor,
+			expectedSourceRevision: options.expectedSourceRevision,
+			verifyAction: 'crm.v2.LegalRegistry.Catalog.verifyVersion',
+			openCard: (cardOptions) => facade.openCard({ ...cardOptions, formId: options.formId }),
+			onSearch: navigation.search,
+			onNextPage: navigation.next,
+			onReload: navigation.reload,
+			onSelected,
+		});
+	}
+
+	function createLegalDocumentIntegration(bootstrap)
+	{
+		if (bootstrap?.enabled !== true || !isLocalPath(bootstrap.catalogUrl) || !isLocalPath(bootstrap.cardUrl))
+		{
+			return null;
+		}
+
+		let closeSelector = null;
+		let legalDocumentClass = null;
+		const facade = createLazyLegalDocumentFacade({
+			catalogUrl: bootstrap.catalogUrl,
+			cardUrl: bootstrap.cardUrl,
+			openSlider: (url) => main_sidepanel.SidePanel.Instance.open(url, { cacheable: false }),
+			chooseVersion: (options) => new Promise((resolve) => {
+				closeSelector?.();
+				const content = main_core.Dom.create('div', { attrs: { 'data-testid': 'crm-legal-version-selector' } });
+				const sliderUrl = `crm-legal-version-selector-${main_core.Text.getRandom()}`;
+				let mounted = null;
+				let disposed = false;
+				let generation = 0;
+				let cursor = null;
+				let query = '';
+				const dispose = () => {
+					if (disposed)
+					{
+						return;
+					}
+
+					disposed = true;
+					generation++;
+					mounted?.unmount();
+					mounted = null;
+					closeSelector = null;
+					resolve(null);
+				};
+
+				const close = () => {
+					dispose();
+					main_sidepanel.SidePanel.Instance.getSlider(sliderUrl)?.close();
+				};
+				closeSelector = close;
+				const load = async (pageCursor = cursor, searchQuery = query) => {
+					if (disposed)
+					{
+						return;
+					}
+
+					cursor = pageCursor;
+					query = searchQuery;
+					const current = ++generation;
+					mounted?.unmount();
+					mounted = null;
+					renderChoicesLoading(content);
+					try
+					{
+						const page = await loadVersionChoices(options.formId, pageCursor, searchQuery);
+						if (disposed || current !== generation)
+						{
+							return;
+						}
+
+						main_core.Dom.clean(content);
+						mounted = mountChoicesPage(content, page, options, facade, legalDocumentClass, {
+							query: searchQuery,
+							search: (value) => load(null, value),
+							next: () => load(page.nextCursor, searchQuery),
+							reload: () => load(pageCursor, searchQuery),
+						}, (selection) => {
+							resolve({ ...selection, status: 'published' });
+							close();
+						});
+						if (page.choices.length === 0)
+						{
+							content.append(main_core.Dom.create('div', { text: main_core.Loc.getMessage('CRM_LEGAL_DOCUMENT_EMPTY') }));
+						}
+					}
+					catch
+					{
+						if (!disposed && current === generation)
+						{
+							renderChoicesError(content, () => {
+								void load();
+							});
+						}
+					}
+				};
+				main_sidepanel.SidePanel.Instance.open(sliderUrl, {
+					cacheable: false,
+					contentCallback: () => {
+						void load();
+
+						return Promise.resolve(content);
+					},
+					events: { onClose: dispose, onDestroy: dispose },
+				});
+			}),
+		}, (LegalDocument) => {
+			legalDocumentClass = LegalDocument;
+		});
+
+		return {
+			enabled: true,
+			capabilities: bootstrap.capabilities,
+			facade,
+			destroy: () => closeSelector?.(),
+		};
+	}
+
+	const BEHAVIORS = {
+		type1: { checked: true, required: true },
+		type2: { checked: false, required: true },
+		type3: { checked: true, required: false },
+		type4: { checked: false, required: false },
+	};
+
+	function copyBindings(bindings)
+	{
+		return {
+			expectedSourceRevision: bindings.expectedSourceRevision,
+			items: bindings.items
+				.map((item) => ({
+					documentId: item.documentId,
+					versionId: item.versionId,
+					checked: item.checked,
+					required: item.required,
+					order: item.order,
+					notice: item.notice,
+				}))
+				.sort((left, right) => left.order - right.order)
+				.map((item, order) => ({ ...item, order })),
+		};
+	}
+
+	class LegalDocumentsAdapter
+	{
+		#formId;
+		#bindings;
+		#capabilities;
+		#facade;
+		#onChange;
+		#onRefresh;
+		#unsubscribe = null;
+		#destroyed = false;
+		#requestGeneration = 0;
+
+		constructor(options)
+		{
+			this.#formId = options.formId;
+			this.#bindings = copyBindings(options.bindings);
+			this.#capabilities = {
+				canRead: options.capabilities?.canRead === true,
+				canEdit: options.capabilities?.canEdit === true,
+				canBind: options.capabilities?.canBind === true,
+			};
+			this.#facade = options.facade
+				?? (options.facadeOptions ? createLazyLegalDocumentFacade(options.facadeOptions) : null);
+			this.#onChange = options.onChange ?? (() => {});
+			this.#onRefresh = options.onRefresh ?? (() => {});
+			if (this.#facade && this.#capabilities.canRead)
+			{
+				this.#unsubscribe = this.#facade.onDocumentSaved(() => {
+					if (!this.#destroyed)
+					{
+						this.#onRefresh();
+					}
+				});
+			}
+		}
+
+		getCapabilities()
+		{
+			return { ...this.#capabilities };
+		}
+
+		getValue()
+		{
+			return copyBindings(this.#bindings);
+		}
+
+		getBehaviorOptions()
+		{
+			return ['type1', 'type2', 'type3', 'type4'];
+		}
+
+		getBehavior(documentId)
+		{
+			const item = this.#bindings.items.find((binding) => binding.documentId === documentId);
+			if (!item)
+			{
+				return null;
+			}
+
+			return this.getBehaviorOptions().find((behavior) => {
+				const flags = BEHAVIORS[behavior];
+
+				return flags.checked === item.checked && flags.required === item.required;
+			}) ?? null;
+		}
+
+		openCatalog()
+		{
+			if (this.#destroyed || !this.#capabilities.canRead)
+			{
+				return null;
+			}
+
+			return this.#facade?.openCatalog();
+		}
+
+		openCard(documentId, versionId)
+		{
+			if (this.#destroyed || !this.#capabilities.canEdit)
+			{
+				return null;
+			}
+
+			return this.#facade?.openCard(documentId
+				? { documentId, versionId, formId: this.#formId || undefined }
+				: undefined);
+		}
+
+		async selectVersion()
+		{
+			if (this.#destroyed || !this.#capabilities.canBind || !this.#facade || this.#formId <= 0)
+			{
+				return null;
+			}
+
+			const requestGeneration = ++this.#requestGeneration;
+			const selected = await this.#facade.selectVersion({
+				formId: this.#formId,
+				expectedSourceRevision: this.#bindings.expectedSourceRevision,
+			});
+			if (
+				this.#destroyed
+				|| requestGeneration !== this.#requestGeneration
+				|| !selected
+				|| selected.expectedSourceRevision !== this.#bindings.expectedSourceRevision
+				|| !Number.isSafeInteger(selected.documentId)
+				|| !Number.isSafeInteger(selected.versionId)
+			)
+			{
+				return null;
+			}
+
+			const existing = this.#bindings.items.find((item) => item.documentId === selected.documentId);
+			if (existing)
+			{
+				existing.versionId = selected.versionId;
+			}
+			else
+			{
+				this.#bindings.items.push({
+					documentId: selected.documentId,
+					versionId: selected.versionId,
+					checked: false,
+					required: true,
+					order: this.#bindings.items.length,
+					notice: '',
+				});
+			}
+
+			this.#emit();
+
+			return selected;
+		}
+
+		setBehavior(documentId, behavior)
+		{
+			if (!Object.prototype.hasOwnProperty.call(BEHAVIORS, behavior))
+			{
+				throw new RangeError('Unsupported legal document behavior');
+			}
+
+			const item = this.#getEditableItem(documentId);
+			Object.assign(item, BEHAVIORS[behavior]);
+			this.#emit();
+		}
+
+		setNotice(documentId, notice)
+		{
+			const item = this.#getEditableItem(documentId);
+			item.notice = notice;
+			this.#emit();
+		}
+
+		reorder(documentId, targetOrder)
+		{
+			this.#requireBinding();
+			const items = this.#bindings.items;
+			const currentOrder = items.findIndex((item) => item.documentId === documentId);
+			if (currentOrder < 0)
+			{
+				return;
+			}
+
+			const nextOrder = Math.max(0, Math.min(items.length - 1, targetOrder));
+			items.splice(nextOrder, 0, items.splice(currentOrder, 1)[0]);
+			this.#bindings.items = items.map((item, order) => ({ ...item, order }));
+			this.#emit();
+		}
+
+		remove(documentId)
+		{
+			this.#requireBinding();
+			this.#bindings.items = this.#bindings.items
+				.filter((item) => item.documentId !== documentId)
+				.map((item, order) => ({ ...item, order }));
+			this.#emit();
+		}
+
+		reload(bindings)
+		{
+			if (!this.#destroyed)
+			{
+				this.#requestGeneration++;
+				this.#bindings = copyBindings(bindings);
+			}
+		}
+
+		destroy()
+		{
+			this.#destroyed = true;
+			this.#requestGeneration++;
+			this.#unsubscribe?.();
+			this.#unsubscribe = null;
+		}
+
+		#getEditableItem(documentId)
+		{
+			this.#requireBinding();
+			const item = this.#bindings.items.find((binding) => binding.documentId === documentId);
+			if (!item)
+			{
+				throw new RangeError('Legal document binding not found');
+			}
+
+			return item;
+		}
+
+		#requireBinding()
+		{
+			if (this.#destroyed || !this.#capabilities.canBind)
+			{
+				throw new Error('Legal document binding unavailable');
+			}
+		}
+
+		#emit()
+		{
+			this.#onChange(this.getValue());
+		}
+	}
+
+	let legalDocumentIntegrationFactory = null;
 	/**
 	 * @memberOf BX.Landing.UI.Field
 	 */
@@ -41,6 +489,11 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 		constructor(options) {
 			super(options);
 			this.setEventNamespace('BX.Landing.UI.Field.AgreementsList');
+			this.legalDocumentIntegration = options.legalDocumentIntegration || legalDocumentIntegrationFactory?.(options.formOptions) || createLegalDocumentIntegration(options.formOptions?.data?.legalDocumentIntegration) || null;
+			this.legalDocumentEnabled = this.legalDocumentIntegration?.enabled === true && Boolean(this.legalDocumentIntegration.facade || this.legalDocumentIntegration.facadeOptions);
+			this.legalDocumentErrors = new Map();
+			this.legalDocumentCreationPending = false;
+			this.legalDocumentNoticeEditing = false;
 			this.onSelectAgreementClick = this.onSelectAgreementClick.bind(this);
 			this.onCreateAgreementClick = this.onCreateAgreementClick.bind(this);
 			this.onUserConsentEditSave = this.onUserConsentEditSave.bind(this);
@@ -50,9 +503,19 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 			this.items = [];
 			this.destroyed = false;
 			this.hintBindings = [];
+			this.legalDocumentsAdapter = this.createLegalDocumentsAdapter();
 			main_core.Dom.attr(this.layout, 'data-testid', 'landing-agreements-root');
 			main_core.Dom.replace(this.input, this.getListContainer());
 			main_core.Dom.append(this.getActionsContainer(), this.layout);
+			if (this.legalDocumentEnabled && this.legalDocumentsAdapter?.getCapabilities().canRead) {
+				main_core.Dom.append(this.getLegalDocumentsContainer(), this.layout);
+				this.renderLegalDocuments();
+			}
+			if (this.legalDocumentEnabled) {
+				const capabilities = this.legalDocumentsAdapter.getCapabilities();
+				main_core.Dom.attr(this.getSelectAgreementButton(), 'aria-disabled', String(!capabilities.canBind));
+				main_core.Dom.attr(this.getCreateAgreementButton(), 'aria-disabled', String(!capabilities.canEdit));
+			}
 			void this.showAgreementLoader();
 			crm_form_client.FormClient.getInstance().prepareOptions(this.options.formOptions, {
 				agreements: this.options.value
@@ -88,6 +551,49 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 			const addCustomEvent = main_core.Reflection.getClass('top.BX.addCustomEvent');
 			addCustomEvent(window.top, 'main-user-consent-to-list', this.onUserConsentEditCancel);
 			addCustomEvent(window.top, 'main-user-consent-saved', this.onUserConsentEditSave);
+		}
+		static configureLegalDocuments(factory) {
+			legalDocumentIntegrationFactory = main_core.Type.isFunction(factory) ? factory : null;
+		}
+		createLegalDocumentsAdapter() {
+			if (!this.legalDocumentEnabled) {
+				return null;
+			}
+			const bindings = this.options.formOptions?.data?.legalDocuments;
+			const formId = Number(this.options.formOptions?.id || 0);
+			const capabilities = this.legalDocumentIntegration.capabilities || {};
+			return new LegalDocumentsAdapter({
+				formId,
+				bindings: main_core.Type.isPlainObject(bindings) && main_core.Type.isArray(bindings.items) ? {
+					...bindings,
+					// The editor bootstrap serializes PHP null as an empty string.
+					expectedSourceRevision: bindings.expectedSourceRevision === '' ? null : bindings.expectedSourceRevision
+				} : {
+					items: [],
+					expectedSourceRevision: null
+				},
+				facade: this.legalDocumentIntegration.facade,
+				facadeOptions: this.legalDocumentIntegration.facadeOptions,
+				capabilities: {
+					canRead: capabilities.canRead === true,
+					canEdit: capabilities.canEdit === true,
+					canBind: capabilities.canBind === true && formId > 0
+				},
+				onChange: value => {
+					this.emit('onChange', {
+						skipPrepare: true,
+						debouncePreview: this.legalDocumentNoticeEditing,
+						legalDocuments: value
+					});
+				},
+				onRefresh: () => {
+					if (this.legalDocumentCreationPending) {
+						this.legalDocumentCreationPending = false;
+						this.showLegalDocumentCreated();
+					}
+					this.legalDocumentIntegration.onRefresh?.();
+				}
+			});
 		}
 		getAgreementsList() {
 			return this.cache.remember('agreementsList', () => {
@@ -152,9 +658,28 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 				<div class="landing-ui-field-agreements-list-actions-container">
 					${this.getSelectAgreementButton()}
 					${this.getCreateAgreementButton()}
+					${this.legalDocumentEnabled ? this.getLegacyAgreementActions() : ''}
 				</div>
 			`;
 			});
+		}
+		getLegacyAgreementActions() {
+			return this.cache.remember('legacyAgreementActions', () => main_core.Tag.render`
+			<div class="landing-ui-field-agreements-list-legacy-actions">
+				<span class="landing-ui-field-agreements-list-actions-button" role="button" tabindex="0"
+					data-testid="landing-agreements-legacy-select-btn"
+					onclick="${this.onLegacySelectAgreementClick.bind(this)}"
+					onkeydown="${this.onActionKeyDown.bind(this)}">
+					${main_core.Loc.getMessage('LANDING_LEGAL_DOCUMENT_LEGACY_SELECT')}
+				</span>
+				<span class="landing-ui-field-agreements-list-actions-button" role="button" tabindex="0"
+					data-testid="landing-agreements-legacy-create-btn"
+					onclick="${this.onLegacyCreateAgreementClick.bind(this)}"
+					onkeydown="${this.onActionKeyDown.bind(this)}">
+					${main_core.Loc.getMessage('LANDING_LEGAL_DOCUMENT_LEGACY_CREATE')}
+				</span>
+			</div>
+		`);
 		}
 		getSelectAgreementButton() {
 			return this.cache.remember('selectAgreementButton', () => {
@@ -192,7 +717,7 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 		getAgreementsMenu() {
 			return this.cache.remember('agreementsMenu', () => {
 				const menu = new main_popup.Menu({
-					bindElement: this.getSelectAgreementButton(),
+					bindElement: this.legalDocumentEnabled ? this.getLegacyAgreementActions().querySelector('[data-testid="landing-agreements-legacy-select-btn"]') : this.getSelectAgreementButton(),
 					autoHide: true,
 					maxWidth: 400,
 					maxHeight: 205,
@@ -463,7 +988,7 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 				if (!showText) {
 					helpLayout.open = false;
 				}
-				const key = available ? null : typeField.getValue() === 'type5' ? 'LANDING_AGREEMENT_NOTICE_DISABLED_ACCEPT_BY_SUBMIT_HINT' : 'LANDING_AGREEMENT_NOTICE_DISABLED_REQUIRED_HINT';
+				const key = available ? null : 'LANDING_AGREEMENT_NOTICE_DISABLED_REQUIRED_HINT';
 				if (disabledHintKey !== key) {
 					disabledHintKey = key;
 					this.removeHint(switchLayout);
@@ -504,7 +1029,7 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 				main_core.Dom.attr(element, 'tabindex', disabled ? '0' : '-1');
 				main_core.Dom.style(element, 'pointer-events', disabled ? 'auto' : null);
 				this.removeHint(element);
-				const hint = main_core.Loc.getMessage('LANDING_AGREEMENT_ACCEPT_BY_SUBMIT_HINT');
+				const hint = main_core.Loc.getMessage('LANDING_AGREEMENT_NOTICE_DISABLED_ACCEPT_BY_SUBMIT_HINT');
 				if (disabled && main_core.Type.isStringFilled(hint)) {
 					this.bindHint(element, hint);
 				}
@@ -573,21 +1098,220 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 		}
 		onSelectAgreementClick(event) {
 			event.preventDefault();
+			if (this.legalDocumentEnabled) {
+				void this.selectLegalDocumentVersion();
+				return;
+			}
+			this.onLegacySelectAgreementClick(event);
+		}
+		onLegacySelectAgreementClick(event) {
+			event.preventDefault();
 			if (this.destroyed) {
 				return;
 			}
 			const menu = this.getAgreementsMenu();
-			if (!menu.getPopupWindow().isShown()) {
-				menu.show();
-			} else {
+			if (menu.getPopupWindow().isShown()) {
 				menu.close();
+			} else {
+				menu.show();
 			}
 		}
 		onCreateAgreementClick(event) {
 			event.preventDefault();
+			if (this.legalDocumentEnabled) {
+				if (this.legalDocumentsAdapter?.getCapabilities().canEdit) {
+					this.legalDocumentCreationPending = true;
+					Promise.resolve(this.legalDocumentsAdapter.openCard()).catch(error => {
+						if (!this.destroyed) {
+							this.legalDocumentCreationPending = false;
+							this.setLegalDocumentError(0);
+							this.emit('onError', {
+								errors: [error]
+							});
+						}
+					});
+				}
+				return;
+			}
+			this.onLegacyCreateAgreementClick(event);
+		}
+		onLegacyCreateAgreementClick(event) {
+			event.preventDefault();
 			this.editAgreement({
 				id: 0
 			});
+		}
+		async selectLegalDocumentVersion() {
+			if (this.destroyed || !this.legalDocumentsAdapter?.getCapabilities().canBind) {
+				return;
+			}
+			try {
+				const selected = await this.legalDocumentsAdapter.selectVersion();
+				if (selected && !this.destroyed) {
+					this.legalDocumentErrors.delete(selected.documentId);
+					this.renderLegalDocuments();
+				}
+			} catch (error) {
+				if (!this.destroyed) {
+					this.setLegalDocumentError(0);
+					this.emit('onError', {
+						errors: [error]
+					});
+				}
+			}
+		}
+		getLegalDocumentsContainer() {
+			return this.cache.remember('legalDocumentsContainer', () => main_core.Tag.render`
+			<section class="landing-ui-field-agreements-list-documents"
+				data-testid="landing-agreements-legal-documents"
+				aria-label="${main_core.Loc.getMessage('LANDING_LEGAL_DOCUMENT_SECTION')}">
+				<h3>${main_core.Loc.getMessage('LANDING_LEGAL_DOCUMENT_SECTION')}</h3>
+				<div data-testid="landing-agreements-document-items"></div>
+				<p class="landing-ui-field-agreements-list-document-error" role="alert"
+					data-testid="landing-agreements-document-common-error" hidden></p>
+			</section>
+		`);
+		}
+		createLegalDocumentButton(label, testId, onClick) {
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'landing-ui-field-agreements-list-document-button';
+			button.textContent = label;
+			button.dataset.testid = testId;
+			main_core.Event.bind(button, 'click', onClick);
+			return button;
+		}
+		renderLegalDocuments() {
+			if (this.destroyed || !this.legalDocumentsAdapter) {
+				return;
+			}
+			const section = this.getLegalDocumentsContainer();
+			const list = section.querySelector('[data-testid="landing-agreements-document-items"]');
+			this.unbindLayout(list);
+			main_core.Dom.clean(list);
+			const bindings = this.legalDocumentsAdapter.getValue();
+			const canBind = this.legalDocumentsAdapter.getCapabilities().canBind;
+			for (const item of bindings.items) {
+				const row = document.createElement('div');
+				row.className = 'landing-ui-field-agreements-list-document';
+				row.dataset.testid = `landing-agreements-document-${item.documentId}`;
+				row.dataset.versionId = String(item.versionId);
+				const title = document.createElement('strong');
+				title.dataset.testid = 'landing-agreements-selected-document';
+				title.textContent = main_core.Loc.getMessage('LANDING_LEGAL_DOCUMENT_ITEM', {
+					'#DOCUMENT_ID#': item.documentId,
+					'#VERSION_ID#': item.versionId
+				});
+				row.append(title);
+				if (canBind) {
+					row.append(this.createLegalDocumentControls(item, bindings.items.length));
+				}
+				const error = this.legalDocumentErrors.get(item.documentId);
+				if (error) {
+					const message = document.createElement('p');
+					message.className = 'landing-ui-field-agreements-list-document-error';
+					message.setAttribute('role', 'alert');
+					message.textContent = error;
+					row.append(message);
+				}
+				list.append(row);
+			}
+			const commonError = section.querySelector('[data-testid="landing-agreements-document-common-error"]');
+			commonError.textContent = this.legalDocumentErrors.get(0) || '';
+			commonError.hidden = !commonError.textContent;
+			if (bindings.items.length === 0 && commonError.hidden) {
+				section.remove();
+			} else if (!section.isConnected) {
+				main_core.Dom.append(section, this.layout);
+			}
+		}
+		createLegalDocumentControls(item, count) {
+			const controls = document.createElement('div');
+			controls.className = 'landing-ui-field-agreements-list-document-controls';
+			const behavior = document.createElement('select');
+			behavior.dataset.testid = `landing-agreements-document-behavior-${item.documentId}`;
+			behavior.setAttribute('aria-label', main_core.Loc.getMessage('LANDING_LEGAL_DOCUMENT_BEHAVIOR', {
+				'#DOCUMENT_ID#': item.documentId
+			}));
+			for (const type of this.legalDocumentsAdapter.getBehaviorOptions()) {
+				const option = document.createElement('option');
+				option.value = type;
+				option.textContent = main_core.Loc.getMessage(`LANDING_LEGAL_DOCUMENT_BEHAVIOR_${type.toUpperCase()}`);
+				behavior.append(option);
+			}
+			behavior.value = this.legalDocumentsAdapter.getBehavior(item.documentId) || 'type2';
+			main_core.Event.bind(behavior, 'change', () => {
+				this.legalDocumentsAdapter.setBehavior(item.documentId, behavior.value);
+			});
+			controls.append(behavior);
+			const notice = document.createElement('textarea');
+			notice.value = item.notice;
+			notice.dataset.testid = `landing-agreements-document-notice-${item.documentId}`;
+			notice.setAttribute('aria-label', main_core.Loc.getMessage('LANDING_LEGAL_DOCUMENT_NOTICE', {
+				'#DOCUMENT_ID#': item.documentId
+			}));
+			main_core.Event.bind(notice, 'input', () => {
+				this.legalDocumentNoticeEditing = true;
+				this.legalDocumentsAdapter.setNotice(item.documentId, notice.value);
+				this.legalDocumentNoticeEditing = false;
+			});
+			controls.append(notice);
+			if (this.legalDocumentsAdapter.getCapabilities().canEdit) {
+				controls.append(this.createLegalDocumentButton(main_core.Loc.getMessage('LANDING_LEGAL_DOCUMENT_EDIT', {
+					'#DOCUMENT_ID#': item.documentId
+				}), `landing-agreements-document-edit-${item.documentId}`, () => this.legalDocumentsAdapter.openCard(item.documentId, item.versionId)));
+			}
+			for (const [direction, key] of [[-1, 'UP'], [1, 'DOWN']]) {
+				const button = this.createLegalDocumentButton(main_core.Loc.getMessage(`LANDING_LEGAL_DOCUMENT_MOVE_${key}`, {
+					'#DOCUMENT_ID#': item.documentId
+				}), `landing-agreements-document-move-${key.toLowerCase()}-${item.documentId}`, () => {
+					this.legalDocumentsAdapter.reorder(item.documentId, item.order + direction);
+					this.renderLegalDocuments();
+					this.restoreLegalDocumentFocus(item.documentId, `landing-agreements-document-move-${key.toLowerCase()}-${item.documentId}`);
+				});
+				button.disabled = direction < 0 ? item.order === 0 : item.order === count - 1;
+				controls.append(button);
+			}
+			controls.append(this.createLegalDocumentButton(main_core.Loc.getMessage('LANDING_LEGAL_DOCUMENT_REMOVE', {
+				'#DOCUMENT_ID#': item.documentId
+			}), `landing-agreements-document-remove-${item.documentId}`, () => {
+				const remaining = this.legalDocumentsAdapter.getValue().items.filter(binding => binding.documentId !== item.documentId);
+				const focusItem = remaining[Math.min(item.order, remaining.length - 1)];
+				this.legalDocumentsAdapter.remove(item.documentId);
+				this.renderLegalDocuments();
+				if (focusItem) {
+					this.restoreLegalDocumentFocus(focusItem.documentId, `landing-agreements-document-remove-${focusItem.documentId}`);
+				} else {
+					this.getSelectAgreementButton().focus();
+				}
+			}));
+			return controls;
+		}
+		restoreLegalDocumentFocus(documentId, preferredTestId) {
+			const row = this.getLegalDocumentsContainer().querySelector(`[data-testid="landing-agreements-document-${documentId}"]`);
+			const preferred = row?.querySelector(`[data-testid="${preferredTestId}"]`);
+			const fallback = row?.querySelector('button:not(:disabled)');
+			if (preferred && !preferred.disabled) {
+				preferred.focus();
+			} else if (fallback) {
+				fallback.focus();
+			} else if (row) {
+				row.tabIndex = -1;
+				row.focus();
+			}
+		}
+		setLegalDocumentError(documentId, message = null) {
+			this.legalDocumentErrors.set(documentId, message || main_core.Loc.getMessage('LANDING_LEGAL_DOCUMENT_SAVE_CONFLICT'));
+			this.renderLegalDocuments();
+		}
+		showLegalDocumentCreated() {
+			const oldMessage = this.layout.querySelector('[data-testid="landing-agreements-created-message"]');
+			oldMessage?.remove();
+			const message = document.createElement('p');
+			message.dataset.testid = 'landing-agreements-created-message';
+			message.setAttribute('role', 'status');
+			message.textContent = main_core.Loc.getMessage('LANDING_LEGAL_DOCUMENT_CREATED');
+			this.getActionsContainer().append(message);
 		}
 
 		// eslint-disable-next-line class-methods-use-this
@@ -930,6 +1654,8 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 				return;
 			}
 			this.destroyed = true;
+			this.legalDocumentsAdapter?.destroy();
+			this.legalDocumentIntegration?.destroy?.();
 			const removeCustomEvent = main_core.Reflection.getClass('top.BX.removeCustomEvent');
 			removeCustomEvent(window.top, 'main-user-consent-to-list', this.onUserConsentEditCancel);
 			removeCustomEvent(window.top, 'main-user-consent-saved', this.onUserConsentEditSave);
@@ -959,5 +1685,5 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 
 	exports.AgreementsList = AgreementsList;
 
-})(this.BX.Landing.UI.Field = this.BX.Landing.UI.Field || {}, window, window, BX.UI, BX, BX.Main, BX.Landing.UI.Field, BX.UI.DragAndDrop, BX.Landing.UI.Field, BX.Landing.UI.Field, BX.Landing.UI.Field, BX.Landing.UI.Form, BX.Crm.Form, BX.Landing.UI.Component, BX.Landing.UI.Component, BX, BX.Landing, BX.Landing.UI.Panel);
+})(this.BX.Landing.UI.Field = this.BX.Landing.UI.Field || {}, window, window, BX.UI, BX, BX.Main, BX.Landing.UI.Field, BX.UI.DragAndDrop, BX.Landing.UI.Field, BX.Landing.UI.Field, BX.Landing.UI.Field, BX.Landing.UI.Form, BX.Crm.Form, BX.Landing.UI.Component, BX.Landing.UI.Component, BX, BX.Landing, BX.Landing.UI.Panel, BX.SidePanel, BX.UI);
 //# sourceMappingURL=agreementslist.bundle.js.map

@@ -16,11 +16,13 @@ export const SubTasksChip = {
 	},
 	directives: { hint },
 	inject: {
+		analytics: {},
+		cardType: {},
+		embedded: { default: false },
 		task: {},
 		taskId: {},
 		isEdit: {},
 		isTemplate: {},
-		analytics: {},
 	},
 	setup(): { task: TaskModel }
 	{
@@ -68,7 +70,11 @@ export const SubTasksChip = {
 					this.highlightField();
 					onClose?.();
 				},
-				analytics: this.analytics,
+				analyticsContext: {
+					params: this.analytics,
+					cardType: this.cardType,
+					embedded: this.embedded,
+				},
 			});
 		},
 		highlightField(): void

@@ -6,7 +6,6 @@ jn.define('more-menu/block/company/tariff-plate/src/enum/tariff-plate-state-enum
 	const { BaseEnum } = require('utils/enums/base');
 
 	const { Family } = require('more-menu/block/company/tariff-plate/src/const');
-	const { TariffPlateCtaEnum } = require('more-menu/block/company/tariff-plate/src/enum/tariff-plate-cta-enum');
 	const { TariffPlateSubtitleEnum } = require('more-menu/block/company/tariff-plate/src/enum/tariff-plate-subtitle-enum');
 
 	const SUPPORTED_FAMILIES = new Set(Object.values(Family));
@@ -51,6 +50,8 @@ jn.define('more-menu/block/company/tariff-plate/src/enum/tariff-plate-state-enum
 	/**
 	 * Per-state presentation config for the tariff plate, mirrors backend ALG-01.
 	 * `image: null` means the icon is resolved by license family instead of the state.
+	 * The purchase button is not a part of the state: it follows the purchase action of the server
+	 * (`resolveTariffCta` of the card set).
 	 *
 	 * @extends {BaseEnum<TariffPlateStateEnum>}
 	 */
@@ -63,7 +64,6 @@ jn.define('more-menu/block/company/tariff-plate/src/enum/tariff-plate-state-enum
 			title: Loc.getMessage('M_TARIFF_PLATE_TARIFF_TITLE'),
 			subtitle: TariffPlateSubtitleEnum.TARIFF_NAME,
 			subtitleLeads: true,
-			cta: TariffPlateCtaEnum.BUY,
 		});
 
 		static DEMO = new TariffPlateStateEnum('demo', {
@@ -71,31 +71,26 @@ jn.define('more-menu/block/company/tariff-plate/src/enum/tariff-plate-state-enum
 			background: 'basic',
 			title: Loc.getMessage('M_TARIFF_PLATE_DEMO_NAME'),
 			subtitle: TariffPlateSubtitleEnum.DEMO_DATE,
-			cta: TariffPlateCtaEnum.BUY,
 		});
 
 		static ACTIVE = new TariffPlateStateEnum('active', {
 			subtitle: TariffPlateSubtitleEnum.EXPIRE_DATE,
-			cta: TariffPlateCtaEnum.UPGRADE,
 		});
 
 		static AUTOPAY = new TariffPlateStateEnum('autopay', {
 			subtitle: TariffPlateSubtitleEnum.EXPIRE_DATE,
-			cta: TariffPlateCtaEnum.UPGRADE,
 		});
 
 		static ALMOST_EXPIRED = new TariffPlateStateEnum('almostExpired', {
 			image: 'expired',
 			background: 'alert',
 			subtitle: TariffPlateSubtitleEnum.DAYS_LEFT,
-			cta: TariffPlateCtaEnum.RENEW,
 		});
 
 		static EXPIRED = new TariffPlateStateEnum('expired', {
 			image: 'expired',
 			background: 'alert',
 			subtitle: TariffPlateSubtitleEnum.EXPIRED,
-			cta: TariffPlateCtaEnum.RENEW,
 		});
 
 		/**
@@ -143,11 +138,6 @@ jn.define('more-menu/block/company/tariff-plate/src/enum/tariff-plate-state-enum
 		isSubtitleLeading()
 		{
 			return this.getValue().subtitleLeads === true;
-		}
-
-		getCta()
-		{
-			return this.getValue().cta;
 		}
 	}
 

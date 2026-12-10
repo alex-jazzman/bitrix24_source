@@ -10,7 +10,6 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 		aiButton = null;
 		copilotContext = null;
 		copilotCategory = null;
-		useCopilotInIframe = false;
 		copilotFinishInitPromise = new Promise(() => {});
 		isEditorSaved = false;
 		copilotSettingsEventsBound = false;
@@ -76,7 +75,8 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 			this.image.dataset.fileid2x = this.content.id2x;
 			this.hiddenImage = main_core.Dom.create("img", {
 				props: {
-					className: "landing-ui-field-image-hidden"
+					className: "landing-ui-field-image-hidden",
+					alt: ''
 				}
 			});
 			if (main_core.Type.isPlainObject(this.content) && "src" in this.content) {
@@ -102,22 +102,20 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 
 			// ai images
 			if (this.isAiImageAvailable && (this.type === "background" || this.type === "image")) {
-				this.useCopilotInIframe = this.uploadParams.action === 'Landing::uploadFile';
 				this.defineCopilotCategory();
 				const copilotOptions = {
 					moduleId: 'landing',
 					contextId: this.getAiContext(),
+					feature: 'image_site',
 					category: this.copilotCategory,
 					useText: false,
 					useImage: true,
 					autoHide: true
 				};
-				this.copilotContext = this.useCopilotInIframe ? BX : top.BX;
+				this.copilotContext = BX;
 				this.stylePanel = landing_ui_panel_stylepanel.StylePanel.getInstance().layout;
 				this.stylePanelContent = landing_ui_panel_stylepanel.StylePanel.getInstance().content;
-				this.settingsDocumentClickHandler = this.onClickStylePanel.bind(this);
 				this.settingsWindowScrollHandler = this.onScrollContentPanel.bind(this);
-				this.bindCopilotSettingsEvents();
 				this.copilotContext.Runtime.loadExtension('ai.copilot').then(({
 					Copilot,
 					CopilotEvents
@@ -144,6 +142,7 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 					}
 				});
 				this.right.appendChild(this.aiButton.layout);
+				this.bindCopilotSettingsEvents();
 			}
 			this.right.appendChild(this.uploadButton.layout);
 			this.right.appendChild(this.editButton.layout);
@@ -511,32 +510,17 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 			}
 		}
 		getCopilotBindElementPosition() {
-			const offsetY = 3;
-			const bindElementPosition = this.copilotBindElement.getBoundingClientRect();
-			const frameOffset = this.getCopilotFrameOffset();
+			const position = this.copilotBindElement.getBoundingClientRect();
+			const ownerWindow = this.copilotBindElement.ownerDocument.defaultView;
 			return {
-				left: bindElementPosition.left + frameOffset.left,
-				top: bindElementPosition.bottom + frameOffset.top + offsetY
-			};
-		}
-		getCopilotFrameOffset() {
-			if (this.contextType !== Image.CONTEXT_TYPE_SETTINGS || this.useCopilotInIframe || !main_core.Type.isElementNode(window.frameElement)) {
-				return {
-					left: 0,
-					top: 0
-				};
-			}
-			const framePosition = window.frameElement.getBoundingClientRect();
-			return {
-				left: framePosition.left,
-				top: framePosition.top
+				left: position.left + ownerWindow.scrollX,
+				top: position.bottom + ownerWindow.scrollY + 3
 			};
 		}
 		bindCopilotSettingsEvents() {
 			if (this.contextType !== Image.CONTEXT_TYPE_SETTINGS || this.copilotSettingsEventsBound) {
 				return;
 			}
-			main_core.Event.bind(document, 'click', this.settingsDocumentClickHandler);
 			main_core.Event.bind(window, 'scroll', this.settingsWindowScrollHandler);
 			this.copilotSettingsEventsBound = true;
 		}
@@ -544,7 +528,6 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 			if (this.contextType !== Image.CONTEXT_TYPE_SETTINGS || this.copilotSettingsEventsBound === false) {
 				return;
 			}
-			main_core.Event.unbind(document, 'click', this.settingsDocumentClickHandler);
 			main_core.Event.unbind(window, 'scroll', this.settingsWindowScrollHandler);
 			this.copilotSettingsEventsBound = false;
 		}
@@ -641,10 +624,12 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 			this.copilotScrollAnimationFrameId = null;
 		}
 		defineCopilotCategory() {
-			this.copilotCategory = this.contextType === 'style' ? 'landing_designer' : this.useCopilotInIframe ? 'landing_setting' : 'landing_editor';
+			this.copilotCategory = this.contextType === 'style' ? 'landing_designer' : this.uploadParams.action === 'Landing::uploadFile' ? 'landing_setting' : 'landing_editor';
 		}
 		getAiContext() {
-			return 'image_site_' + landing_env.Env.getInstance().getSiteId();
+			const isSettings = this.uploadParams.action === 'Site::uploadFile' || this.uploadParams.action === 'Landing::uploadFile' && this.contextType === Image.CONTEXT_TYPE_SETTINGS;
+			const prefix = isSettings ? 'image_site_settings_' : 'image_site_';
+			return prefix + landing_env.Env.getInstance().getSiteId();
 		}
 		onUploadClick(event) {
 			this.bindElement = event.currentTarget;

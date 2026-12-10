@@ -87,6 +87,10 @@ BX.Market.Install =
 		{
 			queryParam.from = this.from;
 		}
+
+		var systemUserCheckboxNode = BX('mp_create_system_user');
+		queryParam.createSystemUser = systemUserCheckboxNode && systemUserCheckboxNode.checked ? 1 : 0;
+
 		BX.ajax.runAction(
 			'market.Application.install',
 			{

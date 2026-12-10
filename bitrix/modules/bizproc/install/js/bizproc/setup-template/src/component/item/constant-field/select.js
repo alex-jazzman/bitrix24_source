@@ -1,3 +1,5 @@
+import { resolveListOptionValue } from '../../../lib/constant-list/constant-list';
+
 // @vue/component
 export const ConstantSelect = {
 	name: 'ConstantSelect',
@@ -69,20 +71,12 @@ export const ConstantSelect = {
 		},
 		getFieldTestId(option: { id: string, name: string }): string
 		{
-			return `bizproc-setup-template__form-select-${this.item.id}-${option.id}`;
+			return `bizproc-setup-template-form-select-${this.item.id}-${option.id}`;
 		},
 		// legacy wizard configs store the localized option label as the value; map it to the option id
 		normalizeOptionValue(value: string): string
 		{
-			const rawOptions = this.item.options ?? {};
-			if (!value || Object.hasOwn(rawOptions, value))
-			{
-				return value;
-			}
-
-			const legacyOption = Object.entries(rawOptions).find(([, name]) => name === value);
-
-			return legacyOption ? legacyOption[0] : value;
+			return resolveListOptionValue(value, this.item.options ?? {});
 		},
 	},
 	template: `
@@ -102,7 +96,7 @@ export const ConstantSelect = {
 						:value="option.id"
 						v-model="selectedValue"
 						:id="getFieldId(option)"
-						:data-test-id="getFieldTestId(option)"
+						:data-testid="getFieldTestId(option)"
 					>
 					<label class="ui-ctl-label-text" :for="getFieldId(option)">{{ option.name }}</label>
 				</div>
@@ -115,7 +109,7 @@ export const ConstantSelect = {
 						:value="option.id"
 						v-model="selectedValue"
 						:id="getFieldId(option)"
-						:data-test-id="getFieldTestId(option)"
+						:data-testid="getFieldTestId(option)"
 					>
 					<label class="ui-ctl-label-text" :for="getFieldId(option)">{{ option.name }}</label>
 				</div>

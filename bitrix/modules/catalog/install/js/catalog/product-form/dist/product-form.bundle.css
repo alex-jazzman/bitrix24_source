@@ -782,7 +782,8 @@
 
 .catalog-pf-product-link-toggler {
 	display: inline-block;
-	padding: 7px 0;
+	margin: 5px 0 3px;
+	padding: 3px 0;
 	cursor: pointer;
 	font: 400 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	color: #80868e;
@@ -986,6 +987,15 @@
 	cursor: pointer;
 }
 
+button.catalog-pf-product-configure-link,
+button.catalog-pf-product-add-link {
+	padding: 0;
+	border-width: 0 0 1px;
+	background: none;
+	line-height: inherit;
+	text-align: inherit;
+}
+
 .catalog-pf-product-panel-compilation-link {
 	border-bottom: none;
 }
@@ -1139,8 +1149,32 @@
 	opacity: 0;
 }
 
-.catalog-pf-product-item .ui-ctl.ui-ctl-w100.ui-ctl-after-icon:hover .ui-ctl-after.ui-ctl-icon-clear {
+.catalog-pf-product-item .ui-ctl.ui-ctl-w100.ui-ctl-after-icon:hover .ui-ctl-after.ui-ctl-icon-clear,
+.catalog-pf-product-item .ui-ctl-after.ui-ctl-icon-clear:focus-visible {
 	opacity: .78;
+}
+
+/* Focus rings of the row controls are drawn outside their boxes (2px offset + 2px width).
+   The row keeps 4px of free space around the controls so that the ring is neither clipped
+   by an overflow ancestor nor drawn over the captions. */
+.catalog-pf-product-item--left {
+	margin: -4px 10px -4px -4px;
+	padding: 4px;
+}
+
+.catalog-pf-product-item--right .catalog-pf-product-item-section {
+	display: flow-root;
+	overflow: visible;
+}
+
+.catalog-pf-product-item-section .catalog-pf-product-label {
+	margin-bottom: 4px;
+	line-height: 18px;
+}
+
+/* The selector field sits flush with the row edge, so the outer ring fits into the row padding. */
+.catalog-pf-product-item .catalog-product-field-input .ui-ctl-after:focus-visible {
+	outline-offset: var(--ui-focus-outline-offset, 2px) !important;
 }
 
 label.ui-ctl-radio-selector {
@@ -1302,8 +1336,27 @@ label.ui-ctl-radio-selector {
 	margin: 0;
 }
 
+.catalog-pf-product-panel-compilation-wrapper {
+	display: flex;
+	align-items: center;
+}
+
+/* The hint is a focusable button next to the label: its outer box keeps 4px free for the focus ring. */
+.catalog-pf-product-panel-compilation-wrapper .ui-hint {
+	width: 18px;
+	height: 18px;
+	margin: 4px;
+}
+
+.catalog-pf-product-panel-compilation-wrapper .ui-hint:focus-visible {
+	opacity: 1;
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #2fc6f6);
+	outline-offset: 1px;
+}
+
 .catalog-pf-product-panel-compilation-price-info {
 	display: block;
+	margin-top: 4px;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-size: 12px;
 	color: #525c69;
@@ -1330,4 +1383,88 @@ label.ui-ctl-radio-selector {
 
 .catalog-pf-product-tax-sum__currency {
 	margin-left: 3px;
+}
+
+/* Reflow depends on the width of the form, not of the viewport: the form may sit next to a wide sidebar.
+   When the row is too narrow, the name field takes a row of its own; when the form is narrower still,
+   the price, quantity and sum columns are stacked together with their captions.
+   Limited to the sales center: inline-size containment collapses the form inside a shrink-to-fit parent,
+   and other embeddings (landing product field) have their own column layout. */
+.salescenter-app-wrapper .catalog-product-form-container {
+	container: catalog-product-form / inline-size;
+}
+
+.salescenter-app-wrapper .catalog-pf-product-item {
+	flex-wrap: wrap;
+}
+
+.salescenter-app-wrapper .catalog-pf-product-item--left {
+	min-width: min(200px, 100%);
+}
+
+@container catalog-product-form (max-width: 400px) {
+	.catalog-pf-product-add {
+		flex-wrap: wrap;
+	}
+
+	.catalog-pf-product-item .catalog-product-edit {
+		flex-wrap: wrap;
+		row-gap: 8px;
+	}
+
+	.catalog-pf-product-item .catalog-product-edit .catalog-product-field-inner {
+		flex-basis: 100%;
+	}
+
+	.catalog-pf-product-item--right {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.catalog-pf-product-item--right > * {
+		order: 10;
+	}
+
+	.catalog-pf-product-item--right > .catalog-pf-product-item-section:nth-child(-n+2) {
+		display: contents;
+	}
+
+	.catalog-pf-product-item--right .catalog-pf-product-label {
+		width: auto !important;
+		margin-right: 0;
+	}
+
+	.catalog-pf-product-item--right .catalog-pf-product-label:nth-child(1) {
+		order: 1;
+	}
+
+	.catalog-pf-product-item--right .catalog-pf-product-control:nth-child(1) {
+		order: 2;
+	}
+
+	.catalog-pf-product-item--right .catalog-pf-product-label:nth-child(2) {
+		order: 3;
+	}
+
+	.catalog-pf-product-item--right .catalog-pf-product-control:nth-child(2) {
+		order: 4;
+	}
+
+	.catalog-pf-product-item--right .catalog-pf-product-label:nth-child(3) {
+		order: 5;
+	}
+
+	.catalog-pf-product-item--right .catalog-pf-product-control:nth-child(3) {
+		order: 6;
+	}
+
+	.catalog-pf-result {
+		width: 100%;
+		table-layout: auto;
+	}
+
+	.catalog-product-error {
+		white-space: normal;
+	}
 }

@@ -42,15 +42,16 @@ jn.define('im/messenger/lib/permission-manager/user-permission', (require, expor
 
 		/**
 		 * @desc check is can call by user data ( use id user or user state object )
-		 * @desc a guest can never initiate a call, regardless of user data (verbose mode also returns a flat false)
+		 * @desc a guest calls an interlocutor only while the portal and the call scheme allow it
+		 *       (verbose mode then returns a flat false)
 		 * @param {UsersModelState||number} userData
 		 * @param {boolean} [verbose=false] - prop for verbose response, returns object with key
 		 * @return {boolean|object}
 		 */
 		canCall(userData, verbose = false)
 		{
-			// guest never initiates a call: client-side counterpart of the REST start-call whitelist gate
-			if (this.isCurrentUserGuest())
+			// client-side counterpart of the server-side guest start-call gate
+			if (this.isCurrentUserGuest() && !this.isGuestOutgoingPrivateCallAvailable())
 			{
 				return false;
 			}
@@ -87,6 +88,16 @@ jn.define('im/messenger/lib/permission-manager/user-permission', (require, expor
 		isCurrentUserGuest()
 		{
 			return MessengerParams.getUserInfo()?.type === UserType.guest;
+		}
+
+		/**
+		 * @desc Whether a guest may call this interlocutor - a one-to-one target, which only the JWT scheme
+		 *       serves for a guest; the chat-wide answer lives in ChatPermission
+		 * @return {boolean}
+		 */
+		isGuestOutgoingPrivateCallAvailable()
+		{
+			return MessengerParams.getImFeatures().isGuestOutgoingPrivateCallAvailable === true;
 		}
 
 		/**

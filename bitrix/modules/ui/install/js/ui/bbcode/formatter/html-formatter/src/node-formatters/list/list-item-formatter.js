@@ -1,6 +1,5 @@
 import { Dom } from 'main.core';
 import { NodeFormatter, type NodeFormatterOptions, type ConvertCallbackOptions } from 'ui.bbcode.formatter';
-import { type BBCodeNode } from 'ui.bbcode.model';
 
 export class ListItemNodeFormatter extends NodeFormatter
 {

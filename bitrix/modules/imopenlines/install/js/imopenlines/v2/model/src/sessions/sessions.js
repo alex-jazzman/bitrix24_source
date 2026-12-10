@@ -1,6 +1,7 @@
 import { Type, type JsonObject } from 'main.core';
 import { BuilderModel, type ActionTree, type GetterTree, type MutationTree } from 'ui.vue3.vuex';
 
+import { Core } from 'im.v2.application.core';
 import { formatFieldsWithConfig } from 'im.v2.model';
 
 import { type RawSession } from 'imopenlines.v2.provider.service';
@@ -75,6 +76,35 @@ export class SessionsModel extends BuilderModel
 				}
 
 				return session;
+			},
+			/** @function openLines/sessions/isOwner */
+			isOwner: (state: SessionsState, getters, rootState, rootGetters) => (dialogId: string): boolean => {
+				const userId = Core.getUserId();
+				const dialog = rootGetters['chats/get'](dialogId, true);
+
+				if (dialog?.ownerId === userId)
+				{
+					return true;
+				}
+
+				const session = getters.getByChatId(dialog?.chatId);
+
+				return session?.operatorId === userId;
+			},
+			/** @function openLines/sessions/isCurrentOperatorBot */
+			isCurrentOperatorBot: (state: SessionsState, getters, rootState, rootGetters) => (dialogId: string): boolean => {
+				const dialog = rootGetters['chats/get'](dialogId, true);
+				const session = getters.getByChatId(dialog?.chatId);
+
+				return Boolean(session?.operatorIsBot);
+			},
+			/** @function openLines/sessions/hasAnotherOperator */
+			hasAnotherOperator: (state: SessionsState, getters, rootState, rootGetters) => (dialogId: string): boolean => {
+				const userId = Core.getUserId();
+				const dialog = rootGetters['chats/get'](dialogId, true);
+				const session = getters.getByChatId(dialog?.chatId);
+
+				return Boolean(session?.operatorId) && session.operatorId !== userId;
 			},
 		};
 	}

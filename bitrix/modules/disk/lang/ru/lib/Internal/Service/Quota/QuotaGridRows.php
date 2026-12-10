@@ -1,0 +1,10 @@
+<?php
+$MESS['DISK_QUOTA_GRID_ROWS_ACTION_EDIT'] = 'Изменить лимит';
+$MESS['DISK_QUOTA_GRID_ROWS_ACTION_REMOVE'] = 'Снять лимит';
+$MESS['DISK_QUOTA_GRID_ROWS_CALCULATING'] = 'Подсчитывается';
+$MESS['DISK_QUOTA_GRID_ROWS_FILL_CALCULATING_ARIA'] = 'Заполнение подсчитывается';
+$MESS['DISK_QUOTA_GRID_ROWS_FILL_EXCEEDED'] = 'Лимит превышен на #SIZE#';
+$MESS['DISK_QUOTA_GRID_ROWS_FILL_PERCENT_ARIA'] = 'Занято #PERCENT#% лимита';
+$MESS['DISK_QUOTA_GRID_ROWS_FILL_REACHED'] = 'Лимит достигнут';
+$MESS['DISK_QUOTA_GRID_ROWS_FILL_STATUS_ARIA'] = 'Заполнение: #STATUS#';
+$MESS['DISK_QUOTA_GRID_ROWS_FILL_WITHIN'] = 'В пределах лимита';

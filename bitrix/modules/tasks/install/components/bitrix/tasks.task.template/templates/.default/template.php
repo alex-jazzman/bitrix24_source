@@ -10,6 +10,7 @@ use Bitrix\Tasks\Helper\RestrictionUrl;
 use Bitrix\Tasks\Integration\Bitrix24\User;
 use Bitrix\Tasks\Integration\SocialNetwork\Group;
 use Bitrix\Tasks\Internals\Task\Priority;
+use Bitrix\Tasks\Replication\Template\Enum\DeadlineType;
 use Bitrix\Tasks\Util\Restriction\Bitrix24Restriction\Limit;
 use Bitrix\Tasks\Util\Type;
 use Bitrix\Tasks\Util;
@@ -127,6 +128,13 @@ if ($arParams['ENABLE_MENU_TOOLBAR'])
 		$inputPrefix = 'ACTION[0][ARGUMENTS][data]';
 		$editMode = !!$template->getId();
 		$blockData = $arResult['TEMPLATE_DATA']['BLOCKS'];
+		$isCreationDayDeadline =
+			$template['REPLICATE_PARAMS']->get('DEADLINE_TYPE') === DeadlineType::CreationDay->value
+		;
+		if ($isCreationDayDeadline && (int)$template['DEADLINE_AFTER'] === 0)
+		{
+			$arResult['JS_DATA']['deadline']['VALUE'] = 0;
+		}
 		$jsData = $arResult['JS_DATA'];
 
 		$taskLimitExceeded = $arResult['AUX_DATA']['TASK_LIMIT_EXCEEDED'];
@@ -378,15 +386,14 @@ if ($arParams['ENABLE_MENU_TOOLBAR'])
 			ob_start();
 			$APPLICATION->IncludeComponent(
 				'bitrix:tasks.widget.member.selector',
-				'',
+				'view',
 				array(
 					'TEMPLATE_CONTROLLER_ID' => $helper->getId().'-originator',
 					'MAX' => 1,
 					'MIN' => 1,
 					'MAX_WIDTH' => 786,
 					'TYPES' => array('USER', 'USER.EXTRANET'),
-					'INPUT_PREFIX' => $inputPrefix.'[CREATED_BY]',
-					'SOLE_INPUT_IF_MAX_1' => 'Y',
+					'READ_ONLY' => 'Y',
 					'DATA' => $arResult['TEMPLATE_DATA']['TEMPLATE']['SE_ORIGINATOR'],
 					'CONTEXT' => 'template',
 					'taskMailUserIntegrationEnabled' => $taskMailUserIntegrationEnabled,
@@ -489,6 +496,10 @@ if ($arParams['ENABLE_MENU_TOOLBAR'])
 				<span class="task-options-inp-container">
 					<input type="text" class="js-id-dateplanmanager-display task-options-inp" value="<?=$jsData['deadline']['VALUE']?>">
 					<input type="hidden" class="js-id-dateplanmanager-value" name="<?=$inputPrefix?>[DEADLINE_AFTER]" value="<?=intval($template['DEADLINE_AFTER'])?>" />
+					<input type="hidden" class="js-id-task-template-edit-deadline-type"
+						name="<?=$inputPrefix?>[REPLICATE_PARAMS][DEADLINE_TYPE]"
+						value="<?=DeadlineType::CreationDay->value?>"
+						<?=$isCreationDayDeadline ? '' : 'disabled'?> />
 				</span>
 				<span class="task-dashed-link">
 					<span data-unit="days" class="js-id-dateplanmanager-unit-setter task-dashed-link-inner"><?=Loc::getMessage('TASKS_TASK_TEMPLATE_COMPONENT_TEMPLATE_OF_DAYS')?></span><span data-unit="hours" class="js-id-dateplanmanager-unit-setter task-dashed-link-inner"><?=Loc::getMessage('TASKS_TASK_TEMPLATE_COMPONENT_TEMPLATE_OF_HOURS')?></span><span data-unit="mins" class="js-id-dateplanmanager-unit-setter task-dashed-link-inner"><?=Loc::getMessage('TASKS_TASK_TEMPLATE_COMPONENT_TEMPLATE_OF_MINUTES')?></span>

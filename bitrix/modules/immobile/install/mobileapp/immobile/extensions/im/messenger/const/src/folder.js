@@ -24,6 +24,10 @@ jn.define('im/messenger/const/src/folder', (require, exports, module) => {
 		;
 	};
 
+	// No default beside it: the pin limit rides the same update as the server that enforces it, so a
+	// portal answering with a folder-scoped refusal always states the limit in its folder params.
+	const getMaxPinnedChats = () => FolderEligibility.getLimits().maxPinnedChats;
+
 	const getMaxFolderTitleLength = () => {
 		const { maxTitleLength } = FolderEligibility.getLimits();
 
@@ -38,5 +42,6 @@ jn.define('im/messenger/const/src/folder', (require, exports, module) => {
 		getMaxPersonalFolders,
 		getMaxChatsPerFolder,
 		getMaxFolderTitleLength,
+		getMaxPinnedChats,
 	};
 });

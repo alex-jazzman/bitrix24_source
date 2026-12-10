@@ -1,6 +1,9 @@
 import { applyHacks } from './hacks';
 import { BackgroundDialog } from 'call.lib.background-dialog';
 import { FloatingScreenShare, FloatingScreenShareContent } from './floating_screenshare';
+import { BackgroundPublication, buildBackgroundRepublishSteps, canPublishProcessedVideo } from './background-publication';
+import { CameraTrack } from './camera-track';
+import { CallStreamManager } from './media-stream-manager';
 import { CallHint } from './view/call-hint';
 import { CallController } from './controller';
 import {
@@ -42,7 +45,9 @@ import { CopilotUiService } from './services/copilot-ui-service';
 import { FloatingWindowService } from './services/floating-window-service';
 import { FeedbackUiService } from './services/feedback-ui-service';
 import { HangupOptionsUiService } from './services/hangup-options-ui-service';
-import { MediaStreamRegistry } from 'call.lib.media-registry';
+import { ReactionsUiService } from './services/reactions-ui-service';
+import { isQoSEnabled } from './qos/qos-config';
+import { QoSCollector } from './qos/qos-collector';
 import { CALL_PHONE_SVG } from './icons.js';
 import { getUnknownErrorType } from './utils/get-unknown-error-type';
 import { ReconnectSeriesReporter } from './utils/reconnect-series-reporter';
@@ -59,6 +64,11 @@ applyHacks();
 export {
 	JoinResponseError,
 	BackgroundDialog,
+	BackgroundPublication,
+	CameraTrack,
+	buildBackgroundRepublishSteps,
+	canPublishProcessedVideo,
+	CallStreamManager,
 	CallController as Controller,
 	CallEngine as Engine,
 	CallEvent as Event,
@@ -105,7 +115,9 @@ export {
 	FloatingWindowService,
 	FeedbackUiService,
 	HangupOptionsUiService,
-	MediaStreamRegistry,
+	ReactionsUiService,
+	isQoSEnabled,
+	QoSCollector,
 	CALL_PHONE_SVG,
 	getUnknownErrorType,
 	ReconnectSeriesReporter,

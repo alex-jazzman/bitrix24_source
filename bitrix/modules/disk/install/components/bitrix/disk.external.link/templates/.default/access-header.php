@@ -10,6 +10,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
  *
  * Requires in the caller scope:
  * @var string $langId  Language of the page: the external link keeps the owner language.
+ * Optional in the caller scope:
+ * @var bool $hideSignup  The page offers no signup: the folder link page (ticket 254909).
  *
  * The caller must have run Extension::load(['ui.buttons']) before the head output.
  */
@@ -22,7 +24,11 @@ use Bitrix\UI\Buttons\Tag;
 
 Loc::loadMessages(__DIR__ . '/template.php');
 
-$showSignup = isModuleInstalled('bitrix24') && \Bitrix\Main\Loader::includeModule('intranet');
+$showSignup =
+	empty($hideSignup)
+	&& isModuleInstalled('bitrix24')
+	&& \Bitrix\Main\Loader::includeModule('intranet')
+;
 $signupUrl = $showSignup
 	? CIntranetUtils::getB24Link('file') . '&utm_source=fileshare_button&utm_medium=referral&utm_campaign=fileshare_button'
 	: '';

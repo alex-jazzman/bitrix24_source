@@ -2,33 +2,30 @@ import { Messenger } from 'im.public';
 import { Core } from 'im.v2.application.core';
 import { Layout } from 'im.v2.const';
 import { LayoutManager } from 'im.v2.lib.layout';
-import { Notifier } from 'im.v2.lib.notifier';
 import { runAction } from 'im.v2.lib.rest';
 import { Logger } from 'im.v2.lib.logger';
 
 import { RestMethod } from 'imopenlines.v2.const';
 
-export class FinishService
+export class SessionFinishService
 {
 	markSpamChat(dialogId: string): Promise
 	{
-		this.#updateModel(dialogId);
-
-		const queryParams = {
-			data: {
-				dialogId,
-			},
-		};
-
-		return runAction(RestMethod.linesV2SessionMarkSpam, queryParams)
-			.catch((error) => {
-				Notifier.onDefaultError();
-				Logger.error('Imol.MarkSpam: request error', error);
-			});
+		return this.#runFinishAction(RestMethod.linesV2SessionMarkSpam, 'MarkSpam', dialogId);
 	}
 
 	finishChat(dialogId: string): Promise
 	{
+		return this.#runFinishAction(RestMethod.linesV2SessionFinish, 'Finish', dialogId);
+	}
+
+	finishAnotherChat(dialogId: string): Promise
+	{
+		return this.#runFinishAction(RestMethod.linesV2SessionFinishAnother, 'FinishAnother', dialogId);
+	}
+
+	#runFinishAction(restMethod: string, logMarker: string, dialogId: string): Promise
+	{
 		this.#updateModel(dialogId);
 
 		const queryParams = {
@@ -37,15 +34,21 @@ export class FinishService
 			},
 		};
 
-		return runAction(RestMethod.linesV2SessionFinish, queryParams)
+		return runAction(restMethod, queryParams)
 			.catch((error) => {
-				Notifier.onDefaultError();
-				Logger.error('Imol.Finish: request error', error);
+				Logger.error(`Imol.${logMarker}: request error`, error);
+
+				throw error;
 			});
 	}
 
 	#updateModel(dialogId: string)
 	{
+		void Core.getStore().dispatch('openLines/currentSession/set', {
+			dialogId,
+			data: { silentMode: false },
+		});
+
 		const chatIsOpened = Core.getStore().getters['application/isLinesChatOpen'](dialogId);
 		const chatId = Core.getStore().getters['chats/get'](dialogId).chatId;
 		const session = Core.getStore().getters['openLines/sessions/getByChatId'](chatId);
@@ -64,6 +67,8 @@ export class FinishService
 		void Core.getStore().dispatch('openLines/recent/delete', {
 			id: dialogId,
 		});
+
+		void Core.getStore().dispatch('recent/delete', { dialogId });
 	}
 
 	#clearLastOpenedElement(): void

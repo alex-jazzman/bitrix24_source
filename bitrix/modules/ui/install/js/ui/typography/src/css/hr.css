@@ -1,0 +1,5 @@
+.ui-typography-hr {
+	margin: var(--ui-typography-block-space-stack) 0;
+	border: 0;
+	border-top: 1px solid var(--ui-color-divider-default, var(--ui-color-base-20));
+}

@@ -6,7 +6,7 @@ jn.define('selector/providers/tree-providers/directory-provider', (require, expo
 	const { BaseSelectorProvider } = require('selector/providers/base');
 	const { debounce } = require('utils/function');
 
-	const { resolveFileIcon, resolveFolderIcon } = require('assets/icons');
+	const { resolveFileIcon, resolveFolderIcon } = require('assets/icons/disk');
 	const { filesUpsertedFromServer } = require('disk/statemanager/redux/slices/files');
 	const store = require('statemanager/redux/store');
 	const { getExtension } = require('utils/file');

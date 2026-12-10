@@ -8,7 +8,8 @@ return [
 	'css' => 'dist/tile.bundle.css',
 	'js' => 'dist/tile.bundle.js',
 	'rel' => [
-		'main.polyfill.core',
+		'main.core',
+		'salescenter.a11y',
 	],
-	'skip_core' => true,
+	'skip_core' => false,
 ];

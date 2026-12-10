@@ -7,6 +7,7 @@ jn.define('bizproc/task/details', (require, exports, module) => {
 	const { H4 } = require('ui-system/typography/heading');
 	const { Text5 } = require('ui-system/typography/text');
 	const { Alert, confirmClosing } = require('alert');
+	const { ajaxPublicErrorHandler } = require('error');
 	const { EventEmitter } = require('event-emitter');
 	const { Haptics } = require('haptics');
 	const { inAppUrl } = require('in-app-url');
@@ -29,7 +30,12 @@ jn.define('bizproc/task/details', (require, exports, module) => {
 	const { handleNetworkError, isNetworkError } = require('bizproc/helper/network-error');
 	const { TaskUserStatus } = require('bizproc/task/task-constants');
 	const { TaskFields } = require('bizproc/task/fields');
-	const { WorkflowComments } = require('bizproc/workflow/comments');
+	const {
+		WorkflowComments,
+		isWorkflowChatKnown,
+		readWorkflowChatPayload,
+		unknownWorkflowChatPayload,
+	} = require('bizproc/workflow/comments');
 	const { TaskDetailsButtons } = require('bizproc/task/details/buttons');
 	const { WorkflowDetailsSkeleton } = require('bizproc/skeleton');
 
@@ -117,6 +123,7 @@ jn.define('bizproc/task/details', (require, exports, module) => {
 					delegate: false,
 				},
 				commentCounter: null,
+				workflowChat: unknownWorkflowChatPayload(),
 			};
 
 			this.fieldList = null;
@@ -366,9 +373,10 @@ jn.define('bizproc/task/details', (require, exports, module) => {
 						taskResponsibleMessage: data.taskResponsibleMessage,
 						rights: Object.assign(this.state.rights, (data.rights || {})),
 						commentCounter: data.commentCounter,
+						workflowChat: readWorkflowChatPayload(data),
 					});
 				})
-				.catch(({ errors }) => {
+				.catch(async ({ errors }) => {
 					this.customEventEmitter.emit(
 						'TaskDetails:onLoadFailed',
 						[{ errors, taskId: this.props.taskId, workflowId: this.props.workflowId }],
@@ -386,12 +394,12 @@ jn.define('bizproc/task/details', (require, exports, module) => {
 
 					if (Array.isArray(errors) && errors.length > 0)
 					{
-						Alert.alert(errors[0].message, '', () => {
-							if (this.layout)
-							{
-								this.layout.close();
-							}
-						});
+						await ajaxPublicErrorHandler({ errors });
+
+						if (this.layout)
+						{
+							this.layout.close();
+						}
 					}
 				})
 			;
@@ -486,8 +494,16 @@ jn.define('bizproc/task/details', (require, exports, module) => {
 				return Promise.resolve(null);
 			}
 
-			const isValid = button.TARGET_USER_STATUS === TaskUserStatus.CANCEL ? true : this.fieldList.isValid();
-			if (isValid)
+			const userStatus = button.TARGET_USER_STATUS;
+			const commentRequired = this.task.parameters?.CommentRequired;
+			const isDecline = TaskUserStatus.isDecline(userStatus);
+			const isCommentRequired = commentRequired === 'Y'
+				|| (commentRequired === 'YA' && !isDecline)
+				|| (commentRequired === 'YR' && isDecline)
+			;
+			const isValid = userStatus === TaskUserStatus.CANCEL || this.fieldList.isValid();
+			const isCommentValid = this.fieldList.validateComment(isCommentRequired);
+			if (isValid && isCommentValid)
 			{
 				let errors = null;
 				const data = await this.fieldList.getData().catch((err) => {
@@ -648,11 +664,25 @@ jn.define('bizproc/task/details', (require, exports, module) => {
 			return selector.show({}, this.layout);
 		}
 
+		/**
+		 * The screen draws no entry to the discussion until it is told about it: the payload of the task
+		 * carries the flag of the feature, and before the answer arrives the button would have to guess
+		 * where a tap leads - and a guess takes the person of a portal WITH the feature to the page of the
+		 * accumulated comments, which such a portal keeps for reading alone. The screen of a process
+		 * decides the same way.
+		 */
 		renderComments()
 		{
+			if (!isWorkflowChatKnown(this.state.workflowChat))
+			{
+				return null;
+			}
+
 			return new WorkflowComments({
 				workflowId: this.task.workflowId,
 				commentCounter: this.state.commentCounter,
+				isWorkflowChatEnabled: this.state.workflowChat.isWorkflowChatEnabled,
+				chatId: this.state.workflowChat.chatId,
 			});
 		}
 	}

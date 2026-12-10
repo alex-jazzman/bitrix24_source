@@ -2,14 +2,18 @@
 
 use Bitrix\Socialnetwork\Collab\Control\ExternalMembershipValidator;
 use Bitrix\Socialnetwork\Collab\Control\ExternalMembershipValidationContext;
+use Bitrix\Blog\PostTable;
 use Bitrix\Disk\File;
 use Bitrix\Intranet\Integration\Templates\Bitrix24\ThemePicker;
 use Bitrix\Main\ArgumentException;
+use Bitrix\Main\Data\Cache;
 use Bitrix\Main\Text\Emoji;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Socialnetwork\ComponentHelper;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Loader;
+use Bitrix\Main\ObjectNotFoundException;
+use Bitrix\Main\ORM\Fields\ExpressionField;
 use Bitrix\Rest\RestException;
 use Bitrix\Main\ModuleManager;
 use Bitrix\Socialnetwork\Helper\Workgroup;
@@ -23,6 +27,7 @@ use Bitrix\Socialnetwork\V2\Internal\Entity\Project\ProjectDates;
 use Bitrix\Socialnetwork\V2\Public\Command\Project\AddProjectCommand;
 use Bitrix\Socialnetwork\V2\Public\Dto\Project\Avatar;
 use Bitrix\Socialnetwork\V2\Public\Dto\Project\Project;
+use Bitrix\Socialnetwork\Rest\BlogCommentReader;
 
 if (!Loader::includeModule('rest'))
 {
@@ -51,6 +56,7 @@ class CSocNetLogRestService extends IRestService
 				"log.blogpost.delete" => array("CSocNetLogRestService", "deleteBlogPost"),
 				"log.blogpost.getusers.important" => array("CSocNetLogRestService", "getBlogPostUsersImprtnt"),
 				"log.blogcomment.add" => array("CSocNetLogRestService", "addBlogComment"),
+				"log.blogcomment.get" => array("CSocNetLogRestService", "getBlogComment"),
 				'log.blogcomment.user.get' =>  array('callback' => array(__CLASS__, 'getUserBlogComment'), 'options' => array('private' => true)),
 				"log.blogcomment.delete" => array("CSocNetLogRestService", "deleteBlogComment"),
 				'log.comment.user.get' =>  array('callback' => array(__CLASS__, 'getUserLogComment'), 'options' => array('private' => true)),
@@ -316,7 +322,7 @@ class CSocNetLogRestService extends IRestService
 	 */
 	public static function getBlogPost($fields, $n, $server): array
 	{
-		global $USER_FIELD_MANAGER;
+		global $DB, $USER_FIELD_MANAGER, $CACHE_MANAGER;
 
 		$result = array();
 		if (!CModule::IncludeModule("blog"))
@@ -367,7 +373,8 @@ class CSocNetLogRestService extends IRestService
 			"<=LOG_DATE" => "NOW"
 		];
 
-		$filter = array_merge($filter, self::getDateWindowFilter($fields));
+		$dateWindowFilter = self::getDateWindowFilter($fields);
+		$filter = array_merge($filter, $dateWindowFilter);
 
 		if (
 			isset($fields['POST_ID'])
@@ -397,6 +404,11 @@ class CSocNetLogRestService extends IRestService
 		$navParams = $selectionParams['navParams'];
 		$filter = array_merge($filter, $selectionParams['filter']);
 
+		if ($cursorMode && $dateWindowFilter !== [] && ($navParams['nTopCount'] ?? 0) > 0)
+		{
+			$arListParams['REST_DATE_WINDOW'] = true;
+		}
+
 		$dbLog = CSocNetLog::GetList(
 			$arOrder,
 			$filter,
@@ -406,7 +418,7 @@ class CSocNetLogRestService extends IRestService
 			$arListParams
 		);
 
-		$arPostId = $arPostIdToGet = array();
+		$arPostId = array();
 		$lastLogId = 0;
 
 		while ($arLog = $dbLog->Fetch())
@@ -416,103 +428,179 @@ class CSocNetLogRestService extends IRestService
 		}
 
 		$cacheTtl = 2592000;
+		$usePostCache = self::canCacheBlogPost();
+		$postMap = [];
+		$postCaches = [];
+		$missIds = [];
+		$culture = Bitrix\Main\Context::getCurrent()->getCulture();
+		$fullDateFormat = $culture !== null ? $culture->getFormatDatetime() : CLang::GetDateFormat('FULL');
+		$cacheContext = [self::getCurrentUserId(), LANGUAGE_ID, $fullDateFormat, CTimeZone::Enabled(), $tzOffset];
+		$userFieldSchema = hash('sha256', serialize($USER_FIELD_MANAGER->GetUserFields('BLOG_POST', 0, LANGUAGE_ID)));
+
+		try
+		{
+			foreach (array_unique($arPostId) as $postId)
+			{
+				$cacheId = 'blog_post_socnet_rest_orm_v2_'
+					. hash('sha256', serialize([$postId, $cacheContext, $userFieldSchema]));
+				$cacheDir = ComponentHelper::getBlogPostCacheDir([
+					'TYPE' => 'post_general',
+					'POST_ID' => $postId,
+				]);
+				if (!$usePostCache)
+				{
+					$missIds[] = $postId;
+
+					continue;
+				}
+				$cache = self::createBlogPostCache();
+				if ($cache->initCache($cacheTtl, $cacheId, $cacheDir))
+				{
+					$envelope = $cache->getVars();
+					if (
+						is_array($envelope)
+						&& ($envelope['schema'] ?? null) === 3
+						&& ($envelope['userFieldSchema'] ?? null) === $userFieldSchema
+						&& is_array($envelope['post'] ?? null)
+						&& is_array($envelope['guards'] ?? null)
+						&& self::validateBlogPostGuards($envelope['guards'] ?? [], $cacheDir, $cacheTtl)
+					)
+					{
+						$postMap[$postId] = $envelope['post'];
+
+						continue;
+					}
+					$cache->clean($cacheId, $cacheDir);
+				}
+				$missIds[] = $postId;
+				$guards = self::prepareBlogPostGuards((int)$postId, $cacheId, $cacheDir, $cacheTtl);
+				if ($guards !== [])
+				{
+					$postCaches[$postId] = [$cache, $guards, $cacheDir];
+				}
+			}
+
+			if ($missIds !== [])
+			{
+				$postFields = [
+					'ID', 'BLOG_ID', 'PUBLISH_STATUS', 'TITLE', 'AUTHOR_ID', 'ENABLE_COMMENTS',
+					'NUM_COMMENTS', 'CODE', 'MICRO', 'DETAIL_TEXT', 'DATE_PUBLISH', 'CATEGORY_ID',
+					'HAS_SOCNET_ALL', 'HAS_TAGS', 'HAS_IMAGES', 'HAS_PROPS', 'HAS_COMMENT_IMAGES',
+				];
+				$projection = [];
+				foreach ($postFields as $index => $field)
+				{
+					$projection['R' . $index] = $field === 'DATE_PUBLISH' ? 'REST_DATE_PUBLISH' : $field;
+				}
+				$dateExpression = str_replace('%', '%%', $DB->DateToCharFunction('REST_DATE_COLUMN', 'FULL'));
+				$dateExpression = str_replace('REST_DATE_COLUMN', '%s', $dateExpression);
+				$dbPost = PostTable::query()
+					->registerRuntimeField(new ExpressionField('REST_DATE_PUBLISH', $dateExpression, ['DATE_PUBLISH']))
+					->setSelect($projection)
+					->whereIn('ID', $missIds)
+					->where('PUBLISH_STATUS', BLOG_PUBLISH_STATUS_PUBLISH)
+					->exec()
+				;
+				while ($row = $dbPost->fetchRaw())
+				{
+					$post = [];
+					foreach ($postFields as $index => $field)
+					{
+						$post[$field] = $row['R' . $index];
+					}
+					$postId = (int)$post['ID'];
+					if (!empty($post['DETAIL_TEXT']))
+					{
+						$post['DETAIL_TEXT'] = Emoji::decode($post['DETAIL_TEXT']);
+					}
+					if (!empty($post['DATE_PUBLISH']))
+					{
+						$post['DATE_PUBLISH'] = CRestUtil::convertDateTime($post['DATE_PUBLISH']);
+					}
+					if ($post['HAS_PROPS'] !== 'N')
+					{
+						$post = array_merge($post, $USER_FIELD_MANAGER->GetUserFields('BLOG_POST', $postId, LANGUAGE_ID));
+					}
+
+					if (!empty($post['UF_BLOG_POST_FILE']['VALUE']))
+					{
+						$post['FILES'] = $post['UF_BLOG_POST_FILE']['VALUE'];
+					}
+
+					$postMap[$postId] = $post;
+					if (!isset($postCaches[$postId]))
+					{
+						continue;
+					}
+					[$cache, $guards, $cacheDir] = $postCaches[$postId];
+					try
+					{
+						if (!$cache->startDataCache())
+						{
+							continue;
+						}
+						$cache->endDataCache([
+							'schema' => 3,
+							'userFieldSchema' => $userFieldSchema,
+							'post' => $post,
+							'guards' => $guards,
+						]);
+						if (self::validateBlogPostGuards($guards, $cacheDir, $cacheTtl))
+						{
+							unset($postCaches[$postId]);
+						}
+					}
+					catch (Throwable $exception)
+					{
+						$cache->abortDataCache();
+
+						throw $exception;
+					}
+				}
+			}
+		}
+		finally
+		{
+			$cleanupException = null;
+			foreach ($postCaches as [$cache, $guards, $cacheDir])
+			{
+				try
+				{
+					self::cleanBlogPostGuards($guards, $cacheDir);
+				}
+				catch (Throwable $exception)
+				{
+					$cleanupException ??= $exception;
+				}
+			}
+			if ($cleanupException !== null)
+			{
+				throw $cleanupException;
+			}
+		}
+
+		foreach ($postMap as $postId => &$post)
+		{
+			foreach ($post as $fieldName => &$userField)
+			{
+				if (str_starts_with($fieldName, 'UF_') && is_array($userField))
+				{
+					$userField['CUSTOM_DATA'] = $USER_FIELD_MANAGER->getCustomData($userField, (int)$postId);
+				}
+			}
+			unset($userField);
+			if (!empty($post['UF_BLOG_POST_FILE']['VALUE']))
+			{
+				$post['FILES'] = $post['UF_BLOG_POST_FILE']['VALUE'];
+			}
+		}
+		unset($post);
 
 		foreach ($arPostId as $key => $postId)
 		{
-			$cacheId = 'blog_post_socnet_rest_'.$postId.'_ru'.($tzOffset <> 0 ? '_'.$tzOffset : '');
-			$cacheDir = ComponentHelper::getBlogPostCacheDir(array(
-				'TYPE' => 'post',
-				'POST_ID' => $postId
-			));
-			$obCache = new CPHPCache;
-			if ($obCache->InitCache($cacheTtl, $cacheId, $cacheDir))
+			if (isset($postMap[$postId]))
 			{
-				$result[$key] = $obCache->GetVars();
-			}
-			else
-			{
-				$arPostIdToGet[$key] = $postId;
-			}
-			$obCache->EndDataCache();
-		}
-
-		if (!empty($arPostIdToGet))
-		{
-			foreach ($arPostIdToGet as $key => $postId)
-			{
-				$cacheId = 'blog_post_socnet_rest_'.$postId.'_ru'.($tzOffset <> 0 ? '_'.$tzOffset : '');
-				$cacheDir = ComponentHelper::getBlogPostCacheDir(array(
-					'TYPE' => 'post_general',
-					'POST_ID' => $postId
-				));
-				$obCache = new CPHPCache;
-				$obCache->InitCache($cacheTtl, $cacheId, $cacheDir);
-
-				$obCache->StartDataCache();
-
-				$dbPost = CBlogPost::GetList(
-					array(),
-					array("ID" => $postId),
-					false,
-					false,
-					array(
-						"ID",
-						"BLOG_ID",
-						"PUBLISH_STATUS",
-						"TITLE",
-						"AUTHOR_ID",
-						"ENABLE_COMMENTS",
-						"NUM_COMMENTS",
-						"CODE",
-						"MICRO",
-						"DETAIL_TEXT",
-						"DATE_PUBLISH",
-						"CATEGORY_ID",
-						"HAS_SOCNET_ALL",
-						"HAS_TAGS",
-						"HAS_IMAGES",
-						"HAS_PROPS",
-						"HAS_COMMENT_IMAGES"
-					)
-				);
-
-				if ($arPost = $dbPost->Fetch())
-				{
-					if (!empty($arPost['DETAIL_TEXT']))
-					{
-						$arPost['DETAIL_TEXT'] = Emoji::decode($arPost['DETAIL_TEXT']);
-					}
-
-					if ($arPost["PUBLISH_STATUS"] !== BLOG_PUBLISH_STATUS_PUBLISH)
-					{
-						unset($arPost);
-					}
-					else
-					{
-						if (!empty($arPost['DATE_PUBLISH']))
-						{
-							$arPost['DATE_PUBLISH'] = CRestUtil::convertDateTime($arPost['DATE_PUBLISH']);
-						}
-
-						if ($arPost["HAS_PROPS"] !== 'N')
-						{
-							$arPostFields = $USER_FIELD_MANAGER->GetUserFields("BLOG_POST", $arPost["ID"], LANGUAGE_ID);
-							$arPost = array_merge($arPost, $arPostFields);
-						}
-
-						if (
-							!empty($arPost['UF_BLOG_POST_FILE'])
-							&& !empty($arPost['UF_BLOG_POST_FILE']['VALUE'])
-						)
-						{
-							$arPost['FILES'] = $arPost['UF_BLOG_POST_FILE']['VALUE'];
-						}
-
-						$result[$key] = $arPost;
-					}
-				}
-
-				$obCache->EndDataCache($arPost);
+				$result[$key] = $postMap[$postId];
 			}
 		}
 
@@ -534,6 +622,147 @@ class CSocNetLogRestService extends IRestService
 		}
 
 		return $result;
+	}
+
+	private static function canCacheBlogPost(): bool
+	{
+		global $CACHE_MANAGER;
+
+		$config = Bitrix\Main\Config\Configuration::getValue('cache');
+		if (!empty($config['use_lock']) || !defined('BX_COMP_MANAGED_CACHE') || !$CACHE_MANAGER instanceof CCacheManager)
+		{
+			return false;
+		}
+
+		$engine = Cache::createCacheEngine(['actual_data' => true]);
+
+		return in_array(get_class($engine), [
+			Bitrix\Main\Data\CacheEngineFiles::class,
+			Bitrix\Main\Data\CacheEngineRedis::class,
+			Bitrix\Main\Data\CacheEngineMemcache::class,
+			Bitrix\Main\Data\CacheEngineMemcached::class,
+			Bitrix\Main\Data\CacheEngineApc::class,
+			Bitrix\Main\Data\CacheEngineValKeyLight::class,
+		], true);
+	}
+
+	private static function createBlogPostCache(): Cache
+	{
+		$cache = Cache::createInstance(['actual_data' => true]);
+		$cache->noOutput();
+
+		return $cache;
+	}
+
+	private static function prepareBlogPostGuards(int $postId, string $cacheId, string $cacheDir, int $ttl): array
+	{
+		global $CACHE_MANAGER;
+
+		$taggedCache = new Bitrix\Main\Data\TaggedCache();
+		$sweepTag = 'socnet_rest_orm_sweep_' . hash('sha256', serialize([$cacheId, $cacheDir]));
+		$taggedCache->clearByTag($sweepTag);
+		$nonce = bin2hex(random_bytes(16));
+		$guards = [
+			'nonce' => $nonce,
+			'root' => 'blog_post_socnet_rest_guard_v1_' . $nonce,
+			'child' => $cacheDir . '/rest_orm_guard/' . $nonce,
+		];
+		$marker = ['schema' => 1, 'nonce' => $nonce];
+		$keepGuards = false;
+		try
+		{
+			foreach ([$cacheDir, $guards['child']] as $directory)
+			{
+				$cache = self::createBlogPostCache();
+				try
+				{
+					if (!$cache->startDataCache($ttl, $guards['root'], $directory))
+					{
+						return [];
+					}
+					$cache->endDataCache($marker);
+				}
+				catch (Throwable $exception)
+				{
+					$cache->abortDataCache();
+
+					throw $exception;
+				}
+			}
+
+			// Private tags must not propagate into the caller's global tag scopes.
+			$taggedCache->startTagCache($guards['child']);
+			try
+			{
+				$taggedCache->registerTag('socnet_rest_orm_guard_' . $nonce);
+				$taggedCache->registerTag($sweepTag);
+				$taggedCache->registerTag('blog_post_' . $postId);
+				$taggedCache->endTagCache();
+			}
+			catch (Throwable $exception)
+			{
+				$taggedCache->abortTagCache();
+
+				throw $exception;
+			}
+
+			// Preserve the native dependency in any caller-owned global tag scope.
+			$CACHE_MANAGER->RegisterTag('blog_post_' . $postId);
+
+			$keepGuards = self::validateBlogPostGuards($guards, $cacheDir, $ttl);
+
+			return $keepGuards ? $guards : [];
+		}
+		finally
+		{
+			if (!$keepGuards)
+			{
+				self::cleanBlogPostGuards($guards, $cacheDir);
+			}
+		}
+	}
+
+	private static function cleanBlogPostGuards(array $guards, string $cacheDir): void
+	{
+		try
+		{
+			(new Bitrix\Main\Data\TaggedCache())->clearByTag('socnet_rest_orm_guard_' . $guards['nonce']);
+		}
+		finally
+		{
+			foreach ([$cacheDir, $guards['child']] as $directory)
+			{
+				self::createBlogPostCache()->clean($guards['root'], $directory);
+			}
+		}
+	}
+
+	private static function validateBlogPostGuards(array $guards, string $cacheDir, int $ttl): bool
+	{
+		$nonce = $guards['nonce'] ?? null;
+		if (
+			!is_string($nonce)
+			|| preg_match('/^[a-f0-9]{32}$/D', $nonce) !== 1
+			|| ($guards['root'] ?? null) !== 'blog_post_socnet_rest_guard_v1_' . $nonce
+			|| ($guards['child'] ?? null) !== $cacheDir . '/rest_orm_guard/' . $nonce
+		)
+		{
+			return false;
+		}
+
+		foreach ([$cacheDir, $guards['child']] as $directory)
+		{
+			$cache = self::createBlogPostCache();
+			if (
+				!$cache->initCache($ttl, $guards['root'], $directory)
+				|| $cache->getVars() !== ['schema' => 1, 'nonce' => $nonce]
+			)
+			{
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	public static function getUserBlogPost($arParams, $offset, CRestServer $server): array
@@ -1049,6 +1278,126 @@ class CSocNetLogRestService extends IRestService
 				$cache->EndDataCache($result);
 			}
 		}
+
+		return $result;
+	}
+
+	public static function getBlogComment($arParams): array
+	{
+		$result = [
+			'COMMENTS' => [],
+			'FILES' => [],
+		];
+
+		if (!Loader::includeModule('blog'))
+		{
+			return $result;
+		}
+
+		try
+		{
+			$commentReader = new BlogCommentReader();
+			$commentList = $commentReader->read($arParams);
+		}
+		catch (ObjectNotFoundException $exception)
+		{
+			throw new RestException(
+				$exception->getMessage(),
+				RestException::ERROR_NOT_FOUND,
+				CRestServer::STATUS_NOT_FOUND,
+				$exception,
+			);
+		}
+		catch (\InvalidArgumentException $exception)
+		{
+			throw new RestException(
+				$exception->getMessage(),
+				RestException::ERROR_ARGUMENT,
+				CRestServer::STATUS_WRONG_REQUEST,
+				$exception,
+			);
+		}
+
+		$attachedIdList = [];
+		$commentAttachedList = [];
+		foreach ($commentList as $commentFields)
+		{
+			$commentId = (int)$commentFields['ID'];
+			$result['COMMENTS'][$commentId] = [
+				'ID' => $commentId,
+				'COMMENT_ID' => $commentId,
+				'POST_ID' => (int)$commentFields['POST_ID'],
+				'PARENT_ID' => (int)$commentFields['PARENT_ID'],
+				'AUTHOR_ID' => (int)$commentFields['AUTHOR_ID'],
+				'DATE' => $commentFields['DATE_CREATE'],
+				'TEXT' => (string)$commentFields['POST_TEXT'],
+				'ATTACH' => [],
+			];
+
+			if ($commentAuxProvider = \Bitrix\Socialnetwork\CommentAux\Base::findProvider(
+				$commentFields,
+				[
+					'mobile' => false,
+					'bPublicPage' => true,
+					'cache' => true,
+				],
+			))
+			{
+				$result['COMMENTS'][$commentId]['TEXT'] = $commentAuxProvider->getText();
+			}
+
+			$result['COMMENTS'][$commentId]['TEXT'] = Emoji::decode(
+				$result['COMMENTS'][$commentId]['TEXT'],
+			);
+
+			$attached = $commentFields['UF_BLOG_COMMENT_FILE'] ?? [];
+			if (!is_array($attached))
+			{
+				$attached = (int)$attached > 0 ? [(int)$attached] : [];
+			}
+
+			$attached = array_map('intval', $attached);
+			if (!empty($attached))
+			{
+				$attachedIdList = array_merge($attachedIdList, $attached);
+				$commentAttachedList[$commentId] = $attached;
+			}
+		}
+
+		$attachedObjectList = [];
+		if (!empty($attachedIdList) && Loader::includeModule('disk'))
+		{
+			$attachedFiles = $commentReader->readAttachedFiles($attachedIdList);
+			$attachedObjectList = $attachedFiles['ATTACHED_OBJECTS'];
+			foreach ($attachedFiles['FILES'] as $diskObjectId => $fileModel)
+			{
+				$result['FILES'][$diskObjectId] = self::getFileDataByModel($fileModel);
+			}
+		}
+
+		foreach ($result['COMMENTS'] as $commentId => $comment)
+		{
+			if ($comment['DATE'] instanceof DateTime)
+			{
+				$result['COMMENTS'][$commentId]['DATE'] = date('c', $comment['DATE']->getTimestamp());
+			}
+
+			foreach ($commentAttachedList[$commentId] ?? [] as $attachedId)
+			{
+				if (isset($attachedObjectList[$attachedId]))
+				{
+					$result['COMMENTS'][$commentId]['ATTACH'][] = $attachedObjectList[$attachedId];
+				}
+			}
+
+			$result['COMMENTS'][$commentId] = array_change_key_case(
+				$result['COMMENTS'][$commentId],
+				CASE_LOWER,
+			);
+		}
+
+		$result['COMMENTS'] = array_values($result['COMMENTS']);
+		$result['FILES'] = self::convertFileData($result['FILES']);
 
 		return $result;
 	}
@@ -1801,65 +2150,67 @@ class CSocNetLogRestService extends IRestService
 
 	private static function getFileData($diskObjectId)
 	{
-		$result = false;
-
 		$diskObjectId = (int)$diskObjectId;
 		if ($diskObjectId <= 0)
 		{
-			return $result;
+			return false;
 		}
 
 		if ($fileModel = \Bitrix\Disk\File::getById($diskObjectId))
 		{
-			/** @var \Bitrix\Disk\File $fileModel */
-			$contentType = 'file';
-			$imageParams = false;
-			if (\Bitrix\Disk\TypeFile::isImage($fileModel))
-			{
-				$contentType = 'image';
-				$params = $fileModel->getFile();
-				$imageParams = Array(
-					'width' => (int)$params['WIDTH'],
-					'height' => (int)$params['HEIGHT'],
-				);
-			}
-			else if (\Bitrix\Disk\TypeFile::isVideo($fileModel->getName()))
-			{
-				$contentType = 'video';
-				$params = $fileModel->getView()->getPreviewData();
-				$imageParams = Array(
-					'width' => (int)$params['WIDTH'],
-					'height' => (int)$params['HEIGHT'],
-				);
-			}
+			return self::getFileDataByModel($fileModel);
+		}
 
-			$isImage = \Bitrix\Disk\TypeFile::isImage($fileModel);
-			$urlManager = \Bitrix\Disk\Driver::getInstance()->getUrlManager();
+		return false;
+	}
 
-			$result = array(
-				'id' => (int)$fileModel->getId(),
-				'date' => $fileModel->getCreateTime(),
-				'type' => $contentType,
-				'name' => $fileModel->getName(),
-				'size' => (int)$fileModel->getSize(),
-				'image' => $imageParams,
-				'authorId' => (int)$fileModel->getCreatedBy(),
-				'authorName' => CUser::FormatName(CSite::getNameFormat(false), $fileModel->getCreateUser(), true, true),
-				'urlPreview' => (
-					$fileModel->getPreviewId()
-						? $urlManager->getUrlForShowPreview($fileModel, [ 'width' => 640, 'height' => 640])
-						: (
-							$isImage
-								? $urlManager->getUrlForShowFile($fileModel, [ 'width' => 640, 'height' => 640])
-								: null
-						)
-				),
-				'urlShow' => ($isImage ? $urlManager->getUrlForShowFile($fileModel) : $urlManager->getUrlForDownloadFile($fileModel)),
-				'urlDownload' => $urlManager->getUrlForDownloadFile($fileModel)
+	private static function getFileDataByModel(\Bitrix\Disk\File $fileModel): array
+	{
+		$contentType = 'file';
+		$imageParams = false;
+		if (\Bitrix\Disk\TypeFile::isImage($fileModel))
+		{
+			$contentType = 'image';
+			$params = $fileModel->getFile();
+			$imageParams = Array(
+				'width' => (int)$params['WIDTH'],
+				'height' => (int)$params['HEIGHT'],
+			);
+		}
+		else if (\Bitrix\Disk\TypeFile::isVideo($fileModel->getName()))
+		{
+			$contentType = 'video';
+			$params = $fileModel->getView()->getPreviewData();
+			$imageParams = Array(
+				'width' => (int)$params['WIDTH'],
+				'height' => (int)$params['HEIGHT'],
 			);
 		}
 
-		return $result;
+		$isImage = \Bitrix\Disk\TypeFile::isImage($fileModel);
+		$urlManager = \Bitrix\Disk\Driver::getInstance()->getUrlManager();
+
+		return array(
+			'id' => (int)$fileModel->getId(),
+			'date' => $fileModel->getCreateTime(),
+			'type' => $contentType,
+			'name' => $fileModel->getName(),
+			'size' => (int)$fileModel->getSize(),
+			'image' => $imageParams,
+			'authorId' => (int)$fileModel->getCreatedBy(),
+			'authorName' => CUser::FormatName(CSite::getNameFormat(false), $fileModel->getCreateUser(), true, true),
+			'urlPreview' => (
+				$fileModel->getPreviewId()
+					? $urlManager->getUrlForShowPreview($fileModel, [ 'width' => 640, 'height' => 640])
+					: (
+						$isImage
+							? $urlManager->getUrlForShowFile($fileModel, [ 'width' => 640, 'height' => 640])
+							: null
+					)
+			),
+			'urlShow' => ($isImage ? $urlManager->getUrlForShowFile($fileModel) : $urlManager->getUrlForDownloadFile($fileModel)),
+			'urlDownload' => $urlManager->getUrlForDownloadFile($fileModel)
+		);
 	}
 
 	private static function convertFileData($fileData): array

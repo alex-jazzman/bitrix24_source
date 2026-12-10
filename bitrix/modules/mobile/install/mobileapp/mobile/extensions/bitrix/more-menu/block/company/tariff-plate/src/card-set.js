@@ -3,6 +3,7 @@
  */
 jn.define('more-menu/block/company/tariff-plate/src/card-set', (require, exports, module) => {
 	const { TariffPlateStateEnum } = require('more-menu/block/company/tariff-plate/src/enum/tariff-plate-state-enum');
+	const { TariffPlateCtaEnum } = require('more-menu/block/company/tariff-plate/src/enum/tariff-plate-cta-enum');
 
 	/**
 	 * The state is asked through `fromCode`, not compared as a string: `downgraded` resolves into FREE
@@ -74,5 +75,25 @@ jn.define('more-menu/block/company/tariff-plate/src/card-set', (require, exports
 		};
 	};
 
-	module.exports = { resolveCardSet };
+	/**
+	 * The button of the tariff card. Whether there is one at all is decided by the rules that predate the
+	 * action - the offer of the server (`cta`) and the purchase verdict, which the caller brings for the
+	 * same reason as above; which one it is, by the purchase action of the server alone. The state of the
+	 * plate is not read: without an action the client knows - an answer cached before the field existed
+	 * included - the card is drawn without a button.
+	 *
+	 * @param {TariffData} [tariff]
+	 * @param {boolean} isPurchaseAllowed
+	 * @return {TariffPlateCtaEnum|null}
+	 */
+	const resolveTariffCta = (tariff, isPurchaseAllowed) => {
+		if (!tariff?.cta || !isPurchaseAllowed)
+		{
+			return null;
+		}
+
+		return TariffPlateCtaEnum.fromCode(tariff.purchaseAction);
+	};
+
+	module.exports = { resolveCardSet, resolveTariffCta };
 });

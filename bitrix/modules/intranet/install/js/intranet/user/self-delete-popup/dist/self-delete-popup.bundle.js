@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Intranet = this.BX.Intranet || {};
-(function (exports, main_core, ui_notification, ui_system_dialog, im_public, im_v2_lib_opener, ui_buttons, ui_iconSet_api_core, ui_iconSet_outline, ui_system_typography, ui_entitySelector) {
+(function (exports, main_core, ui_notification, ui_system_dialog, im_public_iframe, ui_buttons, ui_iconSet_api_core, ui_iconSet_outline, ui_system_typography, ui_entitySelector) {
 	'use strict';
 
 	const SelfDeletePopupScenario = Object.freeze({
@@ -279,9 +279,8 @@ this.BX.Intranet = this.BX.Intranet || {};
 				id: SelfDeletePopupElementId.CreateChatButton,
 				text: main_core.Loc.getMessage('INTRANET_SELF_DELETE_POPUP_BUTTON_CREATE_CHAT'),
 				style: this.getFilledButtonStyle(),
-				disabled: true,
 				onClick: button => this.getActions().createChat(button)
-			});
+			}).setDisabled();
 			return [this.#createChatButton, this.createButton({
 				id: SelfDeletePopupElementId.CancelButton,
 				text: main_core.Loc.getMessage('INTRANET_SELF_DELETE_POPUP_CANCEL'),
@@ -504,7 +503,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			if (chatId <= 0 || !alreadyExists && messageId <= 0) {
 				throw new Error('Self delete request chat was not created');
 			}
-			await im_public.Messenger.openChat(`chat${chatId}`);
+			await im_public_iframe.Messenger.openChat(`chat${chatId}`);
 			this.close();
 		}
 		#normalizeCreatedChatData(data) {
@@ -623,5 +622,5 @@ this.BX.Intranet = this.BX.Intranet || {};
 	exports.SelfDeletePopup = SelfDeletePopup;
 	exports.SelfDeletePopupScenario = SelfDeletePopupScenario;
 
-})(this.BX.Intranet.User = this.BX.Intranet.User || {}, BX, BX.UI.Notification, BX.UI.System, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI, BX.UI.IconSet, window, BX.UI.System.Typography, BX.UI.EntitySelector);
+})(this.BX.Intranet.User = this.BX.Intranet.User || {}, BX, BX.UI.Notification, BX.UI.System, BX.Messenger.v2.Lib, BX.UI, BX.UI.IconSet, window, BX.UI.System.Typography, BX.UI.EntitySelector);
 //# sourceMappingURL=self-delete-popup.bundle.js.map

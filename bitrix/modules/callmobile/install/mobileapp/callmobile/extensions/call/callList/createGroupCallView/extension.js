@@ -19,10 +19,9 @@ jn.define('call/callList/createGroupCallView', (require, exports, module) => {
 
 		async open(parentWidget = PageManager)
 		{
-			this.parentWidget = parentWidget;
 			const currentUserId = env.userId;
 
-			this.selector = SocialNetworkUserSelector.make({
+			const selector = SocialNetworkUserSelector.make({
 				initSelectedIds: [currentUserId],
 				undeselectableIds: [currentUserId],
 				widgetParams: {
@@ -41,7 +40,6 @@ jn.define('call/callList/createGroupCallView', (require, exports, module) => {
 					},
 				],
 				allowMultipleSelection: true,
-				closeOnSelect: true,
 				events: {
 					onClose: (selectedEntity) => {
 						this.onCloseParticipantSelector(selectedEntity);
@@ -65,7 +63,38 @@ jn.define('call/callList/createGroupCallView', (require, exports, module) => {
 				},
 			});
 
-			this.selector.show({}, parentWidget)
+			let isClosing = false;
+
+			// the selector is opened as a stack page, and the widget's close() only dismisses modal windows — pop it via back()
+			selector.close = () => {
+				if (isClosing)
+				{
+					return Promise.resolve();
+				}
+
+				isClosing = true;
+
+				// capture the widget reference before onClose() as a safeguard:
+				// the delivery order of native events is not guaranteed by contract
+				const widget = selector.getWidget();
+
+				selector.onClose();
+
+				return new Promise((resolve) => {
+					if (!widget)
+					{
+						resolve();
+
+						return;
+					}
+
+					widget.back();
+					selector.onWidgetClosed();
+					resolve();
+				});
+			};
+
+			selector.show({}, parentWidget)
 				.then((selectorWidget) => {
 					this.selectorWidget = selectorWidget;
 					this.selectorWidget.setSendButtonEnabled(false);
@@ -88,6 +117,7 @@ jn.define('call/callList/createGroupCallView', (require, exports, module) => {
 		onCloseParticipantSelector(selectedEntity)
 		{
 			this.participants = selectedEntity;
+			this.selectorWidget = null;
 
 			this.createAndCall()
 				.catch((error) => {
@@ -124,7 +154,7 @@ jn.define('call/callList/createGroupCallView', (require, exports, module) => {
 
 				const eventData = {
 					dialogId,
-					video: false,
+					video: true,
 					chatData: {
 						dialogId,
 						chatId,
@@ -138,11 +168,6 @@ jn.define('call/callList/createGroupCallView', (require, exports, module) => {
 
 				CallListAnalyticsController.sendGroupCallCreation();
 				BX.postComponentEvent('onCallInvite', [eventData], 'calls');
-
-				if (this.parentWidget?.close)
-				{
-					this.parentWidget.close();
-				}
 			}
 			catch (error)
 			{

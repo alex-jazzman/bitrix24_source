@@ -5,10 +5,18 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 	const { Loc } = require('im/messenger/loc');
 	const { MARKDOWN_INLINE_CODE_PREFIX, MARKDOWN_PLACEHOLDER_SUFFIX } = require('im/messenger/lib/parser/const');
 	const { isSafeUrl } = require('im/messenger/lib/parser/markdown/utils/url-safety');
+	const { replaceAsteriskItalic } = require('im/messenger/lib/parser/markdown/utils/asterisk-italic-scanner');
+	const {
+		codePointEndingAt,
+		codePointStartingAt,
+		isDecimalDigit,
+		isLetterOrDigit,
+	} = require('im/messenger/lib/parser/markdown/utils/letter-or-digit');
 	const { Color } = require('tokens');
 
 	// Word-like characters for underscore boundary detection (ASCII + Latin Extended + Cyrillic).
 	// Android doesn't support \p{L}/\p{N} Unicode property escapes.
+	// Deliberately narrower than isLetterOrDigit: widening it changes _ italic in other alphabets.
 	const WORD_CHAR = '[\\w\\u00C0-\\u024F\\u0400-\\u04FF]';
 	const wordCharPattern = new RegExp(WORD_CHAR);
 
@@ -383,16 +391,38 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 	}
 
 	/**
+	 * Whether the asterisk at `index` may open or close emphasis. The only condition now: an asterisk
+	 * between a letter or digit and a letter or digit, one of them a decimal digit (2*3*4, AB*12*CD),
+	 * is an ordinary character. The web parser has the same rule; a change goes to both.
+	 *
+	 * @param {string} text
+	 * @param {number} index
+	 * @return {boolean}
+	 */
+	function canAsteriskDelimitEmphasis(text, index)
+	{
+		const prev = codePointEndingAt(text, index - 1);
+		const next = codePointStartingAt(text, index + 1);
+
+		// The cheap decimal-digit check first: most asterisks (*important*) have no digit beside them,
+		// so the large letter-or-digit table is not even unpacked for them.
+		if (!isDecimalDigit(prev) && !isDecimalDigit(next))
+		{
+			return true;
+		}
+
+		return !(isLetterOrDigit(prev) && isLetterOrDigit(next));
+	}
+
+	/**
 	 * Italic: *text* or _text_ → [i]text[/i]
 	 * Content must not start or end with space for * variant.
 	 * Underscore variant requires word boundary.
 	 */
 	function applyItalic(text)
 	{
-		// Asterisk variant: content must not start/end with space
-		text = text.replaceAll(/\*([^\s*](?:.*?[^\s*])?)\*/g, (match, content) => {
-			return `[i]${content}[/i]`;
-		});
+		// Asterisk variant: content must not start/end with space (asterisk-italic-scanner.js)
+		text = replaceAsteriskItalic(text, (index) => canAsteriskDelimitEmphasis(text, index));
 
 		// Underscore variant (word boundaries — don't match some_var_name)
 		text = text.replaceAll(
@@ -502,5 +532,5 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 		});
 	}
 
-	module.exports = { applyInlineRules };
+	module.exports = { applyInlineRules, canAsteriskDelimitEmphasis };
 });

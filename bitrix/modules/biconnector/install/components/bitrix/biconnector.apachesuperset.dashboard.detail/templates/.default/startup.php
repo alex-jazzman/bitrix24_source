@@ -78,27 +78,40 @@ $templateMessages = Loc::loadLanguageFile($_SERVER['DOCUMENT_ROOT'] . $templateF
 </style>
 
 <div id="dashboard">
-	<div class="dashboard-header">
+	<h1 class="dashboard-visually-hidden"><?= $dashboardTitle ?></h1>
+	<header class="dashboard-header">
 		<div class="dashboard-header-title-section">
 			<div class="dashboard-header-logo">
-				<a style="height: 22px; cursor: pointer;" href="/bi/dashboard/"><img src="<?= $portalLogo ?>" alt=""></a>
+				<a
+					style="height: 22px; cursor: pointer;"
+					href="/bi/dashboard/"
+					aria-label="<?= htmlspecialcharsbx(Loc::getMessage('SUPERSET_DASHBOARD_DETAIL_HEADER_LOGO_ARIA')) ?>"
+				><img src="<?= $portalLogo ?>" alt=""></a>
 				<img src="<?= $biBuilderLogo ?>" alt="">
 			</div>
 			<div class="dashboard-header-selector-text"><?= $dashboardTitle ?></div>
 		</div>
 		<div class="dashboard-header-buttons">
-			<button id="info-btn" disabled="disabled" class="ui-btn --air ui-btn-md --style-outline ui-btn-no-caps dashboard-header-buttons-info">
-				<div class="ui-icon-set --o-info-circle"></div>
+			<button id="info-btn" disabled="disabled" aria-haspopup="dialog" class="ui-btn --air ui-btn-md --style-outline ui-btn-no-caps dashboard-header-buttons-info">
+				<div class="ui-icon-set --o-info-circle" aria-hidden="true"></div>
 				<?= Loc::getMessage('SUPERSET_DASHBOARD_DETAIL_HEADER_INFO') ?>
 			</button>
 			<button id="share-btn" disabled="disabled" class="ui-btn --air ui-btn-md --style-outline ui-btn-no-caps ui-btn-dropdown dashboard-header-buttons-share">
-				<div class="ui-icon-set --o-share"></div>
+				<div class="ui-icon-set --o-share" aria-hidden="true"></div>
 				<?= Loc::getMessage('SUPERSET_DASHBOARD_DETAIL_HEADER_SHARE_LINK_MSGVER_1') ?>
 			</button>
-			<div id="more-btn" disabled="disabled" class="ui-icon-set --more-l dashboard-header-buttons-more disabled"></div>
+			<button
+				type="button"
+				id="more-btn"
+				class="dashboard-header-buttons-more disabled"
+				disabled="disabled"
+				aria-label="<?= htmlspecialcharsbx(Loc::getMessage('SUPERSET_DASHBOARD_DETAIL_HEADER_MORE_ARIA')) ?>"
+			>
+				<span class="ui-icon-set --more-l" aria-hidden="true"></span>
+			</button>
 		</div>
-	</div>
-	<div class='biconnector-dashboard__loader'></div>
+	</header>
+	<main class='biconnector-dashboard__loader'></main>
 </div>
 
 <script>
@@ -114,6 +127,7 @@ $templateMessages = Loc::loadLanguageFile($_SERVER['DOCUMENT_ROOT'] . $templateF
 			supersetStatus: '<?= \CUtil::JSEscape($arResult['SUPERSET_STATUS']) ?>',
 			isFirstStartup: <?= Json::encode($arResult['IS_FIRST_STARTUP'] ?? false) ?>,
 			periodicReload: <?= Json::encode($arResult['PERIODIC_RELOAD'] ?? false) ?>,
+			announceSupersetStatus: true,
 		});
 	});
 

@@ -78,7 +78,10 @@ $unifiedLink = $arResult['UNIFIED_LINK'];
 	</script>
 	<div class="bx-shared-wrap">
 		<?php if ($showExternalHeader): ?>
-			<?php include $_SERVER['DOCUMENT_ROOT'] . '/bitrix/components/bitrix/disk.external.link/templates/.default/access-header.php'; ?>
+			<?php
+			$hideSignup = true;
+			include $_SERVER['DOCUMENT_ROOT'] . '/bitrix/components/bitrix/disk.external.link/templates/.default/access-header.php';
+			?>
 		<?php endif; ?>
 <?php if (!($arResult['PROTECTED_BY_PASSWORD']) || $arResult['VALID_PASSWORD']) {
 	/** @var callable $applyAirStyle */

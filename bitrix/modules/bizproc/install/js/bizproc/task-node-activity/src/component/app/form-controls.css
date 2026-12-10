@@ -1,0 +1,69 @@
+/*
+ * Native controls of the constructors inside the settings form of the node.
+ *
+ * The form styles every native control it holds by its tag - a frame, a fixed height and the whole
+ * width of the row (`.node-settings-panel input[type="text"]` and `.node-settings-panel select` of
+ * the editor, `.bx-core-adm-dialog input[type="text"]` of the popup). Our constructors are mounted
+ * into that form, so those rules also reach the input inside a design-system field - drawing a
+ * second frame inside the frame of the field - and our own selects, which then ask for the whole
+ * row and squeeze the field next to them to nothing. The rules below give the controls of this
+ * application back the frame and the size their own styles ask for; they are scoped to the root of
+ * the application, so nothing else in the form changes.
+ *
+ * Where the frame and the size carry `!important` it is because the form does not leave that
+ * decision to specificity: on a select it writes `width` and `border-radius` with `!important` of
+ * its own, and on a control of a text field its rule reaches the very same specificity as ours
+ * (`.node-settings-panel .adm-detail-content-table input[type="text"]`) - a tie decided by the order
+ * in which the two stylesheets load, which on the stand went to the form. Everything the form leaves
+ * open is set plainly.
+ *
+ * Only single-line fields are covered: no constructor asks a design-system field for a textarea.
+ */
+
+/* Inside a design-system field the frame belongs to the field and not to the control it wraps. */
+.bizproc-task-node-activity .bizproc-task-node-field input {
+	box-sizing: content-box !important;
+	width: auto !important;
+	min-width: 0 !important;
+	height: auto !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: none !important;
+	border-radius: 0 !important;
+	background: transparent !important;
+}
+
+/*
+ * Our own controls: as wide as their place allows, and framed the way the design-system field beside
+ * them is framed - the same stroke and the same white ground, so a select reads as a field of the
+ * form and not as a piece of the card it lies on.
+ */
+.bizproc-task-node-activity select.bizproc-task-node-control,
+.bizproc-task-node-activity input[type="text"].bizproc-task-node-control {
+	flex: 0 1 auto;
+	color: var(--ui-color-base-1);
+	font: inherit;
+	appearance: auto;
+	cursor: pointer;
+	box-sizing: border-box !important;
+	width: auto !important;
+	min-width: 0 !important;
+	height: auto !important;
+	margin: 0 !important;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs) !important;
+	border: 1px solid var(--ui-color-base-5) !important;
+	border-radius: var(--ui-border-radius-sm) !important;
+	background: var(--ui-color-bg-content-primary) !important;
+}
+
+/*
+ * The form drops the focus outline of every native control it holds (`outline: none` of
+ * `.node-settings-panel input[type="text"]` and `.node-settings-panel select`), which leaves the
+ * controls of this application without a visible focus. The keyboard focus is given back here, to our
+ * own controls only, and the frame of the field stays as it is - the outline is drawn beside it.
+ */
+.bizproc-task-node-activity select.bizproc-task-node-control:focus-visible,
+.bizproc-task-node-activity input[type="text"].bizproc-task-node-control:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}

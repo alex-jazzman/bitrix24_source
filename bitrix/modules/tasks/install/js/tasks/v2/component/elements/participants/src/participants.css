@@ -3,6 +3,30 @@
 	align-items: center;
 }
 
+/* The add button and the list share one grid, so the button never floats next to the list:
+   a floated sibling makes WebKit push the list onto a second row and doubles the row height. */
+.tasks-field-users-value {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+}
+
+.tasks-field-users-value > .tasks-field-users {
+	grid-row: 1;
+	grid-column: 1;
+}
+
+/* The grid keeps the button visually to the right while document order follows Tab navigation. */
+.tasks-field-users-value > .b24-field-hover-button {
+	grid-row: 1;
+	grid-column: 2;
+}
+
+.tasks-field-users-value > .tasks-field-users-footer {
+	grid-row: 2;
+	grid-column: 1 / -1;
+}
+
 .tasks-field-users {
 	--scrollbar-width: 5px;
 	display: flex;
@@ -15,11 +39,6 @@
 
 .tasks-field-users.--overflow {
 	overflow-y: auto;
-}
-
-.tasks-field-users.--safari {
-	box-sizing: border-box;
-	max-width: calc(100% - 26px);
 }
 
 @supports not selector(::-webkit-scrollbar) {

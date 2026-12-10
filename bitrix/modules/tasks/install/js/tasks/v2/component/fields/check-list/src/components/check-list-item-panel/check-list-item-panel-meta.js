@@ -8,12 +8,13 @@ export const PanelSection = Object.freeze({
 	Movement: 'movement',
 	Accomplice: 'accomplice',
 	Auditor: 'auditor',
+	LinkedTask: 'linkedTask',
 	Forward: 'forward',
 	Delete: 'delete',
 	Cancel: 'cancel',
 });
 
-export const PanelAction = Object.freeze({
+export const PanelAction = {
 	Bold: 'bold',
 	Italic: 'italic',
 	Underline: 'underline',
@@ -27,12 +28,14 @@ export const PanelAction = Object.freeze({
 	MoveItemDown: 'moveItemDown',
 	AssignAccomplice: 'assignAccomplice',
 	AssignAuditor: 'assignAuditor',
+	CreateTask: 'createTask',
+	DeleteTask: 'deleteTask',
 	Forward: 'forward',
 	Delete: 'delete',
 	Cancel: 'cancel',
-});
+};
 
-export const PanelMeta = Object.freeze({
+export const PanelMeta = {
 	defaultSections: [
 		{
 			name: PanelSection.Important,
@@ -132,6 +135,22 @@ export const PanelMeta = Object.freeze({
 			],
 		},
 		{
+			name: PanelSection.LinkedTask,
+			items: [
+				{
+					icon: Outline.LIST_TASKS_ADD,
+					action: PanelAction.CreateTask,
+					hint: 'TASKS_V2_CHECK_LIST_ITEM_CREATE_TASK_HINT',
+				},
+				{
+					icon: Outline.TASK,
+					iconColor: 'var(--ui-color-accent-main-alert)',
+					action: PanelAction.DeleteTask,
+					hint: 'TASKS_V2_CHECK_LIST_ITEM_DELETE_TASK_HINT',
+				},
+			],
+		},
+		{
 			name: PanelSection.Forward,
 			items: [
 				{
@@ -163,7 +182,7 @@ export const PanelMeta = Object.freeze({
 			],
 		},
 	].filter(Boolean),
-});
+};
 
 export type Section = {
 	name: string,

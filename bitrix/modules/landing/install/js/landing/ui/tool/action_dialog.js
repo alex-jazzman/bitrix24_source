@@ -4,6 +4,21 @@
 	BX.namespace("BX.Landing.UI.Tool");
 
 
+	// Above an open editor panel the dialog has to close by Escape, otherwise the panel's Escape coordinator
+	// treats it as a blocking window that Escape never closes. Elsewhere the dialog keeps its behaviour.
+	function hasActivePanelLayer()
+	{
+		const coordinator = BX.Reflection.getClass('BX.Landing.UI.Panel.EscapeCoordinator');
+		if (!coordinator || !BX.Type.isFunction(coordinator.peekInstance))
+		{
+			return false;
+		}
+
+		const instance = coordinator.peekInstance();
+
+		return Boolean(instance) && instance.hasActiveLayer() === true;
+	}
+
 	function createPopup(options = {})
 	{
 		return new BX.UI.Dialogs.MessageBox({
@@ -13,6 +28,7 @@
 			modal: true,
 			popupOptions: {
 				autoHide: true,
+				closeByEsc: hasActivePanelLayer(),
 				...options.popupOptions,
 			},
 		});

@@ -58,7 +58,11 @@ export class DeviceSelector
 
 		this.elements = {
 			root: null,
+			noiseSuppressionCheckbox: null,
 		};
+
+		this.onNoiseSuppressionSwitched = this.onNoiseSuppressionSwitched.bind(this);
+		Hardware.subscribe(Hardware.Events.onNoiseSuppressionSwitched, this.onNoiseSuppressionSwitched);
 	}
 
 	show()
@@ -215,6 +219,7 @@ export class DeviceSelector
 			selectedDevice: this.speakerId,
 			deviceEnabled: this.speakerEnabled,
 			icons: ['speaker', 'speaker-off'],
+			reselectable: true,
 			onSwitch: this.onSpeakerSwitch.bind(this),
 			onSelect: this.onSpeakerSelect.bind(this),
 		});
@@ -241,7 +246,7 @@ export class DeviceSelector
 		return Dom.create('div', {
 			props: { className: 'bx-call-view-device-selector-bottom-item' },
 			children: [
-				Dom.create('input', {
+				this.elements.noiseSuppressionCheckbox = Dom.create('input', {
 					props: {
 						id: this.noiseSuppressionId,
 						className: 'bx-call-view-device-selector-bottom-item-checkbox',
@@ -493,6 +498,20 @@ export class DeviceSelector
 		this.callbacks.onChangeNoiseSuppression?.(this.allowNoiseSuppression);
 	}
 
+	onNoiseSuppressionSwitched(event)
+	{
+		if (this.isDestroyed)
+		{
+			return;
+		}
+
+		this.allowNoiseSuppression = event.getData().enable;
+		if (this.elements.noiseSuppressionCheckbox)
+		{
+			this.elements.noiseSuppressionCheckbox.checked = this.allowNoiseSuppression;
+		}
+	}
+
 	onFaceImproveChange(e)
 	{
 		if (this.isDestroyed)
@@ -512,6 +531,7 @@ export class DeviceSelector
 		}
 
 		this.isDestroyed = true;
+		Hardware.unsubscribe(Hardware.Events.onNoiseSuppressionSwitched, this.onNoiseSuppressionSwitched);
 
 		this.microphoneContainer?.destroy();
 		this.cameraContainer?.destroy();
@@ -536,5 +556,6 @@ export class DeviceSelector
 		this.viewElement = null;
 		this.parentElement = null;
 		this.elements.root = null;
+		this.elements.noiseSuppressionCheckbox = null;
 	}
 }

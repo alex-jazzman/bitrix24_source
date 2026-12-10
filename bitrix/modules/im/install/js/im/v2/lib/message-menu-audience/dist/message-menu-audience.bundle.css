@@ -1,0 +1,75 @@
+.bx-im-menu-message-audience-avatars {
+	display: flex;
+	align-items: center;
+	animation: bx-im-menu-message-audience-avatars-appear 150ms ease;
+}
+
+/* 20px + 2px border = the 24px outer size from the mockup */
+.bx-im-menu-message-audience-avatars__item {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border: 2px solid var(--ui-color-bg-content-primary, #fff);
+	border-radius: 50%;
+	overflow: hidden;
+	flex-shrink: 0;
+	box-sizing: content-box;
+	background-color: var(--ui-color-base-6);
+}
+
+.bx-im-menu-message-audience-avatars__item + .bx-im-menu-message-audience-avatars__item {
+	margin-left: -8px;
+}
+
+.bx-im-menu-message-audience-avatars__item img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.bx-im-menu-message-audience-avatars__item span {
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1;
+	color: var(--ui-color-base-white-fixed, #fff);
+}
+
+@keyframes bx-im-menu-message-audience-avatars-appear {
+	from {
+		opacity: 0;
+	}
+
+	to {
+		opacity: 1;
+	}
+}
+
+.bx-im-menu-message-audience-title-measure {
+	position: absolute;
+	visibility: hidden;
+	white-space: pre;
+	pointer-events: none;
+}
+
+.bx-im-menu-message-audience-title-skeleton {
+	position: relative;
+}
+
+.bx-im-menu-message-audience-title-skeleton .ui-popup-menu-item-title-text {
+	visibility: hidden;
+}
+
+.bx-im-menu-message-audience-title-skeleton__line {
+	position: absolute;
+	top: 50%;
+	left: 0;
+	transform: translateY(-50%);
+	pointer-events: none;
+}
+
+.bx-im-menu-message-audience-title-heart {
+	align-self: center;
+	margin-right: var(--ui-space-inline-2xs);
+}

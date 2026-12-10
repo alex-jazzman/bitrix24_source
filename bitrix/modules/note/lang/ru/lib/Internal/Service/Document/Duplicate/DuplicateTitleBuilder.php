@@ -1,0 +1,3 @@
+<?php
+
+$MESS['NOTE_DOCUMENT_DUPLICATE_TITLE'] = '#TITLE# (копия)';

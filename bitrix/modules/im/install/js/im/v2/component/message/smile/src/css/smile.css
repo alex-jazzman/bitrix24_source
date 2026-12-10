@@ -1,7 +1,26 @@
+/*
+ * The mockup gives a bubbleless message a row of its own: the content, and the entry into a thread
+ * as a pill beside it, centred against the content. A plate under the message needs the tail of a
+ * bubble, and an emoji has none. The pill is the compact panel of the video note - the mockup draws
+ * one and the same dark pill for every bubbleless type, counting replies once they exist.
+ */
 .bx-im-message-smile__container {
 	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
 	justify-content: flex-end;
 	position: relative;
+}
+
+/* The mockup mirrors the row of an own message: the pill takes the free side, away from the column
+   of the context menu */
+.bx-im-message-base__wrap.--self .bx-im-message-smile__container .bx-im-message-compact-comments-panel__container {
+	order: -1;
+}
+
+/* A left-aligned chat draws own messages like everyone else's, and the pill returns with them */
+.bx-im-content-chat__container.--left-align .bx-im-message-base__wrap.--self .bx-im-message-smile__container .bx-im-message-compact-comments-panel__container {
+	order: 0;
 }
 
 .bx-im-message-base__wrap.--opponent .bx-im-message-smile__container {

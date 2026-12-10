@@ -119,6 +119,10 @@
 	background-image: url('./images/privacy.svg');
 }
 
+.bx-im-content-create-chat__section.--threads .bx-im-content-create-chat__section_icon {
+	background-image: url('./images/threads.svg');
+}
+
 .bx-im-content-create-chat__section_block {
 	padding: 14px 0 14px 0;
 	margin-bottom: 8px;

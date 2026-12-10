@@ -1,0 +1,64 @@
+/* The frame of the dialog is the design system's own; what stands inside it is the sentence about
+   the removal, the employees it left out and the two answers under them. */
+.disk-restrictions-settings-quota-removal-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	/* The frame takes its width from what stands inside it, so the width is set here - the same one
+	   the dialog of a limit keeps, and the two stand one over another. */
+	width: 420px;
+	max-width: 100%;
+}
+
+.disk-restrictions-settings-quota-removal-dialog__summary {
+	color: var(--ui-color-base-2);
+}
+
+/* The card is drawn on the outside and scrolled on the inside: scrolled on one node, the bar would
+   be drawn inside the border and cut the corners off on the right. */
+.disk-restrictions-settings-quota-removal-dialog__list {
+	overflow: hidden;
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-3xl);
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* Two rows and a half: the third one cut in the middle is what says the list goes on. */
+.disk-restrictions-settings-quota-removal-dialog__scroll {
+	overflow-y: auto;
+	max-height: 150px;
+}
+
+/* The row is drawn to the height of the mockup and grows past it where the reason takes a line of
+   its own: a row of a fixed height would cut the reason off the employee it is about. */
+.disk-restrictions-settings-quota-removal-dialog__employee {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-height: 60px;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-md);
+}
+
+.disk-restrictions-settings-quota-removal-dialog__employee:not(:first-child) {
+	border-top: 1px solid var(--ui-color-divider-default);
+}
+
+/* The name stands over the position and the reason, as it does in the row of the list. */
+.disk-restrictions-settings-quota-removal-dialog__identity {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.disk-restrictions-settings-quota-removal-dialog__position,
+.disk-restrictions-settings-quota-removal-dialog__reason {
+	color: var(--ui-color-base-4);
+}
+
+.disk-restrictions-settings-quota-removal-dialog__actions {
+	display: flex;
+	flex-direction: row;
+	justify-content: flex-end;
+	gap: var(--ui-space-inline-sm);
+}

@@ -10,10 +10,11 @@ return [
 	'rel' => [
 		'main.core',
 		'main.core.events',
-		'tasks.v2.component.fields.replication',
 		'tasks.v2.const',
 		'tasks.v2.core',
 		'tasks.v2.lib.api-client',
+		'tasks.v2.lib.calendar',
+		'tasks.v2.lib.deadline-offset',
 		'tasks.v2.lib.id-utils',
 		'tasks.v2.lib.task-notification',
 		'tasks.v2.provider.service.check-list-service',

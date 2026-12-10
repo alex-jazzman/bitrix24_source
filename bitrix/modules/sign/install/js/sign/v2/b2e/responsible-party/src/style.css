@@ -1,0 +1,52 @@
+.sign-b2e-responsible-party__title.--required::after {
+	content: '*';
+	color: var(--ui-color-accent-main-alert);
+	margin-left: var(--ui-space-inline-2xs);
+}
+
+.sign-b2e-responsible-party__selector.--error .sign-document-b2e-representative__selector {
+	border-color: var(--ui-color-accent-main-alert);
+}
+
+.sign-b2e-responsible-party__error {
+	margin: var(--ui-space-stack-2xs) 0 0;
+	color: var(--ui-color-accent-main-alert);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.sign-b2e-responsible-party__description {
+	margin: var(--ui-space-stack-xs) 0 0;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.sign-b2e-responsible-party__task {
+	margin-top: var(--ui-space-stack-sm);
+}
+
+.sign-b2e-responsible-party__task-control {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.sign-b2e-responsible-party__task-label {
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-md);
+	cursor: pointer;
+}
+
+.sign-b2e-responsible-party__deadline {
+	margin-top: var(--ui-space-stack-sm);
+}
+
+.sign-b2e-responsible-party__deadline[hidden] {
+	display: none;
+}
+
+.sign-b2e-responsible-party__deadline-field {
+	max-width: 160px;
+}

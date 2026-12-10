@@ -9,6 +9,9 @@ import { SettingsSummary, hasSummaryContent } from '../../../node-settings/ui/se
 
 import { FeatureCode } from 'bizprocdesigner.feature';
 import { BIcon } from 'ui.icon-set.api.vue';
+import { mapState } from 'ui.vue3.pinia';
+
+import { diagramStore } from '../../../blocks/stores/diagram';
 
 // @vue/component
 export const CommonNodeSettingsPreview = {
@@ -46,6 +49,7 @@ export const CommonNodeSettingsPreview = {
 	},
 	computed:
 	{
+		...mapState(diagramStore, ['isViewMode']),
 		previewConstruction(): string
 		{
 			return this.title || this.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_RULE_EMPTY');
@@ -104,6 +108,7 @@ export const CommonNodeSettingsPreview = {
 				:text="summaryText"
 			/>
 			<BIcon
+				v-if="!isViewMode"
 				:size="20"
 				class="editor-chart-common-node-settings-preview__edit-icon"
 				name="edit-m"

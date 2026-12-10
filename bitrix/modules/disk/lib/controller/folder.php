@@ -4,7 +4,6 @@ namespace Bitrix\Disk\Controller;
 
 use Bitrix\Disk;
 use Bitrix\Disk\Controller\DataProviders\ChildrenDataProvider;
-use Bitrix\Disk\Integration\Bitrix24Manager;
 use Bitrix\Disk\Internal\Command\BaseObject\AddSubFolderCommand;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkAccessService;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkUrl;
@@ -84,6 +83,7 @@ class Folder extends BaseObject
 	 * @param string $name Name of new folder.
 	 * @param CurrentUser $currentUser Current user, autowired automatically.
 	 * @param bool $generateUniqueName Should be true if you want to generate unique name for folder.
+	 * @param bool $autoCorrect Should be true if you want to replace invalid characters in name instead of a refusal.
 	 * @return array|null
 	 * @throws ArgumentTypeException
 	 * @throws CommandException
@@ -94,6 +94,7 @@ class Folder extends BaseObject
 		string $name,
 		CurrentUser $currentUser,
 		bool $generateUniqueName = false,
+		bool $autoCorrect = false,
 	): ?array
 	{
 		$result = (new AddSubFolderCommand(
@@ -101,6 +102,7 @@ class Folder extends BaseObject
 			name: $name,
 			createdBy: (int)$currentUser->getId(),
 			generateUniqueName: $generateUniqueName,
+			autoCorrect: $autoCorrect,
 		))->run();
 
 		if (!$result->isSuccess())
@@ -186,13 +188,6 @@ class Folder extends BaseObject
 
 	public function generateExternalLinkAction(Disk\Folder $folder)
 	{
-		if (!Bitrix24Manager::isFeatureEnabled('disk_manual_external_link'))
-		{
-			$this->addError(new Error('Could not generate external link. Feature is disabled by tarif.'));
-
-			return null;
-		}
-
 		return $this->generateExternalLink($folder);
 	}
 
@@ -215,26 +210,33 @@ class Folder extends BaseObject
 		return $this->getAllowedOperationsRights($folder, $shouldCheckUnifiedLink);
 	}
 
-	public function checkFileLimitAction(Disk\Folder $folder): array
+	public function checkFileLimitAction(Disk\Folder $folder): ?array
 	{
 		$isFileLimitExceeded = false;
+		$skippedCount = 0;
 
 		$storage = $folder->getStorage();
 
 		if ($storage)
 		{
-			$uls = $this->unifiedLinkUrl->getUlsFromRequest($this->request);
+			$shouldCheckUnifiedLink = $this->shouldCheckUnifiedLink($folder);
+			$securityContext = $storage->getCurrentUserSecurityContext($shouldCheckUnifiedLink);
 
-			$shouldCheckUnifiedLink
-				= is_string($uls)
-				&& $this->unifiedLinkAccessService->validateUlsForObjectId(
-					objectId: $folder->getRealObjectId(),
-					uls: $uls,
-				);
-
-			if (ZipNginx\Archive::isFileLimitExceededByFolder($folder, $storage->getCurrentUserSecurityContext($shouldCheckUnifiedLink)))
+			if (ZipNginx\Archive::isFileLimitExceededByFolder($folder, $securityContext))
 			{
 				$isFileLimitExceeded = true;
+			}
+			else
+			{
+				$verdict = $this->inspectFolderDescendants($folder, $securityContext, $shouldCheckUnifiedLink);
+				if (!$verdict->allowed)
+				{
+					$this->addError($verdict->getError() ?? new Error('Could not download folder.'));
+
+					return null;
+				}
+
+				$skippedCount = $verdict->skippedFileCount;
 			}
 		}
 		else
@@ -244,6 +246,7 @@ class Folder extends BaseObject
 
 		return [
 			'isFileLimitExceeded' => $isFileLimitExceeded,
+			'skippedCount' => $skippedCount,
 		];
 	}
 
@@ -274,9 +277,10 @@ class Folder extends BaseObject
 			return null;
 		}
 
-		if (!$this->canDownloadFolderDescendants($folder, $securityContext, $shouldCheckUnifiedLink))
+		$verdict = $this->inspectFolderDescendants($folder, $securityContext, $shouldCheckUnifiedLink);
+		if (!$verdict->allowed)
 		{
-			$this->addError(new Error('Could not download folder.'));
+			$this->addError($verdict->getError() ?? new Error('Could not download folder.'));
 
 			return null;
 		}
@@ -284,15 +288,15 @@ class Folder extends BaseObject
 		return ZipNginx\Archive::createFromFolder($folder, $securityContext);
 	}
 
-	private function canDownloadFolderDescendants(
+	private function inspectFolderDescendants(
 		Disk\Folder $folder,
 		Disk\Security\SecurityContext $securityContext,
 		bool $shouldCheckUnifiedLink,
-	): bool
+	): Disk\Internal\Service\Archive\ArchiveDownloadVerdict
 	{
 		$fileCount = 0;
 
-		return $this->getArchiveDownloadAccessChecker()->canDownloadFoldersDescendants(
+		return $this->getArchiveDownloadAccessChecker()->inspectFoldersDescendants(
 			folders: [$folder],
 			securityContext: $securityContext,
 			fileCount: $fileCount,

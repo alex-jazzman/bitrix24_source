@@ -14,6 +14,7 @@ use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\UI\Extension;
 use Bitrix\Main\Web\Json;
 use Bitrix\Main\Web\Uri;
+use Bitrix\Tasks\Flow\Integration\AI\FlowCopilotFeature;
 use Bitrix\Tasks\Helper\RestrictionUrl;
 
 $bodyClass = $APPLICATION->GetPageProperty('BodyClass');
@@ -24,8 +25,8 @@ Extension::load([
 	'tasks.flow.view-form',
 	'tasks.flow.team-popup',
 	'tasks.flow.task-queue',
-	'tasks.flow.copilot-advice',
 	'pull.queuemanager',
+	'ui.alerts',
 	'ui.icon-set.main',
 	'ui.info-helper',
 	'tasks.clue',
@@ -33,8 +34,16 @@ Extension::load([
 	'ui.manual',
 	'ui.counter',
 	'ui.notification',
-	'ai.copilot-chat.ui',
+	'ui.a11y',
 ]);
+
+if (FlowCopilotFeature::isOn())
+{
+	Extension::load([
+		'tasks.flow.copilot-advice',
+		'ai.copilot-chat.ui',
+	]);
+}
 
 $isV2Form = \Bitrix\Tasks\V2\FormV2Feature::isOn();
 Extension::load([
@@ -59,8 +68,37 @@ if (!$arResult['isGridRequest'])
 	require_once __DIR__.'/header.php';
 }
 
-$stub = ($arResult['currentPage'] > 1 ? null : $arResult['stub']);
-$stub = (count($arResult['rows']) > 0 ? null : $stub);
+// The grid prints its stub row whenever STUB is set, so a non-empty page gets none.
+$stub = (count($arResult['rows']) > 0 ? null : $arResult['stub']);
+
+if (!$arResult['isGridRequest'])
+{
+	?>
+	<div
+		class="tasks-flow__list-region"
+		role="region"
+		tabindex="-1"
+		aria-labelledby="tasks-flow-list-title"
+		data-testid="tasks-flow-list-region"
+	>
+		<h1 class="tasks-flow__visually-hidden" id="tasks-flow-list-title"><?= htmlspecialcharsbx($arResult['title']) ?></h1>
+		<?php
+		// Outside the grid container, so a redraw keeps it. The grid script fills it on a failed read with the
+		// same alert of ui.alerts, and empties it back: an empty host draws nothing.
+		$loadError = empty($arResult['errors']) ? '' : (string)Loc::getMessage('TASKS_FLOW_LIST_LOAD_ERROR');
+		$loadErrorAlert = $loadError === ''
+			? ''
+			: '<div class="ui-alert ui-alert-danger"><span class="ui-alert-message">'
+				. htmlspecialcharsbx($loadError)
+				. '</span></div>';
+		?>
+		<div
+			class="tasks-flow__list-error"
+			role="alert"
+			data-testid="tasks-flow-list-error"
+		><?= $loadErrorAlert ?></div>
+	<?php
+}
 
 $APPLICATION->IncludeComponent(
 	'bitrix:main.ui.grid',
@@ -123,3 +161,11 @@ $currentUrl = $uri->getUri();
 		top.BX.Runtime.loadExtension(loadedExtensions);
 	});
 </script>
+
+<?php
+
+if (!$arResult['isGridRequest'])
+{
+	?></div><?php
+}
+

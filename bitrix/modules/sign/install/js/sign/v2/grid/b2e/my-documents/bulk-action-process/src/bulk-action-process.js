@@ -218,7 +218,7 @@ export class BulkActionProcess
 			totalItems: this.#totalItems,
 			succeededMemberIds: [...this.#succeededMemberIds],
 			failedItems: [...this.#failedItems].map(([memberId, title]) => ({ memberId, title })),
-			failedTitles: [...new Set([...this.#failedItems.values()].filter((title) => Type.isStringFilled(title)))],
+			failedTitles: [...this.#failedItems.values()].filter((title) => Type.isStringFilled(title)),
 			limitApplied: this.#limitApplied,
 			warning: this.#warning,
 		};

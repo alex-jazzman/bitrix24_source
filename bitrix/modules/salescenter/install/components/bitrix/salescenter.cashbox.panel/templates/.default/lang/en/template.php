@@ -11,4 +11,6 @@ $MESS["SCP_POPUP_CONTENT_MSGVER_1"] = "The changes have not been saved. Are you 
 $MESS["SCP_SALESCENTER_CASHBOX_SUB_TITLE"] = "Cash registers";
 $MESS["SCP_SALESCENTER_OFFILINE_CASHBOX_SUB_TITLE"] = "Physical cash register";
 $MESS["SCP_SALESCENTER_OTHERS_CASHBOX_SUB_TITLE"] = "Other online cash registers";
+$MESS['SCP_SALESCENTER_TILE_CONNECTED_ARIA'] = '#NAME#, connected';
+$MESS['SCP_SALESCENTER_TILE_NOT_CONNECTED_ARIA'] = '#NAME#, not connected';
 $MESS["SCP_SALESCENTER_TITLE"] = "Select cash register";

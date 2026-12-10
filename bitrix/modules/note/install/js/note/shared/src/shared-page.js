@@ -3,6 +3,8 @@ import { EventEmitter } from 'main.core.events';
 import 'ui.notification';
 import { DocumentList } from 'note.ui.document-list';
 import { NoteEvent } from 'note.sidebar';
+import { notifyError } from 'note.ui.notify';
+import { createPageShellHeader } from 'note.ui.mobile-bridge';
 import { SharedService } from './services/shared-service';
 
 const PAGE_SIZE = 50;
@@ -56,6 +58,11 @@ export const NoteSharedPageComponent = {
 		{
 			return Loc.getMessage('NOTE_SHARED_PAGE_EMPTY_HINT') || '';
 		},
+		// The page has no buttons: its only crumb leads to itself and is hidden on the phone.
+		shellHeaderInput(): Object
+		{
+			return { title: this.titleText, buttons: [] };
+		},
 	},
 	created()
 	{
@@ -64,6 +71,8 @@ export const NoteSharedPageComponent = {
 		this.handlePullEvent = (event) => this.onPullEvent(event);
 		EventEmitter.subscribe(NoteEvent.PULL_EVENT, this.handlePullEvent);
 		void this.loadPage(false);
+		this.shellHeader = createPageShellHeader('shared');
+		this.shellHeader.apply(this.shellHeaderInput);
 	},
 	beforeUnmount()
 	{
@@ -77,6 +86,8 @@ export const NoteSharedPageComponent = {
 			EventEmitter.unsubscribe(NoteEvent.PULL_EVENT, this.handlePullEvent);
 			this.handlePullEvent = null;
 		}
+		this.shellHeader?.release();
+		this.shellHeader = null;
 	},
 	methods: {
 		goRoot(): void
@@ -183,7 +194,7 @@ export const NoteSharedPageComponent = {
 				return;
 			}
 
-			BX.UI.Notification.Center.notify({ content: message, position: 'top-right' });
+			notifyError({ content: message, position: 'top-right' });
 		},
 	},
 	// language=Vue

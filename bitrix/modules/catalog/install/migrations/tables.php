@@ -585,7 +585,7 @@ $migration->table('b_catalog_role_relation')->create(function (\Bitrix\Main\Upda
 	$columns = $table->addColumn();
 	$columns->int('ID')->unsigned()->notNull()->autoincrement();
 	$columns->int('ROLE_ID')->unsigned()->notNull();
-	$columns->varchar('RELATION', 8)->notNull()->default('');
+	$columns->varchar('RELATION', 100)->notNull()->default('');
 	$table->addPrimaryKey('ID');
 	$table->addIndex('ROLE_ID', ['ROLE_ID']);
 	$table->addIndex('RELATION', ['RELATION']);

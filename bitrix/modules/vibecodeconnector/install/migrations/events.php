@@ -3,6 +3,13 @@
 $migration = \Bitrix\Main\UpdateSystem\Migration::getInstance();
 $event = $migration->event();
 
+$event->registerCompatible(
+	'main',
+	'OnAfterUserAdd',
+	\Bitrix\Vibecodeconnector\Internal\Integration\Main\EventHandler\UserEventHandler::class,
+	'onAfterUserAdd',
+);
+
 $event
 	->register(
 		'im',
@@ -110,6 +117,12 @@ $event
 		'intranet',
 		'onCollectSidePanelBindings',
 		\Bitrix\Vibecodeconnector\Internal\Integration\Intranet\EventHandler\CollectSidePanelBindings::class,
+		'handle',
+	)
+	->register(
+		'intranet',
+		'onInitSummaryProviders',
+		\Bitrix\Vibecodeconnector\Internal\Integration\Intranet\EventHandler\InitSummaryProviders::class,
 		'handle',
 	)
 ;

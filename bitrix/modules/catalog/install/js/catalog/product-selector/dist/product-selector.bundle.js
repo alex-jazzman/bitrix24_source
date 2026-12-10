@@ -189,9 +189,9 @@ this.BX = this.BX || {};
 			<div>${main_core.Loc.getMessage('CATALOG_SELECTOR_LIMITED_PRODUCT_CREATION')}</div>
 		`;
 			const infoButton = main_core.Tag.render`
-			<a class="ui-btn ui-btn-sm ui-btn-primary ui-btn-hover ui-btn-round">
+			<button type="button" class="ui-btn ui-btn-sm ui-btn-primary ui-btn-hover ui-btn-round">
 				${main_core.Loc.getMessage('CATALOG_SELECTOR_LICENSE_EXPLODE')}
-			</a>
+			</button>
 		`;
 			main_core.Event.bind(infoButton, 'click', () => {
 				BX.UI.InfoHelper.show('limit_shop_products');
@@ -241,6 +241,7 @@ this.BX = this.BX || {};
 			this.searchInDialogHandler = main_core.Runtime.debounce(this.searchInDialog, 500, this);
 			this.nameInputBlurHandler = this.#handleNameInputBlur.bind(this);
 			this.nameInputKeyDownHandler = this.handleNameInputKeyDown.bind(this);
+			this.comboboxKeyDownHandler = this.#handleComboboxKeyDown.bind(this);
 			this.iconsSwitchingOnNameInputHandler = this.#handleIconsSwitchingOnNameInput.bind(this);
 			this.nameInputChangeHandler = this.#handleNameInputChange.bind(this);
 		}
@@ -262,6 +263,7 @@ this.BX = this.BX || {};
 				main_core.Event.bind(this.getNameInput(), 'click', this.clickNameInputHandler);
 				main_core.Event.bind(this.getNameInput(), 'input', this.searchInDialogHandler);
 				main_core.Event.bind(this.getNameInput(), 'blur', this.nameInputBlurHandler);
+				main_core.Event.bind(this.getNameInput(), 'keydown', this.comboboxKeyDownHandler);
 				main_core.Event.bind(this.getNameInput(), 'keydown', this.nameInputKeyDownHandler);
 				this.dialogMode = this.model.isCatalogExisted() ? DialogMode.SHOW_PRODUCT_ITEM : DialogMode.SHOW_RECENT;
 			}
@@ -334,6 +336,11 @@ this.BX = this.BX || {};
 				if (main_core.Type.isStringFilled(accessibleName)) {
 					input.setAttribute('aria-label', accessibleName);
 				}
+				if (this.isSearchEnabled()) {
+					input.setAttribute('role', 'combobox');
+					input.setAttribute('aria-expanded', 'false');
+					input.setAttribute('aria-autocomplete', 'list');
+				}
 				if (this.selector.getConfig('SELECTOR_INPUT_DISABLED', false)) {
 					main_core.Dom.addClass(input, 'ui-ctl-disabled');
 					input.setAttribute('disabled', true);
@@ -358,6 +365,32 @@ this.BX = this.BX || {};
 			return this.isEnabledDetailLink;
 		}
 		handleNameInputKeyDown(event) {}
+		#handleComboboxKeyDown(event) {
+			if (event.key === 'ArrowDown' && (event.altKey || !this.#isDialogOpen())) {
+				event.preventDefault();
+				if (!this.#isDialogOpen()) {
+					this.showItems();
+				}
+				return;
+			}
+			if (event.key === 'Enter' && this.#isDialogOpen()) {
+				// the list is open: Enter picks an item and must not submit the form
+				event.preventDefault();
+			}
+		}
+		#isDialogOpen() {
+			return this.cache.has('dialog') && this.getDialog().isOpen();
+		}
+		#setExpanded(expanded, popupContainer = null) {
+			const input = this.getNameInput();
+			if (input.getAttribute('role') !== 'combobox') {
+				return;
+			}
+			input.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+			if (expanded && main_core.Type.isStringFilled(popupContainer?.id)) {
+				input.setAttribute('aria-controls', popupContainer.id);
+			}
+		}
 		clearErrors() {
 			const errors = this.model.getErrorCollection().getErrors();
 			for (const code in errors) {
@@ -369,6 +402,9 @@ this.BX = this.BX || {};
 		focusName() {
 			requestAnimationFrame(() => this.getNameInput().focus());
 		}
+		focusNameImmediately() {
+			this.getNameInput().focus();
+		}
 		removeSpotlight() {}
 		removeQrAuth() {}
 		destroy() {
@@ -376,6 +412,7 @@ this.BX = this.BX || {};
 			main_core.Event.unbind(this.getNameInput(), 'input', this.searchInDialogHandler);
 			main_core.Event.unbind(this.getNameInput(), 'blur', this.nameInputBlurHandler);
 			main_core.Event.unbind(this.getNameInput(), 'keydown', this.nameInputKeyDownHandler);
+			main_core.Event.unbind(this.getNameInput(), 'keydown', this.comboboxKeyDownHandler);
 			main_core.Event.unbind(this.getNameInput(), 'click', this.iconsSwitchingOnNameInputHandler);
 			main_core.Event.unbind(this.getNameInput(), 'input', this.iconsSwitchingOnNameInputHandler);
 			main_core.Event.unbind(this.getNameInput(), 'change', this.nameInputChangeHandler);
@@ -469,8 +506,19 @@ this.BX = this.BX || {};
 				entities: [entity],
 				events: {
 					'Item:onSelect': this.onProductSelect.bind(this),
-					onShow: this.onDialogShow.bind(this)
+					...this.getComboboxEvents()
 				}
+			};
+		}
+
+		// Keeps aria-expanded / aria-controls of the combobox input in sync with the dialog.
+		getComboboxEvents() {
+			return {
+				onShow: event => {
+					this.#setExpanded(true, event.getTarget().getPopup().getPopupContainer());
+					this.onDialogShow(event);
+				},
+				onHide: () => this.#setExpanded(false)
 			};
 		}
 		onDialogShow(event) {}
@@ -493,7 +541,8 @@ this.BX = this.BX || {};
 
 				// Return focus to the name input of the freshly rendered row (Q-2):
 				// the catalog tears down the old row DOM and draws a new one on select.
-				this.selector.focusName();
+				// The focus is moved in the same task, before anything else can take the lost focus.
+				this.selector.focusNameImmediately();
 			}
 			this.dialogMode = DialogMode.SHOW_PRODUCT_ITEM;
 			this.loadedSelectedItem = item;
@@ -783,6 +832,9 @@ this.BX = this.BX || {};
 					allowCreateItem: this.isAllowedCreateProduct()
 				};
 			}
+			params.events.onHide = this.onDialogHide.bind(this);
+			params.events['ItemNode:onFocus'] = this.onDialogItemFocus.bind(this);
+			params.events['ItemNode:onUnfocus'] = this.onDialogItemUnfocus.bind(this);
 			params.events['Search:onItemCreateAsync'] = this.createProduct.bind(this);
 			params.events['ChangeItem:onClick'] = this.showChangeNotification.bind(this);
 			return params;
@@ -793,8 +845,58 @@ this.BX = this.BX || {};
 		isAllowedEditProduct() {
 			return this.selector.checkProductEditRights();
 		}
+		getNameInput() {
+			const input = super.getNameInput();
+			if (this.isSearchEnabled() && !input.hasAttribute('role')) {
+				input.setAttribute('role', 'combobox');
+				input.setAttribute('aria-autocomplete', 'list');
+				input.setAttribute('aria-expanded', 'false');
+			}
+			return input;
+		}
+		onDialogShow(event) {
+			super.onDialogShow(event);
+			this.getNameInput().setAttribute('aria-expanded', 'true');
+			const dialog = event.getTarget();
+			if (dialog instanceof ui_entitySelector.Dialog && dialog.getActiveTab()) {
+				this.getNameInput().setAttribute('aria-controls', dialog.getActiveTab().getListBoxId());
+			}
+		}
+		onDialogHide() {
+			// The close animation may end after the list was opened again, so the actual state is used.
+			const isOpen = this.getDialog().isOpen();
+			this.getNameInput().setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+			if (!isOpen) {
+				this.getNameInput().removeAttribute('aria-activedescendant');
+			}
+		}
+		onDialogItemFocus(event) {
+			// DOM focus stays in the name input, so the dialog's active item is exposed through the combobox
+			const {
+				node
+			} = event.getData();
+			const input = this.getNameInput();
+			input.setAttribute('aria-controls', node.getTab().getListBoxId());
+			input.setAttribute('aria-activedescendant', node.getId());
+		}
+		onDialogItemUnfocus(event) {
+			// The unfocus of the previous item may arrive after the focus of the next one
+			const {
+				node
+			} = event.getData();
+			const input = this.getNameInput();
+			if (input.getAttribute('aria-activedescendant') === node.getId()) {
+				input.removeAttribute('aria-activedescendant');
+			}
+		}
 		handleNameInputKeyDown(event) {
 			const dialog = this.getDialog();
+			if (event.key === 'ArrowDown' && !dialog.isOpen()) {
+				// ArrowDown and Alt+ArrowDown open the list of a closed combobox (WAI-ARIA combobox pattern)
+				event.preventDefault();
+				this.showItems();
+				return;
+			}
 			if (event.key === 'Enter' && dialog.getActiveTab() === dialog.getSearchTab()) {
 				if (main_core.Browser.isMac() && event.metaKey || event.ctrlKey) {
 					// create a new product - keep the previous behavior
@@ -806,6 +908,9 @@ this.BX = this.BX || {};
 
 				// only suppress the form submit; do NOT stopPropagation so the
 				// entity-selector Navigation document listener selects the active item
+				event.preventDefault();
+			} else if (event.key === 'Enter' && dialog.isOpen()) {
+				// the list of recent items is open: Enter selects its active item, not the form submit
 				event.preventDefault();
 			}
 		}
@@ -1119,7 +1224,7 @@ this.BX = this.BX || {};
 			const params = {
 				id: `${this.id}_barcode`,
 				height: 300,
-				width: Math.max(this.getNameInput()?.offsetWidth, 565),
+				width: this.#getDialogWidth(),
 				context: null,
 				targetNode: this.getNameInput(),
 				enableSearch: false,
@@ -1136,7 +1241,11 @@ this.BX = this.BX || {};
 				events: {
 					'Item:onSelect': this.onProductSelect.bind(this),
 					'Search:onItemCreateAsync': this.createProduct.bind(this),
-					'ChangeItem:onClick': this.showChangeNotification.bind(this)
+					'ChangeItem:onClick': this.showChangeNotification.bind(this),
+					...this.getComboboxEvents(),
+					onHide: this.onDialogHide.bind(this),
+					'ItemNode:onFocus': this.onDialogItemFocus.bind(this),
+					'ItemNode:onUnfocus': this.onDialogItemUnfocus.bind(this)
 				},
 				entities: [entity]
 			};
@@ -1171,6 +1280,18 @@ this.BX = this.BX || {};
 		}
 		handleBlurEvent() {
 			this.focused = false;
+		}
+		handleNameInputKeyDown(event) {
+			if (event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && this.#isMobilePopupShown()) {
+				// The hint lives in the dialog at the end of the document: lead Tab from the field into it.
+				const [first] = this.#getMobilePopupFocusableNodes();
+				if (first) {
+					event.preventDefault();
+					first.focus();
+					return;
+				}
+			}
+			super.handleNameInputKeyDown(event);
 		}
 		isSearchEnabled() {
 			return true;
@@ -1355,6 +1476,13 @@ this.BX = this.BX || {};
 			}
 			this.cache.delete('dialog');
 		}
+		#getDialogWidth() {
+			const width = Math.max(this.getNameInput()?.offsetWidth, 565);
+			// The popup is shifted into the viewport only when it is narrower than the viewport minus
+			// the popup borders (20 px), so the dialog and the QR hint inside it reflow at 320 px.
+			const viewportLimit = Math.max(window.innerWidth - 24, 200);
+			return Math.min(width, viewportLimit);
+		}
 		#getBarcodeIcon() {
 			return this.cache.remember('barcodeIcon', () => {
 				const barcodeIcon = main_core.Tag.render`
@@ -1397,34 +1525,54 @@ this.BX = this.BX || {};
 		}
 		#layoutMobileQrPopup() {
 			return this.cache.remember('qrMobilePopup', () => {
-				const closeIcon = main_core.Tag.render`<span class="popup-window-close-icon"></span>`;
-				main_core.Event.bind(closeIcon, 'click', this.#closeMobilePopup.bind(this));
+				const idSuffix = main_core.Text.getRandom(8).toLowerCase();
+				const titleId = `product-selector-mobile-popup-title-${idSuffix}`;
+				const textId = `product-selector-mobile-popup-text-${idSuffix}`;
+				const closeButton = main_core.Tag.render`
+				<button
+					type="button"
+					class="popup-window-close-icon product-selector-mobile-popup-close"
+					aria-label="${main_core.Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_CLOSE_ARIA')}"
+				>
+					<span class="ui-icon-set --cross-l --hoverable-default" style="--ui-icon-set__icon-size: 24px;"></span>
+				</button>
+			`;
+				main_core.Event.bind(closeButton, 'click', this.#dismissMobilePopup.bind(this));
 				let sendButton = '';
 				let helpButton = '';
 				if (top.BX.Helper) {
 					helpButton = main_core.Tag.render`
-					<a class="product-selector-mobile-popup-link ui-btn ui-btn-light-border ui-btn-round">
+					<button type="button" class="product-selector-mobile-popup-link ui-btn ui-btn-light-border ui-btn-round">
 						${main_core.Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_HELP_BUTTON')}
-					</a>
+					</button>
 				`;
 					main_core.Event.bind(helpButton, 'click', () => {
 						top.BX.Helper.show('redirect=detail&code=14956818');
 					});
 					sendButton = main_core.Tag.render`
-					<a class="product-selector-mobile-popup-link ui-btn ui-btn-link">
+					<button type="button" class="product-selector-mobile-popup-link ui-btn ui-btn-link">
 						${main_core.Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_SEND_PUSH_BUTTON')}
-					</a>
+					</button>
 				`;
 					main_core.Event.bind(sendButton, 'click', () => {
 						top.BX.Helper.show('redirect=detail&code=15042444');
 					});
 				}
-				return main_core.Tag.render`
+				const popup = main_core.Tag.render`
 				<div data-role="mobile-popup">
 					<div class="product-selector-mobile-popup-overlay"></div>
-					<div class="product-selector-mobile-popup-content">
-						<div class="product-selector-mobile-popup-title">${main_core.Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_TITLE')}</div>
-						<div class="product-selector-mobile-popup-text">${main_core.Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_INSTRUCTION')}</div>
+					<div
+						class="product-selector-mobile-popup-content"
+						role="dialog"
+						aria-labelledby="${titleId}"
+						aria-describedby="${textId}"
+					>
+						<div class="product-selector-mobile-popup-title" id="${titleId}">
+							${main_core.Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_TITLE')}
+						</div>
+						<div class="product-selector-mobile-popup-text" id="${textId}">
+							${main_core.Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_INSTRUCTION')}
+						</div>
 						<div class="product-selector-mobile-popup-qr">
 							${this.qrAuth.getQrNode()}
 						</div>
@@ -1432,11 +1580,58 @@ this.BX = this.BX || {};
 							${helpButton}
 							${sendButton}
 						</div>
-						${closeIcon}
+						${closeButton}
 					</div>
 				</div>
 			`;
+				main_core.Event.bind(popup, 'keydown', this.#handleMobilePopupKeyDown.bind(this));
+				return popup;
 			});
+		}
+		#isMobilePopupShown() {
+			return this.cache.has('qrMobilePopup') && this.cache.get('qrMobilePopup').isConnected && this.cache.has('dialog') && this.getDialog().isOpen();
+		}
+		#getMobilePopupFocusableNodes() {
+			if (!this.cache.has('qrMobilePopup')) {
+				return [];
+			}
+			return [...this.cache.get('qrMobilePopup').querySelectorAll('button:not([disabled])')];
+		}
+
+		// The hint is not modal: the field stays usable while the hint is shown, so focus is not
+		// trapped in the hint. Tab leaves it to the control after the field, Shift+Tab returns to
+		// the field and Esc closes the hint.
+		#handleMobilePopupKeyDown(event) {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				this.#dismissMobilePopup();
+				return;
+			}
+			if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) {
+				return;
+			}
+			const nodes = this.#getMobilePopupFocusableNodes();
+			const index = nodes.indexOf(event.target);
+			if (event.shiftKey && index === 0) {
+				event.preventDefault();
+				this.getNameInput().focus();
+			} else if (!event.shiftKey && index === nodes.length - 1) {
+				event.preventDefault();
+				this.#focusAfterNameInput();
+			}
+		}
+		#focusAfterNameInput() {
+			const input = this.getNameInput();
+			const popupContainer = this.getDialog().getPopup().getPopupContainer();
+			const candidates = input.ownerDocument.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), ' + 'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+			const next = [...candidates].find(node => {
+				return node.tabIndex >= 0 && !popupContainer.contains(node) && node.getClientRects().length > 0 && (input.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+			});
+			(next || input).focus();
+		}
+		#dismissMobilePopup() {
+			this.#closeMobilePopup();
+			this.getNameInput().focus();
 		}
 		#closeMobilePopup() {
 			this.removeQrAuth();
@@ -2164,6 +2359,23 @@ this.BX = this.BX || {};
 			}
 			return this;
 		}
+
+		// Focuses the name input in the current task. Used right after a re-layout removed the focused
+		// node: a deferred focus leaves the document without focus for a frame, and ui.a11y FocusMonitor
+		// (or a screen reader) moves it to a previously focused control of the form first.
+		focusNameImmediately() {
+			if (this.searchInput) {
+				this.searchInput.focusNameImmediately();
+			}
+			return this;
+		}
+
+		// True when the focus is inside the selector or nowhere (the document body).
+		isFocusWithinOrLost() {
+			const wrapper = this.getWrapper();
+			const activeElement = (wrapper?.ownerDocument ?? document).activeElement;
+			return !activeElement || activeElement === activeElement.ownerDocument.body || Boolean(wrapper?.contains(activeElement));
+		}
 		getImageContainer() {
 			return this.cache.remember('imageContainer', () => main_core.Tag.render`<div class="catalog-product-img"></div>`);
 		}
@@ -2612,6 +2824,9 @@ this.BX = this.BX || {};
 			}
 			this.unsubscribeToVariationChange();
 			if (this.isEnabledChangesRendering()) {
+				// The user may have left the row while the product was loading: the focus is kept
+				// only when it was inside the selector (or lost), never taken from another control.
+				const keepFocus = isProductAction && this.isFocusWithinOrLost();
 				this.clearLayout();
 				this.layout();
 
@@ -2621,7 +2836,9 @@ this.BX = this.BX || {};
 				// was triggered from the keyboard: then focus returns into the recreated
 				// radiogroup so arrow-key navigation can continue (B1).
 				if (isProductAction) {
-					this.focusName();
+					if (keepFocus) {
+						this.focusNameImmediately();
+					}
 				} else if (this.variationChangeFromKeyboard) {
 					this.restoreVariationFocus(this.variationChangePropertyId);
 				}

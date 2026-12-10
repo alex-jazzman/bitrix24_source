@@ -12,6 +12,8 @@ $event
 	->register('rest', 'onRestAppDelete', '\\Bitrix\\AI\\Rest', 'onRestAppDelete')
 	/** @see \Bitrix\AI\Handler\Intranet */
 	->register('intranet', 'onSettingsProvidersCollect', '\\Bitrix\\AI\\Handler\\Intranet', 'onSettingsProvidersCollect')
+	/** @see \Bitrix\AI\Integration\Intranet\EventHandler\AnnualSummaryProvidersHandler */
+	->register('intranet', 'onInitSummaryProviders', \Bitrix\AI\Integration\Intranet\EventHandler\AnnualSummaryProvidersHandler::class, 'handle')
 	/** @see \Bitrix\AI\Handler\Baas */
 	->register('baas', 'onPackagePurchased', '\\Bitrix\\AI\\Handler\\Baas', 'onPackagePurchased')
 ;

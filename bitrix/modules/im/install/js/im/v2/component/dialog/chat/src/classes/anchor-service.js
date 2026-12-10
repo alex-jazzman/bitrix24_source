@@ -1,3 +1,5 @@
+import { type Store } from 'ui.vue3.vuex';
+
 import { Core } from 'im.v2.application.core';
 import { runAction } from 'im.v2.lib.rest';
 import { RestMethod } from 'im.v2.const';
@@ -10,7 +12,8 @@ export class AnchorService
 	messagesToRead: Set<number> = new Set();
 	#timerBeforeSendRequest = null;
 
-	constructor() {
+	constructor()
+	{
 		this.#store = Core.getStore();
 	}
 

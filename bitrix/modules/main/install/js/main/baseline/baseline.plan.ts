@@ -2,14 +2,16 @@
  * Baseline browser versions.
  *
  * Minimum browser versions based on Baseline Widely Available standard.
+ * Safari is compared by major and minor version: the build reads the numbers as text,
+ * so 17.10 stays above 17.4.
  * Update: npm run plan (from tools/)
  */
 
-export const date = '01.09.2026';
+export const date = '12.11.2026';
 
 export const versions: Record<string, number> = {
-	chrome: 109,
-	edge: 109,
-	firefox: 115,
-	safari: 16,
+	chrome: 124,
+	edge: 124,
+	firefox: 125,
+	safari: 17.4,
 };

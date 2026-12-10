@@ -5,8 +5,10 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
+use Bitrix\Main\Engine\CurrentUser;
 use Bitrix\Main\Loader;
 use Bitrix\ImOpenLines\Config,
+	Bitrix\ImOpenLines\QueueAvatar,
 	Bitrix\ImOpenLines\QueueManager;
 use Bitrix\UI\EntitySelector;
 
@@ -21,6 +23,8 @@ class ImOpenLinesLinesEditAjaxController extends \Bitrix\Main\Engine\Controller
 	{
 		if(Loader::includeModule('imopenlines'))
 		{
+			$configId = is_scalar($configId) ? (int)$configId : 0;
+
 			if(Config::canEditLine($configId))
 			{
 				$avatarFile = $this->request->getFile('avatarFile');
@@ -61,7 +65,13 @@ class ImOpenLinesLinesEditAjaxController extends \Bitrix\Main\Engine\Controller
 	{
 		if(Loader::includeModule('imopenlines'))
 		{
-			if(Config::canEditLine($configId))
+			$configId = is_scalar($configId) ? (int)$configId : 0;
+			$fileId = is_scalar($fileId) ? (int)$fileId : 0;
+
+			if(
+				Config::canEditLine($configId)
+				&& QueueAvatar::claimForRemoval($fileId)
+			)
 			{
 				\CFile::delete($fileId);
 
@@ -72,7 +82,8 @@ class ImOpenLinesLinesEditAjaxController extends \Bitrix\Main\Engine\Controller
 			else
 			{
 				$result = [
-					'error' => 'Permission denied'
+					'error' => 'Permission denied',
+					'fileId' => $fileId
 				];
 			}
 		}
@@ -194,8 +205,11 @@ class ImOpenLinesLinesEditAjaxController extends \Bitrix\Main\Engine\Controller
 			];
 		}
 
-		$avatarFile['MODULE_ID'] = 'imopenlines';
-		$fileId = (int)CFile::SaveFile($avatarFile, 'imopenlines/queueavatars', true, false, 'avatars');
+		$avatarFile['MODULE_ID'] = QueueAvatar::MODULE_ID;
+		// the control of duplicates may replace the path of the upload, the mark survives it and
+		// names the editor the upload belongs to until a line or the removal takes it over
+		$avatarFile['external_id'] = QueueAvatar::getUploadMark((int)CurrentUser::get()->getId());
+		$fileId = (int)CFile::SaveFile($avatarFile, QueueAvatar::STORAGE_PATH, true, false, 'avatars');
 
 		if ($fileId <= 0)
 		{

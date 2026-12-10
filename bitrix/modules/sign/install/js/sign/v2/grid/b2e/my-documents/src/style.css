@@ -14,3 +14,10 @@
 {
 	cursor: default;
 }
+
+/* the cell stacks its controls vertically, so the download control stays a line of its own */
+.sign-grid-download-btn
+{
+	display: block;
+	width: fit-content;
+}

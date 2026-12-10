@@ -50,6 +50,18 @@ $return = array(
 				),
 			),
 		),
+		'bitrix:sale.basket.basket.line' => [
+			'type' => 'component',
+			'extra' => [
+				'showIf' => 'showCart',
+			],
+		],
+		'bitrix:catalog.compare.list' => [
+			'type' => 'component',
+			'extra' => [
+				'showIf' => 'showCompare',
+			],
+		],
 		'bitrix:catalog.section' => array(
 			'type' => 'component',
 			'extra' => array(

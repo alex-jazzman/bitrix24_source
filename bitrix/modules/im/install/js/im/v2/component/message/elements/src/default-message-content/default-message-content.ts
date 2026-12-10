@@ -127,7 +127,7 @@ export const DefaultMessageContent = defineComponent({
 				/>
 				<AiTaskStatusRow v-if="aiTaskStatusLayout" :message="message" :layout="aiTaskStatusLayout" />
 				<div v-if="withMessageStatus" class="bx-im-message-default-content__status-container">
-					<MessageStatus :item="message" />
+					<MessageStatus :item="message" :dialogId="dialogId" />
 				</div>
 			</div>
 		</div>

@@ -1,4 +1,5 @@
 import { type RecentTypeItem, type ParentChatIdType } from 'im.v2.const';
+import { type ImModelFolderDefinition } from 'im.v2.model';
 
 import { DeleteService } from './classes/delete';
 import { LoadService } from './classes/load';
@@ -9,8 +10,10 @@ import { MuteService } from './classes/mute';
 import { PinService } from './classes/pin';
 import { ReadService } from './classes/read';
 import { UserService } from './classes/user';
+import { ClearChatHistoryService } from './classes/clear-chat';
 import { MessagesAutoDeleteService } from './classes/messages-auto-delete';
 import { type AddSelectionConfig } from './types/add-selection';
+import { type LoadChatOptions } from './types/chat';
 import { type ChatUpdateConfig, type GetMemberEntitiesConfig } from './types/update-chat';
 
 export class ChatService
@@ -25,6 +28,7 @@ export class ChatService
 	#userService: UserService;
 	#deleteService: DeleteService;
 	#messagesAutoDeleteService: MessagesAutoDeleteService;
+	#clearChatHistoryService: ClearChatHistoryService;
 
 	constructor()
 	{
@@ -37,9 +41,9 @@ export class ChatService
 	}
 
 	// region 'load'
-	loadChat(dialogId: string): Promise
+	loadChat(dialogId: string, options: LoadChatOptions = {}): Promise
 	{
-		return this.#loadService.loadChat(dialogId);
+		return this.#loadService.loadChat(dialogId, options);
 	}
 
 	loadChatByChatId(chatId: number): Promise
@@ -175,14 +179,14 @@ export class ChatService
 	// endregion 'mute'
 
 	// region 'pin'
-	pinChat(dialogId: string): void
+	pinChat(dialogId: string, folderId: ?number = null): void
 	{
-		this.#pinService.pinChat(dialogId);
+		this.#pinService.pinChat(dialogId, folderId);
 	}
 
-	unpinChat(dialogId: string): void
+	unpinChat(dialogId: string, folderId: ?number = null): void
 	{
-		this.#pinService.unpinChat(dialogId);
+		this.#pinService.unpinChat(dialogId, folderId);
 	}
 	// endregion 'pin'
 
@@ -195,6 +199,11 @@ export class ChatService
 	readAllByRecentType(recentType: RecentTypeItem, parentChatId: ParentChatIdType): void
 	{
 		this.#readService.readAllByRecentType(recentType, parentChatId);
+	}
+
+	readAllByFolder(folderId: number, definitions: ImModelFolderDefinition[]): Promise<void>
+	{
+		return this.#readService.readAllByFolder(folderId, definitions);
 	}
 
 	readDialog(dialogId: string): void
@@ -277,6 +286,16 @@ export class ChatService
 	}
 	// endregion 'messages auto delete'
 
+	clearChatHistoryForSelf(dialogId: string): Promise<void>
+	{
+		return this.#clearChatHistoryService.clearHistoryForSelf(dialogId);
+	}
+
+	clearChatHistoryForAll(dialogId: string): Promise<void>
+	{
+		return this.#clearChatHistoryService.clearHistoryForAll(dialogId);
+	}
+
 	#initServices()
 	{
 		this.#loadService = this.createLoadService();
@@ -288,6 +307,7 @@ export class ChatService
 		this.#readService = new ReadService();
 		this.#userService = new UserService();
 		this.#deleteService = new DeleteService();
+		this.#clearChatHistoryService = new ClearChatHistoryService();
 		this.#messagesAutoDeleteService = new MessagesAutoDeleteService();
 	}
 }

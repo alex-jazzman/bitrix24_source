@@ -22,6 +22,8 @@ jn.define('im/messenger/controller/sidebar-v2/ui/layout/list-item', (require, ex
 	 * @property {Function} [onLongClick]
 	 * @property {Function} [onShowMenu]
 	 * @property {boolean} [divider=true]
+	 * @property {boolean} [rightInset=false] keeps the content of a menuless row off the edge of the
+	 *           screen; a row with a menu is already inset by the menu block
 	 * @property {Function} [ref]
 	 *
 	 * @class ListItem
@@ -56,7 +58,7 @@ jn.define('im/messenger/controller/sidebar-v2/ui/layout/list-item', (require, ex
 
 		render()
 		{
-			const { onClick } = this.props;
+			const { onClick, rightInset = false } = this.props;
 
 			return View(
 				{
@@ -76,6 +78,10 @@ jn.define('im/messenger/controller/sidebar-v2/ui/layout/list-item', (require, ex
 							alignItems: 'center',
 							flexDirection: 'row',
 							paddingLeft: Component.paddingLr.toNumber(),
+							// The menu block carries the right inset of the rows that have one. ListItem
+							// is shared by every sidebar tab, so a menuless row gets the inset only
+							// where its caller asks for it and the other tabs stay as they were.
+							paddingRight: rightInset ? Component.paddingLr.toNumber() : 0,
 							paddingTop: Indent.XL.toNumber(),
 							paddingBottom: Indent.L.toNumber(),
 						},
@@ -264,6 +270,7 @@ jn.define('im/messenger/controller/sidebar-v2/ui/layout/list-item', (require, ex
 		onClick: PropTypes.func,
 		onShowMenu: PropTypes.func,
 		divider: PropTypes.bool,
+		rightInset: PropTypes.bool,
 	};
 
 	module.exports = {

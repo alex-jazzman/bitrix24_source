@@ -10,6 +10,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
  * @var array $arParams
  */
 
+use Bitrix\Disk\Ui\FilterPresetSynchronizer;
 use Bitrix\Disk\Ui\FolderListFilter;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\UI\Extension;
@@ -20,7 +21,15 @@ Extension::load('ui.buttons');
 $messages = Loc::loadLanguageFile(__DIR__ . '/files.php');
 
 $diskFilter = new FolderListFilter((int)$arResult['storageId']);
-$filterId = $diskFilter->getConfig()['FILTER_ID'];
+$diskFilterConfig = $diskFilter->getConfig();
+$filterId = $diskFilterConfig['FILTER_ID'];
+
+// main.ui.filter draws the menu from the saved presets of the user, {@see FilterPresetSynchronizer};
+// disk can still be older than socialnetwork on the portal, so the call stays optional
+if (class_exists(FilterPresetSynchronizer::class))
+{
+	(new FilterPresetSynchronizer())->addMissingPresets($filterId, $diskFilterConfig['FILTER_PRESETS']);
+}
 ?>
 
 <div class="sn-spaces__toolbar-space_basic">
@@ -35,7 +44,7 @@ $filterId = $diskFilter->getConfig()['FILTER_ID'];
 				'bitrix:main.ui.filter',
 				'',
 				array_merge(
-					$diskFilter->getConfig(),
+					$diskFilterConfig,
 					[
 						'THEME' => Bitrix\Main\UI\Filter\Theme::SPACES,
 					]

@@ -104,6 +104,16 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.loc('IM_LIST_CONTAINER_COPILOT_HEADER_MSGVER_1', {
 					'#COPILOT_NAME#': this.copilotManager.getName()
 				});
+			},
+			folder() {
+				// This container serves exactly one system folder, so its identity comes from the folder
+				// registry and not from the layout the user happens to be on.
+				return this.$store.getters['recent/folders/getByCode'](im_v2_const.SystemFolderCode.copilot);
+			},
+			// No folder in the registry - the gate is off or the layout is not built yet. The tab then works
+			// as it did before folders: this is the single place the branch lives.
+			folderId() {
+				return this.folder ? this.folder.id : null;
 			}
 		},
 		created() {
@@ -149,7 +159,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			}
 		},
 		template: `
-		<div class="bx-im-list-container-copilot__scope bx-im-list-container-copilot__container">
+		<div class="bx-im-list-container-copilot__scope bx-im-list-container-copilot__container" data-testid="im-list-ai-assistant">
 			<div class="bx-im-list-container-copilot__header_container">
 				<div class="bx-im-list-container-copilot__header_title">{{ headerTitle }}</div>
 				<AiAssistantCreateChatButton
@@ -160,7 +170,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			</div>
 			<div class="bx-im-list-container-copilot__elements_container">
 				<div class="bx-im-list-container-copilot__elements">
-					<CopilotList @selectChat="onSelectChat" />
+					<CopilotList :folderId="folderId" @selectChat="onSelectChat" />
 				</div>
 			</div>
 		</div>

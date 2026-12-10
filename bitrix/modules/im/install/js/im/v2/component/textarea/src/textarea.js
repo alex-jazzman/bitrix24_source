@@ -7,7 +7,6 @@ import { markRaw } from 'ui.vue3';
 
 import { Core } from 'im.v2.application.core';
 import { IconButton } from 'im.v2.component.elements.icon-button';
-import { SendButton } from 'im.v2.component.elements.send-button';
 import {
 	ActionByRole,
 	EventType,
@@ -36,6 +35,7 @@ import { MarketManager } from 'im.v2.lib.market';
 import { MessageManager } from 'im.v2.lib.message';
 import { Notifier } from 'im.v2.lib.notifier';
 import { Parser } from 'im.v2.lib.parser';
+import { isScheduledMessageAvailable } from 'im.v2.lib.scheduled-message';
 import { PermissionManager } from 'im.v2.lib.permission';
 import { SoundNotificationManager } from 'im.v2.lib.sound-notification';
 import { Textarea } from 'im.v2.lib.textarea';
@@ -73,6 +73,9 @@ import { FormatToolbar } from './components/format-toolbar/format-toolbar';
 import { createMentionGridIds } from './components/mention/helpers/helpers';
 import { MentionPopup } from './components/mention/mention-popup';
 import { TextareaPanel } from './components/panel/panel';
+import { ScheduledMessageFlow } from './components/scheduled-messages/scheduled-message-flow';
+import { ScheduledMessagesIcon } from './components/scheduled-messages/scheduled-messages-icon';
+import { ScheduledSendButton } from './components/scheduled-messages/scheduled-send-button';
 import { SlashCommandItemsChangedEvent } from './components/slash-command/slash-command-content';
 import { SlashCommandPopup } from './components/slash-command/slash-command-popup';
 import { UploadMenu } from './components/upload-menu/upload-menu';
@@ -116,7 +119,7 @@ const ICON_SIZE = 24;
 let lastTypedTextHoldId = 0;
 
 // loaded on the first press and not with the chat: only the user who pressed the microphone needs it
-const VOICE_RECORDING_EXTENSION = 'im.v2.lib.voice-recorder.recording';
+const VOICE_RECORDING_EXTENSION = 'im.v2.component.voice-recorder';
 
 type VoiceRecordingExtension = {
 	RecordingPanel: Object,
@@ -134,7 +137,9 @@ export const ChatTextarea = {
 		BIcon,
 		UploadMenu,
 		EmoteSelector,
-		SendButton,
+		ScheduledMessageFlow,
+		ScheduledMessagesIcon,
+		ScheduledSendButton,
 		UploadPreviewPopup,
 		MentionPopup,
 		SlashCommandPopup,
@@ -193,6 +198,10 @@ export const ChatTextarea = {
 		},
 		// default off: untouched surfaces keep their existing input behavior; enabling surfaces opt in
 		withKeyboardNavigation: {
+			type: Boolean,
+			default: false,
+		},
+		withScheduledMessages: {
 			type: Boolean,
 			default: false,
 		},
@@ -383,6 +392,22 @@ export const ChatTextarea = {
 		marketMode(): boolean
 		{
 			return this.panelType === PanelType.market;
+		},
+		hasText(): boolean
+		{
+			return this.text.trim() !== '';
+		},
+		isScheduledMessagesEnabled(): boolean
+		{
+			return this.withScheduledMessages && isScheduledMessageAvailable(this.dialogId);
+		},
+		canScheduleMessage(): boolean
+		{
+			return this.isScheduledMessagesEnabled && this.hasText && !this.hasActiveMessageAction();
+		},
+		textToSchedule(): string
+		{
+			return this.mentionReplacementMap ? this.mentionReplacementMap.apply(this.text) : this.text;
 		},
 		isDisabled(): boolean
 		{
@@ -1041,6 +1066,15 @@ export const ChatTextarea = {
 		{
 			this.text = '';
 			this.mentionReplacementMap?.clear();
+		},
+		onScheduleLater()
+		{
+			Analytics.getInstance().scheduledMessages.onClickSendLater(this.dialogId);
+			this.$refs.scheduledMessageFlow.openPicker(this.textToSchedule);
+		},
+		onScheduledMessageCreated()
+		{
+			this.resetTextarea();
 		},
 		hasActiveMessageAction(): boolean
 		{
@@ -1843,7 +1877,14 @@ export const ChatTextarea = {
 			{
 				return;
 			}
-			this.text = Textarea.insertText(this.$refs.textarea, event.getData());
+			const data = event.getData();
+			const text = data.text.replaceAll(/\[user=(\d+)](.+?)\[\/user]/gi, (bbCode, userId, mentionText) => {
+				const token = this.mentionReplacementMap.addBounded(mentionText, bbCode, userId);
+				this.getDraftManager().setDraftMentions(this.draftKey, this.mentionReplacementMap.getAll());
+
+				return token;
+			});
+			this.text = Textarea.insertText(this.$refs.textarea, { ...data, text });
 		},
 		onEditMessage(event: BaseEvent<{ messageId: number, dialogId: string }>)
 		{
@@ -2598,12 +2639,13 @@ export const ChatTextarea = {
 
 			const replyId = this.replyIdForContent;
 			const panel = { type: this.panelType, context: this.panelContext };
-			let textWithMentions = text;
+			let mentions = {};
 			let sentSomething = false;
 
 			try
 			{
-				textWithMentions = this.mentionReplacementMap?.apply(text) ?? text;
+				mentions = this.mentionReplacementMap?.getAll() ?? {};
+				const textWithMentions = this.mentionReplacementMap?.apply(text) ?? text;
 
 				// the caption is handed over to the sending pipeline right away, so the whole state goes
 				// down before the upload await: afterwards the field may hold the next typed message
@@ -2615,23 +2657,12 @@ export const ChatTextarea = {
 
 				const diskFiles = files.filter((file: UploaderFile) => file.getOrigin() === FileOrigin.SERVER);
 				const localFiles = files.filter((file: UploaderFile) => file.getOrigin() !== FileOrigin.SERVER);
-
-				if (Type.isArrayFilled(diskFiles))
-				{
-					this.getUploadingService().sendDiskFilesFromPreview({
-						files: diskFiles,
-						dialogId,
-						text: textWithMentions,
-						replyId,
-						sendAsFile,
-					});
-					sentSomething = true;
-				}
+				let multiUploadingResult: ?MultiUploadingResult = null;
 
 				if (Type.isArrayFilled(localFiles))
 				{
 					const policy = this.getUploadManager().getPolicy(dialogId);
-					const multiUploadingResult = await this.getUploadManager().upload({
+					multiUploadingResult = await this.getUploadManager().upload({
 						files: localFiles,
 						dialogId,
 						autoUpload: false,
@@ -2640,7 +2671,23 @@ export const ChatTextarea = {
 					});
 
 					await multiUploadingResult.loadAllComplete;
+				}
 
+				if (Type.isArrayFilled(diskFiles))
+				{
+					await this.getUploadingService().sendDiskFilesFromPreview({
+						files: diskFiles,
+						dialogId,
+						text: textWithMentions,
+						replyId,
+						sendAsFile,
+						uploadingId: multiUploadingResult?.uploadingId,
+					});
+					sentSomething = true;
+				}
+
+				if (multiUploadingResult)
+				{
 					multiUploadingResult.uploaderIds.forEach((uploaderId: string, index) => {
 						this.getUploadingService().sendMessageWithFiles({
 							uploaderId,
@@ -2662,7 +2709,7 @@ export const ChatTextarea = {
 
 				if (!sentSomething)
 				{
-					this.restoreUnsentCaption({ text, textWithMentions, panel });
+					this.restoreUnsentCaption({ text, mentions, panel });
 				}
 
 				return;
@@ -2681,10 +2728,10 @@ export const ChatTextarea = {
 			if (!sentSomething)
 			{
 				Notifier.onDefaultError();
-				this.restoreUnsentCaption({ text, textWithMentions, panel });
+				this.restoreUnsentCaption({ text, mentions, panel });
 			}
 		},
-		restoreUnsentCaption({ text, textWithMentions, panel })
+		restoreUnsentCaption({ text, mentions, panel })
 		{
 			// the user may have started the next message while the files were uploading: their input wins
 			if (this.text !== '' || this.panelType !== PanelType.none)
@@ -2694,7 +2741,6 @@ export const ChatTextarea = {
 
 			if (this.mentionReplacementMap)
 			{
-				const mentions = this.mentionReplacementMap.extract(textWithMentions);
 				this.mentionReplacementMap.set(mentions);
 				this.getDraftManager().setDraftMentions(this.draftKey, mentions);
 			}
@@ -3025,6 +3071,10 @@ export const ChatTextarea = {
 							v-if="isAutoDeleteEnabled"
 							:dialogId="dialogId"
 						/>
+						<ScheduledMessagesIcon
+							v-if="isScheduledMessagesEnabled"
+							:dialogId="dialogId"
+						/>
 						<IconButton
 							v-if="showMarketIcon"
 							ref="marketIcon"
@@ -3054,15 +3104,17 @@ export const ChatTextarea = {
 							:isAudioInputActive="isAudioInputActive"
 							@press="startVoiceRecording"
 						/>
-						<SendButton
+						<ScheduledSendButton
 							v-else
 							:dialogId="dialogId"
 							:editMode="editMode"
 							:isDisabled="isDisabled"
 							:isStopGenerationState="isStopGenerationState"
+							:canSchedule="canScheduleMessage"
 							:data-testid="isStopGenerationState ? 'copilot-generation-stop-btn' : 'im-textarea-send-btn'"
 							@click="sendMessage"
 							@stop="stopGeneration"
+							@scheduleLater="onScheduleLater"
 						/>
 					</div>
 				</div>
@@ -3074,6 +3126,12 @@ export const ChatTextarea = {
 					class="bx-im-textarea__sr-only"
 				>{{ loc('IM_TEXTAREA_KEYBOARD_NAV_ARIA') }}</span>
 			</div>
+			<ScheduledMessageFlow
+				ref="scheduledMessageFlow"
+				:dialogId="dialogId"
+				@created="onScheduledMessageCreated"
+				@close="focus"
+			/>
 			<UploadPreviewPopup
 				v-if="previewSessionId"
 				:dialogId="dialogId"

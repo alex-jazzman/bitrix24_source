@@ -5,6 +5,7 @@ import { markRaw } from 'ui.vue3';
 import { BaseRecentList } from 'im.v2.component.list.items.base';
 import { ActiveCallList } from 'im.v2.component.list.items.elements.active-call-list';
 import { DraftManager } from 'im.v2.lib.draft';
+import { RecentManager } from 'im.v2.lib.recent';
 import { type ImModelRecentItem, type ImModelLayout, type ImModelFolder } from 'im.v2.model';
 
 import { FolderRecentService } from './classes/folder-service';
@@ -48,6 +49,10 @@ export const PersonalFolderList = {
 			const folderDialogIds = this.folder?.definition.chats.map((chat) => chat.dialogId) ?? [];
 
 			return this.$store.getters['recent/getCollectionByIds'](folderDialogIds);
+		},
+		pinnedIds(): Set<string>
+		{
+			return RecentManager.getPinnedIds(this.collection, this.folderId);
 		},
 		folder(): ?ImModelFolder
 		{
@@ -127,6 +132,7 @@ export const PersonalFolderList = {
 			const context = {
 				dialogId: item.dialogId,
 				recentItem: item,
+				folderId: this.folderId,
 			};
 
 			this.contextMenuManager.openMenu(context, {
@@ -151,6 +157,8 @@ export const PersonalFolderList = {
 		<BaseRecentList
 			:key="folderId"
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:contextMenuManager="contextMenuManager"
 			data-testid="folder-chat-list"

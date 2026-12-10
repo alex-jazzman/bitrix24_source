@@ -27,3 +27,9 @@ $arActivityDescription = (new ActivityDescription(
 	->setColorIndex(ActivityColorIndex::BLUE->value)
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

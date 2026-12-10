@@ -427,6 +427,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_REQUEST['save']) && $arResu
 		{
 			$arNewAgendaMap = [];
 			$arNewAgendaTasks = [];
+			$itemRoleAccess = [];
+			$rejectedAgendaKeys = [];
 
 			if (isset($_REQUEST['AGENDA_TASK']) && CModule::IncludeModule('tasks'))
 			{
@@ -455,6 +457,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_REQUEST['save']) && $arResu
 					}
 				}
 
+				$agendaItemId = 0;
+				if ($isNewAgengaItem)
+				{
+					$agendaItemValue = '';
+					if (is_array($_REQUEST['AGENDA_ITEM'] ?? null))
+					{
+						$agendaItemValue = $_REQUEST['AGENDA_ITEM'][$key] ?? '';
+					}
+
+					if ($agendaItemValue !== '')
+					{
+						if (
+							!is_string($agendaItemValue)
+							|| preg_match('/^[0-9]+$/D', $agendaItemValue) !== 1
+							|| (string)(int)$agendaItemValue !== $agendaItemValue
+						)
+						{
+							$rejectedAgendaKeys[$key] = true;
+							continue;
+						}
+
+						$agendaItemId = (int)$agendaItemValue;
+					}
+
+					if ($agendaItemId > 0)
+					{
+						$itemRoleAccess[$agendaItemId] ??= CMeetingItem::HasRoleAccess($agendaItemId);
+						if (!$itemRoleAccess[$agendaItemId])
+						{
+							$rejectedAgendaKeys[$key] = true;
+							continue;
+						}
+					}
+				}
+
 				if (isset($_REQUEST['AGENDA_PARENT'][$key]) && $_REQUEST['AGENDA_PARENT'][$key] === 'outside')
 				{
 					$_REQUEST['AGENDA_PARENT'][$key] = 0;
@@ -466,6 +503,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_REQUEST['save']) && $arResu
 					&& (int)$_REQUEST['AGENDA_PARENT'][$key] <= 0
 				)
 				{
+					if (isset($rejectedAgendaKeys[$_REQUEST['AGENDA_PARENT'][$key]]))
+					{
+						if ($isNewAgengaItem)
+						{
+							$rejectedAgendaKeys[$key] = true;
+						}
+
+						continue;
+					}
+
 					if (
 					// if parent instance is new and we have inserted it
 						array_key_exists($_REQUEST['AGENDA_PARENT'][$key], $arNewAgendaMap)
@@ -500,9 +547,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_REQUEST['save']) && $arResu
 				{
 					$arFields['MEETING_ID'] = $MEETING_ID;
 
-					if (($_REQUEST['AGENDA_ITEM'][$key] ?? null))
+					if ($agendaItemId > 0)
 					{
-						$arFields['ITEM_ID'] = $_REQUEST['AGENDA_ITEM'][$key];
+						$arFields['ITEM_ID'] = $agendaItemId;
 					}
 				}
 
@@ -514,7 +561,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_REQUEST['save']) && $arResu
 
 					if ($isNewAgengaItem)
 					{
-						$arFields['ITEM_ID'] = $_REQUEST['AGENDA_ITEM'][$key];
+						$arFields['ITEM_ID'] = $agendaItemId;
 					}
 					else
 					{

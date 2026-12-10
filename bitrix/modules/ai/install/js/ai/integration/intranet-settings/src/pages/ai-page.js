@@ -21,6 +21,9 @@ import {
 
 import '../css/ai_page.css';
 
+// Enabling a parent switcher only reveals its children; these ones are switched on as well.
+const AUTO_ENABLED_CHILDREN = ['im_allow_bitrixgpt_voice_widget'];
+
 export class AiPage extends BaseSettingsPage
 {
 	static #groupIconDefaultSet = 'ui.icon-set.main';
@@ -366,6 +369,17 @@ export class AiPage extends BaseSettingsPage
 							if (node)
 							{
 								isActive ? node.show() : node.hide();
+							}
+
+							const childField = this.#itemFields[child]?.field;
+							if (
+								isActive
+								&& AUTO_ENABLED_CHILDREN.includes(child)
+								&& childField instanceof Checker
+								&& !childField.isChecked()
+							)
+							{
+								this.#setCheckerState(childField, true);
 							}
 						});
 					});

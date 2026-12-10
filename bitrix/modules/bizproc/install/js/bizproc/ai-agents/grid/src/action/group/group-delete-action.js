@@ -1,7 +1,7 @@
 import { Loc } from 'main.core';
 
 import { ACTION_TYPE } from '../../constants';
-import type { DeleteActionDataType } from '../../types';
+import { type DeleteActionDataType } from '../../types';
 import { DeleteAction } from '../delete-action';
 
 export class GroupDeleteAction extends DeleteAction

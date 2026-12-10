@@ -1,3 +1,4 @@
+/* global list */
 /**
  * * @bxjs_lang_path component.php
  * @let BaseList list
@@ -10,6 +11,7 @@
 	const { AnalyticsEvent } = require('analytics');
 	const { UserProfile } = require('user-profile');
 	const storageId = 'user.component.result';
+	let searchText = '';
 
 	// eslint-disable-next-line init-declarations
 	let openIntranetInviteWidget;
@@ -72,11 +74,31 @@
 				list.setRightButtons([{ type: 'search', callback: () => list.showSearchBar() }]);
 			}
 			list.setFloatingButton(addUserButton);
+			require('bitrix-gpt/button').setVoiceButton(list, true, () => ({
+				module: 'intranet',
+				screen: 'users',
+				filter: { search: searchText },
+			}));
 		});
 	}
 
 	class ListDelegate
 	{
+		eventHandlers()
+		{
+			return {
+				onUserTypeText(data)
+				{
+					searchText = data.text ?? '';
+					this.searcher.fetchResults(data);
+				},
+				onSearchHide()
+				{
+					searchText = '';
+				},
+			};
+		}
+
 		filterUserList(items)
 		{
 			return items;

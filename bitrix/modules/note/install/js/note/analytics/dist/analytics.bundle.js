@@ -83,19 +83,9 @@ this.BX = this.BX || {};
 			});
 		}
 
-		// search_result: "show all results" gesture from quick search.
-		static searchResult(success) {
-			this.#send('search_result', success, {
-				c_sub_section: 'show_all_results'
-			});
-		}
-
-		// click_search: intent to search (focus into a search input). c_sub_section='search_page'
-		// only on the full-page search; the sidebar quick search omits it entirely.
-		static searchClicked(onSearchPage = false) {
-			this.#send('click_search', true, onSearchPage ? {
-				c_sub_section: 'search_page'
-			} : {});
+		// click_search: intent to search.
+		static searchClicked() {
+			this.#send('click_search', true);
 		}
 		static #send(event, success, additionalData = {}) {
 			ui_analytics.sendData({

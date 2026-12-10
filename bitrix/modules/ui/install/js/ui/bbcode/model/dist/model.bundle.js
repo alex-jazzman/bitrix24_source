@@ -19,6 +19,14 @@ this.BX.UI = this.BX.UI || {};
 	const nameSymbol = Symbol('name');
 
 	/**
+	 * The model passes a list of children between its own methods through these, as an array. The public
+	 * methods take children as rest arguments, and a list spread back into arguments throws a RangeError
+	 * once it grows into the hundreds of thousands -- a single tag with that many children in a saved text.
+	 */
+	const appendChildrenSymbol = Symbol('appendChildren');
+	const propagateChildrenSymbol = Symbol('propagateChildren');
+
+	/**
 	 * Detaches one child of a node and returns the children it keeps. The list is returned rather than
 	 * assigned here so that the node whose list it is stays the one that replaces it -- and a new list
 	 * is built rather than the current one filtered in place, because replaceChild holds a reference to
@@ -111,6 +119,20 @@ this.BX.UI = this.BX.UI || {};
 	function positionInList(children, node) {
 		const index = children.indexOf(node);
 		return index === -1 ? children.length : index;
+	}
+
+	/**
+	 * Puts the nodes among the siblings of the given node, before it or after it. The list is built
+	 * rather than spliced: splice takes the nodes as arguments, an array literal does not.
+	 */
+	function insertSiblings(node, nodes, after) {
+		if (node.hasParent() && main_core.Type.isArrayFilled(nodes)) {
+			const parent = node.getParent();
+			const parentChildren = parent.getChildren();
+			const currentNodeIndex = positionInList(parentChildren, node);
+			const index = after ? Math.min(currentNodeIndex + 1, parentChildren.length) : currentNodeIndex;
+			parent.setChildren([...parentChildren.slice(0, index), ...nodes, ...parentChildren.slice(index)]);
+		}
 	}
 	class BBCodeNode {
 		[nameSymbol] = '#unknown';
@@ -225,7 +247,7 @@ this.BX.UI = this.BX.UI || {};
 					node.setParent(null);
 				});
 				this.children = [];
-				this.appendChild(...children);
+				this[appendChildrenSymbol](children);
 			}
 		}
 		getChildren() {
@@ -326,6 +348,9 @@ this.BX.UI = this.BX.UI || {};
 			return [...privateMap.get(this).delayedChildren];
 		}
 		appendChild(...children) {
+			this[appendChildrenSymbol](children);
+		}
+		[appendChildrenSymbol](children) {
 			const flattenedChildren = BBCodeNode.flattenChildren(children);
 			detachFromParents(flattenedChildren);
 			flattenedChildren.forEach(node => {
@@ -344,31 +369,19 @@ this.BX.UI = this.BX.UI || {};
 			});
 		}
 		insertBefore(...nodes) {
-			if (this.hasParent() && main_core.Type.isArrayFilled(nodes)) {
-				const parent = this.getParent();
-				const parentChildren = parent.getChildren();
-				const currentNodeIndex = positionInList(parentChildren, this);
-				const deleteCount = 0;
-				parentChildren.splice(currentNodeIndex, deleteCount, ...nodes);
-				parent.setChildren(parentChildren);
-			}
+			insertSiblings(this, nodes, false);
 		}
 		insertAfter(...nodes) {
-			if (this.hasParent() && main_core.Type.isArrayFilled(nodes)) {
-				const parent = this.getParent();
-				const parentChildren = parent.getChildren();
-				const currentNodeIndex = positionInList(parentChildren, this);
-				const startIndex = Math.min(currentNodeIndex + 1, parentChildren.length);
-				const deleteCount = 0;
-				parentChildren.splice(startIndex, deleteCount, ...nodes);
-				parent.setChildren(parentChildren);
-			}
+			insertSiblings(this, nodes, true);
 		}
 		propagateChild(...children) {
+			this[propagateChildrenSymbol](children);
+		}
+		[propagateChildrenSymbol](children) {
 			if (this.hasParent()) {
-				this.insertBefore(...children.filter(child => {
+				insertSiblings(this, children.filter(child => {
 					return !['#linebreak', '#tab'].includes(child.getName());
-				}));
+				}), false);
 			} else {
 				this.addDelayedChildren(children);
 			}
@@ -376,7 +389,7 @@ this.BX.UI = this.BX.UI || {};
 		onNodeDidMount() {
 			const delayedChildren = this.getDelayedChildren();
 			if (main_core.Type.isArrayFilled(delayedChildren)) {
-				this.propagateChild(...delayedChildren);
+				this[propagateChildrenSymbol](delayedChildren);
 				this.setDelayedChildren([]);
 			}
 		}
@@ -586,17 +599,27 @@ this.BX.UI = this.BX.UI || {};
 	}
 
 	const voidSymbol$1 = Symbol('void');
+	// A value with these characters is written in quotes, so that it survives tokenizing
+	const QUOTED_VALUE_REGEX = /[\s"']/;
+	// & in front of an entity that the parser or the server decodes is written as &#38;,
+	// so that literal text like &#34; or &quot; survives
+	const ENTITY_AMPERSAND_REGEX = /&(?=(?:#(?:34|38|60|62|91|93)|quot|amp|lt|gt|apos);)/g;
 	class BBCodeElementNode extends BBCodeNode {
 		attributes = {};
 		value = '';
 		[voidSymbol$1] = false;
 		constructor(options = {}) {
-			super(options);
+			// the children come last: the tag converts them by its rules, and a rule may depend on the value
+			super({
+				...options,
+				children: undefined
+			});
 			privateMap.get(this).type = BBCodeNode.ELEMENT_NODE;
 			const tagScheme = this.getTagScheme();
 			this[voidSymbol$1] = tagScheme.isVoid();
 			this.setValue(options.value);
 			this.setAttributes(options.attributes);
+			this.setChildren(options.children);
 		}
 		setScheme(scheme, onUnknown) {
 			this.getChildren().forEach(node => {
@@ -631,8 +654,15 @@ this.BX.UI = this.BX.UI || {};
 			const childConverter = tagScheme.getChildConverter();
 			if (childConverter) {
 				const scheme = this.getScheme();
-				return children.map(child => {
-					return childConverter(child, scheme);
+
+				// a converter may give a child up for what it holds: an array or a fragment takes
+				// its place, null drops it
+				return children.flatMap(child => {
+					const converted = childConverter(child, scheme, this);
+					if (main_core.Type.isNil(converted)) {
+						return [];
+					}
+					return BBCodeNode.flattenChildren(main_core.Type.isArray(converted) ? converted : [converted]);
 				});
 			}
 			return children;
@@ -683,7 +713,7 @@ this.BX.UI = this.BX.UI || {};
 				...this.attributes
 			};
 		}
-		appendChild(...children) {
+		[appendChildrenSymbol](children) {
 			const flattenedChildren = BBCodeNode.flattenChildren(children);
 			const convertedChildren = this.convertChildren(flattenedChildren);
 			const filteredChildren = this.filterChildren(convertedChildren);
@@ -702,7 +732,7 @@ this.BX.UI = this.BX.UI || {};
 						scheme: this.getScheme()
 					});
 				} else if (this.getScheme().isAllowedUnresolvedNodesHoisting()) {
-					this.propagateChild(...filteredChildren.unresolved);
+					this[propagateChildrenSymbol](filteredChildren.unresolved);
 				} else {
 					detachFromParents(filteredChildren.unresolved);
 				}
@@ -727,7 +757,7 @@ this.BX.UI = this.BX.UI || {};
 						scheme: this.getScheme()
 					});
 				} else if (this.getScheme().isAllowedUnresolvedNodesHoisting()) {
-					this.propagateChild(...filteredChildren.unresolved);
+					this[propagateChildrenSymbol](filteredChildren.unresolved);
 				} else {
 					detachFromParents(filteredChildren.unresolved);
 				}
@@ -763,8 +793,16 @@ this.BX.UI = this.BX.UI || {};
 		toStringAttributes() {
 			return Object.entries(this.getAttributes()).map(([key, attrValue]) => {
 				const preparedKey = this.prepareCase(key);
-				const encodedValue = this.getEncoder().encodeAttribute(attrValue);
-				return attrValue ? `${preparedKey}=${encodedValue}` : preparedKey;
+				if (!attrValue) {
+					return preparedKey;
+				}
+
+				// < and > are written as entities, so that a server parser does not turn the text into a tag
+				const encodedValue = this.getEncoder().encodeAttribute(String(attrValue).replaceAll(ENTITY_AMPERSAND_REGEX, '&#38;')).replaceAll('<', '&#60;').replaceAll('>', '&#62;');
+				if (QUOTED_VALUE_REGEX.test(encodedValue)) {
+					return `${preparedKey}="${encodedValue.replaceAll('"', '&#34;')}"`;
+				}
+				return `${preparedKey}=${encodedValue}`;
 			}).join(' ');
 		}
 		getContent(options = {}) {
@@ -1254,7 +1292,7 @@ this.BX.UI = this.BX.UI || {};
 					bePropagated.push(child);
 				}
 			});
-			node.propagateChild(...bePropagated);
+			node[propagateChildrenSymbol](bePropagated);
 		}
 		setVoid(value) {
 			if (main_core.Type.isBoolean(value)) {
@@ -1489,10 +1527,14 @@ this.BX.UI = this.BX.UI || {};
 							});
 						}
 						const entry = map.get(name);
+
+						// #void names the form of a tag, a tag without a closing one; where it may stand is the tag's
+						// own rule, so the inline [disk] and the block [hr] lend the group neither limits nor groups
+						const placed = name !== '#void';
 						const newEntry = {
-							allowedChildren: new Set([...entry.allowedChildren, ...allowedChildren]),
-							allowedIn: new Set([...entry.allowedIn, ...allowedIn]),
-							aliases: new Set([name, ...groups, ...(tagScheme.isVoid() ? ['#void'] : [])])
+							allowedChildren: new Set([...entry.allowedChildren, ...(placed ? allowedChildren : [])]),
+							allowedIn: new Set([...entry.allowedIn, ...(placed ? allowedIn : [])]),
+							aliases: placed ? new Set([name, ...groups, ...(tagScheme.isVoid() ? ['#void'] : [])]) : new Set([name])
 						};
 						map.set(name, newEntry);
 					});
@@ -1619,6 +1661,243 @@ this.BX.UI = this.BX.UI || {};
 		}
 	}
 
+	/**
+	 * [icode] holds raw text only: a tag inside is turned back into text, a line break or a tab
+	 * becomes a space, so the inline code stays on a single line.
+	 */
+	function createInlineCodeScheme() {
+		return new BBCodeTagScheme({
+			name: 'icode',
+			group: ['#inline', '#format'],
+			allowedChildren: ['#text'],
+			canBeEmpty: false,
+			convertChild: (child, scheme) => {
+				const childName = child.getName();
+				if (childName === '#text') {
+					return child;
+				}
+				if (['#linebreak', '#tab'].includes(childName)) {
+					return scheme.createText(' ');
+				}
+
+				// A tag inside keeps its own line breaks and tabs in its text, so they become spaces as well.
+				// The text node holds the tag as it reads, and encodes its brackets once it is written out itself.
+				const text = child.toString({
+					encode: false
+				});
+				return scheme.createText(text.replaceAll(/\r\n|[\t\n\r]/g, ' '));
+			}
+		});
+	}
+	const HEADING_CONTENT_TAGS = new Set(['b', 'i', 'u', 's', 'url', 'img', 'icode']);
+
+	// An inline tag a heading does not accept, while it accepts the text inside: formatting or a mention.
+	// A void tag ([disk], [file]) has nothing inside to leave behind, and [video] is more than the text
+	// of its address, so both leave the heading whole, as a block does.
+	function isUnwrappableInHeading(node) {
+		return node.getType() === BBCodeNode.ELEMENT_NODE && !HEADING_CONTENT_TAGS.has(node.getName()) && node.hasGroup('#inline') && !node.isVoid();
+	}
+
+	// What an unwrapped tag leaves behind: copies of its children and of the children it was still
+	// to hoist once mounted. Copies, so that a tag the caller keeps -- the mobile editor puts the same
+	// mention node back on every save -- is not emptied by the heading it went into.
+	function contentOfUnwrapped(node) {
+		return [...node.getChildren(), ...node.getDelayedChildren()].map(child => {
+			return child.clone({
+				deep: true
+			});
+		});
+	}
+
+	/**
+	 * Replaces every inline tag a heading does not accept with its children, at any depth below the
+	 * given node. The children are cleaned first, and the node is rebuilt once through setChildren from
+	 * the children it holds after that: a cleaned child may have hoisted into it what the child does
+	 * not take. What the node does not take itself is hoisted further, the way any tag hoists it.
+	 */
+	function unwrapDescendantsInHeading(node) {
+		if (node.getType() !== BBCodeNode.ELEMENT_NODE || ['img', 'icode'].includes(node.getName())) {
+			return;
+		}
+		node.getChildren().forEach(child => {
+			unwrapDescendantsInHeading(child);
+		});
+		const children = node.getChildren();
+		if (children.some(child => isUnwrappableInHeading(child))) {
+			node.setChildren(children.flatMap(child => {
+				return isUnwrappableInHeading(child) ? contentOfUnwrapped(child) : child;
+			}));
+		}
+	}
+
+	/**
+	 * [h1]-[h6] hold text, line breaks, [b], [i], [u], [s], [url], [img] and [icode] only.
+	 * Any other inline tag is unwrapped in place, at any depth: the tag goes away, its text stays.
+	 * Directly in the heading a tab becomes a space, so the words around it stay apart, and a block,
+	 * a file and a video are hoisted out; inside [b], [i], [u], [s] or [url] the rules of that tag apply.
+	 */
+	function createHeadingScheme() {
+		return new BBCodeTagScheme({
+			name: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
+			group: ['#block'],
+			allowedChildren: ['#text', '#linebreak', 'b', 'i', 'u', 's', 'url', 'img', 'icode'],
+			stringify: BBCodeTagScheme.defaultBlockStringifier,
+			onParse: BBCodeTagScheme.defaultOnBlockParseHandler,
+			allowedIn: ['#root', 'quote', 'spoiler', 'td', 'th'],
+			// the conversion happens on every way a child gets in -- append, prepend, replace -- and
+			// the content of an unwrapped tag takes the place the tag would have taken
+			convertChild: (child, scheme) => {
+				if (child.getName() === '#tab') {
+					return scheme.createText(' ');
+				}
+				if (isUnwrappableInHeading(child)) {
+					unwrapDescendantsInHeading(child);
+					// the tag goes away as a moved node would leave its previous parent
+					child.remove();
+					return scheme.createFragment({
+						children: contentOfUnwrapped(child)
+					});
+				}
+				if (HEADING_CONTENT_TAGS.has(child.getName())) {
+					unwrapDescendantsInHeading(child);
+				}
+				return child;
+			},
+			onNotAllowedChildren: ({
+				node,
+				children
+			}) => {
+				node[propagateChildrenSymbol](children);
+			}
+		});
+	}
+	const HEADING_NAMES = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+
+	/**
+	 * A list item holds no heading: a heading in it gives the item its content and goes away, so the
+	 * order of the items stays and no item is left empty -- the way the editor treats it.
+	 */
+	function unwrapHeadingInListItem(child, scheme) {
+		if (!HEADING_NAMES.has(child.getName())) {
+			return child;
+		}
+		child.remove();
+		return scheme.createFragment({
+			children: contentOfUnwrapped(child)
+		});
+	}
+	function createContainerSchemes() {
+		return [new BBCodeTagScheme({
+			name: 'p',
+			group: ['#block'],
+			allowedChildren: ['#text', '#linebreak', '#inline', '#inlineBlock'],
+			stringify: BBCodeTagScheme.defaultBlockStringifier,
+			onParse: BBCodeTagScheme.defaultOnBlockParseHandler,
+			allowedIn: ['#root', '#shadowRoot']
+		}), new BBCodeTagScheme({
+			name: 'hr',
+			group: ['#block'],
+			void: true,
+			allowedIn: ['#root', '#shadowRoot']
+		}), new BBCodeTagScheme({
+			name: 'list',
+			group: ['#block'],
+			allowedChildren: ['*'],
+			stringify: BBCodeTagScheme.defaultBlockStringifier,
+			onParse: BBCodeTagScheme.defaultOnBlockParseHandler,
+			allowedIn: ['#root', '#shadowRoot'],
+			canBeEmpty: false,
+			onNotAllowedChildren: BBCodeTagScheme.stripFormatting
+		}), new BBCodeTagScheme({
+			name: ['*'],
+			group: ['#shadowRoot'],
+			allowedChildren: ['#text', '#linebreak', '#inline', '#inlineBlock', '#block'],
+			stringify: (node, scheme, toStringOptions) => {
+				const openingTag = node.getOpeningTag();
+				const content = node.getContent(toStringOptions).trim();
+				return `${openingTag}${content}`;
+			},
+			allowedIn: ['list'],
+			convertChild: unwrapHeadingInListItem,
+			onNotAllowedChildren: ({
+				node,
+				children
+			}) => {
+				const bePropagated = [];
+				children.forEach(child => {
+					if (child.getName() === '#tab') {
+						child.remove();
+					} else {
+						bePropagated.push(child);
+					}
+				});
+				node[propagateChildrenSymbol](bePropagated);
+			}
+		}), new BBCodeTagScheme({
+			name: 'table',
+			group: ['#block'],
+			allowedChildren: ['tr'],
+			stringify: BBCodeTagScheme.defaultBlockStringifier,
+			onParse: BBCodeTagScheme.defaultOnBlockParseHandler,
+			onNotAllowedChildren: BBCodeTagScheme.stripFormatting,
+			allowedIn: ['#root', 'td', 'th', 'quote', 'spoiler'],
+			canBeEmpty: false
+		}), new BBCodeTagScheme({
+			name: 'tr',
+			allowedChildren: ['th', 'td'],
+			onNotAllowedChildren: BBCodeTagScheme.stripFormatting,
+			allowedIn: ['table'],
+			canBeEmpty: false
+		}), new BBCodeTagScheme({
+			name: ['th', 'td'],
+			group: ['#shadowRoot'],
+			allowedChildren: ['#text', '#linebreak', '#inline', '#inlineBlock', '#block'],
+			allowedIn: ['tr']
+		}), new BBCodeTagScheme({
+			name: 'quote',
+			group: ['#block', '#shadowRoot'],
+			allowedChildren: ['#text', '#linebreak', '#inline', '#inlineBlock', '#block'],
+			allowedIn: ['#root', '#shadowRoot']
+		})];
+	}
+	function createCodeScheme() {
+		return new BBCodeTagScheme({
+			name: 'code',
+			group: ['#block'],
+			stringify: BBCodeTagScheme.defaultBlockStringifier,
+			onParse: BBCodeTagScheme.defaultOnBlockParseHandler,
+			allowedChildren: ['#text', '#linebreak', '#tab'],
+			allowedIn: ['#root', '#shadowRoot'],
+			convertChild: (child, scheme) => {
+				if (['#linebreak', '#tab', '#text'].includes(child.getName())) {
+					return child;
+				}
+				return scheme.createText(child.toString());
+			}
+		});
+	}
+	function createUrlScheme() {
+		return new BBCodeTagScheme({
+			name: ['url'],
+			group: ['#inline'],
+			allowedChildren: ['#text', '#format', 'img'],
+			canBeEmpty: false,
+			// A label holds no line break, while the words around it stay apart. Without a value
+			// the text is the address, which a space would break.
+			convertChild: (child, scheme, parent) => {
+				if (child.getName() === '#linebreak' && parent.getValue() !== '') {
+					return scheme.createText(' ');
+				}
+				return child;
+			},
+			stringify(node) {
+				const openingTag = node.getOpeningTag();
+				const closingTag = node.getClosingTag();
+				const content = node.getContent();
+				return `${openingTag}${content}${closingTag}`;
+			}
+		});
+	}
 	class DefaultBBCodeScheme extends BBCodeScheme {
 		constructor(options = {}) {
 			const tagSchemes = [new BBCodeTagScheme({
@@ -1631,96 +1910,7 @@ this.BX.UI = this.BX.UI || {};
 				group: ['#inlineBlock'],
 				allowedChildren: ['#text'],
 				canBeEmpty: false
-			}), new BBCodeTagScheme({
-				name: ['url'],
-				group: ['#inline'],
-				allowedChildren: ['#text', '#format', 'img'],
-				canBeEmpty: false,
-				stringify(node) {
-					const openingTag = node.getOpeningTag();
-					const closingTag = node.getClosingTag();
-					const content = node.getContent();
-					return `${openingTag}${content}${closingTag}`;
-				}
-			}), new BBCodeTagScheme({
-				name: 'p',
-				group: ['#block'],
-				allowedChildren: ['#text', '#linebreak', '#inline', '#inlineBlock'],
-				stringify: BBCodeTagScheme.defaultBlockStringifier,
-				onParse: BBCodeTagScheme.defaultOnBlockParseHandler,
-				allowedIn: ['#root', '#shadowRoot']
-			}), new BBCodeTagScheme({
-				name: 'list',
-				group: ['#block'],
-				allowedChildren: ['*'],
-				stringify: BBCodeTagScheme.defaultBlockStringifier,
-				onParse: BBCodeTagScheme.defaultOnBlockParseHandler,
-				allowedIn: ['#root', '#shadowRoot'],
-				canBeEmpty: false,
-				onNotAllowedChildren: BBCodeTagScheme.stripFormatting
-			}), new BBCodeTagScheme({
-				name: ['*'],
-				group: ['#shadowRoot'],
-				allowedChildren: ['#text', '#linebreak', '#inline', '#inlineBlock', '#block'],
-				stringify: (node, scheme, toStringOptions) => {
-					const openingTag = node.getOpeningTag();
-					const content = node.getContent(toStringOptions).trim();
-					return `${openingTag}${content}`;
-				},
-				allowedIn: ['list'],
-				onNotAllowedChildren: ({
-					node,
-					children
-				}) => {
-					const bePropagated = [];
-					children.forEach(child => {
-						if (child.getName() === '#tab') {
-							child.remove();
-						} else {
-							bePropagated.push(child);
-						}
-					});
-					node.propagateChild(...bePropagated);
-				}
-			}), new BBCodeTagScheme({
-				name: 'table',
-				group: ['#block'],
-				allowedChildren: ['tr'],
-				stringify: BBCodeTagScheme.defaultBlockStringifier,
-				onParse: BBCodeTagScheme.defaultOnBlockParseHandler,
-				onNotAllowedChildren: BBCodeTagScheme.stripFormatting,
-				allowedIn: ['#root', 'td', 'th', 'quote', 'spoiler'],
-				canBeEmpty: false
-			}), new BBCodeTagScheme({
-				name: 'tr',
-				allowedChildren: ['th', 'td'],
-				onNotAllowedChildren: BBCodeTagScheme.stripFormatting,
-				allowedIn: ['table'],
-				canBeEmpty: false
-			}), new BBCodeTagScheme({
-				name: ['th', 'td'],
-				group: ['#shadowRoot'],
-				allowedChildren: ['#text', '#linebreak', '#inline', '#inlineBlock', '#block'],
-				allowedIn: ['tr']
-			}), new BBCodeTagScheme({
-				name: 'quote',
-				group: ['#block', '#shadowRoot'],
-				allowedChildren: ['#text', '#linebreak', '#inline', '#inlineBlock', '#block'],
-				allowedIn: ['#root', '#shadowRoot']
-			}), new BBCodeTagScheme({
-				name: 'code',
-				group: ['#block'],
-				stringify: BBCodeTagScheme.defaultBlockStringifier,
-				onParse: BBCodeTagScheme.defaultOnBlockParseHandler,
-				allowedChildren: ['#text', '#linebreak', '#tab'],
-				allowedIn: ['#root', '#shadowRoot'],
-				convertChild: (child, scheme, toStringOptions) => {
-					if (['#linebreak', '#tab', '#text'].includes(child.getName())) {
-						return child;
-					}
-					return scheme.createText(child.toString(toStringOptions));
-				}
-			}), new BBCodeTagScheme({
+			}), createUrlScheme(), ...createContainerSchemes(), createCodeScheme(), createInlineCodeScheme(), createHeadingScheme(), new BBCodeTagScheme({
 				name: 'video',
 				group: ['#inlineBlock'],
 				allowedChildren: ['#text'],

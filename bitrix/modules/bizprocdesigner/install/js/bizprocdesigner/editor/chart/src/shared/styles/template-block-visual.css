@@ -1,0 +1,20 @@
+.bizprocdesigner-template-block-visual {
+	--bizprocdesigner-template-block-accent: #0e9f94;
+	--bizprocdesigner-template-block-accent-soft: #ddf4f1;
+	--bizprocdesigner-template-block-accent-border: #d3eeea;
+}
+
+.bizprocdesigner-template-block-visual .bizprocdesigner-template-block-visual__muted {
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-template-block-visual .bizprocdesigner-template-block-card__uses {
+	font-size: var(--ui-font-size-3xs);
+	font-weight: var(--ui-font-weight-semi-bold);
+}
+
+.bizprocdesigner-template-block-visual .editor-chart-icon-button:focus-visible {
+	outline: 2px solid var(--bizprocdesigner-template-block-accent);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-xs);
+}

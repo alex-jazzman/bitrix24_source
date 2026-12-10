@@ -7,6 +7,7 @@ use Bitrix\Disk\Configuration;
 use Bitrix\Disk\Driver;
 use Bitrix\Disk\File;
 use Bitrix\Disk\Integration\Bitrix24Manager;
+use Bitrix\Disk\Internal\Integration\AiAssistant\FileChatAvailability;
 use Bitrix\Disk\Internals\Error\Error;
 use Bitrix\Disk\Security\SecurityContext;
 use Bitrix\Main;
@@ -124,7 +125,7 @@ final class DiskDocumentsController extends Disk\Internals\Engine\Controller
 				$viewUnifiedLinkOptions['additionalQueryParams']['analytics'] = $analytics;
 			}
 
-			$viewUnifiedLink = $urlManager->getUnifiedLink($file, $viewUnifiedLinkOptions);
+			$viewUnifiedLink = $urlManager->getUnifiedEditLink($file, $viewUnifiedLinkOptions);
 
 			$actions[] = [
 				'id' => 'view',
@@ -241,6 +242,7 @@ final class DiskDocumentsController extends Disk\Internals\Engine\Controller
 				'dataset' => [
 					'objectId' => $trackedObject->getFileId(),
 					'objectName' => $trackedObject->getFile()->getName(),
+					'isLink' => $trackedObject->getFile()->isLink(),
 				],
 			];
 		}
@@ -266,6 +268,43 @@ final class DiskDocumentsController extends Disk\Internals\Engine\Controller
 				],
 			);
 		}
+
+		return $this->appendBitrixGptMenuAction($actions, $file);
+	}
+
+	private function appendBitrixGptMenuAction(array $actions, File $file): array
+	{
+		if ((int)$file->getTypeFile() === Disk\TypeFile::FLIPCHART)
+		{
+			return $actions;
+		}
+
+		// the availability service is wired with aiassistant classes, so the locator needs the module loaded
+		if (!Main\Loader::includeModule('aiassistant'))
+		{
+			return $actions;
+		}
+
+		$availableFile = Main\DI\ServiceLocator::getInstance()->get(FileChatAvailability::class)->getAvailableMenuFile(
+			$file,
+			(int)$this->getCurrentUser()->getId(),
+		);
+		if ($availableFile === null)
+		{
+			return $actions;
+		}
+
+		// a menu rebuilt from these actions keeps the item where the menu script puts it: right above Delete, else last
+		$position = count($actions);
+		foreach (array_values($actions) as $index => $action)
+		{
+			if (($action['id'] ?? null) === 'delete')
+			{
+				$position = $index;
+				break;
+			}
+		}
+		array_splice($actions, $position, 0, [['id' => 'bitrixgpt', 'fileId' => (int)$availableFile->getId()]]);
 
 		return $actions;
 	}
@@ -305,7 +344,7 @@ final class DiskDocumentsController extends Disk\Internals\Engine\Controller
 	public function getInfoAction(array $trackedObjectIds): array
 	{
 		$result = [];
-		$fileController = Main\Engine\ControllerBuilder::build(Disk\Controller\File::class, []);
+		$trackedObjectController = Main\Engine\ControllerBuilder::build(Disk\Controller\TrackedObject::class, []);
 		$userId = $this->getCurrentUser()?->getId();
 		if (!$userId)
 		{
@@ -317,6 +356,8 @@ final class DiskDocumentsController extends Disk\Internals\Engine\Controller
 			array_keys($trackedObjectIds),
 			[Disk\Document\TrackedObject::REF_OBJECT],
 		);
+		$this->preloadExternalLinkAccess($batchById, $trackedObjectIds);
+
 		foreach ($batchById as $trackedObject)
 		{
 			$trackedObjectId = $trackedObject->getId();
@@ -354,7 +395,7 @@ final class DiskDocumentsController extends Disk\Internals\Engine\Controller
 				if (\in_array('externalLink', $actions, true))
 				{
 					$file = $trackedObject->getFile();
-					$externalLinkData = $fileController->getExternalLinkAction($file);
+					$externalLinkData = $trackedObjectController->getExternalLinkAction($trackedObject);
 					$externalLink = $externalLinkData['externalLink'] ?? [
 						'id' => null,
 						'objectId' => $trackedObject->getFileId(),
@@ -365,6 +406,94 @@ final class DiskDocumentsController extends Disk\Internals\Engine\Controller
 			}
 
 		return $result;
+	}
+
+	/**
+	 * Only rows with an existing link reach the management check. Warm the same effective context as the service.
+	 *
+	 * @param Disk\Document\TrackedObject[] $trackedObjects
+	 * @param array<int, string[]> $actionsByTrackedObjectId
+	 */
+	private function preloadExternalLinkAccess(array $trackedObjects, array $actionsByTrackedObjectId): void
+	{
+		if (!Disk\Internal\Service\Rights\BatchRightsEventPolicy::supportsBatch())
+		{
+			return;
+		}
+
+		$files = [];
+		$realObjectIds = [];
+		foreach ($trackedObjects as $trackedObject)
+		{
+			$actions = $actionsByTrackedObjectId[$trackedObject->getId()] ?? [];
+			if (!\in_array('externalLink', $actions, true))
+			{
+				continue;
+			}
+
+			$file = $trackedObject->getFile();
+			if ($file)
+			{
+				$files[] = $file;
+				$realObjectIds[] = (int)$file->getRealObjectId();
+			}
+		}
+
+		$links = Main\DI\ServiceLocator::getInstance()
+			->get(Disk\Public\Provider\ExternalLinkProvider::class)
+			->getForUnifiedLinkAccessCheckCollection($realObjectIds)
+		;
+		if (!$links)
+		{
+			return;
+		}
+
+		$realObjectsByContext = [];
+		$securityContexts = [];
+		$unifiedLinkContexts = [];
+		$checkedRealObjects = [];
+		foreach ($files as $file)
+		{
+			if (!isset($links[(int)$file->getRealObjectId()]))
+			{
+				continue;
+			}
+
+			$realObject = $file->getRealObject();
+			$storage = $realObject?->getStorage();
+			if (!$storage)
+			{
+				continue;
+			}
+
+			$shouldCheckUnifiedLink = $realObject->supportsUnifiedLink();
+			$contextKey = $storage->getId() . ':' . (int)$shouldCheckUnifiedLink;
+			$securityContexts[$contextKey] = $storage->getCurrentUserSecurityContext($shouldCheckUnifiedLink);
+			$unifiedLinkContexts[$contextKey] = $shouldCheckUnifiedLink;
+			$realObjectsByContext[$contextKey][(int)$realObject->getId()] = $realObject;
+			// Two rows of one file hold a model of it each, and each model is asked for its options.
+			$checkedRealObjects[] = $realObject;
+		}
+
+		foreach ($realObjectsByContext as $contextKey => $realObjects)
+		{
+			$securityContext = $securityContexts[$contextKey];
+			if (!$securityContext instanceof SecurityContext)
+			{
+				continue;
+			}
+
+			if ($unifiedLinkContexts[$contextKey])
+			{
+				$securityContext->preloadOperationsForObjects(array_values($realObjects));
+			}
+			else
+			{
+				$securityContext->preloadMissingOperationsForObjectIds(array_keys($realObjects));
+			}
+		}
+
+		Disk\BaseObject::preloadObjectOptions($checkedRealObjects);
 	}
 
 	public function getMenuOpenAction($trackedObjectId)
@@ -511,19 +640,35 @@ final class DiskDocumentsController extends Disk\Internals\Engine\Controller
 			];
 		}
 
-		$sharingItem = $this->buildDocumentsSharingMenuItem(
-			$trackedObject,
-			$file,
-			false,
-			$sharingMode,
-			Loc::getMessage('DISK_DOCUMENTS_ACT_SHOW_SHARING_DETAIL_2'),
-		);
+		// The legacy popup checks the rights of the storage only, so a file seen through an attachment
+		// (e.g. a calendar event of somebody else) would always be denied there.
+		$sharingItem = $this->canReadByStorageRights($file)
+			? $this->buildDocumentsSharingMenuItem(
+				$trackedObject,
+				$file,
+				false,
+				$sharingMode,
+				Loc::getMessage('DISK_DOCUMENTS_ACT_SHOW_SHARING_DETAIL_2'),
+			)
+			: null
+		;
 		if ($sharingItem !== null)
 		{
 			$items[] = $sharingItem;
 		}
 
 		return $items;
+	}
+
+	private function canReadByStorageRights(File $file): bool
+	{
+		$storage = $file->getStorage();
+		if (!$storage)
+		{
+			return false;
+		}
+
+		return $file->canRead($storage->getSecurityContext($this->getCurrentUser()->getId()));
 	}
 
 	private function buildDocumentsSharingMenuItem(

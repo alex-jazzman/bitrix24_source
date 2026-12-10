@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Note = this.BX.Note || {};
-(function (exports, ui_progressbar, main_core, ui_buttons, ui_system_dialog, ui_a11y, ui_notification, note_permissions, note_ui_themeContext, ui_system_checkbox, ui_iconSet_api_core, ui_iconSet_outline, note_ui_loader, ui_vue3, ui_system_input_vue, ui_system_menu, ui_system_alert_vue, ui_system_alert, ui_system_radiobutton) {
+(function (exports, ui_progressbar, main_core, ui_buttons, main_popup, ui_system_dialog, ui_a11y, ui_notification, note_permissions, note_ui_themeContext, note_ui_notify, note_client, ui_system_checkbox, ui_iconSet_api_core, ui_iconSet_outline, note_ui_loader, ui_vue3, ui_system_input_vue, ui_system_menu, ui_system_alert_vue, ui_system_alert, ui_system_radiobutton) {
 	'use strict';
 
 	const SOURCE_TYPE_OUTLINE = 'outline';
@@ -11,21 +11,28 @@ this.BX.Note = this.BX.Note || {};
 	const SOURCE_TYPES = Object.freeze([Object.freeze({
 		id: SOURCE_TYPE_OUTLINE,
 		label: main_core.Loc.getMessage('NOTE_IMPORT_SOURCE_OUTLINE'),
-		enabled: true
+		enabled: true,
+		descriptionKey: '',
+		tileClass: ''
 	}), Object.freeze({
 		id: SOURCE_TYPE_WIKI,
 		label: main_core.Loc.getMessage('NOTE_IMPORT_SOURCE_WIKI'),
-		enabled: true
+		enabled: true,
+		descriptionKey: 'NOTE_IMPORT_SOURCE_WIKI_DESCRIPTION',
+		tileClass: '--wiki'
 	}), Object.freeze({
 		id: SOURCE_TYPE_LANDING,
 		label: main_core.Loc.getMessage('NOTE_IMPORT_SOURCE_LANDING'),
-		enabled: true
+		enabled: true,
+		descriptionKey: 'NOTE_IMPORT_SOURCE_LANDING_DESCRIPTION',
+		tileClass: '--landing'
 	})]);
 
-	// A source that converts bases of this very portal is released behind an option of the portal, and
-	// the answer of the server about it travels here as the dialog option named next to it. A source
-	// absent from this map is offered to everyone.
+	// A source is released behind a switch of the portal, and the answer of the server about it travels
+	// here as the dialog option named next to it. Outline is hidden unless its feature is turned on. A
+	// source absent from this map is offered to everyone.
 	const RELEASE_OPTION_BY_SOURCE = Object.freeze({
+		[SOURCE_TYPE_OUTLINE]: 'outlineImportEnabled',
 		[SOURCE_TYPE_WIKI]: 'wikiImportEnabled',
 		[SOURCE_TYPE_LANDING]: 'landingImportEnabled'
 	});
@@ -44,8 +51,29 @@ this.BX.Note = this.BX.Note || {};
 	function isLocalSource(sourceType) {
 		return sourceType === SOURCE_TYPE_LANDING || sourceType === SOURCE_TYPE_WIKI;
 	}
+
+	// The tiles of the first screen. Outline is in the past: a new run of it is never offered here,
+	// whatever its feature says - an unfinished one is still finished from its restored session.
+	function resolveTileSources(options = {}) {
+		return resolveAvailableSources(options).filter(source => isLocalSource(source.id));
+	}
+
+	// How the card of the migrator app is shown. The address comes from the server, yet it becomes a link
+	// only while it stays on this portal: a path of its own, not one starting with "//".
+	function resolveMigratorLink(migrator) {
+		if (migrator?.canOffer !== true) {
+			return 'none';
+		}
+		const url = migrator.url;
+		// A backslash reads as a slash and tabs and line breaks are dropped: "/\host" leaves the portal like "//host".
+		const isPortalPath = main_core.Type.isStringFilled(url) && url.startsWith('/') && !url.startsWith('//')
+		// eslint-disable-next-line no-control-regex
+		&& !/[\\\u0000-\u001F\u007F]/.test(url);
+		return migrator.canInstall === true && isPortalPath ? 'link' : 'ask';
+	}
 	const IMPORT_SCREEN = Object.freeze({
 		LOADING: 'loading',
+		SOURCES: 'sources',
 		CONNECTION: 'connection',
 		COLLECTIONS: 'collections',
 		OVERWRITE_CONFIRM: 'overwriteConfirm',
@@ -150,7 +178,8 @@ this.BX.Note = this.BX.Note || {};
 	const RETRY_ROUTE = Object.freeze({
 		BACK: 'back',
 		CHECK_OVERLAP: 'checkOverlap',
-		REPEAT: 'repeat'
+		REPEAT: 'repeat',
+		NONE: 'none'
 	});
 
 	// Where the repeat of a stopped run goes. A run this dialog started remembers the screen it came
@@ -160,8 +189,12 @@ this.BX.Note = this.BX.Note || {};
 	// repeating such a run as a plain start would turn an update into a fresh import - a duplicate base
 	// beside the half-updated one. It goes through the check for bases converted before instead, and
 	// that check asks the user again, the way the list of bases does. A run with no base picked has
-	// nothing to repeat, so its button leads back rather than nowhere.
-	function resolveRetryRoute(startOriginScreen, pickedCollectionCount) {
+	// nothing to repeat, so its button leads back rather than nowhere. A run of a source the picker no
+	// longer offers is neither repeated nor led back: every way from it goes through that source.
+	function resolveRetryRoute(startOriginScreen, pickedCollectionCount, sourceOffered = true) {
+		if (!sourceOffered) {
+			return RETRY_ROUTE.NONE;
+		}
 		if (pickedCollectionCount === 0) {
 			return RETRY_ROUTE.BACK;
 		}
@@ -184,9 +217,14 @@ this.BX.Note = this.BX.Note || {};
 	// the run it stands for: cancelling deletes the state of the run and keeps the row until the user
 	// acknowledges the end, so the server calls active a session that has nothing left to report. Such an
 	// answer says neither what the run did nor whether it is still going, and is read as no session at
-	// all: the dialog opens on the connection screen, and the next start drops the row anyway.
+	// all: the dialog opens on its first screen, and the next start drops the row anyway.
 	function shouldRestoreSession(session) {
 		return session?.active === true && Boolean(session.progress);
+	}
+
+	// The screen the dialog opens on once the active session is read: the run it restores, or the tiles.
+	function resolveOpeningScreen(session) {
+		return shouldRestoreSession(session) ? IMPORT_SCREEN.PROGRESS : IMPORT_SCREEN.SOURCES;
 	}
 
 	// Whether the run on the progress screen can be started again from what the dialog holds. A source of
@@ -194,8 +232,12 @@ this.BX.Note = this.BX.Note || {};
 	// Outline is reached with a token, and a session restored on opening the dialog carries none: the
 	// server neither returns the token nor should. An empty token is not what a start is refused over,
 	// so such a repeat would be accepted and then die at the first request to the source - it is not
-	// offered at all instead.
-	function canRepeatImport(sourceType, sourceToken) {
+	// offered at all instead. Nor is a run of a source the picker no longer offers: its progress and
+	// result stay visible, but a new run of it is not what the dialog gives.
+	function canRepeatImport(sourceType, sourceToken, sourceOffered = true) {
+		if (!sourceOffered) {
+			return false;
+		}
 		return isLocalSource(sourceType) || String(sourceToken || '').trim() !== '';
 	}
 
@@ -204,6 +246,18 @@ this.BX.Note = this.BX.Note || {};
 	// either: the way back is then the connection screen, where the credentials are entered anew.
 	function resolveStoppedImportBackScreen(sourceType, sourceToken) {
 		return canRepeatImport(sourceType, sourceToken) ? IMPORT_SCREEN.COLLECTIONS : IMPORT_SCREEN.CONNECTION;
+	}
+
+	// Where "Назад" leads from the list of bases. A source of this portal was picked by a tile. Outline is
+	// only ever here from a restored session, and its list was reached through the connection screen.
+	function resolveCollectionsBackScreen(sourceType) {
+		return isLocalSource(sourceType) ? IMPORT_SCREEN.SOURCES : IMPORT_SCREEN.CONNECTION;
+	}
+
+	// Whether a stopped run offers a way back. The way back leads to the screens of its source - the list
+	// of bases or the connection - and a source the picker no longer offers has none to lead to.
+	function canLeaveStoppedImportBack(sourceOffered) {
+		return sourceOffered;
 	}
 
 	// Whether the button asking for a run may be pressed. A run already asked for refuses every such
@@ -596,6 +650,9 @@ this.BX.Note = this.BX.Note || {};
 
 	class ImportApi {
 		#controller;
+
+		// The wizard builds the api itself, so the client comes from the module point of note.client.
+		#client = note_client.getNoteClient();
 		constructor(controller = 'note.infrastructure.ImportController') {
 			this.#controller = controller;
 		}
@@ -638,38 +695,10 @@ this.BX.Note = this.BX.Note || {};
 			const response = await this.#call('getConvertedCollections', payload);
 			return normalizeGetConvertedCollectionsResponse(response);
 		}
+
+		// The client takes the action name whole, so the controller name is glued here, where it is known.
 		#call(action, data) {
-			return main_core.ajax.runAction(`${this.#controller}.${action}`, {
-				data
-			}).then(response => response?.data).catch(error => {
-				const wrapped = new Error(this.#extractErrorMessage(error));
-				const code = this.#extractErrorCode(error);
-				if (code !== '') {
-					wrapped.code = code;
-				}
-				throw wrapped;
-			});
-		}
-		#extractErrorMessage(error) {
-			if (main_core.Type.isPlainObject(error)) {
-				const firstError = error?.errors?.[0]?.message;
-				if (main_core.Type.isStringFilled(firstError)) {
-					return firstError;
-				}
-				if (main_core.Type.isStringFilled(error.message)) {
-					return error.message;
-				}
-			}
-			return 'Request failed';
-		}
-		#extractErrorCode(error) {
-			if (main_core.Type.isPlainObject(error)) {
-				const code = error?.errors?.[0]?.code;
-				if (main_core.Type.isStringFilled(code)) {
-					return code;
-				}
-			}
-			return '';
+			return this.#client.run(`${this.#controller}.${action}`, data);
 		}
 	}
 
@@ -915,7 +944,6 @@ this.BX.Note = this.BX.Note || {};
 					formError: '',
 					isWiki: false,
 					isLanding: false,
-					noticeDesign: ui_system_alert.AlertDesign.tintedWarning,
 					formErrorDesign: ui_system_alert.AlertDesign.tintedAlert,
 					labels: {
 						source: main_core.Loc.getMessage('NOTE_IMPORT_SOURCE_LABEL'),
@@ -923,8 +951,7 @@ this.BX.Note = this.BX.Note || {};
 						url: main_core.Loc.getMessage('NOTE_IMPORT_URL_LABEL'),
 						urlPlaceholder: main_core.Loc.getMessage('NOTE_IMPORT_CONNECTION_PLACEHOLDER'),
 						token: main_core.Loc.getMessage('NOTE_IMPORT_TOKEN_LABEL'),
-						tokenPlaceholder: main_core.Loc.getMessage('NOTE_IMPORT_TOKEN_PLACEHOLDER'),
-						wikiNotice: main_core.Loc.getMessage('NOTE_IMPORT_WIKI_LOSS_NOTICE')
+						tokenPlaceholder: main_core.Loc.getMessage('NOTE_IMPORT_TOKEN_PLACEHOLDER')
 					},
 					inputSize: ui_system_input_vue.InputSize.Lg,
 					inputDesign: ui_system_input_vue.InputDesign.Grey,
@@ -1053,9 +1080,6 @@ this.BX.Note = this.BX.Note || {};
 					readonly
 					@click="handleSourceClick"
 				/>
-				<Alert v-if="isWiki" :design="noticeDesign">
-					{{ labels.wikiNotice }}
-				</Alert>
 				<BInput
 					v-if="!isWiki && !isLanding"
 					ref="urlInput"
@@ -1638,6 +1662,225 @@ this.BX.Note = this.BX.Note || {};
 		return alert;
 	}
 
+	const TILE_ARTS = Object.freeze({
+		[SOURCE_TYPE_WIKI]: renderWikiArt,
+		[SOURCE_TYPE_LANDING]: renderLandingArt
+	});
+	function renderSourcesScreen(state, handlers) {
+		const container = main_core.Tag.render`<div class="note-import-screen note-import-screen-sources"></div>`;
+		if (main_core.Type.isStringFilled(state.errorMessage)) {
+			container.append(renderError(state.errorMessage));
+		}
+		const migratorLink = resolveMigratorLink(handlers.migrator);
+		const sources = state.sources ?? [];
+		if (sources.length === 0 && migratorLink === 'none') {
+			container.append(main_core.Tag.render`
+			<div class="note-import-muted" data-testid="note-import-sources-empty">
+				${main_core.Text.encode(main_core.Loc.getMessage('NOTE_IMPORT_SOURCES_EMPTY'))}
+			</div>
+		`);
+			return container;
+		}
+		container.append(main_core.Tag.render`
+		<div class="note-import-sources-lead">${main_core.Text.encode(main_core.Loc.getMessage('NOTE_IMPORT_SOURCES_SUBTITLE'))}</div>
+	`);
+		if (sources.length > 0) {
+			const tiles = main_core.Tag.render`<div class="note-import-source-tiles"></div>`;
+			sources.forEach(source => {
+				tiles.append(renderTile(source, state.pendingSourceType, handlers.onPick));
+			});
+			container.append(tiles);
+		}
+		if (migratorLink !== 'none') {
+			if (sources.length > 0) {
+				container.append(main_core.Tag.render`<hr class="note-import-sources-divider">`);
+			}
+			container.append(renderMigratorCard(migratorLink, handlers));
+		}
+		return container;
+	}
+
+	// The screen is built anew on a pick and on its refusal: the focus goes back to the tile it was pressed on,
+	// or, should the tile be gone, to the refusal itself.
+	function focusPickedSource(root, sourceType) {
+		const tile = root?.querySelector(`.note-import-source-tile[data-testid="note-import-source-${sourceType}"]`);
+		const target = tile ?? root?.querySelector('[data-testid="note-import-source-error"]');
+		target?.focus();
+	}
+	function renderError(message) {
+		const alert = new ui_system_alert.Alert({
+			design: ui_system_alert.AlertDesign.tintedAlert,
+			content: message
+		});
+		return main_core.Tag.render`
+		<div role="alert" tabindex="-1" data-testid="note-import-source-error">${alert.render()}</div>
+	`;
+	}
+	function renderTile(source, pendingSourceType, onPick) {
+		const description = source.descriptionKey ? main_core.Loc.getMessage(source.descriptionKey) : '';
+		const renderArt = TILE_ARTS[source.id];
+		const tile = main_core.Tag.render`
+		<button
+			type="button"
+			class="note-import-source-tile ${source.tileClass}"
+			data-testid="note-import-source-${source.id}"
+		>
+			<span class="note-import-source-tile__pic" aria-hidden="true">${renderArt ? renderArt() : ''}</span>
+			<span class="note-import-source-tile__text">
+				<span class="note-import-source-tile__title">${main_core.Text.encode(source.label ?? '')}</span>
+				<span class="note-import-source-tile__description">${main_core.Text.encode(description ?? '')}</span>
+			</span>
+		</button>
+	`;
+
+		// Not `disabled`: a disabled button drops the focus the keyboard pressed it with, and the screen is
+		// built again while the check goes on.
+		const blocked = main_core.Type.isStringFilled(pendingSourceType);
+		if (blocked) {
+			main_core.Dom.attr(tile, 'aria-disabled', 'true');
+			if (pendingSourceType === source.id) {
+				main_core.Dom.attr(tile, 'aria-busy', 'true');
+			}
+		}
+		main_core.Event.bind(tile, 'click', () => {
+			if (!blocked) {
+				onPick(source.id);
+			}
+		});
+		return tile;
+	}
+	function renderMigratorCard(migratorLink, handlers) {
+		const action = migratorLink === 'link' ? main_core.Tag.render`
+			<div class="note-import-migrator__action">
+				${renderMigratorButton(handlers.migrator.url, handlers.onMigratorOpen)}
+			</div>
+		` : main_core.Tag.render`
+			<div class="note-import-migrator__ask">
+				${main_core.Text.encode(main_core.Loc.getMessage('NOTE_IMPORT_MIGRATOR_ASK_ADMIN'))}
+			</div>
+		`;
+		return main_core.Tag.render`
+		<div class="note-import-migrator" data-testid="note-import-migrator">
+			<div class="note-import-migrator__body">
+				<h3 class="note-import-migrator__question">
+					${main_core.Text.encode(main_core.Loc.getMessage('NOTE_IMPORT_MIGRATOR_QUESTION'))}
+				</h3>
+				<div class="note-import-migrator__text">
+					${main_core.Text.encode(main_core.Loc.getMessage('NOTE_IMPORT_MIGRATOR_TEXT'))}
+				</div>
+				${action}
+			</div>
+			<span class="note-import-migrator__pic" aria-hidden="true">${renderMigratorArt()}</span>
+		</div>
+	`;
+	}
+
+	// A plain link to the app page: the slider must not take it over, the page opens in a new tab.
+	function renderMigratorButton(url, onOpen) {
+		const text = main_core.Loc.getMessage('NOTE_IMPORT_MIGRATOR_OPEN');
+		const button = new ui_buttons.Button({
+			size: ui_buttons.ButtonSize.MEDIUM,
+			style: ui_buttons.AirButtonStyle.OUTLINE,
+			useAirDesign: true,
+			text,
+			link: url,
+			props: {
+				target: '_blank',
+				rel: 'noopener',
+				// The visible text comes first in the name, then the warning about the new tab.
+				'aria-label': main_core.Loc.getMessage('NOTE_IMPORT_MIGRATOR_OPEN_NEW_TAB_ARIA', {
+					'#TEXT#': text
+				}),
+				'data-slider-ignore-autobinding': 'true'
+			},
+			dataset: {
+				testid: 'note-import-migrator-open'
+			},
+			onclick: () => {
+				onOpen();
+			}
+		});
+		return button.render();
+	}
+	function renderIcon(icon) {
+		if (!icon) {
+			return '';
+		}
+		return new ui_iconSet_api_core.Icon({
+			icon
+		}).render();
+	}
+
+	// The pictures are drawn of plain blocks on the design tokens: they follow the theme and need no images.
+	function renderLines(widths, modifier = '') {
+		const lines = main_core.Tag.render`<span class="note-import-art__lines"></span>`;
+		widths.forEach((width, index) => {
+			const accent = modifier && index === widths.length - 1 ? ` --${modifier}` : '';
+			const line = main_core.Tag.render`<span class="note-import-art__line${accent}"></span>`;
+			main_core.Dom.style(line, 'width', `${width}%`);
+			lines.append(line);
+		});
+		return lines;
+	}
+	function renderBaseCard() {
+		return main_core.Tag.render`
+		<span class="note-import-art__window note-import-art__base">
+			<span class="note-import-art__base-head">
+				${renderIcon(ui_iconSet_api_core.Outline.LIBRARY_BASE)}
+				${renderLines([100])}
+			</span>
+			${renderLines([90, 60, 45], 'accent')}
+		</span>
+	`;
+	}
+	function renderWikiArt() {
+		return main_core.Tag.render`
+		<span class="note-import-art --wiki">
+			<span class="note-import-art__window note-import-art__page">
+				<span class="note-import-art__bar"><i></i><i></i><i></i><b></b></span>
+				<span class="note-import-art__page-body">
+					${renderLines([80, 55, 40])}
+					${renderLines([100, 90, 70])}
+				</span>
+			</span>
+			<svg class="note-import-art__arrow" viewBox="0 0 64 40" fill="none">
+				<path d="M3 26 C 16 40, 40 38, 56 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="1 5"/>
+				<path d="M48 11 L 57 10 L 58 19" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+			</svg>
+			${renderBaseCard()}
+		</span>
+	`;
+	}
+	function renderLandingArt() {
+		const chips = main_core.Tag.render`<span class="note-import-art__chips"></span>`;
+		[70, 85, 60].forEach(width => {
+			chips.append(main_core.Tag.render`
+			<span class="note-import-art__chip">${renderIcon(ui_iconSet_api_core.Outline.FILE)}${renderLines([width])}</span>
+		`);
+		});
+		return main_core.Tag.render`
+		<span class="note-import-art --landing">
+			${chips}
+			${renderBaseCard()}
+		</span>
+	`;
+	}
+
+	// Another service, the app of the Marketplace that moves it, and the knowledge base it arrives in.
+	function renderMigratorArt() {
+		return main_core.Tag.render`
+		<span class="note-import-art --migrator">
+			<span class="note-import-art__window note-import-art__service">
+				<span class="note-import-art__bar"><i></i><i></i><i></i></span>
+				<span class="note-import-art__service-body">${renderLines([85, 60, 70, 45], 'green')}</span>
+			</span>
+			<span class="note-import-art__link"></span>
+			<span class="note-import-art__badge">${renderIcon(ui_iconSet_api_core.Outline.MARKET)}</span>
+			${renderBaseCard()}
+		</span>
+	`;
+	}
+
 	class ImportDialog {
 		#dialog;
 		#api;
@@ -1661,11 +1904,14 @@ this.BX.Note = this.BX.Note || {};
 		#isStarting;
 		#progressState;
 		#progressScreen;
+		#sourcesScreen = null;
 		#permissionsListState;
 		#destroyed;
 		#requestId;
 		#onComplete;
 		#availableSources;
+		#sourcesState;
+		#migrator;
 		#screenNode;
 		#buttonsSignature;
 		#appliedTitle;
@@ -1674,19 +1920,27 @@ this.BX.Note = this.BX.Note || {};
 			this.#dialog = null;
 			this.#api = new ImportApi();
 			this.#screen = IMPORT_SCREEN.LOADING;
-			this.#sourceType = SOURCE_TYPE_OUTLINE;
+			this.#availableSources = resolveAvailableSources(options);
+			this.#sourcesState = {
+				sources: resolveTileSources(options),
+				pendingSourceType: null,
+				errorMessage: ''
+			};
+			this.#migrator = main_core.Type.isPlainObject(options.migrator) ? options.migrator : null;
+			// The source is picked by a tile on every opening: none is assumed before that.
+			this.#sourceType = '';
 			this.#sourceUrl = '';
 			this.#sourceToken = '';
 			this.#sessionId = null;
 			this.#instanceName = '';
 			this.#connectionForm = createDefaultConnectionFormState();
+			this.#connectionForm.sourceType = this.#sourceType;
 			this.#connectionScreen = null;
 			this.#connectionConnectButton = null;
 			this.#startButton = null;
 			this.#startScreenButtons = [];
 			this.#doneButtons = [];
 			this.#cancelButton = null;
-			this.#sourceType = this.#connectionForm.sourceType ?? SOURCE_TYPE_OUTLINE;
 			this.#collectionsState = createDefaultCollectionsScreenState();
 			this.#overwriteState = createDefaultOverwriteState();
 			this.#reimportState = createDefaultReimportChoiceState();
@@ -1705,7 +1959,6 @@ this.BX.Note = this.BX.Note || {};
 			this.#buttonsSignature = '';
 			this.#appliedTitle = '';
 			this.#announcedProgress = '';
-			this.#availableSources = resolveAvailableSources(options);
 		}
 		show() {
 			if (this.#dialog) {
@@ -1741,6 +1994,40 @@ this.BX.Note = this.BX.Note || {};
 			});
 			this.#dialog.show();
 			this.#checkActiveSession();
+		}
+
+		// A tile does what "Выбрать" did on the connection screen: the source check, then the list of bases.
+		// A refusal of the check stays on the tiles - whatever field it names, a local source shows none.
+		async #onPickSource(sourceType) {
+			if (this.#sourcesState.pendingSourceType !== null) {
+				return;
+			}
+			this.#connectionForm = createDefaultConnectionFormState();
+			this.#connectionForm.sourceType = sourceType;
+			this.#sourcesState.pendingSourceType = sourceType;
+			this.#sourcesState.errorMessage = '';
+			this.#render();
+			this.#focusPickedSource(sourceType);
+			try {
+				await this.#onConnect();
+			} finally {
+				this.#sourcesState.pendingSourceType = null;
+			}
+			if (this.#screen !== IMPORT_SCREEN.SOURCES) {
+				return;
+			}
+			const {
+				errorMessage,
+				errors
+			} = this.#connectionForm;
+			this.#sourcesState.errorMessage = errorMessage || errors.url || errors.token || errors.sourceType || '';
+			this.#render();
+			this.#focusPickedSource(sourceType);
+		}
+		#focusPickedSource(sourceType) {
+			if (this.#screen === IMPORT_SCREEN.SOURCES && !this.#destroyed) {
+				focusPickedSource(this.#sourcesScreen, sourceType);
+			}
 		}
 		async #onConnect() {
 			this.#touchAllConnectionFields();
@@ -2261,6 +2548,9 @@ this.BX.Note = this.BX.Note || {};
 			return this.#progressState.errorMessage === '' && this.#progressState.progress?.status === IMPORT_PROGRESS_STATUS.ERROR;
 		}
 		async #onBackFromStoppedImport() {
+			if (!canLeaveStoppedImportBack(this.#isSourceOffered())) {
+				return;
+			}
 			this.#progressState.errorMessage = '';
 			this.#screen = resolveStoppedImportBackScreen(this.#sourceType, this.#sourceToken);
 			this.#render();
@@ -2281,7 +2571,10 @@ this.BX.Note = this.BX.Note || {};
 			await this.#guardStart(() => this.#retryStoppedImport());
 		}
 		async #retryStoppedImport() {
-			const route = resolveRetryRoute(this.#startOriginScreen, this.#collectionsState.selectedCollectionIds.size);
+			const route = resolveRetryRoute(this.#startOriginScreen, this.#collectionsState.selectedCollectionIds.size, this.#isSourceOffered());
+			if (route === RETRY_ROUTE.NONE) {
+				return;
+			}
 			if (route === RETRY_ROUTE.BACK) {
 				await this.#onBackFromStoppedImport();
 				return;
@@ -2349,7 +2642,7 @@ this.BX.Note = this.BX.Note || {};
 			try {
 				await this.#onComplete?.(collectionId ?? undefined);
 			} catch (error) {
-				BX.UI.Notification.Center.notify({
+				note_ui_notify.notifyError({
 					content: String(error?.message || ''),
 					position: 'top-right'
 				});
@@ -2429,8 +2722,10 @@ this.BX.Note = this.BX.Note || {};
 				}
 			}
 			this.#applyTitle();
-			this.#dialog.setContent(this.#resolveContent());
+			const content = this.#resolveContent();
+			this.#dialog.setContent(content);
 			this.#renderButtons();
+			this.#centerDialog(content);
 			if (scrollSnapshots.length > 0) {
 				const root = this.#dialog.getContainer?.() ?? document;
 				for (const [selector, top] of scrollSnapshots) {
@@ -2443,6 +2738,13 @@ this.BX.Note = this.BX.Note || {};
 			if (this.#screen === IMPORT_SCREEN.PROGRESS) {
 				this.#announceProgress();
 			}
+		}
+
+		// The dialog is centered only when it is shown, and it is shown on the loading screen: a screen of
+		// another height would leave it off the middle. Its popup is not exposed, so it is found by the content.
+		#centerDialog(content) {
+			const popup = main_popup.PopupManager.getPopups().find(item => item.getPopupContainer()?.contains(content));
+			popup?.adjustPosition();
 		}
 
 		// A poll tick brings new numbers for the screen already on display, not a new screen, so the
@@ -2516,7 +2818,12 @@ this.BX.Note = this.BX.Note || {};
 			return [this.#screen, this.#connectionForm.sourceType, this.#sourceType, this.#progressState.isImporting, this.#hasStoppedImport(), this.#canRepeatImport(), this.#shouldOfferPermissionsSetup()].join('|');
 		}
 		#canRepeatImport() {
-			return canRepeatImport(this.#sourceType, this.#sourceToken);
+			return canRepeatImport(this.#sourceType, this.#sourceToken, this.#isSourceOffered());
+		}
+
+		// A run restored on opening the dialog may belong to a source the picker hides now.
+		#isSourceOffered() {
+			return this.#availableSources.some(source => source.id === this.#sourceType);
 		}
 
 		// The title of the dialog, given to it only when it differs from the one already standing there.
@@ -2531,6 +2838,10 @@ this.BX.Note = this.BX.Note || {};
 			this.#dialog?.setTitle(title);
 		}
 		#resolveTitle() {
+			// The wizard opens on the tiles unless a run is found, so the check for a run wears their title.
+			if (this.#screen === IMPORT_SCREEN.SOURCES || this.#screen === IMPORT_SCREEN.LOADING) {
+				return main_core.Loc.getMessage('NOTE_IMPORT_SOURCES_TITLE');
+			}
 			const sourceType = this.#currentSourceType();
 
 			// Landing gets a title of its own instead of the "#SOURCE#" join: that join only reads as
@@ -2560,6 +2871,19 @@ this.BX.Note = this.BX.Note || {};
 		#buildScreen() {
 			if (this.#screen === IMPORT_SCREEN.LOADING) {
 				return this.#renderLoadingScreen();
+			}
+			if (this.#screen === IMPORT_SCREEN.SOURCES) {
+				this.#sourcesScreen = renderSourcesScreen(this.#sourcesState, {
+					migrator: this.#migrator,
+					onPick: sourceType => {
+						this.#onPickSource(sourceType);
+					},
+					// The app page opens in a new tab, and the window it was asked from has done its job.
+					onMigratorOpen: () => {
+						this.#dialog?.hide();
+					}
+				});
+				return this.#sourcesScreen;
 			}
 			if (this.#screen === IMPORT_SCREEN.COLLECTIONS) {
 				return renderCollectionsScreen(this.#collectionsState, {
@@ -2701,7 +3025,9 @@ this.BX.Note = this.BX.Note || {};
 			this.#startScreenButtons = [];
 			this.#doneButtons = [];
 			this.#cancelButton = null;
-			if (this.#screen === IMPORT_SCREEN.LOADING) {
+
+			// The tiles have no buttons of their own: the window closes by its cross or by Esc.
+			if (this.#screen === IMPORT_SCREEN.LOADING || this.#screen === IMPORT_SCREEN.SOURCES) {
 				return [];
 			}
 			if (this.#screen === IMPORT_SCREEN.CONNECTION) {
@@ -2751,8 +3077,7 @@ this.BX.Note = this.BX.Note || {};
 						testid: 'note-import-back'
 					},
 					onclick: () => {
-						this.#screen = IMPORT_SCREEN.CONNECTION;
-						this.#render();
+						this.#onBackFromCollections();
 					}
 				}))];
 			}
@@ -2820,44 +3145,7 @@ this.BX.Note = this.BX.Note || {};
 				}))];
 			}
 			if (this.#screen === IMPORT_SCREEN.PROGRESS && this.#hasStoppedImport()) {
-				const stoppedButtons = [];
-
-				// A repeat is offered only while the run can actually be repeated: a session restored on
-				// opening the dialog carries no token of the source, and starting the same run without it
-				// would be refused at the source. The way back then leads to the connection screen, where
-				// the token is entered anew.
-				if (this.#canRepeatImport()) {
-					stoppedButtons.push(this.#createStartButton(main_core.Loc.getMessage('NOTE_IMPORT_RETRY'),
-					// Not `note-import-retry`: that one already marks "retry loading the tree"
-					// inside a base card, and this button restarts the import itself.
-					'note-import-error-retry', () => {
-						this.#onRetryImport();
-					}));
-				}
-				stoppedButtons.push(this.#trackStartScreenButton(new ui_buttons.Button({
-					size: ui_buttons.ButtonSize.LARGE,
-					style: ui_buttons.AirButtonStyle.PLAIN,
-					useAirDesign: true,
-					text: main_core.Loc.getMessage('NOTE_IMPORT_BACK'),
-					dataset: {
-						testid: 'note-import-back'
-					},
-					onclick: () => {
-						this.#onBackFromStoppedImport();
-					}
-				})), this.#trackDoneButton(new ui_buttons.Button({
-					size: ui_buttons.ButtonSize.LARGE,
-					style: ui_buttons.AirButtonStyle.PLAIN,
-					useAirDesign: true,
-					text: main_core.Loc.getMessage('NOTE_IMPORT_DONE'),
-					dataset: {
-						testid: 'note-import-done'
-					},
-					onclick: () => {
-						this.#onDone();
-					}
-				})));
-				return stoppedButtons;
+				return this.#resolveStoppedImportButtons();
 			}
 			const doneButtons = [];
 			if (this.#shouldOfferPermissionsSetup()) {
@@ -2889,13 +3177,64 @@ this.BX.Note = this.BX.Note || {};
 			})));
 			return doneButtons;
 		}
+
+		// The summary of a run that stopped. A run of a source the picker hides is only finished here: both
+		// the repeat and the way back lead into that source.
+		#resolveStoppedImportButtons() {
+			const stoppedButtons = [];
+
+			// A repeat is offered only while the run can actually be repeated: a session restored on
+			// opening the dialog carries no token of the source, and starting the same run without it
+			// would be refused at the source. The way back then leads to the connection screen, where
+			// the token is entered anew.
+			if (this.#canRepeatImport()) {
+				stoppedButtons.push(this.#createStartButton(main_core.Loc.getMessage('NOTE_IMPORT_RETRY'),
+				// Not `note-import-retry`: that one already marks "retry loading the tree"
+				// inside a base card, and this button restarts the import itself.
+				'note-import-error-retry', () => {
+					this.#onRetryImport();
+				}));
+			}
+			if (canLeaveStoppedImportBack(this.#isSourceOffered())) {
+				stoppedButtons.push(this.#trackStartScreenButton(new ui_buttons.Button({
+					size: ui_buttons.ButtonSize.LARGE,
+					style: ui_buttons.AirButtonStyle.PLAIN,
+					useAirDesign: true,
+					text: main_core.Loc.getMessage('NOTE_IMPORT_BACK'),
+					dataset: {
+						testid: 'note-import-back'
+					},
+					onclick: () => {
+						this.#onBackFromStoppedImport();
+					}
+				})));
+			}
+			stoppedButtons.push(this.#trackDoneButton(new ui_buttons.Button({
+				size: ui_buttons.ButtonSize.LARGE,
+				style: stoppedButtons.length === 0 ? ui_buttons.AirButtonStyle.FILLED : ui_buttons.AirButtonStyle.PLAIN,
+				useAirDesign: true,
+				text: main_core.Loc.getMessage('NOTE_IMPORT_DONE'),
+				dataset: {
+					testid: 'note-import-done'
+				},
+				onclick: () => {
+					this.#onDone();
+				}
+			})));
+			return stoppedButtons;
+		}
+		#onBackFromCollections() {
+			this.#screen = resolveCollectionsBackScreen(this.#sourceType);
+			this.#sourcesState.errorMessage = '';
+			this.#render();
+		}
 		async #checkActiveSession() {
 			try {
 				const result = await this.#api.getActiveSession();
 				if (this.#destroyed) {
 					return;
 				}
-				if (shouldRestoreSession(result)) {
+				if (resolveOpeningScreen(result) === IMPORT_SCREEN.PROGRESS) {
 					this.#sessionId = result.sessionId;
 					this.#screen = IMPORT_SCREEN.PROGRESS;
 					this.#progressState.progress = result.progress;
@@ -2928,10 +3267,10 @@ this.BX.Note = this.BX.Note || {};
 					return;
 				}
 			} catch {
-				// Request failed — fall through to connection screen.
+				// Request failed — fall through to the tiles.
 			}
 			if (!this.#destroyed && this.#screen === IMPORT_SCREEN.LOADING) {
-				this.#screen = IMPORT_SCREEN.CONNECTION;
+				this.#screen = IMPORT_SCREEN.SOURCES;
 				this.#render();
 			}
 		}
@@ -3006,5 +3345,5 @@ this.BX.Note = this.BX.Note || {};
 
 	exports.ImportDialog = ImportDialog;
 
-})(this.BX.Note.Import = this.BX.Note.Import || {}, BX.UI, BX, BX.UI, BX.UI.System, BX.UI.Accessibility, BX.UI.Notification, BX.Note.Permissions, BX.Note.Ui, BX.UI.System.Checkbox, BX.UI.IconSet, window, BX.Note.Ui, BX.Vue3, BX.UI.System.Input.Vue, BX.UI.System, BX.UI.System.Alert.Vue, BX.UI.System.Alert, BX.UI.System.RadioButton);
+})(this.BX.Note.Import = this.BX.Note.Import || {}, BX.UI, BX, BX.UI, BX.Main, BX.UI.System, BX.UI.Accessibility, BX.UI.Notification, BX.Note.Permissions, BX.Note.Ui, BX.Note.Ui, BX.Note, BX.UI.System.Checkbox, BX.UI.IconSet, window, BX.Note.Ui, BX.Vue3, BX.UI.System.Input.Vue, BX.UI.System, BX.UI.System.Alert.Vue, BX.UI.System.Alert, BX.UI.System.RadioButton);
 //# sourceMappingURL=import.bundle.js.map

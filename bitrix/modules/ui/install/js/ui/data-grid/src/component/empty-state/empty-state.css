@@ -1,0 +1,30 @@
+.ui-data-grid-empty-state {
+	position: sticky;
+	left: 0;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-xs);
+	width: var(--ui-data-grid-viewport-width, 100%);
+	padding: var(--ui-space-inset-6xl) var(--ui-space-inset-md);
+	color: var(--ui-color-base-1);
+	text-align: center;
+}
+
+.ui-data-grid-empty-state__description {
+	max-width: 420px;
+	margin: 0;
+	color: var(--ui-color-base-2);
+}
+
+.ui-data-grid-empty-state__action {
+	display: inline-flex;
+	margin-top: var(--ui-space-stack-xs);
+}
+
+/* The component of the host lays itself out: the block only keeps it in sight under a table scrolled sideways. */
+.ui-data-grid-empty-state.--custom {
+	gap: 0;
+	padding: 0;
+}

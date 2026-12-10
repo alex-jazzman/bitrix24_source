@@ -220,13 +220,28 @@ else if (isImPostRequest('IM_FILE_DELETE'))
 }
 else if (isImPostRequest('IM_FILE_SAVE_TO_DISK'))
 {
-	$result = CIMDisk::SaveToLocalDisk($_POST['FILE_ID']);
+	$fileId = intval($_POST['FILE_ID']);
+	$policy = \Bitrix\Im\V2\Service\Locator::getVideoNoteDownloadPolicy();
+
+	// Ahead of SaveToLocalDisk: it copies the file into the own Disk of the user for good, and the only
+	// check on its way is the read permission every member of the chat has by definition.
+	if ($policy->isDiskFileAllowed($fileId, \Bitrix\Im\V2\Entity\User\User::getCurrent()))
+	{
+		$result = CIMDisk::SaveToLocalDisk($fileId);
+		$errorCode = $result? '': 'ERROR';
+	}
+	else
+	{
+		$result = false;
+		// the same code as the other points: a refusal of the policy is not a failed save
+		$errorCode = \Bitrix\Im\V2\Entity\File\FileError::VIDEO_NOTE_DOWNLOAD_RESTRICTED;
+	}
 
 	echo \Bitrix\Im\Common::objectEncode(Array(
 		'CHAT_ID' => $_POST['CHAT_ID'],
 		'FILE_ID' => $_POST['FILE_ID'],
 		'NEW_FILE_ID' => $result? $result['FILE']->getId(): 0,
-		'ERROR' => !$result? 'ERROR': ''
+		'ERROR' => $errorCode
 	));
 }
 else if (isImPostRequest('IM_FILE_UPLOAD_FROM_DISK'))

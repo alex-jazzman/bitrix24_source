@@ -47,6 +47,81 @@ $hasErrors = (!empty($arResult['errors']) && is_array($arResult['errors']));
 		var gridId = '<?= CUtil::JSEscape($arResult['grid']['GRID_ID']); ?>';
 		if(gridId.length > 0 && BX.Main.gridManager)
 		{
+			var autoHideHorizontalScroll = <?= Json::encode(
+				(bool)($arResult['grid']['AUTO_HIDE_HORIZONTAL_SCROLL'] ?? false)
+			) ?>;
+			var syncHorizontalScroll = function()
+			{
+				if(!autoHideHorizontalScroll)
+				{
+					return;
+				}
+
+				var grid = BX.Main.gridManager.getInstanceById(gridId);
+				var root = grid?.getContainer?.();
+				var wrapper = grid?.getWrapper?.();
+				var container = grid?.getScrollContainer?.();
+				var table = grid?.getTable?.();
+				var fader = grid?.getFader?.();
+				var fadeContainer = container?.parentNode;
+				if(!root || !wrapper || !container || !table || !fader || !fadeContainer)
+				{
+					return;
+				}
+
+				root.classList.remove('main-grid-full');
+				wrapper.classList.remove('main-grid-full');
+				fadeContainer.classList.add('main-grid-fade');
+				var loader = fadeContainer.querySelector('.main-grid-loader-container');
+				var horizontalScrollAffordances = [fader.getEarLeft(), fader.getEarRight()];
+				horizontalScrollAffordances.forEach(function(affordance) {
+					var selector = affordance.classList.contains('main-grid-ear-left')
+						? '.main-grid-ear-left'
+						: '.main-grid-ear-right';
+					var existingAffordance = fadeContainer.querySelector(selector);
+					if(existingAffordance && existingAffordance !== affordance)
+					{
+						existingAffordance.replaceWith(affordance);
+					}
+					else if(!existingAffordance)
+					{
+						fadeContainer.insertBefore(affordance, loader);
+					}
+				});
+
+				var hasHorizontalScroll = table.offsetWidth > container.clientWidth + 1;
+				root.classList.toggle('main-grid-full', !hasHorizontalScroll);
+				wrapper.classList.toggle('main-grid-full', !hasHorizontalScroll);
+				fadeContainer.classList.toggle('main-grid-fade', hasHorizontalScroll);
+
+				if(hasHorizontalScroll)
+				{
+					grid.getFader()?.toggle();
+
+					return;
+				}
+
+				fadeContainer.classList.remove('main-grid-fade-left', 'main-grid-fade-right');
+				horizontalScrollAffordances.forEach(function(affordance) {
+					affordance.remove();
+				});
+			};
+			var horizontalScrollSyncScheduled = false;
+			var scheduleHorizontalScrollSync = function()
+			{
+				if(horizontalScrollSyncScheduled)
+				{
+					return;
+				}
+
+				horizontalScrollSyncScheduled = true;
+				requestAnimationFrame(function() {
+					requestAnimationFrame(function() {
+						horizontalScrollSyncScheduled = false;
+						syncHorizontalScroll();
+					});
+				});
+			};
 			var hideDisabledCheckboxes = function()
 			{
 				var grid = BX.Main.gridManager.getInstanceById(gridId);
@@ -61,10 +136,16 @@ $hasErrors = (!empty($arResult['errors']) && is_array($arResult['errors']));
 			};
 
 			hideDisabledCheckboxes();
+			scheduleHorizontalScrollSync();
+			setTimeout(scheduleHorizontalScrollSync, 300);
+			BX.bind(window, 'resize', BX.debounce(scheduleHorizontalScrollSync, 50));
+			BX.addCustomEvent(window, 'Grid::resize', scheduleHorizontalScrollSync);
+			BX.addCustomEvent(window, 'Grid::columnResize', scheduleHorizontalScrollSync);
 			BX.addCustomEvent('Grid::updated', function(grid) {
 				if(grid?.getId?.() === gridId)
 				{
 					hideDisabledCheckboxes();
+					scheduleHorizontalScrollSync();
 					var list = BX.Main.UserFieldConfigList && BX.Main.UserFieldConfigList.Instance;
 					if(list)
 					{

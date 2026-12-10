@@ -22,6 +22,7 @@ return [
 		'./src/vuex/temp-message',
 		'./src/vuex/queue',
 		'./src/vuex/pin-message',
+		'./src/vuex/personal-pin-message',
 		'./src/vuex/application',
 		'./src/vuex/copilot',
 		'./src/vuex/sidebar/file',
@@ -30,5 +31,6 @@ return [
 		'./src/vuex/vote',
 		'./src/vuex/transcript',
 		'./src/vuex/sticker',
+		'./src/vuex/folder-pin',
 	],
 ];

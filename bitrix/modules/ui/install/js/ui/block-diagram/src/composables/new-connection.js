@@ -366,9 +366,7 @@ export function useNewConnection(options: useNewConnectionOptions): UseNewConnec
 	{
 		event.stopPropagation();
 
-		// Virtual (placeholder) ports are drop-only targets: they never originate
-		// a connection, otherwise a drag would start from a not-yet-created port.
-		if (toValue(isDisabledBlockDiagram) || isVirtual)
+		if (toValue(isDisabledBlockDiagram))
 		{
 			return;
 		}
@@ -580,18 +578,36 @@ export function useNewConnection(options: useNewConnectionOptions): UseNewConnec
 
 		if (!isSamePort && hasSourceIds && hasResolvableTarget)
 		{
-			const virtualEntry = toValue(virtualPortsMap)
+			const sourceVirtualEntry = toValue(virtualPortsMap)
+				.get(sourceBlockId)
+				?.get(sourcePortId) ?? null;
+			const targetVirtualEntry = toValue(virtualPortsMap)
 				.get(targetBlockId)
 				?.get(targetPortId) ?? null;
 
-			if (virtualEntry)
+			if (targetVirtualEntry)
 			{
 				// Virtual target: hand the drop intent to the consumer BEFORE
 				// resetting the drag state so it materializes the real port and
 				// wires the connection to its real id. A virtual target without a
 				// handler is cancelled — the engine must never commit a connection
 				// to the placeholder id itself.
-				virtualEntry.onDrop?.({ ...toValue(newConnection) });
+				const connection = { ...toValue(newConnection) };
+				if (sourceVirtualEntry)
+				{
+					connection.virtualPortMaterialization = {
+						entries: { source: sourceVirtualEntry, target: targetVirtualEntry },
+						materialized: { source: false, target: false },
+					};
+				}
+
+				targetVirtualEntry.onDrop?.(connection);
+			}
+			else if (sourceVirtualEntry)
+			{
+				// Keep the placeholder mounted until the real target is chosen, then let the owner
+				// materialize it and normalize the connection in one step.
+				sourceVirtualEntry.onDrop?.({ ...toValue(newConnection) });
 			}
 			else
 			{

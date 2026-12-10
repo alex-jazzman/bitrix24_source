@@ -1,0 +1,38 @@
+.bx-im-search-results-message-block__list {
+	display: flex;
+	flex-direction: column;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-xs) 0;
+}
+
+.bx-im-search-results-message-skeleton {
+	display: flex;
+	flex-direction: row;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-xs2);
+}
+
+.bx-im-search-results-message-skeleton__avatar {
+	flex-shrink: 0;
+}
+
+.bx-im-search-results-message-skeleton__lines {
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	gap: var(--ui-space-stack-xs);
+	padding-top: var(--ui-space-inset-2xs);
+}
+
+.bx-im-search-results-message-skeleton__line.--author {
+	width: 40%;
+}
+
+.bx-im-search-results-message-skeleton__line.--chat {
+	width: 72%;
+}
+
+.bx-im-search-results-message-skeleton__line.--snippet {
+	width: 56%;
+}
+

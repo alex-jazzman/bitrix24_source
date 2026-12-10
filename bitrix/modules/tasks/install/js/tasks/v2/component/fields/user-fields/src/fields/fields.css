@@ -26,6 +26,7 @@
 	color: var(--ui-color-base-1);
 	display: block;
 	margin-top: var(--ui-space-stack-xs);
+	overflow-wrap: anywhere;
 }
 
 .tasks-user-field-boolean-row {

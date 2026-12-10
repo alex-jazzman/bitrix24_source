@@ -40,6 +40,15 @@ type ControlRenderers = {
 	filterFields: (field: Field) => HTMLElement;
 };
 
+type AfterFormRenderContext = {
+	isFieldsFramework: true,
+	isActive(): boolean,
+	writeFieldValue(fieldName: string, value: string | string[]): boolean,
+	applyFieldProperty(fieldName: string, patch: Object): boolean,
+};
+
+const RETURN_FIELDS_FIELD = 'return_fields';
+
 const GET_ACTIVITY_FIELDS_MAP_ACTION = 'bizproc.v2.StorageField.getActivityFieldsMap';
 
 export class ReadDataStorageActivityRenderer
@@ -47,25 +56,30 @@ export class ReadDataStorageActivityRenderer
 	#form: ?HTMLFormElement = null;
 	#options: ?PropertyOptions = null;
 
-	#dialog: Dialog | null;
+	#dialog: ?Object = null;
 
 	#documentType: Array<string>;
 	#document: Document;
 
-	#storageIdDependentElements: NodeListOf<HTMLElement>;
+	#storageIdDependentElements: Array<HTMLElement> = [];
 
-	#returnFieldsMap: Map<string, Map<string, object>> = new Map();
+	#returnFieldsMap: Map<string, Map<string, Object>> = new Map();
 	#returnFieldsIds: Array<string> = [];
-	#systemReturnFields: Map<string, object> = new Map();
+	#systemReturnFields: Map<string, Object> = new Map();
+	#renderedReturnFieldsMap: ?Map<string, Object> = null;
+	#renderedReturnFieldsStorageId: string = '';
 
 	#filterFieldsContainer: HTMLDivElement | null = null;
 	#filteringFieldsPrefix: string = '';
-	#filterFieldsMap: Map<string, object> = new Map();
+	#filterFieldsMap: Map<string, Object> = new Map();
 	#conditionGroup: ConditionGroup | null = null;
 	#conditionGroupSelector: ?ConditionGroupSelector = null;
 
 	#currentStorageId: string = '';
 	#storageBlocks: Array<Object> = [];
+	#visibilityController: ?Object = null;
+	#hasActiveVisibility: boolean = false;
+	#context: ?AfterFormRenderContext = null;
 
 	getControlRenderers(): ControlRenderers
 	{
@@ -84,12 +98,69 @@ export class ReadDataStorageActivityRenderer
 		};
 	}
 
-	async afterFormRender(form: HTMLFormElement): void
+	async afterFormRender(
+		form: HTMLFormElement,
+		activityFields: Object = {},
+		context?: AfterFormRenderContext,
+	): Promise<void>
 	{
+		this.#context = Type.isObject(context) ? context : null;
 		const { StorageSelector, mapStorageBlocksToFilterFields, resolveCurrentStorageId } = await Runtime
 			.loadExtension('bizproc.storage-selector');
+		if (this.#isStale())
+		{
+			return;
+		}
 
 		this.#form = form;
+		const fields = Type.isPlainObject(activityFields) ? Object.values(activityFields) : [];
+		this.#hasActiveVisibility = fields.some((field) => field?.meta?.visibilityActive === true
+			&& Object.hasOwn(field.property ?? {}, 'Visibility'));
+		if (this.#hasActiveVisibility)
+		{
+			try
+			{
+				const { VisibilityController } = await Runtime.loadExtension('bizproc.feature.settings-visibility');
+				this.#visibilityController = new VisibilityController({
+					form,
+					activityFields: fields,
+					getCurrentValue: (propertyKey, fieldName) => this.#getVisibilityValue(propertyKey, fieldName),
+					resolveElement: (settingKey) => {
+						if (settingKey === 'DynamicFilterFields')
+						{
+							return form.querySelector('#row_filter_fields');
+						}
+
+						return settingKey === 'ReturnFields' ? form.querySelector('#row_return_fields') : null;
+					},
+					onKnownState: (settingKey, state) => {
+						if (state === 'visible')
+						{
+							if (settingKey === 'DynamicFilterFields')
+							{
+								this.#renderFilterFields();
+							}
+							else if (settingKey === 'ReturnFields')
+							{
+								this.#renderReturnFields();
+							}
+						}
+					},
+				});
+			}
+			catch
+			{
+				this.#visibilityController = null;
+			}
+
+			if (this.#isStale())
+			{
+				this.#visibilityController?.destroy();
+				this.#visibilityController = null;
+
+				return;
+			}
+		}
 
 		if (Type.isPlainObject(this.#options))
 		{
@@ -99,9 +170,9 @@ export class ReadDataStorageActivityRenderer
 			{
 				this.#currentStorageId = resolveCurrentStorageId(this.#form);
 
-				this.#storageIdDependentElements = form.querySelectorAll(
+				this.#storageIdDependentElements = [...form.querySelectorAll(
 					'#row_return_fields, #row_filter_fields',
-				);
+				)];
 			}
 
 			this.#document = new Document({
@@ -111,6 +182,11 @@ export class ReadDataStorageActivityRenderer
 			});
 
 			EventEmitter.subscribeOnce('BX.Bizproc.CommonNodeSettings:onBlocksReady', (event: BaseEvent) => {
+				if (this.#isStale())
+				{
+					return;
+				}
+
 				const { blocks } = event.getData();
 				this.#storageBlocks = (blocks || []).filter(
 					(block) => block.activity?.Type === 'CreateStorageNode',
@@ -163,10 +239,16 @@ export class ReadDataStorageActivityRenderer
 		if (!storageIdValue || storageIdValue === '0')
 		{
 			const inputs = this.#form.querySelectorAll('[name="return_fields_by_storage_code[]"]');
-			const values = [...inputs]
+			let values = [...inputs]
 				.map((input) => input.value)
 				.filter(Boolean)
 			;
+			const singleInput = this.#form.querySelector('[name="return_fields_by_storage_code"]');
+			if (inputs.length === 0 && singleInput)
+			{
+				values = singleInput.value.split(',').map((key) => key.trim()).filter(Boolean);
+			}
+
 			if (values.length > 0)
 			{
 				this.#returnFieldsIds = values;
@@ -224,6 +306,11 @@ export class ReadDataStorageActivityRenderer
 	async #onStorageStateChange(newStorageId: string): Promise<void>
 	{
 		const storageId = String(newStorageId ?? '');
+		if (this.#context && this.#renderedReturnFieldsMap !== null)
+		{
+			this.#returnFieldsIds = this.#readReturnFieldsValue();
+		}
+
 		if (this.#currentStorageId !== storageId)
 		{
 			this.#currentStorageId = storageId;
@@ -233,7 +320,7 @@ export class ReadDataStorageActivityRenderer
 		}
 
 		await this.#loadStorageFieldsMaps(storageId);
-		if (this.#currentStorageId !== storageId)
+		if (this.#isStale() || this.#currentStorageId !== storageId)
 		{
 			return;
 		}
@@ -272,6 +359,23 @@ export class ReadDataStorageActivityRenderer
 
 	#render(): void
 	{
+		if (this.#hasActiveVisibility)
+		{
+			this.#visibilityController?.refresh();
+			const filterRow = this.#form?.querySelector('#row_filter_fields');
+			if (filterRow && !filterRow.hidden && Dom.style(filterRow, 'display') !== 'none')
+			{
+				this.#renderFilterFields();
+			}
+			const returnRow = this.#form?.querySelector('#row_return_fields');
+			if (returnRow && !returnRow.hidden && Dom.style(returnRow, 'display') !== 'none')
+			{
+				this.#renderReturnFields();
+			}
+
+			return;
+		}
+
 		if (!this.#currentStorageId || this.#currentStorageId === '0')
 		{
 			this.#storageIdDependentElements?.forEach((element) => Dom.hide(element));
@@ -328,19 +432,38 @@ export class ReadDataStorageActivityRenderer
 
 	#getFilterExpandedState(): boolean
 	{
-		return this.#form.is_expanded?.value === 'Y';
+		return this.#getNamedInput('is_expanded')?.value === 'Y';
 	}
 
 	#saveFilterExpandedState(isExpanded: boolean): void
 	{
-		if (this.#form.is_expanded)
+		const value = isExpanded ? 'Y' : 'N';
+		if (this.#context?.writeFieldValue('is_expanded', value))
 		{
-			this.#form.is_expanded.value = isExpanded ? 'Y' : 'N';
+			return;
 		}
+
+		const input = this.#getNamedInput('is_expanded');
+		if (input)
+		{
+			input.value = value;
+		}
+	}
+
+	#getNamedInput(name: string): ?HTMLInputElement
+	{
+		return this.#form?.querySelector(`[name="${CSS.escape(name)}"]`) ?? null;
+	}
+
+	#isStale(): boolean
+	{
+		return this.#context !== null && !this.#context.isActive();
 	}
 
 	destroy(): void
 	{
+		this.#visibilityController?.destroy();
+		this.#visibilityController = null;
 		if (this.#dialog)
 		{
 			this.#dialog.destroy();
@@ -348,10 +471,32 @@ export class ReadDataStorageActivityRenderer
 		}
 	}
 
+	#getVisibilityValue(propertyKey: string, fieldName: string)
+	{
+		if (propertyKey === 'StorageId')
+		{
+			return /^\d+$/.test(this.#currentStorageId)
+				? this.#currentStorageId : this.#getNamedInput('storage_id')?.value;
+		}
+
+		if (propertyKey === 'StorageCode')
+		{
+			return this.#getNamedInput('storage_code')?.value;
+		}
+
+		const control = this.#form?.elements.namedItem(fieldName);
+
+		return control && 'value' in control ? control.value : undefined;
+	}
+
 	#renderReturnFields(): void
 	{
 		const storageId = this.#currentStorageId;
 		const fieldsMap = this.#returnFieldsMap?.get(storageId);
+		if (fieldsMap === this.#renderedReturnFieldsMap && storageId === this.#renderedReturnFieldsStorageId)
+		{
+			return;
+		}
 
 		if (!Type.isNil(fieldsMap))
 		{
@@ -360,26 +505,108 @@ export class ReadDataStorageActivityRenderer
 				fieldOptions[fieldId] = field.Name;
 			});
 
-			const selectElement = this.#form.id_return_fields;
-			if (!selectElement)
+			if (this.#context)
+			{
+				const isApplied = this.#renderReturnFieldsThroughContext(fieldOptions);
+				if (isApplied)
+				{
+					this.#renderedReturnFieldsMap = fieldsMap;
+					this.#renderedReturnFieldsStorageId = storageId;
+				}
+
+				if (isApplied || !this.#context.isActive())
+				{
+					return;
+				}
+			}
+
+			if (!this.#fillReturnFieldsSelect(fieldOptions))
 			{
 				return;
 			}
 
-			Dom.clean(selectElement);
-			for (const [value, text] of Object.entries(fieldOptions))
-			{
-				const isSelected = this.#returnFieldsIds?.includes(value)
-					|| this.#returnFieldsIds?.includes(Number(value))
-				;
-				selectElement.add(
-					Tag.render`
-						<option value="${Text.encode(value)}" ${isSelected ? 'selected' : ''}>
-							${Text.encode(text)}
-						</option>
-					`,
-				);
-			}
+			this.#renderedReturnFieldsMap = fieldsMap;
+			this.#renderedReturnFieldsStorageId = storageId;
 		}
+	}
+
+	#fillReturnFieldsSelect(fieldOptions: {[string]: string}): boolean
+	{
+		const selectElement = this.#form.id_return_fields;
+		if (!selectElement)
+		{
+			return false;
+		}
+
+		Dom.clean(selectElement);
+		for (const [value, text] of Object.entries(fieldOptions))
+		{
+			const isSelected = this.#returnFieldsIds?.includes(value)
+				|| this.#returnFieldsIds?.includes(Number(value))
+			;
+			selectElement.add(
+				Tag.render`
+					<option value="${Text.encode(value)}" ${isSelected ? 'selected' : ''}>
+						${Text.encode(text)}
+					</option>
+				`,
+			);
+		}
+
+		return true;
+	}
+
+	/**
+	 * Writes the value of the framework field explicitly, then replaces its options. The value goes
+	 * first: a multiple list keeps a row for every key it holds outside its options until it is drawn
+	 * again, so ids of another storage are dropped before the options redraw the list. False means the
+	 * framework does not hold the field (a placeholder of the server).
+	 */
+	#renderReturnFieldsThroughContext(fieldOptions: {[string]: string}): boolean
+	{
+		const context = this.#context;
+		if (!context.isActive())
+		{
+			return false;
+		}
+
+		const current = this.#readReturnFieldsValue();
+		const next = [...new Set((this.#returnFieldsIds ?? []).map(String))]
+			.filter((fieldId) => Object.hasOwn(fieldOptions, fieldId))
+		;
+		const isSame = current.length === next.length && current.every((value, index) => value === next[index]);
+		if (!isSame)
+		{
+			context.writeFieldValue(RETURN_FIELDS_FIELD, next);
+		}
+
+		return context.applyFieldProperty(RETURN_FIELDS_FIELD, { Options: fieldOptions });
+	}
+
+	/**
+	 * The chosen return fields by the field name in both markups: a native select or the checked options
+	 * of a framework list.
+	 */
+	#readReturnFieldsValue(): Array<string>
+	{
+		const form = this.#form;
+		if (!form)
+		{
+			return [];
+		}
+
+		const single = CSS.escape(RETURN_FIELDS_FIELD);
+		const multiple = CSS.escape(`${RETURN_FIELDS_FIELD}[]`);
+		const select = form.querySelector(`select[name="${single}"], select[name="${multiple}"]`);
+		if (select)
+		{
+			return [...select.selectedOptions].map((option) => option.value);
+		}
+
+		return [...form.querySelectorAll(`input[name="${single}"], input[name="${multiple}"]`)]
+			.filter((input) => !['radio', 'checkbox'].includes(input.type) || input.checked)
+			.map((input) => input.value)
+			.filter((value) => value !== '')
+		;
 	}
 }

@@ -38,6 +38,13 @@ export type BatchUploadState = {
 	totalSize: number,
 };
 
+export type BatchSelectionData = {
+	files: File[],
+	hasPlaceholders: boolean,
+	autoDetectType?: boolean,
+	selectionId?: string,
+};
+
 export type BlankData = {
 	id: number,
 	title: string,
@@ -48,10 +55,17 @@ export type BlankData = {
 	hasPlaceholders?: boolean,
 };
 
+export type ListItemSection = {
+	icon: string;
+	title: string;
+	description: string;
+};
+
 export type ListItemProps = {
 	title: string;
 	modifier: string;
 	description?: string;
+	sections?: ListItemSection[] | null;
 	link?: string | null;
 	onLinkClick?: (() => void) | null;
 	isNew?: boolean;
@@ -62,7 +76,8 @@ export type ListItemProps = {
 
 export type ButtonConfig = {
 	title: string;
-	description: string;
+	description?: string;
+	sections?: ListItemSection[];
 	link?: string;
 	onLinkClick?: () => void;
 	dragDescriptionTextHTML?: HTMLElement;

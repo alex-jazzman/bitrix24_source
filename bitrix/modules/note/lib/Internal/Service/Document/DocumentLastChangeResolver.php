@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Internal\Service\Document;
 
+use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Internal\Model\EventTable;
 use Bitrix\Note\Internal\Repository\EventAuthorRepository;
 use Bitrix\Note\Internal\Repository\EventRepository;
@@ -56,17 +57,62 @@ final class DocumentLastChangeResolver
 		$eventId = (int)$event->getId();
 		$authorIds = $this->eventAuthorRepository->getAuthorIdsByEventIds([$eventId])[$eventId] ?? [];
 
-		$resolvedAuthors = $this->authorResolver->resolve($authorIds);
+		return $this->snapshot($authorIds, $event->getCreatedAt(), $this->authorResolver->resolve($authorIds));
+	}
+
+	/**
+	 * The same snapshot for a page of documents (the search window): the newest content change of each by
+	 * two index queries, its co-authors by one more and their names by a fourth, whatever the size of the page.
+	 * A document never changed is absent.
+	 *
+	 * @param int[] $documentIds
+	 * @return array<int, array{authors: list<array{id:int,name:string,avatar:?string,color:string}>, time: string}>
+	 */
+	public function resolveMany(array $documentIds): array
+	{
+		$events = $this->eventRepository->getLatestOfTypeByEntities(
+			EventTable::SCOPE_DOCUMENT,
+			self::EVENT_TYPE_CONTENT_CHANGED,
+			$documentIds,
+		);
+		if ($events === [])
+		{
+			return [];
+		}
+
+		$authorIds = $this->eventAuthorRepository->getAuthorIdsByEventIds(array_column($events, 'id'));
+		$resolvedAuthors = $this->authorResolver->resolve(array_merge([], ...array_values($authorIds)));
+
+		$result = [];
+		foreach ($events as $documentId => $event)
+		{
+			$result[$documentId] = $this->snapshot(
+				$authorIds[$event['id']] ?? [],
+				$event['createdAt'],
+				$resolvedAuthors,
+			);
+		}
+
+		return $result;
+	}
+
+	/**
+	 * @param int[] $authorIds
+	 * @param array<int, array{id:int,name:string,avatar:?string,color:string}> $resolvedAuthors
+	 * @return array{authors: array<int, array{id:int,name:string,avatar:?string,color:string}>, time: string}
+	 */
+	private function snapshot(array $authorIds, DateTime $createdAt, array $resolvedAuthors): array
+	{
 		$authors = [];
 		foreach ($authorIds as $authorId)
 		{
 			$authors[] = $resolvedAuthors[$authorId]
-				?? ['id' => $authorId, 'name' => '', 'avatar' => null, 'color' => IdentityColor::forUser($authorId)];
+				?? ['id' => $authorId, 'name' => '', 'avatar' => null, 'color' => IdentityColor::forAuthor($authorId)];
 		}
 
 		return [
 			'authors' => $authors,
-			'time' => $event->getCreatedAt()->format('c'),
+			'time' => $createdAt->format('c'),
 		];
 	}
 }

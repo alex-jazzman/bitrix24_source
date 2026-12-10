@@ -8,6 +8,7 @@ if (!CModule::IncludeModule("blog"))
 }
 
 $arParams["MESSAGE_COUNT"] = intval($arParams["MESSAGE_COUNT"])>0 ? intval($arParams["MESSAGE_COUNT"]): 6;
+$arParams["PERIOD_DAYS"] = is_numeric($arParams["PERIOD_DAYS"]) && intval($arParams["PERIOD_DAYS"])>0 ? min(intval($arParams["PERIOD_DAYS"]), 3650): 30;
 $arParams["PREVIEW_WIDTH"] = intval($arParams["PREVIEW_WIDTH"])>0 ? intval($arParams["PREVIEW_WIDTH"]): 100;
 $arParams["PREVIEW_HEIGHT"] = intval($arParams["PREVIEW_HEIGHT"])>0 ? intval($arParams["PREVIEW_HEIGHT"]): 100;
 $arParams["SORT_BY1"] = ($arParams["SORT_BY1"] <> '' ? $arParams["SORT_BY1"] : "DATE_PUBLISH");
@@ -89,7 +90,7 @@ else
 
 	$arFilter = Array(
 			"<=DATE_PUBLISH" => ConvertTimeStamp(time()+$tzOffset, "FULL", false),
-			">=DATE_PUBLISH" => ConvertTimeStamp(time()+$tzOffset- 60*60*24*30, "FULL", false),
+			">=DATE_PUBLISH" => ConvertTimeStamp(time()+$tzOffset- 60*60*24*$arParams["PERIOD_DAYS"], "FULL", false),
 			"PUBLISH_STATUS" => BLOG_PUBLISH_STATUS_PUBLISH,
 			">PERMS" => BLOG_PERMS_DENY,
 			"BLOG_ACTIVE" => "Y",

@@ -18,6 +18,7 @@ return [
 		'tasks.v2.component.elements.question-mark',
 		'tasks.v2.const',
 		'tasks.v2.core',
+		'tasks.v2.lib.analytics',
 		'tasks.v2.lib.calendar',
 		'tasks.v2.lib.field-highlighter',
 		'tasks.v2.lib.show-limit',

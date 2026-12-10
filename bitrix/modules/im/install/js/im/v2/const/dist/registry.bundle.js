@@ -34,6 +34,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		imV2ChatMessageTail: 'im.v2.Chat.Message.tail',
 		imV2ChatMessageRead: 'im.v2.Chat.Message.read',
 		imV2ChatMessageMark: 'im.v2.Chat.Message.mark',
+		imV2ChatMessageUnread: 'im.v2.Chat.Message.unread',
 		imV2ChatMessageDelete: 'im.v2.Chat.Message.delete',
 		imV2ChatMessageUpdate: 'im.v2.Chat.Message.update',
 		imV2ChatMessageReactionAdd: 'im.v2.Chat.Message.Reaction.add',
@@ -41,7 +42,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		imV2ChatMessageReactionTail: 'im.v2.Chat.Message.Reaction.tail',
 		imV2ChatMessagePin: 'im.v2.Chat.Message.pin',
 		imV2ChatMessageUnpin: 'im.v2.Chat.Message.unpin',
+		imV2ChatMessagePinPersonal: 'im.v2.Chat.Message.pinPersonal',
+		imV2ChatMessageUnpinPersonal: 'im.v2.Chat.Message.unpinPersonal',
 		imV2ChatMessageVoteSend: 'im.v2.Chat.Message.Vote.send',
+		imV2ChatMessageBlockActionRun: 'im.v2.Chat.Message.Block.Action.run',
 		imV2ChatMessageBlockFormSubmit: 'im.v2.Chat.Message.Block.Form.submit',
 		imV2ChatMessageTailViewers: 'im.v2.Chat.Message.tailViewers',
 		imV2ChatMessageDeleteRichUrl: 'im.v2.Chat.Message.deleteRichUrl',
@@ -56,6 +60,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		imV2ChatCommentSubscribe: 'im.v2.Chat.Comment.subscribe',
 		imV2ChatCommentUnsubscribe: 'im.v2.Chat.Comment.unsubscribe',
 		imV2ChatCommentReadAll: 'im.v2.Chat.Comment.readAll',
+		imV2ChatCommentList: 'im.v2.Chat.Comment.list',
 		imV2ChatAddManagers: 'im.v2.Chat.addManagers',
 		imV2ChatDeleteManagers: 'im.v2.Chat.deleteManagers',
 		imV2ChatMessageDisappear: 'im.v2.Chat.Message.disappear',
@@ -86,6 +91,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		imV2ChatMemberCheckMembership: 'im.v2.Chat.Member.checkMembership',
 		imV2ChatInputActionNotify: 'im.v2.Chat.InputAction.notify',
 		imV2DiskFileSave: 'im.v2.Disk.File.save',
+		imV2FileDownload: 'im.v2.File.download',
 		imV2ChatBotSendContext: 'im.v2.Chat.Bot.sendContext',
 		imV2ChatMemberTail: 'im.v2.Chat.Member.tail',
 		imV2DiskFileTranscribe: 'im.v2.Disk.File.transcribe',
@@ -107,10 +113,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		imV2FolderAdd: 'im.v2.Folder.add',
 		imV2FolderUpdate: 'im.v2.Folder.update',
 		imV2FolderDelete: 'im.v2.Folder.delete',
+		imV2FolderHide: 'im.v2.Folder.hide',
+		imV2FolderReadAll: 'im.v2.Folder.readAll',
+		imV2FolderMute: 'im.v2.Folder.mute',
+		imV2FolderUnmute: 'im.v2.Folder.unmute',
 		imV2FolderSort: 'im.v2.Folder.sort',
+		imV2FolderSaveList: 'im.v2.Folder.saveList',
 		imV2FolderAddChats: 'im.v2.Folder.addChats',
 		imV2FolderGetSources: 'im.v2.Folder.getSources',
 		imV2FolderUpdateSources: 'im.v2.Folder.updateSources',
+		imV2ChatClearHistory: 'im.v2.Chat.clearHistory',
+		imV2ChatClearHistoryForAll: 'im.v2.Chat.clearHistoryForAll',
 		imV2StickerPackLoad: 'im.v2.Sticker.Pack.load',
 		imV2StickerPackTail: 'im.v2.Sticker.Pack.tail',
 		imV2StickerPackGet: 'im.v2.Sticker.Pack.get',
@@ -124,7 +137,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		imV2StickerAdd: 'im.v2.Sticker.add',
 		imV2StickerDelete: 'im.v2.Sticker.delete',
 		imV2AnchorRead: 'im.v2.Anchor.read',
+		imV2ScheduledMessageCreate: 'im.v2.Chat.Message.ScheduledMessage.create',
+		imV2ScheduledMessageGetList: 'im.v2.Chat.Message.ScheduledMessage.getList',
+		imV2ScheduledMessageSendNow: 'im.v2.Chat.Message.ScheduledMessage.sendNow',
+		imV2ScheduledMessageUpdate: 'im.v2.Chat.Message.ScheduledMessage.update',
+		imV2ScheduledMessageReschedule: 'im.v2.Chat.Message.ScheduledMessage.reschedule',
+		imV2ScheduledMessageDelete: 'im.v2.Chat.Message.ScheduledMessage.delete',
 		imV2PromotionRead: 'im.v2.Promotion.read',
+		imV2SearchMessageSearch: 'im.v2.Search.Message.search',
 		imV2CallZoomCreate: 'im.v2.Call.Zoom.create',
 		imCallBetaCreateRoom: 'im.call.beta.createRoom',
 		imMessageAdd: 'im.message.add',
@@ -212,141 +232,43 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			onMessageIsNotVisible: 'IM:Dialog:onMessageIsNotVisible',
 			onClickMessageContextMenu: 'IM:Dialog:onClickMessageContextMenu',
 			onCloseChat: 'IM:Dialog:onCloseChat',
+			onHistoryCleared: 'IM:Dialog:onHistoryCleared',
 			scrollToBottom: 'IM:Dialog:scrollToBottom',
 			pinQuestion: 'IM:Dialog:pinQuestion',
 			/**
-			 * Sends the chat to a message, carried as `{ dialogId, messageId }` plus three optional
-			 * fields a jump by date fills in together. `date` marks the jump as date-driven for the
-			 * message list, which then lights up the divider of that day; `withMessageHighlight: false`
-			 * takes the ordinary highlight of the message off, so that the day and the message are not
-			 * lit up at once - a picked day is answered by its divider, a picked message by the message
-			 * itself; `jumpId` names this jump.
+			 * Asks the chat to jump to a message. Nothing answers.
+			 * Payload: { dialogId: string, messageId: number, highlightDate?: boolean }.
 			 *
-			 * The identifier is what tells two jumps apart, and the other fields cannot: the same day
-			 * picked twice in a row resolves to the same message, so the chat, the message and the day
-			 * of the two are identical. It is issued by the side that starts the jump, counted per page,
-			 * and travels on into `dateNavigationContextApplied` and back in
-			 * `dateNavigationJumpFinished`. A jump that is not date-driven carries none of the three.
-			 *
-			 * This is a REQUEST and not the jump itself: it asks whichever chat is on screen to go, and
-			 * it is not the only way of asking - the components around the chat hold it by ref and call
-			 * the same method directly. A side that has to see EVERY jump listens to
-			 * `messageContextJumpStarted` instead, which the chat sends whatever the jump came from.
+			 * `highlightDate` moves the highlight from the message to the divider of its day, and that
+			 * divider announces the day it shows.
 			 */
 			goToMessageContext: 'IM:Dialog:goToMessageContext',
 			/**
-			 * The chat has started a jump to a message context, carried as
-			 * `{ dialogId, messageId, date, jumpId }`. Sent by the chat itself, synchronously, from the
-			 * single method every jump goes through - so it covers the jumps asked for by
-			 * `goToMessageContext` and the ones started by a direct call alike: the comments button of a
-			 * channel, a chat opened on a message context, a pinned message.
+			 * Asks the chat to go to the first message of a day. Nothing answers.
+			 * Payload: { dialogId: string, date: string } - the day as `Y-m-d` of the user.
 			 *
-			 * It is what the sides waiting for a jump by date measure against, and both of them wait for
-			 * something the NEXT jump invalidates: the panel of the sidebar is resolving the day the user
-			 * picked, the message list is waiting for the divider of a day to arrive. A jump they never
-			 * heard of would leave the first one applying an answer over the message the user went to
-			 * instead, and the second one waiting out its own bound for an anchor that is not coming any
-			 * more - and answering the panel with a failure over a screen the user asked for.
-			 *
-			 * `date` and `jumpId` are the fields of a jump by date and are empty for every other jump:
-			 * the day tells the message list that this jump is answered by a divider, and the identifier
-			 * names the jump for every report about it.
+			 * Which message that day means is asked of the server by the chat itself: the answer moves the
+			 * list, and the one that moves the list is the one that owns it.
 			 */
-			messageContextJumpStarted: 'IM:Dialog:messageContextJumpStarted',
-			/**
-			 * The chat has TAKEN a jump by date on and is about to apply its context, carried as
-			 * `{ dialogId, jumpId }`. Sent synchronously right after `messageContextJumpStarted` of the
-			 * same jump and before the loading starts, for jumps by date alone - the same jumps
-			 * `dateNavigationContextApplied` answers for. The two travel together and in that order, so
-			 * a side told it may drop its bounds has by then been told which jump they belonged to.
-			 *
-			 * It is there because silence means two different things to the sides waiting for the jump:
-			 * a context that is still loading, and a jump nobody took at all - the chat of it is not on
-			 * screen, so no report is ever coming. Both sides bound their wait for the second case, and
-			 * that bound then cuts the first one short: a load longer than the bound is answered with a
-			 * failure and a retry while the chat is still on its way, and the chat then moves to the day
-			 * a moment later - an error standing next to the jump it says did not happen. This event
-			 * tells the two cases apart, and is the only thing that can: nothing else distinguishes work
-			 * in progress from nobody working.
-			 *
-			 * Read by the message list and by the side that started the jump, and both do the same with
-			 * it - take every bound off the jump it names. The list has two of them, a clock and a budget
-			 * of attempts, and both go: a chat busy enough to change its collection twenty times while
-			 * the context is loading would spend the budget on a jump that is still on its way, which is
-			 * the same false failure the clock is taken off for. Nothing else changes: the wait itself
-			 * goes on and ends where it ended before, on the outcome of the jump. Taking the bounds off is
-			 * safe exactly because the report becomes certain once the jump is taken:
-			 * `dateNavigationContextApplied` is sent on a settled promise, so it comes whether the
-			 * context loaded, failed, or was superseded.
-			 *
-			 * `jumpId` is the identifier the jump arrived with, and each side compares it against the
-			 * jump it is waiting for: a confirmation naming another jump, or naming none, takes nothing
-			 * off anywhere.
-			 *
-			 * The residual case is deliberate: a jump confirmed here whose promise then never settles is
-			 * waited for in silence - no error, no retry. It is the better half of the trade, a quiet
-			 * wait in front of a screen that is working against a false failure over a jump that did
-			 * happen; and the loading goes through a transport with a bound of its own, so a promise
-			 * that never settles takes the transport itself giving up on answering.
-			 */
-			dateNavigationContextApplying: 'IM:Dialog:dateNavigationContextApplying',
-			/**
-			 * The chat has finished applying the context of a jump by date, carried as
-			 * `{ dialogId, messageId, date, jumpId }` back to the message list. Sent for jumps by date
-			 * alone - the ones `goToMessageContext` carries a `date` in - so that the other jumps keep
-			 * the contract they have.
-			 *
-			 * "Finished" means settled and not succeeded: the page of the message arrived, or the loading
-			 * of it failed, or the jump was superseded and its answer refused. All three end the same way
-			 * for the list - the collection will not move for THIS jump any more - and that is what the
-			 * list needs to tell an anchor still on its way from an anchor that is never coming.
-			 *
-			 * `jumpId` is REQUIRED here and is the field the list decides by: a superseded jump reports
-			 * as well, and two jumps to the same day are alike in every other field. It is the identifier
-			 * the jump arrived with in `goToMessageContext`, carried back unchanged. The rest is the
-			 * context of the jump it names.
-			 */
-			dateNavigationContextApplied: 'IM:Dialog:dateNavigationContextApplied',
-			/**
-			 * The outcome of a jump by date, carried as `{ dialogId, date, jumpId, outcome }` from the
-			 * message list to the side that started the jump - `outcome` being a value of
-			 * `DateNavigationJumpOutcome`. A jump by date is finished only when the list has the day on
-			 * screen: the message may still have to be brought in from the server, and the loading of it
-			 * is not part of the event that starts the jump.
-			 *
-			 * Reported once per jump, and EVERY jump the list took on is reported - a jump superseded by
-			 * whatever came after it included, which ends as `cancelled`. Superseding is not something
-			 * the waiting side can see: told nothing about it, that side would sit out its own bound and
-			 * answer with a failure a jump the user replaced by going somewhere else on purpose.
-			 *
-			 * `jumpId` is REQUIRED here and is the field the waiting side decides by, together with
-			 * `dialogId`: it is the identifier the jump went out under in `goToMessageContext`, carried
-			 * back unchanged. `date` names no jump - two jumps to the same day are alike in it - and is
-			 * the context of the jump the identifier names, the day the outcome is spoken by. A report
-			 * carrying no identifier belongs to no jump and is left to the bound of the waiting side.
-			 */
-			dateNavigationJumpFinished: 'IM:Dialog:dateNavigationJumpFinished',
-			/**
-			 * Requests answered by the message list. The listener answers by RETURNING a value, and the
-			 * asking side collects the answers with `emitAsync`: several lists can be subscribed at once
-			 * (a channel and the comments opened over it), so the answer is the first filled one instead
-			 * of whatever the last subscriber left behind. Both requests carry `{ dialogId }` and are
-			 * answered with a day as `Y-m-d`; a list of another chat answers with an empty string.
-			 * `getTopVisibleDate` - the day of the group the user sees now; asked every time the calendar
-			 * is built and changes nothing in the list.
-			 * `getPendingDateNavigation` - the day of the divider that asked for the calendar; answered
-			 * once, the list gives the request away and forgets it.
-			 */
-			getTopVisibleDate: 'IM:Dialog:getTopVisibleDate',
-			getPendingDateNavigation: 'IM:Dialog:getPendingDateNavigation',
+			goToMessageByDate: 'IM:Dialog:goToMessageByDate',
 			showForwardPopup: 'IM:Dialog:showForwardPopup',
+			showMessageAudiencePopup: 'IM:Dialog:showMessageAudiencePopup',
+			hideMessageAudiencePopup: 'IM:Dialog:hideMessageAudiencePopup',
 			openComments: 'IM:Dialog:openComments',
 			closeComments: 'IM:Dialog:closeComments',
 			showLoadingBar: 'IM:Dialog:showLoadingBar',
 			hideLoadingBar: 'IM:Dialog:hideLoadingBar',
 			showQuoteButton: 'IM:Dialog:showQuoteButton',
 			openBulkActionsMode: 'IM:Dialog:openBulkActionsMode',
-			closeBulkActionsMode: 'IM:Dialog:closeBulkActionsMode'
+			closeBulkActionsMode: 'IM:Dialog:closeBulkActionsMode',
+			/**
+			 * Asks the panel of pinned messages to unfold its list.
+			 * Payload: none.
+			 *
+			 * Carries no address on purpose: the one who emits it is a notification, and a notification knows
+			 * nothing about chats. The panel of the chat the user is looking at answers, the rest keep quiet.
+			 */
+			openPinnedList: 'IM:Dialog:openPinnedList'
 		},
 		textarea: {
 			onBeforeSendMessage: 'IM:Textarea:onBeforeSendMessage',
@@ -376,12 +298,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			open: 'IM:Sidebar:open',
 			close: 'IM:Sidebar:close',
 			/**
-			 * Carries `{ dialogId, date }` to the message search panel of that chat. The listener answers
-			 * by RETURNING `true` when the calendar of that day opened, so the sender learns whether the
-			 * request was carried out at all; a panel of another chat answers nothing, and a panel with
-			 * nothing to open the calendar on answers `false` and leaves the request with the sender.
+			 * The two events below carry a day from the divider of the message list to the calendar of the
+			 * message search. Both are addressed by `dialogId`, and nothing answers either.
+			 * Payload of both: { dialogId: string, date: string }, the day as `Y-m-d`.
+			 *
+			 * Two steps and not one: `ChatSidebar` opens the search panel on the first event and sends the
+			 * second only once the panel is drawn, because a button not yet mounted hears nothing.
 			 */
-			openDateNavigation: 'IM:Sidebar:openDateNavigation'
+			openDateNavigation: 'IM:Sidebar:openDateNavigation',
+			openDateNavigationCalendar: 'IM:Sidebar:openDateNavigationCalendar'
 		},
 		header: {
 			openAddToChatPopup: 'IM:Header:openAddToChatPopup'
@@ -431,9 +356,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			onAddUserToChat: 'IM:Mention:onAddUserToChat',
 			onNestedMenuClosed: 'IM:Mention:onNestedMenuClosed'
 		},
-		reaction: {
-			onReactionSelected: 'IM:Reaction:onReactionSelected'
-		},
 		request: {
 			onAuthError: 'IM:request:onAuthError'
 		},
@@ -445,12 +367,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		player: {
 			playNext: 'IM:Player:playNext',
-			rateChange: 'IM:Player:rateChange'
+			rateChange: 'IM:Player:rateChange',
+			scrollToRecord: 'IM:Player:scrollToRecord'
 		},
 		playback: {
 			onServiceStart: 'IM:Playback:onServiceStart',
 			onExternalPlayerStart: 'IM:Playback:onExternalPlayerStart',
-			onTrackEnded: 'IM:Playback:onTrackEnded'
+			onTrackEnded: 'IM:Playback:onTrackEnded',
+			onTrackFailed: 'IM:Playback:onTrackFailed',
+			onServiceClose: 'IM:Playback:onServiceClose',
+			onQueueAdvance: 'IM:Playback:onQueueAdvance'
 		},
 		key: {
 			onBeforeEscape: 'IM:Keys:onBeforeEscape'
@@ -524,41 +450,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	};
 
-	/**
-	 * How a jump by date ended, as reported by `EventType.dialog.dateNavigationJumpFinished`.
-	 *
-	 * `cancelled` is told apart from `failure` on purpose: the user leaving the chat, or the chat being
-	 * closed, is not a failure to report - an error spoken out loud in the chat the user has just opened
-	 * would be about a screen nobody is looking at any more.
-	 */
-	const DateNavigationJumpOutcome = Object.freeze({
-		success: 'success',
-		failure: 'failure',
-		cancelled: 'cancelled'
-	});
-
-	/**
-	 * How long the two sides of a jump by date wait for it, in milliseconds.
-	 *
-	 * They are kept together because their order is the contract: the list gives up first and says so,
-	 * and the panel only ever falls back to its own bound when no outcome arrived at all. Were the panel
-	 * the first to give up, the user would be told the jump failed while the list is still waiting - and
-	 * the list would then light the day up under a message that has already been withdrawn.
-	 *
-	 * Both are bounds on ONE case alone - the jump nobody took. A chat that takes the jump says so
-	 * through `dateNavigationContextApplying`, and both sides drop their bound the moment it does:
-	 * from there the outcome is certain however long the loading runs, and a bound left standing would
-	 * only ever cut a working jump short. What is left for the bounds is the case where the chat of the
-	 * jump is not on screen at all: no confirmation, no report, and nothing but these to end the wait.
-	 *
-	 * `anchorWait` - the message list waiting for the page of the anchor to arrive.
-	 * `panelWait` - the side that started the jump waiting for the outcome of it.
-	 */
-	const DateNavigationJumpTimeout = Object.freeze({
-		anchorWait: 9000,
-		panelWait: 10000
-	});
-
 	const ChatType = Object.freeze({
 		user: 'user',
 		chat: 'chat',
@@ -599,6 +490,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const DialogAlignment = Object.freeze({
 		left: 'left',
 		center: 'center'
+	});
+
+	// Where an open chat is rendered. The surface provides it, components under it read it through
+	// inject, so a component can tell the main messenger from the embedded copilot widget.
+	const CHAT_SURFACE = 'chatSurface';
+	const ChatSurface = Object.freeze({
+		main: 'chat_main',
+		sidebar: 'chat_sidebar'
 	});
 	const DialogIdChatPrefix = 'chat';
 	const TempAiAssistantPrefix = 'temp-ai-assistant';
@@ -704,6 +603,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		unsupported: 'UnsupportedMessage',
 		deleted: 'DeletedMessage',
 		error: 'ErrorMessage',
+		uploadLimitError: 'UploadLimitErrorMessage',
 		callInvite: 'CallInviteMessage',
 		zoomInvite: 'ZoomInviteMessage',
 		chatCreation: 'ChatCreationMessage',
@@ -814,11 +714,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		vibecodeApp: 'vibecodeApp',
 		market: 'market',
 		taskComments: 'tasksTask',
+		// Named after the recent section of the meetings folder, like `taskComments` above: a layout
+		// value must not repeat a folder code.
+		meeting: 'calendar',
 		folder: 'folder',
 		// Distinct from the `all` server folder code on purpose: this value travels to the restored
 		// layout in local storage and to analytics, so it must not collide with a folder code.
 		folderAll: 'folderAll',
 		folderAllSettings: 'folderAllSettings'
+	};
+	// how a comment chat is shown next to its parent: as a channel overlay or as a thread side panel
+	const CommentsLayout = {
+		none: 'none',
+		channelOverlay: 'channelOverlay',
+		threadPanel: 'threadPanel'
 	};
 
 	const SearchEntityIdTypes = {
@@ -875,6 +784,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		chatsWithUser: 'chatsWithUser',
 		multidialog: 'multidialog',
 		sharedLink: 'sharedLink',
+		scheduled: 'scheduled',
+		thread: 'thread',
+		threadDetail: 'threadDetail',
 		none: ''
 	});
 	const SidebarFileGroups = Object.freeze({
@@ -908,7 +820,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		marketAppList: 'marketAppList',
 		multidialog: 'multidialog',
 		tariffLimit: 'tariffLimit',
-		collabHelpdesk: 'collabHelpdesk'
+		collabHelpdesk: 'collabHelpdesk',
+		vibecodeAppBanner: 'vibecodeAppBanner'
 	};
 
 	const Color = Object.freeze({
@@ -1081,7 +994,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		invitePopupGuestTabReset: 'invitePopupGuestTabReset',
 		taskCommentsCardOpened: 'taskCommentsCardOpened',
 		copilotWidgetLastDialogId: 'copilotWidgetLastDialogId',
-		defaultReactionPending: 'defaultReactionPending'
+		defaultReactionPending: 'defaultReactionPending',
+		threadLocalMarks: 'threadLocalMarks'
 	});
 
 	const PlacementType = Object.freeze({
@@ -1108,6 +1022,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		createChatManageUiMenu: 'im-content-create-chat-manage-ui',
 		createChatManageMessagesMenu: 'im-content-create-chat-can-post',
 		createChatManageGuestInvitesMenu: 'im-content-create-chat-manage-guest-invites',
+		createChatManageThreadCreateMenu: 'im-content-create-chat-manage-thread-create',
+		createChatManageThreadPostMenu: 'im-content-create-chat-manage-thread-post',
 		messageBaseFileMenu: 'im-message-base-file-context-menu',
 		desktopItemMenu: 'im-navigation-desktop-item-context-menu',
 		messageHistoryLimit: 'im-message-history-limit-popup',
@@ -1119,7 +1035,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		mentionAddToChatDropdown: 'im-mention-add-to-chat-dropdown',
 		collabCardPromo: 'im-collab-card-promo-popup',
 		collabCreateChatPromo: 'im-collab-create-chat-promo-popup',
-		taskSideCardPromo: 'im-task-side-card-promo-popup'
+		taskSideCardPromo: 'im-task-side-card-promo-popup',
+		sendButtonMenu: 'im-send-button-menu',
+		checkInPromo: 'im-check-in-promo-popup'
 	});
 
 	const Settings = Object.freeze({
@@ -1134,6 +1052,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			enableWeb: 'notifySchemeSendSite',
 			enableMail: 'notifySchemeSendEmail',
 			enablePush: 'notifySchemeSendPush'
+		},
+		sound: {
+			general: 'soundVolumeGeneral',
+			messages: 'soundVolumeMessages',
+			notifications: 'soundVolumeNotifications',
+			calls: 'soundVolumeCalls',
+			service: 'soundVolumeService',
+			muted: 'soundMuted'
 		},
 		hotkey: {
 			sendByEnter: 'sendByEnter'
@@ -1157,6 +1083,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	});
 	const SettingsSection = Object.freeze({
 		appearance: 'appearance',
+		sound: 'sound',
 		notification: 'notification',
 		hotkey: 'hotkey',
 		message: 'message',
@@ -1181,6 +1108,30 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		stop: 'stop',
 		error: 'error'
 	};
+	const SoundCategory = Object.freeze({
+		messages: 'messages',
+		notifications: 'notifications',
+		calls: 'calls',
+		service: 'service'
+	});
+	const SoundTypeCategory = Object.freeze({
+		[SoundType.newMessage1]: SoundCategory.messages,
+		[SoundType.newMessage2]: SoundCategory.messages,
+		[SoundType.reminder]: SoundCategory.notifications,
+		[SoundType.ringtone]: SoundCategory.calls,
+		[SoundType.ringtoneModern]: SoundCategory.calls,
+		[SoundType.dialtone]: SoundCategory.calls,
+		[SoundType.start]: SoundCategory.calls,
+		[SoundType.send]: SoundCategory.service,
+		[SoundType.stop]: SoundCategory.service,
+		[SoundType.error]: SoundCategory.service
+	});
+	const SoundCategoryPreview = Object.freeze({
+		[SoundCategory.messages]: SoundType.newMessage1,
+		[SoundCategory.notifications]: SoundType.reminder,
+		[SoundCategory.calls]: SoundType.ringtoneModern,
+		[SoundCategory.service]: SoundType.send
+	});
 
 	const PromoId = Object.freeze({
 		createGroupChat: 'im:group-chat-create:20062023:all',
@@ -1207,7 +1158,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		bitrixGptAgent: 'im:bitrix-gpt-agent:20052026:all',
 		folderAllOnboarding: 'im:folder-all-onboarding:12082026:all',
 		mainReactionOnboarding: 'im:main-reaction-onboarding:20072026:all',
-		voiceMessageRecording: 'im:voice-message-recording:26082026:old'
+		scheduledMessage: 'im:scheduled-message:02092026:all',
+		voiceMessageRecording: 'im:voice-message-recording:26082026:old',
+		checkInFromChat: 'im:check-in-from-chat:28082026:all',
+		soundVolume: 'im:sound-volume:14092026:all',
+		folderAllSettingsBanner: 'im:folder-all-settings-banner:19102026:all'
 	});
 
 	const ActionByRole = Object.freeze({
@@ -1231,6 +1186,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		readMessage: 'readMessage',
 		openComments: 'openComments',
 		subscribeToComments: 'subscribeToComments',
+		createThread: 'createThread',
+		postInThread: 'postInThread',
 		openSidebar: 'openSidebar',
 		pinMessage: 'pinMessage',
 		setReaction: 'setReaction',
@@ -1246,6 +1203,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		createCalendarSlots: 'createCalendarSlots',
 		changeMessagesAutoDeleteDelay: 'changeMessagesAutoDeleteDelay',
 		attachToParent: 'attachToParent',
+		deleteHistoryForSelf: 'deleteHistoryForSelf',
+		deleteHistoryForAll: 'deleteHistoryForAll',
 		linkStructureNode: 'linkStructureNode'
 	});
 	const ChatActionGroup = Object.freeze({
@@ -1255,7 +1214,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		manageUsersDelete: 'manageUsersDelete',
 		manageMessages: 'manageMessages',
 		manageGuestInvites: 'manageGuestInvites',
-		manageDelete: 'manageDelete'
+		manageDelete: 'manageDelete',
+		manageThreadCreate: 'manageThreadCreate',
+		manageThreadPost: 'manageThreadPost'
 	});
 	const ActionByUserType = Object.freeze({
 		getChannels: 'getChannels',
@@ -1266,6 +1227,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		createChannel: 'createChannel',
 		createChat: 'createChat',
 		createConference: 'createConference',
+		createAnyTask: 'createAnyTask',
+		createCalendarEvent: 'createCalendarEvent',
 		leaveCollab: 'leaveCollab',
 		changeMessagesAutoDeleteDelay: 'changeMessagesAutoDeleteDelay',
 		changeStickerPack: 'changeStickerPack',
@@ -1316,12 +1279,18 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		openCollab: 'IM_COLLAB',
 		openSharedLink: 'IM_CODE',
 		openTaskComments: 'IM_TASK',
+		openThread: 'IM_THREAD',
 		botContext: 'BOT_CONTEXT',
 		desktopChatTabMode: 'IM_TAB',
 		backgroundType: 'IM_BACKGROUND',
 		legacyMode: 'IM_LEGACY',
 		recentType: 'IM_RECENT_TYPE'
 	};
+
+	// LINK-01: the value of `IM_THREAD` that asks for the thread of `IM_MESSAGE` to be expanded over its
+	// parent chat. The format of the link is shared with the mobile client, so the flag is named here
+	// instead of being spelled out at every place that writes or reads it.
+	const ThreadLinkFlag = 'Y';
 
 	const TextareaPanelType = {
 		edit: 'edit',
@@ -1382,7 +1351,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		chat: {
 			accessDenied: 'ACCESS_DENIED',
-			notFound: 'CHAT_NOT_FOUND'
+			notFound: 'CHAT_NOT_FOUND',
+			// CONTRACT-UNREAD-01: told apart from accessDenied because access to a message and a relation in
+			// the chat that carries it are not the same thing in an open channel
+			readUserNotInChat: 'READ_USER_NOT_IN_CHAT_ERROR'
 		},
 		structureLink: {
 			chatTypeNotSupported: 'CHAT_TYPE_NOT_SUPPORTED',
@@ -1403,14 +1375,39 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			notFound: 'USER_NOT_FOUND'
 		},
 		file: {
-			maxFileSize: 'MAX_FILE_SIZE_EXCEEDED'
+			maxFileSize: 'MAX_FILE_SIZE_EXCEEDED',
+			videoNoteDownloadRestricted: 'VIDEO_NOTE_DOWNLOAD_RESTRICTED'
 		},
 		folder: {
-			chatNotEligible: 'FOLDER_CHAT_NOT_ELIGIBLE'
+			chatNotEligible: 'FOLDER_CHAT_NOT_ELIGIBLE',
+			pinsLimitExceeded: 'FOLDER_PINS_LIMIT_EXCEEDED',
+			sortStaleScreen: 'FOLDER_SORT_STALE_SCREEN',
+			hideNotAllowed: 'FOLDER_HIDE_NOT_ALLOWED',
+			sortInvalid: 'FOLDER_SORT_INVALID'
 		},
 		sticker: {
 			maxPacks: 'MAX_PACKS_ERROR',
 			maxStickers: 'MAX_STICKERS_ERROR'
+		},
+		scheduledMessage: {
+			sendAtOutOfRange: 'SCHEDULED_MESSAGE_SEND_AT_OUT_OF_RANGE',
+			invalidSendAt: 'SCHEDULED_MESSAGE_INVALID_SEND_AT',
+			invalidUuid: 'SCHEDULED_MESSAGE_INVALID_UUID',
+			chatNotFound: 'SCHEDULED_MESSAGE_CHAT_NOT_FOUND',
+			accessDenied: 'SCHEDULED_MESSAGE_ACCESS_DENIED',
+			perChatLimitExceeded: 'SCHEDULED_MESSAGE_PER_CHAT_LIMIT_EXCEEDED',
+			notFound: 'SCHEDULED_MESSAGE_NOT_FOUND',
+			sendingFailed: 'SCHEDULED_MESSAGE_SENDING_FAILED'
+		},
+		// DTO-05: the server tells the reasons a discussion is refused apart, and the code is the only
+		// source the client has for the text. wrongParentChat covers three of them at once - the type of
+		// the parent admits no threads, the parent is missing, the parent is the chat itself.
+		thread: {
+			notAvailable: 'THREADS_NOT_AVAILABLE',
+			disabled: 'THREADS_DISABLED',
+			createAccessDenied: 'CREATE_THREAD_ACCESS_DENIED',
+			postAccessDenied: 'POST_IN_THREAD_ACCESS_DENIED',
+			wrongParentChat: 'WRONG_PARENT_CHAT'
 		},
 		aiTask: {
 			// the deduplication slot of the chat is still busy with this very selection
@@ -1418,6 +1415,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			// no task can be made of such a source: a system message, a sticker, a deleted message,
 			// an open line, a support chat, a network dialog
 			sourceNotSupported: 'AI_TASK_SOURCE_NOT_SUPPORTED'
+		},
+		dateNavigation: {
+			// mirrors Bitrix\Im\V2\Message\DateNavigation\DateNavigationError: the picked day is
+			// past the last message of the chat
+			messageNotFound: 'DATE_NAVIGATION_MESSAGE_NOT_FOUND'
 		}
 	});
 
@@ -1433,6 +1435,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		[Layout.market]: Layout.market,
 		[Layout.settings]: Layout.settings,
 		[Layout.taskComments]: Layout.taskComments,
+		[Layout.meeting]: Layout.meeting,
 		[Layout.vibecodeApp]: Layout.vibecodeApp,
 		call: 'call',
 		timemanager: 'timemanager',
@@ -1479,6 +1482,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		recent: 'im-recent-v2'
 	};
 
+	/**
+	 * One source of a block, the way the server sends it: `metaData` is null when the server knows
+	 * nothing about the source beyond its address.
+	 */
+
+	// Sources of a block, addressed by the id the server gave each of them.
+
 	const MessageBuilderPlainColorToken = {
 		base: 'base',
 		primary: 'primary',
@@ -1503,6 +1513,30 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		checkbox: 'checkbox'
 	});
 
+	// The `kind` field of a footer element (DTO-01) - how it looks. Mirrors the server enum
+	// (Footer\Kind): an element of an unknown kind is drawn as a button.
+	const FooterElementKind = Object.freeze({
+		button: 'button',
+		chip: 'chip'
+	});
+
+	// The `footerSpacing` field of a block - the gap it keeps between its content and its footer.
+	// Mirrors the server enum (Footer\Spacing); a step the web does not know falls back to the default,
+	// because the gap is a look and not what the element is recognized by.
+	const FooterSpacing = Object.freeze({
+		none: 'none',
+		sm: 'sm',
+		md: 'md',
+		lg: 'lg'
+	});
+
+	// The `type` field of a footer element (DTO-01) - what the element does, not how it looks.
+	// An element with a behaviour missing from this list is not drawn and is not an error (AC-021, ERR-008).
+	const FooterElementBehavior = Object.freeze({
+		linkButton: 'linkButton',
+		eventButton: 'eventButton'
+	});
+
 	const ParentChatScope = {
 		all: null,
 		topLevel: 0
@@ -1515,7 +1549,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	// Mirror of the system folder rest codes (`BaseFolder::getRestCode()`) - exactly what the server puts
 	// into the `code` field of a folder. Not the domain `CODE`: `OpenLineFolder` keeps `CODE = 'openlines'`
 	// but overrides `REST_CODE = 'lines'`, and the client only ever sees the rest code.
-	// Neither a subset nor a superset of recent sections: `all` has no section, `calendar` has no folder.
+	// Neither a subset nor a superset of recent sections: `all` has no section, while the `calendar`
+	// section backs two folders - the visible `meeting` and its hidden source `meetingRoot`.
 	const SystemFolderCode = {
 		default: 'default',
 		chat: 'chat',
@@ -1525,10 +1560,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		collab: 'collab',
 		tasksTask: 'tasksTask',
 		tasksTaskRoot: 'tasksTaskRoot',
+		meeting: 'meeting',
+		meetingRoot: 'meetingRoot',
 		openlines: 'lines',
 		all: 'all',
 		vibecodeApp: 'vibecodeApp'
 	};
+	// System folders the server never lets take a notification rule (`MuteService::setMuted()`): `all` owns
+	// no rule of its own, the open-channel showcase lists no section of the recent list for a rule to
+	// cover, and the list of open lines is drawn by imopenlines, which follows no rule of a folder.
+	// A rule such a folder still carries is ignored on the server, and the client ignores it too.
+	const UnmutableSystemFolderCodes = Object.freeze([SystemFolderCode.all, SystemFolderCode.openChannel, SystemFolderCode.openlines]);
 
 	/**
 	 * Statuses and content types of the "AI task from messages" flow. Single source of truth
@@ -1553,6 +1595,22 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		message: 'message'
 	});
 
+	const ScheduledMessageStatus = Object.freeze({
+		scheduled: 'scheduled',
+		failed: 'failed'
+	});
+	const ScheduledMessageField = Object.freeze({
+		chatId: 'chatId',
+		uuid: 'uuid',
+		message: 'message',
+		sendAt: 'sendAt'
+	});
+
+	// the two task entries are one product type in two server generations: `tasks` is the legacy entity
+	// chat of a task, `taskComments` is the chat a task opens today, so dropping either one takes the
+	// feature out of task chats on a portal of that generation
+	const ScheduledMessageChatTypes = Object.freeze([ChatType.user, ChatType.chat, ChatType.sonetGroup, ChatType.tasks, ChatType.taskComments, ChatType.collab, ChatType.channel, ChatType.openChannel, ChatType.generalChannel]);
+
 	exports.ActionByRole = ActionByRole;
 	exports.ActionByUserType = ActionByUserType;
 	exports.AiAssistantSearchBlockName = AiAssistantSearchBlockName;
@@ -1568,20 +1626,21 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.BotCode = BotCode;
 	exports.BotCommand = BotCommand;
 	exports.BotType = BotType;
+	exports.CHAT_SURFACE = CHAT_SURFACE;
 	exports.ChatActionGroup = ChatActionGroup;
 	exports.ChatEntityLinkType = ChatEntityLinkType;
+	exports.ChatSurface = ChatSurface;
 	exports.ChatType = ChatType;
 	exports.CollabEntityType = CollabEntityType;
 	exports.Color = Color;
 	exports.ColorToken = ColorToken;
+	exports.CommentsLayout = CommentsLayout;
 	exports.CopilotGenerationStatus = CopilotGenerationStatus;
 	exports.CopilotMcpSelectionStatus = CopilotMcpSelectionStatus;
 	exports.CopilotRole = CopilotRole;
 	exports.CopilotSimpleReasoningPlanField = CopilotSimpleReasoningPlanField;
 	exports.CopilotSimpleReasoningStalePlanLimit = CopilotSimpleReasoningStalePlanLimit;
 	exports.DataAttribute = DataAttribute;
-	exports.DateNavigationJumpOutcome = DateNavigationJumpOutcome;
-	exports.DateNavigationJumpTimeout = DateNavigationJumpTimeout;
 	exports.DeliveryTimeout = DeliveryTimeout;
 	exports.DesktopBroadcastAction = DesktopBroadcastAction;
 	exports.DesktopBxLink = DesktopBxLink;
@@ -1598,6 +1657,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.FileType = FileType;
 	exports.FileViewerContext = FileViewerContext;
 	exports.FolderType = FolderType;
+	exports.FooterElementBehavior = FooterElementBehavior;
+	exports.FooterElementKind = FooterElementKind;
+	exports.FooterSpacing = FooterSpacing;
 	exports.FormFieldType = FormFieldType;
 	exports.GetParameter = GetParameter;
 	exports.HotkeyCombination = HotkeyCombination;
@@ -1632,6 +1694,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.RecentCallStatus = RecentCallStatus;
 	exports.RecentType = RecentType;
 	exports.RestMethod = RestMethod;
+	exports.ScheduledMessageChatTypes = ScheduledMessageChatTypes;
+	exports.ScheduledMessageField = ScheduledMessageField;
+	exports.ScheduledMessageStatus = ScheduledMessageStatus;
 	exports.SearchEntityIdTypes = SearchEntityIdTypes;
 	exports.SelectorEntity = SelectorEntity;
 	exports.Settings = Settings;
@@ -1641,7 +1706,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.SidebarFileTabGroups = SidebarFileTabGroups;
 	exports.SidebarMainPanelBlock = SidebarMainPanelBlock;
 	exports.SliderCode = SliderCode;
+	exports.SoundCategory = SoundCategory;
+	exports.SoundCategoryPreview = SoundCategoryPreview;
 	exports.SoundType = SoundType;
+	exports.SoundTypeCategory = SoundTypeCategory;
 	exports.SpecialMentionDialogId = SpecialMentionDialogId;
 	exports.StickerPackType = StickerPackType;
 	exports.StickerType = StickerType;
@@ -1650,7 +1718,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.TempAiAssistantPrefix = TempAiAssistantPrefix;
 	exports.TextareaPanelType = TextareaPanelType;
 	exports.TextareaTarget = TextareaTarget;
+	exports.ThreadLinkFlag = ThreadLinkFlag;
 	exports.TranscriptionStatus = TranscriptionStatus;
+	exports.UnmutableSystemFolderCodes = UnmutableSystemFolderCodes;
 	exports.UserIdNetworkPrefix = UserIdNetworkPrefix;
 	exports.UserRole = UserRole;
 	exports.UserStatus = UserStatus;

@@ -3,6 +3,7 @@
 return [
 	'extensions' => [
 		'type',
+		'utils/array',
 		'im:messenger/const',
 		'im:messenger/lib/feature',
 		'im:messenger/lib/helper',

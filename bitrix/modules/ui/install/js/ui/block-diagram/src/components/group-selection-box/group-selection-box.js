@@ -5,6 +5,7 @@ import {
 	useGroupDragLogic,
 	useContextMenu,
 	useBlockDiagram,
+	useSelectionModifier,
 } from '../../composables';
 
 import './group-selection-box.css';
@@ -60,6 +61,11 @@ export const GroupSelectionBox = {
 			closeContextMenu,
 		);
 
+		// The frame covers the nodes it surrounds, so while the modifier is held it stops taking
+		// presses and the node under the pointer answers instead. A press that still lands on the
+		// frame - the class reaches the markup a flush later - is refused by `onGroupMouseDown`.
+		const { isHeld: isSelectionModifierHeld } = useSelectionModifier();
+
 		function onGroupContextMenu(event): void
 		{
 			const ids = toValue(highlightedBlocks.highlitedBlockIds);
@@ -76,6 +82,7 @@ export const GroupSelectionBox = {
 
 		return {
 			groupSelectionStyle,
+			isSelectionModifierHeld,
 			onGroupMouseDown,
 			onGroupContextMenu,
 		};
@@ -85,8 +92,9 @@ export const GroupSelectionBox = {
 			v-if="groupSelectionStyle"
 			:style="groupSelectionStyle"
 			class="ui-block-diagram-group-box"
+			:class="{ '--pass-through': isSelectionModifierHeld }"
 			data-testid="ui-block-diagram-group-box"
-			@mousedown.stop="onGroupMouseDown"
+			@mousedown="onGroupMouseDown"
 		>
 			<div
 				class="ui-block-diagram-group-box__layout"

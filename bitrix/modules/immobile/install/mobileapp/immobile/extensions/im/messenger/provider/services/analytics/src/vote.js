@@ -35,10 +35,10 @@ jn.define('im/messenger/provider/services/analytics/vote', (require, exports, mo
 				.setSection()
 				.setP1(AnalyticsHelper.getP1ByDialog(dialog))
 				.setP2(AnalyticsHelper.getP2ByUserType())
-				.setP5(AnalyticsHelper.getFormattedChatId(dialog.chatId))
+				.setP5(AnalyticsHelper.getP5ByDialog(dialog))
 			;
 
-			this.#setProjectAwareP4(analytics, dialog, dialogHelper, category);
+			this.#setProjectAwareP4(analytics, dialog, dialogHelper);
 
 			analytics.send();
 		}
@@ -76,10 +76,10 @@ jn.define('im/messenger/provider/services/analytics/vote', (require, exports, mo
 				.setP1(AnalyticsHelper.getP1ByDialog(dialog))
 				.setP2(AnalyticsHelper.getP2ByUserType())
 				.setP3(this.#getP3ByVoteId(voteId))
-				.setP5(AnalyticsHelper.getFormattedChatId(dialog.chatId))
+				.setP5(AnalyticsHelper.getP5ByDialog(dialog))
 			;
 
-			this.#setProjectAwareP4(analytics, dialog, dialogHelper, category);
+			this.#setProjectAwareP4(analytics, dialog, dialogHelper);
 
 			analytics.send();
 		}
@@ -182,7 +182,7 @@ jn.define('im/messenger/provider/services/analytics/vote', (require, exports, mo
 				.setP1(AnalyticsHelper.getP1ByDialog(dialog))
 				.setP2(AnalyticsHelper.getP2ByUserType())
 				.setP3(this.#getP3ByVoteId(voteId))
-				.setP5(AnalyticsHelper.getFormattedChatId(dialog.chatId))
+				.setP5(AnalyticsHelper.getP5ByDialog(dialog))
 			;
 
 			// finish_poll reports no project axis, only the channel one (symmetric to the backend
@@ -294,8 +294,10 @@ jn.define('im/messenger/provider/services/analytics/vote', (require, exports, mo
 		}
 
 		/**
-		 * @desc Sets p4 = parentChatId_ for a channel or a comment chat, the branch every poll
-		 *       event keeps. Events that also carry the project axis add it via #setProjectAwareP4.
+		 * @desc Sets p4 = parentChatId_ for a channel, the branch every poll event keeps. A channel
+		 *       that hangs on no chat names nothing: the slot stays empty rather than carrying a
+		 *       parent of zero. A discussion names its parent in p5 instead: p4 of its rows is left
+		 *       to the project. Events that carry the project axis add it via #setProjectAwareP4.
 		 * @param {AnalyticsEvent} analytics
 		 * @param {DialoguesModelState} dialog
 		 * @param {DialogHelper|null} dialogHelper
@@ -303,38 +305,39 @@ jn.define('im/messenger/provider/services/analytics/vote', (require, exports, mo
 		 */
 		#setParentChatP4(analytics, dialog, dialogHelper)
 		{
-			if (!dialogHelper?.isChannelOrComment)
+			const parentChatId = dialogHelper?.isChannel
+				? AnalyticsHelper.getFormattedParentChatId(dialog.parentChatId)
+				: null
+			;
+			if (!parentChatId)
 			{
 				return false;
 			}
 
-			analytics.setP4(AnalyticsHelper.getFormattedParentChatId(dialog.parentChatId));
+			analytics.setP4(parentChatId);
 
 			return true;
 		}
 
 		/**
-		 * @desc Sets p4 by chat-type priority: channel/comment -> parentChatId_, otherwise
-		 *       projectId_ for a chat inside a collab subtree (Variant B). No p4 elsewhere.
+		 * @desc Sets p4 by chat-type priority: channel -> parentChatId_, otherwise projectId_ for a
+		 *       chat inside a collab subtree (Variant B), a discussion of such a subtree included.
+		 *       No p4 elsewhere.
 		 * @param {AnalyticsEvent} analytics
 		 * @param {DialoguesModelState} dialog
 		 * @param {DialogHelper|null} dialogHelper
-		 * @param {string} category
 		 */
-		#setProjectAwareP4(analytics, dialog, dialogHelper, category)
+		#setProjectAwareP4(analytics, dialog, dialogHelper)
 		{
 			if (this.#setParentChatP4(analytics, dialog, dialogHelper))
 			{
 				return;
 			}
 
-			if (category === Analytics.Category.project)
+			const projectId = AnalyticsHelper.getProjectP4ByDialog(dialog);
+			if (projectId)
 			{
-				const projectId = AnalyticsHelper.getFormattedProjectId(dialog);
-				if (projectId)
-				{
-					analytics.setP4(projectId);
-				}
+				analytics.setP4(projectId);
 			}
 		}
 	}

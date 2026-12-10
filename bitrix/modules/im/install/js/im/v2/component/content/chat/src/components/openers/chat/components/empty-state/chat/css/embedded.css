@@ -29,7 +29,7 @@
 	width: 320px;
 	height: 212px;
 	margin-bottom: 18px;
-	background-image: url('./images/marshmallow.png');
+	background-image: url('./images/marshmallow.webp?no-inline');
 	background-size: cover;
 }
 

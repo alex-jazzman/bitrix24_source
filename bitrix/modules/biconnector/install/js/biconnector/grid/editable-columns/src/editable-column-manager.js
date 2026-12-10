@@ -68,7 +68,8 @@ export class EditableColumnManager
 			return;
 		}
 
-		const editor = this.#buildEditor(rowId, currentValue);
+		const fieldLabel = wrapper.querySelector('.editable-column-pencil')?.dataset.bicFieldLabel ?? '';
+		const editor = this.#buildEditor(rowId, currentValue, fieldLabel);
 
 		const preview = wrapper.querySelector('.editable-column-preview');
 		if (preview)
@@ -78,6 +79,7 @@ export class EditableColumnManager
 			});
 		}
 		Dom.append(editor, wrapper);
+		editor.querySelector('input')?.focus();
 
 		const actionsClickHandler = () => {
 			Event.unbind(row.getActionsButton(), 'click', actionsClickHandler);
@@ -88,38 +90,52 @@ export class EditableColumnManager
 		Event.bind(row.getActionsButton(), 'click', actionsClickHandler);
 	}
 
-	#buildEditor(rowId, value): HTMLElement
+	#buildEditor(rowId, value, fieldLabel: string): HTMLElement
 	{
 		const input = Tag.render`<input class="main-grid-editor main-grid-editor-text" type="text">`;
 		input.value = value;
+		if (Type.isStringFilled(fieldLabel))
+		{
+			input.setAttribute('aria-label', fieldLabel);
+		}
 
 		const applyButton = Tag.render`
-			<a>
-				<i class="ui-icon-set --check"></i>
-			</a>
+			<button type="button" class="editable-column-apply">
+				<i class="ui-icon-set --check" aria-hidden="true"></i>
+			</button>
 		`;
+		applyButton.setAttribute('aria-label', Loc.getMessage('BICONNECTOR_GRID_EDITABLE_COLUMN_APPLY_ARIA'));
 
 		const cancelButton = Tag.render`
-			<a>
-				<i class="ui-icon-set --cross-60"></i>
-			</a>
+			<button type="button" class="editable-column-cancel">
+				<i class="ui-icon-set --cross-60" aria-hidden="true"></i>
+			</button>
 		`;
+		cancelButton.setAttribute('aria-label', Loc.getMessage('BICONNECTOR_GRID_EDITABLE_COLUMN_CANCEL_ARIA'));
 
 		const onSave = (newValue) => {
 			Dom.removeClass(input, 'editable-column-input-danger');
+			input.removeAttribute('aria-invalid');
 
 			if (!this.onValueCheck(newValue))
 			{
 				Dom.addClass(input, 'editable-column-input-danger');
+				input.setAttribute('aria-invalid', 'true');
+				input.focus();
 
 				return;
 			}
 
-			this.#saveValue(rowId, newValue);
+			this.#saveValue(rowId, newValue, input);
 		};
 
 		const onCancel = () => {
+			const restoreFocus = this.#isFocusLost(input.closest('.editable-column-edit'));
 			this.#cancelEdit(rowId);
+			if (restoreFocus)
+			{
+				this.#focusPencil(rowId);
+			}
 		};
 
 		Event.bind(applyButton, 'click', (event) => {
@@ -132,15 +148,23 @@ export class EditableColumnManager
 		});
 
 		Event.bind(input, 'keydown', (event) => {
-			if (event.keyCode === 13)
+			// Enter that ends an IME composition belongs to the input method, it does not save the value.
+			if (event.isComposing || event.keyCode === 229)
 			{
-				onSave(input.value);
-				event.preventDefault();
+				return;
 			}
-			else if (event.keyCode === 27)
+
+			if (event.key === 'Enter')
 			{
-				onCancel();
 				event.preventDefault();
+				onSave(input.value);
+			}
+			else if (event.key === 'Escape')
+			{
+				// The grid and the slider listen to Escape too: the key only closes the editor.
+				event.preventDefault();
+				event.stopPropagation();
+				onCancel();
 			}
 		});
 
@@ -178,7 +202,48 @@ export class EditableColumnManager
 		}
 	}
 
-	#saveValue(rowId: string, newValue)
+	#getPencil(rowId: string): ?HTMLElement
+	{
+		const cell = this.grid.getRows().getById(rowId)?.getCellById(this.columnId);
+
+		return cell?.querySelector('.editable-column-wrapper .editable-column-pencil') ?? null;
+	}
+
+	#focusPencil(rowId: string): void
+	{
+		this.#getPencil(rowId)?.focus({ preventScroll: true });
+	}
+
+	#isFocusLost(editor: ?HTMLElement): boolean
+	{
+		const active = document.activeElement;
+
+		return (
+			!active
+			|| active === document.body
+			|| !active.isConnected
+			|| (Type.isDomNode(editor) && editor.contains(active))
+		);
+	}
+
+	#updatePencilLabel(rowId: string, newValue: string): void
+	{
+		const pencil = this.#getPencil(rowId);
+		const template = pencil?.dataset.bicAriaTemplate;
+		if (!Type.isStringFilled(template))
+		{
+			return;
+		}
+
+		const emptyLabel = pencil.dataset.bicAriaEmpty;
+		const label = (newValue.trim() === '' && Type.isStringFilled(emptyLabel))
+			? emptyLabel
+			: template.split('#VALUE#').join(newValue)
+		;
+		pencil.setAttribute('aria-label', label);
+	}
+
+	#saveValue(rowId: string, newValue, input: HTMLElement)
 	{
 		Ajax.runAction(this.saveEndpoint, {
 			data: {
@@ -206,14 +271,25 @@ export class EditableColumnManager
 
 			if (content)
 			{
-				content.innerText = newValue;
+				content.textContent = newValue;
 				Dom.style(content, {
 					display: 'flex',
 				});
 			}
+			this.#updatePencilLabel(rowId, newValue);
+
+			const restoreFocus = this.#isFocusLost(wrapper.querySelector('.editable-column-edit'));
 			this.#cancelEdit(rowId);
+			if (restoreFocus)
+			{
+				this.#focusPencil(rowId);
+			}
 		}).catch((response) => {
 			this.#notifyError(response);
+			if (input.isConnected && this.#isFocusLost(input.closest('.editable-column-edit')))
+			{
+				input.focus();
+			}
 		});
 	}
 

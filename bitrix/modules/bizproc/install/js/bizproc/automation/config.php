@@ -9,6 +9,7 @@ return [
 	'css' => 'dist/automation.bundle.css',
 	'js' => 'dist/automation.bundle.js',
 	'rel' => [
+		'bizproc.a11y',
 		'bizproc.automation',
 		'bizproc.condition',
 		'bizproc.globals',

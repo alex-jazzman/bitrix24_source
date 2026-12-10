@@ -108,7 +108,7 @@ export default class SettingsController extends DefaultController
 	buildDocumentServiceTextLabel(): string
 	{
 		let currentService = BX.Disk.getDocumentService();
-		if (!currentService && BX.Disk.isAvailableOnlyOffice())
+		if (!currentService && BX.Disk.isAvailableOfficeEditor())
 		{
 			currentService = 'onlyoffice';
 		}

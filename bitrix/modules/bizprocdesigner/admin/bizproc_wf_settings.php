@@ -162,7 +162,7 @@ WFSAllData['C'] = <?=(is_array($arWorkflowConstants) && !empty($arWorkflowConsta
 
 function WFSStart()
 {
-	var form = document.querySelector('.bx-core-adm-dialog-content-wrap');
+	var form = BX.WindowManager.Get().Get().querySelector('.bx-core-adm-dialog-content-wrap');
 	var type, id;
 
 	for (type in WFSAllData)
@@ -233,6 +233,10 @@ function WFSStart()
 	if (form)
 	{
 		const dialogNode = form.closest('.bx-core-adm-dialog');
+		BX.bind(dialogNode, 'scroll', function()
+		{
+			dialogNode.scrollTop = 0;
+		});
 
 		dialogNode.setAttribute('tabindex', "-1");
 

@@ -1,0 +1,5 @@
+/* The grip of a group looks as the one of a row (row-grip.css) and shows on the header under the cursor or with
+   the focus. */
+.ui-data-grid-group-row:is(:hover, :focus-within) .ui-data-grid-group-grip {
+	opacity: var(--ui-opacity-full);
+}

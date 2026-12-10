@@ -196,6 +196,23 @@ function readMessages(raw: mixed): TemplateNoteMessage[]
 }
 
 /**
+ * The reads of a conversation that have not been answered yet, one entry per note. The preview of a
+ * marker and the opening of it ask for the same conversation within the same second, and the second
+ * of them is answered by the read already in flight instead of making one of its own - two answers
+ * would only land one over the other. The map belongs to the store instance and to nothing on the
+ * screen, so it is kept beside the state and not in it; an entry leaves it as its read settles.
+ */
+const pendingThreadReads: WeakMap<Object, Map<number, Promise<void>>> = new WeakMap();
+
+function pendingThreadReadsOf(store: Object): Map<number, Promise<void>>
+{
+	const reads = pendingThreadReads.get(store) ?? new Map();
+	pendingThreadReads.set(store, reads);
+
+	return reads;
+}
+
+/**
  * The notes pinned to the scheme of the open template. Two slices are held apart: the markers, which
  * arrive with the whole list and carry the number of messages of every note, and the conversations,
  * read one at a time when a thread is opened. A note whose conversation has not been read is a whole
@@ -222,6 +239,8 @@ export const useNotesStore = defineStore('bizprocdesigner-editor-notes', {
 		loadingThreadId: null,
 		lastFetchId: 0,
 		isAccessLost: false,
+		unseenNoteIds: [],
+		awaitedEchoCounts: {},
 	}),
 	getters: {
 		openedNote: (state: NotesState): TemplateNote | null => {
@@ -285,10 +304,56 @@ export const useNotesStore = defineStore('bizprocdesigner-editor-notes', {
 		/**
 		 * API-07. The conversation of one note. The note travels with it, so its number of messages
 		 * comes from the same answer as the messages themselves.
+		 *
+		 * One read per note at a time: whoever asks while a read of that note is in flight is
+		 * answered by it. A live signal asks with `refresh` - it says that the read in flight is
+		 * already reading an outdated conversation, so it is waited out and the note read anew.
 		 */
-		async loadThread(noteId: number): Promise<void>
+		async loadThread(noteId: number, options: { refresh?: boolean } = {}): Promise<void>
 		{
-			this.loadingThreadId = noteId;
+			const reads = pendingThreadReadsOf(this);
+			const pending = reads.get(noteId) ?? null;
+
+			if (pending !== null && options.refresh !== true)
+			{
+				await pending;
+
+				return;
+			}
+
+			const read = this.readThread(noteId, pending);
+			reads.set(noteId, read);
+
+			try
+			{
+				await read;
+			}
+			finally
+			{
+				// A refresh asked for meanwhile owns the entry now, and it is the one that clears it.
+				if (reads.get(noteId) === read)
+				{
+					reads.delete(noteId);
+				}
+			}
+		},
+		/** The read itself, made through `loadThread` alone: that is what keeps one of them per note. */
+		async readThread(noteId: number, after: Promise<void> | null = null): Promise<void>
+		{
+			// Whatever the read in flight answers describes the conversation before this one was
+			// asked for, so it is waited out rather than raced with.
+			if (after !== null)
+			{
+				try
+				{
+					await after;
+				}
+				catch
+				{
+					// Its refusal is told to whoever asked for that read and decides nothing here.
+				}
+			}
+
 			try
 			{
 				const data = await editorAPI.getNoteThread({ noteId });
@@ -301,21 +366,96 @@ export const useNotesStore = defineStore('bizprocdesigner-editor-notes', {
 
 				throw error;
 			}
+		},
+		// One thread is open at a time (AC-012), and it is read anew every time: another editor may
+		// have written into it since the scheme was opened.
+		/**
+		 * The note is written into while it is closed here: its marker says so until it is opened.
+		 *
+		 * TODO (server): see `unseenNoteIds` in the types of this store - the reading of a note is not
+		 * kept anywhere, so this mark is of this tab and this session alone.
+		 */
+		markUnseen(noteId: number): void
+		{
+			if (!this.unseenNoteIds.includes(noteId))
+			{
+				this.unseenNoteIds = [...this.unseenNoteIds, noteId];
+			}
+		},
+		markSeen(noteId: number): void
+		{
+			if (this.unseenNoteIds.includes(noteId))
+			{
+				this.unseenNoteIds = this.unseenNoteIds.filter((id: number) => id !== noteId);
+			}
+
+			// The conversation is read as it stands, so an echo still awaited says nothing about it
+			// any more: waiting for one that never came would swallow the next message of somebody
+			// else.
+			delete this.awaitedEchoCounts[noteId];
+		},
+		/**
+		 * The message just written from this tab: its live echo is expected back and belongs to
+		 * nobody else (EVENT-01). It is already read here - it was written here - so the echo of it
+		 * leaves the note read.
+		 */
+		awaitOwnEcho(message: TemplateNoteMessage | null): void
+		{
+			if (message === null)
+			{
+				return;
+			}
+
+			this.awaitedEchoCounts[message.noteId] = (this.awaitedEchoCounts[message.noteId] ?? 0) + 1;
+		},
+		/**
+		 * Whether the signal of a new message in this note is the echo of one written from this tab.
+		 * The signal names no message (EVENT-01), so the count is what answers it: while a message
+		 * written from here is still unanswered, the next signal about that note is taken for its
+		 * echo, and the echo comes once - the message it belongs to stops being awaited with it.
+		 */
+		consumeOwnEcho(noteId: number): boolean
+		{
+			const awaited = this.awaitedEchoCounts[noteId] ?? 0;
+			if (awaited === 0)
+			{
+				return false;
+			}
+
+			if (awaited === 1)
+			{
+				delete this.awaitedEchoCounts[noteId];
+			}
+			else
+			{
+				this.awaitedEchoCounts[noteId] = awaited - 1;
+			}
+
+			return true;
+		},
+		/**
+		 * The thread of the note is opened and read. The loader belongs to this reading alone: the
+		 * preview of a neighbouring marker reads a conversation over the same operation and waits for
+		 * it within its own card, and a slot shared with it would take the loader off the thread.
+		 */
+		async openThread(noteId: number): Promise<void>
+		{
+			this.openedNoteId = noteId;
+			this.markSeen(noteId);
+
+			this.loadingThreadId = noteId;
+			try
+			{
+				await this.loadThread(noteId);
+			}
 			finally
 			{
+				// another note is being opened by now, and the loader is its own
 				if (this.loadingThreadId === noteId)
 				{
 					this.loadingThreadId = null;
 				}
 			}
-		},
-		// One thread is open at a time (AC-012), and it is read anew every time: another editor may
-		// have written into it since the scheme was opened.
-		async openThread(noteId: number): Promise<void>
-		{
-			this.openedNoteId = noteId;
-
-			await this.loadThread(noteId);
 		},
 		closeThread(): void
 		{
@@ -410,6 +550,7 @@ export const useNotesStore = defineStore('bizprocdesigner-editor-notes', {
 
 				this.dropMessage(noteId, pending.id);
 				this.putMessage(outcome.message);
+				this.awaitOwnEcho(outcome.message);
 
 				return outcome;
 			}
@@ -585,6 +726,7 @@ export const useNotesStore = defineStore('bizprocdesigner-editor-notes', {
 		{
 			this.notes = this.notes.filter((note: TemplateNote) => note.id !== noteId);
 			delete this.messages[noteId];
+			this.markSeen(noteId);
 			if (this.openedNoteId === noteId)
 			{
 				this.openedNoteId = null;

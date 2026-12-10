@@ -167,45 +167,77 @@ export class Preview
 	{
 		const pagination = Tag.render`
 			<div class="sign-preview__pagination">
-				<span
+				<button
+					type="button"
 					class="sign-preview__btn sign-preview__pagination_btn --prev"
+					aria-label="${Loc.getMessage('SIGN_PREVIEW_PAGE_PREV')}"
+					title="${Loc.getMessage('SIGN_PREVIEW_PAGE_PREV')}"
 					onclick="${() => {
+						if (this.#pageNumber === 0)
+						{
+							return;
+						}
+
 						this.#pageNumber -= 1;
 						this.#render();
 					}}"
 				>
-				</span>
-				<span class="sign-preview__pagination_page-num"></span>
-				<span
+				</button>
+				<span class="sign-preview__pagination_page-num" aria-live="polite"></span>
+				<button
+					type="button"
 					class="sign-preview__btn sign-preview__pagination_btn --next"
+					aria-label="${Loc.getMessage('SIGN_PREVIEW_PAGE_NEXT')}"
+					title="${Loc.getMessage('SIGN_PREVIEW_PAGE_NEXT')}"
 					onclick="${() => {
+						if (this.#pageNumber >= this.#urls.length - 1)
+						{
+							return;
+						}
+
 						this.#pageNumber += 1;
 						this.#render();
 					}}"
 				>
-				</span>
+				</button>
 			</div>
 		`;
 		const zoom = Tag.render`
 			<div class="sign-preview__zoom">
-				<span
+				<button
+					type="button"
 					class="sign-preview__btn sign-preview__zoom_btn --plus"
+					aria-label="${Loc.getMessage('SIGN_PREVIEW_ZOOM_OUT')}"
+					title="${Loc.getMessage('SIGN_PREVIEW_ZOOM_OUT')}"
 					onclick="${() => {
+						if (this.#scale <= 1)
+						{
+							return;
+						}
+
 						this.#scale -= ratio;
 						this.#renderContent();
 						this.#renderZoom();
 					}}"
 				>
-				</span>
+				</button>
 				<span class="sign-preview__zoom_value">100%</span>
-				<span
+				<button
+					type="button"
 					class="sign-preview__btn sign-preview__zoom_btn --minus"
+					aria-label="${Loc.getMessage('SIGN_PREVIEW_ZOOM_IN')}"
+					title="${Loc.getMessage('SIGN_PREVIEW_ZOOM_IN')}"
 					onclick="${() => {
+						if (this.#scale >= 2)
+						{
+							return;
+						}
+
 						this.#scale += ratio;
 						this.#renderContent();
 						this.#renderZoom();
 					}}"
-				></span>
+				></button>
 			</div>
 		`;
 
@@ -296,18 +328,14 @@ export class Preview
 		const [prevBtn, content, nextBtn] = pagination.children;
 		const message = Loc.getMessage('SIGN_PREVIEW_PAGE');
 		const totalPages = this.#urls.length;
-		Dom.removeClass(prevBtn, '--disabled');
-		Dom.removeClass(nextBtn, '--disabled');
-		content.textContent = `${message} ${this.#pageNumber + 1}/${totalPages}`;
-		if (this.#pageNumber === 0)
-		{
-			Dom.addClass(prevBtn, '--disabled');
-		}
+		const isFirstPage = this.#pageNumber === 0;
+		const isLastPage = this.#pageNumber === totalPages - 1;
 
-		if (this.#pageNumber === totalPages - 1)
-		{
-			Dom.addClass(nextBtn, '--disabled');
-		}
+		prevBtn.disabled = isFirstPage;
+		nextBtn.disabled = isLastPage;
+		Dom.toggleClass(prevBtn, '--disabled', isFirstPage);
+		Dom.toggleClass(nextBtn, '--disabled', isLastPage);
+		content.textContent = `${message} ${this.#pageNumber + 1}/${totalPages}`;
 	}
 
 	#renderZoom()
@@ -316,21 +344,14 @@ export class Preview
 		const [zoomOutBtn, content, zoomInBtn] = zoom.children;
 		content.textContent = `${this.#scale * 100}%`;
 		const overflowed = this.#page.parentElement.parentElement;
-		if (this.#scale !== 1)
-		{
-			Dom.addClass(overflowed, '--overflowed');
-			Dom.removeClass(zoomOutBtn, '--disabled');
-			if (this.#scale === 2)
-			{
-				Dom.addClass(zoomInBtn, '--disabled');
-			}
-		}
-		else
-		{
-			Dom.addClass(zoomOutBtn, '--disabled');
-			Dom.removeClass(zoomInBtn, '--disabled');
-			Dom.removeClass(overflowed, '--overflowed');
-		}
+		const canZoomOut = this.#scale > 1;
+		const canZoomIn = this.#scale < 2;
+
+		zoomOutBtn.disabled = !canZoomOut;
+		zoomInBtn.disabled = !canZoomIn;
+		Dom.toggleClass(zoomOutBtn, '--disabled', !canZoomOut);
+		Dom.toggleClass(zoomInBtn, '--disabled', !canZoomIn);
+		Dom.toggleClass(overflowed, '--overflowed', canZoomOut);
 	}
 
 	set urls(urls: string[])

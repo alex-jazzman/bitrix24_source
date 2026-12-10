@@ -21,6 +21,8 @@ export const Await = Object.freeze({
 	byEmployeeInviteEmployee: 'byEmployeeInviteEmployee',
 	byEmployeeSignedByEmployee: 'byEmployeeSignedByEmployee',
 	byEmployeeReceivedByCompany: 'byEmployeeReceivedByCompany',
+	byEmployeeInviteReview: 'byEmployeeInviteReview',
+	byEmployeeProcessingTaskFailed: 'byEmployeeProcessingTaskFailed',
 
 	// KEDO annulment (STAGE-01): the annulment mark is cleared, signing is valid again
 	annulmentCanceledToEmployee: 'annulmentCanceledToEmployee',
@@ -42,6 +44,8 @@ export const Success = Object.freeze({
 	byEmployeeDoneEmployeeM: 'byEmployeeDoneEmployeeM',
 	byEmployeeDoneEmployeeF: 'byEmployeeDoneEmployeeF',
 	byEmployeeDoneCompany: 'byEmployeeDoneCompany',
+	byEmployeeAcceptedEmployee: 'byEmployeeAcceptedEmployee',
+	byEmployeeApprovedEmployee: 'byEmployeeApprovedEmployee',
 	doneB2bDocumentSigning: 'doneB2bDocumentSigning',
 });
 
@@ -86,6 +90,7 @@ export const Failure = Object.freeze({
 	byEmployeeStoppedToEmployeeM: 'byEmployeeStoppedToEmployeeM',
 	byEmployeeStoppedToEmployeeF: 'byEmployeeStoppedToEmployeeF',
 	byEmployeeExpiredToEmployee: 'byEmployeeExpiredToEmployee',
+	byEmployeeCancelledEmployee: 'byEmployeeCancelledEmployee',
 });
 
 export type SignButtonParams = {

@@ -46,7 +46,9 @@ export class Dropzone extends EventEmitter
 	{
 		this.node = Tag.render`
 			<div class="tasks-scrum__content-empty --empty-backlog" data-entity-id="${this.entity.getId()}">
-				${Loc.getMessage('TASKS_SCRUM_BACKLOG_DROPZONE_1')}
+				<button type="button" class="tasks-scrum__content-empty--btn-backlog" data-testid="tasks-scrum-backlog-dropzone-btn">
+					${Loc.getMessage('TASKS_SCRUM_BACKLOG_DROPZONE_1')}
+				</button>
 			</div>
 		`;
 
@@ -96,9 +98,9 @@ export class Dropzone extends EventEmitter
 		{
 			return Tag.render`
 				<div class="tasks-scrum__content-empty--text">
-					<span class="tasks-scrum__content-empty--btn-create">
+					<button type="button" class="tasks-scrum__content-empty--btn-create" data-testid="tasks-scrum-sprint-create-task-btn">
 						${Loc.getMessage('TASKS_SCRUM_SPRINT_BLANK_2')}
-					</span> ${Loc.getMessage('TASKS_SCRUM_SPRINT_BLANK_3')}
+					</button> ${Loc.getMessage('TASKS_SCRUM_SPRINT_BLANK_3')}
 				</div>
 			`;
 		}

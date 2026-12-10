@@ -36,6 +36,7 @@ return [
 		'im.v2.lib.counter',
 		'im.v2.lib.feature',
 		'im.v2.lib.menu',
+		'im.v2.lib.mute',
 		'im.v2.lib.recent',
 		'im.v2.lib.utils',
 		'im.v2.provider.service.recent',

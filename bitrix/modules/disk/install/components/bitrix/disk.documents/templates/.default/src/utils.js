@@ -40,7 +40,30 @@ function keepFocusThroughMenuClose(focusFn)
 	setTimeout(focusFn, 0);
 }
 
+// every failed cell asks for the same text, and an assertive announcement breaks the current one
+let lastAnnouncement = null;
+
+// ui.a11y is reached through its namespace: a static import would bind an extension the cells of
+// this bundle have to stay loadable without
+function announceAssertively(message)
+{
+	if (message === lastAnnouncement)
+	{
+		return;
+	}
+
+	lastAnnouncement = message;
+	BX.UI?.Accessibility?.LiveAnnouncer?.announce(message, 'assertive');
+}
+
+function forgetAnnouncement()
+{
+	lastAnnouncement = null;
+}
+
 export {
 	observeIntersection,
 	keepFocusThroughMenuClose,
+	announceAssertively,
+	forgetAnnouncement,
 }

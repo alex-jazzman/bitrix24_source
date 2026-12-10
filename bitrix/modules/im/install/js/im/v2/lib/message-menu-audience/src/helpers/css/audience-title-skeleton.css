@@ -1,0 +1,15 @@
+.bx-im-menu-message-audience-title-skeleton {
+	position: relative;
+}
+
+.bx-im-menu-message-audience-title-skeleton .ui-popup-menu-item-title-text {
+	visibility: hidden;
+}
+
+.bx-im-menu-message-audience-title-skeleton__line {
+	position: absolute;
+	top: 50%;
+	left: 0;
+	transform: translateY(-50%);
+	pointer-events: none;
+}

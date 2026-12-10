@@ -1,6 +1,7 @@
 jn.define('layout/ui/product-grid/components/property-collection', (require, exports, module) => {
 	const AppTheme = require('apptheme');
 	const { hint } = require('layout/ui/product-grid/components/hint');
+	const { Typography } = require('tokens');
 
 	class PropertyCollection extends LayoutComponent
 	{
@@ -41,7 +42,7 @@ jn.define('layout/ui/product-grid/components/property-collection', (require, exp
 							numberOfLines: 1,
 							style: {
 								color: AppTheme.colors.base5,
-								fontSize: 14,
+								...Typography.text4.getValue(),
 							},
 						}),
 					)),
@@ -54,7 +55,7 @@ jn.define('layout/ui/product-grid/components/property-collection', (require, exp
 						text: String(property.value),
 						style: {
 							color: AppTheme.colors.base3,
-							fontSize: 14,
+							...Typography.text4.getValue(),
 						},
 					})),
 				),

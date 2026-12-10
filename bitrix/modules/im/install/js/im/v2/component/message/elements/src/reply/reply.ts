@@ -1,4 +1,4 @@
-import { Type, Loc } from 'main.core';
+import { Dom, Type, Loc } from 'main.core';
 import { defineComponent } from 'ui.vue3';
 
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
@@ -11,7 +11,6 @@ import { type ImModelChat, type ImModelMessage, type ImModelUser, type ImModelFi
 import './css/reply-preview.css';
 
 const NO_CONTEXT_TAG = 'none';
-const NAME_MAX_LENGTH = 40;
 const GALLERY_STACK_MAX = 3;
 
 type ContactParams = {
@@ -37,6 +36,13 @@ export const Reply = defineComponent({
 			type: Boolean,
 			default: false,
 		},
+	},
+	setup(): { resizeObserver: ResizeObserver | null; containerWidth: number }
+	{
+		return {
+			resizeObserver: null,
+			containerWidth: 0,
+		};
 	},
 	data(): { isExpanded: boolean; isExpandable: boolean }
 	{
@@ -217,14 +223,9 @@ export const Reply = defineComponent({
 
 			return !this.messageFile.urlPreview;
 		},
-		truncatedFileName(): string
+		fileNameParts(): { base: string, extension: string }
 		{
-			if (!this.messageFile?.name)
-			{
-				return '';
-			}
-
-			return Utils.file.getShortFileName(this.messageFile.name, NAME_MAX_LENGTH);
+			return Utils.file.getFileNameParts(this.messageFile?.name ?? '');
 		},
 		iconClass(): string
 		{
@@ -391,14 +392,33 @@ export const Reply = defineComponent({
 	watch: {
 		replyText()
 		{
-			void this.updateToggleAvailability();
+			void this.updateToggleAvailability(true);
 		},
 	},
 	mounted()
 	{
+		this.initResizeObserver();
 		void this.updateToggleAvailability();
 	},
+	beforeUnmount()
+	{
+		this.resizeObserver?.disconnect();
+	},
 	methods: {
+		initResizeObserver(): void
+		{
+			this.containerWidth = (this.$el as HTMLElement).clientWidth;
+			this.resizeObserver = new ResizeObserver(([entry]) => {
+				if (!entry || entry.contentRect.width === this.containerWidth)
+				{
+					return;
+				}
+
+				this.containerWidth = entry.contentRect.width;
+				void this.updateToggleAvailability();
+			});
+			this.resizeObserver.observe(this.$el as HTMLElement);
+		},
 		toggleExpanded()
 		{
 			if (!this.isExpandable)
@@ -407,10 +427,18 @@ export const Reply = defineComponent({
 			}
 
 			this.isExpanded = !this.isExpanded;
+			if (!this.isExpanded)
+			{
+				void this.updateToggleAvailability();
+			}
 		},
-		async updateToggleAvailability()
+		async updateToggleAvailability(force = false)
 		{
 			await this.$nextTick();
+			if (this.isExpanded && !force)
+			{
+				return;
+			}
 
 			const textNode = this.$refs.text as HTMLElement;
 			if (!textNode)
@@ -418,13 +446,28 @@ export const Reply = defineComponent({
 				return;
 			}
 
+			const wasExpanded = this.isExpanded;
+			const quoteNode = this.$el as HTMLElement;
+			if (wasExpanded)
+			{
+				Dom.removeClass(quoteNode, '--expanded');
+				Dom.addClass(quoteNode, '--collapsed');
+			}
+
 			const isOverflowing = textNode.scrollHeight > textNode.clientHeight + 1;
-			this.isExpandable = isOverflowing;
+
+			if (wasExpanded && isOverflowing)
+			{
+				Dom.removeClass(quoteNode, '--collapsed');
+				Dom.addClass(quoteNode, '--expanded');
+			}
 
 			if (!isOverflowing)
 			{
 				this.isExpanded = false;
 			}
+
+			this.isExpandable = isOverflowing;
 		},
 		hasSelectedText(): boolean
 		{
@@ -541,7 +584,18 @@ export const Reply = defineComponent({
 								<div :class="iconClass" class="ui-icon" aria-hidden="true"><i></i></div>
 							</div>
 							<div class="bx-im-message-quote__file-caption">
-								<span class="bx-im-message-quote__file-name" data-testid="im-message-reply-file-name">{{ truncatedFileName }}</span>
+								<span
+									class="bx-im-message-quote__file-name"
+									:title="messageFile.name"
+									data-testid="im-message-reply-file-name"
+								>
+									<span class="bx-im-message-quote__file-name-base" data-testid="im-message-reply-file-name-base">{{ fileNameParts.base }}</span>
+									<span
+										v-if="fileNameParts.extension"
+										class="bx-im-message-quote__file-name-ext"
+										data-testid="im-message-reply-file-name-ext"
+									>{{ fileNameParts.extension }}</span>
+								</span>
 								<span
 									v-if="fileSize"
 									class="bx-im-message-quote__file-size"

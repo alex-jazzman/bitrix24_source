@@ -8,6 +8,7 @@ return [
 	'js' => './dist/lock-popup.bundle.js',
 	'css' => './dist/lock-popup.bundle.css',
 	'rel' => [
+		'biconnector.dialog-a11y',
 		'main.core',
 		'main.core.events',
 		'ui.banner-dispatcher',

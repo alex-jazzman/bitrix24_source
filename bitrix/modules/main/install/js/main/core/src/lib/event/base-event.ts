@@ -1,5 +1,13 @@
 import Type from '../type';
 import BaseError from '../base-error';
+
+function createDefaultOptions<DataType>(): { data: DataType }
+{
+	return {
+		data: {} as DataType,
+	};
+}
+
 /**
  * Implements base event object interface
  */
@@ -17,9 +25,7 @@ export default class BaseEvent<DataType = any, TargetType = any>
 		options: {
 			data?: DataType,
 			compatData?: Array<any>
-		} = {
-			data: {} as DataType,
-		},
+		} = createDefaultOptions<DataType>(),
 	)
 	{
 		this.setData(options.data);

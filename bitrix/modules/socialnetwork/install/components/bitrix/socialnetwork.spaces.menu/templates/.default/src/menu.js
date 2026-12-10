@@ -476,7 +476,7 @@ export class Menu
 				bindElement: bindElement,
 			});
 			this.#videoCall.subscribe('hd', () => {
-				this.#chat.startVideoCall();
+				this.#chat.startVideoCall(bindElement);
 			});
 			this.#videoCall.subscribe('chat', () => {
 				this.#chat.openChat();

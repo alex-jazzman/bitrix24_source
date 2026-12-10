@@ -11,19 +11,20 @@ export const ActionPlacement = Object.freeze({
 	Keyboard: 'keyboard',
 });
 
-export const EntityActionOrder = Object.freeze({
+export const EntityActionOrder = {
 	Important: 10,
+	AttachFile: 15,
 	Accomplice: 20,
 	Auditor: 30,
 	CreateTask: 40,
-	AttachFile: 45,
+	DeleteTask: 42,
 	Forward: 50,
 	Copy: 60,
 	MoveRight: 65,
 	MoveLeft: 66,
 	Delete: 70,
 	Cancel: 80,
-});
+};
 
 export type ActionPlacementValue = 'text' | 'entity' | 'keyboard';
 
@@ -90,11 +91,32 @@ function dispatchRegisteredAction(action: string): (context: ActionExecutionCont
 	return ({ item, trigger, dispatch }: ActionExecutionContext): mixed => dispatch(action, item, trigger);
 }
 
+const LinkState = Object.freeze({
+	Absent: false,
+	Present: true,
+});
+
+const hasLink = (item: CheckListModel): boolean => (item.link ?? null) !== null;
+
+// A link action needs the flag and the link of the item to agree. The flag remains the right, and
+// the client never recalculates it; but the server computes it while reading the card, so a link that arrived or
+// left through push would leave behind an action the server already refuses. An unavailable action is hidden,
+// never disabled. The group mode is excluded explicitly -- an entity action stays in the entity placement there,
+// and a link belongs to a single item.
+function canRunLinkAction(flag: string, expectedLink: boolean): (context: ActionAccessContext) => boolean
+{
+	return ({ item, isGroupMode }: ActionAccessContext): boolean => (
+		item.actions?.[flag] === true
+		&& hasLink(item) === expectedLink
+		&& !isGroupMode
+	);
+}
+
 const descriptors: ActionDescriptor[] = [
 	{
 		id: PanelAction.AttachFile,
-		placement: ActionPlacement.Text,
-		order: 10,
+		placement: ActionPlacement.Entity,
+		order: EntityActionOrder.AttachFile,
 		section: PanelSection.Attachments,
 		icon: Outline.ATTACH,
 		hint: 'TASKS_V2_CHECK_LIST_ITEM_ATTACH_HINT',
@@ -220,6 +242,33 @@ const descriptors: ActionDescriptor[] = [
 		isSelected: neverSelected,
 		handle: dispatchRegisteredAction(PanelAction.AssignAuditor),
 		interaction: popupInteraction,
+	},
+	{
+		id: PanelAction.CreateTask,
+		placement: ActionPlacement.Entity,
+		order: EntityActionOrder.CreateTask,
+		section: PanelSection.LinkedTask,
+		icon: Outline.LIST_TASKS_ADD,
+		hint: 'TASKS_V2_CHECK_LIST_ITEM_CREATE_TASK_HINT',
+		isAvailable: canRunLinkAction('createTask', LinkState.Absent),
+		isSelected: neverSelected,
+		handle: dispatchRegisteredAction(PanelAction.CreateTask),
+		// The handler hides the panel and opens the create form in a slider: nothing here holds the panel,
+		// and the button the focus would return to is gone with it, so focus goes back to the item row.
+		interaction: { holdPanel: false, returnFocus: 'item' },
+	},
+	{
+		id: PanelAction.DeleteTask,
+		placement: ActionPlacement.Entity,
+		order: EntityActionOrder.DeleteTask,
+		section: PanelSection.LinkedTask,
+		icon: Outline.TASK,
+		iconColor: 'var(--ui-color-accent-main-alert)',
+		hint: 'TASKS_V2_CHECK_LIST_ITEM_DELETE_TASK_HINT',
+		isAvailable: canRunLinkAction('deleteTask', LinkState.Present),
+		isSelected: neverSelected,
+		handle: dispatchRegisteredAction(PanelAction.DeleteTask),
+		interaction: { holdPanel: false, returnFocus: 'item' },
 	},
 	{
 		id: PanelAction.Forward,

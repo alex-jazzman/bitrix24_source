@@ -51,12 +51,10 @@ class FavoritePositionService
 
 		try
 		{
-			$rows = $this->repository->getPositions($userId);
-
 			if ($targetPosition === null)
 			{
 				$newPosition = $this->calculator->calculateNextPosition(
-					$rows === [] ? 0 : (int)$rows[0]['position'],
+					$this->repository->getTopPosition($userId) ?? 0,
 				);
 				$connection->commitTransaction();
 
@@ -68,6 +66,7 @@ class FavoritePositionService
 				return $result;
 			}
 
+			$rows = $this->repository->getPositions($userId);
 			$renumbered = [];
 			$newPosition = $this->calculator->calculateGapPosition($this->extractPositions($rows), $targetPosition);
 			if ($newPosition === null)
@@ -229,9 +228,13 @@ class FavoritePositionService
 			$desiredPosition = $this->calculator->calculateSequentialPosition($total - 1 - $index);
 			if ((int)$row['position'] !== $desiredPosition)
 			{
-				$this->repository->updatePosition($id, $desiredPosition);
 				$changes[$id] = $desiredPosition;
 			}
+		}
+
+		if ($changes !== [])
+		{
+			$this->repository->updatePositions($changes);
 		}
 
 		return $changes;

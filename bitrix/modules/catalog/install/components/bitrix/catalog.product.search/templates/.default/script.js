@@ -216,6 +216,14 @@ BX.Catalog.ProductSearchDialog = (function () {
 		}
 
 		BX.toggleClass(scope, 'is-expand');
+		if (BX.type.isElementNode(scope))
+		{
+			var toggle = scope.querySelector('.catalog-product-search-sku-toggle');
+			if (toggle)
+			{
+				toggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+			}
+		}
 		return false;
 	};
 
@@ -325,15 +333,35 @@ BX.Catalog.ProductSearchDialog = (function () {
 		}
 
 		var labelEl = BX(this.tableId + '_section_label');
-		labelEl.innerHTML = sectionId != '0' ? labelText + ' <span class="adm-s-search-tag-del" onclick="return '+this.tableId+'_helper.onSectionClick(0)"></span>' : '';
+		var resetLabel = BX.util.htmlspecialchars(labelEl.getAttribute('data-reset-label') || '');
+		labelEl.innerHTML = sectionId != '0'
+			? labelText + ' <button type="button" class="adm-s-search-tag-del" aria-label="' + resetLabel
+				+ '" onclick="return ' + this.tableId + '_helper.onSectionClick(0)"></button>'
+			: '';
 		labelEl.style.display = sectionId != '0' ? 'inline-block' : 'none';
 
 		return false;
 	};
 
+	ProductSearchDialog.prototype.onIblockOpenerKeyDown = function (event, element) {
+		if (event.key === 'Enter' || event.key === ' ')
+		{
+			event.preventDefault();
+			event.stopPropagation();
+			element.click();
+			return false;
+		}
+		return true;
+	};
+
 	ProductSearchDialog.prototype.toggleSection = function (cell) {
 		var res = !BX.hasClass(cell, 'adm-sub-submenu-open');
 		BX[res? 'addClass':'removeClass'](cell, 'adm-sub-submenu-open');
+		var toggle = BX.findChild(cell, {className: 'catalog-product-search-tree-toggle'}, true);
+		if (toggle)
+		{
+			toggle.setAttribute('aria-expanded', res ? 'true' : 'false');
+		}
 		return res;
 	};
 

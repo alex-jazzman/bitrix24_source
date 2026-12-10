@@ -17,7 +17,7 @@ export class TableNodeFormatter extends NodeFormatter
 			},
 			after({ element }: AfterCallbackOptions): HTMLElement {
 				const container = Tag.render`<div class="ui-typography-table-scroll"></div>`;
-				container.appendChild(element);
+				Dom.append(element, container);
 
 				return container;
 			},

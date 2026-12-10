@@ -22,6 +22,27 @@
 .ol-stat-rating-head-wrap.ol-stat-rating-head-4 { width: 80px; }
 .ol-stat-rating-head-wrap.ol-stat-rating-head-5 { width: 100px; }
 
+.ol-stat-vote-head { display: inline-flex; align-items: center; }
+.ol-stat-vote-head--editable,
+.ol-stat-vote-head--locked,
+.ol-stat-comment-head--editable,
+.ol-stat-comment-head--locked { cursor: pointer; }
+.ol-stat-vote-head--locked::before,
+.ol-stat-comment-head--locked::before {
+	content: '';
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	margin-right: 4px;
+	vertical-align: middle;
+	flex-shrink: 0;
+	-webkit-mask-image: var(--ui-icon-set__path_lock);
+	-webkit-mask-repeat: no-repeat;
+	-webkit-mask-position: center;
+	-webkit-mask-size: contain;
+	background: var(--ui-color-primary);
+}
+
 div.bx-openlines-dialog-long-run-proc div.bx-openlines-dialog-long-run-proc-popup { width: 520px; }
 div.bx-openlines-dialog-long-run-proc-popup {
 	overflow: hidden;

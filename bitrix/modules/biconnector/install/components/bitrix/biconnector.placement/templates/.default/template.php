@@ -36,7 +36,14 @@ if ($arResult)
 	{
 		?>
 		<div class="biconnector-dashboard-container">
-			<iframe frameborder="0" class="biconnector-dashboard-frame" height="100%" width="100%" src="<?=htmlspecialcharsbx($arResult['URL'])?>"></iframe>
+			<iframe
+				frameborder="0"
+				class="biconnector-dashboard-frame"
+				height="100%"
+				width="100%"
+				title="<?= htmlspecialcharsbx($arResult['FRAME_TITLE'] ?? '') ?>"
+				src="<?=htmlspecialcharsbx($arResult['URL'])?>"
+			></iframe>
 		</div>
 		<?php
 	}

@@ -4,6 +4,7 @@ $MESS["BIZPROC_EMPLOYEE_COMPATIBLE_MODE"] = "Enable compatibility mode for \"Bin
 $MESS["BIZPROC_LIMIT_SIMULTANEOUS_PROCESSES"] = "Maximum simultaneous processes for element";
 $MESS["BIZPROC_LIMIT_WHILE_ITERATIONS"] = "Maximum cycle iterations";
 $MESS["BIZPROC_LOG_CLEANUP_DAYS"] = "Number of days to keep business process log";
+$MESS['BIZPROC_LOG_NODES_PROGRESS'] = 'Log completed and skipped nodes in new workflow designer templates';
 $MESS["BIZPROC_LOG_SKIP_TYPES"] = "Don't log events";
 $MESS["BIZPROC_LOG_SKIP_TYPES_1_1"] = "activity start";
 $MESS["BIZPROC_LOG_SKIP_TYPES_2_1"] = "activity end";

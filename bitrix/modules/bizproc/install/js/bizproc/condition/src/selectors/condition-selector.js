@@ -2,6 +2,7 @@ import { Dom, Type, Event, Loc, Runtime, Tag, Text } from 'main.core';
 import { Popup, Menu } from 'main.popup';
 import { Button, CancelButton } from 'ui.buttons';
 import { BaseEvent, EventEmitter } from 'main.core.events';
+import { labelControls } from 'bizproc.a11y';
 
 import { Condition } from '../condition/condition';
 import { ConditionGroup } from '../condition/condition-group';
@@ -21,6 +22,14 @@ import 'ui.icon-set.main';
 import 'ui.icon-set.actions';
 
 const OPERATOR_MENU_MAX_HEIGHT = 320;
+// The field-type registry draws a value it has no client renderer for on the server and reports it here.
+const VALUE_RENDER_FINISHED_EVENT = 'BX.Bizproc.FieldType.onCustomRenderControlFinished';
+const VALUE_CONTROL_SELECTOR = (
+	'input:not([type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea'
+);
+const VALUE_GROUP_SELECTOR = (
+	'[data-role="user-selector"], [data-role="file-selector"], [data-role="bp-entity-selector"]'
+);
 
 export class ConditionSelector extends EventEmitter
 {
@@ -52,6 +61,8 @@ export class ConditionSelector extends EventEmitter
 	#viewMode: string = ConditionViewMode.Legacy;
 	#fieldSelector: ?ConditionFieldSelector = null;
 	#operatorMenu: ?Menu = null;
+	#printableLabelRequestId: number = 0;
+	#onValueRendered: ?(BaseEvent) => void = null;
 
 	constructor(condition, options: ?ConditionSelectorOptions)
 	{
@@ -92,7 +103,10 @@ export class ConditionSelector extends EventEmitter
 
 		if (!(this.#context instanceof ConditionContext))
 		{
-			this.#context = new SimpleConditionContext({ fields: this.#fields });
+			this.#context = new SimpleConditionContext({
+				fields: this.#fields,
+				documentType: options?.documentType,
+			});
 		}
 	}
 
@@ -138,6 +152,11 @@ export class ConditionSelector extends EventEmitter
 			serializeConditionValue(this.#condition.operator, this.#condition.value),
 		);
 		const conditionValueNode2 = this.#createSecondValueNode();
+		// `setLabelText()` cleans the label on every repaint, so the prefix of its name lives beside it.
+		const uid = Text.getRandom();
+		const labelId = `bp-condition-label-${uid}`;
+		const labelPrefixId = `bp-condition-label-prefix-${uid}`;
+		const labelPrefix = Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_TITLE');
 
 		const {
 			root,
@@ -168,15 +187,24 @@ export class ConditionSelector extends EventEmitter
 					/>
 					${conditionValueNode}
 					${conditionValueNode2}
-					<div class="bizproc-automation-popup-settings__condition-item_draggable" data-testid="bp-condition-drag">
+					<div
+						class="bizproc-automation-popup-settings__condition-item_draggable"
+						data-testid="bp-condition-drag"
+						aria-hidden="true"
+					>
 						<div class="ui-icon-set --more-points"></div>
 					</div>
-					<div
+					<span id="${labelPrefixId}" hidden>${Text.encode(labelPrefix)}</span>
+					<button
 						ref="labelNode"
+						type="button"
+						id="${labelId}"
 						class="bizproc-automation-popup-settings__condition-item_content"
 						data-testid="bp-condition-row-label"
-					></div>
-					${this.#createRemoveButton()}
+						aria-haspopup="dialog"
+						aria-labelledby="${labelPrefixId} ${labelId}"
+					></button>
+					${this.#createRemoveButton(labelId)}
 				</div>
 				${this.#createJoinerSwitcher()}
 			</div>
@@ -382,37 +410,57 @@ export class ConditionSelector extends EventEmitter
 		return [...valueWrapper.querySelectorAll(`[name="${name}"], [name="${name}[]"]`)];
 	}
 
-	#createRemoveButton(): HTMLDivElement
+	// The cross is named after the condition it removes: the prefix and the text of the row label.
+	#createRemoveButton(labelId: string): HTMLButtonElement
 	{
-		const { root, removeButtonNode } = Tag.render`
-			<div class="bizproc-automation-popup-settings__condition-item_close">
-				<div ref="removeButtonNode" class="ui-icon-set --cross-20" data-testid="bp-condition-remove"></div>
-			</div>
+		const prefixId = `bp-condition-remove-prefix-${Text.getRandom()}`;
+		const prefix = Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_REMOVE_ARIA_LABEL');
+		const button = Tag.render`
+			<button
+				type="button"
+				class="bizproc-automation-popup-settings__condition-item_close"
+				data-testid="bp-condition-remove"
+				aria-labelledby="${prefixId} ${labelId}"
+			>
+				<span id="${prefixId}" hidden>${Text.encode(prefix)}</span>
+				<span class="ui-icon-set --cross-20" aria-hidden="true"></span>
+			</button>
 		`;
-		Event.bind(removeButtonNode, 'click', this.removeCondition.bind(this));
+		Event.bind(button, 'click', this.removeCondition.bind(this));
 
-		return root;
+		return button;
 	}
 
 	#createJoinerSwitcher(): HTMLDivElement
 	{
+		const isAnd = this.#joiner === ConditionGroup.JOINER.And;
+		const groupLabel = Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_JOINER_GROUP_ARIA_LABEL');
 		const { root, switcherBtnAnd, switcherBtnOr, inputNode } = Tag.render`
-			<div class="bizproc-automation-popup-settings__condition-switcher" data-testid="bp-condition-logic-toggle">
+			<div
+				class="bizproc-automation-popup-settings__condition-switcher"
+				data-testid="bp-condition-logic-toggle"
+				role="group"
+				aria-label="${Text.encode(groupLabel)}"
+			>
 				<div class="bizproc-automation-popup-settings__condition-switcher_wrapper">
-					<span
+					<button
 						ref="switcherBtnAnd"
+						type="button"
 						class="bizproc-automation-popup-settings__condition-switcher_btn ${this.#joiner === 'AND' ? '--active' : ''}"
 						data-testid="bp-condition-logic-and"
+						aria-pressed="${isAnd ? 'true' : 'false'}"
 					>
 						${Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_CONDITION_AND')}
-					</span>
-					<span
+					</button>
+					<button
 						ref="switcherBtnOr"
+						type="button"
 						class="bizproc-automation-popup-settings__condition-switcher_btn ${this.#joiner === 'OR' ? '--active' : ''}"
 						data-testid="bp-condition-logic-or"
+						aria-pressed="${isAnd ? 'false' : 'true'}"
 					>
 						${Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_CONDITION_OR')}
-					</span>
+					</button>
 				</div>
 				<input
 					ref="inputNode"
@@ -433,6 +481,9 @@ export class ConditionSelector extends EventEmitter
 
 			Dom.toggleClass(switcherBtnOr, '--active');
 			Dom.toggleClass(switcherBtnAnd, '--active');
+			[switcherBtnAnd, switcherBtnOr].forEach((button) => {
+				Dom.attr(button, 'aria-pressed', String(Dom.hasClass(button, '--active')));
+			});
 		});
 
 		return root;
@@ -443,6 +494,11 @@ export class ConditionSelector extends EventEmitter
 		this.#condition = condition;
 		this.setLabelText();
 		this.bindLabelNode();
+	}
+
+	getEditButton(): ?HTMLElement
+	{
+		return this.labelNode ?? null;
 	}
 
 	setLabelText()
@@ -522,6 +578,25 @@ export class ConditionSelector extends EventEmitter
 	{
 		const operator = this.#condition.operator;
 		const value = this.#condition.value;
+		const requestId = ++this.#printableLabelRequestId;
+		const onLabelLoaded = (label) => {
+			if (
+				this.#condition
+				&& requestId === this.#printableLabelRequestId
+				&& labelNode === this.labelNode
+			)
+			{
+				const valueLabel = labelNode.querySelector('[data-role="value-label"]');
+				if (valueLabel)
+				{
+					valueLabel.textContent = label;
+				}
+			}
+		};
+		const options = {
+			documentType: this.#context.getDocumentType(),
+			onLabelLoaded,
+		};
 
 		if (operator === 'between')
 		{
@@ -532,10 +607,14 @@ export class ConditionSelector extends EventEmitter
 						'#VALUE_1#': BX.Bizproc.FieldType.formatValuePrintable(
 							field,
 							Type.isArrayFilled(value) ? value[0] : value,
+							null,
+							options,
 						),
 						'#VALUE_2#': BX.Bizproc.FieldType.formatValuePrintable(
 							field,
 							Type.isArrayFilled(value) ? value[1] : '',
+							null,
+							options,
 						),
 					},
 				)
@@ -544,7 +623,7 @@ export class ConditionSelector extends EventEmitter
 
 		if (!operator.includes('empty'))
 		{
-			return BX.Bizproc.FieldType.formatValuePrintable(field, value, labelNode);
+			return BX.Bizproc.FieldType.formatValuePrintable(field, value, labelNode, options);
 		}
 
 		return null;
@@ -724,11 +803,7 @@ export class ConditionSelector extends EventEmitter
 		const fields = this.filterFields();
 
 		const objectSelect = Tag.render`<input type="hidden" class="bizproc-automation-popup-settings-dropdown"/>`;
-		const { root: fieldSelectLabel, fieldSelect } = Tag.render`
-			<div class="bizproc-automation-popup-settings-dropdown" readonly="readonly" data-testid="bp-condition-field-trigger">
-				<input ref="fieldSelect" type="hidden" class="bizproc-automation-popup-settings-dropdown"/>
-			</div>
-		`;
+		const { root: fieldTriggerWrapper, fieldSelectLabel, fieldSelect } = this.#createFieldTrigger();
 
 		Event.bind(
 			fieldSelectLabel,
@@ -750,6 +825,7 @@ export class ConditionSelector extends EventEmitter
 
 		const valueInput = this.#getValueNode(selectedField, this.#condition.value, this.#condition.operator);
 		const valueWrapper = Tag.render`<div class="bizproc-automation-popup-settings" data-testid="bp-condition-value">${valueInput}</div>`;
+		this.#nameValueControls(valueWrapper);
 
 		const operatorSelect = this.createOperatorNode(selectedField, valueWrapper);
 		if (this.#condition.field !== '')
@@ -758,8 +834,11 @@ export class ConditionSelector extends EventEmitter
 		}
 
 		const { root: form, operatorWrapper } = Tag.render`
-			<form class="bizproc-automation-popup-select-block" data-testid="bp-condition-form">
-				<div class="bizproc-automation-popup-settings">${fieldSelectLabel}</div>
+			<form
+				class="bizproc-automation-popup-select-block bizproc-automation-condition-form"
+				data-testid="bp-condition-form"
+			>
+				${fieldTriggerWrapper}
 				<div ref="operatorWrapper" class="bizproc-automation-popup-settings">${operatorSelect}</div>
 				${valueWrapper}
 			</form>
@@ -777,52 +856,14 @@ export class ConditionSelector extends EventEmitter
 			bindElement: this.labelNode,
 			content: form,
 			closeByEsc: true,
+			ariaLabel: Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_TITLE'),
 			buttons: [
 				new Button({
 					color: Button.Color.PRIMARY,
 					text: Loc.getMessage('BIZPROC_JS_AUTOMATION_CHOOSE_BUTTON_CAPS'),
 					dataset: { testid: 'bp-condition-choose' },
 					onclick: () => {
-						this.#condition.setObject(objectSelect.value);
-						this.#condition.setField(fieldSelect.value);
-						this.#condition.setOperator(operatorWrapper.firstChild.value);
-
-						const valueInputs = this.#getPopupValueInputs(valueWrapper);
-
-						if (valueInputs.length > 0)
-						{
-							const lastInput = valueInputs[valueInputs.length - 1];
-							let value = lastInput.value;
-
-							if (this.#condition.operator === Operator.BETWEEN && valueInputs.length > 1)
-							{
-								value = [valueInputs[0].value, valueInputs[1].value];
-							}
-							else if (
-								isMultiValueOperator(this.#condition.operator)
-								&& lastInput.multiple
-							)
-							{
-								value = [...lastInput.selectedOptions].map((option) => option.value);
-							}
-
-							this.#condition.setValue(value);
-						}
-						else
-						{
-							this.#condition.setValue('');
-						}
-
-						this.setLabelText();
-
-						const field = this.getField(this.#condition.object, this.#condition.field);
-						if (field && field.Type === 'UF:address')
-						{
-							const input = valueWrapper.querySelector(`[name="${this.#fieldPrefix}value"]`);
-							this.#condition.setValue(input ? input.value : '');
-						}
-						this.updateValueNode();
-						this.emit('onChange', new BaseEvent({ data: { conditionSelector: this } }));
+						this.#applyPopupChoice(objectSelect, fieldSelect, operatorWrapper, valueWrapper);
 						this.popup.close();
 					},
 				}),
@@ -837,25 +878,187 @@ export class ConditionSelector extends EventEmitter
 			className: 'bizproc-automation-popup-set',
 			closeIcon: false,
 			autoHide: false,
-			events: {
-				onClose: () => {
-					this.popup.destroy();
-					if (this.fieldDialog)
-					{
-						this.fieldDialog.destroy();
-						delete this.fieldDialog;
-					}
-
-					delete this.popup;
-				},
-			},
+			events: this.#createPopupEvents(fieldSelectLabel),
 			titleBar: false,
 			angle: true,
 			overlay: { backgroundColor: 'transparent' },
 			offsetLeft: 45,
 		});
 
+		this.#subscribeValueRender(valueWrapper);
 		this.popup.show();
+	}
+
+	#createPopupEvents(firstControl: HTMLElement): Object
+	{
+		return {
+			// Runs before a focus trap activates, and the trap keeps a focus it finds on a control inside.
+			onAfterShow: () => {
+				if (this.#shouldTakeFocus(this.popup.getPopupContainer()))
+				{
+					firstControl.focus();
+				}
+			},
+			onClose: () => {
+				const shouldReturnFocus = this.#shouldReturnFocus(this.popup.getPopupContainer());
+				this.#unsubscribeValueRender();
+				this.popup.destroy();
+				if (this.fieldDialog)
+				{
+					this.fieldDialog.destroy();
+					delete this.fieldDialog;
+				}
+
+				delete this.popup;
+				if (shouldReturnFocus)
+				{
+					this.labelNode?.focus();
+				}
+			},
+		};
+	}
+
+	// The window opened from the row takes the focus onto its first control, unless one inside has it.
+	#shouldTakeFocus(popupContainer: HTMLElement): boolean
+	{
+		if (this.#viewMode !== ConditionViewMode.Legacy)
+		{
+			return false;
+		}
+
+		const activeElement = document.activeElement;
+
+		return !activeElement || activeElement === popupContainer || !popupContainer.contains(activeElement);
+	}
+
+	// The caption of the trigger is overwritten with the name of the picked field, so the prefix
+	// of its accessible name is a node of its own beside it.
+	#createFieldTrigger(): { root: HTMLElement, fieldSelectLabel: HTMLButtonElement, fieldSelect: HTMLInputElement }
+	{
+		const uid = Text.getRandom();
+		const triggerId = `bp-condition-field-trigger-${uid}`;
+		const prefixId = `bp-condition-field-prefix-${uid}`;
+		const prefix = Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_FIELD');
+
+		return Tag.render`
+			<div class="bizproc-automation-popup-settings">
+				<span id="${prefixId}" hidden>${Text.encode(prefix)}</span>
+				<button
+					ref="fieldSelectLabel"
+					type="button"
+					id="${triggerId}"
+					class="bizproc-automation-popup-settings-dropdown"
+					data-testid="bp-condition-field-trigger"
+					aria-haspopup="dialog"
+					aria-labelledby="${prefixId} ${triggerId}"
+				>
+					<input ref="fieldSelect" type="hidden" class="bizproc-automation-popup-settings-dropdown"/>
+				</button>
+			</div>
+		`;
+	}
+
+	#applyPopupChoice(objectSelect, fieldSelect, operatorWrapper, valueWrapper)
+	{
+		this.#condition.setObject(objectSelect.value);
+		this.#condition.setField(fieldSelect.value);
+		const selectedOperator = operatorWrapper.firstChild.value;
+		this.#condition.setOperator(selectedOperator);
+
+		const valueInputs = this.#getPopupValueInputs(valueWrapper);
+		let value = '';
+
+		if (valueInputs.length > 0)
+		{
+			const lastInput = valueInputs[valueInputs.length - 1];
+			value = lastInput.value;
+
+			if (this.#condition.operator === Operator.BETWEEN && valueInputs.length > 1)
+			{
+				value = [valueInputs[0].value, valueInputs[1].value];
+			}
+			else if (
+				isMultiValueOperator(this.#condition.operator)
+				&& lastInput.multiple
+			)
+			{
+				value = [...lastInput.selectedOptions].map((option) => option.value);
+			}
+
+			this.#condition.setValue(value);
+		}
+		else
+		{
+			this.#condition.setValue('');
+		}
+		if (this.#shouldRestoreOperatorAfterValueSet(selectedOperator, value))
+		{
+			this.#condition.setOperator(selectedOperator);
+		}
+
+		this.setLabelText();
+
+		const field = this.getField(this.#condition.object, this.#condition.field);
+		if (field && field.Type === 'UF:address')
+		{
+			const input = valueWrapper.querySelector(`[name="${this.#fieldPrefix}value"]`);
+			this.#condition.setValue(input ? input.value : '');
+			this.#condition.setOperator(selectedOperator);
+		}
+		this.updateValueNode();
+		this.emit('onChange', new BaseEvent({ data: { conditionSelector: this } }));
+	}
+
+	// The focus left inside the closing window, or dropped to the page with it, goes back to the row.
+	// A focus already moved elsewhere - by the user or by a focus trap - stays where it is.
+	#shouldReturnFocus(popupContainer: HTMLElement): boolean
+	{
+		if (this.#viewMode !== ConditionViewMode.Legacy)
+		{
+			return false;
+		}
+
+		const activeElement = document.activeElement;
+
+		return !activeElement || activeElement === document.body || popupContainer.contains(activeElement);
+	}
+
+	// The value is drawn by the field-type registry, whose controls carry no name of their own.
+	#nameValueControls(valueWrapper: HTMLElement)
+	{
+		labelControls(valueWrapper, Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_VALUE'), {
+			controlSelector: VALUE_CONTROL_SELECTOR,
+			groupSelector: VALUE_GROUP_SELECTOR,
+		});
+	}
+
+	// A control drawn on the server replaces its placeholder after the window has named the value,
+	// so the value is named again each time one arrives while the window is open.
+	#subscribeValueRender(valueWrapper: HTMLElement)
+	{
+		this.#unsubscribeValueRender();
+		if (this.#viewMode !== ConditionViewMode.Legacy)
+		{
+			return;
+		}
+
+		const fieldName = `${this.#fieldPrefix}value`;
+		this.#onValueRendered = (event: BaseEvent) => {
+			if (event.getData()?.fieldName === fieldName)
+			{
+				this.#nameValueControls(valueWrapper);
+			}
+		};
+		EventEmitter.subscribe(VALUE_RENDER_FINISHED_EVENT, this.#onValueRendered);
+	}
+
+	#unsubscribeValueRender()
+	{
+		if (this.#onValueRendered)
+		{
+			EventEmitter.unsubscribe(VALUE_RENDER_FINISHED_EVENT, this.#onValueRendered);
+			this.#onValueRendered = null;
+		}
 	}
 
 	onFieldSelectorClick(fieldSelectLabel, fieldSelect, fields, objectSelect, event)
@@ -931,12 +1134,11 @@ export class ConditionSelector extends EventEmitter
 	{
 		const field = this.getField(objectSelect.value, selectNode.value);
 		const operatorNode = this.createOperatorNode(field, valueWrapper);
+		const value = this.#shouldResetValueAfterFieldChange(this.#selectedField, field)
+			? ''
+			: this.#getCurrentPopupValue(valueWrapper, this.#condition.value)
+		;
 
-		// clean value if field types are different
-		if (field.Type !== this.#selectedField?.Type)
-		{
-			Dom.clean(valueWrapper);
-		}
 		this.#selectedField = field;
 
 		// keep selected operator if possible
@@ -946,24 +1148,66 @@ export class ConditionSelector extends EventEmitter
 		}
 
 		conditionWrapper.replaceChild(operatorNode, conditionWrapper.firstChild);
-		this.onOperatorChange(operatorNode, field, valueWrapper);
+		this.onOperatorChange(operatorNode, field, valueWrapper, value);
 	}
 
-	onOperatorChange(selectNode: Node, field: Object, valueWrapper: HTMLElement)
+	#shouldRestoreOperatorAfterValueSet(operator: string, value): boolean
 	{
-		const valueInput = valueWrapper.querySelector(`[name^="${this.#fieldPrefix}value"]`);
-		let value = valueInput?.value || this.#condition.value;
-		if (valueInput?.multiple)
+		return !(
+			(operator === Operator.IN || operator === Operator.NOT_IN)
+			&& Type.isArray(value)
+			&& value.every((item) => item === '')
+		);
+	}
+
+	#shouldResetValueAfterFieldChange(previousField: ?Object, field: Object): boolean
+	{
+		return Boolean(
+			previousField
+			&& (
+				field.Type !== previousField.Type
+				|| Boolean(field.Multiple) !== Boolean(previousField.Multiple)
+			),
+		);
+	}
+
+	#getCurrentPopupValue(valueWrapper: HTMLElement, fallback): mixed
+	{
+		const valueInputs = this.#getPopupValueInputs(valueWrapper);
+		if (valueInputs.length === 0)
 		{
-			value = [...valueInput.selectedOptions].map((option) => option.value);
+			return fallback;
 		}
+
+		const lastInput = valueInputs[valueInputs.length - 1];
+		if (valueInputs.length > 1)
+		{
+			return [valueInputs[0].value, valueInputs[1].value];
+		}
+
+		if (lastInput.multiple)
+		{
+			return [...lastInput.selectedOptions].map((option) => option.value);
+		}
+
+		return lastInput.value;
+	}
+
+	onOperatorChange(selectNode: Node, field: Object, valueWrapper: HTMLElement, value: mixed)
+	{
+		const isDomEvent = Type.isObjectLike(value) && value.target === selectNode;
+		const currentValue = arguments.length > 3 && !isDomEvent
+			? value
+			: this.#getCurrentPopupValue(valueWrapper, this.#condition.value)
+		;
 
 		Dom.clean(valueWrapper);
 
 		Dom.append(
-			this.#getValueNode(field, value, selectNode.value),
+			this.#getValueNode(field, adaptValueToOperator(selectNode.value, currentValue), selectNode.value),
 			valueWrapper,
 		);
+		this.#nameValueControls(valueWrapper);
 	}
 
 	#getValueNode(field: {}, value, operator: string): any
@@ -1090,6 +1334,8 @@ export class ConditionSelector extends EventEmitter
 				|| type === 'UF:crm'
 				|| type === 'UF:resourcebooking'
 				|| type === 'UF:url'
+				|| type === 'UF:iblock_element'
+				|| type === 'E:EList'
 			)
 			{
 				filtered.push(this.#fields[i]);
@@ -1146,6 +1392,13 @@ export class ConditionSelector extends EventEmitter
 					{
 						selector.subscribe('onOpenMenu', this.#onOpenMenu);
 					}
+					if (
+						['date', 'datetime'].includes(node.getAttribute('data-selector-type'))
+						&& node.nextElementSibling?.classList.contains('calendar-icon')
+					)
+					{
+						Dom.remove(node.nextElementSibling);
+					}
 					selector.renderTo(node);
 				}
 				else
@@ -1165,6 +1418,7 @@ export class ConditionSelector extends EventEmitter
 			attrs: { className: 'bizproc-automation-popup-settings-dropdown' },
 			dataset: { testid: 'bp-condition-operator' },
 		});
+		Dom.attr(select, 'aria-label', Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_OPERATOR'));
 
 		const operatorList = this.getOperators(field.Type, field.Multiple);
 		for (const operatorId in operatorList)

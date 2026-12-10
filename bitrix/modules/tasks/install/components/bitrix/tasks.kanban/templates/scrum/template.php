@@ -41,6 +41,8 @@ $filterInstance = $taskService->getFilterInstance(
 );
 
 $messages = Loc::loadLanguageFile(__FILE__);
+$data = $arResult['DATA'];
+$bulkActions = $data['bulkActions'] ?? ['enabled' => false, 'items' => []];
 
 Extension::load([
 	'tasks.kanban-sort',
@@ -52,11 +54,17 @@ Extension::load([
 	'ui.fonts.opensans',
 	'pull.queuemanager',
 ]);
-
 $isBitrix24Template = (SITE_TEMPLATE_ID === 'bitrix24' || SITE_TEMPLATE_ID === 'air');
-
-$data = $arResult['DATA'];
+$isIFrame = isset($_REQUEST['IFRAME']) && $_REQUEST['IFRAME'] === 'Y';
 ?>
+
+<?php if (defined('AIR_SITE_TEMPLATE')): ?>
+	<?php $this->setViewTarget($isIFrame ? 'above_pagetitle' : 'page_menu', 100); ?>
+	<div class="tasks-kanban-action-panel-container">
+		<div class="tasks-kanban-action-panel"></div>
+	</div>
+	<?php $this->endViewTarget(); ?>
+<?php endif; ?>
 
 <div id="scrum_kanban">
 	<div class="tasks-scrum-kanban-header-target-observer"></div>
@@ -135,7 +143,9 @@ $data = $arResult['DATA'];
 			setClientDate: <?= $arResult['NEED_SET_CLIENT_DATE'] ? 'true' : 'false'?>,
 			admins: <?= CUtil::PhpToJSObject(array_values($arResult['ADMINS']))?>,
 			ownerId: <?= (int) $arParams['USER_ID'] ?>,
+			currentUserId: <?= (int) $arResult['CURRENT_USER_ID'] ?>,
 			groupId: <?= (int) $arParams['GROUP_ID'] ?>,
+			bulkActions: <?= CUtil::PhpToJSObject($bulkActions, false, false, true) ?>,
 			customSectionsFields: <?= CUtil::phpToJSObject($arResult['POPUP_FIELDS_SECTIONS']);?>
 		};
 

@@ -37,7 +37,39 @@ final class AccessibleAncestorResolver
 			return [];
 		}
 
-		$path = $this->documentRepository->getDocumentPathToRoot($documentId, self::MAX_DEPTH);
+		return $this->keepVisible(
+			$this->documentRepository->getDocumentPathToRoot($documentId, self::MAX_DEPTH),
+			$collectionId,
+			$userId,
+		);
+	}
+
+	/**
+	 * The same cut for a place that was read and checked already: the chain is walked from that parent
+	 * and only inside that base (DocumentRepository::getAncestorsInCollection()).
+	 *
+	 * @return BreadcrumbAncestor[] ordered from the topmost visible ancestor down to the direct parent
+	 */
+	public function resolveAbove(int $collectionId, ?int $parentId, int $userId): array
+	{
+		if ($collectionId <= 0 || $userId <= 0)
+		{
+			return [];
+		}
+
+		return $this->keepVisible(
+			$this->documentRepository->getAncestorsInCollection($collectionId, $parentId, self::MAX_DEPTH),
+			$collectionId,
+			$userId,
+		);
+	}
+
+	/**
+	 * @param Document[] $path ordered from the topmost rung down to the direct parent
+	 * @return BreadcrumbAncestor[]
+	 */
+	private function keepVisible(array $path, int $collectionId, int $userId): array
+	{
 		$ancestors = [];
 		foreach ($path as $ancestor)
 		{
@@ -52,7 +84,7 @@ final class AccessibleAncestorResolver
 				continue;
 			}
 
-			$ancestors[] = new BreadcrumbAncestor($id, (string)$ancestor->getTitle());
+			$ancestors[] = new BreadcrumbAncestor($id, (string)$ancestor->getTitle(), $ancestor->getEmoji());
 		}
 		if ($ancestors === [])
 		{

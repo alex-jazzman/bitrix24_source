@@ -8,7 +8,7 @@ return [
 	'css' => 'dist/rating-stars.bundle.css',
 	'js' => 'dist/rating-stars.bundle.js',
 	'rel' => [
-		'main.polyfill.core',
+		'main.core',
 	],
-	'skip_core' => true,
+	'skip_core' => false,
 ];

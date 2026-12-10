@@ -1,0 +1,148 @@
+.disk-audit-log-retention-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-lg);
+	width: min(544px, calc(100vw - 96px));
+}
+
+.disk-audit-log-retention-dialog__skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-lg);
+}
+
+.disk-audit-log-retention-dialog__summary {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-md);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-accent-soft-blue-3);
+}
+
+.disk-audit-log-retention-dialog__summary-head {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-md);
+	min-height: 64px;
+}
+
+.disk-audit-log-retention-dialog__summary-text {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.disk-audit-log-retention-dialog__summary-caption {
+	color: var(--ui-color-base-2);
+}
+
+.disk-audit-log-retention-dialog__summary-value {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+.disk-audit-log-retention-dialog__summary-arrow {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+/* Generated picture (a document with a clock badge), not part of ui.system.illustration yet. */
+.disk-audit-log-retention-dialog__summary-picture {
+	flex: 0 0 auto;
+	width: 72px;
+	height: 72px;
+	margin: calc(-1 * var(--ui-space-stack-xs)) 0;
+	background: url('/bitrix/js/disk/audit-log/images/audit-log-retention.webp') center / contain no-repeat;
+}
+
+.disk-audit-log-retention-dialog__period-list {
+	display: grid;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: var(--ui-space-inline-xs);
+}
+
+.disk-audit-log-retention-dialog__period {
+	justify-content: center;
+	width: 100%;
+	box-sizing: border-box;
+}
+
+.disk-audit-log-retention-dialog__period:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.disk-audit-log-retention-dialog__decrease-warning {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	border: 1px solid var(--ui-color-accent-soft-red-1);
+	border-radius: var(--ui-border-radius-lg);
+}
+
+/* The library picture has transparent margins; pull it in so the visible tile lines up with the text. */
+.disk-audit-log-retention-dialog__notice-picture {
+	flex: 0 0 auto;
+	margin: calc(-1 * var(--ui-space-inset-2xs)) calc(-1 * var(--ui-space-inset-2xs2));
+}
+
+.disk-audit-log-retention-dialog__notice-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+}
+
+.disk-audit-log-retention-dialog__notice-description {
+	color: var(--ui-color-base-2);
+}
+
+.disk-audit-log-retention-dialog__note {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.disk-audit-log-retention-dialog__note-icon {
+	flex: 0 0 auto;
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.disk-audit-log-retention-dialog__note-text {
+	color: var(--ui-color-base-3);
+}
+
+.disk-audit-log-retention-confirmation__text {
+	width: min(372px, calc(100vw - 96px));
+	margin: 0;
+	color: var(--ui-color-base-2);
+}
+
+.disk-audit-log-retention-dialog__visually-hidden {
+	position: absolute;
+	overflow: hidden;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.disk-audit-log-retention-dialog__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--ui-space-inline-sm);
+}
+
+@media (forced-colors: active) {
+	.disk-audit-log-retention-dialog__period:focus-visible {
+		outline-color: Highlight;
+	}
+}

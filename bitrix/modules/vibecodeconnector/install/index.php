@@ -186,6 +186,13 @@ class Vibecodeconnector extends CModule
 			true,
 		);
 
+		CopyDirFiles(
+			$_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/vibecodeconnector/install/activities',
+			$_SERVER['DOCUMENT_ROOT'] . '/bitrix/activities',
+			true,
+			true,
+		);
+
 		$this->registerRouteFile();
 	}
 

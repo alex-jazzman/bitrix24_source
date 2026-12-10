@@ -1,0 +1,58 @@
+.ui-block-diagram {
+	position: relative;
+	height: 100%;
+	cursor: default;
+}
+
+/* The canvas takes the focus itself, so it draws the ring of the design system like every other
+   control of the extension. The ring goes inward: a consumer that clips its overflow would cut an
+   outward ring off, and the canvas fills the space its consumer gives it. It is a layer of its own and
+   not the outline of the root: the canvas layer is a positioned child with `z-index: 1` and paints over
+   an inset outline of its parent, so the focus of the root would not show at all. */
+.ui-block-diagram:focus-visible {
+	outline: none;
+}
+
+.ui-block-diagram:focus-visible:not(.--pointer-modality)::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	pointer-events: none;
+	border: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+}
+
+/* The active node is the focus of the canvas told apart inside it, so it wears the same ring, and only
+   while the canvas holds the focus. The ring goes outward: the frame of the selection and of the search
+   is drawn inside the node, and the two marks stay apart when they meet on one node. The node lives in
+   the scaled layer of the camera, so the ring divides by the zoom the camera writes on the node itself
+   to stay as wide on the screen. */
+.ui-block-diagram:focus-visible:not(.--pointer-modality) [data-active-descendant="activated-by-keyboard"] {
+	outline: calc(var(--ui-focus-outline-width) / var(--ui-block-diagram-camera-zoom, 1)) solid
+		var(--ui-color-focus-outline);
+	outline-offset: calc(var(--ui-focus-outline-offset) / var(--ui-block-diagram-camera-zoom, 1));
+}
+
+.ui-block-diagram.--grabbing {
+	cursor: grabbing !important;
+}
+
+.ui-block-diagram.--disabled {
+	pointer-events: none;
+}
+
+.ui-block-diagram.--cursor-ew-resize {
+	cursor: ew-resize !important;
+}
+
+.ui-block-diagram.--cursor-ns-resize {
+	cursor: ns-resize !important;
+}
+
+.ui-block-diagram.--cursor-nwse-resize {
+	cursor: nwse-resize !important;
+}
+
+.ui-block-diagram.--cursor-nesw-resize {
+	cursor: nesw-resize !important;
+}

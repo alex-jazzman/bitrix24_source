@@ -20,7 +20,36 @@ BX.Disk.ExternalLinkListClass = (function ()
 		this.grid.instance.removeRow(objectId);
 	};
 
-	ExternalLinkListClass.prototype.showExternalLink = function (externalId, objectId, link)
+	ExternalLinkListClass.prototype.showExternalLink = function (externalId, objectId)
+	{
+		BX.ajax({
+			url: BX.Disk.addToLinkParam(this.ajaxUrl, 'action', 'getExternalLink'),
+			method: 'POST',
+			dataType: 'json',
+			data: {
+				externalId: externalId,
+				objectId: objectId,
+				sessid: BX.bitrix_sessid(),
+				SITE_ID: BX.message('SITE_ID')
+			},
+			onsuccess: BX.delegate(function(response) {
+				if (!response || response.status != 'success' || !response.link)
+				{
+					BX.Disk.showModalWithStatusAction(
+						response && response.status != 'success' ? response : {status: 'error'}
+					);
+					return;
+				}
+
+				this.showExternalLinkWindow(response.link);
+			}, this),
+			onfailure: function() {
+				BX.Disk.showModalWithStatusAction({status: 'error'});
+			}
+		});
+	};
+
+	ExternalLinkListClass.prototype.showExternalLinkWindow = function (link)
 	{
 		BX.Disk.modalWindow({
 			modalId: 'bx-disk-external-link',

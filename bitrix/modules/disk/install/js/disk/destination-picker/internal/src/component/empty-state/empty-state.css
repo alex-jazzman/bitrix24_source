@@ -1,0 +1,35 @@
+/*
+ * Fills the work area rather than sitting at its top: whatever replaces the tree is
+ * centred in the space the tree would have taken.
+ */
+.disk-destination-picker-empty-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-stack-2xs);
+	/* The area around it has no height of its own to take a percentage from, so the state
+	   asks for the free space instead: as a growing item it fills the tree area and centres
+	   what it holds in the middle of it rather than at the top. */
+	flex: 1 1 auto;
+	padding: var(--ui-space-inset-lg);
+	text-align: center;
+}
+
+.disk-destination-picker-empty-state__image {
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+.disk-destination-picker-empty-state__title {
+	color: var(--ui-color-base-1);
+}
+
+.disk-destination-picker-empty-state__description {
+	color: var(--ui-color-base-3);
+}
+
+/* The action is a button of the design system and brings its own look; all it needs from
+   the state is the air between it and the text above. */
+.disk-destination-picker-empty-state__action {
+	margin-top: var(--ui-space-stack-xs);
+}

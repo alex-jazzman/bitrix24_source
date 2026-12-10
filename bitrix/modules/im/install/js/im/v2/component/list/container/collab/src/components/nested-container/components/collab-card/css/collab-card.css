@@ -19,7 +19,7 @@
 	position: absolute;
 	inset: -28px;
 	filter: blur(28px);
-	background-image: url('./images/default-background.png');
+	background-image: url('./images/default-background.webp');
 	background-size: cover;
 	background-position: center;
 	z-index: 1;

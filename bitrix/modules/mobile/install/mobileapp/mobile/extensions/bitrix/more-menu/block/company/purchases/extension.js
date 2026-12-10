@@ -8,7 +8,7 @@ jn.define('more-menu/block/company/purchases', (require, exports, module) => {
 
 	const { Card, CardCorner, CardDesign } = require('ui-system/layout/card');
 	const { IconView, Icon } = require('ui-system/blocks/icon');
-	const { Text2, Text5 } = require('ui-system/typography/text');
+	const { Text3, Text5 } = require('ui-system/typography/text');
 
 	const { openQRAuth } = require('qrauth/utils');
 	const { PerfPoint } = require('debug/prism');
@@ -72,7 +72,7 @@ jn.define('more-menu/block/company/purchases', (require, exports, module) => {
 								flex: 1,
 							},
 						},
-						Text2({
+						Text3({
 							testId: this.getTestId('title'),
 							text: Loc.getMessage('MORE_MENU_COMPANY_PURCHASES_TITLE'),
 							color: Color.base1,
@@ -133,8 +133,6 @@ jn.define('more-menu/block/company/purchases', (require, exports, module) => {
 				size: CHEVRON_SIZE,
 				style: {
 					marginLeft: Indent.XS.toNumber(),
-					// the row is aligned to its top, so the chevron is nudged onto the line of the title
-					marginTop: Indent.XS2.toNumber(),
 				},
 			});
 		}

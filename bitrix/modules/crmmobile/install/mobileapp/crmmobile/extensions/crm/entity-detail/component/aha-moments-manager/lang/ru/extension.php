@@ -13,5 +13,5 @@ $MESS['M_CRM_DETAIL_AHA_YOOCHECKS_FEATURE_1'] = 'Онлайн-платежи в 
 $MESS['M_CRM_DETAIL_AHA_YOOCHECKS_FEATURE_2'] = 'Не нужно покупать фискальный накопитель';
 $MESS['M_CRM_DETAIL_AHA_YOOCHECKS_FEATURE_3'] = 'Не нужно настраивать онлайн-кассу';
 $MESS['M_CRM_DETAIL_AHA_YOOCHECKS_FEATURE_4'] = 'Автоматическая отправка чеков в налоговую и покупателям';
-$MESS['M_CRM_DETAIL_AHA_YOOCHECKS_SUBTEXT'] = 'После подключения включите отправку чеков в личном кабинете ЮKаssа и в настройках платежной системы в Битрикс24';
+$MESS['M_CRM_DETAIL_AHA_YOOCHECKS_SUBTEXT'] = 'После подключения включите отправку чеков в личном кабинете ЮKassa и в настройках платежной системы в Битрикс24';
 $MESS['M_CRM_DETAIL_AHA_YOOCHECKS_BUTTON'] = 'Подключить ЮKassa';

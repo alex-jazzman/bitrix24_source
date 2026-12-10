@@ -9,6 +9,8 @@ use Bitrix\BizprocDesigner\Infrastructure\Rest\Controller\AbstractAgentRestContr
 use Bitrix\BizprocDesigner\Infrastructure\Rest\Dto\TemplateDto;
 use Bitrix\BizprocDesigner\Infrastructure\Rest\Exception\DraftSaveFailedException;
 use Bitrix\BizprocDesigner\Infrastructure\Rest\Exception\GraphValidationException;
+use Bitrix\BizprocDesigner\Infrastructure\Rest\Request\DraftAddRequest;
+use Bitrix\BizprocDesigner\Infrastructure\Rest\Service\GraphValidationErrorMapper;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Entity\WorkflowTemplateIdentifier;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Enum\RequestSource;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Result\AgentWorkflowValidationResult;
@@ -19,7 +21,7 @@ use Bitrix\Rest\V3\Attribute\DtoType;
 use Bitrix\Rest\V3\Exception\AccessDeniedException;
 use Bitrix\Rest\V3\Exception\EntityNotFoundException;
 use Bitrix\Rest\V3\Exception\SkipWriteToLogException;
-use Bitrix\Rest\V3\Interaction\Request\AddRequest;
+use Bitrix\Rest\V3\Exception\Validation\RequiredFieldInRequestException;
 use Bitrix\Rest\V3\Interaction\Response\GetResponse;
 
 /**
@@ -34,43 +36,48 @@ final class Draft extends AbstractAgentRestController
 	 * Validates blocks and connections, saves a draft and pushes it live to the open editor.
 	 * The user must click "Save" in the designer to publish.
 	 *
-	 * The graph replaces the whole content of the bound template. A graph the domain rejects is a failed
-	 * request here, unlike in the dry run of template.validate, but the two judge it the same way.
+	 * The graph replaces the whole content of the template the call names. A graph the domain rejects is a
+	 * failed request here, unlike in the dry run of template.validate, but the two judge it the same way.
+	 * An accepted graph is answered with the template it became and with the risks the dry run would name.
 	 *
 	 * @restMethod bizprocdesigner.template.draft.add
 	 * @throws AccessDeniedException
 	 * @throws DraftSaveFailedException
 	 * @throws EntityNotFoundException
 	 * @throws GraphValidationException
+	 * @throws RequiredFieldInRequestException
 	 */
-	public function addAction(AddRequest $request): GetResponse
+	public function addAction(DraftAddRequest $request): GetResponse
 	{
-		$subject = $this->resolveAuthorizedSubjectForBoundTemplate();
+		$subject = $this->resolveAuthorizedSubject($request->templateId);
 		$identifier = $subject->toIdentifier();
 		$userId = $subject->userId;
 
-		$limitsResult = $this->validateGraphLimits($this->rawGraph($request->fields));
+		$rawGraph = $this->rawGraph($request->fields);
+		$limitsResult = $this->validateGraphLimits($rawGraph);
 		if (!$limitsResult->isSuccess())
 		{
 			throw new GraphValidationException($limitsResult->getErrors());
 		}
 
 		$graph = $this->submittedGraph($request->fields);
-		$validateResult = $this->validateGraph($graph, $identifier);
+		$validateResult = $this->validateSubmission($request->fields, $graph, $identifier);
 		if (!$validateResult instanceof AgentWorkflowValidationResult)
 		{
 			throw new GraphValidationException($validateResult->getErrors());
 		}
 
-		// The declarations ride the same result the valid blocks ride, so the graph is written from the very
-		// reading of the wizard forms it was judged by. template.validate builds the same result and stops at the
-		// verdict, which is what keeps a dry run from touching the constants.
+		// The declarations and the metadata ride the same result the valid blocks ride, so the graph is written
+		// from the very reading of the wizard forms and of the body it was judged by. template.validate builds the
+		// same result and stops at the verdict, which is what keeps a dry run from touching the constants and from
+		// renaming the template.
 		$saveResult = Container::getAgentDraftService()->saveAndPush(
 			subject: $subject,
 			blocks: $validateResult->blocks,
 			connections: $validateResult->connections,
 			source: RequestSource::Rest,
 			setupConstantDeclarations: $validateResult->setupConstantDeclarations,
+			templateMetadata: $validateResult->templateMetadata,
 		);
 
 		$savedDraftId = $saveResult instanceof SaveTemplateDraftResponse ? $saveResult->getTemplateDraftId() : 0;
@@ -82,8 +89,16 @@ final class Draft extends AbstractAgentRestController
 			throw $refusal;
 		}
 
+		// The risks of the accepted graph come with the template it became, the same list template.validate
+		// would give, and the field is there even when empty: an agent tells "no risks" from "not reported".
 		return new GetResponse(
-			$this->getDtoMapper()->mapOne($this->savedTemplate($identifier->withDraftId($savedDraftId))),
+			$this->getDtoMapper()->mapOne([
+				...$this->savedTemplate($identifier->withDraftId($savedDraftId)),
+				'warnings' => GraphValidationErrorMapper::toWarnings(
+					$validateResult,
+					is_array($rawGraph['blocks']) ? $rawGraph['blocks'] : [],
+				),
+			]),
 		);
 	}
 

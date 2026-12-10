@@ -23,8 +23,12 @@ export const ReplicationSheetFooter = {
 			type: Object,
 			required: true,
 		},
+		isSaving: {
+			type: Boolean,
+			default: false,
+		},
 	},
-	emits: ['cancel', 'save'],
+	emits: ['close', 'save'],
 	setup(): { task: TaskModel }
 	{
 		return {
@@ -46,6 +50,11 @@ export const ReplicationSheetFooter = {
 	methods: {
 		async save(): void
 		{
+			if (this.isSaving)
+			{
+				return;
+			}
+
 			if (this.wasEmpty)
 			{
 				void fieldHighlighter.setContainer(this.$root.$el).highlight(replicationMeta.id);
@@ -57,17 +66,22 @@ export const ReplicationSheetFooter = {
 	template: `
 		<div class="tasks-field-replication-sheet-footer" data-testid="tasks-replication-sheet-footer">
 			<UiButton
+				:text="loc('TASKS_V2_REPLICATION_SAVE')"
+				:dataset="{ testid: 'tasks-replication-save-btn' }"
+				:size="ButtonSize.MEDIUM"
+				:color="ButtonColor.PRIMARY"
+				:loading="isSaving"
+				:disabled="isSaving"
+				@click="save"
+			/>
+			<UiButton
 				:text="loc('TASKS_V2_REPLICATION_CANCEL')"
+				:dataset="{ testid: 'tasks-replication-cancel-btn' }"
 				:size="ButtonSize.MEDIUM"
 				:color="ButtonColor.LIGHT"
 				:style="AirButtonStyle.PLAIN"
-				@click="$emit('cancel')"
-			/>
-			<UiButton
-				:text="loc('TASKS_V2_REPLICATION_SAVE')"
-				:size="ButtonSize.MEDIUM"
-				:color="ButtonColor.PRIMARY"
-				@click="save"
+				:disabled="isSaving"
+				@click="$emit('close')"
 			/>
 		</div>
 	`,

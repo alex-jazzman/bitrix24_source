@@ -1,15 +1,14 @@
 import { Extension, Type } from 'main.core';
-import { TileWidgetComponent } from 'ui.uploader.tile-widget';
-import { UploaderEvent, UploaderFile, Uploader } from 'ui.uploader.core';
+import { UploaderEvent, type Uploader, type UploaderFile, type UploaderOptions } from 'ui.uploader.core';
+import { TileWidgetComponent, type TileWidgetOptions } from 'ui.uploader.tile-widget';
 
-import type { FileIdReplaces, PersistentFileId, TempFileId } from '../types';
-import type { TileWidgetOptions } from 'ui.uploader.tile-widget';
-import type { UploaderOptions } from 'ui.uploader.core';
+import { type FileIdReplaces } from '../types';
 
 // @vue/component
 export const RagFileUploader = {
 	name: 'RagFileUploader',
 	components: { TileWidgetComponent },
+	inject: ['templateId'],
 	props: {
 		knowledgeBaseUid: {
 			type: String,
@@ -36,8 +35,11 @@ export const RagFileUploader = {
 
 			return {
 				controller: 'bizproc.fileUploader.KnowledgeBaseUploaderController',
+				// The option set is the salt of the signature of an upload token, so the save of the base asks
+				// the server for the uploaded files with this very pair.
 				controllerOptions: {
 					knowledgeBaseUid: this.knowledgeBaseUid,
+					templateId: this.templateId,
 				},
 				files: this.fileIds,
 				multiple: true,
@@ -78,7 +80,7 @@ export const RagFileUploader = {
 				return;
 			}
 
-			for (const [tempFileId: TempFileId, persistentFileId: PersistentFileId] of Object.entries(newValue))
+			for (const [tempFileId: string, persistentFileId: number] of Object.entries(newValue))
 			{
 				uploader
 					.getFiles()

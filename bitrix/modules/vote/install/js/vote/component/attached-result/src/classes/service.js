@@ -1,5 +1,17 @@
 import { BackendVotedUser } from '../types';
 
+export type OwnAnswerItem = {
+	id: number,
+	text: string,
+	user: BackendVotedUser | null,
+};
+
+export type OwnAnswersPage = {
+	items: OwnAnswerItem[],
+	hasMore: boolean,
+	nextAfterId: number | null,
+};
+
 export class VoteResultService
 {
 	#signedAttachId: number;
@@ -26,5 +38,21 @@ export class VoteResultService
 		const response = await BX.ajax.runAction('vote.AttachedVote.getAnswerVoted', { data, navigation });
 
 		return response?.data?.items ?? [];
+	}
+
+	async loadOwnAnswers(afterId: number = 0): Promise<OwnAnswersPage>
+	{
+		const data = {
+			signedAttachId: this.#signedAttachId,
+			afterId,
+		};
+
+		const response = await BX.ajax.runAction('vote.AttachedVote.getOwnAnswers', { data });
+
+		return {
+			items: response?.data?.items ?? [],
+			hasMore: response?.data?.hasMore === true,
+			nextAfterId: response?.data?.nextAfterId ?? null,
+		};
 	}
 }

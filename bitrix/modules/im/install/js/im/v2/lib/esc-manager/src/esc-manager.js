@@ -84,7 +84,7 @@ export class EscManager
 			return;
 		}
 
-		if (this.#handleChannelComments())
+		if (this.#handleOpenedComments())
 		{
 			return;
 		}
@@ -235,15 +235,34 @@ export class EscManager
 		return !MessengerSlider.getInstance().isFocused();
 	}
 
-	#handleChannelComments(): boolean
+	#handleOpenedComments(): boolean
 	{
-		const areCommentsOpened = Core.getStore().getters['messages/comments/areOpened'];
-		if (areCommentsOpened)
+		const store = Core.getStore();
+
+		if (store.getters['messages/comments/areOpened'])
 		{
 			this.#emitter.emit(EventType.dialog.closeComments);
+
+			return true;
 		}
 
-		return areCommentsOpened;
+		if (store.getters['messages/comments/isThreadPanelOpened'])
+		{
+			// the panel of a thread has two widths: Escape gives the wide one back to the feed of the
+			// parent first, and takes the thread away only from the narrow one
+			if (store.getters['messages/comments/isThreadPanelExpanded'])
+			{
+				void store.dispatch('messages/comments/setThreadPanelExpanded', false);
+
+				return true;
+			}
+
+			void store.dispatch('messages/comments/setThreadPanelClosed');
+
+			return true;
+		}
+
+		return false;
 	}
 
 	async #handleAdditionalRecentLists(): Promise<boolean>

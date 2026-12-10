@@ -61,6 +61,16 @@ return [
 			'allowInlineEdit' => false,
 			'textOnly' => true,
 		],
+		'bitrix:sale.basket.basket.line' => [
+			'type' => 'component',
+			'extra' => [
+				'showIf' => 'showCart',
+			],
+		],
+	],
+	'envelopes' => [
+		'basket-inline' => 'showCart',
+		'basket-float' => 'showCartOutsideOrder',
 	],
 	'style' => [
 		'block' => [

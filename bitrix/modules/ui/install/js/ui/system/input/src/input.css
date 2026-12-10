@@ -143,6 +143,12 @@
 	cursor: pointer;
 }
 
+/* A clickable field keeps the focus for the keyboard, while its value stays without an outline. */
+.ui-system-input.--clickable .ui-system-input-container:has(.ui-system-input-value:focus-visible) {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
 
 /* Chips */
 .ui-system-input-chips {
@@ -161,6 +167,10 @@
 	color: var(--label-color);
 	font-size: var(--label-font-size);
 	line-height: var(--label-line-height);
+}
+
+.ui-system-input-label:empty {
+	display: none;
 }
 
 .ui-system-input-label.--inline {
@@ -257,6 +267,13 @@
 
 .ui-system-input-cross:hover {
 	opacity: var(--ui-opacity-70);
+}
+
+/* The nested icon draws the cross: .ui-icon-set of the wrapper has no icon path and would mask it. */
+.ui-system-input-cross.--clear {
+	-webkit-mask-image: none;
+	mask-image: none;
+	background: none;
 }
 
 

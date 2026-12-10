@@ -1,8 +1,10 @@
 import {Hint} from "./hint";
 import {Image} from "./image";
+import { TileButtonMixin } from './tile-button-mixin';
 import {Label} from "./label";
 
 const TileLabelImgHint = {
+	mixins: [TileButtonMixin],
 	props: {
 		name: {
 			type: String,
@@ -64,7 +66,13 @@ const TileLabelImgHint = {
 			},
 		},
 	template: `
-		<div @click="onClick()" :class="classConteiner">
+		<div
+			@click="onClick()"
+			@keydown="onTileKeydown"
+			v-bind="tileButtonAttributes"
+			:class="classConteiner"
+			class="salescenter-a11y-focusable"
+		>
 			<div :class="classContent">
 				<template v-if="hasImg">
 					<tile-hint-block

@@ -1,4 +1,4 @@
-import { Text, Type } from 'main.core';
+import { Reflection, Text, Type } from 'main.core';
 import { BaseEvent } from 'main.core.events';
 import { checkListService } from 'tasks.v2.provider.service.check-list-service';
 
@@ -7,15 +7,21 @@ import { Animated, Outline } from 'ui.icon-set.api.vue';
 import { BMenu } from 'ui.system.menu.vue';
 import { type MenuItemOptions, type MenuOptions } from 'ui.system.menu';
 import { InteractivityChecker } from 'ui.a11y';
+import { TextMd, TextSm, TextXs } from 'ui.system.typography.vue';
 import 'ui.icon-set.animated';
 import 'ui.icon-set.outline';
 
-import { EventName, Model, normalizeAddCheckListFromTextPayload } from 'tasks.v2.const';
+import { EventName, GroupType, Model, Option, normalizeAddCheckListFromTextPayload } from 'tasks.v2.const';
+import { ahaMoments } from 'tasks.v2.lib.aha-moments';
+import { analytics } from 'tasks.v2.lib.analytics';
+import { Hint } from 'tasks.v2.component.elements.hint';
 import { fieldHighlighter } from 'tasks.v2.lib.field-highlighter';
 import { fileService, EntityTypes } from 'tasks.v2.provider.service.file-service';
 import { taskService } from 'tasks.v2.provider.service.task-service';
+import type { Slider } from 'main.sidepanel';
 import type { TaskModel } from 'tasks.v2.model.tasks';
 import type { CheckListModel } from 'tasks.v2.model.check-list';
+import { loadAutoLaunch } from './lib/extension-loader';
 import { CheckListManager } from './lib/check-list-manager';
 import { CheckListAddFromText } from './lib/check-list-add-from-text';
 import { splitTitles } from './lib/check-list-title-utils';
@@ -23,21 +29,39 @@ import { buildCheckListPickerMenuItems, selectEditableParentCheckLists } from '.
 
 import { checkListMeta } from './lib/check-list-meta';
 
+import './check-list-chip.css';
+
 const PICKER_MENU_CREATE_SECTION = 'createSection';
+
+// Let the field settle before the hint points at it, same delay and same reason as the files onboarding.
+const LINK_HINT_SHOW_DELAY = 1500;
 
 // @vue/component
 export const CheckListChip = {
 	components: {
 		Chip,
 		BMenu,
+		Hint,
+		TextMd,
+		TextSm,
+		TextXs,
 	},
 	inject: {
+		analytics: {},
+		cardType: {},
+		embedded: { default: false },
 		task: {},
 		taskId: {},
 		isEdit: {},
+		// The mini form of creation knows no templates and provides no such key.
+		isTemplate: { default: false },
 	},
 	props: {
 		isAutonomous: {
+			type: Boolean,
+			default: false,
+		},
+		isAnySheetShown: {
 			type: Boolean,
 			default: false,
 		},
@@ -56,6 +80,8 @@ export const CheckListChip = {
 			isPickerMenuShown: false,
 			pickerAnchor: null,
 			pickerText: '',
+			isLinkHintShown: false,
+			linkHintAnchor: null,
 		};
 	},
 	computed: {
@@ -192,6 +218,12 @@ export const CheckListChip = {
 		},
 	},
 	watch: {
+		checkLists(): void
+		{
+			// The field is drawn only once the checklists arrive, so the attempt from mounted() may find no
+			// anchor yet; this brings it back. A second popup is ruled out by the dedup of the session.
+			void this.tryShowLinkHint();
+		},
 		isOpen(): void
 		{
 			this.syncChipAria();
@@ -210,18 +242,30 @@ export const CheckListChip = {
 		});
 
 		this.checkListAddFromText = new CheckListAddFromText(this.taskId);
+
+		this.linkHintTimer = null;
+		this.isUnmounted = false;
 	},
 	mounted(): void
 	{
 		this.$bitrix.eventEmitter.subscribe(EventName.AddCheckListFromText, this.handleAddFromText);
 		this.$bitrix.eventEmitter.subscribe(EventName.CloseCheckList, this.handleFieldClose);
 
+		void this.tryShowLinkHint();
 		this.syncChipAria();
 	},
 	beforeUnmount(): void
 	{
 		this.$bitrix.eventEmitter.unsubscribe(EventName.AddCheckListFromText, this.handleAddFromText);
 		this.$bitrix.eventEmitter.unsubscribe(EventName.CloseCheckList, this.handleFieldClose);
+
+		this.isUnmounted = true;
+
+		clearTimeout(this.linkHintTimer);
+
+		// Unmounting between setActive() and the close of the popup would keep every other
+		// aha moment of the page suppressed, so the slot is released here as well.
+		ahaMoments.setInactive(Option.AhaCheckListItemTaskPopup);
 	},
 	methods: {
 		handleClick(): void
@@ -263,6 +307,8 @@ export const CheckListChip = {
 		},
 		async handleSelectExistingCheckList(checkList: CheckListModel, text: string): Promise<void>
 		{
+			// Appending items to an existing list is not the addition of a check list, so nothing
+			// is reported here: the sheet counts only a new root list as an addition too.
 			const outcome = await this.checkListAddFromText.addToCheckList(checkList, text, this.isEdit);
 
 			this.emitCheckListAddResolved();
@@ -288,8 +334,26 @@ export const CheckListChip = {
 			if (this.isEdit)
 			{
 				checkListService.save(this.taskId, this.checkLists)
-					.then(() => this.persistExpandedStateByNodeId(checkListId))
-					.catch(() => {});
+					.then((saveResult) => {
+						this.persistExpandedStateByNodeId(checkListId);
+
+						// An unconfirmed save leaves the addition to the save that stores it.
+						if (!checkListService.isSaveConfirmed(this.taskId, saveResult))
+						{
+							return;
+						}
+
+						this.sendAnalytics(true);
+						this.emitCheckListAddSaved();
+					})
+					.catch(() => {
+						this.sendAnalytics(false);
+					});
+			}
+			else
+			{
+				// Create mode: checklists are saved with the task, so the list is already added.
+				this.sendAnalytics(true);
 			}
 
 			this.emitCheckListAddResolved();
@@ -380,6 +444,24 @@ export const CheckListChip = {
 
 				check();
 			});
+		},
+		sendAnalytics(isSuccess: boolean): void
+		{
+			const group = this.$store.getters[`${Model.Groups}/getById`](this.task.groupId);
+
+			analytics.sendCheckListAdd(this.analytics, {
+				cardType: this.cardType,
+				embedded: this.embedded,
+				isSuccess,
+				taskId: this.taskId,
+				viewersCount: this.task.auditorsIds?.length ?? 0,
+				coexecutorsCount: this.task.accomplicesIds?.length ?? 0,
+				collabId: group?.type === GroupType.Collab ? group.id : null,
+			});
+		},
+		emitCheckListAddSaved(): void
+		{
+			this.$bitrix.eventEmitter.emit(EventName.CheckListAddFromTextSaved);
 		},
 		emitCheckListAddResolved(): void
 		{
@@ -529,6 +611,118 @@ export const CheckListChip = {
 		{
 			return this.checkLists.filter((checklist: CheckListModel) => checklist.parentId === 0).length;
 		},
+		/**
+		 * The hint goes by the scenario of the card and not through the queue of banners: under the open slider of
+		 * the card the promos of the portal are suppressed anyway, so there is nobody left to take turns with, and
+		 * the neighbouring aha moments are kept apart by their shared slot instead. What the queue did give — the
+		 * right to appear on top — is asked for by hand below. Every check is a way out that spends nothing.
+		 */
+		async tryShowLinkHint(): Promise<void>
+		{
+			// A template has no action to create a task from an item, so the single show must not be spent there.
+			if (this.isTemplate)
+			{
+				return;
+			}
+
+			// Whether the user is due the hint at all is decided by the server: the client only reads its answer.
+			if (!ahaMoments.shouldShow(Option.AhaCheckListItemTaskPopup))
+			{
+				return;
+			}
+
+			await this.$nextTick();
+
+			const anchor = this.getLinkHintAnchor();
+			if (anchor === null)
+			{
+				return;
+			}
+
+			const { Launcher } = await loadAutoLaunch();
+
+			// The card may be gone by the time the extension arrives: an unmounted chip shows nothing.
+			if (this.isUnmounted)
+			{
+				return;
+			}
+
+			if (!Launcher.canShowOnTop({ slider: this.getAnchorSlider(anchor) }))
+			{
+				return;
+			}
+
+			// A sheet of the card covers the anchor.
+			if (this.isAnySheetShown)
+			{
+				return;
+			}
+
+			// A neighbouring aha moment could have taken the slot while the extension was on its way.
+			if (!ahaMoments.shouldShow(Option.AhaCheckListItemTaskPopup))
+			{
+				return;
+			}
+
+			this.showLinkHint(anchor);
+		},
+		showLinkHint(anchor: HTMLElement): void
+		{
+			this.linkHintAnchor = anchor;
+
+			ahaMoments.setActive(Option.AhaCheckListItemTaskPopup);
+
+			// In-session dedup so a re-firing trigger does not open a second popup.
+			ahaMoments.setPopupShown(Option.AhaCheckListItemTaskPopup);
+
+			this.linkHintTimer = setTimeout(() => {
+				this.isLinkHintShown = true;
+			}, LINK_HINT_SHOW_DELAY);
+		},
+		handleLinkHintClose(): void
+		{
+			this.spendLinkHint();
+		},
+		handleLinkHintUnderstood(): void
+		{
+			this.spendLinkHint();
+		},
+		/**
+		 * The hint is shown exactly once (AC-043), so every deliberate way out of it — the cross, Esc, the answer —
+		 * spends the show. A click beside the hint is not one of them: the popup keeps autoHide off.
+		 */
+		spendLinkHint(): void
+		{
+			ahaMoments.setShown(Option.AhaCheckListItemTaskPopup);
+
+			this.hideLinkHint();
+		},
+		hideLinkHint(): void
+		{
+			this.isLinkHintShown = false;
+			ahaMoments.setInactive(Option.AhaCheckListItemTaskPopup);
+		},
+		getLinkHintAnchor(): ?HTMLElement
+		{
+			// A card that has checklists must point at the field itself (AC-044) and waits for it to be drawn;
+			// the chip is a legitimate anchor only where there are none: an empty card and the create form.
+			if (Type.isArrayFilled(this.task.checklist))
+			{
+				return this.$root.$el?.querySelector?.(`[data-task-field-id="${checkListMeta.id}"]`) ?? null;
+			}
+
+			return this.getChipElement();
+		},
+		getAnchorSlider(anchor: HTMLElement): ?Slider
+		{
+			// The card lives inside an open slider of the same document, so the hint hands its own slider over as
+			// the context of the check: only the surfaces opened above that slider must suppress the hint.
+			const sidePanel = Reflection.getClass('BX.SidePanel.Instance');
+
+			return sidePanel?.getOpenSliders().find((slider: Slider) => {
+				return slider.getContainer()?.contains(anchor);
+			}) ?? null;
+		},
 		getCompletedCount(): number
 		{
 			return this.checkLists.filter((checklist: CheckListModel) => {
@@ -552,5 +746,32 @@ export const CheckListChip = {
 			:options="pickerMenuOptions"
 			@close="isPickerMenuShown = false"
 		/>
+		<Hint
+			v-if="isLinkHintShown"
+			:bindElement="linkHintAnchor"
+			:options="{
+				closeIcon: true,
+				autoHide: false,
+				minWidth: 340,
+				maxWidth: 340,
+				bindOptions: { forceBindPosition: true },
+			}"
+			@close="handleLinkHintClose"
+		>
+			<div class="tasks-check-list-link-hint">
+				<TextMd className="tasks-check-list-link-hint-text" accent>
+					{{ loc('TASKS_V2_CHECK_LIST_LINK_AHA_TITLE') }}
+				</TextMd>
+				<TextSm className="tasks-check-list-link-hint-text">
+					{{ loc('TASKS_V2_CHECK_LIST_LINK_AHA_TEXT') }}
+				</TextSm>
+				<TextXs
+					className="tasks-check-list-link-hint-action"
+					@click.stop="handleLinkHintUnderstood"
+				>
+					{{ loc('TASKS_V2_CHECK_LIST_LINK_AHA_UNDERSTOOD') }}
+				</TextXs>
+			</div>
+		</Hint>
 	`,
 };

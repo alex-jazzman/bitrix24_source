@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Call = this.BX.Call || {};
-(function (exports, im_public, rest_client, main_core, main_core_events, call_lib_callManager, call_core, calendar_compacteventformLauncher, calendar_sharing_interface, call_lib_analytics, call_adapter_logger, call_adapter_clipboard, call_legacy_component_elements, call_lib_syncTabBannerLauncher) {
+(function (exports, im_public, rest_client, main_core, call_lib_callManager, call_core, calendar_compacteventformLauncher, calendar_sharing_interface, call_lib_analytics, call_adapter_logger, call_adapter_clipboard, call_legacy_component_elements, call_lib_syncTabBannerLauncher) {
 	'use strict';
 
 	const VALID_SIZES = new Set(['large', 'medium', 'small']);
@@ -101,15 +101,12 @@ this.BX.Call = this.BX.Call || {};
 	`
 	};
 
-	// CompactEventForm sets this namespace and emits 'onClose' when it is really closed
-	const COMPACT_FORM_CLOSE_EVENT = 'BX.Calendar.CompactEventForm:onClose';
 	class SyncPageService {
 		#actionMap;
 		#isStarting = false;
 		#isOpeningMeetingForm = false;
 		#isOpeningFreeSlots = false;
 		#meetingFormLauncher = null;
-		#meetingFormCloseSubscribed = false;
 		constructor() {
 			this.#actionMap = {
 				'start-call': () => this.#handleStartCall(),
@@ -241,12 +238,21 @@ this.BX.Call = this.BX.Call || {};
 				return;
 			}
 			this.#isOpeningMeetingForm = true;
-			this.#subscribeMeetingFormClose();
 			try {
 				// a single launcher reuses its own form, so a repeated show replaces the popup
 				// instead of stacking an independent one
-				this.#meetingFormLauncher ??= new calendar_compacteventformLauncher.CompactFormLauncher();
-				await this.#meetingFormLauncher.showNewEventForm({
+				this.#meetingFormLauncher ??= new calendar_compacteventformLauncher.CompactFormLauncher({
+					onClose: ({
+						launcher
+					}) => {
+						if (launcher !== this.#meetingFormLauncher) {
+							return;
+						}
+						this.#isOpeningMeetingForm = false;
+					}
+				});
+				const launcher = this.#meetingFormLauncher;
+				await launcher.showNewEventForm({
 					eventType: '#call_sync#'
 				});
 
@@ -257,15 +263,6 @@ this.BX.Call = this.BX.Call || {};
 				// the form never opened, so no close event will arrive to release the guard
 				this.#isOpeningMeetingForm = false;
 			}
-		}
-		#subscribeMeetingFormClose() {
-			if (this.#meetingFormCloseSubscribed) {
-				return;
-			}
-			this.#meetingFormCloseSubscribed = true;
-			main_core_events.EventEmitter.subscribe(COMPACT_FORM_CLOSE_EVENT, () => {
-				this.#isOpeningMeetingForm = false;
-			});
 		}
 		async #handleFreeSlots() {
 			call_lib_analytics.Analytics.getInstance().sync.onOpenSlotsClick();
@@ -526,5 +523,5 @@ this.BX.Call = this.BX.Call || {};
 
 	exports.SyncPage = SyncPage;
 
-})(this.BX.Call.Component = this.BX.Call.Component || {}, BX.Messenger.v2.Lib, BX, BX, BX.Event, BX.Call.Lib, BX.Call, BX.Calendar, BX.Calendar.Sharing, BX.Call.Lib, BX.Call.Adapter, BX.Call.Adapter, BX.Call.Legacy.Component.Elements, BX.Call.Lib);
+})(this.BX.Call.Component = this.BX.Call.Component || {}, BX.Messenger.v2.Lib, BX, BX, BX.Call.Lib, BX.Call, BX.Calendar, BX.Calendar.Sharing, BX.Call.Lib, BX.Call.Adapter, BX.Call.Adapter, BX.Call.Legacy.Component.Elements, BX.Call.Lib);
 //# sourceMappingURL=sync-page.bundle.js.map

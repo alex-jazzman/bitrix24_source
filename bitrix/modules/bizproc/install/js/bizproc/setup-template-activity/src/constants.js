@@ -43,6 +43,11 @@ export const EDITING_MODES = Object.freeze({
 export const CONSTANT_ID_PREFIX = 'SetupTemplateActivity_';
 export const SETUP_TEMPLATE_ACTIVITY_SOURCE = 'SetupTemplateActivity';
 
+// Container of the preview: the panel left of the settings, drawn by the editor, and the event the
+// editor is asked to open and to close it by.
+export const PREVIEW_PANEL_ID: string = 'preview-panel';
+export const PREVIEW_PANEL_EVENT: string = 'BX.Bizproc:setuptemplateactivity:preview';
+
 export const PRESET_TITLE_ICONS = {
 	IMAGE: 'o-image',
 	ATTACH: 'o-attach',

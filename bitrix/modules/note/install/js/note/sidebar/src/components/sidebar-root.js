@@ -1,37 +1,94 @@
-import { TreeNode } from './tree-node';
+import { indentStepFor, TreeNode } from './tree-node';
+import { CollectionRowMenu } from './collection-row-menu';
 import { SidebarSearchRow } from './sidebar-search-row';
 import { SidebarRail } from './sidebar-rail';
 import { SidebarFooter } from './sidebar-footer';
 import { SidebarLoader } from './sidebar-loader';
 import { ExpandTransition } from './expand-transition';
 import { FavoritesSection } from './favorites-section';
-import { controlsAlwaysVisible, rowNameReserve } from '../utils/row-controls';
+import { ScrollArea } from './scroll-area';
+import { markDragPicture } from '../utils/drag-picture';
 import { markSectionMotion } from '../utils/drop-motion';
+import { focusFirstOnScreen, isRowGone, restoreRowFocus, rowFallbacks, watchFocusMoves } from '../utils/row-focus';
+import { queueMove } from '../utils/move-queue';
+import { documentMoveAnnouncement } from '../utils/move-announcement';
+import { resolveDragScrollArea } from '../utils/drag-scroll-area';
+import { shareSectionRoom } from '../utils/section-shares';
+import { requestTemplates } from '../services/templates-request';
+import { measureTitleCut, writeTitleCut } from '../utils/title-copy';
 import { Dom, Event, Loc, Type } from 'main.core';
 import { markRaw } from 'ui.vue3';
-import { BIcon } from 'ui.icon-set.api.vue';
+import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
+import { LiveAnnouncer } from 'ui.a11y';
 import { NoteAnalytics } from 'note.analytics';
+import { ActionMenuButton, ActionMenuService } from 'note.ui.action-menu';
+import { Tooltip } from 'ui.system.tooltip';
 import type { Collection } from '../type';
+import { KeyboardMove } from '../application/keyboard-move-service';
+import { hasSubscriptionSurface, SUBSCRIPTION_SCOPE_DOCUMENT } from 'note.ui.document-history';
+
+function announcement(code: string, doc: Object): string
+{
+	return String(Loc.getMessage(code, { '#TITLE#': String(doc?.title ?? '') }) || '');
+}
+
+// A knowledge base has neighbours above and below it and nothing else, so the pair of keys the tree
+// uses to nest a row has nothing to nest here.
+const COLLECTION_MOVE_BY_KEY = Object.freeze({
+	ArrowUp: KeyboardMove.UP,
+	ArrowDown: KeyboardMove.DOWN,
+});
+const COLLECTION_MOVE_SHORTCUTS = 'Control+Shift+ArrowUp Control+Shift+ArrowDown';
+
+// How long the scrollbar stays visible after scrolling stops when there is no pointer.
+const SCROLLBAR_FLASH_MS = 900;
 
 // The share of a section no other section may take from it, in rows. Five is what makes a list read as
 // a list: below that the section is a hint that something is there rather than a way to get to it.
 const SECTION_FLOOR_ROWS = 5;
 const SECTION_ROW_HEIGHT = 32;
 
-// How long the bar of an area stays up after the scrolling stops. Long enough to read as a fade of the
-// same gesture, short enough not to sit over the rows once the list is still.
-const SCROLLBAR_FLASH_MS = 900;
-
 // The height transition of a section plus slack, so the panel is unmarked after the motion and not in
 // the middle of it. Held here rather than read back from the stylesheet: the value the sections move
 // over is one and the same, and a share published while unmarked lands in one step.
 const SECTION_SHARE_MS = 320;
 
+// A phone takes a tap for hover, and a screen without hover has nothing to rest the pointer on.
+function isTouchLayout(): boolean
+{
+	return Dom.hasClass(document.documentElement, 'note-mobile') || window.matchMedia('(hover: none)').matches;
+}
+
+// The room a box keeps above and below whatever it holds.
+function blockPadding(element: HTMLElement): number
+{
+	const style = getComputedStyle(element);
+
+	return (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
+}
+
+// The strip a list area keeps clear at its right edge for its bar - the classic bar itself, or the lane of an
+// overlay one - read off a hidden area of the same kind.
+function measureAreaGutter(root: HTMLElement): number
+{
+	const probe = document.createElement('div');
+	probe.className = 'tree-scroll';
+	probe.setAttribute('aria-hidden', 'true');
+	probe.style.cssText = 'position: absolute; visibility: hidden; width: 100px; height: 1px; pointer-events: none;';
+	root.append(probe);
+	const lane = Number.parseFloat(getComputedStyle(probe).getPropertyValue('--note-scroll-lane')) || 0;
+	const gutter = probe.offsetWidth - probe.clientWidth + lane;
+	probe.remove();
+
+	return Math.max(0, gutter);
+}
+
 export const SidebarRootComponent = {
 	name: 'SidebarRootComponent',
 	components: {
 		TreeNode,
+		CollectionRowMenu,
 		SidebarSearchRow,
 		SidebarRail,
 		SidebarFooter,
@@ -39,12 +96,30 @@ export const SidebarRootComponent = {
 		BIcon,
 		ExpandTransition,
 		FavoritesSection,
+		ScrollArea,
+		ActionMenuButton,
+	},
+	// <visually-hidden> comes from ui.a11y as a custom element, so it is not looked up among components.
+	compilerOptions: {
+		isCustomElement: (tag: string): boolean => tag === 'visually-hidden',
 	},
 	props: {
 		state: { type: Object, required: true },
 		actions: { type: Object, required: true },
 		messages: { type: Object, required: true },
 		themeActions: { type: Object, default: null },
+	},
+	// Hidden in the public circuit: the pinned "Archive"/"Recycle bin" rows and the fallback "Shared with me"
+	// row. Both are drawn without asking the permissions dictionary, which has no key for them.
+	inject: {
+		isPublicMode: { default: false },
+		// A function default is a factory in Vue: it returns the no-op itself.
+		openNoteSearch: { default: () => () => {} },
+		// The base of the addresses of the circuit the shell runs in; the combat one by
+		// default, so nothing changes where no base is provided.
+		noteRouterBase: { default: '/note/' },
+		// The flag of article templates, provided by the application once.
+		templatesEnabled: { default: false },
 	},
 	// Tree rows live in TreeNode children. A child re-render - a row appearing, a star toggling
 	// and with it the room its title has to leave - never reaches this component's updated()
@@ -69,6 +144,72 @@ export const SidebarRootComponent = {
 			// to it. A section appearing along with the panel has no motion of its own to play: what the
 			// user asked for is the panel, and it is already on its way.
 			noteSectionsAppearing: () => this.sectionsAppearing,
+			// The rows of documents keep a column of their own for the emoji in the mobile layout.
+			noteIsMobileLayout: () => Boolean(this.state.isMobile),
+			// A batch of remembered branches is laid in at once: no branch of it plays its own motion, and the
+			// panel is measured once when the batch is in (see the watcher below).
+			noteMotionSuspended: () => this.state?.motionSuspended === true,
+			noteMotionHeld: () => this.isMotionHeld(),
+			noteIndentStep: () => indentStepFor(this.state?.isMobile === true),
+			// The rows of the tree screen carry no "+" and no star: only their "..." stays.
+			noteIsMobile: () => this.state?.isMobile === true,
+			noteBranchWindow: this.state?.branchWindow ?? null,
+			noteRename: this.state?.treeBranchesRenameEnabled === true
+				? {
+					rowKey: () => this.state.renamingRowKey ?? null,
+					start: (doc, rowKey) => this.startRenameDocument(doc, rowKey),
+					save: (doc, title) => this.actions.confirmRenameDocument(
+						doc.id,
+						title,
+						doc.collectionId,
+						this.rowRenameOptions(doc),
+					),
+					cancel: () => this.actions.cancelRenameDocument(),
+					label: Loc.getMessage('NOTE_SIDEBAR_RENAME_LABEL') ?? '',
+				}
+				: null,
+			// The "..." of the rows of every section: one menu open at a time across the panel, the items
+			// of manage handed to the actions of the sidebar with the document of the row.
+			// The rows of the mobile layout: the native sheet of the application and the record for "Undo".
+			noteRowSheet: {
+				isMobile: () => this.state?.isMobile === true,
+				port: this.actions.rowSheet ?? null,
+				lastAction: this.actions.lastAction ?? null,
+			},
+			noteRowMenu: {
+				isEnabled: () => this.actions.isRowMenuEnabled?.() === true,
+				service: this.rowMenuService,
+				// `opener` is the "..." the item was taken from: the focus comes back to it, or to what is
+				// next to the row when the row is gone. `recorder` keeps the action for "Undo" (mobile layout).
+				handlers: {
+					openMove: (doc, { opener = null, recorder = null } = {}) => this.openMoveDialogFromRow(
+						doc,
+						opener,
+						recorder,
+					),
+					archive: (doc, { opener = null, recorder = null } = {}) => this.removeRow(
+						() => this.actions.archiveDocument(doc, { recorder }),
+						opener,
+						announcement('NOTE_SIDEBAR_ARCHIVE_DONE_ARIA', doc),
+					),
+					remove: (doc, { opener = null, recorder = null } = {}) => this.removeRow(
+						() => this.actions.deleteDocument(doc, { recorder }),
+						opener,
+						announcement('NOTE_SIDEBAR_DELETE_DONE_ARIA', doc),
+					),
+					// The same scenarios the page of the base runs, with its confirmations.
+					archiveCollection: (collection, { opener = null } = {}) => this.removeRow(
+						() => this.actions.archiveCollection(collection),
+						opener,
+						announcement('NOTE_SIDEBAR_COLLECTION_ARCHIVE_DONE_ARIA', { title: collection.name }),
+					),
+					removeCollection: (collection, { opener = null } = {}) => this.removeRow(
+						() => this.actions.deleteCollection(collection),
+						opener,
+						announcement('NOTE_SIDEBAR_COLLECTION_DELETE_DONE_ARIA', { title: collection.name }),
+					),
+				},
+			},
 		};
 	},
 	data()
@@ -77,6 +218,9 @@ export const SidebarRootComponent = {
 			isSidebarResizing: false,
 			sidebarResizeStartX: 0,
 			sidebarResizeStartWidth: 0,
+			sidebarResizeX: 0,
+			sidebarResizeRaf: 0,
+			hoveredRow: null,
 			renameCollectionCancelled: false,
 			dragAutoScrollRaf: 0,
 			dragAutoScrollSpeed: 0,
@@ -87,24 +231,70 @@ export const SidebarRootComponent = {
 			dispatchingSyntheticDragOver: false,
 			sidebarScrollRaf: 0,
 			treeMetricsRaf: 0,
+			treeMetricsAll: false,
+			treeMetricsRows: markRaw(new Set()),
 			sectionSharesRaf: 0,
 			sectionSharesDragging: false,
 			// Set for the one render in which the rail gives way to the sections (see the watcher below).
 			sectionsAppearing: false,
 			sidebarResizeObserver: null,
-			sharedSentinelObserver: null,
-			observedSharedSentinel: null,
-			sharedSentinelVisible: false,
-			sharedPumpRunning: false,
+			// The tree of the mobile layout is hidden away from its screen and in the search mode, and shown again.
+			treeAreaObserver: null,
+			treeAreaShown: false,
+			treeAreaLayoutRaf: 0,
+			// The mobile layout sizes a section by what it holds: a change of that is a share to publish anew.
+			sectionAreaObserver: null,
+			sectionAreas: markRaw(new Set()),
+			// Only the area under the pointer shows its scrollbar thumb.
 			pointerScrollArea: null,
 			pointerScrollHandler: null,
 			pointerScrollLeaveHandler: null,
 			scrollFlashHandler: null,
-			// Elements as keys, so nothing here outlives the area it belongs to; plain Map because the
-			// timers still have to be cleared one by one when the panel goes away.
 			scrollFlashTimers: markRaw(new Map()),
+			sharedSentinelObserver: null,
+			observedSharedSentinel: null,
+			sharedSentinelVisible: false,
+			sharedPumpRunning: false,
 			treeScrollLeft: markRaw(new WeakMap()),
+			// One ref function per base, kept: see TreeNode.registerBranch.
+			rootBranchRefs: markRaw(new Map()),
+			rowMenuService: markRaw(new ActionMenuService({ compact: true })),
+			// The base whose "..." holds its menu open: the row keeps its hover look meanwhile.
+			openCollectionMenuId: null,
+			// The "..." of the header of "Shared with me" holds its menu open: the header keeps its hover look.
+			sharedMenuOpen: false,
+			// Lists folding away: the line of a collapsed empty section waits for its list to go.
+			sharedListLeaving: false,
+			collectionsListLeaving: false,
 		};
+	},
+	// Before the rows mount: they are registered with the window on the way in, and look for their scroller there.
+	created(): void
+	{
+		// The tooltip of the dot of the collapsed "Shared with me": an instance of its own, kept out of the state.
+		this.sharedHeaderTooltip = null;
+		this.state.branchWindow?.setHost({
+			// The mobile layout scrolls the whole panel in one area, the web one every section in its own.
+			scrollerOf: (namespace) => {
+				if (this.state.isMobile)
+				{
+					return this.$el?.querySelector?.('.sidebar-content') ?? null;
+				}
+
+				return this.treeAreaOf(namespace);
+			},
+			originOf: (namespace, scroller) => {
+				const first = this.treeAreaOf(namespace)?.querySelector(
+					namespace === 'shared' ? '.tree-scroll__inner > ul.tree-branch' : '.collection-row',
+				);
+
+				return first
+					? first.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+					: null
+				;
+			},
+			holdMotion: () => this.holdMotion(),
+		});
 	},
 	mounted()
 	{
@@ -138,22 +328,24 @@ export const SidebarRootComponent = {
 			}
 		}
 
+		// Which titles are cut is measured against the visible area, so a change of sidebar
+		// width has to re-run the pass.
 		if (this.$el instanceof HTMLElement)
 		{
-			// Whole panel, not just the list area: the width handle sits right next to a tree's
-			// scrollbar, and a slow exit over it has to drop the thumb too.
+			// The whole panel: leaving over the adjacent width handle must hide the thumb too.
 			this.pointerScrollHandler = (event) => this.syncPointerScrollArea(event);
 			this.pointerScrollLeaveHandler = () => this.clearPointerScrollArea();
 			// Where there is no pointer to be inside anything, the bar answers to the scrolling itself:
 			// one listener for every area of the panel, capture phase because scroll does not bubble.
-			this.scrollFlashHandler = (event) => this.flashScrollbar(event.target);
+			this.scrollFlashHandler = (event) => {
+				this.flashScrollbar(event.target);
+				this.closeRowMenuOnScroll(event.target);
+			};
 			this.$el.addEventListener('scroll', this.scrollFlashHandler, true);
 			this.$el.addEventListener('pointermove', this.pointerScrollHandler, true);
 			this.$el.addEventListener('pointerleave', this.pointerScrollLeaveHandler);
 		}
 
-		// Tree title widths and the highlight pill are measured against the visible area, so a
-		// change of sidebar width has to re-run the pass.
 		if (typeof ResizeObserver === 'function' && this.$el instanceof HTMLElement)
 		{
 			this.sidebarResizeObserver = new ResizeObserver(() => {
@@ -161,6 +353,13 @@ export const SidebarRootComponent = {
 				this.scheduleSectionShares();
 			});
 			this.sidebarResizeObserver.observe(this.$el);
+		}
+
+		this.syncSharedHeaderTip();
+		if (typeof ResizeObserver === 'function' && content)
+		{
+			this.treeAreaObserver = new ResizeObserver(() => this.onTreeAreaResize());
+			this.treeAreaObserver.observe(content);
 		}
 
 		this.scheduleTreeMetrics();
@@ -178,27 +377,8 @@ export const SidebarRootComponent = {
 	},
 	beforeUnmount()
 	{
-		this.clearPointerScrollArea();
-		for (const timer of this.scrollFlashTimers.values())
-		{
-			clearTimeout(timer);
-		}
-		this.scrollFlashTimers.clear();
-		if (this.$el instanceof HTMLElement)
-		{
-			if (this.scrollFlashHandler)
-			{
-				this.$el.removeEventListener('scroll', this.scrollFlashHandler, true);
-			}
-			if (this.pointerScrollHandler)
-			{
-				this.$el.removeEventListener('pointermove', this.pointerScrollHandler, true);
-			}
-			if (this.pointerScrollLeaveHandler)
-			{
-				this.$el.removeEventListener('pointerleave', this.pointerScrollLeaveHandler);
-			}
-		}
+		this.dropSharedHeaderTip();
+		this.state.branchWindow?.destroy();
 		this.clearSidebarResizeState();
 		// Not part of the drag state: a drag that ends with the pointer still on the handle leaves the
 		// boundary lit on purpose, so only going away clears this one.
@@ -214,15 +394,58 @@ export const SidebarRootComponent = {
 			cancelAnimationFrame(this.treeMetricsRaf);
 			this.treeMetricsRaf = 0;
 		}
+		this.treeMetricsRows.clear();
 		if (this.sectionSharesRaf)
 		{
 			cancelAnimationFrame(this.sectionSharesRaf);
 			this.sectionSharesRaf = 0;
 		}
+		if (this.$el instanceof HTMLElement)
+		{
+			if (this.scrollFlashHandler)
+			{
+				this.$el.removeEventListener('scroll', this.scrollFlashHandler, true);
+			}
+			if (this.pointerScrollHandler)
+			{
+				this.$el.removeEventListener('pointermove', this.pointerScrollHandler, true);
+			}
+			if (this.pointerScrollLeaveHandler)
+			{
+				this.$el.removeEventListener('pointerleave', this.pointerScrollLeaveHandler);
+			}
+		}
+
+		for (const timer of this.scrollFlashTimers.values())
+		{
+			clearTimeout(timer);
+		}
+		this.scrollFlashTimers.clear();
+		this.clearPointerScrollArea();
+
 		if (this.sidebarResizeObserver)
 		{
 			this.sidebarResizeObserver.disconnect();
 			this.sidebarResizeObserver = null;
+		}
+
+		if (this.treeAreaObserver)
+		{
+			this.treeAreaObserver.disconnect();
+			this.treeAreaObserver = null;
+		}
+
+		if (this.sectionAreaObserver)
+		{
+			this.sectionAreaObserver.disconnect();
+			this.sectionAreaObserver = null;
+		}
+		this.sectionAreas.clear();
+
+		if (this.treeAreaLayoutRaf)
+		{
+			cancelAnimationFrame(this.treeAreaLayoutRaf);
+			this.treeAreaLayoutRaf = 0;
 		}
 		if (this.sharedSentinelObserver)
 		{
@@ -241,10 +464,68 @@ export const SidebarRootComponent = {
 			content.removeEventListener('scroll', this.dragScrollDuringDrag, true);
 		}
 	},
+	// The menu of the rows outlives each row and goes with the panel.
+	unmounted()
+	{
+		this.rowMenuService.destroy();
+	},
 	computed: {
+		landmarkLabel(): string
+		{
+			return Loc.getMessage('NOTE_SIDEBAR_LANDMARK_LABEL');
+		},
+		// The personal sections of the panel - the favorites block and the toggles that belong
+		// to it. They exist for a reader with an account and do not exist for one without: the
+		// permissions dictionary keeps rights on collections and has no key for a personal list, so
+		// this is the one place that turns the circuit of the shell into the composition of sections.
+		personalSectionsVisible(): boolean
+		{
+			return !this.isPublicMode;
+		},
+		// A nested row of the favorites block is dragged within its branch: the same article drawn in the tree
+		// shows none of that drag.
+		treeDocDragItem(): Object | null
+		{
+			const item = this.state.docDragItem;
+
+			return item && !item.boundary ? item : null;
+		},
+		treeDocDropTarget(): Object | null
+		{
+			const target = this.state.docDropTarget;
+
+			return target && !target.scope ? target : null;
+		},
+		// The "..." in place of the star of a base row, as on the rows of the articles.
+		hasCollectionRowMenu(): boolean
+		{
+			return this.personalSectionsVisible && this.actions.isRowMenuEnabled?.() === true;
+		},
+		// "Shared with me" is drawn only where the server switched it on (SHARED_TREE_ENABLED).
+		sharedSectionVisible(): boolean
+		{
+			return !this.isPublicMode && this.state.sharedTreeEnabled === true;
+		},
 		displayedCollections(): Object[]
 		{
 			return this.state.collections;
+		},
+		// The rows each open knowledge base draws at its root, and the room left for those it leaves out.
+		rootBranchRows(): { [collectionId: number]: Object }
+		{
+			const rows = {};
+			for (const collection of this.displayedCollections)
+			{
+				const id = Number(collection.id);
+				const docs = this.rootDocsFor(collection);
+				const branchWindow = this.state.branchWindow;
+				rows[id] = branchWindow
+					? branchWindow.rowsOf('collection', id, null, docs)
+					: { rows: docs, head: 0, tail: 0, gaps: {} }
+				;
+			}
+
+			return rows;
 		},
 		displayedLoading(): boolean
 		{
@@ -261,15 +542,151 @@ export const SidebarRootComponent = {
 		{
 			return !this.displayedLoading && this.displayedCollections.length === 0;
 		},
+		// "Archive" and "Recycle bin": pinned below the lists on the web, the last rows of the tree screen.
+		pinnedRows(): Array<Object>
+		{
+			if (this.isPublicMode)
+			{
+				return [];
+			}
+
+			// The templates of every base the person reads; the window is the web's (M3).
+			const templates = this.templatesEnabled && !this.state.isMobile
+				? [{
+					id: 'templates',
+					title: this.messages.templates,
+					icon: 'o-template-plus',
+					testId: 'note-sidebar-templates',
+					active: false,
+					open: () => requestTemplates(),
+				}]
+				: []
+			;
+
+			return [
+				...templates,
+				{
+					id: 'archive',
+					title: this.messages.archive,
+					icon: 'o-box-with-lid',
+					testId: 'note-sidebar-archive',
+					active: this.state.selectedArchiveView,
+					open: () => this.actions.navigateToArchive(),
+				},
+				{
+					id: 'recycle-bin',
+					title: this.messages.recycleBin,
+					icon: 'o-trashcan',
+					testId: 'note-sidebar-recyclebin',
+					active: this.state.selectedRecycleBinView,
+					open: () => this.actions.navigateToRecycleBin(),
+				},
+			];
+		},
+		canCreateCollection(): boolean
+		{
+			return Boolean(this.state.permissions?.canEditCollections);
+		},
 		isSharedEmpty(): boolean
 		{
 			return !this.state.sharedLoading
 				&& !this.state.sharedHasNextPage
-				&& this.state.sharedContainers.length === 0
+				&& this.state.sharedDocuments.length === 0
 			;
+		},
+		// A collapsed section is read only once opened, so before the first read its emptiness is known only
+		// from the number of its rows the page brought; with neither, nothing is said about it. Neither number
+		// nor read list answers once a push made the section stale or the server counts new articles in it.
+		isSharedKnownEmpty(): boolean
+		{
+			if (this.state.sharedStale === true || Number(this.state.sharedUnreadCount) > 0)
+			{
+				return false;
+			}
+
+			if (this.state.sharedHydrated === true)
+			{
+				return this.isSharedEmpty;
+			}
+
+			return this.state.sharedCountKnown === true && this.state.sharedCount === 0;
+		},
+		// A section known to be empty has no list to open: its line stands under the header whether the section
+		// is open or not, so a press on the header moves nothing. Two lines swapped - one under the header, one
+		// in the folding list - blinked and shook the panel on every press.
+		sharedListShown(): boolean
+		{
+			return this.state.sharedSectionExpanded && !this.isSharedKnownEmpty;
+		},
+		collectionsListShown(): boolean
+		{
+			return this.state.collectionsSectionExpanded && !this.isCollectionsEmpty;
+		},
+		sharedEmptyLine(): boolean
+		{
+			return !this.sharedListShown && !this.sharedListLeaving && this.isSharedKnownEmpty;
+		},
+		collectionsEmptyLine(): boolean
+		{
+			return !this.collectionsListShown && !this.collectionsListLeaving && this.isCollectionsEmpty;
+		},
+		// New articles under a collapsed "Shared with me": the dot of a new row after its title, the number in its
+		// tooltip and in the description of the header. The open section shows the dots of its rows instead.
+		sharedHeaderDot(): boolean
+		{
+			return !this.state.sharedSectionExpanded && Number(this.state.sharedUnreadCount) > 0;
+		},
+		// A count at the cap may be larger: one less than the cap with a plus, as the counters of the panel print it.
+		sharedNewTip(): string
+		{
+			const count = Math.max(0, Number(this.state.sharedUnreadCount) || 0);
+			const cap = Math.max(0, Number(this.state.sharedUnreadCountCap) || 0);
+			const isCapped = cap > 0 && count >= cap;
+			const shown = isCapped ? cap - 1 : count;
+
+			return String(Loc.getMessagePlural(this.messages.sharedNewTip, shown, {
+				'#COUNT#': isCapped ? `${shown}+` : String(shown),
+			}) || '');
+		},
+		// The "..." of the header holds one item, taking the dots away, so it stands only while there is a dot to
+		// take: the server counts new articles, or a row of the list is new.
+		sharedMenuVisible(): boolean
+		{
+			return this.state.sharedUnreadKnown === true && (
+				Number(this.state.sharedUnreadCount) > 0
+				|| this.state.sharedDocuments.some((doc) => doc.isUnread === true)
+			);
+		},
+		sharedHeaderTip(): string
+		{
+			return this.sharedHeaderDot ? this.sharedNewTip : '';
+		},
+		sharedChevron(): string
+		{
+			return this.state.sharedSectionExpanded ? Outline.CHEVRON_TOP_L : Outline.CHEVRON_DOWN_L;
+		},
+		collectionsChevron(): string
+		{
+			return this.state.collectionsSectionExpanded ? Outline.CHEVRON_TOP_L : Outline.CHEVRON_DOWN_L;
 		},
 	},
 	watch: {
+		sharedHeaderTip: {
+			handler(): void
+			{
+				this.syncSharedHeaderTip();
+			},
+			flush: 'post',
+		},
+		// Before the render that takes a list out, so the line never stands over it while it folds.
+		sharedListShown(shown, wasShown)
+		{
+			this.sharedListLeaving = wasShown === true && shown === false;
+		},
+		collectionsListShown(shown, wasShown)
+		{
+			this.collectionsListLeaving = wasShown === true && shown === false;
+		},
 		// The handle is drawn only in the expanded panel, so collapsing takes it out from under the
 		// pointer and no leave event follows: the boundary would stay lit with nothing to grab.
 		'state.sidebarCollapsed': function(collapsed)
@@ -320,6 +737,25 @@ export const SidebarRootComponent = {
 				}
 			});
 		},
+		'state.motionSuspended': function(suspended)
+		{
+			if (!(this.$el instanceof HTMLElement))
+			{
+				return;
+			}
+
+			if (suspended)
+			{
+				this.$el.toggleAttribute('data-motion-held', true);
+
+				return;
+			}
+
+			this.holdMotion();
+
+			this.refreshSectionFloors(this.$el);
+			this.refreshTreeMetrics();
+		},
 		// A load already in flight makes the pump a no-op, and the sentinel stays visible without
 		// changing state, so nothing would re-arm it. Its completion is that re-arm.
 		'state.sharedLoading': function(value)
@@ -331,24 +767,61 @@ export const SidebarRootComponent = {
 		},
 	},
 	methods: {
-		onSearchNavigateDocument(payload): void
+		// A hit on the area's own scrollbar reports the area itself as the target.
+		syncPointerScrollArea(event: Event): void
 		{
-			const documentId = Number(payload?.documentId);
-			if (documentId > 0)
+			const target = event.target instanceof Element ? event.target : null;
+			const area = target ? target.closest('.tree-scroll') : null;
+			const next = area instanceof HTMLElement ? area : null;
+			if (next === this.pointerScrollArea)
 			{
-				// Direct click on a quick-search result.
-				NoteAnalytics.documentViewed('search');
-				this.actions.openDocument({ id: documentId });
+				return;
+			}
+
+			this.clearPointerScrollArea();
+			this.pointerScrollArea = next;
+			if (next)
+			{
+				next.classList.add('is-pointer-inside');
 			}
 		},
-		onSearchNavigateSearch(payload): void
+		// Touch screens report no pointer position between gestures, so the bar is shown while the area scrolls.
+		flashScrollbar(target: EventTarget): void
 		{
-			const query = String(payload?.query || '');
-			if (query.length > 0)
+			const area = target instanceof Element ? target.closest('.tree-scroll') : null;
+			if (!(area instanceof HTMLElement))
 			{
-				// "Show all results" gesture navigating to the full search page.
-				NoteAnalytics.searchResult(true);
-				this.actions.navigateToSearch(query);
+				return;
+			}
+
+			area.classList.add('is-scrolling');
+			clearTimeout(this.scrollFlashTimers.get(area));
+			this.scrollFlashTimers.set(area, setTimeout(() => {
+				area.classList.remove('is-scrolling');
+				this.scrollFlashTimers.delete(area);
+			}, SCROLLBAR_FLASH_MS));
+		},
+		// The menu of a row stands where its "..." was: scrolled away from under it, the row takes it along.
+		closeRowMenuOnScroll(target: EventTarget): void
+		{
+			if (target instanceof Element && target.closest('.tree-scroll') && this.rowMenuService.isOpen())
+			{
+				this.rowMenuService.close();
+			}
+		},
+		clearPointerScrollArea(): void
+		{
+			if (this.pointerScrollArea)
+			{
+				this.pointerScrollArea.classList.remove('is-pointer-inside');
+				this.pointerScrollArea = null;
+			}
+		},
+		onOpenSearch(): void
+		{
+			if (!this.isPublicMode)
+			{
+				this.$nextTick(() => this.openNoteSearch());
 			}
 		},
 		onSidebarResizeStart(event: MouseEvent): void
@@ -398,15 +871,32 @@ export const SidebarRootComponent = {
 				return;
 			}
 
-			const deltaX = event.clientX - this.sidebarResizeStartX;
-			const nextWidth = this.sidebarResizeStartWidth + deltaX;
-			this.actions.setSidebarWidth(nextWidth);
+			// One width per frame: the pointer moves several times a frame, and every width re-renders the layout.
+			this.sidebarResizeX = event.clientX;
+			if (this.sidebarResizeRaf === 0)
+			{
+				this.sidebarResizeRaf = requestAnimationFrame(() => {
+					this.sidebarResizeRaf = 0;
+					this.applySidebarResizeWidth();
+				});
+			}
+		},
+		applySidebarResizeWidth(): void
+		{
+			const deltaX = this.sidebarResizeX - this.sidebarResizeStartX;
+			this.actions.setSidebarWidth(this.sidebarResizeStartWidth + deltaX);
 		},
 		onSidebarResizeEnd(): void
 		{
 			if (!this.isSidebarResizing)
 			{
 				return;
+			}
+
+			// The last move may still wait for its frame: the width saved is the one the pointer left.
+			if (this.sidebarResizeRaf !== 0)
+			{
+				this.applySidebarResizeWidth();
 			}
 
 			if (Type.isFunction(this.actions.saveSidebarWidth))
@@ -428,6 +918,12 @@ export const SidebarRootComponent = {
 		clearSidebarResizeState(): void
 		{
 			this.isSidebarResizing = false;
+			if (this.sidebarResizeRaf !== 0)
+			{
+				cancelAnimationFrame(this.sidebarResizeRaf);
+				this.sidebarResizeRaf = 0;
+			}
+
 			Dom.removeClass(document.body, 'note-sidebar-resizing');
 			Event.unbind(document, 'mousemove', this.onSidebarResizeMove);
 			Event.unbind(document, 'mouseup', this.onSidebarResizeEnd);
@@ -471,12 +967,6 @@ export const SidebarRootComponent = {
 				: Loc.getMessage('NOTE_SIDEBAR_TOGGLE_COLLAPSE')
 			;
 		},
-		// Room the row's controls need at the right edge, so the measure pass stops the title
-		// short of them instead of letting it slide underneath.
-		collectionNameReserve(collection: Collection): string
-		{
-			return rowNameReserve({ isFavorite: this.isCollectionFavorite(collection) });
-		},
 		isCollectionFavorite(collection: Collection): boolean
 		{
 			return this.state.favorites.isFavorite('collection', Number(collection?.id));
@@ -491,11 +981,63 @@ export const SidebarRootComponent = {
 		onToggleCollectionFavorite(collection: Collection, event: Event): void
 		{
 			event.stopPropagation();
-			void this.actions.toggleFavorite(
+			void this.toggleCollectionFavorite(collection);
+		},
+		toggleCollectionFavorite(collection: Collection): Promise<boolean>
+		{
+			return this.actions.toggleFavorite(
 				{ entityType: 'collection', entityId: Number(collection?.id) },
 				// What the row already knows, so the block draws it at once instead of after a read.
-				{ title: String(collection?.name ?? '') },
+				{
+					title: String(collection?.name ?? ''),
+					emoji: collection?.emoji ?? null,
+					canManagePermissions: collection?.canManagePermissions === true,
+				},
 			);
+		},
+		// A base of the tree is live: an archived one leaves the list.
+		collectionRowMenuTarget(collection: Collection): Object
+		{
+			return {
+				id: Number(collection.id),
+				title: collection.name,
+				emoji: collection.emoji ?? null,
+				canManagePermissions: this.actions.canManageCollectionPermissions(collection),
+				isArchived: false,
+				rightsPending: false,
+			};
+		},
+		// The "+" of the row, which the phone does not draw, as the first item of its menu.
+		collectionMenuCreate(collection: Collection): Function | null
+		{
+			if (!this.state.isMobile || !this.canEditCollection(collection))
+			{
+				return null;
+			}
+
+			return () => this.actions.createDocumentForCollection(collection);
+		},
+		onCollectionMenuClose(collection: Collection): void
+		{
+			if (this.openCollectionMenuId === Number(collection.id))
+			{
+				this.openCollectionMenuId = null;
+			}
+		},
+		// No bell until the row's notify state is loaded; the store reads it with the page of the row.
+		sharedNotifyState(doc: Object): Object | null
+		{
+			if (!hasSubscriptionSurface(SUBSCRIPTION_SCOPE_DOCUMENT, this.state.notificationsEnabled))
+			{
+				return null;
+			}
+
+			return this.state.favorites.notifyOf('document', Number(doc?.id));
+		},
+		// The answer goes back to the row: the "..." of the row tells the result and settles the focus by it.
+		onToggleSharedNotify(doc: Object): Promise<boolean>
+		{
+			return this.actions.toggleFavoriteNotify({ entityType: 'document', entityId: Number(doc?.id) });
 		},
 		// Star of a tree row - passed down the recursive TreeNode instead of read there, so the store
 		// stays the only owner of the state.
@@ -503,15 +1045,16 @@ export const SidebarRootComponent = {
 		{
 			return this.state.favorites.isFavorite('document', Number(doc?.id));
 		},
-		toggleDocumentFavorite(doc: Object, hint: Object | null = null): void
+		toggleDocumentFavorite(doc: Object, hint: Object | null = null): Promise<boolean>
 		{
-			void this.actions.toggleFavorite(
+			return this.actions.toggleFavorite(
 				{ entityType: 'document', entityId: Number(doc?.id) },
 				// The row of the tree carries everything a row of the block needs except the values the
 				// server assigns, so the block draws it at once instead of after a read.
 				{
 					...hint,
 					title: String(doc?.title ?? ''),
+					emoji: doc?.emoji ?? null,
 					collectionId: Number(doc?.collectionId),
 					parentId: doc?.parentId ?? null,
 					hasChildren: doc?.hasChildren === true,
@@ -522,58 +1065,53 @@ export const SidebarRootComponent = {
 		{
 			if (item?.entityType === 'collection')
 			{
-				this.onCollectionPlateClick({ id: Number(item.entityId), name: String(item.title ?? '') });
+				this.onCollectionPlateClick({ id: Number(item.entityId), name: String(item.title ?? '') }, 'favorites');
 
 				return;
 			}
 
 			NoteAnalytics.documentViewed('side_menu');
-			this.actions.openDocument({ id: Number(item.entityId) });
+			this.actions.openDocument({ id: Number(item.entityId) }, 'favorites');
 		},
-		// The scrollbar thumbs are shown for one area at a time - the one the pointer is over.
-		// Sitting on the area's own scrollbar counts: a hit there reports the area itself.
-		syncPointerScrollArea(event: Event): void
+		treeAreaOf(namespace: string): HTMLElement | null
 		{
-			const target = event.target instanceof Element ? event.target : null;
-			const area = target ? target.closest('.tree-scroll') : null;
-			const next = area instanceof HTMLElement ? area : null;
-			if (next === this.pointerScrollArea)
+			return this.$el?.querySelector?.(
+				namespace === 'shared' ? '.tree-scroll--shared' : '.tree-scroll--collections',
+			) ?? null;
+		},
+		// The branch window leaves a hidden tree as it is (see BranchWindow.layout): the tree of the mobile
+		// layout coming into sight again - its screen entered, the search left - is laid out once it is drawn.
+		onTreeAreaResize(): void
+		{
+			const content = this.$refs.sidebarContent;
+			const shown = content instanceof HTMLElement && content.clientHeight > 0;
+			const appeared = shown && !this.treeAreaShown;
+			this.treeAreaShown = shown;
+			if (!appeared || !this.state.isMobile || !this.state.branchWindow || this.treeAreaLayoutRaf)
 			{
 				return;
 			}
 
-			this.clearPointerScrollArea();
-			this.pointerScrollArea = next;
-			if (next)
-			{
-				next.classList.add('is-pointer-inside');
-			}
+			this.treeAreaLayoutRaf = requestAnimationFrame(() => {
+				this.treeAreaLayoutRaf = 0;
+				this.state.branchWindow?.layout();
+			});
 		},
-		// Shows the bar of the area being scrolled and takes it away once the scrolling stops. This is what
-		// a touch screen has instead of the pointer condition above: a finger reports its position only
-		// while it is down, so a bar tied to the pointer showed up under a finger resting on the list and
-		// was gone the moment it lifted - the one time the bar has something to say is while the list moves.
-		flashScrollbar(target: EventTarget): void
+		// The mobile layout scrolls the panel as a whole: the end of the panel is the end of the list of bases.
+		isCollectionsPagingArea(target: HTMLElement): boolean
 		{
-			const area = target instanceof Element ? target.closest('.tree-scroll') : null;
-			if (!(area instanceof HTMLElement))
+			if (this.state.isMobile)
 			{
-				return;
+				return target === this.$refs.sidebarContent;
 			}
 
-			area.classList.add('is-scrolling');
-			clearTimeout(this.scrollFlashTimers.get(area));
-			this.scrollFlashTimers.set(area, setTimeout(() => {
-				area.classList.remove('is-scrolling');
-				this.scrollFlashTimers.delete(area);
-			}, SCROLLBAR_FLASH_MS));
+			return Dom.hasClass(target, 'tree-scroll--collections');
 		},
-		clearPointerScrollArea(): void
+		onSidebarContentScroll(event: Event): void
 		{
-			if (this.pointerScrollArea)
+			if (this.state.isMobile)
 			{
-				this.pointerScrollArea.classList.remove('is-pointer-inside');
-				this.pointerScrollArea = null;
+				this.onTreeAreaScroll(event);
 			}
 		},
 		// Both axes of a tree area come through here: the panel itself no longer scrolls, so this is
@@ -625,6 +1163,24 @@ export const SidebarRootComponent = {
 		},
 		scheduleTreeMetrics(): void
 		{
+			this.treeMetricsAll = true;
+			this.requestTreeMetricsFrame();
+		},
+		// The pointer and the keyboard focus change the room of the row they enter and of the one they
+		// leave, and nothing else in the panel. A pass over every row on each of them cost a frame of its
+		// own on a long tree.
+		scheduleRowMetrics(row: ?Element): void
+		{
+			if (!(row instanceof HTMLElement))
+			{
+				return;
+			}
+
+			this.treeMetricsRows.add(row);
+			this.requestTreeMetricsFrame();
+		},
+		requestTreeMetricsFrame(): void
+		{
 			if (this.treeMetricsRaf)
 			{
 				return;
@@ -632,7 +1188,10 @@ export const SidebarRootComponent = {
 
 			this.treeMetricsRaf = requestAnimationFrame(() => {
 				this.treeMetricsRaf = 0;
-				this.refreshTreeMetrics();
+				const rows = this.treeMetricsAll ? null : [...this.treeMetricsRows];
+				this.treeMetricsAll = false;
+				this.treeMetricsRows.clear();
+				this.refreshTreeMetrics(rows);
 			});
 		},
 		// Kept apart from the pass above, which runs on every scroll frame: the shares answer to WHAT the
@@ -695,43 +1254,15 @@ export const SidebarRootComponent = {
 				}
 			});
 		},
-		// Room the controls of this row take at the visible edge, for a device that shows them all at once.
-		// Their box reaches further left than the buttons do - that overhang is where the fade is painted,
-		// and a title is welcome to run under it, which is what the fade is for. The box ends at the edge
-		// the cap is measured to, so the reserve is the whole of it less that overhang.
-		// One measurement per shape of row, not per row: every document row with a bell has controls of
-		// the same width, and the pass may walk hundreds of them.
-		measureControlsReserve(name: HTMLElement, cache: Map<string, number>): number
-		{
-			const row = name.closest('.tree-row, .collection-row, .favorite-row');
-			const box = row?.querySelector('.tree-actions, .collection-actions, .favorite-row__actions');
-			if (!(box instanceof HTMLElement))
-			{
-				return 0;
-			}
-
-			const shape = `${box.className}:${box.childElementCount}`;
-			const known = cache.get(shape);
-			if (known !== undefined)
-			{
-				return known;
-			}
-
-			const overhang = Number.parseFloat(getComputedStyle(box).paddingLeft) || 0;
-			const reserve = Math.max(0, box.getBoundingClientRect().width - overhang);
-			cache.set(shape, reserve);
-
-			return reserve;
-		},
-		// One pass per frame over every tree area: publishes the visible width for the highlight
-		// pill, caps each title at the visible right edge (minus the room its controls need) and
-		// marks rows whose title has scrolled out of sight for the level hint to take over.
+		// One pass per frame over every tree area: marks rows whose title is cut for the copy of the title to
+		// come up over them (see utils/title-copy), marks the titles the ellipsis must leave alone (see
+		// .row-title__clip), and publishes the strip the scroll bar takes off the right edge. The visible width
+		// itself is never written: the stylesheet reads it as 100cqw of the area, and a custom property written
+		// on an area restyles every row inside it.
 		// Every measurement is taken before anything is written, so the pass costs one layout flush
-		// instead of one per row: a write between two reads makes the browser lay the panel out again
-		// before the second read can answer. Nothing written here moves a title - the highlight pill is
-		// out of flow, the travelling copy sits in a zero-width sticky box and the gutter reaches
-		// section headers only - so the measurements stay true across the writes that follow.
-		refreshTreeMetrics(): void
+		// instead of one per row.
+		// Given rows, only their titles are measured, and the gutter is left as the full pass wrote it.
+		refreshTreeMetrics(rows: ?Array<HTMLElement> = null): void
 		{
 			const root = this.$el;
 			if (!(root instanceof HTMLElement) || !root.isConnected)
@@ -739,21 +1270,8 @@ export const SidebarRootComponent = {
 				return;
 			}
 
-			// The title ends before the visible right edge on every device. Without hover it used not to:
-			// the controls rode with the row back then, nothing stood over the title and it could keep its
-			// natural width. Held to the edge as they are now, an uncapped title runs under them - and past
-			// them, into the inset they keep from the edge, where it shows up outside the row's own pill.
-			const capTitles = true;
-			// How much of that edge the controls need. On a hover device it is what the row declares, which
-			// is little - the buttons show under the pointer and the fade dissolves the tail beneath them.
-			// Without hover they are all on screen at all times, so the answer is the width of the box they
-			// stand in. Measured once per shape - a row with a bell holds one button more than one without -
-			// and reused for every row of that shape.
-			const touchReserves = controlsAlwaysVisible() ? new Map() : null;
-
 			// Every section scrolls in an area of the same kind, the block included, so one selector
-			// reaches them all: without its own --kb-vw the highlight pill of a row falls back to the
-			// width of its zero-width holder and the row hovers differently from section to section.
+			// reaches them all.
 			const areas = [];
 			for (const area of root.querySelectorAll('.tree-scroll'))
 			{
@@ -762,139 +1280,172 @@ export const SidebarRootComponent = {
 					continue;
 				}
 
-				// One lane at the right is kept clear for the scroll bar. Where the bar is an overlay painted
-				// over the content - a touch device - it would otherwise lie across the last tile, so the
-				// pill, the fade and the row controls are all measured to end this much short of the
-				// scrollport and the bar is left that strip to itself. Zero on a device whose bar takes its
-				// own width beside the content, where `scrollbar-gutter` reserves the room instead.
-				const lane = Number.parseFloat(getComputedStyle(area).getPropertyValue('--note-scroll-lane')) || 0;
-				const visibleWidth = area.clientWidth - lane;
+				const scopes = rows === null ? [area] : rows.filter((row) => area.contains(row));
+				if (scopes.length === 0)
+				{
+					continue;
+				}
 
-				// A collapsed section measures zero wide (less the lane). Publishing that would cap every
-				// title and every line of prose inside it at nothing, so the section would open at the
-				// height of text broken letter by letter.
+				const inScopes = (selector) => scopes.flatMap((scope) => [...scope.querySelectorAll(selector)]);
+
+				// Room kept clear for an overlay scrollbar; zero where scrollbar-gutter reserves it.
+				const lane = Number.parseFloat(getComputedStyle(area).getPropertyValue('--note-scroll-lane')) || 0;
+				// getBoundingClientRect, floored: clientWidth rounds and can exceed the fractional width. The
+				// vertical bar strip is subtracted because the border box includes it.
+				const barStrip = area.offsetWidth - area.clientWidth;
+				const boxWidth = area.getBoundingClientRect().width;
+				const visibleWidth = Math.floor(boxWidth - barStrip) - lane;
+
+				// A collapsed section measures zero wide (less the lane): nothing in it is in sight to mark.
 				if (visibleWidth <= 0)
 				{
 					continue;
 				}
 
-				const areaRect = area.getBoundingClientRect();
-				const rightLimit = areaRect.left + visibleWidth;
-
-				const names = [];
-				for (const name of area.querySelectorAll('[data-kb-name]'))
+				const room = area.clientWidth;
+				const cuts = [];
+				for (const name of inScopes('[data-kb-name]'))
 				{
-					if (!(name instanceof HTMLElement))
+					// Only the rows of a tree carry a copy of their title.
+					const row = name.closest('[data-tree-row], .collection-row');
+					if (!(name instanceof HTMLElement) || !(row instanceof HTMLElement))
 					{
 						continue;
 					}
 
-					const rect = name.getBoundingClientRect();
-					const row = name.closest('.tree-row, .collection-row, .favorite-row');
-					const reserve = touchReserves === null
-						? Number.parseFloat(name.dataset.kbName) || 0
-						: this.measureControlsReserve(name, touchReserves)
-					;
-					// One pixel of slack under the visible right edge. Capped exactly at the edge, the
-					// row's content came out the width of the area to the pixel, and then rounding alone
-					// decided whether the horizontal bar shows up - it appeared and vanished on a hair's
-					// breadth of panel width. Overflow now comes only from the row's own floor (indent
-					// plus the title slot), which is what makes deep levels reachable by panning.
-					// Measured at the title's place in the list, not where the panning has carried it:
-					// `rect.left` moves in by whatever the area is scrolled, so `+ scrollLeft` puts the
-					// measurement back where the row sits. Without it the cap grew with every pixel panned,
-					// the title widened as it was scrolled to and the row with it - the scrollable width
-					// climbed in step with the scroll, so the end kept receding and, worse, the content
-					// resized on every frame of the gesture. Resizing a scroller mid-scroll stalls momentum
-					// in the iOS app WebView: the list froze under the finger. Fixed to its slot the title
-					// ellipsises instead of unfurling as it is panned, and the width holds still.
-					const edgeCap = Math.floor(rightLimit - reserve - rect.left - area.scrollLeft - 1);
-					// The slot the row's own level was promised, which is the whole point of the row
-					// standing wider than the area: a level deep enough to start past the visible edge got
-					// an edge cap of nothing and wore its title down to one letter, with the room it was
-					// promised sitting unused to the right of it and panning to it changing nothing. The
-					// floor states that promise (`min-width`: indent plus the title slot), so it is read
-					// off the row instead of counted here again, and the title's place inside the row -
-					// `offsetLeft`, against the row it is positioned by, the same box the stretched link
-					// answers to - is taken off it along with the room the controls keep at the end.
-					// Both terms belong to the row rather than to the scrollport, so the cap holds still
-					// while the list is panned, exactly as the one above it does.
-					// The room the controls keep comes off the slot only where they lie over the title: on a
-					// hover device they are out of the row's flow and hold to the visible edge, so the tail of
-					// a title reaching the end of the row would run under them. Where they never leave they
-					// stand in the flow after the title instead, and the row grows by their width - taking it
-					// off the slot as well would charge the title for them twice.
-					const floor = row instanceof HTMLElement
-						? Number.parseFloat(getComputedStyle(row).minWidth) || 0
-						: 0;
-					const slotCap = Math.floor(floor - name.offsetLeft - (touchReserves === null ? reserve : 0));
-					const cap = Math.max(16, slotCap, edgeCap);
-					// The cap moves the right edge of the title and nothing else, so where the title
-					// ends up is arithmetic on what has just been read - the mark needs no second walk
-					// over the rows with the layout recomputed for it.
-					const right = capTitles ? Math.min(rect.right, rect.left + cap) : rect.right;
+					cuts.push(measureTitleCut(row, name, room));
+				}
 
-					names.push({
-						element: name,
-						// The level hint belongs to document rows alone, so only those carry the mark.
-						row: row instanceof HTMLElement && row.hasAttribute('data-tree-row') ? row : null,
-						maxWidth: capTitles ? `${cap}px` : '',
-						isOff: right <= areaRect.left + 1 || rect.left >= rightLimit - 1,
+				// The ellipsis of a title sticks to the visible edge as soon as the text comes within the width of
+				// the ellipsis of the room the row keeps there, and it slides in over that width: a title that
+				// ends inside that strip still fits and would show a part of the ellipsis. A position cannot
+				// say whether the text fits, only a measure can.
+				const bands = [];
+				let ellipsisWidth = 0;
+				for (const title of inScopes('.row-title'))
+				{
+					const name = title.firstElementChild;
+					const clip = title.querySelector(':scope > .row-title__clip');
+					const isMeasurable = title instanceof HTMLElement
+						&& name instanceof HTMLElement
+						&& clip instanceof HTMLElement;
+					if (!isMeasurable)
+					{
+						continue;
+					}
+
+					if (ellipsisWidth === 0)
+					{
+						// --row-ellipsis-width is 1em of the ellipsis itself.
+						ellipsisWidth = Number.parseFloat(getComputedStyle(clip).fontSize) || 0;
+					}
+
+					// How far the ellipsis has moved off its place right after the text.
+					const shift = name.getBoundingClientRect().right - clip.getBoundingClientRect().left;
+					bands.push({
+						title,
+						isBand: shift > 0.5 && shift <= ellipsisWidth + 0.5,
 					});
 				}
 
 				areas.push({
-					area,
-					visibleWidth,
 					// The strip the bar wants off the right edge - the width a classic bar reserves beside the
 					// content, or the lane kept clear for an overlay one. The rows inside end before it; the
 					// section headers above them run the full width, so a control in a header would stand
 					// that much further right than the controls of every row under it unless it is inset by
-					// the same amount. Measured as the box less the width just published, read back by the
-					// header in the stylesheet.
-					gutter: Math.max(0, area.offsetWidth - visibleWidth),
-					names,
+					// the same amount. Measured as the box less the visible width, read back by the header in
+					// the stylesheet.
+					gutter: rows === null ? Math.max(0, area.offsetWidth - visibleWidth) : null,
+					cuts,
+					bands,
 				});
 			}
 
-			// Writes only, and only where the value actually moved: a title whose cap has not changed is
-			// left alone rather than restyled every frame.
-			for (const { area, visibleWidth, gutter, names } of areas)
+			// With every list closed there is no area to read the strip off, and the headers stood that much
+			// further right until the first one opened. A hidden area of the same kind takes the same strip.
+			if (rows === null && !areas.some(({ gutter }) => gutter !== null))
 			{
-				const areaWidth = `${visibleWidth}px`;
-				if (area.style.getPropertyValue('--kb-vw') !== areaWidth)
-				{
-					area.style.setProperty('--kb-vw', areaWidth);
-				}
+				areas.push({ gutter: measureAreaGutter(root), cuts: [], bands: [] });
+			}
 
-				const gutterWidth = `${gutter}px`;
-				if (root.style.getPropertyValue('--note-area-gutter') !== gutterWidth)
+			// Writes only, and only where the value actually moved.
+			for (const { gutter, cuts, bands } of areas)
+			{
+				const gutterWidth = gutter === null ? null : `${gutter}px`;
+				if (gutterWidth !== null && root.style.getPropertyValue('--note-area-gutter') !== gutterWidth)
 				{
 					root.style.setProperty('--note-area-gutter', gutterWidth);
 				}
 
-				for (const { element, row, maxWidth, isOff } of names)
+				for (const cut of cuts)
 				{
-					if (element.style.maxWidth !== maxWidth)
+					// A copy that has just come up is judged by the next pass over its row.
+					if (writeTitleCut(cut))
 					{
-						element.style.maxWidth = maxWidth;
+						this.scheduleRowMetrics(cut.row);
 					}
+				}
 
-					const mark = isOff ? '1' : '0';
-					if (row instanceof HTMLElement && row.dataset.kbNameOff !== mark)
+				for (const { title, isBand } of bands)
+				{
+					const mark = isBand ? '1' : '0';
+					if (title.dataset.kbBand !== mark)
 					{
-						row.dataset.kbNameOff = mark;
+						title.dataset.kbBand = mark;
 					}
 				}
 			}
+		},
+		// The picture the browser carries a dragged row in: the drag is on by the time it is taken, see the
+		// styles of `[data-drag-picture]`.
+		onRowDragStart(event: DragEvent): void
+		{
+			markDragPicture(event);
+		},
+		// The room a title leaves at the edge grows under the pointer and the keyboard focus (see
+		// --row-name-reserve), and with it changes whether the title fits. Once per row the pointer enters,
+		// not per move.
+		onRowHoverChange(event: Event): void
+		{
+			const target = event.target;
+			const row = target instanceof Element ? target.closest('.tree-row, .collection-row, .favorite-row') : null;
+			if (row === this.hoveredRow)
+			{
+				return;
+			}
+
+			const previous = this.hoveredRow;
+			this.hoveredRow = row;
+			this.scheduleRowMetrics(previous);
+			this.scheduleRowMetrics(row);
+		},
+		// Focus leaving a row and focus entering one come as two events, each carrying its own row.
+		onRowFocusChange(event: FocusEvent): void
+		{
+			const target = event.target;
+			this.scheduleRowMetrics(
+				target instanceof Element ? target.closest('.tree-row, .collection-row, .favorite-row') : null,
+			);
+		},
+		// A section measured now would be measured half-way: a branch opening or closing inside it was
+		// caught at no height at all by any pass that happened to run - a row rendered, a page of the list
+		// loaded - and the share it was already heading for was overwritten, then came back in one step.
+		// While something in there moves, the section keeps the share it was given when the motion
+		// started: the share of the layout the motion ends in, which is where it is on its way to anyway.
+		// `floorFrozen` is the same request made by a section that does not know yet what it will hold -
+		// a list waiting for the first page of the mode it has just been switched to.
+		keepsItsFloor(section: HTMLElement): boolean
+		{
+			return section.querySelector('.is-expand-animating') !== null
+				|| section.dataset.floorFrozen !== undefined
+			;
 		},
 		// How much of the panel each open section keeps. Flex alone cannot answer this: shrink is shared
 		// out in proportion to how much a section HOLDS, so the longest list always wins and every other
 		// section is squeezed to nothing - whichever section carries the outsized factor, the one across
 		// from it is the one that loses. The share is fair instead: a section gets its content or an even
 		// slice of the room, whichever is smaller, and what a short section does not need goes to the
-		// others (largest-remainder fill, shortest section served first). Below SECTION_FLOOR_ROWS rows
-		// nothing is served at all - the panel scrolls instead, which is what `.sidebar-sections` is for.
+		// others (largest-remainder fill, shortest section served first) - see shareSectionRoom.
 		// `hint` is what a branch opening or closing inside a section is about to add to it or take from it,
 		// in pixels, before it has: a section only makes room for a branch in step with the branch if the
 		// share it is heading for already counts what the branch will hold.
@@ -906,12 +1457,20 @@ export const SidebarRootComponent = {
 				return;
 			}
 
+			// One scroll for the whole panel: the share of a section is all it holds, and it is what the section
+			// moves by while the panel is in motion - at rest the stylesheet sizes the section by its content.
+			const mobile = this.state.isMobile === true;
+			if (mobile)
+			{
+				this.observeSectionAreas(container);
+			}
+
 			// While a row is being dragged the shares stand still. A drag changes what the panel holds - a
 			// branch opens under the pointer, a row is counted out of the branch it is leaving - and a share
 			// published then carries no transition, so the section stepped 30px down the moment the row was
 			// picked up and 30px back when it was dropped, both in a single frame. The layout the drop ends
 			// in is published once the drag is over, through the same transition the sections open with.
-			if (root.classList.contains('is-dragging'))
+			if (!mobile && root.classList.contains('is-dragging'))
 			{
 				return;
 			}
@@ -953,16 +1512,9 @@ export const SidebarRootComponent = {
 				const area = rows.closest('.tree-scroll');
 				if (area instanceof HTMLElement)
 				{
-					const areaStyle = getComputedStyle(area);
-					content += (Number.parseFloat(areaStyle.paddingTop) || 0)
-						+ (Number.parseFloat(areaStyle.paddingBottom) || 0)
-					;
+					content += blockPadding(area);
 
-					// The horizontal scrollbar stands INSIDE the area and takes its height off the room the rows
-					// have - unlike the vertical one, whose width `scrollbar-gutter: stable` reserves whether it
-					// is there or not. Counted out, a section was served exactly its content and the bar then ate
-					// the last few pixels of it: every section with a title too long to fit ended up scrollable
-					// down by the height of the bar, and a hover that nudged a row into view bounced it.
+					// The horizontal bar takes height from the area, unlike the vertical one reserved by the gutter.
 					content += area.offsetHeight - area.clientHeight;
 				}
 
@@ -972,13 +1524,7 @@ export const SidebarRootComponent = {
 					content += hint.growth;
 				}
 
-				// A branch opening or closing inside the section was measured half-way there by any pass that
-				// happened to run - a row rendered, a page of the list loaded - and the share the section was
-				// already heading for was overwritten with one counted from a branch at no height at all. Then
-				// the branch stood at its own height and the share came back in one step. While something in
-				// there moves, the section keeps the share it was given when the motion started: it is the
-				// share of the layout the motion ends in, which is where the section is on its way to anyway.
-				const frozen = !hinted && section.querySelector('.is-expand-animating') !== null;
+				const frozen = !hinted && this.keepsItsFloor(section);
 
 				items.push({
 					section,
@@ -991,6 +1537,13 @@ export const SidebarRootComponent = {
 
 			if (items.length === 0)
 			{
+				return;
+			}
+
+			if (mobile)
+			{
+				this.publishContentFloors(items);
+
 				return;
 			}
 
@@ -1022,15 +1575,15 @@ export const SidebarRootComponent = {
 			// Two pixels per section are spoken for below, where each share is rounded UP (one) and then
 			// given a spare pixel (two). Left in the pot, they come back as a panel overflowing by a hair -
 			// too little to see, enough to be scrollable, and it was scrollable by exactly one pixel.
-			let remaining = Math.max(0, container.clientHeight - Math.ceil(fixed) - (items.length * 2));
-			let unserved = items.length;
-			const minimum = SECTION_FLOOR_ROWS * SECTION_ROW_HEIGHT;
-			for (const item of [...items].sort((a, b) => a.content - b.content))
-			{
-				item.floor = Math.min(item.content, Math.max(remaining / unserved, minimum));
-				remaining = Math.max(0, remaining - item.floor);
-				unserved -= 1;
-			}
+			const room = Math.max(0, container.clientHeight - Math.ceil(fixed) - (items.length * 2));
+			const shares = shareSectionRoom(
+				items.map((item) => item.content),
+				room,
+				SECTION_FLOOR_ROWS * SECTION_ROW_HEIGHT,
+			);
+			items.forEach((item, index) => {
+				item.floor = shares[index];
+			});
 
 			// Written in one go, after every read: the share of one section moves the others.
 			for (const { section, floor, frozen } of items)
@@ -1067,6 +1620,70 @@ export const SidebarRootComponent = {
 				section.style.setProperty('--note-section-floor', `${value}px`);
 			}
 		},
+		// The share of a section on the mobile layout: exactly what it holds, so the section ends its motion at
+		// the height the stylesheet gives it at rest.
+		publishContentFloors(items: Array<Object>): void
+		{
+			for (const { section, frozen, content } of items)
+			{
+				if (frozen)
+				{
+					continue;
+				}
+
+				const current = Number.parseFloat(section.style.getPropertyValue('--note-section-floor'));
+				if (content <= 0)
+				{
+					if (Number.isFinite(current))
+					{
+						section.style.removeProperty('--note-section-floor');
+					}
+
+					continue;
+				}
+
+				const value = Math.round(content * 100) / 100;
+				if (current !== value)
+				{
+					section.style.setProperty('--note-section-floor', `${value}px`);
+				}
+			}
+		},
+		// A share is where a motion of the panel starts from, so it has to be current before the motion does:
+		// rows loaded, a branch laid in or a title wrapped anew are published in the next frame. Until then the
+		// flex minimum of the mobile stylesheet keeps the section as tall as what it holds.
+		observeSectionAreas(container: HTMLElement): void
+		{
+			if (typeof ResizeObserver !== 'function')
+			{
+				return;
+			}
+
+			this.sectionAreaObserver ??= markRaw(new ResizeObserver(() => {
+				if (this.state.isMobile)
+				{
+					this.scheduleSectionShares();
+				}
+			}));
+
+			for (const area of this.sectionAreas)
+			{
+				if (!area.isConnected)
+				{
+					this.sectionAreaObserver.unobserve(area);
+					this.sectionAreas.delete(area);
+				}
+			}
+
+			for (const area of container.querySelectorAll('.collection-list > .tree-scroll'))
+			{
+				if (!this.sectionAreas.has(area))
+				{
+					this.sectionAreas.add(area);
+					this.sectionAreaObserver.observe(area);
+				}
+			}
+		},
 		processSidebarScroll(target: HTMLElement): void
 		{
 			if (!target.isConnected)
@@ -1080,7 +1697,7 @@ export const SidebarRootComponent = {
 			if (
 				offsetToBottom <= 64
 				&& this.state.collectionsSectionExpanded
-				&& target.classList.contains('tree-scroll--collections')
+				&& this.isCollectionsPagingArea(target)
 			)
 			{
 				void this.actions.loadMoreCollections();
@@ -1089,6 +1706,16 @@ export const SidebarRootComponent = {
 			this.tryAutoLoadDocuments(target);
 			this.tryAutoLoadShared(target);
 			this.tryAutoLoadSharedChildren(target);
+			if (this.state.isMobile && target === this.$refs.sidebarContent)
+			{
+				this.$refs.favoritesSection?.onPanelScroll(target);
+			}
+		},
+		// The favorites block pages its own branches (see FavoritesSection.tryAutoLoadBranches): on the mobile
+		// layout the panel holds its sentinels too.
+		isTreeSentinel(sentinel: Element): boolean
+		{
+			return sentinel instanceof HTMLElement && sentinel.closest('.favorites-list') === null;
 		},
 		tryAutoLoadDocuments(container: HTMLElement): void
 		{
@@ -1101,7 +1728,7 @@ export const SidebarRootComponent = {
 			const containerRect = container.getBoundingClientRect();
 			for (const sentinel of sentinels)
 			{
-				if (!(sentinel instanceof HTMLElement))
+				if (!this.isTreeSentinel(sentinel))
 				{
 					continue;
 				}
@@ -1245,9 +1872,6 @@ export const SidebarRootComponent = {
 				this.actions.invalidateDndRectCache();
 			}
 		},
-		// The scroller is no longer the panel but the tree area the pointer is over. Past its bottom
-		// edge - over "Archive", say - there is nothing under the pointer to resolve, and the tree the
-		// drag is heading out of is the one that has to keep scrolling.
 		getDragScrollContainer(): ?HTMLElement
 		{
 			const root = this.$el;
@@ -1256,26 +1880,13 @@ export const SidebarRootComponent = {
 				return null;
 			}
 
-			// A row of the block never leaves the block, so the block's own list is the only scroller
-			// then: scrolling the tree of knowledge bases underneath would move a surface the drag
-			// cannot drop on anyway.
-			if (this.state.favorites.dragItem)
-			{
-				const list = root.querySelector('.tree-scroll--favorites');
+			// A top-level row of the block and a nested row bounded by its branch never leave the block.
+			const blockBound = Boolean(this.state.favorites.dragItem) || Boolean(this.state.docDragItem?.boundary);
 
-				return list instanceof HTMLElement ? list : null;
-			}
-
-			const under = document.elementFromPoint(this.dragLastClientX, this.dragLastClientY);
-			const area = under instanceof Element ? under.closest('.tree-scroll') : null;
-			if (area instanceof HTMLElement && root.contains(area))
-			{
-				return area;
-			}
-
-			const collections = root.querySelector('.tree-scroll--collections');
-
-			return collections instanceof HTMLElement ? collections : null;
+			return resolveDragScrollArea(root, {
+				blockBound,
+				under: blockBound ? null : document.elementFromPoint(this.dragLastClientX, this.dragLastClientY),
+			});
 		},
 		updateDragAutoScrollSpeed(): void
 		{
@@ -1453,6 +2064,167 @@ export const SidebarRootComponent = {
 				nativeEvent: event,
 			});
 		},
+		// The keyboard counterpart of the drag. What moved is said out loud - the row travels under a
+		// focus that stays on it, and without a word nothing tells a reader that anything happened at
+		// all; an edge of the list is worth saying too, so a key that does nothing is not read as a
+		// key that broke.
+		async onDocumentMoveByKeyboard({ doc, direction }: Object): Promise<void>
+		{
+			await queueMove(async () => {
+				const result = await this.actions.moveDocumentByKeyboard(doc, direction);
+				await this.$nextTick();
+				this.restoreMovedRowFocus(doc);
+				LiveAnnouncer.announce(documentMoveAnnouncement(result, doc, this.messages), 'assertive');
+			});
+		},
+		// In the application the name is asked in its own sheet, the field of the row stays for the browser.
+		async startRenameDocument(doc: Object, rowKey: ?string): Promise<void>
+		{
+			const port = this.actions.rowSheet ?? null;
+			if (this.state?.isMobile !== true || port?.canAskText?.() !== true)
+			{
+				this.actions.renameDocument(doc, rowKey);
+
+				return;
+			}
+
+			const current = String(doc.title ?? '');
+			const title = await port.askText({
+				title: Loc.getMessage('NOTE_SIDEBAR_ROW_MENU_RENAME') ?? '',
+				value: current,
+				placeholder: Loc.getMessage('NOTE_SIDEBAR_RENAME_LABEL') ?? '',
+				maxLength: 255,
+			});
+			if (title !== null && title !== current)
+			{
+				await this.actions.confirmRenameDocument(doc.id, title, doc.collectionId, this.rowRenameOptions(doc));
+			}
+		},
+		// In the mobile layout a rename is kept for "Undo".
+		rowRenameOptions(doc: Object): Object | undefined
+		{
+			const recorder = this.state?.isMobile === true ? this.actions.lastAction?.begin?.('rename', doc) : null;
+
+			return recorder ? { recorder } : undefined;
+		},
+		// The "..." the window was opened from is where a reader who changed their mind returns. One who
+		// moved the article lands on its row in the new place, else on the row it went into, else on the base
+		// it went to, else next to the place it left - whatever of it is on screen once the window is gone.
+		// A base the sidebar has loaded is opened down to the new place first, a closed one too.
+		async openMoveDialogFromRow(
+			doc: Object,
+			opener: HTMLElement | null = null,
+			recorder: Object | null = null,
+		): Promise<boolean>
+		{
+			const fallbacks = rowFallbacks(opener);
+			const docLink = (id) => `[data-tree-row][data-doc-id="${Number(id)}"] .tree-title-link`;
+			const baseLink = (id) => `.collection-row[data-collection-id="${Number(id)}"] .collection-title-link`;
+
+			return await this.actions.openMoveDocumentDialog?.(doc, {
+				opener,
+				focusAfterMove: (destination, options) => focusFirstOnScreen([
+					docLink(doc.id),
+					Number(destination?.parentId) > 0 ? docLink(destination.parentId) : null,
+					baseLink(destination?.collectionId),
+					...fallbacks,
+				], options),
+				...(recorder === null ? {} : { recorder }),
+			}) === true;
+		},
+		// An item that takes the row away (archive, delete) is answered only after a confirmation and the
+		// server: then the focus goes from the row that is gone to the one next to it, and the result is told.
+		// A row that stays (an archived article in the favorites block) keeps the focus on its "...".
+		async removeRow(run: () => Promise<boolean>, opener: HTMLElement | null, done: string): Promise<boolean>
+		{
+			const fallbacks = rowFallbacks(opener);
+			const focusMoves = watchFocusMoves();
+			let removed = false;
+			try
+			{
+				removed = await run() === true;
+				await this.$nextTick();
+			}
+			finally
+			{
+				focusMoves.stop();
+			}
+
+			if (removed && isRowGone(opener))
+			{
+				// A focus left on the row while it is still drawn counts as lost, and so does one the platform
+				// put back by its history after the row was taken out of the page.
+				focusFirstOnScreen(fallbacks, { force: !focusMoves.isPutByReader() });
+			}
+			else
+			{
+				focusFirstOnScreen([opener, ...fallbacks]);
+			}
+
+			if (removed)
+			{
+				LiveAnnouncer.announce(done, 'polite');
+			}
+
+			return removed;
+		},
+		restoreMovedRowFocus(doc: Object): void
+		{
+			restoreRowFocus(`[data-tree-row][data-doc-id="${Number(doc.id)}"] .tree-title-link`);
+		},
+		// The same second way for the row of a knowledge base: it says it is draggable, and until now
+		// the mouse was the only hand that could take it up on that.
+		collectionMoveShortcuts(collection: Collection): string | null
+		{
+			return this.canEditCollection(collection) ? COLLECTION_MOVE_SHORTCUTS : null;
+		},
+		async onCollectionMoveKeyDown(collection: Collection, event: KeyboardEvent): Promise<void>
+		{
+			if (!this.canEditCollection(collection) || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey)
+			{
+				return;
+			}
+
+			const direction = COLLECTION_MOVE_BY_KEY[event.key] ?? null;
+			if (direction === null)
+			{
+				return;
+			}
+
+			event.preventDefault();
+
+			// A held key would queue a move per repeat, and the row would keep travelling long after
+			// the hand let go.
+			if (event.repeat)
+			{
+				return;
+			}
+
+			await queueMove(async () => {
+				const result = await this.actions.moveCollectionByKeyboard(
+					this.displayedCollections,
+					collection,
+					direction,
+				);
+				await this.$nextTick();
+				restoreRowFocus(`[data-collection-id="${Number(collection.id)}"] .collection-title-link`);
+				LiveAnnouncer.announce(this.collectionMoveAnnouncement(result, collection), 'assertive');
+			});
+		},
+		collectionMoveAnnouncement(result: Object | null, collection: Collection): string
+		{
+			if (result === null)
+			{
+				return this.messages.keyboardMoveEdge;
+			}
+
+			const phrase = result.direction === KeyboardMove.UP
+				? this.messages.keyboardCollectionMovedUp
+				: this.messages.keyboardCollectionMovedDown
+			;
+
+			return String(phrase).replace('#TITLE#', String(collection.name ?? ''));
+		},
 		onNestedBranchDragEnter(payload: Object): void
 		{
 			if (!this.state.docDragItem)
@@ -1482,7 +2254,7 @@ export const SidebarRootComponent = {
 		},
 		isDocDropInsideCollection(collection: Collection): boolean
 		{
-			const target = this.state.docDropTarget;
+			const target = this.treeDocDropTarget;
 			if (!target)
 			{
 				return false;
@@ -1504,6 +2276,11 @@ export const SidebarRootComponent = {
 
 			return title === '' ? null : title;
 		},
+		// A base without an emoji keeps its book.
+		collectionEmoji(collection: Collection): string | null
+		{
+			return Type.isStringFilled(collection?.emoji) ? collection.emoji : null;
+		},
 		onCollectionDragStart(collection: Collection, event: DragEvent): void
 		{
 			if (!this.canEditCollection(collection))
@@ -1523,8 +2300,10 @@ export const SidebarRootComponent = {
 		{
 			event.target.blur();
 		},
-		onRenameCollectionKeyEscape(collection: Collection): void
+		onRenameCollectionKeyEscape(collection: Collection, event: KeyboardEvent): void
 		{
+			// The mobile panel closes on an Escape nobody answered, and this one is answered here.
+			event?.preventDefault();
 			this.renameCollectionCancelled = true;
 			const input = this.$refs[`renameCollectionInput-${collection.id}`];
 			const el = Array.isArray(input) ? input[0] : input;
@@ -1552,7 +2331,8 @@ export const SidebarRootComponent = {
 
 			this.actions.confirmRenameCollection(Number(collection.id), value);
 		},
-		onCollectionPlateClick(collection: Collection): void
+		// Selects the base without expanding it; the chevron does that. Also used by the favorites block.
+		onCollectionPlateClick(collection: Collection, origin: string = 'collections'): void
 		{
 			const id = Number(collection?.id);
 			if (!Number.isInteger(id) || id <= 0)
@@ -1560,17 +2340,8 @@ export const SidebarRootComponent = {
 				return;
 			}
 
-			const isExpanded = typeof this.actions.isCollectionExpanded === 'function'
-				? Boolean(this.actions.isCollectionExpanded(id))
-				: false
-			;
-			const isCurrent = Number(this.state.selectedCollectionId) === id && !this.state.selectedDocId;
-			if (isCurrent || !isExpanded)
-			{
-				this.actions.toggleCollectionExpanded(collection);
-			}
 			NoteAnalytics.collectionViewed('side_menu');
-			this.actions.openCollection(collection);
+			this.actions.openCollection(collection, origin);
 			if (typeof this.actions.navigateToWorkspace === 'function')
 			{
 				this.actions.navigateToWorkspace(id);
@@ -1580,9 +2351,10 @@ export const SidebarRootComponent = {
 		{
 			const id = Number(collection?.id);
 
-			return Number.isFinite(id) && id > 0 ? `/note/workspace/${id}/` : '';
+			return Number.isFinite(id) && id > 0 ? `${this.noteRouterBase}workspace/${id}/` : '';
 		},
-		onCollectionTitleClick(collection: Collection, event: MouseEvent): void
+		// `origin` is the section pressed: a base appears in two of them and only that row is highlighted.
+		onCollectionTitleClick(collection: Collection, event: MouseEvent, origin: string = 'collections'): void
 		{
 			if (this.isRenamingCollection(collection))
 			{
@@ -1594,19 +2366,137 @@ export const SidebarRootComponent = {
 				return;
 			}
 			event.preventDefault();
-			this.onCollectionPlateClick(collection);
+			this.onCollectionPlateClick(collection, origin);
+		},
+		// The row of a base is the first level of the tree of the section, named by the link of the base.
+		collectionTreeAttrs(collection: Object): Object
+		{
+			return {
+				role: 'treeitem',
+				'aria-level': 1,
+				'aria-expanded': String(this.actions.isCollectionExpanded(collection.id)),
+				'aria-selected': String(
+					this.state.selectedCollectionIdIn('collections') === Number(collection.id) && !this.state.selectedDocId,
+				),
+				'aria-labelledby': this.collectionNameId(collection),
+			};
+		},
+		collectionNameId(collection: Object): string
+		{
+			return `note-sidebar-collection-name-${Number(collection?.id)}`;
+		},
+		// Set before the rows are patched: a row group that finds no move transition stops there instead of
+		// measuring every row a batch has shifted. An attribute, not a class: the class list of the root is
+		// Vue's to rewrite.
+		// Read when a row group renders, not tracked: a row the window lets go while motion is held leaves at
+		// once instead of staying drawn for two frames beside the spacer that already took its place.
+		isMotionHeld(): boolean
+		{
+			return this.$el instanceof HTMLElement && this.$el.hasAttribute('data-motion-held');
+		},
+		holdMotion(): void
+		{
+			this.motionHolds = (this.motionHolds ?? 0) + 1;
+			this.$el.toggleAttribute('data-motion-held', true);
+			void this.$nextTick(() => {
+				this.motionHolds--;
+				if (this.motionHolds === 0 && !this.state.motionSuspended)
+				{
+					this.$el?.toggleAttribute('data-motion-held', false);
+				}
+			});
 		},
 		rootDocsFor(collection: Object): Object[]
 		{
 			return this.state.getRootDocs(Number(collection?.id));
 		},
+		// The tooltip of the dot of the collapsed header, laid again whenever the number it tells changes.
+		syncSharedHeaderTip(): void
+		{
+			this.dropSharedHeaderTip();
+			const dot = this.$refs.sharedHeaderDot;
+			if (this.sharedHeaderTip === '' || !(dot instanceof HTMLElement) || isTouchLayout())
+			{
+				return;
+			}
+
+			this.sharedHeaderTooltip = new Tooltip({ target: dot, content: this.sharedHeaderTip });
+		},
+		dropSharedHeaderTip(): void
+		{
+			this.sharedHeaderTooltip?.destroy();
+			this.sharedHeaderTooltip = null;
+		},
+		getSharedMenuItems(): Array<Object>
+		{
+			return [{
+				text: this.messages.sharedMarkAll,
+				testId: 'note-sidebar-shared-mark-all',
+				onClick: () => {
+					void this.actions.markAllSharedSeen();
+					// The "..." goes with the dots it takes away, and the focus it got back goes with it: the header
+					// takes it instead.
+					void this.$nextTick(() => {
+						const active = document.activeElement;
+						if (!this.sharedMenuVisible && (active === null || active === document.body))
+						{
+							this.$refs.sharedHeader?.focus();
+						}
+					});
+				},
+			}];
+		},
+		// The same press may have closed the menu it opened, so the state is the one of the button.
+		onSharedMenuToggle(): void
+		{
+			this.sharedMenuOpen = this.$refs.sharedMenu?.expanded === true;
+		},
+		rootBranchRef(collection: Object): Function
+		{
+			const id = Number(collection?.id);
+			if (!this.rootBranchRefs.has(id))
+			{
+				this.rootBranchRefs.set(id, (element) => {
+					const list = element instanceof HTMLElement ? element : null;
+					this.state.branchWindow?.register('collection', id, null, list);
+				});
+			}
+
+			return this.rootBranchRefs.get(id);
+		},
+		rootSpacerRef(collection: Object, edge: string): Function
+		{
+			const id = Number(collection?.id);
+			const key = `${id}|${edge}`;
+			if (!this.rootBranchRefs.has(key))
+			{
+				this.rootBranchRefs.set(key, (element) => {
+					const spacer = element instanceof HTMLElement ? element : null;
+					this.state.branchWindow?.registerSpacer('collection', id, null, edge, spacer);
+				});
+			}
+
+			return this.rootBranchRefs.get(key);
+		},
+		isRootBranchStubbed(collection: Object): boolean
+		{
+			return this.state.branchWindow?.isStubbed('collection', Number(collection?.id), null) === true;
+		},
+		rootBranchStubStyle(collection: Object): Object
+		{
+			return { height: `${this.state.branchWindow.stubHeight('collection', Number(collection?.id), null)}px` };
+		},
 		onToggleSharedSection(): void
 		{
 			void this.actions.toggleSharedSection();
 		},
-		sharedRootDocsFor(container: Object): Object[]
+		onSharedListLeft(): void
 		{
-			return this.state.getSharedRootDocs(Number(container?.collectionId));
+			this.sharedListLeaving = false;
+		},
+		onCollectionsListLeft(): void
+		{
+			this.collectionsListLeaving = false;
 		},
 		// Global flat pagination of the accessible tree: pull the next page when the section
 		// sentinel scrolls into view (the section can sit above the collections list, so the
@@ -1614,8 +2504,7 @@ export const SidebarRootComponent = {
 		tryAutoLoadShared(container: HTMLElement): void
 		{
 			if (
-				!this.state.sharedTreeEnabled
-				|| !this.state.sharedSectionExpanded
+				!this.state.sharedSectionExpanded
 				|| !this.state.sharedHasNextPage
 				|| this.state.sharedLoading
 			)
@@ -1649,7 +2538,7 @@ export const SidebarRootComponent = {
 			// updated() runs on every render of a busy sidebar; skip the DOM query outright whenever
 			// the sentinel provably cannot be there.
 			const content = this.$refs.sidebarContent;
-			const mayExist = content && this.state.sharedTreeEnabled && this.state.sharedHasNextPage;
+			const mayExist = content && this.state.sharedHasNextPage;
 			const sentinel = mayExist ? content.querySelector('.js-shared-load-more-sentinel') : null;
 			if (sentinel === this.observedSharedSentinel)
 			{
@@ -1686,10 +2575,9 @@ export const SidebarRootComponent = {
 			{
 				while (
 					this.sharedSentinelVisible
-					&& this.state.sharedTreeEnabled
 					&& this.state.sharedSectionExpanded
 					&& this.state.sharedHasNextPage
-					&& this.state.sharedContainers.length === 0
+					&& this.state.sharedDocuments.length === 0
 				)
 				{
 					const cursorBefore = this.state.sharedCursor;
@@ -1717,7 +2605,7 @@ export const SidebarRootComponent = {
 		// section sentinel above, so only nested (data-parent-id numeric) sentinels are handled.
 		tryAutoLoadSharedChildren(container: HTMLElement): void
 		{
-			if (!this.state.sharedTreeEnabled || !this.state.sharedSectionExpanded)
+			if (!this.state.sharedSectionExpanded)
 			{
 				return;
 			}
@@ -1731,7 +2619,7 @@ export const SidebarRootComponent = {
 			const containerRect = container.getBoundingClientRect();
 			for (const sentinel of sentinels)
 			{
-				if (!(sentinel instanceof HTMLElement))
+				if (!this.isTreeSentinel(sentinel))
 				{
 					continue;
 				}
@@ -1769,8 +2657,15 @@ export const SidebarRootComponent = {
 	template: `
 		<aside
 			class="sidebar"
+			data-testid="note-sidebar-root"
 			:class="{ 'is-collapsed': state.sidebarCollapsed, 'is-dragging': isAnyDragActive() }"
 			:style="{ '--note-sidebar-width': \`\${state.sidebarEffectiveWidth}px\` }"
+			:aria-label="landmarkLabel"
+			@mouseover="onRowHoverChange"
+			@mouseleave="onRowHoverChange"
+			@dragstart="onRowDragStart"
+			@focusin="onRowFocusChange"
+			@focusout="onRowFocusChange"
 		>
 			<SidebarRail
 				v-if="state.sidebarCollapsed"
@@ -1778,13 +2673,13 @@ export const SidebarRootComponent = {
 				:actions="actions"
 				:messages="messages"
 				@expand="onRailExpand"
+				@open-search="onOpenSearch"
 			/>
 			<SidebarSearchRow
 				ref="searchRow"
 				:state="state"
 				:actions="actions"
-				@navigate-document="onSearchNavigateDocument"
-				@navigate-search="onSearchNavigateSearch"
+				@open-search="onOpenSearch"
 			/>
 			<div
 				class="sidebar-layout"
@@ -1796,148 +2691,194 @@ export const SidebarRootComponent = {
 				<div
 					class="sidebar-content"
 					ref="sidebarContent"
+					@scroll.passive="onSidebarContentScroll"
 				>
 					<div class="sidebar-sections">
 						<FavoritesSection
+							v-if="personalSectionsVisible"
+							ref="favoritesSection"
 							:state="state"
 							:actions="actions"
 							:messages="messages"
-							:selected-doc-id="state.selectedDocId"
-							:selected-collection-id="state.selectedCollectionId"
+							:selected-doc-id="state.selectedDocIdIn('favorites')"
+							:selected-collection-id="state.selectedCollectionIdIn('favorites')"
 							:is-document-favorite="isDocumentFavorite"
 							:toggle-document-favorite="toggleDocumentFavorite"
 							@open="onOpenFavorite"
 						/>
-						<template v-if="state.sharedTreeEnabled">
+						<template v-if="sharedSectionVisible">
 							<button
 								type="button"
 								class="sidebar-section-header"
 								:title="state.sharedSectionExpanded ? messages.collapseShared : messages.expandShared"
 								:aria-expanded="String(state.sharedSectionExpanded)"
+								:class="{ 'sidebar-section-header--new': sharedHeaderDot }"
+								ref="sharedHeader"
+								:aria-describedby="sharedHeaderDot ? 'note-sidebar-shared-new-tip' : null"
 								data-testid="note-sidebar-shared-section"
 								@click="onToggleSharedSection()"
 							>
+								<!-- The description of the header: out of its name, read by the reference. -->
+								<visually-hidden
+									v-if="sharedHeaderDot"
+									id="note-sidebar-shared-new-tip"
+									aria-hidden="true"
+								>{{ sharedNewTip }}</visually-hidden>
 								<span class="sidebar-section-header__icon sidebar-section-header__icon--shared" aria-hidden="true">
 									<BIcon name="o-forward" :size="22" color="var(--ui-color-accent-main-primary)" />
 								</span>
-								<span class="sidebar-section-header__title">{{ messages.sharedWithMe }}</span>
+								<span id="note-sidebar-section-title-shared" class="sidebar-section-header__title">{{ messages.sharedWithMe }}</span>
+								<span
+									v-if="sharedHeaderDot"
+									ref="sharedHeaderDot"
+									class="tree-row__new-dot"
+									aria-hidden="true"
+								></span>
+								<BIcon
+									class="sidebar-section-header__chevron"
+									:name="sharedChevron"
+									:size="16"
+									color="var(--ui-color-base-1)"
+									aria-hidden="true"
+								/>
 							</button>
-							<ExpandTransition :loading="state.sharedLoading && !state.sharedContainers.length">
+							<!-- The header is a button itself, so its "..." stands next to it, over its right end. It is
+							     never there with the line of an empty section, which follows the header. -->
 							<div
-								v-if="state.sharedSectionExpanded"
-								class="collection-list shared-list"
+								v-if="sharedMenuVisible"
+								class="sidebar-section-more"
+								:class="{ 'is-open': sharedMenuOpen }"
 							>
-							<div class="tree-scroll tree-scroll--shared" @scroll.passive="onTreeAreaScroll">
+								<span class="sidebar-section-more__box">
+									<ActionMenuButton
+										ref="sharedMenu"
+										class="row-action-btn"
+										:get-items="getSharedMenuItems"
+										menu-key="shared-section"
+										:service="rowMenuService"
+										:aria-label="messages.sharedMenuAria"
+										:size="20"
+										test-id="note-sidebar-shared-menu"
+										@open="onSharedMenuToggle"
+										@close="sharedMenuOpen = false"
+									/>
+								</span>
+							</div>
 							<div
-								v-if="isSharedEmpty"
+								v-if="sharedEmptyLine"
 								class="sidebar-muted sidebar-muted--flow"
 							>{{ messages.emptyShared }}</div>
-							<div class="tree-scroll__inner">
-								<div v-if="state.sharedLoading && !state.sharedContainers.length" class="sidebar-muted">
-									<SidebarLoader :level="0" />
+							<!-- The hooks fall through to the transition inside, next to its own. -->
+							<ExpandTransition
+								:loading="state.sharedLoading && !state.sharedDocuments.length"
+								@after-leave="onSharedListLeft"
+								@leave-cancelled="onSharedListLeft"
+							>
+							<div
+								v-if="sharedListShown"
+								class="collection-list shared-list"
+							>
+							<ScrollArea modifier="shared" tree-labelled-by="note-sidebar-section-title-shared" @scroll.passive="onTreeAreaScroll">
+							<template #beside>
+								<div
+									v-if="isSharedEmpty"
+									class="sidebar-muted sidebar-muted--flow"
+								>{{ messages.emptyShared }}</div>
+							</template>
+								<div v-if="state.sharedLoading && !state.sharedDocuments.length" class="sidebar-muted">
+									<SidebarLoader :level="0" :tree-level="1" />
 								</div>
-								<div v-if="state.sharedContainers.length">
-									<div
-										v-for="container in state.sharedContainers"
-										:key="container.collectionId"
-									>
-										<div
-											class="collection-row is-shared-group"
-											@click="actions.toggleSharedContainer(container.collectionId)"
-										>
-										<span class="collection-row__pill" aria-hidden="true"><span class="collection-row__pill-fill"></span></span>
-											<span class="collection-link" :title="container.title">
-												<button
-													type="button"
-													class="collection-disclosure"
-													:class="{ 'is-expanded': state.isSharedContainerExpanded(container.collectionId) }"
-													:title="state.isSharedContainerExpanded(container.collectionId) ? messages.collapseSharedContainer : messages.expandSharedContainer"
-													:aria-expanded="state.isSharedContainerExpanded(container.collectionId)"
-													@click.stop="actions.toggleSharedContainer(container.collectionId)"
-												>
-													<BIcon name="chevron-right-l" :size="16" color="var(--ui-color-base-1)" />
-												</button>
-												<span class="collection-row__icon note-collection-glyph" aria-hidden="true"></span>
-												<span class="collection-title">{{ container.title }}</span>
-											</span>
-										</div>
-										<ExpandTransition>
-										<div v-if="state.isSharedContainerExpanded(container.collectionId)" class="collection-tree">
-											<ul class="tree-branch">
-												<tree-node
-													v-for="doc in sharedRootDocsFor(container)"
-													:key="doc.id"
-													:doc="doc"
-													:level="1"
-													:selected-doc-id="state.selectedDocId"
-													:expanded-docs="state.expandedDocs"
-													:get-children="state.getSharedChildren"
-													:is-loading-children="state.isSharedChildrenLoading"
-													:has-next-children="state.hasNextSharedChildren"
-													:can-edit-document="actions.canEditSharedDocument"
-													:can-manage-document="actions.canManageSharedDocument"
-													:is-document-favorite="isDocumentFavorite"
-													:toggle-document-favorite="toggleDocumentFavorite"
-													:messages="messages"
-													tree-namespace="shared"
-													@toggle="actions.toggleSharedDoc"
-													@open="actions.openDocumentFromTree"
-													@prefetch-children="actions.prefetchSharedDocumentChildren"
-													@load-more="actions.loadMoreSharedChildren"
-												/>
-											</ul>
-										</div>
-										</ExpandTransition>
-									</div>
-								</div>
+								<ul class="tree-branch" role="none">
+									<tree-node
+										v-for="doc in state.sharedDocuments"
+										:key="doc.id"
+										:doc="doc"
+										:level="0"
+										:selected-doc-id="state.selectedDocIdIn('shared')"
+										:expanded-docs="state.expandedDocs"
+										:get-children="state.getSharedChildren"
+										:is-loading-children="state.isSharedChildrenLoading"
+										:has-next-children="state.hasNextSharedChildren"
+										:can-edit-document="actions.canEditSharedDocument"
+										:can-manage-document="actions.canManageSharedDocument"
+										:is-document-favorite="isDocumentFavorite"
+										:toggle-document-favorite="toggleDocumentFavorite"
+										:notify-state-of="sharedNotifyState"
+										:toggle-notify="onToggleSharedNotify"
+										:messages="messages"
+										tree-namespace="shared"
+										@toggle="actions.toggleSharedDoc"
+										@open="actions.openDocumentFromTree($event, 'shared')"
+										@prefetch-children="actions.prefetchSharedDocumentChildren"
+										@load-more="actions.loadMoreSharedChildren"
+									/>
+								</ul>
 								<div
 									v-if="state.sharedHasNextPage"
 									class="doc-load-more-sentinel js-shared-load-more-sentinel"
 									aria-hidden="true"
 								/>
-							</div>
-							</div>
+							</ScrollArea>
 							</div>
 							</ExpandTransition>
+							<div class="sidebar-section-divider" aria-hidden="true"></div>
 						</template>
-						<button
-							v-else
-							type="button"
-							class="sidebar-fixed-row"
-							:class="{ 'is-active': state.selectedSharedView }"
-							data-testid="note-sidebar-shared"
-							@click="actions.navigateToShared()"
-						>
-							<BIcon class="sidebar-fixed-row__icon" name="o-forward" :size="22" color="var(--ui-color-accent-main-primary)" />
-							<span class="sidebar-fixed-row__title">{{ messages.sharedWithMe }}</span>
-						</button>
-						<div class="sidebar-section-divider" aria-hidden="true"></div>
-						<button
-							type="button"
-							class="sidebar-section-header"
-							:title="state.collectionsSectionExpanded ? messages.collapseCollections : messages.expandCollections"
-							:aria-expanded="String(state.collectionsSectionExpanded)"
-							data-testid="note-sidebar-collections-section"
-							@click="actions.toggleCollectionsSection()"
-						>
-							<span class="sidebar-section-header__icon note-collection-glyph" aria-hidden="true"></span>
-							<span class="sidebar-section-header__title">{{ messages.collections }}</span>
-						</button>
-						<ExpandTransition :loading="displayedLoading && !displayedCollections.length">
+						<div class="sidebar-section-header">
+							<button
+								type="button"
+								class="sidebar-section-header__toggle"
+								:title="state.collectionsSectionExpanded ? messages.collapseCollections : messages.expandCollections"
+								:aria-expanded="String(state.collectionsSectionExpanded)"
+								data-testid="note-sidebar-collections-section"
+								@click="actions.toggleCollectionsSection()"
+							>
+								<span class="sidebar-section-header__icon note-collection-glyph" aria-hidden="true"></span>
+								<span id="note-sidebar-section-title-collections" class="sidebar-section-header__title">{{ messages.collections }}</span>
+							</button>
+							<span v-if="canCreateCollection" class="sidebar-section-header__create">
+								<button
+									type="button"
+									class="row-action-btn"
+									:title="messages.createCollection"
+									:aria-label="messages.createCollection"
+									data-testid="note-sidebar-collections-create"
+									@click.stop="actions.createCollection()"
+								>
+									<BIcon name="plus-l" :size="20" />
+								</button>
+							</span>
+							<BIcon
+								class="sidebar-section-header__chevron"
+								:name="collectionsChevron"
+								:size="16"
+								color="var(--ui-color-base-1)"
+								aria-hidden="true"
+							/>
+						</div>
 						<div
-							v-if="state.collectionsSectionExpanded"
+							v-if="collectionsEmptyLine"
+							class="sidebar-muted sidebar-muted--flow"
+						>{{ messages.emptyCollections }}</div>
+						<ExpandTransition
+							:loading="displayedLoading && !displayedCollections.length"
+							@after-leave="onCollectionsListLeft"
+							@leave-cancelled="onCollectionsListLeft"
+						>
+						<div
+							v-if="collectionsListShown"
 							class="collection-list"
 							@dragover="actions.onCollectionListDragOver($event)"
 							@drop="actions.onCollectionListDrop($event)"
 						>
-						<div class="tree-scroll tree-scroll--collections" @scroll.passive="onTreeAreaScroll">
-						<div
-							v-if="isCollectionsEmpty"
-							class="sidebar-muted sidebar-muted--flow"
-						>{{ messages.emptyCollections }}</div>
-						<div class="tree-scroll__inner">
+						<ScrollArea modifier="collections" tree-labelled-by="note-sidebar-section-title-collections" @scroll.passive="onTreeAreaScroll">
+						<template #beside>
+							<div
+								v-if="isCollectionsEmpty"
+								class="sidebar-muted sidebar-muted--flow"
+							>{{ messages.emptyCollections }}</div>
+						</template>
 							<div v-if="displayedLoading && !displayedCollections.length" class="sidebar-muted">
-								<SidebarLoader :level="0" />
+								<SidebarLoader :level="0" :tree-level="1" />
 							</div>
 							<div v-else>
 								<!-- Move-only group: a knowledge base dragged to another place travels there, the
@@ -1946,18 +2887,24 @@ export const SidebarRootComponent = {
 								<div
 									v-for="collection in displayedCollections"
 									:key="collection.id"
+									class="collection-item"
 									:class="{ 'is-collection-drop-after': isCollectionDropAfterExpanded(collection) }"
 								>
 									<div
 										class="collection-row"
 										:data-collection-id="collection.id"
 										:class="[
-										{ 'is-active': state.selectedCollectionId === Number(collection.id) && !state.selectedDocId },
+										{ 'is-active': state.selectedCollectionIdIn('collections') === Number(collection.id) && !state.selectedDocId },
 										collectionDropClass(collection),
 										{ 'is-drop-inside': isDocDropInsideCollection(collection) || isFileDropInsideCollection(collection) },
 										{ 'is-drag-source': state.collectionDragItem && state.collectionDragItem.id === Number(collection.id) },
-										{ 'has-actions': canEditCollection(collection) && !isRenamingCollection(collection) }
+										{
+											'has-actions': canEditCollection(collection)
+												&& !isRenamingCollection(collection),
+										},
+										{ 'is-row-menu-open': openCollectionMenuId === Number(collection.id) }
 										]"
+										v-bind="collectionTreeAttrs(collection)"
 										:draggable="canEditCollection(collection)"
 										@mouseenter="actions.prefetchCollectionChildren(collection)"
 										@dragstart="onCollectionDragStart(collection, $event)"
@@ -1974,38 +2921,52 @@ export const SidebarRootComponent = {
 											v-if="!isRenamingCollection(collection)"
 											type="button"
 											class="collection-disclosure"
+											data-tree-toggle
 											:class="{ 'is-expanded': actions.isCollectionExpanded(collection.id) }"
 											:aria-label="actions.isCollectionExpanded(collection.id) ? messages.collapseSharedContainer : messages.expandSharedContainer"
 											:aria-expanded="String(actions.isCollectionExpanded(collection.id))"
-											@click.stop="actions.toggleCollectionExpanded(collection)"
+											@click.stop="actions.toggleCollectionExpanded(collection, { deep: $event.shiftKey })"
 										>
 											<BIcon name="chevron-right-l" :size="16" color="var(--ui-color-base-1)" />
 										</button>
-										<span class="collection-row__icon note-collection-glyph" aria-hidden="true"></span>
+										<span
+											v-if="collectionEmoji(collection)"
+											class="collection-row__icon collection-row__emoji"
+											aria-hidden="true"
+										>{{ collectionEmoji(collection) }}</span>
+										<span v-else class="collection-row__icon note-collection-glyph" aria-hidden="true"></span>
 										<input
 											v-if="isRenamingCollection(collection)"
+											:id="collectionNameId(collection)"
 											class="collection-title-input"
 											type="text"
 											:value="collection.name"
 											@keydown.enter="onRenameCollectionKeyEnter($event)"
-											@keydown.escape="onRenameCollectionKeyEscape(collection)"
+											@keydown.escape="onRenameCollectionKeyEscape(collection, $event)"
 											@blur="onRenameCollectionBlur(collection, $event)"
 											@click.stop
 											:ref="'renameCollectionInput-' + collection.id"
 										/>
-										<a
-											v-else
-											class="collection-title collection-title-link"
-											:data-kb-name="collectionNameReserve(collection)"
-											:href="collectionHref(collection)"
-											draggable="false"
-											@click="onCollectionTitleClick(collection, $event)"
-										>{{ collection.name }}</a>
+										<span v-else class="row-title">
+											<a
+												:id="collectionNameId(collection)"
+												class="collection-title collection-title-link"
+												data-kb-name
+												data-tree-focus
+												:href="collectionHref(collection)"
+												:aria-keyshortcuts="collectionMoveShortcuts(collection)"
+												draggable="false"
+												@click="onCollectionTitleClick(collection, $event)"
+												@keydown="onCollectionMoveKeyDown(collection, $event)"
+											>{{ collection.name }}</a>
+											<span class="row-title__clip" aria-hidden="true"></span>
+											<span class="row-title__cover" aria-hidden="true"></span>
+										</span>
 									</span>
 									<div v-if="!isRenamingCollection(collection)" class="collection-actions-anchor">
 									<div class="collection-actions">
 										<button
-											v-if="canEditCollection(collection)"
+											v-if="canEditCollection(collection) && !state.isMobile"
 											class="row-action-btn"
 											type="button"
 											:title="messages.createDocument"
@@ -2014,7 +2975,19 @@ export const SidebarRootComponent = {
 										>
 											<BIcon name="plus-l" :size="20" />
 										</button>
+										<CollectionRowMenu
+											v-if="hasCollectionRowMenu"
+											class="row-action-btn row-action-btn--menu"
+											:collection="collectionRowMenuTarget(collection)"
+											:is-favorite="isCollectionFavorite(collection)"
+											:toggle-favorite="() => toggleCollectionFavorite(collection)"
+											:create-document="collectionMenuCreate(collection)"
+											:menu-key="'collections:collection:' + collection.id"
+											@open="openCollectionMenuId = Number(collection.id)"
+											@close="onCollectionMenuClose(collection)"
+										/>
 										<button
+											v-else-if="personalSectionsVisible && !state.isMobile"
 											class="row-action-btn row-action-btn--favorite"
 											:class="{ 'is-on': isCollectionFavorite(collection) }"
 											type="button"
@@ -2034,19 +3007,37 @@ export const SidebarRootComponent = {
 										class="collection-tree"
 									>
 										<ul
+											:ref="rootBranchRef(collection)"
 											class="tree-branch"
+											role="group"
 											@dragenter="onRootBranchDragEnter(collection, $event)"
 											@dragover.stop="onRootBranchDragOver(collection, $event)"
 											@drop.stop="onRootBranchDrop(collection, $event)"
 										>
+											<li
+												v-if="isRootBranchStubbed(collection)"
+												class="tree-branch__stub"
+												:style="rootBranchStubStyle(collection)"
+												aria-hidden="true"
+											></li>
+											<template v-else>
+											<li
+												v-if="rootBranchRows[collection.id].head > 0"
+												:ref="rootSpacerRef(collection, 'head')"
+												class="tree-branch__stub"
+												:style="{ height: rootBranchRows[collection.id].head + 'px' }"
+												aria-hidden="true"
+											></li>
 											<!-- Move-only group: see the branch of TreeNode. -->
-											<TransitionGroup name="sidebar-row">
+											<TransitionGroup name="sidebar-row" :css="!isMotionHeld()">
 											<tree-node
-												v-for="doc in rootDocsFor(collection)"
+												v-for="doc in rootBranchRows[collection.id].rows"
 												:key="doc.id"
 												:doc="doc"
+												:gap-before="rootBranchRows[collection.id].gaps[doc.id] ?? 0"
+												:gap-ref="rootSpacerRef(collection, 'gap:' + doc.id)"
 												:level="1"
-												:selected-doc-id="state.selectedDocId"
+												:selected-doc-id="state.selectedDocIdIn('collections')"
 												:expanded-docs="state.expandedDocs"
 												:get-children="childrenGetter"
 												:is-loading-children="state.isLoadingChildren"
@@ -2056,18 +3047,19 @@ export const SidebarRootComponent = {
 												:is-document-favorite="isDocumentFavorite"
 												:toggle-document-favorite="toggleDocumentFavorite"
 												:messages="messages"
-												:doc-drag-item="state.docDragItem"
-												:doc-drop-target="state.docDropTarget"
+												:doc-drag-item="treeDocDragItem"
+												:doc-drop-target="treeDocDropTarget"
 												:file-drop-target="state.fileDropTarget"
 												:renaming-doc-id="state.renamingDocId"
 												@toggle="actions.toggleDoc"
-												@open="actions.openDocumentFromTree"
+												@open="actions.openDocumentFromTree($event, 'collections')"
 												@prefetch-children="actions.prefetchDocumentChildren"
 												@load-more="actions.loadMoreChildren"
 												@create-child="actions.createChildDocument"
 												@rename-doc="actions.renameDocument"
 												@delete-doc="actions.deleteDocument"
 												@start-drag="actions.startDocDrag($event.doc, $event.nativeEvent)"
+												@move-by-keyboard="onDocumentMoveByKeyboard($event)"
 												@branch-drag-enter="onNestedBranchDragEnter($event)"
 												@branch-drag-over="onNestedBranchDragOver($event)"
 												@branch-drop="onNestedBranchDrop($event)"
@@ -2078,59 +3070,81 @@ export const SidebarRootComponent = {
 												@file-drop="actions.onFileDropOnDocument($event.doc, $event.nativeEvent)"
 											/>
 											</TransitionGroup>
-											<li v-if="state.isRootLoading(collection.id)" class="sidebar-muted">
-												<SidebarLoader :level="1" />
+											<li
+												v-if="rootBranchRows[collection.id].tail > 0"
+												:ref="rootSpacerRef(collection, 'tail')"
+												class="tree-branch__stub"
+												:style="{ height: rootBranchRows[collection.id].tail + 'px' }"
+												aria-hidden="true"
+											></li>
+											<li v-if="state.isRootLoading(collection.id)" class="sidebar-muted" role="none">
+												<SidebarLoader :level="1" :tree-level="2" />
 											</li>
 											<li
 												v-if="state.hasRootNextPage(collection.id)"
 												class="doc-load-more-sentinel js-doc-load-more-sentinel"
 												:data-collection-id="collection.id"
 												data-parent-id="root"
+												role="none"
 												aria-hidden="true"
 											/>
+											</template>
 										</ul>
 									</div>
 									</ExpandTransition>
 								</div>
 								</TransitionGroup>
 								<div v-if="displayedLoading && displayedCollections.length" class="sidebar-muted">
-									<SidebarLoader :level="0" />
+									<SidebarLoader :level="0" :tree-level="1" />
 								</div>
 							</div>
-						</div>
-						</div>
+						</ScrollArea>
 						</div>
 						</ExpandTransition>
 				</div>
+				<div v-if="state.isMobile && pinnedRows.length" class="sidebar-pinned sidebar-pinned--inline">
+					<div class="sidebar-section-divider" aria-hidden="true"></div>
+					<button
+						v-for="row in pinnedRows"
+						:key="row.id"
+						type="button"
+						class="sidebar-fixed-row"
+						:class="{ 'is-active': row.active }"
+						:title="row.title"
+						:data-testid="row.testId"
+						@click="row.open()"
+					>
+						<BIcon
+							class="sidebar-fixed-row__icon"
+							:name="row.icon"
+							:size="22"
+							color="var(--ui-color-accent-main-primary)"
+						/>
+						<span class="sidebar-fixed-row__title">{{ row.title }}</span>
+					</button>
+				</div>
 				</div>
 			</div>
-			<!-- "Archive" and "Recycle bin" stand together right above the footer, outside the scrolling
-				 sections: pinned to the bottom edge of the sections, "Archive" left a band of empty panel
-				 between itself and "Recycle bin" whenever the lists were shorter than the panel. On a phone
-				 they are icons in the footer instead - see SidebarFooter - where they cost no rows. -->
-			<div v-if="!state.isMobile" class="sidebar-pinned">
+			<!-- Pinned below the lists; on the tree screen the same rows end the scrolled list (see above). -->
+			<div v-if="!state.isMobile && pinnedRows.length" class="sidebar-pinned">
 				<div class="sidebar-section-divider" aria-hidden="true"></div>
 				<button
+					v-for="row in pinnedRows"
+					:key="row.id"
 					type="button"
 					class="sidebar-fixed-row"
-					:class="{ 'is-active': state.selectedArchiveView }"
-					:title="messages.archive"
-					data-testid="note-sidebar-archive"
-					@click="actions.navigateToArchive()"
+					:class="{ 'is-active': row.active }"
+					:title="row.title"
+					:data-testid="row.testId"
+					@click="row.open()"
 				>
-					<BIcon class="sidebar-fixed-row__icon" name="o-box-with-lid" :size="22" color="var(--ui-color-accent-main-primary)" />
-					<span class="sidebar-fixed-row__title">{{ messages.archive }}</span>
-				</button>
-				<button
-					type="button"
-					class="sidebar-fixed-row"
-					:class="{ 'is-active': state.selectedRecycleBinView }"
-					:title="messages.recycleBin"
-					data-testid="note-sidebar-recyclebin"
-					@click="actions.navigateToRecycleBin()"
-				>
-					<BIcon class="sidebar-fixed-row__icon" name="o-trashcan" :size="22" color="var(--ui-color-accent-main-primary)" />
-					<span class="sidebar-fixed-row__title">{{ messages.recycleBin }}</span>
+					<BIcon
+						class="sidebar-fixed-row__icon"
+						:name="row.icon"
+						:size="22"
+						color="var(--ui-color-accent-main-primary)"
+					/>
+					<span class="sidebar-fixed-row__title">{{ row.title }}</span>
 				</button>
 			</div>
 			<SidebarFooter
@@ -2147,7 +3161,7 @@ export const SidebarRootComponent = {
 				class="sidebar-resizer"
 				role="separator"
 				aria-orientation="vertical"
-				aria-label="Resize sidebar"
+				:aria-label="messages.resizeSidebar"
 				@mousedown="onSidebarResizeStart"
 				@mouseenter="onSidebarResizeHover(true)"
 				@mouseleave="onSidebarResizeHover(false)"

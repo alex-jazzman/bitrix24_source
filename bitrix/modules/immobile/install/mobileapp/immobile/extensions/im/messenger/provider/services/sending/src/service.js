@@ -155,6 +155,15 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 		{
 			logger.log(`${this.constructor.name}.resendMessage`, { dialogId, temporaryMessageId, fileList });
 
+			const failedBatch = this.filesUploadService.takeFailedBatch(temporaryMessageId);
+			if (Type.isArrayFilled(failedBatch?.filesByMessageId?.[temporaryMessageId]))
+			{
+				await this.#resendFromFailedBatch(dialogId, temporaryMessageId, failedBatch);
+
+				return;
+			}
+			this.filesUploadService.restoreFailedBatch(temporaryMessageId, failedBatch);
+
 			const cancelTasksPromiseList = fileList.map((file) => this.filesUploadService.cancelTask(file.id));
 
 			await Promise.all(cancelTasksPromiseList);
@@ -167,6 +176,168 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 			else
 			{
 				await this.#resendFileFromDevice(dialogId, temporaryMessageId, fileList);
+			}
+		}
+
+		/**
+		 * Sends every file of the message again from the selection items kept by the failed batch: the models
+		 * of the message point at files the rollback has removed. The cleanup of that batch is not awaited.
+		 *
+		 * @param {DialogId} dialogId
+		 * @param {string} temporaryMessageId
+		 * @param {FilesUploadBatch} failedBatch
+		 * @return {Promise}
+		 */
+		async #resendFromFailedBatch(dialogId, temporaryMessageId, failedBatch)
+		{
+			const deviceFileList = [];
+			const diskFileList = [];
+			failedBatch.filesByMessageId[temporaryMessageId].forEach((file) => {
+				if (file.dataAttributes)
+				{
+					diskFileList.push(file);
+
+					return;
+				}
+
+				deviceFileList.push(file);
+			});
+			const text = failedBatch.messageIds[0] === temporaryMessageId ? failedBatch.text : '';
+			/** @type {SendFilesParams} */
+			const params = { replyId: failedBatch.replyId, resendMessageId: temporaryMessageId };
+
+			let result = null;
+			try
+			{
+				if (Type.isArrayFilled(deviceFileList))
+				{
+					if (failedBatch.prepareFile)
+					{
+						params.prepareFile = failedBatch.prepareFile;
+					}
+
+					result = await this.#sendFilesFromDevice(dialogId, deviceFileList, text, params);
+				}
+				else
+				{
+					result = await this.#sendFilesFromDisk(dialogId, diskFileList, text, params);
+				}
+			}
+			catch (error)
+			{
+				// A batch opened by the resend keeps its own snapshot when it fails, and the message shows the error.
+				if (this.#keepNewerFailedBatch(temporaryMessageId, failedBatch))
+				{
+					logger.error(`${this.constructor.name}.resendFromFailedBatch`, error);
+
+					return null;
+				}
+
+				throw error;
+			}
+
+			if (result instanceof Error)
+			{
+				this.#keepNewerFailedBatch(temporaryMessageId, failedBatch);
+			}
+
+			return result;
+		}
+
+		/**
+		 * @param {string} temporaryMessageId
+		 * @param {FilesUploadBatch} failedBatch
+		 * @return {boolean} whether a batch opened by the resend has kept its own snapshot
+		 */
+		#keepNewerFailedBatch(temporaryMessageId, failedBatch)
+		{
+			const newerBatch = this.filesUploadService.takeFailedBatch(temporaryMessageId);
+			this.filesUploadService.restoreFailedBatch(temporaryMessageId, newerBatch ?? failedBatch);
+
+			return Boolean(newerBatch);
+		}
+
+		async retryUploadBatch(temporaryMessageId)
+		{
+			const batch = this.filesUploadService.takeFailedBatch(temporaryMessageId);
+			if (!batch)
+			{
+				return false;
+			}
+
+			// The banner leaves the feed before the new send, not after it: removed afterwards, it
+			// disappears from under the scroll animation the new message has already started, and the
+			// history jumps. Gone first, the retry moves the feed exactly as an ordinary send does.
+			const bannerMessage = this.store.getters['messagesModel/getByTemplateId'](temporaryMessageId);
+			await this.#removeUploadLimitBanner(temporaryMessageId);
+
+			let result = null;
+			try
+			{
+				result = await this.sendFiles(
+					batch.dialogId,
+					batch.deviceFilesSnapshot,
+					batch.text,
+					{ replyId: batch.replyId },
+				);
+			}
+			catch (error)
+			{
+				await this.#restoreUploadLimitBanner(temporaryMessageId, batch, bannerMessage);
+
+				throw error;
+			}
+
+			if (result instanceof Error)
+			{
+				await this.#restoreUploadLimitBanner(temporaryMessageId, batch, bannerMessage);
+
+				return false;
+			}
+
+			return true;
+		}
+
+		/**
+		 * @param {string} temporaryMessageId
+		 * @return {Promise}
+		 */
+		async #removeUploadLimitBanner(temporaryMessageId)
+		{
+			try
+			{
+				await this.store.dispatch('messagesModel/delete', { id: temporaryMessageId });
+			}
+			catch (error)
+			{
+				logger.error(`${this.constructor.name}.retryUploadBatch.deleteBannerMessage`, error);
+			}
+		}
+
+		/**
+		 * Puts the refusal back when the retry never got as far as its own message: the send is the only
+		 * thing that can replace the banner, and without one the failed files would leave no trace.
+		 *
+		 * @param {string} temporaryMessageId
+		 * @param {object} batch
+		 * @param {object|null} bannerMessage
+		 * @return {Promise}
+		 */
+		async #restoreUploadLimitBanner(temporaryMessageId, batch, bannerMessage)
+		{
+			this.filesUploadService.restoreFailedBatch(temporaryMessageId, batch);
+			if (!bannerMessage)
+			{
+				return;
+			}
+
+			try
+			{
+				await this.store.dispatch('messagesModel/add', bannerMessage);
+			}
+			catch (error)
+			{
+				logger.error(`${this.constructor.name}.retryUploadBatch.restoreBannerMessage`, error);
 			}
 		}
 
@@ -193,39 +364,107 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 		 * @param {string?} text
 		 * @param {Object?} params
 		 * @param {(string) => Promise<string>} params.prepareFile
+		 * @param {string?} params.resendMessageId the message sent again: one message, no new one in the feed
 		 * @return {Promise}
 		 */
 		async #sendFilesFromDevice(dialogId, deviceFileList, text, params)
 		{
 			logger.log(`${this.constructor.name}.sendFilesFromDevice:`, dialogId, deviceFileList, text, params);
+			const resendMessageId = params?.resendMessageId ?? null;
+			const chunkFilesArray = resendMessageId ? [deviceFileList] : this.#getChunkArray(deviceFileList);
+			const temporaryMessageIds = resendMessageId ? [resendMessageId] : chunkFilesArray.map(() => Uuid.getV4());
+			const filesByMessageId = {};
+			temporaryMessageIds.forEach((temporaryMessageId, index) => {
+				filesByMessageId[temporaryMessageId] = chunkFilesArray[index];
+			});
+			const batch = await this.filesUploadService.openBatch({
+				dialogId,
+				chatId: this.#getDialog(dialogId).chatId,
+				messageIds: temporaryMessageIds,
+				deviceFilesSnapshot: deviceFileList,
+				filesByMessageId,
+				prepareFile: params?.prepareFile ?? null,
+				text,
+				replyId: params?.replyId ?? null,
+			});
 
-			if (deviceFileList.length > UPLOAD_FILES_CHUNK_SIZE)
+			try
 			{
-				const chunkFilesArray = this.#getChunkArray(deviceFileList);
+				if (chunkFilesArray.length > 1)
+				{
+					return await this.#chunkUploadFiles(
+						dialogId,
+						chunkFilesArray,
+						temporaryMessageIds,
+						text,
+						params,
+						batch,
+					);
+				}
 
-				return this.#chunkUploadFiles(dialogId, chunkFilesArray, text, params);
+				return await this.#uploadFiles(
+					dialogId,
+					deviceFileList,
+					text,
+					params,
+					temporaryMessageIds[0],
+					batch,
+				);
 			}
+			catch (error)
+			{
+				if (await this.filesUploadService.cleanupCancelledBatchFiles(batch))
+				{
+					return null;
+				}
 
-			return this.#uploadFiles(dialogId, deviceFileList, text, params);
+				await this.filesUploadService.failBatch(batch);
+
+				throw error;
+			}
 		}
 
 		/**
 		 * @param {DialogId} dialogId
 		 * @param {Array<Array<DeviceFile>>} chunkFilesArray
+		 * @param {Array<string>} temporaryMessageIds
 		 * @param {string?} text
 		 * @param {Object?} params
 		 * @param {(string) => Promise<string>} params.prepareFile
 		 */
-		async #chunkUploadFiles(dialogId, chunkFilesArray, text, params) {
+		async #chunkUploadFiles(dialogId, chunkFilesArray, temporaryMessageIds, text, params, batch)
+		{
 			const [firstChunk, ...otherChunks] = chunkFilesArray;
-			await this.#uploadFiles(dialogId, firstChunk, text, params);
-
-			for (const chunk of otherChunks)
+			await this.#uploadFiles(dialogId, firstChunk, text, params, temporaryMessageIds[0], batch);
+			if (await this.#stopCancelledBatch(batch))
 			{
+				return;
+			}
+
+			for (const [index, chunk] of otherChunks.entries())
+			{
+				// eslint-disable-next-line no-await-in-loop
+				if (await this.#stopCancelledBatch(batch))
+				{
+					return;
+				}
+
 				// this rule is disabled according to the clause in the official documentation eslint:
 				// 'loops may be used to prevent your code from sending an excessive amount of requests in parallel.'
 				// eslint-disable-next-line no-await-in-loop
-				await this.#uploadFiles(dialogId, chunk, '', params);
+				await this.#uploadFiles(
+					dialogId,
+					chunk,
+					'',
+					params,
+					temporaryMessageIds[index + 1],
+					batch,
+				);
+				// eslint-disable-next-line no-await-in-loop
+				if (await this.#stopCancelledBatch(batch))
+				{
+					return;
+				}
 			}
 		}
 
@@ -235,50 +474,110 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 		 * @param {string?} text
 		 * @param {Object?} params
 		 * @param {(string) => Promise<string>} params.prepareFile
+		 * @param {string} temporaryMessageId
 		 */
-		async #uploadFiles(dialogId, deviceFileList, text, params)
+		async #uploadFiles(dialogId, deviceFileList, text, params, temporaryMessageId, batch)
 		{
+			if (!this.filesUploadService.canContinueBatch(batch))
+			{
+				return;
+			}
+
 			const point = new PerfPoint('IM Reply With Media', 'uploadFiles').start();
 			let diskFolderId = 0;
+			let prepareFiles = [];
 			try
 			{
-				point.startPoint('Disk Folder Id');
-				diskFolderId = await this.filesUploadService.getDiskFolderId(dialogId);
-				point.endPoint('Disk Folder Id', { source: diskFolderId > 0 ? 'model' : 'server' });
+				try
+				{
+					point.startPoint('Disk Folder Id');
+					diskFolderId = await this.filesUploadService.getDiskFolderId(dialogId);
+					point.endPoint('Disk Folder Id', { source: diskFolderId > 0 ? 'model' : 'server' });
+				}
+				catch (error)
+				{
+					point.endPoint('Disk Folder Id', { source: 'error' });
+					if (await this.filesUploadService.cleanupCancelledBatchFiles(batch))
+					{
+						return;
+					}
+					logger.error(`${this.constructor.name}.#uploadFiles.getDiskFolderId`, error);
+
+					throw error;
+				}
+
+				if (await this.#stopCancelledBatch(batch))
+				{
+					return;
+				}
+
+				prepareFiles = deviceFileList.map((deviceFile) => this.#prepareFileFromDevice({
+					dialogId,
+					deviceFile,
+					diskFolderId,
+					temporaryMessageId,
+				}));
+				this.filesUploadService.registerBatchFiles(batch, prepareFiles);
+
+				const temporaryFileIds = prepareFiles.map((file) => file.temporaryFileId);
+				try
+				{
+					if (await this.#stopCancelledBatch(batch, prepareFiles))
+					{
+						return;
+					}
+					point.startPoint('Add Files To Store');
+					try
+					{
+						await this.filesUploadService.addFilesToStore(prepareFiles);
+					}
+					finally
+					{
+						point.endPoint('Add Files To Store', { itemsCount: prepareFiles.length });
+					}
+
+					if (await this.#stopCancelledBatch(batch, prepareFiles))
+					{
+						return;
+					}
+
+					await this.#sendOrResendMessage(params?.resendMessageId === temporaryMessageId, {
+						dialogId,
+						temporaryMessageId,
+						fileIds: temporaryFileIds,
+						text,
+						diskFolderId,
+						replyId: params?.replyId,
+					});
+					if (await this.#stopCancelledBatch(batch, prepareFiles))
+					{
+						return;
+					}
+				}
+				catch (error)
+				{
+					if (await this.filesUploadService.cleanupCancelledBatchFiles(batch, prepareFiles))
+					{
+						return;
+					}
+					await this.filesUploadService.failBatch(batch, { temporaryFileIds });
+
+					throw error;
+				}
 			}
-			catch (error)
+			finally
 			{
-				point.endPoint('Disk Folder Id', { source: 'error' });
-				logger.error(`${this.constructor.name}.#uploadFiles.getDiskFolderId`, error);
+				point.end();
 			}
-
-			const temporaryMessageId = Uuid.getV4();
-
-			const prepareFiles = deviceFileList.map((deviceFile) => this.#prepareFileFromDevice({
-				dialogId,
-				deviceFile,
-				diskFolderId,
-				temporaryMessageId,
-			}));
-
-			const temporaryFileIds = prepareFiles.map((file) => file.temporaryFileId);
-			point.startPoint('Add Files To Store');
-			await this.filesUploadService.addFilesToStore(prepareFiles);
-			point.endPoint('Add Files To Store', { itemsCount: prepareFiles.length });
-
-			await this.#sendMessage({
-				dialogId,
-				temporaryMessageId,
-				fileIds: temporaryFileIds,
-				text,
-				diskFolderId,
-				replyId: params?.replyId,
-			});
-			point.end();
 
 			if (diskFolderId)
 			{
-				await this.#prepareAndStartUploadTasks(temporaryMessageId, prepareFiles, params);
+				await this.#prepareAndStartUploadTasks(temporaryMessageId, prepareFiles, params, batch);
+				await this.#stopCancelledBatch(batch, prepareFiles);
+			}
+			else
+			{
+				await this.filesUploadService.failBatch(batch);
 			}
 		}
 
@@ -289,41 +588,115 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 		 * @param {(string) => Promise<string>} params.prepareFile
 		 * return {DeviceFile}
 		 */
-		async #prepareAndStartUploadTasks(temporaryMessageId, prepareFiles, params)
+		async #prepareAndStartUploadTasks(temporaryMessageId, prepareFiles, params, batch)
 		{
+			if (await this.#stopCancelledBatch(batch, prepareFiles))
+			{
+				return;
+			}
+
 			let prepareFilesToUpload = null;
 			try
 			{
-				prepareFilesToUpload = await Promise.all(
-					prepareFiles.map(async (data) => {
-						const preparedUploadFile = clone(data);
-						if (params?.prepareFile)
-						{
-							preparedUploadFile.deviceFile = await params.prepareFile(preparedUploadFile.deviceFile);
-						}
-
-						return preparedUploadFile;
-					}),
-				);
+				prepareFilesToUpload = await this.#prepareFilesForUpload(prepareFiles, params);
 			}
 			catch (error)
 			{
-				const temporaryFileIds = prepareFiles.map((file) => file.temporaryFileId);
-				this.#deleteMessage(temporaryMessageId, temporaryFileIds);
+				if (await this.filesUploadService.cleanupCancelledBatchFiles(batch, prepareFiles))
+				{
+					return;
+				}
+				await this.filesUploadService.failBatch(batch);
 				Notification.showToast(ToastType.errorConvertRoundVideo);
 
 				logger.error(error);
 
 				return;
 			}
-
-			const preparedUploadTasks = await this.filesUploadService.prepareTasks(prepareFilesToUpload);
-			await this.filesUploadService.startUploadFiles(preparedUploadTasks);
-
-			if (params?.prepareFile)
+			this.filesUploadService.registerBatchFiles(batch, prepareFilesToUpload);
+			if (await this.#stopCancelledBatch(batch, prepareFilesToUpload))
 			{
-				await this.filesUploadService.addFilesToStore(prepareFilesToUpload);
+				return;
 			}
+
+			let preparedUploadTasks = null;
+			try
+			{
+				preparedUploadTasks = await this.filesUploadService.prepareTasks(prepareFilesToUpload);
+			}
+			catch (error)
+			{
+				if (await this.filesUploadService.cleanupCancelledBatchFiles(batch, prepareFilesToUpload))
+				{
+					return;
+				}
+
+				throw error;
+			}
+
+			if (await this.#stopCancelledBatch(batch, prepareFilesToUpload))
+			{
+				return;
+			}
+
+			try
+			{
+				await this.filesUploadService.startUploadFiles(preparedUploadTasks);
+			}
+			catch (error)
+			{
+				if (await this.filesUploadService.cleanupCancelledBatchFiles(batch, prepareFilesToUpload))
+				{
+					return;
+				}
+
+				throw error;
+			}
+
+			if (await this.#stopCancelledBatch(batch, prepareFilesToUpload))
+			{
+				return;
+			}
+
+			await this.#restorePreparedFiles(params, batch, prepareFilesToUpload);
+		}
+
+		async #restorePreparedFiles(params, batch, prepareFiles)
+		{
+			if (!params?.prepareFile || await this.#stopCancelledBatch(batch, prepareFiles))
+			{
+				return;
+			}
+
+			await this.filesUploadService.addFilesToStore(prepareFiles);
+			await this.#stopCancelledBatch(batch, prepareFiles);
+		}
+
+		#prepareFilesForUpload(prepareFiles, params)
+		{
+			return Promise.all(
+				prepareFiles.map(async (data) => {
+					const preparedUploadFile = clone(data);
+					if (params?.prepareFile)
+					{
+						preparedUploadFile.deviceFile = await params.prepareFile(preparedUploadFile.deviceFile);
+					}
+
+					return preparedUploadFile;
+				}),
+			);
+		}
+
+		async #stopCancelledBatch(batch, files = [])
+		{
+			if (this.filesUploadService.canContinueBatch(batch))
+			{
+				return false;
+			}
+
+			await this.filesUploadService.cleanupCancelledBatchFiles(batch, files);
+
+			return true;
 		}
 
 		/**
@@ -419,37 +792,61 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 		 * @param {string?} text
 		 * @param {Object?} params
 		 * @param {number} params.replyId
+		 * @param {string?} params.resendMessageId the message sent again: one message, no new one in the feed
 		 * @return {Promise}
 		 */
 		async #sendFilesFromDisk(dialogId, diskFileList, text, params = {})
 		{
 			logger.log(`${this.constructor.name}.sendFilesFromDisk:`, dialogId, diskFileList, text, params);
-			const temporaryMessageId = Uuid.getV4();
-			const filesData = Object.values(diskFileList).map((diskFile) => {
-				return this.#prepareFileFromDisk({ file: diskFile, dialogId, temporaryMessageId });
-			});
-
-			const addFileToModelPromiseCollection = filesData.map(
-				(fileData) => this.filesUploadService.addFileToModelFromDisk(fileData),
-			);
-			await Promise.all(addFileToModelPromiseCollection);
-
-			await this.#sendMessage({
-				temporaryMessageId,
+			const temporaryMessageId = params.resendMessageId ?? Uuid.getV4();
+			const batch = await this.filesUploadService.openBatch({
 				dialogId,
-				fileIds: filesData.map((fileData) => fileData.temporaryFileId),
+				chatId: this.#getDialog(dialogId).chatId,
+				messageIds: [temporaryMessageId],
+				deviceFilesSnapshot: diskFileList,
 				text,
-				replyId: params.replyId,
+				replyId: params.replyId ?? null,
 			});
-			const filesIdsCollection = filesData.map((fileData) => {
-				return { realFileIdInt: fileData.realFileIdInt, temporaryFileId: fileData.temporaryFileId };
-			});
+			try
+			{
+				const filesData = Object.values(diskFileList).map((diskFile) => {
+					return this.#prepareFileFromDisk({ file: diskFile, dialogId, temporaryMessageId });
+				});
+				const addFileToModelPromiseCollection = filesData.map(
+					(fileData) => this.filesUploadService.addFileToModelFromDisk(fileData),
+				);
+				await Promise.all(addFileToModelPromiseCollection);
 
-			this.filesUploadService.commitFromDisk(
-				filesData[0]?.chatId,
-				temporaryMessageId,
-				filesIdsCollection,
-			);
+				await this.#sendOrResendMessage(Boolean(params.resendMessageId), {
+					temporaryMessageId,
+					dialogId,
+					fileIds: filesData.map((fileData) => fileData.temporaryFileId),
+					text,
+					replyId: params.replyId,
+				});
+				const filesIdsCollection = filesData.map((fileData) => {
+					return { realFileIdInt: fileData.realFileIdInt, temporaryFileId: fileData.temporaryFileId };
+				});
+
+				const isCommitted = await this.filesUploadService.commitFromDisk(
+					filesData[0]?.chatId,
+					temporaryMessageId,
+					filesIdsCollection,
+				);
+				if (isCommitted)
+				{
+					batch.state = 'done';
+					await this.filesUploadService.closeBatch({ batchId: batch.id });
+				}
+
+				return isCommitted;
+			}
+			catch (error)
+			{
+				await this.filesUploadService.failBatch(batch);
+
+				throw error;
+			}
 		}
 
 		/**
@@ -535,12 +932,30 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 		}
 
 		/**
+		 * @param {boolean} isResend the message is already in the feed: it gets the new files instead of a new message
+		 * @param {SendMessageParams} params
+		 * @return {Promise}
+		 */
+		async #sendOrResendMessage(isResend, params)
+		{
+			if (!isResend)
+			{
+				await this.#sendMessage(params);
+
+				return;
+			}
+
+			await this.#updateRecentStatusByResend(params);
+			await this.#resendMessage(params);
+		}
+
+		/**
 		 * @param {SendMessageParams} params
 		 * @return {Promise}
 		 */
 		#resendMessage(params)
 		{
-			const { text = '', fileIds = [], temporaryMessageId, dialogId } = params;
+			const { text = '', fileIds = [], temporaryMessageId, dialogId, diskFolderId } = params;
 			if (!Type.isStringFilled(text) && !Type.isArrayFilled(fileIds))
 			{
 				return Promise.resolve();
@@ -555,6 +970,7 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 				fileIds,
 				temporaryMessageId,
 				dialogId,
+				diskFolderId,
 				previousId: messageData?.previousId,
 				replyId: messageData?.params?.replyId,
 			});
@@ -620,7 +1036,6 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 
 			if (Type.isStringFilled(text))
 			{
-				// eslint-disable-next-line no-param-reassign
 				text = text.trim();
 			}
 
@@ -754,12 +1169,22 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 				return;
 			}
 
-			if (recentItem.uploadingState?.message?.id !== temporaryMessageId)
+			const isUploadingMessage = recentItem.uploadingState?.message?.id === temporaryMessageId;
+			const isOwnMessage = recentItem.ownMessage?.id === temporaryMessageId;
+			if (!isUploadingMessage && !isOwnMessage)
 			{
 				return;
 			}
 
-			recentItem.uploadingState.message.subTitleIcon = SubTitleIconType.wait;
+			if (isUploadingMessage)
+			{
+				recentItem.uploadingState.message.subTitleIcon = SubTitleIconType.wait;
+			}
+
+			if (isOwnMessage)
+			{
+				recentItem.ownMessage.subTitleIcon = SubTitleIconType.wait;
+			}
 
 			await this.store.dispatch('recentModel/set', [recentItem]);
 		}

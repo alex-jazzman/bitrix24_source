@@ -5,7 +5,22 @@ import { ReturnAudioData } from './native-audio-player';
 /** Options of the dialog opened when the listener returns to the playing audio. */
 type ReturnToAudioOpenDialogOptions = {
 	dialogId: DialogId,
-	actionsAfterOpen: Array<{ type: string, messageId: MessageId, targetMessagePosition: string }>
+	actionsAfterOpen: Array<{ type: string } & ReturnToAudioMessageOptions>
+}
+
+/** Where the message the listener returns to has to end up on the screen. */
+type ReturnToAudioMessageOptions = {
+	messageId: MessageId,
+	targetMessagePosition: string
+}
+
+/**
+ * The part of a live dialog the return path relies on: the code addresses its screen in
+ * the navigation chain, and an instance that is still opening has none yet.
+ */
+type ReturnToAudioDialog = {
+	dialogCode?: string,
+	goToMessage: (options: ReturnToAudioMessageOptions) => Promise<unknown>
 }
 
 type ReturnToAudioMessageParams = {
@@ -39,6 +54,8 @@ export {
 	AudioPlayerIdParams,
 	CreateChatReturnDataParams,
 	PrepareAudioNameParams,
+	ReturnToAudioDialog,
+	ReturnToAudioMessageOptions,
 	ReturnToAudioMessageParams,
 	ReturnToAudioOpenDialogOptions,
 };

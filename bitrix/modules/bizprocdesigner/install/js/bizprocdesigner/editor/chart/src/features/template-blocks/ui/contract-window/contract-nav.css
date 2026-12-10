@@ -1,0 +1,97 @@
+.bizprocdesigner-template-block-contract-nav
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.bizprocdesigner-template-block-contract-nav__group
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.bizprocdesigner-template-block-contract-nav__heading
+{
+	margin: 0;
+	padding: 0 var(--ui-space-inset-sm);
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-template-block-contract-nav__list
+{
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	gap: var(--ui-space-stack-3xs);
+	list-style: none;
+}
+
+.bizprocdesigner-template-block-contract-nav__item
+{
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-sm);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: transparent;
+	color: var(--ui-color-base-1);
+	text-align: left;
+	cursor: pointer;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-template-block-contract-nav__item:hover
+{
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizprocdesigner-template-block-contract-nav__item:focus-visible
+{
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: calc(-1 * var(--ui-focus-outline-width));
+}
+
+/* The chosen point is told by the accent of the block and by a mark on its edge, not by the color alone. */
+.bizprocdesigner-template-block-contract-nav__item.--selected
+{
+	background: var(--bizprocdesigner-template-block-accent-soft);
+	box-shadow: inset 3px 0 0 var(--bizprocdesigner-template-block-accent);
+	font-weight: var(--ui-font-weight-medium);
+}
+
+.bizprocdesigner-template-block-contract-nav__icon
+{
+	flex-shrink: 0;
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-template-block-contract-nav__item.--selected .bizprocdesigner-template-block-contract-nav__icon
+{
+	color: var(--bizprocdesigner-template-block-accent);
+}
+
+.bizprocdesigner-template-block-contract-nav__name
+{
+	flex: 1;
+	min-width: 0;
+}
+
+.bizprocdesigner-template-block-contract-nav__count
+{
+	flex-shrink: 0;
+	min-width: 18px;
+	padding: 0 var(--ui-space-inset-2xs);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-accent-main-warning);
+	color: var(--ui-color-palette-white-base);
+	font-size: var(--ui-font-size-xs);
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: 18px;
+	text-align: center;
+}

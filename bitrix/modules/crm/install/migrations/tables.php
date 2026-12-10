@@ -2338,7 +2338,9 @@ $migration->table('b_crm_timeline')->create(function (\Bitrix\Main\UpdateSystem\
 	$table->addIndex('IX_B_CRM_TIMELINE_10', ['ASSOCIATED_ENTITY_TYPE_ID']);
 });
 
-$migration->table('b_crm_timeline_bind')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+$migration->table('b_crm_timeline_bind')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table,
+) {
 	$columns = $table->addColumn();
 	$columns->int('OWNER_ID')->notNull();
 	$columns->int('ENTITY_ID')->notNull();
@@ -2350,6 +2352,10 @@ $migration->table('b_crm_timeline_bind')->create(function (\Bitrix\Main\UpdateSy
 	$table->addIndex(
 		'IX_B_CRM_TIMELINE_BIND_3',
 		['ENTITY_ID', 'ENTITY_TYPE_ID', 'CREATED', 'OWNER_ID']
+	);
+	$table->addIndex(
+		'IX_B_CRM_TIMELINE_BIND_ENTITY_OWNER',
+		['ENTITY_ID', 'ENTITY_TYPE_ID', 'OWNER_ID']
 	);
 });
 
@@ -3321,6 +3327,9 @@ $migration->table('b_crm_dynamic_type')->create(function (\Bitrix\Main\UpdateSys
 	$columns->char('IS_INITIALIZED', 1)->notNull()->default('Y');
 	$columns->int('DAYS_BEFORE_CLOSE');
 	$columns->text('DESCRIPTION');
+	$columns->char('IS_START_CATALOG_ENABLED', 1)->notNull()->default('N');
+	$columns->int('START_CATALOG_FORM_ID');
+	$columns->char('IS_CREATE_BY_FORM_ENABLED', 1)->notNull()->default('N');
 
 	/*
 	IMPORTANT!
@@ -4202,17 +4211,6 @@ $migration->table('b_crm_copilot_call_assessment_client_type')->create(function 
 	$table->addIndex('IX_CRM_COPILOT_CALL_ASSESSMENT_CLIENT_TYPE_CTI', ['CLIENT_TYPE_ID']);
 });
 
-$migration->table('b_crm_copilot_call_assessment_availability')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
-	$table->addId();
-	$columns = $table->addColumn();
-	$columns->int('ASSESSMENT_ID')->notNull();
-	$columns->datetime('START_POINT');
-	$columns->datetime('END_POINT');
-	$columns->varchar('WEEKDAY_TYPE', 20);
-	$columns->datetime('CREATED_AT')->notNull()->defaultCurrentTimestamp();
-	$table->addIndex('IX_B_CRM_CCAA_ASSESSMENT_ID', ['ASSESSMENT_ID']);
-});
-
 $migration->table('b_crm_copilot_call_assessment_criteria')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
 	$table->addId();
 	$columns = $table->addColumn();
@@ -4619,6 +4617,8 @@ $migration->table('b_crm_legal_document')->create(function (\Bitrix\Main\UpdateS
 	$columns->datetime('CREATED_AT')->notNull();
 	$columns->int('CREATED_BY')->notNull();
 	$columns->char('ARCHIVED', 1)->notNull()->default('N');
+	$columns->int('REVISION')->notNull()->default(1);
+	$columns->mediumText('METADATA');
 	$table->addIndex('IX_CRM_LEGAL_DOCUMENT_ARCHIVED', ['ARCHIVED', 'ID']);
 });
 
@@ -4640,6 +4640,7 @@ $migration->table('b_crm_legal_version')->create(function (\Bitrix\Main\UpdateSy
 	$columns->mediumText('EXPIRY_RULE')->notNull();
 	$columns->datetime('PUBLISHED_AT');
 	$columns->int('PUBLISHED_BY');
+	$columns->mediumText('DRAFT_SETTINGS');
 	$table->addUniqueIndex('UX_CRM_LEGAL_VERSION_NUMBER', ['DOCUMENT_ID', 'NUMBER']);
 	$table->addIndex('IX_CRM_LEGAL_VERSION_STATE', ['DOCUMENT_ID', 'STATE', 'ID']);
 });
@@ -4686,6 +4687,21 @@ $migration->table('b_crm_legal_submission')->create(function (\Bitrix\Main\Updat
 	$columns->mediumText('RESOLUTION_SNAPSHOT');
 	$table->addUniqueIndex('UX_CRM_LEGAL_SUBMISSION_KEY', ['SOURCE_ID', 'SUBMISSION_KEY']);
 	$table->addIndex('IX_CRM_LEGAL_SUBMISSION_STATE', ['STATE', 'ID']);
+});
+
+$migration->table('b_crm_webform_legal_receipt')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('SUBMISSION_ID')->notNull();
+	$columns->char('REQUEST_HASH', 64)->notNull();
+	$columns->int('RESULT_ID');
+	$columns->mediumText('OUTCOME_SNAPSHOT');
+	$columns->varchar('STATE', 16)->notNull();
+	$columns->int('ATTEMPT')->notNull()->default(0);
+	$columns->datetime('NEXT_RETRY_AT');
+	$columns->varchar('LAST_ERROR', 64);
+	$table->addUniqueIndex('UX_CRM_WEBFORM_LEGAL_RECEIPT_SUBMISSION', ['SUBMISSION_ID']);
+	$table->addIndex('IX_CRM_WEBFORM_LEGAL_RECEIPT_RETRY', ['STATE', 'NEXT_RETRY_AT', 'ID']);
 });
 
 $migration->table('b_crm_legal_subject')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -4745,3 +4761,17 @@ $migration->table('b_crm_legal_event')->create(function (\Bitrix\Main\UpdateSyst
 	$table->addIndex('IX_CRM_LEGAL_EVENT_FACT', ['FACT_ID', 'KIND', 'ID']);
 	$table->addIndex('IX_CRM_LEGAL_EVENT_SUBJECT', ['SUBJECT_ID', 'ID']);
 });
+
+$migration->table('b_crm_tracking_ad_auth_ticket')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$columns = $table->addColumn();
+		$columns->char('HASH', 64)->notNull();
+		$columns->int('OWNER_ID')->notNull();
+		$columns->int('SOURCE_ID')->notNull();
+		$columns->datetime('EXPIRES_AT')->notNull();
+		$columns->datetime('CONSUMED_AT');
+		$columns->char('SESSION_HASH', 64);
+		$table->addPrimaryKey('HASH');
+		$table->addIndex('IX_CRM_TRACKING_AD_AUTH_TICKET_EXPIRY', ['EXPIRES_AT']);
+	},
+);

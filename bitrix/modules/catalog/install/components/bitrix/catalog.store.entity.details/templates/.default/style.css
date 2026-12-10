@@ -529,7 +529,7 @@ input.pagetitle-item {
 }
 
 .catalog-store-card-wrapper {
-	overflow: hidden;
+	display: flow-root;
 }
 
 .ui-label-light {
@@ -539,6 +539,12 @@ input.pagetitle-item {
 
 .ui-page-slider-padding {
 	padding-right: 8px !important;
+}
+
+@media (max-width: 640px) {
+	.pagetitle-inner-container {
+		flex-wrap: wrap;
+	}
 }
 
 @media (min-width: 1500px) {

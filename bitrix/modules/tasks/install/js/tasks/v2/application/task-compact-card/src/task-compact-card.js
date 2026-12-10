@@ -37,8 +37,12 @@ export class TaskCompactCard
 
 	async mount(popup: Popup): Promise<void>
 	{
+		// Esc or the overlay can close the popup before this extension loads: onAfterClose had no card to
+		// unmount, so the lifecycle is finished here; consumers still wait for CardClosed.
 		if (popup.isDestroyed())
 		{
+			this.unmount();
+
 			return;
 		}
 
@@ -46,9 +50,21 @@ export class TaskCompactCard
 
 		await this.#mountApplication(popup.getContentContainer());
 
+		// Esc or the overlay on the skeleton closes and destroys the popup while the application is still loading:
+		// focus has already been restored to the trigger, so nothing below may touch it. onAfterClose ran before
+		// the application existed and already sent CardClosed, so only unmounting it is left over.
+		if (!popup.isShown())
+		{
+			this.#application?.unmount();
+			this.#application = null;
+
+			return;
+		}
+
 		// The trap activates on the skeleton before Vue mounts, so the default initialFocus
 		// cannot find the title yet; move focus to the first field (title) once mounted.
-		popup.getFocusTrap()?.focusFirst();
+		const focusOptions = this.#params.focusVisible === false ? { focusVisible: false } : undefined;
+		popup.getFocusTrap()?.focusFirst(focusOptions);
 
 		this.#adjustPosition();
 		this.#subscribe();
@@ -72,12 +88,22 @@ export class TaskCompactCard
 	{
 		await Core.init();
 
-		const { taskId, analytics, url, closeCompleteUrl, ...initialTask } = this.#params;
+		const {
+			taskId,
+			checkListItemId,
+			analytics,
+			url,
+			closeCompleteUrl,
+			focusVisible,
+			...initialTask
+		} = this.#params;
 
 		const application = BitrixVue.createApp(App, {
 			id: taskId,
 			initialTask: Object.fromEntries(Object.entries(initialTask).filter(([, value]) => !Type.isNil(value))),
+			checkListItemId,
 			analytics,
+			focusVisible,
 		});
 
 		application.mixin(locMixin);
@@ -89,7 +115,7 @@ export class TaskCompactCard
 
 	#unmountApplication(): void
 	{
-		this.#application.unmount();
+		this.#application?.unmount();
 
 		if (!this.#openingFullCard)
 		{
@@ -114,13 +140,16 @@ export class TaskCompactCard
 
 	#unsubscribe(): void
 	{
-		Object.entries(this.#handlers).forEach(([event, handler]) => EventEmitter.unsubscribe(event, handler));
+		Object.entries(this.#handlers ?? {}).forEach(([event, handler]) => EventEmitter.unsubscribe(event, handler));
 	}
 
 	#openFullCard = (): void => {
 		this.#openingFullCard = true;
 
 		this.#closeCard();
+
+		// The flag belongs to the gesture that opened this card: the full card must read the current modality.
+		delete this.#params.focusVisible;
 
 		TaskCard.showFullCard(this.#params);
 	};

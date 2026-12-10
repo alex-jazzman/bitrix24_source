@@ -1,5 +1,6 @@
+import { Dictionary } from 'crm.integration.analytics';
 import 'ls';
-import { ajax, Dom, Event, Loc, Runtime, Text, Type } from 'main.core';
+import { addCustomEvent, ajax, Dom, Event, Loc, Runtime, Text, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import 'main.kanban';
 import { Menu, MenuManager, Popup, PopupManager, PopupWindowButton } from 'main.popup';
@@ -68,7 +69,7 @@ export class Grid extends BX.Kanban.Grid
 	ccItem = null;
 	restItem = null;
 	popupCancel = null;
-	handleScrollWithOpenPopupInKanbanColumn = null;
+	scrollHandlersByPopupInKanbanColumn = new Map();
 	dropZonesShow = false;
 	fieldsSelectors = {};
 	animationDuration = 800;
@@ -76,6 +77,7 @@ export class Grid extends BX.Kanban.Grid
 	handleHideHintForNotVisibleItems = null;
 	canUpdateItemAtItsPosition = false;
 	stageAnalyticsLabels = null;
+	groupMoveRequest = null;
 	suppressLoadAnnounce = false;
 	pendingMoveFocus = null;
 	pendingMoveAnnounce = null;
@@ -103,6 +105,7 @@ export class Grid extends BX.Kanban.Grid
 
 		BX.addCustomEvent(this, "Kanban.DropZone:onBeforeItemCaptured", this.onBeforeItemCaptured.bind(this));
 		BX.addCustomEvent(this, "Kanban.DropZone:onBeforeItemRestored", this.onBeforeItemRestored.bind(this));
+		addCustomEvent(this, 'Kanban.DropZone:onBeforeGroupRestored', this.onBeforeGroupRestored.bind(this));
 		BX.addCustomEvent(this, "Kanban.DropZone:onItemCaptured", this.onItemCaptured.bind(this));
 
 		BX.addCustomEvent(this, "Kanban.Grid:onBeforeItemMoved", this.onBeforeItemMoved.bind(this));
@@ -1046,7 +1049,7 @@ export class Grid extends BX.Kanban.Grid
 				return;
 			}
 
-			if (el.code === "Escape")
+			if (el.code === 'Escape' && !this.isEscapeForPopup())
 			{
 				this.resetMultiSelectMode();
 				this.unSetKanbanDragMode();
@@ -1257,6 +1260,10 @@ export class Grid extends BX.Kanban.Grid
 	{
 		const gridData = this.getData();
 
+		// only the status action answers with a per-id block, and a consumer that reports it
+		// itself opts out with reportStatusResults: false; the flag never goes to the server
+		const reportStatusResults = data.action === 'status' && data.reportStatusResults !== false;
+
 		if (Type.isUndefined(dataType))
 		{
 			dataType = 'json';
@@ -1294,12 +1301,35 @@ export class Grid extends BX.Kanban.Grid
 		}
 		else
 		{
+			const requestData = { ...data };
+			delete requestData.reportStatusResults;
+
 			BX.ajax({
 				method: 'POST',
 				dataType,
 				url,
-				data,
-				onsuccess: handleSuccess,
+				data: requestData,
+				onsuccess: (response) => {
+					if (reportStatusResults)
+					{
+						// every consumer of the status action goes through this transport, so the
+						// per-id rejections are reported here once, for all of them; a failure of
+						// the report itself must not swallow the response
+						try
+						{
+							this.showStatusResultsErrors(response);
+						}
+						catch (error)
+						{
+							console.error(error);
+						}
+					}
+
+					if (Type.isFunction(handleSuccess))
+					{
+						handleSuccess(response);
+					}
+				},
 				onfailure: handleFailure,
 			});
 		}
@@ -1708,6 +1738,9 @@ export class Grid extends BX.Kanban.Grid
 			targetColumn.addItem(item, item.beforeItem);
 		});
 
+		// loadNew() and PullOperation wait for the card instead of starting a second move
+		item.setMovePromise(movePromise, targetColumn);
+
 		this.stopActionPanel();
 
 		if (usePromise)
@@ -1929,6 +1962,42 @@ export class Grid extends BX.Kanban.Grid
 								loadedIds[String(item.id)] = true;
 								if (existItem)
 								{
+									if (existItem.getCapturedStages())
+									{
+										// a drop zone capture is holding the card: its price is out of the
+										// column total until the capture ends, so taking the price off the
+										// column again here would lose it twice, and moving the card would
+										// take it out of the capture
+										continue;
+									}
+
+									if (
+										existItem.movePromise
+										&& !(
+											existItem.getColumn() === existItem.moveTargetColumn
+											&& String(item.columnId) === String(existItem.moveTargetColumn.getId())
+										)
+									)
+									{
+										// the card is still on its way to another place: either it reports
+										// the column it is leaving, so the answer would move its price a
+										// second time, or the answer sends it elsewhere and a second move
+										// would race the first one; read the card again once it lands.
+										// An answer that confirms the column the card already reports
+										// (PullOperation sets it at once) is applied right away.
+										const entityId = item.id;
+										const reload = () => this.loadNew(
+											entityId,
+											force,
+											forceUpdate,
+											onlyItems,
+											useAnimation,
+										);
+										itemUpdatePromises.push(existItem.movePromise.then(reload, reload));
+
+										continue;
+									}
+
 									var existData = existItem.getData();
 									var existColumn = existItem.getColumn();
 									var newColumn = this.getColumn(item.columnId);
@@ -1998,7 +2067,10 @@ export class Grid extends BX.Kanban.Grid
 								}
 
 								const missedItem = this.getItem(entityId);
-								if (!missedItem)
+								// the same rule as above: while a drop zone capture holds the card, its price
+								// is already out of the column total, so taking it off once more would lose
+								// the price twice and the card would be taken out of the capture
+								if (!missedItem || missedItem.getCapturedStages())
 								{
 									return;
 								}
@@ -2233,8 +2305,19 @@ export class Grid extends BX.Kanban.Grid
 			};
 
 			dropEvent.groupIds = groupIds;
+			this.groupMoveRequest = Type.isArrayFilled(groupIds)
+				? { isPending: true, isClaimed: false, statusResults: null, onComplete: [] }
+				: null
+			;
 
 			this.onItemMoved(item, drop, null, true);
+
+			if (this.groupMoveRequest?.isClaimed !== true)
+			{
+				// the capture did not reach the request: an update restriction, unfilled required
+				// fields or a card changed by pull denied it, so nothing will ever complete it
+				this.groupMoveRequest = null;
+			}
 		}
 	}
 
@@ -2273,13 +2356,36 @@ export class Grid extends BX.Kanban.Grid
 	 */
 	onBeforeItemRestored(event)
 	{
+		if (Type.isFunction(event.isGroupRestore) && event.isGroupRestore())
+		{
+			// group restore is served by onBeforeGroupRestored: price, analytics and the
+			// reverse request are handled there, once per card and once per stage
+			return;
+		}
+
 		const item = event.getItem();
 		const column = item.getColumn();
 		const price = parseFloat(item.getData().price);
 
-		column.incPrice(price);
+		// a card the server refused is already visible again with its price returned by
+		// revertRejectedItemsMovement(); counting it here would inflate the column total
+		if (!item.isVisible())
+		{
+			column.incPrice(price);
+		}
 
-		const ids = this.itemMoving.groupIds ? this.itemMoving.groupIds.toString() : item.getId();
+		// a filter or a pull event inside the undo window clears itemMoving (onApplyFilter), and
+		// this path and onItemMoved() read it without a guard; rebuild it from the card itself
+		this.itemMoving ??= {
+			item,
+			price,
+			oldColumn: column,
+			oldNextSiblingId: column.getNextItemSibling(item),
+			newColumn: null,
+			newNextSibling: null,
+		};
+
+		const ids = this.itemMoving?.groupIds ? this.itemMoving.groupIds.toString() : item.getId();
 
 		const analyticsData = this.getDefaultAnalyticsCloseEvent(item, column.getData().type, ids);
 		analyticsData.c_sub_section = this._analyticsDictionary.SUB_SECTION_KANBAN_DROPZONE;
@@ -2287,6 +2393,391 @@ export class Grid extends BX.Kanban.Grid
 		this.registerAnalyticsCloseEvent(analyticsData, this._analyticsDictionary.STATUS_CANCEL);
 
 		this.onItemMoved(item, column);
+	}
+
+	onBeforeGroupRestored(groups, dropZone)
+	{
+		if (!Type.isArrayFilled(groups))
+		{
+			return;
+		}
+
+		const allIds = groups.flatMap(({ itemIds }) => itemIds);
+		const representative = groups[0].representative;
+		const analyticsData = this.getDefaultAnalyticsCloseEvent(
+			representative,
+			dropZone.getData().type,
+			allIds,
+		);
+		analyticsData.c_sub_section = Dictionary.SUB_SECTION_KANBAN_DROPZONE;
+		analyticsData.c_element = Dictionary.ELEMENT_CANCEL_BUTTON;
+		this.registerAnalyticsCloseEvent(analyticsData, Dictionary.STATUS_CANCEL);
+
+		const groupMoveRequest = this.groupMoveRequest;
+		const sendRestoreRequests = () => {
+			const successfulIds = this.getSuccessfulGroupMoveIds(groupMoveRequest, allIds);
+
+			// one message per restore, not one per source stage: every response collects its
+			// rejections here and the last one shows them together
+			const report = { pending: 0, rejected: [] };
+			const reportRejected = () => {
+				if (report.pending === 0 && report.rejected.length > 0)
+				{
+					this.showStatusResultsErrors({ statusResults: report.rejected });
+				}
+			};
+
+			const onResponse = (group, data, resolve) => {
+				report.pending--;
+				this.handleGroupRestoreResponse(group, data, report);
+				this.reloadStrayRestoredItems(group, data);
+				reportRejected();
+				resolve();
+			};
+
+			const requests = [];
+			groups.forEach((group) => {
+				const itemIds = group.itemIds.filter((id) => successfulIds.has(id));
+				if (itemIds.length === 0)
+				{
+					return;
+				}
+
+				report.pending++;
+				requests.push(new Promise((resolve) => {
+					this.ajax(
+						{
+							action: 'status',
+							entity_id: itemIds,
+							prev_entity_id: group.prevItemIds,
+							status: group.stageId,
+							eventId: BX.Pull.QueueManager.registerRandomEventId(),
+							reportStatusResults: false,
+						},
+						(data) => onResponse({ ...group, itemIds }, data, resolve),
+						(error) => {
+							report.pending--;
+							BX.Kanban.Utils.showErrorDialog(`Error: ${error}`, true);
+							// the stage that failed on the transport must not bury the per-id rejections
+							// another stage has already collected
+							reportRejected();
+							resolve();
+						},
+					);
+				}));
+			});
+
+			return Promise.all(requests);
+		};
+
+		if (groupMoveRequest?.isPending === true)
+		{
+			groupMoveRequest.onComplete.push(sendRestoreRequests);
+
+			return;
+		}
+
+		sendRestoreRequests();
+	}
+
+	/**
+	 * Binds the pending group move to the request that is being sent right now, so that
+	 * a later status request of another scenario cannot complete it with a foreign result.
+	 * @returns {Object|null}
+	 */
+	claimGroupMoveRequest()
+	{
+		const request = this.groupMoveRequest;
+
+		if (request?.isPending !== true || request.isClaimed === true)
+		{
+			return null;
+		}
+
+		request.isClaimed = true;
+
+		return request;
+	}
+
+	completeGroupMoveRequest(request, statusResults)
+	{
+		if (request?.isPending !== true)
+		{
+			return Promise.resolve();
+		}
+
+		request.statusResults = Type.isArray(statusResults) ? statusResults : null;
+		request.isPending = false;
+		const callbacks = request.onComplete ?? [];
+		request.onComplete = [];
+
+		return Promise.all(callbacks.map((callback) => Promise.resolve().then(callback)));
+	}
+
+	/**
+	 * @param {Object|null} request the group move the restore reads the per-id result of
+	 * @param {Array} fallbackIds
+	 * @returns {Set<number>}
+	 */
+	getSuccessfulGroupMoveIds(request, fallbackIds)
+	{
+		const statusResults = request?.statusResults;
+
+		if (!Type.isArray(statusResults))
+		{
+			return new Set(fallbackIds);
+		}
+
+		return new Set(
+			statusResults
+				.filter(({ success }) => success)
+				.map(({ id }) => parseInt(id, 10)),
+		);
+	}
+
+	/**
+	 * @param {Object} group
+	 * @param {Object} data
+	 * @param {Object} [report] collects the rejections of every stage of one restore
+	 * @returns {void}
+	 */
+	handleGroupRestoreResponse(group, data, report)
+	{
+		if (!data)
+		{
+			return;
+		}
+
+		const hasError = this.hasResponseError(data);
+		if (hasError)
+		{
+			// the transport keeps silent on a response that failed as a whole, so the message of
+			// a fully rejected restore belongs here, with or without the per-id block
+			this.showResponseError(data);
+		}
+
+		let isRepresentativeRestored = !hasError;
+		if (Type.isArray(data.statusResults))
+		{
+			const rejected = data.statusResults.filter(({ success }) => !success);
+			if (report)
+			{
+				report.rejected.push(...rejected);
+			}
+
+			if (rejected.length > 0)
+			{
+				void this.loadNew(rejected.map(({ id }) => parseInt(id, 10)), false, true, true, true);
+			}
+
+			isRepresentativeRestored = data.statusResults.some(({ id, success }) => (
+				success && parseInt(id, 10) === parseInt(group.representative.getId(), 10)
+			));
+		}
+
+		if (!isRepresentativeRestored)
+		{
+			return;
+		}
+
+		const { items, isShouldUpdateCard } = data;
+		if (Type.isArrayFilled(items))
+		{
+			this.updateItem(group.representative.getId(), items[0]);
+
+			return;
+		}
+
+		group.representative.setDataKey('columnId', group.stageId);
+		if (isShouldUpdateCard)
+		{
+			void this.loadNew(group.representative.getId(), false, true, true, true);
+		}
+	}
+
+	/**
+	 * The restore of a group waits for the answer to the direct move, while the pull echo of that move
+	 * is checked by Grid.loadNew() against the server, which still has the drop zone stage and takes
+	 * the card off its column. Once the restore is done, such a card is loaded again.
+	 * @param {Object} group the restored stage with the ids sent in its request
+	 * @param {Object} data
+	 * @returns {void}
+	 */
+	reloadStrayRestoredItems(group, data)
+	{
+		if (!data)
+		{
+			return;
+		}
+
+		let restoredIds = this.hasResponseError(data) ? [] : group.itemIds;
+		if (Type.isArray(data.statusResults))
+		{
+			restoredIds = data.statusResults.filter(({ success }) => success).map(({ id }) => parseInt(id, 10));
+		}
+
+		// handleGroupRestoreResponse() redraws a representative with the card data in the response and
+		// loads it when the server asks to update the card
+		const redrawnId = (Type.isArrayFilled(data.items) || data.isShouldUpdateCard)
+			? parseInt(group.representative.getId(), 10)
+			: null
+		;
+		const strayIds = restoredIds.filter((id) => {
+			const item = this.getItem(id);
+			if (!item)
+			{
+				return true;
+			}
+
+			return id !== redrawnId && String(item.getColumn()?.getId()) !== String(group.stageId);
+		});
+
+		if (strayIds.length > 0)
+		{
+			this.reloadItemsFromServer(strayIds);
+		}
+	}
+
+	/**
+	 * Loads the cards from the server. loadNew() refuses to work in a hidden tab, so there the load
+	 * waits until the tab is shown: otherwise the cards keep a state the server has already undone
+	 * until the page is reloaded.
+	 * @param {number[]} itemIds
+	 * @returns {void}
+	 */
+	reloadItemsFromServer(itemIds)
+	{
+		if (!document.hidden)
+		{
+			Promise.resolve(this.loadNew(itemIds, false, true, true, true)).catch(() => {});
+
+			return;
+		}
+
+		const onVisible = () => {
+			if (!document.hidden)
+			{
+				Event.unbind(document, 'visibilitychange', onVisible);
+				this.reloadItemsFromServer(itemIds);
+			}
+		};
+		Event.bind(document, 'visibilitychange', onVisible);
+	}
+
+	/**
+	 * Reports the entities rejected by the per-id result of the status action. A response that
+	 * failed as a whole is left to showResponseError(), otherwise the user gets two messages
+	 * about the same error.
+	 * @param {Object} response
+	 * @returns {void}
+	 */
+	showStatusResultsErrors(response)
+	{
+		if (!this.hasRejectedStatusResults(response) || this.hasResponseError(response))
+		{
+			return;
+		}
+
+		const rejected = response.statusResults
+			.filter(({ success }) => !success)
+			.map(({ id, message }) => ({
+				title: String(this.getItem(id)?.getData()?.name || id),
+				message: String(message),
+			}));
+
+		const content = rejected
+			.map(({ title, message }) => `${Text.encode(title)}: ${Text.encode(message)}`)
+			.join('<br>');
+
+		UI.Notification.Center.notify({ content });
+
+		// the notification balloon is a plain div, so its appearance alone tells a screen reader
+		// nothing: the same text goes to the live region of the platform (WCAG 2.1, 4.1.3)
+		LiveAnnouncer.announce(
+			rejected.map(({ title, message }) => `${title}: ${message}`).join('. '),
+			'assertive',
+		);
+	}
+
+	/**
+	 * True when the per-id block of the status action reports at least one rejected entity.
+	 * @param {Object} response
+	 * @returns {boolean}
+	 */
+	hasRejectedStatusResults(response)
+	{
+		if (!Type.isPlainObject(response) || !Type.isArray(response.statusResults))
+		{
+			return false;
+		}
+
+		return response.statusResults.some(({ success }) => !success);
+	}
+
+	/**
+	 * Returns the cards rejected by the per-id result of a direct move to the state they really
+	 * have on the server: the move only hid them, so they become visible in their own stage again
+	 * and give their price back to it.
+	 * @param {Array} statusResults
+	 * @param {?string} dropZoneId the stage of a drop zone move, null for a move into a column
+	 * @returns {Set<number>} ids rejected by the server
+	 */
+	revertRejectedItemsMovement(statusResults, dropZoneId = null)
+	{
+		const rejectedIds = new Set();
+		const touchedColumns = new Set();
+		const itemIdsToReload = [];
+
+		statusResults.forEach(({ id, success }) => {
+			if (success)
+			{
+				return;
+			}
+
+			const itemId = parseInt(id, 10);
+			rejectedIds.add(itemId);
+
+			const item = this.getItem(itemId);
+			if (dropZoneId !== null && item?.isSettlingFromDropZone())
+			{
+				// the undo window closed before the answer and is moving the card right now
+				item.deferReloadAfterSettlingFromDropZone();
+
+				return;
+			}
+
+			if (!item || item.isVisible())
+			{
+				// the undo window closed before the answer and has already put the card into the column
+				// of the drop zone stage or taken it off the board; a card restored by the undo link
+				// is in its own stage and needs nothing
+				if (dropZoneId !== null && (!item || String(item.getColumn()?.getId()) === dropZoneId))
+				{
+					itemIdsToReload.push(itemId);
+				}
+
+				return;
+			}
+
+			const column = item.getColumn();
+			if (!column)
+			{
+				return;
+			}
+
+			this.unhideItem(item);
+			column.incPrice(parseFloat(item.getData().price));
+			touchedColumns.add(column);
+		});
+
+		touchedColumns.forEach((column) => column.renderSubTitle());
+
+		if (itemIdsToReload.length > 0)
+		{
+			this.reloadItemsFromServer(itemIdsToReload);
+		}
+
+		return rejectedIds;
 	}
 
 	/**
@@ -2325,6 +2816,18 @@ export class Grid extends BX.Kanban.Grid
 			newColumn: null,
 			newNextSibling: null
 		};
+
+		this.itemMoveCounts ??= new Map();
+		this.itemMoveCounts.set(item.getId(), this.getItemMoveCount(item.getId()) + 1);
+	}
+
+	/**
+	 * @param {number} itemId
+	 * @returns {number}
+	 */
+	getItemMoveCount(itemId)
+	{
+		return this.itemMoveCounts?.get(itemId) ?? 0;
 	}
 
 	/**
@@ -2544,14 +3047,135 @@ export class Grid extends BX.Kanban.Grid
 		}
 		else
 		{
-			const { groupIds } = this.itemMoving;
+			const { groupIds, isStageSavedByEditor } = this.itemMoving;
 			if (Type.isArray(groupIds) && !Type.isArrayFilled(groupIds))
 			{
 				groupIds.push(itemId);
 			}
 
-			this.checkItemStatusAfterMoved(item, afterItemId, targetColumn);
+			if (isStageSavedByEditor)
+			{
+				this.itemMoving.isStageSavedByEditor = false;
+				this.applyStageSavedByEditor(item, targetColumn, afterItemId);
+			}
+			else
+			{
+				this.checkItemStatusAfterMoved(item, afterItemId, targetColumn);
+			}
 		}
+	}
+
+	/**
+	 * @param {BX.CRM.Kanban.Item} item
+	 * @param {BX.Kanban.Column} targetColumn
+	 * @param {number} afterItemId
+	 */
+	applyStageSavedByEditor(item, targetColumn, afterItemId)
+	{
+		const itemId = item.getId();
+		const targetColumnId = targetColumn.getId();
+
+		this.registerAnalyticsChangeStageEvent(
+			item,
+			targetColumn.getData().type,
+			[itemId],
+			this._analyticsDictionary.STATUS_SUCCESS,
+		);
+
+		item.setDataKey('columnId', targetColumnId);
+
+		const isDroppedToSavedStage = this.itemMoving?.newColumn?.getId() === targetColumnId;
+
+		// the reload below must not take the card the automation moved on for a new move and send its stage
+		if (this.itemMoving?.item === item)
+		{
+			this.clearItemMoving();
+		}
+
+		const moveCount = this.getItemMoveCount(itemId);
+
+		// the automation of the stage may have moved the item on after the editor got its answer
+		let updatePromise = this.loadNew(itemId, false, true, true, true);
+
+		// a card the automation took to another stage keeps no position of the stage it was dropped to
+		if (isDroppedToSavedStage)
+		{
+			// a move of the card the user started during the reload must not be undone
+			updatePromise = updatePromise.then(() => (
+				this.getItemMoveCount(itemId) === moveCount
+					? this.restoreItemPositionAfterEditor(itemId, targetColumnId, afterItemId)
+					: null
+			));
+		}
+
+		this.showItemPlannerAfterUpdate(item, updatePromise, true);
+	}
+
+	/**
+	 * Puts the card back where the user dropped it and stores that position without passing the stage:
+	 * the editor has already saved the stage, and the automation may have changed it since then.
+	 *
+	 * @param {number} itemId
+	 * @param {string} columnId
+	 * @param {number} afterItemId
+	 * @returns {Promise<void>}
+	 */
+	restoreItemPositionAfterEditor(itemId, columnId, afterItemId)
+	{
+		const { SettingsController, Type: SortType } = BX.CRM.Kanban.Sort;
+		if (SettingsController.Instance.getCurrentSettings().getCurrentType() !== SortType.BY_ID)
+		{
+			return Promise.resolve();
+		}
+
+		const item = this.getItem(itemId);
+		const column = this.getColumn(columnId);
+		if (!item || !column || item.getColumn() !== column)
+		{
+			return Promise.resolve();
+		}
+
+		const afterItem = afterItemId > 0 ? this.getItem(afterItemId) : null;
+		if (afterItemId > 0 && (!afterItem || afterItem.getColumn() !== column))
+		{
+			return Promise.resolve();
+		}
+
+		const isInPlace = afterItem
+			? column.getPreviousItemSibling(item) === afterItem
+			: column.getFirstItem() === item
+		;
+
+		let movePromise = Promise.resolve();
+		if (!isInPlace)
+		{
+			const beforeItem = afterItem ? column.getNextItemSibling(afterItem) : column.getFirstItem();
+
+			// the board must not take the card put back for a new move and send its stage once more
+			if (this.itemMoving?.item === item)
+			{
+				this.clearItemMoving();
+			}
+
+			movePromise = beforeItem
+				? this.moveItem(item, column, beforeItem, true)
+				// moveItem puts a card without the item below it on top of the column
+				: item.getColumn().removeItem(item).then(() => column.addItem(item, null))
+			;
+		}
+
+		return movePromise.then(() => {
+			// an error leaves the card where it is: the stage is saved, only the position may be lost
+			this.ajax(
+				{
+					action: 'saveItemPosition',
+					entity_id: itemId,
+					prev_entity_id: afterItemId,
+				},
+				() => {},
+				() => {},
+			);
+		});
 	}
 
 	/**
@@ -2574,12 +3198,19 @@ export class Grid extends BX.Kanban.Grid
 		const ids = this.itemMoving?.groupIds ?? [itemId];
 		const columnType = targetColumn.getData().type;
 		const isColumnChanged = this.itemMoving?.oldColumn && (this.itemMoving.oldColumn.id !== targetColumn.id);
+		// only a drop-zone capture fills groupIds; it hides the cards, so revertRejectedItemsMovement()
+		// returns them, while a card dragged into a column stays visible there and needs the rollback
+		const isDropZoneMove = Type.isArray(this.itemMoving?.groupIds);
+		const dropZoneId = isDropZoneMove ? String(targetColumnId) : null;
 
 		const analyticsData = this.getDefaultAnalyticsCloseEvent(item, targetColumn.getData().type, ids);
+		const groupMoveRequest = this.claimGroupMoveRequest();
 
 		this.ajax(
 			params,
 			(data) => {
+				this.completeGroupMoveRequest(groupMoveRequest, data?.statusResults);
+
 				if (!data)
 				{
 					if (isColumnChanged)
@@ -2590,9 +3221,19 @@ export class Grid extends BX.Kanban.Grid
 					return;
 				}
 
+				// the direct move only hid the cards, so the ones the server rejected have to come
+				// back to their stage: otherwise they stay hidden until the page is reloaded (S-6)
+				const rejectedIds = Type.isArray(data.statusResults)
+					? this.revertRejectedItemsMovement(data.statusResults, dropZoneId)
+					: new Set()
+				;
+
 				if (this.hasResponseError(data))
 				{
-					this.rollbackItemsMovement([item.id], targetColumnId);
+					if (!Type.isArray(data.statusResults) || !isDropZoneMove)
+					{
+						this.rollbackItemsMovement([item.id], targetColumnId);
+					}
 
 					this.showResponseError(data);
 
@@ -2613,6 +3254,12 @@ export class Grid extends BX.Kanban.Grid
 					this.registerAnalyticsChangeStageEvent(item, columnType, ids, this._analyticsDictionary.STATUS_ERROR_FILLING_FIELDS)
 				}
 
+				if (rejectedIds.has(parseInt(itemId, 10)))
+				{
+					// the representative did not move: post-processing it would write the target
+					// stage into a card that stayed where it was
+					return;
+				}
 				const { items } = data;
 				let { isShouldUpdateCard } = data;
 				if (Type.isArrayFilled(items))
@@ -2652,7 +3299,8 @@ export class Grid extends BX.Kanban.Grid
 				this.showItemPlannerAfterUpdate(item, itemUpdatePromise, isItemReloaded);
 			},
 			(error) => {
-				void this.loadNew(ids, false, true, true, ids.length <= 1);
+				const reload = () => this.loadNew(ids, false, true, true, ids.length <= 1);
+				void this.completeGroupMoveRequest(groupMoveRequest, null).then(reload, reload);
 				this.registerAnalyticsChangeStageEvent(item, columnType, ids, this._analyticsDictionary.STATUS_ERROR)
 
 				BX.Kanban.Utils.showErrorDialog(`Error: ${error}`, true);
@@ -3101,6 +3749,15 @@ export class Grid extends BX.Kanban.Grid
 		// only one of its callers.
 		BX.Event.EventEmitter.emit(this, 'Kanban.Grid:onApplyFilter');
 
+		const restoredFromDropZoneStages = new Map();
+		Object.values(this.getItems()).forEach((item) => {
+			const stageId = item.getRestoredFromDropZoneStage();
+			if (stageId !== null)
+			{
+				restoredFromDropZoneStages.set(String(item.getId()), stageId);
+			}
+		});
+
 		this.clearItemMoving();
 		this.fadeOut();
 
@@ -3187,11 +3844,16 @@ export class Grid extends BX.Kanban.Grid
 
 				this.removeItems();
 				this.loadData(data);
+				restoredFromDropZoneStages.forEach((stageId, itemId) => {
+					this.getItem(itemId)?.setRestoredFromDropZoneStage(stageId);
+				});
 
 				const dropZone = this.getDropZoneArea();
-				const dropZones = this.getDropZoneArea().getDropZones();
+				const dropZones = [...dropZone.getDropZones()];
 				for (let i = 0, c = dropZones.length; i < c; i++)
 				{
+					// the cards of a capture still open are gone with the rebuild above
+					dropZones[i].abandonCapture();
 					dropZone.removeDropZone(dropZones[i]);
 				}
 
@@ -3202,6 +3864,13 @@ export class Grid extends BX.Kanban.Grid
 						dropZone.addDropZone(data.dropzones[i]);
 					}
 				}
+
+				// the drop zones the capture was shown for are gone, so the area goes back to its
+				// usual state. Both things belong to the grid, not to a drop zone: the area is
+				// shared, and dropZonesShow closes the click-outside and Escape handlers
+				// (bindEvents) for as long as a capture is going on
+				this.dropZonesShow = false;
+				dropZone.hide();
 
 				// check for new columns and scroll to it
 				let newColumn = null;
@@ -4154,15 +4823,22 @@ export class Grid extends BX.Kanban.Grid
 
 			const { entityData } = eventParams;
 			const targetColumnId = entityData?.STAGE_ID ?? entityData?.STATUS_ID;
-			const columnAfterEditor = targetColumnId && targetColumnId !== this.itemMoving.oldColumn?.id
+			const isStageSavedByEditor = Boolean(targetColumnId) && targetColumnId !== this.itemMoving.oldColumn?.id;
+			const columnAfterEditor = isStageSavedByEditor
 				? this.getColumn(targetColumnId)
 				: this.itemMoving.newColumn;
 			if (!columnAfterEditor)
 			{
+				// the card is still drawn in the column it was dropped to
+				void this.itemMoving.newColumn.removeItem(this.itemMoving.item);
 				void this.loadNew(this.itemMoving.item.getId(), false, true, true, true);
 
 				return;
 			}
+
+			// the editor has already saved the stage, asking the server to change it again
+			// would make the automation of the stage run once more
+			this.itemMoving.isStageSavedByEditor = isStageSavedByEditor;
 
 			this.moveItem(
 				this.itemMoving.item,
@@ -4309,12 +4985,11 @@ export class Grid extends BX.Kanban.Grid
 	onPopupShow(popupWindow)
 	{
 		if (this.isPopupInKanbanColumn(popupWindow)) {
+			// Every popup owns its own handler: another popup shown over it
+			// (e.g. a hover tooltip during scroll) must not take the handler away.
+			this.unbindScrollWithOpenPopupInKanbanColumn(popupWindow);
 
-			if (this.handleScrollWithOpenPopupInKanbanColumn) {
-				this.onPopupClose();
-			}
-
-			this.handleScrollWithOpenPopupInKanbanColumn = (e) => {
+			const handleScroll = () => {
 				// Sticky popups (e.g. the "not enough rights" popup) must follow the
 				// bound button on scroll instead of being closed.
 				if (this.isStickyKanbanColumnPopup(popupWindow)) {
@@ -4324,11 +4999,19 @@ export class Grid extends BX.Kanban.Grid
 				}
 
 				popupWindow.close();
+			};
+			// A destroyed popup (e.g. a hover tooltip) never fires onPopupClose.
+			const handleDestroy = () => this.unbindScrollWithOpenPopupInKanbanColumn(popupWindow);
+			this.scrollHandlersByPopupInKanbanColumn.set(popupWindow, { handleScroll, handleDestroy });
+
+			if (Type.isFunction(popupWindow.subscribe))
+			{
+				popupWindow.subscribe('onDestroy', handleDestroy);
 			}
 
-			BX.Event.EventEmitter.subscribe(this, 'Kanban.Column:onScroll', this.handleScrollWithOpenPopupInKanbanColumn);
-			Event.bind(window, 'scroll', this.handleScrollWithOpenPopupInKanbanColumn);
-			Event.bind(this.layout.gridContainer, 'scroll', this.handleScrollWithOpenPopupInKanbanColumn);
+			BX.Event.EventEmitter.subscribe(this, 'Kanban.Column:onScroll', handleScroll);
+			Event.bind(window, 'scroll', handleScroll);
+			Event.bind(this.layout.gridContainer, 'scroll', handleScroll);
 		}
 
 		var kanbanSettingsClasses = [
@@ -4380,16 +5063,63 @@ export class Grid extends BX.Kanban.Grid
 
 	/**
 	 * On popup close.
+	 * @param {BX.PopupWindow} popupWindow
 	 * @returns {void}
 	 */
-	onPopupClose() {
-		if (this.handleScrollWithOpenPopupInKanbanColumn) {
-			BX.Event.EventEmitter.unsubscribe(this, 'Kanban.Column:onScroll', this.handleScrollWithOpenPopupInKanbanColumn);
-			Event.unbind(window, 'scroll', this.handleScrollWithOpenPopupInKanbanColumn);
-			Event.unbind(this.layout.gridContainer, 'scroll', this.handleScrollWithOpenPopupInKanbanColumn);
+	onPopupClose(popupWindow)
+	{
+		if (popupWindow)
+		{
+			this.unbindScrollWithOpenPopupInKanbanColumn(popupWindow);
 
-			this.handleScrollWithOpenPopupInKanbanColumn = null;
+			return;
 		}
+
+		[...this.scrollHandlersByPopupInKanbanColumn.keys()].forEach((popup) => {
+			this.unbindScrollWithOpenPopupInKanbanColumn(popup);
+		});
+	}
+
+	/**
+	 * Unbind scroll handler of the popup.
+	 * @param {BX.PopupWindow} popupWindow
+	 * @returns {void}
+	 */
+	unbindScrollWithOpenPopupInKanbanColumn(popupWindow)
+	{
+		const handlers = this.scrollHandlersByPopupInKanbanColumn.get(popupWindow);
+		if (!handlers)
+		{
+			return;
+		}
+
+		const { handleScroll, handleDestroy } = handlers;
+		if (Type.isFunction(popupWindow.unsubscribe))
+		{
+			popupWindow.unsubscribe('onDestroy', handleDestroy);
+		}
+
+		BX.Event.EventEmitter.unsubscribe(this, 'Kanban.Column:onScroll', handleScroll);
+		Event.unbind(window, 'scroll', handleScroll);
+		Event.unbind(this.layout.gridContainer, 'scroll', handleScroll);
+
+		this.scrollHandlersByPopupInKanbanColumn.delete(popupWindow);
+	}
+
+	/**
+	 * An open popup that closes by Escape does it on keyup, so the Escape belongs to it, not to the selection.
+	 * Popups that do not close by Escape, like tour hints and stage description hints, do not take it:
+	 * every popup blocks the background Escape by default. Popup has no public getter for closeByEsc.
+	 * Older main versions lack shouldBlockBackgroundEsc: there Escape always clears the selection.
+	 * @returns {boolean}
+	 */
+	isEscapeForPopup()
+	{
+		return PopupManager.getPopups().some((popup) => (
+			popup.isShown()
+			&& popup.closeByEsc === true
+			&& popup.shouldBlockBackgroundEsc?.()
+		));
 	}
 
 	/**
@@ -4737,24 +5467,32 @@ export class Grid extends BX.Kanban.Grid
 			text: Loc.getMessage('CRM_KANBAN_PANEL_ASSIGNED'),
 			icon: '/bitrix/js/crm/kanban/images/crm-kanban-actionpanel-responsible.svg',
 			onclick: (event, item) => {
-				setTimeout(() => {
-					const targetNode = (
-						Type.isUndefined(item.layout.container)
-							? item.actionPanel.layout.more
-							: item.layout.container
-					);
+				if (this.responsibleUserSelectorDialog?.isOpen())
+				{
+					this.responsibleUserSelectorDialog.hide();
 
-					this.getResponsibleUserSelectorDialog(targetNode).show();
+					return;
+				}
+
+				setTimeout(() => {
+					const button = item.layout.container;
+					const targetNode = Type.isUndefined(button) ? item.actionPanel.layout.more : button;
+
+					this.responsibleUserSelectorDialog?.destroy();
+					this.responsibleUserSelectorDialog = this.getResponsibleUserSelectorDialog(targetNode, button);
+					this.responsibleUserSelectorDialog.show();
 				}, 100);
 			},
 		});
 	}
 
-	getResponsibleUserSelectorDialog(targetNode)
+	getResponsibleUserSelectorDialog(targetNode, button)
 	{
 		return new EntitySelectorDialog({
 			id: 'crm-kanban-responsible-user-selector-dialog',
 			targetNode,
+			// A click on the panel button closes the open selector itself, auto hide must not race with it.
+			autoHideHandler: (event) => !button?.contains(event.target),
 			context: 'CRM_KANBAN_RESPONSIBLE_USER',
 			multiple: false,
 			enableSearch: true,
@@ -4779,6 +5517,12 @@ export class Grid extends BX.Kanban.Grid
 			events: {
 				'Item:onSelect': (event) => {
 					this.onResponsibleUserSelect(event);
+				},
+				onDestroy: (event) => {
+					if (this.responsibleUserSelectorDialog === event.getTarget())
+					{
+						this.responsibleUserSelectorDialog = null;
+					}
 				},
 			},
 			popupOptions: {

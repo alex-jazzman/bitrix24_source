@@ -19,6 +19,12 @@ type LabelFormControlsOptions = {
 	labelSelector: string;
 	contentSelector?: string;
 	controlSelector?: string;
+	groupSelector?: string;
+};
+
+type LabelControlsOptions = {
+	controlSelector?: string;
+	groupSelector?: string;
 };
 
 type InvalidControl = {
@@ -62,6 +68,11 @@ declare namespace BX.Bizproc.A11y {
 	function visuallyHidden(text: string): HTMLElement;
 
 	function labelFormControls(root: HTMLElement, options: LabelFormControlsOptions): void;
+
+	/**
+	 * Names the controls of a container by a title the caller renders next to them.
+	 */
+	function labelControls(container: HTMLElement, label: string, options?: LabelControlsOptions): void;
 
 	/**
 	 * Marks controls of the given fields as invalid and binds each of them to its error message.

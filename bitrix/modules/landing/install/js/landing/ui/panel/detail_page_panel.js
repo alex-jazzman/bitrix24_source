@@ -15,10 +15,9 @@
 		BX.Landing.UI.Panel.URLList.apply(this, arguments);
 		this.layout.classList.add("landing-ui-panel-detail-page");
 		this.overlay.classList.add("landing-ui-panel-detail-page");
+		this.renderTo(document.body);
 
 		this.cache = new BX.Cache.MemoryCache();
-
-		document.body.appendChild(this.layout);
 	};
 
 

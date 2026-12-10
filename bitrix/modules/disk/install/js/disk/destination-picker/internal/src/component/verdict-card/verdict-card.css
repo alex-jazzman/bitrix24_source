@@ -1,0 +1,125 @@
+/*
+ * The card is the DS alert; the row inside it is ours, because the alert holds a
+ * single text slot and the mockup puts an illustration, two lines and an action
+ * into it. The row is laid out inside that slot and never reaches for the alert's
+ * own classes, so it sizes to its content instead of to the width of the card.
+ */
+.disk-destination-picker-verdict-card {
+	margin: 0 var(--ui-space-inset-lg) var(--ui-space-inset-sm);
+	width: auto;
+}
+
+/* The fill is the design's own: red on an alert, amber on a warning, neutral on a notice, so
+   the card says what kind of refusal it carries before a word of it is read. The white of a
+   content surface it used to be given told every state apart by the stroke alone. */
+
+/* The alert insets its own content for a single line of text across the width of a page.
+   Inside the popup the card is narrow and holds two lines with an illustration, so the
+   inset is cut on every side: 18/22 left the glyph adrift in the middle of the card. */
+.disk-destination-picker-verdict-card .ui-system-alert-inner {
+	padding: var(--ui-space-inset-sm);
+}
+
+/* The action sits at the far edge of the card, so the row under it has to reach that edge:
+   the text slot of the alert is a flex item and otherwise shrinks to its own content. */
+.disk-destination-picker-verdict-card .ui-system-alert__content {
+	flex: 1;
+	min-width: 0;
+}
+
+.disk-destination-picker-verdict-card__inner {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	width: 100%;
+}
+
+/* The illustration is taller than the two lines beside it, and left alone it would set the
+   height of the card and push its own air out of the inset. Negative block margins keep it
+   out of that arithmetic: the text decides the height, and the glyph reaches into the
+   inset instead of adding to it. */
+/*
+ * ASKED OF THE DESIGN SYSTEM: a folder in the warning tone and a folder in the alert tone,
+ * `folder--warning` and `folder--alert` of ui.system.illustration. The set has a folder in
+ * neither, and three states of this dialog speak about a folder, so the two drawings below
+ * are the module's own in the meantime - src/image/folder-warning.webp and folder-alert.webp.
+ *
+ * When the set ships them: take the presets of verdict-card.ts off `localPreset` and back
+ * onto `IllustrationName`, then delete both rules here and both files.
+ */
+/* A drawing of the module, in the box the set would have taken: the size the illustration
+   of the set is given here, so the two kinds of state stand the same way in the row. */
+.disk-destination-picker-verdict-card__image.--folder-warning,
+.disk-destination-picker-verdict-card__image.--folder-alert {
+	width: 54px;
+	height: 54px;
+}
+
+.disk-destination-picker-verdict-card__image.--folder-warning {
+	background: url('../../image/folder-warning.webp') center / contain no-repeat;
+}
+
+/* The folder in the alert tone, for the states the card tints the same way. */
+.disk-destination-picker-verdict-card__image.--folder-alert {
+	background: url('../../image/folder-alert.webp') center / contain no-repeat;
+}
+
+.disk-destination-picker-verdict-card__image {
+	flex-shrink: 0;
+	margin-block: calc(-1 * var(--ui-space-stack-2xs));
+}
+
+.disk-destination-picker-verdict-card__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.disk-destination-picker-verdict-card__title {
+	color: var(--ui-color-base-1);
+}
+
+.disk-destination-picker-verdict-card__text {
+	color: var(--ui-color-base-2);
+}
+
+/* The action belongs to the card, not to the text: it is pushed to the far edge so it
+   stays in one place however short or long the two lines beside it turn out to be.
+
+   Carries the button class of the design system as well: `.ui-btn.--air` zeroes the
+   margin of every air button, and on the bare class of ours the push lost to it. */
+.disk-destination-picker-verdict-card .ui-btn.disk-destination-picker-verdict-card__action {
+	flex-shrink: 0;
+	margin-inline-start: auto;
+}
+
+/* The card comes up under the path it refuses, a short lift and no more. It leaves with no
+   exit at all: what it says stops being true the moment another folder is picked, and the
+   card stands in a live region - a refusal fading out is a refusal a screen reader is still
+   reading about a folder nobody is choosing any more.
+ *
+ * Hence an animation on the element rather than a transition of the framework: it runs when
+ * the card is built and holds nothing back when the card goes. */
+@keyframes disk-destination-picker-verdict-enter {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.ui-system-alert.disk-destination-picker-verdict-card {
+	animation: disk-destination-picker-verdict-enter var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-system-alert.disk-destination-picker-verdict-card {
+		animation: none;
+	}
+}
+

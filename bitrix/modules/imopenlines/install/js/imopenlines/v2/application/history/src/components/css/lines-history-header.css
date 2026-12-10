@@ -1,0 +1,50 @@
+.bx-imol-history-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	box-sizing: border-box;
+	width: 100%;
+	height: 60px;
+	padding: 0 16px;
+	border-bottom: 1px solid var(--ui-color-divider-default);
+	background-color: var(--ui-color-bg-content-primary);
+}
+
+.bx-imol-history-header__info {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+.bx-imol-history-header__title {
+	min-width: 0;
+	overflow: hidden;
+	font-size: 16px;
+	font-weight: 600;
+	color: var(--ui-color-base-1);
+}
+
+.bx-imol-history-header__actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.bx-imol-history-header__action {
+	--ui-icon-set__icon-color: var(--ui-color-base-5);
+
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 8px;
+	cursor: pointer;
+}
+
+.bx-imol-history-header__action.--active {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}

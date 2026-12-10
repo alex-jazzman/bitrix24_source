@@ -30,8 +30,6 @@ export class CancelImageCommand extends BaseCommand
 		this.#inputField.clear();
 		this.#inputField.enable();
 		Dom.removeClass(this.#copilotContainer, '--error');
-		// this.#selectedCommand = null;
-		// this.#resultStack = [];
 		this.#inputField.focus();
 		this.copilotImageController.getAnalytics().sendEventCancel();
 	}

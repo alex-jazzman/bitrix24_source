@@ -135,7 +135,7 @@ class StartWorkflowActivity
 
 		ajax.post(
 			'/bitrix/tools/bizproc_activity_ajax.php',
-			requestData,
+			Reflection.getClass('BX.Bizproc.EditorTemplateContext')?.appendTo(requestData) ?? requestData,
 			(response) => {
 				if (response)
 				{

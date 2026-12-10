@@ -139,7 +139,12 @@ $arResult['FILTER_PRESETS'] = array(
 
 if (isset($gridOptions['filters']['filter_user']))
 {
-	foreach($gridOptions['filters']['filter_user']['fields'] as $field => $value)
+	Loader::includeModule('mobile');
+	$userPresetFields = \Bitrix\Mobile\Crm\LegacyFilterPreset::sanitize(
+		$gridOptions['filters']['filter_user']['fields'] ?? null,
+		CCrmMobileHelper::getProductFilterFields()
+	);
+	foreach ($userPresetFields as $field => $value)
 	{
 		if ($value !== "")
 			$arResult['FILTER_PRESETS']['filter_user']['fields'][$field] = $value;

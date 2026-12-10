@@ -1,11 +1,19 @@
 import { Api } from 'humanresources.hcmlink.api';
 import { HcmlinkCompanyConfig } from 'humanresources.hcmlink.company-config';
+import { splitGridSelection } from 'humanresources.hcmlink.exclusions';
 import { Type } from 'main.core';
 import { Guide } from 'ui.tour';
 
 export class MappedPerson
 {
-	static async deleteLinkMappedPerson()
+	/**
+	 * One button over two sources means two operations: a person row loses its match with 1C, an
+	 * exclusion row leaves the exclusion list. A mixed selection goes through both branches.
+	 *
+	 * The company belongs in the request, not in the screen alone: the identifier space of the grid
+	 * rows is shared by all connected companies, and the action answers only for its own.
+	 */
+	static async deleteLinkMappedPerson(options: { companyId: number })
 	{
 		const grid = BX.Main.gridManager.getInstanceById('hcmlink_mapped_users');
 		if (!grid)
@@ -13,9 +21,19 @@ export class MappedPerson
 			return;
 		}
 
+		const { personIds, excludedUserIds } = splitGridSelection(grid.getRows().getSelectedIds());
 		const api = new Api();
-		const mappingIds = grid.getRows().getSelectedIds();
-		await api.removeLinkMapped({ mappingIds });
+
+		if (personIds.length > 0)
+		{
+			await api.removeLinkMapped({ companyId: options.companyId, mappingIds: personIds });
+		}
+
+		if (excludedUserIds.length > 0)
+		{
+			await api.removeExclusions({ companyId: options.companyId, userIds: excludedUserIds });
+		}
+
 		top.BX.SidePanel.Instance.getSliderByWindow(window)?.reload();
 	}
 

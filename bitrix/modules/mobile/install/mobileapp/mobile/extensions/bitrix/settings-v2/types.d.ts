@@ -1,9 +1,49 @@
+export type SettingsPageId =
+	'root'
+	| 'messenger'
+	| 'theme'
+	| 'videoQuality'
+	| 'sync'
+	| 'security'
+	| 'memory'
+	| 'loc'
+	| 'license'
+	| 'feedback'
+	| 'debug'
+	| 'developer'
+	| 'notificationsRoot'
+	| 'notificationsModule'
+	| 'notificationsPush'
+	| 'notificationsCounter'
+	| 'notificationsSchedule'
+	| 'diagnosticLog'
+;
+
 export type SettingPage = {
 	title: string;
-	id: string;
+	id: SettingsPageId;
 	items: Array<SettingItem>;
-	requestSettingsData?: () => Promise<unknown>;
+	requestSettingsData?: (params?: SettingPageDataRequestParams) => Promise<unknown>;
 	onOpen?: () => void | Promise<void>;
+	componentFactory?: (props: SettingPageComponentProps) => LayoutComponent;
+	load?: () => Promise<SettingPage>;
+};
+
+export type SettingPageDataRequestParams = Record<string, unknown> & {
+	onSettingsDataChange?: (
+		settingsData: unknown,
+		options?: SettingPageDataChangeOptions,
+	) => Promise<boolean>;
+};
+
+export type SettingPageDataChangeOptions = {
+	preserveItems?: boolean;
+	controllerValues?: Record<string, unknown>;
+};
+
+export type SettingPageComponentProps = SettingPage & {
+	layout: LayoutWidget;
+	openPage: (settingsPageId: SettingsPageId, pageParams?: Record<string, unknown>) => void;
 };
 
 export type SettingApplyStatus = 'success' | 'error' | 'cancelled';
@@ -45,6 +85,7 @@ type SettingCacheIntervalSelectorType = 'cache-interval-selector';
 type SecurityInfoType = 'security-info';
 type SecurityBannerType = 'security-banner';
 type SecurityAlertBannerType = 'security-alert-banner';
+type SettingDeviceStorageBarType = 'device-storage-bar';
 
 type SettingItemType =
 	SettingSectionType
@@ -68,13 +109,17 @@ type SettingItemType =
 	| SecurityInfoType
 	| SecurityBannerType
 	| SecurityAlertBannerType
+	| SettingDeviceStorageBarType
 ;
 
 interface BaseSettingController
 {
 	get(): Promise<any>;
+	refresh?(): Promise<{ value: unknown; disabled: boolean }>;
 
 	set(value: unknown): Promise<unknown>;
+
+	isDisabled?(): boolean;
 
 	setOnChange(callback: (value: unknown) => void): BaseSettingController;
 }
@@ -84,6 +129,7 @@ export interface SettingItem
 	id: string;
 	type: SettingItemType;
 	title?: string;
+	disabled?: boolean;
 	prefilter?: (settingsData: unknown) => boolean;
 	value?: unknown;
 }
@@ -97,7 +143,8 @@ export interface SettingSection extends SettingItem
 export interface SettingLink extends SettingItem
 {
 	type: SettingLinkType;
-	nextPage: SettingPage;
+	nextPage: SettingsPageId;
+	nextPageParams?: Record<string, unknown>;
 	subtitle?: string;
 	icon?: string;
 }
@@ -205,6 +252,11 @@ export interface SettingCacheBanner extends SettingItem
 {
 	type: SettingVideoBannerType;
 	controller: BaseSettingController;
+}
+
+export interface SettingDeviceStorageBar extends SettingItem
+{
+	type: SettingDeviceStorageBarType;
 }
 
 export interface SettingBanner extends SettingItem

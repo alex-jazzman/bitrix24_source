@@ -63,15 +63,35 @@ export class BlockFilter
 
 	#hasHistoryLimit(): boolean
 	{
-		const isChannelCommentsChat = ChatType.comment === this.#chat.type;
-		const isChannelChat = ChannelManager.isChannel(this.#dialogId);
-
-		if (isChannelChat || isChannelCommentsChat || TariffManager.chatHistory.isAvailable())
+		if (TariffManager.chatHistory.isAvailable())
 		{
 			return false;
 		}
 
+		const ruleOwner = this.#getChatOwningHistoryRule();
+		if (!ruleOwner || ChannelManager.isChannel(ruleOwner.dialogId))
+		{
+			return false;
+		}
+
+		// the flags belong to the panels of this very chat: the rule of the owner decides whether the
+		// server fills them, the rows they hide are the rows of the discussion itself
 		return Core.getStore().getters['sidebar/hasHistoryLimit'](this.#chat.chatId);
+	}
+
+	// Server rule (Limit::isChatTypeAllowed()): a discussion keeps no history rule of its own and is
+	// weighed by the rule of the chat it belongs to - one step up and no further. The comments of a
+	// channel reach the channel this way and keep the exception it has.
+	// A parent the store does not hold answers nothing, and the block stays away: a discussion is only
+	// ever opened from its parent, so this is the state before the tree is loaded, not a chat without one.
+	#getChatOwningHistoryRule(): ?ImModelChat
+	{
+		if (this.#chat.type !== ChatType.comment)
+		{
+			return this.#chat;
+		}
+
+		return Core.getStore().getters['chats/getParent'](this.#dialogId);
 	}
 
 	#isGuest(): boolean

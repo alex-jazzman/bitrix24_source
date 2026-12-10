@@ -1,0 +1,32 @@
+<?php
+
+$MESS['NOTE_BIZPROC_DOCUMENT_ENTITY_NAME'] = 'База знаний';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_ARCHIVED'] = 'Статья в архиве';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_COLLECTION_EMPTY'] = 'Выберите базу знаний';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_COLLECTION_NOT_FOUND'] = 'База знаний не найдена';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_CONTENT_TOO_LARGE'] = 'Содержимое статьи слишком большое';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_INVALID_ACTOR'] = 'Нельзя изменить статью от имени указанного сотрудника';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_INVALID_PARENT'] = 'Родительская статья находится в другой базе знаний';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_IN_RECYCLE_BIN'] = 'Статья в корзине';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_MAIN_DOCUMENT'] = 'Описание базы знаний изменить нельзя';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_MOVE_NOT_ALLOWED'] = 'Статью нельзя переместить';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_NOT_FOUND'] = 'Статья не найдена';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_PARENT_ARCHIVED'] = 'Родительская статья в архиве';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_PARENT_INSIDE_SUBTREE'] = 'Родительской выбрана сама статья или вложенная в неё статья';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_PARENT_IN_RECYCLE_BIN'] = 'Родительская статья в корзине';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_PARENT_MAIN_DOCUMENT'] = 'Описание базы знаний нельзя выбрать в качесте родительской статьи';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_UNEXPECTED'] = 'Не удалось изменить статью';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_UNSAVED_CHANGES'] = 'Статью нельзя перезаписать: в ней есть несохранённые правки';
+$MESS['NOTE_BIZPROC_DOCUMENT_ERROR_WRITE_FAILED'] = 'Не удалось сохранить статью';
+$MESS['NOTE_BIZPROC_DOCUMENT_FIELD_COLLECTION_ID'] = 'База знаний';
+$MESS['NOTE_BIZPROC_DOCUMENT_FIELD_CREATED_AT'] = 'Дата создания';
+$MESS['NOTE_BIZPROC_DOCUMENT_FIELD_CREATED_BY'] = 'Автор';
+$MESS['NOTE_BIZPROC_DOCUMENT_FIELD_ID'] = 'ID';
+$MESS['NOTE_BIZPROC_DOCUMENT_FIELD_IS_ARCHIVED'] = 'В архиве';
+$MESS['NOTE_BIZPROC_DOCUMENT_FIELD_LOCATION'] = 'Расположение';
+$MESS['NOTE_BIZPROC_DOCUMENT_FIELD_MARKDOWN'] = 'Содержимое';
+$MESS['NOTE_BIZPROC_DOCUMENT_FIELD_PARENT_ID'] = 'Родительская статья';
+$MESS['NOTE_BIZPROC_DOCUMENT_FIELD_TITLE'] = 'Заголовок';
+$MESS['NOTE_BIZPROC_DOCUMENT_FIELD_UPDATED_AT'] = 'Дата изменения';
+$MESS['NOTE_BIZPROC_DOCUMENT_FIELD_UPDATED_BY'] = 'Автор изменения';
+$MESS['NOTE_BIZPROC_DOCUMENT_TYPE_NAME'] = 'Статья базы знаний';

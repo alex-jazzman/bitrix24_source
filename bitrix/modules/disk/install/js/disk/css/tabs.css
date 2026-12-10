@@ -1,12 +1,12 @@
 .disk-tabs-block {
-	border-bottom: 1px solid #c6cdd3;
+	border-bottom: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	min-height: 42px;
 }
 
 .disk-tab {
-	background-color: #eef2f4;
+	background-color: var(--ui-color-raw-bg-eff, #eef2f4);
 	border-radius: 2px 2px 0 0;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	cursor: pointer;
 	display: inline-block;
 	font-size: 14px;
@@ -22,14 +22,14 @@
 }
 
 .disk-tab:hover {
-	background-color: #d6f1fb;
+	background-color: var(--ui-color-raw-bg-dff, #d6f1fb);
 }
 
 .disk-tab-active,
 .disk-tab:active {
-	background-color: #fff !important;
-	border: 1px solid #c6cdd3;
-	border-bottom-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff) !important;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
+	border-bottom-color: var(--ui-color-raw-border-fff, #fff);
 	height: 41px;
 	margin-bottom: -1px;
 	line-height: 40px;

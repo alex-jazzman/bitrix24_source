@@ -1,7 +1,8 @@
 import { Grid } from './grid';
 import { Item } from './item';
 import { Column, DraftColumn } from './column';
-import { DropZone, DropZoneEvent } from './dropzone';
+import { DropZone } from './dropzone';
+import { DropZoneEvent } from './dropzone-event';
 import { Actions } from './actions/kanban-actions';
 import { Stage } from './stage';
 

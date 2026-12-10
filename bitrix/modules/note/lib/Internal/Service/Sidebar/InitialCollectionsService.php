@@ -9,8 +9,11 @@ use Bitrix\Note\Internal\Access\AccessController;
 use Bitrix\Note\Internal\Access\ActionDictionary;
 use Bitrix\Note\Internal\Access\PortalAdmin;
 use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
+use Bitrix\Note\Internal\Integration\Market\MarketGateway;
+use Bitrix\Note\Internal\Integration\Market\MarketGatewayInterface;
 use Bitrix\Note\Internal\Repository\CollectionRepository;
 use Bitrix\Note\Internal\Service\Import\LandingImportAvailability;
+use Bitrix\Note\Internal\Service\Import\OutlineImportAvailability;
 use Bitrix\Note\Internal\Service\Import\WikiImportAvailability;
 use Bitrix\Note\Public\Provider\CollectionProvider;
 
@@ -22,17 +25,25 @@ class InitialCollectionsService
 
 	private LandingImportAvailability $landingImportAvailability;
 
+	private OutlineImportAvailability $outlineImportAvailability;
+
+	private MarketGatewayInterface $marketGateway;
+
 	private const INITIAL_COLLECTIONS_PAGE_SIZE = 50;
 
 	public function __construct(
 		?CollectionRepository $repository = null,
 		?WikiImportAvailability $wikiImportAvailability = null,
 		?LandingImportAvailability $landingImportAvailability = null,
+		?OutlineImportAvailability $outlineImportAvailability = null,
+		?MarketGatewayInterface $marketGateway = null,
 	)
 	{
 		$this->repository = $repository ?? new CollectionRepository();
 		$this->wikiImportAvailability = $wikiImportAvailability ?? new WikiImportAvailability();
 		$this->landingImportAvailability = $landingImportAvailability ?? new LandingImportAvailability();
+		$this->outlineImportAvailability = $outlineImportAvailability ?? new OutlineImportAvailability();
+		$this->marketGateway = $marketGateway ?? new MarketGateway();
 	}
 
 	public function resolve(
@@ -177,6 +188,8 @@ class InitialCollectionsService
 	{
 		$userId = (int)CurrentUser::get()->getId();
 		$canImport = AccessController::getCurrent()->check(ActionDictionary::ACTION_NOTE_IMPORT);
+		$canImportOutline = $canImport && $this->outlineImportAvailability->isEnabled();
+		$migrator = $this->resolveMigratorFlags($canImport);
 
 		return [
 			'canEditCollections' => AccessController::getCurrent()->check(ActionDictionary::ACTION_NOTE_CREATE_COLLECTIONS),
@@ -184,7 +197,51 @@ class InitialCollectionsService
 			'canImport' => $canImport,
 			'canImportWiki' => $canImport && $this->wikiImportAvailability->isEnabled(),
 			'canImportLanding' => $canImport && $this->landingImportAvailability->isEnabled(),
+			'canImportOutline' => $canImportOutline,
+			// Asked only while Outline is hidden: the dialog has to stay reachable for a run begun before.
+			'hasUnfinishedOutlineImport' => $canImport
+				&& !$canImportOutline
+				&& $this->outlineImportAvailability->hasUnfinishedRun($userId),
 			'hasManageableCollection' => CollectionAccessService::userHasManageableCollection($userId),
+			'canOfferMigrator' => $migrator['canOfferMigrator'],
+			'canInstallMarketApps' => $migrator['canInstallMarketApps'],
+			'migratorUrl' => $migrator['migratorUrl'],
 		];
+	}
+
+	/**
+	 * The gateway is asked only when the user may import, and a failure of the Marketplace never
+	 * breaks the bootstrap of the tree.
+	 *
+	 * @return array{canOfferMigrator: bool, canInstallMarketApps: bool, migratorUrl: string}
+	 */
+	private function resolveMigratorFlags(bool $canImport): array
+	{
+		$flags = ['canOfferMigrator' => false, 'canInstallMarketApps' => false, 'migratorUrl' => ''];
+		if (!$canImport)
+		{
+			return $flags;
+		}
+
+		try
+		{
+			if (!$this->marketGateway->isMarketplaceAvailable())
+			{
+				return $flags;
+			}
+			$flags['canOfferMigrator'] = true;
+
+			if ($this->marketGateway->canInstallApplications())
+			{
+				$flags['canInstallMarketApps'] = true;
+				$flags['migratorUrl'] = $this->marketGateway->getMigratorUrl();
+			}
+		}
+		catch (\Throwable)
+		{
+			return ['canOfferMigrator' => false, 'canInstallMarketApps' => false, 'migratorUrl' => ''];
+		}
+
+		return $flags;
 	}
 }

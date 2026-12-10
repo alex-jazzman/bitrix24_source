@@ -1,4 +1,4 @@
-import { Loc, Extension } from 'main.core';
+import { Extension, Type } from 'main.core';
 import { postAccessPrivateRights } from '../../api';
 import { notify } from '../../utils/notify.js';
 import {
@@ -90,7 +90,9 @@ export const SharingAccessPrivateSettings = {
 	props: {
 		accessRights: { type: Object, default: null },
 		objectId: { type: [Number, String], required: true },
+		uniqueCode: { type: String, default: null },
 		entityType: { type: String, default: 'FILE' },
+		openChatInNewTab: { type: Boolean, default: false },
 		// called directly instead of an event: saving may outlive the block on a tab switch
 		reloadAccessRights: { type: Function, required: true },
 	},
@@ -108,9 +110,28 @@ export const SharingAccessPrivateSettings = {
 	computed: {
 		getLink()
 		{
-			const unifiedLink = this.accessRights?.membersAccess?.unifiedLink;
+			const membersAccess = this.accessRights?.membersAccess;
+			if (!membersAccess)
+			{
+				return '';
+			}
 
-			return unifiedLink?.link ?? '';
+			const unifiedLink = membersAccess.unifiedLink;
+			if (unifiedLink?.link)
+			{
+				return unifiedLink.link;
+			}
+
+			// the grid helper comes with the legacy script of the disk, which not every page carries
+			if (this.entityType === 'FOLDER' || !Type.isFunction(BX.Disk?.getUrlToShowObjectInGrid))
+			{
+				return '';
+			}
+
+			return new URL(
+				BX.Disk.getUrlToShowObjectInGrid(this.objectId),
+				window.location.origin,
+			).href;
 		},
 		canChangeRights()
 		{
@@ -123,6 +144,13 @@ export const SharingAccessPrivateSettings = {
 		isSettingsBlocked()
 		{
 			return this.membersAccessDisableReason === membersAccessDisableReasons.feature;
+		},
+		// only a link for employees makes the read-only texts true: the internal fallback link is no such link
+		isReadOnlyCopyAccess()
+		{
+			return this.accessRights?.membersAccess?.canChangeRights === false
+				&& this.membersAccessDisableReason === null
+				&& Boolean(this.accessRights?.membersAccess?.unifiedLink?.link);
 		},
 		memberItems()
 		{
@@ -440,12 +468,17 @@ export const SharingAccessPrivateSettings = {
 		<div>
 			<div class="access-private-block__wrapper" data-testid="disk-sharing-access-private-block">
 				<PrivateAccessDescription
+					:objectId="objectId"
+					:uniqueCode="uniqueCode"
+					:accessContact="accessRights?.membersAccess?.accessContact ?? null"
+					:openChatInNewTab="openChatInNewTab"
 					:isChangeSettings="isChangeSettings"
 					:entityType="entityType"
 					:selectedAccessId="selectedAccessId"
 					:numberEmployees="numberEmployees"
 					:canChangeRights="canChangeRights"
 					:isSettingsBlocked="isSettingsBlocked"
+					:isReadOnlyCopyAccess="isReadOnlyCopyAccess"
 					@changeSettings="toggleSettings"
 					@blockedSettings="handleBlockedPrivateSettings"
 				/>

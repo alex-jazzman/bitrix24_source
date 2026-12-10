@@ -4,6 +4,7 @@ $MESS["SIGN_ACTIVITIES_SIGN_B2E_DOCUMENT_TITLE"] = "Подписать доку�
 $MESS["SIGN_ACTIVITIES_SIGN_B2E_DOCUMENT_DESCRIPTION"] = "Отправляет шаблон документа от компании на подпись сотруднику";
 
 $MESS["SIGN_ACTIVITIES_SIGN_B2E_DOCUMENT_ID"] = "ID документа";
+$MESS['SIGN_ACTIVITIES_SIGN_B2E_DOCUMENT_NODE_DESCRIPTION'] = 'Отправляет кадровый документ сотруднику на подписание';
 $MESS["SIGN_ACTIVITIES_SIGN_B2E_DOCUMENT_STATUS"] = "Статус документа";
 
 

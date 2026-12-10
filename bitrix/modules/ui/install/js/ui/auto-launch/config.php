@@ -7,10 +7,10 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'js' => 'dist/auto-launch.bundle.js',
 	'rel' => [
-		'main.core.collections',
-		'main.core.z-index-manager',
 		'main.core',
+		'main.core.collections',
 		'main.core.events',
+		'main.core.z-index-manager',
 	],
 	'skip_core' => false,
 ];

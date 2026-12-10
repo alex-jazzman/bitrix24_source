@@ -2,6 +2,7 @@ import { computed } from 'ui.vue3';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { useLoc } from '../../../../shared/composables';
 import './burger-btn.css';
+import '../catalog-focus-ring.css';
 
 export type BurgerBtnSetup = {
 	iconSet: { [string]: string };
@@ -10,7 +11,7 @@ export type BurgerBtnSetup = {
 
 const BURGER_BTN_CLASS_NAMES = {
 	base: 'editor-chart-burger-btn',
-	openend: '--opened',
+	opened: '--opened',
 };
 
 // @vue/component

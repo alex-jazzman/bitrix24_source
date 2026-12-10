@@ -9,10 +9,12 @@ use Bitrix\Disk\Document\Flipchart\BoardService;
 use Bitrix\Disk\Driver;
 use Bitrix\Disk\File;
 use Bitrix\Disk\Folder;
+use Bitrix\Disk\Integration\Collab\CollabDocumentCreationService;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkAccessService;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkUrl;
 use Bitrix\Disk\Internals;
 use Bitrix\Disk\Internals\Error\Error;
+use Bitrix\Disk\Public\Service\Restrictions\WriteErrorTransportMap;
 use Bitrix\Disk\Uf\FileUserType;
 use Bitrix\Disk\User;
 use Bitrix\Disk\Version;
@@ -79,9 +81,8 @@ class LocalDocumentController extends Internals\Controller
 	{
 		return array(
 			'publishBlank' => array(
-				'method' => array('POST', 'GET'),
+				'method' => array('POST'),
 				'name' => 'publishBlank',
-				'check_csrf_token' => false,
 			),
 			'saveBlank' => array(
 				'method' => array('POST'),
@@ -218,8 +219,29 @@ class LocalDocumentController extends Internals\Controller
 		}
 	}
 
+	protected function checkDownloadPermissions(): void
+	{
+		$securityContext = $this->file->getStorage()->getCurrentUserSecurityContext(
+			$this->shouldCheckUnifiedLinkForFile(),
+		);
+
+		if (!$this->file->canDownload($securityContext))
+		{
+			$this->errorCollection->add([
+				new Error(Loc::getMessage('DISK_LOCAL_DOC_CONTROLLER_ERROR_BAD_RIGHTS'), self::ERROR_BAD_RIGHTS),
+			]);
+			$this->sendJsonErrorResponse();
+		}
+	}
+
 	protected function processActionDownload()
 	{
+		// The action "show" shares this method but stays on the right to read: it only shows the file.
+		if ($this->realActionName !== 'show')
+		{
+			$this->checkDownloadPermissions();
+		}
+
 		if ($this->isSpecificVersion())
 		{
 			$response = Response\BFile::createByFileId($this->version->getFileId(), $this->version->getName());
@@ -262,26 +284,40 @@ class LocalDocumentController extends Internals\Controller
 	protected function processActionPublishBlank($type)
 	{
 		$fileData = null;
+		$targetFolderId = (int)$this->request->getPost('targetFolderId');
+		$collabId = (int)$this->request->getPost('collabId');
+		$user = User::loadById($this->getUser()->getId());
+		$collabDocumentCreationService = ServiceLocator::getInstance()->get(CollabDocumentCreationService::class);
+
 		if($type !== 'board')
 		{
 			$fileData = new BlankFileData($type);
 		}
 
 		$calledFromDisk = false;
-		if($this->request->getPost('targetFolderId'))
+		if ($targetFolderId > 0)
 		{
-			$folder = Folder::loadById((int)$this->request->getPost('targetFolderId'), array('STORAGE'));
-			if(!$folder)
+			$folder = Folder::loadById($targetFolderId, array('STORAGE'));
+			if (!$folder)
 			{
 				$this->errorCollection->add(array(new Error(Loc::getMessage('DISK_LOCAL_DOC_CONTROLLER_ERROR_COULD_NOT_FIND_FOLDER'), self::ERROR_COULD_NOT_FIND_FOLDER)));
 				$this->sendJsonErrorResponse();
 			}
 			$calledFromDisk = true;
 		}
+		elseif ($collabId > 0)
+		{
+			$folder = $collabDocumentCreationService->getCreatedFilesFolderByCollabId($collabId, $user->getId());
+			if ($folder === null)
+			{
+				$this->errorCollection->add(array(new Error('There is no such collab or user has no access to it', self::ERROR_COULD_NOT_CREATE_FILE)));
+				$this->sendJsonErrorResponse();
+			}
+		}
 		else
 		{
-			$userStorage = Driver::getInstance()->getStorageByUserId($this->getUser()->getId());
-			if(!$userStorage)
+			$userStorage = Driver::getInstance()->getStorageByUserId($user->getId());
+			if (!$userStorage)
 			{
 				$this->errorCollection->add(array(new Error(Loc::getMessage('DISK_LOCAL_DOC_CONTROLLER_ERROR_COULD_NOT_FIND_STORAGE'), self::ERROR_COULD_NOT_FIND_STORAGE)));
 				$this->sendJsonErrorResponse();
@@ -295,6 +331,23 @@ class LocalDocumentController extends Internals\Controller
 			$this->errorCollection->add(array(new Error(Loc::getMessage('DISK_LOCAL_DOC_CONTROLLER_ERROR_COULD_NOT_FIND_FOLDER_FOR_CREATED_FILES'), self::ERROR_COULD_NOT_FIND_FOLDER_FOR_CREATED_FILES)));
 			$this->sendJsonErrorResponse();
 		}
+
+		// TODO: remove false when frontend sends $collabId
+		if (false && $user->isCollaber())
+		{
+			if ($calledFromDisk && !$collabDocumentCreationService->isFolderInCollabStorage($folder))
+			{
+				$this->errorCollection->add(array(new Error('Wrong target folder for collab user', self::ERROR_COULD_NOT_FIND_STORAGE)));
+				$this->sendJsonErrorResponse();
+			}
+
+			if (!$calledFromDisk && $collabId < 1)
+			{
+				$this->errorCollection->add(array(new Error('No collab ID for collab user', self::ERROR_COULD_NOT_FIND_STORAGE)));
+				$this->sendJsonErrorResponse();
+			}
+		}
+
 		$storage = $folder->getStorage();
 		$uls = $this->unifiedLinkUrl->getUlsFromRequest($this->request);
 
@@ -314,7 +367,7 @@ class LocalDocumentController extends Internals\Controller
 
 		if ($type === 'board')
 		{
-			$createBoardResult = BoardService::createNewDocument(User::loadById($this->getUser()->getId()), $folder);
+			$createBoardResult = BoardService::createNewDocument($user, $folder);
 			$newFile = null;
 			if ($createBoardResult->isSuccess())
 			{
@@ -322,39 +375,19 @@ class LocalDocumentController extends Internals\Controller
 			}
 			else
 			{
-				$this->errorCollection->add(
-					[
-						new Error(
-							Loc::getMessage('DISK_LOCAL_DOC_CONTROLLER_ERROR_COULD_NOT_CREATE_FILE'),
-							self::ERROR_COULD_NOT_CREATE_FILE
-						)
-					]
-				);
-				$this->errorCollection->add($createBoardResult->getErrors());
+				$this->addErrorsOfRefusedCreation($createBoardResult->getErrors());
 				$this->sendJsonErrorResponse();
 			}
 		}
-		elseif ($type === 'xlsx')
-		{
-			$newFile = $folder->uploadFile(\CFile::makeFileArray($fileData->getSrc()), [
-				'NAME' => $fileData->getName(),
-				'CREATED_BY' => $this->getUser()->getId(),
-			], [], true);
-		}
 		else
 		{
-			$newFile = $folder->addBlankFile(array(
-				'NAME' => $fileData->getName(),
-				'CREATED_BY' => $this->getUser()->getId(),
-				'MIME_TYPE' => $fileData->getMimeType(),
-			), array(), true);
+			$newFile = $this->createBlankFile($folder, $fileData, $type, (int)$this->getUser()->getId());
 		}
 
 
 		if(!$newFile)
 		{
-			$this->errorCollection->add(array(new Error(Loc::getMessage('DISK_LOCAL_DOC_CONTROLLER_ERROR_COULD_NOT_CREATE_FILE'), self::ERROR_COULD_NOT_CREATE_FILE)));
-			$this->errorCollection->add($folder->getErrors());
+			$this->addErrorsOfRefusedCreation($folder->getErrors());
 			$this->sendJsonErrorResponse();
 		}
 
@@ -395,5 +428,51 @@ class LocalDocumentController extends Internals\Controller
 			'link' => (string)$editUrl,
 			'openUrl' => $openUrl,
 		));
+	}
+
+	/**
+	 * Writes the blank document the user asked for into the folder.
+	 *
+	 * The document is added to the Disk by the user, so it is written like anything else they add:
+	 * the write path declares no context of its own and a format the portal restricts is refused
+	 * here, in the "Add" menu, the same way it is refused on upload.
+	 *
+	 * @param Folder $folder Folder the document is written into.
+	 * @param BlankFileData $fileData Name, type and source of the blank document.
+	 * @param string $type Type of the document asked for.
+	 * @param int $createdBy Id of the user the document is written on behalf of.
+	 * @return File|null
+	 */
+	protected function createBlankFile(Folder $folder, BlankFileData $fileData, string $type, int $createdBy): ?File
+	{
+		return $folder->uploadFile(\CFile::makeFileArray($fileData->getSrc()), [
+			'NAME' => $fileData->getName(),
+			'CREATED_BY' => $createdBy,
+		], [], true);
+	}
+
+	/**
+	 * Puts the errors of a refused creation into the answer. The interface shows the first error of
+	 * the answer, so a refusal the module names - a format the portal restricts, among them - is
+	 * answered by itself; anything else a write may fail on is no text for the user and keeps the
+	 * general message of the action ahead of it.
+	 *
+	 * The heir answers the write it makes of its own - the fork of an attachment into the personal
+	 * storage of the user - the same way, so the answer is built here rather than in each of them.
+	 *
+	 * @param \Bitrix\Main\Error[] $writeErrors Errors the write was refused with.
+	 * @return void
+	 */
+	protected function addErrorsOfRefusedCreation(array $writeErrors): void
+	{
+		if (WriteErrorTransportMap::findMappedRefusalCode($writeErrors) === null)
+		{
+			$this->errorCollection->addOne(new Error(
+				Loc::getMessage('DISK_LOCAL_DOC_CONTROLLER_ERROR_COULD_NOT_CREATE_FILE'),
+				self::ERROR_COULD_NOT_CREATE_FILE
+			));
+		}
+
+		$this->errorCollection->add($writeErrors);
 	}
 }

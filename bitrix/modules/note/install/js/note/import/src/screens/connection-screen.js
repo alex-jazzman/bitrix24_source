@@ -54,7 +54,6 @@ export function createConnectionScreen(
 				formError: '',
 				isWiki: false,
 				isLanding: false,
-				noticeDesign: AlertDesign.tintedWarning,
 				formErrorDesign: AlertDesign.tintedAlert,
 				labels: {
 					source: Loc.getMessage('NOTE_IMPORT_SOURCE_LABEL'),
@@ -63,7 +62,6 @@ export function createConnectionScreen(
 					urlPlaceholder: Loc.getMessage('NOTE_IMPORT_CONNECTION_PLACEHOLDER'),
 					token: Loc.getMessage('NOTE_IMPORT_TOKEN_LABEL'),
 					tokenPlaceholder: Loc.getMessage('NOTE_IMPORT_TOKEN_PLACEHOLDER'),
-					wikiNotice: Loc.getMessage('NOTE_IMPORT_WIKI_LOSS_NOTICE'),
 				},
 				inputSize: InputSize.Lg,
 				inputDesign: InputDesign.Grey,
@@ -222,9 +220,6 @@ export function createConnectionScreen(
 					readonly
 					@click="handleSourceClick"
 				/>
-				<Alert v-if="isWiki" :design="noticeDesign">
-					{{ labels.wikiNotice }}
-				</Alert>
 				<BInput
 					v-if="!isWiki && !isLanding"
 					ref="urlInput"

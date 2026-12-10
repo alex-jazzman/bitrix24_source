@@ -1,7 +1,6 @@
 import { Core } from 'im.v2.application.core';
 import { RecentType } from 'im.v2.const';
 import { Analytics } from 'im.v2.lib.analytics';
-import { UnreadModeManager } from 'im.v2.lib.unread-mode';
 import { ChatService } from 'im.v2.provider.service.chat';
 
 import { BaseRecentHeaderMenu } from '../base';

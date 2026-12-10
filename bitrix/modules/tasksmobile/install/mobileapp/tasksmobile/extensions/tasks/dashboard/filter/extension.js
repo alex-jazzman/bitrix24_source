@@ -7,21 +7,15 @@ jn.define('tasks/dashboard/filter', (require, exports, module) => {
 	const { FieldChangeRegistry } = require('tasks/statemanager/redux/slices/tasks/field-change-registry');
 	const { EntityReady } = require('entity-ready');
 	const { StorageCache } = require('storage-cache');
-	const store = require('statemanager/redux/store');
-	const { usersSelector } = require('statemanager/redux/slices/users');
-	const { selectGroupById } = require('tasks/statemanager/redux/slices/groups');
-	const { selectTaskStageByTaskIdOrGuid } = require('tasks/statemanager/redux/slices/tasks-stages');
 	const {
-		selectIsMember,
-		selectIsPureCreator,
-		selectIsResponsible,
-		selectIsAccomplice,
-		selectIsAuditor,
-		selectIsExpiredSoon,
-		selectIsExpired,
-		selectIsSupposedlyCompleted,
-		selectIsDeferred,
-	} = require('tasks/statemanager/redux/slices/tasks/selector');
+		RoleValue,
+		CounterValue,
+		FieldMatcher,
+		matchGroup,
+		matchRoleCounter,
+		matchSearch,
+		matchStage,
+	} = require('tasks/task-matching');
 
 	/**
 	 * @class TasksDashboardFilter
@@ -37,23 +31,28 @@ jn.define('tasks/dashboard/filter', (require, exports, module) => {
 			};
 		}
 
+		/**
+		 * The roles and the counters of a task list, spelled the way the screens of this filter read
+		 * them. The values themselves belong to `tasks/task-matching`: the unified filter narrows the
+		 * same lists by the same roles, and two dictionaries would let them drift apart.
+		 */
 		static get roleType()
 		{
 			return {
-				all: 'view_all',
-				responsible: 'view_role_responsible',
-				accomplice: 'view_role_accomplice',
-				originator: 'view_role_originator',
-				auditor: 'view_role_auditor',
+				all: RoleValue.ALL,
+				responsible: RoleValue.RESPONSIBLE,
+				accomplice: RoleValue.ACCOMPLICE,
+				originator: RoleValue.ORIGINATOR,
+				auditor: RoleValue.AUDITOR,
 			};
 		}
 
 		static get counterType()
 		{
 			return {
-				none: 'none',
-				expired: 'expired',
-				newComments: 'new_comments',
+				none: CounterValue.NONE,
+				expired: CounterValue.EXPIRED,
+				newComments: CounterValue.NEW_COMMENTS,
 			};
 		}
 
@@ -604,134 +603,63 @@ jn.define('tasks/dashboard/filter', (require, exports, module) => {
 		isTaskSuitPresetFields(task, fields)
 		{
 			const has = Object.prototype.hasOwnProperty;
+
+			return Object.values(TasksDashboardFilter.allowedPresetField).every((field) => {
+				if (field === TasksDashboardFilter.allowedPresetField.ID)
+				{
+					return this.isTaskSuitPresetId(task, fields);
+				}
+
+				if (!has.call(fields, field))
+				{
+					return true;
+				}
+
+				// the value of a preset is keyed and shaped the way the drawer holds it, so one matcher
+				// answers for both filters; a field with no matcher cannot be honoured on the client
+				return Boolean(FieldMatcher[field]?.(task, fields[field]));
+			});
+		}
+
+		/**
+		 * The id of a task is the one condition the two filters spell differently: a preset keeps the
+		 * boundaries of the web (`ID_from`/`ID_to`/`ID_numsel`), the drawer keeps one value with an
+		 * operator. Only both boundaries are honoured, as this filter has always done.
+		 *
+		 * @private
+		 * @param {TaskReduxModel} task
+		 * @param {object} fields
+		 * @return {boolean}
+		 */
+		isTaskSuitPresetId(task, fields)
+		{
+			const has = Object.prototype.hasOwnProperty;
+			if (!has.call(fields, 'ID_from') || !has.call(fields, 'ID_to'))
+			{
+				return true;
+			}
+
+			const from = Number(fields.ID_from);
+			const to = Number(fields.ID_to);
+			const taskId = Number(task.id);
+
+			if (from && to && from === to)
+			{
+				return taskId === from;
+			}
+
+			const isInclusive = (has.call(fields, 'ID_numsel') && fields.ID_numsel === 'range');
 			let result = true;
 
-			Object.values(TasksDashboardFilter.allowedPresetField).forEach((field) => {
-				switch (field)
-				{
-					case TasksDashboardFilter.allowedPresetField.ID:
-						if (has.call(fields, 'ID_from') && has.call(fields, 'ID_to'))
-						{
-							const from = Number(fields.ID_from);
-							const to = Number(fields.ID_to);
-							const taskId = Number(task.id);
+			if (from)
+			{
+				result = (result && (isInclusive ? (taskId >= from) : (taskId > from)));
+			}
 
-							if (from && to && from === to)
-							{
-								result = (result && (taskId === from));
-								break;
-							}
-
-							const isEqual = (has.call(fields, 'ID_numsel') && fields.ID_numsel === 'range');
-							let localResult = true;
-
-							if (from)
-							{
-								localResult = (localResult && (isEqual ? (taskId >= from) : (taskId > from)));
-							}
-
-							if (to)
-							{
-								localResult = (localResult && (isEqual ? (taskId <= to) : (taskId < to)));
-							}
-							result = (result && localResult);
-						}
-						break;
-
-					case TasksDashboardFilter.allowedPresetField.TITLE:
-						if (has.call(fields, 'TITLE'))
-						{
-							const title = task.name.toLowerCase().trim();
-							const searchedText = fields.TITLE.toLowerCase().trim();
-
-							result = (result && title.split(' ').some((word) => word.search(searchedText) === 0));
-						}
-						break;
-
-					case TasksDashboardFilter.allowedPresetField.STATUS:
-						if (has.call(fields, 'STATUS'))
-						{
-							result = (result && fields.STATUS.map((status) => Number(status)).includes(task.status));
-						}
-						break;
-
-					case TasksDashboardFilter.allowedPresetField.ROLEID:
-						if (has.call(fields, 'ROLEID'))
-						{
-							const roleMap = {
-								[TasksDashboardFilter.roleType.responsible]: selectIsResponsible(task),
-								[TasksDashboardFilter.roleType.accomplice]: selectIsAccomplice(task),
-								[TasksDashboardFilter.roleType.originator]: selectIsPureCreator(task),
-								[TasksDashboardFilter.roleType.auditor]: selectIsAuditor(task),
-							};
-
-							result = (result && roleMap[fields.ROLEID]);
-						}
-						break;
-
-					case TasksDashboardFilter.allowedPresetField.GROUP_ID:
-						if (has.call(fields, 'GROUP_ID'))
-						{
-							result = (result && fields.GROUP_ID.includes(task.groupId.toString()));
-						}
-						break;
-
-					case TasksDashboardFilter.allowedPresetField.PROBLEM:
-						if (has.call(fields, 'PROBLEM'))
-						{
-							const problemMap = {
-								1_048_576: false, // not_viewed
-								5_242_880: selectIsDeferred(task), // deferred
-								6_291_456: (selectIsExpired(task) && !task.isMuted), // expired
-								8_388_608: selectIsSupposedlyCompleted(task), // supposedly_completed
-								9_437_184: selectIsExpiredSoon(task), // expired_soon
-								10_485_760: !task.deadline, // no_deadline
-								12_582_912: (task.newCommentsCount > 0 && !task.isMuted), // with_new_comments
-							};
-
-							result = (result && has.call(problemMap, fields.PROBLEM) && problemMap[fields.PROBLEM]);
-						}
-						break;
-
-					case TasksDashboardFilter.allowedPresetField.ALLOW_TIME_TRACKING:
-						if (has.call(fields, 'ALLOW_TIME_TRACKING'))
-						{
-							result = (result && fields.ALLOW_TIME_TRACKING === (task.allowTimeTracking ? 'Y' : 'N'));
-						}
-						break;
-
-					case TasksDashboardFilter.allowedPresetField.CREATED_BY:
-						if (has.call(fields, 'CREATED_BY'))
-						{
-							result = (result && fields.CREATED_BY.includes(task.creator.toString()));
-						}
-						break;
-
-					case TasksDashboardFilter.allowedPresetField.RESPONSIBLE_ID:
-						if (has.call(fields, 'RESPONSIBLE_ID'))
-						{
-							result = (result && fields.RESPONSIBLE_ID.includes(task.responsible.toString()));
-						}
-						break;
-
-					case TasksDashboardFilter.allowedPresetField.ACCOMPLICE:
-						if (has.call(fields, 'ACCOMPLICE'))
-						{
-							result = (result && task.accomplices.some((userId) => fields.ACCOMPLICE.includes(userId)));
-						}
-						break;
-
-					case TasksDashboardFilter.allowedPresetField.AUDITOR:
-						if (has.call(fields, 'AUDITOR'))
-						{
-							result = (result && task.auditors.some((userId) => fields.AUDITOR.includes(userId)));
-						}
-						break;
-
-					default:
-						break;
-				}
-			});
+			if (to)
+			{
+				result = (result && (isInclusive ? (taskId <= to) : (taskId < to)));
+			}
 
 			return result;
 		}
@@ -745,43 +673,7 @@ jn.define('tasks/dashboard/filter', (require, exports, module) => {
 		 */
 		isTaskSuitRoleCounter(task, role, counter)
 		{
-			const isMember = selectIsMember(task);
-			const isPureCreator = selectIsPureCreator(task);
-			const isResponsible = selectIsResponsible(task);
-			const isAccomplice = selectIsAccomplice(task);
-			const isAuditor = selectIsAuditor(task);
-			const isExpired = (selectIsExpired(task) && !task.isMuted);
-			const isWithNewComments = (task.newCommentsCount > 0 && !task.isMuted);
-
-			const roleCounterMap = {
-				[TasksDashboardFilter.roleType.all]: {
-					[TasksDashboardFilter.counterType.none]: isMember,
-					[TasksDashboardFilter.counterType.expired]: (isMember && isExpired),
-					[TasksDashboardFilter.counterType.newComments]: (isMember && isWithNewComments),
-				},
-				[TasksDashboardFilter.roleType.responsible]: {
-					[TasksDashboardFilter.counterType.none]: isResponsible,
-					[TasksDashboardFilter.counterType.expired]: (isResponsible && isExpired),
-					[TasksDashboardFilter.counterType.newComments]: (isResponsible && isWithNewComments),
-				},
-				[TasksDashboardFilter.roleType.accomplice]: {
-					[TasksDashboardFilter.counterType.none]: isAccomplice,
-					[TasksDashboardFilter.counterType.expired]: (isAccomplice && isExpired),
-					[TasksDashboardFilter.counterType.newComments]: (isAccomplice && isWithNewComments),
-				},
-				[TasksDashboardFilter.roleType.originator]: {
-					[TasksDashboardFilter.counterType.none]: isPureCreator,
-					[TasksDashboardFilter.counterType.expired]: (isPureCreator && isExpired),
-					[TasksDashboardFilter.counterType.newComments]: (isPureCreator && isWithNewComments),
-				},
-				[TasksDashboardFilter.roleType.auditor]: {
-					[TasksDashboardFilter.counterType.none]: isAuditor,
-					[TasksDashboardFilter.counterType.expired]: (isAuditor && isExpired),
-					[TasksDashboardFilter.counterType.newComments]: (isAuditor && isWithNewComments),
-				},
-			};
-
-			return roleCounterMap[role][counter];
+			return matchRoleCounter(task, role, counter);
 		}
 
 		/**
@@ -792,7 +684,7 @@ jn.define('tasks/dashboard/filter', (require, exports, module) => {
 		 */
 		isTaskSuitGroup(task, groupId)
 		{
-			return (!groupId || groupId === Number(task.groupId));
+			return matchGroup(task, groupId);
 		}
 
 		/**
@@ -805,17 +697,7 @@ jn.define('tasks/dashboard/filter', (require, exports, module) => {
 		 */
 		isTaskSuitStage(task, stageId, view, ownerId, taskStage = null)
 		{
-			if (!stageId)
-			{
-				return true;
-			}
-
-			const stage = (
-				taskStage
-				|| selectTaskStageByTaskIdOrGuid(store.getState(), task.id, task.guid, view, ownerId)
-			);
-
-			return (stage?.stageId === stageId);
+			return matchStage(task, stageId, view, ownerId, taskStage);
 		}
 
 		/**
@@ -826,63 +708,7 @@ jn.define('tasks/dashboard/filter', (require, exports, module) => {
 		 */
 		isTaskSuitSearch(task, searchText)
 		{
-			const text = searchText.toLowerCase().trim();
-			if (text === '')
-			{
-				return true;
-			}
-
-			return this.buildTaskSearchIndex(task).split(' ').some((word) => word.search(text) === 0);
-		}
-
-		/**
-		 * @private
-		 * @param {TaskReduxModel} task
-		 * @return {string}
-		 */
-		buildTaskSearchIndex(task)
-		{
-			const searchIndexParts = new Set();
-
-			if (task.id)
-			{
-				searchIndexParts.add(task.id);
-			}
-
-			if (task.name)
-			{
-				searchIndexParts.add(task.name);
-			}
-
-			if (task.description)
-			{
-				searchIndexParts.add(task.description);
-			}
-
-			const taskMembers = new Set([
-				task.creator,
-				task.responsible,
-				...task.accomplices,
-				...task.auditors,
-			]);
-			taskMembers.forEach((userId) => {
-				const user = usersSelector.selectById(store.getState(), userId);
-				if (user?.fullName)
-				{
-					searchIndexParts.add(user.fullName);
-				}
-			});
-
-			if (task.groupId)
-			{
-				const group = selectGroupById(store.getState(), task.groupId);
-				if (group?.name)
-				{
-					searchIndexParts.add(group.name);
-				}
-			}
-
-			return [...searchIndexParts].join(' ').toLowerCase();
+			return matchSearch(task, searchText);
 		}
 	}
 

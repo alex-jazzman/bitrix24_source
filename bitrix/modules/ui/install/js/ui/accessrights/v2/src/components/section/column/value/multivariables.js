@@ -2,6 +2,7 @@ import { Type } from 'main.core';
 import type { Variable, VariableCollection } from '../../../../store/model/access-rights-model';
 import type { AccessRightValue } from '../../../../store/model/user-groups-model';
 import {
+	appendReadOnlyHintHtml,
 	cutLongTitle,
 	getMultipleSelectedVariablesHintHtml,
 	getMultipleSelectedVariablesTitle,
@@ -55,6 +56,14 @@ export const Multivariables = {
 		currentAlias(): ?string {
 			return this.$store.getters['accessRights/getSelectedVariablesAlias'](this.section.sectionCode, this.value.id, this.value.values);
 		},
+		// false when the cell shows the "add" caption instead of a value
+		hasValue(): boolean {
+			return Type.isString(this.currentAlias)
+				|| this.isAllSelected
+				|| (this.hasVariablesSource && this.selectedValuesCount > 0)
+				|| this.selectedVariables.size > 0
+			;
+		},
 		title(): string {
 			if (Type.isString(this.currentAlias))
 			{
@@ -107,6 +116,18 @@ export const Multivariables = {
 			);
 		},
 		hintHtml(): string {
+			if (this.section.isReadOnly === true)
+			{
+				return appendReadOnlyHintHtml(
+					this.valuesHintHtml,
+					this.section.readOnlyHint,
+					this.hasValue ? this.title : '',
+				);
+			}
+
+			return this.valuesHintHtml;
+		},
+		valuesHintHtml(): string {
 			if (this.right.group && this.isUseGroupHeadValuesInHint)
 			{
 				return getMultipleSelectedVariablesHintHtml(this.parentSelectedVariables, this.title, this.parentRight.variables, true);
@@ -164,6 +185,11 @@ export const Multivariables = {
 	},
 	methods: {
 		showSelector(): void {
+			if (this.section.isReadOnly === true)
+			{
+				return;
+			}
+
 			this.isSelectorShown = true;
 		},
 		setValues({ values }): void {

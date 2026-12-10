@@ -65,6 +65,9 @@
 
 		this.loader = null;
 
+		// the panel is re-created on every load of the editor frame: the lock of a running turn outlives that
+		this.historyLocked = getRootTop().historyLocked === true;
+
 		this.onDesktopSizeChange = this.onDesktopSizeChange.bind(this);
 		this.onTabletSizeChange = this.onTabletSizeChange.bind(this);
 		this.onMobileSizeChange = this.onMobileSizeChange.bind(this);
@@ -106,6 +109,37 @@
 
 
 	BX.Landing.UI.Panel.Top.instance = null;
+	BX.Landing.UI.Panel.Top.historyLocked = false;
+
+	/**
+	 * Gets the panel class of the root window: the one that holds the instance and the lock of the history.
+	 * @return {object}
+	 */
+	function getRootTop()
+	{
+		var rootWindow = BX.Landing.PageObject.getRootWindow();
+		var rootCore = rootWindow && rootWindow.BX;
+		var rootTop = rootCore && rootCore.Landing && rootCore.Landing.UI && rootCore.Landing.UI.Panel
+			&& rootCore.Landing.UI.Panel.Top;
+
+		return rootTop || BX.Landing.UI.Panel.Top;
+	}
+
+	/**
+	 * Locks the undo and redo buttons, also of the panel created later, or unlocks them.
+	 * Unlike getInstance(), does not create the panel.
+	 * @param {boolean} locked
+	 */
+	BX.Landing.UI.Panel.Top.setHistoryLock = function(locked)
+	{
+		var rootTop = getRootTop();
+		rootTop.historyLocked = locked === true;
+
+		if (rootTop.instance)
+		{
+			rootTop.instance.setHistoryLock(rootTop.historyLocked);
+		}
+	};
 
 	BX.Landing.UI.Panel.Top.resetInstance = function() {
 		if (BX.Landing.UI.Panel.Top.instance)
@@ -177,6 +211,11 @@
 		 */
 		onUndo: function()
 		{
+			if (this.historyLocked)
+			{
+				return;
+			}
+
 			if (
 				BX.Landing.History.getInstance().canUndo()
 				&& !this.undoButton.hasAttribute('data-disabled')
@@ -185,7 +224,7 @@
 				this.getLoader().show(this.undoButton);
 				addClass(this.undoButton, "landing-ui-onload");
 				BX.Landing.History.getInstance().undo()
-					.then(function() {
+					.finally(function() {
 						this.getLoader().hide();
 						removeClass(this.undoButton, "landing-ui-onload");
 					}.bind(this));
@@ -203,6 +242,11 @@
 		 */
 		onRedo: function()
 		{
+			if (this.historyLocked)
+			{
+				return;
+			}
+
 			if (
 				BX.Landing.History.getInstance().canRedo()
 				&& !this.redoButton.hasAttribute('data-disabled')
@@ -211,7 +255,7 @@
 				this.getLoader().show(this.redoButton);
 				addClass(this.redoButton, "landing-ui-onload");
 				BX.Landing.History.getInstance().redo()
-					.then(function() {
+					.finally(function() {
 						this.getLoader().hide();
 						removeClass(this.redoButton, "landing-ui-onload");
 					}.bind(this));
@@ -261,8 +305,9 @@
 		 */
 		adjustHistoryButtonsState: function(history)
 		{
-			var canUndo = history.canUndo();
-			var canRedo = history.canRedo();
+			// the lock is stronger than the history: an update of the history does not enable the buttons
+			var canUndo = !this.historyLocked && history.canUndo();
+			var canRedo = !this.historyLocked && history.canRedo();
 
 			// the focus moves before the new states are applied, so the paired availability is the computed one
 			if (!canUndo)
@@ -384,6 +429,17 @@
 			});
 
 			return following[0] || operable[operable.length - 1] || null;
+		},
+
+		/**
+		 * Locks the undo and redo buttons or unlocks them: while locked, they stay off whatever the history is.
+		 * @param {boolean} locked
+		 */
+		setHistoryLock: function(locked)
+		{
+			this.historyLocked = locked === true;
+			getRootTop().historyLocked = this.historyLocked;
+			this.adjustHistoryButtonsState(BX.Landing.History.getInstance());
 		},
 
 		disableHistory: function()

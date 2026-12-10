@@ -13,20 +13,26 @@
  */
 
 import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
+import { Avatar } from 'ui.vue3.components.avatar';
+import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { Dom, Loc, Text, Type } from 'main.core';
 import { TextEditor } from 'ui.text-editor';
-import { TextXs } from 'ui.system.typography.vue';
+import { Text3Xs, TextXs } from 'ui.system.typography.vue';
 import { defineComponent, nextTick } from 'ui.vue3';
+import { hint } from 'ui.vue3.directives.hint';
 
 import {
 	useNotesStore,
+	PIN_TIP_X,
+	PIN_TIP_Y,
 	type NoteAnchor,
 	type NotePoint,
 	type WrittenMessageOutcome,
 } from '../../../../entities/notes';
-import { useLoc } from '../../../../shared/composables';
+import { useCurrentEditorUser, useLoc } from '../../../../shared/composables';
+import { askToDiscardUnsentText } from '../../lib/ask-to-discard-unsent-text.ts';
 import { createNoteEditorOptions } from '../../lib/editor-options';
-import { resolveThreadPlacement, type ThreadPlacement } from '../note-thread/note-thread-popup';
+import { resolveNoteWindowPlacement, type NoteWindowPlacement } from '../note-thread/note-thread-popup';
 
 import './note-composer.css';
 
@@ -42,22 +48,36 @@ const COMPOSER_TEST_ID = 'bizprocdesigner-note-composer';
 const INPUT_TEST_ID = 'bizprocdesigner-note-composer-input';
 const STATUS_TEST_ID = 'bizprocdesigner-note-composer-status';
 const SEND_TEST_ID = 'bizprocdesigner-note-composer-send';
-const CANCEL_TEST_ID = 'bizprocdesigner-note-composer-cancel';
 const CLOSE_TEST_ID = 'bizprocdesigner-note-composer-close';
 
 const ESCAPE_KEY = 'Escape';
 
+const AVATAR_SIZE = 28;
+const SEND_ICON_SIZE = 20;
+/* White on a colour stays white in every theme, which the ordinary white of a surface does not. */
+const SEND_ICON_COLOR = 'var(--ui-color-base-white-fixed)';
+const HINT_TIMEOUT_MS = 2000;
+
 /**
- * The prompt of this field takes three lines at the width of the form, and it is drawn over the field
- * rather than inside it: left at the height of the field of a reply, whose prompt is shorter, it was
- * cut off and gave an empty field a scrollbar. Measured on the built extension at that width.
+ * The field is a pill of its own, so the editor inside it is drawn without a frame and without a
+ * ground: both belong to the pill.
  */
-const EDITOR_MIN_HEIGHT = 84;
+const VISUAL_OPTIONS = Object.freeze({
+	borderWidth: '0',
+	colorBackground: 'transparent',
+	blockSpaceInline: '0',
+	blockSpaceStack: '2px',
+});
+
+/** The height of an empty field: what the form stands level with the pin by. */
+const FIELD_HEIGHT = 40;
 
 const ARIA_LABEL_MESSAGE_ID = 'BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_ARIA_LABEL';
 const PLACEHOLDER_MESSAGE_ID = 'BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_PLACEHOLDER';
 const TOO_LONG_MESSAGE_ID = 'BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_ERROR_TOO_LONG';
 const MENTION_LIMIT_MESSAGE_ID = 'BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_ERROR_MENTION_LIMIT';
+const MENTION_HINT_MESSAGE_ID = 'BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_MENTION_HINT';
+const SEND_MESSAGE_ID = 'BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_SEND';
 const EMPTY_MESSAGE_ID = 'BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_ERROR_EMPTY';
 const FEATURE_DISABLED_MESSAGE_ID = 'BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_ERROR_FEATURE_DISABLED';
 const COMMON_MESSAGE_ID = 'BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_ERROR_COMMON';
@@ -81,7 +101,8 @@ const REFUSAL_MESSAGE_IDS: { +[string]: string } = Object.freeze({
 
 export const NoteComposer = defineComponent({
 	name: 'BizprocdesignerNoteComposer',
-	components: { TextXs, UiButton },
+	components: { Avatar, BIcon, Text3Xs, TextXs, UiButton },
+	directives: { hint },
 	props: {
 		draft: {
 			/** @type NoteDraft */
@@ -111,13 +132,18 @@ export const NoteComposer = defineComponent({
 	setup(): Object
 	{
 		const { getMessage } = useLoc();
+		const { currentUser, loadCurrentUser } = useCurrentEditorUser();
 
 		return {
 			getMessage,
+			currentUser,
+			loadCurrentUser,
 			notesStore: useNotesStore(),
 			buttonSize: ButtonSize.SMALL,
 			sendButtonStyle: AirButtonStyle.FILLED,
-			cancelButtonStyle: AirButtonStyle.PLAIN_NO_ACCENT,
+			sendIcon: Outline.ARROW_TOP_M,
+			sendIconSize: SEND_ICON_SIZE,
+			sendIconColor: SEND_ICON_COLOR,
 		};
 	},
 	data(): Object
@@ -180,23 +206,79 @@ export const NoteComposer = defineComponent({
 		{
 			return this.getMessage(ARIA_LABEL_MESSAGE_ID);
 		},
-		/**
-		 * The window of the form opens beside its pin and stands whole inside the drawn area, the way
-		 * the popup of a thread does (AC-014): the arithmetic of the side is that very one, and the
-		 * form only measures itself for it.
-		 */
-		placement(): ThreadPlacement
+		// A translation rather than left/top, as the markers of the layer above the same canvas. The
+		// draft stands by its tip, so it is pinned exactly where the pointer of the mode was aimed.
+		pinStyle(): { transform: string }
 		{
-			return resolveThreadPlacement(
+			return { transform: `translate(${this.x - PIN_TIP_X}px, ${this.y - PIN_TIP_Y}px)` };
+		},
+		/**
+		 * Where the form opens: beside the pin, the way every window of a note does, with the field
+		 * standing level with it. The height handed over is the one of an empty field - a field grown
+		 * by what is written into it keeps its first line beside the pin and grows downward.
+		 */
+		placement(): NoteWindowPlacement
+		{
+			return resolveNoteWindowPlacement(
 				{ x: this.x, y: this.y },
 				{ width: this.width, height: this.height },
 				{ width: this.viewportWidth, height: this.viewportHeight },
+				FIELD_HEIGHT,
 			);
 		},
-		// A translation rather than left/top, as the markers of the layer above the same canvas.
-		pinStyle(): { transform: string }
+		avatarOptions(): { size: number, title: string, picPath: string | null }
 		{
-			return { transform: `translate(${this.x}px, ${this.y}px)` };
+			return {
+				size: AVATAR_SIZE,
+				title: this.currentUser?.name ?? '',
+				picPath: this.currentUser?.avatarUrl ?? null,
+			};
+		},
+		// The avatar is redrawn by its own class and not by Vue, so a photo that arrived later needs
+		// the component built anew.
+		avatarKey(): string
+		{
+			return `${this.currentUser?.name ?? ''}:${this.currentUser?.avatarUrl ?? ''}`;
+		},
+		// An empty field is a pill of one line; whatever is written turns it into a box that grows.
+		fieldClasses(): { [string]: boolean }
+		{
+			return {
+				'--filled': this.length > 0,
+				'--refused': this.errorText !== '',
+			};
+		},
+		sendClasses(): { [string]: boolean }
+		{
+			return { '--ready': this.canSend };
+		},
+		sendText(): string
+		{
+			return this.getMessage(SEND_MESSAGE_ID);
+		},
+		sendHint(): { text: string, timeout: number, popupOptions: Object }
+		{
+			return {
+				text: this.sendText,
+				timeout: HINT_TIMEOUT_MS,
+				popupOptions: { closeByEsc: true, ariaLabel: this.sendText, role: 'tooltip' },
+			};
+		},
+		/**
+		 * The mention is no longer written into the prompt of the field - the pill holds one short
+		 * line - so it is told under the text it applies to, and only while there is text.
+		 */
+		hasMentionHint(): boolean
+		{
+			return this.length > 0 && !this.isWritten;
+		},
+		mentionHintText(): string
+		{
+			return this.getMessage(MENTION_HINT_MESSAGE_ID);
+		},
+		sendTestId(): string
+		{
+			return this.$testId(SEND_TEST_ID);
 		},
 		formStyle(): { transform: string, visibility?: string }
 		{
@@ -218,17 +300,17 @@ export const NoteComposer = defineComponent({
 		},
 		// The dataset key is lower-case on purpose: `testid` renders as data-testid, the attribute
 		// page.getByTestId() looks for, while a camel-cased `testId` would render data-test-id.
-		sendButtonDataset(): { testid: string }
-		{
-			return { testid: this.$testId(SEND_TEST_ID) };
-		},
-		cancelButtonDataset(): { testid: string }
-		{
-			return { testid: this.$testId(CANCEL_TEST_ID) };
-		},
 		closeButtonDataset(): { testid: string }
 		{
 			return { testid: this.$testId(CLOSE_TEST_ID) };
+		},
+	},
+	watch: {
+		// The refusal is written onto the field as well as beside it, and it is taken off together
+		// with the text of it.
+		errorText(text: string): void
+		{
+			this.applyInvalidState(text !== '');
 		},
 	},
 	created(): void
@@ -238,6 +320,16 @@ export const NoteComposer = defineComponent({
 		// is not rendered either.
 		this.editor = null;
 		this.sizeObserver = null;
+		// Off data() for the same reason: it says that a wish to close is already waiting out a sending.
+		this.isClosePending = false;
+		// Off data() for the same reason: the question about the unsent text is up. One question at a
+		// time: a second one over it would pile up, and the answer to the lower one would mean nothing.
+		this.isAsking = false;
+		// The waits for the answer of a sending, settled by the form itself when it goes: the editor
+		// takes a written note away in the same tick the sending ends, before a watcher of the form
+		// could hear of it, and a wait left behind would hold whoever asked the form to close forever.
+		this.sendingWaits = new Set();
+		this.isDetached = false;
 	},
 	mounted(): void
 	{
@@ -245,8 +337,8 @@ export const NoteComposer = defineComponent({
 			...createNoteEditorOptions({
 				templateId: this.draft.templateId,
 				placeholder: this.getMessage(PLACEHOLDER_MESSAGE_ID),
-				minHeight: EDITOR_MIN_HEIGHT,
 			}),
+			visualOptions: { ...VISUAL_OPTIONS },
 			events: {
 				onChange: this.handleChange,
 				onMetaEnter: this.handleSend,
@@ -255,12 +347,15 @@ export const NoteComposer = defineComponent({
 
 		this.editor.renderTo(this.$refs.container);
 		this.applyTextFieldSemantics();
+		void this.loadCurrentUser();
 		this.measure();
 		this.observeSize();
 		void this.focusEditor();
 	},
 	beforeUnmount(): void
 	{
+		this.isDetached = true;
+		this.sendingWaits.forEach((settle: () => void): void => settle());
 		this.sizeObserver?.disconnect();
 		this.sizeObserver = null;
 		this.editor?.destroy();
@@ -441,9 +536,116 @@ export const NoteComposer = defineComponent({
 			this.$emit('cancel');
 		},
 		/**
+		 * The form closes at the asking of the canvas: a click on a free place of the schema closes
+		 * what is open before it opens anything new (task 743507). A note already written leaves the
+		 * same way its own button leaves it, a message being sent is not interrupted, and a message
+		 * written but not sent is only dropped once that is confirmed.
+		 */
+		async requestClose(): Promise<boolean>
+		{
+			// A form already taken away has nothing left to close: whatever it held is answered for.
+			if (this.isDetached)
+			{
+				return true;
+			}
+
+			if (this.isWritten)
+			{
+				this.handleClose();
+
+				return true;
+			}
+
+			// The form keeps the text until the server answers for it, so a sending reads as unsent:
+			// asking about it would promise a loss that is not going to happen. The asking itself is
+			// kept rather than dropped and is made again over the form as the answer left it
+			// (WCAG 2.1.1): Escape pressed into a sending closes the form once the sending lands, and
+			// a refusal of the server meets the usual question about the text it gave back.
+			if (this.isSending)
+			{
+				if (this.isClosePending)
+				{
+					return false;
+				}
+
+				this.isClosePending = true;
+				try
+				{
+					await this.whenSendingSettles();
+				}
+				finally
+				{
+					this.isClosePending = false;
+				}
+
+				return this.requestClose();
+			}
+
+			if (this.length > 0)
+			{
+				// The question already up answers for the text: the one who asked it hears the answer,
+				// and any other asking of the moment is refused rather than asked again over it.
+				if (this.isAsking)
+				{
+					return false;
+				}
+
+				this.isAsking = true;
+				let isDiscarded = false;
+				try
+				{
+					isDiscarded = await this.askToDiscard();
+				}
+				finally
+				{
+					this.isAsking = false;
+				}
+
+				if (!isDiscarded)
+				{
+					return false;
+				}
+			}
+
+			this.handleCancel();
+
+			return true;
+		},
+		/**
+		 * Settles once the message on its way has been answered for - written or refused. The form
+		 * keeps the text until then, and the flag of the sending is what the answer arrives as. A form
+		 * taken away before its watcher hears the answer settles the wait on its way out.
+		 */
+		whenSendingSettles(): Promise<void>
+		{
+			return new Promise((resolve) => {
+				let stopWatching = null;
+				const settle = (): void => {
+					stopWatching?.();
+					this.sendingWaits.delete(settle);
+					resolve();
+				};
+
+				stopWatching = this.$watch('isSending', (isSending: boolean) => {
+					if (!isSending)
+					{
+						settle();
+					}
+				});
+				this.sendingWaits.add(settle);
+			});
+		},
+		/** The question of the discarding, asked through a method of its own so a test can answer it. */
+		askToDiscard(): Promise<boolean>
+		{
+			return askToDiscardUnsentText();
+		},
+		/**
 		 * The keys of the form stop at the form: Escape drops the draft instead of leaving the mode,
-		 * and the shortcuts of the canvas do not fire over a message being written. A note that is
-		 * already written is not dropped by it - there is nothing left to give up.
+		 * and the shortcuts of the canvas do not fire over a message being written. The dropping goes
+		 * the way a click beside the form goes (WCAG 3.3.4): a message written and not sent is only
+		 * given up once that is confirmed, and a note already written leaves without a question -
+		 * there is nothing left to give up.
 		 */
 		handleKeydown(event: KeyboardEvent): void
 		{
@@ -452,14 +654,7 @@ export const NoteComposer = defineComponent({
 				return;
 			}
 
-			if (this.isWritten)
-			{
-				this.handleClose();
-
-				return;
-			}
-
-			this.handleCancel();
+			void this.requestClose();
 		},
 		/**
 		 * ui.text-editor renders the input area as a bare contenteditable div and puts its placeholder
@@ -475,11 +670,33 @@ export const NoteComposer = defineComponent({
 				'aria-label': this.ariaLabel,
 				'aria-describedby': this.statusId,
 			});
+			this.applyInvalidState(this.errorText !== '');
+		},
+		/**
+		 * The field says for itself that what stands in it was refused (WCAG 3.3.1): the text of the
+		 * refusal is read out of the live region beside it, and without this the field it speaks of
+		 * is announced as one with nothing wrong.
+		 */
+		applyInvalidState(isInvalid: boolean): void
+		{
+			Dom.attr(
+				this.editor?.getEditableContainer() ?? null,
+				'aria-invalid',
+				isInvalid ? 'true' : null,
+			);
 		},
 	},
 	template: `
 		<div class="editor-chart-note-composer">
-			<span class="editor-chart-note-composer__pin" :style="pinStyle" aria-hidden="true"></span>
+			<!-- The draft of the marker: it stands where the note will be pinned, and is not a control
+			     of its own - the pointer of the mode goes through it to the schema underneath. -->
+			<span class="editor-chart-note-composer__pin" :style="pinStyle" aria-hidden="true">
+				<Avatar
+					:key="avatarKey"
+					class="editor-chart-note-composer__photo"
+					:options="avatarOptions"
+				/>
+			</span>
 			<!-- The pin marks the place of the note and the window stands beside it: the two are
 			     placed apart, because a window pulled inside the drawn area no longer touches its pin. -->
 			<div
@@ -491,43 +708,47 @@ export const NoteComposer = defineComponent({
 				:data-testid="composerTestId"
 				@keydown.stop="handleKeydown"
 			>
-				<!-- ui.text-editor owns the children of this node; anything Vue renders stays its
-				     sibling. A written note leaves the field out of the way instead of out of the
-				     document: the editor is destroyed by the form alone. -->
-				<div
-					class="editor-chart-note-composer__editor"
-					:class="{ '--hidden': isWritten }"
-					:data-testid="inputTestId"
-					ref="container"
-				></div>
-				<div class="editor-chart-note-composer__actions">
-					<UiButton
-						v-if="isWritten"
-						:text="getMessage('BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_CLOSE')"
-						:size="buttonSize"
-						:style="sendButtonStyle"
-						:dataset="closeButtonDataset"
-						@click="handleClose"
-					/>
-					<template v-else>
+				<div class="editor-chart-note-composer__field" :class="fieldClasses">
+					<!-- ui.text-editor owns the children of this node; anything Vue renders stays its
+					     sibling. A written note leaves the field out of the way instead of out of the
+					     document: the editor is destroyed by the form alone. -->
+					<div
+						class="editor-chart-note-composer__editor"
+						:class="{ '--hidden': isWritten }"
+						:data-testid="inputTestId"
+						ref="container"
+					></div>
+					<!-- The row of the field: the hint of the mentions under what is written, and the
+					     sending at the end of it. An empty field has no hint and holds the two in one
+					     line. -->
+					<div class="editor-chart-note-composer__row">
+						<TextXs
+							v-if="hasMentionHint"
+							className="editor-chart-note-composer__mention-hint"
+						>{{ mentionHintText }}</TextXs>
 						<UiButton
-							:text="getMessage('BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_CANCEL')"
-							:size="buttonSize"
-							:style="cancelButtonStyle"
-							:dataset="cancelButtonDataset"
-							:disabled="isSending"
-							@click="handleCancel"
-						/>
-						<UiButton
-							:text="getMessage('BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_SEND')"
+							v-if="isWritten"
+							:text="getMessage('BIZPROCDESIGNER_EDITOR_NOTE_COMPOSER_CLOSE')"
 							:size="buttonSize"
 							:style="sendButtonStyle"
-							:dataset="sendButtonDataset"
-							:disabled="!canSend"
-							:loading="isSending"
-							@click="handleSend"
+							:dataset="closeButtonDataset"
+							@click="handleClose"
 						/>
-					</template>
+						<template v-else>
+							<button
+								type="button"
+								class="editor-chart-note-composer__send"
+								:class="sendClasses"
+								:disabled="!canSend"
+								:aria-label="sendText"
+								:data-testid="sendTestId"
+								v-hint="sendHint"
+								@click="handleSend"
+							>
+								<BIcon :name="sendIcon" :size="sendIconSize" :color="sendIconColor"/>
+							</button>
+						</template>
+					</div>
 				</div>
 				<!-- A refusal and a notice are drawn beside the field, so they are read out where they
 				     appear as well. -->

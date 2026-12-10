@@ -37,7 +37,7 @@ module.exports = {
 						'',
 					],
 					[
-						/ui_linkify\./g,
+						/ui_linkParser\./g,
 						'',
 					],
 				],

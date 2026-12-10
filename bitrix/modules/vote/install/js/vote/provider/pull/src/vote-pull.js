@@ -8,9 +8,9 @@ type VotingParams = {
 };
 
 type Questions = {
-	[string: questionId]: {
+	[questionId: string]: {
 		ANSWERS: {
-			[string: answerId]: AnswerData
+			[answerId: string]: AnswerData
 		}
 	},
 };
@@ -24,8 +24,8 @@ type UserVotingParams = {
 };
 
 type userVotes = {
-	[string: questionId]: {
-		[string: answerId]: {
+	[questionId: string]: {
+		[answerId: string]: {
 			ANSWER_ID: string,
 			EVENT_ID: string,
 			EVENT_QUESTION_ID: string,
@@ -41,13 +41,37 @@ type AnswerData = {
 	COUNTER: number | string,
 };
 
+type Versions = {
+	cycleVersion?: number,
+	stateVersion?: number,
+};
+
+type LifecycleParams = Versions & {
+	voteId: number,
+	entityId: number,
+	actionUuid: string,
+};
+
+type RequestSnapshot = (entityId: number, voteId: number, stateVersion: ?number) => void;
+
+type StoreHolder = {
+	store: Store,
+	requestSnapshot?: RequestSnapshot,
+	isCardMounted?: (voteId: number) => boolean,
+	markSnapshotStale?: RequestSnapshot,
+};
+
+const isVersion = (value: mixed): boolean => Number.isInteger(value) && value >= 0;
+
 export class VotePullHandler
 {
-	#store: Store;
+	#store: StoreHolder;
+	#requestSnapshot: ?RequestSnapshot;
 
-	constructor(store: Store)
+	constructor(store: StoreHolder)
 	{
 		this.#store = store;
+		this.#requestSnapshot = store.requestSnapshot ?? null;
 	}
 
 	getModuleId(): string
@@ -55,8 +79,13 @@ export class VotePullHandler
 		return 'vote';
 	}
 
-	handleVoting(params: VotingParams): void
+	handleVoting(params: VotingParams & Versions): void
 	{
+		if (this.#requestFreshSnapshot(params.VOTE_ID, params.entityId, params))
+		{
+			return;
+		}
+
 		this.#updateQuestionTotalCounter(params);
 		this.#updateAnswer(params);
 	}
@@ -85,8 +114,13 @@ export class VotePullHandler
 		});
 	}
 
-	handleUser_vote(params: UserVotingParams): void
+	handleUser_vote(params: UserVotingParams & Versions): void
 	{
+		if (this.#requestFreshSnapshot(params.VOTE_ID, params.entityId, params))
+		{
+			return;
+		}
+
 		this.updateCurrentUserVotes(params);
 	}
 
@@ -124,10 +158,79 @@ export class VotePullHandler
 		});
 	}
 
-	handleStop(params: { voteId: number }): void
+	handleStop(params: LifecycleParams): void
 	{
+		if (this.#requestFreshSnapshot(params.voteId, params.entityId, params))
+		{
+			return;
+		}
+
 		this.#store.store.dispatch('vote/setVoteCompleted', {
 			voteId: params.voteId,
 		});
+	}
+
+	handleResume(params: LifecycleParams): void
+	{
+		this.#requestFreshSnapshot(params.voteId, params.entityId, params);
+	}
+
+	// The pull of a versioned card carries no whole state: the card is read again instead of being patched.
+	// The versions of the pull and the card order the reads, so a read already on the way is not outdated:
+	// it is applied if newer than the card, and the application reads once more if it is still behind the pull.
+	// A pull that cannot be ordered by versions outdates the reads started before it.
+	// A poll without a card in the store is not read: the read would only watch the poll longer.
+	#requestFreshSnapshot(voteId: number, entityId: ?number, versions: Versions): boolean
+	{
+		const revision = this.#store.store.getters['vote/getRevision'](voteId) ?? null;
+		const isVersionedPull = isVersion(versions.cycleVersion) && isVersion(versions.stateVersion);
+		const isVersionedCard = isVersion(revision?.stateVersion);
+		if (!isVersionedPull && !isVersionedCard)
+		{
+			return false;
+		}
+
+		if (isVersionedPull && isVersionedCard && this.#isOutdatedVersion(versions, revision))
+		{
+			return true;
+		}
+
+		if (!this.#hasCard(voteId))
+		{
+			return true;
+		}
+
+		const targetEntityId = Number(entityId) > 0 ? Number(entityId) : revision?.entityId;
+		if (!targetEntityId || !this.#requestSnapshot)
+		{
+			return true;
+		}
+
+		const isOrdered = isVersionedPull && isVersionedCard;
+		if (!isOrdered)
+		{
+			this.#store.store.dispatch('vote/invalidateReads', { voteId });
+		}
+		const stateVersion = isVersionedPull ? versions.stateVersion : null;
+		if (this.#store.isCardMounted && !this.#store.isCardMounted(voteId))
+		{
+			this.#store.markSnapshotStale?.(targetEntityId, voteId, stateVersion);
+
+			return true;
+		}
+		this.#requestSnapshot(targetEntityId, voteId, stateVersion);
+
+		return true;
+	}
+
+	#isOutdatedVersion(versions: Versions, revision: Versions): boolean
+	{
+		return versions.cycleVersion < revision.cycleVersion
+			|| (versions.cycleVersion === revision.cycleVersion && versions.stateVersion <= revision.stateVersion);
+	}
+
+	#hasCard(voteId: number): boolean
+	{
+		return Boolean(this.#store.store.getters['vote/getVoteCollection']?.[voteId]);
 	}
 }

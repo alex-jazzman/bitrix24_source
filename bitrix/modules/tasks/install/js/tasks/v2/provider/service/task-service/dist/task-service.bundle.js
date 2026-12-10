@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
-(function (exports, main_core, tasks_v2_core, tasks_v2_const, tasks_v2_lib_idUtils, tasks_v2_provider_service_checkListService, tasks_v2_provider_service_remindersService, tasks_v2_provider_service_templateService, tasks_v2_component_fields_replication, main_core_events, tasks_v2_lib_analytics, tasks_v2_lib_calendar, tasks_v2_lib_apiClient, tasks_v2_provider_service_replicationService, tasks_v2_provider_service_fileService, tasks_v2_provider_service_relationService, tasks_v2_provider_service_resultService, tasks_v2_component_fields_userFields, tasks_taskModel, tasks_v2_provider_service_groupService, tasks_v2_provider_service_flowService, tasks_v2_provider_service_userService) {
+(function (exports, main_core, tasks_v2_core, tasks_v2_const, tasks_v2_lib_idUtils, tasks_v2_provider_service_checkListService, tasks_v2_provider_service_remindersService, tasks_v2_provider_service_templateService, tasks_v2_lib_calendar, main_core_events, tasks_v2_lib_analytics, tasks_v2_lib_apiClient, tasks_v2_provider_service_groupService, tasks_v2_provider_service_replicationService, tasks_v2_provider_service_fileService, tasks_v2_provider_service_relationService, tasks_v2_provider_service_resultService, tasks_v2_component_fields_userFields, tasks_taskModel, tasks_v2_provider_service_flowService, tasks_v2_provider_service_userService) {
 	'use strict';
 
 	function mapModelToDto(task) {
@@ -15,9 +15,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			title: task.title,
 			description: mapValue(task.description, mapDescription(task.description)),
 			descriptionChecksum: task.descriptionChecksum,
-			creator: mapValue(task.creatorId, {
-				id: task.creatorId
-			}),
+			creator: task.creator,
 			createdTs: mapValue(task.createdTs, Math.floor(task.createdTs / 1000)),
 			responsible: mapValue(responsibleIds, responsibleIds?.length < 2 ? {
 				id: responsibleIds?.[0] ?? 0
@@ -68,7 +66,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			}))),
 			chatId: task.chatId,
 			crmItemIds: task.crmItemIds,
-			email: task.email,
+			email: mapEmailModelToDto(task.email),
 			allowsChangeDeadline: task.allowsChangeDeadline,
 			allowsChangeDatePlan: task.allowsChangeDatePlan,
 			allowsTimeTracking: task.allowsTimeTracking,
@@ -90,6 +88,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			permissions: mapValue(task.permissions, task.permissions?.map(it => tasks_v2_provider_service_templateService.TemplateMappers.mapPermissionModelToDto(it))),
 			mark: task.mark,
 			replicate: task.replicate && main_core.Type.isObject(task.replicateParams),
+			regularityType: task.regularityType,
 			replicateParams: mapReplicateParamsToDto(task)
 		};
 	}
@@ -101,7 +100,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			isImportant: mapValue(taskDto.priority, taskDto.priority === 'high'),
 			description: mapValue(taskDto.description, main_core.Text.decode(taskDto.description)),
 			descriptionChecksum: taskDto.descriptionChecksum,
-			creatorId: taskDto.creator?.id,
+			creator: taskDto.creator,
 			createdTs: mapValue(taskDto.createdTs, taskDto.createdTs * 1000),
 			changedTs: mapValue(taskDto.changedTs, taskDto.changedTs * 1000),
 			activityTs: mapValue(taskDto.activityTs, taskDto.activityTs * 1000),
@@ -170,8 +169,10 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			isForNewUser: mapValue(taskDto.type, taskDto.type === tasks_v2_const.TemplateType.NewUsers),
 			permissions: mapValue(taskDto.permissions, taskDto.permissions?.map(it => tasks_v2_provider_service_templateService.TemplateMappers.mapPermissionDtoToModel(it))),
 			replicate: taskDto.replicate,
+			regularityType: taskDto.regularityType,
 			mark: taskDto.mark,
 			replicateParams: mapReplicateParamsToModel(taskDto),
+			replicateTemplateDeleted: taskDto.replicateTemplateDeleted,
 			replicateTemplate: taskDto.replicateTemplate,
 			forkedByTemplate: taskDto.forkedByTemplate
 		};
@@ -207,17 +208,14 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			fileIds: data.UF_TASK_WEBDAV_FILES,
 			parentId: Number(data.PARENT_ID) || mapValue(data.BASE_TEMPLATE, tasks_v2_lib_idUtils.idUtils.boxTemplate(data.BASE_TEMPLATE)),
 			crmItemIds: data.UF_CRM_TASK ? data.UF_CRM_TASK.split(';').filter(id => id.trim()) : undefined,
-			email: data.UF_MAIL_MESSAGE ? mapEmail(data, decodeUriParams) : undefined,
+			email: data.UF_MAIL_MESSAGE || data.MAIL_SOURCE_TYPE ? mapEmail(data, decodeUriParams) : undefined,
 			tags: data.TAGS ? data.TAGS.split(',').map(tag => tag.trim()) : undefined,
 			groupId: Number(data.GROUP_ID) || undefined,
+			stageId: Number(data.STAGE_ID) || undefined,
 			flowId: Number(data.FLOW_ID) || undefined,
 			templateId: Number(data.TEMPLATE) || undefined,
 			copiedFromId: Number(data.COPY) || undefined,
-			source: mapValue(data.IM_MESSAGE_ID, {
-				type: 'chat',
-				entityId: Number(data.IM_CHAT_ID),
-				subEntityId: Number(data.IM_MESSAGE_ID)
-			}),
+			source: mapSource(data),
 			context: data.context || undefined
 		};
 		return Object.fromEntries(Object.entries(task).filter(([, value]) => !main_core.Type.isNil(value)));
@@ -253,17 +251,38 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		}).type]));
 	}
 	function mapEmail(data, decodeUriParams) {
-		const id = Number(data.UF_MAIL_MESSAGE);
-		const title = mapSliderParam(data.MAIL_SUBJECT, decodeUriParams);
-		const from = mapSliderParam(data.MAIL_FROM, decodeUriParams);
+		// A CRM activity source carries no mail message id and may carry no subject or sender at all,
+		// hence the null id and the guards: decodeSliderParam would turn an absent value into 'undefined'.
+		const id = Number(data.UF_MAIL_MESSAGE) || null;
+		const title = data.MAIL_SUBJECT ? mapSliderParam(data.MAIL_SUBJECT, decodeUriParams) : '';
+		const from = data.MAIL_FROM ? mapSliderParam(data.MAIL_FROM, decodeUriParams) : '';
 		const dateTs = data.MAIL_DATE ? parseInt(data.MAIL_DATE, 10) * 1000 : null;
 		return {
 			id,
 			title,
 			from,
 			dateTs,
-			link: `/mail/message/${id}`
+			link: id ? `/mail/message/${id}` : null
 		};
+	}
+	function mapEmailModelToDto(email) {
+		if (email?.mailboxId === null) {
+			return undefined;
+		}
+		return email;
+	}
+	function mapSource(data) {
+		if (data.MAIL_SOURCE_TYPE && Number(data.MAIL_SOURCE_ID) > 0) {
+			return {
+				type: data.MAIL_SOURCE_TYPE,
+				entityId: Number(data.MAIL_SOURCE_ID)
+			};
+		}
+		return mapValue(data.IM_MESSAGE_ID, {
+			type: 'chat',
+			entityId: Number(data.IM_CHAT_ID),
+			subEntityId: Number(data.IM_MESSAGE_ID)
+		});
 	}
 	function mapUserFields(taskId, userFields) {
 		if (main_core.Type.isArrayFilled(userFields)) {
@@ -274,20 +293,24 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 	}
 	function mapTaskDtoToResponsibleIds(taskDto) {
 		const responsibleIds = new Set();
+		let hasResponsibleData = false;
 		if (main_core.Type.isArray(taskDto.responsibleCollection)) {
+			hasResponsibleData = true;
 			taskDto.responsibleCollection.forEach(({
 				id
 			}) => responsibleIds.add(id));
 		}
 		if (main_core.Type.isArray(taskDto.multiResponsibles)) {
+			hasResponsibleData = true;
 			taskDto.multiResponsibles.forEach(({
 				id
 			}) => responsibleIds.add(id));
 		}
 		if (main_core.Type.isNumber(taskDto.responsible?.id)) {
+			hasResponsibleData = true;
 			responsibleIds.add(taskDto.responsible.id);
 		}
-		if (responsibleIds.size > 0) {
+		if (hasResponsibleData) {
 			return [...responsibleIds];
 		}
 		return undefined;
@@ -298,13 +321,13 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		if (!main_core.Type.isObject(replicateParams)) {
 			return null;
 		}
-		const startDate = tasks_v2_component_fields_replication.DateStringConverter.parseServerDate(replicateParams.startDate);
-		const startTime = tasks_v2_component_fields_replication.TimeStringConverter.parseServerTime(replicateParams.time);
-		const startTs = tasks_v2_component_fields_replication.DateStringConverter.convertServerDateToTs(startDate, startTime);
+		const startDate = tasks_v2_lib_calendar.DateStringConverter.parseServerDate(replicateParams.startDate);
+		const startTime = tasks_v2_lib_calendar.TimeStringConverter.parseServerTime(replicateParams.time);
+		const startTs = tasks_v2_lib_calendar.DateStringConverter.convertServerDateToTs(startDate, startTime);
 		let endTs = null;
 		if (!main_core.Type.isNil(replicateParams.endDate)) {
-			const endDate = tasks_v2_component_fields_replication.DateStringConverter.parseServerDate(replicateParams.endDate);
-			endTs = tasks_v2_component_fields_replication.DateStringConverter.convertServerDateToTs(endDate);
+			const endDate = tasks_v2_lib_calendar.DateStringConverter.parseServerDate(replicateParams.endDate);
+			endTs = tasks_v2_lib_calendar.DateStringConverter.convertServerDateToTs(endDate);
 		}
 		return {
 			...replicateParams,
@@ -321,9 +344,9 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		if (!main_core.Type.isObject(replicateParams)) {
 			return undefined;
 		}
-		const startDate = tasks_v2_component_fields_replication.DateStringConverter.convertTsToServerDateString(replicateParams.startTs);
-		const time = tasks_v2_component_fields_replication.TimeStringConverter.convertTsToServerTimeString(replicateParams.startTs);
-		const endDate = main_core.Type.isNil(replicateParams.endTs) ? null : tasks_v2_component_fields_replication.DateStringConverter.convertTsToServerDateString(replicateParams.endTs);
+		const startDate = tasks_v2_lib_calendar.DateStringConverter.convertTsToServerDateString(replicateParams.startTs);
+		const time = tasks_v2_lib_calendar.TimeStringConverter.convertTsToServerTimeString(replicateParams.startTs);
+		const endDate = main_core.Type.isNil(replicateParams.endTs) ? null : tasks_v2_lib_calendar.DateStringConverter.convertTsToServerDateString(replicateParams.endTs);
 		return {
 			...replicateParams,
 			startDate,
@@ -370,11 +393,9 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 
 	const creatorService = new class {
 		update(task, taskBefore) {
-			const currentUserId = tasks_v2_core.Core.getParams().currentUser.id;
-			const isAdmin = tasks_v2_core.Core.getParams().rights.user.admin;
 			const fields = {
-				creatorId: task.creatorId,
-				responsibleIds: isAdmin ? taskBefore.responsibleIds : [currentUserId]
+				creator: task.creator,
+				responsibleIds: taskBefore.responsibleIds
 			};
 			return taskService.requestUpdate('Task.Stakeholder.Creator.update', fields, taskBefore);
 		}
@@ -406,7 +427,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			if (crmItemIds.length === 0) {
 				return {};
 			}
-			return taskService.requestUpdate('Task.CRM.Item.add', {
+			return taskService.requestUpdate(tasks_v2_const.Endpoint.TaskCrmItemAdd, {
 				crmItemIds
 			}, taskBefore);
 		}
@@ -414,7 +435,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			if (crmItemIds.length === 0) {
 				return {};
 			}
-			return taskService.requestUpdate('Task.CRM.Item.delete', {
+			return taskService.requestUpdate(tasks_v2_const.Endpoint.TaskCrmItemDelete, {
 				crmItemIds
 			}, taskBefore);
 		}
@@ -438,19 +459,18 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			return this.#data.stage ? [tasks_v2_provider_service_groupService.GroupMappers.mapStageDtoToModel(this.#data.stage)] : [];
 		}
 		getUsers() {
-			const creator = this.#data.creator;
-			const hasCreatorName = main_core.Type.isString(creator?.name) && creator.name.trim().length > 0;
-			return [...(hasCreatorName ? [creator] : []), this.#data.responsible ?? [], ...(this.#data?.responsibleCollection ?? []), ...(this.#data.multiResponsibles ?? []), ...(this.#data?.accomplices ?? []), ...(this.#data?.auditors ?? [])].map(userDto => tasks_v2_provider_service_userService.UserMappers.mapDtoToModel(userDto));
+			return [this.#hasCreatorProfile(this.#data.creator) ? this.#data.creator : null, this.#data.responsible, ...(this.#data?.responsibleCollection ?? []), ...(this.#data.multiResponsibles ?? []), ...(this.#data?.accomplices ?? []), ...(this.#data?.auditors ?? [])].filter(userDto => Boolean(userDto)).map(userDto => tasks_v2_provider_service_userService.UserMappers.mapDtoToModel(userDto));
+		}
+		#hasCreatorProfile(creator) {
+			if (!creator || creator.isDeleted !== false) {
+				return false;
+			}
+			return Object.entries(creator).some(([field, value]) => {
+				return field !== 'id' && field !== 'isDeleted' && !main_core.Type.isNil(value);
+			});
 		}
 	}
 
-	const STAGE_SYNC_FAILED_EVENT = tasks_v2_const.EventName.TaskStageSyncFailed ?? 'tasks:card:taskStageSyncFailed';
-	const STAGE_SYNC_RESTORED_EVENT = tasks_v2_const.EventName.TaskStageSyncRestored ?? 'tasks:card:taskStageSyncRestored';
-	const stageMoveStates = new Map();
-	const stageReadBarriers = new Map();
-	const stageChangeGenerations = new Map();
-	const activeStageReads = new Set();
-	let stageChangeGeneration = 0;
 	const separateFields = [{
 		fields: new Set(['storyPoints', 'epicId']),
 		endpoint: tasks_v2_const.Endpoint.ScrumUpdateTask
@@ -470,7 +490,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		fields: new Set(['accomplicesIds']),
 		endpoint: 'Task.Stakeholder.Accomplice.set'
 	}, {
-		fields: new Set(['creatorId']),
+		fields: new Set(['creator']),
 		service: creatorService
 	}, {
 		fields: new Set(['auditorsIds']),
@@ -493,25 +513,58 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		}
 		async get(id, taskSelect, ignoreContains = false) {
 			if (tasks_v2_lib_idUtils.idUtils.isTemplate(id)) {
-				await tasks_v2_provider_service_templateService.templateService.get(id);
-				await this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/removePartiallyLoaded`, id);
-				return {
-					task: this.getStoreTask(id),
-					error: null
-				};
-			}
-			try {
-				await this.withStageSnapshot(async snapshot => {
-					const data = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskGet, {
-						task: {
-							id
-						},
-						taskSelect
-					});
-					if (this.extractTask(data, ignoreContains, snapshot)) {
-						await this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/removePartiallyLoaded`, id);
+				try {
+					const task = await tasks_v2_provider_service_templateService.templateService.get(id);
+					await this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/removePartiallyLoaded`, id);
+					return {
+						task,
+						error: null
+					};
+				} catch (error) {
+					if (!this.#silentErrorMode) {
+						console.error(tasks_v2_const.Endpoint.TemplateGet, error);
 					}
+					return {
+						task: null,
+						error: new Error(error.errors?.[0]?.code)
+					};
+				}
+			}
+			const reads = this.#taskReads.get(id) ?? new Set();
+			const read = {
+				invalidated: false,
+				stageChanged: this.#stageMoves.has(id)
+			};
+			reads.add(read);
+			this.#taskReads.set(id, reads);
+			try {
+				const data = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskGet, {
+					task: {
+						id
+					},
+					taskSelect
 				});
+				if (read.invalidated) {
+					return {
+						task: null,
+						error: null
+					};
+				}
+				const taskData = data && read.stageChanged ? {
+					...data,
+					stage: undefined
+				} : data;
+				if (!main_core.Type.isNil(taskData?.stage?.id)) {
+					this.extractTask(taskData, ignoreContains, read);
+				} else {
+					this.extractTask(taskData, ignoreContains);
+				}
+				if (!read.invalidated && !main_core.Type.isNil(taskData?.stage?.id)) {
+					this.noteStagePulled(id);
+				}
+				if (!read.invalidated) {
+					await this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/removePartiallyLoaded`, id);
+				}
 			} catch (error) {
 				if (!this.#silentErrorMode) {
 					console.error(tasks_v2_const.Endpoint.TaskGet, error);
@@ -520,9 +573,14 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					task: null,
 					error: new Error(error.errors?.[0]?.code)
 				};
+			} finally {
+				reads.delete(read);
+				if (reads.size === 0) {
+					this.#taskReads.delete(id);
+				}
 			}
 			return {
-				task: this.getStoreTask(id),
+				task: read.invalidated ? null : this.getStoreTask(id),
 				error: null
 			};
 		}
@@ -543,7 +601,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			const fields = {
 				title: task.title,
 				description: task.description,
-				creatorId: tasks_v2_core.Core.getParams().currentUser.id,
+				creator: task.creator,
 				responsibleIds: task.responsibleIds,
 				deadlineTs: task.deadlineTs,
 				needsControl: task.needsControl,
@@ -629,7 +687,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				...initialTask,
 				id: data.id
 			});
-			this.extractTask(data);
+			this.extractTask(data, false);
 			if (initialTask.checklist?.length > 0) {
 				await tasks_v2_provider_service_checkListService.checkListService.save(data.id, this.$store.getters[`${tasks_v2_const.Model.CheckList}/getByIds`](initialTask.checklist), true);
 			}
@@ -691,11 +749,12 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			}
 			try {
 				const checkLists = this.$store.getters[`${tasks_v2_const.Model.CheckList}/getByIds`](task.checklist);
+				const checkListSnapshot = tasks_v2_provider_service_checkListService.checkListService.getCopySnapshot(task.id, checkLists);
 				const data = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskCopy, {
 					task: mapModelToDto({
 						...task,
 						id: task.copiedFromId,
-						checklist: checkLists
+						checklist: checkListSnapshot
 					}),
 					withSubTasks,
 					view: Boolean(view)
@@ -740,6 +799,23 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			}
 			const taskBeforeUpdate = this.getStoreTask(id);
 			this.#recalculateReplicationDeadlineOffset(taskBeforeUpdate, fields);
+			const needsGroupUpdate = tasks_v2_lib_idUtils.idUtils.isReal(id) && !main_core.Type.isUndefined(fields.groupId) && (this.hasChanges(taskBeforeUpdate, {
+				groupId: fields.groupId
+			}) || this.#pendingGroupUpdates[id] > 0);
+			const groupUpdate = needsGroupUpdate ? new Resolvable() : null;
+			if (needsGroupUpdate) {
+				if (!this.#pendingGroupUpdates[id]) {
+					this.#confirmedGroupFields[id] = this.#getGroupFields(taskBeforeUpdate);
+				}
+				this.#pendingGroupUpdates[id] = (this.#pendingGroupUpdates[id] ?? 0) + 1;
+				this.#groupUpdateVersions[id] = (this.#groupUpdateVersions[id] ?? 0) + 1;
+				tasks_v2_provider_service_groupService.groupService.setPendingGroupUpdate(id, groupUpdate);
+			}
+			this.#updateFieldVersions[id] ??= {};
+			const fieldVersions = this.#updateFieldVersions[id];
+			Object.keys(fields).forEach(field => {
+				fieldVersions[field] = (fieldVersions[field] ?? 0) + 1;
+			});
 			this.updateStoreTask(id, fields);
 			if (!tasks_v2_lib_idUtils.idUtils.isReal(id)) {
 				return {};
@@ -753,11 +829,25 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					}
 				});
 			}
-			const result = await this.#updateTaskDebounced(id, fields, taskBeforeUpdate);
-			main_core_events.EventEmitter.emit(tasks_v2_const.EventName.TaskAfterUpdate, {
-				task: this.getStoreTask(id)
-			});
-			return result;
+			try {
+				const result = await this.#updateTaskDebounced(id, fields, taskBeforeUpdate);
+				const storeTask = this.getStoreTask(id);
+				if (storeTask) {
+					main_core_events.EventEmitter.emit(tasks_v2_const.EventName.TaskAfterUpdate, {
+						task: storeTask
+					});
+				}
+				return result;
+			} finally {
+				if (groupUpdate) {
+					this.#pendingGroupUpdates[id] -= 1;
+					if (this.#pendingGroupUpdates[id] === 0) {
+						delete this.#pendingGroupUpdates[id];
+						delete this.#confirmedGroupFields[id];
+					}
+					groupUpdate.resolve();
+				}
+			}
 		}
 		async setFavorite(taskId, isFavorite) {
 			this.updateStoreTask(taskId, {
@@ -777,237 +867,187 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				return false;
 			}
 		}
-		async setStage(taskId, stageId, options = {}) {
-			const barrier = stageReadBarriers.get(taskId) ?? {
-				stageId: this.getStoreTask(taskId)?.stageId,
-				hasConfirmedMove: false,
-				uncertain: false,
-				reported: false,
-				conflictGeneration: 0,
-				reconciliationPromise: null
-			};
-			if (barrier.uncertain) {
-				return this.#buildStageSyncError();
+		#stageMoves = new Map();
+		noteStagePulled(taskId) {
+			const stageMove = this.#stageMoves.get(taskId);
+			if (stageMove) {
+				stageMove.pullRevision += 1;
 			}
-			const state = stageMoveStates.get(taskId) ?? {
-				latestStageId: stageId,
-				latestRequestId: 0,
-				pendingMoves: new Map(),
-				invalidated: false,
-				tail: Promise.resolve()
+		}
+		async setStage(taskId, stageId, options = {}) {
+			const queued = this.#stageMoves.has(taskId);
+			const stageMove = this.#stageMoves.get(taskId) ?? {
+				tail: Promise.resolve(),
+				pullRevision: 0
 			};
-			const previousLatestStageId = state.latestStageId;
-			state.latestStageId = stageId;
-			const requestId = ++state.latestRequestId;
-			state.pendingMoves.set(requestId, {
-				stageId,
-				echoed: false
-			});
-			stageReadBarriers.set(taskId, barrier);
-			stageMoveStates.set(taskId, state);
-			const isCurrent = () => !state.invalidated && stageMoveStates.get(taskId) === state && stageReadBarriers.get(taskId) === barrier;
+			const previousMove = stageMove.tail;
+			const currentMove = new Resolvable();
+			stageMove.tail = currentMove;
+			this.#stageMoves.set(taskId, stageMove);
+			let previousStageId = null;
+			let previousPlacement = null;
+			let placementGen = 0;
+			let placementMoveInFlightAtStart = false;
+			let pullRevision = 0;
+			let optimisticUpdateApplied = false;
 			try {
+				if (queued) {
+					await previousMove;
+				}
+				const taskBeforeMove = this.getStoreTask(taskId);
+				previousStageId = taskBeforeMove?.stageId;
+				previousPlacement = taskBeforeMove?.placement;
+				placementGen = this.getPlacementMoveGen(taskId);
+				placementMoveInFlightAtStart = this.hasPlacementMoveInFlight(taskId);
+				pullRevision = stageMove.pullRevision;
 				this.updateStoreTask(taskId, {
 					stageId
 				});
+				optimisticUpdateApplied = true;
+				const response = await tasks_v2_lib_apiClient.apiClient.postComponent('bitrix:tasks.task', 'moveStage', {
+					taskId,
+					stageId,
+					...options
+				});
+				// moveStage answers a plain false for a move it refused, and the refusal does not always
+				// carry an error to throw on: KanbanService::moveTask returns false for an item of the
+				// backlog without adding one (kanbanservice.php:636-639), so the optimistic write above
+				// would stand for a stage the server never stored, and the card would keep it until a
+				// reload. A backlog task reaches this path whenever its place is not known - the chip
+				// degrades to the interactive one after a failed Scrum.getTaskInfo - so false is a
+				// refusal for every caller here, not only for the checklist path.
+				if (response === false) {
+					throw new Error('The task stage was not moved');
+				}
+				return null;
 			} catch (error) {
-				state.latestStageId = previousLatestStageId;
-				state.pendingMoves.delete(requestId);
-				if (state.latestRequestId === requestId) {
-					state.latestRequestId -= 1;
-				}
-				if (state.pendingMoves.size === 0) {
-					stageMoveStates.delete(taskId);
-					if (!barrier.hasConfirmedMove && !barrier.uncertain) {
-						stageReadBarriers.delete(taskId);
-					}
-				}
-				throw error;
-			}
-			const execute = async () => {
-				if (!isCurrent()) {
-					return this.#buildStageMoveStaleError();
-				}
-				try {
-					const response = await tasks_v2_lib_apiClient.apiClient.postComponent('bitrix:tasks.task', 'moveStage', {
-						taskId,
-						stageId,
-						...options
+				const currentTask = this.getStoreTask(taskId);
+				const currentStageId = currentTask?.stageId;
+				if (optimisticUpdateApplied && previousStageId !== undefined && currentStageId !== undefined && currentTask?.placement === previousPlacement && this.getPlacementMoveGen(taskId) === placementGen && !placementMoveInFlightAtStart && stageMove.pullRevision === pullRevision && (currentStageId === stageId || currentStageId === previousStageId)) {
+					this.updateStoreTask(taskId, {
+						stageId: previousStageId
 					});
-					if (!isCurrent()) {
-						return this.#buildStageMoveStaleError();
-					}
-					if (response === false) {
-						throw new Error('The task stage was not moved');
-					}
-					barrier.stageId = stageId;
-					barrier.hasConfirmedMove = true;
-					this.#noteStageChange(taskId);
-					if (state.pendingMoves.size === 1 && barrier.stageId !== state.latestStageId && this.getStoreTask(taskId)?.stageId === state.latestStageId) {
-						this.updateStoreTask(taskId, {
-							stageId: barrier.stageId
-						});
-					}
-					return null;
-				} catch (error) {
-					if (!isCurrent()) {
-						return this.#buildStageMoveStaleError();
-					}
-					if (state.pendingMoves.get(requestId)?.echoed) {
-						barrier.uncertain = true;
-					}
-					if (state.latestRequestId === requestId) {
-						this.updateStoreTask(taskId, {
-							stageId: barrier.stageId
-						});
-					}
-					console.error('bitrix:tasks.task.moveStage', error);
-					const moveError = new Error(error.errors?.[0]?.message ?? error.message);
-					moveError.code = error.errors?.[0]?.code ?? error.code;
-					return moveError;
-				} finally {
-					state.pendingMoves.delete(requestId);
-					if (isCurrent() && state.pendingMoves.size === 0) {
-						stageMoveStates.delete(taskId);
-						if (!barrier.hasConfirmedMove && !barrier.uncertain) {
-							stageReadBarriers.delete(taskId);
-						}
-					}
 				}
-			};
-			const result = state.tail.then(execute);
-			state.tail = result.then(() => undefined, () => undefined);
-			return result.then(async error => {
-				if (state.invalidated) {
-					return this.#buildStageMoveStaleError();
-				}
-				if (state.pendingMoves.size === 0 && barrier.uncertain) {
-					const reconciliationError = await this.reconcileStage(taskId);
-					if (stageReadBarriers.get(taskId) !== barrier) {
-						return this.#buildStageMoveStaleError();
-					}
-					if (error?.code && error.code !== 'STAGE_SYNC_UNCERTAIN') {
-						return error;
-					}
-					return reconciliationError ?? error;
-				}
-				return error;
-			});
-		}
-		async reconcileStage(taskId) {
-			const barrier = stageReadBarriers.get(taskId);
-			if (!barrier?.uncertain || !this.hasStoreTask(taskId)) {
-				return null;
-			}
-			if (stageMoveStates.get(taskId)?.pendingMoves.size > 0) {
-				return this.#buildStageSyncError();
-			}
-			if (barrier.reconciliationPromise) {
-				return barrier.reconciliationPromise;
-			}
-			let lastReadGeneration = barrier.conflictGeneration;
-			let acceptedReply = false;
-			const promise = (async () => {
-				while (stageReadBarriers.get(taskId) === barrier && this.hasStoreTask(taskId)) {
-					lastReadGeneration = barrier.conflictGeneration;
-					try {
-						const data = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskGet, {
-							task: {
-								id: taskId
-							}
-						});
-						if (stageReadBarriers.get(taskId) !== barrier || !this.hasStoreTask(taskId)) {
-							return null;
-						}
-						if (lastReadGeneration !== barrier.conflictGeneration) {
-							continue;
-						}
-						if (!data || Number(data.id) !== taskId || data.rights?.read === false || !Object.prototype.hasOwnProperty.call(data, 'stage')) {
-							throw new Error('Task.get did not return the current stage');
-						}
-						const stageId = data.stage?.id ?? 0;
-						this.updateStoreTask(taskId, {
-							stageId
-						});
-						barrier.stageId = stageId;
-						barrier.uncertain = false;
-						barrier.reported = false;
-						acceptedReply = true;
-						return null;
-					} catch (error) {
-						if (stageReadBarriers.get(taskId) !== barrier || !this.hasStoreTask(taskId)) {
-							return null;
-						}
-						if (lastReadGeneration !== barrier.conflictGeneration) {
-							continue;
-						}
-						if (!barrier.reported) {
-							barrier.reported = true;
-							main_core_events.EventEmitter.emit(STAGE_SYNC_FAILED_EVENT, {
-								taskId
-							});
-						}
-						return this.#buildStageSyncError();
-					}
-				}
-				return null;
-			})();
-			barrier.reconciliationPromise = promise;
-			try {
-				return await promise;
+				console.error('bitrix:tasks.task.moveStage', error);
+				return new Error(error.errors?.[0]?.message ?? error.message);
 			} finally {
-				if (barrier.reconciliationPromise === promise) {
-					barrier.reconciliationPromise = null;
-					if (acceptedReply && stageReadBarriers.get(taskId) === barrier && this.hasStoreTask(taskId) && !barrier.uncertain) {
-						main_core_events.EventEmitter.emit(STAGE_SYNC_RESTORED_EVENT, {
-							taskId
-						});
-					}
-					if (barrier.uncertain && barrier.conflictGeneration !== lastReadGeneration && stageReadBarriers.get(taskId) === barrier && !stageMoveStates.get(taskId)?.pendingMoves.size) {
-						void this.reconcileStage(taskId);
-					}
+				currentMove.resolve();
+				if (stageMove.tail === currentMove) {
+					this.#stageMoves.delete(taskId);
 				}
 			}
 		}
-		isStageSyncUncertain(taskId) {
-			return stageReadBarriers.get(taskId)?.uncertain === true;
+		async moveToBacklog(taskId) {
+			// Outside a sprint a scrum task has no stage at all, hence the empty one.
+			return this.#movePlacement(taskId, tasks_v2_const.Endpoint.ScrumMoveTaskToBacklog, 'backlog', 0);
 		}
-		#observeServerStage(taskId, stageId, barrier) {
-			let isExpected = stageId === barrier.stageId;
-			const state = stageMoveStates.get(taskId);
-			for (const move of state?.pendingMoves.values() ?? []) {
-				if (move.stageId === stageId) {
-					move.echoed = true;
-					isExpected = true;
+
+		/**
+		 * @param stageId a guess that only fills the frame until the answer lands: the system initial
+		 *                stage is the server's to pick, and a second calculation here would diverge.
+		 */
+		async moveToActiveSprint(taskId, stageId) {
+			return this.#movePlacement(taskId, tasks_v2_const.Endpoint.ScrumMoveTaskToActiveSprint, 'activeSprint', stageId);
+		}
+
+		// Monotonic generation per task, bumped synchronously before the request of every move. With
+		// the project the move started from it is the ordering guard of both writes below: the place
+		// now decides whether the row of the stage exists at all, so neither a late answer nor the
+		// rollback of one may land on a task the card has meanwhile moved to another project - or moved
+		// again. The shape is the one of #scrumInfoGen in group-service, which guards the same two
+		// fields on the way in; last writer wins.
+		#movePlacementGen = {};
+
+		/**
+		 * Both moves change the place and the stage together, so the optimistic write, the answer and
+		 * the rollback all carry the same pair: restoring one of the two would leave the field in an
+		 * impossible state, with the place saying one thing and the stage another.
+		 */
+		async #movePlacement(taskId, endpoint, placement, stageId) {
+			const taskBeforeMove = this.getStoreTask(taskId);
+			const previous = {
+				placement: taskBeforeMove?.placement,
+				stageId: taskBeforeMove?.stageId
+			};
+			const groupId = taskBeforeMove?.groupId;
+			this.#movePlacementGen[taskId] = (this.#movePlacementGen[taskId] ?? 0) + 1;
+			const gen = this.#movePlacementGen[taskId];
+			this.updateStoreTask(taskId, {
+				placement,
+				stageId
+			});
+			this.#movePlacementInFlight[taskId] = (this.#movePlacementInFlight[taskId] ?? 0) + 1;
+			try {
+				const data = await tasks_v2_lib_apiClient.apiClient.post(endpoint, {
+					taskId
+				});
+				if (!this.#isCurrentMove(taskId, groupId, gen)) {
+					return this.#buildStaleMoveResult();
 				}
-			}
-			if (!isExpected || barrier.reconciliationPromise) {
-				barrier.conflictGeneration += 1;
-			}
-			if (!isExpected) {
-				barrier.uncertain = true;
-			}
-			if (barrier.uncertain && (!state || state.pendingMoves.size === 0)) {
-				void this.reconcileStage(taskId);
+				this.updateStoreTask(taskId, {
+					placement: data?.placement ?? placement,
+					stageId: data?.stageId ?? stageId
+				});
+				return null;
+			} catch (error) {
+				console.error(endpoint, error);
+				if (!this.#isCurrentMove(taskId, groupId, gen)) {
+					return this.#buildStaleMoveResult();
+				}
+				this.updateStoreTask(taskId, previous);
+				return this.#buildMoveError(error);
+			} finally {
+				this.#movePlacementInFlight[taskId] -= 1;
 			}
 		}
-		#buildStageSyncError() {
-			const error = new Error('The task stage could not be verified');
-			error.code = 'STAGE_SYNC_UNCERTAIN';
-			return error;
+		#isCurrentMove(taskId, groupId, gen) {
+			return this.#movePlacementGen[taskId] === gen && this.getStoreTask(taskId)?.groupId === groupId;
 		}
-		#buildStageMoveStaleError() {
-			const error = new Error('The task was removed during a stage move');
-			error.code = 'STAGE_MOVE_STALE';
-			return error;
+
+		/**
+		 * The answer of a move the guard above dropped: the card has meanwhile moved to another project,
+		 * or a second move has taken the task over. Neither the store nor the screen belongs to this
+		 * operation any more, so its outcome must not be read out loud and must not take the focus
+		 * either - the newer state owns both, and its own handler is the one that hands the focus over.
+		 * A refusal of that kind is a refusal of nothing the user can see, and a success of that kind
+		 * writes nothing, so both leave through the same marker and the caller returns on it (stage.js
+		 * handleAddClick, moveToBacklog). The message is for a console alone and is never announced.
+		 */
+		#buildStaleMoveResult() {
+			const staleResult = new Error('The scrum placement move was superseded before its answer');
+			staleResult.isStale = true;
+			return staleResult;
 		}
-		releaseStageMoveBarrier(taskId) {
-			const state = stageMoveStates.get(taskId);
-			if (state) {
-				state.invalidated = true;
-			}
-			stageMoveStates.delete(taskId);
-			stageReadBarriers.delete(taskId);
+
+		// Moves in flight per task, counted for the push handler: the stage push of a move of the card's
+		// own must not start a parallel re-read of the place (task-pull-handler #refreshScrumPlacement),
+		// because the request of that re-read can be answered from a state the server held before the move
+		// committed, and its write is not covered by the guard of the move. Counted and not flagged, so
+		// two moves of the same task in a row cannot clear each other's mark.
+		#movePlacementInFlight = {};
+		hasPlacementMoveInFlight(taskId) {
+			return (this.#movePlacementInFlight[taskId] ?? 0) > 0;
+		}
+
+		// The other half of the same protection, for a re-read that was already on its way when the move
+		// started: the generation is read before the request and after the answer, and a value that has
+		// moved means a move of the card's own has happened in between and owns the pair now
+		// (group-service getScrumPlacement).
+		getPlacementMoveGen(taskId) {
+			return this.#movePlacementGen[taskId] ?? 0;
+		}
+
+		/**
+		 * The code of a refusal travels with its message: the card announces the message assertively,
+		 * and only the code tells a refusal the server wrote for a human (Scrum.php
+		 * buildPlacementError) from a failure of the transport or of an engine filter, whose text is
+		 * internal.
+		 */
+		#buildMoveError(error) {
+			const serverError = error?.errors?.[0];
+			const moveError = new Error(serverError?.message ?? error?.message);
+			moveError.code = serverError?.code ?? '';
+			return moveError;
 		}
 		async setMark(taskId, mark) {
 			this.updateStoreTask(taskId, {
@@ -1046,9 +1086,11 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		}
 		async delete(id, analyticsParams = {}) {
 			const taskBeforeDelete = this.getStoreTask(id);
-			this.deleteStore(id);
+			if (taskBeforeDelete) {
+				this.deleteStore(id);
+			}
 			if (!tasks_v2_lib_idUtils.idUtils.isReal(id)) {
-				return;
+				return false;
 			}
 			try {
 				await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskDelete, {
@@ -1057,7 +1099,9 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					}
 				});
 				tasks_v2_lib_analytics.analytics.sendDeleteTask(analyticsParams, {
-					taskId: id
+					taskId: id,
+					// The store entry is already gone by now, so the snapshot can only come from this copy.
+					task: taskBeforeDelete
 				});
 				main_core_events.EventEmitter.emit(tasks_v2_const.EventName.TaskDeleted, {
 					id
@@ -1074,9 +1118,13 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 						options: {}
 					}]
 				}));
+				return true;
 			} catch (error) {
-				void this.insertStoreTask(taskBeforeDelete);
+				if (taskBeforeDelete) {
+					void this.insertStoreTask(taskBeforeDelete);
+				}
 				console.error(tasks_v2_const.Endpoint.TaskDelete, error);
+				return false;
 			}
 		}
 		async requestAccess(id) {
@@ -1114,83 +1162,29 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				return false;
 			}
 		}
-		async withStageSnapshot(read) {
-			const snapshot = {
-				generation: stageChangeGeneration,
-				changedTaskIds: new Set(),
-				deletedTaskIds: new Set()
-			};
-			activeStageReads.add(snapshot);
-			try {
-				return await read(snapshot);
-			} finally {
-				activeStageReads.delete(snapshot);
-				if (activeStageReads.size === 0) {
-					stageChangeGenerations.clear();
-				}
-			}
-		}
-		#noteStageChange(id) {
-			if (activeStageReads.size === 0) {
-				return;
-			}
-			stageChangeGeneration += 1;
-			stageChangeGenerations.set(id, stageChangeGeneration);
-			for (const snapshot of activeStageReads) {
-				snapshot.changedTaskIds.add(id);
-			}
-		}
-		#rollbackStoreTask(id, taskBefore, updatedFields, snapshot) {
-			const fields = Object.fromEntries(Object.keys(updatedFields).filter(field => field !== 'id').map(field => [field, taskBefore[field]]));
-			if (snapshot?.changedTaskIds.has(id)) {
-				delete fields.stageId;
-			}
-			if (Object.keys(fields).length > 0) {
-				this.updateStoreTask(id, fields);
-			}
-		}
-		#preserveStoreStage(task, currentTask) {
-			if (main_core.Type.isUndefined(currentTask?.stageId)) {
-				delete task.stageId;
-			} else {
-				task.stageId = currentTask.stageId;
-			}
-		}
-		extractTask(data, ignoreContains = true, stageSnapshot = null) {
+		extractTask(data, ignoreContains = true, sourceRead = null) {
 			if (!data) {
-				return false;
-			}
-			if (stageSnapshot?.deletedTaskIds.has(data.id)) {
-				return false;
+				return;
 			}
 			if (data?.rights?.read === false) {
 				this.deleteStore(data.id);
-				return false;
+				return;
 			}
 			const extractor = new TaskGetExtractor(data);
 			let task = extractor.getTask();
 			const currentTask = this.getStoreTask(task.id);
 			task = this.#mergeExtractedTaskWithStoreTask(task, currentTask);
-			if (!main_core.Type.isUndefined(task.stageId)) {
-				if (stageSnapshot !== null && (stageChangeGenerations.get(task.id) ?? 0) > stageSnapshot.generation) {
-					this.#preserveStoreStage(task, currentTask);
-				} else {
-					const barrier = stageReadBarriers.get(task.id);
-					if (barrier) {
-						this.#observeServerStage(task.id, task.stageId, barrier);
-						this.#preserveStoreStage(task, currentTask);
-					}
-				}
-			}
 			if (ignoreContains) {
 				['containsSubTasks', 'containsRelatedTasks', 'containsGanttLinks', 'containsPlacements'].forEach(prop => delete task[prop]);
+			}
+			if (!main_core.Type.isUndefined(task.stageId)) {
+				this.#markTaskReadStagesChanged(task.id, sourceRead);
 			}
 			void Promise.all([this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/upsert`, task), this.$store.dispatch(`${tasks_v2_const.Model.Flows}/upsert`, extractor.getFlow()), this.$store.dispatch(`${tasks_v2_const.Model.Groups}/insert`, extractor.getGroup()), this.$store.dispatch(`${tasks_v2_const.Model.Stages}/upsertMany`, extractor.getStages()), this.$store.dispatch(`${tasks_v2_const.Model.Users}/upsertMany`, extractor.getUsers())]);
 			if (task.numberOfReminders === 0 && (currentTask?.numberOfReminders ?? 0) > 0) {
 				tasks_v2_provider_service_remindersService.remindersService.clearForTask(task.id);
 			}
 			void tasks_v2_provider_service_fileService.fileService.get(data.id).list(data.fileIds);
-			return true;
 		}
 		#mergeExtractedTaskWithStoreTask(task, currentTask) {
 			const mergedTask = {
@@ -1232,11 +1226,20 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				deadlineOffset: Math.round(recalculatedOffsetMs / 1000)
 			};
 		}
-		deleteStore(id) {
-			this.releaseStageMoveBarrier(id);
-			for (const snapshot of activeStageReads) {
-				snapshot.deletedTaskIds.add(id);
+		#taskReads = new Map();
+		#markTaskReadStagesChanged(id, sourceRead = null) {
+			// A GET supersedes only earlier reads; other stage writes supersede every pending read.
+			for (const read of this.#taskReads.get(id) ?? []) {
+				if (read === sourceRead) {
+					break;
+				}
+				read.stageChanged = true;
 			}
+		}
+		deleteStore(id) {
+			this.#taskReads.get(id)?.forEach(read => {
+				read.invalidated = true;
+			});
 			tasks_v2_provider_service_relationService.subTasksService.unlinkStore(id);
 			tasks_v2_provider_service_relationService.relatedTasksService.unlinkStore(id);
 			tasks_v2_provider_service_relationService.ganttService.unlinkStore(id);
@@ -1281,7 +1284,8 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		}
 		#updateTaskFields(task, taskBefore) {
 			const fields = this.#getTaskFields(task);
-			if (!this.hasChanges(taskBefore, fields)) {
+			const hasPendingGroup = !main_core.Type.isUndefined(fields.groupId) && this.#pendingGroupUpdates[taskBefore.id] > 0;
+			if (!this.hasChanges(taskBefore, fields) && !hasPendingGroup) {
 				return {};
 			}
 			return this.requestUpdate(tasks_v2_const.Endpoint.TaskUpdate, fields, taskBefore);
@@ -1296,6 +1300,23 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			}
 			return this.requestUpdate(meta.endpoint, fields, taskBefore);
 		}
+		#updateFieldVersions = {};
+		#pendingGroupUpdates = {};
+		#groupUpdateVersions = {};
+		#groupUpdateTails = {};
+		#confirmedGroupFields = {};
+		#getGroupFields(task) {
+			return {
+				groupId: task.groupId,
+				stageId: task.stageId,
+				epicId: task.epicId,
+				storyPoints: task.storyPoints,
+				canCreateEpic: task.canCreateEpic,
+				canUpdateScrumFields: task.canUpdateScrumFields,
+				placement: task.placement,
+				hasActiveSprint: task.hasActiveSprint
+			};
+		}
 		async requestUpdate(endpoint, fields, taskBefore) {
 			const id = taskBefore.id;
 			const task = mapModelToDto({
@@ -1307,24 +1328,78 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			})) {
 				return {};
 			}
-			let stageSnapshot = null;
+			if (endpoint === tasks_v2_const.Endpoint.TaskUpdate && !main_core.Type.isUndefined(fields.groupId) && this.#pendingGroupUpdates[id] > 0) {
+				return this.#requestGroupUpdate(task, fields, taskBefore);
+			}
 			try {
-				return await this.withStageSnapshot(async snapshot => {
-					stageSnapshot = snapshot;
-					const data = await tasks_v2_lib_apiClient.apiClient.post(endpoint, {
-						task
-					});
-					this.extractTask(data, true, snapshot);
-					return {};
+				const data = await tasks_v2_lib_apiClient.apiClient.post(endpoint, {
+					task
 				});
+				this.extractTask(data);
+				return {};
 			} catch (error) {
-				this.#rollbackStoreTask(id, taskBefore, fields, stageSnapshot);
+				this.updateStoreTask(id, taskBefore);
 				if (!this.#silentErrorMode) {
 					console.error(endpoint, error);
 				}
 				return {
 					[endpoint]: error.errors
 				};
+			}
+		}
+		async #requestGroupUpdate(task, fields, taskBefore) {
+			const id = task.id;
+			const fieldVersions = {
+				...this.#updateFieldVersions[id]
+			};
+			const version = this.#groupUpdateVersions[id];
+			const previous = this.#groupUpdateTails[id];
+			const completed = new Resolvable();
+			this.#groupUpdateTails[id] = completed;
+			try {
+				if (previous) {
+					await previous;
+				}
+				const data = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskUpdate, {
+					task
+				});
+				if (data === null) {
+					return {};
+				}
+				this.#confirmedGroupFields[id] = {
+					groupId: fields.groupId,
+					stageId: data?.stage?.id ?? fields.stageId ?? 0,
+					epicId: 0,
+					storyPoints: '',
+					canCreateEpic: false,
+					canUpdateScrumFields: false,
+					placement: 'none',
+					hasActiveSprint: false
+				};
+				if (version === this.#groupUpdateVersions[id]) {
+					const hasDeadlineLimit = 'maxDeadlineChanges' in fields || 'maxDeadlineChangeDate' in fields;
+					this.extractTask(data, true, null, hasDeadlineLimit);
+				}
+				return {};
+			} catch (error) {
+				const currentTask = this.getStoreTask(id);
+				const groupFields = this.#confirmedGroupFields[id];
+				const rollback = Object.fromEntries(Object.keys(fields).filter(field => !(field in groupFields) && fieldVersions[field] === this.#updateFieldVersions[id]?.[field] && JSON.stringify(currentTask?.[field]) === JSON.stringify(fields[field])).map(field => [field, taskBefore[field]]));
+				if (version === this.#groupUpdateVersions[id]) {
+					Object.assign(rollback, groupFields);
+				}
+				this.updateStoreTask(id, rollback);
+				if (!this.#silentErrorMode) {
+					console.error(tasks_v2_const.Endpoint.TaskUpdate, error);
+				}
+				return {
+					[tasks_v2_const.Endpoint.TaskUpdate]: error.errors
+				};
+			} finally {
+				completed.resolve();
+				if (this.#groupUpdateTails[id] === completed) {
+					delete this.#groupUpdateTails[id];
+				}
 			}
 		}
 		#getTaskFields(task) {
@@ -1336,6 +1411,15 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		}
 		#getFilteredFields(fields, filterSet) {
 			return Object.fromEntries(Object.entries(fields).filter(([field]) => filterSet.has(field)));
+		}
+
+		/**
+		 * A template update is rerouted to Template.update, so the task endpoints are absent from its
+		 * result and reading them there would count a rejected save as a completed action.
+		 */
+		isUpdateConfirmed(id, result, endpoints) {
+			const keys = tasks_v2_lib_idUtils.idUtils.isTemplate(id) ? [tasks_v2_const.Endpoint.TemplateUpdate] : main_core.Type.isArray(endpoints) ? endpoints : [endpoints];
+			return keys.every(endpoint => !result?.[endpoint]?.length);
 		}
 		hasChanges(task, fields) {
 			if (main_core.Type.isObject(task)) {
@@ -1350,25 +1434,10 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			}
 			await this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/insert`, task);
 		}
-		updateStoreTask(id, fields, source = 'local') {
+		updateStoreTask(id, fields) {
 			if (this.hasStoreTask(id)) {
-				const barrier = stageReadBarriers.get(id);
-				if (source === 'server' && barrier && !main_core.Type.isUndefined(fields.stageId)) {
-					const {
-						stageId,
-						...otherFields
-					} = fields;
-					this.#observeServerStage(id, stageId, barrier);
-					if (Object.keys(otherFields).length > 0) {
-						void this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/update`, {
-							id,
-							fields: otherFields
-						});
-					}
-					return;
-				}
 				if (!main_core.Type.isUndefined(fields.stageId)) {
-					this.#noteStageChange(id);
+					this.#markTaskReadStagesChanged(id);
 				}
 				void this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/update`, {
 					id,
@@ -1402,6 +1471,9 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 	}
 
 	class ReplicateCreator {
+		static createDefaultRegularityType() {
+			return tasks_v2_const.RegularityType.Schedule;
+		}
 		static createEmptyReplicateParams() {
 			return {
 				period: tasks_v2_const.ReplicationPeriod.Daily,
@@ -1412,11 +1484,35 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				times: null,
 				nextExecutionTime: null,
 				deadlineOffset: null,
+				createOffset: null,
+				completionDelay: null,
 				...ReplicateCreator.createReplicateParamsDaily(),
 				...ReplicateCreator.createReplicateParamsWeekly(),
 				...ReplicateCreator.createReplicateParamsMonthly(),
 				...ReplicateCreator.createReplicateParamsYearly()
 			};
+		}
+		static createReplicateParamsDeadline(data = {}) {
+			return {
+				createOffset: null,
+				...data
+			};
+		}
+		static createDefaultReplicationParamsDeadline() {
+			return ReplicateCreator.createReplicateParamsDeadline({
+				createOffset: 0
+			});
+		}
+		static createReplicateParamsAfterCompletion(data = {}) {
+			return {
+				completionDelay: null,
+				...data
+			};
+		}
+		static createDefaultReplicationParamsAfterCompletion() {
+			return ReplicateCreator.createReplicateParamsAfterCompletion({
+				completionDelay: 0
+			});
 		}
 		static createReplicateParamsDaily(data = {}) {
 			return {
@@ -1485,5 +1581,5 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 	exports.TaskMappers = TaskMappers;
 	exports.taskService = taskService;
 
-})(this.BX.Tasks.V2.Provider.Service = this.BX.Tasks.V2.Provider.Service || {}, BX, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Fields, BX.Event, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Fields, BX.Tasks.TaskModel, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service);
+})(this.BX.Tasks.V2.Provider.Service = this.BX.Tasks.V2.Provider.Service || {}, BX, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX.Event, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Fields, BX.Tasks.TaskModel, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service);
 //# sourceMappingURL=task-service.bundle.js.map

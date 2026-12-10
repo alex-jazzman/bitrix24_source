@@ -11,3 +11,5 @@ $MESS['BPSNMA_PD_EVENT_FIELD_CHAT'] = "Чат";
 $MESS['BPSNMA_PD_EVENT_FIELD_URL'] = "Ссылка";
 $MESS['BPSNMA_PD_CGROUP'] = "Проект";
 $MESS['BPSNMA_PD_ERROR_EMPTY_SOURCE'] = "Укажите сотрудника или проект";
+$MESS['BPSNMA_PD_ERROR_INVALID_CONTEXT'] = 'Не удалось получить встречи для заданного периода';
+$MESS['BPSNMA_PD_EVENT_LIMIT'] = 'Максимальное количество встреч';

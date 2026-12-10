@@ -171,23 +171,32 @@ import { Presets } from './presets';
 		{
 			if (BX.Filter.Utils.isKey(event, 'escape'))
 			{
-				if (this.getPopup().isShown())
+				if (BX.Dom.hasClass(this.getSearch().getContainer(), 'main-ui-filter-search--showed'))
 				{
-					BX.onCustomEvent(window, 'BX.Main.Filter:blur', [this]);
-					this.closePopup();
+					this.closePopupRegular();
+				}
+			}
+		},
 
-					if (this.getParam('VALUE_REQUIRED_MODE'))
-					{
-						this.restoreRemovedPreset();
-					}
 
-					if (this.getParam('VALUE_REQUIRED'))
-					{
-						if (!this.getSearch().getSquares().length)
-						{
-							this.getPreset().applyPinnedPreset();
-						}
-					}
+		/**
+		 * Closes the popup the regular way (Escape): blur event, closePopup, VALUE_REQUIRED branches
+		 */
+		closePopupRegular: function()
+		{
+			BX.onCustomEvent(window, 'BX.Main.Filter:blur', [this]);
+			this.closePopup();
+
+			if (this.getParam('VALUE_REQUIRED_MODE'))
+			{
+				this.restoreRemovedPreset();
+			}
+
+			if (this.getParam('VALUE_REQUIRED'))
+			{
+				if (!this.getSearch().getSquares().length)
+				{
+					this.getPreset().applyPinnedPreset();
 				}
 			}
 		},

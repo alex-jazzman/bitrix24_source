@@ -78,7 +78,7 @@
 			metadataPromise = new BX.Promise();
 
 			BX.ajax.load({
-				'url': metadataUrl,
+				'url': BX.message('phone_number_metadata_url') || metadataUrl,
 				'type': 'json',
 				'callback': function(data)
 				{

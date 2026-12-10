@@ -1,0 +1,9 @@
+.disk-last-files-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.disk-last-files-item {
+	margin: 1em 0;
+}

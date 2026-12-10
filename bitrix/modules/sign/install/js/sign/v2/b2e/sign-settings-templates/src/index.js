@@ -12,7 +12,8 @@ import { Button, ButtonSize, ButtonColor } from 'ui.buttons';
 import { HcmLinkVacancyChooser } from 'sign.v2.b2e.hcm-link-employee-selector';
 import { DocumentTemplateSend } from 'sign.v2.b2e.document-template-send';
 import { DocumentTemplateUserParty } from 'sign.v2.b2e.document-template-user-party';
-import { Api, HcmLinkMultipleVacancyEmployee } from 'sign.v2.api';
+import { Api, HcmLinkMultipleVacancyEmployee, type RunResponse } from 'sign.v2.api';
+import { WizardOperation, getWizardOperationProgress } from 'sign.v2.b2e.document-send';
 import { DocumentTemplateFilling } from 'sign.v2.b2e.document-template-filling';
 import { useDocumentTemplateFillingStore } from './store';
 
@@ -37,6 +38,18 @@ import './../../../sign-settings/src/style.css';
 export { useDocumentTemplateFillingStore };
 export type { B2ETemplatesSignSettingsOptions, DocumentSettings, DocumentSettingsByTemplateDocumentUid };
 
+type B2ETemplatesSignSettingsDependencies = {
+	api?: Api,
+	documentUserParty?: DocumentTemplateUserParty,
+	documentFilling?: DocumentTemplateFilling,
+	documentSend?: DocumentTemplateSend,
+	wizardOperation?: WizardOperation,
+	region?: string,
+	closeSuccess?: () => void,
+	notifySuccess?: () => void,
+	notifyFailure?: () => void,
+};
+
 export class B2ETemplatesSignSettings
 {
 	#cache: MemoryCache<any> = new MemoryCache();
@@ -54,6 +67,12 @@ export class B2ETemplatesSignSettings
 	#container: ?HTMLElement = null;
 	#confirmPopup: ?MessageBox = null;
 	#region: string;
+	#handOutEnabled: boolean;
+	#wizardOperation: WizardOperation;
+	#completionPromise: ?Promise<boolean> = null;
+	#closeSuccess: () => void;
+	#notifySuccess: () => void;
+	#notifyFailure: () => void;
 	// The text the created documents carry on the server. Nothing is read back from them: they are
 	// created by this wizard from templates and start without a message (inviteMessage is not
 	// copied to a document made from a template), and the slider builds the wizard anew on every
@@ -64,24 +83,38 @@ export class B2ETemplatesSignSettings
 		templateIds: number[] = [],
 		sliderUrl: string = '',
 		options: ?B2ETemplatesSignSettingsOptions = null,
+		dependencies: B2ETemplatesSignSettingsDependencies = {},
 	)
 	{
-		this.#region = Extension.getSettings('sign.v2.b2e.sign-settings-templates').get('region');
+		this.#region = dependencies.region
+			?? Extension.getSettings('sign.v2.b2e.sign-settings-templates').get('region')
+		;
 		this.#templateIds = templateIds;
+		this.#handOutEnabled = options?.handOutEnabled === true;
 		this.#store = createPinia();
-		this.#api = new Api();
+		this.#api = dependencies.api ?? new Api();
 		this.#piniaInitStubApp = BitrixVue.createApp({});
 		this.#piniaInitStubApp.use(this.#store);
 		useDocumentTemplateFillingStore().setRuRegionFieldsVisible(this.#isRuRegionFieldsVisible());
-		this.#documentSend = new DocumentTemplateSend(this.#store);
+		this.#documentSend = dependencies.documentSend ?? new DocumentTemplateSend(this.#store);
 		this.#documentSend.subscribe('close', () => this.#closeSlider());
 
-		this.#documentFilling = new DocumentTemplateFilling({
+		this.#documentFilling = dependencies.documentFilling ?? new DocumentTemplateFilling({
 			store: this.#store,
 		});
 
-		// the store stays out of the signers step, as before; only the preselect is new
-		this.#documentUserParty = new DocumentTemplateUserParty(undefined, options?.preselectedSigners);
+		this.#documentUserParty = dependencies.documentUserParty ?? new DocumentTemplateUserParty(
+			undefined,
+			options?.preselectedSigners,
+			{
+				handOutEnabled: this.#handOutEnabled,
+				templateIds: this.#templateIds,
+			},
+		);
+		this.#wizardOperation = dependencies.wizardOperation ?? new WizardOperation();
+		this.#closeSuccess = dependencies.closeSuccess ?? (() => this.#closeTemplateGridSlider());
+		this.#notifySuccess = dependencies.notifySuccess ?? (() => this.#showCompleteNotification());
+		this.#notifyFailure = dependencies.notifyFailure ?? (() => this.#showFailureNotification());
 		this.#sliderUrl = sliderUrl;
 		this.#subscribeSliderCloseEvent();
 	}
@@ -203,49 +236,150 @@ export class B2ETemplatesSignSettings
 				return userParty.getLayout();
 			},
 			title: Loc.getMessage('SIGN_SETTINGS_TEMPLATES_STEP_EMPLOYEES_TITLE'),
-			beforeCompletion: async (): Promise<boolean> => {
-				if (!userParty.validate())
-				{
-					return false;
-				}
-
-				try
-				{
-					this.#showSendLayout();
-					await this.#createDocumentsAndSaveToStorageIfNotCreated();
-					await this.#updateCreatedDocumentsSettings();
-					// the message must be stored before configure, otherwise invitations are sent without it
-					await this.#saveInviteMessage();
-					await this.#documentUserParty.syncMembers();
-					await this.#waitAllIntegrationMapped();
-					await this.#waitAllIntegrationEmployeesSelected();
-					await this.#configure();
-					this.#setConfigured();
-					await this.#waitForFillAndStartComplete();
-
-					this.#closeTemplateGridSlider();
-					this.#showCompleteNotification();
-
-					return true;
-				}
-				catch (e)
-				{
-					if (e)
-					{
-						console.error(e);
-					}
-
-					if (this.#isConfigured())
-					{
-						return true;
-					}
-
-					this.#hideSendLayout();
-
-					return false;
-				}
-			},
+			beforeCompletion: (): Promise<boolean> => this.complete(),
 		};
+	}
+
+	complete(): Promise<boolean>
+	{
+		if (!this.#documentUserParty.validate())
+		{
+			return Promise.resolve(false);
+		}
+
+		if (this.#completionPromise)
+		{
+			return this.#completionPromise;
+		}
+
+		this.#completionPromise = this.#complete().then((result) => {
+			if (!result)
+			{
+				this.#completionPromise = null;
+			}
+
+			return result;
+		});
+
+		return this.#completionPromise;
+	}
+
+	async #complete(): Promise<boolean>
+	{
+		try
+		{
+			this.#showSendLayout();
+			await this.#createDocumentsAndSaveToStorageIfNotCreated();
+			await this.#documentUserParty.setCreatedDocumentIds(this.#getCreatedDocumentIds());
+			const selection = this.#documentUserParty.getRecipientSelection();
+			const restored = this.#handOutEnabled && selection?.enabled === true
+				&& Type.isFunction(this.#wizardOperation.restore)
+				? await this.#wizardOperation.restore(this.#getCreatedDocumentIds())
+				: null
+			;
+			if (restored === null)
+			{
+				await this.#updateCreatedDocumentsSettings();
+				// the message must be stored before configure, otherwise invitations are sent without it
+				await this.#saveInviteMessage();
+				const preview = this.#documentUserParty.getRecipientPreview();
+				const isHandOutOnly = this.#handOutEnabled && selection?.enabled === true
+					&& preview?.signerCount === 0 && preview.handOutCount > 0
+				;
+				if (isHandOutOnly)
+				{
+					await this.#api.wizardRecipients.prepareHandOutOnly({
+						...selection, documentIds: this.#getCreatedDocumentIds(),
+					});
+				}
+				else
+				{
+					await this.#documentUserParty.syncMembers();
+				}
+			}
+
+			let isSuccessful = true;
+			if (!this.#handOutEnabled || selection?.enabled !== true)
+			{
+				await this.#runLegacyCompletion();
+			}
+			else
+			{
+				const response = await this.#runWizardOperation(selection, restored);
+				isSuccessful = this.#isWizardOperationSuccessful(response);
+			}
+
+			this.#closeSuccess();
+			if (isSuccessful)
+			{
+				this.#notifySuccess();
+			}
+			else
+			{
+				this.#notifyFailure();
+			}
+
+			return true;
+		}
+		catch (error)
+		{
+			if (error)
+			{
+				console.error(error);
+			}
+
+			if (this.#isConfigured())
+			{
+				return true;
+			}
+
+			this.#hideSendLayout();
+
+			return false;
+		}
+	}
+
+	async #runLegacyCompletion(): Promise<void>
+	{
+		await this.#waitAllIntegrationMapped();
+		await this.#waitAllIntegrationEmployeesSelected();
+		await this.#configure();
+		this.#setConfigured();
+		await this.#waitForFillAndStartComplete();
+	}
+
+	async #runWizardOperation(selection, restored: ?RunResponse): Promise<RunResponse>
+	{
+		const signerCount = this.#documentUserParty.getRecipientPreview()?.signerCount
+			?? selection.signers.length
+		;
+		if (restored === null && signerCount > 0)
+		{
+			await this.#waitAllIntegrationMapped();
+			await this.#waitAllIntegrationEmployeesSelected();
+		}
+
+		const documentIds = this.#getCreatedDocumentIds();
+		const response = restored ?? await this.#wizardOperation.run({
+			...selection,
+			documentIds,
+		});
+
+		return this.#wizardOperation.waitForCompletion(
+			response,
+			(value) => this.#setSendProgress(getWizardOperationProgress(value)),
+		);
+	}
+
+	#isWizardOperationSuccessful(response: RunResponse): boolean
+	{
+		const terminalStates = new Set(['done', 'skipped']);
+
+		return terminalStates.has(response.signing.state)
+			&& terminalStates.has(response.handOut.state)
+			&& response.signing.failedCount === 0
+			&& response.handOut.failedCount === 0
+		;
 	}
 
 	#getStepsMetadata(): Metadata
@@ -319,12 +453,22 @@ export class B2ETemplatesSignSettings
 	#showSendLayout(): void
 	{
 		this.#setSendProgress(0);
+		if (!this.#wizardLayout || !this.#sendLayout)
+		{
+			return;
+		}
+
 		Dom.style(this.#wizardLayout, 'display', 'none');
 		Dom.show(this.#sendLayout);
 	}
 
 	#hideSendLayout(): void
 	{
+		if (!this.#wizardLayout || !this.#sendLayout)
+		{
+			return;
+		}
+
 		Dom.hide(this.#sendLayout);
 		Dom.style(this.#wizardLayout, 'display', 'block');
 	}
@@ -392,6 +536,14 @@ export class B2ETemplatesSignSettings
 		window.top.BX.UI.Notification.Center.notify({
 			content: notificationText,
 			autoHideDelay: 4000,
+		});
+	}
+
+	#showFailureNotification(): void
+	{
+		window.top.BX.UI.Notification.Center.notify({
+			content: Loc.getMessage('SIGN_SETTINGS_TEMPLATES_HAND_OUT_FAILED_NOTIFICATION_TEXT'),
+			autoHideDelay: 6000,
 		});
 	}
 
@@ -719,6 +871,7 @@ export class B2ETemplatesSignSettings
 
 	#unmountVueApps(): void
 	{
+		this.#wizardOperation.dispose();
 		this.#documentFilling.unmount();
 		this.#documentSend.unmount();
 		this.#documentUserParty.unmount();

@@ -1,12 +1,12 @@
 <?php
 $MESS["BITRIX24_AIR_COPYRIGHT"] = "&copy; #CURRENT_YEAR# Bitrix24";
 $MESS['BITRIX24_AIR_LANGUAGE_MENU_ARIA'] = 'Interface language';
-$MESS['BITRIX24_AIR_LANGUAGE_SWITCHING_ANNOUNCEMENT'] = 'Changing language to #LANGUAGE#. Page will reload';
+$MESS['BITRIX24_AIR_LANGUAGE_SWITCHING_ANNOUNCEMENT'] = 'Changing language to #LANGUAGE#. The page will reload.';
 $MESS['BITRIX24_AIR_LANGUAGE_TRIGGER_ARIA'] = 'Select interface language, current: #LANGUAGE#';
 $MESS["BITRIX24_AIR_MENU_CLOUDMAN"] = "Helpdesk";
 $MESS["BITRIX24_AIR_PARTNER_CONNECT"] = "Contact partner";
 $MESS["BITRIX24_AIR_PARTNER_ORDER"] = "Implementation request";
-$MESS['BITRIX24_AIR_PARTNER_ORDER_MSGVER_1'] = 'Request consultation';
+$MESS['BITRIX24_AIR_PARTNER_ORDER_MSGVER_1'] = 'Request assistance';
 $MESS["BITRIX24_AIR_PARTNER_POPUP_BUTTON"] = "submit request";
 $MESS["BITRIX24_AIR_PARTNER_POPUP_TITLE"] = "Bitrix24 implementation, integration and customization";
 $MESS["BITRIX24_AIR_PRINT"] = "Print";

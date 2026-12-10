@@ -1,4 +1,7 @@
+import { Loc } from 'main.core';
 import { Popup } from 'main.popup';
+
+let hintCounter = 0;
 
 const ActionHint = {
 	props: {
@@ -8,8 +11,11 @@ const ActionHint = {
 	},
 	data()
 	{
+		hintCounter++;
+
 		return {
 			timer: null,
+			descriptionId: `inventory-management-action-hint-${hintCounter}`,
 		};
 	},
 	created()
@@ -42,6 +48,38 @@ const ActionHint = {
 		{
 			this.closePopup();
 		},
+		showNow(event)
+		{
+			clearTimeout(this.timer);
+			this.popup.setBindElement(event.currentTarget);
+			this.popup.show();
+		},
+		onClick(event)
+		{
+			if (event.detail !== 0)
+			{
+				// A pointer click on the hint area keeps picking the card, as before.
+				return;
+			}
+
+			event.stopPropagation();
+			this.toggle(event);
+		},
+		toggle(event)
+		{
+			if (this.popup.isShown())
+			{
+				this.closePopup();
+
+				return;
+			}
+
+			this.showNow(event);
+		},
+		getAccessibleName(): string
+		{
+			return Loc.getMessage('CATALOG_STORE_ENABLE_WIZARD_HINT_ARIA');
+		},
 		closePopup()
 		{
 			clearTimeout(this.timer);
@@ -49,11 +87,20 @@ const ActionHint = {
 		},
 	},
 	template: `
-		<div
+		<button
+			type="button"
+			class="inventory-management__action-hint"
+			:aria-label="getAccessibleName()"
+			:aria-describedby="descriptionId"
 			@mouseenter="mouseenter"
 			@mouseleave="mouseleave"
-			class="inventory-management__action-hint">
-		</div>
+			@focus="showNow"
+			@blur="closePopup"
+			@click="onClick"
+			@keydown.esc="closePopup"
+		>
+			<span :id="descriptionId" class="inventory-management__visually-hidden">{{ title }}</span>
+		</button>
 	`,
 };
 

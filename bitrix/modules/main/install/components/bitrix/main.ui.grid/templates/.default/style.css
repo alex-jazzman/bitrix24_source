@@ -763,6 +763,18 @@ span.main-grid-cell-head-container { box-sizing: border-box; }
 	min-width: 0;
 }
 
+/* A user field renders its value through the markup it also uses for editing, where the item
+   holding the value is sized for an input and a calendar icon: core_uf.css gives the date and
+   datetime item a `min-width: 160px`. A grid cell shows that markup in view mode, with neither
+   input nor icon, so a column narrowed below 160px was held open by a width its content has no
+   use for here, and the value was drawn over the next column. The column sets the width.
+   The edit template of a date field uses these same classes, and there the width is needed:
+   a grid that renders one inside a cell container would need to opt out of this rule. */
+.main-grid-cell-content .fields.field-wrap,
+.main-grid-cell-content .fields.field-item {
+	min-width: 0;
+}
+
 /* The horizontal clipping below cuts the focus ring of whatever is focused at the edge of a cell —
    measured on the assignee card, the ring is lost against the very edge with no gap on the left.
    A cell stops clipping while it holds the focus: only one cell is focused at a time, and its
@@ -932,6 +944,12 @@ html[data-input-modality="keyboard"] .main-grid-row-body > .main-grid-cell > .ma
 	margin-left: 0;
 	width: auto;
 	height: auto;
+}
+
+/* The editor container is left-aligned for every editor, but a Y/N value is aligned the way
+   its column is: the checkbox follows the column so it appears under the value just clicked. */
+.main-grid-cell > .main-grid-editor-container:has(> .main-grid-editor-checkbox) {
+	text-align: inherit;
 }
 
 /* Tbody Content*/
@@ -1671,6 +1689,9 @@ label.main-grid-checkbox {
 	margin-left: -11px;
 	padding-left: 10px;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
+}
+
+.main-grid-editor-text {
 	line-height: 35px;
 }
 
@@ -1866,6 +1887,19 @@ label.main-grid-checkbox {
 	overflow: visible;
 	table-layout: auto;
 }
+
+/* A control of the panel is bounded by the width of the panel rather than by a column,
+   so the grid-wide max-width would only cut off the longer wordings of other locales. */
+.main-grid-action-panel .main-dropdown-inner { max-width: none; }
+
+/* Shown in full, the controls no longer fit one line on every locale, and a table cell
+   does not wrap: they have to be inline boxes to move to the next line instead of
+   carrying the apply button off the page. The hidden containers go along, since a table
+   cell left among inline boxes breaks the line. An inline block keeps the inside of a
+   container laid out as the cell did: a text field still takes the whole container,
+   under its label. */
+.main-grid-action-panel .main-grid-panel-control-container,
+.main-grid-action-panel .main-grid-panel-hidden-control-container { display: inline-block; }
 
 .main-grid-action-panel .main-grid-panel-date,
 .main-grid-action-panel .main-grid-panel-date .main-ui-date-input {
@@ -2890,17 +2924,6 @@ label.main-grid-checkbox {
 	padding-right: 20px;
 }
 
-.main-ui-grid-row-editor-actions-panel {
-	background-color: #ffffff;
-	position: absolute;
-	top: 0;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	padding-left: 20px;
-	padding-top: 9px;
-}
-
 .main-grid-head-title .ui-hint {
 	display: inline-flex;
 	align-items: center;
@@ -3213,4 +3236,10 @@ th[class*="main-grid-column-color-"]::before {
 
 .main-grid-action-panel .ui-btn[class*="ui-btn-icon-"] {
 	padding-left: 30px;
+}
+
+.main-grid-settings-window-list-error {
+	padding: 20px;
+	color: var(--ui-color-text-alert);
+	text-align: center;
 }

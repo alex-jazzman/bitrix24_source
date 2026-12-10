@@ -1,3 +1,2 @@
-<?
-$MESS["CLO_INSTALL"] = "Cloud Storages module installation.";
-?>
+<?php
+$MESS['CLO_INSTALL'] = "Cloud Storages module installation.";

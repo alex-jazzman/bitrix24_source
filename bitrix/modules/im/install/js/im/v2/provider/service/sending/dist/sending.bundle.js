@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core, main_core_events, ui_pageContext, im_v2_application_core, im_v2_const, im_v2_lib_feature, im_v2_lib_logger, im_v2_lib_rest, im_v2_lib_utils, im_v2_provider_service_message) {
+(function (exports, main_core, main_core_events, ui_pageContext, im_v2_application_core, im_v2_const, im_v2_lib_collab, im_v2_lib_feature, im_v2_lib_logger, im_v2_lib_notifier, im_v2_lib_rest, im_v2_lib_utils, im_v2_provider_service_message) {
 	'use strict';
 
 	/**
@@ -188,12 +188,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return Promise.resolve();
 			}
 			this.#removeMessageError(tempMessageId);
-			const message = this.#prepareMessage({
+			const prepared = this.#prepareMessage({
 				text: unsentMessage.text,
 				dialogId,
 				tempMessageId: unsentMessage.id,
 				replyId: unsentMessage.replyId
 			});
+
+			// повтор — обычное действие после сетевой ошибки, и запуск не должен приехать к помощнику
+			// неразмеченным: пометка берётся из самого сообщения, а не собирается заново из чата
+			const message = unsentMessage.aiRequestTemplate ? this.#withAiRequestTemplate(prepared, unsentMessage.aiRequestTemplate) : prepared;
 			if (main_core.Type.isStringFilled(unsentMessage.forward.id)) {
 				const [, forwardId] = unsentMessage.forward.id.split('/');
 				const forwardUuidMap = {
@@ -212,6 +216,46 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				messageId: message.temporaryId
 			});
 			return this.#sendAndProcessMessage(message);
+		}
+
+		/**
+		 * Запуск записи библиотеки сценариев: обычная отправка сообщения, к которой добавлена пометка
+		 * происхождения — ключ записи, её вид и версия. Значения кладутся поверх подготовленного
+		 * сообщения: внутренний сборщик параметров копилота отдаёт пустой объект для чата не того типа
+		 * и молча потерял бы их.
+		 */
+		async sendAiRequestTemplate(params) {
+			const {
+				text = '',
+				template
+			} = params;
+			if (!main_core.Type.isStringFilled(text) || !template) {
+				return Promise.resolve();
+			}
+			im_v2_lib_logger.Logger.warn('SendingService: sendAiRequestTemplate', params);
+			const prepared = this.#prepareMessage(params);
+			return this.#processMessageSending(this.#withAiRequestTemplate(prepared, template));
+		}
+		#withAiRequestTemplate(message, template) {
+			const copilot = {
+				...message.copilot,
+				aiRequestTemplateId: template.id,
+				aiRequestTemplateType: template.type,
+				aiRequestTemplateVersion: template.version
+			};
+
+			// раздел необязателен: умолчания у него нет, и неизвестный раздел не оставляет поля вовсе
+			if (main_core.Type.isStringFilled(template.section)) {
+				copilot.aiRequestTemplateSection = template.section;
+			}
+			return {
+				...message,
+				// в неотправленном сообщении значения нужны целиком: из них собирается повтор отправки
+				aiRequestTemplate: {
+					...template
+				},
+				copilot
+			};
 		}
 		async sendCopilotPrompt(copilotPromptMessageParams) {
 			const {
@@ -243,6 +287,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const sendResult = await this.#sendMessageToServer(message, mcpAuthId).catch(errors => {
 				this.#updateMessageError(message.temporaryId);
 				this.#logSendErrors(errors, 'sendAndProcessMessage');
+				this.#notifySendRefusal(errors);
 			});
 			im_v2_lib_logger.Logger.warn('SendingService: sendAndProcessMessage result -', sendResult);
 			const {
@@ -251,6 +296,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (!id) {
 				return Promise.resolve();
 			}
+			this.#applyCommentInfo(sendResult.commentInfo);
 			this.#updateModels({
 				oldId: message.temporaryId,
 				newId: id,
@@ -378,7 +424,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (hasMessageText || hasMessageFile || hasMessageSticker) {
 				void this.#store.dispatch('recent/update', {
 					dialogId: message.dialogId,
-					fields: {
+					fields: im_v2_lib_collab.showsNestedPreview(message.dialogId) ? {
+						ownMessageId: message.temporaryId
+					} : {
 						messageId: message.temporaryId
 					}
 				});
@@ -424,6 +472,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				newId,
 				dialogId
 			} = params;
+
+			// A cleanup ran while the send was on its way, and the server has hidden the message it now
+			// answers with: the message being sent leaves, and neither the chat nor the recent item is
+			// pointed at an id the server no longer shows.
+			const {
+				chatId
+			} = this.#getDialog(dialogId);
+			if (this.#store.getters['messages/isBehindHistoryBorder'](chatId, newId)) {
+				void this.#store.dispatch('messages/delete', {
+					id: oldId
+				});
+				return;
+			}
 			void this.#store.dispatch('messages/updateWithId', {
 				id: oldId,
 				fields: {
@@ -443,7 +504,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			});
 			void this.#store.dispatch('recent/update', {
 				dialogId,
-				fields: {
+				fields: im_v2_lib_collab.showsNestedPreview(dialogId) ? {
+					ownMessageId: newId
+				} : {
 					messageId: newId
 				}
 			});
@@ -461,6 +524,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				fields: {
 					error: true
 				}
+			});
+		}
+		#applyCommentInfo(commentInfo) {
+			if (!main_core.Type.isPlainObject(commentInfo) || !main_core.Type.isNumber(commentInfo.messageId) || !main_core.Type.isNumber(commentInfo.replyCount)) {
+				return;
+			}
+			const currentCommentInfo = this.#store.getters['messages/comments/getByMessageId'](commentInfo.messageId);
+			if ((currentCommentInfo?.replyCount ?? 0) >= commentInfo.replyCount) {
+				return;
+			}
+			void this.#store.dispatch('messages/comments/set', commentInfo);
+			void this.#store.dispatch('messages/comments/setLastUser', {
+				messageId: commentInfo.messageId,
+				newUserId: im_v2_application_core.Core.getUserId()
 			});
 		}
 		#removeMessageError(messageId) {
@@ -517,6 +594,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				uuidMap = {},
 				failureMap = {}
 			} = response;
+			this.#applyCommentInfo(response.commentInfo);
 			if (id) {
 				this.#updateModels({
 					oldId: commentMessage.temporaryId,
@@ -563,7 +641,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				commentMessage: null,
 				dialogId
 			});
-			return this.#sendMessageToServer(requestParams);
+			return this.#sendMessageToServer(requestParams).then(response => {
+				this.#applyCommentInfo(response.commentInfo);
+				return response;
+			});
 		}
 		#prepareForwardMessages(params, forwardUuidMap) {
 			const {
@@ -696,6 +777,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const currentUser = im_v2_application_core.Core.getUserId();
 			return `${dialogId}:${currentUser}/${messageId}`;
 		}
+
+		/**
+		 * A discussion names the reason it refuses a message, and that name is the only thing the user can be
+		 * told: the error flag left on the message shows a retry is possible but not why the send failed. The
+		 * flag stays where it was - the text is an addition to the retry, not a replacement of it - and a
+		 * refusal of any other reason is still shown by nothing but the flag.
+		 */
+		#notifySendRefusal(errors) {
+			im_v2_lib_notifier.Notifier.chat.handleSendError(errors);
+		}
 		#logSendErrors(errors, methodName) {
 			errors.forEach(error => {
 				console.error(`SendingService: ${methodName} error: code: ${error.code} message: ${error.message}`);
@@ -730,6 +821,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					forwardUuidMap
 				});
 				this.#logSendErrors(errors, 'forwardMessage');
+				this.#notifySendRefusal(errors);
 				return false;
 			}
 		}
@@ -739,12 +831,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return {};
 			}
 			const store = im_v2_application_core.Core.getStore();
+			const isLegacyCopilot = !im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptV2Available);
 			const isReasoningEnabled = store.getters['copilot/chats/isReasoningEnabled'](dialogId);
+			const isResearchEnabled = store.getters['copilot/chats/isResearchEnabled'](dialogId);
 			const isForceSearchEnabled = store.getters['copilot/chats/isForceSearchEnabled'](dialogId);
 			const isAgentModeEnabled = store.getters['copilot/chats/isAgentModeEnabled'](dialogId);
 			const copilot = {};
-			if (isReasoningEnabled) {
+			if (isLegacyCopilot && isReasoningEnabled) {
 				copilot.reasoning = 'Y';
+			} else if (!isLegacyCopilot && im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptResearchAvailable) && isResearchEnabled) {
+				copilot.research = 'Y';
 			}
 			if (isForceSearchEnabled) {
 				copilot.forceSearch = 'Y';
@@ -843,5 +939,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	exports.SendingService = SendingService;
 
-})(this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {}, BX, BX.Event, BX.UI.PageContext, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service);
+})(this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {}, BX, BX.Event, BX.UI.PageContext, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service);
 //# sourceMappingURL=sending.bundle.js.map

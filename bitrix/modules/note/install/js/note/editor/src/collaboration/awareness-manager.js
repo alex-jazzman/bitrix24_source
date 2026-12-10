@@ -1,5 +1,5 @@
 import { Type } from 'main.core';
-import { DocumentService } from '../application/document-service';
+import { getDocumentService } from '../application/document-service';
 import {
 	HEARTBEAT_INTERVAL_MS,
 	STALE_CHECK_INTERVAL_MS,
@@ -591,7 +591,7 @@ export class AwarenessManager
 
 		if (data.type === 'join')
 		{
-			DocumentService.sendAwareness({
+			getDocumentService().sendAwareness({
 				documentId: this.#documentId,
 				data,
 			}).catch(() => {});
@@ -611,7 +611,7 @@ export class AwarenessManager
 		}
 		else
 		{
-			DocumentService.sendAwareness({
+			getDocumentService().sendAwareness({
 				documentId: this.#documentId,
 				data,
 			}).catch(() => {});

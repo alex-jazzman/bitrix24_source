@@ -149,6 +149,7 @@ export class CopilotInput extends EventEmitter
 
 	clear(): void
 	{
+		this.#isLoading = false;
 		this.#setTextareaValue('', false);
 		this.#voiceButton?.enable();
 	}

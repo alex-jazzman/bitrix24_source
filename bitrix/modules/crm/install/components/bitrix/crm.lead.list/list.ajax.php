@@ -1151,7 +1151,7 @@ elseif ($action === 'PROCESS_BATCH_CONVERSION' && check_bitrix_sessid())
 
 	if(!is_array($progressData))
 	{
-		__CrmLeadListEndResponse(array('STATE' => 'ERROR', 'ERROR' => 'NOT FOUND'));
+		__CrmLeadListEndResponse(array('STATUS' => 'ERROR', 'ERROR' => 'NOT FOUND'));
 	}
 
 	$enableUserFieldCheck = isset($progressData['ENABLE_USER_FIELD_CHECK'])

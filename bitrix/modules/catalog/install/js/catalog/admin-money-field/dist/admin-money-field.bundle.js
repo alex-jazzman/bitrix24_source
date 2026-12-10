@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, currency_currencyCore) {
+(function (exports, main_core, currency_currencyCore, catalog_moneyRounding) {
 	'use strict';
 
 	const MARKER = 'catalog-money-edit';
@@ -12,6 +12,7 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.#bound = true;
+			main_core.Event.bind(document, 'input', this.#handleInput, true);
 			main_core.Event.bind(document, 'change', this.#handleChange, true);
 			main_core.Event.bind(document, 'submit', this.#handleSubmit, true);
 		}
@@ -45,11 +46,7 @@ this.BX = this.BX || {};
 			return Number.isNaN(num) ? null : num;
 		}
 		#format(rawValue, currency) {
-			const num = this.#parseAmount(rawValue);
-			if (num === null) {
-				return '';
-			}
-			return num.toFixed(this.#getDecimals(currency));
+			return catalog_moneyRounding.formatMoneyForDisplay(rawValue, this.#getDecimals(currency));
 		}
 		#getCurrencyControl(input) {
 			const id = input.getAttribute('data-money-currency-source');
@@ -90,7 +87,7 @@ this.BX = this.BX || {};
 				return;
 			}
 			const decimals = this.#getDecimals(this.#getCurrency(input));
-			if (current.toFixed(decimals) === rawNum.toFixed(decimals)) {
+			if (catalog_moneyRounding.formatMoneyForDisplay(input.value, decimals) === catalog_moneyRounding.formatMoneyForDisplay(raw, decimals)) {
 				input.value = raw;
 			}
 		}
@@ -106,6 +103,13 @@ this.BX = this.BX || {};
 			}
 			callback();
 		}
+		#handleInput = event => {
+			const target = this.#toElement(event.target);
+			if (this.#isMoneyInput(target)) {
+				const input = target;
+				input.setAttribute('data-money-raw', input.value);
+			}
+		};
 		#handleChange = event => {
 			const target = this.#toElement(event.target);
 			if (this.#isMoneyInput(target)) {
@@ -143,5 +147,5 @@ this.BX = this.BX || {};
 	exports.AdminMoneyField = AdminMoneyField;
 	exports.adminMoneyField = adminMoneyField;
 
-})(this.BX.Catalog = this.BX.Catalog || {}, BX, BX.Currency);
+})(this.BX.Catalog = this.BX.Catalog || {}, BX, BX.Currency, BX.Catalog);
 //# sourceMappingURL=admin-money-field.bundle.js.map

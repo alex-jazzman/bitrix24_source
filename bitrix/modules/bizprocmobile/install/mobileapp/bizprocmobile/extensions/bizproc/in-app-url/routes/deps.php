@@ -2,7 +2,7 @@
 
 return [
 	'extensions' => [
-		'in-app-url',
+		'in-app-url/portal-page',
 		'require-lazy',
 	],
 ];

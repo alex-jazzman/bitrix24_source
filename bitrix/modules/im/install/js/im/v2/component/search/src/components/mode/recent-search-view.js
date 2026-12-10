@@ -23,9 +23,11 @@ import {
 	SearchNavigationController,
 	type NavigationDescriptor,
 } from '../../classes/search-navigation';
+import { armCursorHoldOnOpen, consumeCursorHoldOnOpen } from '../../helpers/cursor-hold-on-open';
 import { getCarouselItems } from '../../helpers/get-carousel-items';
 import { getFirstItemFromSearchResults } from '../../helpers/get-first-search-item';
 import { isOwnSearchArea } from '../../helpers/is-own-search-area';
+import { findCursorMove, isCursorShownByKey } from '../../helpers/search-cursor-keys';
 import {
 	getSearchGroupId,
 	getSearchGroupTitleId,
@@ -40,38 +42,27 @@ import { SearchItem } from '../elements/search-item';
 
 import '../css/chat-search.css';
 
-type CursorMove = (cursor: SearchNavigationController) => void;
-
-// Key code -> cursor intent: the controller knows nothing about keys, and this is the whole mapping.
-// Split by what the move is counted from: a relative one steps away from the item the cursor stands on,
-// an absolute one lands on the same item wherever it stood. Only the first kind needs the user to have
-// been shown that item -- see isCursorShownByKey.
-const RelativeCursorMoveByKey: { [string]: CursorMove } = Object.freeze({
-	ArrowDown: (cursor: SearchNavigationController) => cursor.moveDown(),
-	ArrowUp: (cursor: SearchNavigationController) => cursor.moveUp(),
-});
-
-const AbsoluteCursorMoveByKey: { [string]: CursorMove } = Object.freeze({
-	Home: (cursor: SearchNavigationController) => cursor.moveToStart(),
-	End: (cursor: SearchNavigationController) => cursor.moveToEnd(),
-});
-
-const CursorMoveByKey: { [string]: CursorMove } = Object.freeze({
-	...RelativeCursorMoveByKey,
-	...AbsoluteCursorMoveByKey,
-});
-
-// Horizontal moves belong to the carousel row alone: in the lists the arrows keep moving the caret
-// through the query text. Relative as well: the step is counted from the tile the cursor stands on.
-const CarouselCursorMoveByKey: { [string]: CursorMove } = Object.freeze({
-	ArrowLeft: (cursor: SearchNavigationController) => cursor.moveLeft(),
-	ArrowRight: (cursor: SearchNavigationController) => cursor.moveRight(),
-});
+// Stands in for the scroll wrapper while the parent owns the scroll: renders the results container as it is
+// and adds no node of its own. The `scroll` event is declared so the listener of the wrapper has an owner
+// instead of falling through onto a fragment root.
+const NoScrollWrapper = {
+	name: 'NoScrollWrapper',
+	emits: ['scroll'],
+	template: '<slot />',
+};
 
 // @vue/component
 export const RecentSearchView = {
 	name: 'ChatSearch',
-	components: { ScrollWithGradient, SearchItem, SearchEmptyState, RecentEmptyState, RecentUsersCarousel, Loader },
+	components: {
+		ScrollWithGradient,
+		NoScrollWrapper,
+		SearchItem,
+		SearchEmptyState,
+		RecentEmptyState,
+		RecentUsersCarousel,
+		Loader,
+	},
 	props: {
 		searchResult: {
 			type: Array,
@@ -112,18 +103,72 @@ export const RecentSearchView = {
 			type: Number,
 			default: 0,
 		},
+		// Optional display parameters of the composite results below. Every default reproduces the behaviour
+		// of the search screen as it is today, and only the SearchResults layer turns any of them on.
+		visibleItemsLimit: {
+			type: Number,
+			default: null,
+		},
+		withOwnScroll: {
+			type: Boolean,
+			default: true,
+		},
+		withOwnEmptyState: {
+			type: Boolean,
+			default: true,
+		},
+		withOwnListbox: {
+			type: Boolean,
+			default: true,
+		},
+		// Whether the cursor over these results is this component's own. Turned off by the layer of the
+		// composite results: there the rows of the chats are one section of a longer order, and a cursor of
+		// this component would be a second subscriber of the key channel - one keystroke, two actions.
+		withOwnNavigation: {
+			type: Boolean,
+			default: true,
+		},
+		// Position of the cursor and visibility of its mark while the layer owns them. Traversal indexes of
+		// the whole composite results, so they are compared with the published index of a row as they are.
+		activeNavIndex: {
+			type: Number,
+			default: null,
+		},
+		isCursorVisible: {
+			type: Boolean,
+			default: false,
+		},
+		navIndexBase: {
+			type: Number,
+			default: 0,
+		},
+		// Id of the title of the group, rendered by the layer: the component never renders a section title of
+		// the query branch itself, so its group is named by the node the user actually sees.
+		groupTitleId: {
+			type: String,
+			default: null,
+		},
 	},
-	emits: ['openItem', 'closeSearch', 'clickItem', 'openContextMenu', 'closeContextMenu'],
+	emits: [
+		'openItem',
+		'closeSearch',
+		'clickItem',
+		'openContextMenu',
+		'closeContextMenu',
+		'activeNavIndexChanged',
+		'navigationOrder',
+	],
 	data(): JsonObject
 	{
 		return {
-			// Mirror of the cursor position: the controller itself must stay out of the reactive state, so
-			// the template reads the active traversal index from here.
-			activeNavIndex: null,
+			// Mirror of the position of the own cursor: the controller itself must stay out of the reactive
+			// state, so the template reads the active traversal index from here. Named apart from the
+			// parameter of the same fact: while the layer owns the cursor this component holds none.
+			ownActiveNavIndex: null,
 			// Kept apart from the position on purpose: the cursor stands on an item from the very first
 			// moment, but its mark is only shown once the user is known to be on the keyboard -- the same
 			// rule the browsers apply to :focus-visible.
-			isCursorVisible: false,
+			isOwnCursorVisible: false,
 		};
 	},
 	computed: {
@@ -155,6 +200,17 @@ export const RecentSearchView = {
 		{
 			return this.showLatestSearchResult && this.showUsersCarousel;
 		},
+		visibleSearchResult(): SearchResultItem[]
+		{
+			// The traversal order is built from this very list, so a cut off row is never walked onto: the
+			// order and the markup keep telling the same story.
+			if (this.visibleItemsLimit === null)
+			{
+				return this.searchResult;
+			}
+
+			return this.searchResult.slice(0, this.visibleItemsLimit);
+		},
 		isEmptyState(): boolean
 		{
 			return this.searchResult.length === 0;
@@ -185,13 +241,13 @@ export const RecentSearchView = {
 				// for a carousel nobody sees.
 				carouselItems: this.isCarouselVisible ? this.carouselItems : [],
 				recentItems: this.recentItems,
-				searchResult: this.searchResult,
+				searchResult: this.visibleSearchResult,
 			});
 		},
 		carouselNavIndexBase(): ?number
 		{
-			// The carousel heads the traversal order, so its first tile is the very first index.
-			return this.withKeyboardNavigation ? 0 : null;
+			// The carousel heads the traversal order, so its first tile stands on the base of the block.
+			return this.withKeyboardNavigation ? this.navIndexBase : null;
 		},
 		listNavIndexBase(): number
 		{
@@ -215,21 +271,64 @@ export const RecentSearchView = {
 		},
 		listSectionHeadNavIndex(): ?number
 		{
-			return this.withKeyboardNavigation ? this.listNavIndexBase : null;
+			return this.withKeyboardNavigation ? this.toPublishedNavIndex(this.listNavIndexBase) : null;
 		},
 		highlightedNavIndex(): ?number
 		{
 			// The single lever of the keyboard mode: the traversal order, the cursor and the anchors do not
-			// depend on it, only the mark that goes into the items of the results does.
-			return this.isCursorVisible ? this.activeNavIndex : null;
+			// depend on it, only the mark that goes into the items of the results does. Both modes end here,
+			// so the mark is drawn from one value however the position was arrived at.
+			if (!this.withOwnNavigation)
+			{
+				return this.isCursorVisible ? this.activeNavIndex : null;
+			}
+
+			return this.isOwnCursorVisible ? this.toPublishedNavIndex(this.ownActiveNavIndex) : null;
 		},
 		withAriaNavigation(): boolean
 		{
 			return this.withKeyboardNavigation && Type.isStringFilled(this.searchAreaId);
 		},
-		listboxId(): ?string
+		resultsContainerRole(): ?string
 		{
-			return this.withAriaNavigation ? getSearchListboxId(this.searchAreaId) : null;
+			if (!this.withAriaNavigation)
+			{
+				return null;
+			}
+
+			// In the composite results the listbox belongs to the layer, and the rows of the chats are one
+			// named group inside it.
+			return this.withOwnListbox ? 'listbox' : 'group';
+		},
+		resultsContainerId(): ?string
+		{
+			if (!this.withAriaNavigation)
+			{
+				return null;
+			}
+
+			return this.withOwnListbox
+				? getSearchListboxId(this.searchAreaId)
+				: getSearchGroupId(this.searchAreaId, 'chats')
+			;
+		},
+		resultsContainerLabel(): ?string
+		{
+			return this.withAriaNavigation && this.withOwnListbox ? this.loc('IM_SEARCH_RESULTS_ARIA') : null;
+		},
+		resultsContainerLabelledBy(): ?string
+		{
+			return this.withAriaNavigation && !this.withOwnListbox ? this.groupTitleId : null;
+		},
+		resultsTestId(): ?string
+		{
+			// The mark means the root of the results: in the composite mode that root is the node of the
+			// layer, and two nodes carrying one mark would leave the specs addressing either of them.
+			return this.withOwnScroll ? 'im-search-results' : null;
+		},
+		scrollWrapper(): string
+		{
+			return this.withOwnScroll ? 'ScrollWithGradient' : 'NoScrollWrapper';
 		},
 		recentGroupId(): ?string
 		{
@@ -243,21 +342,24 @@ export const RecentSearchView = {
 		{
 			if (
 				!this.withAriaNavigation
+				|| !this.withOwnNavigation
 				|| !this.searchMode
-				|| !this.isCursorVisible
-				|| this.activeNavIndex === null
+				|| !this.isOwnCursorVisible
+				|| this.ownActiveNavIndex === null
 			)
 			{
 				return null;
 			}
 
-			const activeDescriptor = this.navigationOrder[this.activeNavIndex];
+			const activeDescriptor = this.navigationOrder[this.ownActiveNavIndex];
 			if (!activeDescriptor)
 			{
 				return null;
 			}
 
-			return getSearchOptionId(this.searchAreaId, this.activeNavIndex, activeDescriptor.dialogId);
+			const optionNavIndex = this.toPublishedNavIndex(this.ownActiveNavIndex);
+
+			return getSearchOptionId(this.searchAreaId, optionNavIndex, activeDescriptor.dialogId);
 		},
 	},
 	watch: {
@@ -272,7 +374,7 @@ export const RecentSearchView = {
 			// entry may well be a mouse one, and it must not find the mark left on from this visit.
 			if (!newValue)
 			{
-				this.isCursorVisible = false;
+				this.isOwnCursorVisible = false;
 				this.publishActiveDescendant(null);
 
 				return;
@@ -285,6 +387,14 @@ export const RecentSearchView = {
 			// Same query, new data (server results merged in, recent list or carousel reloaded): the cursor
 			// holds on to its own item instead of jumping back to the top.
 			this.updateNavigationOrder();
+			this.publishNavigationOrder();
+		},
+		// The ownership is not fixed for the lifetime of the component: the composite results turn on with
+		// the first character of the query and go transparent again when it is cleared, and the cursor moves
+		// between this component and the layer with them.
+		withOwnNavigation()
+		{
+			this.applyNavigationOwnership();
 		},
 		activeDescendantId(activeDescendantId: ?string)
 		{
@@ -300,6 +410,7 @@ export const RecentSearchView = {
 		// Not a data() field on purpose: Vue would wrap the instance in a Proxy and break its private fields.
 		this.navigationCursor = null;
 		this.lastPublishedActiveDescendantId = null;
+		this.isSubscribedToKeyChannel = false;
 
 		this.getEmitter().subscribe(EventType.search.keyPressed, this.onKeyPressed);
 
@@ -308,27 +419,80 @@ export const RecentSearchView = {
 			return;
 		}
 
-		this.navigationCursor = new SearchNavigationController();
-		this.getEmitter().subscribe(EventType.search.keyDown, this.onSearchKeyDown);
-		this.getEmitter().subscribe(EventType.search.inputBlur, this.onSearchInputBlur);
-		this.resetNavigationCursor();
+		this.applyNavigationOwnership();
 	},
 	beforeUnmount()
 	{
 		this.getEmitter().unsubscribe(EventType.search.keyPressed, this.onKeyPressed);
 
-		if (this.withKeyboardNavigation)
-		{
-			this.getEmitter().unsubscribe(EventType.search.keyDown, this.onSearchKeyDown);
-			this.getEmitter().unsubscribe(EventType.search.inputBlur, this.onSearchInputBlur);
-		}
-
+		this.unsubscribeFromKeyChannel();
 		this.publishActiveDescendant(null);
 
 		// Nobody is left to watch the layout for this area, so a handoff of ours would never be settled.
 		clearKeyboardFocusHandoff(this.searchAreaId);
 	},
 	methods: {
+		// Takes the cursor and the key channel, or gives them up to the layer. Called on creation and on
+		// every change of the ownership, so a component that changed hands is never left subscribed.
+		applyNavigationOwnership()
+		{
+			if (!this.withKeyboardNavigation)
+			{
+				return;
+			}
+
+			if (!this.withOwnNavigation)
+			{
+				this.unsubscribeFromKeyChannel();
+				this.publishActiveDescendant(null);
+				this.navigationCursor = null;
+				this.ownActiveNavIndex = null;
+				this.isOwnCursorVisible = false;
+				this.publishNavigationOrder();
+
+				return;
+			}
+
+			this.navigationCursor ??= new SearchNavigationController();
+			this.subscribeToKeyChannel();
+			this.resetNavigationCursor();
+		},
+		subscribeToKeyChannel()
+		{
+			if (this.isSubscribedToKeyChannel)
+			{
+				return;
+			}
+
+			this.isSubscribedToKeyChannel = true;
+			this.getEmitter().subscribe(EventType.search.keyDown, this.onSearchKeyDown);
+			this.getEmitter().subscribe(EventType.search.inputBlur, this.onSearchInputBlur);
+		},
+		unsubscribeFromKeyChannel()
+		{
+			if (!this.isSubscribedToKeyChannel)
+			{
+				return;
+			}
+
+			this.isSubscribedToKeyChannel = false;
+			// A component that no longer answers for the keys of this area answers for its holds no more
+			// either: the walk one of them was made for has nobody left to resume it.
+			consumeCursorHoldOnOpen(this.searchAreaId);
+			this.getEmitter().unsubscribe(EventType.search.keyDown, this.onSearchKeyDown);
+			this.getEmitter().unsubscribe(EventType.search.inputBlur, this.onSearchInputBlur);
+		},
+		// The contribution of this block to the traversal order of the composite results. The layer joins it
+		// with the order of the messages block and hands each of them the base of its indexes back.
+		publishNavigationOrder()
+		{
+			if (!this.withKeyboardNavigation || this.withOwnNavigation)
+			{
+				return;
+			}
+
+			this.$emit('navigationOrder', this.navigationOrder);
+		},
 		onOpenContextMenu(event)
 		{
 			const { dialogId, nativeEvent } = event;
@@ -454,12 +618,16 @@ export const RecentSearchView = {
 				return;
 			}
 
+			// A key arriving from the field is proof that the field still holds the focus: whatever row was
+			// opened before it took no focus away, and the next loss of it is the user's own move.
+			consumeCursorHoldOnOpen(this.searchAreaId);
+
 			// A keystroke of this area that arrives before the search is open can only be the one that is
 			// opening it: while collapsed the field is a button, and a mouse click on it produces no keydown.
 			// Nothing is navigated here -- entering from the keyboard is only what shows the cursor.
 			if (!this.searchMode)
 			{
-				this.isCursorVisible = true;
+				this.isOwnCursorVisible = true;
 
 				return;
 			}
@@ -488,10 +656,10 @@ export const RecentSearchView = {
 			// scrolled away with the mouse, and the item the mark lights up has to be on the screen.
 			if (isCursorShown || isCursorMoved)
 			{
-				this.isCursorVisible = true;
+				this.isOwnCursorVisible = true;
 				// A keystroke leaves the markup as it was -- only the mark moves between two nodes that are
 				// already there -- so the geometry of the item is read right away.
-				this.scrollActiveItemIntoView();
+				this.bringActiveItemIntoView();
 			}
 		},
 		// The keys of the walk reach the results through the input, so a cursor whose input no longer holds the
@@ -505,8 +673,17 @@ export const RecentSearchView = {
 				return;
 			}
 
-			this.isCursorVisible = false;
+			this.isOwnCursorVisible = false;
 			this.publishActiveDescendant(null);
+
+			// Unless the focus was sent away by a row these results opened themselves. That is not the user
+			// leaving the field, and the walk it interrupted is resumed rather than started over: the mark
+			// still goes, but the position waits on the row it stood on for the focus to come back.
+			if (consumeCursorHoldOnOpen(this.searchAreaId))
+			{
+				return;
+			}
+
 			this.resetNavigationCursor();
 		},
 		publishActiveDescendant(activeDescendantId: ?string)
@@ -522,26 +699,13 @@ export const RecentSearchView = {
 				activeDescendantId,
 			});
 		},
-		// The key a hidden mark is shown by instead of walked with. A relative move steps away from the item
-		// the cursor stands on, and while the mark is hidden the user has never been shown that item: counted
-		// from it right away, the first arrow of a search entered with the mouse lit the mark on the item next
-		// to the one it was pressed for. So that key shows the mark where the cursor already stands, and the
-		// walk starts with the next one. The absolute jumps land on the same item wherever the cursor stood,
-		// so they are walked with at once; the arrows the caret keeps are no move here either.
 		isCursorShownByKey(keyboardEvent: KeyboardEvent): boolean
 		{
-			if (this.isCursorVisible || !this.findCursorMove(keyboardEvent))
-			{
-				return false;
-			}
-
-			return !Object.keys(AbsoluteCursorMoveByKey).some((code: string) => {
-				return Utils.key.isExactCombination(keyboardEvent, code);
-			});
+			return isCursorShownByKey(keyboardEvent, this.isOwnCursorVisible, this.isCursorInCarousel());
 		},
 		moveCursorByKey(keyboardEvent: KeyboardEvent): boolean
 		{
-			const moveCursor = this.findCursorMove(keyboardEvent);
+			const moveCursor = findCursorMove(keyboardEvent, this.isCursorInCarousel());
 			if (!moveCursor)
 			{
 				return false;
@@ -551,20 +715,6 @@ export const RecentSearchView = {
 			this.syncActiveNavIndex();
 
 			return true;
-		},
-		findCursorMove(keyboardEvent: KeyboardEvent): ?CursorMove
-		{
-			const availableMoves = this.isCursorInCarousel()
-				? { ...CursorMoveByKey, ...CarouselCursorMoveByKey }
-				: CursorMoveByKey;
-
-			// Only the pure form of a key navigates: Shift+Arrow selects text and Ctrl/Cmd+Home jumps
-			// through the document, so combinations with modifiers must reach the input untouched.
-			const keyCode = Object.keys(availableMoves).find((code: string) => {
-				return Utils.key.isExactCombination(keyboardEvent, code);
-			});
-
-			return keyCode === undefined ? null : availableMoves[keyCode];
 		},
 		openActiveItemByKey(keyboardEvent: KeyboardEvent): boolean
 		{
@@ -578,7 +728,28 @@ export const RecentSearchView = {
 			// The item under the cursor and nothing else: the mark of the results is drawn on this very item, so
 			// what is highlighted and what Enter opens can never be two different chats. An untouched cursor
 			// stands on the anchor of the order - the first row of the results, the row Enter has always opened.
-			const itemToOpen: ?NavigationDescriptor = this.navigationCursor.getActive();
+			return this.openItemAtNavIndex(this.navigationCursor.getActiveIndex(), keyboardEvent);
+		},
+		/**
+		 * Public: in the composite results the cursor belongs to the layer, so the row of this block is opened
+		 * from outside. The whole keyboard branch runs here and not just the handler of the section - the focus
+		 * owed back to the search is armed by this component alone, and routing the call through the section
+		 * handler would lose it together with the request for the input of an already open chat.
+		 *
+		 * The index is the published one, counted over the whole composite results; an index of another block
+		 * finds no row of this one and opens nothing.
+		 */
+		openItemByNavIndex(navIndex: number, keyboardEvent: KeyboardEvent)
+		{
+			this.openItemAtNavIndex(navIndex - this.navIndexBase, keyboardEvent);
+		},
+		// One keyboard branch of opening a row for both owners of the cursor. The index is this block's own,
+		// counted from zero the way the traversal order is.
+		openItemAtNavIndex(navIndex: ?number, keyboardEvent: KeyboardEvent): boolean
+		{
+			const itemToOpen: ?NavigationDescriptor = Type.isNumber(navIndex)
+				? (this.navigationOrder[navIndex] ?? null)
+				: null;
 
 			if (!itemToOpen)
 			{
@@ -589,7 +760,7 @@ export const RecentSearchView = {
 			// that was already there is indistinguishable from the one this keystroke has just opened.
 			const wasItemChatOpened = this.chatEntityId === itemToOpen.dialogId;
 
-			const isSearchClosed = this.openItemBySection(itemToOpen, keyboardEvent);
+			const isSearchClosed = this.openItemBySection(itemToOpen, keyboardEvent, navIndex);
 
 			// A promise of the focus is only worth making by the branch that closes the search: the focus goes
 			// back onto the collapsed pill, and Alt+Enter leaves no collapsed pill to put it on.
@@ -613,13 +784,19 @@ export const RecentSearchView = {
 					this.getEmitter().emit(EventType.textarea.focusInput, { dialogId: itemToOpen.dialogId });
 				}
 			}
+			else
+			{
+				// Alt+Enter leaves the results on the screen, and the chat it opened takes the focus with its
+				// own message input. That loss of the focus is this opening's doing, so the walk survives it.
+				armCursorHoldOnOpen(this.searchAreaId);
+			}
 
 			return true;
 		},
 		// The keyboard opens the item through the handler of the section it stands in -- the very one its
 		// mouse path goes through. Each of them reports the pick of its own section, and opening the item
 		// past them would leave the whole keyboard walk unreported.
-		openItemBySection(itemToOpen: NavigationDescriptor, keyboardEvent: KeyboardEvent): boolean
+		openItemBySection(itemToOpen: NavigationDescriptor, keyboardEvent: KeyboardEvent, navIndex: number): boolean
 		{
 			const clickEvent = { dialogId: itemToOpen.dialogId, nativeEvent: keyboardEvent };
 
@@ -638,9 +815,7 @@ export const RecentSearchView = {
 
 			// The position inside the output, counted the way the rows are numbered: the traversal index runs
 			// over the whole results, and the rows of the output start at `listNavIndexBase`.
-			const itemIndex = this.navigationCursor.getActiveIndex() - this.listNavIndexBase;
-
-			return this.onClickSearchResultItem(clickEvent, itemIndex);
+			return this.onClickSearchResultItem(clickEvent, navIndex - this.listNavIndexBase);
 		},
 		isCursorInCarousel(): boolean
 		{
@@ -719,29 +894,47 @@ export const RecentSearchView = {
 				return;
 			}
 
-			const previousNavIndex = this.activeNavIndex;
+			const previousNavIndex = this.ownActiveNavIndex;
 
 			moveCursor();
 			this.syncActiveNavIndex();
 
-			if (this.isCursorVisible && this.activeNavIndex !== previousNavIndex)
+			if (this.isOwnCursorVisible && this.ownActiveNavIndex !== previousNavIndex)
 			{
 				// This runs in a pre-flush watcher, i.e. on the markup the new order is about to replace: the
 				// item and the head of its section are only there to be measured once that order is rendered.
-				this.$nextTick(() => this.scrollActiveItemIntoView());
+				this.$nextTick(() => this.bringActiveItemIntoView());
 			}
 		},
 		syncActiveNavIndex()
 		{
-			this.activeNavIndex = this.navigationCursor?.getActiveIndex() ?? null;
+			this.ownActiveNavIndex = this.navigationCursor?.getActiveIndex() ?? null;
 		},
-		scrollActiveItemIntoView()
+		// The active row has to be visible wherever the scroll lives. While the scroll is the component's own,
+		// the component scrolls; once the parent owns it, the ref of the scroll area is gone with the wrapper
+		// and all the component can still do is name the position it wants brought into view.
+		bringActiveItemIntoView()
 		{
-			scrollToActiveItem(this.$refs['scroll-gradient']?.getContainer(), this.activeNavIndex);
+			const activeNavIndex = this.toPublishedNavIndex(this.ownActiveNavIndex);
+
+			if (!this.withOwnScroll)
+			{
+				this.$emit('activeNavIndexChanged', activeNavIndex);
+
+				return;
+			}
+
+			scrollToActiveItem(this.$refs['scroll-gradient']?.getContainer(), activeNavIndex);
+		},
+		// Inside the cursor the traversal indexes always start at zero; outside they are shifted by the base
+		// of the block, so the rows of the two blocks of the composite results never share an index.
+		toPublishedNavIndex(navIndex: ?number): ?number
+		{
+			return Type.isNumber(navIndex) ? this.navIndexBase + navIndex : null;
 		},
 		getListNavIndex(itemIndex: number): ?number
 		{
-			return this.withKeyboardNavigation ? this.listNavIndexBase + itemIndex : null;
+			return this.withKeyboardNavigation ? this.toPublishedNavIndex(this.listNavIndexBase + itemIndex) : null;
 		},
 		isListItemActive(itemIndex: number): boolean
 		{
@@ -771,13 +964,14 @@ export const RecentSearchView = {
 		},
 	},
 	template: `
-		<ScrollWithGradient v-if="searchMode" ref="scroll-gradient" @scroll="onScroll">
+		<component :is="scrollWrapper" v-if="searchMode" ref="scroll-gradient" @scroll="onScroll">
 			<div
-				:id="listboxId"
-				:role="withAriaNavigation ? 'listbox' : null"
-				:aria-label="withAriaNavigation ? loc('IM_SEARCH_RESULTS_ARIA') : null"
+				:id="resultsContainerId"
+				:role="resultsContainerRole"
+				:aria-label="resultsContainerLabel"
+				:aria-labelledby="resultsContainerLabelledBy"
 				class="bx-im-chat-search__container"
-				data-testid="im-search-results"
+				:data-testid="resultsTestId"
 			>
 				<template v-if="showLatestSearchResult">
 					<RecentUsersCarousel
@@ -823,7 +1017,7 @@ export const RecentSearchView = {
 				</template>
 				<template v-else>
 					<SearchItem
-						v-for="(item, index) in searchResult"
+						v-for="(item, index) in visibleSearchResult"
 						:key="item.dialogId"
 						:dialogId="item.dialogId"
 						:dateMessage="item.dateMessage"
@@ -838,9 +1032,9 @@ export const RecentSearchView = {
 						@clickItem="onClickSearchResultItem($event, index)"
 						@openContextMenu="onOpenContextMenu"
 					/>
-					<SearchEmptyState v-if="isEmptyState" />
+					<SearchEmptyState v-if="withOwnEmptyState && isEmptyState" />
 				</template>
 			</div>
-		</ScrollWithGradient>
+		</component>
 	`,
 };

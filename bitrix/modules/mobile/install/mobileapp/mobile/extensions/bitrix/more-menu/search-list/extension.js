@@ -23,6 +23,7 @@ jn.define('more-menu/search-list', (require, exports, module) => {
 		 * @param {object} props.layout
 		 * @param {function} props.getMenuList
 		 * @param {string} props.testId
+		 * @param {function} [props.onItemClick]
 		 */
 		constructor(props)
 		{
@@ -42,7 +43,7 @@ jn.define('more-menu/search-list', (require, exports, module) => {
 			return this.props.layout;
 		}
 
-		static setListeners({ layout, getMenuList, testId, rightButtons = [] })
+		static setListeners({ layout, getMenuList, testId, onItemClick, rightButtons = [] })
 		{
 			// eslint-disable-next-line no-param-reassign
 			layout.search.mode = 'layout';
@@ -56,6 +57,7 @@ jn.define('more-menu/search-list', (require, exports, module) => {
 							layout,
 							getMenuList,
 							testId,
+							onItemClick,
 						});
 
 						layout.search.show(searchList);
@@ -109,7 +111,7 @@ jn.define('more-menu/search-list', (require, exports, module) => {
 			return currentMenuList
 				.map((section) => {
 					const filteredItems = section.items
-						.filter((item) => item.title.toLowerCase().includes(searchText))
+						.filter((item) => !item.hidden && item.title.toLowerCase().includes(searchText))
 						.map((item) => ({ ...item }));
 
 					return filteredItems.length > 0
@@ -179,7 +181,7 @@ jn.define('more-menu/search-list', (require, exports, module) => {
 				this.layout.search.close();
 			}
 
-			handleItemClick(item);
+			(this.props.onItemClick ?? handleItemClick)(item);
 		};
 	}
 
@@ -187,6 +189,7 @@ jn.define('more-menu/search-list', (require, exports, module) => {
 		layout: PropTypes.object.isRequired,
 		getMenuList: PropTypes.func.isRequired,
 		testId: PropTypes.string.isRequired,
+		onItemClick: PropTypes.func,
 		rightButtons: PropTypes.array,
 	};
 

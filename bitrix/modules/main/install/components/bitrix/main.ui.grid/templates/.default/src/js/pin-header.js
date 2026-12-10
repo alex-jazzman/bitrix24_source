@@ -48,7 +48,7 @@
 
 			if (workArea)
 			{
-				this.parentNodeResizeObserver = new BX.ResizeObserver(BX.proxy(this.refreshRect, this));
+				this.parentNodeResizeObserver = new ResizeObserver(this.refreshRect.bind(this));
 				this.parentNodeResizeObserver.observe(workArea);
 			}
 

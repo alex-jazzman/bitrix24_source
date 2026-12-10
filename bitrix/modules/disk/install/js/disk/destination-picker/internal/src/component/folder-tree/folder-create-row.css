@@ -1,0 +1,77 @@
+/*
+ * The row of a folder being created stands inside the level it will belong to and
+ * lines up with its future siblings: the inset arithmetic and the glyph column are
+ * the ones of a folder row, so nothing shifts when the row turns into a folder.
+ */
+.disk-destination-picker-folder-create-row {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+	min-width: 0;
+	padding-right: var(--ui-space-inset-xs);
+	padding-left: calc(
+		var(--ui-space-inset-xs)
+		+ var(--disk-destination-picker-folder-depth, 0) * var(--ui-size-lg)
+	);
+	margin-bottom: var(--ui-space-stack-xs);
+	/* The row being typed in is the one thing happening in the list, so it carries the film a
+	   folder row takes on hover: the field and its glyph read as one block instead of hanging
+	   in the middle of rows that have no fill at all. */
+	border-radius: var(--ui-border-radius-xl);
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 48%, transparent);
+}
+
+/* The refusal is drawn by the field on its lower edge, so the row makes room for it
+   instead of letting it sit on the folder below. */
+.disk-destination-picker-folder-create-row.--errored {
+	padding-bottom: var(--ui-space-inset-xs);
+}
+
+.disk-destination-picker-folder-create-row__line {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	min-width: 0;
+	/* The line is as tall as a folder row, so the block does not stand out of the list by
+	   its height - only by its fill. */
+	min-height: 46px;
+}
+
+.disk-destination-picker-folder-create-row__icon {
+	display: flex;
+	flex: 0 0 var(--ui-size-3xl);
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-3xl);
+	height: var(--ui-size-3xl);
+}
+
+.disk-destination-picker-folder-create-row__field {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+/* The row of a new folder drops into the level from the row above it rather than appearing
+   in the middle of the list, so the eye follows it to the field it is about to type in. */
+@keyframes disk-destination-picker-create-row-enter {
+	from {
+		opacity: 0;
+		transform: translateY(-6px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.disk-destination-picker-folder-create-row {
+	animation: disk-destination-picker-create-row-enter var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.disk-destination-picker-folder-create-row {
+		animation: none;
+	}
+}
+

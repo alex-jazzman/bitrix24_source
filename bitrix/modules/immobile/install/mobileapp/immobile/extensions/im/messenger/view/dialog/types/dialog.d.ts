@@ -3,7 +3,8 @@ import { DialogWidgetItem } from "../../../lib/element/dialog/types/message/base
 import {DialogReactionSettingCurrentUserAvatar} from "../../../controller/dialog/types/dialog";
 import {
 	MessageContextMenuActionItem,
-	MessageContextMenuReactionItem, MessageContextMenuSectionItem, MessageContextMultiLevelMenuActionItem
+	MessageContextMenuReactionItem, MessageContextMenuSectionItem, MessageContextMultiLevelMenuActionItem,
+	MessageContextMultiLevelNextMenuActionItem,
 } from "../../../controller/dialog/lib/message-menu/types";
 
 declare type MessagesContextOptions = {
@@ -67,6 +68,15 @@ export interface ChatWidgetViewInterface extends JNBaseClassInterface {
 	hideLoader(): void;
 	showMenuForMessage(message: DialogWidgetItem, menu: DialogWidgetMessageMenu): void;
 	showMultiLevelMenuForMessage(message: DialogWidgetItem, menu: DialogWidgetMessageMultiLevelMenu): void;
+	hideMenuForMessage?(): void;
+	updateMenuItemsForMessage(messageId: string | number, items: MessageContextMultiLevelMenuActionItem[]): Promise<void>;
+	updateNextMenuForMessage(
+		messageId: string | number,
+		parentItemId: string,
+		nextMenu: MessageContextMultiLevelNextMenuActionItem,
+		mode: 'append' | 'replace',
+		parentItemSectionCode?: string | null,
+	): Promise<void>;
 	scrollToMessageByIndex(
 		index: number,
 		animate?: boolean,
@@ -97,4 +107,5 @@ export type DialogWidgetMessageMultiLevelMenu = {
 	reactionList: MessageContextMenuReactionItem[],
 	actionListItems: MessageContextMultiLevelMenuActionItem[],
 	actionListSections: MessageContextMenuSectionItem[],
+	textSelection?: boolean,
 }

@@ -76,6 +76,19 @@ class Site extends \Bitrix\Landing\Internals\BaseTable
 	}
 
 	/**
+	 * Host of a site with its own domain. The row of the domain may be gone while the site still refers to it.
+	 */
+	private static function buildDomainHost(?string $protocol, ?string $domainName, string $hostUrl): string
+	{
+		if (!$domainName)
+		{
+			return $hostUrl;
+		}
+
+		return $protocol . '://' . Domain::toUnicode($domainName);
+	}
+
+	/**
 	 * Get public url for site.
 	 * @param int[]|int $id Site id or array of ids.
 	 * @param boolean $full Return full site url with relative path.
@@ -156,7 +169,16 @@ class Site extends \Bitrix\Landing\Internals\BaseTable
 
 			if ($row['DOMAIN_ID'])
 			{
-				$paths[$row['ID']] = ($hostInclude ? ($disableCloud ? $hostUrl : $row['DOMAIN_PROTOCOL'] . '://' . $row['DOMAIN_NAME']) : '') . $pubPath;
+				$paths[$row['ID']] = (
+					$hostInclude
+						? (
+							$disableCloud
+								? $hostUrl
+								: self::buildDomainHost($row['DOMAIN_PROTOCOL'], $row['DOMAIN_NAME'], $hostUrl)
+						)
+						: ''
+					)
+					. $pubPath;
 				if ($full)
 				{
 					if ($disableCloud && $isB24localVar)
@@ -1566,15 +1588,22 @@ class Site extends \Bitrix\Landing\Internals\BaseTable
 			return [];
 		}
 
+		// The caller's filter is nested so that its LOGIC cannot override the site scope.
+		$scopedFilter = [
+			'SITE_ID' => $siteId,
+		];
 		if (!isset($filter['DELETED']) && !isset($filter['=DELETED']))
 		{
-			$filter['=DELETED'] = 'N';
+			$scopedFilter['=DELETED'] = 'N';
+		}
+		if ($filter)
+		{
+			$scopedFilter[] = $filter;
 		}
 
 		$folders = [];
-		$filter['SITE_ID'] = $siteId;
 		$res = Folder::getList([
-			'filter' => $filter,
+			'filter' => $scopedFilter,
 			'order' => [
 				'DATE_MODIFY' => 'desc'
 			]
@@ -1848,6 +1877,13 @@ class Site extends \Bitrix\Landing\Internals\BaseTable
 	 * @return \Bitrix\Main\Result
 	 */
 	public static function publication(int $id, bool $mark = true, ?Metrika\FieldsDto $metrikaFields = null): \Bitrix\Main\Result
+	{
+		$publish = static fn () => self::setPublicationState($id, $mark, $metrikaFields);
+
+		return $mark ? Internals\SiteTable::withDeferredDomainActivation($publish) : $publish();
+	}
+
+	private static function setPublicationState(int $id, bool $mark, ?Metrika\FieldsDto $metrikaFields): \Bitrix\Main\Result
 	{
 		$return = new \Bitrix\Main\Result;
 

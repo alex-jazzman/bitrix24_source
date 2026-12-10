@@ -33,6 +33,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				type: String,
 				default: ''
 			},
+			ariaLabel: {
+				type: String,
+				default: ''
+			},
 			tag: {
 				type: String,
 				default: 'span'
@@ -60,13 +64,14 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				:disabled
 				:value
 				:name="inputName"
+				:aria-label="ariaLabel || undefined"
 				:class="[
 					'tasks-elements-radio',
 					inputClassName
 				].flat(1)"
 				@focus="$emit('focus', $event)"
-				@blur="$emit('focus', $event)"
-				@change="$emit('focus', $event)"
+				@blur="$emit('blur', $event)"
+				@change="$emit('change', $event)"
 			/>
 			<slot/>
 		</Component>

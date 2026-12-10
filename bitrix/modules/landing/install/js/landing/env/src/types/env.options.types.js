@@ -91,6 +91,7 @@ interface EnvOptions
 	default_section: string,
 	blockControlsEnabled: boolean,
 	aiSiteSelectedElementEditEnabled?: boolean,
+	markupPage?: boolean,
 	vkVideoAvailable: boolean,
 	specialType: string,
 	design_block: string,

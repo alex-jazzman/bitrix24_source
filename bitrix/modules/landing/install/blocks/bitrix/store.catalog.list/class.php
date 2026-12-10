@@ -268,6 +268,26 @@ class StoreCatalogListBlock extends \Bitrix\Landing\LandingBlock
 	}
 
 	/**
+	 * Returns true when the basket line of the block can be shown: only the first catalog block of the
+	 * page prints it.
+	 * @return bool
+	 */
+	public function showCart(): bool
+	{
+		return (bool)$this->get('SHOW_CART') && (bool)$this->get('FIRST_TIME');
+	}
+
+	/**
+	 * Returns true when the compare list of the block can be shown: only the first catalog block of the
+	 * page prints it.
+	 * @return bool
+	 */
+	public function showCompare(): bool
+	{
+		return $this->get('DISPLAY_COMPARE') === 'Y' && (bool)$this->get('FIRST_TIME');
+	}
+
+	/**
 	 *  Method, which executes just before block.
 	 * @param \Bitrix\Landing\Block $block Block instance.
 	 * @return void

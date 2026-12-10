@@ -1,11 +1,14 @@
-import { Loc, Tag, Event } from 'main.core';
+import { Loc, Tag, Event, Dom, Text as CoreText } from 'main.core';
 import 'ui.icon-set.outline';
 import 'ui.design-tokens.air';
 import { Text } from 'ui.system.typography';
-import { Button, AirButtonStyle, ButtonSize } from 'ui.buttons';
+import { Button, AirButtonStyle, ButtonSize, ButtonState } from 'ui.buttons';
 import 'ui.icon-set.outline';
 
 import './css/main.css';
+
+const COLLAPSE_DURATION = 300;
+let contentCounter = 0;
 
 export type Dashboard = {
 	link: string,
@@ -83,16 +86,27 @@ class DashboardRelatedEntitiesList
 				if (item) {
 					const wasExpanded = item.classList.contains('--expanded');
 					const content = item.querySelector('.superset-dashboard-related-entities-list-item__content');
+					const toggle = item.querySelector('.superset-dashboard-related-entities-list-item__toggle');
 
-					item.classList.toggle('--expanded');
 					if (!wasExpanded)
 					{
+						content.hidden = false;
+						content.inert = false;
+						// Reading the layout applies the collapsed state, so the opening is animated from it.
+						void content.offsetHeight;
+						Dom.addClass(item, '--expanded');
+						toggle.setAttribute('aria-expanded', 'true');
 						content.style.maxHeight = content.scrollHeight + 'px';
 						this.#scrollToItem(item, container);
 					}
 					else
 					{
+						Dom.removeClass(item, '--expanded');
+						toggle.setAttribute('aria-expanded', 'false');
 						content.style.maxHeight = '0';
+						// The links leave the Tab order at once, the section is hidden when it has collapsed.
+						content.inert = true;
+						this.#hideWhenCollapsed(item, content);
 					}
 				}
 			});
@@ -106,6 +120,27 @@ class DashboardRelatedEntitiesList
 				this.#openEntity(link.dataset.entityUrl);
 			});
 		});
+	}
+
+	#hideWhenCollapsed(item: HTMLElement, content: HTMLElement): void
+	{
+		let timer = null;
+		const hide = (event: ?TransitionEvent) => {
+			if (event && event.target !== content)
+			{
+				return;
+			}
+
+			clearTimeout(timer);
+			Event.unbind(content, 'transitionend', hide);
+			if (!Dom.hasClass(item, '--expanded'))
+			{
+				Dom.attr(content, 'hidden', true);
+			}
+		};
+
+		Event.bind(content, 'transitionend', hide);
+		timer = setTimeout(() => hide(), COLLAPSE_DURATION);
 	}
 
 	#scrollToItem(item, container)
@@ -148,6 +183,10 @@ class DashboardRelatedEntitiesList
 
 	#getItemNode(item: Entity, lastItem: boolean): HTMLElement
 	{
+		contentCounter++;
+		const contentId = `superset-dashboard-related-entities-list-content-${contentCounter}`;
+		const toggleLabel = Loc.getMessage('BI_DASHBOARD_RELATED_ITEMS_LIST_TOGGLE_ARIA', { '#TITLE#': item.title });
+
 		return Tag.render`
 			<div class="superset-dashboard-related-entities-list-item">
 				<div class="--ui-hoverable superset-dashboard-related-entities-list-item__header">
@@ -159,10 +198,23 @@ class DashboardRelatedEntitiesList
 						</div>
 						${Text.render(this.#getTypeName(item.type), {tag: 'div', size: '2xs', className: 'superset-dashboard-related-entities-list-item__type'})}
 					</div>
-					<span class="superset-dashboard-related-entities-list-item__chevron ui-icon-set --chevron-down-l"></span>
+					<button
+						type="button"
+						class="superset-dashboard-related-entities-list-item__toggle"
+						aria-expanded="false"
+						aria-controls="${contentId}"
+						aria-label="${CoreText.encode(toggleLabel)}"
+					>
+						<span
+							class="superset-dashboard-related-entities-list-item__chevron ui-icon-set --chevron-down-l"
+							aria-hidden="true"
+						></span>
+					</button>
 				</div>
 				${lastItem ? '' : '<div class="superset-dashboard-related-entities-list-item__divider-header"></div>'}
 				<div
+					id="${contentId}"
+					hidden
 					class="
 						superset-dashboard-related-entities-list-item__content
 						${lastItem ? 'superset-dashboard-related-entities-list-item__content_last' : ''}
@@ -181,27 +233,46 @@ class DashboardRelatedEntitiesList
 
 	#getSubItemNode(item: SubEntity): HTMLElement
 	{
+		const openLabel = Loc.getMessage('BI_DASHBOARD_RELATED_ITEMS_LIST_OPEN_ARIA', { '#TITLE#': item.title });
 		const button = new Button({
 			text: Loc.getMessage('BI_DASHBOARD_RELATED_ITEMS_LIST_OPEN_BTN'),
 			useAirDesign: true,
 			style: AirButtonStyle.OUTLINE,
 			size: ButtonSize.EXTRA_SMALL,
 			onclick: () => {
-				button.setWaiting(true);
-				this.#openEntity(item.link, () => button.setWaiting(false));
+				if (button.isWaiting())
+				{
+					return;
+				}
+
+				// Not setWaiting(): its native disabled would drop the focus from the button to the page.
+				button.setState(ButtonState.WAITING);
+				Dom.attr(buttonNode, 'aria-disabled', 'true');
+				this.#openEntity(item.link, () => {
+					button.setState(null);
+					Dom.attr(buttonNode, 'aria-disabled', null);
+				});
 			},
 		});
 
+		const buttonNode = button.render();
+		buttonNode.setAttribute('aria-label', openLabel);
+
 		return Tag.render`
 			<div class="superset-dashboard-related-entities-list-sub-item">
-				<a class="superset-dashboard-related-entities-list-sub-item__icon" href="#" data-entity-url="${item.link}">
+				<a
+					class="superset-dashboard-related-entities-list-sub-item__icon"
+					href="#"
+					data-entity-url="${item.link}"
+					aria-label="${CoreText.encode(openLabel)}"
+				>
 					${this.#getSubItemIconByType(item.type)}
 				</a>
 				<a class="superset-dashboard-related-entities-list-sub-item__title" href="#" data-entity-url="${item.link}">
 					${Text.render(item.title, {size: 'sm', className: '--ui-hoverable'})}
 				</a>
 				<div class="superset-dashboard-related-entities-list-sub-item__button">
-					${button.render()}
+					${buttonNode}
 				</div>
 			</div>
 		`;
@@ -212,11 +283,17 @@ class DashboardRelatedEntitiesList
 		switch (type) {
 			case 'chart':
 				return Tag.render`
-					<span class="ui-icon-set --statistics-arrow superset-dashboard-related-entities-list-item__icon"></span>
+					<span
+						class="ui-icon-set --statistics-arrow superset-dashboard-related-entities-list-item__icon"
+						aria-hidden="true"
+					></span>
 				`;
 			case 'dataset':
 				return Tag.render`
-					<span class="ui-icon-set --o-database superset-dashboard-related-entities-list-item__icon"></span>
+					<span
+						class="ui-icon-set --o-database superset-dashboard-related-entities-list-item__icon"
+						aria-hidden="true"
+					></span>
 				`;
 		}
 

@@ -18,6 +18,9 @@ export const ParentTaskChip = {
 		Chip,
 	},
 	inject: {
+		analytics: {},
+		cardType: {},
+		embedded: { default: false },
 		task: {},
 		taskId: {},
 	},
@@ -91,6 +94,11 @@ export const ParentTaskChip = {
 				taskId: this.taskId,
 				withTemplates: !this.task.replicate && !this.task.isForNewUser,
 				onClose: this.handleDialogClose,
+				analyticsContext: {
+					params: this.analytics,
+					cardType: this.cardType,
+					embedded: this.embedded,
+				},
 			});
 		},
 		handleDialogClose(): void

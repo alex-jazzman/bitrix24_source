@@ -1,0 +1,79 @@
+.bizproc-task-node-reminders {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bizproc-task-node-reminders__hint {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-reminders__row {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-task-node-reminders__offset {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+.bizproc-task-node-reminders__action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-inset-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-task-node-reminders__action:hover {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-task-node-reminders__add {
+	display: flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+	transition: background-color 200ms ease;
+}
+
+.bizproc-task-node-reminders__add:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-task-node-reminders__add.--disabled {
+	color: var(--ui-color-base-4);
+	cursor: default;
+}
+
+/* The sequence the runtime will actually send: a longer offset is an earlier reminder (AC-040). */
+.bizproc-task-node-reminders__sequence {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	padding: var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.bizproc-task-node-reminders__label {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-reminders__sequence-item {
+	color: var(--ui-color-base-1);
+}

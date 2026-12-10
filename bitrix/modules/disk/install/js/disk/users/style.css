@@ -25,7 +25,7 @@
     padding: 3px 6px;
     height: 31px;
     border-radius: 15px;
-    border: 1px solid rgba(82,92,105,.17);
+    border: 1px solid var(--ui-color-raw-border-556-a2, rgba(82,92,105,.17));
     box-sizing: border-box;
     overflow: hidden;
 }
@@ -53,7 +53,7 @@
 	height: 23px;
     font: 14px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-    color: #525c69;
+    color: var(--ui-color-raw-text-556, #525c69);
     opacity: .71;
 }
 
@@ -97,7 +97,7 @@
 	width: 25px;
 	height: 25px;
 	border-radius: 50%;
-	border: 2px solid #9dcf00;
+	border: 2px solid var(--ui-color-raw-border-9c0, #9dcf00);
 }
 
 .disk-active-user-popup-item--active i {
@@ -126,8 +126,8 @@
 	cursor: auto;
 	padding: 0 0 9px 0;
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #525C69;
-	border-bottom: 1px solid #D8D8D8;
+	color: var(--ui-color-raw-text-556, #525C69);
+	border-bottom: 1px solid var(--ui-color-raw-border-ddd, #D8D8D8);
 	margin: 0 2px 9px 2px;
 	max-width: 190px;
 }
@@ -137,7 +137,7 @@
 	padding: 8px;
 	max-height: 200px;
 	width: auto;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	overflow-y: hidden;
 	overflow-x: hidden;
 	-moz-user-select: none;
@@ -184,12 +184,12 @@
 
 .disk-active-user-popup-inner::-webkit-scrollbar-thumb {
 	border-radius: 3px;
-	background: #D8D8D8;
+	background: var(--ui-color-raw-bg-ddd, #D8D8D8);
 }
 
 .disk-active-user-popup-inner::-webkit-scrollbar-track {
 	border-radius: 3px;
-	background: rgba(216,216,216,.2);
+	background: var(--ui-color-raw-bg-ddd-a3, rgba(216,216,216,.2));
 }
 
 .disk-active-user-popup-item {
@@ -197,7 +197,7 @@
 	align-items: center;
 	margin-bottom: 8px;
 	max-width: 200px;
-	color: #656365;
+	color: var(--ui-color-raw-text-666, #656365);
 	text-decoration: none;
 	overflow: hidden;
 	white-space: nowrap;
@@ -227,7 +227,7 @@
 	max-width: 130px;
 	height: 15px;
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #656365;
+	color: var(--ui-color-raw-text-666, #656365);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -239,12 +239,26 @@ a.disk-active-user-popup-item .disk-active-user-popup-name:hover {
 }
 
 .disk-active-user-popup-box-pagination-loader {
+	display: block;
+	box-sizing: content-box;
+	width: 100%;
 	height: 35px;
+	margin: 0;
 	position: relative;
 	text-align: center;
 	vertical-align: center;
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #656365;
-	padding-top: 10px;
+	color: var(--ui-color-raw-text-666, #656365);
+	padding: 10px 0 0;
+	border: none;
+	background: none;
+	cursor: pointer;
+}
+
+/* the list scrolls, so the ring is drawn inside the button to stay unclipped */
+.disk-active-user-popup-box-pagination-loader:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+	border-radius: 4px;
 }
 /* endregion */

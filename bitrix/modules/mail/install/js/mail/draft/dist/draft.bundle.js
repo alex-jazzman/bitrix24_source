@@ -101,6 +101,7 @@ this.BX.Mail = this.BX.Mail || {};
 		#isNewCompose;
 		#savedSnapshotFingerprint;
 		#onFlushError;
+		#onSubmitFlushError;
 		#onStateChange;
 		#onCloseWithSavedDraft;
 		#onDeleteDraft;
@@ -114,6 +115,7 @@ this.BX.Mail = this.BX.Mail || {};
 			this.#isNewCompose = options.draft == null;
 			this.#savedSnapshotFingerprint = this.#initialSnapshotFingerprint;
 			this.#onFlushError = options.onFlushError ?? (async () => 'cancel');
+			this.#onSubmitFlushError = options.onSubmitFlushError ?? (() => {});
 			this.#onStateChange = options.onStateChange ?? (() => {});
 			this.#onCloseWithSavedDraft = options.onCloseWithSavedDraft ?? (() => {});
 			this.#onDeleteDraft = options.onDeleteDraft ?? (async () => false);
@@ -179,9 +181,16 @@ this.BX.Mail = this.BX.Mail || {};
 		};
 		#handleBeforeSubmit = guard => {
 			if (guard && main_core.Type.isFunction(guard.waitUntil)) {
-				guard.waitUntil(this.flush());
+				guard.waitUntil(this.#flushForSubmit());
 			}
 		};
+		async #flushForSubmit() {
+			try {
+				await this.flush();
+			} catch (error) {
+				this.#onSubmitFlushError(error instanceof Error ? error : new Error(String(error)));
+			}
+		}
 		#handleSubmitSuccess = (...args) => {
 			const data = args.at(-1);
 			if (!data?.ERROR && !data?.ERROR_HTML) {
@@ -201,7 +210,7 @@ this.BX.Mail = this.BX.Mail || {};
 				await this.flush();
 				this.#notifySavedOnClose();
 			} catch (error) {
-				this.#form.showError?.(main_core.Loc.getMessage('MAIL_DRAFT_SAVE_ERROR') ?? '');
+				this.#form.showError?.(main_core.Loc.getMessage('MAIL_DRAFT_SAVE_ERROR_CONTACT_ADMIN') ?? '');
 				const decision = await this.#onFlushError(error instanceof Error ? error : new Error(String(error)));
 				if (decision === 'retry') {
 					await this.#flushForClose(guard);
@@ -386,6 +395,7 @@ this.BX.Mail = this.BX.Mail || {};
 				connector,
 				draft,
 				onFlushError: showFlushErrorDialog,
+				onSubmitFlushError: notifyMailDraftSaveFailed,
 				onDeleteDraft: draftId => connector.delete(draftId),
 				onCloseWithSavedDraft: notifyMailDraftClosed,
 				onStateChange: ({
@@ -414,7 +424,13 @@ this.BX.Mail = this.BX.Mail || {};
 		}
 	}
 	function notifyMailDraftClosed() {
-		const content = main_core.Loc.getMessage('MAIL_DRAFT_SAVED_NOTIFICATION') ?? '';
+		showMailDraftNotification(main_core.Loc.getMessage('MAIL_DRAFT_SAVED_NOTIFICATION') ?? '');
+	}
+	function notifyMailDraftSaveFailed(error) {
+		console.error('Mail draft save failed before send', error);
+		showMailDraftNotification(main_core.Loc.getMessage('MAIL_DRAFT_SAVE_ERROR_CONTACT_ADMIN') ?? '');
+	}
+	function showMailDraftNotification(content) {
 		const topWindow = window.top;
 		const notificationCenter = mailDraftNotificationCenter ?? topWindow?.BX?.UI?.Notification?.Center;
 		if (notificationCenter) {
@@ -498,6 +514,7 @@ this.BX.Mail = this.BX.Mail || {};
 				connector,
 				draft: coordinatorDraft ?? null,
 				onFlushError: showFlushErrorDialog,
+				onSubmitFlushError: notifyMailDraftSaveFailed,
 				onDeleteDraft: () => connector.deleteCurrent(),
 				onCloseWithSavedDraft: notifyMailDraftClosed,
 				onStateChange: ({

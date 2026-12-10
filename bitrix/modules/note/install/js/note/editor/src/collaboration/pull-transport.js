@@ -5,6 +5,7 @@ import { base64ToUint8Array } from '../utils/binary';
 export const PullCommand = Object.freeze({
 	DOCUMENT_PATCH_RECEIVED: 'documentPatchReceived',
 	DOCUMENT_AWARENESS: 'documentAwareness',
+	DOCUMENT_COMPACTED: 'documentCompacted',
 	DOCUMENT_UPDATE: 'documentUpdate',
 	DOCUMENT_MOVE: 'documentMove',
 	DOCUMENT_ARCHIVE: 'documentArchive',
@@ -16,6 +17,8 @@ export const PullCommand = Object.freeze({
 	COLLECTION_CAPABILITIES: 'collectionCapabilities',
 	COLLECTION_ARCHIVE: 'collectionArchive',
 	COLLECTION_DELETE: 'collectionDelete',
+	COLLECTION_RESTORE_FROM_BIN: 'collectionRestoreFromBin',
+	COLLECTION_HARD_DELETE: 'collectionHardDelete',
 });
 
 // Lifecycle commands routed via #callbacks. Each lands in its own phase;
@@ -32,6 +35,8 @@ export const LIFECYCLE_COMMANDS = new Set([
 	PullCommand.COLLECTION_CAPABILITIES,
 	PullCommand.COLLECTION_ARCHIVE,
 	PullCommand.COLLECTION_DELETE,
+	PullCommand.COLLECTION_RESTORE_FROM_BIN,
+	PullCommand.COLLECTION_HARD_DELETE,
 ]);
 
 export const LIFECYCLE_CALLBACK_BY_COMMAND = Object.freeze({
@@ -49,6 +54,10 @@ export const LIFECYCLE_CALLBACK_BY_COMMAND = Object.freeze({
 	// Whole collection archived/deleted → every doc in it flips into archive/trash mode.
 	[PullCommand.COLLECTION_ARCHIVE]: 'onArchive',
 	[PullCommand.COLLECTION_DELETE]: 'onDelete',
+	// The base came back out of the bin, and this document came back with it.
+	[PullCommand.COLLECTION_RESTORE_FROM_BIN]: 'onRestore',
+	// The base was removed for good: nothing is left to come back to.
+	[PullCommand.COLLECTION_HARD_DELETE]: 'onHardDelete',
 });
 
 export class PullTransport
@@ -59,10 +68,16 @@ export class PullTransport
 	#pullUnsubscribers: Function[];
 	#wasPullOffline: boolean;
 	#callbacks: Object | null;
+	#isPublicMode: boolean;
 
-	constructor({ documentId }: { documentId: number })
+	constructor({ documentId, publicMode = false }: { documentId: number, publicMode?: boolean })
 	{
 		this.#documentId = documentId;
+		// Point 1 of the channel rules of the public circuit: a visitor takes only the
+		// server subscription and never extends a watch. pull.Config.extendWatch inherits the core
+		// authorization filter and answers an anonymous caller with a refusal, so the calls below would
+		// give the visitor a stream of useless console errors instead of any effect.
+		this.#isPublicMode = publicMode === true;
 		this.#getCollectionId = () => 0;
 		this.#pullHandler = null;
 		this.#pullUnsubscribers = [];
@@ -73,6 +88,7 @@ export class PullTransport
 	start({
 		onPatch,
 		onAwareness,
+		onCompacted,
 		onOffline,
 		onBackOnline,
 		onDocumentUpdate,
@@ -86,6 +102,7 @@ export class PullTransport
 	}: {
 		onPatch: (update: Uint8Array, params: Object) => void,
 		onAwareness: (params: Object) => void,
+		onCompacted?: (params: Object) => void,
 		onOffline: () => void,
 		onBackOnline: () => void,
 		onDocumentUpdate?: (params: Object) => void,
@@ -108,6 +125,7 @@ export class PullTransport
 		this.#callbacks = {
 			onPatch,
 			onAwareness,
+			onCompacted,
 			onOffline,
 			onBackOnline,
 			onDocumentUpdate,
@@ -120,7 +138,7 @@ export class PullTransport
 		};
 
 		this.#pullHandler = (data) => {
-			this.#handleCommand(data);
+			this.#handleCommand(data, true);
 		};
 
 		this.#pullUnsubscribers.push(
@@ -130,14 +148,25 @@ export class PullTransport
 				callback: this.#pullHandler,
 			}),
 			BX.PULL.subscribe({
-				type: PullClient.SubscriptionType.Client,
-				moduleId: 'note',
-				callback: this.#pullHandler,
-			}),
-			BX.PULL.subscribe({
 				type: PullClient.SubscriptionType.Status,
 				callback: (data) => {
 					this.#handleStatusChange(data);
+				},
+			}),
+		);
+
+		// Neither the client-to-client subscription nor a watch extension in the public circuit.
+		if (this.#isPublicMode)
+		{
+			return;
+		}
+
+		this.#pullUnsubscribers.push(
+			BX.PULL.subscribe({
+				type: PullClient.SubscriptionType.Client,
+				moduleId: 'note',
+				callback: (data) => {
+					this.#handleCommand(data, false);
 				},
 			}),
 		);
@@ -161,7 +190,7 @@ export class PullTransport
 	// channel for the new collection would never get a server-side keepalive from this tab.
 	refreshCollectionWatch(): void
 	{
-		if (!Type.isFunction(BX?.PULL?.extendWatch))
+		if (this.#isPublicMode || !Type.isFunction(BX?.PULL?.extendWatch))
 		{
 			return;
 		}
@@ -199,7 +228,9 @@ export class PullTransport
 		this.#callbacks = null;
 	}
 
-	#handleCommand(data: Object): void
+	// Only the server vouches for who made a REST edit and through what: a message of another client keeps
+	// its patch, but not the author and the source of the edit.
+	#handleCommand(data: Object, fromServer: boolean): void
 	{
 		if (!this.#callbacks)
 		{
@@ -214,13 +245,22 @@ export class PullTransport
 			if (Type.isStringFilled(patchBase64))
 			{
 				const update = base64ToUint8Array(patchBase64);
-				this.#callbacks.onPatch(update, params);
+				this.#callbacks.onPatch(update, fromServer ? params : { ...params, edit: undefined });
 			}
 		}
 
 		if (command === PullCommand.DOCUMENT_AWARENESS && Number(params?.documentId) === this.#documentId)
 		{
 			this.#callbacks.onAwareness(params);
+		}
+
+		if (
+			command === PullCommand.DOCUMENT_COMPACTED
+			&& Number(params?.documentId) === this.#documentId
+			&& Type.isFunction(this.#callbacks.onCompacted)
+		)
+		{
+			this.#callbacks.onCompacted(params);
 		}
 
 		if (!LIFECYCLE_COMMANDS.has(command))
@@ -230,7 +270,10 @@ export class PullTransport
 
 		// Subtree refetch payload has no documentIds — fall back to a capability/meta refetch so
 		// the provider can decide whether the open document landed in archive/trash.
-		const isDocCascade = command === PullCommand.DOCUMENT_ARCHIVE || command === PullCommand.DOCUMENT_DELETE;
+		const isDocCascade = command === PullCommand.DOCUMENT_ARCHIVE
+			|| command === PullCommand.DOCUMENT_DELETE
+			|| command === PullCommand.COLLECTION_RESTORE_FROM_BIN
+		;
 		if (isDocCascade && params?.requestRefetch === true && !Array.isArray(params?.documentIds))
 		{
 			if (this.#getCollectionId() !== Number(params?.collectionId))
@@ -282,6 +325,19 @@ export class PullTransport
 		};
 	}
 
+	// A payload naming documentIds[] instead of a single documentId, and the single-id shape as the
+	// fallback: both spellings reach the same events.
+	#isNamedByIds(params: Object): boolean
+	{
+		const ids = Array.isArray(params.documentIds) ? params.documentIds : null;
+		if (ids === null)
+		{
+			return Number(params.documentId) === this.#documentId;
+		}
+
+		return ids.some((id) => Number(id) === this.#documentId);
+	}
+
 	#isForCurrentDocument(command: string, params: ?Object): boolean
 	{
 		if (!params)
@@ -289,24 +345,16 @@ export class PullTransport
 			return false;
 		}
 
-		// Batch lifecycle events carry a documentIds[] payload instead of documentId.
-		if (command === PullCommand.DOCUMENT_ARCHIVE || command === PullCommand.DOCUMENT_DELETE)
+		// Addressed by the ids it names: batch lifecycle events, and the restore of a base - which
+		// brings back only part of what it took, since a document thrown away before the base stays
+		// in the bin. The base alone is not an address for a tab holding such a document.
+		if (
+			command === PullCommand.DOCUMENT_ARCHIVE
+			|| command === PullCommand.DOCUMENT_DELETE
+			|| command === PullCommand.COLLECTION_RESTORE_FROM_BIN
+		)
 		{
-			const ids = Array.isArray(params.documentIds) ? params.documentIds : null;
-			if (!ids)
-			{
-				return Number(params.documentId) === this.#documentId;
-			}
-
-			for (const id of ids)
-			{
-				if (Number(id) === this.#documentId)
-				{
-					return true;
-				}
-			}
-
-			return false;
+			return this.#isNamedByIds(params);
 		}
 
 		// Collection-level events apply to every doc in that collection.
@@ -314,6 +362,7 @@ export class PullTransport
 			command === PullCommand.COLLECTION_CAPABILITIES
 			|| command === PullCommand.COLLECTION_ARCHIVE
 			|| command === PullCommand.COLLECTION_DELETE
+			|| command === PullCommand.COLLECTION_HARD_DELETE
 		)
 		{
 			const collectionId = Number(this.#getCollectionId());

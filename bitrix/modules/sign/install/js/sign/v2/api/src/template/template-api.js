@@ -1,8 +1,17 @@
 import type { ProviderCodeType } from 'sign.type';
 import type { LoadedDocumentData } from '../type';
 import type { CardItem } from 'sign.v2.b2e.user-party';
-import { post } from '../request';
-import type { Template, TemplateFieldsResponse, FieldValue, TemplateSelectedEntity, TemplateCreatedDocument } from './type';
+import { post, postFile } from '../request';
+import type { FileResponse } from '../request';
+import type {
+	Template,
+	TemplateFieldsResponse,
+	FieldValue,
+	TemplateBlankDownloadPreparation,
+	TemplateSelectedEntity,
+	TemplateCreatedDocument,
+	TemplateUsages,
+} from './type';
 
 export type { Template };
 
@@ -49,6 +58,16 @@ export class TemplateApi
 		return post('sign.api_v1.b2e.document.template.export', { templateId }, true);
 	}
 
+	prepareBlankDownload(entities: TemplateSelectedEntity[]): Promise<TemplateBlankDownloadPreparation>
+	{
+		return post('sign.api_v1.b2e.document.template.blank.prepareDownload', { entities });
+	}
+
+	downloadBlank(entities: TemplateSelectedEntity[]): Promise<FileResponse>
+	{
+		return postFile('sign.api_v1.b2e.document.template.blank.download', { entities });
+	}
+
 	importBlank(serializedTemplate: string): Promise<void>
 	{
 		return post('sign.api_v1.b2e.document.template.import', { serializedTemplate }, true);
@@ -72,6 +91,15 @@ export class TemplateApi
 	delete(templateId: number): Promise<void>
 	{
 		return post('sign.api_v1.b2e.document.template.delete', { templateId });
+	}
+
+	// The toast is suppressed on purpose: the popup shows the outcome of the check itself, and a
+	// notification on top of it would say the same thing twice. Suppression goes through the filter
+	// rather than notifyError: false, because the latter resolves the promise with the error object
+	// and the caller takes it for an answer.
+	getUsages(templateId: number): Promise<TemplateUsages>
+	{
+		return post('sign.api_v1.b2e.document.template.getUsages', { templateId }, true, () => true);
 	}
 
 	deleteEntities(entities: TemplateSelectedEntity): Promise<any>

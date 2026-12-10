@@ -748,74 +748,120 @@ export class VoximplantCall extends AbstractCall
 	/**
 	 * Invites users to participate in the call.
 	 */
-	inviteUsers(config: { users: number[] } = {})
+	inviteUsers(config: { users: number[], manualInvite?: boolean } = {}): Promise
 	{
 		this.ready = true;
 		let users = Type.isArray(config.users) ? config.users : this.users;
 
-		this.attachToConference()
-			.then(() =>
-			{
-				this.signaling.sendPingToUsers({userId: users});
-
-				if (users.length > 0)
-				{
-					return this.signaling.inviteUsers({
-						userIds: users,
-						video: Hardware.isCameraOn ? 'Y' : 'N'
-					})
-				}
-			})
-			.then(() =>
-			{
-				this.state = CallState.Connected;
-				this.runCallback(CallEvent.onJoin, {
-					local: true
-				});
-				for (let i = 0; i < users.length; i++)
-				{
-					const userId = parseInt(users[i]);
-					if (!this.users.includes(userId))
-					{
-						this.users.push(userId);
-					}
-					if (!this.peers[userId])
-					{
-						this.peers[userId] = this.createPeer(userId);
-
-						if (this.type === CallType.Instant)
-						{
-							this.runCallback(CallEvent.onUserInvited, {
-								userId: userId
-							});
-						}
-					}
-					if (this.type === CallType.Instant)
-					{
-						this.peers[userId].onInvited();
-						this.scheduleRepeatInvite();
-					}
-				}
-			})
-			.catch((e) =>
-			{
-				this.#onFatalError(e)
-			})
-		;
+		// The fatal handler is bound to the attach alone: a `.catch` closing the whole chain would
+		// take a refused invite request into the fatal path as well.
+		return this.attachToConference().then(
+			() => this.#sendInvite(users, config),
+			(error) => this.#onFatalError(error),
+		);
 	};
+
+	#sendInvite(users, config)
+	{
+		this.signaling.sendPingToUsers({userId: users});
+
+		if (users.length === 0)
+		{
+			return this.#finishInvite(users);
+		}
+
+		// The chain is entered through a native promise: the signaling of this engine answers with
+		// `BX.Promise`, which keeps neither the outcome nor the settling to a chain built on it.
+		return Promise.resolve(this.signaling.inviteUsers({
+			userIds: users,
+			video: Hardware.isCameraOn ? 'Y' : 'N',
+			manualInvite: config.manualInvite === true ? 'Y' : 'N',
+			inviteGenerationId: this.startInviteGeneration(),
+		}))
+			.then(
+				() => this.#finishInvite(users),
+				(error) => this.#onInviteRejected(error),
+			)
+		;
+	}
+
+	/**
+	 * Everything past the answer of the server belongs to the fatal path of the call, not to the
+	 * refusal of the request: the caller must not read a call that half assembled itself as a server
+	 * that turned the invite down.
+	 */
+	#finishInvite(users)
+	{
+		try
+		{
+			this.#onUsersInvited(users);
+		}
+		catch (error)
+		{
+			this.#onFatalError(error);
+		}
+	}
+
+	#onUsersInvited(users)
+	{
+		this.state = CallState.Connected;
+		this.runCallback(CallEvent.onJoin, {
+			local: true
+		});
+		for (let i = 0; i < users.length; i++)
+		{
+			const userId = parseInt(users[i]);
+			if (!this.users.includes(userId))
+			{
+				this.users.push(userId);
+			}
+			if (!this.peers[userId])
+			{
+				this.peers[userId] = this.createPeer(userId);
+
+				if (this.type === CallType.Instant)
+				{
+					this.runCallback(CallEvent.onUserInvited, {
+						userId: userId
+					});
+				}
+			}
+			if (this.type === CallType.Instant)
+			{
+				this.peers[userId].onInvited();
+				this.scheduleRepeatInvite();
+			}
+		}
+	}
+
+	/**
+	 * The server refused the request: no repeat is planned and the refusal is passed on - the caller
+	 * decides what to show. The peers are left as they stand. On the first invite there is nothing
+	 * to roll back, as they are created only once the server has accepted it; on a repeated one
+	 * they are already being called, and a peer of this engine dropped back to Idle takes
+	 * `#onPeerStateChanged` into `hangup()` as soon as nobody else is participating - which would
+	 * end the very call the refusal must leave alone.
+	 */
+	#onInviteRejected(error)
+	{
+		this.log('Invite request refused', error);
+
+		throw error;
+	}
 
 	scheduleRepeatInvite()
 	{
 		clearTimeout(this.reinviteTimeout);
-		this.reinviteTimeout = setTimeout(() => this.repeatInviteUsers(), reinvitePeriod)
+		// Nothing awaits the repeat, and its refusal is already reported by the handler.
+		this.reinviteTimeout = setTimeout(() => this.repeatInviteUsers().catch(() => {}), reinvitePeriod)
 	};
 
-	repeatInviteUsers()
+	repeatInviteUsers(): Promise
 	{
 		clearTimeout(this.reinviteTimeout);
 		if (!this.ready)
 		{
-			return;
+			return Promise.resolve();
 		}
 		let usersToRepeatInvite = [];
 		for (let userId in this.peers)
@@ -828,14 +874,21 @@ export class VoximplantCall extends AbstractCall
 
 		if (usersToRepeatInvite.length === 0)
 		{
-			return;
+			return Promise.resolve();
 		}
 		const inviteParams = {
 			userIds: usersToRepeatInvite,
 			video: Hardware.isCameraOn ? 'Y' : 'N',
 			repeated: 'Y',
+			inviteGenerationId: this.getInviteGenerationId(),
 		}
-		this.signaling.inviteUsers(inviteParams).then(() => this.scheduleRepeatInvite());
+
+		return Promise.resolve(this.signaling.inviteUsers(inviteParams))
+			.then(
+				() => this.scheduleRepeatInvite(),
+				(error) => this.#onInviteRejected(error),
+			)
+		;
 	};
 
 	/**

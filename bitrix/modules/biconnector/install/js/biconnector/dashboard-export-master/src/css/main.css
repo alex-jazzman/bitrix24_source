@@ -19,7 +19,7 @@
 	font-weight: 500;
 	line-height: 18px;
 	text-align: left;
-	color: var(--ui-color-palette-gray-70);
+	color: var(--ui-color-gray-80);
 }
 
 .bic-export-dashboard-title {
@@ -49,7 +49,7 @@
 	display: flex;
 	align-items: center;
 	font-size: 13px;
-	color: var(--ui-color-palette-gray-50);
+	color: var(--ui-color-gray-80);
 	transition: .3s ease;
 }
 
@@ -59,15 +59,30 @@
 	margin-top: 4px;
 }
 
+/* A button, unlike the former inline text, lays its bottom border out: the negative margin keeps the line height */
 .bic-settings-link {
-	color: var(--ui-color-palette-gray-70);
-	border-bottom: 1px dashed var(--ui-color-palette-gray-70);
+	margin: 0 0 -1px;
+	padding: 0;
+	background: none;
+	border: 0;
+	font: inherit;
+	-webkit-appearance: none;
+	appearance: none;
+	color: var(--ui-color-gray-80);
+	border-bottom: 1px dashed var(--ui-color-gray-80);
 	cursor: pointer;
 	font-size: 15px;
+	line-height: inherit;
+}
+
+.bic-settings-link:focus-visible,
+.bic-group-selector-button:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .bic-group-placeholder {
-	color: var(--ui-color-palette-gray-50);
+	color: var(--ui-color-gray-80);
 }
 
 .bic-scope-hint-icon {
@@ -92,6 +107,13 @@
 	vertical-align: bottom;
 	min-width: 140px;
 	text-transform: none;
+}
+
+/* The ready and the waiting button are drawn in the states of ui.buttons that drop the outline of the focus */
+.bic-export-button.ui-btn-active:focus-visible,
+.bic-export-button.ui-btn-wait:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .bic-setting-item.disabled .bic-setting-title,
@@ -125,4 +147,25 @@
 .bic-group-selector-button:hover {
 	background-color: #f7f8f8;
 	transition: background-color ease 100ms;
+}
+
+/* The width of the window is set inline: on a narrow screen the window is capped by the screen */
+@media (max-width: 600px) {
+	.popup-window.bic-export-popup {
+		min-width: 0 !important;
+		max-width: calc(100vw - 32px) !important;
+	}
+
+	.bic-group-selector-button {
+		width: 100%;
+	}
+}
+
+@media (forced-colors: active) {
+	.bic-settings-link:focus-visible,
+	.bic-group-selector-button:focus-visible,
+	.bic-export-button.ui-btn-active:focus-visible,
+	.bic-export-button.ui-btn-wait:focus-visible {
+		outline-color: Highlight;
+	}
 }

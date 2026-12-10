@@ -7,6 +7,7 @@ namespace Bitrix\Note\Infrastructure\Rest\V3\Access;
 use Bitrix\Note\Internal\Repository\CollectionRepository;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Repository\RecycleBinRepository;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 use Bitrix\Rest\V3\Exception\AccessDeniedException;
 use Bitrix\Rest\V3\Exception\EntityNotFoundException;
 
@@ -58,7 +59,8 @@ class DocumentStateResolver
 			? $this->documents->getMetaById($documentId, self::META_SELECT, useCache: false)
 			: null;
 
-		if ($meta === null || $meta->getIsMain())
+		// Neither the description of a base nor a template is a REST entity, whatever state it is in.
+		if ($meta === null || $meta->getIsMain() || TemplatesCollection::isTemplates((int)$meta->getCollectionId()))
 		{
 			throw new EntityNotFoundException($documentId);
 		}
@@ -78,9 +80,13 @@ class DocumentStateResolver
 				throw new EntityNotFoundException($documentId);
 			}
 
+			// A base in the recycle bin hides nothing by itself: whether the caller is let into the bin
+			// is the whole question, and canViewInRecycleBin() has just answered it - for a deleted
+			// base by the right to moderate it. Orphan keeps its own meaning: no base at all.
 			$state = $this->collections->exists($collectionId)
 				? DocumentState::Trashed
-				: DocumentState::Orphan;
+				: DocumentState::Orphan
+			;
 
 			return new ResolvedDocument(
 				meta: $meta,

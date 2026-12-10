@@ -1,10 +1,13 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Call = this.BX.Call || {};
-(function (exports, main_polyfill_intersectionobserver, main_core, main_core_events, main_popup, ui_a11y, im_v2_lib_desktopApi, im_v2_lib_promo, call_adapter_clipboard, call_core, call_feature_pip, call_lib_a11y, call_lib_pushToTalk, call_lib_viewContract, call_mapping, im_v2_lib_utils, ui_switcher, call_lib_analytics, ui_system_menu) {
+(function (exports, main_polyfill_intersectionobserver, main_core, main_core_events, main_popup, ui_a11y, im_v2_lib_desktopApi, im_v2_lib_promo, call_adapter_clipboard, call_core, call_feature_pip, call_lib_a11y, call_lib_analytics, call_lib_backgroundBlur, call_lib_mediaLog, call_lib_pushToTalk, call_lib_viewContract, call_mapping, im_v2_lib_utils, ui_switcher, ui_system_menu) {
 	'use strict';
 
 	const SPOTLIGHT_ID_PREFIX = 'bx-call-aha-moment-notify_spotlight';
+	// fallback for the angle of main.popup; the real one is measured when it is in the DOM
+	const DefaultAngleWidth = 33;
+	const ViewportMargin = 16;
 	class AhaMomentNotify {
 		constructor(config) {
 			this.popup = null;
@@ -15,11 +18,31 @@ this.BX.Call = this.BX.Call || {};
 			this.popupTemplate = null;
 			this.bindElement = config.bindElement;
 			this.notifyColor = '#22272B';
+			// 'bottom' below the element; 'top' above it, for bottom panel buttons, with mirrored accent line and angle
+			this.position = config.position === 'top' ? 'top' : 'bottom';
 			this.spotlight = null;
-			this.targetContainer = config.bindElement || document.body;
+			this.closed = false;
+			this.closedByUser = false;
+			// Placing the popup by hand - centred on its element, angle on the element, kept off the
+			// edge of the window - is asked for; without it the hint keeps the placement it always had
+			this.centerOnBindElement = config.centerOnBindElement === true;
+			this.extraClassName = config.className || '';
+			this.targetContainer = config.targetContainer || document.body;
+			// shared by every aha moment (also used for the callcontrol promo), so each caller may name its own
+			this.testId = BX.type.isNotEmptyString(config.testId) ? config.testId : 'call-aha-moment';
+			// Server-side alternative to promoId, claimed at the moment of showing:
+			// a claim made in advance would burn the onboarding of a user who never saw it.
+			this.claim = BX.type.isFunction(config.claim) ? config.claim : null;
+			// the owner's own conditions of showing (a folded window, a button moved elsewhere), asked around the claim
+			this.canShow = BX.type.isFunction(config.canShow) ? config.canShow : () => true;
 			this.callbacks = {
 				onClose: BX.type.isFunction(config.onClose) ? config.onClose : BX.DoNothing
 			};
+		}
+
+		// The accent line runs along the edge the angle grows out of, so that the two read as one line.
+		#getAccentLineClass() {
+			return this.position === 'top' ? 'bx-call-aha-moment-line-bottom' : 'bx-call-aha-moment-line-top';
 		}
 		getPopupTemplate() {
 			if (this.popupTemplate) {
@@ -29,34 +52,82 @@ this.BX.Call = this.BX.Call || {};
 				props: {
 					className: 'bx-call-aha-moment-notify__content'
 				},
+				attrs: {
+					'data-testid': this.testId
+				},
 				children: [main_core.Dom.create("div", {
 					props: {
-						className: 'bx-call-aha-moment-line-top'
+						className: this.#getAccentLineClass()
 					}
 				}), main_core.Dom.create("div", {
 					props: {
 						className: 'bx-call-aha-moment-notify__title'
+					},
+					attrs: {
+						'data-testid': `${this.testId}-title`
 					},
 					text: this.notifyTitle
 				}), main_core.Dom.create("div", {
 					props: {
 						className: 'bx-call-aha-moment-notify__message'
 					},
+					attrs: {
+						'data-testid': `${this.testId}-text`
+					},
 					text: this.notifyText
 				}), main_core.Dom.create("span", {
 					props: {
 						className: 'popup-window-close-icon'
 					},
+					attrs: {
+						role: 'button',
+						tabindex: '0',
+						'aria-label': main_core.Loc.getMessage('CALL_HINT_CLOSE_ARIA'),
+						'data-testid': `${this.testId}-close`
+					},
 					events: {
-						click: () => {
-							if (this.promoId) {
-								im_v2_lib_promo.PromoManager.getInstance().markAsWatched(this.promoId);
+						click: () => this.#closeByUser(),
+						keydown: event => {
+							if (event.key === 'Enter' || event.key === ' ') {
+								event.preventDefault();
+								this.#closeByUser();
 							}
-							this.close();
 						}
-					}
+					},
+					children: [main_core.Dom.create('span', {
+						props: {
+							className: 'ui-icon-set --cross-l --hoverable-default'
+						},
+						attrs: {
+							style: '--ui-icon-set__icon-size: 24px;'
+						}
+					})]
 				})]
 			});
+		}
+		#closeByUser() {
+			this.closedByUser = true;
+			this.close();
+		}
+
+		// One path for every close: Esc reaches here through main.popup, without close() of this class,
+		// so only a close() that the owner called without the user is not a dismissal.
+		#handlePopupClose() {
+			const isDismissedByUser = this.closedByUser || !this.closed;
+			const hadFocus = this.popupTemplate?.contains(document.activeElement) === true;
+			this.closed = true;
+			if (isDismissedByUser && this.promoId) {
+				im_v2_lib_promo.PromoManager.getInstance().markAsWatched(this.promoId);
+			}
+			this.callbacks.onClose();
+			this.spotlight?.close();
+
+			// the focused close control goes away with the popup, which would leave the focus on body
+			if (hadFocus && this.bindElement?.isConnected) {
+				this.bindElement.focus({
+					preventScroll: true
+				});
+			}
 		}
 		getSpotlight() {
 			if (!this.bindElement) {
@@ -83,43 +154,68 @@ this.BX.Call = this.BX.Call || {};
 				return;
 			}
 			this.popup = new main_popup.Popup({
-				className: 'bx-call-aha-moment-notify',
+				className: ['bx-call-aha-moment-notify', this.position === 'top' ? 'bx-call-aha-moment-notify--above' : '', this.extraClassName].filter(Boolean).join(' '),
 				bindElement: this.bindElement,
 				targetContainer: this.targetContainer,
 				content: this.popupTemplate,
 				bindOptions: {
-					position: 'bottom',
+					position: this.position,
 					forceBindPosition: true
 				},
 				offsetTop: 23,
 				background: this.notifyColor,
 				contentBackground: this.notifyColor,
 				darkMode: true,
+				borderRadius: '20px',
 				animation: 'fading',
 				autoHide: false,
+				closeByEsc: true,
+				...(this.centerOnBindElement ? {
+					angle: true
+				} : {}),
 				events: {
 					onPopupClose: function () {
-						self.callbacks.onClose();
-						if (self.spotlight) {
-							self.spotlight.close();
-						}
+						self.#handlePopupClose();
 						this.destroy();
 					},
 					onPopupDestroy: function () {
 						self.popup = null;
 					},
 					onShow: () => {
+						if (this.centerOnBindElement) {
+							return;
+						}
 						const popupWidth = this.popup.getPopupContainer().offsetWidth;
 						const elementWidth = this.popup.bindElement.offsetWidth;
-						const offsetFix = 0;
+						// main.popup shifts a popup with a top or bottom angle left by this option,
+						// so centering over the element has to add it back
+						const angleLeftOffset = main_popup.Popup.getOption('angleLeftOffset') || 0;
 						this.popup.setOffset({
-							offsetLeft: elementWidth - offsetFix - popupWidth / 2
+							offsetLeft: (elementWidth - popupWidth) / 2 + angleLeftOffset
 						});
+
+						// the angle points back at the element, so it lives on the opposite edge of the popup
+						const anglePosition = this.position === 'top' ? 'bottom' : 'top';
 						this.popup.setAngle({
-							offset: popupWidth / 2 - 33,
-							position: 'top'
+							offset: 0,
+							position: anglePosition
+						});
+						// the angle is placed by its left edge, and its width is known only once main.popup
+						// builds it; the offset it is built with is the one adjustPosition() restores later
+						const angleWidth = this.popup.angle.element.offsetWidth;
+						this.popup.setAngle(false);
+						this.popup.setAngle({
+							offset: (popupWidth - angleWidth) / 2,
+							position: anglePosition
 						});
 						this.popup.adjustPosition();
+					},
+					// the popup gets its place during show(), so the correction below - which needs the
+					// rectangle it actually took - belongs after that and not in onShow
+					onAfterShow: () => {
+						if (this.centerOnBindElement) {
+							this.alignToBindElement();
+						}
 					},
 					onClose: () => {
 						if (self.spotlight) {
@@ -129,7 +225,66 @@ this.BX.Call = this.BX.Call || {};
 				}
 			});
 		}
+
+		/**
+		 * Puts the popup over the middle of the element it explains and lands the angle on that same
+		 * middle. Both are measured from the real rectangles, so an element near the edge of the window
+		 * keeps its angle while the popup itself is held inside the viewport.
+		 */
+		alignToBindElement() {
+			if (!this.popup || !this.bindElement) {
+				return;
+			}
+			const container = this.popup.getPopupContainer();
+			const bindRect = this.bindElement.getBoundingClientRect();
+			const bindCenter = bindRect.left + bindRect.width / 2;
+
+			// centred on the element, but never pressed against the edge of the window: the popup is
+			// wider than a button and next to the leftmost one it would otherwise touch the border
+			const popupRect = container.getBoundingClientRect();
+			const viewportWidth = document.documentElement.clientWidth;
+			const rightmostLeft = Math.max(ViewportMargin, viewportWidth - popupRect.width - ViewportMargin);
+			const desiredLeft = Math.min(Math.max(ViewportMargin, bindCenter - popupRect.width / 2), rightmostLeft);
+			this.popup.setOffset({
+				offsetLeft: desiredLeft - popupRect.left
+			});
+			this.popup.adjustPosition();
+			const adjusted = container.getBoundingClientRect();
+			const angle = container.querySelector('.popup-window-angly');
+			const angleWidth = angle ? angle.offsetWidth : DefaultAngleWidth;
+			this.popup.setAngle({
+				offset: bindCenter - adjusted.left - angleWidth / 2
+			});
+		}
 		show() {
+			if (this.claim) {
+				// claim only a showing that can happen: a claim spent on nothing burns the onboarding
+				if (!this.#canShowClaimed()) {
+					this.callbacks.onClose();
+					return;
+				}
+
+				// spent once: a notification shown again later is the same claimed showing
+				const claim = this.claim;
+				this.claim = null;
+				Promise.resolve(claim()).then(allowed => {
+					// the window may have been closed, folded or rebuilt while the claim was on its way
+					if (allowed === true && this.#canShowClaimed()) {
+						this.#showNow();
+						return;
+					}
+
+					// nothing was built, so the close is reported here or a waiting promo queue stalls
+					this.callbacks.onClose();
+				}).catch(() => this.callbacks.onClose());
+				return;
+			}
+			this.#showNow();
+		}
+		#canShowClaimed() {
+			return !this.closed && this.bindElement?.isConnected === true && this.canShow() === true;
+		}
+		#showNow() {
 			this.create();
 			if (!this.bindElement || !this.popupTemplate) {
 				return;
@@ -144,6 +299,7 @@ this.BX.Call = this.BX.Call || {};
 			}
 		}
 		close() {
+			this.closed = true;
 			if (this.popup) {
 				this.popup.close();
 			}
@@ -217,6 +373,20 @@ this.BX.Call = this.BX.Call || {};
 	}
 
 	/**
+	 * The focus a pointer leaves behind: `Space` in the call window is push-to-talk, and a button still
+	 * focused after a click takes that key for its own activation instead. A press of a pointer asks for
+	 * one switch, not for the key of the window, so the button hands the focus back.
+	 */
+	function releasePointerFocus(event, button) {
+		// `Enter` and `Space` synthesise a click with detail 0: that focus came by the keyboard route of
+		// the user and is not ours to drop
+		if (event.detail === 0) {
+			return;
+		}
+		button.blur();
+	}
+
+	/**
 	 * Test hooks of the call control panel.
 	 *
 	 * The button class is the identity of a panel item, so both button families derive their
@@ -271,6 +441,9 @@ this.BX.Call = this.BX.Call || {};
 			this.isPopupOpen = false;
 			this.deferredPopupKind = null;
 			this.hasDeferredPopupKind = false;
+			// opt-in: a button that switches a state of the call gives the focus back to a press of a
+			// pointer, so that `Space` of the window is not spent on switching it a second time
+			this.releasesPointerFocus = config.releasesPointerFocus === true;
 			// opt-in state description: the button carries the state of its feature as a description,
 			// which keeps the state readable under Tab without touching the name of the button
 			this.stateDescriptionId = config.hasStateDescription === true ? `bx-messenger-videocall-panel-item-state-description-${main_core.Text.getRandom()}` : '';
@@ -359,12 +532,22 @@ this.BX.Call = this.BX.Call || {};
 					})]
 				}), textNode],
 				events: {
-					click: this.callbacks.onClick
+					click: event => this.#handleClick(event)
 				}
 			});
 			this.#applyInitialState();
 			this.syncDescribedBy();
 			return this.elements.root;
+		}
+
+		// the focus goes back before the button acts: a layer opening from here must not remember a
+		// trigger that `Space` would activate again. A blocked button releases it as well — the click it
+		// swallows is still a press of a pointer.
+		#handleClick(event) {
+			if (this.releasesPointerFocus) {
+				releasePointerFocus(event, this.elements.root);
+			}
+			this.callbacks.onClick(event);
 		}
 		#applyInitialState() {
 			if (this.isActive) {
@@ -689,7 +872,7 @@ this.BX.Call = this.BX.Call || {};
 					})]
 				})],
 				events: {
-					click: this.callbacks.onClick
+					click: event => this.#handleClick(event)
 				}
 			});
 
@@ -743,6 +926,13 @@ this.BX.Call = this.BX.Call || {};
 				BX.Dom.insertAfter(this.elements.ellipsis, this.elements.icon);
 			}
 			return this.elements.root;
+		}
+
+		// the focus goes back before the toggle acts, and it goes back from a blocked toggle as well:
+		// the click such a toggle swallows is still a press of a pointer
+		#handleClick(event) {
+			releasePointerFocus(event, this.elements.button);
+			this.callbacks.onClick(event);
 		}
 		buildArrow() {
 			// device selector opener: sibling <button>, does not toggle the device
@@ -988,6 +1178,7 @@ this.BX.Call = this.BX.Call || {};
 		constructor(config) {
 			this.iconClass = config.iconClass ?? '';
 			this.text = config.text ?? '';
+			this.testId = config.testId ?? '';
 			this.elements = {
 				root: null,
 				icon: null,
@@ -1012,7 +1203,10 @@ this.BX.Call = this.BX.Call || {};
 					className: `bx-messenger-videocall-top-button ${tooltipClass}`
 				},
 				attrs: {
-					style: tooltipStyle
+					style: tooltipStyle,
+					...(this.testId ? {
+						'data-testid': this.testId
+					} : {})
 				},
 				children: [this.elements.icon = main_core.Dom.create('div', {
 					props: {
@@ -1188,6 +1382,9 @@ this.BX.Call = this.BX.Call || {};
 				props: {
 					type: 'button',
 					className: 'bx-messenger-videocall-top-participants-inner active'
+				},
+				attrs: {
+					'data-testid': 'call-top-add'
 				},
 				children: [main_core.Dom.create('div', {
 					props: {
@@ -1517,6 +1714,10 @@ this.BX.Call = this.BX.Call || {};
 	// watcher of the element must not miss is a volume change nobody asked for.
 	const EXPECTED_VOLUME_CHANGE = 'bxExpectedVolumeChange';
 
+	// Marks the play event that our own restart of playback causes: the restart after a change of the
+	// sink is written by the record of the selection, not by one record per element.
+	const EXPECTED_PLAY = 'bxExpectedPlay';
+
 	/* eslint-disable no-param-reassign -- writing on the element given is the whole job of these helpers */
 	// Assigned and not raised: on a freshly created element the assignment queues no emptied at all,
 	// because its networkState is still empty, and a second assignment before the event is delivered
@@ -1532,6 +1733,18 @@ this.BX.Call = this.BX.Call || {};
 	function setVolume(element, volume) {
 		element[EXPECTED_VOLUME_CHANGE] = volume !== element.volume;
 		element.volume = volume;
+	}
+
+	// Attaches the stream again to route it through a new sink. The second assignment drops the emptied
+	// the first one queued and queues its own, which is ours as well.
+	function reattachSrcObject(element) {
+		const stream = element.srcObject;
+		setSrcObject(element, null);
+		setSrcObject(element, stream);
+		element[EXPECTED_EMPTIED] = true;
+	}
+	function setPlayExpected(element, expected) {
+		element[EXPECTED_PLAY] = expected;
 	}
 	/* eslint-enable no-param-reassign */
 
@@ -1568,6 +1781,39 @@ this.BX.Call = this.BX.Call || {};
 		// the state reaches the model straight out of a pull payload, uncoerced, so a truthy
 		// non-boolean must not pass for a camera that is on
 		return Boolean(cameraState);
+	}
+
+	// A participant card holds two video elements, and the media in them is not interchangeable: a
+	// live screen belongs to the big element and the camera of whoever shares it to the round preview
+	// over it. The card assigns the roles by the kind of renderer it is given, so crossed kinds look
+	// correct from inside the card while the picture is swapped. That is why the record names the
+	// media in each role and not only the roles: id and size of the track tell a wrong kind from the
+	// media layer apart from a card that placed a right one badly.
+	const NO_MEDIA = 'none';
+	function describeRendererRole(renderer) {
+		const track = renderer?.stream?.getVideoTracks?.()[0] ?? null;
+		const settings = track?.getSettings?.() ?? {};
+		return {
+			kind: renderer?.kind ?? NO_MEDIA,
+			trackId: track?.id ?? null,
+			width: settings.width ?? null,
+			height: settings.height ?? null
+		};
+	}
+	function describeRendererRoles({
+		videoRenderer,
+		previewRenderer
+	}) {
+		return {
+			main: describeRendererRole(videoRenderer),
+			preview: describeRendererRole(previewRenderer)
+		};
+	}
+
+	// The roles are the pair of kinds: media that changed inside an unchanged role is the normal course
+	// of a call -- a republished camera, a new layer of the same screen -- and belongs in no log.
+	function rendererRolesKey(roles) {
+		return `${roles.main.kind}/${roles.preview.kind}`;
 	}
 
 	class VideoFrameKeeper {
@@ -1715,16 +1961,51 @@ this.BX.Call = this.BX.Call || {};
 		}
 	}
 
+	// Share of the shorter card side the emoji takes, capped on both ends for full-screen and side-list cards.
+	const REACTION_SIZE_RATIO = 0.38;
+	const REACTION_MIN_SIZE = 24;
+	const REACTION_MAX_SIZE = 96;
+	// a card that is not laid out yet reports no size of its own
+	const REACTION_FALLBACK_SIZE = 48;
+
+	/**
+	 * @param {?HTMLElement} card
+	 * @returns {number}
+	 */
+	function reactionSizeFor(card) {
+		const width = card ? card.offsetWidth : 0;
+		const height = card ? card.offsetHeight : 0;
+		if (width <= 0 || height <= 0) {
+			return REACTION_FALLBACK_SIZE;
+		}
+		const side = Math.round(Math.min(width, height) * REACTION_SIZE_RATIO);
+		return Math.min(REACTION_MAX_SIZE, Math.max(REACTION_MIN_SIZE, side));
+	}
+
+	// the duration is read back from tile.css so a card rebuilt after the flash does not replay it
+	const TILE_FLASH_ANIMATION_NAME = 'bx-call-reaction-tile-flash';
+	const TILE_FLASH_DURATION_PROPERTY = '--bx-call-reaction-tile-flash-duration';
+
+	/**
+	 * @returns {?number} null while the stylesheet that names the flash is not loaded
+	 */
+	function tileFlashDurationMs() {
+		const value = getComputedStyle(document.documentElement).getPropertyValue(TILE_FLASH_DURATION_PROPERTY).trim();
+		const duration = Number.parseFloat(value);
+		return value.endsWith('ms') && Number.isFinite(duration) ? duration : null;
+	}
 	class CallUser {
 		elements = {};
 		#videoDecision = null;
+		#rendererRolesKey = null;
 		constructor(config = {}) {
 			this._onUserFieldChangedHandler = this._onUserFieldChanged.bind(this);
 			this.userModel = config.userModel;
 			this.userModel.subscribe('changed', this._onUserFieldChangedHandler);
 			this.parentContainer = config.parentContainer;
 			this.screenSharingUser = main_core.Type.isBoolean(config.screenSharingUser) ? config.screenSharingUser : false;
-			this.allowBackgroundItem = main_core.Type.isBoolean(config.allowBackgroundItem) ? config.allowBackgroundItem : true;
+			// a function is asked every time it is needed; see backgroundItemAllowed
+			this.allowBackgroundItem = main_core.Type.isBoolean(config.allowBackgroundItem) || main_core.Type.isFunction(config.allowBackgroundItem) ? config.allowBackgroundItem : true;
 			this.allowMaskItem = main_core.Type.isBoolean(config.allowMaskItem) ? config.allowMaskItem : true;
 			this._allowPinButton = main_core.Type.isBoolean(config.allowPinButton) ? config.allowPinButton : true;
 			this.externalSpeakerManagement = config.externalSpeakerManagement || false;
@@ -1782,6 +2063,11 @@ this.BX.Call = this.BX.Call || {};
 			this.connectionStats = {};
 			this.mediaServerId = null;
 			this.connectionStatsVisible = false;
+
+			// P4.T1: QoS chip — timer handle for the 6-second label auto-collapse in 'bad' state.
+			this._qosBadCollapseTimer = null;
+			// Track previous QoS state to detect transitions (e.g. bad→bad re-entry).
+			this._qosPrevState = null;
 			this.avatarBackground = config.avatarBackground || call_core.Util.getAvatarBackground();
 			this.removeAvatarPulseTimer = null;
 			this.hideUserNameTimer = null;
@@ -1815,12 +2101,6 @@ this.BX.Call = this.BX.Call || {};
 				return;
 			}
 			this._audioTrack = audioTrack;
-			if (!this._audioTrack) {
-				call_core.Util.sendLog({
-					description: 'trying to set not defined audioTrack!',
-					userModelId: this.userModel?.id
-				});
-			}
 			this._audioStream = this._audioTrack ? new MediaStream([this._audioTrack]) : null;
 			this.playAudio();
 		}
@@ -1870,8 +2150,11 @@ this.BX.Call = this.BX.Call || {};
 			if (this._videoTrack) {
 				this._videoTrack = null;
 			}
-			if (this._badNetworkIndicator) {
-				// Voximplant calls logic with support of streams disabling
+			if (this._badNetworkIndicator && (!call_core.isQoSEnabled() || !this._qosState)) {
+				// Voximplant calls logic with support of streams disabling.
+				// Skip this path only once a real QoS state drives the antenna; transports
+				// that never emit QoSState (Voximplant, legacy plain P2P) keep the legacy
+				// hide-video-on-bad-network behaviour instead of re-showing the stream.
 				if (videoRenderer.stream) {
 					this._tempVideoRenderer = videoRenderer;
 					this._videoRenderer = null;
@@ -1910,8 +2193,32 @@ this.BX.Call = this.BX.Call || {};
 					this.showConnectionStats();
 				}
 			}
+			this.#logRendererRoles();
 			this.update();
 			this.updateRendererState();
+		}
+
+		// A screen squeezed into the round preview is a complaint the card alone cannot take apart:
+		// the kinds it was given look correct even when the media behind them is crossed. So every
+		// change of the roles goes to the call log together with the media that took them.
+		#logRendererRoles() {
+			const roles = describeRendererRoles({
+				videoRenderer: this.videoRenderer,
+				previewRenderer: this.previewRenderer
+			});
+			const key = rendererRolesKey(roles);
+			const previousKey = this.#rendererRolesKey;
+			this.#rendererRolesKey = key;
+			if (previousKey === key) {
+				return;
+			}
+			call_core.Util.sendLog({
+				description: 'video renderer roles changed',
+				userModelId: this.userModel?.id,
+				screenSharingUser: this.screenSharingUser,
+				main: roles.main,
+				preview: roles.preview
+			});
 		}
 		get previewRenderer() {
 			return this._previewRenderer;
@@ -1937,17 +2244,26 @@ this.BX.Call = this.BX.Call || {};
 				return;
 			}
 			this._badNetworkIndicator = badNetworkIndicator;
-			if (this._badNetworkIndicator) {
-				if (this._videoRenderer) {
-					this._tempVideoRenderer = this._videoRenderer;
-					this._videoRenderer = null;
-				}
-			} else {
-				if (this._tempVideoRenderer) {
-					this._videoRenderer = this._tempVideoRenderer;
-					this._tempVideoRenderer = null;
+
+			// When QoS drives this participant, quality is shown via the antenna independently
+			// of camera/video state, so we do not hide the video renderer here. Keep the original
+			// "hide video on bad network" logic when QoS is off OR when this participant has no
+			// QoS state at all (e.g. Voximplant calls emit only badNetworkIndicator, never QoSState,
+			// so the flag alone must not regress their behaviour).
+			if (!call_core.isQoSEnabled() || !this._qosState) {
+				if (this._badNetworkIndicator) {
+					if (this._videoRenderer) {
+						this._tempVideoRenderer = this._videoRenderer;
+						this._videoRenderer = null;
+					}
+				} else {
+					if (this._tempVideoRenderer) {
+						this._videoRenderer = this._tempVideoRenderer;
+						this._tempVideoRenderer = null;
+					}
 				}
 			}
+			this.#logRendererRoles();
 			this.update();
 		}
 		set hasConnectionProblem(hasConnectionProblem) {
@@ -1960,6 +2276,13 @@ this.BX.Call = this.BX.Call || {};
 		}
 		set connectionQuality(connectionQuality) {
 			this._connectionQuality = connectionQuality;
+
+			// Once a QoS state has arrived it drives the icon (via the qosState setter), so
+			// skip the scalar mapping. Transports that never emit QoSState (legacy plain P2P)
+			// keep the existing scalar-quality fallback instead of a stuck neutral antenna.
+			if (call_core.isQoSEnabled() && this._qosState) {
+				return;
+			}
 			const connectionQualityIcons = {
 				excellent: '--excellent-quality-icon',
 				good: '--good-quality-icon',
@@ -1982,6 +2305,174 @@ this.BX.Call = this.BX.Call || {};
 				}
 				this.elements.connectionQualityIcon.style.setProperty('--connection-quality-icon', `var(${resultIcon})`);
 			}
+		}
+
+		// Sets QoS state chip on the antenna widget (QoS feature, Phase 2+).
+		// Accepts { state: 'neutral'|'medium'|'bad', reason, source } or null to clear.
+		// States:
+		//   neutral — solid white antenna, no background, no label.
+		//   medium  — yellow antenna (accent-main-warning), no background, no label.
+		//   bad     — pill chip: semi-transparent dark background + red antenna + text label
+		//             that auto-collapses after 6 s (class 'qos-collapsed' hides the label).
+		// Note: subscription gating for remote participants is enforced upstream in call_api.js;
+		// this setter does not enforce that itself.
+		set qosState(qos) {
+			if (!call_core.isQoSEnabled()) {
+				return;
+			}
+			const state = qos?.state || 'neutral';
+			const reason = qos?.reason || 'none';
+			const source = qos?.source || 'server';
+
+			// Skip redundant DOM/ARIA writes when the normalized state has not changed: the local
+			// user receives a QoSState on every stats tick, so identical repeats are common and each
+			// would otherwise rewrite style/classList/label/aria for every tile in a large call.
+			const cur = this._qosState;
+			if (cur && (cur.state || 'neutral') === state && (cur.reason || 'none') === reason && (cur.source || 'server') === source) {
+				return;
+			}
+			const prevState = this._qosPrevState;
+			this._qosState = qos;
+			this._qosPrevState = state;
+			const icon = this.elements.connectionQualityIcon;
+			const label = this.elements.connectionQualityLabel;
+			if (!icon) {
+				return;
+			}
+
+			// --- Icon visual: drive via CSS icon variable (one SVG file per state). ---
+			// neutral → white antenna  (qos-neutral.svg,  #ffffff)
+			// medium  → yellow antenna (qos-warning.svg,  accent-main-warning) — PRD colour
+			// bad     → red antenna    (qos-critical.svg, #f2473d)
+			const qosIcons = {
+				neutral: '--qos-neutral-icon',
+				medium: '--qos-warning-icon',
+				// yellow antenna
+				bad: '--qos-critical-icon' // red antenna
+			};
+			const iconVar = qosIcons[state] || qosIcons.neutral;
+			icon.style.setProperty('--connection-quality-icon', `var(${iconVar})`);
+
+			// --- State classes on the icon element for CSS chip styling. ---
+			// NOTE: 'qos-collapsed' is managed explicitly below (NOT cleared on every tick),
+			// otherwise the local user's per-tick 'bad' updates would keep re-expanding the chip.
+			icon.classList.remove('qos-state-neutral', 'qos-state-medium', 'qos-state-bad');
+			icon.classList.add(`qos-state-${state}`);
+
+			// --- Chip label + 6-second auto-collapse. ---
+			// The timer starts ONLY on the transition INTO 'bad' (prevState !== 'bad').
+			// Repeated 'bad' updates (the local user gets one every stats tick) must NOT restart
+			// the timer or re-expand the chip — otherwise the label never collapses on own video.
+			if (state === 'bad') {
+				if (prevState !== 'bad') {
+					// Entering 'bad': show the generic label, expand the chip, (re)start the 6s timer.
+					icon.classList.remove('qos-collapsed');
+					if (label) {
+						label.textContent = this._getQoSChipLabel();
+						label.classList.remove('qos-label-hidden');
+					}
+					if (this._qosBadCollapseTimer) {
+						clearTimeout(this._qosBadCollapseTimer);
+					}
+					this._qosBadCollapseTimer = setTimeout(() => {
+						this._qosBadCollapseTimer = null;
+						// Collapse: drop the pill background AND hide the label (CSS .qos-collapsed),
+						// leaving only the bare red antenna.
+						icon.classList.add('qos-collapsed');
+						if (label) {
+							label.classList.add('qos-label-hidden');
+						}
+					}, 6000);
+				}
+				// Staying 'bad': intentionally a no-op (preserve running timer / collapsed state).
+			} else {
+				// Leaving 'bad': cancel the timer and reset collapse + label.
+				if (this._qosBadCollapseTimer) {
+					clearTimeout(this._qosBadCollapseTimer);
+					this._qosBadCollapseTimer = null;
+				}
+				icon.classList.remove('qos-collapsed');
+				if (label) {
+					label.textContent = '';
+					label.classList.add('qos-label-hidden');
+				}
+			}
+
+			// A11y: keep the accessible name in sync with the visual state/reason so screen
+			// reader users perceive the quality change (WCAG 4.1.2).
+			icon.setAttribute('aria-label', this._getQoSAriaLabel());
+		}
+
+		/**
+		 * Builds the accessible name for the QoS quality icon-button.
+		 * Combines the quality state with the human-readable reason so the icon is
+		 * meaningful when announced by a screen reader.
+		 *
+		 * @returns {string}
+		 */
+		_getQoSAriaLabel() {
+			const baseLabel = BX.message('CALL_QOS_ICON_LABEL') || BX.message('IM_M_CALL_CONNECTION_QUALITY_HINT') || '';
+			const state = this._qosState?.state;
+			if (!state || state === 'neutral') {
+				return baseLabel;
+			}
+			const reasonText = this._getQoSReasonText(this._qosState?.reason || '', state);
+			return reasonText ? `${baseLabel}: ${reasonText}` : baseLabel;
+		}
+
+		/**
+		 * Returns the text displayed inside the QoS chip label for the 'bad' state.
+		 * Uses the reason-specific string when available; falls back to the generic
+		 * "Poor connection" key when reason is 'none', empty, or unknown.
+		 *
+		 * @param {string} reason - Reason code: 'none'|'network'|'loss'|'cpu'|'bandwidth'.
+		 * @returns {string}
+		 */
+		_getQoSChipLabel() {
+			// Per design: a single generic phrase for all bad-connection reasons (for now).
+			return BX.message('CALL_QOS_CHIP_BAD') || '';
+		}
+
+		/**
+		 * Toggles the connection-stats debug overlay. Shared by the mouse click handler
+		 * and the keyboard (Enter/Space) handler on the quality icon-button so both
+		 * interaction modes behave identically.
+		 */
+		_toggleConnectionStatsOverlay() {
+			this.connectionStatsVisible = !this.connectionStatsVisible;
+			if (this.connectionStatsVisible) {
+				this.showConnectionStats();
+				this.elements.statsOverlay.classList.add('stats-overlay-visble');
+			} else {
+				this.elements.statsOverlay.classList.remove('stats-overlay-visble');
+			}
+		}
+
+		/**
+		 * Returns a human-readable localized text for the given QoS reason code.
+		 * Maps reason string codes from the backend DTO-01 enum to BX.message keys.
+		 * Falls back to the state label (medium/bad) when reason is unknown or 'none'.
+		 *
+		 * @param {string} reason - Reason code from QoS state: 'none'|'network'|'loss'|'cpu'|'bandwidth'.
+		 * @param {string} state  - QoS state: 'medium' | 'bad'.
+		 * @returns {string}
+		 */
+		_getQoSReasonText(reason, state) {
+			// Mapping of DTO-01 reason codes to localisation keys.
+			const reasonKeyMap = {
+				network: 'CALL_QOS_REASON_NETWORK',
+				loss: 'CALL_QOS_REASON_LOSS',
+				cpu: 'CALL_QOS_REASON_CPU',
+				bandwidth: 'CALL_QOS_REASON_BANDWIDTH'
+				// 'none' intentionally omitted — falls through to state label below.
+			};
+			if (reason && reasonKeyMap[reason]) {
+				return BX.message(reasonKeyMap[reason]) || reason;
+			}
+
+			// Fallback to state label.
+			const stateKey = state === 'bad' ? 'CALL_QOS_STATE_BAD' : 'CALL_QOS_STATE_MEDIUM';
+			return BX.message(stateKey) || state;
 		}
 		set audioElement(audioElement) {
 			this.elements.audio = audioElement;
@@ -2119,12 +2610,18 @@ this.BX.Call = this.BX.Call || {};
 								props: {
 									className: 'bx-messenger-videocall-user-change-name-cancel'
 								},
+								dataset: {
+									testid: 'call-participant-name-cancel'
+								},
 								events: {
 									click: this.toggleNameInput.bind(this)
 								}
 							}), this.elements.changeNameInput = main_core.Dom.create('input', {
 								props: {
 									className: 'bx-messenger-videocall-user-change-name-input'
+								},
+								dataset: {
+									testid: 'call-participant-name-input'
 								},
 								attrs: {
 									type: 'text',
@@ -2143,6 +2640,9 @@ this.BX.Call = this.BX.Call || {};
 								props: {
 									className: 'bx-messenger-videocall-user-change-name-confirm'
 								},
+								dataset: {
+									testid: 'call-participant-name-confirm'
+								},
 								events: {
 									click: this.changeName.bind(this)
 								}
@@ -2159,6 +2659,9 @@ this.BX.Call = this.BX.Call || {};
 						}), this.elements.introduceYourselfContainer = main_core.Dom.create('div', {
 							props: {
 								className: 'bx-messenger-videocall-user-introduce-yourself-container' + (!this.userModel.allowRename || this.userModel.wasRenamed ? ' hidden' : '')
+							},
+							dataset: {
+								testid: 'call-participant-introduce-hint'
 							},
 							children: [main_core.Dom.create('div', {
 								props: {
@@ -2177,7 +2680,10 @@ this.BX.Call = this.BX.Call || {};
 					}), this.elements.statsOverlay = main_core.Dom.create('div', {
 						props: {
 							className: 'bx-messenger-videocall-user-stats-overlay'
-						}
+						},
+						attrs: call_core.isQoSEnabled() ? {
+							'data-testid': 'call-qos-debug'
+						} : {}
 					})]
 				})],
 				style: {
@@ -2201,24 +2707,53 @@ this.BX.Call = this.BX.Call || {};
 				},
 				children: [main_core.Dom.create('div', {
 					props: {
-						className: 'bx-messenger-videocall-user-debug-panel-button connection-stats'
+						// A11y (QoS feature): mark the wrapper so CSS can keep the keyboard
+						// focus ring of the inner icon-button from being clipped (overflow).
+						// In QoS mode the wrapper also acts as the chip container.
+						className: 'bx-messenger-videocall-user-debug-panel-button connection-stats' + (call_core.isQoSEnabled() ? ' qos-quality-button' : '')
 					},
 					children: [this.elements.connectionQualityIcon = main_core.Dom.create('div', {
 						props: {
 							className: 'bx-messenger-videocall-user-debug-panel-button-icon connection-quality-icon',
-							title: BX.message('IM_M_CALL_CONNECTION_QUALITY_HINT')
-						}
+							title: call_core.isQoSEnabled() ? '' : BX.message('IM_M_CALL_CONNECTION_QUALITY_HINT')
+						},
+						// A11y (QoS feature): make the quality icon a real, keyboard-operable button.
+						// role/tabindex are added only under QoS so the legacy icon stays untouched.
+						attrs: call_core.isQoSEnabled() ? {
+							role: 'button',
+							tabindex: '0',
+							'aria-haspopup': 'true',
+							'aria-label': this._getQoSAriaLabel(),
+							'data-testid': 'call-qos-antenna'
+						} : {},
+						events: {
+							// A11y: activate via Enter/Space to toggle the debug stats overlay.
+							// Hover-hint (QoS Phase 2) has been replaced by the inline chip; no
+							// mouseover/mouseout handlers are needed anymore.
+							keydown: e => {
+								if (!call_core.isQoSEnabled()) {
+									return;
+								}
+								if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+									e.preventDefault();
+									e.stopPropagation();
+									this._toggleConnectionStatsOverlay();
+								}
+							}
+						},
+						children: call_core.isQoSEnabled() ? [this.elements.connectionQualityLabel = main_core.Dom.create('span', {
+							props: {
+								className: 'connection-quality-label qos-label-hidden'
+							},
+							attrs: {
+								'aria-hidden': 'true' // label is redundant for AT; aria-label on icon covers it
+							}
+						})] : []
 					})],
 					events: {
 						click: e => {
 							e.stopPropagation();
-							this.connectionStatsVisible = !this.connectionStatsVisible;
-							if (this.connectionStatsVisible) {
-								this.showConnectionStats();
-								this.elements.statsOverlay.classList.add('stats-overlay-visble');
-							} else {
-								this.elements.statsOverlay.classList.remove('stats-overlay-visble');
-							}
+							this._toggleConnectionStatsOverlay();
 						}
 					}
 				}), this.elements.connectionProblem = main_core.Dom.create('div', {
@@ -2240,6 +2775,24 @@ this.BX.Call = this.BX.Call || {};
 					})]
 				})]
 			});
+
+			// In QoS mode set the default 'neutral' chip state until real data arrives (ERR-001/AC-017).
+			// Without QoS the CSS default (excellent quality icon) is preserved unchanged.
+			if (call_core.isQoSEnabled() && this.elements.connectionQualityIcon) {
+				if (this._qosState) {
+					// A real QoS state arrived before this tile had a DOM icon (lazily rendered
+					// participant in a large call): the value was stored but never painted.
+					// Paint it now the icon exists. Clear the dedup guard first so the setter
+					// does not skip it as an unchanged repeat and leave the antenna neutral.
+					const storedQos = this._qosState;
+					this._qosState = null;
+					this._qosPrevState = null;
+					this.qosState = storedQos;
+				} else {
+					this.elements.connectionQualityIcon.style.setProperty('--connection-quality-icon', 'var(--qos-neutral-icon)');
+					this.elements.connectionQualityIcon.classList.add('qos-state-neutral');
+				}
+			}
 			if (this.userModel.localUser) {
 				this.elements.root.classList.add('bx-messenger-videocall-user-self');
 			}
@@ -2282,6 +2835,9 @@ this.BX.Call = this.BX.Call || {};
 								className: 'bx-messenger-videocall-preview-video',
 								volume: 0,
 								autoplay: true
+							},
+							dataset: {
+								testid: 'call-participant-preview-video'
 							},
 							attrs: {
 								playsinline: true,
@@ -2435,6 +2991,7 @@ this.BX.Call = this.BX.Call || {};
 				})]
 			}));
 			this.updatePanelDeferred();
+			this.updateReactionState();
 			return this.elements.root;
 		}
 		showConnectionStats() {
@@ -2466,6 +3023,19 @@ this.BX.Call = this.BX.Call || {};
 				statsString += `Bitrate: ${audioStats?.bitrate || 0}\n`;
 				statsString += `PacketsLost: ${audioStats?.packetsLostExtended || 0}\n`;
 				statsString += `Codec: ${audioStats?.codecName || '-'}`;
+			}
+
+			// P4.T3: append QoS debug section when feature flag is enabled.
+			if (call_core.isQoSEnabled() && this._qosState !== undefined) {
+				statsString += '\n\n--- QoS ---\n';
+				const qos = this._qosState;
+				if (qos) {
+					statsString += `State: ${qos.state || 'neutral'}\n`;
+					statsString += `Reason: ${qos.reason || '-'}\n`;
+					statsString += `Source: ${qos.source || '-'}`;
+				} else {
+					statsString += 'State: neutral\nReason: -\nSource: -';
+				}
 			}
 			this.elements.statsOverlay.innerText = statsString;
 		}
@@ -2542,6 +3112,8 @@ this.BX.Call = this.BX.Call || {};
 					return this.updateVideoPaused();
 				case 'floorRequestState':
 					return this.updateFloorRequestState();
+				case 'reactionState':
+					return this.updateReactionState();
 				case 'screenState':
 					return this.updateScreenState();
 				case 'pinned':
@@ -2569,6 +3141,7 @@ this.BX.Call = this.BX.Call || {};
 			event.stopPropagation();
 			if (this.isChangingName) {
 				this.isChangingName = false;
+				this.setRenameInFlight(false);
 				if (!this.userModel.wasRenamed) {
 					this.elements.introduceYourselfContainer.classList.remove('hidden');
 					this.elements.changeNameContainer.classList.add('hidden');
@@ -2604,8 +3177,24 @@ this.BX.Call = this.BX.Call || {};
 		}
 		onNameInputFocus(event) {}
 		onNameInputBlur(event) {}
+		setRenameInFlight(inFlight) {
+			if (!this.elements.changeNameConfirm || !this.elements.changeNameLoader) {
+				return;
+			}
+
+			// Absolute, never a bare toggle: three different paths write this pair, and a toggle
+			// assumes a starting state none of them can guarantee.
+			this.elements.changeNameConfirm.classList.toggle('hidden', inFlight);
+			this.elements.changeNameLoader.classList.toggle('hidden', !inFlight);
+		}
 		changeName(event) {
 			event.stopPropagation();
+
+			// A request is already on the wire: a second submit would queue a duplicate rename and
+			// restore the idle look while the first one is still running.
+			if (this.userModel.renameRequested) {
+				return;
+			}
 			const inputValue = this.elements.changeNameInput.value;
 			const newName = inputValue.trim();
 			let needToUpdate = true;
@@ -2613,16 +3202,25 @@ this.BX.Call = this.BX.Call || {};
 				needToUpdate = false;
 			}
 			if (needToUpdate) {
-				this.elements.changeNameConfirm.classList.toggle('hidden');
-				this.elements.changeNameLoader.classList.toggle('hidden');
+				this.setRenameInFlight(true);
 				this.callBacks.onUserRename(newName);
 			} else {
 				this.toggleNameInput(event);
 			}
 		}
+		/**
+		 * Whether this tile offers the background settings. The answer can change while the call
+		 * runs: a machine nobody has measured yet is measured on the first open of the gallery, and
+		 * one the measurement refuses loses the feature from that moment. A tile built at the start
+		 * of the call must not go on offering what the gate has since taken away, so the owner of
+		 * the condition may hand it over as a function and be asked at every use.
+		 */
+		get backgroundItemAllowed() {
+			return main_core.Type.isFunction(this.allowBackgroundItem) ? this.allowBackgroundItem() === true : this.allowBackgroundItem === true;
+		}
 		showMenu() {
 			const menuItems = [];
-			if (this.userModel.localUser && this.allowBackgroundItem) {
+			if (this.userModel.localUser && this.backgroundItemAllowed) {
 				menuItems.push({
 					text: this.allowMaskItem ? BX.message('IM_CALL_CHANGE_BG_MASK') : BX.message('IM_CALL_CHANGE_BACKGROUND'),
 					onclick: () => {
@@ -2777,13 +3375,15 @@ this.BX.Call = this.BX.Call || {};
 		updateId() {
 			if (this.elements.root) {
 				this.elements.root.dataset.userId = this.userModel.id;
+				// The local user is built before its id is known, so a testid baked at render time
+				// stays on the placeholder id for good and addresses nothing.
+				this.elements.root.dataset.testid = `call-participant-${this.userModel.id}`;
 			}
 		}
 		updateName() {
 			if (this.isChangingName) {
 				this.isChangingName = false;
-				this.elements.changeNameConfirm.classList.toggle('hidden');
-				this.elements.changeNameLoader.classList.toggle('hidden');
+				this.setRenameInFlight(false);
 				this.elements.changeNameContainer.classList.add('hidden');
 				this.elements.nameContainer.classList.remove('hidden');
 			}
@@ -2818,8 +3418,23 @@ this.BX.Call = this.BX.Call || {};
 			}
 		}
 		updateRenameRequested() {
-			if (this.userModel.allowRename) {
-				this.elements.introduceYourselfContainer.classList.add('hidden');
+			if (!this.userModel.allowRename || !this.elements.introduceYourselfContainer) {
+				return;
+			}
+			if (this.userModel.renameRequested) {
+				main_core.Dom.addClass(this.elements.introduceYourselfContainer, 'hidden');
+				return;
+			}
+
+			// The request is over: an open input returns to the state it has when nothing is in flight,
+			// otherwise it keeps the loader instead of the confirm button and can never be submitted again.
+			if (this.isChangingName) {
+				this.setRenameInFlight(false);
+			}
+
+			// Rename failed: the tile keeps neither a name nor an input, so the hint is the only way back.
+			if (!this.userModel.wasRenamed && !this.isChangingName) {
+				main_core.Dom.removeClass(this.elements.introduceYourselfContainer, 'hidden');
 			}
 		}
 		updateOrder() {
@@ -2841,19 +3456,32 @@ this.BX.Call = this.BX.Call || {};
 			const hasRemoteControlBtn = Boolean(remoteControlBtn && remoteControlBtn.parentElement === this.elements.panel);
 			const shouldShowRemoteControlBtn = this.#shouldShowRemoteParticipantButton() && Boolean(remoteControlBtn);
 			const remoteBtnChanged = hasRemoteControlBtn !== shouldShowRemoteControlBtn;
-			if (this.lastWIdth && this.lastWIdth === width && !initialUpdate && !remoteBtnChanged) {
+			const canChangeBackground = this.userModel.localUser && this.backgroundItemAllowed;
+			// the wide panel carries the button, the narrow one the menu behind it; either way this
+			// tile is offering the background settings right now
+			const showsBackgroundBtn = this.elements.buttonBackground.parentElement === this.elements.panel || this.elements.buttonMenu.parentElement === this.elements.panel;
+			// A machine can lose the feature in the middle of a call: the first open of the gallery is
+			// what measures it, and a measurement that refuses takes the item away. The button is
+			// already in the panel by then, and nothing about the width has changed to bring the
+			// update below round to noticing.
+			const backgroundBtnChanged = showsBackgroundBtn !== canChangeBackground;
+			if (this.lastWIdth && this.lastWIdth === width && !initialUpdate && !remoteBtnChanged && !backgroundBtnChanged) {
 				return;
 			}
-			const canChangeBackground = this.userModel.localUser && this.allowBackgroundItem;
 			const needChangeBackgroundButton = this.lastWIdth || this.lastWIdth <= 300 && width > 300 || this.lastWIdth > 300 && width <= 300;
 			const needChangePinButton = this.userModel.pinned && Boolean(this.elements.buttonPin.parentElement);
 			const needChangeUnPinButton = !this.userModel.pinned && Boolean(this.elements.buttonUnPin.parentElement);
-			const needToUpdate = initialUpdate || canChangeBackground && needChangeBackgroundButton || needChangePinButton || needChangeUnPinButton;
+			const needToUpdate = initialUpdate || canChangeBackground && needChangeBackgroundButton || backgroundBtnChanged || needChangePinButton || needChangeUnPinButton;
 			this.lastWIdth = width;
+
+			// The panel is emptied for any of several reasons - a width step, a pin toggle, the
+			// background item appearing or going - and each of them takes the other buttons with it.
+			// So what goes back is decided by what belongs there now, not by which reason fired:
+			// listing the reasons again per button is how the background item took the pin with it.
 			if (needToUpdate) {
 				main_core.Dom.clean(this.elements.panel);
 			}
-			if (canChangeBackground && (needChangeBackgroundButton || initialUpdate)) {
+			if (canChangeBackground && needToUpdate) {
 				if (width > 300) {
 					main_core.Dom.append(this.elements.buttonBackground, this.elements.panel);
 				} else {
@@ -2861,7 +3489,7 @@ this.BX.Call = this.BX.Call || {};
 				}
 			}
 			if (this.allowPinButton) {
-				if (initialUpdate || needChangePinButton || needChangeUnPinButton) {
+				if (needToUpdate) {
 					if (this.userModel.pinned) {
 						main_core.Dom.append(this.elements.buttonUnPin, this.elements.panel);
 					} else {
@@ -3010,8 +3638,11 @@ this.BX.Call = this.BX.Call || {};
 		playAudio() {
 			if (!this.audioStream) {
 				setSrcObject(this.elements.audio, null);
+
+				// An absent stream is the release of the track, not a failure: it is how the sound of a
+				// participant who left is freed. One record per release - the setter is the only caller.
 				call_core.Util.sendLog({
-					description: 'no audioStream to play',
+					description: 'audio track released',
 					userModelId: this.userModel?.id
 				});
 				return;
@@ -3037,7 +3668,7 @@ this.BX.Call = this.BX.Call || {};
 						description: 'speaker selection failed',
 						scope: 'callUser',
 						userModelId: this.userModel?.id,
-						speakerId: requestedSpeakerId,
+						speakerId: call_lib_mediaLog.MediaLog.describeDeviceId(requestedSpeakerId),
 						errorName: error?.name,
 						errorMessage: error?.message
 					});
@@ -3132,6 +3763,7 @@ this.BX.Call = this.BX.Call || {};
 				this._previewRenderer = null;
 				this._audioTrack = null;
 				this._audioStream = null;
+				this.#logRendererRoles();
 			}
 			this.elements.state.innerText = this.getStateMessage(this.userModel.state, this.userModel.videoPaused);
 			this.updateMicrophoneState();
@@ -3206,6 +3838,80 @@ this.BX.Call = this.BX.Call || {};
 				this.elements.floorRequest.classList.remove('active');
 			}
 		}
+		/** Idempotent: restores the reaction from the model whenever the grid rebuilds the card. */
+		updateReactionState() {
+			const state = this.userModel.reactionState;
+			if (!this.elements.container || !state || !state.reactionId || state.expiresAt <= Date.now()) {
+				this.removeReaction();
+				return;
+			}
+			this.updateReactionTint(state);
+			if (!this.elements.reaction) {
+				// the feed announces the reaction; the badge would repeat it with no context
+				this.elements.reaction = main_core.Dom.create('div', {
+					props: {
+						className: 'bx-messenger-videocall-user-reaction'
+					},
+					attrs: {
+						'aria-hidden': 'true'
+					}
+				});
+			}
+			main_core.Dom.clean(this.elements.reaction);
+			main_core.Dom.adjust(this.elements.reaction, {
+				dataset: {
+					testid: 'call-participant-reaction',
+					reactionId: state.reactionId,
+					authorId: this.userModel.id
+				}
+			});
+			if (main_core.Type.isFunction(state.renderIcon)) {
+				this.elements.reaction.appendChild(state.renderIcon(reactionSizeFor(this.elements.root)));
+			}
+			this.elements.container.appendChild(this.elements.reaction);
+		}
+		/** Rebuilt on every call: a reused node could keep its running animation on top of the new delay. */
+		updateReactionTint(state) {
+			this.removeReactionTint();
+			const startedAt = main_core.Type.isNumber(state.startedAt) ? state.startedAt : Date.now();
+			const elapsed = Math.max(0, Date.now() - startedAt);
+			const duration = tileFlashDurationMs();
+			if (duration !== null && elapsed >= duration) {
+				return;
+			}
+			const tint = main_core.Dom.create('div', {
+				props: {
+					className: 'bx-messenger-videocall-user-reaction-tint'
+				},
+				dataset: {
+					testid: 'call-participant-reaction-tint'
+				},
+				style: {
+					animationDelay: `${-elapsed}ms`
+				},
+				events: {
+					animationend: event => {
+						if (event.animationName === TILE_FLASH_ANIMATION_NAME && this.elements.reactionTint === tint) {
+							this.removeReactionTint();
+						}
+					}
+				}
+			});
+			this.elements.reactionTint = tint;
+			this.elements.container.appendChild(tint);
+		}
+		removeReactionTint() {
+			main_core.Dom.remove(this.elements.reactionTint);
+			this.elements.reactionTint = null;
+		}
+		removeReaction() {
+			this.removeReactionTint();
+			if (!this.elements.reaction) {
+				return;
+			}
+			main_core.Dom.remove(this.elements.reaction);
+			this.elements.reaction = null;
+		}
 		updateScreenState() {
 			if (!this.elements.video) {
 				return;
@@ -3258,6 +3964,7 @@ this.BX.Call = this.BX.Call || {};
 					this.elements.video.srcObject = null;
 				}
 				this._videoRenderer = null;
+				this.#logRendererRoles();
 			} else {
 				if (this.elements.video) {
 					this.elements.video.srcObject = null;
@@ -3269,7 +3976,10 @@ this.BX.Call = this.BX.Call || {};
 			let resultString = '';
 			let limitationsString = '';
 			resultString += `Bitrate: ${videoStats?.bitrate || 0}\n`;
-			resultString += `Track ID: ${videoStats?.trackIdentifier || 'no track id!'}\n`;
+			// outbound-rtp reports of the local stream carry no trackIdentifier
+			if (!this.userModel.localUser) {
+				resultString += `Track ID: ${videoStats?.trackIdentifier || 'no track id!'}\n`;
+			}
 			resultString += `PacketsLost: ${videoStats?.packetsLostExtended || 0}\n`;
 			resultString += `Codec: ${videoStats?.codecName || '-'}\n`;
 			resultString += `Resolution: ${videoStats?.frameWidth || 0}x${videoStats?.frameHeight || 0} \n`;
@@ -3352,6 +4062,12 @@ this.BX.Call = this.BX.Call || {};
 			if (this.hintManager) {
 				this.hintManager.hide();
 				this.hintManager = null;
+			}
+
+			// P4.T1: clear the QoS chip 6-second collapse timer to prevent post-destroy callbacks.
+			if (this._qosBadCollapseTimer) {
+				clearTimeout(this._qosBadCollapseTimer);
+				this._qosBadCollapseTimer = null;
 			}
 			this.userModel.unsubscribe('changed', this._onUserFieldChangedHandler);
 			this.releaseStream();
@@ -3502,6 +4218,8 @@ this.BX.Call = this.BX.Call || {};
 	 * Radio group semantics over the device list of a single column.
 	 * Owns the selected state and the only entry point of its change:
 	 * a user pick notifies the owner, an external confirmation stays silent.
+	 * A reselectable group also notifies a pick of the device that is already selected: that is how the
+	 * user applies again a device that came back under the same id.
 	 *
 	 * Focus movement inside the group belongs to the accessibility facade: the owner passes
 	 * a factory, the group never sets tabindex on its items by itself.
@@ -3519,6 +4237,7 @@ this.BX.Call = this.BX.Call || {};
 			selectedDevice = '',
 			ariaLabel,
 			createFocusZone = null,
+			reselectable = false,
 			onSelect = null
 		}) {
 			if (!ariaLabel) {
@@ -3528,6 +4247,7 @@ this.BX.Call = this.BX.Call || {};
 			this.selectedDevice = selectedDevice;
 			this.ariaLabel = ariaLabel ?? '';
 			this.createFocusZone = createFocusZone;
+			this.reselectable = reselectable;
 			this.callbacks = {
 				onSelect
 			};
@@ -3597,6 +4317,10 @@ this.BX.Call = this.BX.Call || {};
 			this.onUserPick(event.currentTarget.dataset.deviceId);
 		}
 		onUserPick(deviceId) {
+			if (this.reselectable && deviceId === this.selectedDevice) {
+				this.callbacks?.onSelect?.(deviceId);
+				return;
+			}
 			this.setChecked(deviceId, true);
 		}
 		confirmSelection(deviceId) {
@@ -3878,6 +4602,7 @@ this.BX.Call = this.BX.Call || {};
 			deviceListLabel = '',
 			icons = [],
 			showVideoQuality = false,
+			reselectable = false,
 			onSwitch,
 			onSelect,
 			onChangeVideoQuality
@@ -3915,6 +4640,7 @@ this.BX.Call = this.BX.Call || {};
 				deviceList,
 				selectedDevice,
 				ariaLabel: deviceListLabel,
+				reselectable,
 				createFocusZone: (container, focusInStrategy) => new ui_a11y.FocusZone(container, {
 					bindKeys: ui_a11y.FocusKeys.ArrowAll | ui_a11y.FocusKeys.HomeAndEnd,
 					focusOutBehavior: 'wrap',
@@ -4095,8 +4821,11 @@ this.BX.Call = this.BX.Call || {};
 				onDestroy: callbacks.onDestroy
 			};
 			this.elements = {
-				root: null
+				root: null,
+				noiseSuppressionCheckbox: null
 			};
+			this.onNoiseSuppressionSwitched = this.onNoiseSuppressionSwitched.bind(this);
+			call_core.Hardware.subscribe(call_core.Hardware.Events.onNoiseSuppressionSwitched, this.onNoiseSuppressionSwitched);
 		}
 		show() {
 			// Destruction is terminal: the columns are released and never rebuilt,
@@ -4227,6 +4956,7 @@ this.BX.Call = this.BX.Call || {};
 				selectedDevice: this.speakerId,
 				deviceEnabled: this.speakerEnabled,
 				icons: ['speaker', 'speaker-off'],
+				reselectable: true,
 				onSwitch: this.onSpeakerSwitch.bind(this),
 				onSelect: this.onSpeakerSelect.bind(this)
 			});
@@ -4245,7 +4975,7 @@ this.BX.Call = this.BX.Call || {};
 				props: {
 					className: 'bx-call-view-device-selector-bottom-item'
 				},
-				children: [main_core.Dom.create('input', {
+				children: [this.elements.noiseSuppressionCheckbox = main_core.Dom.create('input', {
 					props: {
 						id: this.noiseSuppressionId,
 						className: 'bx-call-view-device-selector-bottom-item-checkbox'
@@ -4460,6 +5190,15 @@ this.BX.Call = this.BX.Call || {};
 			this.allowNoiseSuppression = e.currentTarget.checked;
 			this.callbacks.onChangeNoiseSuppression?.(this.allowNoiseSuppression);
 		}
+		onNoiseSuppressionSwitched(event) {
+			if (this.isDestroyed) {
+				return;
+			}
+			this.allowNoiseSuppression = event.getData().enable;
+			if (this.elements.noiseSuppressionCheckbox) {
+				this.elements.noiseSuppressionCheckbox.checked = this.allowNoiseSuppression;
+			}
+		}
 		onFaceImproveChange(e) {
 			if (this.isDestroyed) {
 				return;
@@ -4472,6 +5211,7 @@ this.BX.Call = this.BX.Call || {};
 				return;
 			}
 			this.isDestroyed = true;
+			call_core.Hardware.unsubscribe(call_core.Hardware.Events.onNoiseSuppressionSwitched, this.onNoiseSuppressionSwitched);
 			this.microphoneContainer?.destroy();
 			this.cameraContainer?.destroy();
 			this.speakerContainer?.destroy();
@@ -4493,6 +5233,7 @@ this.BX.Call = this.BX.Call || {};
 			this.viewElement = null;
 			this.parentElement = null;
 			this.elements.root = null;
+			this.elements.noiseSuppressionCheckbox = null;
 		}
 	}
 
@@ -4509,6 +5250,7 @@ this.BX.Call = this.BX.Call || {};
 		screenState: 'screenState',
 		videoPaused: 'videoPaused',
 		floorRequestState: 'floorRequestState',
+		reactionState: 'reactionState',
 		permissionToSpeak: 'permissionToSpeak',
 		localUser: 'localUser',
 		centralUser: 'centralUser',
@@ -4523,6 +5265,8 @@ this.BX.Call = this.BX.Call || {};
 		prevScreenState: 'prevScreenState'
 	});
 	class UserModel {
+		// transient {reactionId, startedAt, expiresAt, renderIcon} of the reaction just sent, or null
+
 		constructor(config) {
 			this.data = {
 				id: BX.prop.getInteger(config, "id", 0),
@@ -4537,6 +5281,7 @@ this.BX.Call = this.BX.Call || {};
 				screenState: BX.prop.getBoolean(config, "screenState", false),
 				videoPaused: BX.prop.getBoolean(config, "videoPaused", false),
 				floorRequestState: BX.prop.getBoolean(config, "floorRequestState", false),
+				reactionState: null,
 				permissionToSpeak: BX.prop.getBoolean(config, "permissionToSpeak", false),
 				localUser: BX.prop.getBoolean(config, "localUser", false),
 				centralUser: BX.prop.getBoolean(config, "centralUser", false),
@@ -4845,6 +5590,27 @@ this.BX.Call = this.BX.Call || {};
 			}
 			this.emit('onDestroy', {});
 		}
+	}
+
+	// an input of these types takes no text; any other type, a future one included, is a field
+	const NON_TEXT_INPUT_TYPES = new Set(['button', 'submit', 'reset', 'checkbox', 'radio', 'image', 'file']);
+
+	/**
+	 * Whether a key event was typed into a field, where the combinations of the call window belong to the
+	 * field: Ctrl+Shift+V pastes without formatting, a select picks an option by the letters typed into it.
+	 * The same rule as the text entry check of call.lib.push-to-talk, plus the select.
+	 */
+	function isHotKeyTypingTarget(event) {
+		// an event that crossed a shadow boundary arrives retargeted to the host, whose tag says nothing
+		// about the element the focus is actually on
+		const target = event.composedPath()[0] ?? event.target;
+		if (!main_core.Type.isElementNode(target)) {
+			return false;
+		}
+		if (target.isContentEditable || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') {
+			return true;
+		}
+		return target.tagName === 'INPUT' && !NON_TEXT_INPUT_TYPES.has(target.type);
 	}
 
 	class CallUserMobile {
@@ -5499,6 +6265,9 @@ this.BX.Call = this.BX.Call || {};
 		#liveRegion = null;
 		#announcementQueue = [];
 		#announcementTimeoutId = null;
+		// the buttons of the current panel a device state or a blocking reaches, by the name the view
+		// blocks them under; they are switched in place while the panel stays
+		#switchableButtons = new Map();
 		constructor(config) {
 			this.pictureWindow = null;
 			this.template = null;
@@ -5607,7 +6376,10 @@ this.BX.Call = this.BX.Call || {};
 			if (announce) {
 				this.#announceBlockedButtonsChange(previousList, buttonsList);
 			}
-			this.updateButtons();
+
+			// the controller blocks the camera for the time it is being published, so a rebuild here
+			// would throw the focused button away on every switch of the camera
+			this.#switchableButtons.forEach((button, name) => button.setBlocked(this.isButtonBlocked(name)));
 		}
 
 		// what has just changed is spoken, not what the state is: the whole list arrives on every update,
@@ -5665,6 +6437,20 @@ this.BX.Call = this.BX.Call || {};
 			// back hidden for one, so the verdict is read back from the document
 			return this.pictureWindow?.document?.activeElement === node;
 		}
+
+		// A device state is not a reason to rebuild the panel: the button switches its icon and
+		// aria-checked on its own, and the focus stays where it was
+		setDeviceEnabled(buttonName, isEnabled) {
+			const button = this.#switchableButtons.get(buttonName);
+			if (!button) {
+				return;
+			}
+			if (isEnabled) {
+				button.enable();
+			} else {
+				button.disable();
+			}
+		}
 		updateButtons() {
 			this.captureFocusedButton();
 			main_core.Dom.clean(this.actionsPanel);
@@ -5698,6 +6484,7 @@ this.BX.Call = this.BX.Call || {};
 			return button;
 		}
 		renderButtons() {
+			this.#switchableButtons.clear();
 			if (!this.actionsPanel && this.buttonNames.length > 0) {
 				// The buttons repeat the panel of the call screen down to their classes, so the
 				// namespace is what tells the two panels apart, both here and in the buttons
@@ -5713,7 +6500,7 @@ this.BX.Call = this.BX.Call || {};
 			for (const buttonName of this.buttonNames) {
 				switch (buttonName) {
 					case 'microphone':
-						this.#mountButton(this.uiDeps.Buttons.DeviceButton, {
+						this.#switchableButtons.set('microphone', this.#mountButton(this.uiDeps.Buttons.DeviceButton, {
 							class: 'microphone',
 							backgroundClass: 'bx-call-picture-in-picture-window__button-background',
 							...this.getButtonLabels(main_core.Loc.getMessage('IM_M_CALL_BTN_MIC')),
@@ -5729,10 +6516,10 @@ this.BX.Call = this.BX.Call || {};
 									event
 								});
 							}
-						});
+						}));
 						break;
 					case 'camera':
-						this.#mountButton(this.uiDeps.Buttons.DeviceButton, {
+						this.#switchableButtons.set('camera', this.#mountButton(this.uiDeps.Buttons.DeviceButton, {
 							class: 'camera',
 							backgroundClass: 'bx-call-picture-in-picture-window__button-background',
 							...this.getButtonLabels(main_core.Loc.getMessage('IM_M_CALL_BTN_CAMERA')),
@@ -5746,7 +6533,7 @@ this.BX.Call = this.BX.Call || {};
 									event
 								});
 							}
-						});
+						}));
 						break;
 					case 'returnToCall':
 						this.#mountButton(this.uiDeps.Buttons.SimpleButton, {
@@ -5764,11 +6551,12 @@ this.BX.Call = this.BX.Call || {};
 						});
 						break;
 					case 'stop-screen':
-						this.#mountButton(this.uiDeps.Buttons.SimpleButton, {
+						this.#switchableButtons.set('screen', this.#mountButton(this.uiDeps.Buttons.SimpleButton, {
 							class: 'stop-screen',
 							backgroundClass: 'bx-call-picture-in-picture-window__button-background',
 							...this.getButtonLabels(main_core.Loc.getMessage('CALL_BUTTON_STOP_SCREEN')),
 							blocked: this.isButtonBlocked('screen'),
+							releasesPointerFocus: true,
 							onClick: event => {
 								event.stopPropagation();
 								this.callbacks.onButtonClick({
@@ -5777,7 +6565,7 @@ this.BX.Call = this.BX.Call || {};
 								});
 								window.focus();
 							}
-						});
+						}));
 						break;
 				}
 			}
@@ -7122,6 +7910,7 @@ this.BX.Call = this.BX.Call || {};
 					contentBorderRadius: '18px',
 					borderRadius: '18px',
 					angle: false,
+					blockBackgroundEsc: false,
 					events: {
 						onClose: () => {
 							this.destroy();
@@ -7477,6 +8266,10 @@ this.BX.Call = this.BX.Call || {};
 	const WAITING_VIDEO_DELAY = 3000;
 	const CALLCONTROL_PROMO_ID = 'call:callcontrol-notify-promo:07052025:all';
 	const CLOUD_RECORD_PROMO_ID = 'call:cloud-record-info-popup:09092025:all';
+	const WEB_BACKGROUND_PROMO_ID = 'call:web-background-promo:13082026:all';
+
+	// the hint waits out the beginning of the conversation instead of landing on top of it
+	const WEB_BACKGROUND_PROMO_DELAY = 7000;
 
 	// source of a microphone command; the hold policy names its own, an absent field reads as this one
 	const MICROPHONE_SOURCE_BUTTON = 'mic_button';
@@ -7490,6 +8283,29 @@ this.BX.Call = this.BX.Call || {};
 		after: (ms, callback) => setTimeout(callback, ms),
 		cancel: timerId => clearTimeout(timerId)
 	};
+
+	// The failure code of a notification arrives from outside the portal (the media server sends it and
+	// the pull event carries it through), so the lookup has to be an allowlist. A bare
+	// CopilotNotifyType[code] answers with a member of the prototype chain for 'constructor' or
+	// '__proto__' and hands a function to the notification where a type is expected.
+	function toCopilotNotifyType(code) {
+		return Object.hasOwn(call_core.CopilotNotifyType, code) ? call_core.CopilotNotifyType[code] : undefined;
+	}
+
+	// Some Chromium builds keep feeding a playing stream to the old sink after setSinkId, so the stream
+	// is attached again to route it through the new one.
+	function restartPlayback(element) {
+		if (!element.srcObject) {
+			return Promise.resolve();
+		}
+		reattachSrcObject(element);
+		setPlayExpected(element, true);
+		return element.play().catch(error => {
+			// a refused play() fires no play event, and a mark left standing would swallow an alien one
+			setPlayExpected(element, false);
+			throw error;
+		});
+	}
 
 	// Closing alone is not enough: the layer owns the ARIA of the trigger and puts the snapshot back on
 	// destroy only. close() comes first, it is what keeps the onDone chain of the promo queue intact.
@@ -7521,6 +8337,8 @@ this.BX.Call = this.BX.Call || {};
 	 * @property {boolean} showRecordButton
 	 * @property {boolean} showDocumentButton
 	 * @property {boolean} [showCopilotButton]
+	 * @property {boolean} [showReactionsButton]
+	 * @property {function(object): void} [displayReaction] - see View.showReaction
 	 * @property {boolean} showButtonPanel
 	 * @property {boolean} broadcastingMode
 	 * @property {number[]} broadcastingPresenters
@@ -7549,6 +8367,8 @@ this.BX.Call = this.BX.Call || {};
 		#commonRecord;
 		#confirmModal;
 		#callPopupQueue;
+		// the user found the button or it went away: the reactions tip is not shown in this window any more
+		#reactionsPromoCancelled = false;
 		#onFullScreenChangeHandler;
 		#onResizeHandler;
 		#onOrientationChangeHandler;
@@ -7611,6 +8431,7 @@ this.BX.Call = this.BX.Call || {};
 			this.size = Size.Full;
 			this.maxWidth = null;
 			this.isMuted = call_core.Hardware.isMicrophoneMuted;
+			this.isMicrophoneMutedBySystem = false;
 			this.isCameraOn = call_core.Hardware.isCameraOn;
 			this.isFullScreen = false;
 			this.isUserBlockFolded = false;
@@ -7658,6 +8479,26 @@ this.BX.Call = this.BX.Call || {};
 			this.currentPiPUserId = null;
 			this.isVideoconf = config.isVideoconf || false;
 			this.needToShowCallcontrolPromo = this.isVideoconf ? false : im_v2_lib_promo.PromoManager.getInstance().needToShow(CALLCONTROL_PROMO_ID);
+
+			// server-side flag rather than PromoManager: shared with mobile and works in conferences, where PromoManager is off
+			this.needToShowReactionsPromo = config.showReactionsOnboarding === true;
+			this.claimReactionsOnboarding = main_core.Type.isFunction(config.claimReactionsOnboarding) ? config.claimReactionsOnboarding : null;
+			this.ahaMomentNotifyReactions = null;
+			// the display side lives in call.component.reactions, which the window does not load: the call owner hands it in
+			this.displayReaction = main_core.Type.isFunction(config.displayReaction) ? config.displayReaction : null;
+			this.ahaMomentNotifyWebBackground = null;
+			this.webBackgroundPromoTimeout = null;
+			this.webBackgroundPromoCameraHandler = null;
+			// the hint is held back because the camera button is folded into the "More" menu, and
+			// comes back with it; see #queueWebBackgroundPromo
+			this.webBackgroundPromoWaitsForPanel = false;
+			this.webBackgroundPromoFollowed = false;
+			// whether the closing of the hint counts as its one showing; false when it is only being
+			// moved out of the way of something else - see clearWebBackgroundPromo
+			this.webBackgroundPromoSpent = true;
+			// the hint is not shown any more, whatever stage it had reached; see clearWebBackgroundPromo
+			this.webBackgroundPromoDropped = false;
+			this.needToShowWebBackgroundPromo = this.#canShowWebBackgroundPromo();
 			this.#commonRecord = {
 				infoPopup: null,
 				menuPopup: null,
@@ -7674,6 +8515,9 @@ this.BX.Call = this.BX.Call || {};
 			this.showRecordButton = config.showRecordButton !== false;
 			this.showDocumentButton = config.showDocumentButton !== false;
 			this.showCopilotButton = config.showCopilotButton !== false;
+			// opt-in: the button is useless without the reactions extension, which only the owner of the
+			// call window knows whether it loaded
+			this.showReactionsButton = config.showReactionsButton === true;
 			this.showButtonPanel = config.showButtonPanel !== false;
 			this.showAddUserButtonInList = config.showAddUserButtonInList || false;
 			this.preferInitialWindowPlacementPictureInPicture = true;
@@ -7697,7 +8541,8 @@ this.BX.Call = this.BX.Call || {};
 				localUser: true,
 				order: beginingPosition,
 				name: this.userData[this.userId] ? this.userData[this.userId].name : '',
-				avatar: this.userData[this.userId] ? this.userData[this.userId].avatar_hr : ''
+				avatar: this.userData[this.userId] ? this.userData[this.userId].avatar_hr : '',
+				gender: this.userData[this.userId] ? this.userData[this.userId].gender : ''
 			});
 			if (this.userId) {
 				this.userRegistry.push(localUserModel);
@@ -7708,8 +8553,10 @@ this.BX.Call = this.BX.Call || {};
 			this.localUser = new CallUser({
 				parentContainer: this.container,
 				userModel: localUserModel,
-				allowBackgroundItem: call_core.BackgroundDialog.isAvailable() && this.isIntranetOrExtranet,
-				allowMaskItem: call_core.BackgroundDialog.isMaskAvailable() && this.isIntranetOrExtranet,
+				// asked at every menu, not answered once: a probe that refuses this machine mid-call
+				// has to take the item away with it
+				allowBackgroundItem: () => this.#isBackgroundItemAllowed(),
+				allowMaskItem: call_core.BackgroundDialog.isMaskAvailableFor(this.isIntranetOrExtranet),
 				onUserRename: this.#onUserRename.bind(this),
 				onUserRenameInputFocus: this.#onUserRenameInputFocus.bind(this),
 				onUserRenameInputBlur: this.#onUserRenameInputBlur.bind(this),
@@ -7774,6 +8621,7 @@ this.BX.Call = this.BX.Call || {};
 				camera: null,
 				speaker: null,
 				screen: null,
+				reactions: null,
 				mobileMenu: null,
 				chat: null,
 				users: null,
@@ -7803,6 +8651,9 @@ this.BX.Call = this.BX.Call || {};
 			this.overflownButtons = {};
 			if (!this.showUsersButton) {
 				this.hiddenButtons.users = true;
+			}
+			if (!this.showReactionsButton) {
+				this.hiddenButtons.reactions = true;
 			}
 			const configHiddenButtons = main_core.Type.isArray(config.hiddenButtons) ? config.hiddenButtons : [];
 			configHiddenButtons.forEach(buttonCode => {
@@ -7870,17 +8721,12 @@ this.BX.Call = this.BX.Call || {};
 			};
 		}
 		#initPipCoordinator() {
-			const pipUpdateButtons = () => {
-				if (this.pictureInPictureCallWindow) {
-					this.pictureInPictureCallWindow.setButtons(this.getPictureInPictureCallWindowGetButtonsList()).updateButtons();
-				}
-			};
 			this.pipCoordinator = new call_feature_pip.PipCoordinator({
 				togglePip: active => this.toggleStatePictureInPictureCallWindow(active),
 				isScreenSharing: () => this.hasCurrentUserScreenSharing(),
 				isFolded: () => this.size === Size.Folded,
 				isVideoconf: () => this.isVideoconf,
-				updateButtons: pipUpdateButtons,
+				updateButtons: () => this.updatePictureInPictureCallWindowButtons(),
 				isConnected: () => this.uiState === UiState.Connected,
 				isShown: () => this.visible,
 				isMacDesktop: im_v2_lib_desktopApi.DesktopApi.isDesktop() && main_core.Browser.isMac()
@@ -7901,11 +8747,18 @@ this.BX.Call = this.BX.Call || {};
 					// microphone the hold policy moves under it would go on being drawn as it was
 					this.deviceSelector?.destroy();
 					this.#rememberMicrophoneCommand(muted);
-					this.#emitToggleMute(muted, source);
+					this.#emitToggleMute(muted, source, call_lib_mediaLog.MediaSource.PushToTalk);
 				},
 				// the window takes no decision of its own here: whether the hint is due is for the
 				// notification service to say, and only the controller can reach it
-				onShortPress: () => this.eventEmitter.emit(EventName.onPushToTalkShortPress),
+				onShortPress: () => {
+					call_lib_mediaLog.MediaLog.write({
+						event: call_lib_mediaLog.MediaLogEvent.MicPttShortPress,
+						kind: call_lib_mediaLog.MediaKind.Microphone,
+						source: call_lib_mediaLog.MediaSource.PushToTalk
+					});
+					this.eventEmitter.emit(EventName.onPushToTalkShortPress);
+				},
 				localUserId: () => Number(this.userId),
 				clock: BrowserClock
 			});
@@ -7944,7 +8797,7 @@ this.BX.Call = this.BX.Call || {};
 		}
 		getLimitationByType(type) {
 			const defaultLimitation = {
-				enable: true
+				enabled: true
 			};
 			const currentLimitation = this.limitation?.[`call_${type}`];
 			if (!currentLimitation) {
@@ -8030,6 +8883,8 @@ this.BX.Call = this.BX.Call || {};
 			}
 			call_core.Hardware.subscribe(call_core.Hardware.Events.onChangeMicrophoneMuted, this.setMuted);
 			call_core.Hardware.subscribe(call_core.Hardware.Events.onChangeCameraOn, this.setCameraState);
+			main_core_events.EventEmitter.subscribe(call_lib_backgroundBlur.AvailabilityEvent.onVerdict, this.#onBackgroundVerdictHandler);
+			main_core_events.EventEmitter.subscribe(call_lib_backgroundBlur.BackgroundDialogEvent.opened, this.#onBackgroundDialogOpenedHandler);
 			main_core.Event.bind(window, 'keydown', this.#onKeyDownHandler);
 			this.onMouseMoveHandler = this.toggleVisibilityEar.bind(this);
 			main_core.Event.bind(document, 'mousemove', this.onMouseMoveHandler);
@@ -8525,9 +9380,7 @@ this.BX.Call = this.BX.Call || {};
 					this.buttons.camera.disable();
 				}
 			}
-			if (this.pictureInPictureCallWindow) {
-				this.pictureInPictureCallWindow.setButtons(this.getPictureInPictureCallWindowGetButtonsList()).updateButtons();
-			}
+			this.pictureInPictureCallWindow?.setDeviceEnabled('camera', this.isCameraOn);
 		};
 		setMuted = event => {
 			if (this.isMuted === event.data.isMicrophoneMuted) {
@@ -8535,18 +9388,43 @@ this.BX.Call = this.BX.Call || {};
 			}
 			this.isMuted = event.data.isMicrophoneMuted;
 			this.#publishMicrophoneChange(this.isMuted);
+			this.#renderMicrophoneState();
+		};
+
+		/**
+		 * The system or the device turned the input of the microphone off. It is drawn as a microphone
+		 * that is off, while the choice of the user stays in Hardware: clicks are passed on as before,
+		 * whether to carry them out is decided by the controller.
+		 */
+		setMicrophoneMutedBySystem(muted) {
+			if (this.isMicrophoneMutedBySystem === muted) {
+				return;
+			}
+			const wasShownMuted = this.#isMicrophoneShownMuted();
+			this.isMicrophoneMutedBySystem = muted;
+			this.#renderMicrophoneState();
+
+			// the button goes off without a click, so nothing else tells the reader; coming after an
+			// announced unmute of the user, this is the state that stays on the screen
+			if (!wasShownMuted && this.#isMicrophoneShownMuted()) {
+				this.#announceMicrophoneState(true);
+			}
+		}
+		#isMicrophoneShownMuted() {
+			return this.isMuted || this.isMicrophoneMutedBySystem;
+		}
+		#renderMicrophoneState() {
+			const shownMuted = this.#isMicrophoneShownMuted();
 			if (this.buttons.microphone) {
-				if (this.isMuted) {
+				if (shownMuted) {
 					this.buttons.microphone.disable();
 				} else {
 					this.buttons.microphone.enable();
 				}
 			}
-			this.userRegistry.get(this.userId).microphoneState = !this.isMuted;
-			if (this.pictureInPictureCallWindow) {
-				this.pictureInPictureCallWindow.setButtons(this.getPictureInPictureCallWindowGetButtonsList()).updateButtons();
-			}
-		};
+			this.userRegistry.get(this.userId).microphoneState = !shownMuted;
+			this.pictureInPictureCallWindow?.setDeviceEnabled('microphone', !shownMuted);
+		}
 		setLocalUserId(userId) {
 			if (isSameUser(userId, this.userId)) {
 				return;
@@ -8584,6 +9462,7 @@ this.BX.Call = this.BX.Call || {};
 				id: userId,
 				name: this.userData[userId] ? this.userData[userId].name : '',
 				avatar: this.userData[userId] ? this.userData[userId].avatar_hr : '',
+				gender: this.userData[userId] ? this.userData[userId].gender : '',
 				state,
 				order: state === call_core.UserState.Connected ? this.getNextPosition() : newUserPosition,
 				direction
@@ -9059,8 +9938,14 @@ this.BX.Call = this.BX.Call || {};
 				track: videoTrack
 			}));
 		}
-		setSpeakerId(speakerId) {
-			if (this.speakerId === speakerId && this.speakerId !== undefined) {
+
+		/**
+		 * @param {string} speakerId
+		 * @param {{ force?: boolean }} [options] force applies the device again even when the id is the
+		 * same: a device that came back after a disconnect keeps its id, but the elements lost its sink
+		 */
+		setSpeakerId(speakerId, options = {}) {
+			if (this.speakerId === speakerId && this.speakerId !== undefined && options.force !== true) {
 				return;
 			}
 			if (!('setSinkId' in HTMLMediaElement.prototype)) {
@@ -9069,29 +9954,46 @@ this.BX.Call = this.BX.Call || {};
 			this.speakerId = speakerId;
 			const audioElements = Object.values(this.elements.audio);
 			let refusalReported = false;
-			audioElements.forEach(element => {
-				element.setSinkId(speakerId).catch(error => {
-					// one record per selection and not per element: the walk calls setSinkId on every
-					// participant, so an unavailable device would write one identical record per card.
-					// The first refusal writes it, so an element whose promise never settles holds nothing up
-					if (refusalReported) {
-						return;
-					}
-					refusalReported = true;
-					call_core.Util.sendLog({
-						description: 'speaker selection failed',
-						scope: 'view',
-						elementCount: audioElements.length,
-						// the argument and not the field: a later selection may already have overwritten it
-						speakerId,
-						errorName: error?.name,
-						errorMessage: error?.message
-					});
+			let restartFailureReported = false;
+			const onRestartFailed = error => {
+				// one record per walk, as the refusal below: a policy that blocks playback blocks every card
+				if (restartFailureReported) {
+					return;
+				}
+				restartFailureReported = true;
+				call_core.Util.sendLog({
+					description: 'speaker playback restart failed',
+					scope: 'view',
+					speakerId: call_lib_mediaLog.MediaLog.describeDeviceId(speakerId),
+					errorName: error?.name,
+					errorMessage: error?.message
 				});
-			});
-			for (const userId of Object.keys(this.elements.screenAudio)) {
-				void this.elements.screenAudio[userId].setSinkId(this.speakerId);
-			}
+			};
+			const applySink = (element, onRefused) => element.setSinkId(speakerId).then(() => true, error => {
+				onRefused(error);
+				return false;
+			})
+			// a plain switch of the device keeps playing; only a reapplied sink needs the stream reattached
+			.then(applied => applied && options.force === true && !this.destroyed ? restartPlayback(element) : null).catch(onRestartFailed);
+			audioElements.forEach(element => applySink(element, error => {
+				// one record per selection and not per element: the walk calls setSinkId on every
+				// participant, so an unavailable device would write one identical record per card.
+				// The first refusal writes it, so an element whose promise never settles holds nothing up
+				if (refusalReported) {
+					return;
+				}
+				refusalReported = true;
+				call_core.Util.sendLog({
+					description: 'speaker selection failed',
+					scope: 'view',
+					elementCount: audioElements.length,
+					// the argument and not the field: a later selection may already have overwritten it
+					speakerId: call_lib_mediaLog.MediaLog.describeDeviceId(speakerId),
+					errorName: error?.name,
+					errorMessage: error?.message
+				});
+			}));
+			Object.values(this.elements.screenAudio).forEach(element => applySink(element, () => {}));
 		}
 		muteSpeaker(mute) {
 			const muted = Boolean(mute);
@@ -9228,6 +10130,11 @@ this.BX.Call = this.BX.Call || {};
 			switch (kind) {
 				case 'audio':
 					if (!this.elements.audio[userId]) {
+						// A release of a kind the user never had has nothing to free: the element created
+						// here would stay empty and outlive the participant.
+						if (!track) {
+							break;
+						}
 						this.elements.audio[userId] = main_core.Dom.create('audio');
 						if (this.externalSpeakerManagement) {
 							this.elements.audio[userId].playsInline = true;
@@ -9245,6 +10152,9 @@ this.BX.Call = this.BX.Call || {};
 					break;
 				case 'sharingAudio':
 					if (!this.elements.screenAudio[userId]) {
+						if (!track) {
+							break;
+						}
 						this.elements.screenAudio[userId] = main_core.Dom.create('audio');
 						main_core.Dom.append(this.elements.screenAudio[userId], this.elements.audioContainer);
 						user.screenAudioElement = this.elements.screenAudio[userId];
@@ -9341,6 +10251,11 @@ this.BX.Call = this.BX.Call || {};
 				element[EXPECTED_VOLUME_CHANGE] = false;
 				return;
 			}
+			if (eventName === 'play' && element[EXPECTED_PLAY]) {
+				// our own restart of playback after the sink was applied again
+				element[EXPECTED_PLAY] = false;
+				return;
+			}
 			if (eventName === 'emptied' && element[EXPECTED_EMPTIED]) {
 				// our own assignment of srcObject: the release already has its record, and a reattachment
 				// is not an event of its own. The first emptied spends the mark, an unasked one is written
@@ -9403,6 +10318,35 @@ this.BX.Call = this.BX.Call || {};
 			}
 			if (this.localUser.id === userId) {
 				this.localUser.connectionQuality = connectionQuality;
+			}
+		}
+
+		// Sets server-evaluated QoS state on the CallUser instance (QoS feature, Phase 2).
+		// Mirrors setUserConnectionQuality — only active when isQoSEnabled().
+		setUserQosState(userId, {
+			state,
+			reason,
+			source
+		}) {
+			if (!call_core.isQoSEnabled()) {
+				return;
+			}
+			if (this.users[userId]) {
+				this.users[userId].qosState = {
+					state,
+					reason,
+					source
+				};
+			}
+
+			// localUser.id is the string USER_ID while self events carry a numeric userId;
+			// compare by textual form so the local antenna is not skipped (see same-user.js).
+			if (isSameUser(this.localUser.id, userId)) {
+				this.localUser.qosState = {
+					state,
+					reason,
+					source
+				};
 			}
 		}
 		applyIncomingVideoConstraints(activeUsers, inactiveUsers) {
@@ -9503,10 +10447,18 @@ this.BX.Call = this.BX.Call || {};
 			// We specifically disable the face improve feature to improve call quality.
 			this.disableFaceImprove();
 			this.checkPanelOverflow();
+			// the window is back on screen with its panel laid out: whatever the hint is waiting
+			// for, or pointing at, has its answer here too
+			this.#refreshWebBackgroundPromoForLayout();
 		}
 		hide() {
 			this.closeCopilotNotify();
 			this.clearCallcontrolPromo();
+			this.clearReactionsPromo();
+			// same as folding: the window leaves the screen, the hint over it does not - see setSize
+			this.clearWebBackgroundPromo({
+				spent: false
+			});
 			if (this.overflownButtonsPopup) {
 				this.overflownButtonsPopup.close();
 			}
@@ -9543,10 +10495,14 @@ this.BX.Call = this.BX.Call || {};
 				this.intersectionObserver.unobserve(callUser.elements.root);
 			}
 		}
-		showDeviceSelector(bindElement) {
+
+		// options.fromCamera: the panel is the same either way, but only the camera chevron is the
+		// door the background hint points at - see #onDeviceSettingsOpened
+		showDeviceSelector(bindElement, options = {}) {
 			if (this.deviceSelector) {
 				return;
 			}
+			this.#onDeviceSettingsOpened(options.fromCamera === true);
 			this.deviceSelectorInitiator = bindElement;
 			this.deviceSelector = new DeviceSelector({
 				viewElement: this.container,
@@ -9564,16 +10520,16 @@ this.BX.Call = this.BX.Call || {};
 				allowNoiseSuppression: call_core.Hardware.enableNoiseSuppression,
 				faceImproveEnabled: call_core.Util.isDesktop() && im_v2_lib_desktopApi.DesktopApi.isDesktop() && im_v2_lib_desktopApi.DesktopApi.getCameraSmoothingStatus(),
 				allowFaceImprove: false,
-				allowBackground: call_core.BackgroundDialog.isAvailable() && this.isIntranetOrExtranet,
-				allowMask: call_core.BackgroundDialog.isMaskAvailable() && this.isIntranetOrExtranet,
+				allowBackground: this.#isBackgroundItemAllowed(),
+				allowMask: call_core.BackgroundDialog.isMaskAvailableFor(this.isIntranetOrExtranet),
 				allowAdvancedSettings: !main_core.Type.isUndefined(window.BXIM) && this.isIntranetOrExtranet,
 				switchCameraBlocked: this.isButtonBlocked('camera'),
 				switchMicrophoneBlocked: this.isButtonBlocked('microphone'),
 				callbacks: {
 					onMicrophoneSelect: deviceId => this.#onMicrophoneSelected(deviceId),
-					onMicrophoneSwitch: () => this.#onMicrophoneButtonClick(),
+					onMicrophoneSwitch: () => this.#onMicrophoneButtonClick({}, call_lib_mediaLog.MediaSource.DeviceMenu),
 					onCameraSelect: deviceId => this.#onCameraSelected(deviceId),
-					onCameraSwitch: () => this.#onCameraButtonClick(),
+					onCameraSwitch: () => this.#onCameraButtonClick({}, call_lib_mediaLog.MediaSource.DeviceMenu),
 					onSpeakerSelect: deviceId => this.#onSpeakerSelected(deviceId),
 					onSpeakerSwitch: () => this.#onSpeakerButtonClick(),
 					onChangeNoiseSuppression: allowNoiseSuppression => this.#onChangeNoiseSuppression(allowNoiseSuppression),
@@ -9599,6 +10555,36 @@ this.BX.Call = this.BX.Call || {};
 				}
 			});
 			this.deviceSelector.show();
+		}
+
+		/**
+		 * The device settings are the destination of the background hint and the only way to the effect,
+		 * so opening them from the camera closes the funnel and, together with it, the hint itself.
+		 * The same moment tells why the background item is missing here, when it is.
+		 */
+		#onDeviceSettingsOpened(followsHint) {
+			// The hint spotlights the camera button, and the same panel opens from the microphone
+			// chevron as well. Counting that as the destination closed a funnel nobody walked: the
+			// user went to their microphone, and the hint is left to be counted as what it was.
+			if (followsHint && this.ahaMomentNotifyWebBackground) {
+				// the hint led the user here, its closing is not a dismissal
+				this.webBackgroundPromoFollowed = true;
+				call_lib_analytics.Analytics.getInstance().onBackgroundPromoSettingsOpen();
+			}
+
+			// Somebody who opened the settings on their own has found the feature without the hint,
+			// and a hint still waiting on its timer would pop up over the panel they are already
+			// looking at - or right after they closed it. A hint already on screen has to make room
+			// either way, but only the panel opened from the camera is the one it points at: the
+			// microphone settings take it off the screen without using it up.
+			this.clearWebBackgroundPromo({
+				spent: followsHint,
+				found: followsHint
+			});
+			const unavailability = call_core.BackgroundDialog.reportUnavailability();
+			if (unavailability) {
+				this.getCurrentCall?.()?.log(`Background effect is unavailable: reason=${unavailability.reason},` + ` renderer=${unavailability.rendererString}, cores=${unavailability.cores},` + ` memoryGb=${unavailability.memory}, avgFrameMs=${unavailability.avgFrameMs}`);
+			}
 		}
 		showCallMenu() {
 			const menuItems = [{
@@ -9878,6 +10864,7 @@ this.BX.Call = this.BX.Call || {};
 			this.visible = false;
 			this.eventEmitter.emit(EventName.onClose);
 			this.clearCallcontrolPromo();
+			this.clearReactionsPromo();
 		}
 		setSize(size) {
 			if (this.size === size) {
@@ -9889,6 +10876,14 @@ this.BX.Call = this.BX.Call || {};
 			this.pushToTalkCoordinator?.onFoldChanged();
 			if (this.size === Size.Folded) {
 				this.clearCallcontrolPromo();
+				this.clearReactionsPromo();
+				// the hint lives in document.body and does not auto-hide, so the panel leaving the
+				// screen takes nothing down with it: folded to chat it would stay there pointing at a
+				// button that is no longer visible. Not spent - the user went to the chat, they did
+				// not read it - so the next call may still offer it
+				this.clearWebBackgroundPromo({
+					spent: false
+				});
 				if (this.overflownButtonsPopup) {
 					this.overflownButtonsPopup.close();
 				}
@@ -9912,9 +10907,7 @@ this.BX.Call = this.BX.Call || {};
 				this.updateUserList();
 				this.resumeVideo();
 			}
-			if (this.pictureInPictureCallWindow) {
-				this.pictureInPictureCallWindow.setButtons(this.getPictureInPictureCallWindowGetButtonsList()).updateButtons();
-			}
+			this.updatePictureInPictureCallWindowButtons();
 		}
 		isButtonBlocked(buttonName) {
 			switch (buttonName) {
@@ -9926,6 +10919,9 @@ this.BX.Call = this.BX.Call || {};
 					return !call_core.Util.havePermissionToBroadcast('mic') || this.blockedButtons[buttonName] === true;
 				case 'floorRequest':
 					return this.uiState !== UiState.Connected || this.blockedButtons[buttonName] === true;
+				case 'reactions':
+					// nothing to react to before the call is connected, same as the floor request
+					return !this.showReactionsButton || this.uiState !== UiState.Connected || this.blockedButtons[buttonName] === true;
 				case 'screen':
 					return !this.showShareButton || !this.isScreenSharingSupported() || this.isFullScreen || this.blockedButtons[buttonName] === true || !call_core.Util.havePermissionToBroadcast('screenshare');
 				case 'users':
@@ -10018,6 +11014,11 @@ this.BX.Call = this.BX.Call || {};
 					delete this.hiddenButtons[buttonName];
 				}
 			});
+
+			// the owner learns only after the window is built that the call can send reactions
+			if (buttons.includes('reactions')) {
+				this.showReactionsButton = true;
+			}
 			this.updateButtons();
 		}
 
@@ -10031,6 +11032,12 @@ this.BX.Call = this.BX.Call || {};
 			buttons.forEach(buttonName => {
 				this.hiddenButtons[buttonName] = true;
 			});
+
+			// a tip over a button that cannot work would spend the one-time onboarding
+			if (buttons.includes('reactions')) {
+				this.showReactionsButton = false;
+				this.#cancelReactionsPromo();
+			}
 			this.updateButtons();
 		}
 		blockAddUser() {
@@ -10179,7 +11186,7 @@ this.BX.Call = this.BX.Call || {};
 				result.push('users');
 			}
 			if (this.layout !== Layouts.Mobile && bottomCenterMenuIsVisible) {
-				result.push('floorRequest', 'screen', 'record', 'document');
+				result.push('floorRequest', 'reactions', 'screen', 'record', 'document');
 			}
 			if (this.layout !== Layouts.Mobile && call_core.CallAI.serviceEnabled && bottomCenterMenuIsVisible) {
 				result.push('copilot');
@@ -11092,6 +12099,8 @@ this.BX.Call = this.BX.Call || {};
 					return this.#prepareChatButton();
 				case 'floorRequest':
 					return this.#prepareFloorRequestButton();
+				case 'reactions':
+					return this.#prepareReactionsButton();
 				case 'more':
 					return rerender ? this.#prepareMoreButton() : null;
 				// getButtonList() yields 'speaker', which has no button of its own in the panel
@@ -11149,7 +12158,7 @@ this.BX.Call = this.BX.Call || {};
 			this.buttons.microphone = new DeviceButton({
 				class: 'microphone',
 				text: main_core.Loc.getMessage('IM_M_CALL_BTN_MIC'),
-				enabled: !call_core.Hardware.isMicrophoneMuted,
+				enabled: !call_core.Hardware.isMicrophoneMuted && !this.isMicrophoneMutedBySystem,
 				arrowHidden: this.layout === Layouts.Mobile,
 				blocked: this.isButtonBlocked('microphone'),
 				showLevel: true,
@@ -11203,6 +12212,7 @@ this.BX.Call = this.BX.Call || {};
 				text: main_core.Loc.getMessage('IM_M_CALL_BTN_SCREEN'),
 				blocked: this.isButtonBlocked('screen'),
 				isToggle: true,
+				releasesPointerFocus: true,
 				onClick: this.#onScreenButtonClick.bind(this),
 				...(call_core.Util.isDesktop() ? {
 					tooltip: {
@@ -11226,6 +12236,7 @@ this.BX.Call = this.BX.Call || {};
 				// deliberately not a toggle: the button opens a layer, and the state of the
 				// recording is told by its state description and by RecordStatusButton
 				hasStateDescription: true,
+				releasesPointerFocus: true,
 				onClick: this.#onCommonRecordClick.bind(this),
 				...(call_core.Util.isDesktop() ? {
 					tooltip: {
@@ -11275,6 +12286,8 @@ this.BX.Call = this.BX.Call || {};
 					}
 				} : {})
 			});
+			// A new button starts inactive, while updateCopilotState() skips a state the view already holds
+			this.buttons.copilot.setActive(this.isCopilotActive);
 			return this.buttons.copilot;
 		}
 		#prepareChatButton() {
@@ -11320,6 +12333,23 @@ this.BX.Call = this.BX.Call || {};
 			});
 			return this.buttons.floorRequest;
 		}
+		#prepareReactionsButton() {
+			if (this.buttons.reactions) {
+				this.buttons.reactions.setBlocked(this.isButtonBlocked('reactions'));
+				return this.buttons.reactions;
+			}
+			this.buttons.reactions = new SimpleButton({
+				class: 'reactions',
+				text: main_core.Loc.getMessage('CALL_REACTIONS_BUTTON'),
+				blocked: this.isButtonBlocked('reactions'),
+				// deliberately not a toggle: the button opens a layer, it holds no state of its own
+				onClick: this.#onReactionsButtonClick.bind(this)
+			});
+			// the kind rather than the config: a dialog trigger must not carry an aria-expanded nobody updates
+			this.buttons.reactions.render();
+			this.buttons.reactions.setPopupKind('dialog');
+			return this.buttons.reactions;
+		}
 		#createShareButton() {
 			this.buttons.share = new SimpleButton({
 				class: 'share',
@@ -11341,6 +12371,7 @@ this.BX.Call = this.BX.Call || {};
 				class: 'hangup',
 				backgroundClass: 'bx-messenger-videocall-panel-icon-background-hangup',
 				text: Object.keys(this.users).length > 1 ? main_core.Loc.getMessage('IM_M_CALL_BTN_DISCONNECT') : main_core.Loc.getMessage('IM_M_CALL_BTN_HANGUP'),
+				releasesPointerFocus: true,
 				onClick: this.#onHangupButtonClick.bind(this)
 			});
 			return this.buttons.hangup;
@@ -11480,6 +12511,7 @@ this.BX.Call = this.BX.Call || {};
 			}
 			this.buttons.grid = new TopButton({
 				...gridButtonState,
+				testId: 'call-top-grid',
 				onClick: this.#onGridButtonClick.bind(this),
 				...(call_core.Util.isDesktop() ? {
 					tooltip: {
@@ -11501,6 +12533,7 @@ this.BX.Call = this.BX.Call || {};
 			}
 			this.buttons.fullscreen = new TopButton({
 				...fullScreenButtonState,
+				testId: 'call-top-fullscreen',
 				onClick: this.#onFullScreenButtonClick.bind(this)
 			});
 			return this.buttons.fullscreen;
@@ -11510,6 +12543,7 @@ this.BX.Call = this.BX.Call || {};
 				this.buttons.feedback = new TopButton({
 					iconClass: 'feedback',
 					text: main_core.Loc.getMessage('IM_OL_COMMENT_HEAD_BUTTON_VOTE'),
+					testId: 'call-top-feedback',
 					onClick: this.#onFeedbackButtonClick.bind(this)
 				});
 			}
@@ -11585,6 +12619,9 @@ this.BX.Call = this.BX.Call || {};
 			});
 		}
 		updateCopilotState(isActive) {
+			if (this.isCopilotActive === isActive) {
+				return;
+			}
 			this.isCopilotActive = isActive;
 			this.setButtonActive('copilot', this.isCopilotActive);
 			if (this.elements.wrap) {
@@ -11600,7 +12637,11 @@ this.BX.Call = this.BX.Call || {};
 		}
 		showCopilotNotify(callId = 0, errorCode = '', notifyText = null) {
 			if (errorCode) {
-				this.#openCopilotNotify(call_core.CopilotNotifyType[errorCode], callId);
+				// Every code that reaches this branch is a recording failure, so a code with no type of its
+				// own takes the recording-failure one. The default branch would blame the connection instead
+				// and send the user to retry something that never went wrong.
+				const notifyType = toCopilotNotifyType(errorCode) ?? call_core.CopilotNotifyType.TRACK_ERROR;
+				this.#openCopilotNotify(notifyType, callId);
 				return;
 			}
 			const notifyType = this.isCopilotActive ? call_core.CopilotNotifyType.COPILOT_ENABLED : call_core.CopilotNotifyType.COPILOT_DISABLED;
@@ -11624,7 +12665,7 @@ this.BX.Call = this.BX.Call || {};
 			this.#openCopilotNotify(call_core.CopilotNotifyType.COPILOT_RESULT);
 		}
 		showCopilotErrorNotify(errorType) {
-			const notifyType = call_core.CopilotNotifyType[errorType];
+			const notifyType = toCopilotNotifyType(errorType);
 			this.#openCopilotNotify(notifyType);
 		}
 		createCopilotNotify(notifyType, callId, onDone = null, notifyText = null) {
@@ -11680,6 +12721,343 @@ this.BX.Call = this.BX.Call || {};
 			});
 			this.ahaMomentNotifyCallcontrol.show();
 		}
+
+		// The measurement has decided this machine, and a refused one loses the feature from here on.
+		// The tile is the one place showing it that was built before the answer existed: its menu asks
+		// the condition at every open, but the button in its panel is already there.
+		/**
+		 * The gallery is the destination of the hint, and the settings panel is only one of the doors
+		 * to it: the button on the local tile and the item in its menu open the gallery directly. So
+		 * what ends the hint is the gallery opening, whichever way it was reached - otherwise a hint
+		 * still on its timer arrives over the open gallery, or right after it closes.
+		 *
+		 * The funnel is still counted once: a user who came through the settings panel was counted
+		 * there, and this only counts the doors that panel does not cover.
+		 */
+		#onBackgroundDialogOpenedHandler = () => {
+			if (this.ahaMomentNotifyWebBackground && !this.webBackgroundPromoFollowed) {
+				this.webBackgroundPromoFollowed = true;
+				call_lib_analytics.Analytics.getInstance().onBackgroundPromoSettingsOpen();
+			}
+			this.clearWebBackgroundPromo({
+				spent: true,
+				found: true
+			});
+		};
+		#onBackgroundVerdictHandler = () => {
+			this.localUser?.updatePanel();
+
+			// and a hint about the feature goes with it - one already waiting on its timer or standing
+			// in the popup queue would arrive to point at a menu item that is no longer there. Not spent:
+			// nobody read it, and this machine simply cannot offer what it was about.
+			if (!call_lib_backgroundBlur.AvailabilityGate.isAvailableForMenu()) {
+				this.clearWebBackgroundPromo({
+					spent: false
+				});
+			}
+		};
+
+		// the lobby offers the same item on the same condition, so the two answer to one check
+		#isBackgroundItemAllowed() {
+			return call_core.BackgroundDialog.isAvailableFor(this.isIntranetOrExtranet, call_core.Hardware.canPublishProcessedVideo);
+		}
+
+		/**
+		 * The audience of the background hint is whoever would find the menu item behind it. On a
+		 * machine that has not been measured yet the probe runs on the first open of the dialog, long
+		 * after this hint - but a machine already rejected by an earlier probe keeps the item hidden,
+		 * and promising a feature that cannot be reached is worse than staying silent. The call this
+		 * hint appears in has to be able to carry the effect too: a runtime that publishes video its
+		 * own way hides the item, and a hint pointing at it would lead into settings without it.
+		 */
+		#canShowWebBackgroundPromo() {
+			// A conference page carries no messenger application, and the promo list this is checked
+			// against comes from its data: there it is empty, every promo reads as already shown, and
+			// marking one as watched would be a write on behalf of a guest with no account to keep it
+			// in. The hint next to this one is held back here for the same reason.
+			if (this.isVideoconf) {
+				return false;
+			}
+			if (!call_lib_backgroundBlur.AvailabilityGate.isAvailableForMenu() || !call_core.Hardware.canPublishProcessedVideo) {
+				return false;
+			}
+			return im_v2_lib_promo.PromoManager.getInstance().needToShow(WEB_BACKGROUND_PROMO_ID);
+		}
+		#scheduleWebBackgroundPromo() {
+			if (!this.needToShowWebBackgroundPromo || !this.buttons.camera) {
+				return;
+			}
+			this.needToShowWebBackgroundPromo = false;
+			this.webBackgroundPromoTimeout = setTimeout(() => {
+				this.webBackgroundPromoTimeout = null;
+				this.#queueWebBackgroundPromo();
+			}, WEB_BACKGROUND_PROMO_DELAY);
+		}
+
+		/**
+		 * The hint is about the camera, so it waits for one instead of being dropped: somebody who
+		 * joins with video off and turns it on later is exactly who has not seen the effect yet.
+		 */
+		#queueWebBackgroundPromo() {
+			if (this.destroyed) {
+				return;
+			}
+
+			// The whole condition is asked again here, not only when the hint was scheduled. Seven
+			// seconds pass before this, and more while the popup queue is busy: a window narrowed or
+			// shortened in the meantime already hides the item, and the hint would point at what is
+			// no longer there - and count itself as shown. The call this window was built for is
+			// answered for certain by now too.
+			if (!call_lib_backgroundBlur.AvailabilityGate.isAvailableForMenu() || !call_core.Hardware.canPublishProcessedVideo) {
+				this.clearWebBackgroundPromo({
+					spent: false
+				});
+				return;
+			}
+			if (!call_core.Hardware.isCameraOn) {
+				this.#waitForCameraToShowWebBackgroundPromo();
+				return;
+			}
+			this.#callPopupQueue.add(4, onDone => {
+				// The queue can hold the hint for as long as it is busy with something else, and by
+				// the time it lets go the reason for the hint may be gone: the settings it points at
+				// are open, or the call is winding down. Showing it then would put it over the panel
+				// the user is already looking at, and count a show nobody asked for.
+				if (this.webBackgroundPromoDropped) {
+					onDone();
+					return;
+				}
+
+				// The queue holds no lock on the window: it can be narrowed or shortened while the hint
+				// waits its turn, and the item it points at is gone from the menu at either bound. The
+				// camera button can still be on the panel then - it is the last one to fold away - so
+				// asking the checks below is not asking this. It is not spent: nothing was shown, and
+				// the next call opens in a window of its own.
+				if (!call_lib_backgroundBlur.AvailabilityGate.isAvailableForMenu() || !call_core.Hardware.canPublishProcessedVideo) {
+					onDone();
+					this.clearWebBackgroundPromo({
+						spent: false
+					});
+					return;
+				}
+				if (!this.buttons.camera || this.size === Size.Folded) {
+					onDone();
+					return;
+				}
+
+				// the camera went off while the queue was busy: hold the hint back for the next time
+				// it comes on rather than spending it on a window with no video in it
+				if (!call_core.Hardware.isCameraOn) {
+					onDone();
+					this.#waitForCameraToShowWebBackgroundPromo();
+					return;
+				}
+
+				// A narrow window folds the last buttons into the "More" menu, and the camera can be
+				// among them. Measuring a button that is not on the panel gives an empty rectangle:
+				// the hint would land at the edge of the screen pointing at nothing, and count itself
+				// as shown - one showing is all it gets. It waits for the button to come back.
+				if (!this.#isCameraButtonOnPanel()) {
+					onDone();
+					this.webBackgroundPromoWaitsForPanel = true;
+					return;
+				}
+				this.#showWebBackgroundPromo(onDone);
+			});
+		}
+
+		/**
+		 * What a resized window means for the hint, in both directions.
+		 *
+		 * One held back because the camera button was folded into the "More" menu comes back with
+		 * it. One already on screen goes away when the window stops offering what it points at:
+		 * the item leaves the menu below 360 px of width, and the button the
+		 * hint is anchored to is still on the panel then - it is the last one to fold away - so
+		 * nothing else would take it down, and it would sit there pointing at settings that no
+		 * longer have the item in them. That closing is not spent: nobody read a hint that led
+		 * nowhere, and the next call opens in a window of its own.
+		 *
+		 * Asked after the panel has been laid out again, never before: at the start of a pass the
+		 * button is still folded away, and a check there would leave a waiting hint waiting for a
+		 * resize that may never come.
+		 */
+		#refreshWebBackgroundPromoForLayout() {
+			if (this.ahaMomentNotifyWebBackground && !call_lib_backgroundBlur.AvailabilityGate.isAvailableForMenu()) {
+				this.clearWebBackgroundPromo({
+					spent: false
+				});
+				return;
+			}
+			if (!this.webBackgroundPromoWaitsForPanel || !this.#isCameraButtonOnPanel()) {
+				return;
+			}
+			this.webBackgroundPromoWaitsForPanel = false;
+			this.#queueWebBackgroundPromo();
+		}
+
+		// Whether the camera button is where the hint would point: on the panel, laid out and
+		// measurable. A button folded into the "More" menu is none of those things.
+		#isCameraButtonOnPanel() {
+			const element = this.buttons.camera?.elements?.button;
+			if (!element || this.overflownButtons.camera) {
+				return false;
+			}
+			const rect = element.getBoundingClientRect();
+			return rect.width > 0 && rect.height > 0;
+		}
+		#waitForCameraToShowWebBackgroundPromo() {
+			if (this.webBackgroundPromoCameraHandler || this.destroyed) {
+				return;
+			}
+			this.webBackgroundPromoCameraHandler = () => {
+				if (!call_core.Hardware.isCameraOn) {
+					return;
+				}
+				this.#stopWaitingForCameraToShowWebBackgroundPromo();
+				this.#queueWebBackgroundPromo();
+			};
+			call_core.Hardware.subscribe(call_core.Hardware.Events.onChangeCameraOn, this.webBackgroundPromoCameraHandler);
+		}
+		#stopWaitingForCameraToShowWebBackgroundPromo() {
+			if (!this.webBackgroundPromoCameraHandler) {
+				return;
+			}
+			call_core.Hardware.unsubscribe(call_core.Hardware.Events.onChangeCameraOn, this.webBackgroundPromoCameraHandler);
+			this.webBackgroundPromoCameraHandler = null;
+		}
+		#showWebBackgroundPromo(onDone = null) {
+			this.ahaMomentNotifyWebBackground = new AhaMomentNotify({
+				notifyTitle: main_core.Loc.getMessage('CALL_WEB_BACKGROUND_AHA_MOMENT_TITLE'),
+				notifyText: main_core.Loc.getMessage('CALL_WEB_BACKGROUND_AHA_MOMENT_TEXT'),
+				// the camera control is a container with a chevron; the spotlight belongs on the button
+				bindElement: this.buttons.camera.elements.button,
+				promoId: WEB_BACKGROUND_PROMO_ID,
+				// the popup is laid out in page coordinates, so it goes where every other popup goes:
+				// inside the call window, a positioned element, those coordinates turned into an offset
+				// from it and the hint landed below the window
+				targetContainer: document.body,
+				centerOnBindElement: true,
+				className: 'bx-call-aha-moment-notify--centered',
+				onClose: () => {
+					this.ahaMomentNotifyWebBackground = null;
+
+					// taken off the screen to make room, not shown and done with: the user neither followed
+					// it nor dismissed it, so it is neither counted nor spent and comes back another time
+					if (!this.webBackgroundPromoSpent) {
+						onDone?.();
+						return;
+					}
+					if (!this.webBackgroundPromoFollowed) {
+						call_lib_analytics.Analytics.getInstance().onBackgroundPromoClose();
+					}
+					im_v2_lib_promo.PromoManager.getInstance().markAsWatched(WEB_BACKGROUND_PROMO_ID);
+					onDone?.();
+				}
+			});
+			this.ahaMomentNotifyWebBackground.show();
+
+			// a hint that could not build its popup must not hold the queue of the call window - and
+			// must not leave its spotlight pulsing over the button with nothing to read and no way to
+			// dismiss it, which is what happens when only the popup half of the hint fails
+			if (!this.ahaMomentNotifyWebBackground.popup) {
+				this.ahaMomentNotifyWebBackground.close();
+				this.ahaMomentNotifyWebBackground = null;
+				onDone?.();
+				return;
+			}
+			call_lib_analytics.Analytics.getInstance().onBackgroundPromoShow();
+		}
+
+		/**
+		 * Takes the hint off the screen and stops the one still waiting on its timer.
+		 *
+		 * spent: whether this closing is the hint's one showing. It is when the user acted on it or
+		 * on what it points at; it is not when the hint merely has to make room for a panel opened
+		 * for something else entirely - two popups do not share the bottom of the window, but a hint
+		 * nobody read must not be paid for by never showing it again.
+		 */
+		clearWebBackgroundPromo({
+			spent = true,
+			found = false
+		} = {}) {
+			clearTimeout(this.webBackgroundPromoTimeout);
+			this.webBackgroundPromoTimeout = null;
+			this.#stopWaitingForCameraToShowWebBackgroundPromo();
+			this.webBackgroundPromoWaitsForPanel = false;
+			this.needToShowWebBackgroundPromo = false;
+			this.webBackgroundPromoSpent = spent;
+			// a hint already handed to the popup queue has no timer left to cancel: the queue is
+			// what holds it, and this is what the callback waiting there reads
+			this.webBackgroundPromoDropped = true;
+			if (this.ahaMomentNotifyWebBackground) {
+				this.ahaMomentNotifyWebBackground.close();
+				return;
+			}
+
+			// The hint was still on its timer, so there is no popup to close and no onClose to
+			// record anything. Somebody who reached the settings it points at has found the feature
+			// without it, and a hint has nothing left to tell them - in this call or the next one.
+			if (found) {
+				im_v2_lib_promo.PromoManager.getInstance().markAsWatched(WEB_BACKGROUND_PROMO_ID);
+			}
+		}
+
+		/** The server decides via the claim; a refused claim reports a close at once so the queue moves on. */
+		#showReactionsPromo(onDone = null) {
+			if (!this.#canShowReactionsPromo()) {
+				onDone?.();
+				return;
+			}
+			this.ahaMomentNotifyReactions = new AhaMomentNotify({
+				notifyTitle: main_core.Loc.getMessage('CALL_REACTIONS_AHA_MOMENT_TITLE'),
+				notifyText: main_core.Loc.getMessage('CALL_REACTIONS_AHA_MOMENT_TEXT'),
+				bindElement: this.buttons.reactions.elements.root,
+				// the button lives on the bottom panel, so the notification stands above it
+				position: 'top',
+				claim: this.claimReactionsOnboarding,
+				// asked again when the claim is answered: the window may have been folded meanwhile
+				canShow: () => this.#canShowReactionsPromo(),
+				targetContainer: this.elements.root,
+				testId: 'call-panel-reactions-onboarding',
+				onClose: () => {
+					this.ahaMomentNotifyReactions = null;
+					onDone?.();
+				}
+			});
+			this.ahaMomentNotifyReactions.show();
+		}
+
+		// in the "more" popup, in a folded window or out of the document the tip would point at nothing
+		#isReactionsButtonOnPanel() {
+			const root = this.buttons?.reactions?.elements?.root;
+			return !this.destroyed && this.size !== Size.Folded && root?.isConnected === true && this.hiddenButtons.reactions !== true && this.overflownButtons.reactions !== true;
+		}
+		#canShowReactionsPromo() {
+			return !this.#reactionsPromoCancelled && this.#isReactionsButtonOnPanel();
+		}
+
+		// the server flag is left alone: the user never saw the tip
+		#cancelReactionsPromo() {
+			this.#reactionsPromoCancelled = true;
+			this.needToShowReactionsPromo = false;
+			this.clearReactionsPromo();
+		}
+		clearReactionsPromo() {
+			if (this.ahaMomentNotifyReactions) {
+				this.needToShowReactionsPromo = false;
+				this.ahaMomentNotifyReactions.close();
+				this.ahaMomentNotifyReactions = null;
+			}
+		}
+
+		/**
+		 * The only call that shows a reaction on a legacy call; without a display side nothing is shown.
+		 *
+		 * @param {object} reaction see the CallReaction type of call.lib.view-contract
+		 */
+		showReaction(reaction) {
+			this.displayReaction?.(reaction);
+		}
 		calculateUnusedPanelSpace(buttonList) {
 			const buttons = buttonList || this.getButtonList();
 			const totalButtonWidth = buttons.map(buttonName => this.buttons[buttonName]).filter(Boolean).reduce((total, button) => total + (button.elements.root?.getBoundingClientRect().width ?? 0), 0);
@@ -11690,9 +13068,20 @@ this.BX.Call = this.BX.Call || {};
 				return;
 			}
 			this.isWindowFocus = isActive;
-			if (this.pictureInPictureCallWindow) {
-				this.pictureInPictureCallWindow.setButtons(this.getPictureInPictureCallWindowGetButtonsList()).updateButtons();
-			}
+			this.updatePictureInPictureCallWindowButtons();
+		}
+
+		// the window draws its buttons from this state, so the microphone muted by system is drawn off there too
+		#getPictureInPictureHardwareState() {
+			const isMicrophoneMutedBySystem = () => this.isMicrophoneMutedBySystem;
+			return {
+				get isMicrophoneMuted() {
+					return call_core.Hardware.isMicrophoneMuted || isMicrophoneMutedBySystem();
+				},
+				get isCameraOn() {
+					return call_core.Hardware.isCameraOn;
+				}
+			};
 		}
 		getPictureInPictureCallWindowGetButtonsList() {
 			const buttonsList = ['microphone', 'camera'];
@@ -11811,7 +13200,7 @@ this.BX.Call = this.BX.Call || {};
 					blockedButtons: this.getBlockedButtonsListPictureInPictureCallWindow(),
 					preferInitialWindowPlacement: this.preferInitialWindowPlacementPictureInPicture,
 					floorRequestNotifications: this.floorRequestNotifications,
-					hardwareState: call_core.Hardware,
+					hardwareState: this.#getPictureInPictureHardwareState(),
 					Buttons,
 					CallUser,
 					FloorRequest,
@@ -11829,16 +13218,16 @@ this.BX.Call = this.BX.Call || {};
 					}) => {
 						switch (buttonName) {
 							case 'microphone':
-								this.#onMicrophoneButtonClick(event);
+								this.#onMicrophoneButtonClick(event, call_lib_mediaLog.MediaSource.Pip);
 								break;
 							case 'camera':
-								this.#onCameraButtonClick(event);
+								this.#onCameraButtonClick(event, call_lib_mediaLog.MediaSource.Pip);
 								break;
 							case 'returnToCall':
 								this.eventEmitter.emit(EventName.onPiPBodyClick);
 								break;
 							case 'stop-screen':
-								this.#onScreenButtonClick(event);
+								this.#onScreenButtonClick(event, call_lib_mediaLog.MediaSource.Pip);
 								break;
 						}
 					}
@@ -11860,9 +13249,19 @@ this.BX.Call = this.BX.Call || {};
 				return;
 			}
 			this.buttons[buttonName].setActive(isActive);
-			if (this.pictureInPictureCallWindow) {
-				this.pictureInPictureCallWindow.setButtons(this.getPictureInPictureCallWindowGetButtonsList()).updateButtons();
+			this.updatePictureInPictureCallWindowButtons();
+		}
+
+		// A rebuild recreates the window buttons and moves the focus, so only a changed list is worth it
+		updatePictureInPictureCallWindowButtons() {
+			if (!this.pictureInPictureCallWindow) {
+				return;
 			}
+			const buttonsToShow = this.getPictureInPictureCallWindowGetButtonsList();
+			if (this.pictureInPictureCallWindow.buttonNames.join(',') === buttonsToShow.join(',')) {
+				return;
+			}
+			this.pictureInPictureCallWindow.setButtons(buttonsToShow).updateButtons();
 		}
 
 		// A button is created lazily and not every panel button announces a layer, so both misses are a
@@ -11889,7 +13288,13 @@ this.BX.Call = this.BX.Call || {};
 		updateUserList() {
 			if (this.layout === Layouts.Mobile) {
 				if (this.localUser !== this.centralUser) {
-					if (this.localUser.hasVideo()) {
+					// With QoS on, mount the local self view whenever it should be visible,
+					// not only when it carries video: with the camera off the tile shows the
+					// avatar and keeps the own QoS antenna on screen (parity with the grid and
+					// the desktop layouts, which mount the local tile regardless of camera).
+					// With QoS off the feature must be a no-op, so keep the pre-QoS hasVideo()
+					// gate that dismounts the camera-off local tile.
+					if (call_core.isQoSEnabled() ? shouldShowLocalUser(this.localUser.userModel) : this.localUser.hasVideo()) {
 						this.localUser.mount(this.elements.localUserMobile);
 						this.localUser.visible = true;
 					} else {
@@ -12022,6 +13427,23 @@ this.BX.Call = this.BX.Call || {};
 					});
 				});
 			}
+			if (this.needToShowReactionsPromo && this.#canShowReactionsPromo()) {
+				this.needToShowReactionsPromo = false;
+				void Promise.resolve(true).then(() => {
+					if (this.destroyed) {
+						return;
+					}
+					// after the copilot, cloud record and callcontrol promos
+					this.#callPopupQueue.add(4, onDone => {
+						if (!this.#reactionsPromoCancelled && !this.#isReactionsButtonOnPanel()) {
+							// nothing claimed yet: the tip is queued again once the panel shows the button
+							this.needToShowReactionsPromo = true;
+						}
+						this.#showReactionsPromo(onDone);
+					});
+				});
+			}
+			this.#scheduleWebBackgroundPromo();
 			this.renderAddUserButtonInList();
 			this.#syncDeviceSelectorAvailability();
 			this.syncPictureInPictureBlockedButtons();
@@ -12054,6 +13476,7 @@ this.BX.Call = this.BX.Call || {};
 			if (userModel) {
 				userModel.name = target.name;
 				userModel.avatar = checkAndEncodeURI(target.avatar_hr);
+				userModel.gender = target.gender;
 			}
 		}
 		isScreenSharingSupported() {
@@ -12099,8 +13522,19 @@ this.BX.Call = this.BX.Call || {};
 				main_core.Dom.removeClass(this.elements.ear.bottom, 'active');
 			}
 		}
-		toggleRenameSliderInputLoader() {
-			main_core.Dom.addClass(this.elements.renameSlider.button, 'ui-btn-wait');
+		toggleRenameSliderInputLoader(isWaiting = true) {
+			// Nothing used to take the class off: the slider closed no matter how the rename ended, and
+			// the stuck spinner went away with it. Now the slider stays open unless the server accepted
+			// the name, so a button left claiming a request is running is the only thing the guest sees.
+			const button = this.elements.renameSlider?.button;
+			if (!button) {
+				return;
+			}
+			if (isWaiting) {
+				main_core.Dom.addClass(button, 'ui-btn-wait');
+			} else {
+				main_core.Dom.removeClass(button, 'ui-btn-wait');
+			}
 		}
 		setHotKeyTemporaryBlock(isActive, force) {
 			if (isActive) {
@@ -12483,6 +13917,7 @@ this.BX.Call = this.BX.Call || {};
 					this.overflownButtonsPopup.close();
 				}
 			}
+			this.#refreshWebBackgroundPromoForLayout();
 		}
 		#onOrientationChange() {
 			if (!this.elements.root) {
@@ -12519,6 +13954,12 @@ this.BX.Call = this.BX.Call || {};
 			if (!(e.shiftKey && (e.ctrlKey || e.metaKey))) {
 				return;
 			}
+
+			// the listener sits on the window and hears the fields of the whole page, the chat next to the
+			// call included; the key is read by its code, so a layout switch does not help either
+			if (isHotKeyTypingTarget(e)) {
+				return;
+			}
 			if (e.repeat) {
 				return;
 			}
@@ -12535,18 +13976,18 @@ this.BX.Call = this.BX.Call || {};
 					name: 'microphone',
 					run: e => {
 						this.#destroyDeviceSelector();
-						this.#onMicrophoneButtonClick(e);
+						this.#onMicrophoneButtonClick(e, call_lib_mediaLog.MediaSource.Hotkey);
 					}
 				},
 				KeyS: {
 					name: 'screen',
-					run: e => this.#onScreenButtonClick(e)
+					run: e => this.#onScreenButtonClick(e, call_lib_mediaLog.MediaSource.Hotkey)
 				},
 				KeyV: {
 					name: 'camera',
 					run: e => {
 						this.#destroyDeviceSelector();
-						this.#onCameraButtonClick(e);
+						this.#onCameraButtonClick(e, call_lib_mediaLog.MediaSource.Hotkey);
 					}
 				},
 				KeyU: {
@@ -12701,7 +14142,7 @@ this.BX.Call = this.BX.Call || {};
 				node: e.currentTarget
 			});
 		}
-		#onMicrophoneButtonClick(e = {}) {
+		#onMicrophoneButtonClick(e = {}, origin = call_lib_mediaLog.MediaSource.Button) {
 			if (this.isButtonBlocked('microphone')) {
 				return;
 			}
@@ -12711,13 +14152,16 @@ this.BX.Call = this.BX.Call || {};
 
 			// a click is not remembered as a command of the hold policy: for the policy it is somebody
 			// else's doing, and the microphone it opens must not be released by the next key up
-			this.#emitToggleMute(!call_core.Hardware.isMicrophoneMuted, MICROPHONE_SOURCE_BUTTON);
+			this.#emitToggleMute(!call_core.Hardware.isMicrophoneMuted, MICROPHONE_SOURCE_BUTTON, origin);
 		}
-		#emitToggleMute(muted, source) {
+
+		// source is read by the analytics and the hold policy, origin only by the media log
+		#emitToggleMute(muted, source, origin) {
 			this.eventEmitter.emit(EventName.onButtonClick, {
 				buttonName: 'toggleMute',
 				muted,
-				source
+				source,
+				origin
 			});
 		}
 		#rememberMicrophoneCommand(muted) {
@@ -12788,7 +14232,7 @@ this.BX.Call = this.BX.Call || {};
 				deviceId
 			});
 		}
-		#onCameraButtonClick(e = {}) {
+		#onCameraButtonClick(e = {}, origin = call_lib_mediaLog.MediaSource.Button) {
 			if (this.isButtonBlocked('camera')) {
 				return;
 			}
@@ -12797,12 +14241,15 @@ this.BX.Call = this.BX.Call || {};
 			}
 			this.eventEmitter.emit(EventName.onButtonClick, {
 				buttonName: 'toggleVideo',
-				video: !call_core.Hardware.isCameraOn
+				video: !call_core.Hardware.isCameraOn,
+				origin
 			});
 		}
 		#onCameraArrowClick(e) {
 			e.stopPropagation();
-			this.showDeviceSelector(e.currentTarget);
+			this.showDeviceSelector(e.currentTarget, {
+				fromCamera: true
+			});
 		}
 		#onCameraSelected(deviceId) {
 			this.eventEmitter.emit(EventName.onReplaceCamera, {
@@ -12847,7 +14294,10 @@ this.BX.Call = this.BX.Call || {};
 		}
 		#onSpeakerSelected(deviceId) {
 			if (!this.externalSpeakerManagement) {
-				this.setSpeakerId(deviceId);
+				// a repeated pick of the current device is a request to apply it again, a new one is a plain switch
+				this.setSpeakerId(deviceId, {
+					force: deviceId === this.speakerId
+				});
 			}
 			this.eventEmitter.emit(EventName.onReplaceSpeaker, {
 				deviceId
@@ -12859,13 +14309,14 @@ this.BX.Call = this.BX.Call || {};
 				this.deviceSelector.confirmSpeakerSelection(deviceId);
 			}
 		}
-		#onScreenButtonClick(e) {
+		#onScreenButtonClick(e, origin = call_lib_mediaLog.MediaSource.Button) {
 			e.stopPropagation();
 			const limitObj = this.getScreenSharingLimitation();
 			this.onClickButtonWithLimit(limitObj, () => {
 				this.eventEmitter.emit(EventName.onButtonClick, {
 					buttonName: 'toggleScreenSharing',
-					node: e.target
+					node: e.target,
+					origin
 				});
 			});
 		}
@@ -12895,6 +14346,17 @@ this.BX.Call = this.BX.Call || {};
 				buttonName: 'floorRequest',
 				node: e.target
 			});
+		}
+		#onReactionsButtonClick(e) {
+			e.stopPropagation();
+			this.eventEmitter.emit(EventName.onButtonClick, {
+				buttonName: 'reactions',
+				// the button itself, not what was hit inside it: the picker binds its popup to this node
+				node: e.currentTarget
+			});
+
+			// the user has found the button on their own, so the aha moment, shown or still queued, has nothing to add
+			this.#cancelReactionsPromo();
 		}
 		#onMoreButtonClick(e) {
 			e.stopPropagation();
@@ -12948,7 +14410,13 @@ this.BX.Call = this.BX.Call || {};
 			}
 			const notifyCopied = () => {
 				BX.UI.Notification.Center.notify({
-					content: main_core.Loc.getMessage('CALL_VIEW_GUEST_LINK_COPIED'),
+					content: main_core.Tag.render`
+					<div>
+						${main_core.Text.encode(main_core.Loc.getMessage('CALL_VIEW_GUEST_LINK_COPIED'))}
+						<br>
+						${main_core.Text.encode(main_core.Loc.getMessage('CALL_VIEW_GUEST_LINK_COPIED_DESCRIPTION'))}
+					</div>
+				`,
 					autoHideDelay: 5000,
 					useAirDesign: true
 				});
@@ -13053,6 +14521,13 @@ this.BX.Call = this.BX.Call || {};
 		}
 		#onMobileUserRename(event) {
 			event.stopPropagation();
+
+			// A request is already on the wire: a second submit would queue a duplicate rename, and the
+			// outcome of the first one would take the wait off the confirm button — or close the slider —
+			// while the second is still running. The tile refuses a second submit the same way.
+			if (this.localUser.userModel.renameRequested) {
+				return;
+			}
 			const inputValue = this.elements.renameSlider.input.value;
 			const newName = inputValue.trim();
 			let needToUpdate = true;
@@ -13162,6 +14637,8 @@ this.BX.Call = this.BX.Call || {};
 			this.destroyed = true;
 			this.closeCopilotNotify();
 			this.closeCommonRecordPopups();
+			// the background dialog belongs to this call window and must not outlive it
+			call_core.BackgroundDialog.closeWeb();
 			// the call is over: a block the guard still holds is dropped even if no layer reported it
 			this.stopRecordPopupHotKeyGuard(true);
 			if (this.overflownButtonsPopup) {
@@ -13214,7 +14691,11 @@ this.BX.Call = this.BX.Call || {};
 			this.eventEmitter.unsubscribeAll();
 			call_core.Hardware.unsubscribe(call_core.Hardware.Events.onChangeMicrophoneMuted, this.setMuted);
 			call_core.Hardware.unsubscribe(call_core.Hardware.Events.onChangeCameraOn, this.setCameraState);
+			main_core_events.EventEmitter.unsubscribe(call_lib_backgroundBlur.AvailabilityEvent.onVerdict, this.#onBackgroundVerdictHandler);
+			main_core_events.EventEmitter.unsubscribe(call_lib_backgroundBlur.BackgroundDialogEvent.opened, this.#onBackgroundDialogOpenedHandler);
 			this.clearCallcontrolPromo();
+			this.clearReactionsPromo();
+			this.clearWebBackgroundPromo();
 			this.#callPopupQueue.destroy();
 			this.pipCoordinator?.stop();
 			this.pipCoordinator = null;
@@ -13349,6 +14830,11 @@ this.BX.Call = this.BX.Call || {};
 		setUserConnectionQuality(userId, connectionQuality) {
 			this.wrappedView.setUserConnectionQuality(userId, connectionQuality);
 		}
+
+		// Passes QoS state to the wrapped view (QoS feature, Phase 2).
+		setUserQosState(userId, qos) {
+			this.wrappedView.setUserQosState(userId, qos);
+		}
 		setUserFloorRequestState(userId, userFloorRequestState) {
 			this.wrappedView.setUserFloorRequestState(userId, userFloorRequestState);
 		}
@@ -13451,7 +14937,7 @@ this.BX.Call = this.BX.Call || {};
 			this.wrappedView.showButtons(buttons);
 		}
 		hideButtons(buttons) {
-			// Legacy View handles hidden buttons internally via constructor config — no-op
+			this.wrappedView.hideButtons(buttons);
 		}
 		updateButtons(skippedElementsList) {
 			this.wrappedView.updateButtons(skippedElementsList);
@@ -13459,8 +14945,11 @@ this.BX.Call = this.BX.Call || {};
 		isButtonBlocked(buttonName) {
 			return this.wrappedView.isButtonBlocked(buttonName);
 		}
+
+		// the view drops its buttons before it announces the destruction, and the listeners of that
+		// announcement still ask for them: the answer is "no element", not a throw in their teardown
 		getButtonElement(buttonId, elementType = 'root') {
-			return this.wrappedView.buttons[buttonId]?.elements?.[elementType] ?? null;
+			return this.wrappedView.buttons?.[buttonId]?.elements?.[elementType] ?? null;
 		}
 		setGuestLink(link) {
 			this.wrappedView.setGuestLink(link);
@@ -13543,8 +15032,8 @@ this.BX.Call = this.BX.Call || {};
 		setMicrophoneId(microphoneId) {
 			this.wrappedView.setMicrophoneId(microphoneId);
 		}
-		setSpeakerId(speakerId) {
-			this.wrappedView.setSpeakerId(speakerId);
+		setSpeakerId(speakerId, options) {
+			this.wrappedView.setSpeakerId(speakerId, options);
 		}
 		setCameraId(cameraId) {
 			this.wrappedView.setCameraId(cameraId);
@@ -13572,6 +15061,9 @@ this.BX.Call = this.BX.Call || {};
 		}
 		setMicrophoneLevel(level) {
 			this.wrappedView.setMicrophoneLevel(level);
+		}
+		setMicrophoneMutedBySystem(muted) {
+			this.wrappedView.setMicrophoneMutedBySystem(muted);
 		}
 		confirmSpeakerSelection(deviceId) {
 			this.wrappedView.confirmSpeakerSelection(deviceId);
@@ -13640,6 +15132,14 @@ this.BX.Call = this.BX.Call || {};
 
 		// endregion
 
+		// region Reactions
+
+		showReaction(reaction) {
+			this.wrappedView.showReaction(reaction);
+		}
+
+		// endregion
+
 		// region Modals
 
 		showConfirmModal(params) {
@@ -13670,5 +15170,5 @@ this.BX.Call = this.BX.Call || {};
 	exports.LegacyCallViewAdapter = LegacyCallViewAdapter;
 	exports.View = View;
 
-})(this.BX.Call.ViewExtension = this.BX.Call.ViewExtension || {}, BX, BX, BX.Event, BX.Main, BX.UI.Accessibility, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Call.Adapter, BX.Call, BX.Call.Feature, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib.ViewContract, BX.Call.Mapping, BX.Messenger.v2.Lib, BX.UI, BX.Call.Lib, BX.UI.System);
+})(this.BX.Call.ViewExtension = this.BX.Call.ViewExtension || {}, BX, BX, BX.Event, BX.Main, BX.UI.Accessibility, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Call.Adapter, BX.Call, BX.Call.Feature, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib.ViewContract, BX.Call.Mapping, BX.Messenger.v2.Lib, BX.UI, BX.UI.System);
 //# sourceMappingURL=call-view.bundle.js.map

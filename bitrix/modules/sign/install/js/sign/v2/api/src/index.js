@@ -1,6 +1,6 @@
 import { Type } from 'main.core';
 import { type DocumentInitiatedType, type MemberStatusType, MemberRole, type MemberRoleType } from 'sign.type';
-import { post } from './request';
+import { post, type ErrorNotificationFilter } from './request';
 import { TemplateApi } from './template/template-api';
 import { TemplateFolderApi } from './template/template-folder-api';
 import { SignersListApi } from './signers-list-api';
@@ -8,6 +8,9 @@ import { PlaceholderApi } from './document/placeholder-api';
 import { MyDocumentsApi } from './document/my-documents-api';
 import { SafeFolderApi } from './document/safe-folder-api';
 import { ProcessApi } from './process/process-api';
+import { HandOutApi } from './hand-out/hand-out-api';
+import { WizardRecipientsApi } from './document/wizard-recipients-api.ts';
+import { type WizardRecipientsApiContract } from './document/wizard-recipients-types.ts';
 import type {
 	AddGroupDocumentsResponse,
 	B2eCompanyList,
@@ -22,8 +25,10 @@ import type {
 	ModifyInviteMessageRequest,
 	ModifyDocumentsInviteMessageRequest,
 	ModifyInviteMessageResponse,
+	ProcessingSettingsRequest,
 	CountMember,
 	SetupMember,
+	ValidatePlaceholdersResult,
 } from './type';
 
 export * from './type';
@@ -51,6 +56,54 @@ export type {
 	RunningProcessPage,
 	RunningProcessStatus,
 } from './process/type';
+export type {
+	HandOutDeliveryMethod,
+	HandOutDocumentResult,
+	HandOutFailureReason,
+	HandOutGetResponse,
+	HandOutItemStatus,
+	HandOutOperationResult,
+	HandOutOperationStatus,
+	HandOutPreviewVolumeResponse,
+	HandOutRecipient,
+	HandOutRecipientResult,
+	HandOutRunResponse,
+	HandOutSourceContext,
+	HandOutWarning,
+	HandOutWarningCode,
+} from './hand-out/type';
+export type {
+	CompositionInput,
+	ExcludedPreviewChip,
+	HandOutCompanyContext,
+	HandOutRunResult,
+	PrepareHandOutOnlyRequest,
+	PrepareHandOutOnlyResponse,
+	PreviewChip,
+	PreviewRequest,
+	PreviewResponse,
+	RunRequest,
+	RunResponse,
+	Selection,
+	SigningRunResult,
+	WizardRecipientsApiContract,
+	WizardRecipientsError,
+	WizardRecipientsRunState,
+	WizardRecipientsWarning,
+} from './document/wizard-recipients-types.ts';
+
+// the decision dialog answers these errors itself, a notification on top of it would repeat the dialog
+export const DocumentProcessingErrorCode = Object.freeze({
+	reasonRequired: 'SIGN_B2E_PROCESSING_REASON_REQUIRED',
+	decisionAlreadyMade: 'SIGN_B2E_PROCESSING_DECISION_ALREADY_MADE',
+	decisionNotYet: 'SIGN_B2E_PROCESSING_DECISION_NOT_YET',
+});
+
+const isAnsweredByDecisionDialog: ErrorNotificationFilter = (error) => {
+	const codes = Object.values(DocumentProcessingErrorCode);
+
+	return error?.errors?.some(({ code }) => codes.includes(code)) === true;
+};
 
 export class Api
 {
@@ -61,10 +114,17 @@ export class Api
 	myDocuments: MyDocumentsApi = new MyDocumentsApi();
 	safeFolder: SafeFolderApi = new SafeFolderApi();
 	process: ProcessApi = new ProcessApi();
+	handOut: HandOutApi = new HandOutApi();
+	wizardRecipients: WizardRecipientsApiContract = new WizardRecipientsApi();
 
-	#post(endpoint: string, data: Object | null = null, notifyError: boolean = true): $Call<typeof post>
+	#post(
+		endpoint: string,
+		data: Object | null = null,
+		notifyError: boolean = true,
+		suppressErrorNotification: ?ErrorNotificationFilter = null,
+	): Promise<Object>
 	{
-		return post(endpoint, data, notifyError);
+		return post(endpoint, data, notifyError, suppressErrorNotification);
 	}
 
 	register(
@@ -94,7 +154,39 @@ export class Api
 		return this.#post('sign.api_v1.document.getEditUrl', { uid });
 	}
 
-	applyEditedFile(uid: string, diskFileId: number): Promise<{ blankId: number }>
+	async validatePlaceholders(uid: string): Promise<ValidatePlaceholdersResult>
+	{
+		const result = await this.#post('sign.api_v1.document.validatePlaceholders', { uid }, false);
+		if (!Type.isBoolean(result?.hasUnsupported))
+		{
+			throw result;
+		}
+
+		return result;
+	}
+
+	async getDocumentPlaceholderValidationStatus(uid: string): Promise<{ ready: boolean }>
+	{
+		const result = await this.#post(
+			'sign.api_v1.document.getPlaceholderValidationStatus',
+			{ uid },
+			false,
+		);
+
+		return this.#normalizePlaceholderValidationStatus(result);
+	}
+
+	#normalizePlaceholderValidationStatus(result: mixed): { ready: boolean }
+	{
+		if (!Type.isBoolean(result?.ready))
+		{
+			throw result;
+		}
+
+		return result;
+	}
+
+	applyEditedFile(uid: string, diskFileId: number): Promise<{ blankId: number, hasPlaceholders: boolean }>
 	{
 		return this.#post('sign.api_v1.document.applyEditedFile', { uid, diskFileId });
 	}
@@ -109,7 +201,11 @@ export class Api
 		return this.#post('sign.api_v1.document.pages.list', { uid }, false);
 	}
 
-	loadBlanks(page: number, scenario: string | null = null, countPerPage: number | null = null): Promise<Array<{ title: string; id: number }>>
+	loadBlanks(
+		page: number,
+		scenario: string | null = null,
+		countPerPage: number | null = null,
+	): Promise<Array<{ title: string; id: number }>>
 	{
 		return this.#post('sign.api_v1.document.blank.list', { page, scenario, countPerPage });
 	}
@@ -119,6 +215,8 @@ export class Api
 		scenario: string | null = null,
 		forTemplate: boolean = false,
 		hasPlaceholders: boolean = false,
+		autoDetectType: boolean = false,
+		expectedHasPlaceholders: ?boolean = null,
 	): Promise<{
 		id: number,
 		userAvatarUrl: null | string,
@@ -126,10 +224,25 @@ export class Api
 		hasPlaceholders: boolean,
 	}>
 	{
-		return this.#post(
-			'sign.api_v1.document.blank.create',
-			{ files, scenario, forTemplate, hasPlaceholders },
-		);
+		const data = { files, scenario, forTemplate, hasPlaceholders, autoDetectType };
+		let suppressErrorNotification: ?ErrorNotificationFilter = null;
+		if (!Type.isNil(expectedHasPlaceholders))
+		{
+			data.expectedHasPlaceholders = expectedHasPlaceholders;
+			suppressErrorNotification = (error) => {
+				const errors = error?.errors;
+				const confirmationError = errors?.[0];
+
+				return Type.isArray(errors)
+					&& errors.length === 1
+					&& confirmationError?.code === 'BLANK_TYPE_CONFIRMATION_REQUIRED'
+					&& Type.isPlainObject(confirmationError.customData)
+					&& Type.isBoolean(confirmationError.customData.hasPlaceholders)
+				;
+			};
+		}
+
+		return this.#post('sign.api_v1.document.blank.create', data, true, suppressErrorNotification);
 	}
 
 	saveBlank(documentUid: string, blocks: []): Promise<[]>
@@ -146,11 +259,12 @@ export class Api
 		uid: string,
 		blankId: number,
 		copyBlocksFromPreviousBlank: boolean = false,
-	): Promise<{ uid: string; }>
+		autoDetectType: boolean = false,
+	): Promise<{ uid: string; templateUid: string | null; }>
 	{
 		return this.#post(
 			'sign.api_v1.document.changeBlank',
-			{ uid, blankId, copyBlocksFromPreviousBlank },
+			{ uid, blankId, copyBlocksFromPreviousBlank, autoDetectType },
 		);
 	}
 
@@ -344,6 +458,20 @@ export class Api
 		});
 	}
 
+	sendReminder(documentUid: string, memberUids: string[]): Promise<{
+		all?: number;
+		sent?: number;
+		skipped?: number;
+		failed?: number;
+		disabledUntilByMemberUid?: { [memberUid: string]: number };
+	}>
+	{
+		return this.#post('sign.api_v1.b2e.member.reminder.send', {
+			documentUid,
+			memberUids,
+		});
+	}
+
 	loadLanguages(): Promise
 	{
 		return this.#post('sign.api_v1.document.loadLanguage');
@@ -366,11 +494,15 @@ export class Api
 		return this.#post('sign.api_v1.portal.hasRestrictions');
 	}
 
-	saveStamp(memberUid: String, fileId: string): Promise<{ id: number; srcUri: string; }>
+	saveStamp(
+		memberUid: String,
+		fileId: string,
+		notifyError: boolean = true,
+	): Promise<{ id: number; srcUri: string; }>
 	{
 		return this.#post('sign.api_v1.document.member.saveStamp', {
 			memberUid, fileId,
-		});
+		}, notifyError);
 	}
 
 	setupB2eParties(
@@ -586,7 +718,18 @@ export class Api
 			{ groupId },
 			false,
 		);
-		if (!Type.isBoolean(result?.ready))
+
+		return this.#normalizePlaceholderValidationStatus(result);
+	}
+
+	async validateDocumentGroupPlaceholders(groupId: number): Promise<ValidatePlaceholdersResult>
+	{
+		const result = await this.#post(
+			'sign.api_v1.b2e.document.group.validatePlaceholders',
+			{ groupId },
+			false,
+		);
+		if (!Type.isBoolean(result?.hasUnsupported))
 		{
 			throw result;
 		}
@@ -605,21 +748,20 @@ export class Api
 	}
 
 	/**
-	 * Creates one document per uploaded file and attaches all of them to the group.
 	 * Partial success is a regular answer: check `items[].success`, not the whole call.
-	 * `hasPlaceholders` belongs to the whole batch: every blank of the call is created with it.
-	 * `initiatedByType` left as null means a document initiated by the company.
+	 * Automatic detection groups images into one document and determines each blank's mode on the server.
 	 */
 	addDocumentsToGroup(
 		files: string[],
 		groupId: number = 0,
 		hasPlaceholders: boolean = false,
 		initiatedByType: ?DocumentInitiatedType = null,
+		autoDetectType: boolean = false,
 	): Promise<AddGroupDocumentsResponse>
 	{
 		return this.#post(
 			'sign.api_v1.b2e.document.group.addDocuments',
-			{ files, groupId, hasPlaceholders, initiatedByType },
+			{ files, groupId, hasPlaceholders, initiatedByType, autoDetectType },
 		);
 	}
 
@@ -640,6 +782,46 @@ export class Api
 	}>
 	{
 		return this.#post('sign.api_v1.document.member.annulBatch', { uids, annul });
+	}
+
+	approveDocumentProcessing(documentUid: string): Promise<[]>
+	{
+		return this.#post(
+			'sign.api_v1.b2e.document.processing.approve',
+			{ uid: documentUid },
+			true,
+			isAnsweredByDecisionDialog,
+		);
+	}
+
+	cancelDocumentProcessing(documentUid: string, reason: string): Promise<[]>
+	{
+		return this.#post(
+			'sign.api_v1.b2e.document.processing.cancel',
+			{ uid: documentUid, reason },
+			true,
+			isAnsweredByDecisionDialog,
+		);
+	}
+
+	modifyProcessingSettings(documentUid: string, settings: ProcessingSettingsRequest): Promise<[]>
+	{
+		const {
+			processingMethod,
+			responsibleEntityType = null,
+			responsibleEntityId = null,
+			taskEnabled = false,
+			taskDeadlineDays = null,
+		} = settings;
+
+		return this.#post('sign.api_v1.b2e.document.processing.modifySettings', {
+			uid: documentUid,
+			processingMethod,
+			responsibleEntityType,
+			responsibleEntityId,
+			taskEnabled,
+			taskDeadlineDays: taskDeadlineDays || null,
+		});
 	}
 
 	attachGroupToDocument(documentUid: string, groupId: number): Promise<Array>
@@ -667,7 +849,11 @@ export class Api
 		return this.#post('sign.api_v1.b2e.document.template.copy', { templateId });
 	}
 
-	checkCompanyHrIntegration(id: number): Promise<Array<{ id: number, title: string, availableSettings: { documentType: [], externalId: [], date: [] } }>>
+	checkCompanyHrIntegration(id: number): Promise<Array<{
+		id: number,
+		title: string,
+		availableSettings: { documentType: [], externalId: [], date: [] },
+	}>>
 	{
 		return this.#post('sign.api_v1.integration.humanresources.hcmLink.checkCompany', { id });
 	}

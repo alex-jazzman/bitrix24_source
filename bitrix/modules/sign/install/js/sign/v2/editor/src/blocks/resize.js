@@ -8,6 +8,42 @@ type ResizeOptions = {
 	wrapperLayout: HTMLElement
 };
 
+type MovePosition = {
+	top: number,
+	left: number,
+	width: number,
+	height: number
+};
+
+type MoveBoundary = {
+	width: number,
+	height: number
+};
+
+export function getMovePositionInsideWrapper(position: MovePosition, boundary: MoveBoundary): MovePosition
+{
+	const newPosition = { ...position };
+
+	if (newPosition.left < 0)
+	{
+		newPosition.left = 0;
+	}
+	if (newPosition.top < 0)
+	{
+		newPosition.top = 0;
+	}
+	if (newPosition.top + newPosition.height > boundary.height)
+	{
+		newPosition.top = Math.max(0, boundary.height - newPosition.height);
+	}
+	if (newPosition.left + newPosition.width > boundary.width)
+	{
+		newPosition.left = Math.max(0, boundary.width - newPosition.width);
+	}
+
+	return newPosition;
+}
+
 export default class Resize
 {
 	static borderDelta = 2;
@@ -317,7 +353,6 @@ export default class Resize
 	#initMove()
 	{
 		const dragArea = this.#wrapperLayout;
-		let widthInProcess;
 
 		const draggable = new Draggable({
 			container: dragArea,
@@ -363,8 +398,6 @@ export default class Resize
 					return;
 				}
 
-				widthInProcess = null;
-
 				const data = event.getData();
 				let moveTopDelta = null;
 				if (this.positionLast)
@@ -396,42 +429,16 @@ export default class Resize
 
 				const data = event.getData();
 				const {source, offsetY, offsetX} = data;
-				const areaRect = data.source.getBoundingClientRect();
 				const wrapperRect = this.#wrapperLayout.getBoundingClientRect();
 
 				if (this.position)
 				{
-					const newPosition = {
+					const newPosition = getMovePositionInsideWrapper({
 						top: offsetY - wrapperRect.top + this.position.y,
 						left: offsetX - wrapperRect.left + this.position.x,
-						width: widthInProcess ? widthInProcess : this.position.width,
+						width: this.position.width,
 						height: this.position.height
-					};
-
-					if (newPosition.left < 0)
-					{
-						newPosition.left = 0;
-					}
-					if (newPosition.top < 0)
-					{
-						newPosition.top = 0;
-					}
-					if (newPosition.top + areaRect.height > wrapperRect.height)
-					{
-						newPosition.top = wrapperRect.height - areaRect.height;
-					}
-					if (newPosition.left + areaRect.width > wrapperRect.width)
-					{
-						this.#linkedBlock.renderView();
-						if (wrapperRect.width - newPosition.left > 50)
-						{
-							widthInProcess = newPosition.width = wrapperRect.width - newPosition.left;
-						}
-						else
-						{
-							newPosition.left = wrapperRect.width - areaRect.width;
-						}
-					}
+					}, wrapperRect);
 
 					this.positionLast = Object.assign({}, newPosition);
 

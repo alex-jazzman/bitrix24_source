@@ -44,7 +44,7 @@ export class ExtranetContent extends Content
 				'intranet-invitation-widget-extranet-invite-action',
 			].join(' ');
 
-			return Tag.render`
+			const layout = Tag.render`
 				<div
 					data-id="bx-invitation-widget-content-extranet"
 					class="${this.getWrapperClass()}"
@@ -87,6 +87,15 @@ export class ExtranetContent extends Content
 					</button>
 				</div>
 			`;
+
+			if (this.getOptions().isInvitationAvailable)
+			{
+				layout.querySelector('[data-testid="intranet-invitation-widget-extranet-invite"]')
+					.setAttribute('aria-haspopup', 'dialog')
+				;
+			}
+
+			return layout;
 		});
 	}
 

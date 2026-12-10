@@ -6,3 +6,60 @@
 .bx-im-task-chat-opener__container * {
 	box-sizing: border-box;
 }
+
+@media print {
+	/* Decorative message layers (+/-60vw) would widen the page and shrink the printout. */
+	.bx-im-task-chat-opener__container {
+		height: auto;
+		overflow-x: clip;
+	}
+
+	.bx-im-task-chat-opener__container .bx-im-content-chat__container,
+	.bx-im-task-chat-opener__container .bx-im-content-chat__content,
+	.bx-im-task-chat-opener__container .bx-im-content-chat__dialog_container,
+	.bx-im-task-chat-opener__container .bx-im-content-chat__dialog_content,
+	.bx-im-task-chat-opener__container .bx-im-dialog-chat__block,
+	.bx-im-task-chat-opener__container .bx-im-dialog-chat__scroll-container {
+		position: static;
+		height: auto;
+		max-height: none;
+		overflow: visible;
+	}
+
+	.bx-im-task-chat-opener__container .bx-im-content-chat__container {
+		/* The chat wallpaper is an inline style, so only !important overrides it. */
+		background: var(--ui-color-bg-content-primary) !important;
+	}
+
+	.bx-im-task-chat-opener__container .bx-im-chat-header__container,
+	.bx-im-task-chat-opener__container .bx-im-content-chat__composer_container,
+	.bx-im-task-chat-opener__container .bx-im-sidebar__container,
+	.bx-im-task-chat-opener__container .bx-im-content-chat-drop-area__container,
+	.bx-im-task-chat-opener__container .bx-im-content-chat__loading-bar,
+	.bx-im-task-chat-opener__container .bx-im-dialog-chat__pinned_container,
+	.bx-im-task-chat-opener__container .bx-pull-vue3-status,
+	.bx-im-task-chat-opener__container .bx-im-dialog-chat__float-buttons,
+	.bx-im-task-chat-opener__container .bx-im-dialog-chat__scroll-pin-spacer,
+	.bx-im-task-chat-opener__container .bx-im-message-list-select-button__container,
+	.bx-im-task-chat-opener__container .bx-im-reaction-selector__container,
+	.bx-im-task-chat-opener__container .bx-im-message-context-menu__button,
+	.bx-im-task-chat-opener__container .bx-im-message-retry-button__arrow,
+	.bx-im-task-chat-opener__container .bx-im-dialog-chat-status__container {
+		display: none;
+	}
+
+	.bx-im-task-chat-opener__container .bx-im-message-list-date-group-title__container,
+	.bx-im-task-chat-opener__container .bx-im-message-list-author-group__avatar {
+		position: static;
+	}
+
+	.bx-im-task-chat-opener__container .bx-im-message-base__wrap {
+		break-inside: avoid;
+	}
+
+	/* A blurred shadow prints unevenly, so the bubble gets a flat outline instead. */
+	.bx-im-task-chat-opener__container .bx-im-message-base__body:not(.--transparent) {
+		border: var(--ui-border-width-thin) solid var(--ui-color-divider-accent);
+		box-shadow: none;
+	}
+}

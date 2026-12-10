@@ -56,3 +56,9 @@ if (
 		'CREATES_DOCUMENT' => true,
 	];
 }
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

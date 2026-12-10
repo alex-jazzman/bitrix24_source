@@ -42,8 +42,8 @@ declare namespace BX.Call.Component.Ui {
 			validator: (value: number) => boolean;
 		};
 	}>> & Readonly<{}>, {
-		size: number;
 		color: string;
+		size: number;
 	}, {}, {}, {}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
 
 	const CallIconLevel: BX.Vue3.DefineComponent<BX.Vue3.ExtractPropTypes<{
@@ -108,8 +108,8 @@ declare namespace BX.Call.Component.Ui {
 			default: number;
 		};
 	}>> & Readonly<{}>, {
-		size: number;
 		color: string;
+		size: number;
 		animated: boolean;
 		fillColor: string;
 		level: number;
@@ -150,16 +150,16 @@ declare namespace BX.Call.Component.Ui {
 				validator: (value: number) => boolean;
 			};
 		}>> & Readonly<{}>, {
-			size: number;
 			color: string;
+			size: number;
 		}, {}, {}, {}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
 	}, {}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
 
 	function ensureCallIconSprite(): void;
 
-	const CallIconList: Set<"none" | "video" | "pause" | "play" | "microphone" | "microphone-off" | "video-off" | "chats" | "feedback" | "stop-hand" | "stop-hand-solid" | "screen-share" | "screen-share-pause" | "screen-share-off" | "record" | "record-solid" | "document" | "copilot" | "copilot-solid" | "hangup" | "person" | "person-speak" | "person-delegate" | "group" | "persons" | "expand" | "collapse" | "apps" | "setting" | "shield-checked" | "image" | "pin" | "unpin" | "more" | "chevron-up" | "chevron-right" | "chevron-down" | "chevron-left" | "alert-accent" | "clock" | "lock" | "earth-with-stop" | "flag" | "plus" | "sound-on" | "sound-off" | "check" | "trashcan" | "stop" | "cross" | "crown-solid" | "like" | "screen-phone" | "cloud" | "bulleted-list" | "magic-wand" | "text" | "create-chat" | "minus" | "rocket">;
+	const CallIconList: Set<"alert-accent" | "apps" | "bulleted-list" | "chats" | "check" | "chevron-down" | "chevron-left" | "chevron-right" | "chevron-up" | "clock" | "cloud" | "collapse" | "copilot" | "copilot-solid" | "create-chat" | "cross" | "crown-solid" | "document" | "earth-with-stop" | "expand" | "feedback" | "flag" | "group" | "hangup" | "image" | "like" | "lock" | "magic-wand" | "microphone" | "microphone-off" | "minus" | "more" | "none" | "pause" | "person" | "person-delegate" | "person-speak" | "persons" | "pin" | "play" | "plus" | "record" | "record-solid" | "rocket" | "screen-phone" | "screen-share" | "screen-share-off" | "screen-share-pause" | "setting" | "shield-checked" | "sound-off" | "sound-on" | "stop" | "stop-hand" | "stop-hand-solid" | "text" | "trashcan" | "unpin" | "video" | "video-off">;
 
-	const CallIconColors: Set<"white" | "black" | "gray" | "yellow" | "purple" | "red" | "green">;
+	const CallIconColors: Set<"black" | "gray" | "green" | "purple" | "red" | "white" | "yellow">;
 
-	const CallIconSizes: Set<14 | 16 | 20 | 40 | 22 | 12 | 18 | 24 | 26 | 28 | 30 | 32 | 48>;
+	const CallIconSizes: Set<12 | 14 | 16 | 18 | 20 | 22 | 24 | 26 | 28 | 30 | 32 | 40 | 48>;
 }

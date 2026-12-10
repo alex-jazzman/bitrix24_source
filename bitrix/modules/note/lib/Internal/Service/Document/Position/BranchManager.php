@@ -10,6 +10,7 @@ use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Internal\Model\Document;
 use Bitrix\Note\Internal\Model\DocumentTable;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
+use Bitrix\Note\Internal\Service\Search\SearchCache;
 
 final readonly class BranchManager
 {
@@ -122,6 +123,96 @@ final readonly class BranchManager
 		return $this->attachAffectedPositions($rootUpdateResult, $renumbered, $documentId, $newPosition);
 	}
 
+	/**
+	 * Position of a new document right under $afterDocumentId in its branch. With no room left between the
+	 * two neighbours the branch is renumbered first, and here a failed renumber is not silent: the caller
+	 * is about to write into the slot, so it gets an exception instead of a position that may collide.
+	 *
+	 * @param array<int, int> $renumbered id => position of every row the renumber has moved
+	 * @throws \RuntimeException
+	 */
+	public function resolveSlotAfter(
+		int $collectionId,
+		?int $parentId,
+		int $afterDocumentId,
+		int $userId,
+		array &$renumbered
+	): int
+	{
+		$position = $this->calculateSlotAfter($collectionId, $parentId, $afterDocumentId);
+		if ($position !== null)
+		{
+			return $position;
+		}
+
+		$this->renumberBranch($collectionId, $parentId, $userId, $renumbered, strict: true);
+
+		$position = $this->calculateSlotAfter($collectionId, $parentId, $afterDocumentId);
+		if ($position === null)
+		{
+			throw new \RuntimeException('No room for a document in the branch after renumbering.');
+		}
+
+		return $position;
+	}
+
+	/**
+	 * Position of a new document at the end of its branch, below every row - where a move without a position
+	 * puts it. A failed renumber throws, as for {@see resolveSlotAfter()}.
+	 *
+	 * @param array<int, int> $renumbered id => position of every row the renumber has moved
+	 * @throws \RuntimeException
+	 */
+	public function resolveSlotAtEnd(int $collectionId, ?int $parentId, int $userId, array &$renumbered): int
+	{
+		$position = $this->calculateSlotAtEnd($collectionId, $parentId);
+		if ($position !== null)
+		{
+			return $position;
+		}
+
+		$this->renumberBranch($collectionId, $parentId, $userId, $renumbered, strict: true);
+
+		$position = $this->calculateSlotAtEnd($collectionId, $parentId);
+		if ($position === null)
+		{
+			throw new \RuntimeException('No room for a document in the branch after renumbering.');
+		}
+
+		return $position;
+	}
+
+	private function calculateSlotAtEnd(int $collectionId, ?int $parentId): ?int
+	{
+		$documents = $this->repository->getDocumentMetaByParent($collectionId, $parentId);
+
+		return $this->calculator->calculateGapPosition($this->extractPositions($documents), null);
+	}
+
+	private function calculateSlotAfter(int $collectionId, ?int $parentId, int $afterDocumentId): ?int
+	{
+		$documents = $this->repository->getDocumentMetaByParent($collectionId, $parentId);
+
+		$index = null;
+		foreach ($documents as $i => $document)
+		{
+			if ((int)$document->getId() === $afterDocumentId)
+			{
+				$index = $i;
+
+				break;
+			}
+		}
+
+		if ($index === null)
+		{
+			throw new \RuntimeException('Document not found in the branch.');
+		}
+
+		// Target positions are 1-based and count from the top, so the place under the document at $index is $index + 2.
+		return $this->calculator->calculateGapPosition($this->extractPositions($documents), $index + 2);
+	}
+
 	private function cascadeDescendantsCollection(
 		int $rootId,
 		int $sourceCollectionId,
@@ -145,6 +236,7 @@ final readonly class BranchManager
 		{
 			return $this->createOrmErrorResult($updateResult->getErrors());
 		}
+		SearchCache::invalidateAll();
 
 		return new Result();
 	}
@@ -183,6 +275,7 @@ final readonly class BranchManager
 		{
 			return $this->createOrmErrorResult($updateResult->getErrors());
 		}
+		SearchCache::invalidateAllIfTouched($fields);
 
 		$this->applyUpdatedFields($document, $fields);
 
@@ -242,6 +335,7 @@ final readonly class BranchManager
 			{
 				return $this->createOrmErrorResult($updateResult->getErrors());
 			}
+			SearchCache::invalidateAllIfTouched($fields);
 
 			$this->applyUpdatedFields($document, $fields);
 		}
@@ -313,7 +407,18 @@ final readonly class BranchManager
 		return $foundDocument ? $siblings : null;
 	}
 
-	private function renumberBranch(int $collectionId, ?int $parentId, int $userId, array &$changesOut = []): void
+	/**
+	 * @param bool $strict True turns a failed write into an exception; otherwise it is ignored, as the move
+	 *                     callers have always done.
+	 * @throws \RuntimeException
+	 */
+	private function renumberBranch(
+		int $collectionId,
+		?int $parentId,
+		int $userId,
+		array &$changesOut = [],
+		bool $strict = false
+	): void
 	{
 		$documents = $this->repository->getDocumentMetaByParent($collectionId, $parentId);
 		if (empty($documents))
@@ -321,7 +426,11 @@ final readonly class BranchManager
 			return;
 		}
 
-		$this->persistBranchOrder($documents, $collectionId, $parentId, $userId, null, false, $changesOut);
+		$result = $this->persistBranchOrder($documents, $collectionId, $parentId, $userId, null, false, $changesOut);
+		if ($strict && !$result->isSuccess())
+		{
+			throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
+		}
 	}
 
 	private function buildReorderedBranch(array $branchDocuments, array $orderedIds): array

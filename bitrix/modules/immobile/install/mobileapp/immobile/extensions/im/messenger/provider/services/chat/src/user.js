@@ -301,6 +301,32 @@ jn.define('im/messenger/provider/services/chat/user', (require, exports, module)
 				},
 			});
 		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 * @return {Promise<void>}
+		 */
+		clearHistoryForSelf(dialogId)
+		{
+			return runAction(RestMethod.imV2ChatClearHistory, {
+				data: {
+					dialogId,
+				},
+			});
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 * @return {Promise<void>}
+		 */
+		clearHistoryForAll(dialogId)
+		{
+			return runAction(RestMethod.imV2ChatClearHistoryForAll, {
+				data: {
+					dialogId,
+				},
+			});
+		}
 	}
 
 	module.exports = { UserService };

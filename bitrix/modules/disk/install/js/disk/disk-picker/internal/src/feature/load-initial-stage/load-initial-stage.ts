@@ -1,11 +1,14 @@
+import { Type } from 'main.core';
+
 import {
+	CLOUD_STAGE,
 	ErrorCode,
 	ObjectTypeFilter,
 	PageSize,
 	SearchQueryLength,
 	StageType,
 } from '../../const/picker';
-import { type NormalizedFilterValues } from '../../const/types';
+import { type NormalizedFilterValues, type StageTypeValue } from '../../const/types';
 import {
 	loadInitialStage as requestInitialStage,
 	pickerErrorCode,
@@ -40,7 +43,15 @@ type SessionStore = ReturnType<typeof useSessionStore>;
 type ItemStore = ReturnType<typeof useItemStore>;
 type SourceStore = ReturnType<typeof useSourceStore>;
 
-function resolveStartFeed(initialStage: PickerConstraints['initialStage']): PickerFeed
+// A feed this feature can load: every feed but the one of an external drive.
+type DiskFeed = PickerFeed & { stageType: StageTypeValue };
+
+function isDiskFeed(feed: PickerFeed): feed is DiskFeed
+{
+	return feed.stageType !== CLOUD_STAGE;
+}
+
+function resolveStartFeed(initialStage: PickerConstraints['initialStage']): DiskFeed
 {
 	if (initialStage !== null && initialStage.type === StageType.Folder)
 	{
@@ -236,7 +247,7 @@ async function loadSources(deps: InitialStageDeps, session: SessionStore): Promi
 // session, so only the active preview object is reset with the feed.
 async function runRecovery(deps: InitialStageDeps, session: SessionStore, item: ItemStore): Promise<void>
 {
-	const recentFeed: PickerFeed = { stageType: StageType.Recent, storageId: null, folderId: null };
+	const recentFeed: DiskFeed = { stageType: StageType.Recent, storageId: null, folderId: null };
 	session.setFeed(recentFeed);
 	useSelectionStore().setActive(null);
 	session.resetSearchQuery();
@@ -244,7 +255,7 @@ async function runRecovery(deps: InitialStageDeps, session: SessionStore, item: 
 	await runMainStart(deps, session, item, recentFeed, '', false);
 }
 
-function requestSearchPage(session: SessionStore, startFeed: PickerFeed, query: string): Promise<SearchResult>
+function requestSearchPage(session: SessionStore, startFeed: DiskFeed, query: string): Promise<SearchResult>
 {
 	return requestSearch({
 		query,
@@ -257,7 +268,7 @@ function requestSearchPage(session: SessionStore, startFeed: PickerFeed, query: 
 	});
 }
 
-function requestStagePage(session: SessionStore, startFeed: PickerFeed): Promise<InitialStageResult>
+function requestStagePage(session: SessionStore, startFeed: DiskFeed): Promise<InitialStageResult>
 {
 	const isRecent = startFeed.stageType === StageType.Recent;
 
@@ -274,7 +285,7 @@ function requestStagePage(session: SessionStore, startFeed: PickerFeed): Promise
 type MainErrorContext = {
 	token: number,
 	searchActive: boolean,
-	startFeed: PickerFeed,
+	startFeed: DiskFeed,
 	allowRecovery: boolean,
 };
 
@@ -321,7 +332,7 @@ async function runMainStart(
 	deps: InitialStageDeps,
 	session: SessionStore,
 	item: ItemStore,
-	startFeed: PickerFeed,
+	startFeed: DiskFeed,
 	query: string,
 	allowRecovery: boolean,
 ): Promise<void>
@@ -408,6 +419,14 @@ export async function loadInitialStage(deps: InitialStageDeps): Promise<void>
 	const startFeed = resolveStartFeed(deps.constraints.initialStage);
 	session.setFeed(startFeed);
 
+	// The main feed of a start on an external drive belongs to the drive: only the sidebar loads here.
+	if (Type.isStringFilled(deps.constraints.cloudSources?.initialServiceId))
+	{
+		void loadSources(deps, session);
+
+		return;
+	}
+
 	const searchActive = [...query].length >= SearchQueryLength.Min;
 	if (searchActive || startFeed.stageType !== StageType.Sources)
 	{
@@ -436,6 +455,13 @@ export async function retryInitialStage(): Promise<void>
 {
 	const session = useSessionStore();
 	const item = useItemStore();
+	const feed = session.feed;
+	// An external drive reloads its own level; this retry only knows the Disk feeds.
+	if (!isDiskFeed(feed))
+	{
+		return;
+	}
+
 	const deps: InitialStageDeps = {
 		constraints: session.constraints,
 		restoredFilter: {
@@ -447,5 +473,5 @@ export async function retryInitialStage(): Promise<void>
 		onContextInvalid: session.callbacks.onContextInvalid,
 	};
 
-	await runMainStart(deps, session, item, session.feed, '', false);
+	await runMainStart(deps, session, item, feed, '', false);
 }

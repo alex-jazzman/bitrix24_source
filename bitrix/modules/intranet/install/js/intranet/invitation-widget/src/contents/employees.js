@@ -48,16 +48,21 @@ export class EmployeesContent extends Content
 								onfocus="${() => this.#setFocusHighlight(true)}"
 								onblur="${() => this.#setFocusHighlight(false)}"
 								data-testid="intranet-invitation-widget-employees-list"
+								aria-labelledby="intranet-invitation-widget-employees-name"
+								aria-describedby="
+									intranet-invitation-widget-employees-count
+									intranet-invitation-widget-employees-detail
+								"
 							>
 								<div class="intranet-invitation-widget-item-content">
 									<div class="intranet-invitation-widget-item-progress ${this.getOptions().isLimit ? 'intranet-invitation-widget-item-progress--crit' : 'intranet-invitation-widget-item-progress--full'}"/>
 									<div class="intranet-invitation-widget-employees">
 										<div class="intranet-invitation-widget-item-name">
-											<span style="margin-right: 2px;">
+											<span id="intranet-invitation-widget-employees-name" style="margin-right: 2px;">
 												${Loc.getMessage('INTRANET_INVITATION_WIDGET_EMPLOYEES')}
 											</span>
 										</div>
-										<div class="intranet-invitation-widget-item-num">
+										<div class="intranet-invitation-widget-item-num" id="intranet-invitation-widget-employees-count">
 											${this.getOptions().users.currentUserCountMessage}
 										</div>
 									</div>
@@ -156,7 +161,7 @@ export class EmployeesContent extends Content
 			}
 
 			return Tag.render`
-				<div class="intranet-invitation-widget-item-detail">
+				<div class="intranet-invitation-widget-item-detail" id="intranet-invitation-widget-employees-detail">
 					<span class="intranet-invitation-widget-item-link-text">
 						${content}
 					</span>

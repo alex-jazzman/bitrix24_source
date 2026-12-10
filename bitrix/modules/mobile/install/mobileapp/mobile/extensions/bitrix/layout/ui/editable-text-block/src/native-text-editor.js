@@ -10,6 +10,10 @@ jn.define('layout/ui/editable-text-block/src/native-text-editor', (require, expo
 	const { FileField } = require('layout/ui/fields/file/theme/air');
 	const { Indent } = require('tokens');
 	const { Button, ButtonDesign, ButtonSize } = require('ui-system/form/buttons/button');
+	const { getExtension, getMimeType, getNativeViewerMediaType } = require('utils/file');
+	const { throttle } = require('utils/function');
+	const { throttledNativeViewer } = require('layout/ui/file/viewer');
+	const { inAppUrl } = require('in-app-url');
 
 	const TOOLBAR_BUTTONS = Object.freeze([
 		'bold',
@@ -20,6 +24,18 @@ jn.define('layout/ui/editable-text-block/src/native-text-editor', (require, expo
 		'numbered-list',
 		'mention',
 	]);
+	// a tap on a mention comes as `#<entity>-<n>-<id>`, the address the portal gives a mention link
+	const MENTION_LINK = /^#(user|department|project)-\d+-(\d+)$/;
+	const MENTION_PAGES = Object.freeze({
+		user: (id) => `/company/personal/user/${id}/`,
+		department: (id) => `/company/structure.php?set_filter_structure=Y&structure_UF_DEPARTMENT=${id}`,
+		project: (id) => `/workgroups/group/${id}/`,
+	});
+	// a tap on a file comes as `#disk-file-<id>`, the id of the entry the editor was given for it
+	const FILE_LINK = /^#disk-file-(.+)$/;
+	// iOS and older Android apps resolve the address of a link against the local page of the editor
+	const EDITOR_PAGE_ADDRESS = /^(?:file:\/\/|https:\/\/appassets\.androidplatform\.net)(\/[^?#]*)(\?[^#]*)?(#.*)?$/;
+	const LINK_CLICK_INTERVAL_MS = 500;
 	const FILE_REVISION_FIELDS = Object.freeze([
 		'id',
 		'token',
@@ -42,6 +58,60 @@ jn.define('layout/ui/editable-text-block/src/native-text-editor', (require, expo
 		'width',
 		'height',
 	]);
+
+	const isDiskFile = (file) => (
+		Boolean(file)
+		&& typeof file === 'object'
+		&& Boolean(file.objectId)
+		&& file.isUploading !== true
+		&& file.hasError !== true
+	);
+
+	const getViewerMediaType = ({ type, name }) => {
+		const fileName = typeof name === 'string' ? name : '';
+
+		return getNativeViewerMediaType(getMimeType(type || getExtension(fileName), fileName));
+	};
+
+	const isImageFile = (file) => getViewerMediaType(file) === 'image';
+
+	const toWrittenAddress = (url) => {
+		const match = EDITOR_PAGE_ADDRESS.exec(url);
+		if (match === null)
+		{
+			return url;
+		}
+
+		const [, path, query = '', fragment = ''] = match;
+
+		return fragment !== '' && path.endsWith('/index.html') ? fragment : `${path}${query}${fragment}`;
+	};
+
+	// `#…` is a place on the editor page, `about:blank` stands in for an untrusted address, and a `file:`
+	// address left after toWrittenAddress leads nowhere on a device
+	const isOpenableAddress = (url) => url !== '' && !/^(?:#|about:|file:)/i.test(url);
+
+	// a description tag refers to a file by its disk object ("n77") or by its attachment ("3");
+	// videos go as plain files: the inline player of the editor cannot stream a portal file
+	const toTextEditorFiles = (file) => {
+		const entry = {
+			objectId: file.objectId,
+			name: file.name,
+			isImage: isImageFile(file),
+			previewUrl: file.previewUrl,
+			downloadUrl: file.url,
+			previewWidth: file.width,
+			previewHeight: file.height,
+		};
+
+		const ids = [`n${file.objectId}`];
+		if (file.id !== undefined && file.id !== null)
+		{
+			ids.push(String(file.id));
+		}
+
+		return ids.map((id) => ({ id, ...entry }));
+	};
 
 	class NativeTextEditor extends LayoutComponent
 	{
@@ -92,6 +162,7 @@ jn.define('layout/ui/editable-text-block/src/native-text-editor', (require, expo
 			this.closed = false;
 			this.savedTextValue = typeof props.value === 'string' ? props.value : '';
 			this.currentTextValue = this.savedTextValue;
+			this.onLinkClick = throttle(this.onLinkClick, LINK_CLICK_INTERVAL_MS, this);
 
 			const fileField = props.fileField || {};
 			this.files = Array.isArray(fileField.value) ? fileField.value : [];
@@ -238,6 +309,19 @@ jn.define('layout/ui/editable-text-block/src/native-text-editor', (require, expo
 			this.controller = controller;
 			this.props.ref?.(controller);
 			this.refreshSaveButton();
+		}
+
+		getTextEditorFiles()
+		{
+			if (this.props.offline === true)
+			{
+				return null;
+			}
+
+			return this.state.fileField.value
+				.filter((file) => isDiskFile(file))
+				.flatMap((file) => toTextEditorFiles(file))
+			;
 		}
 
 		getTextEditorInteractionProps()
@@ -609,12 +693,74 @@ jn.define('layout/ui/editable-text-block/src/native-text-editor', (require, expo
 			);
 		}
 
+		onLinkClick(payload)
+		{
+			const url = toWrittenAddress(payload?.url ?? '');
+			const parentWidget = this.layout || this.props.parentWidget || PageManager;
+			const mention = MENTION_LINK.exec(url);
+			if (mention !== null)
+			{
+				const [, entityId, id] = mention;
+				inAppUrl.open(MENTION_PAGES[entityId](id), { parentWidget });
+
+				return;
+			}
+
+			const fileLink = FILE_LINK.exec(url);
+			if (fileLink !== null)
+			{
+				this.openEditorFile(fileLink[1]);
+
+				return;
+			}
+
+			if (!isOpenableAddress(url))
+			{
+				return;
+			}
+
+			if (typeof this.props.onLinkClick === 'function')
+			{
+				this.props.onLinkClick({ ...payload, url });
+
+				return;
+			}
+
+			inAppUrl.open(url, { parentWidget });
+		}
+
+		// a file detached while the editor is open keeps its link in the text, and opens nothing
+		openEditorFile(id)
+		{
+			const file = this.findEditorFile(id);
+			if (file !== null)
+			{
+				throttledNativeViewer({
+					fileType: getViewerMediaType(file),
+					url: file.url,
+					name: file.name,
+					file,
+				});
+			}
+		}
+
+		findEditorFile(id)
+		{
+			const files = Array.isArray(this.state.fileField.value) ? this.state.fileField.value : [];
+
+			return files.find((file) => isDiskFile(file) && (
+				`n${file.objectId}` === id
+				|| (file.id !== undefined && file.id !== null && String(file.id) === id)
+			)) ?? null;
+		}
+
 		render()
 		{
 			const {
 				allowFiles,
 				closeOnSave,
 				fileField,
+				offline,
 				onClose,
 				onSave,
 				parentWidget,
@@ -627,6 +773,7 @@ jn.define('layout/ui/editable-text-block/src/native-text-editor', (require, expo
 			const testId = this.props.testId || 'native-text-editor';
 			const value = typeof this.props.value === 'string' ? this.props.value : '';
 			const interactionProps = this.getTextEditorInteractionProps();
+			const files = this.getTextEditorFiles();
 			const toolbarButtons = typeof this.props.onMentionQuery === 'function'
 				? [...TOOLBAR_BUTTONS]
 				: TOOLBAR_BUTTONS.filter((button) => button !== 'mention');
@@ -647,6 +794,7 @@ jn.define('layout/ui/editable-text-block/src/native-text-editor', (require, expo
 					...elementProps,
 					value,
 					...interactionProps,
+					...(files === null ? {} : { files }),
 					showToolbar: true,
 					toolbarButtons,
 					style: {
@@ -658,6 +806,7 @@ jn.define('layout/ui/editable-text-block/src/native-text-editor', (require, expo
 					onReady: () => this.onReady(),
 					onChangeText: (bbcode) => this.onTextChange(bbcode),
 					onMentionQuery: (payload) => this.onMentionQuery(payload),
+					onLinkClick: (payload) => this.onLinkClick(payload),
 					onMentionClose: () => {
 						this.props.onMentionClose?.();
 						this.restoreEditorFocus();

@@ -412,11 +412,12 @@ jn.define('im/messenger/lib/parser/markdown/rules/block-rules', (require, export
 	 * @param {string} text
 	 * @param {object} [options]
 	 * @param {string} [options.renderMode] - 'canonical' | 'fallback' (default 'fallback')
+	 * @param {boolean} [options.keepStructures] - leave a Markdown blockquote as typed (default false)
 	 * @returns {string}
 	 */
 	function applyBlockRules(text, options = {})
 	{
-		const { renderMode = 'fallback' } = options;
+		const { renderMode = 'fallback', keepStructures = false } = options;
 
 		if (!Type.isStringFilled(text))
 		{
@@ -470,7 +471,7 @@ jn.define('im/messenger/lib/parser/markdown/rules/block-rules', (require, export
 				}
 			}
 
-			result.push(applyLineRules(line, renderMode));
+			result.push(applyLineRules(line, renderMode, keepStructures));
 			i++;
 		}
 
@@ -485,9 +486,10 @@ jn.define('im/messenger/lib/parser/markdown/rules/block-rules', (require, export
 	 *
 	 * @param {string} line
 	 * @param {string} renderMode
+	 * @param {boolean} [keepStructures] - keep a Markdown blockquote line as typed
 	 * @returns {string}
 	 */
-	function applyLineRules(line, renderMode)
+	function applyLineRules(line, renderMode, keepStructures = false)
 	{
 		// ATX headings: # through ######, must have space after #
 		const headingMatch = line.match(/^(#{1,6})\s+(.*)$/);
@@ -507,7 +509,7 @@ jn.define('im/messenger/lib/parser/markdown/rules/block-rules', (require, export
 
 		// Blockquote: > text or >text → >> text (BB-quote).
 		// Skip lines already starting with >> (existing BB-quotes).
-		if (/^>[^>]/.test(line) || line === '>')
+		if (!keepStructures && (/^>[^>]/.test(line) || line === '>'))
 		{
 			return `>${line}`;
 		}

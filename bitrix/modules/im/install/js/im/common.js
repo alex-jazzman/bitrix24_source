@@ -1654,26 +1654,26 @@
 
 	MessengerCommon.prototype.prepareMention = function(tabId, text)
 	{
-		if (!this.BXIM.messenger.mentionList[tabId])
-			return text;
+		var mentions = this.BXIM.messenger.mentionList[tabId];
+		if (!mentions)
+			return text.replace(/\u2063/g, '');
 
-		for (var dialogName in this.BXIM.messenger.mentionList[tabId])
+		var names = Object.keys(mentions).filter(function(name) { return name && mentions[name]; });
+		names.sort(function(a, b) { return b.length - a.length; });
+		if (names.length > 0)
 		{
-			var dialogId = this.BXIM.messenger.mentionList[tabId][dialogName];
-			if (!dialogId)
-			{
-				continue;
-			}
-
-			if (dialogId.toString().substr(0,4) == 'chat')
-			{
-				text = text.split(dialogName).join('[CHAT='+dialogId.toString().substr(4)+']'+dialogName+'[/CHAT]');
-			}
-			else
-			{
-				text = text.split(dialogName).join('[USER='+dialogId+']'+dialogName+'[/USER]');
-			}
+			var pattern = names.map(function(name) {
+				return name.replace(/[$()*+.?[\\\]^{|}]/g, '\\$&');
+			}).join('|');
+			// One pass prevents shorter names from rewriting generated mention tags.
+			text = text.replace(new RegExp(pattern, 'g'), function(name) {
+				var dialogId = mentions[name].toString();
+				return dialogId.substr(0, 4) === 'chat'
+					? '[CHAT=' + dialogId.substr(4) + ']' + name + '[/CHAT]'
+					: '[USER=' + dialogId + ']' + name + '[/USER]';
+			});
 		}
+		text = text.replace(/\u2063/g, '');
 
 		if (!BX.browser.IsIE11())
 		{
@@ -12526,7 +12526,19 @@
 			}
 			else if (button.ACTION === 'PUT')
 			{
-				this.BXIM.putMessage(button.ACTION_VALUE);
+				var tabId = this.BXIM.messenger.currentTab;
+				var text = String(button.ACTION_VALUE).replace(/\[USER=(\d+)](.+?)\[\/USER]/gi, function(bbCode, userId, name) {
+					// Keep ordinary occurrences of the display name outside the mention.
+					var token = '\u2063' + name + '\u2063';
+					var mentions = this.BXIM.messenger.mentionList[tabId] || {};
+					while (mentions[token] && mentions[token].toString() !== userId)
+					{
+						token = '\u2063' + token + '\u2063';
+					}
+					this.addMentionList(tabId, token, userId);
+					return token;
+				}.bind(this));
+				this.BXIM.putMessage(text);
 			}
 			else if (button.ACTION === 'CALL')
 			{

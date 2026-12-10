@@ -3,7 +3,7 @@
  */
 jn.define('timeman/work-reports/review/detail', (require, exports, module) => {
 	const { PureComponent } = require('layout/pure-component');
-	const { showErrorToast } = require('toast');
+	const { showToast, showErrorToast } = require('toast');
 	const { Color, Component, Corner, Indent } = require('tokens');
 	const { Button, ButtonDesign, ButtonSize } = require('ui-system/form/buttons/button');
 	const { Box, BoxFooter } = require('ui-system/layout/box');
@@ -31,15 +31,26 @@ jn.define('timeman/work-reports/review/detail', (require, exports, module) => {
 	 */
 	class WorkReportDetail extends PureComponent
 	{
+		/**
+		 * The card is named by the period of its report, so a holder that has loaded the report itself
+		 * names its own widget the same way.
+		 *
+		 * @param {FullReportToSend} item
+		 * @returns {string}
+		 */
+		static getTitle(item)
+		{
+			return Loc.getMessage('M_TIMEMAN_WORK_REPORTS_DETAIL_TITLE', {
+				'#PERIOD#': formatPeriod(item.dateFrom, item.dateTo),
+			});
+		}
+
 		/** @param {WorkReportDetailOpenOptions} options */
 		static open({ item, settings, onMarkChange, parentWidget = PageManager })
 		{
-			const periodLabel = formatPeriod(item.dateFrom, item.dateTo);
-			const title = Loc.getMessage('M_TIMEMAN_WORK_REPORTS_DETAIL_TITLE', { '#PERIOD#': periodLabel });
-
 			parentWidget
 				.openWidget('layout', {
-					titleParams: { text: title },
+					titleParams: { text: WorkReportDetail.getTitle(item) },
 					backgroundColor: Color.bgContentSecondary.toHex(),
 				})
 				.then((layout) => {
@@ -282,7 +293,14 @@ jn.define('timeman/work-reports/review/detail', (require, exports, module) => {
 			catch (error)
 			{
 				this.setState({ markState: prevState });
-				showErrorToast();
+				if (WorkReportsApi.isAccessDeniedError(error))
+				{
+					showToast({ message: Loc.getMessage('M_TIMEMAN_WORK_REPORTS_APPROVE_SELF_TOAST') });
+				}
+				else
+				{
+					showErrorToast();
+				}
 				console.error(error);
 			}
 		};

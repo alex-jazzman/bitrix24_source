@@ -37,6 +37,7 @@ return [
 		'ui.design-tokens.air',
 		'ui.forms',
 		'ui.lexical',
+		'ui.link-parser',
 	],
 	'settings' => $settings,
 	'skip_core' => false,

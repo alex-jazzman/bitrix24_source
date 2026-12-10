@@ -150,7 +150,7 @@ export type AppParams = {
 	reservedNames: Array<string>,
 	connections: Array<ExternalConnection>,
 	isSupersetReady: boolean,
-	isTablePermissionsEnabled?: boolean,
+	canAddExternalData?: boolean,
 	tableGroups?: Array<TableGroupItem>,
 };
 

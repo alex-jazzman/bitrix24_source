@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, ui_vue3, ui_vue3_pinia, ui_vue3_mixins_locMixin, main_core_events, main_core, crm_integration_analytics, crm_dialog, crm_router, crm_toolbarComponent, ui_dialogs_messagebox, ui_vue3_components_button, ui_analytics, crm_settingsHub, crm_typeModel, ui_vue3_components_switcher, ui_system_typography_vue, ui_entitySelector, ui_alerts, ui_buttons, ui_system_input_vue, ui_a11y, ui_vue3_directives_hint, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_chip, ui_system_skeleton_vue) {
+(function (exports, ui_vue3, ui_vue3_pinia, ui_vue3_mixins_locMixin, main_core_events, main_core, crm_integration_analytics, crm_dialog, crm_router, crm_toolbarComponent, ui_dialogs_messagebox, ui_vue3_components_button, ui_analytics, crm_settingsHub, crm_typeModel, ui_vue3_components_switcher, ui_system_typography_vue, ui_entitySelector, ui_alerts, ui_buttons, ui_system_menu_vue, ui_system_input_vue, ui_a11y, ui_vue3_directives_hint, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_chip, ui_system_skeleton_vue) {
 	'use strict';
 
 	const CATEGORY_LIST_ACTION = 'categoryList';
@@ -17,9 +17,11 @@ this.BX.Crm = this.BX.Crm || {};
 	const SpControlType = Object.freeze({
 		Relation: 'relation',
 		CustomSection: 'custom-section',
-		LinkedUserFields: 'linked-user-fields'
+		LinkedUserFields: 'linked-user-fields',
+		StartCatalog: 'start-catalog',
+		Checkbox: 'checkbox'
 	});
-	const LIVE_BOOLEAN_FIELD_NAMES = ['isCategoriesEnabled', 'isStagesEnabled', 'isBeginCloseDatesEnabled', 'isClientEnabled', 'isLinkWithProductsEnabled', 'isMycompanyEnabled', 'isDocumentsEnabled', 'isSourceEnabled', 'isUseInUserfieldEnabled', 'isObserversEnabled', 'isRecurringEnabled', 'isRecyclebinEnabled', 'isAutomationEnabled', 'isBizProcEnabled', 'isSetOpenPermissions', 'isCountersEnabled'];
+	const LIVE_BOOLEAN_FIELD_NAMES = ['isCategoriesEnabled', 'isStagesEnabled', 'isBeginCloseDatesEnabled', 'isClientEnabled', 'isLinkWithProductsEnabled', 'isMycompanyEnabled', 'isDocumentsEnabled', 'isSourceEnabled', 'isUseInUserfieldEnabled', 'isObserversEnabled', 'isRecurringEnabled', 'isRecyclebinEnabled', 'isAutomationEnabled', 'isBizProcEnabled', 'isStartCatalogEnabled', 'isCreateByFormEnabled', 'isSetOpenPermissions', 'isCountersEnabled'];
 	const DAYS_BEFORE_CLOSE_MIN = 0;
 	const DAYS_BEFORE_CLOSE_MAX = 365;
 	const SpSectionId = Object.freeze({
@@ -216,6 +218,42 @@ this.BX.Crm = this.BX.Crm || {};
 			dataName: 'isBizProcEnabled'
 		},
 		description: 'CRM_TYPE_DETAIL_BIZ_PROC_CARD_DESCRIPTION'
+	},
+	{
+		id: 'sp-start-catalog-form',
+		sectionId: SpSectionId.Features,
+		kind: 'scalar',
+		controlType: SpControlType.StartCatalog,
+		title: 'CRM_TYPE_START_CATALOG_FORM_ID_TITLE',
+		availableFromStep: 1,
+		valueKey: 'startCatalogFormId'
+	}, {
+		id: 'sp-start-catalog',
+		sectionId: SpSectionId.Features,
+		kind: 'scalar',
+		controlType: SpControlType.Checkbox,
+		title: 'CRM_TYPE_TYPE_IS_START_CATALOG_ENABLED_TITLE',
+		availableFromStep: 1,
+		valueKey: 'isStartCatalogEnabled',
+		legacyBinding: {
+			name: 'isStartCatalogEnabled',
+			dataName: 'isStartCatalogEnabled'
+		},
+		description: 'CRM_TYPE_DETAIL_HUB_FEATURE_START_CATALOG_DESCRIPTION'
+	},
+	{
+		id: 'sp-create-by-form',
+		sectionId: SpSectionId.Features,
+		kind: 'scalar',
+		controlType: SpControlType.Checkbox,
+		title: 'CRM_TYPE_TYPE_IS_CREATE_BY_FORM_ENABLED_TITLE',
+		availableFromStep: 1,
+		valueKey: 'isCreateByFormEnabled',
+		legacyBinding: {
+			name: 'isCreateByFormEnabled',
+			dataName: 'isCreateByFormEnabled'
+		},
+		description: 'CRM_TYPE_DETAIL_HUB_FEATURE_CREATE_BY_FORM_DESCRIPTION'
 	}, {
 		id: 'sp-counters',
 		sectionId: SpSectionId.Features,
@@ -382,7 +420,7 @@ this.BX.Crm = this.BX.Crm || {};
 		actionKey: PERMISSIONS_ACTION
 	}];
 
-	const HUB_VALUE_KEYS = [...LIVE_BOOLEAN_FIELD_NAMES, 'title', 'description', 'daysBeforeClose', 'linkedUserFields', 'relations', 'customSectionId', 'customSections', 'isExternal'];
+	const HUB_VALUE_KEYS = [...LIVE_BOOLEAN_FIELD_NAMES, 'title', 'description', 'daysBeforeClose', 'linkedUserFields', 'relations', 'customSectionId', 'customSections', 'isExternal', 'startCatalogFormId'];
 	function defaultHubValues() {
 		const values = {};
 		LIVE_BOOLEAN_FIELD_NAMES.forEach(name => {
@@ -399,6 +437,7 @@ this.BX.Crm = this.BX.Crm || {};
 		values.customSectionId = 0;
 		values.customSections = [];
 		values.isExternal = false;
+		values.startCatalogFormId = null;
 		return values;
 	}
 	function pickHubValues(source) {
@@ -550,6 +589,7 @@ this.BX.Crm = this.BX.Crm || {};
 		LIVE_BOOLEAN_FIELD_NAMES.forEach(name => {
 			fields[name] = Boolean(values[name]);
 		});
+		fields.startCatalogFormId = normalizeStartCatalogFormId(values.startCatalogFormId);
 		fields.linkedUserFields = values.linkedUserFields;
 		fields.relations = {
 			parent: values.relations.parent,
@@ -562,6 +602,10 @@ this.BX.Crm = this.BX.Crm || {};
 			fields.isSaveFromTypeDetail = true;
 		}
 		return fields;
+	}
+	function normalizeStartCatalogFormId(raw) {
+		const formId = Number(raw ?? 0);
+		return Number.isFinite(formId) && formId > 0 ? formId : null;
 	}
 
 	class TypeFormAdapter {
@@ -1011,6 +1055,7 @@ this.BX.Crm = this.BX.Crm || {};
 	const HubTreeSectionId = Object.freeze({
 		Passport: 'passport',
 		Card: 'card',
+		StartCatalog: 'start-catalog',
 		Process: 'process',
 		Automation: 'automation',
 		Products: 'products',
@@ -1032,6 +1077,9 @@ this.BX.Crm = this.BX.Crm || {};
 		'sp-categories': HubTreeSectionId.Process,
 		'sp-set-open-permissions': HubTreeSectionId.Process,
 		'sp-recyclebin': HubTreeSectionId.Process,
+		'sp-start-catalog': HubTreeSectionId.StartCatalog,
+		'sp-start-catalog-form': HubTreeSectionId.StartCatalog,
+		'sp-create-by-form': HubTreeSectionId.StartCatalog,
 		'sp-automation': HubTreeSectionId.Automation,
 		'sp-biz-proc': HubTreeSectionId.Automation,
 		'sp-recurring': HubTreeSectionId.Automation
@@ -1039,6 +1087,10 @@ this.BX.Crm = this.BX.Crm || {};
 	const HUB_TREE_SECTIONS = [{
 		id: HubTreeSectionId.Card,
 		title: 'CRM_TYPE_DETAIL_HUB_SECTION_CARD',
+		hideTitle: true
+	}, {
+		id: HubTreeSectionId.StartCatalog,
+		title: 'CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG',
 		hideTitle: true
 	}, {
 		id: HubTreeSectionId.Process,
@@ -1066,12 +1118,19 @@ this.BX.Crm = this.BX.Crm || {};
 		fields: HubTreeSectionId.Card,
 		'custom-section': HubTreeSectionId.Card,
 		relation: HubTreeSectionId.Relations,
-		'user-fields': HubTreeSectionId.Relations
+		'user-fields': HubTreeSectionId.Relations,
+		'start-catalog': HubTreeSectionId.StartCatalog
 	};
 	const HUB_TREE_DEFAULT_SECTION_ID = HubTreeSectionId.Card;
 
-	function resolveHubRecords(isCustomSectionsAvailable) {
-		const records = isCustomSectionsAvailable ? SP_HUB_RECORDS : SP_HUB_RECORDS.filter(record => record.id !== 'sp-custom-section');
+	const START_CATALOG_RECORD_IDS = new Set(['sp-start-catalog', 'sp-start-catalog-form', 'sp-create-by-form']);
+	function resolveHubRecords(isCustomSectionsAvailable, isSmartProcessStartFormsEnabled = false) {
+		const records = SP_HUB_RECORDS.filter(record => {
+			if (!isCustomSectionsAvailable && record.id === 'sp-custom-section') {
+				return false;
+			}
+			return isSmartProcessStartFormsEnabled || !START_CATALOG_RECORD_IDS.has(record.id);
+		});
 		return records.map(record => {
 			const sectionId = HUB_TREE_SECTION_BY_RECORD[record.id];
 			return sectionId && sectionId !== record.sectionId ? {
@@ -1081,17 +1140,22 @@ this.BX.Crm = this.BX.Crm || {};
 		});
 	}
 
-	function resolveHubSections() {
-		return HUB_TREE_SECTIONS;
+	const START_CATALOG_SECTION_ID = 'start-catalog';
+	function resolveHubSections(isSmartProcessStartFormsEnabled = false) {
+		return isSmartProcessStartFormsEnabled ? HUB_TREE_SECTIONS : HUB_TREE_SECTIONS.filter(section => section.id !== START_CATALOG_SECTION_ID);
 	}
-	function resolveActiveSectionId(activeTabId, isExternal) {
+	function resolveActiveSectionId(activeTabId, isExternal, isSmartProcessStartFormsEnabled = false) {
 		if (isExternal) {
 			return HUB_TREE_DEFAULT_SECTION_ID;
 		}
-		return HUB_TREE_SECTION_BY_TAB[activeTabId] ?? HUB_TREE_DEFAULT_SECTION_ID;
+		const sectionId = HUB_TREE_SECTION_BY_TAB[activeTabId] ?? HUB_TREE_DEFAULT_SECTION_ID;
+		if (!isSmartProcessStartFormsEnabled && sectionId === START_CATALOG_SECTION_ID) {
+			return HUB_TREE_DEFAULT_SECTION_ID;
+		}
+		return sectionId;
 	}
-	function resolveDesignedSectionIds() {
-		return resolveHubSections().map(section => section.id);
+	function resolveDesignedSectionIds(isSmartProcessStartFormsEnabled = false) {
+		return resolveHubSections(isSmartProcessStartFormsEnabled).map(section => section.id);
 	}
 
 	const AUTOMATION_SECTION_CARDS = [{
@@ -1144,7 +1208,8 @@ this.BX.Crm = this.BX.Crm || {};
 		description: 'CRM_TYPE_DETAIL_HUB_FEATURE_COUNTERS_DESCRIPTION'
 	}, {
 		recordId: 'sp-observers',
-		icon: 'o-observer'
+		icon: 'o-observer',
+		title: 'CRM_TYPE_DETAIL_HUB_FEATURE_OBSERVERS_TITLE'
 	}, {
 		recordId: 'sp-begin-close-dates',
 		icon: 'o-calendar-with-slots',
@@ -1249,8 +1314,20 @@ this.BX.Crm = this.BX.Crm || {};
 		layoutRecordIds: PRODUCTS_FEATURE_CARDS.map(card => card.recordId)
 	};
 
+	const START_CATALOG_FORM_RECORD_ID = 'sp-start-catalog-form';
+	const START_CATALOG_SECTION_ICON = 'o-crm-form';
+	const START_CATALOG_SECTION_LAYOUT = {
+		sectionId: 'start-catalog',
+		rootClass: 'crm-type-hub-cards-section crm-type-hub-start-catalog-section',
+		cardId: 'start-catalog',
+		title: 'CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG',
+		icon: START_CATALOG_SECTION_ICON,
+		cards: [],
+		layoutRecordIds: [START_CATALOG_FORM_RECORD_ID, 'sp-start-catalog', 'sp-create-by-form']
+	};
+
 	function resolveCardsLayouts() {
-		return [CARD_SECTION_LAYOUT, PROCESS_SECTION_LAYOUT, AUTOMATION_SECTION_LAYOUT, PRODUCTS_SECTION_LAYOUT];
+		return [CARD_SECTION_LAYOUT, START_CATALOG_SECTION_LAYOUT, PROCESS_SECTION_LAYOUT, AUTOMATION_SECTION_LAYOUT, PRODUCTS_SECTION_LAYOUT];
 	}
 
 	function resolveFeatureCardAction(action, checked, urls) {
@@ -1302,12 +1379,12 @@ this.BX.Crm = this.BX.Crm || {};
 	});
 	function readRelationCatalog(baseline, direction) {
 		const catalog = baseline.relationsCatalog;
-		const byDirection = isObjectLike(catalog) ? catalog[direction] : null;
+		const byDirection = isObjectLike$1(catalog) ? catalog[direction] : null;
 		return Array.isArray(byDirection) ? byDirection : [];
 	}
 	function readRelationEntries(baseline, direction) {
 		const relations = baseline.relations;
-		const byDirection = isObjectLike(relations) ? relations[direction] : null;
+		const byDirection = isObjectLike$1(relations) ? relations[direction] : null;
 		return Array.isArray(byDirection) ? byDirection : [];
 	}
 	function readCustomSections(baseline) {
@@ -1324,7 +1401,7 @@ this.BX.Crm = this.BX.Crm || {};
 	}
 	function readCustomSectionMeta(baseline) {
 		const raw = baseline.customSectionMeta;
-		return isObjectLike(raw) ? {
+		return isObjectLike$1(raw) ? {
 			...DEFAULT_CUSTOM_SECTION_META,
 			...raw
 		} : {
@@ -1343,9 +1420,9 @@ this.BX.Crm = this.BX.Crm || {};
 	}
 	function readLinkedUserFields(baseline) {
 		const raw = baseline.linkedUserFields;
-		return isObjectLike(raw) ? raw : {};
+		return isObjectLike$1(raw) ? raw : {};
 	}
-	function isObjectLike(value) {
+	function isObjectLike$1(value) {
 		return value !== null && Object(value) === value;
 	}
 
@@ -2205,6 +2282,348 @@ this.BX.Crm = this.BX.Crm || {};
 	`
 	});
 
+	const DEFAULT_META = Object.freeze({
+		forms: [],
+		isNew: true,
+		entityTypeId: 0,
+		bindingState: 'none',
+		boundFormId: 0
+	});
+	const BINDING_WARNINGS = Object.freeze({
+		deleted: 'CRM_TYPE_DETAIL_HUB_START_CATALOG_WARNING_DELETED',
+		inactive: 'CRM_TYPE_DETAIL_HUB_START_CATALOG_WARNING_INACTIVE',
+		unsuitable: 'CRM_TYPE_DETAIL_HUB_START_CATALOG_WARNING_UNSUITABLE'
+	});
+	function readStartCatalogMeta(baseline) {
+		const meta = baseline.startCatalogMeta;
+		if (!isObjectLike(meta)) {
+			return DEFAULT_META;
+		}
+		const raw = meta;
+		return {
+			forms: readForms(raw.forms),
+			isNew: Boolean(raw.isNew),
+			entityTypeId: toPositiveNumber(raw.entityTypeId) ?? 0,
+			bindingState: readBindingState(raw.bindingState),
+			boundFormId: toPositiveNumber(raw.boundFormId) ?? 0
+		};
+	}
+	function readStartCatalogForms(baseline) {
+		return readStartCatalogMeta(baseline).forms;
+	}
+	function readStartCatalogFormId(baseline, valueKey) {
+		return toPositiveNumber(baseline[valueKey]);
+	}
+	function isStartCatalogFormDisabled(baseline) {
+		return readStartCatalogMeta(baseline).isNew;
+	}
+	function readUnavailableStartCatalogFormId(baseline) {
+		const meta = readStartCatalogMeta(baseline);
+		return BINDING_WARNINGS[meta.bindingState] && meta.boundFormId > 0 ? meta.boundFormId : null;
+	}
+	function readStartCatalogChoices(baseline, unavailableName) {
+		const forms = readStartCatalogForms(baseline);
+		const unavailableId = readUnavailableStartCatalogFormId(baseline);
+		return unavailableId === null ? forms : addStartCatalogForm(forms, {
+			id: unavailableId,
+			name: unavailableName
+		});
+	}
+	function findStartCatalogBindingWarning(baseline, valueKey) {
+		const unavailableId = readUnavailableStartCatalogFormId(baseline);
+		if (unavailableId === null || readStartCatalogFormId(baseline, valueKey) !== unavailableId) {
+			return null;
+		}
+		return BINDING_WARNINGS[readStartCatalogMeta(baseline).bindingState] ?? null;
+	}
+	function buildStartCatalogMenuChoices(forms, emptyName) {
+		return [{
+			id: null,
+			name: emptyName
+		}, ...forms];
+	}
+	function addStartCatalogForm(forms, created) {
+		return forms.some(form => form.id === created.id) ? forms : [...forms, created];
+	}
+	function readForms(raw) {
+		if (!Array.isArray(raw)) {
+			return [];
+		}
+		return raw.map(item => {
+			const form = isObjectLike(item) ? item : {};
+			const id = toPositiveNumber(form.id);
+			return id === null ? null : {
+				id,
+				name: String(form.name ?? '')
+			};
+		}).filter(Boolean);
+	}
+	function readBindingState(raw) {
+		const states = ['none', 'live', 'deleted', 'inactive', 'unsuitable'];
+		return states.find(state => state === raw) ?? 'none';
+	}
+	function toPositiveNumber(raw) {
+		const value = Number(raw ?? 0);
+		return Number.isFinite(value) && value > 0 ? value : null;
+	}
+	function isObjectLike(value) {
+		return value !== null && Object(value) === value;
+	}
+
+	const CREATE_FORM_ACTION = 'crm.api.startCatalog.createForm';
+	const CrmTypeHubStartCatalogControl = ui_vue3.defineComponent({
+		name: 'CrmTypeHubStartCatalogControl',
+		components: {
+			BMenu: ui_system_menu_vue.BMenu,
+			TextSm: ui_system_typography_vue.TextSm,
+			UiButton: ui_vue3_components_button.Button
+		},
+		mixins: [ui_vue3_mixins_locMixin.locMixin],
+		props: {
+			descriptor: {
+				type: Object,
+				required: true
+			},
+			snapshot: {
+				type: Object,
+				required: true
+			},
+			readOnly: {
+				type: Boolean,
+				default: false
+			},
+			disabled: {
+				type: Boolean,
+				default: false
+			}
+		},
+		emits: ['update'],
+		setup() {
+			return {
+				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
+				ButtonSize: ui_vue3_components_button.ButtonSize
+			};
+		},
+		data() {
+			return {
+				isMenuShown: false,
+				isCreating: false,
+				createdForms: [],
+				error: ''
+			};
+		},
+		computed: {
+			forms() {
+				return this.createdForms.reduce((forms, created) => addStartCatalogForm(forms, created), readStartCatalogChoices(this.snapshot, this.loc('CRM_TYPE_DETAIL_HUB_START_CATALOG_FORM_UNAVAILABLE')));
+			},
+			selectedForm() {
+				const formId = readStartCatalogFormId(this.snapshot, this.descriptor.valueKey);
+				return this.forms.find(form => form.id === formId) ?? null;
+			},
+			warning() {
+				const code = findStartCatalogBindingWarning(this.snapshot, this.descriptor.valueKey);
+				return code === null ? '' : this.loc(code);
+			},
+			selectedTitle() {
+				return this.selectedForm?.name ?? this.loc('CRM_TYPE_DETAIL_HUB_START_CATALOG_FORM_EMPTY');
+			},
+			isDisabled() {
+				return this.disabled || this.readOnly || isStartCatalogFormDisabled(this.snapshot);
+			},
+			note() {
+				return isStartCatalogFormDisabled(this.snapshot) ? this.loc('CRM_TYPE_DETAIL_HUB_START_CATALOG_NEW_TYPE_HINT') : this.loc('CRM_TYPE_DETAIL_HUB_START_CATALOG_CREATE_HINT');
+			},
+			menuOptions() {
+				return {
+					bindElement: this.$refs.trigger,
+					items: buildStartCatalogMenuChoices(this.forms, this.loc('CRM_TYPE_DETAIL_HUB_START_CATALOG_FORM_EMPTY')).map(choice => ({
+						id: String(choice.id ?? ''),
+						title: choice.name,
+						isSelected: choice.id === (this.selectedForm?.id ?? null),
+						onClick: () => this.selectForm(choice)
+					})),
+					closeOnItemClick: true
+				};
+			}
+		},
+		methods: {
+			toggleMenu() {
+				if (this.isDisabled) {
+					return;
+				}
+				this.isMenuShown = !this.isMenuShown;
+			},
+			closeMenu() {
+				this.isMenuShown = false;
+			},
+			selectForm(choice) {
+				this.$emit('update', choice.id);
+			},
+			createForm() {
+				if (this.isDisabled || this.isCreating) {
+					return;
+				}
+				this.isCreating = true;
+				this.error = '';
+				main_core.ajax.runAction(CREATE_FORM_ACTION, {
+					data: {
+						entityTypeId: readStartCatalogMeta(this.snapshot).entityTypeId
+					}
+				}).then(response => {
+					this.isCreating = false;
+					this.applyCreatedForm(response?.data);
+				}).catch(response => {
+					this.isCreating = false;
+					this.error = this.readError(response);
+				});
+			},
+			applyCreatedForm(data) {
+				const formId = main_core.Text.toInteger(data?.formId);
+				if (formId > 0) {
+					this.createdForms = addStartCatalogForm(this.createdForms, {
+						id: formId,
+						name: this.loc('CRM_TYPE_DETAIL_HUB_START_CATALOG_CREATED_NAME', {
+							'#TITLE#': String(this.snapshot.title ?? '')
+						})
+					});
+					this.$emit('update', formId);
+				}
+				const editUrl = data?.editUrl;
+				if (main_core.Type.isStringFilled(editUrl)) {
+					BX.SidePanel?.Instance?.open(editUrl, {
+						cacheable: false
+					});
+				}
+			},
+			readError(response) {
+				const message = response?.errors?.[0]?.message;
+				return main_core.Type.isStringFilled(message) ? message : main_core.Loc.getMessage('CRM_TYPE_DETAIL_HUB_START_CATALOG_CREATE_ERROR') ?? '';
+			}
+		},
+		template: `
+		<div class="crm-type-hub-start-catalog" data-testid="crm-type-hub-start-catalog">
+			<TextSm class="crm-type-hub-start-catalog__title">{{ loc(descriptor.title) }}</TextSm>
+			<div
+				v-if="warning"
+				class="ui-alert ui-alert-warning crm-type-hub-start-catalog__warning"
+				data-testid="crm-type-hub-start-catalog-warning"
+			>
+				<span class="ui-alert-message">{{ warning }}</span>
+			</div>
+			<div class="crm-type-hub-start-catalog__controls">
+				<div ref="trigger" class="crm-type-hub-start-catalog__choice">
+					<UiButton
+						:text="selectedTitle"
+						:style="AirButtonStyle.OUTLINE_NO_ACCENT"
+						:size="ButtonSize.MEDIUM"
+						:disabled="isDisabled"
+						:dataset="{ testid: 'crm-type-hub-start-catalog-choice' }"
+						@click="toggleMenu"
+					/>
+				</div>
+				<UiButton
+					:text="loc('CRM_TYPE_DETAIL_HUB_START_CATALOG_CREATE')"
+					:style="AirButtonStyle.PLAIN_ACCENT"
+					:size="ButtonSize.MEDIUM"
+					:disabled="isDisabled || isCreating"
+					:wait="isCreating"
+					:dataset="{ testid: 'crm-type-hub-start-catalog-create' }"
+					@click="createForm"
+				/>
+			</div>
+			<TextSm v-if="error" class="crm-type-hub-start-catalog__error">{{ error }}</TextSm>
+			<TextSm v-else class="crm-type-hub-start-catalog__note">{{ note }}</TextSm>
+			<BMenu
+				v-if="isMenuShown"
+				:options="menuOptions"
+				@close="closeMenu"
+			/>
+		</div>
+	`
+	});
+
+	const CrmTypeHubStartCatalogCheckboxControl = ui_vue3.defineComponent({
+		name: 'CrmTypeHubStartCatalogCheckboxControl',
+		components: {
+			TextSm: ui_system_typography_vue.TextSm,
+			TextXs: ui_system_typography_vue.TextXs
+		},
+		mixins: [ui_vue3_mixins_locMixin.locMixin],
+		props: {
+			descriptor: {
+				type: Object,
+				required: true
+			},
+			snapshot: {
+				type: Object,
+				required: true
+			},
+			readOnly: {
+				type: Boolean,
+				default: false
+			},
+			disabled: {
+				type: Boolean,
+				default: false
+			},
+			description: {
+				type: String,
+				default: ''
+			}
+		},
+		emits: ['update'],
+		computed: {
+			checked() {
+				return Boolean(this.snapshot[this.descriptor.valueKey]);
+			},
+			isDisabled() {
+				return this.disabled || this.readOnly;
+			},
+			inputId() {
+				return `crm-type-hub-start-catalog-checkbox-${this.descriptor.id}`;
+			},
+			labelId() {
+				return `${this.inputId}-label`;
+			},
+			descriptionId() {
+				return `${this.inputId}-description`;
+			}
+		},
+		methods: {
+			handleChange(event) {
+				this.$emit('update', event.target.checked);
+			}
+		},
+		template: `
+		<div class="crm-type-hub-start-catalog-checkbox-control">
+			<label
+				class="crm-type-hub-start-catalog-checkbox-control__label"
+				:for="inputId"
+			>
+				<input
+					:id="inputId"
+					type="checkbox"
+					:checked="checked"
+					:disabled="isDisabled"
+					:aria-describedby="description ? descriptionId : null"
+					:data-testid="'crm-type-hub-start-catalog-checkbox-' + descriptor.id"
+					@change="handleChange"
+				/>
+				<TextSm :id="labelId" class="crm-type-hub-start-catalog-checkbox-control__title">
+					{{ loc(descriptor.title) }}
+				</TextSm>
+			</label>
+			<TextXs
+				v-if="description"
+				:id="descriptionId"
+				class="crm-type-hub-start-catalog-checkbox-control__description"
+			>
+				{{ loc(description) }}
+			</TextXs>
+		</div>
+	`
+	});
+
 	function resolveFeatureCardCopy(layoutValue, recordValue) {
 		return layoutValue ?? recordValue ?? '';
 	}
@@ -2286,6 +2705,10 @@ this.BX.Crm = this.BX.Crm || {};
 			daysValue() {
 				const raw = this.daysRecord ? this.snapshot[this.daysRecord.valueKey] : '';
 				return raw === null || raw === undefined ? '' : String(raw);
+			},
+			extraRecords() {
+				const tileIds = new Set(this.layout.cards.map(card => card.recordId));
+				return this.records.filter(record => this.layout.layoutRecordIds.includes(record.id) && !tileIds.has(record.id));
 			},
 			restRecords() {
 				return this.records.filter(record => !this.layout.layoutRecordIds.includes(record.id));
@@ -2399,6 +2822,16 @@ this.BX.Crm = this.BX.Crm || {};
 						</template>
 					</CrmHubFeatureCard>
 				</div>
+				<CrmHubControlRenderer
+					v-for="record in extraRecords"
+					:key="record.id"
+					:descriptor="record"
+					:snapshot="snapshot"
+					:read-only="readOnly"
+					:controls="controls"
+					@update="$emit('update', $event)"
+					@action="$emit('action', $event)"
+				/>
 			</CrmHubCard>
 
 			<CrmHubCard v-if="restRecords.length" :card-id="layout.cardId + '-rest'">
@@ -2501,11 +2934,13 @@ this.BX.Crm = this.BX.Crm || {};
 		},
 		data() {
 			return {
-				placementAnchor: null
+				placementAnchor: null,
+				isHeroEditing: false
 			};
 		},
 		mounted() {
 			this.placementAnchor = this.$refs.placementAnchor ?? null;
+			this.mirrorHeroEditing();
 			this.pinEditMode();
 			this.focusTitle();
 		},
@@ -2521,6 +2956,9 @@ this.BX.Crm = this.BX.Crm || {};
 			},
 			description() {
 				return String(this.snapshot.description ?? '');
+			},
+			descriptionPlaceholder() {
+				return this.creationMode || this.isHeroEditing ? 'CRM_TYPE_DETAIL_HUB_DESCRIPTION_FIELD_PLACEHOLDER' : 'CRM_TYPE_DETAIL_HUB_DESCRIPTION_PLACEHOLDER';
 			},
 			customSectionRecord() {
 				return this.findRecord('sp-custom-section');
@@ -2558,6 +2996,14 @@ this.BX.Crm = this.BX.Crm || {};
 		methods: {
 			findRecord(id) {
 				return this.records.find(record => record.id === id) ?? null;
+			},
+			mirrorHeroEditing() {
+				const hero = this.$refs.hero;
+				hero?.$watch?.('isEditing', editing => {
+					this.isHeroEditing = editing;
+				}, {
+					immediate: true
+				});
 			},
 			pinEditMode() {
 				if (!this.creationMode) {
@@ -2630,7 +3076,7 @@ this.BX.Crm = this.BX.Crm || {};
 			:title="title"
 			:title-label="titleRecord ? titleRecord.title : ''"
 			:description="description"
-			:description-placeholder="creationMode ? '' : 'CRM_TYPE_DETAIL_HUB_DESCRIPTION_PLACEHOLDER'"
+			:description-placeholder="descriptionPlaceholder"
 			:description-read-only="readOnly"
 			limit-description
 			:read-only="readOnly"
@@ -2673,14 +3119,15 @@ this.BX.Crm = this.BX.Crm || {};
 				slot template itself, so with the flag off the slot is not handed over to the kit at
 				all and that row stays unrendered: the editing screen keeps today's markup.
 				"Сохранить" and "Отменить" stand in one row, as on the creation screen of a workplace:
-				the same plain style of the cancel, the same gap between the two (src/style.css).
+				the same plain style of the cancel, the same gap between the two (src/style.css). Both are
+				one size up from the placement button above them (PM, 09.10): they finish the screen.
 			-->
 			<template v-if="showCreationSaveButton" #action>
 				<div class="crm-type-hub-passport__creation-actions">
 					<UiButton
 						:text="creationSaveText"
 						:style="AirButtonStyle.FILLED"
-						:size="ButtonSize.MEDIUM"
+						:size="ButtonSize.LARGE"
 						:loading="creationSaveInProgress"
 						:disabled="isCreationSaveButtonDisabled"
 						:dataset="{ testid: 'crm-type-hub-creation-save-btn' }"
@@ -2689,7 +3136,7 @@ this.BX.Crm = this.BX.Crm || {};
 					<UiButton
 						:text="creationCancelText"
 						:style="AirButtonStyle.PLAIN"
-						:size="ButtonSize.MEDIUM"
+						:size="ButtonSize.LARGE"
 						:disabled="creationSaveInProgress"
 						:dataset="{ testid: 'crm-type-hub-creation-cancel-btn' }"
 						@click="handleCreationCancel"
@@ -3090,174 +3537,121 @@ this.BX.Crm = this.BX.Crm || {};
 		'child-field': RELATION_GROUP_KEY.Entity,
 		'child-children-list': RELATION_GROUP_KEY.Process
 	});
-	const RELATION_ENTITY_ONE = Object.freeze({
-		1: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_LEAD',
-		2: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_DEAL',
-		3: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_CONTACT',
-		4: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_COMPANY',
-		7: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_QUOTE',
-		14: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_ORDER',
-		31: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_INVOICE'
-	});
-	const RELATION_ENTITY_MANY = Object.freeze({
-		1: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_LEAD',
-		2: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_DEAL',
-		3: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_CONTACT',
-		4: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_COMPANY',
-		7: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_QUOTE',
-		14: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_ORDER',
-		31: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_INVOICE'
-	});
-	const RELATION_ENTITY_IN = Object.freeze({
-		1: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_LEAD',
-		2: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_DEAL',
-		3: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_CONTACT',
-		4: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_COMPANY',
-		7: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_QUOTE',
-		14: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_ORDER',
-		31: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_INVOICE'
-	});
-	const RELATION_ENTITY_PLURAL = Object.freeze({
-		1: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_LEAD',
-		2: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_DEAL',
-		3: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_CONTACT',
-		4: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_COMPANY',
-		7: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_QUOTE',
-		14: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_ORDER',
-		31: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_INVOICE'
-	});
-	const RELATION_NAMED_ONE = 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_NAMED';
-	const RELATION_NAMED_MANY = 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_NAMED';
-	const RELATION_NAMED_IN = 'CRM_TYPE_DETAIL_HUB_RELATION_IN_NAMED';
-	const RELATION_NAMED_PLURAL = 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_NAMED';
 	const RELATION_SENTENCE = Object.freeze({
-		oneToMany: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_ONE_TO_MANY',
-		both: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH'
+		parent: Object.freeze({
+			byEntity: Object.freeze({
+				1: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_LEAD',
+				2: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_DEAL',
+				7: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_QUOTE',
+				14: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_ORDER',
+				31: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_INVOICE'
+			}),
+			named: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_NAMED'
+		}),
+		child: Object.freeze({
+			byEntity: Object.freeze({
+				1: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_LEAD',
+				2: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_DEAL',
+				3: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_CONTACT',
+				4: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_COMPANY',
+				7: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_QUOTE',
+				31: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_INVOICE'
+			}),
+			named: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_NAMED'
+		}),
+		both: Object.freeze({
+			byEntity: Object.freeze({
+				1: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_LEAD',
+				2: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_DEAL',
+				7: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_QUOTE',
+				31: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_INVOICE'
+			}),
+			named: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_NAMED'
+		})
 	});
 	const RELATION_CONSEQUENCE = Object.freeze({
-		parent: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT',
-		child: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD',
-		both: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_BOTH'
+		parent: Object.freeze({
+			byEntity: Object.freeze({
+				1: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_LEAD',
+				2: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_DEAL',
+				7: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_QUOTE',
+				14: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_ORDER',
+				31: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_INVOICE'
+			}),
+			named: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_NAMED'
+		}),
+		child: Object.freeze({
+			byEntity: Object.freeze({
+				1: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_LEAD',
+				2: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_DEAL',
+				3: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_CONTACT',
+				4: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_COMPANY',
+				7: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_QUOTE',
+				31: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_INVOICE'
+			}),
+			named: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_NAMED'
+		})
 	});
+	const RELATION_CONSEQUENCE_BOTH = 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_BOTH';
 	const RELATION_SCENARIO_LABEL = Object.freeze({
-		parent: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT',
-		child: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD',
-		both: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_BOTH'
+		parent: Object.freeze({
+			byEntity: Object.freeze({
+				1: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_LEAD',
+				2: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_DEAL',
+				7: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_QUOTE',
+				31: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_INVOICE'
+			}),
+			named: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_NAMED'
+		}),
+		child: Object.freeze({
+			byEntity: Object.freeze({
+				1: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_LEAD',
+				2: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_DEAL',
+				7: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_QUOTE',
+				31: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_INVOICE'
+			}),
+			named: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_NAMED'
+		})
 	});
+	const RELATION_SCENARIO_LABEL_BOTH = 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_BOTH';
 
-	function verbatim(title) {
-		return {
-			code: '',
-			title
-		};
-	}
-	function entityPart(forms, namedCode, entityTypeId, rowTitle) {
-		const code = forms[entityTypeId];
+	function pickPhrase(set, entityTypeId, rowTitle, values) {
+		const code = set.byEntity[entityTypeId];
 		return code ? {
 			code,
-			title: ''
+			values
 		} : {
-			code: namedCode,
-			title: rowTitle
+			code: set.named,
+			values: {
+				...values,
+				TITLE: rowTitle
+			}
 		};
 	}
 	function buildRelationSentence(scenario, entityTypeId, rowTitle, processTitle) {
-		const entityIsHead = scenario !== 'child';
-		return {
-			code: scenario === 'both' ? RELATION_SENTENCE.both : RELATION_SENTENCE.oneToMany,
-			parts: {
-				ONE: entityIsHead ? entityPart(RELATION_ENTITY_ONE, RELATION_NAMED_ONE, entityTypeId, rowTitle) : {
-					code: RELATION_NAMED_ONE,
-					title: processTitle
-				},
-				MANY: entityIsHead ? {
-					code: RELATION_NAMED_MANY,
-					title: processTitle
-				} : entityPart(RELATION_ENTITY_MANY, RELATION_NAMED_MANY, entityTypeId, rowTitle)
-			}
-		};
+		return pickPhrase(RELATION_SENTENCE[scenario], entityTypeId, rowTitle, {
+			PROCESS: processTitle
+		});
 	}
 	function buildRelationConsequence(scenario, entityTypeId, rowTitle, processTitle) {
 		if (scenario === 'both') {
 			return {
-				code: RELATION_CONSEQUENCE.both,
-				parts: {}
+				code: RELATION_CONSEQUENCE_BOTH,
+				values: {}
 			};
 		}
-		if (scenario === 'parent') {
-			return {
-				code: RELATION_CONSEQUENCE.parent,
-				parts: {
-					PROCESS: verbatim(processTitle),
-					IN: entityPart(RELATION_ENTITY_IN, RELATION_NAMED_IN, entityTypeId, rowTitle)
-				}
-			};
-		}
-		return {
-			code: RELATION_CONSEQUENCE.child,
-			parts: {
-				PROCESS: verbatim(processTitle),
-				MANY: entityPart(RELATION_ENTITY_MANY, RELATION_NAMED_MANY, entityTypeId, rowTitle)
-			}
-		};
+		return pickPhrase(RELATION_CONSEQUENCE[scenario], entityTypeId, rowTitle, {
+			PROCESS: processTitle
+		});
 	}
 	function buildScenarioLabel(scenario, entityTypeId, rowTitle) {
-		if (scenario === 'parent') {
+		if (scenario === 'both') {
 			return {
-				code: RELATION_SCENARIO_LABEL.parent,
-				parts: {
-					IN: entityPart(RELATION_ENTITY_IN, RELATION_NAMED_IN, entityTypeId, rowTitle)
-				}
+				code: RELATION_SCENARIO_LABEL_BOTH,
+				values: {}
 			};
 		}
-		if (scenario === 'child') {
-			return {
-				code: RELATION_SCENARIO_LABEL.child,
-				parts: {
-					PLURAL: entityPart(RELATION_ENTITY_PLURAL, RELATION_NAMED_PLURAL, entityTypeId, rowTitle)
-				}
-			};
-		}
-		return {
-			code: RELATION_SCENARIO_LABEL[scenario] ?? '',
-			parts: {}
-		};
-	}
-	function splitFramePhrase(frame, values) {
-		const chunks = [];
-		let rest = frame;
-		for (;;) {
-			let at = -1;
-			let key = '';
-			for (const name of Object.keys(values)) {
-				const index = rest.indexOf(`#${name}#`);
-				if (index !== -1 && (at === -1 || index < at)) {
-					at = index;
-					key = name;
-				}
-			}
-			if (at === -1) {
-				break;
-			}
-			if (at > 0) {
-				chunks.push({
-					text: rest.slice(0, at),
-					slot: false
-				});
-			}
-			chunks.push({
-				text: values[key],
-				slot: true
-			});
-			rest = rest.slice(at + key.length + 2);
-		}
-		if (rest !== '') {
-			chunks.push({
-				text: rest,
-				slot: false
-			});
-		}
-		return chunks;
+		return pickPhrase(RELATION_SCENARIO_LABEL[scenario], entityTypeId, rowTitle, {});
 	}
 
 	function groupRelationOptions(options) {
@@ -3333,21 +3727,34 @@ this.BX.Crm = this.BX.Crm || {};
 		};
 	}
 
-	function resolveRelationPhraseParts(phrase, loc) {
-		const values = {};
-		Object.keys(phrase.parts).forEach(key => {
-			const part = phrase.parts[key];
-			values[key] = part.code === '' ? part.title : (loc(part.code) ?? '').replace('#TITLE#', () => part.title);
-		});
-		return values;
+	function fillValues(text, values) {
+		return text.replace(/#([A-Z_]+)#/g, (match, key) => Object.prototype.hasOwnProperty.call(values, key) ? values[key] : match);
 	}
 	function resolveRelationPhrase(phrase, loc) {
-		const values = resolveRelationPhraseParts(phrase, loc);
-		let text = loc(phrase.code) ?? '';
-		Object.keys(values).forEach(key => {
-			text = text.replace(`#${key}#`, () => values[key]);
-		});
-		return text;
+		return fillValues(loc(phrase.code) ?? '', phrase.values);
+	}
+	function splitRelationPhrase(phrase, loc) {
+		const text = loc(phrase.code) ?? '';
+		const chunks = [];
+		const push = (raw, slot) => {
+			if (raw !== '') {
+				chunks.push({
+					text: fillValues(raw, phrase.values),
+					slot
+				});
+			}
+		};
+		const markup = /\[b]([\S\s]*?)\[\/b]/gi;
+		let from = 0;
+		let match = markup.exec(text);
+		while (match !== null) {
+			push(text.slice(from, match.index), false);
+			push(match[1], true);
+			from = match.index + match[0].length;
+			match = markup.exec(text);
+		}
+		push(text.slice(from), false);
+		return chunks;
 	}
 
 	const CARD_TAB_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End']);
@@ -3412,7 +3819,7 @@ this.BX.Crm = this.BX.Crm || {};
 					return [];
 				}
 				const phrase = buildRelationSentence(this.scenario, this.row.entityTypeId, this.row.title, this.processTitle);
-				return splitFramePhrase(this.loc(phrase.code) ?? '', this.resolveParts(phrase));
+				return splitRelationPhrase(phrase, code => this.loc(code));
 			},
 			consequence() {
 				return this.scenario === null ? '' : this.resolvePhrase(buildRelationConsequence(this.scenario, this.row.entityTypeId, this.row.title, this.processTitle));
@@ -3428,9 +3835,6 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		},
 		methods: {
-			resolveParts(phrase) {
-				return resolveRelationPhraseParts(phrase, code => this.loc(code));
-			},
 			resolvePhrase(phrase) {
 				return resolveRelationPhrase(phrase, code => this.loc(code));
 			},
@@ -3993,6 +4397,7 @@ this.BX.Crm = this.BX.Crm || {};
 		setup(props) {
 			const params = props.params;
 			const store = useTypeHubStore();
+			const isSmartProcessStartFormsEnabled = params.isSmartProcessStartFormsEnabled === true;
 			const creationPreview = resolveCreationPreviewState(params);
 			const isWaiting = ui_vue3.ref(false);
 			const errors = ui_vue3.ref([]);
@@ -4000,6 +4405,13 @@ this.BX.Crm = this.BX.Crm || {};
 			const deferredCancelElement = ui_vue3.ref(null);
 			const currentSliderEvent = ui_vue3.ref(null);
 			const linkedUserFieldsMeta = buildLinkedUserFieldsMeta(params.linkedUserFields);
+			const startCatalogMeta = {
+				forms: isSmartProcessStartFormsEnabled && Array.isArray(params.startCatalogForms) ? params.startCatalogForms : [],
+				isNew: Boolean(params.isNew),
+				entityTypeId: Number(params.type?.entityTypeId ?? 0),
+				bindingState: String(params.startCatalogBindingState ?? 'none'),
+				boundFormId: Number(params.type?.startCatalogFormId ?? 0)
+			};
 			const customSectionMeta = {
 				isCreateSectionsViaAutomatedSolutionDetails: Boolean(params.isCreateSectionsViaAutomatedSolutionDetails),
 				canEditAutomatedSolution: Boolean(params.canEditAutomatedSolution),
@@ -4007,7 +4419,7 @@ this.BX.Crm = this.BX.Crm || {};
 				isNew: Boolean(params.isNew),
 				permissionsUrl: params.permissionsUrl ?? null
 			};
-			store.init(buildInitialValues(params), resolveActiveSectionId(String(params.activeTabId ?? 'common'), Boolean(params.isExternal)));
+			store.init(buildInitialValues(params), resolveActiveSectionId(String(params.activeTabId ?? 'common'), Boolean(params.isExternal), isSmartProcessStartFormsEnabled));
 			const adapter = ui_vue3.markRaw(new TypeFormAdapter(params.type, Boolean(params.isCustomSectionsAvailable), crm_settingsHub.normalizeHubDescription));
 			const getTypeId = () => Number(adapter.getModel().getId() ?? 0);
 			const showErrors = list => {
@@ -4181,17 +4593,19 @@ this.BX.Crm = this.BX.Crm || {};
 				}),
 				closeSlider: () => getCurrentSlider()?.close?.()
 			}));
-			const records = resolveHubRecords(Boolean(params.isCustomSectionsAvailable));
+			const records = resolveHubRecords(Boolean(params.isCustomSectionsAvailable), isSmartProcessStartFormsEnabled);
 			const controlRegistry = {};
 			ui_vue3.provide('hubControlRegistry', controlRegistry);
 			const formControls = ui_vue3.markRaw({
 				[SpControlType.Relation]: CrmTypeHubRelationControl,
 				[SpControlType.CustomSection]: CrmTypeHubCustomSectionControl,
-				[SpControlType.LinkedUserFields]: CrmTypeHubLinkedUserFieldsControl
+				[SpControlType.LinkedUserFields]: CrmTypeHubLinkedUserFieldsControl,
+				[SpControlType.StartCatalog]: CrmTypeHubStartCatalogControl,
+				[SpControlType.Checkbox]: CrmTypeHubStartCatalogCheckboxControl
 			});
 			return {
 				store,
-				sections: resolveHubSections(),
+				sections: resolveHubSections(isSmartProcessStartFormsEnabled),
 				records,
 				formControls,
 				adapter,
@@ -4205,13 +4619,14 @@ this.BX.Crm = this.BX.Crm || {};
 				linkedUserFieldsMeta,
 				customSectionMeta,
 				creationPreview,
+				startCatalogMeta,
 				isWaiting,
 				errors,
 				isCancelEventRegistered,
 				deferredCancelElement,
 				currentSliderEvent,
 				categoryListUrl: resolveCategoryListUrl(params),
-				DESIGNED_SECTION_IDS: resolveDesignedSectionIds(),
+				DESIGNED_SECTION_IDS: resolveDesignedSectionIds(isSmartProcessStartFormsEnabled),
 				cardsSections: resolveCardsLayouts().map(layout => ({
 					slotName: `section-${layout.sectionId}`,
 					layout
@@ -4279,7 +4694,8 @@ this.BX.Crm = this.BX.Crm || {};
 					hubActionUrls: this.actionUrls,
 					linkedUserFieldsMeta: this.linkedUserFieldsMeta,
 					relationsCatalog: this.params.relationsCatalog,
-					customSectionMeta: this.customSectionMeta
+					customSectionMeta: this.customSectionMeta,
+					startCatalogMeta: this.startCatalogMeta
 				};
 			},
 			handleUpdate(payload) {
@@ -4680,7 +5096,8 @@ this.BX.Crm = this.BX.Crm || {};
 			},
 			customSectionId: Number(type.customSectionId ?? 0),
 			customSections: Array.isArray(type.customSections) ? type.customSections : [],
-			isExternal: Boolean(params.isExternal)
+			isExternal: Boolean(params.isExternal),
+			startCatalogFormId: Number(type.startCatalogFormId ?? 0) > 0 ? Number(type.startCatalogFormId) : null
 		};
 		return {
 			...pickBooleans(type),
@@ -4742,5 +5159,5 @@ this.BX.Crm = this.BX.Crm || {};
 
 	exports.App = App;
 
-})(this.BX.Crm.TypeDetailHub = this.BX.Crm.TypeDetailHub || {}, BX.Vue3, BX.Vue3.Pinia, BX.Vue3.Mixins, BX.Event, BX, BX.Crm.Integration.Analytics, BX.Crm, BX.Crm, BX.Crm, BX.UI.Dialogs, BX.Vue3.Components, BX.UI.Analytics, BX.Crm.SettingsHub, BX.Crm.Models, BX.UI.Vue3.Components, BX.UI.System.Typography.Vue, BX.UI.EntitySelector, BX.UI, BX.UI, BX.UI.System.Input.Vue, BX.UI.Accessibility, BX.Vue3.Directives, BX.UI.IconSet, window, BX.UI.System.Chip, BX.UI.System.Skeleton.Vue);
+})(this.BX.Crm.TypeDetailHub = this.BX.Crm.TypeDetailHub || {}, BX.Vue3, BX.Vue3.Pinia, BX.Vue3.Mixins, BX.Event, BX, BX.Crm.Integration.Analytics, BX.Crm, BX.Crm, BX.Crm, BX.UI.Dialogs, BX.Vue3.Components, BX.UI.Analytics, BX.Crm.SettingsHub, BX.Crm.Models, BX.UI.Vue3.Components, BX.UI.System.Typography.Vue, BX.UI.EntitySelector, BX.UI, BX.UI, BX.UI.System.Menu, BX.UI.System.Input.Vue, BX.UI.Accessibility, BX.Vue3.Directives, BX.UI.IconSet, window, BX.UI.System.Chip, BX.UI.System.Skeleton.Vue);
 //# sourceMappingURL=script.js.map

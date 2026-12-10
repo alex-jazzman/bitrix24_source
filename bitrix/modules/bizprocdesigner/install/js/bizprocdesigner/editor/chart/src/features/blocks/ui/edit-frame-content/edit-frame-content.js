@@ -1,4 +1,5 @@
-import { useBlockDiagram } from 'ui.block-diagram';
+import { useBlockDiagram } from 'bizprocdesigner.block-diagram';
+import { nextTick, toValue } from 'ui.vue3';
 import {
 	TextEditor,
 	textEditorServices,
@@ -7,6 +8,13 @@ import {
 	ContentSeparator,
 	FRAME_TEXT_ALIGN_OPTIONS,
 } from '../../../../entities/blocks';
+import { getCanvasFocusReturn } from '../../../../shared/utils/canvas-action-focus';
+import { focusProgrammatically } from '../../../../shared/utils/focus';
+
+function getInitialTextEditorService(props: Object): Object
+{
+	return textEditorServices.get(props.block.id);
+}
 
 // @vue/component
 export const EditFrameContent = {
@@ -40,12 +48,13 @@ export const EditFrameContent = {
 	},
 	setup(props): Object
 	{
-		const { updateBlock, zoom } = useBlockDiagram();
+		const { updateBlock, zoom, blockDiagramRef } = useBlockDiagram();
 
 		return {
 			zoom,
-			textEditorService: textEditorServices.get(props.block.id),
+			textEditorService: getInitialTextEditorService(props),
 			updateBlock,
+			blockDiagramRef,
 		};
 	},
 	computed: {
@@ -112,6 +121,34 @@ export const EditFrameContent = {
 			},
 		},
 	},
+	watch: {
+		isEditing(editing: boolean): void
+		{
+			const focusedElement = document.activeElement;
+			if (editing || !this.$el?.contains(focusedElement))
+			{
+				return;
+			}
+
+			void nextTick(() => {
+				if (document.activeElement !== focusedElement && document.activeElement !== document.body)
+				{
+					getCanvasFocusReturn()?.cancel();
+
+					return;
+				}
+
+				focusProgrammatically(toValue(this.blockDiagramRef));
+				getCanvasFocusReturn()?.complete();
+			});
+		},
+	},
+	methods: {
+		onEditorEscape(event: KeyboardEvent): void
+		{
+			event.stopPropagation();
+		},
+	},
 	template: `
 		<ContentSeparator
 			v-model:separatorPosition="frameSeparatorPosition"
@@ -131,6 +168,7 @@ export const EditFrameContent = {
 				/>-->
 
 				<TextEditor
+					@keydown.esc="onEditorEscape"
 					v-model:text="frameContent"
 					v-model:files="frameContentFiles"
 					:id="block.id"

@@ -1,6 +1,18 @@
 import { type RecentTypeItem } from 'im.v2.const';
 import { EntitySearch } from 'im.v2.lib.search';
 
+// One pace of the server requests for every search block of the messenger: the chat search debounces its
+// own request by it, the message search block of the composite results reads it from here.
+export const SEARCH_DEBOUNCE_MS = 400;
+
+// Mark of a floating layer the search opened itself - the context menu of a row and the sort menu of the
+// results. Both are `main.popup` windows rendered into the body, so a press over one lands outside the
+// column and would end the search under the pointer; every other layer of the portal still ends it.
+export const SEARCH_OWN_POPUP_CLASS = 'bx-im-search-own-popup';
+
+// Mark of a surface laid over the column from outside its DOM, like the nested list of a collab.
+export const SEARCH_COLUMN_PART_CLASS = 'bx-im-search-column-part';
+
 export const EntitySearchType = {
 	addToChat: 'addToChat',
 	messageForward: 'messageForward',

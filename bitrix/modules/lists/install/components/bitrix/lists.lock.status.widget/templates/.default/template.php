@@ -36,8 +36,10 @@ if ($lockStatus === 'red')
 			$locPlaceholders,
 		)?>
 	</div>
-	<div class="ui-hint" data-hint="<?=HtmlFilter::encode(Loc::getMessage("LISTS_LOCK_STATUS_HINT_".mb_strtoupper($lockStatus),
-		["#ELEMENT#" => $elementName, "#USER_NAME#" => $lockedUserName]))?>"></div>
+	<div class="ui-hint" data-hint="<?=HtmlFilter::encode(Loc::getMessage(
+		"LISTS_LOCK_STATUS_HINT_".mb_strtoupper($lockStatus),
+		["#ELEMENT#" => $arResult["ELEMENT_NAME"], "#USER_NAME#" => $arResult["LOCKED_USER_NAME"]],
+	))?>"></div>
 </div>
 
 <script>

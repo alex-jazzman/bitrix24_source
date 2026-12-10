@@ -3,6 +3,7 @@
 namespace Bitrix\Main\Controller;
 
 use Bitrix\Intranet\ActionFilter;
+use Bitrix\Main\DB;
 use Bitrix\Main\Engine\Action;
 use Bitrix\Main\Engine\Controller;
 use Bitrix\Main\Error;
@@ -17,6 +18,17 @@ use Bitrix\Main\Engine\Response\DataType\Page;
 
 class UserFieldConfig extends Controller
 {
+	private const CREATE_USER_FIELD_ERROR_PREFIX = 'Could not create new user field ';
+
+	private const STORAGE_LIMIT_MESSAGE_MARKERS = [
+		'Too many columns',
+		'Row size too large',
+		'tables can have at most 1600 columns',
+		'row is too big',
+		'too many indexes',
+		'too many keys specified',
+	];
+
 	protected function getDefaultPreFilters()
 	{
 		$defaultPreFilters = parent::getDefaultPreFilters();
@@ -103,7 +115,16 @@ class UserFieldConfig extends Controller
 		return new Error(Loc::getMessage('MAIN_USER_FIELD_CONTROLLER_ERROR'));
 	}
 
-	public function getTypesAction(string $moduleId, ?\CRestServer $restServer = null): ?array
+	protected function getCreateLimitError(): Error
+	{
+		return new Error(Loc::getMessage('MAIN_USER_FIELD_CONTROLLER_CREATE_LIMIT_ERROR'));
+	}
+
+	public function getTypesAction(
+		string $moduleId,
+		?\CRestServer $restServer = null,
+		?string $entityId = null
+	): ?array
 	{
 		$access = $this->getAccess($moduleId, $restServer);
 		if (!$access)
@@ -113,12 +134,12 @@ class UserFieldConfig extends Controller
 
 		$result = [];
 
-		$restrictedTypes = array_flip($access->getRestrictedTypes());
+		$restrictedTypes = array_flip($access->getRestrictedTypesForEntity($entityId));
 
 		global $USER_FIELD_MANAGER;
 		$types = $USER_FIELD_MANAGER->GetUserType();
 
-		if (empty($restrictedTypes))
+		if ($entityId === null && empty($restrictedTypes))
 		{
 			return $types;
 		}
@@ -139,7 +160,7 @@ class UserFieldConfig extends Controller
 		];
 	}
 
-	protected function prepareFields(array $fields): array
+	protected function prepareFields(array $fields, bool $isCreation = false): array
 	{
 		$allowedKeys = [
 			'editFormLabel' => true,
@@ -157,6 +178,10 @@ class UserFieldConfig extends Controller
 			'settings' => true,
 			'editInList' => true,
 		];
+		if ($isCreation && is_array($fields['contextParams'] ?? null))
+		{
+			$allowedKeys['contextParams'] = true;
+		}
 
 		$fields = array_intersect_key($fields, $allowedKeys);
 
@@ -213,7 +238,7 @@ class UserFieldConfig extends Controller
 				];
 			}
 		}
-		$settings = $field['SETTINGS'];
+		$settings = $field['SETTINGS'] ?? null;
 
 		/** @noinspection CallableParameterUseCaseInTypeContextInspection */
 		$field = (
@@ -250,6 +275,44 @@ class UserFieldConfig extends Controller
 		$APPLICATION->ResetException();
 	}
 
+	private function isCreateLimitError(\Throwable $error): bool
+	{
+		if (!str_starts_with($error->getMessage(), self::CREATE_USER_FIELD_ERROR_PREFIX))
+		{
+			return false;
+		}
+		do
+		{
+			if ($error instanceof DB\Exception && $this->hasStorageLimitMarker($error->getDatabaseMessage()))
+			{
+				return true;
+			}
+
+			if ($this->hasStorageLimitMarker($error->getMessage()))
+			{
+				return true;
+			}
+
+			$error = $error->getPrevious();
+		}
+		while ($error !== null);
+
+		return false;
+	}
+
+	private function hasStorageLimitMarker(string $message): bool
+	{
+		foreach (self::STORAGE_LIMIT_MESSAGE_MARKERS as $marker)
+		{
+			if (stripos($message, $marker) !== false)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	protected function prepareEnums(array $newEnums, array $currentEnums): array
 	{
 		$deletedEnum = [];
@@ -280,7 +343,7 @@ class UserFieldConfig extends Controller
 
 					unset($deletedEnum[$enumItem['id']]);
 				}
-				$itemKey = ($enumItem['id'] > 0 ? $enumItem['id'] : 'n' . ($countAdded++));
+				$itemKey = (($enumItem['id'] ?? 0) > 0 ? $enumItem['id'] : 'n' . ($countAdded++));
 
 				$itemDescription = [
 					'VALUE' => $enumItem['value'],
@@ -355,6 +418,31 @@ class UserFieldConfig extends Controller
 		return null;
 	}
 
+	private function prepareSelect(array $select, Converter $converter): array
+	{
+		$entity = UserFieldTable::getEntity();
+
+		foreach ($select as $key => $fieldName)
+		{
+			if (
+				$key === 'LANGUAGE'
+				|| !is_string($fieldName)
+				|| $entity->hasField($fieldName)
+			)
+			{
+				continue;
+			}
+
+			$normalizedFieldName = $converter->process($fieldName);
+			if ($entity->hasField($normalizedFieldName))
+			{
+				$select[$key] = $normalizedFieldName;
+			}
+		}
+
+		return $select;
+	}
+
 	public function listAction(
 		string $moduleId,
 		array $select = ['*'],
@@ -385,6 +473,19 @@ class UserFieldConfig extends Controller
 		}
 		/** @noinspection CallableParameterUseCaseInTypeContextInspection */
 		$filter = $access->prepareFilter($filter);
+		$select = $this->prepareSelect($select, $converter);
+
+		foreach ($select as $key => $fieldName)
+		{
+			if (is_int($key) && is_string($fieldName) && strcasecmp($fieldName, 'language') === 0)
+			{
+				unset($select[$key]);
+				if ($select === [])
+				{
+					$select = ['*'];
+				}
+			}
+		}
 
 		$runtime = [];
 		if (!empty($select['LANGUAGE']) && is_string($select['LANGUAGE']))
@@ -421,7 +522,7 @@ class UserFieldConfig extends Controller
 		{
 			return null;
 		}
-		$field = $this->prepareFields($field);
+		$field = $this->prepareFields($field, true);
 		if (!$access->canAdd($field))
 		{
 			$this->addError($this->getAddAccessDeniedError());
@@ -439,8 +540,36 @@ class UserFieldConfig extends Controller
 			return null;
 		}
 
+		global $DB, $APPLICATION;
+
 		$userTypeEntity = new \CUserTypeEntity();
-		$id = $userTypeEntity->Add($field);
+		$DB->db_Error = '';
+		try
+		{
+			$id = $userTypeEntity->Add($field);
+		}
+		catch (\Throwable $exception)
+		{
+			if ($this->isCreateLimitError($exception))
+			{
+				$this->addError($this->getCreateLimitError());
+
+				return null;
+			}
+
+			throw $exception;
+		}
+		if (
+			$id === false
+			&& $APPLICATION->GetException() instanceof \CAdminException
+			&& $this->hasStorageLimitMarker((string)$DB->db_Error)
+		)
+		{
+			$APPLICATION->ResetException();
+			$this->addError($this->getCreateLimitError());
+
+			return null;
+		}
 		if ($id > 0)
 		{
 			if ($field['USER_TYPE_ID'] === 'enumeration')

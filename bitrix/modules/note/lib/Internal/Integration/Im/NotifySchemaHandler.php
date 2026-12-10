@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Internal\Integration\Im;
 
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\Localization\Loc;
+use Bitrix\Note\Internal\Config\Feature\DocumentNotifications;
 use Bitrix\Note\Internal\Configuration;
 use Bitrix\Note\Internal\Service\Notification\NotificationShippingPolicy;
 
@@ -36,28 +38,51 @@ final class NotifySchemaHandler
 		'access_changed' => 'NOTE_NOTIFY_SCHEMA_ACCESS_CHANGED',
 	];
 
+	/**
+	 * Kinds published whatever the journal notifications feature says. An access request is a
+	 * transactional message addressed to one person: it travels outside the journal and outside
+	 * NotificationShippingPolicy, so its row belongs on the settings screen even on a portal that
+	 * keeps the journal notifications off. They follow the access request scenario flag instead:
+	 * with it off neither of them is delivered.
+	 */
+	private const ALWAYS_PUBLISHED_MESSAGE_KEYS = [
+		'access_request' => 'NOTE_NOTIFY_SCHEMA_ACCESS_REQUEST',
+		'access_request_result' => 'NOTE_NOTIFY_SCHEMA_ACCESS_REQUEST_RESULT',
+	];
+
 	public static function onGetNotifySchema(): array
 	{
-		// Nothing is delivered while the option is off, so the settings screen is given no group to
-		// hold toggles for it.
-		if (!Configuration::isNotificationsEnabled())
+		$messageKeys = self::journalMessageKeys();
+		if (Configuration::isAccessRequestEnabled())
 		{
-			return [];
+			$messageKeys += self::ALWAYS_PUBLISHED_MESSAGE_KEYS;
 		}
-
-		$shippedKeys = array_intersect_key(
-			self::SCHEMA_MESSAGE_KEYS,
-			array_flip(NotificationShippingPolicy::shippedKinds()),
-		);
 
 		return [
 			'note' => [
 				'NOTIFY' => array_map(
 					static fn(string $nameCode): array => self::schemaItem($nameCode),
-					$shippedKeys,
+					$messageKeys,
 				),
 			],
 		];
+	}
+
+	/**
+	 * Journal kinds reach the screen only while the feature is on: nothing of them is delivered with
+	 * it off, and a toggle for something never delivered switches nothing.
+	 */
+	private static function journalMessageKeys(): array
+	{
+		if (!Feature::isEnabled(DocumentNotifications::class))
+		{
+			return [];
+		}
+
+		return array_intersect_key(
+			self::SCHEMA_MESSAGE_KEYS,
+			array_flip(NotificationShippingPolicy::shippedKinds()),
+		);
 	}
 
 	/**

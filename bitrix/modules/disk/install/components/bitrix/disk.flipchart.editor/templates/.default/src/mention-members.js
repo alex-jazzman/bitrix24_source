@@ -8,6 +8,17 @@ const DIALOG_CONTEXT = 'DISK_FLIPCHART_COMMENT_MENTION';
 
 const ERROR_SEARCH_FAILED = 'SEARCH_FAILED';
 const ERROR_CANCELLED = 'CANCELLED';
+const PREFILL_LIMIT = 20;
+
+type MentionItem = {
+	id: string | number,
+	entityId: string,
+	title: string | { text: string },
+	avatar?: string,
+	customData?: { email?: string },
+	contextSort?: ?number,
+	globalSort?: ?number,
+};
 
 /**
  * The people the board may offer for a mention, looked up through the entity selector of the portal.
@@ -25,10 +36,16 @@ export default class MentionMembers
 {
 	#pending: Map<string, Function> = new Map();
 	#search: Function;
+	#sessionHash: string;
+	#currentUserId: string | number;
+	#unifiedLinkSignature: ?string;
 
 	constructor(options: Object = {})
 	{
 		this.#search = Type.isFunction(options.search) ? options.search : MentionMembers.runSearch;
+		this.#sessionHash = options.sessionHash;
+		this.#currentUserId = options.currentUserId;
+		this.#unifiedLinkSignature = options.unifiedLinkSignature;
 	}
 
 	/**
@@ -46,8 +63,17 @@ export default class MentionMembers
 		this.#pending.set(requestId, cancel);
 
 		const searched = Promise.resolve()
-			.then(() => this.#search(query))
-			.then((response) => ({ members: MentionMembers.toMembers(response) }))
+			.then(async () => {
+				if (query.trim() === '')
+				{
+					return this.#loadPrefill();
+				}
+
+				const response = await this.#search(query);
+
+				return MentionMembers.toMembers(response);
+			})
+			.then((members) => ({ members }))
 			.catch((error) => ({
 				error: {
 					code: ERROR_SEARCH_FAILED,
@@ -59,7 +85,10 @@ export default class MentionMembers
 		return Promise
 			.race([searched, cancelled])
 			.then((result) => {
-				this.#pending.delete(requestId);
+				if (this.#pending.get(requestId) === cancel)
+				{
+					this.#pending.delete(requestId);
+				}
 
 				return result;
 			})
@@ -73,10 +102,85 @@ export default class MentionMembers
 	cancel = (data: Object): void => {
 		const requestId = MentionMembers.readRequestId(data);
 		const pending = this.#pending.get(requestId);
-		this.#pending.delete(requestId);
-
 		pending?.({ error: { code: ERROR_CANCELLED } });
+		if (this.#pending.get(requestId) === pending)
+		{
+			this.#pending.delete(requestId);
+		}
 	};
+
+	async #loadPrefill(): Promise
+	{
+		const data = {
+			sessionHash: this.#sessionHash,
+			...(Type.isStringFilled(this.#unifiedLinkSignature) ? { _uls: this.#unifiedLinkSignature } : {}),
+		};
+
+		const [active, recent] = await Promise.all([
+			Ajax.runAction('disk.integration.flipchart.listMentionCandidates', { data }),
+			Ajax.runAction('ui.entityselector.load', {
+				json: {
+					dialog: {
+						context: DIALOG_CONTEXT,
+						recentItemsLimit: PREFILL_LIMIT,
+						entities: [{
+							id: SEARCH_ENTITY_ID,
+							dynamicLoad: true,
+							options: { '!userId': this.#currentUserId, maxUsersInRecentTab: PREFILL_LIMIT },
+						}],
+					},
+				},
+			}),
+		]);
+
+		const items = Type.isArray(active?.data?.items) ? active.data.items : [];
+		const members = [];
+		const seen = new Set([String(this.#currentUserId)]);
+		for (const item of [...items, ...MentionMembers.readRecentItems(recent?.data?.dialog)])
+		{
+			const member = item?.entityId === SEARCH_ENTITY_ID ? MentionMembers.toMember(item) : null;
+			if (member === null || seen.has(member.id))
+			{
+				continue;
+			}
+
+			seen.add(member.id);
+			members.push(member);
+			if (members.length === PREFILL_LIMIT)
+			{
+				break;
+			}
+		}
+
+		return members;
+	}
+
+	static readRecentItems(
+		dialog: ?{ items: MentionItem[], recentItems: Array<[string, string | number]> },
+	): MentionItem[]
+	{
+		if (!Type.isArray(dialog?.items) || !Type.isArray(dialog?.recentItems))
+		{
+			return [];
+		}
+
+		const items = new Map();
+		for (const item of dialog.items)
+		{
+			if (item?.entityId === SEARCH_ENTITY_ID
+				&& ((item.contextSort !== null && item.contextSort !== undefined)
+					|| (item.globalSort !== null && item.globalSort !== undefined)))
+			{
+				items.set(String(item.id), item);
+			}
+		}
+
+		return dialog.recentItems
+			.filter((entry) => entry?.[0] === SEARCH_ENTITY_ID)
+			.map((entry) => items.get(String(entry[1])))
+			.filter((item) => item !== undefined)
+		;
+	}
 
 	static runSearch(query: string): Promise
 	{

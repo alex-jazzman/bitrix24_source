@@ -5,7 +5,7 @@ import { AccessLevel, } from './types/SDK';
 import { SDKEvents } from './types/events';
 export default class WebSDK {
     constructor(params) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p;
         this._params = params;
         this._iframeEl = document.createElement('iframe');
         this._iframeEl.allow = 'clipboard-read; clipboard-write; fullscreen';
@@ -58,11 +58,13 @@ export default class WebSDK {
                 dashboardFlow: ((_e = params.ui) === null || _e === void 0 ? void 0 : _e.dashboardFlow) || undefined,
                 exportAsFile: ((_f = params.ui) === null || _f === void 0 ? void 0 : _f.exportAsFile) !== false,
                 spinner: (_g = params.ui) === null || _g === void 0 ? void 0 : _g.spinner,
-                userKickable: (_h = params.ui) === null || _h === void 0 ? void 0 : _h.userKickable,
-                confirmUserKick: (_j = params.ui) === null || _j === void 0 ? void 0 : _j.confirmUserKick,
-                scrollToElement: (_k = params.ui) === null || _k === void 0 ? void 0 : _k.scrollToElement,
-                features: (_l = params.ui) === null || _l === void 0 ? void 0 : _l.features,
-                shareElementInBitrix: (_m = params.ui) === null || _m === void 0 ? void 0 : _m.shareElementInBitrix,
+                logoUrl: (_h = params.ui) === null || _h === void 0 ? void 0 : _h.logoUrl,
+                userKickable: (_j = params.ui) === null || _j === void 0 ? void 0 : _j.userKickable,
+                confirmUserKick: (_k = params.ui) === null || _k === void 0 ? void 0 : _k.confirmUserKick,
+                scrollToElement: (_l = params.ui) === null || _l === void 0 ? void 0 : _l.scrollToElement,
+                features: (_m = params.ui) === null || _m === void 0 ? void 0 : _m.features,
+                shareElementInBitrix: (_o = params.ui) === null || _o === void 0 ? void 0 : _o.shareElementInBitrix,
+                linkedCommentId: (_p = params.ui) === null || _p === void 0 ? void 0 : _p.linkedCommentId,
             },
             appContainerDomain: window.location.origin,
             boardData,
@@ -192,9 +194,13 @@ export default class WebSDK {
             url.searchParams.set('openTemplates', 'true');
         if (this._boardParams.ui.spinner && this._boardParams.ui.spinner !== 'default')
             url.searchParams.set('spinner', this._boardParams.ui.spinner);
+        if (this._boardParams.ui.logoUrl)
+            url.searchParams.set('logo', this._boardParams.ui.logoUrl);
         url.searchParams.set('dt', Date.now().toString());
         if (this._boardParams.ui.scrollToElement)
             url.searchParams.set('elementId', this._boardParams.ui.scrollToElement);
+        if (this._boardParams.ui.linkedCommentId)
+            url.searchParams.set('commentId', this._boardParams.ui.linkedCommentId);
         return url.toString();
     }
 }

@@ -122,6 +122,13 @@ export default class PullActionProcessor
 		}
 		this.#itemsQueueProcessing = true;
 		const actionParams = this.#itemsQueue.shift();
+		const navigationPromises = this.#processNavigationAction(actionParams);
+		if (navigationPromises !== null)
+		{
+			Promise.all(navigationPromises).then(() => this.#processQueueItem());
+
+			return;
+		}
 
 		const stream = this.#getStreamByName(actionParams.stream);
 
@@ -166,6 +173,31 @@ export default class PullActionProcessor
 		Promise.all(promises).then(() => {
 			this.#processQueueItem();
 		})
+	}
+
+	#processNavigationAction(actionParams: PullActionProcessorMessage): ?Promise[]
+	{
+		if (!this.#historyStream.processNavigationPull?.(actionParams) || actionParams.action === 'changePinned')
+		{
+			return null;
+		}
+
+		if (actionParams.action !== 'move')
+		{
+			return [];
+		}
+
+		const fromStream = actionParams.params?.fromStream;
+		if (fromStream === 'scheduled' && actionParams.stream === 'history')
+		{
+			return [this.#deleteItem(actionParams.params.fromId, this.#scheduleStream)];
+		}
+		if (fromStream === 'history' && actionParams.stream === 'scheduled')
+		{
+			return [this.#addItem(actionParams.id, actionParams.item, this.#scheduleStream)];
+		}
+
+		return [];
 	}
 
 	async #addItem(id: number, itemData: Object, stream: Stream): Promise

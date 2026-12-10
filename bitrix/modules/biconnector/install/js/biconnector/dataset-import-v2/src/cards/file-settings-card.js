@@ -5,6 +5,13 @@ import { CollapsibleCard } from '../card/collapsible-card';
 
 const DATA_FORMATS_URL = '/bitrix/components/bitrix/biconnector.dataset.import.v2.data-formats/slider.php';
 
+function isFocusLost()
+{
+	const active = document.activeElement;
+
+	return active === null || active === document.body || active === document.documentElement;
+}
+
 export const FileSettingsCard = {
 	components: { CollapsibleCard },
 	inject: ['appParams', 'sourceId'],
@@ -67,7 +74,18 @@ export const FileSettingsCard = {
 				allowChangeHistory: false,
 				cacheable: false,
 				width: 630,
+				events: {
+					onCloseComplete: () => this.returnFocusToDataFormats(),
+				},
 			});
+		},
+		returnFocusToDataFormats()
+		{
+			const link = this.$refs.dataFormatsLink;
+			if (link && link.isConnected && isFocusLost())
+			{
+				link.focus();
+			}
 		},
 	},
 	// language=Vue
@@ -81,12 +99,13 @@ export const FileSettingsCard = {
 			<template #header-extra>
 				<button
 					v-if="showDataFormats"
+					ref="dataFormatsLink"
 					type="button"
 					class="biconnector-dataset-import-v2-card__header-link ui-typography-text-sm"
 					@click="openDataFormats"
 				>
 					<span class="biconnector-dataset-import-v2-card__header-link-text">{{ dataFormatsLabel }}</span>
-					<span class="biconnector-dataset-import-v2-card__header-link-icon ui-icon-set --chevron-right"></span>
+					<span class="biconnector-dataset-import-v2-card__header-link-icon ui-icon-set --chevron-right" aria-hidden="true"></span>
 				</button>
 			</template>
 			<div v-if="isCsv" class="biconnector-dataset-import-v2-card__row">

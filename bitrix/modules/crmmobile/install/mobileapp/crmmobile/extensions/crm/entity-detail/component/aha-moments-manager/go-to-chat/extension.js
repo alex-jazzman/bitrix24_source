@@ -81,8 +81,8 @@ jn.define('crm/entity-detail/component/aha-moments-manager/go-to-chat', (require
 				&& !isClosed
 				&& ahaMoments
 				&& ahaMoments.goToChat
-				&& detailCard.floatingButtonRef
-				&& detailCard.floatingButtonRef.isVisible()
+				&& detailCard.floatingButton
+				&& detailCard.floatingButton.isVisible()
 			);
 		}
 

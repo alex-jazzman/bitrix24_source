@@ -4,10 +4,10 @@ namespace Bitrix\Disk\Ui;
 
 use Bitrix\Disk\Configuration;
 use Bitrix\Disk\Document\BitrixHandler;
-use Bitrix\Disk\Document\OnlyOffice\OnlyOfficeHandler;
 use Bitrix\Disk\Driver;
 use Bitrix\Disk\File;
 use Bitrix\Disk\Internal\Service\HtmlViewerPolicy;
+use Bitrix\Disk\Internal\Service\MarkdownTabPolicy;
 use Bitrix\Disk\Internal\Service\UnifiedLink;
 use Bitrix\Disk\TypeFile;
 use Bitrix\Disk\UI\Viewer\Renderer\Html;
@@ -34,6 +34,7 @@ final class FileAttributes extends ItemAttributes
 	public const ATTRIBUTE_MARKDOWN_URL = 'data-markdown-url';
 	public const ATTRIBUTE_DOWNLOAD_DISABLED = 'data-viewer-download-disabled';
 	public const ATTRIBUTE_TIFF_PREVIEW_URL = 'data-tiff-preview-url';
+	public const ATTRIBUTE_VIEWER_SERVICE_CODE = 'data-viewer-service-code';
 
 	public const JS_TYPE_CLASS_MARKDOWN = 'BX.Disk.Viewer.MarkdownItem';
 	public const JS_TYPE_CLASS_TIFF = 'BX.Disk.Viewer.TiffItem';
@@ -61,6 +62,8 @@ final class FileAttributes extends ItemAttributes
 	private bool $unifiedLinkDisabled = false;
 	private array $unifiedLinkOptions = [];
 	private bool $useUnifiedEditLink = false;
+	private bool $markdownTabAllowed = false;
+	private bool $isMarkdownTab = false;
 	private ?string $tiffPreviewUrlOverride = null;
 	private array $tiffPreviewUrlParams = [];
 
@@ -99,18 +102,22 @@ final class FileAttributes extends ItemAttributes
 	 * A caller that already knows the stored file id of the model hands it over: a link owns none, so
 	 * asking the model for it resolves the object behind the link.
 	 */
-	public static function resolveViewerTypeByFileModel(File $file, string $contentType, ?int $fileId = null): string
+	public static function resolveViewerTypeByFileModel(
+		File $file,
+		string $contentType,
+		?int $fileId = null,
+		?array $storedFileData = null,
+	): string
 	{
 		return (string)static::getViewerTypeByFile([
 			'ID' => $fileId ?? (int)$file->getFileId(),
 			'ORIGINAL_NAME' => (string)$file->getName(),
 			'CONTENT_TYPE' => $contentType,
-			'FILE_SIZE' => (int)$file->getSize(),
-			// The model carries no image dimensions. The placeholder stands for "valid, but unknown":
-			// without it an image would be downgraded to a plain file by a rule that judges dimensions,
-			// while the file size keeps deciding the size restrictions as it does for any other type.
-			'WIDTH' => self::UNKNOWN_IMAGE_SIDE,
-			'HEIGHT' => self::UNKNOWN_IMAGE_SIDE,
+			'FILE_SIZE' => (int)($storedFileData['FILE_SIZE'] ?? $file->getSize()),
+			// Callers without stored dimensions keep the existing model-only estimate.
+			// Batch readers pass the actual dimensions to enforce the image policy.
+			'WIDTH' => $storedFileData === null ? self::UNKNOWN_IMAGE_SIDE : (int)($storedFileData['WIDTH'] ?? 0),
+			'HEIGHT' => $storedFileData === null ? self::UNKNOWN_IMAGE_SIDE : (int)($storedFileData['HEIGHT'] ?? 0),
 			self::KEY_FILE_OBJECT => $file,
 			self::KEY_VERSION_OBJECT => null,
 			self::KEY_WITHOUT_SIDE_EFFECTS => true,
@@ -126,7 +133,12 @@ final class FileAttributes extends ItemAttributes
 	 * @param string $contentType
 	 * @return bool
 	 */
-	public static function requiresUnifiedLinkToOpen(string $type, string $contentType): bool
+	public static function requiresUnifiedLinkToOpen(
+		string $type,
+		string $contentType,
+		?File $file = null,
+		?Version $version = null,
+	): bool
 	{
 		if ($type === Disk\UI\Viewer\Renderer\Board::getJsType())
 		{
@@ -134,8 +146,16 @@ final class FileAttributes extends ItemAttributes
 		}
 
 		return self::isSetViewDocumentInClouds()
-			&& Document\DocumentViewPolicy::isAllowedUseClouds($contentType)
-			&& Document\DocumentViewPolicy::getDefaultHandlerForView() instanceof OnlyOfficeHandler
+			&& self::isCloudSourceAllowed($contentType, $file, $version)
+			&& Document\OfficeEngineRecognizer::isOfficeEngine(Document\DocumentViewPolicy::getDefaultHandlerForView())
+		;
+	}
+
+	private static function isCloudSourceAllowed(string $contentType, ?File $file, ?Version $version): bool
+	{
+		return $file === null
+			? Document\DocumentViewPolicy::isAllowedUseClouds($contentType)
+			: Document\DocumentViewPolicy::isAllowedUseVibeofficeSource($file, $version, $contentType)
 		;
 	}
 
@@ -175,7 +195,8 @@ final class FileAttributes extends ItemAttributes
 			}
 
 			$urlManager = Driver::getInstance()->getUrlManager();
-			$unifiedLink = $this->useUnifiedEditLink
+			// The Markdown page has no editing mode, so its item always opens the view link.
+			$unifiedLink = $this->useUnifiedEditLink && !$this->isMarkdownTab
 				? $urlManager->getUnifiedEditLink($file, $unifiedLinkOptions)
 				: $urlManager->getUnifiedLink($file, $unifiedLinkOptions);
 
@@ -192,7 +213,7 @@ final class FileAttributes extends ItemAttributes
 	 */
 	private function setMarkdownUrl(): void
 	{
-		if ($this->getViewerType() !== Markdown::getJsType())
+		if ($this->isMarkdownTab || $this->getViewerType() !== Markdown::getJsType())
 		{
 			return;
 		}
@@ -300,6 +321,22 @@ final class FileAttributes extends ItemAttributes
 		return $this;
 	}
 
+	/**
+	 * Lets a surface of Disk open a Markdown file on a page of its own, by its unified link in a new tab,
+	 * instead of the Markdown item of the viewer. Only a surface that asks for it gets it: attachments,
+	 * pickers and the rest keep the item. The decision is made on output, once the version and the
+	 * attachment context are known, so the order of the setters does not matter.
+	 *
+	 * @param bool $allowed
+	 * @return $this
+	 */
+	public function setMarkdownTabAllowed(bool $allowed = true): self
+	{
+		$this->markdownTabAllowed = $allowed;
+
+		return $this;
+	}
+
 	public function setUseUnifiedEditLink(bool $use = true): self
 	{
 		$this->useUnifiedEditLink = $use;
@@ -385,7 +422,8 @@ final class FileAttributes extends ItemAttributes
 			$this->needSetUnifiedLink = true;
 		}
 
-		if ($this->getViewerType() === Disk\UI\Viewer\Renderer\Board::getJsType())
+		$isBoard = $this->getViewerType() === Disk\UI\Viewer\Renderer\Board::getJsType();
+		if ($isBoard)
 		{
 			if ($isSupportsUnifiedLink)
 			{
@@ -439,10 +477,18 @@ final class FileAttributes extends ItemAttributes
 
 		$this->setMkvSources();
 
-		if (self::isSetViewDocumentInClouds() && Document\DocumentViewPolicy::isAllowedUseClouds($this->fileData['CONTENT_TYPE']))
+		if (
+			!$isBoard
+			&& self::isSetViewDocumentInClouds()
+			&& self::isCloudSourceAllowed(
+				$this->fileData['CONTENT_TYPE'],
+				$this->getFileObject(),
+				self::getVersionObject($this->fileData),
+			)
+		)
 		{
 			$documentHandler = Document\DocumentViewPolicy::getDefaultHandlerForView();
-			if ($documentHandler instanceof OnlyOfficeHandler)
+			if (Document\OfficeEngineRecognizer::isOfficeEngine($documentHandler))
 			{
 				if ($isSupportsUnifiedLink)
 				{
@@ -454,6 +500,16 @@ final class FileAttributes extends ItemAttributes
 						->setTypeClass(self::JS_TYPE_CLASS_ONLYOFFICE)
 						->setAsSeparateItem()
 						->setExtension('disk.viewer.onlyoffice-item')
+						->setAttribute(
+							self::ATTRIBUTE_VIEWER_SERVICE_CODE,
+							$this->getFileObject() instanceof File
+								&& Document\DocumentViewPolicy::isAdditionalVibeofficeSource(
+									$this->getFileObject(),
+									self::getVersionObject($this->fileData),
+								)
+									? Document\Vibeoffice\VibeofficeHandler::getCode()
+									: Configuration::getDefaultViewerServiceCode(),
+						)
 					;
 
 					Extension::load('disk.viewer.onlyoffice-item');
@@ -495,6 +551,36 @@ final class FileAttributes extends ItemAttributes
 		]);
 	}
 
+	/**
+	 * Turns the item into the one that opens the Markdown page, when the surface allowed it and the page
+	 * can be reached: the source is a Markdown file or revision, the file has a unified link to open (the
+	 * constructor already asked, see setDefaultAttributes()), and the item is not an attachment.
+	 */
+	private function applyMarkdownTab(): void
+	{
+		if ($this->isMarkdownTab || !$this->markdownTabAllowed)
+		{
+			return;
+		}
+
+		$file = $this->getFileObject();
+		if (
+			$file === null
+			|| !$this->needSetUnifiedLink
+			|| $this->unifiedLinkDisabled
+			|| (int)$this->getAttribute(self::ATTRIBUTE_ATTACHED_OBJECT_ID) > 0
+			|| !MarkdownTabPolicy::isTabSource($file, self::getVersionObject($this->fileData))
+		)
+		{
+			return;
+		}
+
+		$this->isMarkdownTab = true;
+		$this->unsetAttribute(self::ATTRIBUTE_MARKDOWN_URL);
+		$this->setUnifiedLinkViewer();
+		$this->unsetGroupBy();
+	}
+
 	private function setUnifiedLinkViewer(): void
 	{
 		$this
@@ -528,12 +614,20 @@ final class FileAttributes extends ItemAttributes
 		$type = parent::getViewerTypeByFile($fileArray);
 		$type = self::refineType($type, $fileArray);
 
-		if (!self::isSetViewDocumentInClouds())
+		// A board has its own viewer, even if the external handler claims its content type.
+		if ($type === Disk\UI\Viewer\Renderer\Board::getJsType() || !self::isSetViewDocumentInClouds())
 		{
 			return $type;
 		}
 
-		if ($type === Renderer\Pdf::getJsType() || Document\DocumentViewPolicy::isAllowedUseClouds($fileArray['CONTENT_TYPE']))
+		if (
+			$type === Renderer\Pdf::getJsType()
+			|| self::isCloudSourceAllowed(
+				$fileArray['CONTENT_TYPE'],
+				$fileArray[self::KEY_FILE_OBJECT] ?? null,
+				self::getVersionObject($fileArray),
+			)
+		)
 		{
 			return self::JS_TYPE;
 		}
@@ -556,11 +650,6 @@ final class FileAttributes extends ItemAttributes
 		if (self::isFakeFileData($fileArray))
 		{
 			return $type;
-		}
-
-		if (self::isAdditionalViewerFormat($fileArray) && !Configuration::isEnabledFileViewerFormats())
-		{
-			return Renderer\Stub::getJsType();
 		}
 
 		if (self::isTiffFile($fileArray))
@@ -608,7 +697,17 @@ final class FileAttributes extends ItemAttributes
 
 		if ($type === Renderer\Image::getJsType())
 		{
-			$treatImageAsFile = DiskUploaderController::shouldTreatImageAsFile($fileArray);
+			$imageData = $fileArray;
+			if (GetFileExtension((string)($imageData['ORIGINAL_NAME'] ?? '')) === '')
+			{
+				$extension = TypeFile::getExtensionByMimeType((string)($imageData['CONTENT_TYPE'] ?? ''));
+				if ($extension !== null)
+				{
+					$imageData['ORIGINAL_NAME'] .= '.' . $extension;
+				}
+			}
+
+			$treatImageAsFile = DiskUploaderController::shouldTreatImageAsFile($imageData);
 			if ($treatImageAsFile)
 			{
 				$type = Renderer\Stub::getJsType();
@@ -658,11 +757,6 @@ final class FileAttributes extends ItemAttributes
 	 */
 	private static function isHtmlViewerSource(File $file, ?Version $version): bool
 	{
-		if (!Configuration::isEnabledHtmlViewer())
-		{
-			return false;
-		}
-
 		return $version === null
 			? HtmlViewerPolicy::isViewableFile($file)
 			: HtmlViewerPolicy::isViewableExtension($version->getExtension())
@@ -705,11 +799,6 @@ final class FileAttributes extends ItemAttributes
 		return $extension === 'mkv';
 	}
 
-	private static function isAdditionalViewerFormat(array $fileData): bool
-	{
-		return self::isTiffFile($fileData) || self::isWavFile($fileData) || self::isMkvFile($fileData);
-	}
-
 	protected static function isSetViewDocumentInClouds()
 	{
 		$documentHandler = Document\DocumentViewPolicy::getDefaultHandlerForView();
@@ -719,6 +808,8 @@ final class FileAttributes extends ItemAttributes
 
 	public function __toString()
 	{
+		$this->applyMarkdownTab();
+
 		$extension = $this->getExtension();
 		if ($extension)
 		{
@@ -734,6 +825,7 @@ final class FileAttributes extends ItemAttributes
 
 	public function toDataSet()
 	{
+		$this->applyMarkdownTab();
 		$this->setUnifiedLink();
 		$this->setMarkdownUrl();
 		$this->setTiffPreviewUrl();
@@ -743,6 +835,7 @@ final class FileAttributes extends ItemAttributes
 
 	public function toVueBind(): array
 	{
+		$this->applyMarkdownTab();
 		$this->setUnifiedLink();
 		$this->setMarkdownUrl();
 		$this->setTiffPreviewUrl();

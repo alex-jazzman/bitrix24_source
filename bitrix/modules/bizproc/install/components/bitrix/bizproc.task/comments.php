@@ -50,6 +50,22 @@ if (!$task)
 	die;
 }
 
+// The page asks about the user of the request, whose task is being opened, and it does so after the checks
+// it always had. Which rule answers depends on the portal: the rule of the chat once the discussion has
+// moved there, the check of the old storage while it has not.
+$accessResponse = (new \Bitrix\Bizproc\Api\Service\WorkflowAccessService())->canViewLegacyComments(
+	new \Bitrix\Bizproc\Api\Request\WorkflowAccessService\CanViewTimelineRequest($task['WORKFLOW_ID'], $userId)
+);
+if (!$accessResponse->isSuccess())
+{
+	die;
+}
+
+// The old storage keeps taking comments while the discussion of a process has not moved to the chat: on
+// such a portal the page works as it did before the feature. Once it has moved, the form goes away here and
+// the entity of the storage refuses a write anyway.
+$showPostForm = \Bitrix\Bizproc\Integration\Im\WorkflowChatFeature::isAvailable() ? 'N' : 'Y';
+
 $APPLICATION->RestartBuffer();
 ?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="<?=LANGUAGE_ID?>" lang="<?=LANGUAGE_ID?>">
@@ -89,6 +105,7 @@ $APPLICATION->RestartBuffer();
 			"ENTITY_ID" => CBPStateService::getWorkflowIntegerId($task['WORKFLOW_ID']),
 			"ENTITY_XML_ID" => "WF_".$task['WORKFLOW_ID'],
 			"PERMISSION" => "M",
+			"SHOW_POST_FORM" => $showPostForm,
 			"URL_TEMPLATES_PROFILE_VIEW" => "/company/personal/user/#user_id#/",
 			"SHOW_RATING" => "Y",
 			"SHOW_LINK_TO_MESSAGE" => "N",

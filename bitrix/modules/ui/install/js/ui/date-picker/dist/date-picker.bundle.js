@@ -64,9 +64,6 @@ this.BX.UI = this.BX.UI || {};
 		getNextBtnLabel() {
 			return '';
 		}
-
-		// A navigation button becomes unavailable in the very render its own click causes, and the browser
-		// blurs a button it disables. Keeping it focusable and refusing the navigation here keeps the focus.
 		setPrevBtnDisabled(disabled) {
 			this.#setBtnDisabled(this.getPrevBtn(), disabled);
 		}
@@ -103,10 +100,8 @@ this.BX.UI = this.BX.UI || {};
 			throw new Error('You must implement render method');
 		}
 		onShow() {
-			// you can override this method
 		}
 		onHide() {
-			// you can override this method
 		}
 		getDatePicker() {
 			return this.#datePicker;
@@ -120,8 +115,17 @@ this.BX.UI = this.BX.UI || {};
 		}
 	}
 
-	// Cross-module contract: calendar and disk set and read __utc themselves, so renaming it here breaks both.
-	/* eslint-disable no-underscore-dangle, @bitrix24/bitrix24-rules/no-pseudo-private */
+	const DatePickerEvent = {
+		SELECT_CHANGE: 'onSelectChange',
+		BEFORE_SELECT: 'onBeforeSelect',
+		SELECT: 'onSelect',
+		BEFORE_DESELECT: 'onBeforeDeselect',
+		BEFORE_DAY_SELECT: 'onBeforeDaySelect',
+		DESELECT: 'onDeselect',
+		PRESET_SELECT: 'onPresetSelect',
+		VIEW_DATE_CHANGE: 'onViewDateChange',
+		DESTROY: 'onDestroy'
+	};
 
 	function cloneDate(date) {
 		const newDate = new Date(date.getTime());
@@ -131,13 +135,8 @@ this.BX.UI = this.BX.UI || {};
 		return newDate;
 	}
 
-	// Cross-module contract: calendar and disk set and read __utc themselves, so renaming it here breaks both.
-	/* eslint-disable no-underscore-dangle, @bitrix24/bitrix24-rules/no-pseudo-private */
-
 	function createUtcDate(year, monthIndex = 0, day = 1, hours = 0, minutes = 0, seconds = 0, ms = 0) {
 		const date = new Date(Date.UTC(year, monthIndex, day, hours, minutes, seconds, ms));
-
-		// The year from 0 to 99 will be incremented by 1900 automatically.
 		if (year < 100 && year >= 0) {
 			date.setUTCFullYear(year);
 		}
@@ -154,9 +153,6 @@ this.BX.UI = this.BX.UI || {};
 		}
 		return 28;
 	}
-
-	// Cross-module contract: calendar and disk set and read __utc themselves, so renaming it here breaks both.
-	/* eslint-disable no-underscore-dangle, @bitrix24/bitrix24-rules/no-pseudo-private */
 
 	function addDate(date, unit, increment) {
 		let newDate = cloneDate(date);
@@ -199,7 +195,6 @@ this.BX.UI = this.BX.UI || {};
 			case 'year':
 				newDate.setUTCFullYear(date.getUTCFullYear() + increment);
 				break;
-			// nothing
 		}
 		if (date.__utc) {
 			newDate.__utc = true;
@@ -207,10 +202,7 @@ this.BX.UI = this.BX.UI || {};
 		return newDate;
 	}
 
-	// Cross-module contract: calendar and disk set and read __utc themselves, so renaming it here breaks both.
-	/* eslint-disable no-underscore-dangle, @bitrix24/bitrix24-rules/no-pseudo-private */
-
-	function floorDate(date, unit, firstWeekDay) {
+	function floorDate(date, unit, firstWeekDay = 0) {
 		let newDate = cloneDate(date);
 		switch (unit) {
 			case 'day':
@@ -222,7 +214,7 @@ this.BX.UI = this.BX.UI || {};
 					newDate.setUTCHours(0, 0, 0, 0);
 					if (day !== firstWeekDay) {
 						const diff = (day - firstWeekDay + 7) % 7;
-						newDate = addDate(newDate, 'day', -diff); // Move back to the first day of the week
+						newDate = addDate(newDate, 'day', -diff);
 					}
 					break;
 				}
@@ -251,16 +243,12 @@ this.BX.UI = this.BX.UI || {};
 					newDate = addDate(newDate, 'month', -(newDate.getUTCMonth() % 3));
 					break;
 				}
-			// No default
 		}
 		if (date.__utc) {
 			newDate.__utc = true;
 		}
 		return newDate;
 	}
-
-	// Cross-module contract: calendar and disk set and read __utc themselves, so renaming it here breaks both.
-	/* eslint-disable no-underscore-dangle, @bitrix24/bitrix24-rules/no-pseudo-private */
 
 	function getNextDate(date, unit, increment = 1, firstWeekDay = 0) {
 		let newDate = cloneDate(date);
@@ -330,20 +318,13 @@ this.BX.UI = this.BX.UI || {};
 		const dayPeriod = hours > 11 ? 'pm' : 'am';
 		return {
 			day: date.getUTCDate(),
-			// 1-31
 			month: date.getUTCMonth(),
-			// 0-11
 			year: date.getUTCFullYear(),
 			weekDay: date.getUTCDay(),
-			// 0-6
 			hours,
-			// 0-23
 			hours12,
-			// 1-12
 			minutes: date.getUTCMinutes(),
-			// 0-59
 			seconds: date.getUTCSeconds(),
-			// 0-59
 			dayPeriod,
 			fullDay: String(date.getUTCDate()).padStart(2, '0'),
 			fullHours: String(hours).padStart(2, '0'),
@@ -387,8 +368,6 @@ this.BX.UI = this.BX.UI || {};
 		return false;
 	}
 
-	// A grid page keeps a single tab stop. It stays on the cell the picker focuses or opens on while that cell
-	// is available, and falls back to the first available cell of the page, so Tab always enters the grid.
 	function setTabAnchor(cells, isAnchorCandidate) {
 		const candidate = cells.find(cell => isAnchorCandidate(cell)) ?? null;
 		const firstAvailable = cells.find(cell => !cell.disabled) ?? null;
@@ -403,10 +382,38 @@ this.BX.UI = this.BX.UI || {};
 		}
 	}
 
+	const DISABLED_HINT_SHOW_DELAY = 300;
+	let tooltipLoading = null;
+	const loadTooltipExtension = async () => {
+		tooltipLoading ??= main_core.Runtime.loadExtension('ui.system.tooltip');
+		const loading = tooltipLoading;
+		try {
+			return await loading;
+		} finally {
+			if (tooltipLoading === loading) {
+				tooltipLoading = null;
+			}
+		}
+	};
 	class DayPicker extends BasePicker {
 		#refs = new main_core_cache.MemoryCache();
 		#weekdays = null;
 		#mouseOutTimeout = null;
+		#cellHints = new Map();
+		#hintRequest = null;
+		#hintTimeout = null;
+		#hintTooltip = null;
+		#hintShownCell = null;
+		#hintShownRequest = null;
+		#hintDismissed = null;
+		#tooltipExtension = null;
+		#destroyed = false;
+		#weekLabelKeys = new WeakMap();
+		constructor(datePicker) {
+			super(datePicker);
+			datePicker.subscribe(DatePickerEvent.DESTROY, this.clearMouseOutTimeout.bind(this));
+			datePicker.subscribe(DatePickerEvent.DESTROY, this.#destroyDisabledHint.bind(this));
+		}
 		getContainer() {
 			return this.#refs.remember('container', () => {
 				return main_core.Tag.render`
@@ -469,6 +476,7 @@ this.BX.UI = this.BX.UI || {};
 					class="ui-day-picker-content"
 					role="none"
 					onclick="${this.#handleDayClick.bind(this)}"
+					onmousedown="${this.#handleDayMouseDown.bind(this)}"
 					onmouseover="${this.#handleDayMouseOver.bind(this)}"
 					onmouseout="${this.#handleDayMouseOut.bind(this)}"
 				></div>
@@ -594,10 +602,10 @@ this.BX.UI = this.BX.UI || {};
 		}
 		#renderWeekDays(monthNumber, monthContainer) {
 			return this.#refs.remember(`week-day-${monthNumber}`, () => {
-				const weekDayContainer = main_core.Tag.render`<div class="ui-day-picker-week --week-days" role="row" aria-hidden="true"></div>`;
+				const weekDayContainer = main_core.Tag.render`<div class="ui-day-picker-week --week-days" role="row"></div>`;
 				main_core.Dom.append(weekDayContainer, monthContainer);
 				if (this.getDatePicker().shouldShowWeekNumbers()) {
-					const dayContainer = main_core.Tag.render`<div class="ui-day-picker-week-day"></div>`;
+					const dayContainer = main_core.Tag.render`<div class="ui-day-picker-week-day" aria-hidden="true"></div>`;
 					main_core.Dom.append(dayContainer, weekDayContainer);
 				}
 				this.getWeekDays().forEach(weekDay => {
@@ -621,15 +629,36 @@ this.BX.UI = this.BX.UI || {};
 				return weekContainer;
 			});
 		}
+		#renderWeekLabel(week, weekContainer) {
+			const visibleDays = week.filter(day => !day.hidden);
+			const labelKey = visibleDays.length === 0 ? '' : `${visibleDays[0].date.getTime()}-${visibleDays[visibleDays.length - 1].date.getTime()}`;
+			if (this.#weekLabelKeys.get(weekContainer) === labelKey) {
+				return;
+			}
+			this.#weekLabelKeys.set(weekContainer, labelKey);
+			if (visibleDays.length === 0) {
+				weekContainer.removeAttribute('aria-label');
+				return;
+			}
+			const first = visibleDays[0].date;
+			const last = visibleDays[visibleDays.length - 1].date;
+			const sameYear = first.getUTCFullYear() === last.getUTCFullYear();
+			const format = main_date.DateTimeFormat.getFormat(sameYear ? 'DAY_MONTH_FORMAT' : 'MEDIUM_DATE_FORMAT');
+			const formatDate = date => main_date.DateTimeFormat.format(format, date, null, true);
+			const label = `${formatDate(first)} – ${formatDate(last)}`;
+			if (weekContainer.getAttribute('aria-label') !== label) {
+				weekContainer.setAttribute('aria-label', label);
+			}
+		}
 		#renderWeekNumber(monthNumber, weekNumber, week, weekContainer) {
 			const container = this.#refs.remember(`week-number-${monthNumber}-${weekNumber}`, () => {
-				const weekNumberContainer = main_core.Tag.render`<div class="ui-day-picker-week-number">${main_date.DateTimeFormat.format('W', week[0].date, null, true)}</div>`;
+				const weekNumberContainer = main_core.Tag.render`<div class="ui-day-picker-week-number" aria-hidden="true">${main_date.DateTimeFormat.format('W', week[0].date, null, true)}</div>`;
 				main_core.Dom.append(weekNumberContainer, weekContainer);
 				return weekNumberContainer;
 			});
 			container.textContent = main_date.DateTimeFormat.format('W', week[0].date, null, true);
 		}
-		#renderDay(id, day, weekContainer) {
+		#renderDay(id, day, weekContainer, hintId) {
 			const button = this.#refs.remember(id, () => {
 				const dayContainer = main_core.Tag.render`
 				<button
@@ -643,7 +672,7 @@ this.BX.UI = this.BX.UI || {};
 					data-tab-priority="true"
 					role="gridcell"
 				>
-					<span class="ui-day-picker-day-inner">${day.day}</span>
+					<span class="ui-day-picker-day-inner" aria-hidden="true">${day.day}</span>
 					<span class="ui-day-picker-day-marks" aria-hidden="true"></span>
 				</button>
 			`;
@@ -669,16 +698,17 @@ this.BX.UI = this.BX.UI || {};
 			const currentMonth = Number(button.dataset.month);
 			const currentYear = Number(button.dataset.year);
 			if (currentDay !== day.day || currentMonth !== day.month || currentYear !== day.year) {
-				button.dataset.day = day.day;
-				button.dataset.month = day.month;
-				button.dataset.year = day.year;
-				button.firstElementChild.textContent = day.day;
+				button.dataset.day = String(day.day);
+				button.dataset.month = String(day.month);
+				button.dataset.year = String(day.year);
+				button.firstElementChild.textContent = String(day.day);
 			}
 			const statuses = {
 				'--outside': day.outside,
 				'--current': !day.outside && day.current,
 				'--day-off': !day.outside && day.dayOff,
 				'--disabled': day.disabled,
+				'--has-hint': day.hint !== null,
 				'--selected': day.selected,
 				'--hidden': day.hidden,
 				'--range-from': day.rangeFrom,
@@ -689,7 +719,6 @@ this.BX.UI = this.BX.UI || {};
 				'--range-in-selected': day.rangeInSelected,
 				'--range-selected': day.rangeSelected,
 				'--focused': day.focused,
-				// Owned by KeyboardNavigation, kept so that rebuilding className does not drop the focus ring.
 				'--focus-visible': main_core.Dom.hasClass(button, '--focus-visible')
 			};
 			let classNames = 'ui-day-picker-day';
@@ -705,10 +734,63 @@ this.BX.UI = this.BX.UI || {};
 			if (button.getAttribute('aria-disabled') !== ariaDisabled) {
 				button.setAttribute('aria-disabled', ariaDisabled);
 			}
+			this.#renderDayDescription(button, hintId);
 			this.#renderDayColors(button, day);
 			this.#renderDayMarks(button, day);
 			button.tabIndex = day.tabIndex;
 			return button;
+		}
+		#renderDayDescription(button, hintId) {
+			const ownId = button === this.#hintShownCell ? null : hintId;
+			const current = button.getAttribute('aria-describedby');
+			if (current === null && ownId === null) {
+				return;
+			}
+			const prefix = this.#getDayHintIdPrefix();
+			const tokens = (current ?? '').split(/\s+/).filter(token => {
+				return token !== '' && !token.startsWith(prefix);
+			});
+			if (ownId !== null) {
+				tokens.push(ownId);
+			}
+			const value = tokens.join(' ');
+			if (value === '') {
+				button.removeAttribute('aria-describedby');
+			} else if (value !== current) {
+				button.setAttribute('aria-describedby', value);
+			}
+		}
+		#getDayHintIdPrefix() {
+			return `${this.getDatePicker().getContainerId()}-day-hint-`;
+		}
+		#renderDayHints(hints) {
+			if (hints.size === 0) {
+				if (this.#refs.has('day-hints')) {
+					main_core.Dom.remove(this.#refs.get('day-hints'));
+					this.#refs.delete('day-hints');
+				}
+				return;
+			}
+			const hintsContainer = this.#refs.remember('day-hints', () => {
+				const element = main_core.Tag.render`
+				<div id="${this.getDatePicker().getContainerId()}-day-hints" hidden></div>
+			`;
+				main_core.Dom.append(element, this.getContainer());
+				return element;
+			});
+			const current = [...hintsContainer.children];
+			const unchanged = current.length === hints.size && [...hints].every(([hint, hintId], index) => {
+				return current[index].id === hintId && current[index].textContent === hint;
+			});
+			if (unchanged) {
+				return;
+			}
+			main_core.Dom.clean(hintsContainer);
+			for (const [hint, hintId] of hints) {
+				const element = main_core.Tag.render`<span id="${hintId}" hidden></span>`;
+				element.textContent = hint;
+				main_core.Dom.append(element, hintsContainer);
+			}
 		}
 		#renderDayColors(button, day) {
 			const currentBgColor = button.dataset.bgColor || null;
@@ -773,12 +855,15 @@ this.BX.UI = this.BX.UI || {};
 		render() {
 			let focusButton = null;
 			const isFocused = this.getDatePicker().isFocused();
+			const hints = new Map();
+			const hintIdPrefix = this.#getDayHintIdPrefix();
+			this.#cellHints.clear();
 			this.getMonths().forEach((month, monthNumber) => {
-				if (this.getDatePicker().isFullYear()) {
-					this.getFullYearHeader().textContent = main_date.DateTimeFormat.format('Y', month.date, null, true);
-				} else {
-					this.getHeaderMonth(monthNumber).textContent = main_date.DateTimeFormat.format('f', month.date, null, true);
-					this.getHeaderYear(monthNumber).textContent = main_date.DateTimeFormat.format('Y', month.date, null, true);
+				const headers = this.getDatePicker().isFullYear() ? [[this.getFullYearHeader(), main_date.DateTimeFormat.format('Y', month.date, null, true)]] : [[this.getHeaderMonth(monthNumber), main_date.DateTimeFormat.format('f', month.date, null, true)], [this.getHeaderYear(monthNumber), main_date.DateTimeFormat.format('Y', month.date, null, true)]];
+				for (const [header, text] of headers) {
+					if (header.textContent !== text) {
+						header.textContent = text;
+					}
 				}
 				const monthContainer = this.#renderMonthContainer(monthNumber);
 				monthContainer.ariaLabel = main_date.DateTimeFormat.format('f Y', month.date, null, true);
@@ -790,18 +875,32 @@ this.BX.UI = this.BX.UI || {};
 				}
 				month.weeks.forEach((week, weekNumber) => {
 					const weekContainer = this.#renderWeek(monthNumber, weekNumber, monthContainer);
+					this.#renderWeekLabel(week, weekContainer);
 					if (this.getDatePicker().shouldShowWeekNumbers()) {
 						this.#renderWeekNumber(monthNumber, weekNumber, week, weekContainer);
 					}
 					week.forEach((day, dayIndex) => {
 						const id = `day-${monthNumber}-${weekNumber}-${dayIndex}`;
-						const button = this.#renderDay(id, day, weekContainer);
+						if (day.hint !== null && !hints.has(day.hint)) {
+							hints.set(day.hint, `${hintIdPrefix}${hints.size}`);
+						}
+						const hintId = day.hint === null ? null : hints.get(day.hint);
+						const button = this.#renderDay(id, day, weekContainer, hintId);
+						if (day.hint !== null) {
+							this.#cellHints.set(button, {
+								date: day.date,
+								hint: day.hint,
+								hintId: hintId
+							});
+						}
 						if (day.focused) {
 							focusButton = button;
 						}
 					});
 				});
 			});
+			this.#renderDayHints(hints);
+			this.#validateDisabledHintRequest();
 			if (focusButton !== null && isFocused && this.getDatePicker().getFocusInputModality() === 'keyboard') {
 				focusButton.focus({
 					preventScroll: true
@@ -858,6 +957,7 @@ this.BX.UI = this.BX.UI || {};
 						const marks = this.getDatePicker().getDayMarks(date).map(dayMark => {
 							return dayMark.bgColor;
 						});
+						const hidden = outside && !showOutsideDays;
 						const day = {
 							date: cloneDate(date),
 							day: date.getUTCDate(),
@@ -867,7 +967,7 @@ this.BX.UI = this.BX.UI || {};
 							current: picker.shouldShowToday() && isDatesEqual(date, today, 'day'),
 							selected,
 							disabled,
-							hidden: outside && !showOutsideDays,
+							hidden,
 							dayOff: picker.isDayOff(date),
 							rangeSelected: selected && rangeSelected,
 							focused,
@@ -880,12 +980,11 @@ this.BX.UI = this.BX.UI || {};
 							rangeInSelected,
 							bgColor: dayColor === null ? null : dayColor.bgColor,
 							textColor: dayColor === null ? null : dayColor.textColor,
-							marks
+							marks,
+							hint: disabled && !hidden ? picker.getDisabledDateHint(date) : null
 						};
 						week.push(day);
 						prevDay = day;
-
-						// A hidden cell and a cell repeating a neighbour month are out of the tab order.
 						if (available) {
 							tabCells.push(day);
 						}
@@ -901,8 +1000,6 @@ this.BX.UI = this.BX.UI || {};
 			setTabAnchor(tabCells, cell => isDatesEqual(cell.date, anchorDate, 'day'));
 			return months;
 		}
-
-		// A day of a neighbour month is shown twice on a multi-month grid: the page it belongs to keeps it.
 		#isOutsideDayAvailable(date, firstAvailableDay, lastAvailableDay) {
 			const picker = this.getDatePicker();
 			if (!picker.shouldShowOutsideDays()) {
@@ -911,7 +1008,7 @@ this.BX.UI = this.BX.UI || {};
 			if (picker.getNumberOfMonths() === 1) {
 				return true;
 			}
-			return date.getTime() < firstAvailableDay || date.getTime() >= lastAvailableDay;
+			return date.getTime() < firstAvailableDay.getTime() || date.getTime() >= lastAvailableDay.getTime();
 		}
 		#getStartMonthDate(date) {
 			return getGridStartDate(date, this.getDatePicker().getFirstWeekDay());
@@ -951,7 +1048,7 @@ this.BX.UI = this.BX.UI || {};
 				from = range[0] || null;
 				to = range[1] || null;
 				if (focusDate !== null && range.length === 1) {
-					if (focusDate > from.getTime()) {
+					if (focusDate.getTime() > from.getTime()) {
 						to = focusDate;
 					} else {
 						to = from;
@@ -963,7 +1060,6 @@ this.BX.UI = this.BX.UI || {};
 		}
 		#handleDayClick(event) {
 			const dayElement = event.target.closest('.ui-day-picker-day');
-			// Keyboard activation reaches the handler past the pointer-events guard, so the cell is refused here.
 			if (dayElement === null || ui_a11y.InteractivityChecker.isDisabled(dayElement)) {
 				return;
 			}
@@ -977,15 +1073,27 @@ this.BX.UI = this.BX.UI || {};
 				day
 			});
 		}
+		#handleDayMouseDown(event) {
+			const dayElement = event.target.closest('.ui-day-picker-day');
+			if (dayElement !== null && main_core.Dom.hasClass(dayElement, '--has-hint')) {
+				event.preventDefault();
+			}
+		}
 		#handleDayMouseOver(event) {
 			const dayElement = event.target.closest('.ui-day-picker-day');
-			if (dayElement === null) {
+			if (dayElement === null || main_core.Dom.hasClass(dayElement, '--has-hint')) {
+				if (dayElement === null) {
+					this.hideDisabledHint();
+				} else {
+					this.#requestDisabledHint(dayElement);
+				}
 				const weekElement = event.target.closest('.ui-day-picker-week');
 				if (weekElement !== null && this.#mouseOutTimeout !== null && this.getDatePicker().getSelectedDates().length === 1) {
 					clearTimeout(this.#mouseOutTimeout);
 				}
 				return;
 			}
+			this.hideDisabledHint();
 			if (this.#mouseOutTimeout !== null) {
 				clearTimeout(this.#mouseOutTimeout);
 			}
@@ -1002,9 +1110,19 @@ this.BX.UI = this.BX.UI || {};
 		clearMouseOutTimeout() {
 			if (this.#mouseOutTimeout !== null) {
 				clearTimeout(this.#mouseOutTimeout);
+				this.#mouseOutTimeout = null;
 			}
 		}
 		#handleDayMouseOut(event) {
+			const request = this.#hintRequest;
+			const related = event.relatedTarget;
+			if (request !== null && !(related instanceof Node && request.cell.contains(related))) {
+				this.hideDisabledHint();
+			}
+			const dismissed = this.#hintDismissed;
+			if (dismissed !== null && !(related instanceof Node && dismissed.cell.contains(related))) {
+				this.#hintDismissed = null;
+			}
 			if (this.#mouseOutTimeout !== null) {
 				clearTimeout(this.#mouseOutTimeout);
 			}
@@ -1012,6 +1130,121 @@ this.BX.UI = this.BX.UI || {};
 				this.emit('onBlur');
 				this.#mouseOutTimeout = null;
 			}, 100);
+		}
+		onHide() {
+			super.onHide();
+			this.hideDisabledHint();
+		}
+		hideDisabledHint() {
+			this.#hintRequest = null;
+			this.#hintDismissed = null;
+			if (this.#hintTimeout !== null) {
+				clearTimeout(this.#hintTimeout);
+				this.#hintTimeout = null;
+			}
+			this.#hintTooltip?.hide();
+		}
+		#destroyDisabledHint() {
+			this.hideDisabledHint();
+			this.#destroyed = true;
+			this.#hintTooltip?.destroy();
+			this.#hintTooltip = null;
+		}
+		#requestDisabledHint(cell) {
+			const entry = this.#cellHints.get(cell);
+			if (entry !== undefined && (this.#isSameHintRequest(this.#hintRequest, cell, entry) || this.#isSameHintRequest(this.#hintDismissed, cell, entry))) {
+				return;
+			}
+			this.hideDisabledHint();
+			if (entry === undefined || this.#destroyed) {
+				return;
+			}
+			const request = {
+				cell,
+				date: entry.date,
+				hint: entry.hint
+			};
+			this.#hintRequest = request;
+			let delayed = false;
+			const showIfReady = () => {
+				if (delayed && this.#tooltipExtension !== null && this.#hintRequest === request) {
+					this.#showDisabledHint(this.#tooltipExtension, request);
+				}
+			};
+			this.#hintTimeout = setTimeout(() => {
+				this.#hintTimeout = null;
+				delayed = true;
+				showIfReady();
+			}, DISABLED_HINT_SHOW_DELAY);
+			if (this.#tooltipExtension === null) {
+				void loadTooltipExtension().then(extension => {
+					if (!this.#destroyed) {
+						this.#tooltipExtension = extension;
+						showIfReady();
+					}
+				}, () => {});
+			}
+		}
+		#isSameHintRequest(request, cell, entry) {
+			return request !== null && request.cell === cell && request.hint === entry.hint && request.date.getTime() === entry.date.getTime();
+		}
+		#showDisabledHint(extension, request) {
+			this.#hintShownRequest = request;
+			if (this.#hintTooltip === null) {
+				this.#hintTooltip = new extension.Tooltip({
+					target: request.cell,
+					content: request.hint,
+					html: false,
+					trigger: 'manual',
+					events: {
+						onShow: this.#handleDisabledHintShow.bind(this),
+						onHide: this.#handleDisabledHintHide.bind(this)
+					}
+				});
+			} else {
+				this.#hintTooltip.setOptions({
+					target: request.cell,
+					content: request.hint,
+					html: false
+				});
+			}
+			this.#hintTooltip.show();
+		}
+		#handleDisabledHintShow() {
+			const cell = this.#hintShownRequest?.cell ?? null;
+			this.#hintShownCell = cell;
+			if (cell !== null) {
+				this.#renderDayDescription(cell, null);
+			}
+		}
+		#handleDisabledHintHide() {
+			if (this.#hintRequest !== null && this.#hintRequest === this.#hintShownRequest) {
+				this.#hintDismissed = this.#hintRequest;
+				this.#hintRequest = null;
+			}
+			this.#hintShownRequest = null;
+			const cell = this.#hintShownCell;
+			this.#hintShownCell = null;
+			if (cell !== null) {
+				this.#renderDayDescription(cell, this.#cellHints.get(cell)?.hintId ?? null);
+			}
+		}
+		#validateDisabledHintRequest() {
+			const dismissed = this.#hintDismissed;
+			if (dismissed !== null) {
+				const dismissedEntry = this.#cellHints.get(dismissed.cell);
+				if (dismissedEntry === undefined || !this.#isSameHintRequest(dismissed, dismissed.cell, dismissedEntry)) {
+					this.#hintDismissed = null;
+				}
+			}
+			const request = this.#hintRequest;
+			if (request === null) {
+				return;
+			}
+			const entry = this.#cellHints.get(request.cell);
+			if (entry === undefined || !this.#isSameHintRequest(request, request.cell, entry)) {
+				this.hideDisabledHint();
+			}
 		}
 		#handleMonthClick() {
 			this.emit('onMonthClick');
@@ -1038,24 +1271,14 @@ this.BX.UI = this.BX.UI || {};
 			}
 		}
 		getPrevBtnLabel() {
-			return main_core.Loc.getMessage(this.getDatePicker().isFullYear() ? 'UI_DATE_PICKER_PREV_YEAR' : 'UI_DATE_PICKER_PREV_MONTH');
+			const code = this.getDatePicker().isFullYear() ? 'UI_DATE_PICKER_PREV_YEAR' : 'UI_DATE_PICKER_PREV_MONTH';
+			return main_core.Loc.getMessage(code);
 		}
 		getNextBtnLabel() {
-			return main_core.Loc.getMessage(this.getDatePicker().isFullYear() ? 'UI_DATE_PICKER_NEXT_YEAR' : 'UI_DATE_PICKER_NEXT_MONTH');
+			const code = this.getDatePicker().isFullYear() ? 'UI_DATE_PICKER_NEXT_YEAR' : 'UI_DATE_PICKER_NEXT_MONTH';
+			return main_core.Loc.getMessage(code);
 		}
 	}
-
-	const DatePickerEvent = {
-		SELECT_CHANGE: 'onSelectChange',
-		BEFORE_SELECT: 'onBeforeSelect',
-		SELECT: 'onSelect',
-		BEFORE_DESELECT: 'onBeforeDeselect',
-		BEFORE_DAY_SELECT: 'onBeforeDaySelect',
-		DESELECT: 'onDeselect',
-		PRESET_SELECT: 'onPresetSelect',
-		VIEW_DATE_CHANGE: 'onViewDateChange',
-		DESTROY: 'onDestroy'
-	};
 
 	function isDateAfter(date, dateToCompare) {
 		return date.getTime() > dateToCompare.getTime();
@@ -1081,7 +1304,6 @@ this.BX.UI = this.BX.UI || {};
 				return [to];
 			}
 			if (isDatesEqual(from, date)) {
-				// return [from];
 				return [];
 			}
 			if (isDateAfter(from, date)) {
@@ -1108,34 +1330,20 @@ this.BX.UI = this.BX.UI || {};
 
 	const replacements = {
 		Y: 'YYYY',
-		// 1999
 		M: 'MMM',
-		// Jan - Dec
 		f: 'MMMM',
-		// January - December
 		m: 'MM',
-		// 01 - 12
 		d: 'DD',
-		// 01 - 31
 		A: 'TT',
-		// AM - PM
 		a: 'T',
-		// am - pm
 		i: 'MI',
-		// 00 - 59
 		s: 'SS',
-		// 00 - 59
 		H: 'HH',
-		// 00 - 24
 		h: 'H',
-		// 01 - 12
 		G: 'GG',
-		// 0 - 24
 		g: 'G',
-		// 1 - 12
 		j: 'DD',
-		// 1 to 31
-		n: 'MM' // 1 to 31
+		n: 'MM'
 	};
 	function convertToDbFormat(format) {
 		let result = format;
@@ -1145,34 +1353,11 @@ this.BX.UI = this.BX.UI || {};
 		return result;
 	}
 
-	// const tests = {
-	// 	'Y-m-d H:i': 'YYYY-MM-DD HH:MI:SS',
-	// 	'Y/m/d G:i': 'YYYY/MM/DD HH:MI:SS',
-	// 	'd-m-Y H:i': 'DD/MM/YYYY HH:MI:SS',
-	// 	'd.m.Y H:i': 'DD.MM.YYYY HH:MI:SS',
-	// 	'd/m/Y H:i': 'DD/MM/YYYY HH:MI:SS',
-	// 	'd/m/Y H:i \น\.': 'DD/MM/YYYY HH:MI:SS',
-	// 	'd/m/Y g:i a': 'DD/MM/YYYY H:MI:SS T',
-	// 	'd/m/Y g:i a': 'DD/MM/YYYY HH:MI:SS',
-	// 	'j.m.Y H:i': 'DD.MM.YYYY HH:MI:SS',
-	// 	'j/n/Y G:i': 'DD.MM.YYYY HH:MI:SS',
-	// 	'j/n/Y G:i': 'DD/MM/YYYY HH:MI:SS',
-	// 	'j/n/Y H:i': 'DD/MM/YYYY HH:MI:SS',
-	// 	'j/n/Y g:i a': 'DD/MM/YYYY HH:MI:SS', //
-	// 	'j/n/Y g:i a': 'DD/MM/YYYY H:MI:SS T', // co
-	// 	'n/j/Y g:i a': 'MM/DD/YYYY H:MI:SS T',
-	// 	// 'n/j/Y g:i a': 'DD-MM-YYYY H:MI:SS T', // hi
-	// };
-
-	// Cross-module contract: calendar and disk set and read __utc themselves, so renaming it here breaks both.
-	/* eslint-disable no-underscore-dangle, @bitrix24/bitrix24-rules/no-pseudo-private */
-
 	const WORD_REGEX = /[^\p{L}\p{N}\u0600-\u06FF_]/u;
 	const YEAR_REGEX = /^[1-9]\d{3}$/;
 	const DAY_REGEX = /^(0?[1-9]|[12]\d|3[01])$/;
 	const MONTH_REGEX = /^(0?[1-9]|1[0-2])$/;
 	const HOURS24_REGEX = /^(\d|0\d|1\d|2[0-3])$/;
-	// const HOURS12_REGEX = /^(1[0-2]|0?[1-9])$/;
 	const MINUTES_REGEX = /^(\d|[0-5]\d)$/;
 	const SECONDS_REGEX = /^(\d|[0-5]\d)$/;
 	function parseDate(dateValue, format) {
@@ -1237,7 +1422,6 @@ this.BX.UI = this.BX.UI || {};
 		return createUtcDate(year, month, day, hours, minutes, seconds);
 	}
 	function getDatePart(token, value) {
-		// DD|MI|MMMM|MM|M|YYYY|HH|H|SS|TT|T|GG|G
 		switch (token) {
 			case 'YYYY':
 				{
@@ -1250,6 +1434,9 @@ this.BX.UI = this.BX.UI || {};
 			case 'MMMM':
 			case 'MMM':
 				{
+					if (!main_core.Type.isStringFilled(value)) {
+						return ['month', 'error', value];
+					}
 					const monthIndex = main_date.DateTimeFormat.getMonthIndex(value);
 					if (main_core.Type.isNumber(monthIndex)) {
 						return ['month', monthIndex - 1, value];
@@ -1321,9 +1508,6 @@ this.BX.UI = this.BX.UI || {};
 				return null;
 		}
 	}
-
-	// Cross-module contract: calendar and disk set and read __utc themselves, so renaming it here breaks both.
-	/* eslint-disable no-underscore-dangle, @bitrix24/bitrix24-rules/no-pseudo-private */
 
 	function createDate(value, formatDate = null) {
 		let date = null;
@@ -1400,6 +1584,13 @@ this.BX.UI = this.BX.UI || {};
 		return main_core.Type.isStringFilled(date) || main_core.Type.isNumber(date) || main_core.Type.isDate(date);
 	}
 
+	function isValidDate(date) {
+		if (!main_core.Type.isDate(date)) {
+			return false;
+		}
+		return !Number.isNaN(date.getTime());
+	}
+
 	function resolvePresetValue(preset, selectionMode, dateFormat = null) {
 		let raw = null;
 		try {
@@ -1447,8 +1638,6 @@ this.BX.UI = this.BX.UI || {};
 		return newDate;
 	}
 
-	// Comparing two dates at a precision means comparing these numbers: the widget bounds and the consumer
-	// bounds are compared by the same formula, otherwise they disagree on the edge of the range.
 	function toComparable(date, precision) {
 		switch (precision) {
 			case 'year':
@@ -1510,8 +1699,6 @@ this.BX.UI = this.BX.UI || {};
 	}
 
 	const MS_IN_DAY = 86_400_000;
-
-	// The distance between two dates in whole units of the grid the cursor moves over.
 	function getDateOffset(from, to, unit) {
 		const fromParts = getDate(from);
 		const toParts = getDate(to);
@@ -1554,8 +1741,6 @@ this.BX.UI = this.BX.UI || {};
 			minutes: 2
 		}
 	};
-
-	// How far an arrow may step over the dates disabled inside the range before the move is given up.
 	const MAX_FOCUS_DATE_SEARCH_STEPS = 100;
 	class KeyboardNavigation {
 		#datePicker = null;
@@ -1599,19 +1784,21 @@ this.BX.UI = this.BX.UI || {};
 				if (view === 'time') {
 					this.#moveTimeFocus(event.key, initialFocus);
 				} else {
-					// Entering the grid starts from the date the picker opened on: the cursor is not in the grid yet.
 					const openDate = cloneDate(picker.getInitialFocusDate());
 					const currentFocusDate = initialFocus ? openDate : this.#getCursorDate(openDate, view);
-					const focusDate = initialFocus ? this.#findInitialFocusDate(currentFocusDate, view) : this.#findAllowedFocusDate(currentFocusDate, view, keyMap[event.key][view]);
-
-					// The first arrow press only enters the grid: a date equal to the cursor is still a move.
+					const collectSkippedHints = view === 'day' && !initialFocus && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && picker.isDateAllowed(currentFocusDate, view);
+					const search = initialFocus ? this.#findInitialFocusDate(currentFocusDate, view) : this.#findAllowedFocusDate(currentFocusDate, view, keyMap[event.key][view], collectSkippedHints);
+					const focusDate = search.date;
 					const boundaryReached = focusDate === null || !initialFocus && isDatesEqual(focusDate, currentFocusDate, view);
 					if (boundaryReached) {
-						picker.announcePeriodBoundary();
+						picker.announcePeriodBoundary(initialFocus ? null : search.beyondBoundDate, event.repeat);
 					} else {
 						picker.setFocusDate(focusDate, {
 							inputModality: 'keyboard'
 						});
+						if (collectSkippedHints) {
+							picker.announceSkippedDisabledDateHint(search.skippedDisabledDateHint, event.repeat);
+						}
 					}
 					this.#adjustLastFocusElement();
 				}
@@ -1658,40 +1845,53 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return minutes > 59 ? minutes - 60 : minutes;
 		}
-
-		// A changed boundary leaves the stored cursor outside the range, and the grid holds it at the bound.
-		// The move counts in units of the grid, so the parts of the date it does not show are kept.
 		#getCursorDate(openDate, view) {
 			const boundDate = this.#datePicker.clampDate(openDate, view);
 			return addDate(openDate, view, getDateOffset(openDate, boundDate, view));
 		}
-		#findAllowedFocusDate(currentFocusDate, view, increment) {
-			return this.#resolveAllowedDate(addDate(currentFocusDate, view, increment), view, increment);
+		#findAllowedFocusDate(currentFocusDate, view, increment, collectSkippedHints) {
+			return this.#resolveAllowedDate(addDate(currentFocusDate, view, increment), view, increment, collectSkippedHints);
 		}
-
-		// The first arrow press only moves the cursor into the grid: it starts from the date the picker opened on.
-		// Nothing available ahead of that date still leaves the range behind it, so the search turns back.
 		#findInitialFocusDate(focusDate, view) {
-			return this.#resolveAllowedDate(focusDate, view, 1) ?? this.#resolveAllowedDate(focusDate, view, -1);
+			const ahead = this.#resolveAllowedDate(focusDate, view, 1);
+			return ahead.date === null ? this.#resolveAllowedDate(focusDate, view, -1) : ahead;
 		}
-
-		// A cursor on a date the range does not offer leaves the grid without a cell to focus. A target beyond
-		// the bound goes to the bound itself, and the steps are left to the dates disabled inside the range.
-		#resolveAllowedDate(targetDate, view, increment) {
+		#resolveAllowedDate(targetDate, view, increment, collectSkippedHints = false) {
 			const picker = this.#datePicker;
+			let skippedDisabledDateHint = null;
 			let focusDate = picker.clampDate(targetDate, view);
-			const searchIncrement = focusDate.getTime() === targetDate.getTime() ? increment : Math.sign(focusDate.getTime() - targetDate.getTime());
+			const beyondBoundDate = focusDate.getTime() === targetDate.getTime() ? null : targetDate;
+			const searchIncrement = beyondBoundDate === null ? increment : Math.sign(focusDate.getTime() - targetDate.getTime());
 			for (let step = 0; step < MAX_FOCUS_DATE_SEARCH_STEPS; step++) {
 				if (picker.isDateAllowed(focusDate, view)) {
-					return focusDate;
+					return {
+						date: focusDate,
+						beyondBoundDate,
+						skippedDisabledDateHint
+					};
 				}
-				const nextDate = picker.clampDate(addDate(focusDate, view, searchIncrement), view);
+				if (collectSkippedHints && skippedDisabledDateHint === null) {
+					const hint = picker.getDisabledDateHint(focusDate);
+					if (hint !== null && hint.trim().length > 0) {
+						skippedDisabledDateHint = hint;
+					}
+				}
+				const steppedDate = addDate(focusDate, view, searchIncrement);
+				const nextDate = picker.clampDate(steppedDate, view);
 				if (nextDate.getTime() === focusDate.getTime()) {
-					return null;
+					return {
+						date: null,
+						beyondBoundDate: steppedDate,
+						skippedDisabledDateHint: null
+					};
 				}
 				focusDate = nextDate;
 			}
-			return null;
+			return {
+				date: null,
+				beyondBoundDate: null,
+				skippedDisabledDateHint: null
+			};
 		}
 		#isRootContainerFocused() {
 			const rootContainer = this.#datePicker.getRootContainer();
@@ -1740,11 +1940,9 @@ this.BX.UI = this.BX.UI || {};
 		}
 		#handleFocusIn(event) {
 			this.resetLastFocusElement();
-			// this.#lastFocusElement = event.target;
 		}
 		#handleFocusOut(event) {
 			this.resetLastFocusElement();
-			// this.#lastFocusElement = event.target;
 		}
 	}
 
@@ -1793,11 +1991,6 @@ this.BX.UI = this.BX.UI || {};
 			const today = this.getDatePicker().getToday();
 			const focusDate = this.getDatePicker().getFocusDate();
 			const anchorDate = this.getDatePicker().getInitialFocusDate();
-			// const formatter = new Intl.DateTimeFormat(
-			// 	this.getDatePicker().getLocale(),
-			// 	{ month: 'short', timeZone: 'UTC' },
-			// );
-
 			const months = [];
 			const cells = [];
 			let currentMonthIndex = 0;
@@ -1807,7 +2000,6 @@ this.BX.UI = this.BX.UI || {};
 					const date = createUtcDate(year, currentMonthIndex);
 					const month = {
 						name: main_date.DateTimeFormat.format('f', date, null, true),
-						// name: formatter.format(date),
 						date,
 						year,
 						month: currentMonthIndex,
@@ -1850,7 +2042,7 @@ this.BX.UI = this.BX.UI || {};
 			const {
 				year: currentYear
 			} = getDate(this.getDatePicker().getViewDate());
-			this.getHeaderTitle().textContent = currentYear;
+			this.getHeaderTitle().textContent = String(currentYear);
 			this.setPrevBtnDisabled(!this.getDatePicker().canNavigate('month', 'prev'));
 			this.setNextBtnDisabled(!this.getDatePicker().canNavigate('month', 'next'));
 		}
@@ -1881,7 +2073,7 @@ this.BX.UI = this.BX.UI || {};
 			});
 			const currentYear = Number(button.dataset.year);
 			if (currentYear !== month.year) {
-				button.dataset.year = month.year;
+				button.dataset.year = String(month.year);
 			}
 			const ariaLabel = main_date.DateTimeFormat.format('f Y', month.date, null, true);
 			if (button.getAttribute('aria-label') !== ariaLabel) {
@@ -1937,12 +2129,12 @@ this.BX.UI = this.BX.UI || {};
 			this.emit('onBlur');
 		}
 		#handleMonthClick(event) {
-			// Keyboard activation reaches the handler past the pointer-events guard, so the cell is refused here.
-			if (!main_core.Dom.hasClass(event.target, 'ui-month-picker-month') || ui_a11y.InteractivityChecker.isDisabled(event.target)) {
+			const target = event.target;
+			if (!main_core.Dom.hasClass(target, 'ui-month-picker-month') || ui_a11y.InteractivityChecker.isDisabled(target)) {
 				return;
 			}
-			const year = main_core.Text.toInteger(event.target.dataset.year);
-			const month = main_core.Text.toInteger(event.target.dataset.month);
+			const year = main_core.Text.toInteger(target.dataset.year);
+			const month = main_core.Text.toInteger(target.dataset.month);
 			this.emit('onSelect', {
 				year,
 				month
@@ -1957,13 +2149,6 @@ this.BX.UI = this.BX.UI || {};
 		getNextBtnLabel() {
 			return main_core.Loc.getMessage('UI_DATE_PICKER_NEXT_YEAR');
 		}
-	}
-
-	function isValidDate(date) {
-		if (!main_core.Type.isDate(date)) {
-			return false;
-		}
-		return !Number.isNaN(date.getTime());
 	}
 
 	class TimePickerBase extends BasePicker {
@@ -2270,12 +2455,15 @@ this.BX.UI = this.BX.UI || {};
 			if (this.#focusSelectorId === id) {
 				return;
 			}
+			const newSelector = this.getContainer().querySelector(`[data-selector-id="${id}"]`);
+			if (newSelector === null) {
+				return;
+			}
 			if (this.#focusSelectorId !== null) {
 				const currentSelector = this.getContainer().querySelector(`[data-selector-id="${this.#focusSelectorId}"]`);
 				main_core.Dom.removeClass(currentSelector, '--focused');
 			}
 			this.#focusSelectorId = id;
-			const newSelector = this.getContainer().querySelector(`[data-selector-id="${id}"]`);
 			const scrollContainer = newSelector.querySelector('[tabindex]:not([tabindex="-1"])');
 			main_core.Dom.addClass(newSelector, '--focused');
 			if (changePageFocus) {
@@ -2332,7 +2520,7 @@ this.BX.UI = this.BX.UI || {};
 				main_core.Dom.addClass(div, '--hidden');
 				div.setAttribute('aria-hidden', 'true');
 			} else {
-				div.dataset.index = minute.index;
+				div.dataset.index = String(minute.index);
 				main_core.Dom.removeClass(div, '--hidden');
 				div.removeAttribute('aria-hidden');
 			}
@@ -2366,7 +2554,7 @@ this.BX.UI = this.BX.UI || {};
 			});
 		}
 		#restoreScrollPosition(listContainer, index) {
-			const selectorId = listContainer.parentNode.parentNode.parentNode.dataset.selectorId;
+			const selectorId = this.#getSelector(listContainer).dataset.selectorId;
 			if (!this.#scrollingSelectorIds.has(selectorId)) {
 				this.#adjustScrollPosition(listContainer, index, false);
 			}
@@ -2376,7 +2564,7 @@ this.BX.UI = this.BX.UI || {};
 			const scrollTop = this.getItemHeight() * index;
 			if (scrollContainer.scrollTop !== scrollTop) {
 				if (!smooth) {
-					const selectorId = listContainer.parentNode.parentNode.parentNode.dataset.selectorId;
+					const selectorId = this.#getSelector(listContainer).dataset.selectorId;
 					this.#adjustedScrollTops.set(selectorId, scrollTop);
 				}
 				scrollContainer.scrollTo({
@@ -2387,8 +2575,6 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return false;
 		}
-
-		// An instant alignment fires a real scroll event; treating it as a user scroll would revert the selected time.
 		#isAdjustedScroll(selectorId, scrollTop) {
 			if (!this.#adjustedScrollTops.has(selectorId)) {
 				return false;
@@ -2422,13 +2608,13 @@ this.BX.UI = this.BX.UI || {};
 			this.focusSelector(event.target.dataset.selectorId);
 		}
 		#handleFocus(event) {
-			this.focusSelector(event.target.parentNode.parentNode.dataset.selectorId);
+			this.focusSelector(this.#getSelector(event.target).dataset.selectorId);
 		}
 		#handleSelectorScroll(event) {
 			if (this.#destroyed) {
 				return;
 			}
-			const selectorId = event.target.parentNode.parentNode.dataset.selectorId;
+			const selectorId = this.#getSelector(event.target).dataset.selectorId;
 			if (this.#isAdjustedScroll(selectorId, event.target.scrollTop)) {
 				return;
 			}
@@ -2444,8 +2630,6 @@ this.BX.UI = this.BX.UI || {};
 			this.#scrollEndTimeouts.clear();
 			this.#scrollingSelectorIds.clear();
 		}
-
-		// A wheel scrolled while the picker was closing keeps its position, so align it with the selected time.
 		#handleDatePickerShow() {
 			if (this.isRendered() && this.getDatePicker().getPicker() === this) {
 				this.render();
@@ -2456,7 +2640,7 @@ this.BX.UI = this.BX.UI || {};
 			this.#destroyed = true;
 		}
 		#handleSelectorScrollEnd(event) {
-			this.#scrollingSelectorIds.delete(event.target.parentNode.parentNode.dataset.selectorId);
+			this.#scrollingSelectorIds.delete(this.#getSelector(event.target).dataset.selectorId);
 			const datePicker = this.getDatePicker();
 			const isHidden = !datePicker.isInline() && !datePicker.isOpen() || datePicker.getPicker() !== this;
 			if (isHidden) {
@@ -2470,12 +2654,15 @@ this.BX.UI = this.BX.UI || {};
 				this.#selectTime(scrollContainer);
 			}
 		}
+		#getSelector(element) {
+			return element.closest('[data-selector-id]');
+		}
 		#getScrollIndex(scrollContainer) {
 			return Math.round(scrollContainer.scrollTop / this.getItemHeight());
 		}
 		#selectTime(scrollContainer) {
 			const index = this.#getScrollIndex(scrollContainer);
-			const selector = scrollContainer.parentNode.parentNode;
+			const selector = this.#getSelector(scrollContainer);
 			const selectorId = selector.dataset.selectorId;
 			const item = selector.querySelector(`[data-index="${index}"]`);
 			if (item === null) {
@@ -2718,7 +2905,7 @@ this.BX.UI = this.BX.UI || {};
 				button.dataset.index = '';
 				main_core.Dom.addClass(button, '--hidden');
 			} else {
-				button.dataset.index = minute.index;
+				button.dataset.index = String(minute.index);
 				main_core.Dom.removeClass(button, '--hidden');
 			}
 			if (minute.focused) {
@@ -2966,15 +3153,15 @@ this.BX.UI = this.BX.UI || {};
 					data-tab-priority="true"
 					onmouseenter="${this.#handleMouseEnter.bind(this)}"
 					onmouseleave="${this.#handleMouseLeave.bind(this)}"
-				>${main_core.Text.encode(year.name)}</button>
+				>${main_core.Text.encode(String(year.name))}</button>
 			`;
 				main_core.Dom.append(yearButton, quarterContainer);
 				return yearButton;
 			});
 			const currentYear = Number(button.dataset.year);
 			if (currentYear !== year.year) {
-				button.dataset.year = year.year;
-				button.textContent = year.name;
+				button.dataset.year = String(year.year);
+				button.textContent = String(year.name);
 			}
 			const ariaSelected = year.selected ? 'true' : 'false';
 			if (button.getAttribute('aria-selected') !== ariaSelected) {
@@ -3024,11 +3211,11 @@ this.BX.UI = this.BX.UI || {};
 			this.emit('onBlur');
 		}
 		#handleYearClick(event) {
-			// Keyboard activation reaches the handler past the pointer-events guard, so the cell is refused here.
-			if (!main_core.Dom.hasClass(event.target, 'ui-year-picker-year') || ui_a11y.InteractivityChecker.isDisabled(event.target)) {
+			const target = event.target;
+			if (!main_core.Dom.hasClass(target, 'ui-year-picker-year') || ui_a11y.InteractivityChecker.isDisabled(target)) {
 				return;
 			}
-			const year = main_core.Text.toInteger(event.target.dataset.year);
+			const year = main_core.Text.toInteger(target.dataset.year);
 			this.emit('onSelect', {
 				year
 			});
@@ -3042,18 +3229,10 @@ this.BX.UI = this.BX.UI || {};
 	}
 
 	let singleOpenDatePicker = null;
-
-	// Marks an input as bound to a widget instance: the popup focus trap keeps such inputs out of the isolation.
 	const BOUND_INPUT_ATTRIBUTE = 'data-ui-date-picker-input';
-
-	// The same for the label of a bound input: an isolated label is read as hidden and costs the field its name.
 	const BOUND_INPUT_LABEL_ATTRIBUTE = 'data-ui-date-picker-input-label';
-
-	// A year outside this range breaks the backend date types, so only a consumer bound may reach past it.
 	const MIN_SUPPORTED_DATE = createUtcDate(1900, 0, 1);
 	const MAX_SUPPORTED_DATE = createUtcDate(2100, 11, 31, 23, 59, 59, 999);
-
-	// The widget bounds never change, so their comparable values are built once.
 	const MIN_SUPPORTED_COMPARABLE = toComparableByPrecision(MIN_SUPPORTED_DATE);
 	const MAX_SUPPORTED_COMPARABLE = toComparableByPrecision(MAX_SUPPORTED_DATE);
 	function toComparableByPrecision(date) {
@@ -3064,10 +3243,6 @@ this.BX.UI = this.BX.UI || {};
 			datetime: toComparable(date, 'datetime')
 		};
 	}
-
-	/**
-	 * @namespace BX.UI.DatePicker
-	 */
 	class DatePicker extends main_core_events.EventEmitter {
 		#id = null;
 		#viewDate = null;
@@ -3091,6 +3266,8 @@ this.BX.UI = this.BX.UI || {};
 		#minDays = 0;
 		#minDate = null;
 		#maxDate = null;
+		#minDateHint = null;
+		#maxDateHint = null;
 		#restrictNavigation = true;
 		#fullYear = false;
 		#weekends = [0, 6];
@@ -3130,6 +3307,7 @@ this.BX.UI = this.BX.UI || {};
 		#dayColors = [];
 		#dayMarks = [];
 		#disabledDateMatchers = [];
+		#disabledDateHints = [];
 		#presets = [];
 		#presetsContainer = null;
 		#presetsFocusZone = null;
@@ -3150,7 +3328,7 @@ this.BX.UI = this.BX.UI || {};
 				this.#enableTime = false;
 			}
 			this.#allowSeconds = main_core.Type.isBoolean(options.allowSeconds) ? options.allowSeconds : this.#allowSeconds;
-			this.#amPmMode = main_core.Type.isBoolean(options.amPmMode) ? options.amPmMode : main_date.DateTimeFormat.isAmPmMode();
+			this.#amPmMode = main_core.Type.isBoolean(options.amPmMode) ? options.amPmMode : main_date.DateTimeFormat.isAmPmMode(false);
 			this.#cutZeroTime = main_core.Type.isBoolean(options.cutZeroTime) ? options.cutZeroTime : this.#cutZeroTime;
 			this.#dateFormat = main_core.Type.isStringFilled(options.dateFormat) ? options.dateFormat : this.#getDefaultDateFormat();
 			this.setDefaultTime(options.defaultTime);
@@ -3165,7 +3343,7 @@ this.BX.UI = this.BX.UI || {};
 			this.setRangeStartInput(options.rangeStartInput);
 			this.setRangeEndInput(options.rangeEndInput);
 			this.setDateSeparator(options.dateSeparator);
-			this.selectDates(options.selectedDates, {
+			this.selectDates(main_core.Type.isArray(options.selectedDates) ? options.selectedDates : [], {
 				emitEvents: false
 			});
 			this.#startDate = isDateLike(options.startDate) ? this.createDate(options.startDate) : null;
@@ -3198,6 +3376,8 @@ this.BX.UI = this.BX.UI || {};
 			this.setMaxDays(options.maxDays);
 			this.setMinDate(options.minDate);
 			this.setMaxDate(options.maxDate);
+			this.setMinDateHint(options.minDateHint);
+			this.setMaxDateHint(options.maxDateHint);
 			this.setRestrictNavigation(options.restrictNavigation);
 			this.setHideOnSelect(options.hideOnSelect);
 			this.setTargetNode(options.targetNode);
@@ -3211,7 +3391,7 @@ this.BX.UI = this.BX.UI || {};
 			this.setDisabledDates(options.disabledDates);
 			this.setHideHeader(options.hideHeader);
 			this.setPresets(options.presets);
-			this.subscribeFromOptions(options.events);
+			this.subscribeFromOptions(options.events ?? {});
 			this.#keyboardNavigation = new KeyboardNavigation(this);
 		}
 		getId() {
@@ -3219,7 +3399,7 @@ this.BX.UI = this.BX.UI || {};
 		}
 		setViewDate(date) {
 			let newDate = this.createDate(date);
-			if (newDate === null) {
+			if (newDate === null || !isValidDate(newDate)) {
 				return;
 			}
 			newDate = setTime(newDate, 0, 0, 0);
@@ -3232,8 +3412,6 @@ this.BX.UI = this.BX.UI || {};
 					adjustViewDate: false,
 					render: false
 				});
-
-				// Day cells are reused between periods, so a focused cell would keep the focus while showing another date.
 				if (keepFocusInGrid) {
 					this.setFocusDate(this.getInitialFocusDate(), {
 						adjustViewDate: false,
@@ -3259,8 +3437,6 @@ this.BX.UI = this.BX.UI || {};
 			if (!this.isRendered() || isDatesEqual(prevViewDate, this.#viewDate, 'month')) {
 				return;
 			}
-
-			// A handler is free to change the view date again; the outer call publishes the final state.
 			if (this.#emittingViewDateChange) {
 				return;
 			}
@@ -3341,7 +3517,7 @@ this.BX.UI = this.BX.UI || {};
 				return false;
 			}
 			const selectedDate = this.createDate(date);
-			if (this.isDateSelected(selectedDate, 'datetime')) {
+			if (selectedDate === null || this.isDateSelected(selectedDate, 'datetime')) {
 				return false;
 			}
 			if (!this.isDateAllowed(selectedDate)) {
@@ -3369,8 +3545,6 @@ this.BX.UI = this.BX.UI || {};
 					const index = this.#selectedDates.findIndex(currentDate => {
 						return isDatesEqual(currentDate, selectedDate, 'day');
 					});
-
-					// replace existing date
 					if (index !== -1) {
 						this.#selectedDates.splice(index, 1, selectedDate);
 					}
@@ -3440,13 +3614,13 @@ this.BX.UI = this.BX.UI || {};
 			}
 			let newStart = this.createDate(start);
 			let newEnd = end === null ? null : this.createDate(end);
-			if (newStart === null && newEnd === null) {
+			if (newStart === null) {
 				return false;
 			}
-			if (newStart !== null && newEnd !== null && newStart > newEnd) {
+			if (newEnd !== null && newStart > newEnd) {
 				[newStart, newEnd] = [newEnd, newStart];
 			}
-			if (newStart !== null && !this.isDateAllowed(newStart)) {
+			if (!this.isDateAllowed(newStart)) {
 				return false;
 			}
 			if (newEnd !== null && !this.isDateAllowed(newEnd)) {
@@ -3519,6 +3693,9 @@ this.BX.UI = this.BX.UI || {};
 				return false;
 			}
 			const dateToDeselect = this.createDate(date);
+			if (dateToDeselect === null) {
+				return false;
+			}
 			const {
 				emitEvents,
 				render,
@@ -3564,8 +3741,6 @@ this.BX.UI = this.BX.UI || {};
 			});
 			return this.#selectedDates.length === 0;
 		}
-
-		// A bound the new range keeps on either side stays selected: only the one it drops gets deselected.
 		#isBoundLeavingRange(bound, newStart, newEnd) {
 			return bound !== null && !isDatesEqual(newStart, bound, 'datetime') && !isDatesEqual(newEnd, bound, 'datetime');
 		}
@@ -3696,15 +3871,34 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return isOutOfView;
 		}
-
-		// A held arrow gives about thirty keydowns a second, and the live region would queue the phrase on every
-		// one of them, so the boundary is announced once and the announcement is unlocked by a real change.
-		announcePeriodBoundary() {
+		announcePeriodBoundary(candidateDate, isRepeat) {
+			const boundaryHint = main_core.Type.isDate(candidateDate) && this.getCurrentView() === 'day' ? this.#getBoundaryHint(candidateDate) : null;
+			if (boundaryHint !== null) {
+				if (isRepeat !== true) {
+					ui_a11y.LiveAnnouncer.announce(boundaryHint, 'polite', {
+						preserveDuplicates: true
+					});
+				}
+				return;
+			}
 			if (this.#periodBoundaryAnnounced) {
 				return;
 			}
 			this.#periodBoundaryAnnounced = true;
 			ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('UI_DATE_PICKER_PERIOD_BOUNDARY_REACHED'), 'polite');
+		}
+		announceSkippedDisabledDateHint(hint, isRepeat) {
+			if (this.getCurrentView() === 'day' && hint !== null && hint.trim().length > 0 && isRepeat !== true) {
+				ui_a11y.LiveAnnouncer.announce(hint, 'polite', {
+					preserveDuplicates: true
+				});
+			}
+		}
+		#hideDisabledHint() {
+			const dayPicker = this.#views.get('day');
+			if (dayPicker instanceof DayPicker) {
+				dayPicker.hideDisabledHint();
+			}
 		}
 		#resetPeriodBoundaryAnnounce() {
 			this.#periodBoundaryAnnounced = false;
@@ -3739,6 +3933,9 @@ this.BX.UI = this.BX.UI || {};
 		}
 		getPicker(pickerId) {
 			const currentPickerId = main_core.Type.isStringFilled(pickerId) ? pickerId : this.#currentView;
+			if (currentPickerId === null) {
+				return null;
+			}
 			let view = this.#views.get(currentPickerId) || null;
 			if (view === null) {
 				view = this.#createPicker(currentPickerId);
@@ -3749,7 +3946,7 @@ this.BX.UI = this.BX.UI || {};
 			return view;
 		}
 		#setType(type) {
-			if (['date', 'year', 'month', 'time'].includes(type)) {
+			if (type && ['date', 'year', 'month', 'time'].includes(type)) {
 				this.#type = type;
 			}
 		}
@@ -3806,8 +4003,9 @@ this.BX.UI = this.BX.UI || {};
 			return this.#enableTime;
 		}
 		setDefaultTime(time) {
-			if (main_core.Type.isStringFilled(time) && /([01]{1,2}\d|2[0-3]):[0-5]\d(:[0-5]\d)?/.test(time)) {
-				this.#defaultTime = time;
+			const value = main_core.Type.isString(time) ? time.trim() : '';
+			if (/^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(value)) {
+				this.#defaultTime = value;
 			}
 		}
 		getDefaultTime() {
@@ -3869,7 +4067,7 @@ this.BX.UI = this.BX.UI || {};
 			if (date === null || main_core.Type.isUndefined(date)) {
 				this.#minDate = null;
 			} else if (isDateLike(date)) {
-				this.#minDate = this.createDate(date);
+				this.#minDate = this.createDate(date) ?? this.#minDate;
 			}
 			this.#resetPeriodBoundaryAnnounce();
 			if (this.isRendered()) {
@@ -3884,7 +4082,7 @@ this.BX.UI = this.BX.UI || {};
 			if (date === null || main_core.Type.isUndefined(date)) {
 				this.#maxDate = null;
 			} else if (isDateLike(date)) {
-				this.#maxDate = this.createDate(date);
+				this.#maxDate = this.createDate(date) ?? this.#maxDate;
 			}
 			this.#resetPeriodBoundaryAnnounce();
 			if (this.isRendered()) {
@@ -3894,6 +4092,31 @@ this.BX.UI = this.BX.UI || {};
 		}
 		getMaxDate() {
 			return this.#maxDate;
+		}
+		setMinDateHint(hint) {
+			const normalized = this.#normalizeHint(hint);
+			if (normalized !== this.#minDateHint) {
+				this.#minDateHint = normalized;
+				this.#hideDisabledHint();
+			}
+			this.#resetPeriodBoundaryAnnounce();
+			if (this.isRendered()) {
+				this.getPicker()?.render();
+			}
+		}
+		setMaxDateHint(hint) {
+			const normalized = this.#normalizeHint(hint);
+			if (normalized !== this.#maxDateHint) {
+				this.#maxDateHint = normalized;
+				this.#hideDisabledHint();
+			}
+			this.#resetPeriodBoundaryAnnounce();
+			if (this.isRendered()) {
+				this.getPicker()?.render();
+			}
+		}
+		#normalizeHint(hint) {
+			return main_core.Type.isString(hint) && hint.trim() !== '' ? hint : null;
 		}
 		#getEffectiveMinDate() {
 			return cloneDate(this.#minDate ?? MIN_SUPPORTED_DATE);
@@ -3947,8 +4170,6 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return !((precision === 'day' || precision === 'datetime') && this.isDateDisabled(date));
 		}
-
-		// Only the range bound stops the paging: the dates disabled inside the range still have a period to show.
 		canNavigate(view, direction) {
 			if (!this.#restrictNavigation) {
 				return true;
@@ -3961,8 +4182,6 @@ this.BX.UI = this.BX.UI || {};
 			const boundRef = direction === 'prev' ? this.#getEffectiveMinComparable(view) : this.#getEffectiveMaxComparable(view);
 			return direction === 'prev' ? edgeRef >= boundRef : edgeRef <= boundRef;
 		}
-
-		// The cell of the target page closest to the current one.
 		#getNavigationEdgeDate(view, direction) {
 			if (view === 'day') {
 				const {
@@ -4003,7 +4222,6 @@ this.BX.UI = this.BX.UI || {};
 			}
 			const selectedMinute = date.getUTCMinutes();
 			if (selectedMinute > 0 && selectedMinute % step !== 0) {
-				// Reduce a step to show a selected minute
 				const availableSteps = [30, 15, 10, 5, 1];
 				const index = availableSteps.indexOf(selectedMinute);
 				const steps = index === -1 ? [1] : availableSteps.slice(index);
@@ -4025,8 +4243,6 @@ this.BX.UI = this.BX.UI || {};
 				if (!this.isRendered()) {
 					this.#render();
 				}
-
-				// Dom.removeClass(this.getContainer(), '--hidden');
 			} else {
 				this.getPopup().show();
 			}
@@ -4035,12 +4251,6 @@ this.BX.UI = this.BX.UI || {};
 			if (!this.isRendered() || this.isInline()) {
 				return;
 			}
-
-			// if (this.isInline())
-			// {
-			// Dom.addClass(this.getContainer(), '--hidden');
-			// }
-
 			this.getPopup().close();
 		}
 		isOpen() {
@@ -4135,10 +4345,28 @@ this.BX.UI = this.BX.UI || {};
 			return this.#dayMarks.filter(dayMark => isDateMatch(day, dayMark.matchers));
 		}
 		setDisabledDates(matcher) {
-			if (main_core.Type.isUndefined(matcher) || matcher === null) {
-				this.#disabledDateMatchers = [];
-			} else {
-				this.#disabledDateMatchers = this.#createDateMatchers(matcher);
+			this.#disabledDateMatchers = [];
+			this.#disabledDateHints = [];
+			if (!main_core.Type.isUndefined(matcher) && matcher !== null) {
+				const values = main_core.Type.isArray(matcher) ? matcher : [matcher];
+				values.forEach(value => {
+					if (this.#isDisabledDateRule(value)) {
+						const matchers = this.#createDateMatchers(value.matcher);
+						if (matchers.length === 0) {
+							return;
+						}
+						this.#disabledDateMatchers.push(...matchers);
+						const hint = this.#normalizeHint(value.hint);
+						if (hint !== null) {
+							this.#disabledDateHints.push({
+								matchers,
+								hint
+							});
+						}
+					} else {
+						this.#disabledDateMatchers.push(...this.#createDateMatchers([value]));
+					}
+				});
 			}
 			this.#resetPeriodBoundaryAnnounce();
 			if (this.isRendered()) {
@@ -4154,6 +4382,35 @@ this.BX.UI = this.BX.UI || {};
 				return false;
 			}
 			return isDateMatch(date, this.#disabledDateMatchers);
+		}
+		getDisabledDateHint(date) {
+			if (this.#minDateHint === null && this.#maxDateHint === null && this.#disabledDateHints.length === 0) {
+				return null;
+			}
+			const boundaryHint = this.#getBoundaryHint(date);
+			if (boundaryHint !== null) {
+				return boundaryHint;
+			}
+			const rule = this.#disabledDateHints.find(({
+				matchers
+			}) => isDateMatch(date, matchers));
+			return rule ? rule.hint : null;
+		}
+		#getBoundaryHint(date) {
+			if (this.#minDateHint === null && this.#maxDateHint === null) {
+				return null;
+			}
+			const ref = this.#toComparable(date, 'day');
+			if (this.#minDateHint !== null && ref < this.#getEffectiveMinComparable('day')) {
+				return this.#minDateHint;
+			}
+			if (this.#maxDateHint !== null && ref > this.#getEffectiveMaxComparable('day')) {
+				return this.#maxDateHint;
+			}
+			return null;
+		}
+		#isDisabledDateRule(value) {
+			return main_core.Type.isPlainObject(value) && Object.prototype.hasOwnProperty.call(value, 'matcher');
 		}
 		setPresets(presets) {
 			if (!main_core.Type.isArray(presets)) {
@@ -4188,7 +4445,6 @@ this.BX.UI = this.BX.UI || {};
 			return this.#presets.length > 0 && this.#selectionMode !== 'none' && this.getType() === 'date';
 		}
 		#createPresetsContainer() {
-			// The rail runs an action per button instead of marking an item selected, so it is a group, not a listbox.
 			const container = main_core.Tag.render`
 			<div
 				class="ui-date-picker-presets"
@@ -4228,9 +4484,6 @@ this.BX.UI = this.BX.UI || {};
 				classes.push('--disabled');
 			}
 			const subtitleNode = subtitle === null ? '' : main_core.Tag.render`<span class="ui-date-picker-preset-subtitle">${subtitle}</span>`;
-
-			// A preset stays reachable by keyboard just like an unavailable grid cell, so it is declared
-			// unavailable instead of being switched off natively.
 			return main_core.Tag.render`
 			<button
 				type="button"
@@ -4486,12 +4739,9 @@ this.BX.UI = this.BX.UI || {};
 				...popupOptions,
 				focusTrap
 			});
-			this.#popup.subscribeFromOptions(userEvents);
+			this.#popup.subscribeFromOptions(userEvents ?? {});
 			return this.#popup;
 		}
-
-		// The outside content is isolated on purpose; aria-modal is left out just as deliberately, because the
-		// calendar popup is not a modal dialog. A consumer overrides single keys of the trap, and the rest stay.
 		#getFocusTrapOptions(options) {
 			if (options === false) {
 				return false;
@@ -4506,7 +4756,7 @@ this.BX.UI = this.BX.UI || {};
 		#setSelectionMode(mode) {
 			if (this.getType() !== 'date') {
 				this.#selectionMode = 'single';
-			} else if (['single', 'multiple', 'range', 'none'].includes(mode)) {
+			} else if (mode && ['single', 'multiple', 'range', 'none'].includes(mode)) {
 				this.#selectionMode = mode;
 			}
 		}
@@ -4577,9 +4827,6 @@ this.BX.UI = this.BX.UI || {};
 			this.#applyInputExpanded(input, this.isOpen());
 			this.#refreshInputLabels();
 		}
-
-		// The labels of a field change without the widget: a consumer may re-render a label after the binding.
-		// The marks are restaked from the remembered set, so a node that stopped being a label keeps none.
 		#refreshInputLabels() {
 			if (this.isInline()) {
 				return;
@@ -4602,10 +4849,6 @@ this.BX.UI = this.BX.UI || {};
 			});
 			this.#markedInputLabels = labels;
 		}
-
-		// The isolation of the open popup reaches the siblings of an excluded node, so the name source of a bound
-		// field has to be excluded as well: a label under inert is announced as hidden. An ancestor of the field
-		// is never isolated, and excluding it would take its own content out of the isolation too.
 		#getInputLabels(input) {
 			const labels = new Set(input.labels ?? []);
 			const labelledBy = input.getAttribute('aria-labelledby') ?? '';
@@ -4618,16 +4861,21 @@ this.BX.UI = this.BX.UI || {};
 			return [...labels].filter(label => !label.contains(input));
 		}
 		#getInputField(field) {
-			if (main_core.Type.isStringFilled(field)) {
-				const element = document.querySelector(field);
-				if (main_core.Type.isElementNode(element) || element.nodeName === 'INPUT' || element.nodeName === 'TEXTAREA') {
-					return element;
-				}
-				console.error(`Date Picker: a form element was not found (${field}).`);
-			} else if (main_core.Type.isElementNode(field) && (field.nodeName === 'INPUT' || field.nodeName === 'TEXTAREA')) {
-				return field;
+			const element = main_core.Type.isStringFilled(field) ? this.#queryInputField(field) : field;
+			if (main_core.Type.isElementNode(element) && (element.nodeName === 'INPUT' || element.nodeName === 'TEXTAREA')) {
+				return element;
+			}
+			if (!main_core.Type.isNil(field) && field !== '') {
+				console.error('Date Picker: a form element was not found.', field);
 			}
 			return null;
+		}
+		#queryInputField(selector) {
+			try {
+				return document.querySelector(selector);
+			} catch {
+				return null;
+			}
 		}
 		#bindInputEvents(input) {
 			if (!this.shouldUseInputEvents()) {
@@ -4646,9 +4894,6 @@ this.BX.UI = this.BX.UI || {};
 				return this.#handleInputChange.bind(this);
 			}));
 		}
-
-		// The combobox role gives the open state a carrier the field is allowed to have, and the popup content
-		// is referenced only while it lives in the document.
 		#applyInputExpanded(input, open) {
 			input.setAttribute('aria-expanded', open ? 'true' : 'false');
 			if (open) {
@@ -4664,8 +4909,6 @@ this.BX.UI = this.BX.UI || {};
 				}
 			});
 		}
-
-		// A replaced field may stay bound in another slot, and the attributes of a still bound field have to stay.
 		#releaseReplacedInput(input) {
 			const boundFields = [this.#inputField, this.#rangeStartInput, this.#rangeEndInput];
 			if (input === null || boundFields.includes(input)) {
@@ -4674,10 +4917,10 @@ this.BX.UI = this.BX.UI || {};
 			this.#releaseInput(input);
 		}
 		#releaseInput(input) {
-			this.#unbindInputEvents(input);
 			if (input === null) {
 				return;
 			}
+			this.#unbindInputEvents(input);
 			this.#dropInputSlots(input);
 			input.removeAttribute(BOUND_INPUT_ATTRIBUTE);
 			const originalAttributes = this.#originalInputAttributes.get(input);
@@ -4693,14 +4936,15 @@ this.BX.UI = this.BX.UI || {};
 			}
 			this.#refreshInputLabels();
 		}
-
-		// A released field is bound no more, and the marks of the labels are restaked over the fields that are.
 		#dropInputSlots(input) {
 			this.#inputField = this.#inputField === input ? null : this.#inputField;
 			this.#rangeStartInput = this.#rangeStartInput === input ? null : this.#rangeStartInput;
 			this.#rangeEndInput = this.#rangeEndInput === input ? null : this.#rangeEndInput;
 		}
 		#unbindInputEvents(input) {
+			if (!this.shouldUseInputEvents()) {
+				return;
+			}
 			main_core.Event.unbind(input, 'click', this.#refs.get('click-handler'));
 			main_core.Event.unbind(input, 'focusout', this.#refs.get('focusout-handler'));
 			main_core.Event.unbind(input, 'keydown', this.#refs.get('keydown-handler'));
@@ -4771,14 +5015,10 @@ this.BX.UI = this.BX.UI || {};
 				this.#setInputDate(this.getRangeEndInput(), this.getRangeEnd());
 			}
 		}
-
-		// The widget never leaves a date it refuses to select in the bound field.
 		#restoreInputFields() {
 			if (!this.shouldUseInputEvents() || !this.#hasRejectedInputDate()) {
 				return;
 			}
-
-			// A multiple selection refuses the rejected dates alone, the accepted ones of the field are kept.
 			if (this.isMultipleMode() && this.#hasAcceptedInputDate()) {
 				this.updateFromInputFields();
 			}
@@ -4888,8 +5128,6 @@ this.BX.UI = this.BX.UI || {};
 				} else {
 					value = this.formatDate(date, format);
 				}
-
-				// eslint-disable-next-line no-param-reassign
 				input.value = value;
 			}
 		}
@@ -5050,7 +5288,8 @@ this.BX.UI = this.BX.UI || {};
 			return this.#hideHeader;
 		}
 		createDate(date) {
-			return createDate(date, this.getDateFormat());
+			const result = createDate(date, this.getDateFormat());
+			return result !== null && isValidDate(result) ? result : null;
 		}
 		formatDate(date, format = null) {
 			const midnight = date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0;
@@ -5262,7 +5501,6 @@ this.BX.UI = this.BX.UI || {};
 					seconds
 				} = this.getDefaultTimeParts();
 				if (this.isSingleMode() && this.getSelectedDate() !== null) {
-					// save previous time
 					({
 						hours,
 						minutes,
@@ -5472,8 +5710,6 @@ this.BX.UI = this.BX.UI || {};
 				if (singleOpenDatePicker !== null) {
 					singleOpenDatePicker.hide();
 				}
-
-				// eslint-disable-next-line unicorn/no-this-assignment
 				singleOpenDatePicker = this;
 			}
 			this.#refreshInputLabels();
@@ -5485,13 +5721,14 @@ this.BX.UI = this.BX.UI || {};
 			this.emit('onFirstShow');
 		}
 		#handlePopupClose() {
+			this.#hideDisabledHint();
 			this.#restoreInputFields();
 			if (this.getType() === 'date') {
 				this.setCurrentView('day');
 			}
 			this.setFocusDate(null);
 			this.setViewDate(this.getDefaultViewDate());
-			if (this.isSingleOpening()) {
+			if (singleOpenDatePicker === this) {
 				singleOpenDatePicker = null;
 			}
 			if (this.isFocused()) {
@@ -5519,10 +5756,10 @@ this.BX.UI = this.BX.UI || {};
 			if (this.#popup !== null) {
 				this.#popup.destroy();
 			}
-			this.#refs = null;
-			this.#views = null;
-			this.#selectedDates = null;
-			if (this.isSingleOpening()) {
+			this.#refs = new main_core_cache.MemoryCache();
+			this.#views = new Map();
+			this.#selectedDates = [];
+			if (singleOpenDatePicker === this) {
 				singleOpenDatePicker = null;
 			}
 			Object.setPrototypeOf(this, null);

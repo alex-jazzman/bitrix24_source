@@ -17,8 +17,8 @@ final class Block implements EntityInterface, Arrayable
 		public NodeType $type = NodeType::Simple,
 		public int $x = 0,
 		public int $y = 0,
-		public int $width = 0,
-		public int $height = 0,
+		public ?int $width = null,
+		public ?int $height = null,
 		public string $title = '',
 		public string $icon = '',
 		public PortCollection $ports = new PortCollection(),
@@ -26,6 +26,22 @@ final class Block implements EntityInterface, Arrayable
 		public ?int $colorIndex = null,
 		public ?int $contentBlockColor = null,
 		public ?FrameData $frameData = null,
+		/**
+		 * Capabilities of the node the editor reads before it loads anything from the server: which settings
+		 * surface serves the block, whether it shows aux ports and its relations block, and the title of its
+		 * palette card. The same four fields the normal load of a template publishes
+		 * ({@see \Bitrix\Bizproc\Workflow\Template\Converter\TemplateToNodes}), so a block mounted from a pull
+		 * behaves as it does after a reload; an activity the portal does not know keeps the neutral default.
+		 */
+		public bool $servedByUnifiedPanel = false,
+		public bool $shouldShowAuxPorts = false,
+		public bool $relationsAvailable = false,
+		public ?string $defaultTitle = null,
+		/**
+		 * The saved `node` section of a pool, carried opaquely: the lanes and any field the server does not know
+		 * reach the storage and the pull exactly as they were loaded.
+		 */
+		public ?array $poolNode = null,
 	)
 	{
 	}
@@ -47,14 +63,15 @@ final class Block implements EntityInterface, Arrayable
 			? FrameData::createFromNode((array)($data['node'] ?? []))
 			: null
 		;
+		$poolNode = $type === NodeType::Pool ? (array)($data['node'] ?? []) : null;
 
 		return new self(
 			(string)($data['id'] ?? ''),
 			$type,
 			(int)($data['position']['x'] ?? 0),
 			(int)($data['position']['y'] ?? 0),
-			(int)($data['dimensions']['width'] ?? 0),
-			(int)($data['dimensions']['height'] ?? 0),
+			self::readDimension($data['dimensions']['width'] ?? null),
+			self::readDimension($data['dimensions']['height'] ?? null),
 			(string)($data['node']['title'] ?? ''),
 			(string)($data['node']['icon'] ?? ''),
 			(new PortCollection())->fill($data['ports']),
@@ -62,7 +79,22 @@ final class Block implements EntityInterface, Arrayable
 			is_int($colorIndex) ? $colorIndex : null,
 			is_int($contentBlockColor) ? $contentBlockColor : null,
 			$frameData,
+			(bool)($data['node']['servedByUnifiedPanel'] ?? false),
+			(bool)($data['node']['shouldShowAuxPorts'] ?? false),
+			(bool)($data['node']['relationsAvailable'] ?? false),
+			self::readDefaultTitle($data['node']['defaultTitle'] ?? null),
+			$poolNode,
 		);
+	}
+
+	private static function readDefaultTitle(mixed $value): ?string
+	{
+		return is_string($value) ? $value : null;
+	}
+
+	private static function readDimension(mixed $value): ?int
+	{
+		return $value === null ? null : (int)$value;
 	}
 
 	public function toArray(): array
@@ -73,6 +105,10 @@ final class Block implements EntityInterface, Arrayable
 			'icon' => $this->icon,
 			'colorIndex' => $this->colorIndex,
 			'contentBlockColor' => $this->contentBlockColor,
+			'servedByUnifiedPanel' => $this->servedByUnifiedPanel,
+			'shouldShowAuxPorts' => $this->shouldShowAuxPorts,
+			'relationsAvailable' => $this->relationsAvailable,
+			'defaultTitle' => $this->defaultTitle,
 		];
 
 		// A frame block carries the node.frame* section (defaults + overrides) and keeps the top-level
@@ -80,6 +116,11 @@ final class Block implements EntityInterface, Arrayable
 		if ($this->type === NodeType::Frame)
 		{
 			$node += ($this->frameData ?? new FrameData())->toNodeArray();
+		}
+
+		if ($this->type === NodeType::Pool)
+		{
+			$node = ['type' => NodeType::Pool->value] + ($this->poolNode ?? []) + $node;
 		}
 
 		return [

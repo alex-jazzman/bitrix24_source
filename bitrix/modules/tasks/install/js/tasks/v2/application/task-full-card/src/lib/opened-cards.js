@@ -61,6 +61,21 @@ class OpenedCards
 			return currentTaskId !== undefined && isSameTaskId(taskId, currentTaskId);
 		});
 	}
+
+	shouldLoadTaskFromServer(
+		taskId: TaskId,
+		isEdit: boolean,
+		isTemplate: boolean,
+		hasTask: boolean,
+		isPartiallyLoaded: boolean,
+	): boolean
+	{
+		return isEdit && (
+			!hasTask
+			|| isPartiallyLoaded
+			|| (isTemplate && !this.isBootstrapped(taskId))
+		);
+	}
 }
 
 // entries are keyed by card, so two cards of the same task neither overwrite nor remove each other

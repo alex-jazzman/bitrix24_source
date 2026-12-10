@@ -11,9 +11,9 @@ jn.define('tasks/statemanager/redux/slices/tasks/thunk', (require, exports, modu
 	const { Views } = require('tasks/statemanager/redux/types');
 	const { selectStages } = require('tasks/statemanager/redux/slices/kanban-settings/selector');
 	const { selectById } = require('tasks/statemanager/redux/slices/stage-settings/selector');
-	const runActionPromise = ({ action, options }) => new Promise((resolve) => {
-		(new RunActionExecutor(action, options)).setHandler(resolve).call(false).catch(console.error);
-	});
+	const runActionPromise = ({ action, options }) => (
+		new RunActionExecutor(action, options).call(false)
+	);
 	const condition = () => isOnline();
 
 	const create = createAsyncThunk(
@@ -222,9 +222,14 @@ jn.define('tasks/statemanager/redux/slices/tasks/thunk', (require, exports, modu
 
 	const complete = createAsyncThunk(
 		'tasks:tasks/complete',
-		({ taskId }) => runActionPromise({
+		({ taskId, completeWithChecklist = false }) => runActionPromise({
 			action: 'tasksmobile.Task.complete',
-			options: { taskId },
+			options: {
+				taskId,
+				// the action goes form-encoded: false would arrive as the string "false", which the binder
+				// casts to true, so the flag is sent only when set and the server default covers the rest
+				...(completeWithChecklist ? { completeWithChecklist: 1 } : {}),
+			},
 		}),
 		{ condition },
 	);

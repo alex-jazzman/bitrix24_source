@@ -30,5 +30,26 @@ $arActivityDescription = (new ActivityDescription(
 	->setGroups([ ActivityGroup::WORKFLOW->value ])
 	->setColorIndex(ActivityColorIndex::GREY->value)
 	->setIcon(Outline::BUSINESS_PROCESS->name)
+	->set('NODE_DESCRIPTION', Loc::getMessage('BP_SSA_NODE_DESCRIPTION') ?? '')
+	->setNodeFailureReporter()
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'child_template',
+			'path' => ['TemplateId'],
+			'field' => 'TemplateId',
+			'emptyValue' => 0,
+		],
+		[
+			'id' => 'child_document',
+			'path' => ['DocumentId'],
+			'field' => 'DocumentId',
+			'emptyValue' => null,
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

@@ -19,6 +19,10 @@ export const FieldAdd = {
 			type: String,
 			required: true,
 		},
+		text: {
+			type: String,
+			default: '',
+		},
 		disabled: {
 			type: Boolean,
 			default: false,
@@ -48,7 +52,7 @@ export const FieldAdd = {
 		<HoverPill :ariaLabel :ariaHaspopup :ariaExpanded :withTabStop>
 			<div :class="['b24-field-add', { '--disabled': disabled }]">
 				<BIcon :name="icon" aria-hidden="true"/>
-				<div>{{ loc('TASKS_V2_FIELD_ADD') }}</div>
+				<div>{{ text || loc('TASKS_V2_FIELD_ADD') }}</div>
 				<BIcon v-if="isLocked" :name="Outline.LOCK_L" class="b24-field-add__lock" aria-hidden="true"/>
 			</div>
 		</HoverPill>

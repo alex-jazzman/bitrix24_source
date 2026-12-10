@@ -21,6 +21,16 @@ export const Video = FileAssetNodeFactory.createNode({
 		controls: {
 			default: true,
 		},
+		// Pixel size of the video as the uploading client read it: reserves the player's place before
+		// the metadata loads. Never in markdown or HTML, and absent from old videos.
+		naturalWidth: {
+			default: null,
+			rendered: false,
+		},
+		naturalHeight: {
+			default: null,
+			rendered: false,
+		},
 	},
 	resizable: true,
 });

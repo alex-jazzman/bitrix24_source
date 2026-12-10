@@ -1,24 +1,48 @@
-import { Loc, Tag, Text, Type } from 'main.core';
-import { type BaseEvent } from 'main.core.events';
+import { Event, Loc, Tag, Text, Type } from 'main.core';
+import { type BaseEvent, EventEmitter } from 'main.core.events';
 import { FeatureStorage } from 'sign.feature-storage';
-import { DocumentInitiated, type DocumentInitiatedType, MemberRole, ProviderCode, type ProviderCodeType } from 'sign.type';
-import { type AddGroupDocumentsItem, Api, type LoadedDocumentData, type SetupMember } from 'sign.v2.api';
+import {
+	DocumentInitiated,
+	type DocumentInitiatedType,
+	DocumentMode,
+	MemberRole,
+	type MemberRoleType,
+	ProviderCode,
+	type ProviderCodeType,
+} from 'sign.type';
+import {
+	type AddGroupDocumentsItem,
+	Api,
+	type HandOutCompanyContext,
+	type LoadedDocumentData,
+	type PreviewRequest,
+	type PreviewResponse,
+	type SetupMember,
+} from 'sign.v2.api';
 import type { ProviderSelectedEvent, CompanySelectedEvent } from 'sign.v2.b2e.company-selector';
 import { DocumentSend } from 'sign.v2.b2e.document-send';
 import { DocumentSetup } from 'sign.v2.b2e.document-setup';
-import { Parties as CompanyParty } from 'sign.v2.b2e.parties';
+import { Parties as CompanyParty, type PartiesData } from 'sign.v2.b2e.parties';
 import { RegionalSettings } from 'sign.v2.b2e.regional-settings';
-import { type CardItem, UserParty } from 'sign.v2.b2e.user-party';
+import {
+	type CardItem,
+	type PreselectedSignerEntity,
+	UserParty,
+	type UserPartyRecipientSelection,
+} from 'sign.v2.b2e.user-party';
 import { type DocumentDetails } from 'sign.v2.document-setup';
 import { SectionType } from 'sign.v2.editor';
 import { SignSettingsItemCounter } from 'sign.v2.helper';
 import {
 	decorateResultBeforeCompletion,
+	preventConcurrentExecution,
+	shouldContinueWithUnsupportedB2ePlaceholders,
 	isTemplateMode,
 	type SignOptions,
 	type SignOptionsConfig,
 	SignSettings,
 } from 'sign.v2.sign-settings';
+import { type Analytics } from 'sign.v2.analytics';
 import type { Metadata } from 'ui.wizard';
 import type { B2EFeatureConfig } from './type';
 import { EntityType } from 'sign.type';
@@ -27,6 +51,14 @@ import { SignDropdown } from 'sign.v2.b2e.sign-dropdown';
 import './style.css';
 
 export type { B2EFeatureConfig };
+
+type PendingBatchDocument = {
+	item: AddGroupDocumentsItem,
+	fileIds: string[],
+	reservationToken: ?number,
+	isCurrent: () => boolean,
+	loading: boolean,
+};
 
 type SetupMembersResponse = {
 	members: Array<SetupMember>,
@@ -42,10 +74,85 @@ type PartiesDetails = {
 	uid: string
 }
 
+type PartiesPreviewData = {
+	representative: PartiesData,
+	company: PartiesData,
+	validation: Array<PartiesData>,
+	employees?: Array<{ entityType: string, entityId: number }>,
+};
+
+type RecipientPreparationParty = {
+	setHandOutContext: (context: { documentIds: number[] }) => Promise<void>,
+	getRecipientSelection: () => UserPartyRecipientSelection | null,
+};
+
+type PreviewTransport = {
+	preview: (request: PreviewRequest) => Promise<PreviewResponse>,
+};
+
+type B2ESignSettingsDependencies = {
+	api?: Api,
+	userParty?: UserParty,
+};
+
+export function isHandOutEnabledForMode(documentMode: string): boolean
+{
+	return documentMode === DocumentMode.document && FeatureStorage.isHandOutWizardEnabled();
+}
+
+export function getHandOutDocumentContext(
+	documentsGroup: Map<string, { id: number | string }>,
+): { documentIds: number[] }
+{
+	return {
+		documentIds: [...documentsGroup.values()]
+			.map(({ id }) => Number(id))
+			.filter((id) => Number.isInteger(id) && id > 0),
+	};
+}
+
+export async function prepareHandOutRecipients(
+	userParty: RecipientPreparationParty,
+	documentsGroup: Map<string, { id: number | string }>,
+	transport: PreviewTransport,
+): Promise<{ selection: UserPartyRecipientSelection | null, preview: PreviewResponse | null }>
+{
+	const documentContext = getHandOutDocumentContext(documentsGroup);
+	await userParty.setHandOutContext(documentContext);
+	const selection = userParty.getRecipientSelection();
+	if (selection?.enabled !== true)
+	{
+		return { selection, preview: null };
+	}
+
+	const preview = await transport.preview({ ...selection, ...documentContext });
+
+	return { selection, preview };
+}
+
+type ProcessingSettings = {
+	processingMethod: string,
+	responsibleEntityType: ?string,
+	responsibleEntityId: ?number,
+	taskEnabled: boolean,
+	taskDeadlineDays: ?number,
+};
+
 const createdTemplateUidSliderDataKey = 'signB2eDocumentActivityCreatedTemplateUid';
 
 // requests in flight while the wizard catches up with a batch: kept under the per-host connection limit
 const batchDocumentLoadLimit = 5;
+
+function normalizeProcessingSettings(settings: Object): ProcessingSettings
+{
+	return {
+		processingMethod: settings.processingMethod ?? 'sign',
+		responsibleEntityType: settings.responsibleEntityType ?? null,
+		responsibleEntityId: settings.responsibleEntityId ?? null,
+		taskEnabled: settings.taskEnabled === true,
+		taskDeadlineDays: settings.taskDeadlineDays ?? null,
+	};
+}
 
 export class B2ESignSettings extends SignSettings
 {
@@ -60,9 +167,20 @@ export class B2ESignSettings extends SignSettings
 	#previewDocumentDropdown: SignDropdown | null = null;
 	#preventPreviewReady: boolean = false;
 	#waitingForPreviewAfterReplace: boolean = false;
+	#previewDocumentUid: string | null = null;
 	#fromRobot: boolean;
+	#stageOrderEnabled: boolean = false;
+	#placeholderWarningCancelled: boolean = false;
+	#preselectedSigners: PreselectedSignerEntity[] = [];
+	#groupCreation: Promise<{ groupId: number }> | null = null;
+	#pendingBatchDocuments: Map<number, PendingBatchDocument> = new Map();
+	#savedProcessingSettings: Map<string, ProcessingSettings> = new Map();
 
-	constructor(containerId: string, signOptions: SignOptions)
+	constructor(
+		containerId: string,
+		signOptions: SignOptions,
+		dependencies: B2ESignSettingsDependencies = {},
+	)
 	{
 		super(containerId, signOptions, {
 			next: {
@@ -78,14 +196,20 @@ export class B2ESignSettings extends SignSettings
 			userPartyConfig,
 		} = this.#prepareConfig(signOptions);
 		this.#fromRobot = Boolean(signOptions.fromRobot);
+		this.#stageOrderEnabled = b2eFeatureConfig.stageOrderEnabled === true;
 
-		this.documentSetup = new DocumentSetup(blankSelectorConfig, () => this.groupId ?? 0);
+		this.documentSetup = new DocumentSetup(
+			blankSelectorConfig,
+			() => this.groupId ?? 0,
+			(isCurrent) => this.#ensureDocumentsGroupId(isCurrent),
+		);
 		this.documentSend = new DocumentSend(documentSendConfig);
 		this.#companyParty = new CompanyParty({
 			...blankSelectorConfig,
 			documentInitiatedType: signOptions.initiatedByType,
 			documentMode: signOptions.documentMode,
 		}, b2eFeatureConfig.hcmLinkAvailable);
+		this.#companyParty.setProcessingMethods(b2eFeatureConfig.representativeProcessingMethods ?? []);
 		this.#regionalSettings = new RegionalSettings({
 			templateMode: this.isTemplateMode(),
 			regionDocumentTypes: blankSelectorConfig.regionDocumentTypes,
@@ -94,9 +218,22 @@ export class B2ESignSettings extends SignSettings
 		this.#regionalSettings.isIntegrationVisible = !(this.isTemplateMode()
 			&& signOptions.initiatedByType === DocumentInitiated.employee);
 
-		this.#api = new Api();
+		this.#api = dependencies.api ?? new Api();
 		this.#maxDocumentCount = signOptions.b2eDocumentLimitCount;
-		this.#userParty = new UserParty({ mode: 'edit', ...userPartyConfig });
+
+		this.#userParty = dependencies.userParty ?? new UserParty({
+			mode: 'edit',
+			...userPartyConfig,
+			handOutEnabled: isHandOutEnabledForMode(signOptions.documentMode),
+		});
+
+		if (!this.isEditMode() && !this.isTemplateMode())
+		{
+			this.#preselectedSigners = this.#getPreselectedSigners(
+				signOptions.signersListId ?? 0,
+			);
+		}
+
 		this.subscribeOnEvents();
 		this.#needSkipEditorStep = documentSendConfig.needSkipEditorStep;
 
@@ -112,6 +249,16 @@ export class B2ESignSettings extends SignSettings
 			this.#regionalSettings.isIntegrationEnabled = this.#isIntegrationEnabled(event.data?.provider?.code);
 		});
 		this.#createPreviewDocumentDropdown();
+	}
+
+	#getPreselectedSigners(signersListId: number): PreselectedSignerEntity[]
+	{
+		if (signersListId <= 0)
+		{
+			return [];
+		}
+
+		return [{ entityType: EntityType.SIGNERS_LIST, entityId: String(signersListId) }];
 	}
 
 	#prepareConfig(signOptions: SignOptions): SignOptionsConfig
@@ -153,6 +300,13 @@ export class B2ESignSettings extends SignSettings
 	subscribeOnEvents(): void
 	{
 		super.subscribeOnEvents();
+		this.#subscribeOnDocumentUploadEvents();
+		this.#subscribeOnDocumentWorkflowEvents();
+		this.#subscribeOnEditorEvents();
+	}
+
+	#subscribeOnDocumentUploadEvents(): void
+	{
 		this.documentSend.subscribe('changeTitle', ({ data }) => {
 			const title = data?.title;
 			if (!title)
@@ -180,7 +334,7 @@ export class B2ESignSettings extends SignSettings
 			this.documentsGroup.set(uid, documentDetails);
 
 			this.documentSetup.updateDocumentBlock(documentDetails.id, title);
-			this.#regionalSettings.documentsGroup = this.documentsGroup;
+			this.#updateRegionalSettingsDocumentsGroup();
 
 			if (!this.isGroupDocuments())
 			{
@@ -196,6 +350,9 @@ export class B2ESignSettings extends SignSettings
 			}
 
 			this.#previewDocumentDropdown.setItemSelected(selectedItemUid);
+		});
+		this.documentSend.subscribe('memberRemovedFromSigning', (event: BaseEvent) => {
+			void this.#onMemberRemovedFromSigning(Number(event.getData()?.userId));
 		});
 		this.documentSend.subscribe('disableBack', () => {
 			this.wizard.toggleBtnActiveState('back', true);
@@ -216,10 +373,27 @@ export class B2ESignSettings extends SignSettings
 		this.documentSetup.subscribe('batchDocumentsAdded', (event) => {
 			void this.#onBatchDocumentsAdded(event);
 		});
+		this.documentSetup.subscribe('batchDocumentRetryRequested', (event) => {
+			const pending = this.#pendingBatchDocuments.get(event.getData().documentId);
+			if (pending && !pending.loading && pending.isCurrent())
+			{
+				void this.#applyBatchDocuments([pending]);
+			}
+		});
+		this.documentSetup.subscribe('batchUploadDestroyed', () => {
+			const abandoned = [...this.#pendingBatchDocuments.values()];
+			this.#pendingBatchDocuments.clear();
+			void this.#discardBatchDocuments(abandoned);
+			this.#enableNextWhenPreviewReady();
+		});
 		this.documentSetup.subscribe('batchAddMoreRequested', () => {
 			// synchronous chain from the popup button click: the file dialog needs the user gesture
 			this.documentSetup.blankSelector.browseBatchFiles();
 		});
+	}
+
+	#subscribeOnDocumentWorkflowEvents(): void
+	{
 		this.documentSetup.subscribe('changeDocumentTitle', this.#onChangeDocumentTitle.bind(this));
 		this.documentSetup.subscribe('deleteDocument', ({ data }) => {
 			this.#deleteDocument(data);
@@ -230,11 +404,25 @@ export class B2ESignSettings extends SignSettings
 		this.documentSetup.subscribe('replaceDocumentStart', this.#onReplaceDocumentStart.bind(this));
 		this.documentSetup.subscribe('replaceDocumentFinish', this.#onReplaceDocumentFinish.bind(this));
 		this.documentSetup.subscribe('replaceDocument', this.#onReplaceDocument.bind(this));
+		this.documentSetup.subscribe('replaceDocumentApplied', ({ data }) => {
+			const documentData = this.documentsGroup.get(data.documentData.uid);
+			if (documentData)
+			{
+				documentData.previewUrl = null;
+				documentData.urls = null;
+			}
+			this.hasPreviewUrls = false;
+			this.resetPreview();
+			this.disablePreviewReady();
+		});
 		this.documentSend.subscribe('enableComplete', () => {
 			this.wizard.toggleBtnActiveState('complete', false);
 		});
 		this.documentSend.subscribe('disableComplete', () => {
 			this.wizard.toggleBtnActiveState('complete', true);
+		});
+		this.documentSend.subscribe('compositionChanged', () => {
+			void this.#returnToEmployeesAfterCompositionChange();
 		});
 		this.documentSetup.subscribe('documentsLimitExceeded', () => {
 			this.documentSetup.setAvailabilityDocumentSection(false);
@@ -283,6 +471,10 @@ export class B2ESignSettings extends SignSettings
 
 			this.#previewDocumentDropdown.selectItem(uid);
 		});
+	}
+
+	#subscribeOnEditorEvents(): void
+	{
 		const showBlockEditorHandler = async ({ data }) => {
 			const { uid } = data;
 			if (!uid || !this.documentsGroup.has(uid))
@@ -325,15 +517,18 @@ export class B2ESignSettings extends SignSettings
 			await this.editor.renderDocument();
 			await editorPromise;
 		};
+
 		const showPlaceholderEditorHandler = async ({ data }) => {
-			const { uid } = data;
+			const { uid, editButton, closePreview } = data;
 			if (!uid || !this.documentsGroup.has(uid))
 			{
+				editButton?.setWaiting(false);
+
 				return;
 			}
 
 			const documentData = this.documentsGroup.get(uid);
-			await this.documentSetup.openOnlineEditor(documentData);
+			await this.documentSetup.openOnlineEditor(documentData, { editButton, closePreview });
 		};
 		this.documentSetup.subscribe('editorLock', () => {
 			this.wizard.toggleBtnActiveState('back', true);
@@ -341,17 +536,31 @@ export class B2ESignSettings extends SignSettings
 			this.wizard.toggleBtnActiveState('complete', true);
 		});
 		this.documentSetup.subscribe('editorUnlock', () => {
+			const pending = this.documentSetup.isEditorFlowPending;
 			this.wizard.toggleBtnActiveState('back', false);
-			this.wizard.toggleBtnActiveState('next', false);
-			this.wizard.toggleBtnActiveState('complete', false);
+			this.wizard.toggleBtnActiveState('next', pending);
+			this.wizard.toggleBtnActiveState('complete', pending);
+			if (!pending && this.hasPreviewUrls)
+			{
+				this.enablePreviewReady();
+			}
 		});
 		this.documentSetup.subscribe('showBlockEditor', showBlockEditorHandler);
 		this.documentSend.subscribe('showPlaceholderEditor', showPlaceholderEditorHandler);
+		this.#regionalSettings.subscribe(
+			this.#regionalSettings.events.onEditDocument,
+			showPlaceholderEditorHandler,
+		);
 	}
 
-	async #onReplaceDocument(event: BaseEvent<{ documentData: DocumentDetails }>): Promise<void>
+	#onReplaceDocument(event: BaseEvent): void
 	{
-		const documentData = event?.getData?.()?.documentData;
+		const data = event.getData();
+		data.previewPromise = this.#refreshReplacedDocument(data.documentData);
+	}
+
+	async #refreshReplacedDocument(documentData: DocumentDetails): Promise<void>
+	{
 		if (!documentData)
 		{
 			return;
@@ -361,6 +570,7 @@ export class B2ESignSettings extends SignSettings
 		{
 			this.documentsGroup.set(documentData.uid, documentData);
 		}
+		await this.#syncHandOutContext();
 
 		if (this.editedDocument?.uid === documentData.uid)
 		{
@@ -368,7 +578,8 @@ export class B2ESignSettings extends SignSettings
 		}
 
 		this.documentSend.setDocumentsBlock(this.documentsGroup);
-		this.#regionalSettings.documentsGroup = this.documentsGroup;
+		this.#regionalSettings.beginDocumentPreviewReload(documentData.uid);
+		this.#updateRegionalSettingsDocumentsGroup();
 
 		if (this.isGroupDocuments())
 		{
@@ -385,6 +596,8 @@ export class B2ESignSettings extends SignSettings
 		finally
 		{
 			this.#waitingForPreviewAfterReplace = false;
+			// Mini-preview is store-backed and races with page generation: reload only after pages settle.
+			this.#regionalSettings.reloadDocumentPreview(documentData.uid);
 		}
 	}
 
@@ -396,15 +609,21 @@ export class B2ESignSettings extends SignSettings
 		}
 
 		this.wizard.toggleBtnActiveState('next', true);
-		this.pagesLoadingPromise.finally(() => {
-			this.wizard.toggleBtnActiveState('next', false);
-		});
+		const pagesLoadingPromise = this.pagesLoadingPromise;
+		pagesLoadingPromise.finally(() => {
+			if (pagesLoadingPromise === this.pagesLoadingPromise && !this.documentSetup.isEditorFlowPending)
+			{
+				this.wizard.toggleBtnActiveState('next', false);
+			}
+		}).catch(() => {});
 	}
 
 	#enableNextWhenPreviewReady(): void
 	{
-		if (this.documentSetup.isEditorFlowPending)
+		if (this.documentSetup.isEditorFlowPending || this.#pendingBatchDocuments.size > 0)
 		{
+			this.wizard.toggleBtnActiveState('next', true);
+
 			return;
 		}
 
@@ -416,12 +635,16 @@ export class B2ESignSettings extends SignSettings
 		}
 
 		this.wizard.toggleBtnActiveState('next', true);
-		this.pagesLoadingPromise.finally(() => {
-			if (!this.documentSetup.isEditorFlowPending)
+		const pagesLoadingPromise = this.pagesLoadingPromise;
+		// a refusal of the pages must return the button to work too, so the unblocking hangs on
+		// finally; the catch only keeps that refusal from surfacing as unhandled
+		pagesLoadingPromise.finally(() => {
+			if (pagesLoadingPromise === this.pagesLoadingPromise
+				&& !this.documentSetup.isEditorFlowPending && this.#pendingBatchDocuments.size === 0)
 			{
 				this.wizard.toggleBtnActiveState('next', false);
 			}
-		});
+		}).catch(() => {});
 	}
 
 	#onReplaceDocumentStart(): void
@@ -432,12 +655,15 @@ export class B2ESignSettings extends SignSettings
 	#onReplaceDocumentFinish(event: BaseEvent<{ isSuccess: boolean }>): void
 	{
 		const data = event?.getData?.() ?? event?.data ?? {};
-		if (data?.isSuccess !== false)
+		if (data.isSuccess === true)
 		{
+			this.enablePreviewReady();
+			this.#enableNextWhenPreviewReady();
+
 			return;
 		}
 
-		this.wizard.toggleBtnActiveState('next', false);
+		this.wizard.toggleBtnActiveState('next', data.stateUnavailable === true);
 	}
 
 	#onDocumentSetupClearFiles(): void
@@ -447,7 +673,7 @@ export class B2ESignSettings extends SignSettings
 			return;
 		}
 
-		if (this.documentsGroup.size > 0)
+		if (this.documentsGroup.size > 0 && this.#pendingBatchDocuments.size === 0)
 		{
 			this.wizard.toggleBtnActiveState('next', false);
 		}
@@ -477,7 +703,7 @@ export class B2ESignSettings extends SignSettings
 		documentDetails.title = Text.encode(title);
 		this.documentsGroup.set(uid, documentDetails);
 
-		this.#regionalSettings.documentsGroup = this.documentsGroup;
+		this.#updateRegionalSettingsDocumentsGroup();
 
 		if (!this.isGroupDocuments())
 		{
@@ -530,7 +756,7 @@ export class B2ESignSettings extends SignSettings
 
 	enablePreviewReady(): void
 	{
-		if (this.#preventPreviewReady)
+		if (this.#preventPreviewReady || this.documentSetup.isEditorFlowPending)
 		{
 			return;
 		}
@@ -547,6 +773,12 @@ export class B2ESignSettings extends SignSettings
 		// Reset until the new pages finish loading, otherwise #processSetupData() re-enables "next"
 		// on the stale flag and the user can advance past a still-loading document.
 		this.hasPreviewUrls = false;
+		if (this.#previewDocumentUid !== null)
+		{
+			this.documentSetup.invalidateDocumentPages(this.#previewDocumentUid);
+		}
+		this.#previewDocumentUid = documentData.uid;
+		this.documentSetup.invalidateDocumentPages(documentData.uid);
 		await super.renderPages(documentData, preparedPages, isSelectBlank);
 	}
 
@@ -686,6 +918,7 @@ export class B2ESignSettings extends SignSettings
 
 		this.#scrollToTop();
 		this.documentSetup.documentCounters?.update(this.documentsGroup.size);
+		await this.#syncHandOutContext();
 		this.#resetDocument();
 		this.#enableNextWhenPreviewReady();
 	}
@@ -695,19 +928,6 @@ export class B2ESignSettings extends SignSettings
 		if (!this.documentsGroupUids.includes(uid))
 		{
 			this.documentsGroupUids.push(uid);
-		}
-	}
-
-	/**
-	 * The opposite of addInDocumentsGroupUids(): the order of the list is the order of the documents
-	 * in the group, so the entry is cut out and the rest keeps its places.
-	 */
-	#removeFromDocumentsGroupUids(uid: string): void
-	{
-		const index = this.documentsGroupUids.indexOf(uid);
-		if (index !== -1)
-		{
-			this.documentsGroupUids.splice(index, 1);
 		}
 	}
 
@@ -763,6 +983,25 @@ export class B2ESignSettings extends SignSettings
 		deletedElement?.remove();
 	}
 
+	async #ensureDocumentsGroupId(isCurrent: () => boolean = () => true): Promise<number>
+	{
+		if (this.groupId > 0)
+		{
+			return this.groupId;
+		}
+
+		this.#groupCreation ??= this.#api.createDocumentsGroup().finally(() => {
+			this.#groupCreation = null;
+		});
+		const { groupId } = await this.#groupCreation;
+		if (isCurrent())
+		{
+			this.groupId = groupId;
+		}
+
+		return groupId;
+	}
+
 	async #attachGroupToDocument(documentData): Promise<void>
 	{
 		if (this.isTemplateMode())
@@ -770,11 +1009,7 @@ export class B2ESignSettings extends SignSettings
 			return;
 		}
 
-		if (!this.groupId)
-		{
-			const { groupId } = await this.#api.createDocumentsGroup();
-			this.groupId = groupId;
-		}
+		await this.#ensureDocumentsGroupId();
 
 		try
 		{
@@ -802,8 +1037,40 @@ export class B2ESignSettings extends SignSettings
 			this.documentsGroup.set(this.editedDocument.uid, updatedDocumentData);
 			this.addInDocumentsGroupUids(this.editedDocument.uid);
 			this.documentSend.setDocumentsBlock(this.documentsGroup);
-			this.#regionalSettings.documentsGroup = this.documentsGroup;
+			this.#updateRegionalSettingsDocumentsGroup();
+			await this.#syncHandOutContext();
 		}
+	}
+
+	#hasDocumentPlaceholders(documentDetails: DocumentDetails): boolean
+	{
+		if (Type.isBoolean(documentDetails.hasPlaceholders))
+		{
+			return documentDetails.hasPlaceholders;
+		}
+
+		// the flag is not stored on every document, so the blank it is built from answers instead
+		const { blankId } = documentDetails;
+		if (!Type.isNumber(blankId))
+		{
+			return false;
+		}
+
+		return this.documentSetup.blankSelector.getBlank(blankId)?.getLayout().dataset.hasPlaceholders === 'true';
+	}
+
+	#updateRegionalSettingsDocumentsGroup(): void
+	{
+		const documentsGroup = new Map();
+		for (const [uid, documentDetails] of this.documentsGroup)
+		{
+			documentsGroup.set(uid, {
+				...documentDetails,
+				hasPlaceholders: this.#hasDocumentPlaceholders(documentDetails),
+			});
+		}
+
+		this.#regionalSettings.documentsGroup = documentsGroup;
 	}
 
 	#togglePreviewDocumentDropdown(): void
@@ -841,6 +1108,7 @@ export class B2ESignSettings extends SignSettings
 			this.#removeDocumentElement(id);
 			this.documentSend.deleteDocument(uid);
 			this.documentsGroup.delete(uid);
+			await this.#syncHandOutContext();
 			this.deleteFromDocumentsGroupUids(uid);
 			this.documentSetup.blankSelector.enableSelectedBlank(blankId);
 			this.documentSetup.deleteDocumentFromList(blankId);
@@ -915,6 +1183,44 @@ export class B2ESignSettings extends SignSettings
 				role: memberData?.role ?? null,
 			};
 		});
+	}
+
+	/**
+	 * Stored before the members of the template are set up: the server builds them by the method.
+	 */
+	async #saveProcessingSettings(): Promise<void>
+	{
+		if (!this.isTemplateMode())
+		{
+			return;
+		}
+
+		const { processingMethod, responsible } = this.#companyParty.getParties();
+		const settings = normalizeProcessingSettings({
+			processingMethod,
+			responsibleEntityType: responsible.entityType,
+			responsibleEntityId: responsible.entityId,
+			taskEnabled: responsible.taskEnabled,
+			taskDeadlineDays: responsible.taskDeadlineDays,
+		});
+
+		const changedUids = [...this.documentsGroup.keys()].filter((uid: string): boolean => {
+			const storedSettings = this.#getStoredProcessingSettings(uid);
+
+			return Object.keys(settings).some((key: string): boolean => settings[key] !== storedSettings[key]);
+		});
+
+		await Promise.all(
+			changedUids.map((uid: string) => this.#api.modifyProcessingSettings(uid, settings)),
+		);
+		changedUids.forEach((uid: string) => this.#savedProcessingSettings.set(uid, settings));
+	}
+
+	#getStoredProcessingSettings(uid: string): ProcessingSettings
+	{
+		return this.#savedProcessingSettings.get(uid)
+			?? normalizeProcessingSettings(this.documentsGroup.get(uid) ?? {})
+		;
 	}
 
 	#isTemplateModeForCompany(): boolean
@@ -1015,7 +1321,28 @@ export class B2ESignSettings extends SignSettings
 		return { members, signerParty };
 	}
 
-	#parseMembers(loadedMembers: SetupMember[]): { [$Keys<typeof MemberRole>]: number[]; }
+	#getHandOutCompanyContext(): HandOutCompanyContext
+	{
+		const { company, representative } = this.#companyParty.getParties();
+		const { members } = this.#makeSetupMembers();
+		const assignee = members.find((member) => member.role === MemberRole.assignee);
+		if (!Number.isInteger(company?.entityId) || company.entityId <= 0
+			|| !Number.isInteger(representative?.entityId) || representative.entityId <= 0
+			|| ![EntityType.USER, EntityType.STRUCTURE_NODE_ROLE].includes(representative.entityType)
+			|| !Number.isInteger(assignee?.party) || assignee.party <= 0)
+		{
+			throw new Error('Invalid hand-out company context');
+		}
+
+		return {
+			companyId: company.entityId,
+			representativeId: representative.entityId,
+			representativeType: representative.entityType,
+			party: assignee.party,
+		};
+	}
+
+	#parseMembers(loadedMembers: SetupMember[]): { [MemberRoleType]: number[]; }
 	{
 		return loadedMembers.reduce((acc, member) => {
 			const { entityType, entityId } = member;
@@ -1047,8 +1374,16 @@ export class B2ESignSettings extends SignSettings
 		if (setupData.groupId)
 		{
 			const documentsGroupData = await this.#api.getDocumentListInGroup(setupData.groupId);
-			for (const item of documentsGroupData)
-			{
+			const documents = documentsGroupData.length > 0 ? documentsGroupData : [setupData];
+			const iterator = documents[Symbol.iterator]();
+			const applyNextDocument = async (): Promise<void> => {
+				const next = iterator.next();
+				if (next.done)
+				{
+					return undefined;
+				}
+
+				const item = next.value;
 				this.addInDocumentsGroupUids(item.uid);
 
 				const blocks = await this.#api.loadBlocksByDocument(item.uid);
@@ -1056,7 +1391,10 @@ export class B2ESignSettings extends SignSettings
 				this.documentsGroup.set(item.uid, updatedItem);
 				this.documentSetup.renderDocumentBlock(updatedItem);
 				this.documentSetup.blankSelector.disableSelectedBlank(updatedItem.blankId);
-			}
+
+				return applyNextDocument();
+			};
+			await applyNextDocument();
 			this.groupId = setupData.groupId;
 			this.documentSetup.documentCounters?.update(this.documentsGroup.size);
 			this.#resetDocument();
@@ -1072,7 +1410,18 @@ export class B2ESignSettings extends SignSettings
 		}
 
 		const firstDocument = this.getFirstDocumentDataFromGroup();
-		const { entityId, representativeId, companyUid, companyEntityId, hcmLinkCompanyId } = firstDocument;
+		const {
+			entityId,
+			representativeId,
+			companyUid,
+			companyEntityId,
+			hcmLinkCompanyId,
+			processingMethod,
+			responsibleEntityType,
+			responsibleEntityId,
+			taskEnabled,
+			taskDeadlineDays,
+		} = firstDocument;
 		this.documentSend.documentData = this.documentsGroup;
 		this.documentSend.restoreSavedLanguage();
 
@@ -1100,6 +1449,14 @@ export class B2ESignSettings extends SignSettings
 			);
 		}
 
+		this.#companyParty.loadProcessingSettings({
+			processingMethod,
+			responsibleEntityType,
+			responsibleEntityId,
+			taskEnabled,
+			taskDeadlineDays,
+		});
+
 		const parsedMembers = this.#parseMembers(members);
 		const { signers = [], assignees = [] } = parsedMembers;
 
@@ -1114,10 +1471,8 @@ export class B2ESignSettings extends SignSettings
 			);
 		}
 
-		if (signers.length > 0)
-		{
-			this.#userParty.load(signers);
-		}
+		await this.#userParty.load(signers);
+		await this.#syncHandOutContext();
 
 		this.#companyParty.loadValidator(members);
 
@@ -1143,7 +1498,7 @@ export class B2ESignSettings extends SignSettings
 		return true;
 	}
 
-	#getSetupStep(signSettings: B2ESignSettings, documentUid?: string): $Values<Metadata>
+	#getSetupStep(signSettings: B2ESignSettings, documentUid?: string): Metadata[string]
 	{
 		return {
 			get content(): HTMLElement
@@ -1155,6 +1510,11 @@ export class B2ESignSettings extends SignSettings
 			},
 			title: Loc.getMessage('SIGN_SETTINGS_B2B_LOAD_DOCUMENT'),
 			beforeCompletion: async () => {
+				if (this.#pendingBatchDocuments.size > 0)
+				{
+					return false;
+				}
+
 				const blankIsSelected = this.documentSetup.blankSelector.selectedBlankId !== 0;
 				if (blankIsSelected || this.documentSetup.isFileAdded)
 				{
@@ -1211,7 +1571,7 @@ export class B2ESignSettings extends SignSettings
 		};
 	}
 
-	#getCompanyStep(signSettings: B2ESignSettings): $Values<Metadata>
+	#getCompanyStep(signSettings: B2ESignSettings): Metadata[string]
 	{
 		const titleLocCode = this.isTemplateMode()
 			? 'SIGN_SETTINGS_B2E_ROUTES'
@@ -1227,6 +1587,11 @@ export class B2ESignSettings extends SignSettings
 				if (signSettings.isTemplateMode())
 				{
 					signSettings.#companyParty.setEditorAvailability(isTemplateModeForCompany);
+				}
+
+				if (!signSettings.isTemplateMode() || isTemplateModeForCompany)
+				{
+					signSettings.#companyParty.setEditorVisibility(!signSettings.#isStageOrderEnabled());
 				}
 				SignSettingsItemCounter.numerate(layout);
 
@@ -1257,12 +1622,13 @@ export class B2ESignSettings extends SignSettings
 						// eslint-disable-next-line no-await-in-loop
 						await this.#companyParty.save(uid);
 					}
+					await this.#saveProcessingSettings();
 					// After the company is stored, so that the document already knows the provider the
 					// answer depends on, and before the step is left, so that the person who may not sign
 					// as the head is corrected on the screen where he was chosen.
 					await this.#companyParty.validateRepresentativeSigningMethod(this.#documentUid);
 					this.#regionalSettings.companyId = this.#companyParty.getSelectedCompanyId();
-					this.#regionalSettings.documentsGroup = this.documentsGroup;
+					this.#updateRegionalSettingsDocumentsGroup();
 
 					this.editor.setSenderType(initiatedByType);
 
@@ -1291,7 +1657,7 @@ export class B2ESignSettings extends SignSettings
 		};
 	}
 
-	#getRegionalSettingsStep(signSettings: B2ESignSettings, documentUid: string): $Values<Metadata>
+	#getRegionalSettingsStep(signSettings: B2ESignSettings, documentUid: string): Metadata[string]
 	{
 		return {
 			get content(): HTMLElement
@@ -1324,27 +1690,63 @@ export class B2ESignSettings extends SignSettings
 		};
 	}
 
-	#getEmployeeStep(signSettings: B2ESignSettings): $Values<Metadata>
+	#getEmployeeStep(signSettings: B2ESignSettings): Metadata[string]
 	{
 		return {
 			get content(): HTMLElement
 			{
 				const layout = signSettings.#userParty.getLayout();
+				void signSettings.#syncHandOutContext();
 				SignSettingsItemCounter.numerate(layout);
 
 				return layout;
 			},
 			title: Loc.getMessage('SIGN_SETTINGS_B2E_EMPLOYEES'),
+			events: {
+				onBeforeRenderStep: () => {
+					signSettings.#userParty.loadPreselectedSigners(
+						signSettings.#preselectedSigners,
+					);
+				},
+			},
 			beforeCompletion: async () => {
 				try
 				{
+					await this.#syncHandOutContext();
 					const isValid = this.#userParty.validate();
 					if (!isValid)
 					{
 						return isValid;
 					}
 
-					this.editor.entityData = await this.#setupParties();
+					const recipientPreparation = await prepareHandOutRecipients(
+						this.#userParty,
+						this.documentsGroup,
+						this.#api.wizardRecipients,
+					);
+					if (recipientPreparation.selection?.enabled === true
+						&& recipientPreparation.preview?.canContinue !== true)
+					{
+						return false;
+					}
+					const isHandOutOnly = recipientPreparation.selection?.enabled === true
+						&& recipientPreparation.preview?.signerCount === 0
+						&& recipientPreparation.preview.handOutCount > 0
+					;
+					if (isHandOutOnly)
+					{
+						const response = await this.#api.wizardRecipients.prepareHandOutOnly({
+							...recipientPreparation.selection,
+							documentIds: [...this.documentsGroup.values()].map((document) => document.id),
+							companyContext: this.#getHandOutCompanyContext(),
+						});
+						if (response?.prepared !== true)
+						{
+							throw new Error('Hand-out preparation failed');
+						}
+					}
+					this.editor.entityData = isHandOutOnly ? [] : await this.#setupParties();
+					this.documentSend.setRecipientComposition(recipientPreparation.selection);
 
 					const { uid, isTemplate, entityId, hasPlaceholders } = this.documentSetup.setupData;
 					const blocks = await this.documentSetup.loadBlocks(uid);
@@ -1368,18 +1770,94 @@ export class B2ESignSettings extends SignSettings
 
 	async #executeDocumentSendActions(): Promise<void>
 	{
-		const partiesData = this.#companyParty.getParties();
-		Object.assign(partiesData, {
-			employees: this.#userParty.getEntities().map((entity) => {
-				return {
-					entityType: entity.entityType,
-					entityId: entity.entityId,
-				};
-			}),
-		});
+		const partiesData = this.#getPartiesDataForPreview();
+		Object.assign(partiesData, { employees: this.#getSelectedEmployees() });
 		this.documentSend.documentData = this.documentsGroup;
 		this.documentSend.resetUserPartyPopup();
 		this.documentSend.setPartiesData(partiesData);
+	}
+
+	#getPartiesDataForPreview(): PartiesPreviewData
+	{
+		const { representative, company, validation } = this.#companyParty.getParties();
+		const partiesData = { representative, company, validation };
+		if (!this.#isStageOrderEnabled())
+		{
+			return partiesData;
+		}
+
+		return {
+			...partiesData,
+			validation: partiesData.validation.filter((item): boolean => item.role !== MemberRole.editor),
+		};
+	}
+
+	#isStageOrderEnabled(): boolean
+	{
+		return this.#stageOrderEnabled === true
+			&& this.documentSetup.setupData?.initiatedByType === DocumentInitiated.company
+		;
+	}
+
+	/**
+	 * @return {Array<{entityType: string, entityId: number}>} the sources the signers are picked by -
+	 *     a user of his own, a department, a signers list or another document
+	 */
+	#getSelectedEmployees(): Array<{ entityType: string, entityId: number }>
+	{
+		return this.#userParty.getEntities().map((entity: CardItem) => {
+			return {
+				entityType: entity.entityType,
+				entityId: entity.entityId,
+			};
+		});
+	}
+
+	async #syncHandOutContext(): Promise<void>
+	{
+		await this.#userParty.setHandOutContext(getHandOutDocumentContext(this.documentsGroup));
+	}
+
+	async #returnToEmployeesAfterCompositionChange(): Promise<void>
+	{
+		try
+		{
+			await this.#syncHandOutContext();
+			await this.#userParty.refreshRecipientPreview();
+			this.documentSend.setRecipientComposition(this.#userParty.getRecipientSelection());
+		}
+		catch (error)
+		{
+			console.error(error);
+		}
+		finally
+		{
+			this.wizard.moveOnStep(this.#isRegionalSettingsStepEnabled() ? 3 : 2);
+		}
+	}
+
+	/**
+	 * The member is already out of the document: the window of the preparation asked for it and the
+	 * banner rewrote the composition on the server. Here the wizard catches up with that.
+	 *
+	 * A signer picked by name leaves the selection too, so a second pass of the step of the employees
+	 * does not put him back. A signer that came from a department, a signers list or another document
+	 * stays in the selection: the wizard stores the source, the server expands it, and the next pass
+	 * of the step brings him back - a known limitation of the action.
+	 */
+	async #onMemberRemovedFromSigning(userId: number): Promise<void>
+	{
+		if (!Number.isInteger(userId) || userId <= 0)
+		{
+			return;
+		}
+
+		this.#userParty.removeUser(userId);
+		await this.#syncHandOutContext();
+
+		// The list of the send step is built out of what the server answers, so it drops the member
+		// however he was picked.
+		await this.documentSend.refreshEmployees(this.#getSelectedEmployees());
 	}
 
 	async #executeEditorActions(editorData: {
@@ -1426,10 +1904,94 @@ export class B2ESignSettings extends SignSettings
 				return layout;
 			},
 			title: Loc.getMessage(titleLocCode),
-			beforeCompletion: async () => {
-				return this.documentSend.sendForSign();
-			},
+			beforeCompletion: preventConcurrentExecution(async () => {
+				this.#placeholderWarningCancelled = false;
+				let cancelled = false;
+				let resolveCancellation = () => {};
+				const cancellation = new Promise((resolve) => {
+					resolveCancellation = resolve;
+				});
+				const currentSidePanel = BX.SidePanel.Instance.getTopSlider();
+				const onSliderClose = () => {
+					cancelled = true;
+					this.#placeholderWarningCancelled = true;
+					this.documentSend.cancelWizardOperation();
+					resolveCancellation();
+				};
+
+				const preventRepeatedCompletion = (event: MouseEvent) => {
+					if (
+						Type.isElementNode(event.target)
+						&& event.target.closest('.sign-wizard__footer_button.ui-btn-wait')
+					)
+					{
+						event.preventDefault();
+						event.stopImmediatePropagation();
+					}
+				};
+
+				if (currentSidePanel)
+				{
+					EventEmitter.subscribe(currentSidePanel, 'SidePanel.Slider:onCloseStart', onSliderClose);
+				}
+
+				Event.bind(document, 'click', preventRepeatedCompletion, { capture: true });
+
+				try
+				{
+					const groupId = Type.isNumber(this.groupId) && this.groupId > 0
+						? this.groupId
+						: null
+					;
+					const shouldContinue = await this.#validatePlaceholdersBeforeSend(
+						groupId,
+						() => cancelled,
+						cancellation,
+					);
+
+					if (cancelled)
+					{
+						return false;
+					}
+
+					if (!shouldContinue)
+					{
+						this.#placeholderWarningCancelled = true;
+
+						return false;
+					}
+
+					return await this.documentSend.sendForSign();
+				}
+				finally
+				{
+					Event.unbind(document, 'click', preventRepeatedCompletion, { capture: true });
+
+					if (currentSidePanel)
+					{
+						EventEmitter.unsubscribe(
+							currentSidePanel,
+							'SidePanel.Slider:onCloseStart',
+							onSliderClose,
+						);
+					}
+				}
+			}),
 		};
+	}
+
+	async #validatePlaceholdersBeforeSend(
+		groupId: ?number,
+		isCancelled: () => boolean,
+		cancellation: Promise<void>,
+	): Promise<boolean>
+	{
+		return shouldContinueWithUnsupportedB2ePlaceholders(
+			this.#api,
+			groupId,
+			[...this.documentsGroup.values()],
+			{ isCancelled, cancellation },
+		);
 	}
 
 	getStepsMetadata(signSettings: this, documentUid: ?string, templateUid?: string): Metadata
@@ -1465,6 +2027,10 @@ export class B2ESignSettings extends SignSettings
 	async init(uid: ?string, templateUid: string)
 	{
 		await super.init(uid, templateUid);
+		if (Type.isStringFilled(uid) && !this.isTemplateMode())
+		{
+			this.documentSend.prepareProgressOverlay();
+		}
 		this.#setPreviewDocumentDropdownItems();
 
 		if (this.isEditMode())
@@ -1531,30 +2097,35 @@ export class B2ESignSettings extends SignSettings
 	{
 		const analytics = this.getAnalytics();
 
-		if (Type.isPlainObject(steps.setup))
+		const setupStep = steps.setup;
+		if (Type.isPlainObject(setupStep))
 		{
-			steps.setup.beforeCompletion = decorateResultBeforeCompletion(
-				steps.setup.beforeCompletion,
+			setupStep.beforeCompletion = decorateResultBeforeCompletion(
+				setupStep.beforeCompletion,
 				() => this.#sendAnalyticsOnSetupStep(analytics, documentUid),
 				() => this.#sendAnalyticsOnSetupError(analytics),
 			);
 		}
 
-		if (Type.isPlainObject(steps.company))
+		const companyStep = steps.company;
+		if (Type.isPlainObject(companyStep))
 		{
-			steps.company.beforeCompletion = decorateResultBeforeCompletion(
-				steps.company.beforeCompletion,
+			companyStep.beforeCompletion = decorateResultBeforeCompletion(
+				companyStep.beforeCompletion,
 				() => this.#sendAnalyticsOnCompanyStepSuccess(analytics),
 				() => this.#sendAnalyticsOnCompanyStepError(analytics),
 			);
 		}
 
-		if (Type.isPlainObject(steps.send))
+		const sendStep = steps.send;
+		if (Type.isPlainObject(sendStep))
 		{
-			steps.send.beforeCompletion = decorateResultBeforeCompletion(
-				steps.send.beforeCompletion,
+			sendStep.beforeCompletion = decorateResultBeforeCompletion(
+				sendStep.beforeCompletion,
 				() => this.#sendAnalyticsOnSendStepSuccess(analytics, this.documentSetup.setupData.uid),
-				() => this.#sendAnalyticsOnSendStepError(analytics, this.documentSetup.setupData.uid),
+				() => (this.#placeholderWarningCancelled
+					? undefined
+					: this.#sendAnalyticsOnSendStepError(analytics, this.documentSetup.setupData.uid)),
 			);
 		}
 	}
@@ -1668,137 +2239,158 @@ export class B2ESignSettings extends SignSettings
 		}
 	}
 
-	/**
-	 * Batch documents are already created and attached to the group by the server, so the group
-	 * API is not called again here: only the wizard state catches up. Order of items repeats
-	 * the order of files chosen by the user.
-	 */
 	async #onBatchDocumentsAdded(event: BaseEvent): Promise<void>
 	{
 		const {
 			groupId,
 			items = [],
 			reservationToken = null,
+			isCurrent,
 			resolveGroup = null,
 		} = event.getData() ?? {};
-		try
+		if (!isCurrent())
 		{
-			const groupAccepted = this.#adoptBatchGroupId(groupId);
-			resolveGroup?.(groupAccepted);
-			if (!groupAccepted)
-			{
-				this.#reportBatchDocumentsFailed(items.filter((item) => item.success === true));
+			resolveGroup?.(false);
 
-				return;
-			}
-
-			await this.#applyBatchDocuments(items, reservationToken);
+			return;
 		}
-		finally
+
+		const groupAccepted = this.#adoptBatchGroupId(groupId);
+		resolveGroup?.(groupAccepted);
+		if (!groupAccepted)
 		{
-			// A safety net for the paths that return before the counter is synchronised: releasing
-			// a token that is already gone does nothing.
+			// the documents of the commit stay out of the wizard: the rows of their files say so
+			// instead of showing them as uploaded, and the places they held go back to the limit
+			this.documentSetup.failBatchDocuments(
+				items.filter((item) => item.success === true).map((item) => String(item.fileId)),
+			);
 			this.documentSetup.releaseBatchReservation(reservationToken);
+
+			return;
 		}
+
+		const documents: Map<number, PendingBatchDocument> = new Map();
+		items.filter((item) => item.success === true && Type.isNumber(item.documentId) && item.documentId > 0)
+			.forEach((item) => {
+				if (!documents.has(item.documentId))
+				{
+					documents.set(item.documentId, {
+						item, fileIds: [], reservationToken, isCurrent, loading: false,
+					});
+				}
+				documents.get(item.documentId).fileIds.push(String(item.fileId));
+			})
+		;
+		documents.forEach((pending, documentId) => this.#pendingBatchDocuments.set(documentId, pending));
+		await this.#applyBatchDocuments([...documents.values()]);
 	}
 
-	async #applyBatchDocuments(
-		items: Array<AddGroupDocumentsItem>,
-		reservationToken: ?number = null,
-	): Promise<void>
+	async #applyBatchDocuments(documents: PendingBatchDocument[]): Promise<void>
 	{
-		const successItems = items.filter((item) => item.success === true);
-		if (successItems.length === 0)
+		if (documents.length === 0)
 		{
 			return;
 		}
 
-		const loadings = this.#loadBatchDocuments(successItems.map((item) => item.uid));
-		const failedItems = [];
-		let firstBatchDocument = null;
-		let previewRendering = null;
-		for (const [index, item] of successItems.entries())
+		this.wizard.toggleBtnActiveState('next', true);
+		for (const pending of documents)
 		{
-			// requests are already in flight; awaiting them by index keeps the order of the batch
+			pending.loading = true;
+		}
+
+		this.documentSetup.startBatchAdoption();
+		try
+		{
+			await this.#adoptBatchDocuments(documents);
+		}
+		finally
+		{
+			// every exit of the adoption passes here, the early ones by the check of actuality
+			// included: otherwise the step stays blocked with nothing left to unblock it
+			this.#enableNextWhenPreviewReady();
+			// last, so that a window closed during the adoption takes the documents left over
+			// off the group with a settled map and a released step behind it
+			this.documentSetup.finishBatchAdoption();
+		}
+	}
+
+	async #adoptBatchDocuments(documents: PendingBatchDocument[]): Promise<void>
+	{
+		const loadings = this.#loadBatchDocuments(documents.map(({ item }) => item.uid));
+		let firstDocument = null;
+		for (const [index, pending] of documents.entries())
+		{
 			// eslint-disable-next-line no-await-in-loop
 			const documentData = await loadings[index];
+			if (!pending.isCurrent())
+			{
+				return;
+			}
+
+			const { item, fileIds, reservationToken } = pending;
+			pending.loading = false;
 			if (documentData === null)
 			{
-				failedItems.push(item);
+				this.documentSetup.failBatchDocuments(fileIds);
 				continue;
 			}
 
 			try
 			{
-				// the placeholder flag is known to the server only: the blanks of a batch are
-				// created there and never reach the tiles of the blank selector
+				// eslint-disable-next-line no-await-in-loop
+				const named = await this.documentSetup.applyCombinedImageDocumentTitle(documentData, fileIds.length);
+				if (!pending.isCurrent())
+				{
+					return;
+				}
 				const documentDetails = {
-					...documentData,
+					...named,
 					groupId: this.groupId,
-					hasPlaceholders: item.hasPlaceholders === true,
+					hasPlaceholders: Type.isBoolean(named.hasPlaceholders)
+						? named.hasPlaceholders
+						: item.hasPlaceholders === true,
 				};
+				this.documentSetup.renderDocumentBlock(documentDetails);
 				this.documentsGroup.set(item.uid, documentDetails);
 				this.addInDocumentsGroupUids(item.uid);
-				this.documentSetup.renderDocumentBlock(documentDetails);
 				this.documentSetup.blankSelector.disableSelectedBlank(documentDetails.blankId);
-				if (firstBatchDocument === null)
-				{
-					firstBatchDocument = documentDetails;
-
-					// The dropdown selects documentSetup.setupData.uid, so setting it keeps the preview
-					// and the selected item on the same document even when the group already had documents.
-					this.documentSetup.setupData = documentDetails;
-
-					// the preview needs the first document only, so it starts without waiting for the rest.
-					// Batch documents already exist on the server, so their pages may be prepared before
-					// waitForPagesList() subscribes to blankIsReady.
-					// A failed preview must not stop the rest of the batch from reaching the wizard.
-					previewRendering = this.renderPages(documentDetails, true, false).catch(() => null);
-				}
+				this.documentSetup.recoverBatchDocument(item.documentId);
+				this.documentSetup.documentCounters?.update(this.documentsGroup.size);
+				this.documentSetup.releaseBatchReservation(reservationToken, 1);
+				firstDocument ??= documentDetails;
+				// the map keeps the documents the wizard has not taken yet, so the entry goes last:
+				// anything above may throw, and the document is then still not taken
+				this.#pendingBatchDocuments.delete(item.documentId);
 			}
 			catch
 			{
-				// the document did not make it into the wizard, so it must not stay in the group
-				// either: a row showing a failure while its document goes to the signing is worse
-				// than both. The rest of the batch is applied as usual.
+				// a half-applied document is not in the wizard and must not look like it is: the row
+				// of the file reports the failure and offers a repeat, while the document itself
+				// stays pending until the wizard either takes it or takes it off the group
 				this.documentsGroup.delete(item.uid);
-				this.#removeFromDocumentsGroupUids(item.uid);
-				failedItems.push(item);
-				if (firstBatchDocument?.uid === item.uid)
-				{
-					// the role of the first document goes to the next one that makes it through:
-					// it sets the preview and the selected item on a document of the group
-					firstBatchDocument = null;
-					previewRendering = null;
-				}
+				this.deleteFromDocumentsGroupUids(item.uid);
+				this.documentSetup.failBatchDocuments(fileIds);
 			}
 		}
 
-		await this.#discardBatchDocuments(failedItems);
-		this.#reportBatchDocumentsFailed(failedItems);
-		this.documentSetup.documentCounters?.update(this.documentsGroup.size);
-		// The places of this commit are held by the counter from here on, so the reservation goes
-		// right away. Keeping it until the preview is ready would count these documents twice, and
-		// a selection made in the meantime would be rejected by a limit that is not reached.
-		this.documentSetup.releaseBatchReservation(reservationToken);
 		this.documentSend.setDocumentsBlock(this.documentsGroup);
-		this.#regionalSettings.documentsGroup = this.documentsGroup;
+		this.#updateRegionalSettingsDocumentsGroup();
 		this.#disableDocumentSectionIfLimitReached();
-
-		if (firstBatchDocument === null)
+		if (firstDocument !== null)
 		{
-			return;
+			this.documentSetup.setupData = firstDocument;
+			await this.renderPages(firstDocument, true, false).catch(() => null);
+			if (!documents[0].isCurrent())
+			{
+				return;
+			}
+
+			if (this.isGroupDocuments())
+			{
+				this.#setPreviewDocumentDropdownItems();
+			}
+			this.#togglePreviewDocumentDropdown();
 		}
-
-		await previewRendering;
-
-		if (this.isGroupDocuments())
-		{
-			this.#setPreviewDocumentDropdownItems();
-		}
-
-		this.#togglePreviewDocumentDropdown();
-		this.#enableNextWhenPreviewReady();
 	}
 
 	/**
@@ -1808,54 +2400,61 @@ export class B2ESignSettings extends SignSettings
 	 * progress of the sending walk the server composition of the group, so a document hidden from
 	 * the user would either be sent along with the rest or hold the completion of the process for
 	 * good. One repeat covers a removal that failed on the way.
+	 *
+	 * The step does not wait for this, but the limit does: a document leaves the group only once
+	 * its removal comes back, so its place stays held until then and is given back one by one as
+	 * the cleanup goes on. Otherwise the next selection passes the count of free places here and
+	 * is refused by the server, which still counts the documents being removed.
 	 */
-	async #discardBatchDocuments(items: Array<AddGroupDocumentsItem>): Promise<void>
+	async #discardBatchDocuments(documents: PendingBatchDocument[]): Promise<void>
 	{
-		for (const item of items)
-		{
-			const uid = item.uid;
-			if (!Type.isStringFilled(uid))
-			{
-				continue;
-			}
-
-			try
-			{
-				// eslint-disable-next-line no-await-in-loop
-				await this.#api.removeDocument(uid);
-				continue;
-			}
-			catch
-			{
-				// a single repeat, right away
-			}
-
-			try
-			{
-				// eslint-disable-next-line no-await-in-loop
-				await this.#api.removeDocument(uid);
-			}
-			catch
-			{
-				// The document stays in the group of the server. Nothing else here can take it out,
-				// and hiding the failure would be worse: the row of the file reports it, and the
-				// document itself shows up in the process the next time the group is read.
-			}
-		}
-	}
-
-	/**
-	 * The documents exist on the server but never made it into the wizard, so they would silently
-	 * stay out of the sending: the rows of their files say so instead of showing them as uploaded.
-	 */
-	#reportBatchDocumentsFailed(items: Array<AddGroupDocumentsItem>): void
-	{
-		if (items.length === 0)
+		const discarded = documents.filter(({ item }) => Type.isStringFilled(item?.uid));
+		if (discarded.length === 0)
 		{
 			return;
 		}
 
-		this.documentSetup.failBatchDocuments(items.map((item) => String(item.fileId)));
+		this.documentSetup.holdDiscardedDocuments(discarded.length);
+		let heldCount = discarded.length;
+		try
+		{
+			for (const { item } of discarded)
+			{
+				// eslint-disable-next-line no-await-in-loop
+				await this.#removeDiscardedDocument(item.uid);
+				heldCount--;
+				this.documentSetup.releaseDiscardedDocuments(1);
+			}
+		}
+		finally
+		{
+			this.documentSetup.releaseDiscardedDocuments(heldCount);
+		}
+	}
+
+	async #removeDiscardedDocument(uid: string): Promise<void>
+	{
+		try
+		{
+			await this.#api.removeDocument(uid);
+
+			return;
+		}
+		catch
+		{
+			// a single repeat, right away
+		}
+
+		try
+		{
+			await this.#api.removeDocument(uid);
+		}
+		catch
+		{
+			// The document stays in the group of the server. Nothing else here can take it out,
+			// and hiding the failure would be worse: the row of the file reports it, and the
+			// document itself shows up in the process the next time the group is read.
+		}
 	}
 
 	/**

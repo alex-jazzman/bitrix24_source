@@ -3,16 +3,25 @@
  */
 jn.define('more-menu', (require, exports, module) => {
 	const { animate } = require('animation');
+	const { setVoiceButton } = require('bitrix-gpt/button');
 	const { Feature } = require('feature');
 	const { Loc } = require('loc');
 	const { Type } = require('type');
 	const { Color, Indent } = require('tokens');
 	const { Haptics } = require('haptics');
 	const AppTheme = require('apptheme');
+	const { Icon } = require('assets/icons');
+	const { PopupMenu } = require('ui-system/popups/popup-menu');
 
 	const { MoreMenuHeader } = require('more-menu/block/header');
 	const { ToolsList } = require('more-menu/block/tools-list');
-	const { SettingsList, SETTINGS_SECTIONS } = require('more-menu/block/settings-list');
+	const {
+		SettingsList,
+		getSettingsSections,
+		getGoToWebItem,
+		OtpCodeAvailability,
+	} = require('more-menu/block/settings-list');
+	const { handleMenuItemClick } = require('more-menu/item-click');
 	const { MoreMenuCompany } = require('more-menu/block/company');
 	const { storeAppFontScale } = require('more-menu/block/company/app-font-scale');
 
@@ -21,7 +30,10 @@ jn.define('more-menu', (require, exports, module) => {
 	const { MenuNavigator } = require('more-menu/navigator');
 	const { MoreMenuPanel } = require('more-menu/ui/panel');
 	const {
+		getCountersFromStorage,
 		getMenuCounters,
+		mergeMenuCounters,
+		matchesAssignmentAcknowledgement,
 		getWhatsNewCounter,
 		updateMenuBadgeCounter,
 	} = require('more-menu/utils');
@@ -63,8 +75,10 @@ jn.define('more-menu', (require, exports, module) => {
 	const { isEmpty, isEqual } = require('utils/object');
 	const { debounce } = require('utils/function');
 	const { RefRegistry } = require('more-menu/ref-registry');
+	const { createMenuAnalytics, isMenuOnScreen } = require('my-company/analytics');
 
 	const MENU_LIST_ACTION_NAME = 'mobile.Menu.getMenu';
+	const MORE_MENU_LOADED_EVENT = 'MoreMenu::Loaded';
 	const SECONDS_IN_DAY = 86400;
 	const MORE_MENU_TEST_ID = 'more-menu';
 	const MORE_MENU_REFRESH_VIEW_REF_KEY = 'more_menu_refresh_view';
@@ -97,6 +111,7 @@ jn.define('more-menu', (require, exports, module) => {
 			this.menuNavigator = props.menuNavigator;
 			this.isComponentMounted = false;
 			this.unsubscribeFromAppearanceTextColorModeChange = null;
+			this.unsubscribeFromWhatsNewCounterChange = null;
 			this.ahaMomentCompletionCallback = null;
 
 			// kept out of state: the stub follows the floating layer by ref, without re-rendering the menu
@@ -108,14 +123,18 @@ jn.define('more-menu', (require, exports, module) => {
 			this.floatingPromoRequested = false;
 			// and a promo whose import failed waits here until the menu asks for its data again
 			this.floatingPromoFailed = false;
+			// the height last sent to the native side; null until the first one, so a zero is sent too
+			this.nativeBottomReserve = null;
 			// the read of the scale of the app font the mount starts: the promo waits for it, since its
 			// extension states the height of its card the moment it loads
 			this.appFontScaleStored = null;
+			this.isSearchButtonShown = false;
 
 			this.state = {
 				menuList: [],
 				loading: true,
 				counters: {},
+				assignmentNotification: null,
 				whatsNewCounter: getWhatsNewCounter(),
 				appearanceTextColorMode: null,
 				// the extension of the floating promo lands here once it is loaded
@@ -126,10 +145,20 @@ jn.define('more-menu', (require, exports, module) => {
 				prefix: MORE_MENU_TEST_ID,
 			});
 
+			this.menuLoadGeneration = 0;
+			this.userCounterUpdates = null;
 			this.handleUserCountersUpdate = this.handleUserCountersUpdate.bind(this);
 			this.handleWhatsNewCounterUpdate = this.handleWhatsNewCounterUpdate.bind(this);
 			this.handleFloatingBannerCollapseStarted = this.handleFloatingBannerCollapseStarted.bind(this);
 			this.processUsersDebaunced = debounce(this.processUsers.bind(this), 500);
+
+			this.menuAnalytics = createMenuAnalytics({
+				isMenuVisible: () => isMenuOnScreen(PageManager.getNavigator()),
+			});
+			this.handleInviteBannerMounted = () => this.menuAnalytics.handleInviteBannerMounted();
+			this.handleInviteBannerUnmounted = () => this.menuAnalytics.handleInviteBannerUnmounted();
+			this.handleInviteBannerClick = () => this.menuAnalytics.handleInviteBannerClick();
+			this.handleTariffPromoClick = () => this.menuAnalytics.handleTariffPromoClick();
 		}
 
 		/**
@@ -232,21 +261,24 @@ jn.define('more-menu', (require, exports, module) => {
 		componentDidMount()
 		{
 			this.isComponentMounted = true;
+			this.userCounterUpdates = null;
+			setVoiceButton(this.layout, true, () => ({
+				module: 'mobile',
+				screen: 'mobile.menu',
+				tabId: 'menu',
+			}));
 
 			// The scale of the app font is stored as the menu opens, and not on the path of the promo that
 			// reads it: the other consumer, the section of the company, states the height of its card in a
 			// context of its own, and the menu is the only way into it. A failed read leaves what is stored.
 			this.appFontScaleStored = storeAppFontScale().catch(console.error);
 
+			// set before the menu request: offline it fails while the menu is drawn from the cache
+			this.isSearchButtonShown = false;
+			this.layout.setRightButtons([this.buildMoreButton()]);
+
 			this.loadMenuList(false, true)
 				.then(() => {
-					SearchList.setListeners({
-						getMenuList: () => [...this.state.menuList, ...SETTINGS_SECTIONS],
-						layout: this.layout,
-						testId: this.getTestId('search-list'),
-						rightButtons: [this.buildMoreButton()],
-					});
-
 					if (this.isComponentMounted && this.state.ahaMoment)
 					{
 						this.tryToOpenAhaMoment();
@@ -261,6 +293,7 @@ jn.define('more-menu', (require, exports, module) => {
 			BX.addCustomEvent('onUpdateUserCounters', this.handleUserCountersUpdate);
 			BX.addCustomEvent('onSetUserCounters', this.handleUserCountersUpdate);
 			BX.addCustomEvent('MoreMenu::Reload', this.reloadMenu);
+			BX.addCustomEvent('onManagedPresetAssignmentAcknowledged', this.handleAssignmentAcknowledged);
 
 			this.loadAppearanceTextColorMode();
 
@@ -268,6 +301,8 @@ jn.define('more-menu', (require, exports, module) => {
 				() => this.state.appearanceTextColorMode,
 				(appearanceTextColorMode) => this.applyAppearanceTextColorMode(appearanceTextColorMode),
 			);
+
+			this.unsubscribeFromWhatsNewCounterChange = this.subscribeToWhatsNewCounterChange();
 		}
 
 		componentWillUnmount()
@@ -276,16 +311,37 @@ jn.define('more-menu', (require, exports, module) => {
 			// the instance outlives its unmount, and the promo of the next mount is built expanded anew:
 			// the stub goes back with it, or it would hold the collapsed room under an expanded card
 			this.floatingPromoCollapsed = false;
+			this.syncNativeBottomReserve(0);
+			setVoiceButton(this.layout, false);
 			this.ahaMomentCompletionCallback?.();
 			this.ahaMomentCompletionCallback = null;
+			this.menuAnalytics.endVisit();
 			this.props.onUnmount?.(this);
 
 			BX.removeCustomEvent('onUpdateUserCounters', this.handleUserCountersUpdate);
 			BX.removeCustomEvent('onSetUserCounters', this.handleUserCountersUpdate);
 			BX.removeCustomEvent('MoreMenu::Reload', this.reloadMenu);
+			BX.removeCustomEvent('onManagedPresetAssignmentAcknowledged', this.handleAssignmentAcknowledged);
+			this.menuLoadGeneration++;
 
 			this.unsubscribeFromAppearanceTextColorModeChange?.();
 			this.unsubscribeFromAppearanceTextColorModeChange = null;
+			this.unsubscribeFromWhatsNewCounterChange?.();
+			this.unsubscribeFromWhatsNewCounterChange = null;
+		}
+
+		/**
+		 * Called by the menu service on every opening of the tab: scrolls and reloads of the menu are not
+		 * openings, so the views counted per visit are not sent again on them.
+		 */
+		handleMenuOpened()
+		{
+			this.menuAnalytics.startVisit();
+		}
+
+		handleMenuClosed()
+		{
+			this.menuAnalytics.endVisit();
 		}
 
 		showAhaMoment = (componentName, ahaMoment = this.state.ahaMoment) => {
@@ -307,7 +363,7 @@ jn.define('more-menu', (require, exports, module) => {
 					this.ahaMomentCompletionCallback = null;
 				}
 
-				BX.postComponentEvent('BackgroundUIManager::onCloseActiveComponent', []);
+				BX.postComponentEvent('BackgroundUIManager::onCloseActiveComponent', [MORE_MENU_TEST_ID]);
 			};
 			const canShow = () => !isCompleted;
 			this.ahaMomentCompletionCallback = onComplete;
@@ -330,11 +386,15 @@ jn.define('more-menu', (require, exports, module) => {
 
 		handleUserCountersUpdate(newCounters)
 		{
-			const { counters = {} } = this.state;
+			const { counters = {}, assignmentNotification } = this.state;
 
 			if (newCounters[env.siteId])
 			{
-				const mergedCounters = { ...counters, ...newCounters[env.siteId] };
+				this.userCounterUpdates = {
+					...this.userCounterUpdates,
+					...newCounters[env.siteId],
+				};
+				const mergedCounters = mergeMenuCounters(counters, this.userCounterUpdates, assignmentNotification);
 
 				if (!isEqual(counters, mergedCounters))
 				{
@@ -343,6 +403,54 @@ jn.define('more-menu', (require, exports, module) => {
 					});
 				}
 			}
+		}
+
+		getLatestMenuCounters(canInvite, assignmentNotification, useCurrentState = false)
+		{
+			const counters = this.userCounterUpdates
+				? mergeMenuCounters(getCountersFromStorage(), this.userCounterUpdates, assignmentNotification)
+				: (useCurrentState ? this.state.counters : null);
+
+			return getMenuCounters(canInvite, counters, assignmentNotification);
+		}
+
+		handleAssignmentAcknowledged = (event) => {
+			if (!matchesAssignmentAcknowledgement(this.state.assignmentNotification, event, env.siteId))
+			{
+				if (event?.siteId === String(env.siteId) && typeof event.token === 'string' && event.token.length > 0)
+				{
+					void this.loadMenuList(false, false).catch(console.error);
+				}
+
+				return;
+			}
+
+			this.menuLoadGeneration += 1;
+			const counters = getMenuCounters(this.state.restrictions?.canInvite, this.state.counters);
+			this.setState({ assignmentNotification: null, counters }, () => {
+				this.updateMoreBadge();
+				void this.loadMenuList(false, false).catch(console.error);
+			});
+		};
+
+		/**
+		 * The badge follows the news counter of the store itself: with the section of the company on, no
+		 * card of the menu reports its changes, and the counter changes in the contexts of other screens.
+		 *
+		 * @return {function(): void} the unsubscription
+		 */
+		subscribeToWhatsNewCounterChange()
+		{
+			let whatsNewCounter = getWhatsNewCounter();
+
+			return store.subscribe(() => {
+				const nextCounter = getWhatsNewCounter();
+				if (nextCounter !== whatsNewCounter)
+				{
+					whatsNewCounter = nextCounter;
+					this.handleWhatsNewCounterUpdate(nextCounter);
+				}
+			});
 		}
 
 		handleWhatsNewCounterUpdate(whatsNewCounter)
@@ -366,29 +474,56 @@ jn.define('more-menu', (require, exports, module) => {
 			updateMenuBadgeCounter(menuList, counters, whatsNewCounter);
 		}
 
+		showSearchButton()
+		{
+			if (this.isSearchButtonShown)
+			{
+				return;
+			}
+
+			this.isSearchButtonShown = true;
+			SearchList.setListeners({
+				getMenuList: () => [
+					...this.state.menuList,
+					...getSettingsSections(this.state.restrictions, OtpCodeAvailability.isAvailable()),
+				],
+				layout: this.layout,
+				testId: this.getTestId('search-list'),
+				onItemClick: handleMenuItemClick,
+				// setRightButtons replaces the whole list, so the more button goes along with the search
+				rightButtons: [this.buildMoreButton()],
+			});
+		}
+
 		buildMoreButton()
 		{
 			return {
 				id: 'menu_more',
 				type: 'more',
 				callback: () => {
+					// until the menu brings its restrictions, the guest flag of env answers as the server does
+					const { restrictions = { canGoToWeb: env.modulesData?.mobile?.isGuest !== true } } = this.state;
+					const goToWebItem = getGoToWebItem(restrictions);
 					const items = [
 						{
 							id: 'switch_account',
-							iconName: 'log_out',
+							icon: Icon.CHANGE_ORDER,
 							title: Loc.getMessage('MENU_BITRIX24_SECTION_CHANGE_PORTAL'),
-							sectionCode: '0',
+							onItemSelected: () => Application.exit(),
 						},
 					];
 
-					this.popup = dialogs.createPopupMenu();
-					this.popup.setData(items, [{ id: '0' }]);
-					this.popup.on('itemSelected', (item) => {
-						if (item?.id === 'switch_account')
-						{
-							Application.exit();
-						}
-					});
+					if (goToWebItem)
+					{
+						items.push({
+							id: goToWebItem.id,
+							icon: Icon.GO_TO,
+							title: goToWebItem.title,
+							onItemSelected: () => handleMenuItemClick(goToWebItem),
+						});
+					}
+
+					this.popup = new PopupMenu(items);
 					this.popup.show();
 				},
 			};
@@ -509,10 +644,16 @@ jn.define('more-menu', (require, exports, module) => {
 				return null;
 			}
 
+			const { UsersFloatingBannerCover: cover } = floatingPromoModule;
+			this.syncNativeBottomReserve(this.floatingPromoCollapsed ? cover.collapsed : cover.expanded);
+
 			return floatingPromoModule.UsersFloatingBanner({
 				testId: this.getTestId('floating-promo-users'),
 				layout: this.layout,
 				onCollapseStarted: this.handleFloatingBannerCollapseStarted,
+				onMounted: this.handleInviteBannerMounted,
+				onUnmounted: this.handleInviteBannerUnmounted,
+				onInviteClick: this.handleInviteBannerClick,
 			});
 		}
 
@@ -603,6 +744,22 @@ jn.define('more-menu', (require, exports, module) => {
 		giveFloatingPromoRoomBack()
 		{
 			this.floatingPromoCollapsed = false;
+			this.syncNativeBottomReserve(0);
+		}
+
+		/**
+		 * Keeps the native floating buttons, the voice button among them, above the banner.
+		 * @param {number} height
+		 */
+		syncNativeBottomReserve(height)
+		{
+			if (height === this.nativeBottomReserve || typeof this.layout?.setBottomReserved !== 'function')
+			{
+				return;
+			}
+
+			this.nativeBottomReserve = height;
+			this.layout.setBottomReserved(height);
 		}
 
 		/**
@@ -634,9 +791,13 @@ jn.define('more-menu', (require, exports, module) => {
 		 */
 		handleFloatingBannerCollapseStarted({ duration })
 		{
-			const { UsersFloatingBannerReserve: reserve } = this.state.floatingPromoModule;
+			const {
+				UsersFloatingBannerReserve: reserve,
+				UsersFloatingBannerCover: cover,
+			} = this.state.floatingPromoModule;
 
 			this.floatingPromoCollapsed = true;
+			this.syncNativeBottomReserve(cover.collapsed);
 
 			void animate(this.floatingStubRef, { duration, height: reserve.collapsed });
 		}
@@ -671,6 +832,7 @@ jn.define('more-menu', (require, exports, module) => {
 				helpdeskUrl,
 				counters,
 				onWhatsNewCounterChange: this.handleWhatsNewCounterUpdate,
+				onTariffPromoClick: this.handleTariffPromoClick,
 			});
 		}
 
@@ -774,6 +936,7 @@ jn.define('more-menu', (require, exports, module) => {
 
 		loadMenuList = (forceRefresh = false, useCache = true) => {
 			this.retryFailedFloatingBanners();
+			const generation = ++this.menuLoadGeneration;
 
 			return new Promise((resolve, reject) => {
 				this.setState(
@@ -790,6 +953,10 @@ jn.define('more-menu', (require, exports, module) => {
 							.setCacheId(getMenuCacheId())
 							.setCacheTtl(SECONDS_IN_DAY)
 							.setCacheHandler((cachedData) => {
+								if (generation !== this.menuLoadGeneration)
+								{
+									return;
+								}
 								const { preparedMenuList, state } = MoreMenu.mapResponseData(cachedData.data || {});
 								this.menuNavigator.update(preparedMenuList, state.restrictions);
 								const {
@@ -801,9 +968,23 @@ jn.define('more-menu', (require, exports, module) => {
 
 								this.processUsersDebaunced(cachedData?.data);
 								dispatchManualCheckIns(cachedData?.data?.manualCheckIns);
-								this.setState({ ...cachedState, counters: {} });
+								this.setState({
+									...cachedState,
+									counters: this.getLatestMenuCounters(
+										state.restrictions?.canInvite,
+										state.assignmentNotification,
+										true,
+									),
+								}, () => this.updateMoreBadge());
 							})
 							.setHandler((response) => {
+								if (generation !== this.menuLoadGeneration)
+								{
+									resolve();
+
+									return;
+								}
+
 								if (response?.status !== 'success')
 								{
 									const preparedMenuList = this.state.menuList.length > 0
@@ -825,13 +1006,18 @@ jn.define('more-menu', (require, exports, module) => {
 
 								const canInvite = state.restrictions?.canInvite;
 
-								const counters = getMenuCounters(canInvite);
+								const counters = this.getLatestMenuCounters(
+									canInvite,
+									state.assignmentNotification,
+								);
 
 								this.processUsersDebaunced(response?.data);
 								dispatchManualCheckIns(response?.data?.manualCheckIns);
 
 								this.setState({ ...state, counters }, () => {
 									this.updateMoreBadge();
+									this.showSearchButton();
+									BX.postComponentEvent(MORE_MENU_LOADED_EVENT, []);
 									resolve();
 								});
 							});
@@ -890,6 +1076,7 @@ jn.define('more-menu', (require, exports, module) => {
 				floatingPromo: data.company?.floatingPromo || null,
 				restrictions: data.restrictions || {},
 				ahaMoment: data.ahaMoment || null,
+				assignmentNotification: data.assignmentNotification ?? null,
 				currentTheme: data.currentTheme || null,
 				shouldShowPresetBanner: data.shouldShowPresetBanner || false,
 			};

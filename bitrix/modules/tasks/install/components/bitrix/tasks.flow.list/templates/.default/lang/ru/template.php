@@ -27,6 +27,15 @@ $MESS['TASKS_FLOW_LIST_GUIDE_BTN'] = 'Потоки: как автоматизи�
 
 $MESS['TASKS_FLOW_LIST_FLOW_OFF'] = 'Поток выключен';
 
+$MESS['TASKS_FLOW_LIST_ANNOUNCE_LOADING'] = 'Загружаем потоки';
+$MESS['TASKS_FLOW_LIST_ANNOUNCE_FILTER_APPLIED'] = 'Фильтр применён. Найдено потоков: #COUNT#';
+$MESS['TASKS_FLOW_LIST_ANNOUNCE_FILTER_EMPTY'] = 'Фильтр применён. Потоков по вашему запросу не найдено';
+$MESS['TASKS_FLOW_LIST_ANNOUNCE_EMPTY'] = 'Потоков пока нет';
+$MESS['TASKS_FLOW_LIST_ANNOUNCE_EMPTY_EXTRANET'] = 'Список потоков пуст';
+$MESS['TASKS_FLOW_LIST_ANNOUNCE_PAGE_EMPTY'] = 'Потоков по вашему запросу не найдено';
+
+$MESS['TASKS_FLOW_LIST_LOAD_ERROR'] = 'Не удалось загрузить потоки. Обновите страницу';
+
 $MESS['TASKS_FLOW_LIST_FLOW_PINNED'] = 'Поток закреплён';
 $MESS['TASKS_FLOW_LIST_FLOW_UNPINNED'] = 'Поток откреплён';
 $MESS['TASKS_FLOW_LIST_FLOW_PIN_CANCEL'] = 'Отмена';

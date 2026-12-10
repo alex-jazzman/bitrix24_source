@@ -15,6 +15,7 @@
 use Bitrix\Main\UI;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Page\Asset;
+use Bitrix\Disk\Internal\Ui\VisuallyHiddenText;
 
 UI\Extension::load([
 	'ui.tooltip',
@@ -42,7 +43,7 @@ $this->IncludeLangFile("../.default/show.php");
 
 include_once(str_replace(array("\\", "//"), "/", __DIR__."/messages.php"));
 
-?><div id="disk-attach-block-<?=$arResult['UID']?>" class="feed-com-files diskuf-files-entity diskuf-files-toggle-container"><?
+?><div id="disk-attach-block-<?=$arResult['UID']?>" class="feed-com-files diskuf-files-entity diskuf-files-toggle-container" data-disk-uf-template="grid"><?
 
 	$jsIds = "";
 
@@ -309,8 +310,8 @@ include_once(str_replace(array("\\", "//"), "/", __DIR__."/messages.php"));
 		?>
 		<script>BX.load(['/bitrix/js/disk/css/legacy_uf_common.css']);</script>
 		<div class="feed-com-files">
-			<div class="feed-com-files-title"><?=GetMessage('WDUF_FILES')?></div>
-			<div class="feed-com-files-cont"><?
+			<div class="feed-com-files-title" id="disk-uf-files-title-<?=$arResult['UID']?>"><?=GetMessage('WDUF_FILES')?></div>
+			<div class="feed-com-files-cont" role="list" aria-labelledby="disk-uf-files-title-<?=$arResult['UID']?>"><?
 
 		$className = 'feed-com-file-wrap'.(count($arResult['FILES']) >= 5 ? ' feed-com-file-wrap-fullwidth' : '');
 		foreach($arResult['FILES'] as $file)
@@ -321,10 +322,11 @@ include_once(str_replace(array("\\", "//"), "/", __DIR__."/messages.php"));
 					: ''
 			);
 			$fileHref = $file['CAN_DOWNLOAD'] ? $file['DOWNLOAD_URL'] : 'javascript:void(0);';
-			?><div class="<?=$className?>">
+			?><div class="<?=$className?>" role="listitem">
 				<span id="lock-anchor-created-<?= $file['ID'] ?>-<?= $component->getComponentId() ?>" bx-tooltip-user-id="<?=$tooltipUserId?>" class="feed-con-file-icon feed-file-icon-<?=htmlspecialcharsbx($file['EXTENSION'])?> js-disk-locked-document-tooltip">
 				<? if($file['IS_LOCKED']) { ?>
-					<div class="disk-locked-document-block-icon-small-file"></div>
+					<div class="disk-locked-document-block-icon-small-file" aria-hidden="true"></div>
+					<?= VisuallyHiddenText::render((string)Loc::getMessage('DISK_UF_FILE_LOCKED_TEXT')) ?>
 				<? } ?>
 				</span>
 				<span class="feed-com-file-name-wrap">
@@ -414,13 +416,22 @@ include_once(str_replace(array("\\", "//"), "/", __DIR__."/messages.php"));
 							checkPromoBoost: true,
 						}); return false;"><?= GetMessage('WDUF_FILE_EDIT') ?></a><?
 					}
-					?><span class="feed-con-file-changes-link feed-con-file-changes-link-more" onclick="return DiskActionFileMenu('<?= $file['ID'] ?>', this, BX.Disk.Files['<?= $file['ID'] ?>']); return false;"><?= GetMessage('WDUF_MORE_ACTIONS') ?></span>
+					?><button
+						type="button"
+						class="feed-con-file-changes-link feed-con-file-changes-link-more"
+						aria-haspopup="menu"
+						aria-expanded="false"
+						aria-label="<?= htmlspecialcharsbx(Loc::getMessage(
+							'DISK_UF_FILE_MORE_ACTIONS_LABEL',
+							['#FILE_NAME#' => $file['NAME']],
+						)) ?>"
+						onclick="return DiskActionFileMenu('<?= $file['ID'] ?>', this, BX.Disk.Files['<?= $file['ID'] ?>']); return false;"><?= GetMessage('WDUF_MORE_ACTIONS') ?></button>
 				</span>
 			</div><?
 		}
 		foreach($arResult['DELETED_FILES'] as $file)
 		{
-			?><div class="<?=$className?>">
+			?><div class="<?=$className?>" role="listitem">
 				<span id="lock-anchor-created-<?= $file['ID'] ?>-<?= $component->getComponentId() ?>" bx-tooltip-user-id="<?=$file['CREATED_BY']?>" class="feed-con-file-icon feed-file-icon-<?=htmlspecialcharsbx($file['EXTENSION'])?>">
 				</span>
 				<span class="feed-com-file-name-wrap">
@@ -461,7 +472,20 @@ include_once(str_replace(array("\\", "//"), "/", __DIR__."/messages.php"));
 ?>
 </div>
 <script>
-	BX.ready(function() {
+	BX.ready(function showAttachedFiles() {
+		// the calendar event slider loads the template script asynchronously, after this inline script runs
+		if (!BX.Disk || !BX.Disk.UFShowController)
+		{
+			BX.loadScript('/bitrix/components/bitrix/disk.uf.file/templates/.default/script.js', function() {
+				if (BX.Disk && BX.Disk.UFShowController)
+				{
+					showAttachedFiles();
+				}
+			});
+
+			return;
+		}
+
 		new BX.Disk.UFShowController({
 			nodeId: 'disk-attach-block-<?=$arResult['UID']?>',
 			signedParameters: '<?=\Bitrix\Main\Component\ParameterSigner::signParameters($this->getComponent()->getName(), $arResult['SIGNED_PARAMS'])?>'

@@ -23,10 +23,11 @@ export const AppHeader = {
 	setup(): {...}
 	{
 		const diagramStore = useDiagramStore();
-		const { companyName } = storeToRefs(diagramStore);
+		const { companyName, isViewMode } = storeToRefs(diagramStore);
 
 		return {
 			companyName,
+			isViewMode,
 		};
 	},
 	template: `
@@ -45,9 +46,9 @@ export const AppHeader = {
 
 			<template #right>
 				<slot name="templateName"/>
-				<AppHeaderDivider/>
+				<AppHeaderDivider v-if="!isViewMode"/>
 				<slot name="autosaveStatus"/>
-				<AppHeaderDivider/>
+				<AppHeaderDivider v-if="!isViewMode"/>
 				<slot name="diagramMenu"/>
 				<slot name="publishButton"/>
 			</template>

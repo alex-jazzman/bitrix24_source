@@ -1,0 +1,2 @@
+<?php
+$MESS['BICONNECTOR_DIALOG_A11Y_CLOSE_ARIA'] = 'Close';

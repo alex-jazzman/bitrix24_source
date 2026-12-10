@@ -6,6 +6,7 @@ jn.define('uploader/client', (require, exports, module) => {
 		ontaskcreated: 'create',
 		onloadstart: 'start',
 		onprogress: 'progress',
+		onfileprocessingprogress: 'processingProgress',
 		onfilecreated: 'done',
 		onfilereaderror: 'error',
 		onloadstartfailed: 'error',

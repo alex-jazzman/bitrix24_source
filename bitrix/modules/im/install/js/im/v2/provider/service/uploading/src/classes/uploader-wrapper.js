@@ -1,9 +1,11 @@
-import { Type } from 'main.core';
+import { ajax as Ajax, Type } from 'main.core';
 import { EventEmitter, type BaseEvent } from 'main.core.events';
 import {
 	Uploader,
 	UploaderEvent,
+	FileEvent,
 	FilterType,
+	FileOrigin,
 	type UploaderFile,
 	type UploaderFileOptions,
 	FileStatus as UploaderFileStatus,
@@ -35,6 +37,7 @@ export class UploaderWrapper extends EventEmitter
 	#id: string;
 	#uploader: Uploader;
 	#customData: { [key: string]: any } = {};
+	#pendingCleanupTokens: Map<string, ?string> = new Map();
 
 	constructor({ uploaderId, uploaderOptions, events, customData }: UploaderWrapperOptions)
 	{
@@ -204,6 +207,118 @@ export class UploaderWrapper extends EventEmitter
 		return this.getFiles().map((file: UploaderFile) => {
 			return file.getBinary();
 		});
+	}
+
+	/**
+	 * A parallel upload of the same holder can still land after the group has already failed, and
+	 * only the response carries the proof needed to remove what it uploaded. The rollback therefore
+	 * waits out this window before it collects the proofs, so a late arrival is removed too instead
+	 * of being left on the server for the daily agent.
+	 */
+	static #CLEANUP_COLLECTION_WINDOW: number = 1000;
+
+	async removeUploadedClientFiles(): Promise<void>
+	{
+		const removableFiles: Array<UploaderFile> = this.getFiles().filter((file: UploaderFile) => {
+			return file.getOrigin() === FileOrigin.CLIENT && file.getServerFileId() !== null;
+		});
+		removableFiles.forEach((file: UploaderFile) => {
+			const wireId = file.getServerFileId();
+			const cleanupToken = file.getCustomData('cleanupToken');
+			if (Type.isStringFilled(wireId))
+			{
+				const savedToken = this.#pendingCleanupTokens.get(wireId) ?? null;
+				this.#pendingCleanupTokens.set(
+					wireId,
+					Type.isStringFilled(cleanupToken) ? cleanupToken : savedToken,
+				);
+			}
+		});
+		const releaseFile = (wireId: string): void => {
+			this.#uploader.getFiles().find((file: UploaderFile) => file.getServerFileId() === wireId)
+				?.remove({ removeFromServer: false });
+		};
+		[...this.#pendingCleanupTokens].forEach(([wireId, token]) => {
+			if (Type.isStringFilled(token))
+			{
+				return;
+			}
+
+			// Without a cleanup token the server refuses to remove the file for a regular member,
+			// so it is only released here and stays in the chat folder.
+			releaseFile(wireId);
+			this.#pendingCleanupTokens.delete(wireId);
+		});
+
+		const fileIds = [...this.#pendingCleanupTokens.keys()];
+		if (fileIds.length === 0)
+		{
+			return;
+		}
+
+		const cleanupTokens: { [wireId: string]: string } = Object.fromEntries(this.#pendingCleanupTokens);
+		const controllerOptions = this.#uploader.getServer().getControllerOptions();
+		if (Type.isPlainObject(controllerOptions))
+		{
+			controllerOptions.cleanupTokens = cleanupTokens;
+		}
+
+		try
+		{
+			await new Promise((resolve) => {
+				setTimeout(resolve, UploaderWrapper.#CLEANUP_COLLECTION_WINDOW);
+			});
+			const response = await Ajax.runAction('ui.fileuploader.remove', {
+				data: {
+					fileIds,
+					controllerOptions: JSON.stringify(controllerOptions),
+				},
+				getParameters: {
+					controller: this.#uploader.getServer().getController(),
+				},
+			});
+			const successfulIds: Set<string> = new Set(
+				(response?.data?.files ?? [])
+					.filter((result) => result?.success === true)
+					.map((result) => String(result.id)),
+			);
+			fileIds.forEach((fileId: string) => {
+				if (successfulIds.has(fileId))
+				{
+					this.#pendingCleanupTokens.delete(fileId);
+					releaseFile(fileId);
+				}
+			});
+			if (fileIds.some((fileId: string) => !successfulIds.has(fileId)))
+			{
+				throw new Error('UploaderWrapper: server cleanup was not confirmed');
+			}
+		}
+		finally
+		{
+			if (Type.isPlainObject(controllerOptions) && controllerOptions.cleanupTokens === cleanupTokens)
+			{
+				delete controllerOptions.cleanupTokens;
+			}
+		}
+	}
+
+	stopAndWaitForActiveUploads(): Promise<void>
+	{
+		const activeUploadSettlements: Array<Promise<void>> = this.getFiles()
+			.filter((file: UploaderFile) => file.isPreparing() || file.isUploading())
+			.map((file: UploaderFile) => {
+				return new Promise((resolve) => {
+					const settle = (): void => resolve();
+					file.subscribeOnce(FileEvent.UPLOAD_COMPLETE, settle);
+					file.subscribeOnce(FileEvent.UPLOAD_ERROR, settle);
+				});
+			});
+
+		this.stop();
+		this.getFiles().filter((file: UploaderFile) => file.isLoading()).forEach((file: UploaderFile) => file.abort());
+
+		return Promise.all(activeUploadSettlements).then(() => {});
 	}
 
 	start()

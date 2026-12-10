@@ -3,6 +3,7 @@
  */
 jn.define('layout/ui/product-grid/components/price-line/styles', (require, exports, module) => {
 	const AppTheme = require('apptheme');
+	const { Typography } = require('tokens');
 
 	const Styles = {
 		wrapper: {
@@ -21,17 +22,17 @@ jn.define('layout/ui/product-grid/components/price-line/styles', (require, expor
 			justifyContent: 'flex-end',
 		},
 		titleText: {
-			fontSize: 16,
+			fontSize: Typography.text3.getValue().fontSize,
 			color: AppTheme.colors.base3,
 			textAlign: 'right',
 		},
 		amount: {
-			fontSize: 18,
+			fontSize: Typography.text1.getValue().fontSize,
 			color: AppTheme.colors.base1,
 			fontWeight: 'bold',
 		},
 		currency: {
-			fontSize: 18,
+			fontSize: Typography.text1.getValue().fontSize,
 			color: AppTheme.colors.base3,
 			fontWeight: 'bold',
 		},

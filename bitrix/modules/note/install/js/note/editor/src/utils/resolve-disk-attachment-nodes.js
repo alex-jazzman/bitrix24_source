@@ -1,6 +1,7 @@
-import { DocumentService } from '../application/document-service';
-import { DiskAttachmentStore } from '../services/disk-attachment-store';
+import { getDocumentService } from '../application/document-service';
+import { DESCRIPTION_OWNER_ID, DiskAttachmentStore } from '../services/disk-attachment-store';
 import { collectUnresolvedObjectIds } from './collect-unresolved-disk-object-ids';
+import { isDescriptionSource } from './content-source';
 
 const EMPTY_RESULT = Object.freeze({ resolvedIds: [], unavailableIds: [], deletedIds: [] });
 
@@ -21,6 +22,10 @@ const RESOLVE_CHUNK_SIZE = 25;
  * What comes back is put in {@see DiskAttachmentStore}, never into the document: it is per-reader
  * data, and the document is shared with readers whose rights on the file differ.
  *
+ * The description of a knowledge base is the one surface with no document to name: its attachments
+ * are asked about by an action of its own and kept under the id zero, the same id its blocks read the
+ * store by.
+ *
  * @returns resolvedIds — objects whose attributes were stored; unavailableIds — objects the server
  *          refused to describe, whose blocks now draw the unavailable state; deletedIds — objects it
  *          described as sitting in Disk's trash can. The last two are answers that can change on
@@ -29,16 +34,18 @@ const RESOLVE_CHUNK_SIZE = 25;
 export async function resolveDiskAttachmentNodes(
 	editor: Object,
 	documentId: number,
-	options: { skip?: Set<number> } = {},
+	options: { skip?: Set<number>, source?: string } = {},
 ): Promise<{ resolvedIds: number[], unavailableIds: number[], deletedIds: number[] }>
 {
-	if (!editor || !Number.isInteger(documentId) || documentId <= 0)
+	const isDescription = isDescriptionSource(options.source);
+	if (!editor || (!isDescription && (!Number.isInteger(documentId) || documentId <= 0)))
 	{
 		return EMPTY_RESULT;
 	}
 
+	const ownerId = isDescription ? DESCRIPTION_OWNER_ID : documentId;
 	const skip = options.skip instanceof Set ? options.skip : new Set();
-	const objectIds = collectUnresolvedObjectIds(editor.state.doc, documentId, skip);
+	const objectIds = collectUnresolvedObjectIds(editor.state.doc, ownerId, skip);
 	if (objectIds.length === 0)
 	{
 		return EMPTY_RESULT;
@@ -60,7 +67,10 @@ export async function resolveDiskAttachmentNodes(
 		let response = null;
 		try
 		{
-			response = await DocumentService.resolveDiskAttachments({ documentId, objectIds: chunk });
+			response = await (isDescription
+				? getDocumentService().resolveDescriptionDiskAttachments({ objectIds: chunk })
+				: getDocumentService().resolveDiskAttachments({ documentId, objectIds: chunk }))
+			;
 		}
 		catch
 		{
@@ -69,7 +79,7 @@ export async function resolveDiskAttachmentNodes(
 			break;
 		}
 
-		const items = Array.isArray(response?.data?.items) ? response.data.items : [];
+		const items = Array.isArray(response?.items) ? response.items : [];
 		for (const item of items)
 		{
 			const objectId = Number(item?.objectId);
@@ -82,13 +92,13 @@ export async function resolveDiskAttachmentNodes(
 			{
 				// Nothing but the flag: the server sends no name, size or preview for a file the reader
 				// may not see, and the block must not invent them.
-				DiskAttachmentStore.set(documentId, objectId, { unavailable: true });
+				DiskAttachmentStore.set(ownerId, objectId, { unavailable: true });
 				unavailableIds.push(objectId);
 
 				continue;
 			}
 
-			DiskAttachmentStore.set(documentId, objectId, {
+			DiskAttachmentStore.set(ownerId, objectId, {
 				name: String(item.name ?? ''),
 				size: Number(item.size) || 0,
 				mimeType: String(item.mimeType ?? ''),

@@ -54,6 +54,10 @@ export const MapBlock = defineComponent({
 
 			return this.mapBlock.imageUrl;
 		},
+		hasMarker(): boolean
+		{
+			return !this.hasStatus && Type.isStringFilled(this.imageSource);
+		},
 	},
 	template: `
 		<BaseBlock
@@ -71,6 +75,7 @@ export const MapBlock = defineComponent({
 					>
 						{{ mapBlock.status }}
 					</div>
+					<div v-if="hasMarker" class="bx-im-message-block-map__marker" data-testid="im-message-block-map-marker" />
 				</div>
 				<div v-if="hasText" class="bx-im-message-block-map__location">
 					<BIcon :name="OutlineIcons.LOCATION" class="bx-im-message-block-map__location-icon" />

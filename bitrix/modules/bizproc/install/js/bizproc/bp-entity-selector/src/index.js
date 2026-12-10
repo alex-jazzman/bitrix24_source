@@ -1,8 +1,11 @@
-import { Type, Tag, Dom } from 'main.core';
+import { Type, Tag, Dom, Event } from 'main.core';
 import { type BaseEvent } from 'main.core.events';
-import { TagSelector, type Item } from 'ui.entity-selector';
-import Footer from './footer';
+import { TagSelector, type Item, type ItemNode, type TagItem } from 'ui.entity-selector';
 
+import Footer from './footer';
+import { openEntitySlider, type SavedEntity } from './slider-link';
+
+const HIDE_ON_SELECT_DELAY = 1000;
 const ProjectEntityId = 'project';
 
 export type EntitySelectorOptions = {
@@ -27,6 +30,7 @@ export class EntitySelector
 	#selector: TagSelector | null = null;
 
 	#hiddenInputsContainer: HTMLElement | null = null;
+	#hideTimeout: number | null = null;
 
 	constructor(options: EntitySelectorOptions)
 	{
@@ -118,18 +122,101 @@ export class EntitySelector
 
 		this.#selector.dialog.subscribe('Item:onSelect', (event: BaseEvent) => {
 			this.#handleItemSelect(event);
+			if (this.#config.dialogOptions.hideOnSelect === false)
+			{
+				this.#scheduleHide();
+			}
 		});
 
 		this.#selector.dialog.subscribe('Item:onDeselect', (event) => {
 			this.#updateInputValues();
 		});
 
+		this.#selector.dialog.subscribe('onHide', () => {
+			this.#clearHideTimeout();
+		});
 		if (this.#isProjectSelector())
 		{
 			this.#selector.dialog.subscribe('Tab:onSelect', () => {
 				this.#addSelectedProjectItemsToProjectTabs();
 			});
 		}
+
+		if (this.#config.openLinkInSlider === true)
+		{
+			this.#bindLinkOpening();
+		}
+	}
+
+	#bindLinkOpening(): void
+	{
+		this.#selector.dialog.subscribe('ItemNode:onLinkClick', (event: BaseEvent) => {
+			const { node, event: clickEvent }: { node: ItemNode, event: MouseEvent } = event.getData();
+			this.#openLinkInSlider(clickEvent, node.getItem());
+		});
+
+		Event.bind(this.#container, 'click', this.#handleTagLinkClick);
+	}
+
+	#handleTagLinkClick = (event: MouseEvent): void => {
+		const anchor = event.target.closest('a.ui-tag-selector-tag-content');
+		const tag = anchor && this.#selector?.getTags().find((tagItem: TagItem) => {
+			return tagItem.getContentContainer() === anchor;
+		});
+
+		if (tag)
+		{
+			this.#openLinkInSlider(event, tag);
+		}
+	};
+
+	#openLinkInSlider(event: MouseEvent, entity: Item | TagItem): void
+	{
+		const link = entity.getLink();
+		if (event.defaultPrevented || !Type.isStringFilled(link))
+		{
+			return;
+		}
+
+		event.preventDefault();
+
+		const itemId = { id: entity.getId(), entityId: entity.getEntityId() };
+		openEntitySlider(link, ({ title }: SavedEntity) => this.#updateTitle(itemId, title));
+	}
+
+	#updateTitle(itemId: { id: string | number, entityId: string }, title: string): void
+	{
+		if (!Type.isStringFilled(title))
+		{
+			return;
+		}
+
+		this.#selector?.getDialog()?.getItem(itemId)?.setTitle(title);
+
+		const tag = this.#selector?.getTag(itemId);
+		tag?.setTitle(title);
+		tag?.render();
+	}
+
+	#scheduleHide(): void
+	{
+		this.#clearHideTimeout();
+
+		this.#hideTimeout = setTimeout(() => {
+			this.#selector?.getDialog()?.hide();
+			this.#hideTimeout = null;
+		}, HIDE_ON_SELECT_DELAY);
+	}
+
+	#clearHideTimeout(): void
+	{
+		if (this.#hideTimeout === null)
+		{
+			return;
+		}
+
+		clearTimeout(this.#hideTimeout);
+		this.#hideTimeout = null;
 	}
 
 	#isProjectSelector(): boolean
@@ -176,7 +263,6 @@ export class EntitySelector
 		{
 			return;
 		}
-
 		dialog
 			.getSelectedItems()
 			.filter((item: Item) => this.#isProjectItem(item))
@@ -309,6 +395,18 @@ export class EntitySelector
 		;
 
 		this.#renderHiddenInputs(items);
+		this.#notifyValueChange();
+	}
+
+	// The hidden inputs holding the value are written by hand, so no native event reaches the host form.
+	// Sent on a change of the value by the user only: on the initial render it would read as an edit.
+	#notifyValueChange(): void
+	{
+		const input = this.#hiddenInputsContainer?.firstElementChild;
+		if (input)
+		{
+			input.dispatchEvent(new window.Event('change', { bubbles: true }));
+		}
 	}
 
 	#renderHiddenInputs(items: { id: string | number, entityId: string }[]): void
@@ -452,6 +550,9 @@ export class EntitySelector
 
 	destroy(): void
 	{
+		this.#clearHideTimeout();
+		Event.unbind(this.#container, 'click', this.#handleTagLinkClick);
+
 		this.#container = null;
 		this.#selector = null;
 		this.#hiddenInputsContainer = null;

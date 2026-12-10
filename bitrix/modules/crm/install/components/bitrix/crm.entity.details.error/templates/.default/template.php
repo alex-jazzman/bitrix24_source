@@ -19,7 +19,7 @@ use Bitrix\Crm\Component\EntityDetails\Error;
 		<?=$arResult['IMAGE']?>
 		<div class="crm-entity-details-error-message-close-button">
 			<p class="crm-entity-details-error-message-text"><?= $arResult['ERROR_MESSAGE']?></p>
-			<button class="crm-entity-details-error-close-button" onclick="BX.SidePanel.Instance.close()"><?=GetMessage("CRM_ENTITY_DETAIL_CLOSE_BUTTON")?></button>
+			<button class="crm-entity-details-error-close-button" onclick="if (top.BX && top.BX.SidePanel && top.BX.SidePanel.Instance) { top.BX.SidePanel.Instance.close(); } else if (BX.SidePanel && BX.SidePanel.Instance) { BX.SidePanel.Instance.close(); }"><?=GetMessage("CRM_ENTITY_DETAIL_CLOSE_BUTTON")?></button>
 		</div>
 	</div>
 </div>

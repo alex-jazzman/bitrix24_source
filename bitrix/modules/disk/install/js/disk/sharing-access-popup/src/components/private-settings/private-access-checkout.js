@@ -13,6 +13,7 @@ export const PrivateAccessCheckout = {
 	data()
 	{
 		return {
+			accessControlCheckboxId: `disk-sharing-private-access-control-checkbox-${Text.getRandom()}`,
 			downloadCheckboxId: `disk-sharing-private-download-checkbox-${Text.getRandom()}`,
 		};
 	},
@@ -31,12 +32,15 @@ export const PrivateAccessCheckout = {
 			<div class="ui-ctl ui-ctl-checkbox ui-ctl-xs access-private-block__allow-control">
 				<input
 					type="checkbox"
+					:id="accessControlCheckboxId"
 					:checked="isAllowControl"
 					data-testid="disk-sharing-access-private-allow-control"
 					@change="onToggleIsAllowControl"
 				>
 				<TextSm
 					tag="label"
+					:for="accessControlCheckboxId"
+					data-testid="disk-sharing-access-private-allow-control-label"
 					className="access-private-block__access-control-label"
 				>
 					${Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_CHECKOUT_ACCESS_CONTROL_LABEL')}
@@ -53,6 +57,7 @@ export const PrivateAccessCheckout = {
 				<TextSm
 					tag="label"
 					:for="downloadCheckboxId"
+					data-testid="disk-sharing-private-download-label"
 					className="access-private-block__download-label"
 				>
 					${Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_CHECKOUT_DOWNLOAD_LABEL')}

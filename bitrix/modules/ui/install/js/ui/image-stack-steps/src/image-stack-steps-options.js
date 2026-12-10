@@ -47,6 +47,18 @@ export type ImageTypeImage = {
 	title?: string,
 };
 
+export type ImageTypeUserBadge = {
+	icon: string,
+	color?: string,
+	title: string,
+};
+
+export type ImageTypeUser = {
+	userId: number,
+	src: string,
+	badge?: ImageTypeUserBadge,
+};
+
 export type IconType = {
 	icon: string,
 	color: string,
@@ -61,7 +73,7 @@ export type ImageType = {
 		| imageTypeEnum.ICON
 		| imageTypeEnum.COUNTER
 	),
-	data: ImageTypeImage | ImageTypeImage & { userId: number } | {} | IconType | { text: string },
+	data: ImageTypeImage | ImageTypeUser | {} | IconType | { text: string },
 };
 
 export const stackStatusEnum = Object.freeze({

@@ -7,6 +7,7 @@ use Bitrix\Disk\AttachedObject;
 use Bitrix\Disk\BaseObject;
 use Bitrix\Disk\Configuration;
 use Bitrix\Disk\Document\DocumentEditorUser;
+use Bitrix\Disk\Document\DocumentHandler;
 use Bitrix\Disk\Driver;
 use Bitrix\Disk\ExternalLink;
 use Bitrix\Disk\File;
@@ -16,11 +17,16 @@ use Bitrix\Disk\Internal\Service\HtmlViewer\PublicDomainAccessContext;
 use Bitrix\Disk\Internal\Service\UnifiedLink\BaseObjectResolver;
 use Bitrix\Disk\Internal\Service\UnifiedLink\FileHandler\AutomaticEditModeCapable;
 use Bitrix\Disk\Internal\Service\UnifiedLink\FileHandler\EditTransitionAware;
+use Bitrix\Disk\Internal\Service\UnifiedLink\FileHandler\ExternalLinkHandler;
+use Bitrix\Disk\Internal\Service\UnifiedLink\FileHandler\FolderListHandler;
 use Bitrix\Disk\Internal\Service\UnifiedLink\FileHandler\HandlerOperationResult;
+use Bitrix\Disk\Internal\Service\UnifiedLink\FileHandler\HtmlFileHandler;
 use Bitrix\Disk\Internal\Service\UnifiedLink\FileHandler\HtmlRenderableHandler;
 use Bitrix\Disk\Internal\Service\UnifiedLink\FileHandler\HtmlRenderableHandlerFactory;
+use Bitrix\Disk\Internal\Service\UnifiedLink\FileHandler\OnlyOfficeHtmlRenderableHandler;
 use Bitrix\Disk\Internal\Service\UnifiedLink\FileHandler\OpeningNoticeCodeAware;
 use Bitrix\Disk\Internal\Service\UnifiedLink\FileHandler\VibeofficeHtmlRenderableHandler;
+use Bitrix\Disk\Internal\Service\UnifiedLink\ShortLinkOpening;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkAccessService;
 use Bitrix\Disk\Public\Provider\ExternalLinkProvider;
 use Bitrix\Disk\TypeFile;
@@ -51,6 +57,8 @@ class UnifiedLinkRenderer
 		private readonly ?ExternalLink $externalLink = null,
 		private readonly ModeSelection $modeSelection = ModeSelection::KeepRequested,
 		private readonly ?PublicDomainAccessContext $publicDomainAccessContext = null,
+		private readonly ?ShortLinkOpening $shortLinkOpening = null,
+		private readonly ClientContext $client = ClientContext::Web,
 	) {
 		if ($currentUser instanceof CurrentUser && (int)$currentUser->getId() === 0)
 		{
@@ -139,12 +147,24 @@ class UnifiedLinkRenderer
 		return BaseObjectResolver::resolveVersion($this->baseObject, $this->version);
 	}
 
-	public function render(?UnifiedLinkAccessLevel $accessLevel = null): RenderResult
+	public function render(
+		?UnifiedLinkAccessLevel $accessLevel = null,
+		bool $htmlSessionBusy = false,
+	): RenderResult
 	{
 		$baseAccessLevel = $this->baseAccessLevelForRender($accessLevel);
 		$shouldRenderExternal = $this->shouldRenderExternal();
 
-		if ($baseAccessLevel === UnifiedLinkAccessLevel::Denied && !$shouldRenderExternal)
+		if (
+			(
+				$baseAccessLevel === UnifiedLinkAccessLevel::Denied
+				|| (
+					$accessLevel === UnifiedLinkAccessLevel::Edit
+					&& $this->getAccessLevel() === UnifiedLinkAccessLevel::Denied
+				)
+			)
+			&& !$shouldRenderExternal
+		)
 		{
 			return new RenderResult(self::renderAccessDeniedPageForBaseObject($this->resolveBaseObject()), 403);
 		}
@@ -159,13 +179,22 @@ class UnifiedLinkRenderer
 			// The answer this render was already given, so a handler drawing a page off the rights of the
 			// opening is not made to walk the chain behind them a second time.
 			accessLevel: $this->getAccessLevel(),
+			shortLinkOpening: $this->shortLinkOpening,
+			client: $this->client,
 		);
+		if ($handler instanceof VibeofficeHtmlRenderableHandler && $this->shortLinkOpening === null)
+		{
+			$handler->setClassicLinkSource($this->externalLink);
+		}
 		if ($handler instanceof OpeningNoticeCodeAware)
 		{
 			$handler->setOpeningNoticeCode(null);
 		}
 
-		$renderAccessLevel = $this->accessLevelForRender($baseAccessLevel, $handler);
+		$renderAccessLevel = $this->isSourcePageForEmployee($handler, $baseAccessLevel)
+			? UnifiedLinkAccessLevel::Read
+			: $this->accessLevelForRender($baseAccessLevel, $handler)
+		;
 
 		// The choice may answer lower than the level the gate above saw, so a refusal is answered here too.
 		if ($renderAccessLevel === UnifiedLinkAccessLevel::Denied && !$shouldRenderExternal)
@@ -173,16 +202,47 @@ class UnifiedLinkRenderer
 			return new RenderResult(self::renderAccessDeniedPageForBaseObject($this->resolveBaseObject()), 403);
 		}
 
+		if (
+			$htmlSessionBusy
+			&& $handler instanceof HtmlFileHandler
+			&& $renderAccessLevel === UnifiedLinkAccessLevel::Edit
+			&& !$shouldRenderExternal
+			&& $this->publicDomainAccessContext === null
+			&& $this->shouldUseInternalPortalFlow()
+			&& !$this->opensHistoricalRevision()
+			&& Configuration::isEnabledHtmlEditor()
+		)
+		{
+			$file = $this->resolveBaseObject()->getRealObject();
+			$viewUrl = Driver::getInstance()->getUrlManager()->getUnifiedLink($file, [
+				'attachedId' => $this->resolveAttachedObject()?->getId(),
+			]);
+			$content = self::renderAccessDeniedPage([
+				'STATE' => ErrorPageState::HtmlSessionBusy->value,
+				'VIEW_URL' => $viewUrl,
+			]);
+
+			return new RenderResult($content, 200);
+		}
+
 		$this->applyEditTransition($handler, $renderAccessLevel);
 
-		$result = match ($renderAccessLevel)
-		{
-			UnifiedLinkAccessLevel::Edit => $handler->edit(),
-			default => $handler->view(),
-		};
+		$result = $this->runHandler($handler, $renderAccessLevel);
 
 		if (!$result->isSuccess())
 		{
+			if (
+				$renderAccessLevel === UnifiedLinkAccessLevel::Edit
+				&& $result->getErrorCollection()->getErrorByCode(FolderListHandler::ERROR_EDIT_NOT_SUPPORTED)
+			)
+			{
+				$content = self::renderAccessDeniedPage([
+					'STATE' => $this->resolveEditNotSupportedState()->value,
+				]);
+
+				return new RenderResult($content, 200);
+			}
+
 			$content = $this->renderServerErrorPage($result);
 
 			return new RenderResult($content, 500);
@@ -221,7 +281,8 @@ class UnifiedLinkRenderer
 
 	/**
 	 * The public page is for guests and external callers: a source mark names where the mode is taken from
-	 * and does not move an employee off the internal route.
+	 * and does not move an employee off the internal factory route. Vibeoffice shared admission retains the
+	 * explicit source separately from that route.
 	 */
 	protected function resolveExternalLinkForHandler(): ?ExternalLink
 	{
@@ -265,6 +326,39 @@ class UnifiedLinkRenderer
 		return $this->publicDomainAccessContext;
 	}
 
+	public function getShortLinkOpening(): ?ShortLinkOpening
+	{
+		return $this->shortLinkOpening;
+	}
+
+	/**
+	 * An employee is shown a type of no office editor of a short opening on the page of the source, and only
+	 * in view: his own right is not carried onto the public page.
+	 */
+	private function isSourcePageForEmployee(
+		HtmlRenderableHandler $handler,
+		UnifiedLinkAccessLevel $baseAccessLevel,
+	): bool
+	{
+		return $this->shortLinkOpening !== null
+			&& $handler instanceof ExternalLinkHandler
+			&& $this->resolveExternalLinkForHandler() === null
+			&& $baseAccessLevel !== UnifiedLinkAccessLevel::Denied
+		;
+	}
+
+	protected function runHandler(
+		HtmlRenderableHandler $handler,
+		UnifiedLinkAccessLevel $renderAccessLevel,
+	): HandlerOperationResult
+	{
+		return match ($renderAccessLevel)
+		{
+			UnifiedLinkAccessLevel::Edit => $handler->edit(),
+			default => $handler->view(),
+		};
+	}
+
 	public static function renderAccessDeniedPage(array $params = []): string
 	{
 		return StandalonePageRenderer::render('bitrix:disk.error.page', 'standalone', $params);
@@ -292,10 +386,49 @@ class UnifiedLinkRenderer
 		return 'Server error occurred. Please try again later.';
 	}
 
+	private function resolveEditNotSupportedState(): ErrorPageState
+	{
+		$baseObject = $this->resolveBaseObject();
+		if (!$baseObject instanceof File || (int)$baseObject->getTypeFile() !== TypeFile::DOCUMENT)
+		{
+			return ErrorPageState::EditFormatNotSupported;
+		}
+
+		$contentType = $baseObject->getFile()['CONTENT_TYPE'] ?? '';
+		if ($contentType === 'text/plain')
+		{
+			return ErrorPageState::EditFormatNotSupported;
+		}
+
+		$revision = $this->resolveVersion() ?? $this->resolveAttachedObject()?->getVersion();
+		$extension = $revision?->getExtension() ?? $baseObject->getExtension();
+
+		return DocumentHandler::isEditable($extension)
+			? ErrorPageState::EditNotSupported
+			: ErrorPageState::EditFormatNotSupported
+		;
+	}
+
 	protected function baseAccessLevelForRender(?UnifiedLinkAccessLevel $accessLevel): UnifiedLinkAccessLevel
 	{
 		$baseObject = $this->resolveBaseObject();
 		$fileAccessLevel = $this->getAccessLevel();
+
+		// The entry of a short opening has already chosen the mode, and the access only caps it. Editing above
+		// the right of the link is asked for only by the move of an employee, which his effective right caps.
+		if ($this->shortLinkOpening !== null && $accessLevel !== null)
+		{
+			if (
+				$accessLevel === UnifiedLinkAccessLevel::Edit
+				&& $fileAccessLevel !== UnifiedLinkAccessLevel::Denied
+				&& $this->mayEditWhatIsOpen()
+			)
+			{
+				return UnifiedLinkAccessLevel::Edit;
+			}
+
+			return $accessLevel->value < $fileAccessLevel->value ? $accessLevel : $fileAccessLevel;
+		}
 
 		if ($baseObject instanceof File && (int)$baseObject->getTypeFile() === TypeFile::BOARD)
 		{
@@ -317,6 +450,7 @@ class UnifiedLinkRenderer
 		$renderAccessLevel = $baseAccessLevel;
 		if (
 			$this->modeSelection === ModeSelection::Auto
+			&& Configuration::isEnabledVibeofficeAutomaticEditMode()
 			&& $handler instanceof AutomaticEditModeCapable
 			&& $handler->supportsAutomaticEditMode()
 		)
@@ -326,7 +460,10 @@ class UnifiedLinkRenderer
 
 		if (
 			$renderAccessLevel !== UnifiedLinkAccessLevel::Edit
-			|| !($handler instanceof VibeofficeHtmlRenderableHandler)
+			|| !(
+				$handler instanceof OnlyOfficeHtmlRenderableHandler
+				|| $handler instanceof VibeofficeHtmlRenderableHandler
+			)
 			|| !$this->isObjectLockEnabled()
 		)
 		{
@@ -389,6 +526,12 @@ class UnifiedLinkRenderer
 			return null;
 		}
 
+		// A short opening moves to editing on its own address: the mode is posted there, never put in it.
+		if ($this->shortLinkOpening !== null)
+		{
+			return $this->shortLinkOpening->getCanonicalUrl();
+		}
+
 		return Driver::getInstance()->getUrlManager()->getUnifiedEditLink(
 			$this->resolveBaseObject(),
 			[
@@ -407,6 +550,14 @@ class UnifiedLinkRenderer
 		if ($this->currentUser === null || $this->opensHistoricalRevision())
 		{
 			return false;
+		}
+
+		// A short opening is decided by the effective right alone: no other public link of the file takes part.
+		if ($this->shortLinkOpening !== null)
+		{
+			return $this->shortLinkOpening->getEffectiveAccessLevel((int)$this->currentUser->getId())
+				=== UnifiedLinkAccessLevel::Edit
+			;
 		}
 
 		if (!$this->externalLink instanceof ExternalLink)

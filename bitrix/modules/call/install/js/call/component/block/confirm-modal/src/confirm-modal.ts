@@ -1,1 +1,0 @@
-export { CallConfirmModal } from './modal';

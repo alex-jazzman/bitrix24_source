@@ -178,7 +178,7 @@ $basketError = '';
 
 //ACTIONS
 //viewed
-if (isset($_REQUEST['action']) && $_REQUEST['action'] == 'viewed_apply' && intval($_REQUEST["viewed_id"]) > 0 && $_REQUEST["viewed_lid"] <> '' && $saleModulePermissions >= "W")
+if (isset($_REQUEST['action']) && $_REQUEST['action'] == 'viewed_apply' && intval($_REQUEST["viewed_id"]) > 0 && $_REQUEST["viewed_lid"] <> '' && $saleModulePermissions >= "W" && check_bitrix_sessid())
 {
 	$PRODUCT_ID = intval($_REQUEST["viewed_id"]);
 	$LID = trim($_REQUEST["viewed_lid"]);
@@ -2835,7 +2835,7 @@ if(!empty($arUser))
 
 						function fAddToBasketViewed(product_id, lid)
 						{
-							t_stat_list_tab5.GetAdminList('<?=$selfFolderUrl?>sale_buyers_profile.php?USER_ID=<?=$ID?>&lang=<?=LANGUAGE_ID?>&action=viewed_apply&viewed_id='+product_id+'&viewed_lid='+lid);
+							t_stat_list_tab5.GetAdminList('<?=$selfFolderUrl?>sale_buyers_profile.php?USER_ID=<?=$ID?>&lang=<?=LANGUAGE_ID?>&action=viewed_apply&<?=bitrix_sessid_get()?>&viewed_id='+product_id+'&viewed_lid='+lid);
 							t_stat_list_tab4.GetAdminList('<?=$selfFolderUrl?>sale_buyers_profile.php?USER_ID=<?=$ID?>&lang=<?=LANGUAGE_ID?>');
 						}
 

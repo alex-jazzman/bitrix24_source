@@ -32,12 +32,49 @@ class rest extends CModule
 		global $APPLICATION;
 		$this->errors = false;
 
+		$accessPermissionTableExists = \Bitrix\Main\Application::getConnection()
+			->isTableExists('b_rest_access_permission');
+
 		$migrationResult = $this->installMigrations();
 		if (!$migrationResult->isSuccess())
 		{
 			$this->errors = $migrationResult->getErrorMessages();
 			$APPLICATION->ThrowException(implode("<br>", $this->errors));
 			return false;
+		}
+
+		if (!$accessPermissionTableExists)
+		{
+			try
+			{
+				\Bitrix\Main\Loader::registerNamespace('Bitrix\\Rest', dirname(__DIR__) . '/lib');
+
+				$result = \Bitrix\Rest\Internal\Model\AccessPermissionTable::addInsertIgnore([
+					'ENTITY_TYPE' => \Bitrix\Rest\Internal\Entity\Access\EntityType::Embedding->value,
+					'ACCESS_CODE' => 'AU',
+					'PERMISSION' => \Bitrix\Rest\Internal\Entity\Access\PermissionType::ManageOwnEmbeddings->value,
+				]);
+				if (!$result->isSuccess())
+				{
+					throw new \Bitrix\Main\DB\SqlQueryException(implode(', ', $result->getErrorMessages()));
+				}
+				\Bitrix\Rest\Internal\Model\AccessPermissionTable::cleanCache();
+			}
+			catch (\Throwable $exception)
+			{
+				$this->errors = [$exception->getMessage()];
+				try
+				{
+					\Bitrix\Main\Application::getConnection()->dropTable('b_rest_access_permission');
+				}
+				catch (\Throwable $cleanupException)
+				{
+					$this->errors[] = $cleanupException->getMessage();
+				}
+				$APPLICATION->ThrowException(implode('<br>', $this->errors));
+
+				return false;
+			}
 		}
 
 		RegisterModule("rest");
@@ -199,8 +236,10 @@ class rest extends CModule
 		}
 		elseif($step == 2)
 		{
-			$this->InstallDB(array());
-			$this->InstallFiles(array());
+			if ($this->InstallDB(array()))
+			{
+				$this->InstallFiles(array());
+			}
 
 			$GLOBALS["errors"] = $this->errors;
 

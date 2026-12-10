@@ -1,0 +1,283 @@
+/* The picker has no design-system layout: colours come from the call window palette (view.css). */
+
+.bx-call-reactions-picker-popup {
+	/* the popup writes its own background inline, the way the panel popups of the call override it */
+	background-color: var(--call-view__popup-backgroud-color) !important;
+	border-radius: 28px;
+	padding: 10px 14px;
+	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.24);
+}
+
+.bx-call-reactions-picker {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	max-width: 336px;
+}
+
+.bx-call-reactions-picker__row {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.bx-call-reactions-picker__quick {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.bx-call-reactions-picker__item {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+	transition: background-color .15s linear, transform .15s linear;
+}
+
+.bx-call-reactions-picker__item:hover {
+	background-color: var(--call-view__popup-backgroud-color-hover);
+	transform: scale(1.08);
+}
+
+.bx-call-reactions-picker__item:focus-visible {
+	outline: 2px solid var(--call-view__button-color);
+	outline-offset: -2px;
+}
+
+.bx-call-reactions-picker__expand {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 32px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: 16px;
+	background: transparent;
+	cursor: pointer;
+}
+
+.bx-call-reactions-picker__expand:hover {
+	background-color: var(--call-view__popup-backgroud-color-hover);
+}
+
+.bx-call-reactions-picker__expand:focus-visible {
+	outline: 2px solid var(--call-view__button-color);
+	outline-offset: -2px;
+}
+
+.bx-call-reactions-picker__expand-icon {
+	display: block;
+	width: 12px;
+	height: 7px;
+	background-color: var(--call-view__button-color);
+	clip-path: path("M8.67 0.34a.47.47 0 0 1 .66 0a.47.47 0 0 1 0 .66l-4 4a.47.47 0 0 1-.66 0l-4-4a.47.47 0 0 1 0-.66a.47.47 0 0 1 .66 0L5 4.01L8.67 0.34Z");
+	transition: transform .15s ease-in;
+}
+
+.bx-call-reactions-picker__expand.--expanded .bx-call-reactions-picker__expand-icon {
+	transform: rotate(180deg);
+}
+
+.bx-call-reactions-picker__grid {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	/* five rows of the catalogue; the rest is reached by scrolling */
+	max-height: 200px;
+	overflow-y: auto;
+	border-top: 1px solid rgba(255, 255, 255, .16);
+	padding-top: 8px;
+}
+
+.bx-call-reactions-picker__grid[hidden] {
+	display: none;
+}
+
+.bx-call-reactions-picker__grid-row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.bx-call-reactions-picker__cell {
+	display: flex;
+}
+
+.bx-call-reactions-picker__grid .bx-call-reactions-picker__item {
+	width: 40px;
+	height: 40px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-call-reactions-picker__item,
+	.bx-call-reactions-picker__expand-icon {
+		transition: none;
+	}
+
+	.bx-call-reactions-picker__item:hover {
+		transform: none;
+	}
+}
+
+/* The panel button icon lives here: the button is rendered only when this bundle is loaded. */
+.bx-messenger-videocall-panel-icon-reactions {
+	clip-path: path(evenodd, "M14.5 3.7a10.3 10.3 0 1 0 0 20.6a10.3 10.3 0 1 0 0-20.6ZM14.5 5.35a8.65 8.65 0 1 1 0 17.3a8.65 8.65 0 1 1 0-17.3ZM11.2 10.9a1.2 1.2 0 1 0 0 2.4a1.2 1.2 0 1 0 0-2.4ZM17.8 10.9a1.2 1.2 0 1 0 0 2.4a1.2 1.2 0 1 0 0-2.4ZM19.74 17.67A6.4 6.4 0 0 1 9.26 17.67L10.4 16.87A5 5 0 0 0 18.6 16.87Z");
+}
+
+/*
+ * Read by the participant card of call.view; the duration stays in ms because the card reads it from JS.
+ * #1587FA at 40% is literal: the call window has no Air context, so the accent token would resolve to #0075FF.
+ */
+:root {
+	--bx-call-reaction-tile-tint: rgba(21, 135, 250, 0.4);
+	--bx-call-reaction-tile-flash-duration: 1500ms;
+}
+
+/* Opacity only, so it is acceptable under prefers-reduced-motion; layers rest at 0 and fill both ways. */
+@keyframes bx-call-reaction-tile-flash {
+	0% {
+		opacity: 0;
+		animation-timing-function: ease-out;
+	}
+
+	20% {
+		opacity: 1;
+		animation-timing-function: ease-in;
+	}
+
+	100% {
+		opacity: 0;
+	}
+}
+
+/* The feed has no design-system layout: colours come from the call window palette (view.css) and ui tokens. */
+
+.bx-call-reactions-overlay {
+	/* the button panel of the call window, which the reaction starts above */
+	--bx-call-reactions-overlay-panel-height: 96px;
+	/* keep in sync with FEED_ICON_SIZE (reactions-overlay.ts) */
+	--bx-call-reactions-overlay-emoji-size: 48px;
+	/* the reaction is drawn scaled past its box, so the box keeps this much clear of the zone edges */
+	--bx-call-reactions-overlay-emoji-bleed: 14px;
+	--bx-call-reactions-overlay-author-max-width: 200px;
+	/* the emoji drawing overhangs its box by about 13px, so the name overlaps only its lowest pixels */
+	--bx-call-reactions-overlay-author-drop: 8px;
+
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	/* the left third of the call window */
+	width: 33.3333%;
+	height: 100%;
+	z-index: 30;
+	overflow: hidden;
+	/* the feed never takes a click: everything under it stays reachable */
+	pointer-events: none;
+}
+
+/*
+ * Full-height track: the keyframes move it up by its own height, from above the panel past the top edge.
+ * It spans the zone so the group can be as wide as the name; the place comes from --bx-call-reactions-overlay-offset.
+ */
+.bx-call-reactions-overlay__item {
+	display: flex;
+	position: absolute;
+	inset: 0;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: flex-end;
+	padding:
+		0
+		var(--bx-call-reactions-overlay-emoji-bleed)
+		var(--bx-call-reactions-overlay-panel-height);
+	animation: bx-call-reactions-overlay-float var(--bx-call-reaction-duration, 4000ms) linear forwards;
+}
+
+/*
+ * The margin moves the group by a share of the zone and the translation takes the same share of the group
+ * back, so it never crosses an edge. A transform, so the track stays the only animated node.
+ */
+.bx-call-reactions-overlay__group {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	width: max-content;
+	max-width: 100%;
+	margin-left: calc(var(--bx-call-reactions-overlay-offset, 0) * 100%);
+	transform: translateX(calc(var(--bx-call-reactions-overlay-offset, 0) * -100%));
+}
+
+/* zero line box, so the drop of the name is measured from the emoji and not from the baseline gap */
+.bx-call-reactions-overlay__emoji {
+	display: block;
+	flex-shrink: 0;
+	width: var(--bx-call-reactions-overlay-emoji-size);
+	height: var(--bx-call-reactions-overlay-emoji-size);
+	line-height: 0;
+}
+
+/* the only part allowed to be wider than the emoji; a longer name is cut with an ellipsis */
+.bx-call-reactions-overlay__author {
+	/* border-box, so that the cap below is the width of the pill itself and not of the text inside it */
+	box-sizing: border-box;
+	overflow: hidden;
+	max-width: min(var(--bx-call-reactions-overlay-author-max-width), 100%);
+	margin-top: var(--bx-call-reactions-overlay-author-drop);
+	padding: 1px 10px;
+	border-radius: var(--ui-border-radius-pill);
+	background-color: var(--ui-color-accent-main-primary);
+	color: var(--ui-color-base-white-fixed);
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-sm);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-md);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* what the log reads out: off screen, still in the accessibility tree */
+.bx-call-reactions-overlay__text {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* Only the track is animated: animationend bubbles and frees the slot (see #arm in reactions-overlay.ts). */
+@keyframes bx-call-reactions-overlay-float {
+	0% {
+		opacity: 0;
+		transform: translateY(0);
+	}
+
+	10% {
+		opacity: 1;
+	}
+
+	70% {
+		opacity: 1;
+	}
+
+	100% {
+		opacity: 0;
+		transform: translateY(-100%);
+	}
+}
+
+/* no animation, so no animationend: the JS fallback timer takes the node down */
+@media (prefers-reduced-motion: reduce) {
+	.bx-call-reactions-overlay__item {
+		animation: none;
+	}
+}

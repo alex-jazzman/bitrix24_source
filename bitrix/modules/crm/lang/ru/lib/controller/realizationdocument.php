@@ -8,3 +8,4 @@ $MESS['CRM_CONTROLLER_REALIZATION_DOCUMENT_SHIP_DEDUCTED_ERROR'] = 'При пр�
 $MESS['CRM_CONTROLLER_REALIZATION_DOCUMENT_UNSHIP_UNDEDUCTED_ERROR'] = 'При отмене документа "Реализация ##ID#" произошла ошибка: Документ еще не проведен.';
 $MESS["CRM_CONTROLLER_REALIZATION_DOCUMENT_PRODUCT_NOT_FOUND"] = "Введите хотя бы один товар";
 $MESS['CRM_CONTROLLER_REALIZATION_DOCUMENT_NOT_USED_INVENTORY_MANAGEMENT'] = 'Для проведения документа необходимо включить складской учёт';
+$MESS['CRM_CONTROLLER_REALIZATION_DOCUMENT_DELETED_STORE_ACCESS_DENIED'] = 'Склад документа "Реализация ##ID#" удалён. Провести, отменить или удалить такой документ может только сотрудник с доступом ко всем складам';

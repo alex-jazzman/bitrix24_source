@@ -1,5 +1,7 @@
 'use strict';
 
+import './eventeditform.css';
+
 import {
 	AccessibilitySelector,
 	BusyUsersDialog,
@@ -19,6 +21,7 @@ import { Dom, Event, Loc, Runtime, Tag, Type } from 'main.core';
 import { DateTimeFormat } from 'main.date'; // need for planner.js
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { TagSelector as EntityTagSelector } from 'ui.entity-selector';
+import { Alert, AlertDesign } from 'ui.system.alert';
 import { SliderDateTimeControl } from './sliderdatetimecontrol.js';
 import {
 	createTimezoneProjection,
@@ -1173,6 +1176,7 @@ export class EventEditForm
 						}
 
 						this.timezoneHint = params.timezoneHint;
+						this.guestLinkAvailable = Boolean(params.guestLinkAvailable);
 						promise.fulfill(html);
 					}
 				},
@@ -2131,6 +2135,7 @@ export class EventEditForm
 			displayTimezone: projection.displayTimezone,
 			utc: useUtcControl,
 		};
+		this.updateGuestLinkHint();
 	}
 
 	initCategoryControl(): void
@@ -4349,5 +4354,34 @@ export class EventEditForm
 		);
 
 		return sectionObj && parseInt(sectionObj.ID, 10);
+	}
+
+	updateGuestLinkHint()
+	{
+		if (!this.guestLinkAvailable || !this.isCreateForm())
+		{
+			if (this.DOM.guestLinkHint)
+			{
+				Dom.remove(this.DOM.guestLinkHint);
+				this.DOM.guestLinkHint = null;
+			}
+
+			return;
+		}
+
+		if (!this.DOM.guestLinkHint)
+		{
+			this.DOM.guestLinkHint = new Alert({
+				design: AlertDesign.tinted,
+				content: Loc.getMessage('EC_GUEST_LINK_HINT'),
+			}).render();
+			Dom.addClass(this.DOM.guestLinkHint, 'calendar-edit-form-guest-link-hint');
+			Dom.attr(this.DOM.guestLinkHint, 'data-testid', 'calendar-event-guest-link-edit-hint');
+
+			if (this.DOM.formWrap)
+			{
+				Dom.insertBefore(this.DOM.guestLinkHint, this.DOM.formWrap);
+			}
+		}
 	}
 }

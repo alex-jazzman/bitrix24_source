@@ -99,7 +99,7 @@
 									BXMobileApp.PageManager.loadPageModal({
 										url:url,
 										bx24ModernStyle:true,
-										cache : !window.app.enableInVersion(15)
+										cache : false
 									}); }
 							})(this.entities[i]["selectUrl"] + "&event=" + this.eventName)
 						})

@@ -269,12 +269,30 @@ final class Storage extends Base
 	 * @param    int $id     Id of storage.
 	 * @param array  $filter Filter.
 	 * @param array  $order  Order.
-	 * @return Disk\BaseObject[]
+	 * @return Disk\BaseObject[]|null
 	 * @throws RestException
 	 */
 	protected function getChildren($id, array $filter = array(), array $order = array())
 	{
-		$storage = $this->getStorageById($id);
+		if (!is_numeric($id))
+		{
+			return null;
+		}
+
+		if (
+			is_float($id)
+			&& (
+				$id < PHP_INT_MIN
+				|| $id > PHP_INT_MAX
+				|| (PHP_INT_SIZE > 4 && $id >= PHP_INT_MAX)
+				|| !is_finite($id)
+			)
+		)
+		{
+			throw new RestException("Could not find entity with id '{$id}'.", RestException::ERROR_NOT_FOUND);
+		}
+
+		$storage = $this->getStorageById((int)$id);
 		$securityContext = $storage->getCurrentUserSecurityContext();
 
 		$internalizer = new Disk\Rest\Internalizer(new Entity\BaseObject, $this);

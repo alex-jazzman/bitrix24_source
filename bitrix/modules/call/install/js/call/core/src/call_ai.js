@@ -4,6 +4,7 @@ export type CallAiOptions = {
 	serviceEnabled?: boolean;
 	settingsEnabled?: boolean;
 	recordingMinUsers?: number;
+	autoStartRecordingAvailable?: boolean;
 	agreementAccepted?: boolean;
 	tariffAvailable?: boolean;
 	baasAvailable?: boolean;
@@ -31,6 +32,7 @@ class CallAi
 		this.serviceEnabled = false;
 		this.settingsEnabled = false;
 		this.recordingMinUsers = 1000;
+		this.autoStartRecordingAvailable = false;
 		this.agreementAccepted = false;
 		this.tariffAvailable = false;
 		this.baasAvailable = false;
@@ -67,6 +69,11 @@ class CallAi
 		if (options.recordingMinUsers)
 		{
 			this.recordingMinUsers = options.recordingMinUsers;
+		}
+
+		if (options.autoStartRecordingAvailable !== undefined)
+		{
+			this.autoStartRecordingAvailable = options.autoStartRecordingAvailable;
 		}
 
 		if (options.agreementAccepted !== undefined)
@@ -140,6 +147,15 @@ class CallAi
 	set recordingMinUsers(value: number)
 	{
 		this._recordingMinUsers = value;
+	}
+
+	get autoStartRecordingAvailable(): boolean
+	{
+		return this._autoStartRecordingAvailable;
+	}
+	set autoStartRecordingAvailable(flag: boolean)
+	{
+		this._autoStartRecordingAvailable = flag;
 	}
 
 	get agreementAccepted(): boolean

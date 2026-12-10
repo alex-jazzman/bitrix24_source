@@ -129,18 +129,10 @@
 				dataType: 'json',
 				url: url,
 				data: {
-					targetFolderId: params.targetFolderId || ''
+					targetFolderId: params.targetFolderId || '',
+					collabId: params.collabId ?? null,
 				}
 			}).then(function (response) {
-				if (!response || response.status !== 'success')
-				{
-					promise.reject({
-						status: 'error'
-					});
-
-					return;
-				}
-
 				promise.fulfill(response);
 
 				if(params.type !== 'board'){
@@ -151,7 +143,10 @@
 					});
 				}
 
-			}.bind(this));
+			}.bind(this), function (reason) {
+				// ajaxPromise reports the reason itself; the rejection lets the caller undo what it prepared.
+				promise.reject(reason);
+			});
 
 			return promise;
 		},

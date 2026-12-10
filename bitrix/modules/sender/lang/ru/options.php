@@ -1,4 +1,4 @@
-<?
+<?php
 $MESS["MAIN_RESTORE_DEFAULTS"] = "По умолчанию";
 $MESS["opt_def_from"] = "Адрес отправителя по умолчанию:";
 $MESS["opt_method_agent"] = "Агент";
@@ -23,4 +23,16 @@ $MESS["opt_method_single_thread"] = "В 1 поток";
 $MESS["opt_method_ten_threads"] = "В 10 потоков";
 $MESS["mail_need_consent"] = "Необходимо согласие для Email рассылок";
 $MESS["mail_max_consent_requests"] = "Количество запросов на соглашения для Email рассылок";
+$MESS['opt_mail_feedback_id_enable_error'] = 'Чтобы включить Feedback-ID, проверьте и заполните коды источника и отправителя';
+$MESS['opt_mail_feedback_id_enabled'] = 'Добавлять Feedback-ID в письма рассылок';
+$MESS['opt_mail_feedback_id_error'] = 'Настройки Feedback-ID не сохранены';
+$MESS['opt_mail_feedback_id_portal_id'] = 'Идентификатор Битрикс24 для Feedback-ID';
+$MESS['opt_mail_feedback_id_portal_id_error'] = 'Недопустимый идентификатор Битрикс24: требуется ровно 32 символа — цифры 0–9 и латинские буквы A–F или a–f';
+$MESS['opt_mail_feedback_id_reset_error'] = 'Чтобы сменить идентификатор Битрикс24, сначала отключите Feedback-ID и сохраните настройки';
+$MESS['opt_mail_feedback_id_reset_portal_id'] = 'Назначить новый идентификатор Битрикс24';
+$MESS['opt_mail_feedback_id_reset_warning'] = 'После смены идентификатора будущие рассылки будут отображаться в отчёте отдельно от прежних. В копии Битрикс24 остановите отправку; отключите Feedback-ID и сохраните настройки; назначьте новый идентификатор и сохраните настройки; затем снова включите Feedback-ID';
+$MESS['opt_mail_feedback_id_sender'] = 'Код отправителя для Feedback-ID (5–15 символов: латинские буквы, цифры, дефис и подчёркивание)';
+$MESS['opt_mail_feedback_id_sender_error'] = 'Укажите код отправителя из 5–15 символов: латинских букв, цифр, дефиса и подчёркивания';
+$MESS['opt_mail_feedback_id_source'] = 'Код источника для Feedback-ID (латинские буквы, цифры, дефис и подчёркивание)';
+$MESS['opt_mail_feedback_id_source_error'] = 'В коде источника допустимы только латинские буквы, цифры, дефис и подчёркивание';
 ?>

@@ -5,21 +5,8 @@ import { CrmSettingsHubToggleSettingView } from '../../component/setting-view/to
 import { useSettingState } from '../../context/settings-state';
 import { type SettingRegistration } from '../../model/types';
 
-function getMessage(key: string): string
-{
-	return Loc.getMessage(key) ?? '';
-}
-
 const settingId = 'conversion_enable_autocreate';
-const title = getMessage(
-	'CRM_SETTINGS_HUB_SETTING_CONVERSION_ENABLE_AUTOCREATE_TITLE',
-);
-const why = getMessage(
-	'CRM_SETTINGS_HUB_SETTING_CONVERSION_ENABLE_AUTOCREATE_WHY',
-);
-const note = '';
-const optionKey = 'conversion_enable_autocreate';
-const description = why || note || optionKey;
+const readonlyTrueLabel = Loc.getMessage('CRM_SETTINGS_HUB_VALUE_YES') ?? '';
 
 export const CrmSettingsHubConversionEnableAutocreateSetting = defineComponent({
 	name: 'CrmSettingsHubConversionEnableAutocreateSetting',
@@ -30,13 +17,12 @@ export const CrmSettingsHubConversionEnableAutocreateSetting = defineComponent({
 	{
 		useSettingState(settingId);
 
-		return { description, title };
+		return { readonlyTrueLabel };
 	},
 	template: `
 		<CrmSettingsHubToggleSettingView
 			setting-id="conversion_enable_autocreate"
-			:description="description"
-			:title="title"
+			:readonly-true-label="readonlyTrueLabel"
 		/>
 	`,
 });
@@ -44,9 +30,4 @@ export const CrmSettingsHubConversionEnableAutocreateSetting = defineComponent({
 export const registration: SettingRegistration = {
 	id: settingId,
 	component: CrmSettingsHubConversionEnableAutocreateSetting,
-	searchText: [
-		title,
-		why,
-		optionKey,
-	],
 };

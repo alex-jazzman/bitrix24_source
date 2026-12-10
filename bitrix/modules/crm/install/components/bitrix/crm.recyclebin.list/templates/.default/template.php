@@ -41,6 +41,13 @@ $APPLICATION->IncludeComponent(
 	$component
 );
 
+if (isset($arResult['ERROR_MESSAGE']))
+{
+	?><div class="crm-recyclebin-list-error"><?php ShowError($arResult['ERROR_MESSAGE']); ?></div><?php
+
+	return;
+}
+
 $this->SetViewTarget('below_pagetitle');
 ?>
 	<div class="crm-recyclebin-list-toolbar">

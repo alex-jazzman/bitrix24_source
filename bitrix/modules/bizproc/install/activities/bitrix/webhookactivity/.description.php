@@ -34,9 +34,26 @@ $arActivityDescription = (new ActivityDescription(
 		],
 		'SORT' => 4000,
 	])
+	// The schema is written by hand in `.ai.php`, and only there: the properties map types the payload as the
+	// text its field holds, while the block stores - and the agent authors - the map that text spells out. Merged
+	// with the map, the structural half of the description wins and the map setting is published as a text one.
+	->setAiAutoDescription(false)
 	->setExcluded(!Main\Loader::includeModule('rest') || !Rest\Engine\Access::isAvailable())
 	->setColorIndex(ActivityColorIndex::GREY->value)
 	->setGroups([ActivityGroup::OTHER_OPERATIONS->value])
 	->setIcon(Outline::WEBHOOK->name)
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'webhook_url',
+			'path' => ['Handler'],
+			'field' => 'Handler',
+			'emptyValue' => '',
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

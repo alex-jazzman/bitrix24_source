@@ -84,13 +84,16 @@ export const FileNodeResolverExtension = Extension.create({
 	{
 		return {
 			getDocumentId: () => 0,
+			// Where the files of this editor live. The knowledge base description belongs to no
+			// document, so a surface that draws it mounts with DESCRIPTION_SOURCE and hands over no id.
+			getFileSource: () => 'document',
 		};
 	},
 
 	addProseMirrorPlugins(): Array<Object>
 	{
-		const { editor } = this;
-		const getDocumentId = () => Number(this.options.getDocumentId?.() ?? 0);
+		const { editor, options } = this;
+		const getDocumentId = () => Number(options.getDocumentId?.() ?? 0);
 
 		return [
 			new Plugin({
@@ -118,8 +121,9 @@ export const FileNodeResolverExtension = Extension.create({
 					let dirty = false;
 					let diskHeld = new Set();
 					let diskHeldAt = 0;
+					const releaseDiskAttachments = DiskAttachmentStore.retainDocument(getDocumentId());
 
-					const resolveDiskNodes = async (documentId) => {
+					const resolveDiskNodes = async (documentId, source) => {
 						if (diskHeld.size > 0 && Date.now() - diskHeldAt > DISK_RETRY_HOLD_MS)
 						{
 							diskHeld = new Set();
@@ -127,6 +131,7 @@ export const FileNodeResolverExtension = Extension.create({
 
 						const result = await resolveDiskAttachmentNodes(editor, documentId, {
 							skip: diskHeld,
+							source,
 						});
 
 						// Both verdicts are answers that can change on their own, so both are asked about again
@@ -158,9 +163,10 @@ export const FileNodeResolverExtension = Extension.create({
 							// different endpoints, so each is one request — and the two go together: they
 							// depend on nothing of each other's, and a document holding both would
 							// otherwise wait out one round trip before starting the next.
+							const source = String(options.getFileSource?.() ?? 'document');
 							const [result] = await Promise.all([
-								resolveFileNodes(editor, documentId, { skip: failed }),
-								resolveDiskNodes(documentId),
+								resolveFileNodes(editor, documentId, { skip: failed, source }),
+								resolveDiskNodes(documentId, source),
 							]);
 
 							if (result.failedIds.length > 0)
@@ -227,10 +233,12 @@ export const FileNodeResolverExtension = Extension.create({
 							}
 
 							// The store is a per-reader cache of what the server said, not document data:
-							// once this editor is gone nobody reads its entries, and the app switches
-							// documents without a page load, so without this they would pile up for the
-							// whole session. A document opened again simply resolves again.
-							DiskAttachmentStore.forgetDocument(getDocumentId());
+							// once the last editor of the document is gone nobody reads its entries, and
+							// the app switches documents without a page load, so without this they would
+							// pile up for the whole session. A document opened again simply resolves again.
+							// A version preview over the main editor holds the document too, so closing
+							// it leaves the entries the main editor still draws from.
+							releaseDiskAttachments();
 						},
 					};
 				},

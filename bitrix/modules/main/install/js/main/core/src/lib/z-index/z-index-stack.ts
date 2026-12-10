@@ -1,7 +1,7 @@
 import Type from '../type';
 import OrderedArray from '../collections/ordered-array';
 import ZIndexComponent from './z-index-component';
-import type { ZIndexComponentOptions } from './z-index-component-options';
+import { type ZIndexComponentOptions } from './z-index-component-options';
 
 export default class ZIndexStack
 {

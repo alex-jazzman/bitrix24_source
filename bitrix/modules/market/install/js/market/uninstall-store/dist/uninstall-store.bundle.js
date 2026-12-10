@@ -17,7 +17,7 @@ this.BX = this.BX || {};
 				this.uninstallNodes[appCode] = node;
 			},
 			setDeleteActionInfo(action) {
-				this.action = action;
+				this.action = action ?? '';
 			},
 			deleteAction: function (appCode, refreshUri) {
 				this.refreshUri = refreshUri ?? '';

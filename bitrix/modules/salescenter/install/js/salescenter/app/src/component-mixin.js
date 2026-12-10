@@ -9,6 +9,11 @@ export default {
 	{
 		this.createPinner();
 	},
+	beforeDestroy()
+	{
+		// The panel was moved out of $el by createPinner(), so Vue does not remove it on remount.
+		this.$refs.buttonsPanel?.remove();
+	},
 	created()
 	{
 		this.$root.$on('on-start-progress', () => {

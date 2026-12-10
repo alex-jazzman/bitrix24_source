@@ -1,0 +1,26 @@
+<?php
+$MESS['SIGN_HAND_OUT_CHAT_DOCUMENT_COUNT_PLURAL_0'] = '#COUNT# document';
+$MESS['SIGN_HAND_OUT_CHAT_DOCUMENT_COUNT_PLURAL_1'] = '#COUNT# documents';
+$MESS['SIGN_HAND_OUT_CHAT_DOCUMENT_COUNT_PLURAL_2'] = '#COUNT# documents';
+$MESS['SIGN_HAND_OUT_CHAT_INITIATOR_BODY'] = 'The "[B]#KIT_NAME#[/B]" kit was handed out to #RECIPIENT_COUNT#';
+$MESS['SIGN_HAND_OUT_CHAT_INITIATOR_DOWNLOAD'] = 'Download';
+$MESS['SIGN_HAND_OUT_CHAT_INITIATOR_FAILED'] = 'Failed to hand out to #FAILED_COUNT#';
+$MESS['SIGN_HAND_OUT_CHAT_INITIATOR_LINK'] = 'Employee group';
+$MESS['SIGN_HAND_OUT_CHAT_INITIATOR_RECIPIENT_COUNT_PLURAL_0'] = '#COUNT# employee';
+$MESS['SIGN_HAND_OUT_CHAT_INITIATOR_RECIPIENT_COUNT_PLURAL_1'] = '#COUNT# employees';
+$MESS['SIGN_HAND_OUT_CHAT_INITIATOR_RECIPIENT_COUNT_PLURAL_2'] = '#COUNT# employees';
+$MESS['SIGN_HAND_OUT_CHAT_INITIATOR_SINGLE_BODY'] = 'The "[B]#KIT_NAME#[/B]" kit was handed out to #EMPLOYEE_NAME#';
+$MESS['SIGN_HAND_OUT_CHAT_INITIATOR_TITLE'] = 'Documents handed out';
+$MESS['SIGN_HAND_OUT_CHAT_INITIATOR_UNDELIVERED'] = 'Failed to deliver to #UNDELIVERED_COUNT#';
+$MESS['SIGN_HAND_OUT_CHAT_RECIPIENT_BODY'] = '#INITIATOR_NAME# handed out the "[B]#KIT_NAME#[/B]" kit — #DOCUMENT_COUNT#. The kit carries no electronic signature';
+$MESS['SIGN_HAND_OUT_CHAT_RECIPIENT_BODYF'] = '#INITIATOR_NAME# handed out the "[B]#KIT_NAME#[/B]" kit — #DOCUMENT_COUNT#. The kit carries no electronic signature';
+$MESS['SIGN_HAND_OUT_CHAT_RECIPIENT_BODYM'] = '#INITIATOR_NAME# handed out the "[B]#KIT_NAME#[/B]" kit — #DOCUMENT_COUNT#. The kit carries no electronic signature';
+$MESS['SIGN_HAND_OUT_CHAT_RECIPIENT_LINK'] = 'Download documents';
+$MESS['SIGN_HAND_OUT_CHAT_RECIPIENT_PARTIAL'] = 'Some documents could not be prepared';
+$MESS['SIGN_HAND_OUT_CHAT_RECIPIENT_PARTIAL_PLURAL_0'] = 'Could not prepare #FAILED_COUNT# document';
+$MESS['SIGN_HAND_OUT_CHAT_RECIPIENT_PARTIAL_PLURAL_1'] = 'Could not prepare #FAILED_COUNT# documents';
+$MESS['SIGN_HAND_OUT_CHAT_RECIPIENT_PARTIAL_PLURAL_2'] = 'Could not prepare #FAILED_COUNT# documents';
+$MESS['SIGN_HAND_OUT_CHAT_RECIPIENT_REST_PLURAL_0'] = 'and #COUNT# more document in the archive';
+$MESS['SIGN_HAND_OUT_CHAT_RECIPIENT_REST_PLURAL_1'] = 'and #COUNT# more documents in the archive';
+$MESS['SIGN_HAND_OUT_CHAT_RECIPIENT_REST_PLURAL_2'] = 'and #COUNT# more documents in the archive';
+$MESS['SIGN_HAND_OUT_CHAT_RECIPIENT_TITLE'] = 'Print, sign and give to HR';

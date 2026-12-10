@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, crm_activity_todoNotificationSkipMenu, crm_activity_todoPingSettingsMenu, crm_ai_nameService, crm_kanban_restriction, crm_kanban_sort, main_core, main_core_events, main_popup) {
+(function (exports, crm_activity_todoNotificationSkipMenu, crm_activity_todoPingSettingsMenu, crm_ai_nameService, crm_kanban_restriction, crm_kanban_sort, crm_toolbarComponent, main_core, main_core_events, main_popup) {
 	'use strict';
 
 	/**
@@ -254,6 +254,10 @@ this.BX = this.BX || {};
 			}
 			return {
 				text: main_core.Loc.getMessage('CRM_SETTINGS_BUTTON_EXTENDER_PUSH_CRM'),
+				// crm.toolbar-component does not auto-close the settings menu inside this branch:
+				// pings are toggled several in a row, other items close the menu themselves;
+				// without a toolbar that knows the mark the branch just keeps the old behaviour
+				dataset: crm_toolbarComponent.ToolbarComponent?.SETTINGS_MENU_KEEP_OPEN_DATASET,
 				items: pushCrmItems
 			};
 		}
@@ -330,5 +334,5 @@ this.BX = this.BX || {};
 
 	exports.SettingsButtonExtender = SettingsButtonExtender;
 
-})(this.BX.Crm = this.BX.Crm || {}, BX.Crm.Activity, BX.Crm.Activity, BX.Crm.AI, BX.CRM.Kanban, BX.CRM.Kanban, BX, BX.Event, BX.Main);
+})(this.BX.Crm = this.BX.Crm || {}, BX.Crm.Activity, BX.Crm.Activity, BX.Crm.AI, BX.CRM.Kanban, BX.CRM.Kanban, BX.Crm, BX, BX.Event, BX.Main);
 //# sourceMappingURL=settings-button-extender.bundle.js.map

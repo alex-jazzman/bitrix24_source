@@ -28,7 +28,7 @@ export const SettingsLabel = {
 		},
 	},
 	template: `
-		<button type="button" class="b24-settings-label" :aria-label="label">
+		<button type="button" class="b24-settings-label" :aria-label="label" :title="label">
 			<BIcon :name="Outline.FILTER_2_LINES" hoverable aria-hidden="true"/>
 		</button>
 	`,

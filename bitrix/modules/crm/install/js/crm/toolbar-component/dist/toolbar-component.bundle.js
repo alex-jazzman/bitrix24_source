@@ -7,7 +7,7 @@ this.BX = this.BX || {};
 	function _classPrivateFieldInitSpec$2(e, t, a) { _checkPrivateRedeclaration$4(e, t), t.set(e, a); }
 	function _checkPrivateRedeclaration$4(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
 	function _classPrivateFieldGet$2(s, a) { return s.get(_assertClassBrand$4(s, a)); }
-	function _classPrivateFieldSet$1(s, a, r) { return s.set(_assertClassBrand$4(s, a), r), r; }
+	function _classPrivateFieldSet$2(s, a, r) { return s.set(_assertClassBrand$4(s, a), r), r; }
 	function _assertClassBrand$4(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
 	var _settings = /*#__PURE__*/new WeakMap();
 	var _button = /*#__PURE__*/new WeakMap();
@@ -41,8 +41,8 @@ this.BX = this.BX || {};
 			_classPrivateFieldInitSpec$2(this, _menuPopup, void 0);
 			_classPrivateFieldInitSpec$2(this, _isEnabled, false);
 			_classPrivateFieldInitSpec$2(this, _clientSelector, void 0);
-			_classPrivateFieldSet$1(_settings, this, settings || {});
-			_classPrivateFieldSet$1(_button, this, _classPrivateFieldGet$2(_settings, this).button);
+			_classPrivateFieldSet$2(_settings, this, settings || {});
+			_classPrivateFieldSet$2(_button, this, _classPrivateFieldGet$2(_settings, this).button);
 			_classPrivateFieldGet$2(_button, this).bindEvent('click', this.onButtonClick.bind(this));
 			this.ownerInfo = BX.prop.getObject(_classPrivateFieldGet$2(_settings, this), 'ownerInfo', {});
 			this.data = BX.prop.getObject(_classPrivateFieldGet$2(_settings, this), 'data', {});
@@ -129,7 +129,7 @@ this.BX = this.BX || {};
 		return main_core.Type.isPlainObject(this.data) && main_core.Type.isArrayFilled(Object.keys(this.data));
 	}
 	function _enable(enabled) {
-		_classPrivateFieldSet$1(_isEnabled, this, Boolean(enabled));
+		_classPrivateFieldSet$2(_isEnabled, this, Boolean(enabled));
 		_classPrivateFieldGet$2(_button, this).setDisabled(!_classPrivateFieldGet$2(_isEnabled, this));
 		if (!_classPrivateFieldGet$2(_isEnabled, this)) {
 			const title = this.getAddAddressSourceMessage(_assertClassBrand$4(_CommunicationButton_brand, this, _getOwnerTypeName).call(this));
@@ -140,16 +140,16 @@ this.BX = this.BX || {};
 	}
 	function _openClientSelector(menuItems) {
 		if (!_classPrivateFieldGet$2(_clientSelector, this)) {
-			_classPrivateFieldSet$1(_clientSelector, this, BX.Crm.ClientSelector.createFromItems({
+			_classPrivateFieldSet$2(_clientSelector, this, BX.Crm.ClientSelector.createFromItems({
 				targetNode: _classPrivateFieldGet$2(_button, this).getContainer(),
 				items: menuItems,
 				events: {
 					onSelect: this.onClientSelectorSelect.bind(this),
 					onShow: () => {
-						_classPrivateFieldSet$1(_isMenuOpened, this, true);
+						_classPrivateFieldSet$2(_isMenuOpened, this, true);
 					},
 					onHide: () => {
-						_classPrivateFieldSet$1(_isMenuOpened, this, false);
+						_classPrivateFieldSet$2(_isMenuOpened, this, false);
 					}
 				}
 			}));
@@ -157,7 +157,7 @@ this.BX = this.BX || {};
 		_classPrivateFieldGet$2(_clientSelector, this).show();
 	}
 	function _openPopupMenu(menuItems) {
-		_classPrivateFieldSet$1(_menuPopup, this, new main_popup.Menu({
+		_classPrivateFieldSet$2(_menuPopup, this, new main_popup.Menu({
 			bindElement: _classPrivateFieldGet$2(_button, this).getContainer(),
 			offsetTop: 0,
 			offsetLeft: 0,
@@ -165,14 +165,14 @@ this.BX = this.BX || {};
 			items: menuItems,
 			events: {
 				onPopupShow: () => {
-					_classPrivateFieldSet$1(_isMenuOpened, this, true);
+					_classPrivateFieldSet$2(_isMenuOpened, this, true);
 				},
 				onPopupClose: () => {
-					_classPrivateFieldSet$1(_isMenuOpened, this, false);
+					_classPrivateFieldSet$2(_isMenuOpened, this, false);
 				},
 				onPopupDestroy: () => {
-					_classPrivateFieldSet$1(_isMenuOpened, this, false);
-					_classPrivateFieldSet$1(_menuPopup, this, null);
+					_classPrivateFieldSet$2(_isMenuOpened, this, false);
+					_classPrivateFieldSet$2(_menuPopup, this, null);
 				}
 			}
 		}));
@@ -513,7 +513,7 @@ this.BX = this.BX || {};
 	function _classPrivateFieldInitSpec$1(e, t, a) { _checkPrivateRedeclaration$1(e, t), t.set(e, a); }
 	function _checkPrivateRedeclaration$1(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
 	function _classPrivateFieldGet$1(s, a) { return s.get(_assertClassBrand$1(s, a)); }
-	function _classPrivateFieldSet(s, a, r) { return s.set(_assertClassBrand$1(s, a), r), r; }
+	function _classPrivateFieldSet$1(s, a, r) { return s.set(_assertClassBrand$1(s, a), r), r; }
 	function _assertClassBrand$1(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
 	var _id = /*#__PURE__*/new WeakMap();
 	var _binding = /*#__PURE__*/new WeakMap();
@@ -548,8 +548,8 @@ this.BX = this.BX || {};
 			}]);
 			_classPrivateFieldInitSpec$1(_this, _id, void 0);
 			_classPrivateFieldInitSpec$1(_this, _binding, void 0);
-			_classPrivateFieldSet(_id, _this, options.id);
-			_classPrivateFieldSet(_binding, _this, options.binding);
+			_classPrivateFieldSet$1(_id, _this, options.id);
+			_classPrivateFieldSet$1(_binding, _this, options.binding);
 			return _this;
 		}
 		babelHelpers.inherits(NavigationBar, _NavigationPanel);
@@ -580,9 +580,11 @@ this.BX = this.BX || {};
 	function _classPrivateMethodInitSpec(e, a) { _checkPrivateRedeclaration(e, a), a.add(e); }
 	function _classPrivateFieldInitSpec(e, t, a) { _checkPrivateRedeclaration(e, t), t.set(e, a); }
 	function _checkPrivateRedeclaration(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _classPrivateFieldSet(s, a, r) { return s.set(_assertClassBrand(s, a), r), r; }
 	function _classPrivateFieldGet(s, a) { return s.get(_assertClassBrand(s, a)); }
 	function _assertClassBrand(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
 	const MENU_ID_PREFIX = 'toolbar-category-';
+	const SETTINGS_MENU_KEEP_OPEN_KEY = 'crmSettingsMenuKeepOpen';
 	let instance = null;
 	let ToolbarEvents = /*#__PURE__*/babelHelpers.createClass(function ToolbarEvents() {
 		babelHelpers.classCallCheck(this, ToolbarEvents);
@@ -594,6 +596,7 @@ this.BX = this.BX || {};
 	babelHelpers.defineProperty(ToolbarEvents, "CATEGORIES_UPDATED", 'CategoriesUpdated');
 	babelHelpers.defineProperty(ToolbarEvents, "AUTOMATED_SOLUTION_UPDATED", 'CategoriesUpdated');
 	var _categoryMenuStateByMenu = /*#__PURE__*/new WeakMap();
+	var _isSettingsMenuAutoCloseBound = /*#__PURE__*/new WeakMap();
 	var _ToolbarComponent_brand = /*#__PURE__*/new WeakSet();
 	let ToolbarComponent = /*#__PURE__*/function (_EventEmitter) {
 		function ToolbarComponent() {
@@ -602,6 +605,7 @@ this.BX = this.BX || {};
 			_this = _callSuper(this, ToolbarComponent);
 			_classPrivateMethodInitSpec(_this, _ToolbarComponent_brand);
 			_classPrivateFieldInitSpec(_this, _categoryMenuStateByMenu, new WeakMap());
+			_classPrivateFieldInitSpec(_this, _isSettingsMenuAutoCloseBound, false);
 			_this.initHints();
 			_this.setEventNamespace('BX.Crm.ToolbarComponent');
 			main_core.Event.ready(_this.bindEvents.bind(_this));
@@ -616,6 +620,7 @@ this.BX = this.BX || {};
 		}, {
 			key: "bindEvents",
 			value: function bindEvents() {
+				_assertClassBrand(_ToolbarComponent_brand, this, _bindSettingsMenuAutoClose).call(this);
 				const buttonNode = document.querySelector('[data-role="bx-crm-toolbar-categories-button"]');
 				if (buttonNode) {
 					const toolbar = BX.UI.ToolbarManager.getDefaultToolbar();
@@ -691,7 +696,7 @@ this.BX = this.BX || {};
 				if (!toolbar) {
 					return null;
 				}
-				for (const [key, button] of Object.entries(toolbar.getButtons())) {
+				for (const button of Object.values(toolbar.getButtons())) {
 					if (button.getIcon() === ui_buttons.ButtonIcon.SETTING) {
 						return button;
 					}
@@ -711,6 +716,52 @@ this.BX = this.BX || {};
 			}
 		}]);
 	}(main_core_events.EventEmitter);
+	function _bindSettingsMenuAutoClose() {
+		if (_classPrivateFieldGet(_isSettingsMenuAutoCloseBound, this)) {
+			return;
+		}
+		main_core.Event.bind(document, 'click', _assertClassBrand(_ToolbarComponent_brand, this, _handleSettingsMenuClick).bind(this), true);
+		_classPrivateFieldSet(_isSettingsMenuAutoCloseBound, this, true);
+	}
+	function _handleSettingsMenuClick(event) {
+		const menu = this.getSettingsButton()?.getMenuWindow();
+		if (!menu?.getPopupWindow().isShown() || !main_core.Type.isElementNode(event.target)) {
+			return;
+		}
+		const itemContainer = event.target.closest('.menu-popup-item');
+		if (!itemContainer || main_core.Dom.hasClass(itemContainer, 'menu-popup-item-disabled')
+		// an item with a submenu must not close the menu: the submenu opens on hover after a delay,
+		// and closing the menu on click would hide it before it opens
+		|| main_core.Dom.hasClass(itemContainer, 'menu-popup-item-submenu') || _assertClassBrand(_ToolbarComponent_brand, this, _isInsideKeepOpenBranch).call(this, menu, itemContainer)) {
+			return;
+		}
+		setTimeout(() => menu.close(), 0);
+	}
+	// a branch marked with SETTINGS_MENU_KEEP_OPEN_DATASET (Push CRM) closes the menu by itself where needed:
+	// e.g. the ping list is a multi-select that must stay open while pings are toggled
+	function _isInsideKeepOpenBranch(menu, itemContainer) {
+		let item = _assertClassBrand(_ToolbarComponent_brand, this, _findMenuItemByContainer).call(this, menu, itemContainer);
+		while (item) {
+			if (item.getContainer()?.dataset[SETTINGS_MENU_KEEP_OPEN_KEY] === 'Y') {
+				return true;
+			}
+			item = item.getMenuWindow()?.getParentMenuItem();
+		}
+		return false;
+	}
+	function _findMenuItemByContainer(menu, itemContainer) {
+		for (const item of menu.getMenuItems()) {
+			if (item.getContainer() === itemContainer) {
+				return item;
+			}
+			const subMenu = item.getSubMenu();
+			const subMenuItem = subMenu ? _assertClassBrand(_ToolbarComponent_brand, this, _findMenuItemByContainer).call(this, subMenu, itemContainer) : null;
+			if (subMenuItem) {
+				return subMenuItem;
+			}
+		}
+		return null;
+	}
 	function _bindAutomationGuide() {
 		const hash = document.location.hash;
 		let guide = null;
@@ -970,6 +1021,15 @@ this.BX = this.BX || {};
 		}
 		tryToRedirect();
 	}
+	/**
+	 * Menu item option `dataset` for a settings menu branch that the toolbar must not auto-close on click:
+	 * items inside such a branch close the menu themselves where needed
+	 * (used by crm.settings-button-extender for Push CRM).
+	 * On a page with an older toolbar the branch just gets the old behaviour, nothing breaks.
+	 */
+	babelHelpers.defineProperty(ToolbarComponent, "SETTINGS_MENU_KEEP_OPEN_DATASET", Object.freeze({
+		[SETTINGS_MENU_KEEP_OPEN_KEY]: 'Y'
+	}));
 
 	/**
 	 * @memberOf BX.Crm.ToolbarComponent.Communications

@@ -50,7 +50,14 @@ export function planVersionDiff(baseDoc: Object, versionDoc: Object): Object
 // Tags every changed span in one range: text runs get the `diffChange` mark, atoms that carry a
 // `diffState` attr (attachments, mentions) get the attr set. Positions are collected first, then
 // applied — marks and setNodeMarkup preserve node sizes, so pre-collected positions stay valid.
-function tagRange(transform: Object, markType: Object | null, from: number, to: number, state: string): void
+function tagRange(
+	transform: Object,
+	markType: Object | null,
+	from: number,
+	to: number,
+	state: string,
+	hint: ?string = null,
+): void
 {
 	const textRuns = [];
 	const atoms = [];
@@ -72,7 +79,7 @@ function tagRange(transform: Object, markType: Object | null, from: number, to: 
 
 	if (markType)
 	{
-		textRuns.forEach(([start, end]) => transform.addMark(start, end, markType.create({ state })));
+		textRuns.forEach(([start, end]) => transform.addMark(start, end, markType.create({ state, hint })));
 	}
 	atoms.forEach((pos) => {
 		const node = transform.doc.nodeAt(pos);
@@ -86,7 +93,12 @@ function tagRange(transform: Object, markType: Object | null, from: number, to: 
 // Builds the merged diff document (version N + spliced-in removed N-1 slices, everything tagged) and
 // returns it as JSON for editor.commands.setContent(). On any failure returns the plain version-N doc
 // JSON — the preview must always render, even without the diff.
-export function buildVersionDiffDoc(schema: Object, versionDocJson: Object, baseDocJson: Object): Object
+export function buildVersionDiffDoc(
+	schema: Object,
+	versionDocJson: Object,
+	baseDocJson: Object,
+	titles: ?Object = null,
+): Object
 {
 	const versionDoc = schema.nodeFromJSON(versionDocJson);
 
@@ -129,8 +141,12 @@ export function buildVersionDiffDoc(schema: Object, versionDocJson: Object, base
 			.map((range) => ({ from: transform.mapping.map(range.from, 1), to: transform.mapping.map(range.to, -1) }))
 			.filter((range) => range.to > range.from);
 
-		addedRanges.forEach((range) => tagRange(transform, markType, range.from, range.to, 'added'));
-		removedRanges.forEach((range) => tagRange(transform, markType, range.from, range.to, 'removed'));
+		// Both sides of the difference belong to the same version: it is the one that put the added
+		// text in and the one that took the removed text out.
+		const addedHint = titles?.added ?? null;
+		const removedHint = titles?.removed ?? null;
+		addedRanges.forEach((range) => tagRange(transform, markType, range.from, range.to, 'added', addedHint));
+		removedRanges.forEach((range) => tagRange(transform, markType, range.from, range.to, 'removed', removedHint));
 
 		return transform.doc.toJSON();
 	}

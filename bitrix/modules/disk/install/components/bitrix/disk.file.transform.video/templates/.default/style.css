@@ -2,7 +2,7 @@
 	position: relative;
 	min-height: 300px;
 	max-width: 800px;
-	background: #f5f7f8;
+	background: var(--ui-color-raw-bg-fff, #f5f7f8);
 }
 
 .disk-file-transform-file-loader-container {
@@ -17,7 +17,7 @@
 	display: block;
 	margin: 0 0 7px;
 	padding: 0;
-	color: rgba(95, 103, 116, .46);
+	color: var(--ui-color-raw-text-567-a7, rgba(95, 103, 116, .46));
 	font: 15px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
 }
@@ -25,7 +25,7 @@
 .disk-file-transform-file-loader-desc {
 	display: block;
 	margin: 0 0 28px 0;
-	color: rgba(95, 103, 116, .46);
+	color: var(--ui-color-raw-text-567-a7, rgba(95, 103, 116, .46));
 	font: 13px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
 }
@@ -106,9 +106,9 @@
 	display: inline-block;
 	padding: 0;
 	border: 0;
-	border-bottom: 1px solid #0f6bc9;
+	border-bottom: 1px solid var(--ui-color-raw-border-06c, #0f6bc9);
 	background: none;
-	color: #0f6bc9;
+	color: var(--ui-color-raw-text-06c, #0f6bc9);
 	font: inherit;
 	cursor: pointer;
 	transition: border-bottom .3s;
@@ -117,7 +117,7 @@
 .disk-file-transform-file-loader-link:hover { border-bottom: 1px solid transparent; }
 
 .disk-file-transform-file-loader-link:focus-visible {
-	outline: 2px solid #0f6bc9;
+	outline: 2px solid var(--ui-color-raw-border-06c, #0f6bc9);
 	outline-offset: 3px;
 }
 
@@ -139,7 +139,7 @@
 .disk-file-transform-file-path {
 	-webkit-animation: transformerUfFilePathDash 1.5s ease-in-out infinite;
 	animation: transformerUfFilePathDash 1.5s ease-in-out infinite;
-	stroke: rgba(215, 220, 223, .74);
+	stroke: var(--ui-color-raw-text-ddd-ab, rgba(215, 220, 223, .74));
 	stroke-width: 1.5;
 	stroke-dasharray: 20, 200;
 	stroke-dashoffset: 0;
@@ -147,7 +147,7 @@
 }
 
 .disk-file-transform-file-inner-path {
-	stroke: rgba(215, 220, 223, .17);
+	stroke: var(--ui-color-raw-text-ddd-a2, rgba(215, 220, 223, .17));
 	stroke-width: 1.5;
 	stroke-dasharray: 200, 200;
 	stroke-dashoffset: 0;

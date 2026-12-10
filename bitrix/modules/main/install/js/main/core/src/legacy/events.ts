@@ -93,48 +93,26 @@ export function fireEvent(ob: any, ev: any): any
 
 	if (BX.type.isDomNode(ob))
 	{
-		result = true;
-		if ((document as any).createEventObject)
+		switch (eventTypes[ev])
 		{
-			// IE
-			if (eventTypes[ev] != 'MouseEvent')
-			{
-				e = (document as any).createEventObject();
-				e.type = ev;
-				result = ob.fireEvent(`on${ev}`, e);
-			}
+			case 'MouseEvent':
+				e = document.createEvent('MouseEvent');
+				try
+				{
+					e.initMouseEvent(ev, true, true, top, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, null);
+				}
+				catch (initException)
+				{
+					e.initMouseEvent(ev, true, true, window, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, null);
+				}
 
-			if (ob[ev])
-			{
-				ob[ev]();
-			}
+				break;
+			default:
+				e = document.createEvent('Event');
+				e.initEvent(ev, true, true);
 		}
-		else
-		{
-			// non-IE
-			e = null;
 
-			switch (eventTypes[ev])
-			{
-				case 'MouseEvent':
-					e = document.createEvent('MouseEvent');
-					try
-					{
-						e.initMouseEvent(ev, true, true, top, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, null);
-					}
-					catch (initException)
-					{
-						e.initMouseEvent(ev, true, true, window, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, null);
-					}
-
-					break;
-				default:
-					e = document.createEvent('Event');
-					e.initEvent(ev, true, true);
-			}
-
-			result = ob.dispatchEvent(e);
-		}
+		result = ob.dispatchEvent(e);
 	}
 
 	return result;

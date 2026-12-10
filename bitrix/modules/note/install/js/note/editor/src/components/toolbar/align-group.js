@@ -40,25 +40,33 @@ export const ToolbarAlignGroupComponent = {
 		<div class="note-editor-toolbar-group" :data-editor-tick="editorTick">
 			<button type="button" class="note-editor-toolbar-button"
 					:title="$Bitrix.Loc.getMessage('NOTE_EDITOR_TOOLBAR_ALIGN_LEFT')"
-					:data-note-editor-active="isLeftActive()" :disabled="!editor?.isEditable"
+					:aria-pressed="isLeftActive()"
+					:data-note-editor-active="isLeftActive()"
+					:disabled="!editor?.isEditable"
 					@click="editor?.commands.setTextAlign('left')">
 				<AlignLeftIcon/>
 			</button>
 			<button type="button" class="note-editor-toolbar-button"
 					:title="$Bitrix.Loc.getMessage('NOTE_EDITOR_TOOLBAR_ALIGN_CENTER')"
-					:data-note-editor-active="isAlignActive('center')" :disabled="!editor?.isEditable"
+					:aria-pressed="isAlignActive('center')"
+					:data-note-editor-active="isAlignActive('center')"
+					:disabled="!editor?.isEditable"
 					@click="editor?.commands.setTextAlign('center')">
 				<AlignCenterIcon/>
 			</button>
 			<button type="button" class="note-editor-toolbar-button"
 					:title="$Bitrix.Loc.getMessage('NOTE_EDITOR_TOOLBAR_ALIGN_RIGHT')"
-					:data-note-editor-active="isAlignActive('right')" :disabled="!editor?.isEditable"
+					:aria-pressed="isAlignActive('right')"
+					:data-note-editor-active="isAlignActive('right')"
+					:disabled="!editor?.isEditable"
 					@click="editor?.commands.setTextAlign('right')">
 				<AlignRightIcon/>
 			</button>
 			<button type="button" class="note-editor-toolbar-button"
 					:title="$Bitrix.Loc.getMessage('NOTE_EDITOR_TOOLBAR_ALIGN_JUSTIFY')"
-					:data-note-editor-active="isAlignActive('justify')" :disabled="!editor?.isEditable"
+					:aria-pressed="isAlignActive('justify')"
+					:data-note-editor-active="isAlignActive('justify')"
+					:disabled="!editor?.isEditable"
 					@click="editor?.commands.setTextAlign('justify')">
 				<AlignJustifyIcon/>
 			</button>

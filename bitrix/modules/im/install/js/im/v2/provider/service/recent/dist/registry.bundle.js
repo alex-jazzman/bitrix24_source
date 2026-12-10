@@ -2,8 +2,125 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, im_v2_application_core, im_v2_const, im_v2_lib_copilot, im_v2_lib_layout, im_v2_lib_logger, main_core, im_v2_lib_rest, im_v2_lib_user) {
+(function (exports, main_core, im_v2_application_core, im_v2_const, im_v2_lib_copilot, im_v2_lib_layout, im_v2_lib_logger, im_v2_lib_recent, im_v2_lib_utils, im_v2_lib_chat, im_v2_lib_feature, im_v2_lib_rest, im_v2_lib_user) {
 	'use strict';
+
+	// The cursor of a list and the conditions it holds under. The cursor is measured in activity dates - the scale
+	// the server sorts and cuts its pages by, and a row is measured by the date it stands in the list by.
+	class ActivityCursor {
+		#date;
+		#hasMorePages;
+		#pinnedIds;
+		constructor(params) {
+			const {
+				date,
+				hasMorePages,
+				pinnedIds
+			} = params;
+			this.#date = im_v2_lib_utils.Utils.date.cast(date, null);
+			this.#hasMorePages = hasMorePages;
+			this.#pinnedIds = pinnedIds;
+		}
+		getVisibleCollection(collection) {
+			return collection.filter(row => !this.cuts(row));
+		}
+		cuts(row) {
+			if (!this.#isActive()) {
+				return false;
+			}
+
+			// Nothing but a fake date sorts a row below its activity date, and a row with one is kept anyway.
+			if (row.lastActivityDate >= this.#date) {
+				return false;
+			}
+			if (!this.#isSortedByActivity(row)) {
+				return false;
+			}
+			return im_v2_lib_recent.RecentManager.getSortDate(row.dialogId) < this.#date;
+		}
+
+		// Before the first page there is no depth yet, and after the last one the whole list is delivered.
+		#isActive() {
+			return this.#date !== null && this.#hasMorePages;
+		}
+
+		// Pinned rows stand apart from the order by date, and a draft or a birthday greeting raises a row on the
+		// client only - the cursor says nothing about such rows.
+		#isSortedByActivity(row) {
+			if (!row.lastActivityDate) {
+				return false;
+			}
+			if (this.#pinnedIds.has(row.dialogId)) {
+				return false;
+			}
+			return !im_v2_lib_recent.RecentManager.hasFakeActivityDate(row.dialogId);
+		}
+	}
+
+	class UnreadFilter {
+		#cursor;
+		constructor(cursor) {
+			this.#cursor = cursor;
+		}
+		getVisibleCollection(collection) {
+			return collection.filter(row => this.#shows(row));
+		}
+		#shows(row) {
+			const {
+				dialogId
+			} = row;
+
+			// The row of the chat the user stands in stays whatever its date says. The rule answers whether
+			// the row may go right now, so the depth must not take it back either: a chat reached from below
+			// the loaded rows is read the moment it opens, and its row would leave under the open chat.
+			if (this.#isChatOpen(dialogId)) {
+				return true;
+			}
+			if (!this.#isUnread(dialogId)) {
+				return false;
+			}
+			if (this.#isShownAtAnyDepth(dialogId)) {
+				return true;
+			}
+			return !this.#cursor.cuts(row);
+		}
+
+		// A row stands in the list by its last message. A mark by hand and unread in child chats
+		// do not move that date, so the depth of the list says nothing about such a row.
+		#isShownAtAnyDepth(dialogId) {
+			return this.#isMarkedAsUnread(dialogId) || this.#hasUnreadOnlyInChildren(dialogId);
+		}
+		#isUnread(dialogId) {
+			return im_v2_application_core.Core.getStore().getters['recent/isUnread'](dialogId);
+		}
+		#isChatOpen(dialogId) {
+			return im_v2_application_core.Core.getStore().getters['application/isChatOpen'](dialogId);
+		}
+		#isMarkedAsUnread(dialogId) {
+			return im_v2_application_core.Core.getStore().getters['recent/isMarkedAsUnread'](dialogId);
+		}
+		#hasUnreadOnlyInChildren(dialogId) {
+			const chat = im_v2_application_core.Core.getStore().getters['chats/get'](dialogId);
+			if (!chat) {
+				return false;
+			}
+			const {
+				chatId
+			} = chat;
+			return im_v2_application_core.Core.getStore().getters['counters/getCounterByChatId'](chatId) === 0 && im_v2_application_core.Core.getStore().getters['counters/getParentsWithUnreadChildren'].has(chatId);
+		}
+	}
+
+	// Dates in atom format sort lexically, so the smaller one is the deeper one.
+	function getDeeperCursorDate(first, second) {
+		if (!first) {
+			return second;
+		}
+		if (!second) {
+			return first;
+		}
+		return first < second ? first : second;
+	}
 
 	class RecentDataExtractor {
 		#restResult;
@@ -227,7 +344,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		isLoading = false;
 		pagesLoaded = 0;
 		hasMoreItems = true;
-		lastMessageDate = null;
+		#cursorDate = '';
 		static getInstance() {
 			if (!this.instance) {
 				this.instance = new this();
@@ -258,13 +375,40 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		hasMoreItemsToLoad() {
 			return this.hasMoreItems;
 		}
+		getLastMessageDate() {
+			return this.#cursorDate;
+		}
+
+		// The singleton outlives its list: a list entered again starts from its first page, not from the old depth.
+		resetCursor() {
+			this.#cursorDate = '';
+		}
+		getUnreadMode() {
+			return false;
+		}
+		getCollection() {
+			// the filter is a slice of the same general list, and its pages are seeded there too
+			const collection = im_v2_application_core.Core.getStore().getters['recent/getSortedCollection']({
+				type: im_v2_const.RecentType.default
+			});
+
+			// built on every call: the cursor date is not reactive, so each recount has to read it afresh
+			const cursor = new ActivityCursor({
+				date: this.getLastMessageDate(),
+				hasMorePages: this.hasMoreItemsToLoad(),
+				pinnedIds: im_v2_lib_recent.RecentManager.getPinnedIds(collection)
+			});
+			if (this.getUnreadMode()) {
+				return new UnreadFilter(cursor).getVisibleCollection(collection);
+			}
+			return cursor.getVisibleCollection(collection);
+		}
 		setPreloadedData(params) {
 			im_v2_lib_logger.Logger.warn('Im.RecentList: setting preloaded data', params);
 			const {
-				items,
 				hasMore
 			} = params;
-			this.lastMessageDate = this.getLastMessageDate(items);
+			this.#handlePaginationField(params);
 			if (!hasMore) {
 				this.hasMoreItems = false;
 			}
@@ -299,10 +443,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.pagesLoaded++;
 			im_v2_lib_logger.Logger.warn(`Im.RecentList: ${firstPage ? 'First' : this.pagesLoaded} page request result`, result.data());
 			const {
-				items,
 				hasMore
 			} = result.data();
-			this.lastMessageDate = this.getLastMessageDate(items);
+			this.#handlePaginationField(result.data());
 			this.hasMoreItems = hasMore;
 			this.isLoading = false;
 			return this.updateModels(result.data());
@@ -311,7 +454,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return {
 				SKIP_OPENLINES: 'Y',
 				LIMIT: this.itemsPerPage,
-				LAST_MESSAGE_DATE: firstPage ? null : this.lastMessageDate,
+				LAST_MESSAGE_DATE: firstPage ? null : this.getLastMessageDate(),
 				GET_ORIGINAL_TEXT: 'Y',
 				PARSE_TEXT: 'Y',
 				WITH_COUNTERS: 'N'
@@ -351,11 +494,29 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const copilotPromise = copilotManager.handleRecentListResponse(copilot);
 			return Promise.all([usersPromise, dialoguesPromise, messagesPromise, filesPromise, recentPromise, copilotPromise, autoDeletePromise, stickersPromise]);
 		}
-		getLastMessageDate(items) {
-			if (items.length === 0) {
-				return '';
-			}
-			return items.slice(-1)[0].message.date;
+
+		// Every page and the preloaded one pass here. The depth the list has been given only grows: the first page
+		// is read again on each opening of the messenger slider, at midnight and on a wake of the desktop, and
+		// taking its bound would cut the list back to one page.
+		#handlePaginationField(restResult) {
+			this.#cursorDate = getDeeperCursorDate(this.#cursorDate, this.#getPageCursorDate(restResult.items));
+		}
+
+		// The server cuts the page by DATE_LAST_ACTIVITY whatever the REST filter is named, as for BaseRecentService:
+		// the cursor of a page is its oldest activity date.
+		#getPageCursorDate(items) {
+			const activityDates = items.filter(item => !this.#isPinnedItem(item)).map(item => this.#getDateLastActivity(item)).filter(dateLastActivity => main_core.Type.isStringFilled(dateLastActivity));
+
+			// dates in atom format sort lexically, so the first one is the oldest
+			return activityDates.sort()[0] ?? '';
+		}
+
+		// Rows of im.recent.list and of the preloaded list come with their keys in lower case.
+		#getDateLastActivity(item) {
+			return item.date_last_activity;
+		}
+		#isPinnedItem(item) {
+			return item.pinned === true;
 		}
 		getExtractorOptions() {
 			return {};
@@ -376,29 +537,29 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				UNREAD_ONLY: 'Y'
 			};
 		}
-		saveRecentItems(recentItems) {
-			return im_v2_application_core.Core.getStore().dispatch('recent/setUnreadCollection', {
-				type: im_v2_const.RecentType.default,
-				items: recentItems
-			});
+		getUnreadMode() {
+			return true;
 		}
 	}
 
 	class BaseRecentService {
 		#unreadMode = false;
 		#parentChatId = 0;
+		#folderId = null;
 		#itemsPerPage = 50;
 		#isLoading = false;
 		#pagesLoaded = 0;
 		#hasMoreItemsToLoad = true;
-		#lastMessageDate = '';
+		#cursorDate = '';
 		constructor(params = {}) {
 			const {
 				unreadMode = false,
-				parentChatId = im_v2_const.ParentChatScope.topLevel
+				parentChatId = im_v2_const.ParentChatScope.topLevel,
+				folderId = null
 			} = params;
 			this.#unreadMode = unreadMode;
 			this.#parentChatId = parentChatId;
+			this.#folderId = folderId;
 		}
 		loadFirstPage() {
 			this.#isLoading = true;
@@ -434,23 +595,58 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		getParentChatId() {
 			return this.#parentChatId;
 		}
+
+		// A service loading a folder tells its folder here: pins of a folder are kept per folder, so the
+		// whole pin write rule below is decided by this answer and never by a subclass check.
+		getFolderId() {
+			return this.#folderId;
+		}
+
+		// The pinned flag of a row is the pin state of the general lists. A folder has a pin set of its
+		// own, so its tail must leave that flag to the server; the composite "All" folder is the one
+		// exception and declares itself by overriding this.
+		// The fork holds only while the portal keeps pins per folder. Without that mode the server fans a
+		// copy of the pin out to every eligible folder, no reader asks a folder set at all, and the flag of
+		// the row is the single fact that holds true in a live session - a row first seen through a folder
+		// tab would otherwise reach the model unpinned.
+		writesGlobalPinnedFlag() {
+			if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isFolderScopedPinsAvailable)) {
+				return true;
+			}
+			return this.getFolderId() === null;
+		}
+
+		// The filter is a slice of the same general list, so its pages are seeded there too.
 		saveRecentItems(restResult) {
 			const {
 				recentItems
 			} = restResult;
-			const setPayload = {
+			return im_v2_application_core.Core.getStore().dispatch('recent/setCollection', {
 				type: this.getRecentType(),
 				items: recentItems,
-				unread: this.getUnreadMode()
-			};
-			if (this.getParentChatId() !== null) {
-				setPayload.parentChatId = this.getParentChatId();
-			}
-			return im_v2_application_core.Core.getStore().dispatch('recent/setCollection', setPayload);
+				parentChatId: this.#getCollectionParentChatId()
+			});
 		}
-		saveFirstPageData(restResult) {
-			// The base class does nothing here
-			return Promise.resolve();
+		getCollection() {
+			const collection = this.getSectionCollection();
+			// built on every call: the cursor date is not reactive, so each recount has to read it afresh
+			const cursor = new ActivityCursor({
+				date: this.getLastMessageDate(),
+				hasMorePages: this.hasMoreItemsToLoad(),
+				pinnedIds: im_v2_lib_recent.RecentManager.getPinnedIds(collection, this.getFolderId())
+			});
+			if (this.getUnreadMode()) {
+				return new UnreadFilter(cursor).getVisibleCollection(collection);
+			}
+			return cursor.getVisibleCollection(collection);
+		}
+
+		// The rows of the section before the depth of the list cuts them.
+		getSectionCollection() {
+			return im_v2_application_core.Core.getStore().getters['recent/getSortedCollection']({
+				type: this.getRecentType(),
+				parentChatId: this.#getCollectionParentChatId()
+			});
 		}
 		getQueryParams(firstPage = false) {
 			return {
@@ -467,10 +663,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 		}
 		getLastMessageDate() {
-			return this.#lastMessageDate;
+			return this.#cursorDate;
 		}
+
+		// The depth the list has been given only grows: a first page read again must not cut the list back to one page.
 		handlePaginationField(result) {
-			this.#setLastMessageDate(result);
+			this.#cursorDate = getDeeperCursorDate(this.#cursorDate, this.#getPageCursorDate(result));
 		}
 		onAfterRequest(firstPage) {
 			// The base class does nothing here
@@ -495,7 +693,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.#hasMoreItemsToLoad = hasNextPage;
 				this.onAfterRequest(firstPage);
 				if (firstPage) {
-					await this.saveFirstPageData(result);
+					// What only the first page brings - the pin set of a folder and the info of a project - is
+					// written here and not from a method a subclass may override: an override that skips super,
+					// or a tab left without an override, would lose it.
+					const folderId = this.getFolderId();
+					if (folderId !== null) {
+						this.#storeFolderPins(result, folderId);
+					}
+					await this.#storeCollabInfo(result);
 				}
 				return this.#updateModels(result, firstPage);
 			} finally {
@@ -520,13 +725,60 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const autoDeletePromise = im_v2_application_core.Core.getStore().dispatch('chats/autoDelete/set', messagesAutoDeleteConfigs);
 			const messagesPromise = im_v2_application_core.Core.getStore().dispatch('messages/store', messages);
 			const filesPromise = im_v2_application_core.Core.getStore().dispatch('files/set', files);
-			const recentPromise = this.saveRecentItems(restResult);
+			const recentPromise = this.saveRecentItems(this.#clearGlobalPinnedFlag(restResult));
 			// sticker messages have no text, recent preview detects them through the stickers model
 			const stickerMessages = this.#getStickerMessages(messages);
 			const stickersPromise = im_v2_application_core.Core.getStore().dispatch('stickers/messages/set', stickerMessages);
 			const copilotManager = new im_v2_lib_copilot.CopilotManager();
 			const copilotPromise = copilotManager.handleRecentListResponse(copilot);
 			return Promise.all([usersPromise, chatsPromise, messagesPromise, filesPromise, recentPromise, autoDeletePromise, copilotPromise, stickersPromise]);
+		}
+
+		// Written from the first page alone: the server collects the pin block of the folder there and
+		// nowhere else, so a tail page would leave the set with its own rows only. Which of the two write
+		// operations applies is decided by how much of the folder the reader saw - a plain read is served the
+		// block whole and replaces the set, a read under the unread filter sees a slice of it and may only add.
+		#storeFolderPins(restResult, folderId) {
+			const {
+				recentItems
+			} = restResult;
+			const dialogIds = recentItems.filter(recentItem => recentItem.pinned === true).map(recentItem => String(recentItem.dialogId));
+			const mutation = this.getUnreadMode() ? 'recent/pinned/addFolderPins' : 'recent/pinned/setFolderPins';
+			im_v2_application_core.Core.getStore().commit(mutation, {
+				folderId,
+				dialogIds
+			});
+		}
+		#storeCollabInfo(restResult) {
+			const collabInfo = restResult.sectionMeta?.collabInfo;
+			if (!collabInfo) {
+				return Promise.resolve();
+			}
+			return im_v2_application_core.Core.getStore().dispatch('chats/collabs/set', {
+				chatId: this.getParentChatId(),
+				collabInfo
+			});
+		}
+
+		// The row still reaches the model whole - only the pinned flag is taken out of it, and only for a
+		// branch that does not write it. The field is dropped rather than set to false: the formatter of
+		// the model skips an absent field and keeps whatever the row already holds.
+		// The pagination cursor is not affected - it reads the pinned flag from the untouched response.
+		#clearGlobalPinnedFlag(restResult) {
+			if (this.writesGlobalPinnedFlag()) {
+				return restResult;
+			}
+			const recentItems = restResult.recentItems.map(recentItem => {
+				const itemWithoutPin = {
+					...recentItem
+				};
+				delete itemWithoutPin.pinned;
+				return itemWithoutPin;
+			});
+			return {
+				...restResult,
+				recentItems
+			};
 		}
 		#getStickerMessages(messages) {
 			const stickerMessages = [];
@@ -565,7 +817,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			});
 			return Object.values(chatMap);
 		}
-		#setLastMessageDate(restResult) {
+		#getPageCursorDate(restResult) {
 			const {
 				recentItems,
 				sectionMeta
@@ -575,7 +827,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			// The REST filter field is named lastMessageDate, but the server matches it against
 			// DATE_LAST_ACTIVITY - the field it sorts and cuts the page by. So the cursor is the oldest
 			// activity date of the page, not the date of any message.
-			let lastMessageDate = '';
+			let pageCursorDate = '';
 			recentItems.forEach(recentItem => {
 				const isPinnedItem = recentItem.pinned === true;
 				const isFixedItem = fixedChatIds.includes(recentItem.chatId);
@@ -590,11 +842,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 
 				// comparing strings in atom format works correctly because the format is lexically sortable
-				if (lastMessageDate === '' || dateLastActivity < lastMessageDate) {
-					lastMessageDate = dateLastActivity;
+				if (pageCursorDate === '' || dateLastActivity < pageCursorDate) {
+					pageCursorDate = dateLastActivity;
 				}
 			});
-			this.#lastMessageDate = lastMessageDate;
+			return pageCursorDate;
+		}
+
+		// The model keeps each list under its parent chat. A list of every level has no parent chat of its own,
+		// so the model keeps it at the top level.
+		#getCollectionParentChatId() {
+			return im_v2_lib_chat.ChatManager.prepareParentChatId(this.getParentChatId());
 		}
 	}
 
@@ -616,12 +874,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	}
 
+	exports.ActivityCursor = ActivityCursor;
 	exports.BaseRecentService = BaseRecentService;
 	exports.CalendarRecentService = CalendarRecentService;
 	exports.CopilotRecentV2Service = CopilotRecentV2Service;
 	exports.LegacyRecentService = LegacyRecentService;
 	exports.TaskRecentService = TaskRecentService;
+	exports.UnreadFilter = UnreadFilter;
 	exports.UnreadRecentService = UnreadRecentService;
+	exports.getDeeperCursorDate = getDeeperCursorDate;
 
-})(this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {}, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {}, BX, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=registry.bundle.js.map

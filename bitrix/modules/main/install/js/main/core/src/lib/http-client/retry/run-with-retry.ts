@@ -3,7 +3,13 @@ import { HttpClientError } from '../errors';
 import { calculateDelay as defaultCalculateDelay } from './delay';
 import { isRetryableError as defaultShouldRetry } from './policy';
 import { sleep } from './sleep';
-import type { EffectiveRequestConfig, HttpMethod, NormalizedRetryPolicy, RetryConfig, RetryContext } from '../types';
+import {
+	type EffectiveRequestConfig,
+	type HttpMethod,
+	type NormalizedRetryPolicy,
+	type RetryConfig,
+	type RetryContext,
+} from '../types';
 
 /**
  * Methods safe to repeat by the semantics of HTTP alone: they are not expected
@@ -49,7 +55,12 @@ export type RunWithRetryOptions<T = unknown> = RetryRunOptions & {
 	publishRetryCount?: (result: T, retryCount: number) => void;
 };
 
-function isRetryableMethod(method: HttpMethod, policy: NormalizedRetryPolicy): boolean
+/**
+ * Exported for the cross-tab wait, which bounds itself by the series the loop
+ * can run (see `http-client.ts`) and must agree with the loop on whether the
+ * method of a request allows a series at all.
+ */
+export function isRetryableMethod(method: HttpMethod, policy: NormalizedRetryPolicy): boolean
 {
 	return policy.idempotent || safeMethods.has(method);
 }
@@ -85,7 +96,6 @@ export function withRetryCount(error: unknown, retryCount: number): unknown
 	{
 		// the counter is published on the very object the caller catches: rebuilding
 		// the error would lose its class, its own fields and its stack
-		// eslint-disable-next-line no-param-reassign
 		error.retryCount = retryCount;
 	}
 

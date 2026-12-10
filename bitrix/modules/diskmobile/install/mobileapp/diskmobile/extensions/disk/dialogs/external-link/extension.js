@@ -51,6 +51,19 @@ jn.define('disk/dialogs/external-link', (require, exports, module) => {
 			return this.linkObject?.availableEdit ?? null;
 		}
 
+		/**
+		 * A service link the portal creates itself - the link of a mail attachment - is stored with its
+		 * settings locked, and the server refuses to change them. The web opens no settings popup for such a
+		 * link at all, so the card is not offered here either. A link that does not exist yet reports nothing,
+		 * and nothing is not a lock.
+		 *
+		 * @return {boolean}
+		 */
+		get canEditSettings()
+		{
+			return this.linkObject?.canEditSettings !== false;
+		}
+
 		getTestId(suffix)
 		{
 			return `external-link-dialog-${suffix}`;
@@ -88,10 +101,13 @@ jn.define('disk/dialogs/external-link', (require, exports, module) => {
 			const SECURITY_BLOCK_HEIGHT = 24 + Component.cardPaddingT.toNumber() + Component.cardPaddingB.toNumber();
 			const BUTTON_HEIGHT = 42 + Indent.XL2.toNumber() * 2;
 
+			const securityPart = this.canEditSettings
+				? Component.cardListGap.getValue() + SECURITY_BLOCK_HEIGHT
+				: 0;
+
 			return TITLE_HEIGHT
 				+ TURN_ON_LINK_BLOCK_HEIGHT
-				+ Component.cardListGap.getValue()
-				+ SECURITY_BLOCK_HEIGHT
+				+ securityPart
 				+ BUTTON_HEIGHT;
 		}
 
@@ -119,7 +135,7 @@ jn.define('disk/dialogs/external-link', (require, exports, module) => {
 					divided: true,
 				},
 				this.renderTurnLinkCard(),
-				this.renderSecurityCard(),
+				this.canEditSettings ? this.renderSecurityCard() : null,
 			);
 		}
 

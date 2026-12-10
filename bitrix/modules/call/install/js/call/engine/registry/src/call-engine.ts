@@ -47,7 +47,11 @@ export type ActiveCallContract = {
 	addDialogInfo: (dialogInfo: { id: string, name?: string }) => void,
 	isScreenSharingStarted: () => boolean,
 	isAnyoneParticipating: () => boolean,
-	inviteUsers: (config?: InviteUsersConfig) => void,
+	// Resolving means there was no refusal from the server, not that the invitation was accepted:
+	// an engine resolves as well when it handled a fatal error of the call itself, and when there
+	// was no request to send at all. Rejecting means the server refused the request, and the caller
+	// is the one who decides what a refused invitation looks like.
+	inviteUsers: (config?: InviteUsersConfig) => Promise<void>,
 	answer: (config?: AnswerCallConfig) => void,
 	decline: (code?: number, reason?: string) => void,
 	// Arity differs across the legacy implementations: (code, reason, finishCall) in

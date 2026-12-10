@@ -1,6 +1,7 @@
 <?php
 namespace Bitrix\BIConnector\Services;
 
+use Bitrix\BIConnector\DataSourceConnector\Rls\RlsLogFilter;
 use Bitrix\BIConnector\LimitManager;
 use Bitrix\BIConnector\Manager;
 use Bitrix\BIConnector\Service;
@@ -71,7 +72,11 @@ class MicrosoftPowerBI extends Service
 		$data = $connector->getFormattedData($parameters, static::$dateFormats);
 
 		$databaseConnection = $manager->getDatabaseConnection();
-		$databaseConnection->lock('biconnector_data', -1);
+		$isDataLocked = $connector->requiresPortalDataLock();
+		if ($isDataLocked)
+		{
+			$databaseConnection->lock('biconnector_data', -1);
+		}
 
 		$getIdFunction = function ($x)
 		{
@@ -90,7 +95,7 @@ class MicrosoftPowerBI extends Service
 		$logId = $manager->startQuery(
 			$tableName,
 			implode(', ', $statFields),
-			Json::encode($data['where'], JSON_UNESCAPED_UNICODE),
+			$this->encodeLogFilters($data),
 			Json::encode($parameters, JSON_UNESCAPED_UNICODE),
 			$requestMethod,
 			preg_replace('/(?:^|\\?|&)token=(.+?)(?:$|&)/', 'token=hide-the-key-from-the-log', $requestUri),
@@ -225,7 +230,10 @@ class MicrosoftPowerBI extends Service
 		$limitManager->fixLimit($count);
 		$manager->endQuery($logId, $count, $size, $isOverLimit, $connector->getLastScanStatistics());
 
-		$databaseConnection->unlock('biconnector_data');
+		if ($isDataLocked)
+		{
+			$databaseConnection->unlock('biconnector_data');
+		}
 
 		// Served row count, consumed by QueryResultCache on a cache hit for fixLimit().
 		$resultData = $result->getData();
@@ -233,6 +241,21 @@ class MicrosoftPowerBI extends Service
 		$result->setData($resultData);
 
 		return $result;
+	}
+
+	/**
+	 * The filter of the query journal: the filter of the client with the applied condition on the rows next to it.
+	 *
+	 * @param array $data Prepared answer of the connector.
+	 */
+	protected function encodeLogFilters(array $data): string
+	{
+		if (!is_array($data['where'] ?? null))
+		{
+			return Json::encode($data['where'] ?? null, JSON_UNESCAPED_UNICODE);
+		}
+
+		return RlsLogFilter::encodeFilters($data['where'], $data['rlsLogFilter'] ?? null);
 	}
 
 	protected function printStreamedError(Result $result, Result $queryResult): int

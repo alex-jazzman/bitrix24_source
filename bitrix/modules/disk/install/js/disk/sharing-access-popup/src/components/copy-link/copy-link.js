@@ -2,7 +2,7 @@ import { Type, Loc, Dom } from 'main.core';
 import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
 import { Outline } from 'ui.icon-set.api.vue';
 
-import { notify } from '../../utils/notify';
+import { announce, notify } from '../../utils/notify';
 
 const COPY_SUCCESS_TIMEOUT = 2000;
 
@@ -79,6 +79,7 @@ export const AccessCopyLink = {
 		setCopiedState()
 		{
 			this.isCopied = true;
+			announce('DISK_SHARING_ACCESS_POPUP_COPY_LINK_BUTTON_SUCCESS');
 			clearTimeout(this.resetCopiedStateTimeout);
 
 			this.resetCopiedStateTimeout = setTimeout(() => {

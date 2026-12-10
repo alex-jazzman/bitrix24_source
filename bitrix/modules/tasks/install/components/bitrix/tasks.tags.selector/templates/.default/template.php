@@ -17,7 +17,10 @@ $canEdit = $arResult['CAN_EDIT'];
 			$items = [];
 			foreach ($arResult['VALUE'] as $tag)
 			{
-				$items[] = '<a data-slider-ignore-autobinding="true" target="_top" href="'.$arResult['PATH_TO_TASKS'] . '?apply_filter=Y&TAG=' . $tag.'">' . $tag . '</a>';
+				$rawTag = htmlspecialcharsback($tag);
+				$href = $arResult['PATH_TO_TASKS'] . '?apply_filter=Y&TAG=' . urlencode($rawTag);
+				$items[] = '<a data-slider-ignore-autobinding="true" target="_top" href="'
+					. htmlspecialcharsbx($href, ENT_QUOTES) . '">' . htmlspecialcharsbx($rawTag, ENT_QUOTES) . '</a>';
 			}
 			echo implode(', ', $items);
 			unset($items);

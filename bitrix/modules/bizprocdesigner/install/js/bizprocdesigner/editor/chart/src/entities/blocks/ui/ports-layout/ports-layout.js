@@ -1,5 +1,5 @@
 import { Type } from 'main.core';
-import { Port } from 'ui.block-diagram';
+import { Port } from 'bizprocdesigner.block-diagram';
 import { PORT_TYPES } from '../../../../shared/constants';
 import {
 	validationInputOutputRule,
@@ -7,11 +7,12 @@ import {
 	validationAuxRule,
 	normalyzeAuxConnection,
 } from '../../utils';
+import { describePortAttrs } from '../../utils/port-accessible-name';
 import type { Port as TPort } from '.../../../../shared/types';
 import type {
 	DiagramValidationPortRuleFn,
 	DiagramNormalyzeNewConnectionFn,
-} from 'ui.block-diagram';
+} from 'bizprocdesigner.block-diagram';
 
 import './ports-layout.css';
 
@@ -20,6 +21,7 @@ export type PortsLayoutSetup = {
 	normalyzeInputOutputConnection: DiagramNormalyzeNewConnectionFn,
 	validationAuxRule: DiagramValidationPortRuleFn,
 	normalyzeAuxConnection: DiagramNormalyzeNewConnectionFn,
+	describePortAttrs: (port: TPort) => Object,
 };
 
 // @vue/component
@@ -62,6 +64,7 @@ export const PortsLayout = {
 			normalyzeInputOutputConnection,
 			validationAuxRule,
 			normalyzeAuxConnection,
+			describePortAttrs,
 		};
 	},
 	computed: {
@@ -181,6 +184,7 @@ export const PortsLayout = {
 						name="top"
 					>
 						<Port
+							v-bind="describePortAttrs(topPort)"
 							:block="block"
 							:port="topPort"
 							:disabled="disabled"
@@ -209,6 +213,7 @@ export const PortsLayout = {
 						name="bottom"
 					>
 						<Port
+							v-bind="describePortAttrs(bottomPort)"
 							:block="block"
 							:port="bottomPort"
 							:disabled="disabled"
@@ -237,6 +242,7 @@ export const PortsLayout = {
 						name="left"
 					>
 						<Port
+							v-bind="describePortAttrs(leftPort)"
 							:block="block"
 							:port="leftPort"
 							:disabled="disabled"
@@ -266,6 +272,7 @@ export const PortsLayout = {
 						name="right"
 					>
 						<Port
+							v-bind="describePortAttrs(rightPort)"
 							:block="block"
 							:port="rightPort"
 							:disabled="disabled"

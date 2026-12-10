@@ -196,6 +196,7 @@ export const Decoder = {
 		text = NestedTagHandler.recoverRecursionTag(text);
 
 		text = ParserCommon.removeDuplicateTags(text);
+		text = ParserQuote.syncCodeTabIndexes(text);
 
 		NestedTagHandler.clean();
 

@@ -6,6 +6,62 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 
 	/* eslint-disable no-underscore-dangle */
 	const SidePanel = BX.SidePanel;
+	const SAVE_REASON_ID = 'biconnector-superset-settings-save-reason';
+	const SAVE_REASON_PHRASES = {
+		'no-changes': 'BICONNECTOR_SUPERSET_SETTINGS_SAVE_NO_CHANGES_ARIA',
+		'need-group': 'BICONNECTOR_SUPERSET_SETTINGS_SAVE_NEED_GROUP_ARIA'
+	};
+	const saveButtonsBound = new WeakSet();
+
+	/**
+	 * The tool panel disables its save natively, which takes it out of Tab. The unavailable save keeps
+	 * the look of a disabled button but stays focusable with `aria-disabled`, the way the form of the report does.
+	 */
+	function setSaveUnavailable(button, isUnavailable) {
+		if (!main_core.Type.isDomNode(button)) {
+			return;
+		}
+		if (!saveButtonsBound.has(button)) {
+			saveButtonsBound.add(button);
+			// A click on the unavailable save (a mouse, Enter or Space) does not reach the save of the tool panel.
+			main_core.Event.bind(button, 'click', event => {
+				if (button.getAttribute('aria-disabled') === 'true') {
+					event.preventDefault();
+					event.stopImmediatePropagation();
+				}
+			}, {
+				capture: true
+			});
+		}
+		if (isUnavailable) {
+			// eslint-disable-next-line no-param-reassign
+			button.disabled = false;
+		}
+		main_core.Dom.attr(button, 'aria-disabled', isUnavailable ? 'true' : null);
+	}
+
+	/**
+	 * Why the save is unavailable is its description.
+	 * Returns the id of the node with the reason, or null when the reason is taken off.
+	 */
+	function describeSaveButton(button, reason) {
+		if (!main_core.Type.isDomNode(button)) {
+			return null;
+		}
+		let reasonNode = button.ownerDocument.getElementById(SAVE_REASON_ID);
+		if (reason === null) {
+			button.removeAttribute('aria-describedby');
+			reasonNode?.remove();
+			return null;
+		}
+		if (!reasonNode) {
+			reasonNode = main_core.Tag.render`<span id="${SAVE_REASON_ID}" hidden></span>`;
+			main_core.Dom.insertAfter(reasonNode, button);
+		}
+		reasonNode.textContent = main_core.Loc.getMessage(SAVE_REASON_PHRASES[reason]) ?? '';
+		main_core.Dom.attr(button, 'aria-describedby', SAVE_REASON_ID);
+		return SAVE_REASON_ID;
+	}
 	class SettingController extends BX.UI.EntityEditorController {
 		constructor(id, settings) {
 			super();
@@ -14,7 +70,19 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 			main_core_events.EventEmitter.subscribeOnce('BX.UI.EntityEditor:onInit', event => {
 				const [editor] = event.getData();
 				editor?._toolPanel.disableSaveButton();
+				SettingController.setSaveReason(editor, 'no-changes');
 				this.tryFocusSection(editor);
+			});
+
+			// The tool panel sends them by BX.onCustomEvent on the window, so they come to the global target.
+			main_core_events.EventEmitter.subscribe('onEntityEditorToolbarSaveButtonDisabled', event => {
+				const [toolPanel] = event.getCompatData();
+				setSaveUnavailable(toolPanel?._editButton, true);
+			});
+			main_core_events.EventEmitter.subscribe('onEntityEditorToolbarSaveButtonEnabled', event => {
+				const [toolPanel] = event.getCompatData();
+				setSaveUnavailable(toolPanel?._editButton, false);
+				describeSaveButton(toolPanel?._editButton, null);
 			});
 			main_core_events.EventEmitter.subscribeOnce('BX.UI.EntityEditor:onControlChange', event => {
 				const [editor] = event.getData();
@@ -28,6 +96,9 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 				const [, eventArguments] = event.getData();
 				eventArguments.enableCloseConfirmation = false;
 			});
+		}
+		static setSaveReason(editor, reason) {
+			return describeSaveButton(editor?._toolPanel?._editButton, reason);
 		}
 		onAfterSave() {
 			let analyticOptions;
@@ -162,6 +233,7 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 		#params;
 		#paramList;
 		#requiredParamList;
+		#selector = null;
 		static create(id, settings) {
 			const self = new this(id, settings);
 			self.initialize(id, settings);
@@ -205,9 +277,9 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 			</div>
 		`;
 			const link = main_core.Tag.render`
-			<a class="biconnector-superset-settings-panel-range__hint-link">
+			<button type="button" class="biconnector-superset-settings-panel-range__hint-link">
 				${main_core.Loc.getMessage('BICONNECTOR_SUPERSET_SETTINGS_DASHBOARD_HINT_LINK')}
-			</a>
+			</button>
 		`;
 			main_core.Event.bind(link, 'click', () => {
 				top.BX.Helper.show('redirect=detail&code=25556500');
@@ -224,8 +296,8 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 				requiredParamList: this.#requiredParamList,
 				isNew: false
 			};
-			const selector = new biconnector_dashboardParametersSelector.DashboardParametersSelector(selectorParams);
-			main_core.Dom.append(selector.getLayout(), this._innerWrapper);
+			this.#selector = new biconnector_dashboardParametersSelector.DashboardParametersSelector(selectorParams);
+			main_core.Dom.append(this.#selector.getLayout(), this._innerWrapper);
 			this.registerLayout(options);
 			this._hasLayout = true;
 		}
@@ -260,9 +332,12 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 				this._isChanged = false;
 			}
 			if (isLocked) {
-				this.getEditor()?._toolPanel.disableSaveButton();
+				const editor = this.getEditor();
+				editor?._toolPanel.disableSaveButton();
+				this.#selector?.setGroupsDescription(SettingController.setSaveReason(editor, 'need-group'));
 				return;
 			}
+			this.#selector?.setGroupsDescription(null);
 			this.getEditor().enableSaveButton();
 		}
 	}

@@ -41,6 +41,7 @@ this.BX.Call = this.BX.Call || {};
 		static Events = call_mapping.IncomingCallEvent;
 		static mount(container, props) {
 			const pinia = ui_vue3_pinia.createPinia();
+			const broadcastChannel = props.isDesktop ? new BroadcastChannel('IncomingNotification') : null;
 			const rootComponent = {
 				name: 'CallIncomingApplication',
 				components: {
@@ -48,6 +49,14 @@ this.BX.Call = this.BX.Call || {};
 				},
 				methods: {
 					onButtonClick(data) {
+						if (broadcastChannel) {
+							broadcastChannel.postMessage({
+								type: 'desktopWindowButtonClick',
+								callId: props.callId,
+								data
+							});
+							return;
+						}
 						call_adapter_desktopApi.DesktopApi.emitToMainWindow(call_mapping.IncomingCallInternalEvent.onButtonClick, [data]);
 					}
 				},
@@ -76,16 +85,15 @@ this.BX.Call = this.BX.Call || {};
 				cardRoot.focus();
 			}
 			call_adapter_desktopApi.DesktopApi.emitToMainWindow(call_mapping.IncomingCallInternalEvent.contentReady);
-			if (props.callType === 'regular') {
-				const broadcastChannel = new BroadcastChannel('IncomingNotification');
+			if (broadcastChannel) {
 				broadcastChannel.postMessage({
 					type: 'desktopWindowIsReady'
 				});
-				broadcastChannel.close();
 			}
 			return {
 				unmount: () => {
 					call_adapter_desktopApi.DesktopApi.unsubscribe(call_mapping.IncomingCallInternalEvent.setHasCamera, onSetHasCamera);
+					broadcastChannel?.close();
 					app.unmount();
 				}
 			};
@@ -269,15 +277,18 @@ this.BX.Call = this.BX.Call || {};
 			}
 			call_adapter_desktopApi.DesktopApi.subscribe(call_mapping.IncomingCallInternalEvent.contentReady, this.#contentReadyHandler);
 			call_adapter_desktopApi.DesktopApi.subscribe(call_mapping.IncomingCallInternalEvent.onButtonClick, this.#buttonClickHandler);
-			if (this.#callType === 'regular') {
-				this.#broadcastChannel = new BroadcastChannel('IncomingNotification');
-				this.#broadcastChannel.onmessage = event => {
-					if (event.data?.type === 'desktopWindowIsReady') {
-						this.#setDesktopWindowDimensions();
-					}
-				};
-			}
+			this.#broadcastChannel = new BroadcastChannel('IncomingNotification');
+			this.#broadcastChannel.onmessage = event => {
+				if (event.data?.type === 'desktopWindowIsReady') {
+					this.#setDesktopWindowDimensions();
+					return;
+				}
+				if (event.data?.type === 'desktopWindowButtonClick' && event.data.callId === this.#config.callId && main_core.Type.isPlainObject(event.data.data)) {
+					this.#onDesktopButtonClick(event.data.data);
+				}
+			};
 			const props = {
+				callId: this.#config.callId,
 				callType: this.#config.callType,
 				callerName: this.#config.callerName,
 				callerAvatar: this.#config.callerAvatar ?? '',

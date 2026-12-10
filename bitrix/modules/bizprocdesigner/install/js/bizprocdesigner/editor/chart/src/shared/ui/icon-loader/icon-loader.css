@@ -1,0 +1,7 @@
+/* Sized by the loader itself; the box only holds it on the text baseline of the row */
+.editor-chart-icon-loader {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+}

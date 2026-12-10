@@ -103,11 +103,21 @@
 
 .biconnector-dashboard__hint_title {
 	display: block;
-	margin-bottom: 16px;
+	margin: 0 0 16px;
+	line-height: normal;
 	font-size: var(--ui-font-size-4xl);
 	font-weight: var(--ui-font-weight-semi-bold);
 	color: var(--ui-color-text-primary);
 	max-width: 450px;
+}
+
+.biconnector-dashboard__hint_title:focus {
+	outline: none;
+}
+
+.biconnector-dashboard__hint_title:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .biconnector-dashboard__hint_desc {
@@ -115,7 +125,7 @@
 	margin-bottom: 16px;
 	font-size: var(--ui-font-size-xl);
 	line-height: var(--ui-font-line-height-lg);
-	color: var(--ui-color-base-70);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-dashboard__hint_link {
@@ -205,3 +215,8 @@
 	margin-bottom: 24px;
 }
 
+@media (forced-colors: active) {
+	.biconnector-dashboard__hint_title:focus-visible {
+		outline-color: Highlight;
+	}
+}

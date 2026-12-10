@@ -29,7 +29,7 @@ $activeButtonId = match (true) {
 $switcherId = 'disk-documents-grid-view-switcher-target';
 $isDocumentsPage = $arResult['VARIANT'] !== DocumentGridVariant::FlipchartList;
 ?>
-<div class="disk-documents-grid-view-switcher">
+<div class="disk-documents-grid-view-switcher" data-testid="disk-documents-view-switcher">
 	<div class="ui-actions-bar">
 		<div class="ui-actions-bar__panel" id="<?= $switcherId?>">
 		</div>

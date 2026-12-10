@@ -2,6 +2,7 @@ import { Type } from 'main.core';
 
 import { Core } from 'im.v2.application.core';
 import { ChatType, Settings, RecentType, type RecentTypeItem } from 'im.v2.const';
+import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { MessageManager } from 'im.v2.lib.message';
 import { Utils } from 'im.v2.lib.utils';
 
@@ -60,6 +61,26 @@ export const RecentManager = {
 
 		return true;
 	},
+	// The single point of the pin reading rule, with two forks. A list without a folder is answered by
+	// the flags of the very items the caller already holds. A list with a folder is answered by the set
+	// of that folder only while the server writes pins per folder: with the feature off it fans a copy
+	// of the pin out to every eligible folder, the set of a folder never learns about that copying, and
+	// the flag of the item stays the only fact that holds true in a live session.
+	getPinnedIds(collection: ImModelRecentItem[], folderId: ?number = null): Set<string>
+	{
+		const useFolderSet = Type.isNumber(folderId)
+			&& FeatureManager.isFeatureAvailable(Feature.isFolderScopedPinsAvailable);
+		if (useFolderSet)
+		{
+			return Core.getStore().getters['recent/pinned/getByFolder'](folderId);
+		}
+
+		const pinnedIds = collection
+			.filter((item: ImModelRecentItem) => item.pinned)
+			.map((item: ImModelRecentItem) => String(item.dialogId));
+
+		return new Set(pinnedIds);
+	},
 	needsBirthdayPlaceholder(dialogId: string): boolean
 	{
 		if (!isBirthdayOptionEnabled())
@@ -88,7 +109,7 @@ export const RecentManager = {
 	// recent type includes not only root elements (parentChatId = 0) but children elements too (parentChatId > 0)
 	isTypeWithNestedChats(type: RecentTypeItem): boolean
 	{
-		const RECENT_TYPES_WITH_NESTED_CHATS = [RecentType.taskComments];
+		const RECENT_TYPES_WITH_NESTED_CHATS = [RecentType.taskComments, RecentType.calendar];
 
 		return RECENT_TYPES_WITH_NESTED_CHATS.includes(type);
 	},

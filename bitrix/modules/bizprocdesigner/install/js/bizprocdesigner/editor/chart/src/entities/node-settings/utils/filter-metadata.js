@@ -52,8 +52,16 @@ export const buildFilterMetadataParams = (
 	documentType: Array<string>,
 	fixedDocumentType: ?Array<string>,
 	contextActivityType: ?string = null,
+	templateContext: number | {
+		templateId?: number,
+		viewTemplateId?: number,
+		activityName?: string,
+		draftId?: number,
+		authoringDocumentType?: Array<string>,
+	} = 0,
 ): FilterMetadataParams => {
 	const contextDocumentType = resolveFilterContextDocumentType(documentType, fixedDocumentType);
+	const context = Type.isNumber(templateContext) ? { templateId: templateContext } : templateContext;
 
 	return {
 		activityType: resolveFilterBackingActivityType(contextDocumentType),
@@ -61,5 +69,7 @@ export const buildFilterMetadataParams = (
 		documentType: contextDocumentType,
 		onlyDynamicEntities: !resolveFilterFixedEntityTypeId(fixedDocumentType),
 		includeRelatedEntityTypes: true,
+		templateId: 0,
+		...context,
 	};
 };

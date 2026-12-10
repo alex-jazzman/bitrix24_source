@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_sidepanel, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_const, tasks_v2_component_elements_hoverPill, tasks_v2_component_elements_fieldAdd, tasks_v2_provider_service_flowService, tasks_v2_provider_service_taskService, main_core, tasks_v2_lib_entitySelectorDialog, tasks_v2_provider_service_groupService, ui_system_chip_vue, tasks_v2_lib_fieldHighlighter) {
+(function (exports, main_sidepanel, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_const, tasks_v2_component_elements_hoverPill, tasks_v2_component_elements_fieldAdd, tasks_v2_provider_service_flowService, tasks_v2_provider_service_taskService, main_core, tasks_v2_lib_analytics, tasks_v2_lib_entitySelectorDialog, tasks_v2_provider_service_groupService, ui_system_chip_vue, tasks_v2_lib_fieldHighlighter) {
 	'use strict';
 
 	const flowMeta = Object.freeze({
@@ -16,10 +16,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		#taskId;
 		#onClose;
 		#onUpdate;
+		#analyticsContext;
 		show(params) {
 			this.#taskId = params.taskId;
 			this.#onClose = params.onClose;
 			this.#onUpdate = params.onUpdate;
+			this.#analyticsContext = params.analyticsContext ?? null;
 			this.#dialog ??= this.#createDialog();
 			this.#dialog.selectItemsByIds(this.#items);
 			this.#dialog.showTo(params.targetNode);
@@ -99,7 +101,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					// (server unchanged) the refetch still restores the group's real right. Each call
 					// self-guards by task id kind: getScrumInfo for a real task, getEpicCreationRight for
 					// a create-mode draft.
-					void updatePromise.then(() => {
+					const analyticsContext = this.#analyticsContext;
+					void updatePromise.then(result => {
+						this.#sendAnalytics(analyticsContext, taskId, !result?.[tasks_v2_const.Endpoint.TaskUpdate]?.length);
+					}).catch(() => {
+						this.#sendAnalytics(analyticsContext, taskId, false);
+					}).finally(() => {
 						void tasks_v2_provider_service_groupService.groupService.getScrumInfo(taskId, {
 							force: true
 						});
@@ -111,6 +118,22 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.#onClose?.();
 			}
 		};
+		#sendAnalytics(context, taskId, isSuccess) {
+			if (!context) {
+				return;
+			}
+			const task = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId);
+			const group = tasks_v2_core.Core.getStore().getters[`${tasks_v2_const.Model.Groups}/getById`](task?.groupId);
+			tasks_v2_lib_analytics.analytics.sendFlowLink(context.params, {
+				cardType: context.cardType,
+				embedded: context.embedded,
+				isSuccess,
+				taskId,
+				viewersCount: task?.auditorsIds?.length ?? 0,
+				coexecutorsCount: task?.accomplicesIds?.length ?? 0,
+				collabId: group?.type === tasks_v2_const.GroupType.Collab ? group.id : null
+			});
+		}
 		#fillStore = async () => {
 			const item = this.#dialog.getSelectedItems()[0];
 			if (!item) {
@@ -149,6 +172,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			FieldAdd: tasks_v2_component_elements_fieldAdd.FieldAdd
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			taskId: {},
 			isEdit: {}
@@ -172,7 +200,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return !this.task.rights.edit;
 			},
 			withClear() {
-				return !this.readonly && this.flow;
+				return !this.readonly && Boolean(this.flow);
 			},
 			ariaLabel() {
 				return this.flow?.name ? this.loc('TASKS_V2_FLOW_VALUE_ARIA_LABEL', {
@@ -194,9 +222,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			clearField() {
 				void tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
-					flowId: 0,
-					groupId: 0,
-					stageId: 0
+					flowId: 0
 				});
 			},
 			showDialog() {
@@ -206,6 +232,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					taskId: this.taskId,
 					onClose: () => {
 						this.isMenuShown = false;
+					},
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
 					}
 				});
 			}
@@ -251,6 +282,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			Chip: ui_system_chip_vue.Chip
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			taskId: {}
 		},
@@ -338,7 +374,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					targetNode: this.$el,
 					taskId: this.taskId,
 					onClose: this.handleDialogClose,
-					onUpdate: this.highlightField
+					onUpdate: this.highlightField,
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
+					}
 				});
 			},
 			handleKeydown(event) {
@@ -356,8 +397,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			handleClear() {
 				void tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
-					flowId: 0,
-					groupId: 0
+					flowId: 0
 				});
 			}
 		},
@@ -386,5 +426,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.FlowChip = FlowChip;
 	exports.flowMeta = flowMeta;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX.SidePanel, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX.SidePanel, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib);
 //# sourceMappingURL=flow.bundle.js.map

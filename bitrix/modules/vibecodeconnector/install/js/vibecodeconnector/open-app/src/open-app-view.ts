@@ -1,5 +1,5 @@
 import { Dom, Event, Extension, Loc, Runtime, Tag, Text, Type } from 'main.core';
-import { AirButtonStyle, Button, ButtonIcon, ButtonSize } from 'ui.buttons';
+import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
 import { Icon, Outline } from 'ui.icon-set.api.core';
 import 'ui.icon-set.outline';
 import 'ui.tooltip';
@@ -37,6 +37,9 @@ export type FullscreenSlider = {
 	getCustomLeftBoundary: () => number | null,
 	setCustomLeftBoundary: (boundary: number | null) => void,
 	adjustLayout: () => void,
+	hideExtraLabels?: () => void,
+	showExtraLabels?: () => void,
+	getExtraLabelsContainer?: () => HTMLElement,
 };
 
 export class OpenAppView
@@ -58,6 +61,7 @@ export class OpenAppView
 	#fullscreenLabel: FullscreenLabel | null = null;
 	#savedLeftBoundary: number | null = null;
 	#isFullscreen: boolean = false;
+	#accessDenied: boolean = false;
 
 	constructor(options: OpenAppViewOptions)
 	{
@@ -128,6 +132,53 @@ export class OpenAppView
 		this.#applyIconColor();
 	}
 
+	setAccessDenied(denied: boolean): void
+	{
+		if (this.#accessDenied === denied)
+		{
+			return;
+		}
+
+		this.#accessDenied = denied;
+		const wrapper = this.getContainer();
+		if (denied)
+		{
+			Dom.addClass(wrapper, '--access-denied');
+		}
+		else
+		{
+			Dom.removeClass(wrapper, '--access-denied');
+		}
+		this.#applyAccessDeniedControls();
+	}
+
+	#applyAccessDeniedControls(): void
+	{
+		const slider = this.#fullscreenSlider;
+		if (this.#accessDenied)
+		{
+			slider?.hideExtraLabels?.();
+		}
+		else
+		{
+			slider?.showExtraLabels?.();
+		}
+		const labels = slider?.getExtraLabelsContainer?.();
+		if (labels)
+		{
+			if (this.#accessDenied)
+			{
+				Dom.addClass(labels, 'vibecode-open-app-denied-controls');
+			}
+			else
+			{
+				Dom.removeClass(labels, 'vibecode-open-app-denied-controls');
+			}
+			labels.inert = this.#accessDenied;
+			Dom.attr(labels, 'aria-hidden', this.#accessDenied ? 'true' : null);
+		}
+	}
+
 	setFullscreenControls(slider: FullscreenSlider, fullscreenLabel: FullscreenLabel): void
 	{
 		this.#fullscreenSlider = slider;
@@ -135,13 +186,17 @@ export class OpenAppView
 
 		fullscreenLabel.setIconClass(ICON_EXPAND);
 		fullscreenLabel.setIconTitle(Loc.getMessage(LOC_EXPAND) ?? '');
+		if (this.#accessDenied)
+		{
+			this.#applyAccessDeniedControls();
+		}
 	}
 
 	toggleFullscreen(): void
 	{
 		const slider = this.#fullscreenSlider;
 		const fullscreenLabel = this.#fullscreenLabel;
-		if (slider === null || fullscreenLabel === null)
+		if (this.#accessDenied || slider === null || fullscreenLabel === null)
 		{
 			return;
 		}
@@ -410,7 +465,7 @@ export class OpenAppView
 			text: Loc.getMessage('VIBECODECONNECTOR_CATALOG_OPEN_APP_RESTART') ?? '',
 			size: ButtonSize.MEDIUM,
 			style: AirButtonStyle.TINTED,
-			collapsedIcon: '' as ButtonIcon,
+			collapsedIcon: '',
 			useAirDesign: true,
 			props: { type: 'button' },
 			dataset: { testid: 'vibecode-open-app-restart' },

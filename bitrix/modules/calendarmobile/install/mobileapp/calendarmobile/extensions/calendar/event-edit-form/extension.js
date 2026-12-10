@@ -134,6 +134,11 @@ jn.define('calendar/event-edit-form', (require, exports, module) => {
 		{
 			const event = await this.getEvent(eventId, dateFromTs);
 
+			// The guest link pre-gate comes from the bootstrap of the list screen, already
+			// warmed by the time this form opens: the hint is not worth delaying the form by a
+			// full edit-form config round trip.
+			const guestLinkAvailable = SettingsManager.isGuestLinkAvailable();
+
 			State.initNewForm({
 				event,
 				user,
@@ -147,6 +152,7 @@ jn.define('calendar/event-edit-form', (require, exports, module) => {
 				selectedDayTs,
 				editAttendeesMode,
 				participantsEntityList,
+				guestLinkAvailable,
 			});
 
 			this.openPage(parentLayout, editAttendeesMode, event?.name);
@@ -187,6 +193,37 @@ jn.define('calendar/event-edit-form', (require, exports, module) => {
 		}
 
 		/**
+		 * Loads the edit-form config from backend and warms shared managers.
+		 * Shared by the create flow (open) and the preload flow (initEditForm).
+		 *
+		 * @param {object} params
+		 * @param {number} params.ownerId
+		 * @param {string} params.calType
+		 * @param {array} [params.participantsEntityList]
+		 * @returns {Promise<object>} raw config data (sections, settings, locationList, ...)
+		 */
+		static async loadEditFormConfig({ ownerId, calType, participantsEntityList = [] })
+		{
+			const { data } = await EventAjax.getEditFormConfig({
+				ownerId,
+				calType,
+				userIds: UserManager.getNotRequestedUserIds(participantsEntityList),
+			});
+
+			SectionManager.setSections(data.sections);
+			LocationManager.setLocations(data.locationList);
+			LocationManager.setCategories(data.categoryList);
+			SettingsManager.setCalendarSettings(data.settings);
+
+			if (data.users && data.users.length > 0)
+			{
+				UserManager.addUsersToRedux(data.users);
+			}
+
+			return data;
+		}
+
+		/**
 		 * @param ownerId {number}
 		 * @param calType {string}
 		 * @param participantsEntityList {array}
@@ -222,21 +259,7 @@ jn.define('calendar/event-edit-form', (require, exports, module) => {
 					participantsEntityList.push(Number(env.userId));
 				}
 
-				const { data } = await EventAjax.getEditFormConfig({
-					ownerId,
-					calType,
-					userIds: UserManager.getNotRequestedUserIds(participantsEntityList),
-				});
-
-				SectionManager.setSections(data.sections);
-				LocationManager.setLocations(data.locationList);
-				LocationManager.setCategories(data.categoryList);
-				SettingsManager.setCalendarSettings(data.settings);
-
-				if (data.users && data.users.length > 0)
-				{
-					UserManager.addUsersToRedux(data.users);
-				}
+				const data = await this.loadEditFormConfig({ ownerId, calType, participantsEntityList });
 
 				const { id, fullName, workPosition, isCollaber, isExtranet } = UserManager.getById(env.userId);
 				const user = {
@@ -262,6 +285,7 @@ jn.define('calendar/event-edit-form', (require, exports, module) => {
 					description,
 					participantsEntityList,
 					eventType,
+					guestLinkAvailable: SettingsManager.isGuestLinkAvailable(),
 				});
 
 				if (showLoading)

@@ -36,9 +36,11 @@ export class LinesPullHandler
 		}
 
 		const userId = Core.getUserId();
-		const userInChat = params.userInChat[params.chatId];
+		const userInChat = params.userInChat[params.chatId] ?? [];
 
-		const isClosed = params.lines.isClosed;
+		const localSession = this.store.getters['openLines/sessions/getByChatId'](params.chatId);
+		const isClosed = params.lines.isClosed
+			|| Boolean(localSession?.id === params.lines.id && localSession.isClosed);
 
 		if (userInChat.includes(userId) && !isClosed)
 		{
@@ -48,11 +50,17 @@ export class LinesPullHandler
 				sessionId: params.lines.id,
 			});
 		}
+		else
+		{
+			void this.store.dispatch('openLines/recent/delete', { id: params.dialogId });
+			void this.store.dispatch('recent/delete', { dialogId: params.dialogId });
+		}
 
 		void this.store.dispatch('openLines/sessions/set', {
 			...params.lines,
 			chatId: params.chatId,
 			status: params.lines.statusGroup,
+			isClosed,
 		});
 	}
 

@@ -1,0 +1,19 @@
+/*
+ * The chip keeps the colors it had before it became a design system chip: they follow the message
+ * bubble it sits in, which the design system knows nothing about. Without these lines the chip
+ * turns grey for every user who already sees it today, so they are not a leftover to be dropped.
+ *
+ * Specificity: `.bx-im-message-base__wrap .bx-im-message-source-chip.ui-chip` = (0,3,0) beats chip.css
+ * `.ui-chip.--filled-no-accent` = (0,2,0) regardless of stylesheet order. The hover values of the
+ * design system reference the base ones, so they follow these without being listed.
+ */
+.bx-im-message-base__wrap .bx-im-message-source-chip.ui-chip {
+	--background: var(--ui-color-chat-other-citation);
+	--border-color: var(--background);
+	--text-color: var(--ui-color-chat-my-base-0_2);
+	--icon-color: var(--ui-color-chat-my-base-1_2);
+}
+
+.bx-im-message-base__wrap.--self .bx-im-message-source-chip.ui-chip {
+	--background: var(--ui-color-chat-my-channel-cmnt);
+}

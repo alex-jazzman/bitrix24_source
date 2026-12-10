@@ -840,6 +840,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		inject: {
 			analytics: {},
 			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {}
 		},
 		props: {
@@ -869,6 +872,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		computed: {
 			group() {
 				return this.$store.getters[`${tasks_v2_const.Model.Groups}/getById`](this.task.groupId);
+			},
+			collabId() {
+				return this.group?.type === tasks_v2_const.GroupType.Collab ? this.group.id : null;
 			},
 			filesCount() {
 				return this.files.length;
@@ -958,10 +964,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			this.syncAria();
 			this.fileService.subscribe('onFileAdd', this.handleFileAdd);
 			this.fileService.subscribe('onFileAttach', this.handleFileAttach);
+			this.fileService.subscribe('onFileAttachComplete', this.handleFileAttachComplete);
 		},
 		beforeUnmount() {
 			this.fileService.unsubscribe('onFileAdd', this.handleFileAdd);
 			this.fileService.unsubscribe('onFileAttach', this.handleFileAttach);
+			this.fileService.unsubscribe('onFileAttachComplete', this.handleFileAttachComplete);
 		},
 		methods: {
 			handleFileAdd() {
@@ -970,16 +978,35 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 			},
 			handleFileAttach(event) {
-				this.sendAnalytics(event.getData());
+				this.sendAttachFile(event.getData());
 			},
-			sendAnalytics(file) {
+			handleFileAttachComplete(event) {
+				const {
+					isSuccess
+				} = event.getData();
+				this.sendAttachFileAnalytics(isSuccess);
+			},
+			sendAttachFile(file) {
 				tasks_v2_lib_analytics.analytics.sendAttachFile(this.analytics, {
 					cardType: this.cardType,
-					collabId: this.group?.type === tasks_v2_const.GroupType.Collab ? this.group.id : null,
+					collabId: this.collabId,
 					fileOrigin: file.origin,
 					fileSize: file.size,
 					fileExtension: file.extension,
 					filesCount: this.filesCount
+				});
+			},
+			// A separate event: attach_file has no room left for the task id among its file parameters,
+			// and it reports the queueing while this one waits for the link to be stored.
+			sendAttachFileAnalytics(isSuccess) {
+				tasks_v2_lib_analytics.analytics.sendAttachFileAnalytics(this.analytics, {
+					cardType: this.cardType,
+					embedded: this.embedded,
+					isSuccess,
+					taskId: this.taskId,
+					viewersCount: this.task.auditorsIds?.length ?? 0,
+					coexecutorsCount: this.task.accomplicesIds?.length ?? 0,
+					collabId: this.collabId
 				});
 			},
 			handleClick() {

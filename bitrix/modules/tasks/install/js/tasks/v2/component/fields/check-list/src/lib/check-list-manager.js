@@ -246,13 +246,6 @@ export class CheckListManager
 		return result;
 	}
 
-	getAllCompletedChildren(itemId: number | string): CheckListModel[]
-	{
-		return this.getAllChildren(itemId).filter((item: CheckListModel) => {
-			return (item.localCompleteState ?? item.isComplete) === true;
-		});
-	}
-
 	getChildren(itemId: number | string): CheckListModel[]
 	{
 		return this.#getCheckLists().filter((item: CheckListModel) => {

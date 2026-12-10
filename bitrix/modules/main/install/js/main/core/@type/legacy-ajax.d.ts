@@ -1,7 +1,9 @@
 /**
- * Type declarations for BX.ajax from core_ajax.js
+ * Type declarations for BX.ajax and its members.
  *
- * This is the legacy AJAX subsystem added via concat in bundle.config.ts.
+ * The legacy AJAX subsystem is built from src/legacy/ajax into core.js, and into core_ajax.js for
+ * the pages that still load that file. Its module exports `ajax` as `any`, so these declarations
+ * are what TypeScript consumers see.
  * For new code, prefer `BX.ajax.runAction()` / `BX.ajax.runComponentAction()`.
  */
 
@@ -74,6 +76,18 @@ type AjaxLoadItem = {
 	callback?: (data: any) => void;
 };
 
+type AjaxComponentState = {
+	node: HTMLElement | string;
+	title: string;
+	data: string;
+	nav_chain?: string;
+};
+
+type AjaxHistoryParams = {
+	getState(): any;
+	setState(state: any): void;
+};
+
 declare global {
 	namespace BX {
 
@@ -125,6 +139,53 @@ declare global {
 			function prepareForm(form: HTMLFormElement, data?: Record<string, any>): { data: Record<string, any>; filesCount: number; roughSize: number };
 			function submitAjax(form: HTMLFormElement, config: AjaxConfig): void;
 			function UpdatePageData(arData: Record<string, any>): void;
+
+			/** History emulation for ajax components: `pushState`, or the url hash where it is missing. */
+			const history: {
+				expected_hash: string;
+				obParams: AjaxHistoryParams | null;
+				obFrame: HTMLIFrameElement | null;
+				obImage: HTMLImageElement | null;
+				obTimer: ReturnType<typeof setTimeout> | null;
+				bInited: boolean;
+				bHashCollision: boolean;
+				bPushState: boolean;
+				startState: any;
+				init(obParams: AjaxHistoryParams): void;
+				__hashListener(event?: PopStateEvent | { state: any }): void;
+				put(state: any, newHash: string, newHash1?: string, bStartState?: boolean): void;
+				checkRedirectStart(paramName: string, paramValue: string): void;
+				checkRedirectFinish(paramName: string, paramValue: string): void;
+			};
+
+			/** A component whose node content is kept in the ajax history. */
+			class component
+			{
+				constructor(node: HTMLElement | string);
+				node: HTMLElement | string;
+				getState(): AjaxComponentState;
+				setState(state: AjaxComponentState): void;
+			}
+
+			/** Collects form fields and files and sends them with the browser `FormData`. */
+			class FormData
+			{
+				static isSupported(): boolean;
+				constructor();
+				elements: Array<{ name: string; value: any }>;
+				files: Array<{ name: string; value: any }>;
+				features: { fileReader?: any; readFormData?: boolean; sendFormData?: boolean; supported?: boolean };
+				xhr?: XMLHttpRequest;
+				log(message: any): void;
+				isSupported(): boolean;
+				append(name: string, value: any): void;
+				send(
+					url: string,
+					callbackOk?: (data: string) => void,
+					callbackProgress?: (progress: number) => void,
+					callbackError?: (...args: any[]) => void,
+				): XMLHttpRequest;
+			}
 		}
 	}
 }

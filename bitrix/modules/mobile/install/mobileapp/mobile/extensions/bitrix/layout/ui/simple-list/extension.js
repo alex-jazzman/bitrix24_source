@@ -6,7 +6,7 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 	const { Loc } = require('loc');
 	const { Haptics } = require('haptics');
 	const AppTheme = require('apptheme');
-	const { clone, merge, get, isEqual } = require('utils/object');
+	const { clone, merge, get, isEqual, mergeImmutable } = require('utils/object');
 	const { useCallback } = require('utils/function');
 	const { LoadingScreenComponent } = require('layout/ui/loading-screen');
 	const { ListItemType } = require('layout/ui/simple-list/items');
@@ -839,11 +839,16 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 				);
 			}
 
+			const containerStyle = this.getStyle('container');
+
 			return View(
 				{
-					style: this.getStyle('container'),
+					style: containerStyle,
 				},
-				new LoadingScreenComponent({ backgroundColor: this.colors.bgPrimary }),
+				// the container background is opt-in, without it the loading screen keeps the default background
+				new LoadingScreenComponent({
+					backgroundColor: (containerStyle.backgroundColor || this.colors.bgPrimary),
+				}),
 			);
 		}
 
@@ -867,9 +872,23 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 			return SkeletonFactory.make(this.props.itemType, params);
 		}
 
+		getVoiceContext()
+		{
+			const { itemType, getVoiceContext } = this.props;
+
+			return {
+				screen: 'mobile.list',
+				listId: this.testId,
+				itemType: typeof itemType === 'string' ? itemType : undefined,
+				...getVoiceContext?.(),
+			};
+		}
+
 		renderFloatingButton()
 		{
-			const { layout, onFloatingButtonLongClick, onFloatingButtonClick, renderFloatingButton } = this.props;
+			const {
+				layout, onFloatingButtonLongClick, onFloatingButtonClick, renderFloatingButton,
+			} = this.props;
 
 			if (renderFloatingButton)
 			{
@@ -878,6 +897,7 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 
 			this.floatingButton = new FloatingActionButton({
 				testId: `${this.testId}_ADD_BTN`,
+				getVoiceContext: () => this.getVoiceContext(),
 				onClick: onFloatingButtonClick,
 				onLongClick: onFloatingButtonLongClick,
 				accentByDefault: this.isFloatingButtonAccent(),
@@ -1557,14 +1577,15 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 			return this.props.showAirStyle ? AppTheme.realColors : AppTheme.colors;
 		}
 
+		/**
+		 * The styles prop replaces the default styles, the deepMergeStyles prop is merged over the result,
+		 * so both props can be passed together
+		 *
+		 * @return {object}
+		 */
 		getStyles()
 		{
-			if (this.props.styles)
-			{
-				return this.props.styles;
-			}
-
-			return {
+			const styles = this.props.styles || {
 				wrapper: {
 					flexDirection: 'column',
 					flex: 1,
@@ -1599,6 +1620,8 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 					marginLeft: 10,
 				},
 			};
+
+			return (this.props.deepMergeStyles ? mergeImmutable(styles, this.props.deepMergeStyles) : styles);
 		}
 	}
 

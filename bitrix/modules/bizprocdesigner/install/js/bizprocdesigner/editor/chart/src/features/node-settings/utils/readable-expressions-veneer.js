@@ -8,8 +8,8 @@ import {
 	type ExpressionToken,
 	buildExpressionTokens,
 	expressionTokenLabel,
+	expressionTokenShortLabel,
 	expressionTokenUnresolvedHint,
-	isReadableExpressionsAvailable,
 	tokenSectionClass,
 } from '../../../entities/node-settings/utils/readable-expressions';
 import {
@@ -67,7 +67,9 @@ const TRANSFERRED_STYLES = [
 // cloned through `innerHTML` (`BX.Bizproc.cloneTypeControl()`), so an attribute would come along with
 // the copy and the next pass would take a field that carries no veneer of its own for a mounted one.
 const fieldVeneers: WeakMap<HTMLElement, HTMLElement> = new WeakMap();
-const fieldObservers: WeakMap<HTMLElement, ResizeObserver> = new WeakMap();
+const observedFields: WeakMap<Element, Set<HTMLElement>> = new WeakMap();
+const fieldBoxTargets: WeakMap<HTMLElement, Array<Element>> = new WeakMap();
+let boxObserver: ?ResizeObserver = null;
 const fieldContextBlocks: WeakMap<HTMLElement, Array<Block>> = new WeakMap();
 const anchoredHosts: WeakSet<HTMLElement> = new WeakSet();
 const watchedFields: WeakSet<HTMLElement> = new WeakSet();
@@ -112,7 +114,7 @@ function resolveMarkedField(root: HTMLElement, marker: HTMLElement): ?HTMLElemen
  */
 export function mountFormVeneers(root: ?HTMLElement, contextBlocks: ?Array<Block> = null): void
 {
-	if (!root || !isReadableExpressionsAvailable())
+	if (!root)
 	{
 		return;
 	}
@@ -128,19 +130,12 @@ export function mountFormVeneers(root: ?HTMLElement, contextBlocks: ?Array<Block
 
 function mountRootFields(root: HTMLElement): void
 {
-	const contextBlocks = rootContextBlocks.get(root) ?? null;
-
-	root.querySelectorAll(FIELD_MARKER_SELECTOR).forEach((marker: HTMLElement) => {
-		if (isMarkerButton(marker) && isSelectorButtonHidden(marker))
-		{
-			return;
-		}
-
-		const field = resolveMarkedField(root, marker);
-
-		watchField(field);
-		mountFieldVeneer(field, contextBlocks);
-	});
+	const fields = [...root.querySelectorAll(FIELD_MARKER_SELECTOR)]
+		.filter((marker: HTMLElement) => !isMarkerButton(marker) || !isSelectorButtonHidden(marker))
+		.map((marker: HTMLElement) => resolveMarkedField(root, marker))
+	;
+	fields.forEach((field: ?HTMLElement) => watchField(field));
+	mountFieldVeneers(fields, rootContextBlocks.get(root) ?? null);
 }
 
 /**
@@ -227,6 +222,9 @@ export function unmountFormVeneers(root: ?HTMLElement): void
  * A field the pass left without a layer gets its first reference later: the value selector and the
  * expression builder both write into an already rendered form and both leave the field focused. So
  * the layer is mounted when the field is left — the very moment a mounted layer shows its tokens.
+ *
+ * A value written by code (relation autofill, after the pass and with no focus to leave) reports
+ * itself with a `change` of the field, so the layer follows that write at once.
  */
 function watchField(field: ?HTMLElement): void
 {
@@ -237,6 +235,7 @@ function watchField(field: ?HTMLElement): void
 
 	watchedFields.add(field);
 	Event.bind(field, 'blur', mountOnBlur);
+	Event.bind(field, 'change', syncOnChange);
 }
 
 function unwatchField(field: ?HTMLElement): void
@@ -248,6 +247,7 @@ function unwatchField(field: ?HTMLElement): void
 
 	watchedFields.delete(field);
 	Event.unbind(field, 'blur', mountOnBlur);
+	Event.unbind(field, 'change', syncOnChange);
 }
 
 function mountOnBlur(event: FocusEvent): void
@@ -257,11 +257,85 @@ function mountOnBlur(event: FocusEvent): void
 	mountFieldVeneer(event.currentTarget);
 }
 
+// A change the user makes is reported while the field still has the focus, and the blur that follows
+// takes it over; only a write from outside the field is followed here.
+function syncOnChange(event: Event): void
+{
+	const field = event.currentTarget;
+	if (hasFocusInside(field))
+	{
+		return;
+	}
+
+	if (fieldVeneers.has(field))
+	{
+		refreshVeneer(field);
+	}
+	else
+	{
+		mountFieldVeneer(field);
+	}
+}
+
 export function mountFieldVeneer(field: ?HTMLElement, contextBlocks: ?Array<Block> = null): void
+{
+	mountFieldVeneers([field], contextBlocks);
+}
+
+function mountFieldVeneers(fields: Array<?HTMLElement>, contextBlocks: ?Array<Block> = null): void
+{
+	const mounts = [...new Set(fields)]
+		.map((field: ?HTMLElement) => prepareFieldVeneer(field, contextBlocks))
+		.filter(Boolean)
+	;
+	if (mounts.length === 0)
+	{
+		return;
+	}
+
+	const fieldStyles = mounts.map(({ field }) => readFieldStyle(field));
+	const staticHosts = mounts.map(({ field }) => isHostStatic(field));
+
+	// The layer goes in before the field: focus moving forward reaches the tokens while the layer is
+	// still shown, and only then the field, which hides the layer for the time it is being edited.
+	mounts.forEach(({ field, tokens }, index: number) => {
+		const veneer = renderVeneer(field, tokens, fieldStyles[index]);
+		suppressFieldSpellcheck(field);
+		Dom.insertBefore(veneer, field);
+		fieldVeneers.set(field, veneer);
+		if (staticHosts[index])
+		{
+			anchorHost(field);
+		}
+	});
+
+	syncVeneerBoxes(mounts.map(({ field }) => field));
+
+	mounts.forEach(({ field, pending }) => {
+		observeFieldBox(field);
+		Event.bind(field, 'focus', showRawValue);
+		Event.bind(field, 'blur', showTokens);
+		Event.bind(field, 'scroll', syncVeneerScroll);
+		listenToKeyFix(field);
+
+		// The focus that hides the layer may have arrived before the layer did.
+		if (hasFocusInside(field))
+		{
+			revealRawValue(field);
+		}
+
+		pending?.then(() => refreshVeneer(field));
+	});
+}
+
+function prepareFieldVeneer(
+	field: ?HTMLElement,
+	contextBlocks: ?Array<Block>,
+): ?{ field: HTMLElement, tokens: Array<ExpressionToken>, pending: ?Promise }
 {
 	if (!Type.isDomNode(field))
 	{
-		return;
+		return null;
 	}
 
 	if (contextBlocks)
@@ -271,7 +345,7 @@ export function mountFieldVeneer(field: ?HTMLElement, contextBlocks: ?Array<Bloc
 
 	if (fieldVeneers.has(field))
 	{
-		return;
+		return null;
 	}
 
 	// A cloned row of a `Multiple` field arrives with a copy of the layer of the row it came from:
@@ -291,32 +365,10 @@ export function mountFieldVeneer(field: ?HTMLElement, contextBlocks: ?Array<Bloc
 			}
 		});
 
-		return;
+		return null;
 	}
 
-	// The layer goes in before the field: focus moving forward reaches the tokens while the layer is
-	// still shown, and only then the field, which hides the layer for the time it is being edited.
-	const veneer = renderVeneer(field, tokens);
-	suppressFieldSpellcheck(field);
-	Dom.insertBefore(veneer, field);
-	fieldVeneers.set(field, veneer);
-
-	anchorHost(field);
-	syncVeneerBox(field, veneer);
-	observeFieldBox(field);
-
-	Event.bind(field, 'focus', showRawValue);
-	Event.bind(field, 'blur', showTokens);
-	Event.bind(field, 'scroll', syncVeneerScroll);
-	listenToKeyFix(field);
-
-	// The focus that hides the layer may have arrived before the layer did.
-	if (hasFocusInside(field))
-	{
-		revealRawValue(field);
-	}
-
-	pending?.then(() => refreshVeneer(field));
+	return { field, tokens, pending };
 }
 
 /**
@@ -369,7 +421,8 @@ function applyKeyFix(
 		return;
 	}
 
-	field.value = value.slice(0, data.start) + data.fixed + value.slice(data.end);
+	const editableField = field;
+	editableField.value = value.slice(0, data.start) + data.fixed + value.slice(data.end);
 	field.dispatchEvent(new window.Event('input', { bubbles: true }));
 	field.dispatchEvent(new window.Event('change', { bubbles: true }));
 	notifyKeyFixed();
@@ -388,8 +441,7 @@ export function unmountFieldVeneer(field: ?HTMLElement): void
 	}
 
 	fieldVeneers.delete(field);
-	fieldObservers.get(field)?.disconnect();
-	fieldObservers.delete(field);
+	unobserveFieldBox(field);
 
 	Event.unbind(field, 'focus', showRawValue);
 	Event.unbind(field, 'blur', showTokens);
@@ -488,11 +540,11 @@ function refreshVeneer(field: HTMLElement, force: boolean = false): void
 		return;
 	}
 
-	const rebuilt = renderVeneer(field, tokens);
+	const rebuilt = renderVeneer(field, tokens, readFieldStyle(field));
 	closeReadableExpressionPopoverIn(veneer);
 	Dom.replace(veneer, rebuilt);
 	fieldVeneers.set(field, rebuilt);
-	syncVeneerBox(field, rebuilt);
+	syncVeneerBoxes([field]);
 
 	pending?.then(() => refreshVeneer(field));
 }
@@ -501,16 +553,60 @@ function refreshVeneer(field: HTMLElement, force: boolean = false): void
  * The layer lies over the box of the field and is out of flow, so the field keeps the geometry the
  * design system gives it and the rules that reach the control as a direct child keep matching.
  */
-function syncVeneerBox(field: HTMLElement, veneer: HTMLElement): void
+function syncVeneerBoxes(fields: Array<HTMLElement>): void
 {
-	Dom.style(veneer, {
+	const covers = fields
+		.map((field: HTMLElement) => ({ field, veneer: fieldVeneers.get(field) }))
+		.filter(({ veneer }) => veneer)
+	;
+	const boxes = covers.map(({ field }) => ({
 		top: `${field.offsetTop}px`,
 		left: `${field.offsetLeft}px`,
 		width: `${field.offsetWidth}px`,
 		height: `${field.offsetHeight}px`,
+	}));
+	covers.forEach(({ veneer }, index: number) => {
+		Dom.style(veneer, boxes[index]);
+		releaseTokens(veneer);
 	});
 
-	syncScroll(field, veneer);
+	syncScrolls(covers);
+}
+
+function releaseTokens(veneer: HTMLElement): void
+{
+	veneer.querySelectorAll(`.${TOKEN_CLASS}`).forEach((token: HTMLElement) => Dom.style(token, 'maxWidth', null));
+}
+
+/**
+ * A single line does not wrap, so a token that starts inside the content box and runs past it is cut
+ * down to the room left and ends with an ellipsis. Whatever follows it is clipped at the content box
+ * by the layer, the same way the field clips its own text.
+ */
+function findTokenAtEdge(veneer: HTMLElement): ?{ token: HTMLElement, room: number }
+{
+	if (Dom.hasClass(veneer, MULTILINE_CLASS))
+	{
+		return null;
+	}
+
+	const tokens = [...veneer.querySelectorAll(`.${TOKEN_CLASS}`)];
+	const style = getComputedStyle(veneer);
+	const contentRight = veneer.getBoundingClientRect().right
+		- parseFloat(style.borderRightWidth)
+		- parseFloat(style.paddingRight)
+	;
+	const tokenAtEdge = tokens.find((token: HTMLElement) => token.getBoundingClientRect().right > contentRight);
+	const left = tokenAtEdge?.getBoundingClientRect().left;
+
+	return tokenAtEdge && left < contentRight ? { token: tokenAtEdge, room: contentRight - left } : null;
+}
+
+function isHostStatic(field: HTMLElement): boolean
+{
+	const host = field.parentElement;
+
+	return Boolean(host) && getComputedStyle(host).position === 'static';
 }
 
 /**
@@ -520,11 +616,8 @@ function syncVeneerBox(field: HTMLElement, veneer: HTMLElement): void
 function anchorHost(field: HTMLElement): void
 {
 	const host = field.parentElement;
-	if (host && getComputedStyle(host).position === 'static')
-	{
-		Dom.style(host, 'position', 'relative');
-		anchoredHosts.add(host);
-	}
+	Dom.style(host, 'position', 'relative');
+	anchoredHosts.add(host);
 }
 
 // The parent keeps the positioning context only while a layer of ours still leans on it.
@@ -544,21 +637,43 @@ function releaseHost(field: HTMLElement): void
  */
 function observeFieldBox(field: HTMLElement): void
 {
-	const observer = new ResizeObserver(() => {
-		const veneer = fieldVeneers.get(field);
-		if (veneer)
+	boxObserver ??= new ResizeObserver(syncObservedBoxes);
+
+	const targets = [field, field.parentElement].filter(Boolean);
+	targets.forEach((target: Element) => {
+		const fields = observedFields.get(target);
+		if (fields)
 		{
-			syncVeneerBox(field, veneer);
+			fields.add(field);
+
+			return;
+		}
+
+		observedFields.set(target, new Set([field]));
+		boxObserver.observe(target);
+	});
+	fieldBoxTargets.set(field, targets);
+}
+
+function unobserveFieldBox(field: HTMLElement): void
+{
+	fieldBoxTargets.get(field)?.forEach((target: Element) => {
+		const fields = observedFields.get(target);
+		fields?.delete(field);
+		if (fields?.size === 0)
+		{
+			observedFields.delete(target);
+			boxObserver.unobserve(target);
 		}
 	});
+	fieldBoxTargets.delete(field);
+}
 
-	observer.observe(field);
-	if (field.parentElement)
-	{
-		observer.observe(field.parentElement);
-	}
+function syncObservedBoxes(entries: Array<ResizeObserverEntry>): void
+{
+	const fields = new Set(entries.flatMap(({ target }) => [...(observedFields.get(target) ?? [])]));
 
-	fieldObservers.set(field, observer);
+	syncVeneerBoxes([...fields]);
 }
 
 function syncVeneerScroll(event: Event): void
@@ -567,7 +682,8 @@ function syncVeneerScroll(event: Event): void
 	const veneer = fieldVeneers.get(field);
 	if (veneer)
 	{
-		syncScroll(field, veneer);
+		releaseTokens(veneer);
+		syncScrolls([{ field, veneer }]);
 	}
 }
 
@@ -578,10 +694,32 @@ function syncVeneerScroll(event: Event): void
 // end while the layer still has lines to go, and the last line of the value is cut off. By the share
 // both ends meet exactly; in between the layer drifts by the difference of the heights, and there the
 // raw text it covers is transparent, so there is nothing for the drift to disagree with.
-function syncScroll(field: HTMLElement, veneer: HTMLElement): void
+//
+// The token at the edge is released before the share is taken and fitted again once the layer has scrolled.
+function syncScrolls(covers: Array<{ field: HTMLElement, veneer: HTMLElement }>): void
 {
-	veneer.scrollTop = scrollShare(field.scrollTop, field.scrollHeight - field.clientHeight, veneer.scrollHeight - veneer.clientHeight);
-	veneer.scrollLeft = scrollShare(field.scrollLeft, field.scrollWidth - field.clientWidth, veneer.scrollWidth - veneer.clientWidth);
+	const scrolls = covers.map(({ field, veneer }) => ({
+		top: scrollShare(
+			field.scrollTop,
+			field.scrollHeight - field.clientHeight,
+			veneer.scrollHeight - veneer.clientHeight,
+		),
+		left: scrollShare(
+			field.scrollLeft,
+			field.scrollWidth - field.clientWidth,
+			veneer.scrollWidth - veneer.clientWidth,
+		),
+	}));
+	covers.forEach(({ veneer }, index: number) => {
+		const scrollLayer = veneer;
+		scrollLayer.scrollTop = scrolls[index].top;
+		scrollLayer.scrollLeft = scrolls[index].left;
+	});
+
+	covers
+		.map(({ veneer }) => findTokenAtEdge(veneer))
+		.forEach((edge) => edge && Dom.style(edge.token, 'maxWidth', `${edge.room}px`))
+	;
 }
 
 function scrollShare(position: number, fieldRange: number, veneerRange: number): number
@@ -594,16 +732,33 @@ function scrollShare(position: number, fieldRange: number, veneerRange: number):
 	return (position / fieldRange) * veneerRange;
 }
 
-function renderVeneer(field: HTMLElement, tokens: Array<ExpressionToken>): HTMLElement
+function readFieldStyle(field: HTMLElement): { [property: string]: string }
+{
+	const style = getComputedStyle(field);
+
+	return Object.fromEntries(TRANSFERRED_STYLES.map((property: string) => [property, style[property]]));
+}
+
+function renderVeneer(
+	field: HTMLElement,
+	tokens: Array<ExpressionToken>,
+	fieldStyle: { [property: string]: string },
+): HTMLElement
 {
 	const className = [VENEER_CLASS, field.tagName === 'TEXTAREA' ? MULTILINE_CLASS : ''].filter(Boolean).join(' ');
-	const veneer = Tag.render`<div class="${className}" data-testid="${VENEER_TESTID}">${tokens.map(renderToken)}</div>`;
+	const veneer = Tag.render`<div class="${className}" data-testid="${VENEER_TESTID}">${tokens.map((token) => renderToken(token))}</div>`;
 
-	const fieldStyle = getComputedStyle(field);
 	TRANSFERRED_STYLES.forEach((property: string) => Dom.style(veneer, property, fieldStyle[property]));
+	if (field.tagName !== 'TEXTAREA')
+	{
+		const right = parseFloat(fieldStyle.borderRightWidth) + parseFloat(fieldStyle.paddingRight);
+		const left = parseFloat(fieldStyle.borderLeftWidth) + parseFloat(fieldStyle.paddingLeft);
+		Dom.style(veneer, 'clipPath', `inset(0 ${right}px 0 ${left}px)`);
+	}
 
 	Event.bind(veneer, 'click', handleVeneerClick);
 	Event.bind(veneer, 'keydown', handleVeneerKeydown);
+	Event.bind(veneer, 'mouseover', handleVeneerMouseover);
 	veneerFields.set(veneer, field);
 
 	return veneer;
@@ -621,7 +776,16 @@ function renderToken(token: ExpressionToken): Node
 		.filter(Boolean)
 		.join(' ')
 	;
-	const label = expressionTokenLabel(token);
+	// The name of the parameter alone: the source it comes from is told by the popover of the token,
+	// and inside the field the value reads the way a formula reads it. A reference nobody resolved
+	// is the exception - it has no name of its own, only codes, and the code of the source is what
+	// says which reference broke.
+	const label = unresolvedHint === null ? expressionTokenShortLabel(token) : expressionTokenLabel(token);
+	// The token is a control, and on screen it is told from its neighbours by the line it stands in.
+	// A reader has no line to look at: two parameters of the same name coming from different sources
+	// read alike, and the source is only in the popover behind the token. So the name of the control
+	// is the full path, while the field itself keeps showing the short one.
+	const fullLabel = expressionTokenLabel(token);
 	const element = Tag.render`
 		<span
 			class="${className}"
@@ -631,6 +795,11 @@ function renderToken(token: ExpressionToken): Node
 			aria-haspopup="dialog"
 		>${Text.encode(label)}</span>
 	`;
+
+	if (fullLabel !== label)
+	{
+		Dom.attr(element, 'aria-label', fullLabel);
+	}
 
 	// A broken reference is told apart by colour alone, so the same is said in words as well.
 	if (unresolvedHint !== null)
@@ -671,9 +840,31 @@ function handleVeneerKeydown(event: KeyboardEvent): void
 	openPopover(event.target);
 }
 
+function handleVeneerMouseover(event: MouseEvent): void
+{
+	const element = tokenElementOf(event.target);
+	const token = element ? elementTokens.get(element) : null;
+	if (!token)
+	{
+		return;
+	}
+
+	const isTruncated = element.scrollWidth > element.clientWidth;
+	const title = [isTruncated ? expressionTokenLabel(token) : null, expressionTokenUnresolvedHint(token)]
+		.filter(Boolean)
+		.join('\n')
+	;
+	Dom.attr(element, 'title', title || null);
+}
+
+function tokenElementOf(target: EventTarget): ?HTMLElement
+{
+	return Type.isDomNode(target) ? target.closest(`.${TOKEN_CLASS}`) : null;
+}
+
 function openPopover(target: EventTarget): boolean
 {
-	const element = Type.isDomNode(target) ? target.closest(`.${TOKEN_CLASS}`) : null;
+	const element = tokenElementOf(target);
 	const token = element ? elementTokens.get(element) : null;
 	if (!token)
 	{
@@ -708,7 +899,7 @@ function fieldIdOf(element: HTMLElement): string
 function dropStaleVeneer(field: HTMLElement): void
 {
 	const previous = field.previousElementSibling;
-	if (previous?.classList.contains(VENEER_CLASS))
+	if (previous && Dom.hasClass(previous, VENEER_CLASS))
 	{
 		restoreFieldSpellcheck(field, true);
 		dropVeneer(previous);

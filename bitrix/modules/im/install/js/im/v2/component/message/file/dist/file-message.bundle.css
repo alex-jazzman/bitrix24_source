@@ -36,16 +36,7 @@
 .bx-im-message-base-file__container {
 	position: relative;
 	padding: 9px 10px 6px 14px;
-	max-width: 285px;
 	overflow: hidden;
-}
-
-/*
- * A reply quote outside the bubble widens it (quote max-width is 460px). The card, time and
- * download button must follow that width, so the base 285px cap is lifted to the quote limit.
- */
-.bx-im-message-base__content-main > .bx-im-message-quote ~ .bx-im-message-base__body .bx-im-message-base-file__container {
-	max-width: 460px;
 }
 
 .bx-im-message-base-file__container > .bx-im-message-quote {
@@ -60,15 +51,6 @@
 .bx-im-message-file-collection__container {
 	position: relative;
 	padding: 8px 12px 6px;
-	max-width: 285px;
-}
-
-/*
- * A reply quote outside the bubble widens it (quote max-width is 460px). The cards, time and
- * download buttons must follow that width, so the base 285px cap is lifted to the quote limit.
- */
-.bx-im-message-base__content-main > .bx-im-message-quote ~ .bx-im-message-base__body .bx-im-message-file-collection__container {
-	max-width: 460px;
 }
 
 .bx-im-message-file-collection__container > .bx-im-message-quote {
@@ -239,6 +221,7 @@
 
 .bx-im-video-note__container {
 	position: relative;
+	max-width: 100%;
 }
 
 /*
@@ -280,13 +263,27 @@
 .bx-im-video-note__status_container {
 	position: absolute;
 	bottom: 0;
-	left: 202px;
+	right: 0;
 }
 
 .bx-im-video-note__comments-panel {
 	position: absolute;
-	right: -11px;
+	right: 0;
 	bottom: 28px;
+}
+
+/*
+ * Own messages keep the pill on the free side of the circle.
+ */
+.bx-im-message-base__wrap.--self .bx-im-video-note__comments-panel {
+	right: auto;
+	left: 0;
+}
+
+/* A left-aligned chat draws own messages like everyone else's, and the pill returns with them */
+.bx-im-content-chat__container.--left-align .bx-im-message-base__wrap.--self .bx-im-video-note__comments-panel {
+	right: 0;
+	left: auto;
 }
 
 /* External reaction list */

@@ -5,11 +5,11 @@
 		<div class="disk-detail-sidebar-user-access-name">
 			<div class="disk-detail-sidebar-user-access-name-block">
 				<a class="disk-detail-sidebar-user-access-link" data-testid="disk-detail-sharing-item-link" href="{{entity.link}}">{{entity.name}}</a>
-				{{#sharing.canDelete}}
-				<div class="disk-detail-sidebar-user-access-remove" data-entity="sharing-item-delete" data-testid="disk-detail-sharing-item-remove"></div>
-				{{/sharing.canDelete}}
+				{{#sharing.canRemove}}
+				<button type="button" class="disk-detail-sidebar-user-access-remove" data-entity="sharing-item-delete" data-testid="disk-detail-sharing-item-remove" aria-label="{{sharing.removeLabel}}"></button>
+				{{/sharing.canRemove}}
 			</div>
-			<div class="disk-detail-sidebar-user-access-type" {{#sharing.canChange}} data-entity="sharing-item-change-right" data-testid="disk-detail-sharing-item-right" role="button" tabindex="0" aria-haspopup="menu" {{/sharing.canChange}} >{{sharing.name}}</div>
+			<div class="disk-detail-sidebar-user-access-type" {{#sharing.canOpenRights}} data-entity="sharing-item-change-right" data-testid="disk-detail-sharing-item-right" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-label="{{sharing.rightLabel}}" {{/sharing.canOpenRights}} >{{sharing.name}}</div>
 		</div>
 	</div>
 </script>

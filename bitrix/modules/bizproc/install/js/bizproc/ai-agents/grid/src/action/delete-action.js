@@ -3,11 +3,7 @@ import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 
 import { ACTION_TYPE, AJAX_REQUEST_TYPE, GRID_API_ACTION } from '../constants';
 
-import type {
-	DeleteActionParams,
-	ActionConfig,
-	DeleteActionDataType,
-} from '../types';
+import { type DeleteActionParams, type ActionConfig, type DeleteActionDataType } from '../types';
 
 import { BaseAction } from './base-action';
 

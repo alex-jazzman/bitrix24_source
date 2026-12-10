@@ -49,7 +49,7 @@ class TaskListResponse
 	{
 		return isset($this->selectedFields[$fieldName]);
 	}
-	
+
 	protected function mapFromEntity(Task $task): array
 	{
 		$result = [];
@@ -78,6 +78,7 @@ class TaskListResponse
 			$result['creator'] = $task->creator === null ? null : [
 				'id' => $task->creator->id,
 				'name' => $task->creator->name,
+				'isDeleted' => $task->creator->isDeleted,
 			];
 		}
 

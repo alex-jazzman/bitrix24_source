@@ -1,0 +1,4 @@
+/** @module link-parser */
+jn.define('link-parser', (require, exports, module) => {
+	const {Type} = jn.require('type');
+	const {TextParser, TokenTree} = jn.require('text-parser');

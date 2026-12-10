@@ -1,5 +1,6 @@
 import {
 	type SettingBinding,
+	type CapabilityCatalog,
 	type SettingId,
 	type SettingRegistration,
 	type SettingValuePath,
@@ -8,7 +9,7 @@ import {
 import { settingsSectionRegistry } from './settings-section-registry';
 import { settingBindingRegistry } from './setting-binding-registry';
 
-const callToCode = 'crm.format.callto';
+const callToId = 'crm.format.callto';
 const callToValuePaths: readonly SettingValuePath[] = [
 	'format',
 	'urlTemplate',
@@ -44,7 +45,7 @@ function validateValuePath(id: SettingId, binding: V2SettingBinding): void
 {
 	if (binding.valuePath === undefined)
 	{
-		if (binding.code === callToCode)
+		if (binding.id === callToId)
 		{
 			throw new Error(`Missing value path for setting binding: "${id}"`);
 		}
@@ -52,26 +53,26 @@ function validateValuePath(id: SettingId, binding: V2SettingBinding): void
 		return;
 	}
 
-	if (binding.code !== callToCode || !callToValuePaths.includes(binding.valuePath))
+	if (binding.id !== callToId || !callToValuePaths.includes(binding.valuePath))
 	{
 		throw new Error(`Unknown setting binding value path: "${binding.valuePath}"`);
 	}
 }
 
-function validateCodeCounts(codeCounts: ReadonlyMap<string, number>): void
+function validateIdCounts(idCounts: ReadonlyMap<string, number>): void
 {
-	for (const [code, count] of codeCounts)
+	for (const [id, count] of idCounts)
 	{
-		if (count > 1 && code !== callToCode)
+		if (count > 1 && id !== callToId)
 		{
-			throw new Error(`Duplicate setting binding code: "${code}"`);
+			throw new Error(`Duplicate setting binding id: "${id}"`);
 		}
 	}
 }
 
 function validateV2Bindings(bindings: ReadonlyMap<SettingId, SettingBinding>): void
 {
-	const codeCounts = new Map<string, number>();
+	const idCounts = new Map<string, number>();
 	const actualCallToPaths = new Set<SettingValuePath>();
 
 	for (const [id, binding] of bindings)
@@ -82,21 +83,21 @@ function validateV2Bindings(bindings: ReadonlyMap<SettingId, SettingBinding>): v
 		}
 
 		validateValuePath(id, binding);
-		codeCounts.set(binding.code, (codeCounts.get(binding.code) ?? 0) + 1);
+		idCounts.set(binding.id, (idCounts.get(binding.id) ?? 0) + 1);
 		if (binding.valuePath !== undefined)
 		{
 			actualCallToPaths.add(binding.valuePath);
 		}
 	}
 
-	validateCodeCounts(codeCounts);
+	validateIdCounts(idCounts);
 
 	if (
-		codeCounts.get(callToCode) !== callToValuePaths.length
+		idCounts.get(callToId) !== callToValuePaths.length
 		|| actualCallToPaths.size !== callToValuePaths.length
 	)
 	{
-		throw new Error(`Invalid repeated setting binding code: "${callToCode}"`);
+		throw new Error(`Invalid repeated setting binding id: "${callToId}"`);
 	}
 }
 
@@ -150,6 +151,79 @@ function validateSettingBindings(
 	validateV2Bindings(bindings);
 }
 
+function validateParentIds(registry: ReadonlyMap<SettingId, SettingRegistration>): void
+{
+	for (const [id] of registry)
+	{
+		const visited = new Set<SettingId>([id]);
+		let parentId = registry.get(id)?.parentId;
+		while (parentId !== undefined)
+		{
+			if (!registry.has(parentId))
+			{
+				throw new Error(`Unknown setting parent id: "${parentId}"`);
+			}
+
+			if (visited.has(parentId))
+			{
+				throw new Error(`Circular setting parent: "${id}"`);
+			}
+			visited.add(parentId);
+			parentId = registry.get(parentId)?.parentId;
+		}
+	}
+}
+
+function validateCapabilitySettingIds(
+	ids: readonly SettingId[],
+	registry: ReadonlyMap<SettingId, SettingRegistration>,
+	bindings: ReadonlyMap<SettingId, SettingBinding>,
+): void
+{
+	const seen = new Set<SettingId>();
+	for (const id of ids)
+	{
+		if (!registry.has(id))
+		{
+			throw new Error(`Unknown capability setting id: "${id}"`);
+		}
+
+		const binding = bindings.get(id);
+		if (binding === undefined || binding.kind === 'unsupported')
+		{
+			throw new Error(`Unsupported capability setting binding: "${id}"`);
+		}
+
+		const registration = registry.get(id);
+		if ((registration?.navigationId === undefined) !== (binding.kind === 'v2'))
+		{
+			throw new Error(`Incompatible capability setting binding: "${id}"`);
+		}
+
+		if (seen.has(id))
+		{
+			throw new Error(`Duplicate capability setting id: "${id}"`);
+		}
+
+		seen.add(id);
+	}
+}
+
+export function validateCapabilityLinks(
+	catalog: CapabilityCatalog,
+	registry: ReadonlyMap<SettingId, SettingRegistration>,
+	bindings: ReadonlyMap<SettingId, SettingBinding>,
+): void
+{
+	for (const group of catalog.groups)
+	{
+		for (const capability of group.capabilities)
+		{
+			validateCapabilitySettingIds(capability.relatedSettingIds, registry, bindings);
+		}
+	}
+}
+
 export function createSettingRegistry(
 	sections: readonly SettingsSectionRegistration[],
 	bindings: ReadonlyMap<SettingId, SettingBinding> = settingBindingRegistry,
@@ -174,6 +248,7 @@ export function createSettingRegistry(
 	}
 
 	validateSettingBindings(registry, bindings);
+	validateParentIds(registry);
 
 	return registry;
 }

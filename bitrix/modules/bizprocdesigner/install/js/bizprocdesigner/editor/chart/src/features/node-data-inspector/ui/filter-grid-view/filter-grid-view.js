@@ -53,6 +53,20 @@ function flattenDialogItems(items: Array<Item>, flattened: Array<Item> = []): Ar
 	return flattened;
 }
 
+function getRowKey(row: InspectorViewItemBase): string
+{
+	return JSON.stringify([row?.id ?? null, row?.text ?? null, row?.value ?? null]);
+}
+
+function hasSameRows(left: ?Array<InspectorViewItemBase>, right: ?Array<InspectorViewItemBase>): boolean
+{
+	return Array.isArray(left)
+		&& Array.isArray(right)
+		&& left.length === right.length
+		&& left.every((row, index) => getRowKey(row) === getRowKey(right[index]))
+	;
+}
+
 // @vue/component
 export const FilterGridView = {
 	name: 'FilterGridView',
@@ -82,9 +96,29 @@ export const FilterGridView = {
 	computed:
 	{
 		...mapState(useNodeDataInspectorStore, ['selectedGridViewGroup']),
+		selectedTitles(): { title: string, userTitle: string }
+		{
+			const group = this.selectedGridViewGroup;
+
+			return {
+				title: group?.title ?? '',
+				userTitle: Type.isStringFilled(group?.userTitle) ? group.userTitle : '',
+			};
+		},
+		// The closed field is the main state of the screen, so it carries both titles of the node: two
+		// nodes of the same type are told apart by the title the user gave them, not by their type.
 		dropdownValue(): string
 		{
-			return this.selectedGridViewGroup?.title ?? '';
+			const { title, userTitle } = this.selectedTitles;
+
+			return userTitle === '' ? title : `${title} (${userTitle})`;
+		},
+		// the field holds a single line, so the hint stacks the titles the way the scheme mode does
+		dropdownHint(): string
+		{
+			const { title, userTitle } = this.selectedTitles;
+
+			return userTitle === '' ? title : `${title}\n${userTitle}`;
 		},
 		// the accessible name of the field is its visible text, so the placeholder serves as both
 		placeholderText(): string
@@ -110,12 +144,12 @@ export const FilterGridView = {
 	},
 	methods:
 	{
-		...mapActions(useNodeDataInspectorStore, ['selectGridViewGroup', 'resetGridView']),
+		...mapActions(useNodeDataInspectorStore, ['selectGridViewGroup', 'refreshGridViewGroup', 'resetGridView']),
 		getDialogItems(items: Array<InspectorViewItemBase>, parentItemId: string = ''): Array<Item>
 		{
 			const segmentOccurrences = new Map();
 
-			return items.filter(isGroupItem).map((item) => {
+			return items.filter((item) => isGroupItem(item)).map((item) => {
 				const segment = getDialogItemSegment(item);
 				// a repeated segment gets an ordinal, so same-named siblings never share a dialog row
 				const occurrence = (segmentOccurrences.get(segment) ?? 0) + 1;
@@ -129,12 +163,31 @@ export const FilterGridView = {
 					tabs: 'recents',
 					customData: {
 						values: item.items,
+						outputSelection: item.outputSelection,
 					},
 				};
+
+				// the title the user gave the node, shown by the dialog under its node type title
+				if (Type.isStringFilled(item.userText))
+				{
+					dialogItem.subtitle = item.userText;
+				}
 
 				const children = this.getDialogItems(item.items, id);
 				if (children.length > 0)
 				{
+					const values = item.items.filter((value) => !isGroupItem(value));
+					if (values.length > 0)
+					{
+						// Parent rows only expand in the selector. Keep their own fields selectable as a leaf.
+						// A literal colon cannot collide with the encoded segments of source groups.
+						children.push({
+							...dialogItem,
+							id: `${id}${DialogItemIdSeparator}${DialogItemIdOrdinalSeparator}values`,
+							customData: { values, outputSelection: item.outputSelection },
+						});
+					}
+
 					dialogItem.children = children;
 				}
 
@@ -156,11 +209,24 @@ export const FilterGridView = {
 				return;
 			}
 
-			this.selectGridViewGroup({
+			const group = {
 				id: item.id,
 				title: item.title,
+				userTitle: item.subtitle ?? null,
 				values: item.customData.values,
-			});
+				outputSelection: item.customData.outputSelection,
+			};
+
+			// a checkbox of outgoing data rebuilds the tree with the very rows of the group, so the table
+			// stays on its page; a search or another group starts the table over
+			if (item.id === selectedId && hasSameRows(this.selectedGridViewGroup.values, group.values))
+			{
+				this.refreshGridViewGroup(group);
+
+				return;
+			}
+
+			this.selectGridViewGroup(group);
 		},
 		openDialog(): void
 		{
@@ -183,10 +249,14 @@ export const FilterGridView = {
 					'Item:onSelect': (event: BaseEvent): void => {
 						const item = event.getData().item;
 						const customData = item.getCustomData();
+						// the dialog keeps both titles as text nodes, the tree of the panel as plain
+						// strings: the store holds one kind, so the strings are taken out here
 						this.selectGridViewGroup({
 							id: item.id,
-							title: item.title,
+							title: item.getTitle(),
+							userTitle: item.getSubtitle(),
 							values: customData.get('values'),
+							outputSelection: customData.get('outputSelection'),
 						});
 					},
 					'Item:onDeselect': () => {
@@ -247,7 +317,7 @@ export const FilterGridView = {
 				:aria-controls="popupListBoxId"
 				:placeholder="placeholderText"
 				:value="dropdownValue"
-				:title="dropdownValue"
+				:title="dropdownHint"
 				:data-test-id="$testId('nodeDataInspectorGridGroupFilterValue')"
 				@keydown.enter.prevent="openDialog"
 				@keydown.space.prevent="openDialog"

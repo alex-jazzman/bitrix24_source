@@ -7,7 +7,7 @@
 	font-weight: 400;
 	font-size: 12px;
 	letter-spacing: 0;
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;

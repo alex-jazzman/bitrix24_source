@@ -1,9 +1,11 @@
 <?php
 
+use Bitrix\Disk\Config\Feature\DiskPickerCloudSourcesFlag;
 use Bitrix\Disk\Document\Flipchart\Configuration;
 use Bitrix\Disk\Document\LocalDocumentController;
 use Bitrix\Disk\Driver;
 use Bitrix\Disk\Integration\Bitrix24Manager;
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\Loader;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
@@ -49,12 +51,12 @@ if ($canCreateDocuments)
 $importFeatureId = 'disk_import_cloud_files';
 $isFeatureImportEnabled = Bitrix24Manager::isFeatureEnabled($importFeatureId);
 $isBoardsEnabled = Configuration::isBoardsEnabled();
+$isPickerCloudSourcesEnabled = Feature::isEnabled(DiskPickerCloudSourcesFlag::class);
 
 return [
 	'js' => 'dist/disk.uploader.uf-file.bundle.js',
 	'css' => 'dist/disk.uploader.uf-file.bundle.css',
 	'rel' => [
-		'disk.disk-picker',
 		'disk.document',
 		'main.core',
 		'main.core.events',
@@ -65,7 +67,10 @@ return [
 		'ui.icon-set.outline',
 		'ui.icons.generator',
 		'ui.info-helper',
+		'ui.system.alert',
+		'ui.system.alert.vue',
 		'ui.system.menu',
+		'ui.system.typography.vue',
 		'ui.uploader.core',
 		'ui.uploader.tile-widget',
 		'ui.uploader.vue',
@@ -79,5 +84,6 @@ return [
 		'canUseImport' => $isFeatureImportEnabled,
 		'importFeatureId' => 'disk_import_cloud_files',
 		'isBoardsEnabled' => $isBoardsEnabled,
+		'isPickerCloudSourcesEnabled' => $isPickerCloudSourcesEnabled,
 	],
 ];

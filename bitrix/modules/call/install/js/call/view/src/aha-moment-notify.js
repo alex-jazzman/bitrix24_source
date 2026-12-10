@@ -5,6 +5,9 @@ import { PromoManager } from 'im.v2.lib.promo';
 import './css/aha-moment-notify.css';
 
 const SPOTLIGHT_ID_PREFIX = 'bx-call-aha-moment-notify_spotlight';
+// fallback for the angle of main.popup; the real one is measured when it is in the DOM
+const DefaultAngleWidth = 33;
+const ViewportMargin = 16;
 
 export class AhaMomentNotify
 {
@@ -18,12 +21,35 @@ export class AhaMomentNotify
 		this.popupTemplate = null;
 		this.bindElement = config.bindElement;
 		this.notifyColor = '#22272B';
+		// 'bottom' below the element; 'top' above it, for bottom panel buttons, with mirrored accent line and angle
+		this.position = config.position === 'top' ? 'top' : 'bottom';
 		this.spotlight = null;
-		this.targetContainer = config.bindElement || document.body;
+		this.closed = false;
+		this.closedByUser = false;
+		// Placing the popup by hand - centred on its element, angle on the element, kept off the
+		// edge of the window - is asked for; without it the hint keeps the placement it always had
+		this.centerOnBindElement = config.centerOnBindElement === true;
+		this.extraClassName = config.className || '';
+		this.targetContainer = config.targetContainer || document.body;
+		// shared by every aha moment (also used for the callcontrol promo), so each caller may name its own
+		this.testId = BX.type.isNotEmptyString(config.testId) ? config.testId : 'call-aha-moment';
+		// Server-side alternative to promoId, claimed at the moment of showing:
+		// a claim made in advance would burn the onboarding of a user who never saw it.
+		this.claim = BX.type.isFunction(config.claim) ? config.claim : null;
+		// the owner's own conditions of showing (a folded window, a button moved elsewhere), asked around the claim
+		this.canShow = BX.type.isFunction(config.canShow) ? config.canShow : () => true;
 
 		this.callbacks = {
 			onClose: BX.type.isFunction(config.onClose) ? config.onClose : BX.DoNothing,
 		};
+	}
+
+	// The accent line runs along the edge the angle grows out of, so that the two read as one line.
+	#getAccentLineClass()
+	{
+		return this.position === 'top'
+			? 'bx-call-aha-moment-line-bottom'
+			: 'bx-call-aha-moment-line-top';
 	}
 
 	getPopupTemplate()
@@ -35,32 +61,77 @@ export class AhaMomentNotify
 
 		this.popupTemplate = Dom.create('div', {
 			props: {className: 'bx-call-aha-moment-notify__content'},
+			attrs: {'data-testid': this.testId},
 			children: [
 				Dom.create("div", {
-					props: {className: 'bx-call-aha-moment-line-top'},
+					props: {className: this.#getAccentLineClass()},
 				}),
 				Dom.create("div", {
 					props: {className: 'bx-call-aha-moment-notify__title'},
+					attrs: {'data-testid': `${this.testId}-title`},
 					text: this.notifyTitle,
 				}),
 				Dom.create("div", {
 					props: {className: 'bx-call-aha-moment-notify__message'},
+					attrs: {'data-testid': `${this.testId}-text`},
 					text: this.notifyText,
 				}),
 				Dom.create("span", {
 					props: {className: 'popup-window-close-icon'},
+					attrs: {
+						role: 'button',
+						tabindex: '0',
+						'aria-label': Loc.getMessage('CALL_HINT_CLOSE_ARIA'),
+						'data-testid': `${this.testId}-close`,
+					},
 					events: {
-						click: () => {
-							if (this.promoId)
+						click: () => this.#closeByUser(),
+						keydown: (event) => {
+							if (event.key === 'Enter' || event.key === ' ')
 							{
-								PromoManager.getInstance().markAsWatched(this.promoId);
+								event.preventDefault();
+								this.#closeByUser();
 							}
-							this.close();
 						},
 					},
+					children: [
+						Dom.create('span', {
+							props: {className: 'ui-icon-set --cross-l --hoverable-default'},
+							attrs: {style: '--ui-icon-set__icon-size: 24px;'},
+						}),
+					],
 				}),
 			]
 		});
+	}
+
+	#closeByUser()
+	{
+		this.closedByUser = true;
+		this.close();
+	}
+
+	// One path for every close: Esc reaches here through main.popup, without close() of this class,
+	// so only a close() that the owner called without the user is not a dismissal.
+	#handlePopupClose()
+	{
+		const isDismissedByUser = this.closedByUser || !this.closed;
+		const hadFocus = this.popupTemplate?.contains(document.activeElement) === true;
+		this.closed = true;
+
+		if (isDismissedByUser && this.promoId)
+		{
+			PromoManager.getInstance().markAsWatched(this.promoId);
+		}
+
+		this.callbacks.onClose();
+		this.spotlight?.close();
+
+		// the focused close control goes away with the popup, which would leave the focus on body
+		if (hadFocus && this.bindElement?.isConnected)
+		{
+			this.bindElement.focus({ preventScroll: true });
+		}
 	}
 
 	getSpotlight()
@@ -101,28 +172,31 @@ export class AhaMomentNotify
 		}
 
 		this.popup = new Popup({
-			className : 'bx-call-aha-moment-notify',
+			className: [
+				'bx-call-aha-moment-notify',
+				this.position === 'top' ? 'bx-call-aha-moment-notify--above' : '',
+				this.extraClassName,
+			].filter(Boolean).join(' '),
 			bindElement: this.bindElement,
 			targetContainer: this.targetContainer,
 			content: this.popupTemplate,
 			bindOptions: {
-				position: 'bottom',
+				position: this.position,
 				forceBindPosition: true,
 			},
 			offsetTop: 23,
 			background: this.notifyColor,
 			contentBackground: this.notifyColor,
 			darkMode: true,
+			borderRadius: '20px',
 			animation: 'fading',
 			autoHide: false,
+			closeByEsc: true,
+			...(this.centerOnBindElement ? { angle: true } : {}),
 			events: {
 				onPopupClose: function ()
 				{
-					self.callbacks.onClose();
-					if (self.spotlight)
-					{
-						self.spotlight.close();
-					}
+					self.#handlePopupClose();
 					this.destroy();
 				},
 				onPopupDestroy: function ()
@@ -130,19 +204,41 @@ export class AhaMomentNotify
 					self.popup = null;
 				},
 				onShow: () => {
+					if (this.centerOnBindElement)
+					{
+						return;
+					}
+
 					const popupWidth = this.popup.getPopupContainer().offsetWidth;
 					const elementWidth = this.popup.bindElement.offsetWidth;
-					const offsetFix = 0;
+					// main.popup shifts a popup with a top or bottom angle left by this option,
+					// so centering over the element has to add it back
+					const angleLeftOffset = Popup.getOption('angleLeftOffset') || 0;
 
 					this.popup.setOffset({
-						offsetLeft: elementWidth - offsetFix - popupWidth / 2
+						offsetLeft: ((elementWidth - popupWidth) / 2) + angleLeftOffset,
 					});
 
+					// the angle points back at the element, so it lives on the opposite edge of the popup
+					const anglePosition = this.position === 'top' ? 'bottom' : 'top';
+					this.popup.setAngle({ offset: 0, position: anglePosition });
+					// the angle is placed by its left edge, and its width is known only once main.popup
+					// builds it; the offset it is built with is the one adjustPosition() restores later
+					const angleWidth = this.popup.angle.element.offsetWidth;
+					this.popup.setAngle(false);
 					this.popup.setAngle({
-						offset: (popupWidth / 2) - 33,
-						position: 'top',
+						offset: (popupWidth - angleWidth) / 2,
+						position: anglePosition,
 					});
 					this.popup.adjustPosition();
+				},
+				// the popup gets its place during show(), so the correction below - which needs the
+				// rectangle it actually took - belongs after that and not in onShow
+				onAfterShow: () => {
+					if (this.centerOnBindElement)
+					{
+						this.alignToBindElement();
+					}
 				},
 				onClose: () => {
 					if (self.spotlight)
@@ -154,7 +250,85 @@ export class AhaMomentNotify
 		});
 	}
 
+	/**
+	 * Puts the popup over the middle of the element it explains and lands the angle on that same
+	 * middle. Both are measured from the real rectangles, so an element near the edge of the window
+	 * keeps its angle while the popup itself is held inside the viewport.
+	 */
+	alignToBindElement()
+	{
+		if (!this.popup || !this.bindElement)
+		{
+			return;
+		}
+
+		const container = this.popup.getPopupContainer();
+		const bindRect = this.bindElement.getBoundingClientRect();
+		const bindCenter = bindRect.left + (bindRect.width / 2);
+
+		// centred on the element, but never pressed against the edge of the window: the popup is
+		// wider than a button and next to the leftmost one it would otherwise touch the border
+		const popupRect = container.getBoundingClientRect();
+		const viewportWidth = document.documentElement.clientWidth;
+		const rightmostLeft = Math.max(ViewportMargin, viewportWidth - popupRect.width - ViewportMargin);
+		const desiredLeft = Math.min(
+			Math.max(ViewportMargin, bindCenter - (popupRect.width / 2)),
+			rightmostLeft,
+		);
+		this.popup.setOffset({ offsetLeft: desiredLeft - popupRect.left });
+		this.popup.adjustPosition();
+
+		const adjusted = container.getBoundingClientRect();
+		const angle = container.querySelector('.popup-window-angly');
+		const angleWidth = angle ? angle.offsetWidth : DefaultAngleWidth;
+		this.popup.setAngle({ offset: bindCenter - adjusted.left - (angleWidth / 2) });
+	}
+
 	show()
+	{
+		if (this.claim)
+		{
+			// claim only a showing that can happen: a claim spent on nothing burns the onboarding
+			if (!this.#canShowClaimed())
+			{
+				this.callbacks.onClose();
+
+				return;
+			}
+
+			// spent once: a notification shown again later is the same claimed showing
+			const claim = this.claim;
+			this.claim = null;
+
+			Promise.resolve(claim())
+				.then((allowed) => {
+					// the window may have been closed, folded or rebuilt while the claim was on its way
+					if (allowed === true && this.#canShowClaimed())
+					{
+						this.#showNow();
+
+						return;
+					}
+
+					// nothing was built, so the close is reported here or a waiting promo queue stalls
+					this.callbacks.onClose();
+				})
+				.catch(() => this.callbacks.onClose());
+
+			return;
+		}
+
+		this.#showNow();
+	}
+
+	#canShowClaimed()
+	{
+		return !this.closed
+			&& this.bindElement?.isConnected === true
+			&& this.canShow() === true;
+	}
+
+	#showNow()
 	{
 		this.create();
 
@@ -179,6 +353,8 @@ export class AhaMomentNotify
 
 	close()
 	{
+		this.closed = true;
+
 		if (this.popup)
 		{
 			this.popup.close();

@@ -138,7 +138,7 @@ export const util = {
 
 		if (typeof second.length === 'number')
 		{
-			for (let l = second.length; j < l; j++)
+			for (const l = second.length; j < l; j++)
 			{
 				first[i++] = second[j];
 			}
@@ -439,18 +439,8 @@ export const util = {
 
 	popup(url: any, width: any, height: any): Window | null
 	{
-		let w = 0;
-		let h = 0;
-		if (BX.browser.IsOpera())
-		{
-			w = document.body.offsetWidth;
-			h = document.body.offsetHeight;
-		}
-		else
-		{
-			w = screen.width;
-			h = screen.height;
-		}
+		const w = screen.width;
+		const h = screen.height;
 
 		return window.open(url, '', `status=no,scrollbars=yes,resizable=yes,width=${width},height=${height},top=${Math.floor((h - height) / 2 - 14)},left=${Math.floor((w - width) / 2 - 5)}`);
 	},

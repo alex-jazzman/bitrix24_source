@@ -1,4 +1,5 @@
 import { EventEmitter } from 'main.core.events';
+import { MediaKind, MediaLog, MediaLogEvent, MediaLogLevel } from 'call.lib.media-log';
 import { FloatingVideo } from '../floating_video';
 import { FloatingScreenShare } from '../floating_screenshare';
 
@@ -45,8 +46,8 @@ export class FloatingWindowService extends EventEmitter
 				onBackToCallClick: () => {
 					this.emit('FloatingWindowService::onBackToCall');
 				},
-				onStopSharingClick: () => {
-					this.emit('FloatingWindowService::onStopSharing');
+				onStopSharingClick: (event) => {
+					this.emit('FloatingWindowService::onStopSharing', event);
 				},
 				onChangeScreenClick: () => {
 					this.emit('FloatingWindowService::onChangeScreen');
@@ -178,7 +179,13 @@ export class FloatingWindowService extends EventEmitter
 					this.floatingScreenShareWindow.show();
 				}
 			}).catch((error) => {
-				console.error('setSharingData error', error);
+				MediaLog.write({
+					event: MediaLogEvent.ScreenshareFloatingWindowError,
+					level: MediaLogLevel.Error,
+					kind: MediaKind.Screen,
+					phase: 'set_sharing_data',
+					error: MediaLog.describeError(error),
+				});
 			});
 		}
 		else

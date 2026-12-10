@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, crm_ai_slider, main_core, ui_vue3, ui_vue3_vuex, crm_ai_nameService, crm_noticePopup, ui_system_label, ui_system_label_vue, ui_system_menu_vue, ui_notification) {
+(function (exports, crm_ai_slider, main_core, ui_vue3, ui_vue3_vuex, crm_ai_nameService, ui_iconSet_api_vue, ui_system_alert, ui_system_alert_vue, ui_system_typography_vue, crm_noticePopup, ui_system_input_vue, ui_system_menu_vue, ui_system_label, ui_notification) {
 	'use strict';
 
 	function getTopBX() {
@@ -27,7 +27,8 @@ this.BX.Crm = this.BX.Crm || {};
 			header: {
 				languageId: '',
 				languageTitle: '',
-				isLanguageSelectorAvailable: false
+				isLanguageSelectorAvailable: false,
+				isScenarioSetupAvailable: true
 			},
 			scenarios: []
 		};
@@ -59,12 +60,6 @@ this.BX.Crm = this.BX.Crm || {};
 			mode
 		}))];
 	}
-	function formatScenarioSummary(channels, getMessage = main_core.Loc.getMessage) {
-		return channels.map(channel => {
-			const selectedOption = getSelectedChannelModeOption(channel, getMessage);
-			return `${channel.title}: ${selectedOption.title}`;
-		}).join(', ');
-	}
 	function getSelectedChannelModeOption(channel, getMessage = main_core.Loc.getMessage) {
 		return findSelectedOption(channel, buildChannelModeOptions(channel, getMessage));
 	}
@@ -90,6 +85,152 @@ this.BX.Crm = this.BX.Crm || {};
 	function getAvailabilityReasonText(reasonCode, getMessage = main_core.Loc.getMessage) {
 		const messageId = REASON_MESSAGE_IDS[reasonCode];
 		return messageId ? getMessage(messageId, crm_ai_nameService.NameService.copilotNameReplacement()) ?? '' : '';
+	}
+	const SUBSCRIPTION_REQUIRED_REASON_CODE = 'subscription_required';
+
+	// How a row shows its channel fields.
+	const ROW_FIELDS = Object.freeze({
+		EDITABLE: 'editable',
+		LOCKED: 'locked',
+		HIDDEN: 'hidden'
+	});
+
+	// With these reasons there is nothing to set up in the row until AI or the scenario itself is turned on.
+	const FIELDS_HIDDEN_REASON_CODES = new Set(['ai_not_available', 'global_disabled']);
+
+	// The address comes from the server and opens in the slider of the top window: only an http(s) page of the portal
+	// itself may go there. It is resolved against this origin the way the browser resolves it on open.
+	function isSafeSidePanelUrl(url) {
+		if (!main_core.Type.isStringFilled(url)) {
+			return false;
+		}
+		try {
+			const {
+				protocol,
+				origin
+			} = new URL(url, window.location.origin);
+			return ['http:', 'https:'].includes(protocol) && origin === window.location.origin;
+		} catch (error) {
+			return false;
+		}
+	}
+
+	// A side panel to an address that fails the check gives the notice no button; the reason itself stays.
+	function getNoticeAction(action) {
+		if (action?.type === 'sidePanel' && !isSafeSidePanelUrl(action.url)) {
+			return {
+				type: 'none'
+			};
+		}
+		return action ?? {
+			type: 'none'
+		};
+	}
+	function isLanguageOnlyMode(header) {
+		return header?.isScenarioSetupAvailable === false;
+	}
+	function getScenarioRowState(scenario, isLanguageOnly = false) {
+		if (isLanguageOnly) {
+			return {
+				notice: null,
+				fields: ROW_FIELDS.LOCKED
+			};
+		}
+		const availability = scenario?.availability;
+		if (availability?.ready === true) {
+			return {
+				notice: null,
+				fields: ROW_FIELDS.EDITABLE
+			};
+		}
+		const reasonCode = availability?.reasonCode;
+		// The subscription is a portal-wide gate: one banner above the rows tells it instead of a notice in each row.
+		if (!main_core.Type.isStringFilled(reasonCode) || reasonCode === SUBSCRIPTION_REQUIRED_REASON_CODE) {
+			return {
+				notice: null,
+				fields: ROW_FIELDS.LOCKED
+			};
+		}
+		return {
+			notice: {
+				reasonCode,
+				action: getNoticeAction(availability.action)
+			},
+			fields: FIELDS_HIDDEN_REASON_CODES.has(reasonCode) ? ROW_FIELDS.HIDDEN : ROW_FIELDS.LOCKED
+		};
+	}
+	function getSubscriptionBanner(scenarios, isLanguageOnly = false) {
+		if (isLanguageOnly) {
+			return null;
+		}
+		const waiting = (scenarios ?? []).filter(scenario => scenario.availability?.reasonCode === SUBSCRIPTION_REQUIRED_REASON_CODE);
+		if (waiting.length === 0) {
+			return null;
+		}
+
+		// Only infoHelper opens the plans; any other action of these rows gives the banner no button.
+		const action = waiting.map(scenario => scenario.availability.action).find(candidate => candidate?.type === 'infoHelper' && main_core.Type.isStringFilled(candidate.code));
+		return {
+			action: action ?? null
+		};
+	}
+
+	// Channels the status names, in the order of its combined phrases.
+	const STATUS_CHANNEL_CODES = ['call', 'chat', 'email'];
+
+	// Combined statuses are ready-made phrases, not channel names joined in code: word order and case differ
+	// between languages. The key of a combination is its channel codes in STATUS_CHANNEL_CODES order.
+	const STATUS_MESSAGE_IDS = Object.freeze({
+		ALL: 'CRM_AI_SETTINGS_SLIDER_STATUS_ALL',
+		OFF: 'CRM_AI_SETTINGS_SLIDER_STATUS_OFF',
+		CALL: 'CRM_AI_SETTINGS_SLIDER_STATUS_CALL',
+		CHAT: 'CRM_AI_SETTINGS_SLIDER_STATUS_CHAT',
+		EMAIL: 'CRM_AI_SETTINGS_SLIDER_STATUS_EMAIL',
+		CALL_CHAT: 'CRM_AI_SETTINGS_SLIDER_STATUS_CALL_CHAT',
+		CALL_EMAIL: 'CRM_AI_SETTINGS_SLIDER_STATUS_CALL_EMAIL',
+		CHAT_EMAIL: 'CRM_AI_SETTINGS_SLIDER_STATUS_CHAT_EMAIL'
+	});
+	function getScenarioStatus(scenario) {
+		if (scenario.availability?.ready !== true) {
+			return {
+				isWorking: false,
+				messageId: STATUS_MESSAGE_IDS.OFF
+			};
+		}
+		const running = (scenario.channels ?? []).filter(channel => (channel.targetEnabled ?? channel.enabled) === true && !channel.isBlocked).map(channel => channel.code);
+		const runningCodes = STATUS_CHANNEL_CODES.filter(code => running.includes(code));
+		if (runningCodes.length === 0) {
+			return {
+				isWorking: false,
+				messageId: STATUS_MESSAGE_IDS.OFF
+			};
+		}
+		if (runningCodes.length === STATUS_CHANNEL_CODES.length) {
+			return {
+				isWorking: true,
+				messageId: STATUS_MESSAGE_IDS.ALL
+			};
+		}
+		return {
+			isWorking: true,
+			messageId: STATUS_MESSAGE_IDS[runningCodes.join('_').toUpperCase()]
+		};
+	}
+	function splitPhraseByPlaceholder(phrase, placeholder) {
+		const text = main_core.Type.isString(phrase) ? phrase : '';
+		const index = main_core.Type.isStringFilled(placeholder) ? text.indexOf(placeholder) : -1;
+		if (index === -1) {
+			return {
+				before: text,
+				after: '',
+				found: false
+			};
+		}
+		return {
+			before: text.slice(0, index),
+			after: text.slice(index + placeholder.length),
+			found: true
+		};
 	}
 	function normalizeSavePayload(revision, scenarios) {
 		// Full snapshot: persist the override for ALL displayed channels (not only changed ones)
@@ -165,30 +306,122 @@ this.BX.Crm = this.BX.Crm || {};
 		return messageId ? getMessage(messageId) ?? mode : mode;
 	}
 
-	const MODE_SECTION_CODE = 'modes';
+	// @vue/component
+	const SavePanel = {
+		name: 'SavePanel',
+		emits: ['save', 'cancel'],
+		props: {
+			saving: {
+				type: Boolean,
+				default: false
+			},
+			saveDisabled: {
+				type: Boolean,
+				default: false
+			}
+		},
+		// language=Vue
+		template: `
+		<div class="crm-ai-settings-slider__save-panel">
+			<button
+				type="button"
+				:class="[
+					'ui-btn ui-btn-md ui-btn-no-caps --air --style-filled',
+					{ 'ui-btn-wait': saving },
+				]"
+				:disabled="saveDisabled"
+				@click="$emit('save')"
+			>
+				<span class="ui-btn-text">
+					{{ $Bitrix.Loc.getMessage('CRM_AI_SETTINGS_SLIDER_SAVE_BUTTON') }}
+				</span>
+			</button>
+			<button
+				type="button"
+				class="ui-btn ui-btn-md ui-btn-no-caps --air --style-plain"
+				:disabled="saving"
+				@click="$emit('cancel')"
+			>
+				<span class="ui-btn-text">
+					{{ $Bitrix.Loc.getMessage('CRM_AI_SETTINGS_SLIDER_CANCEL_BUTTON') }}
+				</span>
+			</button>
+		</div>
+	`
+	};
 
+	const MODE_SECTION_CODE = 'modes';
+	let fieldCounter = 0;
+
+	/*
+		The field is a button that opens the mode menu; the DS input under it is a picture of the field. The button takes
+		the pointer, the focus and the keys: a click on any part of the field (its label included) opens the menu once,
+		and the input is neither a second Tab stop nor a second node for AT.
+	*/
 	// @vue/component
 	const ChannelModeSelect = {
 		name: 'ChannelModeSelect',
 		components: {
+			BInput: ui_system_input_vue.BInput,
 			BMenu: ui_system_menu_vue.BMenu,
-			UiLabel: ui_system_label_vue.UiLabel
+			TextXs: ui_system_typography_vue.TextXs
 		},
 		emits: ['change'],
 		props: {
 			channel: {
 				type: Object,
 				required: true
+			},
+			scenarioCode: {
+				type: String,
+				default: ''
+			},
+			// The row is not ready: the field shows the selection but does not change it.
+			locked: {
+				type: Boolean,
+				default: false
+			},
+			// The id of the text that tells why the field is locked.
+			describedBy: {
+				type: String,
+				default: ''
 			}
 		},
 		data() {
+			fieldCounter += 1;
 			return {
-				isMenuShown: false
+				isMenuShown: false,
+				fieldId: `crm-ai-settings-slider-channel-${fieldCounter}`
 			};
 		},
 		computed: {
-			blockedLabelStyle() {
-				return ui_system_label.LabelStyle.FILLED_WARNING_INVERTED;
+			isUnavailable() {
+				return this.locked || this.channel.isBlocked === true;
+			},
+			fieldSize() {
+				return ui_system_input_vue.InputSize.Md;
+			},
+			fieldDesign() {
+				return this.isUnavailable ? ui_system_input_vue.InputDesign.Disabled : ui_system_input_vue.InputDesign.Grey;
+			},
+			// A call field the transcription locks in a ready row: nothing else on the screen tells why (§ 3.5).
+			hasCaption() {
+				return this.channel.isBlocked === true && !this.locked;
+			},
+			captionId() {
+				return `crm-ai-settings-slider-caption-${this.scenarioCode}-${this.channel.code}`;
+			},
+			descriptionId() {
+				if (this.hasCaption) {
+					return this.captionId;
+				}
+				return this.describedBy || null;
+			},
+			labelId() {
+				return `${this.fieldId}-label`;
+			},
+			valueId() {
+				return `${this.fieldId}-value`;
 			},
 			options() {
 				return buildChannelModeOptions(this.channel, this.getMessage.bind(this));
@@ -196,21 +429,10 @@ this.BX.Crm = this.BX.Crm || {};
 			selectedOption() {
 				return getSelectedChannelModeOption(this.channel, this.getMessage.bind(this));
 			},
-			iconClass() {
-				if (this.channel.code === 'call') {
-					return '--o-phone-up';
-				}
-				if (this.channel.code === 'chat') {
-					return '--o-chats';
-				}
-				if (this.channel.code === 'email') {
-					return '--o-mail';
-				}
-				return '';
-			},
 			menuOptions() {
 				return {
-					bindElement: this.$refs.button,
+					// The menu gives the focus back to its trigger, so the trigger is the button, not the input.
+					bindElement: this.$el,
 					sections: [{
 						code: MODE_SECTION_CODE
 					}],
@@ -225,15 +447,35 @@ this.BX.Crm = this.BX.Crm || {};
 				};
 			}
 		},
+		mounted() {
+			// BInput has no props for these: the button is named by the label and the value of the input, and the input
+			// leaves the tab order to the button. Both nodes stay for the life of the field.
+			const field = this.$refs.field.$el;
+			field.querySelector('.ui-system-input-label')?.setAttribute('id', this.labelId);
+			const input = field.querySelector('.ui-system-input-value');
+			input?.setAttribute('id', this.valueId);
+			input?.setAttribute('tabindex', '-1');
+		},
 		methods: {
 			getMessage(messageKey, replacements = {}) {
 				return this.$Bitrix.Loc.getMessage(messageKey, replacements);
 			},
 			toggleMenu() {
-				if (this.channel.isBlocked) {
+				if (this.isUnavailable) {
 					return;
 				}
 				this.isMenuShown = !this.isMenuShown;
+			},
+			handleKeydown(event) {
+				if (event.key !== 'Enter' && event.key !== ' ') {
+					return;
+				}
+
+				// Space would scroll the content under the field.
+				event.preventDefault();
+				if (!this.isUnavailable) {
+					this.isMenuShown = true;
+				}
 			},
 			selectOption(option) {
 				this.$emit('change', {
@@ -245,105 +487,240 @@ this.BX.Crm = this.BX.Crm || {};
 				this.isMenuShown = false;
 			}
 		},
+		/*
+			aria-expanded is "false" for good: the DS menu sets "true" on its trigger while it is open and puts the value
+			it found back when it is destroyed, after the closing animation. A bound value would be "true" by then.
+		*/
 		// language=Vue
 		template: `
-		<div class="crm-ai-settings-slider__channel-mode">
-			<div class="crm-ai-settings-slider__channel-mode-title">
-				<span
-					v-if="iconClass"
-					:class="['ui-icon-set', iconClass, 'crm-ai-settings-slider__channel-mode-icon']"
-				></span>
-				<span>{{ channel.title }}</span>
-			</div>
-			<button
-				ref="button"
-				type="button"
-				:class="[
-					'crm-ai-settings-slider__mode-button',
-					{ '--open': isMenuShown },
-				]"
-				:disabled="channel.isBlocked"
-				@click="toggleMenu"
-			>
-				<span class="crm-ai-settings-slider__mode-button-label">{{ selectedOption.title }}</span>
-				<span class="crm-ai-settings-slider__mode-button-right" aria-hidden="true">
-					<span class="crm-ai-settings-slider__mode-button-divider"></span>
-					<span class="crm-ai-settings-slider__mode-button-chevron"></span>
-				</span>
-			</button>
+		<div
+			class="crm-ai-settings-slider__channel"
+			role="button"
+			:tabindex="isUnavailable ? -1 : 0"
+			aria-haspopup="menu"
+			aria-expanded="false"
+			:aria-disabled="isUnavailable ? 'true' : null"
+			:aria-labelledby="labelId + ' ' + valueId"
+			:aria-describedby="descriptionId"
+			@click="toggleMenu"
+			@keydown="handleKeydown"
+		>
+			<BInput
+				ref="field"
+				:model-value="selectedOption.title"
+				:label="channel.title"
+				:size="fieldSize"
+				:design="fieldDesign"
+				:active="isMenuShown"
+				aria-hidden="true"
+				dropdown
+				clickable
+			/>
+			<TextXs
+				v-if="hasCaption"
+				:id="captionId"
+				tag="div"
+				class="crm-ai-settings-slider__channel-caption"
+			>{{ getMessage('CRM_AI_AUTOMATION_SLIDER_REASON_TRANSCRIPTION_DISABLED_MSGVER_1') }}</TextXs>
 			<BMenu
 				v-if="isMenuShown"
 				:options="menuOptions"
 				@close="closeMenu"
 			/>
-			<div
-				v-if="channel.isBlocked"
-				class="crm-ai-settings-slider__channel-blocked"
-			>
-				<UiLabel
-					:style="blockedLabelStyle"
-					size="sm"
-					:value="$Bitrix.Loc.getMessage('CRM_AI_AUTOMATION_SLIDER_REASON_TRANSCRIPTION_DISABLED')"
+		</div>
+	`
+	};
+
+	/*
+		The markup of the DS label (ui.system.label Label.render()) with the BitrixGPT glyph in front of the value of a
+		working status: UiLabel has no "icon + text" mode, its --icon-mode hides the value.
+	*/
+	// @vue/component
+	const ScenarioStatus = {
+		name: 'ScenarioStatus',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon
+		},
+		props: {
+			isWorking: {
+				type: Boolean,
+				required: true
+			},
+			text: {
+				type: String,
+				required: true
+			}
+		},
+		computed: {
+			labelClassName() {
+				return ['ui-system-label', `--size-${ui_system_label.LabelSize.MD}`, `--style-${this.isWorking ? ui_system_label.LabelStyle.TINTED_BITRIX_GPT : ui_system_label.LabelStyle.TINTED_NO_ACCENT}`, 'crm-ai-settings-slider__status'];
+			},
+			glyphName() {
+				return ui_iconSet_api_vue.Outline.BITRIX_GPT;
+			}
+		},
+		// language=Vue
+		template: `
+		<div :class="labelClassName" :title="text">
+			<div class="ui-system-label__inner">
+				<BIcon
+					v-if="isWorking"
+					:name="glyphName"
+					class="crm-ai-settings-slider__status-icon"
+					aria-hidden="true"
 				/>
+				<div class="ui-system-label__value">{{ text }}</div>
 			</div>
 		</div>
 	`
 	};
 
+	/*
+		The yellow block of the slider: the subscription banner above the rows and the reason of a row above its fields.
+		It has the look of the warning tone of the hub banner (crm.settings-hub CrmHubBanner), which has no place for a
+		button, so the block is our own on the same tokens.
+	*/
 	// @vue/component
-	const ScenarioCard = {
-		name: 'ScenarioCard',
+	const WarningBanner = {
+		name: 'WarningBanner',
 		components: {
-			ChannelModeSelect
+			BIcon: ui_iconSet_api_vue.BIcon,
+			TextSm: ui_system_typography_vue.TextSm
 		},
-		emits: ['toggle-expanded', 'select-channel-mode'],
+		emits: ['action'],
 		props: {
-			scenario: {
-				type: Object,
+			text: {
+				type: String,
 				required: true
 			},
-			expanded: {
+			textId: {
+				type: String,
+				required: true
+			},
+			actionText: {
+				type: String,
+				default: ''
+			},
+			primary: {
 				type: Boolean,
 				default: false
 			}
 		},
 		computed: {
-			isReady() {
-				return this.scenario.availability?.ready === true;
+			iconName() {
+				return ui_iconSet_api_vue.Outline.ALERT_ACCENT;
 			},
-			summary() {
-				return formatScenarioSummary(this.scenario.channels ?? [], this.getMessage.bind(this));
+			actionClassName() {
+				return ['ui-btn ui-btn-md ui-btn-no-caps --air', this.primary ? '--style-filled-bitrix-gpt' : '--style-outline', 'crm-ai-settings-slider__warning-action'];
+			}
+		},
+		// language=Vue
+		template: `
+		<div class="crm-ai-settings-slider__warning">
+			<BIcon :name="iconName" class="crm-ai-settings-slider__warning-icon" aria-hidden="true"/>
+			<TextSm :id="textId" tag="div" class="crm-ai-settings-slider__warning-text">{{ text }}</TextSm>
+			<button
+				v-if="actionText"
+				type="button"
+				:class="actionClassName"
+				@click="$emit('action', $event)"
+			>
+				<span class="ui-btn-text">{{ actionText }}</span>
+			</button>
+		</div>
+	`
+	};
+
+	const SCENARIO_ICONS = Object.freeze({
+		transcription: ui_iconSet_api_vue.Outline.VOICE_TO_MESSAGE,
+		summarize: ui_iconSet_api_vue.Outline.LIST_AI_2,
+		fillFields: ui_iconSet_api_vue.Outline.FORM,
+		analyzeCommunication: ui_iconSet_api_vue.Outline.LIST_TASKS_ADD,
+		callAssessment: ui_iconSet_api_vue.Outline.SPEED_METER
+	});
+
+	// The text of the subscription banner above the rows: the locked fields of a row that waits for it refer to it.
+	const SUBSCRIPTION_REASON_TEXT_ID = 'crm-ai-settings-slider-subscription-reason';
+
+	// @vue/component
+	const ScenarioRow = {
+		name: 'ScenarioRow',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			ChannelModeSelect,
+			HeadlineSm: ui_system_typography_vue.HeadlineSm,
+			ScenarioStatus,
+			TextSm: ui_system_typography_vue.TextSm,
+			WarningBanner
+		},
+		emits: ['select-channel-mode'],
+		props: {
+			scenario: {
+				type: Object,
+				required: true
 			},
-			disabledReason() {
-				return getAvailabilityReasonText(this.scenario.availability?.reasonCode, this.getMessage.bind(this));
+			status: {
+				type: Object,
+				required: true
 			},
-			action() {
-				return this.scenario.availability?.action ?? {
-					type: 'none'
-				};
+			subscriptionBannerShown: {
+				type: Boolean,
+				default: true
 			},
-			hasAction() {
-				return this.action.type === 'infoHelper' || this.action.type === 'sidePanel' || this.action.type === 'accessDenied';
+			rowState: {
+				type: Object,
+				required: true
+			}
+		},
+		computed: {
+			iconName() {
+				// Own keys only: a code like "constructor" must not pick up a member of Object.prototype.
+				return Object.prototype.hasOwnProperty.call(SCENARIO_ICONS, this.scenario.code) ? SCENARIO_ICONS[this.scenario.code] : ui_iconSet_api_vue.Outline.BITRIX_GPT;
 			},
-			actionText() {
-				if (this.action.type === 'infoHelper') {
-					return this.getMessage('CRM_AI_AUTOMATION_SLIDER_PICK_PACKAGE_BUTTON');
+			statusText() {
+				return this.getMessage(this.status.messageId);
+			},
+			notice() {
+				return this.rowState.notice;
+			},
+			noticeText() {
+				return this.notice ? getAvailabilityReasonText(this.notice.reasonCode, this.getMessage.bind(this)) : '';
+			},
+			// A reason without a phrase gets no block: an empty one would tell nothing.
+			hasWarning() {
+				return this.noticeText !== '';
+			},
+			// By the scenario code: rows with the same reason are on the screen together.
+			noticeTextId() {
+				return `crm-ai-settings-slider-reason-${this.scenario.code}`;
+			},
+			noticeActionText() {
+				const actionType = this.notice?.action?.type;
+				if (actionType !== 'sidePanel' && actionType !== 'accessDenied') {
+					return '';
 				}
-				if (this.scenario.availability?.reasonCode === 'global_disabled') {
-					return this.getMessage('CRM_AI_AUTOMATION_SLIDER_ENABLE_BUTTON');
-				}
-				return this.getMessage('CRM_AI_AUTOMATION_SLIDER_CONFIGURE_BUTTON');
+				return this.getMessage(this.notice.reasonCode === 'global_disabled' ? 'CRM_AI_AUTOMATION_SLIDER_ENABLE_BUTTON' : 'CRM_AI_AUTOMATION_SLIDER_CONFIGURE_BUTTON');
 			},
-			toggleText() {
-				return this.expanded ? this.getMessage('CRM_AI_AUTOMATION_SLIDER_COLLAPSE_BUTTON') : this.getMessage('CRM_AI_AUTOMATION_SLIDER_EDIT_BUTTON');
+			hasFields() {
+				return this.rowState.fields !== ROW_FIELDS.HIDDEN;
+			},
+			isLocked() {
+				return this.rowState.fields === ROW_FIELDS.LOCKED;
+			},
+			// The text that tells why the fields are locked: the block of the row or the subscription banner.
+			lockReasonId() {
+				if (!this.isLocked) {
+					return '';
+				}
+				if (this.hasWarning) {
+					return this.noticeTextId;
+				}
+				return this.subscriptionBannerShown && this.scenario.availability?.reasonCode === SUBSCRIPTION_REQUIRED_REASON_CODE ? SUBSCRIPTION_REASON_TEXT_ID : '';
 			}
 		},
 		methods: {
 			getMessage(messageKey, replacements = {}) {
 				return this.$Bitrix.Loc.getMessage(messageKey, replacements);
-			},
-			toggleExpanded() {
-				this.$emit('toggle-expanded', this.scenario.code);
 			},
 			selectChannelMode(payload) {
 				this.$emit('select-channel-mode', {
@@ -352,86 +729,100 @@ this.BX.Crm = this.BX.Crm || {};
 					option: payload.option
 				});
 			},
-			handleAction(event) {
-				if (this.action.type === 'infoHelper') {
-					getTopBX()?.UI?.InfoHelper?.show(this.action.code);
-				} else if (this.action.type === 'sidePanel') {
-					getTopBX()?.SidePanel?.Instance?.open(this.action.url);
-				} else if (this.action.type === 'accessDenied') {
+			handleNoticeAction(event) {
+				const action = this.notice.action;
+				if (action.type === 'sidePanel') {
+					getTopBX()?.SidePanel?.Instance?.open(action.url);
+				} else if (action.type === 'accessDenied') {
+					// currentTarget is the button only while the click is handled.
 					crm_noticePopup.NoticePopup.showAccessDenied(event.currentTarget);
 				}
 			}
 		},
 		// language=Vue
 		template: `
-		<article class="crm-ai-settings-slider__scenario-card">
-			<div
-				:class="[
-					'crm-ai-settings-slider__scenario-card-copy',
-					{ '--muted': !isReady },
-				]"
-			>
-				<div class="crm-ai-settings-slider__scenario-card-title">{{ scenario.title }}</div>
-				<div
-					v-if="scenario.description"
-					class="crm-ai-settings-slider__scenario-card-description"
-				>
-					{{ scenario.description }}
-				</div>
+		<div class="crm-ai-settings-slider__row">
+			<BIcon :name="iconName" class="crm-ai-settings-slider__row-icon" aria-hidden="true"/>
+			<HeadlineSm accent tag="h4" class="crm-ai-settings-slider__row-title">{{ scenario.title }}</HeadlineSm>
+			<div class="crm-ai-settings-slider__row-status">
+				<ScenarioStatus :is-working="status.isWorking" :text="statusText"/>
 			</div>
+			<TextSm
+				v-if="scenario.description"
+				tag="div"
+				class="crm-ai-settings-slider__row-description"
+			>{{ scenario.description }}</TextSm>
+			<WarningBanner
+				v-if="hasWarning"
+				:text="noticeText"
+				:text-id="noticeTextId"
+				:action-text="noticeActionText"
+				class="crm-ai-settings-slider__row-warning"
+				@action="handleNoticeAction"
+			/>
 			<div
-				v-if="isReady"
-				class="crm-ai-settings-slider__scenario-card-meta"
-			>
-				<span v-if="summary" class="crm-ai-settings-slider__scenario-card-summary">{{ summary }}</span>
-				<a
-					href="#"
-					class="crm-ai-settings-slider__scenario-card-action"
-					@click.prevent="toggleExpanded"
-				>{{ toggleText }}</a>
-			</div>
-			<div
-				v-else
-				class="crm-ai-settings-slider__scenario-card-meta"
-			>
-				<span
-					v-if="disabledReason"
-					class="crm-ai-settings-slider__scenario-card-reason"
-				>{{ disabledReason }}</span>
-				<a
-					v-if="hasAction"
-					href="#"
-					class="crm-ai-settings-slider__scenario-card-action"
-					@click.prevent="handleAction($event)"
-				>{{ actionText }}</a>
-			</div>
-			<div
-				v-if="isReady && expanded"
-				class="crm-ai-settings-slider__scenario-card-channels"
+				v-if="hasFields"
+				class="crm-ai-settings-slider__row-fields"
 			>
 				<ChannelModeSelect
 					v-for="channel in scenario.channels"
 					:key="scenario.code + ':' + channel.code"
 					:channel="channel"
+					:scenario-code="scenario.code"
+					:locked="isLocked"
+					:described-by="lockReasonId"
 					@change="selectChannelMode"
 				/>
 			</div>
-		</article>
+		</div>
 	`
 	};
 
 	const SCENARIOS_HELP_ARTICLE_CODE = '18799442';
+	const COPILOT_NAME_PLACEHOLDER = '#COPILOT_NAME#';
 
 	// @vue/component
 	const Main = {
 		name: 'Main',
 		components: {
-			ScenarioCard
+			Alert: ui_system_alert_vue.Alert,
+			BIcon: ui_iconSet_api_vue.BIcon,
+			HeadlineLg: ui_system_typography_vue.HeadlineLg,
+			HeadlineSm: ui_system_typography_vue.HeadlineSm,
+			SavePanel,
+			ScenarioRow,
+			TextSm: ui_system_typography_vue.TextSm,
+			WarningBanner
 		},
 		computed: {
-			...ui_vue3_vuex.mapGetters(['slider', 'scenariosWithChannelState', 'expandedScenarioCodes', 'isLoading', 'isSaving', 'isDirty', 'isSaveDisabled', 'errorCode']),
+			...ui_vue3_vuex.mapGetters(['slider', 'scenariosWithChannelState', 'scenarioStatuses', 'scenarioRowStates', 'subscriptionBanner', 'isLoading', 'isSaving', 'isDirty', 'isSaveDisabled', 'errorCode', 'isLoadError']),
 			sliderTitle() {
 				return this.getMessage('CRM_AI_SETTINGS_SLIDER_HEADER', crm_ai_nameService.NameService.copilotNameReplacement());
+			},
+			sliderTitleParts() {
+				return splitPhraseByPlaceholder(this.getMessage('CRM_AI_SETTINGS_SLIDER_HEADER'), COPILOT_NAME_PLACEHOLDER);
+			},
+			copilotName() {
+				return crm_ai_nameService.NameService.copilotName();
+			},
+			categoryIconName() {
+				return ui_iconSet_api_vue.Outline.FILTER_FUNNEL;
+			},
+			cardIconName() {
+				return ui_iconSet_api_vue.Outline.BITRIX_GPT;
+			},
+			subscriptionBannerText() {
+				return this.getMessage('CRM_AI_SETTINGS_SLIDER_SUBSCRIPTION_BANNER', crm_ai_nameService.NameService.copilotNameReplacement());
+			},
+			subscriptionReasonTextId() {
+				return SUBSCRIPTION_REASON_TEXT_ID;
+			},
+			// Without infoHelper there is nothing to open: the banner goes without its button.
+			subscriptionActionText() {
+				return this.subscriptionBanner?.action ? this.getMessage('CRM_AI_AUTOMATION_SLIDER_PICK_PACKAGE_BUTTON') : '';
+			},
+			loadAlertDesign() {
+				return ui_system_alert.AlertDesign.tintedAlert;
 			},
 			currentLanguageLabel() {
 				const {
@@ -450,30 +841,22 @@ this.BX.Crm = this.BX.Crm || {};
 					});
 				}
 				return this.getMessage('CRM_AI_SETTINGS_SLIDER_LANGUAGE_BUTTON');
-			},
-			buttonsPanelClass() {
-				return {
-					'ui-button-panel-wrapper': true,
-					'ui-pinner': true,
-					'ui-pinner-bottom': true,
-					'ui-pinner-full-width': true,
-					'ui-button-panel-wrapper-hide': !this.isDirty
-				};
 			}
 		},
 		methods: {
-			...ui_vue3_vuex.mapActions(['loadSlider', 'saveSlider', 'openLanguageSelector', 'toggleExpandedScenario', 'setScenarioChannelSelection']),
+			...ui_vue3_vuex.mapActions(['loadSlider', 'saveSlider', 'openLanguageSelector', 'setScenarioChannelSelection', 'cancelChanges']),
 			getMessage(messageKey, replacements = {}) {
 				return this.$Bitrix.Loc.getMessage(messageKey, replacements);
 			},
-			closeSlider() {
-				getTopBX()?.SidePanel?.Instance?.close();
+			openSubscriptionPlans() {
+				getTopBX()?.UI?.InfoHelper?.show(this.subscriptionBanner.action.code);
 			},
 			openHelp() {
 				getTopBX()?.Helper?.show(`redirect=detail&code=${SCENARIOS_HELP_ARTICLE_CODE}`);
 			},
 			getErrorMessage(errorCode) {
-				return getAvailabilityReasonText(errorCode, this.getMessage.bind(this)) || this.getMessage('CRM_AI_SETTINGS_SLIDER_GENERIC_ERROR');
+				const fallbackMessageId = this.isLoadError ? 'CRM_AI_SETTINGS_SLIDER_LOAD_ERROR' : 'CRM_AI_SETTINGS_SLIDER_GENERIC_ERROR';
+				return getAvailabilityReasonText(errorCode, this.getMessage.bind(this)) || this.getMessage(fallbackMessageId);
 			}
 		},
 		mounted() {
@@ -481,99 +864,104 @@ this.BX.Crm = this.BX.Crm || {};
 		},
 		// language=Vue
 		template: `
-		<div class="crm-ai-settings-slider ui-sidepanel-layout-content-inner --ui-context-content-light">
+		<div
+			class="crm-ai-settings-slider ui-sidepanel-layout-content-inner --ui-context-content-light"
+			:class="{ '--panel-shown': isDirty }"
+		>
 			<div v-if="isLoading" class="crm-ai-settings-slider__loader">
 				<div class="crm-ai-settings-slider__loader-bar"></div>
 			</div>
 			<header class="crm-ai-settings-slider__header">
 				<div class="crm-ai-settings-slider__heading">
 					<div class="crm-ai-settings-slider__title-row">
-						<span class="crm-ai-settings-slider__title">
-							{{ sliderTitle }}
-						</span>
-						<span v-if="categoryName" class="crm-ai-settings-slider__category" :title="categoryName">
-							<span class="ui-icon-set --o-filter-funnel crm-ai-settings-slider__category-icon"></span>
-							<span class="crm-ai-settings-slider__category-name">{{ categoryName }}</span>
-						</span>
-					</div>
-					<div class="crm-ai-settings-slider__subtitle">
-						{{ $Bitrix.Loc.getMessage('CRM_AI_SETTINGS_SLIDER_SUBTITLE') }}
+						<HeadlineLg tag="h2" class="crm-ai-settings-slider__title">
+							<template v-if="sliderTitleParts.found">{{ sliderTitleParts.before }}<span
+								class="crm-ai-settings-slider__title-name"
+							>{{ copilotName }}</span>{{ sliderTitleParts.after }}</template>
+							<template v-else>{{ sliderTitle }}</template>
+						</HeadlineLg>
+						<div v-if="categoryName" class="crm-ai-settings-slider__category" :title="categoryName">
+							<BIcon
+								:name="categoryIconName"
+								class="crm-ai-settings-slider__category-icon"
+								aria-hidden="true"
+							/>
+							<TextSm wrap="truncate" class="crm-ai-settings-slider__category-name">
+								{{ categoryName }}
+							</TextSm>
+						</div>
 					</div>
 				</div>
-				<div
-					v-if="slider.header.isLanguageSelectorAvailable"
-					class="crm-ai-settings-slider__language-control"
-				>
+				<div class="crm-ai-settings-slider__header-actions">
 					<button
-						class="ui-btn ui-btn-sm ui-btn-no-caps --air --style-outline ui-btn-dropdown crm-ai-settings-slider__language"
-						@click="openLanguageSelector"
+						type="button"
+						class="ui-btn ui-btn-sm ui-btn-no-caps --air --style-outline crm-ai-settings-slider__help"
+						@click="openHelp"
 					>
-						<span class="ui-btn-text">{{ languageButtonText }}</span>
+						<span class="ui-btn-text">{{ $Bitrix.Loc.getMessage('CRM_AI_SETTINGS_SLIDER_SCENARIOS_HELP') }}</span>
 					</button>
 				</div>
 			</header>
-			<div
+			<Alert
 				v-if="errorCode && errorCode !== 'slider_state_conflict'"
-				class="crm-ai-settings-slider__error"
+				:design="loadAlertDesign"
+				class="crm-ai-settings-slider__load-alert"
 			>
 				{{ getErrorMessage(errorCode) }}
-			</div>
+			</Alert>
 			<section class="crm-ai-settings-slider__scenarios">
 				<div class="crm-ai-settings-slider__card">
 					<div class="crm-ai-settings-slider__card-head">
-						<span class="crm-ai-settings-slider__card-icon"></span>
-						<span class="crm-ai-settings-slider__card-title">
+						<BIcon :name="cardIconName" class="crm-ai-settings-slider__card-icon" aria-hidden="true"/>
+						<HeadlineSm tag="h3" class="crm-ai-settings-slider__card-title">
 							{{ $Bitrix.Loc.getMessage('CRM_AI_AUTOMATION_SLIDER_SCENARIOS_TITLE') }}
-						</span>
+						</HeadlineSm>
 						<button
+							v-if="slider.header.isLanguageSelectorAvailable"
 							type="button"
-							class="ui-btn ui-btn-sm ui-btn-no-caps --air --style-outline crm-ai-settings-slider__card-help"
-							@click="openHelp"
+							class="ui-btn ui-btn-sm ui-btn-no-caps --air --style-outline ui-btn-dropdown crm-ai-settings-slider__language"
+							@click="openLanguageSelector"
 						>
-							<span class="ui-btn-text">{{ $Bitrix.Loc.getMessage('CRM_AI_SETTINGS_SLIDER_SCENARIOS_HELP') }}</span>
+							<span class="ui-btn-text">{{ languageButtonText }}</span>
 						</button>
 					</div>
 					<div class="crm-ai-settings-slider__card-body">
-						<ScenarioCard
-							v-for="scenario in scenariosWithChannelState"
-							:key="scenario.code"
-							:scenario="scenario"
-							:expanded="expandedScenarioCodes.includes(scenario.code)"
-							@toggle-expanded="toggleExpandedScenario"
-							@select-channel-mode="setScenarioChannelSelection"
+						<TextSm tag="div" class="crm-ai-settings-slider__card-intro">
+							{{ $Bitrix.Loc.getMessage('CRM_AI_SETTINGS_SLIDER_SUBTITLE') }}
+						</TextSm>
+						<WarningBanner
+							v-if="subscriptionBanner"
+							:text="subscriptionBannerText"
+							:text-id="subscriptionReasonTextId"
+							:action-text="subscriptionActionText"
+							primary
+							class="crm-ai-settings-slider__subscription-banner"
+							@action="openSubscriptionPlans"
 						/>
+						<div
+							v-if="scenariosWithChannelState.length > 0"
+							class="crm-ai-settings-slider__rows"
+						>
+							<ScenarioRow
+								v-for="scenario in scenariosWithChannelState"
+								:key="scenario.code"
+								:scenario="scenario"
+								:status="scenarioStatuses[scenario.code]"
+								:row-state="scenarioRowStates[scenario.code]"
+								:subscription-banner-shown="Boolean(subscriptionBanner)"
+								@select-channel-mode="setScenarioChannelSelection"
+							/>
+						</div>
 					</div>
 				</div>
 			</section>
-			<div
-				class="crm-ai-settings-slider__footer"
-				:class="buttonsPanelClass"
-			>
-				<div class="ui-button-panel ui-button-panel-align-center">
-					<button
-						type="button"
-						class="ui-btn ui-btn-no-caps ui-btn-lg --air --style-plain"
-						@click="closeSlider"
-					>
-						<span class="ui-btn-text">
-							{{ $Bitrix.Loc.getMessage('CRM_AI_SETTINGS_SLIDER_CANCEL_BUTTON') }}
-						</span>
-					</button>
-					<button
-						type="button"
-						:class="[
-							'ui-btn ui-btn-no-caps ui-btn-lg --air --style-filled',
-							{ 'ui-btn-wait': isSaving },
-						]"
-						:disabled="isSaveDisabled"
-						@click="saveSlider"
-					>
-						<span class="ui-btn-text">
-							{{ $Bitrix.Loc.getMessage('CRM_AI_SETTINGS_SLIDER_SAVE_BUTTON') }}
-						</span>
-					</button>
-				</div>
-			</div>
+			<SavePanel
+				v-if="isDirty"
+				:saving="isSaving"
+				:save-disabled="isSaveDisabled"
+				@save="saveSlider"
+				@cancel="cancelChanges"
+			/>
 		</div>
 	`
 	};
@@ -678,10 +1066,10 @@ this.BX.Crm = this.BX.Crm || {};
 				if (slider) {
 					commit('setSlider', slider);
 				} else {
-					commit('setErrorCode', 'invalid_response');
+					commit('setLoadErrorCode', 'invalid_response');
 				}
 			} catch (error) {
-				commit('setErrorCode', getErrorCode(error));
+				commit('setLoadErrorCode', getErrorCode(error));
 			} finally {
 				commit('stopLoading');
 			}
@@ -692,7 +1080,7 @@ this.BX.Crm = this.BX.Crm || {};
 			getters,
 			dispatch
 		}) {
-			if (getters.isSaveDisabled) {
+			if (isLanguageOnlyMode(state.slider.header) || getters.isSaveDisabled) {
 				return;
 			}
 			commit('startSaving');
@@ -713,6 +1101,9 @@ this.BX.Crm = this.BX.Crm || {};
 				if (errorCode === 'slider_state_conflict') {
 					const pendingSelections = collectChangedChannelSelections(state.slider.scenarios);
 					await dispatch('loadSlider');
+					if (isLanguageOnlyMode(state.slider.header)) {
+						return;
+					}
 					commit('reapplyChannelSelections', pendingSelections);
 					ui_notification.UI.Notification.Center.notify({
 						content: main_core.Loc.getMessage('CRM_AI_SETTINGS_SLIDER_CONFLICT_REAPPLIED')
@@ -732,10 +1123,22 @@ this.BX.Crm = this.BX.Crm || {};
 		}, payload) {
 			commit('setScenarioChannelSelection', payload);
 		},
-		toggleExpandedScenario({
-			commit
-		}, scenarioCode) {
-			commit('toggleExpandedScenario', scenarioCode);
+		cancelChanges({
+			commit,
+			getters
+		}) {
+			// The pending save response would bring the cancelled changes back as saved.
+			if (getters.isSaving) {
+				return;
+			}
+			commit('resetChannelSelections');
+			if (getters.errorCode) {
+				if (getters.loadErrorCode) {
+					commit('setLoadErrorCode', getters.loadErrorCode);
+				} else {
+					commit('setErrorCode', null);
+				}
+			}
 		},
 		openLanguageSelector({
 			state,
@@ -763,8 +1166,8 @@ this.BX.Crm = this.BX.Crm || {};
 
 	var getters = {
 		slider: state => state.slider,
+		isLanguageOnlyMode: state => isLanguageOnlyMode(state.slider.header),
 		scenarios: state => state.slider.scenarios,
-		expandedScenarioCodes: state => state.expandedScenarioCodes,
 		scenariosWithChannelState: state => {
 			const scenarios = state.slider.scenarios ?? [];
 			const transcription = scenarios.find(scenario => scenario.code === TRANSCRIPTION_SCENARIO_CODE);
@@ -790,10 +1193,15 @@ this.BX.Crm = this.BX.Crm || {};
 				})
 			}));
 		},
+		scenarioStatuses: (state, getters) => Object.fromEntries(getters.scenariosWithChannelState.map(scenario => [scenario.code, getScenarioStatus(scenario)])),
+		scenarioRowStates: state => Object.fromEntries((state.slider.scenarios ?? []).map(scenario => [scenario.code, getScenarioRowState(scenario, isLanguageOnlyMode(state.slider.header))])),
+		subscriptionBanner: state => getSubscriptionBanner(state.slider.scenarios, isLanguageOnlyMode(state.slider.header)),
 		isLoading: state => state.isLoading,
 		isSaving: state => state.isSaving,
 		errorCode: state => state.errorCode,
-		isDirty: state => state.slider.scenarios.some(scenario => scenario.channels.some(channel => channel.isChanged)),
+		loadErrorCode: state => state.loadErrorCode,
+		isLoadError: state => state.isLoadError,
+		isDirty: state => !isLanguageOnlyMode(state.slider.header) && state.slider.scenarios.some(scenario => scenario.channels.some(channel => channel.isChanged)),
 		isSaveDisabled: (state, getters) => getters.isLoading || getters.isSaving || !getters.isDirty
 	};
 
@@ -829,14 +1237,20 @@ this.BX.Crm = this.BX.Crm || {};
 	var mutations = {
 		startLoading(state) {
 			state.isLoading = true;
-			state.errorCode = null;
+			state.errorCode = state.loadErrorCode ?? null;
+			Object.assign(state, {
+				isLoadError: Boolean(state.loadErrorCode)
+			});
 		},
 		stopLoading(state) {
 			state.isLoading = false;
 		},
 		startSaving(state) {
 			state.isSaving = true;
-			state.errorCode = null;
+			state.errorCode = state.loadErrorCode ?? null;
+			Object.assign(state, {
+				isLoadError: Boolean(state.loadErrorCode)
+			});
 		},
 		stopSaving(state) {
 			state.isSaving = false;
@@ -844,9 +1258,23 @@ this.BX.Crm = this.BX.Crm || {};
 		setSlider(state, slider) {
 			state.slider = normalizeSlider(slider);
 			state.errorCode = null;
+			Object.assign(state, {
+				loadErrorCode: null,
+				isLoadError: false
+			});
 		},
 		setErrorCode(state, errorCode) {
 			state.errorCode = errorCode;
+			Object.assign(state, {
+				isLoadError: false
+			});
+		},
+		setLoadErrorCode(state, errorCode) {
+			Object.assign(state, {
+				loadErrorCode: errorCode,
+				errorCode,
+				isLoadError: Boolean(errorCode)
+			});
 		},
 		setLanguage(state, {
 			languageId,
@@ -854,9 +1282,6 @@ this.BX.Crm = this.BX.Crm || {};
 		}) {
 			state.slider.header.languageId = languageId;
 			state.slider.header.languageTitle = languageTitle ?? '';
-		},
-		toggleExpandedScenario(state, scenarioCode) {
-			state.expandedScenarioCodes = state.expandedScenarioCodes.includes(scenarioCode) ? state.expandedScenarioCodes.filter(code => code !== scenarioCode) : [...state.expandedScenarioCodes, scenarioCode];
 		},
 		setScenarioChannelSelection(state, {
 			scenarioCode,
@@ -867,6 +1292,17 @@ this.BX.Crm = this.BX.Crm || {};
 				...channel,
 				targetEnabled: option.enabled,
 				targetMode: option.mode
+			}));
+		},
+		resetChannelSelections(state) {
+			state.slider.scenarios = state.slider.scenarios.map(scenario => ({
+				...scenario,
+				channels: scenario.channels.map(channel => ({
+					...channel,
+					targetEnabled: channel.enabled,
+					targetMode: channel.mode,
+					isChanged: false
+				}))
 			}));
 		},
 		reapplyChannelSelections(state, selections) {
@@ -892,11 +1328,12 @@ this.BX.Crm = this.BX.Crm || {};
 		state: {
 			entityTypeId,
 			categoryId,
-			expandedScenarioCodes: [],
 			slider: createEmptySlider(),
 			isLoading: true,
 			isSaving: false,
 			errorCode: null,
+			loadErrorCode: null,
+			isLoadError: false,
 			service: new AutomationSliderService(entityTypeId, categoryId)
 		},
 		getters,
@@ -982,5 +1419,5 @@ this.BX.Crm = this.BX.Crm || {};
 
 	exports.SettingsSliderApp = SettingsSliderApp;
 
-})(this.BX.Crm.AI = this.BX.Crm.AI || {}, BX.Crm.AI, BX, BX.Vue3, BX.Vue3.Vuex, BX.Crm.AI, BX.Crm, BX.UI.System.Label, BX.UI.System.Label.Vue, BX.UI.System.Menu, BX.UI.Notification);
+})(this.BX.Crm.AI = this.BX.Crm.AI || {}, BX.Crm.AI, BX, BX.Vue3, BX.Vue3.Vuex, BX.Crm.AI, BX.UI.IconSet, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.UI.System.Typography.Vue, BX.Crm, BX.UI.System.Input.Vue, BX.UI.System.Menu, BX.UI.System.Label, BX.UI.Notification);
 //# sourceMappingURL=settings-slider.bundle.js.map

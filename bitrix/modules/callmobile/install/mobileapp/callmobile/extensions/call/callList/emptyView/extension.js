@@ -4,6 +4,7 @@
 jn.define('call/callList/emptyView', (require, exports, module) => {
 	const { Text3 } = require('ui-system/typography/text');
 	const { Color } = require('tokens');
+	const { getImageUri } = require('call/imageFormat');
 	const IS_IOS_PLATFORM = Application.getPlatform() === 'ios';
 
 	class EmptyViewComponent extends LayoutComponent
@@ -12,7 +13,7 @@ jn.define('call/callList/emptyView', (require, exports, module) => {
 		{
 			const { text, showImage = true, testId = 'call-list-empty-view' } = this.props;
 			const pathToImg = '/bitrix/mobileapp/callmobile/extensions/call/callList/emptyView/img/';
-			const emptyImageUri = `${currentDomain}${pathToImg}empty-zephyr.png`;
+			const emptyImageUri = getImageUri(`${currentDomain}${pathToImg}empty-zephyr.png`);
 
 			return View(
 				{

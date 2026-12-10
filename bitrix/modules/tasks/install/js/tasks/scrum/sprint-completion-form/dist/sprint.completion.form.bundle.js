@@ -1,9 +1,12 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
-(function (exports, main_core, main_core_events, ui_sidepanel_layout, ui_confetti, ui_dialogs_messagebox) {
+(function (exports, main_core, main_core_events, main_date, ui_a11y, ui_sidepanel_layout, ui_confetti, ui_dialogs_messagebox) {
 	'use strict';
 
+	const ERROR_DIALOG_MIN_WIDTH = 400;
+	const ERROR_DIALOG_MAX_WIDTH = 420;
+	const ERROR_DIALOG_HORIZONTAL_GAP = 20;
 	class RequestSender {
 		sendRequest(controller, action, data = {}, analyticsLabel = {}) {
 			return new Promise((resolve, reject) => {
@@ -22,7 +25,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				action: 'finish_sprint'
 			});
 		}
-		showErrorAlert(response, alertTitle) {
+		showErrorAlert(response, alertTitle, options = {}) {
 			if (main_core.Type.isUndefined(response.errors)) {
 				console.error(response);
 				return;
@@ -33,9 +36,65 @@ this.BX.Tasks = this.BX.Tasks || {};
 					const errorCode = firstError.code ? firstError.code : '';
 					const message = firstError.message + ' ' + errorCode;
 					const title = alertTitle ? alertTitle : main_core.Loc.getMessage('TASKS_SCRUM_ERROR_TITLE_POPUP');
-					ui_dialogs_messagebox.MessageBox.alert(message, title);
+					this.createErrorMessageBox(message, title, options).show();
 				}
 			}
+		}
+		createErrorMessageBox(message, title, options) {
+			const description = document.createElement('div');
+			description.id = `tasks-scrum-sprint-completion-error-${main_core.Text.getRandom()}`;
+			description.textContent = message;
+			let messageBox = null;
+			const focusTrap = {
+				looped: true,
+				initialFocus: () => messageBox.getOkButton().getContainer()
+			};
+			if (options.restoreFocus) {
+				focusTrap.restoreFocus = options.restoreFocus;
+			}
+			const popupOptions = {
+				role: 'alertdialog',
+				ariaLabel: title,
+				ariaDescribedBy: description.id,
+				closeByEsc: true,
+				focusTrap
+			};
+			if (options.targetContainer) {
+				popupOptions.targetContainer = options.targetContainer;
+			}
+			const {
+				minWidth,
+				maxWidth
+			} = this.getErrorDialogWidth(options);
+			messageBox = ui_dialogs_messagebox.MessageBox.create({
+				title,
+				message: description,
+				buttons: ui_dialogs_messagebox.MessageBoxButtons.OK,
+				minWidth,
+				maxWidth,
+				popupOptions
+			});
+			messageBox.getPopupWindow().getPopupContainer().dataset.testid = 'tasks-scrum-sprint-completion-error-dialog';
+			return messageBox;
+		}
+		getErrorDialogWidth(options) {
+			const targetContainerWidth = options.targetContainer?.clientWidth ?? 0;
+			const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+			let availableWidth = Math.max(targetContainerWidth, viewportWidth);
+			if (targetContainerWidth > 0 && viewportWidth > 0) {
+				availableWidth = Math.min(targetContainerWidth, viewportWidth);
+			}
+			if (availableWidth <= 0) {
+				return {
+					minWidth: ERROR_DIALOG_MIN_WIDTH,
+					maxWidth: ERROR_DIALOG_MAX_WIDTH
+				};
+			}
+			const dialogWidth = Math.max(0, availableWidth - ERROR_DIALOG_HORIZONTAL_GAP);
+			return {
+				minWidth: Math.min(ERROR_DIALOG_MIN_WIDTH, dialogWidth),
+				maxWidth: Math.min(ERROR_DIALOG_MAX_WIDTH, dialogWidth)
+			};
 		}
 	}
 
@@ -61,11 +120,16 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 	}
 
+	const MOVE_SELECT_TEST_ID = 'tasks-scrum-sprint-completion-form-move-select';
+	const DATE_ROW_TEST_ID = 'tasks-scrum-sprint-completion-form-date-row';
+	const ACTIONS_TITLE_TEST_ID = 'tasks-scrum-sprint-completion-form-actions-title';
 	class SprintCompletionForm extends main_core_events.EventEmitter {
 		constructor(params) {
 			super(params);
 			this.setEventNamespace('BX.Tasks.Scrum.SprintCompletionForm');
 			this.groupId = parseInt(params.groupId, 10);
+			this.opener = main_core.Type.isDomNode(params.opener) ? params.opener : null;
+			this.openerScope = this.getOpenerScope(this.opener);
 
 			/* eslint-disable */
 			this.sidePanelManager = BX.SidePanel.Instance;
@@ -77,13 +141,20 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.completeButton = null;
 		}
 		show() {
+			const title = main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_TITLE');
 			this.sidePanelManager.open(this.sidePanelId, {
 				cacheable: false,
 				width: 700,
+				title,
+				focusTrap: {
+					looped: true,
+					initialFocus: [() => this.getMoveSelect(), 'container'],
+					restoreFocus: this.getRestoreFocusTarget.bind(this)
+				},
 				contentCallback: () => {
 					return ui_sidepanel_layout.Layout.createContent({
 						extensions: ['tasks.scrum.sprint-completion-form'],
-						title: main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_TITLE'),
+						title,
 						content: this.createContent.bind(this),
 						design: {
 							section: false
@@ -92,22 +163,24 @@ this.BX.Tasks = this.BX.Tasks || {};
 							cancelButton,
 							SaveButton
 						}) => {
-							return [this.completeButton = new SaveButton({
+							this.completeButton = new SaveButton({
 								text: main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_BUTTON'),
-								onclick: this.onComplete.bind(this)
-							}), cancelButton];
+								onclick: this.onComplete.bind(this),
+								dataset: {
+									testid: 'tasks-scrum-sprint-completion-form-complete-btn'
+								}
+							});
+							cancelButton.setDataSet({
+								testid: 'tasks-scrum-sprint-completion-form-cancel-btn'
+							});
+							return [this.completeButton, cancelButton];
 						}
 					});
 				}
 			});
 		}
 		onComplete() {
-			let direction = 'backlog';
-			let directionSelector = this.node.querySelector('.tasks-scrum__side-panel-completion--info-select');
-			if (directionSelector) {
-				directionSelector = directionSelector.querySelector('select');
-				direction = directionSelector.value;
-			}
+			const direction = this.getMoveSelect()?.value ?? 'backlog';
 			this.completeButton.setWaiting();
 			this.requestSender.completeSprint({
 				groupId: this.groupId,
@@ -132,18 +205,84 @@ this.BX.Tasks = this.BX.Tasks || {};
 				}
 			}).catch(response => {
 				this.completeButton.setWaiting(false);
-				this.requestSender.showErrorAlert(response, main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_ERROR_TITLE_POPUP'));
+				this.requestSender.showErrorAlert(response, main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_ERROR_TITLE_POPUP'), this.getErrorAlertOptions());
 			});
+		}
+		getMoveSelect() {
+			return this.node?.querySelector(`[data-testid="${MOVE_SELECT_TEST_ID}"]`);
+		}
+		getErrorAlertOptions() {
+			const options = {
+				restoreFocus: () => this.completeButton.getContainer()
+			};
+			const slider = this.sidePanelManager.getTopSlider();
+			if (slider?.getUrl() === this.sidePanelId) {
+				options.targetContainer = slider.getContainer();
+			}
+			return options;
 		}
 		closeSidePanel() {
 			const openSliders = this.sidePanelManager.getOpenSliders();
 			if (openSliders.length > 0) {
 				openSliders.forEach(slider => {
 					if (slider.getUrl() === this.sidePanelId) {
+						slider.getFocusTrap().setRestoreFocus(false);
 						slider.close(false);
 					}
 				});
 			}
+		}
+		getRestoreFocusTarget() {
+			if (ui_a11y.InteractivityChecker.isFocusable(this.opener)) {
+				return this.opener;
+			}
+			const sprintButton = this.findSprintButton();
+			if (ui_a11y.InteractivityChecker.isFocusable(sprintButton)) {
+				return sprintButton;
+			}
+			const currentViewLink = document.querySelector('#tasks-scrum-switcher a[aria-current="page"]');
+			if (this.getAccessibleName(currentViewLink) !== '' && ui_a11y.InteractivityChecker.isFocusable(currentViewLink)) {
+				return currentViewLink;
+			}
+			return null;
+		}
+		getOpenerScope(opener) {
+			if (!main_core.Type.isDomNode(opener)) {
+				return null;
+			}
+			if (main_core.Type.isDomNode(opener.closest('#tasks-scrum-right-container'))) {
+				return {
+					type: 'active'
+				};
+			}
+			const sprintScope = opener.closest('[data-sprint-id]');
+			if (main_core.Type.isDomNode(sprintScope)) {
+				const sprintId = parseInt(sprintScope.dataset.sprintId, 10);
+				if (!Number.isNaN(sprintId)) {
+					return {
+						type: 'sprint',
+						sprintId
+					};
+				}
+			}
+			return null;
+		}
+		findSprintButton() {
+			let sprintScope = null;
+			if (this.openerScope?.type === 'active') {
+				sprintScope = document.getElementById('tasks-scrum-right-container');
+			} else if (this.openerScope?.type === 'sprint') {
+				sprintScope = document.querySelector(`#tasks-scrum-container [data-sprint-id="${this.openerScope.sprintId}"]`);
+			}
+			return sprintScope?.querySelector('button[data-role="complete-sprint"]') ?? null;
+		}
+		getAccessibleName(element) {
+			if (!main_core.Type.isDomNode(element)) {
+				return '';
+			}
+			const ariaLabel = element.getAttribute('aria-label');
+			const name = main_core.Type.isStringFilled(ariaLabel) ? ariaLabel : element.textContent;
+			return main_core.Type.isString(name) ? name.replaceAll(/\s+/g, ' ').trim() : '';
 		}
 		createContent() {
 			return new Promise((resolve, reject) => {
@@ -164,7 +303,11 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const storyPoints = sprintData.storyPoints === '' ? 0 : sprintData.storyPoints;
 			const periodDays = this.getPeriodDays(sprintData.dateStart);
 			this.node = main_core.Tag.render`
-			<div id="${main_core.Text.getRandom()}" class="tasks-scrum__scope--side-panel-completion">
+			<div
+				id="${main_core.Text.getRandom()}"
+				class="tasks-scrum__scope--side-panel-completion"
+				data-testid="tasks-scrum-sprint-completion-form"
+			>
 
 			<div class="tasks-scrum__side-panel-completion--block">
 
@@ -185,18 +328,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 						<div class="tasks-scrum__side-panel-completion--info-title">
 							${main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_TIME_ROW_LABEL')}
 						</div>
-						<div class="tasks-scrum__side-panel-completion--info-content tasks-scrum__side-panel-completion--sprint-timing">
-							<div class="tasks-scrum__side-panel-completion--date-name-block">
-								<div>${main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_DATE_START_LABEL_MSGVER_1')}</div>
-								<div>${main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_DATE_END_LABEL')}</div>
-								${this.renderLabelPeriodDays(periodDays)}
-							</div>
-							<div class="tasks-scrum__side-panel-completion--date-result-block">
-								<div>${this.getFormattedDateStart(sprintData.dateStart)}</div>
-								<div>${this.getFormattedDateStart(sprintData.dateEnd)}</div>
-								${this.renderPeriodDays(periodDays)}
-							</div>
-						</div>
+						${this.renderSprintTiming(sprintData, periodDays)}
 					</div>
 
 					<div class="tasks-scrum__side-panel-completion--info-row">
@@ -259,17 +391,52 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.initHints(this.node);
 			return this.node;
 		}
-		renderLabelPeriodDays(periodDays) {
-			if (main_core.Type.isNull(periodDays)) {
-				return '';
-			}
-			return main_core.Tag.render`<div>${main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_PERIOD_LABEL')}</div>`;
+		renderSprintTiming(sprintData, periodDays) {
+			return main_core.Tag.render`
+			<div class="tasks-scrum__side-panel-completion--info-content tasks-scrum__side-panel-completion--sprint-timing">
+				<div
+					class="tasks-scrum__side-panel-completion--date-row"
+					data-testid="${DATE_ROW_TEST_ID}"
+				>
+					<div class="tasks-scrum__side-panel-completion--date-name">
+						${main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_DATE_START_LABEL_MSGVER_1')}
+					</div>
+					<div class="tasks-scrum__side-panel-completion--date-result">
+						${this.getFormattedDateStart(sprintData.dateStart)}
+					</div>
+				</div>
+				<div
+					class="tasks-scrum__side-panel-completion--date-row"
+					data-testid="${DATE_ROW_TEST_ID}"
+				>
+					<div class="tasks-scrum__side-panel-completion--date-name">
+						${main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_DATE_END_LABEL')}
+					</div>
+					<div class="tasks-scrum__side-panel-completion--date-result">
+						${this.getFormattedDateEnd(sprintData.dateEnd)}
+					</div>
+				</div>
+				${this.renderPeriodDays(periodDays)}
+			</div>
+		`;
 		}
 		renderPeriodDays(periodDays) {
 			if (main_core.Type.isNull(periodDays)) {
 				return '';
 			}
-			return main_core.Tag.render`<div>${main_core.Text.encode(periodDays)}</div>`;
+			return main_core.Tag.render`
+			<div
+				class="tasks-scrum__side-panel-completion--date-row"
+				data-testid="${DATE_ROW_TEST_ID}"
+			>
+				<div class="tasks-scrum__side-panel-completion--date-name">
+					${main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_PERIOD_LABEL')}
+				</div>
+				<div class="tasks-scrum__side-panel-completion--date-result">
+					${main_core.Text.encode(periodDays)}
+				</div>
+			</div>
+		`;
 		}
 		renderGoal(goal) {
 			if (goal === '') {
@@ -349,18 +516,25 @@ this.BX.Tasks = this.BX.Tasks || {};
 			if (sprintData.uncompletedTasks.length === 0) {
 				return '';
 			}
+			const moveSelectId = `tasks-scrum-sprint-completion-move-${main_core.Text.getRandom()}`;
 			return main_core.Tag.render`
 			<div class="tasks-scrum__side-panel-completion--block">
 				<div class="tasks-scrum__side-panel-completion--info-basic">
 					<div class="tasks-scrum__side-panel-completion--info-basic-block">
-						<div class="tasks-scrum__side-panel-completion--info-basic-title-icon">
+						<div
+							class="tasks-scrum__side-panel-completion--info-basic-title-icon"
+							data-testid="${ACTIONS_TITLE_TEST_ID}"
+						>
 							${main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_ACTION_ROW_LABEL')}
 						</div>
 					</div>
-					<div class="tasks-scrum__side-panel-completion--info-basic-description">
+					<label
+						class="tasks-scrum__side-panel-completion--info-basic-description"
+						for="${moveSelectId}"
+					>
 						${main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_ACTION_MOVE_LABEL')}
-					</div>
-					${this.renderMoveSelect(sprintData.plannedSprints)}
+					</label>
+					${this.renderMoveSelect(sprintData.plannedSprints, moveSelectId)}
 				</div>
 				<div class="tasks-scrum__side-panel-completion--info-items">
 					${sprintData.uncompletedTasks.map(item => this.renderItem(item))}
@@ -368,7 +542,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			</div>
 		`;
 		}
-		renderMoveSelect(plannedSprints) {
+		renderMoveSelect(plannedSprints, selectId) {
 			const uiClasses = 'ui-ctl ui-ctl-after-icon ui-ctl-dropdown ui-ctl-w100';
 			let sprintsOptions = '';
 			plannedSprints.forEach(sprint => {
@@ -377,7 +551,11 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return main_core.Tag.render`
 			<div class="tasks-scrum__side-panel-completion--info-select ${uiClasses}">
 				<div class="ui-ctl-after ui-ctl-icon-angle"></div>
-				<select class="ui-ctl-element">
+				<select
+					class="ui-ctl-element tasks-scrum__side-panel-completion--info-select-control"
+					id="${selectId}"
+					data-testid="${MOVE_SELECT_TEST_ID}"
+				>
 					<option value="0">
 						${main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_COMPLETION_FORM_SELECTOR_SPRINT')}
 					</option>
@@ -393,35 +571,40 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const src = item.responsible.photo ? main_core.Text.encode(item.responsible.photo.src) : null;
 			const photoStyle = src ? `background-image: url('${encodeURI(src)}');` : '';
 			const storyPointsClass = item.storyPoints === '' ? '--empty' : '';
+			const titleId = `tasks-scrum-sprint-completion-task-${main_core.Text.getRandom()}`;
 			const node = main_core.Tag.render`
-			<div class="tasks-scrum__item-side-panel">
-				<div class="tasks-scrum__item-side-panel--info">
-					<div class="tasks-scrum__item-side-panel--main-info">
-						<div class="tasks-scrum__item-side-panel--title">
+			<button
+				class="tasks-scrum__item-side-panel"
+				type="button"
+				aria-labelledby="${titleId}"
+				data-testid="tasks-scrum-sprint-completion-form-task-btn"
+			>
+				<span class="tasks-scrum__item-side-panel--info">
+					<span class="tasks-scrum__item-side-panel--main-info">
+						<span class="tasks-scrum__item-side-panel--title" id="${titleId}">
 							${main_core.Text.encode(item.name)}
-						</div>
-						<div class="tasks-scrum__item-side-panel--tags">
+						</span>
+						<span class="tasks-scrum__item-side-panel--tags">
 							${this.renderEpic(item.epic)}
 							${this.renderTags(item.tags)}
-						</div>
-					</div>
-				</div>
-				<div class="tasks-scrum__item-side-panel--responsible">
-					<div
+						</span>
+					</span>
+				</span>
+				<span class="tasks-scrum__item-side-panel--responsible">
+					<span
 						class="tasks-scrum__item-side-panel--responsible-photo ui-icon ui-icon-common-user"
 						title="${main_core.Text.encode(item.responsible.name)}"
-					><i style="${photoStyle}"></i>
-					</div>
+					><i style="${photoStyle}"></i></span>
 					<span>${main_core.Text.encode(item.responsible.name)}</span>
-				</div>
-				<div class="tasks-scrum__item-side-panel--story-points ${storyPointsClass}">
-					<div class="tasks-scrum__item-side-panel--story-points-content">
-						<div class="tasks-scrum__item-side-panel--story-points-element">
+				</span>
+				<span class="tasks-scrum__item-side-panel--story-points ${storyPointsClass}">
+					<span class="tasks-scrum__item-side-panel--story-points-content">
+						<span class="tasks-scrum__item-side-panel--story-points-element">
 							${item.storyPoints === '' ? '-' : main_core.Text.encode(item.storyPoints)}
-						</div>
-					</div>
-				</div>
-			</div>
+						</span>
+					</span>
+				</span>
+			</button>
 		`;
 			main_core.Event.bind(node, 'click', () => this.emit('taskClick', item.sourceId));
 			return node;
@@ -431,13 +614,13 @@ this.BX.Tasks = this.BX.Tasks || {};
 				return '';
 			}
 			return main_core.Tag.render`
-			<div class="tasks-scrum__item-side-panel--epic --visible">
+			<span class="tasks-scrum__item-side-panel--epic --visible">
 				<i
 					class="tasks-scrum__item-side-panel--epic-point"
 					style="${`background-color: ${epic.color}`}"
 				></i>
 				<span>${main_core.Text.encode(epic.name)}</span>
-			</div>
+			</span>
 		`;
 		}
 		renderTags(tags) {
@@ -446,19 +629,15 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}
 			return main_core.Tag.render`
 			${tags.map(tag => main_core.Tag.render`
-				<div class="tasks-scrum__item-side-panel--hashtag --visible">#${main_core.Text.encode(tag)}</div>
+				<span class="tasks-scrum__item-side-panel--hashtag --visible">#${main_core.Text.encode(tag)}</span>
 			`)}
 		`;
 		}
 		getFormattedDateStart(dateStart) {
-			/* eslint-disable */
-			return BX.date.format(Culture.getInstance().getLongDateFormat(), dateStart);
-			/* eslint-enable */
+			return main_date.DateTimeFormat.format(Culture.getInstance().getLongDateFormat(), dateStart);
 		}
 		getFormattedDateEnd(dateEnd) {
-			/* eslint-disable */
-			return BX.date.format(Culture.getInstance().getLongDateFormat(), dateEnd);
-			/* eslint-enable */
+			return main_date.DateTimeFormat.format(Culture.getInstance().getLongDateFormat(), dateEnd);
 		}
 		getPeriodDays(dateStartTime) {
 			const dateWithWeekendOffset = new Date();
@@ -469,7 +648,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			if (dateStart >= date) {
 				return null;
 			}
-			return BX.date.format('ddiff', dateStart, dateWithWeekendOffset);
+			return main_date.DateTimeFormat.format('ddiff', dateStart, dateWithWeekendOffset);
 		}
 		calculatePercentage(first, second) {
 			if (first === 0) {
@@ -498,5 +677,5 @@ this.BX.Tasks = this.BX.Tasks || {};
 
 	exports.SprintCompletionForm = SprintCompletionForm;
 
-})(this.BX.Tasks.Scrum = this.BX.Tasks.Scrum || {}, BX, BX.Event, BX.UI.SidePanel, BX.UI, BX.UI.Dialogs);
+})(this.BX.Tasks.Scrum = this.BX.Tasks.Scrum || {}, BX, BX.Event, BX.Main, BX.UI.Accessibility, BX.UI.SidePanel, BX.UI, BX.UI.Dialogs);
 //# sourceMappingURL=sprint.completion.form.bundle.js.map

@@ -17,7 +17,7 @@ if ($RIGHT < 'R')
 	$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
 }
 
-/** @var \Bitrix\Main\HTTPRequest $request */
+/** @var \Bitrix\Main\HttpRequest $request */
 $request = \Bitrix\Main\Context::getCurrent()->getRequest();
 
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/img.php';

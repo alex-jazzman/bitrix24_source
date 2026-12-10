@@ -1,0 +1,46 @@
+/*
+ * The frame already insets and separates the footer band; the row inside only has to
+ * fill the band and hold its controls in the middle of it, the way the file picker does.
+ */
+.disk-destination-picker-footer {
+	display: flex;
+	flex-grow: 1;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-sm);
+	min-width: 0;
+}
+
+.disk-destination-picker-footer__actions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* Fixed slot of the mockup: the confirm control keeps its width whatever its state,
+   so the row does not twitch when the label or the disabled state changes. */
+.disk-destination-picker-footer__submit {
+	flex-shrink: 0;
+	width: 150px;
+}
+
+/* On a phone the two controls take the row instead of gathering at its end: a target in
+   the corner of a screen held in one hand is the hardest one to hit. The confirm control
+   gives up its fixed slot - the row is the slot now.
+
+   The order stays the one of the markup, the same as on a wide window: reversing the row
+   put the keyboard and the screen reader through the two controls back to front, and a
+   dialog that reads one way and looks another is the one people confirm by mistake
+   (WCAG 1.3.2, 2.4.3). */
+@media (max-width: 560px) {
+	.disk-destination-picker-footer__actions {
+		flex-grow: 1;
+	}
+
+	.disk-destination-picker-footer__submit {
+		flex-grow: 1;
+		width: auto;
+	}
+}
+

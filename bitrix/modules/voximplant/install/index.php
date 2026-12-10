@@ -109,9 +109,8 @@ class voximplant extends \CModule
 
 	public function InstallDB($params = [])
 	{
-		global $DB, $APPLICATION;
+		global $APPLICATION;
 
-		$connection = \Bitrix\Main\Application::getConnection();
 		$this->errors = false;
 		if ($params['PUBLIC_URL'] <> '' && mb_strlen($params['PUBLIC_URL']) < 12)
 		{
@@ -121,9 +120,14 @@ class voximplant extends \CModule
 			}
 			$this->errors[] = Loc::getMessage('VI_CHECK_PUBLIC_PATH');
 		}
-		if (!$this->errors && !$DB->Query("SELECT 'x' FROM b_voximplant_phone", true))
+		if (!$this->errors)
 		{
-			$this->errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT']."/bitrix/modules/voximplant/install/db/".$connection->getType()."/install.sql");
+			// Tables, subscriptions and agents are declared in install/migrations and built from there.
+			$migrationResult = $this->installMigrations();
+			if (!$migrationResult->isSuccess())
+			{
+				$this->errors = $migrationResult->getErrorMessages();
+			}
 		}
 
 		if ($this->errors !== false)
@@ -135,63 +139,6 @@ class voximplant extends \CModule
 		\Bitrix\Main\Config\Option::set("voximplant", "portal_url", $params['PUBLIC_URL']);
 
 		\Bitrix\Main\ModuleManager::registerModule("voximplant");
-
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-
-		$eventManager->registerEventHandlerCompatible('main', 'OnBeforeUserAdd', 'voximplant', 'CVoxImplantEvent', 'OnBeforeUserAdd');
-		$eventManager->registerEventHandlerCompatible('main', 'OnAfterUserAdd', 'voximplant', 'CVoxImplantEvent', 'OnBeforeUserUpdate');
-		$eventManager->registerEventHandlerCompatible('main', 'OnBeforeUserUpdate', 'voximplant', 'CVoxImplantEvent', 'OnBeforeUserUpdate');
-		$eventManager->registerEventHandlerCompatible('main', 'OnAfterUserUpdate', 'voximplant', 'CVoxImplantEvent', 'OnAfterUserUpdate');
-		$eventManager->registerEventHandlerCompatible('main', 'OnUserDelete', 'voximplant', 'CVoxImplantEvent', 'OnUserDelete');
-		$eventManager->registerEventHandlerCompatible("perfmon", "OnGetTableSchema", "voximplant", "CVoxImplantTableSchema", "OnGetTableSchema");
-
-		$eventManager->registerEventHandlerCompatible("crm", "OnAfterExternalCrmLeadAdd", "voximplant", "CVoxImplantCrmHelper", "RegisterEntity");
-		$eventManager->registerEventHandlerCompatible("crm", "OnAfterExternalCrmContactAdd", "voximplant", "CVoxImplantCrmHelper", "RegisterEntity");
-		$eventManager->registerEventHandlerCompatible("crm", "OnCrmCallbackFormSubmitted", "voximplant", "CVoxImplantCrmHelper", "OnCrmCallbackFormSubmitted");
-
-		$eventManager->registerEventHandler('crm', 'OnAfterCrmLeadUpdate', 'voximplant', '\\Bitrix\\Voximplant\\Integration\\Crm\\EventHandler', 'onAfterLeadUpdate');
-		$eventManager->registerEventHandler('crm', 'OnAfterCrmContactUpdate', 'voximplant', '\\Bitrix\\Voximplant\\Integration\\Crm\\EventHandler', 'onAfterContactUpdate');
-		$eventManager->registerEventHandler('crm', 'OnAfterCrmCompanyUpdate', 'voximplant', '\\Bitrix\\Voximplant\\Integration\\Crm\\EventHandler', 'onAfterCompanyUpdate');
-		$eventManager->registerEventHandler('crm', 'OnAfterCrmDealUpdate', 'voximplant', '\\Bitrix\\Voximplant\\Integration\\Crm\\EventHandler', 'onAfterDealUpdate');
-
-		$eventManager->registerEventHandlerCompatible("pull", "OnGetDependentModule", "voximplant", "CVoxImplantEvent", "PullOnGetDependentModule");
-		$eventManager->registerEventHandlerCompatible('rest', 'OnRestServiceBuildDescription', 'voximplant', 'CVoxImplantRestService', 'OnRestServiceBuildDescription');
-		$eventManager->registerEventHandlerCompatible('rest', 'OnRestAppInstall', 'voximplant', '\Bitrix\Voximplant\Rest\Helper', 'onRestAppInstall');
-		$eventManager->registerEventHandlerCompatible('rest', 'OnRestAppDelete', 'voximplant', '\Bitrix\Voximplant\Rest\Helper', 'onRestAppDelete');
-		$eventManager->registerEventHandlerCompatible("im", "OnGetNotifySchema", "voximplant", "CVoxImplantEvent", "onGetNotifySchema");
-
-		$eventManager->registerEventHandler('main', 'OnUserSetLastActivityDate', 'voximplant', '\Bitrix\Voximplant\CallQueue', 'onUserSetLastActivityDate');
-		$eventManager->registerEventHandler('timeman', 'OnAfterTMDayStart', 'voximplant', '\Bitrix\Voximplant\CallQueue', 'onAfterTMDayStart');
-		$eventManager->registerEventHandler('timeman', 'OnAfterTMDayContinue', 'voximplant', '\Bitrix\Voximplant\CallQueue', 'onAfterTMDayContinue');
-
-		//telephony analytics, visualconstructor events
-		$eventManager->registerEventHandler('report', 'onReportCategoryCollect', 'voximplant', '\Bitrix\Voximplant\Integration\Report\EventHandler', 'onReportCategoriesCollect');
-		$eventManager->registerEventHandler('report', 'onReportsCollect', 'voximplant', '\Bitrix\Voximplant\Integration\Report\EventHandler', 'onReportHandlerCollect');
-		$eventManager->registerEventHandler('report', 'onReportViewCollect', 'voximplant', '\Bitrix\Voximplant\Integration\Report\EventHandler', 'onViewsCollect');
-		$eventManager->registerEventHandler('report', 'onDefaultBoardsCollect', 'voximplant', '\Bitrix\Voximplant\Integration\Report\EventHandler', 'onDefaultBoardsCollect');
-		$eventManager->registerEventHandler('report', 'onAnalyticPageCollect', 'voximplant', '\Bitrix\Voximplant\Integration\Report\EventHandler', 'onAnalyticPageCollect');
-		$eventManager->registerEventHandler('report', 'onAnalyticPageBatchCollect', 'voximplant', '\Bitrix\Voximplant\Integration\Report\EventHandler', 'onAnalyticPageBatchCollect');
-
-		$eventManager->registerEventHandler('disk', 'onAfterDeleteFile', 'voximplant', '\Bitrix\Voximplant\Integration\Disk\EventHandler', 'onAfterDeleteFile');
-		$eventManager->registerEventHandler('main', 'OnFileDelete', 'voximplant', '\Bitrix\Voximplant\Integration\Main\EventHandler', 'onFileDelete');
-
-		if (!\Bitrix\Main\ModuleManager::isModuleInstalled('bitrix24'))
-		{
-			/** @see CVoxImplantPhone::SynchronizeUserPhones() */
-			\CAgent::AddAgent("CVoxImplantPhone::SynchronizeUserPhones();", "voximplant", "N", 300);
-		}
-		/** @see \Bitrix\Voximplant\Agent\CallCleaner::finishStaleCalls() */
-		\CAgent::AddAgent("\\Bitrix\\Voximplant\\Agent\\CallCleaner::finishStaleCalls();", "voximplant", "N", 86400);
-		/** @see \Bitrix\Voximplant\Agent\CallCleaner::deleteOldCalls() */
-		\CAgent::AddAgent("\\Bitrix\\Voximplant\\Agent\\CallCleaner::deleteOldCalls();", "voximplant", "N", 864000);
-		/** @see \Bitrix\Voximplant\Agent\VerificationChecker::checkInternodWarning() */
-		\CAgent::AddAgent('\\Bitrix\\Voximplant\\Agent\\VerificationChecker::checkInternodWarning();', 'voximplant', 'N', 86400);
-		/** @see \Bitrix\Voximplant\Agent\CallHistoryPuller::pull() */
-		\CAgent::AddAgent('\\Bitrix\\Voximplant\\Agent\\CallHistoryPuller::pull();', 'voximplant', 'N', 86400);
-		// The agent name must match ExternalLineCleaner::getAgentName() exactly (no leading slash),
-		// otherwise the updater cannot find it and would register a duplicate.
-		/** @see \Bitrix\Voximplant\Agent\ExternalLineCleaner::run() */
-		\CAgent::AddAgent('Bitrix\\Voximplant\\Agent\\ExternalLineCleaner::run();', 'voximplant', 'N', 86400);
 
 		$this->InstallDefaultData();
 		$this->InstallUserFields();
@@ -580,62 +527,35 @@ class voximplant extends \CModule
 		}
 	}
 
+	/**
+	 * Keeping the data is what the uninstall form asks for: savedata carries the raw value of its checkbox,
+	 * so any non empty string keeps the tables and only a missing or empty value drops them.
+	 */
+	public static function shouldDropTables(array $params): bool
+	{
+		return empty($params['savedata']);
+	}
+
+	/**
+	 * With $needDropTables false the table declaration is not included at all, so no table of the module is
+	 * touched; the subscriptions are dropped either way, and the agents go with unRegisterModule().
+	 */
 	public function UnInstallDB($arParams = [])
 	{
-		global $APPLICATION, $DB;
+		global $APPLICATION;
 
-		$connection = \Bitrix\Main\Application::getConnection();
 		$this->errors = false;
 
-		if (!$arParams['savedata'])
-		{
-			$this->errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT']."/bitrix/modules/voximplant/install/db/".$connection->getType()."/uninstall.sql");
-		}
+		$needDropTables = self::shouldDropTables((array)$arParams);
 
-		if (is_array($this->errors))
+		$migrationResult = $this->uninstallMigrations($needDropTables);
+		if (!$migrationResult->isSuccess())
 		{
-			$arSQLErrors = $this->errors;
-		}
+			$this->errors = $migrationResult->getErrorMessages();
+			$APPLICATION->ThrowException(implode("", $this->errors));
 
-		if (!empty($arSQLErrors))
-		{
-			$this->errors = $arSQLErrors;
-			$APPLICATION->ThrowException(implode("", $arSQLErrors));
 			return false;
 		}
-
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-
-		$eventManager->unRegisterEventHandler('main', 'OnBeforeUserAdd', 'voximplant', 'CVoxImplantEvent', 'OnBeforeUserAdd');
-		$eventManager->unRegisterEventHandler('main', 'OnAfterUserAdd', 'voximplant', 'CVoxImplantEvent', 'OnBeforeUserUpdate');
-		$eventManager->unRegisterEventHandler('main', 'OnBeforeUserUpdate', 'voximplant', 'CVoxImplantEvent', 'OnBeforeUserUpdate');
-		$eventManager->unRegisterEventHandler('main', 'OnAfterUserUpdate', 'voximplant', 'CVoxImplantEvent', 'OnAfterUserUpdate');
-		$eventManager->unRegisterEventHandler('main', 'OnUserDelete', 'voximplant', 'CVoxImplantEvent', 'OnUserDelete');
-
-		$eventManager->unRegisterEventHandler("crm", "OnAfterExternalCrmLeadAdd", "voximplant", "CVoxImplantCrmHelper", "RegisterEntity");
-		$eventManager->unRegisterEventHandler("crm", "OnAfterExternalCrmContactAdd", "voximplant", "CVoxImplantCrmHelper", "RegisterEntity");
-
-		$eventManager->unRegisterEventHandler("pull", "OnGetDependentModule", "voximplant", "CVoxImplantEvent", "PullOnGetDependentModule");
-		$eventManager->unRegisterEventHandler('rest', 'OnRestServiceBuildDescription', 'voximplant', 'CVoxImplantRestService', 'OnRestServiceBuildDescription');
-		$eventManager->unRegisterEventHandler('rest', 'OnRestAppDelete', 'voximplant', '\Bitrix\Voximplant\Rest\Helper', 'onRestAppDelete');
-		$eventManager->unRegisterEventHandler("im", "OnGetNotifySchema", "voximplant", "CVoxImplantEvent", "onGetNotifySchema");
-
-		$eventManager->unRegisterEventHandler('main', 'OnUserSetLastActivityDate', 'voximplant', '\Bitrix\Voximplant\CallQueue', 'onUserSetLastActivityDate');
-		$eventManager->unRegisterEventHandler('timeman', 'OnAfterTMDayStart', 'voximplant', '\Bitrix\Voximplant\CallQueue', 'onAfterTMDayStart');
-		$eventManager->unRegisterEventHandler('timeman', 'OnAfterTMDayContinue', 'voximplant', '\Bitrix\Voximplant\CallQueue', 'onAfterTMDayContinue');
-
-		//telephony analytics, visualconstructor events
-		$eventManager->unRegisterEventHandler('report', 'onReportCategoryCollect', 'voximplant', '\Bitrix\Voximplant\Integration\Report\EventHandler', 'onReportCategoriesCollect');
-		$eventManager->unRegisterEventHandler('report', 'onReportsCollect', 'voximplant', '\Bitrix\Voximplant\Integration\Report\EventHandler', 'onReportHandlerCollect');
-		$eventManager->unRegisterEventHandler('report', 'onReportViewCollect', 'voximplant', '\Bitrix\Voximplant\Integration\Report\EventHandler', 'onViewsCollect');
-		$eventManager->unRegisterEventHandler('report', 'onDefaultBoardsCollect', 'voximplant', '\Bitrix\Voximplant\Integration\Report\EventHandler', 'onDefaultBoardsCollect');
-		$eventManager->unRegisterEventHandler('report', 'onAnalyticPageCollect', 'voximplant', '\Bitrix\Voximplant\Integration\Report\EventHandler', 'onAnalyticPageCollect');
-		$eventManager->unRegisterEventHandler('report', 'onAnalyticPageBatchCollect', 'voximplant', '\Bitrix\Voximplant\Integration\Report\EventHandler', 'onAnalyticPageBatchCollect');
-
-		$eventManager->unRegisterEventHandler('disk', 'onAfterDeleteFile', 'voximplant', '\Bitrix\Voximplant\Integration\Disk\EventHandler', 'onAfterDeleteFile');
-		$eventManager->unRegisterEventHandler('main', 'OnFileDelete', 'voximplant', '\Bitrix\Voximplant\Integration\Main\EventHandler', 'onFileDelete');
-
-		\CAgent::RemoveModuleAgents("voximplant");
 
 		$this->UnInstallUserFields($arParams);
 

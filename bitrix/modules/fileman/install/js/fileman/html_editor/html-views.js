@@ -335,7 +335,10 @@ class BXEditorIframeCopilot
 	selectionTypeCaret = 'Caret';
 	resultNodeAttr = 'bxhtmled-copilot-result-node';
 	resultColor = '#8d52ec';
+	aiBrandDisplayName = '';
 	responseFormatSupported = false;
+	initialBindElement = null;
+	scrollRestoration = null;
 
 	invitationLineModes = {
 		NONE: 'none',
@@ -356,6 +359,7 @@ class BXEditorIframeCopilot
 		this.contentEditable = iframeView.element;
 
 		this.copilotParams = copilotParams;
+		this.aiBrandDisplayName = iframeView.config.aiBrandDisplayName;
 		this.responseFormatSupported = BX.Extension?.getSettings('ai.copilot')?.get('isSupportResponseFormatting') === true;
 
 		this.invitationLineMode = copilotParams.invitationLineMode ?? this.invitationLineModes.LAST_LINE;
@@ -369,6 +373,7 @@ class BXEditorIframeCopilot
 			category: copilotParams.category,
 			contextParameters: copilotParams.contextParameters,
 			autoHide: true,
+			menuForceTop: false,
 			preventAutoHide: (event) => this.iframeContainer.contains(event.target),
 		};
 
@@ -387,10 +392,15 @@ class BXEditorIframeCopilot
 
 	renderInvitationLine()
 	{
-		let placeHolder = BX.message('BXEdCopilotPlaceholder_MSGVER_2');
+		let placeHolder = BX.Loc.getMessage('BXEdCopilotPlaceholder_MSGVER_3', {
+			'#COPILOT_NAME#': this.aiBrandDisplayName,
+		});
+
 		if (this.copilotParams.isMentionUnavailable)
 		{
-			placeHolder = BX.message('BXEdCopilotPlaceholderWithoutMention_MSGVER_1');
+			placeHolder = BX.Loc.getMessage('BXEdCopilotPlaceholderWithoutMention_MSGVER_2', {
+				'#COPILOT_NAME#': this.aiBrandDisplayName,
+			});
 		}
 
 		return BX.Tag.render`
@@ -412,7 +422,16 @@ class BXEditorIframeCopilot
 		this.copilot.subscribe('save', this.saveHandler.bind(this));
 		this.copilot.subscribe('add_below', this.addBelowHandler.bind(this));
 		this.copilot.subscribe('cancel', this.cancelHandler.bind(this));
-		this.copilot.subscribe('hide', this.saveResultNodes.bind(this));
+		this.copilot.subscribe('show', () => {
+			if (this.initialBindElement)
+			{
+				this.getSelection().removeAllRanges();
+			}
+		});
+		this.copilot.subscribe('hide', () => {
+			this.cancelScrollRestoration();
+			this.saveResultNodes();
+		});
 		document.addEventListener('click', this.documentClickHandler.bind(this));
 		document.addEventListener('keydown', this.onWindowKeyDownHandler.bind(this));
 		this.contentEditable.addEventListener('input', this.onContentEditableKeyDown.bind(this));
@@ -445,11 +464,15 @@ class BXEditorIframeCopilot
 			finish: {},
 			transition : BX.easing.makeEaseOut(BX.easing.transitions.linear),
 			step: () => {
-				if (this.copilot.isShown())
+				if (this.copilot.isShown() && this.adjustmentRect)
 				{
 					this.copilot.adjust(this.getAdjustOptionsForRect(this.adjustmentRect));
 				}
-				if (this.copilotBtnPopup?.isShown())
+				else if (this.copilot.isShown() && this.initialBindElement)
+				{
+					this.copilot.adjust({ position: this.initialBindElement });
+				}
+				if (this.copilotBtnPopup?.isShown() && this.adjustmentRect)
 				{
 					this.adjustCopilotButton(this.getAdjustOptionsForRectSpaced(this.adjustmentRect, true));
 				}
@@ -575,7 +598,12 @@ class BXEditorIframeCopilot
 	{
 		[...this.getResultNodes()][0]?.before(this.insertResultNode);
 		this.removeResultNodes();
-		if (this.showRect)
+		if (this.initialBindElement)
+		{
+			this.adjustmentRect = null;
+			this.copilot.adjust({ position: this.initialBindElement });
+		}
+		else if (this.showRect)
 		{
 			this.copilot.adjust(this.getAdjustOptionsForRect(this.showRect));
 		}
@@ -700,6 +728,10 @@ class BXEditorIframeCopilot
 		{
 			this.copilot.adjust(this.getAdjustOptionsForRect(this.adjustmentRect));
 		}
+		else if (this.copilot.isShown() && this.initialBindElement)
+		{
+			this.copilot.adjust({ position: this.initialBindElement });
+		}
 	}
 
 	onContentEditableBlur()
@@ -723,6 +755,7 @@ class BXEditorIframeCopilot
 
 	show(showFromSpace = false)
 	{
+		this.initialBindElement = null;
 		this.copilot.setContext(this.contentEditable.innerText);
 		BX.Event.EventEmitter.emit('onHtmlEditorCopilotShow', { contexText: this.contentEditable.innerText });
 
@@ -756,8 +789,11 @@ class BXEditorIframeCopilot
 		this.hideInvitationLine();
 	}
 
-	showAtTheBottom()
+	showAtTheBottom(bindElement)
 	{
+		this.cancelScrollRestoration();
+		this.initialBindElement = bindElement;
+		this.adjustmentRect = null;
 		this.copilot.setContext(this.contentEditable.innerText);
 		BX.Event.EventEmitter.emit('onHtmlEditorCopilotShow', { contexText: this.contentEditable.innerText });
 
@@ -779,7 +815,11 @@ class BXEditorIframeCopilot
 		}
 
 		const lastNode = this.getFilteredChildNodes(this.contentEditable).pop();
-		const bindElement = this.getAdjustOptions(lastNode).position;
+		const position = bindElement || this.getAdjustOptions(lastNode).position;
+		const bindWindow = bindElement?.ownerDocument?.defaultView;
+		const scrollPosition = bindWindow
+			? { left: bindWindow.scrollX, top: bindWindow.scrollY }
+			: null;
 
 		emptyLine?.remove();
 
@@ -795,11 +835,94 @@ class BXEditorIframeCopilot
 		}
 
 		this.copilot.show({
-			bindElement,
+			bindElement: position,
 			width: this.getCopilotWidth(),
 		});
+		const isShown = this.copilot.isShown();
+		if (scrollPosition && isShown)
+		{
+			this.startScrollRestoration(bindWindow, scrollPosition);
+		}
 
 		this.hideInvitationLine();
+
+		return isShown;
+	}
+
+	startScrollRestoration(bindWindow, scrollPosition)
+	{
+		const userActionEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+		const userActionWindows = [...new Set([
+			bindWindow,
+			this.contentEditable.ownerDocument.defaultView,
+		])];
+		const restoration = {
+			bindWindow,
+			userActionWindows,
+			animationFrameIds: [],
+			timeoutIds: [],
+			cancelOnUserAction: () => this.cancelScrollRestoration(),
+		};
+		this.scrollRestoration = restoration;
+		userActionWindows.forEach((actionWindow) => {
+			userActionEvents.forEach((eventName) => {
+				actionWindow.addEventListener(eventName, restoration.cancelOnUserAction, true);
+			});
+		});
+
+		const restoreScrollPosition = () => {
+			if (this.scrollRestoration !== restoration || !this.copilot.isShown())
+			{
+				this.cancelScrollRestoration();
+
+				return;
+			}
+
+			bindWindow.scrollTo(scrollPosition);
+		};
+		restoreScrollPosition();
+		restoration.animationFrameIds.push(bindWindow.requestAnimationFrame(() => {
+			restoreScrollPosition();
+			restoration.animationFrameIds.push(bindWindow.requestAnimationFrame(restoreScrollPosition));
+		}));
+		[50, 150, 300].forEach((delay) => {
+			restoration.timeoutIds.push(bindWindow.setTimeout(restoreScrollPosition, delay));
+		});
+		restoration.timeoutIds.push(bindWindow.setTimeout(() => this.finishScrollRestoration(restoration), 301));
+	}
+
+	finishScrollRestoration(restoration)
+	{
+		if (this.scrollRestoration !== restoration)
+		{
+			return;
+		}
+
+		this.removeScrollRestorationListeners(restoration);
+		this.scrollRestoration = null;
+	}
+
+	cancelScrollRestoration()
+	{
+		const restoration = this.scrollRestoration;
+		if (!restoration)
+		{
+			return;
+		}
+
+		this.scrollRestoration = null;
+		restoration.animationFrameIds.forEach((id) => restoration.bindWindow.cancelAnimationFrame(id));
+		restoration.timeoutIds.forEach((id) => restoration.bindWindow.clearTimeout(id));
+		this.removeScrollRestorationListeners(restoration);
+	}
+
+	removeScrollRestorationListeners(restoration)
+	{
+		restoration.userActionWindows.forEach((actionWindow) => {
+			['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((eventName) => {
+				actionWindow.removeEventListener(eventName, restoration.cancelOnUserAction, true);
+			});
+		});
 	}
 
 	needToAppendEmptyElement()
@@ -862,7 +985,7 @@ class BXEditorIframeCopilot
 		this.copilotButton = BX.Tag.render`
 			<button class="bxhtmled-copilot-btn" onclick="${this.copilotButtonClickHandler.bind(this)}">
 				<div class="bxhtmled-copilot-btn-icon ui-icon-set --copilot-ai"></div>
-				${ BX.message('BXEdCopilotButtonText') }
+				${this.aiBrandDisplayName || BX.message('BXEdCopilotButtonText')}
 			</button>
 		`;
 
@@ -871,6 +994,7 @@ class BXEditorIframeCopilot
 
 	copilotButtonClickHandler()
 	{
+		this.initialBindElement = null;
 		BX.Event.EventEmitter.emit('onHtmlEditorCopilotShow', { contexText: this.contentEditable.innerText });
 		const adjustOptions = this.getAdjustOptions(this.getSelection().getRangeAt(0));
 

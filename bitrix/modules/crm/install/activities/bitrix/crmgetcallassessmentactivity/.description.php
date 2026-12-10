@@ -48,3 +48,9 @@ $arActivityDescription = $instance
 	->setExcluded(!AIManager::isCallScoringV2Enabled())
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

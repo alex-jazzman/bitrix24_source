@@ -1,25 +1,135 @@
 .bx-im-dialog-chat__pinned_container {
+	/* the same value header.css sets on the bar; here so the slot can fold to it and from it */
+	--im-dialog-chat__header_pin_height: 50px;
+
 	font: var(--im-font-size-xs) var(--im-font-family-system);
+}
+
+/* The first pin unfolds the slot from nothing and the last one folds it back. */
+.pinned-slot-enter-active,
+.pinned-slot-leave-active {
+	overflow: hidden;
+	transition: max-height 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+}
+
+.pinned-slot-enter-from,
+.pinned-slot-leave-to {
+	max-height: 0;
+	opacity: 0;
+}
+
+.pinned-slot-enter-to,
+.pinned-slot-leave-from {
+	max-height: var(--im-dialog-chat__header_pin_height);
+	opacity: 1;
+}
+
+/* Tints the band the feed already draws behind a message (the ::before of its container): only the
+   colour moves, the message never does. */
+@keyframes pin-thread-flash {
+	0% { background-color: transparent; }
+	18% { background-color: var(--ui-color-chat-overall-tech-3); }
+	70% { background-color: var(--ui-color-chat-overall-tech-3); }
+	100% { background-color: transparent; }
+}
+
+.bx-im-dialog-chat__scope .bx-im-message-base__wrap.bx-im-dialog-chat__highlighted .bx-im-message-base__container::before {
+	opacity: 1;
+	transition: none;
+	animation: pin-thread-flash 1600ms ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pinned-slot-enter-active,
+	.pinned-slot-leave-active {
+		transition: none;
+	}
+
+	.bx-im-dialog-chat__scope .bx-im-message-base__wrap.bx-im-dialog-chat__highlighted .bx-im-message-base__container::before {
+		animation: none;
+		background-color: var(--ui-color-chat-overall-tech-3);
+	}
 }
 
 .bx-im-dialog-chat__pinned_item {
 	--im-dialog-chat__pin_max-content-width: 678px;
-	--im-dialog-chat__pin_border: rgba(82, 92, 105, 0.08);
 
 	position: relative;
-	cursor: pointer;
 	font-size: var(--im-font-size-sm);
 	color: var(--im-dialog-chat__font-color_pinned-text);
-	padding: 8px 0;
-	border-bottom: 1px solid var(--im-dialog-chat__pin_border);
+	padding: 10px 0 0;
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	width: 100%;
-	height: var(--im-dialog-chat__pin_height);
+	/* A minimum and not a fixed height: a larger line spacing grows the record instead of cutting it. */
+	min-height: var(--im-dialog-chat__pin_height);
 }
 
-.bx-im-dialog-chat__pinned_item:last-of-type {
-	border-bottom: none;
+.bx-im-dialog-chat__pinned_item_content {
+	padding-bottom: 10px;
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+/* The date is pushed right by a margin of its own: `space-between` would spread the three apart. */
+.bx-im-dialog-chat__pinned_item_head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.bx-im-dialog-chat__pinned_item_head > .bx-im-dialog-chat__pinned_item_date {
+	margin-left: auto;
+	flex-shrink: 0;
+	white-space: nowrap;
+	transition:
+		opacity 120ms ease,
+		transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bx-im-dialog-chat__pinned_item_head > .bx-im-dialog-chat__pinned_item_user {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bx-im-dialog-chat__pinned_item_mark {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-shrink: 0;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.bx-im-dialog-chat__pinned_item_mark_label,
+.bx-im-dialog-chat__pinned_item_you {
+	color: var(--ui-color-base-3);
+	white-space: nowrap;
+}
+
+.bx-im-dialog-chat__pinned_item_you {
+	font-weight: var(--im-font-weight-normal);
+}
+
+/*
+ * What goes to the message. A button of its own and not the record itself: the record also carries
+ * the control that takes the mark off, and a button inside a button is not allowed.
+ */
+.bx-im-dialog-chat__pinned_item_link {
+	display: flex;
+	align-items: center;
+	align-self: stretch;
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
 }
 
 .bx-im-dialog-chat__pinned_item .bx-im-legacy-avatar__container,
@@ -42,26 +152,76 @@
 	margin-bottom: 1px;
 }
 
+/* The cutting is the utility class `--line-clamp-2` on the node: no `white-space` here, it would
+   hold the text to one line whatever the class says. */
 .bx-im-dialog-chat__pinned_item_text {
-	display: block;
 	color: var(--im-dialog-chat__font-color_pinned-message-text);
 	font-weight: var(--im-font-weight-normal);
 	font-size: var(--im-font-size-xs);
-	line-height: 15px;
+	line-height: 17px;
 	max-width: var(--im-dialog-chat__pin_max-content-width);
 	margin-right: 18px;
 }
 
+.bx-im-dialog-chat__pinned_item {
+	background-color: transparent;
+	transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bx-im-dialog-chat__pinned_item:hover,
+.bx-im-dialog-chat__pinned_item:focus-within {
+	background-color: var(--ui-color-bg-content-secondary);
+}
+
+/* Under the pointer the date leaves with a short shift, so the right of the record is left to the
+   unpin control alone. By opacity and a shift and not by taking the date out of the flow: the row
+   of the name would stretch into the freed space. */
+.bx-im-dialog-chat__pinned_item:hover .bx-im-dialog-chat__pinned_item_date,
+.bx-im-dialog-chat__pinned_item:focus-within .bx-im-dialog-chat__pinned_item_date {
+	opacity: 0;
+	transform: translateX(-8px);
+}
+
+/* The unpin control lies over the record and not in its row: in the row it would take 42px off the
+   body and shorten the rule drawn along its bottom. The room for it is freed by the date, which
+   leaves under the pointer anyway. */
 .bx-im-dialog-chat__pinned_icon-item-unpin {
+	position: absolute;
+	top: 10px;
+	right: 18px;
 	width: 24px;
 	height: 24px;
+	padding: 0;
 	background-image: url('../header/css/images/unpin.svg');
 	background-color: transparent;
 	cursor: pointer;
 	border: none;
-	visibility: hidden;
+	/* `opacity` and not `visibility`: a hidden control drops out of the tab order, and the keyboard
+	   has no other way to it inside the panel. Clicks are kept off it by `pointer-events`. */
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 150ms ease;
 }
 
-.bx-im-dialog-chat__pinned_item:hover .bx-im-dialog-chat__pinned_icon-item-unpin {
-	visibility: visible;
+.bx-im-dialog-chat__pinned_item:hover .bx-im-dialog-chat__pinned_icon-item-unpin,
+.bx-im-dialog-chat__pinned_item:focus-within .bx-im-dialog-chat__pinned_icon-item-unpin {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-dialog-chat__pinned_icon-item-unpin {
+		transition: none;
+	}
+}
+
+/*
+ * The record fills the scrolling body of the panel to the last pixel on the right, so a ring drawn
+ * around it would be cut off there: it goes inside the bounds instead, and the shared
+ * .--focus-visible rule cannot be reused (as in search-item-layout.css).
+ */
+.bx-im-dialog-chat__pinned_item_link:focus-visible,
+.bx-im-dialog-chat__pinned_icon-item-unpin:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
 }

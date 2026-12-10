@@ -19,6 +19,7 @@ export type Options = {
 	userSortConfigName: string,
 	isSaveAccessRightsList: boolean,
 	moduleId: string,
+	isUserGroupManagementDisabled: boolean, // the host forbids to add, copy, rename, remove roles and change members
 }
 
 export type AdditionalMembersParams = {
@@ -80,6 +81,9 @@ export class ApplicationModel extends BuilderModel
 			},
 			additionalMembersParams: (state): AdditionalMembersParams => {
 				return state.options.additionalMembersParams;
+			},
+			isUserGroupManagementDisabled: (state): boolean => {
+				return state.options.isUserGroupManagementDisabled === true;
 			},
 		};
 	}

@@ -1,11 +1,9 @@
-import { ajax, Loc } from 'main.core';
+import { Loc } from 'main.core';
 
-import { type TabConfig } from '../catalog';
 import { type CatalogItem } from '../tab-controller';
-import { MY_TAB_ID } from '../constants';
 
 type CatalogPopupItemPinActionOptions = {
-	onPinToggled?: () => void,
+	onToggle?: (pinned: boolean) => void,
 };
 
 type CatalogPopupItemPinMenuItem = {
@@ -13,26 +11,24 @@ type CatalogPopupItemPinMenuItem = {
 	onClick: () => void,
 };
 
+/**
+ * Offers to pin or unpin the item and reports the wish. The command itself, with its request
+ * and rollback, belongs to the catalog controller.
+ */
 export class CatalogPopupItemPinAction
 {
 	#item: CatalogItem;
-	#tab: TabConfig | null;
-	#onPinToggled: (() => void) | null;
+	#onToggle: ((pinned: boolean) => void) | null;
 
-	constructor(
-		item: CatalogItem,
-		tab: TabConfig | null = null,
-		options: CatalogPopupItemPinActionOptions = {},
-	)
+	constructor(item: CatalogItem, options: CatalogPopupItemPinActionOptions = {})
 	{
 		this.#item = item;
-		this.#tab = tab;
-		this.#onPinToggled = options.onPinToggled ?? null;
+		this.#onToggle = options.onToggle ?? null;
 	}
 
 	canBePinned(): boolean
 	{
-		return this.#tab?.id === MY_TAB_ID && this.#item.isHidden !== true;
+		return this.#item.isHidden !== true;
 	}
 
 	getMenuItem(): ?CatalogPopupItemPinMenuItem
@@ -54,19 +50,6 @@ export class CatalogPopupItemPinAction
 
 	toggle(): void
 	{
-		const action = this.#item.isPinned
-			? 'vibecodeconnector.Catalog.unpin'
-			: 'vibecodeconnector.Catalog.pin';
-
-		this.#item.isPinned = !this.#item.isPinned;
-		this.#onPinToggled?.();
-
-		ajax.runAction(action, {
-			data: { ...this.#tab?.extraData, catalogItemId: this.#item.id },
-		}).catch((error) => {
-			this.#item.isPinned = !this.#item.isPinned;
-			this.#onPinToggled?.();
-			console.error('[vibecodeconnector.catalog] failed to toggle pin', this.#item.id, error);
-		});
+		this.#onToggle?.(!this.#item.isPinned);
 	}
 }

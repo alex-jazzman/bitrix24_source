@@ -1,5 +1,7 @@
+import { Loc } from 'main.core';
 import {PopupMenuWindow} from 'main.popup';
 import {Manager} from 'salescenter.manager';
+import { bindMenuButton, withMenuDefaults } from 'salescenter.a11y';
 import {Vue} from "ui.vue";
 
 const SenderList = {
@@ -26,6 +28,11 @@ const SenderList = {
 		return {
 			selected: null,
 		};
+	},
+	beforeDestroy()
+	{
+		this.popupMenu?.destroy();
+		this.popupMenu = null;
 	},
 	created() {
 		if (this.initSelected)
@@ -55,7 +62,6 @@ const SenderList = {
 		{
 			let menuItems = [];
 			let setItem = (ev) => {
-				target.innerHTML = ev.target.innerHTML;
 				this.onSelectedSender(ev.currentTarget.getAttribute('data-item-sender-value'));
 				this.popupMenu.close();
 			};
@@ -84,18 +90,39 @@ const SenderList = {
 				}
 			});
 
-			this.popupMenu = new PopupMenuWindow({
-				bindElement: target,
-				items: menuItems,
-			});
+			this.popupMenu?.destroy();
+			this.popupMenu = new PopupMenuWindow(withMenuDefaults(
+				{
+					bindElement: target,
+					items: menuItems,
+				},
+				Loc.getMessage('SALESCENTER_A11Y_SENDER_MENU_ARIA'),
+			));
+			bindMenuButton(target, this.popupMenu);
 
 			this.popupMenu.show();
+		},
+		onKeydown(event: KeyboardEvent)
+		{
+			if (['Enter', ' ', 'ArrowDown'].includes(event.key))
+			{
+				event.preventDefault();
+				this.render(this.$refs.senderButton, this.list);
+			}
 		},
 	},
 	template: `
 		<div class="salescenter-app-payment-by-sms-item-container-sms-content-info">
 			<slot name="sms-sender-list-text-send-from"></slot>
-			<span @click="render($event.target, list)">{{selectedSenderName}}</span>
+			<span
+				ref="senderButton"
+				role="button"
+				tabindex="0"
+				aria-haspopup="menu"
+				aria-expanded="false"
+				@click="render($refs.senderButton, list)"
+				@keydown="onKeydown"
+			>{{selectedSenderName}}</span>
 		</div>
 	`
 };

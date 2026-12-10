@@ -23,6 +23,7 @@ class Grid
 		BX.SidePanel.Instance.open(
 			url,
 			{
+				title: BX.message('CATALOG_STORE_ADMIN_LIST_DETAIL_SLIDER_ARIA'),
 				allowChangeHistory: true,
 				cacheable: false,
 				width: 500,

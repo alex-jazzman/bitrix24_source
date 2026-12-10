@@ -2,3 +2,4 @@
 $MESS["MBP_WORKFLOW_COMMENTS_LIKE"] = "Like";
 $MESS["MBP_WORKFLOW_COMMENTS_STUB"] = "Comments are coming soon";
 $MESS["MBP_WORKFLOW_COMMENTS_TITLE"] = "Comments";
+$MESS['M_BP_WORKFLOW_DETAILS_LEGACY_COMMENTS_BTN'] = 'Open previous comments';

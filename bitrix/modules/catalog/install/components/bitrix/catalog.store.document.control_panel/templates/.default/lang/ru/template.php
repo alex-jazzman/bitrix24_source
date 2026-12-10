@@ -1,2 +1,3 @@
 <?php
 $MESS['STORE_DOCUMENTS_CONTROL_PANEL_TITLE'] = 'Складской учёт';
+$MESS['CATALOG_STORE_DOCUMENTS_CONTROL_PANEL_NAV_ARIA'] = 'Разделы складского учёта';

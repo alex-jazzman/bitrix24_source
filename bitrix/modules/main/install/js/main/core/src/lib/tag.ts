@@ -53,9 +53,13 @@ export default class Tag
 	/**
 	 * Encodes all substitutions
 	 */
-	static safe(sections: TemplateStringsArray, ...substitutions: string[]): string
+	static safe(sections: TemplateStringsArray, ...substitutions: unknown[]): string
 	{
-		return substitutions.reduce((acc, item, index) => acc + Text.encode(item) + sections[index + 1], sections[0]);
+		return substitutions.reduce<string>((acc, item, index) => {
+			// '' + item coerces valueOf-first, like the surrounding concatenation; String(item) prefers toString
+			// eslint-disable-next-line no-implicit-coercion, prefer-template
+			return acc + Text.encode('' + item) + sections[index + 1];
+		}, sections[0]);
 	}
 
 	/**

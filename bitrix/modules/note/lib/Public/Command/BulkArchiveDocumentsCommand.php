@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Public\Command;
 
+use Bitrix\Main\Application;
+use Bitrix\Note\Internal\Configuration;
 use Bitrix\Note\Public\Event\OnDocumentLifecycleEvent;
 use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
 use Bitrix\Note\Internal\Model\EventTable;
@@ -14,6 +16,7 @@ use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
 use Bitrix\Note\Internal\Service\Document\ReparentService;
 use Bitrix\Note\Internal\Service\History\EventLogService;
 use Bitrix\Note\Internal\Service\Search\SearchIndexService;
+use Bitrix\Note\Internal\Service\Access\AccessRequestLifecycleCoordinator;
 
 /**
  * Bulk archive of a tree selection in the
@@ -30,6 +33,8 @@ class BulkArchiveDocumentsCommand extends AbstractBulkCommand
 	private readonly SearchIndexService $searchIndexService;
 	private readonly PushNotificationService $pushService;
 	private readonly EventLogService $eventLogService;
+	private readonly AccessRequestLifecycleCoordinator $accessRequestLifecycle;
+	private array $closedAccessRequests = [];
 
 	/**
 	 * @param int[] $documentIds selected root ids
@@ -45,6 +50,7 @@ class BulkArchiveDocumentsCommand extends AbstractBulkCommand
 		?SelectionResolver $selectionResolver = null,
 		?BulkAccessAggregator $accessAggregator = null,
 		?EventLogService $eventLogService = null,
+		?AccessRequestLifecycleCoordinator $accessRequestLifecycle = null,
 	)
 	{
 		parent::__construct(
@@ -60,6 +66,7 @@ class BulkArchiveDocumentsCommand extends AbstractBulkCommand
 		$this->searchIndexService = $searchIndexService ?? new SearchIndexService();
 		$this->pushService = $pushService ?? new PushNotificationService();
 		$this->eventLogService = $eventLogService ?? new EventLogService();
+		$this->accessRequestLifecycle = $accessRequestLifecycle ?? new AccessRequestLifecycleCoordinator();
 	}
 
 	protected function requiredAccessLevel(): int
@@ -81,18 +88,50 @@ class BulkArchiveDocumentsCommand extends AbstractBulkCommand
 			$this->reparentChunkChildren($documentIds);
 		}
 
-		// archiveByIds is a single atomic UPDATE guarding IS_ARCHIVED='N'; no wrapping tx needed.
-		$this->repository->archiveByIds($documentIds, $this->userId);
+		if (!Configuration::isAccessRequestEnabled())
+		{
+			// archiveByIds is a single atomic UPDATE guarding IS_ARCHIVED='N'; with the access request
+			// scenario off there is nothing to close with it, so no wrapping tx is needed.
+			$this->repository->archiveByIds($documentIds, $this->userId);
+
+			return ['processedIds' => $documentIds];
+		}
+
+		$connection = Application::getConnection();
+		$connection->startTransaction();
+		try
+		{
+			$this->repository->archiveByIds($documentIds, $this->userId);
+			$closeResult = $this->accessRequestLifecycle->closeByUnavailableDocuments($documentIds);
+			if (!$closeResult->isSuccess())
+			{
+				throw new \RuntimeException('Unable to close access requests for archived documents.');
+			}
+
+			$this->closedAccessRequests = [
+				...$this->closedAccessRequests,
+				...($closeResult->getData()['closedRequests'] ?? []),
+			];
+			$connection->commitTransaction();
+		}
+		catch (\Throwable $e)
+		{
+			$connection->rollbackTransaction();
+
+			throw $e;
+		}
 
 		return ['processedIds' => $documentIds];
 	}
 
 	protected function runBatchSideEffects(array $processedDocumentIds): void
 	{
+		$this->accessRequestLifecycle->finishUnavailableDocuments($this->closedAccessRequests);
+
 		// History parity with ArchiveDocumentCommand, which records the event on the operation's
 		// ROOT only, not per subtree descendant. With withNested=true $processedDocumentIds is the
 		// whole expanded subtree, so record only the processed selection roots. No live-push.
-		$rootsProcessed = array_values(array_intersect($processedDocumentIds, $this->rootIds));
+		$rootsProcessed = array_values(array_intersect($processedDocumentIds, $this->selectionRootIds()));
 		$this->eventLogService->recordMany(EventTable::SCOPE_DOCUMENT, $rootsProcessed, 'archived', $this->userId);
 
 		$this->searchIndexService->deindexDocuments($processedDocumentIds);

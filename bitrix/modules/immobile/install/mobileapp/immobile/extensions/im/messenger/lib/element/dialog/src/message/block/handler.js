@@ -8,6 +8,7 @@ jn.define('im/messenger/lib/element/dialog/message/block/handler', (require, exp
 	const { inAppUrl } = require('in-app-url');
 	const { CustomMessageHandler } = require('im/messenger/lib/element/dialog/message/custom/handler');
 	const { BlockConfiguration } = require('im/messenger/lib/element/dialog/message/block/configuration');
+	const { BlockMarkdown } = require('im/messenger/lib/element/dialog/message/block/markdown');
 	const { SourceViewer } = require('im/messenger/controller/dialog/lib/source');
 	const { Url } = require('im/messenger/lib/helper');
 
@@ -48,7 +49,7 @@ jn.define('im/messenger/lib/element/dialog/message/block/handler', (require, exp
 			this.dialogLocator.get('view')
 				.off(EventType.dialog.messageBuilderButtonTap, this.messageBuilderButtonTap)
 				.off(EventType.dialog.bbcodeSourceTap, this.bbcodeSourceTap)
-				.off(EventType.dialog.blockSourceTap, this.blockSourceTap)
+				.off(EventType.dialog.builderSourceTap, this.blockSourceTap)
 			;
 		}
 
@@ -80,39 +81,22 @@ jn.define('im/messenger/lib/element/dialog/message/block/handler', (require, exp
 				return;
 			}
 
-			const button = this.getButton(message, elementId, buttonId);
-			if (!button)
+			// the server knows only the source element, not the fragment native draws
+			const blockId = BlockMarkdown.resolveElementId(elementId, message.block?.elements);
+			const metaData = this.#resolveTapMetaData(message, messageId, blockId, buttonId);
+			if (!metaData)
 			{
-				logger.error('messageBuilderButtonTap: button not found', elementId, buttonId);
-
-				return;
-			}
-
-			if (button.type === BlockButtonType.requestButton && !this.#isFormElementButton(message, elementId))
-			{
-				logger.warn(
-					'messageBuilderButtonTap: request button outside a form element is ignored',
-					elementId,
-					buttonId,
-				);
+				// the reason of the refusal is logged where the tap was refused
 
 				return;
 			}
 
 			try
 			{
-				const metaData = BlockConfiguration.getButtonMetaData(messageId, button);
-				if (!metaData)
-				{
-					logger.error('messageBuilderButtonTap: no metaData found for button', button.type, buttonId);
-
-					return;
-				}
-
 				const result = metaData.callback({
 					messageId,
 					dialogLocator: this.dialogLocator,
-					elementId,
+					elementId: blockId,
 					buttonId,
 					values,
 				});
@@ -128,6 +112,55 @@ jn.define('im/messenger/lib/element/dialog/message/block/handler', (require, exp
 			{
 				logger.error('messageBuilderButtonTap error', error);
 			}
+		}
+
+		/**
+		 * Resolves the tap into the meta of its handler, the way the server resolves it: an element
+		 * of the footer answers by itself, everything else goes through the table of the block
+		 * buttons.
+		 *
+		 * @param {MessagesModelState} message
+		 * @param {string} messageId
+		 * @param {string} elementId - native calls this "blockId"
+		 * @param {string} buttonId
+		 * @return {ActionButtonMetaData|EventButtonMetaData|RequestButtonMetaData|UrlButtonMetaData|null}
+		 */
+		#resolveTapMetaData(message, messageId, elementId, buttonId)
+		{
+			const footerElement = this.getFooterElement(message, elementId, buttonId);
+			if (footerElement)
+			{
+				return BlockConfiguration.getFooterElementMetaData(messageId, footerElement);
+			}
+
+			const button = this.getButton(message, elementId, buttonId);
+			if (!button)
+			{
+				logger.error('messageBuilderButtonTap: button not found', elementId, buttonId);
+
+				return null;
+			}
+
+			if (button.type === BlockButtonType.requestButton && !this.#isFormElementButton(message, elementId))
+			{
+				logger.warn(
+					'messageBuilderButtonTap: request button outside a form element is ignored',
+					elementId,
+					buttonId,
+				);
+
+				return null;
+			}
+
+			const metaData = BlockConfiguration.getButtonMetaData(messageId, button);
+			if (!metaData)
+			{
+				logger.error('messageBuilderButtonTap: no metaData found for button', button.type, buttonId);
+
+				return null;
+			}
+
+			return metaData;
 		}
 
 		/**
@@ -152,7 +185,7 @@ jn.define('im/messenger/lib/element/dialog/message/block/handler', (require, exp
 				return;
 			}
 
-			const element = blockModel.elements?.find((item) => item.id === elementId);
+			const element = BlockMessageHandler.#findElement(blockModel.elements, elementId);
 			const url = element?.sources?.[sourceId]?.url;
 
 			if (url)
@@ -240,7 +273,7 @@ jn.define('im/messenger/lib/element/dialog/message/block/handler', (require, exp
 		 */
 		#isFormElementButton(message, elementId)
 		{
-			const element = message.block?.elements?.find((item) => String(item.id) === String(elementId));
+			const element = BlockMessageHandler.#findBlockElement(message, elementId);
 
 			return element?.type === BlockElementType.form;
 		}
@@ -255,35 +288,87 @@ jn.define('im/messenger/lib/element/dialog/message/block/handler', (require, exp
 		 */
 		getButton(message, elementId, buttonId)
 		{
-			const elements = message.block?.elements;
-			if (!Array.isArray(elements))
+			const element = BlockMessageHandler.#findBlockElement(message, elementId);
+
+			return BlockMessageHandler.#findInRows(element?.buttons, buttonId);
+		}
+
+		/**
+		 * Resolves the tapped footer element by its stable server id (TPL-01). Native reports a tap
+		 * on the footer the same way it reports a tap on a button of the block, so the element is
+		 * told from a button by where it was found.
+		 *
+		 * @param {MessagesModelState} message
+		 * @param {string} elementId - native calls this "blockId"
+		 * @param {string} buttonId
+		 * @return {BlockFooterElementType|null}
+		 */
+		getFooterElement(message, elementId, buttonId)
+		{
+			const element = BlockMessageHandler.#findBlockElement(message, elementId);
+
+			return BlockMessageHandler.#findInRows(element?.footer, buttonId);
+		}
+
+		/**
+		 * @param {MessagesModelState} message
+		 * @param {string} elementId
+		 * @return {BaseBlockElementType|null}
+		 */
+		static #findBlockElement(message, elementId)
+		{
+			return BlockMessageHandler.#findElement(message.block?.elements, elementId);
+		}
+
+		/**
+		 * @param {Array<Array<object>>|undefined} rows
+		 * @param {string} itemId
+		 * @return {object|null}
+		 */
+		static #findInRows(rows, itemId)
+		{
+			if (!Array.isArray(rows))
 			{
 				return null;
 			}
 
-			const element = elements.find((item) => String(item.id) === String(elementId));
-			if (!element || !Array.isArray(element.buttons))
-			{
-				return null;
-			}
-
-			for (const row of element.buttons)
+			for (const row of rows)
 			{
 				if (!Array.isArray(row))
 				{
 					continue;
 				}
 
-				for (const button of row)
+				for (const item of row)
 				{
-					if (String(button.id) === String(buttonId))
+					if (String(item.id) === String(itemId))
 					{
-						return button;
+						return item;
 					}
 				}
 			}
 
 			return null;
+		}
+
+		/**
+		 * Native reports the id of the fragment it draws (`<id>#md<k>` for the parts of a split text block),
+		 * the model keeps only the source element.
+		 *
+		 * @param {Array<BaseBlockElementType>|undefined} elements
+		 * @param {string} elementId
+		 * @return {BaseBlockElementType|null}
+		 */
+		static #findElement(elements, elementId)
+		{
+			if (!Array.isArray(elements))
+			{
+				return null;
+			}
+
+			const id = BlockMarkdown.resolveElementId(elementId, elements);
+
+			return elements.find((item) => String(item.id) === id) ?? null;
 		}
 
 		/**

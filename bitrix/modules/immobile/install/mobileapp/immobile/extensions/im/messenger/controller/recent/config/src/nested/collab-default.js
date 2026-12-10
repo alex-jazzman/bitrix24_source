@@ -3,6 +3,7 @@
  */
 jn.define('im/messenger/controller/recent/config/src/nested/collab-default', (require, exports, module) => {
 	const { RecentTab, ChatSearchSelectorSection, ActionByUserType } = require('im/messenger/const');
+	const { createActiveCallServiceConfig } = require('im/messenger/controller/recent/config/src/lib/active-call');
 	const { RecentServiceName } = require('im/messenger/controller/recent/const');
 	const { UserPermission } = require('im/messenger/lib/permission-manager');
 
@@ -11,7 +12,7 @@ jn.define('im/messenger/controller/recent/config/src/nested/collab-default', (re
 			[RecentServiceName.render]: {
 				extension: 'im/messenger/controller/recent/service/render/common',
 				props: {
-					sections: ['parentChat', 'pinned', 'general'],
+					sections: ['call', 'parentChat', 'pinned', 'general'],
 					defaultSection: 'general',
 					convertorExtension: 'im/messenger/controller/recent/service/render/lib/convertor/collab-default',
 				},
@@ -48,7 +49,11 @@ jn.define('im/messenger/controller/recent/config/src/nested/collab-default', (re
 			},
 			[RecentServiceName.select]: {
 				extension: 'im/messenger/controller/recent/service/select/common',
-				props: {},
+				props: {
+					openDialogOptions: {
+						skipNestedStrategy: true,
+					},
+				},
 			},
 			[RecentServiceName.pagination]: {
 				extension: 'im/messenger/controller/recent/service/pagination/common',
@@ -69,6 +74,7 @@ jn.define('im/messenger/controller/recent/config/src/nested/collab-default', (re
 					sections: [ChatSearchSelectorSection.recent, ChatSearchSelectorSection.common],
 				},
 			},
+			[RecentServiceName.activeCall]: createActiveCallServiceConfig(),
 		},
 	};
 

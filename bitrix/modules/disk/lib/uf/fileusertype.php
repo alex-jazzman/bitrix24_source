@@ -90,11 +90,24 @@ final class FileUserType
 
 	public static function getEditFormHTML($userField, $htmlControl)
 	{
+		return self::renderAttachedFilesForEditForm($userField['VALUE'], (string)($htmlControl['NAME'] ?? ''));
+	}
+
+	/**
+	 * Uploading a file is not supported in the admin form, so the field shows the attached files only.
+	 * Their ids are kept in hidden inputs so that saving the form does not detach them.
+	 */
+	public static function getEditFormHTMLMulty($userField, $htmlControl)
+	{
+		return self::renderAttachedFilesForEditForm($userField['VALUE'], (string)($htmlControl['NAME'] ?? ''));
+	}
+
+	private static function renderAttachedFilesForEditForm($values, string $inputName): string
+	{
 		$html = '';
-		$values = $userField['VALUE'];
 		if (!is_array($values))
 		{
-			$values = [$userField['VALUE']];
+			$values = [$values];
 		}
 
 		$urlManager = Driver::getInstance()->getUrlManager();
@@ -109,8 +122,8 @@ final class FileUserType
 			if ($type === self::TYPE_ALREADY_ATTACHED)
 			{
 				$attachedObject = AttachedObject::loadById($realValue, ['OBJECT']);
-				$file = $attachedObject->getObject();
-				if (!$attachedObject || !$file)
+				$file = $attachedObject?->getObject();
+				if (!$file)
 				{
 					continue;
 				}
@@ -121,6 +134,12 @@ final class FileUserType
 				$html .= '<br/><a href="' .
 					$urlManager->getUrlUfController('download', ['attachedId' => $realValue])
 				. '">' . $name . ' (' . $size .  ')</a>';
+
+				if ($inputName !== '')
+				{
+					$html .= '<input type="hidden" name="' . htmlspecialcharsbx($inputName) . '" value="'
+						. $realValue . '">';
+				}
 			}
 		}
 
@@ -134,7 +153,38 @@ final class FileUserType
 
 	public static function getAdminListViewHTML($userField, $htmlControl)
 	{
-		return "&nbsp;";
+		$values = $htmlControl['VALUE'] ?? $userField['VALUE'] ?? null;
+		if (!is_array($values))
+		{
+			$values = [$values];
+		}
+
+		$links = [];
+		$urlManager = Driver::getInstance()->getUrlManager();
+		foreach ($values as $value)
+		{
+			if (!$value)
+			{
+				continue;
+			}
+
+			[$type, $realValue] = self::detectType($value);
+			if ($type !== self::TYPE_ALREADY_ATTACHED || $realValue <= 0)
+			{
+				continue;
+			}
+
+			$file = AttachedObject::loadById($realValue, ['OBJECT'])?->getObject();
+			if (!$file)
+			{
+				continue;
+			}
+
+			$links[] = '<a href="' . $urlManager->getUrlUfController('download', ['attachedId' => $realValue]) . '">'
+				. htmlspecialcharsbx($file->getName()) . '</a>';
+		}
+
+		return $links ? implode('<br/>', $links) : '&nbsp;';
 	}
 
 	public static function getAdminListEditHTML($userField, $htmlControl)
@@ -170,10 +220,9 @@ final class FileUserType
 			$values = [$userField['VALUE']];
 		}
 
-		$searchData = [];
+		$objects = [];
 		$fileIdsForLoad = [];
 		$attachedIdsForLoad = [];
-		$contentManager = new ContentManager();
 
 		foreach ($values as $value)
 		{
@@ -182,10 +231,7 @@ final class FileUserType
 			{
 				if (self::isLoadedFile($realValue))
 				{
-					$searchData[] =
-						$contentManager->getFileContentFromIndex(self::getFileById($realValue))?:
-						$contentManager->getFileContent(self::getFileById($realValue))
-					;
+					$objects[] = self::getFileById($realValue);
 				}
 				else
 				{
@@ -208,10 +254,7 @@ final class FileUserType
 			]);
 			foreach ($attachedObjects as $attachedObject)
 			{
-				$searchData[] =
-					$contentManager->getFileContentFromIndex($attachedObject->getObject())?:
-					$contentManager->getObjectContent($attachedObject->getObject())
-				;
+				$objects[] = $attachedObject->getObject();
 			}
 		}
 
@@ -224,11 +267,22 @@ final class FileUserType
 			]);
 			foreach ($files as $file)
 			{
-				$searchData[] =
-					$contentManager->getFileContentFromIndex($file)?:
-					$contentManager->getObjectContent($file)
-				;
+				$objects[] = $file;
 			}
+		}
+
+		$contentManager = new ContentManager();
+		$storedContents = $contentManager->getFilesContentFromIndex(
+			array_filter($objects, static fn($object) => $object instanceof File)
+		);
+
+		$searchData = [];
+		foreach ($objects as $object)
+		{
+			$searchData[] =
+				($object instanceof File ? ($storedContents[$object->getId()] ?? null) : null)
+				?: $contentManager->getObjectContent($object)
+			;
 		}
 
 		return implode("\r\n", $searchData);
@@ -256,7 +310,11 @@ final class FileUserType
 					}
 
 					$needToDetach = array_diff($alreadyExistsValues, $values);
-					AttachedObject::detachByFilter(['ID' => $needToDetach]);
+					Driver::getInstance()->getUserFieldManager()->detachOwnAttachedObjects(
+						$needToDetach,
+						$userField['ENTITY_ID'],
+						(int)($userField['ENTITY_VALUE_ID'] ?? 0),
+					);
 				}
 			}
 		}
@@ -351,7 +409,11 @@ final class FileUserType
 			{
 				$alreadyExistsValues = array($userField['VALUE']);
 			}
-			AttachedObject::detachByFilter(array('ID' => $alreadyExistsValues));
+			Driver::getInstance()->getUserFieldManager()->detachOwnAttachedObjects(
+				$alreadyExistsValues,
+				$userField['ENTITY_ID'],
+				(int)($userField['ENTITY_VALUE_ID'] ?? 0),
+			);
 
 			return $value;
 		}
@@ -365,7 +427,8 @@ final class FileUserType
 				return '';
 			}
 
-			$fileTransferToCollab = new FileTransferToCollab($userField['VALUE_ID'], $userField['ENTITY_ID'], $fileModel);
+			$actorId = $userId === false ? self::getActivityUserId() : (int)$userId;
+			$fileTransferToCollab = new FileTransferToCollab($userField['VALUE_ID'], $userField['ENTITY_ID'], $fileModel, $actorId);
 			if ($fileTransferToCollab->isNeedTransfer())
 			{
 				if (self::isNewUploadedFile($fileModel))
@@ -405,7 +468,7 @@ final class FileUserType
 				[
 					'isEditable' => $canUpdate,
 					'allowEdit' => ($canUpdate && (int)self::getValueForAllowEdit($userField, $value)),
-					'createdBy' => $userId === false? self::getActivityUserId() : $userId,
+					'createdBy' => $actorId,
 				]
 			);
 
@@ -590,6 +653,32 @@ final class FileUserType
 			}
 			$res = ob_get_clean();
 		}
+		elseif ($id === false && $type === self::TYPE_NEW_OBJECT)
+		{
+			$unavailableFileUserField = $userField;
+			$unavailableFileUserField['VALUE'] = [];
+
+			$newParams = $settings;
+			$newParams['arUserField'] = $unavailableFileUserField;
+			$newParams['INLINE'] = 'Y';
+			$newParams['IS_FILE_UNAVAILABLE'] = 'Y';
+
+			if (($newParams['TEMPLATE'] ?? null) === 'mobile')
+			{
+				$newParams['MOBILE'] = 'Y';
+			}
+
+			$newEmptyResult = ["VALUE" => []];
+			ob_start();
+
+			$userFieldManager->showInlineView(
+				$newParams,
+				$newEmptyResult,
+				null
+			);
+
+			$res = ob_get_clean();
+		}
 		return $res;
 	}
 
@@ -620,7 +709,8 @@ final class FileUserType
 		$userFieldManager = Driver::getInstance()->getUserFieldManager();
 		$errors = [];
 
-		if ($value === '')
+		// 0 and '0' are not empty for the mandatory check of main, so they still go through the checks below
+		if ($value === '' || $value === null || $value === false)
 		{
 			return [];
 		}
@@ -640,9 +730,15 @@ final class FileUserType
 				return $errors;
 			}
 			[$connectorClass, $moduleId] = $userFieldManager->getConnectorDataByEntityType($userField['ENTITY_ID']);
+			$entityValueId = (int)($userField['ENTITY_VALUE_ID'] ?? 0);
+			$belongsToEntity = $userFieldManager->belongsToEntity(
+				$attachedModel,
+				$userField['ENTITY_ID'],
+				$entityValueId,
+			);
 
 			if(
-				!$userFieldManager->belongsToEntity($attachedModel, $userField['ENTITY_ID'], $userField['ENTITY_VALUE_ID']) &&
+				!$belongsToEntity &&
 				!(
 					is_subclass_of($connectorClass, 'Bitrix\Disk\Uf\ISupportForeignConnector') ||
 					in_array('Bitrix\Disk\Uf\ISupportForeignConnector', class_implements($connectorClass)) //5.3.9
@@ -652,6 +748,26 @@ final class FileUserType
 				$errors[] = [
 					"id" => $userField["FIELD_NAME"],
 					"text" => Loc::getMessage('DISK_FILE_USER_TYPE_ERROR_COULD_NOT_FIND_FILE'),
+				];
+
+				return $errors;
+			}
+
+			// An attachment of another entity is accepted only if the entity already holds it or the user can read it.
+			if (
+				!$belongsToEntity
+				&& !UserFieldManager::hasAttachedObjectIdInValue($userField['VALUE'] ?? null, $realValue)
+				&& !$userFieldManager->canUseAttachedObject(
+					$attachedModel,
+					$userField['ENTITY_ID'],
+					$entityValueId,
+					UserFieldManager::resolveCheckingUserId($userId),
+				)
+			)
+			{
+				$errors[] = [
+					"id" => $userField["FIELD_NAME"],
+					"text" => Loc::getMessage('DISK_FILE_USER_TYPE_ERROR_BAD_RIGHTS'),
 				];
 
 				return $errors;
@@ -689,7 +805,18 @@ final class FileUserType
 				$securityContext = $fileModel->getStorage()->getSecurityContext($userId);
 			}
 
-			if (!$fileModel->canRead($securityContext))
+			if (
+				!$fileModel->canRead($securityContext)
+				|| (
+					!$fileModel->canDownload($securityContext)
+					&& (new FileTransferToCollab(
+						(int)($userField['VALUE_ID'] ?? 0),
+						(string)$userField['ENTITY_ID'],
+						$fileModel,
+						$userId === false ? self::getActivityUserId() : (int)$userId,
+					))->isCopyForbiddenForActor()
+				)
+			)
 			{
 				$errors[] = [
 					"id" => $userField["FIELD_NAME"],

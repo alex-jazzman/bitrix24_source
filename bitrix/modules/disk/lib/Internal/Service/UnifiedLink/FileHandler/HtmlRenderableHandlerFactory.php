@@ -5,18 +5,19 @@ namespace Bitrix\Disk\Internal\Service\UnifiedLink\FileHandler;
 
 use Bitrix\Disk\AttachedObject;
 use Bitrix\Disk\BaseObject;
-use Bitrix\Disk\Configuration;
-use Bitrix\Disk\Document\DocumentResolveContext;
 use Bitrix\Disk\Document\DocumentSource;
 use Bitrix\Disk\Document\OnlyOffice\OnlyOfficeHandler;
+use Bitrix\Disk\Document\Vibeoffice\OpenRoutePolicy;
 use Bitrix\Disk\Document\Vibeoffice\VibeofficeHandler;
-use Bitrix\Disk\Driver;
 use Bitrix\Disk\ExternalLink;
 use Bitrix\Disk\File;
 use Bitrix\Disk\Folder;
 use Bitrix\Disk\Internal\Access\UnifiedLink\UnifiedLinkAccessLevel;
 use Bitrix\Disk\Internal\Service\Document\DocumentViewPolicy;
 use Bitrix\Disk\Internal\Service\HtmlViewerPolicy;
+use Bitrix\Disk\Internal\Service\MarkdownTabPolicy;
+use Bitrix\Disk\Internal\Service\UnifiedLink\Render\ClientContext;
+use Bitrix\Disk\Internal\Service\UnifiedLink\ShortLinkOpening;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkAccessService;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkUrl;
 use Bitrix\Disk\TypeFile;
@@ -41,8 +42,24 @@ readonly class HtmlRenderableHandlerFactory
 		bool $deferred = false,
 		?ExternalLink $externalLink = null,
 		?UnifiedLinkAccessLevel $accessLevel = null,
+		?ShortLinkOpening $shortLinkOpening = null,
+		ClientContext $client = ClientContext::Web,
 	): HtmlRenderableHandler
 	{
+		if ($shortLinkOpening !== null && $baseObject instanceof File)
+		{
+			return $this->createHandlerForShortLinkOpening(
+				opening: $shortLinkOpening,
+				attachedObject: $attachedObject,
+				analytics: $analytics,
+				currentUser: $currentUser,
+				deferred: $deferred,
+				externalLink: $externalLink,
+				accessLevel: $accessLevel,
+				client: $client,
+			);
+		}
+
 		return match (true) {
 			$baseObject instanceof File => $this->createHandlerForFile(
 				file: $baseObject,
@@ -53,6 +70,7 @@ readonly class HtmlRenderableHandlerFactory
 				deferred: $deferred,
 				externalLink: $externalLink,
 				accessLevel: $accessLevel,
+				client: $client,
 			),
 			$baseObject instanceof Folder => $this->createHandlerForFolder(
 				folder: $baseObject,
@@ -61,6 +79,69 @@ readonly class HtmlRenderableHandlerFactory
 			),
 			default => $this->getDefaultHandler($baseObject),
 		};
+	}
+
+	/**
+	 * The short opening keeps its source and its address whoever follows it. A guest gets the public page of the
+	 * very link the code names. An employee gets the office editors by the usual rules; any other type is shown
+	 * on the public page of the source in view, never moved to a list, a HASH page or the own Disk.
+	 */
+	private function createHandlerForShortLinkOpening(
+		ShortLinkOpening $opening,
+		?AttachedObject $attachedObject,
+		array $analytics,
+		?CurrentUser $currentUser,
+		bool $deferred,
+		?ExternalLink $externalLink,
+		?UnifiedLinkAccessLevel $accessLevel,
+		ClientContext $client,
+	): HtmlRenderableHandler
+	{
+		$sourcePage = static fn (bool $viewOnly): ExternalLinkHandler => new ExternalLinkHandler(
+			$opening->getFile(),
+			$opening->getExternalLink(),
+			null,
+			$opening->getVersion(),
+			$opening,
+			$viewOnly,
+		);
+		if ($externalLink instanceof ExternalLink || !$currentUser instanceof CurrentUser)
+		{
+			return $sourcePage(false);
+		}
+
+		$handler = $this->createHandlerForFile(
+			file: $opening->getFile(),
+			attachedObject: $attachedObject,
+			version: $opening->getVersion(),
+			analytics: $analytics,
+			currentUser: $currentUser,
+			deferred: $deferred,
+			externalLink: null,
+			accessLevel: $accessLevel,
+			client: $client,
+		);
+
+		// The stub of the deferred load goes on at the address of the opening.
+		if ($handler instanceof DeferredOnlyOfficeHtmlRenderableFileHandler)
+		{
+			return new DeferredOnlyOfficeHtmlRenderableFileHandler($opening);
+		}
+
+		if ($handler instanceof VibeofficeHtmlRenderableHandler || $handler instanceof OnlyOfficeHtmlRenderableHandler)
+		{
+			$handler->setShortLinkOpening($opening);
+		}
+
+		return self::isOfficeEditor($handler) ? $handler : $sourcePage(true);
+	}
+
+	private static function isOfficeEditor(HtmlRenderableHandler $handler): bool
+	{
+		return $handler instanceof VibeofficeHtmlRenderableHandler
+			|| $handler instanceof OnlyOfficeHtmlRenderableHandler
+			|| $handler instanceof DeferredOnlyOfficeHtmlRenderableFileHandler
+		;
 	}
 
 	private function createHandlerForFile(
@@ -72,6 +153,7 @@ readonly class HtmlRenderableHandlerFactory
 		bool $deferred,
 		?ExternalLink $externalLink,
 		?UnifiedLinkAccessLevel $accessLevel,
+		ClientContext $client,
 	): HtmlRenderableHandler
 	{
 		if ($externalLink instanceof ExternalLink)
@@ -92,6 +174,30 @@ readonly class HtmlRenderableHandlerFactory
 		if ($this->isHtmlViewerTarget($file, $attachedObject, $version))
 		{
 			return new HtmlFileHandler($documentSource, $accessLevel);
+		}
+
+		// Markdown is TypeFile::KNOWN as well; an attachment and the mobile application keep the viewer they have.
+		if (
+			$client === ClientContext::Web
+			&& $attachedObject === null
+			&& MarkdownTabPolicy::isTabSource($file, $version)
+		)
+		{
+			return new MarkdownFileHandler($file, $version, $accessLevel);
+		}
+
+		$selectedVersion = $version ?? $attachedObject?->getVersion();
+		if (
+			OpenRoutePolicy::isAdditionalOfficeSource($file, $selectedVersion)
+			&& ($file->getFile()['CONTENT_TYPE'] ?? '') === 'text/plain'
+		)
+		{
+			return new FolderListHandler($this->accessService, $this->unifiedLinkUrl, $file, $currentUser);
+		}
+
+		if (DocumentViewPolicy::isAdditionalVibeofficeSource($file, $selectedVersion))
+		{
+			return $this->getDocumentHandler($file, $documentSource, $currentUser, $analytics, $deferred);
 		}
 
 		return match ($typeFile)
@@ -154,11 +260,6 @@ readonly class HtmlRenderableHandlerFactory
 	 */
 	private function isHtmlViewerTarget(File $file, ?AttachedObject $attachedObject, ?Version $version): bool
 	{
-		if (!Configuration::isEnabledHtmlViewer())
-		{
-			return false;
-		}
-
 		$revision = $version ?? $attachedObject?->getVersion();
 
 		return $revision === null
@@ -176,23 +277,20 @@ readonly class HtmlRenderableHandlerFactory
 	): HtmlRenderableHandler
 	{
 		$contentType = $file->getFile()['CONTENT_TYPE'] ?? '';
+		$extension = $documentSource->getVersion()?->getExtension()
+			?? $documentSource->getAttachedObject()?->getVersion()?->getExtension()
+			?? $file->getExtension();
 
-		if ($contentType === 'text/plain' || $file->getExtension() === 'txt')
+		if ($contentType === 'text/plain' || mb_strtolower($extension) === 'txt')
 		{
 			return new FolderListHandler($this->accessService, $this->unifiedLinkUrl, $file, $currentUser);
 		}
 
-		$driver = Driver::getInstance();
-		$handlersManager = $driver->getDocumentHandlersManager();
-		$defaultDocumentHandler = DocumentViewPolicy::getDefaultHandlerForView();
 		$attachedObjectId = $documentSource->getAttachedObject()?->getId();
 
-		$documentHandler = $handlersManager->resolveEffectiveHandler(
-			$defaultDocumentHandler::getCode(),
-			DocumentResolveContext::forObject(
-				(int)$file->getId(),
-				$attachedObjectId !== null ? (int)$attachedObjectId : null,
-			),
+		$documentHandler = DocumentViewPolicy::getEffectiveHandlerForView(
+			$file,
+			$attachedObjectId !== null ? (int)$attachedObjectId : null,
 		);
 
 		if (!$documentHandler)

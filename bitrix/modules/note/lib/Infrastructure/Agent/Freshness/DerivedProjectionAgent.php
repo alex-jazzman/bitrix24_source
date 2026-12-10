@@ -7,9 +7,11 @@ namespace Bitrix\Note\Infrastructure\Agent\Freshness;
 use Bitrix\Main\Application;
 use Bitrix\Note\Internal\Model\DocumentTable;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
+use Bitrix\Note\Internal\Repository\DocumentUpdateRepository;
 use Bitrix\Note\Internal\Service\File\DiskAttachmentSyncService;
 use Bitrix\Note\Internal\Service\Link\DocumentLinkIndexService;
 use Bitrix\Note\Internal\Service\Search\SearchIndexService;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 
 /**
  * The one freshness agent for every derived projection: it drains the
@@ -17,7 +19,8 @@ use Bitrix\Note\Internal\Service\Search\SearchIndexService;
  * index, the outgoing-link index and the Disk attachments from the current MARKDOWN. Materialization and
  * compaction raise the flag but no longer index inline (see CompactDocumentCommand); create/update
  * /import and overwrite rebuild every projection inline, Disk attachments included, and keep the flag
- * 'N', so they are never picked up here.
+ * 'N' as long as their link rebuild does not fail — a failed one raises the flag, and the document is
+ * picked up here.
  *
  * The flag is the queue — there is no persistent cursor. Processing is clear-then-work: a chunk's flags
  * are cleared BEFORE its documents are reindexed, so a write that lands mid-reindex re-raises 'Y' and is
@@ -25,11 +28,13 @@ use Bitrix\Note\Internal\Service\Search\SearchIndexService;
  * precision could not tell two writes in the same second apart).
  *
  * Delivery guarantee. Every failure the agent can observe puts the document back into the queue:
- * reindexDerived re-raises the flag when a projection throws, and the watchdog hands the untouched tail
- * of a chunk back before returning. What clear-then-work does NOT survive is the process dying outright
- * (max_execution_time, OOM, a killed worker) between the chunk being claimed and its documents being
- * reindexed: those documents leave the queue with a stale index, and only a later write brings them
- * back. The loss window is one chunk. That trade is deliberate — clearing after the reindex instead
+ * reindexDerived re-raises the flag when a projection throws — a failure of the link half alone and a
+ * link lock somebody else holds included, the latter without waiting for it — and the watchdog hands the
+ * untouched tail of a chunk back before returning. What clear-then-work does NOT survive is the process
+ * dying outright (max_execution_time, OOM, a killed worker) between the chunk being claimed and its
+ * documents being reindexed: those documents leave the queue with a stale index, and only a later write
+ * brings them back — a failed link rebuild included: it leaves no b_agent row of its own behind.
+ * The loss window is one chunk. That trade is deliberate — clearing after the reindex instead
  * would silently drop every write that landed while the reindex was running, which is the more common
  * event by far.
  */
@@ -66,8 +71,8 @@ final class DerivedProjectionAgent
 
 			foreach ($ids as $position => $id)
 			{
-				// The deadline is checked per document, not per chunk: a single link rebuild can wait
-				// seconds on a lock, so a chunk of 50 could hold the php worker far past the watchdog.
+				// The deadline is checked per document, not per chunk: the search and Disk passes of a single
+				// document can take seconds, so a chunk of 50 could hold the php worker far past the watchdog.
 				// The tail is already claimed (its flags are down), so it has to be handed back explicitly.
 				if (self::deadlineReached($start))
 				{
@@ -88,8 +93,11 @@ final class DerivedProjectionAgent
 	 * The lock covers the claim only, never the reindex, for two reasons. On production MySQL (5.6) a
 	 * session holds at most one named lock — GET_LOCK silently releases the previous one — and the link
 	 * rebuild takes a named lock of its own per document, which would drop this one on the very first
-	 * document of the tick. And a rebuild can wait seconds on that lock, so a tick-wide lock would gate
+	 * document of the tick. And a document can take seconds to reindex, so a tick-wide lock would gate
 	 * the whole portal's queue behind one slow document.
+	 *
+	 * A failed write of the claim ends the tick with nothing claimed: the flags of the chunk stay up, and
+	 * the next tick takes it as usual.
 	 *
 	 * @return int[]
 	 */
@@ -111,6 +119,12 @@ final class DerivedProjectionAgent
 			}
 
 			return $ids;
+		}
+		catch (\Throwable $e)
+		{
+			self::logError('claiming a chunk failed: ' . $e->getMessage());
+
+			return [];
 		}
 		finally
 		{
@@ -159,7 +173,7 @@ final class DerivedProjectionAgent
 			// archiving may have happened seconds ago, while this tick was already running.
 			$document = $repository->getMetaById(
 				$id,
-				['ID', 'IS_ARCHIVED', 'TITLE', 'MARKDOWN', 'CONTENT_FORMAT'],
+				['ID', 'IS_ARCHIVED', 'TITLE', 'MARKDOWN', 'CONTENT_FORMAT', 'MATERIALIZED_UPTO_ID', 'COLLECTION_ID'],
 				useCache: false,
 			);
 			if ($document === null)
@@ -168,7 +182,9 @@ final class DerivedProjectionAgent
 				return;
 			}
 
-			$attachmentsDerivable = (string)$document->getContentFormat() !== DocumentTable::CONTENT_FORMAT_JSON;
+			$attachmentsDerivable = (string)$document->getContentFormat() !== DocumentTable::CONTENT_FORMAT_JSON
+				&& !self::journalRunsPastText($id, (int)$document->getMaterializedUptoId())
+			;
 
 			// The flag says the text changed; it says nothing about what happened to the document
 			// afterwards. Archiving removes the document from the search index and leaves the flag
@@ -176,7 +192,8 @@ final class DerivedProjectionAgent
 			// everyone's search results — the edit and the archiving only need to fall within the same
 			// tick. The current state decides: archived means out of the index, not into it.
 			// The recycle bin needs no branch — SearchIndexService refuses to index a trashed document.
-			if ($document->getIsArchived())
+			// A template is never searchable: its flag is cleared like any other, with nothing indexed.
+			if ($document->getIsArchived() || TemplatesCollection::isTemplates((int)$document->getCollectionId()))
 			{
 				(new SearchIndexService())->deindexDocument($id);
 			}
@@ -186,6 +203,7 @@ final class DerivedProjectionAgent
 					$id,
 					$document->getMarkdownRaw(),
 					(string)$document->getTitle(),
+					(int)$document->getCollectionId(),
 				);
 			}
 		}
@@ -198,8 +216,10 @@ final class DerivedProjectionAgent
 		try
 		{
 			// Re-reads the content itself, under its own per-source lock: what it writes must be the text
-			// as of the moment it holds that lock, not the snapshot read above.
-			(new DocumentLinkIndexService())->rebuild($id);
+			// as of the moment it holds that lock, not the snapshot read above. The lock is not waited for:
+			// a document somebody else is rebuilding right now goes back into the queue, while waiting on it
+			// would spend the watchdog of the tick on the documents in front of the rest of the queue.
+			(new DocumentLinkIndexService())->rebuildOrFail($id, 0);
 		}
 		catch (\Throwable $e)
 		{
@@ -246,6 +266,17 @@ final class DerivedProjectionAgent
 				self::logError('re-raising the stale flag failed for document ' . $id . ': ' . $e->getMessage());
 			}
 		}
+	}
+
+	/**
+	 * The rows of the journal after the cursor of the text are not in it yet, and a file one of them names would be
+	 * detached from a text that only lags behind them: an editor that picked the file went away before it rendered
+	 * the text, or the server folded a part of a long journal. The detaching waits for the text that has the rows,
+	 * whose write raises the flag again.
+	 */
+	private static function journalRunsPastText(int $id, int $materializedUptoId): bool
+	{
+		return ((new DocumentUpdateRepository())->getLastId($id) ?? 0) > $materializedUptoId;
 	}
 
 	private static function deadlineReached(float $start): bool

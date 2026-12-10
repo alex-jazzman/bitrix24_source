@@ -3,6 +3,7 @@
 return [
 	'extensions' => [
 		'loc',
+		'utils/uuid',
 		'utils/enums/base',
 		'layout/ui/stateful-list',
 		'ui-system/blocks/status-block',

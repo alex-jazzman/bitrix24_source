@@ -8,6 +8,7 @@ export class SidebarStoreQueries
 	#keyOf: (collectionId: number, parentId: number | null) => string;
 	#treeFavoriteFlags: Object;
 	#favoriteRowsByKey: Object;
+	#subscriptionRowsByKey: Object;
 	currentRootDocs: Object;
 	favoritesExpandedDocs: Object;
 
@@ -71,6 +72,15 @@ export class SidebarStoreQueries
 		this.#favoriteRowsByKey = computed(() => {
 			const rows = {};
 			for (const item of this.#state.favorites.value)
+			{
+				rows[favoriteKey(item.entityType, Number(item.entityId))] = item;
+			}
+
+			return rows;
+		});
+		this.#subscriptionRowsByKey = computed(() => {
+			const rows = {};
+			for (const item of this.#state.subscriptions.value)
 			{
 				rows[favoriteKey(item.entityType, Number(item.entityId))] = item;
 			}
@@ -148,12 +158,21 @@ export class SidebarStoreQueries
 
 	// Returns ancestors from the closest-to-root to the direct parent (the document itself excluded).
 	// Walks docsByParent: keys are `${collectionId}:${parentId}`. Stops if the chain breaks.
-	getAncestorsForDocument(docId: number): Array<{ id: number, title: string }>
+	getAncestorsForDocument(docId: number): Array<{ id: number, title: string, emoji?: string }>
+	{
+		return this.getAncestorChain(docId).ancestors;
+	}
+
+	// The same chain, and whether it reached the root of the base: a branch that was never loaded
+	// breaks it, and then what was found is only its lower part.
+	getAncestorChain(
+		docId: number,
+	): { ancestors: Array<{ id: number, title: string, emoji?: string }>, complete: boolean }
 	{
 		const startId = Number(docId);
 		if (!Number.isInteger(startId) || startId <= 0)
 		{
-			return [];
+			return { ancestors: [], complete: false };
 		}
 
 		const ancestors = [];
@@ -188,7 +207,7 @@ export class SidebarStoreQueries
 
 			if (!foundDoc)
 			{
-				break;
+				return { ancestors, complete: false };
 			}
 
 			if (currentId !== startId)
@@ -196,13 +215,14 @@ export class SidebarStoreQueries
 				ancestors.unshift({
 					id: Number(foundDoc.id),
 					title: String(foundDoc.title || ''),
+					...(typeof foundDoc.emoji === 'string' && foundDoc.emoji !== '' ? { emoji: foundDoc.emoji } : {}),
 				});
 			}
 
 			currentId = parentId;
 		}
 
-		return ancestors;
+		return { ancestors, complete: currentId === 0 };
 	}
 
 	findCollection(collectionId: number): Collection | null
@@ -254,8 +274,9 @@ export class SidebarStoreQueries
 	}
 
 	// Notification state of one object. A row of the block answers from the list it came
-	// with; a document nested in an opened branch answers from the coverage map (API-06). Objects
-	// neither the list nor an opened branch mentions have no state - and no bell.
+	// with - EITHER list, since the section draws two of them and a followed article need not be
+	// starred; a document nested in an opened branch answers from the coverage map (API-06). Objects
+	// no list and no opened branch mentions have no state - and no bell.
 	favoriteNotify(entityType: string, entityId: number): Object | null
 	{
 		const id = Number(entityId);
@@ -264,7 +285,8 @@ export class SidebarStoreQueries
 			return null;
 		}
 
-		const row = this.#favoriteRowsByKey.value[favoriteKey(entityType, id)];
+		const key = favoriteKey(entityType, id);
+		const row = this.#favoriteRowsByKey.value[key] ?? this.#subscriptionRowsByKey.value[key];
 		if (row !== undefined)
 		{
 			return row.notify ?? null;
@@ -305,6 +327,14 @@ export class SidebarStoreQueries
 		const key = this.#keyOf(collectionId, parentId);
 
 		return Boolean(this.#state.docsHydratedByParent[key]) && !this.#state.docsStaleByParent[key];
+	}
+
+	// Keys of the branches of the tree of bases in hand and up to date, in the "<cid>:<pid|root>" form.
+	hydratedBranchKeys(): string[]
+	{
+		return Object.keys(this.#state.docsHydratedByParent)
+			.filter((key) => this.#state.docsHydratedByParent[key] === true && !this.#state.docsStaleByParent[key])
+		;
 	}
 
 	isBranchLoaded(collectionId: number, parentId: number | null = null): boolean

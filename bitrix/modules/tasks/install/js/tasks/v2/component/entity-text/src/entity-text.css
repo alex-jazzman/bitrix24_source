@@ -103,6 +103,18 @@
 	justify-content: space-between;
 }
 
+@container tasks-card (max-width: 520px) {
+	.tasks-card-entity-collapsible-footer {
+		flex-wrap: wrap;
+		row-gap: var(--ui-space-stack-xs);
+	}
+
+	.tasks-card-entity-collapsible-footer.--sticky {
+		height: auto;
+		min-height: 34px;
+	}
+}
+
 .tasks-card-entity-collapsible-footer.--empty-content {
 	box-sizing: content-box;
 	padding-bottom: var(--ui-space-inset-sm);

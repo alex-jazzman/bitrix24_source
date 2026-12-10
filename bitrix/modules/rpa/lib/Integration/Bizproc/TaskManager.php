@@ -17,6 +17,10 @@ class TaskManager
 	public const TASKS_FILTER_HAS_TASKS_VALUE = 'has_tasks';
 	public const TASKS_FILTER_NO_TASKS_VALUE = 'no_tasks';
 
+	private const TOTAL_COUNTER_CACHE_ID_PREFIX = 'rpa_tasks_cnt_';
+	// a task whose document is not resolved does not reach rpa, so the cache must not live long
+	private const TOTAL_COUNTER_CACHE_TTL = 3600;
+
 	public function __construct()
 	{
 		if (!Main\Loader::includeModule('bizproc'))
@@ -313,8 +317,18 @@ class TaskManager
 			$userId = Main\Engine\CurrentUser::get()->getId();
 		}
 
-		$cnt = \CBPTaskService::getCounters($userId);
-		$cnt = isset($cnt[Driver::MODULE_ID]) ? (int) $cnt[Driver::MODULE_ID]['*'] : 0;
+		$userId = (int)$userId;
+		$cache = Main\Application::getInstance()->getManagedCache();
+		$cacheId = self::TOTAL_COUNTER_CACHE_ID_PREFIX . $userId;
+		if ($cache->read(self::TOTAL_COUNTER_CACHE_TTL, $cacheId))
+		{
+			$cnt = (int)$cache->get($cacheId);
+		}
+		else
+		{
+			$cnt = $this->countUserIncompleteTasks($userId);
+			$cache->set($cacheId, $cnt);
+		}
 
 		$currentCounter = (int)\CUserCounter::GetValue($userId, 'rpa_tasks', '**');
 		if ($currentCounter !== $cnt)
@@ -323,6 +337,49 @@ class TaskManager
 		}
 
 		return $cnt;
+	}
+
+	/**
+	 * Drops the cached total counters of the users; the cache of bizproc counters is dropped on a change of any task,
+	 * so rpa keeps its own one, dropped on changes of rpa tasks only.
+	 *
+	 * @param array $userIds
+	 */
+	public static function cleanUserTotalIncompleteCounterCache(array $userIds): void
+	{
+		$cache = Main\Application::getInstance()->getManagedCache();
+		foreach (array_unique(array_map('intval', $userIds)) as $userId)
+		{
+			$cache->clean(self::TOTAL_COUNTER_CACHE_ID_PREFIX . $userId);
+		}
+	}
+
+	protected function countUserIncompleteTasks(int $userId): int
+	{
+		$row = Bizproc\Workflow\Task\TaskTable::query()
+			->registerRuntimeField(
+				(new Main\ORM\Fields\Relations\Reference(
+					'TASK_USER',
+					Bizproc\Workflow\Task\TaskUserTable::class,
+					Main\ORM\Query\Join::on('this.ID', 'ref.TASK_ID'),
+				))->configureJoinType(Main\ORM\Query\Join::TYPE_INNER)
+			)
+			->registerRuntimeField(
+				(new Main\ORM\Fields\Relations\Reference(
+					'INSTANCE',
+					WorkflowInstanceTable::class,
+					Main\ORM\Query\Join::on('this.WORKFLOW_ID', 'ref.ID'),
+				))->configureJoinType(Main\ORM\Query\Join::TYPE_INNER)
+			)
+			->registerRuntimeField(new Main\ORM\Fields\ExpressionField('CNT', 'COUNT(1)'))
+			->setSelect(['CNT'])
+			->where('TASK_USER.STATUS', \CBPTaskUserStatus::Waiting)
+			->where('TASK_USER.USER_ID', $userId)
+			->where('INSTANCE.MODULE_ID', Driver::MODULE_ID)
+			->fetch()
+		;
+
+		return (int)($row['CNT'] ?? 0);
 	}
 
 	public function getUserItemIncompleteCounter(Item $item, int $userId = null): int
@@ -352,6 +409,77 @@ class TaskManager
 				->registerRuntimeField(new Main\Entity\ExpressionField('COUNT_TASK', 'COUNT(*)'))
 				->fetch()['COUNT_TASK']
 			;
+	}
+
+	/**
+	 * Returns ids of items of the type that have tasks the user has not answered yet (all workflow instances).
+	 *
+	 * @param int $typeId
+	 * @param int $userId
+	 * @return int[]
+	 */
+	public function getUserIncompleteTaskItemIds(int $typeId, int $userId): array
+	{
+		$rows = $this->fetchIncompleteTaskRows([
+			'MODULE_ID' => Driver::MODULE_ID,
+			'ENTITY' => Document\Item::class,
+			'USER_STATUS' => \CBPTaskUserStatus::Waiting,
+			'USER_ID' => $userId,
+			// tasks of other processes are not read
+			'~DOCUMENT_ID' => $typeId . ':%',
+		]);
+
+		$itemIds = [];
+		foreach ($rows as $row)
+		{
+			// the document id is "<typeId>:<itemId>", see Document\Item::makeComplexId()
+			[$documentTypeId, $itemId] = array_map('intval', explode(':', (string)$row['DOCUMENT_ID'], 2) + [1 => 0]);
+			if ($documentTypeId === $typeId && $itemId > 0)
+			{
+				$itemIds[$itemId] = $itemId;
+			}
+		}
+
+		return array_values($itemIds);
+	}
+
+	/**
+	 * Returns ids of users who have not answered tasks of the item yet (all workflow instances).
+	 *
+	 * @param Item $item
+	 * @return int[]
+	 */
+	public function getItemIncompleteParticipantIds(Item $item): array
+	{
+		$rows = $this->fetchIncompleteTaskRows([
+			'MODULE_ID' => Driver::MODULE_ID,
+			'ENTITY' => Document\Item::class,
+			'USER_STATUS' => \CBPTaskUserStatus::Waiting,
+			'DOCUMENT_ID' => $item->getType()->getId() . ':' . (int)$item->getId(),
+		]);
+
+		$userIds = [];
+		foreach ($rows as $row)
+		{
+			$userId = (int)$row['USER_ID'];
+			$userIds[$userId] = $userId;
+		}
+
+		return array_values($userIds);
+	}
+
+	/**
+	 * @param array $filter MODULE_ID, ENTITY, USER_STATUS and either USER_ID with ~DOCUMENT_ID ("<typeId>:%")
+	 * or DOCUMENT_ID
+	 * @return iterable rows with DOCUMENT_ID ("<typeId>:<itemId>") and USER_ID
+	 */
+	protected function fetchIncompleteTaskRows(array $filter): iterable
+	{
+		$tasksIterator = \CBPTaskService::GetList([], $filter, false, false, ['DOCUMENT_ID', 'USER_ID']);
+		while ($row = $tasksIterator->fetch())
+		{
+			yield $row;
+		}
 	}
 
 	public function onTaskPropertiesChanged(array $documentType, int $templateId, array $robotData): void

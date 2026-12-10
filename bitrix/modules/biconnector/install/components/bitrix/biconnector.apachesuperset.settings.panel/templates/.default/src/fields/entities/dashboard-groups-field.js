@@ -6,6 +6,8 @@ import 'ui.buttons';
 import { DashboardParametersSelector } from 'biconnector.dashboard-parameters-selector';
 import type { Parameter } from 'biconnector.dashboard-parameters-selector';
 
+import { SettingController } from '../../controllers/entities/setting-controller';
+
 export class DashboardGroupsField extends BX.UI.EntityEditorCustom
 {
 	#isAllowedClearGroups: boolean = false;
@@ -14,6 +16,7 @@ export class DashboardGroupsField extends BX.UI.EntityEditorCustom
 	#params: Set;
 	#paramList: {[scopeCode: string]: Parameter[]};
 	#requiredParamList: Set;
+	#selector: ?DashboardParametersSelector = null;
 
 	static create(id, settings): this
 	{
@@ -77,9 +80,9 @@ export class DashboardGroupsField extends BX.UI.EntityEditorCustom
 		`;
 
 		const link = Tag.render`
-			<a class="biconnector-superset-settings-panel-range__hint-link">
+			<button type="button" class="biconnector-superset-settings-panel-range__hint-link">
 				${Loc.getMessage('BICONNECTOR_SUPERSET_SETTINGS_DASHBOARD_HINT_LINK')}
-			</a>
+			</button>
 		`;
 
 		Event.bind(link, 'click', () => {
@@ -100,8 +103,8 @@ export class DashboardGroupsField extends BX.UI.EntityEditorCustom
 			isNew: false,
 		};
 
-		const selector = new DashboardParametersSelector(selectorParams);
-		Dom.append(selector.getLayout(), this._innerWrapper);
+		this.#selector = new DashboardParametersSelector(selectorParams);
+		Dom.append(this.#selector.getLayout(), this._innerWrapper);
 
 		this.registerLayout(options);
 		this._hasLayout = true;
@@ -153,11 +156,14 @@ export class DashboardGroupsField extends BX.UI.EntityEditorCustom
 
 		if (isLocked)
 		{
-			this.getEditor()?._toolPanel.disableSaveButton();
+			const editor = this.getEditor();
+			editor?._toolPanel.disableSaveButton();
+			this.#selector?.setGroupsDescription(SettingController.setSaveReason(editor, 'need-group'));
 
 			return;
 		}
 
+		this.#selector?.setGroupsDescription(null);
 		this.getEditor().enableSaveButton();
 	}
 }

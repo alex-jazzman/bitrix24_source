@@ -17,10 +17,20 @@ jn.define('im/messenger/lib/popup-menu/recent-actions/recent-actions-menu', (req
 	const { FolderSourcesSettings } = require('im/messenger/controller/folder/sources-settings');
 	const {
 		FolderComposition,
+		canHideFolder,
+		canMuteFolder,
 		hasFolderSettingsEntry,
+		isMutedFolder,
 		isPersonalFolder,
 	} = require('im/messenger/controller/recent/service/lib/folder-composition');
-	const { deleteFolder, showDeleteSuccessToast } = require('im/messenger/controller/folder/lib/actions');
+	const {
+		deleteFolder,
+		hideFolder,
+		setFolderMute,
+		showDeleteSuccessToast,
+		showFolderGenericErrorToast,
+		showHideSuccessToast,
+	} = require('im/messenger/controller/folder/lib/actions');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 
@@ -36,6 +46,8 @@ jn.define('im/messenger/lib/popup-menu/recent-actions/recent-actions-menu', (req
 	const FolderActionId = Object.freeze({
 		folderList: 'folder-list',
 		folderSettings: 'folder-settings',
+		folderMute: 'folder-mute',
+		folderHide: 'folder-hide',
 		folderDelete: 'folder-delete',
 	});
 
@@ -160,6 +172,8 @@ jn.define('im/messenger/lib/popup-menu/recent-actions/recent-actions-menu', (req
 			const recent = this.#getRecent();
 			const coreItems = [
 				this.#createFolderSettingsItem(),
+				this.#createFolderMuteItem(),
+				this.#createFolderHideItem(),
 				this.#createFolderDeleteItem(),
 				this.#createFolderListItem(),
 				this.#createFilterItem(recent, RecentFilterId.all, 'IMMOBILE_MESSENGER_RECENT_ACTIONS_MENU_FILTER_ALL'),
@@ -262,6 +276,65 @@ jn.define('im/messenger/lib/popup-menu/recent-actions/recent-actions-menu', (req
 			return {
 				id: FolderActionId.folderSettings,
 				title: Loc.getMessage('IMMOBILE_MESSENGER_RECENT_ACTIONS_MENU_FOLDER_SETTINGS'),
+				sectionCode: SectionId.folderActions,
+			};
+		}
+
+		/**
+		 * One item carries both directions of the rule, and the rule the folder holds says which of
+		 * them it is: there is no third state for it to offer.
+		 *
+		 * @returns {PopupMenuItem|null}
+		 */
+		#createFolderMuteItem()
+		{
+			if (!this.#showFolderActions || !Feature.isChatFoldersAvailable)
+			{
+				return null;
+			}
+
+			const folder = this.#getFolder();
+			if (!canMuteFolder(folder))
+			{
+				return null;
+			}
+
+			const isMuted = isMutedFolder(folder);
+
+			return {
+				id: FolderActionId.folderMute,
+				title: isMuted
+					? Loc.getMessage('IMMOBILE_MESSENGER_RECENT_ACTIONS_MENU_FOLDER_UNMUTE')
+					: Loc.getMessage('IMMOBILE_MESSENGER_RECENT_ACTIONS_MENU_FOLDER_MUTE'),
+				iconName: isMuted ? Icon.NOTIFICATION.getIconName() : Icon.NOTIFICATION_OFF.getIconName(),
+				sectionCode: SectionId.folderActions,
+			};
+		}
+
+		/**
+		 * The right to hide belongs to the server alone: the rule stands over the sources of the general
+		 * list, and the app keeps no registry of those. A folder that told nothing may not be hidden -
+		 * the missing field has no third meaning. Restored from the local database the field reads false,
+		 * so the item is absent until the first snapshot arrives; that is the accepted price.
+		 *
+		 * @returns {PopupMenuItem|null}
+		 */
+		#createFolderHideItem()
+		{
+			if (!this.#showFolderActions || !Feature.isChatFoldersAvailable)
+			{
+				return null;
+			}
+
+			if (!canHideFolder(this.#getFolder()))
+			{
+				return null;
+			}
+
+			return {
+				id: FolderActionId.folderHide,
+				title: Loc.getMessage('IMMOBILE_MESSENGER_RECENT_ACTIONS_MENU_FOLDER_HIDE'),
+				iconName: Icon.CROSSED_EYE.getIconName(),
 				sectionCode: SectionId.folderActions,
 			};
 		}
@@ -420,6 +493,58 @@ jn.define('im/messenger/lib/popup-menu/recent-actions/recent-actions-menu', (req
 					{
 						void FolderSourcesSettings.open({ folderId: this.#tabId });
 					}
+					break;
+				}
+
+				case FolderActionId.folderMute:
+				{
+					const folder = this.#getFolder();
+					// The folder can leave between the menu being drawn and the item being tapped, and a
+					// request without an id fails where nobody sees it.
+					if (!Type.isNumber(folder?.id))
+					{
+						logger.error('folder mute error: no folder behind the tab', this.#tabId);
+						showFolderGenericErrorToast();
+
+						break;
+					}
+
+					setFolderMute({ folderId: folder.id, isMuted: !isMutedFolder(folder) })
+						.catch((error) => {
+							logger.error('folder mute error', error);
+						})
+					;
+					break;
+				}
+
+				case FolderActionId.folderHide:
+				{
+					const folder = this.#getFolder();
+					AnalyticsService.getInstance().sendClickHideFolder({
+						folderId: folder?.id,
+						subSection: Analytics.SubSection.folderContextMenu,
+					});
+					// The folder can leave between the menu being drawn and the item being tapped, and a
+					// request without an id fails where nobody sees it.
+					if (!Type.isNumber(folder?.id))
+					{
+						logger.error('folder hide error: no folder behind the tab', this.#tabId);
+						showFolderGenericErrorToast();
+
+						break;
+					}
+
+					hideFolder({ folderId: folder.id })
+						.then((hidden) => {
+							if (hidden)
+							{
+								showHideSuccessToast();
+							}
+						})
+						.catch((error) => {
+							logger.error('folder hide error', error);
+						})
+					;
 					break;
 				}
 

@@ -49,6 +49,20 @@ Bitrix\Main\UI\Extension::load(
 	]
 );
 
+//region Client tab
+$clientTab = isset($arResult['CLIENT_TAB']) && is_array($arResult['CLIENT_TAB']) ? $arResult['CLIENT_TAB'] : null;
+$isClientTab = $clientTab !== null;
+$clientTabCanUpdateOwner = $isClientTab && ($clientTab['CAN_UPDATE_OWNER'] ?? false) === true;
+$clientTabSupportsPrimary = $isClientTab && ($clientTab['SUPPORTS_PRIMARY'] ?? false) === true;
+$clientTabPrimaryId = $clientTabSupportsPrimary ? (int)($arResult['CLIENT_TAB_PRIMARY_ID'] ?? 0) : 0;
+$clientTabHiddenIds = $isClientTab ? array_map('intval', $arResult['CLIENT_TAB_HIDDEN_IDS'] ?? []) : [];
+$clientTabManagerJs = "BX.Crm.ClientTab?.Manager?.getByGridId('" . CUtil::JSEscape($arResult['GRID_ID']) . "')";
+if ($isClientTab)
+{
+	Bitrix\Main\UI\Extension::load(['ui.label', 'crm.client-tab']);
+}
+//endregion
+
 Bitrix\Main\Page\Asset::getInstance()->addJs('/bitrix/js/crm/activity.js');
 Bitrix\Main\Page\Asset::getInstance()->addJs('/bitrix/js/crm/interface_grid.js');
 \Bitrix\Main\UI\Extension::load('crm.dialog');
@@ -56,8 +70,6 @@ Bitrix\Main\Page\Asset::getInstance()->addJs('/bitrix/js/crm/interface_grid.js')
 ?><div id="batchDeletionWrapper"></div><?
 
 echo (\Bitrix\Crm\Tour\NumberOfClients::getInstance())->build();
-
-echo \Bitrix\Crm\Tour\Grid\GridGroupWhatsAppMessage::getInstance()->build();
 
 if($arResult['NEED_TO_CONVERT_ADDRESSES']):
 	?><div id="convertContactAddressesWrapper"></div><?
@@ -158,15 +170,19 @@ foreach ($arResult['HEADERS'] as $arHead)
 
 $now = time() + CTimeZone::GetOffset();
 
+// hidden rows of the client tab carry nothing but the ID, nothing is selected for them
+$readableContacts = array_diff_key($arResult['CONTACT'], array_flip($clientTabHiddenIds));
+
 $fieldContentTypeMap = \Bitrix\Crm\Model\FieldContentTypeTable::loadForMultipleItems(
 	\CCrmOwnerType::Contact,
-	array_keys($arResult['CONTACT']),
+	array_keys($readableContacts),
 );
 
 if ($arResult['NEED_ADD_ACTIVITY_BLOCK'] ?? false)
 {
-	$arResult['CONTACT'] = (new \Bitrix\Crm\Component\EntityList\NearestActivity\Manager(CCrmOwnerType::Contact))
-		->appendNearestActivityBlock($arResult['CONTACT'], false, $arParams['ANALYTICS'] ?? []);
+	$readableContacts = (new \Bitrix\Crm\Component\EntityList\NearestActivity\Manager(CCrmOwnerType::Contact))
+		->appendNearestActivityBlock($readableContacts, false, $arParams['ANALYTICS'] ?? []);
+	$arResult['CONTACT'] = array_replace($arResult['CONTACT'], $readableContacts);
 }
 
 $toolsManager = Container::getInstance()->getIntranetToolsManager();
@@ -175,14 +191,37 @@ $isQuoteAvailable = $toolsManager->checkEntityTypeAvailability(\CCrmOwnerType::Q
 $isInvoiceAvailable = $toolsManager->checkEntityTypeAvailability(\CCrmOwnerType::Invoice);
 
 $userIds = array_merge(
-	array_column($arResult['CONTACT'], 'ASSIGNED_BY_ID'),
-	array_column($arResult['CONTACT'], 'MODIFY_BY'),
-	array_column($arResult['CONTACT'], 'CREATED_BY'),
+	array_column($readableContacts, 'ASSIGNED_BY_ID'),
+	array_column($readableContacts, 'MODIFY_BY'),
+	array_column($readableContacts, 'CREATED_BY'),
 );
+unset($readableContacts);
 $userRender = \Bitrix\Crm\Grid\Render\User\ClickableUser::createByUserIds($userIds);
+
+$clientTabUnbindAction = static fn(int $contactId): array => [
+	'TITLE' => Loc::getMessage('CRM_CONTACT_LIST_CLIENT_TAB_UNBIND'),
+	'TEXT' => Loc::getMessage('CRM_CONTACT_LIST_CLIENT_TAB_UNBIND'),
+	'ONCLICK' => $clientTabManagerJs . '?.unbind([' . $contactId . ']);',
+];
 
 foreach($arResult['CONTACT'] as $sKey =>  $arContact)
 {
+	if ($isClientTab && in_array((int)$arContact['ID'], $clientTabHiddenIds, true))
+	{
+		// a contact the user cannot read: no data and no link, it can only be selected and unbound
+		$arResult['GRID_DATA'][] = [
+			'id' => (int)$arContact['ID'],
+			'actions' => $clientTabCanUpdateOwner ? [$clientTabUnbindAction((int)$arContact['ID'])] : [],
+			'data' => ['ID' => (int)$arContact['ID']],
+			'editable' => $arColumns,
+			'columns' => [
+				'CONTACT_SUMMARY' => htmlspecialcharsbx((string)Loc::getMessage('CRM_CLIENT_SUMMARY_HIDDEN_CONTACT')),
+			],
+		];
+
+		continue;
+	}
+
 	$arEntitySubMenuItems = array();
 	$arActivityMenuItems = array();
 	$arActivitySubMenuItems = array();
@@ -220,6 +259,20 @@ foreach($arResult['CONTACT'] as $sKey =>  $arContact)
 				{ pathToRemove: '{$pathToRemove}' }
 			)"
 		);
+	}
+
+	if ($clientTabCanUpdateOwner)
+	{
+		$arActions[] = ['SEPARATOR' => true];
+		$arActions[] = $clientTabUnbindAction((int)$arContact['ID']);
+		if ($clientTabSupportsPrimary && (int)$arContact['ID'] !== $clientTabPrimaryId)
+		{
+			$arActions[] = [
+				'TITLE' => Loc::getMessage('CRM_CONTACT_LIST_CLIENT_TAB_SET_PRIMARY'),
+				'TEXT' => Loc::getMessage('CRM_CONTACT_LIST_CLIENT_TAB_SET_PRIMARY'),
+				'ONCLICK' => $clientTabManagerJs . '?.setPrimary(' . (int)$arContact['ID'] . ');',
+			];
+		}
 	}
 
 	$arActions[] = array('SEPARATOR' => true);
@@ -537,6 +590,15 @@ foreach($arResult['CONTACT'] as $sKey =>  $arContact)
 		$webformId = $arResult['WEBFORM_LIST'][$arContact['WEBFORM_ID']] ?? $arContact['WEBFORM_ID'];
 	}
 
+	// under the name and the description, in the column of the text: the photo keeps its own column
+	$clientTabPrimaryLabel =
+		$clientTabSupportsPrimary && (int)$arContact['ID'] === $clientTabPrimaryId
+			? '<div class="crm-client-tab-primary-label"><span class="ui-label ui-label-light ui-label-fill"><span class="ui-label-inner">'
+				. htmlspecialcharsbx((string)Loc::getMessage('CRM_CONTACT_LIST_CLIENT_TAB_PRIMARY_LABEL'))
+				. '</span></span></div>'
+			: ''
+	;
+
 	$resultItem = [
 		'id' => $arContact['ID'],
 		'actions' => $arActions,
@@ -549,6 +611,7 @@ foreach($arResult['CONTACT'] as $sKey =>  $arContact)
 				->withDescription((string)$arContact['CONTACT_TYPE_NAME'])
 				->withTracking(true)
 				->withPhoto((int)$arContact['~PHOTO'])
+				->withInfoAppendix($clientTabPrimaryLabel)
 				->render()
 			,
 			'CONTACT_COMPANY' => isset($arContact['COMPANY_INFO']) ? CCrmViewHelper::PrepareClientInfo($arContact['COMPANY_INFO']) : '',
@@ -637,9 +700,112 @@ foreach($arResult['CONTACT'] as $sKey =>  $arContact)
 	unset($resultItem);
 }
 
+$filterLazyLoadUrl = '/bitrix/components/bitrix/crm.contact.list/filter.ajax.php?' . bitrix_sessid_get();
+$filterLazyLoadParams = [
+	'filter_id' => urlencode($arResult['GRID_ID']),
+	'category_id' => $arResult['CATEGORY_ID'] ?? null,
+	'siteID' => SITE_ID,
+];
+$uri = new Uri($filterLazyLoadUrl);
+
 $isEmbeddedListLayout = $arResult['ENABLE_TOOLBAR'] && !\Bitrix\Main\Grid\Context::isInternalRequest();
 
-if ($isEmbeddedListLayout)
+//region Client tab actions: toolbar and empty list
+$clientTabButtons = [];
+$clientTabStub = null;
+if ($isClientTab)
+{
+	$clientTabBindButtonId = 'client-tab-bind-' . mb_strtolower($arResult['GRID_ID']);
+	$clientTabCreateButtonId = 'client-tab-create-' . mb_strtolower($arResult['GRID_ID']);
+	if (($clientTab['CAN_BIND'] ?? false) === true)
+	{
+		$button = new \Bitrix\UI\Buttons\Button([
+			'text' => Loc::getMessage('CRM_CONTACT_LIST_CLIENT_TAB_BIND'),
+			'air' => true,
+			// the main action of the tab, as "Add" of the other list tabs of a card
+			'style' => AirButtonStyle::FILLED,
+			'icon' => Icon::ADD,
+			'onclick' => new JsCode($clientTabManagerJs . "?.openBindDialog('" . CUtil::JSEscape($clientTabBindButtonId) . "');"),
+		]);
+		$button->addAttribute('id', $clientTabBindButtonId);
+		// the tab grid is inside its ajax form: a button without the type would submit it
+		$button->addAttribute('type', 'button');
+		$clientTabButtons[] = $button;
+	}
+	if (($clientTab['CAN_CREATE'] ?? false) === true)
+	{
+		$button = new \Bitrix\UI\Buttons\Button([
+			'text' => Loc::getMessage('CRM_CONTACT_LIST_CLIENT_TAB_CREATE'),
+			'air' => true,
+			'style' => AirButtonStyle::OUTLINE,
+			'onclick' => new JsCode($clientTabManagerJs . '?.openCreateSlider();'),
+		]);
+		$button->addAttribute('id', $clientTabCreateButtonId);
+		$button->addAttribute('type', 'button');
+		$clientTabButtons[] = $button;
+	}
+	unset($button);
+
+	if (empty($arResult['GRID_DATA']))
+	{
+		// plain text, the same with any rights: the actions are in the toolbar only (AC-187);
+		// the component framework escapes the text of an array stub once, main.ui.grid prints it as it is
+		$clientTabStub = [
+			'title' => (string)Loc::getMessage('CRM_CONTACT_LIST_CLIENT_TAB_STUB_TITLE'),
+			'description' => (string)Loc::getMessage('CRM_CONTACT_LIST_CLIENT_TAB_STUB_DESCRIPTION'),
+		];
+	}
+}
+//endregion
+
+if ($isEmbeddedListLayout && $isClientTab)
+{
+	// the filter of the tab: the grid puts its own filter into the page toolbar, which the card tab does not show
+	$toolbarId = mb_strtolower($arResult['GRID_ID']) . '_toolbar';
+	$toolbar = \Bitrix\UI\Toolbar\Manager::getInstance()->createToolbar($toolbarId, []);
+	foreach ($clientTabButtons as $clientTabButton)
+	{
+		$toolbar->addButton($clientTabButton, \Bitrix\UI\Toolbar\ButtonLocation::AFTER_TITLE);
+	}
+	$toolbar->addFilter([
+		'GRID_ID' => $arResult['GRID_ID'],
+		'FILTER_ID' => $arResult['GRID_ID'],
+		'FILTER' => $arResult['FILTER'],
+		'FILTER_PRESETS' => $arResult['FILTER_PRESETS'],
+		'ENABLE_FIELDS_SEARCH' => 'Y',
+		'ENABLE_LABEL' => true,
+		'HEADERS_SECTIONS' => $arResult['HEADERS_SECTIONS'],
+		'HEADERS' => $arResult['HEADERS'],
+		'LAZY_LOAD' => [
+			'GET_LIST' => $uri->addParams(array_merge($filterLazyLoadParams, ['action' => 'list']))->getUri(),
+			'GET_FIELD' => $uri->addParams(array_merge($filterLazyLoadParams, ['action' => 'field']))->getUri(),
+			'GET_FIELDS' => $uri->addParams(array_merge($filterLazyLoadParams, ['action' => 'fields']))->getUri(),
+		],
+		'CONFIG' => [
+			'popupColumnsCount' => 4,
+			'popupWidth' => 800,
+			'showPopupInCenter' => true,
+		],
+		'THEME' => \Bitrix\Main\UI\Filter\Theme::MUTED,
+		'RESTRICTED_FIELDS' => $arResult['RESTRICTED_FIELDS'] ?? [],
+		'USE_CHECKBOX_LIST_FOR_SETTINGS_POPUP' => true,
+	]);
+	$toolbar->hideTitle();
+	?>
+	<div class="crm-list-top-toolbar">
+		<?php
+		$GLOBALS["APPLICATION"]->IncludeComponent(
+			'bitrix:ui.toolbar',
+			'',
+			[
+				'TOOLBAR_ID' => $toolbarId,
+			],
+		);
+		?>
+	</div>
+	<?php
+}
+elseif ($isEmbeddedListLayout)
 {
 	$relationCode = (int)$arParams['PARENT_ENTITY_TYPE_ID'] . '-' . (int)$arParams['PARENT_ENTITY_ID'] . '-' . \CCrmOwnerType::Contact;
 	$targetId = 'relation-button-' . $relationCode;
@@ -702,14 +868,6 @@ $APPLICATION->IncludeComponent(
 	$component
 );
 
-$filterLazyLoadUrl = '/bitrix/components/bitrix/crm.contact.list/filter.ajax.php?' . bitrix_sessid_get();
-$filterLazyLoadParams = [
-	'filter_id' => urlencode($arResult['GRID_ID']),
-	'category_id' => $arResult['CATEGORY_ID'] ?? null,
-	'siteID' => SITE_ID,
-];
-$uri = new Uri($filterLazyLoadUrl);
-
 $isDefaultCategory = $arResult['IS_DEFAULT_CATEGORY'] ?? false;
 
 $actionPanelItems = ($isInternal && !$enableGroupActions)
@@ -771,7 +929,9 @@ $APPLICATION->IncludeComponent(
 		],
 		'PAGINATION' => isset($arResult['PAGINATION']) && is_array($arResult['PAGINATION'])
 			? $arResult['PAGINATION'] : array(),
-		'ENABLE_ROW_COUNT_LOADER' => true,
+		// without the right to read contacts the count is not asked: the grid shows the tab rows only
+		'ENABLE_ROW_COUNT_LOADER' => !$isClientTab || ($clientTab['CAN_READ_CHILD_TYPE'] ?? false) === true,
+		'STUB' => $clientTabStub,
 		'PRESERVE_HISTORY' => $arResult['PRESERVE_HISTORY'],
 		'COUNTER_PANEL' => [
 			'ENTITY_TYPE_NAME' => CCrmOwnerType::ContactName,
@@ -832,7 +992,7 @@ BX.ready(
 				};
 			}
 
-			<?php if (isset($arParams['PARENT_ENTITY_TYPE_ID'])):?>
+			<?php if (isset($arParams['PARENT_ENTITY_TYPE_ID']) && !$isClientTab):?>
 			BX.Crm.Binder.Manager.Instance.initializeBinder(
 				<?=$arParams['PARENT_ENTITY_TYPE_ID']?>,
 				<?=$arParams['PARENT_ENTITY_ID']?>,
@@ -913,6 +1073,28 @@ BX.ready(
 	}
 );
 </script>
+<?php if ($isClientTab):
+	$clientTabOwner = $clientTab['OWNER'];
+	$clientTabSettings = [
+		'gridId' => $arResult['GRID_ID'],
+		'ownerEntityTypeId' => $clientTabOwner->getEntityTypeId(),
+		'ownerEntityId' => $clientTabOwner->getEntityId(),
+		'childEntityTypeId' => \CCrmOwnerType::Contact,
+		'canUpdateOwner' => $clientTabCanUpdateOwner,
+		'clientFieldName' => (string)($clientTab['CLIENT_FIELD_NAME'] ?? ''),
+		'createUrl' => (string)Container::getInstance()->getRouter()->getItemDetailUrl(\CCrmOwnerType::Contact),
+		'supportsPrimary' => $clientTabSupportsPrimary,
+		'hiddenIds' => $clientTabHiddenIds,
+		'canBind' => ($clientTab['CAN_BIND'] ?? false) === true,
+		'canCreate' => ($clientTab['CAN_CREATE'] ?? false) === true,
+	];
+?>
+<script>
+BX.ready(function() {
+	BX.Crm.ClientTab?.Manager?.init(<?= \Bitrix\Main\Web\Json::encode($clientTabSettings) ?>);
+});
+</script>
+<?php endif; ?>
 <?if($arResult['NEED_FOR_REBUILD_DUP_INDEX']):?>
 <script>
 BX.ready(
@@ -1298,25 +1480,3 @@ if (!empty($arResult['RESTRICTED_FIELDS_ENGINE']))
 
 	echo $arResult['RESTRICTED_FIELDS_ENGINE'];
 }
-
-if (\Bitrix\Crm\Settings\Crm::isWhatsAppScenarioEnabled()):
-/**
- * @see \Bitrix\Crm\Tour\GridGroupWhatsAppMessage select row event proxy
- */
-?>
-	<script>
-		BX.ready(function () {
-			BX.Event.EventEmitter.subscribeOnce('Grid::selectRow', function (event) {
-				BX.Event.EventEmitter.emit(
-					'BX.Crm.Tour.Grid.GridGroupWhatsAppMessage::selectRow',
-					{
-						stepId: 'grid-group-whatsapp-message',
-						target: document.getElementById('whatsapp-message_control'),
-						delay: 500
-					}
-				);
-			});
-		})
-	</script>
-<?php
-endif;

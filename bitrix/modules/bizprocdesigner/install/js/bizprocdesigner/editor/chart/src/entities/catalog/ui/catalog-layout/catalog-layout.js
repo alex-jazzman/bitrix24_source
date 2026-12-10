@@ -3,6 +3,7 @@ import './catalog-layout.css';
 const CATALOG_CLASS_NAMES = {
 	base: 'editor-chart-catalog',
 	expanded: '--expanded',
+	searchResultsExpanded: '--search-results-expanded',
 };
 
 // @vue/component
@@ -17,6 +18,10 @@ export const CatalogLayout = {
 			type: Boolean,
 			default: false,
 		},
+		searchResultsExpanded: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	computed: {
 		catalogClassNames(): { [string]: boolean }
@@ -24,11 +29,15 @@ export const CatalogLayout = {
 			return {
 				[CATALOG_CLASS_NAMES.base]: true,
 				[CATALOG_CLASS_NAMES.expanded]: this.expanded,
+				[CATALOG_CLASS_NAMES.searchResultsExpanded]: this.searchResultsExpanded,
 			};
 		},
 	},
 	template: `
-		<section :class="catalogClassNames">
+		<section
+			:class="catalogClassNames"
+			@transitionend="$emit('catalog-transition-end', $event)"
+		>
 			<div class="editor-chart-catalog__container">
 				<div class="editor-chart-catalog__header">
 					<slot name="header"/>

@@ -61,3 +61,17 @@ if (
 }
 
 $arActivityDescription = $description->toArray();
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'author',
+			'path' => ['CommentUser'],
+			'field' => 'CommentUser',
+			'emptyValue' => [],
+			'source' => 'owner',
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

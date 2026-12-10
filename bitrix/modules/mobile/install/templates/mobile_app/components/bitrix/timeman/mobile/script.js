@@ -37,15 +37,19 @@
 			var title = BX.message('PAGE_TITLE');
 			if (BX.type.isNotEmptyString(title))
 			{
+				var topBarTitle = window.BXMobileApp.UI.Page.TopBar.title;
+				if (topBarTitle.params)
+					topBarTitle.params.showContextIcon = BX.type.isArray(menuItems) && menuItems.length > 0;
+
 				if (BX.type.isArray(menuItems) && menuItems.length > 0)
 				{
 					var menu = new window.BXMobileApp.UI.Menu({
 						items: menuItems
 					});
-					window.BXMobileApp.UI.Page.TopBar.title.setCallback(BX.delegate(menu.show, menu));
+					topBarTitle.setCallback(BX.delegate(menu.show, menu));
 				}
-				window.BXMobileApp.UI.Page.TopBar.title.setText(title);
-				window.BXMobileApp.UI.Page.TopBar.title.show();
+				topBarTitle.setText(title);
+				topBarTitle.show();
 			}
 		},
 		initTimestamp = (function () {

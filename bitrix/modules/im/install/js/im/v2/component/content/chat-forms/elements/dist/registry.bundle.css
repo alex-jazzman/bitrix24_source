@@ -552,6 +552,10 @@
 	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' viewBox='0 0 22 22'%3E%3Cpath fill='%23525c69' fill-opacity='.7' fill-rule='evenodd' d='M11.242 10.671a2.834 2.834 0 1 1 0 5.668 2.834 2.834 0 0 1 0-5.668m-8.223-.497a.485.485 0 0 1 .015-.707 12.37 12.37 0 0 1 8.208-3.1c3.061 0 5.864 1.108 8.029 2.945a.484.484 0 0 1 .021.713l-1.089 1.089a.52.52 0 0 1-.696.025A9.84 9.84 0 0 0 11.242 8.9a9.84 9.84 0 0 0-6.432 2.38.52.52 0 0 1-.705-.019z' clip-rule='evenodd'/%3E%3C/svg%3E");
 }
 
+.bx-im-content-create-chat__section.--threads .bx-im-content-create-chat__section_icon {
+	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' viewBox='0 0 22 22'%3E%3Cpath fill='%23525c69' d='M15.613 4.582a3.363 3.363 0 0 1 0 6.725h-3.918l1.063 1.063a.642.642 0 0 1-.908.908l-2.165-2.165a.64.64 0 0 1-.14-.695.7.7 0 0 1 .14-.213l2.155-2.153a.641.641 0 1 1 .906.908l-1.064 1.063h3.93a2.08 2.08 0 0 0 0-4.158h-.791v.002H6.417c-.81 0-1.467.656-1.467 1.466v6.417c0 .654.43 1.212 1.026 1.4.535.167.9.663.9 1.224v1.574l2.356-2.356c.24-.24.567-.376.908-.376h5.443c.81 0 1.467-.656 1.467-1.466v-.284a.642.642 0 0 1 1.283 0v.284a2.75 2.75 0 0 1-2.75 2.75H10.14l-2.37 2.371c-.804.804-2.178.234-2.178-.902v-1.595a2.75 2.75 0 0 1-1.925-2.624V7.333a2.75 2.75 0 0 1 2.75-2.75h7.86l.017-.002z'/%3E%3C/svg%3E");
+}
+
 .bx-im-content-create-chat__section_block {
 	padding: 14px 0 14px 0;
 	margin-bottom: 8px;
@@ -682,6 +686,53 @@ button.bx-im-chat-forms-section__header {
 
 .bx-im-chat-forms-sections-owner__container .ui-tag-selector-add-button-caption {
 	margin-left: 7px;
+}
+
+.bx-im-chat-forms-threads__toggle {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bx-im-chat-forms-threads__switcher {
+	display: inline-flex;
+	align-items: center;
+	height: var(--ui-size-lg);
+	border-radius: var(--ui-border-radius-pill);
+}
+
+.bx-im-chat-forms-threads__switcher:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+/* The caption fills the row so that the whole line stays clickable, as it is in the legacy form. */
+.bx-im-chat-forms-threads__caption {
+	flex-grow: 1;
+	cursor: pointer;
+}
+
+.bx-im-chat-forms-threads__legacy-toggle {
+	--im-chat-forms-threads__font_toggle-label: var(--im-font-size-md)/var(--im-font-line-height-3xs) var(--im-font-family-system);
+	--im-chat-forms-threads__font-color_toggle-label: var(--im-color-palette-gray-80);
+
+	display: flex;
+	align-items: center;
+}
+
+/* The whole row is the switch, as it was for the pointer, so the ring is drawn inside it instead of
+   around the block that holds it. */
+.bx-im-chat-forms-threads__legacy-toggle:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+	border-radius: var(--ui-border-radius-sm);
+}
+
+.bx-im-chat-forms-threads__legacy-caption {
+	margin-left: 10px;
+	font: var(--im-chat-forms-threads__font_toggle-label);
+	color: var(--im-chat-forms-threads__font-color_toggle-label);
+	cursor: pointer;
 }
 
 /* The field brings the rhythm of the form body itself: it is no longer a section card. */

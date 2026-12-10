@@ -65,18 +65,60 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 	}
 
 	const crmService = new class {
+		#confirmedIds = new Map();
 		async list(id, crmItemIds) {
-			const ids = crmItemIds.filter(it => !tasks_v2_core.Core.getStore().getters[`${tasks_v2_const.Model.CrmItems}/getById`](it));
-			if (ids.length === 0) {
+			this.#forgetUnlinked(id, crmItemIds);
+			if (crmItemIds.length === 0) {
 				return;
 			}
-			const data = await (tasks_v2_lib_idUtils.idUtils.isTemplate(id) ? this.#listTemplate(id, ids) : this.#listTask(id, ids));
+			const data = await (tasks_v2_lib_idUtils.idUtils.isTemplate(id) ? this.#listTemplate(id, crmItemIds) : this.#listTask(id, crmItemIds));
 			const crmItems = data.map(dto => mapDtoToModel(dto));
-			const actualIds = data.map(dto => dto.id);
-			tasks_v2_provider_service_taskService.taskService.updateStoreTask(id, {
-				crmItemIds: actualIds
-			});
+			const returnedIds = new Set(data.map(dto => dto.id));
+			const confirmedIds = this.#confirmedIdsOf(id);
+			returnedIds.forEach(crmItemId => confirmedIds.add(crmItemId));
+			const actualIds = crmItemIds.filter(it => returnedIds.has(it) || this.#isAwaitingSave(id, it));
+			if (actualIds.length !== crmItemIds.length) {
+				tasks_v2_provider_service_taskService.taskService.updateStoreTask(id, {
+					crmItemIds: actualIds
+				});
+			}
 			await tasks_v2_core.Core.getStore().dispatch(`${tasks_v2_const.Model.CrmItems}/upsertMany`, crmItems);
+		}
+
+		/**
+		 * The dialog puts a freshly picked item into the store before its save request reaches
+		 * the server, so the server legitimately does not know it yet: its absence from the answer
+		 * says nothing about the item. An item the server has confirmed at least once is different —
+		 * gone from the answer means gone from the task. Confirmation belongs to the link between
+		 * the item and this task or template: the same item picked in a neighbouring card is still
+		 * unknown to the server here.
+		 */
+		#isAwaitingSave(id, crmItemId) {
+			return !this.#confirmedIdsOf(id).has(crmItemId) && this.#isCached(crmItemId);
+		}
+
+		/**
+		 * An item unlinked from the card loses its confirmation: picked again before the save
+		 * request reaches the server, it is a fresh pick once more, not an item the server dropped.
+		 */
+		#forgetUnlinked(id, crmItemIds) {
+			const confirmedIds = this.#confirmedIdsOf(id);
+			confirmedIds.forEach(crmItemId => {
+				if (!crmItemIds.includes(crmItemId)) {
+					confirmedIds.delete(crmItemId);
+				}
+			});
+		}
+
+		// the same card reaches the service both as 1001 and as '1001', and one card owns one ledger
+		#confirmedIdsOf(id) {
+			const key = String(id);
+			const confirmedIds = this.#confirmedIds.get(key) ?? new Set();
+			this.#confirmedIds.set(key, confirmedIds);
+			return confirmedIds;
+		}
+		#isCached(crmItemId) {
+			return Boolean(tasks_v2_core.Core.getStore().getters[`${tasks_v2_const.Model.CrmItems}/getById`](crmItemId));
 		}
 		#listTask(id, crmItemIds) {
 			return tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskCrmItemList, {

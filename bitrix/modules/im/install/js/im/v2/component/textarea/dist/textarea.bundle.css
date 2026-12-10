@@ -15,6 +15,8 @@
 	width: 100%;
 	margin: 0 auto;
 	min-width: 0;
+	/* the anchor for what has to stand above the field: the field itself clips its own bounds */
+	position: relative;
 }
 
 .bx-im-send-panel__container > div {
@@ -248,13 +250,20 @@
 
 .bx-im-emoji-content__scope {
 	--im-emoji-content__size_emoji: 28px;
+	--im-emoji-content__height: 440px;
 
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	height: var(--im-emoji-content__height);
+	overflow: hidden;
 	background-color: var(--ui-color-bg-vibrant-default);
 }
 
 .bx-im-emoji-content__box {
 	box-sizing: border-box;
-	height: 440px;
+	flex: 1;
+	min-height: 0;
 	overflow-y: auto;
 	padding: 10px 10px calc(10px + var(--im-emote-popup__footer_height));
 }
@@ -288,6 +297,103 @@
 	width: calc(100%/8 - 14px);
 	-webkit-user-select: none;
 	        user-select: none;
+}
+
+.bx-im-emoji-search-input__container {
+	flex-shrink: 0;
+	position: relative;
+	padding: 10px 10px 0;
+}
+
+.bx-im-emoji-search-input__field {
+	box-sizing: border-box;
+	width: 100%;
+	height: 36px;
+	padding: 0 44px 0 12px;
+	border: 1px solid var(--ui-color-divider-accent);
+	border-radius: 8px;
+	background: var(--ui-color-bg-content-primary);
+	font: var(--im-font-size-md) var(--im-font-family-system);
+}
+
+.bx-im-emoji-search-input__field::-webkit-search-cancel-button {
+	appearance: none;
+}
+
+.bx-im-emoji-search-input__field::-ms-clear {
+	display: none;
+	width: 0;
+	height: 0;
+}
+
+.bx-im-emoji-search-input__clear {
+	--ui-icon-set__icon-color: var(--ui-color-design-plain-a-content-icon);
+	--ui-icon-set__icon-size: 20px;
+
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-2xs);
+	background: var(--ui-color-design-plain-bg);
+	cursor: pointer;
+}
+
+.bx-im-emoji-search-input__clear:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bx-im-emoji-search-input__clear:active {
+	background: var(--ui-color-bg-state-click-default);
+}
+
+.bx-im-emoji-search-input__clear:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.bx-im-emoji-search-results__container {
+	box-sizing: border-box;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 10px 10px calc(10px + var(--im-emote-popup__footer_height));
+	/* The footer overlays the bottom of the scroller. Padding reserves the room at the end of the
+	   list, and this keeps keyboard navigation from parking the active result underneath it. */
+	scroll-padding-bottom: calc(10px + var(--im-emote-popup__footer_height));
+}
+
+.bx-im-emoji-search-results__list {
+	box-sizing: border-box;
+	padding: 0;
+}
+
+.bx-im-emoji-search-results__option {
+	width: calc(100% / 8 - 14px);
+	margin: 7px;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	font-size: var(--im-emoji-content__size_emoji);
+	cursor: pointer;
+}
+
+.bx-im-emoji-search-results__option.--active {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bx-im-emoji-search-results__empty {
+	padding: 40px 20px;
+	color: var(--im-color-palette-gray-60);
+	text-align: center;
 }
 
 .bx-im-emote-selector-tab-stickers__container {
@@ -881,6 +987,29 @@
 	white-space: pre-line;
 }
 
+.bx-im-message-panel__file-line {
+	display: flex;
+	min-width: 0;
+}
+
+.bx-im-message-panel__file-name {
+	display: flex;
+	min-width: 0;
+}
+
+.bx-im-message-panel__file-name-base {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.bx-im-message-panel__file-name-ext,
+.bx-im-message-panel__file-size {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
 .bx-im-message-panel__bulk-forward-author {
 	display: inline-block;
 	text-overflow: ellipsis;
@@ -1097,6 +1226,13 @@
 	--im-market-apps-panel__color_more-items-button-text: #008dba;
 	--im-market-apps-panel__background-color_more-items-button-hover: #ecfafe;
 	--im-market-apps-panel__background-image_empty-state: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='103' height='68' fill='none' viewBox='0 0 103 68'%3E%3Cg clip-path='url(%23a)'%3E%3Cg clip-path='url(%23b)'%3E%3Cg fill-rule='evenodd' clip-path='url(%23c)' clip-rule='evenodd'%3E%3Cpath fill='%23c3f0ff' d='M71.413 77.432H-8.24q-1.005 0-1.994-.075c-17.713-.416-31.947-15.338-31.948-33.684.006-8.942 3.459-17.515 9.6-23.834a32.7 32.7 0 0 1 10.92-7.428q-.102-1.365-.103-2.757c.006-9.435 3.65-18.481 10.13-25.149S3.63-25.905 12.788-25.899c11.732.015 24.644 6.059 30.869 15.283a27.5 27.5 0 0 1 9.453-1.663c14.645.018 26.673 11.518 28.067 26.226 14.032 3.151 21.979 16.03 21.967 31.427-.015 17.744-12.708 32.119-29.933 32.112q-.906 0-1.8-.054' opacity='.6'/%3E%3Cpath fill='%23fff' d='M7.168 4.65c0-1.316 1.157-2.382 2.584-2.382 1.038 0 1.926.567 2.337 1.381.33-.111.68-.182 1.052-.182 1.645 0 2.975 1.197 3.051 2.695.063-.005.125-.018.19-.018 1.335 0 2.417 1 2.417 2.233s-1.082 2.233-2.417 2.233H7.808c-1.785 0-3.232-1.33-3.232-2.972 0-1.442 1.118-2.643 2.601-2.913 0-.026-.009-.05-.009-.076M90 25.068c0-.996-.878-1.803-1.962-1.803-.787 0-1.462.43-1.774 1.046a2.5 2.5 0 0 0-.799-.138c-1.248 0-2.258.906-2.316 2.04-.048-.004-.095-.013-.144-.013-1.014 0-1.835.756-1.835 1.69s.821 1.69 1.835 1.69h6.51c1.355 0 2.454-1.006 2.454-2.25 0-1.091-.85-2-1.975-2.205 0-.02.006-.038.006-.057' opacity='.3'/%3E%3C/g%3E%3Cg filter='url(%23d)' opacity='.8'%3E%3Cpath fill='url(%23e)' fill-rule='evenodd' d='M67.286 64.494H24.938q-.544 0-1.078-.038c-9.57-.208-16.644-7.67-16.644-16.845.003-4.472 2.026-8.473 4.968-11.973 1.407-1.674 2.425-2.776 4.482-3.782a17 17 0 0 1-.055-1.38c.003-4.718 1.972-9.242 5.473-12.576 3.501-3.335 8.248-5.207 13.197-5.204 6.339.008 11.867 3.278 15.23 7.891 2.215-.54 4.953-.712 6.744-.71 7.913.008 14.412 5.76 15.165 13.115 7.582 1.576 12.706 7.769 12.7 15.47-.008 8.873-7.557 16.062-16.863 16.058q-.49 0-.972-.026' clip-rule='evenodd' shape-rendering='crispEdges'/%3E%3C/g%3E%3Cg filter='url(%23f)'%3E%3Cpath fill='%23fff' d='M23.18 8.095c0-1.299 1.063-2.35 2.375-2.35H65.35c1.748 0 3.166 1.402 3.166 3.133v5.74c0 1.731-1.418 3.134-3.166 3.134H25.555c-1.312 0-2.375-1.052-2.375-2.35z'/%3E%3C/g%3E%3Cpath fill='%23ff706b' stroke='%23fff' stroke-width='1.5' d='M49.471 11.748c0-2.341-1.915-4.226-4.262-4.226s-4.262 1.885-4.262 4.226 1.916 4.226 4.262 4.226c2.347 0 4.262-1.885 4.262-4.226Z'/%3E%3Cpath fill='%23ffa900' stroke='%23fff' stroke-width='1.5' d='M44.364 11.748c0-2.341-1.916-4.226-4.262-4.226-2.347 0-4.262 1.885-4.262 4.226s1.915 4.226 4.262 4.226 4.262-1.885 4.262-4.226Z'/%3E%3Cpath fill='%239dcf00' stroke='%23fff' stroke-width='1.5' d='M39.255 11.748c0-2.341-1.916-4.226-4.263-4.226s-4.261 1.885-4.261 4.226 1.915 4.226 4.261 4.226 4.263-1.885 4.263-4.226Z'/%3E%3Cpath fill='%232fc6f6' stroke='%23fff' stroke-width='1.5' d='M34.147 11.748c0-2.341-1.915-4.226-4.262-4.226s-4.262 1.885-4.262 4.226 1.915 4.226 4.262 4.226 4.262-1.885 4.262-4.226Z'/%3E%3Crect width='11.494' height='1.896' x='52.553' y='10.8' fill='%23a8adb4' opacity='.4' rx='.948'/%3E%3Cg filter='url(%23g)'%3E%3Cellipse cx='46.168' cy='40.504' fill='%23fff' rx='19.157' ry='18.96'/%3E%3C/g%3E%3Cpath fill='%2300ace3' fill-rule='evenodd' d='M37.868 30.919h5.534c.764 0 1.384.613 1.384 1.369v5.477c0 .756-.62 1.37-1.384 1.37h-5.534a1.376 1.376 0 0 1-1.384-1.37v-5.477c0-.756.62-1.37 1.384-1.37m0 10.954h5.534c.764 0 1.384.613 1.384 1.37v5.477c0 .756-.62 1.37-1.384 1.37h-5.534a1.376 1.376 0 0 1-1.384-1.37v-5.477c0-.757.62-1.37 1.384-1.37m11.76-8.9v4.108h4.15v-4.109zm-.692-2.054h5.534c.764 0 1.384.613 1.384 1.369v5.477c0 .756-.62 1.37-1.384 1.37h-5.534a1.377 1.377 0 0 1-1.383-1.37v-5.477c0-.756.62-1.37 1.383-1.37m0 10.954h5.534c.764 0 1.384.613 1.384 1.37v5.477c0 .756-.62 1.37-1.384 1.37h-5.534a1.376 1.376 0 0 1-1.383-1.37v-5.477c0-.757.62-1.37 1.383-1.37' clip-rule='evenodd' opacity='.8'/%3E%3C/g%3E%3C/g%3E%3Cdefs%3E%3CclipPath id='a'%3E%3Cpath fill='%23fff' d='M0 0h103v68H0z'/%3E%3C/clipPath%3E%3CclipPath id='b'%3E%3Cpath fill='%23fff' d='M-3-5h106v79H-3z'/%3E%3C/clipPath%3E%3CclipPath id='c'%3E%3Cpath fill='%23fff' d='M-42.59-26.488h146.23v104.28H-42.59z'/%3E%3C/clipPath%3E%3Cfilter id='d' width='85.904' height='59.824' x='3.217' y='10.696' color-interpolation-filters='sRGB' filterUnits='userSpaceOnUse'%3E%3CfeFlood flood-opacity='0' result='BackgroundImageFix'/%3E%3CfeColorMatrix in='SourceAlpha' result='hardAlpha' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0'/%3E%3CfeOffset dy='2'/%3E%3CfeGaussianBlur stdDeviation='2'/%3E%3CfeComposite in2='hardAlpha' operator='out'/%3E%3CfeColorMatrix values='0 0 0 0 0.025382 0 0 0 0 0.275095 0 0 0 0 0.358333 0 0 0 0.06 0'/%3E%3CfeBlend in2='BackgroundImageFix' result='effect1_dropShadow_7990_717214'/%3E%3CfeBlend in='SourceGraphic' in2='effect1_dropShadow_7990_717214' result='shape'/%3E%3C/filter%3E%3Cfilter id='f' width='54.398' height='21.068' x='18.65' y='2.913' color-interpolation-filters='sRGB' filterUnits='userSpaceOnUse'%3E%3CfeFlood flood-opacity='0' result='BackgroundImageFix'/%3E%3CfeColorMatrix in='SourceAlpha' result='hardAlpha' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0'/%3E%3CfeOffset dy='1.699'/%3E%3CfeGaussianBlur stdDeviation='2.265'/%3E%3CfeComposite in2='hardAlpha' operator='out'/%3E%3CfeColorMatrix values='0 0 0 0 0.423529 0 0 0 0 0.423529 0 0 0 0 0.423529 0 0 0 0.1 0'/%3E%3CfeBlend in2='BackgroundImageFix' result='effect1_dropShadow_7990_717214'/%3E%3CfeBlend in='SourceGraphic' in2='effect1_dropShadow_7990_717214' result='shape'/%3E%3C/filter%3E%3Cfilter id='g' width='52.461' height='52.069' x='19.937' y='16.828' color-interpolation-filters='sRGB' filterUnits='userSpaceOnUse'%3E%3CfeFlood flood-opacity='0' result='BackgroundImageFix'/%3E%3CfeColorMatrix in='SourceAlpha' result='hardAlpha' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0'/%3E%3CfeOffset dy='2.358'/%3E%3CfeGaussianBlur stdDeviation='3.537'/%3E%3CfeComposite in2='hardAlpha' operator='out'/%3E%3CfeColorMatrix values='0 0 0 0 0.423529 0 0 0 0 0.423529 0 0 0 0 0.423529 0 0 0 0.12 0'/%3E%3CfeBlend in2='BackgroundImageFix' result='effect1_dropShadow_7990_717214'/%3E%3CfeBlend in='SourceGraphic' in2='effect1_dropShadow_7990_717214' result='shape'/%3E%3C/filter%3E%3ClinearGradient id='e' x1='45.86' x2='45.86' y1='22.494' y2='64.52' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23fff' stop-opacity='.4'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='.8'/%3E%3C/linearGradient%3E%3C/defs%3E%3C/svg%3E");
+	/* the sizes of the row: the panel counts how many items fit off these very values */
+	--im-market-apps-panel__width_item: 120px;
+	--im-market-apps-panel__width_item-short: 40px;
+	--im-market-apps-panel__gap_items: 6px;
+	--im-market-apps-panel__gap_items-short: 0px;
+
+	container-type: inline-size;
 }
 
 .bx-im-market-apps-panel__container {
@@ -1109,15 +1245,19 @@
 	padding: 0 14px;
 }
 
+/* The row takes what the show more button leaves, and that width is what the panel measures: the
+   items it shows are counted from it, so the row never holds one it would have to cut. */
 .bx-im-market-apps-panel__items-container {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--im-market-apps-panel__gap_items);
 	overflow: hidden;
+	flex: 1 1 auto;
+	min-width: 0;
 }
 
 .bx-im-market-apps-panel__items-container.--short {
-	gap: 0;
+	gap: var(--im-market-apps-panel__gap_items-short);
 }
 
 .bx-im-market-apps-panel__more-items-button {
@@ -1142,12 +1282,14 @@
 }
 
 /*empty state*/
+/* A height and not a floor would cut the invitation as soon as it wraps, and in a narrow panel it
+   wraps. */
 .bx-im-market-apps-panel__empty-state-container {
 	display: flex;
 	align-items: center;
 	gap: 22px;
 	overflow: hidden;
-	height: 69px;
+	min-height: 69px;
 	border-bottom: 1px solid var(--im-market-apps-panel__border-color_container);
 }
 
@@ -1163,11 +1305,25 @@
 	font: var(--ui-font-size-lg)/var(--ui-font-line-height-2xs) var(--ui-font-family-primary);
 	font-weight: var(--ui-font-weight-medium);
 	color: var(--im-market-apps-panel__color_empty-state-text);
+	min-width: 0;
 }
 
 .bx-im-market-apps-panel__empty-state-link {
 	cursor: pointer;
 	color: var(--im-market-apps-panel__color_empty-state-link);
+}
+
+/* In the column of a thread the illustration takes the room the invitation needs, and the invitation
+   is what the empty state is for. The indent it used to give the text is then given by the padding,
+   the one the row of applications carries above. */
+@container (max-width: 400px) {
+	.bx-im-market-apps-panel__empty-state-container {
+		padding: 0 14px;
+	}
+
+	.bx-im-market-apps-panel__empty-state-icon {
+		display: none;
+	}
 }
 
 .bx-im-market-app-item__container {
@@ -1177,7 +1333,7 @@
 }
 
 .bx-im-market-app-item__container {
-	width: 120px;
+	width: var(--im-market-apps-panel__width_item);
 	height: 40px;
 	padding: 6px 8px;
 	display: flex;
@@ -1187,7 +1343,7 @@
 }
 
 .bx-im-market-app-item__container.--short {
-	width: 40px;
+	width: var(--im-market-apps-panel__width_item-short);
 	padding: 6px;
 }
 
@@ -1219,6 +1375,9 @@
 	font: var(--im-font-size-xs)/var(--im-font-line-height-2xs) var(--im-font-family-system);
 	color: var(--im-market-app-item__color_item-text);
 	overflow: hidden;
+	/* without a floor of its own the title holds the whole pill at the width of the name and the row
+	   is cut instead of yielding */
+	min-width: 0;
 }
 
 .bx-im-market-app-item__title-text {
@@ -1336,6 +1495,69 @@
 	text-overflow: ellipsis;
 	overflow: hidden;
 	white-space: nowrap;
+}
+
+.bx-im-textarea-scheduled-send-button {
+	position: relative;
+	display: flex;
+}
+
+.bx-im-textarea-scheduled-send-button__more {
+	position: absolute;
+	/* the icon box of the mockup is 20x20; it sits flush above the send button */
+	top: -20px;
+	right: 8px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	appearance: none;
+	-webkit-appearance: none;
+	cursor: pointer;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 200ms ease;
+}
+
+.bx-im-textarea-scheduled-send-button:hover .bx-im-textarea-scheduled-send-button__more,
+.bx-im-textarea-scheduled-send-button__send:focus-visible ~ .bx-im-textarea-scheduled-send-button__more,
+.bx-im-textarea-scheduled-send-button__more:focus-visible,
+.bx-im-textarea-scheduled-send-button__more[aria-expanded="true"] {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.bx-im-textarea-scheduled-send-promo {
+	background: var(--ui-color-accent-soft-element-blue);
+}
+
+.bx-im-textarea-scheduled-send-promo.popup-window .popup-window-angly--arrow {
+	border-radius: 4px;
+	background: var(--ui-color-accent-soft-element-blue);
+}
+
+.bx-im-textarea-scheduled-send-promo__content {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.bx-im-textarea-scheduled-send-promo__title {
+	color: var(--ui-color-base-white-fixed);
+}
+
+.bx-im-textarea-scheduled-send-promo__text {
+	color: var(--ui-color-base-7);
+}
+
+.bx-im-textarea-scheduled-send-promo__accept {
+	align-self: flex-start;
+	margin-top: var(--ui-space-stack-xs);
 }
 
 .bx-im-slash-command-content__container {
@@ -1530,6 +1752,23 @@
 	padding: var(--ui-space-inset-sm) var(--ui-space-inset-xs);
 	border-top: 1px solid var(--im-file-popup__background-color_separator);
 	color: var(--ui-color-base-2);
+}
+
+.bx-im-voice-recorder-promo {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs2);
+	/* the close cross of the popup stands in the top right corner, and the text stops before it */
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-xl) var(--ui-space-inset-sm) var(--ui-space-inset-sm);
+	color: var(--ui-color-base-0);
+}
+
+.bx-im-voice-recorder-promo__text {
+	color: var(--ui-color-base-2);
+}
+
+.bx-im-voice-recorder-promo-popup.popup-window .popup-window-close-icon {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary-alt-2);
 }
 
 .bx-im-upload-preview-popup-preparing {
@@ -2279,36 +2518,8 @@ html[data-input-modality="keyboard"] .bx-im-upload-preview__message-text__wrappe
 	cursor: default;
 }
 
+/* the copy inside the panel carries no mark of its own: the recording is already marked to the left
+   of the wave, and two marks of one thing read as two things */
 .bx-im-voice-recorder-button.--recording {
-	position: relative;
 	cursor: default;
-}
-
-.bx-im-voice-recorder-button.--recording::after {
-	content: '';
-	position: absolute;
-	top: calc(var(--ui-size-3xs) * -1);
-	right: calc(var(--ui-size-3xs) * -1);
-	width: var(--ui-size-xs);
-	height: var(--ui-size-xs);
-	background-color: var(--ui-color-accent-main-alert);
-	border: var(--ui-size-3xs) solid var(--ui-color-bg-content-primary);
-	border-radius: var(--ui-border-radius-circle);
-}
-
-.bx-im-voice-recorder-promo {
-	display: flex;
-	flex-direction: column;
-	gap: var(--ui-space-stack-2xs2);
-	/* the close cross of the popup stands in the top right corner, and the text stops before it */
-	padding: var(--ui-space-inset-sm) var(--ui-space-inset-xl) var(--ui-space-inset-sm) var(--ui-space-inset-sm);
-	color: var(--ui-color-base-0);
-}
-
-.bx-im-voice-recorder-promo__text {
-	color: var(--ui-color-base-2);
-}
-
-.bx-im-voice-recorder-promo-popup.popup-window .popup-window-close-icon {
-	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary-alt-2);
 }

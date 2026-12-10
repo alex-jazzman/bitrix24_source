@@ -9,7 +9,9 @@ return [
 	'js' => 'dist/scrum-manager.bundle.js',
 	'rel' => [
 		'main.core',
+		'main.popup',
 		'tasks.v2.const',
+		'ui.a11y',
 	],
 	'skip_core' => false,
 ];

@@ -23,8 +23,8 @@
 
 .bx-im-chat__vote-container {
 	position: relative;
-	min-width: 410px;
-	max-width: 500px;
+	width: 410px;
+	max-width: min(500px, 100%);
 	border-radius: 6px;
 	background: var(--ui-color-background-primary);
 }

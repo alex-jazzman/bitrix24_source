@@ -94,9 +94,9 @@ export class SettingsPanel
 					return;
 				}
 
-				body.style.overflow = 'hidden';
+				Dom.style(body, 'overflow', 'hidden');
 				void body.offsetHeight;
-				body.style.overflow = '';
+				Dom.style(body, 'overflow', null);
 				window.dispatchEvent(new Event('resize'));
 			},
 		);

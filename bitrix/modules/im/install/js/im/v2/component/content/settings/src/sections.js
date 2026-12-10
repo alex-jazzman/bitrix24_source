@@ -5,6 +5,10 @@ export const SectionMetaData = {
 		name: Loc.getMessage('IM_CONTENT_SETTINGS_SECTION_LIST_APPEARANCE_MSGVER_1'),
 		icon: 'fa-solid fa-brush',
 	},
+	sound: {
+		name: Loc.getMessage('IM_CONTENT_SETTINGS_SECTION_LIST_SOUND'),
+		icon: 'fa-solid fa-volume-high',
+	},
 	notification: {
 		name: Loc.getMessage('IM_CONTENT_SETTINGS_SECTION_LIST_NOTIFICATION'),
 		icon: 'fa-solid fa-bell',

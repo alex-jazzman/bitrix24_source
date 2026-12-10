@@ -1,517 +1,469 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports,main_popup,currency_currencyCore,main_core) {
+(function (exports, main_core, main_popup, currency_currencyCore) {
 	'use strict';
 
-	var _templateObject;
-	function _classPrivateMethodInitSpec(obj, privateSet) { _checkPrivateRedeclaration(obj, privateSet); privateSet.add(obj); }
-	function _classPrivateFieldInitSpec(obj, privateMap, value) { _checkPrivateRedeclaration(obj, privateMap); privateMap.set(obj, value); }
-	function _checkPrivateRedeclaration(obj, privateCollection) { if (privateCollection.has(obj)) { throw new TypeError("Cannot initialize the same private elements twice on an object"); } }
-	function _classPrivateMethodGet(receiver, privateSet, fn) { if (!privateSet.has(receiver)) { throw new TypeError("attempted to get private field on non-instance"); } return fn; }
-	var _chartId = /*#__PURE__*/new WeakMap();
-	var _chart = /*#__PURE__*/new WeakMap();
-	var _chartPopup = /*#__PURE__*/new WeakMap();
-	var _isChartCommon = /*#__PURE__*/new WeakMap();
-	var _onChartClick = /*#__PURE__*/new WeakMap();
-	var _onSeriesLabelLoadHandler = /*#__PURE__*/new WeakMap();
-	var _legendIsPrepared = /*#__PURE__*/new WeakMap();
-	var _axes = /*#__PURE__*/new WeakMap();
-	var _seriesList = /*#__PURE__*/new WeakMap();
-	var _seriesLoadedLen = /*#__PURE__*/new WeakMap();
-	var _isPopupEnabled = /*#__PURE__*/new WeakMap();
-	var _initializeChart = /*#__PURE__*/new WeakSet();
-	var _initColumnsTitle = /*#__PURE__*/new WeakSet();
-	var _initAxes = /*#__PURE__*/new WeakSet();
-	var _initColumnsData = /*#__PURE__*/new WeakSet();
-	var _initSeries = /*#__PURE__*/new WeakSet();
-	var _onSeriesLoaded = /*#__PURE__*/new WeakSet();
-	var _prepareChartLegend = /*#__PURE__*/new WeakSet();
-	var _onChartLoaded = /*#__PURE__*/new WeakSet();
-	var _bindPopupEvents = /*#__PURE__*/new WeakSet();
-	var _onStuckMouseOver = /*#__PURE__*/new WeakSet();
-	var _onStuckMouseOut = /*#__PURE__*/new WeakSet();
-	var StackedBarChart = /*#__PURE__*/function () {
-	  function StackedBarChart(props) {
-	    babelHelpers.classCallCheck(this, StackedBarChart);
-	    _classPrivateMethodInitSpec(this, _onStuckMouseOut);
-	    _classPrivateMethodInitSpec(this, _onStuckMouseOver);
-	    _classPrivateMethodInitSpec(this, _bindPopupEvents);
-	    _classPrivateMethodInitSpec(this, _onChartLoaded);
-	    _classPrivateMethodInitSpec(this, _prepareChartLegend);
-	    _classPrivateMethodInitSpec(this, _onSeriesLoaded);
-	    _classPrivateMethodInitSpec(this, _initSeries);
-	    _classPrivateMethodInitSpec(this, _initColumnsData);
-	    _classPrivateMethodInitSpec(this, _initAxes);
-	    _classPrivateMethodInitSpec(this, _initColumnsTitle);
-	    _classPrivateMethodInitSpec(this, _initializeChart);
-	    _classPrivateFieldInitSpec(this, _chartId, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec(this, _chart, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec(this, _chartPopup, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec(this, _isChartCommon, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec(this, _onChartClick, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec(this, _onSeriesLabelLoadHandler, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec(this, _legendIsPrepared, {
-	      writable: true,
-	      value: false
-	    });
-	    _classPrivateFieldInitSpec(this, _axes, {
-	      writable: true,
-	      value: {
-	        categoryAxis: am4charts.CategoryAxis,
-	        valueAxis: am4charts.ValueAxis
-	      }
-	    });
-	    _classPrivateFieldInitSpec(this, _seriesList, {
-	      writable: true,
-	      value: []
-	    });
-	    _classPrivateFieldInitSpec(this, _seriesLoadedLen, {
-	      writable: true,
-	      value: 0
-	    });
-	    _classPrivateFieldInitSpec(this, _isPopupEnabled, {
-	      writable: true,
-	      value: void 0
-	    });
-	    babelHelpers.classPrivateFieldSet(this, _isPopupEnabled, props === null || props === void 0 ? void 0 : props.isPopupEnabled);
-	    babelHelpers.classPrivateFieldSet(this, _chartPopup, null);
-	    babelHelpers.classPrivateFieldSet(this, _onChartClick, props.onChartClick);
-	    babelHelpers.classPrivateFieldSet(this, _onSeriesLabelLoadHandler, props === null || props === void 0 ? void 0 : props.onSeriesLabelLoad);
-	    _classPrivateMethodGet(this, _initializeChart, _initializeChart2).call(this, props.chartProps);
-	  }
-	  babelHelpers.createClass(StackedBarChart, null, [{
-	    key: "formPopupContent",
-	    value: function formPopupContent(color, title, innerContent) {
-	      return main_core.Tag.render(_templateObject || (_templateObject = babelHelpers.taggedTemplateLiteral(["\n\t\t\t<div id=\"chart-popup-template\" class=\"stacked-bar-chart-popup\" style=\"border-color: ", ";\">\n\t\t\t\t<div class=\"stacked-bar-chart-popup-head\">\n\t\t\t\t\t<div id=\"chart-popup-template-title\" class=\"stacked-bar-chart-popup-title\">", "</div>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"stacked-bar-chart-popup-main\">\n\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info\">\n\t\t\t\t\t\t", "\n\t\t\t\t\t</div>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t"])), color, title, innerContent);
-	    }
-	  }, {
-	    key: "createSeries",
-	    value: function createSeries(seriesData) {
-	      var series = new am4charts.ColumnSeries();
-	      series.dataFields.valueY = seriesData.id;
-	      series.dataFields.categoryX = 'id';
-	      series.stacked = true;
-	      series.name = seriesData.title;
-	      series.fill = am4core.color(seriesData.color);
-	      series.stroke = am4core.color('#ffffff');
-	      return series;
-	    }
-	  }]);
-	  return StackedBarChart;
-	}();
-	function _initializeChart2(chartProps) {
-	  var _this = this;
-	  window.am4core.useTheme(am4themes_animated);
-	  babelHelpers.classPrivateFieldSet(this, _chartId, chartProps.id);
-	  babelHelpers.classPrivateFieldSet(this, _chart, am4core.create(babelHelpers.classPrivateFieldGet(this, _chartId), am4charts.XYChart));
-	  babelHelpers.classPrivateFieldGet(this, _chart).data = [];
-	  babelHelpers.classPrivateFieldGet(this, _chart).zoomOutButton.readerTitle = main_core.Loc.getMessage('STORE_CHART_ZOOMOUT_TITLE');
-	  babelHelpers.classPrivateFieldGet(this, _chart).legend = new am4charts.Legend();
-	  babelHelpers.classPrivateFieldGet(this, _chart).legend.position = 'bottom';
-	  _classPrivateMethodGet(this, _initAxes, _initAxes2).call(this);
-	  _classPrivateMethodGet(this, _initColumnsData, _initColumnsData2).call(this, chartProps.columns);
-	  _classPrivateMethodGet(this, _initSeries, _initSeries2).call(this, chartProps.seriesList);
-	  if (chartProps.isCommonChart) {
-	    babelHelpers.classPrivateFieldGet(this, _axes).categoryAxis.renderer.labels.template.html = chartProps.label;
-	  }
-	  babelHelpers.classPrivateFieldGet(this, _chart).events.on("inited", function () {
-	    _classPrivateMethodGet(_this, _onChartLoaded, _onChartLoaded2).call(_this);
-	  });
-	}
-	function _initColumnsTitle2() {
-	  var _this2 = this;
-	  babelHelpers.classPrivateFieldGet(this, _chart).data.forEach(function (columnData) {
-	    babelHelpers.classPrivateFieldGet(_this2, _axes).categoryAxis.dataItemsByCategory.getKey(columnData['id']).text = columnData['name'];
-	  });
-	}
-	function _initAxes2() {
-	  babelHelpers.classPrivateFieldGet(this, _axes).categoryAxis = babelHelpers.classPrivateFieldGet(this, _chart).xAxes.push(new am4charts.CategoryAxis());
-	  babelHelpers.classPrivateFieldGet(this, _axes).categoryAxis.dataFields.category = 'id';
-	  babelHelpers.classPrivateFieldGet(this, _axes).categoryAxis.renderer.grid.template.opacity = 0;
-	  babelHelpers.classPrivateFieldGet(this, _axes).valueAxis = babelHelpers.classPrivateFieldGet(this, _chart).yAxes.push(new am4charts.ValueAxis());
-	  babelHelpers.classPrivateFieldGet(this, _axes).valueAxis.min = 0;
-	  babelHelpers.classPrivateFieldGet(this, _axes).valueAxis.renderer.grid.template.opacity = 0;
-	  babelHelpers.classPrivateFieldGet(this, _axes).valueAxis.renderer.ticks.template.strokeOpacity = 0.5;
-	  babelHelpers.classPrivateFieldGet(this, _axes).valueAxis.renderer.ticks.template.length = 10;
-	  babelHelpers.classPrivateFieldGet(this, _axes).valueAxis.renderer.line.strokeOpacity = 0.5;
-	  babelHelpers.classPrivateFieldGet(this, _axes).valueAxis.renderer.baseGrid.disabled = true;
-	  babelHelpers.classPrivateFieldGet(this, _axes).valueAxis.renderer.minGridDistance = 40;
-	  babelHelpers.classPrivateFieldGet(this, _axes).valueAxis.calculateTotals = true;
+	class StackedBarChart {
+		#chartId;
+		#chart;
+		#chartPopup;
+		#isChartCommon;
+		#onChartClick;
+		#onSeriesLabelLoadHandler;
+		#legendIsPrepared = false;
+		#axes = {
+			categoryAxis: am4charts.CategoryAxis,
+			valueAxis: am4charts.ValueAxis
+		};
+		#seriesList = [];
+		#seriesLoadedLen = 0;
+		#isPopupEnabled;
+		constructor(props) {
+			this.#isPopupEnabled = props?.isPopupEnabled;
+			this.#chartPopup = null;
+			this.#onChartClick = props.onChartClick;
+			this.#onSeriesLabelLoadHandler = props?.onSeriesLabelLoad;
+			this.#initializeChart(props.chartProps);
+		}
+		#initializeChart(chartProps) {
+			window.am4core.useTheme(am4themes_animated);
+			this.#chartId = chartProps.id;
+			this.#chart = am4core.create(this.#chartId, am4charts.XYChart);
+			this.#chart.data = [];
+			this.#chart.zoomOutButton.readerTitle = main_core.Loc.getMessage('STORE_CHART_ZOOMOUT_TITLE');
+			this.#chart.legend = new am4charts.Legend();
+			this.#chart.legend.position = 'bottom';
+			this.#initAxes();
+			this.#initColumnsData(chartProps.columns);
+			this.#initSeries(chartProps.seriesList);
+			if (chartProps.isCommonChart) {
+				this.#axes.categoryAxis.renderer.labels.template.html = chartProps.label;
+			}
+			this.#chart.events.on("inited", () => {
+				this.#onChartLoaded();
+			});
+			this.#renderAccessibleSummary(chartProps);
+		}
 
-	  // some space needed for the total label
-	  babelHelpers.classPrivateFieldGet(this, _axes).categoryAxis.renderer.labels.template.marginRight = 40;
-	}
-	function _initColumnsData2(columnsData) {
-	  babelHelpers.classPrivateFieldGet(this, _chart).data = columnsData.map(function (columnData) {
-	    columnData.id = columnData.id ? columnData.id : BX.util.getRandomString(4);
-	    return columnData;
-	  });
-	}
-	function _initSeries2(seriesList) {
-	  var _this3 = this;
-	  var emptySeries = StackedBarChart.createSeries({
-	    id: 5,
-	    title: 'empty',
-	    color: '#ffffff'
-	  });
-	  emptySeries.hiddenInLegend = true;
-	  emptySeries.maskBullets = false;
-	  babelHelpers.classPrivateFieldGet(this, _chart).series.push(emptySeries);
-	  seriesList.sort(function (firstSeries, secondSeries) {
-	    if (!firstSeries.weight) {
-	      return -1;
-	    }
-	    if (firstSeries.weight < secondSeries.weight) {
-	      return 1;
-	    } else if (firstSeries.weight > secondSeries.weight) {
-	      return -1;
-	    }
-	    return 0;
-	  });
-	  seriesList.forEach(function (seriesData) {
-	    var _this$seriesLoadedLen, _this$seriesLoadedLen2;
-	    var seriesObject = babelHelpers.classPrivateFieldGet(_this3, _chart).series.push(StackedBarChart.createSeries(seriesData));
-	    babelHelpers.classPrivateFieldGet(_this3, _seriesList)[seriesData.id] = [seriesData, seriesObject];
-	    babelHelpers.classPrivateFieldSet(_this3, _seriesLoadedLen, (_this$seriesLoadedLen = babelHelpers.classPrivateFieldGet(_this3, _seriesLoadedLen), _this$seriesLoadedLen2 = _this$seriesLoadedLen++, _this$seriesLoadedLen)), _this$seriesLoadedLen2;
-	    seriesObject.events.on("inited", function (eventObject) {
-	      _classPrivateMethodGet(_this3, _onSeriesLoaded, _onSeriesLoaded2).call(_this3, eventObject.target, seriesData.id);
-	    }, _this3);
-	  });
-	}
-	function _onSeriesLoaded2(event, seriesId) {
-	  if (babelHelpers.classPrivateFieldGet(this, _chart).legend.labels.values.length === babelHelpers.classPrivateFieldGet(this, _seriesLoadedLen)) {
-	    _classPrivateMethodGet(this, _prepareChartLegend, _prepareChartLegend2).call(this);
-	  }
-	  if (babelHelpers.classPrivateFieldGet(this, _isPopupEnabled)) {
-	    _classPrivateMethodGet(this, _bindPopupEvents, _bindPopupEvents2).call(this, event, seriesId);
-	  }
-	}
-	function _prepareChartLegend2() {
-	  if (babelHelpers.classPrivateFieldGet(this, _legendIsPrepared)) {
-	    return;
-	  } else {
-	    babelHelpers.classPrivateFieldSet(this, _legendIsPrepared, true);
-	  }
-	  if (babelHelpers.classPrivateFieldGet(this, _onSeriesLabelLoadHandler) instanceof Function) {
-	    babelHelpers.classPrivateFieldGet(this, _onSeriesLabelLoadHandler).call(this, babelHelpers.classPrivateFieldGet(this, _chart).legend.labels.values);
-	  }
-	}
-	function _onChartLoaded2() {
-	  if (!babelHelpers.classPrivateFieldGet(this, _isChartCommon)) {
-	    _classPrivateMethodGet(this, _initColumnsTitle, _initColumnsTitle2).call(this);
-	  } else {
-	    babelHelpers.classPrivateFieldGet(this, _axes).categoryAxis.dataItemsByCategory.getKey('0').text = '';
-	  }
-	}
-	function _bindPopupEvents2(seriesObject, seriesId) {
-	  var _this4 = this;
-	  var _loop = function _loop() {
-	    var _babelHelpers$classPr = babelHelpers.slicedToArray(babelHelpers.classPrivateFieldGet(_this4, _seriesList)[seriesId], 1),
-	      series = _babelHelpers$classPr[0];
-	    var column = {
-	      columnObject: seriesObject.columns.getIndex(i),
-	      columnSeries: series,
-	      storedData: babelHelpers.classPrivateFieldGet(_this4, _chart).data[i]
-	    };
-	    main_core.Event.bind(column.columnObject.group.node, 'mouseover', _classPrivateMethodGet(_this4, _onStuckMouseOver, _onStuckMouseOver2).bind(_this4, column));
-	    main_core.Event.bind(column.columnObject.group.node, 'mouseout', _classPrivateMethodGet(_this4, _onStuckMouseOut, _onStuckMouseOut2).bind(_this4, column));
-	    if (babelHelpers.classPrivateFieldGet(_this4, _onChartClick)) {
-	      column.columnObject.group.node.style.cursor = 'pointer';
-	      main_core.Event.bind(column.columnObject.group.node, 'click', function () {
-	        return babelHelpers.classPrivateFieldGet(_this4, _onChartClick).call(_this4, column.storedData, series);
-	      });
-	    }
-	  };
-	  for (var i = 0; i < seriesObject.columns.length; i++) {
-	    _loop();
-	  }
-	}
-	function _onStuckMouseOver2(column) {
-	  var _column$columnSeries;
-	  var popupContent = (_column$columnSeries = column.columnSeries) === null || _column$columnSeries === void 0 ? void 0 : _column$columnSeries.getPopupContent(column.storedData);
-	  if (popupContent && !babelHelpers.classPrivateFieldGet(this, _chartPopup)) {
-	    var popupTitle = column.columnSeries.title;
-	    if (babelHelpers["typeof"](popupContent) === 'object') {
-	      popupTitle = popupContent.title ? popupContent.title : popupTitle;
-	      popupContent = popupContent.content;
-	    }
-	    babelHelpers.classPrivateFieldSet(this, _chartPopup, new main_popup.Popup("stacked-bar-chart-popup-".concat(BX.util.getRandomString(4)), column.columnObject.group.node, {
-	      content: StackedBarChart.formPopupContent(column.columnSeries.color, popupTitle, popupContent),
-	      bindOptions: {
-	        position: "top"
-	      },
-	      offsetLeft: 30,
-	      offsetTop: -1,
-	      noAllPaddings: true,
-	      autoHide: false,
-	      draggable: {
-	        restrict: false
-	      },
-	      cacheable: false
-	    }));
-	    babelHelpers.classPrivateFieldGet(this, _chartPopup).show();
-	  }
-	}
-	function _onStuckMouseOut2(column) {
-	  if (babelHelpers.classPrivateFieldGet(this, _chartPopup)) {
-	    babelHelpers.classPrivateFieldGet(this, _chartPopup).close();
-	    babelHelpers.classPrivateFieldGet(this, _chartPopup).destroy();
-	    babelHelpers.classPrivateFieldSet(this, _chartPopup, null);
-	  }
+		/**
+		 * The chart is drawn on a canvas-like SVG: screen readers get its name and a text list of the values.
+		 */
+		#renderAccessibleSummary(chartProps) {
+			const container = document.getElementById(chartProps.id);
+			if (!container || !chartProps.accessibleName) {
+				return;
+			}
+			this.#chart.readerTitle = chartProps.accessibleName;
+			const formatValue = chartProps.formatValue ?? (value => String(value));
+			const summary = main_core.Tag.render`<ul class="catalog-store-chart-summary"></ul>`;
+			summary.setAttribute('aria-label', chartProps.accessibleName);
+			chartProps.columns.forEach(column => {
+				chartProps.seriesList.forEach(series => {
+					if (column[series.id] === undefined) {
+						return;
+					}
+					const item = main_core.Tag.render`<li></li>`;
+					const replacements = {
+						'#STORE_NAME#': column.name,
+						'#SERIES#': series.title,
+						'#VALUE#': StackedBarChart.toPlainText(formatValue(Number(column[series.id])))
+					};
+					item.textContent = main_core.Type.isStringFilled(column.name) ? main_core.Loc.getMessage('CATALOG_STORE_CHART_COLUMN_ARIA', replacements) : main_core.Loc.getMessage('CATALOG_STORE_CHART_TOTAL_ARIA', replacements);
+					summary.append(item);
+				});
+			});
+			container.after(summary);
+		}
+		#initColumnsTitle() {
+			this.#chart.data.forEach(columnData => {
+				this.#axes.categoryAxis.dataItemsByCategory.getKey(columnData['id']).text = columnData['name'];
+			});
+		}
+		#initAxes() {
+			this.#axes.categoryAxis = this.#chart.xAxes.push(new am4charts.CategoryAxis());
+			this.#axes.categoryAxis.dataFields.category = 'id';
+			this.#axes.categoryAxis.renderer.grid.template.opacity = 0;
+			this.#axes.valueAxis = this.#chart.yAxes.push(new am4charts.ValueAxis());
+			this.#axes.valueAxis.min = 0;
+			this.#axes.valueAxis.renderer.grid.template.opacity = 0;
+			this.#axes.valueAxis.renderer.ticks.template.strokeOpacity = 0.5;
+			this.#axes.valueAxis.renderer.ticks.template.length = 10;
+			this.#axes.valueAxis.renderer.line.strokeOpacity = 0.5;
+			this.#axes.valueAxis.renderer.baseGrid.disabled = true;
+			this.#axes.valueAxis.renderer.minGridDistance = 40;
+			this.#axes.valueAxis.calculateTotals = true;
+
+			// some space needed for the total label
+			this.#axes.categoryAxis.renderer.labels.template.marginRight = 40;
+		}
+		#initColumnsData(columnsData) {
+			this.#chart.data = columnsData.map(columnData => {
+				columnData.id = columnData.id ? columnData.id : BX.util.getRandomString(4);
+				return columnData;
+			});
+		}
+		#initSeries(seriesList) {
+			const emptySeries = StackedBarChart.createSeries({
+				id: 5,
+				title: 'empty',
+				color: '#ffffff'
+			});
+			emptySeries.hiddenInLegend = true;
+			emptySeries.maskBullets = false;
+			this.#chart.series.push(emptySeries);
+			seriesList.sort((firstSeries, secondSeries) => {
+				if (!firstSeries.weight) {
+					return -1;
+				}
+				if (firstSeries.weight < secondSeries.weight) {
+					return 1;
+				} else if (firstSeries.weight > secondSeries.weight) {
+					return -1;
+				}
+				return 0;
+			});
+			seriesList.forEach(seriesData => {
+				const seriesObject = this.#chart.series.push(StackedBarChart.createSeries(seriesData));
+				this.#seriesList[seriesData.id] = [seriesData, seriesObject];
+				this.#seriesLoadedLen++;
+				seriesObject.events.on("inited", eventObject => {
+					this.#onSeriesLoaded(eventObject.target, seriesData.id);
+				}, this);
+			});
+		}
+		#onSeriesLoaded(event, seriesId) {
+			if (this.#chart.legend.labels.values.length === this.#seriesLoadedLen) {
+				this.#prepareChartLegend();
+			}
+			if (this.#isPopupEnabled) {
+				this.#bindPopupEvents(event, seriesId);
+			}
+		}
+		#prepareChartLegend() {
+			if (this.#legendIsPrepared) {
+				return;
+			} else {
+				this.#legendIsPrepared = true;
+			}
+			if (this.#onSeriesLabelLoadHandler instanceof Function) {
+				this.#onSeriesLabelLoadHandler(this.#chart.legend.labels.values);
+			}
+		}
+		#onChartLoaded() {
+			if (!this.#isChartCommon) {
+				this.#initColumnsTitle();
+			} else {
+				this.#axes.categoryAxis.dataItemsByCategory.getKey('0').text = '';
+			}
+		}
+		#bindPopupEvents(seriesObject, seriesId) {
+			for (let i = 0; i < seriesObject.columns.length; i++) {
+				const [series] = this.#seriesList[seriesId];
+				const column = {
+					columnObject: seriesObject.columns.getIndex(i),
+					columnSeries: series,
+					storedData: this.#chart.data[i]
+				};
+				main_core.Event.bind(column.columnObject.group.node, 'mouseover', this.#onStuckMouseOver.bind(this, column));
+				main_core.Event.bind(column.columnObject.group.node, 'mouseout', this.#onStuckMouseOut.bind(this, column));
+				if (this.#onChartClick) {
+					column.columnObject.group.node.style.cursor = 'pointer';
+					main_core.Event.bind(column.columnObject.group.node, 'click', () => this.#onChartClick(column.storedData, series));
+				}
+			}
+		}
+		#onStuckMouseOver(column) {
+			let popupContent = column.columnSeries?.getPopupContent(column.storedData);
+			if (popupContent && !this.#chartPopup) {
+				let popupTitle = column.columnSeries.title;
+				if (typeof popupContent === 'object') {
+					popupTitle = popupContent.title ? popupContent.title : popupTitle;
+					popupContent = popupContent.content;
+				}
+				this.#chartPopup = new main_popup.Popup(`stacked-bar-chart-popup-${BX.util.getRandomString(4)}`, column.columnObject.group.node, {
+					content: StackedBarChart.formPopupContent(column.columnSeries.color, popupTitle, popupContent),
+					bindOptions: {
+						position: "top"
+					},
+					offsetLeft: 30,
+					offsetTop: -1,
+					noAllPaddings: true,
+					autoHide: false,
+					draggable: {
+						restrict: false
+					},
+					cacheable: false
+				});
+				this.#chartPopup.show();
+			}
+		}
+		#onStuckMouseOut(column) {
+			if (this.#chartPopup) {
+				this.#chartPopup.close();
+				this.#chartPopup.destroy();
+				this.#chartPopup = null;
+			}
+		}
+		static formPopupContent(color, title, innerContent) {
+			return main_core.Tag.render`
+			<div id="chart-popup-template" class="stacked-bar-chart-popup" style="border-color: ${color};">
+				<div class="stacked-bar-chart-popup-head">
+					<div id="chart-popup-template-title" class="stacked-bar-chart-popup-title">${title}</div>
+				</div>
+				<div class="stacked-bar-chart-popup-main">
+					<div class="stacked-bar-chart-popup-info">
+						${innerContent}
+					</div>
+				</div>
+			</div>
+		`;
+		}
+		static toPlainText(html) {
+			// a textarea decodes entities of the formatted value without running any markup
+			const decoder = document.createElement('textarea');
+			decoder.innerHTML = String(html).replaceAll(/<[^>]+>/g, '');
+			return decoder.value;
+		}
+		static createSeries(seriesData) {
+			const series = new am4charts.ColumnSeries();
+			series.columns.template.readerTitle = `${seriesData.title}: {valueY}`;
+			series.dataFields.valueY = seriesData.id;
+			series.dataFields.categoryX = 'id';
+			series.stacked = true;
+			series.name = seriesData.title;
+			series.fill = am4core.color(seriesData.color);
+			series.stroke = am4core.color('#ffffff');
+			return series;
+		}
 	}
 
-	var _templateObject$1;
-	function _classPrivateFieldInitSpec$1(obj, privateMap, value) { _checkPrivateRedeclaration$1(obj, privateMap); privateMap.set(obj, value); }
-	function _checkPrivateRedeclaration$1(obj, privateCollection) { if (privateCollection.has(obj)) { throw new TypeError("Cannot initialize the same private elements twice on an object"); } }
-	var _chart$1 = /*#__PURE__*/new WeakMap();
-	var _currency = /*#__PURE__*/new WeakMap();
-	var StoreStackedChart = /*#__PURE__*/function () {
-	  function StoreStackedChart(props) {
-	    babelHelpers.classCallCheck(this, StoreStackedChart);
-	    _classPrivateFieldInitSpec$1(this, _chart$1, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$1(this, _currency, {
-	      writable: true,
-	      value: void 0
-	    });
-	    if ((this instanceof StoreStackedChart ? this.constructor : void 0) === StoreStackedChart) {
-	      throw new Error('StoreStackedChart cannot be directly instantiated');
-	    }
-	    this.properties = props;
-	    this.loadCurrency();
-	    babelHelpers.classPrivateFieldSet(this, _chart$1, new StackedBarChart({
-	      chartProps: this.getFormedChartProps(),
-	      isPopupEnabled: this.properties.isPopupEnabled,
-	      onChartClick: this.properties.onChartClick,
-	      onSeriesLabelLoad: this.onChartLabelLoadHandler.bind(this)
-	    }));
-	  }
-	  babelHelpers.createClass(StoreStackedChart, [{
-	    key: "loadCurrency",
-	    value: function loadCurrency() {
-	      if (this.properties.currency) {
-	        babelHelpers.classPrivateFieldSet(this, _currency, this.properties.currency);
-	      } else {
-	        var extensionSettingsCollection = main_core.Extension.getSettings('catalog.store-chart');
-	        babelHelpers.classPrivateFieldSet(this, _currency, {
-	          id: extensionSettingsCollection.get('currency'),
-	          symbol: extensionSettingsCollection.get('currencySymbol'),
-	          format: extensionSettingsCollection.get('currencyFormat')
-	        });
-	      }
-	      currency_currencyCore.CurrencyCore.setCurrencyFormat(babelHelpers.classPrivateFieldGet(this, _currency).id, babelHelpers.classPrivateFieldGet(this, _currency).format);
-	    }
-	  }, {
-	    key: "getCurrency",
-	    value: function getCurrency() {
-	      return babelHelpers.classPrivateFieldGet(this, _currency);
-	    }
-	  }, {
-	    key: "formatByCurrency",
-	    value: function formatByCurrency(value) {
-	      return currency_currencyCore.CurrencyCore.currencyFormat(value, this.getCurrency().id, true);
-	    }
-	  }, {
-	    key: "getFormedChartProps",
-	    value: function getFormedChartProps() {
-	      return {
-	        id: this.properties.id,
-	        label: this.getChartLabel(),
-	        isCommonChart: this.isCommonChart(),
-	        seriesList: this.getChartSeries(),
-	        columns: this.getChartColumns(this.properties.stores)
-	      };
-	    }
-	  }, {
-	    key: "getHelpdeskButton",
-	    value: function getHelpdeskButton(code) {
-	      return main_core.Tag.render(_templateObject$1 || (_templateObject$1 = babelHelpers.taggedTemplateLiteral(["\n\t\t\t<div onclick='top.BX.Helper.show(\"redirect=detail&code=", "\")' class=\"how-it-works-guide-link\">", "</div>\n\t\t"])), code, main_core.Loc.getMessage('STORE_CHART_HINT_TITLE'));
-	    }
-	  }, {
-	    key: "getChartLabel",
-	    value: function getChartLabel() {
-	      return this.properties.label;
-	    }
-	  }, {
-	    key: "isCommonChart",
-	    value: function isCommonChart() {
-	      return this.properties.isCommonChart;
-	    }
-	  }, {
-	    key: "getChartSeries",
-	    value: function getChartSeries() {
-	      return [];
-	    }
-	  }, {
-	    key: "getChartColumns",
-	    value: function getChartColumns(columns) {
-	      return [];
-	    }
-	  }, {
-	    key: "onChartLabelLoadHandler",
-	    value: function onChartLabelLoadHandler(legendValues) {
-	      var currencyPostfix = ', ' + babelHelpers.classPrivateFieldGet(this, _currency).symbol;
-	      for (var i = 0; i < legendValues.length; i++) {
-	        legendValues[i].fill = am4core.color("#000000");
-	        legendValues[i].html = legendValues[i].currentText + currencyPostfix;
-	      }
-	    }
-	  }, {
-	    key: "getChart",
-	    value: function getChart() {
-	      return babelHelpers.classPrivateFieldGet(this, _chart$1);
-	    }
-	  }]);
-	  return StoreStackedChart;
-	}();
+	class StoreStackedChart {
+		#chart;
+		#currency;
+		constructor(props) {
+			if (new.target === StoreStackedChart) {
+				throw new Error('StoreStackedChart cannot be directly instantiated');
+			}
+			this.properties = props;
+			this.loadCurrency();
+			this.#chart = new StackedBarChart({
+				chartProps: this.getFormedChartProps(),
+				isPopupEnabled: this.properties.isPopupEnabled,
+				onChartClick: this.properties.onChartClick,
+				onSeriesLabelLoad: this.onChartLabelLoadHandler.bind(this)
+			});
+		}
+		loadCurrency() {
+			if (this.properties.currency) {
+				this.#currency = this.properties.currency;
+			} else {
+				const extensionSettingsCollection = main_core.Extension.getSettings('catalog.store-chart');
+				this.#currency = {
+					id: extensionSettingsCollection.get('currency'),
+					symbol: extensionSettingsCollection.get('currencySymbol'),
+					format: extensionSettingsCollection.get('currencyFormat')
+				};
+			}
+			currency_currencyCore.CurrencyCore.setCurrencyFormat(this.#currency.id, this.#currency.format);
+		}
+		getCurrency() {
+			return this.#currency;
+		}
+		formatByCurrency(value) {
+			return currency_currencyCore.CurrencyCore.currencyFormat(value, this.getCurrency().id, true);
+		}
+		getFormedChartProps() {
+			return {
+				id: this.properties.id,
+				label: this.getChartLabel(),
+				isCommonChart: this.isCommonChart(),
+				seriesList: this.getChartSeries(),
+				columns: this.getChartColumns(this.properties.stores),
+				accessibleName: this.getAccessibleName(),
+				formatValue: this.formatByCurrency.bind(this)
+			};
+		}
+		getAccessibleName() {
+			return '';
+		}
+		getHelpdeskButton(code) {
+			const button = main_core.Tag.render`
+			<div role="button" tabindex="0" class="how-it-works-guide-link">${main_core.Loc.getMessage('STORE_CHART_HINT_TITLE')}</div>
+		`;
+			const showHelp = () => top.BX.Helper.show(`redirect=detail&code=${code}`);
+			main_core.Event.bind(button, 'click', showHelp);
+			main_core.Event.bind(button, 'keydown', event => {
+				if (event.key === 'Enter' || event.key === ' ') {
+					event.preventDefault();
+					showHelp();
+				}
+			});
+			return button;
+		}
+		getChartLabel() {
+			return this.properties.label;
+		}
+		isCommonChart() {
+			return this.properties.isCommonChart;
+		}
+		getChartSeries() {
+			return [];
+		}
+		getChartColumns(columns) {
+			return [];
+		}
+		onChartLabelLoadHandler(legendValues) {
+			const currencyPostfix = ', ' + this.#currency.symbol;
+			for (let i = 0; i < legendValues.length; i++) {
+				legendValues[i].fill = am4core.color("#000000");
+				legendValues[i].html = legendValues[i].currentText + currencyPostfix;
+			}
+		}
+		getChart() {
+			return this.#chart;
+		}
+	}
 
-	var StoreStockChart = /*#__PURE__*/function (_StoreStackedChart) {
-	  babelHelpers.inherits(StoreStockChart, _StoreStackedChart);
-	  function StoreStockChart() {
-	    babelHelpers.classCallCheck(this, StoreStockChart);
-	    return babelHelpers.possibleConstructorReturn(this, babelHelpers.getPrototypeOf(StoreStockChart).apply(this, arguments));
-	  }
-	  babelHelpers.createClass(StoreStockChart, [{
-	    key: "getChartLabel",
-	    value: function getChartLabel() {
-	      return babelHelpers.get(babelHelpers.getPrototypeOf(StoreStockChart.prototype), "getChartLabel", this).call(this);
-	    }
-	  }, {
-	    key: "isCommonChart",
-	    value: function isCommonChart() {
-	      return babelHelpers.get(babelHelpers.getPrototypeOf(StoreStockChart.prototype), "isCommonChart", this).call(this);
-	    }
-	  }, {
-	    key: "getChartSeries",
-	    value: function getChartSeries() {
-	      var _this = this;
-	      return [{
-	        id: 'sum_stored',
-	        color: '#42659B',
-	        title: main_core.Loc.getMessage('STORE_STOCK_CHART_SUM_STORED_SERIES_TITLE'),
-	        getPopupContent: function getPopupContent(storeData) {
-	          return {
-	            title: main_core.Loc.getMessage('STORE_STOCK_CHART_SUM_STORED_SERIES_POPUP_TITLE'),
-	            content: "\n\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-item\" style=\"display: block\">\n\t\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-subtitle\">".concat(main_core.Loc.getMessage('STORE_STOCK_CHART_SUM_STORED_SERIES_POPUP_SUM'), "</div>\n\t\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-value-box\">\n\t\t\t\t\t\t\t\t\t<div id=\"chart-popup-template-sum\" class=\"stacked-bar-chart-popup-info-value\">").concat(_this.formatByCurrency(storeData.sum_stored), "</div>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t")
-	          };
-	        }
-	      }];
-	    }
-	  }, {
-	    key: "getChartColumns",
-	    value: function getChartColumns(columns) {
-	      var stores = [];
-	      for (var storeId in columns) {
-	        stores.push(columns[storeId]);
-	      }
-	      return stores;
-	    }
-	  }]);
-	  return StoreStockChart;
-	}(StoreStackedChart);
+	class StoreStockChart extends StoreStackedChart {
+		getChartLabel() {
+			return super.getChartLabel();
+		}
+		isCommonChart() {
+			return super.isCommonChart();
+		}
+		getAccessibleName() {
+			return main_core.Loc.getMessage('CATALOG_STORE_CHART_STOCK_ARIA');
+		}
+		getChartSeries() {
+			return [{
+				id: 'sum_stored',
+				color: '#42659B',
+				title: main_core.Loc.getMessage('STORE_STOCK_CHART_SUM_STORED_SERIES_TITLE'),
+				getPopupContent: storeData => {
+					return {
+						title: main_core.Loc.getMessage('STORE_STOCK_CHART_SUM_STORED_SERIES_POPUP_TITLE'),
+						content: `
+							<div class="stacked-bar-chart-popup-info-item" style="display: block">
+								<div class="stacked-bar-chart-popup-info-subtitle">${main_core.Loc.getMessage('STORE_STOCK_CHART_SUM_STORED_SERIES_POPUP_SUM')}</div>
+								<div class="stacked-bar-chart-popup-info-value-box">
+									<div id="chart-popup-template-sum" class="stacked-bar-chart-popup-info-value">${this.formatByCurrency(storeData.sum_stored)}</div>
+								</div>
+							</div>
+						`
+					};
+				}
+			}];
+		}
+		getChartColumns(columns) {
+			const stores = [];
+			for (const storeId in columns) {
+				stores.push(columns[storeId]);
+			}
+			return stores;
+		}
+	}
 
-	var StoreSaleChart = /*#__PURE__*/function (_StoreStackedChart) {
-	  babelHelpers.inherits(StoreSaleChart, _StoreStackedChart);
-	  function StoreSaleChart() {
-	    babelHelpers.classCallCheck(this, StoreSaleChart);
-	    return babelHelpers.possibleConstructorReturn(this, babelHelpers.getPrototypeOf(StoreSaleChart).apply(this, arguments));
-	  }
-	  babelHelpers.createClass(StoreSaleChart, [{
-	    key: "getChartLabel",
-	    value: function getChartLabel() {
-	      return babelHelpers.get(babelHelpers.getPrototypeOf(StoreSaleChart.prototype), "getChartLabel", this).call(this);
-	    }
-	  }, {
-	    key: "isCommonChart",
-	    value: function isCommonChart() {
-	      return babelHelpers.get(babelHelpers.getPrototypeOf(StoreSaleChart.prototype), "isCommonChart", this).call(this);
-	    }
-	  }, {
-	    key: "getChartSeries",
-	    value: function getChartSeries() {
-	      var _this = this;
-	      return [{
-	        id: 'sum_shipped',
-	        color: '#6DA3E6',
-	        title: main_core.Loc.getMessage('STORE_SALE_CHART_SUM_SHIPPED_SERIES_TITLE'),
-	        getPopupContent: function getPopupContent(storeData) {
-	          return {
-	            title: main_core.Loc.getMessage('STORE_SALE_CHART_SUM_SHIPPED_SERIES_POPUP_TITLE'),
-	            content: "\n\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-multiple\">\n\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-item\" style=\"display: block\">\n\t\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-subtitle\">".concat(main_core.Loc.getMessage('STORE_SALE_CHART_SUM_SHIPPED_SERIES_POPUP_SUM'), "</div>\n\t\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-value-box\">\n\t\t\t\t\t\t\t\t\t<div id=\"chart-popup-template-sum\" class=\"stacked-bar-chart-popup-info-value\">").concat(_this.formatByCurrency(storeData.sum_shipped), "</div>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-item\">\n\t\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-subtitle\">").concat(main_core.Loc.getMessage('STORE_SALE_CHART_SUM_SHIPPED_SERIES_POPUP_SOLD_PERCENT'), "</div>\n\t\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-value-box\">\n\t\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-value\">").concat(storeData.sold_percent, "%</div>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t</div>\n\t\t\t\t\t\t")
-	          };
-	        }
-	      }, {
-	        id: 'sum_arrived',
-	        color: '#42659B',
-	        title: main_core.Loc.getMessage('STORE_SALE_CHART_SUM_ARRIVED_SERIES_TITLE'),
-	        getPopupContent: function getPopupContent(storeData) {
-	          return {
-	            title: main_core.Loc.getMessage('STORE_SALE_CHART_SUM_ARRIVED_SERIES_POPUP_TITLE'),
-	            content: "\n\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-item\" style=\"display: block\">\n\t\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-subtitle\">".concat(main_core.Loc.getMessage('STORE_SALE_CHART_SUM_ARRIVED_SERIES_POPUP_SUM'), "</div>\n\t\t\t\t\t\t\t\t<div class=\"stacked-bar-chart-popup-info-value-box\">\n\t\t\t\t\t\t\t\t\t<div id=\"chart-popup-template-sum\" class=\"stacked-bar-chart-popup-info-value\">").concat(_this.formatByCurrency(storeData.sum_arrived), "</div>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t")
-	          };
-	        }
-	      }];
-	    }
-	  }, {
-	    key: "getChartColumns",
-	    value: function getChartColumns(columns) {
-	      var stores = [];
-	      for (var storeId in columns) {
-	        stores.push(columns[storeId]);
-	      }
-	      return stores;
-	    }
-	  }]);
-	  return StoreSaleChart;
-	}(StoreStackedChart);
+	class StoreSaleChart extends StoreStackedChart {
+		getChartLabel() {
+			return super.getChartLabel();
+		}
+		isCommonChart() {
+			return super.isCommonChart();
+		}
+		getAccessibleName() {
+			return main_core.Loc.getMessage('CATALOG_STORE_CHART_SALE_ARIA');
+		}
+		getChartSeries() {
+			return [{
+				id: 'sum_shipped',
+				color: '#6DA3E6',
+				title: main_core.Loc.getMessage('STORE_SALE_CHART_SUM_SHIPPED_SERIES_TITLE'),
+				getPopupContent: storeData => {
+					return {
+						title: main_core.Loc.getMessage('STORE_SALE_CHART_SUM_SHIPPED_SERIES_POPUP_TITLE'),
+						content: `
+						<div class="stacked-bar-chart-popup-info-multiple">
+							<div class="stacked-bar-chart-popup-info-item" style="display: block">
+								<div class="stacked-bar-chart-popup-info-subtitle">${main_core.Loc.getMessage('STORE_SALE_CHART_SUM_SHIPPED_SERIES_POPUP_SUM')}</div>
+								<div class="stacked-bar-chart-popup-info-value-box">
+									<div id="chart-popup-template-sum" class="stacked-bar-chart-popup-info-value">${this.formatByCurrency(storeData.sum_shipped)}</div>
+								</div>
+							</div>
+							<div class="stacked-bar-chart-popup-info-item">
+								<div class="stacked-bar-chart-popup-info-subtitle">${main_core.Loc.getMessage('STORE_SALE_CHART_SUM_SHIPPED_SERIES_POPUP_SOLD_PERCENT')}</div>
+								<div class="stacked-bar-chart-popup-info-value-box">
+								<div class="stacked-bar-chart-popup-info-value">${storeData.sold_percent}%</div>
+								</div>
+							</div>
+						</div>
+						`
+					};
+				}
+			}, {
+				id: 'sum_arrived',
+				color: '#42659B',
+				title: main_core.Loc.getMessage('STORE_SALE_CHART_SUM_ARRIVED_SERIES_TITLE'),
+				getPopupContent: storeData => {
+					return {
+						title: main_core.Loc.getMessage('STORE_SALE_CHART_SUM_ARRIVED_SERIES_POPUP_TITLE'),
+						content: `
+							<div class="stacked-bar-chart-popup-info-item" style="display: block">
+								<div class="stacked-bar-chart-popup-info-subtitle">${main_core.Loc.getMessage('STORE_SALE_CHART_SUM_ARRIVED_SERIES_POPUP_SUM')}</div>
+								<div class="stacked-bar-chart-popup-info-value-box">
+									<div id="chart-popup-template-sum" class="stacked-bar-chart-popup-info-value">${this.formatByCurrency(storeData.sum_arrived)}</div>
+								</div>
+							</div>
+						`
+					};
+				}
+			}];
+		}
+		getChartColumns(columns) {
+			const stores = [];
+			for (const storeId in columns) {
+				stores.push(columns[storeId]);
+			}
+			return stores;
+		}
+	}
 
-	var _templateObject$2, _templateObject2, _templateObject3;
-	var LinearGraphBalloon = /*#__PURE__*/function () {
-	  function LinearGraphBalloon() {
-	    babelHelpers.classCallCheck(this, LinearGraphBalloon);
-	  }
-	  babelHelpers.createClass(LinearGraphBalloon, null, [{
-	    key: "renderBalloon",
-	    value: function renderBalloon(graphDataItem, graph) {
-	      var data = graphDataItem.dataContext.balloon;
-	      var items = data.items || [];
-	      var mainWrapper = main_core.Tag.render(_templateObject$2 || (_templateObject$2 = babelHelpers.taggedTemplateLiteral(["<div class=\"store-chart-linear-graph-balloon-main\"></div>"])));
-	      var balloonContainer = main_core.Tag.render(_templateObject2 || (_templateObject2 = babelHelpers.taggedTemplateLiteral(["\n\t\t\t<div class=\"store-chart-linear-graph-balloon-wrapper\">\n\t\t\t\t<div class=\"store-chart-linear-graph-balloon-title\">\n\t\t\t\t\t", "\t\n\t\t\t\t</div>\t\n\t\t\t\t", "\n\t\t\t</div>\n\t\t"])), main_core.Text.encode(data.title), mainWrapper);
-	      items.forEach(function (balloon) {
-	        var value = balloon.htmlValue || main_core.Text.encode(balloon.value);
-	        var item = main_core.Tag.render(_templateObject3 || (_templateObject3 = babelHelpers.taggedTemplateLiteral(["\n\t\t\t\t<div class=\"store-chart-linear-graph-balloon-item\">\n\t\t\t\t\t<div class=\"store-chart-linear-graph-balloon-subtitle\">\n\t\t\t\t\t\t", "\t\n\t\t\t\t\t</div>\t\n\t\t\t\t\t<div class=\"store-chart-linear-graph-balloon-modal-content\">\n\t\t\t\t\t\t<div class=\"store-chart-linear-graph-balloon-modal-value\">\n\t\t\t\t\t\t\t", "\n\t\t\t\t\t\t</div>\n\t\t\t\t\t</div>\t\t\n\t\t\t\t</div>\n\t\t\t"])), main_core.Text.encode(balloon.title), value);
-	        main_core.Dom.append(item, mainWrapper);
-	      });
-	      return balloonContainer.outerHTML;
-	    }
-	  }]);
-	  return LinearGraphBalloon;
-	}();
+	class LinearGraphBalloon {
+		static renderBalloon(graphDataItem, graph) {
+			const data = graphDataItem.dataContext.balloon;
+			const items = data.items || [];
+			const mainWrapper = main_core.Tag.render`<div class="store-chart-linear-graph-balloon-main"></div>`;
+			const balloonContainer = main_core.Tag.render`
+			<div class="store-chart-linear-graph-balloon-wrapper">
+				<div class="store-chart-linear-graph-balloon-title">
+					${main_core.Text.encode(data.title)}	
+				</div>	
+				${mainWrapper}
+			</div>
+		`;
+			items.forEach(balloon => {
+				const value = balloon.htmlValue || main_core.Text.encode(balloon.value);
+				const item = main_core.Tag.render`
+				<div class="store-chart-linear-graph-balloon-item">
+					<div class="store-chart-linear-graph-balloon-subtitle">
+						${main_core.Text.encode(balloon.title)}	
+					</div>	
+					<div class="store-chart-linear-graph-balloon-modal-content">
+						<div class="store-chart-linear-graph-balloon-modal-value">
+							${value}
+						</div>
+					</div>		
+				</div>
+			`;
+				main_core.Dom.append(item, mainWrapper);
+			});
+			return balloonContainer.outerHTML;
+		}
+	}
 
-	exports.StoreStockChart = StoreStockChart;
-	exports.StoreSaleChart = StoreSaleChart;
-	exports.StackedBarChart = StackedBarChart;
 	exports.LinearGraphBalloon = LinearGraphBalloon;
+	exports.StackedBarChart = StackedBarChart;
+	exports.StoreSaleChart = StoreSaleChart;
+	exports.StoreStockChart = StoreStockChart;
 
-}((this.BX.Catalog = this.BX.Catalog || {}),BX.Main,BX.Currency,BX));
+})(this.BX.Catalog = this.BX.Catalog || {}, BX, BX.Main, BX.Currency);
 //# sourceMappingURL=store-chart.bundle.js.map

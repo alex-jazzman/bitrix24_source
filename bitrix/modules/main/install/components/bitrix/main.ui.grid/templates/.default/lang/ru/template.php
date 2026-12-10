@@ -162,4 +162,5 @@ $MESS["interface_grid_updated_announce"] = "Список обновлён";
 $MESS["interface_grid_edit_mode_announce"] = "Отмеченные записи открыты для правки";
 $MESS["interface_grid_service_frame"] = "Служебная область";
 $MESS["interface_grid_action_panel_region"] = "Групповые действия";
+$MESS['interface_grid_columns_load_error'] = 'Не удалось загрузить список колонок. Обновите страницу и попробуйте ещё раз.';
 $MESS["interface_grid_skip_to_actions"] = "Перейти к групповым действиям";

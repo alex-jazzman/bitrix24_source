@@ -1,0 +1,102 @@
+.vote-result-own-answers {
+	margin-top: var(--ui-space-stack-xs);
+	margin-left: 9px;
+}
+
+.vote-result-own-answers__button {
+	padding: 0;
+	border: none;
+	border-bottom: 1px dashed currentColor;
+	background: none;
+	cursor: pointer;
+	color: var(--ui-color-accent-main-link);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+.vote-result-own-answers__button:focus-visible,
+.vote-result-own-answers__popup:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.vote-result-own-answers__popup {
+	width: 320px;
+	max-width: 100%;
+	max-height: 240px;
+	overflow-y: auto;
+	padding-right: var(--ui-space-inset-xs);
+}
+
+.vote-result-own-answers__list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.vote-result-own-answers__item {
+	padding: var(--ui-space-inset-xs) 0 var(--ui-space-inset-xs) 10px;
+}
+
+.vote-result-own-answers__item + .vote-result-own-answers__item {
+	border-top: 1px solid var(--ui-color-divider-less);
+}
+
+.vote-result-own-answers__author {
+	display: flex;
+	align-items: center;
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+.vote-result-own-answers__avatar {
+	display: inline-block;
+	flex-shrink: 0;
+	width: 20px;
+	height: 20px;
+	border-radius: var(--ui-border-radius-circle);
+	overflow: hidden;
+	margin-right: 6px;
+}
+
+.vote-result-own-answers__name {
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-2xs);
+	word-break: break-word;
+}
+
+.vote-result-own-answers__text {
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-sm);
+	word-break: break-word;
+}
+
+.vote-result-own-answers__error {
+	padding: var(--ui-space-inset-xs) 0 var(--ui-space-inset-xs) 10px;
+	color: var(--ui-color-accent-main-alert);
+	font-size: var(--ui-font-size-sm);
+}
+
+.vote-result-own-answers__retry {
+	margin-left: 10px;
+}
+
+/* The live region stays in the document while the popup is closed, so the loading phrase is announced
+   on the first request too. */
+.vote-result-own-answers__status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.vote-result-own-answers__loader {
+	margin: var(--ui-space-stack-2xs) auto;
+}

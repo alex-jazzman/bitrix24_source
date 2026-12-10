@@ -2,6 +2,7 @@ import { Type } from 'main.core';
 import type { VariableCollection } from '../../../../store/model/access-rights-model';
 import type { AccessRightValue } from '../../../../store/model/user-groups-model';
 import {
+	appendReadOnlyHintHtml,
 	getMultipleSelectedVariablesHintHtml,
 	getMultipleSelectedVariablesTitle,
 	getSelectedVariables,
@@ -51,6 +52,10 @@ export const DependentVariables = {
 		currentAlias(): ?string {
 			return this.$store.getters['accessRights/getSelectedVariablesAlias'](this.section.sectionCode, this.value.id, this.value.values);
 		},
+		// false when the cell shows the "add" caption instead of a value
+		hasValue(): boolean {
+			return Type.isString(this.currentAlias) || this.selectedVariables.size > 0;
+		},
 		title(): string {
 			if (Type.isString(this.currentAlias))
 			{
@@ -68,6 +73,18 @@ export const DependentVariables = {
 			return isUseGroupHeadValuesInHintByVariables(this.selectedVariables)
 		},
 		hintHtml(): string {
+			if (this.section.isReadOnly === true)
+			{
+				return appendReadOnlyHintHtml(
+					this.valuesHintHtml,
+					this.section.readOnlyHint,
+					this.hasValue ? this.title : '',
+				);
+			}
+
+			return this.valuesHintHtml;
+		},
+		valuesHintHtml(): string {
 			if (this.right.group && this.isUseGroupHeadValuesInHint)
 			{
 				return getMultipleSelectedVariablesHintHtml(this.parentSelectedVariables, this.title, this.parentRight.variables, true);
@@ -85,6 +102,15 @@ export const DependentVariables = {
 		},
 	},
 	methods: {
+		openPopup(): void
+		{
+			if (this.section.isReadOnly === true)
+			{
+				return;
+			}
+
+			this.isPopupShown = true;
+		},
 		apply({ values }): void
 		{
 			this.$store.dispatch('userGroups/setAccessRightValues', {
@@ -98,7 +124,7 @@ export const DependentVariables = {
 	template: `
 		<div class='ui-access-rights-v2-column-item-text-link' :class="{
 			'ui-access-rights-v2-text-ellipsis': !hintHtml
-		}" @click="isPopupShown = true">
+		}" @click="openPopup">
 			<SelectedHint v-if="hintHtml" :html="hintHtml">{{title}}</SelectedHint>
 			<div v-else :title="title">{{title}}</div>
 			<ValuePopup v-if="isPopupShown" @close="isPopupShown = false">

@@ -38,10 +38,12 @@ final class TableRenderer
 
 	/**
 	 * @param \Closure(\DOMElement): string $renderCell cell body -> markdown
+	 * @param bool $keepOverflow The text of the columns past {@see MAX_COLUMNS} goes on in the last one, a space
+	 *     apart, instead of being dropped; the grid is then never wider than that.
 	 */
-	public static function render(\DOMElement $table, \Closure $renderCell): string
+	public static function render(\DOMElement $table, \Closure $renderCell, bool $keepOverflow = false): string
 	{
-		$grid = self::grid($table, $renderCell);
+		$grid = self::grid($table, $renderCell, $keepOverflow);
 		if ($grid === [])
 		{
 			return '';
@@ -109,7 +111,7 @@ final class TableRenderer
 	 * @param \Closure(\DOMElement): string $renderCell
 	 * @return array<int, array<int, string>> rows of equal width, empty when the table holds no cells
 	 */
-	private static function grid(\DOMElement $table, \Closure $renderCell): array
+	private static function grid(\DOMElement $table, \Closure $renderCell, bool $keepOverflow): array
 	{
 		$rows = [];
 		/** @var array<int, int> $covered column index -> rows still covered by a rowspan */
@@ -137,6 +139,7 @@ final class TableRenderer
 			}
 
 			$column = 0;
+			$overflow = [];
 			foreach ($cells as $cell)
 			{
 				while (isset($line[$column]))
@@ -145,11 +148,26 @@ final class TableRenderer
 				}
 				if ($column >= self::MAX_COLUMNS)
 				{
-					break;
+					if (!$keepOverflow)
+					{
+						break;
+					}
+
+					$text = self::flattenCell($renderCell($cell));
+					if ($text !== '')
+					{
+						$overflow[] = $text;
+					}
+
+					continue;
 				}
 
 				$line[$column] = self::flattenCell($renderCell($cell));
 				$colspan = self::span($cell, 'colspan');
+				if ($keepOverflow)
+				{
+					$colspan = min($colspan, self::MAX_COLUMNS - $column);
+				}
 				$rowspan = self::span($cell, 'rowspan');
 				for ($offset = 0; $offset < $colspan; $offset++)
 				{
@@ -163,6 +181,12 @@ final class TableRenderer
 					}
 				}
 				$column += $colspan;
+			}
+
+			if ($overflow !== [])
+			{
+				$last = self::MAX_COLUMNS - 1;
+				$line[$last] = trim(($line[$last] ?? '') . ' ' . implode(' ', $overflow));
 			}
 
 			ksort($line);

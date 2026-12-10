@@ -1,13 +1,15 @@
 import { Type, Loc, Event, Dom, Text, Tag } from 'main.core';
 import { DelayInterval } from './delay-interval';
 import { InlineTimeSelector } from './inline-time-selector';
-import { MenuManager, Popup } from 'main.popup';
+import { MenuManager, Popup, type Menu } from 'main.popup';
 import { Button } from 'ui.buttons';
 import { DateTimeFormat } from 'main.date';
 
 import 'ui.forms';
 import 'ui.icon-set.actions';
 import 'ui.hint';
+
+const DELAY_TYPE_OPTION_SELECTOR = '.bizproc-automation-delay-interval-types input[type="radio"]';
 
 export class DelayIntervalSelector
 {
@@ -19,6 +21,9 @@ export class DelayIntervalSelector
 	maxLimitD;
 
 	delay;
+
+	#labelHandle: ?HTMLElement = null;
+	#isMenuOpenedByKeyboard: boolean = false;
 
 	constructor(options)
 	{
@@ -56,6 +61,7 @@ export class DelayIntervalSelector
 				Loc.getMessage('BIZPROC_AUTOMATION_CMP_AT_ONCE_2'),
 				this.basisFields,
 			);
+			this.#updateLabelName();
 		}
 	}
 
@@ -64,28 +70,121 @@ export class DelayIntervalSelector
 		if (this.labelNode)
 		{
 			Event.bind(this.labelNode, 'click', this.onLabelClick.bind(this));
+			this.#makeLabelKeyboardAccessible();
 		}
+	}
+
+	/**
+	 * The label is a node of its own only where the delay has its own handle. On a generic date field
+	 * the selector is mounted on the value input, which already is a control and keeps its semantics.
+	 */
+	#makeLabelKeyboardAccessible(): void
+	{
+		if (this.labelNode.matches('input, textarea, select, button, a[href]'))
+		{
+			return;
+		}
+
+		this.#labelHandle = this.labelNode;
+		Dom.attr(this.#labelHandle, {
+			role: 'button',
+			tabindex: '0',
+			'aria-haspopup': 'dialog',
+			'data-testid': 'bp-condition-delay-handle',
+		});
+		Event.bind(this.#labelHandle, 'keydown', (event: KeyboardEvent) => {
+			if (event.key !== 'Enter' && event.key !== ' ')
+			{
+				return;
+			}
+
+			// The handle is a span with role="button": Space still scrolls the page unless stopped here.
+			event.preventDefault();
+			this.showDelayIntervalPopup({ takeFocus: true });
+		});
+
+		this.#updateLabelName();
+	}
+
+	#updateLabelName(): void
+	{
+		if (!this.#labelHandle)
+		{
+			return;
+		}
+
+		// A missing phrase leaves the handle named by the delay it shows.
+		Dom.attr(
+			this.#labelHandle,
+			'aria-label',
+			Loc.getMessage('BIZPROC_JS_AUTOMATION_DELAY_INTERVAL_LABEL_ARIA_LABEL', {
+				'#DELAY#': this.#labelHandle.textContent.trim(),
+			}),
+		);
+	}
+
+	/**
+	 * The dialog is named by the handle it was opened from, so the editor needs no phrase of its
+	 * own. Where the selector is mounted on a value input there is no handle, and the dialog stays
+	 * unnamed rather than named by the value it happens to hold.
+	 */
+	#getDialogNameOptions(): Object
+	{
+		if (!this.#labelHandle)
+		{
+			return {};
+		}
+
+		if (this.#labelHandle.id === '')
+		{
+			this.#labelHandle.id = `bp-delay-interval-handle-${Text.getRandom()}`;
+		}
+
+		return { ariaLabelledBy: this.#labelHandle.id };
 	}
 
 	onLabelClick(event)
 	{
-		this.showDelayIntervalPopup();
+		// A click with no mouse clicks counted comes from the keyboard or a screen reader.
+		this.showDelayIntervalPopup({ takeFocus: event.detail === 0 });
 		event.preventDefault();
 	}
 
-	showDelayIntervalPopup()
+	/**
+	 * Opened from the keyboard, the popup takes the focus onto the chosen option; opened by the mouse,
+	 * it leaves the focus on its opener. Closed with the focus inside it, the focus goes back to the opener.
+	 */
+	showDelayIntervalPopup(options: { takeFocus?: boolean } = {})
 	{
 		const uid = Text.getRandom();
+		const takeFocus = options?.takeFocus === true;
 
-		const form = Tag.render`
-			 <form class="bizproc-automation-popup-select-block">
-				${this.#createNowControlNode(uid)}
-				${this.createAfterControlNode()}
-				${this.basisFields.length > 0 ? this.createBeforeControlNode() : ''}
-				${this.basisFields.length > 0 ? this.createInControlNode() : ''}
+		const { root: form, typeGroup } = Tag.render`
+			 <form class="bizproc-automation-popup-select-block bizproc-automation-delay-interval-form">
+				<input type="hidden" name="type" data-role="delay-type">
+				<div ref="typeGroup" class="bizproc-automation-delay-interval-types" role="radiogroup">
+					${this.#createNowControlNode(uid)}
+					${this.createAfterControlNode()}
+					${this.basisFields.length > 0 ? this.createBeforeControlNode() : ''}
+					${this.basisFields.length > 0 ? this.createInControlNode() : ''}
+				</div>
 				${this.renderAdditionalSettings(uid)}
 			</form>
 		`;
+		Dom.attr(
+			typeGroup,
+			'aria-label',
+			Loc.getMessage('BIZPROC_JS_AUTOMATION_DELAY_INTERVAL_TYPE_GROUP_ARIA_LABEL'),
+		);
+		this.#bindDelayTypeOptions(form);
+		const initialFormValues = JSON.stringify([...this.#readFormData(form)]);
+		let delayTypeSelectedExplicitly = false;
+		Event.bind(form, 'click', (event) => {
+			if (event.target.matches(DELAY_TYPE_OPTION_SELECTOR))
+			{
+				delayTypeSelectedExplicitly = true;
+			}
+		});
 		BX.UI.Hint.init(form);
 
 		const popup = new Popup({
@@ -93,12 +192,21 @@ export class DelayIntervalSelector
 			bindElement: this.labelNode,
 			content: form,
 			closeByEsc: true,
+			...this.#getDialogNameOptions(),
 			buttons: [
 				new Button({
 					color: Button.Color.PRIMARY,
 					text: Loc.getMessage('BIZPROC_JS_AUTOMATION_CHOOSE_BUTTON_CAPS'),
 					onclick: () => {
-						this.saveFormData(new FormData(form));
+						const formData = this.#readFormData(form);
+						if (
+							!this.delay.hasSourceExpression
+							|| JSON.stringify([...formData]) !== initialFormValues
+							|| delayTypeSelectedExplicitly
+						)
+						{
+							this.saveFormData(formData);
+						}
 						popup.close();
 					},
 				}),
@@ -115,7 +223,16 @@ export class DelayIntervalSelector
 			closeIcon: false,
 			autoHide: true,
 			events: {
+				onAfterPopupShow: () => {
+					if (takeFocus)
+					{
+						this.#focusChosenOption(popup, form);
+					}
+				},
 				onPopupClose: () => {
+					// Read before the menus close: each of them hands the focus back to its own button.
+					const shouldReturnFocus = this.#isFocusLeftInDelayPopup(popup);
+
 					if (this.fieldsMenu)
 					{
 						this.fieldsMenu.popupWindow.close();
@@ -127,6 +244,11 @@ export class DelayIntervalSelector
 					}
 
 					popup.destroy();
+
+					if (shouldReturnFocus)
+					{
+						this.labelNode.focus();
+					}
 				},
 			},
 			titleBar: false,
@@ -136,6 +258,84 @@ export class DelayIntervalSelector
 			overlay: { backgroundColor: 'transparent' },
 		});
 		popup.show();
+	}
+
+	/**
+	 * Every option is a radio group of its own, so that each of them is a stop of Tab and Space checks it:
+	 * the options exclude each other here, and the hidden field carries the chosen type under its former name.
+	 */
+	#bindDelayTypeOptions(form: HTMLFormElement): void
+	{
+		const typeInput = form.querySelector('input[data-role="delay-type"]');
+		const options = [...form.querySelectorAll(DELAY_TYPE_OPTION_SELECTOR)];
+		const syncTypeInput = () => {
+			const chosenOption = options.find((option) => option.checked);
+			typeInput.value = chosenOption?.value ?? '';
+			// with no option chosen the form sends no type, as the group of radios did
+			typeInput.disabled = !chosenOption;
+		};
+
+		options.forEach((option) => {
+			Event.bind(option, 'change', () => {
+				if (!option.checked)
+				{
+					return;
+				}
+
+				for (const otherOption of options)
+				{
+					if (otherOption !== option)
+					{
+						otherOption.checked = false;
+					}
+				}
+				syncTypeInput();
+			});
+		});
+		syncTypeInput();
+	}
+
+	// The names of the options only set them apart and stay out of the data of the form.
+	#readFormData(form: HTMLFormElement): FormData
+	{
+		const formData = new FormData(form);
+		form.querySelectorAll(DELAY_TYPE_OPTION_SELECTOR).forEach((option) => {
+			formData.delete(option.name);
+		});
+
+		return formData;
+	}
+
+	// A focus trap puts the focus into the popup by itself and keeps the one found inside.
+	#focusChosenOption(popup: Popup, form: HTMLFormElement): void
+	{
+		const container = popup.getPopupContainer();
+		const activeElement = document.activeElement;
+		if (container.contains(activeElement) && activeElement !== container)
+		{
+			return;
+		}
+
+		const option = (
+			form.querySelector(`${DELAY_TYPE_OPTION_SELECTOR}:checked`)
+			?? form.querySelector(DELAY_TYPE_OPTION_SELECTOR)
+		);
+		option?.focus();
+	}
+
+	/**
+	 * The focus left in the popup, in a menu of its basis or unit, or dropped to the page with them would
+	 * be lost together with the popup. The focus a user has moved elsewhere stays where it is.
+	 */
+	#isFocusLeftInDelayPopup(popup: Popup): boolean
+	{
+		const menuContainers = [this.fieldsMenu, this.valueTypeMenu]
+			.map((menu) => menu?.getPopupWindow())
+			.filter((menuPopup) => menuPopup && !menuPopup.isDestroyed() && menuPopup.isShown())
+			.map((menuPopup) => menuPopup.getPopupContainer())
+		;
+
+		return [popup.getPopupContainer(), ...menuContainers].some((container) => this.#isFocusLeftIn(container));
 	}
 
 	#createNowControlNode(uid: string): HTMLDivElement
@@ -166,7 +366,7 @@ export class DelayIntervalSelector
 						id="${uid}now"
 						type="radio"
 						value="now"
-						name="type"
+						name="delay_type_now"
 					/>
 					<span class="bizproc-automation-popup-settings__text --first">${labelText}</span>
 					<span
@@ -317,6 +517,9 @@ export class DelayIntervalSelector
 		const delay = this.delay;
 		const uid = Text.getRandom();
 
+		// The outer label names only the radio button, so the number field is named by the option caption.
+		const captionId = `bp-delay-interval-value-caption-${Text.getRandom()}`;
+
 		const valueAfter = (
 			delay.type === DelayInterval.DELAY_TYPE.After && delay.value
 				? delay.value
@@ -341,9 +544,9 @@ export class DelayIntervalSelector
 							id="${uid}"
 							class="bizproc-automation-popup-select__input ui-ctl-element"
 							value="${DelayInterval.DELAY_TYPE.After}"
-							name="type"
+							name="delay_type_${DelayInterval.DELAY_TYPE.After}"
 						/>
-						<span class="bizproc-automation-popup-settings__text --first">
+						<span id="${captionId}" class="bizproc-automation-popup-settings__text --first">
 							${Loc.getMessage('BIZPROC_AUTOMATION_CMP_THROUGH_3')}
 						</span>
 						<input
@@ -351,6 +554,7 @@ export class DelayIntervalSelector
 							name="value_after"
 							class="bizproc-automation-popup-settings__input"
 							value="${Text.encode(valueAfter)}"
+							aria-labelledby="${captionId}"
 						/>
 						${this.createValueTypeSelector('value_type_after')}
 						${this.#createAfterBasis()}
@@ -369,8 +573,7 @@ export class DelayIntervalSelector
 
 			if (delay.valueType === 'd' && this.delay.inTime)
 			{
-				Dom.addClass(hiddenRow, '--visible');
-				Dom.addClass(chevron, '--active');
+				this.#setTimeRowExpanded(chevron, hiddenRow, true);
 			}
 		}
 
@@ -380,24 +583,40 @@ export class DelayIntervalSelector
 	#createHiddenRow(delayIntervalType: string, role: string): HTMLDivElement
 	{
 		return Tag.render`
-			<div class="bizproc-automation-popup-select__hidden-row" data-role="hidden_row_${role}">
+			<div
+				class="bizproc-automation-popup-select__hidden-row"
+				id="bp-delay-interval-time-row-${Text.getRandom()}"
+				data-role="hidden_row_${role}"
+			>
 				${this.#createTimeSelector(delayIntervalType)}
 			</div>
 		`;
 	}
 
-	#createShowHiddenRowChevron(hiddenRow: HTMLElement, disabled: boolean, type: string): HTMLDivElement
+	/**
+	 * A native button inside the label of its option: the label does not activate on interactive content,
+	 * so the button selects its option itself, as a click on the former icon did through the label.
+	 */
+	#createShowHiddenRowChevron(hiddenRow: HTMLElement, disabled: boolean, type: string): HTMLButtonElement
 	{
+		const label = Loc.getMessage('BIZPROC_JS_AUTOMATION_DELAY_INTERVAL_SET_TIME_LABEL') ?? '';
 		const chevron = Tag.render`
-			<div
-				class="ui-icon-set --chevron-down bizproc-automation-popup-select__chevron"
+			<button
+				type="button"
+				class="bizproc-automation-popup-select__chevron"
 				data-role="chevron_${type}"
-			></div>
+				aria-controls="${hiddenRow.id}"
+				aria-label="${Text.encode(label)}"
+			><span class="ui-icon-set --chevron-down" aria-hidden="true"></span></button>
 		`;
 
 		if (disabled)
 		{
 			this.#disableSetTimeRow(chevron, hiddenRow);
+		}
+		else
+		{
+			this.#setTimeRowExpanded(chevron, hiddenRow, Dom.hasClass(hiddenRow, '--visible'));
 		}
 
 		Event.bind(chevron, 'click', () => {
@@ -406,23 +625,44 @@ export class DelayIntervalSelector
 				return;
 			}
 
-			Dom.toggleClass(chevron, '--active');
-			Dom.toggleClass(hiddenRow, '--visible');
+			this.#setTimeRowExpanded(chevron, hiddenRow, !Dom.hasClass(hiddenRow, '--visible'));
+			chevron.closest('label')?.control?.click();
 		});
 
 		return chevron;
 	}
 
+	/**
+	 * The collapsed row keeps its height animation, so it is taken out of the keyboard order and
+	 * of the accessibility tree by inert rather than hidden.
+	 */
+	#setTimeRowExpanded(chevron: HTMLElement, hiddenRow: HTMLElement, isExpanded: boolean): void
+	{
+		if (isExpanded)
+		{
+			Dom.addClass(hiddenRow, '--visible');
+			Dom.addClass(chevron, '--active');
+		}
+		else
+		{
+			Dom.removeClass(hiddenRow, '--visible');
+			Dom.removeClass(chevron, '--active');
+		}
+
+		Dom.attr(chevron, 'aria-expanded', isExpanded ? 'true' : 'false');
+		Dom.attr(hiddenRow, 'inert', isExpanded ? null : '');
+	}
+
 	#disableSetTimeRow(chevron, hiddenRow)
 	{
-		Dom.removeClass(chevron, '--active');
+		this.#setTimeRowExpanded(chevron, hiddenRow, false);
 		Dom.addClass(chevron, '--disabled');
 		Dom.attr(chevron, {
+			disabled: '',
 			'data-hint-html': 'Y',
 			'data-hint-no-icon': 'Y',
+			'data-hint': Loc.getMessage('BIZPROC_JS_AUTOMATION_DELAY_INTERVAL_CHEVRON_DISABLED'),
 		});
-		chevron.dataset.hint = Loc.getMessage('BIZPROC_JS_AUTOMATION_DELAY_INTERVAL_CHEVRON_DISABLED');
-		Dom.removeClass(hiddenRow, '--visible');
 		BX.UI.Hint.initNode(chevron);
 	}
 
@@ -461,24 +701,34 @@ export class DelayIntervalSelector
 				: Loc.getMessage('BIZPROC_AUTOMATION_CMP_CHOOSE_DATE_FIELD')
 		);
 
-		const { root, beforeBasisValueNode, beforeBasisNode } = Tag.render`
-			<span class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-auto-width">
+		const captionId = `bp-delay-interval-basis-caption-${Text.getRandom()}`;
+		const valueId = `bp-delay-interval-basis-value-${Text.getRandom()}`;
+		const { root, beforeBasisValueNode, beforeBasisButton, beforeBasisNode } = Tag.render`
+			<span
+				id="${captionId}"
+				class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-auto-width"
+			>
 				${Loc.getMessage('BIZPROC_AUTOMATION_CMP_AFTER')}
 			</span>
 			<input ref="beforeBasisValueNode" type="hidden" name="basis_after" value="${Text.encode(basisValue)}">
-			<span class="bizproc-automation-popup-settings-link bizproc-automation-delay-interval-basis">
-				<span ref="beforeBasisNode">
+			<button
+				ref="beforeBasisButton"
+				type="button"
+				class="bizproc-automation-popup-settings-link bizproc-automation-delay-interval-basis"
+				aria-haspopup="menu"
+				aria-expanded="false"
+				aria-labelledby="${captionId} ${valueId}"
+			>
+				<span ref="beforeBasisNode" id="${valueId}">
 					${Text.encode(beforeBasisNodeText)}
 				</span>
-			</span>
+			</button>
 		`;
-		Event.bind(beforeBasisNode, 'click', (event) => {
-			const callback = (field) => {
-				beforeBasisNode.textContent = Text.encode(field.Name);
-				beforeBasisValueNode.value = field.SystemExpression;
-			};
-			this.onBasisClick(event, beforeBasisNode, callback, DelayInterval.DELAY_TYPE.After);
-		});
+		const callback = (field) => {
+			beforeBasisNode.textContent = Text.encode(field.Name);
+			beforeBasisValueNode.value = field.SystemExpression;
+		};
+		this.#bindBasisButton(beforeBasisButton, callback, DelayInterval.DELAY_TYPE.After);
 
 		return root;
 	}
@@ -487,6 +737,8 @@ export class DelayIntervalSelector
 	{
 		const delay = this.delay;
 		const uid = Text.getRandom();
+
+		const captionId = `bp-delay-interval-value-caption-${Text.getRandom()}`;
 
 		const valueBefore = (
 			delay.type === DelayInterval.DELAY_TYPE.Before && delay.value
@@ -512,9 +764,9 @@ export class DelayIntervalSelector
 							id="${uid}"
 							class="bizproc-automation-popup-select__input ui-ctl-element"
 							value="${DelayInterval.DELAY_TYPE.Before}"
-							name="type"
+							name="delay_type_${DelayInterval.DELAY_TYPE.Before}"
 						/>
-						<span class="bizproc-automation-popup-settings__text --first">
+						<span id="${captionId}" class="bizproc-automation-popup-settings__text --first">
 							${Loc.getMessage('BIZPROC_AUTOMATION_CMP_FOR_TIME_3')}
 						</span>
 						<input
@@ -522,6 +774,7 @@ export class DelayIntervalSelector
 							name="value_before"
 							class="bizproc-automation-popup-settings__input"
 							value="${Text.encode(valueBefore)}"
+							aria-labelledby="${captionId}"
 						/>
 						${this.createValueTypeSelector('value_type_before')}
 						${this.#createBeforeBasis()}
@@ -540,8 +793,7 @@ export class DelayIntervalSelector
 
 			if (delay.valueType === 'd' && this.delay.inTime)
 			{
-				Dom.addClass(hiddenRow, '--visible');
-				Dom.addClass(chevron, '--active');
+				this.#setTimeRowExpanded(chevron, hiddenRow, true);
 			}
 		}
 
@@ -560,24 +812,34 @@ export class DelayIntervalSelector
 			basisValue = basisField.SystemExpression;
 		}
 
-		const { root, beforeBasisValueNode, beforeBasisNode } = Tag.render`
-			<span class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-auto-width">
+		const captionId = `bp-delay-interval-basis-caption-${Text.getRandom()}`;
+		const valueId = `bp-delay-interval-basis-value-${Text.getRandom()}`;
+		const { root, beforeBasisValueNode, beforeBasisButton, beforeBasisNode } = Tag.render`
+			<span
+				id="${captionId}"
+				class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-auto-width"
+			>
 				${Loc.getMessage('BIZPROC_AUTOMATION_CMP_BEFORE_1')}
 			</span>
 			<input ref="beforeBasisValueNode" type="hidden" name="basis_before" value="${Text.encode(basisValue)}">
-			<span class="bizproc-automation-popup-settings-link bizproc-automation-delay-interval-basis">
-				<span ref="beforeBasisNode">
+			<button
+				ref="beforeBasisButton"
+				type="button"
+				class="bizproc-automation-popup-settings-link bizproc-automation-delay-interval-basis"
+				aria-haspopup="menu"
+				aria-expanded="false"
+				aria-labelledby="${captionId} ${valueId}"
+			>
+				<span ref="beforeBasisNode" id="${valueId}">
 					${basisField ? Text.encode(basisField.Name) : Loc.getMessage('BIZPROC_AUTOMATION_CMP_CHOOSE_DATE_FIELD')}
 				</span>
-			</span>
+			</button>
 		`;
-		Event.bind(beforeBasisNode, 'click', (event) => {
-			const callback = (field) => {
-				beforeBasisNode.textContent = Text.encode(field.Name);
-				beforeBasisValueNode.value = Text.encode(field.SystemExpression);
-			};
-			this.onBasisClick(event, beforeBasisNode, callback, DelayInterval.DELAY_TYPE.Before);
-		});
+		const callback = (field) => {
+			beforeBasisNode.textContent = Text.encode(field.Name);
+			beforeBasisValueNode.value = Text.encode(field.SystemExpression);
+		};
+		this.#bindBasisButton(beforeBasisButton, callback, DelayInterval.DELAY_TYPE.Before);
 
 		return root;
 	}
@@ -605,7 +867,7 @@ export class DelayIntervalSelector
 							id="${uid}"
 							type="radio"
 							value="${DelayInterval.DELAY_TYPE.In}"
-							name="type"
+							name="delay_type_${DelayInterval.DELAY_TYPE.In}"
 						>
 						${this.#createInBasis()}
 						${chevron}
@@ -623,8 +885,7 @@ export class DelayIntervalSelector
 
 			if (this.delay.inTime)
 			{
-				Dom.addClass(hiddenRow, '--visible');
-				Dom.addClass(chevron, '--active');
+				this.#setTimeRowExpanded(chevron, hiddenRow, true);
 			}
 		}
 
@@ -643,26 +904,45 @@ export class DelayIntervalSelector
 			basisValue = basisField.SystemExpression;
 		}
 
-		const { root, inBasisValueNode, inBasisNode } = Tag.render`
-			<span class="bizproc-automation-popup-settings__text --first">
+		const captionId = `bp-delay-interval-basis-caption-${Text.getRandom()}`;
+		const valueId = `bp-delay-interval-basis-value-${Text.getRandom()}`;
+		const { root, inBasisValueNode, inBasisButton, inBasisNode } = Tag.render`
+			<span id="${captionId}" class="bizproc-automation-popup-settings__text --first">
 				${Loc.getMessage('BIZPROC_AUTOMATION_CMP_IN_TIME_2')}
 			</span>
 			<input ref="inBasisValueNode" type="hidden" name="basis_in" value="${Text.encode(basisValue)}"/>
-			<span class="bizproc-automation-popup-settings-link bizproc-automation-delay-interval-basis">
-				<span ref="inBasisNode">
+			<button
+				ref="inBasisButton"
+				type="button"
+				class="bizproc-automation-popup-settings-link bizproc-automation-delay-interval-basis"
+				aria-haspopup="menu"
+				aria-expanded="false"
+				aria-labelledby="${captionId} ${valueId}"
+			>
+				<span ref="inBasisNode" id="${valueId}">
 					${basisField ? Text.encode(basisField.Name) : Loc.getMessage('BIZPROC_AUTOMATION_CMP_CHOOSE_DATE_FIELD')}
 				</span>
-			</span>
+			</button>
 		`;
-		Event.bind(inBasisNode, 'click', (event) => {
-			const callback = (field) => {
-				inBasisNode.textContent = Text.encode(field.Name);
-				inBasisValueNode.value = Text.encode(field.SystemExpression);
-			};
-			this.onBasisClick(event, inBasisNode, callback, DelayInterval.DELAY_TYPE.In);
-		});
+		const callback = (field) => {
+			inBasisNode.textContent = Text.encode(field.Name);
+			inBasisValueNode.value = Text.encode(field.SystemExpression);
+		};
+		this.#bindBasisButton(inBasisButton, callback, DelayInterval.DELAY_TYPE.In);
 
 		return root;
+	}
+
+	/**
+	 * The basis is a button inside the label of its option: the label does not activate on interactive
+	 * content, so the button selects its option itself, as a click on the former link did through the label.
+	 */
+	#bindBasisButton(button: HTMLButtonElement, callback: (field: Object) => void, delayType: string): void
+	{
+		Event.bind(button, 'click', (event) => {
+			button.closest('label')?.control?.click();
+			this.onBasisClick(event, button, callback, delayType);
+		});
 	}
 
 	#createTimeSelector(delayType: string): HTMLSpanElement
@@ -682,6 +962,7 @@ export class DelayIntervalSelector
 					class="bizproc-automation-delay-interval-set-time bizproc-automation-popup-settings__input"
 					autocomplete="off"
 					value="${Text.encode(formattedValue)}"
+					aria-label="${Text.encode(Loc.getMessage('BIZPROC_JS_AUTOMATION_DELAY_INTERVAL_SET_TIME_LABEL') ?? '')}"
 				/>
 			</div>
 		`;
@@ -718,25 +999,30 @@ export class DelayIntervalSelector
 			d: Loc.getMessage('BIZPROC_AUTOMATION_CMP_INTERVAL_D'),
 		};
 
-		const { root, label, input } = Tag.render`
+		// Named by its visible unit. Unlike the basis, it leaves the option as is, as the former nested label did.
+		const { root, button, input } = Tag.render`
 			<span>
-				<label ref="label" class="bizproc-automation-popup-settings-link">
-					${Text.encode(labelTexts[delay.valueType])}
-				</label>
+				<button
+					ref="button"
+					type="button"
+					class="bizproc-automation-popup-settings-link"
+					aria-haspopup="menu"
+					aria-expanded="false"
+				>${Text.encode(labelTexts[delay.valueType])}</button>
 				<input ref="input" type="hidden" name="${Text.encode(name)}" value="${Text.encode(delay.valueType)}"/>
 			</span>
 		`;
 
-		Event.bind(label, 'click', this.onValueTypeSelectorClick.bind(this, label, input));
+		Event.bind(button, 'click', this.onValueTypeSelectorClick.bind(this, button, input));
 
 		return root;
 	}
 
-	onValueTypeSelectorClick(label, input)
+	onValueTypeSelectorClick(label, input, event)
 	{
 		const uid = Text.getRandom();
 
-		const handler = (event, item) => {
+		const handler = (itemEvent, item) => {
 			item.getMenuWindow().close();
 			// eslint-disable-next-line no-param-reassign
 			input.value = item.valueId;
@@ -777,7 +1063,7 @@ export class DelayIntervalSelector
 			},
 		];
 
-		MenuManager.show(
+		this.#showButtonMenu(
 			uid,
 			label,
 			menuItems,
@@ -785,13 +1071,11 @@ export class DelayIntervalSelector
 				autoHide: true,
 				offsetLeft: 25,
 				angle: { position: 'top' },
-				events: {
-					onPopupClose()
-					{
-						this.destroy();
-					},
-				},
 				overlay: { backgroundColor: 'transparent' },
+			},
+			{
+				isKeyboard: event?.detail === 0,
+				destroyOnClose: true,
 			},
 		);
 
@@ -860,7 +1144,7 @@ export class DelayIntervalSelector
 			labelNode.setAttribute('data-menu-id', menuId);
 		}
 
-		MenuManager.show(
+		this.#showButtonMenu(
 			menuId,
 			labelNode,
 			menuItems,
@@ -870,9 +1154,104 @@ export class DelayIntervalSelector
 				angle: { position: 'top', offset: 0 },
 				overlay: { backgroundColor: 'transparent' },
 			},
+			{
+				isKeyboard: event?.detail === 0,
+				destroyOnClose: false,
+			},
 		);
 
 		this.fieldsMenu = MenuManager.currentItem;
+	}
+
+	/**
+	 * The menu of a basis or a unit: its button tells whether it is open, a menu opened from the keyboard
+	 * takes the focus, and the focus left in the closing menu, or dropped to the page with it, goes back
+	 * to the button. The menu of a basis is cached by its button, so the handlers of its first showing
+	 * stay bound to the same button.
+	 */
+	#showButtonMenu(
+		menuId: string,
+		button: HTMLElement,
+		menuItems: Array,
+		params: Object,
+		options: { isKeyboard: boolean, destroyOnClose: boolean },
+	): void
+	{
+		const isNew = MenuManager.getMenuById(menuId) === null;
+		this.#isMenuOpenedByKeyboard = options.isKeyboard;
+
+		MenuManager.show(
+			menuId,
+			button,
+			menuItems,
+			{
+				...params,
+				events: {
+					onPopupShow: () => {
+						Dom.attr(button, 'aria-expanded', 'true');
+					},
+					// The navigation skips the items while the menu fades in, so the focus waits for the end.
+					onAfterPopupShow: () => {
+						if (this.#isMenuOpenedByKeyboard)
+						{
+							this.#focusFirstMenuItem(MenuManager.getMenuById(menuId));
+						}
+					},
+					onPopupClose: () => {
+						const menu = MenuManager.getMenuById(menuId);
+						const shouldReturnFocus = this.#isFocusLeftIn(menu?.getPopupWindow().getPopupContainer());
+						Dom.attr(button, 'aria-expanded', 'false');
+
+						if (options.destroyOnClose)
+						{
+							menu?.destroy();
+						}
+
+						if (shouldReturnFocus)
+						{
+							button.focus();
+						}
+					},
+				},
+			},
+		);
+
+		if (isNew)
+		{
+			this.#keepFocusOnFocusedItem(MenuManager.getMenuById(menuId));
+		}
+	}
+
+	// Without a focus trap the menu marks its first item but leaves the focus on the button.
+	#focusFirstMenuItem(menu: ?Menu): void
+	{
+		const container = menu?.getPopupWindow().getPopupContainer();
+		if (!container || container.contains(document.activeElement))
+		{
+			return;
+		}
+
+		menu.getNavigation().focusFirst()?.getContainer().focus();
+	}
+
+	// Without a focus trap the arrows move only the mark of the focused item; the focus follows it while
+	// it is inside the menu, so a screen reader announces the item the arrows reach.
+	#keepFocusOnFocusedItem(menu: ?Menu): void
+	{
+		menu?.subscribe('Item:onFocus', (event) => {
+			const container = menu.getPopupWindow().getPopupContainer();
+			if (menu.getFocusTrap() === null && container.contains(document.activeElement))
+			{
+				event.getData().item.getContainer().focus();
+			}
+		});
+	}
+
+	#isFocusLeftIn(container: ?HTMLElement): boolean
+	{
+		const activeElement = document.activeElement;
+
+		return !activeElement || activeElement === document.body || Boolean(container?.contains(activeElement));
 	}
 
 	getBasisField(basis, system)
@@ -936,6 +1315,5 @@ export class DelayIntervalSelector
 	}
 
 	saveAdditionalSettings(formData)
-	{
-	}
+	{}
 }

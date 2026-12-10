@@ -1,6 +1,8 @@
 <?php
 $MESS["DISK_DOCUMENT_HEADER_ACCESS_ACTION"] = "Share";
-$MESS["DISK_DOCUMENT_HEADER_CONTENT_WARNING"] = "The document is currently opened by another user. Don't enter passwords, confirmation codes or any other personal or sensitive information.";
+$MESS['DISK_DOCUMENT_HEADER_BITRIX_GPT_ACTION'] = 'BitrixGPT';
+$MESS['DISK_DOCUMENT_HEADER_BITRIX_GPT_ACTION_ARIA'] = 'Open or close BitrixGPT chat';
+$MESS["DISK_DOCUMENT_HEADER_CONTENT_WARNING"] = "This file was uploaded by someone else. It will be opened without scanning for threats. Don't enter passwords, confirmation codes or any other personal or sensitive information.";
 $MESS["DISK_DOCUMENT_HEADER_COPY_LINK_ACTION"] = "Copy link";
 $MESS["DISK_DOCUMENT_HEADER_COPY_LINK_ERROR"] = "Could not copy link.";
 $MESS["DISK_DOCUMENT_HEADER_DOWNLOAD_ACTION"] = "Download";
@@ -24,3 +26,4 @@ $MESS["DISK_DOCUMENT_HEADER_SAVE_STATUS_AUTOSAVE"] = "Autosave";
 $MESS["DISK_DOCUMENT_HEADER_SAVE_STATUS_FAILED"] = "Not saved.";
 $MESS["DISK_DOCUMENT_HEADER_SAVE_STATUS_SAVED"] = "Saved.";
 $MESS["DISK_DOCUMENT_HEADER_SAVE_STATUS_SAVING"] = "Saving...";
+$MESS['DISK_DOCUMENT_HEADER_VIEW_ACTION'] = 'View';

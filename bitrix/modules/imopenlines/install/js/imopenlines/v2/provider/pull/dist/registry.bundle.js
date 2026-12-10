@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.OpenLines = this.BX.OpenLines || {};
 this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 this.BX.OpenLines.v2.Provider = this.BX.OpenLines.v2.Provider || {};
-(function (exports, im_public, im_v2_application_core, im_v2_const, im_v2_lib_layout, imopenlines_v2_lib_quickReply) {
+(function (exports, im_public, im_v2_application_core, im_v2_const, im_v2_lib_layout, imopenlines_v2_const, imopenlines_v2_lib_quickReply) {
 	'use strict';
 
 	class LinesPullHandler {
@@ -24,19 +24,28 @@ this.BX.OpenLines.v2.Provider = this.BX.OpenLines.v2.Provider || {};
 				return;
 			}
 			const userId = im_v2_application_core.Core.getUserId();
-			const userInChat = params.userInChat[params.chatId];
-			const isClosed = params.lines.isClosed;
+			const userInChat = params.userInChat[params.chatId] ?? [];
+			const localSession = this.store.getters['openLines/sessions/getByChatId'](params.chatId);
+			const isClosed = params.lines.isClosed || Boolean(localSession?.id === params.lines.id && localSession.isClosed);
 			if (userInChat.includes(userId) && !isClosed) {
 				void this.store.dispatch('openLines/recent/set', {
 					id: params.dialogId,
 					messageId: params.message.id,
 					sessionId: params.lines.id
 				});
+			} else {
+				void this.store.dispatch('openLines/recent/delete', {
+					id: params.dialogId
+				});
+				void this.store.dispatch('recent/delete', {
+					dialogId: params.dialogId
+				});
 			}
 			void this.store.dispatch('openLines/sessions/set', {
 				...params.lines,
 				chatId: params.chatId,
-				status: params.lines.statusGroup
+				status: params.lines.statusGroup,
+				isClosed
 			});
 		}
 		handleChatHide(params) {
@@ -74,15 +83,34 @@ this.BX.OpenLines.v2.Provider = this.BX.OpenLines.v2.Provider || {};
 		}
 		handleUpdateSessionStatus(params) {
 			const sessionItem = params.session;
-			const isClosed = sessionItem.isClosed;
-			if (!isClosed) {
+
+			// Closing a dialog produces intermediate status events (marking a dialog as spam first moves
+			// the session to the "in work" status), while the final closing event never reaches the
+			// operator - the relation is already dropped. So a status of the operator side group can not
+			// revive a dialog we know to be finished: only client activity can.
+			const isClosed = sessionItem.isClosedForOperator || this.#isClosedLocally(sessionItem) && sessionItem.status === imopenlines_v2_const.StatusGroup.answered;
+			if (isClosed) {
+				void this.store.dispatch('openLines/recent/delete', {
+					id: params.chat.dialogId
+				});
+				void this.store.dispatch('recent/delete', {
+					dialogId: params.chat.dialogId
+				});
+			} else {
 				void this.store.dispatch('openLines/recent/set', {
 					id: params.chat.dialogId,
 					messageId: params.message.id,
 					sessionId: sessionItem.id
 				});
 			}
-			void this.store.dispatch('openLines/sessions/set', sessionItem);
+			void this.store.dispatch('openLines/sessions/set', {
+				...sessionItem,
+				isClosed
+			});
+		}
+		#isClosedLocally(sessionItem) {
+			const localSession = this.store.getters['openLines/sessions/getByChatId'](sessionItem.chatId);
+			return Boolean(localSession?.id === sessionItem.id && localSession.isClosed);
 		}
 		handleUpdateSilentMode(params) {
 			void this.store.dispatch('openLines/currentSession/set', {
@@ -136,14 +164,35 @@ this.BX.OpenLines.v2.Provider = this.BX.OpenLines.v2.Provider || {};
 		}
 		handleUpdateConnector(params) {
 			const {
+				chatId,
 				dialogId,
-				connector
+				connector,
+				lineSettings
 			} = params;
 			void this.store.dispatch('openLines/connector/set', {
 				dialogId,
 				data: connector
 			});
+
+			// the element is self-describing, an empty payload is ignored by the model
+			void this.store.dispatch('openLines/lineSettings/set', lineSettings);
+			this.#applyLineToSession(chatId, connector?.lineId ?? 0);
 			imopenlines_v2_lib_quickReply.QuickReplyManager.getInstance().resetCache(dialogId);
+		}
+
+		// the event carries no session fields, while queueId of the session is the same line
+		#applyLineToSession(chatId, lineId) {
+			if (lineId <= 0) {
+				return;
+			}
+			const session = this.store.getters['openLines/sessions/getByChatId'](chatId);
+			if (!session) {
+				return;
+			}
+			void this.store.dispatch('openLines/sessions/set', {
+				id: session.id,
+				queueId: lineId
+			});
 		}
 	}
 
@@ -151,5 +200,5 @@ this.BX.OpenLines.v2.Provider = this.BX.OpenLines.v2.Provider || {};
 
 	exports.OpenLinesHandlers = OpenLinesHandlers;
 
-})(this.BX.OpenLines.v2.Provider.Pull = this.BX.OpenLines.v2.Provider.Pull || {}, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.OpenLines.v2.Lib);
+})(this.BX.OpenLines.v2.Provider.Pull = this.BX.OpenLines.v2.Provider.Pull || {}, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.OpenLines.v2.Const, BX.OpenLines.v2.Lib);
 //# sourceMappingURL=registry.bundle.js.map

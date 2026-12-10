@@ -10,6 +10,7 @@ import { EscEventAction } from 'im.v2.lib.esc-manager';
 import { Utils } from 'im.v2.lib.utils';
 import { isFocusOwnedByPopup, isKeyboardFocusHandoffHeldByNestedList } from 'im.v2.lib.a11y';
 import { CollabNestedListContainer, NestedListLoadingState } from 'im.v2.component.list.container.collab';
+import { SEARCH_COLUMN_PART_CLASS } from 'im.v2.component.search';
 import { TariffManager } from 'im.v2.lib.feature';
 
 import { NestedListManager } from './classes/nested-list-manager';
@@ -45,6 +46,7 @@ export const ListNavigator = {
 	},
 	computed: {
 		SlideEntrySide: () => SlideEntrySide,
+		SEARCH_COLUMN_PART_CLASS: () => SEARCH_COLUMN_PART_CLASS,
 		layout(): ImModelLayout
 		{
 			return this.$store.getters['application/getLayout'];
@@ -58,11 +60,17 @@ export const ListNavigator = {
 			// The nested list drawer overlays the root list (loading state included).
 			return this.isLoading || this.isNestedListActive;
 		},
+		isNestedListPeek(): boolean
+		{
+			// Compact peek: only the avatar strip of the root list stays visible beside the drawer,
+			// so it must remain mouse-clickable (switch collab without closing the drawer).
+			return this.isNestedListActive && this.nestedListCompactMode;
+		},
 		isRootListAvatarsOnly(): boolean
 		{
-			// Compact peek: only the 68px avatar strip of the root list stays visible beside the
-			// drawer, so it must remain mouse-clickable (switch collab without closing the drawer).
-			return this.isNestedListActive && this.nestedListCompactMode;
+			// The drawer beside the list is the only reason for the compact view: nothing else asks
+			// the list to give its width away.
+			return this.isNestedListPeek;
 		},
 		isRootListInert(): boolean
 		{
@@ -71,7 +79,7 @@ export const ListNavigator = {
 			// the whole list, wrong for the compact peek. There the strip stays clickable, so `inert`
 			// is dropped and keyboard access is removed inside the list instead (header `inert` + row
 			// focus zone off). Cleared on close before P3 restores focus to the parent row.
-			return this.isNestedListShown && !this.isRootListAvatarsOnly;
+			return this.isNestedListShown && !this.isNestedListPeek;
 		},
 		nestedListClasses(): Record<string, boolean>
 		{
@@ -289,7 +297,9 @@ export const ListNavigator = {
 				const row = this.$refs.rootList?.$el?.querySelector?.(`[data-id="${dialogId}"]`);
 				if (row?.isConnected)
 				{
-					row.focus();
+					// While the list is still the compact strip, the row is wider than what is visible,
+					// and scrolling it into view would slide the strip away.
+					row.focus({ preventScroll: this.isRootListAvatarsOnly });
 				}
 			});
 		},
@@ -335,7 +345,7 @@ export const ListNavigator = {
 			<component :is="listComponent" ref="rootList" :inert="isRootListInert || null" :avatarsOnly="isRootListAvatarsOnly" @selectChat="onSelectChat" />
 		</KeepAlive>
 		<SlideAnimation :entrySide="SlideEntrySide.right">
-			<div v-if="isLoading || isNestedListActive" :class="nestedListClasses" class="bx-im-list-navigator-nested-list__container" data-testid="im-nested-list-drawer">
+			<div v-if="isLoading || isNestedListActive" :class="[nestedListClasses, SEARCH_COLUMN_PART_CLASS]" class="bx-im-list-navigator-nested-list__container" data-testid="im-nested-list-drawer">
 				<NestedListLoadingState v-if="isLoading" :compactMode="nestedListCompactMode" @close="onCloseNestedListClick" />
 				<CollabNestedListContainer
 					v-else-if="isNestedListActive"

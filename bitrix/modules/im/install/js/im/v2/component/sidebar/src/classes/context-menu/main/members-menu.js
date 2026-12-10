@@ -5,6 +5,7 @@ import { Core } from 'im.v2.application.core';
 import { ActionByRole, ActionByUserType, UserType, type ApplicationContext } from 'im.v2.const';
 import { CallManager } from 'im.v2.lib.call';
 import { showLeaveChatConfirm } from 'im.v2.lib.confirm';
+import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { UserMenu } from 'im.v2.lib.menu';
 import { PermissionManager } from 'im.v2.lib.permission';
 import { Utils } from 'im.v2.lib.utils';
@@ -97,6 +98,12 @@ export class MembersMenu extends UserMenu
 		const chatCanBeCalled = this.callManager.chatCanBeCalled(userDialogId);
 		const chatIsAllowedToCall = this.permissionManager.canPerformActionByRole(ActionByRole.call, userDialogId);
 		if (!chatCanBeCalled || !chatIsAllowedToCall)
+		{
+			return null;
+		}
+
+		// The target here is always an interlocutor, which only the JWT scheme serves for a guest
+		if (this.isCurrentUserGuest() && !FeatureManager.isFeatureAvailable(Feature.isGuestOutgoingPrivateCallAvailable))
 		{
 			return null;
 		}

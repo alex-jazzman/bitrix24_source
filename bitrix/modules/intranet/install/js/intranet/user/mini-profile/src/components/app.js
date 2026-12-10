@@ -45,6 +45,10 @@ export const UserMiniProfileComponent = {
 			type: Number,
 			required: true,
 		},
+		openChatInNewTab: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	data(): UserMiniProfileDataType
 	{
@@ -58,6 +62,7 @@ export const UserMiniProfileComponent = {
 			backendData: null,
 			rightSideView: RightSideViewDict.Structure,
 			isLocationBlockEmpty: false,
+			shownCount: 0,
 		};
 	},
 	computed: {
@@ -183,8 +188,17 @@ export const UserMiniProfileComponent = {
 	mounted(): void
 	{
 		this.adjustPopup();
+		this.popup?.subscribe('onShow', this.onPopupShow);
+	},
+	unmounted(): void
+	{
+		this.popup?.unsubscribe('onShow', this.onPopupShow);
 	},
 	methods: {
+		onPopupShow(): void
+		{
+			this.shownCount++;
+		},
 		onExpand(): void
 		{
 			if (this.isExpandBlocked)
@@ -305,6 +319,8 @@ export const UserMiniProfileComponent = {
 								:isMapView="isMapView"
 								:isExpanded="isExpanded"
 								:canChat="canChat"
+								:openChatInNewTab="openChatInNewTab"
+								:shownCount="shownCount"
 								@expand="onExpand"
 								@toggleView="onToggleRightSideView"
 							/>

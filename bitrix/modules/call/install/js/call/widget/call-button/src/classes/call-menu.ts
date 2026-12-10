@@ -1,4 +1,4 @@
-import { Extension, Loc, Reflection, Type } from 'main.core';
+import { Loc } from 'main.core';
 import { InfoHelper } from 'ui.info-helper';
 import { Center as NotificationCenter } from 'ui.notification';
 import { MenuItemDesign, type MenuItemOptions, type MenuOptions, type MenuSectionOptions } from 'ui.system.menu';
@@ -12,30 +12,18 @@ import { PermissionManager } from 'im.v2.lib.permission';
 import { runAction } from 'im.v2.lib.rest';
 import { type ImModelChat, type ImModelUser } from 'im.v2.model';
 
-import { CallTypes } from 'call.const';
-import { Analytics } from 'call.lib.analytics';
 import { CallManager } from 'call.lib.call-manager';
+
+import { SyncCall } from './sync-call';
 
 const MenuSectionCode = Object.freeze({
 	main: 'main',
 	phone: 'phone',
 });
 
-const EXTENSION_NAME = 'call.widget.call-button';
-const SYNC_CALL_STARTER = 'BX.SyncConnector.startCall';
-
-// Shape of the public method of syncconnector; see its call-start-api spec for the contract
-type SyncCallTarget = { type: 'user', userId: string } | { type: 'chat', chatId: number };
-type SyncCallStarter = (target: SyncCallTarget) => Promise<{ callId: string }>;
-
 export class CallMenu extends BaseMenu
 {
 	declare context: ImModelChat;
-
-	static events = {
-		...BaseMenu.events,
-		onMenuItemClick: 'onMenuItemClick',
-	};
 
 	constructor()
 	{
@@ -65,20 +53,25 @@ export class CallMenu extends BaseMenu
 	{
 		// groupItems is typed MenuItemOptions[] | null[] but filters a mixed nullable list at runtime
 		return [
-			...this.groupItems(
-				[
-					this.#getVideoCallItem(),
-					this.#getAudioCallItem(),
-					this.#getSyncCallItem(),
-					this.#getZoomItem(),
-				] as MenuItemOptions[],
-				MenuSectionCode.main,
-			),
+			...this.groupItems(this.#getCallItems() as MenuItemOptions[], MenuSectionCode.main),
 			...this.groupItems(
 				[this.#getPersonalPhoneItem(), this.#getWorkPhoneItem(), this.#getInnerPhoneItem()] as MenuItemOptions[],
 				MenuSectionCode.phone,
 			),
 		];
+	}
+
+	/**
+	 * Whether the menu has anything to offer in this chat; the menu itself keeps the context it was opened with.
+	 */
+	hasMenuItems(context: ImModelChat): boolean
+	{
+		const openedContext = this.context;
+		this.context = context;
+		const hasItems = this.getMenuItems().length > 0;
+		this.context = openedContext;
+
+		return hasItems;
 	}
 
 	getMenuGroups(): MenuSectionOptions[]
@@ -87,68 +80,32 @@ export class CallMenu extends BaseMenu
 		return [{ code: MenuSectionCode.main }, { code: MenuSectionCode.phone }] as MenuSectionOptions[];
 	}
 
-	#getVideoCallItem(): Partial<MenuItemOptions>
+	#getCallItems(): Array<Partial<MenuItemOptions> | null>
 	{
-		const isAvailable = this.#isCallAvailable(this.context.dialogId);
+		// The main button starts the call of Sync itself, so the calls of this module and Sync leave the menu
+		if (SyncCall.isPrimary(this.context))
+		{
+			return [this.#getZoomItem()];
+		}
 
-		return {
-			title: Loc.getMessage('CALL_CONTENT_CHAT_HEADER_VIDEOCALL') ?? '',
-			design: isAvailable ? MenuItemDesign.Default : MenuItemDesign.Disabled,
-			onClick: () => {
-				if (!isAvailable)
-				{
-					return;
-				}
-
-				this.#analyticsOnStartCallClick(CallTypes.video.id);
-
-				CallTypes.video.start(this.context.dialogId);
-				this.emit(CallMenu.events.onMenuItemClick, CallTypes.video);
-				this.menuInstance.close();
-			},
-		};
-	}
-
-	#getAudioCallItem(): Partial<MenuItemOptions>
-	{
-		const isAvailable = this.#isCallAvailable(this.context.dialogId);
-
-		return {
-			title: Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_AUDIO') ?? '',
-			design: isAvailable ? MenuItemDesign.Default : MenuItemDesign.Disabled,
-			onClick: () => {
-				if (!isAvailable)
-				{
-					return;
-				}
-
-				this.#analyticsOnStartCallClick(CallTypes.audio.id);
-				CallTypes.audio.start(this.context.dialogId);
-
-				this.emit(CallMenu.events.onMenuItemClick, CallTypes.audio);
-				this.menuInstance.close();
-			},
-		};
+		// Sync 2.0 is the only call the menu offers
+		return [
+			this.#getSyncCallItem(),
+			this.#getZoomItem(),
+		];
 	}
 
 	#getSyncCallItem(): Partial<MenuItemOptions> | null
 	{
-		if (!this.#isSyncCallEnabled())
-		{
-			return null;
-		}
-
-		const startCall = this.#getSyncCallStarter();
-		if (startCall === null)
+		if (!SyncCall.isMenuItemEnabled())
 		{
 			return null;
 		}
 
 		const isAvailable = this.#isCallAvailable(this.context.dialogId);
-		const target = this.#getSyncCallTarget();
 
 		return {
-			title: Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_SYNC') ?? '',
+			title: Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_SYNC_MSGVER_1') ?? '',
 			design: isAvailable ? MenuItemDesign.Default : MenuItemDesign.Disabled,
 			onClick: () => {
 				if (!isAvailable)
@@ -156,57 +113,10 @@ export class CallMenu extends BaseMenu
 					return;
 				}
 
-				// The SDK opens the tab of the caller before it awaits anything, and a browser allows that
-				// only inside the click that asked for it: nothing may be awaited before this call.
-				void startCall(target).catch((error: { reasonSentToTab?: unknown } | null | undefined) => {
-					// The call tab was asked to show the reason itself: a toast would be a second message
-					if (error?.reasonSentToTab === true)
-					{
-						return;
-					}
-
-					NotificationCenter.notify({
-						content: Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_SYNC_START_ERROR') ?? '',
-					});
-				});
-
+				SyncCall.start(this.context);
 				this.menuInstance.close();
 			},
 		};
-	}
-
-	#isSyncCallEnabled(): boolean
-	{
-		return Extension.getSettings(EXTENSION_NAME).get('syncCallEnabled', false) === true;
-	}
-
-	/**
-	 * syncconnector.embed is absent from documents its own embedding refuses - a slider, admin pages, a user
-	 * it does not let in - so the published function is looked up instead of being declared a dependency.
-	 */
-	#getSyncCallStarter(): SyncCallStarter | null
-	{
-		const starter = Reflection.getClass(SYNC_CALL_STARTER);
-
-		return Type.isFunction(starter) ? starter as SyncCallStarter : null;
-	}
-
-	#getSyncCallTarget(): SyncCallTarget
-	{
-		if (this.#isUser())
-		{
-			return { type: 'user', userId: this.context.dialogId };
-		}
-
-		return { type: 'chat', chatId: this.context.chatId };
-	}
-
-	#analyticsOnStartCallClick(callType: string)
-	{
-		Analytics.getInstance().onContextMenuStartCallClick({
-			context: this.context,
-			callType,
-		});
 	}
 
 	#getPersonalPhoneItem(): Partial<MenuItemOptions> | null
@@ -229,7 +139,7 @@ export class CallMenu extends BaseMenu
 			title,
 			subtitle: phones.personalMobile,
 			onClick: () => {
-				void Messenger.startPhoneCall(phones.personalMobile);
+				void Messenger.startPhoneCall(phones.personalMobile, {});
 				this.menuInstance.close();
 			},
 		};
@@ -253,7 +163,7 @@ export class CallMenu extends BaseMenu
 			title: Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_WORK_PHONE') ?? '',
 			subtitle: phones.workPhone,
 			onClick: () => {
-				void Messenger.startPhoneCall(phones.workPhone);
+				void Messenger.startPhoneCall(phones.workPhone, {});
 				this.menuInstance.close();
 			},
 		};
@@ -277,7 +187,7 @@ export class CallMenu extends BaseMenu
 			title: Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_INNER_PHONE_MSGVER_1') ?? '',
 			subtitle: phones.innerPhone,
 			onClick: () => {
-				void Messenger.startPhoneCall(phones.innerPhone);
+				void Messenger.startPhoneCall(phones.innerPhone, {});
 				this.menuInstance.close();
 			},
 		};

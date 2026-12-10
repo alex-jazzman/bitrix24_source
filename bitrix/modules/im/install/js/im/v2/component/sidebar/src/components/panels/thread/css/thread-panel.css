@@ -1,0 +1,118 @@
+.bx-im-sidebar-thread-detail__container {
+	padding-top: var(--ui-space-inset-2xs);
+}
+
+/* The pad holds three faces that replace each other in place, so it is the anchor for them */
+.bx-im-sidebar-thread-detail__read-all {
+	/* The action of the header belongs to the far edge, not to the end of the title: the slot of the
+	   header puts its content right after the title, and the button followed it around as the title
+	   changed length. The search of the other panels is pushed aside by the same margin. */
+	margin-left: auto;
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	/* the mockup keeps the pad tinted at rest and darkens it on hover - the button is a standing
+	   action of the list header, not something that appears under the pointer */
+	background-color: var(--ui-color-bg-content-secondary);
+	cursor: pointer;
+	transition: background-color 200ms ease;
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+/* The darker tone is the one the mockup names: `.readall-btn:not(:disabled):hover` takes
+   `bg-content-tertiary`, a step of the same content scale the resting tint comes from, and not a
+   grey of the base scale. */
+.bx-im-sidebar-thread-detail__read-all:not(.--disabled):hover {
+	background-color: var(--ui-color-bg-content-tertiary);
+}
+
+/* AC-027: nothing left to read reads as a dimmed glyph, not as a changed cursor alone. The icon
+   set fades its own colour over 150ms, so the button settles into this state by itself. */
+.bx-im-sidebar-thread-detail__read-all.--disabled {
+	background-color: var(--ui-color-bg-content-secondary);
+	cursor: default;
+	--ui-icon-set__icon-color: var(--ui-color-base-5);
+}
+
+/* Spinner, the check mark of the success phase and the resting glyph cross-fade one over another:
+   laid over the pad they swap without sharing its row for the length of the fade. */
+.bx-im-sidebar-thread-detail__read-all-face {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+}
+
+/* The mockup names the tick `primary-alt`, and the token of that name in Air is the accent one: the
+   legacy `--ui-color-primary-alt` of the pre-Air scale is a lime of its own and follows no theme. */
+.bx-im-sidebar-thread-detail__read-all-face.--success {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary-alt);
+}
+
+/* Each face also grows into place, as the mockup asks (`readall-swap`, 220ms). Only the scale is
+   animated: the fading of the swap stays with `FadeAnimation`, so the two do not fight over one
+   property. The offsets of the layout are kept inside the keyframes - a bare `scale()` would drop the
+   centring transform above. */
+@keyframes bx-im-sidebar-thread-read-all-swap {
+	from {
+		transform: translate(-50%, -50%) scale(0.5);
+	}
+
+	to {
+		transform: translate(-50%, -50%) scale(1);
+	}
+}
+
+.bx-im-sidebar-thread-detail__read-all-face {
+	animation: bx-im-sidebar-thread-read-all-swap 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-sidebar-thread-detail__read-all-face {
+		animation: none;
+	}
+}
+
+/* The empty state is pinned near the top, the way the anti-states of the messenger are. The mockup
+   measures 84px down from under the header, and the container above already gives its own 4px. */
+.bx-im-sidebar-thread-detail__empty-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-lg);
+	padding: calc(var(--ui-space-inset-8xl) + var(--ui-space-inset-xs)) var(--ui-space-inset-3xl) var(--ui-space-inset-3xl);
+	text-align: center;
+}
+
+/* The title and the explanation are one block: the 20px of the state itself would read them as two */
+.bx-im-sidebar-thread-detail__empty-text-group {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bx-im-sidebar-thread-detail__empty-title {
+	font: var(--im-font-size-xl)/var(--im-font-line-height-md) var(--im-font-family-system);
+	font-weight: var(--im-font-weight-semi-bold);
+	color: var(--ui-color-base-1);
+}
+
+.bx-im-sidebar-thread-detail__empty-text {
+	font: var(--im-font-size-sm)/var(--im-font-line-height-md) var(--im-font-family-system);
+	font-weight: var(--im-font-weight-normal);
+	color: var(--ui-color-base-3);
+}
+
+.bx-im-sidebar-thread-detail__error {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-lg) var(--ui-space-inset-md);
+}

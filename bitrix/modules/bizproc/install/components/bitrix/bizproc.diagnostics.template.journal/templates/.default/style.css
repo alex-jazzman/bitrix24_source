@@ -1,0 +1,53 @@
+.bizproc-template-journal-card {
+	overflow: hidden;
+	border-radius: var(--ui-border-radius-lg);
+	background-color: var(--ui-color-background-primary);
+}
+
+.bizproc-template-journal-card + .bizproc-template-journal-card {
+	margin-top: var(--ui-space-stack-md);
+}
+
+.bizproc-template-journal-title {
+	margin: 0;
+	padding: var(--ui-space-inset-md) var(--ui-space-inset-md) var(--ui-space-inset-sm);
+	font-size: var(--ui-font-size-lg);
+	font-weight: var(--ui-font-weight-semi-bold);
+	color: var(--ui-color-text-primary);
+}
+
+.bizproc-template-journal-group-bar {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	margin: 0 var(--ui-space-inset-md) var(--ui-space-stack-sm);
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-sm);
+	border-radius: var(--ui-border-radius-sm);
+	background-color: var(--ui-color-background-info);
+	color: var(--ui-color-text-primary);
+	font-size: var(--ui-font-size-md);
+}
+
+.bizproc-template-journal-group-bar-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bizproc-template-journal-group-bar-text::after {
+	content: "\00B7";
+	margin-left: var(--ui-space-inline-xs);
+}
+
+.bizproc-template-journal-group-bar a {
+	flex-shrink: 0;
+}
+
+.main-grid-row-body[data-journal-selected="Y"] > .main-grid-cell {
+	background-color: var(--ui-color-background-info);
+}
+
+.main-grid-row-body[data-journal-selected="Y"] > .main-grid-cell:first-child {
+	box-shadow: inset 3px 0 0 var(--ui-color-primary);
+}

@@ -29,6 +29,7 @@ return [
 		'main.core',
 		'ui.bbcode.formatter',
 		'ui.bbcode.model',
+		'ui.bbcode.parser',
 		'ui.code-parser',
 		'ui.smiley',
 		'ui.typography',

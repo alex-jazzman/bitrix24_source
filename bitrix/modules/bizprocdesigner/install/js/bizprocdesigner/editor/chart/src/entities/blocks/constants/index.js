@@ -2,23 +2,30 @@ export const BLOCK_TYPES: { [string]: string } = {
 	SIMPLE: 'simple',
 	TRIGGER: 'trigger',
 	COMPLEX: 'complex',
+	TEMPLATE_BLOCK: 'templateBlock',
 	FRAME: 'frame',
 	TOOL: 'tool',
 	SERVICES: 'services',
 	OPERATORS: 'operators',
+	POOL: 'pool',
+	COMMENT: 'comment',
 };
 
 export const BLOCK_SLOT_NAMES: { [string]: string } = {
 	SIMPLE: `block:${BLOCK_TYPES.SIMPLE}`,
 	TRIGGER: `block:${BLOCK_TYPES.TRIGGER}`,
 	COMPLEX: `block:${BLOCK_TYPES.COMPLEX}`,
+	TEMPLATE_BLOCK: `block:${BLOCK_TYPES.TEMPLATE_BLOCK}`,
 	FRAME: `block:${BLOCK_TYPES.FRAME}`,
 	TOOL: `block:${BLOCK_TYPES.TOOL}`,
 	SERVICES: `block:${BLOCK_TYPES.SERVICES}`,
 	OPERATORS: `block:${BLOCK_TYPES.OPERATORS}`,
+	POOL: `block:${BLOCK_TYPES.POOL}`,
+	COMMENT: `block:${BLOCK_TYPES.COMMENT}`,
 };
 
 export const CONNECTION_SLOT_NAMES: { [string]: string } = {
+	DEFAULT: 'connection:default',
 	AUX: 'connection:aux',
 };
 
@@ -71,6 +78,48 @@ export const FRAME_BORDER_COLORS = {
 	[FRAME_COLOR_NAMES.PURPLE]: 'var(--designer-bp-frame-purple-br)',
 	[FRAME_COLOR_NAMES.PINK]: 'var(--designer-bp-frame-pink-br)',
 };
+
+export const COMMENT_COLOR_NAMES: $ReadOnlyArray<string> = Object.freeze([
+	'green',
+	'orange',
+	'grey',
+	'blue',
+	'purple',
+	'red',
+]);
+
+export const COMMENT_DEFAULT_COLOR = 'green';
+export const COMMENT_DEFAULT_WIDTH = 360;
+export const COMMENT_TEXT_LIMIT = 1000;
+export const COMMENT_MAX_VISIBLE_LINES = 5;
+
+// The literal written inside var() is what a theme leaving the token undeclared falls back to.
+export const COMMENT_ICON_COLORS: { [string]: { icon: string, background: string } } = Object.freeze({
+	green: {
+		icon: 'var(--designer-bp-comment-green-icon, #00A64F)',
+		background: 'var(--designer-bp-comment-green-bg, #DDFFEF)',
+	},
+	orange: {
+		icon: 'var(--designer-bp-comment-orange-icon, #D9A100)',
+		background: 'var(--designer-bp-comment-orange-bg, #FCF8E8)',
+	},
+	grey: {
+		icon: 'var(--designer-bp-comment-grey-icon, #828B95)',
+		background: 'var(--designer-bp-comment-grey-bg, #F2F6F7)',
+	},
+	blue: {
+		icon: 'var(--designer-bp-comment-blue-icon, #2FC6F6)',
+		background: 'var(--designer-bp-comment-blue-bg, #E7F4FF)',
+	},
+	purple: {
+		icon: 'var(--designer-bp-comment-purple-icon, #9B51E0)',
+		background: 'var(--designer-bp-comment-purple-bg, #F6ECFF)',
+	},
+	red: {
+		icon: 'var(--designer-bp-comment-red-icon, #FF5752)',
+		background: 'var(--designer-bp-comment-red-bg, #FFE8E8)',
+	},
+});
 
 export const BLOCK_TOAST_TYPES: { [string]: string } = Object.freeze({
 	ACTIVITY_PUBLIC_ERROR: 'activity-public-error',

@@ -21,6 +21,7 @@ jn.define('im/messenger/model/messages/pin/model', (require, exports, module) =>
 		state: () => ({
 			collection: {},
 			messageCollection: {},
+			hasNextPage: {},
 		}),
 		getters: {
 			/**
@@ -87,6 +88,19 @@ jn.define('im/messenger/model/messages/pin/model', (require, exports, module) =>
 			 */
 			isPinned: (state) => (messageId) => {
 				return messageId in state.messageCollection;
+			},
+
+			/**
+			 * A chat the answer of the server has not covered yet is answered with true: an unknown
+			 * set is treated as incomplete, so the record numbers stay hidden until the set is
+			 * confirmed complete (CONTRACT-ALG-01, rule 6).
+			 *
+			 * @function messagesModel/pinModel/hasNextPage
+			 * @param state
+			 * @return {boolean}
+			 */
+			hasNextPage: (state) => (chatId) => {
+				return state.hasNextPage[chatId] ?? true;
 			},
 		},
 		actions: {
@@ -160,6 +174,30 @@ jn.define('im/messenger/model/messages/pin/model', (require, exports, module) =>
 			},
 
 			/**
+			 * Completeness of the set of a chat. It is kept apart from setChatCollection on purpose:
+			 * a chat without a single pin gets no collection, yet its set is complete all the same.
+			 *
+			 * @function messagesModel/pinModel/setHasNextPage
+			 * @param {MessengerStore<PinMessengerModel>} store
+			 * @param {PinSetHasNextPagePayload} payload
+			 */
+			setHasNextPage: (store, payload) => {
+				const { chatId, hasNextPage } = payload;
+				if (!Type.isNumber(chatId))
+				{
+					return;
+				}
+
+				store.commit('setHasNextPage', {
+					actionName: 'setHasNextPage',
+					data: {
+						chatId,
+						hasNextPage: hasNextPage === true,
+					},
+				});
+			},
+
+			/**
 			 * @function messagesModel/pinModel/set
 			 * @param {MessengerStore<PinMessengerModel>} store
 			 * @param {PinSetPayload} payload
@@ -182,7 +220,11 @@ jn.define('im/messenger/model/messages/pin/model', (require, exports, module) =>
 
 				if (!storedPin)
 				{
-					store.commit('add', {
+					// a page of the server lays down as it came (CONTRACT-ALG-01, rule 1), while a single
+					// record - an optimistic pin or an addressed event - takes its own place in the set
+					const mutationName = payload.isServerPage === true ? 'add' : 'addInOrder';
+
+					store.commit(mutationName, {
 						actionName: payload.actionName || 'add',
 						data: {
 							chatId: pin.chatId,
@@ -235,6 +277,7 @@ jn.define('im/messenger/model/messages/pin/model', (require, exports, module) =>
 						pin,
 						messages: payload.messages,
 						actionName: payload.actionName,
+						isServerPage: true,
 					});
 
 					setDispatchList.push(setDispatch);
@@ -372,6 +415,27 @@ jn.define('im/messenger/model/messages/pin/model', (require, exports, module) =>
 			},
 
 			/**
+			 * A cleared range of history takes its pins by the same border. The pinned copies outlive
+			 * the loaded window, so they are addressed by the chat and the border instead of a list of
+			 * every message the clear deleted.
+			 *
+			 * @function messagesModel/pinModel/deleteMessagesByChatIdUpTo
+			 * @param store
+			 * @param payload
+			 */
+			deleteMessagesByChatIdUpTo: (store, payload) => {
+				const { chatId, border } = payload;
+
+				store.commit('deleteByChatIdUpTo', {
+					actionName: 'deleteMessagesByChatIdUpTo',
+					data: {
+						chatId,
+						border,
+					},
+				});
+			},
+
+			/**
 			 * @function messagesModel/pinModel/deleteMessagesByIdList
 			 * @param store
 			 * @param payload
@@ -421,6 +485,16 @@ jn.define('im/messenger/model/messages/pin/model', (require, exports, module) =>
 
 			/**
 			 * @param state
+			 * @param {MutationPayload<PinSetHasNextPageData, PinSetHasNextPageActions>} payload
+			 */
+			setHasNextPage: (state, payload) => {
+				logger.log('pinModel.setHasNextPage', payload);
+
+				state.hasNextPage[payload.data.chatId] = payload.data.hasNextPage;
+			},
+
+			/**
+			 * @param state
 			 * @param {MutationPayload<PinAddData, PinAddActions>} payload
 			 */
 			add: (state, payload) => {
@@ -432,6 +506,29 @@ jn.define('im/messenger/model/messages/pin/model', (require, exports, module) =>
 
 				state.collection[payload.data.chatId].push(payload.data.pin);
 				state.messageCollection[payload.data.message.id] = payload.data.message;
+			},
+
+			/**
+			 * The set of a chat is ordered by messageId DESC and the number of a record is its position
+			 * in that set, so a single record goes to its place instead of the end of the set.
+			 *
+			 * @param state
+			 * @param {MutationPayload<PinAddData, PinAddActions>} payload
+			 */
+			addInOrder: (state, payload) => {
+				logger.log('pinModel.addInOrder', payload);
+
+				const { chatId, pin, message } = payload.data;
+				if (!Type.isArray(state.collection[chatId]))
+				{
+					state.collection[chatId] = [];
+				}
+
+				const chatPins = state.collection[chatId];
+				const olderPinIndex = chatPins.findIndex((storedPin) => storedPin.messageId < pin.messageId);
+
+				chatPins.splice(olderPinIndex === -1 ? chatPins.length : olderPinIndex, 0, pin);
+				state.messageCollection[message.id] = message;
 			},
 
 			/**
@@ -515,6 +612,8 @@ jn.define('im/messenger/model/messages/pin/model', (require, exports, module) =>
 			deleteByChatId: (state, payload) => {
 				logger.log('pinModel.deleteByChatId', payload);
 				const { chatId } = payload.data;
+				delete state.hasNextPage[chatId];
+
 				if (!(chatId in state.collection))
 				{
 					return;
@@ -525,6 +624,43 @@ jn.define('im/messenger/model/messages/pin/model', (require, exports, module) =>
 				});
 
 				delete state.collection[chatId];
+			},
+
+			/**
+			 * @param state
+			 * @param {MutationPayload<PinDeleteByChatIdUpToData, PinDeleteByChatIdUpToActions>} payload
+			 */
+			deleteByChatIdUpTo: (state, payload) => {
+				logger.log('pinModel.deleteByChatIdUpTo', payload);
+				const { chatId, border } = payload.data;
+				if (!(chatId in state.collection))
+				{
+					return;
+				}
+
+				// a clear without a border takes the whole history, and every pin of the chat with it
+				const isUnderBorder = (pin) => !Type.isNumber(border) || pin.messageId <= border;
+
+				const survivingPinList = [];
+				state.collection[chatId].forEach((pin) => {
+					if (!isUnderBorder(pin))
+					{
+						survivingPinList.push(pin);
+
+						return;
+					}
+
+					delete state.messageCollection[pin.messageId];
+				});
+
+				if (survivingPinList.length === 0)
+				{
+					delete state.collection[chatId];
+
+					return;
+				}
+
+				state.collection[chatId] = survivingPinList;
 			},
 
 			/**

@@ -1,3 +1,4 @@
+/* global dialogList */
 'use strict';
 
 /**
@@ -11,8 +12,9 @@ var { SelectorDialogListAdapter } = jn.require('im/chat/selector/adapter/dialog-
 var { Theme } = jn.require('im/lib/theme');
 var { Feature } = jn.require('im/messenger/lib/feature');
 var { getTopMenuNotificationsButton: _getTopMenuNotificationsButton } = jn.require('im/messenger/api/notifications-opener');
+var { requireLazy } = jn.require('require-lazy');
 
-var REVISION = 29; // api revision - sync with im/lib/revision.php
+var REVISION = 30; // api revision - sync with im/lib/revision.php
 
 /* Clean session variables after page restart */
 BX.message.LIMIT_ONLINE = BX.componentParameters.get('LIMIT_ONLINE', 1380);
@@ -402,7 +404,10 @@ RecentList.openDialog = function(dialogId, dialogTitleParams)
 		{
 			pageParams = {
 				page_id: `im-${dialogId}`,
-				data: this.getOpenDialogParams(dialogId, true),
+				data: {
+					...this.getOpenDialogParams(dialogId, true),
+					BITRIX_GPT_BUTTON_HIDDEN: Boolean(isLines),
+				},
 				url: `/mobile/web_mobile_component/im.dialog/?version=${BX.componentParameters.get('COMPONENT_CHAT_DIALOG_VERSION', '1.0.0')}`,
 				animated: withAnimation,
 				titleParams,
@@ -755,6 +760,11 @@ RecentList.isIntranetInvitationAdmin = function()
 
 RecentList.cleaner = function()
 {
+	if (this.action)
+	{
+		this.action.voiceButtonRevision = (this.action.voiceButtonRevision ?? 0) + 1;
+	}
+
 	BX.listeners = {};
 
 	this.queue.destroy();
@@ -3399,6 +3409,27 @@ RecentList.action.init = function()
 	else
 	{
 		dialogList.setFloatingButton(openCreateWidget);
+		const revision = (this.voiceButtonRevision ?? 0) + 1;
+		this.voiceButtonRevision = revision;
+		dialogList.on('onViewRemoved', () => {
+			if (revision === this.voiceButtonRevision)
+			{
+				this.voiceButtonRevision++;
+			}
+		});
+		void requireLazy('bitrix-gpt/button', false).then((button) => {
+			if (revision !== this.voiceButtonRevision || !this.base.viewLoaded || !this.base.isRecent())
+			{
+				return;
+			}
+
+			button?.setVoiceButton(dialogList, true, () => ({
+				module: 'im',
+				screen: 'im.recent',
+				recentSection: this.base.isOpenlinesRecent() ? 'openlines' : 'chats',
+				filter: { search: this.search.queryText ?? '' },
+			}));
+		});
 	}
 
 	return true;
@@ -3907,7 +3938,10 @@ RecentList.event.init = function()
 		onSearchShow: this.search.onSearchShow.bind(this),
 		onSearchHide: this.search.onSearchHide.bind(this),
 		onScopeSelected: this.search.ui.onScopeSelected.bind(this.search.ui),
-		onUserTypeText: this.search.ui.onUserTypeText.bind(this.search.ui),
+		onUserTypeText: (data) => {
+			this.search.queryText = data.text ?? '';
+			this.search.ui.onUserTypeText(data);
+		},
 		onSearchItemSelected: this.search.ui.onSearchItemSelected.bind(this.search.ui),
 		onScroll: ChatUtils.throttle(this.onScroll, 50, this).bind(this),
 	};
@@ -4404,7 +4438,9 @@ RecentList.search.getChatProviderItem = function(item)
 };
 
 RecentList.search.onSearchHide = function()
-{};
+{
+	this.search.queryText = '';
+};
 
 /* Initialization */
 RecentList.init();

@@ -27,6 +27,19 @@ jn.define('im/messenger/provider/services/message/reaction', (require, exports, 
 		}
 
 		/**
+		 * @desc The writer of the local base resolves the chat of a reaction by this id alone: a
+		 * record without it never reaches b_im_reaction and dies with the store, so reopening the
+		 * chat reads the base back over the reaction.
+		 * @return {DialogId|undefined}
+		 */
+		getDialogId()
+		{
+			const dialog = this.store.getters['dialoguesModel/getByChatId'](this.chatId);
+
+			return dialog ? dialog.dialogId : undefined;
+		}
+
+		/**
 		 * @param {string} reaction
 		 * @param {number} messageId
 		 * @param {object} options
@@ -62,6 +75,7 @@ jn.define('im/messenger/provider/services/message/reaction', (require, exports, 
 				messageId,
 				reaction,
 				userId: MessengerParams.getUserId(),
+				dialogId: this.getDialogId(),
 			};
 
 			if (shouldAnimated)

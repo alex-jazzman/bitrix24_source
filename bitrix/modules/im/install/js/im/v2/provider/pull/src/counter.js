@@ -8,7 +8,7 @@ import { type ImModelCounter } from 'im.v2.model';
 
 import { NewMessageManager } from './classes/new-message-manager';
 import { type ChatUnreadParams, type ChatDeleteParams, type ChatReadAllParams } from './types/chat';
-import { type ReadAllChannelCommentsParams } from './types/comments';
+import { type ReadChildrenParams } from './types/comments';
 import { type PullExtraParams } from './types/common';
 import { type RecentUpdateParams, type RecentPinChatParams } from './types/recent';
 import { type MessageAddParams, type ReadMessageParams, type MultipleMessageDeleteParams } from './types/message';
@@ -33,17 +33,19 @@ export class CounterPullHandler
 			return;
 		}
 
-		const { chatId, counter, userBlockChat, recentConfig } = params;
+		const { chatId, counter, userBlockChat, recentConfig, isNonAnswered } = params;
 
 		const chatMuteMap = userBlockChat[chatId];
 		const isMuted = chatMuteMap[Core.getUserId()] === true;
 		const isMarkedAsUnread = Core.getStore().getters['counters/getUnreadStatus'](chatId);
 
+		// setCounters merges the item with the stored one, so an omitted flag would keep its old value
 		const counterItem: ImModelCounter = {
 			chatId,
 			counter,
 			isMarkedAsUnread,
 			isMuted,
+			isNonAnswered: isNonAnswered ?? false,
 			parentChatId: manager.getParentChatId(),
 			recentSections: recentConfig.sections,
 		};
@@ -99,13 +101,15 @@ export class CounterPullHandler
 
 	handleChatUnread(params: ChatUnreadParams)
 	{
-		const { chatId, counter, active, muted, parentChatId, recentConfig } = params;
+		const { chatId, counter, active, muted, parentChatId, recentConfig, isNonAnswered } = params;
 
+		// the clearing point sends this event without the flag, and its absence is what takes the indicator away
 		const counterItem: ImModelCounter = {
 			chatId,
 			counter,
 			isMarkedAsUnread: active,
 			isMuted: muted,
+			isNonAnswered: isNonAnswered ?? false,
 			parentChatId,
 			recentSections: recentConfig.sections,
 		};
@@ -179,10 +183,18 @@ export class CounterPullHandler
 		CounterManager.clearCountersByRecentType(recentSection, parentChatId);
 	}
 
-	handleReadChildren(params: ReadAllChannelCommentsParams)
+	// The event is sent from two scopes - the threads of a parent and its whole subtree - and by the
+	// id of the parent alone they are indistinguishable. `chatTypes` names the set the server limited
+	// its clearing to; without it the server narrowed nothing and neither do we.
+	//
+	// The types are passed on as they came: a chat carries the very same value in its `type`, both
+	// being `Chat::getType()` of the server. There is no vocabulary to translate between, and a table
+	// of pairs would be worse than none - an entity type of its own becomes an extended type of its
+	// own (`TASKS_TASK` is the `tasksTask` of a task chat), so no closed list can stay complete.
+	handleReadChildren(params: ReadChildrenParams)
 	{
-		const { chatId } = params;
+		const { chatId, chatTypes } = params;
 
-		void Core.getStore().dispatch('counters/clearByParentId', { parentChatId: chatId });
+		void Core.getStore().dispatch('counters/clearByParentId', { parentChatId: chatId, chatTypes });
 	}
 }

@@ -8,28 +8,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 /**
  * @var StoreOrderBlock $classBlock
  */
-$iblockId = $classBlock->get('IBLOCK_ID') ?? '';
-$skuIblockId = $classBlock->get('SKU_IBLOCK_ID') ?? '';
-
-$agreements = $classBlock->get('AGREEMENTS');
-if (!is_array($agreements))
-{
-	$agreementId = (int)$classBlock->get('AGREEMENT_ID');
-	if ($agreementId > 0)
-	{
-		$agreements = [
-			[
-				'ID' => $agreementId,
-				'CHECKED' => 'Y',
-				'REQUIRED' => 'Y',
-			],
-		];
-	}
-	else
-	{
-		$agreements = [];
-	}
-}
 ?>
 <section class="landing-block g-pt-100 g-pb-100">
 	<div class="container g-font-size-13">
@@ -53,8 +31,8 @@ if (!is_array($agreements))
 				'COMPATIBLE_MODE' => 'N',
 				'BASKET_POSITION' => 'before',
 				'ADDITIONAL_PICT_PROP' => [
-					$iblockId => 'MORE_PHOTO',
-					$skuIblockId => 'MORE_PHOTO',
+					'={$classBlock->get("IBLOCK_ID")}' => 'MORE_PHOTO',
+					'={$classBlock->get("SKU_IBLOCK_ID")}' => 'MORE_PHOTO',
 				],
 				'BASKET_IMAGES_SCALING' => 'adaptive',
 				'SERVICES_IMAGES_SCALING' => 'adaptive',
@@ -65,7 +43,7 @@ if (!is_array($agreements))
 				'BRAND_PROPERTY' => $classBlock->get('BRAND_PROPERTY'),
 				'NO_PERSONAL' => $classBlock->get('NO_PERSONAL'),
 				'USER_CONSENT' => $classBlock->get('USER_CONSENT'),
-				'USER_CONSENTS' => $agreements,
+				'USER_CONSENTS' => '={$classBlock->get("USER_CONSENTS")}',
 				'USER_CONSENT_IS_LOADED' => 'N',
 				'HIDE_DETAIL_PAGE_URL' => 'Y',
 				'EMPTY_BASKET_HINT_PATH' => $classBlock->get('EMPTY_PATH'),

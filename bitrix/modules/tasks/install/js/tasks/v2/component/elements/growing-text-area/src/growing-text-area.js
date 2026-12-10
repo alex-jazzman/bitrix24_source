@@ -2,6 +2,8 @@ import { Dom, Text, Type } from 'main.core';
 import { defineComponent } from 'ui.vue3';
 import { hint, type HintParams } from 'ui.vue3.directives.hint';
 
+import { focusVisible } from 'tasks.v2.lib.focus-visible';
+
 const URL_REGEXP = /((https?:\/\/(www\.)?)|(www\.))[\w#%+.:=@~-]{1,256}\.[\d()A-Za-z]{1,6}\b([\w#%&()+./:=?@[\]~-]*)(?<![%()+.:\]-])/;
 const EMAIL_REGEXP = /(([^\s"(),.:;<>@[\\\]]+(\.[^\s"(),.:;<>@[\\\]]+)*)|(".+"))@((\[(?:\d{1,3}\.){3}\d{1,3}])|(([\dA-Za-z-]+\.)+[A-Za-z]{2,}))/;
 const PUNCTUATION_OR_SPACE = /[\s(),.;[\]]/;
@@ -33,7 +35,7 @@ import './growing-text-area.css';
 
 export const GrowingTextArea = defineComponent({
 	name: 'GrowingTextArea',
-	directives: { hint },
+	directives: { focusVisible, hint },
 	props: {
 		modelValue: {
 			type: String,
@@ -82,6 +84,10 @@ export const GrowingTextArea = defineComponent({
 		editButtonLabel: {
 			type: String,
 			default: '',
+		},
+		initialFocusVisible: {
+			type: Boolean,
+			default: true,
 		},
 	},
 	emits: [
@@ -174,7 +180,7 @@ export const GrowingTextArea = defineComponent({
 		requestAnimationFrame(() => {
 			if (this.isEmpty)
 			{
-				this.focusToEnd();
+				this.focusToEnd(this.initialFocusVisible ? {} : { focusVisible: false });
 			}
 
 			this.overflowing = this.isOverflowing();
@@ -327,7 +333,7 @@ export const GrowingTextArea = defineComponent({
 			Dom.style(textarea, 'height', `${height}px`);
 			Dom.style(textarea, 'maxHeight', `${maxHeight}px`);
 		},
-		focusToEnd(): void
+		focusToEnd(options?: FocusOptions): void
 		{
 			const textarea = this.$refs.textarea;
 			if (!textarea)
@@ -340,7 +346,7 @@ export const GrowingTextArea = defineComponent({
 				return;
 			}
 
-			textarea.focus({ preventScroll: true });
+			textarea.focus({ preventScroll: true, ...options });
 			textarea.setSelectionRange(textarea.value.length, textarea.value.length);
 			this.scrollToBeginning();
 			this.scrollToEnd();
@@ -435,10 +441,10 @@ export const GrowingTextArea = defineComponent({
 			if (event.key === 'Escape')
 			{
 				event.target.blur();
-				event.stopPropagation();
 
 				if (this.hasEditButton)
 				{
+					event.stopPropagation();
 					this.returnFocusToEditTrigger();
 				}
 			}
@@ -474,9 +480,16 @@ export const GrowingTextArea = defineComponent({
 		},
 		async handleBlur(event: FocusEvent): Promise<void>
 		{
-			if (!this.$refs.textarea)
+			const textarea = this.$refs.textarea;
+			if (!textarea)
 			{
 				return;
+			}
+
+			const value = textarea.value.trim();
+			if (value !== this.modelValue)
+			{
+				this.$emit('update:modelValue', value);
 			}
 
 			if (!this.overflowing)
@@ -485,13 +498,7 @@ export const GrowingTextArea = defineComponent({
 				this.scrollToBeginning();
 			}
 
-			const value = this.$refs.textarea.value.trim();
-			if (value !== this.modelValue)
-			{
-				this.$emit('update:modelValue', value);
-			}
-
-			this.$refs.textarea.value = value;
+			textarea.value = value;
 
 			if (value === '')
 			{
@@ -537,6 +544,7 @@ export const GrowingTextArea = defineComponent({
 			</div>
 			<textarea
 				v-else
+				v-focus-visible
 				class="b24-growing-text-area-edit"
 				data-testid="tasks-growing-text-area-input"
 				rows="1"

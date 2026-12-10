@@ -1,0 +1,53 @@
+/*
+ * Layout only: the typography and the colours of the title and the hint belong to the
+ * ui.system.typography.vue components that render them.
+ */
+.note-app-access-denied {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-stack-md);
+	box-sizing: border-box;
+	min-height: 100%;
+	padding: var(--ui-space-inset-6xl) var(--ui-space-inset-lg);
+	text-align: center;
+}
+
+/* Upper bound, not a fixed width: on a phone the column shrinks with the screen. */
+.note-app-access-denied__text {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-md);
+	max-width: 500px;
+}
+
+/*
+ * Kept in the flow while empty so the request button does not push the text up as it appears - the
+ * gap between the refusal and the rights snapshot is short, but the screen is drawn in it.
+ */
+.note-app-access-denied__action {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-stack-xs);
+	min-height: var(--ui-size-5xl);
+}
+
+.note-app-access-denied__retry {
+	color: var(--ui-color-base-3);
+}
+
+/*
+ * A touch target of 44 pt on a phone without making the button itself taller: the zone grows past
+ * its edges (ui.buttons positions the button). A waiting button draws its spinner with the
+ * pseudo-element and takes no press anyway. An air button hides its ::after, hence the display.
+ */
+html.note-mobile .note-app-access-denied__action .ui-btn:not(.ui-btn-wait, .ui-btn-clock)::after {
+	content: '';
+	display: block;
+	position: absolute;
+	inset: min(0px, calc((100% - 44px) / 2)) 0;
+}

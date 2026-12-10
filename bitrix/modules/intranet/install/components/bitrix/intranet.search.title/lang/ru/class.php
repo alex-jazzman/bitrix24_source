@@ -23,4 +23,3 @@ $MESS["CT_BST_GLOBAL_SEARCH_SITE"] = "Сайты";
 $MESS["CT_BST_GLOBAL_SEARCH_PROCESS"] = "Мои процессы";
 $MESS["CT_BST_GLOBAL_SEARCH_MORE"] = "Еще";
 $MESS["CT_BST_GLOBAL_SEARCH_NO_RESULT"] = "Ничего не найдено";
-?>

@@ -5,12 +5,14 @@ if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\ModuleManager;
 use Bitrix\Main\Web\Uri;
 use Bitrix\Tasks\Access\ActionDictionary;
 use Bitrix\Tasks\Access\TaskAccessController;
+use Bitrix\Tasks\Feature\RegularTasksSectionFeature;
 use Bitrix\Tasks\Flow\FlowFeature;
 use Bitrix\Tasks\Integration\BIConnector\TaskBIAnalytics;
 use Bitrix\Tasks\Integration\Bitrix24;
@@ -225,6 +227,20 @@ if (FlowFeature::isOn() && !$isCollaber)
 	];
 }
 
+// Раздел «Регулярные задачи» — принудительно видим при включённом флаге (SC-S-012),
+// вставляется сразу после блока «Потоки» (итоговая позиция 4, AC-S-001).
+if (Feature::isEnabled(RegularTasksSectionFeature::class))
+{
+	$regularTasksUri = new Uri($tasksLink . RouteDictionary::REGULAR_TASKS_SUFFIX . $strIframe);
+
+	$arResult['ITEMS'][] = [
+		'TEXT' => GetMessage('TASKS_PANEL_TAB_REGULAR_TASKS'),
+		'URL' => $regularTasksUri->getUri(),
+		'ID' => 'view_regular_tasks',
+		'IS_ACTIVE' => (($arParams['MARK_SECTION_REGULAR_TASKS'] ?? 'N') === 'Y'),
+	];
+}
+
 $createScrumLink = CComponentEngine::makePathFromTemplate(
 	$arParams['TASKS_SCRUM_CREATE_URL_TEMPLATE'],
 	['user_id' => $arParams['LOGGED_USER_ID']]
@@ -359,7 +375,7 @@ if (!$isCollaber)
 	}
 }
 
-if ($arResult["BX24_RU_ZONE"] && !User::isExtranet())
+if (!$isMenu && $arResult["BX24_RU_ZONE"] && !User::isExtranet())
 {
 	$arResult['ITEMS'][] = array(
 		"TEXT" => GetMessage("TASKS_PANEL_TAB_APPLICATIONS_MSGVER_1"),

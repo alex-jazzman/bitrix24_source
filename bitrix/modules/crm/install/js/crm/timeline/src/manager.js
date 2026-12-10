@@ -1,6 +1,8 @@
 /* eslint-disable */
 
 import { Item } from 'crm.timeline.item';
+import { ajax } from 'main.core';
+import { EventEmitter } from 'main.core.events';
 import Expand from './animations/expand';
 import Scheduled from './items/scheduled';
 import PullActionProcessor from './pull-action-processor';
@@ -164,15 +166,9 @@ export default class Manager
 		{
 			BX.addCustomEvent("onPullEvent-crm", BX.delegate(this.onPullEvent, this));
 			this.extendWatch();
-			this.#itemPullActionProcessor = new PullActionProcessor({
-				scheduleStream: this._schedule,
-				fixedHistoryStream: this._fixedHistory,
-				historyStream: this._history,
-				ownerTypeId: this._ownerTypeId,
-				ownerId: this._ownerId,
-				userId: this._userId,
-			});
 		}
+
+		EventEmitter.subscribe("BX.Crm.Timeline.Comment:onSaved", this.onCommentSaved.bind(this));
 
 		BX.addCustomEvent(window, "Crm.EntityProgress.Change", BX.delegate(this.onEntityProgressChange, this));
 		BX.ready(function () {
@@ -200,7 +196,7 @@ export default class Manager
 
 		if (command === 'timeline_item_action')
 		{
-			this.#itemPullActionProcessor.processAction(params);
+			this.#getItemPullActionProcessor().processAction(params);
 
 			return;
 		}
@@ -261,6 +257,78 @@ export default class Manager
 		{
 			this.processScoringExternalAdd(params);
 		}
+	}
+
+	#getItemPullActionProcessor(): PullActionProcessor
+	{
+		if (!this.#itemPullActionProcessor)
+		{
+			this.#itemPullActionProcessor = new PullActionProcessor({
+				scheduleStream: this._schedule,
+				fixedHistoryStream: this._fixedHistory,
+				historyStream: this._history,
+				ownerTypeId: this._ownerTypeId,
+				ownerId: this._ownerId,
+				userId: this._userId,
+			});
+		}
+
+		return this.#itemPullActionProcessor;
+	}
+
+	onCommentSaved(event)
+	{
+		const data = event.getData();
+		if (
+			BX.prop.getInteger(data, "ownerTypeId", 0) !== this._ownerTypeId
+			|| BX.prop.getInteger(data, "ownerId", 0) !== this._ownerId
+		)
+		{
+			return;
+		}
+
+		// commentId = 0 means a new comment from the add form, so a missing field must not be taken for it
+		const commentId = BX.prop.getInteger(data, "commentId", -1);
+		const savedCommentId = BX.prop.getInteger(data, "savedCommentId", 0);
+		if (commentId < 0 || savedCommentId <= 0)
+		{
+			return;
+		}
+
+		ajax.runAction('crm.timeline.item.load', {
+			data: {
+				ownerTypeId: this._ownerTypeId,
+				ownerId: this._ownerId,
+				historyIds: [savedCommentId],
+			},
+		}).then((response) => {
+			const item = response.data[savedCommentId];
+			if (!item)
+			{
+				return;
+			}
+
+			const processor = this.#getItemPullActionProcessor();
+			if (commentId === 0)
+			{
+				processor.processAction({ action: 'add', id: savedCommentId, stream: 'history', item });
+
+				return;
+			}
+
+			if (savedCommentId === commentId)
+			{
+				processor.processAction({ action: 'update', id: savedCommentId, stream: 'history', item });
+
+				return;
+			}
+
+			// the comment was split from a multi-binding one and got a new id
+			processor.processAction({ action: 'delete', id: commentId, stream: 'history' });
+			processor.processAction({ action: 'add', id: savedCommentId, stream: 'history', item });
+		}).catch((error) => {
+			console.error(error);
+		});
 	}
 
 	processChatCreate(params)
@@ -693,6 +761,11 @@ export default class Manager
 		return false;
 	}
 
+	isCommentTextEditorEnabled(): boolean
+	{
+		return BX.prop.getBoolean(this._settings, "commentTextEditorEnabled", false);
+	}
+
 	getSchedule()
 	{
 		return this._schedule;
@@ -706,6 +779,11 @@ export default class Manager
 	getFixedHistory()
 	{
 		return this._fixedHistory;
+	}
+
+	getPinnedItemsCount(): number
+	{
+		return this._fixedHistory ? this._fixedHistory.getItems().length : 0;
 	}
 
 	processSheduleLayoutChange()

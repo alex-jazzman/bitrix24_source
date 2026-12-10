@@ -1,4 +1,4 @@
-import { Type, Text, Event, Tag, Dom } from 'main.core';
+import { Type, Text, Event, Tag, Dom, Loc } from 'main.core';
 import { Menu } from 'main.popup';
 
 import type { Field } from '../selectors/types';
@@ -169,9 +169,31 @@ export class SimpleConditionContext extends ConditionContext
 				}
 
 				const dotted = Tag.render`<span class="bizproc-automation-popup-select-dotted" data-testid="bp-condition-value-dotted"></span>`;
+				// Without a custom selector the handle does nothing, so it stays out of the keyboard
+				// order instead of becoming a focusable no-op.
 				if (Type.isFunction(customSelectorFn))
 				{
-					Event.bind(dotted, 'click', () => customSelectorFn(target.id));
+					const openSelector = () => customSelectorFn(target.id);
+
+					dotted.setAttribute('role', 'button');
+					dotted.setAttribute('tabindex', '0');
+					dotted.setAttribute(
+						'aria-label',
+						Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_INSERT_VALUE_ARIA_LABEL') ?? '',
+					);
+
+					Event.bind(dotted, 'click', openSelector);
+					Event.bind(dotted, 'keydown', (event: KeyboardEvent) => {
+						if (event.key !== 'Enter' && event.key !== ' ')
+						{
+							return;
+						}
+
+						// The handle is a span with role="button": Space still scrolls the page unless
+						// stopped here.
+						event.preventDefault();
+						openSelector();
+					});
 				}
 
 				const wrapper = Tag.render`<div class="bizproc-automation-popup-select"></div>`;

@@ -22,8 +22,8 @@ this.BX = this.BX || {};
 		}
 
 		/**
-		 * Sets language space. For different interface may be used different phrases.
-		 * See all bunches of phrases in lang/config.php.
+		 * Sets language space: text and image pickers use different phrases,
+		 * see AI_JS_PICKER_<SPACE>_* in lang/<lang>/config.php.
 		 *
 		 * @param {string} spaceCode
 		 */
@@ -39,7 +39,7 @@ this.BX = this.BX || {};
 		/**
 		 * Returns phrase by certain message code.
 		 *
-		 * @param {messageCode} messageCode
+		 * @param {string} messageCode
 		 * @return {string}
 		 */
 		getMessage(messageCode) {
@@ -416,9 +416,9 @@ this.BX = this.BX || {};
 		}
 
 		/**
-		 * Prevent CORS error, see 180894
-		 * @param image
-		 * @return {*}
+		 * Adds a cache-busting query parameter to avoid a CORS error on the cached image.
+		 * @param {string} image
+		 * @return {string}
 		 */
 		#prepareImageToSelect(image) {
 			const url = new URL(image);
@@ -1208,7 +1208,6 @@ this.BX = this.BX || {};
 			this.context = props.context;
 			this.isResultCopied = false;
 			this.isResultSelected = false;
-			this.onSelect = props.onSelect;
 			this.pickerType = '';
 			this.setEventNamespace('AI:PickerBase');
 		}
@@ -1392,10 +1391,8 @@ this.BX = this.BX || {};
 	}
 
 	class PickerText extends PickerBase {
-		#onCopy;
 		constructor(props = {}) {
 			super(props);
-			this.#onCopy = props.onCopy;
 			this.pickerType = 'text';
 			this.setEventNamespace('AI:PickerText');
 		}
@@ -1426,8 +1423,16 @@ this.BX = this.BX || {};
 				items: this.items,
 				capacity: this.capacity,
 				onGenerate: generate,
-				onSelect: this.onSelect,
-				onCopy: this.#onCopy
+				onSelect: item => this.handleSelect({
+					data: {
+						item
+					}
+				}),
+				onCopy: item => this.handleCopy({
+					data: {
+						item
+					}
+				})
 			});
 		}
 		#renderHistoryLoadingState() {
@@ -1468,7 +1473,11 @@ this.BX = this.BX || {};
 				items: this.items,
 				capacity: this.capacity,
 				onGenerate: generate,
-				onSelect: this.onSelect
+				onSelect: item => this.handleSelect({
+					data: {
+						item
+					}
+				})
 			});
 		}
 		#renderHistory() {
@@ -1615,6 +1624,11 @@ this.BX = this.BX || {};
 		}
 	}
 
+	const HelpArticleCode = Object.freeze({
+		text: 17_587_362,
+		image: 21_751_782
+	});
+
 	class Picker {
 		static LangSpace = {
 			text: 'text',
@@ -1639,7 +1653,6 @@ this.BX = this.BX || {};
 		#pickerText;
 		#verticalMargin;
 		constructor(options) {
-			// super(options);
 			this.#engine = new ai_engine.Engine();
 			this.#popups = new Map();
 			this.#popupContainer = options.popupContainer || document.body;
@@ -1656,6 +1669,11 @@ this.BX = this.BX || {};
 				analyticLabel: this.#analyticLabel
 			});
 			this.#engine.setModuleId(options.moduleId).setContextId(options.contextId).setHistoryState(options.history);
+
+			// ai.engine loaded on the page before the update has no setFeatureCode.
+			if (main_core.Type.isFunction(this.#engine.setFeatureCode)) {
+				this.#engine.setFeatureCode(main_core.Type.isStringFilled(options.feature) ? options.feature : options.analyticLabel);
+			}
 			this.#pickerImage = null;
 			this.#pickerText = null;
 		}
@@ -1667,10 +1685,10 @@ this.BX = this.BX || {};
 		}
 
 		/**
-		 * Sets language space. For different interface may be used different phrases.
-		 * See all bunches of phrases in lang/config.php.
+		 * Sets language space: text and image pickers use different phrases,
+		 * see AI_JS_PICKER_<SPACE>_* in lang/<lang>/config.php.
 		 *
-		 * @param {LangSpace} spaceCode
+		 * @param {'text'|'image'} spaceCode One of Picker.LangSpace values.
 		 * @return {Picker}
 		 */
 		setLangSpace(spaceCode) {
@@ -1700,7 +1718,7 @@ this.BX = this.BX || {};
 		 */
 		text() {
 			this.#analytic.labels.open();
-			this.#articleCode = 17_587_362;
+			this.#articleCode = HelpArticleCode.text;
 			const popup = this.#popups.get('text');
 			if (this.#pickerText) {
 				const scroll = this.#popupContainer === document.body ? window.pageYOffset : 0;
@@ -1741,7 +1759,7 @@ this.BX = this.BX || {};
 				}
 			} else {
 				this.#analytic.labels.open();
-				this.#articleCode = 17_586_054;
+				this.#articleCode = HelpArticleCode.image;
 				if (this.#pickerImage) {
 					const popup = this.#popups.get('image');
 					const scroll = this.#popupContainer === document.body ? window.pageYOffset : 0;
@@ -1801,8 +1819,8 @@ this.BX = this.BX || {};
 		 * Registers certain popup.
 		 *
 		 * @param {string} popupId
-		 * @param content
-		 * @param options
+		 * @param {HTMLElement} content
+		 * @param {{width?: number, contentClassname?: string, headerClassname?: string}} options
 		 */
 		#registerPopup(popupId, content, options) {
 			const popupWidth = options?.width || 450;
@@ -1844,7 +1862,7 @@ this.BX = this.BX || {};
 							main_core.bind(window, 'resize', adjustPosition);
 						},
 						onPopupClose: () => {
-							this.#sendCancelAnalyticLabelIfNeeded();
+							this.#sendCancelAnalyticLabelIfNeeded(popupId);
 							if (this.#pickerImage) {
 								this.#pickerImage.closeAllMenus();
 							}
@@ -1865,11 +1883,9 @@ this.BX = this.BX || {};
 				headerClassname
 			}));
 		}
-		#sendCancelAnalyticLabelIfNeeded() {
-			if (this.#pickerText && !this.#pickerText.isResultUsed()) {
-				this.#analytic.labels.cancel();
-			}
-			if (this.#pickerImage && !this.#pickerImage.isResultUsed()) {
+		#sendCancelAnalyticLabelIfNeeded(popupId) {
+			const picker = popupId === 'image' ? this.#pickerImage : this.#pickerText;
+			if (picker && !picker.isResultUsed()) {
 				this.#analytic.labels.cancel();
 			}
 		}
@@ -1897,7 +1913,7 @@ this.BX = this.BX || {};
 		 * Content depends on specified fields before popup registration.
 		 *
 		 * @param {Popup} popup
-		 * @param content
+		 * @param {HTMLElement} content
 		 */
 		// eslint-disable-next-line class-methods-use-this
 		#setContent(popup, content) {
@@ -1968,9 +1984,7 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.#pickerText = new PickerText({
-				onTariffRestriction: this.#onTariffRestriction,
-				onSelect: this.#handleSelect.bind(this),
-				onCopy: this.#handleCopy.bind(this)
+				onTariffRestriction: this.#onTariffRestriction
 			});
 			const generate = (prompt, engineCode) => {
 				this.#engine.setPayload(new ai_payload_textpayload.Text({
@@ -1985,7 +1999,12 @@ this.BX = this.BX || {};
 			this.#pickerText.setEngine(this.#engine);
 			this.#pickerText.setContext(this.#popupContainer);
 			this.#pickerText.initTooling('text');
-			this.#pickerText.subscribe('select', this.#handleSelect.bind(this));
+			this.#pickerText.subscribe('select', event => {
+				this.#handleSelect(event.data.item);
+			});
+			this.#pickerText.subscribe('copy', event => {
+				this.#handleCopy(event.data.item);
+			});
 		}
 		#initPickerImage() {
 			if (this.#pickerImage) {
@@ -1993,7 +2012,6 @@ this.BX = this.BX || {};
 			}
 			this.#pickerImage = new PickerImage({
 				onTariffRestriction: this.#onTariffRestriction,
-				onSelect: this.#handleImageSelect.bind(this),
 				context: this.#popupContainer
 			});
 			const generate = (prompt, engineCode) => {
@@ -2013,7 +2031,9 @@ this.BX = this.BX || {};
 			this.#pickerImage.setEngine(this.#engine);
 			this.#pickerImage.setContext(this.#popupContainer);
 			this.#pickerImage.initTooling('image');
-			this.#pickerImage.subscribe('select', this.#handleSelect.bind(this));
+			this.#pickerImage.subscribe('select', event => {
+				this.#handleImageSelect(event.data.item);
+			});
 		}
 		#handleSelect(item) {
 			this.#analytic.labels.paste();

@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, main_core, main_core_events, main_popup, pull_vue3_status, im_v2_application_core, im_v2_component_elements_guestNamePopup, im_v2_component_entitySelector, im_v2_component_messageList, im_v2_const, im_v2_lib_guest, im_v2_lib_access, im_v2_lib_analytics, im_v2_lib_call, im_v2_lib_feature, im_v2_lib_layout, im_v2_lib_logger, im_v2_lib_permission, im_v2_provider_service_chat, im_v2_provider_service_message, im_v2_lib_rest, im_v2_lib_channel, im_v2_lib_demo, im_v2_lib_animation, im_v2_lib_counter, im_v2_lib_parser, im_v2_component_elements_avatar, im_v2_lib_quote, im_v2_lib_utils, im_v2_component_elements_popup) {
+(function (exports, main_core, main_core_events, main_popup, ui_a11y, ui_vue3, pull_vue3_status, im_v2_application_core, im_v2_component_elements_guestNamePopup, im_v2_component_entitySelector, im_v2_component_messageList, im_v2_const, im_v2_lib_guest, im_v2_lib_analytics, im_v2_lib_call, im_v2_lib_channel, im_v2_lib_layout, im_v2_lib_logger, im_v2_lib_menu, im_v2_lib_notifier, im_v2_lib_permission, im_v2_provider_service_chat, im_v2_provider_service_message, im_v2_lib_rest, im_v2_provider_service_dateNavigation, im_v2_lib_demo, im_v2_lib_animation, im_v2_lib_feature, im_v2_lib_counter, im_v2_lib_a11y, ui_vue3_components_button, ui_system_typography_vue, im_v2_lib_escManager, im_v2_lib_parser, ui_iconSet_api_vue, ui_iconSet_outline, im_v2_lib_dateFormatter, im_v2_component_elements_avatar, ui_system_chip_vue, ui_system_input_vue, im_v2_lib_quote, im_v2_lib_utils, im_v2_component_elements_popup) {
 	'use strict';
 
 	const DEBOUNCE_TIME = 50;
@@ -52,43 +52,142 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		}
 	}
 
+	class DateNavigationManager {
+		#goToMessage;
+		#queue = Promise.resolve();
+		#latestRequestId = 0;
+		constructor(goToMessage) {
+			this.#goToMessage = goToMessage;
+		}
+		goToDate(dialogId, date) {
+			const requestId = ++this.#latestRequestId;
+			const navigation = this.#queue.catch(() => {}).then(() => this.#navigate(dialogId, date, requestId));
+			this.#queue = navigation;
+			return navigation;
+		}
+		async #navigate(dialogId, date, requestId) {
+			if (requestId !== this.#latestRequestId) {
+				return;
+			}
+			const {
+				message,
+				errorCode
+			} = await im_v2_provider_service_dateNavigation.DateNavigationService.resolveDate(dialogId, date);
+			if (requestId !== this.#latestRequestId) {
+				return;
+			}
+			if (!message) {
+				im_v2_lib_notifier.Notifier.message.onDateNavigationError(errorCode);
+				return;
+			}
+			await this.#goToMessage(message.messageId);
+		}
+	}
+
+	const HIGHLIGHT_CLASS = 'bx-im-dialog-chat__highlighted';
+	const HIGHLIGHT_DURATION = 1600;
+
+	// One flash for the whole chat: the message and the group of a day share the class and the timer,
+	// so a new jump carries the light onto itself instead of stacking a second timer over it.
+	class HighlightManager {
+		#element = null;
+		#timeoutId = null;
+		show(element) {
+			if (!element?.isConnected) {
+				return false;
+			}
+			this.clear();
+			main_core.Dom.addClass(element, HIGHLIGHT_CLASS);
+			this.#element = element;
+			this.#timeoutId = setTimeout(() => this.clear(), HIGHLIGHT_DURATION);
+			return true;
+		}
+		clear() {
+			clearTimeout(this.#timeoutId);
+			this.#timeoutId = null;
+			if (!this.#element) {
+				return;
+			}
+			main_core.Dom.removeClass(this.#element, HIGHLIGHT_CLASS);
+			this.#element = null;
+		}
+	}
+
 	const MESSAGES_TAG_PREFIX = 'IM_PUBLIC_';
 	const COMMENTS_TAG_PREFIX = 'IM_PUBLIC_COMMENT_';
+	// The server drops a watch older than 32 minutes (CPullWatch::CheckExpireAgent), while the pull client
+	// renews the tags of its queue once in 29 minutes (TagWatcher.watchUpdateInterval) and stops renewing
+	// a tag as soon as the chat is left. Skipping the request is safe only inside the gap between the two:
+	// a watch this fresh is guaranteed to outlive the wait for the next renewal of the client.
+	const WATCH_REQUEST_INTERVAL = 3 * 60 * 1000;
 	class PullWatchManager {
 		#dialog;
 		#pullClient;
+
+		// static: every dialog creates its own manager, but the watch of a chat is one for the whole session
+		static #nextWatchRequestAllowedAt = new Map();
 		constructor(dialogId) {
 			this.#dialog = im_v2_application_core.Core.getStore().getters['chats/get'](dialogId, true);
 			this.#pullClient = im_v2_application_core.Core.getPullClient();
 		}
 		subscribe() {
 			if (this.#isChannel()) {
-				this.#subscribeChannel();
+				this.#watchTags({
+					withMessages: true,
+					withComments: true
+				});
 				return;
 			}
-			if (!this.#isGuest() || this.#isCommentsChat() || this.#isDemoChat()) {
+			if (this.#isCommentsChat() || this.#isDemoChat()) {
 				return;
 			}
-			this.#subscribeOpenChat();
+
+			// A guest of an open chat has no relation, so messages of the chat reach them by tag only.
+			// A thread-capable parent adds the comment tag: thread events travel by the tag of the parent
+			// (EVENT-01), and the web client has no delta sync to fall back on.
+			const withMessages = this.#isGuest();
+			const withComments = im_v2_lib_channel.ThreadManager.areThreadsAvailable(this.#dialog.dialogId);
+			if (!withMessages && !withComments) {
+				return;
+			}
+			this.#watchTags({
+				withMessages,
+				withComments
+			});
 		}
 		unsubscribe() {
 			this.#pullClient.clearWatch(`${MESSAGES_TAG_PREFIX}${this.#dialog.chatId}`);
 			this.#pullClient.clearWatch(`${COMMENTS_TAG_PREFIX}${this.#dialog.chatId}`);
 		}
-		#subscribeChannel() {
+		#watchTags({
+			withMessages,
+			withComments
+		}) {
 			this.#requestWatchStart();
-			this.#pullClient.extendWatch(`${MESSAGES_TAG_PREFIX}${this.#dialog.chatId}`);
-			this.#pullClient.extendWatch(`${COMMENTS_TAG_PREFIX}${this.#dialog.chatId}`);
-		}
-		#subscribeOpenChat() {
-			this.#requestWatchStart();
-			this.#pullClient.extendWatch(`${MESSAGES_TAG_PREFIX}${this.#dialog.chatId}`);
+			if (withMessages) {
+				this.#pullClient.extendWatch(`${MESSAGES_TAG_PREFIX}${this.#dialog.chatId}`);
+			}
+			if (withComments) {
+				this.#pullClient.extendWatch(`${COMMENTS_TAG_PREFIX}${this.#dialog.chatId}`);
+			}
 		}
 		#requestWatchStart() {
+			const {
+				dialogId
+			} = this.#dialog;
+			if (Date.now() < (PullWatchManager.#nextWatchRequestAllowedAt.get(dialogId) ?? 0)) {
+				return;
+			}
+			PullWatchManager.#nextWatchRequestAllowedAt.set(dialogId, Date.now() + WATCH_REQUEST_INTERVAL);
 			im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatExtendPullWatch, {
 				data: {
-					dialogId: this.#dialog.dialogId
+					dialogId
 				}
+			}).catch(error => {
+				// a silent refusal costs the whole session its realtime in threads and open chats, so a
+				// failed attempt must not hold the interval
+				PullWatchManager.#nextWatchRequestAllowedAt.delete(dialogId);
+				im_v2_lib_logger.Logger.error('PullWatchManager: could not extend the pull watch', dialogId, error);
 			});
 		}
 		#isGuest() {
@@ -504,6 +603,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		topOffset: ScrollManager.FLOATING_DATE_OFFSET,
 		pendingAnchorTtl: 15000,
 		// start-screen pending anchor lifetime, ms
+		pendingPinTtl: 15000,
+		// active-feed anchor lifetime while its message DOM is still unavailable, ms
 		retryRepinTtl: 4000 // ms to wait for the pull-recreated question before giving up the pin (copilot retry)
 	};
 
@@ -550,12 +651,24 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	if (im_v2_const.EventType.dialog?.pinQuestion) {
 		main_core_events.EventEmitter.subscribe(im_v2_const.EventType.dialog.pinQuestion, handlePinQuestionAtModuleLevel);
 	}
-	function consumePendingAnchor(dialogId) {
-		if (!pendingAnchor || pendingAnchor.dialogId !== dialogId) {
+	function consumePendingAnchor(dialogId, messages = []) {
+		if (!pendingAnchor) {
 			return null;
 		}
-		const expired = Date.now() > pendingAnchor.expiresAt;
-		const result = expired ? null : {
+		if (pendingAnchor.dialogId !== dialogId) {
+			return null;
+		}
+		if (Date.now() > pendingAnchor.expiresAt) {
+			pendingAnchor = null;
+			return null;
+		}
+		const matchingMessage = messages.find(message => {
+			return String(message.id) === String(pendingAnchor.messageId) || String(message.temporaryId) === String(pendingAnchor.messageId);
+		});
+		if (!matchingMessage) {
+			return null;
+		}
+		const result = {
 			messageId: pendingAnchor.messageId
 		};
 		pendingAnchor = null;
@@ -616,6 +729,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		// I-4: pin() may run before Vue paints the anchor; these drive the bounded retry.
 		#pinRetryFrameId = null;
 		#pinRetriesLeft = 0;
+		#pendingPin = null;
+		#pendingPinTimerId = null;
 
 		// lands the real target one frame after the spacer is armed at 0, so CSS has a state to leave
 		#riseFrameId = null;
@@ -661,6 +776,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			this.#unbindInputListeners();
 			this.#cancelManualIntentFrame();
 			this.#cancelPinRetry();
+			this.#clearPendingPin();
 			this.#cancelPinScrollFrame();
 			this.#cancelRiseFrame();
 			this.#cancelRecalcFrame();
@@ -693,6 +809,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			this.#cancelRiseFrame();
 			this.#spacerRising = false;
 			this.#cancelPinRetry();
+			this.#clearPendingPin();
 			this.#cancelPinScrollFrame();
 			this.#pinScrollGeneration++;
 			// the previous pin's own scroll is over; #fixAnchorToTop fixes the direction of this one anew
@@ -726,12 +843,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					return;
 				}
 
-				// anchor never rendered within the retry budget: release so the pin never stays active-but-inert (I-4)
-				this.release({
-					compensate: false
-				});
+				// File uploads can replace a temporary message only after the initial DOM retry budget is spent.
+				// Keep the logical anchor until its next store mutation, but still bound the wait by a TTL.
+				this.#beginPendingPin(animate);
 				return;
 			}
+			this.#clearPendingPin();
 			if (this.#tryAnimateSpacerRise(anchorEl, animate)) {
 				// the rise lifts the question by growing the spacer, so no scroll of ours is pending
 				this.#stopPinScroll();
@@ -842,6 +959,51 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				this.#pinRetryFrameId = null;
 			}
 		}
+		#beginPendingPin(animate) {
+			if (this.#pendingPin) {
+				return;
+			}
+			this.#pendingPin = {
+				expiresAt: Date.now() + ScrollPinConfig.pendingPinTtl,
+				animate
+			};
+			this.#pendingPinTimerId = setTimeout(() => {
+				this.#pendingPinTimerId = null;
+				if (this.#pendingPin && Date.now() >= this.#pendingPin.expiresAt) {
+					this.#pendingPin = null;
+					this.release({
+						compensate: false
+					});
+				}
+			}, ScrollPinConfig.pendingPinTtl);
+		}
+		#resumePendingPin() {
+			const pending = this.#pendingPin;
+			if (!pending) {
+				return;
+			}
+			if (Date.now() >= pending.expiresAt) {
+				this.#pendingPin = null;
+				this.#clearPendingPinTimer();
+				this.release({
+					compensate: false
+				});
+				return;
+			}
+			this.#cancelRecalcFrame();
+			this.#pinRetriesLeft = PIN_ANCHOR_MAX_RETRIES;
+			this.#applyPin(pending.animate);
+		}
+		#clearPendingPin() {
+			this.#pendingPin = null;
+			this.#clearPendingPinTimer();
+		}
+		#clearPendingPinTimer() {
+			if (this.#pendingPinTimerId !== null) {
+				clearTimeout(this.#pendingPinTimerId);
+				this.#pendingPinTimerId = null;
+			}
+		}
 		#cancelPinScrollFrame() {
 			if (this.#pinScrollFrameId !== null) {
 				cancelAnimationFrame(this.#pinScrollFrameId);
@@ -849,13 +1011,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			}
 		}
 
-		// First send from the draft empty state (AC-005/006): the feed is only now mounting,
-		// so the pin lands instantly. The stashed id is the send-time temporaryId; by mount it
-		// may already be swapped for the server id, hence the resolve.
+		// The stashed id is the send-time temporaryId; by mount it may already be swapped for the
+		// server id, hence the resolve. The first message uses the regular spacer-rise animation.
 		pinFromStart(messageId) {
-			this.pin(this.#resolveSentMessageId(messageId), {
-				animate: false
-			});
+			this.pin(this.#resolveSentMessageId(messageId));
 		}
 
 		// also disposes a spacer left frozen by a manual cancel (down-button, AC-008)
@@ -869,6 +1028,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			this.#active = false;
 			this.#anchor = null;
 			this.#cancelPinRetry();
+			this.#clearPendingPin();
 			this.#cancelPinScrollFrame();
 			this.#cancelRiseFrame();
 			this.#pendingRepin = null;
@@ -891,6 +1051,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			}
 			this.#getScrollManager().cancelAnimatedScroll();
 			this.#cancelPinRetry();
+			this.#clearPendingPin();
 			this.#cancelPinScrollFrame();
 			this.#cancelRiseFrame();
 			this.#spacerRising = false;
@@ -1178,9 +1339,13 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			if (this.#pendingRepin && mutation.type === 'messages/store') {
 				this.#tryConsumePendingRepin(mutation.payload);
 			}
+			if (mutation.type === 'messages/setChatCollection') {
+				this.#rebindAnchorToServerMessage(mutation.payload);
+			}
 			if (!this.#anchor) {
 				return;
 			}
+			const targetsAnchor = this.#mutationTargetsAnchor(mutation);
 			if (typeof mutation.type === 'string' && mutation.type.startsWith('messages/')) {
 				// ERR-007: the streaming answer resizes neither the anchor nor the container, so no observer
 				// fires and the spacer has to follow the mutations instead
@@ -1190,7 +1355,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				const {
 					id,
 					fields
-				} = mutation.payload;
+				} = mutation.payload ?? {};
 				// rebind only when the swap targets our anchor AND the new server id stays in the
 				// anchor's chat (SEC-NIT-01: the logical anchor is chat + message, not message alone)
 				if (this.#isAnchorId(id) && fields?.id != null && this.#belongsToAnchorChat(fields.id)) {
@@ -1205,14 +1370,49 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					if (this.#gapAnchorId !== null) {
 						this.#setAnchorGap(fields.id);
 					}
+					this.#resumePendingPin();
 				}
 				return;
 			}
-			if (mutation.type === 'messages/delete' && this.#isAnchorId(mutation.payload.id) && this.#belongsToAnchorChat(mutation.payload.id)) {
+			if (targetsAnchor) {
+				this.#resumePendingPin();
+			}
+			const deletedMessageId = mutation.payload?.id;
+			if (mutation.type === 'messages/delete' && deletedMessageId != null && this.#isAnchorId(deletedMessageId) && this.#belongsToAnchorChat(deletedMessageId)) {
 				// the pair recreated by a copilot retry arrives by pull and emits no pinQuestion
 				this.#beginPendingRepin();
 			}
 		};
+		#rebindAnchorToServerMessage(payload) {
+			if (!this.#anchor || !Array.isArray(payload?.messages)) {
+				return;
+			}
+			const serverMessage = payload.messages.find(message => {
+				return String(message.temporaryId) === String(this.#anchor.messageId) && Number(message.chatId) === Number(this.#anchor.chatId);
+			});
+			if (!serverMessage) {
+				return;
+			}
+			this.#anchor = {
+				...this.#anchor,
+				messageId: serverMessage.id
+			};
+			this.#observeGeometry();
+			this.#resumePendingPin();
+		}
+		#mutationTargetsAnchor(mutation) {
+			if (typeof mutation.type !== 'string' || !mutation.type.startsWith('messages/')) {
+				return false;
+			}
+			const {
+				id,
+				fields
+			} = mutation.payload ?? {};
+			if (this.#isAnchorId(id) || this.#isAnchorId(fields?.id ?? '')) {
+				return true;
+			}
+			return false;
+		}
 		#isAnchorId(id) {
 			return this.#anchor !== null && String(id) === String(this.#anchor.messageId);
 		}
@@ -1598,9 +1798,22 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				validator: value => {
 					return Object.values(FloatButtonIcon).includes(value);
 				}
+			},
+			// Only a name makes the button native: a Tab stop a screen reader cannot name is worse than none.
+			ariaLabel: {
+				type: String,
+				default: null
 			}
 		},
 		computed: {
+			isNativeButton() {
+				return Boolean(this.ariaLabel);
+			},
+			// The glyph and the counter are decoration beside the name: left in the tree of a named button,
+			// they would only be read out after it as a bare number.
+			decorationHidden() {
+				return this.isNativeButton ? true : null;
+			},
 			buttonClassname() {
 				return ['bx-im-dialog-chat__float-button', `--color-${this.color}`, `--icon-${this.icon}`];
 			},
@@ -1611,13 +1824,20 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return im_v2_lib_counter.CounterManager.formatCounter(this.counter);
 			}
 		},
+		// Explicit tabindex: without full keyboard access in the OS, WebKit skips a bare button on Tab.
 		template: `
-		<div :class="buttonClassname">
-			<div class="bx-im-dialog-chat__float-button_icon"></div>
-			<div v-if="counter" class="bx-im-dialog-chat__float-button_counter">
+		<component
+			:is="isNativeButton ? 'button' : 'div'"
+			:class="buttonClassname"
+			:type="isNativeButton ? 'button' : null"
+			:tabindex="isNativeButton ? 0 : null"
+			:aria-label="ariaLabel"
+		>
+			<span class="bx-im-dialog-chat__float-button_icon" :aria-hidden="decorationHidden"></span>
+			<span v-if="counter" class="bx-im-dialog-chat__float-button_counter" :aria-hidden="decorationHidden">
 				{{ formattedCounter }}
-			</div>
-		</div>
+			</span>
+		</component>
 	`
 	};
 
@@ -1815,102 +2035,1065 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	`
 	};
 
+	function toEntry(message, isPersonal) {
+		return {
+			messageId: message.id,
+			isPersonal
+		};
+	}
+
+	/**
+	 * @description
+	 * Merges the two blocks into the sequence the header steps through. Both come in the order of the
+	 * server (messageId DESC), so this is a stable merge and never a sort. On an equal messageId the
+	 * common entry goes first.
+	 */
+	function mergeByMessageIdDesc(commonPins, personalPins) {
+		const sequence = [];
+		let commonIndex = 0;
+		let personalIndex = 0;
+		while (commonIndex < commonPins.length && personalIndex < personalPins.length) {
+			if (personalPins[personalIndex].id > commonPins[commonIndex].id) {
+				sequence.push(toEntry(personalPins[personalIndex], true));
+				personalIndex++;
+			} else {
+				sequence.push(toEntry(commonPins[commonIndex], false));
+				commonIndex++;
+			}
+		}
+		while (commonIndex < commonPins.length) {
+			sequence.push(toEntry(commonPins[commonIndex], false));
+			commonIndex++;
+		}
+		while (personalIndex < personalPins.length) {
+			sequence.push(toEntry(personalPins[personalIndex], true));
+			personalIndex++;
+		}
+		return sequence;
+	}
+
+	// The record leaves the screen by its own press, so the focus is moved on before the press is
+	// reported: to a neighbour of the block, or to the panel when the record has no neighbour left.
+	const UNPIN_CONTROL_SELECTOR = '.bx-im-dialog-chat__pinned_icon-item-unpin';
+	const LIST_SELECTOR = '[data-testid="im-pinned-list"]';
+	// The mark rides next to the name, so it is the size of the line and not of the avatar.
+	const MARK_ICON_SIZE$1 = 16;
+
 	// @vue/component
 	const PinnedMessage = {
 		components: {
-			MessageAvatar: im_v2_component_elements_avatar.MessageAvatar
+			BIcon: ui_iconSet_api_vue.BIcon,
+			MessageAvatar: im_v2_component_elements_avatar.MessageAvatar,
+			Text2Xs: ui_system_typography_vue.Text2Xs
 		},
 		props: {
 			message: {
 				type: Object,
 				required: true
 			},
+			isPersonal: {
+				type: Boolean,
+				required: true
+			},
 			showUnpinIcon: {
 				type: Boolean,
 				required: true
+			},
+			// Already trimmed and lowercased by the panel; the record marks it inside its own preview.
+			query: {
+				type: String,
+				default: ''
+			},
+			// Where the match starts, counted by the panel over the index it already lowercased; -1 when
+			// there is nothing to mark in this record.
+			matchFrom: {
+				type: Number,
+				default: -1
 			}
 		},
-		emits: ['messageUnpin'],
+		emits: ['messageClick', 'messageUnpin'],
 		computed: {
 			AvatarSize: () => im_v2_component_elements_avatar.AvatarSize,
+			Outline: () => ui_iconSet_api_vue.Outline,
+			MARK_ICON_SIZE: () => MARK_ICON_SIZE$1,
+			// The list holds the pins of the whole chat, so a record of the reader's own message is named:
+			// without it the same avatar and name read as somebody else's.
+			isOwnMessage() {
+				return this.authorId === im_v2_application_core.Core.getUserId();
+			},
 			typedMessage() {
 				return this.message;
 			},
 			text() {
 				return im_v2_lib_parser.Parser.purifyMessage(this.typedMessage);
 			},
+			// Three text nodes and never markup: Vue escapes each of them, so the message brings no markup
+			// of its own and no encoding is done here.
+			textParts() {
+				const text = this.text;
+				const from = this.matchFrom;
+				if (from === -1 || this.query.length === 0) {
+					return {
+						before: text,
+						match: '',
+						after: ''
+					};
+				}
+				const to = from + this.query.length;
+				return {
+					before: text.slice(0, from),
+					match: text.slice(from, to),
+					after: text.slice(to)
+				};
+			},
+			// The date of the message and not the date the mark was put on it: the mobile list shows the
+			// same one.
+			date() {
+				return im_v2_lib_dateFormatter.DateFormatter.formatByTemplate(this.typedMessage.date, im_v2_lib_dateFormatter.DateTemplate.recent);
+			},
 			authorId() {
 				return this.typedMessage.authorId;
 			},
 			author() {
 				return this.$store.getters['users/get'](this.authorId);
-			}
-		},
-		template: `
-		<div class="bx-im-dialog-chat__pinned_item">
-			<MessageAvatar
-				v-if="typedMessage.authorId"
-				:messageId="typedMessage.id"
-				:authorId="typedMessage.authorId"
-				:size="AvatarSize.M"
-			/>
-			<div class="bx-im-dialog-chat__pinned_item_content">
-				<div v-if="author" class="bx-im-dialog-chat__pinned_item_user">
-					{{ author.name }}
-				</div>
-				<div class="bx-im-dialog-chat__pinned_item_text --ellipsis">
-					{{ text }}
-				</div>
-			</div>
-			<button
-				v-if="showUnpinIcon"
-				class="bx-im-dialog-chat__pinned_icon-item-unpin"
-				@click.stop="$emit('messageUnpin', typedMessage.id)"
-			></button>
-		</div>
-	`
-	};
-
-	// @vue/component
-	const HeaderTitle = {
-		name: 'HeaderTitle',
-		props: {
-			totalPinCounter: {
-				type: Number,
-				required: true
-			}
-		},
-		emits: ['toggleList'],
-		computed: {
-			title() {
-				return this.loc('IM_DIALOG_CHAT_PINNED_TITLE_MULTIPLE_COUNTER', {
-					'#PINS_COUNT#': `
-						<span class="bx-im-dialog-chat__pin-header_counter-total">
-							${this.totalPinCounter}
-						</span>
-					`
-				});
+			},
+			// A phrase and not a colour, since the mark is the only thing that tells the two kinds apart.
+			markLabel() {
+				return this.loc('IM_DIALOG_CHAT_PINNED_LIST_ITEM_MARK_PERSONAL');
+			},
+			// The two kinds are taken off by different actions, so the name says which one this is.
+			unpinLabel() {
+				return this.isPersonal ? this.loc('IM_DIALOG_CHAT_PINNED_LIST_ITEM_UNPIN_PERSONAL') : this.loc('IM_DIALOG_CHAT_PINNED_LIST_ITEM_UNPIN_COMMON');
 			}
 		},
 		methods: {
+			onUnpinClick() {
+				this.carryFocusOutOfRecord();
+				// The focus tells where the user now stands, not what became of the record.
+				ui_a11y.LiveAnnouncer.announce(this.loc('IM_DIALOG_CHAT_PINNED_LIST_ITEM_UNPINNED'), 'polite');
+				this.$emit('messageUnpin', this.typedMessage.id);
+			},
+			// The focus is carried only while it stands inside this very record - on either of its controls,
+			// both of which go away with it. A focus that sits elsewhere in the panel must not move at all.
+			carryFocusOutOfRecord() {
+				const record = this.$el;
+				if (!record || im_v2_lib_a11y.isFocusOwnedByPopup()) {
+					return;
+				}
+				const focused = ui_a11y.FocusNavigator.getActiveElement(record);
+				if (focused === null || !record.contains(focused)) {
+					return;
+				}
+
+				// The neighbours are the rendered records, so a filtered-out one is skipped as the eye skips it.
+				const neighbour = record.nextElementSibling ?? record.previousElementSibling;
+				const control = neighbour?.querySelector(UNPIN_CONTROL_SELECTOR);
+				if (control) {
+					ui_a11y.FocusNavigator.focusTarget(control, {
+						preventScroll: true
+					});
+					return;
+				}
+
+				// The last record of the block: the panel takes the focus, the same way it does as it opens.
+				const panel = record.closest(LIST_SELECTOR);
+				if (panel) {
+					ui_a11y.FocusNavigator.focusContainer(panel, {
+						preventScroll: true
+					});
+				}
+			},
 			loc(phraseCode, replacements = {}) {
 				return this.$Bitrix.Loc.getMessage(phraseCode, replacements);
 			}
 		},
 		template: `
-		<div class="bx-im-dialog-chat__pin-header_opened">
-				<div v-html="title"></div>
+		<!-- the record names its message the way the feed does, so one of them can be singled out -->
+		<li class="bx-im-dialog-chat__pinned_item" data-testid="im-pinned-item" :data-id="typedMessage.id">
 			<button
-				class="bx-im-messenger__cross-icon"
-				@click="$emit('toggleList')"
+				type="button"
+				class="bx-im-dialog-chat__pinned_item_link"
+				data-testid="im-pinned-item-link"
+				@click="$emit('messageClick', typedMessage.id)"
+			>
+				<!-- Decoration only: the head of the record already names the author, and the avatar would
+						 put the name into the accessible name of the button a second time. -->
+				<MessageAvatar
+					v-if="typedMessage.authorId"
+					:messageId="typedMessage.id"
+					:authorId="typedMessage.authorId"
+					:size="AvatarSize.M"
+					aria-hidden="true"
+				/>
+				<div class="bx-im-dialog-chat__pinned_item_content">
+					<div class="bx-im-dialog-chat__pinned_item_head">
+						<div v-if="author" class="bx-im-dialog-chat__pinned_item_user">
+							{{ author.name }}
+							<span
+								v-if="isOwnMessage"
+								class="bx-im-dialog-chat__pinned_item_you"
+								data-testid="im-pinned-item-you"
+							>{{ loc('IM_DIALOG_CHAT_PINNED_LIST_ITEM_YOU') }}</span>
+						</div>
+						<span
+							v-if="isPersonal"
+							class="bx-im-dialog-chat__pinned_item_mark"
+							data-testid="im-pinned-item-mark"
+						>
+							<BIcon :name="Outline.PIN" :size="MARK_ICON_SIZE" />
+							<span class="bx-im-dialog-chat__pinned_item_mark_label">{{ markLabel }}</span>
+						</span>
+						<Text2Xs class="bx-im-dialog-chat__pinned_item_date" data-testid="im-pinned-item-date">
+							{{ date }}
+						</Text2Xs>
+					</div>
+					<div class="bx-im-dialog-chat__pinned_item_text --line-clamp-2">
+						<span>{{ textParts.before }}</span>
+						<mark
+							v-if="textParts.match.length > 0"
+							class="bx-im-dialog-chat__pinned_item_match"
+						>{{ textParts.match }}</mark>
+						<span>{{ textParts.after }}</span>
+					</div>
+				</div>
+			</button>
+			<button
+				v-if="showUnpinIcon"
+				type="button"
+				class="bx-im-dialog-chat__pinned_icon-item-unpin"
+				data-testid="im-pinned-item-unpin"
+				:aria-label="unpinLabel"
+				@click.stop="onUnpinClick"
 			></button>
+		</li>
+	`
+	};
+
+	/**
+	 * @description
+	 * Apart from both the list and the header: the chips ride in the header, the filtering happens in
+	 * the list, and neither owns the other.
+	 */
+	const PinFilter = Object.freeze({
+		all: 'all',
+		personal: 'personal',
+		shared: 'shared'
+	});
+
+	/**
+	 * @description
+	 * The one place the filter is expressed - the list draws through it and the header counts through
+	 * it, so a chip can never disagree with what the list shows.
+	 */
+	function matchesFilter(entry, filter) {
+		if (filter === PinFilter.personal) {
+			return entry.isPersonal;
+		}
+		if (filter === PinFilter.shared) {
+			return !entry.isPersonal;
+		}
+		return true;
+	}
+
+	/* global $Values */
+	// The button of the reset is rendered by vanilla code after mount, so attributes put on the
+	// component never reach it - the dataset prop is the way in.
+	const RESET_BUTTON_DATASET = {
+		testid: 'im-pinned-search-reset'
+	};
+	const SEARCH_ANNOUNCE_DELAY = 700;
+
+	// The length of the move of the cells in list.css. The move is held by the clock and not by
+	// `transitionend`: under a reduced motion there is no transition, so the event never comes.
+	const MOVE_TRANSITION_DURATION = 260;
+
+	// The list draws a window of the sequence and adds to it as the body is scrolled. A chat that
+	// collected its pins before the server ceiling may hold thousands of them, and a cell carries an
+	// avatar and a parsed text: mounting the whole collection on opening costs far more than the screen
+	// ever shows. The window is counted in records and not in pixels, so a cell of any height is served.
+	const RENDER_WINDOW_SIZE = 60;
+	// How close to the end of the drawn part the scroll has to come for the next window to be added.
+	const RENDER_AHEAD_PX = 600;
+	// Records that appear or leave in one update above this count are drawn without the folding
+	// animation: each folding cell changes the geometry of the list on every frame of its 260ms, the
+	// cells beyond the viewport are laid out again with them, and a query typed at speed swaps hundreds
+	// of records at once.
+	const BULK_CHANGE_THRESHOLD = 20;
+	const SCROLL_ENTER_THRESHOLD = 24;
+	// How much shorter the header gets once folded. The header is not folded if the room left to scroll
+	// after that would be no more than the threshold - the fold and the unfold would chase each other.
+	const HEADER_COMPACT_GAIN = 32;
+
+	// @vue/component
+	const PinnedList = {
+		name: 'PinnedList',
+		components: {
+			PinnedMessage,
+			TextSm: ui_system_typography_vue.TextSm,
+			TextXs: ui_system_typography_vue.TextXs,
+			UiButton: ui_vue3_components_button.Button
+		},
+		props: {
+			// Comes ready from the owner of the panel: the list never merges the two sets on its own.
+			sequence: {
+				type: Array,
+				required: true
+			},
+			commonPins: {
+				type: Array,
+				required: true
+			},
+			personalPins: {
+				type: Array,
+				required: true
+			},
+			showCommonUnpinIcon: {
+				type: Boolean,
+				required: true
+			},
+			showPersonalUnpinIcon: {
+				type: Boolean,
+				required: true
+			},
+			listId: {
+				type: String,
+				required: true
+			},
+			searchQuery: {
+				type: String,
+				required: true
+			},
+			filter: {
+				type: String,
+				required: true
+			},
+			isSearchOpened: {
+				type: Boolean,
+				default: false
+			}
+		},
+		emits: ['entryClick', 'entryUnpin', 'close', 'update:searchQuery', 'update:isScrolled'],
+		data() {
+			return {
+				isEdgeOn: false,
+				// Kept here so the owner is told about a change and not about every pixel of the scroll.
+				isCompact: false,
+				// How many records of the visible sequence are drawn right now.
+				renderLimit: RENDER_WINDOW_SIZE
+			};
+		},
+		computed: {
+			AirButtonStyle: () => ui_vue3_components_button.AirButtonStyle,
+			ButtonSize: () => ui_vue3_components_button.ButtonSize,
+			RESET_BUTTON_DATASET: () => RESET_BUTTON_DATASET,
+			preparedQuery() {
+				return this.searchQuery.trim().toLowerCase();
+			},
+			// Looked up once per set of marks and not once per render.
+			messageById() {
+				const index = new Map();
+				[...this.commonPins, ...this.personalPins].forEach(message => {
+					index.set(message.id, message);
+				});
+				return index;
+			},
+			// While the search is open the chips are off the screen, so the slice is 'All': an invisible
+			// choice must not cut the results. The chosen chip is kept and comes back with the row.
+			effectiveFilter() {
+				return this.isSearchOpened ? PinFilter.all : this.filter;
+			},
+			filteredSequence() {
+				return this.sequence.filter(entry => matchesFilter(entry, this.effectiveFilter));
+			},
+			// A query is answered from the whole chronology and not from the slice (see `effectiveFilter`).
+			visibleSequence() {
+				if (this.preparedQuery.length === 0) {
+					return this.filteredSequence;
+				}
+				return this.sequence.filter(entry => {
+					return (this.searchIndex.get(entry.messageId) ?? '').includes(this.preparedQuery);
+				});
+			},
+			isEmptyFilterResult() {
+				return this.preparedQuery.length === 0 && this.visibleSequence.length === 0 && this.effectiveFilter !== PinFilter.all;
+			},
+			emptyFilterText() {
+				return this.loc(this.effectiveFilter === PinFilter.personal ? 'IM_DIALOG_CHAT_PINNED_LIST_EMPTY_PERSONAL' : 'IM_DIALOG_CHAT_PINNED_LIST_EMPTY_SHARED');
+			},
+			// A new filter remounts the body; a query deliberately does not, so its records fold one by one.
+			swapKey() {
+				return this.effectiveFilter;
+			},
+			// The part of the sequence that is drawn. Everything the panel says about the set - the
+			// counters, the announcement of the search, the empty states - is counted over the whole of
+			// it: what the list reports must not depend on how far it has been scrolled.
+			renderedSequence() {
+				return this.visibleSequence.slice(0, this.renderLimit);
+			},
+			hasMoreToRender() {
+				return this.visibleSequence.length > this.renderLimit;
+			},
+			// Names the records on screen and their order: two updates with the same name moved nothing.
+			entryKeys() {
+				return this.renderedSequence.map(entry => this.entryKey(entry));
+			},
+			entriesKey() {
+				return this.entryKeys.join(' ');
+			},
+			// The panel lowercased every text once for the index, so the record is told where its match
+			// starts instead of lowercasing the same text again on every keystroke.
+			matchOffsets() {
+				const offsets = new Map();
+				if (this.preparedQuery.length === 0) {
+					return offsets;
+				}
+				this.renderedSequence.forEach(entry => {
+					const text = this.searchIndex.get(entry.messageId) ?? '';
+					offsets.set(entry.messageId, text.indexOf(this.preparedQuery));
+				});
+				return offsets;
+			},
+			// Parsing is not cheap, so the text is parsed once per set of marks and not once per keystroke.
+			searchIndex() {
+				const index = new Map();
+				[...this.commonPins, ...this.personalPins].forEach(message => {
+					index.set(message.id, im_v2_lib_parser.Parser.purifyMessage(message).toLowerCase());
+				});
+				return index;
+			},
+			isEmptySearchResult() {
+				return this.preparedQuery.length > 0 && this.visibleSequence.length === 0;
+			},
+			hasVisibleEntries() {
+				return this.visibleSequence.length > 0;
+			},
+			showTopEdge() {
+				return this.isEdgeOn && this.hasVisibleEntries;
+			},
+			searchResultAnnouncement() {
+				if (this.preparedQuery.length === 0) {
+					return '';
+				}
+				if (this.isEmptySearchResult) {
+					return this.loc('IM_DIALOG_CHAT_PINNED_LIST_SEARCH_NOT_FOUND');
+				}
+				const found = this.visibleSequence.length;
+				return this.loc('IM_DIALOG_CHAT_PINNED_LIST_SEARCH_FOUND', {
+					'#COUNT#': String(found)
+				});
+			}
+		},
+		watch: {
+			// A shorter list falls back to the top without a scroll event, and the header has to follow it.
+			effectiveFilter() {
+				this.resetRenderWindow();
+				this.$nextTick(this.updateScrollState);
+				this.announceEmptyFilterResult();
+			},
+			preparedQuery() {
+				this.resetRenderWindow();
+				this.$nextTick(this.updateScrollState);
+			},
+			hasVisibleEntries() {
+				this.$nextTick(this.updateScrollState);
+			},
+			// Only the outcome the typing settled on is spoken, or a word typed at speed leaves a queue of
+			// announcements trailing behind the field.
+			searchResultAnnouncement(announcement) {
+				this.cancelSearchAnnouncement();
+				if (announcement.length === 0) {
+					return;
+				}
+
+				// read at the moment it fires: the blocks can change under a query that stands still
+				this.announceTimeoutId = setTimeout(() => {
+					this.announceTimeoutId = null;
+					ui_a11y.LiveAnnouncer.announce(this.searchResultAnnouncement, 'polite');
+				}, SEARCH_ANNOUNCE_DELAY);
+			}
+		},
+		created() {
+			// the timer of the announcement is kept out of the reactive state: nothing on screen depends on it
+			this.announceTimeoutId = null;
+			// both are out of the reactive state as well: they decide nothing that is drawn, they only keep
+			// the panel from measuring and laying itself out again for nothing
+			this.renderedEntriesKey = null;
+			// the records of the draw before this one, to tell a change of a few records from a change
+			// that swaps the list whole
+			this.renderedEntryKeys = null;
+			this.scrollFrameId = null;
+			// the live move is read while drawing, but it never has to ask for a draw of its own: it is
+			// read on the updates the typing brings anyway
+			this.moveTimeoutId = null;
+
+			// EscManager asks the global bus, where the panel of this feature already lives.
+			main_core_events.EventEmitter.subscribe(im_v2_const.EventType.key.onBeforeEscape, this.onBeforeEscape);
+		},
+		updated() {
+			// A move begins on the update that changed the records, and an update that lands while it runs
+			// makes Vue pick that move up where it got to and run it over. Either way a shift outlives the
+			// draw, so the hold is armed from here instead of lasting to the next draw of the same records.
+			if (this.haveEntriesMoved()) {
+				this.holdMove();
+			}
+			this.renderedEntriesKey = this.entriesKey;
+			this.renderedEntryKeys = new Set(this.entryKeys);
+
+			// A window that did not fill the body leaves no room to scroll, and without a scroll nothing
+			// would ever ask for the rest: a very tall panel, or a slice that draws short cells.
+			this.fillViewport();
+		},
+		beforeUnmount() {
+			this.cancelSearchAnnouncement();
+			this.cancelScrollFrame();
+			this.cancelMoveHold();
+			main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.key.onBeforeEscape, this.onBeforeEscape);
+		},
+		methods: {
+			// An Escape that got this far belongs to the panel: a query is cleared first, and only an empty
+			// field closes the panel. Taking the key here keeps EscManager from falling through.
+			onBeforeEscape() {
+				if (this.searchQuery.length > 0) {
+					this.resetSearch();
+					return im_v2_lib_escManager.EscEventAction.handled;
+				}
+				this.$emit('close');
+				return im_v2_lib_escManager.EscEventAction.handled;
+			},
+			// Methods and never arrows written in the template: an arrow is a new function on every render,
+			// so a keystroke in the search would reach a block whose visible set did not change.
+			onEntryClick(entry) {
+				this.$emit('entryClick', entry);
+			},
+			onEntryUnpin(entry) {
+				this.$emit('entryUnpin', entry);
+			},
+			entryKey(entry) {
+				return `${entry.messageId}${entry.isPersonal ? '-personal' : '-common'}`;
+			},
+			matchFrom(entry) {
+				return this.matchOffsets.get(entry.messageId) ?? -1;
+			},
+			// The records of this update against the ones the draw before it left on screen. The first
+			// draw has nothing to compare with: the records came in, and coming in is not a move.
+			haveEntriesChanged() {
+				return this.renderedEntriesKey !== null && this.entriesKey !== this.renderedEntriesKey;
+			},
+			// While the move of the cells is live Vue measures every rendered one of them over again on
+			// each update. An update that left the same cells in the same order moved none of them, so
+			// that update does not pay for the move - unless a move begun earlier is still running: with
+			// the rule gone Vue ends that move where it got to and the cells jump the rest of the way.
+			haveEntriesMoved() {
+				return this.haveEntriesChanged() || this.moveTimeoutId !== null;
+			},
+			// How many records this update brings in or takes away against the draw before it. A window
+			// added to the list counts here too: its records arrive at once, and arriving folded one by
+			// one is exactly what the scroll must not pay for.
+			isBulkUpdate() {
+				if (this.renderedEntryKeys === null) {
+					return false;
+				}
+				const added = this.entryKeys.filter(key => !this.renderedEntryKeys.has(key)).length;
+				const removed = this.renderedEntryKeys.size - (this.entryKeys.length - added);
+				return added + removed >= BULK_CHANGE_THRESHOLD;
+			},
+			resetRenderWindow() {
+				this.renderLimit = RENDER_WINDOW_SIZE;
+			},
+			growRenderWindow() {
+				if (!this.hasMoreToRender) {
+					return;
+				}
+				this.renderLimit += RENDER_WINDOW_SIZE;
+			},
+			fillViewport() {
+				const body = this.$refs.body;
+
+				// A body of no height is a panel nobody is looking at yet: its window is filled by the
+				// draw that gives it a height, not by this one.
+				if (!body || !this.hasMoreToRender || body.clientHeight === 0) {
+					return;
+				}
+				if (body.scrollHeight > body.clientHeight) {
+					return;
+				}
+				this.growRenderWindow();
+			},
+			holdMove() {
+				this.cancelMoveHold();
+				this.moveTimeoutId = setTimeout(() => {
+					this.moveTimeoutId = null;
+				}, MOVE_TRANSITION_DURATION);
+			},
+			cancelMoveHold() {
+				if (this.moveTimeoutId === null) {
+					return;
+				}
+				clearTimeout(this.moveTimeoutId);
+				this.moveTimeoutId = null;
+			},
+			// The reads of the scroll are collected into a frame: the handler fires on every pixel of the
+			// scroll, and a read of the layout at that rate makes the browser lay the panel out again.
+			onBodyScroll() {
+				if (this.scrollFrameId !== null) {
+					return;
+				}
+				this.scrollFrameId = requestAnimationFrame(() => {
+					this.scrollFrameId = null;
+					this.updateScrollState();
+				});
+			},
+			cancelScrollFrame() {
+				if (this.scrollFrameId === null) {
+					return;
+				}
+				cancelAnimationFrame(this.scrollFrameId);
+				this.scrollFrameId = null;
+			},
+			/**
+			 * One threshold and a hard return at the very top, and not two thresholds: folding the header
+			 * moves the panel up, and a return distance would be crossed by that very move.
+			 */
+			updateScrollState() {
+				const body = this.$refs.body;
+				if (!body) {
+					return;
+				}
+				const top = body.scrollTop;
+				this.isEdgeOn = top > 0;
+				if (body.scrollHeight - top - body.clientHeight <= RENDER_AHEAD_PX) {
+					this.growRenderWindow();
+				}
+
+				// With a query the top comes back on its own, so the header is left as it stands.
+				if (this.preparedQuery.length > 0) {
+					return;
+				}
+				if (top <= 0) {
+					this.setCompact(false);
+					return;
+				}
+				if (top <= SCROLL_ENTER_THRESHOLD) {
+					return;
+				}
+				const room = body.scrollHeight - body.clientHeight;
+				if (room - HEADER_COMPACT_GAIN > SCROLL_ENTER_THRESHOLD) {
+					this.setCompact(true);
+				}
+			},
+			setCompact(value) {
+				if (this.isCompact === value) {
+					return;
+				}
+				this.isCompact = value;
+				this.$emit('update:isScrolled', value);
+			},
+			resetSearch() {
+				this.$emit('update:searchQuery', '');
+			},
+			cancelSearchAnnouncement() {
+				if (this.announceTimeoutId === null) {
+					return;
+				}
+				clearTimeout(this.announceTimeoutId);
+				this.announceTimeoutId = null;
+			},
+			// The chip reports its own pressed state, but a slice that came out empty leaves nothing on the
+			// screen to notice. One press settles the outcome, so there is nothing here to wait out.
+			announceEmptyFilterResult() {
+				if (!this.isEmptyFilterResult) {
+					return;
+				}
+				ui_a11y.LiveAnnouncer.announce(this.emptyFilterText, 'polite');
+			},
+			loc(phraseCode, replacements = {}) {
+				return this.$Bitrix.Loc.getMessage(phraseCode, replacements);
+			}
+		},
+		template: `
+		<div
+			class="bx-im-dialog-chat__pinned_list"
+			:class="{ '--compact': isCompact }"
+			data-testid="im-pinned-list"
+			:id="listId"
+			role="group"
+			:aria-label="loc('IM_DIALOG_CHAT_PINNED_LIST_TITLE')"
+			tabindex="-1"
+		>
+			<!-- the root is focusable: the panel takes the focus on it as it opens, so its name is read out -->
+			<div class="bx-im-dialog-chat__pinned_list_area">
+				<div
+					class="bx-im-dialog-chat__pinned_list_edge --top"
+					:class="{ '--on': showTopEdge }"
+					aria-hidden="true"
+				></div>
+				<div v-if="showTopEdge" class="bx-im-dialog-chat__pinned_list_edge --blur" aria-hidden="true"></div>
+				<div ref="body" class="bx-im-dialog-chat__pinned_list_body" @scroll="onBodyScroll">
+				<div :key="swapKey" class="bx-im-dialog-chat__pinned_list_swap">
+				<!-- role="list" stays: Safari drops the list semantics of a ul that carries no markers -->
+				<TransitionGroup
+					v-if="visibleSequence.length > 0"
+					tag="ul"
+					name="pin-cell"
+					class="bx-im-dialog-chat__pinned_items"
+					:class="{ '--move-on': haveEntriesMoved(), '--bulk': isBulkUpdate() }"
+					role="list"
+				>
+					<PinnedMessage
+						v-for="entry in renderedSequence"
+						:key="entryKey(entry)"
+						:message="messageById.get(entry.messageId)"
+						:isPersonal="entry.isPersonal"
+						:query="preparedQuery"
+						:matchFrom="matchFrom(entry)"
+						:showUnpinIcon="entry.isPersonal ? showPersonalUnpinIcon : showCommonUnpinIcon"
+						@messageClick="onEntryClick({ messageId: entry.messageId, isPersonal: entry.isPersonal })"
+						@messageUnpin="onEntryUnpin({ messageId: entry.messageId, isPersonal: entry.isPersonal })"
+					/>
+				</TransitionGroup>
+				<div
+					v-if="isEmptySearchResult"
+					class="bx-im-dialog-chat__pinned_list_empty"
+					data-testid="im-pinned-search-empty"
+				>
+					<div class="bx-im-dialog-chat__pinned_list_empty_image" aria-hidden="true"></div>
+					<TextSm accent>
+						{{ loc('IM_DIALOG_CHAT_PINNED_LIST_SEARCH_NOT_FOUND') }}
+					</TextSm>
+					<TextXs class="bx-im-dialog-chat__pinned_list_empty_text">
+						{{ loc('IM_DIALOG_CHAT_PINNED_LIST_SEARCH_NOT_FOUND_DESCRIPTION') }}
+					</TextXs>
+					<UiButton
+						:text="loc('IM_DIALOG_CHAT_PINNED_LIST_SEARCH_RESET')"
+						:size="ButtonSize.SMALL"
+						:style="AirButtonStyle.PLAIN_ACCENT"
+						:dataset="RESET_BUTTON_DATASET"
+						@click="resetSearch"
+					/>
+				</div>
+				<div
+					v-if="isEmptyFilterResult"
+					class="bx-im-dialog-chat__pinned_list_empty-filter"
+					data-testid="im-pinned-filter-empty"
+				>
+					{{ emptyFilterText }}
+				</div>
+				</div>
+				</div>
+				<div v-if="hasVisibleEntries" class="bx-im-dialog-chat__pinned_list_edge --bottom" aria-hidden="true"></div>
+			</div>
 		</div>
 	`
 	};
 
 	// @vue/component
+	const PinnedSearch = {
+		name: 'PinnedSearch',
+		components: {
+			BInput: ui_system_input_vue.BInput
+		},
+		props: {
+			query: {
+				type: String,
+				required: true
+			}
+		},
+		emits: ['update:query', 'clear'],
+		computed: {
+			InputDesign: () => ui_system_input_vue.InputDesign,
+			Outline: () => ui_iconSet_api_vue.Outline,
+			InputSize: () => ui_system_input_vue.InputSize,
+			// The query belongs to the list and the field only relays it: a copy here would be a second
+			// string to keep in step with the reset the empty state offers.
+			fieldQuery: {
+				get() {
+					return this.query;
+				},
+				set(value) {
+					this.$emit('update:query', value);
+				}
+			},
+			isEmptyQuery() {
+				return this.query.length === 0;
+			},
+			// Doubles as the name of the field: the placeholder is gone the moment anything is typed.
+			placeholder() {
+				return this.loc('IM_DIALOG_CHAT_PINNED_LIST_SEARCH_PLACEHOLDER');
+			}
+		},
+		// The row appears by a press on the icon, so the field takes the focus at once.
+		mounted() {
+			this.$refs.input?.focus();
+		},
+		methods: {
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
+		template: `
+		<div class="bx-im-dialog-chat__pinned_search" data-testid="im-pinned-search-row">
+			<!--
+				The cross is drawn by the field (withClear), so it stands inside the frame and not in
+				the header; it both clears and closes the search, and that handler belongs to the
+				owner of the query.
+			-->
+			<BInput
+				ref="input"
+				v-model="fieldQuery"
+				:placeholder="placeholder"
+				:ariaLabel="placeholder"
+				:design="InputDesign.LightGrey"
+				:size="InputSize.Md"
+				:icon="Outline.SEARCH"
+				:withClear="!isEmptyQuery"
+				stretched
+				data-testid="im-pinned-search"
+				@clear="$emit('clear')"
+			/>
+		</div>
+	`
+	};
+
+	const HEADER_ICON_SIZE = 20;
+
+	// @vue/component
+	const HeaderTitle = {
+		name: 'HeaderTitle',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			Chip: ui_system_chip_vue.Chip,
+			PinnedSearch,
+			TextLg: ui_system_typography_vue.TextLg
+		},
+		props: {
+			totalPinCounter: {
+				type: Number,
+				required: true
+			},
+			commonCounter: {
+				type: Number,
+				required: true
+			},
+			personalCounter: {
+				type: Number,
+				required: true
+			},
+			filter: {
+				type: String,
+				required: true
+			},
+			isSearchOpened: {
+				type: Boolean,
+				required: true
+			},
+			searchQuery: {
+				type: String,
+				required: true
+			},
+			// Reported by the list as soon as its body leaves the top: the name gives its row to the chips.
+			isScrolled: {
+				type: Boolean,
+				required: true
+			},
+			// The set of the chat is still being read. Until it is whole the panel shows the records and
+			// nothing that counts over them - the count, the chips and the search would all answer wrongly.
+			isSetComplete: {
+				type: Boolean,
+				default: true
+			}
+		},
+		emits: ['toggleList', 'toggleSearch', 'update:searchQuery', 'update:filter'],
+		data() {
+			return {
+				// The chips grow back with a keyframe only after a compact state, so the first render never jumps.
+				everCompact: false
+			};
+		},
+		computed: {
+			Outline: () => ui_iconSet_api_vue.Outline,
+			HEADER_ICON_SIZE: () => HEADER_ICON_SIZE,
+			PinFilter: () => PinFilter,
+			isCompact() {
+				return this.isScrolled;
+			},
+			// The field stands in the row of the header in compact only. Typing never moves it: under a
+			// query the field stays where it was opened.
+			isFieldInHeader() {
+				return this.isSearchOpened && this.isCompact;
+			},
+			// The chips appear with the first personal mark and leave with the last: while every record is
+			// of one kind the choice changes nothing. An open search takes them away without waiting for
+			// a query.
+			showFilters() {
+				return this.personalCounter > 0 && !this.isSearchOpened && this.isSetComplete;
+			},
+			// The name leaves the DOM only for the field; on a scrolled list it dissolves in place.
+			showTitle() {
+				return !this.isFieldInHeader;
+			},
+			// The chips take the row of the name while the field is not there.
+			areFiltersRaised() {
+				return this.isCompact && !this.isFieldInHeader;
+			},
+			// The row stands as long as the search is open, so the field is one node that is never
+			// recreated: the focus would go with the node.
+			showSearchRow() {
+				return this.isSearchOpened;
+			},
+			hasOwnFieldRow() {
+				return this.showSearchRow && !this.isFieldInHeader;
+			},
+			chipSize() {
+				return this.isCompact ? ui_system_chip_vue.ChipSize.Xs : ui_system_chip_vue.ChipSize.Sm;
+			},
+			// Every step of the size swaps one keyframe class for the other, so the animation starts anew
+			// on the same nodes: a remount would take the pressed chip out from under the focus.
+			chipsAnimationClass() {
+				if (this.isCompact) {
+					return '--to-xs';
+				}
+				return this.everCompact ? '--to-s' : '';
+			},
+			fieldQuery: {
+				get() {
+					return this.searchQuery;
+				},
+				set(value) {
+					this.$emit('update:searchQuery', value);
+				}
+			}
+		},
+		watch: {
+			isScrolled(value) {
+				if (value) {
+					this.everCompact = true;
+				}
+			}
+		},
+		methods: {
+			// The cross does what the loupe does on an open search: the query goes and the field folds back.
+			onClearClick() {
+				this.fieldQuery = '';
+				if (this.isSearchOpened) {
+					this.$emit('toggleSearch');
+				}
+			},
+			chipLabel(value) {
+				if (value === PinFilter.personal) {
+					return `${this.loc('IM_DIALOG_CHAT_PINNED_LIST_FILTER_PERSONAL')} ${this.personalCounter}`;
+				}
+				if (value === PinFilter.shared) {
+					return `${this.loc('IM_DIALOG_CHAT_PINNED_LIST_FILTER_SHARED')} ${this.commonCounter}`;
+				}
+				return `${this.loc('IM_DIALOG_CHAT_PINNED_LIST_FILTER_ALL')} ${this.totalPinCounter}`;
+			},
+			// An outline without a fill, so the row reads as one set of chips and not as a filled block.
+			chipDesign(value) {
+				return this.filter === value ? ui_system_chip_vue.ChipDesign.OutlineAccent2 : ui_system_chip_vue.ChipDesign.OutlineNoAccent;
+			},
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
+		template: `
+		<div
+			class="bx-im-dialog-chat__pin-header_list"
+			:class="{ '--inline': isFieldInHeader, '--compact': isCompact, '--with-field-row': hasOwnFieldRow }"
+			data-testid="im-pinned-list-header"
+		>
+			<!-- a column at rest, one row once the field stands in the header -->
+			<div class="bx-im-dialog-chat__pin-header_top">
+				<div class="bx-im-dialog-chat__pin-header_opened">
+					<transition name="pin-header-title">
+						<div
+							v-if="showTitle"
+							class="bx-im-dialog-chat__pin-header_name"
+							:class="{ '--hidden': isCompact }"
+							:aria-hidden="isCompact ? 'true' : null"
+						>
+							<TextLg accent>{{ loc('IM_DIALOG_CHAT_PINNED_LIST_HEADER') }}</TextLg>
+							<TextLg
+								v-if="isSetComplete"
+								accent
+								class="bx-im-dialog-chat__pin-header_counter-total"
+							>{{ totalPinCounter }}</TextLg>
+						</div>
+					</transition>
+					<div class="bx-im-dialog-chat__pin-header_spacer"></div>
+					<button
+						v-if="isSetComplete"
+						type="button"
+						class="bx-im-dialog-chat__pin-header_icon-button"
+						:class="{ '--active': isSearchOpened }"
+						data-testid="im-pinned-search-toggle"
+						:aria-label="loc('IM_DIALOG_CHAT_PINNED_LIST_SEARCH_PLACEHOLDER')"
+						:aria-pressed="isSearchOpened ? 'true' : 'false'"
+						@click="$emit('toggleSearch')"
+					>
+						<BIcon :name="Outline.SEARCH" :size="HEADER_ICON_SIZE" />
+					</button>
+					<button
+						type="button"
+						class="bx-im-dialog-chat__pin-header_icon-button"
+						data-testid="im-pinned-list-close"
+						:aria-label="loc('IM_DIALOG_CHAT_PINNED_LIST_CLOSE')"
+						@click="$emit('toggleList')"
+					>
+						<BIcon :name="Outline.CROSS_L" :size="HEADER_ICON_SIZE" />
+					</button>
+				</div>
+				<transition name="pin-search-row">
+					<div v-if="showSearchRow" class="bx-im-dialog-chat__pin-header_search-row">
+						<PinnedSearch v-model:query="fieldQuery" @clear="onClearClick" />
+					</div>
+				</transition>
+			</div>
+			<!--
+				The chip of the design system is a focusable div with no role and no state of its own,
+				so the row names itself as a group and every chip says whether it is the one chosen.
+				The press by Space is added here for the same reason: the chip answers Enter only.
+			-->
+			<transition name="pin-header-chips">
+				<div
+					v-if="showFilters"
+					class="bx-im-dialog-chat__pinned_filters"
+					:class="{ '--raised': areFiltersRaised }"
+					data-testid="im-pinned-filters"
+					role="group"
+					:aria-label="loc('IM_DIALOG_CHAT_PINNED_LIST_FILTER_TITLE')"
+				>
+					<div
+						class="bx-im-dialog-chat__pinned_filters_chips"
+						:class="chipsAnimationClass"
+					>
+						<Chip
+							v-for="value in [PinFilter.all, PinFilter.personal, PinFilter.shared]"
+							:key="value"
+							:text="chipLabel(value)"
+							:size="chipSize"
+							:design="chipDesign(value)"
+							rounded
+							:data-testid="'im-pinned-filter-' + value"
+							role="button"
+							:aria-pressed="filter === value ? 'true' : 'false'"
+							@click="$emit('update:filter', value)"
+							@keydown.space.prevent="$emit('update:filter', value)"
+						/>
+					</div>
+				</div>
+			</transition>
+		</div>
+	`
+	};
+
+	const ICON_SIZE = 20;
+
+	// @vue/component
 	const CounterControl = {
 		name: 'CounterControl',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon
+		},
 		props: {
 			messagePosition: {
 				type: Number,
@@ -1919,36 +3102,198 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			totalPinCounter: {
 				type: Number,
 				required: true
+			},
+			// The control is on screen only while the panel is closed, so what it reports is "collapsed".
+			isListOpened: {
+				type: Boolean,
+				required: true
+			},
+			// A set still being read has no honest place and no honest total, so the control keeps the press
+			// that opens the panel and shows no numbers until the set is whole.
+			isSetComplete: {
+				type: Boolean,
+				default: true
 			}
 		},
 		emits: ['toggleList'],
+		computed: {
+			Outline: () => ui_iconSet_api_vue.Outline,
+			ICON_SIZE: () => ICON_SIZE
+		},
+		methods: {
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
 		template: `
+		<!--
+			The fraction leaves the button while the set is being read, and an icon alone carries no name
+			at all, so the name is the action and it holds whatever the numbers are doing.
+		-->
 		<button
+			type="button"
 			@click="$emit('toggleList')"
 			class="bx-im-dialog-chat__pinned_counter_control"
+			data-testid="im-pinned-counter-control"
+			:aria-expanded="isListOpened"
+			:aria-label="loc('IM_DIALOG_CHAT_PINNED_LIST_OPEN')"
 		>
-			<span class="bx-im-dialog-chat__pinned_icon-dropdown"></span>
-			<span>
-				{{ messagePosition }}
-				<span class="bx-im-dialog-chat__pinned_counter_control-total">
-					/ {{ totalPinCounter }}
-				</span>
+			<BIcon :name="Outline.PIN" :size="ICON_SIZE" />
+			<span v-if="isSetComplete" class="bx-im-dialog-chat__pinned_counter_control-text">
+				<span class="bx-im-dialog-chat__pinned_counter_control-position">{{ messagePosition }}</span>
+				<span class="bx-im-dialog-chat__pinned_counter_control-total"> / {{ totalPinCounter }}</span>
 			</span>
 		</button>
 	`
 	};
 
+	const WINDOW_SIZE = 4;
+	const STRIPE_HEIGHT = 30;
+	const SEGMENT_GAP = 2;
+	const FADE_SIZE = 5;
+	// One segment is drawn on either side of the window: the tape slides a step at a time, and both
+	// neighbours of the window show through while it moves.
+	const WINDOW_MARGIN = 1;
+
+	// @vue/component
+	const PositionStripe = {
+		name: 'PositionStripe',
+		props: {
+			total: {
+				type: Number,
+				required: true
+			},
+			// Zero-based position of the pin the bar is showing.
+			index: {
+				type: Number,
+				required: true
+			}
+		},
+		computed: {
+			visibleCount() {
+				return Math.max(1, Math.min(this.total, WINDOW_SIZE));
+			},
+			// Up to the window size the segments fill the height; past it the stripe becomes a scrolling tape.
+			segmentHeight() {
+				return (STRIPE_HEIGHT - (this.visibleCount - 1) * SEGMENT_GAP) / this.visibleCount;
+			},
+			step() {
+				return this.segmentHeight + SEGMENT_GAP;
+			},
+			// The active segment is held second from the top, clamped at both ends of the tape.
+			windowStart() {
+				if (this.total <= this.visibleCount) {
+					return 0;
+				}
+				return Math.min(Math.max(this.index - 1, 0), this.total - this.visibleCount);
+			},
+			// Only the window and its two neighbours are drawn: the tape is as long as the set of the chat,
+			// and a segment outside that slice never comes into view.
+			renderCount() {
+				return Math.min(this.total, this.visibleCount + WINDOW_MARGIN * 2);
+			},
+			renderStart() {
+				return Math.min(Math.max(this.windowStart - WINDOW_MARGIN, 0), this.total - this.renderCount);
+			},
+			renderedIndexes() {
+				return Array.from({
+					length: this.renderCount
+				}, (unused, offset) => this.renderStart + offset);
+			},
+			hasSegmentsAbove() {
+				return this.windowStart > 0;
+			},
+			hasSegmentsBelow() {
+				return this.windowStart + this.visibleCount < this.total;
+			},
+			// The fade is only on the side where the pins go on.
+			maskImage() {
+				const top = this.hasSegmentsAbove ? `transparent 0, #000 ${FADE_SIZE}px` : '#000 0';
+				const bottom = this.hasSegmentsBelow ? `#000 calc(100% - ${FADE_SIZE}px), transparent 100%` : '#000 100%';
+				return `linear-gradient(to bottom, ${top}, ${bottom})`;
+			},
+			containerStyle() {
+				return {
+					maskImage: this.maskImage,
+					WebkitMaskImage: this.maskImage
+				};
+			},
+			// The drawn slice is held down at the place it takes on the whole tape, so the shift of the tape
+			// stays the one it would be with every segment of the chat in the DOM.
+			trackStyle() {
+				return {
+					paddingTop: `${this.renderStart * this.step}px`,
+					transform: `translateY(-${this.windowStart * this.step}px)`
+				};
+			},
+			segmentStyle() {
+				return {
+					height: `${this.segmentHeight}px`
+				};
+			}
+		},
+		created() {
+			// the window the tape was last drawn at is kept out of the reactive state: it decides nothing
+			// that is drawn, it only tells a step of the tape from a jump across it
+			this.renderedWindowStart = this.windowStart;
+		},
+		updated() {
+			this.renderedWindowStart = this.windowStart;
+		},
+		methods: {
+			// The tape carries the window and its two neighbours alone, so a jump further than that has
+			// nothing left to slide through: the drawn slice is outside the window for almost the whole
+			// shift, and the window stands empty until the very end of it. Such a jump is put in place at
+			// once - the segments it would have slid through are not in the DOM to be seen anyway.
+			hasWindowJumped() {
+				return Math.abs(this.windowStart - this.renderedWindowStart) > WINDOW_MARGIN;
+			}
+		},
+		template: `
+		<span
+			class="bx-im-dialog-chat__pin-stripe"
+			:style="containerStyle"
+			aria-hidden="true"
+			data-testid="im-pinned-position-stripe"
+		>
+			<span
+				class="bx-im-dialog-chat__pin-stripe_track"
+				:class="{ '--snap': hasWindowJumped() }"
+				:style="trackStyle"
+			>
+				<span
+					v-for="pinIndex in renderedIndexes"
+					:key="pinIndex"
+					class="bx-im-dialog-chat__pin-stripe_segment"
+					:class="{ '--active': pinIndex === index }"
+					:style="segmentStyle"
+				></span>
+			</span>
+		</span>
+	`
+	};
+
+	// The mark rides next to the title, so it is the size of the line.
+	const MARK_ICON_SIZE = 16;
+
 	// @vue/component
 	const HeaderPin = {
 		name: 'HeaderPin',
 		components: {
-			CounterControl
+			BIcon: ui_iconSet_api_vue.BIcon,
+			CounterControl,
+			PositionStripe
 		},
 		props: {
 			message: {
 				type: Object,
 				required: true
 			},
+			isPersonalPin: {
+				type: Boolean,
+				required: true
+			},
+			// One-based position of the pin across both kinds of mark.
 			messagePosition: {
 				type: Number,
 				required: true
@@ -1961,24 +3306,46 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				type: Number,
 				required: true
 			},
+			isSingleEntry: {
+				type: Boolean,
+				required: true
+			},
+			// The set of the chat is still being read: the stripe of the position and the numbers of the
+			// control are not shown over it.
+			isSetComplete: {
+				type: Boolean,
+				default: true
+			},
 			contextDialogId: {
 				type: String,
+				required: true
+			},
+			isListOpened: {
+				type: Boolean,
 				required: true
 			}
 		},
 		emits: ['toggleList', 'messageUnpin', 'messageClick'],
+		data() {
+			return {
+				// The preview does not fit its row: it fades to the right and gets an ellipsis of its own.
+				isPreviewOverflowing: false
+			};
+		},
 		computed: {
+			Outline: () => ui_iconSet_api_vue.Outline,
+			MARK_ICON_SIZE: () => MARK_ICON_SIZE,
 			typedMessage() {
 				return this.message;
-			},
-			isSinglePin() {
-				return this.totalPinCounter === 1;
 			},
 			authorId() {
 				return this.typedMessage.authorId;
 			},
 			author() {
 				return this.$store.getters['users/get'](this.authorId);
+			},
+			isOwnMessage() {
+				return this.authorId === im_v2_application_core.Core.getUserId();
 			},
 			text() {
 				return im_v2_lib_parser.Parser.purifyMessage(this.typedMessage);
@@ -1987,47 +3354,112 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				const dialog = this.$store.getters['chats/get'](this.contextDialogId, true);
 				return dialog.type === im_v2_const.ChatType.comment;
 			},
+			// One title for both kinds of mark: the kind is told by the mark next to it.
 			title() {
 				if (this.isCommentChatContext) {
 					return this.loc('IM_DIALOG_CHAT_PINNED_TITLE_IN_CHANNEL');
 				}
-				return this.loc(this.isSinglePin ? 'IM_DIALOG_CHAT_PINNED_TITLE' : 'IM_DIALOG_CHAT_PINNED_TITLE_MULTIPLE');
+				return this.loc(this.isSingleEntry ? 'IM_DIALOG_CHAT_PINNED_TITLE' : 'IM_DIALOG_CHAT_PINNED_TITLE_MULTIPLE');
+			},
+			authorLabel() {
+				if (!this.author) {
+					return '';
+				}
+				const name = this.isOwnMessage ? this.loc('IM_DIALOG_CHAT_PINNED_HEADER_AUTHOR_YOU') : this.author.name;
+				return `${name}:`;
+			},
+			markLabel() {
+				return this.loc('IM_DIALOG_CHAT_PINNED_LIST_ITEM_MARK_PERSONAL');
+			},
+			// The two kinds are taken off by different actions, so the name says which one this is.
+			unpinLabel() {
+				return this.isPersonalPin ? this.loc('IM_DIALOG_CHAT_PINNED_LIST_ITEM_UNPIN_PERSONAL') : this.loc('IM_DIALOG_CHAT_PINNED_LIST_ITEM_UNPIN_COMMON');
+			},
+			stripeIndex() {
+				return this.messagePosition - 1;
 			}
 		},
+		watch: {
+			// A new text is a new width: measured once it is on screen.
+			text() {
+				this.$nextTick(this.measurePreview);
+			}
+		},
+		mounted() {
+			// The row changes its width with the bar, and only a measurement tells whether the text fits.
+			this.previewObserver = new ResizeObserver(() => this.measurePreview());
+			this.previewObserver.observe(this.$el);
+			this.measurePreview();
+		},
+		beforeUnmount() {
+			this.previewObserver?.disconnect();
+		},
 		methods: {
+			measurePreview() {
+				const text = this.$refs.previewText;
+				if (!text) {
+					return;
+				}
+				this.isPreviewOverflowing = text.scrollWidth > text.clientWidth + 1;
+			},
 			loc(phraseCode) {
 				return this.$Bitrix.Loc.getMessage(phraseCode);
 			}
 		},
 		template: `
-		<div class="bx-im-dialog-chat__pin-header">
-			<div
+		<div class="bx-im-dialog-chat__pin-header" data-testid="im-pinned-header-pin">
+			<PositionStripe v-if="isSetComplete" :total="totalPinCounter" :index="stripeIndex" />
+			<button
+				type="button"
 				class="bx-im-dialog-chat__pin-header_wrapper"
+				data-testid="im-pinned-header-message"
 				@click="$emit('messageClick', typedMessage.id)"
 			>
-				<div class="bx-im-dialog-chat__pin-header_title">
-					{{ title }}
-				</div>
-				<div class="bx-im-dialog-chat__pin-header_content">
-					<div v-if="author" class="bx-im-dialog-chat__pin-header_user">
-						{{ author.name + ':' }}
-					</div>
-					<div class="bx-im-dialog-chat__pin-header_text --ellipsis">
-						{{ text }}
-					</div>
-				</div>
-			</div>
+				<!-- keyed by the message: the old content goes at once, the new one comes up from below -->
+				<span :key="typedMessage.id" class="bx-im-dialog-chat__pin-header_body">
+					<span class="bx-im-dialog-chat__pin-header_title-row">
+						<span class="bx-im-dialog-chat__pin-header_title">{{ title }}</span>
+						<span
+							v-if="isPersonalPin"
+							class="bx-im-dialog-chat__pinned_item_mark"
+							data-testid="im-pinned-header-mark"
+						>
+							<BIcon :name="Outline.PIN" :size="MARK_ICON_SIZE" />
+							<span class="bx-im-dialog-chat__pinned_item_mark_label">{{ markLabel }}</span>
+						</span>
+					</span>
+					<span class="bx-im-dialog-chat__pin-header_content">
+						<span v-if="author" class="bx-im-dialog-chat__pin-header_user">{{ authorLabel }}</span>
+						<span
+							class="bx-im-dialog-chat__pin-header_preview"
+							:class="{ '--overflow': isPreviewOverflowing }"
+						>
+							<span ref="previewText" class="bx-im-dialog-chat__pin-header_text">{{ text }}</span>
+							<span
+								v-if="isPreviewOverflowing"
+								class="bx-im-dialog-chat__pin-header_ellipsis"
+								aria-hidden="true"
+							>…</span>
+						</span>
+					</span>
+				</span>
+			</button>
 
 			<div class="bx-im-dialog-chat__pin-header_controls">
 				<button
-					v-if="showUnpinIcon && isSinglePin"
+					v-if="showUnpinIcon && isSingleEntry"
+					type="button"
 					class="bx-im-dialog-chat__pinned_icon-header-unpin"
+					data-testid="im-pinned-header-unpin"
+					:aria-label="unpinLabel"
 					@click="$emit('messageUnpin', typedMessage.id)"
 				></button>
 				<CounterControl
-					v-else-if="!isSinglePin"
+					v-else-if="!isSingleEntry"
 					:messagePosition="messagePosition"
 					:totalPinCounter="totalPinCounter"
+					:isListOpened="isListOpened"
+					:isSetComplete="isSetComplete"
 					@toggleList="$emit('toggleList')"
 				/>
 			</div>
@@ -2047,6 +3479,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				type: Object,
 				required: true
 			},
+			isPersonalPin: {
+				type: Boolean,
+				required: true
+			},
 			messagePosition: {
 				type: Number,
 				required: true
@@ -2055,39 +3491,87 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				type: Boolean,
 				required: true
 			},
-			totalPinCounter: {
+			listPinCounter: {
 				type: Number,
+				required: true
+			},
+			isSingleEntry: {
+				type: Boolean,
 				required: true
 			},
 			isListOpened: {
 				type: Boolean,
 				required: true
 			},
+			isSearchOpened: {
+				type: Boolean,
+				required: true
+			},
+			searchQuery: {
+				type: String,
+				required: true
+			},
+			commonCounter: {
+				type: Number,
+				required: true
+			},
+			personalCounter: {
+				type: Number,
+				required: true
+			},
+			filter: {
+				type: String,
+				required: true
+			},
+			isScrolled: {
+				type: Boolean,
+				required: true
+			},
 			contextDialogId: {
 				type: String,
 				required: true
+			},
+			// Passed on to both halves of the header: while the set of the chat is being read neither the
+			// bar nor the panel counts over it.
+			isSetComplete: {
+				type: Boolean,
+				default: true
 			}
 		},
-		emits: ['toggleList', 'messageUnpin', 'messageClick'],
+		emits: ['toggleList', 'toggleSearch', 'update:searchQuery', 'update:filter', 'messageUnpin', 'messageClick'],
 		computed: {
 			typedMessage() {
 				return this.message;
 			}
 		},
 		template: `
-		<div class="bx-im-dialog-chat__pinned_header">
+		<div class="bx-im-dialog-chat__pinned_header" data-testid="im-pinned-header">
 			<HeaderTitle
 				v-if="isListOpened"
-				:totalPinCounter="totalPinCounter"
+				:totalPinCounter="listPinCounter"
+				:isSetComplete="isSetComplete"
+				:isSearchOpened="isSearchOpened"
+				:searchQuery="searchQuery"
+				:commonCounter="commonCounter"
+				:personalCounter="personalCounter"
+				:filter="filter"
+				:isScrolled="isScrolled"
+				@update:filter="$emit('update:filter', $event)"
 				@toggleList="$emit('toggleList')"
+				@toggleSearch="$emit('toggleSearch')"
+				@update:searchQuery="$emit('update:searchQuery', $event)"
 			/>
 			<HeaderPin
 				v-else
 				:message="typedMessage"
 				:contextDialogId="contextDialogId"
+				:isPersonalPin="isPersonalPin"
 				:messagePosition="messagePosition"
-				:totalPinCounter="totalPinCounter"
+				:totalPinCounter="listPinCounter"
+				:isSingleEntry="isSingleEntry"
 				:showUnpinIcon="showUnpinIcon"
+				:isListOpened="isListOpened"
+				:isSetComplete="isSetComplete"
 				@toggleList="$emit('toggleList')"
 				@messageUnpin="$emit('messageUnpin', typedMessage.id)"
 				@messageClick="$emit('messageClick', typedMessage.id)"
@@ -2096,11 +3580,15 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	`
 	};
 
+	// The focus comes back onto the control after the panel closes, by which time it is a new element:
+	// it is looked up and never kept.
+	const LIST_TRIGGER_SELECTOR = '[data-testid="im-pinned-counter-control"]';
+
 	// @vue/component
 	const PinnedMessages = {
 		name: 'PinnedMessages',
 		components: {
-			PinnedMessage,
+			PinnedList,
 			PinnedHeader
 		},
 		props: {
@@ -2111,24 +3599,59 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			messages: {
 				type: Array,
 				required: true
+			},
+			personalMessages: {
+				type: Array,
+				default: () => []
 			}
 		},
 		emits: ['messageClick', 'messageUnpin'],
 		data() {
 			return {
 				isListOpened: false,
-				upcomingMessageIndex: 0
+				isSearchOpened: false,
+				searchQuery: '',
+				filter: 'all',
+				isScrolled: false,
+				upcomingEntryIndex: 0,
+				listId: `bx-im-dialog-chat-pinned-list-${main_core.Text.getRandom()}`
 			};
 		},
 		computed: {
 			dialog() {
 				return this.$store.getters['chats/get'](this.dialogId, true);
 			},
-			sortedPinnedMessages() {
-				return [...this.messages].sort((a, b) => b.id - a.id);
+			/**
+			 * A block of pins arrives capped by the limit of the controller. Until the rest of it is read,
+			 * nothing may be counted, searched or filtered over it - the answer would be wrong.
+			 */
+			isSetComplete() {
+				return this.$store.getters['messages/pin/isPinsSetComplete'](this.dialog.chatId);
 			},
-			totalPinCounter() {
-				return this.messages.length;
+			commonPins() {
+				return this.messages;
+			},
+			personalPins() {
+				return this.personalMessages;
+			},
+			// The one chronology of the feature, born here: the bar steps through it and the panel renders it.
+			sequence() {
+				return mergeByMessageIdDesc(this.commonPins, this.personalPins);
+			},
+			// A single record of the whole chat and not of what is loaded so far.
+			isSingleEntry() {
+				return this.isSetComplete && this.sequence.length === 1;
+			},
+			// Counted over the sequence and never as the lengths of the two sets: a message carrying both
+			// marks gives two entries, and such a sum would lose one of them.
+			listPinCounter() {
+				return this.sequence.length;
+			},
+			commonCounter() {
+				return this.countEntries(PinFilter.shared);
+			},
+			personalCounter() {
+				return this.countEntries(PinFilter.personal);
 			},
 			canUnpin() {
 				return im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(im_v2_const.ActionByRole.pinMessage, this.dialogId);
@@ -2136,83 +3659,263 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			showUnpinIcon() {
 				return !this.isCommentChat && this.canUnpin;
 			},
+			// A personal mark is taken off by its owner regardless of the right to pin for everyone.
+			showPersonalUnpinIcon() {
+				return !this.isCommentChat;
+			},
+			showHeaderUnpinIcon() {
+				return this.upcomingEntry.isPersonal ? this.showPersonalUnpinIcon : this.showUnpinIcon;
+			},
 			isCommentChat() {
 				return this.dialog.type === im_v2_const.ChatType.comment;
 			},
-			upcomingMessage() {
-				return this.sortedPinnedMessages[this.upcomingMessageIndex];
+			upcomingEntry() {
+				return this.sequence[this.upcomingEntryIndex] ?? this.sequence[0];
 			},
-			upcomingMessageDisplayPosition() {
-				return this.upcomingMessageIndex + 1;
+			upcomingMessage() {
+				return this.blockOf(this.upcomingEntry).find(message => message.id === this.upcomingEntry.messageId);
 			}
 		},
 		watch: {
-			messages(newValue) {
-				if (newValue.length === 1) {
+			// nothing is left to list once the header holds the only record
+			isSingleEntry(isSingle) {
+				if (isSingle) {
 					this.toggleList(false);
 				}
-				if (this.shouldResetIndex(this.upcomingMessageIndex)) {
+			},
+			sequence() {
+				if (this.shouldResetIndex(this.upcomingEntryIndex)) {
 					this.resetHeaderIndex();
 				}
+			},
+			// The chips and the field leave the screen, and a choice nobody can see must not keep cutting.
+			isSetComplete(isComplete) {
+				if (isComplete) {
+					return;
+				}
+				this.filter = PinFilter.all;
+				this.isSearchOpened = false;
+				this.searchQuery = '';
 			}
+		},
+		created() {
+			main_core_events.EventEmitter.subscribe(im_v2_const.EventType.dialog.openPinnedList, this.onOpenPinnedList);
+		},
+		beforeUnmount() {
+			main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.dialog.openPinnedList, this.onOpenPinnedList);
 		},
 		methods: {
 			toggleList(flag) {
-				this.isListOpened = main_core.Type.isUndefined(flag) ? !this.isListOpened : flag;
+				const shouldOpen = main_core.Type.isUndefined(flag) ? !this.isListOpened : flag;
+				if (shouldOpen === this.isListOpened) {
+					return;
+				}
+
+				// Both controls leave the screen by their own press, so the focus is carried by hand - and
+				// only from this surface, since a mouse click in Safari leaves it elsewhere.
+				const shouldCarryFocus = this.isFocusOnOwnSurface();
+				this.isListOpened = shouldOpen;
+				if (shouldOpen) {
+					this.resumeReadingPins();
+				}
+
+				// The query, the field and the fold go with the panel; the filter stays for the session.
+				if (!shouldOpen) {
+					this.searchQuery = '';
+					this.isSearchOpened = false;
+					this.isScrolled = false;
+				}
+				if (!shouldCarryFocus) {
+					return;
+				}
+				if (shouldOpen) {
+					this.focusList();
+				} else {
+					this.returnFocusToHeader();
+				}
+			},
+			/**
+			 * The set is read to the end beside the load of the chat, and that reading stops with the chat:
+			 * a chat that was switched away from keeps a truncated set, and nothing counts, searches or
+			 * filters over it. Opening the panel asks for the rest of it - the reading itself knows how far
+			 * it got and whether one is already running.
+			 */
+			resumeReadingPins() {
+				if (this.isSetComplete) {
+					return;
+				}
+				void this.getPinService().resumePinsTail(this.dialog.chatId, this.dialogId);
+			},
+			getPinService() {
+				if (!this.pinService) {
+					this.pinService = new im_v2_provider_service_message.PinService();
+				}
+				return this.pinService;
+			},
+			isFocusOnOwnSurface() {
+				const container = this.$el;
+				if (!container) {
+					return false;
+				}
+
+				// The focus is already gone: the control that held it left the screen before this check.
+				if (ui_a11y.FocusNavigator.isFocusLost(container)) {
+					return true;
+				}
+				const focused = ui_a11y.FocusNavigator.getActiveElement(container);
+				return focused !== null && container.contains(focused);
+			},
+			canMoveFocus() {
+				// Do not steal focus from a popup/menu that currently owns it (active focus trap).
+				return !im_v2_lib_a11y.isFocusOwnedByPopup();
+			},
+			// The focus lands on the root and not on the search field: the name and the role of the panel
+			// are read out, and a Tab from there walks the search and the records in their order.
+			focusList() {
+				if (!this.canMoveFocus()) {
+					return;
+				}
+				void this.$nextTick(() => {
+					const panel = this.$refs.list?.$el;
+					if (!panel?.isConnected || panel.contains(ui_a11y.FocusNavigator.getActiveElement(panel))) {
+						return;
+					}
+					ui_a11y.FocusNavigator.focusContainer(panel, {
+						preventScroll: true
+					});
+				});
+			},
+			returnFocusToHeader() {
+				if (!this.canMoveFocus()) {
+					return;
+				}
+
+				// The control comes back as a new element, so it is looked up after the re-render.
+				void this.$nextTick(() => {
+					const trigger = this.$el?.querySelector(LIST_TRIGGER_SELECTOR);
+					if (trigger?.isConnected) {
+						ui_a11y.FocusNavigator.restoreFocus(trigger, {
+							preventScroll: true
+						});
+						return;
+					}
+					ui_a11y.FocusMonitor.Instance.restoreFocus();
+				});
 			},
 			incrementHeaderIndex() {
-				const nextIndex = this.upcomingMessageIndex + 1;
+				const nextIndex = this.upcomingEntryIndex + 1;
 				if (this.shouldResetIndex(nextIndex)) {
 					this.resetHeaderIndex();
 				} else {
-					this.upcomingMessageIndex = nextIndex;
+					this.upcomingEntryIndex = nextIndex;
 				}
 			},
 			resetHeaderIndex() {
-				this.upcomingMessageIndex = 0;
+				this.upcomingEntryIndex = 0;
 			},
 			shouldResetIndex(index) {
-				return index >= this.totalPinCounter;
+				return index >= this.sequence.length;
+			},
+			blockOf(entry) {
+				return entry.isPersonal ? this.personalPins : this.commonPins;
+			},
+			countEntries(filter) {
+				return this.sequence.filter(entry => matchesFilter(entry, filter)).length;
 			},
 			clickOnHeaderMessage() {
-				this.emitMessageClick(this.sortedPinnedMessages[this.upcomingMessageIndex].id);
+				this.emitMessageClick(this.upcomingEntry.messageId);
 				this.incrementHeaderIndex();
 			},
-			clickOnHeaderMessageFromList(index) {
-				// manually setting the next index because the item is selected directly from the list
-				const nextIndex = index + 1;
-				this.upcomingMessageIndex = this.shouldResetIndex(nextIndex) ? 0 : nextIndex;
-				this.emitMessageClick(this.sortedPinnedMessages[index].id);
+			// The list navigates to one record and the bar keeps the pin it was showing: only the bar pages.
+			clickOnListEntry(entry) {
+				this.toggleList(false);
+				this.emitMessageClick(entry.messageId);
+			},
+			onToggleSearch() {
+				if (this.isSearchOpened) {
+					this.searchQuery = '';
+				}
+				this.isSearchOpened = !this.isSearchOpened;
+			},
+			onOpenPinnedList() {
+				// the event carries no address, so only the chat the user is looking at answers it
+				if (this.$store.getters['application/getLayout'].entityId !== this.dialogId) {
+					return;
+				}
+				this.toggleList(true);
+
+				// Opened from elsewhere on screen, so the focus is carried in wherever it stood and the
+				// opening is spoken out: nothing else tells the user that the panel is now there.
+				this.focusList();
+				ui_a11y.LiveAnnouncer.announce(this.loc('IM_DIALOG_CHAT_PINNED_LIST_OPENED'), 'polite');
 			},
 			emitMessageClick(messageId) {
 				this.$emit('messageClick', messageId);
+			},
+			emitMessageUnpin(entry) {
+				this.$emit('messageUnpin', {
+					messageId: entry.messageId,
+					isPersonal: entry.isPersonal
+				});
+			},
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
 			}
 		},
 		template: `
-		<div class="bx-im-dialog-chat__pinned_container">
+		<div class="bx-im-dialog-chat__pinned_container" data-testid="im-pinned-container">
 			<PinnedHeader
 				:message="upcomingMessage"
-				:messagePosition="upcomingMessageDisplayPosition"
-				:showUnpinIcon="showUnpinIcon"
-				:totalPinCounter="totalPinCounter"
+				:isPersonalPin="upcomingEntry.isPersonal"
+				:messagePosition="upcomingEntryIndex + 1"
+				:showUnpinIcon="showHeaderUnpinIcon"
+				:listPinCounter="listPinCounter"
+				:isSingleEntry="isSingleEntry"
 				:isListOpened="isListOpened"
 				:contextDialogId="dialogId"
+				:isSearchOpened="isSearchOpened"
+				:searchQuery="searchQuery"
+				:commonCounter="commonCounter"
+				:personalCounter="personalCounter"
+				:filter="filter"
+				:isScrolled="isScrolled"
+				:isSetComplete="isSetComplete"
+				@update:filter="filter = $event"
 				@toggleList="toggleList"
-				@messageUnpin="$emit('messageUnpin', upcomingMessage.id)"
+				@toggleSearch="onToggleSearch"
+				@update:searchQuery="searchQuery = $event"
+				@messageUnpin="emitMessageUnpin(upcomingEntry)"
 				@messageClick="clickOnHeaderMessage"
 			/>
+			<!-- lies under the panel and over the feed, so a press anywhere else closes the list -->
+			<div
+				v-if="isListOpened"
+				class="bx-im-dialog-chat__pinned_list_catcher"
+				data-testid="im-pinned-list-catcher"
+				@click="toggleList(false)"
+			></div>
+			<div class="bx-im-dialog-chat__pinned_list_slot">
 			<transition name="pinned-list">
-				<div v-if="isListOpened" class="bx-im-dialog-chat__pinned_list">
-					<PinnedMessage
-						v-for="(message, index) in sortedPinnedMessages"
-						:key="message.id"
-						:message="message"
-						:showUnpinIcon="showUnpinIcon"
-						@messageUnpin="$emit('messageUnpin', message.id)"
-						@click="clickOnHeaderMessageFromList(index)"
-					/>
-				</div>
+				<PinnedList
+					v-if="isListOpened"
+					ref="list"
+					:sequence="sequence"
+					:commonPins="commonPins"
+					:personalPins="personalPins"
+					:showCommonUnpinIcon="showUnpinIcon"
+					:showPersonalUnpinIcon="showPersonalUnpinIcon"
+					:listId="listId"
+					:searchQuery="searchQuery"
+					:filter="filter"
+					:isSearchOpened="isSearchOpened"
+					@update:searchQuery="searchQuery = $event"
+					@update:isScrolled="isScrolled = $event"
+					@entryClick="clickOnListEntry"
+					@entryUnpin="emitMessageUnpin"
+					@close="toggleList(false)"
+				/>
 			</transition>
+			</div>
 		</div>
 	`
 	};
@@ -2276,6 +3979,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		mounted() {
 			main_core.Event.bind(window, 'mousedown', this.onMouseDown);
+		},
+		beforeUnmount() {
+			main_core.Event.unbind(window, 'mousedown', this.onMouseDown);
 		},
 		methods: {
 			onMessageMouseUp(message, event) {
@@ -2415,6 +4121,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		});
 	}
 
+	const MessageAudiencePopup = ui_vue3.defineAsyncComponent(() => {
+		return main_core.Runtime.loadExtension('im.v2.component.elements.message-audience-popup').then(({
+			MessageAudiencePopup: PopupComponent
+		}) => PopupComponent);
+	});
 	// @vue/component
 	const ChatDialog = {
 		name: 'ChatDialog',
@@ -2425,7 +4136,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			FloatButtons,
 			PullStatus: pull_vue3_status.PullStatus,
 			ForwardPopup: im_v2_component_entitySelector.ForwardPopup,
-			GuestNamePopup: im_v2_component_elements_guestNamePopup.GuestNamePopup
+			GuestNamePopup: im_v2_component_elements_guestNamePopup.GuestNamePopup,
+			MessageAudiencePopup
 		},
 		props: {
 			dialogId: {
@@ -2455,11 +4167,17 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					show: false,
 					messagesIds: []
 				},
+				messageAudiencePopup: {
+					show: false,
+					messageId: 0,
+					bindElement: null
+				},
 				contextMode: {
 					active: false,
 					messageIsLoaded: false
 				},
 				isScrolledUp: false,
+				lastScrollContentHeight: 0,
 				windowFocused: false,
 				showQuoteButton: false,
 				isJumpingToAnchor: false,
@@ -2492,8 +4210,21 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			messageCollection() {
 				return this.$store.getters['messages/getByChatId'](this.dialog.chatId);
 			},
+			scrollPinMessageCollection() {
+				if (!this.scrollPinEnabled) {
+					return [];
+				}
+				return this.$store.getters['messages/getByChatId'](this.dialog.chatId);
+			},
 			pinnedMessages() {
 				return this.$store.getters['messages/pin/getPinned'](this.dialog.chatId);
+			},
+			personalPinnedMessages() {
+				const personalPins = this.$store.getters['messages/pin/getPersonalPinned'](this.dialog.chatId);
+				return personalPins.map(pin => this.$store.getters['messages/getById'](pin.messageId));
+			},
+			hasPinnedMessages() {
+				return this.pinnedMessages.length > 0 || this.personalPinnedMessages.length > 0;
 			},
 			chatCounter() {
 				return this.$store.getters['counters/getCounterByChatId'](this.dialog.chatId);
@@ -2539,6 +4270,13 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					}
 				});
 			},
+			scrollPinMessageCollection(messages) {
+				const pending = consumePendingAnchor(this.dialogId, messages);
+				if (!pending) {
+					return;
+				}
+				this.getScrollPinController().pinFromStart(pending.messageId);
+			},
 			dialogInited(newValue, oldValue) {
 				if (!newValue || oldValue) {
 					return;
@@ -2560,12 +4298,13 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		created() {
 			im_v2_lib_logger.Logger.warn('Dialog: Chat created', this.dialogId);
-			// the jumps to a message context of this chat: the one asked for last wins, so they are
-			// numbered and the number decides wherever a jump would touch the list - see
-			// goToMessageContext()
-			this.messageContextGeneration = 0;
-			// how many of them are loading right now: the loading bar belongs to all of them at once
-			this.messageContextLoads = 0;
+			// kept out of the reactive state: nothing renders from it
+			this.highlightManager = new HighlightManager();
+			this.dateNavigationManager = new DateNavigationManager(messageId => {
+				return this.goToMessageContext(messageId, {
+					highlightDate: true
+				});
+			});
 			this.initContextMode();
 		},
 		async mounted() {
@@ -2596,6 +4335,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			this.subscribeToEvents();
 		},
 		beforeUnmount() {
+			this.highlightManager.clear();
 			this.unsubscribeFromEvents();
 			this.getScrollManager().destroy();
 			if (this.dialogInited) {
@@ -2608,6 +4348,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			this.getPullWatchManager().unsubscribe();
 			this.closeDialogPopups();
 			this.forwardPopup.show = false;
+			this.onCloseMessageAudiencePopup();
 			this.readAllAnchors();
 			this.getEmitter().emit(im_v2_const.EventType.dialog.onCloseChat, {
 				dialogId: this.dialogId
@@ -2623,10 +4364,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				this.getScrollManager().markStartScrollPosition(positionBeforeStartScroll);
 			},
 			applyStartScroll() {
-				// a question sent from the draft empty state before this feed mounted (AC-005/006):
-				// it takes priority over the whole start-scroll chain and pins instantly
+				// A question sent before the draft empty state mounted starts the spacer-rise animation.
 				if (this.scrollPinEnabled) {
-					const pending = consumePendingAnchor(this.dialogId);
+					const pending = consumePendingAnchor(this.dialogId, this.messageCollection);
 					if (pending) {
 						this.getScrollPinController().pinFromStart(pending.messageId);
 						return;
@@ -2692,71 +4432,17 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					dialogId: this.dialogId
 				});
 			},
-			/**
-			 * Loading a context replaces the whole message collection, and the request behind it cannot
-			 * be called back: two jumps at once would leave the list on whichever answer came back last,
-			 * which is not the message asked for last. So the jumps are numbered, and the number is asked
-			 * at every point where a jump would touch the list - the collection included, through the
-			 * `isActual` of the load.
-			 *
-			 * The number and not a queue: a jump made to wait out the request of the one before it makes
-			 * the last thing the user did the slowest thing on screen, for as long as a request nobody
-			 * wants any more takes to time out. They run side by side instead, and only the current one
-			 * is allowed to move anything.
-			 *
-			 * Everything a jump is announced by is announced from HERE and not from the handler of the
-			 * event that asks for one: the event is one way of asking among several - the comments button
-			 * of a channel and a chat opened on a message context call this method by ref, the pinned bar
-			 * and the context mode of the layout from inside the chat - and a side that heard only about
-			 * the jumps asked for by event would keep waiting for something the user has already replaced.
-			 */
-			goToMessageContext(messageId, params = {}) {
+			async goToMessageContext(messageId, params = {}) {
 				// an explicit navigation cancels the pin before its own scroll; the spacer stays
-				// frozen so the content bottom holds until the next send (AC-008)
+				// frozen so the content bottom holds until the next send
 				this.scrollPinController?.freeze();
-				this.messageContextGeneration += 1;
-				// the generation alone stops the jump before this one only where it asks - and an animated
-				// scroll asks nothing until it lands, so it would go on moving the list all the while this
-				// jump loads its context. Cut short here, it leaves the list where the user replaced it
+
+				// a running animated scroll would keep carrying the list to the target of the previous jump
 				this.getScrollManager().cancelAnimatedScroll();
 				const {
-					date = '',
-					jumpId = 0
-				} = params;
-				const jump = {
-					dialogId: this.dialogId,
-					messageId,
-					date,
-					jumpId
-				};
-				this.getEmitter().emit(im_v2_const.EventType.dialog.messageContextJumpStarted, jump);
-				if (date) {
-					// after the jump itself and before the loading: the sides waiting for this jump learn
-					// of it from the announcement above, and what they are told here is that its bounds
-					// can come off - so the two are sent in this order and from the same place, instead
-					// of depending on who subscribed to what first
-					this.getEmitter().emit(im_v2_const.EventType.dialog.dateNavigationContextApplying, {
-						dialogId: this.dialogId,
-						jumpId
-					});
-				}
-				const applying = this.applyMessageContext(messageId, params, this.messageContextGeneration);
-				// most callers start a jump and walk away from the promise; a rejection with nobody
-				// listening is an unhandled rejection in the console and nothing more useful than that
-				applying.catch(() => {});
-				if (date) {
-					void this.reportDateNavigationContextApplied(applying, jump);
-				}
-				return applying;
-			},
-			async applyMessageContext(messageId, params, generation) {
-				const {
 					position = ScrollManager.scrollPosition.messageTop,
-					withMessageHighlight = true
+					highlightDate
 				} = params;
-				// asked back after every wait: a jump the user has replaced must move nothing, neither
-				// the collection nor the scroll of a list that belongs to the jump after it now
-				const isActual = () => generation === this.messageContextGeneration;
 				const hasMessage = this.$store.getters['messages/hasMessage']({
 					chatId: this.dialog.chatId,
 					messageId
@@ -2766,76 +4452,44 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					await this.getScrollManager().animatedScrollToMessage(messageId, {
 						position
 					});
-					if (withMessageHighlight && isActual()) {
-						this.highlightMessage(messageId);
-					}
+					this.applyHighlight(messageId, highlightDate);
 					return;
 				}
-				const {
-					hasAccess,
-					errorCode
-				} = await im_v2_lib_access.MessageAccessManager.checkMessageAccess(messageId);
-				if (!isActual()) {
-					im_v2_lib_logger.Logger.warn('Dialog: the jump to', messageId, 'is superseded by a later one');
-					return;
-				}
-				if (!hasAccess && errorCode === im_v2_const.ErrorCode.message.accessDeniedByTariff) {
-					im_v2_lib_analytics.Analytics.getInstance().historyLimit.onGoToContextLimitExceeded({
-						dialogId: this.dialogId
-					});
-					im_v2_lib_feature.TariffManager.chatHistory.openFeatureSlider();
-					return;
-				}
-				this.showContextLoadingBar();
+				this.showLoadingBar();
 				try {
-					await this.getMessageService().loadContext(messageId, {
-						isActual
-					});
+					await this.getMessageService().loadContext(messageId);
 					await this.$nextTick();
 				} finally {
-					this.hideContextLoadingBar();
-				}
-				if (!isActual()) {
-					im_v2_lib_logger.Logger.warn('Dialog: the jump to', messageId, 'is superseded by a later one');
-					return;
+					this.hideLoadingBar();
 				}
 				this.getScrollManager().scrollToMessage(messageId, {
 					position
 				});
 				await this.$nextTick();
-				if (withMessageHighlight) {
-					this.highlightMessage(messageId);
-				}
+				this.applyHighlight(messageId, highlightDate);
 			},
-			/**
-			 * The bar of a context load, raised by the first jump loading one and lowered by the last:
-			 * several of them run side by side, and a jump superseded on the way must not take down the
-			 * bar of the jump that replaced it - nor leave one standing when it is the last to finish.
-			 * Kept in balance by the caller pairing the two around a `finally`.
-			 */
-			showContextLoadingBar() {
-				this.messageContextLoads += 1;
-				if (this.messageContextLoads === 1) {
-					this.showLoadingBar();
-				}
-			},
-			hideContextLoadingBar() {
-				this.messageContextLoads -= 1;
-				if (this.messageContextLoads === 0) {
-					this.hideLoadingBar();
-				}
-			},
-			highlightMessage(messageId) {
-				const HIGHLIGHT_CLASS = 'bx-im-dialog-chat__highlighted-message';
-				const HIGHLIGHT_DURATION = 2000;
-				const message = this.getScrollManager().getDomElementById(messageId);
-				if (!message) {
+			applyHighlight(messageId, highlightDate) {
+				if (highlightDate) {
+					this.highlightDay(messageId);
 					return;
 				}
-				main_core.Dom.addClass(message, HIGHLIGHT_CLASS);
-				setTimeout(() => {
-					main_core.Dom.removeClass(message, HIGHLIGHT_CLASS);
-				}, HIGHLIGHT_DURATION);
+				this.highlightMessage(messageId);
+			},
+			highlightMessage(messageId) {
+				this.highlightManager.show(this.getScrollManager().getDomElementById(messageId));
+			},
+			// Lights the divider of the day and says that day to a screen reader. No guard for a chat
+			// already left: its list is off the page, so nothing lights up and nothing is said.
+			highlightDay(messageId) {
+				const message = this.$store.getters['messages/getById'](messageId);
+				const container = this.getContainer();
+				const dateTitle = message && container ? im_v2_component_messageList.getDateGroupTitleElement(container, message.date) : null;
+				if (!this.highlightManager.show(dateTitle)) {
+					return;
+				}
+				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('IM_DIALOG_CHAT_DATE_NAVIGATION_JUMP_ANNOUNCEMENT', {
+					'#DATE#': dateTitle.textContent.trim()
+				}));
 			},
 			saveScrollPosition() {
 				if (!this.saveScrollOnExit) {
@@ -2843,7 +4497,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				}
 				let savedPositionMessageId = this.getVisibleMessagesManager().getFirstMessageId();
 				// an active pin sits at the content bottom; record "was at the bottom" so the chat
-				// reopens by the usual rules, not glued to a stale pinned message (AC-016)
+				// reopens by the usual rules, not glued to a stale pinned message
 				if (this.getScrollManager().isAtBottomUnlessUserLeft() || this.isScrollPinActive()) {
 					savedPositionMessageId = 0;
 				}
@@ -2884,7 +4538,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				const visibleMessages = this.getVisibleMessagesManager().getVisibleMessages();
 				visibleMessages.forEach(messageId => {
 					const message = this.$store.getters['messages/getById'](messageId);
-					if (!message || message.viewed) {
+					if (!message || !this.messageNeedsReading(message)) {
 						return;
 					}
 					this.getChatService().readMessage(this.dialog.chatId, messageId);
@@ -2894,6 +4548,16 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				if (this.$store.getters['messages/anchors/isChatHasAnchors'](this.dialog.chatId)) {
 					this.getAnchorService().readChatAnchors(this.dialog.chatId);
 				}
+			},
+			// "View later" in a thread turns a read reply back into an unread one while `viewed` stays true:
+			// the server keeps the view, only the read border moves back. Filtering by `viewed` alone would
+			// never send that read again, so the counter and the plate of the thread would outlive the reply
+			// being read (task 256909). Threads only - the comments of a channel keep their own rules.
+			messageNeedsReading(message) {
+				if (!message.viewed) {
+					return true;
+				}
+				return Boolean(message.unread) && im_v2_lib_channel.ThreadManager.isThread(this.dialogId);
 			},
 			messagesCanBeRead() {
 				if (!this.dialogInited || !this.isChatVisible()) {
@@ -2905,6 +4569,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			/* endregion Reading */
 			/* region Event handlers */
 			onChatInited() {
+				// before the feed is read: the plate of the mark is drawn from the chat, and the read that
+				// follows takes the counter down without taking the plate away for this look at the feed
+				if (im_v2_lib_channel.ThreadManager.isThread(this.dialogId)) {
+					im_v2_lib_channel.ThreadManager.restoreLocalMark(this.dialogId);
+				}
 				this.scrollOnStart();
 				this.readVisibleMessages();
 				void this.$nextTick(() => {
@@ -2971,6 +4640,16 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					this.getScrollManager().checkIfChatIsScrolledUp();
 				}
 			},
+			onHistoryCleared(event) {
+				const {
+					chatId,
+					lastId
+				} = event.getData();
+				if (this.dialog.chatId !== chatId) {
+					return;
+				}
+				this.getMessageService().clearPreparedMessages(lastId);
+			},
 			async onScrollToBottom(event) {
 				const {
 					chatId,
@@ -3012,49 +4691,92 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				const {
 					dialogId,
 					messageId,
-					date,
-					jumpId,
-					withMessageHighlight
+					highlightDate
 				} = event.getData();
 				if (this.dialog.dialogId !== dialogId) {
 					return;
 				}
-
-				// the fields of a jump by date travel on into the jump instead of being acted upon here:
-				// what is said about a jump is said by the jump itself, so that a jump started by a
-				// direct call is announced the same way as one asked for by this event
 				this.goToMessageContext(messageId, {
-					withMessageHighlight,
-					date,
-					jumpId
+					highlightDate
 				});
 			},
-			/**
-			 * Settled and not succeeded: a context that failed to load and a jump whose answer was refused
-			 * as superseded both leave the list where it is, which is exactly what the message list has
-			 * to tell from an anchor still on its way. The report is carried back under the identifier the
-			 * jump arrived with and nothing of it is reinterpreted here - the side that started the jump
-			 * is the one that names it, and the message list answers only for the jump it is waiting for.
-			 */
-			async reportDateNavigationContextApplied(applying, jump) {
-				await applying.catch(() => {});
-				this.getEmitter().emit(im_v2_const.EventType.dialog.dateNavigationContextApplied, jump);
+			onGoToMessageByDate(event) {
+				const {
+					dialogId,
+					date
+				} = event.getData();
+				if (this.dialog.dialogId !== dialogId) {
+					return Promise.resolve();
+				}
+				return this.dateNavigationManager.goToDate(dialogId, date);
 			},
 			onPinnedMessageClick(messageId) {
 				this.goToMessageContext(messageId);
 			},
-			onPinnedMessageUnpin(messageId) {
-				this.getMessageService().unpinMessage(this.dialog.chatId, messageId);
+			// The notification waits for the answer: a way back offered over a mark that did not come off
+			// would put on what never left. Analytics counts the press and so stays ahead of the waiting.
+			async onPinnedMessageUnpin(payload) {
+				const {
+					messageId,
+					isPersonal
+				} = payload;
+				if (isPersonal) {
+					im_v2_lib_analytics.Analytics.getInstance().messagePins.onUnpin({
+						dialogId: this.dialogId,
+						pinType: im_v2_lib_analytics.MessagePinType.personal
+					});
+					if (await this.getMessageService().unpinMessagePersonally(this.dialog.chatId, messageId)) {
+						this.notifyAboutUnpin(messageId, true);
+					}
+					return;
+				}
 				im_v2_lib_analytics.Analytics.getInstance().messagePins.onUnpin({
 					dialogId: this.dialogId
 				});
+				if (await this.getMessageService().unpinMessage(this.dialog.chatId, messageId)) {
+					this.notifyAboutUnpin(messageId, false);
+				}
+			},
+			/**
+			 * The record leaves the list and the bar at once, so the way back is offered by the notification
+			 * and nowhere else. The chat sorts both lists itself, so the record returns where it stood.
+			 */
+			notifyAboutUnpin(messageId, isPersonal) {
+				im_v2_lib_notifier.Notifier.chat.onMessageUnpinned(isPersonal, () => {
+					this.restorePin(messageId, isPersonal);
+				});
+			},
+			// Nothing is sent to analytics: `messagePins` counts marks taken off, and putting one back is
+			// the undo of that and not a new pin. The answer is not waited for - there is nothing to say.
+			restorePin(messageId, isPersonal) {
+				if (isPersonal) {
+					void this.getMessageService().pinMessagePersonally(this.dialog.chatId, messageId);
+					return;
+				}
+				void this.getMessageService().pinMessage(this.dialog.chatId, messageId);
 			},
 			onScroll(event) {
-				this.closeDialogPopups();
+				if (this.isUserScroll(event)) {
+					this.closeDialogPopups();
+				}
+
 				// the gesture is classified here, not in the debounced handler: 100ms later the
 				// programmatic-scroll flag is already cleared and the pin's own moves read as manual
 				this.getScrollManager().onRawScroll();
 				this.debouncedScrollHandler(event);
+			},
+			// The list also scrolls without the user: the browser re-clamps scrollTop when the content
+			// resizes under a standing viewport - a removed reaction shrinks its message and everything
+			// below slides by that height. What the user opened over the list must survive that, so only
+			// a scroll of their own closes it. The programmatic flag covers the scrolls we make ourselves.
+			isUserScroll(event) {
+				const contentHeight = event.target?.scrollHeight ?? 0;
+				const previousHeight = this.lastScrollContentHeight;
+				this.lastScrollContentHeight = contentHeight;
+				if (previousHeight !== 0 && contentHeight !== previousHeight) {
+					return false;
+				}
+				return !this.getScrollManager().isProgrammaticScroll();
 			},
 			async onScrollButtonClick() {
 				// the down button is an explicit cancel: drop the spacer (with compensation) and
@@ -3169,6 +4891,48 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				this.forwardPopup.messagesIds = [];
 				this.forwardPopup.show = false;
 			},
+			onShowMessageAudiencePopup(event) {
+				const {
+					messageId,
+					dialogId,
+					bindElement
+				} = event.getData();
+				if (dialogId !== this.dialogId) {
+					return;
+				}
+				this.messageAudiencePopup.messageId = messageId;
+				this.messageAudiencePopup.bindElement = bindElement;
+				this.messageAudiencePopup.show = true;
+			},
+			onHideMessageAudiencePopup(event) {
+				const {
+					messageId
+				} = event.getData();
+				if (this.messageAudiencePopup.show && this.messageAudiencePopup.messageId === messageId) {
+					this.onCloseMessageAudiencePopup();
+				}
+			},
+			onCloseMessageAudiencePopup() {
+				if (!this.messageAudiencePopup.show) {
+					return;
+				}
+				const {
+					messageId
+				} = this.messageAudiencePopup;
+				this.messageAudiencePopup.show = false;
+				this.messageAudiencePopup.messageId = 0;
+				this.messageAudiencePopup.bindElement = null;
+
+				// The popover keeps its own shown flag and would refuse to reopen the popup it thinks is
+				// still on screen. State is reset before the event, so the round trip stops right here.
+				this.getEmitter().emit(im_v2_const.EventType.dialog.hideMessageAudiencePopup, {
+					messageId
+				});
+			},
+			onMessageAudienceUserSelect() {
+				this.onCloseMessageAudiencePopup();
+				im_v2_lib_menu.MessageMenuManager.getInstance().destroyMenuInstance();
+			},
 			onMessageIsVisible(event) {
 				const {
 					messageId,
@@ -3185,7 +4949,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					this.readAnchorsIfMessageVisibleLongEnough(messageId);
 				}
 				const message = this.$store.getters['messages/getById'](messageId);
-				if (!message.viewed) {
+				if (message && this.messageNeedsReading(message)) {
 					this.messagesToRead.add(messageId);
 					this.debouncedReadHandler();
 				}
@@ -3341,22 +5105,30 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			},
 			subscribeToEvents() {
 				main_core_events.EventEmitter.subscribe(im_v2_const.EventType.dialog.scrollToBottom, this.onScrollToBottom);
+				main_core_events.EventEmitter.subscribe(im_v2_const.EventType.dialog.onHistoryCleared, this.onHistoryCleared);
 				main_core_events.EventEmitter.subscribe(im_v2_const.EventType.call.onFold, this.onCallFold);
 				this.getEmitter().subscribe(im_v2_const.EventType.dialog.onMessageIsVisible, this.onMessageIsVisible);
 				this.getEmitter().subscribe(im_v2_const.EventType.dialog.onMessageIsNotVisible, this.onMessageIsNotVisible);
 				this.getEmitter().subscribe(im_v2_const.EventType.dialog.goToMessageContext, this.onGoToMessageContext);
+				this.getEmitter().subscribe(im_v2_const.EventType.dialog.goToMessageByDate, this.onGoToMessageByDate);
 				this.getEmitter().subscribe(im_v2_const.EventType.dialog.showForwardPopup, this.onShowForwardPopup);
+				this.getEmitter().subscribe(im_v2_const.EventType.dialog.showMessageAudiencePopup, this.onShowMessageAudiencePopup);
+				this.getEmitter().subscribe(im_v2_const.EventType.dialog.hideMessageAudiencePopup, this.onHideMessageAudiencePopup);
 				this.getEmitter().subscribe(im_v2_const.EventType.dialog.showQuoteButton, this.onShowQuoteButton);
 				main_core.Event.bind(window, 'focus', this.onWindowFocus);
 				main_core.Event.bind(window, 'blur', this.onWindowBlur);
 			},
 			unsubscribeFromEvents() {
 				main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.dialog.scrollToBottom, this.onScrollToBottom);
+				main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.dialog.onHistoryCleared, this.onHistoryCleared);
 				main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.call.onFold, this.onCallFold);
 				this.getEmitter().unsubscribe(im_v2_const.EventType.dialog.onMessageIsVisible, this.onMessageIsVisible);
 				this.getEmitter().unsubscribe(im_v2_const.EventType.dialog.onMessageIsNotVisible, this.onMessageIsNotVisible);
 				this.getEmitter().unsubscribe(im_v2_const.EventType.dialog.goToMessageContext, this.onGoToMessageContext);
+				this.getEmitter().unsubscribe(im_v2_const.EventType.dialog.goToMessageByDate, this.onGoToMessageByDate);
 				this.getEmitter().unsubscribe(im_v2_const.EventType.dialog.showForwardPopup, this.onShowForwardPopup);
+				this.getEmitter().unsubscribe(im_v2_const.EventType.dialog.showMessageAudiencePopup, this.onShowMessageAudiencePopup);
+				this.getEmitter().unsubscribe(im_v2_const.EventType.dialog.hideMessageAudiencePopup, this.onHideMessageAudiencePopup);
 				this.getEmitter().unsubscribe(im_v2_const.EventType.dialog.showQuoteButton, this.onShowQuoteButton);
 				main_core.Event.unbind(window, 'focus', this.onWindowFocus);
 				main_core.Event.unbind(window, 'blur', this.onWindowBlur);
@@ -3376,13 +5148,17 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		<div class="bx-im-dialog-chat__block bx-im-dialog-chat__scope">
 			<!-- Top -->
 			<slot name="pinned-panel">
-				<PinnedMessages
-					v-if="pinnedMessages.length > 0"
-					:dialogId="dialogId"
-					:messages="pinnedMessages"
-					@messageClick="onPinnedMessageClick"
-					@messageUnpin="onPinnedMessageUnpin"
-				/>
+				<!-- the bar unfolds with the first pin and folds with the last -->
+				<transition name="pinned-slot">
+					<PinnedMessages
+						v-if="hasPinnedMessages"
+						:dialogId="dialogId"
+						:messages="pinnedMessages"
+						:personalMessages="personalPinnedMessages"
+						@messageClick="onPinnedMessageClick"
+						@messageUnpin="onPinnedMessageUnpin"
+					/>
+				</transition>
 			</slot>
 			<PullStatus/>
 			<!-- Message list -->
@@ -3416,6 +5192,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				:directForward="shouldForwardDirectly"
 				@close="onCloseForwardPopup"
 			/>
+			<MessageAudiencePopup
+				v-if="messageAudiencePopup.show"
+				:dialogId="dialogId"
+				:messageId="messageAudiencePopup.messageId"
+				:bindElement="messageAudiencePopup.bindElement"
+				@close="onCloseMessageAudiencePopup"
+				@userSelect="onMessageAudienceUserSelect"
+			/>
 			<GuestNamePopup 
 				v-if="dialogInited && shouldShowGuestNamePopup" 
 				:dialogId="dialogId" 
@@ -3439,5 +5223,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.PinnedMessages = PinnedMessages;
 	exports.ScrollManager = ScrollManager;
 
-})(this.BX.Messenger.v2.Component.Dialog = this.BX.Messenger.v2.Component.Dialog || {}, BX, BX.Event, BX.Main, window, BX.Messenger.v2.Application, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.EntitySelector, BX.Messenger.v2.Component, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements);
+})(this.BX.Messenger.v2.Component.Dialog = this.BX.Messenger.v2.Component.Dialog || {}, BX, BX.Event, BX.Main, BX.UI.Accessibility, BX.Vue3, window, BX.Messenger.v2.Application, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.EntitySelector, BX.Messenger.v2.Component, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Vue3.Components, BX.UI.System.Typography.Vue, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI.IconSet, window, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.UI.System.Chip.Vue, BX.UI.System.Input.Vue, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements);
 //# sourceMappingURL=chat-dialog.bundle.js.map

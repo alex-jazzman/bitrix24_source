@@ -1,0 +1,82 @@
+/* The point the bulk actions panel follows: right above the list at rest, and stopped level with the
+   page header once the list is scrolled (the negative sticky offset is set by the component). */
+.note-bulk-panel-anchor {
+	position: sticky;
+	height: 0;
+}
+
+/* The panel at rest: the same object as an article card - a 1px outline and the card radius, no shadow -
+   so it reads as part of the list (art director review of task 722907). Pinned over the page header it
+   becomes a twin of the header: full width of its slot, square corners, the header's bottom rule.
+   The stock panel adds a shadow when fixed; the twin keeps the flat look of the header. */
+.ui-air-action-panel.note-bulk-panel {
+	/* At rest the panel is 44px high, and a left inset close to the space above and below the text keeps
+	   the counter from pressing against the outline. Pinned, the panel takes the height of the header
+	   instead (set by the component). */
+	height: 44px;
+	padding-left: var(--ui-space-inset-md);
+	border: 1px solid var(--ui-color-divider-accent);
+	border-radius: var(--ui-border-radius-2xl);
+	box-shadow: none;
+}
+
+.ui-air-action-panel.note-bulk-panel.--pinned {
+	border-width: 0 0 1px;
+	border-color: var(--ui-color-divider-default);
+	border-radius: 0;
+	box-shadow: none;
+}
+
+/* On mobile the page header is fixed above the content (z-index 110 in note.app mobile.css), and the
+   stock z-index of the panel (99) would leave the pinned panel under the header it is meant to cover.
+   Above the header, below the sidebar drawer and its backdrop (990 and up). */
+html.note-mobile .ui-air-action-panel.note-bulk-panel.--pinned {
+	z-index: 111;
+}
+
+/* On a phone the counter, every action and the cross stand in one row of 360dp: the room comes from the
+   insets and the gaps of the panel, the actions keep a target of 40px. */
+html.note-mobile .ui-air-action-panel.note-bulk-panel {
+	padding-right: var(--ui-space-inset-2xs);
+	padding-left: var(--ui-space-inset-xs);
+}
+
+html.note-mobile .ui-air-action-panel.note-bulk-panel .ui-air-action-panel__total {
+	padding-right: var(--ui-space-inline-2xs2);
+}
+
+html.note-mobile .ui-air-action-panel.note-bulk-panel .ui-air-action-panel__items {
+	gap: 0;
+	margin-left: var(--ui-space-inline-2xs);
+}
+
+html.note-mobile .ui-air-action-panel.note-bulk-panel .ui-air-action-panel__item {
+	padding-right: 10px;
+	padding-left: 10px;
+}
+
+html.note-mobile .ui-air-action-panel.note-bulk-panel .ui-air-action-panel__reset {
+	margin-left: 0;
+}
+
+/* The hover area of the items is rounded like the entries of note.ui.action-menu, so a highlighted
+   action reads the same in the panel and in the menus of the knowledge base. */
+.ui-air-action-panel.note-bulk-panel .ui-air-action-panel__item,
+.ui-air-action-panel.note-bulk-panel .ui-air-action-panel__more {
+	border-radius: var(--ui-border-radius-md);
+}
+
+/* Destructive actions of the knowledge base start red, the way its menus do, while the confirmation
+   dialog keeps a plain button (art director review of task 722907). The design-system panel has no
+   such style of its own, so the item carries this modifier; the look mirrors the danger entry of
+   note.ui.action-menu (red text and icon, the tinted alert background of the design system on hover).
+   An item moved into "More" is a menu entry of the platform and stays plain there. */
+.ui-air-action-panel__item.note-bulk-action--danger {
+	color: var(--ui-color-accent-main-alert);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-alert);
+}
+
+.ui-air-action-panel__item.note-bulk-action--danger:hover,
+.ui-air-action-panel__item.note-bulk-action--danger:active {
+	background: var(--ui-color-design-tinted-alert-bg);
+}

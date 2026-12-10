@@ -33,6 +33,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				throw error;
 			});
 		}
+
+		// The stored urlDownload is a page load snapshot, so the address is asked again: the answer is either
+		// a working link or a policy refusal.
+		async getDownloadUrl(fileId) {
+			const response = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2FileDownload, {
+				data: {
+					fileId
+				}
+			}).catch(([error]) => {
+				console.error('DiskService: error getting file download url', error);
+				throw error;
+			});
+			return response.downloadUrl;
+		}
 	}
 
 	exports.DiskService = DiskService;

@@ -1,2 +1,2 @@
 <?php
-$MESS['NOTE_REST_V3_EXCEPTION_MOVEACCESSESCALATIONEXCEPTION_MSG'] = 'Only a knowledge base moderator can move the article. After the move, new users will get access to it.';
+$MESS['NOTE_REST_V3_EXCEPTION_MOVEACCESSESCALATIONEXCEPTION_MSG'] = 'Moving the article will make it available to users who are currently denied access. Moderator permissions for the target space are required.';

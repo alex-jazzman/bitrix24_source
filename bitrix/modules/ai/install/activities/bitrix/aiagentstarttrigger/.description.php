@@ -27,7 +27,7 @@ $isAiNodeAvailable =
 $arActivityDescription =
 	(new ActivityDescription(
 		Loc::getMessage('AI_ACTIVITY_AGENT_START_TRIGGER_MSGVER_1') ?? '',
-		Loc::getMessage('AI_ACTIVITY_AGENT_START_TRIGGER_DESCRIPTION') ?? '',
+		Loc::getMessage('AI_ACTIVITY_AGENT_START_TRIGGER_DESCRIPTION_MSGVER_1') ?? '',
 		[ActivityType::TRIGGER->value],
 	))
 		->setClass('AiAgentStartTrigger')

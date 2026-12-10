@@ -72,7 +72,7 @@ export const CollabHeader = {
 
 			return collabId;
 		},
-		createChatClasses(): Record<string, boolean>
+		createChatClasses(): { [key: string]: boolean }
 		{
 			return { 'ui-highlighter': this.showCreateChatPromo };
 		},

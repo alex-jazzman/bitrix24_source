@@ -10,6 +10,7 @@
 	const { CallListAnalyticsController } = require('call/callList/analyticsController');
 	const { Icon } = require('ui-system/blocks/icon');
 	const { CallListService, SCOPES, CONTENT_STATE } = require('call/callList/core');
+	const { requireLazy } = require('require-lazy');
 
 	const COMPONENT_ID = 'CALL_LIST';
 	const TAB_ID = 'call_list';
@@ -42,6 +43,7 @@
 			}
 
 			this.isMountedFlag = false;
+			this.voiceButtonRevision = 0;
 
 			this.callListService = new CallListService({
 				setState: (updater, callback) => this.setState(updater, callback),
@@ -51,11 +53,13 @@
 			});
 
 			this.boundOnUpdateUserCounters = (data) => this.callListService.onUpdateUserCounters(data);
+			this.boundOnTabsSelected = (id) => this.onTabsSelected(id);
+			this.boundOnTabsReSelected = (id) => this.onTabsReSelected(id);
 			this.boundOnAppActive = () => this.callListService.onAppActive();
 
 			BX.addCustomEvent('onUpdateUserCounters', this.boundOnUpdateUserCounters);
-			BX.addCustomEvent('onTabsSelected', this.onTabsSelected.bind(this));
-			BX.addCustomEvent('onTabsReSelected', this.onTabsReSelected.bind(this));
+			BX.addCustomEvent('onTabsSelected', this.boundOnTabsSelected);
+			BX.addCustomEvent('onTabsReSelected', this.boundOnTabsReSelected);
 			BX.addCustomEvent('onAppActive', this.boundOnAppActive);
 
 			this.callListService.init();
@@ -89,6 +93,19 @@
 				showLoader: false,
 				accentByDefault: false,
 			});
+			const revision = ++this.voiceButtonRevision;
+			void requireLazy('bitrix-gpt/button', false).then((button) => {
+				if (!this.isMountedFlag || revision !== this.voiceButtonRevision)
+				{
+					return;
+				}
+
+				button?.setVoiceButton(layout, true, () => ({
+					module: 'call',
+					screen: 'call.list',
+					filter: { scope: this.state.selectedScopeId, search: this.state.searchQuery },
+				}));
+			});
 		}
 
 		onFloatingButtonClick()
@@ -99,10 +116,11 @@
 
 		componentWillUnmount()
 		{
-			this.callListService.destroy();
+			this.voiceButtonRevision++;
+			this.callListService.dispose();
 			BX.removeCustomEvent('onUpdateUserCounters', this.boundOnUpdateUserCounters);
-			BX.removeCustomEvent('onTabsSelected', this.onTabsSelected.bind(this));
-			BX.removeCustomEvent('onTabsReSelected', this.onTabsReSelected.bind(this));
+			BX.removeCustomEvent('onTabsSelected', this.boundOnTabsSelected);
+			BX.removeCustomEvent('onTabsReSelected', this.boundOnTabsReSelected);
 			BX.removeCustomEvent('onAppActive', this.boundOnAppActive);
 			this.isMountedFlag = false;
 		}
@@ -113,7 +131,7 @@
 			{
 				this.isMountedFlag = true;
 				CallListAnalyticsController.sendOpenCallTab();
-				this.callListService.resumePendingFetch();
+				this.callListService.resume();
 			}
 			else if (this.isMountedFlag)
 			{

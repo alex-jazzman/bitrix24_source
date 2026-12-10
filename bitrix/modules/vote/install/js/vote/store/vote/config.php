@@ -8,8 +8,8 @@ return [
 	'css' => 'dist/index.bundle.css',
 	'js' => 'dist/index.bundle.js',
 	'rel' => [
-		'main.core',
 		'im.v2.model',
+		'main.core',
 	],
 	'skip_core' => false,
 ];

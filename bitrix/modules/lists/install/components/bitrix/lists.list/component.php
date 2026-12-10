@@ -599,7 +599,11 @@ foreach($listFields as $fieldId => $field)
 	if($field["TYPE"] == "S:ECrm" && !empty($field["USER_TYPE_SETTINGS"]["VISIBLE"]))
 		unset($field["USER_TYPE_SETTINGS"]["VISIBLE"]);
 
-	$preparedField = Bitrix\Lists\Field::prepareFieldDataForFilter($field);
+	$preparedField = Bitrix\Lists\Field::prepareFieldDataForFilter($field, [
+		'iblockId' => (int)$arResult['IBLOCK_ID'],
+		'socnetGroupId' => (int)($arParams['~SOCNET_GROUP_ID'] ?? 0),
+		'sectionId' => (int)$section_id,
+	]);
 
 	$filterable[$preparedField["id"]] = $preparedField["filterable"];
 	if(!empty($preparedField["dateFilter"]))

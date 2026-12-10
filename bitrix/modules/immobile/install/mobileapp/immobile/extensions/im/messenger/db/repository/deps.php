@@ -3,6 +3,8 @@
 return [
 	'extensions' => [
 		'type',
+		'debug/prism',
+		'utils/array',
 		'utils/object',
 		'utils/url',
 		'utils/uuid',
@@ -32,6 +34,7 @@ return [
 		'./src/queue',
 		'./src/smile',
 		'./src/pin-message',
+		'./src/personal-pin-message',
 		'./src/copilot',
 		'./src/validators/message',
 		'./src/validators/pin',
@@ -41,6 +44,7 @@ return [
 		'./src/sidebar/file',
 		'./src/draft',
 		'./src/folder',
+		'./src/folder-pin',
 		'./src/chat-command',
 		'./src/comment',
 		'./src/vote',

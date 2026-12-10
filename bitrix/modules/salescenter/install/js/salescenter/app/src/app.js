@@ -25,6 +25,7 @@ import 'ui.icon-set.actions';
 import { MobileAppInstallPopup } from './components/deal-terminal-payment/mobile-app-install-popup';
 import { Builder, Dictionary } from 'crm.integration.analytics';
 import { sendData } from 'ui.analytics';
+import { announceError, announceResult, bindMenuButton, withDialogDefaults, withMenuDefaults } from 'salescenter.a11y';
 
 
 export class App
@@ -330,11 +331,13 @@ export class App
 				},
 				mounted()
 				{
+					context.announceScreenReady();
 					resolve();
 				},
 				methods: {
 					reload(arParams)
 					{
+						const shouldRestoreFocus = this.$root.$app.isFocusWithinApp(this.$el);
 						this.$root.$app.getLoader().show(document.body);
 
 						Ajax.runComponentAction(
@@ -351,18 +354,27 @@ export class App
 							{
 								this.$root.$app.options = response.data;
 								this.$root.$app.orderId = this.$root.$app.options.orderId;
-								this.componentKey += 1;
+								this.remount(shouldRestoreFocus);
 
 								this.$root.$app.getLoader().hide();
 							}
 						}.bind(this), () => {
-							this.componentKey += 1;
+							this.remount(shouldRestoreFocus);
 							this.$root.$app.getLoader().hide();
 
 							UI.Notification.Center.notify({
 								content: Loc.getMessage('SALESCENTER_DATA_UPDATE_ERROR'),
 							});
 						});
+					},
+					remount(shouldRestoreFocus: boolean)
+					{
+						this.componentKey += 1;
+						if (shouldRestoreFocus)
+						{
+							// The focused element is removed together with the old content.
+							this.$nextTick(() => this.$root.$app.restoreFocusAfterReload(this.$el));
+						}
 					},
 					initOrderSelector()
 					{
@@ -410,17 +422,28 @@ export class App
 									}
 								});
 							});
-							popupMenu = MenuManager.create({
-								id: 'deal-order-selector',
-								bindElement: orderSelectorBtn,
-								items: menuItems
-							});
+							popupMenu = MenuManager.create(withMenuDefaults(
+								{
+									id: 'deal-order-selector',
+									bindElement: orderSelectorBtn,
+									items: menuItems,
+								},
+								Loc.getMessage('SALESCENTER_A11Y_ORDER_MENU_ARIA'),
+							));
+							bindMenuButton(orderSelectorBtn, popupMenu);
 
 							this.$nodes.orderSelector.classList.remove('is-hidden');
 							this.$nodes.orderSelector.addEventListener('click', e => {
 								e.preventDefault();
 								popupMenu.show();
 								BX.UI.Hint.hide();
+							});
+							Event.bind(orderSelectorBtn, 'keydown', (event) => {
+								if (['Enter', ' ', 'ArrowDown'].includes(event.key))
+								{
+									event.preventDefault();
+									popupMenu.show();
+								}
 							});
 
 							BX.UI.Hint.init(this.$nodes.orderSelector);
@@ -480,9 +503,116 @@ export class App
 		});
 	}
 
+	announceScreenReady(): void
+	{
+		// The slider is announced as a dialog while the application is still loading,
+		// so the moment it becomes usable is announced separately.
+		const title = (document.getElementById('pagetitle')?.textContent ?? '').trim();
+
+		announceResult(
+			title === ''
+				? Loc.getMessage('SALESCENTER_A11Y_SCREEN_READY_NO_TITLE_ARIA')
+				: Loc.getMessage('SALESCENTER_A11Y_SCREEN_READY_ARIA', { '#TITLE#': title }),
+		);
+	}
+
+	isFocusWithinApp(container: ?HTMLElement): boolean
+	{
+		const ownerDocument = container?.ownerDocument ?? document;
+		const activeElement = ownerDocument.activeElement;
+		if (!activeElement || activeElement === ownerDocument.body || activeElement === ownerDocument.documentElement)
+		{
+			return true;
+		}
+
+		return Type.isElementNode(container) && container.contains(activeElement);
+	}
+
+	restoreFocusAfterReload(container: ?HTMLElement): void
+	{
+		if (!Type.isElementNode(container))
+		{
+			return;
+		}
+
+		const ownerDocument = container.ownerDocument;
+		const activeElement = ownerDocument.activeElement;
+		const isFocusLost = !activeElement
+			|| !activeElement.isConnected
+			|| activeElement === ownerDocument.body
+			|| activeElement === ownerDocument.documentElement
+		;
+		if (!isFocusLost)
+		{
+			return;
+		}
+
+		const activeMenuLink = container.querySelector('.ui-sidepanel-menu-link[aria-current="page"]');
+		if (!activeMenuLink)
+		{
+			return;
+		}
+
+		activeMenuLink.focus({ preventScroll: true });
+		if (ownerDocument.activeElement !== activeMenuLink)
+		{
+			return;
+		}
+
+		// ui.a11y noticed the removal of the focused element and may return the focus a frame later
+		// to an element remembered before the reload.
+		const onRestoreFocus = (event: Event) => {
+			if (event.target !== activeMenuLink && ownerDocument.activeElement === activeMenuLink)
+			{
+				event.preventDefault();
+			}
+		};
+		const onBlur = () => {
+			Event.unbind(ownerDocument, 'a11y:restore-focus', onRestoreFocus, { capture: true });
+			Event.unbind(activeMenuLink, 'blur', onBlur);
+		};
+		Event.bind(ownerDocument, 'a11y:restore-focus', onRestoreFocus, { capture: true });
+		Event.bind(activeMenuLink, 'blur', onBlur);
+	}
+
+	announceOrderResult(phraseCode: string, order: ?Object): void
+	{
+		const orderNumber = order?.number || order?.id || this.orderId;
+		if (!orderNumber)
+		{
+			return;
+		}
+
+		announceResult(Loc.getMessage(phraseCode, { '#ORDER#': orderNumber }));
+	}
+
 	static showError(error)
 	{
-		// console.error(error);
+		announceError(App.getErrorText(error));
+	}
+
+	static getErrorText(error): string
+	{
+		if (Type.isString(error))
+		{
+			return error.trim();
+		}
+
+		if (error instanceof Error)
+		{
+			return error.message.trim();
+		}
+
+		if (Type.isArray(error?.errors))
+		{
+			return error.errors
+				.map((item) => (Type.isString(item?.message) ? item.message.trim() : ''))
+				.filter((message) => message !== '')
+				.join(' ')
+			;
+		}
+
+		return '';
 	}
 
 	getLoader()
@@ -893,6 +1023,7 @@ export class App
 				}
 			}
 
+			this.announceOrderResult('SALESCENTER_A11Y_SHIPMENT_CREATED_ARIA', result.data?.order);
 			this.closeApplication();
 			this.emitGlobalEvent('salescenter.app:onshipmentcreated');
 		}).catch((data) =>
@@ -997,6 +1128,7 @@ export class App
 					},
 				}];
 				BX.UI.Notification.Center.notify(notify);
+				this.announceOrderResult('SALESCENTER_A11Y_PAYMENT_CREATED_ARIA', result.data.order);
 				Manager.showOrdersList({
 					orderId: result.data.order.id,
 					ownerId: this.ownerId,
@@ -1019,6 +1151,7 @@ export class App
 					this.slider.data.set('entity', result.data.entity);
 				}
 
+				this.announceOrderResult('SALESCENTER_A11Y_PAYMENT_SENT_ARIA', result.data.order);
 				this.closeApplication();
 			}
 			this.emitGlobalEvent('salescenter.app:onpaymentcreated');
@@ -1027,7 +1160,9 @@ export class App
 
 			data.errors.forEach((error) => {
 				top.BX.UI.Notification.Center.notify({
-					content: Text.encode(error.message)
+					content: Text.encode(error.message),
+					// The error is announced once, by App.showError (assertive).
+					announce: false,
 				});
 			});
 			this.stopProgress(buttonEvent);
@@ -1098,6 +1233,8 @@ export class App
 				this.slider.data.set('entity', result.data.entity);
 			}
 
+			this.announceOrderResult('SALESCENTER_A11Y_TERMINAL_PAYMENT_CREATED_ARIA', result.data.order);
+
 			if (isMobileInstalledForResponsible)
 			{
 				this.closeApplication();
@@ -1112,6 +1249,8 @@ export class App
 			data.errors.forEach((error) => {
 				top.BX.UI.Notification.Center.notify({
 					content: Text.encode(error.message),
+					// The error is announced once, by App.showError (assertive).
+					announce: false,
 				});
 			});
 			this.stopProgress(buttonEvent);
@@ -1180,6 +1319,8 @@ export class App
 			data.errors.forEach((error) => {
 				top.BX.UI.Notification.Center.notify({
 					content: Text.encode(error.message),
+					// The error is announced once, by App.showError (assertive).
+					announce: false,
 				});
 			});
 			this.stopProgress(buttonEvent);
@@ -1196,10 +1337,15 @@ export class App
 	{
 		const popupIconClass = this.options.currentLanguage === 'ru' ? 'salescenter-popup-qr__icon --ru' : 'salescenter-popup-qr__icon';
 
+		const titleId = `salescenter-popup-qr-title-${Text.getRandom()}`;
+
 		// the mobile app popup goes here
 		const popupContent = Tag.render`
 			<div class="salescenter-popup-qr__box">
-				<div class="salescenter-popup-qr__title">${Loc.getMessage('SALESCENTER_TERMINAL_QR_POPUP_TITLE')}</div>
+				<div
+					class="salescenter-popup-qr__title"
+					id="${titleId}"
+				>${Loc.getMessage('SALESCENTER_TERMINAL_QR_POPUP_TITLE')}</div>
 				<div class="salescenter-popup-qr__desc">${Loc.getMessage('SALESCENTER_TERMINAL_QR_POPUP_DESC')}</div>
 				<div class="salescenter-popup-qr__content">
 					<div class="salescenter-popup-qr__code"></div>
@@ -1216,8 +1362,9 @@ export class App
 			</div>		
 		`;
 
-		const mobilePopup = new Popup({
+		const mobilePopup = new Popup(withDialogDefaults({
 			className: 'salescenter-popup-qr__wrap',
+			ariaLabelledBy: titleId,
 			content: popupContent,
 			overlay: true,
 			closeIcon: true,
@@ -1240,7 +1387,7 @@ export class App
 					},
 				}),
 			],
-		});
+		}));
 
 		mobilePopup.show();
 		this.getQRCode();

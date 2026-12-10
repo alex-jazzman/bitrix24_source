@@ -46,7 +46,8 @@
 	border-radius: var(--ui-border-radius-lg);
 }
 
-.editor-chart-node-settings-rule-card__group.--conditions {
+.editor-chart-node-settings-rule-card__group.--conditions,
+.editor-chart-node-settings-rule-card__group.--loop {
 	border: 1px solid var(--ui-color-designer-bp-rules-blue-stroke);
 	background: var(--ui-color-designer-bp-rules-blue-bg);
 }

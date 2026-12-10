@@ -175,7 +175,10 @@ export const NewConnection = {
 		};
 	},
 	template: `
-		<svg :class="newConnectionClassNames">
+		<svg
+			:class="newConnectionClassNames"
+			aria-hidden="true"
+		>
 			<g
 				v-show="hasNewConnection"
 				stroke="none"

@@ -1,4 +1,4 @@
-import { Connection, DeleteConnectionBtn } from 'ui.block-diagram';
+import { Connection, DeleteConnectionBtn } from 'bizprocdesigner.block-diagram';
 
 // eslint-disable-next-line no-unused-vars
 import type { Connection as TConnection } from '../../../../shared/types';

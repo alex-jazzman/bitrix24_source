@@ -6,6 +6,7 @@ namespace Bitrix\Note\Internal\Repository;
 
 use Bitrix\Main\Application;
 use Bitrix\Note\Internal\Model\EventAuthorTable;
+use Bitrix\Note\Internal\Service\Search\SearchCache;
 
 class EventAuthorRepository
 {
@@ -35,6 +36,8 @@ class EventAuthorRepository
 		Application::getConnection()->queryExecute(
 			'INSERT INTO b_note_event_author (EVENT_ID, USER_ID) VALUES ' . implode(', ', $rows),
 		);
+		// The filter "edited by" of the search reads these authors.
+		SearchCache::invalidateWindows();
 	}
 
 	/**

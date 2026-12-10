@@ -1,3 +1,8 @@
+import { normalizeSearchText } from 'bizprocdesigner.lib.search';
+import { Loc, Runtime, Type } from 'main.core';
+// eslint-disable-next-line @bitrix24/bitrix24-rules/need-alias
+import { Feature, FeatureCode } from 'bizprocdesigner.feature';
+import { useTemplateBlocksStore } from '../../template-blocks/stores/template-blocks.ts';
 import { defineStore } from 'ui.vue3.pinia';
 import { editorAPI } from '../../../shared/api';
 import type {
@@ -24,11 +29,6 @@ export type SearchResults = {
 	items: Array<CatalogMenuItem>,
 }
 
-function normalizeSearchText(text: string): string
-{
-	return text.toLowerCase().replaceAll('ё', 'е');
-}
-
 /**
  * Identity of a palette card: its activity type together with the preset of it, since one activity
  * shows up as many cards - one per preset - and a node names the very card it came from by both.
@@ -37,6 +37,35 @@ function normalizeSearchText(text: string): string
 function catalogCardKey(type: string, presetId: ?string): string
 {
 	return presetId === null || presetId === undefined ? type : `${type}@${presetId}`;
+}
+
+function areTemplateBlockProjectionValuesEqual(first: mixed, second: mixed): boolean
+{
+	if (first === second)
+	{
+		return true;
+	}
+
+	if (!Type.isObjectLike(first) || !Type.isObjectLike(second))
+	{
+		return false;
+	}
+
+	if (Array.isArray(first) !== Array.isArray(second))
+	{
+		return false;
+	}
+
+	if (Array.isArray(first) && first.length !== second.length)
+	{
+		return false;
+	}
+
+	const keys = Object.keys(first);
+
+	return keys.length === Object.keys(second).length && keys.every((key) => {
+		return Object.hasOwn(second, key) && areTemplateBlockProjectionValuesEqual(first[key], second[key]);
+	});
 }
 
 export const useCatalogStore = defineStore('bizprocdesigner-editor-catalog', {
@@ -198,6 +227,7 @@ export const useCatalogStore = defineStore('bizprocdesigner-editor-catalog', {
 		{
 			if (!this.initPromise)
 			{
+				useTemplateBlocksStore().$subscribe(() => this.syncTemplateBlockGroup(), { flush: 'sync' });
 				this.initPromise = this.fetchCatalogData();
 			}
 
@@ -208,6 +238,98 @@ export const useCatalogStore = defineStore('bizprocdesigner-editor-catalog', {
 			const { groups = [] } = await editorAPI.getCatalogData();
 
 			this.groups = groups;
+			this.syncTemplateBlockGroup();
+		},
+		syncTemplateBlockGroup(): void
+		{
+			const previousGroup = this.groups.find((group) => group.isTemplateBlockGroup === true);
+			if (!Feature.instance().isAvailable(FeatureCode.templateBlocks))
+			{
+				if (previousGroup)
+				{
+					this.groups = this.groups.filter((group) => group.isTemplateBlockGroup !== true);
+				}
+
+				if (this.currentGroup?.isTemplateBlockGroup === true)
+				{
+					this.resetCurrentGroup();
+				}
+
+				if (this.currentItem?.type === 'templateBlock')
+				{
+					this.resetCurrentItem();
+				}
+
+				return;
+			}
+
+			const previousItems = new Map((previousGroup?.items ?? []).map((item) => [item.id, item]));
+			const items = Object.values(useTemplateBlocksStore().definitions).map((definition) => {
+				const outputs = Object.fromEntries(Object.entries(definition.contract.Outputs ?? {}).map(([id, value]) => {
+					const output = Runtime.clone(value);
+					delete output.Source;
+
+					return [id, output];
+				}));
+
+				const item = {
+					id: `templateBlock:${definition.id}`,
+					type: 'templateBlock',
+					title: definition.title,
+					...(Type.isStringFilled(definition.description) ? { description: definition.description } : {}),
+					properties: { DefinitionId: definition.id, InputValues: {}, Outputs: outputs },
+					returnProperties: Object.entries(outputs).map(([Id, output]) => ({ ...Runtime.clone(output), Id })),
+					defaultSettings: {
+						width: 260,
+						height: 80,
+						ports: [
+							...(definition.contract.ControlInputs ?? []).map(({ Id, Title }) => ({
+								id: Id, title: Title, type: 'input',
+							})),
+							...(definition.contract.ControlOutputs ?? []).map(({ Id, Title }) => ({
+								id: Id, title: Title, type: 'output',
+							})),
+						],
+					},
+				};
+				const previousItem = previousItems.get(item.id);
+
+				return areTemplateBlockProjectionValuesEqual(previousItem, item) ? previousItem : item;
+			});
+			if (previousGroup?.items.length === items.length
+				&& previousGroup.items.every((item, index) => item === items[index]))
+			{
+				return;
+			}
+
+			const group = {
+				id: 'templateBlocks',
+				title: Loc.getMessage('BIZPROCDESIGNER_EDITOR_TEMPLATE_BLOCK_CATALOG'),
+				icon: 'FOLDER',
+				isTemplateBlockGroup: true,
+				items,
+			};
+			this.groups = previousGroup
+				? this.groups.map((item) => (item === previousGroup ? group : item))
+				: [...this.groups, group]
+			;
+			if (this.currentGroup?.isTemplateBlockGroup === true)
+			{
+				this.changeCurrentGroup(group);
+			}
+
+			if (this.currentItem?.type === 'templateBlock')
+			{
+				const currentItem = items.find((item) => item.id === this.currentItem.id);
+				if (!currentItem)
+				{
+					this.resetCurrentItem();
+				}
+				else if (currentItem !== this.currentItem)
+				{
+					this.changeCurrentItem(currentItem);
+				}
+			}
 		},
 		toggleFixedCatalog(): void
 		{

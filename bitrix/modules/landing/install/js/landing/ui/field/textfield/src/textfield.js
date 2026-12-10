@@ -2,6 +2,7 @@ import {BaseField} from 'landing.ui.field.basefield';
 import { Type, Event, Dom, Runtime, Tag } from 'main.core';
 import {BaseEvent} from 'main.core.events';
 import {fetchEventsFromOptions} from 'landing.ui.component.internal';
+import { EscapeCoordinator } from 'landing.ui.panel.base';
 
 const NBSP = '\u00A0';
 const NBSP_ENTITY_PATTERN = /&(?:amp;)*(?:nbsp|#160|#x0*a0);/gi;
@@ -94,6 +95,12 @@ export class TextField extends BaseField
 		{
 			if (this.isEditable())
 			{
+				// a popup or a hint above takes this Escape, editing goes on
+				if (EscapeCoordinator.isEscapeTakenAbove(event))
+				{
+					return;
+				}
+
 				if (this === BX.Landing.UI.Field.BaseField.currentField)
 				{
 					BX.Landing.UI.Panel.EditorPanel.getInstance().hide();

@@ -10,6 +10,7 @@ type CreateDocumentOptions = {
 	onSuccess?: Function,
 	documentHandlers: { name: string, code: string, supportsUnifiedLink: boolean }[],
 	node: ?HTMLElement,
+	collabId?: ?number,
 };
 
 export const createDocumentDialog = (options: CreateDocumentOptions = {}): void => {
@@ -20,7 +21,7 @@ export const createDocumentDialog = (options: CreateDocumentOptions = {}): void 
 	// TODO: load disk and disk.document extensions on demand
 	if (!BX.Disk.getDocumentService())
 	{
-		const service = BX.Disk.isAvailableOnlyOffice() ? DocumentService.OnlyOffice : DocumentService.Local;
+		const service = BX.Disk.isAvailableOfficeEditor() ? DocumentService.OnlyOffice : DocumentService.Local;
 		BX.Disk.saveDocumentService(service);
 	}
 
@@ -32,35 +33,46 @@ export const createDocumentDialog = (options: CreateDocumentOptions = {}): void 
 
 	if (BX.Disk.Document.Local.Instance.isSetWorkWithLocalBDisk() || documentType === 'board')
 	{
-		BX.Disk.Document.Local.Instance.createFile({ type: documentType }).then((response): void => {
-			if (response.status === 'success')
+		BX.Disk.Document.Local.Instance.createFile({
+			type: documentType,
+			collabId: options.collabId,
+		}).then((response): void => {
+			if (documentType === 'board')
 			{
-				if (documentType === 'board')
+				BX.UI.Analytics.sendData({
+					event: 'create',
+					tool: 'boards',
+					category: 'boards',
+					c_element: 'docs_attach_uploader_widget',
+				});
+			}
+
+			uploader.addFile(
+				`n${response.object.id}`,
 				{
-					BX.UI.Analytics.sendData({
-						event: 'create',
-						tool: 'boards',
-						category: 'boards',
-						c_element: 'docs_attach_uploader_widget',
-					});
-				}
+					name: response.object.name,
+					preload: true,
+				},
+			);
 
-				uploader.addFile(
-					`n${response.object.id}`,
-					{
-						name: response.object.name,
-						preload: true,
-					},
-				);
+			onAddFile?.();
+			options.onSuccess?.(response);
 
-				onAddFile?.();
-				options.onSuccess?.(response);
-
-				if (newTab !== null && response.openUrl)
+			if (newTab !== null)
+			{
+				if (response.openUrl)
 				{
 					newTab.location.href = response.openUrl;
 				}
+				else
+				{
+					// The document was created but there is nowhere to navigate: don't leave an empty tab.
+					newTab.close();
+				}
 			}
+		}, (): void => {
+			// The transport reports the refusal; the tab prepared in the click handler has nowhere to go.
+			newTab?.close();
 		});
 	}
 	else
@@ -97,6 +109,7 @@ export const createDocumentDialog = (options: CreateDocumentOptions = {}): void 
 		const createProcess = new BX.Disk.Document.CreateProcess({
 			typeFile: documentType,
 			serviceCode: documentService,
+			collabId: options.collabId,
 			byUnifiedLink,
 			triggerNode: options.node,
 			onAfterSave: saveCallback,

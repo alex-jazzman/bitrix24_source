@@ -47,7 +47,10 @@ namespace Bitrix\Sale\Cashbox\AdminPage\OfdSettings
 							$className .= ' adm-required-field';
 						}
 
-						$result .= '<td width="45%" class="'.$className.'">'.$item['LABEL'].':</td><td width="55%" valign="top" class="adm-detail-content-cell-r">'.Input\Manager::getEditHtml('OFD_SETTINGS['.$group.']['.$code.']', $item, $value).'</td></tr>';
+						$labelId = preg_replace('/[^A-Za-z0-9_-]/', '_', 'cashbox_ofd_setting_'.$group.'_'.$code);
+						$item['ARIA-LABELLEDBY'] = $labelId;
+
+						$result .= '<tr><td width="45%" class="'.$className.'" id="'.$labelId.'">'.$item['LABEL'].':</td><td width="55%" valign="top" class="adm-detail-content-cell-r">'.Input\Manager::getEditHtml('OFD_SETTINGS['.$group.']['.$code.']', $item, $value).'</td></tr>';
 					}
 				}
 			}

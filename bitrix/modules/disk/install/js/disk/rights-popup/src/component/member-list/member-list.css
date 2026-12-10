@@ -1,0 +1,21 @@
+/* the list under the adding row, headed as the list of members of disk.sharing-access-popup */
+.disk-rights-popup-members {
+	padding: 0 var(--ui-space-inset-md2) var(--ui-space-inset-xs);
+}
+
+.disk-rights-popup-members__head {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-xs);
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-xs2);
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+.disk-rights-popup-members__column {
+	color: var(--ui-color-base-4);
+}
+
+.disk-rights-popup-members__list {
+	margin: 0;
+	padding: 0;
+}

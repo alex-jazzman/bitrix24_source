@@ -14,6 +14,11 @@ use Bitrix\Sale\PriceMaths;
 $this->arParams['BRAND_PROPERTY'] ??= '';
 
 $mobileColumns = $this->arParams['COLUMNS_LIST_MOBILE'] ?? $this->arParams['COLUMNS_LIST'];
+$mobileColumns = array_map(static function ($columnId) {
+	return strncmp($columnId, 'PROPERTY_', 9) === 0
+		? $columnId . '_VALUE'
+		: $columnId;
+}, $mobileColumns);
 $mobileColumns = array_fill_keys($mobileColumns, true);
 
 $result['BASKET_ITEM_RENDER_DATA'] = array();

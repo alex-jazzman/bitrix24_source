@@ -9,6 +9,7 @@ return [
 	'js' => '/bitrix/js/salescenter/form/dist/form.bundle.js',
 	'rel' => [
 		'main.core',
+		'ui.design-tokens.air',
 		'ui.forms',
 	],
 	'skip_core' => false,

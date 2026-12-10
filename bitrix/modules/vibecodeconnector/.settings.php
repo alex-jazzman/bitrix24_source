@@ -7,7 +7,7 @@ use Bitrix\Vibecodeconnector\Infrastructure\Service\Embed\EmbedOpenLayoutService
 use Bitrix\Vibecodeconnector\Infrastructure\Service\Embed\SignedFormRenderer;
 use Bitrix\Vibecodeconnector\Internal\Config\Feature\HumanResourcesStructureApi;
 use Bitrix\Vibecodeconnector\Internal\Config\ModuleOptions;
-use Bitrix\Vibecodeconnector\Internal\Integration\Bitrix24\VibePlusPolicy;
+use Bitrix\Vibecodeconnector\Internal\Integration\Bitrix24\PortalMemberId;
 use Bitrix\Vibecodeconnector\Internal\Integration\HumanResources\CompatOrgStructureGateway;
 use Bitrix\Vibecodeconnector\Internal\Integration\HumanResources\OrgStructureGateway;
 use Bitrix\Vibecodeconnector\Internal\Integration\Im\EventHandler\AttachCatalogBlock;
@@ -18,7 +18,10 @@ use Bitrix\Vibecodeconnector\Internal\Integration\Main\IconStorageService;
 use Bitrix\Vibecodeconnector\Internal\Integration\Rest\BotWebhookGateway;
 use Bitrix\Vibecodeconnector\Internal\Integration\Socialservices\NetworkService;
 use Bitrix\Vibecodeconnector\Internal\Integration\Socialservices\PortalNetworkId;
+use Bitrix\Vibecodeconnector\Internal\Integration\Ui\EntitySelector\AppProvider;
 use Bitrix\Vibecodeconnector\Internal\Repository\Pairing\PairingRepository;
+use Bitrix\Vibecodeconnector\Internal\Service\AiLimits\AiLimitsClient;
+use Bitrix\Vibecodeconnector\Internal\Service\AiLimits\InactiveAiSubscriptionStateProvider;
 use Bitrix\Vibecodeconnector\Internal\Service\Auth\CloudSharedVerifier;
 use Bitrix\Vibecodeconnector\Internal\Service\Auth\IncomingJwtVerifier;
 use Bitrix\Vibecodeconnector\Internal\Service\Availability\PortalReadiness;
@@ -43,6 +46,7 @@ use Bitrix\Vibecodeconnector\Internal\Service\Catalog\Sharing\CatalogSharingServ
 use Bitrix\Vibecodeconnector\Internal\Service\Catalog\Vibecode\CatalogItemSender;
 use Bitrix\Vibecodeconnector\Internal\Service\Diagnostic\CloudSharedKeyLog;
 use Bitrix\Vibecodeconnector\Internal\Service\Diagnostic\IncomingJwtLog;
+use Bitrix\Vibecodeconnector\Internal\Service\Embed\EmbedCoworkAdminSettings;
 use Bitrix\Vibecodeconnector\Internal\Service\Embed\EmbedCreateGuard;
 use Bitrix\Vibecodeconnector\Internal\Service\Embed\EmbedCreateSettings;
 use Bitrix\Vibecodeconnector\Internal\Service\Embed\EmbedOpenPayloadBuilder;
@@ -51,11 +55,13 @@ use Bitrix\Vibecodeconnector\Internal\Service\Endpoint\CloudEndpointProvider;
 use Bitrix\Vibecodeconnector\Internal\Service\Endpoint\EndpointUrlGuard;
 use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Receiver\AppChatDeletionReceiver;
 use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Receiver\AppChatMembershipReceiver;
+use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Receiver\BalancePullReceiver;
 use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Receiver\UserEventReceiver;
 use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Receiver\UserListPullReceiver;
 use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Storage\VibecodeMessengerMessageTable;
 use Bitrix\Vibecodeconnector\Internal\Service\Provisioning\PermissionSource\Policy as PermissionSourcePolicy;
 use Bitrix\Vibecodeconnector\Internal\Service\Provisioning\PermissionSource\Settings as PermissionSourceSettings;
+use Bitrix\Vibecodeconnector\Internal\Service\Provisioning\PortalIdentityService;
 use Bitrix\Vibecodeconnector\Internal\Service\PublicKey\CloudKeySourceSettings;
 use Bitrix\Vibecodeconnector\Internal\Service\PublicKey\CloudSharedKeyProvisioner;
 use Bitrix\Vibecodeconnector\Internal\Service\PublicKey\KeyRefreshThrottle;
@@ -70,7 +76,9 @@ use Bitrix\Vibecodeconnector\Internal\Service\Rest\OriginTokenVerifier;
 use Bitrix\Vibecodeconnector\Internal\Service\User\UserAttributesResolver;
 use Bitrix\Vibecodeconnector\Internal\Service\User\UserEventPublisher;
 use Bitrix\Vibecodeconnector\Internal\Service\User\UserEventTargetProvider;
+use Bitrix\Vibecodeconnector\Public\Provider\AiSubscriptionStateProvider;
 use Bitrix\Vibecodeconnector\Public\Provider\CatalogItemEmbeddingOwnerProvider;
+use Bitrix\Vibecodeconnector\Public\Service\AiLimitsService;
 use Bitrix\Vibecodeconnector\Public\Service\AvailabilityService;
 
 return [
@@ -92,6 +100,20 @@ return [
 		],
 		'readonly' => true,
 	],
+	'ui.entity-selector' => [
+		'value' => [
+			'entities' => [
+				[
+					'entityId' => 'vibecodeconnector-app',
+					'provider' => [
+						'moduleId' => 'vibecodeconnector',
+						'className' => AppProvider::class,
+					],
+				],
+			],
+		],
+		'readonly' => true,
+	],
 	'messenger' => [
 		'value' => [
 			'brokers' => [
@@ -104,6 +126,25 @@ return [
 				],
 			],
 			'queues' => [
+				'vibecodeconnector.catalog_availability' => [
+					'handler' => \Bitrix\Vibecodeconnector\Internal\Service\Messenger\Receiver\CatalogAvailabilityReceiver::class,
+					'broker' => 'vibecodeconnector',
+					'limit' => 1,
+					'total_processing_limit' => 100,
+					'retry_strategy' => ['max_retries' => 10, 'delay' => 60, 'multiplier' => 2, 'max_delay' => 21600],
+				],
+				'vibecodeconnector.balance_pull' => [
+					'handler' => BalancePullReceiver::class,
+					'broker' => 'vibecodeconnector',
+					'limit' => 1,
+					'total_processing_limit' => 10,
+					'retry_strategy' => [
+						'max_retries' => 10,
+						'delay' => 5,
+						'multiplier' => 2,
+						'max_delay' => 86400,
+					],
+				],
 				'vibecodeconnector.user_list_pull' => [
 					'handler' => UserListPullReceiver::class,
 					'broker' => 'vibecodeconnector',
@@ -146,6 +187,9 @@ return [
 	],
 	'services' => [
 		'value' => [
+			BalancePullReceiver::class => [
+				'className' => BalancePullReceiver::class,
+			],
 			AppChatBackfillService::class => [
 				'constructor' => static function () {
 					return new AppChatBackfillService(
@@ -256,6 +300,14 @@ return [
 				'constructor' => static function () {
 					return new NetworkService(
 						ServiceLocator::getInstance()->get(PortalNetworkId::class),
+					);
+				},
+			],
+			PortalIdentityService::class => [
+				'constructor' => static function () {
+					return new PortalIdentityService(
+						ServiceLocator::getInstance()->get(NetworkService::class),
+						new PortalMemberId(),
 					);
 				},
 			],
@@ -448,8 +500,11 @@ return [
 				},
 			],
 			EmbedCreateSettings::class => [
+				'className' => EmbedCreateSettings::class,
+			],
+			EmbedCoworkAdminSettings::class => [
 				'constructor' => static function () {
-					return new EmbedCreateSettings(
+					return new EmbedCoworkAdminSettings(
 						ServiceLocator::getInstance()->get(ModuleOptions::class),
 					);
 				},
@@ -458,7 +513,6 @@ return [
 				'constructor' => static function () {
 					return new EmbedCreateGuard(
 						ServiceLocator::getInstance()->get(AvailabilityService::class),
-						ServiceLocator::getInstance()->get(VibePlusPolicy::class),
 					);
 				},
 			],
@@ -480,6 +534,7 @@ return [
 						ServiceLocator::getInstance()->get(EmbedCreateSettings::class),
 						ServiceLocator::getInstance()->get(EmbedOpenPayloadBuilder::class),
 						new SignedFormRenderer('embed-create'),
+						ServiceLocator::getInstance()->get(EmbedCoworkAdminSettings::class),
 					);
 				},
 			],
@@ -503,7 +558,6 @@ return [
 				'constructor' => static function () {
 					return new CatalogItemEmbeddingOwnerProvider(
 						openAppSettings: ServiceLocator::getInstance()->get(OpenAppSettings::class),
-						vibePlusPolicy: ServiceLocator::getInstance()->get(VibePlusPolicy::class),
 						embeddingAccessCodes: ServiceLocator::getInstance()->get(EmbeddingAccessCodes::class),
 						openability: ServiceLocator::getInstance()->get(CatalogItemOpenability::class),
 					);
@@ -563,6 +617,19 @@ return [
 				'constructor' => static function () {
 					return new PermissionSourcePolicy(
 						ServiceLocator::getInstance()->get(PermissionSourceSettings::class),
+					);
+				},
+			],
+			AiSubscriptionStateProvider::class => [
+				'className' => InactiveAiSubscriptionStateProvider::class,
+			],
+			AiLimitsService::class => [
+				'constructor' => static function () {
+					return new AiLimitsService(
+						client: new AiLimitsClient(
+							ServiceLocator::getInstance()->get(BaseEndpointProvider::class)->getBaseUrl(),
+						),
+						subscriptionProvider: ServiceLocator::getInstance()->get(AiSubscriptionStateProvider::class),
 					);
 				},
 			],

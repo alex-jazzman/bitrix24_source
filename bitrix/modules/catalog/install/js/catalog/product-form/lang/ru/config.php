@@ -63,3 +63,6 @@ $MESS["CATALOG_FORM_POPUP_AFTER_MARKET_CREATING_CONTINUE"] = "Продолжит
 $MESS["CATALOG_FORM_DISCOUNT_ACCESS_DENIED_HINT"] = "Недостаточно прав для применения скидки";
 $MESS["CATALOG_FORM_PRICE_ACCESS_DENIED_HINT"] = "Недостаточно прав для изменения цены";
 $MESS["CATALOG_FORM_TAX_WITHOUT_VAT"] = "Без НДС";
+$MESS["CATALOG_FORM_MEASURE_ARIA"] = "Единица измерения: #VALUE#";
+$MESS["CATALOG_FORM_DISCOUNT_TYPE_ARIA"] = "Тип скидки: #VALUE#";
+$MESS["CATALOG_FORM_TAX_RATE_ARIA"] = "Ставка налога: #VALUE#";

@@ -9,8 +9,10 @@ return [
 	'css' => 'dist/dashboard-parameters-selector.bundle.css',
 	'js' => 'dist/dashboard-parameters-selector.bundle.js',
 	'rel' => [
+		'biconnector.focus-hint',
 		'main.core',
 		'main.core.events',
+		'ui.a11y',
 		'ui.entity-selector',
 	],
 	'skip_core' => false,

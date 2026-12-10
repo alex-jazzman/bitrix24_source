@@ -13,6 +13,7 @@ jn.define('im/messenger/controller/recent/config/src/global/folder', (require, e
 		createItemButtonItemOptions,
 		createItemButtonServiceConfig,
 	} = require('im/messenger/controller/recent/config/src/lib/item-button');
+	const { createActiveCallServiceConfig } = require('im/messenger/controller/recent/config/src/lib/active-call');
 	const { RecentServiceName } = require('im/messenger/controller/recent/const');
 
 	const { AllConfig } = require('im/messenger/controller/recent/config/src/global/all');
@@ -20,6 +21,7 @@ jn.define('im/messenger/controller/recent/config/src/global/folder', (require, e
 	const { ChatsConfig } = require('im/messenger/controller/recent/config/src/global/chats');
 	const { CollabConfig } = require('im/messenger/controller/recent/config/src/global/collab');
 	const { CopilotConfig } = require('im/messenger/controller/recent/config/src/global/copilot');
+	const { MeetingConfig } = require('im/messenger/controller/recent/config/src/global/meeting');
 	const { OpenlinesConfig } = require('im/messenger/controller/recent/config/src/global/openlines');
 	const { TaskConfig } = require('im/messenger/controller/recent/config/src/global/task');
 	const { VibecodeAppConfig } = require('im/messenger/controller/recent/config/src/global/vibecode-app');
@@ -33,6 +35,7 @@ jn.define('im/messenger/controller/recent/config/src/global/folder', (require, e
 		lines: OpenlinesConfig,
 		tasksTask: TaskConfig,
 		vibecodeApp: VibecodeAppConfig,
+		meeting: MeetingConfig,
 	};
 
 	/**
@@ -78,6 +81,7 @@ jn.define('im/messenger/controller/recent/config/src/global/folder', (require, e
 				[RecentServiceName.databaseLoad]: {
 					extension: 'im/messenger/controller/recent/service/database-load/common',
 					props: {
+						folderId,
 						savePageAction: 'recentModel/set',
 						saveFirstPageAction: 'recentModel/set',
 						saveFirstPageActionName: 'setFolderFirstPage',
@@ -89,7 +93,7 @@ jn.define('im/messenger/controller/recent/config/src/global/folder', (require, e
 				},
 				[RecentServiceName.serverLoad]: {
 					extension: 'im/messenger/controller/recent/service/server-load/folder',
-					props: { folderId },
+					props: { folderId, lightRefreshEnabled: true },
 				},
 				[RecentServiceName.floatingButton]: {
 					extension: 'im/messenger/controller/recent/service/floating-button/common',
@@ -115,7 +119,8 @@ jn.define('im/messenger/controller/recent/config/src/global/folder', (require, e
 				[RecentServiceName.render]: {
 					extension: 'im/messenger/controller/recent/service/render/common',
 					props: {
-						sections: ['pinned', 'general'],
+						folderId,
+						sections: ['call', 'pinned', 'general'],
 						defaultSection: 'general',
 						convertorExtension: 'im/messenger/controller/recent/service/render/lib/convertor/common',
 						itemOptions: createItemButtonItemOptions(),
@@ -135,6 +140,7 @@ jn.define('im/messenger/controller/recent/config/src/global/folder', (require, e
 						folderEligibleOnly: true,
 						recentTab: RecentTab.chat,
 						searchUsers: true,
+						withMessageSection: true,
 					},
 				},
 				[RecentServiceName.vuex]: {
@@ -150,6 +156,7 @@ jn.define('im/messenger/controller/recent/config/src/global/folder', (require, e
 					props: {},
 				},
 				[RecentServiceName.itemButton]: createItemButtonServiceConfig(),
+				[RecentServiceName.activeCall]: createActiveCallServiceConfig(),
 			},
 		};
 	}

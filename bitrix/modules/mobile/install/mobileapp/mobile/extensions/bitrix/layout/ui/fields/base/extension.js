@@ -26,6 +26,7 @@ jn.define('layout/ui/fields/base', (require, exports, module) => {
 	const { IconView } = require('ui-system/blocks/icon');
 	const { Notify } = require('notify');
 	const { PlanRestriction } = require('layout/ui/plan-restriction');
+	const { Typography } = require('tokens');
 
 	const TitlePosition = {
 		top: 'top',
@@ -461,8 +462,7 @@ jn.define('layout/ui/fields/base', (require, exports, module) => {
 		{
 			const base = {
 				flex: 1,
-				fontSize: 16,
-				fontWeight: '400',
+				...Typography.text3.getValue(),
 				color: AppTheme.colors.base1,
 			};
 			const emptyValue = {
@@ -519,8 +519,9 @@ jn.define('layout/ui/fields/base', (require, exports, module) => {
 				title: {
 					marginBottom: 2,
 					color: this.getTitleColor(),
-					fontSize: 10,
-					fontWeight: isReadOnly ? '400' : '500',
+					fontSize: isReadOnly
+						? Typography.text7.getStyle().fontSize
+						: Typography.text7Accent.getStyle().fontSize,
 					flexShrink: 2,
 				},
 				container: {
@@ -547,7 +548,7 @@ jn.define('layout/ui/fields/base', (require, exports, module) => {
 				},
 				errorText: {
 					color: AppTheme.colors.baseWhiteFixed,
-					fontSize: 13,
+					...Typography.text5.getStyle(),
 				},
 				iconBeforeTitle: {
 					width: 12,
@@ -616,9 +617,10 @@ jn.define('layout/ui/fields/base', (require, exports, module) => {
 					justifyContent: isFocusedEmptyEditable ? 'center' : 'flex-start',
 				},
 				title: {
-					fontSize: isEmptyEditable ? 16 : 10,
+					...(isEmptyEditable
+					? Typography.text3.getValue()
+					: Typography.text7.getValue()),
 					marginBottom: this.isEmpty() ? 0 : 2,
-					fontWeight: '400',
 				},
 				container: {
 					opacity: isFocusedEmptyEditable ? 0 : 1,
@@ -1689,7 +1691,7 @@ jn.define('layout/ui/fields/base', (require, exports, module) => {
 					style: {
 						flex: 1,
 						color: AppTheme.colors.base4,
-						fontSize: 13,
+						...Typography.text5.getValue(),
 					},
 					text: `${BX.message('FIELDS_BASE_SHOW_ALL')} ${this.showAllCount() ? hiddenFieldsCount : ''}`,
 				}),
@@ -1756,7 +1758,7 @@ jn.define('layout/ui/fields/base', (require, exports, module) => {
 						style: {
 							flex: 1,
 							color: AppTheme.colors.base4,
-							fontSize: 13,
+							...Typography.text5.getValue(),
 						},
 						text: String(BX.message('FIELDS_BASE_HIDE')),
 					}),

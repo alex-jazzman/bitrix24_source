@@ -268,6 +268,25 @@ jn.define('calendar/event-list-view', (require, exports, module) => {
 			{
 				this.floatingActionButton = new FloatingActionButton({
 					testId: 'calendar_event_list_ADD_BTN',
+					getVoiceContext: () => ({
+						module: 'calendar',
+						screen: 'calendar.event.list',
+						ownerId: State.ownerId,
+						calendarType: State.calType,
+						view: State.viewMode,
+						selectedDate: {
+							year: State.selectedDate.getFullYear(),
+							month: State.selectedDate.getMonth() + 1,
+							day: State.selectedDate.getDate(),
+						},
+						filter: {
+							search: State.searchString,
+							presetId: State.presetId,
+							hiddenSectionIds: State.hiddenSections,
+							showDeclined: State.showDeclined,
+							invitationsOnly: State.isInvitationMode,
+						},
+					}),
 					layout: this.layout,
 					onClick: this.handleFloatingButtonClick,
 				});

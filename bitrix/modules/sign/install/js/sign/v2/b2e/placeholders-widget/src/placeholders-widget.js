@@ -16,6 +16,7 @@ export class PlaceholdersWidget
 
 	async show(): Promise<void>
 	{
+		const documentUid = new URLSearchParams(window.location.search).get('signDocumentUid');
 		this.#widget = this.#createWidget();
 		Dom.append(this.#widget, document.body);
 
@@ -26,6 +27,7 @@ export class PlaceholdersWidget
 		this.#mount = new PlaceholdersMount({
 			container: this.#widget.querySelector('.sign-placeholders-widget-body'),
 			showHeader: false,
+			documentUid,
 		});
 
 		await this.#mount.load();

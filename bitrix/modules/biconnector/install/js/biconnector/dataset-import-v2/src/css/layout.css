@@ -24,7 +24,9 @@ body.biconnector-dataset-import-v2-page .ui-side-panel-wrap-workarea {
 	display: grid;
 	grid-template-columns: 500px 1fr;
 	gap: 20px;
-	padding-bottom: 22px;
+	/* Room for the focus ring of the columns' content, compensated by the negative margin. */
+	margin: -4px -4px 0;
+	padding: 4px 4px 22px;
 	box-sizing: border-box;
 	min-height: 0;
 	overflow: hidden;
@@ -36,7 +38,13 @@ body.biconnector-dataset-import-v2-page .ui-side-panel-wrap-workarea {
 	gap: 12px;
 	min-height: 0;
 	overflow-y: auto;
-	padding-right: 4px;
+	margin: -4px;
+	padding: 4px 8px 4px 4px;
+}
+
+/* The column scrolls: a control brought into view by the focus keeps its ring (offset 2px + 2px) inside it. */
+.biconnector-dataset-import-v2__cards-column :is(input, select, textarea, button, a[href], [tabindex]) {
+	scroll-margin: 4px;
 }
 
 .biconnector-dataset-import-v2-readonly-chip {
@@ -56,12 +64,12 @@ body.biconnector-dataset-import-v2-page .ui-side-panel-wrap-workarea {
 	font-size: 13px;
 	line-height: 17px;
 	letter-spacing: -0.05px;
-	color: var(--ui-color-accent-main-primary, #0075ff);
+	color: var(--ui-color-accent-main-link);
 	white-space: nowrap;
 }
 
 .biconnector-dataset-import-v2-readonly-chip .ui-hint-icon {
-	--ui-icon-set__icon-color: #80baff;
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-link);
 }
 
 .biconnector-dataset-import-v2__cards-column-placeholder,
@@ -81,5 +89,28 @@ body.biconnector-dataset-import-v2-page .ui-side-panel-wrap-workarea {
 	gap: 12px;
 	min-height: 0;
 	overflow-y: auto;
-	padding-right: 4px;
+	margin: -4px;
+	padding: 4px 8px 4px 4px;
+}
+
+@media (max-width: 720px) {
+	.biconnector-dataset-import-v2 {
+		height: auto;
+	}
+
+	.biconnector-dataset-import-v2__body {
+		display: flex;
+		flex-direction: column;
+		margin: 0;
+		padding: 0 0 22px;
+		overflow: visible;
+	}
+
+	.biconnector-dataset-import-v2__cards-column,
+	.biconnector-dataset-import-v2__data-panel {
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		overflow: visible;
+	}
 }

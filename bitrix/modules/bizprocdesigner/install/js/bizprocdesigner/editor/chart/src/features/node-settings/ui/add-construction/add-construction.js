@@ -12,10 +12,14 @@ import {
 	NODE_BLOCK_TYPES,
 	useNodeSettingsStore,
 	getAvailableBlockDescriptors,
+	getGroupRuleCards,
+	isBaseSettingsRuleType,
 	isHeadConstructionType,
-	isNodeRuleType,
+	resolveRuleCollection,
 } from '../../../../entities/node-settings';
 import { useLoc } from '../../../../shared/composables';
+import { PORT_TYPES } from '../../../../shared/constants';
+import { handleResponseError } from '../../../../shared/utils';
 
 import './style.css';
 
@@ -77,37 +81,19 @@ export const AddConstruction = {
 			truncatedChipIds: [],
 		};
 	},
-	created(): void
-	{
-		// menu instance must stay non-reactive (main.popup Menu)
-		this.menu = null;
-		this.resizeObserver = null;
-		this.overflowRafId = null;
-		this.isOverflowUpdatePending = false;
-		// last width the row was measured at, to tell a real resize from a change of its height
-		this.observedToolbarWidth = null;
-		// bound once, so the same reference subscribes to document.fonts and unsubscribes from it
-		this.onFontsLoadingDone = () => this.requestOverflowUpdate();
-	},
-	mounted(): void
-	{
-		this.observeToolbarWidth();
-		this.watchFontMetrics();
-	},
-	beforeUnmount(): void
-	{
-		this.closeMoreMenu();
-		Event.unbind(document.fonts, 'loadingdone', this.onFontsLoadingDone);
-		this.resizeObserver?.disconnect();
-		this.resizeObserver = null;
-		if (this.overflowRafId !== null)
-		{
-			cancelAnimationFrame(this.overflowRafId);
-			this.overflowRafId = null;
-		}
-	},
 	watch:
 	{
+		hasFilterAction:
+		{
+			handler(hasFilterAction: boolean): void
+			{
+				if (hasFilterAction)
+				{
+					this.warmFilterMetadata();
+				}
+			},
+			immediate: true,
+		},
 		// A changed set of chips is a changed row: it is measured again once it is rendered. Both
 		// collections are built from the same descriptor and change together, so the request they make
 		// is coalesced - one changed row is one measurement, not one per collection.
@@ -140,12 +126,42 @@ export const AddConstruction = {
 			}
 		},
 	},
+	created(): void
+	{
+		// menu instance must stay non-reactive (main.popup Menu)
+		this.menu = null;
+		this.resizeObserver = null;
+		this.overflowRafId = null;
+		this.isOverflowUpdatePending = false;
+		// last width the row was measured at, to tell a real resize from a change of its height
+		this.observedToolbarWidth = null;
+		// bound once, so the same reference subscribes to document.fonts and unsubscribes from it
+		this.onFontsLoadingDone = () => this.requestOverflowUpdate();
+	},
+	mounted(): void
+	{
+		this.observeToolbarWidth();
+		this.watchFontMetrics();
+	},
+	beforeUnmount(): void
+	{
+		this.closeMoreMenu();
+		Event.unbind(document.fonts, 'loadingdone', this.onFontsLoadingDone);
+		this.resizeObserver?.disconnect();
+		this.resizeObserver = null;
+		if (this.overflowRafId !== null)
+		{
+			cancelAnimationFrame(this.overflowRafId);
+			this.overflowRafId = null;
+		}
+	},
 	computed:
 	{
 		...mapState(useNodeSettingsStore, [
 			'nodeSettings',
 			'toolbarRulePort',
-			'hasBaseSettings',
+			'hasBaseSettingsAtPort',
+			'hasLoopInRuleCard',
 			'isResolvingActionPrefill',
 		]),
 		/**
@@ -181,22 +197,72 @@ export const AddConstruction = {
 					placement: d.toolbar.placement ?? 'button',
 				}));
 		},
+		hasFilterAction(): boolean
+		{
+			return this.allActions.some((action) => action.id === CONSTRUCTION_TYPES.FILTER);
+		},
 		/**
-		 * Primary toolbar buttons - placement:'button' (condition / action / output / filter),
+		 * Whether the block of the general settings would have anything to bind to at the target input.
+		 * A relation input takes the block bound to the action the node declares for its relations, so a
+		 * node declaring relations without such an action takes no block there at all - the store builds
+		 * no expression for it (buildBaseSettingsExpression), and a chip offered anyway would answer a
+		 * press with nothing. The rules of the node take the block either way: unbound there it stays
+		 * host-merged into the node itself.
+		 */
+		isBaseSettingsBindable(): boolean
+		{
+			return this.targetRulePort?.type !== PORT_TYPES.inputRelation
+				|| Boolean(this.nodeSettings?.relationAction);
+		},
+		/**
+		 * Whether the row offers the chip of the general settings for the input it adds to. Whether the
+		 * node gets the block at all stays the answer of the server descriptor - the condition below only
+		 * narrows it by the context of the input, and the refusal of the server is the last word either way.
+		 * Only the input the row adds to is asked about: a block standing in a neighbouring input belongs
+		 * to that input and never hides the chip here, so an old input and one whose block the user
+		 * deleted keep the manual addition (AC-012).
+		 */
+		isBaseSettingsChipShown(): boolean
+		{
+			const ruleType = this.targetRulePort?.type ?? '';
+			const baseSettingsAvailable = (
+				this.nodeSettings?.availableBlocks?.[NODE_BLOCK_TYPES.BASE_SETTINGS]?.available
+			) === true;
+
+			// Defense in depth on the context of the input: the registry answers applicability with the
+			// very same predicate, so the chip and the block descriptor cannot read the context
+			// differently. The rule of the block is one per input (hasBaseSettingsAtPort).
+			return baseSettingsAvailable
+				&& isBaseSettingsRuleType(ruleType)
+				&& this.isBaseSettingsBindable
+				&& !this.hasBaseSettingsAtPort(this.targetRulePort)
+			;
+		},
+		/**
+		 * Whether the row offers the loop chip. The chip adds to the last group of the target rule while
+		 * that group holds no loop (resolveGroupRuleCard), and a group takes one loop only - so the chip
+		 * leaves the row exactly while that group has one. Other groups of the rule do not count: each
+		 * repeats on its own.
+		 */
+		isLoopChipShown(): boolean
+		{
+			const rule = resolveRuleCollection(this.nodeSettings, this.targetRulePort)?.get(this.targetRulePort?.id);
+			const groupCards = getGroupRuleCards(rule?.ruleCards);
+
+			return !this.hasLoopInRuleCard(groupCards[groupCards.length - 1] ?? null);
+		},
+		/**
+		 * Primary toolbar buttons - placement:'button' (condition / loop / action / output / filter),
 		 * plus the base-settings chip (last, truncated on the mockup 935:82879) when applicable.
 		 */
 		buttonActions(): Array
 		{
-			const items = this.allActions.filter((a) => a.placement === 'button');
+			const items = this.allActions.filter((a) => {
+				return a.placement === 'button' && (a.type !== NODE_BLOCK_TYPES.LOOP || this.isLoopChipShown);
+			});
 
-			// Re-add chip is a primary chip per mockup 935:82879. Hidden when hasBaseSettings (uniqueness).
-			// Defense in depth: also require rules the node keeps for itself. Base-settings lives in
-			// the rules of an input port and in the container of a node without input ports, never in
-			// relations. The registry answers that with the very same predicate (isNodeRuleType), so
-			// the chip and the block descriptor cannot read the context differently.
-			const baseSettingsAvailable = (this.nodeSettings?.availableBlocks?.[NODE_BLOCK_TYPES.BASE_SETTINGS]?.available) === true;
-			const isOwnRules = isNodeRuleType(this.targetRulePort?.type ?? '');
-			if (baseSettingsAvailable && isOwnRules && !this.hasBaseSettings)
+			// Re-add chip is a primary chip per mockup 935:82879.
+			if (this.isBaseSettingsChipShown)
 			{
 				items.push({
 					id: CONSTRUCTION_TYPES.BASE_SETTINGS,
@@ -286,6 +352,7 @@ export const AddConstruction = {
 			'resolveActionPrefill',
 			'resolveGroupRuleCard',
 			'resolveHeadRuleCard',
+			'warmFilterMetadata',
 		]),
 		async onAddConstruction(actionId: string): Promise<void>
 		{
@@ -308,15 +375,26 @@ export const AddConstruction = {
 				blockId: this.nodeSettings?.blockId ?? null,
 			};
 
-			// An action inherits the node's base settings, and its form renders them from the store:
-			// the prefill is resolved before the insertion, because the form does not follow later
-			// activityData writes. Resolved before the card is resolved as well, so a group created
-			// for the action does not sit empty on the screen for the whole round trip.
+			// An action inherits the base settings of the very input it is added to, and its form renders
+			// them from the store: the prefill is resolved before the insertion, because the form does
+			// not follow later activityData writes. Resolved before the card is resolved as well, so a
+			// group created for the action does not sit empty on the screen for the whole round trip.
+			// The input is the one captured above and not a selection read after the wait (ALG-03).
 			// Every other chip stays synchronous: nothing is awaited on its path.
-			const actionPrefill = actionId === CONSTRUCTION_TYPES.ACTION
-				? await this.resolveActionPrefill()
-				: null
-			;
+			let actionPrefill = null;
+			try
+			{
+				if (actionId === CONSTRUCTION_TYPES.ACTION)
+				{
+					actionPrefill = await this.resolveActionPrefill(insertionContext.rule);
+				}
+			}
+			catch (error)
+			{
+				handleResponseError(error);
+
+				return;
+			}
 
 			// The rule and the node shown when the chip was pressed are the ones the base settings were
 			// resolved for, and both the port selector and the section pick stay live during the round
@@ -329,7 +407,7 @@ export const AddConstruction = {
 			}
 
 			// Head blocks (base-settings re-add, filter) go to the head card above the groups;
-			// base-settings uniqueness is enforced by addConstruction (hasBaseSettings guard).
+			// base-settings uniqueness is enforced by addConstruction (one block per input).
 			// A group chip extends the last group only while it holds no construction of that
 			// group yet, so a repeated type starts a new group (mockup CardSettingsRules.addCard).
 			const targetCard = isHeadConstructionType(actionId)

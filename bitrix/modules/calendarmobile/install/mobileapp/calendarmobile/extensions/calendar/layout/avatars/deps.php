@@ -3,7 +3,7 @@
 return [
 	'extensions' => [
 		'apptheme',
-		'layout/ui/user/avatar',
+		'ui-system/blocks/avatar',
 	],
 	'bundle' => [
 		'./avatars',

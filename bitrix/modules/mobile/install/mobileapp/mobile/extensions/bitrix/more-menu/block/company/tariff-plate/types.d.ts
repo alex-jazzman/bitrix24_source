@@ -1,3 +1,5 @@
+import { PurchaseAction, TariffSelection } from '../../../../tariff-plan-table/types';
+
 /**
  * All the answer of the menu carries: the rule of the card set reads the state and the demo
  * availability, and the demo plate carries the purchase call on to the demo description screen.
@@ -20,6 +22,13 @@ export interface TariffData extends DemoTariffData {
 	family: string,
 	expireText: string | null,
 	daysLeft: number | null,
+	/**
+	 * Purchase action decided by the server; the button of the card is its preset. Absent in an answer
+	 * cached before the field existed: the card then goes without a button.
+	 */
+	purchaseAction?: PurchaseAction | null,
+	/** Scenario of the tariff table the button opens; absent in an old cache as well. */
+	tariffSelection?: TariffSelection | null,
 }
 
 export interface SubscriptionData {

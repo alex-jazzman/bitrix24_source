@@ -14,6 +14,7 @@ import type {
 	StackType,
 	FooterDurationType,
 	IconType,
+	ImageTypeUserBadge,
 } from '../image-stack-steps-options';
 
 export function validateStep(data: StepType): boolean
@@ -195,6 +196,7 @@ export function validateImage(data: ImageType): boolean
 		&& Type.isString(data.data?.src)
 		&& Type.isNumber(data.data?.userId)
 		&& data.data.userId > 0
+		&& (Type.isUndefined(data.data.badge) || validateUserBadge(data.data.badge))
 	)
 	{
 		return true;
@@ -286,6 +288,24 @@ export function validateFooterDuration(data: FooterDurationType): boolean
 	}
 
 	return true;
+}
+
+export function validateUserBadge(data: ImageTypeUserBadge): boolean
+{
+	if (
+		Type.isPlainObject(data)
+		&& Type.isStringFilled(data.icon)
+		&& Type.isStringFilled(data.title)
+		&& (Type.isUndefined(data.color) || Type.isStringFilled(data.color))
+	)
+	{
+		return true;
+	}
+
+	// eslint-disable-next-line no-console
+	console.warn('UI.Image-Stack-Steps: user image badge must contain filled icon and title', data);
+
+	return false;
 }
 
 export function validateIcon(data: IconType): boolean

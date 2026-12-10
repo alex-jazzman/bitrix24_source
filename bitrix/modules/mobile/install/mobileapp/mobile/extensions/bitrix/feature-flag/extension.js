@@ -6,6 +6,8 @@ jn.define('feature-flag', (require, exports, module) => {
 
 	/** @type {Record<string, FeatureFlagValue>} */
 	const FeatureFlagType = {
+		BITRIX_GPT_VOICE: 'BitrixGptVoiceFeature',
+		BITRIX_GPT_VOICE_CHAT_BY_KEY: 'BitrixGptVoiceChatByKey',
 		PROJECTS_V2: 'ProjectsV2Feature',
 		SETTINGS_V2: 'SettingsV2Feature',
 		SUPPORT: 'SupportFeature',
@@ -21,10 +23,25 @@ jn.define('feature-flag', (require, exports, module) => {
 		TARIFF_MENU_PURCHASE_CTA: 'TariffMenuPurchaseCtaFeature',
 		TARIFF_MENU_DEMO_MODE: 'TariffMenuDemoModeFeature',
 		TEXT_EDITOR: 'TextEditorFeature',
+		DEVICE_STORAGE_INFO: 'DeviceStorageInfoFeature',
 		TASK_EMAIL: 'TaskEmailFeature',
 		SELF_DELETE_V2: 'SelfDeleteV2Feature',
 		BITRIX_ANSWERS_PERSISTENT_SCREEN: 'BitrixAnswersPersistentScreenFeature',
+		UPLOAD_IDLE_WATCHDOG: 'UploadIdleWatchdogFeature',
 	};
+
+	/**
+	 * @return {RunActionExecutor}
+	 */
+	function createExecutor()
+	{
+		return new RunActionExecutor('mobile.FeatureFlag.getFeatureFlags')
+			.setCacheId('FeatureFlags')
+			.setCacheTtl(86400)
+			.setCacheHandler(() => {})
+			.enableJson()
+		;
+	}
 
 	/**
 	 * @param {FeatureFlagRequestOptions} options
@@ -38,13 +55,7 @@ jn.define('feature-flag', (require, exports, module) => {
 		} = options;
 		const shouldSkipRequestIfCacheExists = useCache && skipRequestIfCacheExists;
 
-		const executor = new RunActionExecutor('mobile.FeatureFlag.getFeatureFlags');
-		executor
-			.setCacheId('FeatureFlags')
-			.setCacheTtl(86400)
-			.setCacheHandler(() => {})
-			.enableJson()
-		;
+		const executor = createExecutor();
 
 		if (shouldSkipRequestIfCacheExists)
 		{
@@ -71,9 +82,20 @@ jn.define('feature-flag', (require, exports, module) => {
 		return response?.data?.[featureFlag];
 	}
 
+	/**
+	 * Reads the flag from the local cache without a request; undefined when the cache is empty or expired.
+	 * @param {FeatureFlagValue} featureFlag
+	 * @return {boolean|undefined}
+	 */
+	function getCachedFeatureFlag(featureFlag)
+	{
+		return createExecutor().getCache().getData()?.data?.[featureFlag];
+	}
+
 	module.exports = {
 		FeatureFlagType,
 		getFeatureFlags,
 		checkFeatureFlag,
+		getCachedFeatureFlag,
 	};
 });

@@ -31,6 +31,8 @@ export class Tour implements TourInterface
 	#isCanShowTour: boolean;
 	#appContext: AppContext;
 	#isHidden: boolean = false;
+	#isShown: boolean = false;
+	#suppressSave: boolean = false;
 
 	#currentTarget: ?HTMLElement = null;
 	#guide: ?Guide = null;
@@ -47,13 +49,43 @@ export class Tour implements TourInterface
 		this.#appContext = Type.isPlainObject(data.appContext) ? data.appContext : {};
 	}
 
+	getId(): string
+	{
+		return `rest-placement:${this.#id}`;
+	}
+
+	isShown(): boolean
+	{
+		return this.#isShown;
+	}
+
 	show(): void
 	{
 		this.#getSpotlight().show();
 		this.getGuide().showNextStep();
-		this.#prepareMoreDetailsLink();
 
+		if (!this.#isShown)
+		{
+			this.#reset();
+
+			return;
+		}
+
+		this.#prepareMoreDetailsLink();
 		this.#bindEvents();
+	}
+
+	closeWithoutSave(): void
+	{
+		if (!this.#isShown)
+		{
+			this.#reset();
+
+			return;
+		}
+
+		this.#suppressSave = true;
+		this.#guide.close();
 	}
 
 	canShow(): boolean
@@ -101,13 +133,9 @@ export class Tour implements TourInterface
 							}
 
 							Dom.addClass(data.guide.getPopup().getPopupContainer(), airClassList);
+							this.#isShown = true;
 						},
-						onClose: () => {
-							BX.userOptions.save(MODULE_ID, USER_SEEN_OPTION, this.#id, true);
-							this.#getSpotlight().close();
-
-							this.#unbindEvents();
-						},
+						onClose: () => this.#onGuideClosed(),
 					},
 				}],
 			});
@@ -116,15 +144,44 @@ export class Tour implements TourInterface
 		return this.#guide;
 	}
 
+	#onGuideClosed(): void
+	{
+		if (!this.#suppressSave)
+		{
+			BX.userOptions.save(MODULE_ID, USER_SEEN_OPTION, this.#id, true);
+		}
+
+		this.#suppressSave = false;
+		this.#reset();
+	}
+
+	#reset(): void
+	{
+		this.#spotlight?.close();
+		this.#unbindEvents();
+
+		if (!this.#isShown)
+		{
+			this.#guide?.getPopup().destroy();
+		}
+
+		this.#guide = null;
+		this.#spotlight = null;
+		this.#currentTarget = null;
+		this.#isHidden = false;
+		this.#isShown = false;
+	}
+
 	#bindEvents(): void
 	{
-		this.currentTarget = this.#getTarget();
+		this.#currentTarget = this.#getTarget();
 		this.#checkTargetChangeIntervalID = setInterval(this.#onTargetChange.bind(this), CHECK_TARGET_CHANGE_INTERVAL);
 	}
 
 	#unbindEvents(): void
 	{
 		clearInterval(this.#checkTargetChangeIntervalID);
+		this.#checkTargetChangeIntervalID = null;
 	}
 
 	#onTargetChange(): void

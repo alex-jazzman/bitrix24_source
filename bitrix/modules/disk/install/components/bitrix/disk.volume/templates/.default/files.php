@@ -36,15 +36,19 @@ $isTrashcan = ($arResult['INDICATOR'] === \Bitrix\Disk\Volume\FileDeleted::getIn
 	<? endif ?>
 
 	<? if (!empty($arResult['BREAD_CRUMB']) && count($arResult['BREAD_CRUMB']) > 0): ?>
-		<div id="bx-disk-volume-bread-crumb" class="bx-disk-volume-bread-crumbs">
+		<nav
+			id="bx-disk-volume-bread-crumb"
+			class="bx-disk-volume-bread-crumbs"
+			aria-label="<?= htmlspecialcharsbx(Loc::getMessage('DISK_VOLUME_BREAD_CRUMBS_ARIA')) ?>"
+		>
 			<? foreach ($arResult['BREAD_CRUMB'] as $item): ?>
 				<span class="bx-disk-volume-bread-crumbs-item-container">
-				<a href="<?= $item['LINK'] ?>" class="bx-disk-volume-bread-crumbs-item-link" data-storageId="<?= $item['STORAGE_ID'] ?>" data-folderId="<?= $item['FOLDER_ID'] ?>" data-filterId="<?= $item['FILTER_ID'] ?>" data-collected="<?= $item['COLLECTED'] ?>">
+				<a href="<?= $item['LINK'] ?>" class="bx-disk-volume-bread-crumbs-item-link"<?= ((int)$item['FOLDER_ID'] === (int)$arResult['FOLDER_ID'] ? ' aria-current="page"' : '') ?> data-storageId="<?= $item['STORAGE_ID'] ?>" data-folderId="<?= $item['FOLDER_ID'] ?>" data-filterId="<?= $item['FILTER_ID'] ?>" data-collected="<?= $item['COLLECTED'] ?>">
 					<?= $item['NAME'] ?>
 				</a>
 			</span>
 			<? endforeach; ?>
-		</div>
+		</nav>
 	<? endif ?>
 </div>
 <?
@@ -157,6 +161,11 @@ $isTrashcan = ($arResult['INDICATOR'] === \Bitrix\Disk\Volume\FileDeleted::getIn
 			},
 			goToFolder
 		);
+
+		BX.Disk.VolumePathHint.bind(BX('disk-volume-disk-grid-<?= $component->getComponentId() ?>'));
+		BX.Disk.VolumeUsingPopup.bind(BX('disk-volume-disk-grid-<?= $component->getComponentId() ?>'), {
+			ariaLabel: '<?= CUtil::JSEscape(Loc::getMessage('DISK_VOLUME_USING_POPUP_ARIA')) ?>'
+		});
 
 		// hints
 		//BX.addCustomEvent(window, "Grid::updated", BX.proxy(BX.Disk.measureManager.initGridHeadHints, BX.Disk.measureManager));

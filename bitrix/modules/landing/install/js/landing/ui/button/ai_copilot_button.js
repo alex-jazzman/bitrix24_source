@@ -114,6 +114,7 @@
 				this.copilot = new copilot({
 					moduleId: 'landing',
 					contextId: this.getContext(),
+						contextParameters: { siteId: BX.Landing.Env.getInstance().getSiteId() },
 					category: 'landing',
 					responseFormat: 'html',
 				});

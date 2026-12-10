@@ -32,3 +32,8 @@
 .how-it-works-guide-link:hover {
 	border-bottom: 1px dashed rgba(130, 139, 149, .7);
 }
+
+.how-it-works-guide-link:focus-visible {
+	outline: var(--catalog-store-a11y-focus-ring-width, 2px) solid var(--catalog-store-a11y-focus-ring-color, #2066b0);
+	outline-offset: var(--catalog-store-a11y-focus-ring-offset, 2px);
+}

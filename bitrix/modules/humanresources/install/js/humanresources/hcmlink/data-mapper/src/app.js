@@ -1,12 +1,14 @@
 import { Page } from './components/page';
 import { Loader } from './components/loader';
 import { StateScreen } from './components/state-screen';
-import { EventList, Status } from './types';
+import { EventList, MEMBER_REMOVE_REQUESTED_EVENT, Status } from './types';
 import { Api } from 'humanresources.hcmlink.api';
 import { Toolbar } from './components/toolbar';
 
-import { Type } from 'main.core';
+import { Loc, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
+import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
+import { LiveAnnouncer } from 'ui.a11y';
 
 import './styles/mapper.css';
 
@@ -34,6 +36,23 @@ export const HumanresourcesHcmlinkMapper = {
 			required: true,
 			type: Api,
 		},
+		documentUid: {
+			required: false,
+			type: String,
+			default: '',
+		},
+		// Excluded participants whose legal data is already filled in. The set is read in sign and comes
+		// here as a parameter: null means the window was not told and shows the mark to nobody.
+		filledLegalDataUserIds: {
+			required: false,
+			type: Array,
+			default: null,
+		},
+		removeFromSigningLabel: {
+			required: false,
+			type: String,
+			default: '',
+		},
 	},
 
 	components: {
@@ -58,6 +77,9 @@ export const HumanresourcesHcmlinkMapper = {
 			countUnmappedPersons: 0,
 			isReadyToolbar: false,
 			mappedUserIds: [],
+			excludedUserIds: [],
+			matchedUserIds: [],
+			canManageExclusions: false,
 			searchName: null,
 			searchActive: false,
 			lastJobFinishedAt: null,
@@ -92,6 +114,17 @@ export const HumanresourcesHcmlinkMapper = {
 		completedStatus(): string
 		{
 			return this.mode === 'direct' ? Status.done : Status.salaryDone;
+		},
+		documentPreparation(): Object
+		{
+			return {
+				excludedUserIds: this.excludedUserIds,
+				matchedUserIds: this.matchedUserIds,
+				canManageExclusions: this.canManageExclusions,
+				filledLegalDataUserIds: this.filledLegalDataUserIds,
+				documentUid: this.documentUid,
+				removeFromSigningLabel: this.removeFromSigningLabel,
+			};
 		},
 	},
 
@@ -164,6 +197,75 @@ export const HumanresourcesHcmlinkMapper = {
 		{
 			this.api.closeInfoAlert();
 		},
+		/**
+		 * The exclusion holds for every future document of the company, so the warning comes first and the
+		 * contract is called only after the user agreed. Matching is never lost here: the action does not
+		 * reach a matched participant at all.
+		 */
+		async onExcludeUser(userId: number): Promise<void>
+		{
+			if (!await this.confirmExclusion())
+			{
+				return;
+			}
+
+			try
+			{
+				const { excludedUserIds } = await this.api.addExclusions(
+					{ companyId: this.companyId, userIds: [userId] },
+					true,
+				);
+
+				this.excludedUserIds = [...new Set([...this.excludedUserIds, ...excludedUserIds])];
+
+				// The only sign of success is the state the row is redrawn in, and a redrawn row is silent.
+				LiveAnnouncer.announce(Loc.getMessage('HCMLINK_MAPPER_EXCLUDED_STATUS'));
+			}
+			catch (error)
+			{
+				// The transport has already named the reason; the row keeps the state it had. The reason is
+				// shown in a balloon, and a balloon says nothing to a screen reader.
+				LiveAnnouncer.announce(error?.errors?.[0]?.message ?? error?.message ?? '', 'assertive');
+			}
+		},
+		confirmExclusion(): Promise<boolean>
+		{
+			return new Promise((resolve) => {
+				MessageBox.create({
+					title: Loc.getMessage('HCMLINK_EXCLUSION_CONFIRM_TITLE'),
+					message: Loc.getMessage('HCMLINK_MAPPER_EXCLUDE_WARNING'),
+					buttons: MessageBoxButtons.OK_CANCEL,
+					popupOptions: {
+						closeByEsc: true,
+						// A question closed without an answer means the same as a refusal: the promise has to
+						// settle anyway, or the attempt hangs on an await nobody will resolve.
+						events: {
+							onPopupClose: () => resolve(false),
+						},
+					},
+					// The answer is given before the box is closed: closing it settles the promise too, and
+					// a promise already settled with the refusal would swallow the agreement.
+					onOk: (box: MessageBox) => {
+						resolve(true);
+						box.close();
+					},
+					onCancel: (box: MessageBox) => {
+						resolve(false);
+						box.close();
+					},
+				}).show();
+			});
+		},
+		// Removal belongs to the document, not to the integration, so the window only asks for it: the
+		// side of sign that opened the window rewrites the composition of participants itself.
+		onRemoveFromSigning(userId: number): void
+		{
+			EventEmitter.emit(MEMBER_REMOVE_REQUESTED_EVENT, {
+				userId,
+				companyId: this.companyId,
+				documentUid: this.documentUid,
+			});
+		},
 		onCompleteMapping(): void
 		{
 			this.api.createCompleteMappingEmployeeListJob({
@@ -201,6 +303,9 @@ export const HumanresourcesHcmlinkMapper = {
 				countUnmappedPersons,
 				isHideInfoAlert,
 				mappedUserIds,
+				excludedUserIds,
+				matchedUserIds,
+				canManageExclusions,
 			} = await this.api.loadMapperConfig({
 				companyId: this.companyId,
 				userIds: this.userIdCollection,
@@ -213,6 +318,11 @@ export const HumanresourcesHcmlinkMapper = {
 			this.countMappedPersons = countMappedPersons;
 			this.mappingEntityCollection = Type.isArray(items) ? items : [];
 			this.mappedUserIds = mappedUserIds;
+
+			// The mode "from 1C" does not answer these keys at all, and must not start to.
+			this.excludedUserIds = Type.isArray(excludedUserIds) ? excludedUserIds : [];
+			this.matchedUserIds = Type.isArray(matchedUserIds) ? matchedUserIds : [];
+			this.canManageExclusions = canManageExclusions === true;
 
 			this.isDone = this.mappingEntityCollection.length === 0 && !this.searchName;
 
@@ -317,6 +427,7 @@ export const HumanresourcesHcmlinkMapper = {
 				:countAllPersonsForMap=countAllPersonsForMap
 				:countMappedPersons=countMappedPersons
 				:countUnmappedPersons=countUnmappedPersons
+				:excludedCount=excludedUserIds.length
 				:lastJobFinishedAt=lastJobFinishedAt
 				:mode=mode
 			/>
@@ -334,12 +445,15 @@ export const HumanresourcesHcmlinkMapper = {
 				:dataLoading=loading
 				:collection=mappingEntityCollection
 				:mappedUserIds=mappedUserIds
+				:documentPreparation=documentPreparation
 				:searchActive=searchActive
 				:config="{ mode, isHideInfoAlert, companyId }"
 				@createLink="onCreateLink"
 				@removeLink="onRemoveLink"
 				@closeAlert="onCloseAlert"
 				@search="onSearchPersonName"
+				@excludeUser="onExcludeUser"
+				@removeFromSigning="onRemoveFromSigning"
 			></Page>
 		</template>
 		<template v-if="isMappingDone">

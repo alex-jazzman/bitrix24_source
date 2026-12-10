@@ -12,6 +12,13 @@ const DESIGN_CONTEXT_CLASS = Object.freeze({
 	[NoteTheme.DARK]: '--ui-context-content-dark',
 });
 
+/**
+ * Class of the popup of a `ui.date-picker` calendar owned by the module. Set it on the picker's
+ * popup, and the dark-theme repaint of the widget in theme-context.css applies - the widget
+ * predates the air palette and paints itself off tokens that never flip with the context.
+ */
+export const NOTE_DATE_PICKER_POPUP_CLASS = 'note-date-picker-popup';
+
 const NOTE_THEME_EVENT = 'BX.Note.ThemeContext:changed';
 
 let currentTheme: string = NoteTheme.LIGHT;

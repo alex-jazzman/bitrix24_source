@@ -1,0 +1,29 @@
+/*
+	The keyboard focus ring of the controls of the catalog: a group, a node card, the button back to
+	the groups and the burger that pins the panel. One block for all of them on purpose - the ring is
+	a single decision, and a copy of it in each component file is how they begin to differ.
+
+	The second half of the selectors is not a spelling of the first. The roving focus of `FocusZone`
+	moves the focus programmatically, and WebKit does not upgrade such a focus to `:focus-visible`
+	when the panel was entered with the pointer - there the ring goes by the keyboard modality
+	`ui.a11y` keeps on <html> instead. In the other two engines that rule is inert. The burger takes
+	a programmatic focus the same way, from the combo that collapses the panel.
+
+	The ring is drawn inside the box, on the inset offset of the design system. Every row touches the
+	edges of a box that clips: the list of groups, the items of an open group and the search results
+	scroll with `overflow-x: hidden`, and the content of the catalog itself hides its overflow. A ring
+	with a positive offset, the browser's own ring of the back button included, is cut there. The
+	burger stands clear of those edges and takes the inset ring anyway, so that the controls of one
+	panel are ringed alike.
+*/
+.editor-chart-catalog-group__header:focus-visible,
+.editor-chart-catalog-item:focus-visible,
+.editor-chart-group-back-btn:focus-visible,
+.editor-chart-burger-btn:focus-visible,
+html[data-input-modality="keyboard"] .editor-chart-catalog-group__header:focus:not(:focus-visible),
+html[data-input-modality="keyboard"] .editor-chart-catalog-item:focus:not(:focus-visible),
+html[data-input-modality="keyboard"] .editor-chart-group-back-btn:focus:not(:focus-visible),
+html[data-input-modality="keyboard"] .editor-chart-burger-btn:focus:not(:focus-visible) {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}

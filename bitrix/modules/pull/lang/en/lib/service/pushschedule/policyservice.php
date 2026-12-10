@@ -1,0 +1,2 @@
+<?php
+$MESS['PULL_PUSH_SCHEDULE_DEFAULT_RULE_NAME'] = 'Other';

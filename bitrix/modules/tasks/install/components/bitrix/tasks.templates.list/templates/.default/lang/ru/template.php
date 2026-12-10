@@ -28,6 +28,11 @@ $MESS["TASKS_LIST_GROUP_ACTION_DELETE_ERROR"] = "Ошибка удаления �
 
 $MESS["TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_CONFIRM"] = "Вы действительно хотите удалить?";
 $MESS["TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE"] = "Удалить";
+$MESS["TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_SUCCESS"] = "Удалено шаблонов: #DELETED#";
+$MESS["TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_PARTIAL"] = "Удалено шаблонов: #DELETED#. Не удалено из-за прав: #ACCESS_DENIED#. Не обработано: #FAILED#";
+$MESS["TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_FAILED"] = "Не удалось удалить шаблоны. Не удалено из-за прав: #ACCESS_DENIED#. Не обработано: #FAILED#";
+$MESS["TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_EMPTY"] = "К моменту удаления в списке не осталось шаблонов";
+$MESS["TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_ERROR"] = "Не удалось удалить шаблоны. Список будет обновлён";
 
 $MESS["TASKS_TEMPLATE_UF_FIELD_BOOLEAN_NO"] = "нет";
 $MESS["TASKS_TEMPLATE_UF_FIELD_BOOLEAN_YES"] = "да";

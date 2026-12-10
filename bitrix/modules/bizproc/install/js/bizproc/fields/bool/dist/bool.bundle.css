@@ -4,13 +4,16 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--ui-space-inline-xs);
+	column-gap: var(--ui-space-inline-xs);
+	/* 6px: the gap between the toggle and the expression line wrapped under it. */
+	row-gap: var(--ui-space-stack-2xs2);
 }
 
 /* A full basis is what puts the row on its own line. Only for the row of this type, which is
    where the expression row stays while there is no name block for the core to move it behind;
    the wrapper it lands in when there is one belongs to the core and is laid out there. */
-.bizproc-fields-bool-row > .bizproc-fields-expression {
+.bizproc-fields-bool-row > .bizproc-fields-expression,
+.bizproc-fields-bool-row > .bizproc-fields-expression-line {
 	flex-basis: 100%;
 	min-width: 0;
 }
@@ -66,4 +69,52 @@
 .bizproc-fields-bool-row .ui-switcher:focus-visible {
 	outline: 2px solid var(--ui-color-accent-main-primary);
 	outline-offset: 2px;
+}
+
+/*
+ * The rows of a multiple field look like the single field (see BoolField.renderControl): the name
+ * beside the control, 12px from it as the name block of a single field stands, both views on the
+ * 34px line and the checkbox view with its larger, darker caption.
+ */
+.bizproc-fields-bool__caption {
+	margin-left: calc(var(--ui-space-inline-sm) - var(--ui-space-inline-xs));
+	font-size: var(--ui-font-size-sm);
+	line-height: 17px;
+	color: var(--ui-color-design-outline-content-label);
+}
+
+/* The 34px line holds the flag as well: the remove button of a row is that tall and centres its cross,
+   so a flag on the same line stands level with the cross. */
+.bizproc-fields-bool-row--named {
+	min-height: 34px;
+}
+
+.bizproc-fields-bool-row--checkbox > .bizproc-fields-bool__caption {
+	font-size: var(--ui-font-size-lg);
+	line-height: var(--ui-font-line-height-md);
+	color: var(--ui-color-base-2);
+	cursor: pointer;
+}
+
+/* The name of the group off the screen and still the name of its <fieldset> (see BoolField.render). */
+legend.bizproc-fields-bool__group-name--hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* The rows of a multiple field follow one another without a gap: each row is already the 34px line.
+   The add button below them keeps the gap the core gives it. */
+.bizproc-fields-multiple.bizproc-fields-bool__rows {
+	gap: 0;
+}
+
+.bizproc-fields-bool__rows > .bizproc-fields-multiple__add {
+	margin-top: var(--ui-space-stack-xs);
 }

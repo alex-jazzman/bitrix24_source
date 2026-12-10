@@ -80,6 +80,14 @@ declare namespace BX.Crm.SettingsHub.Application {
 				type: BX.Vue3.PropType<ConfigTarget | null>;
 				default: null;
 			};
+			unavailable: {
+				type: BooleanConstructor;
+				default: boolean;
+			};
+			disabledReason: {
+				type: BX.Vue3.PropType<string | null>;
+				default: null;
+			};
 		}>, Object, {}, {
 			titleId(): string;
 		}, {}, BX.Vue3.ComponentOptionsMixin, BX.Vue3.ComponentOptionsMixin, "activate"[], "activate", BX.Vue3.PublicProps, Readonly<BX.Vue3.ExtractPropTypes<{
@@ -99,11 +107,21 @@ declare namespace BX.Crm.SettingsHub.Application {
 				type: BX.Vue3.PropType<ConfigTarget | null>;
 				default: null;
 			};
+			unavailable: {
+				type: BooleanConstructor;
+				default: boolean;
+			};
+			disabledReason: {
+				type: BX.Vue3.PropType<string | null>;
+				default: null;
+			};
 		}>> & Readonly<{
 			onActivate?: ((...args: any[]) => any) | undefined;
 		}>, {
 			target: ConfigTarget | null;
+			unavailable: boolean;
 			description: string;
+			disabledReason: string | null;
 		}, {}, {
 			CrmSettingsHubSettingField: BX.Vue3.DefineComponent<BX.Vue3.ExtractPropTypes<{
 				title: {
@@ -126,7 +144,15 @@ declare namespace BX.Crm.SettingsHub.Application {
 					type: BooleanConstructor;
 					default: boolean;
 				};
+				disabledReason: {
+					type: BX.Vue3.PropType<string | null>;
+					default: null;
+				};
 			}>, Object, {}, {
+				hintParams(): {
+					text: string;
+				} | null;
+				disabledReasonId(): string | null;
 				hasControl(): boolean;
 				unavailableTestId(): string | null;
 			}, {}, {
@@ -156,10 +182,15 @@ declare namespace BX.Crm.SettingsHub.Application {
 					type: BooleanConstructor;
 					default: boolean;
 				};
+				disabledReason: {
+					type: BX.Vue3.PropType<string | null>;
+					default: null;
+				};
 			}>> & Readonly<{}>, {
 				unavailable: boolean;
 				titleId: string;
 				description: string;
+				disabledReason: string | null;
 				showChevron: boolean;
 			}, {}, {
 				BIcon: {
@@ -245,7 +276,21 @@ declare namespace BX.Crm.SettingsHub.Application {
 					mounted(): void;
 					template: string;
 				};
-			}, {}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
+			}, {
+				unavailableHint: {
+					mounted(element: HTMLElement, binding: Readonly<{
+						value: Readonly<{
+							text: string;
+						}> | null;
+					}>): void;
+					updated(element: HTMLElement, binding: Readonly<{
+						value: Readonly<{
+							text: string;
+						}> | null;
+					}>): void;
+					beforeUnmount(element: HTMLElement): void;
+				};
+			}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
 			CrmSettingsHubSettingRow: BX.Vue3.DefineComponent<BX.Vue3.ExtractPropTypes<{
 				action: {
 					type: BX.Vue3.PropType<SettingRowAction | null>;

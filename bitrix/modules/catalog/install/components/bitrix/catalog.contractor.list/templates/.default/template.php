@@ -1,6 +1,7 @@
 <?php
 
 use Bitrix\Main\Localization\Loc;
+use Bitrix\Main\Web\Json;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
@@ -59,6 +60,9 @@ $APPLICATION->IncludeComponent(
 		BX.SidePanel.Instance.open(
 			url,
 			{
+				title: id && parseInt(id)
+					? <?= Json::encode(Loc::getMessage('CATALOG_CONTRACTOR_LIST_EDIT_SLIDER_ARIA')) ?>
+					: <?= Json::encode(Loc::getMessage('CATALOG_CONTRACTOR_LIST_CREATE_SLIDER_ARIA')) ?>,
 				allowChangeHistory: false,
 				events: {
 					onDestroy: function(event)

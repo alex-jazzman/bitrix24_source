@@ -57,3 +57,16 @@ $arActivityDescription =
 		->setIcon('PHONE_OUT')
 		->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'callee_number',
+			'path' => ['Number'],
+			'field' => 'Number',
+			'emptyValue' => '',
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

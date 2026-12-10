@@ -1,6 +1,7 @@
-import './icon-button.css';
-import { computed, toRefs, toValue } from 'ui.vue3';
 import { BIcon } from 'ui.icon-set.api.vue';
+import { computed, toRefs, toValue } from 'ui.vue3';
+
+import './icon-button.css';
 
 export type IconButtonSetup = {
 	iconName: string,
@@ -31,6 +32,10 @@ export const IconButton = {
 		iconName: {
 			type: String,
 			default: '',
+		},
+		ariaLabel: {
+			type: String,
+			default: null,
 		},
 		size: {
 			type: [Number, String],
@@ -78,6 +83,7 @@ export const IconButton = {
 		<button
 			:class="iconButtonClassNames"
 			:style="iconButtonStyle"
+			:aria-label="ariaLabel"
 		>
 			<slot>
 				<BIcon

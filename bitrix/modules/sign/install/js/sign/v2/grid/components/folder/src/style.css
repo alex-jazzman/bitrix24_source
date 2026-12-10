@@ -69,3 +69,68 @@
 	margin-top: 5%;
 	color: var(--ui-color-base-70, #525c69);
 }
+
+.sign-folder-delete-confirmation__message[aria-busy="true"] {
+	display: flex;
+	justify-content: center;
+	min-height: 32px;
+}
+
+.sign-folder-usages {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	margin-top: var(--ui-space-stack-xl);
+	color: var(--ui-color-base-2);
+	text-align: left;
+}
+
+.sign-folder-usages__item {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-xs);
+}
+
+.sign-folder-usages__link {
+	color: var(--ui-color-accent-main-link);
+	cursor: pointer;
+}
+
+.sign-folder-usages__advice {
+	color: var(--ui-color-base-3);
+}
+
+.sign-folder-usages__places-checking {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.sign-folder-usages__places-checking-loader {
+	box-sizing: border-box;
+	width: 16px;
+	height: 16px;
+	border: 2px solid var(--ui-color-base-5);
+	border-top-color: var(--ui-color-accent-main-primary);
+	border-radius: var(--ui-border-radius-circle);
+	animation: sign-folder-usages-spin 0.8s linear infinite;
+}
+
+@keyframes sign-folder-usages-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.sign-folder-usages__places-list {
+	margin: 0;
+	padding-left: 1.25em;
+}
+
+.sign-folder-usages__places-item {
+	margin: var(--ui-space-stack-3xs) 0;
+}
+
+.sign-folder-usages__note {
+	color: var(--ui-color-base-3);
+}

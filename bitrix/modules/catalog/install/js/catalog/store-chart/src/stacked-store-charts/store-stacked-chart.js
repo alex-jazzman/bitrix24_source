@@ -2,7 +2,7 @@
 
 import {TSeries, TColumn, TChartProps} from "../types/chart";
 import {StackedBarChart} from "../charts/stacked-bar-chart";
-import {Extension, Tag, Loc} from "main.core";
+import {Extension, Event, Tag, Loc} from "main.core";
 import {CurrencyCore} from "currency.currency-core";
 import './store-stacked-chart.css';
 
@@ -86,14 +86,32 @@ export class StoreStackedChart<StoreData>
 			isCommonChart: this.isCommonChart(),
 			seriesList: this.getChartSeries(),
 			columns: this.getChartColumns(this.properties.stores),
+			accessibleName: this.getAccessibleName(),
+			formatValue: this.formatByCurrency.bind(this),
 		};
+	}
+
+	getAccessibleName(): string
+	{
+		return '';
 	}
 
 	getHelpdeskButton(code: string): HTMLElement
 	{
-		return Tag.render`
-			<div onclick='top.BX.Helper.show("redirect=detail&code=${code}")' class="how-it-works-guide-link">${Loc.getMessage('STORE_CHART_HINT_TITLE')}</div>
+		const button = Tag.render`
+			<div role="button" tabindex="0" class="how-it-works-guide-link">${Loc.getMessage('STORE_CHART_HINT_TITLE')}</div>
 		`;
+		const showHelp = () => top.BX.Helper.show(`redirect=detail&code=${code}`);
+		Event.bind(button, 'click', showHelp);
+		Event.bind(button, 'keydown', (event: KeyboardEvent) => {
+			if (event.key === 'Enter' || event.key === ' ')
+			{
+				event.preventDefault();
+				showHelp();
+			}
+		});
+
+		return button;
 	}
 
 	getChartLabel(): string | null

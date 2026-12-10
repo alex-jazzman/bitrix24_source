@@ -76,3 +76,55 @@ export const PATCH_PERSISTENCE_MAX_SIZE = 5 * 1024 * 1024; // 5 MB
  */
 export const MAX_IMAGE_SIZE = 5 * 1024 * 1024 * 1024; // 5 GB
 export const MAX_FILE_SIZE = 5 * 1024 * 1024 * 1024; // 5 GB
+
+/**
+ * Print: the longest wait for images, video frames and diagrams before the print dialog opens anyway.
+ */
+export const PRINT_PREPARE_TIMEOUT_MS = 30000; // 30 s
+
+/**
+ * Markdown import: the closed set of its failures. Do not extend without updating every switch/if that
+ * maps codes to user-facing messages (document-page.js).
+ *
+ * The file-validation codes are copied by the document-io extension; so are ACCESS and NETWORK, which
+ * its server conversion raises as well. READ_ONLY is raised by the editor alone.
+ */
+export const ImportMdErrorCode = Object.freeze({
+	INVALID_EXTENSION: 'INVALID_EXTENSION',
+	FILE_TOO_LARGE: 'FILE_TOO_LARGE',
+	UNREADABLE: 'UNREADABLE',
+	EMPTY: 'EMPTY',
+	TOO_MANY_ROWS: 'TOO_MANY_ROWS',
+	TOO_MANY_CELLS: 'TOO_MANY_CELLS',
+	RESULT_TOO_LARGE: 'RESULT_TOO_LARGE',
+	DAMAGED: 'DAMAGED',
+	PASSWORD: 'PASSWORD',
+	BUSY: 'BUSY',
+	RATE_LIMIT: 'RATE_LIMIT',
+	ACCESS: 'ACCESS',
+	READ_ONLY: 'READ_ONLY',
+	NETWORK: 'NETWORK',
+	NO_TEXT: 'NO_TEXT',
+	TOO_MANY_PAGES: 'TOO_MANY_PAGES',
+	FORMAT_UNAVAILABLE: 'FORMAT_UNAVAILABLE',
+	SERVER_ERROR: 'SERVER_ERROR',
+	DISK_ACCESS: 'DISK_ACCESS',
+});
+
+/**
+ * The gradient the mark of BitrixGPT is painted with, kept in one copy: the toolbar button and the
+ * button next to a selection are the same product reached two ways, and a mark that differs between
+ * them is two products.
+ *
+ * It has to reach the glyph inline, through the `color` prop of either icon API — styles/editor.css
+ * paints every icon-set glyph of those buttons with currentColor, and a class of ours would lose to
+ * that. Same value as the design system's own (ui/install/js/ui/system/menu/src/menu-item.css).
+ */
+export const BITRIX_GPT_GRADIENT = [
+	'linear-gradient(264.09deg',
+	'var(--ui-color-design-outline-bitrix-gpt-content-gradient-5) 1.67%',
+	'var(--ui-color-design-outline-bitrix-gpt-content-gradient-4) 21.82%',
+	'var(--ui-color-design-outline-bitrix-gpt-content-gradient-3) 52.44%',
+	'var(--ui-color-design-outline-bitrix-gpt-content-gradient-2) 76.41%',
+	'var(--ui-color-design-outline-bitrix-gpt-content-gradient-1) 97.21%)',
+].join(', ');

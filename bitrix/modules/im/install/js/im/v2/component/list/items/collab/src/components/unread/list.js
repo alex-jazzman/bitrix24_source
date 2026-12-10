@@ -1,14 +1,13 @@
 import { type JsonObject } from 'main.core';
-import { type BaseEvent, type EventEmitter } from 'main.core.events';
+import { type EventEmitter } from 'main.core.events';
 import { markRaw } from 'ui.vue3';
 
 import { BaseRecentList } from 'im.v2.component.list.items.base';
 import { ActiveCallList } from 'im.v2.component.list.items.elements.active-call-list';
 import { RecentEmptyState } from 'im.v2.component.list.items.elements.empty-state';
-import { EventType, RecentType } from 'im.v2.const';
 import { DraftManager } from 'im.v2.lib.draft';
+import { RecentManager } from 'im.v2.lib.recent';
 import { type ImModelCallItem, type ImModelRecentItem } from 'im.v2.model';
-import { UnreadModeManager } from 'im.v2.lib.unread-mode';
 
 import { CollabRecentMenu } from '../../classes/context-menu';
 import { CollabService } from '../../classes/services/collab.js';
@@ -17,6 +16,15 @@ import { CollabService } from '../../classes/services/collab.js';
 export const CollabUnreadList = {
 	name: 'CollabUnreadList',
 	components: { ActiveCallList, BaseRecentList, RecentEmptyState },
+	props: {
+		// The folder of the tab, resolved by the container. Optional here, unlike in the lists that
+		// serve a folder and nothing else: the container renders this tab with no folder as well, and
+		// then the list keeps the behaviour it had before folders - the plain tail and the row flags.
+		folderId: {
+			type: Number,
+			default: null,
+		},
+	},
 	emits: ['selectChat'],
 	data(): JsonObject
 	{
@@ -30,39 +38,25 @@ export const CollabUnreadList = {
 	computed: {
 		collection(): ImModelRecentItem[]
 		{
-			return this.$store.getters['recent/getSortedUnreadCollection']({ type: RecentType.collab });
+			return this.getCollabUnreadService().getCollection();
+		},
+		pinnedIds(): Set<string>
+		{
+			return RecentManager.getPinnedIds(this.collection, this.folderId);
 		},
 	},
 	async created()
 	{
 		this.contextMenuManager = markRaw(new CollabRecentMenu({ emitter: this.getEmitter() }));
 
-		this.clearCollection();
 		await this.loadInitialItems();
 		void DraftManager.getInstance().initDraftHistory();
-
-		this.getEmitter().subscribe(EventType.dialog.onCloseChat, this.onCloseChat);
 	},
 	beforeUnmount()
 	{
 		this.contextMenuManager.destroy();
-
-		this.getEmitter().unsubscribe(EventType.dialog.onCloseChat, this.onCloseChat);
 	},
 	methods: {
-		clearCollection()
-		{
-			this.$store.dispatch('recent/clearUnreadCollection', { type: RecentType.collab });
-		},
-		onCloseChat(event: BaseEvent<{ dialogId: string }>)
-		{
-			const { dialogId } = event.getData();
-
-			UnreadModeManager.removeItemFromList({
-				recentSections: [RecentType.collab],
-				dialogId,
-			});
-		},
 		async loadInitialItems()
 		{
 			if (this.firstPageLoaded || this.isLoading)
@@ -106,6 +100,7 @@ export const CollabUnreadList = {
 			const context = {
 				dialogId: item.dialogId,
 				recentItem: item,
+				folderId: this.folderId,
 			};
 
 			this.contextMenuManager.openMenu(context, {
@@ -121,7 +116,7 @@ export const CollabUnreadList = {
 		{
 			if (!this.service)
 			{
-				this.service = new CollabService({ unreadMode: true });
+				this.service = new CollabService({ unreadMode: true, folderId: this.folderId });
 			}
 
 			return this.service;
@@ -138,6 +133,8 @@ export const CollabUnreadList = {
 	template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"
@@ -152,8 +149,9 @@ export const CollabUnreadList = {
 				<ActiveCallList :listIsScrolled="listIsScrolled" @onCallClick="onCallClick" />
 			</template>
 			<template #empty-state>
-				<RecentEmptyState 
-					:title="loc('IM_LIST_COLLAB_UNREAD_EMPTY_STATE_TITLE')" 
+				<RecentEmptyState
+					data-testid="collab-unread-empty-state"
+					:title="loc('IM_LIST_COLLAB_UNREAD_EMPTY_STATE_TITLE')"
 					:subtitle="loc('IM_LIST_COLLAB_UNREAD_EMPTY_STATE_SUBTITLE')"
 				/>
 			</template>

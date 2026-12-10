@@ -10,6 +10,7 @@ return [
 		'im:messenger/lib/emitter',
 		'im:messenger/lib/helper',
 		'im:messenger/lib/logger',
+		'im:messenger/lib/mute',
 	],
 	'bundle' => [
 		'./src/base',

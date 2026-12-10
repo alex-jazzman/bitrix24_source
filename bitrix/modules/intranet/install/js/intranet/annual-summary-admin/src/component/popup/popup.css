@@ -1,0 +1,21 @@
+.intranet-annual-summary-popup-window .bx-core-adm-dialog-content {
+	max-width: calc(100vw - 80px);
+	max-height: 60dvh;
+}
+
+.intranet-annual-summary-popup {
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.intranet-annual-summary-popup__content {
+	max-height: 60dvh;
+	overflow-y: auto;
+	overflow-wrap: anywhere;
+	padding: var(--ui-space-inset-xs);
+}
+
+.intranet-annual-summary-popup .intranet-annual-summary-list__super {
+	color: var(--ui-color-accent-main-success);
+}

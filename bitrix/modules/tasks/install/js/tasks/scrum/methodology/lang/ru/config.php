@@ -17,3 +17,4 @@ $MESS["TSF_TEAM_SPEED_DIAGRAM"] = "Диаграмма сгорания зада�
 $MESS["TSF_MIGRATION_TITLE"] = "Перенести данные из другой системы";
 $MESS["TSF_MIGRATION_LABEL"] = "Миграция";
 $MESS["TSF_DOD_TITLE_NEW"] = "DoD";
+$MESS["TSM_ACCESSIBLE_TITLE"] = "Элементы Скрама";

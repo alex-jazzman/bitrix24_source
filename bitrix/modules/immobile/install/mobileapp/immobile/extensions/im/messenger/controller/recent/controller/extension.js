@@ -27,6 +27,9 @@ jn.define('im/messenger/controller/recent/controller', (require, exports, module
 		primarySync: 'primary-sync',
 	});
 
+	// how many labels of updates the guard of the full first page remembers
+	const FULL_FIRST_PAGE_LABEL_MEMORY = 20;
+
 	/**
 	 * @class RecentController
 	 */
@@ -48,12 +51,26 @@ jn.define('im/messenger/controller/recent/controller', (require, exports, module
 		#pendingRefreshRequest = null;
 
 		/**
+		 * Labels the full request of the tab has already been made for. One update - or one first
+		 * page loaded outside an update - gets no more than one such request, whichever source asks
+		 * for it: a failed light answer or a broken changelog. The label of an update is issued by the
+		 * refresher and handed over explicitly, so the guard and the update can not disagree.
+		 *
+		 * @type {Set<number|string>}
+		 */
+		#fullFirstPageRefreshIds = new Set();
+
+		/** @type {number} */
+		#localLoadCounter = 0;
+
+		/**
 		 * @param {RecentLocator} locator
 		 */
 		constructor(locator)
 		{
 			/** @type {RecentLocator} */
 			this.locator = locator;
+			this.locator.add('controller', this);
 			this.id = locator.get('id');
 
 			const loggerContext = `${locator.get('id')} ${this.constructor.name}`;
@@ -79,6 +96,7 @@ jn.define('im/messenger/controller/recent/controller', (require, exports, module
 			this.recentInitPerfPoint = new PerfPoint('recent-init', this.id).start();
 
 			this.locator.get('emitter').emit(RecentEventType.onInit, []);
+			this.#subscribeActiveCall();
 			const { promise, resolve } = createPromiseWithResolvers();
 			this.initPromise = promise;
 
@@ -298,7 +316,7 @@ jn.define('im/messenger/controller/recent/controller', (require, exports, module
 
 		/**
 		 * @param {string} mode
-		 * @return {null|string}
+		 * @return {null|string|string[]}
 		 */
 		getRefreshMethod(mode)
 		{
@@ -333,14 +351,17 @@ jn.define('im/messenger/controller/recent/controller', (require, exports, module
 
 		/**
 		 * @param {RefreshModeType} mode
+		 * @param {number|string} [refreshId] label of the update, issued by the refresher
 		 * @return {(function(*): Promise<void>)}
 		 */
-		getRefreshHandler(mode)
+		getRefreshHandler(mode, refreshId)
 		{
 			// the refresher asks for this handler and builds the request options in the same synchronous
 			// step, so the ticket belongs to one request: the options build writes the filter that
 			// request carries into it, and the response below is processed with that filter.
-			// The context built here is the fallback of that workaround, see #pendingRefreshRequest
+			// The context built here is the fallback of that workaround, see #pendingRefreshRequest.
+			// getRefreshOptions must run right after this call: the light-request flag is written into
+			// the context it fills, and a response bound to the fallback context is judged as a full one
 			const refreshRequest = { context: this.#buildInitRequestContext() };
 			this.#pendingRefreshRequest = refreshRequest;
 
@@ -388,8 +409,13 @@ jn.define('im/messenger/controller/recent/controller', (require, exports, module
 
 							const serverLoad = this.locator.get('server-load');
 							serverLoad.bindInitResultContext?.(refreshResult, refreshRequest.context);
-							await serverLoad.handleInitResult(mode, refreshResult);
+							const outcome = await serverLoad.handleInitResult(mode, refreshResult);
 							refreshPerfPoint.endPoint('server-load');
+
+							if (outcome?.isFullListRequired === true)
+							{
+								await this.requestFullFirstPage(refreshId);
+							}
 						}
 						catch (error)
 						{
@@ -532,13 +558,80 @@ jn.define('im/messenger/controller/recent/controller', (require, exports, module
 			}
 		}
 
-		async #loadFirstPageFromServer(mode)
+		/**
+		 * One full request of the first page of the tab, the safety net of a light answer that failed
+		 * and of a changelog found broken. The batch of the update is not repeated - only the page of
+		 * the tab is asked for, and with the full method: the request carries `forceFullList`, so it
+		 * can not go light and its own answer is never acted upon.
+		 *
+		 * The label is that of the update the request belongs to. A second call with the same label
+		 * requests nothing, and a call without a label refuses: a safety net without an owner is the
+		 * way to a doubled request.
+		 *
+		 * @param {number|string} refreshId
+		 * @return {Promise<void>}
+		 */
+		async requestFullFirstPage(refreshId)
+		{
+			if (!Type.isNumber(refreshId) && !Type.isStringFilled(refreshId))
+			{
+				this.logger.error('requestFullFirstPage: no label of the update, the request is refused', refreshId);
+
+				return;
+			}
+
+			if (this.#fullFirstPageRefreshIds.has(refreshId))
+			{
+				this.logger.log('requestFullFirstPage: already requested for the update', refreshId);
+
+				return;
+			}
+
+			if (!this.locator.has('server-load'))
+			{
+				return;
+			}
+
+			this.#rememberFullFirstPageRefreshId(refreshId);
+			this.logger.warn('requestFullFirstPage: the full first page is requested', refreshId);
+
+			await this.#loadFirstPageFromServer(RefreshMode.resume, { forceFullList: true });
+		}
+
+		/**
+		 * A label is asked about only while its update lasts, so the memory keeps the latest ones.
+		 *
+		 * @param {number|string} refreshId
+		 */
+		#rememberFullFirstPageRefreshId(refreshId)
+		{
+			this.#fullFirstPageRefreshIds.add(refreshId);
+			if (this.#fullFirstPageRefreshIds.size > FULL_FIRST_PAGE_LABEL_MEMORY)
+			{
+				const [oldest] = this.#fullFirstPageRefreshIds;
+				this.#fullFirstPageRefreshIds.delete(oldest);
+			}
+		}
+
+		/**
+		 * Outside an update - a tab opened with a resume mode - the first page may go light too, so a
+		 * load of its own is guarded by a label of its own.
+		 *
+		 * @param {RefreshModeType} mode
+		 * @param {object} [params]
+		 * @param {boolean} [params.forceFullList] the full method only, the request of the safety net
+		 * @return {Promise<void>}
+		 */
+		async #loadFirstPageFromServer(mode, { forceFullList = false } = {})
 		{
 			try
 			{
-				const method = this.locator.get('server-load').getInitRequestMethod(mode);
+				// the loader answers with one method, with a set of them or with nothing at all
+				const methodList = [].concat(
+					this.locator.get('server-load').getInitRequestMethod(mode, { forceFullList }) ?? [],
+				);
 
-				if (Type.isNull(method))
+				if (methodList.length === 0)
 				{
 					await this.locator.get('server-load').loadFirstPage?.();
 					if (mode === RefreshMode.startUp)
@@ -549,11 +642,11 @@ jn.define('im/messenger/controller/recent/controller', (require, exports, module
 					return;
 				}
 
-				const requestContext = this.#buildInitRequestContext();
+				const requestContext = { ...this.#buildInitRequestContext(), forceFullList };
 				const options = this.locator.get('server-load').getInitRequestOptions(mode, requestContext);
 				const result = await runAction(RestMethod.immobileMessengerLoad, {
 					data: {
-						methodList: [method],
+						methodList,
 						options,
 					},
 				});
@@ -564,12 +657,36 @@ jn.define('im/messenger/controller/recent/controller', (require, exports, module
 				}
 
 				this.locator.get('server-load').bindInitResultContext?.(result, requestContext);
-				await this.locator.get('server-load').handleInitResult(mode, result);
+				const outcome = await this.locator.get('server-load').handleInitResult(mode, result);
+
+				// the answer of the safety net is not judged: it was asked for in full
+				if (!forceFullList && outcome?.isFullListRequired === true)
+				{
+					this.#localLoadCounter += 1;
+					await this.requestFullFirstPage(`local-${this.#localLoadCounter}`);
+				}
 			}
 			catch (error)
 			{
 				this.logger.error('loadFirstPageFromServer error', error);
 			}
+		}
+
+		/**
+		 * @desc Subscribed on the startup signal of the tab and not in #afterFirstServerPageLoad like
+		 * the invite banner: the row of a call in progress must reach the list before the first server
+		 * page, and the full replace of the snapshot of the quick start must already have its owner.
+		 * The unsubscribe goes the usual way - destroy() removes every service of the tab from the
+		 * subscription manager, and that calls unsubscribeEvents().
+		 */
+		#subscribeActiveCall()
+		{
+			if (!this.locator.has('active-call'))
+			{
+				return;
+			}
+
+			this.locator.get('active-call').subscribeEvents();
 		}
 
 		#afterFirstServerPageLoad()

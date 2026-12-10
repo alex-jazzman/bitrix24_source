@@ -25,3 +25,9 @@
 	font-size: inherit;
 	z-index: auto;
 }
+
+.bizproc-task-file-field__refusal {
+	margin-top: var(--ui-space-stack-xs);
+	color: var(--ui-color-text-alert);
+	font-size: var(--ui-font-size-sm);
+}

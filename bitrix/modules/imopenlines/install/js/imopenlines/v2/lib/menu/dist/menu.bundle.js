@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.OpenLines = this.BX.OpenLines || {};
 this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
-(function (exports, main_core, im_v2_const, im_v2_lib_layout, im_v2_lib_menu, im_v2_lib_utils) {
+(function (exports, main_core, im_v2_const, im_v2_lib_folder, im_v2_lib_layout, im_v2_lib_menu, im_v2_lib_utils) {
 	'use strict';
 
 	const OPENLINES_PAGE_PATH = '/online/?IM_LINES=';
@@ -31,7 +31,7 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 		#getLayoutName() {
 			const chat = this.store.getters['chats/get'](this.context.dialogId);
 			const isOpenLinesChat = chat && chat.type === im_v2_const.ChatType.lines;
-			return isOpenLinesChat ? im_v2_const.Layout.openlinesV2 : im_v2_const.Layout.chat;
+			return isOpenLinesChat ? im_v2_const.Layout.openlinesV2 : im_v2_lib_folder.FolderManager.getRegularChatsLayout().name;
 		}
 		#getOpenItemInNewTab() {
 			return {
@@ -45,5 +45,5 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 
 	exports.RecentContextMenu = RecentContextMenu;
 
-})(this.BX.OpenLines.v2.Lib = this.BX.OpenLines.v2.Lib || {}, BX, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.OpenLines.v2.Lib = this.BX.OpenLines.v2.Lib || {}, BX, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=menu.bundle.js.map

@@ -3975,10 +3975,30 @@ this.BX.UI = this.BX.UI || {};
 	const createVideoPreview = (blob, options = DEFAULT_VIDEO_PREVIEW_OPTIONS, seekTime = 10) => {
 		return new Promise((resolve, reject) => {
 			const video = document.createElement('video');
-			video.setAttribute('src', URL.createObjectURL(blob));
+			const objectUrl = URL.createObjectURL(blob);
+			let released = false;
+			const release = () => {
+				if (released) {
+					return;
+				}
+				released = true;
+				main_core.Event.unbindAll(video);
+				video.removeAttribute('src');
+				video.load();
+				URL.revokeObjectURL(objectUrl);
+			};
+			const succeed = result => {
+				release();
+				resolve(result);
+			};
+			const fail = error => {
+				release();
+				reject(error);
+			};
+			video.setAttribute('src', objectUrl);
 			video.load();
 			main_core.Event.bind(video, 'error', error => {
-				reject(error || 'Error while loading video file');
+				fail(error || 'Error while loading video file');
 			});
 			main_core.Event.bind(video, 'loadedmetadata', () => {
 				video.currentTime = video.duration < seekTime ? 0 : seekTime;
@@ -3992,7 +4012,7 @@ this.BX.UI = this.BX.UI || {};
 						targetHeight
 					} = getResizedImageSize(imageData, options);
 					if (!targetWidth || !targetHeight) {
-						reject();
+						fail();
 						return;
 					}
 					const canvas = createImagePreviewCanvas(video, targetWidth, targetHeight);
@@ -4001,13 +4021,13 @@ this.BX.UI = this.BX.UI || {};
 						mimeType = 'image/jpeg'
 					} = options;
 					convertCanvasToBlob(canvas, mimeType, quality).then(previewBlob => {
-						resolve({
+						succeed({
 							preview: previewBlob,
 							width: targetWidth,
 							height: targetHeight
 						});
 					}).catch(() => {
-						reject();
+						fail();
 					});
 				});
 			});

@@ -7,6 +7,7 @@ import { byType } from './mention-type-registry';
 import { openLinkNative } from '../../utils/open-link';
 import { buildInternalDocumentUrl } from '../../utils/internal-link';
 import { createMentionSnapshot } from '../../utils/resolve-mentions';
+import { unmountVueApp } from '../../utils/unmount-vue-app';
 
 /**
  * ProseMirror NodeView that mounts a Vue MentionChip for noteMention nodes.
@@ -54,7 +55,16 @@ export class MentionNodeView
 
 	#buildPresentationAttrs(): Object
 	{
-		const fallbackLabel = this.node.attrs.entityType === 'document' ? this.node.attrs.label : null;
+		// The label in the node was written by an author of the portal, about an object of the portal,
+		// and nobody has checked whether a visitor may see it - the document it names can belong to
+		// another knowledge base altogether. So in the public circuit the answer of the server is the
+		// only source of a caption: until it comes the chip stays pending, and if it says nothing the
+		// chip reads "unavailable". Combat keeps the fallback it always had.
+		const isPublicMode = this.options?.isPublicMode === true;
+		const fallbackLabel = !isPublicMode && this.node.attrs.entityType === 'document'
+			? this.node.attrs.label
+			: null
+		;
 		const fallbackAvailable = fallbackLabel ? true : null;
 		const snapshot = this.#projectionSnapshot ?? this.#initialSnapshot;
 
@@ -73,7 +83,14 @@ export class MentionNodeView
 	{
 		const { entityType, entityId } = this.node.attrs;
 		const id = Number(entityId);
-		if (entityType !== 'document' || !Number.isInteger(id) || id <= 0)
+		// The cache of titles is filled by the answers of the combat circuit and outlives the page. A
+		// visitor gets nothing from it: what is drawn to them comes from the public answer alone.
+		if (
+			this.options?.isPublicMode === true
+			|| entityType !== 'document'
+			|| !Number.isInteger(id)
+			|| id <= 0
+		)
 		{
 			return null;
 		}
@@ -141,6 +158,9 @@ export class MentionNodeView
 				return {
 					attrs: nodeView.#buildPresentationAttrs(),
 					navigationPending: false,
+					// The chip refuses the caption of an unavailable mention in the public circuit, so
+					// it is told which circuit it is drawn in.
+					isPublicMode: nodeView.options?.isPublicMode === true,
 					// Passed to the chip so it can gate keyboard/tabindex enhancements.
 					// Reactive: updated by MentionNodeView.update() when editor state changes.
 					isEditable: nodeView.editor.isEditable,
@@ -169,6 +189,16 @@ export class MentionNodeView
 					// (mobile app: native card via the bridge).
 					if (entry.navKind === 'internal-link')
 					{
+						const isPublicMode = nodeView.options?.isPublicMode === true;
+						// The combat address /note/document/{id}/ leads inside the portal, so in the
+						// public circuit it is never assembled here: a mention arrives either with an
+						// address of its own or with none at all, and none means "no navigation" - a
+						// silent stop, not a refusal shown to the reader.
+						if (isPublicMode && !Type.isStringFilled(url))
+						{
+							return;
+						}
+
 						const internalUrl = url || (
 							entityType === 'document' && Number(entityId) > 0
 								? buildInternalDocumentUrl(entityId)
@@ -247,6 +277,7 @@ export class MentionNodeView
 					:is-editable="isEditable"
 					:allow-unavailable-activation="attrs.entityType === 'document' && Number(attrs.entityId) > 0"
 					:navigation-pending="navigationPending"
+					:is-public-mode="isPublicMode"
 					@click="handleClick"
 					@auxclick="handleClick"
 				/>
@@ -364,7 +395,7 @@ export class MentionNodeView
 		this.#unsubscribeProjection = null;
 		this.#editDialog?.destroy();
 		this.#editDialog = null;
-		this.app?.unmount();
+		unmountVueApp(this.app, this.dom);
 		this.app = null;
 		this.vm = null;
 	}

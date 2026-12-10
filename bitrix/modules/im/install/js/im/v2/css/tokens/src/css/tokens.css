@@ -5,11 +5,16 @@
 	--im-messenger__navigation_width: 82px;
 	--im-messenger__folder-panel_width: 70px;
 	--im-messenger__list_width: 400px;
+	/* the avatar strip the chat list is reduced to: beside the nested list drawer and in a layout
+	   too narrow to keep the list expanded next to the thread panel */
+	--im-messenger__list_width_compact: 68px;
 	--im-messenger__list_border-color: #E6E7E9;
 	--im-messenger__list_padding-inline: 13px;
 	--im-messenger__header_height: 64px;
 	--im-messenger__textarea_height: 64px;
 	--im-messenger__search-input_height: 34px;
+	--im-messenger__search-input_min-width: 120px;
+	--im-messenger__player-bar_height: 71px;
 	--im-messenger__list-header_height: calc(var(--im-messenger__header_height) + 1px);
 	--im-messenger__list-header_padding: 16px var(--im-messenger__list_padding-inline) 14px;
 	--im-messenger__list-header_padding_with-filter-row: 16px var(--im-messenger__list_padding-inline) 8px;

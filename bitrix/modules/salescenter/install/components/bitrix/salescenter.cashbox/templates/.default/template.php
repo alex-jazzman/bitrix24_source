@@ -21,7 +21,8 @@ Extension::load([
 	'sidepanel',
 	'loader',
 	'ui.switcher',
-	'ui.dialogs.messagebox'
+	'ui.dialogs.messagebox',
+	'salescenter.a11y',
 ]);
 ?>
 
@@ -77,7 +78,7 @@ Extension::load([
 											$title = $arResult['handlerDescription']['title'];
 										}
 										?>
-										<div class="ui-title-3" style="margin-bottom: 0;"><?= $title ?></div>
+										<div id="salescenter-cashbox-title" class="ui-title-3" style="margin-bottom: 0;"><?= $title ?></div>
 										<div class="salescenter-main-header-feedback-container">
 											<?Bitrix\SalesCenter\Integration\Bitrix24Manager::getInstance()->renderFeedbackButton();?>
 										</div>
@@ -87,6 +88,8 @@ Extension::load([
 											<div class="salescenter-main-header-switcher-container">
 											<span data-switcher="<?=htmlspecialcharsbx(\Bitrix\Main\Web\Json::encode([
 												'id' => 'salescenter-cashbox-active',
+												'accessible' => true,
+												'ariaLabel' => Loc::getMessage('SC_CASHBOX_ACTIVE_ARIA'),
 												'checked' => (isset($arResult['data']['fields[ACTIVE]']) && $arResult['data']['fields[ACTIVE]'] !== 'N'),
 												'inputName' => "fields[ACTIVE]",
 											]))?>" class="ui-switcher"></span>
@@ -97,15 +100,35 @@ Extension::load([
 									<div class="ui-text-2" style="margin-bottom: 20px;"><?=Loc::getMessage($arResult['handlerDescription']['description'])?></div>
 									<div class="salescenter-button-container">
 										<?php if (mb_strtolower($arResult['handler']) === mb_strtolower('\Bitrix\Sale\Cashbox\CashboxCheckbox')): ?>
-											<a class="ui-link ui-link-dashed" onclick="BX.Salescenter.Manager.openHowToConfigCheckboxCashBox(event);"><?=Loc::getMessage('SC_CASHBOX_LINK_CONNECT')?></a>
+											<button
+												type="button"
+												class="ui-link ui-link-dashed salescenter-cashbox-link-button salescenter-a11y-focusable"
+												onclick="BX.Salescenter.Manager.openHowToConfigCheckboxCashBox(event);"
+											><?=Loc::getMessage('SC_CASHBOX_LINK_CONNECT')?></button>
 										<?php elseif (mb_strtolower($arResult['handler']) === mb_strtolower('\Bitrix\Sale\Cashbox\CashboxBusinessRu')): ?>
-											<a class="ui-link ui-link-dashed" onclick="BX.Salescenter.Manager.openHowToConfigBusinessRuCashBox(event);"><?=Loc::getMessage('SC_CASHBOX_BUSINESSRU_LINK_CONNECT')?></a>
+											<button
+												type="button"
+												class="ui-link ui-link-dashed salescenter-cashbox-link-button salescenter-a11y-focusable"
+												onclick="BX.Salescenter.Manager.openHowToConfigBusinessRuCashBox(event);"
+											><?=Loc::getMessage('SC_CASHBOX_BUSINESSRU_LINK_CONNECT')?></button>
 										<?php elseif (mb_strtolower($arResult['handler']) === mb_strtolower('\Bitrix\Sale\Cashbox\CashboxRobokassa')): ?>
-											<a class="ui-link ui-link-dashed" onclick="BX.Salescenter.Manager.openHowToConfigRobokassaCashBox(event);"><?=Loc::getMessage('SC_CASHBOX_ROBOKASSA_LINK_CONNECT')?></a>
+											<button
+												type="button"
+												class="ui-link ui-link-dashed salescenter-cashbox-link-button salescenter-a11y-focusable"
+												onclick="BX.Salescenter.Manager.openHowToConfigRobokassaCashBox(event);"
+											><?=Loc::getMessage('SC_CASHBOX_ROBOKASSA_LINK_CONNECT')?></button>
 										<?php elseif (mb_strtolower($arResult['handler']) === mb_strtolower('\Bitrix\Sale\Cashbox\CashboxYooKassa')): ?>
-											<a class="ui-link ui-link-dashed" onclick="BX.Salescenter.Manager.openHowToConfigYooKassaCashBox(event);"><?=Loc::getMessage('SC_CASHBOX_YOOKASSA_LINK_CONNECT')?></a>
+											<button
+												type="button"
+												class="ui-link ui-link-dashed salescenter-cashbox-link-button salescenter-a11y-focusable"
+												onclick="BX.Salescenter.Manager.openHowToConfigYooKassaCashBox(event);"
+											><?=Loc::getMessage('SC_CASHBOX_YOOKASSA_LINK_CONNECT')?></button>
 										<?php else:?>
-											<a class="ui-link ui-link-dashed" onclick="BX.Salescenter.Manager.openHowToConfigCashBox(event);"><?=Loc::getMessage('SC_CASHBOX_LINK_CONNECT')?></a>
+											<button
+												type="button"
+												class="ui-link ui-link-dashed salescenter-cashbox-link-button salescenter-a11y-focusable"
+												onclick="BX.Salescenter.Manager.openHowToConfigCashBox(event);"
+											><?=Loc::getMessage('SC_CASHBOX_LINK_CONNECT')?></button>
 										<?php endif; ?>
 									</div>
 								</div>
@@ -168,6 +191,9 @@ Extension::load([
 			data: data,
 		});
 
+		// the switchers add their inputs to the form, so they go before the form snapshot taken in init()
+		BX.UI.Switcher.initByClassName();
+
 		BX.Salescenter.Cashbox.init({
 			cashboxId: <?=intval($arResult['id']);?>,
 			form: form,
@@ -177,6 +203,5 @@ Extension::load([
 		});
 
 		BX.UI.Hint.init(container);
-		BX.UI.Switcher.initByClassName();
 	});
 </script>

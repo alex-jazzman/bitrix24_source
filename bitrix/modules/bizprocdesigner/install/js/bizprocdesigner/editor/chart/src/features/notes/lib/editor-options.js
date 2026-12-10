@@ -41,11 +41,11 @@ const EDITOR_PLUGINS = [
 
 /**
  * The height the empty field opens at, and the height it stops growing at and starts scrolling inside
- * itself. The prompt is drawn over the field and not inside it, so a field left shorter than its own
- * prompt clips it and hands an empty field a scrollbar: a caller whose prompt does not fit in the
- * default says its own height with `minHeight`.
+ * itself. A note is written in one line and grows from there, in the form of a draft as well as in
+ * the field of a reply; the prompt of both is one short line, and it is drawn over the field, so a
+ * field shorter than its prompt would clip it and hand an empty field a scrollbar.
  */
-const EDITOR_MIN_HEIGHT = 64;
+const EDITOR_MIN_HEIGHT = 28;
 const EDITOR_MAX_HEIGHT = 200;
 
 export type NoteEditorOptionsParams = {

@@ -14,11 +14,11 @@ export type TaskDto = {
 	title: string,
 	description: string,
 	descriptionChecksum: string,
-	creator: UserDto,
+	creator: TaskCreatorDto,
 	createdTs: number,
 	changedTs: number,
 	activityTs: number,
-	responsible: UserDto,
+	responsible?: ?UserDto,
 	deadlineTs: number,
 	deadlineAfter: number,
 	needsControl: boolean,
@@ -80,17 +80,23 @@ export type TaskDto = {
 	requireDeadlineChangeReason: boolean,
 	deadlineChangeReason: ?string,
 	userFields: Array<{ key: string, value: any }>,
-	multiResponsibles: UserDto[],
+	multiResponsibles?: ?UserDto[],
 	replicate: ?boolean,
+	regularityType: ?number,
 	replicateParams: ?ReplicateParamsDto,
+	replicateTemplateDeleted: ?boolean,
 	replicateTemplate: ?TaskModel,
 	forkedByTemplate: ?TaskModel,
 	mark: ?$Values<typeof Mark>,
 	/** @description Template only props */
-	responsibleCollection: UserDto[],
+	responsibleCollection?: ?UserDto[],
 	subTemplateIds: number[],
 	type: ?$Values<typeof TemplateType>,
 	permissions: ?TemplatePermissionDto[],
+};
+
+export type TaskCreatorDto = UserDto & {
+	isDeleted: ?boolean,
 };
 
 export type TaskSliderData = {
@@ -98,6 +104,7 @@ export type TaskSliderData = {
 	DESCRIPTION: string,
 	RESPONSIBLE_ID: number,
 	GROUP_ID: number,
+	STAGE_ID: number,
 	FLOW_ID: string,
 	TEMPLATE: string,
 	COPY: string,
@@ -115,6 +122,8 @@ export type TaskSliderData = {
 	MAIL_SUBJECT: string,
 	MAIL_FROM: string,
 	MAIL_DATE: string,
+	MAIL_SOURCE_TYPE: string,
+	MAIL_SOURCE_ID: string,
 	IM_CHAT_ID: number,
 	IM_MESSAGE_ID: number,
 };
@@ -142,11 +151,13 @@ export type TimerDto = {
 }
 
 export type EmailDto = {
-	id: number,
-	mailboxId: number,
+	id: ?number,
+	mailboxId: ?number,
 	taskId: number,
+	sourceType: ?('crm_activity' | 'mail_message'),
+	sourceId: ?number,
 	title: string,
-	link: string,
+	link: ?string,
 	from: string,
 	dateTs: number,
 };
@@ -192,7 +203,11 @@ export type TemplatePermissionDto = {
 
 export type ReplicateParamsDto = {
 	dailyMonthInterval: ?number;
-	deadlineOffset: null;
+	deadlineOffset: ?number;
+	deadlineType: ?string;
+	createOffset: ?number;
+	completionDelay: ?number;
+	offsetDayType: ?string;
 	endDate: ?string;
 	everyDay: number;
 	everyWeek: number;

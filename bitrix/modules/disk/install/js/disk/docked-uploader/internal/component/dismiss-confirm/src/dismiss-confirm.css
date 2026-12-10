@@ -1,0 +1,18 @@
+/* Two classes beat the color of ui.system.typography (base-1), the same trick as the
+   shared text utilities of the widget. */
+.disk-docked-uploader-dismiss-confirm__text.--secondary {
+	color: var(--ui-color-base-2);
+}
+
+.disk-docked-uploader-dismiss-confirm {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+/* The number to be cancelled: a line of its own over the text, the accent weight setting it
+   apart - no plate and no glyph around it. */
+.disk-docked-uploader-dismiss-confirm__pending {
+	display: flex;
+	align-items: center;
+}

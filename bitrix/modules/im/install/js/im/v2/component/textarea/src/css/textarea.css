@@ -15,6 +15,8 @@
 	width: 100%;
 	margin: 0 auto;
 	min-width: 0;
+	/* the anchor for what has to stand above the field: the field itself clips its own bounds */
+	position: relative;
 }
 
 .bx-im-send-panel__container > div {

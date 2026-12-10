@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, ui_iconSet_api_vue, ui_system_typography_vue, ui_iconSet_outline, tasks_v2_component_elements_fieldHoverButton, tasks_v2_component_elements_fieldAdd, tasks_v2_provider_service_taskService, main_core, tasks_v2_const, main_core_events, tasks_entitySelector, tasks_v2_core, tasks_v2_lib_entitySelectorDialog, tasks_v2_lib_idUtils, ui_system_chip_vue, tasks_v2_lib_fieldHighlighter) {
+(function (exports, ui_iconSet_api_vue, ui_system_typography_vue, ui_iconSet_outline, tasks_v2_component_elements_fieldHoverButton, tasks_v2_component_elements_fieldAdd, tasks_v2_provider_service_taskService, main_core, tasks_v2_const, main_core_events, tasks_entitySelector, tasks_v2_core, tasks_v2_lib_analytics, tasks_v2_lib_entitySelectorDialog, tasks_v2_lib_idUtils, ui_system_chip_vue, tasks_v2_lib_fieldHighlighter) {
 	'use strict';
 
 	const tagsMeta = Object.freeze({
@@ -14,6 +14,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	const dialogs = {};
 	const tagsDialog = new class {
 		#onClose;
+		#analyticsContext;
 		constructor() {
 			main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.TagDeleted, event => {
 				const {
@@ -30,6 +31,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		}
 		show(params) {
 			this.#onClose = params.onClose;
+			this.#analyticsContext = params.analyticsContext ?? null;
 			this.#fillDialog(params.taskId);
 			this.#getDialog(params.taskId).showTo(params.targetNode);
 		}
@@ -70,16 +72,45 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				popupOptions: {
 					events: {
 						onClose: () => {
+							const tagsBefore = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId)?.tags ?? [];
 							const tags = this.#getDialog(taskId).getSelectedItems().map(item => item.getTitle());
-							void tasks_v2_provider_service_taskService.taskService.update(taskId, {
+							const updatePromise = tasks_v2_provider_service_taskService.taskService.update(taskId, {
 								tags
 							});
+							if (this.#hasNewItems(tagsBefore, tags)) {
+								const analyticsContext = this.#analyticsContext;
+								void updatePromise.then(result => {
+									this.#sendAnalytics(analyticsContext, taskId, tasks_v2_provider_service_taskService.taskService.isUpdateConfirmed(taskId, result, tasks_v2_const.Endpoint.TaskUpdate));
+								}).catch(() => {
+									this.#sendAnalytics(analyticsContext, taskId, false);
+								});
+							}
 							this.#onClose?.(tags);
 						}
 					}
 				}
 			});
 			return dialogs[key];
+		}
+		#hasNewItems(before, after) {
+			const known = new Set(before);
+			return after.some(tag => !known.has(tag));
+		}
+		#sendAnalytics(context, taskId, isSuccess) {
+			if (!context) {
+				return;
+			}
+			const task = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId);
+			const group = tasks_v2_core.Core.getStore().getters[`${tasks_v2_const.Model.Groups}/getById`](task?.groupId);
+			tasks_v2_lib_analytics.analytics.sendTagAdd(context.params, {
+				cardType: context.cardType,
+				embedded: context.embedded,
+				isSuccess,
+				taskId,
+				viewersCount: task?.auditorsIds?.length ?? 0,
+				coexecutorsCount: task?.accomplicesIds?.length ?? 0,
+				collabId: group?.type === tasks_v2_const.GroupType.Collab ? group.id : null
+			});
 		}
 		#fillDialog(taskId) {
 			const dialog = this.#getDialog(taskId);
@@ -121,6 +152,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			TextMd: ui_system_typography_vue.TextMd
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			taskId: {}
 		},
@@ -165,7 +201,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				tagsDialog.show({
 					targetNode: this.$refs.anchor,
 					taskId: this.taskId,
-					onClose: this.handleDialogClose
+					onClose: this.handleDialogClose,
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
+					}
 				});
 				this.isDialogShown = true;
 			},
@@ -242,6 +283,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			Chip: ui_system_chip_vue.Chip
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			taskId: {}
 		},
@@ -297,7 +343,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				tagsDialog.show({
 					targetNode: this.$el,
 					taskId: this.taskId,
-					onClose: this.handleDialogClose
+					onClose: this.handleDialogClose,
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
+					}
 				});
 			},
 			handleKeydown(event) {
@@ -335,5 +386,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.TagsChip = TagsChip;
 	exports.tagsMeta = tagsMeta;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX.UI.IconSet, BX.UI.System.Typography.Vue, window, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX, BX.Tasks.V2.Const, BX.Event, BX.Tasks.EntitySelector, BX.Tasks.V2, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX.UI.IconSet, BX.UI.System.Typography.Vue, window, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX, BX.Tasks.V2.Const, BX.Event, BX.Tasks.EntitySelector, BX.Tasks.V2, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib);
 //# sourceMappingURL=tags.bundle.js.map

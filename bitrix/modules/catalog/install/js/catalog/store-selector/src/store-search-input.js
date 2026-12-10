@@ -78,6 +78,10 @@ export class StoreSearchInput
 				<input type="text"
 					class="ui-ctl-element ui-ctl-textbox"
 					autocomplete="off"
+					role="combobox"
+					aria-expanded="false"
+					aria-autocomplete="list"
+					aria-label="${Text.encode(Loc.getMessage('CATALOG_STORE_SELECTOR_INPUT_ARIA'))}"
 					value="${Text.encode(this.selector.getStoreTitle())}"
 					placeholder="${Text.encode(this.getPlaceholder())}"
 					title="${Text.encode(this.selector.getStoreTitle())}"
@@ -110,7 +114,9 @@ export class StoreSearchInput
 		return this.cache.remember('closeIcon', () => {
 			return Tag.render`
 				<button
+					type="button"
 					class="ui-ctl-after ui-ctl-icon-clear"
+					aria-label="${Text.encode(Loc.getMessage('CATALOG_STORE_SELECTOR_CLEAR_ARIA'))}"
 					onclick="${this.handleClearIconClick.bind(this)}"
 				></button>
 			`;
@@ -125,7 +131,8 @@ export class StoreSearchInput
 					href="${this.selector.getDetailPath()}"
 					target="_blank"
 					class="ui-ctl-after ui-ctl-icon-forward"
-				></button>
+					aria-label="${Text.encode(Loc.getMessage('CATALOG_STORE_SELECTOR_OPEN_ARIA'))}"
+				></a>
 			`;
 		});
 	}
@@ -135,7 +142,9 @@ export class StoreSearchInput
 		return this.cache.remember('searchIcon', () => {
 			return Tag.render`
 				<button
+					type="button"
 					class="ui-ctl-after ui-ctl-icon-search"
+					aria-label="${Text.encode(Loc.getMessage('CATALOG_STORE_SELECTOR_SEARCH_ARIA'))}"
 					onclick="${this.handleSearchIconClick.bind(this)}"
 				></button>
 			`;
@@ -236,6 +245,8 @@ export class StoreSearchInput
 					stub: true,
 				},
 				events: {
+					onShow: this.handleDialogShow.bind(this),
+					onHide: this.handleDialogHide.bind(this),
 					'Item:onSelect': this.onStoreSelect.bind(this),
 					'onSearch': this.onSearch.bind(this),
 					'Search:onItemCreateAsync': this.createStore.bind(this),
@@ -262,9 +273,42 @@ export class StoreSearchInput
 		});
 	}
 
+	handleDialogShow(event): void
+	{
+		const input = this.getNameInput();
+		Dom.attr(input, 'aria-expanded', 'true');
+		const popupContainer = event.getTarget().getPopup().getPopupContainer();
+		if (Type.isStringFilled(popupContainer?.id))
+		{
+			Dom.attr(input, 'aria-controls', popupContainer.id);
+		}
+	}
+
+	handleDialogHide(): void
+	{
+		Dom.attr(this.getNameInput(), 'aria-expanded', 'false');
+	}
+
 	handleNameInputKeyDown(event: KeyboardEvent): void
 	{
 		const dialog = this.getDialog();
+		if (event.key === 'ArrowDown' && (event.altKey || !dialog.isOpen()))
+		{
+			event.preventDefault();
+			if (!dialog.isOpen())
+			{
+				this.searchInDialog(this.getNameInput().value);
+			}
+
+			return;
+		}
+
+		if (event.key === 'Enter' && dialog.isOpen())
+		{
+			// the list is open: Enter picks an item and must not submit the form
+			event.preventDefault();
+		}
+
 		if (event.key === 'Enter' && dialog.getActiveTab() === dialog.getSearchTab())
 		{
 			// prevent a form submit

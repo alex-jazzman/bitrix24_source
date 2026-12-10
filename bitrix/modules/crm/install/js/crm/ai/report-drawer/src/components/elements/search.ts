@@ -1,5 +1,6 @@
 import { defineComponent } from 'ui.vue3';
 import { Type } from 'main.core';
+import { highlightTextNodes, registerHighlightsForRoot } from '../../lib/search-highlight';
 
 export const Search = defineComponent({
 	name: 'Search',
@@ -15,11 +16,18 @@ export const Search = defineComponent({
 		},
 	},
 
-	data(): { searchText: string, highlightTimeoutId: null | number }
+	data(): {
+		searchText: string,
+		highlightTimeoutId: null | number,
+		highlightCleanup: null | (() => void),
+		unregisterHighlights: null | (() => void),
+	}
 	{
 		return {
 			searchText: '',
 			highlightTimeoutId: null,
+			highlightCleanup: null,
+			unregisterHighlights: null,
 		};
 	},
 
@@ -32,6 +40,21 @@ export const Search = defineComponent({
 
 	methods:
 	{
+		registerSearchArea(): void
+		{
+			this.unregisterHighlights?.();
+			this.unregisterHighlights = null;
+			const root = this.searchArea as HTMLElement | null;
+			if (Type.isNull(root))
+			{
+				return;
+			}
+			this.unregisterHighlights = registerHighlightsForRoot(root, {
+				clear: () => this.removeHighlight(),
+				refresh: () => this.highlightSearchText(),
+			});
+			this.highlightSearchText();
+		},
 		clearSearch(): void
 		{
 			this.searchText = '';
@@ -63,6 +86,7 @@ export const Search = defineComponent({
 		},
 		highlightSearchText(): void
 		{
+			this.removeHighlight();
 			const searchText = this.searchText.trim();
 			const searchArea = this.$props.searchArea;
 
@@ -71,29 +95,20 @@ export const Search = defineComponent({
 				return;
 			}
 
-			const escapedText = searchText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-			const innerHTML = searchArea.innerHTML;
-			const regex = new RegExp(`(${escapedText})`, 'gi');
-
-			searchArea.innerHTML = innerHTML.replace(regex, '<mark>$1</mark>');
+			this.highlightCleanup = highlightTextNodes(searchArea, searchText);
 		},
 		removeHighlight(): void
 		{
-			const searchArea = this.$props.searchArea;
-
-			if (Type.isNull(searchArea))
-			{
-				return;
-			}
-
-			const innerHTML = searchArea.innerHTML;
-
-			searchArea.innerHTML = innerHTML.replaceAll(/<\/*mark>/gm, '');
+			this.highlightCleanup?.();
+			this.highlightCleanup = null;
 		},
 	},
 
 	watch: {
+		searchArea(): void
+		{
+			this.registerSearchArea();
+		},
 		searchText(): void
 		{
 			if (this.searchText.trim() === '')
@@ -108,9 +123,17 @@ export const Search = defineComponent({
 		},
 	},
 
+	mounted(): void
+	{
+		this.registerSearchArea();
+	},
+
 	beforeUnmount(): void
 	{
 		this.cancelHighlightUpdate();
+		this.unregisterHighlights?.();
+		this.unregisterHighlights = null;
+		this.removeHighlight();
 	},
 
 	template: `

@@ -7,7 +7,13 @@ jn.define('im/messenger/lib/state-manager/vuex-manager/const', (require, exports
 		handleComplete: 'ImMobile.MessengerMutationManager.handleComplete',
 	});
 
+	const MessengerMutationWaitResult = Object.freeze({
+		complete: 'complete',
+		timeout: 'timeout',
+	});
+
 	module.exports = {
 		MessengerMutationManagerEvent,
+		MessengerMutationWaitResult,
 	};
 });

@@ -77,6 +77,19 @@ export const AccomplicesChip = {
 		this.syncAria();
 	},
 	methods: {
+		handleKeydown(event: KeyboardEvent): void
+		{
+			if (event.key !== ' ')
+			{
+				return;
+			}
+
+			event.preventDefault();
+			if (!event.repeat)
+			{
+				this.handleClick();
+			}
+		},
 		handleClick(): void
 		{
 			if (this.isSelected)
@@ -154,6 +167,7 @@ export const AccomplicesChip = {
 			:data-task-chip-id="accomplicesMeta.id"
 			:data-task-chip-value="task.accomplicesIds.join(',')"
 			@click="handleClick"
+			@keydown="handleKeydown"
 		/>
 	`,
 };

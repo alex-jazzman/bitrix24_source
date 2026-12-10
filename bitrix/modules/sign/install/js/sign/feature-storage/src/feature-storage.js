@@ -38,4 +38,9 @@ export class FeatureStorage
 	{
 		return settings.get('isKedoRunProcessEnabled', false);
 	}
+
+	static isHandOutWizardEnabled(): boolean
+	{
+		return settings.get('isHandOutWizardEnabled', false);
+	}
 }

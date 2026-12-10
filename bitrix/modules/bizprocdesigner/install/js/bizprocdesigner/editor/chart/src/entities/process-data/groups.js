@@ -7,7 +7,7 @@ import { EVALUATION_STAGE, isTemplateSourceAvailableForBlockType } from '../../s
 import { type BlockType, type DiagramTemplate } from '../../shared/types';
 import { diagramStore } from '../blocks/stores/diagram';
 import { useProcessDataStore } from './stores/process-data-store';
-import type { Mechanics, ProcessDataElement, ProcessDataProperty, Purpose } from './types';
+import { type Mechanics, type ProcessDataElement, type ProcessDataProperty, type Purpose } from './types';
 
 export type ProcessDataSelectorEntry = {
 	key: string;

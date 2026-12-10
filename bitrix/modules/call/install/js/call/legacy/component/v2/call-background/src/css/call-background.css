@@ -161,6 +161,16 @@
 	padding-bottom: 20px;
 }
 
+/* the 39px offsets above make room for the desktop-only tab panel; the web dialog has no tabs,
+   so the list takes the full column and the scroll fade sticks to its edges */
+.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__list {
+	height: 100%;
+}
+
+.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__right.--scrolled:before {
+	top: 0;
+}
+
 .bx-im-call-background__list::-webkit-scrollbar {
 	width: 6px;
 }
@@ -195,4 +205,93 @@
 	width: 110px;
 	height: 110px;
 	transform: translate(-50%, -50%);
+}
+/* Web dialog: the popup follows the browser window, so the layout gives way instead of holding the
+   desktop window size. The desktop dialog keeps its fixed window and is not touched by these rules. */
+.bx-im-call-background__container:not(.--desktop) {
+	min-width: 0;
+	container: call-background / inline-size;
+}
+
+/* the preview has always run 6px into the gap after its column; the column takes those 6px in so
+   that its vertical scrolling does not bring a horizontal scrollbar along */
+.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__left {
+	flex: 0 1 432px;
+	width: auto;
+	min-width: 0;
+	max-width: 432px;
+	margin-right: 24px;
+	overflow-y: auto;
+}
+
+.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__video {
+	width: 402px;
+	max-width: 100%;
+	height: auto;
+	aspect-ratio: 402 / 227;
+}
+
+.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__right {
+	flex: 1 1 487px;
+	min-width: 0;
+	container: call-background-gallery / inline-size;
+}
+
+/* two items of the usual width stop fitting in the row once the gallery is narrower than on desktop */
+@container call-background-gallery (max-width: 468px) {
+	.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__item {
+		min-width: 150px;
+	}
+}
+
+@container call-background (max-width: 639px) {
+	.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__content {
+		flex-direction: column;
+	}
+
+	.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__left {
+		flex: none;
+		margin-right: 0;
+		padding-right: 30px;
+		overflow: visible;
+	}
+
+	.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__video {
+		width: auto;
+		max-width: 100%;
+		height: min(227px, 30vh);
+		margin: 0 auto 12px;
+	}
+
+	.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__description {
+		display: none;
+	}
+
+	.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__right {
+		flex: 1 1 0;
+		min-height: 0;
+		padding-left: 30px;
+	}
+}
+
+@media (max-height: 669px) {
+	.bx-im-call-background__container:not(.--desktop) {
+		padding-top: 16px;
+	}
+
+	.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__description {
+		display: none;
+	}
+
+	.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__content {
+		height: calc(100% - 64px);
+	}
+
+	.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__button-panel {
+		height: 64px;
+	}
+
+	.bx-im-call-background__container:not(.--desktop) .bx-im-call-background__list {
+		padding-top: 0;
+	}
 }

@@ -12,11 +12,13 @@ use Bitrix\Vibecodeconnector\Internal\Service\Embed\EmbedCreateGuard;
 use Bitrix\Vibecodeconnector\Internal\Service\Embed\EmbedCreateSettings;
 use Bitrix\Vibecodeconnector\Internal\Service\Embed\EmbedView;
 use Bitrix\Vibecodeconnector\Internal\Service\Endpoint\VibecodeUrlProvider;
+use Bitrix\Vibecodeconnector\Public\Service\AvailabilityService;
 
 $available = false;
 $createInIframe = false;
 $vibecodeUrl = '';
 $fallbackUrl = '';
+$cabinetUrl = '';
 
 if (Loader::includeModule('vibecodeconnector'))
 {
@@ -26,12 +28,18 @@ if (Loader::includeModule('vibecodeconnector'))
 		->isAllowed(EmbedView::ApplicationCreate, $userId)
 	;
 
+	$urlProvider = new VibecodeUrlProvider();
+
 	if ($available)
 	{
 		$createInIframe = (new EmbedCreateSettings())->isEnabled();
-		$urlProvider = new VibecodeUrlProvider();
 		$vibecodeUrl = $urlProvider->getEndpointUrl();
 		$fallbackUrl = $urlProvider->getDashboardUrl($userId);
+	}
+
+	if (ServiceLocator::getInstance()->get(AvailabilityService::class)->isAvailableForUser($userId))
+	{
+		$cabinetUrl = $urlProvider->getDashboardUrl($userId);
 	}
 }
 
@@ -41,7 +49,6 @@ return [
 		'main.core',
 		'ui.analytics',
 		'ui.notification',
-		'vibecodeconnector.embed-create',
 		'vibecodeconnector.open-app',
 	],
 	'skip_core' => false,
@@ -50,5 +57,6 @@ return [
 		'createInIframe' => $createInIframe,
 		'vibecodeUrl' => $vibecodeUrl,
 		'fallbackUrl' => $fallbackUrl,
+		'cabinetUrl' => $cabinetUrl,
 	],
 ];

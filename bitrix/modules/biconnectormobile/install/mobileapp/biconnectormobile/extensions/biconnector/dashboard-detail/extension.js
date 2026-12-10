@@ -561,7 +561,7 @@ jn.define('biconnector/dashboard-detail', (require, exports, module) => {
 					return;
 				}
 
-				this.props.layout?.close?.();
+				this.props.layout?.back?.();
 			}
 			catch (error)
 			{

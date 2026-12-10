@@ -30,6 +30,7 @@ $error = '';
 $databaseDefaultEncoding = CBaseUtf8WizardStep::getDatabaseDefaultEncoding();
 if (!preg_match('/^utf8/i', $databaseDefaultEncoding))
 {
+	/** @var \Bitrix\Main\DB\Connection $connection */
 	$connection = \Bitrix\Main\Application::getConnection();
 	try
 	{

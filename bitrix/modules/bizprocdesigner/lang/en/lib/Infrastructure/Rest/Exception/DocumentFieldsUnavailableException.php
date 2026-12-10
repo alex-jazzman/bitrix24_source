@@ -1,0 +1,2 @@
+<?php
+$MESS['BIZPROCDESIGNER_REST_EXCEPTION_DOCUMENT_FIELDS_UNAVAILABLE'] = 'Could not get element type fields.';

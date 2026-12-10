@@ -440,6 +440,17 @@ html[data-input-modality="pointer"] :where(.ui-btn, .ui-btn-main, .ui-btn-menu:n
 	padding-right: calc(var(--ui-btn-padding-right) - var(--ui-btn-icon-compensation));
 }
 
+/* An icon-set icon after the text: the paddings and the gap mirror the icon in front */
+.ui-btn.--air.--with-icon.--with-icon-after-text {
+	padding-left: var(--ui-btn-padding-left);
+	padding-right: calc(var(--ui-btn-padding-right) - var(--ui-btn-icon-compensation));
+}
+
+.ui-btn.--air.--with-icon-after-text .ui-icon-set {
+	margin-right: 0;
+	margin-left: var(--ui-btn-icon-space);
+}
+
 .ui-btn.--air.ui-btn-dropdown {
 	padding-right: calc(var(--ui-btn-padding-right) - var(--ui-btn-dropdown-icon-compensation));
 }

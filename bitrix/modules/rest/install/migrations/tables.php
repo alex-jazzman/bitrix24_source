@@ -42,7 +42,6 @@ $migration->table('b_rest_app')->create(function (\Bitrix\Main\UpdateSystem\Migr
 	$columns->varchar('SHARED_KEY', 32);
 	$columns->varchar('CLIENT_SECRET', 100);
 	$columns->varchar('APP_NAME', 1000);
-	$columns->varchar('ACCESS', 2000)->default('');
 	$columns->varchar('APPLICATION_TOKEN', 50)->default('');
 	$columns->char('MOBILE', 1)->default('N');
 	$columns->char('USER_INSTALL', 1)->default('N');
@@ -51,6 +50,16 @@ $migration->table('b_rest_app')->create(function (\Bitrix\Main\UpdateSystem\Migr
 	$columns->varchar('INSTALL_COMPLETION_MODE', 16)->notNull()->default('deferred');
 	$table->addPrimaryKey('ID');
 	$table->addUniqueIndex('ux_b_rest_app1', ['CLIENT_ID']);
+});
+
+$migration->table('b_rest_app_access')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull()->autoincrement();
+	$columns->int('APP_ID')->notNull();
+	$columns->varchar('ACCESS_CODE', 100)->notNull();
+	$table->addPrimaryKey('ID');
+	$table->addUniqueIndex('ux_b_rest_app_access_app_code', ['APP_ID', 'ACCESS_CODE']);
+	$table->addIndex('ix_b_rest_app_access_code_app', ['ACCESS_CODE', 'APP_ID']);
 });
 
 $migration->table('b_rest_app_lang')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {

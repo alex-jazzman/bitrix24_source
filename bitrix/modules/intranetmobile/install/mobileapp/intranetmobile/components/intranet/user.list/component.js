@@ -218,6 +218,12 @@
 		{
 			return new StatefulList({
 				testId: 'user-list',
+				getVoiceContext: () => ({
+					module: 'intranet',
+					screen: 'intranet.user.list',
+					filter: this.getSearchParams(),
+					sorting: this.state.sorting,
+				}),
 				showAirStyle: true,
 				layout,
 				menuButtons: this.getLayoutMenuButtons(),

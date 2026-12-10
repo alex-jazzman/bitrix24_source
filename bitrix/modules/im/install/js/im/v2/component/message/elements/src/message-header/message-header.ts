@@ -3,10 +3,14 @@ import { type EventEmitter } from 'main.core.events';
 import { BIcon, Outline as OutlineIcons } from 'ui.icon-set.api.vue';
 import { defineComponent, type PropType } from 'ui.vue3';
 
-import { EventType, Color } from 'im.v2.const';
+import { ChatAvatar, AvatarSize } from 'im.v2.component.elements.avatar';
+import { EventType, Color, ChatType, GetParameter, ThreadLinkFlag } from 'im.v2.const';
+import { Analytics } from 'im.v2.lib.analytics';
 import { ChannelManager } from 'im.v2.lib.channel';
 import { CopilotManager } from 'im.v2.lib.copilot';
 import { Parser } from 'im.v2.lib.parser';
+import { Router } from 'im.v2.lib.router';
+import { Utils } from 'im.v2.lib.utils';
 import { type ImModelMessage } from 'im.v2.model';
 
 import { AuthorTitle } from '../author-title/author-title';
@@ -18,7 +22,7 @@ const FORWARD_ICON_SIZE = 20;
 // @vue/component
 export const MessageHeader = defineComponent({
 	name: 'MessageHeader',
-	components: { AuthorTitle, BIcon } as { AuthorTitle: typeof AuthorTitle, BIcon: typeof BIcon },
+	components: { AuthorTitle, BIcon, ChatAvatar } as { AuthorTitle: typeof AuthorTitle, BIcon: typeof BIcon, ChatAvatar: typeof ChatAvatar },
 	props: {
 		item: {
 			type: Object as PropType<ImModelMessage>,
@@ -39,6 +43,7 @@ export const MessageHeader = defineComponent({
 			return OutlineIcons;
 		},
 		Color: () => Color,
+		AvatarSize: () => AvatarSize,
 		FORWARD_ICON_SIZE: () => FORWARD_ICON_SIZE,
 		message(): ImModelMessage
 		{
@@ -72,6 +77,39 @@ export const MessageHeader = defineComponent({
 		{
 			return ChannelManager.channelTypes.has(this.message.forward.parentChatType);
 		},
+		/**
+		 * Where the transition of a fragment of a discussion goes. The comments of a channel keep leading
+		 * to their source chat, a thread leads to its parent with the thread expanded, and a parent named
+		 * only in part - of an unknown kind, or without the root message the thread hangs on - is claimed
+		 * by neither branch: such a fragment keeps the transition it had before threads.
+		 */
+		isThreadForward(): boolean
+		{
+			const { parentChatType, parentMessageId } = this.message.forward;
+
+			return this.isDiscussionForward
+				&& Type.isStringFilled(parentChatType)
+				&& !this.isCommentsForwardParent
+				&& Text.toNumber(parentMessageId) > 0;
+		},
+		/**
+		 * LINK-01 in its parsed form: the identifiers of the parent arrive with the block, so the address
+		 * is assembled from them instead of being resolved from the chat of the thread all over again.
+		 * The parent is addressed by its own type, exactly as the link of the thread menu addresses it.
+		 */
+		threadLinkParams(): URLSearchParams
+		{
+			const { parentChatId, parentMessageId, parentChatType } = this.message.forward;
+			const parentParameter = parentChatType === ChatType.taskComments
+				? GetParameter.openTaskComments
+				: GetParameter.openChat;
+
+			return new URLSearchParams({
+				[parentParameter]: Utils.dialog.buildChatDialogId(Text.toNumber(parentChatId)),
+				[GetParameter.openMessage]: Text.toNumber(parentMessageId).toString(),
+				[GetParameter.openThread]: ThreadLinkFlag,
+			});
+		},
 		/** Unlike forwardChatName, an absent name stays absent instead of becoming a closed channel. */
 		forwardParentName(): string | null
 		{
@@ -104,6 +142,15 @@ export const MessageHeader = defineComponent({
 		shouldShowAuthorTitle(): boolean
 		{
 			return this.withTitle && !this.isSystemAuthor && !this.isForwarded;
+		},
+		/**
+		 * The caption of a fragment of a thread carries the avatar of the author it names instead of
+		 * the forward glyph. Every other kind of a forward keeps the glyph, and a forwarded system
+		 * message has no author to put in its place at all.
+		 */
+		shouldShowForwardAvatar(): boolean
+		{
+			return this.isThreadForward && !this.isSystemMessage;
 		},
 		forwardAuthorTitle(): string
 		{
@@ -177,6 +224,18 @@ export const MessageHeader = defineComponent({
 	methods: {
 		onForwardClick()
 		{
+			// LINK-01: the source of a fragment of a thread is the chat of the discussion, and the
+			// destination is its parent, so the thread branch is not a transition to the source at all.
+			// A refusal of the parent is told by the chat load, the way it is told for any other link.
+			if (this.isThreadForward)
+			{
+				Analytics.getInstance().thread.onOpenFromForwardedMessage();
+
+				void Router.openThreadLink(this.threadLinkParams);
+
+				return;
+			}
+
 			const contextCode = Parser.getContextCodeFromForwardId(this.forwardContextId);
 			if (contextCode.length === 0)
 			{
@@ -207,7 +266,19 @@ export const MessageHeader = defineComponent({
 			data-testid="im-message-header-forward-root"
 			@click="onForwardClick"
 		>
+			<span
+				v-if="shouldShowForwardAvatar"
+				class="bx-im-message-header__forward-avatar"
+				data-testid="im-message-header-forward-avatar"
+			>
+				<ChatAvatar
+					:avatarDialogId="forwardAuthorId"
+					:size="AvatarSize.XS"
+					:withTooltip="false"
+				/>
+			</span>
 			<BIcon
+				v-else
 				:name="OutlineIcons.FORWARD"
 				:color="iconColor"
 				:size="FORWARD_ICON_SIZE"

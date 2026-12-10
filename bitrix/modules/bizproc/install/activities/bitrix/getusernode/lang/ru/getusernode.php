@@ -1,0 +1,36 @@
+<?php
+
+$MESS['BPGUN_BRANCH_DEPARTMENT'] = "Отделы";
+$MESS['BPGUN_BRANCH_HINT'] = "Сотрудники задаются в настройке «Бизнес-процессы» отдела или команды пользователя. Если подходящих сотрудников там нет, поиск проверяет следующий уровень структуры компании";
+$MESS['BPGUN_BRANCH_TEAM'] = "Команды";
+$MESS['BPGUN_BRANCH_UNAVAILABLE_OPTION'] = '#BRANCH# — ветка недоступна';
+$MESS['BPGUN_ERROR_BRANCH_UNAVAILABLE'] = 'Ветка структуры «#BRANCH#» недоступна';
+$MESS['BPGUN_ERROR_MAX_CHAIN_STEPS'] = 'В поле «Максимум ступеней согласования» укажите число от 1 до #LIMIT#';
+$MESS['BPGUN_ERROR_STRUCTURE_FAILURE'] = "Не удалось получить данные структуры компании";
+$MESS['BPGUN_ERROR_STRUCTURE_UNAVAILABLE'] = "Выбранная ветка структуры недоступна";
+$MESS['BPGUN_FIELD_BRANCH'] = "Ветка структуры";
+$MESS['BPGUN_FIELD_BRANCH_FIRST'] = 'Первая ветка структуры';
+$MESS['BPGUN_FIELD_BRANCH_NEXT'] = 'Следующая ветка структуры';
+$MESS['BPGUN_FIELD_CHAIN_MODE'] = 'Собирать цепочку согласующих';
+$MESS['BPGUN_FIELD_CHAIN_MODE_HINT'] = 'Поиск продолжится выше первого отдела или команды с согласующими. Ступени согласования будут собраны снизу вверх — от ближайшей до самой верхней';
+$MESS['BPGUN_FIELD_MAX_CHAIN_STEPS'] = 'Максимум ступеней согласования';
+$MESS['BPGUN_FIELD_MAX_CHAIN_STEPS_HINT'] = 'От 1 до #LIMIT# ступеней, по умолчанию #DEFAULT#. Ограничение общее для всех выбранных веток структуры и действует, только если включена настройка «Собирать цепочку согласующих»';
+$MESS['BPGUN_FIELD_RESERVE'] = "Резервные сотрудники";
+$MESS['BPGUN_FIELD_SKIP_ABSENT'] = "Пропускать отсутствующих";
+$MESS['BPGUN_FIELD_SKIP_ABSENT_RESERVE'] = "Пропускать отсутствующих среди резервных сотрудников";
+$MESS['BPGUN_FIELD_SKIP_TIMEMAN'] = "Пропускать с завершённым рабочим днём";
+$MESS['BPGUN_FIELD_SKIP_TIMEMAN_RESERVE'] = "Пропускать с завершённым рабочим днём среди резервных сотрудников";
+$MESS['BPGUN_FIELD_USER'] = "Для пользователя";
+$MESS['BPGUN_STRUCTURE_UNAVAILABLE_HINT'] = "Сохранить ноду получится, когда станет доступна структура компании";
+$MESS['BPGUN_TRACK_BRANCH_SKIPPED'] = 'Ветка структуры «#BRANCH#» недоступна и пропущена. Сбор продолжается';
+$MESS['BPGUN_TRACK_CHAIN'] = 'Собрано ступеней согласования: #COUNT#';
+$MESS['BPGUN_TRACK_CHAIN_TRUNCATED'] = 'Цепочка ограничена настройкой «Максимум ступеней согласования». Ступени сверх ограничения не добавлены. Количество ступеней в цепочке: #COUNT#';
+$MESS['BPGUN_TRACK_EMPTY'] = "Сотрудники не найдены (ERR-007)";
+$MESS['BPGUN_TRACK_EXTRA_USERS_DROPPED'] = "Расчёт выполнен по первому из указанных пользователей, пропущено: #COUNT#";
+$MESS['BPGUN_TRACK_FILTERED'] = "Исключено фильтрами доступности: #COUNT#";
+$MESS['BPGUN_TRACK_NO_AUTHORIZED'] = 'В выбранных ветках структуры нет согласующих, указанных в настройке «Бизнес-процессы» структуры компании (ERR-003)';
+$MESS['BPGUN_TRACK_NO_NODES'] = 'Пользователь не состоит в отделах или командах выбранных веток структуры (ERR-002)';
+$MESS['BPGUN_TRACK_NO_USER'] = "Пользователь для расчёта не указан или не найден среди действующих сотрудников (ERR-001)";
+$MESS['BPGUN_TRACK_RESERVE'] = "Использованы резервные сотрудники, причина: #REASON#";
+$MESS['BPGUN_TRACK_RESOLVED'] = "Расчёт по структуре компании выполнен. Ветка: #BRANCH#, пользователь: #USER#, узлы структуры: #NODES#";
+$MESS['BPGUN_TRACK_UNAVAILABLE'] = 'Выбранные ветки структуры недоступны (ERR-005)';

@@ -6,6 +6,8 @@ export { ConnectorModel } from './connector/connector';
 export { CrmModel } from './crm/crm';
 export { CrmFormModel } from './crm-form/crm-form';
 export { QuickReplyModel } from './quick-reply/quick-reply';
+export { DepartmentModel } from './department/department';
+export { LineSettingsModel } from './line-settings/line-settings';
 export { OpenLinesModel } from './openlines/openlines';
 
 export type { RecentItem as ImolModelRecentItem } from './type/recent';
@@ -19,3 +21,5 @@ export type {
 	QuickReply as ImolModelQuickReply,
 	QuickReplySection as ImolModelQuickReplySection,
 } from './type/quick-reply';
+export type { Department as ImolModelDepartment } from './type/department';
+export type { LineSettings as ImolModelLineSettings } from './type/line-settings';

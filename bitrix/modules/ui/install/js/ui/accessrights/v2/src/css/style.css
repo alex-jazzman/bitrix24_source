@@ -173,10 +173,40 @@
 }
 
 /* the store guard is what actually forbids the change, these rules only stop the cell from inviting a click */
-.ui-access-rights-v2-column-item.--read-only .ui-access-rights-v2-column-item-text-link {
+.ui-access-rights-v2-column-item.--read-only .ui-access-rights-v2-column-item-text-link,
+.ui-access-rights-v2-column-item.--locked .ui-access-rights-v2-column-item-text-link {
 	color: var(--ui-color-base-4);
 	border-bottom-color: transparent;
 	pointer-events: none;
+}
+
+.ui-access-rights-v2-visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* no pointer-events: none here - the hover must reach the hint with the values and the read only phrase */
+.ui-access-rights-v2-column-item.--read-only-section .ui-access-rights-v2-column-item-text-link {
+	color: var(--ui-color-base-4);
+	border-bottom-color: transparent;
+	cursor: default;
+}
+
+/* a read only role in a read only section: the hover still reaches the hint, the handlers ignore the click */
+.ui-access-rights-v2-column-item.--read-only.--read-only-section .ui-access-rights-v2-column-item-text-link {
+	pointer-events: auto;
+}
+
+.ui-access-rights-v2-column-item.--read-only-section .ui-switcher {
+	cursor: default;
+}
+
+.ui-access-rights-v2-column-item.--value-clickable {
+	cursor: pointer;
 }
 
 .ui-access-rights-v2-section-head .ui-access-rights-v2-column-item {
@@ -225,6 +255,11 @@
 .ui-access-rights-v2-column-item-subtitle {
 	font-size: var(--ui-font-size-xs);
 	color: var(--ui-color-palette-gray-90);
+}
+
+.ui-access-rights-v2-column-item-value-subtitle {
+	font-size: var(--ui-font-size-xs);
+	color: var(--ui-color-palette-gray-50);
 }
 
 .ui-access-rights-v2-column-item-title .--o-circle-plus, .ui-access-rights-v2-column-item-title .--o-circle-minus {
@@ -342,6 +377,53 @@
 	align-items: center;
 	border-radius: var(--ui-border-radius-pill);
 	padding: 4px;
+}
+
+.ui-access-rights-v2-members-button {
+	margin: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+
+.ui-access-rights-v2-members-button:hover {
+	background-color: var(--ui-color-base-7);
+}
+
+.ui-access-rights-v2-members-button:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 1px;
+}
+
+.ui-access-rights-v2-members-list {
+	max-height: 240px;
+	margin: 0;
+	padding: 8px 0;
+	overflow-y: auto;
+	list-style: none;
+}
+
+.ui-access-rights-v2-members-list-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 16px;
+}
+
+.ui-access-rights-v2-members-list-item .ui-access-rights-v2-members-item {
+	flex-shrink: 0;
+	margin-left: 0;
+}
+
+.ui-access-rights-v2-members-list-name {
+	max-width: 280px;
+	overflow: hidden;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-sm);
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 
 .ui-access-rights-v2-members-air-template {
@@ -472,6 +554,15 @@ div.ui-access-rights-v2-members-item-new:last-of-type {
 	font-size: 14px;
 }
 
+.ui-access-rights-v2-read-only-section-hint-text {
+	font-weight: 400;
+}
+
+.ui-hint-content ul + .ui-access-rights-v2-read-only-section-hint-text,
+.ui-hint-content p + .ui-access-rights-v2-read-only-section-hint-text {
+	margin-top: 4px;
+}
+
 .ui-access-rights-v2-text-ellipsis {
 	overflow: hidden;
 	white-space: nowrap;
@@ -487,6 +578,19 @@ div.ui-access-rights-v2-members-item-new:last-of-type {
 
 	width: 100%;
 	justify-content: space-between;
+
+	font-weight: 400;
+	font-size: var(--ui-font-size-sm);
+}
+
+.ui-access-rights-v2-text-clamp {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	overflow: hidden;
+	white-space: normal;
+	word-break: break-word;
 
 	font-weight: 400;
 	font-size: var(--ui-font-size-sm);

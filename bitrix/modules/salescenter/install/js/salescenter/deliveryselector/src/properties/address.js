@@ -1,5 +1,8 @@
 import {Vue} from 'ui.vue';
+import { Dom, Event, Text } from 'main.core';
+import { EventEmitter } from 'main.core.events';
 import ClosableDirective from '../closabledirective';
+import { announceError } from 'salescenter.a11y';
 import {Location} from 'location.core';
 import {State, AutocompleteFeature} from 'location.widget'
 import 'ui.notification';
@@ -16,6 +19,7 @@ export default
 		settings: {},
 		options: {required: false},
 		isStartMarker: {type: Boolean, required: true},
+		disabled: { required: false, type: Boolean, default: false },
 	},
 	data()
 	{
@@ -28,13 +32,33 @@ export default
 			editMode: false,
 			addressWidgetState: null,
 			enteredAddresses: [],
+			labelId: null,
+			viewId: `salescenter-delivery-address-view-${Text.getRandom(8)}`,
 		}
 	},
 	methods: {
 		switchToEditMode()
 		{
+			if (this.disabled)
+			{
+				return;
+			}
+
 			this.showMap();
 			this.editMode = true;
+		},
+		switchToEditModeByKeyboard()
+		{
+			if (this.disabled)
+			{
+				return;
+			}
+
+			this.switchToEditMode();
+			// the view node is hidden after the switch, so the focus goes to the revealed input
+			this.$nextTick(() => {
+				this.$refs['input-node'].focus();
+			});
 		},
 		clarifyAddress()
 		{
@@ -146,6 +170,132 @@ export default
 			};
 		},
 		/**
+		 * Combobox Methods
+		 */
+		initCombobox()
+		{
+			const input = this.$refs['input-node'];
+			Dom.attr(input, {
+				role: 'combobox',
+				'aria-autocomplete': 'list',
+				'aria-expanded': 'false',
+			});
+
+			const labelNode = this.$el.closest('.salescenter-delivery-path-item')
+				?.querySelector('.salescenter-delivery-path-title');
+			if (labelNode)
+			{
+				if (!labelNode.id)
+				{
+					labelNode.id = `salescenter-delivery-address-label-${Text.getRandom(8)}`;
+				}
+				Dom.attr(input, 'aria-labelledby', labelNode.id);
+				this.labelId = labelNode.id;
+			}
+
+			this.promptMenu = null;
+			this.isOpeningByKeyboard = false;
+			this.onPromptMenuShow = (event) => this.syncPromptMenuState(event.getTarget(), true);
+			this.onPromptMenuClose = (event) => this.syncPromptMenuState(event.getTarget(), false);
+			EventEmitter.subscribe('BX.Main.Menu:onShow', this.onPromptMenuShow);
+			EventEmitter.subscribe('BX.Main.Menu:onClose', this.onPromptMenuClose);
+			EventEmitter.subscribe('BX.Main.Menu:onDestroy', this.onPromptMenuClose);
+
+			this.onComboboxKeyDown = this.handleComboboxKeyDown.bind(this);
+			this.onComboboxKeyUp = this.handleComboboxKeyUp.bind(this);
+			Event.bind(input, 'keydown', this.onComboboxKeyDown);
+			// the capture phase on the wrapper runs before the widget handlers of the input
+			Event.bind(this.$refs['autocomplete-menu'], 'keyup', this.onComboboxKeyUp, true);
+		},
+		destroyCombobox()
+		{
+			if (!this.onComboboxKeyDown)
+			{
+				return;
+			}
+
+			EventEmitter.unsubscribe('BX.Main.Menu:onShow', this.onPromptMenuShow);
+			EventEmitter.unsubscribe('BX.Main.Menu:onClose', this.onPromptMenuClose);
+			EventEmitter.unsubscribe('BX.Main.Menu:onDestroy', this.onPromptMenuClose);
+			Event.unbind(this.$refs['input-node'], 'keydown', this.onComboboxKeyDown);
+			Event.unbind(this.$refs['autocomplete-menu'], 'keyup', this.onComboboxKeyUp, true);
+			this.onComboboxKeyDown = null;
+		},
+		syncPromptMenuState(menu, isShown)
+		{
+			if (!menu || menu.bindElement !== this.$refs['autocomplete-menu'])
+			{
+				return;
+			}
+
+			const input = this.$refs['input-node'];
+			if (isShown)
+			{
+				this.promptMenu = menu;
+				Dom.attr(input, {
+					'aria-expanded': 'true',
+					'aria-controls': menu.getPopupWindow().getPopupContainer().id || null,
+				});
+
+				return;
+			}
+
+			Dom.attr(input, {
+				'aria-expanded': 'false',
+				'aria-controls': null,
+			});
+		},
+		isPromptMenuShown()
+		{
+			return Boolean(this.promptMenu)
+				&& !this.promptMenu.getPopupWindow().isDestroyed()
+				&& this.promptMenu.isShown()
+			;
+		},
+		handleComboboxKeyDown(event: KeyboardEvent)
+		{
+			if (event.key === 'ArrowDown' && !this.isPromptMenuShown())
+			{
+				event.preventDefault();
+				this.isOpeningByKeyboard = true;
+				this.openPromptMenu();
+
+				return;
+			}
+
+			if ((event.key === 'Enter') && this.isPromptMenuShown())
+			{
+				// Enter picks the option on keyup in the widget and must not submit the form
+				event.preventDefault();
+				event.stopPropagation();
+			}
+		},
+		handleComboboxKeyUp(event: KeyboardEvent)
+		{
+			if (event.key === 'ArrowDown' && this.isOpeningByKeyboard)
+			{
+				// the key that opened the list must not move the choice in the widget
+				this.isOpeningByKeyboard = false;
+				event.stopPropagation();
+			}
+		},
+		openPromptMenu()
+		{
+			if (this.$refs['input-node'].value.length === 0)
+			{
+				// the widget itself offers the preset addresses on a key released in the empty input
+				this.isOpeningByKeyboard = false;
+
+				return;
+			}
+
+			const menu = this.promptMenu;
+			if (menu && !menu.getPopupWindow().isDestroyed() && menu.menuItems.length > 0)
+			{
+				menu.show();
+			}
+		},
+		/**
 		 * Map Feature Methods
 		 */
 		getMap()
@@ -207,6 +357,10 @@ export default
 		{
 			return this.editMode || !this.value;
 		},
+		viewLabelledBy()
+		{
+			return this.labelId ? `${this.labelId} ${this.viewId}` : null;
+		},
 		wrapperClass()
 		{
 			return {
@@ -243,6 +397,15 @@ export default
 		localize()
 		{
 			return Vue.getFilteredPhrases('SALE_DELIVERY_SERVICE_SELECTOR_');
+		},
+	},
+	watch: {
+		needsClarification(value, oldValue)
+		{
+			if (value && !oldValue)
+			{
+				announceError(this.localize.SALE_DELIVERY_SERVICE_SELECTOR_CLARIFY_ADDRESS);
+			}
 		},
 	},
 	mounted()
@@ -387,6 +550,11 @@ export default
 		});
 
 		this.syncRightIcon();
+		this.initCombobox();
+	},
+	beforeDestroy()
+	{
+		this.destroyCombobox();
 	},
 	template: `
 		<div class="salescenter-delivery-path-control">
@@ -409,6 +577,7 @@ export default
 									@click="onControlClicked"
 									@focus="onControlFocus"
 									ref="input-node"
+									:disabled="disabled"
 									type="text"
 									class="ui-ctl-element"
 									:class="{ '--error': needsClarification }"
@@ -436,8 +605,15 @@ export default
 						<div v-show="!isEditMode" class="sale-address-control-path-input-wrapper">
 							<span
 								@click="switchToEditMode"
-								type="text"
-								class="ui-ctl-element ui-ctl-textbox sale-address-control-path-input"
+								@keydown.enter.prevent="switchToEditModeByKeyboard"
+								@keydown.space.prevent="switchToEditModeByKeyboard"
+								:id="viewId"
+								:aria-labelledby="viewLabelledBy"
+								role="button"
+								:tabindex="disabled ? -1 : 0"
+								:aria-disabled="disabled ? 'true' : null"
+								class="ui-ctl-element ui-ctl-textbox sale-address-control-path-input
+									salescenter-a11y-focusable"
 								contenteditable="false"
 								v-html="addressFormatted"
 							></span>

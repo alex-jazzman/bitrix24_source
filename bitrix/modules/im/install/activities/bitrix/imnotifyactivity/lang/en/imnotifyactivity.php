@@ -2,6 +2,7 @@
 $MESS["BPIMNA_EMPTY_FROM"] = "The 'Sender' parameter is missing.";
 $MESS["BPIMNA_EMPTY_MESSAGE"] = "The notification text is missing.";
 $MESS["BPIMNA_EMPTY_TO"] = "The 'Recipient' parameter is missing.";
+$MESS["BPIMNA_FOREIGN_FROM"] = 'You cannot select another employee as the notification sender. This is available to Bitrix24 administrators, workflow administrators and employees with the "Assign access permissions" right.';
 $MESS["BPIMNA_FIELD_FROM"] = "Sender";
 $MESS["BPIMNA_FIELD_MESSAGE"] = "Bitrix24 notification text";
 $MESS["BPIMNA_FIELD_MESSAGE_OUT"] = "Email/jabber notification text";

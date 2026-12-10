@@ -36,10 +36,10 @@ function formatClientDate(timestampMs: number): string
  * Turns the token expiration (unix ts in seconds from the backend) into a
  * localized agent connection status label.
  *
- * expiresAt == null means "Not connected"; otherwise "Connected until
- * <date and time>". An expiration in the past is not checked: the connection
- * state is driven by the connected field from the response, here the
- * expiration is only displayed.
+ * expiresAt == null yields the "not connected" phrase; otherwise the phrase of
+ * an access with an expiration, carrying the localized date and time. An
+ * expiration in the past is not checked: the connection state is driven by the
+ * connected field from the response, here the expiration is only displayed.
  *
  * @param {?number} expiresAt - unix timestamp in seconds or null.
  * @param {GetMessage} getMessage - localization phrase resolver.

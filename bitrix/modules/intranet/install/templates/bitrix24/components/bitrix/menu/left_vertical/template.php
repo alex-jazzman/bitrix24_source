@@ -329,6 +329,7 @@ $showAiAssistantWidget = ModuleManager::isModuleInstalled('aiassistant')
 							aria-label="<?=$itemAriaLabel?>"
 							<?if (isset($item["OPEN_IN_NEW_PAGE"]) && ($item["OPEN_IN_NEW_PAGE"] === "Y")):?>
 								target="_blank"
+								rel="noopener"
 								data-slider-ignore-autobinding="true"
 							<?elseif (($item["PARAMS"][ItemUserFavorites::PARAM_BIND_SLIDER] ?? '') === 'N'):?>
 								data-slider-ignore-autobinding="true"

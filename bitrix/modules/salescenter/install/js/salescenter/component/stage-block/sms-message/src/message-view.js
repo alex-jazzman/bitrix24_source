@@ -1,5 +1,7 @@
 import {Text} from 'main.core';
 
+let viewCounter = 0;
+
 const MessageView = {
 	props: {
 		text: {
@@ -10,6 +12,14 @@ const MessageView = {
 			type: String,
 			required: true
 		}
+	},
+	data()
+	{
+		viewCounter += 1;
+
+		return {
+			viewId: `salescenter-sms-message-view-${viewCounter}`,
+		};
 	},
 	computed:
 		{
@@ -42,6 +52,9 @@ const MessageView = {
 	template: `
 		<div 
 			v-html="getSmsMessage()"
+			:id="viewId"
+			role="note"
+			:aria-labelledby="viewId"
 			contenteditable="false" 
 			:class="classObject" 
 			v-on:mouseenter="onMouseenter($event)" 

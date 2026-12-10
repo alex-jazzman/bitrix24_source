@@ -1,5 +1,6 @@
 import { Extension } from '@tiptap/core';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
+import { indentListItem, outdentListItem, resolveListItemType } from '../utils/editor-commands';
 
 const TAB_INDENT_PLUGIN_KEY = new PluginKey('noteTabIndent');
 
@@ -22,31 +23,24 @@ const FOCUSABLE_SELECTOR = [
 	'summary',
 ].join(',');
 
+// Skip visibility:hidden / inert / aria-hidden elements — browsers won't focus them,
+// so target.focus() would be a no-op and the focus trap would persist.
+function isReachable(el)
+{
+	if (el.getClientRects().length === 0 || el.closest('[hidden], [inert], [aria-hidden="true"]'))
+	{
+		return false;
+	}
+
+	return window.getComputedStyle(el).visibility !== 'hidden';
+}
+
 // DOM-order approximation of tab sequence; positive tabindex reordering not accounted for
 // (none expected in this UI by a11y convention).
 function focusableOutsideEditor(root, direction)
 {
 	const all = Array.from(document.querySelectorAll(FOCUSABLE_SELECTOR));
-	const visible = all.filter((el) => {
-		if (root.contains(el) || el.getClientRects().length === 0)
-		{
-			return false;
-		}
-
-		// Skip visibility:hidden / inert / aria-hidden elements — browsers won't focus them,
-		// so target.focus() would be a no-op and the focus trap would persist.
-		if (el.closest('[hidden], [inert], [aria-hidden="true"]'))
-		{
-			return false;
-		}
-
-		if (window.getComputedStyle(el).visibility === 'hidden')
-		{
-			return false;
-		}
-
-		return true;
-	});
+	const visible = all.filter((el) => !root.contains(el) && isReachable(el));
 
 	if (direction === 'forward')
 	{
@@ -68,6 +62,63 @@ function focusableOutsideEditor(root, direction)
 	return result;
 }
 
+function selectedNodeHasFocusableContent(editor)
+{
+	const { selection } = editor.state;
+	if (!(selection instanceof NodeSelection))
+	{
+		return false;
+	}
+
+	const selectedNode = editor.view.nodeDOM(selection.from);
+
+	return selectedNode instanceof HTMLElement && selectedNode.querySelector(FOCUSABLE_SELECTOR) !== null;
+}
+
+// The step back from the text is a step inside the editor: the title of the article and the toolbar
+// stand between the text and the rest of the page, and a walk that jumps over them to the page behind
+// leaves the editor's own controls reachable only by going out and coming back the long way.
+function focusableBeforeEditable(root, editable)
+{
+	const inside = Array.from(root.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+		(el) => el !== editable
+			&& !editable.contains(el)
+			&& Boolean(editable.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING)
+			&& isReachable(el),
+	);
+
+	return inside.length > 0 ? inside[inside.length - 1] : null;
+}
+
+export function findLeaveTarget(root, editable, direction)
+{
+	if (direction === 'backward')
+	{
+		const inside = focusableBeforeEditable(root, editable);
+		if (inside !== null)
+		{
+			return inside;
+		}
+	}
+
+	return focusableOutsideEditor(root, direction);
+}
+
+function leaveEditor(editor, direction)
+{
+	const editable = editor.view.dom;
+	const root = editable.closest('.note-editor-root') || editable;
+	const target = findLeaveTarget(root, editable, direction);
+	if (target)
+	{
+		target.focus();
+	}
+	else
+	{
+		editor.view.dom.blur();
+	}
+}
+
 export const TabIndent = Extension.create({
 	name: 'tabIndent',
 
@@ -86,23 +137,23 @@ export const TabIndent = Extension.create({
 				if (this.storage.armed)
 				{
 					this.storage.armed = false;
-					const root = editor.view.dom.closest('.note-editor-root') || editor.view.dom;
-					const target = focusableOutsideEditor(root, 'forward');
-					if (target)
-					{
-						target.focus();
-					}
-					else
-					{
-						editor.view.dom.blur();
-					}
+					leaveEditor(editor, 'forward');
 
 					return true; // preventDefault — prevents browser/PM from navigating inside
 				}
 
+				if (selectedNodeHasFocusableContent(editor))
+				{
+					return false;
+				}
+
 				// Tab must never move focus out of editable content; always consume in lists.
-				if (editor.isActive('listItem')) { editor.commands.sinkListItem('listItem'); return true; }
-				if (editor.isActive('taskItem')) { editor.commands.sinkListItem('taskItem'); return true; }
+				if (resolveListItemType(editor))
+				{
+					indentListItem(editor);
+
+					return true;
+				}
 				if (editor.isActive('codeBlock') || editor.isActive('tableCell') || editor.isActive('tableHeader'))
 				{
 					// Delegate to code-block / table-next-cell handling (these don't leak focus).
@@ -125,23 +176,23 @@ export const TabIndent = Extension.create({
 				if (this.storage.armed)
 				{
 					this.storage.armed = false;
-					const root = editor.view.dom.closest('.note-editor-root') || editor.view.dom;
-					const target = focusableOutsideEditor(root, 'backward');
-					if (target)
-					{
-						target.focus();
-					}
-					else
-					{
-						editor.view.dom.blur();
-					}
+					leaveEditor(editor, 'backward');
 
 					return true; // preventDefault — prevents browser/PM from navigating inside
 				}
 
+				if (selectedNodeHasFocusableContent(editor))
+				{
+					return false;
+				}
+
 				// Shift-Tab must never move focus out of editable content; always consume in lists.
-				if (editor.isActive('listItem')) { editor.commands.liftListItem('listItem'); return true; }
-				if (editor.isActive('taskItem')) { editor.commands.liftListItem('taskItem'); return true; }
+				if (resolveListItemType(editor))
+				{
+					outdentListItem(editor);
+
+					return true;
+				}
 				if (editor.isActive('codeBlock') || editor.isActive('tableCell') || editor.isActive('tableHeader'))
 				{
 					// Delegate to code-block dedent / table-prev-cell handling (these don't leak focus).

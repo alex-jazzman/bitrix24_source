@@ -99,13 +99,15 @@ $MESS["IM_CONTENT_COPILOT_TEXTAREA_REASONING_BUTTON"] = "Размышление"
 $MESS["IM_CONTENT_COPILOT_TEXTAREA_REASONING_BUTTON_HINT_NOT_AVAILABLE"] = "Выбранная языковая модель не поддерживает функцию размышления";
 $MESS["IM_CONTENT_AI_ASSISTANT_MCP_INTEGRATIONS"] = "Подключения";
 
-$MESS["IM_CONTENT_COPILOT_MODE_MENU_REASONING"] = "Размышление";
 $MESS["IM_CONTENT_COPILOT_MODE_MENU_ROLE"] = "Выбор роли";
 $MESS["IM_CONTENT_COPILOT_MCP_INTEGRATIONS"] = "Подключения";
 $MESS["IM_CONTENT_COPILOT_MCP_STATUS_RESTORING"] = "Восстановление подключения";
 $MESS["IM_CONTENT_COPILOT_MCP_STATUS_ERROR"] = "Не удалось применить подключение";
 $MESS["IM_CONTENT_COPILOT_MCP_STATUS_UNAVAILABLE"] = "Подключение недоступно";
 $MESS["IM_CONTENT_COPILOT_SEARCH_BUTTON"] = "Поиск";
+$MESS["IM_CONTENT_COPILOT_REQUEST_TEMPLATE_BUTTON"] = "Сценарии";
+$MESS["IM_CONTENT_COPILOT_REQUEST_TEMPLATE_HINT"] = "Готовые сценарии запросов";
 $MESS["IM_CONTENT_COPILOT_SEARCH_DISABLED_BY_ADMIN"] = "Администратор вашего портала ограничил возможность включать поиск в интернете";
 $MESS["IM_CONTENT_COPILOT_MODE_BUTTON_HINT"] = "Режим";
 $MESS["IM_CONTENT_COPILOT_AGENT_MODE_BUTTON"] = "Агент";
+$MESS['IM_CONTENT_COPILOT_MODE_MENU_RESEARCH'] = 'Исследование';

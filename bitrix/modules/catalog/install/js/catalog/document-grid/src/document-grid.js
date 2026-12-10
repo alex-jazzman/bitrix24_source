@@ -15,6 +15,43 @@ export class DocumentGridManager
 		this.isInventoryManagementDisabled = options.isInventoryManagementDisabled;
 		this.inventoryManagementFeatureCode = options.inventoryManagementFeatureCode;
 		this.inventoryManagementSource = options.inventoryManagementSource;
+
+		this.bindFilterLabels();
+	}
+
+	/**
+	 * The filter labels in the cells are buttons: Enter and Space click them as well as the mouse does.
+	 * The click is taken in the capture phase, so the row under the label is not selected by it.
+	 */
+	bindFilterLabels()
+	{
+		const container = this.grid?.getContainer();
+		if (!container)
+		{
+			return;
+		}
+
+		Event.bind(container, 'click', (event) => {
+			const label = event.target.closest('.catalog-store-document-list-filter-label');
+			if (!label || !container.contains(label))
+			{
+				return;
+			}
+
+			event.stopPropagation();
+
+			let filter = null;
+			try
+			{
+				filter = JSON.parse(label.dataset.filter);
+			}
+			catch
+			{
+				return;
+			}
+
+			this.applyFilter(filter);
+		}, { capture: true });
 	}
 
 	getSelectedIds()

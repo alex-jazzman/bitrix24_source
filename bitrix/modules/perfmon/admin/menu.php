@@ -9,6 +9,7 @@ if (CMain::GetGroupRight('perfmon') != 'D')
 {
 	require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/perfmon/prolog.php';
 
+	/** @var \Bitrix\Main\DB\Connection $connection */
 	$connection = \Bitrix\Main\Application::getConnection();
 
 	$aMenu = [
@@ -42,6 +43,13 @@ if (CMain::GetGroupRight('perfmon') != 'D')
 		'url' => 'perfmon_hit_list.php?lang=' . LANGUAGE_ID,
 		'more_url' => ['perfmon_hit_list.php'],
 		'title' => Loc::getMessage('PERFMON_MNU_HIT_LIST_ALT'),
+	];
+
+	$aMenu['items'][] = [
+		'text' => Loc::getMessage('PERFMON_MNU_AGENT_LIST'),
+		'url' => 'perfmon_agent_list.php?lang=' . LANGUAGE_ID,
+		'more_url' => ['perfmon_agent_list.php'],
+		'title' => Loc::getMessage('PERFMON_MNU_AGENT_LIST_ALT'),
 	];
 
 	if (

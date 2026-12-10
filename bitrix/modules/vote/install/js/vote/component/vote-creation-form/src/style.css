@@ -169,3 +169,34 @@
 .vote-creation-form__settings {
 	margin-top: 15px;
 }
+
+.vote-creation-form__settings_text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	margin-right: var(--ui-space-inline-sm);
+}
+
+.vote-creation-form__settings_hint {
+	margin: 0;
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-base-2);
+}
+
+.vote-creation-form__settings_warning {
+	margin: var(--ui-space-stack-sm) 0 0;
+	padding: var(--ui-space-inset-xs2) var(--ui-space-inset-sm);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-accent-soft-orange-3);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-accent-soft-element-orange);
+}
+
+.vote-creation-form__error {
+	margin: var(--ui-space-stack-2xs2) 0 0;
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-accent-soft-element-red);
+}

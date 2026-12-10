@@ -13,6 +13,8 @@ return [
 		'call.feature.pip',
 		'call.lib.a11y',
 		'call.lib.analytics',
+		'call.lib.background-blur',
+		'call.lib.media-log',
 		'call.lib.push-to-talk',
 		'call.lib.view-contract',
 		'call.mapping',

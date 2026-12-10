@@ -3,11 +3,12 @@
 if(!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED!==true)die();
 
 use Bitrix\Main\Application;
+use Bitrix\Main\Grid\Context;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\UI\Extension;
-use Bitrix\Main\Web\Json;
 use Bitrix\Main\Web\Uri;
 use Bitrix\Sign\Config\Feature;
+use Bitrix\Sign\Ui\DocumentList\FolderPeopleStackTemplate;
 use Bitrix\UI\Buttons\Button;
 use Bitrix\UI\Buttons\Color;
 use Bitrix\UI\Toolbar\ButtonLocation;
@@ -32,12 +33,19 @@ const COMPONENT_TYPE_DOCUMENT = 'document';
 $isAnnulSingleActionEnabled = (bool)($arResult['IS_ANNUL_SINGLE_ACTION_ENABLED'] ?? false);
 $isAnnulMassActionsEnabled = (bool)($arResult['IS_ANNUL_MASS_ACTIONS_ENABLED'] ?? false);
 
+// The per-document signing process grid (participants of one document).
+$isProcessGrid = mb_strtolower((string)($arParams['COMPONENT_TYPE'] ?? '')) === COMPONENT_TYPE_DOCUMENT;
+
+$isSendReminderActionEnabled = (bool)($arResult['IS_SEND_REMINDER_SINGLE_ACTIONS_ENABLED'] ?? false);
+$isSendReminderMassActionEnabled = (bool)($arResult['IS_SEND_REMINDER_MASS_ACTIONS_ENABLED'] ?? false);
+
 $extensions = [
 	'ui.icons.disk',
 	'ui.label',
 	'ui.icon-set.actions',
 	'ui.design-tokens',
 	'ui.hint',
+	'sign.v2.document.viewer',
 ];
 
 if (!empty($arResult['SAFE_EXPORT_ERROR_MESSAGE']))
@@ -50,11 +58,29 @@ if ($isAnnulSingleActionEnabled || $isAnnulMassActionsEnabled)
 	$extensions[] = 'sign.v2.grid.b2e.annul';
 }
 
+if ($isSendReminderActionEnabled)
+{
+	$extensions[] = 'sign.v2.grid.b2e.reminder';
+}
+
+$processingTask = $arResult['PROCESSING_TASK'] ?? null;
+$processingTaskNotice = $arResult['PROCESSING_TASK_NOTICE'] ?? null;
+
+if ($isProcessGrid && is_array($processingTaskNotice))
+{
+	$extensions[] = SignUserDocumentListComponent::PROCESSING_TASK_NOTICE_EXTENSION;
+}
+
 Extension::load($extensions);
 
 // Company Safe grid runs in the `safe` component type. Folder UI (mass move,
 // clickable folder column, folder navigation) is only wired for this mode.
 $isSafeGrid = mb_strtolower((string)($arParams['COMPONENT_TYPE'] ?? '')) === COMPONENT_TYPE_SAFE;
+
+if ($isSafeGrid || $isProcessGrid)
+{
+	Extension::load('sign.v2.grid.b2e.safe-auto-updater');
+}
 
 // Folder grouping in the safe grid is gated by a feature flag; the create-folder
 // action additionally requires the permission to create folders (server-fed).
@@ -66,8 +92,6 @@ $canCreateSafeFolder = (bool)($arResult['CAN_CREATE_SAFE_FOLDER'] ?? false);
 // and must hide root-only affordances (create-folder button, download banner).
 $isInsideSafeFolder = $isSafeGrid && (int)($arResult['SAFE_FOLDER_ID'] ?? 0) > 0;
 
-// The per-document signing process grid (participants of one document).
-$isProcessGrid = mb_strtolower((string)($arParams['COMPONENT_TYPE'] ?? '')) === COMPONENT_TYPE_DOCUMENT;
 
 // Where the group-action panel is rendered. BX.UI.ActionPanel stretches to the
 // size of its render target, so it must go into the toolbar strip above the
@@ -314,9 +338,9 @@ $getActionButton = static function (string $role, int $memberId): string {
 		'text' => $buttonText,
 	]);
 
-	$button->setColor(\Bitrix\UI\Buttons\Color::SUCCESS);
 	$button->setSize(\Bitrix\UI\Buttons\Size::SMALL);
-	$button->setStyles(['width' => '160px']);
+	$button->setAirDesign();
+	$button->setStyle(\Bitrix\UI\Buttons\AirButtonStyle::FILLED);
 	$button->addDataAttribute('member-id', $memberId);
 
 	return $button->render();
@@ -478,6 +502,38 @@ $getDownloadResultFileTemplate = static function (
 	return (string)ob_get_clean();
 };
 
+$getRemindButton = static function (
+	?string $documentUid,
+	?string $memberUid,
+	?int $disabledUntilTimestamp,
+): string {
+	if ($documentUid === null || $memberUid === null)
+	{
+		return '';
+	}
+
+	$isReminderManualAvailable = $disabledUntilTimestamp <= (new \Bitrix\Main\Type\DateTime())->getTimestamp();
+
+	$button = new Button([
+		'text' => Loc::getMessage('SIGN_DOCUMENT_LIST_REMIND'),
+	]);
+
+	$memberUid = htmlspecialcharsbx($memberUid);
+
+	$button->setAirDesign();
+	$button->setStyle(\Bitrix\UI\Buttons\AirButtonStyle::FILLED);
+	$button->setSize(\Bitrix\UI\Buttons\Size::SMALL);
+	$button->addAttribute('type', 'button');
+	$button->addDataAttribute('action', 'remind-once');
+	$button->setDisabled(!$isReminderManualAvailable);
+	$button->addDataAttribute('document-uid', $documentUid);
+	$button->addDataAttribute('reminder-manual-member-uid', $memberUid);
+
+	$buttonElem = $button->render();
+
+	return "<span data-reminder-tooltip-target data-reminder-manual-member-uid='" . "{$memberUid}" . "'>{$buttonElem}</span>";
+};
+
 // Folder-row title cell for the company Safe grid (DTO-01). A folder row is a
 // clickable link opening the folder content in a side panel, modeled on the
 // templates grid folder row. The title is user data, so it is HTML-escaped;
@@ -499,74 +555,19 @@ $getFolderRowTitleTemplate = static function (int $folderId, string $folderTitle
 	return (string)ob_get_clean();
 };
 
-// Validates a user photo URL for the folder-row avatar stacks. Absolute URLs are
-// allowed only for the portal host (relative URLs pass through); anything else
-// is dropped. The raw (un-encoded) URL is returned: it is HTML-escaped once as
-// part of the JSON `data-*` attribute below and URI-encoded again on the JS side
-// before entering the CSS url() context.
-$validateFolderPhotoUrl = static function (string $photoUrl): string {
-	if ($photoUrl === '')
-	{
-		return '';
-	}
-
-	$parsed = parse_url($photoUrl);
-	if ($parsed === false)
-	{
-		return '';
-	}
-
-	if (!isset($parsed['host']))
-	{
-		return $photoUrl;
-	}
-
-	$portalHost = Application::getInstance()->getContext()->getServer()->getHttpHost();
-
-	return $parsed['host'] === $portalHost ? $photoUrl : '';
-};
-
 // Folder-row people cell (DTO-01): an empty placeholder carrying a short preview
 // as a JSON data attribute. BX.Sign.V2.Grid.B2e.Safe reads it after grid render
-// and mounts the avatar stack. Names stay raw here and are HTML-encoded once via
-// the JSON attribute (Text.encode is additionally applied on the JS side); photo
-// URLs are host-validated. Returns an empty string when there is nobody to show,
-// so the cell stays empty.
+// and mounts the avatar stack. The renderer preserves relative and HTTP(S) photo
+// URLs, including cloud-storage hosts, and safely encodes the data attribute.
+$folderPeopleStackTemplate = new FolderPeopleStackTemplate();
 $getFolderPeopleStackTemplate = static function (
 	mixed $people,
 	int $total,
 	int $folderId,
 	string $category,
 	string $title = '',
-) use ($validateFolderPhotoUrl): string {
-	$cleanPeople = [];
-	foreach ((is_array($people) ? $people : []) as $person)
-	{
-		if (!is_array($person))
-		{
-			continue;
-		}
-
-		$cleanPeople[] = [
-			'id' => (int)($person['id'] ?? 0),
-			'name' => (string)($person['name'] ?? ''),
-			'photo' => $validateFolderPhotoUrl((string)($person['photo'] ?? '')),
-		];
-	}
-
-	if (empty($cleanPeople))
-	{
-		return '';
-	}
-
-	return '<span'
-		. ' class="sign-safe-folder-people-stack"'
-		. ' data-people="' . htmlspecialcharsbx(Json::encode($cleanPeople)) . '"'
-		. ' data-total="' . max(count($cleanPeople), $total) . '"'
-		. ' data-folder-id="' . $folderId . '"'
-		. ' data-category="' . htmlspecialcharsbx($category) . '"'
-		. ' data-title="' . htmlspecialcharsbx($title) . '"'
-		. '></span>';
+) use ($folderPeopleStackTemplate): string {
+	return $folderPeopleStackTemplate->render($people, $total, $folderId, $category, $title);
 };
 
 // Folder-row aggregate text cell (DTO-01): comma-separated escaped titles/labels
@@ -597,10 +598,12 @@ $prepareGridData = static function ($documentData) use (
 	$getUserInfoTemplate,
 	$getDownloadResultFileTemplate,
 	$getActionButton,
+	$getRemindButton,
 	$getDataForLabels,
 	$getText,
 	$isAnnulSingleActionEnabled,
-	$isAnnulMassActionsEnabled
+	$isAnnulMassActionsEnabled,
+	$isSendReminderActionEnabled,
 )
 {
 	$data = [];
@@ -750,6 +753,14 @@ $prepareGridData = static function ($documentData) use (
 					viewUrl: $actionData['VIEW_URL'],
 					title: $actionData['TITLE'],
 				);
+		}
+		elseif ($type === 'remind')
+		{
+			$data['ACTION'] = $getRemindButton(
+				$actionData['DOCUMENT_UID'],
+				$actionData['MEMBER_UID'],
+				$actionData['DISABLED_UNTIL_TIMESTAMP'],
+			);
 		}
 	}
 
@@ -915,29 +926,49 @@ foreach ($arResult["DOCUMENTS"] as $documentData)
 		'data' => $prepareGridData($documentData),
 	];
 
+	$documentRow['actions'] = [];
+
+	$protocol = $documentData['SIGNING_PROTOCOL'] ?? null;
+	if (
+		is_array($protocol)
+		&& !empty($protocol['offered'])
+		&& is_string($protocol['url'] ?? null)
+		&& $protocol['url'] !== ''
+	)
+	{
+		$documentRow['actions'][] = [
+			'text' => (string)Loc::getMessage('SIGN_DOCUMENT_LIST_SIGNING_PROTOCOL_MENU_ITEM'),
+			'dataset' => ['testid' => 'sign-safe-document-row-action-signing-protocol'],
+			'onclick' => \Bitrix\Sign\Ui\Protocol\ProtocolEntryPoint::getOpenSliderScript($protocol['url']),
+		];
+	}
+
 	// Per-row "move to folder" action for a single document (safe grid only). The
 	// member id is the same row id the mass move sends to the backend.
 	if ($isSafeFolderGroupingAllowed)
 	{
-		$documentRow['actions'] = [
-			[
-				'text' => (string)Loc::getMessage('SIGN_DOCUMENT_LIST_SAFE_ROW_ACTION_MOVE_DOCUMENT'),
-				'icon' => '/bitrix/js/ui/actionpanel/images/ui_icon_actionpanel_move.svg',
-				'dataset' => ['testid' => 'sign-safe-document-row-action-move'],
-				'onclick' => 'safeGrid.moveToFolder(' . (int)$documentData['ID'] . ')',
-			],
-			// "Export to Excel" per-row action. Its real purpose is to seed the
-			// single-selection group panel: when exactly one row is checked, the
-			// action panel is built from the row's own actions (buildPanelByItem),
-			// not from ACTION_PANEL. The explicit member id also makes the ordinary row
-			// menu export this row regardless of other selection.
-			[
-				'text' => (string)Loc::getMessage('SIGN_DOCUMENT_LIST_TOOLBAR_EXPORT_TO_EXCEL'),
-				'icon' => '/bitrix/js/ui/actionpanel/images/ui_icon_actionpanel_download.svg',
-				'dataset' => ['testid' => 'sign-safe-document-row-action-export'],
-				'onclick' => 'safeGrid.exportToExcel(' . (int)$documentData['ID'] . ')',
-			],
+		$documentRow['actions'][] = [
+			'text' => (string)Loc::getMessage('SIGN_DOCUMENT_LIST_SAFE_ROW_ACTION_MOVE_DOCUMENT'),
+			'icon' => '/bitrix/js/ui/actionpanel/images/ui_icon_actionpanel_move.svg',
+			'dataset' => ['testid' => 'sign-safe-document-row-action-move'],
+			'onclick' => 'safeGrid.moveToFolder(' . (int)$documentData['ID'] . ')',
 		];
+		// "Export to Excel" per-row action. Its real purpose is to seed the
+		// single-selection group panel: when exactly one row is checked, the
+		// action panel is built from the row's own actions (buildPanelByItem),
+		// not from ACTION_PANEL. The explicit member id also makes the ordinary row
+		// menu export this row regardless of other selection.
+		$documentRow['actions'][] = [
+			'text' => (string)Loc::getMessage('SIGN_DOCUMENT_LIST_TOOLBAR_EXPORT_TO_EXCEL'),
+			'icon' => '/bitrix/js/ui/actionpanel/images/ui_icon_actionpanel_download.svg',
+			'dataset' => ['testid' => 'sign-safe-document-row-action-export'],
+			'onclick' => 'safeGrid.exportToExcel(' . (int)$documentData['ID'] . ')',
+		];
+	}
+
+	if ($documentRow['actions'] === [])
+	{
+		unset($documentRow['actions']);
 	}
 
 	// Row actions for the shared action panel: with exactly one row selected the
@@ -963,6 +994,38 @@ foreach ($arResult["DOCUMENTS"] as $documentData)
 					CUtil::JSEscape($annulUid),
 					$isRowAnnulled ? 'false' : 'true',
 				),
+			];
+		}
+	}
+
+	if ($isSendReminderActionEnabled)
+	{
+		$documentRow['actions'] ??= [];
+		$memberUid = (string)($documentData['MEMBER_UID'] ?? '');
+		$documentUid = (string)($documentData['DOCUMENT_UID'] ?? '');
+		$reminderManualDisabledUntilTimestamp = (string)($documentData['REMINDER_MANUAL_DISABLED_UNTIL_TIMESTAMP'] ?? '');
+		if (($documentData['CAN_SEND_REMINDER'] ?? false) && $memberUid !== '' && $documentUid !== '')
+		{
+			$isReminderManualAvailable =
+				(int)$reminderManualDisabledUntilTimestamp <= (new \Bitrix\Main\Type\DateTime())->getTimestamp();
+
+			$documentRow['attrs']['data-reminder-manual-member-uid'] = $memberUid;
+			$documentRow['attrs']['data-reminder-manual-disabled-until'] = $reminderManualDisabledUntilTimestamp;
+			$documentRow['actions'][] = [
+				'id' => "sign-document-list-reminder-manual-action-{$memberUid}",
+				'text' => (string)Loc::getMessage('SIGN_DOCUMENT_LIST_REMIND'),
+				'className' => 'menu-popup-no-icon sign-document-list-reminder-menu-item',
+				'onclick' => sprintf(
+					"signReminderGrid.sendReminderOne('%s')",
+					CUtil::JSEscape($memberUid),
+				),
+				'dataset' => [
+					'testid' => "sign-document-list-reminder-one-{$memberUid}",
+					'action' => 'reminder-one',
+					'reminderManualMemberUid' => $memberUid,
+					'reminderTooltipTarget' => true,
+				],
+				'disabled' => !$isReminderManualAvailable,
 			];
 		}
 	}
@@ -1014,6 +1077,30 @@ if ($isAnnulMassActionsEnabled)
 	];
 }
 
+$reminderActionPanel = [];
+if ($isSendReminderMassActionEnabled)
+{
+	$reminderActionPanel = [
+		'GROUPS' => [
+			[
+				'ITEMS' => [
+					[
+						'TYPE' => \Bitrix\Main\Grid\Panel\Types::BUTTON,
+						'ID' => 'sign-document-list-remind-button',
+						'TEXT' => Loc::getMessage('SIGN_DOCUMENT_LIST_REMIND'),
+						'ICON' => $this->GetFolder() . '/images/notification.svg',
+						'ONCHANGE' => [
+							[
+								'ACTION' => \Bitrix\Main\Grid\Panel\Actions::CALLBACK,
+								'DATA' => [['JS' => 'signReminderGrid.sendReminder();']],
+							],
+						],
+					],
+				],
+			],
+		],
+	];
+}
 
 if (!empty($arResult['IS_SHOW_RESULT_STATUS_BUTTON']))
 {
@@ -1087,27 +1174,46 @@ if ($arResult['IS_SHOW_TOOLBAR_FILTER'])
 <script>
 	BX.namespace('BX.Sign.DocumentList');
 
-	BX.Sign.DocumentList.viewDocument = async function(viewUrl, title, downloadUrl)
+	BX.Sign.DocumentList.viewDocument = function(viewUrl, title, downloadUrl)
 	{
-		const node = BX.create('span', {
-			attrs: {
-				'data-viewer': '',
-				'data-viewer-type': 'document',
-				'data-src': viewUrl,
-				'data-title': title,
-				'data-actions': JSON.stringify([
-					{
-						type: 'download',
-						href: downloadUrl,
-					}
-				])
-			},
+		return BX.Sign.V2.Document.openDocument({
+			viewUrl,
+			title,
+			actions: [
+				{
+					type: 'download',
+					href: downloadUrl,
+				},
+			],
 		});
-
-		await top.BX.Runtime.loadExtension('ui.viewer');
-		top.BX.UI.Viewer.Instance.openByNode(node);
 	};
 </script>
+
+<?php if ($isProcessGrid && is_array($processingTask)): ?>
+	<div class="sign-document-list__processing-task" data-testid="sign-document-list-processing-task">
+		<?php if ($processingTask['STATE'] === SignUserDocumentListComponent::PROCESSING_TASK_STATE_CREATED): ?>
+			<?= $processingTask['HTML'] ?>
+		<?php else: ?>
+			<?= htmlspecialcharsbx($processingTask['TEXT']) ?>
+		<?php endif; ?>
+	</div>
+<?php endif; ?>
+
+<?php if ($isProcessGrid && is_array($processingTaskNotice)): ?>
+	<div class="sign-document-list__processing-task-notice" data-role="sign-processing-task-notice"></div>
+	<script>
+		BX.ready(() => {
+			const ProcessingTaskNotice = BX.Reflection.getClass('BX.Sign.V2.B2e.ProcessingTaskNotice');
+			if (ProcessingTaskNotice)
+			{
+				new ProcessingTaskNotice({
+					documentId: <?= (int)$processingTaskNotice['DOCUMENT_ID'] ?>,
+					container: document.querySelector('[data-role="sign-processing-task-notice"]'),
+				});
+			}
+		});
+	</script>
+<?php endif; ?>
 
 <div class="sign-document-list-wrapper">
 	<?php
@@ -1116,7 +1222,10 @@ if ($arResult['IS_SHOW_TOOLBAR_FILTER'])
 			'COLUMNS' => $arResult['COLUMNS'],
 			'ROWS' => $gridRows,
 			'NAV_OBJECT' => $arResult['NAVIGATION_OBJECT'],
-			'SHOW_ROW_CHECKBOXES' => $isSafeFolderGroupingAllowed || $isAnnulMassActionsEnabled,
+			'SHOW_PAGESIZE' => $arResult['SHOW_PAGESIZE'],
+			'PAGE_SIZES' => $arResult['PAGE_SIZES'],
+			'DEFAULT_PAGE_SIZE' => $arResult['DEFAULT_PAGE_SIZE'],
+			'SHOW_ROW_CHECKBOXES' => $isSafeFolderGroupingAllowed || $isAnnulMassActionsEnabled || $isSendReminderMassActionEnabled,
 			'SHOW_TOTAL_COUNTER' => $arResult['SHOW_TOTAL_COUNTER'] ?? true,
 			'TOTAL_ROWS_COUNT' => $arResult['TOTAL_COUNT'],
 			'ALLOW_COLUMNS_SORT' => true,
@@ -1186,6 +1295,29 @@ if ($arResult['IS_SHOW_TOOLBAR_FILTER'])
 			];
 		}
 
+
+		$appendActionPanel = static function (array &$gridParams, array $actionPanel) use ($actionPanelRenderTo): void
+		{
+			if (!isset($actionPanel['GROUPS'][0]['ITEMS']))
+			{
+				return;
+			}
+
+			if (isset($gridParams['ACTION_PANEL']['GROUPS'][0]['ITEMS']))
+			{
+				$gridParams['ACTION_PANEL']['GROUPS'][0]['ITEMS'] = array_merge(
+					$gridParams['ACTION_PANEL']['GROUPS'][0]['ITEMS'],
+					$actionPanel['GROUPS'][0]['ITEMS'],
+				);
+			}
+			else
+			{
+				$gridParams['SHOW_ACTION_PANEL'] = false;
+				$gridParams['TOP_ACTION_PANEL_RENDER_TO'] = $actionPanelRenderTo;
+				$gridParams['ACTION_PANEL'] = $actionPanel;
+			}
+		};
+
 		// Annul group actions share the single ACTION_PANEL with the folder ones: when
 		// folder grouping is on, the annul buttons are appended to its group instead of
 		// replacing the panel. On their own they keep the same contract as the folder
@@ -1195,25 +1327,23 @@ if ($arResult['IS_SHOW_TOOLBAR_FILTER'])
 		// CALLBACK initialization (eval error on click).
 		if ($isAnnulMassActionsEnabled)
 		{
-			if (isset($gridComponentParams['ACTION_PANEL']['GROUPS'][0]['ITEMS']))
-			{
-				$gridComponentParams['ACTION_PANEL']['GROUPS'][0]['ITEMS'] = array_merge(
-					$gridComponentParams['ACTION_PANEL']['GROUPS'][0]['ITEMS'],
-					$annulActionPanel['GROUPS'][0]['ITEMS'],
-				);
-			}
-			else
-			{
-				$gridComponentParams['SHOW_ACTION_PANEL'] = false;
-				$gridComponentParams['TOP_ACTION_PANEL_RENDER_TO'] = $actionPanelRenderTo;
-				$gridComponentParams['ACTION_PANEL'] = $annulActionPanel;
-			}
+			$appendActionPanel($gridComponentParams, $annulActionPanel);
+		}
+		if ($isSendReminderMassActionEnabled)
+		{
+			$appendActionPanel($gridComponentParams, $reminderActionPanel);
+		}
+
+		if ($isSafeGrid || $isProcessGrid)
+		{
+			$gridComponentParams['CURRENT_PAGE'] = $arResult['NAVIGATION_OBJECT']->getCurrentPage();
 		}
 
 		$APPLICATION->IncludeComponent('bitrix:main.ui.grid', "", $gridComponentParams);
 	?>
 </div>
 <?php if ($isSafeFolderGroupingAllowed): ?>
+<?php if (!Context::isInternalRequest()): ?>
 <script>
 	// Company Safe grid controller: folder CRUD + single/bulk document move.
 	// Declared at script top level (like the templates grid) so the grid
@@ -1261,6 +1391,7 @@ if ($arResult['IS_SHOW_TOOLBAR_FILTER'])
 	}
 </script>
 <?php endif; ?>
+<?php endif; ?>
 
 <?php if (!empty($arResult['SAFE_EXPORT_ERROR_MESSAGE'])): ?>
 <script>
@@ -1272,10 +1403,50 @@ if ($arResult['IS_SHOW_TOOLBAR_FILTER'])
 </script>
 <?php endif; ?>
 
-<?php if ($isAnnulSingleActionEnabled): ?>
+<?php if (($isSafeGrid || $isProcessGrid) && !Context::isInternalRequest()): ?>
 <script>
-	const signAnnulGrid = new BX.Sign.V2.Grid.B2e.Annul('<?= CUtil::JSEscape($arResult['GRID_ID']) ?>');
+	let signDocumentListAutoUpdater = null;
+	const refreshSignDocumentListGrid = () => {
+		if (signDocumentListAutoUpdater)
+		{
+			signDocumentListAutoUpdater.refresh();
+
+			return;
+		}
+
+		const grid = BX.Main.gridManager.getInstanceById('<?= CUtil::JSEscape($arResult['GRID_ID']) ?>');
+		if (grid)
+		{
+			grid.reloadTable();
+		}
+	};
+</script>
+<?php endif; ?>
+
+<?php if (
+	$isAnnulSingleActionEnabled
+	&& ((!$isSafeGrid && !$isProcessGrid) || !Context::isInternalRequest())
+): ?>
+<script>
+	const signAnnulGrid = new BX.Sign.V2.Grid.B2e.Annul(
+		'<?= CUtil::JSEscape($arResult['GRID_ID']) ?>',
+		null,
+		<?php if ($isSafeGrid || $isProcessGrid): ?>refreshSignDocumentListGrid<?php else: ?>undefined<?php endif; ?>,
+	);
 	signAnnulGrid.subscribeOnGridEvents();
+</script>
+<?php endif; ?>
+
+<?php if (
+	$isSendReminderActionEnabled
+	&& ((!$isSafeGrid && !$isProcessGrid) || !Context::isInternalRequest())
+): ?>
+<script>
+	const signReminderGrid = new BX.Sign.V2.Grid.B2e.Reminder(
+		'<?= CUtil::JSEscape($arResult['GRID_ID']) ?>',
+		'<?= CUtil::JSEscape($arResult['DOCUMENT_UID'] ?? '') ?>',
+	);
+	signReminderGrid.subscribeOnEvents();
 </script>
 <?php endif; ?>
 
@@ -1435,6 +1606,24 @@ if ($arResult['IS_SHOW_TOOLBAR_FILTER'])
 			})
 		}
 
+		<?php // The safe grid answers its own automatic update with the whole template, so the
+		// updater and the Pull subscriptions below must be created once instead of on every response. ?>
+		<?php if ((!$isSafeGrid && !$isProcessGrid) || !Context::isInternalRequest()): ?>
+		<?php if ($isSafeGrid || $isProcessGrid): ?>
+		try
+		{
+			signDocumentListAutoUpdater = new BX.Sign.V2.Grid.B2e.SafeAutoUpdater({
+				gridId: '<?= CUtil::JSEscape($arResult['GRID_ID']) ?>',
+				navigationKey: '<?= CUtil::JSEscape($arResult['NAVIGATION_KEY']) ?>',
+			});
+		}
+		catch
+		{
+			// Automatic updating is an addition to the list: losing it must not stop the
+			// status and counter subscriptions created below.
+		}
+		<?php endif; ?>
+
 		if (typeof BX.PULL !== 'undefined')
 		{
 			BX.PULL.subscribe({
@@ -1445,6 +1634,14 @@ if ($arResult['IS_SHOW_TOOLBAR_FILTER'])
 				{
 					if (params.isMemberReadyStatus)
 					{
+						<?php if ($isSafeGrid || $isProcessGrid): ?>
+						if (signDocumentListAutoUpdater)
+						{
+							signDocumentListAutoUpdater.refresh();
+
+							return;
+						}
+						<?php else: ?>
 						const grid = BX.Main.gridManager.getInstanceById('<?= CUtil::JSescape($arResult['GRID_ID']) ?>');
 						if (grid)
 						{
@@ -1452,6 +1649,7 @@ if ($arResult['IS_SHOW_TOOLBAR_FILTER'])
 
 							return;
 						}
+						<?php endif; ?>
 					}
 
 					if (params.memberId)
@@ -1512,6 +1710,7 @@ if ($arResult['IS_SHOW_TOOLBAR_FILTER'])
 				}
 			});
 		}
+		<?php endif; ?>
 	});
 <?php if (isset($arResult['COLUMNS']['action'])): ?>
 	BX.ready(function ()
@@ -1523,16 +1722,34 @@ if ($arResult['IS_SHOW_TOOLBAR_FILTER'])
 		}
 
 		gridContainer.addEventListener('click', async (event) => {
-			let target = event.target;
-			if (BX.Dom.hasClass(target, 'ui-btn-text'))
+			let target = event.target.closest('.ui-btn');
+
+			if (!target || !gridContainer.contains(target))
 			{
-				target = target.parentNode;
+				return;
 			}
 
-			if (
-				!target.classList.contains('ui-btn')
-				|| !target.dataset.memberId
-			)
+			if (target.dataset.action === 'remind-once')
+			{
+				event.preventDefault();
+
+				if (!target.dataset.documentUid || !target.dataset.reminderManualMemberUid)
+				{
+					return;
+				}
+
+				const documentUid = target.dataset.documentUid;
+				const memberUid = target.dataset.reminderManualMemberUid;
+
+				if (typeof (signReminderGrid) !== 'undefined')
+				{
+					await signReminderGrid.sendReminderOne(memberUid);
+				}
+
+				return;
+			}
+
+			if (!target.dataset.memberId)
 			{
 				return;
 			}
@@ -1570,3 +1787,52 @@ if ($arResult['IS_SHOW_TOOLBAR_FILTER'])
 	});
 <?php endif; ?>
 </script>
+
+<?php if (($isSafeGrid || $isProcessGrid) && !Context::isInternalRequest()): ?>
+<script>
+	BX.ready(function ()
+	{
+		const grid = BX.Main.gridManager.getInstanceById('<?= CUtil::JSEscape($arResult['GRID_ID']) ?>');
+		if (!grid)
+		{
+			return;
+		}
+
+		const userOptions = grid.getUserOptions();
+		const navigationPageParameter = '<?= CUtil::JSEscape($arResult['NAVIGATION_KEY']) ?>';
+		const pageSizeParameter = '<?= CUtil::JSEscape($arResult['PAGE_SIZE_REQUEST_KEY']) ?>';
+
+		// These grids have no expandable rows, while this main.ui.grid version
+		// sends an unsupported reset action on every pagination click.
+		userOptions.resetExpandedRows = function () {};
+
+		if (userOptions.signPageSizeResetEnabled)
+		{
+			return;
+		}
+
+		const setPageSize = userOptions.setPageSize;
+		userOptions.setPageSize = function (pageSize, callback)
+		{
+			grid.baseUrl = BX.util.add_url_param(
+				BX.util.remove_url_param(
+					BX.util.remove_url_param(grid.baseUrl, navigationPageParameter),
+					pageSizeParameter,
+				),
+				{ [pageSizeParameter]: pageSize },
+			);
+			const currentUrl = BX.util.add_url_param(
+				BX.util.remove_url_param(
+					BX.util.remove_url_param(window.location.href, navigationPageParameter),
+					pageSizeParameter,
+				),
+				{ [pageSizeParameter]: pageSize },
+			);
+			window.history.replaceState(window.history.state, document.title, currentUrl);
+
+			setPageSize.call(userOptions, pageSize, callback);
+		};
+		userOptions.signPageSizeResetEnabled = true;
+	});
+</script>
+<?php endif; ?>

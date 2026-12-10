@@ -66,4 +66,5 @@ $MESS["EC_LOCATION_EMPTY"] = "Переговорная не найдена";
 $MESS["EC_LOCATION_OVERFLOW"] = "Количество участников превышает количество мест переговорной";
 $MESS["EC_LOCATION_RESERVED"] = "Занято";
 $MESS["EC_LOCATION_CLEAR_INPUT"] = "очистить";
+$MESS["EC_GUEST_LINK_HINT"] = "Ссылка для гостя появится после сохранения события";
 ?>

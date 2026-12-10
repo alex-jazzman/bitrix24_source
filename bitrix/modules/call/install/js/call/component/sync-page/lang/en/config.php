@@ -1,12 +1,12 @@
 <?php
 $MESS["CALL_SYNC_PAGE_BLOCK_BADGE_SOON"] = "Coming soon";
 $MESS["CALL_SYNC_PAGE_BLOCK_CALL_WITH_ME_DESC"] = "Click the link below to start or join a call.";
-$MESS["CALL_SYNC_PAGE_BLOCK_CALL_WITH_ME_TITLE"] = "Guest one-on-one call";
+$MESS["CALL_SYNC_PAGE_BLOCK_CALL_WITH_ME_TITLE"] = "Private call with a guest";
 $MESS["CALL_SYNC_PAGE_BLOCK_FREE_SLOTS_DESC"] = "Send a link to a time slot to your contacts.";
 $MESS["CALL_SYNC_PAGE_BLOCK_FREE_SLOTS_TITLE"] = "Time slots";
-$MESS["CALL_SYNC_PAGE_BLOCK_JOIN_MEETING_DESC"] = "Use invite link to join a call.";
+$MESS["CALL_SYNC_PAGE_BLOCK_JOIN_MEETING_DESC"] = "Use invite link#BR#to join a call.";
 $MESS["CALL_SYNC_PAGE_BLOCK_JOIN_MEETING_TITLE"] = "Join";
-$MESS["CALL_SYNC_PAGE_BLOCK_SCHEDULE_MEETING_DESC"] = "Select the time and attendees.";
+$MESS["CALL_SYNC_PAGE_BLOCK_SCHEDULE_MEETING_DESC"] = "Select the time and#BR#attendees.";
 $MESS["CALL_SYNC_PAGE_BLOCK_SCHEDULE_MEETING_TITLE"] = "Schedule your call";
 $MESS["CALL_SYNC_PAGE_BLOCK_START_CALL_BUTTON"] = "Start";
 $MESS["CALL_SYNC_PAGE_BLOCK_START_CALL_DESC"] = "Start your call in one click. Add participants, or create and send an invitation link.";

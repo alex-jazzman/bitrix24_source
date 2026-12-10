@@ -8,6 +8,7 @@ jn.define('im/messenger/controller/recent/config/src/global/channel', (require, 
 	const { UserPermission } = require('im/messenger/lib/permission-manager');
 	const { openChatCreateByActiveRecentTab } = require('im/messenger/lib/open-chat-create');
 	const { DateFormatter } = require('im/messenger/lib/date-formatter');
+	const { createActiveCallServiceConfig } = require('im/messenger/controller/recent/config/src/lib/active-call');
 	const { RecentServiceName } = require('im/messenger/controller/recent/const');
 
 	const ChannelConfig = {
@@ -44,7 +45,7 @@ jn.define('im/messenger/controller/recent/config/src/global/channel', (require, 
 			[RecentServiceName.render]: {
 				extension: 'im/messenger/controller/recent/service/render/common',
 				props: {
-					sections: ['general'],
+					sections: ['call', 'general'],
 					defaultSection: 'general',
 					itemOptions: {
 						showCounter: false,
@@ -77,6 +78,7 @@ jn.define('im/messenger/controller/recent/config/src/global/channel', (require, 
 					},
 				},
 			},
+			[RecentServiceName.activeCall]: createActiveCallServiceConfig(),
 		},
 	};
 

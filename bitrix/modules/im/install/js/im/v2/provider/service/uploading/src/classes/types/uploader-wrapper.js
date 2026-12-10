@@ -9,6 +9,7 @@ export type UploaderWrapperOptions = {
 		maxParallelUploads: number,
 		controllerOptions: {
 			folderId: number,
+			cleanupTokens?: { [wireId: string]: string },
 			chat: {
 				chatId: number,
 				dialogId: string,

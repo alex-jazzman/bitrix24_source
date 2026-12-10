@@ -300,6 +300,72 @@
 	color: var(--ui-color-accent-main-warning);
 }
 
+.tasks-grid-member-list {
+	display: inline-flex;
+	vertical-align: middle;
+	margin: -4px 0;
+	cursor: pointer;
+	outline: none;
+}
+
+.tasks-grid-member-list__stack {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	box-sizing: border-box;
+	height: 29px;
+	padding: 0 6px;
+	border: 1px solid rgba(82, 92, 105, .17);
+	border-radius: 14.5px;
+	transition: 250ms linear all;
+}
+
+.tasks-grid-member-list:hover .tasks-grid-member-list__stack {
+	background: #C0EDFD;
+}
+
+.tasks-grid-member-list:focus-visible .tasks-grid-member-list__stack {
+	background: #C0EDFD;
+	border-color: #525c69;
+}
+
+.tasks-grid-member-list__stack .tasks-grid-avatar.ui-icon.ui-icon-common-user {
+	width: 20px;
+	min-width: 20px;
+	height: 20px;
+	margin: 0;
+	padding: 0;
+}
+
+.tasks-grid-member-list__counter {
+	margin-left: 2px;
+	font-size: 12px;
+	font-weight: var(--ui-font-weight-semi-bold, 600);
+	color: var(--ui-color-base-2, #525c69);
+}
+
+.tasks-grid-member-list__full {
+	display: none;
+}
+
+.tasks-grid-member-list__full.--popup {
+	display: block;
+}
+
+.tasks-grid-member-list__full.--popup .tasks-grid-username {
+	margin: 0;
+	max-width: 260px;
+}
+
+.tasks-grid-member-list__error {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+	max-width: 260px;
+	color: var(--ui-color-base-1);
+}
+
 .tasks-grid-group:hover .tasks-grid-group-inner,
 .tasks-grid-flow:hover .tasks-grid-flow-inner,
 .tasks-grid-username:hover .tasks-grid-username-inner{

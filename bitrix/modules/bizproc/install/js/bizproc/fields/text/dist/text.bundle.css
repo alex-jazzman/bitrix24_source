@@ -1,7 +1,12 @@
+/* The row holds the pair of insert buttons, and the pair stands in the reserve of the field: the
+   padding is what keeps the control of this type ending on the boundary of that reserve whether
+   the buttons are drawn there or not (see fields/src/style.css). */
 .bizproc-fields-text-row {
+	position: relative;
 	display: flex;
 	align-items: flex-start;
 	gap: var(--ui-space-inline-xs);
+	padding-right: var(--bizproc-fields-insert-reserve);
 }
 
 .bizproc-fields-text {
@@ -15,7 +20,7 @@
 	/* 72px: mockup height of the textarea before it is resized; DS has no control-height size token. */
 	min-height: 72px;
 	padding: 6px 10px;
-	border: 1px solid var(--ui-color-design-outline-stroke);
+	border: 1px solid var(--ui-color-base-5);
 	border-radius: var(--ui-border-radius-sm);
 	background: var(--ui-color-bg-content-primary);
 	outline: none;
@@ -26,37 +31,43 @@
 	/* N-1 exception: font-family is required to reset browser default for <textarea>;
 	   --ui-font-family-primary is not a standard DS token - inherit is the DS-compliant fallback. */
 	font-family: inherit;
-	font-size: var(--ui-font-size-sm);
+	font-size: var(--ui-font-size-md);
 	font-weight: var(--ui-font-weight-normal);
-	/* 20px: --ui-font-line-height-* are unitless ratios, none of which yields 20px on a 13px font. */
-	line-height: 20px;
-	color: var(--ui-color-base-2);
+	/* Font, line and colour of the value of ui.system.input, size M. */
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-base-1);
 }
 
 .bizproc-fields-text__input::placeholder {
 	color: var(--ui-color-base-4);
 }
 
+/* Focus as on ui.system.input: the frame alone, in the active colour of the input. */
 .bizproc-fields-text__input:focus {
-	border-color: var(--ui-color-accent-main-primary);
+	border-color: var(--ui-color-accent-main-link);
 }
 
+/* Read-only looks like an editable field, as the read-only state of ui.system.input does: no fill
+   and no frame of its own, focus showing on the border the same way. Only the cursor tells it apart. */
 .bizproc-fields-text--readonly .bizproc-fields-text__input {
-	background: var(--ui-color-design-disabled-bg);
-	border-color: var(--ui-color-design-disabled-stroke);
 	/* a read-only field is not resizable */
 	resize: none;
 	cursor: default;
 }
 
-.bizproc-fields-text--readonly .bizproc-fields-text__input:focus {
-	border-color: var(--ui-color-design-disabled-stroke);
+/* The frame of this type is the textarea and not the box around it (see the box rules of
+   fields/src/style.css): the box keeps no fill of its own, and the states move onto the textarea. */
+.bizproc-fields-text.--error .bizproc-fields-text__input,
+.bizproc-fields-text.--error .bizproc-fields-text__input:focus {
+	border-color: var(--ui-color-accent-main-alert);
 }
 
-/* The focus outline is only needed in read-only mode: the border keeps its color on focus
-   there, so the outline is the only focus indicator left (WCAG 2.4.7). An editable field
-   shows focus through the border color change and needs no outline. */
-.bizproc-fields-text--readonly .bizproc-fields-text__input:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
+.bizproc-fields-box.bizproc-fields-text.--disabled {
+	background: none;
+}
+
+.bizproc-fields-text.--disabled .bizproc-fields-text__input {
+	border-color: var(--ui-color-base-6);
+	background: var(--ui-color-accent-soft-grey-2);
+	resize: none;
 }

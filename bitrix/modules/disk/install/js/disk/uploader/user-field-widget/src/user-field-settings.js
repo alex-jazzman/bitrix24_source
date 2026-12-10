@@ -45,6 +45,11 @@ class UserFieldSettings
 	{
 		return settings.get('isBoardsEnabled', false);
 	}
+
+	isPickerCloudSourcesEnabled(): boolean
+	{
+		return settings.get('isPickerCloudSourcesEnabled', false) === true;
+	}
 }
 
 export const userFieldSettings = new UserFieldSettings();

@@ -9,6 +9,8 @@ jn.define('call/calls/layout/user-card', (require, exports, module) => {
 	const Icons = require('icons/icons').Icons;
 	const { NameBadge } = require('call/calls/layout/name-badge');
 	const { GridUserCount } = require('call/const');
+	const { renderCenteredReaction } = require('src/reaction-overlay');
+	const { renderQoSAntenna } = require('call/calls/layout/qos-antenna');
 
 	const MARGIN = 5;
 
@@ -47,6 +49,12 @@ jn.define('call/calls/layout/user-card', (require, exports, module) => {
 			super(props);
 			this.userId = env.userId;
 			this.onUserClick = props.onUserClick;
+
+			// Optional reference to the local QoSCollector instance.
+			// When provided (for the local user tile), the debug drawer receives the
+			// latest collected stats snapshot.  For remote tiles it is not available
+			// — the drawer will show only what is stored in UserModel (Q-3 is open).
+			this.qosCollector = props.qosCollector || null;
 		}
 
 		getItemWidth(index) {
@@ -72,12 +80,7 @@ jn.define('call/calls/layout/user-card', (require, exports, module) => {
 			if (countConnectedUsers === GridUserCount.bottomSplittedRow
 				|| countConnectedUsers === GridUserCount.middleSplittedRow)
 			{
-				return index >= (countConnectedUsers === GridUserCount.bottomSplittedRow ? 2 : 1)
-					? { width: this.props.gridContainerWidth / 2 - 8, height: '33%' }
-					: {
-						width: this.props.gridContainerWidth - 10,
-						height: countConnectedUsers === GridUserCount.bottomSplittedRow ? '32%' : '33%',
-					};
+				return this.getSplittedRowsItemSize(index, countConnectedUsers);
 			}
 
 			if (countConnectedUsers === GridUserCount.equalTiles)
@@ -96,6 +99,25 @@ jn.define('call/calls/layout/user-card', (require, exports, module) => {
 			return Utils.getIsLandscapeOrientation()
 				? { width: this.props.gridContainerWidth / 4 - 5, height: '48%' }
 				: { width: document.device.screen.width / 2 - 20, height: document.device.screen.width / 4 };
+		}
+
+		/**
+		 * Portrait grid of three rows: wide tiles on top, half-width tiles below them.
+		 *
+		 * @param {number} index
+		 * @param {number} countConnectedUsers
+		 * @return {{width: number, height: number}}
+		 */
+		getSplittedRowsItemSize(index, countConnectedUsers)
+		{
+			const isBottomSplittedRow = countConnectedUsers === GridUserCount.bottomSplittedRow;
+			// A row height in percent ignores the top margin of every row, so three rows
+			// overflow the container and the bottom one gets its talking border clipped.
+			const rowHeight = this.props.gridContainerHeight / 3 - MARGIN;
+
+			return index >= (isBottomSplittedRow ? 2 : 1)
+				? { width: this.props.gridContainerWidth / 2 - 8, height: rowHeight }
+				: { width: this.props.gridContainerWidth - 10, height: rowHeight };
 		}
 
 		getGridViewItemSize()
@@ -150,6 +172,7 @@ jn.define('call/calls/layout/user-card', (require, exports, module) => {
 
 			const switchCamera = View(
 				{
+					testId: 'user-card-switch-camera',
 					style: {
 						position: 'absolute',
 						top: 8,
@@ -169,6 +192,7 @@ jn.define('call/calls/layout/user-card', (require, exports, module) => {
 			// TODO: take out
 			const connectingBadge = View(
 				{
+					testId: 'user-card-connecting-badge',
 					style: {
 						position: 'absolute',
 						display: 'flex',
@@ -224,6 +248,9 @@ jn.define('call/calls/layout/user-card', (require, exports, module) => {
 
 			return View(
 				{
+					// List-item anchor: the id suffix is what lets a case follow ONE tile across a
+					// reorder, which is the whole subject of the ranking layer.
+					testId: `user-card-${id}`,
 					style: {
 						...size,
 						...styles.gridItem,
@@ -236,10 +263,13 @@ jn.define('call/calls/layout/user-card', (require, exports, module) => {
 						this.props.onLongTap?.();
 					},
 				},
-				this.props.panelVisible && new NameBadge({ name: user.data.name, microphoneState: user.data.microphoneState }),
+				this.props.panelVisible && new NameBadge({ userId: user.data.id, name: user.data.name, microphoneState: user.data.microphoneState }),
 				user.data.floorRequestState && this.renderFloorRequestBadge(),
+				this.renderReaction(size),
+				renderQoSAntenna({ userModel: user, qosCollector: this.qosCollector, avatarUri: this.props.avatarUri }),
 				user.data.screenState && View(
 					{
+						testId: 'user-card-screenshare-badge',
 						style: {
 							...styles.screenShareBadge,
 						},
@@ -255,10 +285,36 @@ jn.define('call/calls/layout/user-card', (require, exports, module) => {
 			);
 		}
 
+		/**
+		 * Transient reaction over the tile, from the reactionBadges map of the grid.
+		 *
+		 * @param {?{width: (number|string), height: (number|string)}} size - size of the tile
+		 * @return {?object}
+		 */
+		renderReaction(size)
+		{
+			const reactionId = this.props.reaction?.reactionId;
+			if (!reactionId)
+			{
+				return null;
+			}
+
+			const authorId = this.props.user.data.id;
+
+			return renderCenteredReaction({
+				reactionId,
+				width: size?.width,
+				height: size?.height,
+				testId: `user-card-reaction-${reactionId}-${authorId}`,
+				iconTestId: `user-card-reaction-icon-${reactionId}-${authorId}`,
+			});
+		}
+
 		renderFloorRequestBadge()
 		{
 			return View(
 				{
+					testId: 'user-card-floor-request-badge',
 					style: {
 						height: 24,
 						width: 24,

@@ -7,6 +7,7 @@ return [
 	'extensions' => [
 		'apptheme',
 		'bottom-sheet',
+		'error',
 		'loc',
 		'notify-manager',
 		'type',

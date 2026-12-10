@@ -24,6 +24,8 @@ return [
 		'./src/file',
 		'./src/internal/counter-pending-operation',
 		'./src/internal/dialog',
+		'./src/link-personal-pin',
+		'./src/link-personal-pin-message',
 		'./src/link-pin',
 		'./src/link-pin-message',
 		'./src/message',

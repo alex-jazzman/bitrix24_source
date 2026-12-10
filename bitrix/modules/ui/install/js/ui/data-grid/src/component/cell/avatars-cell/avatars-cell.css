@@ -1,0 +1,42 @@
+/* The pills stand in one row and do not wrap: a second row would make the row of the grid taller.
+   A column narrower than its pills cuts them at its edge. */
+.ui-data-grid-avatars-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+/* A pill of 30: a photo of 22 and 4 around it, its border included, 6 at the sides. The members are an
+   outline chip on the row, the heads a tinted success one. */
+.ui-data-grid-avatars-cell__pill {
+	--ui-data-grid-photo-ring: var(--ui-data-grid-row-background, var(--ui-color-bg-content-primary));
+
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	box-sizing: border-box;
+	padding:
+		calc(var(--ui-space-inset-2xs) - var(--ui-border-width-thin))
+		calc(var(--ui-space-inset-2xs2) - var(--ui-border-width-thin));
+	border: var(--ui-border-width-thin) solid var(--ui-color-design-outline-na-stroke);
+	border-radius: var(--ui-border-radius-pill);
+}
+
+.ui-data-grid-avatars-cell__pill.--heads {
+	--ui-data-grid-photo-ring: var(--ui-color-design-tinted-success-bg);
+
+	border-color: var(--ui-color-design-tinted-success-stroke);
+	background-color: var(--ui-color-design-tinted-success-bg);
+}
+
+/* «+N» stands 6 from the photos and 4 from the end of the pill. A text of ui.system.typography paints
+   itself base-1, so its colour takes two classes. */
+.ui-data-grid-avatars-cell .ui-data-grid-avatars-cell__more {
+	padding-right: var(--ui-space-inline-2xs);
+	color: var(--ui-color-base-3);
+}
+
+.ui-data-grid-photo-stack + .ui-data-grid-avatars-cell__more {
+	margin-left: var(--ui-space-inline-2xs2);
+}

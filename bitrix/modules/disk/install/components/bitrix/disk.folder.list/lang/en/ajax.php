@@ -16,4 +16,6 @@ $MESS["DISK_FOLDER_LIST_ERROR_VALIDATE_BIZPROC"] = "Please complete all the requ
 $MESS["DISK_FOLDER_LIST_MESSAGE_CONNECT_GROUP_DISK"] = "Group drive successfully connected to your Bitrix24.Drive";
 $MESS["DISK_FOLDER_LIST_LOCK_IS_DISABLED"] = "Document locking is disabled. Contact your Bitrix24 administrator.";
 $MESS["DISK_FOLDER_LIST_ERROR_DISK_QUOTA"] = "Insufficient disk space to complete action";
+$MESS['DISK_FOLDER_LIST_ERROR_EXTERNAL_LINK_DISABLED_BY_TARIFF'] = 'Public links are not available on your plan.';
+$MESS['DISK_FOLDER_LIST_ERROR_EXTERNAL_LINK_DISABLED_ON_PORTAL'] = 'Public links are disabled in Drive settings. Please contact your Bitrix24 administrator.';
 ?>

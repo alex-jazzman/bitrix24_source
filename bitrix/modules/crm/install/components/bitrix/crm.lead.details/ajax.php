@@ -282,7 +282,7 @@ elseif($action === 'SAVE')
 	$categoryParams = CCrmComponentHelper::getEntityClientFieldCategoryParams(CCrmOwnerType::Lead);
 	$clientRecentCategory = ServiceLocator::getInstance()
 		->get(ClientRecentCategoryResolver::class)
-		->resolve(CCrmOwnerType::Lead, 'crm.lead.details')
+		->resolve(CCrmOwnerType::Lead)
 	;
 
 	$companyID = 0;

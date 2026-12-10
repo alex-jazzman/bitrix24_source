@@ -8,6 +8,8 @@ jn.define('im/messenger/controller/chat-composer/lib/view/group-chat', (require,
 	const { Color, Indent } = require('tokens');
 	const { Icon } = require('ui-system/blocks/icon');
 	const { Box } = require('ui-system/layout/box');
+	const { Card } = require('ui-system/layout/card');
+	const { Area } = require('ui-system/layout/area');
 	const { Button, ButtonSize } = require('ui-system/form/buttons/button');
 	const { BoxFooter } = require('ui-system/layout/dialog-footer');
 
@@ -17,6 +19,7 @@ jn.define('im/messenger/controller/chat-composer/lib/view/group-chat', (require,
 	const { DialogInfo } = require('im/messenger/controller/chat-composer/lib/area/dialog-info');
 	const { SettingsPanel } = require('im/messenger/controller/chat-composer/lib/area/settings-panel');
 	const { MessagesAutoDeletePanel } = require('im/messenger/controller/chat-composer/lib/area/messages-auto-delete');
+	const { ThreadSettingsSection } = require('im/messenger/controller/chat-composer/lib/area/thread-settings');
 	const { ComposerDialogType } = require('im/messenger/controller/chat-composer/lib/const');
 	const { participantsAction, managersAction, rulesAction } = require('im/messenger/controller/chat-composer/lib/actions');
 	const { ParticipantsList } = require('im/messenger/controller/chat-composer/lib/area/participants-list');
@@ -56,6 +59,8 @@ jn.define('im/messenger/controller/chat-composer/lib/view/group-chat', (require,
 				permissions: props.permissions,
 				isInputChanged: false,
 				updateDialogInfoState: false,
+				threadsEnabled: true,
+				threadPermissions: {},
 			};
 			this.stateDialogInfo = {
 				title: props.title,
@@ -63,6 +68,9 @@ jn.define('im/messenger/controller/chat-composer/lib/view/group-chat', (require,
 				inputRef: null,
 				messagesAutoDeleteDelay: 0,
 			};
+			// the rows of the thread section are rebuilt on every render, the store of their refs is not:
+			// the menu of a rule opens after a redraw and has to find the row it is anchored to
+			this.threadRuleRefs = {};
 		}
 
 		componentWillUnmount()
@@ -86,11 +94,51 @@ jn.define('im/messenger/controller/chat-composer/lib/view/group-chat', (require,
 				},
 				this.renderEntityInfo(),
 				this.renderMessagesAutoDeletePanel(),
+				this.renderThreadSettingsPanel(),
 				this.props.isCreate
 					? this.renderParticipantsList()
 					: this.renderSettingsPanel()
 				,
 			);
+		}
+
+		/**
+		 * @desc The thread settings of a chat being created. The chat does not exist yet, so the sign of
+		 * thread capability the settings screen asks for is unavailable - and unnecessary: this form
+		 * creates a plain group chat, which admits threads by the server registry of relations whatever
+		 * its place in the tree, so the flag alone decides. The settings of an existing chat keep their
+		 * own section in the rules list.
+		 */
+		renderThreadSettingsPanel()
+		{
+			if (!this.props.isCreate || !Feature.isChatThreadsAvailable)
+			{
+				return null;
+			}
+
+			return Area(
+				{},
+				Card(
+					{ border: true, excludePaddingSide: { all: true } },
+					...this.buildThreadSettingsSection().renderRows(),
+				),
+			);
+		}
+
+		/**
+		 * @return {ThreadSettingsSection}
+		 */
+		buildThreadSettingsSection()
+		{
+			return new ThreadSettingsSection({
+				threadsEnabled: this.state.threadsEnabled,
+				permissions: this.state.threadPermissions,
+				ruleRefs: this.threadRuleRefs,
+				callbacks: {
+					onChangeThreadsEnabled: this.onChangeThreadsEnabled.bind(this),
+					onChangeUserRoleInRule: this.onChangeThreadRule.bind(this),
+				},
+			});
 		}
 
 		renderMessagesAutoDeletePanel()
@@ -375,6 +423,27 @@ jn.define('im/messenger/controller/chat-composer/lib/view/group-chat', (require,
 		onChangeMessagesAutoDeleteDelay(delay)
 		{
 			this.props.callbacks?.onChangeMessagesAutoDeleteDelay(delay);
+		}
+
+		/**
+		 * @desc The switch of a chat being created takes at once: there is no chat to ask and nothing
+		 * to take back.
+		 * @param {boolean} threadsEnabled
+		 */
+		onChangeThreadsEnabled(threadsEnabled)
+		{
+			this.setState({ threadsEnabled });
+			this.props.callbacks?.onChangeThreadsEnabled(threadsEnabled);
+		}
+
+		/**
+		 * @param {string} rule
+		 * @param {UserRole} userRole
+		 */
+		onChangeThreadRule(rule, userRole)
+		{
+			this.setState({ threadPermissions: { ...this.state.threadPermissions, [rule]: userRole } });
+			this.props.callbacks?.onChangeThreadRule(rule, userRole);
 		}
 	}
 

@@ -1,6 +1,9 @@
-import {EventEmitter} from 'main.core.events';
+/* global $Keys */
+import { EventEmitter } from 'main.core.events';
 
-import {SoundType} from 'im.v2.const';
+import { SoundType } from 'im.v2.const';
+
+const MAX_VOLUME = 1;
 
 const SoundFile = {
 	[SoundType.reminder]: '/bitrix/js/im/audio/reminder.mp3',
@@ -19,7 +22,6 @@ export class SoundPlayer
 {
 	static syncEvent = 'im-sound-stop';
 
-	#isPlayingLoop: boolean = false;
 	#currentPlayingSound: ?HTMLAudioElement;
 	#loopTimers: {[type: string]: number} = {};
 
@@ -36,7 +38,7 @@ export class SoundPlayer
 		});
 	}
 
-	playSingle(type: $Keys<typeof SoundFile>)
+	playSingle(type: $Keys<typeof SoundFile>, volume: number = MAX_VOLUME)
 	{
 		if (this.#currentPlayingSound)
 		{
@@ -46,24 +48,23 @@ export class SoundPlayer
 		this.#notifyOtherTabs(type);
 
 		this.#currentPlayingSound = new Audio(SoundFile[type]);
+		this.#currentPlayingSound.volume = volume;
 		this.#currentPlayingSound.play().catch(() => {
 			this.#currentPlayingSound = null;
 		});
 	}
 
-	playLoop(type: $Keys<typeof SoundFile>, timeout: number = 5000)
+	playLoop(type: $Keys<typeof SoundFile>, timeout: number = 5000, volume: number = MAX_VOLUME)
 	{
 		if (this.#currentPlayingSound)
 		{
 			this.stop(type);
 		}
 
-		this.#isPlayingLoop = false;
-		this.playSingle(type);
+		this.playSingle(type, volume);
 
-		this.#isPlayingLoop = true;
 		this.#loopTimers[type] = setTimeout(() => {
-			this.playLoop(type, timeout);
+			this.playLoop(type, timeout, volume);
 		}, timeout);
 	}
 
@@ -76,7 +77,6 @@ export class SoundPlayer
 
 		if (this.#loopTimers[type])
 		{
-			this.#isPlayingLoop = false;
 			clearTimeout(this.#loopTimers[type]);
 		}
 
@@ -99,6 +99,6 @@ export class SoundPlayer
 	{
 		const localStorageTtl = 1;
 
-		BX.localStorage.set(SoundPlayer.syncEvent, {soundType}, localStorageTtl);
+		BX.localStorage.set(SoundPlayer.syncEvent, { soundType }, localStorageTtl);
 	}
 }

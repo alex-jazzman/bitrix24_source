@@ -54,6 +54,12 @@ export const RoleSelector = {
 
 			return currentItem ? String(currentItem.value) : '';
 		},
+		// The legacy heading is plain text, so the field is pointed at it by id the way FieldRow does
+		// it for the air branch. The name of the row is unique within a form.
+		headingId(): string
+		{
+			return `im-chat-form-role-${this.name}-heading`;
+		},
 	},
 	methods:
 	{
@@ -76,7 +82,7 @@ export const RoleSelector = {
 		</FieldRow>
 		<div v-else class="bx-im-content-create-chat__section_block" :data-testid="'field-' + name">
 			<div class="bx-im-content-create-chat__section-header">
-				<div class="bx-im-content-create-chat__section-heading">
+				<div :id="headingId" class="bx-im-content-create-chat__section-heading">
 					{{ title }}
 				</div>
 				<ChatHint v-if="hintText" :text="hintText" />
@@ -85,6 +91,7 @@ export const RoleSelector = {
 				<Dropdown
 					:items="dropdownItems"
 					:id="dropdownId"
+					:labelId="headingId"
 					@itemChange="$emit('itemChange', $event)"
 				/>
 			</div>

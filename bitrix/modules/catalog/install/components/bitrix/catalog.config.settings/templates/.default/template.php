@@ -14,6 +14,8 @@ if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED !== true)
 
 global $APPLICATION;
 
+$APPLICATION->SetPageProperty('title', Loc::getMessage('CAT_CONFIG_SETTINGS_PAGE_TITLE_ARIA'));
+
 \Bitrix\Main\UI\Extension::load([
 	'catalog.config.settings',
 	'ui.forms',

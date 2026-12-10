@@ -10,11 +10,13 @@ jn.define('im/messenger/provider/services/analytics/src/message-menu', (require,
 	const { MessengerParams } = require('im/messenger/lib/params');
 	const { MessageHelper } = require('im/messenger/lib/helper');
 	const { Feature } = require('im/messenger/lib/feature');
+	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 
 	const { AnalyticsHelper } = require('im/messenger/provider/services/analytics/helper');
 
 	const actionIdByEventIdCollection = {
 		[MessageMenuActionType.reply]: Analytics.Event.clickReply,
+		[MessageMenuActionType.mark]: Analytics.Event.seeLater,
 		[MessageMenuActionType.copy]: Analytics.Event.copyMessage,
 		[MessageMenuActionType.copyLink]: Analytics.Event.copyLink,
 		[MessageMenuActionType.multiselect]: Analytics.Event.select,
@@ -36,6 +38,37 @@ jn.define('im/messenger/provider/services/analytics/src/message-menu', (require,
 			 * @type {MessengerCoreStore}
 			 */
 			this.store = serviceLocator.get('core').getStore();
+			this.logger = getLoggerWithContext('analytics-service', this);
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 */
+		sendMessageViewsClick(dialogId)
+		{
+			try
+			{
+				const dialog = this.store.getters['dialoguesModel/getById'](dialogId);
+				if (Type.isNil(dialog))
+				{
+					return;
+				}
+
+				new AnalyticsEvent()
+					.setTool(Analytics.Tool.im)
+					.setCategory(AnalyticsHelper.getCategoryByChat(dialog))
+					.setEvent(Analytics.Event.clickMessageViews)
+					.setSection(Analytics.Section.chatWindow)
+					.setSubSection(Analytics.SubSection.contextMenu)
+					.setP1(AnalyticsHelper.getP1ByDialog(dialog))
+					.setP2(AnalyticsHelper.getP2ByUserType())
+					.send()
+				;
+			}
+			catch (error)
+			{
+				this.logger.error('sendMessageViewsClick error', error);
+			}
 		}
 
 		/**

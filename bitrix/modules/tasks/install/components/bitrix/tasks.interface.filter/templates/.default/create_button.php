@@ -205,6 +205,7 @@ if (!$arResult['IS_SCRUM_PROJECT'])
 							if (intervalAutoHideWorkaround)
 							{
 								clearInterval(intervalAutoHideWorkaround);
+								intervalAutoHideWorkaround = null;
 								unfreezeMenu();
 							}
 						},
@@ -225,7 +226,7 @@ if (!$arResult['IS_SCRUM_PROJECT'])
 			});
 			dialogTemplate.adjustPosition();
 			freezeMenu();
-			intervalAutoHideWorkaround = setInterval(() => {
+			intervalAutoHideWorkaround ??= setInterval(() => {
 				freezeMenu();
 			}, 20);
 		}
@@ -234,6 +235,7 @@ if (!$arResult['IS_SCRUM_PROJECT'])
 			if (intervalAutoHideWorkaround)
 			{
 				clearInterval(intervalAutoHideWorkaround);
+				intervalAutoHideWorkaround = null;
 				unfreezeMenu();
 			}
 			dialogTemplate && dialogTemplate.hide();

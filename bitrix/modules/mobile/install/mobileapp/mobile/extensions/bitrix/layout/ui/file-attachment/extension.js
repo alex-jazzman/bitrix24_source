@@ -203,7 +203,9 @@ jn.define('layout/ui/file-attachment', (require, exports, module) => {
 					),
 					Text2({
 						text,
-						color: Color.base3,
+						style: {
+							color: AppTheme.colors.base3,
+						},
 					}),
 				),
 			);

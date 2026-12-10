@@ -179,6 +179,7 @@ export const TimeTracking = {
 		>
 			<HoverPill
 				:readonly
+				:withTabStop="!readonly"
 				:ariaLabel="readonly ? '' : loc('TASKS_V2_TIME_TRACKING_ARIA_LABEL')"
 				:ariaHaspopup="readonly ? '' : 'dialog'"
 				:ariaExpanded="readonly ? null : isSheetShown"

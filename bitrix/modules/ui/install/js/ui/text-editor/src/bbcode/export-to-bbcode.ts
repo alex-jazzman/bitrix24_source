@@ -19,6 +19,7 @@ import {
 	$isLineBreakNode,
 	$isTabNode,
 	type LexicalNode,
+	type TextNode,
 	ElementNode,
 } from 'ui.lexical.core';
 
@@ -50,9 +51,10 @@ function $appendNodesToBBCode(
 	currentNode: LexicalNode | ElementNode,
 	parentNode: BBCodeRootNode | BBCodeFragmentNode,
 	editor: TextEditor,
+	parentElement: BBCodeNode = parentNode as unknown as BBCodeNode,
 ): void
 {
-	const { node, after }: BBCodeExportOutput = getExportFunction(currentNode, editor);
+	const { node, after }: BBCodeExportOutput = getExportFunction(currentNode, editor, parentElement);
 	if (!node)
 	{
 		return;
@@ -63,10 +65,16 @@ function $appendNodesToBBCode(
 	const children = $isElementNode(currentNode) ? currentNode.getChildren() : [];
 	for (const childNode of children)
 	{
-		$appendNodesToBBCode(childNode, fragment, editor);
+		$appendNodesToBBCode(childNode, fragment, editor, node);
 	}
 
 	node.appendChild(fragment);
+
+	if (!Type.isFunction(after) && $appendToPreviousFormatted(currentNode, node, parentNode))
+	{
+		return;
+	}
+
 	parentNode.appendChild(node as BBCodeContentNode);
 
 	if (Type.isFunction(after))
@@ -79,16 +87,86 @@ function $appendNodesToBBCode(
 	}
 }
 
-const formats = ['bold', 'italic', 'strikethrough', 'underline'];
+/**
+ * A text entity such as a hashtag cuts a formatted run into several text nodes of one format, and the
+ * saved run has to stay one set of tags: [b]see #tag now[/b], not [b]see [/b][b]#tag[/b][b] now[/b].
+ * Lexical merges other text of one format, so the check is rarely reached.
+ */
+function $appendToPreviousFormatted(
+	lexicalNode: LexicalNode,
+	node: BBCodeNode,
+	parentNode: BBCodeRootNode | BBCodeFragmentNode,
+): boolean
+{
+	const previousSibling = lexicalNode.getPreviousSibling();
+	if (
+		!$isTextNode(lexicalNode)
+		|| lexicalNode.getFormat() === 0
+		|| !$isTextNode(previousSibling)
+		|| previousSibling.getFormat() !== lexicalNode.getFormat()
+	)
+	{
+		return false;
+	}
 
-function getExportFunction(lexicalNode: LexicalNode, editor: TextEditor): BBCodeExportOutput
+	// both nodes are wrapped the same way; the text goes into the innermost wrapper of the previous one
+	let target = parentNode.getLastChild() as BBCodeNode | null;
+	let source: BBCodeNode | null = node;
+	while (target && source && source.getName() !== '#text' && target.getName() === source.getName())
+	{
+		const sourceChild = source.getFirstChild() as BBCodeNode | null;
+		if (sourceChild?.getName() === '#text')
+		{
+			target.appendChild(...source.getChildren());
+
+			return true;
+		}
+
+		target = target.getLastChild() as BBCodeNode | null;
+		source = sourceChild;
+	}
+
+	return false;
+}
+
+// code goes first so that it ends up innermost: [icode] may hold only text, so [b][icode]x[/icode][/b]
+// is valid where [icode][b]x[/b][/icode] would not be
+const formats = ['code', 'bold', 'italic', 'strikethrough', 'underline'];
+
+function applyFormats(lexicalNode: TextNode, node: BBCodeNode, exportMap: BBCodeExportMap): BBCodeNode
+{
+	if (lexicalNode.getFormat() === 0)
+	{
+		return node;
+	}
+
+	let currentNode: BBCodeNode = node;
+	formats.forEach((format: string): void => {
+		const formatFn: BBCodeExportFn | undefined = exportMap.get(`text:${format}`);
+		if (Type.isFunction(formatFn))
+		{
+			currentNode = (formatFn as BBCodeExportFormatFn)(lexicalNode, currentNode) || currentNode;
+		}
+	});
+
+	return currentNode;
+}
+
+function getExportFunction(lexicalNode: LexicalNode, editor: TextEditor, parentElement: BBCodeNode): BBCodeExportOutput
 {
 	const type = lexicalNode.getType();
 	const exportMap: BBCodeExportMap = editor.getBBCodeExportMap();
 	const exportFn: BBCodeExportFn | undefined = exportMap.get(type);
 	if (Type.isFunction(exportFn))
 	{
-		return (exportFn as BBCodeExportNodeFn)(lexicalNode) as BBCodeExportOutput;
+		const output = (exportFn as BBCodeExportNodeFn)(lexicalNode) as BBCodeExportOutput;
+		// a text entity such as a hashtag keeps the formats of the text it was cut from
+		if ($isTextNode(lexicalNode) && output.node?.getName() === '#text' && !Type.isFunction(output.after))
+		{
+			return { node: applyFormats(lexicalNode, output.node, exportMap) };
+		}
+
+		return output;
 	}
 
 	const scheme: BBCodeScheme = editor.getBBCodeScheme();
@@ -99,22 +177,8 @@ function getExportFunction(lexicalNode: LexicalNode, editor: TextEditor): BBCode
 			content: lexicalNode.getTextContent(),
 		} as BBCodeNodeOptions & { content?: string, encode?: boolean });
 
-		if (lexicalNode.getFormat() === 0)
-		{
-			return { node: node as unknown as BBCodeNode };
-		}
-
-		let currentNode: BBCodeNode = node as unknown as BBCodeNode;
-		formats.forEach((format: string): void => {
-			const formatFn: BBCodeExportFn | undefined = exportMap.get(`text:${format}`);
-			if (Type.isFunction(formatFn))
-			{
-				currentNode = (formatFn as BBCodeExportFormatFn)(lexicalNode, currentNode) || currentNode;
-			}
-		});
-
 		return {
-			node: currentNode,
+			node: applyFormats(lexicalNode, node as unknown as BBCodeNode, exportMap),
 		};
 	}
 
@@ -127,9 +191,12 @@ function getExportFunction(lexicalNode: LexicalNode, editor: TextEditor): BBCode
 
 	if ($isTabNode(lexicalNode))
 	{
-		return {
-			node: scheme.createTab() as unknown as BBCodeNode,
-		};
+		// a tag that cannot keep a tab would drop it and glue the words around it together
+		const node = scheme.isChildAllowed(parentElement, '#tab')
+			? scheme.createTab()
+			: scheme.createText({ content: ' ', encode: false } as BBCodeNodeOptions & { content?: string, encode?: boolean });
+
+		return { node: node as unknown as BBCodeNode };
 	}
 
 	if ($isTextNode(lexicalNode) || $isElementNode(lexicalNode))

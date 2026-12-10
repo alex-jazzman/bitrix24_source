@@ -1,9 +1,10 @@
 import { SelectorManager } from 'bizproc.automation';
 import { Reflection, Type, Tag, Dom, Text, Event, Loc } from 'main.core';
-import { BaseEvent } from 'main.core.events';
+import type { BaseEvent } from 'main.core.events';
 import { TagSelector } from 'ui.entity-selector';
 import { Footer } from 'tasks.entity-selector';
 import { LiveAnnouncer } from 'ui.a11y';
+import { ensureTagsFieldSubmitted } from './src/tags-form';
 
 const namespace = Reflection.namespace('BX.Tasks.Automation.Activity');
 
@@ -436,6 +437,9 @@ class Task2Activity
 			.forEach((element) => Dom.remove(element));
 
 		this.renderTags();
+		ensureTagsFieldSubmitted(this.#form, {
+			submitEmpty: !this.#hasSelectedTags(),
+		});
 	}
 
 	async #loadTagsDialog(): Promise
@@ -444,6 +448,11 @@ class Task2Activity
 		{
 			await this.#fetchTags();
 		}
+	}
+
+	#hasSelectedTags(): boolean
+	{
+		return this.#selectedTags.size > 0 || this.#newTags.size > 0 || this.#expressionTags.size > 0;
 	}
 
 	#getTagsSelector(): TagSelector
@@ -644,6 +653,7 @@ class Task2Activity
 		}
 
 		Dom.append(Tag.render`<input name="TAG_NAMES[]" value="${Text.encode(name)}" hidden/>`, this.#form);
+		ensureTagsFieldSubmitted(this.#form);
 	}
 
 	#removeTag(id: string | number)
@@ -672,6 +682,7 @@ class Task2Activity
 		{
 			Dom.remove(tagValueElement);
 		}
+		ensureTagsFieldSubmitted(this.#form);
 	}
 
 	renderDependsOn()

@@ -3,9 +3,12 @@
 namespace Bitrix\BIConnector\Rest;
 
 use Bitrix\BIConnector\Access\ActionDictionary;
+use Bitrix\BIConnector\Access\Service\SourceAccessService;
 use Bitrix\BIConnector\Access\Service\TableGroupMembershipService;
 use Bitrix\BIConnector\Access\Service\TableGroupService;
 use Bitrix\BIConnector\Access\Table\TableAccessChecker;
+use Bitrix\BIConnector\Access\Table\TableVisibilityService;
+use Bitrix\BIConnector\ExternalSource\Access\SourceAccessGuard;
 use Bitrix\BIConnector\ExternalSource\Internal\ExternalSourceDatasetRelationTable;
 use Bitrix\BIConnector\ExternalSource\Internal\ExternalSourceRestConnectorTable;
 use Bitrix\BIConnector\ExternalSource\Internal\ExternalSourceRestTable;
@@ -99,23 +102,25 @@ class Dataset extends Base
 
 	public static function add(array $params, $n, \CRestServer $server): array
 	{
-		return parent::add(self::neutralizeIgnoredTableGroupIds($params), $n, $server);
+		return parent::add(self::readBlankTableGroupIdsAsEmpty($params), $n, $server);
 	}
 
 	public static function update(array $params, $n, \CRestServer $server): array|bool
 	{
-		return parent::update(self::neutralizeIgnoredTableGroupIds($params), $n, $server);
+		return parent::update(self::readBlankTableGroupIdsAsEmpty($params), $n, $server);
 	}
 
 	/**
-	 * While the table axis is off the groups are accepted and ignored, so their value is not checked at all.
-	 * The field itself is kept: an update carrying nothing else must still pass as before.
+	 * Without the axis the field was released as ignored, so a blank value - an empty string of a form-encoded
+	 * empty list, or null - reads as an empty list, which is the field not passed. The field itself is kept:
+	 * an update carrying nothing else must still pass as before.
 	 */
-	private static function neutralizeIgnoredTableGroupIds(array $params): array
+	private static function readBlankTableGroupIdsAsEmpty(array $params): array
 	{
 		if (
 			is_array($params['fields'] ?? null)
 			&& array_key_exists('tableGroupIds', $params['fields'])
+			&& in_array($params['fields']['tableGroupIds'], ['', null], true)
 			&& !(new TableAccessChecker())->isRestricted()
 		)
 		{
@@ -157,6 +162,14 @@ class Dataset extends Base
 				'type' => 'string',
 				'isRequired' => true,
 				'isReadOnly' => true,
+				'isImmutable' => false,
+				'isMultiple' => false,
+			],
+			[
+				'title' => 'verboseName',
+				'type' => 'string',
+				'isRequired' => false,
+				'isReadOnly' => false,
 				'isImmutable' => false,
 				'isMultiple' => false,
 			],
@@ -266,6 +279,14 @@ class Dataset extends Base
 		$fields['TYPE'] = Type::Rest->value;
 
 		$datasetFields = $fields['FIELDS'];
+		foreach ($datasetFields as $field)
+		{
+			$descriptionResult = self::validateFieldDescription($field, 'DESCRIPTION');
+			if (!$descriptionResult->isSuccess())
+			{
+				return $descriptionResult;
+			}
+		}
 		unset($fields['FIELDS']);
 		$sourceId = $fields['SOURCE_ID'];
 		unset($fields['SOURCE_ID']);
@@ -295,10 +316,23 @@ class Dataset extends Base
 			return $result;
 		}
 
+		if (SourceAccessGuard::checkUse((int)$sourceId))
+		{
+			return (new Result())->addError(self::createSourceAccessError());
+		}
+
 		$checker = new TableAccessChecker();
 		if (!$checker->isRestricted())
 		{
-			$tableGroupIds = null;
+			// Without the axis the named groups are checked for existence alone, and an empty list is the
+			// field not passed. A table that names none is put into the group of user tables by
+			// DynamicTableBindingHandler, on the add event itself.
+			$tableGroupIds = self::dropEmptyTableGroupIds($tableGroupIds);
+			$checkResult = self::checkTableGroupsExist($checker, $tableGroupIds);
+			if (!$checkResult->isSuccess())
+			{
+				return $checkResult;
+			}
 		}
 		elseif ($tableGroupIds === [])
 		{
@@ -326,7 +360,7 @@ class Dataset extends Base
 			$tableGroupIds = [$userTablesGroupId];
 		}
 
-		if ($tableGroupIds !== null && !$checker->canTakeTableCode((string)$dataset['NAME']))
+		if ($checker->isRestricted() && !$checker->canTakeTableCode((string)$dataset['NAME']))
 		{
 			return self::getAccessDeniedResult();
 		}
@@ -395,7 +429,18 @@ class Dataset extends Base
 		$checker = new TableAccessChecker();
 		if (!$checker->isRestricted())
 		{
-			$tableGroupIds = null;
+			if (!$checker->canWorkWithStoredTable((string)$dataset->getName()))
+			{
+				return self::getAccessDeniedResult();
+			}
+
+			// An empty list is the field not passed: the groups of the table stay as they are.
+			$tableGroupIds = self::dropEmptyTableGroupIds($tableGroupIds);
+			$checkResult = self::checkTableGroupsExist($checker, $tableGroupIds);
+			if (!$checkResult->isSuccess())
+			{
+				return $checkResult;
+			}
 		}
 		else
 		{
@@ -471,6 +516,11 @@ class Dataset extends Base
 			return $result;
 		}
 
+		if (!self::canViewTable((string)$dataset->getName()))
+		{
+			return self::getAccessDeniedResult();
+		}
+
 		$datasetArray = $dataset->toArray();
 		$datasetArray['fields'] = array_values((RestDatasetManager::getDatasetFieldsById($id)->collectValues()));
 		$datasetArray = array_map('self::formatDateTime', $datasetArray);
@@ -490,6 +540,18 @@ class Dataset extends Base
 		$order = $params['order'];
 		$offset = $params['offset'];
 		$limit = self::ORM_LIMIT;
+
+		$allowedTableCodes = (new TableVisibilityService())->getAllowedTableCodes();
+		if ($allowedTableCodes === [])
+		{
+			return $result->setData([]);
+		}
+
+		if ($allowedTableCodes !== null)
+		{
+			// a separate condition, so that a filter of the application by the name does not replace it
+			$filter = [$filter, ['@DATASET.NAME' => $allowedTableCodes]];
+		}
 
 		$rawDataCollection = ExternalSourceDatasetRelationTable::getList([
 			'select' => $select,
@@ -512,7 +574,8 @@ class Dataset extends Base
 			$datasetColumns = $rawData->getDataset()->collectValues();
 			if (in_array('SOURCE_ID', $select, true))
 			{
-				$datasetColumns['SOURCE_ID'] = $rawData->getSourceId();
+				$sourceId = (int)$rawData->getSourceId();
+				$datasetColumns['SOURCE_ID'] = self::isSourceHidden($sourceId) ? null : $sourceId;
 			}
 			$resultArray[] = $datasetColumns;
 		}
@@ -613,6 +676,21 @@ class Dataset extends Base
 		return $resultOrder;
 	}
 
+	/**
+	 * A table of a connection without access stays in the answer, the connection does not (AC-010, AC-031).
+	 */
+	private static function isSourceHidden(int $sourceId): bool
+	{
+		$service = SourceAccessService::getInstance();
+
+		return $service->isEnabled() && $service->isAxisSource($sourceId) && !$service->canUse($sourceId);
+	}
+
+	private static function createSourceAccessError(): Error
+	{
+		return new Error('Access to the source is denied.', SourceAccessGuard::ERROR_SOURCE_ACCESS_DENIED);
+	}
+
 	private static function checkDatasetName(?string $name = null): bool
 	{
 		return preg_match('/^[a-z][a-z0-9_]*$/', $name ?? '');
@@ -654,6 +732,46 @@ class Dataset extends Base
 		return $result->setData(['tableGroupIds' => array_values($tableGroupIds)]);
 	}
 
+	/**
+	 * Reads an empty list of groups as the field not passed.
+	 *
+	 * Without the axis the field was released as ignored, so a client that sends an empty list keeps
+	 * being answered the way it was: the add puts the table into the group of user tables, the update
+	 * leaves its groups alone.
+	 *
+	 * @param int[]|null $tableGroupIds
+	 *
+	 * @return int[]|null
+	 */
+	private static function dropEmptyTableGroupIds(?array $tableGroupIds): ?array
+	{
+		return $tableGroupIds === [] ? null : $tableGroupIds;
+	}
+
+	/**
+	 * The groups named for a table while the axis is off: every one of them existing.
+	 * Rights are not asked - without the axis there are none on tables.
+	 *
+	 * @param int[]|null $tableGroupIds Null when the field is not passed: there is nothing to check then.
+	 */
+	private static function checkTableGroupsExist(TableAccessChecker $checker, ?array $tableGroupIds): Result
+	{
+		if (empty($tableGroupIds))
+		{
+			return new Result();
+		}
+
+		if (!$checker->doGroupsExist($tableGroupIds))
+		{
+			return (new Result())->addError(new Error(
+				'Table group was not found.',
+				'VALIDATION_TABLE_GROUP_NOT_FOUND'
+			));
+		}
+
+		return new Result();
+	}
+
 	private static function getTableGroupRequiredResult(): Result
 	{
 		return (new Result())->addError(new Error(
@@ -662,17 +780,24 @@ class Dataset extends Base
 		));
 	}
 
+	private static function canViewTable(string $tableCode): bool
+	{
+		$checker = new TableAccessChecker();
+
+		return $checker->canDo(ActionDictionary::ACTION_BIC_TABLE_VIEW, $tableCode);
+	}
+
 	private static function canEditTable(string $tableCode): bool
 	{
 		$checker = new TableAccessChecker();
 
-		return !$checker->isRestricted() || $checker->canDo(ActionDictionary::ACTION_BIC_TABLE_EDIT, $tableCode);
+		return $checker->canDo(ActionDictionary::ACTION_BIC_TABLE_EDIT, $tableCode);
 	}
 
 	private static function getAccessDeniedResult(): Result
 	{
 		return (new Result())->addError(new Error(
-			self::ACCESS_ERROR['error_description'],
+			self::accessErrorDescription(self::ACCESS_DENIED_REASON_TABLE_GROUP),
 			self::ACCESS_ERROR['error']
 		));
 	}
@@ -701,15 +826,16 @@ class Dataset extends Base
 	public static function fieldsUpdate(array $params, $n, \CRestServer $server): array|bool
 	{
 		\Bitrix\Main\Localization\Loc::setCurrentLang('en');
-		if (!self::checkPermission())
+		$accessResult = self::checkAccess();
+		if (!$accessResult->isSuccess())
 		{
-			return ['error' => self::ACCESS_ERROR];
+			return self::accessError($accessResult->getErrors()[0]->getMessage());
 		}
 
 		$checkAppIdResult = self::checkAndPrepareAppId($server);
 		if (!$checkAppIdResult->isSuccess())
 		{
-			return ['error' => self::ACCESS_ERROR];
+			return self::accessError(self::ACCESS_DENIED_REASON_WEBHOOK);
 		}
 		$params['appId'] = $checkAppIdResult->getData()['appId'];
 		$validateResult = static::validateParamsForFieldsUpdate($params);
@@ -741,7 +867,7 @@ class Dataset extends Base
 
 		if (!self::canEditTable((string)$dataset->getName()))
 		{
-			return ['error' => self::ACCESS_ERROR];
+			return self::accessError(self::ACCESS_DENIED_REASON_TABLE_GROUP);
 		}
 
 		$result = RestDatasetManager::updateFieldsByDatasetId(
@@ -782,11 +908,21 @@ class Dataset extends Base
 
 					return $result;
 				}
-				$addArray[] = [
+				$descriptionResult = self::validateFieldDescription($field, 'description');
+				if (!$descriptionResult->isSuccess())
+				{
+					return $descriptionResult;
+				}
+				$preparedField = [
 					'NAME' => $field['name'],
 					'EXTERNAL_CODE' => $field['externalCode'],
 					'TYPE' => $field['type'],
 				];
+				if (array_key_exists('description', $field))
+				{
+					$preparedField['DESCRIPTION'] = $field['description'];
+				}
+				$addArray[] = $preparedField;
 			}
 		}
 
@@ -795,16 +931,34 @@ class Dataset extends Base
 			$updateArray = [];
 			foreach ($params['update'] as $field)
 			{
-				if (!isset($field['id'], $field['visible']))
+				if (
+					!isset($field['id'])
+					|| (!isset($field['visible']) && !array_key_exists('description', $field))
+				)
 				{
-					$result->addError(new Error('Field to be updated must include the required parameters: "id" and "visible".', 'VALIDATION_FIELD_UPDATE_MISSING_REQUIRED_FIELDS'));
+					$result->addError(new Error(
+						'Field to be updated must include the required parameters: "id" and "visible".'
+						. ' "description" can be passed instead of "visible".',
+						'VALIDATION_FIELD_UPDATE_MISSING_REQUIRED_FIELDS',
+					));
 
 					return $result;
 				}
-				$updateArray[] = [
-					'ID' => $field['id'],
-					'VISIBLE' => $field['visible'],
-				];
+				$descriptionResult = self::validateFieldDescription($field, 'description');
+				if (!$descriptionResult->isSuccess())
+				{
+					return $descriptionResult;
+				}
+				$preparedField = ['ID' => $field['id']];
+				if (isset($field['visible']))
+				{
+					$preparedField['VISIBLE'] = $field['visible'];
+				}
+				if (array_key_exists('description', $field))
+				{
+					$preparedField['DESCRIPTION'] = $field['description'];
+				}
+				$updateArray[] = $preparedField;
 			}
 		}
 
@@ -829,6 +983,20 @@ class Dataset extends Base
 			'fieldsToUpdate' => $updateArray ?? [],
 			'fieldsToDelete' => $deleteArray ?? [],
 		]);
+
+		return $result;
+	}
+
+	private static function validateFieldDescription(mixed $field, string $key): Result
+	{
+		$result = new Result();
+		if (is_array($field) && array_key_exists($key, $field) && !is_string($field[$key]))
+		{
+			$result->addError(new Error(
+				'Field "description" must be of type string.',
+				'VALIDATION_INVALID_FIELD_TYPE',
+			));
+		}
 
 		return $result;
 	}

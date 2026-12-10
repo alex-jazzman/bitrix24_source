@@ -8,6 +8,7 @@ import ItemExternalLink from './itemexternallink';
 import ItemRename from './itemrename';
 import ItemSharing from "./item-sharing";
 import ItemDelete from "./item-delete";
+import { ItemBitrixGpt } from './item-bitrixgpt.ts';
 
 const itemMappings = [
 	ItemOpen,
@@ -19,6 +20,7 @@ const itemMappings = [
 	ItemRename,
 	ItemDelete,
 	ItemCopyToMe,
+	ItemBitrixGpt,
 ];
 
 export default function getMenuItem(trackedObjectId, itemData)

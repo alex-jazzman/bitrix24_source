@@ -51,6 +51,23 @@ jn.define('im/messenger/provider/services/chat/create', (require, exports, modul
 				config.parentChatId = params.parentChatId;
 			}
 
+			// the settings of threads are sent only where the form collected them: an absent field keeps
+			// the server default, while a sent one is applied as is (API-02)
+			if (Type.isBoolean(params.threadsEnabled))
+			{
+				config.threadsEnabled = params.threadsEnabled;
+			}
+
+			if (Type.isStringFilled(params.manageThreadCreate))
+			{
+				config.manageThreadCreate = params.manageThreadCreate;
+			}
+
+			if (Type.isStringFilled(params.manageThreadPost))
+			{
+				config.manageThreadPost = params.manageThreadPost;
+			}
+
 			return runAction(RestMethod.imV2ChatAdd, {
 				data: {
 					fields: config,

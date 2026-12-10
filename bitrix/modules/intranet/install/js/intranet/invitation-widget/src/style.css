@@ -129,10 +129,13 @@
 	outline-offset: var(--ui-focus-outline-offset);
 }
 
+.intranet-invitation-widget-item--collab .intranet-invitation-widget-item-link-button:focus-visible {
+	border-radius: var(--ui-border-radius-pill);
+}
+
 .intranet-invitation-widget-item--collab.--project .intranet-invitation-widget-item-link-button:focus-visible {
 	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
 	outline-offset: var(--ui-focus-outline-offset-inset);
-	border-radius: 1px;
 }
 
 .intranet-invitation-widget-employees-link:focus-visible {

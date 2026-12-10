@@ -85,7 +85,7 @@ foreach ($jsTemplates->getChildren() as $jsTemplate)
 						</div>
 						<div class="bx-file-icon-label"></div>
 						<? if($arResult['FILE']['LOCK']['IS_LOCKED']){ ?>
-							<div id="lock-anchor-created-<?= $component->getComponentId() ?>" class="disk-locked-document-block-icon-big js-disk-locked-document-tooltip"></div>
+							<div id="lock-anchor-created-<?= $component->getComponentId() ?>" class="disk-locked-document-block-icon-big js-disk-locked-document-tooltip" role="img" aria-label="<?= Loc::getMessage('DISK_FILE_VIEW_FILE_STATE_LOCKED') ?>"></div>
 						<? } ?>
 					</div>
 				<?  } ?>
@@ -109,19 +109,19 @@ foreach ($jsTemplates->getChildren() as $jsTemplate)
 				)
 			</script>
 			<div class="disk-detail-file-info" data-testid="disk-detail-file-info">
-				<span class="disk-detail-file-name" data-testid="disk-detail-file-name"><?= htmlspecialcharsbx($arResult['FILE']['NAME']) ?></span>
+				<h1 class="disk-detail-file-name" data-testid="disk-detail-file-name"><?= htmlspecialcharsbx($arResult['FILE']['NAME']) ?></h1>
 				<table class="disk-detail-table" data-testid="disk-detail-file-params">
 					<tr>
-						<td class="disk-detail-table-param"><?= Loc::getMessage('DISK_FILE_VIEW_FILE_SIZE') ?>:</td>
+						<th class="disk-detail-table-param" scope="row"><?= Loc::getMessage('DISK_FILE_VIEW_FILE_SIZE') ?>:</th>
 						<td class="disk-detail-table-value"><?= CFile::formatSize($arResult['FILE']['SIZE']) ?></td>
 					</tr>
 					<tr>
-						<td class="disk-detail-table-param"><?= Loc::getMessage('DISK_FILE_VIEW_FILE_UPDATE_TIME') ?>:</td>
+						<th class="disk-detail-table-param" scope="row"><?= Loc::getMessage('DISK_FILE_VIEW_FILE_UPDATE_TIME') ?>:</th>
 						<td class="disk-detail-table-value"><?= $arResult['FILE']['UPDATE_TIME'] ?></td>
 					</tr>
 					<? if(!empty($arResult['EXTERNAL_LINK']['ID'])): ?>
 					<tr>
-						<td class="disk-detail-table-param"><?= Loc::getMessage('DISK_FILE_VIEW_FILE_DOWNLOAD_COUNT_BY_EXT_LINK') ?>:</td>
+						<th class="disk-detail-table-param" scope="row"><?= Loc::getMessage('DISK_FILE_VIEW_FILE_DOWNLOAD_COUNT_BY_EXT_LINK') ?>:</th>
 						<td class="disk-detail-table-value"><?= $arResult['EXTERNAL_LINK']['DOWNLOAD_COUNT'] ?></td>
 					</tr>
 					<? endif; ?>
@@ -129,9 +129,9 @@ foreach ($jsTemplates->getChildren() as $jsTemplate)
 					{
 						?>
 						<tr>
-							<td class="disk-detail-table-param">
+							<th class="disk-detail-table-param" scope="row">
 								<?= Loc::getMessage('DISK_FILE_VIEW_FILE_DELETE_TIME') ?>:
-							</td>
+							</th>
 							<td class="disk-detail-table-value">
 								<?= $arResult['FILE']['DELETE_TIME'] ?>
 							</td>
@@ -206,14 +206,14 @@ foreach ($jsTemplates->getChildren() as $jsTemplate)
 				<? if ($arResult['FILE']['IS_DELETED'] && $arResult['CAN_RESTORE'])
 				{
 					?>
-					<span class="disk-detail-sidebar-editor-item disk-detail-sidebar-editor-item-restore" data-testid="disk-detail-editor-restore">
+					<button type="button" class="disk-detail-sidebar-editor-item disk-detail-sidebar-editor-item-restore" data-testid="disk-detail-editor-restore">
 						<span class="ui-icon-set --o-undo" aria-hidden="true"></span>
 						<?= Loc::getMessage('DISK_FILE_VIEW_FILE_RESTORE') ?>
-					</span>
+					</button>
 					<?
 				}
 				?>
-				<span class="disk-detail-sidebar-editor-item disk-detail-sidebar-editor-item-show" id="bx-disk-filepage-filename" data-testid="disk-detail-editor-show" <?= $arResult['FILE']['VIEWER_ATTRIBUTES'] ?>><span class="ui-icon-set --o-observer" aria-hidden="true"></span><?= Loc::getMessage("DISK_FILE_VIEW_FILE_RUN_VIEWER") ?></span>
+				<button type="button" class="disk-detail-sidebar-editor-item disk-detail-sidebar-editor-item-show" id="bx-disk-filepage-filename" data-testid="disk-detail-editor-show" <?= $arResult['FILE']['VIEWER_ATTRIBUTES'] ?>><span class="ui-icon-set --o-observer" aria-hidden="true"></span><?= Loc::getMessage("DISK_FILE_VIEW_FILE_RUN_VIEWER") ?></button>
 				<? if (!$arResult['FILE']['IS_DELETED'] && !empty($arResult['CAN_UPDATE']) && (!$arResult['FILE']['LOCK']['IS_LOCKED'] || $arResult['FILE']['LOCK']['IS_LOCKED_BY_SELF']) && $arResult['FILE']['IS_EDITABLE'])
 				{
 					?><a class="disk-detail-sidebar-editor-item disk-detail-sidebar-editor-item-edit" data-testid="disk-detail-editor-edit" href="#edit" onclick="top.BX.UI.Viewer.Instance.runActionByNode(BX('bx-disk-filepage-filename'), 'edit', {
@@ -234,24 +234,37 @@ foreach ($jsTemplates->getChildren() as $jsTemplate)
 					<?
 				}
 				?>
-				<div class="disk-detail-sidebar-editor-item disk-detail-sidebar-editor-item-history" data-testid="disk-detail-editor-history" role="button" tabindex="0">
+				<button type="button" class="disk-detail-sidebar-editor-item disk-detail-sidebar-editor-item-history" data-testid="disk-detail-editor-history">
 					<span class="ui-icon-set --o-clock-back" aria-hidden="true"></span>
 					<?= Loc::getMessage('DISK_FILE_VIEW_FILE_GO_TO_HISTORY') ?>
-				</div>
-				<? if(!empty($arResult['CAN_DELETE']))
+				</button>
+				<? if ($arResult['FILE']['IS_LINK'] && !$arResult['FILE']['IS_DELETED'])
+				{
+					// A connected file is detached from the drive of the user, as in the folder list.
+					if (!empty($arResult['CAN_MARK_DELETED']))
+					{
+						?>
+						<button type="button" class="disk-detail-sidebar-editor-item disk-detail-sidebar-editor-item-detach" data-testid="disk-detail-editor-detach">
+							<span class="ui-icon-set --o-unlink" aria-hidden="true"></span>
+							<?= Loc::getMessage('DISK_FILE_VIEW_DETACH') ?>
+						</button>
+						<?
+					}
+				}
+				elseif (!empty($arResult['CAN_DELETE']))
 				{
 					?>
-					<div class="disk-detail-sidebar-editor-item disk-detail-sidebar-editor-item-remove" data-testid="disk-detail-editor-remove">
+					<button type="button" class="disk-detail-sidebar-editor-item disk-detail-sidebar-editor-item-remove" data-testid="disk-detail-editor-remove">
 						<span class="ui-icon-set --o-trashcan" aria-hidden="true"></span>
 						<?= Loc::getMessage('DISK_FILE_VIEW_DELETE') ?>
-					</div>
+					</button>
 					<?
 				}
 				?>
 				<? if ($arResult['SHOW_USER_FIELDS'] || $arParams['STATUS_BIZPROC'])
 				{
 					?>
-					<div class="disk-detail-sidebar-link-more js-disk-file-more-actions" data-testid="disk-detail-more-actions" role="button" tabindex="0" aria-haspopup="menu"><?= Loc::getMessage('DISK_FILE_VIEW_FILE_MORE_ACTIONS') ?></div>
+					<button type="button" class="disk-detail-sidebar-link-more js-disk-file-more-actions" data-testid="disk-detail-more-actions" aria-haspopup="menu" aria-expanded="false"><?= Loc::getMessage('DISK_FILE_VIEW_FILE_MORE_ACTIONS') ?></button>
 					<?
 				}
 				?>
@@ -262,7 +275,7 @@ foreach ($jsTemplates->getChildren() as $jsTemplate)
 		<div class="disk-detail-sidebar-section">
 			<div class="disk-detail-sidebar-public-link" data-testid="disk-detail-internal-link">
 				<div class="disk-detail-sidebar-public-link-copy-link" id="<?= $surfaceId ?>-internal-link-copy" data-entity="internal-link-copy" data-testid="disk-detail-copy-internal-link" role="button" tabindex="0" title="<?= Loc::getMessage('DISK_FILE_VIEW_INTERNAL_LINK_COPY_HINT') ?>"><span class="ui-icon-set --o-copy" aria-hidden="true"></span><?= Loc::getMessage('DISK_FILE_VIEW_INTERNAL_LINK') ?></div>
-				<input class="bx-disk-sidebar-shared-inner-link-input" type="text" value="<?= $arResult['FILE']['SHOW_FILE_ABSOLUTE_URL'] ?>" id="<?= $surfaceId ?>-internal-link-input" data-entity="internal-link-input" data-testid="disk-detail-internal-link-input">
+				<input class="bx-disk-sidebar-shared-inner-link-input" type="text" value="<?= $arResult['FILE']['SHOW_FILE_ABSOLUTE_URL'] ?>" id="<?= $surfaceId ?>-internal-link-input" data-entity="internal-link-input" data-testid="disk-detail-internal-link-input" aria-labelledby="<?= $surfaceId ?>-internal-link-copy" tabindex="-1">
 			</div>
 			<div data-entity="external-link-place"></div>
 		</div>
@@ -407,6 +420,7 @@ BX(function () {
 			restoreButton: BX(shell.querySelector('.disk-detail-sidebar-editor-item-restore')),
 			historyButton: BX(shell.querySelector('.disk-detail-sidebar-editor-item-history')),
 			deleteButton: BX(shell.querySelector('.disk-detail-sidebar-editor-item-remove')),
+			detachButton: BX(shell.querySelector('.disk-detail-sidebar-editor-item-detach')),
 			addSharingButton: BX(shell.querySelector('.js-disk-file-add-sharing')),
 			externalLink: BX(shell.querySelector('[data-entity="external-link-place"]')),
 			copyInternalLinkButton: BX(shell.querySelector('[data-entity="internal-link-copy"]')),

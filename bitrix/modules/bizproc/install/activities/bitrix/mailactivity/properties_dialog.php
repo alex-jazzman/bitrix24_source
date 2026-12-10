@@ -123,7 +123,7 @@ $file = $map['File'];
 	<td width="60%">
 		<?
 		$attachmentValues = array_values(array_filter((array)$dialog->getCurrentValue($file['FieldName'])));
-		$fileValues = $diskValues = array();
+		$fileValues = $diskValues = $diskExpressions = array();
 
 		if ($currentType == 'disk' && !CModule::IncludeModule('disk'))
 		{
@@ -137,7 +137,17 @@ $file = $map['File'];
 		}
 		else
 		{
-			$diskValues = $attachmentValues;
+			foreach ($attachmentValues as $attachmentValue)
+			{
+				if (CBPActivity::isExpression($attachmentValue))
+				{
+					$diskExpressions[] = trim($attachmentValue);
+				}
+				else
+				{
+					$diskValues[] = $attachmentValue;
+				}
+			}
 		}
 		?>
 		<div id="BPMA-disk-control" style="<?=($currentType != 'disk')?'display:none':''?>">
@@ -163,6 +173,20 @@ $file = $map['File'];
 				?>
 			</div>
 			<a href="#" onclick="return BPDCM_showDiskFileDialog()" style="color: black; text-decoration: none; border-bottom: 1px dotted"><?=GetMessage('BPMA_PD_FILE_SELECT')?></a>
+			<div role="group" aria-labelledby="BPMA-disk-expression-label">
+				<div id="BPMA-disk-expression-label"><?=GetMessage('BPMA_PD_FILE_DISK_EXPRESSION')?>:</div>
+				<?
+				echo $dialog->getFieldTypeObject(['Type' => 'string', 'Multiple' => true])->renderControl(
+					[
+						'Form' => $dialog->getFormName(),
+						'Field' => 'file_disk_expression',
+					],
+					$diskExpressions,
+					true,
+					\Bitrix\Bizproc\FieldType::RENDER_MODE_DESIGNER
+				);
+				?>
+			</div>
 		</div>
 		<div id="BPMA-file-control" style="<?=($currentType != 'file')?'display:none':''?>">
 			<?

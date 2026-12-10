@@ -8,4 +8,7 @@ $MESS['BIC_EXPORT_ERROR'] = 'Не удалось экспортировать о
 $MESS['BIC_EXPORT_SCOPE_HINT_MSGVER1'] = 'Зоны видимости цифровых рабочих мест не могут быть экспортированы';
 $MESS['BIC_EXPORT_GROUP_TITLE'] = 'Группа';
 $MESS['BIC_EXPORT_GROUP_EMPTY'] = 'Выберите системную группу';
+$MESS['BIC_EXPORT_IN_PROGRESS_ARIA'] = 'Экспортируется';
+$MESS['BIC_EXPORT_LOADING_ARIA'] = 'Окно экспорта обновляется';
 $MESS['BIC_EXPORT_NO_GROUP_ERROR'] = 'Выберите системную группу,<br>чтобы экспортировать отчёт';
+$MESS['BIC_EXPORT_NO_GROUP_REASON_ARIA'] = 'Выберите системную группу, чтобы экспортировать отчёт';

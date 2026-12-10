@@ -2,21 +2,21 @@ import { Loc } from 'main.core';
 import { Outline as OutlineIcons } from 'ui.icon-set.api.core';
 import { MenuItemDesign, type MenuItemOptions, type MenuSectionOptions } from 'ui.system.menu';
 
-import { Analytics, AnalyticsSection, AnalyticsSubSection } from 'im.v2.lib.analytics';
+import { Analytics, AnalyticsSubSection } from 'im.v2.lib.analytics';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { BaseMenu, ReadAllOperation } from 'im.v2.lib.menu';
-import { FolderDeletePopup, FolderManager } from 'im.v2.lib.folder';
+import { FolderManager } from 'im.v2.lib.folder';
 import { LayoutManager } from 'im.v2.lib.layout';
 import {
 	Layout,
 	FolderType,
-	RecentType,
-	SystemFolderCode,
+	UnmutableSystemFolderCodes,
 	type FolderTypeItem,
-	type RecentTypeItem,
 } from 'im.v2.const';
 import { type ImModelFolder } from 'im.v2.model';
 import { FolderService } from 'im.v2.provider.service.folder';
+
+import { FolderDeleteAction } from './folder-delete';
 
 const SectionCode = Object.freeze({
 	manage: 'manage',
@@ -33,7 +33,7 @@ export class PanelItemMenu extends BaseMenu
 		openFolderList: 'openFolderList',
 	};
 
-	context: { folderId: number, folderType: FolderTypeItem, folder: ImModelFolder };
+	context: { folderId: number, folderType: FolderTypeItem, folder: ImModelFolder, canHide?: boolean };
 
 	constructor()
 	{
@@ -46,11 +46,20 @@ export class PanelItemMenu extends BaseMenu
 	{
 		if (this.#isSystemFolder())
 		{
-			return [this.getEditAllItem(), this.getReadAllItem(), this.getListItem()];
+			return [
+				this.getEditAllItem(),
+				this.getReadAllItem(),
+				this.getMuteItem(),
+				this.getHideItem(),
+				this.getListItem(),
+			];
 		}
 
 		return [
-			...this.groupItems([this.getUpdateItem(), this.getDeleteItem()], SectionCode.manage),
+			...this.groupItems(
+				[this.getUpdateItem(), this.getMuteItem(), this.getHideItem(), this.getDeleteItem()],
+				SectionCode.manage,
+			),
 			...this.groupItems([this.getListItem()], SectionCode.navigate),
 		];
 	}
@@ -110,6 +119,55 @@ export class PanelItemMenu extends BaseMenu
 		};
 	}
 
+	// The right to hide is the answer of the server alone - the rule stands over the sources of the
+	// general list, and the client keeps no registry of those. A folder that gave no answer may not be
+	// hidden: there is no third state for the missing field to mean. No confirmation either, the folder
+	// list screen brings the folder back.
+	getHideItem(): ?MenuItemOptions
+	{
+		if (this.context.canHide !== true)
+		{
+			return null;
+		}
+
+		return {
+			title: Loc.getMessage('IM_MESSENGER_FOLDER_PANEL_ITEM_MENU_HIDE'),
+			dataset: { testid: `${MENU_ID}-hide` },
+			onClick: () => {
+				Analytics.getInstance().folder.onClickHide({
+					folderId: this.context.folderId,
+					subSection: AnalyticsSubSection.folderContextMenu,
+				});
+
+				void (new FolderService()).hide(this.context.folderId);
+			},
+		};
+	}
+
+	// The rule of the folder, one slot for both halves of it: the title says what the click does, the way
+	// the mute item of a chat does. A folder the server refuses a rule gets no item at all - a greyed out
+	// item would offer an action that does not exist.
+	getMuteItem(): ?MenuItemOptions
+	{
+		if (!FeatureManager.isFeatureAvailable(Feature.isFolderMuteAvailable) || this.#isUnmutableFolder())
+		{
+			return null;
+		}
+
+		const isMuted = this.#isMutedFolder();
+		const titleCode = isMuted
+			? 'IM_MESSENGER_FOLDER_PANEL_ITEM_MENU_UNMUTE'
+			: 'IM_MESSENGER_FOLDER_PANEL_ITEM_MENU_MUTE';
+
+		return {
+			title: Loc.getMessage(titleCode),
+			dataset: { testid: `${MENU_ID}-mute` },
+			onClick: () => {
+				void (new FolderService()).setMuted(this.context.folderId, !isMuted);
+			},
+		};
+	}
+
 	getDeleteItem(): MenuItemOptions
 	{
 		return {
@@ -122,11 +180,7 @@ export class PanelItemMenu extends BaseMenu
 					subSection: AnalyticsSubSection.folderContextMenu,
 				});
 
-				const popup = new FolderDeletePopup();
-				popup.subscribe(FolderDeletePopup.events.onConfirm, () => {
-					void (new FolderService()).delete(this.context.folderId);
-				});
-				popup.show();
+				FolderDeleteAction.run(this.context.folderId);
 			},
 		};
 	}
@@ -166,30 +220,24 @@ export class PanelItemMenu extends BaseMenu
 			return false;
 		}
 
-		return ReadAllOperation.isSupported(this.#getReadAllSection());
+		return ReadAllOperation.isAvailableFor(this.context.folder);
 	}
 
 	#onReadAllClick(): void
 	{
-		ReadAllOperation.run(this.#getReadAllSection(), AnalyticsSection.folderMenu);
+		Analytics.getInstance().recentHeaderMenu.onReadAllFolderFromFolderMenu(this.context.folder);
+
+		ReadAllOperation.runByFolder(this.context.folder);
 	}
 
-	// The composite folder unites several sections and owns none, so it is decided by its code before
-	// the section is asked for at all: it spans the whole messenger and is read the way the recent
-	// list is.
-	#getReadAllSection(): ?RecentTypeItem
+	#isUnmutableFolder(): boolean
 	{
-		return this.#isAllFolder() ? RecentType.default : this.#getRecentSection();
+		return UnmutableSystemFolderCodes.includes(this.context.folder?.code);
 	}
 
-	#isAllFolder(): boolean
+	#isMutedFolder(): boolean
 	{
-		return this.context.folder?.code === SystemFolderCode.all;
-	}
-
-	#getRecentSection(): ?RecentTypeItem
-	{
-		return this.context.folder?.definition?.recentSection;
+		return this.context.folder?.isMuted === true;
 	}
 
 	#isSystemFolder(): boolean

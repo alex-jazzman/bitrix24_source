@@ -10,6 +10,47 @@
 	display: flex;
 }
 
+/* The width and the height are set inline; on a narrow or zoomed screen the window keeps inside it. */
+.biconnector-dashboard-group-popup {
+	max-width: calc(100vw - 32px);
+	max-height: calc(100vh - 32px);
+}
+
+/* The list takes what is left, so the header, the buttons and the footer stay seen in a low window. */
+.biconnector-dashboard-group-popup .group-header,
+.biconnector-dashboard-group-popup .group-button-panel,
+.biconnector-dashboard-group-popup .group-footer {
+	flex-shrink: 0;
+}
+
+.biconnector-dashboard-group-popup .group-dashboard-list,
+.biconnector-dashboard-group-popup .group-dashboard-empty {
+	min-height: 0;
+}
+
+.biconnector-dashboard-group-popup .group-dashboard-empty {
+	overflow: auto;
+	justify-content: safe center;
+}
+
+/* The confirmation of a removal and the selector of the reports keep inside a narrow screen too. */
+.biconnector-dashboard-group-confirm-popup {
+	/* main.popup keeps 20px (bordersWidth) off the right edge, so a centered window narrower by 40px stays centered. */
+	max-width: calc(100vw - 40px);
+}
+
+.biconnector-dashboard-group-selector-dialog .ui-selector-dialog,
+.biconnector-dashboard-group-scope-dialog .ui-selector-dialog {
+	max-width: calc(100vw - 32px);
+}
+
+@media (max-width: 700px) {
+	.biconnector-dashboard-group-popup .group-button-panel {
+		flex-wrap: wrap;
+		row-gap: 8px;
+	}
+}
+
 .popup-window-content {
 	display: flex;
 	flex-direction: column;
@@ -53,8 +94,14 @@
 }
 
 .group-name-edit-icon {
+	display: flex;
+	flex-shrink: 0;
+	margin: 0 0 0 4px;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
 	cursor: pointer;
-	margin-left: 4px;
 }
 
 .group-name-input {
@@ -67,7 +114,7 @@
 }
 
 .group-name-input::placeholder {
-	color: var(--ui-color-gray-50);
+	color: var(--ui-color-gray-80);
 }
 
 .group-header-controls {
@@ -76,15 +123,71 @@
 }
 
 .group-close {
+	display: flex;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
 	cursor: pointer;
+}
+
+.group-close:focus-visible,
+.group-name-edit-icon:focus-visible,
+.group-dashboard-remove-icon:focus-visible,
+.group-button-wrapper .ui-btn:focus-visible,
+.group-footer .ui-btn:focus-visible,
+.group-warn-popup-close:focus-visible,
+.group-warn-popup-buttons .ui-btn:focus-visible,
+.scope-list.scope-list-group:focus-visible,
+.scope-list.scope-list-dashboard:focus-visible,
+.scope-list-empty:focus-visible,
+.scope-list-system:focus-visible,
+.group-scope-list-hint:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* The link lives in the dark hint (#0154C8): a blue ring would not be seen on it. */
+.scope-hint-link:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-base-white-fixed);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .group-scope-list-hint {
 	display: flex;
 	align-items: center;
-	margin-left: 9px;
-	padding-bottom: 2px;
+	margin: 0 0 0 9px;
+	padding: 0 0 2px;
+	border: none;
+	border-radius: 4px;
+	background: none;
 	flex-shrink: 0;
+}
+
+/* The scopes are buttons that look like the links they were. */
+button.scope-list.scope-list-group,
+button.scope-list.scope-list-dashboard,
+button.scope-list-empty,
+button.scope-hint-link {
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 2px;
+	background: none;
+	font: inherit;
+	line-height: inherit;
+	text-align: inherit;
+}
+
+/* A button is as wide as its content, so the scopes of a row keep to the right edge by the margin. */
+button.scope-list.scope-list-dashboard {
+	margin-left: auto;
+}
+
+.group-scope-selector > .group-scope-title {
+	margin-right: 4px;
+	white-space: nowrap;
 }
 
 .group-button-panel {
@@ -140,6 +243,7 @@
 	cursor: pointer;
 }
 
+
 .scope-list-dashboard {
 	display: flex;
 	flex-wrap: wrap;
@@ -150,7 +254,7 @@
 .scope-list.scope-list-more,
 .scope-list-system {
 	display: inline-block;
-	color: var(--ui-color-palette-gray-50);
+	color: var(--ui-color-gray-80);
 	cursor: default;
 	margin: 0;
 	flex-shrink: 0;
@@ -171,6 +275,8 @@
 	flex: 1;
 	overflow: auto;
 	padding: 0 24px;
+	/* A row that Tab scrolls in keeps room for the focus ring at the edge of the list. */
+	scroll-padding-block: 8px;
 }
 
 .group-dashboard-list-scroll {
@@ -241,7 +347,13 @@
 }
 
 .group-dashboard-remove-icon {
-	margin-left: 10px;
+	display: flex;
+	flex-shrink: 0;
+	margin: 0 0 0 10px;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
 	cursor: pointer;
 }
 
@@ -281,8 +393,13 @@
 }
 
 .group-warn-popup-close {
+	display: flex;
 	cursor: pointer;
-	margin-right: 8px;
+	margin: 0 8px 0 0;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
 }
 
 .group-warn-popup-box {
@@ -296,7 +413,7 @@
 .group-warn-popup-box-link,
 .group-warn-popup-box-link:hover {
 	font-size: var(--ui-font-size-md);
-	color: var(--ui-color-palette-gray-70);
+	color: var(--ui-color-gray-80);
 }
 
 .group-warn-popup-checkbox {
@@ -334,4 +451,28 @@
 
 .ui-hint-content ul {
 	opacity: 1;
+}
+
+.biconnector-dashboard-group-popup [data-bic-initial-focus]:focus {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+@media (forced-colors: active) {
+	.group-close:focus-visible,
+	.group-name-edit-icon:focus-visible,
+	.group-dashboard-remove-icon:focus-visible,
+	.group-button-wrapper .ui-btn:focus-visible,
+	.group-footer .ui-btn:focus-visible,
+	.group-warn-popup-close:focus-visible,
+	.group-warn-popup-buttons .ui-btn:focus-visible,
+	.scope-list.scope-list-group:focus-visible,
+	.scope-list.scope-list-dashboard:focus-visible,
+	.scope-list-empty:focus-visible,
+	.scope-list-system:focus-visible,
+	.group-scope-list-hint:focus-visible,
+	.scope-hint-link:focus-visible,
+	.biconnector-dashboard-group-popup [data-bic-initial-focus]:focus {
+		outline-color: Highlight;
+	}
 }

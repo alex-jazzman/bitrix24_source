@@ -198,6 +198,19 @@ class Bot
 			return false;
 		}
 
+		// CUser::Add() may return the id of a previous insert in the same connection when its own insert fails,
+		// so the account must be confirmed by login before it is written to the bot registry.
+		if (!self::isBotUserCreated((int)$botId, (string)$botFields['LOGIN']))
+		{
+			$systemException = new Main\SystemException(
+				'Im\Bot: bot user was not created, registration aborted'
+				. ' (botId: ' . $botId . ', module: ' . $moduleId . ', code: ' . $code . ')'
+			);
+			Main\Application::getInstance()->getExceptionHandler()->writeToLog($systemException);
+
+			return false;
+		}
+
 		$result = BotTable::add(Array(
 			'BOT_ID' => $botId,
 			'CODE' => $code? $code: $botId,
@@ -279,6 +292,92 @@ class Bot
 	}
 
 	/**
+	 * Checks that the given id points to the bot account created within the current registration.
+	 */
+	protected static function isBotUserCreated(int $botId, string $login): bool
+	{
+		if ($botId <= 0 || $login === '')
+		{
+			return false;
+		}
+
+		$user = Main\UserTable::getRow([
+			'select' => ['ID'],
+			'filter' => [
+				'=ID' => $botId,
+				'=LOGIN' => $login,
+				'=EXTERNAL_AUTH_ID' => self::EXTERNAL_AUTH_ID,
+			],
+		]);
+
+		return $user !== null;
+	}
+
+	/**
+	 * Checks that the user account belongs to a bot.
+	 */
+	public static function isBotUser(int $botId): bool
+	{
+		if ($botId <= 0)
+		{
+			return false;
+		}
+
+		$user = Main\UserTable::getRow([
+			'select' => ['ID'],
+			'filter' => [
+				'=ID' => $botId,
+				'=EXTERNAL_AUTH_ID' => self::EXTERNAL_AUTH_ID,
+			],
+		]);
+
+		return $user !== null;
+	}
+
+	/**
+	 * Removes the commands the given module bound to the id, leaving the commands of every other
+	 * module alone. Used when the id turns out to belong to a live account: the removal may clean
+	 * up after the module that asked for it and nothing beyond that.
+	 */
+	protected static function dropCommandsOfModule(int $botId, string $moduleId): void
+	{
+		if ($botId <= 0 || $moduleId === '')
+		{
+			return;
+		}
+
+		$orm = \Bitrix\Im\Model\CommandTable::getList([
+			'select' => ['ID'],
+			'filter' => ['=BOT_ID' => $botId, '=MODULE_ID' => $moduleId],
+		]);
+		while ($row = $orm->fetch())
+		{
+			\Bitrix\Im\Command::unRegister(['COMMAND_ID' => $row['ID'], 'BOT_ID' => $botId, 'FORCE' => 'Y']);
+		}
+	}
+
+	/**
+	 * Removes the app bindings the given module bound to the id, leaving the apps of every other
+	 * module alone. Counterpart of {@see dropCommandsOfModule()} for the app surface.
+	 */
+	protected static function dropAppsOfModule(int $botId, string $moduleId): void
+	{
+		if ($botId <= 0 || $moduleId === '')
+		{
+			return;
+		}
+
+		$orm = \Bitrix\Im\Model\AppTable::getList([
+			'select' => ['ID'],
+			'filter' => ['=BOT_ID' => $botId, '=MODULE_ID' => $moduleId],
+		]);
+		while ($row = $orm->fetch())
+		{
+			\Bitrix\Im\App::unRegister(['ID' => $row['ID'], 'FORCE' => 'Y']);
+		}
+	}
+
+	/**
 	 * @param array $bot
 	 * @return bool
 	 */
@@ -307,6 +406,28 @@ class Bot
 		if ($appId != '' && $botData->getAppId() != $appId)
 		{
 			return false;
+		}
+
+		if (!self::isBotUser($botId))
+		{
+			// The id points at an account that is not a bot, so removal may touch nothing beyond what
+			// this registration itself put there: the delete events carry the profile out to subscribed
+			// apps, and the event log, the commands and apps of every other module and the notification
+			// all act on a live person.
+			$registrationModuleId = (string)$botData->getModuleId();
+			$registrationAppId = (string)$botData->getAppId();
+
+			BotTable::delete($botId);
+			self::dropCommandsOfModule($botId, $registrationModuleId);
+			self::dropAppsOfModule($botId, $registrationModuleId);
+			if ($registrationAppId !== '')
+			{
+				\Bitrix\Im\RestBot::unbindRestEvents($botId, $registrationAppId);
+			}
+			self::clearCache();
+			\Bitrix\Main\Application::getInstance()->getTaggedCache()->clearByTag("IM_CONTACT_LIST");
+
+			return true;
 		}
 
 		$deletedBot = $botData->toArray();
@@ -1224,17 +1345,69 @@ class Bot
 	}
 
 	/**
+	 * A click on a button of any block of the message - the common channel for bots and applications.
+	 * The Form block additionally keeps its own {@see onFormSubmit}.
+	 *
+	 * The dialog comes with the click, computed once for every channel: a click without it is not the
+	 * form bots are given and is not delivered.
+	 *
+	 * @param array $click click payload, see \Bitrix\Im\V2\Message\BlocksBuilder\Action\ButtonActionService
+	 */
+	public static function onBlockButtonClick(Message $message, array $click): bool
+	{
+		$bot = \Bitrix\Im\V2\Entity\User\User::getInstance($message->getAuthorId());
+
+		if (!$bot->isBot())
+		{
+			return false;
+		}
+
+		if (($click['dialogId'] ?? '') === '')
+		{
+			return false;
+		}
+
+		$botData = BotData::getInstance($bot->getId())->toArray();
+		if (empty($botData))
+		{
+			return false;
+		}
+
+		$v2Payload = (new EventPayload())->blockButtonClick($message, $click);
+
+		try
+		{
+			(new \Bitrix\Im\V2\EventLog\EventLogger())->logBlockButtonClick(
+				(int)$botData['BOT_ID'], 'ONIMBOTV2BLOCKBUTTONCLICK', $v2Payload
+			);
+		}
+		catch (\Throwable $e)
+		{
+			// Log only the exception itself: never the submitted form values.
+			Main\Application::getInstance()->getExceptionHandler()->writeToLog($e);
+		}
+
+		self::fireRestEvent('onImBotV2BlockButtonClick', [$botData, $message->getId(), $click, $v2Payload]);
+
+		return true;
+	}
+
+	/**
 	 * Fires paired V1 + V2 REST event handlers with the same parameters.
 	 */
 	public static function fireRestEvents(string $v1EventName, string $v2EventName, array $eventParams): void
 	{
-		$em = \Bitrix\Main\EventManager::getInstance();
+		self::fireRestEvent($v1EventName, $eventParams);
+		self::fireRestEvent($v2EventName, $eventParams);
+	}
 
-		foreach ($em->findEventHandlers('im', $v1EventName) as $event)
-		{
-			\ExecuteModuleEventEx($event, $eventParams);
-		}
-		foreach ($em->findEventHandlers('im', $v2EventName) as $event)
+	/**
+	 * Fires a single REST event. Events born after the V1 bot protocol have no V1 counterpart and
+	 * are published through this method alone.
+	 */
+	public static function fireRestEvent(string $eventName, array $eventParams): void
+	{
+		foreach (\Bitrix\Main\EventManager::getInstance()->findEventHandlers('im', $eventName) as $event)
 		{
 			\ExecuteModuleEventEx($event, $eventParams);
 		}

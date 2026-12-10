@@ -7,15 +7,13 @@ namespace Bitrix\Note\Infrastructure\Controller;
 use Bitrix\Main\Engine\Controller;
 use Bitrix\Main\Error;
 use Bitrix\Main\Localization\Loc;
-use Bitrix\Main\Provider\Params\Pager;
-use Bitrix\Main\UI\PageNavigation;
 use Bitrix\Note\Infrastructure\Controller\ActionFilter\NoteAccess;
-use Bitrix\Note\Public\Provider\Param\Search\SearchQuery;
-use Bitrix\Note\Public\Provider\SearchProvider;
+use Bitrix\Note\Public\Provider\Param\Search\SearchWindowFilter;
+use Bitrix\Note\Public\Provider\Param\Search\SearchWindowSort;
+use Bitrix\Note\Public\Provider\SearchWindowProvider;
 
 final class SearchController extends Controller
 {
-	private const QUICK_SEARCH_LIMIT = 5;
 	private const MIN_QUERY_LENGTH = 3;
 	private const MAX_QUERY_LENGTH = 1000;
 
@@ -29,18 +27,32 @@ final class SearchController extends Controller
 		);
 	}
 
-	public function searchAction(
-		string $query,
-		PageNavigation $navigation,
-		SearchProvider $provider,
+	/**
+	 * @param array{offset: int, order?: string}|array{at: string, title: string, id: int, order?: string}|null $cursor
+	 * @param array<string, mixed>|null $filter see {@see SearchWindowFilter::fromArray()}
+	 * @return array{mode: string, items: list<array>, collections: list<array>, nextCursor: array|null}|null
+	 */
+	public function windowAction(
+		string $query = '',
+		?array $cursor = null,
+		?array $filter = null,
+		string $sort = 'best',
 	): ?array
 	{
+		$userId = (int)$this->getCurrentUser()->getId();
+		if ($userId <= 0)
+		{
+			return null;
+		}
+
+		$windowFilter = SearchWindowFilter::fromArray($filter ?? []);
+		$windowSort = SearchWindowSort::fromRaw($sort);
+		$provider = new SearchWindowProvider();
+
 		$trimmed = mb_substr(trim($query), 0, self::MAX_QUERY_LENGTH);
 		if ($trimmed === '')
 		{
-			$this->addError(new Error(Loc::getMessage('NOTE_SEARCH_QUERY_EMPTY')));
-
-			return null;
+			return ['mode' => 'recent'] + $provider->recent($userId, $windowFilter, sort: $windowSort)->jsonSerialize();
 		}
 
 		if (mb_strlen($trimmed) < self::MIN_QUERY_LENGTH)
@@ -50,34 +62,13 @@ final class SearchController extends Controller
 			return null;
 		}
 
-		$collection = $provider->search(
-			query: new SearchQuery($trimmed),
-			pager: Pager::buildFromPageNavigation($navigation),
-		);
-
-		return [
-			'items' => iterator_to_array($collection),
-			'hasMore' => $collection->hasMore(),
-		];
-	}
-
-	public function quickSearchAction(
-		string $query,
-		SearchProvider $provider,
-	): ?array
-	{
-		$trimmed = mb_substr(trim($query), 0, self::MAX_QUERY_LENGTH);
-		if ($trimmed === '' || mb_strlen($trimmed) < self::MIN_QUERY_LENGTH)
-		{
-			return ['items' => []];
-		}
-
-		$collection = $provider->search(
-			query: new SearchQuery($trimmed),
-			pager: new Pager(self::QUICK_SEARCH_LIMIT),
-			withSnippets: false,
-		);
-
-		return ['items' => iterator_to_array($collection)];
+		return ['mode' => 'search'] + $provider->search(
+			$userId,
+			$trimmed,
+			$windowFilter,
+			$windowSort === SearchWindowSort::Best ? max(0, (int)($cursor['offset'] ?? 0)) : 0,
+			sort: $windowSort,
+			after: $cursor,
+		)->jsonSerialize();
 	}
 }

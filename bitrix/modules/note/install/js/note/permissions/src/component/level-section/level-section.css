@@ -1,0 +1,39 @@
+.note-permissions-popup__section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.note-permissions-popup__section-title {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.note-permissions-popup__section-title-text {
+	display: inline-block;
+}
+
+.note-permissions-popup__section-title-required {
+	color: var(--ui-color-accent-main-alert);
+	margin-left: var(--ui-space-inline-3xs);
+}
+
+.note-permissions-popup__section-title-hint {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+}
+
+.note-permissions-popup__section-title-hint .ui-hint-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.note-permissions-popup__selector {
+	display: block;
+}

@@ -12,6 +12,7 @@ return [
 		'utils/object',
 		'utils/string',
 		'utils/url',
+		'tokens',
 	],
 	'bundle' => [
 		'./primaryWrapper',

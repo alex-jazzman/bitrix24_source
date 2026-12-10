@@ -5,17 +5,25 @@ declare(strict_types=1);
 namespace Bitrix\Note\Internal\Repository;
 
 use Bitrix\Main\Application;
+use Bitrix\Main\ORM\Fields\Relations\Reference;
+use Bitrix\Main\ORM\Query\Filter\ConditionTree;
+use Bitrix\Main\ORM\Query\Join;
+use Bitrix\Main\ORM\Query\Query;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Internal\Model\DocumentTable;
 use Bitrix\Note\Internal\Model\SubscriptionTable;
+use Bitrix\Note\Internal\Service\Document\ArticleFilter;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 
 /**
  * b_note_subscription access: upsert/remove on the colocated bell
- * control, subscriber lookups for SubscriptionResolver (P6.T2), and hard-delete
- * cascades.
+ * control, subscriber lookups for SubscriptionResolver (P6.T2), the keyset page of one user's
+ * deliverable subscriptions, and hard-delete cascades.
  */
 class SubscriptionRepository
 {
+	private const SUBSCRIBER_TARGET_CHUNK_SIZE = 500;
+
 	/**
 	 * Upsert one (userId, scope, entityId) subscription row via a cross-DB MERGE —
 	 * only MODE is refreshed on an existing row (switching self <-> subtree just
@@ -63,28 +71,161 @@ class SubscriptionRepository
 	}
 
 	/**
-	 * Deletes the caller's own row only if its MODE is one of $modes, and reports whether such a row
-	 * was there. The mode goes into the DELETE filter instead of a preceding read, so a concurrent
-	 * mode change between "which mode is it" and "delete it" can neither drop the wrong row nor miss
-	 * the right one.
+	 * One keyset window of the user's own subscriptions list, ordered (ID DESC) over
+	 * IX_NOTE_SUB_PAGE. The cursor is the ID of the last returned row: a single column is enough,
+	 * since ID is unique.
 	 *
-	 * @param string[] $modes
+	 * Scope and mode are fixed: the list shows the articles the user subscribed to themselves, so a
+	 * row of another scope, of `subtree` or a `muted` override never belongs to it. The document
+	 * behind the row has to be alive and listable as well, which is why it is joined here and judged
+	 * in the WHERE rather than after the fetch.
+	 *
+	 * $visibility, when given, is the caller's ACL predicate over the joined DOCUMENT alias; null
+	 * means "no filtering": the portal-admin path.
+	 *
+	 * @return array<int, array{id: int, entityId: int}>
 	 */
-	public function removeByModes(int $userId, string $scope, int $entityId, array $modes): bool
+	public function pageAfter(
+		int $userId,
+		?int $afterId,
+		int $limit,
+		?ConditionTree $visibility = null,
+	): array
 	{
-		if (empty($modes))
+		if ($userId <= 0 || $limit <= 0)
+		{
+			return [];
+		}
+
+		$query = $this->buildDeliverablePageQuery($userId, $visibility)
+			->addOrder('ID', 'DESC')
+			->setLimit($limit)
+		;
+
+		if ($afterId !== null && $afterId > 0)
+		{
+			$query->where('ID', '<', $afterId);
+		}
+
+		return array_map(static fn(array $row): array => [
+			'id' => (int)$row['ID'],
+			'entityId' => (int)$row['ENTITY_ID'],
+		], $query->fetchAll());
+	}
+
+	/**
+	 * True when at least one row the page above would return exists. Backs the sidebar's decision to
+	 * offer the notifications mode at all, so it asks for existence and not for a count: the answer
+	 * is a bool and the query stops at the first matching row.
+	 */
+	public function hasDeliverableSubscription(int $userId, ?ConditionTree $visibility = null): bool
+	{
+		if ($userId <= 0)
 		{
 			return false;
 		}
 
-		SubscriptionTable::deleteByFilter([
-			'=USER_ID' => $userId,
-			'=SCOPE' => $scope,
-			'=ENTITY_ID' => $entityId,
-			'@MODE' => $modes,
-		]);
+		return $this->buildDeliverablePageQuery($userId, $visibility)
+			->setLimit(1)
+			->fetch() !== false
+		;
+	}
 
-		return Application::getConnection()->getAffectedRowsCount() > 0;
+	/**
+	 * Whether the user has written a single `document:self` subscription, whatever became of the
+	 * document since. Deliberately blind to rights, the recycle bin and the archive: this is the cheap
+	 * half of the existence question above - one lookup on the row's own index, no join and no access
+	 * codes - and it answers "no" for everyone who follows nothing at all, which is most of the portal.
+	 * A "yes" settles nothing and the deliverable question is still asked.
+	 */
+	public function hasOwnDocumentSubscription(int $userId): bool
+	{
+		if ($userId <= 0)
+		{
+			return false;
+		}
+
+		return SubscriptionTable::query()
+			->setSelect(['ID'])
+			->where('USER_ID', $userId)
+			->where('SCOPE', SubscriptionTable::SCOPE_DOCUMENT)
+			->where('MODE', SubscriptionTable::MODE_SELF)
+			->setLimit(1)
+			->fetch() !== false
+		;
+	}
+
+	/**
+	 * The shared body of the two reads above: the user's own `document:self` rows whose document is
+	 * alive, listable and, when a predicate is given, visible to them.
+	 */
+	private function buildDeliverablePageQuery(int $userId, ?ConditionTree $visibility): Query
+	{
+		$query = SubscriptionTable::query()
+			->setSelect(['ID', 'ENTITY_ID'])
+			->where('USER_ID', $userId)
+			->where('SCOPE', SubscriptionTable::SCOPE_DOCUMENT)
+			->where('MODE', SubscriptionTable::MODE_SELF)
+		;
+
+		$this->joinDocument($query);
+
+		// Only articles: the main document and a template are not ones, and a trashed or archived
+		// article has no place in the sidebar.
+		$query
+			->whereNull('DOCUMENT.RECYCLE_BIN.ID')
+			->where('DOCUMENT.IS_ARCHIVED', 'N')
+		;
+		(new ArticleFilter())->applyExclusion($query, 'DOCUMENT.');
+
+		if ($visibility !== null)
+		{
+			$query->where($visibility);
+		}
+
+		return $query;
+	}
+
+	/**
+	 * Drops the subscriptions whose document is a template. A row whose document is gone is kept
+	 * (LEFT join): the recipients of a document that no longer exists are not this filter's business.
+	 */
+	private function excludeTemplateTargets(Query $query): void
+	{
+		$query->registerRuntimeField(
+			new Reference(
+				'TARGET_DOCUMENT',
+				DocumentTable::class,
+				Join::on('this.ENTITY_ID', 'ref.ID'),
+				['join_type' => 'LEFT'],
+			),
+		);
+		$query->where(
+			Query::filter()
+				->logic('or')
+				->whereNull('TARGET_DOCUMENT.ID')
+				->where('TARGET_DOCUMENT.COLLECTION_ID', '!=', TemplatesCollection::id())
+		);
+	}
+
+	/**
+	 * Attaches the subscribed document as the DOCUMENT alias, so its collection, main flag and
+	 * recycle-bin state read as ordinary columns of the row. Unlike
+	 * {@see FavoriteRepository::joinDocument()}, whose list is mixed and whose collection rows have
+	 * to survive finding no document, this one joins INNER: the selection is `document` rows only,
+	 * and a row whose document is gone has nothing to show in the sidebar.
+	 */
+	private function joinDocument(Query $query): void
+	{
+		$query->registerRuntimeField(
+			new Reference(
+				'DOCUMENT',
+				DocumentTable::class,
+				Join::on('this.ENTITY_ID', 'ref.ID')
+					->where('this.SCOPE', SubscriptionTable::SCOPE_DOCUMENT),
+				['join_type' => 'INNER'],
+			),
+		);
 	}
 
 	/**
@@ -119,39 +260,72 @@ class SubscriptionRepository
 	 * MODE — used by SubscriptionResolver to separate "direct" subscribers (any
 	 * mode) from "ancestor, subtree-only" subscribers.
 	 *
+	 * A subscription row on a template is never a subscriber: nothing about a template is delivered. A row
+	 * whose document is already gone still counts, as before.
+	 *
+	 * $limit bounds the answer for a caller that has to tell a whole audience from a truncated one: it
+	 * asks for one past its budget. Targets are then read in chunks over IX_NOTE_SUB_TARGET, every chunk
+	 * up to the whole limit, since a subscriber of an earlier chunk can come back in a later one.
+	 *
 	 * @param int[] $entityIds
 	 * @return int[]
 	 */
-	public function findSubscriberUserIds(string $scope, array $entityIds, ?string $mode = null): array
+	public function findSubscriberUserIds(
+		string $scope,
+		array $entityIds,
+		?string $mode = null,
+		?int $limit = null,
+	): array
 	{
 		$normalized = array_values(array_unique(array_filter(
 			array_map(static fn($id): int => (int)$id, $entityIds),
 			static fn(int $id): bool => $id > 0,
 		)));
-		if (empty($normalized))
+		if (empty($normalized) || ($limit !== null && $limit <= 0))
 		{
 			return [];
 		}
 
-		$query = SubscriptionTable::query()
-			->setSelect(['USER_ID'])
-			->where('SCOPE', $scope)
-			->whereIn('ENTITY_ID', $normalized)
-		;
-
-		if ($mode !== null)
-		{
-			$query->where('MODE', $mode);
-		}
-
+		$chunks = $limit === null ? [$normalized] : array_chunk($normalized, self::SUBSCRIBER_TARGET_CHUNK_SIZE);
 		$userIds = [];
-		$result = $query->exec();
-		while ($row = $result->fetch())
+		foreach ($chunks as $chunk)
 		{
-			$userIds[(int)$row['USER_ID']] = true;
+			$query = SubscriptionTable::query()
+				->setSelect(['USER_ID'])
+				->where('SCOPE', $scope)
+				->whereIn('ENTITY_ID', $chunk)
+			;
+
+			if ($mode !== null)
+			{
+				$query->where('MODE', $mode);
+			}
+
+			if ($scope === SubscriptionTable::SCOPE_DOCUMENT)
+			{
+				$this->excludeTemplateTargets($query);
+			}
+
+			if ($limit !== null)
+			{
+				$query->setDistinct()->setLimit($limit);
+			}
+
+			$result = $query->exec();
+			while ($row = $result->fetch())
+			{
+				$userIds[(int)$row['USER_ID']] = true;
+			}
+
+			if ($limit !== null && count($userIds) >= $limit)
+			{
+				break;
+			}
 		}
 
-		return array_keys($userIds);
+		$userIds = array_keys($userIds);
+
+		return $limit === null ? $userIds : array_slice($userIds, 0, $limit);
 	}
 
 	/**

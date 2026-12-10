@@ -15,6 +15,7 @@ return [
 		'im.v2.lib.logger',
 		'im.v2.lib.notifier',
 		'im.v2.lib.rest',
+		'im.v2.lib.utils',
 		'im.v2.provider.service.chat',
 		'im.v2.provider.service.search',
 		'imopenlines.v2.const',

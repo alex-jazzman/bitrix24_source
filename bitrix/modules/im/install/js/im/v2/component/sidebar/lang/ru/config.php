@@ -22,12 +22,6 @@ $MESS['IM_SIDEBAR_SEARCH_MESSAGE_BACK_ARIA'] = "Назад";
 $MESS['IM_SIDEBAR_SEARCH_MESSAGE_CLOSE_ARIA'] = "Закрыть";
 $MESS['IM_SIDEBAR_SEARCH_MESSAGE_START_TITLE'] = "Здесь появятся сообщения, которые вы ищете";
 $MESS['IM_SIDEBAR_SEARCH_MESSAGE_DATE_NAVIGATION_TITLE'] = "Перейти к дате";
-$MESS['IM_SIDEBAR_SEARCH_MESSAGE_DATE_NAVIGATION_JUMP_ANNOUNCEMENT'] = "Показаны сообщения за #DATE#";
-$MESS['IM_SIDEBAR_SEARCH_MESSAGE_DATE_NAVIGATION_EMPTY_ERROR'] = "После этой даты сообщений нет";
-$MESS['IM_SIDEBAR_SEARCH_MESSAGE_DATE_NAVIGATION_REQUEST_ERROR'] = "Не удалось перейти к дате";
-$MESS['IM_SIDEBAR_SEARCH_MESSAGE_DATE_NAVIGATION_LOADING'] = "Загружается календарь";
-$MESS['IM_SIDEBAR_SEARCH_MESSAGE_DATE_NAVIGATION_LOAD_ERROR'] = "Не удалось загрузить календарь. Обновите страницу";
-$MESS['IM_SIDEBAR_SEARCH_MESSAGE_DATE_NAVIGATION_RETRY'] = "Повторить";
 $MESS['IM_SIDEBAR_SEARCH_RESULT_START_TITLE'] = "Здесь появятся результаты, которые вы ищете";
 $MESS['IM_SIDEBAR_COLLAB_HELPDESK_TITLE'] = "Коллабы";
 $MESS['IM_SIDEBAR_COLLAB_HELPDESK_DESCRIPTION'] = "Как работать с внешними командами и клиентами";
@@ -137,11 +131,48 @@ $MESS['IM_SIDEBAR_SUPPORT_TICKET_LIMIT'] = "Превышено число воп
 $MESS['IM_SIDEBAR_COPILOT_CHANGE_ROLE_DIALOG_TITLE'] = "Изменить роль";
 $MESS['IM_SIDEBAR_COPILOT_CHANGE_ROLE_PROMO_TEXT_MSGVER_1'] = "Выберите роль [copilot_color]#COPILOT_NAME#[/copilot_color] для более точных ответов в нужной области";
 $MESS['IM_SIDEBAR_COPILOT_CHANGE_ROLE_PROMO_TITLE_MSGVER_1'] = "#COPILOT_NAME#";
+$MESS['IM_SIDEBAR_SCHEDULED_DETAIL_EMPTY_TEXT'] = 'Запланируйте сообщение. Оно отправится в нужное время, даже если вы не в сети';
+$MESS['IM_SIDEBAR_SCHEDULED_DETAIL_EMPTY_TITLE'] = 'Здесь пока нет отложенных сообщений';
+$MESS['IM_SIDEBAR_SCHEDULED_DETAIL_ERROR_RETRY'] = 'Повторить';
+$MESS['IM_SIDEBAR_SCHEDULED_DETAIL_ERROR_TEXT'] = 'Проверьте соединение с интернетом';
+$MESS['IM_SIDEBAR_SCHEDULED_DETAIL_ERROR_TITLE'] = 'Не удалось загрузить сообщения';
+$MESS['IM_SIDEBAR_SCHEDULED_DETAIL_TITLE'] = 'Отложенные сообщения';
+$MESS['IM_SIDEBAR_SCHEDULED_ITEM_FAILED'] = 'Не отправлено';
+$MESS['IM_SIDEBAR_SCHEDULED_ITEM_MENU_ARIA'] = 'Действия с сообщением';
+$MESS['IM_SIDEBAR_SCHEDULED_ITEM_MENU_COPY'] = 'Копировать';
+$MESS['IM_SIDEBAR_SCHEDULED_ITEM_MENU_DELETE'] = 'Удалить';
+$MESS['IM_SIDEBAR_SCHEDULED_ITEM_MENU_RESCHEDULE'] = 'Изменить время';
+$MESS['IM_SIDEBAR_SCHEDULED_ITEM_MENU_SEND_NOW'] = 'Отправить сейчас';
+$MESS['IM_SIDEBAR_SCHEDULED_ITEM_SENDING'] = 'Отправляется';
+$MESS['IM_SIDEBAR_SCHEDULED_ITEM_SEND_AT'] = 'Отправится #DAY# в #TIME#';
 
+// purge chat
+$MESS['IM_SIDEBAR_MENU_CLEAR_CHAT'] = "Очистить чат";
+$MESS['IM_SIDEBAR_MENU_CLEAR_CHAT_FOR_SELF'] = "Только для меня";
+$MESS['IM_SIDEBAR_MENU_CLEAR_CHAT_FOR_ALL'] = "Для всех участников";
 $MESS['IM_SIDEBAR_AUDIO_EMPTY_MSGVER_1'] = "Записей пока нет";
 $MESS['IM_SIDEBAR_FILES_AUDIO_TAB_MSGVER_1'] = "Голосовые";
+
+$MESS['IM_SIDEBAR_VIBECODE_APP_BANNER_DESCRIPTION'] = 'Опишите идею. AI за минуты превратит её в приложение и запустит в Битрикс24';
+$MESS['IM_SIDEBAR_VIBECODE_APP_BANNER_TITLE'] = 'Битрикс24 Вайбкод';
 
 // accessible names of a video note row in the audio tab
 $MESS['IM_SIDEBAR_VIDEO_NOTE_ITEM_ARIA_LABEL'] = "Видеосообщение, #AUTHOR_NAME#, #DATE#";
 $MESS['IM_SIDEBAR_VIDEO_NOTE_ITEM_MENU_ARIA_LABEL'] = "Открыть меню видеосообщения";
 $MESS['IM_SIDEBAR_VIDEO_NOTE_ITEM_PROCESSING_ARIA_LABEL'] = "Видеосообщение обрабатывается, #AUTHOR_NAME#, #DATE#";
+
+// threads
+$MESS['IM_SIDEBAR_MENU_COPY_THREAD_ID'] = "Скопировать ID";
+$MESS['IM_SIDEBAR_THREAD_DETAIL_LOAD_ERROR'] = "Не удалось загрузить тред";
+$MESS['IM_SIDEBAR_THREAD_DETAIL_LOAD_ERROR_RETRY'] = "Повторить";
+$MESS['IM_SIDEBAR_THREAD_DETAIL_TEXTAREA_PLACEHOLDER'] = "Напишите ответ";
+$MESS['IM_SIDEBAR_THREAD_LIST_DETAIL_TITLE'] = "Треды";
+$MESS['IM_SIDEBAR_THREAD_LIST_EMPTY_TEXT'] = "Ответьте на сообщение в чате — обсуждение соберётся в отдельный тред и появится здесь";
+$MESS['IM_SIDEBAR_THREAD_LIST_EMPTY_TITLE'] = "Тредов пока нет";
+$MESS['IM_SIDEBAR_THREAD_LIST_LOAD_ERROR'] = "Не удалось загрузить треды";
+$MESS['IM_SIDEBAR_THREAD_LIST_LOAD_ERROR_RETRY'] = "Повторить";
+$MESS['IM_SIDEBAR_THREAD_LIST_READ_ALL'] = "Прочитать всё";
+$MESS['IM_SIDEBAR_THREAD_LIST_TITLE'] = "Треды";
+$MESS['IM_SIDEBAR_THREAD_UNREAD_COUNT_PLURAL_0'] = "#COUNT# непрочитанный ответ";
+$MESS['IM_SIDEBAR_THREAD_UNREAD_COUNT_PLURAL_1'] = "#COUNT# непрочитанных ответа";
+$MESS['IM_SIDEBAR_THREAD_UNREAD_COUNT_PLURAL_2'] = "#COUNT# непрочитанных ответов";

@@ -3,15 +3,17 @@ import { EventEmitter } from 'main.core.events';
 import { computed } from 'ui.vue3';
 
 import { RecentList, RecentUnreadList } from 'im.v2.component.list.items.recent';
-import { ChatSearchInput, RecentSearch } from 'im.v2.component.search';
-import { EventType, RecentType, type LayoutType } from 'im.v2.const';
+import { ChatSearchInput, isSearchClosingClick } from 'im.v2.component.search';
+import { SearchResults } from 'im.v2.component.search-results';
+import { EventType, RecentType, SystemFolderCode, type LayoutType } from 'im.v2.const';
 import { Analytics, AnalyticsSection } from 'im.v2.lib.analytics';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { FolderManager } from 'im.v2.lib.folder';
 import { Logger } from 'im.v2.lib.logger';
-import { type ImModelLayout } from 'im.v2.model';
+import { type ImModelFolder, type ImModelLayout } from 'im.v2.model';
 import { FilterRow, FilterMode, type FilterModeItem } from 'im.v2.component.list.container.elements.filter-row';
 import { HeaderMenu } from 'im.v2.component.list.container.elements.header-menu';
+import { ReadAllButton } from 'im.v2.component.list.container.elements.read-all-button';
 import { VibeCodeCatalogButton } from 'im.v2.component.list.container.elements.vibe-code-catalog-button';
 
 import { CreateChatMenu } from './components/create-chat-menu/create-chat-menu';
@@ -29,8 +31,9 @@ export const RecentListContainer = {
 		ChatSearchInput,
 		FilterRow,
 		RecentList,
-		RecentSearch,
+		SearchResults,
 		RecentUnreadList,
+		ReadAllButton,
 		VibeCodeCatalogButton,
 	},
 	provide(): { avatarsOnly: boolean }
@@ -58,6 +61,14 @@ export const RecentListContainer = {
 	},
 	computed: {
 		RecentType: () => RecentType,
+		folder(): ?ImModelFolder
+		{
+			return this.$store.getters['recent/folders/getByCode'](SystemFolderCode.default);
+		},
+		folderId(): ?number
+		{
+			return this.folder ? this.folder.id : null;
+		},
 		layout(): ImModelLayout
 		{
 			return this.$store.getters['application/getLayout'];
@@ -65,6 +76,16 @@ export const RecentListContainer = {
 		layoutName(): LayoutType
 		{
 			return this.layout.name;
+		},
+		// The one layout this container opens a chat in - its own rows and both blocks of the results go here.
+		// It is mounted not only in the chats layout: it also stands on the left in notifications, in the chat
+		// and folder forms, in project copying and in the conference. The name goes straight into setLayout,
+		// so a hardcoded chats layout would drop the user into a hidden section. Those layouts now pick their
+		// list by the same rule, so this serves the rollback branch alone - with the All folder in place the
+		// layout is the one of the All folder.
+		searchOpenLayout(): ImModelLayout
+		{
+			return FolderManager.getRegularChatsLayout();
 		},
 		isShellNavigationAvailable(): boolean
 		{
@@ -92,15 +113,9 @@ export const RecentListContainer = {
 		Event.unbind(document, 'mousedown', this.onDocumentClick);
 	},
 	methods: {
-		// This container is mounted not only in the chats layout: it also stands on the left in
-		// notifications, in the chat and folder forms, in project copying and in the conference. The
-		// emitted name goes straight into setLayout, so a hardcoded chats layout would drop the user
-		// into a hidden section. Those layouts now pick their list by the same rule, so this line
-		// serves the rollback branch alone - with the All folder in place the list is the one of the
-		// All folder and it carries its own layout name.
 		onSelectChat(dialogId)
 		{
-			this.$emit('selectChat', { layoutName: FolderManager.getRegularChatsLayout().name, dialogId });
+			this.$emit('selectChat', { layoutName: this.searchOpenLayout.name, dialogId });
 		},
 		onOpenSearch()
 		{
@@ -129,8 +144,7 @@ export const RecentListContainer = {
 		},
 		onDocumentClick(event: MouseEvent)
 		{
-			const clickOnRecentContainer = event.composedPath().includes(this.$refs['recent-container']);
-			if (this.searchMode && !clickOnRecentContainer)
+			if (this.searchMode && isSearchClosingClick(event, this.$refs['recent-container']))
 			{
 				this.onCloseSearch();
 				Analytics.getInstance().recentSearch.onClose(this.layoutName);
@@ -168,6 +182,7 @@ export const RecentListContainer = {
 				:inert="avatarsOnly || null"
 			>
 				<VibeCodeCatalogButton />
+				<ReadAllButton :folderId="folderId" />
 				<HeaderMenu
 					v-if="!isShellNavigationAvailable"
 					:unreadMode="unreadMode"
@@ -191,25 +206,26 @@ export const RecentListContainer = {
 				v-if="isShellNavigationAvailable"
 				:mode="filterMode"
 				:counter="unreadCounter"
-				:readAllSection="RecentType.default"
+				:folderId="folderId"
 				:inert="avatarsOnly || null"
 				:aria-hidden="avatarsOnly ? 'true' : null"
 				@changeMode="onChangeFilterMode"
 			/>
 			<div class="bx-im-list-container-recent__elements_container">
 				<div class="bx-im-list-container-recent__elements">
-					<RecentSearch
+					<SearchResults
 						v-show="searchMode" 
 						:searchMode="searchMode"
 						:query="searchQuery"
 						:withKeyboardNavigation="true"
 						:searchAreaId="searchAreaId"
+						:openLayout="searchOpenLayout"
 						@loading="onSearchLoading"
 						@openItem="onOpenSearchItem"
 						@closeSearch="onCloseSearch"
 					/>
 					<RecentList v-show="!searchMode && !unreadMode" @selectChat="onSelectChat" />
-					<RecentUnreadList v-if="unreadMode" @selectChat="onSelectChat" />
+					<RecentUnreadList v-if="unreadMode" v-show="!searchMode" @selectChat="onSelectChat" />
 				</div>
 			</div>
 		</div>

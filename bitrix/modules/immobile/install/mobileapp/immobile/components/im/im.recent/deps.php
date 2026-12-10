@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
+		'require-lazy',
 		'db',
 		'entity-ready',
 		'im:lib/theme',

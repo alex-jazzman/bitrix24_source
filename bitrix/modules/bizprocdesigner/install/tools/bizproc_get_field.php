@@ -16,7 +16,7 @@ if (empty($_REQUEST['DocumentType']) || !is_array($_REQUEST['DocumentType']))
 
 $documentType = $_REQUEST['DocumentType'];
 $user = new \CBPWorkflowTemplateUser(\CBPWorkflowTemplateUser::CurrentUser);
-$operationParameters = [];
+$operationParameters = ['EditorTemplateId' => (int)($_REQUEST['editorTemplateId'] ?? 0)];
 
 if (isset($documentType[3]))
 {

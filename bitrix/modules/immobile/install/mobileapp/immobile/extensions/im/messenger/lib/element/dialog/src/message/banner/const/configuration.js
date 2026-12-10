@@ -8,8 +8,9 @@ jn.define('im/messenger/lib/element/dialog/message/banner/const/configuration', 
 	const { Theme } = require('im/lib/theme');
 
 	const { Loc } = require('im/messenger/loc');
+	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { MessageComponent, Analytics, ButtonDesignType } = require('im/messenger/const');
-	const { openPlanLimitsWidget } = require('im/messenger/lib/plan-limit');
+	const { openPlanLimitsWidget, openDiskQuotaPlanLimitsWidget } = require('im/messenger/lib/plan-limit');
 	const { DialogTextHelper } = require('im/messenger/controller/dialog/lib/helper/text');
 
 	const { ButtonType, ImageNameType, ButtonId } = require('im/messenger/lib/element/dialog/message/banner/const/type');
@@ -157,6 +158,20 @@ jn.define('im/messenger/lib/element/dialog/message/banner/const/configuration', 
 				],
 			},
 		},
+		[MessageComponent.uploadLimitError]: {
+			banner: {
+				title: Loc.getMessage('IMMOBILE_ELEMENT_DIALOG_MESSAGE_UPLOAD_LIMIT_BANNER_TITLE'),
+				description: Loc.getMessage('IMMOBILE_ELEMENT_DIALOG_MESSAGE_UPLOAD_LIMIT_BANNER_DESCRIPTION'),
+				imageName: ImageNameType.planLimits,
+				backgroundColor: Theme.color.chatOverallBannerBg.toHex(),
+				picBackgroundColor: Theme.color.techOpacity.toHex(),
+				// read on every show: a metaData literal would freeze the set at extension load time
+				get buttons()
+				{
+					return getUploadLimitButtons();
+				},
+			},
+		},
 		[MessageComponent.sign]: SignMetaData,
 		[MessageComponent.admin]: AdminMetaData,
 	};
@@ -167,6 +182,44 @@ jn.define('im/messenger/lib/element/dialog/message/banner/const/configuration', 
 	function getAnalytics()
 	{
 		return new AnalyticsEvent();
+	}
+
+	function getUploadLimitButtons()
+	{
+		// Both buttons are offered here. Whether the second one has a limit popup behind it is decided by
+		// the server verdict carried on the message, not by the kind of portal - see UploadLimitBanner.
+		return [
+			{
+				id: ButtonId.uploadLimitRetry,
+				text: Loc.getMessage('IMMOBILE_ELEMENT_DIALOG_MESSAGE_UPLOAD_LIMIT_BANNER_BUTTON_RETRY'),
+				design: ButtonDesignType.filled,
+				height: ButtonSize.M.getName(),
+				type: ButtonType.full,
+				callback: ({ messageData }) => {
+					const temporaryMessageId = messageData?.templateId ?? messageData?.id;
+					const sendingService = serviceLocator.get('sending-service');
+					if (!sendingService)
+					{
+						return false;
+					}
+
+					return sendingService.retryUploadBatch(temporaryMessageId);
+				},
+			},
+			{
+				id: ButtonId.uploadLimitUnlock,
+				text: Loc.getMessage('IMMOBILE_ELEMENT_DIALOG_MESSAGE_UPLOAD_LIMIT_BANNER_BUTTON_UNLOCK'),
+				design: ButtonDesignType.outlineAccent2,
+				height: ButtonSize.M.getName(),
+				type: ButtonType.full,
+				callback: ({ messageData }) => {
+					const infoHelperCode = messageData?.params?.COMPONENT_PARAMS?.infoHelperCode;
+					const analytics = getAnalytics().setSection(Analytics.Section.chatWindow);
+
+					return openDiskQuotaPlanLimitsWidget(infoHelperCode, analytics);
+				},
+			},
+		];
 	}
 
 	module.exports = {

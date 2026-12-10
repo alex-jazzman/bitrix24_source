@@ -14,12 +14,18 @@ export class TaskCollection
 		{
 			if (item['id'] > 0)
 			{
-				let model = new TaskModel({
-					fields : {
-						id : Text.toNumber(item.id),
-						title: item.title.toString(),
-					},
-				});
+				// A predicate response selects only the id, so title may be absent. Keep it when
+				// present (refreshByFilter passes full tasks) and omit it otherwise.
+				const fields = {
+					id: Text.toNumber(item.id),
+				};
+
+				if (item.title != null)
+				{
+					fields.title = item.title.toString();
+				}
+
+				let model = new TaskModel({fields});
 
 				this.#map.set(
 					Text.toNumber(index),

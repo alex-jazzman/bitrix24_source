@@ -44,8 +44,6 @@
 	text-decoration: none;
 	outline: none;
 	white-space: nowrap;
-	-webkit-transition: background-color 0.3s linear;
-	-o-transition: background-color 0.3s linear;
 	transition: background-color 0.3s linear;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	color: #525c68;
@@ -56,6 +54,12 @@
 .diskuf-extended-item-active {
 	color: #333;
 	background-color: #f6f8f9;
+}
+
+.diskuf-extended-item[data-checklist-attachment-source]:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link, var(--ui-color-primary));
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+	border-radius: var(--ui-border-radius-2xs);
 }
 
 .diskuf-extended-item label {

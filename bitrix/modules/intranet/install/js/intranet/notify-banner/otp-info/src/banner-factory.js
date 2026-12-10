@@ -1,5 +1,5 @@
 import { BannerType } from './banner-type';
-import { Tag, Loc, Event } from 'main.core';
+import { Tag, Loc, Event, Type } from 'main.core';
 import { AdminEnableMandatory } from './content/admin-enable-mandatory';
 import type { BaseContent } from './content/base-content';
 import { EnableOtp } from './content/enable-otp';
@@ -43,7 +43,7 @@ export class BannerFactory
 			content.getId(),
 			null,
 			{
-				content: this.#renderContent(content),
+				content: this.#renderContent(content, { blockMode: true, helpdeskUrl: options.helpdeskUrl }),
 				buttons: content.getButtons(),
 				closeByEsc: false,
 				padding: 24,
@@ -53,7 +53,7 @@ export class BannerFactory
 		);
 	}
 
-	#renderContent(content: BaseContent): HTMLElement
+	#renderContent(content: BaseContent, options: Object = {}): HTMLElement
 	{
 		return Tag.render`
 			<div id="popup-content-1" class="intranet-otp-motivating-popup__content-wrapper">
@@ -65,7 +65,7 @@ export class BannerFactory
 							${content.getMiddleBlock()}
 							${this.#renderSecondContentBlock(content)}
 						</div>
-						<a onclick="top.BX.Helper.show('redirect=detail&code=26676294')" class="intranet-otp-motivating-popup__link ui-link ui-link-dashed">${Loc.getMessage('NOTIFY_BANNER_INFO_MORE_BTN')}</a>
+						${this.#renderHelpLink(options)}
 						${this.#renderAlertBlock(content.getAlertContentBlock())}
 					</div>
 					<aside class="intranet-otp-motivating-popup__animation">
@@ -73,6 +73,25 @@ export class BannerFactory
 					</aside>
 				</div>
 			</div>
+		`;
+	}
+
+	#renderHelpLink(options: Object): ?HTMLElement
+	{
+		if (options.blockMode === true)
+		{
+			if (!Type.isStringFilled(options.helpdeskUrl))
+			{
+				return null;
+			}
+
+			return Tag.render`
+				<a href="${options.helpdeskUrl}" target="_blank" rel="noopener noreferrer" class="intranet-otp-motivating-popup__link ui-link ui-link-dashed">${Loc.getMessage('NOTIFY_BANNER_INFO_MORE_BTN')}</a>
+			`;
+		}
+
+		return Tag.render`
+			<a onclick="top.BX.Helper.show('redirect=detail&code=26676294')" class="intranet-otp-motivating-popup__link ui-link ui-link-dashed">${Loc.getMessage('NOTIFY_BANNER_INFO_MORE_BTN')}</a>
 		`;
 	}
 

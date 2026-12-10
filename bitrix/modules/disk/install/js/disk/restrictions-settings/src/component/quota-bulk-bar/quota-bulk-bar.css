@@ -1,0 +1,21 @@
+/* The bar stands right over the list and is drawn as a card of the same family: it is about the
+   rows below it, and a strip of another kind between the filter and the table would read as a
+   second list. */
+.disk-restrictions-settings-quota-bulk-bar {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-md);
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.disk-restrictions-settings-quota-bulk-bar__actions {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}

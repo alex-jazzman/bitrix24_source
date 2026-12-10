@@ -4,7 +4,7 @@ use Bitrix\Main\Localization\Loc;
 
 Loc::loadMessages(__FILE__);
 
-Class fileman extends CModule
+class fileman extends CModule
 {
 	var $MODULE_ID = "fileman";
 	var $MODULE_VERSION;
@@ -14,7 +14,7 @@ Class fileman extends CModule
 	var $MODULE_CSS;
 	var $MODULE_GROUP_RIGHTS = "Y";
 
-	function __construct()
+	public function __construct()
 	{
 		$arModuleVersion = array();
 
@@ -34,33 +34,47 @@ Class fileman extends CModule
 	{
 		global $DB, $APPLICATION;
 
-		$connection = \Bitrix\Main\Application::getConnection();
-		$errors = null;
-
-		if (!$DB->TableExists('b_medialib_collection'))
+		$migrationResult = $this->installMigrations();
+		if (!$migrationResult->isSuccess())
 		{
-			$errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/fileman/install/db/' . $connection->getType() . '/install.sql');
-		}
-
-		if (!empty($errors))
-		{
-			$APPLICATION->ThrowException(implode("", $errors));
+			$APPLICATION->ThrowException(implode('', $migrationResult->getErrorMessages()));
 			return false;
 		}
 
-		RegisterModule("fileman");
-		RegisterModuleDependences("main", "OnGroupDelete", "fileman", "CFileman", "OnGroupDelete");
-		RegisterModuleDependences("main", "OnPanelCreate", "fileman", "CFileman", "OnPanelCreate");
-		RegisterModuleDependences("main", "OnModuleUpdate", "fileman", "CFileman", "OnModuleUpdate");
-		RegisterModuleDependences("main", "OnModuleInstalled", "fileman", "CFileman", "ClearComponentsListCache");
+		// Seeding keys off the types themselves, so an install retried after a failed
+		// migration still gets them.
+		if (!$DB->Query("SELECT ID FROM b_medialib_type")->Fetch())
+		{
+			$types = [
+				[
+					'NAME' => 'image_name',
+					'CODE' => 'image',
+					'EXT' => 'jpg,jpeg,gif,png',
+					'SYSTEM' => 'Y',
+					'DESCRIPTION' => 'image_desc',
+				],
+				[
+					'NAME' => 'video_name',
+					'CODE' => 'video',
+					'EXT' => 'flv,mp4,wmv',
+					'SYSTEM' => 'Y',
+					'DESCRIPTION' => 'video_desc',
+				],
+				[
+					'NAME' => 'sound_name',
+					'CODE' => 'sound',
+					'EXT' => 'mp3,wma,aac',
+					'SYSTEM' => 'Y',
+					'DESCRIPTION' => 'sound_desc',
+				],
+			];
+			foreach ($types as $type)
+			{
+				$DB->Add("b_medialib_type", $type);
+			}
+		}
 
-		RegisterModuleDependences('iblock', 'OnIBlockPropertyBuildList', 'fileman', 'CIBlockPropertyMapGoogle', 'GetUserTypeDescription');
-		RegisterModuleDependences('iblock', 'OnIBlockPropertyBuildList', 'fileman', 'CIBlockPropertyMapYandex', 'GetUserTypeDescription');
-		RegisterModuleDependences('iblock', 'OnIBlockPropertyBuildList', 'fileman', 'CIBlockPropertyVideo', 'GetUserTypeDescription');
-		RegisterModuleDependences("main", "OnUserTypeBuildList", "fileman", "CUserTypeVideo", "GetUserTypeDescription");
-		RegisterModuleDependences("main", "OnEventLogGetAuditTypes", "fileman", "CEventFileman", "GetAuditTypes");
-		RegisterModuleDependences("main", "OnEventLogGetAuditHandlers", "fileman", "CEventFileman", "MakeFilemanObject");
-		RegisterModuleDependences("main", "OnUserTypeBuildList", "fileman", "\\Bitrix\\Fileman\\UserField\\Address", "getUserTypeDescription", 154);
+		RegisterModule("fileman");
 
 		$this->InstallTasks();
 
@@ -83,29 +97,19 @@ Class fileman extends CModule
 
 	function UnInstallDB()
 	{
-		global $DB, $APPLICATION;
-		$connection = \Bitrix\Main\Application::getConnection();
+		global $APPLICATION;
 
-		$errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/fileman/install/db/' . $connection->getType() . '/uninstall.sql');
-		if (!empty($errors))
+		// Legacy uninstall.sql ran unconditionally: fileman has never kept its tables.
+		$dropTables = true;
+
+		$migrationResult = $this->uninstallMigrations($dropTables);
+		if (!$migrationResult->isSuccess())
 		{
-			$APPLICATION->ThrowException(implode("", $errors));
+			$APPLICATION->ThrowException(implode('', $migrationResult->getErrorMessages()));
 			return false;
 		}
 
-		UnRegisterModuleDependences("main", "OnGroupDelete", "fileman", "CFileman", "OnGroupDelete");
-		UnRegisterModuleDependences("main", "OnPanelCreate", "fileman", "CFileman", "OnPanelCreate");
-		UnRegisterModuleDependences("main", "OnModuleUpdate", "fileman", "CFileman", "OnModuleUpdate");
-		UnRegisterModuleDependences("main", "OnModuleInstalled", "fileman", "CFileman", "ClearComponentsListCache");
 		UnRegisterModule("fileman");
-
-		UnRegisterModuleDependences('iblock', 'OnIBlockPropertyBuildList', 'fileman', 'CIBlockPropertyMapGoogle', 'GetUserTypeDescription');
-		UnRegisterModuleDependences('iblock', 'OnIBlockPropertyBuildList', 'fileman', 'CIBlockPropertyMapYandex', 'GetUserTypeDescription');
-		UnRegisterModuleDependences('iblock', 'OnIBlockPropertyBuildList', 'fileman', 'CIBlockPropertyVideo', 'GetUserTypeDescription');
-		UnRegisterModuleDependences("main", "OnUserTypeBuildList", "fileman", "CUserTypeVideo", "GetUserTypeDescription");
-		UnRegisterModuleDependences("main", "OnEventLogGetAuditTypes", "fileman", "CEventFileman", "GetAuditTypes");
-		UnRegisterModuleDependences("main", "OnEventLogGetAuditHandlers", "fileman", "CEventFileman", "MakeFilemanObject");
-		UnRegisterModuleDependences("main", "OnUserTypeBuildList", "fileman", "\\Bitrix\\Fileman\\UserField\\Address", "getUserTypeDescription");
 
 		$this->UnInstallTasks();
 

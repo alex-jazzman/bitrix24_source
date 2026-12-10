@@ -179,16 +179,18 @@
 	transition: opacity 250ms linear, outline 0s, outline-offset 0s;
 }
 
-/* Visible focus (TPL-01) for the field icons. ui.forms kills their ring with
+/* Visible focus (TPL-01) for the field and its icons. ui.forms kills their ring with
    `outline: none !important`, so the keyboard ring has to win with !important too.
-   The offset is inset: the icons sit flush with the field edge and an outward ring
-   would be clipped by the grid cell. */
+   The ring is drawn outside the element with a gap and appears at once. */
+.catalog-product-field-input .ui-ctl-element:focus-visible,
+.catalog-product-field-input .ui-ctl-before:focus-visible,
 .catalog-product-field-input .ui-ctl-after:focus-visible,
 html[data-input-modality="keyboard"] .catalog-product-field-input .ui-ctl-after:focus:not(:focus-visible) {
 	outline-style: solid !important;
 	outline-color: var(--ui-color-focus-outline, #4A9DFF) !important;
 	outline-width: var(--ui-focus-outline-width, 2px) !important;
-	outline-offset: -2px !important;
+	outline-offset: var(--ui-focus-outline-offset, 2px) !important;
+	transition: none !important;
 }
 
 html[data-input-modality="pointer"] .catalog-product-field-input .ui-ctl-after:focus-visible {
@@ -232,7 +234,7 @@ html[data-input-modality="pointer"] .catalog-product-field-input .ui-ctl-after:f
 }
 
 .ui-selector-dialog.qr-barcode-info {
-	height: 450px !important;
+	height: min(450px, calc(100vh - 32px)) !important;
 }
 
 .product-selector-mobile-popup-overlay {
@@ -246,16 +248,61 @@ html[data-input-modality="pointer"] .catalog-product-field-input .ui-ctl-after:f
 	width: 100%;
 }
 
-.product-selector-mobile-popup-content{
+/* The hint is laid over the dialog: it never gets wider or taller than the dialog and scrolls
+   inside itself when the content does not fit (zoom, narrow viewport). */
+.product-selector-mobile-popup-content {
+	--product-selector-qr-gap-top: 34px;
+	--product-selector-qr-gap-bottom: 21px;
 	display: block;
 	position: absolute;
 	top: 0;
+	right: 0;
 	left: 0;
 	z-index: 200;
-	background: #fff;
-	width: 497px;
-	border-radius: 4px;
-	margin: 34px 31px 21px 34px;
+	box-sizing: border-box;
+	width: auto;
+	max-width: 497px;
+	max-height: calc(100% - var(--product-selector-qr-gap-top) - var(--product-selector-qr-gap-bottom));
+	margin: var(--product-selector-qr-gap-top) 31px var(--product-selector-qr-gap-bottom) 34px;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overflow-wrap: break-word;
+	background: var(--ui-color-background-primary, #fff);
+	border-radius: var(--ui-border-radius-2xs, 4px);
+}
+
+@media (max-width: 600px) {
+	.product-selector-mobile-popup-content {
+		--product-selector-qr-gap-top: 12px;
+		--product-selector-qr-gap-bottom: 12px;
+		margin-right: 12px;
+		margin-left: 12px;
+	}
+
+	.product-selector-mobile-popup-content .product-selector-mobile-popup-title {
+		margin-right: 8px;
+		margin-left: 8px;
+		padding-right: 32px;
+		padding-left: 32px;
+	}
+
+	.product-selector-mobile-popup-content .product-selector-mobile-popup-text {
+		padding-right: 12px;
+		padding-left: 12px;
+	}
+
+	.product-selector-mobile-popup-content .product-selector-mobile-popup-link-container {
+		margin-right: 8px;
+		margin-left: 8px;
+	}
+}
+
+/* The hint lies over a scroll container, so the ring is drawn with a gap but fits in the margins. */
+.product-selector-mobile-popup-content button:focus-visible {
+	outline-style: solid;
+	outline-color: var(--catalog-store-a11y-focus-ring-color, var(--ui-color-focus-outline, #2066b0));
+	outline-width: var(--catalog-store-a11y-focus-ring-width, var(--ui-focus-outline-width, 2px));
+	outline-offset: var(--catalog-store-a11y-focus-ring-offset, var(--ui-focus-outline-offset, 2px));
 }
 
 .product-selector-mobile-popup-title {
@@ -265,6 +312,8 @@ html[data-input-modality="pointer"] .catalog-product-field-input .ui-ctl-after:f
 	font: var(--ui-font-weight-bold) 16px/20px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	text-align: center;
 	margin: 22px 26px 0;
+	padding-right: 14px;
+	padding-left: 14px;
 	border-bottom: 1px solid #C6CDD3;
 }
 
@@ -297,8 +346,12 @@ html[data-input-modality="pointer"] .catalog-product-field-input .ui-ctl-after:f
 }
 
 .product-selector-mobile-popup-link-container {
-	text-align: center;
-	margin-bottom: 25px;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: center;
+	gap: 8px;
+	margin: 0 16px 25px;
 }
 
 .catalog-footers-container {

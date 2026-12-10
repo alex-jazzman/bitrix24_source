@@ -1,6 +1,6 @@
 import { computed } from 'ui.vue3';
 import { Type } from 'main.core';
-import type { Block } from '../../../../shared/types';
+
 import {
 	BlockStatusNotPublished,
 	BlockStatusPublishError,
@@ -33,16 +33,24 @@ export const UpdatePublishedStatusLabel = {
 		});
 
 		const hasPublishError = computed((): boolean => {
-			return Type.isObject(diagramStore.blockCurrentPublishErrors[props.block.id]);
+			return Type.isObject(diagramStore.getBlockPublishError(props.block));
+		});
+
+		const publishErrorMessages = computed((): Array<string> => {
+			return diagramStore.getBlockPublishErrorMessages(props.block);
 		});
 
 		return {
 			isPublished,
 			hasPublishError,
+			publishErrorMessages,
 		};
 	},
 	template: `
-		<BlockStatusPublishError v-if="hasPublishError"/>
+		<BlockStatusPublishError
+			v-if="hasPublishError"
+			:messages="publishErrorMessages"
+		/>
 		<BlockStatusNotPublished v-else-if="!isPublished"/>
 	`,
 };

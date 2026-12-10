@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, main_core, ui_vue3, im_v2_component_list_container_elements_createChatButton, im_v2_component_list_container_elements_createChatPromo, im_v2_component_list_container_elements_filterRow, im_v2_component_list_container_elements_headerMenu, im_v2_component_list_items_collab, im_v2_component_search, im_v2_const, im_v2_lib_analytics, im_v2_lib_collab, im_v2_lib_createChat, im_v2_lib_feature, im_v2_lib_logger, im_v2_lib_permission, im_v2_lib_promo, im_v2_component_list_container_elements_listSlider, im_v2_lib_a11y, im_v2_lib_utils, main_core_events, ui_system_highlighter, im_v2_component_elements_avatar, im_v2_lib_chat, im_v2_application_core, im_v2_lib_layout, ui_iconSet_api_vue, im_v2_css_classes, main_loader, im_v2_component_elements_popup, im_v2_lib_menu, im_v2_component_entitySelector, ui_iconSet_api_core, ui_system_menu, im_v2_lib_entityCreator, im_v2_lib_copilot, im_v2_provider_service_copilot, im_public, ui_infoHelper, im_v2_component_elements_scrollWithGradient, im_v2_component_list_container_elements_navigationSection, im_v2_component_elements_listLoadingState) {
+(function (exports, main_core, ui_vue3, im_v2_component_list_container_elements_createChatButton, im_v2_component_list_container_elements_createChatPromo, im_v2_component_list_container_elements_filterRow, im_v2_component_list_container_elements_headerMenu, im_v2_component_list_container_elements_readAllButton, im_v2_component_list_items_collab, im_v2_component_search, im_v2_component_searchResults, im_v2_const, im_v2_lib_analytics, im_v2_lib_collab, im_v2_lib_createChat, im_v2_lib_feature, im_v2_lib_logger, im_v2_lib_permission, im_v2_lib_promo, im_v2_component_list_container_elements_listSlider, im_v2_lib_a11y, im_v2_lib_utils, main_core_events, ui_system_highlighter, im_v2_component_elements_avatar, im_v2_lib_chat, im_v2_application_core, im_v2_lib_layout, ui_iconSet_api_vue, im_v2_css_classes, main_loader, im_v2_component_elements_popup, im_v2_lib_menu, im_v2_component_entitySelector, ui_iconSet_api_core, ui_system_menu, im_v2_lib_entityCreator, im_v2_lib_copilot, im_v2_provider_service_copilot, im_public, ui_infoHelper, im_v2_component_elements_scrollWithGradient, im_v2_component_list_container_elements_navigationSection, im_v2_component_elements_listLoadingState) {
 	'use strict';
 
 	// @vue/component
@@ -15,9 +15,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			CreateChatButton: im_v2_component_list_container_elements_createChatButton.CreateChatButton,
 			FilterRow: im_v2_component_list_container_elements_filterRow.FilterRow,
 			HeaderMenu: im_v2_component_list_container_elements_headerMenu.HeaderMenu,
+			ReadAllButton: im_v2_component_list_container_elements_readAllButton.ReadAllButton,
 			CollabUnreadList: im_v2_component_list_items_collab.CollabUnreadList,
 			ChatSearchInput: im_v2_component_search.ChatSearchInput,
-			RecentSearch: im_v2_component_search.RecentSearch
+			SearchResults: im_v2_component_searchResults.SearchResults
 		},
 		provide() {
 			return {
@@ -43,6 +44,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		computed: {
 			ChatType: () => im_v2_const.ChatType,
 			RecentType: () => im_v2_const.RecentType,
+			// The one layout this container opens a chat in - its own rows and both blocks of the results go here.
+			searchOpenLayout() {
+				return {
+					name: im_v2_const.Layout.collab
+				};
+			},
 			canCreate() {
 				const creationAvailable = im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.collabCreationAvailable);
 				const hasAccess = im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByUserType(im_v2_const.ActionByUserType.createCollab);
@@ -58,6 +65,16 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			},
 			searchInputText() {
 				return im_v2_lib_collab.CollabManager.getSearchInputText();
+			},
+			folder() {
+				// This container serves exactly one system folder, so its identity comes from the folder
+				// registry and not from the layout the user happens to be on.
+				return this.$store.getters['recent/folders/getByCode'](im_v2_const.SystemFolderCode.collab);
+			},
+			// No folder in the registry - the gate is off or the layout is not built yet. Both modes of the
+			// tab then work as they did before folders: this is the single place the branch lives.
+			folderId() {
+				return this.folder ? this.folder.id : null;
 			},
 			isShellNavigationAvailable() {
 				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isChatShellNavigationWebAvailable);
@@ -79,8 +96,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		methods: {
 			onDocumentClick(event) {
-				const clickOnRecentContainer = event.composedPath().includes(this.$refs['collab-container']);
-				if (!clickOnRecentContainer) {
+				if (im_v2_component_search.isSearchClosingClick(event, this.$refs['collab-container'])) {
 					this.onCloseSearch();
 				}
 			},
@@ -106,7 +122,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			},
 			onSelectChat(dialogId) {
 				this.$emit('selectChat', {
-					layoutName: im_v2_const.Layout.collab,
+					layoutName: this.searchOpenLayout.name,
 					dialogId
 				});
 			},
@@ -149,6 +165,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				:class="{ '--with-filter-row': isShellNavigationAvailable }"
 				:inert="avatarsOnly || null"
 			>
+				<ReadAllButton :folderId="folderId" />
 				<HeaderMenu
 					v-if="!isShellNavigationAvailable"
 					:unreadMode="unreadMode"
@@ -177,14 +194,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				v-if="isShellNavigationAvailable"
 				:mode="filterMode"
 				:counter="unreadCounter"
-				:readAllSection="RecentType.collab"
+				:folderId="folderId"
 				:inert="avatarsOnly || null"
 				:aria-hidden="avatarsOnly ? 'true' : null"
 				@changeMode="onChangeFilterMode"
 			/>
 			<div class="bx-im-list-container-collab__elements_container">
 				<div class="bx-im-list-container-collab__elements">
-					<RecentSearch
+					<SearchResults
 						v-show="searchMode"
 						:searchMode="searchMode"
 						:query="searchQuery"
@@ -192,12 +209,18 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 						:recentSectionType="RecentType.collab"
 						:withKeyboardNavigation="true"
 						:searchAreaId="searchAreaId"
+						:folderId="folderId"
+						:openLayout="searchOpenLayout"
 						@loading="onSearchLoading"
 						@openItem="onOpenSearchItem"
 						@closeSearch="onCloseSearch"
 					/>
-					<CollabList v-show="!searchMode && !unreadMode" @selectChat="onSelectChat" />
-					<CollabUnreadList v-if="unreadMode" @selectChat="onSelectChat"/>
+					<CollabList
+						v-show="!searchMode && !unreadMode"
+						:folderId="folderId"
+						@selectChat="onSelectChat"
+					/>
+					<CollabUnreadList v-if="unreadMode" v-show="!searchMode" :folderId="folderId" @selectChat="onSelectChat"/>
 				</div>
 			</div>
 		</div>
@@ -734,9 +757,15 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			};
 		}
 		getTaskItem() {
+			if (!im_v2_lib_entityCreator.EntityCreator.canCreateTask()) {
+				return null;
+			}
 			return {
 				title: main_core.Loc.getMessage('IM_LIST_CONTAINER_COLLAB_CREATE_TASK_MSGVER_1'),
 				icon: ui_iconSet_api_core.Outline.TASK,
+				dataset: {
+					testid: 'im-collab-create-menu-item-task'
+				},
 				onClick: () => {
 					im_v2_lib_analytics.Analytics.getInstance().projectTab.onCreateTaskClick();
 					new im_v2_lib_entityCreator.EntityCreator().openCollabTaskCreationForm(this.context.collabId);
@@ -744,9 +773,15 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			};
 		}
 		getMeetingItem() {
+			if (!im_v2_lib_entityCreator.EntityCreator.canCreateMeeting()) {
+				return null;
+			}
 			return {
 				title: main_core.Loc.getMessage('IM_LIST_CONTAINER_COLLAB_CREATE_MEETING_MSGVER_1'),
 				icon: ui_iconSet_api_core.Outline.CALENDAR_WITH_SLOTS,
+				dataset: {
+					testid: 'im-collab-create-menu-item-meeting'
+				},
 				onClick: () => {
 					im_v2_lib_analytics.Analytics.getInstance().projectTab.onCreateEventClick();
 					void new im_v2_lib_entityCreator.EntityCreator().openCollabMeetingCreationSlider(this.context.collabId);
@@ -1438,6 +1473,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				</KeepAlive>
 				<component
 					v-if="unreadMode"
+					v-show="!searchMode"
 					:is="listUnreadComponent"
 					ref="sectionUnreadList"
 					:parentChatId="parentChatId"
@@ -1502,5 +1538,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.CollabNestedListContainer = CollabNestedListContainer;
 	exports.NestedListLoadingState = NestedListLoadingState;
 
-})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Event, BX.UI.System, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.UI.IconSet, BX.Messenger.v2.Css, BX, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.EntitySelector, BX.UI.IconSet, BX.UI.System, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.UI, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.Elements);
+})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component, BX.Messenger.v2.Component, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Event, BX.UI.System, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.UI.IconSet, BX.Messenger.v2.Css, BX, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.EntitySelector, BX.UI.IconSet, BX.UI.System, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.UI, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.Elements);
 //# sourceMappingURL=registry.bundle.js.map

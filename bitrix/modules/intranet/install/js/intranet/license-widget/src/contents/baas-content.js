@@ -127,6 +127,8 @@ export class BaasContent extends MarketContent
 			}
 			widget.bind(this.getOptions().licensePopupTarget, exports.Analytics.CONTEXT_LICENSE_WIDGET).show();
 			EventEmitter.emit(EventEmitter.GLOBAL_TARGET, 'BX.Intranet.LicenseWidget.Popup:openChild');
+		}).catch((error) => {
+			console.error(error);
 		});
 	}
 

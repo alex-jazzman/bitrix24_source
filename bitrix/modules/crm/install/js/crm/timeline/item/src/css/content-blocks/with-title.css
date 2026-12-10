@@ -81,6 +81,27 @@
 	margin-left: 10px;
 }
 
+.crm-timeline__call-client.crm-timeline__card-container_info-value {
+	min-width: 0;
+	white-space: normal;
+}
+
+.crm-timeline__call-client .crm-timeline-block-line-of-texts {
+	display: inline;
+	vertical-align: top;
+}
+
+.crm-timeline__call-client [data-id="clientTitle"] {
+	display: inline;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.crm-timeline__call-client [data-id="clientContact"] {
+	display: inline-block;
+	white-space: nowrap;
+}
+
 /*region Reflow: a row value moves under its label instead of being cut (WCAG 2.1 AA, 1.4.10)*/
 /*
 	The label and the value share one non-wrapping flex row, and the value is clipped with an

@@ -525,7 +525,7 @@
 		// language=Vue
 		template: `
 		<div>
-			<div class="page-section-title" v-if="title">{{ title }}</div>
+			<div class="page-section-title" role="heading" aria-level="2" v-if="title">{{ title }}</div>
 			<div class="order-payment-method-list" role="list" data-testid="salescenter-payment-system-list">
 				<slot>
 					<salescenter-payment_pay-components-payment_system-pay_system_row 
@@ -575,7 +575,7 @@
 			</template>
 			<template v-else>
 				<div class="checkout-basket-section">
-					<div class="page-section-title">{{ localize.PAYMENT_PAY_PAYMENT_SYSTEM_COMPONENTS_1 }}</div>
+					<div class="page-section-title" role="heading" aria-level="2">{{ localize.PAYMENT_PAY_PAYMENT_SYSTEM_COMPONENTS_1 }}</div>
 					<div class="checkout-basket-personal-order-info" v-if="fields">
 						<div class="checkout-basket-personal-order-info-item" v-if="fields.SUM_WITH_CURRENCY">
 							<span>{{ localize.PAYMENT_PAY_PAYMENT_SYSTEM_COMPONENTS_2 }}</span> <strong v-html="fields.SUM_WITH_CURRENCY"></strong>
@@ -641,7 +641,7 @@
 		// language=Vue
 		template: `
 		<div>
-			<div class="order-payment-title" v-if="title">{{ title }}</div>
+			<div class="order-payment-title" role="heading" aria-level="2" v-if="title">{{ title }}</div>
 			<div class="order-payment-inner d-flex flex-wrap align-items-center justify-content-between">
 				<salescenter-payment_pay-components-payment_system-payment_info-pay_system_small_card :name="paySystem.NAME" :logo="paySystem.LOGOTIP"/>
 				<div class="order-payment-status d-flex align-items-center" v-if="paid">

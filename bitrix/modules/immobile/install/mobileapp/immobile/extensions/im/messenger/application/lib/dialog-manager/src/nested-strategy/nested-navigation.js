@@ -14,22 +14,27 @@ jn.define('im/messenger/application/lib/dialog-manager/src/nested-strategy/neste
 	class NestedNavigationStrategy extends BaseNestedStrategy
 	{
 		/**
-		 * @param {DialogHelper} dialogHelper
+		 * The comment chat of a channel post is nested too — it has a parent — so the condition
+		 * names the project case alone and leaves that chat to ChannelCommentsNestedStrategy.
+		 *
+		 * @param {DialogHelper|null} dialogHelper
+		 * @param {NestedStrategyFacts} facts
 		 * @return {boolean}
 		 */
-		shouldApply(dialogHelper)
+		shouldApply(dialogHelper, facts)
 		{
-			return dialogHelper.isCollab || dialogHelper.isNested;
+			return facts.isProjectOrChildOfProject && !facts.isChannelComment;
 		}
 
 		/**
-		 * @param {DialogHelper} dialogHelper
+		 * @param {DialogHelper|null} dialogHelper
+		 * @param {NestedStrategyFacts} facts
 		 * @return {Promise<void>}
 		 */
-		async execute(dialogHelper)
+		async execute(dialogHelper, facts)
 		{
 			const navigationManager = serviceLocator.get('navigation-manager');
-			if (!navigationManager)
+			if (!navigationManager || !dialogHelper)
 			{
 				return;
 			}

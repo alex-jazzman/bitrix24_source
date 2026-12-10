@@ -188,9 +188,16 @@
 			}
 			else
 			{
+				// The name of the frame is what a reader hears in place of the document inside it, and
+				// the item already knows the name of the file; the phrase only covers an item with none.
+				var frameTitle = BX.type.isStringFilled(this.getTitle())
+					? this.getTitle()
+					: BX.message('JS_VIEWER_DOCUMENT_ITEM_FRAME_TITLE');
+
 				this.iframeNode = BX.create('iframe', {
 					props: {
-						src: this.viewUrl
+						src: this.viewUrl,
+						title: frameTitle || ''
 					},
 					events: {
 						load: this.handleOnLoadIframe.bind(this)

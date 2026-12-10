@@ -1,4 +1,5 @@
 type FeatureFlagValue =
+	| 'BitrixGptVoiceFeature'
 	| 'ProjectsV2Feature'
 	| 'SettingsV2Feature'
 	| 'SupportFeature'
@@ -7,7 +8,9 @@ type FeatureFlagValue =
 	| 'SecuritySettingsFeature'
 	| 'WorkReportsFeature'
 	| 'ManagedTabPresetsFeature'
-	| 'BitrixAnswersPersistentScreenFeature';
+	| 'DeviceStorageInfoFeature'
+	| 'BitrixAnswersPersistentScreenFeature'
+	| 'UploadIdleWatchdogFeature';
 
 type FeatureFlagRequestOptions = {
 	useCache?: boolean,

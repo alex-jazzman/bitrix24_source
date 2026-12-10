@@ -125,10 +125,13 @@ if (!$bShowResult)
 	}
 }
 $componentPage = ($bShowResult ? "result" : "form");
+// the frame id is taken before the include: afterwards the template is unlinked from the component,
+// and the position in the sequence must not depend on which template ran
+$frameId = $this->randString();
 ob_start();
 $this->IncludeComponentTemplate($componentPage);
 $res = ob_get_clean();
-$frame = $this->__template->createFrame('vote'.rand(0, 999))->begin("");
+$frame = $this->__template->createFrame($frameId)->begin("");
 echo $res;
 $frame->end();
 ?>

@@ -17,10 +17,11 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/perfmon/prolog.php';
 Loader::includeModule('perfmon');
 IncludeModuleLangFile(__FILE__);
 
-/** @var \Bitrix\Main\HTTPRequest $request */
+/** @var \Bitrix\Main\HttpRequest $request */
 $request = Main\Context::getCurrent()->getRequest();
 
 $connectionName = $request['connection'] ?: 'default';
+/** @var \Bitrix\Main\DB\Connection $connection */
 $connection = \Bitrix\Main\Application::getConnection($connectionName);
 $sqlHelper = $connection->getSqlHelper();
 
@@ -791,55 +792,52 @@ $strLastTables = trim(CUserOptions::GetOption('perfmon', 'last_tables' . (isset(
 if ($strLastTables !== '')
 {
 	$arLastTables = explode(',', $strLastTables);
-	if (count($arLastTables) > 0)
+	sort($arLastTables);
+
+	foreach ($arLastTables as $i => $table_name)
 	{
-		sort($arLastTables);
-
-		foreach ($arLastTables as $i => $table_name)
+		if ($connection->isTableExists($table_name))
 		{
-			if ($connection->isTableExists($table_name))
-			{
-				$arLastTables[$i] = ['NAME' => '<a href="perfmon_table.php?lang=' . LANGUAGE_ID . (isset($request->getQueryList()['connection']) ? '&amp;connection=' . urlencode($connectionName) : '') . '&amp;table_name=' . urlencode($table_name) . '">' . $table_name . '</a>'];
-			}
-			else
-			{
-				unset($arLastTables[$i]);
-			}
+			$arLastTables[$i] = ['NAME' => '<a href="perfmon_table.php?lang=' . LANGUAGE_ID . (isset($request->getQueryList()['connection']) ? '&amp;connection=' . urlencode($connectionName) : '') . '&amp;table_name=' . urlencode($table_name) . '">' . $table_name . '</a>'];
 		}
-
-		$sTableID2 = 't_perfmon_recent_tables';
-
-		$lAdmin2 = new CAdminList($sTableID2);
-
-		$lAdmin2->BeginPrologContent();
-		echo '<h4>' . Loc::getMessage('PERFMON_TABLES_RECENTLY_BROWSED') . "</h4>\n";
-
-		$lAdmin2->EndPrologContent();
-		$lAdmin2->AddHeaders([
-			[
-				'id' => 'NAME',
-				'content' => Loc::getMessage('PERFMON_TABLES_NAME'),
-				'default' => true,
-			],
-		]);
-
-		$data = new CDBResult;
-		$data->InitFromArray($arLastTables);
-		$data = new CAdminResult($data, $sTableID2);
-
-		$j = 0;
-		while ($result = $data->Fetch())
+		else
 		{
-			$row = $lAdmin2->AddRow($j++, $result);
-			foreach ($result as $key => $value)
-			{
-				$row->AddViewField($key, $value);
-			}
+			unset($arLastTables[$i]);
 		}
-
-		$lAdmin2->CheckListMode();
-		$lAdmin2->DisplayList();
 	}
+
+	$sTableID2 = 't_perfmon_recent_tables';
+
+	$lAdmin2 = new CAdminList($sTableID2);
+
+	$lAdmin2->BeginPrologContent();
+	echo '<h4>' . Loc::getMessage('PERFMON_TABLES_RECENTLY_BROWSED') . "</h4>\n";
+
+	$lAdmin2->EndPrologContent();
+	$lAdmin2->AddHeaders([
+		[
+			'id' => 'NAME',
+			'content' => Loc::getMessage('PERFMON_TABLES_NAME'),
+			'default' => true,
+		],
+	]);
+
+	$data = new CDBResult;
+	$data->InitFromArray($arLastTables);
+	$data = new CAdminResult($data, $sTableID2);
+
+	$j = 0;
+	while ($result = $data->Fetch())
+	{
+		$row = $lAdmin2->AddRow($j++, $result);
+		foreach ($result as $key => $value)
+		{
+			$row->AddViewField($key, $value);
+		}
+	}
+
+	$lAdmin2->CheckListMode();
+	$lAdmin2->DisplayList();
 }
 ?>
 <h4><?= Loc::getMessage('PERFMON_TABLES_QUICK_SEARCH') ?></h4>

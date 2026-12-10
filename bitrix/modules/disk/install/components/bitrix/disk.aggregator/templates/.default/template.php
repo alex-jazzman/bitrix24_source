@@ -13,6 +13,7 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 /** @var \Bitrix\Disk\Internals\BaseComponent $component */
 use Bitrix\Main\Localization\Loc;
 
+\Bitrix\Main\UI\Extension::load('disk');
 \Bitrix\Main\Page\Asset::getInstance()->addJs('/bitrix/js/main/public_tools.js');
 
 $buttons = array(
@@ -61,17 +62,25 @@ $APPLICATION->includeComponent('bitrix:disk.interface.toolbar', '', array(
 	<ul>
 		<?
 		foreach ($arResult["COMMON_DISK"] as $key=>$data):
-			if ($key == 'GROUP' || $key == 'USER' || $key == 'EXTRANET_USER'): ?>
+			if ($key == 'GROUP' || $key == 'USER' || $key == 'EXTRANET_USER'):
+				$sectionType = preg_replace('/^bx-disk-aggregator-(.+)-link$/', '$1', (string)$data["ID"]);
+				?>
 				<li class="bx-disk-aggregator-list-folder">
-					<img src="/bitrix/images/disk/default_folder.png" class="bx-disk-aggregator-icon-main" />
-					<p class="bx-disk-aggregator-p-link" id="<?= $data["ID"] ?>"><?= htmlspecialcharsbx($data["TITLE"]) ?></p>
+					<img src="/bitrix/images/disk/default_folder.png" class="bx-disk-aggregator-icon-main" alt="" />
+					<button
+						type="button"
+						class="bx-disk-aggregator-p-link"
+						id="<?= htmlspecialcharsbx($data["ID"]) ?>"
+						aria-expanded="false"
+						aria-controls="<?= htmlspecialcharsbx('bx-disk-' . $sectionType . '-div') ?>"
+					><?= htmlspecialcharsbx($data["TITLE"]) ?></button>
 				</li>
 			<?
 			else:
 			?>
 				<li class="bx-disk-aggregator-list">
-					<img src="<?= $data["ICON"] ?>" class="bx-disk-aggregator-icon-main" />
-					<a class="bx-disk-aggregator-a-link" href="<?= $data["URL"] ?>"><?= htmlspecialcharsbx($data["TITLE"]) ?></a>
+					<img src="<?= htmlspecialcharsbx($data["ICON"]) ?>" class="bx-disk-aggregator-icon-main" alt="" />
+					<a class="bx-disk-aggregator-a-link" href="<?= htmlspecialcharsbx($data["URL"]) ?>"><?= htmlspecialcharsbx($data["TITLE"]) ?></a>
 				</li>
 			<?endif;
 		endforeach;
@@ -95,23 +104,37 @@ $APPLICATION->includeComponent('bitrix:disk.interface.toolbar', '', array(
 
 <script>
 	BX(function () {
+		var collapseSection = function(buttonId)
+		{
+			var button = BX(buttonId);
+			if (button)
+			{
+				button.setAttribute('aria-expanded', 'false');
+			}
+		};
 		BX.Disk['AggregatorClass_<?= $component->getComponentId() ?>'] = new BX.Disk.AggregatorClass({});
 		BX.bind(BX('bx-disk-aggregator-user-link'), 'click', function()
 		{
 			BX.hide(BX('bx-disk-group-div'));
 			BX.hide(BX('bx-disk-extranet-user-div'));
+			collapseSection('bx-disk-aggregator-group-link');
+			collapseSection('bx-disk-aggregator-extranet-user-link');
 			BX.Disk['AggregatorClass_<?= $component->getComponentId() ?>'].getListStorage('getListStorage', 'user');
 		});
 		BX.bind(BX('bx-disk-aggregator-extranet-user-link'), 'click', function()
 		{
 			BX.hide(BX('bx-disk-group-div'));
 			BX.hide(BX('bx-disk-user-div'));
+			collapseSection('bx-disk-aggregator-group-link');
+			collapseSection('bx-disk-aggregator-user-link');
 			BX.Disk['AggregatorClass_<?= $component->getComponentId() ?>'].getListStorage('getListStorage', 'extranet-user');
 		});
 		BX.bind(BX('bx-disk-aggregator-group-link'), 'click', function()
 		{
 			BX.hide(BX('bx-disk-user-div'));
 			BX.hide(BX('bx-disk-extranet-user-div'));
+			collapseSection('bx-disk-aggregator-user-link');
+			collapseSection('bx-disk-aggregator-extranet-user-link');
 			BX.Disk['AggregatorClass_<?= $component->getComponentId() ?>'].getListStorage('getListStorage', 'group');
 		});
 		BX.bind(BX('bx-disk-show-network-drive-url'), 'click', function(e)
@@ -123,7 +146,8 @@ $APPLICATION->includeComponent('bitrix:disk.interface.toolbar', '', array(
 	BX.message({
 		DISK_AGGREGATOR_TITLE_NETWORK_DRIVE: '<?= GetMessageJS("DISK_AGGREGATOR_TITLE_NETWORK_DRIVE") ?>',
 		DISK_AGGREGATOR_TITLE_NETWORK_DRIVE_DESCR_MODAL: '<?= GetMessageJS("DISK_AGGREGATOR_TITLE_NETWORK_DRIVE_DESCR_MODAL") ?>',
-		DISK_AGGREGATOR_BTN_CLOSE: '<?= GetMessageJS("DISK_AGGREGATOR_BTN_CLOSE") ?>'
+		DISK_AGGREGATOR_BTN_CLOSE: '<?= GetMessageJS("DISK_AGGREGATOR_BTN_CLOSE") ?>',
+		DISK_AGGREGATOR_SECTION_LOADED_ARIA: '<?= GetMessageJS("DISK_AGGREGATOR_SECTION_LOADED_ARIA") ?>'
 	});
 </script>
 <?

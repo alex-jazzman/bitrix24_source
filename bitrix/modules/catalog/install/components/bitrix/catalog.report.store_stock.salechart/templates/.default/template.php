@@ -26,6 +26,7 @@ Extension::load([
 	'ui.icons',
 	'ui.hint',
 	'catalog.store-chart',
+	'catalog.store-a11y',
 ]);
 
 if (!empty($arResult['ERROR_MESSAGES']) && is_array($arResult['ERROR_MESSAGES'])): ?>
@@ -40,6 +41,7 @@ endif;
 
 
 $jsMessagesCodes = [
+	'CATALOG_REPORT_STORE_STOCK_SALECHART_STORES_SLIDER_ARIA',
 	'STORE_CHART_ZOOMOUT_TITLE',
 	'STORE_CHART_HINT_TITLE',
 	'STORE_STOCK_CHART_SUM_STORED_SERIES_TITLE',
@@ -58,7 +60,12 @@ foreach ($jsMessagesCodes as $code)
 $currency = $arResult['chartData']['chartProps']['currency']['id'];
 ?>
 
-<div class="store-stock-sale-chart" id="<?=$arResult['chartData']['chartProps']['id']?>"></div>
+<div
+	class="store-stock-sale-chart"
+	id="<?=$arResult['chartData']['chartProps']['id']?>"
+	role="region"
+	aria-label="<?= htmlspecialcharsbx(Loc::getMessage('CATALOG_REPORT_STORE_STOCK_SALECHART_REGION_ARIA')) ?>"
+></div>
 
 <script>
 

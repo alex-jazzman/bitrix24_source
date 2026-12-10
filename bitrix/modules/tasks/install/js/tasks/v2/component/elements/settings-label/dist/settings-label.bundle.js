@@ -29,7 +29,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		template: `
-		<button type="button" class="b24-settings-label" :aria-label="label">
+		<button type="button" class="b24-settings-label" :aria-label="label" :title="label">
 			<BIcon :name="Outline.FILTER_2_LINES" hoverable aria-hidden="true"/>
 		</button>
 	`

@@ -92,9 +92,15 @@ export const JoinRequestFailedCodes = {
 	JsonParsingError: 'JsonParsingError',
 	UnexpectedResponse: 'UnexpectedResponse',
 	FailedRequest: 'FailedRequest',
+	JoinTimeout: 'JoinTimeout',
 	AbortedRequest: 'AbortedRequest',
 	BodyReadError: 'BodyReadError',
 	UnknownError: 'UnknownError',
+};
+
+// Mirrors CALL_TOKEN_TIMEOUT_ERROR_CODE of call.lib.call-token-manager.
+export const CallTokenFailedCodes = {
+	Timeout: 'CallTokenTimeout',
 };
 
 export const ConnectionType = {
@@ -158,3 +164,9 @@ export const ReconnectionReason = {
 	LeaveCommand: 'LeaveCommand',
 	JoinResponseError: 'JoinResponseError',
 };
+
+export const CALL_HARDWARE_PERMISSIONS_STATE = Object.freeze({
+	DENIED: 'denied',
+	PROMPT: 'prompt',
+	GRANTED: 'granted',
+});

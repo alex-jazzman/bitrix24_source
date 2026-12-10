@@ -11,8 +11,12 @@ export type {
 	FragmentListItem,
 	FragmentListPage,
 	FragmentNodeToReview,
+	FragmentReviewCondition,
+	FragmentReviewHint,
 	FragmentSkipReasonType,
 	NewFragment,
 	PreparedFragment,
 	SkippedFragmentNode,
+	StockFragmentListItem,
+	TemplateConstantDeclaration,
 } from './api/fragment-library-api';

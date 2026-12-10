@@ -12,8 +12,18 @@ body {
 	font-family: var(--ui-font-family-primary);
 }
 
-#note-editor-app {
+/* The class, not the id: the public circuit mounts the same application under `note-public-app`
+   (see the note.public template), and the id-scoped rule missed it - the page then inherited the
+   text colour of the site template of the public pages, a fixed black that turns invisible on the
+   dark theme. */
+.note-editor-app {
 	color: var(--ui-color-base-1);
+}
+
+/* Personal preference "documents at full width": lifts the cap of the document column. The default
+   width lives with the document layout itself, in note.editor. */
+.note-editor-app--full-width {
+	--note-document-width: 100%;
 }
 
 /* A row, not a column: the right rail is a sibling of the whole left side, so the header is squeezed
@@ -53,7 +63,8 @@ body {
 	gap: 6px;
 	/* The full width of the panel, edge included: the boundary below is drawn by the panel's own right
 	   edge, so this block has to end where that edge ends - a pixel short of it and the line, the shadow
-	   and the resize highlight of the header all stand a pixel off the ones below. */
+	   and the resize highlight of the header all stand a pixel off the ones below. The width is set on this
+	   element itself, not on the page: the page would restyle everything in it on every frame of a resize. */
 	width: var(--note-sidebar-width, 280px);
 	height: 56px;
 	padding: 14px 12px 14px 16px;
@@ -300,13 +311,21 @@ body.note-sidebar-resizing .note-page-brand::after {
 	overflow: hidden;
 }
 
-.content {
+/* `.content` is the site template's class as much as ours, and under /pub/ the template of the
+   public pages carries its own rule for it - a white card with a margin, a radius and a
+   min-height of 400px. Same weight as a bare `.content` and loaded later, so it used to win: the
+   article area stayed white under dark-theme text. Naming the ancestors puts our rule above it,
+   and the four properties it sets are answered here so the layout does not depend on which of the
+   two sheets came last. In the workspace nothing changes. */
+.note-page .main-layout > .content {
 	position: relative;
 	flex: 1 1 auto;
 	overflow-y: auto;
 	/* @chef-ignore */
 	scrollbar-gutter: stable;
 	min-height: 0;
+	margin: 0;
+	border-radius: 0;
 	background: var(--ui-color-bg-content-primary);
 	/* @chef-ignore */
 	overscroll-behavior: contain;
@@ -445,3 +464,115 @@ body.note-sidebar-resizing .note-page-brand::after {
 	padding: 8px 0;
 }
 
+
+.note-public-password-dialog,
+.note-public-access-denied {
+	font-weight: var(--ui-font-weight-normal);
+	font-size: var(--ui-font-size-lg, 15px);
+	color: var(--ui-color-base-1, #333333);
+	line-height: 1.4;
+	padding: 8px 0;
+}
+
+/* The shell behind the "access closed" window keeps its header and its panel and loses what was
+   being read: the window is uncloseable, and the overlay of a dialog is translucent, so an article
+   left under it stays readable to a visitor who no longer has the right to it. */
+.note-public-access-denied-mode .note-page .main-layout > .content {
+	visibility: hidden;
+}
+
+.note-public-password-hint {
+	padding-bottom: 8px;
+}
+
+/* The error of `ui.system.input` hangs below the field on absolute positioning, so the room for it
+   is reserved here - without it the message runs into whatever stands next. */
+.note-public-password-field {
+	padding-bottom: 10px;
+}
+
+.note-public-password-captcha {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding-top: 4px;
+	padding-bottom: 10px;
+}
+
+.note-public-captcha-image {
+	flex: 0 0 auto;
+	border-radius: var(--ui-border-radius-2xs, 4px);
+}
+
+.note-public-password-notice {
+	padding-top: 8px;
+	color: var(--ui-color-accent-main-alert, #f2543d);
+}
+
+/* WCAG 2.4.1. The link stands off screen until it takes the focus, so the very first Tab of the page
+   leads to the text of the article past the whole panel. */
+.note-page-skip-link {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 992;
+	padding: 10px 16px;
+	transform: translateY(-200%);
+	border-radius: 0 0 var(--ui-border-radius-sm, 8px) 0;
+	background: var(--ui-color-bg-content-primary, #ffffff);
+	color: var(--ui-color-accent-main-link, #2066b0);
+	font-size: var(--ui-font-size-md, 14px);
+	text-decoration: none;
+}
+
+/* The link colour of the dark context gives 4.44:1 on this surface, just under AA; the lighter step
+   of the main accent is the token that reaches 4.88:1 there. The light context keeps the link colour
+   at 6.77:1. */
+.--ui-context-content-dark .note-page-skip-link {
+	color: var(--ui-color-accent-main-primary-alt-2, #2a94ff);
+}
+
+.note-page-skip-link:focus {
+	transform: translateY(0);
+}
+
+.note-page .main-layout > .content:focus {
+	outline: none;
+}
+
+/* The sheet of an article. The article route marks the way from the body down to the application root,
+   and on every marked level only the next marked link stays: the template of the portal or of the
+   public pages, windows and notifications in the body all go. Inside the root the same is done along
+   the chain of the page down to `.content`, whose own children belong to the editor. Without the marks -
+   any page but an article - none of this applies. The marks stand in for a relational selector, which
+   Firefox 115 does not support. */
+@media print {
+	[data-note-print-path] > :not([data-note-print-path]):not([data-note-print-root]),
+	[data-note-print-root] > :not(.note-page),
+	[data-note-print-root] > .note-page > :not(.note-page-main),
+	[data-note-print-root] > .note-page > .note-page-main > :not(.main-layout),
+	[data-note-print-root] > .note-page > .note-page-main > .main-layout > :not(.content) {
+		display: none !important;
+	}
+
+	/* The screen holds the page to the window and scrolls `.content` inside it; the sheet has to run on
+	   for as many pages as the article takes. */
+	[data-note-print-path],
+	[data-note-print-root],
+	[data-note-print-root] > .note-page,
+	[data-note-print-root] > .note-page > .note-page-main,
+	[data-note-print-root] > .note-page > .note-page-main > .main-layout,
+	[data-note-print-root] > .note-page > .note-page-main > .main-layout > .content {
+		display: block !important;
+		height: auto !important;
+		min-height: 0 !important;
+		max-height: none !important;
+		overflow: visible !important;
+	}
+
+	[data-note-print-root] > .note-page > .note-page-main > .main-layout > .content {
+		/* @chef-ignore */
+		scrollbar-gutter: auto;
+		background: transparent;
+	}
+}

@@ -6,8 +6,8 @@ import { idUtils } from 'tasks.v2.lib.id-utils';
 import { CheckListMappers } from 'tasks.v2.provider.service.check-list-service';
 import { RemindersMappers } from 'tasks.v2.provider.service.reminders-service';
 import { TemplateMappers } from 'tasks.v2.provider.service.template-service';
-import { DateStringConverter, TimeStringConverter } from 'tasks.v2.component.fields.replication';
-import type { TaskModel, TaskReplicateParams } from 'tasks.v2.model.tasks';
+import { DateStringConverter, TimeStringConverter } from 'tasks.v2.lib.calendar';
+import type { Source, TaskModel, TaskReplicateParams } from 'tasks.v2.model.tasks';
 import type { CheckListModel } from 'tasks.v2.model.check-list';
 import type { UserDto } from 'tasks.v2.provider.service.user-service';
 
@@ -28,7 +28,7 @@ export function mapModelToDto(task: TaskModel): TaskDto
 		title: task.title,
 		description: mapValue(task.description, mapDescription(task.description)),
 		descriptionChecksum: task.descriptionChecksum,
-		creator: mapValue(task.creatorId, { id: task.creatorId }),
+		creator: task.creator,
 		createdTs: mapValue(task.createdTs, Math.floor(task.createdTs / 1000)),
 		responsible: mapValue(responsibleIds, responsibleIds?.length < 2 ? { id: responsibleIds?.[0] ?? 0 } : user),
 		responsibleCollection: mapValue(responsibleIds, responsibleIds?.map((id: number): UserDto => ({ id }))),
@@ -59,7 +59,7 @@ export function mapModelToDto(task: TaskModel): TaskDto
 		tags: mapValue(task.tags, task.tags?.map((name: string): TagDto => ({ name }))),
 		chatId: task.chatId,
 		crmItemIds: task.crmItemIds,
-		email: task.email,
+		email: mapEmailModelToDto(task.email),
 		allowsChangeDeadline: task.allowsChangeDeadline,
 		allowsChangeDatePlan: task.allowsChangeDatePlan,
 		allowsTimeTracking: task.allowsTimeTracking,
@@ -92,6 +92,7 @@ export function mapModelToDto(task: TaskModel): TaskDto
 		),
 		mark: task.mark,
 		replicate: task.replicate && Type.isObject(task.replicateParams),
+		regularityType: task.regularityType,
 		replicateParams: mapReplicateParamsToDto(task),
 	};
 }
@@ -110,7 +111,7 @@ export function mapDtoToModel(taskDto: TaskDto): TaskModel
 		isImportant: mapValue(taskDto.priority, taskDto.priority === 'high'),
 		description: mapValue(taskDto.description, Text.decode(taskDto.description)),
 		descriptionChecksum: taskDto.descriptionChecksum,
-		creatorId: taskDto.creator?.id,
+		creator: taskDto.creator,
 		createdTs: mapValue(taskDto.createdTs, taskDto.createdTs * 1000),
 		changedTs: mapValue(taskDto.changedTs, taskDto.changedTs * 1000),
 		activityTs: mapValue(taskDto.activityTs, taskDto.activityTs * 1000),
@@ -176,8 +177,10 @@ export function mapDtoToModel(taskDto: TaskDto): TaskModel
 			taskDto.permissions?.map((it) => TemplateMappers.mapPermissionDtoToModel(it)),
 		),
 		replicate: taskDto.replicate,
+		regularityType: taskDto.regularityType,
 		mark: taskDto.mark,
 		replicateParams: mapReplicateParamsToModel(taskDto),
+		replicateTemplateDeleted: taskDto.replicateTemplateDeleted,
 		replicateTemplate: taskDto.replicateTemplate,
 		forkedByTemplate: taskDto.forkedByTemplate,
 	};
@@ -224,17 +227,14 @@ export function mapSliderDataToModel(data: TaskSliderData, options: MapSliderDat
 		fileIds: data.UF_TASK_WEBDAV_FILES,
 		parentId: Number(data.PARENT_ID) || mapValue(data.BASE_TEMPLATE, idUtils.boxTemplate(data.BASE_TEMPLATE)),
 		crmItemIds: data.UF_CRM_TASK ? data.UF_CRM_TASK.split(';').filter((id) => id.trim()) : undefined,
-		email: data.UF_MAIL_MESSAGE ? mapEmail(data, decodeUriParams) : undefined,
+		email: data.UF_MAIL_MESSAGE || data.MAIL_SOURCE_TYPE ? mapEmail(data, decodeUriParams) : undefined,
 		tags: data.TAGS ? data.TAGS.split(',').map((tag) => tag.trim()) : undefined,
 		groupId: Number(data.GROUP_ID) || undefined,
+		stageId: Number(data.STAGE_ID) || undefined,
 		flowId: Number(data.FLOW_ID) || undefined,
 		templateId: Number(data.TEMPLATE) || undefined,
 		copiedFromId: Number(data.COPY) || undefined,
-		source: mapValue(data.IM_MESSAGE_ID, {
-			type: 'chat',
-			entityId: Number(data.IM_CHAT_ID),
-			subEntityId: Number(data.IM_MESSAGE_ID),
-		}),
+		source: mapSource(data),
 		context: data.context || undefined,
 	};
 
@@ -291,9 +291,11 @@ function mapGanttLinks(taskId: number, taskIds: number[]): { [taskId: number]: s
 
 function mapEmail(data: Object, decodeUriParams: boolean): EmailDto
 {
-	const id = Number(data.UF_MAIL_MESSAGE);
-	const title = mapSliderParam(data.MAIL_SUBJECT, decodeUriParams);
-	const from = mapSliderParam(data.MAIL_FROM, decodeUriParams);
+	// A CRM activity source carries no mail message id and may carry no subject or sender at all,
+	// hence the null id and the guards: decodeSliderParam would turn an absent value into 'undefined'.
+	const id = Number(data.UF_MAIL_MESSAGE) || null;
+	const title = data.MAIL_SUBJECT ? mapSliderParam(data.MAIL_SUBJECT, decodeUriParams) : '';
+	const from = data.MAIL_FROM ? mapSliderParam(data.MAIL_FROM, decodeUriParams) : '';
 	const dateTs = data.MAIL_DATE ? parseInt(data.MAIL_DATE, 10) * 1000 : null;
 
 	return {
@@ -301,8 +303,35 @@ function mapEmail(data: Object, decodeUriParams: boolean): EmailDto
 		title,
 		from,
 		dateTs,
-		link: `/mail/message/${id}`,
+		link: id ? `/mail/message/${id}` : null,
 	};
+}
+
+function mapEmailModelToDto(email: ?EmailDto): ?EmailDto
+{
+	if (email?.mailboxId === null)
+	{
+		return undefined;
+	}
+
+	return email;
+}
+
+function mapSource(data: TaskSliderData): ?Source
+{
+	if (data.MAIL_SOURCE_TYPE && Number(data.MAIL_SOURCE_ID) > 0)
+	{
+		return {
+			type: data.MAIL_SOURCE_TYPE,
+			entityId: Number(data.MAIL_SOURCE_ID),
+		};
+	}
+
+	return mapValue(data.IM_MESSAGE_ID, {
+		type: 'chat',
+		entityId: Number(data.IM_CHAT_ID),
+		subEntityId: Number(data.IM_MESSAGE_ID),
+	});
 }
 
 function mapUserFields(taskId: number, userFields: Array): Array<{ key: string, value: any }>
@@ -320,23 +349,27 @@ function mapUserFields(taskId: number, userFields: Array): Array<{ key: string, 
 function mapTaskDtoToResponsibleIds(taskDto: TaskDto): number[] | undefined
 {
 	const responsibleIds: Set<number> = new Set();
+	let hasResponsibleData = false;
 
 	if (Type.isArray(taskDto.responsibleCollection))
 	{
+		hasResponsibleData = true;
 		taskDto.responsibleCollection.forEach(({ id }) => responsibleIds.add(id));
 	}
 
 	if (Type.isArray(taskDto.multiResponsibles))
 	{
+		hasResponsibleData = true;
 		taskDto.multiResponsibles.forEach(({ id }) => responsibleIds.add(id));
 	}
 
 	if (Type.isNumber(taskDto.responsible?.id))
 	{
+		hasResponsibleData = true;
 		responsibleIds.add(taskDto.responsible.id);
 	}
 
-	if (responsibleIds.size > 0)
+	if (hasResponsibleData)
 	{
 		return [...responsibleIds];
 	}

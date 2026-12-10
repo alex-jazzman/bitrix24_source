@@ -92,6 +92,7 @@ $formParams = [
 			'moduleId' => 'socialnetwork',
 			'contextId' => 'sonet_comment_' . $USER->GetID(),
 			'category' => 'livefeed_comments',
+			'feature' => 'sonet_comment',
 		],
 		'isCopilotImageEnabledBySettings' => \Bitrix\Socialnetwork\Integration\AI\Settings::isImageCommentAvailable(),
 		'isCopilotTextEnabledBySettings' => \Bitrix\Socialnetwork\Integration\AI\Settings::isTextCommentAvailable(),

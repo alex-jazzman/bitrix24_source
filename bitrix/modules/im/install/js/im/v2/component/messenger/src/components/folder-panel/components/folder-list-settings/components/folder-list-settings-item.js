@@ -14,6 +14,10 @@ export const FolderListSettingsItem = {
 			type: Object,
 			required: true,
 		},
+		shown: {
+			type: Boolean,
+			default: true,
+		},
 	},
 	emits: ['menuClick'],
 	computed: {
@@ -30,10 +34,19 @@ export const FolderListSettingsItem = {
 		{
 			return this.$store.getters['recent/folders/isComposite'](this.folder.id);
 		},
+		// Both halves of the visibility live in the "..." menu of the row and the section it stands in
+		// decides which of them is there: a row of the hidden section is always brought back from the
+		// menu, a row among the visible ones is hidden from it when the server allows hiding at all.
+		canHide(): boolean
+		{
+			return this.shown && this.folder.canHide === true;
+		},
+		hasMenu(): boolean
+		{
+			return this.isPersonal || this.isComposite || this.canHide || !this.shown;
+		},
 		subtitle(): string
 		{
-			// One line for every personal folder: it describes this surface, not the folder, so the
-			// server does not send it.
 			if (this.isPersonal)
 			{
 				return this.loc('IM_MESSENGER_FOLDER_LIST_PERSONAL_ITEM_SUBTITLE');
@@ -41,8 +54,6 @@ export const FolderListSettingsItem = {
 
 			return this.folder.description ?? '';
 		},
-		// The list holds a menu button on every row it lets the user act on, so the name of the button
-		// carries the folder: without it the rows are told apart by nothing at all on a screen reader.
 		menuAriaLabel(): string
 		{
 			return this.loc('IM_MESSENGER_FOLDER_LIST_ITEM_MENU_ARIA_LABEL', { '#TITLE#': this.folder.title });
@@ -76,18 +87,21 @@ export const FolderListSettingsItem = {
 				>
 					{{ folder.title }}
 				</div>
-				<div
-					class="bx-im-folder-list-item__subtitle --ellipsis"
-					:title="subtitle"
-					data-testid="folder-list-settings-item-subtitle"
-				>
-					{{ subtitle }}
+				<div class="bx-im-folder-list-item__meta">
+					<div
+						class="bx-im-folder-list-item__subtitle --ellipsis"
+						:title="subtitle"
+						data-testid="folder-list-settings-item-subtitle"
+					>
+						{{ subtitle }}
+					</div>
 				</div>
 			</div>
 			<button
-				v-if="isPersonal || isComposite"
+				v-if="hasMenu"
 				type="button"
 				class="bx-im-folder-list-item__menu-button --focus-visible"
+				tabindex="0"
 				aria-haspopup="menu"
 				:aria-label="menuAriaLabel"
 				data-testid="folder-list-settings-item-menu-btn"

@@ -1,18 +1,3 @@
-.bizproc-webhook-request-line {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--ui-space-inline-xs);
-}
-
-.bizproc-webhook-request-line__method {
-	flex: 0 0 auto;
-}
-
-.bizproc-webhook-request-line__url {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
 .bizproc-webhook-section {
 	width: 100%;
 	border: 1px solid var(--ui-color-divider-default);
@@ -188,60 +173,8 @@
 	min-width: 0;
 }
 
-.bizproc-webhook-test__result:not(:empty) {
-	margin-top: var(--ui-space-stack-xs);
-}
-
-.bizproc-webhook-test__status {
-	display: flex;
-	align-items: center;
-	gap: var(--ui-space-inline-xs);
-	color: var(--ui-color-base-3);
-	font-size: var(--ui-font-size-sm);
-	line-height: var(--ui-font-line-height-md);
-}
-
-.bizproc-webhook-test__code {
-	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-2xs);
-	border-radius: var(--ui-border-radius-3xs);
-	font-size: var(--ui-font-size-sm);
-	font-weight: var(--ui-font-weight-medium);
-	line-height: var(--ui-font-line-height-md);
-}
-
-.bizproc-webhook-test__code.--success {
-	background: var(--ui-color-accent-soft-green-2);
-	color: var(--ui-color-accent-soft-element-green);
-}
-
-.bizproc-webhook-test__code.--error {
-	background: var(--ui-color-accent-soft-red-2);
-	color: var(--ui-color-accent-soft-element-red);
-}
-
-.bizproc-webhook-test__details {
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-}
-
-.bizproc-webhook-test__message {
+.bizproc-webhook__message {
 	color: var(--ui-color-accent-main-alert);
 	font-size: var(--ui-font-size-sm);
 	line-height: var(--ui-font-line-height-md);
-}
-
-.bizproc-webhook-test__body {
-	max-height: 200px;
-	margin: var(--ui-space-stack-2xs) 0 0;
-	padding: var(--ui-space-inset-xs);
-	overflow: auto;
-	border-radius: var(--ui-border-radius-2xs);
-	background: var(--ui-color-bg-content-secondary);
-	color: var(--ui-color-base-1);
-	font-family: var(--ui-font-family-system-mono);
-	font-size: var(--ui-font-size-sm);
-	line-height: var(--ui-font-line-height-md);
-	white-space: pre-wrap;
-	word-break: break-all;
 }

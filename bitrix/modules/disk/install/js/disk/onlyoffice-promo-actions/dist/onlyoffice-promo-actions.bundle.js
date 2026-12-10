@@ -115,6 +115,9 @@ this.BX.Disk = this.BX.Disk || {};
 			this.isCloud = this.#getExtensionParam('isCloud');
 		}
 		shouldShow() {
+			if (this.#getExtensionParam('vibeofficeServesEditing') === true) {
+				return false;
+			}
 			return this.#isActionDefined() && (this.#canEditBeRestrictedByTariff() || this.documentEditSessionLimit.isExceeded());
 		}
 		#canEditBeRestrictedByTariff() {

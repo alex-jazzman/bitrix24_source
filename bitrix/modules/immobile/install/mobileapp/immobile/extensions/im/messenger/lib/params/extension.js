@@ -4,6 +4,7 @@
 
 jn.define('im/messenger/lib/params', (require, exports, module) => {
 	const { Type } = require('type');
+	const { PinCount } = require('im/messenger/const/pin');
 	const { isMessengerContext } = require('im/messenger/lib/params/src/shared-storage');
 	const { MessengerParamsWriter } = require('im/messenger/lib/params/src/writer');
 	const { MessengerParamsReader } = require('im/messenger/lib/params/src/reader');
@@ -46,13 +47,28 @@ jn.define('im/messenger/lib/params', (require, exports, module) => {
 		chatSharingLinkAvailable: false,
 		isAiAssistantFeedbackAvailable: false,
 		isAiAssistantRegenerateAvailable: false,
+		isAiAssistantRegenerateSignalsReady: false,
 		collabPreviewSourceEnabled: false,
 		isCopilotDraftChatAvailable: false,
 		isAiTaskCreationFromMessagesAvailable: false,
 		isMessageFormBlockAvailable: false,
+		isMessageBlockFooterAvailable: false,
 		isMessageFileAudioBlockAvailable: false,
 		isVideoNoteCaptionAvailable: false,
+		isScheduledMessagesAvailable: false,
+		isVideoNoteDownloadAvailable: false,
+		messageSearchAvailable: false,
 		isChatThreadsAvailable: false,
+		isFolderMuteAvailable: false,
+		isCheckInAvailable: false,
+		isFolderScopedPinsAvailable: false,
+		isPersonalPinAvailable: false,
+		pinLimits: {
+			maxPinsPerChat: PinCount.max,
+			maxPersonalPinsPerChat: PinCount.maxPersonal,
+		},
+		isGuestOutgoingCallAvailable: false,
+		isGuestOutgoingPrivateCallAvailable: false,
 	};
 
 	/**
@@ -181,6 +197,18 @@ jn.define('im/messenger/lib/params', (require, exports, module) => {
 		isChatLocalStorageAvailable()
 		{
 			return this.get('IS_CHAT_LOCAL_STORAGE_AVAILABLE', false);
+		}
+
+		/**
+		 * Whether the portal knows the light fragments of the recent list and lets them be asked for.
+		 * The comparison is strict on purpose: an absent key is a portal that never answered the
+		 * question, and only an answer opens the light refresh.
+		 *
+		 * @return {boolean}
+		 */
+		isRecentLightRefreshAvailable()
+		{
+			return this.get('IS_RECENT_LIGHT_REFRESH_AVAILABLE', false) === true;
 		}
 
 		isCloud()
@@ -353,6 +381,16 @@ jn.define('im/messenger/lib/params', (require, exports, module) => {
 			return this.get('MULTIPLE_ACTION_MESSAGE_LIMIT', 20);
 		}
 
+		/**
+		 * @desc No value of our own stands behind the absence: an older portal does not send the limits,
+		 *       and a made-up border would start refusing records that portal accepts.
+		 * @return {?AiRequestTemplateLimits}
+		 */
+		getAiRequestTemplateLimits()
+		{
+			return this.get('AI_REQUEST_TEMPLATE_LIMITS', null);
+		}
+
 		getCopilotSelectModelEnabled()
 		{
 			return this.get('IS_COPILOT_SELECT_MODEL_ENABLED', false);
@@ -433,6 +471,14 @@ jn.define('im/messenger/lib/params', (require, exports, module) => {
 		isVideoNotePlaybackRateAvailable()
 		{
 			return this.get('IS_VIDEO_NOTE_PLAYBACK_RATE_AVAILABLE', false);
+		}
+
+		/**
+		 * @return {boolean}
+		 */
+		hasCheckInHistory()
+		{
+			return this.get('HAS_CHECK_IN_HISTORY', false);
 		}
 
 		/**

@@ -1,11 +1,18 @@
-import {Dom, Loc, Tag, Text} from "main.core";
+import {Dom, Event, Loc, Tag, Text} from "main.core";
 import { Button, ButtonSize, ButtonIcon, AirButtonStyle } from "ui.buttons";
 import type {CommonWarningOptions} from "./types";
 import 'ui.icon-set.outline';
 
 export default class CustomErrorControl
 {
-	showWhenTooLarge(fileName: string, container: HTMLElement, targetNode: HTMLElement, linkToDownload: string, downloadSizeValue: string): void
+	showWhenTooLarge(
+		fileName: string,
+		container: HTMLElement,
+		targetNode: HTMLElement,
+		linkToDownload: string,
+		downloadSizeValue: string,
+		overlay: boolean = false,
+	): void
 	{
 		this.showCommonWarning({
 			container: container,
@@ -15,6 +22,7 @@ export default class CustomErrorControl
 			fileName: fileName,
 			linkToDownload: linkToDownload,
 			downloadSizeValue: downloadSizeValue,
+			overlay,
 		});
 	}
 
@@ -68,12 +76,19 @@ export default class CustomErrorControl
 			);
 		}
 
+		if (options.overlay === true)
+		{
+			this.#showOverlay(options, fileNameNode, downloadButtonNode);
+
+			return;
+		}
+
 		const errorControl = Tag.render`
 			<div class="disk-fe-office-warning-wrap">
 				<div class="disk-fe-office-warning-overlay"></div>
-				<div class="disk-fe-office-warning-box">
+				<div class="disk-fe-office-warning-box" role="alert">
 					<div class="disk-fe-office-warning-icon"></div>
-					<div class="disk-fe-office-warning-title">${options.title}</div>				
+					<h1 class="disk-fe-office-warning-title">${options.title}</h1>
 					<div class="disk-fe-office-warning-desc">${options.description}</div>
 					${fileNameNode}
 					${downloadButtonNode}
@@ -83,5 +98,110 @@ export default class CustomErrorControl
 
 		Dom.addClass(options.container, containerClass);
 		Dom.prepend(errorControl, options.targetNode);
+	}
+
+	#showOverlay(
+		options: CommonWarningOptions,
+		fileNameNode: HTMLElement | string,
+		downloadButtonNode: HTMLElement | string,
+	): void
+	{
+		const containerClass = 'disk-fe-office-warning--popup';
+		const { container, targetNode, title, description } = options;
+
+		const activeElement = document.activeElement;
+		const savedNode = (activeElement && activeElement !== document.body) ? activeElement : targetNode;
+		const getRestoreTarget = (): HTMLElement => (savedNode.isConnected ? savedNode : targetNode);
+
+		const idSuffix = Text.getRandom(8).toLowerCase();
+		const titleId = `disk-fe-office-warning-title-${idSuffix}`;
+		const descriptionId = `disk-fe-office-warning-desc-${idSuffix}`;
+		const hasDescription = Boolean(description);
+
+		const closeButton = Tag.render`<button type="button" class="disk-fe-office-warning-btn-close"></button>`;
+		Dom.attr(closeButton, 'aria-label', Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_CUSTOM_ERROR_BTN_CLOSE'));
+
+		const titleNode = Tag.render`<h1 class="disk-fe-office-warning-title">${title}</h1>`;
+		Dom.attr(titleNode, 'id', titleId);
+
+		const descriptionNode = Tag.render`<div class="disk-fe-office-warning-desc">${description}</div>`;
+
+		const box = Tag.render`
+			<div class="disk-fe-office-warning-box" role="alertdialog" aria-modal="true">
+				${closeButton}
+				<div class="disk-fe-office-warning-icon"></div>
+				${titleNode}
+				${descriptionNode}
+				${fileNameNode}
+				${downloadButtonNode}
+			</div>
+		`;
+		Dom.attr(box, 'aria-labelledby', titleId);
+		if (hasDescription)
+		{
+			Dom.attr(descriptionNode, 'id', descriptionId);
+			Dom.attr(box, 'aria-describedby', descriptionId);
+		}
+
+		const errorControl = Tag.render`
+			<div class="disk-fe-office-warning-wrap">
+				<div class="disk-fe-office-warning-overlay"></div>
+				${box}
+			</div>
+		`;
+
+		const FocusTrap = BX.UI?.Accessibility?.FocusTrap;
+		let focusTrap = null;
+		if (FocusTrap)
+		{
+			focusTrap = new FocusTrap(box, {
+				initialFocus: () => closeButton,
+				restoreFocus: getRestoreTarget,
+			});
+		}
+
+		let closed = false;
+		const close = (): void => {
+			if (closed)
+			{
+				return;
+			}
+			closed = true;
+
+			if (focusTrap)
+			{
+				focusTrap.deactivate();
+			}
+			else
+			{
+				getRestoreTarget().focus();
+			}
+
+			Dom.remove(errorControl);
+			Dom.removeClass(container, containerClass);
+		};
+
+		Event.bind(closeButton, 'click', close);
+		Event.bind(box, 'keydown', (event: KeyboardEvent) => {
+			if (event.key === 'Escape')
+			{
+				// The editor slider closes itself on Escape without checking defaultPrevented.
+				event.preventDefault();
+				event.stopPropagation();
+				close();
+			}
+		});
+
+		Dom.addClass(container, containerClass);
+		Dom.prepend(errorControl, targetNode);
+
+		if (focusTrap)
+		{
+			focusTrap.activate();
+		}
+		else
+		{
+			closeButton.focus();
+		}
 	}
 }

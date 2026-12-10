@@ -2,6 +2,7 @@ import { HtmlFormatterComponent, type HtmlFormatterOptions } from 'ui.bbcode.for
 import { TextEditorComponent } from 'ui.text-editor';
 import { type VueUploaderAdapter } from 'ui.uploader.vue';
 import { markRaw } from 'ui.vue3';
+import { type BaseEvent } from 'main.core.events';
 
 import { UserFieldWidgetComponent, type UserFieldWidgetOptions } from 'disk.uploader.user-field-widget';
 
@@ -17,6 +18,17 @@ import { SaveButton } from '../save-button/save-button';
 import { SaveConfirmDialog } from '../save-confirm-dialog/save-confirm-dialog';
 
 import './text-editor.css';
+
+function getInitialEditorServices(props: Object): Object
+{
+	const fileService = fileServices.get(props.id);
+	fileService.loadInitialFiles(props.files);
+
+	return {
+		fileService,
+		editorService: textEditorServices.get(props.id),
+	};
+}
 
 type TextEditorSetup = {
 	textEditorServices: typeof textEditorServices;
@@ -82,9 +94,7 @@ export const TextEditor = {
 	],
 	setup(props): TextEditorSetup
 	{
-		const fileService = fileServices.get(props.id);
-		fileService.loadInitialFiles(props.files);
-		const editorService = textEditorServices.get(props.id);
+		const { fileService, editorService } = getInitialEditorServices(props);
 
 		return {
 			/** @type TextEditor */

@@ -5,6 +5,7 @@ namespace Bitrix\Disk\View;
 use Bitrix\Disk\Configuration;
 use Bitrix\Disk\TypeFile;
 use Bitrix\Main\ArgumentNullException;
+use Bitrix\Main\Security\Random;
 use Bitrix\Main\UI\Extension;
 
 /**
@@ -55,16 +56,6 @@ class Video extends Base
 		return true;
 	}
 
-	public function isTransformationAllowed($size = 0)
-	{
-		if (!$this->isViewerFormatEnabled())
-		{
-			return false;
-		}
-
-		return parent::isTransformationAllowed($size);
-	}
-
 	/**
 	 * Returns maximum allowed transformation file size.
 	 *
@@ -93,11 +84,6 @@ class Video extends Base
 	 */
 	public function render($params = array())
 	{
-		if (!$this->isViewerFormatEnabled())
-		{
-			return '';
-		}
-
 		if(empty($params) || !isset($params['PATH']) || empty($params['PATH']))
 		{
 			return '';
@@ -146,13 +132,6 @@ class Video extends Base
 			$this->renderForDesktop($params, $autostart, $sizeType);
 		}
 		return ob_get_clean();
-	}
-
-	private function isViewerFormatEnabled(): bool
-	{
-		return mb_strtolower($this->fileExtension) !== 'mkv'
-			|| Configuration::isEnabledFileViewerFormats()
-		;
 	}
 
 	public function getSizes($maxWidth = null, $maxHeight = null): array
@@ -277,11 +256,6 @@ class Video extends Base
 	 */
 	public function isHtmlAvailable()
 	{
-		if (!$this->isViewerFormatEnabled())
-		{
-			return false;
-		}
-
 		if($this->getData() || $this->isTransformationAllowed())
 		{
 			return true;
@@ -499,15 +473,13 @@ class Video extends Base
 	 */
 	protected function renderForDesktop($params, $autostart, $sizeType)
 	{
-		static $seeds = [];
-
 		$videoPlayerParams = [
 			'autoplay' => $autostart === 'Y',
 			'autostart' => $autostart !== 'Y' && ($params['AUTOSTART_ON_SCROLL'] ?? null) === 'Y',
 			'preload' => false,
 			'controls' => true,
-			'height' => $params['WIDTH'],
-			'width' => $params['HEIGHT'],
+			'height' => $params['HEIGHT'],
+			'width' => $params['WIDTH'],
 			'fluid' => $sizeType === 'fluid',
 			'skin' => 'vjs-disk_player-skin',
 			'lazyload' => ($params['LAZYLOAD'] ?? null) === 'Y',
@@ -530,18 +502,7 @@ class Video extends Base
 		$playerId = isset($params['PLAYER_ID']) && is_string($params['PLAYER_ID']) ? $params['PLAYER_ID'] : '';
 		if (strlen($playerId) === 0)
 		{
-			if (!array_key_exists($this->fileId, $seeds))
-			{
-				$seeds[$this->fileId] = 0;
-			}
-
-			$seeds[$this->fileId]++;
-			$seed = $seeds[$this->fileId];
-
-			$randomSequence = new \Bitrix\Main\Type\RandomSequence($seed);
-			$id = mb_substr(md5(serialize($videoPlayerParams)), 10) . $randomSequence->randString(6);
-
-			$playerId = 'bx_videojs_player_' . $id;
+			$playerId = 'bx_videojs_player_' . Random::getString(12);
 		}
 
 		?><div id="<?=$playerId . '_container'?>" class="disk-player-container<?if($sizeType == 'adjust')

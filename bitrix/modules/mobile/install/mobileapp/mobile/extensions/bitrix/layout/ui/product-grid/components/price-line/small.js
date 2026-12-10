@@ -6,6 +6,7 @@ jn.define('layout/ui/product-grid/components/price-line/small', (require, export
 	const { PriceLine } = require('layout/ui/product-grid/components/price-line/default');
 	const { Styles } = require('layout/ui/product-grid/components/price-line/styles');
 	const AppTheme = require('apptheme');
+	const { Typography } = require('tokens');
 
 	class SmallPriceLine extends PriceLine
 	{
@@ -13,15 +14,15 @@ jn.define('layout/ui/product-grid/components/price-line/small', (require, export
 		{
 			return merge({}, Styles, {
 				titleText: {
-					fontSize: 14,
+					fontSize: Typography.text4.getValue().fontSize,
 					color: AppTheme.colors.base5,
 				},
 				amount: {
-					fontSize: 14,
+					fontSize: Typography.text4.getValue().fontSize,
 					color: AppTheme.colors.base4,
 				},
 				currency: {
-					fontSize: 14,
+					fontSize: Typography.text4.getValue().fontSize,
 					color: AppTheme.colors.base5,
 				},
 			});

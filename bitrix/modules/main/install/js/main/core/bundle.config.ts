@@ -1,3 +1,5 @@
+import { paramBagFlowStrip, regeneratorGlobal, reloadGuard, selfImport } from './build/plugins';
+
 export default {
 	input: './src/core.ts',
 	output: './core.js',
@@ -9,27 +11,22 @@ export default {
 		'EventEmitter',
 		'BaseEvent',
 		'OrderedArray',
+		'ParamBag',
 	],
 	treeshake: {
 		moduleSideEffects: (id: string) => {
-			return id.includes('/internal/bx') || id.includes('/legacy/');
+			return id.includes('/internal/bx')
+				|| id.includes('/legacy/')
+				|| id.includes('/internal/polyfill')
+				|| id.includes('/polyfill/core/lib/')
+				|| id.includes('/fixfontsize/dist/fixfontsize.bundle.js')
+			;
 		},
 	},
-	concat: {
-		js: [
-			'./src/internal/wrap-start.js',
-			'../polyfill/core/dist/polyfill.bundle.js',
-			'./core.js',
-			'./core_promise.js',
-			'./core_ajax.js',
-
-			'../lazyload/dist/lazyload.bundle.js',
-			'../parambag/dist/parambag.bundle.js',
-			'../fixfontsize/dist/fixfontsize.bundle.js',
-			'./src/internal/wrap-end.js',
-		],
-	},
+	plugins: [selfImport('src/internal/self-import.ts'), regeneratorGlobal(), paramBagFlowStrip(), reloadGuard()],
 	rebuild: [
 		'main.core.minimal',
+		'main.core.promise',
+		'main.core.ajax',
 	],
 };

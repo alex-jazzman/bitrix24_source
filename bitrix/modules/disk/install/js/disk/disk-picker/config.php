@@ -1,6 +1,5 @@
 <?php
 
-use Bitrix\Disk\Configuration;
 use Bitrix\Main\Loader;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
@@ -17,7 +16,4 @@ return [
 		'main.popup',
 	],
 	'skip_core' => false,
-	'settings' => [
-		'enabled' => Configuration::isUniversalFilePickerEnabled(),
-	],
 ];

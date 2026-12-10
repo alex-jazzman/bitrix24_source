@@ -12,6 +12,7 @@ use Bitrix\Bizproc\Activity\Enum\ActivityType;
 use Bitrix\Bizproc\Activity\ReturnPropertiesResolver;
 use Bitrix\Bizproc\Internal\Service\Container;
 use Bitrix\BizprocDesigner\Internal\Config\Feature;
+use Bitrix\Main\IO\File;
 
 class NodeCatalogItemDtoFactory
 {
@@ -38,13 +39,16 @@ class NodeCatalogItemDtoFactory
 			servedByUnifiedPanel: self::resolveServedByUnifiedPanel($description),
 			presetId: $description->getPresetId(),
 			title: $description->getName(),
-			subtitle: $description->getDescription(),
+			subtitle: $description->getNodeDescription(),
 			icon: $description->getIcon(),
 			iconPath: self::getIconPath($description),
 			colorIndex: $description->getColorIndex(),
 			contentBlockColor: $description->getContentBlockColor(),
 			properties: $description->get('PROPERTIES'),
-			returnProperties: ReturnPropertiesResolver::resolve((string)$description->getClass()),
+			returnProperties: ReturnPropertiesResolver::resolve([
+				'Type' => $description->getClass(),
+				'Properties' => $description->get('PROPERTIES') ?? [],
+			]),
 			defaultSettings: $defaultSettings->toArray(),
 			hasAuxPorts: $description->getNodeSettings()?->ports?->aux !== null,
 			relationsAvailable: self::resolveRelationsAvailable($description),
@@ -93,7 +97,7 @@ class NodeCatalogItemDtoFactory
 
 		$pathToActivity = $description->getPathToActivity();
 		$actPath = mb_substr($pathToActivity, mb_strlen($_SERVER['DOCUMENT_ROOT']));
-		if (file_exists($pathToActivity . '/icon.gif'))
+		if (File::isFileExists($pathToActivity . '/icon.gif'))
 		{
 			return $actPath . '/icon.gif';
 		}

@@ -1,5 +1,6 @@
 .bx-im-video-note__container {
 	position: relative;
+	max-width: 100%;
 }
 
 /*

@@ -19,3 +19,5 @@ $MESS["SALE_CASHBOX_BITRIX_SETTINGS_Z_REPORT_LABEL"] = "Time to close cash regis
 $MESS["SALE_CASHBOX_BITRIX_TITLE"] = "Bitrix Cash Register";
 $MESS["SALE_CASHBOX_BITRIX_VALIDATE_E_KKM_ID"] = "Cash register model is not specified";
 $MESS["SALE_CASHBOX_BITRIX_VALIDATE_E_NUMBER_KKM"] = "Cash register external ID is not specified";
+$MESS["SALE_CASHBOX_BITRIX_SETTINGS_Z_REPORT_LABEL_H"] = "Shift closing hour";
+$MESS["SALE_CASHBOX_BITRIX_SETTINGS_Z_REPORT_LABEL_M"] = "Shift closing minutes";

@@ -313,7 +313,8 @@ $tabControl->BeginNextTab();
 			<input type="checkbox" name="USE_SOCNET" id="USE_SOCNET" value="Y"<?if ($str_USE_SOCNET == "Y") echo " checked";?>>
 		</td>
 	</tr>
-	
+	<?endif;?>
+
 <!--editor options-->
 	<tr class="heading">
 		<td colspan="2"><?echo GetMessage("BLBE_EDITOR_SETTINGS")?>:</td>
@@ -352,7 +353,6 @@ $tabControl->BeginNextTab();
 				<input type="checkbox" name="EDITOR_USE_VIDEO" id="EDITOR_USE_VIDEO" value="Y"<?if ($str_EDITOR_USE_VIDEO == "Y") echo " checked";?>>
 			</td>
 		</tr>
-	<?endif;?>
 <?
 $tabControl->BeginNextTab();
 ?>

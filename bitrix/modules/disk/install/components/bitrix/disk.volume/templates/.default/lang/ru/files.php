@@ -1,6 +1,8 @@
 <?
+$MESS["DISK_VOLUME_BREAD_CRUMBS_ARIA"] = "Путь к папке";
 $MESS["DISK_VOLUME_LIST_BACK"] = "К списку папок";
 $MESS["DISK_VOLUME_LIST_DISK_BACK"] = "К списку дисков";
+$MESS["DISK_VOLUME_USING_POPUP_ARIA"] = "Связи файла";
 //$MESS["DISK_VOLUME_SIZE_FILE_HINT"] = "Размер файла, без учета версионных копий.";
 //$MESS["DISK_VOLUME_UPDATE_TIME_HINT"] = "Дата последней модификации файла.";
 //$MESS["DISK_VOLUME_VERSION_SIZE_HINT"] = "Суммарный объём версионных копий файла. Версионные копии файла отображаются на вкладке 'История изменений' файла.";

@@ -7,6 +7,7 @@ jn.define('layout/ui/kanban/counter', (require, exports, module) => {
 	const { dayShortMonth } = require('utils/date/formats');
 	const { FriendlyDate } = require('layout/ui/friendly-date');
 	const { Loc } = require('loc');
+	const { Typography } = require('tokens');
 
 	const MORE_THAN_99_COUNTER = '99+';
 	const COUNTER_COLOR = {
@@ -245,8 +246,7 @@ jn.define('layout/ui/kanban/counter', (require, exports, module) => {
 			return {
 				color: AppTheme.colors.baseWhiteFixed,
 				backgroundColor,
-				fontSize: 12,
-				fontWeight: '500',
+				...Typography.text6Accent.getValue(),
 				textAlign: 'center',
 				marginRight: index ? -16 : 0,
 			};
@@ -277,7 +277,7 @@ jn.define('layout/ui/kanban/counter', (require, exports, module) => {
 		},
 		title: {
 			marginTop: 3,
-			fontSize: 9.5,
+			...Typography.text7.getValue(),
 			color: AppTheme.colors.base4,
 			textAlign: 'center',
 		},

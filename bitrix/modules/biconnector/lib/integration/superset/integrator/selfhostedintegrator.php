@@ -2,8 +2,10 @@
 
 namespace Bitrix\BIConnector\Integration\Superset\Integrator;
 
+use Bitrix\BIConnector\Access\Table\ExportRightsService;
 use Bitrix\BIConnector\Configuration\Feature;
 use Bitrix\BIConnector\Integration\Superset\CultureFormatter;
+use Bitrix\BIConnector\Integration\Superset\SupersetUserLogin;
 use Bitrix\BIConnector\Integration\Superset\Integrator\Dto\SqlExecutionContext;
 use Bitrix\BIConnector\Integration\Superset\Integrator\Dto\User;
 use Bitrix\BIConnector\Integration\Superset\Integrator\Logger\IntegratorEventLogger;
@@ -16,9 +18,11 @@ use Bitrix\BIConnector\Integration\Superset\Model\SupersetDashboardTable;
 use Bitrix\BIConnector\Integration\Superset\SelfHostedConnectionService;
 use Bitrix\BIConnector\Integration\Superset\Model\SupersetUserTable;
 use Bitrix\Main\Command\AbstractCommand;
+use Bitrix\Main\Config\Option;
 use Bitrix\Main\Engine\CurrentUser;
 use Bitrix\Main\Error;
 use Bitrix\Main\IO;
+use Bitrix\Main\Loader;
 use Bitrix\Main\Result;
 use Bitrix\Main\Type\Date;
 use Bitrix\Main\Type\DateTime;
@@ -29,6 +33,7 @@ use Bitrix\Superset\Public\Dto\SupersetUserReferenceDto;
 use Bitrix\Superset\Public\Dto\SupersetUserRuntimeDto;
 use Bitrix\Superset\Public\Commands\Cache\InvalidateSupersetCacheCommand;
 use Bitrix\Superset\Public\Commands\Cache\InvalidateSupersetPermissionCacheCommand;
+use Bitrix\Superset\Public\Commands\Cache\InvalidateSupersetTablesCacheCommand;
 use Bitrix\Superset\Public\Commands\Chart\CreateChartCommand;
 use Bitrix\Superset\Public\Commands\Chart\DeleteChartsCommand;
 use Bitrix\Superset\Public\Commands\Chart\UpdateChartCommand;
@@ -67,6 +72,7 @@ use Bitrix\Superset\Public\Providers\DatasetProvider;
 use Bitrix\Superset\Public\Providers\TableProvider;
 use Bitrix\Superset\Public\Providers\UnusedElementsProvider;
 use Bitrix\Superset\Public\Providers\UserProvider;
+use Bitrix\Superset\Public\Providers\VersionProvider;
 
 /**
  * Integrator implementation for self-hosted Superset.
@@ -74,7 +80,7 @@ use Bitrix\Superset\Public\Providers\UserProvider;
  *
  * Infrastructure methods (register, freeze, etc.) are no-op since the client manages the instance.
  */
-class SelfHostedIntegrator implements IntegratorInterface
+class SelfHostedIntegrator implements IntegratorInterface, DashboardSourceReaderInterface
 {
 	/**
 	 * Timeouts of the delivery of a license term, short on purpose: a term is one date written by a background pass,
@@ -99,6 +105,10 @@ class SelfHostedIntegrator implements IntegratorInterface
 	 */
 	private const PERMISSION_CACHE_RESET_SOCKET_TIMEOUT = 5;
 	private const PERMISSION_CACHE_RESET_STREAM_TIMEOUT = 30;
+	private const TABLES_CACHE_RESET_SOCKET_TIMEOUT = 5;
+	private const TABLES_CACHE_RESET_STREAM_TIMEOUT = 30;
+	private const TABLES_CACHE_RESET_VERSION_SOCKET_TIMEOUT = 5;
+	private const TABLES_CACHE_RESET_VERSION_STREAM_TIMEOUT = 10;
 
 	/**
 	 * The build of the instance that first answers /api/v1/bitrix_cache/clear_permissions.
@@ -112,6 +122,33 @@ class SelfHostedIntegrator implements IntegratorInterface
 	 * kept value expires or SelfHostedConnectionService::getSupersetVersion(true) drops it.
 	 */
 	private const PERMISSION_CACHE_RESET_REQUIRED_VERSION = '6.0.0_bx1000';
+	/**
+	 * First Superset build that runs a read as the person named by the portal (X-Bx-Act-As). An older box
+	 * would refuse it with no reason the agent can act on, so the read is refused up front with a reason
+	 * telling the administrator to update. The version of the instance is kept for a day, as for
+	 * PERMISSION_CACHE_RESET_REQUIRED_VERSION.
+	 */
+	private const ACT_AS_REQUIRED_VERSION = '6.0.0_bx1100';
+	/**
+	 * The build of the instance that first answers /api/v1/bitrix_cache/clear_tables. An older box does not know
+	 * the route, so the reset is refused here as not supported instead of being sent again and again.
+	 *
+	 * A placeholder until that build is stamped, as PERMISSION_CACHE_RESET_REQUIRED_VERSION. Unlike the other
+	 * checks, a refusal by the version kept for a day is confirmed by one read of the instance itself, at most
+	 * once per TABLES_CACHE_RESET_VERSION_REFRESH_INTERVAL: an upgraded box gets the reset without waiting a day.
+	 */
+	private const TABLES_CACHE_RESET_REQUIRED_VERSION = '6.0.0_bx1200';
+	private const TABLES_CACHE_RESET_VERSION_REFRESH_INTERVAL = 300;
+	private const TABLES_CACHE_RESET_VERSION_REFRESHED_AT_OPTION = '~structure_cache_reset_version_refreshed_at';
+
+	/**
+	 * A chart or dashboard hidden from the person by the table permissions answers 404, a query Trino refused
+	 * answers 422: a refusal of the request, not a failure of the service.
+	 */
+	private const REFUSAL_STATUSES = [
+		IntegratorResponse::STATUS_NOT_FOUND,
+		IntegratorResponse::STATUS_UNPROCESSABLE_ENTITY,
+	];
 
 	static private ?self $instance = null;
 
@@ -164,8 +201,34 @@ class SelfHostedIntegrator implements IntegratorInterface
 			->addBefore(new Middleware\TariffRestriction())
 			->addBefore(new Middleware\UserAccess())
 			->addBefore(new Middleware\RequiredDatasetSync())
-			->addAfter(new Middleware\Logger($this->logger))
+			->addAfter(new Middleware\Logger($this->logger, self::REFUSAL_STATUSES))
 		;
+	}
+
+	/**
+	 * Whether a read of the AI tools runs in Superset as the person it is made for. Only the table permission
+	 * axis needs it; without the axis the read goes under the service account, as before act-as, and the
+	 * version of the box is not asked. Decided on every call, nothing is kept.
+	 */
+	protected function isActAsEnabled(): bool
+	{
+		return Feature::isTablePermissionsEnabled();
+	}
+
+	/**
+	 * A read on behalf of a person: refused on a box older than {@see self::ACT_AS_REQUIRED_VERSION}.
+	 * Without act-as, or without a server to ask the version of, the request is the default one.
+	 */
+	private function createActAsRequest(string $action, bool $actAs): IntegratorRequest
+	{
+		$request = $this->createDefaultRequest($action);
+		$server = $actAs ? $this->getServer() : null;
+		if ($server !== null)
+		{
+			$request->addBefore(new Middleware\SupersetVersionCheck($server, self::ACT_AS_REQUIRED_VERSION));
+		}
+
+		return $request;
 	}
 
 	// region Infrastructure no-ops
@@ -173,7 +236,7 @@ class SelfHostedIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function registerPortal(): IntegratorResponse
+	public function registerPortal(bool $raiseRebindMode = true): IntegratorResponse
 	{
 		return new IntegratorResponse(status: IntegratorResponse::STATUS_OK);
 	}
@@ -254,6 +317,15 @@ class SelfHostedIntegrator implements IntegratorInterface
 	public function deleteSuperset(): IntegratorResponse
 	{
 		return new IntegratorResponse(status: IntegratorResponse::STATUS_OK);
+	}
+
+	/** @inheritDoc */
+	public function getOperationStatus(string $operationId): IntegratorResponse
+	{
+		return new IntegratorResponse(
+			status: IntegratorResponse::STATUS_NOT_FOUND,
+			errors: [new Error('Operation state is not kept in self-hosted mode')],
+		);
 	}
 
 	/**
@@ -460,9 +532,95 @@ class SelfHostedIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function getDashboardEmbeddedCredentials(int $dashboardId, array $rlsRules = [], int $expSeconds = 0): IntegratorResponse
+	public function getDashboardSourceById(int $dashboardId): IntegratorResponse
 	{
-		$handler = function (IntegratorRequest $request) use ($dashboardId, $rlsRules, $expSeconds): IntegratorResponse {
+		$handler = function () use ($dashboardId): IntegratorResponse {
+			$server = $this->getServer();
+			if ($server === null)
+			{
+				return $this->buildServerNotConfiguredResponse();
+			}
+
+			$provider = new DashboardProvider($server);
+			$result = $provider->getById($dashboardId);
+			if (!$result->isSuccess())
+			{
+				return $this->buildErrorResponse($result);
+			}
+
+			$dashboardData = $result->getData()['dashboard'] ?? null;
+			if (!$dashboardData)
+			{
+				return $this->buildDataResponse(null);
+			}
+
+			if (!method_exists($provider, 'getChartIds'))
+			{
+				return $this->buildErrorResponse(
+					(new Result())->addError(new Error('Installed superset module cannot read dashboard chart membership')),
+				);
+			}
+
+			try
+			{
+				$membershipResult = $provider->getChartIds($dashboardId);
+			}
+			catch (\Throwable)
+			{
+				return $this->buildErrorResponse(
+					(new Result())->addError(new Error('Dashboard chart membership is unavailable')),
+				);
+			}
+
+			if (!$membershipResult->isSuccess())
+			{
+				return $this->buildErrorResponse($membershipResult);
+			}
+
+			$membershipData = $membershipResult->getData();
+			if (
+				!array_key_exists('chartIds', $membershipData)
+				|| !Dto\DashboardSource::isValidChartIds($membershipData['chartIds'])
+			)
+			{
+				return $this->buildErrorResponse(
+					(new Result())->addError(new Error('Invalid dashboard chart membership')),
+				);
+			}
+
+			return $this->buildDataResponse($this->mapDashboardSourceDto($dashboardData, $membershipData['chartIds']));
+		};
+
+		return $this
+			->createDefaultRequest('selfhosted/dashboard/get')
+			->setHandler($handler)
+			->perform()
+		;
+	}
+
+	/**
+	 * @inheritDoc
+	 */
+	public function getDashboardEmbeddedCredentials(
+		int $dashboardId,
+		array $rlsRules = [],
+		int $expSeconds = 0,
+		?Dto\User $user = null,
+		?bool $dataExport = null,
+		?array $exportContext = null,
+		bool $companyStructureFullAccess = false,
+		?array $exportRights = null,
+	): IntegratorResponse
+	{
+		$handler = function (IntegratorRequest $request) use (
+			$dashboardId,
+			$rlsRules,
+			$expSeconds,
+			$dataExport,
+			$exportContext,
+			$companyStructureFullAccess,
+			$exportRights,
+		): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
 			{
@@ -477,21 +635,17 @@ class SelfHostedIntegrator implements IntegratorInterface
 				);
 			}
 
-			$userResult = (new UserProvider($server))->getById($externalId);
-			if (!$userResult->isSuccess())
-			{
-				return $this->buildErrorResponse($userResult);
-			}
-
-			$userData = $userResult->getData()['user'] ?? null;
-			if (!is_array($userData))
-			{
-				return $this->buildErrorResponse(
-					(new Result())->addError(new Error('Could not fetch superset user data'))
-				);
-			}
-
-			$result = (new DashboardProvider($server))->issueGuestToken($dashboardId, $userData, $rlsRules, $expSeconds);
+			$result = $this->issueGuestToken(
+				$server,
+				$externalId,
+				$dashboardId,
+				$rlsRules,
+				$expSeconds,
+				dataExport: $dataExport,
+				exportContext: $exportContext,
+				companyStructureFullAccess: $companyStructureFullAccess,
+				exportRights: $exportRights,
+			);
 			if (!$result->isSuccess())
 			{
 				return $this->buildErrorResponse($result);
@@ -509,6 +663,7 @@ class SelfHostedIntegrator implements IntegratorInterface
 		return $this
 			->createDefaultRequest('selfhosted/dashboard/embedded/get')
 			->setHandler($handler)
+			->setUser($user)
 			->perform()
 		;
 	}
@@ -516,11 +671,13 @@ class SelfHostedIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function getDemoEmbeddedCredentials(string $reportCode, string $lang): IntegratorResponse
+	public function getDemoEmbeddedCredentials(string $dashboardCode, string $lang): IntegratorResponse
 	{
-		return $this->buildErrorResponse(
-			(new Result())->addError(new Error('Demo reports are not supported in self-hosted mode'))
-		);
+		$result = (new Result())->addError(new Error('Demo dashboards are not supported in self-hosted mode'));
+		// Answered without a request, so the Logger middleware does not journal it.
+		$this->logger->logErrors($result->getErrors());
+
+		return $this->buildErrorResponse($result);
 	}
 
 	/**
@@ -872,6 +1029,8 @@ class SelfHostedIntegrator implements IntegratorInterface
 	 * @inheritDoc
 	 */
 	public function getDashboardOverview(
+		?User $user,
+		bool $companyStructureFullAccess,
 		int $dashboardId,
 		array $appliedFilters = [],
 		array $urlParams = [],
@@ -881,19 +1040,35 @@ class SelfHostedIntegrator implements IntegratorInterface
 		?int $limit = null,
 		int $offset = 0,
 		bool $arbitrateServiceFailure = true,
-		?User $user = null,
 	): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
-		$handler = function () use ($dashboardId, $appliedFilters, $urlParams, $streamTimeout, $chartIds, $sort, $limit, $offset): IntegratorResponse {
+		$actAs = $this->isActAsEnabled();
+		$handler = function (IntegratorRequest $request) use (
+			$dashboardId,
+			$appliedFilters,
+			$urlParams,
+			$streamTimeout,
+			$chartIds,
+			$sort,
+			$limit,
+			$offset,
+			$actAs,
+			$companyStructureFullAccess,
+		): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
 			{
 				return $this->buildServerNotConfiguredResponse();
+			}
+
+			$supersetUser = null;
+			if ($actAs)
+			{
+				$supersetUser = $this->getRequestSupersetUser($server, $request);
+				if ($supersetUser === null)
+				{
+					return $this->buildSupersetUserNotFoundResponse();
+				}
 			}
 
 			$result = (new DashboardProvider($server))->getOverview(
@@ -905,69 +1080,8 @@ class SelfHostedIntegrator implements IntegratorInterface
 				$sort,
 				$limit,
 				$offset,
-			);
-			if (!$result->isSuccess())
-			{
-				return $this->buildErrorResponse($result);
-			}
-
-			return $this->buildDataResponse($result->getData());
-		};
-
-		$request = $this
-			->createDefaultRequest('selfhosted/dashboard/getOverview')
-			->setHandler($handler)
-		;
-		if ($user !== null)
-		{
-			$request->setUser($user);
-		}
-
-		return $request->perform();
-	}
-
-	/**
-	 * @inheritDoc
-	 */
-	public function getFilterValues(
-		int $dashboardId,
-		string $filterColumn,
-		array $appliedFilters = [],
-		array $urlParams = [],
-		?string $search = null,
-		?int $limit = null,
-		int $streamTimeout = 60,
-		bool $arbitrateServiceFailure = true,
-	): IntegratorResponse
-	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
-		$handler = function () use (
-			$dashboardId,
-			$filterColumn,
-			$appliedFilters,
-			$urlParams,
-			$search,
-			$limit,
-			$streamTimeout
-		): IntegratorResponse {
-			$server = $this->getServer();
-			if ($server === null)
-			{
-				return $this->buildServerNotConfiguredResponse();
-			}
-
-			$result = (new DashboardProvider($server))->getFilterValues(
-				$dashboardId,
-				$filterColumn,
-				$appliedFilters,
-				$urlParams,
-				$search,
-				$limit,
-				$streamTimeout,
+				$supersetUser,
+				$companyStructureFullAccess,
 			);
 			if (!$result->isSuccess())
 			{
@@ -978,7 +1092,79 @@ class SelfHostedIntegrator implements IntegratorInterface
 		};
 
 		return $this
-			->createDefaultRequest('selfhosted/dashboard/getFilterValues')
+			->createActAsRequest('selfhosted/dashboard/getOverview', $actAs)
+			->setUser($user)
+			->setHandler($handler)
+			->perform()
+		;
+	}
+
+	/**
+	 * @inheritDoc
+	 */
+	public function getFilterValues(
+		?User $user,
+		bool $companyStructureFullAccess,
+		int $dashboardId,
+		string $filterColumn,
+		array $appliedFilters = [],
+		array $urlParams = [],
+		?string $search = null,
+		?int $limit = null,
+		int $streamTimeout = 60,
+		bool $arbitrateServiceFailure = true,
+	): IntegratorResponse
+	{
+		$actAs = $this->isActAsEnabled();
+		$handler = function (IntegratorRequest $request) use (
+			$dashboardId,
+			$filterColumn,
+			$appliedFilters,
+			$urlParams,
+			$search,
+			$limit,
+			$streamTimeout,
+			$actAs,
+			$companyStructureFullAccess,
+		): IntegratorResponse {
+			$server = $this->getServer();
+			if ($server === null)
+			{
+				return $this->buildServerNotConfiguredResponse();
+			}
+
+			$supersetUser = null;
+			if ($actAs)
+			{
+				$supersetUser = $this->getRequestSupersetUser($server, $request);
+				if ($supersetUser === null)
+				{
+					return $this->buildSupersetUserNotFoundResponse();
+				}
+			}
+
+			$result = (new DashboardProvider($server))->getFilterValues(
+				$dashboardId,
+				$filterColumn,
+				$appliedFilters,
+				$urlParams,
+				$search,
+				$limit,
+				$streamTimeout,
+				$supersetUser,
+				$companyStructureFullAccess,
+			);
+			if (!$result->isSuccess())
+			{
+				return $this->buildErrorResponse($result);
+			}
+
+			return $this->buildDataResponse($result->getData());
+		};
+
+		return $this
+			->createActAsRequest('selfhosted/dashboard/getFilterValues', $actAs)
+			->setUser($user)
 			->setHandler($handler)
 			->perform()
 		;
@@ -1062,7 +1248,7 @@ class SelfHostedIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function getLoginUrl(): IntegratorResponse
+	public function getLoginUrl(bool $allowStartingInstance = false): IntegratorResponse
 	{
 		$handler = function (): IntegratorResponse {
 			$server = $this->getServer();
@@ -1080,7 +1266,14 @@ class SelfHostedIntegrator implements IntegratorInterface
 				);
 			}
 
-			$result = (new UserProvider($server))->getLoginUrl($supersetUser);
+			$exportRights = (new ExportRightsService())->getForCurrentUser();
+			$result = self::acceptsEmployeeLogin()
+				? (new UserProvider($server))->getLoginUrl(
+					$supersetUser,
+					exportRights: $exportRights,
+					employeeLogin: SupersetUserLogin::getLogin((int)$userId),
+				)
+				: (new UserProvider($server))->getLoginUrl($supersetUser, exportRights: $exportRights);
 			if (!$result->isSuccess())
 			{
 				return $this->buildErrorResponse($result);
@@ -1094,6 +1287,24 @@ class SelfHostedIntegrator implements IntegratorInterface
 			->setHandler($handler)
 			->perform()
 		;
+	}
+
+	/**
+	 * The superset module of an earlier version takes no login of the employee: the modules may be updated
+	 * in any order. With it, an account that keeps a login of the old format is moved to this one.
+	 */
+	private static function acceptsEmployeeLogin(): bool
+	{
+		static $accepts = null;
+
+		if ($accepts === null)
+		{
+			$parameters = (new \ReflectionMethod(UserProvider::class, 'getLoginUrl'))->getParameters();
+			$names = array_map(static fn(\ReflectionParameter $item): string => $item->getName(), $parameters);
+			$accepts = in_array('employeeLogin', $names, true);
+		}
+
+		return $accepts;
 	}
 
 	/**
@@ -1317,12 +1528,9 @@ class SelfHostedIntegrator implements IntegratorInterface
 		?SqlExecutionContext $context = null,
 	): IntegratorResponse
 	{
-		if (!($context?->isRest() ?? false) && !self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
-		$handler = function (IntegratorRequest $request) use ($sql, $limit): IntegratorResponse {
+		// The person is required in either mode: they key the limiter and the audit.
+		$actAs = $context !== null && $this->isActAsEnabled();
+		$handler = function (IntegratorRequest $request) use ($sql, $limit, $actAs): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
 			{
@@ -1341,7 +1549,7 @@ class SelfHostedIntegrator implements IntegratorInterface
 				);
 			}
 
-			$result = $this->runSupersetCommand(new ExecuteSqlCommand($server, $sql, $limit, $supersetUser));
+			$result = $this->runSupersetCommand(new ExecuteSqlCommand($server, $sql, $limit, $supersetUser, $actAs));
 			if (!$result->isSuccess())
 			{
 				return $this->buildErrorResponse($result);
@@ -1350,7 +1558,7 @@ class SelfHostedIntegrator implements IntegratorInterface
 			return $this->buildDataResponse($result->getData());
 		};
 
-		$request = $this->createDefaultRequest('selfhosted/sqllab/execute');
+		$request = $this->createActAsRequest('selfhosted/sqllab/execute', $actAs);
 		if ($context !== null)
 		{
 			$request->setUser($context->user);
@@ -1369,21 +1577,27 @@ class SelfHostedIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function listTables(?string $schema = null): IntegratorResponse
+	public function listTables(?User $user, ?string $schema = null): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
-		$handler = function () use ($schema): IntegratorResponse {
+		$actAs = $this->isActAsEnabled();
+		$handler = function (IntegratorRequest $request) use ($schema, $actAs): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
 			{
 				return $this->buildServerNotConfiguredResponse();
 			}
 
-			$result = (new TableProvider($server))->list($schema);
+			$supersetUser = null;
+			if ($actAs)
+			{
+				$supersetUser = $this->getRequestSupersetUser($server, $request);
+				if ($supersetUser === null)
+				{
+					return $this->buildSupersetUserNotFoundResponse();
+				}
+			}
+
+			$result = (new TableProvider($server))->list($schema, $supersetUser);
 			if (!$result->isSuccess())
 			{
 				return $this->buildErrorResponse($result);
@@ -1393,7 +1607,8 @@ class SelfHostedIntegrator implements IntegratorInterface
 		};
 
 		return $this
-			->createDefaultRequest('selfhosted/table/list')
+			->createActAsRequest('selfhosted/table/list', $actAs)
+			->setUser($user)
 			->setHandler($handler)
 			->perform()
 		;
@@ -1402,21 +1617,27 @@ class SelfHostedIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function getTableMetadata(string $tableName, ?string $schema = null): IntegratorResponse
+	public function getTableMetadata(?User $user, string $tableName, ?string $schema = null): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
-		$handler = function () use ($tableName, $schema): IntegratorResponse {
+		$actAs = $this->isActAsEnabled();
+		$handler = function (IntegratorRequest $request) use ($tableName, $schema, $actAs): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
 			{
 				return $this->buildServerNotConfiguredResponse();
 			}
 
-			$result = (new TableProvider($server))->getMetadata($tableName, $schema);
+			$supersetUser = null;
+			if ($actAs)
+			{
+				$supersetUser = $this->getRequestSupersetUser($server, $request);
+				if ($supersetUser === null)
+				{
+					return $this->buildSupersetUserNotFoundResponse();
+				}
+			}
+
+			$result = (new TableProvider($server))->getMetadata($tableName, $schema, $supersetUser);
 			if (!$result->isSuccess())
 			{
 				return $this->buildErrorResponse($result);
@@ -1426,7 +1647,8 @@ class SelfHostedIntegrator implements IntegratorInterface
 		};
 
 		return $this
-			->createDefaultRequest('selfhosted/table/getMetadata')
+			->createActAsRequest('selfhosted/table/getMetadata', $actAs)
+			->setUser($user)
 			->setHandler($handler)
 			->perform()
 		;
@@ -1506,16 +1728,27 @@ class SelfHostedIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function getDatasetById(int $id): IntegratorResponse
+	public function getDatasetById(int $id, ?User $user = null): IntegratorResponse
 	{
-		$handler = function () use ($id): IntegratorResponse {
+		$actAs = $user !== null && $this->isActAsEnabled();
+		$handler = function (IntegratorRequest $request) use ($id, $actAs): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
 			{
 				return $this->buildServerNotConfiguredResponse();
 			}
 
-			$result = (new DatasetProvider($server))->getById($id);
+			$supersetUser = null;
+			if ($actAs)
+			{
+				$supersetUser = $this->getRequestSupersetUser($server, $request);
+				if ($supersetUser === null)
+				{
+					return $this->buildSupersetUserNotFoundResponse();
+				}
+			}
+
+			$result = (new DatasetProvider($server))->getById($id, $supersetUser);
 			if (!$result->isSuccess())
 			{
 				return $this->buildErrorResponse($result);
@@ -1530,7 +1763,8 @@ class SelfHostedIntegrator implements IntegratorInterface
 		};
 
 		return $this
-			->createDefaultRequest('selfhosted/dataset/get')
+			->createActAsRequest('selfhosted/dataset/get', $actAs)
+			->setUser($user)
 			->setHandler($handler)
 			->perform()
 		;
@@ -1568,25 +1802,38 @@ class SelfHostedIntegrator implements IntegratorInterface
 	 * @inheritDoc
 	 */
 	public function listDatasets(
+		?User $user,
 		array $ids = [],
 		array $neqIds = [],
 		?int $page = null,
 		?int $pageSize = null
 	): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
-		$handler = function () use ($ids, $neqIds, $page, $pageSize): IntegratorResponse {
+		$actAs = $this->isActAsEnabled();
+		$handler = function (IntegratorRequest $request) use (
+			$ids,
+			$neqIds,
+			$page,
+			$pageSize,
+			$actAs,
+		): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
 			{
 				return $this->buildServerNotConfiguredResponse();
 			}
 
-			$result = (new DatasetProvider($server))->list($ids, $neqIds, $page, $pageSize);
+			$supersetUser = null;
+			if ($actAs)
+			{
+				$supersetUser = $this->getRequestSupersetUser($server, $request);
+				if ($supersetUser === null)
+				{
+					return $this->buildSupersetUserNotFoundResponse();
+				}
+			}
+
+			$result = (new DatasetProvider($server))->list($ids, $neqIds, $page, $pageSize, $supersetUser);
 			if (!$result->isSuccess())
 			{
 				return $this->buildErrorResponse($result);
@@ -1605,7 +1852,8 @@ class SelfHostedIntegrator implements IntegratorInterface
 		};
 
 		return $this
-			->createDefaultRequest('selfhosted/dataset/list')
+			->createActAsRequest('selfhosted/dataset/list', $actAs)
+			->setUser($user)
 			->setHandler($handler)
 			->perform()
 		;
@@ -1651,31 +1899,34 @@ class SelfHostedIntegrator implements IntegratorInterface
 	 * @inheritDoc
 	 */
 	public function createVirtualDataset(
+		User $user,
 		string $datasetName,
 		string $sourceTable,
 		array $columns,
 		?string $sourceSchema = null,
 	): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
-		$handler = function () use ($datasetName, $sourceTable, $columns, $sourceSchema): IntegratorResponse {
+		$actAs = $this->isActAsEnabled();
+		$handler = function (IntegratorRequest $request) use (
+			$datasetName,
+			$sourceTable,
+			$columns,
+			$sourceSchema,
+			$actAs,
+		): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
 			{
 				return $this->buildServerNotConfiguredResponse();
 			}
 
-			$ownerId = $this->getCurrentUserExternalId($server);
-			if ($ownerId === null)
+			// The dataset is owned by the employee; it is created as them only while the axis is on.
+			$supersetUser = $this->getRequestSupersetUser($server, $request);
+			if ($supersetUser === null || $supersetUser->getExternalId() <= 0)
 			{
-				return $this->buildErrorResponse(
-					(new Result())->addError(new Error('Current superset user not found'))
-				);
+				return $this->buildSupersetUserNotFoundResponse();
 			}
+			$ownerId = $supersetUser->getExternalId();
 
 			$result = (new CreateVirtualDatasetCommand(
 				$server,
@@ -1684,6 +1935,7 @@ class SelfHostedIntegrator implements IntegratorInterface
 				$columns,
 				$ownerId,
 				$sourceSchema,
+				$actAs ? $supersetUser : null,
 			))->run();
 			if (!$result->isSuccess())
 			{
@@ -1694,7 +1946,8 @@ class SelfHostedIntegrator implements IntegratorInterface
 		};
 
 		return $this
-			->createDefaultRequest('selfhosted/dataset/createVirtual')
+			->createActAsRequest('selfhosted/dataset/createVirtual', $actAs)
+			->setUser($user)
 			->setHandler($handler)
 			->perform()
 		;
@@ -1703,29 +1956,86 @@ class SelfHostedIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function createDatasetFromSql(string $datasetName, string $sql): IntegratorResponse
+	public function createDatasetFromSql(User $user, string $datasetName, string $sql): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
+		$actAs = $this->isActAsEnabled();
+		$handler = function (IntegratorRequest $request) use ($datasetName, $sql, $actAs): IntegratorResponse {
+			$server = $this->getServer();
+			if ($server === null)
+			{
+				return $this->buildServerNotConfiguredResponse();
+			}
+
+			// The dataset is owned by the employee; it is created as them only while the axis is on.
+			$supersetUser = $this->getRequestSupersetUser($server, $request);
+			if ($supersetUser === null || $supersetUser->getExternalId() <= 0)
+			{
+				return $this->buildSupersetUserNotFoundResponse();
+			}
+			$ownerId = $supersetUser->getExternalId();
+
+			$result = (new CreateDatasetFromSqlCommand(
+				$server,
+				$datasetName,
+				$sql,
+				$ownerId,
+				$actAs ? $supersetUser : null,
+			))->run();
+			if (!$result->isSuccess())
+			{
+				return $this->buildErrorResponse($result);
+			}
+
+			return $this->buildDataResponse($result->getData());
+		};
+
+		return $this
+			->createActAsRequest('selfhosted/dataset/createFromSql', $actAs)
+			->setUser($user)
+			->setHandler($handler)
+			->perform()
+		;
+	}
+
+	/**
+	 * @inheritDoc
+	 */
+	public function getDatasetUpdateCapabilities(): IntegratorResponse
+	{
+		return new IntegratorResponse(IntegratorResponse::STATUS_OK, [
+			'supportsColumnRestore' => defined(UpdateDatasetCommand::class . '::SUPPORTS_COLUMN_RESTORE')
+				&& constant(UpdateDatasetCommand::class . '::SUPPORTS_COLUMN_RESTORE') === true,
+		]);
+	}
+
+	public function updateDataset(int $id, array $fields, ?User $user = null): IntegratorResponse
+	{
+		$actAs = (isset($fields['sql']) || array_key_exists('restore_columns', $fields)) && $this->isActAsEnabled();
+		if ($actAs && $user === null)
 		{
-			return self::aiToolsDisabledResponse();
+			return $this->buildSupersetUserNotFoundResponse();
 		}
-
-		$handler = function () use ($datasetName, $sql): IntegratorResponse {
+		if ($actAs && !property_exists(UpdateDatasetCommand::class, 'user'))
+		{
+			return new IntegratorResponse(
+				IntegratorResponse::STATUS_NO_ACCESS,
+				null,
+				[new Error('Dataset SQL update requires a newer superset module', 'VERSION_NOT_SUPPORTED')],
+			);
+		}
+		$handler = function (IntegratorRequest $request) use ($id, $fields, $actAs): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
 			{
 				return $this->buildServerNotConfiguredResponse();
 			}
 
-			$ownerId = $this->getCurrentUserExternalId($server);
-			if ($ownerId === null)
+			$supersetUser = $actAs ? $this->getRequestSupersetUser($server, $request) : null;
+			if ($actAs && $supersetUser === null)
 			{
-				return $this->buildErrorResponse(
-					(new Result())->addError(new Error('Current superset user not found'))
-				);
+				return $this->buildSupersetUserNotFoundResponse();
 			}
-
-			$result = (new CreateDatasetFromSqlCommand($server, $datasetName, $sql, $ownerId))->run();
+			$result = (new UpdateDatasetCommand($server, $id, $fields, $supersetUser))->run();
 			if (!$result->isSuccess())
 			{
 				return $this->buildErrorResponse($result);
@@ -1735,35 +2045,8 @@ class SelfHostedIntegrator implements IntegratorInterface
 		};
 
 		return $this
-			->createDefaultRequest('selfhosted/dataset/createFromSql')
-			->setHandler($handler)
-			->perform()
-		;
-	}
-
-	/**
-	 * @inheritDoc
-	 */
-	public function updateDataset(int $id, array $fields): IntegratorResponse
-	{
-		$handler = function () use ($id, $fields): IntegratorResponse {
-			$server = $this->getServer();
-			if ($server === null)
-			{
-				return $this->buildServerNotConfiguredResponse();
-			}
-
-			$result = (new UpdateDatasetCommand($server, $id, $fields))->run();
-			if (!$result->isSuccess())
-			{
-				return $this->buildErrorResponse($result);
-			}
-
-			return $this->buildDataResponse($result->getData());
-		};
-
-		return $this
-			->createDefaultRequest('selfhosted/dataset/update')
+			->createActAsRequest('selfhosted/dataset/update', $actAs)
+			->setUser($user)
 			->setHandler($handler)
 			->perform()
 		;
@@ -1926,25 +2209,41 @@ class SelfHostedIntegrator implements IntegratorInterface
 	 * @inheritDoc
 	 */
 	public function listCharts(
+		?User $user,
 		array $ids = [],
 		?string $nameFilter = null,
 		?int $page = null,
-		?int $pageSize = null
+		?int $pageSize = null,
+		bool $useServiceAccount = false,
+		?int $datasetId = null,
 	): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
-		$handler = function () use ($ids, $nameFilter, $page, $pageSize): IntegratorResponse {
+		$actAs = !$useServiceAccount && $this->isActAsEnabled();
+		$handler = function (IntegratorRequest $request) use (
+			$ids,
+			$nameFilter,
+			$page,
+			$pageSize,
+			$actAs,
+			$datasetId,
+		): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
 			{
 				return $this->buildServerNotConfiguredResponse();
 			}
 
-			$result = (new ChartProvider($server))->list($ids, $nameFilter, $page, $pageSize);
+			$supersetUser = null;
+			if ($actAs)
+			{
+				$supersetUser = $this->getRequestSupersetUser($server, $request);
+				if ($supersetUser === null)
+				{
+					return $this->buildSupersetUserNotFoundResponse();
+				}
+			}
+
+			$result = (new ChartProvider($server))->list($ids, $nameFilter, $page, $pageSize, $supersetUser, $datasetId);
 			if (!$result->isSuccess())
 			{
 				return $this->buildErrorResponse($result);
@@ -1954,7 +2253,8 @@ class SelfHostedIntegrator implements IntegratorInterface
 		};
 
 		return $this
-			->createDefaultRequest('selfhosted/chart/list')
+			->createActAsRequest('selfhosted/chart/list', $actAs)
+			->setUser($user)
 			->setHandler($handler)
 			->perform()
 		;
@@ -1963,21 +2263,27 @@ class SelfHostedIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function getChartById(int $id): IntegratorResponse
+	public function getChartById(int $id, ?User $user = null): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
-		$handler = function () use ($id): IntegratorResponse {
+		$actAs = $user !== null && $this->isActAsEnabled();
+		$handler = function (IntegratorRequest $request) use ($id, $actAs): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
 			{
 				return $this->buildServerNotConfiguredResponse();
 			}
 
-			$result = (new ChartProvider($server))->getById($id);
+			$supersetUser = null;
+			if ($actAs)
+			{
+				$supersetUser = $this->getRequestSupersetUser($server, $request);
+				if ($supersetUser === null)
+				{
+					return $this->buildSupersetUserNotFoundResponse();
+				}
+			}
+
+			$result = (new ChartProvider($server))->getById($id, $supersetUser);
 			if (!$result->isSuccess())
 			{
 				return $this->buildErrorResponse($result);
@@ -1989,7 +2295,8 @@ class SelfHostedIntegrator implements IntegratorInterface
 		};
 
 		return $this
-			->createDefaultRequest('selfhosted/chart/get')
+			->createActAsRequest('selfhosted/chart/get', $actAs)
+			->setUser($user)
 			->setHandler($handler)
 			->perform()
 		;
@@ -1998,21 +2305,24 @@ class SelfHostedIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function createChart(array $payload): IntegratorResponse
+	public function createChart(array $payload, ?User $user = null): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
-		$handler = function () use ($payload): IntegratorResponse {
+		$handler = function (IntegratorRequest $request) use ($payload): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
 			{
 				return $this->buildServerNotConfiguredResponse();
 			}
 
-			$result = (new CreateChartCommand($server, $payload))->run();
+			$supersetUser = $this->getRequestSupersetUser($server, $request);
+			$externalId = $supersetUser?->getExternalId();
+			if ($externalId === null || $externalId <= 0)
+			{
+				return $this->buildSupersetUserNotFoundResponse();
+			}
+			$payload['owners'] = [$externalId];
+
+			$result = $this->runSupersetCommand(new CreateChartCommand($server, $payload));
 			if (!$result->isSuccess())
 			{
 				return $this->buildErrorResponse($result);
@@ -2025,6 +2335,7 @@ class SelfHostedIntegrator implements IntegratorInterface
 
 		return $this
 			->createDefaultRequest('selfhosted/chart/create')
+			->setUser($user)
 			->setHandler($handler)
 			->perform()
 		;
@@ -2035,11 +2346,6 @@ class SelfHostedIntegrator implements IntegratorInterface
 	 */
 	public function updateChart(int $id, array $fields): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
 		$handler = function () use ($id, $fields): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
@@ -2070,11 +2376,6 @@ class SelfHostedIntegrator implements IntegratorInterface
 	 */
 	public function deleteChart(int $id): IntegratorResponse
 	{
-		if (!self::isAiToolsFeatureEnabled())
-		{
-			return self::aiToolsDisabledResponse();
-		}
-
 		$handler = function () use ($id): IntegratorResponse {
 			$server = $this->getServer();
 			if ($server === null)
@@ -2244,6 +2545,119 @@ class SelfHostedIntegrator implements IntegratorInterface
 		return $request->perform();
 	}
 
+	public function clearTablesCache(array $tables): IntegratorResponse
+	{
+		if (!$this->isTablesCacheCommandAvailable() || !$this->isVersionRefreshAvailable())
+		{
+			return $this->buildTablesCacheResetNotSupportedResponse();
+		}
+
+		$response = $this->performTablesCacheClear($tables);
+		$server = $this->getServer();
+		if ($server === null || !self::hasErrorCode($response, 'VERSION_NOT_SUPPORTED'))
+		{
+			return $response;
+		}
+
+		$now = time();
+		$secondsSinceRefresh = $now - (int)Option::get(
+			'biconnector',
+			self::TABLES_CACHE_RESET_VERSION_REFRESHED_AT_OPTION,
+			0,
+		);
+		if ($secondsSinceRefresh >= 0 && $secondsSinceRefresh < self::TABLES_CACHE_RESET_VERSION_REFRESH_INTERVAL)
+		{
+			return $this->buildVersionNotConfirmedResponse();
+		}
+
+		Option::set('biconnector', self::TABLES_CACHE_RESET_VERSION_REFRESHED_AT_OPTION, (string)$now);
+		$freshVersion = $this->createVersionProvider($server)->refreshSupersetVersion(
+			self::TABLES_CACHE_RESET_VERSION_SOCKET_TIMEOUT,
+			self::TABLES_CACHE_RESET_VERSION_STREAM_TIMEOUT,
+		);
+		if ($freshVersion === null)
+		{
+			return $this->buildVersionNotConfirmedResponse();
+		}
+
+		if (!VersionProvider::isVersionSatisfied($freshVersion, self::TABLES_CACHE_RESET_REQUIRED_VERSION))
+		{
+			return $response;
+		}
+
+		return $this->performTablesCacheClear($tables);
+	}
+
+	private function performTablesCacheClear(array $tables): IntegratorResponse
+	{
+		$handler = function () use ($tables): IntegratorResponse
+		{
+			$server = $this->getServer();
+			if ($server === null)
+			{
+				return $this->buildServerNotConfiguredResponse();
+			}
+
+			$result = $this->runSupersetCommand(new InvalidateSupersetTablesCacheCommand(
+				$server,
+				$tables,
+				self::TABLES_CACHE_RESET_SOCKET_TIMEOUT,
+				self::TABLES_CACHE_RESET_STREAM_TIMEOUT,
+			));
+			if (!$result->isSuccess())
+			{
+				return $this->buildErrorResponse($result);
+			}
+
+			return $this->buildDataResponse($result->getData());
+		};
+
+		$request = $this
+			->createDefaultRequest('selfhosted/cache/clearTables')
+			->setHandler($handler)
+			->removeBefore(Middleware\UserAccess::getMiddlewareId())
+			->removeBefore(Middleware\RequiredDatasetSync::getMiddlewareId())
+		;
+
+		$server = $this->getServer();
+		if ($server !== null)
+		{
+			$request->addBefore(
+				new Middleware\SupersetVersionCheck($server, self::TABLES_CACHE_RESET_REQUIRED_VERSION)
+			);
+		}
+
+		return $request->perform();
+	}
+
+	protected function isTablesCacheCommandAvailable(): bool
+	{
+		return Loader::includeModule('superset') && class_exists(InvalidateSupersetTablesCacheCommand::class);
+	}
+
+	protected function isVersionRefreshAvailable(): bool
+	{
+		return method_exists(VersionProvider::class, 'refreshSupersetVersion');
+	}
+
+	protected function createVersionProvider(ServerReferenceDto $server): VersionProvider
+	{
+		return new VersionProvider($server);
+	}
+
+	private static function hasErrorCode(IntegratorResponse $response, string $code): bool
+	{
+		foreach ($response->getErrors() as $error)
+		{
+			if ((string)$error->getCode() === $code)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	/**
 	 * @inheritDoc
 	 */
@@ -2276,9 +2690,14 @@ class SelfHostedIntegrator implements IntegratorInterface
 	/**
 	 * @inheritDoc
 	 */
-	public function setExpirationDate(?Date $date): IntegratorResponse
+	public function setExpirationDate(
+		?Date $date,
+		int $socketTimeout = 0,
+		int $streamTimeout = 0,
+		bool $detectFrozenInstance = false,
+	): IntegratorResponse
 	{
-		$handler = function () use ($date): IntegratorResponse
+		$handler = function () use ($date, $socketTimeout, $streamTimeout): IntegratorResponse
 		{
 			$server = $this->getServer();
 			if ($server === null)
@@ -2287,7 +2706,13 @@ class SelfHostedIntegrator implements IntegratorInterface
 			}
 
 			$timestamp = $date?->getTimestamp() ?? 0;
-			$result = (new SetSubscriptionExpirationCommand($server, $timestamp))->run();
+			// Positional on purpose: a superset module that takes no timeouts yet drops them silently.
+			$result = (new SetSubscriptionExpirationCommand(
+				$server,
+				$timestamp,
+				$socketTimeout ?: null,
+				$streamTimeout ?: null,
+			))->run();
 			if (!$result->isSuccess())
 			{
 				return $this->buildErrorResponse($result);
@@ -2298,6 +2723,10 @@ class SelfHostedIntegrator implements IntegratorInterface
 
 		return $this
 			->createDefaultRequest('selfhosted/subscription/expiration')
+			// The same as in the proxy: one date for the whole portal, and the own requests of these two
+			// would not keep the timeouts of this one.
+			->removeBefore(Middleware\UserAccess::getMiddlewareId())
+			->removeBefore(Middleware\RequiredDatasetSync::getMiddlewareId())
 			->setHandler($handler)
 			->perform()
 		;
@@ -2512,11 +2941,33 @@ class SelfHostedIntegrator implements IntegratorInterface
 		);
 	}
 
+	private function buildTablesCacheResetNotSupportedResponse(): IntegratorResponse
+	{
+		return new IntegratorResponse(
+			status: IntegratorResponse::STATUS_INNER_ERROR,
+			errors: [new Error(
+				'Superset module is not available or does not support the tables cache reset. Update the module.',
+				'TABLES_CACHE_RESET_NOT_SUPPORTED',
+			)],
+		);
+	}
+
+	private function buildVersionNotConfirmedResponse(): IntegratorResponse
+	{
+		return new IntegratorResponse(
+			status: IntegratorResponse::STATUS_INNER_ERROR,
+			errors: [new Error(
+				'The version of the Superset instance is below the one the tables cache reset requires '
+					. 'and could not be read again to confirm it.',
+				'VERSION_NOT_CONFIRMED',
+			)],
+		);
+	}
+
 	private function buildErrorResponse(Result $result): IntegratorResponse
 	{
 		$errorCode = IntegratorResponse::STATUS_SERVER_ERROR;
 		$errors = $result->getErrors();
-		$this->logger->logErrors($errors);
 		$declaredStatus = $result->getData()['httpStatus'] ?? null;
 		if (is_int($declaredStatus) && $declaredStatus >= 100 && $declaredStatus <= 599)
 		{
@@ -2581,6 +3032,62 @@ class SelfHostedIntegrator implements IntegratorInterface
 		return ($externalId !== null && $externalId > 0) ? $externalId : null;
 	}
 
+	protected function issueGuestToken(
+		ServerReferenceDto $server,
+		int $userExternalId,
+		int $dashboardId,
+		array $rlsRules,
+		int $expSeconds,
+		?bool $dataExport,
+		?array $exportContext = null,
+		bool $companyStructureFullAccess = false,
+		?array $exportRights = null,
+	): Result
+	{
+		$userResult = (new UserProvider($server))->getById($userExternalId);
+		if (!$userResult->isSuccess())
+		{
+			return $userResult;
+		}
+
+		$userData = $userResult->getData()['user'] ?? null;
+		if (!is_array($userData))
+		{
+			return (new Result())->addError(new Error('Could not fetch superset user data'));
+		}
+
+		return (new DashboardProvider($server))->issueGuestToken(
+			$dashboardId,
+			$userData,
+			$rlsRules,
+			$expSeconds,
+			dataExport: $dataExport,
+			exportContext: $exportContext,
+			companyStructureFullAccess: $companyStructureFullAccess,
+			exportRights: $exportRights,
+		);
+	}
+
+	private function getRequestSupersetUser(
+		ServerReferenceDto $server,
+		IntegratorRequest $request,
+	): ?SupersetUserReferenceDto
+	{
+		$user = $request->getUser();
+
+		return $user === null ? null : $this->getSupersetUser($server, $user->id);
+	}
+
+	private function buildSupersetUserNotFoundResponse(): IntegratorResponse
+	{
+		return $this->buildErrorResponse(
+			(new Result())->addError(new Error(
+				'Current superset user not found',
+				IntegratorResponse::STATUS_NO_ACCESS,
+			)),
+		);
+	}
+
 	protected function getSupersetUser(ServerReferenceDto $server, int $bitrixUserId): ?SupersetUserReferenceDto
 	{
 		$biUser = SupersetUserTable::getList([
@@ -2612,6 +3119,18 @@ class SelfHostedIntegrator implements IntegratorInterface
 			externalId: $supersetUser->getExternalId(),
 			login: $supersetUser->getLogin(),
 			clientId: $supersetUser->getClientId(),
+		);
+	}
+
+	private function mapDashboardSourceDto(array $data, array $chartIds): Dto\DashboardSource
+	{
+		$metadata = $data['json_metadata'] ?? null;
+
+		return new Dto\DashboardSource(
+			positionJson: $data['position_json'] ?? null,
+			jsonMetadataSource: is_array($metadata) ? Json::encode($metadata) : $metadata,
+			published: $data['published'] ?? true,
+			chartIds: $chartIds,
 		);
 	}
 
@@ -2651,21 +3170,11 @@ class SelfHostedIntegrator implements IntegratorInterface
 			nativeFilterConfig: $jsonMetadata['native_filter_configuration'] ?? [],
 			dateModify: $dateModify,
 			jsonMetadata: $jsonMetadata,
+			positionJson: $data['position_json'] ?? null,
+			jsonMetadataSource: is_array($rawMetadata) ? Json::encode($rawMetadata) : ($data['json_metadata'] ?? null),
 		);
 	}
 
-	private static function isAiToolsFeatureEnabled(): bool
-	{
-		return Feature::isBitrixGptBiConstructorEnabled();
-	}
-
-	private static function aiToolsDisabledResponse(): IntegratorResponse
-	{
-		return new IntegratorResponse(
-			status: IntegratorResponse::STATUS_NO_ACCESS,
-			errors: [new Error('AI tools are disabled.', 'ai_tools_disabled')],
-		);
-	}
 
 	// endregion
 }

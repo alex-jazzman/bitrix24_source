@@ -1,8 +1,14 @@
+import { Loc, Type } from 'main.core';
 import { DurationFormat } from 'main.date';
 import 'ui.forms';
 import { DurationUnit } from 'tasks.v2.const';
 
 import './task-deadline-default-setting.css';
+
+type PeriodOption = {
+	value: string,
+	label: string,
+};
 
 // @vue/component
 export const TaskDeadlineDefaultSetting = {
@@ -21,15 +27,32 @@ export const TaskDeadlineDefaultSetting = {
 	data(): Object
 	{
 		return {
-			periodOptions: [
-				{ value: DurationUnit.Hours, label: this.loc('TASKS_V2_TASK_SETTINGS_POPUP_DEADLINE_PERIOD_HOUR') },
-				{ value: DurationUnit.Days, label: this.loc('TASKS_V2_TASK_SETTINGS_POPUP_DEADLINE_PERIOD_DAY') },
-				{ value: DurationUnit.Weeks, label: this.loc('TASKS_V2_TASK_SETTINGS_POPUP_DEADLINE_PERIOD_WEEK') },
-				{ value: DurationUnit.Months, label: this.loc('TASKS_V2_TASK_SETTINGS_POPUP_DEADLINE_PERIOD_MONTH') },
-			],
 			selectedPeriod: DurationUnit.Days,
 			localValue: '',
 		};
+	},
+	computed: {
+		periodOptions(): PeriodOption[]
+		{
+			const count = parseFloat(this.localValue);
+			// an empty field has no number to agree with: ask for the base phrase explicitly so the
+			// keys stay visible to phrase cleanup
+			const hasNoCount = !Type.isNumber(count);
+
+			return [
+				{ value: DurationUnit.Hours, messageId: 'TASKS_V2_TASK_SETTINGS_POPUP_DEADLINE_PERIOD_HOUR' },
+				{ value: DurationUnit.Days, messageId: 'TASKS_V2_TASK_SETTINGS_POPUP_DEADLINE_PERIOD_DAY' },
+				{ value: DurationUnit.Weeks, messageId: 'TASKS_V2_TASK_SETTINGS_POPUP_DEADLINE_PERIOD_WEEK' },
+				{ value: DurationUnit.Months, messageId: 'TASKS_V2_TASK_SETTINGS_POPUP_DEADLINE_PERIOD_MONTH' },
+			].map(({ value, messageId }) => ({
+				value,
+				// a locale without plural keys gets no form from getMessagePlural: it falls back to
+				// the first plural form, which such a locale has no key for either, and returns empty
+				label: hasNoCount
+					? Loc.getMessage(messageId)
+					: (Loc.getMessagePlural(messageId, count) || Loc.getMessage(messageId)),
+			}));
+		},
 	},
 	watch: {
 		modelValue: {
@@ -163,19 +186,25 @@ export const TaskDeadlineDefaultSetting = {
 		},
 	},
 	template: `
-		<div class="tasks-task-deadline-setting">
+		<div class="tasks-task-deadline-setting" data-testid="tasks-task-deadline-setting">
 			<div class="ui-ctl ui-ctl-textbox">
 				<input
 					type="number"
 					class="ui-ctl-element"
 					v-model.trim="localValue"
 					data-id="tasks-task-deadline-setting-value"
+					data-testid="tasks-task-deadline-setting-value-input"
 					@blur="handleBlur"
 				/>
 			</div>
 			<div class="ui-ctl ui-ctl-after-icon ui-ctl-dropdown">
 				<div class="ui-ctl-after ui-ctl-icon-angle"/>
-				<select class="ui-ctl-element" :value="selectedPeriod" @change="updateSelectedPeriod">
+				<select
+					class="ui-ctl-element"
+					data-testid="tasks-task-deadline-setting-period-select"
+					:value="selectedPeriod"
+					@change="updateSelectedPeriod"
+				>
 					<option
 						v-for="option in periodOptions"
 						:key="option.value"

@@ -3,7 +3,7 @@
  */
 jn.define('background/notifications/open-invite', (require, exports, module) => {
 	const { BaseNotificationHandler } = require('background/notifications/base');
-	const { AnalyticsEvent } = require('analytics');
+	const { campaignClickEvent } = require('background/notifications/campaign-analytics');
 	const { NOTIFICATION_EVENTS, SUBSCRIPTION_EVENTS } = require('navigator/more-tab/meta');
 
 	/**
@@ -26,12 +26,9 @@ jn.define('background/notifications/open-invite', (require, exports, module) => 
 			return SUBSCRIPTION_EVENTS.INVITE;
 		}
 
-		getAnalytics()
+		getAnalytics(message)
 		{
-			return new AnalyticsEvent()
-				.setEvent('push_mobile_1-8d_invite')
-				.setCategory('1-8d')
-				.setTool('mobile');
+			return campaignClickEvent(message, 'push_mobile_1-8d_invite', '1-8d');
 		}
 	}
 

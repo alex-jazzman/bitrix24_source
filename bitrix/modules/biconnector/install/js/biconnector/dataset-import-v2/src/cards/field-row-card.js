@@ -1,8 +1,9 @@
 import { Loc, Text } from 'main.core';
 import { EventEmitter } from 'main.core.events';
-import { Hint } from 'ui.hint';
 import { mapGetters } from 'ui.vue3.vuex';
 import { getDataTypeDescriptions } from '../types/data-types';
+import { announceFieldError } from '../lib/field-error-announcer';
+import { bindFieldHint } from '../lib/focus-hint';
 
 const MAPPING_HELP_ARTICLE = '24486426';
 
@@ -10,6 +11,8 @@ const NAME_MAX_LENGTH = 32;
 const NAME_FORMAT_REGEXP = /^[A-Z][A-Z0-9_]*$/;
 const FOCUS_COLUMN_EVENT = 'biconnector:dataset-import-v2:focus-column';
 const FOCUS_FIELD_EVENT = 'biconnector:dataset-import-v2:focus-field';
+
+let instanceCounter = 0;
 
 export const FieldRowCard = {
 	props: {
@@ -27,6 +30,9 @@ export const FieldRowCard = {
 			showHint: Loc.getMessage('DATASET_IMPORT_V2_FIELD_INCLUDE_SHOW'),
 			hideHint: Loc.getMessage('DATASET_IMPORT_V2_FIELD_INCLUDE_HIDE'),
 			isFocused: false,
+			isNameFocused: false,
+			nameErrorId: `biconnector-dataset-import-v2-field-name-error-${++instanceCounter}`,
+			nameLabelId: `biconnector-dataset-import-v2-field-name-label-${instanceCounter}`,
 		};
 	},
 	computed:
@@ -56,9 +62,8 @@ export const FieldRowCard = {
 		{
 			const hintText = Text.encode(this.lockedShortHint);
 			const linkLabel = Text.encode(Loc.getMessage('DATASET_IMPORT_V2_FIELD_NAME_LOCKED_MORE'));
-			const onClick = `top.BX.Helper.show('redirect=detail&code=${MAPPING_HELP_ARTICLE}')`;
 
-			return `${hintText} <a href="javascript:void(0)" onclick="${onClick}">${linkLabel}</a>`;
+			return `${hintText} <a href="javascript:void(0)">${linkLabel}</a>`;
 		},
 		field()
 		{
@@ -82,11 +87,23 @@ export const FieldRowCard = {
 		},
 		nameValue: {
 			get() { return this.field?.name ?? ''; },
-			set(value) { this.commitField({ name: value }); },
+			set(value)
+			{
+				if (!this.showLockHint)
+				{
+					this.commitField({ name: value });
+				}
+			},
 		},
 		typeValue: {
 			get() { return this.field?.type ?? 'string'; },
-			set(value) { this.commitField({ type: value }); },
+			set(value)
+			{
+				if (!this.showLockHint)
+				{
+					this.commitField({ type: value });
+				}
+			},
 		},
 		descriptionValue: {
 			get() { return this.field?.description ?? ''; },
@@ -95,6 +112,18 @@ export const FieldRowCard = {
 		nameError()
 		{
 			return this.validateName(this.nameValue);
+		},
+		visibleNameError()
+		{
+			return this.nameError && this.isVisible ? this.nameError : '';
+		},
+		groupLabel()
+		{
+			return this.field?.name || this.field?.originalName || '';
+		},
+		includeAriaLabel()
+		{
+			return Loc.getMessage('DATASET_IMPORT_V2_FIELD_INCLUDE_ARIA', { '#NAME#': this.groupLabel });
 		},
 		canEditMeta()
 		{
@@ -123,6 +152,20 @@ export const FieldRowCard = {
 			},
 		},
 	},
+	watch:
+	{
+		visibleNameError: {
+			handler(text)
+			{
+				announceFieldError(this.nameErrorId, text, this.isNameFocused);
+			},
+			immediate: true,
+		},
+		showLockHint()
+		{
+			this.$nextTick(() => this.syncLockHints());
+		},
+	},
 	mounted()
 	{
 		this.onFocusFieldEvent = (event) => {
@@ -133,17 +176,20 @@ export const FieldRowCard = {
 				return;
 			}
 			this.$el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+			const shouldFocus = Array.isArray(data) ? data[0]?.focus : data?.focus;
+			if (shouldFocus === true)
+			{
+				this.focusName();
+			}
 		};
 		EventEmitter.subscribe(FOCUS_FIELD_EVENT, this.onFocusFieldEvent);
-		this.$nextTick(() => this.initHint());
-	},
-	updated()
-	{
-		this.$nextTick(() => this.initHint());
+		this.syncLockHints();
 	},
 	beforeUnmount()
 	{
 		EventEmitter.unsubscribe(FOCUS_FIELD_EVENT, this.onFocusFieldEvent);
+		this.unbindLockHints();
+		announceFieldError(this.nameErrorId, '', false);
 	},
 	methods:
 	{
@@ -154,11 +200,44 @@ export const FieldRowCard = {
 				settings: patch,
 			});
 		},
-		initHint()
+		syncLockHints()
 		{
-			if (this.showLockHint && this.$el)
+			this.unbindLockHints();
+			if (!this.showLockHint || !this.$refs.typeSelect || !this.$refs.nameInput)
 			{
-				Hint.init(this.$el);
+				return;
+			}
+
+			const onMore = () => this.openMappingHelp();
+			this.lockHintUnbinds = [
+				bindFieldHint(this.$refs.typeSelect, this.$refs.typeControl, this.lockedHintHtml, onMore),
+				bindFieldHint(this.$refs.nameInput, this.$refs.nameControl, this.lockedHintHtml, onMore),
+			];
+		},
+		unbindLockHints()
+		{
+			(this.lockHintUnbinds ?? []).forEach((unbind) => unbind());
+			this.lockHintUnbinds = [];
+		},
+		openMappingHelp()
+		{
+			const helper = window.top?.BX?.Helper ?? window.BX?.Helper;
+			helper?.show(`redirect=detail&code=${MAPPING_HELP_ARTICLE}`);
+		},
+		onLockedTypeKeyDown(event)
+		{
+			// Tab leaves the field, Enter and Esc belong to its hint
+			if (this.showLockHint && !['Tab', 'Enter', 'Escape'].includes(event.key))
+			{
+				event.preventDefault();
+			}
+		},
+		onTypeChange(event)
+		{
+			if (this.showLockHint)
+			{
+				const select = event.target;
+				select.value = this.typeValue;
 			}
 		},
 		validateName(name)
@@ -184,6 +263,13 @@ export const FieldRowCard = {
 			}
 
 			return '';
+		},
+		focusName()
+		{
+			// A field held by aria-disabled still takes the focus; a disabled one leaves it to the card.
+			const input = this.$refs.nameInput;
+			const target = input && !input.disabled ? input : this.$el;
+			target?.focus?.({ preventScroll: true });
 		},
 		onFocusIn()
 		{
@@ -225,6 +311,9 @@ export const FieldRowCard = {
 		<div
 			v-if="field"
 			class="biconnector-dataset-import-v2-field-card"
+			role="group"
+			:aria-label="groupLabel"
+			tabindex="-1"
 			:class="{
 				'biconnector-dataset-import-v2-field-card--active': isActive,
 				'biconnector-dataset-import-v2-field-card--excluded': !isVisible,
@@ -239,6 +328,8 @@ export const FieldRowCard = {
 				class="biconnector-dataset-import-v2-field-card__visibility"
 				:class="{ 'biconnector-dataset-import-v2-field-card__visibility--hidden': !isVisible }"
 				:title="isVisible ? hideHint : showHint"
+				:aria-label="includeAriaLabel"
+				:aria-pressed="isVisible ? 'true' : 'false'"
 				@mousedown.stop.prevent
 				@focusin.stop
 				@click.stop="onToggleVisibility"
@@ -246,6 +337,7 @@ export const FieldRowCard = {
 				<span
 					class="biconnector-dataset-import-v2-field-card__visibility-icon ui-icon-set"
 					:class="isVisible ? '--o-observer' : '--o-crossed-eye'"
+					aria-hidden="true"
 				></span>
 			</button>
 
@@ -255,17 +347,19 @@ export const FieldRowCard = {
 				>
 					<span class="biconnector-dataset-import-v2-field-card__field-label">{{ typeLabel }}</span>
 					<span
+						ref="typeControl"
 						class="biconnector-dataset-import-v2-field-card__control"
-						:data-hint="showLockHint ? lockedHintHtml : undefined"
-						data-hint-no-icon
-						data-hint-html
 						data-hint-interactivity
 					>
 						<select
+							ref="typeSelect"
 							v-model="typeValue"
 							class="biconnector-dataset-import-v2-field-card__select"
 							:class="{ 'biconnector-dataset-import-v2-field-card__select--locked': isMetaLocked }"
-							:disabled="isMetaDisabled"
+							:disabled="isMetaDisabled && !showLockHint"
+							:aria-disabled="showLockHint ? 'true' : undefined"
+							@keydown="onLockedTypeKeyDown"
+							@change="onTypeChange"
 						>
 							<option v-for="opt in typeOptions" :key="opt.value" :value="opt.value">{{ opt.title }}</option>
 						</select>
@@ -275,15 +369,17 @@ export const FieldRowCard = {
 				<label
 					class="biconnector-dataset-import-v2-field-card__field biconnector-dataset-import-v2-field-card__field--name"
 				>
-					<span class="biconnector-dataset-import-v2-field-card__field-label">{{ nameLabel }}</span>
 					<span
+						:id="nameLabelId"
+						class="biconnector-dataset-import-v2-field-card__field-label"
+					>{{ nameLabel }}</span>
+					<span
+						ref="nameControl"
 						class="biconnector-dataset-import-v2-field-card__control"
-						:data-hint="showLockHint ? lockedHintHtml : undefined"
-						data-hint-no-icon
-						data-hint-html
 						data-hint-interactivity
 					>
 						<input
+							ref="nameInput"
 							v-model="nameValue"
 							type="text"
 							class="biconnector-dataset-import-v2-field-card__input"
@@ -291,10 +387,21 @@ export const FieldRowCard = {
 								'biconnector-dataset-import-v2-field-card__input--error': nameError && isVisible,
 								'biconnector-dataset-import-v2-field-card__input--locked': isMetaLocked,
 							}"
-							:disabled="isMetaDisabled"
+							:disabled="isMetaDisabled && !showLockHint"
+							:aria-disabled="showLockHint ? 'true' : undefined"
+							:readonly="showLockHint"
+							:aria-invalid="visibleNameError ? 'true' : undefined"
+							:aria-labelledby="nameLabelId"
+							:aria-describedby="visibleNameError ? nameErrorId : undefined"
+							@focus="isNameFocused = true"
+							@blur="isNameFocused = false"
 						/>
 					</span>
-					<span v-if="nameError && isVisible" class="biconnector-dataset-import-v2-field-card__field-error">{{ nameError }}</span>
+					<span
+						v-if="visibleNameError"
+						:id="nameErrorId"
+						class="biconnector-dataset-import-v2-field-card__field-error"
+					>{{ visibleNameError }}</span>
 				</label>
 			</div>
 

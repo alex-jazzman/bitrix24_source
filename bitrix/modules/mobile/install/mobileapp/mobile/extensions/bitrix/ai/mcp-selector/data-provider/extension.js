@@ -57,17 +57,28 @@ jn.define('ai/mcp-selector/data-provider', (require, exports, module) => {
 
 		prepareResponseData(data)
 		{
-			const { items, disabledByAdmin, disabledByTariff, disabledBySubscription } = data;
+			const {
+				items,
+				disabledByAdmin,
+				disabledByTariff,
+				disabledBySubscription,
+				lockReason,
+				sliderFeatureId,
+			} = data;
 
 			return {
+				// The lock of a row is the one the answer carries: it covers the administrator, the
+				// tariff and the subscription alike, and repeating a part of it here would read as a
+				// rule of its own.
 				items: items.map((item) => this.prepareItem({
 					...item,
 					onSelect: this.onItemSelect,
-					isDisabled: item.isDisabled || disabledByAdmin || disabledByTariff,
 				})),
 				disabledByAdmin,
 				disabledByTariff,
 				disabledBySubscription,
+				lockReason,
+				sliderFeatureId,
 			};
 		}
 

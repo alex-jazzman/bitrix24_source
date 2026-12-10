@@ -5,6 +5,7 @@
  */
 type BaseFieldParams = RenderFieldParams & {
 	selectionProvider?: SelectionProvider;
+	builderProvider?: SelectionProvider;
 };
 
 type RenderFieldParams = {
@@ -39,11 +40,7 @@ interface SelectionProvider {
 	 * Wraps the given control node into the provider's own markup and returns the wrapper.
 	 *
 	 * The node handed in has to come back inside the result: either that very node, or a copy
-	 * that kept its attributes. The core marks the node before the call and finds it again by
-	 * that marker, because after decoration it is the copy - not the original - the field's
-	 * value is read from and written to. Markup built around neither leaves the core no live
-	 * node to work with; such a decoration is dropped rather than let the value drift away from
-	 * what is on screen.
+	 * that kept its attributes.
 	 */
 	decorate(controlNode: HTMLElement, property: Property, context: SelectionContext): HTMLElement;
 	decorateByRole(role: string, controlNode: HTMLElement, property: Property, context: SelectionContext): HTMLElement;
@@ -54,6 +51,15 @@ interface SelectionProvider {
 	 * that belongs to one of them. A provider holding nothing outside the fields declares none.
 	 */
 	release?(): void;
+	/**
+	 * Opens the selection over the anchor without touching the markup of the field: nothing is
+	 * wrapped, nothing is written, and the value the person picked travels back through
+	 * options.onApply alone.
+	 *
+	 * Optional, like release(): a provider that declares none answers "cannot open", and a field
+	 * of such a provider gets no handler on its button (see BaseField.#opens).
+	 */
+	openSelection?(anchor: HTMLElement, property: Property, context: SelectionContext, options: OpenSelectionOptions): void;
 }
 
 type SelectionContext = {
@@ -67,11 +73,10 @@ type SelectionContext = {
 	 */
 	fieldName?: string;
 	/**
-	 * The node an inserted value goes into: the one the type declared for this very decoration,
-	 * the expression companion where it carried one and the value node otherwise. The provider is
-	 * told which node that is instead of looking for it in the markup it is handed - the type is
-	 * the only one that knows the shape of its own control. Absent where the declared node is none
-	 * a selector can write into (see isWriteTarget), and a provider without a target writes nowhere.
+	 * The node an inserted value goes into. BackendRenderer.#initSelectors names it: the node of the
+	 * markup carrying the role of the insert target, where that node is one a selector can write
+	 * into (see isWriteTarget). The provider is told which node that is instead of looking for it in
+	 * the markup it is handed. Absent otherwise, and a provider without a target writes nowhere.
 	 */
 	writeTarget?: WriteTarget;
 };
@@ -80,55 +85,45 @@ type SelectionContext = {
 type WriteTarget = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 
 /**
+ * What the window is opened with. A provider opening on its own writes into no node of the
+ * field, so this is the whole of the exchange: the value it stands on goes in, the value the
+ * person picked comes back.
+ *
+ * Closing the window is the provider's own business and never the caller's: an applied value takes
+ * the window down, and the caller is told of the apply alone. Every provider answers the same way
+ * here, so one field behaves alike wherever it is rendered - a window left standing on an apply
+ * invites a second pick that silently displaces the first.
+ */
+type OpenSelectionOptions = {
+	initialValue: string;
+	/**
+	 * Called on apply and only then; closing the window without applying calls nothing. The window
+	 * is taken down as soon as this returns, so the caller neither closes it nor is asked to.
+	 */
+	onApply: (value: string) => void;
+};
+
+/**
  * What a field type returns from renderControl().
  *
  * `root` is what the core inserts into the field markup, `valueNode` is what it
  * reads the value from and writes it to, `namedNode` is what it names and focuses
  * (defaults to `valueNode`). `valueNode` is `root` or lives inside it; `namedNode`,
- * when declared, lives inside `root`. The shared insertion row of a multiple field is the
- * one place `valueNode` sits outside `root`: there it is only passed through, because such
- * a pair always takes the anchor branch.
+ * when declared, lives inside `root`.
  *
  * `expressionNode` is the input the expression companion of the field travels in, named
  * `{fieldName}_text` by the core. A type declares it when its own control cannot show an
  * expression (a switch, a list of options) and it renders a companion input beside it;
  * left out, the field carries no companion at all.
- *
- * `insertAnchor` is where value insertion attaches: the selection provider wraps that
- * node into its own markup - the `...` button included - and the wrapper takes its place.
- * A type declares it when the button belongs somewhere other than at the value node
- * (select points at the input of its insert row); left out, the value node is the anchor.
- * It lives inside `root` and must hold neither the value node nor the named node: the
- * wrapper takes the anchor's place, so anything inside the anchor leaves the document -
- * and the value node has to stay the live one, the named node to keep naming the field.
- * The expression node is the one exception: the anchor may be it or hold it, and the
- * decorator then hands its live copy back in `expressionNode`.
- *
- * Whichever node the type declared for the decoration - the companion the anchor carries, the
- * anchor itself, or the value node - is what reaches the provider as the node an inserted value
- * is written into (`SelectionContext.writeTarget`), so nothing has to look for it in the markup.
- * A type whose value node holds no text and which renders no companion beside it therefore has
- * nowhere for an inserted value to go, and refuses the decoration outright rather than being
- * handed a node it cannot be written into (`decoratesSelection()`, the way `bool` answers).
  */
 type RenderedControl = {
 	root: HTMLElement;
 	valueNode: HTMLElement;
 	namedNode?: HTMLElement;
-	insertAnchor?: HTMLElement;
 	expressionNode?: HTMLElement;
 };
 
 type NameBlockPlacementValue = typeof BX.Bizproc.Fields.NameBlockPlacement[keyof typeof BX.Bizproc.Fields.NameBlockPlacement];
-
-/**
- * What a type calls the two ways it can be filled: its own control, and the expression standing
- * in for a value.
- */
-type ValueModeLabels = {
-	value: string;
-	expression: string;
-};
 
 /**
  * The whole of what a field is filled with, and the shape it travels in across a re-render: what
@@ -257,13 +252,22 @@ type TimezoneSelectOptions = {
 };
 
 /**
- * Manager options plus the caller's say on value insertion: a provider is used as given,
- * `null` turns insertion off, an omitted field leaves the choice to autodetection. The
- * field is declared here and not in ManagerOptions because the const layer, where that
- * type lives, may not depend on the domain.
+ * Manager options plus the caller's say on value insertion - one field per point of insertion:
+ * `selectionProvider` stands behind the `...` button and the old value selector,
+ * `builderProvider` behind the `sigma-A` button and the value constructor. A provider is used as
+ * given, `null` turns its point off, an omitted field means the same. A field drawn by the server
+ * has room for one decoration: `builderProvider` when it is passed, `selectionProvider` otherwise.
+ * The fields are declared here and not in ManagerOptions because the const layer, where that type
+ * lives, may not depend on the domain.
+ *
+ * `pendingValueInputs` has the wrapper of a field waiting for its type carry the value of the field
+ * in hidden inputs, laid out the way the drawn control of its type submits it (see
+ * layOutPendingValue): a form that reads its fields from the DOM sees that field too. Off unless asked.
  */
 type FieldManagerOptions = ManagerOptions & {
 	selectionProvider?: SelectionProvider | null;
+	builderProvider?: SelectionProvider | null;
+	pendingValueInputs?: boolean;
 };
 
 type ManagerOptions = {
@@ -331,12 +335,6 @@ declare namespace BX.Bizproc.Fields {
 		 * nor the expression row, whatever the type declares here (see renderExpressionControl).
 		 */
 		supportsExpressionMode(): boolean;
-		/**
-		 * What the two tabs above the control are called. The default names the control of the only
-		 * type that declares mode support today - a toggle; a type shaped differently answers with
-		 * its own word for its own control.
-		 */
-		getValueModeLabels(): ValueModeLabels;
 		/**
 		 * Whether the type draws a multiple field as a whole, leaving the core no rows to build.
 		 * Kept apart from rendersGroup() because the two coincide only where the controls a type
@@ -412,7 +410,7 @@ declare namespace BX.Bizproc.Fields {
 		 * entry points of one field never disagree about one string: a list carrying nothing but an
 		 * expression reaches the companion, a list mixing the two keeps the values and drops the
 		 * expression. The carrier the mode leaves behind is emptied into the stash rather than dropped,
-		 * the way picking a tab empties it: the field switched back gives it up again.
+		 * the way switching the mode empties it: the field switched back gives it up again.
 		 */
 		setValue(value: string | string[]): void;
 		/**
@@ -445,6 +443,9 @@ declare namespace BX.Bizproc.Fields {
 		 * reaches the backend and the expressions of the earlier ones reach nobody (see
 		 * FieldManager.getValues). A companion standing empty carries nothing, mode or no mode - and
 		 * so does one holding text that is no expression at all (ERR-01).
+		 *
+		 * The same rule is asked of a snapshot rather than of a standing field in SelectField.setValueState,
+		 * which is handed one for a field already moved off the companion.
 		 */
 		carriesExpression(): boolean;
 		/**
@@ -479,10 +480,7 @@ declare namespace BX.Bizproc.Fields {
 		getPlaceholder(): string;
 		/**
 		 * The `...` insert button, identical across every type: one markup, one class, one phrase.
-		 * The fallback button of a field whose insertion no provider takes over - where one does,
-		 * the button comes with the provider's markup and this one must not be drawn on top of it
-		 * (see decoratesSelection). Shown by renderTextControl(); a type that keeps the button
-		 * elsewhere in its markup (select) places it itself.
+		 * The core draws it at every place insertion is allowed (see #buildSelectionButton).
 		 */
 		protected renderInsertButton(): HTMLElement;
 		/**
@@ -494,23 +492,37 @@ declare namespace BX.Bizproc.Fields {
 		getSelectionContext(): SelectionContext;
 		isReadOnly(): boolean;
 		protected wrapMultiple(controls: HTMLElement[]): HTMLElement;
-		protected renderSelectionControl(control: RenderedControl): RenderedControl;
 		/**
-		 * Whether the selection provider will take value insertion over for this field, and with
-		 * it the `...` button. Every gate is a property of the field, not of its markup, so the
-		 * answer holds before renderControl() runs - which is what lets a type decide there
-		 * whether to draw its own button (see renderInsertButton).
+		 * Whether the field shows its insert buttons beside its own control. The permission of the
+		 * property read in the mode the field is rendered in, and nothing about any provider: the `...`
+		 * button stands whether or not anything is behind it, because the old designer catches the click
+		 * on it by class from the form (bp-selector-button.js). A type whose control holds no text an
+		 * inserted value could go into narrows this.
 		 */
-		decoratesSelection(): boolean;
+		protected showsInsertButtons(): boolean;
 		/**
-		 * The same question for the one expression row the core puts beside the rows of a multiple
-		 * (see #buildSharedExpressionRow). Asked apart from decoratesSelection() because the two
-		 * answers differ for a type whose rows hold no text an inserted value could go into: such a
-		 * type keeps the provider off its rows, while that row is the carrier the expression of the
-		 * field travels in - insertion has nowhere else to go there. A type answering the same way
-		 * for both keeps this default.
+		 * The buttons of one place in the markup, in the order they stand there and are reached by Tab:
+		 * the value constructor first, the old value selector after it. `target` is the node
+		 * this place fills in - what the window opens on and where an applied value goes.
+		 *
+		 * One question for every place of a field, the one expression row the core builds beside the
+		 * rows of a multiple included: a type narrowing showsInsertButtons() narrows all of them at
+		 * once, which is what `user` does in the live document.
 		 */
-		protected decoratesSharedExpressionRow(): boolean;
+		protected renderInsertButtons(target: HTMLElement): HTMLElement[];
+		/**
+		 * The value the window opens on: an expression the place already holds, and nothing otherwise.
+		 * Text that is no expression is none to go on building - seeded with it, the window would hand
+		 * back what the field already shows.
+		 */
+		protected insertionInitialValue(target: HTMLElement): string;
+		/**
+		 * What an applied value does to the place it was applied over: it is written into the control
+		 * by the rule the control itself declares (see value-write). Nothing is written into a node that
+		 * left the document under the open window - that would report success while the value is gone.
+		 * A type whose value lives in a widget rather than in the node overrides this.
+		 */
+		protected applyInsertedValue(target: HTMLElement, value: string): void;
 		/**
 		 * Value nodes of the current render, in render order. Removing a multiple row
 		 * drops its node from the list, so a subclass never has to filter detached nodes.
@@ -542,7 +554,7 @@ declare namespace BX.Bizproc.Fields {
 		 * exactly one of the two carriers is filled at any moment). The core owns no such control, so
 		 * the base writes nothing.
 		 *
-		 * Called on a picked tab alone, never from render(): a render only ever says that an expression
+		 * Called on a picked mode alone, never from render(): a render only ever says that an expression
 		 * is standing in for a value (see #adoptRenderedValueMode), and writing the control state then
 		 * would fill the value node behind that expression.
 		 */
@@ -649,10 +661,20 @@ declare namespace BX.Bizproc.Fields {
 		/**
 		 * Whether the companion of this field is the shared one the core puts beside the rows. Asked
 		 * by a type before it declares an insert anchor: a row of such a field has no companion to
-		 * anchor at, and an anchor left undeclared sends the decorator to the value node instead
-		 * (see applySelectionDecorator).
+		 * anchor at, and the one the core builds beside the rows is where insertion belongs instead.
 		 */
 		protected hasSharedExpressionRow(): boolean;
+		/**
+		 * Whether the field offers the two modes at all: the type has to declare the pair, and the
+		 * field has to be allowed to insert anything - in the live document an AllowSelection left
+		 * unsaid means "no". Without both there is neither a switcher nor an expression row.
+		 *
+		 * Open to the types because a property change can take the pair away, and only the type knows
+		 * where its value then belongs: the core drops the expression of a state it can no longer put
+		 * anywhere (see #restoreExpression), so a type holding its value its own way is the one to fold
+		 * that expression into the carrier that is left (see SelectField.setValueState).
+		 */
+		protected offersExpressionMode(): boolean;
 		/**
 		 * What a screen reader calls this field: its own name, or the field name as a fallback. The name
 		 * is trimmed for the same reason the legend predicate above trims it - a name of nothing but
@@ -720,20 +742,35 @@ declare namespace BX.Bizproc.Fields {
 		 * field rendered under it, which is the wrong one as soon as a form shares one manager
 		 * between namesakes - a caller that kept its fieldId reads its own field through this.
 		 * Null when the id is unknown or when the field came from the backend and has no instance.
+		 * A field waiting for its type answers with the value it is to be drawn with.
 		 */
 		getFieldValue(fieldId: string): string | string[] | null;
 		/**
 		 * Writes into exactly the field the id was issued for - the counterpart of getFieldValue().
 		 * Addressing by name reaches the first field rendered under it, which is the wrong one as
 		 * soon as a form shares one manager between namesakes. A backend-rendered field has no
-		 * instance to write into and is left as it is.
+		 * instance to write into and is left as it is; a field waiting for its type is drawn with
+		 * the value written.
 		 */
 		setFieldValue(fieldId: string, value: string | string[]): void;
 		getValues(): Record<string, string | string[]>;
 		setValue(fieldName: string, value: string | string[]): void;
 		releaseField(fieldId: string): void;
+		/**
+		 * Hands every field still waiting for its type to the server, with what it holds by now - the way
+		 * a type refused after its load goes there. The type arriving later finds nothing to draw: the
+		 * field is no longer waiting. The load itself goes on, and the next manager draws the type.
+		 */
+		renderPendingOnServer(): void;
 		destroy(): void;
 	}
+
+	/**
+	 * Loads the extensions of the given field types ahead of the form, so the form draws them at once
+	 * instead of through lazy wrappers. Registered types and types outside the map are skipped. Never
+	 * rejects: after it a type is either registered or goes to the server synchronously.
+	 */
+	function preloadFieldTypes(types: string[]): Promise<void>;
 
 	function initFieldHints(container: HTMLElement): void;
 
@@ -755,6 +792,34 @@ declare namespace BX.Bizproc.Fields {
 	function splitTopLevelValues(text: string): string[];
 
 	/**
+	 * Whether the control says of itself that an inserted value takes the place of what it holds. The
+	 * attribute is the one the automation selector reads under the same name
+	 * (InlineSelector.parseTargetProperties), so a control declares the mode once for every provider.
+	 */
+	function declaresWriteOver(target: WriteTarget): boolean;
+
+	/**
+	 * Insert at the caret, keeping the text on both sides of it: a field holding text of its own has to
+	 * keep it, and the caret is where the user left off. A selected range is what the insertion takes
+	 * the place of - selecting text is how the user says which of it to write over.
+	 *
+	 * A dropdown has neither caret nor text to keep, so the mode makes no difference there and the
+	 * value goes in the one way it can (see selectExpression).
+	 */
+	function insertAtCaret(target: WriteTarget, value: string): void;
+
+	/**
+	 * Writes an applied value into the control by the rule the control itself declares: over what it
+	 * holds where it says so, at the caret otherwise. The dispatch lives beside the two writes because
+	 * both sides that insert a value - the framework over its own buttons and the adapter of the
+	 * constructor over the decoration it draws - owe the field the very same rule.
+	 */
+	function writeApplied(target: WriteTarget, value: string): void;
+
+	/** Write over whatever the control holds. */
+	function writeOver(target: WriteTarget, value: string): void;
+
+	/**
 	 * Which shape a boolean field is drawn in. `Switcher` is the toggle every such field has always
 	 * been; `Checkbox` is the flag with its name standing beside it. The values are the wire form -
 	 * this is what the backend writes into the property, so they are the contract, not an internal
@@ -773,22 +838,20 @@ declare namespace BX.Bizproc.Fields {
 	function readBoolView(property: Property): BoolViewValue;
 
 	/**
-	 * Which shape a list field is drawn in. `List` is the group of radios or checkboxes every such
-	 * field has always been; `Dropdown` is the text control whose options are picked in a menu. The
-	 * dropdown value is the wire form - `Select::VIEW_TYPE_MENU` is what the backend writes into the
-	 * property, so it is the contract, not an internal spelling. The list has no wire value of its
-	 * own: the property says nothing where the field stays a list, and the literal here is only the
-	 * name in code.
+	 * Which shape a list field is drawn in. `Dropdown` is the text control whose options are picked in
+	 * a menu; `List` is the group of radios or checkboxes. Both are values of the property: the
+	 * dropdown one is `Select::VIEW_TYPE_MENU`, what the backend writes, while `'checkbox'` has no
+	 * server constant and is written only by whoever wants the field drawn as a list.
 	 */
 	const SelectView: Readonly<{
-		List: "list";
+		List: "checkbox";
 		Dropdown: "menu";
 	}>;
 
 	/**
-	 * The view a property asks for. Only the dropdown is ever written, so an absent key has to keep
-	 * every existing field the list it is; an unknown one falls back the same way rather than leaving
-	 * a field the core cannot draw at all.
+	 * The view a property asks for. Only a strict `'checkbox'` asks for the list; the dropdown is the
+	 * default for an absent key and the fallback for an unknown value, so a field is never left in a
+	 * shape the core cannot draw.
 	 */
 	function readSelectView(property: Property): SelectViewValue;
 
@@ -816,6 +879,25 @@ declare namespace BX.Bizproc.Fields {
 		 * (DEV-07: target and mode are the field's). The same refusal the adapter of the designer makes.
 		 */
 		decorateByRole(role: string, controlNode: HTMLElement, property: Property, context: SelectionContext): HTMLElement;
+		/**
+		 * Opens the macro picker over the anchor and answers through `options.onApply`: no node of the
+		 * field is decorated and no value is written into one (see `SelectionProvider.openSelection`).
+		 *
+		 * `options.initialValue` is left unread - the picker lists the fields of the document and
+		 * stands on no value of its own, unlike the window the adapter of the designer opens.
+		 *
+		 * The picker lives exactly as long as its own anchor does, the way the window of the designer
+		 * does (see designer-selection.ts, #mountWindow): it is positioned by the anchor, and a field
+		 * re-rendered or released under it carries that anchor out of the document without the provider
+		 * hearing of it - release() is called while the whole manager is destroyed and never for one
+		 * field (FieldManager.applyProperty goes to BaseField.release, a hook of the field alone).
+		 */
+		openSelection(anchor: HTMLElement, property: Property, context: SelectionContext, options: OpenSelectionOptions): void;
+		/**
+		 * The selection opened over an anchor outlives the form it belongs to otherwise: the manager
+		 * calls this while destroying the fields it rendered.
+		 */
+		release(): void;
 	}
 
 	class NullSelectionProvider implements SelectionProvider {
@@ -827,5 +909,6 @@ declare namespace BX.Bizproc.Fields {
 
 	const EventName: Readonly<{
 		BackendRenderFinished: "bizproc.fields:backend:render-finished";
+		DeferredRenderFinished: "bizproc.fields:deferred:render-finished";
 	}>;
 }

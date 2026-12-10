@@ -4,6 +4,7 @@
 jn.define('im/messenger/lib/counters/update-system/system', (require, exports, module) => {
 	const { Type } = require('type');
 	const { SUBTREE_MAX_DEPTH } = require('im/messenger/const');
+	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 
 	const logger = getLoggerWithContext('counters--update-system', 'CountersUpdateSystem');
@@ -69,6 +70,11 @@ jn.define('im/messenger/lib/counters/update-system/system', (require, exports, m
 			return this.readRequestQueue.tryReading();
 		}
 
+		waitForPendingReads(chatId)
+		{
+			return this.readRequestQueue.waitForChat(chatId);
+		}
+
 		getChatCounterRepository()
 		{
 			return this.repository;
@@ -112,19 +118,141 @@ jn.define('im/messenger/lib/counters/update-system/system', (require, exports, m
 
 		/**
 		 * @param {number} chatId
+		 * @param {?Array<string>} [chatTypes] types the backend limited the clearing to; null - the
+		 *   whole subtree, which is what a read of the chat itself clears
 		 * @return {Promise<void>}
 		 */
-		async readChildren(chatId)
+		async readChildren(chatId, chatTypes = null)
+		{
+			const descendants = await this.#getActiveDescendantsInScope(chatId, chatTypes);
+			const promises = descendants.map((counterState) => {
+				return this.readChat(counterState.chatId);
+			});
+
+			await Promise.all(promises);
+		}
+
+		/**
+		 * Optimistic in-memory clear of the same children. The local DB is left untouched on purpose,
+		 * same rule as readByRecentSectionInVuex: we persist only after the backend call returns, so an
+		 * interrupted request keeps the original counters for the next app start.
+		 *
+		 * @param {number} chatId
+		 * @param {?Array<string>} [chatTypes]
+		 * @return {Promise<Array<number>>} chatIds whose counters were actually cleared.
+		 */
+		async readChildrenInVuex(chatId, chatTypes = null)
+		{
+			const descendants = await this.#getActiveDescendantsInScope(chatId, chatTypes);
+			const chatIdList = descendants.map((counterState) => counterState.chatId);
+
+			return this.#clearCountersInVuex(chatIdList);
+		}
+
+		/**
+		 * @param {number} chatId
+		 * @param {?Array<string>} chatTypes
+		 * @return {Promise<Array<CounterModelState>>}
+		 */
+		async #getActiveDescendantsInScope(chatId, chatTypes)
 		{
 			// getActiveDescendants returns children with counter > 0 OR isMarkedAsUnread.
 			// getByParentChatId would keep only counter > 0 and miss a child that is
-			// marked-as-unread with a zero counter — its badge would hang on the parent.
-			const promises = this.store.getters['counterModel/getActiveDescendants'](chatId)
-				.map((counterState) => {
-					return this.readChat(counterState.chatId);
+			// marked-as-unread with a zero counter - its badge would hang on the parent.
+			const descendants = this.store.getters['counterModel/getActiveDescendants'](chatId);
+
+			if (!Type.isArray(chatTypes))
+			{
+				return descendants;
+			}
+
+			const chatIdList = descendants.map((counterState) => counterState.chatId);
+			const typeByChatId = await this.#resolveChatTypes(chatIdList);
+
+			return CountersUpdateSystem.filterDescendantsByScope(
+				descendants,
+				chatTypes,
+				(descendantChatId) => typeByChatId.get(descendantChatId),
+			);
+		}
+
+		/**
+		 * The model knows the type of a chat only while the chat is loaded, and at a cold start the
+		 * counters come back from the base long before recent fills the model: a nested task chat of a
+		 * project would have no type to compare and would be cleared out of scope. The stored dialog
+		 * answers for those, and it is asked only about the children the model could not name.
+		 *
+		 * @param {Array<number>} chatIdList
+		 * @return {Promise<Map<number, string>>}
+		 */
+		async #resolveChatTypes(chatIdList)
+		{
+			const typeByChatId = new Map(
+				this.store.getters['dialoguesModel/getByChatIdList'](chatIdList)
+					.map((dialog) => [dialog.chatId, dialog.type]),
+			);
+
+			const unknownChatIdList = chatIdList
+				.filter((chatId) => !Type.isStringFilled(typeByChatId.get(chatId)));
+
+			if (unknownChatIdList.length === 0)
+			{
+				return typeByChatId;
+			}
+
+			const dialogRepository = serviceLocator.get('core')?.getRepository()?.dialog;
+			if (!dialogRepository)
+			{
+				return typeByChatId;
+			}
+
+			const storedDialogList = await dialogRepository.getByChatIds(unknownChatIdList)
+				.catch((error) => {
+					logger.error('#resolveChatTypes: getByChatIds error', error);
+
+					return [];
 				});
 
-			await Promise.all(promises);
+			storedDialogList.forEach((dialog) => {
+				if (Type.isStringFilled(dialog?.type))
+				{
+					typeByChatId.set(dialog.chatId, dialog.type);
+				}
+			});
+
+			return typeByChatId;
+		}
+
+		/**
+		 * The only place that reads the scope of a clearing. The backend names the types of the children
+		 * it cleared in the same dictionary the client stores in a chat - the type field of the answer is
+		 * kept as is - so the values are compared directly and no table of correspondence exists.
+		 *
+		 * A child whose type the caller could not name even from the stored dialog keeps today's
+		 * behaviour, it is cleared: a discussion often lives only as a plate on a post and never as a
+		 * dialog of its own, and skipping it would leave the badge of an already read thread hanging
+		 * until a restart. The nested task chats and channels of a project - the case the narrowing was
+		 * added for - are ordinary rows and are answered for by the base even at a cold start.
+		 *
+		 * @param {Array<CounterModelState>} descendants
+		 * @param {?Array<string>} chatTypes
+		 * @param {function(number): ?string} getChatType
+		 * @return {Array<CounterModelState>}
+		 */
+		static filterDescendantsByScope(descendants, chatTypes, getChatType)
+		{
+			if (!Type.isArray(chatTypes))
+			{
+				return descendants;
+			}
+
+			const scope = new Set(chatTypes);
+
+			return descendants.filter((counterState) => {
+				const chatType = getChatType(counterState.chatId);
+
+				return Type.isStringFilled(chatType) ? scope.has(chatType) : true;
+			});
 		}
 
 		/**

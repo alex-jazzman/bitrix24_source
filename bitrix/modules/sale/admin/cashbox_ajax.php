@@ -202,7 +202,7 @@ if($arResult["ERROR"] === '' && $saleModulePermissions >= "W" && check_bitrix_se
 						$requiredClass = 'class="adm-required-field"';
 
 					$arResult["MODEL_HTML"] = '<tr id="tr_KKM_ID">
-							<td width="40%" class="adm-detail-content-cell-l"><span '.$requiredClass.'>'.Loc::getMessage("SALE_CASHBOX_KKM_ID").'</span>:</td>
+							<td width="40%" class="adm-detail-content-cell-l"><label for="KKM_ID"><span '.$requiredClass.'>'.Loc::getMessage("SALE_CASHBOX_KKM_ID").'</span>:</label></td>
 							<td width="60%" class="adm-detail-content-cell-r">
 								<select name="KKM_ID" id="KKM_ID" onchange="BX.Sale.Cashbox.reloadSettings()">
 									<option value="">'.Loc::getMessage('SALE_CASHBOX_KKM_NO_CHOOSE').'</option>';

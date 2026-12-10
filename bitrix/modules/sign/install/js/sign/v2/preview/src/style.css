@@ -138,19 +138,25 @@
 }
 
 .sign-preview__btn {
+	appearance: none;
+	background-color: transparent;
 	border: 1px solid transparent;
 	border-radius: 50%;
 	box-sizing: border-box;
 	cursor: pointer;
 	display: inline-block;
+	margin: 0;
+	padding: 0;
 	width: 24px;
 	height: 24px;
 	vertical-align: middle;
 }
 
-.sign-preview__btn.--disabled {
+.sign-preview__btn.--disabled,
+.sign-preview__btn:disabled {
 	opacity: .5;
 	pointer-events: none;
+	cursor: default;
 }
 
 .sign-preview__pagination_btn {

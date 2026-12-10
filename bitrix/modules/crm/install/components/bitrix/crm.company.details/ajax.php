@@ -320,7 +320,7 @@ if($action === 'SAVE')
 	);
 	$clientRecentCategory = ServiceLocator::getInstance()
 		->get(ClientRecentCategoryResolver::class)
-		->resolve(CCrmOwnerType::Company, 'crm.company.details')
+		->resolve(CCrmOwnerType::Company)
 	;
 
 	if(isset($clientData['CONTACT_DATA']) && is_array($clientData['CONTACT_DATA']))

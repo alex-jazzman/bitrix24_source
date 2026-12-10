@@ -46,6 +46,7 @@ export default class History extends Stream
 		this._history = this;
 		this._enableLoading = false;
 		this._navigation = null;
+		this._navigationDelegate = null;
 		this._scrollHandler = null;
 		this._loadingWaiter = null;
 
@@ -244,7 +245,28 @@ export default class History extends Stream
 
 	calculateItemIndex(item)
 	{
-		return 0;
+		const sort = item.getSort();
+
+		for (let i = 0; i < this._items.length; i++)
+		{
+			const currentSort = this._items[i].getSort();
+			for (let j = 0; j < Math.max(sort.length, currentSort.length); j++)
+			{
+				if (sort[j] === currentSort[j])
+				{
+					continue;
+				}
+
+				if ((sort[j] ?? Number.NEGATIVE_INFINITY) > (currentSort[j] ?? Number.NEGATIVE_INFINITY))
+				{
+					return i;
+				}
+
+				break;
+			}
+		}
+
+		return this._items.length;
 	}
 
 	checkItemForTermination(item)
@@ -522,11 +544,16 @@ export default class History extends Stream
 		);
 	}
 
-	createAnchor(index)
+	createAnchor(index, item = null)
 	{
 		if (this._emptySection)
 		{
 			this._emptySection = BX.remove(this._emptySection);
+		}
+
+		if (item)
+		{
+			return this.createItemAnchor(index, item);
 		}
 
 		if (this._currentDaySection === null)
@@ -554,6 +581,58 @@ export default class History extends Stream
 				this._wrapper.appendChild(this._anchor);
 			}
 		}
+		return this._anchor;
+	}
+
+	createItemAnchor(index, item)
+	{
+		const date = item.getCreatedDate();
+		const previousItem = index > 0 ? this._items[index - 1] : null;
+		const nextItem = index < this._items.length ? this._items[index] : null;
+		const isSameDay = (candidate) => candidate?.getCreatedDate().getTime() === date.getTime();
+
+		if (this._anchor === null)
+		{
+			this._anchor = BX.create(
+				"DIV",
+				{attrs: {className: "crm-entity-stream-section crm-entity-stream-section-shadow"}}
+			);
+		}
+
+		if (isSameDay(previousItem))
+		{
+			this._wrapper.insertBefore(this._anchor, previousItem.getWrapper().nextSibling);
+
+			return this._anchor;
+		}
+
+		if (isSameDay(nextItem))
+		{
+			this._wrapper.insertBefore(this._anchor, nextItem.getWrapper());
+
+			return this._anchor;
+		}
+
+		const now = BX.prop.extractDate(new Date());
+		const section = now.getTime() === date.getTime()
+			? this.createCurrentDaySection()
+			: this.createDaySection(date);
+		if (nextItem)
+		{
+			this._wrapper.insertBefore(section, this.findItemDaySection(nextItem));
+		}
+		else
+		{
+			this._wrapper.appendChild(section);
+			this._lastDaySection = section;
+			this._lastDate = date;
+		}
+		if (now.getTime() === date.getTime())
+		{
+			this._currentDaySection = section;
+		}
+		this._wrapper.insertBefore(this._anchor, section.nextSibling);
+
 		return this._anchor;
 	}
 
@@ -774,6 +853,7 @@ export default class History extends Stream
 				ownerTypeId: this._manager.getOwnerTypeId(),
 				ownerId: this._manager.getOwnerId(),
 				streamType: this.getStreamType(),
+				isCommentTextEditorEnabled: this.getManager().isCommentTextEditorEnabled(),
 				data: data,
 			})
 		}
@@ -995,6 +1075,130 @@ export default class History extends Stream
 		this._manager.processHistoryLayoutChange();
 	}
 
+	refreshNavigationItem(item)
+	{
+		const index = this.getItemIndex(item);
+		if (index < 0)
+		{
+			return Promise.resolve();
+		}
+
+		const previousDaySection = this.isHistoryStream() ? this.findItemDaySection(item) : null;
+		this.removeItemByIndex(index);
+		const newIndex = this.calculateItemIndex(item);
+
+		item.refreshLayout();
+		const wrapper = item.getWrapper();
+		if (wrapper.parentNode)
+		{
+			wrapper.parentNode.removeChild(wrapper);
+		}
+
+		if (previousDaySection)
+		{
+			this.removeDaySectionIfEmpty(previousDaySection);
+		}
+
+		let anchor;
+		if (this.isFixedHistoryStream())
+		{
+			anchor = newIndex > 0 ? this._items[newIndex - 1].getWrapper() : this._anchor;
+		}
+		else
+		{
+			anchor = this.createItemAnchor(newIndex, item);
+		}
+
+		if (this.isFixedHistoryStream())
+		{
+			this.addItem(item, newIndex);
+		}
+		else
+		{
+			this._items.splice(newIndex, 0, item);
+		}
+		if (anchor?.nextSibling)
+		{
+			this._wrapper.insertBefore(wrapper, anchor.nextSibling);
+		}
+		else
+		{
+			this._wrapper.appendChild(wrapper);
+		}
+
+		this.finalizeNavigationLayout();
+
+		return Promise.resolve();
+	}
+
+	deleteNavigationItem(item)
+	{
+		const daySection = this.isHistoryStream() ? this.findItemDaySection(item) : null;
+
+		return Promise.resolve(this.deleteItemAnimated(item)).then(() => {
+			if (daySection)
+			{
+				this.removeDaySectionIfEmpty(daySection);
+			}
+			this.finalizeNavigationLayout();
+		});
+	}
+
+	finalizeNavigationLayout()
+	{
+		if (this.isHistoryStream())
+		{
+			const now = BX.prop.extractDate(new Date());
+			const currentItem = this._items.find(
+				(item) => item.getCreatedDate().getTime() === now.getTime()
+			);
+			const lastItem = this.getLastItem();
+
+			this._currentDaySection = currentItem ? this.findItemDaySection(currentItem) : null;
+			this._lastDaySection = lastItem ? this.findItemDaySection(lastItem) : null;
+			this._lastDate = lastItem ? lastItem.getCreatedDate() : null;
+		}
+
+		this.enableLoading(this._enableLoading);
+		this.refreshLayout();
+		this._manager.processHistoryLayoutChange();
+	}
+
+	findItemDaySection(item)
+	{
+		let node = item.getWrapper()?.previousElementSibling;
+		while (node && !this.isDaySection(node))
+		{
+			node = node.previousElementSibling;
+		}
+
+		return node;
+	}
+
+	isDaySection(node)
+	{
+		return Boolean(
+			node?.dataset?.day
+			|| node?.classList?.contains('crm-entity-stream-section-today-label')
+			|| node?.classList?.contains('crm-entity-stream-section-history-label')
+		);
+	}
+
+	removeDaySectionIfEmpty(section)
+	{
+		let node = section.nextElementSibling;
+		while (node && !this.isDaySection(node))
+		{
+			if (this._items.some((item) => item.getWrapper() === node))
+			{
+				return;
+			}
+			node = node.nextElementSibling;
+		}
+
+		BX.remove(section);
+	}
+
 	resetLayout()
 	{
 		let i;
@@ -1045,6 +1249,13 @@ export default class History extends Stream
 	{
 		if (id !== this._filterId)
 		{
+			return;
+		}
+		if (this._navigationDelegate)
+		{
+			params.autoResolve = false;
+			this._navigationDelegate.onNativeApply({ data, promise, params });
+
 			return;
 		}
 
@@ -1139,6 +1350,12 @@ export default class History extends Stream
 
 	loadItems()
 	{
+		if (this._navigationDelegate)
+		{
+			this._navigationDelegate.requestPage();
+
+			return;
+		}
 		this._isRequestRunning = true;
 		BX.CrmDataLoader.create(
 			this._id,
@@ -1169,6 +1386,101 @@ export default class History extends Stream
 		);
 	}
 
+	setNavigationDelegate(delegate)
+	{
+		this._navigationDelegate = delegate || null;
+	}
+
+	processNavigationPull(action)
+	{
+		if (!this._navigationDelegate)
+		{
+			return false;
+		}
+
+		return this._navigationDelegate.onHistoryPull(action) === true;
+	}
+
+	reconcileNavigationItem(id, itemData, fixedItemData, insertHistoryItem = true)
+	{
+		return Promise.all([
+			this.reconcileNavigationStreamItem(this, id, itemData, insertHistoryItem),
+			this.reconcileNavigationStreamItem(this._fixedHistory, id, fixedItemData),
+		]);
+	}
+
+	reconcileNavigationStreamItem(stream, id, itemData, insertItem = true)
+	{
+		const item = stream.findItemById(id);
+		if (!itemData)
+		{
+			return item ? stream.deleteNavigationItem(item) : Promise.resolve();
+		}
+		if (item)
+		{
+			item.setData(itemData);
+
+			return stream.refreshNavigationItem(item);
+		}
+
+		if (!insertItem)
+		{
+			return Promise.resolve();
+		}
+
+		const newItem = stream.createItem(itemData);
+		if (!newItem)
+		{
+			return Promise.resolve();
+		}
+		const index = stream.calculateItemIndex(newItem);
+		const anchor = stream.createAnchor(index, newItem);
+		stream.addItem(newItem, index);
+		newItem.layout({ anchor });
+
+		return stream.animateItemAdding(newItem);
+	}
+
+	replaceNavigationPage(items, fixedItems, cursor, hasMore)
+	{
+		this.resetLayout();
+		this.bulkCreateItems(items);
+		this._navigation = { CURSOR: cursor };
+		this.enableLoading(hasMore === true);
+		this.refreshLayout();
+		if (Array.isArray(fixedItems))
+		{
+			this._fixedHistory.resetLayout();
+			this._fixedHistory.bulkCreateItems(fixedItems);
+			this._fixedHistory.refreshLayout();
+		}
+		this._manager.processHistoryLayoutChange();
+	}
+
+	appendNavigationPage(items, cursor, hasMore)
+	{
+		this.bulkCreateItems(items);
+		this._navigation = { CURSOR: cursor };
+		this.enableLoading(hasMore === true);
+		this.refreshLayout();
+		this._manager.processHistoryLayoutChange();
+	}
+
+	enterNativeMode(payload)
+	{
+		this.setNavigationDelegate(null);
+		this.resetLayout();
+		this.bulkCreateItems(payload.items || []);
+		this.setNavigation(payload.navigation || {});
+		this.refreshLayout();
+		if (Array.isArray(payload.fixedItems))
+		{
+			this._fixedHistory.resetLayout();
+			this._fixedHistory.bulkCreateItems(payload.fixedItems);
+			this._fixedHistory.refreshLayout();
+		}
+	}
+
 	getNavigation()
 	{
 		return this._navigation;
@@ -1195,6 +1507,9 @@ export default class History extends Stream
 	enableLoading(enable)
 	{
 		enable = !!enable;
+		this._loadingWaiter = enable && this._items.length > 0
+			? this._items[this._items.length - 1].getWrapper()
+			: null;
 
 		if (this._enableLoading === enable)
 		{
@@ -1205,11 +1520,6 @@ export default class History extends Stream
 
 		if (this._enableLoading)
 		{
-			if (this._items.length > 0)
-			{
-				this._loadingWaiter = this._items[this._items.length - 1].getWrapper();
-			}
-
 			if (!this._scrollHandler)
 			{
 				this._scrollHandler = BX.delegate(this.onWindowScroll, this);

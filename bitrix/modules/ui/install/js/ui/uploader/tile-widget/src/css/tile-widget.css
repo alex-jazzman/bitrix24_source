@@ -362,7 +362,7 @@
 /** the graphics fade, not the button itself: a control with opacity: 0 is invisible
     to the accessibility tree and drops out of the keyboard focus zone */
 .ui-tile-uploader-item-extra-actions .ui-icon-set {
-	opacity: 0;
+	opacity: var(--ui-tile-uploader-icon-opacity, 0);
 	transition: opacity 200ms;
 }
 
@@ -416,8 +416,13 @@
 	transition: none;
 }
 
-.ui-tile-uploader.--compact .ui-tile-uploader-item:not(.--selected):not(:hover):not(:has(:focus-visible)) .ui-tile-uploader-item-menu .ui-icon-set {
-	opacity: 0;
+.ui-tile-uploader-item-menu .ui-icon-set {
+	opacity: var(--ui-tile-uploader-icon-opacity, 1);
+}
+
+.ui-tile-uploader.--compact .ui-tile-uploader-item:not(.--selected):not(:hover):not(:has(:focus-visible))
+	.ui-tile-uploader-item-menu {
+	--ui-tile-uploader-icon-opacity: 0;
 }
 
 
@@ -449,7 +454,7 @@
 
 .ui-tile-uploader-item-remove .ui-icon-set {
 	--ui-icon-set__icon-size: var(--icon-size);
-	opacity: 0;
+	opacity: var(--ui-tile-uploader-icon-opacity, 0);
 }
 
 .ui-tile-uploader-item.--selected .ui-tile-uploader-item-remove .ui-icon-set,
@@ -530,8 +535,10 @@
 	box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
 }
 
-.ui-tile-uploader-item:has(:focus-visible) .ui-tile-uploader-item-extra-actions .ui-icon-set {
-	opacity: 1;
+/** the icons take their opacity from the button: a :has() rule ending on .ui-icon-set, the class of every
+    icon of the page, made each change of the DOM anywhere on it restyle far more than the change itself */
+.ui-tile-uploader-item:has(:focus-visible) .ui-tile-uploader-item-extra-actions {
+	--ui-tile-uploader-icon-opacity: 1;
 }
 
 .ui-tile-uploader-item:has(:focus-visible) .ui-tile-uploader-item-actions-pad::before {
@@ -539,12 +546,9 @@
 }
 
 .ui-tile-uploader-item:has(:focus-visible) .ui-tile-uploader-item-remove {
+	--ui-tile-uploader-icon-opacity: 0.5;
 	padding: 0 var(--padding);
 	width: calc(var(--icon-size) + var(--padding) * 2);
-}
-
-.ui-tile-uploader-item:has(:focus-visible) .ui-tile-uploader-item-remove .ui-icon-set {
-	opacity: 0.5;
 }
 
 /**

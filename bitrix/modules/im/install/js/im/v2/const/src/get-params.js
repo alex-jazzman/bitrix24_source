@@ -10,6 +10,7 @@ export const GetParameter = {
 	openCollab: 'IM_COLLAB',
 	openSharedLink: 'IM_CODE',
 	openTaskComments: 'IM_TASK',
+	openThread: 'IM_THREAD',
 
 	botContext: 'BOT_CONTEXT',
 
@@ -20,3 +21,8 @@ export const GetParameter = {
 
 	recentType: 'IM_RECENT_TYPE',
 };
+
+// LINK-01: the value of `IM_THREAD` that asks for the thread of `IM_MESSAGE` to be expanded over its
+// parent chat. The format of the link is shared with the mobile client, so the flag is named here
+// instead of being spelled out at every place that writes or reads it.
+export const ThreadLinkFlag = 'Y';

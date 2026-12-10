@@ -1,0 +1,17 @@
+:root {
+	--salescenter-a11y-focus-ring-width: var(--ui-focus-outline-width, 2px);
+	--salescenter-a11y-focus-ring-offset: var(--ui-focus-outline-offset, 2px);
+	--salescenter-a11y-focus-ring-color: var(--ui-color-focus-outline, var(--ui-color-link-primary-base));
+	/* A white gap under the ring: the ring stands apart from a fill of its own color and from a photo background. */
+	--salescenter-a11y-focus-ring-gap:
+		0 0 0 var(--salescenter-a11y-focus-ring-offset) var(--ui-color-palette-white-base, #fff);
+}
+
+.salescenter-a11y-focusable:focus-visible {
+	outline: var(--salescenter-a11y-focus-ring-width) solid var(--salescenter-a11y-focus-ring-color);
+	outline-offset: var(--salescenter-a11y-focus-ring-offset);
+}
+
+.salescenter-a11y-focusable:focus:not(:focus-visible) {
+	outline: none;
+}

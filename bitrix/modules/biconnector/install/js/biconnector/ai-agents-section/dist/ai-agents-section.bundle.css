@@ -28,3 +28,7 @@
 .biconnector-ai-agents-card-state {
 	color: var(--ui-color-base-3);
 }
+
+.biconnector-ai-agents-external-agent__status {
+	display: inline-flex;
+}

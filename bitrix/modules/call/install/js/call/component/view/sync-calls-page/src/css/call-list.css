@@ -1,0 +1,165 @@
+/* The column of the layout keeps no scroll of its own on purpose: the area that scrolls is the list. */
+.call-sync-calls-list {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	/* Not auto: the lane of the scrollbar is held whether there is anything to scroll or not, so the
+	   rows do not shift sideways as soon as the journal grows past the column. */
+	overflow-y: scroll;
+	/* The window of the list swaps the rows above the visible part for the padding of the same height;
+	   the scroll anchoring of the browser would chase a row it picked as the window moves. */
+	overflow-anchor: none;
+}
+
+/* The area is the stop of the Tab walk, and a focus nobody can see is a focus nobody can follow. The
+   ring is inset, the one the empty state draws: the page container clips its overflow. */
+.call-sync-calls-list:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+}
+
+/* The scrollbar is the one the list of chats draws: a narrow lane of its own beside the rows, with
+   a thumb that shows up under the pointer and leaves nothing behind when it goes. */
+.call-sync-calls-list::-webkit-scrollbar {
+	width: 6px;
+}
+
+.call-sync-calls-list::-webkit-scrollbar-thumb {
+	border-radius: 32px;
+	background-color: transparent;
+}
+
+.call-sync-calls-list:hover::-webkit-scrollbar-thumb {
+	background-color: rgba(82, 92, 105, 0.2);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+	.call-sync-calls-list {
+		scrollbar-width: thin;
+		scrollbar-color: transparent transparent;
+	}
+
+	.call-sync-calls-list:hover {
+		scrollbar-color: rgba(82, 92, 105, 0.2) transparent;
+	}
+}
+
+/* The skeleton carries no height of its own, and on the first load it is given the whole column.
+   Without the rule the block takes the height of its content, which is nothing at all. */
+.call-sync-calls-list__skeleton {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+/* The rows keep their own height: a list allowed to shrink under the height of the column would
+   never overflow it, and the area would have nothing to scroll.
+
+   The inset makes the fill of a row narrower than the column, the way the list of chats draws it;
+   on the right it also leaves the scrollbar a lane of its own. */
+.call-sync-calls-list__items {
+	flex: 0 0 auto;
+	margin: var(--ui-space-inset-2xs);
+	padding: 0;
+	list-style: none;
+}
+
+/* The refusal of the port takes the place of the rows: the same safe centring as the empty state,
+   without a picture of its own. */
+.call-sync-calls-list__error {
+	display: grid;
+	flex: 1 1 auto;
+	align-content: safe center;
+	/* A row of a grid is stretched to the width of the column unless told otherwise, and a stretched
+	   button would take a click anywhere across the column. */
+	justify-items: center;
+	box-sizing: border-box;
+	min-height: 0;
+	padding: var(--ui-space-inset-lg);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-md);
+	text-align: center;
+}
+
+/* The button is a native one with the style of the browser taken off: the type of the text follows
+   the block around it, and the colour of a link tells it is an action. Every refusal draws it. */
+.call-sync-calls-list__retry,
+.call-sync-calls-reload-error__retry {
+	margin: var(--ui-space-stack-sm) 0 0;
+	padding: 0;
+	border: none;
+	color: var(--ui-color-accent-main-link);
+	font: inherit;
+	background: none;
+	cursor: pointer;
+}
+
+/* The ring is outset: the button stands an inset of its block away from any edge that could cut it. */
+.call-sync-calls-list__retry:focus-visible,
+.call-sync-calls-reload-error__retry:focus-visible {
+	border-radius: var(--ui-border-radius-2xs);
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+/* The skeleton of an appended page is drawn under the rows with the height of two tiles: a sign that
+   more rows are on the way, not a stand-in for the whole page. The class lands on the very node that
+   declares --call-sync-calls-list-skeleton-tile-height (css/list-skeleton.css), so two tiles stay
+   two tiles when the value changes. */
+.call-sync-calls-list__next-page-skeleton {
+	/* A flex item is shrunk to fit a column it overflows, and this one is drawn under rows that are
+	   meant to overflow it. */
+	flex: 0 0 auto;
+	height: calc(2 * var(--call-sync-calls-list-skeleton-tile-height));
+}
+
+/* Two strips of one shape: the refusal of an appended page under the rows and the refusal of a reload
+   above the area. Both are as tall as a tile of the skeleton -- the height of a row,
+   --call-sync-calls-row-height in css/call-row.css; a strip is no descendant of either node, so the
+   value is written out and changed together with both. A strip holds two lines, the message and the
+   button under it: in one line the message would have to be cut to two words to stand beside the
+   button in a column this narrow.
+
+   A line runs along the edge a strip meets the rows on -- the top one here, the bottom one for the
+   strip of a reload below: standing next to the rows with nothing between, a strip would be read as
+   a row going on. It is the divider of the rows drawn as a gradient, so the colour is the
+   token of the design system in either theme. The row insets its line by 2xs inside a list inset by
+   2xs, while the strip stands straight in the column, so both insets are counted here. */
+.call-sync-calls-list__next-page-error,
+.call-sync-calls-reload-error {
+	--call-sync-calls-list-strip-divider-inset: calc(2 * var(--ui-space-inset-2xs));
+
+	display: grid;
+	flex: 0 0 auto;
+	align-content: safe center;
+	justify-items: center;
+	box-sizing: border-box;
+	height: 75px;
+	/* The height centres the two lines; the inset keeps the ring of the focus and a message that
+	   wraps off the edge of the strip. */
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-lg);
+	background-image: linear-gradient(
+		to bottom,
+		var(--ui-color-divider-default) 1px,
+		transparent 1px
+	);
+	background-repeat: no-repeat;
+	background-position: var(--call-sync-calls-list-strip-divider-inset) 0;
+	background-size: calc(100% - 2 * var(--call-sync-calls-list-strip-divider-inset)) 100%;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-md);
+	text-align: center;
+}
+
+/* The strip of a reload stands outside the area and above it: the rows under it belong to the previous
+   query, and a message scrolling away with them would never be seen. It meets the rows on its bottom
+   edge, so the line runs there. */
+.call-sync-calls-reload-error {
+	background-image: linear-gradient(
+		to top,
+		var(--ui-color-divider-default) 1px,
+		transparent 1px
+	);
+}

@@ -9,6 +9,25 @@
 	transform: translateZ(0px);
 }
 
+.theme-video-container::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	background:
+		var(--air-theme-bg-image, none)
+		var(--air-theme-bg-position, 0 0) / var(--air-theme-bg-size, auto)
+		var(--air-theme-bg-repeat, repeat)
+		var(--air-theme-bg-color, transparent)
+	;
+}
+
+.theme-video-container.--playing::after {
+	content: none;
+}
+
 .theme-video {
 	position: absolute;
 	top: 0;

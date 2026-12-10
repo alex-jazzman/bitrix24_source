@@ -16,7 +16,9 @@ export type CatalogShareParticipant = {
 export type CatalogShareState = {
 	audience: AudienceValue,
 	users: CatalogShareParticipant[],
+	// Dialog ids: '7' includes subdepartments, '7:F' is the department only
 	departments: CatalogShareParticipant[],
+	portalAutoAddEnabled?: boolean,
 };
 
 export type LinkAvailabilityValue = 'AVAILABLE' | 'UNAVAILABLE';
@@ -57,8 +59,7 @@ export type CatalogShareApplication = {
 	title: string,
 	iconUrl: string | null,
 	color: string | null,
-	viewUrl: string | null,
-	appChatWritingAllowed?: ?boolean,
+	viewUrl?: string | null,
 };
 
 export type CatalogChatWritingResult = {

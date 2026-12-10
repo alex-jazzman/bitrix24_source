@@ -1,6 +1,6 @@
 import { EventEmitter } from 'main.core.events';
-import { BIcon, Outline as OutlineIcons } from 'ui.icon-set.api.vue';
-import 'ui.icon-set.outline';
+import { BIcon, Solid as SolidIcons } from 'ui.icon-set.api.vue';
+import 'ui.icon-set.solid';
 import { markRaw } from 'ui.vue3';
 
 import { CallManager } from 'im.v2.lib.call';
@@ -10,7 +10,7 @@ import { VoiceRecorderPromo } from './voice-recorder-promo';
 
 import './css/voice-recorder.css';
 
-const ICON_SIZE = 26;
+const ICON_SIZE = 22;
 const MAIN_POINTER_BUTTON = 0;
 
 // @vue/component
@@ -51,7 +51,7 @@ export const VoiceRecorderButton = {
 	},
 	computed:
 	{
-		OutlineIcons: () => OutlineIcons,
+		SolidIcons: () => SolidIcons,
 		ICON_SIZE: () => ICON_SIZE,
 		// a button that only greys out leaves the user guessing what took the microphone
 		buttonHint(): string
@@ -166,7 +166,7 @@ export const VoiceRecorderButton = {
 			@keydown="handleActivationKeydown"
 			@click="handleActivationClick"
 		>
-			<BIcon :name="OutlineIcons.MICROPHONE_ON" :size="ICON_SIZE" />
+			<BIcon :name="SolidIcons.MICROPHONE_ON" :size="ICON_SIZE" />
 			<VoiceRecorderPromo v-if="showPromo" :bindElement="promoBindElement" />
 		</button>
 	`,

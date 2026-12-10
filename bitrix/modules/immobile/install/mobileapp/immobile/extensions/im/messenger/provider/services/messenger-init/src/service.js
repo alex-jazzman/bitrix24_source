@@ -97,7 +97,8 @@ jn.define('im/messenger/provider/services/messenger-init/service', (require, exp
 		 * result is made of, and nothing of the dispatch. Kept a separate method so that the dispatch can
 		 * be exercised without the network step.
 		 * @param {string[]} methodList
-		 * @param {object} options
+		 * @param {object} options options of the caller; they join the ones collected for the method
+		 * list and win over them on a common key
 		 * @return {Promise<object>}
 		 */
 		async fetchInitResult(methodList, options)
@@ -106,7 +107,7 @@ jn.define('im/messenger/provider/services/messenger-init/service', (require, exp
 			let result = await runAction(this.actionName, {
 				data: {
 					...data,
-					options,
+					options: { ...data.options, ...options },
 				},
 			});
 
@@ -309,12 +310,6 @@ jn.define('im/messenger/provider/services/messenger-init/service', (require, exp
 		#prepareOptions(data)
 		{
 			const preparedData = { ...data };
-			if (preparedData.methodList.includes('portalCounters'))
-			{
-				preparedData.options ??= {};
-				preparedData.options.siteId = env.siteId;
-			}
-
 			if (preparedData.methodList.includes('chatsList'))
 			{
 				preparedData.options ??= {};

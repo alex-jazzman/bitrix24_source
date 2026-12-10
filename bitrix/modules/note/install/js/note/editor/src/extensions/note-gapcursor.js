@@ -1,6 +1,6 @@
 import { Extension } from '@tiptap/core';
 import { gapCursor, GapCursor } from 'prosemirror-gapcursor';
-import { Plugin, TextSelection } from 'prosemirror-state';
+import { Plugin, Selection, TextSelection } from 'prosemirror-state';
 
 // Bottom edge of the lowest top-level block, in client coords. Floated media
 // (align-left/right) is out of flow, so we measure every child instead of the
@@ -44,9 +44,11 @@ export const NoteGapcursor = Extension.create({
 
 						const endPos = view.state.doc.content.size;
 						const $end = view.state.doc.resolve(endPos);
+						// Past a closing text block the end of the document is not a text position: the caret
+						// goes inside that block instead, where it can be typed into and its hint stays shown.
 						const selection = GapCursor.valid($end)
 							? new GapCursor($end)
-							: TextSelection.create(view.state.doc, endPos);
+							: Selection.near($end, -1);
 
 						view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
 

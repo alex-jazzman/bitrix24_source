@@ -1,7 +1,8 @@
-import { Dom, Event, Loc, Tag } from 'main.core';
+import { Dom, Event, Loc, Tag, Type } from 'main.core';
 import { Dialog } from 'ui.system.dialog';
 import { Input, InputSize } from 'ui.system.input';
 import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
+import { AirSwitcherStyle, Switcher, SwitcherSize } from 'ui.switcher';
 
 import { renderIcon } from '../utils/icons.js';
 import { readImageSize } from '../utils/image-size.js';
@@ -35,6 +36,8 @@ type CatalogRenamePayload = {
 	descriptionChanged: boolean,
 	iconAction: CatalogIconAction,
 	iconFile: File | null,
+	chatWritingAllowed: boolean | null,
+	chatWritingChanged: boolean,
 };
 
 type CatalogRenameValidationError = {
@@ -48,6 +51,7 @@ type CatalogRenameDialogOptions = {
 	isDescriptionDefault?: boolean,
 	iconUrl?: string | null,
 	color?: string | null,
+	chatWritingAllowed?: ?boolean,
 	onSubmit: (payload: CatalogRenamePayload) => Promise<void> | void,
 };
 
@@ -63,7 +67,7 @@ export function validateRenameInput(
 	const descriptionChanged = initial.description === undefined
 		|| trimmedDescription !== String(initial.description ?? '').trim();
 
-	const titleLength = Array.from(trimmedTitle).length;
+	const titleLength = [...trimmedTitle].length;
 
 	if (titleChanged && titleLength < TITLE_MIN_LENGTH)
 	{
@@ -95,7 +99,7 @@ export function validateRenameInput(
 		return null;
 	}
 
-	if (Array.from(String(description ?? '')).length > DESCRIPTION_MAX_LENGTH)
+	if ([...String(description ?? '')].length > DESCRIPTION_MAX_LENGTH)
 	{
 		return {
 			field: 'description',
@@ -156,9 +160,15 @@ export class CatalogRenameDialog
 	#iconPickGeneration: number = 0;
 	#iconPending: boolean = false;
 
+	#initialChatWritingAllowed: boolean | null;
+	#chatWritingSwitcher: Switcher | null = null;
+
 	constructor(options: CatalogRenameDialogOptions)
 	{
 		this.#onSubmit = options.onSubmit;
+		this.#initialChatWritingAllowed = Type.isBoolean(options.chatWritingAllowed)
+			? options.chatWritingAllowed
+			: null;
 		this.#iconUrl = options.iconUrl ?? null;
 		this.#iconColor = options.color ?? null;
 
@@ -245,12 +255,14 @@ export class CatalogRenameDialog
 		this.#iconPickGeneration++;
 		this.#iconPending = false;
 		this.#releaseIconPreview();
+		this.#releaseChatWritingSwitcher();
 	}
 
 	getPayload(): CatalogRenamePayload
 	{
 		const title = this.#titleInput.getValue().trim();
 		const description = this.#descriptionInput.getValue();
+		const chatWritingAllowed = this.#getChatWritingAllowed();
 
 		return {
 			title,
@@ -259,7 +271,21 @@ export class CatalogRenameDialog
 			descriptionChanged: description.trim() !== this.#initialDescription.trim(),
 			iconAction: this.#iconAction,
 			iconFile: this.#iconAction === ICON_ACTION_REPLACE ? this.#iconFile : null,
+			chatWritingAllowed,
+			chatWritingChanged: chatWritingAllowed !== this.#initialChatWritingAllowed,
 		};
+	}
+
+	#getChatWritingAllowed(): boolean | null
+	{
+		if (this.#initialChatWritingAllowed === null)
+		{
+			return null;
+		}
+
+		return this.#chatWritingSwitcher === null
+			? this.#initialChatWritingAllowed
+			: this.#chatWritingSwitcher.isChecked();
 	}
 
 	getFieldError(field: 'title' | 'description'): string
@@ -430,9 +456,50 @@ export class CatalogRenameDialog
 				${this.#renderIconBlock()}
 				${this.#titleInput.render()}
 				${this.#descriptionInput.render()}
+				${this.#renderChatWriting()}
 				${this.#errorNode}
 			</div>
 		`;
+	}
+
+	#renderChatWriting(): HTMLElement | string
+	{
+		if (this.#initialChatWritingAllowed === null)
+		{
+			return '';
+		}
+
+		const label = Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CHAT_WRITING');
+		this.#chatWritingSwitcher = new Switcher({
+			checked: this.#initialChatWritingAllowed,
+			size: SwitcherSize.extraSmall,
+			useAirDesign: true,
+			style: AirSwitcherStyle.TINTED,
+			showStateTitle: false,
+			accessible: true,
+			ariaLabel: label,
+		});
+		this.#chatWritingSwitcher.getNode().dataset.testid = 'vibecode-catalog-rename-chat-writing';
+
+		return Tag.render`
+			<div
+				class="vibecode-catalog__share-link-switch-row vibecode-catalog__rename-chat-writing"
+				data-testid="vibecode-catalog-rename-chat-writing-row"
+			>
+				${this.#chatWritingSwitcher.getNode()}
+				<span class="ui-text --sm">${label}</span>
+			</div>
+		`;
+	}
+
+	#releaseChatWritingSwitcher(): void
+	{
+		const switcherList = Switcher.getList();
+		const index = switcherList.indexOf(this.#chatWritingSwitcher);
+		if (index !== -1)
+		{
+			switcherList.splice(index, 1);
+		}
 	}
 
 	#renderIconBlock(): HTMLElement
@@ -591,6 +658,7 @@ export class CatalogRenameDialog
 		this.#saveButton?.setWaiting(submitting);
 		this.#saveButton?.setDisabled(submitting);
 		this.#cancelButton?.setDisabled(submitting);
+		this.#chatWritingSwitcher?.disable(submitting, false);
 	}
 
 	#showServerError(message: ?string): void

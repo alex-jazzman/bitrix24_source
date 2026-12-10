@@ -16,3 +16,4 @@ $MESS['GROUPING_CHANEL'] = 'Каналам';
 $MESS['CALCULATE_COUNT_OF_ALL_CALLS'] = 'Количество все';
 
 $MESS["REPORT_OPERATOR_DEMO_NAME_PREFIX_NEW"] = "Оператор";
+$MESS["REPORT_STATISTICS_ACCESS_DENIED"] = "У вас недостаточно прав для просмотра статистики";

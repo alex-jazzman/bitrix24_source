@@ -25,3 +25,5 @@ $MESS['CRM_INTEGRATION_AI_EVENTHANDLER_SETTINGS_REPEAT_SALE_ENGINE_TITLE'] = 'В
 $MESS['CRM_INTEGRATION_AI_EVENTHANDLER_SETTING_ANALYZE_COMMUNICATION_TITLE'] = '#COPILOT_NAME# для автоматических дел и антиспама';
 $MESS['CRM_INTEGRATION_AI_EVENTHANDLER_SETTINGS_ANALYZE_COMMUNICATION_HEADER'] = '#COPILOT_NAME# создаст дело для менеджера после разговора с клиентом или определит звонок как нерелевантный';
 $MESS['CRM_INTEGRATION_AI_EVENTHANDLER_SETTINGS_ANALYZE_COMMUNICATION_ENGINE_TITLE'] = 'Выберите модель AI для автоматических дел и антиспама';
+$MESS['CRM_INTEGRATION_AI_EVENTHANDLER_SETTINGS_CLIENT_SUMMARY_HEADER'] = '#COPILOT_NAME# соберёт сводку по контакту, компании или сделке — что происходило и на что обратить внимание. Сводка открывается из карточки клиента, из карточки сделки и на вкладке сводки в окне звонка. Не влияет на сценарии повторных продаж.';
+$MESS['CRM_INTEGRATION_AI_EVENTHANDLER_SETTING_CLIENT_SUMMARY_TITLE'] = '#COPILOT_NAME# для сводки по клиенту';

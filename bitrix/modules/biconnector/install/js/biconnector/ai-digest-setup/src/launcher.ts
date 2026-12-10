@@ -1,3 +1,6 @@
+import { Loc } from 'main.core';
+import { LiveAnnouncer } from 'ui.a11y';
+
 import { api } from './api';
 import { resultHandler } from './result-handler';
 import { takeScreenState } from './screen-state';
@@ -24,6 +27,8 @@ export class AiDigestSetup
 		let request = AiDigestSetup.#requests.get(dashboardId);
 		if (!request)
 		{
+			// Only a new request is announced: a joined one was already heard on the first click.
+			LiveAnnouncer.announce(Loc.getMessage('BICONNECTOR_AI_DIGEST_SETUP_PREPARING_ARIA') ?? '');
 			request = AiDigestSetup.#prepare(dashboardId, bridge);
 			AiDigestSetup.#requests.set(dashboardId, request);
 		}

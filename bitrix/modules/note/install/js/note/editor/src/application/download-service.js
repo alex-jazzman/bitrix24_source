@@ -1,5 +1,5 @@
-import { ajax, Loc, Type } from 'main.core';
-import { extractErrorMessage } from '../utils/error-message';
+import { Loc, Type } from 'main.core';
+import { getNoteClient } from 'note.client';
 import { showErrorToast } from '../utils/show-error-toast';
 import { isMobileApp, openFileNative, openLinkNative } from '../utils/open-link';
 
@@ -61,20 +61,19 @@ async function downloadViaServer(
 {
 	const content = await getExportContent(feature, 'zip');
 
-	const response = await ajax.runAction('note.infrastructure.ExportController.prepareZip', {
-		data: {
-			documentId: Number(documentId),
-			content,
-		},
+	const client = getNoteClient();
+	const response = await client.run('note.infrastructure.ExportController.prepareZip', {
+		documentId: Number(documentId),
+		content,
 	});
 
-	const token = response?.data?.token;
+	const token = response?.token;
 	if (!Type.isStringFilled(token))
 	{
 		throw new Error('Export token is missing');
 	}
 
-	const url = `/bitrix/services/main/ajax.php?action=note.infrastructure.ExportController.downloadZip&token=${encodeURIComponent(token)}`;
+	const url = client.buildActionUrl('note.infrastructure.ExportController.downloadZip', { token });
 	const zipName = `${sanitizeFileName(documentTitle, documentId)}.zip`;
 
 	// Inside the mobile app the download URL must go through the native document viewer so the app
@@ -92,15 +91,27 @@ async function downloadViaServer(
 export class DownloadService
 {
 	static async download(
-		{ feature, documentId, documentTitle }: {
+		{ feature, documentId, documentTitle, isPublicMode = false }: {
 			feature: Object,
 			documentId: number,
 			documentTitle: string,
+			isPublicMode?: boolean,
 		},
 	): Promise<void>
 	{
 		try
 		{
+			// The public circuit has no server path at all: the archive is assembled by an action of
+			// the main circuit and its download link is signed with a user id, so a visitor cannot be
+			// let anywhere near it. The document is serialized in the browser and saved as a bare .md
+			// even when it carries attachments - they stay in the file as links.
+			if (isPublicMode === true)
+			{
+				await downloadPlain({ feature, documentId, documentTitle });
+
+				return;
+			}
+
 			// Server path when the document has attachments (needs a zip) OR we are on mobile, where a
 			// Blob + <a download> click is silently ignored by the classic webview. On mobile a clean
 			// document therefore arrives as a zip holding the single .md — a documented deviation from
@@ -116,7 +127,7 @@ export class DownloadService
 		}
 		catch (error)
 		{
-			showErrorToast(extractErrorMessage(error, Loc.getMessage('NOTE_EDITOR_DOWNLOAD_ERROR')));
+			showErrorToast(error?.message || Loc.getMessage('NOTE_EDITOR_DOWNLOAD_ERROR'));
 		}
 	}
 }

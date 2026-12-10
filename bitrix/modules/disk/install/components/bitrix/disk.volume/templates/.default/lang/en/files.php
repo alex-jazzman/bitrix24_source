@@ -1,4 +1,6 @@
 <?
+$MESS['DISK_VOLUME_BREAD_CRUMBS_ARIA'] = 'Folder path';
 $MESS["DISK_VOLUME_LIST_BACK"] = "Folders list";
 $MESS["DISK_VOLUME_LIST_DISK_BACK"] = "Drive list";
+$MESS['DISK_VOLUME_USING_POPUP_ARIA'] = 'File usage';
 ?>

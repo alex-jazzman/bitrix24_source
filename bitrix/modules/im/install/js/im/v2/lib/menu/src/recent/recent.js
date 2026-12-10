@@ -1,5 +1,6 @@
 import { Loc, Type } from 'main.core';
 import { type EventEmitter } from 'main.core.events';
+import { LiveAnnouncer } from 'ui.a11y';
 import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 import { MenuItemDesign, type MenuItemOptions, type MenuSectionOptions, type MenuOptions } from 'ui.system.menu';
 
@@ -35,6 +36,9 @@ type MenuItemContext = {
 	dialogId: string,
 	compactMode?: boolean,
 	recentItem?: ImModelRecentItem,
+	// Scope of the row the menu was opened on. A list inside a folder names it, the sidebar header
+	// menu leaves it out - and then the scope of the pin is resolved by the server.
+	folderId?: ?number,
 }
 
 const MenuSectionCode = {
@@ -43,6 +47,11 @@ const MenuSectionCode = {
 	third: 'third',
 };
 
+// Test label of every item of this menu is `{menu id}-{action}` - the same rule the folder panel item
+// menu follows, so a label never has to be looked up to be known.
+const MENU_ID = 'im-recent-context-menu';
+
+const HIDDEN_FOLDERS_SECTION_CODE = 'hidden-folders';
 const FOLDER_SUBMENU_MAX_HEIGHT = 380;
 
 export class RecentMenu extends BaseMenu
@@ -57,7 +66,7 @@ export class RecentMenu extends BaseMenu
 	{
 		super();
 
-		this.id = 'im-recent-context-menu';
+		this.id = MENU_ID;
 		this.chatService = new ChatService();
 		this.callManager = CallManager.getInstance();
 		this.permissionManager = PermissionManager.getInstance();
@@ -169,30 +178,33 @@ export class RecentMenu extends BaseMenu
 
 	getPinMessageItem(): ?MenuItemOptions
 	{
-		const { dialogId } = this.context;
+		const { dialogId, folderId } = this.context;
 		if (this.isGuestRole())
 		{
 			return null;
 		}
 
-		const recentItem = this.#getRecentItem();
-		const isPinned = recentItem ? recentItem.pinned : false;
+		const isPinned = this.#isChatPinned();
 
 		return {
 			title: isPinned
 				? Loc.getMessage('IM_LIB_MENU_UNPIN_MSGVER_1')
 				: Loc.getMessage('IM_LIB_MENU_PIN_MSGVER_1'),
+			// the marker follows the state the item offers, so a test reads it without the phrase
+			dataset: { testid: isPinned ? 'im-recent-context-menu-item-unpin' : 'im-recent-context-menu-item-pin' },
 			onClick: () => {
 				if (isPinned)
 				{
-					this.chatService.unpinChat(dialogId);
+					this.chatService.unpinChat(dialogId, folderId);
 					Analytics.getInstance().recentContextMenu.onUnpin(dialogId);
 				}
 				else
 				{
-					this.chatService.pinChat(dialogId);
+					this.chatService.pinChat(dialogId, folderId);
 					Analytics.getInstance().recentContextMenu.onPin(dialogId);
 				}
+
+				this.#announcePinResult(!isPinned);
 			},
 		};
 	}
@@ -219,11 +231,19 @@ export class RecentMenu extends BaseMenu
 
 		const items = personalFolders.length === 0
 			? [this.#getCreateFolderMenuItem()]
-			: personalFolders.map((folder) => this.#getFolderTargetMenuItem(folder, chatId));
+			: this.#getFolderTargetMenuItems(personalFolders, chatId);
 
 		return {
 			title: Loc.getMessage('IM_LIB_MENU_ADD_TO_FOLDER'),
-			subMenu: { items, maxHeight: FOLDER_SUBMENU_MAX_HEIGHT },
+			dataset: { testid: `${MENU_ID}-add-to-folder` },
+			subMenu: {
+				items,
+				sections: [{
+					code: HIDDEN_FOLDERS_SECTION_CODE,
+					title: Loc.getMessage('IM_LIB_MENU_FOLDER_HIDDEN_SECTION'),
+				}],
+				maxHeight: FOLDER_SUBMENU_MAX_HEIGHT,
+			},
 		};
 	}
 
@@ -550,6 +570,64 @@ export class RecentMenu extends BaseMenu
 		return this.context.recentItem || this.store.getters['recent/get'](this.context.dialogId);
 	}
 
+	/**
+	 * The row only moves between the blocks of the list and changes its icon - nothing a screen
+	 * reader would report. The gesture is scoped, so the announcement names the folder it acted in;
+	 * the header menu leaves the scope to the server and cannot name it, and there the fact of the
+	 * pin is all that stays true.
+	 */
+	#announcePinResult(pinned: boolean): void
+	{
+		const folderTitle = this.#getContextFolderTitle();
+		if (folderTitle === null)
+		{
+			LiveAnnouncer.announce(Loc.getMessage(
+				pinned ? 'IM_LIB_MENU_PIN_ANNOUNCEMENT' : 'IM_LIB_MENU_UNPIN_ANNOUNCEMENT',
+			));
+
+			return;
+		}
+
+		LiveAnnouncer.announce(Loc.getMessage(
+			pinned ? 'IM_LIB_MENU_PIN_FOLDER_ANNOUNCEMENT' : 'IM_LIB_MENU_UNPIN_FOLDER_ANNOUNCEMENT',
+			{ '#NAME#': folderTitle },
+		));
+	}
+
+	// A folder the store cannot name yet is the same case as no folder at all: better an unqualified
+	// fact than a place named by an empty pair of quotes.
+	#getContextFolderTitle(): ?string
+	{
+		const { folderId } = this.context;
+		if (!Type.isNumber(folderId))
+		{
+			return null;
+		}
+
+		const folder: ?ImModelFolder = this.store.getters['recent/folders/getById'](folderId);
+
+		return Type.isStringFilled(folder?.title) ? folder.title : null;
+	}
+
+	// The same rule the reading side follows (see RecentManager.getPinnedIds): the set of a folder is
+	// an answer only while the server writes pins per folder. Then the same chat is pinned in one
+	// folder and loose in another, and the flag of the row is the state of the lists without a folder.
+	// With the feature off the server fans a copy of the pin out to every eligible folder without
+	// naming one in the event, so no set of a folder is up to date and the flag of the row is the only
+	// fact left.
+	#isChatPinned(): boolean
+	{
+		const { dialogId, folderId } = this.context;
+		const useFolderSet = Type.isNumber(folderId)
+			&& FeatureManager.isFeatureAvailable(Feature.isFolderScopedPinsAvailable);
+		if (useFolderSet)
+		{
+			return this.store.getters['recent/pinned/getByFolder'](folderId).has(String(dialogId));
+		}
+
+		return this.#getRecentItem()?.pinned === true;
+	}
+
 	#isInvitationActive(): boolean
 	{
 		const { recentItem } = this.context;
@@ -572,10 +650,24 @@ export class RecentMenu extends BaseMenu
 		return recentItem.invitation.canResend;
 	}
 
+	// A hidden folder stays a target: the menu only sets it apart under a caption of its own.
+	#getFolderTargetMenuItems(folders: ImModelFolder[], chatId: number): MenuItemOptions[]
+	{
+		const hiddenFolders: ImModelFolder[] = this.store.getters['recent/folders/getHiddenList'];
+		const hiddenIds = new Set(hiddenFolders.map((folder: ImModelFolder) => folder.id));
+
+		return folders.map((folder: ImModelFolder) => {
+			const item = this.#getFolderTargetMenuItem(folder, chatId);
+
+			return hiddenIds.has(folder.id) ? { ...item, sectionCode: HIDDEN_FOLDERS_SECTION_CODE } : item;
+		});
+	}
+
 	#getCreateFolderMenuItem(): MenuItemOptions
 	{
 		return {
 			title: Loc.getMessage('IM_LIB_MENU_CREATE_FOLDER'),
+			dataset: { testid: `${MENU_ID}-create-folder` },
 			onClick: () => {
 				Analytics.getInstance().folder.onClickCreateFolder();
 
@@ -608,6 +700,7 @@ export class RecentMenu extends BaseMenu
 			title: folder.title,
 			isSelected: true,
 			design: MenuItemDesign.Disabled,
+			dataset: { testid: `${MENU_ID}-folder-${folder.id}` },
 		};
 	}
 
@@ -617,6 +710,7 @@ export class RecentMenu extends BaseMenu
 			title: folder.title,
 			design: MenuItemDesign.Disabled,
 			subtitle: Loc.getMessage('IM_LIB_MENU_FOLDER_FULL'),
+			dataset: { testid: `${MENU_ID}-folder-${folder.id}` },
 		};
 	}
 
@@ -624,6 +718,7 @@ export class RecentMenu extends BaseMenu
 	{
 		return {
 			title: folder.title,
+			dataset: { testid: `${MENU_ID}-folder-${folder.id}` },
 			onClick: () => {
 				Analytics.getInstance().folder.onAddToFolder({
 					dialogId: this.context.dialogId,

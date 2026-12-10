@@ -21,6 +21,7 @@ jn.define('im/messenger/model/dialogues/default-element', (require, exports, mod
 		participantsCursor: null,
 		lastReadId: 0,
 		markedId: 0,
+		localMarkedId: 0,
 		lastMessageId: 0,
 		lastMessageViews: {
 			countOfViewers: 0,
@@ -60,6 +61,10 @@ jn.define('im/messenger/model/dialogues/default-element', (require, exports, mod
 			manageSettings: UserRole.none,
 			manageGuestInvites: UserRole.none,
 			manageDelete: UserRole.member,
+			// the thread rules repeat the server defaults instead of none: this is what the model answers
+			// until the chat is loaded, and none would refuse an action the server allows
+			manageThreadCreate: UserRole.member,
+			manageThreadPost: UserRole.member,
 		},
 		tariffRestrictions: {
 			isHistoryLimitExceeded: false,
@@ -78,6 +83,11 @@ jn.define('im/messenger/model/dialogues/default-element', (require, exports, mod
 		containsCollaber: false,
 		guestCount: 0,
 		copilotGenerationState: null, // runtime only, not stored in local database
+		copilotRegenerateLock: null, // runtime only, not stored in local database
+		canHaveThreads: false,
+		// the switch is on by default, as it is on the server: only a chat that owns thread settings
+		// sends the field at all, and the rest keep the default untouched
+		threadsEnabled: true,
 	});
 
 	module.exports = {

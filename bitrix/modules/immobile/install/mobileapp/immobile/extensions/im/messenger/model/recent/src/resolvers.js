@@ -8,8 +8,33 @@ jn.define('im/messenger/model/recent/resolvers', (require, exports, module) => {
 		ROOT_PARENT_CHAT_ID,
 	} = require('im/messenger/const');
 
+	const { MuteManager } = require('im/messenger/lib/mute');
+
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const logger = getLoggerWithContext('model--recent', 'filterResolvers');
+
+	/**
+	 * Whether the row of the counter is muted for any reason: the field of the row carries the own
+	 * mute of the chat, the rule set brings the folder half.
+	 *
+	 * @param {?CounterModelState} counterState
+	 * @param {?MuteRuleSet} ruleSet
+	 * @return {boolean}
+	 */
+	function isMutedRow(counterState, ruleSet)
+	{
+		if (!counterState)
+		{
+			return false;
+		}
+
+		return MuteManager.isMutedInRuleSet(ruleSet, {
+			chatId: counterState.chatId,
+			recentSections: counterState.recentSections,
+			parentChatId: counterState.parentChatId,
+			hasOwnMute: counterState.isMuted,
+		});
+	}
 
 	/**
 	 * @param {string} tabId
@@ -29,6 +54,9 @@ jn.define('im/messenger/model/recent/resolvers', (require, exports, module) => {
 		const getCounterByChatId = rootGetters['counterModel/getCounterByChatId'];
 		const getNumberChildCounters = rootGetters['counterModel/getNumberChildCounters'];
 		const isNested = parentChatId !== ROOT_PARENT_CHAT_ID;
+		// Once per pass over the list, not once per row: the rules of the person do not change
+		// while the set of the filter is being built.
+		const muteRuleSet = rootGetters['folderModel/getMuteRuleSet']();
 
 		for (const dialogId of baseIds)
 		{
@@ -39,13 +67,13 @@ jn.define('im/messenger/model/recent/resolvers', (require, exports, module) => {
 			}
 
 			const counterModel = getByChatId(dialog.chatId);
-			if (counterModel?.isMuted)
+			if (isMutedRow(counterModel, muteRuleSet))
 			{
 				continue;
 			}
 
 			const mainCounter = getCounterByChatId(dialog.chatId);
-			const childCounters = getNumberChildCounters(dialog.chatId);
+			const childCounters = getNumberChildCounters(dialog.chatId, muteRuleSet);
 			const totalCounter = mainCounter + childCounters;
 			if (totalCounter > 0)
 			{
@@ -56,7 +84,7 @@ jn.define('im/messenger/model/recent/resolvers', (require, exports, module) => {
 		const counterMarkedAsUnread = rootGetters['counterModel/getCounterMarkedAsUnread']();
 		for (const counterModel of counterMarkedAsUnread)
 		{
-			if (counterModel?.isMuted)
+			if (isMutedRow(counterModel, muteRuleSet))
 			{
 				continue;
 			}

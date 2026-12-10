@@ -11,7 +11,18 @@ use Bitrix\Main;
 final class UserAccessItem extends Main\Access\User\UserModel
 {
 	private ?array $permissions = null;
+	/** @var array<int, array{groups: array<int, int[]>, cells: array<string, int[]>}>|null */
+	private ?array $tableRightsByRole = null;
 	private ?bool $isAdminResolved = null;
+
+	/**
+	 * Drops the model kept for the rest of the request, so the next access check reads roles and permissions anew.
+	 */
+	public static function forget(int $userId): void
+	{
+		// The key repeats the one of UserModel::createFromId.
+		unset(static::$cache['USER_' . static::class . '_' . $userId]);
+	}
 
 	public function isAdmin(): bool
 	{
@@ -105,6 +116,34 @@ final class UserAccessItem extends Main\Access\User\UserModel
 	}
 
 	/**
+	 * Makes the next check read the rights of the roles again, after they were saved within the same hit.
+	 *
+	 * @return void
+	 */
+	public function forgetPermissions(): void
+	{
+		$this->permissions = null;
+		$this->tableRightsByRole = null;
+	}
+
+	/**
+	 * Returns the rights of the table axis split by the roles of the user.
+	 *
+	 * A cell of a role replaces the group rights of that very role only, and the united map has forgotten
+	 * which role gave which value. The split is gathered by the same query as the map.
+	 *
+	 * The links of the cells to row rules go to "rules": the ids of the rules by the code of the table.
+	 *
+	 * @return array<int, array{groups: array<int, int[]>, cells: array<string, int[]>, rules: array<string, int[]>}>
+	 */
+	public function getTableRightsByRole(): array
+	{
+		$this->getPermissions();
+
+		return $this->tableRightsByRole ?? [];
+	}
+
+	/**
 	 * Returns permission list in format ['permission_id' => 1 or 0].
 	 *
 	 * @return array
@@ -117,6 +156,7 @@ final class UserAccessItem extends Main\Access\User\UserModel
 		}
 
 		$this->permissions = [];
+		$this->tableRightsByRole = [];
 		$roles = $this->getRoles();
 
 		if (empty($roles))
@@ -127,6 +167,7 @@ final class UserAccessItem extends Main\Access\User\UserModel
 		$query = PermissionTable::query();
 
 		$permissions = $query
+			->addSelect('ROLE_ID')
 			->addSelect('PERMISSION_ID')
 			->addSelect('VALUE')
 			->whereIn('ROLE_ID', $roles)
@@ -135,7 +176,33 @@ final class UserAccessItem extends Main\Access\User\UserModel
 		while ($permission = $permissions->fetch())
 		{
 			$permissionId = $permission['PERMISSION_ID'];
+			// Links of the cells to row rules are extra data of a table right, not a part of this map.
+			$ruleTableCode = PermissionDictionary::getTableCodeFromRulePermission($permissionId);
+			if ($ruleTableCode !== null)
+			{
+				// a link with a spoiled value still restricts the cell: the resolver finds no rule for it
+				$this->addTableRight((int)$permission['ROLE_ID'], 'rules', $ruleTableCode, (int)$permission['VALUE']);
+
+				continue;
+			}
+
 			$value = (int)$permission['VALUE'];
+
+			// Overrides of a role for a table are answered by the table rule, not through this map.
+			$tableCode = PermissionDictionary::getTableCodeFromCellPermission($permissionId);
+			if ($tableCode !== null)
+			{
+				$this->addTableRight((int)$permission['ROLE_ID'], 'cells', $tableCode, $value);
+
+				continue;
+			}
+
+			if (PermissionDictionary::isTableGroupPermission($permissionId))
+			{
+				$groupId = PermissionDictionary::getTableGroupIdFromPermission($permissionId);
+				$this->addTableRight((int)$permission['ROLE_ID'], 'groups', $groupId, $value);
+			}
+
 			$permissionDescription = PermissionDictionary::getPermission($permissionId);
 
 			if (
@@ -171,6 +238,12 @@ final class UserAccessItem extends Main\Access\User\UserModel
 		return $this->permissions;
 	}
 
+	private function addTableRight(int $roleId, string $kind, int|string $key, int $value): void
+	{
+		$this->tableRightsByRole[$roleId] ??= ['groups' => [], 'cells' => [], 'rules' => []];
+		$this->tableRightsByRole[$roleId][$kind][$key][] = $value;
+	}
+
 	public function canDeleteRestApp(): bool
 	{
 		$currentUser = Main\Engine\CurrentUser::get();
@@ -179,11 +252,14 @@ final class UserAccessItem extends Main\Access\User\UserModel
 	}
 
 	/**
-	 * Fills default group access permissions for roles that have edit rights.
+	 * Grants the rows of a new group of dashboards to the roles that manage the rights of that axis.
 	 *
-	 * @param int $groupId
+	 * The receiver is a role of the creator holding the right of the dashboard section: the screen is
+	 * one and the roles are common to it, so the role that may edit the rows of this axis is the role
+	 * that gets them. A group granted to nobody would show the creator "granted to nobody" over an
+	 * access he has just opened.
 	 *
-	 * @return bool
+	 * @return bool Whether anything was granted.
 	 *
 	 * @throws \Bitrix\Main\Db\SqlQueryException
 	 */
@@ -196,18 +272,7 @@ final class UserAccessItem extends Main\Access\User\UserModel
 			return false;
 		}
 
-		$query = PermissionTable::query();
-
-		$roleEditableRights = $query
-			->addSelect('ROLE_ID')
-			->addSelect('VALUE')
-			->whereIn('ROLE_ID', $roles)
-			->where('PERMISSION_ID', PermissionDictionary::BIC_SETTINGS_EDIT_RIGHTS)
-			->where('VALUE', 1)
-			->exec()
-		;
-
-		$accessibleRoles = array_column($roleEditableRights->fetchAll(), 'ROLE_ID');
+		$accessibleRoles = $this->getRolesManagingDashboardRights($roles);
 		if (empty($accessibleRoles))
 		{
 			return false;
@@ -235,6 +300,27 @@ final class UserAccessItem extends Main\Access\User\UserModel
 	}
 
 	/**
+	 * Roles of the person that may edit the rights of the dashboard section.
+	 *
+	 * @param int[] $roles
+	 *
+	 * @return int[]
+	 */
+	private function getRolesManagingDashboardRights(array $roles): array
+	{
+		$rows = PermissionTable::query()
+			->addSelect('ROLE_ID')
+			->whereIn('ROLE_ID', $roles)
+			->where('PERMISSION_ID', PermissionDictionary::BIC_SECTION_EDIT_DASHBOARD_RIGHTS)
+			->where('VALUE', 1)
+			->exec()
+			->fetchAll()
+		;
+
+		return array_unique(array_map('intval', array_column($rows, 'ROLE_ID')));
+	}
+
+	/**
 	 * Fills default table group access permissions for roles that have edit rights.
 	 *
 	 * The operations come from the table axis: the codes of the dashboard axis would mean something
@@ -245,6 +331,11 @@ final class UserAccessItem extends Main\Access\User\UserModel
 	 * @return bool Whether anything was granted.
 	 *
 	 * @throws \Bitrix\Main\Db\SqlQueryException
+	 *
+	 * @deprecated No caller left: a new table group is opened to nobody. The role that holds the
+	 *             rights of the table axis carries no right 4, so the selection below would find no
+	 *             role anyway. Kept as the counterpart of fillDefaultGroupAccess() until the axis
+	 *             decides how a new table group is opened.
 	 */
 	public function fillDefaultTableGroupAccess(int $groupId): bool
 	{

@@ -68,6 +68,9 @@ jn.define('im/messenger/const/recent', (require, exports, module) => {
 	// matches RecentTab.openlines ('lines').
 	// The "All" folder has a tab of its own but no recent section: its content is
 	// resolved into a SET of member sections, so it is absent from RecentTab.
+	// The "Meetings" folder shares NavigationTabId.calendar with the nested meetings tab of a
+	// project: the id is the name of a list of meetings, and the scope is told apart by the
+	// nested navigation being open, not by the id. The hidden 'meetingRoot' source gets no tab.
 	const NavigationTabByFolderCode = Object.freeze({
 		all: NavigationTabId.all,
 		default: NavigationTabId.chats,
@@ -77,7 +80,14 @@ jn.define('im/messenger/const/recent', (require, exports, module) => {
 		tasksTask: NavigationTabId.task,
 		vibecodeApp: NavigationTabId.vibecodeApp,
 		lines: NavigationTabId.openlines,
+		meeting: NavigationTabId.calendar,
 	});
+
+	// Folders the server never lets take a notification rule (`MuteService::setMuted()`): 'all' owns
+	// no rule of its own, the open-channel showcase lists no section of the recent list for a rule
+	// to cover, and the list of open lines ('lines', the rest code of the folder) follows no rule of
+	// a folder. A rule such a folder still carries is ignored on the server and here as well.
+	const UnmutableFolderCodes = Object.freeze(['all', 'openChannel', 'lines']);
 
 	const MessageStatus = Object.freeze({
 		received: 'received',
@@ -98,6 +108,7 @@ jn.define('im/messenger/const/recent', (require, exports, module) => {
 		RecentTabByNavigationTab,
 		NavigationTabByRecentTab,
 		NavigationTabByFolderCode,
+		UnmutableFolderCodes,
 		MessageStatus,
 		SubTitleIconType,
 	};

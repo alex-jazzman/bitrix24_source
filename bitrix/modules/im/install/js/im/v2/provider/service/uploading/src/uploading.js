@@ -1,4 +1,4 @@
-import { Type } from 'main.core';
+import { Runtime, Type } from 'main.core';
 import { type BaseEvent, EventEmitter } from 'main.core.events';
 import { FileOrigin, FileStatus as UploaderFileStatus, isResizableImage, type UploaderFile, type UploaderError } from 'ui.uploader.core';
 import { type Store } from 'ui.vue3.vuex';
@@ -15,11 +15,17 @@ import { type ImModelChat, type ImModelUser, type ImModelMessage } from 'im.v2.m
 import { SendingService } from 'im.v2.provider.service.sending';
 
 import { type UploaderWrapperFileOptions } from './classes/types/uploader-wrapper';
+import { SendBatch } from './classes/send-batch';
 import { UploaderWrapper } from './classes/uploader-wrapper';
 import {
 	type CommitFileParams,
 	type FileCommitParams,
 	type FileParams,
+	type RegisterSendBatchParams,
+	type RetryBatchUpload,
+	type RetryBatchUploadParams,
+	type RetryBatchUploadResult,
+	type SendBatchDiskEntry,
 	type UploadFilesParams,
 	type PreviewSession,
 	type PreviewSessionOrigin,
@@ -50,6 +56,8 @@ type UploadCompletion = {
 };
 
 const EVENT_NAMESPACE = 'BX.Messenger.v2.Service.UploadingService';
+const UPLOAD_LIMIT_ERROR_EXTENSION = 'im.v2.component.message.upload-limit-error';
+const UPLOAD_LIMIT_ERROR_PRELOAD_TIMEOUT = 1500;
 
 const PREVIEW_SESSION_MAX_PARALLEL_UPLOADS = 1;
 const PREVIEW_SESSION_MAX_PARALLEL_LOADS = 10;
@@ -78,10 +86,12 @@ export const VoiceSendFailure = Object.freeze({
 	unknown: 'unknown',
 });
 
-// only the code that names the quota itself: a refused write (`SAVE_FILE_FAILED`) answers for the
-// rights of the directory and for a rejected file just as well, and sending the user to free up disk
-// space would be wrong for either
-const NO_SPACE_ERROR_CODES = new Set(['QUOTA_BAD']);
+// only the codes that name the quota itself. The publication refuses with `DISK_QUOTA_EXCEEDED`, and so
+// does the upload once disk normalizes it; an older disk still answers `QUOTA_BAD` there, and the modules
+// of a box are updated apart, so both codes have to be recognized. A refused write (`SAVE_FILE_FAILED`)
+// answers for the rights of the directory and for a rejected file just as well, and sending the user to
+// free up disk space would be wrong for either
+const NO_SPACE_ERROR_CODES = new Set(['QUOTA_BAD', 'DISK_QUOTA_EXCEEDED']);
 
 // the client stage of the recording is capped higher than the default limit of the portal, so a long
 // record can be refused by size alone
@@ -116,6 +126,9 @@ export class UploadingService extends EventEmitter
 	#isRequestingDiskFolderId: boolean = false;
 	#diskFolderIdRequestPromise: { [string]: Promise } = {};
 	#uploaderWrappers: Map<string, UploaderWrapper> = new Map();
+	#batches: Map<string, SendBatch> = new Map();
+	#batchIdsByUploaderId: Map<string, string> = new Map();
+	#retryingBatchIds: Set<string> = new Set();
 	// keyed by the scope of the batch (#getPreviewSessionScopeKey), not by the dialog alone
 	#previewSessions: Map<string, PreviewSession> = new Map();
 	// keyed the same way: the two scopes of a dialog may be composing a batch at the same time
@@ -160,6 +173,149 @@ export class UploadingService extends EventEmitter
 		this.#store = Core.getStore();
 		this.#restClient = Core.getRestClient();
 		this.#sendingService = SendingService.getInstance();
+	}
+
+	registerSendBatch(params: RegisterSendBatchParams): ?SendBatch
+	{
+		const {
+			id,
+			dialogId,
+			uploaderIds,
+			diskEntries = [],
+			holderUploaderIds = [],
+		} = params;
+
+		if (!Type.isArrayFilled(uploaderIds) && !Type.isArrayFilled(diskEntries))
+		{
+			return null;
+		}
+
+		// a voice record answers for itself in the panel it was sent from: a group would take the refusal
+		// away from that panel and leave the record standing in the feed as a message nobody can repeat
+		if (uploaderIds.some((uploaderId: string) => this.#isVoiceRecordUploader(uploaderId)))
+		{
+			return null;
+		}
+
+		this.releaseSendBatch(id);
+
+		const tempMessageIds: Array<string> = [];
+		uploaderIds.forEach((uploaderId: string) => {
+			const tempMessageId: ?string = this.#uploaderWrappers.get(uploaderId)?.getCustomData('tempMessageId');
+			if (Type.isStringFilled(tempMessageId))
+			{
+				tempMessageIds.push(tempMessageId);
+			}
+		});
+
+		const batch = new SendBatch({
+			id,
+			dialogId,
+			uploaderIds,
+			tempMessageIds,
+			diskEntries,
+			binarySnapshot: [],
+			text: '',
+			replyId: null,
+			state: 'uploading',
+			errorCode: null,
+			infoHelperCode: null,
+		});
+
+		this.#batches.set(id, batch);
+		[...uploaderIds, ...holderUploaderIds].forEach((uploaderId: string) => {
+			this.#batchIdsByUploaderId.set(uploaderId, id);
+		});
+
+		return batch;
+	}
+
+	getSendBatch(id: string): ?SendBatch
+	{
+		return this.#batches.get(id);
+	}
+
+	releaseSendBatch(id: string): ?SendBatch
+	{
+		const batch: ?SendBatch = this.#batches.get(id);
+		if (!batch)
+		{
+			return null;
+		}
+
+		this.#batches.delete(id);
+		this.#batchIdsByUploaderId.forEach((batchId: string, uploaderId: string) => {
+			if (batchId === id)
+			{
+				this.#batchIdsByUploaderId.delete(uploaderId);
+			}
+		});
+
+		return batch;
+	}
+
+	discardFailedSendBatch(id: string): Promise<boolean>
+	{
+		const batch: ?SendBatch = this.#batches.get(id);
+		if (!batch || batch.getState() !== 'failed')
+		{
+			return Promise.resolve(false);
+		}
+
+		const currentDiscard: ?Promise<boolean> = batch.getDiscardPromise();
+		if (currentDiscard)
+		{
+			return currentDiscard;
+		}
+
+		batch.requestDiscard();
+		const discard: Promise<boolean> = this.#finalizeFailedSendBatchDiscard(batch);
+		batch.setDiscardPromise(discard);
+
+		return discard;
+	}
+
+	async #finalizeFailedSendBatchDiscard(batch: SendBatch): Promise<boolean>
+	{
+		if (!await this.#ensureFailedSendBatchRollback(batch))
+		{
+			batch.cancelDiscard();
+			batch.clearDiscardPromise();
+
+			return false;
+		}
+
+		if (this.#batches.get(batch.getId()) !== batch)
+		{
+			return false;
+		}
+
+		const holderIds: Array<string> = this.#getSendBatchHolderIds(batch.getId());
+		batch.setBinarySnapshot([]);
+		this.releaseSendBatch(batch.getId());
+		holderIds.forEach((uploaderId: string) => {
+			if (this.#uploaderWrappers.has(uploaderId))
+			{
+				this.#destroyUploader(uploaderId);
+			}
+		});
+
+		return true;
+	}
+
+	#getSendBatchByUploaderId(uploaderId: string): ?SendBatch
+	{
+		const batchId: ?string = this.#batchIdsByUploaderId.get(uploaderId);
+
+		return batchId ? this.#batches.get(batchId) : null;
+	}
+
+	#associateUploaderWithBatch(uploaderId: string, batchId: string)
+	{
+		if (this.#batches.has(batchId))
+		{
+			this.#batchIdsByUploaderId.set(uploaderId, batchId);
+		}
 	}
 
 	// eslint-disable-next-line max-lines-per-function
@@ -280,6 +436,14 @@ export class UploadingService extends EventEmitter
 				[UploaderWrapper.Event.onFileUploadError]: (event: BaseEvent) => {
 					const { error, file } = event.getData();
 					const target = event.getTarget();
+					const batch: ?SendBatch = this.#getSendBatchByUploaderId(uploaderId);
+
+					if (batch)
+					{
+						void this.#failSendBatch(batch, error);
+
+						return;
+					}
 
 					// a record that did not reach the chat goes back to the panel it was sent from,
 					// so the message shown to the sender leaves the feed instead of standing in it
@@ -317,9 +481,8 @@ export class UploadingService extends EventEmitter
 					Logger.error('UploadingService: upload error', error);
 					this.emit(UploadingService.event.uploadError);
 
-					this.#uploadingId = null;
-					this.#processQueue();
 					this.stop(uploaderId);
+					this.#releaseQueueSlot(uploaderId);
 				},
 				[UploaderWrapper.Event.onFileUploadCancel]: (event: BaseEvent) => {
 					const { tempFileId } = event.getData();
@@ -327,10 +490,10 @@ export class UploadingService extends EventEmitter
 					this.emit(UploadingService.event.uploadCancel);
 				},
 				[UploaderWrapper.Event.onUploadComplete]: async (event: BaseEvent) => {
-					this.#uploadingId = null;
-					this.#processQueue();
+					this.#releaseQueueSlot(uploaderId);
 
 					const target: UploaderWrapper = event.getTarget();
+					const batch: ?SendBatch = this.#getSendBatchByUploaderId(uploaderId);
 					if (!target.isAllCompleted())
 					{
 						// the save of an edit waits for this batch, and a queue that ended with a failure never
@@ -350,6 +513,14 @@ export class UploadingService extends EventEmitter
 					// a repeat sends the batch up again, and the promises just waited for must not be waited for twice
 					uploadPreviewPromises.length = 0;
 					uploadAllComplete.resolve();
+
+					if (batch)
+					{
+						batch.markUploaderSettled(uploaderId);
+						await this.#commitSendBatch(batch);
+
+						return;
+					}
 
 					// the holder of an edit outlives its upload: its file ids go into the composition of the update
 					if (isMessageEdit)
@@ -983,60 +1154,432 @@ export class UploadingService extends EventEmitter
 		});
 	}
 
-	sendDiskFilesFromPreview(params: {
+	async sendDiskFilesFromPreview(params: {
 		files: UploaderFile[],
 		dialogId: string,
 		text?: string,
 		replyId?: number,
 		sendAsFile?: boolean,
-	})
+		uploadingId?: string,
+	}): Promise<?string>
 	{
-		const { files, dialogId, text = '', replyId, sendAsFile = false } = params;
+		const { files, dialogId, text = '', replyId, sendAsFile = false, uploadingId = null } = params;
 		if (!Type.isArrayFilled(files))
 		{
-			return;
+			return null;
 		}
 
 		const chatId = this.#getDialog(dialogId).chatId;
-		const uploaderId = this.getUploaderIdByFileId(files[0].getId());
-
-		files.forEach((file: UploaderFile, index: number) => {
+		const holderUploaderId: ?string = this.getUploaderIdByFileId(files[0].getId());
+		const diskEntries: Array<SendBatchDiskEntry> = files.map((file: UploaderFile) => {
 			const diskFileId: string = file.getCustomData('diskFileId');
-			const realFileId: string = diskFileId.toString().slice(1); // 'n123' => '123'
+
+			return {
+				temporaryFileId: file.getId(),
+				realFileId: diskFileId.toString().slice(1), // 'n123' => '123'
+			};
+		});
+
+		const sourceBatch: ?SendBatch = holderUploaderId
+			? this.#getSendBatchByUploaderId(holderUploaderId)
+			: null;
+		const batch: ?SendBatch = this.#getOrCreateSendBatchForDiskFiles({
+			uploadingId,
+			sourceBatch,
+			dialogId,
+			diskEntries,
+			holderUploaderId,
+		});
+
+		if (!batch)
+		{
+			return null;
+		}
+
+		batch.setMessageContext(text, replyId);
+
+		try
+		{
+			await this.#prepareDiskMessages({ batch, files, diskEntries, chatId, dialogId, text, replyId, sendAsFile });
+			await this.#commitSendBatch(batch);
+		}
+		catch (error)
+		{
+			Logger.error('UploadingService: failed to prepare disk files for a send batch', error);
+			await this.#failSendBatch(batch, error);
+			throw error;
+		}
+
+		return batch.getId();
+	}
+
+	#getOrCreateSendBatchForDiskFiles(params: {
+		uploadingId: ?string,
+		sourceBatch: ?SendBatch,
+		dialogId: string,
+		diskEntries: Array<SendBatchDiskEntry>,
+		holderUploaderId: ?string,
+	}): ?SendBatch
+	{
+		const { uploadingId, sourceBatch, dialogId, diskEntries, holderUploaderId } = params;
+		const batch: ?SendBatch = uploadingId ? this.getSendBatch(uploadingId) : sourceBatch;
+
+		if (batch)
+		{
+			if (sourceBatch && sourceBatch.getId() !== batch.getId())
+			{
+				this.releaseSendBatch(sourceBatch.getId());
+			}
+
+			batch.addDiskEntries(diskEntries);
+			if (holderUploaderId)
+			{
+				this.#associateUploaderWithBatch(holderUploaderId, batch.getId());
+			}
+
+			return batch;
+		}
+
+		if (sourceBatch)
+		{
+			this.releaseSendBatch(sourceBatch.getId());
+		}
+
+		return this.registerSendBatch({
+			id: uploadingId ?? Utils.text.getUuidV4(),
+			dialogId,
+			uploaderIds: [],
+			diskEntries,
+			holderUploaderIds: holderUploaderId ? [holderUploaderId] : [],
+		});
+	}
+
+	async #prepareDiskMessages(params: {
+		batch: SendBatch,
+		files: UploaderFile[],
+		diskEntries: Array<SendBatchDiskEntry>,
+		chatId: number,
+		dialogId: string,
+		text: string,
+		replyId: ?number,
+		sendAsFile: boolean,
+	}): Promise<void>
+	{
+		const { batch, files, diskEntries, chatId, dialogId, text, replyId, sendAsFile } = params;
+		for (const [index, file] of files.entries())
+		{
 			const temporaryFileId: string = file.getId();
+			if (batch.hasDiskCommitParams(temporaryFileId))
+			{
+				continue;
+			}
+
+			const diskEntry: ?SendBatchDiskEntry = diskEntries.find((entry: SendBatchDiskEntry) => {
+				return entry.temporaryFileId === temporaryFileId;
+			});
+			if (!diskEntry)
+			{
+				continue;
+			}
+
 			const tempMessageId: string = Utils.text.getUuidV4();
-			// the caption belongs to the first message of the series, and the same text has to reach both
-			// the record shown in the chat and the publication, otherwise it dies with the page
+			// on this path the disk half of a mixed send is created before the local one, so the first
+			// message of the group is a disk one and the caption belongs to it
 			const messageText: string = index === 0 ? text : '';
 
-			const message = {
+			// eslint-disable-next-line no-await-in-loop
+			await this.#sendingService.sendMessageWithFiles({
 				tempMessageId,
 				fileIds: [temporaryFileId],
 				dialogId,
 				text: messageText,
 				replyId,
-			};
+			});
 
-			this.#sendingService.sendMessageWithFiles(message).then(() => {
-				this.commitFile({
-					chatId,
-					temporaryFileId,
-					tempMessageId,
-					realFileId,
-					fromDisk: true,
-					messageText,
-					sendAsFile,
-					replyId,
-				});
-			}).catch((error) => {
-				console.error('UploadingService: sendDiskFilesFromPreview error:', error);
+			batch.setDiskCommitParams({
+				chatId,
+				temporaryFileId,
+				tempMessageId,
+				realFileId: diskEntry.realFileId,
+				fromDisk: true,
+				messageText,
+				sendAsFile,
+				replyId,
+			});
+		}
+	}
+
+	async #commitSendBatch(batch: SendBatch): Promise<void>
+	{
+		if (!batch.startCommitting())
+		{
+			return;
+		}
+
+		for (const uploaderId of batch.getUploaderIds())
+		{
+			try
+			{
+				// eslint-disable-next-line no-await-in-loop
+				await this.commitMessage(uploaderId, true);
+				batch.markUploaderPublished(uploaderId);
+			}
+			catch (error)
+			{
+				// eslint-disable-next-line no-await-in-loop
+				await this.#failSendBatch(batch, error);
+
+				return;
+			}
+		}
+
+		for (const commitParams of batch.getDiskCommitParams())
+		{
+			try
+			{
+				// eslint-disable-next-line no-await-in-loop
+				await this.commitFile(commitParams, true);
+				batch.markDiskEntryPublished(commitParams.temporaryFileId);
+			}
+			catch (error)
+			{
+				// eslint-disable-next-line no-await-in-loop
+				await this.#failSendBatch(batch, error);
+
+				return;
+			}
+		}
+
+		batch.markDone();
+		const holderIds: Array<string> = this.#getSendBatchHolderIds(batch.getId());
+		this.releaseSendBatch(batch.getId());
+
+		holderIds.forEach((uploaderId: string) => {
+			if (this.#uploaderWrappers.has(uploaderId))
+			{
+				this.#destroyUploader(uploaderId);
+			}
+		});
+	}
+
+	#failSendBatch(batch: SendBatch, error): Promise<void>
+	{
+		const restError = Type.isFunction(error?.error) ? error.error()?.ex : null;
+		const errorCode: ?string = Type.isFunction(error?.getCode) ? error.getCode() : (restError?.error ?? null);
+		const customData = Type.isFunction(error?.getCustomData) ? error.getCustomData() : restError;
+		const infoHelperCode: ?string = customData?.infoHelperCode ?? null;
+		if (!batch.fail(errorCode, infoHelperCode))
+		{
+			return batch.waitForFailureFinalization();
+		}
+
+		const failureFinalization: Promise<void> = this.#finalizeFailedSendBatch(batch, error);
+		batch.setFailureFinalization(failureFinalization);
+
+		return failureFinalization;
+	}
+
+	async #finalizeFailedSendBatch(batch: SendBatch, error): Promise<void>
+	{
+		const errorCode: ?string = batch.getErrorCode();
+
+		if (NO_SPACE_ERROR_CODES.has(errorCode))
+		{
+			await this.#preloadQuotaErrorComponent();
+			this.#setQuotaErrorMessage(batch);
+		}
+		else
+		{
+			const [firstTempMessageId, ...otherTempMessageIds] = this.#getUnpublishedSendBatchTempMessageIds(batch);
+			if (firstTempMessageId)
+			{
+				this.#setMessageError(firstTempMessageId, batch.getId());
+			}
+			otherTempMessageIds.forEach((tempMessageId: string) => {
+				this.#deleteLoadingMessage(tempMessageId);
+			});
+		}
+
+		batch.getUnpublishedUploaderIds().forEach((uploaderId: string) => {
+			this.getFiles(uploaderId).forEach((file: UploaderFile) => {
+				this.#updateFileProgress(file.getId(), 0, FileStatus.error);
 			});
 		});
 
-		if (uploaderId)
+		if (errorCode === 'MAX_FILE_SIZE_EXCEEDED')
 		{
-			this.#destroyUploader(uploaderId);
+			Notifier.file.handleUploadError(error);
 		}
+
+		Logger.error('UploadingService: send batch failed', error);
+		this.emit(UploadingService.event.uploadError);
+
+		const uploaderIds: Set<string> = new Set(batch.getUploaderIds());
+		this.#queue = this.#queue.filter((uploaderId: string) => !uploaderIds.has(uploaderId));
+
+		const activeUploadSettlements: Array<Promise<void>> = batch.getUploaderIds().map(async (uploaderId: string) => {
+			const uploaderWrapper: ?UploaderWrapper = this.#uploaderWrappers.get(uploaderId);
+			this.#settleUploadCompletion(
+				uploaderId,
+				new Error('UploadingService: the send batch failed'),
+			);
+
+			await (uploaderWrapper?.stopAndWaitForActiveUploads() ?? Promise.resolve());
+		});
+
+		try
+		{
+			await Promise.all(activeUploadSettlements);
+		}
+		finally
+		{
+			uploaderIds.forEach((uploaderId: string) => this.#releaseQueueSlot(uploaderId));
+			await this.#rollbackSendBatch(batch);
+		}
+	}
+
+	// the banner is the only message component loaded on demand, so the row it takes over stays
+	// empty for the whole round trip unless the extension is there beforehand. The swap stays in
+	// front of the rest of the finalization on purpose: deferred, it would race a retry and a
+	// discard. That puts this wait in front of the single upload slot and of the "sending file"
+	// indicator, so it is capped short — a slower network just gets the previous behaviour back
+	async #preloadQuotaErrorComponent(): Promise<void>
+	{
+		let capTimeoutId = null;
+		const load: Promise<mixed> = Runtime.loadExtension(UPLOAD_LIMIT_ERROR_EXTENSION)
+			.catch((error) => {
+				Logger.error('UploadingService: failed to preload the quota error banner', error);
+			});
+		const cap: Promise<void> = new Promise((resolve: () => void) => {
+			capTimeoutId = setTimeout(resolve, UPLOAD_LIMIT_ERROR_PRELOAD_TIMEOUT);
+		});
+
+		try
+		{
+			await Promise.race([load, cap]);
+		}
+		finally
+		{
+			clearTimeout(capTimeoutId);
+		}
+	}
+
+	#setQuotaErrorMessage(batch: SendBatch): void
+	{
+		const [firstTempMessageId, ...otherTempMessageIds] = this.#getUnpublishedSendBatchTempMessageIds(batch);
+		if (!firstTempMessageId)
+		{
+			return;
+		}
+
+		void this.#store.dispatch('messages/update', {
+			id: firstTempMessageId,
+			fields: {
+				error: true,
+				componentId: 'UploadLimitErrorMessage',
+				componentParams: {
+					batchId: batch.getId(),
+				},
+			},
+		});
+
+		otherTempMessageIds.forEach((tempMessageId: string) => {
+			this.#deleteLoadingMessage(tempMessageId);
+		});
+	}
+
+	#getUnpublishedSendBatchTempMessageIds(batch: SendBatch): Array<string>
+	{
+		const uploaderMessageIds: Array<string> = batch.getUnpublishedUploaderIds()
+			.map((uploaderId: string) => this.#uploaderWrappers.get(uploaderId)?.getCustomData('tempMessageId'))
+			.filter((tempMessageId: ?string) => Type.isStringFilled(tempMessageId));
+		const diskMessageIds: Array<string> = batch.getUnpublishedDiskCommitParams().map((params: FileCommitParams) => {
+			return params.tempMessageId;
+		});
+
+		return [...new Set([...uploaderMessageIds, ...diskMessageIds])];
+	}
+
+	#deleteLoadingMessage(tempMessageId: string): void
+	{
+		void this.#store.dispatch('messages/deleteLoadingMessageByMessageId', {
+			messageId: tempMessageId,
+		});
+	}
+
+	async #rollbackSendBatch(batch: SendBatch): Promise<void>
+	{
+		const unpublishedUploaderIds: Array<string> = batch.getUnpublishedUploaderIds();
+		const files: Array<UploaderFile> = unpublishedUploaderIds.flatMap((uploaderId: string) => {
+			return this.getFiles(uploaderId);
+		});
+		const binaries: Array<File> = files
+			.map((file: UploaderFile) => file.getBinary())
+			.filter((binary: ?File) => Type.isFile(binary));
+
+		batch.captureBinarySnapshot(binaries);
+
+		const cleanupResults = await Promise.all(unpublishedUploaderIds.map((uploaderId: string) => {
+			return this.#uploaderWrappers.get(uploaderId)?.removeUploadedClientFiles();
+		}).map((cleanup: ?Promise<void>) => {
+			return Promise.resolve(cleanup).then(
+				() => ({ success: true, error: null }),
+				(error) => ({ success: false, error }),
+			);
+		}));
+		const failedCleanup = cleanupResults.find((result) => result.success === false);
+		if (failedCleanup)
+		{
+			throw failedCleanup.error;
+		}
+	}
+
+	async #ensureFailedSendBatchRollback(batch: SendBatch): Promise<boolean>
+	{
+		const failureFinalization = batch.waitForFailureFinalization();
+		try
+		{
+			await failureFinalization;
+
+			return true;
+		}
+		catch (error)
+		{
+			Logger.error('UploadingService: retrying failed send batch rollback', error);
+		}
+
+		if (batch.waitForFailureFinalization() !== failureFinalization)
+		{
+			return this.#ensureFailedSendBatchRollback(batch);
+		}
+
+		const rollback = this.#rollbackSendBatch(batch);
+		batch.setFailureFinalization(rollback);
+		try
+		{
+			await rollback;
+
+			return true;
+		}
+		catch (error)
+		{
+			Logger.error('UploadingService: failed to retry send batch rollback', error);
+
+			return false;
+		}
+	}
+
+	#getSendBatchHolderIds(batchId: string): Array<string>
+	{
+		const holderIds: Array<string> = [];
+		this.#batchIdsByUploaderId.forEach((currentBatchId: string, uploaderId: string) => {
+			if (currentBatchId === batchId)
+			{
+				holderIds.push(uploaderId);
+			}
+		});
+
+		return holderIds;
 	}
 
 	getFiles(uploaderId): UploaderFile[]
@@ -1049,6 +1592,17 @@ export class UploadingService extends EventEmitter
 	#addToQueue(uploaderId: string)
 	{
 		this.#queue.push(uploaderId);
+		this.#processQueue();
+	}
+
+	#releaseQueueSlot(uploaderId: string)
+	{
+		if (this.#uploadingId !== uploaderId)
+		{
+			return;
+		}
+
+		this.#uploadingId = null;
 		this.#processQueue();
 	}
 
@@ -1159,15 +1713,10 @@ export class UploadingService extends EventEmitter
 
 	#appendReplyId(payload: Object, replyId: ?number): Object
 	{
-		if (replyId > 0)
-		{
-			payload.reply_id = replyId;
-		}
-
-		return payload;
+		return replyId > 0 ? { ...payload, reply_id: replyId } : payload;
 	}
 
-	commitFile(params: FileCommitParams)
+	async commitFile(params: FileCommitParams, throwOnError: boolean = false): Promise<boolean>
 	{
 		const { temporaryFileId, tempMessageId, chatId, realFileId, fromDisk, messageText = '', sendAsFile = false, replyId } = params;
 
@@ -1190,12 +1739,29 @@ export class UploadingService extends EventEmitter
 			...fileIdParams,
 		};
 
-		this.#restClient.callMethod(RestMethod.imDiskFileCommit, this.#appendReplyId(payload, replyId)).catch((result) => {
-			this.#setMessageError(tempMessageId);
-			this.#updateFileProgress(temporaryFileId, 0, FileStatus.error);
-			this.#notifyCommitError(result);
+		try
+		{
+			await this.#restClient.callMethod(RestMethod.imDiskFileCommit, this.#appendReplyId(payload, replyId));
+		}
+		catch (result)
+		{
+			if (!throwOnError)
+			{
+				this.#setMessageError(tempMessageId);
+				this.#updateFileProgress(temporaryFileId, 0, FileStatus.error);
+				this.#notifyCommitError(result);
+			}
 			console.error('commitFile error', result);
-		});
+
+			if (throwOnError)
+			{
+				throw result;
+			}
+
+			return false;
+		}
+
+		return true;
 	}
 
 	#notifyCommitError(result): void
@@ -1216,7 +1782,7 @@ export class UploadingService extends EventEmitter
 	 * gets the error flag right here, the way the disk path does it, and the caller learns whether the
 	 * batch reached the chat.
 	 */
-	async commitMessage(uploaderId: string): Promise<boolean>
+	async commitMessage(uploaderId: string, throwOnError: boolean = false): Promise<boolean>
 	{
 		const uploader: ?UploaderWrapper = this.#uploaderWrappers.get(uploaderId);
 		// the batch was given up before the publication got here: a voice record that came back to its
@@ -1249,7 +1815,15 @@ export class UploadingService extends EventEmitter
 		}
 		catch (result)
 		{
-			this.#handleMessageCommitError(uploader, result);
+			if (!throwOnError)
+			{
+				this.#handleMessageCommitError(uploader, result);
+			}
+
+			if (throwOnError)
+			{
+				throw result;
+			}
 
 			return false;
 		}
@@ -1332,6 +1906,13 @@ export class UploadingService extends EventEmitter
 		const fileParams: ?FileParams = uploader.getCustomData('fileParams');
 
 		return fileParams?.isVoiceNote === true;
+	}
+
+	#isVoiceRecordUploader(uploaderId: string): boolean
+	{
+		const uploader: ?UploaderWrapper = this.#uploaderWrappers.get(uploaderId);
+
+		return uploader ? this.#isVoiceRecordUpload(uploader) : false;
 	}
 
 	#getRestErrorCode(result): ?string
@@ -1621,13 +2202,20 @@ export class UploadingService extends EventEmitter
 	sendMessageWithFiles(params: { uploaderId: string, text: string, replyId?: number })
 	{
 		const { uploaderId, text, replyId } = params;
+		this.#getSendBatchByUploaderId(uploaderId)?.setMessageContext(text, replyId);
 
 		this.#setMessagesText(uploaderId, text);
 		this.#setMessagesReplyId(uploaderId, replyId);
 		this.#tryToSendMessage(uploaderId);
 	}
 
-	#createMessageFromFiles(uploaderId): {text: string, dialogId: string, tempMessageId: string, fileIds: [], replyId: ?number}
+	#createMessageFromFiles(uploaderId): {
+		text: string,
+		dialogId: string,
+		tempMessageId: string,
+		fileIds: [],
+		replyId: ?number,
+	}
 	{
 		const fileIds = [];
 		const files = this.getFiles(uploaderId);
@@ -1681,12 +2269,13 @@ export class UploadingService extends EventEmitter
 		return error.getCode() === 'MAX_FILE_SIZE_EXCEEDED';
 	}
 
-	#setMessageError(tempMessageId: string)
+	#setMessageError(tempMessageId: string, batchId: ?string = null)
 	{
 		void this.#store.dispatch('messages/update', {
 			id: tempMessageId,
 			fields: {
 				error: true,
+				...(batchId ? { componentParams: { batchId } } : {}),
 			},
 		});
 	}
@@ -1732,14 +2321,46 @@ export class UploadingService extends EventEmitter
 			}
 			else
 			{
-				this.#uploadingId = null;
-				this.#processQueue();
+				this.#queue = this.#queue.filter((queuedId: string) => queuedId !== uploaderId);
+				this.#releaseQueueSlot(uploaderId);
 			}
 		}
+
+		if (this.getFiles(uploaderId).length === 0)
+		{
+			void this.#dropEmptiedUploaderFromSendBatch(uploaderId);
+		}
+	}
+
+	/**
+	 * An emptied holder never reports done again, so the group has to stop counting on it:
+	 * either the rest of the group goes out now, or nothing is left of the group at all.
+	 */
+	async #dropEmptiedUploaderFromSendBatch(uploaderId: string): Promise<void>
+	{
+		const batch: ?SendBatch = this.#getSendBatchByUploaderId(uploaderId);
+		// a holder of an edit is only attached to the group, never a part of it: its own panel answers for it
+		if (!batch || !batch.hasUploader(uploaderId) || batch.getState() !== 'uploading')
+		{
+			return;
+		}
+
+		batch.dropUploader(uploaderId);
+		this.#batchIdsByUploaderId.delete(uploaderId);
+
+		if (batch.isEmpty())
+		{
+			this.releaseSendBatch(batch.getId());
+
+			return;
+		}
+
+		await this.#commitSendBatch(batch);
 	}
 
 	#destroyUploader(uploaderId: string, options: DestroyUploaderOptions = {})
 	{
+		const batchId: ?string = this.#batchIdsByUploaderId.get(uploaderId);
 		// the save of an edit waits for the verdict of the current run, and Uploader.destroy() publishes none:
 		// the refusal has to be given here, before the entry goes, or the caller waits forever
 		const destroyed = new Error('UploadingService: the batch was destroyed');
@@ -1750,14 +2371,22 @@ export class UploadingService extends EventEmitter
 		this.#uploaderWrappers.get(uploaderId).destroy(options);
 		this.#uploaderWrappers.delete(uploaderId);
 		this.#uploadCompletions.delete(uploaderId);
+		// a group that outlives this holder must not keep waiting for a verdict it will never get
+		const destroyedFrom: ?SendBatch = batchId ? this.#batches.get(batchId) : null;
+		if (destroyedFrom?.getState() === 'uploading')
+		{
+			destroyedFrom.dropUploader(uploaderId);
+		}
+		this.#batchIdsByUploaderId.delete(uploaderId);
 		this.#queue = this.#queue.filter((queuedId: string) => queuedId !== uploaderId);
 
-		// the verdict of the destroyed run never comes, so the single queue has to be let go of here
-		if (this.#uploadingId === uploaderId)
+		if (batchId && this.#getSendBatchHolderIds(batchId).length === 0)
 		{
-			this.#uploadingId = null;
-			this.#processQueue();
+			this.releaseSendBatch(batchId);
 		}
+
+		// the verdict of the destroyed run never comes, so the single queue has to be let go of here
+		this.#releaseQueueSlot(uploaderId);
 	}
 
 	async retry(uploaderId: string)
@@ -1801,5 +2430,259 @@ export class UploadingService extends EventEmitter
 		});
 
 		this.#destroyUploader(uploaderId);
+	}
+
+	async retryBatch(batchId: string, upload: RetryBatchUpload): Promise<?string>
+	{
+		const batch: ?SendBatch = this.getSendBatch(batchId);
+		if (
+			!batch
+			|| batch.getState() !== 'failed'
+			|| batch.isDiscardRequested()
+			|| this.#retryingBatchIds.has(batchId)
+		)
+		{
+			return null;
+		}
+
+		this.#retryingBatchIds.add(batchId);
+		try
+		{
+			if (!await this.#ensureFailedSendBatchRollback(batch))
+			{
+				return null;
+			}
+
+			if (batch.isDiscardRequested() || this.getSendBatch(batchId) !== batch)
+			{
+				return null;
+			}
+
+			return await this.#retryFailedBatch(batch, upload);
+		}
+		finally
+		{
+			this.#retryingBatchIds.delete(batchId);
+		}
+	}
+
+	async #retryFailedBatch(batch: SendBatch, upload: RetryBatchUpload): Promise<?string>
+	{
+		const binarySnapshot: Array<File> = batch.getBinarySnapshot();
+		const dialogId: string = batch.getDialogId();
+		// the caption belongs to the first message of the group and must not be sent twice, while the
+		// reply binds every message of the group - the way the first send does
+		const text: string = batch.hasPublishedPortions() ? '' : batch.getText();
+		const replyId: ?number = batch.getReplyId();
+		const diskEntries: Array<SendBatchDiskEntry> = batch.getUnpublishedDiskEntries();
+		const oldHolderIds: Array<string> = this.#getSendBatchHolderIds(batch.getId());
+		const sendAsFile: boolean = batch.getUnpublishedUploaderIds().some((uploaderId: string) => {
+			return this.#uploaderWrappers.get(uploaderId)?.getCustomData('sendAsFile') === true;
+		}) || batch.getUnpublishedDiskCommitParams().some((params: FileCommitParams) => params.sendAsFile);
+
+		const uploadResult: RetryBatchUploadResult = await this.#createRetriedUpload(upload, {
+			files: binarySnapshot,
+			dialogId,
+			autoUpload: false,
+			sendAsFile,
+		});
+		void uploadResult.uploadAllComplete.catch(() => {});
+		if (batch.isDiscardRequested())
+		{
+			this.#discardRetriedSendBatch(uploadResult);
+
+			return null;
+		}
+
+		let newBatch: ?SendBatch = null;
+		try
+		{
+			newBatch = await this.#prepareRetriedSendBatch({
+				uploadResult,
+				diskEntries,
+				text,
+				replyId,
+				sendAsFile,
+				dialogId,
+			});
+		}
+		catch (error)
+		{
+			this.#discardRetriedSendBatch(uploadResult);
+
+			throw error;
+		}
+
+		if (batch.isDiscardRequested())
+		{
+			this.#discardRetriedSendBatch(uploadResult);
+
+			return null;
+		}
+
+		try
+		{
+			await uploadResult.loadAllComplete;
+		}
+		catch (error)
+		{
+			this.#discardRetriedSendBatch(uploadResult);
+
+			throw error;
+		}
+
+		if (batch.isDiscardRequested())
+		{
+			this.#discardRetriedSendBatch(uploadResult);
+
+			return null;
+		}
+
+		this.#replaceFailedSendBatch(batch, oldHolderIds);
+		await this.#startRetriedSendBatch({ batch: newBatch, uploadResult, text, replyId });
+
+		return uploadResult.uploadingId;
+	}
+
+	async #createRetriedUpload(
+		upload: RetryBatchUpload,
+		params: RetryBatchUploadParams,
+	): Promise<RetryBatchUploadResult>
+	{
+		try
+		{
+			return await upload(params);
+		}
+		catch (error)
+		{
+			Logger.error('UploadingService: failed to recreate a send batch', error);
+
+			throw error;
+		}
+	}
+
+	#discardRetriedSendBatch(uploadResult: RetryBatchUploadResult): void
+	{
+		const batch: ?SendBatch = this.getSendBatch(uploadResult.uploadingId);
+		batch?.getDiskCommitParams().forEach((params: FileCommitParams) => {
+			this.#deleteLoadingMessage(params.tempMessageId);
+		});
+		this.releaseSendBatch(uploadResult.uploadingId);
+		uploadResult.uploaderIds.forEach((uploaderId: string) => {
+			if (this.#uploaderWrappers.has(uploaderId))
+			{
+				this.#destroyUploader(uploaderId);
+			}
+		});
+	}
+
+	#replaceFailedSendBatch(batch: SendBatch, oldHolderIds: Array<string>): void
+	{
+		this.#getUnpublishedSendBatchTempMessageIds(batch).forEach((tempMessageId: string) => {
+			this.#deleteLoadingMessage(tempMessageId);
+		});
+		this.releaseSendBatch(batch.getId());
+		oldHolderIds.forEach((uploaderId: string) => {
+			if (this.#uploaderWrappers.has(uploaderId))
+			{
+				this.#destroyUploader(uploaderId);
+			}
+		});
+	}
+
+	async #startRetriedSendBatch(params: {
+		batch: SendBatch,
+		uploadResult: RetryBatchUploadResult,
+		text: string,
+		replyId: ?number,
+	}): Promise<void>
+	{
+		const { batch, uploadResult, text, replyId } = params;
+		uploadResult.uploaderIds.forEach((uploaderId: string, index: number) => {
+			this.sendMessageWithFiles({
+				uploaderId,
+				text: index === 0 ? text : '',
+				replyId,
+			});
+		});
+
+		if (uploadResult.uploaderIds.length === 0)
+		{
+			await this.#commitSendBatch(batch);
+		}
+	}
+
+	async #prepareRetriedSendBatch(params: {
+		uploadResult: RetryBatchUploadResult,
+		diskEntries: Array<SendBatchDiskEntry>,
+		text: string,
+		replyId: ?number,
+		sendAsFile: boolean,
+		dialogId: string,
+	}): Promise<SendBatch>
+	{
+		const { uploadResult, diskEntries, text, replyId, sendAsFile, dialogId } = params;
+		let newBatch: ?SendBatch = this.getSendBatch(uploadResult.uploadingId);
+		if (!newBatch && uploadResult.uploaderIds.length === 0 && Type.isArrayFilled(diskEntries))
+		{
+			newBatch = this.registerSendBatch({
+				id: uploadResult.uploadingId,
+				dialogId,
+				uploaderIds: [],
+				diskEntries,
+			});
+		}
+
+		if (!newBatch)
+		{
+			throw new Error('UploadingService: the repeated send batch was not registered');
+		}
+
+		newBatch.addDiskEntries(diskEntries);
+		newBatch.setMessageContext(text, replyId);
+		await this.#prepareRetriedDiskMessages({ batch: newBatch, text, replyId, sendAsFile });
+
+		return newBatch;
+	}
+
+	async #prepareRetriedDiskMessages(params: {
+		batch: SendBatch,
+		text: string,
+		replyId: ?number,
+		sendAsFile: boolean,
+	}): Promise<void>
+	{
+		const { batch, text, replyId, sendAsFile } = params;
+		const chatId: ?number = this.#getChatId(batch.getDialogId());
+		if (!Type.isNumber(chatId))
+		{
+			throw new TypeError('UploadingService: the repeated send batch has no chat');
+		}
+
+		for (const [index, entry] of batch.getDiskEntries().entries())
+		{
+			const tempMessageId: string = Utils.text.getUuidV4();
+			const messageText: string = batch.getUploaderIds().length === 0 && index === 0 ? text : '';
+
+			// eslint-disable-next-line no-await-in-loop
+			await this.#sendingService.sendMessageWithFiles({
+				tempMessageId,
+				fileIds: [entry.temporaryFileId],
+				dialogId: batch.getDialogId(),
+				text: messageText,
+				replyId,
+			});
+
+			batch.setDiskCommitParams({
+				chatId,
+				temporaryFileId: entry.temporaryFileId,
+				tempMessageId,
+				realFileId: entry.realFileId,
+				fromDisk: true,
+				messageText,
+				sendAsFile,
+				replyId,
+			});
+		}
 	}
 }

@@ -780,7 +780,7 @@
 			);
 		}
 
-		renderAnalysis(insights, speakerEvaluationAvailable)
+		renderAnalysis(insights)
 		{
 			const version = this.state.result?.aiOutcome?.version;
 
@@ -798,9 +798,14 @@
 					},
 				},
 				this.renderTitle(BX.message('CALL_COMPONENT_INSIGHTS')),
-				...(!speakerEvaluationAvailable
-						? [this.renderStrengthsAndWeaknesses(insights)]
-						: insights[0]?.evaluationCriteria ? [this.renderNewInsightsView(insights)] : this.renderOldInsightsView(insights)
+				// The per-speaker analysis and the deprecated flat insights both arrive as an array, the
+				// meeting-level analysis as an object, so the renderer is picked by the shape alone: the
+				// evaluation flag tells nothing about which of them the stored answer actually carries.
+				...(Array.isArray(insights)
+					? (insights[0]?.evaluationCriteria
+						? [this.renderNewInsightsView(insights)]
+						: this.renderOldInsightsView(insights))
+					: [this.renderStrengthsAndWeaknesses(insights)]
 				),
 			);
 		}
@@ -1085,10 +1090,21 @@
 			const agreements = overview?.agreements;
 			const tasks = overview?.tasks;
 			const meetings = overview?.meetings;
-			const insights = insightsData?.insights ?? (insightsData?.speakerAnalysis ?? insightsData);
+			// Speakers left unmatched to the transcription are dropped server-side, so the per-speaker array
+			// can arrive empty while the meeting-level analysis is there: keep the array only while it has
+			// items, otherwise fall back to the object holding that analysis.
+			const speakerInsights = insightsData?.insights ?? insightsData?.speakerAnalysis;
+			const insights = (Array.isArray(speakerInsights) && speakerInsights.length > 0)
+				? speakerInsights
+				: insightsData;
 			const actionItems = overview?.actionItems;
 			const trackUrl = tracks?.[0]?.url;
-			const shouldRenderAnalysis = (insights?.length > 0 || (!insights?.speakerEvaluationAvailable && !Array.isArray(insights)));
+			// Only what renderStrengthsAndWeaknesses() actually draws makes the object worth a section: the
+			// three recommendation fields live inside the weaknesses block and on their own show nothing.
+			const hasMeetingAnalysis = insights?.meetingStrengths?.length > 0
+				|| insights?.meetingWeaknesses?.length > 0
+				|| Boolean(insights?.finalRecommendations);
+			const shouldRenderAnalysis = Array.isArray(insights) ? insights.length > 0 : hasMeetingAnalysis;
 
 			const tabs = ScrollView(
 				{
@@ -1109,7 +1125,7 @@
 						},
 					},
 					...Array.from(this.tabs, ([title, { ref, isActive, name }]) => {
-						if (name === 'insights' && !insights)
+						if (name === 'insights' && !shouldRenderAnalysis)
 						{
 							return;
 						}
@@ -1180,7 +1196,7 @@
 					this.renderAgreement(),
 					this.renderCopilotScore(),
 					this.renderSummary(agreements, tasks, meetings, actionItems),
-					shouldRenderAnalysis && this.renderAnalysis(insights, insightsData.speakerEvaluationAvailable),
+					shouldRenderAnalysis && this.renderAnalysis(insights),
 					this.renderResume(trackUrl),
 					this.renderTranscribation(trackUrl),
 				),

@@ -1,6 +1,6 @@
 import { mapDtoToModel, mapModelToDto } from './mappers';
 
-export { resultService } from './result-service';
+export { resultService, ResultLoadOutcome } from './result-service';
 export type { ResultDto } from './types';
 export type { ResultId } from './types';
 

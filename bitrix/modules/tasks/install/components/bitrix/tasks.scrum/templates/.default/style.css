@@ -7,6 +7,10 @@
 	padding-right: 15px !important;
 }
 
+.tasks-scrum-wrapper .ui-actions-bar {
+	flex-wrap: wrap;
+}
+
 .tasks-scrum-side-panel-padding {
 	padding: 0 35px 0 20px !important;
 }
@@ -223,7 +227,21 @@
 	margin-bottom: 9px;
 }
 
+.tasks-scrum__content-empty--btn-backlog {
+	appearance: none;
+	font: inherit;
+	color: inherit;
+	background-color: transparent;
+	padding: 0;
+	border: none;
+	cursor: pointer;
+}
+
 .tasks-scrum__content-empty--btn-create {
+	appearance: none;
+	background-color: transparent;
+	padding: 0;
+	border: none;
 	font: 14px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
 	color: var(--tasks_scrum-white);
@@ -252,6 +270,12 @@
 .bitrix24-default-theme .tasks-scrum__content-empty--btn-create:hover,
 .bitrix24-dark-theme .tasks-scrum__content-empty--btn-create:hover {
 	border-bottom-color: var(--tasks_scrum-light-grey_alpha_60);
+}
+
+.tasks-scrum__content-empty--btn-backlog:focus-visible,
+.tasks-scrum__content-empty--btn-create:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .bitrix24-default-theme .tasks-scrum__title,
@@ -444,6 +468,45 @@
 	100% {transform: translateY(-150%);}
 }
 
+.tasks-scrum__visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.tasks-scrum__screen {
+	container-type: inline-size;
+	container-name: tasks-scrum-screen;
+}
+
+@container tasks-scrum-screen (max-width: 1080px) {
+	.tasks-scrum__scope.tasks-scrum__container {
+		flex-wrap: wrap;
+		max-height: none;
+	}
+
+	.tasks-scrum__scope.tasks-scrum__container .tasks-scrum__backlog,
+	.tasks-scrum__scope.tasks-scrum__container.--width-priority-backlog .tasks-scrum__backlog {
+		width: 100%;
+		margin-right: 0;
+		margin-bottom: var(--ui-space-stack-lg, 20px);
+	}
+
+	.tasks-scrum__scope.tasks-scrum__container .tasks-scrum__sprints {
+		width: 100%;
+	}
+
+	.tasks-scrum__scope.tasks-scrum__container .tasks-scrum__content-header {
+		flex-wrap: wrap;
+	}
+}
+
 .diskuf-extended {
 	display: block;
 	overflow: hidden;
@@ -496,6 +559,21 @@
 	z-index: 3;
 	-webkit-user-select: none;
 	        user-select: none;
+}
+
+.tasks-scrum__item:focus-visible {
+	outline: none;
+}
+
+.tasks-scrum__item:focus-visible .tasks-scrum__item--bg::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+	z-index: 1;
+	pointer-events: none;
 }
 
 .tasks-scrum__item.--short-view {
@@ -764,6 +842,11 @@
 	color: var(--tasks_scrum-blue-4);
 }
 
+.tasks-scrum__item--title:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
 .tasks-scrum__item--title.--completed {
 	text-decoration: line-through;
 }
@@ -825,8 +908,25 @@
 	padding: 2px 4px 2px 6px;
 }
 
+.tasks-scrum__item--attachment-counter,
+.tasks-scrum__item--entity-tasks {
+	appearance: none;
+	background-color: transparent;
+	text-align: inherit;
+}
+
+.tasks-scrum__item--attachment-counter.ui-label,
+.tasks-scrum__item--entity-tasks.ui-label {
+	transition: background-color 250ms linear, border-color 250ms linear;
+}
+
 .tasks-scrum__item--attachment-counter:hover {
 	cursor: pointer;
+}
+
+.tasks-scrum__item--attachment-counter:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__item--attachment-counter.ui-label {
@@ -851,12 +951,25 @@
 }
 
 .tasks-scrum__item--comment-counter {
+	appearance: none;
 	display: none;
 	margin-right: 16px;
+	box-sizing: content-box;
+	padding: 0;
+	border: none;
+	background-color: transparent;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
 }
 
 .tasks-scrum__item--comment-counter:hover {
 	cursor: pointer;
+}
+
+.tasks-scrum__item--comment-counter:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__item--comment-counter.--visible {
@@ -877,6 +990,11 @@
 
 .tasks-scrum__item--entity-tasks:hover {
 	cursor: pointer;
+}
+
+.tasks-scrum__item--entity-tasks:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__item--entity-tasks::before {
@@ -966,7 +1084,8 @@
 }
 
 .tasks-scrum__item.--full-view .tasks-scrum__item--responsible {
-	max-width: calc(100% - 50px);
+	min-width: 0;
+	max-width: 100%;
 }
 
 .tasks-scrum__item--responsible-photo {
@@ -1050,9 +1169,16 @@
 }
 
 .tasks-scrum__item--link {
+	appearance: none;
 	display: none;
 	width: 19px;
 	height: 9px;
+	box-sizing: border-box;
+	padding: 0;
+	border: none;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
 	position: absolute;
 	top: 0;
 	left: 0;
@@ -1062,7 +1188,7 @@
 	background-position: 3px 1px;
 	background-image: url("data:image/svg+xml,%3C%3Fxml version='1.0' encoding='UTF-8'%3F%3E%3Csvg width='12px' height='6px' viewBox='0 0 12 6' version='1.1' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'%3E%3Cg stroke='none' stroke-width='1' fill='none' fill-rule='evenodd'%3E%3Cg transform='translate(-3.000000, -1.000000)' fill='%23FFFFFF'%3E%3Cg transform='translate(0.000000, -0.644554)'%3E%3Cg transform='translate(0.000000, 0.644554)'%3E%3Cpath d='M9.14308383,2.00927546 L9.5005482,3.24108331 C9.45784351,3.23549853 9.41428845,3.23261742 9.37006048,3.23261742 C8.85898166,3.23261742 8.43775845,3.617335 8.38019125,4.11296976 L8.37348657,4.22919133 L8.37348657,7.38274914 C8.37348657,7.93314171 8.8196679,8.37932305 9.37006048,8.37932305 C9.8811393,8.37932305 10.3023625,7.99460547 10.3599297,7.49897071 L10.3666344,7.38274914 L10.3676594,6.60779045 C10.8461617,6.42242643 11.2016336,6.10035957 11.4340749,5.64158987 L11.4329108,7.55215946 C11.4329108,8.69144025 10.5093413,9.61500981 9.37006048,9.61500981 C8.23077969,9.61500981 7.30721013,8.69144025 7.30721013,7.55215946 L7.30721013,4.059781 C7.30721013,2.99720904 8.11059707,2.12227814 9.14308383,2.00927546 Z M9.37059186,-1.64455377 C10.5098726,-1.64455377 11.4334422,-0.720984204 11.4334422,0.418296586 L11.4334422,3.91067504 C11.4334422,5.01356354 10.5679338,5.91430173 9.47908533,5.97072132 L9.10767244,4.7027905 C9.19143272,4.72564065 9.27958779,4.73783863 9.37059186,4.73783863 C9.88167067,4.73783863 10.3028939,4.35312105 10.3604611,3.85748629 L10.3671658,3.74126472 L10.3671658,0.587706908 C10.3671658,0.0373143351 9.92098443,-0.408867003 9.37059186,-0.408867003 C8.85951304,-0.408867003 8.43828983,-0.0241494206 8.38072263,0.471485337 L8.37401794,0.587706908 L8.37299292,1.37730452 C7.89449059,1.56266854 7.53901876,1.8847354 7.30657742,2.3435051 L7.3077415,0.418296586 C7.3077415,-0.720984204 8.23131106,-1.64455377 9.37059186,-1.64455377 Z' transform='translate(9.370326, 3.985228) rotate(-270.000000) translate(-9.370326, -3.985228) '%3E%3C/path%3E%3C/g%3E%3C/g%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
 	cursor: pointer;
-	transition: .2s;
+	transition: background-color .2s;
 }
 
 .tasks-scrum__item.--linked .tasks-scrum__item--link {
@@ -1071,6 +1197,11 @@
 
 .tasks-scrum__item--link:hover {
 	background-color: var(--tasks_scrum-blue);
+}
+
+.tasks-scrum__item--link:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: -2px;
 }
 
 .tasks-scrum__item--group-mode {
@@ -1311,6 +1442,7 @@
 	bottom: 10px;
 	transform: translate(0px, 0px);
 }
+
 .tasks-scrum__input {
 	box-sizing: border-box;
 	padding: 12px 0;
@@ -1334,6 +1466,7 @@
 }
 
 .tasks-scrum__input--textarea {
+	box-sizing: border-box;
 	height: 60px;
 	grid-column: 1 / 6;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
@@ -1345,6 +1478,20 @@
 	resize: none;
 	padding: 0;
 	border: none;
+	outline: none;
+}
+
+.tasks-scrum__input--textarea:focus-visible,
+html[data-input-modality="keyboard"] .tasks-scrum__input--textarea:focus:not(:focus-visible) {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4A9DFF);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.tasks-scrum__input--textarea[data-focus-origin="pointer"]:focus-visible {
+	outline: none;
+}
+
+html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-origin="pointer"]:focus {
 	outline: none;
 }
 
@@ -1826,6 +1973,8 @@
 }
 
 .tasks-scrum__sprints--new-sprint {
+	appearance: none;
+	width: 100%;
 	box-sizing: border-box;
 	padding: 18px 20px;
 	font: 20px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
@@ -1857,6 +2006,11 @@
 	border-color: var(--tasks_scrum-light-grey_alpha_60);
 }
 
+.tasks-scrum__sprints--new-sprint:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
 .tasks-scrum__sprints--active,
 .tasks-scrum__sprints--planned {
 	margin-bottom: 24px;
@@ -1867,6 +2021,9 @@
 	margin-bottom: 0;
 }
 
+/* Visibility must stay out of the animated set of the editing mode: while it is animated the node
+   keeps computing as hidden until the transition ends, so focus() right after the class change does
+   nothing and the fade in turns into a jump. It switches at once on reveal and after the fade on hide. */
 .tasks-scrum__content-header.--editing:hover .tasks-scrum__sprint--remove,
 .tasks-scrum__content-header.--editing:hover .tasks-scrum__sprint--edit,
 .tasks-scrum__content-header.--editing .tasks-scrum__title,
@@ -1875,7 +2032,16 @@
 .tasks-scrum__content-header.--editing .tasks-scrum__sprint--info,
 .tasks-scrum__content-header.--editing .tasks-scrum__sprint--btn-run.ui-btn {
 	opacity: 0;
+	visibility: hidden;
 	pointer-events: none;
+	transition: opacity .2s, visibility 0s .2s;
+}
+
+.tasks-scrum__title,
+.tasks-scrum__sprint--edit,
+.tasks-scrum__sprint--remove,
+.tasks-scrum__sprint--info {
+	transition: all .2s, visibility 0s;
 }
 
 .tasks-scrum__title-editing {
@@ -1884,12 +2050,15 @@
 	top: 0px;
 	left: 1px;
 	opacity: 0;
-	transition: .3s;
+	visibility: hidden;
+	transition: all .3s, visibility 0s .3s;
 }
 
 .tasks-scrum__content-header.--editing .tasks-scrum__title-editing {
 	width: calc(100% - 42px);
 	opacity: 1;
+	visibility: visible;
+	transition: all .3s, visibility 0s;
 }
 
 .tasks-scrum__title-editing-input:focus,
@@ -1916,6 +2085,82 @@
 
 .sn-spaces__body-frame .tasks-scrum__container .tasks-scrum__sprints--active .tasks-scrum__sprint--btn-run.ui-btn {
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='11' viewBox='0 0 13 11'%3E%3Crect width='12' height='11' x='17.5' y='10' fill='%23FFF' fill-rule='evenodd' rx='1' transform='translate(-17 -10)'/%3E%3C/svg%3E");
+}
+
+.tasks-scrum__sprint--edit,
+.tasks-scrum__sprint--remove,
+.tasks-scrum__sprint--btn-burn-down-chart {
+	appearance: none;
+	padding: 0;
+	border: 0;
+	background-color: transparent;
+	color: inherit;
+	font: inherit;
+}
+
+.tasks-scrum__sprint--date {
+	appearance: none;
+	padding: 0;
+	border-top: 0;
+	border-right: 0;
+	border-left: 0;
+	background-color: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: inherit;
+}
+
+.tasks-scrum__sprint--edit:focus-visible,
+.tasks-scrum__sprint--remove:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs, 4px);
+}
+
+.tasks-scrum__sprint--btn-burn-down-chart:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-circle, 50%);
+}
+
+.tasks-scrum__sprint--date:focus-visible,
+.tasks-scrum__title-editing-input:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+.tasks-scrum__content-header[tabindex]:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+.tasks-scrum__content-header:not(.--editing):focus-within .tasks-scrum__sprint--edit,
+.tasks-scrum__content-header:not(.--editing):focus-within .tasks-scrum__sprint--remove {
+	opacity: 0.5;
+}
+
+.tasks-scrum__content-header:not(.--editing) .tasks-scrum__sprint--edit:focus-visible,
+.tasks-scrum__content-header:not(.--editing) .tasks-scrum__sprint--remove:focus-visible {
+	opacity: 0.9;
+}
+
+.tasks-scrum__content-header.--completed .tasks-scrum__name-container {
+	flex-wrap: nowrap;
+}
+
+/* A completed sprint renames by a click on the title, so the keyboard needs the same entry: the
+   button is rendered but stays invisible and untouchable for the mouse. The focus-within rule above
+   is overridden here on purpose - it would show the button as soon as any neighbouring control takes
+   the focus, a mouse click on the collapse arrow included. Only the button's own focus brings it up,
+   and it can get one from the keyboard alone. */
+.tasks-scrum__content-header.--completed .tasks-scrum__sprint--edit,
+.tasks-scrum__content-header.--completed:not(.--editing):focus-within .tasks-scrum__sprint--edit {
+	opacity: 0;
+	pointer-events: none;
+}
+
+.tasks-scrum__content-header.--completed:not(.--editing) .tasks-scrum__sprint--edit:focus {
+	opacity: 0.9;
 }
 
 @media (max-width: 1795px) {
@@ -2103,6 +2348,7 @@
 		display: none;
 	}
 }
+
 .tasks-scrum__sprints--completed-title {
 	font: 11px/12px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-bold, 700);
@@ -2197,6 +2443,10 @@
 	margin: -1px 0 0 0;
 	background-size: 14px;
 	opacity: 0.7;
+}
+
+.tasks-scrum__sprints--completed-btn.ui-btn:focus-visible {
+	opacity: 1;
 }
 
 .tasks-scrum__sprints--completed .tasks-scrum__content {
@@ -2403,7 +2653,6 @@
 }
 
 
-
 .tasks-scrum__action-panel--scope {
 	--tasks_scrum_action-grey: rgba(130,139,149,1);
 	--tasks_scrum_action-grey_alpha_20: rgba(130,139,149,.2);
@@ -2419,7 +2668,6 @@
 	z-index: 90;
 	text-align: center;
 	height: 0;
-	outline:none;
 }
 
 .tasks-scrum__action-panel {
@@ -2429,13 +2677,19 @@
 	border-radius: var(--ui-border-radius-xs, 2px);
 	z-index: 100;
 	display: inline-flex;
-	flex-wrap: nowrap;
+	flex-wrap: wrap;
 	flex-direction: row;
+	row-gap: var(--ui-space-stack-2xs, 4px);
+	max-width: calc(100vw - 40px);
 	min-height: 34px;
 	box-sizing: border-box;
 	right: auto;
 	-webkit-user-select: none;
 	        user-select: none;
+}
+
+.tasks-scrum__action-panel:focus {
+	outline: none;
 }
 
 .tasks-scrum__action-panel--btn {
@@ -2446,11 +2700,28 @@
 	white-space: nowrap;
 	display: flex;
 	align-items: center;
+	appearance: none;
+	background-color: transparent;
+	border: none;
+	margin: 0;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
 }
 
 .tasks-scrum__action-panel--btn.--disabled{
 	opacity: 0.5;
 	pointer-events: none;
+}
+
+.tasks-scrum__action-panel--btn-hint {
+	display: flex;
+}
+
+.tasks-scrum__action-panel--btn:focus-visible,
+.tasks-scrum__action-panel--unselect-btn:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__action-panel--text {
@@ -2478,7 +2749,9 @@
 	background-position: center 5px;
 	background-repeat: no-repeat;
 	opacity: 0.7;
-	transition: .2s;
+	/* the unselect button is an icon and a control at once: a blanket transition would animate its
+	   focus ring in instead of showing it at once */
+	transition: opacity .2s;
 }
 
 .tasks-scrum__action-panel--btn:hover .tasks-scrum__action-panel--icon {
@@ -2519,6 +2792,15 @@
 
 .tasks-scrum__action-panel--btn-selected .tasks-scrum__action-panel--icon:hover {
 	opacity: 1;
+}
+
+.tasks-scrum__action-panel--unselect-btn {
+	appearance: none;
+	background-color: transparent;
+	border: none;
+	padding: 0;
+	font: inherit;
+	color: inherit;
 }
 
 .tasks-scrum__action-panel--separator {
@@ -2597,15 +2879,23 @@
 
 .tasks-scrum__item--nav-linked-close {
 	display: block;
+	/* the control used to be a div: the native box model would shrink it by its own border */
+	box-sizing: content-box;
 	width: 16px;
 	height: 16px;
 	position: relative;
 	border-radius: var(--ui-border-radius-circle, 50%);
 	border: 1px solid var(--tasks_scrum-white_alpha_80);
-	transition: .2s;
+	appearance: none;
+	padding: 0;
+	margin: 0 0 5px;
+	font: inherit;
+	color: inherit;
+	background: none;
+	/* a blanket transition would animate the focus ring in instead of showing it at once */
+	transition: opacity .2s;
 	opacity: 0.7;
 	cursor: pointer;
-	margin-bottom: 5px;
 }
 
 .tasks-scrum__item--nav-linked-close::before {
@@ -2624,7 +2914,8 @@
 	pointer-events: none;
 }
 
-.tasks-scrum__item--nav-linked-close:hover {
+.tasks-scrum__item--nav-linked-close:hover,
+.tasks-scrum__item--nav-linked-close:focus-visible {
 	opacity: 1;
 }
 
@@ -2685,18 +2976,29 @@
 .tasks-scrum__item--nav-linked-prev,
 .tasks-scrum__item--nav-linked-next {
 	display: block;
+	/* the controls used to be divs: the native box model would eat their vertical padding */
+	box-sizing: content-box;
 	min-width: 22px;
 	width: 100%;
 	height: 10px;
 	position: relative;
+	appearance: none;
 	padding: 7px 0;
-	transition: .2s;
+	margin: 0;
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: none;
+	/* a blanket transition would animate the focus ring in instead of showing it at once */
+	transition: opacity .2s;
 	opacity: 0.9;
 	cursor: pointer;
 }
 
 .tasks-scrum__item--nav-linked-prev:hover,
-.tasks-scrum__item--nav-linked-next:hover {
+.tasks-scrum__item--nav-linked-next:hover,
+.tasks-scrum__item--nav-linked-prev:focus-visible,
+.tasks-scrum__item--nav-linked-next:focus-visible {
 	opacity: 1;
 }
 
@@ -2717,4 +3019,11 @@
 
 .tasks-scrum__item--nav-linked-next::before {
 	transform: translate(-50%, -50%) rotate(180deg);
+}
+
+.tasks-scrum__item--nav-linked-close:focus-visible,
+.tasks-scrum__item--nav-linked-prev:focus-visible,
+.tasks-scrum__item--nav-linked-next:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }

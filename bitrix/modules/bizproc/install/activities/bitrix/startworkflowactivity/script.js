@@ -96,7 +96,7 @@
 				requestData['properties_dialog'] = this.#propertiesDialog;
 				requestData['isRobot'] = 'y';
 			}
-			main_core.ajax.post('/bitrix/tools/bizproc_activity_ajax.php', requestData, response => {
+			main_core.ajax.post('/bitrix/tools/bizproc_activity_ajax.php', main_core.Reflection.getClass('BX.Bizproc.EditorTemplateContext')?.appendTo(requestData) ?? requestData, response => {
 				if (response) {
 					this.#parametersNode.innerHTML = response;
 				}

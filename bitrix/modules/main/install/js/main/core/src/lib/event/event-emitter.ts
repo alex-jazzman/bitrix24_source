@@ -246,7 +246,7 @@ export default class EventEmitter
 		if (Type.isArrayFilled(options))
 		{
 			(options as any[]).forEach((events: any) => {
-				this.subscribeFromOptions(events);
+				this.subscribeFromOptions(events, aliases, compatMode);
 			});
 
 			return;
@@ -293,6 +293,7 @@ export default class EventEmitter
 		eventName: string,
 		listener: (event: BaseEvent<T>) => void,
 	): void;
+
 	static subscribeOnce(target: any, eventName: any, listener?: any): void
 	{
 		if (Type.isString(target))
@@ -517,6 +518,9 @@ export default class EventEmitter
 		event?: BaseEvent<T> | T,
 		options?: ListenerOptions,
 	): Array<any>;
+
+	// oxlint-disable complexity -- the dispatch order is the contract
+	// eslint-disable-next-line sonarjs/cognitive-complexity -- the dispatch order is the contract
 	static emit(
 		target: any,
 		eventName?: any,
@@ -598,6 +602,7 @@ export default class EventEmitter
 
 		return result;
 	}
+	// oxlint-enable complexity
 
 	/**
 	 * Emits specified event with specified event object

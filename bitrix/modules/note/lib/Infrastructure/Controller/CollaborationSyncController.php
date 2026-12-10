@@ -21,6 +21,7 @@ use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
 use Bitrix\Note\Internal\Service\History\ViewTrackingService;
 use Bitrix\Note\Public\Command\CompactDocumentCommand;
 use Bitrix\Note\Public\Command\MaterializeDocumentCommand;
+use Bitrix\Note\Public\Command\ResetBrokenCollaborationStateCommand;
 use Bitrix\Note\Public\Command\SavePatchCommand;
 use Bitrix\Note\Public\Command\SaveYjsStateCommand;
 use Bitrix\Note\Public\Provider\CollaborationProvider;
@@ -39,7 +40,11 @@ class CollaborationSyncController extends Controller
 		);
 	}
 
-	public function loadForCollaborationAction(int $documentId): ?array
+	/**
+	 * `withMarkdown` asks for the text next to the collaborative snapshot: a reader whose editor could not
+	 * read the snapshot back is shown the article from it. Read tolerantly, like every flag here.
+	 */
+	public function loadForCollaborationAction(int $documentId, $withMarkdown = null): ?array
 	{
 		$collectionId = $this->resolveCollectionId($documentId);
 		if ($collectionId === null)
@@ -54,7 +59,11 @@ class CollaborationSyncController extends Controller
 
 		$userId = (int)$this->getCurrentUser()->getId();
 
-		return (new CollaborationProvider())->loadForCollaboration($documentId, $userId);
+		return (new CollaborationProvider())->loadForCollaboration(
+			$documentId,
+			$userId,
+			$this->normalizeFlag($withMarkdown),
+		);
 	}
 
 	public function loadPatchesAction(int $documentId): ?array
@@ -207,6 +216,12 @@ class CollaborationSyncController extends Controller
 			return ['locked' => true];
 		}
 
+		// An empty window changed nothing, so it is not counted as an edit; the answer keeps its form.
+		if ($result->getData()['noop'] ?? false)
+		{
+			return ['success' => true];
+		}
+
 		// Content-save reached: label the compact snapshot persist as edit_text.
 		AnalyticsService::documentUpdated(AnalyticsDictionary::CHANGE_TYPE_EDIT_TEXT, $result->isSuccess(), AnalyticsDictionary::TYPE_BK);
 
@@ -270,8 +285,8 @@ class CollaborationSyncController extends Controller
 
 		if ($applied)
 		{
-			// Card preview of the text that has just been stored, computed by the same code the document
-			// lists use, so the client can refresh a card without a list request of its own.
+			// Always empty now that cards carry no excerpt; kept for the bundles already running in browsers,
+			// where an empty value clears the preview a card may still hold.
 			$response['excerpt'] = (string)($data['excerpt'] ?? '');
 		}
 
@@ -288,12 +303,17 @@ class CollaborationSyncController extends Controller
 	 * `markdownChecksum` names the text that claim is about - CRC-32 of its UTF-8 bytes as an unsigned
 	 * decimal. Read as tolerantly and from the same request: anything that is not such a number is passed
 	 * on as absent, and a claim with no checksum is not accepted (SaveYjsStateCommand).
+	 *
+	 * `expectedMarkdownChecksum` makes the genesis of a markdown document conditional on its text, in the same
+	 * form. Here a malformed value is not read as absent: absent means an unconditional genesis, so a caller
+	 * that asked for the condition gets a checksum no text has instead.
 	 */
 	public function saveYjsStateAction(
 		int $documentId,
 		string $yjsState,
 		$rebuiltFromMarkdown = false,
 		$markdownChecksum = null,
+		$expectedMarkdownChecksum = null,
 	): ?array
 	{
 		$collectionId = $this->resolveCollectionId($documentId);
@@ -317,6 +337,7 @@ class CollaborationSyncController extends Controller
 				$yjsState,
 				$this->normalizeFlag($rebuiltFromMarkdown),
 				$this->normalizeChecksum($markdownChecksum),
+				expectedMarkdownChecksum: $this->normalizeExpectedChecksum($expectedMarkdownChecksum),
 			))->run();
 		}
 		catch (SystemException $e)
@@ -344,6 +365,59 @@ class CollaborationSyncController extends Controller
 			'applied' => (bool)($data['applied'] ?? true),
 			'yjsState' => $data['yjsState'] ?? null,
 		];
+	}
+
+	/**
+	 * Called by an editor that could not read the collaborative state back: demotes the document to markdown
+	 * so the editor can rebuild it from the text (see ResetBrokenCollaborationStateCommand). `yjsStateChecksum`
+	 * names the snapshot the editor failed on, in the same form as markdownChecksum; without it nothing is
+	 * reset. A malformed `operationId` is replaced by one of the server's own rather than refused.
+	 */
+	public function resetBrokenStateAction(int $documentId, $yjsStateChecksum = null, $operationId = null): ?array
+	{
+		$collectionId = $this->resolveCollectionId($documentId);
+		if ($collectionId === null)
+		{
+			return null;
+		}
+
+		if (!$this->assertDocumentEditAccess($documentId, $collectionId))
+		{
+			return null;
+		}
+
+		$checksum = $this->normalizeChecksum($yjsStateChecksum);
+		if ($checksum === null)
+		{
+			$this->addError(new Error(Loc::getMessage('NOTE_COLLABORATION_SYNC_SAVE_ERROR')));
+
+			return null;
+		}
+
+		try
+		{
+			$result = (new ResetBrokenCollaborationStateCommand(
+				$documentId,
+				(int)$this->getCurrentUser()->getId(),
+				$checksum,
+				$this->normalizeOperationId($operationId),
+			))->run();
+		}
+		catch (SystemException $e)
+		{
+			$this->addSyncError($e);
+
+			return null;
+		}
+
+		if (!$result->isSuccess())
+		{
+			$this->addError(new Error(Loc::getMessage('NOTE_COLLABORATION_SYNC_SAVE_ERROR')));
+
+			return null;
+		}
+
+		return ['outcome' => (string)$result->getData()['outcome']];
 	}
 
 	public function sendAwarenessAction(int $documentId, string $awareness): ?array
@@ -456,6 +530,26 @@ class CollaborationSyncController extends Controller
 		return preg_match('/^\d{1,10}$/', $trimmed) === 1 ? (string)(int)$trimmed : null;
 	}
 
+	private function normalizeExpectedChecksum(mixed $value): ?string
+	{
+		if ($value === null || $value === '')
+		{
+			return null;
+		}
+
+		return $this->normalizeChecksum($value) ?? '';
+	}
+
+	private function normalizeOperationId(mixed $operationId): ?string
+	{
+		if (!is_string($operationId))
+		{
+			return null;
+		}
+
+		return preg_match('/^[0-9a-f]{32}$/i', $operationId) === 1 ? $operationId : null;
+	}
+
 	private function resolveCollectionId(int $documentId): ?int
 	{
 		$document = $this->getDocumentRepository()->getMetaById($documentId, ['ID', 'COLLECTION_ID']);
@@ -478,7 +572,7 @@ class CollaborationSyncController extends Controller
 
 	private function assertDocumentViewAccess(int $documentId, int $collectionId): bool
 	{
-		if (DocumentAccessService::currentUserHasLevel($documentId, $collectionId, DocumentAccessService::LEVEL_VIEW))
+		if (DocumentAccessService::currentUserCanViewDocumentContent($documentId, $collectionId))
 		{
 			return true;
 		}

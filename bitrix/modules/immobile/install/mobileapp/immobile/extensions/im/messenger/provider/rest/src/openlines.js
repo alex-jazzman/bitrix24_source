@@ -4,6 +4,7 @@
 jn.define('im/messenger/provider/rest/openlines', (require, exports, module) => {
 	const { Type } = require('type');
 	const { RestMethod } = require('im/messenger/const');
+	const { callMethod } = require('im/messenger/lib/rest');
 
 	/**
 	 * @class OpenLinesRest
@@ -17,7 +18,7 @@ jn.define('im/messenger/provider/rest/openlines', (require, exports, module) => 
 				throw new Error('OpenLinesRest: userCode must be a filled string.');
 			}
 
-			return BX.rest.callMethod(RestMethod.imopenlinesDialogGet, { USER_CODE: userCode });
+			return callMethod(RestMethod.imopenlinesDialogGet, { USER_CODE: userCode });
 		}
 
 		getBySessionId(sessionId)
@@ -27,7 +28,7 @@ jn.define('im/messenger/provider/rest/openlines', (require, exports, module) => 
 				throw new Error('OpenLinesRest: sessionId must be a number.');
 			}
 
-			return BX.rest.callMethod(RestMethod.imopenlinesDialogGet, { SESSION_ID: sessionId });
+			return callMethod(RestMethod.imopenlinesDialogGet, { SESSION_ID: sessionId });
 		}
 	}
 

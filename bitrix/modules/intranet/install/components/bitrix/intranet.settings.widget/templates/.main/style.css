@@ -35,7 +35,7 @@
 	display: flex;
 	align-items: center;
 	margin: -14px 13px 0 28px;
-	overflow: hidden;
+	min-width: 0;
 }
 
 .intranet-settings-widget__header-btn {
@@ -60,6 +60,11 @@
 	outline-color: var(--ui-color-accent-main-link);
 	outline-offset: -2px;
 	border-radius: var(--ui-border-radius-xs);
+}
+
+.intranet-settings-widget__header-btn[data-testid="settings-widget-rename"]:focus-visible {
+	outline-color: var(--ui-color-base-white-fixed);
+	box-shadow: 0 0 0 var(--ui-focus-outline-width) var(--ui-color-accent-main-link);
 }
 
 .bitrix24-dark-theme .intranet-settings-widget__header-name,

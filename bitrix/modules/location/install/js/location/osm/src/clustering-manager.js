@@ -381,7 +381,7 @@ export class ClusteringManager
 	#updateRoutePolyline(clusters)
 	{
 		const { routeMarkerIds, routeLayerIds } = this.#options;
-		const { layers } = this.#host;
+		const { layers, routeLayerTestRegistry } = this.#host;
 
 		const clusterByMarkerId = new Map();
 		clusters.forEach((cluster) => {
@@ -412,6 +412,7 @@ export class ClusteringManager
 			if (layer instanceof L.Polyline)
 			{
 				layer.setLatLngs(path);
+				routeLayerTestRegistry?.upsert(layerId, 'polyline', path);
 			}
 		});
 	}

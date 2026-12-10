@@ -7,13 +7,14 @@ jn.define('vibecode/catalog/src/empty-states/search-empty-state', (require, expo
 	const { Color, Component, Indent } = require('tokens');
 	const { H3 } = require('ui-system/typography/heading');
 	const { Text3 } = require('ui-system/typography/text');
+	const { Button, ButtonDesign, ButtonSize } = require('ui-system/form/buttons/button');
 
 	const VIBECODE_SEARCH_EMPTY_ASSET_FOLDER = 'vibecode/catalog/search-empty-state';
 	const VIBECODE_SEARCH_EMPTY_IMAGE_SIZE = 162;
 	const VIBECODE_SEARCH_EMPTY_IMAGE_CONTAINER_HEIGHT = 140;
 	const VIBECODE_EMPTY_TEXT_GAP = Indent.XL2.toNumber();
 
-	function VibeCodeCatalogSearchEmptyState({ testId })
+	function VibeCodeCatalogSearchEmptyState({ testId, onReset = null })
 	{
 		return View(
 			{
@@ -79,6 +80,14 @@ jn.define('vibecode/catalog/src/empty-states/search-empty-state', (require, expo
 						marginTop: Indent.L.toNumber(),
 						textAlign: 'center',
 					},
+				}),
+				onReset && Button({
+					testId: `${testId}-reset`,
+					text: Loc.getMessage('MOBILE_VIBECODE_CATALOG_SEARCH_RESET'),
+					design: ButtonDesign.PLAIN,
+					size: ButtonSize.M,
+					onClick: onReset,
+					style: { marginTop: Indent.XL.toNumber() },
 				}),
 			),
 		);

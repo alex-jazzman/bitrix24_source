@@ -1,8 +1,10 @@
-import { Runtime } from 'main.core';
+import { Runtime, Type } from 'main.core';
 import { DurationFormat } from 'main.date';
 import { EventEmitter, type BaseEvent } from 'main.core.events';
 
 import { defineAsyncComponent } from 'ui.vue3';
+import { mapGetters } from 'ui.vue3.vuex';
+import { LiveAnnouncer } from 'ui.a11y';
 import { Notifier } from 'ui.notification-manager';
 import { hint, type HintParams } from 'ui.vue3.directives.hint';
 import { TextMd, Text2Xs } from 'ui.system.typography.vue';
@@ -23,6 +25,7 @@ import { onboardingBanners } from 'tasks.v2.lib.onboarding-banners';
 import { fieldHighlighter } from 'tasks.v2.lib.field-highlighter';
 import { heightTransition } from 'tasks.v2.lib.height-transition';
 import { taskService } from 'tasks.v2.provider.service.task-service';
+import { type DeadlineUserOption } from 'tasks.v2.model.interface';
 import { type TaskModel } from 'tasks.v2.model.tasks';
 
 import { DeadlineDefaultView } from './deadline-default-view';
@@ -30,13 +33,24 @@ import { DeadlineChipView } from './deadline-chip-view';
 import { DeadlinePopup } from './deadline-popup/deadline-popup';
 import { DeadlineChangeReasonPopup } from './deadline-change-reason-popup/deadline-change-reason-popup';
 import { DeadlineAfterPopup } from './deadline-after-popup/deadline-after-popup';
-import { Presets } from './deadline-after-popup/deadline-after-popup-content';
+import { getPresetDuration, getPresets } from './deadline-after-popup/deadline-after-popup-content';
 import { deadlineMeta } from './deadline-meta';
 import { formatExpiredDuration } from './expired-duration-format';
 
 import './deadline.css';
 
 const unitDurations = DurationFormat.getUnitDurations();
+
+// The default deadline date is built from these two settings and from the work-time mode saved next
+// to them - by the server in DeadlineUserOption::getDefaultDeadlineDate() and here in the
+// defaultDeadlineTs getter. The mode does not travel in the pull command, so the settings popup
+// applies its own change to it through the `saved` event.
+const defaultDeadlineSettings = ['defaultDeadlineInSeconds', 'isExactDeadlineTime'];
+
+function hasDefaultDeadlineChanges(option: ?DeadlineUserOption, previousOption: ?DeadlineUserOption): boolean
+{
+	return defaultDeadlineSettings.some((setting: string) => option?.[setting] !== previousOption?.[setting]);
+}
 
 // SC-003: the aha popup UI (popup + css + image asset) is loaded lazily — only a new
 // user past the counter threshold ever sees it, so the heavy extension must not sit in
@@ -173,6 +187,10 @@ export const Deadline = {
 		{
 			return idUtils.isReal(this.taskId);
 		},
+		hasRepeatRule(): boolean
+		{
+			return deadlineRules.hasRepeatRule(this.taskId);
+		},
 		taskDeadline(): ?number
 		{
 			return deadlineRules.getCurrentDeadline(this.taskId);
@@ -180,6 +198,19 @@ export const Deadline = {
 		deadlineTs(): number
 		{
 			return this.dateTs ?? this.taskDeadline;
+		},
+		templateDeadlineFormatted(): string
+		{
+			// deadlineRules returns 0 only for a repeat rule of the creation_day type: a legacy zero
+			// offset of a rule without the type, as well as a zero of a plain template, is no deadline.
+			if (this.hasRepeatRule && this.deadlineTs === 0)
+			{
+				return this.loc('TASKS_V2_DEADLINE_AFTER_PRESET_CREATION_DAY');
+			}
+
+			return this.deadlineTs
+				? calendar.formatDuration(this.deadlineTs, this.task.matchesWorkTime)
+				: this.loc('TASKS_V2_DEADLINE_EMPTY');
 		},
 		expiredDuration(): number
 		{
@@ -205,14 +236,14 @@ export const Deadline = {
 				return this.loc('TASKS_V2_DEADLINE_AUTO');
 			}
 
+			if (this.isTemplate)
+			{
+				return this.templateDeadlineFormatted;
+			}
+
 			if (!this.deadlineTs)
 			{
 				return this.loc('TASKS_V2_DEADLINE_EMPTY');
-			}
-
-			if (this.isTemplate)
-			{
-				return calendar.formatDuration(this.deadlineTs, this.task.matchesWorkTime);
 			}
 
 			if (this.isExpired && this.compact)
@@ -231,14 +262,14 @@ export const Deadline = {
 				return this.loc('TASKS_V2_DEADLINE_AUTO');
 			}
 
+			if (this.isTemplate)
+			{
+				return this.templateDeadlineFormatted;
+			}
+
 			if (!this.deadlineTs)
 			{
 				return this.loc('TASKS_V2_DEADLINE_EMPTY');
-			}
-
-			if (this.isTemplate)
-			{
-				return calendar.formatDuration(this.deadlineTs, this.task.matchesWorkTime);
 			}
 
 			return calendar.formatDateTime(this.deadlineTs);
@@ -308,8 +339,35 @@ export const Deadline = {
 		{
 			return this.hintBindElement.offsetWidth / 2;
 		},
+		...mapGetters({
+			deadlineUserOption: `${Model.Interface}/deadlineUserOption`,
+			defaultDeadlineTs: `${Model.Interface}/defaultDeadlineTs`,
+		}),
 	},
 	watch: {
+		// the setting can also be saved on another surface, so follow the store, not the popup event
+		deadlineUserOption(option: DeadlineUserOption, previousOption: DeadlineUserOption): void
+		{
+			// every save of the setting recalculates its date on the server and pushes the result to
+			// every tab of this user, so a stored setting that arrived anew is not a deadline that
+			// changed: a limit on the executor saved next to it moves no date.
+			if (!hasDefaultDeadlineChanges(option, previousOption))
+			{
+				return;
+			}
+
+			void this.applyDefaultDeadline();
+		},
+		// The deadline of a template also changes outside the picker — from the repeat sheet —
+		// and the preset remembered back then would be re-applied over it on the next settings
+		// popup close, so it is re-read from whatever is stored now.
+		taskDeadline(): void
+		{
+			if (this.isTemplate)
+			{
+				this.setCurrentPreset();
+			}
+		},
 		async isSettingsPopupShown(value): void
 		{
 			if (this.isTemplate && value === false)
@@ -336,6 +394,13 @@ export const Deadline = {
 
 			if (!value && oldValue)
 			{
+				// SC-004: the banner speaks to a user who removed the deadline, so the setting
+				// removing it on its own must not burn one of the two allowed shows.
+				if (this.isApplyingDefaultDeadline)
+				{
+					return;
+				}
+
 				// SC-001 / ALG-01: show inline banner when deadline becomes empty.
 				if (
 					!this.isDeadlineOnboardingShown
@@ -554,7 +619,7 @@ export const Deadline = {
 		},
 		handleApplyPreset(presetId: ?string): void
 		{
-			this.selectedPreset = Object.values(Presets).find((preset) => preset.id === presetId) ?? null;
+			this.selectedPreset = getPresets(this.hasRepeatRule).find((preset) => preset.id === presetId) ?? null;
 		},
 		showPopup(bindElement: HTMLElement, coordinates: { x: number, y: number }): void
 		{
@@ -605,6 +670,15 @@ export const Deadline = {
 				this.$refs.deadlineView.focusDeadline();
 			}
 		},
+		// the calendar builds its picker once and cannot be moved to a deadline that arrived after it
+		// opened, so a recalculation takes it away instead of leaving a stale date on screen
+		closePopup(): void
+		{
+			this.dateTs = null;
+			this.isPopupShown = false;
+
+			this.$refs.deadlineView?.focusDeadline();
+		},
 		async handleChangeReasonPopupClose(): void
 		{
 			this.isChangeReasonPopupShown = false;
@@ -615,16 +689,19 @@ export const Deadline = {
 		},
 		async saveDeadline(): Promise<void>
 		{
+			// the calendar's copy of the deadline may not outlive the calendar: deadlineTs reads it
+			// through ??, which lets a zero left by an empty calendar shadow the draft for good
+			const dateTs = this.dateTs;
+			this.dateTs = null;
+
 			const result = await deadlineRules.saveDeadline(this.taskId, {
-				deadlineTs: this.dateTs,
+				deadlineTs: dateTs,
 				changeReason: this.changeReason,
-				deadlineManuallySet: this.resolveDeadlineManuallySet(this.dateTs),
+				deadlineManuallySet: this.resolveDeadlineManuallySet(dateTs),
 			});
 
 			if (result.status === DeadlineSaveStatus.ReasonRequired)
 			{
-				this.dateTs = this.taskDeadline;
-
 				return;
 			}
 
@@ -660,11 +737,78 @@ export const Deadline = {
 				this.dateTs = null;
 			}
 		},
-		// SC-003 (AC-013): record that the user set the deadline through the field while
-		// creating a task. Read by the create form's addTask() and forwarded to OnTaskAdd as
-		// the manual-deadline marker, so an accepted default auto deadline is not mistaken for
-		// a manual one. A cleared deadline (dateTs === 0) is not manual. Only relevant during
-		// creation; edit flows never read it, so the field is omitted (not just falsy) for them.
+		// SC-004 / ALG-01: an untouched draft follows the default deadline setting; once the user
+		// picked a date or cleared the field, the deadline is left alone.
+		async applyDefaultDeadline(): Promise<void>
+		{
+			if (this.isEdit || this.isTemplate || this.isFlowFilledOnAdd || this.task.deadlineManuallySet)
+			{
+				return;
+			}
+
+			// the same getter the create form uses for the initial deadline
+			const nextTs = this.defaultDeadlineTs ?? 0;
+			const currentTs = this.task.deadlineTs ?? 0;
+
+			if (nextTs === currentTs)
+			{
+				return;
+			}
+
+			// the open calendar keeps its own copy of the deadline and writes it back on close, so a
+			// recalculation underneath it cannot be left unresolved
+			const isCalendarOnDraftValue = this.isPopupShown && (this.dateTs ?? 0) === currentTs;
+
+			// a date already picked in the calendar is the user's own choice and outlives the setting
+			if (this.isPopupShown && !isCalendarOnDraftValue)
+			{
+				return;
+			}
+
+			// SC-001: an automatic reset is not the user removing the deadline, so it must not arm
+			// the banner that asks them to set one. The flag outlives the $nextTick() below, which
+			// resolves after the flush that runs the watcher.
+			this.isApplyingDefaultDeadline = true;
+
+			try
+			{
+				await taskService.update(this.taskId, { deadlineTs: nextTs });
+
+				if (isCalendarOnDraftValue)
+				{
+					this.closePopup();
+				}
+
+				// WCAG 4.1.2 / 4.1.3: speak only once the field's name and value carry the new deadline.
+				await this.$nextTick();
+			}
+			finally
+			{
+				this.isApplyingDefaultDeadline = false;
+			}
+
+			this.announceDeadlineChange();
+		},
+		// SC-004: the deadline settings were saved from this field's popup. The popup writes the
+		// saved option into the store before it emits, so this handler and the watcher above run
+		// the very same procedure — see it for why running twice is harmless.
+		async handleSettingsSaved(): Promise<void>
+		{
+			await this.applyDefaultDeadline();
+		},
+		announceDeadlineChange(): void
+		{
+			const message = this.deadlineTs > 0
+				? this.loc('TASKS_V2_DEADLINE_UPDATED_ANNOUNCE', { '#VALUE#': this.deadlineFormatted })
+				: this.loc('TASKS_V2_DEADLINE_CLEARED_ANNOUNCE')
+			;
+
+			LiveAnnouncer.announce(message);
+		},
+		// SC-003 (AC-013): the draft remembers that the user disposed of the deadline themselves —
+		// picked a date or cleared it. The create form narrows it to a non-empty deadline for the
+		// OnTaskAdd marker. Only relevant during creation; edit flows never read it, so the field
+		// is omitted (not just falsy) for them.
 		resolveDeadlineManuallySet(dateTs: number): boolean | void
 		{
 			if (this.isEdit)
@@ -672,20 +816,22 @@ export const Deadline = {
 				return undefined;
 			}
 
-			// Do not treat the calendar closing on the unchanged auto deadline as a manual set:
-			// the flag is true only for a real non-empty change — dateTs > 0 and it differs from
-			// the pre-update this.taskDeadline. Once manual it stays manual, so a later no-op
-			// close does not demote it back to auto.
-			return dateTs > 0 && (this.task.deadlineManuallySet === true || dateTs !== this.taskDeadline);
+			// A close on the unchanged auto deadline is not a manual action: taskDeadline still holds
+			// the pre-update value here. Once manual it stays manual, so a later no-op close does not
+			// demote it back to auto.
+			return this.task.deadlineManuallySet === true || dateTs !== this.taskDeadline;
 		},
+		// Only a preset counted in days depends on the template calendar the settings popup
+		// changes. "No deadline" and "on the creation day" are absolute, so re-applying them
+		// would just overwrite the stored deadline — including one set in the repeat sheet.
 		recalculateDeadlineAfterFromPresets(): void
 		{
-			if (!this.selectedPreset)
+			if (!Type.isNumber(this.selectedPreset?.multiplier))
 			{
 				return;
 			}
 
-			this.dateTs = this.calculateDayDuration() * this.selectedPreset.multiplier;
+			this.dateTs = getPresetDuration(this.selectedPreset, this.calculateDayDuration());
 
 			void this.saveDeadline();
 
@@ -695,12 +841,14 @@ export const Deadline = {
 		{
 			return this.task?.matchesWorkTime ? calendar.workdayDuration : unitDurations.d;
 		},
+		// Reads the stored deadline, not the picker's pending value: the preset is remembered to
+		// be re-applied after the day length changes, so it has to describe what is saved.
 		setCurrentPreset(): void
 		{
 			const dayDuration = this.calculateDayDuration();
 
-			this.selectedPreset = Object.values(Presets).find(
-				(preset) => this.deadlineTs === dayDuration * preset.multiplier,
+			this.selectedPreset = getPresets(this.hasRepeatRule).find(
+				(preset) => this.taskDeadline === getPresetDuration(preset, dayDuration),
 			) ?? null;
 		},
 		showError(error): void
@@ -732,6 +880,7 @@ export const Deadline = {
 	template: `
 		<div
 			class="tasks-field-deadline-wrapper"
+			data-testid="tasks-deadline-wrapper"
 			:data-task-id="taskId"
 			:data-task-field-id="deadlineMeta.id"
 			:data-task-field-value="task.deadlineTs"
@@ -792,6 +941,7 @@ export const Deadline = {
 		<DeadlineAfterPopup
 			v-if="isTemplate && isPopupShown"
 			v-model:deadlineAfter="dateTs"
+			:hasRepeatRule
 			:taskId
 			:bindElement
 			@update:presetId="handleApplyPreset"
@@ -804,7 +954,11 @@ export const Deadline = {
 			:bindElement="$refs.container"
 			@close="handleChangeReasonPopupClose"
 		/>
-		<TaskSettingsPopup v-if="isSettingsPopupShown" @close="isSettingsPopupShown = false"/>
+		<TaskSettingsPopup
+			v-if="isSettingsPopupShown"
+			@saved="handleSettingsSaved"
+			@close="isSettingsPopupShown = false"
+		/>
 		<Hint
 			v-if="exceededChangeCount && isExceededHintShown && !isCompactReadonly"
 			:bindElement="hintBindElement"

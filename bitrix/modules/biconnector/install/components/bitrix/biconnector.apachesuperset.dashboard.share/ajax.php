@@ -1,16 +1,25 @@
 <?php
 
-use Bitrix\BIConnector\Access\AccessController;
-use Bitrix\BIConnector\Access\ActionDictionary;
+use Bitrix\BIConnector\Access\Model\DashboardAccessItem;
+use Bitrix\BIConnector\Integration\Superset\Integrator\Dto;
+use Bitrix\BIConnector\Integration\Superset\Model\Dashboard;
 use Bitrix\BIConnector\Integration\Superset\Model\SupersetDashboardTable;
+use Bitrix\BIConnector\Integration\Superset\Repository\SupersetUserRepository;
 use Bitrix\BIConnector\Integration\Superset\SupersetController;
 use Bitrix\BIConnector\Integration\Superset\SupersetInitializer;
+use Bitrix\BIConnector\Superset\Dashboard\EmbeddedFilter\NativeFilterBuilder;
 use Bitrix\BIConnector\Superset\Dashboard\ExternalFilter\RlsRuleBuilder;
+use Bitrix\BIConnector\Superset\Dashboard\UrlParameter;
 use Bitrix\BIConnector\Internal\Entity\SupersetDashboardShare;
 use Bitrix\BIConnector\Internal\Repository\SupersetDashboardShareBanRepository;
+use Bitrix\BIConnector\Internal\Services\Share\GuestAccessState;
+use Bitrix\BIConnector\Internal\Services\Share\GuestCredentialsService;
+use Bitrix\BIConnector\Internal\Services\Share\GuestInstanceWakeupService;
+use Bitrix\BIConnector\Internal\Services\Share\ShareAuthorAccessService;
 use Bitrix\BIConnector\Internal\Services\Share\SharePasswordService;
 use Bitrix\BIConnector\Public\Command\DashboardView\AddSupersetDashboardViewCommand;
 use Bitrix\BIConnector\Public\Provider\ShareProvider;
+use Bitrix\BIConnector\Superset\MarketAccessManager;
 use Bitrix\Main\Application;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Engine\ActionFilter;
@@ -31,6 +40,12 @@ if (!Loader::includeModule('biconnector'))
 
 class SupersetDashboardShareAjax extends \Bitrix\Main\Engine\Controller
 {
+	private const CREDENTIALS_LIFETIME = 300;
+
+	private const POLL_INTERVAL_SECONDS = 10;
+
+	private const POLL_MAX_ATTEMPTS = 12;
+
 	private function getShareProvider(): ShareProvider
 	{
 		return ServiceLocator::getInstance()->get('biconnector.provider.share');
@@ -39,6 +54,21 @@ class SupersetDashboardShareAjax extends \Bitrix\Main\Engine\Controller
 	private function getPasswordService(): SharePasswordService
 	{
 		return ServiceLocator::getInstance()->get('biconnector.service.sharePassword');
+	}
+
+	private function getGuestCredentialsService(): GuestCredentialsService
+	{
+		return ServiceLocator::getInstance()->get('biconnector.service.shareGuestCredentials');
+	}
+
+	private function getInstanceWakeupService(): GuestInstanceWakeupService
+	{
+		return ServiceLocator::getInstance()->get('biconnector.service.shareInstanceWakeup');
+	}
+
+	private function getAuthorAccessService(): ShareAuthorAccessService
+	{
+		return ServiceLocator::getInstance()->get('biconnector.service.shareAuthorAccess');
 	}
 
 	private function isShareBanned(SupersetDashboardShare $share): bool
@@ -62,32 +92,20 @@ class SupersetDashboardShareAjax extends \Bitrix\Main\Engine\Controller
 		$share = $this->getShareProvider()->getByToken($token);
 		if (!$share || !$share->isValid())
 		{
-			$this->addError(new Error('Share not found or expired.', 'SHARE_INVALID'));
-
-			return null;
+			return $this->refuse('Share not found or expired.', 'SHARE_INVALID');
 		}
 
-		if (
-			$this->isShareBanned($share)
-			|| !AccessController::getInstance($share->getCreatedById())->check(ActionDictionary::ACTION_BIC_DASHBOARD_SHARE)
-		)
+		$author = $this->getShareAuthor($share);
+		if ($author === null || $this->isShareBanned($share) || !$this->canAuthorStillShare($share))
 		{
-			$this->addError(new Error('Share is no longer available.', 'SHARE_UNAVAILABLE'));
-
-			return null;
+			return $this->refuse('Share is no longer available.', 'SHARE_UNAVAILABLE');
 		}
 
 		$passwordService = $this->getPasswordService();
 
 		if ($passwordService->isLoginLocked($share))
 		{
-			$this->addError(new Error(
-				'Too many failed attempts.',
-				'LOGIN_LOCKED',
-				['minutes' => $passwordService->getRemainingLockMinutes($share)],
-			));
-
-			return null;
+			return $this->refuseAsLocked($passwordService, $share);
 		}
 
 		$passwordValid = !empty($passwordHash)
@@ -101,18 +119,10 @@ class SupersetDashboardShareAjax extends \Bitrix\Main\Engine\Controller
 
 			if ($passwordService->isLoginLocked($share))
 			{
-				$this->addError(new Error(
-					'Too many failed attempts.',
-					'LOGIN_LOCKED',
-					['minutes' => $passwordService->getRemainingLockMinutes($share)],
-				));
-
-				return null;
+				return $this->refuseAsLocked($passwordService, $share);
 			}
 
-			$this->addError(new Error('Wrong password.', 'WRONG_PASSWORD'));
-
-			return null;
+			return $this->refuse('Wrong password.', 'WRONG_PASSWORD');
 		}
 
 		$passwordService->resetLoginAttempts($share);
@@ -122,16 +132,12 @@ class SupersetDashboardShareAjax extends \Bitrix\Main\Engine\Controller
 
 		if (!$dashboard)
 		{
-			$this->addError(new Error('Dashboard not found.', 'DASHBOARD_NOT_FOUND'));
-
-			return null;
+			return $this->refuse('Dashboard not found.', 'DASHBOARD_NOT_FOUND');
 		}
 
 		if ($dashboard->getStatus() === SupersetDashboardTable::DASHBOARD_STATUS_DRAFT)
 		{
-			$this->addError(new Error('Dashboard not found.', 'DASHBOARD_NOT_FOUND'));
-
-			return null;
+			return $this->refuse('Dashboard not found.', 'DASHBOARD_NOT_FOUND');
 		}
 
 		$notReadyStatuses = [
@@ -151,9 +157,7 @@ class SupersetDashboardShareAjax extends \Bitrix\Main\Engine\Controller
 
 			if (in_array($supersetStatus, $terminalStatuses, true))
 			{
-				$this->addError(new Error('Dashboard credentials unavailable.', 'DASHBOARD_UNAVAILABLE'));
-
-				return null;
+				return $this->refuse('Dashboard credentials unavailable.', 'DASHBOARD_UNAVAILABLE');
 			}
 
 			$isSupersetReady = $supersetStatus === SupersetInitializer::SUPERSET_STATUS_READY;
@@ -177,34 +181,72 @@ class SupersetDashboardShareAjax extends \Bitrix\Main\Engine\Controller
 				}
 			}
 
+			return $this->answerInstalling($dashboard->getId());
+		}
+
+		// Nobody else is going to raise the instance for a guest, so the guest path does it itself.
+		// READY goes for the credentials; LOAD means the instance is still coming up and the guest waits;
+		// on any other state the request is made all the same, and then the answer of the service decides
+		// what the guest sees.
+		$instanceStatus = $this->getInstanceWakeupService()->wakeUpIfNeeded();
+		if ($instanceStatus === SupersetInitializer::SUPERSET_STATUS_LOAD)
+		{
+			return $this->answerInstalling($dashboard->getId());
+		}
+
+		if (!MarketAccessManager::getInstance()->ensureExpirationDateDelivered($dashboard->getType()))
+		{
+			// The guest page polls this action until the dashboard can be shown.
 			return [
 				'status' => 'INSTALLING',
 				'dashboardId' => $dashboard->getId(),
 			];
 		}
 
+		$urlParams = $this->resolveUrlParams($dashboard, $share);
+		if ($urlParams === null)
+		{
+			return $this->refuse('Url parameter value is not accessible to the author.', 'URL_PARAMETER_UNAVAILABLE');
+		}
+
 		$externalFilterValues = $this->decodeJson($share->getExternalFilterValues());
 		$rlsRules = RlsRuleBuilder::buildRules($externalFilterValues);
-		$dashboard->loadCredentials($rlsRules, 60 * 5);
 
-		if (!$dashboard->isSupersetDashboardCredentialsLoad())
+		$credentialsResult = $this->getGuestCredentialsService()
+			->load($dashboard, (int)$share->getId(), $rlsRules, self::CREDENTIALS_LIFETIME, $author)
+		;
+
+		if (!$credentialsResult->isSuccess())
 		{
-			$this->addError(new Error('Dashboard credentials unavailable.', 'DASHBOARD_UNAVAILABLE'));
+			$this->addErrors($credentialsResult->getErrors());
 
 			return null;
 		}
 
+		$credentials = $credentialsResult->getData()['credentials'];
+
 		$passwordService->registerOpening($share);
 
-		$urlParams = $this->decodeJson($share->getUrlParameterValues());
+		// A guest has no user of the portal: the link shows the dashboard to the extent of its author.
+		// A dashboard whose filters were not loaded may hold the company structure filter as well.
+		$requiredParamList = UrlParameter\RequiredParameters::getList($dashboard)
+			?? UrlParameter\ScopeMap::getRequiredParamList()
+		;
+		foreach (array_keys($requiredParamList) as $code)
+		{
+			$urlParams[$code] = UrlParameter\ScopeMap::loadGlobalValue(
+				UrlParameter\Parameter::from($code),
+				$share->getCreatedById(),
+			);
+		}
 
-		$nativeFilter = new \Bitrix\BIConnector\Superset\Dashboard\EmbeddedFilter\NativeFilterBuilder($dashboard);
+		$nativeFilter = new NativeFilterBuilder($dashboard, true);
 
 		$result = [
 			'embeddedParams' => [
-				'guestToken' => $dashboard->getEmbeddedCredentials()->guestToken,
-				'uuid' => $dashboard->getEmbeddedCredentials()->uuid,
-				'supersetDomain' => $dashboard->getEmbeddedCredentials()->supersetDomain,
+				'guestToken' => $credentials->guestToken,
+				'uuid' => $credentials->uuid,
+				'supersetDomain' => $credentials->supersetDomain,
 				'nativeFilters' => $nativeFilter->getFormattedFilter(),
 			],
 		];
@@ -232,33 +274,20 @@ class SupersetDashboardShareAjax extends \Bitrix\Main\Engine\Controller
 		$share = $this->getShareProvider()->getByToken($token);
 		if (!$share || !$share->isValid())
 		{
-			$this->addError(new Error('Share not found or expired.', 'SHARE_INVALID'));
-
-			return null;
+			return $this->refuse('Share not found or expired.', 'SHARE_INVALID');
 		}
 
-		$creatorId = $share->getCreatedById();
-		if (
-			$this->isShareBanned($share)
-			|| !AccessController::getInstance($creatorId)->check(ActionDictionary::ACTION_BIC_DASHBOARD_SHARE)
-		)
+		$author = $this->getShareAuthor($share);
+		if ($author === null || $this->isShareBanned($share) || !$this->canAuthorStillShare($share))
 		{
-			$this->addError(new Error('Share is no longer available.', 'SHARE_UNAVAILABLE'));
-
-			return null;
+			return $this->refuse('Share is no longer available.', 'SHARE_UNAVAILABLE');
 		}
 
 		$passwordService = $this->getPasswordService();
 
 		if ($passwordService->isLoginLocked($share))
 		{
-			$this->addError(new Error(
-				'Too many failed attempts.',
-				'LOGIN_LOCKED',
-				['minutes' => $passwordService->getRemainingLockMinutes($share)],
-			));
-
-			return null;
+			return $this->refuseAsLocked($passwordService, $share);
 		}
 
 		if (!$passwordService->checkPasswordHash($share, $passwordHash))
@@ -267,18 +296,10 @@ class SupersetDashboardShareAjax extends \Bitrix\Main\Engine\Controller
 
 			if ($passwordService->isLoginLocked($share))
 			{
-				$this->addError(new Error(
-					'Too many failed attempts.',
-					'LOGIN_LOCKED',
-					['minutes' => $passwordService->getRemainingLockMinutes($share)],
-				));
-
-				return null;
+				return $this->refuseAsLocked($passwordService, $share);
 			}
 
-			$this->addError(new Error('Wrong password.', 'WRONG_PASSWORD'));
-
-			return null;
+			return $this->refuse('Wrong password.', 'WRONG_PASSWORD');
 		}
 
 		$passwordService->resetLoginAttempts($share);
@@ -288,32 +309,112 @@ class SupersetDashboardShareAjax extends \Bitrix\Main\Engine\Controller
 
 		if (!$dashboard)
 		{
-			$this->addError(new Error('Dashboard not found.', 'DASHBOARD_NOT_FOUND'));
-
-			return null;
+			return $this->refuse('Dashboard not found.', 'DASHBOARD_NOT_FOUND');
 		}
 
-		if ($dashboard->getStatus() === \Bitrix\BIConnector\Integration\Superset\Model\SupersetDashboardTable::DASHBOARD_STATUS_DRAFT)
+		if ($dashboard->getStatus() === SupersetDashboardTable::DASHBOARD_STATUS_DRAFT)
 		{
-			$this->addError(new Error('Dashboard not found.', 'DASHBOARD_NOT_FOUND'));
+			return $this->refuse('Dashboard not found.', 'DASHBOARD_NOT_FOUND');
+		}
 
-			return null;
+		// The instance can have fallen over while the guest was reading the report, and nobody else is
+		// going to raise it for them. The attempt shares the portal-wide window with the entry of a guest,
+		// but its outcome is not read: this path has no waiting screen to send back, so the request is made
+		// whatever the state is, and a failure reaches the guest as a report that does not open.
+		$this->getInstanceWakeupService()->wakeUpIfNeeded();
+
+		if ($this->resolveUrlParams($dashboard, $share) === null)
+		{
+			return $this->refuse('Url parameter value is not accessible to the author.', 'URL_PARAMETER_UNAVAILABLE');
 		}
 
 		$externalFilterValues = $this->decodeJson($share->getExternalFilterValues());
 		$rlsRules = RlsRuleBuilder::buildRules($externalFilterValues);
-		$dashboard->loadCredentials($rlsRules, 300);
 
-		if (!$dashboard->isSupersetDashboardCredentialsLoad())
+		$credentialsResult = $this->getGuestCredentialsService()
+			->load($dashboard, (int)$share->getId(), $rlsRules, self::CREDENTIALS_LIFETIME, $author)
+		;
+
+		if (!$credentialsResult->isSuccess())
 		{
-			$this->addError(new Error('Dashboard credentials unavailable.', 'DASHBOARD_UNAVAILABLE'));
+			$this->addErrors($credentialsResult->getErrors());
 
 			return null;
 		}
 
 		return [
-			'guestToken' => $dashboard->getEmbeddedCredentials()->guestToken,
+			'guestToken' => $credentialsResult->getData()['credentials']->guestToken,
 		];
+	}
+
+	/**
+	 * The answer for a report a guest cannot open yet. The guest page waits by repeating the request,
+	 * so the limit of that waiting comes with the answer: both branches that make a guest wait - a report
+	 * that is still being built and an instance that is still coming up - give the same limit, and the
+	 * page does not invent one of its own.
+	 */
+	private function answerInstalling(int $dashboardId): array
+	{
+		return [
+			'status' => 'INSTALLING',
+			'dashboardId' => $dashboardId,
+			'poll' => [
+				'intervalSeconds' => self::POLL_INTERVAL_SECONDS,
+				'maxAttempts' => self::POLL_MAX_ATTEMPTS,
+			],
+		];
+	}
+
+	/**
+	 * A guest is shown one of two screens, and the state tells which one. The internal code stays as it is:
+	 * the frontend branches on it and support reads it, so the state is added beside the code, not instead of it.
+	 */
+	private function refuse(string $message, string $code, array $customData = []): null
+	{
+		$customData['state'] = GuestAccessState::fromErrorCode($code)->value;
+		$this->addError(new Error($message, $code, $customData));
+
+		return null;
+	}
+
+	private function refuseAsLocked(SharePasswordService $passwordService, SupersetDashboardShare $share): null
+	{
+		return $this->refuse(
+			'Too many failed attempts.',
+			'LOGIN_LOCKED',
+			['minutes' => $passwordService->getRemainingLockMinutes($share)],
+		);
+	}
+
+	/**
+	 * The guest token carries the identity of the link author, never that of the viewer: a guest has no
+	 * portal user, and without one the request would fall back to the Superset administrator.
+	 */
+	private function getShareAuthor(SupersetDashboardShare $share): ?Dto\User
+	{
+		$authorId = $share->getCreatedById();
+
+		return $authorId > 0 ? (new SupersetUserRepository())->getById($authorId) : null;
+	}
+
+	private function canAuthorStillShare(SupersetDashboardShare $share): bool
+	{
+		$dashboardFields = SupersetDashboardTable::getRow([
+			'select' => ['ID', 'TYPE', 'STATUS'],
+			'filter' => ['=ID' => $share->getDashboardId()],
+		]);
+
+		return $dashboardFields !== null
+			&& $this->getAuthorAccessService()->canStillShare(
+				(int)$share->getCreatedById(),
+				DashboardAccessItem::createFromArray($dashboardFields),
+			)
+		;
+	}
+
+	private function resolveUrlParams(Dashboard $dashboard, SupersetDashboardShare $share): ?array
+	{
+		return $this->getAuthorAccessService()->resolveUrlParameterValues($share, $dashboard->getOrmObject());
 	}
 
 	private function decodeJson(?string $json): ?array

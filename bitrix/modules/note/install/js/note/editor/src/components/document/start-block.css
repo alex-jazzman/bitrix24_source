@@ -1,0 +1,84 @@
+/* Lies over the empty field of the text, under its first line: the place is measured by the component.
+   Only the rows take the pointer, a click on the rest of the field still starts typing. */
+.note-editor-start {
+	position: absolute;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	/* 52px from the top of the first line: its 22px plus this field. */
+	margin: 30px 0 0;
+	box-sizing: border-box;
+	pointer-events: none;
+}
+
+/* A list across the whole column. The rows reach left past it by their own padding, so the icons stand
+   on the left edge of the text. */
+.note-editor-start__rows {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+	width: calc(100% + 12px);
+	margin: 0 0 0 -12px;
+}
+
+.note-editor-start__row {
+	/* The icon takes the colour of the word, so the two read as one button. */
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	box-sizing: border-box;
+	width: 100%;
+	height: 32px;
+	margin: 0;
+	padding: 6px 12px;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: var(--ui-color-base-2);
+	font-family: inherit;
+	font-size: 14px;
+	font-weight: var(--ui-font-weight-medium, 500);
+	line-height: 20px;
+	text-align: left;
+	cursor: pointer;
+	pointer-events: auto;
+	transition: background 120ms;
+}
+
+.note-editor-start__row:hover {
+	background: var(--ui-color-divider-default);
+}
+
+.note-editor-start__row:active {
+	background: var(--ui-color-divider-accent);
+}
+
+/* Waits for the import under way: stays in the order of the keys, takes no press. */
+.note-editor-start__row[aria-disabled="true"] {
+	opacity: .5;
+	cursor: default;
+}
+
+.note-editor-start__row[aria-disabled="true"]:hover,
+.note-editor-start__row[aria-disabled="true"]:active {
+	background: none;
+}
+
+.note-editor-start__row:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 0;
+}
+
+/* The outline glyph takes about 16px of its 22px box: the box gives its fields back, so the drawing
+   stands on the left edge of the text. */
+.note-editor-start__icon {
+	flex: none;
+	margin: 0 -3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.note-editor-start__row {
+		transition: none;
+	}
+}

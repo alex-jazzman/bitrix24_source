@@ -10,6 +10,7 @@ return [
 	'rel' => [
 		'landing.ui.component.internal',
 		'landing.ui.field.basefield',
+		'landing.ui.panel.base',
 		'main.core',
 		'main.core.events',
 	],

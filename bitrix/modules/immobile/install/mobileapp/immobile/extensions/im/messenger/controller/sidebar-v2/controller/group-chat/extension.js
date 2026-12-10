@@ -14,6 +14,7 @@ jn.define('im/messenger/controller/sidebar-v2/controller/group-chat', (require, 
 	const { SidebarFilesTab } = require('im/messenger/controller/sidebar-v2/tabs/files');
 	const { SidebarAudioTab } = require('im/messenger/controller/sidebar-v2/tabs/audio');
 	const { SidebarMediaTab } = require('im/messenger/controller/sidebar-v2/tabs/media');
+	const { SidebarThreadTab } = require('im/messenger/controller/sidebar-v2/tabs/thread');
 	const { SidebarParticipantsTab } = require('im/messenger/controller/sidebar-v2/tabs/participants');
 	const {
 		SidebarContextMenuActionId,
@@ -24,7 +25,7 @@ jn.define('im/messenger/controller/sidebar-v2/controller/group-chat', (require, 
 	const { Notification } = require('im/messenger/lib/ui/notification');
 	const { onAddParticipants } = require('im/messenger/controller/sidebar-v2/user-actions/participants');
 	const { onLeaveChat } = require('im/messenger/controller/sidebar-v2/user-actions/user');
-	const { onDeleteChat, onClearHistoryChat } = require('im/messenger/controller/sidebar-v2/user-actions/chat');
+	const { onDeleteChat } = require('im/messenger/controller/sidebar-v2/user-actions/chat');
 	const { getAttachChatMenuItem } = require('im/messenger/controller/sidebar-v2/user-actions/attach-chat');
 	const {
 		createEntityButton,
@@ -87,16 +88,6 @@ jn.define('im/messenger/controller/sidebar-v2/controller/group-chat', (require, 
 			onDeleteChat(this.dialogId);
 		}
 
-		handleClearHistoryForMeDialogAction()
-		{
-			onClearHistoryChat({ dialogId: this.dialogId, forAll: false });
-		}
-
-		handleClearHistoryForAllDialogAction()
-		{
-			onClearHistoryChat({ dialogId: this.dialogId, forAll: true });
-		}
-
 		async handleEditDialogAction()
 		{
 			this.logger.info('handleEditDialogAction');
@@ -150,6 +141,9 @@ jn.define('im/messenger/controller/sidebar-v2/controller/group-chat', (require, 
 					onClick: (ref) => this.handleToggleAutoDeleteAction(ref),
 					selected: this.dialogHelper.isMessagesAutoDeleteDelayEnabled,
 				}),
+				// the fallback controller of the sidebar factory also serves chat types outside the
+				// whitelist of the feature; the item weeds them out by the type of the chat
+				this.getScheduledMessagesButton(),
 			];
 		}
 
@@ -221,7 +215,16 @@ jn.define('im/messenger/controller/sidebar-v2/controller/group-chat', (require, 
 			inAppUrl.open(url);
 		}
 
-		// region tabs
+		// region tabs and initial data
+
+		/**
+		 * @protected
+		 * @return {SidebarDataProvider[]}
+		 */
+		getInitialDataProviders()
+		{
+			return [this.scheduledMessageService];
+		}
 
 		createTabs()
 		{
@@ -229,6 +232,7 @@ jn.define('im/messenger/controller/sidebar-v2/controller/group-chat', (require, 
 
 			return [
 				new SidebarParticipantsTab(props),
+				...SidebarThreadTab.createForChat(props),
 				new SidebarMediaTab(props),
 				new SidebarFilesTab(props),
 				new SidebarLinksTab(props),

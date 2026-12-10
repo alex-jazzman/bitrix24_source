@@ -134,7 +134,7 @@ export class CopilotImageController extends EventEmitter
 			isBitrixGptV2Available: this.#isBitrixGptV2Available,
 		});
 
-		if (!this.#inputField.getValue())
+		if (!this.#inputField.getValue()?.trim())
 		{
 			this.#imageConfiguratorPopup.disableSubmitButton();
 		}
@@ -270,13 +270,12 @@ export class CopilotImageController extends EventEmitter
 		this.destroyAllMenus();
 		Dom.removeClass(this.#copilotContainer, '--error');
 		this.#inputField.startGenerating();
+		const id = Math.round(Math.random() * 10000);
+
+		this.#currentGenerateRequestId = id;
 
 		try
 		{
-			const id = Math.round(Math.random() * 10000);
-
-			this.#currentGenerateRequestId = id;
-
 			const res = await this.#engine.imageCompletions();
 
 			if (this.#currentGenerateRequestId !== id)
@@ -296,6 +295,11 @@ export class CopilotImageController extends EventEmitter
 		}
 		catch (error)
 		{
+			if (this.#currentGenerateRequestId !== id)
+			{
+				return;
+			}
+
 			this.#inputField.finishGenerating();
 			this.#handleCompletionsError(error);
 		}
@@ -306,7 +310,7 @@ export class CopilotImageController extends EventEmitter
 		this.#inputField.subscribe(this.#copilotInputEvents.input, (event: BaseEvent) => {
 			const inputFieldValue = event.getData();
 
-			if (inputFieldValue)
+			if (inputFieldValue?.trim())
 			{
 				this.#imageConfiguratorPopup?.enableSubmitButton();
 			}

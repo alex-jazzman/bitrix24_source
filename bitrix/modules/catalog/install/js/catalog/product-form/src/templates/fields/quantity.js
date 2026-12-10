@@ -1,6 +1,6 @@
 import {Menu} from 'main.popup';
 import type {MenuItem} from 'main.popup';
-import {Runtime, Type, Text} from 'main.core';
+import {Loc, Runtime, Type, Text} from 'main.core';
 import {Vue} from "ui.vue";
 import {config} from "../../config";
 import type {BaseEvent} from "main.core.events";
@@ -21,6 +21,38 @@ Vue.component(config.templateFieldQuantity,
 		saveableMeasure: Boolean,
 		hasError: Boolean,
 		options: Object,
+	},
+	data()
+	{
+		return {
+			isMenuOpened: false,
+		};
+	},
+	computed:
+	{
+		localize()
+		{
+			return Vue.getFilteredPhrases('CATALOG_');
+		},
+		isMeasureSelectable(): boolean
+		{
+			return this.editable && Type.isArrayFilled(this.options?.measures);
+		},
+		measureAriaLabel(): ?string
+		{
+			if (!this.isMeasureSelectable)
+			{
+				return null;
+			}
+
+			return Loc.getMessage('CATALOG_FORM_MEASURE_ARIA', {
+				'#VALUE#': this.measureName,
+			});
+		},
+	},
+	beforeDestroy()
+	{
+		this.popupMenu?.destroy();
 	},
 	created()
 	{
@@ -85,7 +117,7 @@ Vue.component(config.templateFieldQuantity,
 		{
 			this.$emit('onChangeQuantity', value);
 		},
-		showPopupMenu(target: HTMLElement)
+		showPopupMenu(target: HTMLElement, isKeyboard: boolean = false)
 		{
 			if (!this.editable || !Type.isArray(this.options.measures))
 			{
@@ -101,12 +133,34 @@ Vue.component(config.templateFieldQuantity,
 				})
 			});
 
+			const selectedIndex = this.options.measures.findIndex(
+				(item) => Text.toNumber(item.CODE) === Text.toNumber(this.measureCode),
+			);
 
 			if (menuItems.length > 0)
 			{
+				this.popupMenu?.destroy();
 				this.popupMenu = new Menu({
 					bindElement: target,
-					items: menuItems
+					items: menuItems,
+					// Destroy the menu after it closes, otherwise every opening leaves its DOM nodes behind.
+					cacheable: false,
+					// Menu navigation moves focus into the menu only when it has a focus trap,
+					// which is disabled by default unless the dialog focus trap setting is on.
+					focusTrap: isKeyboard ? { initialFocus: 'container' } : undefined,
+					events: {
+						onShow: () => {
+							this.isMenuOpened = true;
+							if (isKeyboard)
+							{
+								// The menu focuses its first item; move focus to the current value.
+								this.popupMenu?.getMenuItems()[selectedIndex]?.focus(true);
+							}
+						},
+						onClose: () => {
+							this.isMenuOpened = false;
+						},
+					},
 				});
 
 				this.popupMenu.show();
@@ -134,12 +188,19 @@ Vue.component(config.templateFieldQuantity,
 				:value="quantity"
 				@input="onInputQuantityHandler"
 				:disabled="!editable"
+				:aria-label="localize.CATALOG_FORM_QUANTITY"
 				data-name="quantity"
 				:data-value="quantity"
 			>
-			<div 
-				class="catalog-pf-product-input-info catalog-pf-product-input-info--action" 
+			<div
+				class="catalog-pf-product-input-info catalog-pf-product-input-info--action"
+				:role="isMeasureSelectable ? 'button' : null"
+				:tabindex="isMeasureSelectable ? 0 : null"
+				:aria-label="measureAriaLabel"
+				:aria-haspopup="isMeasureSelectable ? 'menu' : null"
+				:aria-expanded="isMeasureSelectable ? String(isMenuOpened) : null"
 				@click="showPopupMenu($event.target)"
+				@keydown.enter.space.down.prevent="showPopupMenu($event.currentTarget, true)"
 			>
 				<span :title="measureName">{{ measureName }}</span>
 			</div>

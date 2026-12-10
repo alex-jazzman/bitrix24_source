@@ -3,6 +3,7 @@
 return [
 	'extensions' => [
 		'utils/object',
+		'utils/uuid',
 		'tokens',
 		'utils/skeleton',
 		'utils/color',

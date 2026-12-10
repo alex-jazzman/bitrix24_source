@@ -33,6 +33,7 @@ declare type SidebarFilesModelActions =
 	| 'sidebarModel/sidebarFilesModel/delete'
 	| 'sidebarModel/sidebarFilesModel/setHistoryLimitExceeded'
 	| 'sidebarModel/sidebarFilesModel/deleteFilesGroupedByChatId'
+	| 'sidebarModel/sidebarFilesModel/deleteByChatIdUpTo'
 	| 'sidebarModel/sidebarFilesModel/deleteByChatId'
 	;
 
@@ -59,7 +60,7 @@ declare type SidebarFilesSetHistoryLimitExceededData = {
 	isHistoryLimitExceeded: boolean,
 }
 
-declare type SidebarFilesDeleteActions = 'delete';
+declare type SidebarFilesDeleteActions = 'delete' | 'deleteFilesGroupedByChatId' | 'deleteByChatIdUpTo';
 declare type SidebarFilesDeleteData = {
 	chatId: chatId,
 	id: number,

@@ -1,7 +1,13 @@
 import { Type } from 'main.core';
 
 import { BaseMessage } from 'im.v2.component.message.base';
-import { MessageHeader, MessageStatus, ReactionList, Reply } from 'im.v2.component.message.elements';
+import {
+	CompactCommentsPanel,
+	MessageHeader,
+	MessageStatus,
+	ReactionList,
+	Reply,
+} from 'im.v2.component.message.elements';
 
 import { PackPopup } from './components/pack-popup/pack-popup';
 import { StickerFallback } from './components/sticker-fallback';
@@ -14,7 +20,16 @@ import type { JsonObject } from 'main.core';
 // @vue/component
 export const StickerMessage = {
 	name: 'StickerMessage',
-	components: { BaseMessage, MessageStatus, ReactionList, MessageHeader, StickerFallback, PackPopup, Reply },
+	components: {
+		BaseMessage,
+		CompactCommentsPanel,
+		MessageStatus,
+		ReactionList,
+		MessageHeader,
+		StickerFallback,
+		PackPopup,
+		Reply,
+	},
 	props: {
 		item: {
 			type: Object,
@@ -110,18 +125,21 @@ export const StickerMessage = {
 				:isForward="isForward"
 			/>
 			<div class="bx-im-message-sticker__container">
-				<div
-					v-if="hasStickerUri"
-					class="bx-im-message-sticker__image"
-					:style="imageHeightStyles"
-					@click="onStickerClick"
-				>
-					<img :src="imageUri" alt="" loading="lazy"/>
+				<div class="bx-im-message-sticker__content">
+					<div
+						v-if="hasStickerUri"
+						class="bx-im-message-sticker__image"
+						:style="imageHeightStyles"
+						@click="onStickerClick"
+					>
+						<img :src="imageUri" alt="" loading="lazy"/>
+					</div>
+					<StickerFallback v-else />
+					<div class="bx-im-message-sticker__message-status-container">
+						<MessageStatus :item="message" :isOverlay="true" />
+					</div>
 				</div>
-				<StickerFallback v-else />
-				<div class="bx-im-message-sticker__message-status-container">
-					<MessageStatus :item="message" :isOverlay="true" />
-				</div>
+				<CompactCommentsPanel :item="message" :dialogId="dialogId" />
 			</div>
 			<template #after-message>
 				<div class="bx-im-message-sticker__reactions-container">

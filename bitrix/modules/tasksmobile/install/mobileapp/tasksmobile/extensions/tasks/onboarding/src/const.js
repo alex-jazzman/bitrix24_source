@@ -7,6 +7,7 @@ jn.define('tasks/onboarding/src/const', (require, exports, module) => {
 		MORE_THAN_THREE_TASKS: 'tasks:moreThanThreeTasks',
 		UNREAD_TASKS_COUNTERS: 'tasks:unreadTasksCounters',
 		SUPPOSEDLY_COMPLETED_TASKS: 'tasks:supposedlyCompletedTasks',
+		UNIFIED_FILTERS: 'tasks:unifiedFilters',
 	};
 
 	module.exports = {

@@ -1,4 +1,5 @@
 <?php
+$MESS['DISK_AIASSISTANT_FILE_CHAT_ERROR'] = 'Не удалось открыть BitrixGPT. Попробуйте еще раз.';
 $MESS['DISK_DOCUMENTS_PAGE_TITLE'] = 'Документы';
 $MESS['DISK_DOCUMENTS_PAGE_TITLE_BOARDS'] = 'Доски';
 $MESS["DISK_DOCUMENTS_TOOLBAR_CREATE_DOC_TEXT"] = "Создать документ";
@@ -38,6 +39,9 @@ $MESS['DISK_DOCUMENTS_GRID_TILE_EMPTY_BLOCK_TITLE_FOR_FILTERED'] = 'Не уда�
 $MESS['DISK_DOCUMENTS_ACT_DELETE_TITLE'] = 'Подтверждение удаления';
 $MESS['DISK_DOCUMENTS_ACT_DELETE_MESSAGE'] = 'Вы хотите переместить документ "#NAME#" в корзину?';
 $MESS['DISK_DOCUMENTS_ACT_DELETE_OK_BUTTON'] = 'Переместить в корзину';
+$MESS['DISK_DOCUMENTS_ACT_DELETE_LINK_TITLE'] = 'Удалить ссылку на документ?';
+$MESS['DISK_DOCUMENTS_ACT_DELETE_LINK_MESSAGE'] = 'Ссылка на документ "#NAME#" будет удалена, доступ к документу по этой ссылке будет закрыт. Сам документ останется у владельца, восстановить ссылку не получится';
+$MESS['DISK_DOCUMENTS_ACT_DELETE_LINK_OK_BUTTON'] = 'Да, удалить';
 
 $MESS['DISK_DOCUMENTS_GRID_TILE_EMPTY_FLIPCHART'] = 'Здесь будут ваши доски';
 $MESS['DISK_DOCUMENTS_GRID_DESCRIPTION_EMPTY_FLIPCHART'] = 'Создавайте доски для совместной работы и делитесь ими с коллегами';
@@ -47,3 +51,7 @@ $MESS['DISK_DOCUMENTS_TOUR_DESCRIPTION'] = 'Знакомый формат сов
 
 $MESS['DISK_BOARD_TOUR_TITLE'] = 'Создайте первую доску';
 $MESS['DISK_BOARD_TOUR_DESCRIPTION'] = 'Выберите один из готовых шаблонов или создайте свою уникальную доску';
+$MESS['DISK_DOCUMENTS_CELL_LOAD_ERROR'] = 'Не удалось загрузить данные';
+$MESS['DISK_DOCUMENTS_GRID_VIEW_SWITCHER_LABEL'] = 'Режим отображения';
+$MESS['DISK_DOCUMENTS_TILE_ACTIONS_BUTTON'] = 'Открыть действия с документом «#NAME#»';
+$MESS['DISK_DOCUMENTS_TILE_RENAME_INPUT_LABEL'] = 'Название документа';

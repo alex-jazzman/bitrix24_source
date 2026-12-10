@@ -14,6 +14,7 @@ use Bitrix\Disk\Driver;
 use Bitrix\Disk\File;
 use Bitrix\Disk\Folder;
 use Bitrix\Disk\Internal\Access\DownloadAccess;
+use Bitrix\Disk\Internal\Service\Storage\AvailableStorageService;
 use Bitrix\Disk\Internals\Error\Error;
 use Bitrix\Disk\Internals;
 use Bitrix\Disk\Internals\Error\ErrorCollection;
@@ -243,7 +244,9 @@ class Controller extends Internals\Controller
 			$cache->endDataCache(array($currentUserGroups));
 		}
 
-		return $currentUserGroups;
+		$activeGroupIds = (new AvailableStorageService())->filterGroupsWithActiveFiles(array_keys($currentUserGroups));
+
+		return array_intersect_key($currentUserGroups, array_flip($activeGroupIds));
 	}
 
 	protected function getCommonStorages()
@@ -434,7 +437,18 @@ class Controller extends Internals\Controller
 		$importManager = new CloudImport\ImportManager($documentHandler);
 		if(!$importManager->uploadChunk($cloudImport))
 		{
-			$this->errorCollection->add($importManager->getErrors());
+			foreach ($importManager->getErrors() as $error)
+			{
+				if ($error->getCode() === CloudImport\ImportManager::ERROR_GOOGLE_EXPORT_UNAVAILABLE)
+				{
+					$error = new Error(
+						Loc::getMessage('DISK_UF_CONTROLLER_ERROR_GOOGLE_EXPORT_UNAVAILABLE'),
+						$error->getCode(),
+					);
+				}
+
+				$this->errorCollection->addOne($error);
+			}
 			$this->sendJsonErrorResponse();
 		}
 
@@ -951,6 +965,13 @@ class Controller extends Internals\Controller
 			$this->sendJsonErrorResponse();
 		}
 
+		$configurationError = $this->getGooglePickerConfigurationError($documentHandler);
+		if ($configurationError)
+		{
+			$this->errorCollection[] = $configurationError;
+			$this->sendJsonErrorResponse();
+		}
+
 		if (!$documentHandler->queryAccessToken()->hasAccessToken() || $documentHandler->isRequiredAuthorization())
 		{
 			$this->sendNeedAuth($documentHandler->getUrlForAuthorizeInTokenService('opener'));
@@ -967,6 +988,26 @@ class Controller extends Internals\Controller
 		   'appId' => $documentHandler->getAppId(),
 		   'accessToken' => $documentHandler->queryAccessToken()->getAccessToken(),
 	   ]);
+	}
+
+	protected function getGooglePickerConfigurationError(DocumentHandler $documentHandler): ?Error
+	{
+		$isConfigured =
+			trim((string)$documentHandler->getAppId()) !== ''
+			&& trim((string)$documentHandler->getApiKey()) !== ''
+		;
+		if ($isConfigured)
+		{
+			return null;
+		}
+
+		return new Error(
+			Loc::getMessage(
+				'DISK_UF_CONTROLLER_ERROR_COULD_NOT_WORK_WITH_TOKEN_SERVICE_B24',
+				['#NAME#' => $documentHandler::getName()],
+			),
+			self::ERROR_COULD_NOT_WORK_WITH_TOKEN_SERVICE,
+		);
 	}
 
 	protected function processActionLoadItems()
@@ -1335,6 +1376,50 @@ class Controller extends Internals\Controller
 			$this->sendJsonAccessDeniedResponse();
 		}
 
+		if (!$showFile && !$attachedModel->isSpecificVersion())
+		{
+			$objectId = (int)$attachedModel->getObjectId();
+			$realObjectId = (int)$file->getRealObjectId();
+			$result = (new \Bitrix\Disk\Document\Vibeoffice\SavedDownloadSynchronizer())->synchronize($file);
+			if (!$result->isSuccess())
+			{
+				$this->sendDownloadUnavailableResponse();
+
+				return;
+			}
+			if ($result->getData()['synchronized'])
+			{
+				try
+				{
+					$available = \Bitrix\Disk\Document\Vibeoffice\SavedDownloadSynchronizer::readOnPrimary(
+						function () use (&$attachedModel, &$freshFile, $objectId, $realObjectId): bool {
+							$attachedModel = AttachedObject::loadById($attachedModel->getId(), ['OBJECT', 'VERSION']);
+							$freshFile = $attachedModel?->getFile();
+							$userId = $this->getUser()->getId();
+
+							return $attachedModel && (int)$attachedModel->getObjectId() === $objectId
+								&& !$attachedModel->isSpecificVersion() && $freshFile
+								&& (int)$freshFile->getRealObjectId() === $realObjectId
+								&& !($freshFile instanceof \Bitrix\Disk\FileLink && !$freshFile->getRealObject())
+								&& $attachedModel->canRead($userId) && $attachedModel->canDownload($userId)
+								&& ($fileData = $freshFile->getFile()) && is_array($fileData);
+						},
+					);
+				}
+				catch (\Throwable)
+				{
+					$available = false;
+				}
+				if (!$available)
+				{
+					$this->sendDownloadUnavailableResponse();
+
+					return;
+				}
+				$file = $freshFile;
+			}
+		}
+
 		$fileName = $file->getName();
 		$fileData = $file->getFile();
 
@@ -1366,6 +1451,12 @@ class Controller extends Internals\Controller
 		}
 
 		\CFile::viewByUser($fileData, array('force_download' => !$showFile, 'cache_time' => $cacheTime, 'attachment_name' => $fileName));
+	}
+
+	private function sendDownloadUnavailableResponse(): void
+	{
+		\Bitrix\Main\Context::getCurrent()->getResponse()->setStatus('503 Service Unavailable');
+		$this->sendJsonErrorResponse();
 	}
 
 	protected function processActionShow()
@@ -1580,7 +1671,7 @@ class Controller extends Internals\Controller
 			$this->sendJsonErrorResponse();
 		}
 
-		if(!$attachedModel->canRead($this->getUser()->getId()))
+		if(!$attachedModel->canDownload($this->getUser()->getId()))
 		{
 			$this->errorCollection->add(array(new Error("Bad permission. Could not read this file")));
 			$this->sendJsonErrorResponse();
@@ -1598,8 +1689,10 @@ class Controller extends Internals\Controller
 			$this->errorCollection->add(array(new Error("Could not find folder for created files")));
 			$this->sendJsonErrorResponse();
 		}
-		$file = $attachedModel->getObject();
-		$newFile = $file->copyTo($folder, $this->getUser()->getId(), true);
+		$newFile = $attachedModel->isSpecificVersion()
+			? $attachedModel->getVersion()?->createNewFile($folder, (int)$this->getUser()->getId(), true)
+			: $attachedModel->getObject()->copyTo($folder, $this->getUser()->getId(), true)
+		;
 
 		if(!$newFile)
 		{
@@ -1818,6 +1911,11 @@ class Controller extends Internals\Controller
 				$fileData['SRC'] = $tmpFile['src'];
 				$cacheTime = 86400;
 			}
+			elseif (!$fileModel->canDownload($fileModel->getStorage()->getCurrentUserSecurityContext()))
+			{
+				$this->addError(new Error("Bad permission. Could not read this file"));
+				$this->sendJsonErrorResponse();
+			}
 			\CFile::viewByUser($fileData, ['force_download' => false, 'cache_time' => $cacheTime, 'attachment_name' => $fileName]);
 		}
 		else
@@ -2016,6 +2114,9 @@ class Controller extends Internals\Controller
 		}
 		if(!$file->moveToAnotherFolder($targetFolder, $this->getUser()->getId(), true))
 		{
+			// The reason the model refused by comes first: a full quota of the destination carries
+			// both its own code and the words the user is to be shown.
+			$this->errorCollection->add($file->getErrors());
 			$this->errorCollection->add(array(new Error('Could not move the file')));
 			$this->sendJsonErrorResponse();
 		}

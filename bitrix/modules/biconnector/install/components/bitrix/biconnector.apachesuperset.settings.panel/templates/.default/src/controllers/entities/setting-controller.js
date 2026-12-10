@@ -1,10 +1,86 @@
 /* eslint-disable no-underscore-dangle */
-import { Type, Dom } from 'main.core';
+import { Type, Dom, Event, Loc, Tag } from 'main.core';
 import { ApacheSupersetAnalytics } from 'biconnector.apache-superset-analytics';
 import { EventEmitter, BaseEvent } from 'main.core.events';
 import type { AnalyticInfo } from './analytic-info';
 
 const SidePanel = BX.SidePanel;
+
+const SAVE_REASON_ID = 'biconnector-superset-settings-save-reason';
+const SAVE_REASON_PHRASES = {
+	'no-changes': 'BICONNECTOR_SUPERSET_SETTINGS_SAVE_NO_CHANGES_ARIA',
+	'need-group': 'BICONNECTOR_SUPERSET_SETTINGS_SAVE_NEED_GROUP_ARIA',
+};
+
+type SaveReason = 'no-changes' | 'need-group' | null;
+
+const saveButtonsBound: WeakSet<HTMLElement> = new WeakSet();
+
+/**
+ * The tool panel disables its save natively, which takes it out of Tab. The unavailable save keeps
+ * the look of a disabled button but stays focusable with `aria-disabled`, the way the form of the report does.
+ */
+function setSaveUnavailable(button: ?HTMLElement, isUnavailable: boolean): void
+{
+	if (!Type.isDomNode(button))
+	{
+		return;
+	}
+
+	if (!saveButtonsBound.has(button))
+	{
+		saveButtonsBound.add(button);
+		// A click on the unavailable save (a mouse, Enter or Space) does not reach the save of the tool panel.
+		Event.bind(button, 'click', (event: MouseEvent) => {
+			if (button.getAttribute('aria-disabled') === 'true')
+			{
+				event.preventDefault();
+				event.stopImmediatePropagation();
+			}
+		}, { capture: true });
+	}
+
+	if (isUnavailable)
+	{
+		// eslint-disable-next-line no-param-reassign
+		button.disabled = false;
+	}
+
+	Dom.attr(button, 'aria-disabled', isUnavailable ? 'true' : null);
+}
+
+/**
+ * Why the save is unavailable is its description.
+ * Returns the id of the node with the reason, or null when the reason is taken off.
+ */
+function describeSaveButton(button: ?HTMLElement, reason: SaveReason): ?string
+{
+	if (!Type.isDomNode(button))
+	{
+		return null;
+	}
+
+	let reasonNode = button.ownerDocument.getElementById(SAVE_REASON_ID);
+	if (reason === null)
+	{
+		button.removeAttribute('aria-describedby');
+		reasonNode?.remove();
+
+		return null;
+	}
+
+	if (!reasonNode)
+	{
+		reasonNode = Tag.render`<span id="${SAVE_REASON_ID}" hidden></span>`;
+		Dom.insertAfter(reasonNode, button);
+	}
+
+	reasonNode.textContent = Loc.getMessage(SAVE_REASON_PHRASES[reason]) ?? '';
+	Dom.attr(button, 'aria-describedby', SAVE_REASON_ID);
+
+	return SAVE_REASON_ID;
+}
+
 export class SettingController extends BX.UI.EntityEditorController
 {
 	analytic: AnalyticInfo;
@@ -18,7 +94,20 @@ export class SettingController extends BX.UI.EntityEditorController
 		EventEmitter.subscribeOnce('BX.UI.EntityEditor:onInit', (event: BaseEvent) => {
 			const [editor] = event.getData();
 			editor?._toolPanel.disableSaveButton();
+			SettingController.setSaveReason(editor, 'no-changes');
 			this.tryFocusSection(editor);
+		});
+
+		// The tool panel sends them by BX.onCustomEvent on the window, so they come to the global target.
+		EventEmitter.subscribe('onEntityEditorToolbarSaveButtonDisabled', (event: BaseEvent) => {
+			const [toolPanel] = event.getCompatData();
+			setSaveUnavailable(toolPanel?._editButton, true);
+		});
+
+		EventEmitter.subscribe('onEntityEditorToolbarSaveButtonEnabled', (event: BaseEvent) => {
+			const [toolPanel] = event.getCompatData();
+			setSaveUnavailable(toolPanel?._editButton, false);
+			describeSaveButton(toolPanel?._editButton, null);
 		});
 
 		EventEmitter.subscribeOnce('BX.UI.EntityEditor:onControlChange', (event: BaseEvent) => {
@@ -35,6 +124,11 @@ export class SettingController extends BX.UI.EntityEditorController
 			const [, eventArguments] = event.getData();
 			eventArguments.enableCloseConfirmation = false;
 		});
+	}
+
+	static setSaveReason(editor, reason: SaveReason): ?string
+	{
+		return describeSaveButton(editor?._toolPanel?._editButton, reason);
 	}
 
 	onAfterSave()

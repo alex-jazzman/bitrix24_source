@@ -42,9 +42,9 @@ export const VoteChatDisplay = {
 	},
 	methods:
 	{
-		onVote(): void
+		onVote(event: { isOwnAnswer?: boolean } = {}): void
 		{
-			VoteAnalytics.vote(this.dialogId, this.savedMessageId);
+			VoteAnalytics.vote(this.dialogId, this.savedMessageId, event.isOwnAnswer === true);
 		},
 		onRevokeVote(): void
 		{
@@ -57,6 +57,10 @@ export const VoteChatDisplay = {
 		onCompleteVote(): void
 		{
 			VoteAnalytics.completeVote(this.dialogId, this.savedMessageId);
+		},
+		onResumeVote(event: { deadlineType: string }): void
+		{
+			VoteAnalytics.resumeVote(this.dialogId, this.savedMessageId, event.deadlineType);
 		},
 	},
 	template: `
@@ -77,6 +81,7 @@ export const VoteChatDisplay = {
 					@revokeVote="onRevokeVote"
 					@copyLink="onCopyLink"
 					@completeVote="onCompleteVote"
+					@resumeVote="onResumeVote"
 				/>
 				<DefaultMessageContent
 					:item="item"

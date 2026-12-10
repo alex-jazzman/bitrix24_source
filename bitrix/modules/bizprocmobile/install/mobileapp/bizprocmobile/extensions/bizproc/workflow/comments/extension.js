@@ -5,6 +5,45 @@ jn.define('bizproc/workflow/comments', (require, exports, module) => {
 	const AppTheme = require('apptheme');
 	const { Loc } = require('loc');
 	const { PureComponent } = require('layout/pure-component');
+	const { openWorkflowComments } = require('bizproc/workflow/comments/opener');
+	const {
+		createLegacyCommentsPageOptions,
+		isWorkflowChatKnown,
+		OpeningTarget,
+		readWorkflowChatPayload,
+		resolveOpeningTarget,
+		shouldShowLegacyCommentsEntry,
+		unknownWorkflowChatPayload,
+	} = require('bizproc/workflow/comments/src/button-rules');
+	const { CommentCounterSync } = require('bizproc/workflow/comments/src/counter-sync');
+	const { LegacyCommentsEntry } = require('bizproc/workflow/comments/src/legacy-entry');
+
+	/**
+	 * The page of the comments a process accumulated before the move. The button of a portal without the
+	 * feature opens it, and so does the separate entry of the screen of a process.
+	 *
+	 * @param {string} workflowId
+	 */
+	function openLegacyWorkflowComments(workflowId)
+	{
+		PageManager.openPage(createLegacyCommentsPageOptions({
+			workflowId,
+			siteDir: env.siteDir,
+			backgroundColor: AppTheme.colors.bgSecondary,
+			title: Loc.getMessage('MBP_WORKFLOW_COMMENTS_TITLE'),
+		}));
+	}
+
+	/**
+	 * Строка перехода к накопленным комментариям для экрана процесса.
+	 *
+	 * @param {string} workflowId
+	 * @return {object}
+	 */
+	function renderLegacyCommentsEntry(workflowId)
+	{
+		return LegacyCommentsEntry({ onClick: () => openLegacyWorkflowComments(workflowId) });
+	}
 
 	class WorkflowComments extends PureComponent
 	{
@@ -13,13 +52,27 @@ jn.define('bizproc/workflow/comments', (require, exports, module) => {
 			return 56;
 		}
 
+		/**
+		 * @param {WorkflowCommentsProps} props
+		 */
 		constructor(props)
 		{
 			super(props);
 
 			this.containerRef = null;
+			this.isOpeningDiscussion = false;
 			this.handleClick = this.onCommentsClick.bind(this);
 			this.handlePullEvent = this.processPullEvent.bind(this);
+			this.counterSync = new CommentCounterSync({
+				getWorkflowId: () => this.props.workflowId,
+				runAction: (action, config) => BX.ajax.runAction(action, config),
+				onCounter: (counter) => {
+					this.setState({
+						commentsCount: counter.all,
+						newCommentsCount: counter.new,
+					});
+				},
+			});
 
 			this.state = {
 				visible: true,
@@ -65,6 +118,8 @@ jn.define('bizproc/workflow/comments', (require, exports, module) => {
 
 		componentWillUnmount()
 		{
+			this.counterSync.destroy();
+
 			if (this.unsubscribePushCallback)
 			{
 				this.unsubscribePushCallback();
@@ -73,15 +128,7 @@ jn.define('bizproc/workflow/comments', (require, exports, module) => {
 
 		processPullEvent(data = {})
 		{
-			const { command, params } = data;
-
-			if (command === 'comment' && params?.workflowId === this.props.workflowId)
-			{
-				this.setState({
-					commentsCount: params.counter?.all,
-					newCommentsCount: params.counter?.new,
-				});
-			}
+			this.counterSync.handlePull(data);
 		}
 
 		render()
@@ -211,31 +258,50 @@ jn.define('bizproc/workflow/comments', (require, exports, module) => {
 
 		onCommentsClick()
 		{
-			PageManager.openPage({
-				backgroundColor: AppTheme.colors.bgSecondary,
-				url: `${env.siteDir}mobile/bp/comments.php?workflowId=${this.props.workflowId}`,
-				backdrop: {
-					mediumPositionPercent: 84,
-					onlyMediumPosition: true,
-					forceDismissOnSwipeDown: true,
-					swipeAllowed: true,
-					swipeContentAllowed: true,
-					horizontalSwipeAllowed: false,
-					navigationBarColor: AppTheme.colors.bgSecondary,
-					enableNavigationBarBorder: false,
-				},
-				titleParams: {
-					text: Loc.getMessage('MBP_WORKFLOW_COMMENTS_TITLE'),
-				},
-				enableNavigationBarBorder: false,
-				loading: {
-					type: 'comments',
-				},
-				modal: true,
-				cache: true,
-			});
+			const target = resolveOpeningTarget(this.props);
+
+			if (target === OpeningTarget.chat)
+			{
+				// The way to the chat is not instant - a process nobody has written about asks for its chat
+				// first, and the discussion is asked of the messenger afterwards - and nothing on the screen
+				// says the tap was taken. A second tap meanwhile would open the discussion twice, so the
+				// button keeps its own door shut until the first one is through.
+				if (this.isOpeningDiscussion)
+				{
+					return;
+				}
+
+				this.isOpeningDiscussion = true;
+				void openWorkflowComments(this.props.chatId, this.props.workflowId)
+					.finally(() => {
+						this.isOpeningDiscussion = false;
+					})
+				;
+
+				return;
+			}
+
+			// A screen that was never answered about the discussion does not draw the button at all; the
+			// check stands for the caller that mounts it anyway, and such a button leads nowhere on a guess.
+			if (target === OpeningTarget.legacyPage)
+			{
+				this.openLegacyCommentsPage();
+			}
+		}
+
+		openLegacyCommentsPage()
+		{
+			openLegacyWorkflowComments(this.props.workflowId);
 		}
 	}
 
-	module.exports = { WorkflowComments };
+	module.exports = {
+		WorkflowComments,
+		readWorkflowChatPayload,
+		unknownWorkflowChatPayload,
+		isWorkflowChatKnown,
+		openLegacyWorkflowComments,
+		renderLegacyCommentsEntry,
+		shouldShowLegacyCommentsEntry,
+	};
 });

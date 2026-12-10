@@ -123,6 +123,7 @@ type TabPresetsComponentState = {
 };
 
 type TabPresetsLoadData = {
+	assignmentNotification?: TabPresetAssignmentNotification | null;
 	presets: TabPresetsData;
 	tabs: TabPresetsTabs;
 	capabilities?: TabPresetsCapabilities;
@@ -152,4 +153,9 @@ type TabPresetInfoParams = {
 	title?: string;
 	tabsDescription?: Record<string, string>;
 	isSelected: boolean;
+};
+
+type TabPresetAssignmentNotification = {
+	token: string;
+	presetId: string;
 };

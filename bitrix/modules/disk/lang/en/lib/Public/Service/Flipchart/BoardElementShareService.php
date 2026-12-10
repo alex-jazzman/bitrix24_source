@@ -1,0 +1,7 @@
+<?php
+$MESS['DISK_BOARD_ELEMENT_SHARE_BOARD_NOT_FOUND_MESSAGE'] = 'Board not found or unavailable.';
+$MESS['DISK_BOARD_ELEMENT_SHARE_CHAT_CREATED_FROM_BOARD'] = 'This chat was created from the board "#BOARD_LINK#".';
+$MESS['DISK_BOARD_ELEMENT_SHARE_CHAT_NOT_CREATED_MESSAGE'] = 'Could not create the chat.';
+$MESS['DISK_BOARD_ELEMENT_SHARE_INVALID_ELEMENT_MESSAGE'] = 'No board element selected.';
+$MESS['DISK_BOARD_ELEMENT_SHARE_INVALID_TITLE_MESSAGE'] = 'Enter a chat name.';
+$MESS['DISK_BOARD_ELEMENT_SHARE_INVALID_USERS_MESSAGE'] = 'Select chat members.';

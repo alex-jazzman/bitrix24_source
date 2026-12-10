@@ -6,6 +6,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 use Bitrix\Mail\Helper\Config\Feature;
 use Bitrix\Mail\Helper\Config\Guide;
+use Bitrix\MailService\Public\Provider\DomainVerificationStatusProvider;
+use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Json;
 use Bitrix\UI\Buttons\AirButtonStyle;
@@ -76,25 +78,16 @@ if (Feature::isMigrationNoticeAvailable())
 	 * the button asks for one at the click instead of carrying one. An address spelled here would be dead
 	 * by the time anybody pressed it - and the extension that asks for it is loaded for that reason alone.
 	 */
-	$hasPanelEntry = (bool)$arResult['HAS_ACCESS_TO_MASS_CONNECT'];
+	// The panel admits administrators of the portal only, so nobody else is offered the button
+	$hasPanelEntry = (bool)$arResult['IS_PORTAL_ADMIN'];
 
 	if ($hasPanelEntry)
 	{
 		Extension::load(['mail.migration-notice']);
 		$controlPanelButton['onclick'] = new JsCode('BX.Mail.MigrationControlPanel.open()');
-	}
-	else
-	{
-		// Without the right to manage the company mail the button behaves as the restricted actions of
-		// this page do, rather than vanishing without a word (AC-050)
-		$controlPanelButton['icon'] = Icon::LOCK;
-		$controlPanelButton['dataset']['toolbar-collapsed-icon'] = Icon::LOCK;
-		$controlPanelButton['onclick'] = new JsCode(
-			"BX.Mail.MailboxList.LimitHelpers.showLimitSlider('limit_v2_mail_mailbox_massconnect')",
-		);
-	}
 
-	Toolbar::addButton($controlPanelButton, ButtonLocation::AFTER_TITLE);
+		Toolbar::addButton($controlPanelButton, ButtonLocation::AFTER_TITLE);
+	}
 
 	/*
 	 * HINT-3. The aha-moment of the button above (SC-007): coming back from the panel for the first
@@ -386,6 +379,57 @@ if (!empty($gearMenuItems))
 }
 
 $gridContainerId = 'bx-mml-' . $arResult['GRID_ID'] . '-container';
+
+if (Feature::isMigrationNoticeAvailable())
+{
+	$migrationNoticeContainerId = 'mail-mailbox-settings-migration-notice';
+	Extension::load(['mail.migration-notice']);
+	if (!empty($arResult['MAILBOX_GRID_COUNTER_WATCH_TAG']))
+	{
+		Extension::load(['pull.client']);
+	}
+	?>
+	<div id="<?= htmlspecialcharsbx($migrationNoticeContainerId) ?>"></div>
+	<script>
+		BX.ready(function()
+		{
+			new BX.Mail.MigrationNotice({
+				surface: 'mailbox_settings',
+				container: document.getElementById(<?= Json::encode($migrationNoticeContainerId) ?>),
+				decision: <?= Json::encode($arResult['MIGRATION_NOTICE_DECISION']) ?>,
+			}).show();
+		});
+
+		<?php if (!empty($arResult['MAILBOX_GRID_COUNTER_WATCH_TAG'])): ?>
+		BX.PULL?.extendWatch('<?= \CUtil::JSEscape($arResult['MAILBOX_GRID_COUNTER_WATCH_TAG']) ?>');
+		<?php endif; ?>
+	</script>
+	<?php
+}
+
+$isDomainVerificationAvailable =
+	Feature::isMigrationNoticeAvailable()
+	&& $arResult['IS_PORTAL_ADMIN']
+	&& Loader::includeModule('mailservice')
+	&& class_exists(DomainVerificationStatusProvider::class)
+;
+
+if ($isDomainVerificationAvailable)
+{
+	$domainVerificationContainerId = 'mail-mailbox-settings-domain-verification';
+	Extension::load(['mail.domain-verification']);
+	?>
+	<div id="<?= htmlspecialcharsbx($domainVerificationContainerId) ?>"></div>
+	<script>
+		BX.ready(function()
+		{
+			new BX.Mail.DomainVerification({
+				container: document.getElementById(<?= Json::encode($domainVerificationContainerId) ?>),
+			}).show();
+		});
+	</script>
+	<?php
+}
 
 if (!empty($arResult['HAS_ACCESS_TO_BULK_ACTIONS']))
 {

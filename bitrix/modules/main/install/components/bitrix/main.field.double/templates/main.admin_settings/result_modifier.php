@@ -9,7 +9,8 @@ $defaultValue = '';
 if(isset($arResult['additionalParameters']['bVarsFromForm']) && $arResult['additionalParameters']['bVarsFromForm'])
 {
 	$precision = $GLOBALS[$arResult['additionalParameters']['NAME']]['PRECISION'] ?? '';
-	$value = isset($GLOBALS[$arResult['additionalParameters']['NAME']]['DEFAULT_VALUE'])
+	// the form always sends the field, so an empty one must not turn into 0
+	$value = is_numeric($GLOBALS[$arResult['additionalParameters']['NAME']]['DEFAULT_VALUE'] ?? null)
 		? (double)$GLOBALS[$arResult['additionalParameters']['NAME']]['DEFAULT_VALUE']
 		: ''
 	;
@@ -29,7 +30,8 @@ if(isset($arResult['additionalParameters']['bVarsFromForm']) && $arResult['addit
 elseif(isset($arResult['userField']['SETTINGS']))
 {
 	$precision = ($arResult['userField']['SETTINGS']['PRECISION'] ?? $defaultPrecision);
-	$value = !empty($arResult['userField']['SETTINGS']['DEFAULT_VALUE'])
+	// 0 is a valid default value, only a missing one is shown as empty (@see DoubleType::prepareSettings())
+	$value = is_numeric($arResult['userField']['SETTINGS']['DEFAULT_VALUE'] ?? null)
 		? (double)$arResult['userField']['SETTINGS']['DEFAULT_VALUE']
 		: $defaultValue
 	;

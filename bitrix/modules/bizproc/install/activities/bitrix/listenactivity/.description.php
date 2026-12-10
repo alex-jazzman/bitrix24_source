@@ -30,6 +30,7 @@ $arActivityDescription =
 		->setGroups([ ActivityGroup::WORKFLOW->value ])
 		->setColorIndex(ActivityColorIndex::GREY->value)
 		->setIcon(Outline::TIMER->name)
+		->set('NODE_DESCRIPTION', Loc::getMessage('BPLA_NODE_DESCRIPTION') ?? '')
 		->setSort(100)
 		->toArray()
 ;

@@ -2,46 +2,8 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core, ui_a11y, ui_iconSet_api_core, ui_iconSet_outline, ui_system_typography_vue, ui_vue3_components_button, im_v2_component_elements_player, im_v2_const, im_v2_css_classes, im_v2_lib_playback, im_v2_lib_utils) {
+(function (exports, ui_a11y, ui_iconSet_api_vue, ui_iconSet_animated, ui_iconSet_outline, ui_iconSet_solid, ui_system_typography_vue, im_v2_const, im_v2_css_classes, im_v2_lib_playback, im_v2_lib_utils, ui_vue3_components_button) {
 	'use strict';
-
-	// @vue/component
-	const TrackInfo = {
-		name: 'PlayerBarTrackInfo',
-		components: {
-			TextSm: ui_system_typography_vue.TextSm,
-			TextXs: ui_system_typography_vue.TextXs
-		},
-		props: {
-			authorName: {
-				type: String,
-				default: ''
-			},
-			chatTitle: {
-				type: String,
-				default: ''
-			}
-		},
-		template: `
-		<div class="bx-im-player-bar__track-info" data-testid="im-player-bar-track-info">
-			<TextSm
-				class="bx-im-player-bar__track-info_author"
-				wrap="truncate"
-				data-testid="im-player-bar-author"
-			>
-				{{ authorName }}
-			</TextSm>
-			<TextXs
-				v-if="chatTitle"
-				class="bx-im-player-bar__track-info_chat"
-				wrap="truncate"
-				data-testid="im-player-bar-chat"
-			>
-				{{ chatTitle }}
-			</TextXs>
-		</div>
-	`
-	};
 
 	const StatePhraseCodeByTrackState = {
 		[im_v2_const.PlaybackTrackState.loading]: 'IM_PLAYER_BAR_STATE_LOADING',
@@ -58,7 +20,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const TrackState = {
 		name: 'PlayerBarTrackState',
 		components: {
-			TextSm: ui_system_typography_vue.TextSm,
+			TextXs: ui_system_typography_vue.TextXs,
 			UiButton: ui_vue3_components_button.Button
 		},
 		props: {
@@ -69,6 +31,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			src: {
 				type: String,
 				default: ''
+			},
+			isQueueEnded: {
+				type: Boolean,
+				default: false
 			}
 		},
 		emits: ['retry'],
@@ -92,6 +58,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return this.state === im_v2_const.PlaybackTrackState.unsupportedFormat && this.src !== '';
 			}
 		},
+		watch: {
+			// the end of the queue looks like a pause, so it is only told to a screen reader
+			isQueueEnded(isEnded) {
+				if (isEnded) {
+					ui_a11y.LiveAnnouncer.announce(this.loc('IM_PLAYER_BAR_STATE_QUEUE_ENDED'));
+				}
+			}
+		},
 		mounted() {
 			if (this.stateText === '') {
 				return;
@@ -106,13 +80,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		template: `
 		<div
 			class="bx-im-player-bar__track-state"
-			role="status"
-			aria-live="polite"
 			data-testid="im-player-bar-track-state"
 		>
-			<TextSm class="bx-im-player-bar__track-state_text" wrap="truncate">
+			<TextXs class="bx-im-player-bar__track-state_text" wrap="truncate" role="status">
 				{{ stateText }}
-			</TextSm>
+			</TextXs>
 			<UiButton
 				v-if="isRetryAvailable"
 				:text="loc('IM_PLAYER_BAR_ACTION_RETRY')"
@@ -135,29 +107,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	const PlayableStates = new Set([im_v2_const.PlaybackTrackState.playing, im_v2_const.PlaybackTrackState.paused]);
 	const LostSourceStates = new Set([im_v2_const.PlaybackTrackState.accessDenied, im_v2_const.PlaybackTrackState.messageDeleted, im_v2_const.PlaybackTrackState.fileDeleted]);
-	const ControlTestId = {
-		play: 'im-player-bar-play',
-		rate: 'im-player-bar-rate',
-		goToMessage: 'im-player-bar-go-to-message',
-		close: 'im-player-bar-close'
-	};
-	const ControlDataset = {
-		play: {
-			testid: ControlTestId.play
-		},
-		rate: {
-			testid: ControlTestId.rate
-		},
-		goToMessage: {
-			testid: ControlTestId.goToMessage
-		},
-		close: {
-			testid: ControlTestId.close
-		}
-	};
 	const SeekStepSeconds = 5;
 	const SeekBackwardKeys = new Set(['ArrowLeft', 'ArrowDown']);
 	const SeekForwardKeys = new Set(['ArrowRight', 'ArrowUp']);
+	const PageKeys = new Set(['PageUp', 'PageDown']);
 	const isNamedControl = element => {
 		return element.hasAttribute('aria-label') || element.textContent.trim() !== '';
 	};
@@ -166,23 +119,23 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const PlayerBar = {
 		name: 'PlayerBar',
 		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			TextSm: ui_system_typography_vue.TextSm,
 			TextXs: ui_system_typography_vue.TextXs,
-			Timeline: im_v2_component_elements_player.Timeline,
-			TrackInfo,
-			TrackState,
-			UiButton: ui_vue3_components_button.Button
+			TrackState
 		},
 		setup() {
 			return {
-				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
-				ButtonSize: ui_vue3_components_button.ButtonSize,
-				ControlDataset,
-				Outline: ui_iconSet_api_core.Outline
+				Animated: ui_iconSet_api_vue.Animated,
+				Outline: ui_iconSet_api_vue.Outline,
+				Solid: ui_iconSet_api_vue.Solid,
+				sourceActionId: `bx-im-player-bar-source-action-${im_v2_lib_utils.Utils.text.getUuidV4()}`
 			};
 		},
 		data() {
 			return {
-				announcedPosition: 0
+				announcedPosition: 0,
+				dragPosition: null
 			};
 		},
 		computed: {
@@ -195,26 +148,45 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			playbackState() {
 				return this.playbackService.getState();
 			},
-			trackState() {
+			queueState() {
+				return im_v2_lib_playback.PlaybackQueue.getInstance().getState();
+			},
+			// the ended record is paused for the service, while the queue is still fetching the next one
+			shownTrackState() {
+				if (this.queueState.phase === im_v2_lib_playback.PlaybackQueuePhase.awaitingPortion) {
+					return im_v2_const.PlaybackTrackState.loading;
+				}
 				return this.playbackState.trackState;
 			},
+			isQueueEnded() {
+				return this.queueState.phase === im_v2_lib_playback.PlaybackQueuePhase.stopped && this.queueState.stopReason === im_v2_lib_playback.PlaybackQueueStopReason.endOfHistory;
+			},
 			isPlaying() {
-				return this.trackState === im_v2_const.PlaybackTrackState.playing;
+				return this.shownTrackState === im_v2_const.PlaybackTrackState.playing;
 			},
 			isPlayable() {
-				return PlayableStates.has(this.trackState);
+				return PlayableStates.has(this.shownTrackState);
 			},
 			isLoading() {
-				return this.trackState === im_v2_const.PlaybackTrackState.loading;
+				return this.shownTrackState === im_v2_const.PlaybackTrackState.loading;
+			},
+			isWaitingForSource() {
+				return this.isLoading || this.shownTrackState === im_v2_const.PlaybackTrackState.fileProcessing;
 			},
 			isSourceReachable() {
-				return !LostSourceStates.has(this.trackState);
+				return !LostSourceStates.has(this.shownTrackState);
+			},
+			isSeekable() {
+				return this.isPlayable && this.duration > 0;
 			},
 			duration() {
 				return this.snapshot?.duration ?? 0;
 			},
 			position() {
 				return this.playbackState.position;
+			},
+			shownPosition() {
+				return this.dragPosition ?? this.position;
 			},
 			rate() {
 				return this.playbackState.rate;
@@ -223,11 +195,29 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return this.$store.getters['chats/get'](this.snapshot?.dialogId)?.name ?? '';
 			},
 			trackTypeText() {
-				return this.snapshot?.isVideoNote ? this.loc('IM_PLAYER_BAR_TRACK_TYPE_VIDEO_NOTE') : this.loc('IM_PLAYER_BAR_TRACK_TYPE_AUDIO');
+				if (this.snapshot?.isVideoNote) {
+					return this.loc('IM_PLAYER_BAR_TRACK_TYPE_VIDEO_NOTE');
+				}
+				return this.snapshot?.isVoiceNote ? this.loc('IM_PLAYER_BAR_TRACK_TYPE_VOICE_NOTE') : this.loc('IM_PLAYER_BAR_TRACK_TYPE_AUDIO_FILE');
 			},
-			timeText() {
-				const time = this.isPlaying ? this.duration - this.position : this.duration;
-				return im_v2_lib_utils.Utils.date.formatMediaDurationTime(time);
+			sourceName() {
+				const replacements = {
+					'#TYPE#': this.trackTypeText,
+					'#AUTHOR#': this.snapshot.authorName
+				};
+				if (this.chatTitle === '') {
+					return this.loc('IM_PLAYER_BAR_SOURCE_NAME_WITHOUT_CHAT', replacements);
+				}
+				return this.loc('IM_PLAYER_BAR_SOURCE_NAME', {
+					...replacements,
+					'#CHAT#': this.chatTitle
+				});
+			},
+			positionText() {
+				return im_v2_lib_utils.Utils.date.formatMediaDurationTime(this.shownPosition);
+			},
+			durationText() {
+				return im_v2_lib_utils.Utils.date.formatMediaDurationTime(this.duration);
 			},
 			playbackActionText() {
 				return this.isPlaying ? this.loc('IM_PLAYER_BAR_ACTION_PAUSE') : this.loc('IM_PLAYER_BAR_ACTION_PLAY');
@@ -240,35 +230,39 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					'#RATE#': this.rateText
 				});
 			},
+			progressPosition() {
+				return this.dragPosition ?? this.announcedPosition;
+			},
 			progressValue() {
-				return Math.round(this.announcedPosition);
+				return Math.round(this.progressPosition);
 			},
 			progressMax() {
 				return Math.round(this.duration);
 			},
 			progressText() {
 				return this.loc('IM_PLAYER_BAR_PROGRESS_VALUE', {
-					'#CURRENT#': im_v2_lib_utils.Utils.date.formatMediaDurationTime(this.announcedPosition),
-					'#TOTAL#': im_v2_lib_utils.Utils.date.formatMediaDurationTime(this.duration)
+					'#CURRENT#': im_v2_lib_utils.Utils.date.formatMediaDurationTime(this.progressPosition),
+					'#TOTAL#': this.durationText
 				});
 			},
-			controlNames() {
+			progressStyle() {
+				// the handle steps by whole seconds, so the fill follows the same grid
+				const filled = this.progressMax > 0 ? Math.round(this.shownPosition) / this.progressMax : 0;
 				return {
-					[ControlTestId.play]: this.playbackActionText,
-					[ControlTestId.rate]: this.rateActionText,
-					[ControlTestId.goToMessage]: this.loc('IM_PLAYER_BAR_ACTION_GO_TO_MESSAGE'),
-					[ControlTestId.close]: this.loc('IM_PLAYER_BAR_ACTION_CLOSE')
+					'--im-player-bar__progress_filled': String(filled)
 				};
 			},
 			controlsLayout() {
-				return [Boolean(this.snapshot), this.trackState, this.rate].join('/');
+				return [Boolean(this.snapshot), this.shownTrackState, this.isSeekable].join('/');
 			}
 		},
 		watch: {
 			snapshot() {
+				this.dragPosition = null;
+				this.releasedDragPosition = null;
 				this.syncAnnouncedPosition();
 			},
-			trackState(state) {
+			shownTrackState(state) {
 				if (state === im_v2_const.PlaybackTrackState.paused) {
 					this.syncAnnouncedPosition();
 				}
@@ -277,10 +271,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		created() {
 			this.focusedControl = null;
 			this.appliedControlsLayout = null;
+			this.dragStartPosition = null;
+			this.releasedDragPosition = null;
 			this.syncAnnouncedPosition();
 		},
 		mounted() {
-			this.applyControlsLayout();
+			this.appliedControlsLayout = this.controlsLayout;
 		},
 		beforeUpdate() {
 			if (this.appliedControlsLayout === this.controlsLayout) {
@@ -292,25 +288,21 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (this.appliedControlsLayout === this.controlsLayout) {
 				return;
 			}
-			this.applyControlsLayout();
+			this.appliedControlsLayout = this.controlsLayout;
 			this.moveFocusOffTheGoneControl();
+		},
+		beforeUnmount() {
+			this.focusedControl = this.getFocusedControl();
+		},
+		unmounted() {
+			// the focus history of FocusMonitor keeps offering the control until it leaves the document
+			if (this.focusedControl) {
+				ui_a11y.FocusMonitor.Instance.restoreFocus();
+			}
 		},
 		methods: {
 			syncAnnouncedPosition() {
 				this.announcedPosition = this.position;
-			},
-			applyControlsLayout() {
-				this.appliedControlsLayout = this.controlsLayout;
-				this.nameControls();
-			},
-			nameControls() {
-				Object.entries(this.controlNames).forEach(([testId, name]) => {
-					const control = this.$refs.container?.querySelector(`[data-testid="${testId}"]`);
-					if (!control || control.getAttribute('aria-label') === name) {
-						return;
-					}
-					main_core.Dom.attr(control, 'aria-label', name);
-				});
 			},
 			getFocusedControl() {
 				const container = this.$refs.container;
@@ -320,7 +312,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			moveFocusOffTheGoneControl() {
 				const goneControl = this.focusedControl;
 				this.focusedControl = null;
-				if (!goneControl || !ui_a11y.FocusNavigator.isFocusLost()) {
+				if (!goneControl || !this.hasControlGone(goneControl)) {
 					return;
 				}
 				const container = this.$refs.container;
@@ -332,6 +324,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					preventScroll: true,
 					accept: isNamedControl
 				});
+			},
+			// Chromium drops the focus of a control disabled in place, Firefox and WebKit leave it there
+			hasControlGone(control) {
+				if (ui_a11y.FocusNavigator.isFocusLost()) {
+					return true;
+				}
+				return control.disabled === true && ui_a11y.FocusNavigator.getActiveElement(control) === control;
 			},
 			togglePlayback() {
 				if (this.isPlaying) {
@@ -346,9 +345,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			changeRate() {
 				this.playbackService.setRate(im_v2_lib_playback.PlaybackRate.getNext(this.rate));
 			},
-			seek(progress) {
-				this.seekTo(this.duration / 100 * progress);
-			},
 			seekTo(time) {
 				if (this.duration <= 0) {
 					return;
@@ -356,7 +352,52 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.announcedPosition = Math.min(Math.max(time, 0), this.duration);
 				this.playbackService.seek(this.announcedPosition);
 			},
+			handleProgressPointerDown(event) {
+				if (!this.isSeekable) {
+					return;
+				}
+				this.dragStartPosition = Number(event.target.value);
+				this.dragPosition = this.dragStartPosition;
+			},
+			handleProgressInput(event) {
+				this.dragPosition = Number(event.target.value);
+			},
+			handleProgressChange(event) {
+				const position = Number(event.target.value);
+				const isReleasedByPointer = position === this.releasedDragPosition;
+				this.releasedDragPosition = null;
+				if (!isReleasedByPointer) {
+					this.finishDrag(position);
+				}
+			},
+			/*
+			 * Browsers fire change and pointerup in either order. Whichever comes first seeks, and a pointerup
+			 * that moved the handle leaves its position for the change that is still to come.
+			 */
+			handleProgressPointerUp(event) {
+				if (this.dragPosition === null) {
+					return;
+				}
+				const position = Number(event.target.value);
+				if (position === this.dragStartPosition) {
+					this.dragPosition = null;
+					return;
+				}
+				this.releasedDragPosition = position;
+				this.finishDrag(position);
+			},
+			handleProgressPointerCancel() {
+				this.dragPosition = null;
+			},
+			finishDrag(position) {
+				this.dragPosition = null;
+				this.seekTo(position);
+			},
 			handleProgressKeydown(event) {
+				if (PageKeys.has(event.key)) {
+					event.preventDefault();
+					return;
+				}
 				const time = this.getTimeByKey(event.key);
 				if (time === null) {
 					return;
@@ -405,79 +446,118 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			ref="container"
 			class="bx-im-player-bar__container"
 			role="region"
-			:aria-label="trackTypeText"
+			:aria-label="loc('IM_PLAYER_BAR_REGION')"
 			data-testid="im-player-bar"
 		>
-			<TrackInfo :authorName="snapshot.authorName" :chatTitle="chatTitle" />
-			<div class="bx-im-player-bar__playback">
-				<div
-					v-if="isPlayable"
-					class="bx-im-player-bar__progress --focus-visible"
-					role="slider"
+			<input
+				type="range"
+				tabindex="0"
+				class="bx-im-player-bar__progress --focus-visible"
+				min="0"
+				step="1"
+				:max="progressMax"
+				:value="shownPosition"
+				:disabled="!isSeekable"
+				:style="progressStyle"
+				:aria-label="loc('IM_PLAYER_BAR_PROGRESS')"
+				:aria-valuenow="progressValue"
+				:aria-valuetext="progressText"
+				data-testid="im-player-bar-progress"
+				@focus="syncAnnouncedPosition"
+				@pointerdown="handleProgressPointerDown"
+				@pointerup="handleProgressPointerUp"
+				@pointercancel="handleProgressPointerCancel"
+				@input="handleProgressInput"
+				@change="handleProgressChange"
+				@keydown="handleProgressKeydown"
+			/>
+			<button
+				type="button"
+				tabindex="0"
+				class="bx-im-player-bar__play --ui-hoverable --focus-visible"
+				:aria-label="playbackActionText"
+				:disabled="!isPlayable && !isLoading"
+				data-testid="im-player-bar-play"
+				@click="togglePlayback"
+			>
+				<BIcon
+					v-if="isWaitingForSource"
+					:name="Animated.LOADER_WAIT"
+					:size="22"
+					data-testid="im-player-bar-loader"
+				/>
+				<BIcon v-else :name="isPlaying ? Solid.PAUSE : Solid.PLAY" :size="18" />
+			</button>
+			<div class="bx-im-player-bar__rows">
+				<button
+					type="button"
 					tabindex="0"
-					:aria-label="loc('IM_PLAYER_BAR_PROGRESS')"
-					aria-valuemin="0"
-					:aria-valuemax="progressMax"
-					:aria-valuenow="progressValue"
-					:aria-valuetext="progressText"
-					data-testid="im-player-bar-progress"
-					@focus="syncAnnouncedPosition"
-					@keydown="handleProgressKeydown"
-				>
-					<Timeline
-						stretched
-						:loaded="duration > 0"
-						:timeCurrent="position"
-						:timeTotal="duration"
-						:waveformIndex="snapshot.waveformIndex"
-						@change="seek"
-					/>
-				</div>
-				<TrackState
-					:state="trackState"
-					:src="snapshot.src"
-					@retry="retryPlayback"
-				/>
-			</div>
-			<TextXs
-				v-if="isPlayable"
-				class="bx-im-player-bar__time"
-				data-testid="im-player-bar-time"
-			>{{ timeText }}</TextXs>
-			<div class="bx-im-player-bar__controls">
-				<UiButton
-					collapsed
-					:leftIcon="isPlaying ? Outline.PAUSE_M : Outline.PLAY_M"
-					:size="ButtonSize.SMALL"
-					:style="AirButtonStyle.PLAIN"
-					:disabled="!isPlayable && !isLoading"
-					:dataset="ControlDataset.play"
-					@click="togglePlayback"
-				/>
-				<UiButton
-					:text="rateText"
-					:size="ButtonSize.EXTRA_SMALL"
-					:style="AirButtonStyle.PLAIN_NO_ACCENT"
-					:dataset="ControlDataset.rate"
-					@click="changeRate"
-				/>
-				<UiButton
-					collapsed
-					:leftIcon="Outline.GO_TO_MESSAGE"
-					:size="ButtonSize.SMALL"
-					:style="AirButtonStyle.PLAIN_NO_ACCENT"
+					class="bx-im-player-bar__source --focus-visible"
+					:aria-label="sourceName"
+					:aria-describedby="sourceActionId"
 					:disabled="!isSourceReachable"
-					:dataset="ControlDataset.goToMessage"
+					data-testid="im-player-bar-source"
 					@click="goToSource"
-				/>
-				<UiButton
-					collapsed
-					:leftIcon="Outline.CROSS_M"
-					:size="ButtonSize.SMALL"
-					:style="AirButtonStyle.PLAIN_NO_ACCENT"
-					:dataset="ControlDataset.close"
-					@click="close"
-				/>
+				>
+					<TextSm
+						accent
+						class="bx-im-player-bar__source_author"
+						wrap="truncate"
+						data-testid="im-player-bar-author"
+					>{{ snapshot.authorName }}</TextSm>
+					<TextSm
+						v-if="chatTitle"
+						class="bx-im-player-bar__source_preposition"
+						data-testid="im-player-bar-preposition"
+					>{{ loc('IM_PLAYER_BAR_SOURCE_IN_CHAT') }}</TextSm>
+					<TextSm
+						v-if="chatTitle"
+						class="bx-im-player-bar__source_chat"
+						wrap="truncate"
+						data-testid="im-player-bar-chat"
+					>{{ chatTitle }}</TextSm>
+				</button>
+				<span
+					:id="sourceActionId"
+					hidden
+					data-testid="im-player-bar-source-action"
+				>{{ loc('IM_PLAYER_BAR_ACTION_GO_TO_MESSAGE') }}</span>
+				<div class="bx-im-player-bar__meta">
+					<div
+						v-if="isPlayable"
+						class="bx-im-player-bar__time"
+						data-testid="im-player-bar-time"
+					>
+						<TextXs class="bx-im-player-bar__time_position">{{ positionText }}</TextXs>
+						<TextXs class="bx-im-player-bar__time_duration">{{ ' / ' + durationText }}</TextXs>
+					</div>
+					<button
+						type="button"
+						tabindex="0"
+						class="bx-im-player-bar__action --rate --focus-visible"
+						:aria-label="rateActionText"
+						data-testid="im-player-bar-rate"
+						@click="changeRate"
+					>
+						<TextXs accent>{{ rateText }}</TextXs>
+					</button>
+					<TrackState
+						:state="shownTrackState"
+						:src="snapshot.src"
+						:isQueueEnded="isQueueEnded"
+						@retry="retryPlayback"
+					/>
+					<button
+						type="button"
+						tabindex="0"
+						class="bx-im-player-bar__action --close --focus-visible"
+						:aria-label="loc('IM_PLAYER_BAR_ACTION_CLOSE')"
+						data-testid="im-player-bar-close"
+						@click="close"
+					>
+						<BIcon hoverable :name="Outline.CROSS_M" :size="24" />
+					</button>
+				</div>
 			</div>
 		</div>
 	`
@@ -485,5 +565,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	exports.PlayerBar = PlayerBar;
 
-})(this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {}, BX, BX.UI.Accessibility, BX.UI.IconSet, window, BX.UI.System.Typography.Vue, BX.Vue3.Components, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Const, BX.Messenger.v2.Css, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {}, BX.UI.Accessibility, BX.UI.IconSet, window, window, window, BX.UI.System.Typography.Vue, BX.Messenger.v2.Const, BX.Messenger.v2.Css, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Vue3.Components);
 //# sourceMappingURL=player-bar.bundle.js.map

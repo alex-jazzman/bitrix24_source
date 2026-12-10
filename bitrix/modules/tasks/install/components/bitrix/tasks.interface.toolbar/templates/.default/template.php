@@ -10,12 +10,14 @@ use Bitrix\Main\UI\Extension;
 use Bitrix\Main\Update\Stepper;
 use Bitrix\Main\Web\Json;
 use Bitrix\Tasks\Access;
+use Bitrix\Tasks\Helper\Filter;
 use Bitrix\Tasks\Helper\RestrictionUrl;
 use Bitrix\Tasks\Integration\Bitrix24\FeatureDictionary;
 use Bitrix\Tasks\Integration\Bizproc\Automation\Factory;
 use Bitrix\Tasks\Promotion\ConsultationButton;
 use Bitrix\Tasks\Promotion\TasksNewCard;
 use Bitrix\Tasks\Promotion\TasksNewChatButton;
+use Bitrix\Tasks\Promotion\TasksNewFilters;
 use Bitrix\Tasks\Slider\Factory\SliderFactory;
 use Bitrix\Tasks\Slider\Path\TaskPathMaker;
 use Bitrix\Tasks\UI\ScopeDictionary;
@@ -67,6 +69,14 @@ $isProjectContext =
 ;
 $feedbackSource = $isProjectContext ? FeedbackSource::PROJECTS : FeedbackSource::TASKS;
 $feedbackParams = Json::encode(Container::getInstance()->getFeedbackService()->getParams($feedbackSource));
+$isTasksGrid =
+	$isBitrix24Template
+	&& !$isProjectContext
+	&& ($arParams['SCOPE'] ?? '') === ScopeDictionary::SCOPE_TASKS_GRID
+;
+$toolbarClassName = 'ui-actions-bar task-interface-toolbar'
+	. ($isTasksGrid ? ' task-interface-toolbar--tasks-grid' : '')
+;
 
 if ($isBitrix24Template)
 {
@@ -121,9 +131,26 @@ if ($showNewTaskChatButtonPopup)
 }
 $showConsultationAha = $isBitrix24Template && (new ConsultationButton())->shouldShow((int)$arResult['USER_ID']);
 
+$filterId = (string)($arParams['FILTER_ID'] ?? '');
+$showNewFiltersClue =
+	$showNavigation
+	&& $filterId !== ''
+	&& Filter::getInstance(
+		(int)$arResult['OWNER_ID'],
+		(int)($arParams['GROUP_ID'] ?? 0),
+		$filterId,
+	)->isDefaultListScope()
+	&& (new TasksNewFilters())->shouldShow((int)$arResult['USER_ID'])
+;
+if ($showNewFiltersClue)
+{
+	// only the queue is needed eagerly: the hint extension itself is loaded inside the granted slot
+	Extension::load(['ui.banner-dispatcher']);
+}
+
 ?>
 
-<div class="ui-actions-bar task-interface-toolbar">
+<div class="<?= $toolbarClassName ?>">
 <?php if ($showNavigation):?>
 	<?php
 		$template = ($arParams['GROUP_ID'] > 0 ? 'PATH_TO_GROUP_TASKS' : 'PATH_TO_USER_TASKS');
@@ -190,7 +217,7 @@ $showConsultationAha = $isBitrix24Template && (new ConsultationButton())->should
 	}
 	?>
 <?php if (!$isExtranetUser):?>
-		<div class="ui-actions-bar__buttons" id="task-interface-toolbar__buttons">
+		<div class="ui-actions-bar__buttons task-interface-toolbar__buttons" id="task-interface-toolbar__buttons">
 			<?php
 
 			if ($isBitrix24Template)
@@ -442,6 +469,44 @@ if ($arResult['SPOTLIGHT_SIMPLE_COUNTERS'])
 
 		<?php if ($showNewTaskChatButtonPopup): ?>
 			BX.Tasks.V2.Component.Onboarding.NewChatButtonPopup.show();
+		<?php endif; ?>
+
+		<?php if ($showNewFiltersClue): ?>
+			const searchContainer = document.getElementById('<?= CUtil::JSEscape($filterId) ?>_search_container');
+			// air theme collapses the search row into a button on narrow viewports
+			if (searchContainer && searchContainer.offsetParent !== null && searchContainer.offsetWidth > 0)
+			{
+				// the place in the queue is taken synchronously, the hint bundle arrives inside the slot
+				BX.UI.BannerDispatcher.normal.toQueue((onDone) => {
+					let isSlotReleased = false;
+					let loadTimeoutId = null;
+					const releaseSlot = () => {
+						if (isSlotReleased)
+						{
+							return;
+						}
+
+						isSlotReleased = true;
+						clearTimeout(loadTimeoutId);
+						onDone();
+					};
+					loadTimeoutId = setTimeout(releaseSlot, 10000);
+
+					BX.Runtime.loadExtension('tasks.v2.component.onboarding.new-filters-hint')
+						.then((exports) => {
+							if (isSlotReleased)
+							{
+								return;
+							}
+
+							clearTimeout(loadTimeoutId);
+							exports.NewFiltersHint.show(searchContainer, releaseSlot);
+						})
+						.catch(() => {
+							releaseSlot();
+						});
+				});
+			}
 		<?php endif; ?>
 
 		<?php if ($showConsultationAha): ?>

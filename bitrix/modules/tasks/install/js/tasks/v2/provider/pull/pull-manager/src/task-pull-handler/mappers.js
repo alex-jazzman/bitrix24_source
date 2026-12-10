@@ -26,12 +26,18 @@ export function mapInstantFields(model: TaskModel): TaskModel
 export function mapPushToModel(id: number, data: TaskPush): TaskModel
 {
 	const storeTask = taskService.getStoreTask(id);
+	const creatorId = mapCreatorId(data.CREATED_BY);
 
 	const task: TaskModel = {
 		id,
 		title: data.TITLE,
 		isImportant: mapValue(data.PRIORITY, data.PRIORITY === 2),
-		creatorId: data.CREATED_BY,
+		creator: mapValue(
+			creatorId,
+			storeTask?.creator && storeTask.creator.id === creatorId
+				? storeTask.creator
+				: { id: creatorId, isDeleted: null },
+		),
 		responsibleIds: mapValue(data.RESPONSIBLE_ID, [data.RESPONSIBLE_ID]),
 		deadlineTs: mapValue(data.DEADLINE, data.DEADLINE * 1000),
 		startPlanTs: mapValue(data.START_DATE_PLAN, data.START_DATE_PLAN * 1000),
@@ -103,3 +109,12 @@ const mapUserIds = (users: string): number[] => {
 };
 
 const mapValue = (value: any, mapped: any): any | undefined => (Type.isUndefined(value) ? undefined : mapped);
+
+const mapCreatorId = (creatorId: any): number | undefined => {
+	if (!Type.isInteger(creatorId) || creatorId <= 0)
+	{
+		return undefined;
+	}
+
+	return creatorId;
+};

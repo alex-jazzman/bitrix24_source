@@ -11,6 +11,7 @@ $MESS["VOTE_ERROR_BY_USER_ID"] = "You already voted.";
 $MESS["VOTE_ERROR_DATE_START_LATER_THAN_END"] = "The poll end date is sooner than the start date.";
 $MESS["VOTE_ERROR_DATE_VOTE_IS_EMPTY"] = "The poll active date cannot be empty.";
 $MESS["VOTE_ERROR_DATE_VOTE_IS_WRONG"] = "The poll active date is incorrect.";
+$MESS['VOTE_ERROR_EVENT_CANCELED'] = 'Could not save the poll.';
 $MESS["VOTE_ERROR_SAME_DATE_VOTE_IS_ALREADY_EXISTS"] = "The poll date range conflicts with the poll #VOTE#.";
 $MESS["VOTE_GUEST"] = "Guest";
 $MESS["VOTE_GUESTS"] = "Guests";

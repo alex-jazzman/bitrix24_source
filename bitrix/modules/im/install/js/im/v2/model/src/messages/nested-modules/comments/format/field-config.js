@@ -19,6 +19,11 @@ export const commentFieldsConfig: FieldsConfig = [
 		checkFunction: Type.isNumber,
 	},
 	{
+		fieldName: 'replyCount',
+		targetFieldName: 'replyCount',
+		checkFunction: Type.isNumber,
+	},
+	{
 		fieldName: 'messageId',
 		targetFieldName: 'messageId',
 		checkFunction: Type.isNumber,

@@ -65,12 +65,13 @@ export const ChatControlPanel = {
 		},
 	},
 	template: `
-		<ul class="bx-imol-textarea_join-panel-list-button">
+		<ul class="bx-imol-textarea_join-panel-list-button" data-testid="openlines-chat-control-panel">
 			<li class="bx-imol-textarea_join-panel-item-button">
 				<UiButton
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.FILLED"
 					:text="loc('IMOL_CONTENT_TEXTAREA_JOIN_PANEL_ANSWER')"
+					:dataset="{ testid: 'openlines-chat-control-panel-answer-btn' }"
 					@click="replyDialog"
 				/>
 			</li>
@@ -79,6 +80,7 @@ export const ChatControlPanel = {
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.FILLED_ALERT"
 					:text="loc('IMOL_CONTENT_TEXTAREA_JOIN_PANEL_SKIP')"
+					:dataset="{ testid: 'openlines-chat-control-panel-skip-btn' }"
 					@click="skipDialog"
 				/>
 			</li>
@@ -87,6 +89,7 @@ export const ChatControlPanel = {
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.OUTLINE"
 					:text="loc('IMOL_CONTENT_BUTTON_TRANSFER')"
+					:dataset="{ testid: 'openlines-chat-control-panel-transfer-btn' }"
 					@click="openChatTransferPopup"
 				/>
 			</li>

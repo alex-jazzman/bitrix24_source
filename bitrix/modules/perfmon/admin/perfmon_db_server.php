@@ -48,7 +48,6 @@ if ($bCluster)
 	}
 }
 
-$message = null;
 $data = [];
 
 $stat = [];
@@ -627,11 +626,6 @@ $sTableID = 'tbl_perfmon_db_server';
 $APPLICATION->SetTitle(GetMessage('PERFMON_DB_SERVER_TITLE'));
 
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
-
-if ($message)
-{
-	echo $message->Show();
-}
 
 $lAdmin = new CAdminList($sTableID);
 $lAdmin->BeginPrologContent();

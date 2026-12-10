@@ -573,6 +573,10 @@
 	font-weight: var(--ui-font-weight-medium);
 }
 
+:root.--ui-context-high-contrast .today-birth .user-birth-date {
+	color: var(--ui-color-accent-main-success);
+}
+
 .user-post-name {
 	width: 100%;
 	display: inline-block;

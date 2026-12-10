@@ -130,14 +130,14 @@ this.BX.Socialnetwork.V2.Application = this.BX.Socialnetwork.V2.Application || {
 					:text="getMessage('SONET_EXT_PROJECT_WIZARD_NOTIFICATIONS_DRAWER_SAVE')"
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.FILLED"
-					data-testid="project-notifications-drawer-save"
+					:dataset="{ testid: 'project-notifications-drawer-save' }"
 					@click="onSave"
 				/>
 				<UiButton
 					:text="getMessage('SONET_EXT_PROJECT_WIZARD_NOTIFICATIONS_DRAWER_CANCEL')"
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.PLAIN"
-					data-testid="project-notifications-drawer-cancel"
+					:dataset="{ testid: 'project-notifications-drawer-cancel' }"
 					@click="onCancel"
 				/>
 			</div>

@@ -8,6 +8,7 @@ import { PickerImage } from './picker-image';
 import { ScrollTopButton } from './ui/scroll-top-button';
 import { Header } from './ui/header';
 import { PickerAnalytic } from './picker-analytic';
+import { HelpArticleCode } from './help-article';
 
 import { Loc } from './loc';
 import UI from './ui/index';
@@ -53,7 +54,6 @@ export class Picker
 
 	constructor(options: PickerOptions)
 	{
-		// super(options);
 		this.#engine = new Engine();
 		this.#popups = new Map();
 		this.#popupContainer = options.popupContainer || document.body;
@@ -76,6 +76,12 @@ export class Picker
 			.setContextId(options.contextId)
 			.setHistoryState(options.history);
 
+		// ai.engine loaded on the page before the update has no setFeatureCode.
+		if (Type.isFunction(this.#engine.setFeatureCode))
+		{
+			this.#engine.setFeatureCode(Type.isStringFilled(options.feature) ? options.feature : options.analyticLabel);
+		}
+
 		this.#pickerImage = null;
 		this.#pickerText = null;
 	}
@@ -90,10 +96,10 @@ export class Picker
 	}
 
 	/**
-	 * Sets language space. For different interface may be used different phrases.
-	 * See all bunches of phrases in lang/config.php.
+	 * Sets language space: text and image pickers use different phrases,
+	 * see AI_JS_PICKER_<SPACE>_* in lang/<lang>/config.php.
 	 *
-	 * @param {LangSpace} spaceCode
+	 * @param {'text'|'image'} spaceCode One of Picker.LangSpace values.
 	 * @return {Picker}
 	 */
 	setLangSpace(spaceCode: LangSpace): this
@@ -136,7 +142,7 @@ export class Picker
 	text(): void
 	{
 		this.#analytic.labels.open();
-		this.#articleCode = 17_587_362;
+		this.#articleCode = HelpArticleCode.text;
 
 		const popup = this.#popups.get('text');
 
@@ -199,7 +205,7 @@ export class Picker
 		else
 		{
 			this.#analytic.labels.open();
-			this.#articleCode = 17_586_054;
+			this.#articleCode = HelpArticleCode.image;
 
 			if (this.#pickerImage)
 			{
@@ -278,8 +284,8 @@ export class Picker
 	 * Registers certain popup.
 	 *
 	 * @param {string} popupId
-	 * @param content
-	 * @param options
+	 * @param {HTMLElement} content
+	 * @param {{width?: number, contentClassname?: string, headerClassname?: string}} options
 	 */
 	#registerPopup(popupId: string, content: HTMLElement, options): void
 	{
@@ -324,7 +330,7 @@ export class Picker
 						bind(window, 'resize', adjustPosition);
 					},
 					onPopupClose: () => {
-						this.#sendCancelAnalyticLabelIfNeeded();
+						this.#sendCancelAnalyticLabelIfNeeded(popupId);
 						if (this.#pickerImage)
 						{
 							this.#pickerImage.closeAllMenus();
@@ -351,14 +357,11 @@ export class Picker
 		this.#setContent(this.#currentPopup, this.#renderPopupContent(content, { contentClassname, headerClassname }));
 	}
 
-	#sendCancelAnalyticLabelIfNeeded(): void
+	#sendCancelAnalyticLabelIfNeeded(popupId: string): void
 	{
-		if (this.#pickerText && !this.#pickerText.isResultUsed())
-		{
-			this.#analytic.labels.cancel();
-		}
+		const picker = popupId === 'image' ? this.#pickerImage : this.#pickerText;
 
-		if (this.#pickerImage && !this.#pickerImage.isResultUsed())
+		if (picker && !picker.isResultUsed())
 		{
 			this.#analytic.labels.cancel();
 		}
@@ -398,7 +401,7 @@ export class Picker
 	 * Content depends on specified fields before popup registration.
 	 *
 	 * @param {Popup} popup
-	 * @param content
+	 * @param {HTMLElement} content
 	 */
 	// eslint-disable-next-line class-methods-use-this
 	#setContent(popup: Popup, content: HTMLElement): void
@@ -495,8 +498,6 @@ export class Picker
 
 		this.#pickerText = new PickerText({
 			onTariffRestriction: this.#onTariffRestriction,
-			onSelect: this.#handleSelect.bind(this),
-			onCopy: this.#handleCopy.bind(this),
 		});
 
 		const generate = (prompt: string, engineCode: string) => {
@@ -516,7 +517,12 @@ export class Picker
 		this.#pickerText.setContext(this.#popupContainer);
 		this.#pickerText.initTooling('text');
 
-		this.#pickerText.subscribe('select', this.#handleSelect.bind(this));
+		this.#pickerText.subscribe('select', (event) => {
+			this.#handleSelect(event.data.item);
+		});
+		this.#pickerText.subscribe('copy', (event) => {
+			this.#handleCopy(event.data.item);
+		});
 	}
 
 	#initPickerImage(): void
@@ -528,7 +534,6 @@ export class Picker
 
 		this.#pickerImage = new PickerImage({
 			onTariffRestriction: this.#onTariffRestriction,
-			onSelect: this.#handleImageSelect.bind(this),
 			context: this.#popupContainer,
 		});
 
@@ -554,7 +559,9 @@ export class Picker
 		this.#pickerImage.setContext(this.#popupContainer);
 		this.#pickerImage.initTooling('image');
 
-		this.#pickerImage.subscribe('select', this.#handleSelect.bind(this));
+		this.#pickerImage.subscribe('select', (event) => {
+			this.#handleImageSelect(event.data.item);
+		});
 	}
 
 	#handleSelect(item)

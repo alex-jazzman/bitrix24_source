@@ -1,4 +1,4 @@
 <?php
-$MESS["IMMOBILE_FOLDER_CREATE_ERROR_LIMIT"] = 'You can create up to #LIMIT# folders.';
+$MESS["IMMOBILE_FOLDER_CREATE_ERROR_LIMIT"] = "You can create up to #LIMIT# folders.";
 $MESS["IMMOBILE_FOLDER_CREATE_NAV_TITLE"] = "New folder";
 $MESS["IMMOBILE_FOLDER_CREATE_SUBMIT_BUTTON"] = "Create";

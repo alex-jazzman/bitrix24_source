@@ -8,7 +8,7 @@
 
 .disk-user-field-control:not(.--embedded) {
 	padding: 24px;
-	background-color: #f8f9fa;
+	background-color: var(--ui-color-raw-bg-fff, #f8f9fa);
 	box-shadow: inset 0 1px 1px 0 rgba(0,0,0,.07);
 }
 
@@ -129,7 +129,7 @@
 	padding: 10px;
 	height: 90px;
 	margin: 0;
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-size: var(--ui-font-size-md);
 	color: var(--ui-color-text-primary);
@@ -176,7 +176,7 @@
 	margin: 0 18px 0 12px;
 	width: 24px;
 	height: 24px;
-	--ui-icon-set__icon-color: #a8adb4;
+	--ui-icon-set__icon-color: var(--ui-color-raw-text-aab, #a8adb4);
 }
 
 /* Submenu chevron (rename) aligned to the same 18px inset */
@@ -186,11 +186,11 @@
 
 /* Destructive remove: red text + red icon */
 .disk-uf-file-menu-item--remove .menu-popup-item-text {
-	color: #ff5752;
+	color: var(--ui-color-raw-text-f55, #ff5752);
 }
 
 .disk-uf-file-menu-item--remove .menu-popup-item-icon {
-	--ui-icon-set__icon-color: #ff5752;
+	--ui-icon-set__icon-color: var(--ui-color-raw-text-f55, #ff5752);
 }
 
 .disk-user-field-panel {
@@ -214,7 +214,7 @@
 }
 
 .disk-user-field-control.--has-files .disk-user-field-panel-file-wrap {
-	border-top: 1px solid rgba(82,92,105,.1);
+	border-top: 1px solid var(--ui-color-raw-border-556-a1, rgba(82,92,105,.1));
 	padding-top: 24px;
 	margin-top: 20px;
 }
@@ -230,7 +230,7 @@
 	display: block;
 	font: 14px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: rgba(255,255,255,.5);
+	color: var(--ui-color-raw-text-fff-a8, rgba(255,255,255,.5));
 	transform: rotate(-90deg);
 }
 
@@ -243,7 +243,7 @@
 	display: block;
 	width: 1px;
 	height: 39px;
-	background-color: rgba(255,255,255,.2);
+	background-color: var(--ui-color-raw-bg-fff-a3, rgba(255,255,255,.2));
 	transform: rotate(90deg);
 }
 
@@ -274,7 +274,7 @@
 	text-align: center;
 	/*-webkit-clip-path: polygon(72% 0, 90% 14%, 104% 27%, 100% 70%, 100% 100%, 50% 100%, 0 100%, 0% 75%, 0% 35%, 0 0);*/
 	/*clip-path: polygon(72% 0, 90% 14%, 104% 27%, 100% 70%, 100% 100%, 50% 100%, 0 100%, 0% 75%, 0% 35%, 0 0);*/
-	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='130' height='166'%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M12 0h78.826a12 12 0 0 1 8.912 3.965l27.175 30.141A12 12 0 0 1 130 42.142V154c0 6.627-5.373 12-12 12H12c-6.627 0-12-5.373-12-12V12C0 5.373 5.373 0 12 0'/%3E%3C/svg%3E");
+	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='130' height='166' preserveAspectRatio='none' viewBox='0 0 130 166'%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M12 0h78.826a12 12 0 0 1 8.912 3.965l27.175 30.141A12 12 0 0 1 130 42.142V154c0 6.627-5.373 12-12 12H12c-6.627 0-12-5.373-12-12V12C0 5.373 5.373 0 12 0'/%3E%3C/svg%3E");
 	box-sizing: border-box;
 	cursor: pointer;
 }
@@ -293,7 +293,7 @@
 	width: 26px;
 	height: 26px;
 	border-radius: 50%;
-	background-color: #a8adb4;
+	background-color: var(--ui-color-raw-bg-aab, #a8adb4);
 	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='m6 0-.001 4H10v2H6v4H4V6H0V4h3.999L4 0z'/%3E%3C/svg%3E");
 	background-position: center;
 	background-repeat: no-repeat;
@@ -311,7 +311,7 @@
 	width: 120px;
 	height: 122px;
 	border-radius: 12px;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	text-align: center;
 	transition: box-shadow .3s;
 	clip-path: none;
@@ -386,6 +386,7 @@
 .disk-user-field-panel-card-icon--google-docs .disk-user-field-panel-card-icon {
 	background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M8.47 19.36A8.25 8.25 0 0 0 16 24.234c1.461 0 2.84-.39 4.045-1.063l5.276 5.23A15.561 15.561 0 0 1 16 31.5a15.608 15.608 0 0 1-12.908-6.809Zm21.991-6.993c.44 0 .818.31.9.738.183.946.275 1.921.275 2.895 0 4.392-1.869 8.352-4.848 11.166l-5.178-5.134a8.14 8.14 0 0 0 1.84-2.4H16.06a.912.912 0 0 1-.916-.908v-5.449c0-.502.41-.908.916-.908ZM2.078 8.993l5.749 5.699c-.07.429-.134.86-.134 1.308 0 .448.064.88.134 1.308l-5.749 5.699A15.218 15.218 0 0 1 .364 16c0-2.524.626-4.901 1.714-7.007ZM16 .5c3.646 0 7.195 1.28 9.993 3.604a.903.903 0 0 1 .059 1.338l-3.91 3.877a.92.92 0 0 1-1.198.084A8.21 8.21 0 0 0 16 7.766a8.25 8.25 0 0 0-7.53 4.874L3.092 7.309A15.609 15.609 0 0 1 16 .5Z' fill='%23525C69' fill-rule='evenodd' opacity='.3'/%3E%3C/svg%3E");
 	background-size: 32px 32px;
+	flex-shrink: 0;
 }
 
 .disk-user-field-panel-card-icon--office365 .disk-user-field-panel-card-icon {
@@ -414,25 +415,26 @@
 }
 
 .disk-user-field-panel-card--doc .disk-user-field-panel-card-btn {
-	background-color: #2c77b1;
+	background-color: var(--ui-color-raw-bg-27b, #2c77b1);
 }
 
 .disk-user-field-panel-card--xls .disk-user-field-panel-card-btn {
-	background-color: #54b51e;
+	background-color: var(--ui-color-raw-bg-5b1, #54b51e);
 }
 
 .disk-user-field-panel-card--ppt .disk-user-field-panel-card-btn {
-	background-color: #e89e00;
+	background-color: var(--ui-color-raw-bg-e90, #e89e00);
 }
 
 .disk-user-field-panel-card--board .disk-user-field-panel-card-btn {
-	background-color: #20adbf;
+	background-color: var(--ui-color-raw-bg-2ab, #20adbf);
 }
 
 .disk-user-field-panel-card-name {
 	display: block;
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: rgba(82,92,105,.9);
+	color: var(--ui-color-raw-text-556-ae, rgba(82,92,105,.9));
+	white-space: nowrap;
 	text-overflow: ellipsis;
 	overflow: hidden;
 	width: 100%;
@@ -440,8 +442,14 @@
 	box-sizing: border-box;
 }
 
+.disk-user-field-panel-card-icon--google-docs .disk-user-field-panel-card-name {
+	min-width: 0;
+	white-space: nowrap;
+	padding: 0;
+}
+
 .disk-user-field-panel-card-file .disk-user-field-panel-card-name {
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 }
 
 .disk-user-field-panel-card-divider {
@@ -450,7 +458,7 @@
 	min-width: 1px;
 	width: 1px;
 	height: 106px;
-	background-color: rgba(82,92,105,.1);
+	background-color: var(--ui-color-raw-bg-556-a1, rgba(82,92,105,.1));
 }
 
 .disk-user-field-panel-file-wrap .disk-user-field-panel-card-divider {
@@ -481,6 +489,40 @@
 .disk-user-field-document-current-service:hover {
 	border-bottom-color: rgba(var(--ui-color-link-primary-base-rgb), var(--ui-opacity-full));;
 }
+
+.disk-user-field-panel-doc-wrap {
+	width: 100%;
+	max-width: 100%;
+	box-sizing: border-box;
+	gap: 16px;
+}
+
+.disk-user-field-panel-doc-wrap .disk-user-field-panel-card-box {
+	flex: 0 1 130px;
+	min-width: 0;
+	margin-right: 0;
+}
+
+.disk-user-field-panel-doc-wrap .disk-user-field-panel-card {
+	width: 100%;
+	background-repeat: no-repeat;
+	background-size: 100% 100%;
+}
+
+.disk-user-field-panel-doc-wrap .disk-user-field-panel-card-name {
+	display: -webkit-box;
+	height: 32px;
+	min-height: 32px;
+	padding: 0;
+	line-height: 16px;
+	white-space: normal;
+	text-overflow: clip;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
 .disk-user-field-file-list {
 	display: flex;
 	flex-direction: column;
@@ -583,6 +625,16 @@
 	color: var(--ui-color-base-4, #a8adb4);
 }
 
+.disk-user-field-file-list-item-error {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-xs, 12px);
+	color: var(--ui-color-accent-main-alert, #f76a67);
+}
+
 .disk-user-field-file-list-item-menu {
 	flex: 0 0 auto;
 	cursor: pointer;
@@ -600,4 +652,35 @@
 	outline: 1px solid var(--ui-color-accent-main-link, #0154c8);
 	outline-offset: 2px;
 	border-radius: 4px;
+}
+
+.disk-user-field-rejected-summary {
+	margin-bottom: var(--ui-space-stack-sm, 12px);
+}
+
+.disk-user-field-rejected-summary.ui-system-alert.--tinted-alert {
+	--ui-system-alert-bg: var(--ui-color-palette-red-20, #FFE8E8);
+	--ui-system-alert-stroke: var(--ui-color-palette-red-30, #FFCDCC);
+}
+
+.disk-user-field-rejected-summary__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs, 2px);
+}
+
+.disk-user-field-rejected-summary__body + .disk-user-field-rejected-summary__body {
+	margin-top: var(--ui-space-stack-xs, 8px);
+}
+
+.disk-user-field-rejected-summary__title {
+	color: var(--ui-color-base-90, #525c69);
+}
+
+.disk-user-field-rejected-summary__description {
+	color: var(--ui-color-base-70, #828b95);
+}
+
+.disk-user-field-rejected-summary__count {
+	color: var(--ui-color-accent-main-alert, #f76a67);
 }

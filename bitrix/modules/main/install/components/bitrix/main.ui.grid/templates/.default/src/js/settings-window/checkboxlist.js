@@ -431,13 +431,16 @@ class CheckboxList implements PopupInterface
 				this.grid.getUserOptions().reset(
 					this.isForAll(),
 					() => {
-						this.reset();
+						// The reload releases this window and builds the next one from the
+						// columns the server has just sent, so the defaults to apply are
+						// taken while this window still holds them.
+						const defaults = this.popup.options.map(({ id, defaultValue }) => ({ id, defaultValue }));
+
+						this.resetToDefaults();
 						this.grid.reloadTable(null, null, () => {
-							this.popup.options
-								.forEach((item) => {
-									this.grid.gridSettings.select(item.id, item.defaultValue === true);
-								})
-							;
+							defaults.forEach(({ id, defaultValue }) => {
+								this.grid.gridSettings.select(id, defaultValue === true);
+							});
 						});
 					},
 				);
@@ -516,7 +519,16 @@ class CheckboxList implements PopupInterface
 		});
 	}
 
+	/**
+	 * Drops the built popup to be rebuilt on the next show. The selection stays: it is what
+	 * the user has applied, and a move of a column is no reason to change it.
+	 */
 	reset(): void
+	{
+		this.close();
+	}
+
+	resetToDefaults(): void
 	{
 		if (!this.popup)
 		{
@@ -545,6 +557,14 @@ class CheckboxList implements PopupInterface
 		this.popup?.destroy();
 	}
 
+	isShown(): boolean
+	{
+		return Boolean(this.popup?.isShown());
+	}
+
+	/**
+	 * Releases the window so that the next opening is built from the current grid params.
+	 */
 	destroy(): void
 	{
 		this.popup?.destroy();

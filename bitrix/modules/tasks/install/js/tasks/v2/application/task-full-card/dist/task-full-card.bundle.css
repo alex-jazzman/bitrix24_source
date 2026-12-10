@@ -17,6 +17,8 @@
 	max-width: 900px;
 	height: 100%;
 	background: var(--tasks-color-bg-drawer);
+	container-type: inline-size;
+	container-name: tasks-card;
 }
 
 .tasks-full-card-main.--embedded {
@@ -183,6 +185,17 @@
 }
 
 @media print {
+	.tasks-full-card {
+		flex-direction: column;
+		overflow: visible;
+	}
+
+	.tasks-full-card .tasks-full-card-main {
+		width: auto !important;
+		min-width: 0;
+		max-width: none;
+	}
+
 	.tasks-full-card .print-background-white,
 	.tasks-full-card.print-background-white {
 		background-color: #fff !important;
@@ -447,6 +460,14 @@
 	}
 }
 
+@media print {
+	.tasks-full-card-chat {
+		flex: none;
+		width: auto;
+		min-height: 0;
+	}
+}
+
 .tasks-chat-aha-container {
 	display: flex;
 	flex-direction: row;
@@ -521,17 +542,28 @@
 }
 
 .tasks-full-card-chips {
-	/* Chips wrap and stay inside, so the clip is only needed as a guard - give it room for the
-	   focus ring of the leftmost chip. The hidden fallback keeps the old behaviour where clip
-	   is unsupported. */
+	/* Chips wrap and stay inside, so clipping is only a guard. Keep enough room for focus rings. */
 	overflow: hidden;
 	overflow: clip;
-	overflow-clip-margin: 3px;
+	overflow-clip-margin: calc(var(--ui-focus-outline-width) + var(--ui-focus-outline-offset));
 	display: flex;
 	flex-wrap: wrap;
 	align-content: start;
 	gap: 10px;
 	padding-top: 6px;
+}
+
+.tasks-full-card-chips .ui-chip:focus-visible,
+.tasks-full-card-chips .ui-chip[data-task-chip-id]:focus-visible,
+.tasks-full-card-chips .ui-chip.tasks-field-comment-files-chip:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 0;
+}
+
+@supports not (overflow-clip-margin: 1px) {
+	.tasks-full-card-chips {
+		overflow: visible;
+	}
 }
 
 .tasks-full-card-footer-create {

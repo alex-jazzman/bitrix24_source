@@ -1,4 +1,5 @@
 import { Loc } from 'main.core';
+import { emitPrivateSharingChanged } from 'disk.sharing-events';
 
 import { SharingControlType, type SharingControlTypeValue } from '../../const/sharing';
 import { mapDraftToEntityToNewShared } from '../../infrastructure/service/sharing/mappers';
@@ -94,6 +95,8 @@ export async function saveSharing(store: SharingStore): Promise<SaveSharingResul
 
 	if (result.status === 'success')
 	{
+		emitPrivateSharingChanged(store.objectId);
+
 		return { status: 'saved', successMessage: getSuccessMessage(mode, store.objectName) };
 	}
 

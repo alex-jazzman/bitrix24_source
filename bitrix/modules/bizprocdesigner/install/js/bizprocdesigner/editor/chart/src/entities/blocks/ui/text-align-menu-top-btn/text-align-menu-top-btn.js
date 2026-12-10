@@ -1,8 +1,10 @@
 import { Tag, Event, Dom } from 'main.core';
 import { Outline } from 'ui.icon-set.api.vue';
-import { useContextMenu, type UseContextMenu, useBlockDiagram } from 'ui.block-diagram';
+import { type PopupOptions } from 'main.popup';
+import { useContextMenu, useBlockDiagram, type UseContextMenu } from 'bizprocdesigner.block-diagram';
+
 import { IconButton } from '../../../../shared/ui';
-import type { BlockFrameTextAlign } from '../../../../shared/types';
+import { type BlockFrameTextAlign } from '../../../../shared/types';
 
 import './text-align-menu-top-btn.css';
 
@@ -15,12 +17,17 @@ type TextAlignMenuTopBtnProps = {
 type TextAlignMenuTopBtnSetup = {
 	iconSet: { [string]: string },
 	isOpen: boolean,
-	showPopup: Pick<UseContextMenu, 'showPopup'>,
+	showPopup: (point: { clientX: number, clientY: number }, options: ?PopupOptions) => void,
 };
 
 const OFFSET_LEFT_COLOR_MENU = 112;
 const OFFSET_TOP_COLOR_MENU = 90;
 const POPUP_MIN_WIDTH = 224;
+
+function useInitialContextMenu(props: TextAlignMenuTopBtnProps): UseContextMenu
+{
+	return useContextMenu(props.contextMenuName);
+}
 
 const TEXT_ALIGN_OPTIONS = {
 	NONE: 'none',
@@ -255,7 +262,7 @@ export const TextAlignMenuTopBtn = {
 	emits: ['update:textAlign', 'update:open'],
 	setup(props: TextAlignMenuTopBtnProps): TextAlignMenuTopBtnSetup
 	{
-		const { isOpen, showPopup } = useContextMenu(props.contextMenuName);
+		const { isOpen, showPopup } = useInitialContextMenu(props);
 		const { zoom } = useBlockDiagram();
 
 		return {

@@ -9,8 +9,6 @@
 	line-height: 18px;
 	border-bottom: 1px dashed rgba(31, 103, 176, .5);
 	cursor: pointer;
-	-webkit-transition: .2s;
-	-o-transition: .2s;
 	transition: .2s;
 }
 
@@ -27,15 +25,12 @@
 	margin: 3px 0 5px 0;
 	color: rgba(51,51,51,1);
 	border: 1px solid;
-	-webkit-transition: .2s;
-	-o-transition: .2s;
 	transition: .2s;
 	max-width: 94%;
 	-webkit-transition: .4s;
 	-o-transition: .4s;
 	white-space: nowrap;
 	overflow: hidden;
-	-o-text-overflow: ellipsis;
 	text-overflow: ellipsis;
 }
 

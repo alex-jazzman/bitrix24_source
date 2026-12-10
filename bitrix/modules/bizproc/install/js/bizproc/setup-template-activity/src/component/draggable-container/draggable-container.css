@@ -18,7 +18,6 @@
 
 .bizproc-setuptemplateactivity-field-wrapper.--dragging {
 	opacity: 0;
-	height: 0;
 }
 
 body.--user-dragging .bizproc-setuptemplateactivity-draggable-wrapper:hover .bizproc-setuptemplateactivity-field-drag-icon {

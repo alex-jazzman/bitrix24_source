@@ -1,0 +1,306 @@
+.biconnector-table-access-popup {
+	max-width: calc(100vw - 32px);
+	border-radius: var(--ui-border-radius-xl, 20px);
+	overflow: hidden;
+}
+
+.biconnector-table-access {
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	padding: var(--ui-space-inset-xl, 24px) var(--ui-space-inset-2xl, 28px);
+	font-family: var(--ui-font-family-system);
+	color: var(--ui-color-text-primary);
+	/* The popup keeps one height whether the cell has rules or not; a short screen cuts it to its own height. */
+	min-height: min(640px, calc(100vh - 32px));
+}
+
+.biconnector-table-access__header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-md, 16px);
+}
+
+.biconnector-table-access__heading {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs, 4px);
+	min-width: 0;
+}
+
+.biconnector-table-access__title {
+	margin: 0;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-3xl, 24px);
+	font-weight: var(--ui-font-weight-semi-bold, 600);
+	line-height: var(--ui-font-line-height-3xs, 1.2);
+	overflow-wrap: anywhere;
+}
+
+.biconnector-table-access__code,
+.biconnector-table-access__hint,
+.biconnector-table-access__counter {
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: var(--ui-font-line-height-sm);
+	overflow-wrap: anywhere;
+}
+
+.biconnector-table-access__close {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-xs, 6px);
+	background: none;
+	color: var(--ui-color-base-4);
+	cursor: pointer;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.biconnector-table-access__close:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.biconnector-table-access__section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm, 12px);
+	margin-top: var(--ui-space-stack-lg, 20px);
+}
+
+.biconnector-table-access__section-title {
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-lg, 15px);
+	font-weight: var(--ui-font-weight-semi-bold, 600);
+}
+
+.biconnector-table-access__modes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-xs, 8px);
+}
+
+.biconnector-table-access__note {
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-md, 14px);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.biconnector-table-access__rights {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--ui-space-inline-xs, 8px);
+}
+
+.biconnector-table-access__tile {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	min-height: 44px;
+	padding: 0 var(--ui-space-inset-md, 14px);
+	border-radius: var(--ui-border-radius-md, 10px);
+	background: var(--ui-color-bg-content-secondary);
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md, 14px);
+}
+
+.biconnector-table-access__tile.--checked {
+	background: var(--ui-color-design-selection-bg);
+	color: var(--ui-color-design-selection-content);
+}
+
+.biconnector-table-access__tile.--disabled {
+	background: var(--ui-color-bg-content-secondary);
+	color: var(--ui-color-base-2);
+}
+
+.biconnector-table-access__tile-label {
+	flex: 1;
+	min-width: 0;
+	align-self: stretch;
+	display: flex;
+	align-items: center;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.biconnector-table-access__tile.--disabled .biconnector-table-access__tile-label {
+	cursor: default;
+}
+
+/* the check mark is painted over the input of ui.system.checkbox and would take the click of a checked box */
+.biconnector-table-access__tile .ui-checkbox__icon {
+	pointer-events: none;
+}
+
+.biconnector-table-access__alert {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-2xs, 6px);
+	text-align: start;
+}
+
+.biconnector-table-access__alert-icon {
+	flex-shrink: 0;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.biconnector-table-access__divider {
+	margin-top: var(--ui-space-stack-lg, 22px);
+	border-top: 1px solid var(--ui-color-divider-default);
+}
+
+.biconnector-table-access__divider + .biconnector-table-access__section {
+	margin-top: var(--ui-space-stack-md, 18px);
+}
+
+.biconnector-table-access__rules-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-md, 16px);
+}
+
+.biconnector-table-access__rules-heading {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs, 2px);
+	min-width: 0;
+}
+
+.biconnector-table-access__counter {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.biconnector-table-access__rules-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs, 8px);
+}
+
+.biconnector-table-access__empty {
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md, 14px);
+}
+
+.biconnector-table-access__add-rule {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+}
+
+.biconnector-table-access__rules {
+	display: flex;
+	flex-direction: column;
+	max-height: 280px;
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+	/* A row that Tab scrolls in keeps room for the focus ring at the edge of the list. */
+	scroll-padding-block: 8px;
+}
+
+.biconnector-table-access__footer {
+	display: flex;
+	justify-content: center;
+	gap: var(--ui-space-inline-sm, 12px);
+	margin-top: auto;
+	padding-top: var(--ui-space-stack-xl, 28px);
+}
+
+.biconnector-table-access-rule {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm, 12px);
+	min-height: 56px;
+	box-sizing: border-box;
+	padding: var(--ui-space-inset-xs, 8px) 0;
+	border-bottom: 1px solid var(--ui-color-divider-less);
+}
+
+.biconnector-table-access-rule__icon {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: var(--ui-border-radius-xs, 6px);
+	background: var(--ui-color-accent-soft-green-3);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-success);
+}
+
+.biconnector-table-access-rule.--missing .biconnector-table-access-rule__icon {
+	background: var(--ui-color-bg-content-secondary);
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.biconnector-table-access-rule__content {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs, 2px);
+	min-width: 0;
+}
+
+.biconnector-table-access-rule__text {
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-md);
+	overflow-wrap: anywhere;
+}
+
+.biconnector-table-access-rule.--missing .biconnector-table-access-rule__text {
+	color: var(--ui-color-base-3);
+}
+
+.biconnector-table-access-rule__field {
+	overflow: hidden;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs, 12px);
+	line-height: var(--ui-font-line-height-sm);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.biconnector-table-access-rule__remove {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-xs, 6px);
+	background: none;
+	cursor: pointer;
+}
+
+.biconnector-table-access__close:focus-visible,
+.biconnector-table-access-rule__remove:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+	.biconnector-table-access__rights {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* The rules are of one kind: the dialog shows no tabs, as the other selectors of the module. */
+.biconnector-table-access-rule-selector .ui-selector-tab-labels {
+	display: none;
+}

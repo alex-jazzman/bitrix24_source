@@ -37,5 +37,83 @@
 }
 
 .db-connection-error {
-	color: var(--ui-color-palette-red-60);
+	color: var(--ui-color-red-80);
+}
+
+#connection-type-button {
+	line-height: calc(var(--ui-field-size) - 2px);
+}
+
+/* The field shows the focus only by the colour of its border: the keyboard gets a ring of its own */
+#connection-type-button:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* The row of a form clips its overflow, and the ring of the field goes out of the row */
+.ui-form-row:has(> .ui-ctl > #connection-type-button) {
+	overflow: visible;
+}
+
+#connection-type-button[aria-disabled="true"],
+#connection-type-button[aria-disabled="true"]:hover,
+#connection-type-button[aria-disabled="true"]:active {
+	border-color: var(--ui-field-color-disabled-secondary);
+	background-color: var(--ui-field-color-disabled);
+	color: #a9adb2;
+	cursor: not-allowed;
+}
+
+.popup-window.biconnector-connection-saved-popup {
+	max-width: calc(100vw - 32px) !important;
+	min-width: 0;
+	max-height: calc(100vh - 32px);
+	overflow-y: auto;
+	box-sizing: border-box;
+}
+
+.biconnector-connection-saved-popup .biconnector-save-progress-popup__buttons {
+	flex-wrap: wrap;
+	justify-content: center;
+}
+
+/* Below this width of the slider the check button no longer fits its row: it wraps, and the result goes under it */
+@media (max-width: 307px) {
+	.db-connection-button-block {
+		flex-wrap: wrap;
+	}
+
+	.db-connection-button,
+	.db-connection-button .ui-btn,
+	.db-connection-button .ui-btn-text {
+		max-width: 100%;
+	}
+
+	.db-connection-button .ui-btn {
+		height: auto;
+		min-height: var(--ui-btn-height);
+		line-height: normal;
+		white-space: normal;
+	}
+
+	.db-connection-button .ui-btn-text {
+		overflow: visible;
+		white-space: normal;
+		text-overflow: clip;
+	}
+
+	.db-connection-status {
+		flex-basis: 100%;
+	}
+
+	.db-connection-success,
+	.db-connection-error {
+		margin-left: 0;
+	}
+}
+
+@media (forced-colors: active) {
+	#connection-type-button:focus-visible {
+		outline-color: Highlight;
+	}
 }

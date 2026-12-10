@@ -13,14 +13,12 @@ import {
 } from '../const';
 import { getCategoryByChat } from '../helpers/get-category-by-chat-type';
 import { getChatType, type ExtendedChatType } from '../helpers/get-chat-type';
-import { getDaysFromToday, parseCalendarDay } from '../helpers/get-days-from-today';
+import { getDaysFromToday } from '../helpers/get-days-from-today';
 
 export type GoToDateParams = {
 	dialogId: string,
-	// the entry the jump was started from; the event reports it as its own section
-	entryPoint: $Values<typeof DateNavigationEntryPoint>,
-	// day the user picked, 'YYYY-MM-DD' in the user's own calendar
-	day: string,
+	// null when the day key could not be read: the event then goes out without its days label
+	date: Date | null,
 };
 
 export class MessageSearch
@@ -89,25 +87,32 @@ export class MessageSearch
 		sendData(params);
 	}
 
-	/**
-	 * Counts the attempts of the jump, not the hits: the panel reports the pick before it asks the
-	 * server for a message of that day, so a jump that ends in an error is counted too. The section
-	 * of this event is the entry it was started from, not the panel that hosts the calendar.
-	 */
-	onGoToDate(params: GoToDateParams): void
+	onGoToDateFromSearchPanel(params: GoToDateParams): void
 	{
-		const { dialogId, entryPoint, day } = params;
+		this.#sendGoToDate(params, DateNavigationEntryPoint.search);
+	}
+
+	onGoToDateFromDateDivider(params: GoToDateParams): void
+	{
+		this.#sendGoToDate(params, DateNavigationEntryPoint.dateDivider);
+	}
+
+	// Counts attempts and not hits: the pick is reported before the server is asked for a message of
+	// that day, so a jump that ends in an error is counted too.
+	#sendGoToDate(params: GoToDateParams, section: $Values<typeof DateNavigationEntryPoint>): void
+	{
+		const { dialogId, date } = params;
 		const chatType = this.#getChatType(dialogId);
 		const eventParams = {
 			tool: AnalyticsTool.im,
 			category: this.#getChatCategory(dialogId),
 			event: AnalyticsEvent.goToDate,
-			c_section: entryPoint,
+			c_section: section,
 			type: chatType,
 			p1: `chatType_${chatType}`,
 		};
 
-		const daysFromToday = getDaysFromToday(parseCalendarDay(day));
+		const daysFromToday = getDaysFromToday(date);
 		if (daysFromToday !== null)
 		{
 			eventParams.p2 = `daysCnt_${daysFromToday}`;

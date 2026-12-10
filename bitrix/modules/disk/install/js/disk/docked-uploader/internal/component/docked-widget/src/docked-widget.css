@@ -1,0 +1,67 @@
+.disk-docked-uploader-widget {
+	display: flex;
+	flex-direction: column;
+	width: 440px;
+	max-width: calc(100vw - 2 * var(--ui-space-inset-lg));
+	/* The widget is anchored to the bottom of the viewport and cannot be scrolled to, so a
+	   panel taller than the screen pushes its own header - the close and collapse buttons
+	   with it - past the top edge, out of reach of pointer and keyboard alike (WCAG 1.4.4,
+	   seen at 200 % text zoom). The same inset the anchoring uses keeps it on screen; what
+	   gives way inside is the body below the header, which scrolls for what no longer fits. */
+	--disk-docked-uploader-widget-max-height: calc(100vh - 2 * var(--ui-space-inset-lg));
+	/* What the header leaves to the list in any case: about two rows of a queue. */
+	--disk-docked-uploader-widget-body-reserve: 96px;
+
+	max-height: var(--disk-docked-uploader-widget-max-height);
+	background: var(--ui-color-bg-content-primary);
+	border-radius: var(--ui-border-radius-2xl);
+	/* Popup shadow (UX: box-shadow="popup"): the widget floats over white Disk content
+	   and needs to read as a detached surface. The blur token is stored in filter
+	   notation (blur(17px)), so the box-shadow uses its plain length. */
+	box-shadow:
+		var(--ui-box-shadow-popup-default-x)
+		var(--ui-box-shadow-popup-default-y)
+		17px
+		var(--ui-box-shadow-popup-default-spread)
+		var(--ui-box-shadow-popup-default-color);
+	overflow: hidden;
+}
+
+.disk-docked-uploader-widget__header {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	padding: var(--ui-space-inset-md) var(--ui-space-inset-lg);
+	/* The header does not give way to the list: it carries the way out of the widget. It is
+	   capped instead, short of the widget cap by the room kept for the list, so a low window
+	   or a large zoom never squeezes the list to nothing. What exceeds the cap is the issue
+	   card, which scrolls in place; the header itself scrolls only when even its own title and
+	   summary bar no longer fit, so nothing of it is cut off unreachable. */
+	flex-shrink: 0;
+	box-sizing: border-box;
+	max-height: calc(var(--disk-docked-uploader-widget-max-height) - var(--disk-docked-uploader-widget-body-reserve));
+	overflow-y: auto;
+}
+
+/* The only part of the header allowed to shrink: a scroll container gives way down to its
+   min-height, the title and the summary bar around it keep their content height. A sliver
+   of the card stays in sight to scroll it by. */
+.disk-docked-uploader-widget__issues {
+	min-height: var(--ui-space-stack-6xl);
+	overflow-y: auto;
+}
+
+.disk-docked-uploader-widget__issues:empty {
+	display: none;
+}
+
+/* Everything under the header scrolls as one. The height cap above leaves a short screen
+   less room than the content needs, and the widget clips what does not fit, so the part
+   that gives way has to carry a scrollbar of its own or the blocks and rows below the fold
+   are lost to the pointer (WCAG 1.4.10). It is a plain block, not a flex column: a child
+   allowed to shrink would be squeezed to nothing here instead of being scrolled to. */
+.disk-docked-uploader-widget__body {
+	min-height: 0;
+	overflow-y: auto;
+}
+

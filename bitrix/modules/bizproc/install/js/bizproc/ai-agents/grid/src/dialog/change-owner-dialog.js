@@ -6,7 +6,7 @@ import { Text as TypographyText } from 'ui.system.typography';
 
 import { withTimeout } from '../api';
 import { CHANGE_OWNER_DIALOG_OUTCOME } from '../constants';
-import type { ChangeOwnerDialogResult } from '../types';
+import { type ChangeOwnerDialogResult } from '../types';
 
 const DIALOG_EXTENSION = 'ui.system.dialog';
 const DIALOG_WIDTH = 480;
@@ -17,6 +17,7 @@ const SELECTOR_ENTITY_USER = 'user';
 const SELECTOR_CONTEXT = 'BIZPROC_AI_AGENTS_GRID_CHANGE_OWNER';
 const SELECTOR_WIDTH = 440;
 const SELECTOR_HEIGHT = 250;
+const SELECTOR_INPUT_DELAY = 200;
 
 const TEST_ID = {
 	DIALOG: 'bizproc-ai-agents-grid-change-owner-dialog',
@@ -60,7 +61,7 @@ const loadDialogClass = async (): Promise<Function> => {
 
 	if (!Type.isFunction(Dialog))
 	{
-		throw new Error(`${DIALOG_EXTENSION} is loaded but exports no Dialog`);
+		throw new TypeError(`${DIALOG_EXTENSION} is loaded but exports no Dialog`);
 	}
 
 	return Dialog;
@@ -120,6 +121,34 @@ const createUserSelector = (onSelect: () => void): TagSelector => {
 			onAfterTagAdd: onSelect,
 		},
 	});
+};
+
+// Older ui versions keep their input debounce alive after Dialog.destroy(). Own this subscription
+// on our local selector so closing the transfer dialog can cancel the pending search in either version.
+const bindSelectorInput = (tagSelector: TagSelector): (() => void) => {
+	const selectorDialog = tagSelector.getDialog();
+	let inputTimeout = null;
+
+	tagSelector.unsubscribeAll('onInput');
+	const onInput = (): void => {
+		clearTimeout(inputTimeout);
+		inputTimeout = setTimeout(() => {
+			inputTimeout = null;
+			if (!selectorDialog.isOpen())
+			{
+				selectorDialog.show();
+			}
+
+			selectorDialog.search(tagSelector.getTextBoxValue());
+			selectorDialog.adjustPosition();
+		}, SELECTOR_INPUT_DELAY);
+	};
+	tagSelector.subscribe('onInput', onInput);
+
+	return () => {
+		clearTimeout(inputTimeout);
+		tagSelector.unsubscribe('onInput', onInput);
+	};
 };
 
 /**
@@ -225,6 +254,7 @@ export const showChangeOwnerDialog = async (): Promise<ChangeOwnerDialogResult> 
 	const tagSelector = createUserSelector(() => {
 		error.textContent = '';
 	});
+	const releaseSelectorInput = bindSelectorInput(tagSelector);
 	tagSelector.renderTo(selectorContainer);
 
 	return new Promise((resolve) => {
@@ -292,6 +322,7 @@ export const showChangeOwnerDialog = async (): Promise<ChangeOwnerDialogResult> 
 					// The outcome is resolved first: a throw while tearing the selector or the trap
 					// down would otherwise leave the promise unsettled forever.
 					resolve(result);
+					releaseSelectorInput();
 					tagSelector.getDialog()?.destroy();
 					focusTrap?.destroy();
 				},

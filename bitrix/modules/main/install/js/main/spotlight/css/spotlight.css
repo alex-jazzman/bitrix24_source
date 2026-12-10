@@ -38,7 +38,6 @@
 }
 
 .main-spot-light-popup-animation {
-	-webkit-animation: main-spot-light-popup-animation .2s 1 linear;
 	animation: main-spot-light-popup-animation .2s 1 linear;
 }
 
@@ -57,8 +56,6 @@
 	margin: 10px 0;
 	border-bottom: 1px solid transparent;
 	cursor: pointer;
-	-webkit-transition: .1s;
-	-o-transition: .1s;
 	transition: .1s;
 }
 
@@ -66,28 +63,13 @@
 	border-bottom: 1px solid #828B95;
 }
 
-@-webkit-keyframes main-spot-light-popup-animation {
-	0% {
-		opacity: 0;
-		-webkit-transform: translateY(5px);
-		transform: translateY(5px);
-	}
-	100% {
-		opacity: 1;
-		-webkit-transform: translateY(0);
-		transform: translateY(0);
-	}
-}
-
 @keyframes main-spot-light-popup-animation {
 	0% {
 		opacity: 0;
-		-webkit-transform: translateY(5px);
 		transform: translateY(5px);
 	}
 	100% {
 		opacity: 1;
-		-webkit-transform: translateY(0);
 		transform: translateY(0);
 	}
 }

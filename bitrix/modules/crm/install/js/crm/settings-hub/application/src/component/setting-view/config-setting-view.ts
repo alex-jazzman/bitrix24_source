@@ -29,6 +29,14 @@ export const CrmSettingsHubConfigSettingView = defineComponent({
 			type: Object as PropType<ConfigTarget | null>,
 			default: null,
 		},
+		unavailable: {
+			type: Boolean,
+			default: false,
+		},
+		disabledReason: {
+			type: String as PropType<string | null>,
+			default: null,
+		},
 	},
 	emits: ['activate'],
 	setup(props): Object
@@ -53,7 +61,8 @@ export const CrmSettingsHubConfigSettingView = defineComponent({
 				:title-id="titleId"
 				:description="description"
 				:show-chevron="target !== null"
-				:unavailable="target?.type === 'unavailable'"
+				:unavailable="unavailable || target?.type === 'unavailable'"
+				:disabled-reason="disabledReason"
 			>
 			</CrmSettingsHubSettingField>
 		</CrmSettingsHubSettingRow>

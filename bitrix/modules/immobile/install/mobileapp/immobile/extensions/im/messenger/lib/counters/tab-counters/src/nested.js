@@ -8,6 +8,7 @@ jn.define('im/messenger/lib/counters/tab-counters/src/nested', (require, exports
 		RecentTab,
 	} = require('im/messenger/const');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
+	const { MuteManager } = require('im/messenger/lib/mute');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { BaseTabCounters } = require('im/messenger/lib/counters/tab-counters/src/base');
 
@@ -67,7 +68,13 @@ jn.define('im/messenger/lib/counters/tab-counters/src/nested', (require, exports
 
 			const activeDescendants = store.getters['counterModel/getActiveDescendants'](parentChatId);
 
-			return NestedTabCounters.#sumBySection(store, activeDescendants, recentSection, parentChatId);
+			return NestedTabCounters.#sumBySection(
+				store,
+				activeDescendants,
+				recentSection,
+				parentChatId,
+				store.getters['folderModel/getMuteRuleSet'](),
+			);
 		}
 
 		/** @override */
@@ -78,6 +85,9 @@ jn.define('im/messenger/lib/counters/tab-counters/src/nested', (require, exports
 			const store = this.store;
 			const parentChatId = this.#parentChatId;
 			const activeDescendants = store.getters['counterModel/getActiveDescendants'](parentChatId);
+			// Once per recalculation and never per tab: the rules of the person do not change while
+			// the five badges of one widget are being counted.
+			const muteRuleSet = store.getters['folderModel/getMuteRuleSet']();
 
 			const counters = {};
 			for (const tabId of NESTED_TAB_IDS)
@@ -88,6 +98,7 @@ jn.define('im/messenger/lib/counters/tab-counters/src/nested', (require, exports
 					activeDescendants,
 					recentSection,
 					parentChatId,
+					muteRuleSet,
 				);
 			}
 
@@ -109,9 +120,10 @@ jn.define('im/messenger/lib/counters/tab-counters/src/nested', (require, exports
 		 * @param {Array<CounterModelState>} activeDescendants
 		 * @param {string|undefined} recentSection
 		 * @param {number} parentChatId
+		 * @param {?MuteRuleSet} ruleSet
 		 * @returns {number}
 		 */
-		static #sumBySection(store, activeDescendants, recentSection, parentChatId)
+		static #sumBySection(store, activeDescendants, recentSection, parentChatId, ruleSet)
 		{
 			if (!recentSection)
 			{
@@ -122,7 +134,7 @@ jn.define('im/messenger/lib/counters/tab-counters/src/nested', (require, exports
 
 			let counter = activeDescendants
 				.filter((counterState) => belongsTo(counterState, recentSection))
-				.reduce((sum, counterState) => sum + NestedTabCounters.#getEffectiveCounter(counterState), 0)
+				.reduce((sum, counterState) => sum + NestedTabCounters.#getEffectiveCounter(counterState, ruleSet), 0)
 			;
 
 			if (recentSection === RecentTab.collabDefault)
@@ -130,7 +142,7 @@ jn.define('im/messenger/lib/counters/tab-counters/src/nested', (require, exports
 				const parentCounterState = store.getters['counterModel/getByChatId'](parentChatId);
 				if (parentCounterState)
 				{
-					counter += NestedTabCounters.#getEffectiveCounter(parentCounterState);
+					counter += NestedTabCounters.#getEffectiveCounter(parentCounterState, ruleSet);
 				}
 			}
 
@@ -139,11 +151,19 @@ jn.define('im/messenger/lib/counters/tab-counters/src/nested', (require, exports
 
 		/**
 		 * @param {CounterModelState} counterState
+		 * @param {?MuteRuleSet} ruleSet
 		 * @returns {number}
 		 */
-		static #getEffectiveCounter(counterState)
+		static #getEffectiveCounter(counterState, ruleSet)
 		{
-			if (counterState.isMuted)
+			const isMuted = MuteManager.isMutedInRuleSet(ruleSet, {
+				chatId: counterState.chatId,
+				recentSections: counterState.recentSections,
+				parentChatId: counterState.parentChatId,
+				hasOwnMute: counterState.isMuted,
+			});
+
+			if (isMuted)
 			{
 				return 0;
 			}
@@ -167,6 +187,11 @@ jn.define('im/messenger/lib/counters/tab-counters/src/nested', (require, exports
 			this.#storeManager
 				.on('counterModel/set', this.#counterSetHandler)
 				.on('counterModel/delete', this.#counterDeleteHandler)
+				.on('folderModel/add', this.#folderModelHandler)
+				.on('folderModel/update', this.#folderModelHandler)
+				.on('folderModel/delete', this.#folderModelHandler)
+				.on('folderModel/setChats', this.#folderModelHandler)
+				.on('folderModel/setState', this.#folderModelHandler)
 			;
 		}
 
@@ -177,6 +202,11 @@ jn.define('im/messenger/lib/counters/tab-counters/src/nested', (require, exports
 				this.#storeManager
 					.off('counterModel/set', this.#counterSetHandler)
 					.off('counterModel/delete', this.#counterDeleteHandler)
+					.off('folderModel/add', this.#folderModelHandler)
+					.off('folderModel/update', this.#folderModelHandler)
+					.off('folderModel/delete', this.#folderModelHandler)
+					.off('folderModel/setChats', this.#folderModelHandler)
+					.off('folderModel/setState', this.#folderModelHandler)
 				;
 			}
 		}
@@ -206,6 +236,10 @@ jn.define('im/messenger/lib/counters/tab-counters/src/nested', (require, exports
 			{
 				this.update();
 			}
+		};
+
+		#folderModelHandler = () => {
+			this.update();
 		};
 
 		/**

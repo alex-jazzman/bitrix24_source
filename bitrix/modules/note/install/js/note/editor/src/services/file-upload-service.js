@@ -1,11 +1,13 @@
-import { Dom, Event, Type, ajax } from 'main.core';
+import { Dom, Event, Type } from 'main.core';
+import { getNoteClient } from 'note.client';
 import { MAX_IMAGE_SIZE, MAX_FILE_SIZE } from '../const';
 import { toPositiveInt } from '../utils/normalize';
 
 type UploadOptions = {
-	collectionId: number,
-	documentId: number,
+	collectionId?: number,
+	documentId?: number,
 	allowMedia?: boolean,
+	signal?: AbortSignal,
 };
 
 type AssertOptions = {
@@ -201,10 +203,14 @@ export class FileUploadService
 		formData.append('documentId', String(documentId));
 		formData.append('file', file, file.name || 'file');
 
-		const response = await ajax.runAction('note.infrastructure.FileController.upload', {
-			data: formData,
-		});
-		const data = response?.data || {};
+		// The one request of the editor that carries a body rather than fields - note.client passes a
+		// FormData through untouched (see its isBody), so this goes the same single door as everything
+		// else and keeps the refusal router with it.
+		const data = await getNoteClient().run(
+			'note.infrastructure.FileController.upload',
+			formData,
+			{ signal: options.signal },
+		) || {};
 		const downloadUrl = Type.isString(data.downloadUrl) ? data.downloadUrl : '';
 		const showUrl = Type.isString(data.showUrl) ? data.showUrl : downloadUrl;
 		if (downloadUrl === '')
@@ -218,6 +224,39 @@ export class FileUploadService
 			name: data.name || file.name || '',
 			size: Number(data.size) || Number(file.size) || 0,
 			type: data.type || file.type || '',
+			downloadUrl,
+			showUrl,
+			viewerAttrs: Type.isPlainObject(data.viewerAttrs) ? data.viewerAttrs : {},
+		};
+	}
+
+	static async uploadImageByUrl(url: string, options: UploadOptions = {}): Promise<UploadedFile>
+	{
+		const collectionId = toPositiveInt(options.collectionId);
+		const documentId = toPositiveInt(options.documentId);
+		if (documentId === null)
+		{
+			throw new Error('Document context is required');
+		}
+
+		const data = await getNoteClient().run(
+			'note.infrastructure.FileController.uploadImageByUrl',
+			{ collectionId, documentId, url },
+			{ signal: options.signal },
+		) || {};
+		const downloadUrl = Type.isString(data.downloadUrl) ? data.downloadUrl : '';
+		const showUrl = Type.isString(data.showUrl) ? data.showUrl : downloadUrl;
+		if (downloadUrl === '')
+		{
+			throw new Error('Image import failed');
+		}
+
+		return {
+			id: Number(data.id) || null,
+			fileId: Number(data.fileId ?? data.id) || null,
+			name: data.name || '',
+			size: Number(data.size) || 0,
+			type: data.type || '',
 			downloadUrl,
 			showUrl,
 			viewerAttrs: Type.isPlainObject(data.viewerAttrs) ? data.viewerAttrs : {},

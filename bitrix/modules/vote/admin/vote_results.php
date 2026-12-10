@@ -19,7 +19,7 @@ try
 {
 	$vote = \Bitrix\Vote\Vote::loadFromId($voteId);
 	global $USER;
-	if (!$vote->canRead($USER->GetID()))
+	if (!$vote->canReadInAdmin($USER->GetID()))
 		throw new \Bitrix\Main\ArgumentException(GetMessage("ACCESS_DENIED"), "Access denied.");
 }
 catch(Exception $e)
@@ -48,7 +48,9 @@ if ($vote->canEdit($USER->GetID()))
 $APPLICATION->IncludeComponent("bitrix:voting.result", "with_description", array(
 	"VOTE_ID" => $voteId,
 	"CACHE_TYPE" => "N",
-	"VOTE_ALL_RESULTS" => 'Y'
+	"VOTE_ALL_RESULTS" => 'Y',
+	"WITH_HIDDEN" => 'Y',
+	"PERMISSION" => 1
 	)
 );
 

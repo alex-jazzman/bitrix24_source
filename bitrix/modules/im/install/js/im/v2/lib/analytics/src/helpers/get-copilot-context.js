@@ -1,4 +1,5 @@
 import { Core } from 'im.v2.application.core';
+import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { type ImModelCopilotRole, type ImModelCopilotMcpAuth } from 'im.v2.model';
 
 const convertToReadableValue = (value: boolean): string => (value ? 'on' : 'off');
@@ -14,11 +15,21 @@ export function getCopilotContext(dialogId: string, suggestsCount: ?number = nul
 
 	const context = {
 		mcp: convertToReadableValue(isMcpEnabled),
-		reasoning: convertToReadableValue(store.getters['copilot/chats/isReasoningEnabled'](dialogId)),
 		webSearch: convertToReadableValue(store.getters['copilot/chats/isForceSearchEnabled'](dialogId)),
 		agentMode: convertToReadableValue(store.getters['copilot/chats/isAgentModeEnabled'](dialogId)),
 		role: role ? role.code : '',
 	};
+	if (FeatureManager.isFeatureAvailable(Feature.isBitrixGptV2Available))
+	{
+		context.research = convertToReadableValue(
+			FeatureManager.isFeatureAvailable(Feature.isBitrixGptResearchAvailable)
+				&& store.getters['copilot/chats/isResearchEnabled'](dialogId),
+		);
+	}
+	else
+	{
+		context.reasoning = convertToReadableValue(store.getters['copilot/chats/isReasoningEnabled'](dialogId));
+	}
 
 	if (isMcpEnabled)
 	{

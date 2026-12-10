@@ -35,12 +35,20 @@ jn.define('im/messenger/controller/recent/service/empty-state/lib/welcome-screen
 
 		toLayoutComponent()
 		{
-			return new ZefirWelcomeScreen({
+			return new ZefirWelcomeScreen(this.getLayoutProps());
+		}
+
+		/**
+		 * @return {ZefirWelcomeScreenProps}
+		 */
+		getLayoutProps()
+		{
+			return {
 				title: Loc.getMessage('IMMOBILE_RECENT_SERVICE_EMPTY_STATE_PROJECT_TITLE'),
 				description: Loc.getMessage('IMMOBILE_RECENT_SERVICE_EMPTY_STATE_PROJECT_TEXT'),
 				iconType: IconType.projectEmptyState,
 				showArrow: UserPermission.canPerformActionByUserType(ActionByUserType.createCollab),
-			});
+			};
 		}
 	}
 

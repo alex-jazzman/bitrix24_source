@@ -16,6 +16,8 @@
 		this.offset = null;
 		this.animationDuration = null;
 		this.pinned = false;
+		this.panelResizeObserver = null;
+		this.panelHeight = null;
 		this.init(parent);
 	};
 
@@ -31,6 +33,7 @@
 		destroy()
 		{
 			this.unbindOnRowsEvents();
+			this.unbindOnWindowEvents();
 		},
 
 		bindOnRowsEvents()
@@ -55,12 +58,24 @@
 		{
 			BX.bind(window, 'resize', BX.proxy(this._onResize, this));
 			document.addEventListener('scroll', BX.proxy(this._onScroll, this), BX.Grid.Utils.listenerParams({ passive: true }));
+
+			if (!this.panelResizeObserver)
+			{
+				this.panelResizeObserver = new ResizeObserver(this._onPanelResize.bind(this));
+			}
+
+			this.panelResizeObserver.observe(this.getPanel());
 		},
 
 		unbindOnWindowEvents()
 		{
 			BX.unbind(window, 'resize', BX.proxy(this._onResize, this));
 			document.removeEventListener('scroll', BX.proxy(this._onScroll, this), BX.Grid.Utils.listenerParams({ passive: true }));
+
+			if (this.panelResizeObserver)
+			{
+				this.panelResizeObserver.disconnect();
+			}
 		},
 
 		getPanel() {
@@ -266,6 +281,12 @@
 
 		_onThereSelectedRows()
 		{
+			// Selection events of any grid on the page reach this one too, even if it has no action panel
+			if (!this.getPanel())
+			{
+				return;
+			}
+
 			this.bindOnWindowEvents();
 			this.isSelected = true;
 
@@ -299,6 +320,30 @@
 			this.panel = this.parent.getActionsPanel().getPanel();
 			this.panelRect = this.getPanel().getBoundingClientRect();
 			this.pinController(false);
+		},
+
+		/**
+		 * The controls of the panel wrap to a new line when they do not fit one, so the panel
+		 * grows after its size has been cached. Measured with the old height, the panel would
+		 * be unpinned before its last line comes into view, taking the apply button with it.
+		 */
+		_onPanelResize(entries)
+		{
+			const height = entries[entries.length - 1].contentRect.height;
+			const isFirstMeasure = this.panelHeight === null;
+
+			if (height === this.panelHeight)
+			{
+				return;
+			}
+
+			this.panelHeight = height;
+
+			if (!isFirstMeasure)
+			{
+				this.panelRect = null;
+				this.pinController(false);
+			}
 		},
 	};
 })();

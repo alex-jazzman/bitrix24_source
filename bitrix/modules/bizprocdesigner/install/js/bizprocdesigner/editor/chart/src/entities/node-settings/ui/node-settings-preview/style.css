@@ -39,6 +39,7 @@
 	color: var(--ui-color-blue-57, #4A9DFF);
 }
 
+.editor-chart-node-settings-preview[role="button"]:focus-visible,
 .editor-chart-node-settings-preview__edit-btn:focus-visible,
 .editor-chart-node-settings-preview__delete-btn:focus-visible {
 	outline: 2px solid var(--ui-color-accent-main-primary);
@@ -107,7 +108,17 @@
 	white-space: nowrap;
 }
 
-.editor-chart-node-settings-preview__construction.--condition .editor-chart-node-settings-preview__construction_type {
+/* The verdict of the base settings is cut by the width of the card like any other caption, its full
+   text being in the hint (AC-009); it may shrink below its content inside the row */
+.editor-chart-node-settings-preview__expression-part.--ellipsis {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.editor-chart-node-settings-preview__construction.--condition .editor-chart-node-settings-preview__construction_type,
+.editor-chart-node-settings-preview__construction.--loop .editor-chart-node-settings-preview__construction_type {
 	color: var(--ui-color-blue-55);
 }
 
@@ -126,9 +137,12 @@
 	color: var(--ui-color-designer-bp-rules-orange-text);
 }
 
-/* Green uppercase label of a base-settings block, written the way the full form writes it */
+/* Uppercase label of a base-settings block */
 .editor-chart-node-settings-preview__construction.--base-settings .editor-chart-node-settings-preview__construction_type {
-	color: var(--ui-color-accent-main-success);
+	color: var(--ui-color-base-2);
+	background-color: var(--ui-color-accent-soft-green-3);
+	border-radius: var(--ui-border-radius-3xs);
+	padding: 0 var(--ui-space-inset-2xs);
 	text-transform: uppercase;
 }
 

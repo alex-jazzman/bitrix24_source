@@ -56,7 +56,36 @@ $arResult['editorConfig'] = [
 ];
 
 $arResult['editorValues'] = [];
-foreach ($arResult['value'] as $key => $value)
+$arResult['editorConfigs'] = [];
+$arResult['blockedValues'] = [];
+$userField = $arResult['userField'] ?? [];
+$isCrmField = RichTextUfComponent::supportsFileSettings($userField['ENTITY_ID'] ?? null);
+$arResult['editorConfig']['protectDiskValue'] = $isCrmField;
+$fieldFileConfig = $isCrmField
+	? ($arResult['additionalParameters'][RichTextUfComponent::FILE_CONFIG_PARAMETER] ?? null)
+	: null
+;
+foreach (array_values($arResult['value']) as $valueIndex => $value)
 {
-	$arResult['editorValues'][$key] = HtmlFilter::encode((string)($value ?? ''));
+	$arResult['editorValues'][$valueIndex] = HtmlFilter::encode((string)($value ?? ''));
+	$arResult['editorConfigs'][$valueIndex] = $arResult['editorConfig'];
+	$fileConfig = RichTextUfComponent::prepareEditorFileConfig($fieldFileConfig, $valueIndex);
+	$hasDiskReference = preg_match('/\[disk\s+(?:file\s+)?[^\]]*\bid\s*=/i', (string)$value) === 1;
+	if (
+		$fileConfig !== null
+		&& $fileConfig['fieldIdentity']['ufId'] === (int)($userField['ID'] ?? 0)
+		&& $fileConfig['fieldIdentity']['fieldName'] === ($userField['FIELD_NAME'] ?? null)
+		&& (
+			$fileConfig['presentation']['files'] !== []
+			|| !$hasDiskReference
+		)
+	)
+	{
+		$arResult['editorConfigs'][$valueIndex]['file'] = $fileConfig;
+		continue;
+	}
+
+	$arResult['blockedValues'][$valueIndex] = $isCrmField
+		&& $hasDiskReference
+	;
 }

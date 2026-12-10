@@ -1,0 +1,2 @@
+<?php
+$MESS['CRM_GRID_PANEL_GROUP_ACTION_WHATSAPP_MESSAGE'] = 'Send WhatsApp message';

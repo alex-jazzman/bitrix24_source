@@ -5,11 +5,9 @@ import { MessageStatus, VideoItem } from 'im.v2.component.message.elements';
 import { FileType } from 'im.v2.const';
 import { type ImModelMessage, type ImModelFile } from 'im.v2.model';
 
-import '../css/items/media-content.css';
+import { calcPreviewSize, type MaxSize, type MinSize, type Size } from '../helpers/calc-preview-size';
 
-type Size = { width: number, height: number };
-type MaxSize = { maxWidth: number, maxHeight: number };
-type MinSize = { minWidth: number, minHeight: number };
+import '../css/items/media-content.css';
 
 const SINGLE_IMAGE_CONTAINER_MAX_SIZE: MaxSize = {
 	maxWidth: 460,
@@ -45,6 +43,12 @@ export const MediaContent = {
 		containerHeight: {
 			type: [Number, null],
 			default: null,
+		},
+		// media without a caption draws the time row itself, so the chat has to reach it for the
+		// thread entry to appear there. Empty by default - the row then shows a bare time.
+		dialogId: {
+			type: String,
+			default: '',
 		},
 	},
 	emits: ['cancelClick'],
@@ -131,19 +135,23 @@ export const MediaContent = {
 
 			return SINGLE_IMAGE_WITH_TEXT_CONTAINER_MAX_SIZE;
 		},
-		singleImageSize(): { width: number; height: number }
+		// the store keeps `image: null` until the preview is generated, and `false` for a file that
+		// never gets one
+		previewDimensions(): Size
+		{
+			return this.firstFile.image || { width: Number.NaN, height: Number.NaN };
+		},
+		singleImageSize(): Size
 		{
 			if (this.onlyMedia)
 			{
-				return this.calcPreviewSize({
-					...this.firstFile.image,
+				return calcPreviewSize(this.previewDimensions, {
 					...SINGLE_IMAGE_CONTAINER_MIN_SIZE,
 					...this.singleImageMaxSize,
 				});
 			}
 
-			return this.calcPreviewSize({
-				...this.firstFile.image,
+			return calcPreviewSize(this.previewDimensions, {
 				...SINGLE_IMAGE_WITH_TEXT_CONTAINER_MIN_SIZE,
 				...this.imageWithTextMaxSize,
 			});
@@ -153,30 +161,6 @@ export const MediaContent = {
 		onCancel(event)
 		{
 			this.$emit('cancelClick', event);
-		},
-		calcPreviewSize(options: Size & MinSize & MaxSize): Size
-		{
-			const { width, height, minWidth, minHeight, maxWidth, maxHeight } = options;
-
-			const adjustedWidth = Math.min(Math.max(width, minWidth), maxWidth);
-			const adjustedHeight = Math.min(Math.max(height, minHeight), maxHeight);
-
-			if (adjustedWidth === width && adjustedHeight === height)
-			{
-				return { width, height };
-			}
-
-			const scale = Math.min(
-				maxWidth / width,
-				maxHeight / height,
-				adjustedWidth / width,
-				adjustedHeight / height,
-			);
-
-			return {
-				width: Math.max(Math.min(width * scale, maxWidth), minWidth),
-				height: Math.max(Math.min(height * scale, maxHeight), minHeight),
-			};
 		},
 		getGalleryMaxWidth(): number
 		{
@@ -209,7 +193,7 @@ export const MediaContent = {
 				/>
 			</div>
 			<div v-if="onlyMedia" class="bx-im-message-media-content__status-container">
-				<MessageStatus :item="message" :isOverlay="true" />
+				<MessageStatus :item="message" :isOverlay="true" :dialogId="dialogId" />
 			</div>
 		</div>
 	`,

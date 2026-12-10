@@ -1,25 +1,28 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_core_events, biconnector_dashboardParametersSelector, biconnector_apacheSupersetAnalytics, biconnector_ahaMoment, biconnector_errorMessage, ui_buttons, ui_entitySelector, main_popup, ui_textEditor, main_loader, ui_uploader_core, ui_uploader_tileWidget, biconnector_shareSetting) {
+(function (exports, main_core, main_core_events, biconnector_dashboardParametersSelector, biconnector_apacheSupersetAnalytics, ui_a11y, biconnector_ahaMoment, biconnector_errorMessage, ui_buttons, ui_entitySelector, main_popup, ui_textEditor, main_loader, ui_uploader_core, ui_uploader_tileWidget, biconnector_shareSetting) {
 	'use strict';
 
+	const HINT_DESCRIPTION_ID = 'dashboard-title-field-hint';
 	class TitleField {
 		#defaultValue;
 		#fieldNode;
 		#labelNode;
 		#hintNode;
+		#hintDescriptionNode;
 		constructor(defaultValue = '') {
 			this.#defaultValue = main_core.Type.isString(defaultValue) ? defaultValue : '';
 			this.#fieldNode = null;
 			this.#labelNode = null;
 			this.#hintNode = null;
+			this.#hintDescriptionNode = null;
 		}
 		render() {
 			return main_core.Tag.render`
 			<div>
 				<div class="dashboard-params-title-container">
 					<div class="dashboard-params-title">
-						${main_core.Loc.getMessage('DASHBOARD_EDIT_NAME')}
+						<label for="dashboard-title-field">${main_core.Loc.getMessage('DASHBOARD_EDIT_NAME')}</label>
 					</div>
 				</div>
 				<div class="ui-ctl ui-ctl-textbox ui-ctl-w100 dashboard-title-wrapper">
@@ -51,18 +54,82 @@ this.BX = this.BX || {};
 			}
 		}
 		#showHint() {
+			const hintText = main_core.Loc.getMessage('DASHBOARD_EDIT_TITLE_ATTACH_HINT') ?? '';
+			this.#showHintDescription(hintText);
 			if (this.#hintNode || !main_core.Type.isDomNode(this.#labelNode)) {
 				return;
 			}
-			if (!BX?.UI?.Hint || !main_core.Type.isFunction(BX.UI.Hint.createNode)) {
+			if (!BX?.UI?.Hint || !main_core.Type.isFunction(BX.UI.Hint.initNode)) {
 				return;
 			}
-			const hintText = main_core.Loc.getMessage('DASHBOARD_EDIT_TITLE_ATTACH_HINT') ?? '';
-			this.#hintNode = BX.UI.Hint.createNode(hintText);
-			main_core.Dom.addClass(this.#hintNode, 'dashboard-title-hint');
+			this.#hintNode = this.#renderHintButton(hintText);
 			main_core.Dom.append(this.#hintNode, this.#labelNode);
 		}
+
+		/**
+		 * The "?" of the name is a button, as the "?" of the groups and the parameters: the focus from the keyboard,
+		 * Enter and Space show the hint too; blur and Esc hide it, and Esc then goes no further.
+		 */
+		#renderHintButton(hintText) {
+			const button = main_core.Tag.render`
+			<button
+				type="button"
+				class="dashboard-params-hint-button dashboard-title-hint"
+				data-hint="${main_core.Text.encode(hintText)}"
+				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('DASHBOARD_EDIT_TITLE_HINT_ARIA') ?? '')}"
+				aria-describedby="${HINT_DESCRIPTION_ID}"
+			></button>
+		`;
+			BX.UI.Hint.initNode(button);
+			let isShownByKeyboard = false;
+			const show = () => {
+				isShownByKeyboard = true;
+				BX.UI.Hint.show(button, main_core.Text.encode(hintText), false);
+			};
+			const hide = () => {
+				if (isShownByKeyboard) {
+					isShownByKeyboard = false;
+					BX.UI.Hint.hide(button);
+				}
+			};
+			main_core.Event.bind(button, 'focus', () => {
+				if (button.matches(':focus-visible')) {
+					show();
+				}
+			});
+			main_core.Event.bind(button, 'blur', hide);
+			main_core.Event.bind(button, 'click', event => {
+				if (event.detail === 0) {
+					show();
+				}
+			});
+			main_core.Event.bind(button, 'keydown', event => {
+				if (event.key === 'Escape' && isShownByKeyboard) {
+					event.preventDefault();
+					event.stopPropagation();
+					hide();
+				}
+			});
+			return main_core.Tag.render`<span class="dashboard-params-hint">${button}</span>`;
+		}
+
+		/** The hint opens by the pointer only, so the field is described by a hidden copy of its text. */
+		#showHintDescription(hintText) {
+			if (this.#hintDescriptionNode || !main_core.Type.isDomNode(this.#fieldNode) || hintText === '') {
+				return;
+			}
+			this.#hintDescriptionNode = new ui_a11y.VisuallyHidden();
+			this.#hintDescriptionNode.id = HINT_DESCRIPTION_ID;
+			this.#hintDescriptionNode.textContent = hintText;
+			main_core.Dom.insertAfter(this.#hintDescriptionNode, this.#fieldNode);
+			main_core.Dom.attr(this.#fieldNode, 'aria-describedby', HINT_DESCRIPTION_ID);
+		}
 		#hideHint() {
+			if (this.#hintDescriptionNode) {
+				main_core.Dom.remove(this.#hintDescriptionNode);
+				this.#hintDescriptionNode = null;
+				main_core.Dom.attr(this.#fieldNode, 'aria-describedby', null);
+			}
 			if (!this.#hintNode) {
 				return;
 			}
@@ -97,7 +164,7 @@ this.BX = this.BX || {};
 			</div>
 		`;
 		}
-		bind(rootNode) {
+		bind(rootNode, labelId = null) {
 			if (!main_core.Type.isDomNode(rootNode)) {
 				return;
 			}
@@ -113,6 +180,12 @@ this.BX = this.BX || {};
 				toolbar: ['bold', 'italic', 'underline', 'strikethrough', '|', 'numbered-list', 'bulleted-list', '|', 'link', 'copilot']
 			});
 			this.#editor.renderTo(this.#fieldNode);
+			// The toolbar is shown under the text, so it follows the text in the DOM too: Tab and a screen reader
+			// reach it after the field, as it is seen.
+			main_core.Dom.insertAfter(this.#editor.getToolbarContainer(), this.#editor.getScrollerContainer());
+			if (main_core.Type.isStringFilled(labelId)) {
+				main_core.Dom.attr(this.#editor.getEditableContainer(), 'aria-labelledby', labelId);
+			}
 		}
 		getValue() {
 			return this.#editor?.getText() ?? '';
@@ -176,6 +249,7 @@ this.BX = this.BX || {};
 	class CoverField {
 		static MAX_FILE_SIZE = 10_485_760; // 10 * 1024 * 1024;
 		static UPLOADER_CONTROLLER = 'biconnector.integration.ui.fileUploaderController.dashboardInfoUploaderController';
+		static TITLE_ID = 'dashboard-cover-field-title';
 		#coverImageId;
 		#coverImageTempFileId;
 		#coverImageSrc;
@@ -209,9 +283,14 @@ this.BX = this.BX || {};
 		render() {
 			const safeEmptyIconPath = main_core.Text.encode(this.#emptyIconPath);
 			return main_core.Tag.render`
-			<div class="dashboard-cover-field" id="dashboard-cover-field">
+			<div
+				class="dashboard-cover-field"
+				id="dashboard-cover-field"
+				role="group"
+				aria-labelledby="${CoverField.TITLE_ID}"
+			>
 				<div class="dashboard-params-title-container">
-					<div class="dashboard-params-title">
+					<div class="dashboard-params-title" id="${CoverField.TITLE_ID}">
 						${main_core.Loc.getMessage('DASHBOARD_EDIT_COVER')}
 					</div>
 				</div>
@@ -232,7 +311,10 @@ this.BX = this.BX || {};
 								type="button"
 								class="ui-btn ui-btn-md --air ui-btn-no-caps --style-outline-accent-2 --with-left-icon dashboard-cover-change-btn"
 							>
-								<span class="ui-icon-set --o-image dashboard-cover-change-btn-icon"></span>
+								<span
+									class="ui-icon-set --o-image dashboard-cover-change-btn-icon"
+									aria-hidden="true"
+								></span>
 								<span>${main_core.Loc.getMessage('DASHBOARD_EDIT_COVER_CHANGE')}</span>
 							</button>
 							<button
@@ -241,7 +323,10 @@ this.BX = this.BX || {};
 								data-role="dashboard-cover-remove-btn"
 								aria-label="${main_core.Loc.getMessage('DASHBOARD_EDIT_COVER_REMOVE')}"
 							>
-								<span class="ui-icon-set --o-trashcan dashboard-cover-remove-btn-icon"></span>
+								<span
+									class="ui-icon-set --o-trashcan dashboard-cover-remove-btn-icon"
+									aria-hidden="true"
+								></span>
 							</button>
 						</div>
 						<div class="dashboard-cover-hint">
@@ -292,6 +377,7 @@ this.BX = this.BX || {};
 				acceptOnlyImages: true,
 				maxFileSize: CoverField.MAX_FILE_SIZE,
 				events: {
+					onBeforeBrowse: this.#handleBeforeBrowse.bind(this),
 					onUploadStart: this.#handleUploadStart.bind(this),
 					onUploadComplete: this.#handleUploadComplete.bind(this),
 					onError: this.#handleUploadError.bind(this),
@@ -305,6 +391,12 @@ this.BX = this.BX || {};
 			this.#uploader.assignBrowse(browseElements);
 			if (main_core.Type.isDomNode(this.#previewWrapperNode)) {
 				this.#uploader.assignDropzone(this.#previewWrapperNode);
+			}
+		}
+		#handleBeforeBrowse(event) {
+			// "Change" stays focusable while a file is uploaded, so its click is turned down here.
+			if (this.#isUploading) {
+				event.preventDefault();
 			}
 		}
 		#handleUploadStart() {
@@ -325,6 +417,7 @@ this.BX = this.BX || {};
 			this.#coverImageTempFileId = this.#resolveTempFileId(file);
 			this.#coverImageSrc = main_core.Type.isStringFilled(file.getPreviewUrl()) ? file.getPreviewUrl() : '';
 			this.#renderState();
+			ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('DASHBOARD_EDIT_COVER_UPLOADED_ARIA') ?? '');
 		}
 		#handleUploadError(event) {
 			this.#setUploading(false);
@@ -361,17 +454,24 @@ this.BX = this.BX || {};
 				main_core.Dom.style(this.#emptyNode, 'display', hasPreview ? 'none' : 'flex');
 			}
 			if (main_core.Type.isDomNode(this.#removeButtonNode)) {
-				this.#removeButtonNode.disabled = !hasCover || this.#isUploading;
-				main_core.Dom.toggleClass(this.#removeButtonNode, 'ui-btn-disabled', this.#removeButtonNode.disabled);
+				const isRemoveDisabled = !hasCover || this.#isUploading;
+				// A disabled button drops the focus to the page, so the focus goes on to "Change" first.
+				if (isRemoveDisabled && document.activeElement === this.#removeButtonNode) {
+					this.#changeButtonNode?.focus();
+				}
+				this.#removeButtonNode.disabled = isRemoveDisabled;
+				main_core.Dom.toggleClass(this.#removeButtonNode, 'ui-btn-disabled', isRemoveDisabled);
 			}
 		}
 		#setUploading(isUploading) {
 			this.#isUploading = isUploading;
 			if (main_core.Type.isDomNode(this.#fieldNode)) {
 				main_core.Dom.toggleClass(this.#fieldNode, 'dashboard-cover-field-uploading', isUploading);
+				main_core.Dom.attr(this.#fieldNode, 'aria-busy', isUploading ? 'true' : null);
 			}
 			if (main_core.Type.isDomNode(this.#changeButtonNode)) {
-				this.#changeButtonNode.disabled = isUploading;
+				// Not disabled natively: the focus stays on the button while the file is uploaded.
+				main_core.Dom.attr(this.#changeButtonNode, 'aria-disabled', isUploading ? 'true' : null);
 				main_core.Dom.toggleClass(this.#changeButtonNode, 'ui-btn-disabled', isUploading);
 			}
 			if (isUploading) {
@@ -646,15 +746,21 @@ this.BX = this.BX || {};
 		}
 	}
 
+	const DESCRIPTION_TITLE_ID = 'dashboard-edit-description-title';
+	const SAVE_REASON_ID = 'dashboard-edit-save-reason';
 	class SupersetDashboardEditManager {
 		#props;
 		#node;
 		#paramsSelector;
 		#saveButton;
+		#saveReasonNode = null;
+		#isSaving = false;
+		#isSaveUnavailable = false;
 		#attachedExternalId = null;
 		#attachedPublished = null;
 		#snapshotTitle = null;
 		#attachedCardNode = null;
+		#detachButton = null;
 		#attachAhaMomentShown = false;
 		#titleField;
 		#descriptionField;
@@ -682,7 +788,9 @@ this.BX = this.BX || {};
 			this.#render();
 			this.#saveButton = ui_buttons.ButtonManager.createFromNode(document.querySelector('#dashboard-button-save'));
 			this.#saveButton?.getContainer().setAttribute('data-testid', 'biconnector-dashboard-edit-save-button');
-			this.#saveButton?.setDisabled(true);
+			this.#bindUnavailableSave();
+			this.#setSaveUnavailable(true);
+			this.#describeSaveReason(this.#isGroupMissing(this.#paramsSelector?.getValues()));
 			main_core_events.EventEmitter.subscribe('BIConnector.DashboardParamsSelector:initCompleted', this.#onParamSelectorInit.bind(this));
 			main_core_events.EventEmitter.subscribe('BIConnector.DashboardParamsSelector:onChange', this.#onSelectorChange.bind(this));
 		}
@@ -706,7 +814,7 @@ this.BX = this.BX || {};
 				main_core.Dom.append(this.#paramsSelector.getLayout(), parametersContainer);
 			}
 			main_core.Dom.append(this.#getDescriptionSection(), this.#node);
-			this.#descriptionField.bind(this.#node);
+			this.#descriptionField.bind(this.#node, DESCRIPTION_TITLE_ID);
 			main_core.Dom.append(this.#getGallerySection(), this.#node);
 			this.#galleryField.bind(this.#node);
 			if (this.#props.isEditMode && this.#props.shareSetting) {
@@ -735,9 +843,17 @@ this.BX = this.BX || {};
 				return;
 			}
 			const angleOffset = Math.round(button.offsetWidth / 2 + main_popup.Popup.getOption('angleMinTop'));
+			const setExpanded = expanded => {
+				button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+			};
 			const menu = main_popup.MenuManager.create({
 				id: menuId,
+				// The menu is named as the button that opens it.
+				ariaLabel: main_core.Loc.getMessage('DASHBOARD_EDIT_MORE_BUTTON_ARIA'),
 				closeByEsc: true,
+				focusTrap: {
+					initialFocus: 'container'
+				},
 				cacheable: false,
 				angle: {
 					offset: angleOffset
@@ -753,12 +869,23 @@ this.BX = this.BX || {};
 						menu.close();
 						this.#openAttachPopup();
 					}
-				}]
+				}],
+				events: {
+					onShow: () => setExpanded(true),
+					onClose: () => setExpanded(false),
+					onDestroy: () => setExpanded(false)
+				}
 			});
 			menu.show();
 		}
 		#openAttachPopup() {
 			let selectedItem = null;
+			let attached = false;
+			const returnFocus = () => {
+				if (!attached) {
+					this.#focusMoreButton();
+				}
+			};
 			const attachButton = new ui_buttons.Button({
 				text: main_core.Loc.getMessage('DASHBOARD_EDIT_ATTACH_CONFIRM'),
 				dataset: {
@@ -767,7 +894,10 @@ this.BX = this.BX || {};
 				useAirDesign: true,
 				style: ui_buttons.AirButtonStyle.FILLED,
 				size: ui_buttons.ButtonSize.LARGE,
-				onclick: () => this.#handleAttachConfirm(selectedItem, dialog)
+				onclick: () => {
+					attached = Boolean(selectedItem);
+					this.#handleAttachConfirm(selectedItem, dialog);
+				}
 			});
 			attachButton.setDisabled(true);
 			const cancelButton = new ui_buttons.Button({
@@ -778,6 +908,7 @@ this.BX = this.BX || {};
 				onclick: () => {
 					dialog.hide();
 					dialog.destroy();
+					returnFocus();
 				}
 			});
 			const buttonsContainer = main_core.Tag.render`
@@ -785,13 +916,12 @@ this.BX = this.BX || {};
 		`;
 			main_core.Dom.append(attachButton.getContainer(), buttonsContainer);
 			main_core.Dom.append(cancelButton.getContainer(), buttonsContainer);
-			const closeButton = main_core.Tag.render`
-			<div class="ui-icon-set --cross-l dashboard-attach-popup-close"></div>
-		`;
+			const closeButton = this.#renderAttachCloseButton();
+			const titleId = `dashboard-attach-popup-title-${main_core.Text.getRandom(8)}`;
 			const headerContent = main_core.Tag.render`
 			<div class="dashboard-attach-popup-header">
 				<div class="dashboard-attach-popup-header-text">
-					<div class="dashboard-attach-popup-header-title">
+					<div class="dashboard-attach-popup-header-title" id="${titleId}">
 						${main_core.Loc.getMessage('DASHBOARD_EDIT_ATTACH_DIALOG_TITLE')}
 					</div>
 					<div class="dashboard-attach-popup-header-subtitle">
@@ -804,6 +934,7 @@ this.BX = this.BX || {};
 			main_core.Event.bind(closeButton, 'click', () => {
 				dialog.hide();
 				dialog.destroy();
+				returnFocus();
 			});
 			const dialog = new ui_entitySelector.Dialog({
 				id: 'biconnector-attach-superset-dashboard',
@@ -836,12 +967,14 @@ this.BX = this.BX || {};
 				},
 				popupOptions: {
 					overlay: true,
-					closeIcon: true,
 					autoHide: false,
 					animation: 'fading-slide',
-					className: 'dashboard-attach-popup'
+					className: 'dashboard-attach-popup biconnector-dashboard-attach-dialog',
+					ariaLabelledBy: titleId
 				},
 				events: {
+					// Esc only hides the dialog; the focus would otherwise drop to the body when no focus trap restores it.
+					onHide: returnFocus,
 					'Item:onSelect': event => {
 						selectedItem = event.getData().item;
 						attachButton.setDisabled(false);
@@ -853,6 +986,17 @@ this.BX = this.BX || {};
 				}
 			});
 			dialog.show();
+		}
+		#renderAttachCloseButton() {
+			return main_core.Tag.render`
+			<button
+				type="button"
+				class="dashboard-attach-popup-close"
+				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('DASHBOARD_EDIT_ATTACH_CLOSE_ARIA') ?? '')}"
+			>
+				<span class="ui-icon-set --cross-l" aria-hidden="true"></span>
+			</button>
+		`;
 		}
 		#handleAttachConfirm(selectedItem, dialog) {
 			if (!selectedItem) {
@@ -872,6 +1016,10 @@ this.BX = this.BX || {};
 			this.#titleField.setValue(title);
 			this.#titleField.setHintVisible(true);
 			this.#renderAttachedCard(title);
+			this.#detachButton?.getContainer().focus();
+			ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('DASHBOARD_EDIT_ATTACHED_ANNOUNCE_ARIA', {
+				'#TITLE#': title
+			}) ?? '');
 			this.#showAttachAhaMoment();
 		}
 		#renderAttachedCard(title) {
@@ -880,7 +1028,7 @@ this.BX = this.BX || {};
 			if (!main_core.Type.isDomNode(container)) {
 				return;
 			}
-			const detachButton = new ui_buttons.Button({
+			this.#detachButton = new ui_buttons.Button({
 				text: main_core.Loc.getMessage('DASHBOARD_EDIT_ATTACHED_CARD_DETACH'),
 				useAirDesign: true,
 				style: ui_buttons.AirButtonStyle.OUTLINE,
@@ -898,13 +1046,14 @@ this.BX = this.BX || {};
 				</div>
 			</div>
 		`;
-			main_core.Dom.append(detachButton.getContainer(), this.#attachedCardNode);
+			main_core.Dom.append(this.#detachButton.getContainer(), this.#attachedCardNode);
 			main_core.Dom.prepend(this.#attachedCardNode, container);
 		}
 		#removeAttachedCard() {
 			if (this.#attachedCardNode) {
 				main_core.Dom.remove(this.#attachedCardNode);
 				this.#attachedCardNode = null;
+				this.#detachButton = null;
 			}
 		}
 		#showAttachAhaMoment() {
@@ -939,6 +1088,12 @@ this.BX = this.BX || {};
 			this.#attachedPublished = null;
 			this.#titleField.setHintVisible(false);
 			this.#removeAttachedCard();
+			document.querySelector('.dashboard-edit-more-btn')?.focus();
+		}
+		#focusMoreButton() {
+			document.querySelector('.dashboard-edit-more-btn')?.focus({
+				preventScroll: true
+			});
 		}
 		#getDescriptionSection() {
 			return main_core.Tag.render`
@@ -946,8 +1101,13 @@ this.BX = this.BX || {};
 				<div class="ui-entity-editor-section-header">
 					<div class="ui-entity-editor-header-title">
 						<div class="ui-entity-editor-header-title-text dashboard-edit-section-title">
-							<span class="ui-icon-set --o-info-circle dashboard-edit-section-title-icon"></span>
-							<span>${main_core.Loc.getMessage('DASHBOARD_EDIT_DESCRIPTION_SECTION_TITLE') ?? ''}</span>
+							<span
+								class="ui-icon-set --o-info-circle dashboard-edit-section-title-icon"
+								aria-hidden="true"
+							></span>
+							<span id="${DESCRIPTION_TITLE_ID}">
+								${main_core.Loc.getMessage('DASHBOARD_EDIT_DESCRIPTION_SECTION_TITLE') ?? ''}
+							</span>
 						</div>
 					</div>
 				</div>
@@ -968,7 +1128,10 @@ this.BX = this.BX || {};
 				<div class="ui-entity-editor-section-header">
 					<div class="ui-entity-editor-header-title">
 						<div class="ui-entity-editor-header-title-text dashboard-edit-section-title">
-							<span class="ui-icon-set --o-file dashboard-edit-section-title-icon"></span>
+							<span
+								class="ui-icon-set --o-file dashboard-edit-section-title-icon"
+								aria-hidden="true"
+							></span>
 							<span>${main_core.Loc.getMessage('DASHBOARD_EDIT_MAIN_SECTION_TITLE') ?? ''}</span>
 						</div>
 					</div>
@@ -994,7 +1157,10 @@ this.BX = this.BX || {};
 				<div class="ui-entity-editor-section-header">
 					<div class="ui-entity-editor-header-title">
 						<div class="ui-entity-editor-header-title-text dashboard-edit-section-title">
-							<span class="ui-icon-set --o-image dashboard-edit-section-title-icon"></span>
+							<span
+								class="ui-icon-set --o-image dashboard-edit-section-title-icon"
+								aria-hidden="true"
+							></span>
 							<span>${main_core.Loc.getMessage('DASHBOARD_EDIT_GALLERY_SECTION_TITLE') ?? ''}</span>
 						</div>
 					</div>
@@ -1017,18 +1183,93 @@ this.BX = this.BX || {};
 			this.#updateSaveButtonState();
 		}
 		#updateSaveButtonState() {
-			if (!this.#saveButton) {
+			if (!this.#saveButton || this.#isSaving) {
 				return;
 			}
-			const selectorData = this.#paramsSelector?.getValues();
+			const isDisabled = this.#isGroupMissing(this.#paramsSelector?.getValues());
+			this.#setSaveUnavailable(isDisabled);
+			this.#describeSaveReason(isDisabled);
+		}
+
+		/**
+		 * The unavailable save keeps the look of a disabled button but stays in Tab, so its reason can be heard:
+		 * `aria-disabled` instead of the native disabled.
+		 */
+		#setSaveUnavailable(isUnavailable) {
+			const saveButtonNode = this.#saveButton?.getContainer();
+			if (!main_core.Type.isDomNode(saveButtonNode)) {
+				return;
+			}
+			this.#isSaveUnavailable = isUnavailable;
+			this.#saveButton.setState(isUnavailable ? ui_buttons.ButtonState.DISABLED : null);
+			main_core.Dom.attr(saveButtonNode, 'aria-disabled', isUnavailable ? 'true' : null);
+		}
+
+		/**
+		 * A click on the unavailable save (a mouse, Enter or Space) reaches neither the save of the form
+		 * nor the button panel, which would put the button into waiting.
+		 */
+		#bindUnavailableSave() {
+			const saveButtonNode = this.#saveButton?.getContainer();
+			if (!main_core.Type.isDomNode(saveButtonNode)) {
+				return;
+			}
+			main_core.Event.bind(saveButtonNode, 'click', event => {
+				if (this.#isSaveUnavailable) {
+					event.preventDefault();
+					event.stopImmediatePropagation();
+				}
+			}, {
+				capture: true
+			});
+		}
+		#isGroupMissing(selectorData) {
 			const hasGroups = this.#groupsField.hasValue(selectorData);
-			const isDisabled = !hasGroups && (!this.#props.isEditMode || !this.#props.isAllowedClearGroups);
-			this.#saveButton.setDisabled(isDisabled);
+			return !hasGroups && (!this.#props.isEditMode || !this.#props.isAllowedClearGroups);
+		}
+
+		/**
+		 * Why the save is unavailable is the description of the button and of the groups.
+		 */
+		#describeSaveReason(isGroupMissing) {
+			const saveButtonNode = this.#saveButton?.getContainer();
+			if (!main_core.Type.isDomNode(saveButtonNode)) {
+				return;
+			}
+			if (!isGroupMissing) {
+				saveButtonNode.removeAttribute('aria-describedby');
+				this.#paramsSelector?.setGroupsDescription(null);
+				return;
+			}
+			if (!this.#saveReasonNode) {
+				const reason = main_core.Loc.getMessage('DASHBOARD_EDIT_SAVE_NEED_GROUP_ARIA') ?? '';
+				this.#saveReasonNode = main_core.Tag.render`<span id="${SAVE_REASON_ID}" hidden>${main_core.Text.encode(reason)}</span>`;
+				main_core.Dom.insertAfter(this.#saveReasonNode, saveButtonNode);
+			}
+			main_core.Dom.attr(saveButtonNode, 'aria-describedby', SAVE_REASON_ID);
+			this.#paramsSelector?.setGroupsDescription(SAVE_REASON_ID);
+		}
+
+		/**
+		 * The button stays focusable while the form is saved: a native disabled would drop the focus to the body.
+		 */
+		#setSaving(isSaving) {
+			this.#isSaving = isSaving;
+			this.#saveButton.setState(isSaving ? ui_buttons.ButtonState.WAITING : null);
+			main_core.Dom.attr(this.#saveButton.getContainer(), 'aria-disabled', isSaving ? 'true' : null);
+		}
+		#onSaveFailed(errorHtml) {
+			BX.UI.Notification.Center.notify({
+				content: errorHtml
+			});
+			this.#setSaving(false);
+			this.#updateSaveButtonState();
+			this.#saveButton.getContainer().focus();
 		}
 
 		// noinspection JSUnusedGlobalSymbols
 		onClickSave() {
-			if (!this.#saveButton) {
+			if (!this.#saveButton || this.#isSaving || this.#isSaveUnavailable) {
 				return;
 			}
 			const selectorData = this.#paramsSelector?.getValues() ?? {
@@ -1068,7 +1309,7 @@ this.BX = this.BX || {};
 				saveData.externalId = this.#attachedExternalId;
 				saveData.externalPublished = this.#attachedPublished;
 			}
-			this.#saveButton.setWaiting(true);
+			this.#setSaving(true);
 			main_core.ajax.runComponentAction(this.#props.componentName, 'save', {
 				mode: 'class',
 				signedParameters: this.#props.signedParameters,
@@ -1078,10 +1319,7 @@ this.BX = this.BX || {};
 			}).then(response => {
 				const dashboard = response?.data?.dashboard;
 				if (!dashboard) {
-					BX.UI.Notification.Center.notify({
-						content: main_core.Text.encode(main_core.Loc.getMessage('DASHBOARD_EDIT_SAVE_RESPONSE_ERROR') ?? '')
-					});
-					this.#saveButton?.setWaiting(false);
+					this.#onSaveFailed(main_core.Text.encode(main_core.Loc.getMessage('DASHBOARD_EDIT_SAVE_RESPONSE_ERROR') ?? ''));
 					return;
 				}
 				if (!this.#props.isEditMode) {
@@ -1102,10 +1340,7 @@ this.BX = this.BX || {};
 				});
 				BX.SidePanel.Instance.getTopSlider().close();
 			}).catch(response => {
-				BX.UI.Notification.Center.notify({
-					content: biconnector_errorMessage.resolveErrorHtml(response, main_core.Loc.getMessage('DASHBOARD_EDIT_SAVE_ERROR'))
-				});
-				this.#saveButton?.setWaiting(false);
+				this.#onSaveFailed(biconnector_errorMessage.resolveErrorHtml(response, main_core.Loc.getMessage('DASHBOARD_EDIT_SAVE_ERROR')));
 			});
 		}
 		#sendEditAnalytics(currentTitle, currentDescription, currentGroups, currentGalleryIds) {
@@ -1149,4 +1384,4 @@ this.BX = this.BX || {};
 
 	exports.SupersetDashboardEditManager = SupersetDashboardEditManager;
 
-})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Event, BX.BIConnector, BX.BIConnector, BX.BIConnector, BX.BIConnector, BX.UI, BX.UI.EntitySelector, BX.Main, BX.UI.TextEditor, BX, BX.UI.Uploader, BX.UI.Uploader, BX.BIConnector.ShareSetting);
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Event, BX.BIConnector, BX.BIConnector, BX.UI.Accessibility, BX.BIConnector, BX.BIConnector, BX.UI, BX.UI.EntitySelector, BX.Main, BX.UI.TextEditor, BX, BX.UI.Uploader, BX.UI.Uploader, BX.BIConnector.ShareSetting);

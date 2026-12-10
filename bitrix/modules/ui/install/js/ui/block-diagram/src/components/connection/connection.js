@@ -58,7 +58,7 @@ export const Connection = {
 			connectionPathInfo,
 			isDisabled,
 			isElevatedConnection,
-		} = useConnectionState(props.connection);
+		} = useConnectionState(computed(() => props.connection));
 		const { deleteConnectionById } = useBlockDiagram();
 		const loc = useLoc();
 		const { isOpen, showMenu } = useContextMenu();

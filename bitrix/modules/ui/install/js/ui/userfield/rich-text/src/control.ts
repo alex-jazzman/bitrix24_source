@@ -1,4 +1,8 @@
 import { Dom, Event, Reflection, Runtime, Type } from 'main.core';
+import { type DiskUploadSurface } from '../../rich-text-disk/src/disk-upload-surface';
+import { type PendingPasteImagePlugin } from '../../rich-text-disk/src/pending-paste-image-plugin';
+import { UploadStateCoordinator, type UploadStateToken } from './disk-upload-state';
+import { normalizeDiskFileInfo } from './disk-file-info';
 
 const INPUT_SELECTOR = '.ui-field-rich-text__input';
 const CONTAINER_SELECTOR = '.ui-field-rich-text__editor';
@@ -18,6 +22,8 @@ type EditorConfig = {
 	copilot: CopilotConfig | null,
 	placeholder: string,
 	inputName: string,
+	protectDiskValue?: boolean,
+	file?: unknown,
 };
 
 type EditorOptions = {
@@ -25,7 +31,10 @@ type EditorOptions = {
 	placeholder: string,
 	ariaLabel: string,
 	minHeight: number,
+	newLineMode: 'paragraph',
 	copilot?: CopilotConfig,
+	extraPlugins: unknown[],
+	file?: { mode: 'disk', files: Record<string, unknown>[] },
 };
 
 type EditorInstance = {
@@ -33,6 +42,7 @@ type EditorInstance = {
 	setText: (text: string) => void,
 	getText: () => string,
 	subscribe: (event: string, handler: () => void) => void,
+	destroy?: () => void,
 };
 
 type CloneHandlerInstance = { getClone: (node: HTMLElement) => HTMLElement };
@@ -41,13 +51,46 @@ type PrototypeSource = { prototype: object };
 
 type UfFactory = { setTypeHandler: (type: string, handler: CloneHandlerConstructor) => void };
 type UfNamespace = { Factory?: UfFactory, BaseType?: PrototypeSource };
+type CrmEntityEditor = {
+	getControlById: (id: string) => { markAsChanged: () => void } | null,
+};
+type CrmEntityEditorClass = { getDefault: () => CrmEntityEditor | null };
 
 type TextEditorExports = {
 	RichText: new (options: EditorOptions) => EditorInstance,
+	Plugins?: { File?: {
+		FilePlugin?: unknown,
+		ADD_FILE_COMMAND?: unknown,
+		INSERT_FILE_COMMAND?: unknown,
+		GET_INSERTED_FILES_COMMAND?: unknown,
+		REMOVE_FILE_COMMAND?: unknown,
+	} },
+};
+type DiskEditorExports = {
+	DiskUploadSurface: typeof DiskUploadSurface,
+	PendingPasteImagePlugin: typeof PendingPasteImagePlugin,
+};
+
+type DiskFileConfig = {
+	version: 1,
+	mode: 'upload' | 'maintenance',
+	fieldIdentity: {
+		ufId: number,
+		fieldName: string,
+		valueIndex: number,
+	},
+	presentation: { files: Record<string, unknown>[] },
+	maxFileCount: 50,
+	uploader?: { controller: string, controllerOptions: { signedScope: string } },
+	selection?: { action: string, signedScope: string },
+	proofFields?: { scope: string, proofs: string },
 };
 
 const initialized: WeakSet<HTMLTextAreaElement> = new WeakSet();
+const controls: WeakMap<HTMLTextAreaElement, RichTextControl> = new WeakMap();
 const observedWraps: WeakSet<HTMLElement> = new WeakSet();
+let nextControlId = 0;
+let observingRemovals = false;
 
 export class RichTextControl
 {
@@ -61,15 +104,36 @@ export class RichTextControl
 		return RichTextControl.#libraryPromise;
 	}
 
-	static createEditor: (options: EditorOptions) => Promise<EditorInstance> = async (options: EditorOptions): Promise<EditorInstance> => {
+	static createEditor: (options: EditorOptions) => Promise<EditorInstance> = async (
+		options: EditorOptions,
+	): Promise<EditorInstance> => {
 		const { RichText } = await RichTextControl.loadLibrary();
 
 		return new RichText(options);
 	};
 
+	static async createDiskUploadSurface(
+		options: ConstructorParameters<typeof DiskUploadSurface>[0],
+	): Promise<DiskUploadSurface>
+	{
+		const extension = await RichTextControl.loadDiskLibrary();
+
+		return new extension.DiskUploadSurface(options);
+	}
+
+	static async loadDiskLibrary(): Promise<DiskEditorExports>
+	{
+		return await Runtime.loadExtension('ui.userfield.rich-text-disk') as unknown as DiskEditorExports;
+	}
+
 	#textarea: HTMLTextAreaElement;
 	#container: HTMLElement | null;
 	#editor: EditorInstance | null = null;
+	#uploadSurface: DiskUploadSurface | null = null;
+	#uploadState: UploadStateToken | null = null;
+	#form: HTMLFormElement | null = null;
+	#hasDiskFileConfig = false;
+	#destroyed = false;
 
 	constructor(textarea: HTMLTextAreaElement)
 	{
@@ -81,9 +145,32 @@ export class RichTextControl
 
 	async init(): Promise<boolean>
 	{
+		if (this.#destroyed)
+		{
+			return false;
+		}
+
 		const config = this.#readConfig();
 		if (config === null || !Type.isElementNode(this.#container))
 		{
+			if (this.#hasSavedDiskReference())
+			{
+				this.#protectValue();
+			}
+
+			return false;
+		}
+
+		const fileConfig = this.#getDiskFileConfig(config);
+		this.#hasDiskFileConfig = fileConfig !== null;
+		if (
+			fileConfig === null
+			&& (config.protectDiskValue === true || config.file !== undefined)
+			&& this.#hasSavedDiskReference()
+		)
+		{
+			this.#protectValue();
+
 			return false;
 		}
 
@@ -91,9 +178,11 @@ export class RichTextControl
 		const label: string = Type.isStringFilled(config.placeholder) ? config.placeholder : '';
 		const options: EditorOptions = {
 			toolbar: Type.isArray(config.toolbar) ? config.toolbar : [],
-			placeholder: label,
+			placeholder: '',
 			ariaLabel: label,
 			minHeight: EDITOR_MIN_HEIGHT,
+			newLineMode: 'paragraph',
+			extraPlugins: ['BlockToolbar'],
 		};
 
 		if (Type.isPlainObject(config.copilot))
@@ -101,7 +190,46 @@ export class RichTextControl
 			options.copilot = config.copilot;
 		}
 
+		if (fileConfig !== null)
+		{
+			Dom.style(this.#textarea, 'display', 'none');
+		}
+
+		const fileCommands = fileConfig === null
+			? null
+			: (await RichTextControl.loadLibrary()).Plugins?.File;
+		if (fileConfig !== null)
+		{
+			const filePlugin = fileCommands?.FilePlugin;
+			if (!filePlugin)
+			{
+				this.#protectValue();
+
+				return false;
+			}
+
+			options.extraPlugins.push(filePlugin);
+			options.file = {
+				mode: 'disk',
+				files: fileConfig.presentation.files.map((file): Record<string, unknown> => normalizeDiskFileInfo(file)),
+			};
+		}
+
+		if (fileConfig?.mode === 'upload' && !await this.#preparePastePlugin(options))
+		{
+			this.#protectValue();
+
+			return false;
+		}
+
 		const editor = await RichTextControl.createEditor(options);
+		if (this.#destroyed || !this.#textarea.isConnected)
+		{
+			editor.destroy?.();
+
+			return false;
+		}
+
 		this.#editor = editor;
 		Dom.clean(this.#container);
 		editor.renderTo(this.#container);
@@ -115,8 +243,164 @@ export class RichTextControl
 		this.#textarea.dataset[READY_FLAG] = 'true';
 
 		this.#bindSync(editor);
+		if (fileConfig?.mode === 'upload' && !await this.#mountUpload(fileConfig, fileCommands, editor))
+		{
+			this.#protectValue();
+
+			return false;
+		}
 
 		return true;
+	}
+
+	async #preparePastePlugin(options: EditorOptions): Promise<boolean>
+	{
+		try
+		{
+			const { PendingPasteImagePlugin: plugin } = await RichTextControl.loadDiskLibrary();
+			options.extraPlugins.push(plugin);
+
+			return true;
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
+	async #mountUpload(
+		fileConfig: DiskFileConfig,
+		fileCommands: NonNullable<TextEditorExports['Plugins']>['File'] | null | undefined,
+		editor: EditorInstance,
+	): Promise<boolean>
+	{
+		if (
+			!fileConfig.uploader
+			|| !fileConfig.selection
+			|| !fileConfig.proofFields
+			|| !fileCommands?.ADD_FILE_COMMAND
+			|| !fileCommands.INSERT_FILE_COMMAND
+			|| !fileCommands.GET_INSERTED_FILES_COMMAND
+			|| !fileCommands.REMOVE_FILE_COMMAND
+		)
+		{
+			return false;
+		}
+
+		const stateToken = UploadStateCoordinator.register(this.#form, String(++nextControlId), this.#sync);
+		this.#uploadState = stateToken;
+		try
+		{
+			this.#uploadSurface = await RichTextControl.createDiskUploadSurface({
+				editor: editor as ConstructorParameters<typeof DiskUploadSurface>[0]['editor'],
+				container: this.#container as HTMLElement,
+				label: this.#textarea.dataset.fileButtonLabel || '',
+				dropLabel: this.#textarea.dataset.fileDropLabel || '',
+				selectionErrorLabel: this.#textarea.dataset.diskErrorLabel || '',
+				uploader: fileConfig.uploader,
+				selection: fileConfig.selection,
+				proofFields: fileConfig.proofFields,
+				fieldIdentity: fileConfig.fieldIdentity,
+				savedFiles: fileConfig.presentation.files,
+				maxFileCount: fileConfig.maxFileCount,
+				commands: fileCommands as ConstructorParameters<typeof DiskUploadSurface>[0]['commands'],
+				stateToken,
+				onFileNodesChanged: this.#sync,
+			});
+			if (this.#destroyed || !this.#textarea.isConnected)
+			{
+				this.#uploadSurface.destroy();
+				this.#uploadSurface = null;
+
+				return false;
+			}
+		}
+		catch (error)
+		{
+			stateToken.destroy();
+			if (this.#uploadState === stateToken)
+			{
+				this.#uploadState = null;
+			}
+			throw error;
+		}
+
+		return true;
+	}
+
+	destroy(): void
+	{
+		if (this.#destroyed)
+		{
+			return;
+		}
+
+		this.#destroyed = true;
+		this.#uploadSurface?.destroy();
+		this.#uploadSurface = null;
+		this.#uploadState?.destroy();
+		this.#uploadState = null;
+		if (this.#form)
+		{
+			Event.unbind(this.#form, 'submit', this.#sync);
+			this.#form = null;
+		}
+		this.#editor?.destroy?.();
+		this.#editor = null;
+	}
+
+	#getDiskFileConfig(config: EditorConfig): DiskFileConfig | null
+	{
+		const file = config.file;
+		if (!Type.isPlainObject(file) || file.version !== 1)
+		{
+			return null;
+		}
+
+		if (file.mode !== 'upload' && file.mode !== 'maintenance')
+		{
+			return null;
+		}
+
+		const identity = file.fieldIdentity;
+		const presentation = file.presentation;
+		const proofFields = file.proofFields;
+		const inputFieldName = this.#textarea.name.endsWith('[]')
+			? this.#textarea.name.slice(0, -2)
+			: this.#textarea.name
+		;
+		if (
+			!Type.isPlainObject(identity)
+			|| !Type.isNumber(identity.ufId)
+			|| !Number.isInteger(identity.ufId) || identity.ufId < 1
+			|| !Type.isNumber(identity.valueIndex)
+			|| !Number.isInteger(identity.valueIndex) || identity.valueIndex < 0
+			|| identity.fieldName !== inputFieldName
+			|| !Type.isPlainObject(presentation)
+			|| !Type.isArray(presentation.files)
+			|| (file.mode === 'upload' && (
+				!Type.isPlainObject(proofFields)
+				|| !Type.isStringFilled(proofFields.scope)
+				|| !Type.isStringFilled(proofFields.proofs)
+			))
+			|| file.maxFileCount !== 50
+		)
+		{
+			return null;
+		}
+
+		return file as DiskFileConfig;
+	}
+
+	#hasSavedDiskReference(): boolean
+	{
+		return /\[disk\s+(?:file\s+)?[^\]]*\bid\s*=/i.test(this.#textarea.value);
+	}
+
+	#protectValue(): void
+	{
+		this.#textarea.disabled = true;
+		delete this.#textarea.dataset[READY_FLAG];
 	}
 
 	#readConfig(): EditorConfig | null
@@ -133,7 +417,7 @@ export class RichTextControl
 
 			return Type.isPlainObject(parsed) ? parsed as EditorConfig : null;
 		}
-		catch (error)
+		catch
 		{
 			return null;
 		}
@@ -148,14 +432,27 @@ export class RichTextControl
 		{
 			// the last chance to sync, so it is never delayed
 			Event.bind(form, 'submit', this.#sync);
+			this.#form = form as HTMLFormElement;
 		}
 	}
 
 	#sync = (): void => {
-		if (this.#editor)
+		if (!this.#destroyed && this.#editor)
 		{
-			this.#textarea.value = this.#editor.getText();
+			const value = this.#editor.getText();
+			const changed = value !== this.#textarea.value;
+			this.#textarea.value = value;
+			this.#uploadSurface?.syncProofs();
 			this.#textarea.dispatchEvent(new window.Event('change', { bubbles: true, cancelable: true }));
+			if (changed && this.#hasDiskFileConfig)
+			{
+				const fieldName = this.#textarea.name.endsWith('[]')
+					? this.#textarea.name.slice(0, -2)
+					: this.#textarea.name
+				;
+				const crmEditorClass = Reflection.getClass('BX.Crm.EntityEditor') as unknown as CrmEntityEditorClass | null;
+				crmEditorClass?.getDefault()?.getControlById(fieldName)?.markAsChanged();
+			}
 		}
 	};
 
@@ -194,9 +491,19 @@ export class RichTextControl
 
 		try
 		{
-			return new RichTextControl(textarea).init().catch((): boolean => false);
+			const control = new RichTextControl(textarea);
+			controls.set(textarea, control);
+
+			return control.init().catch((): boolean => {
+				if (control.#readConfig()?.file !== undefined)
+				{
+					control.#protectValue();
+				}
+
+				return false;
+			});
 		}
-		catch (error)
+		catch
 		{
 			return Promise.resolve(false);
 		}
@@ -223,6 +530,7 @@ export class RichTextControl
 		}
 
 		observedWraps.add(wrap);
+		RichTextControl.#observeRemovals();
 
 		const observer = new MutationObserver((mutations: MutationRecord[]): void => {
 			mutations.forEach((mutation: MutationRecord): void => {
@@ -250,6 +558,39 @@ export class RichTextControl
 		observer.observe(wrap, { childList: true, subtree: true });
 	}
 
+	static #observeRemovals(): void
+	{
+		if (observingRemovals)
+		{
+			return;
+		}
+
+		observingRemovals = true;
+		const observer = new MutationObserver((mutations: MutationRecord[]): void => {
+			mutations.forEach((mutation: MutationRecord): void => {
+				mutation.removedNodes.forEach((node: Node): void => {
+					if (!Type.isElementNode(node) || node.isConnected)
+					{
+						return;
+					}
+
+					const removed = node instanceof HTMLTextAreaElement && node.matches(INPUT_SELECTOR)
+						? [node]
+						: [...node.querySelectorAll(INPUT_SELECTOR)];
+					removed.forEach((input: Element): void => {
+						if (input instanceof HTMLTextAreaElement)
+						{
+							controls.get(input)?.destroy();
+							controls.delete(input);
+							initialized.delete(input);
+						}
+					});
+				});
+			});
+		});
+		observer.observe(document.documentElement, { childList: true, subtree: true });
+	}
+
 	static #registerCloneHandler(): void
 	{
 		const namespace = Reflection.getClass('BX.Main.UF') as UfNamespace | null;
@@ -270,8 +611,9 @@ export class RichTextControl
 		CloneHandler.prototype.constructor = CloneHandler;
 		CloneHandler.prototype.getClone = function(node: HTMLElement): HTMLElement {
 			const item = Type.isElementNode(node) ? node.closest(ITEM_SELECTOR) : null;
-			const source = item || node;
+			const source = (item || node) as HTMLElement;
 			const clone = source.cloneNode(true) as HTMLElement;
+			const nextValueIndex = RichTextControl.#nextValueIndex(source);
 
 			const textarea = clone.querySelector(INPUT_SELECTOR);
 			if (textarea instanceof HTMLTextAreaElement)
@@ -279,6 +621,21 @@ export class RichTextControl
 				textarea.value = '';
 				Dom.style(textarea, 'display', null);
 				delete textarea.dataset[READY_FLAG];
+				try
+				{
+					const config = JSON.parse(textarea.dataset.config || '{}') as EditorConfig;
+					if (Type.isPlainObject(config.file) && Type.isPlainObject(config.file.fieldIdentity))
+					{
+						const file = config.file as DiskFileConfig;
+						file.fieldIdentity.valueIndex = nextValueIndex;
+						file.presentation = { files: [] };
+						textarea.dataset.config = JSON.stringify(config);
+					}
+				}
+				catch
+				{
+					delete textarea.dataset.config;
+				}
 			}
 
 			const container = clone.querySelector(CONTAINER_SELECTOR);
@@ -286,10 +643,41 @@ export class RichTextControl
 			{
 				Dom.clean(container);
 			}
+			clone.querySelector('.ui-field-rich-text__files')?.remove();
+			Dom.removeClass(clone, 'ui-field-rich-text-item--with-files');
 
 			return clone;
 		};
 
 		return CloneHandler as unknown as CloneHandlerConstructor;
+	}
+
+	static #nextValueIndex(source: HTMLElement): number
+	{
+		let nextIndex = 1;
+		for (const input of source.parentElement?.querySelectorAll(INPUT_SELECTOR) ?? [])
+		{
+			if (!(input instanceof HTMLTextAreaElement))
+			{
+				continue;
+			}
+
+			try
+			{
+				const config = JSON.parse(input.dataset.config || '{}') as EditorConfig;
+				const identity = Type.isPlainObject(config.file) ? config.file.fieldIdentity : null;
+				if (Type.isPlainObject(identity) && Type.isNumber(identity.valueIndex)
+					&& Number.isInteger(identity.valueIndex))
+				{
+					nextIndex = Math.max(nextIndex, identity.valueIndex + 1);
+				}
+			}
+			catch
+			{
+				continue;
+			}
+		}
+
+		return nextIndex;
 	}
 }

@@ -2,6 +2,7 @@
 
 $MESS['BICONNECTOR_DASHBOARD_ONBOARDING_CLOSE_BUTTON'] = 'Закрыть';
 $MESS['BICONNECTOR_DASHBOARD_ONBOARDING_CLOSE_HINT'] = 'Закрыть подсказку';
+$MESS['BICONNECTOR_DASHBOARD_ONBOARDING_COUNTER_ARIA'] = 'Шаг #CURRENT# из #TOTAL#';
 $MESS['BICONNECTOR_DASHBOARD_ONBOARDING_DONE_BUTTON'] = 'Готово';
 $MESS['BICONNECTOR_DASHBOARD_ONBOARDING_EMPTY_DASHBOARD_CTA_EDIT_BUTTON'] = 'Добавить график';
 $MESS['BICONNECTOR_DASHBOARD_ONBOARDING_EMPTY_DASHBOARD_CTA_TEXT'] = 'Отчёт пока пустой. Откройте редактирование за этой кнопкой — там можно добавить графики и таблицы';
@@ -14,7 +15,7 @@ $MESS['BICONNECTOR_DASHBOARD_ONBOARDING_RESTART_HINT_TEXT'] = 'В меню за 
 $MESS['BICONNECTOR_DASHBOARD_ONBOARDING_RESTART_HINT_TITLE'] = 'Подсказки можно вернуть';
 $MESS['BICONNECTOR_DASHBOARD_ONBOARDING_STEP_ANNOUNCEMENT'] = 'Шаг #CURRENT# из #TOTAL#. #TITLE#';
 $MESS['BICONNECTOR_DASHBOARD_ONBOARDING_STEP_BITRIXGPT_TEXT'] = 'Задайте вопрос своими словами — например, почему упала выручка или где застряли сделки. В ответ придёт разбор по данным отчёта';
-$MESS['BICONNECTOR_DASHBOARD_ONBOARDING_STEP_BITRIXGPT_TITLE'] = 'BitrixGPT';
+$MESS['BICONNECTOR_DASHBOARD_ONBOARDING_STEP_BITRIXGPT_TITLE_MSGVER_1'] = '#AGENT_NAME#';
 $MESS['BICONNECTOR_DASHBOARD_ONBOARDING_STEP_EDIT_TEXT'] = 'Добавьте графики и таблицы, поменяйте их местами или переименуйте отчёт';
 $MESS['BICONNECTOR_DASHBOARD_ONBOARDING_STEP_EDIT_TITLE'] = 'Редактировать отчёт';
 $MESS['BICONNECTOR_DASHBOARD_ONBOARDING_STEP_FILTERS_TEXT'] = 'Выберите фильтры и нажмите «Применить» — в отчёте останутся только нужные данные';

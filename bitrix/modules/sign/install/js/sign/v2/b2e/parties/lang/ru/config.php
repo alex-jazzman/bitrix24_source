@@ -13,4 +13,6 @@ $MESS['SIGN_PARTIES_ITEM_COMPANY_HINT'] = 'Компания, от имени к�
 $MESS['SIGN_PARTIES_ADD_REVIEWER_BUTTON_TITLE'] = 'Добавить согласующего';
 $MESS['SIGN_PARTIES_ADD_REVIEWER_BUTTON_HINT'] = 'Документ поступит тем, кто будет согласовывать в том же порядке, в котором они были добавлены в маршрут. В одном документе может быть не более #LIMIT# согласующих. [helpdesklink]Подробнее[/helpdesklink]';
 $MESS['SIGN_PARTIES_ADD_REVIEWER_BUTTON_DISABLED_HINT'] = 'Можно добавить не более #LIMIT# согласующих';
+$MESS['SIGN_PARTIES_REPRESENTATIVE_ERROR_EMPTY_FOR_REVIEW'] = 'Рассматривать документ некому, выберите представителя';
+$MESS['SIGN_PARTIES_STEP_ERROR'] = 'Заполните подсвеченные поля, чтобы продолжить';
 

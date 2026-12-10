@@ -45,6 +45,14 @@ jn.define('im/messenger/controller/chat-composer/create/group-chat', (require, e
 				members: EntitySelectorHelper.createUserList([serviceLocator.get('core').getUserId()]),
 				parentChatId,
 			};
+			/**
+			 * The thread settings the user moved, and nothing else: the server defaults already give the
+			 * state the form starts with, so an untouched section sends no field at all. A blanket payload
+			 * would freeze the chat on the values the client believes to be the defaults - and would turn
+			 * threads back on in a chat created while the flag is off, where the section is not even shown.
+			 * @type {{ threadsEnabled?: boolean, manageThreadCreate?: UserRole, manageThreadPost?: UserRole }}
+			 */
+			this.threadSettings = {};
 			/** @type {Array<NestedDepartmentSelectorItem>} */
 			this.participants = [];
 			/** @type {ChannelView | null} */
@@ -267,6 +275,8 @@ jn.define('im/messenger/controller/chat-composer/create/group-chat', (require, e
 					onClickCreateButton: this.onClickCreate.bind(this),
 					onChangeAvatar: this.onChangeAvatar.bind(this),
 					onChangeMessagesAutoDeleteDelay: this.onChangeMessagesAutoDeleteDelay.bind(this),
+					onChangeThreadsEnabled: this.onChangeThreadsEnabled.bind(this),
+					onChangeThreadRule: this.onChangeThreadRule.bind(this),
 					onDestroy: () => {
 						this.mainView = null;
 					},
@@ -337,6 +347,25 @@ jn.define('im/messenger/controller/chat-composer/create/group-chat', (require, e
 			this.dialogInfo.messagesAutoDeleteDelay = delay;
 		}
 
+		/**
+		 * @protected
+		 * @param {boolean} threadsEnabled
+		 */
+		onChangeThreadsEnabled(threadsEnabled)
+		{
+			this.threadSettings.threadsEnabled = threadsEnabled;
+		}
+
+		/**
+		 * @protected
+		 * @param {string} rule - one of the DialogPermissions thread rules
+		 * @param {UserRole} userRole
+		 */
+		onChangeThreadRule(rule, userRole)
+		{
+			this.threadSettings[rule] = userRole;
+		}
+
 		/** @protected */
 		async create()
 		{
@@ -348,6 +377,7 @@ jn.define('im/messenger/controller/chat-composer/create/group-chat', (require, e
 				memberEntities: this.getMemberEntities(),
 				searchable: 'N',
 				parentChatId: this.dialogInfo.parentChatId,
+				...this.threadSettings,
 			};
 
 			if (this.dialogInfo.avatar)

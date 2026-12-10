@@ -419,10 +419,13 @@ jn.define('im/messenger/controller/dialog/copilot/dialog', (require, exports, mo
 				dialogTitleParams,
 				forwardMessageIds,
 				integrationSettings,
+				analytics = null,
 				onClose = () => {},
 			} = options;
 
 			this.openPerfPoint = openPerfPoint;
+			// This open does not go through the base one, so the labels of the opening screen are kept here.
+			this.openingAnalytics = analytics;
 
 			this.onClose = onClose;
 			this.initConfigurator(integrationSettings);
@@ -561,6 +564,7 @@ jn.define('im/messenger/controller/dialog/copilot/dialog', (require, exports, mo
 				dialogId: this.dialogId,
 				context: this.openingContext,
 				modesState: this.locator.get('assistant-button-manager')?.getSettingsSnapshot() ?? null,
+				analytics: this.openingAnalytics,
 			});
 		}
 	}

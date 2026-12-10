@@ -6,6 +6,7 @@ jn.define('bizproc/workflow/list/simple-list', (require, exports, module) => {
 	const { EventEmitter } = require('event-emitter');
 	const { Loc } = require('loc');
 	const { Type } = require('type');
+	const { requireLazy } = require('require-lazy');
 	const { clone, isEmpty } = require('utils/object');
 
 	const { PureComponent } = require('layout/pure-component');
@@ -322,22 +323,20 @@ jn.define('bizproc/workflow/list/simple-list', (require, exports, module) => {
 		{
 			const task = item.tasks[0];
 			void requireLazy('bizproc:workflow/info')
-				.then(({ WorkflowInfo }) => {
-					if (WorkflowInfo)
-					{
-						WorkflowInfo.open(
-							{
-								uid: this.uid,
-								taskId: task ? task.id : null,
-								workflowId: entityId,
-								title: item.typeName || null,
-								readOnlyTimeline: BX.prop.getBoolean(this.props, 'readOnlyTimeline', false),
-								showNotifications: BX.prop.getBoolean(this.props, 'showNotifications', true),
-							},
-							this.props.layout,
-						);
-					}
-				})
+				.then(({ WorkflowInfo }) => (WorkflowInfo
+					? WorkflowInfo.open(
+						{
+							uid: this.uid,
+							taskId: task ? task.id : null,
+							workflowId: entityId,
+							title: item.typeName || null,
+							readOnlyTimeline: BX.prop.getBoolean(this.props, 'readOnlyTimeline', false),
+							showNotifications: BX.prop.getBoolean(this.props, 'showNotifications', true),
+						},
+						this.props.layout,
+					)
+					: null))
+				.catch(console.error)
 			;
 		}
 

@@ -1,6 +1,12 @@
 <?php
 $MESS["TASKS_FLOW_ADD_BUTTON"] = "New flow";
 $MESS["TASKS_FLOW_LIST_ABOUT_EFFICIENCY"] = "Efficiency is the percentage of the tasks <br>completed within the time allotted.";
+$MESS["TASKS_FLOW_LIST_ANNOUNCE_EMPTY"] = "No flows yet";
+$MESS["TASKS_FLOW_LIST_ANNOUNCE_EMPTY_EXTRANET"] = "The flow list is empty";
+$MESS["TASKS_FLOW_LIST_ANNOUNCE_FILTER_APPLIED"] = "Filter applied. Flows found: #COUNT#";
+$MESS["TASKS_FLOW_LIST_ANNOUNCE_FILTER_EMPTY"] = "Filter applied. No flows match your request";
+$MESS["TASKS_FLOW_LIST_ANNOUNCE_LOADING"] = "Loading flows";
+$MESS["TASKS_FLOW_LIST_ANNOUNCE_PAGE_EMPTY"] = "No flows match your request";
 $MESS["TASKS_FLOW_LIST_BI_ANALYTICS_BADLY"] = "Bad";
 $MESS["TASKS_FLOW_LIST_BI_ANALYTICS_BY_REPORT"] = "According to dashboard \"#DASHBOARD_TITLE#\".";
 $MESS["TASKS_FLOW_LIST_BI_ANALYTICS_EMPTY_DASHBOARDS"] = "Dashboard is not available.";
@@ -36,5 +42,6 @@ $MESS["TASKS_FLOW_LIST_FLOW_PINNED"] = "Flow pinned.";
 $MESS["TASKS_FLOW_LIST_FLOW_PIN_CANCEL"] = "Undo";
 $MESS["TASKS_FLOW_LIST_FLOW_UNPINNED"] = "Flow unpinned.";
 $MESS["TASKS_FLOW_LIST_GUIDE_BTN"] = "Jumpstart guide to master flows";
+$MESS["TASKS_FLOW_LIST_LOAD_ERROR"] = 'Could not load flows. Refresh the page.';
 $MESS["TASKS_FLOW_LIST_NO_TASKS"] = "No tasks";
 $MESS["TASKS_FLOW_LIST_NO_YOUR_TASKS"] = "None";

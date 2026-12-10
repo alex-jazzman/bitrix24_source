@@ -603,6 +603,11 @@ export class Category extends Event.EventEmitter
 		);
 	}
 
+	shouldShowTariffLock(): boolean
+	{
+		return true;
+	}
+
 	getRobotsLink(): HTMLSpanElement
 	{
 		return this.cache.remember('robotsLink', () => {
@@ -615,7 +620,7 @@ export class Category extends Event.EventEmitter
 			const onClick = isRestricted ? BX.Crm.Restriction.Bitrix24.getHandler('automation') : this.onRobotsLinkClick.bind(this);
 
 			return Tag.render`
-				${isRestricted ? '<span class="tariff-lock"></span>' : ''}
+				${isRestricted && this.shouldShowTariffLock() ? '<span class="tariff-lock"></span>' : ''}
 				<span class="crm-st-category-info-links-link crm-st-robots-link crm-st-automation" onclick="${onClick}">
 					${Loc.getMessage('CRM_ST_ROBOT_SETTINGS_LINK_LABEL')}
 				</span>
@@ -654,7 +659,7 @@ export class Category extends Event.EventEmitter
 			const onClick = isRestricted ? BX.Crm.Restriction.Bitrix24.getHandler('generator') : this.onGeneratorLinkClick.bind(this);
 
 			return Tag.render`
-				${isRestricted ? '<span class="tariff-lock"></span>' : ''}
+				${isRestricted && this.shouldShowTariffLock() ? '<span class="tariff-lock"></span>' : ''}
 				<span class="crm-st-category-info-links-link crm-st-generator-link crm-st-generator" onclick="${onClick}">
 					${Loc.getMessage('CRM_ST_GENERATOR_SETTINGS_LINK_LABEL')}
 				</span>

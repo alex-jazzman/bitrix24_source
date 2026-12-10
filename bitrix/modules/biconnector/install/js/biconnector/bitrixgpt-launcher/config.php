@@ -10,6 +10,7 @@ return [
     'rel' => [
 		'intranet.ai-chat-panel',
 		'main.core',
+		'ui.a11y',
 		'ui.notification',
 	],
     'skip_core' => false,

@@ -14,7 +14,6 @@ jn.define('im/messenger/controller/sidebar-v2/controller/chat', (require, export
 	const { SidebarCommonChatsTab } = require('im/messenger/controller/sidebar-v2/tabs/common-chats');
 	const { SidebarMediaTab } = require('im/messenger/controller/sidebar-v2/tabs/media');
 	const { SidebarParticipantsTab } = require('im/messenger/controller/sidebar-v2/tabs/participants');
-	const { onClearHistoryChat } = require('im/messenger/controller/sidebar-v2/user-actions/chat');
 	const {
 		SidebarContextMenuActionId,
 		SidebarContextMenuActionPosition,
@@ -40,11 +39,11 @@ jn.define('im/messenger/controller/sidebar-v2/controller/chat', (require, export
 
 		/**
 		 * @protected
-		 * @return {Object[]}
+		 * @return {SidebarDataProvider[]}
 		 */
 		getInitialDataProviders()
 		{
-			return [new SidebarUserDepartmentService(this.dialogId)];
+			return [new SidebarUserDepartmentService(this.dialogId), this.scheduledMessageService];
 		}
 
 		createPermissionManager(defaultProps)
@@ -87,16 +86,6 @@ jn.define('im/messenger/controller/sidebar-v2/controller/chat', (require, export
 		}
 
 		// region context menu
-
-		handleClearHistoryForMeDialogAction()
-		{
-			onClearHistoryChat({ dialogId: this.dialogId, forAll: false });
-		}
-
-		handleClearHistoryForAllDialogAction()
-		{
-			onClearHistoryChat({ dialogId: this.dialogId, forAll: true });
-		}
 
 		getHeaderContextMenuItems()
 		{
@@ -192,6 +181,7 @@ jn.define('im/messenger/controller/sidebar-v2/controller/chat', (require, export
 					onClick: (ref) => this.handleToggleAutoDeleteAction(ref),
 					selected: this.dialogHelper.isMessagesAutoDeleteDelayEnabled,
 				}),
+				this.getScheduledMessagesButton(),
 			];
 		}
 

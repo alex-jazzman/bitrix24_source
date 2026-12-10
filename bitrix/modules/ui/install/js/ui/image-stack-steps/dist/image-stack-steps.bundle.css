@@ -85,20 +85,6 @@
 	max-width: 75px;
 }
 
-.ui-image-stack-steps-step-stack {
-	position: relative;
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	min-width: 32px;
-	height: 32px;
-}
-
-.ui-image-stack-steps-footer {
-	margin-top: 5px;
-	max-width: 75px;
-}
-
 .ui-image-stack-steps-text {
 	color: var(--ui-color-base-50);
 	font-size: var(--ui-font-size-3xs);
@@ -120,6 +106,15 @@
 	background: var(--ui-color-base-10);
 	border-radius: var(--ui-border-radius-lg);
 	margin-top: 2px;
+}
+
+.ui-image-stack-steps-step-stack {
+	position: relative;
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	min-width: 32px;
+	height: 32px;
 }
 
 .ui-image-stack-steps-step-stack-status {
@@ -179,6 +174,21 @@
 	background-image: url(/bitrix/js/ui/icons/b24/images/ui-user.svg?v2);
 }
 
+.ui-image-stack-steps-user-badge {
+	position: absolute;
+	right: -3px;
+	bottom: -3px;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	border-radius: var(--ui-border-radius-circle);
+	background-color: var(--ui-color-background-primary);
+	box-sizing: border-box;
+}
+
 .ui-image-stack-steps-image.--icon {
 	background: var(--ui-color-palette-white-base);
 	border: 1px solid var(--ui-color-base-10);
@@ -203,4 +213,8 @@
 	font-size: var(--ui-font-size-xs);
 	font-weight: var(--ui-font-weight-normal);
 	text-align: center;
+}
+.ui-image-stack-steps-footer {
+	margin-top: 5px;
+	max-width: 75px;
 }

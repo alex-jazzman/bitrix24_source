@@ -5,6 +5,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
+use Bitrix\Intranet\CurrentUser;
+use Bitrix\Intranet\Internal\Service\Notification\NewHelperNotificationService;
 use Bitrix\Main\Context;
 use Bitrix\Main\Loader;
 use Bitrix\UI\Util;
@@ -72,14 +74,29 @@ class IntranetHelpdeskComponent extends CBitrixComponent
 			$this->arResult['HELPDESK_URL'] = Util::getHelpdeskUrl(true);
 		}
 
-		$this->arResult['OPEN_HELPER_AFTER_PAGE_LOADING'] = false;
-		$helper = Context::getCurrent()->getRequest()->getQuery('helper');
-
-		if (isset($helper) && $helper === 'Y')
-		{
-			$this->arResult['OPEN_HELPER_AFTER_PAGE_LOADING'] = true;
-		}
+		$this->initializeNewHelperNotification();
 
 		$this->includeComponentTemplate();
+	}
+
+	protected function initializeNewHelperNotification(): void
+	{
+		$openHelper = Context::getCurrent()->getRequest()->getQuery('helper') === 'Y';
+		$shouldShow = !$openHelper && $this->createNewHelperNotificationService()->needToShow();
+		$userId = $shouldShow ? $this->getCurrentUserId() : 0;
+
+		$this->arResult['OPEN_HELPER_AFTER_PAGE_LOADING'] = $openHelper;
+		$this->arResult['SHOULD_SHOW_NEW_HELPER_NOTIFICATION'] = $userId > 0 ? 'Y' : 'N';
+		$this->arResult['NEW_HELPER_NOTIFICATION_USER_ID'] = $userId > 0 ? $userId : 0;
+	}
+
+	protected function createNewHelperNotificationService(): NewHelperNotificationService
+	{
+		return NewHelperNotificationService::createForCurrentUser();
+	}
+
+	protected function getCurrentUserId(): int
+	{
+		return (int)CurrentUser::get()->getId();
 	}
 }

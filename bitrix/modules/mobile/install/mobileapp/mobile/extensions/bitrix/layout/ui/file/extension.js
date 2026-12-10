@@ -10,7 +10,8 @@ jn.define('layout/ui/file', (require, exports, module) => {
 		getNativeViewerMediaType,
 		NativeViewerMediaTypes,
 	} = require('utils/file');
-	const { resolveFileIcon, resolveFileTypeByMediaType } = require('assets/icons');
+	const { resolveFileIcon } = require('assets/icons/disk');
+	const { resolveFileTypeByMediaType } = require('assets/icons');
 	const { prepareImageCollection, throttledNativeViewer } = require('layout/ui/file/viewer');
 	const { deleteItem } = require('layout/ui/file/src/delete-item');
 	const { Indent } = require('tokens');

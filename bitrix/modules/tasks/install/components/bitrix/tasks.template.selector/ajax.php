@@ -12,6 +12,12 @@ define('BX_SECURITY_SHOW_MESSAGE', true);
 
 require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_before.php");
 
+if (!$USER->IsAuthorized())
+{
+	CHTTP::SetStatus('401 Unauthorized');
+	die();
+}
+
 CModule::IncludeModule('tasks');
 
 Loc::loadMessages(__FILE__);

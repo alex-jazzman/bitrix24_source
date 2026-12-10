@@ -1,17 +1,20 @@
 import { rest as Rest } from 'rest.client';
-import { Type, Uri, ajax as Ajax, Event, Runtime } from 'main.core';
+import { Type, Uri, ajax as Ajax, Event, Runtime, Loc, Dom } from 'main.core';
 
 import 'clipboard';
 import 'loadext';
 import 'popup';
 import 'sidepanel';
 import 'ui.feedback.form';
+import { FocusNavigator } from 'ui.a11y';
 
 import './manager.css';
 import FeedbackType from './feedback-type';
 
 export class Manager
 {
+	static #frameShiftTabHandlers: WeakMap<Object, Object> = new WeakMap();
+
 	static sessionId = null;
 	static connectedSiteId = null;
 	static addUrlPopup = null;
@@ -118,7 +121,10 @@ export class Manager
 			}
 			params.analyticsLabel = 'salescenterStartConnection';
 			url.setQueryParams(params);
-			Manager.openSlider(url.toString(), { width: 760 }).then(() =>
+			Manager.openSlider(url.toString(), {
+				width: 760,
+				title: Loc.getMessage('SALESCENTER_MANAGER_CONNECT_SLIDER_ARIA'),
+			}).then(() =>
 			{
 				resolve();
 			}).catch((reason) =>
@@ -564,7 +570,9 @@ export class Manager
 			}
 			else
 			{
-				Manager.openSlider('/bitrix/components/bitrix/salescenter.connect/slider.php').then(() =>
+				Manager.openSlider('/bitrix/components/bitrix/salescenter.connect/slider.php', {
+					title: Loc.getMessage('SALESCENTER_MANAGER_CONNECT_SLIDER_ARIA'),
+				}).then(() =>
 				{
 					resolve();
 				});
@@ -688,7 +696,26 @@ export class Manager
 		{
 			options = {};
 		}
-		options = { ...{ cacheable: false, allowChangeHistory: false, events: {} }, ...options };
+		const events = Type.isPlainObject(options.events) ? options.events : {};
+		options = {
+			cacheable: false,
+			allowChangeHistory: false,
+			// The title is the accessible name of the slider, not a new browser tab title.
+			...(Type.isStringFilled(options.title) ? { allowChangeTitle: false } : {}),
+			...options,
+			events: {
+				...events,
+				onOpenStart: Manager.#prependSliderHandler(events.onOpenStart, (event) => {
+					Manager.#keepSliderModal(event.getSlider());
+				}),
+				onLoad: Manager.#prependSliderHandler(events.onLoad, (event) => {
+					Manager.#bindFrameShiftTab(event.getSlider());
+				}),
+				onCloseComplete: Manager.#prependSliderHandler(events.onCloseComplete, (event) => {
+					Manager.#unbindFrameShiftTab(event.getSlider());
+				}),
+			},
+		};
 
 		return new Promise((resolve) =>
 		{
@@ -705,6 +732,95 @@ export class Manager
 				resolve();
 			}
 		});
+	}
+
+	// The Air template registers its sliders with `focusTrap: { looped: false }`, so Tab leaves the panel.
+	// The sliders of the sales center are modal dialogs: the trap is closed and aria-modal is set on onOpenStart,
+	// before the slider activates its focus trap.
+	static #keepSliderModal(slider): void
+	{
+		const container = slider?.getContainer?.();
+		if (!Type.isElementNode(container))
+		{
+			return;
+		}
+
+		slider.getFocusTrap?.()?.setLooped(true);
+		Dom.attr(container, 'aria-modal', 'true');
+	}
+
+	// When the focus leaves the frame, the focus event has no relatedTarget, so the looped focus trap
+	// of the slider takes Shift+Tab on the first control of the frame for Tab and focuses that control again.
+	// Shift+Tab is sent to the end of the slider here, as the trap does for the controls of the slider itself.
+	static #bindFrameShiftTab(slider): void
+	{
+		Manager.#unbindFrameShiftTab(slider);
+
+		let frameDocument = null;
+		try
+		{
+			frameDocument = slider?.getFrameWindow?.()?.document ?? null;
+		}
+		catch
+		{
+			// a frame of another origin keeps its own focus order
+		}
+
+		if (!frameDocument)
+		{
+			return;
+		}
+
+		const handler = (event: KeyboardEvent) => {
+			if (event.key !== 'Tab' || !event.shiftKey || event.defaultPrevented)
+			{
+				return;
+			}
+
+			const focusTrap = slider.getFocusTrap?.();
+			if (!focusTrap?.isLooped?.() || !Manager.#isFrameStart(frameDocument, event.target))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			focusTrap.focusLast();
+		};
+
+		// Bubble phase: widgets of the frame that handle Shift+Tab themselves take priority via defaultPrevented.
+		Event.bind(frameDocument, 'keydown', handler);
+		Manager.#frameShiftTabHandlers.set(slider, { frameDocument, handler });
+	}
+
+	static #unbindFrameShiftTab(slider): void
+	{
+		const binding = Manager.#frameShiftTabHandlers.get(slider);
+		if (!binding)
+		{
+			return;
+		}
+
+		Event.unbind(binding.frameDocument, 'keydown', binding.handler);
+		Manager.#frameShiftTabHandlers.delete(slider);
+	}
+
+	static #isFrameStart(frameDocument: Document, target: EventTarget): boolean
+	{
+		const body = frameDocument.body;
+
+		// Focus on the body (after a click on text) is left to the browser: it goes before the click place.
+		return Boolean(body) && target !== body && target === FocusNavigator.getFirst(body, { tabbableOnly: true });
+	}
+
+	static #prependSliderHandler(ownHandler: ?Function, handler: Function): Function
+	{
+		return (event) => {
+			handler(event);
+			if (Type.isFunction(ownHandler))
+			{
+				ownHandler(event);
+			}
+		};
 	}
 
 	static getOrdersListUrl(params)
@@ -1258,6 +1374,19 @@ return Manager.openSlider(url.toString(), {width: 735});
 		return null;
 	}
 
+	static #getApplicationSliderTitle(mode): string
+	{
+		switch (mode)
+		{
+			case 'delivery':
+				return Loc.getMessage('SALESCENTER_MANAGER_APP_DELIVERY_SLIDER_ARIA');
+			case 'terminal_payment':
+				return Loc.getMessage('SALESCENTER_MANAGER_APP_TERMINAL_SLIDER_ARIA');
+			default:
+				return Loc.getMessage('SALESCENTER_MANAGER_APP_SLIDER_ARIA');
+		}
+	}
+
 	static openApplication(params = {})
 	{
 		const url = new Uri('/saleshub/app/');
@@ -1270,6 +1399,11 @@ return Manager.openSlider(url.toString(), {width: 735});
 		if (!sliderOptions.hasOwnProperty('width'))
 		{
 			sliderOptions.width = 1140;
+		}
+
+		if (!Type.isStringFilled(sliderOptions.title))
+		{
+			sliderOptions.title = Manager.#getApplicationSliderTitle(params.mode);
 		}
 
 		return new Promise((resolve, reject) => {

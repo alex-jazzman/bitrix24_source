@@ -75,7 +75,7 @@ export class ProductSearchInputBarcode extends ProductSearchInputDefault
 		const params = {
 			id: `${this.id}_barcode`,
 			height: 300,
-			width: Math.max(this.getNameInput()?.offsetWidth, 565),
+			width: this.#getDialogWidth(),
 			context: null,
 			targetNode: this.getNameInput(),
 			enableSearch: false,
@@ -95,6 +95,10 @@ export class ProductSearchInputBarcode extends ProductSearchInputDefault
 				'Item:onSelect': this.onProductSelect.bind(this),
 				'Search:onItemCreateAsync': this.createProduct.bind(this),
 				'ChangeItem:onClick': this.showChangeNotification.bind(this),
+				...this.getComboboxEvents(),
+				onHide: this.onDialogHide.bind(this),
+				'ItemNode:onFocus': this.onDialogItemFocus.bind(this),
+				'ItemNode:onUnfocus': this.onDialogItemUnfocus.bind(this),
 			},
 			entities: [entity],
 		};
@@ -140,6 +144,31 @@ export class ProductSearchInputBarcode extends ProductSearchInputDefault
 	handleBlurEvent(): void
 	{
 		this.focused = false;
+	}
+
+	handleNameInputKeyDown(event: KeyboardEvent): void
+	{
+		if (
+			event.key === 'Tab'
+			&& !event.shiftKey
+			&& !event.altKey
+			&& !event.ctrlKey
+			&& !event.metaKey
+			&& this.#isMobilePopupShown()
+		)
+		{
+			// The hint lives in the dialog at the end of the document: lead Tab from the field into it.
+			const [first] = this.#getMobilePopupFocusableNodes();
+			if (first)
+			{
+				event.preventDefault();
+				first.focus();
+
+				return;
+			}
+		}
+
+		super.handleNameInputKeyDown(event);
 	}
 
 	isSearchEnabled(): boolean
@@ -429,6 +458,16 @@ export class ProductSearchInputBarcode extends ProductSearchInputDefault
 		this.cache.delete('dialog');
 	}
 
+	#getDialogWidth(): number
+	{
+		const width = Math.max(this.getNameInput()?.offsetWidth, 565);
+		// The popup is shifted into the viewport only when it is narrower than the viewport minus
+		// the popup borders (20 px), so the dialog and the QR hint inside it reflow at 320 px.
+		const viewportLimit = Math.max(window.innerWidth - 24, 200);
+
+		return Math.min(width, viewportLimit);
+	}
+
 	#getBarcodeIcon(): HTMLElement
 	{
 		return this.cache.remember('barcodeIcon', () => {
@@ -491,26 +530,38 @@ export class ProductSearchInputBarcode extends ProductSearchInputDefault
 	#layoutMobileQrPopup(): HTMLElement
 	{
 		return this.cache.remember('qrMobilePopup', () => {
-			const closeIcon = Tag.render`<span class="popup-window-close-icon"></span>`;
-			Event.bind(closeIcon, 'click', this.#closeMobilePopup.bind(this));
+			const idSuffix = Text.getRandom(8).toLowerCase();
+			const titleId = `product-selector-mobile-popup-title-${idSuffix}`;
+			const textId = `product-selector-mobile-popup-text-${idSuffix}`;
+
+			const closeButton = Tag.render`
+				<button
+					type="button"
+					class="popup-window-close-icon product-selector-mobile-popup-close"
+					aria-label="${Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_CLOSE_ARIA')}"
+				>
+					<span class="ui-icon-set --cross-l --hoverable-default" style="--ui-icon-set__icon-size: 24px;"></span>
+				</button>
+			`;
+			Event.bind(closeButton, 'click', this.#dismissMobilePopup.bind(this));
 
 			let sendButton = '';
 			let helpButton = '';
 			if (top.BX.Helper)
 			{
 				helpButton = Tag.render`
-					<a class="product-selector-mobile-popup-link ui-btn ui-btn-light-border ui-btn-round">
+					<button type="button" class="product-selector-mobile-popup-link ui-btn ui-btn-light-border ui-btn-round">
 						${Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_HELP_BUTTON')}
-					</a>
+					</button>
 				`;
 				Event.bind(helpButton, 'click', () => {
 					top.BX.Helper.show('redirect=detail&code=14956818');
 				});
 
 				sendButton = Tag.render`
-					<a class="product-selector-mobile-popup-link ui-btn ui-btn-link">
+					<button type="button" class="product-selector-mobile-popup-link ui-btn ui-btn-link">
 						${Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_SEND_PUSH_BUTTON')}
-					</a>
+					</button>
 				`;
 
 				Event.bind(sendButton, 'click', () => {
@@ -518,12 +569,21 @@ export class ProductSearchInputBarcode extends ProductSearchInputDefault
 				});
 			}
 
-			return Tag.render`
+			const popup = Tag.render`
 				<div data-role="mobile-popup">
 					<div class="product-selector-mobile-popup-overlay"></div>
-					<div class="product-selector-mobile-popup-content">
-						<div class="product-selector-mobile-popup-title">${Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_TITLE')}</div>
-						<div class="product-selector-mobile-popup-text">${Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_INSTRUCTION')}</div>
+					<div
+						class="product-selector-mobile-popup-content"
+						role="dialog"
+						aria-labelledby="${titleId}"
+						aria-describedby="${textId}"
+					>
+						<div class="product-selector-mobile-popup-title" id="${titleId}">
+							${Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_TITLE')}
+						</div>
+						<div class="product-selector-mobile-popup-text" id="${textId}">
+							${Loc.getMessage('CATALOG_SELECTOR_MOBILE_POPUP_INSTRUCTION')}
+						</div>
 						<div class="product-selector-mobile-popup-qr">
 							${this.qrAuth.getQrNode()}
 						</div>
@@ -531,11 +591,92 @@ export class ProductSearchInputBarcode extends ProductSearchInputDefault
 							${helpButton}
 							${sendButton}
 						</div>
-						${closeIcon}
+						${closeButton}
 					</div>
 				</div>
 			`;
+			Event.bind(popup, 'keydown', this.#handleMobilePopupKeyDown.bind(this));
+
+			return popup;
 		});
+	}
+
+	#isMobilePopupShown(): boolean
+	{
+		return (
+			this.cache.has('qrMobilePopup')
+			&& this.cache.get('qrMobilePopup').isConnected
+			&& this.cache.has('dialog')
+			&& this.getDialog().isOpen()
+		);
+	}
+
+	#getMobilePopupFocusableNodes(): HTMLElement[]
+	{
+		if (!this.cache.has('qrMobilePopup'))
+		{
+			return [];
+		}
+
+		return [...this.cache.get('qrMobilePopup').querySelectorAll('button:not([disabled])')];
+	}
+
+	// The hint is not modal: the field stays usable while the hint is shown, so focus is not
+	// trapped in the hint. Tab leaves it to the control after the field, Shift+Tab returns to
+	// the field and Esc closes the hint.
+	#handleMobilePopupKeyDown(event: KeyboardEvent): void
+	{
+		if (event.key === 'Escape')
+		{
+			event.preventDefault();
+			this.#dismissMobilePopup();
+
+			return;
+		}
+
+		if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey)
+		{
+			return;
+		}
+
+		const nodes = this.#getMobilePopupFocusableNodes();
+		const index = nodes.indexOf(event.target);
+		if (event.shiftKey && index === 0)
+		{
+			event.preventDefault();
+			this.getNameInput().focus();
+		}
+		else if (!event.shiftKey && index === nodes.length - 1)
+		{
+			event.preventDefault();
+			this.#focusAfterNameInput();
+		}
+	}
+
+	#focusAfterNameInput(): void
+	{
+		const input = this.getNameInput();
+		const popupContainer = this.getDialog().getPopup().getPopupContainer();
+		const candidates = input.ownerDocument.querySelectorAll(
+			'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), '
+			+ 'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+		);
+		const next = [...candidates].find((node) => {
+			return (
+				node.tabIndex >= 0
+				&& !popupContainer.contains(node)
+				&& node.getClientRects().length > 0
+				&& (input.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+			);
+		});
+
+		(next || input).focus();
+	}
+
+	#dismissMobilePopup(): void
+	{
+		this.#closeMobilePopup();
+		this.getNameInput().focus();
 	}
 
 	#closeMobilePopup(): void

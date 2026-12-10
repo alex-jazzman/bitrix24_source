@@ -7,6 +7,7 @@ import { ActiveCallList } from 'im.v2.component.list.items.elements.active-call-
 import { RecentType } from 'im.v2.const';
 import { DraftManager } from 'im.v2.lib.draft';
 import { CollabManager } from 'im.v2.lib.collab';
+import { RecentManager } from 'im.v2.lib.recent';
 import { type ImModelRecentItem } from 'im.v2.model';
 import { RecentEmptyState } from 'im.v2.component.list.items.elements.empty-state';
 
@@ -19,6 +20,15 @@ export { CollabUnreadList } from './unread/list';
 export const CollabList = {
 	name: 'CollabList',
 	components: { ActiveCallList, BaseRecentList, RecentEmptyState },
+	props: {
+		// The folder of the tab, resolved by the container. Optional here, unlike in the lists that
+		// serve a folder and nothing else: the container renders this tab with no folder as well, and
+		// then the list keeps the behaviour it had before folders - the plain tail and the row flags.
+		folderId: {
+			type: Number,
+			default: null,
+		},
+	},
 	emits: ['selectChat'],
 	data(): JsonObject
 	{
@@ -33,7 +43,11 @@ export const CollabList = {
 		RecentType: () => RecentType,
 		collection(): ImModelRecentItem[]
 		{
-			return this.$store.getters['recent/getSortedCollection']({ type: RecentType.collab });
+			return this.getRecentService().getCollection();
+		},
+		pinnedIds(): Set<string>
+		{
+			return RecentManager.getPinnedIds(this.collection, this.folderId);
 		},
 		emptyStateTitle(): string
 		{
@@ -96,6 +110,7 @@ export const CollabList = {
 			const context = {
 				dialogId: item.dialogId,
 				recentItem: item,
+				folderId: this.folderId,
 			};
 
 			this.contextMenuManager.openMenu(context, {
@@ -115,7 +130,7 @@ export const CollabList = {
 		{
 			if (!this.service)
 			{
-				this.service = new CollabService();
+				this.service = new CollabService({ folderId: this.folderId });
 			}
 
 			return this.service;
@@ -128,6 +143,8 @@ export const CollabList = {
 	template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"

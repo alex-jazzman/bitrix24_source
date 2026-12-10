@@ -60,8 +60,14 @@ export class RequisiteSection extends EventEmitter
 	{
 		const currentElement = this.getElement();
 		const activeElement = FocusNavigator.getActiveElement(currentElement);
+		const menuContainer = this.#requisitesPopup?.isShown()
+			? this.#requisitesPopup.getMenuContainer()
+			: null
+		;
+		const activeMenuElement = menuContainer ? FocusNavigator.getActiveElement(menuContainer) : null;
 		const shouldMoveFocus = forceFocusRestore
 			|| (activeElement !== null && currentElement.contains(activeElement))
+			|| (activeMenuElement !== null && menuContainer?.contains(activeMenuElement))
 		;
 		if (this.#requisitesPopup)
 		{
@@ -85,8 +91,8 @@ export class RequisiteSection extends EventEmitter
 	{
 		if (!this.#requisiteElement)
 		{
-			const onclickHelp = () => {
-				this.#closeSettingsWidget();
+			const onclickHelp = (event) => {
+				this.#keepSettingsWidgetOpenForSlider(event.currentTarget);
 				BX.Helper.show('redirect=detail&code=18213326');
 			};
 
@@ -99,7 +105,11 @@ export class RequisiteSection extends EventEmitter
 						<div class="intranet-settings-widget_icon-box --gray">
 							<div class="ui-icon-set --customer-card-1" aria-hidden="true"></div>
 						</div>
-						<div class="intranet-settings-widget__title" data-role="requisite-widget-title">
+						<div
+							id="settings-widget-requisite-title"
+							class="intranet-settings-widget__title"
+							data-role="requisite-widget-title"
+						>
 							${
 								this.#isConnected
 									? Loc.getMessage('INTRANET_SETTINGS_WIDGET_SECTION_REQUISITE_SITE_TITLE')
@@ -128,6 +138,29 @@ export class RequisiteSection extends EventEmitter
 		return this.#requisiteElement;
 	}
 
+	#keepSettingsWidgetOpenForSlider(restoreFocus: HTMLElement): void
+	{
+		const popup = this.#getSettingsPopup();
+		popup.setAutoHide(false);
+		popup.setClosingByEsc(false);
+		EventEmitter.subscribeOnce(
+			EventEmitter.GLOBAL_TARGET,
+			'SidePanel.Slider:onCloseComplete',
+			() => {
+				popup.setAutoHide(true);
+				popup.setClosingByEsc(true);
+				if (
+					popup.isShown()
+					&& restoreFocus.isConnected
+					&& FocusMonitor.Instance.getLastInputModality() === 'keyboard'
+				)
+				{
+					FocusNavigator.focusTarget(restoreFocus, { focusVisible: true });
+				}
+			},
+		);
+	}
+
 	#getRequisiteSettingsButton(): HTMLElement
 	{
 		const onclickRequisitesSettings = (event) => {
@@ -153,6 +186,8 @@ export class RequisiteSection extends EventEmitter
 	{
 		return {
 			onShow: () => {
+				const menuStack = this.#requisitesPopup.getPopupWindow().getZIndexComponent().getStack();
+				menuStack.setBaseIndex(this.#getSettingsPopup().getZindex() + 1);
 				Dom.attr(bindElement, 'aria-expanded', 'true');
 				setTimeout(() => {
 					if (!this.#requisitesPopup?.isShown())
@@ -171,7 +206,11 @@ export class RequisiteSection extends EventEmitter
 			onClose: () => {
 				this.#unbindSettingsPopupClick();
 				Dom.attr(bindElement, 'aria-expanded', 'false');
-				if (FocusMonitor.Instance.getLastInputModality() === 'keyboard')
+				if (
+					this.#getSettingsPopup()?.isShown()
+					&& bindElement.isConnected
+					&& FocusMonitor.Instance.getLastInputModality() === 'keyboard'
+				)
 				{
 					FocusNavigator.focusTarget(bindElement, { focusVisible: true });
 				}
@@ -208,12 +247,13 @@ export class RequisiteSection extends EventEmitter
 					});
 					LiveAnnouncer.announce(message, 'polite');
 				}
+				this.#requisitesPopup?.close();
 			};
 
 			const onclickConfigureSite = () => {
-				window.open(this.#editUrl, '_blank');
-				this.#requisitesPopup.close();
+				this.#requisitesPopup?.close();
 				this.#closeSettingsWidget();
+				window.open(this.#editUrl, '_blank');
 			};
 
 			let copyLinkButton = null;
@@ -286,6 +326,7 @@ export class RequisiteSection extends EventEmitter
 				bindElement,
 				[copyLinkButton, configureRequisiteButton, configureSiteButton],
 				{
+					targetContainer: this.#getSettingsPopup().getPopupContainer(),
 					ariaLabel: Loc.getMessage('INTRANET_SETTINGS_WIDGET_REQUISITE_MORE_ARIA'),
 					closeByEsc: true,
 					autoHide: true,
@@ -332,21 +373,34 @@ export class RequisiteSection extends EventEmitter
 			this.#requisiteButton = new BX.UI.Button({
 				id: 'requisite-btn',
 				text: this.#getButtonText(),
+				link: this.#isConnected ? this.#publicUrl : null,
+				props: this.#isConnected ? {
+					target: '_blank',
+					rel: 'noopener',
+					'aria-labelledby': 'settings-widget-requisite-action settings-widget-requisite-title',
+				} : null,
 				noCaps: true,
 				onclick: this.#handleButtonOnclick.bind(this),
 				className: 'ui-btn ui-btn-light-border ui-btn-round ui-btn-xs ui-btn-no-caps intranet-setting__btn-light',
 			});
+			if (this.#isConnected)
+			{
+				Dom.attr(this.#requisiteButton.getTextContainer(), 'id', 'settings-widget-requisite-action');
+			}
 			Dom.attr(this.#requisiteButton.getContainer(), 'data-testid', 'settings-widget-requisite-primary');
 		}
 
 		return this.#requisiteButton;
 	}
 
-	#handleButtonOnclick(): void
+	#handleButtonOnclick(button: BX.UI.Button, event: MouseEvent): void
 	{
 		if (this.#isConnected)
 		{
-			this.#handleOpenRequisite();
+			if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
+			{
+				setTimeout(() => this.#closeSettingsWidget(), 0);
+			}
 		}
 		else if (this.#companyId > 0)
 		{
@@ -363,12 +417,6 @@ export class RequisiteSection extends EventEmitter
 		{
 			this.#handleCreateCompany();
 		}
-	}
-
-	#handleOpenRequisite(): void
-	{
-		this.#closeSettingsWidget();
-		window.open(this.#publicUrl, '_blank');
 	}
 
 	#handleCreateLanding(): void

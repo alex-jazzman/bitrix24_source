@@ -1,6 +1,7 @@
 <?php
 
 use Bitrix\Main\HttpContext;
+use Bitrix\Main\Localization\Loc;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
@@ -20,5 +21,22 @@ class StoreSalesCenterOrderDetails extends \Bitrix\Landing\LandingBlock
 			: null;
 
 		// todo: need get order hash, or it in the component
+	}
+
+	/**
+	 * Returns the markup printed instead of the component in edit mode: the details of the order of
+	 * a customer are built for the published page only.
+	 * @return string
+	 */
+	public function getEditStub(): string
+	{
+		Loc::loadMessages(__DIR__ . '/block.php');
+
+		return '<div class="g-min-height-200 g-flex-centered">'
+			. '<div class="g-landing-alert">'
+			. Loc::getMessage('LANDING_BLOCK_STORE_SALESCENTER_ORDER_DETAIL_ALERT')
+			. '</div>'
+			. '</div>'
+		;
 	}
 }

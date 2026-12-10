@@ -35,6 +35,8 @@ export class PullSprint
 		this.listIdsToSkipAdding = new Set();
 		this.listIdsToSkipUpdating = new Set();
 		this.listIdsToSkipRemoving = new Set();
+
+		this.announcedSprintEvents = new Set();
 	}
 
 	getModuleId(): string
@@ -72,6 +74,11 @@ export class PullSprint
 				response.data.items = [];
 				const sprint = Sprint.buildSprint(response.data);
 				this.planBuilder.createSprintNode(sprint);
+
+				if (this.shouldAnnounce('added', sprint.getId()))
+				{
+					sprint.announceSprintEvent('TASKS_SCRUM_A11Y_SPRINT_ADDED');
+				}
 			})
 			.catch((response) => {})
 		;
@@ -109,10 +116,22 @@ export class PullSprint
 						if (tmpSprint.getStatus() === 'active')
 						{
 							this.planBuilder.moveSprintToActiveListNode(sprint);
+
+							if (this.shouldAnnounce('started', sprint.getId()))
+							{
+								sprint.announceSprintEvent('TASKS_SCRUM_A11Y_SPRINT_STARTED');
+							}
 						}
 
 						if (tmpSprint.getStatus() === 'completed')
 						{
+							if (this.shouldAnnounce('completed', sprint.getId()))
+							{
+								sprint.announceSprintEvent('TASKS_SCRUM_A11Y_SPRINT_COMPLETED');
+							}
+
+							sprint.hideContent();
+
 							sprint.getItems()
 								.forEach((item: Item) => {
 									if (item.isShownSubTasks())
@@ -124,7 +143,6 @@ export class PullSprint
 								})
 							;
 							sprint.setBlank(sprint);
-							sprint.hideContent();
 
 							this.planBuilder.moveSprintToCompletedListNode(sprint);
 						}
@@ -159,9 +177,16 @@ export class PullSprint
 		const sprint = this.entityStorage.findEntityByEntityId(params.id);
 		if (sprint)
 		{
+			if (this.shouldAnnounce('removed', sprint.getId()))
+			{
+				sprint.announceSprintEvent('TASKS_SCRUM_A11Y_SPRINT_REMOVED');
+			}
+
 			sprint.removeYourself();
 
 			this.entityStorage.removeSprint(sprint.getId());
+
+			this.planBuilder.updateSprintContainers();
 		}
 	}
 
@@ -208,5 +233,19 @@ export class PullSprint
 	cleanSkipRemove(sprintId: number)
 	{
 		this.listIdsToSkipRemoving.delete(sprintId);
+	}
+
+	shouldAnnounce(kind: string, sprintId: number): boolean
+	{
+		const key = `${kind}:${sprintId}`;
+
+		if (this.announcedSprintEvents.has(key))
+		{
+			return false;
+		}
+
+		this.announcedSprintEvents.add(key);
+
+		return true;
 	}
 }

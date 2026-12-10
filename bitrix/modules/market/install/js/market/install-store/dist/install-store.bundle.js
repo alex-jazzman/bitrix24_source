@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_vue3_pinia, ui_vue3) {
+(function (exports, main_core, ui_vue3_pinia, ui_vue3, market_aiSearchEvent) {
 	'use strict';
 
 	const MARKET_APPLICATION_LIMIT_EXCEEDED = 'MARKET_APPLICATION_LIMIT_EXCEEDED';
@@ -27,9 +27,13 @@ this.BX = this.BX || {};
 	const SUCCESS_POPUP_WIDTH = 480;
 	const INSTALLING_POPUP_CLASS = '--installation-progress';
 	const DEFAULT_OPEN_APP_AFTER_INSTALL = 15;
+	function isSystemUserToggleChecked(appInfo) {
+		return appInfo?.INSTALL_INFO?.SYSTEM_USER_TOGGLE_AVAILABLE === true && appInfo.INSTALL_INFO.SYSTEM_USER_TOGGLE_DEFAULT === true;
+	}
 	const marketInstallState = ui_vue3_pinia.defineStore('market-install', {
 		state: () => ({
 			appInfo: [],
+			searchContext: '',
 			installStep: 1,
 			licenseInfo: {},
 			licenseAgreements: {
@@ -38,6 +42,7 @@ this.BX = this.BX || {};
 				privacy: false
 			},
 			licenseError: '',
+			shouldCreateSystemUser: false,
 			installPopup: null,
 			installResult: {},
 			redirectPriority: false,
@@ -45,6 +50,7 @@ this.BX = this.BX || {};
 			timer: null,
 			installError: false,
 			requestSent: false,
+			isOpeningApplication: false,
 			slider: {
 				install: 'install',
 				support: 'support',
@@ -66,10 +72,18 @@ this.BX = this.BX || {};
 			setAppInfo(appInfo) {
 				this.appInfo = appInfo;
 				this.requestSent = !!(appInfo && appInfo.HAS_ACTIVE_INSTALL_REQUEST === 'Y');
+				this.shouldCreateSystemUser = isSystemUserToggleChecked(appInfo);
+			},
+			setShouldCreateSystemUser(value) {
+				this.shouldCreateSystemUser = value;
+			},
+			setSearchContext(searchContext) {
+				this.searchContext = searchContext;
 			},
 			prepareInstallContext(appInfo, licenseInfo) {
 				this.$patch(state => {
 					state.appInfo = appInfo;
+					state.searchContext = '';
 					state.installStep = 1;
 					state.licenseInfo = licenseInfo ?? {};
 					state.licenseAgreements = {
@@ -78,6 +92,7 @@ this.BX = this.BX || {};
 						privacy: false
 					};
 					state.licenseError = '';
+					state.shouldCreateSystemUser = isSystemUserToggleChecked(appInfo);
 				});
 			},
 			setLicenseInfo(licenseInfo) {
@@ -183,8 +198,15 @@ this.BX = this.BX || {};
 					queryParam.checkHash = params.CHECK_HASH;
 					queryParam.installHash = params.INSTALL_HASH;
 				}
+				const data = main_core.Type.isStringFilled(this.searchContext) && this.appInfo.BUTTONS?.UPDATE !== 'Y' ? {
+					...queryParam,
+					searchContext: this.searchContext
+				} : queryParam;
 				return BX.ajax.runAction('market.Application.install', {
-					data: queryParam,
+					data: {
+						...data,
+						createSystemUser: this.shouldCreateSystemUser ? 1 : 0
+					},
 					analyticsLabel: analytics
 				}).then(response => this.installFinish(response), () => this.handleInstallError());
 			},
@@ -258,20 +280,33 @@ this.BX = this.BX || {};
 				this.timer = null;
 				this.openAppAfterInstall = this.getOpenAppAfterInstallDelay();
 			},
-			openApplication: function () {
-				this.stopOpenAppAfterInstall();
-				let closeCallback = this.closeDetailAfterInstall() ? this.closeSliderUnderApplication : false;
-				const current = getCurrentSlider();
-				const previous = current ? BX.SidePanel.Instance.getPreviousSlider(current) : null;
-				if (this.willOpenAppAfterInstall()) {
-					top.BX.rest.AppLayout.openApplication(this.installResult.id, this.appInfo.INSTALL_INFO.PLACEMENT_OPTIONS, false, closeCallback);
+			openApplication: async function () {
+				if (this.isOpeningApplication) {
+					return;
 				}
-				if (previous && !this.closeDetailAfterInstall()) {
-					previous.reload();
-				}
-				current?.reload();
-				if (this.isConfigurationAppInstall()) {
-					BX.SidePanel.Instance.open(this.installResult.openSlider);
+				this.isOpeningApplication = true;
+				try {
+					this.stopOpenAppAfterInstall();
+					if (this.willOpenAppAfterInstall() && !top.BX.rest?.AppLayout) {
+						await top.BX.Runtime.loadExtension('applayout');
+					}
+					const current = getCurrentSlider();
+					const previous = current ? BX.SidePanel.Instance.getPreviousSlider(current) : null;
+					if (this.willOpenAppAfterInstall()) {
+						const closeCallback = this.closeDetailAfterInstall() ? this.closeSliderUnderApplication : false;
+						top.BX.rest.AppLayout.openApplication(this.installResult.id, this.appInfo.INSTALL_INFO.PLACEMENT_OPTIONS, false, closeCallback);
+					}
+					if (previous && !this.closeDetailAfterInstall()) {
+						previous.reload();
+					}
+					current?.reload();
+					if (this.isConfigurationAppInstall()) {
+						BX.SidePanel.Instance.open(this.installResult.openSlider);
+					}
+				} catch {
+					this.showError(main_core.Loc.getMessage('MARKET_DETAIL_ACTION_JS_REQUEST_ERROR'));
+				} finally {
+					this.isOpeningApplication = false;
 				}
 			},
 			closeSliderUnderApplication: function () {
@@ -349,6 +384,9 @@ this.BX = this.BX || {};
 			buildAppForm: function (clientId) {
 				return top.BX.Rest.AppForm.buildByApp(clientId, top.BX.Rest.EventType.INSTALL);
 			},
+			sendSearchEvent(eventType) {
+				return market_aiSearchEvent.sendAiSearchEvent(eventType, this.appInfo.CODE, this.searchContext);
+			},
 			requestInstall(code, version = null, checkHash = null, installHash = null) {
 				const data = {
 					code
@@ -382,4 +420,4 @@ this.BX = this.BX || {};
 
 	exports.marketInstallState = marketInstallState;
 
-})(this.BX.Market = this.BX.Market || {}, BX, BX.Vue3.Pinia, BX.Vue3);
+})(this.BX.Market = this.BX.Market || {}, BX, BX.Vue3.Pinia, BX.Vue3, BX.Market);

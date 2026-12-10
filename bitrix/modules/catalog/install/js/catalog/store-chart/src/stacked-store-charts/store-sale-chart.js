@@ -26,6 +26,11 @@ export class StoreSaleChart extends StoreStackedChart<TSaleStore>
 		return super.isCommonChart();
 	}
 
+	getAccessibleName(): string
+	{
+		return Loc.getMessage('CATALOG_STORE_CHART_SALE_ARIA');
+	}
+
 	getChartSeries(): Array<TSeries>
 	{
 		return [

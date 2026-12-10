@@ -2,11 +2,13 @@
  * @module tasks/layout/task/fields/description
  */
 jn.define('tasks/layout/task/fields/description', (require, exports, module) => {
+	const AppTheme = require('apptheme');
 	const { Loc } = require('loc');
 	const { inAppUrl } = require('in-app-url');
 	const { ReadOnlyElementType } = require('layout/ui/fields/string');
 	const { TextAreaField } = require('layout/ui/fields/textarea');
 	const { copyToClipboard } = require('utils/copy');
+	const { getMimeType, getNativeViewerMediaType } = require('utils/file');
 
 	class Description extends LayoutComponent
 	{
@@ -125,7 +127,7 @@ jn.define('tasks/layout/task/fields/description', (require, exports, module) => 
 			if (fileMatch && files[fileMatch[1]])
 			{
 				const file = files[fileMatch[1]];
-				file.fileType = UI.File.getType(UI.File.getFileMimeType(file.type, file.name));
+				file.fileType = getNativeViewerMediaType(getMimeType(file.type, file.name));
 				Description.openFileViewer(file);
 
 				return;

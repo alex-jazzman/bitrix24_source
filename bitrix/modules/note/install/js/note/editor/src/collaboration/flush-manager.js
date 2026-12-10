@@ -1,6 +1,6 @@
 import { Event, Type } from 'main.core';
 import * as Y from 'yjs';
-import { DocumentService } from '../application/document-service';
+import { getDocumentService } from '../application/document-service';
 import { PatchPersistence } from './patch-persistence';
 import { readBaselineCursor } from './baseline-cursor';
 import { uint8ArrayToBase64, base64ToUint8Array } from '../utils/binary';
@@ -40,13 +40,19 @@ export class FlushManager
 	#flushMaxTimer: number | null;
 	#updateHandler: Function | null;
 	#beforeUnloadHandler: Function | null;
+	#hiddenHandler: Function | null;
 	#isFlushing: boolean;
 	#hasRecentEdits: boolean;
 	#currentFlush: Promise<boolean> | null;
+	// A visitor reads through the very same Y.Doc an employee edits through, so the manager is built
+	// beside it as always - and does nothing. See start() and sendPersistedPatches().
+	#isPublicMode: boolean;
+	#discardVersion: number;
 
-	constructor({ documentId }: { documentId: number })
+	constructor({ documentId, publicMode = false }: { documentId: number, publicMode?: boolean })
 	{
 		this.#documentId = documentId;
+		this.#isPublicMode = publicMode === true;
 		this.#document = null;
 		this.#getCursorPosition = null;
 		this.#onPatchSaved = null;
@@ -58,9 +64,11 @@ export class FlushManager
 		this.#flushMaxTimer = null;
 		this.#updateHandler = null;
 		this.#beforeUnloadHandler = null;
+		this.#hiddenHandler = null;
 		this.#isFlushing = false;
 		this.#hasRecentEdits = false;
 		this.#currentFlush = null;
+		this.#discardVersion = 0;
 	}
 
 	// `getBaseline` answers which lineage the queue this manager holds belongs to - the document's
@@ -84,6 +92,17 @@ export class FlushManager
 	}): void
 	{
 		this.#stopDocUpdates();
+
+		// A visitor has nothing to save and nowhere to send it: the queue is not started at all.
+		// Started, it would fill up all the same - binding the editor to the Y.Doc emits local updates
+		// of its own - and land in `localStorage`, which the public page shares with the combat
+		// sessions of the same portal: the queue of a reader would then merge into somebody's real
+		// unsent work on the same document.
+		if (this.#isPublicMode)
+		{
+			return;
+		}
+
 		this.#document = document;
 		this.#getCursorPosition = getCursorPosition;
 		this.#getBaseline = Type.isFunction(getBaseline) ? getBaseline : null;
@@ -116,6 +135,7 @@ export class FlushManager
 
 		if (options.discardPending === true)
 		{
+			this.#discardVersion += 1;
 			this.#pendingUpdates = [];
 			// Nothing is waiting to be sent any more, and callers ask this manager exactly that.
 			this.#hasRecentEdits = false;
@@ -193,6 +213,7 @@ export class FlushManager
 	{
 		this.#isFlushing = true;
 		const updates = this.#pendingUpdates.splice(0);
+		const discardVersion = this.#discardVersion;
 		let saved = false;
 
 		try
@@ -201,18 +222,41 @@ export class FlushManager
 			const base64Patch = uint8ArrayToBase64(merged);
 			const cursor = this.#getCursorPosition ? this.#getCursorPosition() : null;
 
-			const response = await DocumentService.savePatch({
+			const response = await getDocumentService().savePatch({
 				documentId: this.#documentId,
 				patch: base64Patch,
 				cursor,
 			});
 
-			PatchPersistence.clear(this.#documentId);
+			if (discardVersion !== this.#discardVersion)
+			{
+				return false;
+			}
+
 			this.#handleSaveResponse(response);
+			if (discardVersion !== this.#discardVersion)
+			{
+				return false;
+			}
+
+			// An unload may have stored newer edits while this request was in flight.
+			if (this.#pendingUpdates.length > 0)
+			{
+				this.#persistPendingUpdates();
+			}
+			else
+			{
+				PatchPersistence.clear(this.#documentId);
+			}
 			saved = true;
 		}
 		catch (error)
 		{
+			if (discardVersion !== this.#discardVersion)
+			{
+				return false;
+			}
+
 			// A refusal is not a failure. Requeueing is right for a send that did not get through - the
 			// next attempt sends it - and wrong for one the server will refuse just as firmly next time:
 			// the queue would go back into local storage and stay there, and this session would keep
@@ -220,6 +264,7 @@ export class FlushManager
 			// the text is still on screen and can be rescued.
 			if (this.#isRefusedError(error))
 			{
+				this.#pendingUpdates = [];
 				PatchPersistence.clear(this.#documentId);
 				if (this.#onSaveRefused)
 				{
@@ -236,22 +281,30 @@ export class FlushManager
 		}
 		finally
 		{
-			this.#isFlushing = false;
-			this.#hasRecentEdits = false;
-		}
-
-		if (this.#flushMaxTimer !== null)
-		{
-			clearTimeout(this.#flushMaxTimer);
-			this.#flushMaxTimer = null;
+			this.#finishFlush(saved, discardVersion);
 		}
 
 		return saved;
 	}
 
+	#finishFlush(saved: boolean, discardVersion: number): void
+	{
+		this.#isFlushing = false;
+		this.#hasRecentEdits = this.#pendingUpdates.length > 0;
+		this.#clearTimers();
+
+		// Timers that expired during the request only waited for that request, not this queue.
+		if ((saved || discardVersion !== this.#discardVersion)
+			&& this.#pendingUpdates.length > 0
+			&& this.#updateHandler !== null)
+		{
+			this.#scheduleFlush();
+		}
+	}
+
 	#handleSaveResponse(response: ?Object): void
 	{
-		const data = response?.data;
+		const data = response;
 		if (!data)
 		{
 			return;
@@ -283,16 +336,9 @@ export class FlushManager
 	 */
 	#isRefusedError(error: mixed): boolean
 	{
-		if (!Type.isPlainObject(error))
-		{
-			return false;
-		}
-
-		const errors = Array.isArray(error?.errors) ? error.errors : [];
-
-		return errors.some(
-			(item) => Type.isPlainObject(item) && String(item?.code || '') === NOT_EDITABLE_ERROR_CODE,
-		);
+		// The whole list of codes, not the first one: the server is free to put this code after another,
+		// and a check on the first code would silently leave the document in the collaborative format.
+		return (error?.codes ?? []).includes(NOT_EDITABLE_ERROR_CODE);
 	}
 
 	// A baseline rebuilt from the document's own text begins a new lineage, and whatever is left in local
@@ -313,6 +359,13 @@ export class FlushManager
 	 */
 	async sendPersistedPatches(document: Object): Promise<string>
 	{
+		// Not even read in the public circuit: whatever lies under this key belongs to a combat session
+		// of the same browser, and it is neither a visitor's to send nor a visitor's to apply.
+		if (this.#isPublicMode)
+		{
+			return PersistedQueueOutcome.SENT;
+		}
+
 		const patch = PatchPersistence.load(this.#documentId);
 		if (patch === null)
 		{
@@ -341,7 +394,7 @@ export class FlushManager
 				Y.applyUpdate(document, base64ToUint8Array(patch), 'remote');
 			}
 
-			const response = await DocumentService.savePatch({
+			const response = await getDocumentService().savePatch({
 				documentId: this.#documentId,
 				patch,
 			});
@@ -437,6 +490,17 @@ export class FlushManager
 		this.#beforeUnloadHandler = () => {
 			this.#persistPendingUpdates();
 		};
+
+		// A phone unloads a page left in the background without beforeunload: the last thing such a page
+		// hears is that it was hidden, so the queue is put away then as well.
+		this.#hiddenHandler = () => {
+			if (document.visibilityState === 'hidden')
+			{
+				this.#persistPendingUpdates();
+			}
+		};
+		Event.bind(document, 'visibilitychange', this.#hiddenHandler);
+		Event.bind(window, 'pagehide', this.#beforeUnloadHandler);
 		Event.bind(window, 'beforeunload', this.#beforeUnloadHandler);
 	}
 
@@ -445,7 +509,14 @@ export class FlushManager
 		if (this.#beforeUnloadHandler)
 		{
 			Event.unbind(window, 'beforeunload', this.#beforeUnloadHandler);
+			Event.unbind(window, 'pagehide', this.#beforeUnloadHandler);
 			this.#beforeUnloadHandler = null;
+		}
+
+		if (this.#hiddenHandler)
+		{
+			Event.unbind(document, 'visibilitychange', this.#hiddenHandler);
+			this.#hiddenHandler = null;
 		}
 	}
 

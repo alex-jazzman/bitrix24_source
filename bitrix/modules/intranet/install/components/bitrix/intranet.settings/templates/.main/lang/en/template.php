@@ -297,6 +297,7 @@ $MESS["INTRANET_SETTINGS_SECTION_TITLE_SITE_NAME"] = "Your company name as it wi
 $MESS["INTRANET_SETTINGS_SECTION_TITLE_SITE_THEME"] = "Default theme";
 $MESS["INTRANET_SETTINGS_SECTION_TITLE_SITE_TITLE"] = "Name";
 $MESS["INTRANET_SETTINGS_SECTION_TITLE_SITE_TITLE_DESCRIPTION"] = "Give your Bitrix24 a unique name and/or upload a logo. These will be placed in the top left of the screen, visible to all employees.";
+$MESS['INTRANET_SETTINGS_SECTION_TITLE_SITE_TITLE_DESCRIPTION_MSGVER_1'] = 'Give your Bitrix24 a name or add a logo. All users will see it in the top right corner.';
 $MESS["INTRANET_SETTINGS_SECTION_TITLE_SITE_TITLE_INPUT_LABEL"] = "Your Bitrix24 name:";
 $MESS["INTRANET_SETTINGS_SECTION_TITLE_TOOLS_SHOW"] = "Main menu tools";
 $MESS["INTRANET_SETTINGS_SECTION_TOOLS_DESCRIPTION"] = "Select the tools you will use in your Bitrix24.</br>Other tools will not be available to the employees.";

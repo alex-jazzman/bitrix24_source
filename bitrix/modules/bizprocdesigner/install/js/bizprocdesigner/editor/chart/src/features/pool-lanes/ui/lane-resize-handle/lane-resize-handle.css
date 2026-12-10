@@ -1,0 +1,32 @@
+/*
+ * The grab strip of an inner boundary of a pool: the whole width of the body, centred on the
+ * boundary, and the only thing in the layer of the handles the pointer is given back to.
+ */
+.editor-chart-pool-lane-resize-handle {
+	position: absolute;
+	right: 0;
+	left: 0;
+	height: var(--ui-size-xs);
+	margin-top: calc(var(--ui-size-xs) / -2);
+	cursor: ns-resize;
+	pointer-events: auto;
+}
+
+/*
+ * Where the boundary is heading. It is drawn only while this boundary is dragged, and it is placed
+ * against the strip rather than inside it, so it follows the pointer past both of its edges.
+ */
+.editor-chart-pool-lane-resize-handle__line {
+	position: absolute;
+	right: 0;
+	left: 0;
+	height: var(--ui-size-3xs);
+	/*
+	 * The strip carries a negative margin of its own to sit centred on the boundary, so the box the
+	 * line is placed in starts half a strip above the offset the line is given. The line gives that
+	 * half back, less half of its own thickness, and ends up centred on the boundary it predicts.
+	 */
+	margin-top: calc((var(--ui-size-xs) - var(--ui-size-3xs)) / 2);
+	background: var(--ui-color-accent-main-primary);
+	pointer-events: none;
+}

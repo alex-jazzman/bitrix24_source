@@ -9,12 +9,17 @@ use Bitrix\Disk\Document\Models\DocumentSession;
 use Bitrix\Disk\Document\Models\DocumentSessionTable;
 use Bitrix\Disk\Document\Vibeoffice\Clients\ProtocolClientFactory;
 use Bitrix\Disk\Document\Vibeoffice\Clients\ProtocolClientInterface;
+use Bitrix\Disk\Document\Vibeoffice\Models\PlatformSessionTable;
+use Bitrix\Disk\Document\Vibeoffice\Webhook\DeliveryTable;
 use Bitrix\Disk\Driver;
+use Bitrix\Main\Application;
 use Bitrix\Main\Config\ConfigurationException;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\DI\ServiceLocator;
+use Bitrix\Main\Diag\LoggerFactory;
 use Bitrix\Main\Error;
 use Bitrix\Main\Result;
+use Bitrix\Main\Type\DateTime;
 use Closure;
 
 /**
@@ -22,12 +27,12 @@ use Closure;
  *
  * This path first persists in-flight edits with `forcesave`, waits until the corresponding
  * `document.saved` delivery is applied, and only then deletes the local session row. A
- * `not_active` platform response is the only failure path that can skip the wait because
- * there is no active platform session left to save.
+ * `not_active` platform response can skip the wait once Disk has no staged save or
+ * saved notification that still needs the local sessions.
  *
  * The protocol has no close-session command. After a confirmed save, the drain revokes grants
  * of all local participants for the document key and then finalizes its local sessions together.
- * Participant revoke progress is persisted so a later agent run resumes after the last attempted user.
+ * Revoke progress is persisted so a later agent run resumes from the last completed participant page.
  */
 final class DrainService
 {
@@ -35,8 +40,15 @@ final class DrainService
 	private const AGENT_NAME = self::class . '::drainAgent();';
 	private const CURSOR_OPTION = 'vibeoffice_drain_last_session_id';
 	private const PARTICIPANT_PROGRESS_OPTION = 'vibeoffice_drain_participant_progress';
-	private const SESSION_BATCH_SIZE = 10;
+	private const SHARED_REVOKE_CURSOR_OPTION = 'vibeoffice_drain_shared_revoke_cursor';
+	private const SHARED_REVOKE_PAGE_SIZE = 100;
+	/** No active vibeoffice session has an ID at or below this bound; rows above it are not checked yet. */
+	private const FLOOR_OPTION = 'vibeoffice_drain_floor_session_id';
+	private const CONFIGURATION_FAILURES_OPTION = 'vibeoffice_drain_config_failures';
+	private const MAX_CONFIGURATION_FAILURES = 24;
+	private const FLOOR_PAGE_SIZE = 1000;
 	private const RUN_TIME_BUDGET_SECONDS = 30.0;
+	private const LOGGER_ID = 'disk.vibeoffice.drain';
 
 	private ProtocolClientInterface $protocolClient;
 	private Configuration $configuration;
@@ -70,7 +82,7 @@ final class DrainService
 	}
 
 	/**
-	 * Registers the self-rescheduling drain agent from the hot vibeoffice-open path.
+	 * Registers the self-rescheduling drain agent in the successful open's background job.
 	 *
 	 * The agent is not installed unconditionally at module install/update anymore: on portals
 	 * that never enabled vibeoffice it would otherwise probe the hot, shared
@@ -78,9 +90,9 @@ final class DrainService
 	 * vibeoffice session is actually opened, so it exists ONLY where vibeoffice was really used.
 	 *
 	 * Idempotent: {@see \CAgent::AddAgent()} de-duplicates by NAME (with `existError: false` it
-	 * returns the existing agent id without a duplicate and without throwing), so calling this on every
-	 * open is cheap and safe. It also re-installs the agent after {@see self::drainAgent()} has
-	 * self-unregistered on an idle portal. The next time vibeoffice is enabled/used, register()
+	 * returns the existing agent id without a duplicate and without throwing), so every successful
+	 * open can queue registration in the same request after its response. It also re-installs the agent
+	 * after {@see self::drainAgent()} self-unregistered on an idle portal. The next time vibeoffice is used, register()
 	 * brings the drain reconciler back.
 	 */
 	public static function register(): void
@@ -93,18 +105,25 @@ final class DrainService
 	 *
 	 * The drain is a rollback-only procedure whose first step is {@see Configuration::disableOnPortal()},
 	 * so it must NEVER run while vibeoffice is live on the portal. There is no admin call site
-	 * that runs {@see self::drain()}; disabling vibeoffice is a plain option flip. Without
+	 * that runs {@see self::drain()}; disabling vibeoffice is a switch of the feature registry. Without
 	 * this agent a manual roll-back would leave the already-open sessions to lose their final
 	 * `document.saved`. This agent reconciles that state: once the portal flag is already
 	 * off, it finishes draining the sessions that are still active. It is a no-op while the flag
-	 * is on (normal operation).
+	 * is on (normal operation). The agent skips the disable step of {@see self::drain()}: whatever
+	 * turned the flag off (a rule, a requirement or the stored value), that decision of the
+	 * registry stays as it is. A run that leaves sessions undrained is logged and retried.
 	 *
 	 * Lazy lifecycle: the agent is (re)installed on demand by {@see self::register()} from the
-	 * hot vibeoffice-open path, so it exists only on portals that actually used vibeoffice. When the
+	 * successful open's background job, so it exists only on portals that actually used vibeoffice. When the
 	 * flag is off AND nothing is left to drain the agent SELF-UNREGISTERS (returns ''), so an idle
 	 * portal keeps no hourly probe of the hot shared session table; the next open re-registers it.
 	 * While the flag is on the probe is skipped entirely (early return BEFORE any table scan or
 	 * protocol client build).
+	 *
+	 * The probe for active sessions pages the shared table by the primary key from a stored lower bound
+	 * ({@see self::probeActiveSessions()}). An unconfigured platform integration fails every run with
+	 * {@see ConfigurationException}; after {@see self::MAX_CONFIGURATION_FAILURES} such runs in a row the
+	 * remaining sessions are abandoned ({@see self::abandonActiveSessions()}) so the agent can go away.
 	 *
 	 * @return string the agent re-registration call, or '' to self-unregister when idle.
 	 */
@@ -119,106 +138,371 @@ final class DrainService
 			return self::AGENT_NAME;
 		}
 
+		$hasActiveSessions = self::probeActiveSessions(microtime(true), static fn(): float => microtime(true));
+		// The run budget ended before the table end: the next run resumes from the stored floor.
+		if ($hasActiveSessions === null)
+		{
+			return self::AGENT_NAME;
+		}
+
 		// Flag already off and nothing left to drain: the portal is idle. Self-unregister before
 		// constructing a protocol client, which can fail on an unconfigured portal.
-		if (!self::hasActiveSessions())
+		if (!$hasActiveSessions && !self::hasPendingSharedRevokes())
 		{
-			Option::delete(Driver::INTERNAL_MODULE_ID, ['name' => self::CURSOR_OPTION]);
-			Option::delete(Driver::INTERNAL_MODULE_ID, ['name' => self::PARTICIPANT_PROGRESS_OPTION]);
+			foreach (
+				[
+					self::CURSOR_OPTION,
+					self::PARTICIPANT_PROGRESS_OPTION,
+					self::SHARED_REVOKE_CURSOR_OPTION,
+					self::FLOOR_OPTION,
+					self::CONFIGURATION_FAILURES_OPTION,
+				] as $name
+			)
+			{
+				Option::delete(Driver::INTERNAL_MODULE_ID, ['name' => $name]);
+			}
 
 			return '';
 		}
 
 		try
 		{
-			(new self(null, $configuration))->drain();
+			$result = (new self(null, $configuration))->drainActiveSessions();
+			if (!$result->isSuccess())
+			{
+				self::logUndrainedRun($result);
+			}
+			if (Option::get(Driver::INTERNAL_MODULE_ID, self::CONFIGURATION_FAILURES_OPTION, '') !== '')
+			{
+				Option::delete(Driver::INTERNAL_MODULE_ID, ['name' => self::CONFIGURATION_FAILURES_OPTION]);
+			}
 		}
 		catch (ConfigurationException)
 		{
 			// Platform integration is not configured, so the in-flight edits cannot be
-			// persisted from here; leave the sessions in place and retry on the next run.
+			// persisted from here; leave the sessions in place and retry on the next run
+			// until the bounded number of failures in a row is reached.
+			$failures = (int)Option::get(Driver::INTERNAL_MODULE_ID, self::CONFIGURATION_FAILURES_OPTION, 0) + 1;
+			Option::set(Driver::INTERNAL_MODULE_ID, self::CONFIGURATION_FAILURES_OPTION, (string)$failures);
+			if ($hasActiveSessions && $failures >= self::MAX_CONFIGURATION_FAILURES)
+			{
+				self::abandonActiveSessions();
+			}
 		}
 
 		return self::AGENT_NAME;
 	}
 
 	/**
-	 * Whether any vibeoffice session is still active.
-	 * to avoid building a protocol client (and re-running the drain) when there is nothing to do.
+	 * Closes the remaining active vibeoffice sessions without saving: the platform integration stayed
+	 * unconfigured for {@see self::MAX_CONFIGURATION_FAILURES} runs in a row, so their edits cannot be
+	 * persisted from this portal at all. Rows are kept; MaintenanceAgent cleans them up later.
+	 *
+	 * @return int the number of closed sessions.
 	 */
-	private static function hasActiveSessions(): bool
+	public static function abandonActiveSessions(
+		?TerminalSessionFinalizerInterface $finalizer = null,
+		?Closure $clock = null,
+	): int
 	{
-		$row = DocumentSessionTable::getList([
-			'select' => ['ID'],
-			'filter' => [
-				'=SERVICE' => DocumentService::Vibeoffice->value,
-				'=STATUS' => DocumentSessionTable::STATUS_ACTIVE,
-			],
-			'limit' => 1,
-		])->fetch();
+		$finalizer ??= new TerminalSessionFinalizer();
+		$clock ??= static fn(): float => microtime(true);
+		$startedAt = $clock();
+		$lastSessionId = self::getFloor();
+		$visitedHashes = [];
+		$closed = 0;
+		$failed = 0;
 
-		return $row !== false;
+		while ($clock() - $startedAt < self::RUN_TIME_BUDGET_SECONDS)
+		{
+			$sessions = self::getActiveSessions($lastSessionId, self::FLOOR_PAGE_SIZE, $lastScannedId);
+			if ($lastScannedId === null)
+			{
+				break;
+			}
+			$lastSessionId = $lastScannedId;
+
+			foreach ($sessions as $session)
+			{
+				$documentHash = (string)$session->getExternalHash();
+				if (isset($visitedHashes[$documentHash]))
+				{
+					continue;
+				}
+				if ($clock() - $startedAt >= self::RUN_TIME_BUDGET_SECONDS)
+				{
+					break 2;
+				}
+
+				$visitedHashes[$documentHash] = true;
+				$result = $finalizer->abandonDocument($documentHash);
+				if ($result->isSuccess())
+				{
+					$closed += count($result->getData()['sessionIds'] ?? []);
+				}
+				else
+				{
+					$failed++;
+				}
+			}
+		}
+
+		(new LoggerFactory())
+			->createById(self::LOGGER_ID, isCheckEnabledFromRegistry: false)
+			?->error(
+				'Vibeoffice drain: platform integration is not configured, {closed} active sessions closed'
+				. ' without saving, {failed} documents failed.',
+				[
+					'closed' => $closed,
+					'failed' => $failed,
+				],
+			)
+		;
+
+		return $closed;
+	}
+
+	private static function logUndrainedRun(Result $result): void
+	{
+		$codes = array_unique(array_map(
+			static fn (Error $error): string => (string)$error->getCode(),
+			$result->getErrors(),
+		));
+
+		(new LoggerFactory())
+			->createById(self::LOGGER_ID, isCheckEnabledFromRegistry: false)
+			?->warning(
+				'Vibeoffice drain: {errors} errors ({codes}), the active sessions are retried on the next run.',
+				[
+					'errors' => count($result->getErrors()),
+					'codes' => implode(', ', $codes),
+				],
+			)
+		;
+	}
+
+	/**
+	 * Whether any vibeoffice session is still active, to avoid building a protocol client (and
+	 * re-running the drain) when there is nothing to do.
+	 *
+	 * The shared table has no index by SERVICE/STATUS, so it is read by primary-key pages above the
+	 * stored floor and the service and status are checked here. The floor moves right below the first
+	 * active session (which stays in the next `ID > floor` probe) or to the last row looked at.
+	 *
+	 * @return bool|null null when the run budget ended before an answer; the next run resumes from the floor.
+	 */
+	private static function probeActiveSessions(float $startedAt, Closure $clock): ?bool
+	{
+		$storedFloor = self::getFloor();
+		$floor = $storedFloor;
+		$hasActiveSessions = null;
+
+		while ($hasActiveSessions === null && $clock() - $startedAt < self::RUN_TIME_BUDGET_SECONDS)
+		{
+			$rows = DocumentSessionTable::getList([
+				'select' => ['ID', 'SERVICE', 'STATUS'],
+				'filter' => ['>ID' => $floor],
+				'order' => ['ID' => 'ASC'],
+				'limit' => self::FLOOR_PAGE_SIZE,
+			]);
+			$count = 0;
+			while ($row = $rows->fetch())
+			{
+				$count++;
+				$id = (int)$row['ID'];
+				if (
+					$row['SERVICE'] === DocumentService::Vibeoffice->value
+					&& (int)$row['STATUS'] === DocumentSessionTable::STATUS_ACTIVE
+				)
+				{
+					$floor = $id - 1;
+					$hasActiveSessions = true;
+
+					break;
+				}
+
+				$floor = $id;
+			}
+
+			if ($hasActiveSessions === null && $count < self::FLOOR_PAGE_SIZE)
+			{
+				$hasActiveSessions = false;
+			}
+		}
+
+		if ($floor !== $storedFloor)
+		{
+			Option::set(Driver::INTERNAL_MODULE_ID, self::FLOOR_OPTION, (string)$floor);
+		}
+
+		return $hasActiveSessions;
+	}
+
+	private static function getFloor(): int
+	{
+		return max(0, (int)Option::get(Driver::INTERNAL_MODULE_ID, self::FLOOR_OPTION, 0));
 	}
 
 	/**
 	 * Runs the full drain. Returns a {@see Result} aggregating any per-session errors
 	 * (the drain is best-effort across sessions: a failure on one session does not abort
 	 * the rest, but every unsaved-edit loss is surfaced as an error).
+	 *
+	 * A refused disable ends the drain before any session is touched: while the registry keeps vibeoffice
+	 * on, new opens still route to it, so the sessions are not the last ones yet.
 	 */
 	public function drain(): Result
 	{
-		$result = new Result();
-		$startedAt = ($this->clock)();
-
 		// Step 1: stop routing new opens to vibeoffice.
-		$this->configuration->disableOnPortal();
-		$this->pruneParticipantProgress();
-
-		// Step 2: drain a bounded keyset page without starting new work past the run budget.
-		$lastSessionId = $this->getCursor();
-		$cursorAdvanced = false;
-		$cursorBlocked = false;
-		$drainedDocumentHashes = [];
-		$sessions = $this->getActiveSessions($lastSessionId, self::SESSION_BATCH_SIZE);
-		if ($sessions === [] && $lastSessionId > 0)
+		try
 		{
-			$lastSessionId = 0;
-			$this->saveCursor($lastSessionId);
-			$sessions = $this->getActiveSessions($lastSessionId, self::SESSION_BATCH_SIZE);
+			$this->configuration->disableOnPortal();
+		}
+		catch (ConfigurationException $exception)
+		{
+			return (new Result())->addError(
+				new Error($exception->getMessage(), 'vibeoffice_feature_change_failed'),
+			);
 		}
 
-		foreach ($sessions as $session)
+		return $this->drainActiveSessions();
+	}
+
+	/**
+	 * The drain of the sessions themselves, after the flag is off; the agent starts here.
+	 */
+	private function drainActiveSessions(): Result
+	{
+		$result = new Result();
+		$startedAt = ($this->clock)();
+		$this->pruneParticipantProgress();
+		$this->drainPendingSharedRevokes($result, $startedAt);
+
+		// Step 2: drain primary-key pages within the run budget without starting new work past it.
+		// No active session lies at or below the floor, so the cursor never goes under it.
+		$floor = self::getFloor();
+		$storedCursor = $this->getCursor();
+		$lastSessionId = max($storedCursor, $floor);
+		$rewound = false;
+		$cursorBlocked = false;
+		$drainedDocumentHashes = [];
+		while (!$cursorBlocked && $this->hasTimeBudget($startedAt))
 		{
-			if (!$this->hasTimeBudget($startedAt))
+			$sessions = self::getActiveSessions($lastSessionId, self::FLOOR_PAGE_SIZE, $lastScannedId);
+			if ($lastScannedId === null)
 			{
-				break;
-			}
+				// The table end: the rows between the floor and the cursor are looked at once more per run.
+				if ($rewound || $lastSessionId <= $floor)
+				{
+					break;
+				}
+				$lastSessionId = $floor;
+				$rewound = true;
 
-			$documentHash = $session->getExternalHash();
-			if (!isset($drainedDocumentHashes[$documentHash]))
-			{
-				$drainedDocumentHashes[$documentHash] = $this->drainSession($session, $result, $startedAt);
-			}
-
-			// The rest of the page is still attempted, but the cursor stops at the first session
-			// whose edits are not persisted yet: the next run has to retry it instead of meeting
-			// it again only after a full pass of the table.
-			$cursorBlocked = $cursorBlocked || !$drainedDocumentHashes[$documentHash];
-			if ($cursorBlocked)
-			{
 				continue;
 			}
 
-			$lastSessionId = (int)$session->getId();
-			$cursorAdvanced = true;
+			foreach ($sessions as $session)
+			{
+				if (!$this->hasTimeBudget($startedAt))
+				{
+					$cursorBlocked = true;
+
+					break;
+				}
+
+				$documentHash = $session->getExternalHash();
+				if (!array_key_exists($documentHash, $drainedDocumentHashes))
+				{
+					$drainedDocumentHashes[$documentHash] = $this->drainSession($session, $result, $startedAt);
+				}
+
+				// Retry failures at the start of the next run. A trash save already has its own
+				// retry in DS, so the scan can continue and revisit its sessions on wraparound.
+				$cursorBlocked = $cursorBlocked || $drainedDocumentHashes[$documentHash] === false;
+				if ($cursorBlocked)
+				{
+					continue;
+				}
+
+				$lastSessionId = (int)$session->getId();
+			}
+
+			// A page without active sessions after the filter is not the table end: go on past it.
+			if (!$cursorBlocked)
+			{
+				$lastSessionId = $lastScannedId;
+			}
 		}
 
-		if ($cursorAdvanced)
+		if ($lastSessionId !== $storedCursor)
 		{
 			$this->saveCursor($lastSessionId);
 		}
+		if (self::hasPendingSharedRevokes())
+		{
+			$result->addError(new Error('Vibeoffice drain: shared grant revocation is pending.', 'drain_revoke_pending'));
+		}
 
 		return $result;
+	}
+
+	/** The revoke-state index answers completion independently of the local session status and floor. */
+	private static function hasPendingSharedRevokes(): bool
+	{
+		if (!SharedEditingUsage::hasBeenUsed() || !SharedEditingSchema::hasColumns()) { return false; }
+		$pool = Application::getInstance()->getConnectionPool();
+		$pool->useMasterOnly(true);
+		try
+		{
+			return (bool)PlatformSessionTable::query()->setSelect(['ID'])
+				->where('ACCESS_REVOKE_STATE', 1)->setLimit(1)->fetch();
+		}
+		finally { $pool->useMasterOnly(false); }
+	}
+
+	/** A fixed primary-key page keeps retries fair even when an earlier subject never acknowledges. */
+	private function drainPendingSharedRevokes(Result $result, float $startedAt): void
+	{
+		if (!$this->hasTimeBudget($startedAt) || !self::hasPendingSharedRevokes()) { return; }
+		$cursor = max(0, (int)Option::get('disk', self::SHARED_REVOKE_CURSOR_OPTION, '0'));
+		$query = PlatformSessionTable::query()->setSelect(SharedEditingSchema::sessionFields())
+			->setOrder(['ID' => 'ASC'])->setLimit(self::SHARED_REVOKE_PAGE_SIZE);
+		$pool = Application::getInstance()->getConnectionPool();
+		$pool->useMasterOnly(true);
+		try
+		{
+			$rows = (clone $query)->where('ID', '>', $cursor)->fetchAll();
+			if (!$rows && $cursor > 0)
+			{
+				$cursor = 0;
+				$rows = (clone $query)->where('ID', '>', 0)->fetchAll();
+			}
+		}
+		finally { $pool->useMasterOnly(false); }
+		$visited = [];
+		foreach ($rows as $row)
+		{
+			if (!$this->hasTimeBudget($startedAt)) { break; }
+			$cursor = (int)$row['ID'];
+			if ((int)$row['ACCESS_REVOKE_STATE'] !== 1) { continue; }
+			$session = DocumentSession::loadById((int)$row['DOCUMENT_SESSION_ID']);
+			if ($session && SharedSessionScope::matchesBinding($session, $row))
+			{
+				if (isset($visited[$row['HOST_DOC_KEY']])) { continue; }
+				$visited[$row['HOST_DOC_KEY']] = true;
+				// Inactive API carriers still own unsaved content: retain the normal save-before-revoke path.
+				$this->drainSession($session, $result, $startedAt);
+			}
+			else
+			{
+				// Missing or unknown receipts cannot confirm a revoke; the final debt probe keeps the drain open.
+				$deadline = hrtime(true) / 1e9 + max(0, self::RUN_TIME_BUDGET_SECONDS - (($this->clock)() - $startedAt));
+				$retry = (new AccessRevocation(protocolClient: $this->protocolClient))->processBinding($cursor, $deadline);
+				$result->addErrors($retry->getErrors());
+			}
+		}
+		Option::set('disk', self::SHARED_REVOKE_CURSOR_OPTION, (string)$cursor);
 	}
 
 	private function hasTimeBudget(float $startedAt): bool
@@ -227,9 +511,9 @@ final class DrainService
 	}
 
 	/**
-	 * @return bool whether the document is fully drained; false leaves local rows in place for a retry.
+	 * @return bool|null true if drained, false on retryable failure, null while DS retries a trash save
 	 */
-	private function drainSession(DocumentSession $session, Result $result, ?float $startedAt = null): bool
+	private function drainSession(DocumentSession $session, Result $result, ?float $startedAt = null): ?bool
 	{
 		$documentHash = $session->getExternalHash();
 		$startedAt ??= ($this->clock)();
@@ -240,9 +524,18 @@ final class DrainService
 		}
 
 		$saved = true;
+		$deferred = false;
 		$keysToRevoke = [];
 		foreach (array_keys($sessionsByKey) as $docKey)
 		{
+			$repository = new DocumentStateRepository($this->configuration);
+			$state = $repository->getByKey($docKey);
+			if ($state && SharedSessionScope::version($state) === 1 && !$repository->isInCurrentNamespace($state))
+			{
+				$result->addError(new Error('Vibeoffice drain: the shared room belongs to a previous platform.',
+					'vibeoffice_namespace_changed'));
+				return false;
+			}
 			if (!$this->hasTimeBudget($startedAt))
 			{
 				$result->addError(new Error('Vibeoffice drain: run budget exhausted.', 'drain_budget_exhausted'));
@@ -256,7 +549,12 @@ final class DrainService
 				$result->addErrors($saveResult->getErrors());
 				$saved = false;
 			}
-			elseif ($saveResult->getData()['requiresRevoke'])
+			elseif ($saveResult->getData()['deferred'] ?? false)
+			{
+				$deferred = true;
+			}
+			elseif ($saveResult->getData()['requiresRevoke']
+				|| SharedSessionScope::version((new DocumentStateRepository())->getByKey($docKey) ?? []) === 1)
 			{
 				$keysToRevoke[] = $docKey;
 			}
@@ -264,6 +562,11 @@ final class DrainService
 		if (!$saved)
 		{
 			return false;
+		}
+
+		if ($deferred)
+		{
+			return null;
 		}
 
 		foreach ($keysToRevoke as $docKey)
@@ -296,6 +599,18 @@ final class DrainService
 		{
 			if ($this->isNotActive($forcesaveResult))
 			{
+				$deferred = SavedDownloadSynchronizer::readOnPrimary(
+					static fn() => DeliveryTable::queryRetainingSessions(MaintenanceAgent::getRetentionThreshold(new DateTime()))
+						->setSelect(['ID'])
+						->where('HOST_DOC_KEY', $docKey)
+						->setLimit(1)
+						->fetch(),
+				);
+				if ($deferred)
+				{
+					return $result->setData(['deferred' => true]);
+				}
+
 				return $result->setData(['requiresRevoke' => false]);
 			}
 
@@ -326,8 +641,8 @@ final class DrainService
 
 	/**
 	 * Revokes the grants of every participant of the document key. Participants are the
-	 * distinct user ids of the scope, including registered sessions with another local hash. Best-effort:
-	 * a failed revoke is non-fatal (the platform still closes the session on deactivation).
+	 * distinct subjects of the scope, including registered sessions with another local hash.
+	 * Shared grants require confirmation; legacy grants remain best-effort on deactivation.
 	 *
 	 * Progress is written once per document instead of once per participant: an option write
 	 * drops the whole option cache of the module.
@@ -339,6 +654,12 @@ final class DrainService
 		float $startedAt,
 	): bool
 	{
+		$repository = new DocumentStateRepository();
+		$scope = SharedSessionScope::version($repository->getByKey($docKey) ?? []);
+		if ($scope !== 0)
+		{
+			return $scope === 1 && $this->revokeSharedGrants($repository, $documentHash, $docKey, $startedAt);
+		}
 		$processedUserIds = array_fill_keys($this->getParticipantProgress($documentHash, $docKey), true);
 		$userIds = $this->getParticipantUserIds($docKey, $participants);
 		$revoked = false;
@@ -370,6 +691,99 @@ final class DrainService
 		}
 
 		return true;
+	}
+
+	/** Shared subjects include anonymous visitors; only the exact acknowledged revoke ends their grant. */
+	private function revokeSharedGrants(
+		DocumentStateRepository $repository,
+		string $documentHash,
+		string $docKey,
+		float $startedAt,
+	): bool
+	{
+		// A separate scope cannot interpret a previous version's numeric user IDs as registry progress.
+		$progressKey = $docKey . ':shared-revoke';
+		$cursor = $initialCursor = max(0, (int)($this->getParticipantProgress($documentHash, $progressKey)[0] ?? 0));
+		$revocation = new AccessRevocation($repository, $this->protocolClient);
+		try
+		{
+			do
+			{
+				if (!$this->hasTimeBudget($startedAt)) { return false; }
+				$deadline = hrtime(true) / 1e9 + max(0, self::RUN_TIME_BUDGET_SECONDS - (($this->clock)() - $startedAt));
+				$prepared = $repository->withLockedDocument($docKey, function (array $state) use ($repository, $cursor): Result {
+					if (SharedSessionScope::version($state) !== 1)
+					{
+						return (new Result())->addError(new Error('Unknown shared revoke scope.', 'drain_revoke_pending'));
+					}
+					$rows = DocumentStateRepository::fetchAllForUpdate(PlatformSessionTable::query()
+						->setSelect(SharedEditingSchema::sessionFields())->where('HOST_DOC_KEY', $state['HOST_DOC_KEY'])
+						->where('ID', '>', $cursor)->setOrder(['ID' => 'ASC'])->setLimit(100));
+					$sessionIds = array_values(array_unique(array_filter(
+						array_map(static fn(array $row): int => (int)($row['DOCUMENT_SESSION_ID'] ?? 0), $rows),
+						static fn(int $id): bool => $id > 0,
+					)));
+					if ($sessionIds !== [])
+					{
+						sort($sessionIds, SORT_NUMERIC);
+						$localRows = DocumentStateRepository::fetchAllForUpdate(DocumentSessionTable::query()
+							->setSelect(['ID', 'CONTEXT'])->whereIn('ID', $sessionIds)->setOrder(['ID' => 'ASC']));
+						foreach ($localRows as $localRow)
+						{
+							$localSession = DocumentSession::buildFromArray($localRow);
+							if (!DocumentSessionManager::hasAbandonedSavePending($localSession))
+							{
+								continue;
+							}
+							$clearedContext = DocumentSessionManager::withAbandonedSavePending(
+								is_string($localRow['CONTEXT'] ?? null) ? $localRow['CONTEXT'] : null,
+								false,
+							);
+							if ($clearedContext === null)
+							{
+								return (new Result())->addError(new Error('Could not clear abandoned save debt.', 'drain_revoke_pending'));
+							}
+							$cleared = DocumentSessionTable::update((int)$localRow['ID'], ['CONTEXT' => $clearedContext]);
+							if (!$cleared->isSuccess())
+							{
+								return (new Result())->addErrors($cleared->getErrors());
+							}
+						}
+					}
+					$registry = new SessionRegistry($repository);
+					$ids = [];
+					foreach ($rows as $row)
+					{
+						if ((int)$row['ACCESS_REVOKE_STATE'] === 2
+							&& in_array($row['STATUS'], [PlatformSessionTable::STATUS_TERMINATED, PlatformSessionTable::STATUS_REFUSED], true))
+						{
+							continue;
+						}
+						$result = $registry->markRevokeLocked($row);
+						if (!$result->isSuccess()) { return $result; }
+						if ($result->getData()['pending']) { $ids[] = (int)$row['ID']; }
+					}
+					return (new Result())->setData(['ids' => $ids, 'count' => count($rows),
+						'lastId' => $rows ? (int)end($rows)['ID'] : $cursor]);
+				}, deadline: $deadline);
+				if (!$prepared->isSuccess()) { return false; }
+				$confirmed = true;
+				foreach ($prepared->getData()['ids'] as $id)
+				{
+					if (!$this->hasTimeBudget($startedAt)) { return false; }
+					$result = $revocation->processBinding($id, $deadline);
+					$confirmed = $confirmed && $result->isSuccess() && ($result->getData()['confirmed'] ?? false);
+				}
+				if (!$confirmed) { return false; }
+				$cursor = $prepared->getData()['lastId'];
+			}
+			while ($prepared->getData()['count'] === 100);
+			return true;
+		}
+		finally
+		{
+			if ($cursor !== $initialCursor) { $this->saveParticipantProgress($documentHash, $progressKey, [$cursor]); }
+		}
 	}
 
 	/** @param DocumentSession[] $participants */
@@ -458,25 +872,36 @@ final class DrainService
 	}
 
 	/**
-	 * The next bounded keyset page of active vibeoffice sessions. SERVICE/STATUS are not indexed on
-	 * Only EXTERNAL_HASH and OBJECT_ID,USER_ID are indexed in b_disk_document_session, so this
-	 * is a table scan accepted for a rare, manual rollback path; the select is kept to the two
-	 * columns needed for local grouping. CONTEXT is read only for the group being drained.
+	 * The active vibeoffice sessions of the next primary-key page of b_disk_document_session.
 	 *
-	 * @return DocumentSession[]
+	 * SERVICE/STATUS are not indexed in the shared table, and a filter by them in SQL lets the planner sort a full
+	 * scan, so the page is the bare range `ID > last ORDER BY ID LIMIT N` and the service and status are checked
+	 * here. CONTEXT is read only for the group being drained.
+	 *
+	 * @param int|null $lastScannedId the ID of the last row of the page, null when no row lies above $lastSessionId.
+	 *
+	 * @return DocumentSession[] in the order of ID; an empty list does not mean the table end.
 	 */
-	private function getActiveSessions(int $lastSessionId, int $limit): array
+	private static function getActiveSessions(int $lastSessionId, int $limit, ?int &$lastScannedId = null): array
 	{
-		return DocumentSession::getModelList([
-			'select' => ['ID', 'EXTERNAL_HASH'],
-			'filter' => [
-				'=SERVICE' => DocumentService::Vibeoffice->value,
-				'=STATUS' => DocumentSession::STATUS_ACTIVE,
-				'>ID' => $lastSessionId,
-			],
+		$lastScannedId = null;
+		$sessions = [];
+		$rows = DocumentSession::getModelList([
+			'select' => ['ID', 'EXTERNAL_HASH', 'SERVICE', 'STATUS'],
+			'filter' => ['>ID' => $lastSessionId],
 			'order' => ['ID' => 'ASC'],
 			'limit' => $limit,
 		]);
+		foreach ($rows as $session)
+		{
+			$lastScannedId = (int)$session->getId();
+			if ($session->getService() === DocumentService::Vibeoffice && $session->isActive())
+			{
+				$sessions[] = $session;
+			}
+		}
+
+		return $sessions;
 	}
 
 	private function getCursor(): int
@@ -536,6 +961,13 @@ final class DrainService
 		}
 
 		$activeHashes = [];
+		foreach ($progress as $hash => $scopes)
+		{
+			foreach (array_keys($this->getDocumentProgress($progress, $hash)) as $key)
+			{
+				if (str_ends_with($key, ':shared-revoke')) { $activeHashes[$hash] = true; }
+			}
+		}
 		foreach (array_chunk(array_keys($progress), 100) as $hashes)
 		{
 			$rows = DocumentSessionTable::query()
@@ -589,13 +1021,47 @@ final class DrainService
 	 */
 	private function getSessionsByHash(string $externalHash): array
 	{
-		return DocumentSession::getModelList([
-			'select' => ['ID', 'USER_ID', 'EXTERNAL_HASH', 'CONTEXT'],
+		$sessions = DocumentSession::getModelList([
+			'select' => ['*'],
 			'filter' => [
 				'=EXTERNAL_HASH' => $externalHash,
 				'=SERVICE' => DocumentService::Vibeoffice->value,
 			],
 			'order' => ['ID' => 'ASC'],
 		]);
+		$selected = $seen = [];
+		foreach ($sessions as $session)
+		{
+			$key = HostDocumentKey::resolve($session);
+			if (isset($seen[$key]))
+			{
+				continue;
+			}
+			$seen[$key] = true;
+			$state = (new DocumentStateRepository())->getByKey($key);
+			if ($state && SharedSessionScope::version($state) !== 0)
+			{
+				if (SharedSessionScope::version($state) === 1)
+				{
+					$resolver = new Webhook\WebhookScopeResolver();
+					foreach ($resolver->iterateSessions($key, $state) as $member)
+					{
+						$selected[(int)$member->getId()] = $member;
+					}
+				}
+			}
+			else
+			{
+				foreach ($sessions as $member)
+				{
+					if (HostDocumentKey::resolve($member) === $key)
+					{
+						$selected[(int)$member->getId()] = $member;
+					}
+				}
+			}
+		}
+
+		return array_values($selected);
 	}
 }

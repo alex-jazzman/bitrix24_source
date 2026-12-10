@@ -81,7 +81,12 @@ class DownloadAttachmentsStep implements StepInterface
 				if ($downloadResult->success && ($downloadResult->data['inLanding'] ?? false))
 				{
 					$sourceFileId = (int)($downloadResult->data['fileId'] ?? 0);
-					$newFileId = $this->fileService->copyFromLanding($sourceFileId, $docId, $userId);
+					$newFileId = $this->fileService->copyFromLanding(
+						$sourceFileId,
+						$docId,
+						$userId,
+						$downloadResult->data['fileName'] ?? null,
+					);
 					if ($newFileId !== null)
 					{
 						$meta = $this->fileService->describeLocalFile($newFileId);
@@ -164,6 +169,7 @@ class DownloadAttachmentsStep implements StepInterface
 		if ($failedCount > 0)
 		{
 			ImportLogger::logInfo("downloadAttachments: {$failedCount} failed, scheduling retry");
+			$option['retryAttachmentIndex'] = 0;
 			$option['step'] = 'retryAttachments';
 		}
 		else

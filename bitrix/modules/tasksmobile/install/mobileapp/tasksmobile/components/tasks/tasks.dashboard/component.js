@@ -1,7 +1,13 @@
 (() => {
 	const require = (ext) => jn.require(ext);
 	const { downloadImages, makeLibraryImagePath } = require('asset-manager');
-	const { KanbanAdapter, ListAdapter } = require('tasks/layout/dashboard');
+	const {
+		KanbanAdapter,
+		ListAdapter,
+		DashboardPresetFilterMode,
+		DashboardUnifiedFilterMode,
+		EmptyListCase,
+	} = require('tasks/layout/dashboard');
 	const { Loc } = require('loc');
 	const { triggerNewProjectsPromo } = require('new-projects-promo/trigger');
 	const { batchActions } = require('statemanager/redux/batched-actions');
@@ -14,7 +20,9 @@
 		TasksDashboardFilter,
 		TasksDashboardMoreMenu,
 		TasksDashboardSorting,
+		FILTER_BUTTON_REF,
 	} = require('tasks/dashboard');
+	const { UnifiedFiltersFeature } = require('tasks/unified-filter');
 	const { requireLazy } = require('require-lazy');
 	const { SearchLayout } = require('layout/ui/search-bar');
 	const { ContextMenu } = require('layout/ui/context-menu');
@@ -52,6 +60,7 @@
 	const { observeCreationError } = require('tasks/statemanager/redux/slices/tasks/observers/creation-error-observer');
 	const { observeListChange } = require('tasks/statemanager/redux/slices/tasks/observers/stateful-list-observer');
 	const { StatusBlock } = require('ui-system/blocks/status-block');
+	const { Icon } = require('ui-system/blocks/icon');
 
 	const { groupsUpserted, groupsAdded, selectGroupById } = require('tasks/statemanager/redux/slices/groups');
 	const { dispatch } = store;
@@ -99,7 +108,12 @@
 			this.hideTitleLoader = this.hideTitleLoader.bind(this);
 			this.getNavigationTitleParams = this.getNavigationTitleParams.bind(this);
 			this.openViewSwitcher = this.openViewSwitcher.bind(this);
+			this.onFilterApply = this.onFilterApply.bind(this);
 
+			/**
+			 * Counters, badges and "read all" stay on the legacy widget in both modes:
+			 * they are a mechanism of their own, outside the filter (LBS #13).
+			 */
 			this.tasksDashboardFilter = new TasksDashboardFilter(
 				this.props.currentUserId,
 				this.props.ownerId,
@@ -112,6 +126,9 @@
 				this.props.siteId,
 				this.props.presets,
 			);
+
+			/** @type {DashboardFilterMode} */
+			this.filterMode = this.createFilterMode();
 			this.tasksDashboardFilter.updateCounters().then(() => this.updateMoreMenuButton()).catch(console.error);
 
 			this.onPullCallback = this.onPullCallback.bind(this);
@@ -162,6 +179,7 @@
 
 			this.sorting = new TasksDashboardSorting({
 				type: TasksDashboardSorting.types.ACTIVITY,
+				isUnifiedFilters: this.filterMode.hasDrawerSorting(),
 				view,
 				isProject: Boolean(projectId),
 				ownerId,
@@ -187,26 +205,10 @@
 				},
 				this.getAnalyticsLabel(),
 				this.sorting.getType() !== TasksDashboardSorting.types.ACTIVITY,
+				{ showSorting: !this.filterMode.hasDrawerSorting() },
 			);
 
-			this.search = new SearchLayout({
-				layout,
-				id: 'my_tasks',
-				cacheId: `my_tasks_${env.userId}`,
-				presetId: this.props.defaultPresetId,
-				searchDataAction: 'tasksmobile.Filter.getSearchBarPresets',
-				badgeCode: 'tasks_search',
-				searchDataActionParams: {
-					groupId: projectId,
-				},
-				useCache: {
-					onSearch: false,
-					onCancel: true,
-				},
-				onSearch: this.onSearch,
-				onCancel: this.onSearch,
-				onCheckRestrictions: this.onCheckRestrictions,
-			});
+			this.search = new SearchLayout(this.filterMode.getSearchProps());
 
 			this.navigationTitle = new NavigationTitle(this.getNavigationTitleParams());
 
@@ -234,6 +236,14 @@
 				sorting: this.sorting.getType(),
 				counter: this.tasksDashboardFilter.getCounterValue(),
 			};
+		}
+
+		/**
+		 * @return {boolean} true - unified filters, false - legacy presets
+		 */
+		isUnifiedFilters()
+		{
+			return this.props.isUnifiedFiltersEnabled === true;
 		}
 
 		getInitialRole()
@@ -308,6 +318,46 @@
 			}, 1000);
 		}
 
+		/**
+		 * The mode of the filter: the only place the flag is weighed. In the unified mode the screen
+		 * starts with the stand-in of the filter and does not request the dictionary of fields - the
+		 * first list request names no preset, and the server answers it under the filter the storage
+		 * shared with the web holds (TaskProvider::isFilterStateUnread), the same list the web shows.
+		 * The dictionary arrives with the drawer, the first time the user opens the filter.
+		 *
+		 * @return {DashboardFilterMode}
+		 */
+		createFilterMode()
+		{
+			const handlers = {
+				onSearch: this.onSearch,
+				onCheckRestrictions: this.onCheckRestrictions,
+			};
+
+			if (!this.isUnifiedFilters())
+			{
+				return new DashboardPresetFilterMode({
+					filter: this.tasksDashboardFilter,
+					layout,
+					defaultPresetId: this.props.defaultPresetId,
+					projectId: this.props.projectId,
+					handlers,
+				});
+			}
+
+			return new DashboardUnifiedFilterMode({
+				layout,
+				projectId: this.props.projectId,
+				ownerId: this.props.ownerId,
+				handlers,
+				// the order of the list outlives the filter and is owned by the screen
+				getSorting: () => this.sorting,
+				onApply: this.onFilterApply,
+				onResolve: () => this.updateMoreMenuButton(),
+				onboardingCase: { id: CaseName.UNIFIED_FILTERS, context: { targetRef: FILTER_BUTTON_REF } },
+			});
+		}
+
 		subscribe()
 		{
 			const context = {
@@ -341,10 +391,8 @@
 
 			void downloadImages([
 				...viewIcons,
-				this.getEmptyListImage('list', false),
-				this.getEmptyListImage('list', true),
-				this.getEmptyListImage('kanban', true),
-				this.getEmptyListImage('kanban', false),
+				this.getEmptyListImage(false),
+				this.getEmptyListImage(true),
 			]);
 		}
 
@@ -579,15 +627,7 @@
 				{
 					restoredTasks.push(task);
 				}
-				else if (
-					selectIsCreating(task)
-					&& this.tasksDashboardFilter.isTaskSuitDashboard(
-						task,
-						this.props.projectId,
-						this.currentView.getActiveStage()?.id,
-						this.state.view,
-					)
-				)
+				else if (selectIsCreating(task) && this.isTaskSuitDashboard(task))
 				{
 					creatingTasks.push(task);
 				}
@@ -613,6 +653,33 @@
 			}
 
 			tasks.forEach(({ id }) => this.markedAsRemoveTasks.delete(id));
+		}
+
+		/**
+		 * @private
+		 * @param {TaskReduxModel} task
+		 * @return {boolean}
+		 */
+		isTaskSuitDashboard(task)
+		{
+			return this.filterMode.matchTask(task, {
+				projectId: this.props.projectId,
+				stageId: this.currentView.getActiveStage()?.id,
+				view: this.state.view,
+				counter: this.tasksDashboardFilter.getCounterType(),
+			});
+		}
+
+		/**
+		 * The role of the user the list is narrowed to: a field of the form or a preset, whichever the
+		 * mode of the filter is.
+		 *
+		 * @private
+		 * @return {string}
+		 */
+		getActiveRole()
+		{
+			return this.filterMode.getActiveRole();
 		}
 
 		onCounterClick(newCounter)
@@ -648,7 +715,6 @@
 		setSorting(sorting)
 		{
 			this.sorting.setType(sorting);
-			this.sorting.setIsASC(this.sorting.getType() !== TasksDashboardSorting.types.ACTIVITY);
 
 			this.moreMenu.setSelectedSorting(this.sorting.getType());
 			this.moreMenu.setIsASC(this.sorting.getIsASC());
@@ -661,24 +727,43 @@
 
 		readAll()
 		{
-			const fields = {
-				groupId: (this.props.projectId || null),
-			};
-			let action = readAllForProject({ fields });
-
-			if (!this.props.projectId || this.tasksDashboardFilter.getRole() !== TasksDashboardFilter.roleType.all)
-			{
-				fields.userId = (this.props.ownerId || this.props.currentUserId);
-				fields.role = this.tasksDashboardFilter.getRole();
-
-				action = readAllForRole({ fields });
-			}
-
 			const newCommentsCount = this.tasksDashboardFilter.getCountersByRole()[
 				TasksDashboardFilter.counterType.newComments
 			];
-			this.tasksDashboardFilter.updateCounterValue(this.tasksDashboardFilter.getCounterValue() - newCommentsCount);
+			const previousCounterValue = this.tasksDashboardFilter.getCounterValue();
 
+			// the counter is the visible half of the tap and does not wait for anything: it is put back
+			// below if the request never goes out
+			this.tasksDashboardFilter.updateCounterValue(previousCounterValue - newCommentsCount);
+
+			// the role the request names is a value of the filter, and the unified drawer knows it only
+			// once its state is read: sent before that, the request marks comments read outside the list
+			// the user is looking at
+			const sendTheRequest = () => {
+				dispatch(this.createReadAllAction());
+				this.notifyCommentsRead();
+			};
+
+			// the state has not been read, so the role is not known: sending the request would mark read
+			// the comments of a list nobody is looking at. The counter goes back to what it showed -
+			// nothing has been read after all, and nothing is said to the contrary
+			const takeTheTapBack = () => this.tasksDashboardFilter.updateCounterValue(previousCounterValue);
+
+			this.filterMode
+				.readState()
+				.then((isStateRead) => (isStateRead ? sendTheRequest() : takeTheTapBack()))
+				.catch((error) => {
+					console.error(error);
+					takeTheTapBack();
+				});
+		}
+
+		/**
+		 * Said once the request is on its way and not on the tap: a tap answered by a rollback has read
+		 * nothing, and a notice of the opposite is the one thing the user cannot undo.
+		 */
+		notifyCommentsRead()
+		{
 			if (Feature.isToastSupported())
 			{
 				showToast(
@@ -691,14 +776,35 @@
 					},
 					layout,
 				);
-			}
-			else
-			{
-				// eslint-disable-next-line no-undef
-				Notify.showMessage('', Loc.getMessage('M_TASKS_VIEW_ROUTER_COMMENTS_READ'));
+
+				return;
 			}
 
-			dispatch(action);
+			// eslint-disable-next-line no-undef
+			Notify.showMessage('', Loc.getMessage('M_TASKS_VIEW_ROUTER_COMMENTS_READ'));
+		}
+
+		/**
+		 * Marks read the comments of the list on screen: of the project when the whole project is shown,
+		 * of the role of the user otherwise.
+		 *
+		 * @private
+		 */
+		createReadAllAction()
+		{
+			const fields = {
+				groupId: (this.props.projectId || null),
+			};
+
+			if (!this.props.projectId || this.getActiveRole() !== TasksDashboardFilter.roleType.all)
+			{
+				fields.userId = (this.props.ownerId || this.props.currentUserId);
+				fields.role = this.getActiveRole();
+
+				return readAllForRole({ fields });
+			}
+
+			return readAllForProject({ fields });
 		}
 
 		/**
@@ -726,6 +832,7 @@
 				void Onboarding.tryToShowCasesBatch([
 					{ id: CaseName.MORE_THAN_THREE_TASKS },
 					{ id: CaseName.MORE_THAN_SIX_TASKS },
+					...this.filterMode.getOnboardingCases(),
 				]);
 
 				const payload = {
@@ -775,8 +882,8 @@
 
 		onSearch({ text, presetId, useCache = false })
 		{
-			this.tasksDashboardFilter.setPresetId(presetId);
-			this.tasksDashboardFilter.setSearchString(text);
+			this.filterMode.applySearch({ text, presetId });
+
 			this.updateMoreMenuButton();
 
 			// todo avoid setting state and duplicated ajax request
@@ -920,7 +1027,6 @@
 				[ActionMenu.action.unmute]: true,
 				[ActionMenu.action.unfollow]: true,
 				[ActionMenu.action.read]: true,
-				[ActionMenu.action.openChat]: true,
 				[ActionMenu.action.share]: true,
 				[ActionMenu.action.remove]: true,
 			};
@@ -929,22 +1035,6 @@
 			{
 				delete actions[ActionMenu.action.pin];
 				delete actions[ActionMenu.action.unpin];
-			}
-
-			const { RunActionExecutor } = require('rest/run-action-executor');
-			const actionResponse = await new Promise((resolve) => {
-				void new RunActionExecutor('tasksmobile.Settings.isChatFeatureEnabled')
-					.setSkipRequestIfCacheExists()
-					.setCacheTtl(1800)
-					.setCacheHandler((response) => resolve(response))
-					.setHandler((response) => resolve(response))
-					.call(true)
-					.catch(console.error)
-				;
-			});
-			if (actionResponse?.status === 'success' && actionResponse.data)
-			{
-				delete actions[ActionMenu.action.openChat];
 			}
 
 			const isCurrentUser = this.props.ownerId === this.props.currentUserId;
@@ -1149,15 +1239,19 @@
 			};
 		}
 
+		/**
+		 * The server picks the path by the request shape: `filter` - field values (API-01),
+		 * no `filter` - the preset path with `presetId`/`searchString`. The counters of the "---" menu
+		 * are the same question in both modes, so they are named here and not by the mode.
+		 */
 		getSearchParams()
 		{
 			return {
 				ownerId: this.props.ownerId,
 				flowId: this.props.flowId,
 				creatorId: this.props.flowId > 0 ? env.userId : 0,
-				presetId: this.tasksDashboardFilter.getPresetId(),
 				counterId: this.tasksDashboardFilter.getCounterType(),
-				searchString: this.tasksDashboardFilter.getSearchString(),
+				...this.filterMode.getRequestParams(),
 			};
 		}
 
@@ -1479,11 +1573,9 @@
 			let resultItems = [...items];
 
 			const { renderType, append, loadItemsParams = {} } = params;
-			if (
-				renderType === 'ajax'
-				&& !append
-				&& !Type.isStringFilled(loadItemsParams.searchParams?.searchString)
-			)
+			const searchString = this.filterMode.getRequestSearchString(loadItemsParams.searchParams);
+
+			if (renderType === 'ajax' && !append && !Type.isStringFilled(searchString))
 			{
 				resultItems = [
 					...selectWithCreationError(store.getState(), this.props.ownerId).sort(
@@ -1675,33 +1767,83 @@
 		{
 			return [
 				this.search.getSearchButton(),
+				...this.filterMode.getMenuButtons(),
 				this.moreMenu.getMenuButton(),
 			];
 		}
 
-		getEmptyListImage(viewType, search = false)
+		/**
+		 * Applying the drawer commits both the field values and the sorting picked there.
+		 */
+		onFilterApply()
 		{
-			const fileName = (search ? `air-${viewType}-search.svg` : 'air-dashboard.svg');
+			const sorting = this.sorting.getType();
 
-			return makeLibraryImagePath(fileName, 'empty-states', 'tasks');
+			this.cache.set(this.getId('sorting'), sorting);
+			this.updateMoreMenuButton();
+
+			this.setState({ sorting }, () => this.reload());
+		}
+
+		getEmptyDescriptionList()
+		{
+			return [
+				{
+					icon: Icon.BITRIX_GPT,
+					text: Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_DESCRIPTION_ADMIN_1'),
+				},
+				{
+					icon: Icon.MESSAGES,
+					text: Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_DESCRIPTION_ADMIN_2'),
+				},
+				{
+					icon: Icon.MOBILE,
+					text: Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_DESCRIPTION_ADMIN_3'),
+				},
+			];
+		}
+
+		getEmptyListImage(search = false)
+		{
+			const emptyTaskListImageName = 'marshmallow-empty-task-list';
+			const emptySearchImageName = 'marshmallow-flow-search';
+			const fileName = (search ? `${emptySearchImageName}.png` : `${emptyTaskListImageName}.png`);
+
+			return makeLibraryImagePath(fileName, 'empty-states', 'tasks', search);
+		}
+
+		getEmptyImageParams(search = false)
+		{
+			if (search)
+			{
+				return {
+					resizeMode: 'contain',
+					style: {
+						width: 156,
+						height: 140,
+					},
+					uri: this.getEmptyListImage(search),
+				};
+			}
+
+			return {
+				resizeMode: 'contain',
+				style: {
+					width: 261,
+					height: 221,
+				},
+				uri: this.getEmptyListImage(search),
+			};
 		}
 
 		getEmptyListComponent()
 		{
-			const { title, description, uri, buttons } = this.getEmptyListProps();
-
-			const imageParams = {
-				resizeMode: 'contain',
-				style: {
-					width: 327,
-					height: 140,
-				},
-				svg: { uri },
-			};
+			const { title, description, imageParams, buttons, list } = this.getEmptyListProps();
 
 			return StatusBlock({
 				title,
 				description,
+				list,
 				buttons,
 				emptyScreen: true,
 				image: Image(imageParams),
@@ -1710,91 +1852,153 @@
 			});
 		}
 
+		/**
+		 * Why the list came back empty. The counter of the "---" menu narrows the list next to the
+		 * filter and does so in both modes, so it is answered here; everything else is the business of
+		 * the mode of the filter.
+		 *
+		 * @return {{id: string, presetName?: string}}
+		 */
+		getEmptyListCase()
+		{
+			if (!this.tasksDashboardFilter.isEmptyCounter())
+			{
+				return { id: EmptyListCase.NOTHING_FOUND.getValue() };
+			}
+
+			return this.filterMode.getEmptyListCase();
+		}
+
+		/**
+		 * @return {{title: string, description: string, imageParams: object, buttons: array, list?: array}}
+		 */
 		getEmptyListProps()
 		{
-			const listOrKanban = this.isSelectedView(Views.LIST) ? 'list' : 'kanban';
+			const { id, presetName } = this.getEmptyListCase();
 
-			let title = '';
-			let description = '';
-			let uri = '';
-			let buttons = [];
-
-			const isEmptySearchExceptPresets = (
-				this.tasksDashboardFilter.isSearchStringEmpty()
-				&& this.tasksDashboardFilter.isEmptyCounter()
-				&& this.tasksDashboardFilter.isRoleForAll()
-			);
-
-			if (!this.tasksDashboardFilter.isSearchStringEmpty())
+			if (id === EmptyListCase.NOT_NARROWED.getValue())
 			{
-				title = Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_LIST_SEARCH_TITLE_MSGVER_1');
-				description = Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_LIST_SEARCH_DESCRIPTION_MSGVER_1');
-				uri = this.getEmptyListImage(listOrKanban, true);
-			}
-			else if (isEmptySearchExceptPresets)
-			{
-				if (this.tasksDashboardFilter.isEmptyPreset())
-				{
-					if (this.currentView.isAllStagesDisplayed())
-					{
-						title = Loc.getMessage('M_TASKS_VIEW_ROUTER_ALL_STAGES_TITLE_MSGVER_1');
-						description = Loc.getMessage('M_TASKS_VIEW_ROUTER_ALL_STAGES_DESCRIPTION');
-						uri = this.getEmptyListImage(listOrKanban, false);
-					}
-					else if (this.isSelectedView(Views.DEADLINE))
-					{
-						title = Loc.getMessage('M_TASKS_VIEW_ROUTER_KANBAN_FILTER_TITLE');
-						description = Loc.getMessage(`M_TASKS_VIEW_ROUTER_DEADLINE_STAGE_${this.currentView.getActiveStage()?.statusId}`);
-						uri = this.getEmptyListImage(listOrKanban, true);
-					}
-					else
-					{
-						title = Loc.getMessage('M_TASKS_VIEW_ROUTER_KANBAN_FILTER_TITLE');
-						description = Loc.getMessage('M_TASKS_VIEW_ROUTER_KANBAN_FILTER_DESCRIPTION');
-						uri = this.getEmptyListImage(listOrKanban, true);
-					}
-				}
-				else if (this.tasksDashboardFilter.isDefaultPreset())
-				{
-					if (this.props.isCollab)
-					{
-						title = Loc.getMessage('M_TASKS_DASHBOARD_EMPTY_SEARCH_DEFAULT_PRESET_TITLE');
-						description = Loc.getMessage('M_TASKS_DASHBOARD_EMPTY_SEARCH_DEFAULT_PRESET_DESCRIPTION');
-						buttons = [
-							Link4({
-								text: Loc.getMessage('M_TASKS_DASHBOARD_EMPTY_SEARCH_DEFAULT_PRESET_BUTTON_MORE'),
-								mode: LinkMode.SOLID,
-								design: LinkDesign.LIGHT_GREY,
-								onClick: () => helpdesk.openHelpArticle('23369568', 'helpdesk'),
-							}),
-						];
-					}
-					else
-					{
-						title = Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS');
-						description = Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_DESCRIPTION');
-					}
-
-					uri = this.getEmptyListImage(listOrKanban, false);
-				}
-				else if (this.tasksDashboardFilter.getPresetName())
-				{
-					description = Loc.getMessage('M_TASKS_VIEW_ROUTER_SELECTED_FILTER_TITLE', {
-						'#FILTER_NAME#': this.tasksDashboardFilter.getPresetName(),
-					});
-					uri = this.getEmptyListImage(listOrKanban, true);
-				}
+				return this.getEmptyViewProps();
 			}
 
-			if (!uri)
+			if (id === EmptyListCase.DEFAULT_PRESET.getValue())
 			{
-				title = Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_LIST_SEARCH_TITLE_MSGVER_1');
-				description = Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_LIST_SEARCH_DESCRIPTION_MSGVER_1');
-				uri = this.getEmptyListImage(listOrKanban, true);
-				buttons = [];
+				return this.getEmptyDefaultPresetProps();
 			}
 
-			return { title, description, uri, buttons };
+			if (id === EmptyListCase.NAMED_PRESET.getValue())
+			{
+				return {
+					title: Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_LIST_SEARCH_TITLE_MSGVER_1'),
+					description: Loc.getMessage('M_TASKS_VIEW_ROUTER_SELECTED_FILTER_TITLE', {
+						'#FILTER_NAME#': presetName,
+					}),
+					imageParams: this.getEmptyImageParams(true),
+					buttons: [],
+				};
+			}
+
+			return {
+				title: Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_LIST_SEARCH_TITLE_MSGVER_1'),
+				description: Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_LIST_SEARCH_DESCRIPTION_MSGVER_2'),
+				imageParams: this.getEmptyImageParams(true),
+				buttons: [],
+			};
+		}
+
+		/**
+		 * Nothing narrows the list, so the empty screen is about the view: a stage of the kanban with
+		 * nothing in it, or a list with no tasks at all.
+		 *
+		 * @private
+		 */
+		getEmptyViewProps()
+		{
+			if (this.currentView.isAllStagesDisplayed())
+			{
+				return {
+					title: Loc.getMessage('M_TASKS_VIEW_ROUTER_ALL_STAGES_TITLE_MSGVER_1'),
+					description: Loc.getMessage('M_TASKS_VIEW_ROUTER_ALL_STAGES_DESCRIPTION'),
+					imageParams: this.getEmptyImageParams(false),
+					buttons: [],
+				};
+			}
+
+			if (this.isSelectedView(Views.DEADLINE))
+			{
+				return {
+					title: Loc.getMessage('M_TASKS_VIEW_ROUTER_KANBAN_FILTER_TITLE'),
+					description: Loc.getMessage(`M_TASKS_VIEW_ROUTER_DEADLINE_STAGE_${this.currentView.getActiveStage()?.statusId}`),
+					imageParams: this.getEmptyImageParams(false),
+					buttons: [],
+				};
+			}
+
+			if (env.isAdmin)
+			{
+				return this.getEmptyForAdminProps();
+			}
+
+			return {
+				title: Loc.getMessage('M_TASKS_VIEW_ROUTER_KANBAN_FILTER_TITLE'),
+				description: Loc.getMessage('M_TASKS_VIEW_ROUTER_KANBAN_FILTER_DESCRIPTION'),
+				imageParams: this.getEmptyImageParams(false),
+				buttons: [],
+			};
+		}
+
+		/**
+		 * The default preset of a collab says what a collab is for; of a task list, that nothing is in
+		 * progress.
+		 *
+		 * @private
+		 */
+		getEmptyDefaultPresetProps()
+		{
+			if (this.props.isCollab)
+			{
+				return {
+					title: Loc.getMessage('M_TASKS_DASHBOARD_EMPTY_SEARCH_DEFAULT_PRESET_TITLE'),
+					description: Loc.getMessage('M_TASKS_DASHBOARD_EMPTY_SEARCH_DEFAULT_PRESET_DESCRIPTION'),
+					imageParams: this.getEmptyImageParams(false),
+					buttons: [
+						Link4({
+							text: Loc.getMessage('M_TASKS_DASHBOARD_EMPTY_SEARCH_DEFAULT_PRESET_BUTTON_MORE'),
+							mode: LinkMode.SOLID,
+							design: LinkDesign.LIGHT_GREY,
+							onClick: () => helpdesk.openHelpArticle('23369568', 'helpdesk'),
+						}),
+					],
+				};
+			}
+
+			if (env.isAdmin)
+			{
+				return this.getEmptyForAdminProps();
+			}
+
+			return {
+				title: Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_MSGVER_1'),
+				description: Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_DESCRIPTION_MSGVER_1'),
+				imageParams: this.getEmptyImageParams(false),
+				buttons: [],
+			};
+		}
+
+		/**
+		 * An admin can act on an empty list, so instead of a description they get what to set up.
+		 *
+		 * @private
+		 */
+		getEmptyForAdminProps()
+		{
+			return {
+				title: Loc.getMessage('M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_TITLE_ADMIN'),
+				description: '',
+				list: this.getEmptyDescriptionList(),
+				imageParams: this.getEmptyImageParams(false),
+				buttons: [],
+			};
 		}
 
 		// endregion
@@ -1825,6 +2029,7 @@
 
 	let defaultPresetId = TasksDashboardFilter.presetType.default;
 	let presets = [];
+	let isUnifiedFiltersEnabled = false;
 
 	const fetchPresets = async () => {
 		const projectId = collabId || groupId;
@@ -1836,8 +2041,21 @@
 		defaultPresetId = presets.find((preset) => preset.default)?.id;
 	};
 
+	/**
+	 * The mirrored flag answers without a request, so the legacy mode still starts
+	 * loading its presets right away.
+	 */
+	const resolveMode = async () => {
+		isUnifiedFiltersEnabled = await UnifiedFiltersFeature.resolve();
+
+		if (!isUnifiedFiltersEnabled)
+		{
+			await fetchPresets();
+		}
+	};
+
 	Promise.allSettled([
-		fetchPresets(),
+		resolveMode(),
 		fetchDisabledTools(),
 		tariffPlanRestrictionsReady(),
 	])
@@ -1859,6 +2077,7 @@
 
 				defaultPresetId,
 				presets,
+				isUnifiedFiltersEnabled,
 			});
 
 			BX.onViewLoaded(() => {

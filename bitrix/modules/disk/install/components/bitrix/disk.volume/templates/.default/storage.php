@@ -32,15 +32,19 @@ if (!empty($arResult['ERROR_MESSAGE']))
 	<? endif ?>
 
 	<? if (count($arResult['BREAD_CRUMB']) > 0): ?>
-		<div id="bx-disk-volume-bread-crumb" class="bx-disk-volume-bread-crumbs">
+		<nav
+			id="bx-disk-volume-bread-crumb"
+			class="bx-disk-volume-bread-crumbs"
+			aria-label="<?= htmlspecialcharsbx(Loc::getMessage('DISK_VOLUME_BREAD_CRUMBS_ARIA')) ?>"
+		>
 			<? foreach ($arResult['BREAD_CRUMB'] as $item): ?>
 				<span class="bx-disk-volume-bread-crumbs-item-container">
-					<a href="<?= $item['LINK'] ?>" class="bx-disk-volume-bread-crumbs-item-link" data-storageId="<?=$item['STORAGE_ID']?>" data-folderId="<?=$item['FOLDER_ID']?>" data-filterId="<?=$item['FILTER_ID']?>" data-collected="<?=$item['COLLECTED']?>">
+					<a href="<?= $item['LINK'] ?>" class="bx-disk-volume-bread-crumbs-item-link"<?= ((int)$item['FOLDER_ID'] === (int)$arResult['FOLDER_ID'] ? ' aria-current="location"' : '') ?> data-storageId="<?=$item['STORAGE_ID']?>" data-folderId="<?=$item['FOLDER_ID']?>" data-filterId="<?=$item['FILTER_ID']?>" data-collected="<?=$item['COLLECTED']?>">
 						<?= $item['NAME'] ?>
 					</a>
 				</span>
 			<? endforeach; ?>
-		</div>
+		</nav>
 	<? endif ?>
 </div>
 <?
@@ -179,6 +183,8 @@ if (!empty($arResult['ERROR_MESSAGE']))
 			},
 			goToFolder
 		);
+
+		BX.Disk.VolumePathHint.bind(BX('disk-volume-disk-grid-<?= $component->getComponentId() ?>'));
 
 		// hints
 		//BX.addCustomEvent(window, "Grid::updated", BX.proxy(BX.Disk.measureManager.initGridHeadHints, BX.Disk.measureManager));

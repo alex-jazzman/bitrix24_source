@@ -23,9 +23,72 @@
 	box-shadow: 0 2px 2px 0 rgba(0, 0, 0, 0.1);
 }
 
+/*
+ * The header shows its focus the same way the diagram does, and for the same reason: its box runs
+ * into three edges of the window, so an outline set off outwards leaves only the bottom line on
+ * the screen - a 2px stripe below the header, read as an underline rather than as a ring.
+ *
+ * The rule hangs off the shared ring class, which `src/app.js` puts on the header from the outside,
+ * and never off the class of the header itself: that element belongs to another subtask. Naming the
+ * ring also keeps the rule off any other focusable child the wrapper may get later. Three classes
+ * give the selector the weight to win over the shared ring, which comes later in the bundle.
+ *
+ * 4px inwards and no more: the header is 56px tall and its content stands 11px off the top and the
+ * bottom, so the border keeps 7px of air on either side. 8px would all but touch the buttons and
+ * read as a fill of the strip.
+ */
+.editor-chart-app-layout__header > .editor-chart-a11y-focus-ring:focus-visible {
+	outline: none;
+}
+
+.editor-chart-app-layout__header > .editor-chart-a11y-focus-ring:focus-visible::after {
+	content: '';
+	position: absolute;
+	inset: 4px;
+	z-index: 1;
+	pointer-events: none;
+	border: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	border-radius: var(--ui-border-radius-sm);
+}
+
 .editor-chart-app-layout__content {
 	position: relative;
 	height: calc(100% - 56px);
+}
+
+/*
+ * The landmark of the diagram spans the whole work area and takes no place of its own in it: the
+ * catalog, the toolbars and the notes layer are placed over the canvas by their own `z-index`, and
+ * the wrapper stays below all of them.
+ */
+.editor-chart-app-layout__diagram {
+	position: absolute;
+	inset: 0;
+}
+
+/*
+ * The diagram shows its focus by a layer of its own and not by the outline of the shared ring. Its
+ * box spans the whole work area, so the outline lands nowhere it could be seen: a positive offset
+ * puts the left, right and bottom sides past the edge of the window and the top one under the
+ * header, and a negative one hides behind `ui-block-diagram-canvas-transform` - a positioned child
+ * with `z-index: 1`, painted after the outline of its own parent. Measured in Chrome on the live
+ * editor; an inset `box-shadow` disappears behind the same canvas.
+ *
+ * The inset of the border keeps it clear of the catalog and of the toolbars, which stand 8px off
+ * the same edges.
+ */
+.editor-chart-app-layout__diagram.editor-chart-a11y-focus-ring:focus-visible {
+	outline: none;
+}
+
+.editor-chart-app-layout__diagram.editor-chart-a11y-focus-ring:focus-visible::after {
+	content: '';
+	position: absolute;
+	inset: 4px;
+	z-index: 2;
+	pointer-events: none;
+	border: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	border-radius: var(--ui-border-radius-sm);
 }
 
 /*
@@ -97,6 +160,11 @@
 	width: 1px;
 	height: 28px;
 	background: var(--ui-color-divider-default);
+}
+
+.editor-chart-app-layout__bottom-right-toolbar .editor-chart-app-layout__diagram-controls .ui-block-diagram-percent,
+.editor-chart-app-layout__bottom-right-toolbar .editor-chart-app-layout__diagram-controls .ui-block-diagram-percent::after {
+	color: var(--ui-color-base-2);
 }
 
 .editor-chart-app-layout__bottom-right-toolbar div.ui-block-diagram-canvas-zoom-bar__map-close-icon {

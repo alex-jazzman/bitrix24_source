@@ -1,0 +1,19 @@
+<?php
+$MESS['BP_DEBUG_ACCESS_DENIED'] = 'Access to workflow debugging is denied. Insufficient permissions.';
+$MESS['BP_DEBUG_ACTIVE_SESSION_EXISTS'] = 'An active debug session already exists for workflow element "#DOCUMENT_ID#" and template #TEMPLATE_ID# (session ID: #SESSION_ID#).';
+$MESS['BP_DEBUG_CURRENT_SESSION_NOT_SET'] = 'No current test mode session. Start a new test mode session.';
+$MESS['BP_DEBUG_INVALID_DOCUMENT_ID'] = 'Invalid element ID. Please specify a valid element ID.';
+$MESS['BP_DEBUG_INVALID_DOCUMENT_ID_WITH_MESSAGE'] = 'Invalid workflow element ID: #MESSAGE#';
+$MESS['BP_DEBUG_INVALID_SESSION_ID'] = 'Invalid session ID: #MESSAGE#.';
+$MESS['BP_DEBUG_INVALID_TIMESTAMP'] = 'Invalid timestamp. Specify a valid time in Unix timestamp format.';
+$MESS['BP_DEBUG_INVALID_TIMESTAMP_WITH_MESSAGE'] = 'Invalid timestamp: #MESSAGE#';
+$MESS['BP_DEBUG_INVALID_TRACE_ID'] = 'Invalid trace ID: #TRACE_ID#.';
+$MESS['BP_DEBUG_INVALID_TRACE_TYPE'] = 'Invalid trace type: "#TYPE#". Valid types: activity, condition, variable, event, error, log.';
+$MESS['BP_DEBUG_INVALID_USER_ID'] = 'Invalid user ID. Specify a valid user ID.';
+$MESS['BP_DEBUG_PERSISTENCE_DELETE_ERROR'] = 'Could not delete debug data from the database.';
+$MESS['BP_DEBUG_PERSISTENCE_READ_ERROR'] = 'Could not read debug data from database.';
+$MESS['BP_DEBUG_PERSISTENCE_SAVE_ERROR'] = 'Could not save debug session data to the database.';
+$MESS['BP_DEBUG_SESSION_ALREADY_ENDED'] = 'The test log has already been completed.';
+$MESS['BP_DEBUG_SESSION_ALREADY_EXISTS'] = 'Test log already exists (ID: #SESSION_ID#).';
+$MESS['BP_DEBUG_SESSION_NOT_FOUND'] = 'Debugging session was not found (ID: #SESSION_ID#).';
+$MESS['BP_DEBUG_TRACE_NOT_FOUND'] = 'Debugging trace was not found (ID: #TRACE_ID#).';

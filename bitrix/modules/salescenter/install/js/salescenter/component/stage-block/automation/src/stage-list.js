@@ -1,7 +1,10 @@
 import {Text} 				from 'main.core';
 import {Popup as MainPopup} from 'main.popup';
-import {Dom, Tag} 			from 'main.core';
+import {Dom, Event, Loc, Tag} 			from 'main.core';
+import { bindMenuButton, withMenuDefaults } from 'salescenter.a11y';
 import {SelectArrow} 		from "./select-arrow";
+
+const OPEN_KEYS = new Set(['Enter', ' ', 'ArrowDown']);
 
 const StageList = {
 	props: {
@@ -20,6 +23,10 @@ const StageList = {
 		},
 	computed:
 		{
+			selectedStage()
+			{
+				return this.stages.find((stage) => stage.selected) ?? null;
+			},
 			classesObject()
 			{
 				return {
@@ -34,25 +41,173 @@ const StageList = {
 			return {background:stage.color};
 		},
 
-		showSelectPopup(target, options)
+		showSelectPopup(target, options, focusOnShow = false)
 		{
 			if(!target || !this.editable)
 			{
 				return;
 			}
 
-			this.selectPopup = new MainPopup(null, target, {
-				closeByEsc: true,
-				autoHide: true,
-				width: 250,
-				offsetTop: 5,
-				events: {
-					onPopupClose: () => { this.selectPopup.destroy() }
+			if (this.selectPopup && this.selectPopup.isShown())
+			{
+				return;
+			}
+
+			const content = this.getSelectPopupContent(options);
+			const popup = new MainPopup(null, target, withMenuDefaults(
+				{
+					role: 'menu',
+					// A menu keeps the focus on its button and is left with Tab, so it has no focus trap.
+					focusTrap: false,
+					closeByEsc: true,
+					autoHide: true,
+					width: 250,
+					offsetTop: 5,
+					events: {
+						onPopupClose: () => {
+							popup.destroy();
+						},
+					},
+					content,
 				},
-				content: this.getSelectPopupContent(options)
+				Loc.getMessage('SALESCENTER_A11Y_STAGE_MENU_ARIA'),
+			));
+			bindMenuButton(target, popup);
+			popup.subscribe('onClose', () => {
+				if (content.contains(document.activeElement))
+				{
+					target.focus();
+				}
 			});
 
+			this.selectPopup = popup;
 			this.selectPopup.show();
+
+			if (focusOnShow)
+			{
+				this.focusSelectedOption();
+			}
+		},
+
+		focusSelectedOption()
+		{
+			const selectOptions = this.getSelectOptions();
+			const selectedId = this.selectedStage ? String(this.selectedStage.id) : null;
+			const selectedIndex = selectOptions.findIndex(
+				(option) => option.getAttribute('data-item-value') === selectedId,
+			);
+
+			this.focusOption(Math.max(selectedIndex, 0));
+		},
+
+		onButtonKeydown(event: KeyboardEvent)
+		{
+			if (!this.editable)
+			{
+				return;
+			}
+
+			const isShown = Boolean(this.selectPopup && this.selectPopup.isShown());
+			if (!isShown)
+			{
+				if (OPEN_KEYS.has(event.key))
+				{
+					event.preventDefault();
+					this.showSelectPopup(event.currentTarget, this.stages, true);
+				}
+
+				return;
+			}
+
+			switch (event.key)
+			{
+				case 'ArrowDown':
+					event.preventDefault();
+					this.focusOption(0);
+					break;
+
+				case 'ArrowUp':
+					event.preventDefault();
+					this.focusOption(-1);
+					break;
+
+				case 'Enter':
+				case ' ':
+					event.preventDefault();
+					this.selectPopup.close();
+					break;
+
+				case 'Tab':
+					this.selectPopup.close();
+					break;
+
+				default:
+					break;
+			}
+		},
+
+		getSelectOptions(): HTMLElement[]
+		{
+			return this.selectPopupContent
+				? [...this.selectPopupContent.querySelectorAll('[role="menuitem"]')]
+				: [];
+		},
+
+		focusOption(index: number)
+		{
+			const selectOptions = this.getSelectOptions();
+			if (selectOptions.length === 0)
+			{
+				return;
+			}
+
+			const normalizedIndex = (index + selectOptions.length) % selectOptions.length;
+			selectOptions[normalizedIndex].focus();
+		},
+
+		onPopupKeydown(event: KeyboardEvent)
+		{
+			const selectOptions = this.getSelectOptions();
+			const currentIndex = selectOptions.indexOf(document.activeElement);
+
+			switch (event.key)
+			{
+				case 'ArrowDown':
+					event.preventDefault();
+					this.focusOption(currentIndex + 1);
+					break;
+
+				case 'ArrowUp':
+					event.preventDefault();
+					this.focusOption(currentIndex < 0 ? -1 : currentIndex - 1);
+					break;
+
+				case 'Home':
+					event.preventDefault();
+					this.focusOption(0);
+					break;
+
+				case 'End':
+					event.preventDefault();
+					this.focusOption(-1);
+					break;
+
+				case 'Enter':
+				case ' ':
+					event.preventDefault();
+					if (currentIndex >= 0)
+					{
+						selectOptions[currentIndex].click();
+					}
+					break;
+
+				case 'Tab':
+					this.selectPopup?.close();
+					break;
+
+				default:
+					break;
+			}
 		},
 
 		getSelectPopupContent(options)
@@ -60,6 +215,7 @@ const StageList = {
 			if (!this.selectPopupContent)
 			{
 				this.selectPopupContent = Tag.render`<div class="salescenter-app-payment-by-sms-select-popup"></div>`;
+				Event.bind(this.selectPopupContent, 'keydown', this.onPopupKeydown.bind(this));
 
 				const onClickOptionHandler = (event) => {
 					this.onChooseSelectOption(event);
@@ -68,7 +224,14 @@ const StageList = {
 				for (let i = 0; i < options.length; i++)
 				{
 					const option = Tag.render`
-						<div data-item-value="${options[i].id}" class="salescenter-app-payment-by-sms-select-popup-option" style="background-color:${options[i].color ? options[i].color : ''};" onclick="${onClickOptionHandler.bind(this)}">
+						<div
+							data-item-value="${options[i].id}"
+							role="menuitem"
+							tabindex="-1"
+							class="salescenter-app-payment-by-sms-select-popup-option"
+							style="background-color:${options[i].color ? options[i].color : ''};"
+							onclick="${onClickOptionHandler.bind(this)}"
+						>
 							${Text.encode(options[i].name)}
 						</div>
 					`;
@@ -86,7 +249,7 @@ const StageList = {
 
 		onChooseSelectOption(event)
 		{
-			const currentOption = this.$refs['selectedOptions'][0];
+			const currentOption = this.$refs.selectedOptions;
 			currentOption.textContent = event.currentTarget.textContent;
 			currentOption.style.color = event.currentTarget.style.color;
 			currentOption.nextElementSibling.style.borderColor = event.currentTarget.style.color;
@@ -94,7 +257,7 @@ const StageList = {
 
 			this.$emit('on-choose-select-option', {data: event.currentTarget.getAttribute('data-item-value')});
 
-			this.selectPopup.destroy();
+			this.selectPopup.close();
 		}
 	},
 	template: `
@@ -102,14 +265,21 @@ const StageList = {
 			<div class="salescenter-app-payment-by-sms-item-container-select-text">
 				<slot name="stage-list-text"/>
 			</div>
-			<template v-for="stage in stages">
+			<template v-if="selectedStage">
 				<div 
-					v-if="stage.selected" 
 					:class="classesObject" 
-					:style="styleObject(stage)" 
+					:style="styleObject(selectedStage)"
+					:role="editable ? 'button' : null"
+					:tabindex="editable ? 0 : null"
+					:aria-haspopup="editable ? 'menu' : null"
+					:aria-expanded="editable ? 'false' : null"
 					v-on:click="showSelectPopup($event.currentTarget, stages)"
+					v-on:keydown="onButtonKeydown"
 				>
-					<div ref="selectedOptions" class="salescenter-app-payment-by-sms-item-container-select-item">{{stage.name}}</div>
+					<div
+						ref="selectedOptions"
+						class="salescenter-app-payment-by-sms-item-container-select-item"
+					>{{selectedStage.name}}</div>
 					<select-arrow-block/>
 				</div>
 			</template>

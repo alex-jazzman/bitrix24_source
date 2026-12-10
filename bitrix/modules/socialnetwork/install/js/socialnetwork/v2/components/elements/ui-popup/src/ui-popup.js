@@ -99,9 +99,16 @@ export const UiPopup = {
 		},
 		closePopup(): void
 		{
-			this.$emit('close');
-			this.popup?.destroy();
+			if (!this.popup)
+			{
+				return;
+			}
+
+			// destroy() fires onPopupDestroy, which calls this method again
+			const popup = this.popup;
 			this.popup = null;
+			this.$emit('close');
+			popup.destroy();
 		},
 	},
 	template: `

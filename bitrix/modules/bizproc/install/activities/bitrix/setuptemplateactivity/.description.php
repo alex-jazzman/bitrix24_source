@@ -24,7 +24,7 @@ if (!class_exists(ActivityDescription::class))
 $arActivityDescription =
 	(new ActivityDescription(
 		Loc::getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_NAME') ?? '',
-		Loc::getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_DESCRIPTION') ?? '',
+		Loc::getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_DESCRIPTION_1') ?? '',
 		[ActivityType::NODE->value],
 	))
 		->setClass('SetupTemplateActivity')
@@ -38,3 +38,9 @@ $arActivityDescription =
 		->set('SORT', 100)
 		->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

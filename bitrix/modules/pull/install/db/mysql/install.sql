@@ -34,6 +34,9 @@ CREATE TABLE b_pull_push (
 	DEVICE_TOKEN varchar(255) default '' not null,
 	VOIP_TYPE varchar(50) null,
 	VOIP_TOKEN varchar(255) null,
+	TIME_ZONE_ID varchar(64) null,
+	TIME_ZONE_OFFSET_MINUTES smallint null,
+	TIME_ZONE_RECEIVED_AT datetime null,
 	DATE_CREATE datetime not null,
 	DATE_AUTH datetime null,
 	PRIMARY KEY (ID),
@@ -41,6 +44,42 @@ CREATE TABLE b_pull_push (
 	KEY IX_PULL_PSH_UH (UNIQUE_HASH),
 	KEY IX_PULL_PSH_DEVICE_TOKEN (DEVICE_TOKEN),
 	KEY IX_PULL_PSH_VOIP_TOKEN (VOIP_TOKEN)
+);
+
+CREATE TABLE b_pull_push_schedule (
+	USER_ID int(18) NOT NULL,
+	AUTO_ENABLED char(1) NOT NULL DEFAULT 'N',
+	REVISION int(11) NOT NULL DEFAULT 1,
+	UPDATED_AT datetime NOT NULL,
+	PRIMARY KEY (USER_ID)
+);
+
+CREATE TABLE b_pull_push_schedule_rule (
+	ID int(18) NOT NULL AUTO_INCREMENT,
+	USER_ID int(18) NOT NULL,
+	ACTIVE char(1) NOT NULL DEFAULT 'Y',
+	NAME varchar(100) NOT NULL DEFAULT '',
+	ICON varchar(16) NOT NULL DEFAULT 'other',
+	DAYS_MASK smallint NOT NULL,
+	START_MINUTE smallint NOT NULL,
+	END_MINUTE smallint NOT NULL,
+	PRIMARY KEY (ID),
+	KEY IX_PULL_PSR_UID_ID (USER_ID, ID)
+);
+
+CREATE TABLE b_pull_push_schedule_exception (
+	USER_ID int(18) NOT NULL,
+	SOURCE_ID varchar(64) NOT NULL,
+	PRIMARY KEY (USER_ID, SOURCE_ID)
+);
+
+CREATE TABLE b_pull_push_schedule_vacation_claim (
+	USER_ID int(18) NOT NULL,
+	ABSENCE_ID int(18) NOT NULL,
+	PROTOCOL_VERSION smallint NOT NULL DEFAULT 1,
+	CLAIMED_AT datetime NOT NULL,
+	CONFIRMED_AT datetime NULL,
+	PRIMARY KEY (USER_ID, ABSENCE_ID)
 );
 
 CREATE TABLE b_pull_push_queue (

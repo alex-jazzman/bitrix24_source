@@ -4,6 +4,7 @@ import {Title} from "./title";
 import {Counter} from "./counter";
 import {CounterNumber} from "./counter-number";
 import {Block} from "./template/block";
+import { StageA11yMixin } from './stage-a11y-mixin';
 
 export
 {
@@ -13,4 +14,5 @@ export
 	Counter,
 	CounterNumber,
 	Block,
+	StageA11yMixin,
 }

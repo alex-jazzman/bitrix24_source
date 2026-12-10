@@ -68,6 +68,11 @@ export const DocumentRegionalSettings = {
 			required: false,
 			default: true,
 		},
+		isLoading: {
+			type: Boolean,
+			required: false,
+			default: false,
+		},
 		settings: {
 			/** @type DocumentSettings */
 			type: Object,
@@ -104,6 +109,14 @@ export const DocumentRegionalSettings = {
 			default: false,
 		},
 	},
+	emits: [
+		'preview',
+		'on-change',
+		'on-change-document-type',
+		'on-change-date-created',
+		'on-change-registration-number',
+		'on-change-hcm-link-document-type',
+	],
 	data(): Object
 	{
 		return {
@@ -128,6 +141,10 @@ export const DocumentRegionalSettings = {
 		this.setDefaultValues(this.settings);
 	},
 	methods: {
+		previewDocument(): void
+		{
+			this.$emit('preview', this.uid);
+		},
 		modifyDocumentType(code: string): void
 		{
 			this.currentValue.documentType = code;
@@ -201,7 +218,11 @@ export const DocumentRegionalSettings = {
 		},
 	},
 	template: `
-		<div :class="{'sign-b2e-regional-settings__step_settings_wrapper': uid}" v-if="currentValue" >
+		<div
+			:class="{'sign-b2e-regional-settings__step_settings_wrapper': uid}"
+			v-if="currentValue"
+			:data-testid="uid ? 'sign-b2e-regional-settings-document-' + uid : null"
+		>
 			<div>
 				<DocumentPreview
 					v-if="isPreviewVisible"
@@ -209,6 +230,9 @@ export const DocumentRegionalSettings = {
 					:preview-src="previewSrc ?? ''"
 					:document-id="documentId"
 					:is-icon-visible="true"
+					:is-external-preview="true"
+					:is-loading="isLoading"
+					@preview="previewDocument"
 					class="sign-b2e_document_preview_container"
 					preview-image-class="sign-b2e_document_preview_image">
 				</DocumentPreview>

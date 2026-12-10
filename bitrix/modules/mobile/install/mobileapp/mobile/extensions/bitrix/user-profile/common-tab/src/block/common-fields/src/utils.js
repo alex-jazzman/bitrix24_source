@@ -3,7 +3,7 @@
  */
 jn.define('user-profile/common-tab/src/block/common-fields/src/utils', (require, exports, module) => {
 	const { Type } = require('type');
-	const { Social } = require('assets/icons');
+	const { Social } = require('assets/icons/social');
 	const { SocialPlatform } = require('utils/url/social');
 
 	const isFieldValueEmpty = (field) => {

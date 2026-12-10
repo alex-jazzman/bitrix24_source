@@ -86,6 +86,8 @@ export const CallEvent = {
 	onUserCameraState: 'onUserCameraState',
 	onCameraPublishing: 'onCameraPublishing',
 	onMicrophonePublishing: 'onMicrophonePublishing',
+	onMicrophoneMutedBySystem: 'onMicrophoneMutedBySystem',
+	onMicrophoneSilent: 'onMicrophoneSilent',
 	onNeedResetMediaDevicesState: 'onNeedResetMediaDevicesState',
 	onUserVideoPaused: 'onUserVideoPaused',
 	onUserScreenState: 'onUserScreenState',
@@ -94,6 +96,7 @@ export const CallEvent = {
 	onUserVoiceStopped: 'onUserVoiceStopped',
 	onUserFloorRequest: 'onUserFloorRequest',
 	onTurnOnCamera: 'onTurnOnCamera',
+	onCameraRecoveryFailed: 'onCameraRecoveryFailed',
 	onAllParticipantsAudioMuted: 'onAllParticipantsAudioMuted',
 	onAllParticipantsVideoMuted: 'onAllParticipantsVideoMuted',
 	onAllParticipantsScreenshareMuted: 'onAllParticipantsScreenshareMuted',
@@ -103,6 +106,7 @@ export const CallEvent = {
 	onUserRoleChanged: 'onUserRoleChanged',
 	onParticipantMuted: 'onParticipantMuted',
 	onUserEmotion: 'onUserEmotion',
+	onUserReaction: 'onUserReaction',
 	onTrackSubscriptionFailed: 'onTrackSubscriptionFailed',
 	onUserStatsReceived: 'onUserStatsReceived',
 	onCustomMessage: 'onCustomMessage',
@@ -119,6 +123,8 @@ export const CallEvent = {
 	onRemoteMediaStopped: 'onRemoteMediaStopped',
 	onBadNetworkIndicator: 'onBadNetworkIndicator',
 	onConnectionQualityChanged: 'onConnectionQualityChanged',
+	onQoSStateChanged: 'onQoSStateChanged',
+	onQoSNotifyRequested: 'onQoSNotifyRequested',
 	onNetworkProblem: 'onNetworkProblem',
 	onReconnecting: 'onReconnecting',
 	onReconnected: 'onReconnected',
@@ -151,3 +157,41 @@ export const CallScheme = {
 	classic: 1,
 	jwt: 2,
 };
+
+// Shared by all engines: mobile providers mirror this shape, so mixed web-mobile calls interoperate.
+const reactionType = 'reaction';
+const reactionVersion = 1;
+
+/** `senderId` is stamped by the transport; `userId` is for name resolving, and `senderId` wins on a mismatch. */
+export function createReactionEnvelope(reactionId, author)
+{
+	return {
+		type: reactionType,
+		v: reactionVersion,
+		reactionId,
+		userId: author.userId,
+		firstName: author.firstName,
+		lastName: author.lastName,
+	};
+}
+
+/**
+ * Returns null for an unknown type or version, so newer senders do not break us.
+ * Compared by value: iOS signaling sends top-level fields as strings ('1', '42').
+ */
+export function parseReactionEnvelope(envelope)
+{
+	if (!envelope || String(envelope.type) !== reactionType || Number(envelope.v) !== reactionVersion)
+	{
+		return null;
+	}
+
+	const userId = Number(envelope.userId);
+
+	return {
+		reactionId: envelope.reactionId,
+		userId: Number.isInteger(userId) && userId > 0 ? userId : envelope.userId,
+		firstName: envelope.firstName,
+		lastName: envelope.lastName,
+	};
+}

@@ -57,6 +57,24 @@ export type TemplateSelectedEntity = {
 	entityType: TemplateEntity.template | TemplateEntity.folder;
 };
 
+export type TemplateBlankDownloadPreparation = {
+	templatesCount: number;
+	skippedCount: number;
+};
+
+export type TemplateUsagePlace = {
+	processTitle: string,
+	stageTitle: string,
+	url: ?string,
+};
+
+export type TemplateUsages = {
+	folder: ?{ id: number, title: string },
+	places: TemplateUsagePlace[],
+	placesComplete: boolean,
+	placesChecked: boolean,
+};
+
 export type FieldValue = {
 	name: string,
 	value: string,

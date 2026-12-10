@@ -10,6 +10,8 @@ return [
 		'utils/url',
 		'utils/object',
 		'haptics',
+		'toast',
+		'require-lazy',
 
 		'disk:dialogs/rename',
 		'disk:dialogs/external-link',
@@ -20,6 +22,7 @@ return [
 		'disk:opener/folder',
 
 		'disk:statemanager/redux/slices/files/selector',
+		'disk:statemanager/redux/slices/settings',
 		'statemanager/redux/store',
 	],
 ];

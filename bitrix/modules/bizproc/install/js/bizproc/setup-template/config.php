@@ -30,6 +30,7 @@ return [
 		'ui.uploader.core',
 		'ui.uploader.tile-widget',
 		'ui.vue3',
+		'ui.vue3.components.avatar',
 		'ui.vue3.components.switcher',
 	],
 	'skip_core' => false,

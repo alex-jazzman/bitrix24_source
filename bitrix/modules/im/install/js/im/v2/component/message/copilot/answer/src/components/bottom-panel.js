@@ -1,8 +1,9 @@
-import { Outline as OutlineIcons } from 'ui.icon-set.api.vue';
+import { Animated as AnimatedIcons, Outline as OutlineIcons } from 'ui.icon-set.api.vue';
 
 import { Utils } from 'im.v2.lib.utils';
 import { Notifier } from 'im.v2.lib.notifier';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
+import { CopilotManager } from 'im.v2.lib.copilot';
 import { EventType } from 'im.v2.const';
 import { MessageStatus } from 'im.v2.component.message.elements';
 
@@ -21,6 +22,7 @@ type PanelButtonConfig = {
 	available: boolean,
 	active?: boolean,
 	disabled?: boolean,
+	waiting?: boolean,
 };
 
 // @vue/component
@@ -38,6 +40,11 @@ export const BottomPanel = {
 		},
 	},
 	emits: ['regenerate'],
+	// setup() runs before created() and keeps the instance out of the reactive proxy
+	setup(): Object
+	{
+		return { copilotManager: new CopilotManager() };
+	},
 	data(): { isVoteSending: boolean }
 	{
 		return {
@@ -51,7 +58,15 @@ export const BottomPanel = {
 		},
 		isRegenerateAvailable(): boolean
 		{
-			return FeatureManager.isFeatureAvailable(Feature.isAiAssistantRegenerateAvailable);
+			return this.copilotManager.isRegenerateAvailable(this.message, this.dialogId);
+		},
+		isRegenerateWaiting(): boolean
+		{
+			return this.copilotManager.isRegenerateWaitingFor(this.message, this.dialogId);
+		},
+		isRegenerateLocked(): boolean
+		{
+			return this.copilotManager.isRegenerateLocked(this.dialogId);
 		},
 		currentVote(): VoteValueType | null
 		{
@@ -67,10 +82,14 @@ export const BottomPanel = {
 					available: true,
 				},
 				{
-					name: OutlineIcons.REFRESH,
+					name: this.isRegenerateWaiting ? AnimatedIcons.LOADER_WAIT : OutlineIcons.REFRESH,
 					title: this.loc('IM_MESSAGE_AI_ASSISTANT_ANSWER_ACTION_REGENERATE'),
 					onClick: () => this.onRegenerateClick(),
-					available: this.isRegenerateAvailable,
+					available: this.isRegenerateAvailable || this.isRegenerateWaiting,
+					// a command is in flight for this chat: the other answers answer a click with
+					// nothing, so they must not look pressable either
+					disabled: this.isRegenerateLocked,
+					waiting: this.isRegenerateWaiting,
 				},
 				{
 					name: OutlineIcons.LIKE,
@@ -162,6 +181,7 @@ export const BottomPanel = {
 					:title="button.title"
 					:active="button.active"
 					:disabled="button.disabled"
+					:waiting="button.waiting"
 					@click="button.onClick"
 				/>
 			</div>

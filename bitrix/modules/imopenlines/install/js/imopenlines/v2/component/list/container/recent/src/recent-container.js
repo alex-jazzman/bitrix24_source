@@ -2,6 +2,7 @@ import { Event, Extension, type JsonObject } from 'main.core';
 
 import { ChatSearchInput } from 'im.v2.component.search';
 import { Layout, ChatType } from 'im.v2.const';
+import { FolderManager } from 'im.v2.lib.folder';
 
 import { RecentList } from 'imopenlines.v2.component.list.items.recent';
 import { RecentSearch } from 'imopenlines.v2.component.search';
@@ -76,7 +77,9 @@ export const RecentListContainer = {
 			const { dialogId } = event;
 			const chat = this.$store.getters['chats/get'](dialogId);
 			const isOpenLinesChat = chat && chat.type === ChatType.lines;
-			const layoutName = isOpenLinesChat ? Layout.openlinesV2 : Layout.chat;
+			const layoutName = isOpenLinesChat
+				? Layout.openlinesV2
+				: FolderManager.getRegularChatsLayout().name;
 
 			this.$emit('selectChat', { layoutName, dialogId });
 		},

@@ -10,11 +10,13 @@ jn.define('im/messenger/controller/dialog/lib/message-menu', (require, exports, 
 	const MenuSection = require('im/messenger/controller/dialog/lib/message-menu/src/section');
 	const { MessageMenuActionHelper } = require('im/messenger/controller/dialog/lib/message-menu/src/message-action-helper');
 	const { fileSaver } = require('im/messenger/controller/dialog/lib/message-menu/src/saver/file-saver');
+	const { diskSaver } = require('im/messenger/controller/dialog/lib/message-menu/src/saver/disk-saver');
 
 	module.exports = {
 		MessageMenuController,
 		MessageMenuActionHelper,
 		fileSaver,
+		diskSaver,
 		DialogMessageContextMenu,
 		CopilotMessageContextMenu,
 		AiAssistantMessageContextMenu,

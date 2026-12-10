@@ -104,12 +104,15 @@ export class Starter extends EventEmitter
 		}
 	}
 
-	static singleStart(config: StarterData & { hasParameters: boolean, templateId: number }, callback: ?Function)
+	static singleStart(
+		config: StarterData & { hasParameters: boolean, templateId: number },
+		callback: ?Function,
+	): Promise<void>
 	{
 		const templateId = Text.toInteger(config?.templateId);
 		if (templateId <= 0)
 		{
-			return;
+			return Promise.resolve();
 		}
 
 		let starter = null;
@@ -132,7 +135,7 @@ export class Starter extends EventEmitter
 		{
 			console.error(e);
 
-			return;
+			return Promise.resolve();
 		}
 
 		if (Type.isFunction(callback))
@@ -140,7 +143,7 @@ export class Starter extends EventEmitter
 			EventEmitter.subscribe(starter, 'onAfterStartWorkflow', callback);
 		}
 
-		starter.beginStartWorkflow(templateId)
+		return starter.beginStartWorkflow(templateId)
 			.then(() => {
 				managerInstance.remove(starter);
 			})
@@ -638,7 +641,9 @@ export class Starter extends EventEmitter
 		;
 	}
 
-	#showStepByStepSlider(componentParams: { templateId: ?number, autoExecuteType: ?number, categoryId?: ?number }): Promise
+	#showStepByStepSlider(
+		componentParams: { templateId: ?number, autoExecuteType: ?number, categoryId?: ?number },
+	): Promise
 	{
 		return new Promise((resolve) => {
 			BX.SidePanel.Instance.open(
@@ -669,7 +674,9 @@ export class Starter extends EventEmitter
 		});
 	}
 
-	#createStepByStepSliderUrl(componentParams: { templateId: ?number, autoExecuteType: ?number, categoryId?: ?number }): string
+	#createStepByStepSliderUrl(
+		componentParams: { templateId: ?number, autoExecuteType: ?number, categoryId?: ?number },
+	): string
 	{
 		let url = Uri.addParam(
 			'/bitrix/components/bitrix/bizproc.workflow.start/',

@@ -31,7 +31,7 @@
 }
 
 .biconnector-market__section-title {
-	margin-bottom: 15px;
+	margin: 0 0 15px;
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-normal);
 }

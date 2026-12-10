@@ -2,7 +2,118 @@
 
 (() => {
 	const { ModernFileDataSender, DiskFileDataSender } = jn.require('uploader/sender');
+	const { UploadIdleWatchdog, UploadErrorCode } = jn.require('uploader/watchdog');
+	const {
+		getMimeType,
+		getNativeViewerMediaType,
+		NativeViewerMediaTypes,
+	} = jn.require('utils/file');
 	const userId = BX.componentParameters.get('USER_ID', '0');
+
+	/**
+	 * The flag is a rollback switch: without a cached value, or when the flag module cannot be read,
+	 * the watchdog stays on. The module is resolved here, under the guard, rather than on load,
+	 * so that a failure to resolve it never stops the agent.
+	 *
+	 * @returns {boolean}
+	 */
+	const isUploadIdleWatchdogEnabled = () => {
+		try
+		{
+			const { FeatureFlagType, getCachedFeatureFlag } = jn.require('feature-flag');
+
+			return getCachedFeatureFlag(FeatureFlagType.UPLOAD_IDLE_WATCHDOG) !== false;
+		}
+		catch (error)
+		{
+			console.error('FileUploader: upload idle watchdog flag is not readable', error);
+
+			return true;
+		}
+	};
+
+	/**
+	 * @param {unknown} code
+	 * @returns {code is string|number}
+	 */
+	const isErrorCode = (code) => typeof code === 'string' || Number.isFinite(code);
+
+	/**
+	 * Copies the fields of a server error that the clients of the uploader read, each one only when it has
+	 * the expected primitive type.
+	 *
+	 * @param {UploadServerErrorSource} item
+	 * @returns {UploadTaskServerError}
+	 */
+	const buildServerError = ({ code, message, type, system, description, customData }) => {
+		/** @type {UploadTaskServerError} */
+		const error = { code, message: typeof message === 'string' ? message : '' };
+		if (typeof type === 'string')
+		{
+			error.type = type;
+		}
+
+		if (typeof system === 'boolean')
+		{
+			error.system = system;
+		}
+
+		if (typeof description === 'string')
+		{
+			error.description = description;
+		}
+
+		const infoHelperCode = customData?.infoHelperCode;
+		if (typeof infoHelperCode === 'string' && infoHelperCode !== '')
+		{
+			error.customData = { infoHelperCode };
+		}
+
+		return error;
+	};
+
+	/**
+	 * Builds the error of FILE_CREATED_FAILED out of a failed chunk request. Only the listed fields of the expected
+	 * types are copied: the rest of the failure, the data of the transport among them, may hold native objects,
+	 * and the Android bridge silently drops a component event whose data holds one.
+	 *
+	 * @param {UploadChunkFailure|null} failure
+	 * @returns {UploadTaskError|UploadTaskResponseError}
+	 */
+	const buildChunkFailedError = (failure) => {
+		const requestError = { message: 'Ajax request error', code: 0 };
+		try
+		{
+			if (!failure || typeof failure !== 'object' || failure.xhr)
+			{
+				return requestError;
+			}
+
+			if (Array.isArray(failure.errors))
+			{
+				const errors = failure.errors
+					.filter((item) => item && isErrorCode(item.code))
+					.map((item) => buildServerError(item))
+				;
+
+				return errors.length > 0 ? { status: 'error', errors } : requestError;
+			}
+
+			if (isErrorCode(failure.code))
+			{
+				return {
+					code: failure.code,
+					message: typeof failure.message === 'string' ? failure.message : '',
+				};
+			}
+		}
+		catch
+		{
+			// A throwing getter or a proxy in the failure must not keep the task from failing.
+		}
+
+		return requestError;
+	};
 
 	/**
 	 *
@@ -100,6 +211,7 @@
 		},
 		cancel()
 		{
+			this.idleWatchdog?.forget(this.chunkRequestId);
 			this.callListener(TaskEventConsts.TASK_CANCELLED, {});
 			this.status = Statuses.CANCELLED;
 		},
@@ -248,17 +360,7 @@
 
 			const error = (e) => {
 				this.status = Statuses.FAILED;
-				let error = {};
-				if (e.xhr)
-				{
-					error = { message: 'Ajax request error', code: 0 };
-				}
-				else
-				{
-					error = e;
-				}
-
-				this.callListener(TaskEventConsts.FILE_CREATED_FAILED, { error });
+				this.callListener(TaskEventConsts.FILE_CREATED_FAILED, { error: buildChunkFailedError(e) });
 			};
 
 			const failed = (data) => {
@@ -291,10 +393,31 @@
 				controllerOptions: this.fileEntry.controllerOptions ? JSON.stringify(this.fileEntry.controllerOptions) : [],
 			};
 
-			this.createSender(config)
+			const sender = this.createSender(config);
+			// Kept so that a stall interrupts exactly the current request
+			// and a late stall of a previous one is dropped.
+			this.currentSender = sender;
+			// The flag is read at every request: a switch takes effect from the next chunk.
+			/** @type {UploadWatchRequestId|null|undefined} */
+			const chunkRequestId = isUploadIdleWatchdogEnabled()
+				? this.idleWatchdog?.watch({
+					taskId: this.id,
+					start: data.start,
+					end: data.end,
+					total: this.fileEntry.getSize(),
+					onStall: (report) => this.onChunkRequestStalled(sender, report),
+				})
+				: null;
+			this.chunkRequestId = chunkRequestId;
+
+			sender
 				.on('chunkUploaded', () => this.onNext())
 				.on('newToken', (token) => this.token = token)
-				.on('progress', (e) => progress(e))
+				.on('progress', (e) => {
+					this.idleWatchdog?.progress(chunkRequestId, e.loaded);
+					progress(e);
+				})
+				.on('chunkResponse', () => this.idleWatchdog?.respond(chunkRequestId))
 				.on('error', (e) => error(e))
 				.on('failed', (e) => failed(e))
 				.on('committed', (result) => {
@@ -302,6 +425,25 @@
 					this.callListener(TaskEventConsts.FILE_CREATED, { result });
 				})
 				.send();
+		},
+		/**
+		 * Fails the task with FILE_CREATED_FAILED, the payload is {@link UploadTaskFailedPayload}.
+		 *
+		 * @param {IFileDataSender} sender
+		 * @param {UploadStallReport} report
+		 */
+		onChunkRequestStalled(sender, report)
+		{
+			if (this.isFinalStatus() || sender !== this.currentSender)
+			{
+				return;
+			}
+
+			sender.abort();
+			this.status = Statuses.FAILED;
+			this.callListener(TaskEventConsts.FILE_CREATED_FAILED, {
+				error: { code: UploadErrorCode.NO_RESPONSE, message: 'Ajax request error' },
+			});
 		},
 		/**
 		 * @param config
@@ -353,6 +495,7 @@
 		this.chunk = uploaderOptions.chunk || null;
 		this.listener = listener;
 		this.queue = [];
+		this.idleWatchdog = new UploadIdleWatchdog();
 	};
 
 	BX.FileUploader.prototype = {
@@ -416,6 +559,7 @@
 		{
 			taskEntry.status = Statuses.PENDING;
 			taskEntry.listener = (event, data, task) => this.onTaskEvent(event, data, task);
+			taskEntry.idleWatchdog = this.idleWatchdog;
 			this.onTaskCreated(taskEntry);
 		},
 		onTaskEvent(event, data, task)
@@ -479,6 +623,16 @@
 			BX.addCustomEvent('onFileUploadTaskRequest', (data) => this.taskRequestHandler(data));
 			BX.addCustomEvent('onFileUploadTaskCancel', (data) => this.cancelTasks(data));
 			// this.db.table("tasks").then(table => table.delete());
+			this.refreshFeatureFlags();
+		},
+		/**
+		 * Not awaited: uploads do not wait for the flags, and a failed request keeps the cached values.
+		 */
+		refreshFeatureFlags()
+		{
+			Promise.resolve()
+				.then(() => jn.require('feature-flag').getFeatureFlags({ skipRequestIfCacheExists: false }))
+				.catch((error) => console.warn('FileUploadAgent: feature flags are not refreshed', error));
 		},
 		postFileEvent: (event, data, taskId) => {
 			console.info(event, data, taskId);
@@ -550,6 +704,9 @@
 			preparedTask.currentChunk = null;
 			preparedTask.fileEntry = null;
 			preparedTask.token = null;
+			preparedTask.currentSender = null;
+			preparedTask.idleWatchdog = null;
+			preparedTask.chunkRequestId = null;
 
 			return preparedTask;
 		},
@@ -608,7 +765,8 @@
 			return new Promise((resolve) => {
 				if (task.fileData.resize && task.wasProcessed === false)
 				{
-					const isVideo = (task.fileData.type.toLowerCase() == 'mov' || task.fileData.type.toLowerCase() == 'mp4');
+					const mimeType = getMimeType(task.fileData.type, task.fileData.name);
+					const isVideo = getNativeViewerMediaType(mimeType) === NativeViewerMediaTypes.VIDEO;
 					const resizeParams = {
 						width: task.fileData.resize.width,
 						height: task.fileData.resize.height,
@@ -628,7 +786,9 @@
 					};
 					task.callListener('onfileprocessing', {});
 					console.log(resizeParams);
-					FileProcessing.resize(task.id, resizeParams)
+					FileProcessing.resize(task.id, resizeParams, ({ percent }) => {
+						this.postFileEvent(TaskEventConsts.FILE_PROCESSING_PROGRESS, { percent }, task.id);
+					})
 						.then((filePath) => internalResolve(filePath))
 						.catch(() => internalResolve());
 				}

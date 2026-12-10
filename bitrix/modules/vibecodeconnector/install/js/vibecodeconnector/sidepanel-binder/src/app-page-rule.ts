@@ -4,7 +4,7 @@ import { type LinkOptions, type RuleOptions } from 'main.sidepanel';
 import { setLoadingState } from './loading-state';
 import { openAppSlider } from './open-app-slider';
 
-const SELF_EXTENSION = 'vibecodeconnector.sidepanel-binder';
+export const SELF_EXTENSION = 'vibecodeconnector.sidepanel-binder';
 
 const APP_PAGE_CONDITION = '^(?:https?:)?(?://[^/]+)?/vibecode/app/(\\d+)/?(?:[?#]|$)';
 const LEGACY_APP_PAGE_CONDITION = '^(?:https?:)?(?://[^/]+)?/bitrix/services/main/ajax\\.php'
@@ -41,7 +41,7 @@ export function createAppPageRule(): RuleOptions
 	};
 }
 
-function isOpenAppInIframeEnabled(): boolean
+export function isOpenAppInIframeEnabled(): boolean
 {
 	return Extension.getSettings(SELF_EXTENSION).get('openAppInIframe', false) === true;
 }
@@ -53,7 +53,7 @@ async function openCatalogApp(catalogItemId: number, url: string, anchor: HTMLEl
 
 	try
 	{
-		if (!await openAppSlider(catalogItemId))
+		if (!await openAppSlider(catalogItemId, anchor))
 		{
 			Page.redirect(url);
 		}

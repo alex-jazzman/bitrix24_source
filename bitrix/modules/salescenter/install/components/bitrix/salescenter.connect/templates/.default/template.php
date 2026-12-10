@@ -10,6 +10,7 @@ use Bitrix\Main\Localization\Loc;
 	'sidepanel',
 	"ui.buttons",
 	'salescenter.manager',
+	'salescenter.a11y',
 	'loader',
 ]);
 
@@ -38,7 +39,10 @@ function salescenterConnectTemplateRenderLogoBlock(array $data, \CBitrixComponen
 			<div class="salescenter-main-header-right-block">';
 	if(!empty($data['title']))
 	{
-		$result .= '<div class="salescenter-main-header-title">'.htmlspecialcharsbx(Loc::getMessage($data['title'])).'</div>';
+		$result .= '<div class="salescenter-main-header-title" role="heading" aria-level="2">'
+			.htmlspecialcharsbx(Loc::getMessage($data['title']))
+			.'</div>'
+		;
 	}
 	if(!empty($data['description']))
 	{
@@ -49,12 +53,12 @@ function salescenterConnectTemplateRenderLogoBlock(array $data, \CBitrixComponen
 		foreach($data['links'] as $link)
 		{
 			$result .= '<div class="salescenter-link-container">
-					<a class="salescenter-link"';
+					<button type="button" class="salescenter-link salescenter-a11y-focusable"';
 			if(!empty($link['onclick']))
 			{
-				$result .= 'onclick="'.CUtil::JSEscape($link['onclick']).'"';
+				$result .= ' onclick="'.htmlspecialcharsbx($link['onclick']).'"';
 			}
-			$result .= '>'.htmlspecialcharsbx(Loc::getMessage($link['text'])).'</a>
+			$result .= '>'.htmlspecialcharsbx(Loc::getMessage($link['text'])).'</button>
 				</div>';
 		}
 	}
@@ -130,7 +134,9 @@ function salescenterConnectTemplateRenderBlock(array $data, \CBitrixComponentTem
 	if(!empty($data['title']))
 	{
 		$result .= '<div class="salescenter-header">
-			<div class="salescenter-header-title">'.htmlspecialcharsbx(Loc::getMessage($data['title'])).'</div>
+			<div class="salescenter-header-title" role="heading" aria-level="2">'
+				.htmlspecialcharsbx(Loc::getMessage($data['title']))
+			.'</div>
 		</div>
 		<hr class="salescenter-separator">';
 	}

@@ -85,6 +85,7 @@ const SPECIFIC_REALIZATION_ERROR_CODES = [
 	'REALIZATION_ALREADY_DEDUCTED',
 	'REALIZATION_NOT_DEDUCTED',
 	'REALIZATION_PRODUCT_NOT_FOUND',
+	'REALIZATION_STORE_DELETED',
 	'SHIPMENT_ACCESS_DENIED',
 	'PAYMENT_ACCESS_DENIED',
 ];
@@ -1348,6 +1349,11 @@ export class EntityEditorPaymentDocuments
 		this.render();
 
 		const callEventOnSuccess = (response) => {
+			if (this._isUsedInventoryManagement)
+			{
+				this._showRealizationWarnings(response);
+			}
+
 			EventEmitter.emit('PaymentDocuments.EntityEditor:changeShipmentShippedStatus', {
 				entityTypeId: this._options.OWNER_TYPE_ID,
 				entityId: this._options.OWNER_ID,
@@ -1393,6 +1399,8 @@ export class EntityEditorPaymentDocuments
 		this.render();
 
 		const callEventOnSuccess = (response) => {
+			this._showRealizationWarnings(response);
+
 			EventEmitter.emit('PaymentDocuments.EntityEditor:changeRealizationDeductedStatus', {
 				entityTypeId: this._options.OWNER_TYPE_ID,
 				entityId: this._options.OWNER_ID,
@@ -1480,7 +1488,7 @@ export class EntityEditorPaymentDocuments
 		if (this._isUsedInventoryManagement)
 		{
 			response.errors.forEach((error) => {
-				if (SPECIFIC_ERROR_CODES.has(error.code))
+				if (SPECIFIC_ERROR_CODES.includes(error.code))
 				{
 					showCommonError = false;
 
@@ -1513,6 +1521,24 @@ export class EntityEditorPaymentDocuments
 		{
 			this._showCommonError();
 		}
+	}
+
+	_showRealizationWarnings(response): void
+	{
+		const warnings = response?.data?.warnings;
+		if (!Type.isArray(warnings))
+		{
+			return;
+		}
+
+		warnings.forEach((warning) => {
+			if (Type.isStringFilled(warning))
+			{
+				BX.UI.Notification.Center.notify({
+					content: Text.encode(warning),
+				});
+			}
+		});
 	}
 
 	_showErrorOnAction(response)

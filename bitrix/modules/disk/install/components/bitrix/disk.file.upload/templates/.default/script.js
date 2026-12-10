@@ -17,17 +17,97 @@
 		this.nodeContent = BX.create('DIV', {
 			style : { display : "none"},
 			attrs : { id : params["CID"] + 'ContentNode'},
-			html : BX.message('DFU_TEMPLATE').replace(/#id#/gi, this.CID) + '<div class="wduf-uploader area">' + BX.message('DFU_DND_TEMPLATE') + '</div>'});
+			html : BX.message('DFU_TEMPLATE').replace(/#id#/gi, this.CID)
+				+ '<div class="wduf-uploader area" aria-hidden="true">' + BX.message('DFU_DND_TEMPLATE') + '</div>'});
 		document.body.appendChild(this.nodeContent);
 		this.counter = {
 			all : [],
 			uploaded : [],
 			uploading : []
 		};
+		this.errorTexts = {};
 		this.init(params);
 		return this;
 	};
 	BX.DiskUpload.prototype = {
+		_isReadableErrorText : function(text)
+		{
+			return typeof text == "string" && text.length > 0 && text !== "#error#";
+		},
+		_getErrorText : function(result)
+		{
+			if (!result || typeof result != "object")
+			{
+				return null;
+			}
+
+			if (this._isReadableErrorText(result["error"]))
+			{
+				return result["error"];
+			}
+
+			if (this._isReadableErrorText(result["message"]))
+			{
+				return result["message"];
+			}
+
+			if (BX.type.isArray(result["errors"]) && result["errors"].length > 0)
+			{
+				var errors = [];
+				for (var ii = 0; ii < result["errors"].length; ii++)
+				{
+					if (result["errors"][ii] && this._isReadableErrorText(result["errors"][ii]["message"]))
+					{
+						errors.push(result["errors"][ii]["message"]);
+					}
+				}
+
+				if (errors.length > 0)
+				{
+					return errors.join(' ');
+				}
+			}
+
+			return null;
+		},
+		_rememberErrorText : function(item, text)
+		{
+			if (!item || !this._isReadableErrorText(text))
+			{
+				return;
+			}
+
+			item.__diskUploadErrorText = text;
+			this.errorTexts[item.id] = text;
+		},
+		_getRememberedErrorText : function(item)
+		{
+			if (!item)
+			{
+				return null;
+			}
+
+			if (this._isReadableErrorText(item.__diskUploadErrorText))
+			{
+				return item.__diskUploadErrorText;
+			}
+
+			if (this._isReadableErrorText(this.errorTexts[item.id]))
+			{
+				return this.errorTexts[item.id];
+			}
+
+			return null;
+		},
+		_rememberErrorTextFromRow : function(row, item)
+		{
+			var errorNode = BX.findChild(row, { className : 'bx-disk-popup-upload-file-progress-line-error' }, true);
+
+			if (errorNode)
+			{
+				this._rememberErrorText(item, errorNode.textContent || errorNode.innerText || errorNode.innerHTML);
+			}
+		},
 		_camelToSNAKE : function(obj)
 		{
 			var o = {}, i, k;
@@ -151,7 +231,10 @@
 				if (BX(params["dropZone"]))
 				{
 					var
-						divDrop = BX.create('DIV', {attrs : {className : "wduf-uploader area"}, html : BX.message('DFU_DND_TEMPLATE')}),
+						divDrop = BX.create('DIV', {
+							attrs : {className : "wduf-uploader area", "aria-hidden" : "true"},
+							html : BX.message('DFU_DND_TEMPLATE')
+						}),
 						pos = BX.pos(params["dropZone"]);
 					BX.adjust(params["dropZone"], {style : {position : "relative"}, children: [divDrop]});
 					BX.addCustomEvent(this.agent.dropZone, 'dragEnter', function() {
@@ -260,7 +343,7 @@
 							},
 							attrs : {
 								id : this.CID + 'ButtonClose',
-								disabled : true
+								'aria-disabled' : String(this.counter.uploading.length > 0)
 							},
 							events : {
 								click : this._onUploadWindowClose
@@ -300,7 +383,7 @@
 							},
 							attrs : {
 								id : this.CID + 'ButtonClose',
-								disabled : true
+								'aria-disabled' : String(this.counter.uploading.length > 0)
 							},
 							events : {
 								click : this._onUploadWindowClose
@@ -527,6 +610,7 @@
 		onFileIsAppended : function(id, item)
 		{
 			var node = this.agent.getItem(id);
+			this.__markupRow(node.node, item, 'new');
 			this.__bindEventsToNode(node.node, item);
 		},
 		onUploadStart : function(item)
@@ -535,7 +619,11 @@
 			item.__progressBar = BX(item.id + 'Progress');
 			item.__progressBarWidth = 5;
 			if (item.__progressBar)
+			{
 				item.__progressBar.style.width = item.__progressBarWidth + '%';
+				item.__progressBar.setAttribute('aria-valuenow', String(item.__progressBarWidth));
+			}
+			this.__checkButton();
 		},
 		onUploadProgress : function(item, progress)
 		{
@@ -546,7 +634,10 @@
 				item.__progressBarWidth = (item.__progressBarWidth > 100 ? 100 : item.__progressBarWidth);
 				item.__progressBar = BX(item.id + 'Progress');
 				if (item.__progressBar)
+				{
 					item.__progressBar.style.width = item.__progressBarWidth + '%';
+					item.__progressBar.setAttribute('aria-valuenow', String(item.__progressBarWidth));
+				}
 			}
 		},
 		onUploadDone : function(item, result)
@@ -557,7 +648,10 @@
 			}
 			item.__progressBar = BX(item.id + 'Progress');
 			if (item.__progressBar)
+			{
 				item.__progressBar.style.width = '100%';
+				item.__progressBar.setAttribute('aria-valuenow', '100');
+			}
 			this.counter.uploading = BX.util.deleteFromArray(this.counter.uploading, BX.util.array_search(item.id, this.counter.uploading));
 			this.counter.uploaded.push(item.id);
 			item.fileId = result["file"]["fileId"];
@@ -566,16 +660,8 @@
 			var node = this.agent.getItem(item.id).node, file = this._camelToSNAKE(result["file"]);
 			if (BX(node))
 			{
-				var html = this.templates.done.text;
-				for (var ii in file)
-				{
-					if (file.hasOwnProperty(ii))
-					{
-						html = html.replace(new RegExp("#" + ii.toLowerCase() + "#", "gi"), BX.util.htmlspecialchars(file[ii])).
-							replace(new RegExp("#" + ii.toUpperCase() + "#", "gi"), BX.util.htmlspecialchars(file[ii]));
-					}
-				}
-				var TR;
+				var html = this.__applyTemplate(this.templates.done.text, [file]);
+				var TR, wasFocused = this.__isRowFocused(node);
 				if (BX.browser.IsIE8())
 				{
 					TR = node;
@@ -599,6 +685,20 @@
 					TR.setAttribute("id", node.getAttribute("id"));
 					node.parentNode.replaceChild(TR, node);
 				}
+				this.__markupRow(TR, item, 'done');
+				var progressContainer = BX.findChild(
+					TR,
+					{className : 'bx-disk-popup-upload-file-progress-container'},
+					true
+				);
+				if (progressContainer && !BX.findChild(TR, {className : 'bx-disk-popup-upload-visually-hidden'}, true))
+				{
+					progressContainer.appendChild(BX.create('SPAN', {
+						props : {className : 'bx-disk-popup-upload-visually-hidden'},
+						text : BX.message('DFU_FILE_UPLOADED')
+					}));
+				}
+				this.__restoreRowFocus(TR, wasFocused, false);
 			}
 			else
 			{
@@ -612,48 +712,37 @@
 			this.counter.uploading = BX.util.deleteFromArray(this.counter.uploading, BX.util.array_search(item.id, this.counter.uploading));
 			result = (typeof result == "object" && result ? result : {});
 			var node = this.agent.getItem(item.id).node, file = this._camelToSNAKE(result);
+			var errorText = this._getErrorText(result) || this._getRememberedErrorText(item);
+			if (!this._isReadableErrorText(errorText))
+			{
+				errorText = BX.message('UPLOADER_UPLOADING_ERROR') || 'Upload error.';
+			}
+			this._rememberErrorText(item, errorText);
 			if (BX(node) && (specify == true || !BX(node).hasAttribute("bx-disk-error")))
 			{
 				file = (!!file && typeof file == "object" ? file : {});
+				file["error"] = errorText;
 				var
-					template = (file["file"] && file["file"]["isNotUnique"] ? this.templates.error_double : this.templates.error),
-					html = template.text, ii;
+					isDouble = !!(file["file"] && file["file"]["isNotUnique"]),
+					template = (isDouble ? this.templates.error_double : this.templates.error),
+					itemFields = {}, ii;
 				for (ii in item)
 				{
 					if (item.hasOwnProperty(ii) && typeof item[ii] == "string")
 					{
-						html = html.replace(new RegExp("#" + ii.toLowerCase() + "#", "gi"), BX.util.htmlspecialchars(item[ii])).
-							replace(new RegExp("#" + ii.toUpperCase() + "#", "gi"), BX.util.htmlspecialchars(item[ii]));
+						itemFields[ii] = item[ii];
 					}
 				}
-				if (file)
-				{
-					for (ii in file)
-					{
-						if (file.hasOwnProperty(ii))
-						{
-							html = html.replace(new RegExp("#" + ii.toLowerCase() + "#", "gi"), BX.util.htmlspecialchars(file[ii])).
-								replace(new RegExp("#" + ii.toUpperCase() + "#", "gi"), BX.util.htmlspecialchars(file[ii]));
-						}
-					}
-					if (file['file'])
-					{
-						for (ii in file['file'])
-						{
-							if (file['file'].hasOwnProperty(ii))
-							{
-								html = html.replace(new RegExp("#" + ii.toLowerCase() + "#", "gi"), BX.util.htmlspecialchars(file['file'][ii])).
-									replace(new RegExp("#" + ii.toUpperCase() + "#", "gi"), BX.util.htmlspecialchars(file['file'][ii]));
-							}
-						}
-					}
-				}
+				var html = this.__applyTemplate(template.text, [itemFields, file, file["file"], {error : errorText}]);
 				var TR = BX.create('TR', { attrs: template.attrs, html: html } );
 				TR.setAttribute("id", node.getAttribute("id"));
 				TR.setAttribute("bx-disk-error", "Y");
+				var wasFocused = this.__isRowFocused(node);
 				node.parentNode.replaceChild(TR, node);
+				this.__markupRow(TR, item, (isDouble ? 'error_double' : 'error'));
 				this.__bindEventsToNode(TR, item);
 				this.__checkButton();
+				this.__restoreRowFocus(TR, wasFocused, true);
 
 				if (this.uploadParams.errored <= 0)
 				{
@@ -724,6 +813,7 @@
 		},
 		deleteFile : function(row, item)
 		{
+			this.__focusAfterRowDelete(row);
 			BX.addClass(row, "bx-disk-popup-upload-file-delete-event");
 			var
 				editLink = BX.findChild(row, {'className' : 'file-delete'}, true),
@@ -744,20 +834,15 @@
 		{
 			if (BX(row))
 			{
-				var html = this.templates["new"].text;
-				for (var ii in item)
-				{
-					if (item.hasOwnProperty(ii))
-					{
-						html = html.replace(new RegExp("#" + ii.toLowerCase() + "#", "gi"), BX.util.htmlspecialchars(item[ii])).
-							replace(new RegExp("#" + ii.toUpperCase() + "#", "gi"), BX.util.htmlspecialchars(item[ii]));
-					}
-				}
+				var html = this.__applyTemplate(this.templates["new"].text, [item]);
 				var TR = BX.create('TR', { attrs: this.templates["new"].attrs, html: html } );
 				TR.setAttribute("id", row.getAttribute("id"));
+				var wasFocused = this.__isRowFocused(row);
 				row.parentNode.replaceChild(TR, row);
+				this.__markupRow(TR, item, 'new');
 				this.__bindEventsToNode(row, item);
 				this.__checkButton();
+				this.__restoreRowFocus(TR, wasFocused, false);
 				var status = item.file.uploadStatus;
 				this.agent.queue.restoreFiles(new BX.UploaderUtils.Hash(item.id, item), true);
 				item.file.uploadStatus = status;
@@ -794,26 +879,96 @@
 			{
 				return;
 			}
-			var html = this.templates["new"].text;
-			for (var ii in item)
-			{
-				if (item.hasOwnProperty(ii))
-				{
-					html = html.replace(new RegExp("#" + ii.toLowerCase() + "#", "gi"), BX.util.htmlspecialchars(item[ii])).
-					replace(new RegExp("#" + ii.toUpperCase() + "#", "gi"), BX.util.htmlspecialchars(item[ii]));
-				}
-			}
+			// The server keeps a file that has already been handled for this hash, so continuing an
+			// errored upload never asks the handler again: such a row is uploaded from scratch.
+			var startAgain = row.getAttribute("bx-disk-error") === "Y";
+			this._rememberErrorTextFromRow(row, item);
+			var html = this.__applyTemplate(this.templates["new"].text, [item]);
 			var TR = BX.create('TR', { attrs: this.templates["new"].attrs, html: html } );
 			TR.setAttribute("id", row.getAttribute("id"));
+			var wasFocused = this.__isRowFocused(row);
 			row.parentNode.replaceChild(TR, row);
-			this.__bindEventsToNode(row, item);
+			this.__markupRow(TR, item, 'new');
+			this.__bindEventsToNode(TR, item);
 			this.__checkButton();
+			this.__restoreRowFocus(TR, wasFocused, true);
 			var status = item.file.uploadStatus;
-			this.agent.queue.restoreFiles(new BX.UploaderUtils.Hash(item.id, item), true, false);
-			item.file.uploadStatus = status;
+			this.agent.queue.restoreFiles(new BX.UploaderUtils.Hash(item.id, item), true, startAgain);
+			if (!startAgain)
+			{
+				item.file.uploadStatus = status;
+			}
 			item.__progressBar = BX(item.id + 'Progress');
 			item.__progressBarWidth = 5;
 			this.agent.submit();
+		},
+		__applyTemplate : function(html, sources)
+		{
+			// A single pass with a replacer function: the inserted values are never scanned for tokens again,
+			// and the $ sequences of a replacement string are not expanded.
+			return html.replace(/#([A-Za-z0-9_]+)#/g, function(token, key) {
+				var lowerKey = key.toLowerCase(), source, ii, jj;
+				for (ii = 0; ii < sources.length; ii++)
+				{
+					source = sources[ii];
+					if (!source || typeof source != "object")
+					{
+						continue;
+					}
+					for (jj in source)
+					{
+						if (source.hasOwnProperty(jj) && jj.toLowerCase() === lowerKey)
+						{
+							return BX.util.htmlspecialchars(source[jj]);
+						}
+					}
+				}
+				return token;
+			});
+		},
+		__formatPhrase : function(code, fileName)
+		{
+			return String(BX.message(code)).replace(/#FILE_NAME#/g, function() { return fileName; });
+		},
+		__markupRow : function(row, item, state)
+		{
+			if (!BX(row))
+			{
+				return;
+			}
+			var
+				labels = {
+					Cancel : (state == 'new' ? 'DFU_CANCEL_UPLOAD_ARIA' : 'DFU_REMOVE_FROM_LIST_ARIA'),
+					Restore : 'DFU_RETRY_UPLOAD_ARIA',
+					Replace : 'DFU_REPLACE_FILE_ARIA'
+				},
+				suffix, node,
+				nameNode = BX.findChild(row, {attribute: { id : item.id + 'Name'} }, true),
+				progressBar = BX.findChild(row, {attribute: { id : item.id + 'Progress'} }, true);
+			for (suffix in labels)
+			{
+				if (labels.hasOwnProperty(suffix))
+				{
+					node = BX.findChild(row, {attribute: { id : item.id + suffix} }, true);
+					if (node)
+					{
+						node.setAttribute("aria-label", this.__formatPhrase(labels[suffix], item.name));
+					}
+				}
+			}
+			if (!nameNode)
+			{
+				// the row is drawn by this script, not by core_uploader: its name node gets the id
+				nameNode = BX.findChild(row, {className : 'bx-disk-popup-upload-file-progress-filename'}, true);
+				if (nameNode)
+				{
+					nameNode.setAttribute("id", item.id + 'Name');
+				}
+			}
+			if (progressBar && nameNode)
+			{
+				progressBar.setAttribute("aria-labelledby", item.id + 'Name');
+			}
 		},
 		__checkButton : function()
 		{
@@ -821,12 +976,103 @@
 				number = BX(this.CID + 'Number'),
 				count = BX(this.CID + 'Count');
 
+			// the counter is a live region: it is written only when its value changes
 			if (button)
-				BX.adjust(button, {props : {disabled : (this.counter.uploading.length > 0)}});
-			if (number)
-				number.innerHTML = this.counter.uploaded.length;
-			if (count)
-				count.innerHTML = this.counter.all.length;
+				button.setAttribute('aria-disabled', String(this.counter.uploading.length > 0));
+			if (number && number.textContent !== String(this.counter.uploaded.length))
+				number.textContent = this.counter.uploaded.length;
+			if (count && count.textContent !== String(this.counter.all.length))
+				count.textContent = this.counter.all.length;
+		},
+		__isHiddenInPanel : function(node, panel)
+		{
+			for (; node && node !== panel; node = node.parentNode)
+			{
+				if (BX.hasClass(node, 'bx-hide-button'))
+				{
+					return true;
+				}
+			}
+			return false;
+		},
+		__getUploadMoreTarget : function()
+		{
+			var
+				container = (this.popup ? this.popup.popupContainer : null),
+				panel = (container ? BX.findChild(container, {className : 'bx-disk-popup-buttons'}, true) : null),
+				inputId = (this.agent && this.agent.fileInput ? this.agent.fileInput.getAttribute("id") : null),
+				nodes, ii;
+			if (!panel)
+			{
+				return container;
+			}
+			nodes = panel.getElementsByTagName('LABEL');
+			for (ii = 0; ii < nodes.length; ii++)
+			{
+				if (inputId && nodes[ii].getAttribute("for") === inputId)
+				{
+					if (!this.__isHiddenInPanel(nodes[ii], panel))
+					{
+						return nodes[ii];
+					}
+					break;
+				}
+			}
+			// "Upload more" is hidden by its class in the business process branch: the first visible control
+			nodes = panel.getElementsByTagName('*');
+			for (ii = 0; ii < nodes.length; ii++)
+			{
+				if (nodes[ii].tabIndex >= 0 && !this.__isHiddenInPanel(nodes[ii], panel))
+				{
+					return nodes[ii];
+				}
+			}
+			return container;
+		},
+		__isRowFocused : function(row)
+		{
+			return !!(row && document.activeElement && row.contains(document.activeElement));
+		},
+		__restoreRowFocus : function(TR, wasFocused, toFirstButton)
+		{
+			if (!wasFocused)
+			{
+				return;
+			}
+			var target = (toFirstButton && TR ? TR.getElementsByTagName('BUTTON')[0] : null);
+			target = (target || this.__getUploadMoreTarget());
+			if (target)
+			{
+				target.focus();
+			}
+		},
+		__focusAfterRowDelete : function(row)
+		{
+			if (!this.__isRowFocused(row))
+			{
+				return;
+			}
+			var target = null, sibling, buttons, directions = ['nextSibling', 'previousSibling'], ii;
+			for (ii = 0; ii < directions.length && !target; ii++)
+			{
+				for (sibling = row[directions[ii]]; sibling && !target; sibling = sibling[directions[ii]])
+				{
+					if (
+						sibling.nodeType === 1
+						&& sibling.tagName === 'TR'
+						&& !BX.hasClass(sibling, 'bx-disk-popup-upload-file-delete-event')
+					)
+					{
+						buttons = sibling.getElementsByTagName('BUTTON');
+						target = (buttons.length > 0 ? buttons[0] : null);
+					}
+				}
+			}
+			target = (target || this.__getUploadMoreTarget());
+			if (target)
+			{
+				target.focus();
+			}
 		},
 		__bindEventsToNode : function(row, item)
 		{

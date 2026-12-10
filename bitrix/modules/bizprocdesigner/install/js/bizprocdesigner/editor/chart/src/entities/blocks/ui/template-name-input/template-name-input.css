@@ -39,6 +39,13 @@
 	border-bottom: 1px solid var(--ui-color-base-6);
 }
 
+/* The portal template drops the outline of every input, so the field draws its focus itself. */
+.ui-top-panel-editable-title-edit-input:focus-visible
+{
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
 .ui-top-panel-editable-title-edit-box
 {
 	padding-left: var(--ui-space-inset-xs);

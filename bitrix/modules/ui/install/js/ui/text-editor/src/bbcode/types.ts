@@ -52,4 +52,4 @@ export type BBCodeExportFormatFn = (lexicalNode: TextNode, node: BBCodeNode) => 
 export type BBCodeExportMap = Map<BBCodeExportType, BBCodeExportFn>;
 export type BBCodeExportType = BBCodeExportNodeType | BBCodeExportFormat;
 export type BBCodeExportNodeType = string;
-export type BBCodeExportFormat = 'text:bold' | 'text:italic' | 'text:strikethrough' | 'text:underline';
+export type BBCodeExportFormat = 'text:code' | 'text:bold' | 'text:italic' | 'text:strikethrough' | 'text:underline';

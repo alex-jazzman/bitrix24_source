@@ -18,6 +18,7 @@ export type PickerOptions = {
 	onSelect: () => {},
 	popupContainer?: HTMLElement,
 	analyticLabel: string;
+	feature?: string;
 	onTariffRestriction: Function;
 	saveImages: boolean;
 };

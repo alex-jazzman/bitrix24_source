@@ -5,6 +5,7 @@ jn.define('im/messenger/view/dialog/text-field', (require, exports, module) => {
 	const {
 		EventFilterType,
 		EventType,
+		ScheduledMessageEntryPointId,
 	} = require('im/messenger/const');
 
 	const { Feature } = require('im/messenger/lib/feature');
@@ -169,6 +170,9 @@ jn.define('im/messenger/view/dialog/text-field', (require, exports, module) => {
 					spotlightIds: {
 						sendButton: 'sendButtonRef',
 						attachButton: 'attachButton',
+						// a button of the inputButtons model is a target of the spotlight only after
+						// its own id is registered here, the way the built-in buttons above are
+						[ScheduledMessageEntryPointId.inputButton]: ScheduledMessageEntryPointId.inputButton,
 					},
 				});
 				this.stateManager.updateState(newState);
@@ -386,6 +390,21 @@ jn.define('im/messenger/view/dialog/text-field', (require, exports, module) => {
 			if (this.isUiAvailable())
 			{
 				this.ui.updateButtons(model);
+			}
+		}
+
+		/**
+		 * @desc Popup menu of the input bar, anchored above the row by the native side. The choice
+		 * comes back as the actionButtonMenuItemTap event with the id of the item, a dismissal as
+		 * actionButtonMenuHidden. No-op on builds without the native contract.
+		 * @param {Array<TextFieldMenuItem>} items
+		 * @param {Array<TextFieldMenuSection>} sections
+		 */
+		showActionButtonPopupMenu(items, sections)
+		{
+			if (this.isUiAvailable())
+			{
+				this.ui.showActionButtonPopupMenu?.(items, sections);
 			}
 		}
 

@@ -1,8 +1,6 @@
 .recyclebin-list-grid-panel {
 	border-bottom: 3px var(--ui-color-palette-gray-05) solid;
 	background: #fff8d5;
-	-webkit-transition: opacity 0.4s ease-in-out;
-	-o-transition: opacity 0.4s ease-in-out;
 	transition: opacity 0.4s ease-in-out;
 	padding: 11px 0;
 }

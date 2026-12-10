@@ -16,6 +16,8 @@ export class GanttService extends RelationService
 			const ganttLinks = mapGanttLinksToModels(taskDto.id, taskDto.ganttLinks);
 			void this.$store.dispatch(`${Model.GanttLinks}/upsertMany`, ganttLinks);
 		});
+
+		return tasks;
 	}
 
 	async checkDependence(ganttLink: GanttLinkModel): Promise<?string>
@@ -62,7 +64,7 @@ export class GanttService extends RelationService
 		return null;
 	}
 
-	async updateDependence(ganttLink: GanttLinkModel): Promise<void>
+	async updateDependence(ganttLink: GanttLinkModel): Promise<?string>
 	{
 		void this.$store.dispatch(`${Model.GanttLinks}/upsert`, ganttLink);
 

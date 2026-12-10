@@ -7,11 +7,14 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 use Bitrix\Bizproc\Activity\PropertiesDialog;
 use Bitrix\Bizproc\FieldType;
+use Bitrix\Main\ArgumentException;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Page\Asset;
 use Bitrix\Main\UI\Extension;
 use Bitrix\Main\Web\Json;
 use Bitrix\Main\Localization\Loc;
+use Bitrix\Sign\Config\Feature;
+use Bitrix\Sign\Service\Container;
 
 if (!Loader::includeModule('sign'))
 {
@@ -24,8 +27,69 @@ Asset::getInstance()->addCss(getLocalPath('activities/bitrix/signb2edocumentacti
 /**
  * @var PropertiesDialog $dialog
  */
+$employeeText = $dialog->getRuntimeData()['employeeText'] ?? null;
 $templateId = (string)$dialog->getCurrentValue(CBPSignB2EDocumentActivity::PARAM_TEMPLATE_ID);
 $isSubscriptionEnabled = (string)$dialog->getCurrentValue(CBPSignB2EDocumentActivity::PARAM_IS_SUBSCRIPTION_ENABLED) === 'Y';
+$isStageOrderEnabled = Feature::instance()->isKedoStageReorderEnabled();
+$employeeGroupsValue = (string)$dialog->getCurrentValue(CBPSignB2EDocumentActivity::PARAM_EMPLOYEE_GROUPS);
+$employeeGroups = [];
+if ($employeeGroupsValue !== '')
+{
+	try
+	{
+		$decodedEmployeeGroups = Json::decode($employeeGroupsValue);
+	}
+	catch (ArgumentException)
+	{
+		$decodedEmployeeGroups = null;
+	}
+
+	if (is_array($decodedEmployeeGroups) && array_is_list($decodedEmployeeGroups))
+	{
+		$employeeGroups = $decodedEmployeeGroups;
+		foreach ($employeeGroups as $employeeGroup)
+		{
+			if (
+				!is_array($employeeGroup)
+				|| !is_int($employeeGroup['id'] ?? null)
+				|| $employeeGroup['id'] < 1
+				|| !is_string($employeeGroup['title'] ?? null)
+			)
+			{
+				$employeeGroups = [];
+
+				break;
+			}
+		}
+	}
+}
+$availableEmployeeGroupTitles = [];
+$employeeGroupIds = array_map(static fn(array $group): int => (int)$group['id'], $employeeGroups);
+if ($employeeGroupIds !== [])
+{
+	$signersListService = Container::instance()->getSignersListService();
+	foreach ($signersListService->listByIds($employeeGroupIds) as $employeeGroup)
+	{
+		if ($signersListService->isRejectedList((int)$employeeGroup->id))
+		{
+			continue;
+		}
+
+		$availableEmployeeGroupTitles[(int)$employeeGroup->id] = $employeeGroup->title;
+	}
+}
+$employeeGroups = array_map(
+	static function (array $group) use ($availableEmployeeGroupTitles): array {
+		$id = (int)$group['id'];
+
+		return [
+			'id' => $id,
+			'title' => $availableEmployeeGroupTitles[$id] ?? (string)$group['title'],
+			'available' => isset($availableEmployeeGroupTitles[$id]),
+		];
+	},
+	$employeeGroups,
+);
 
 Extension::load([
 	'ui.forms',
@@ -35,8 +99,14 @@ Extension::load([
 ]);
 
 /** @var \Bitrix\Bizproc\Activity\PropertiesDialog $dialog */
-foreach ($dialog->getMap() as $fieldId => $field): ?>
-	<tr class="sign-bp-properties-dialog-tr">
+foreach ($dialog->getMap() as $fieldId => $field):
+	if (($field['Hidden'] ?? false) === true)
+	{
+		continue;
+	}
+	$isEditorRowHidden = $isStageOrderEnabled && $fieldId === CBPSignB2EDocumentActivity::PARAM_EDITOR;
+	?>
+	<tr class="sign-bp-properties-dialog-tr"<?php if ($isEditorRowHidden): ?> hidden<?php endif; ?>>
 		<td align="right" width="40%">
 			<?php if ($fieldId !== CBPSignB2EDocumentActivity::PARAM_IS_SUBSCRIPTION_ENABLED): ?>
 				<span class="adm-required-field"><?= htmlspecialcharsbx((string)($field['Name'] ?? null)) ?>:
@@ -71,8 +141,12 @@ foreach ($dialog->getMap() as $fieldId => $field): ?>
 				{
 					$renderField['Type'] = FieldType::STRING;
 				}
+				$renderValue = $fieldId === CBPSignB2EDocumentActivity::PARAM_EMPLOYEE && $employeeText !== null
+					? []
+					: null
+				;
 				?>
-				<?= $dialog->renderFieldControl(field: $renderField, renderMode: $renderMode) ?>
+				<?= $dialog->renderFieldControl(field: $renderField, value: $renderValue, renderMode: $renderMode) ?>
 			<?php endif; ?>
 		</td>
 	</tr>
@@ -97,6 +171,8 @@ foreach ($dialog->getMap() as $fieldId => $field): ?>
 			formName: '<?= (string)CUtil::JSEscape($dialog->getFormName()) ?>',
 			buttonNode: document.getElementById('bizproc-automation-popup-btn-create-template'),
 			templateId:'<?= (string)CUtil::JSEscape($templateId) ?>',
+			employeeGroups: <?= Json::encode($employeeGroups) ?>,
+			employeeText: <?= Json::encode($employeeText) ?>,
 		}).init();
 		BX.UI.Hint.init(BX('.sign-bp-properties-dialog-tr'));
 	});

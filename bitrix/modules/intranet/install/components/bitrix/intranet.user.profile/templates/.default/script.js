@@ -57,6 +57,7 @@
 			});
 
 			BX.ready(() => {
+				this.loadRegistrationData();
 				this.tagsManagerInstance = new namespace.Tags({
 					managerInstance: this,
 					inputNode: document.getElementById('intranet-user-profile-tags-input'),
@@ -117,6 +118,40 @@
 				BX.addCustomEvent('BX.UI.EntityEditorAjax:onSubmit', BX.proxy((fields) => {
 					this.userFullName = fields.FULL_NAME;
 				}, this));
+			});
+		},
+
+		loadRegistrationData()
+		{
+			const container = BX('intranet-user-profile-registration-content');
+			const loaderNode = BX('intranet-user-profile-registration-loader');
+			const emailNode = BX('intranet-user-profile-registration-email');
+			const phoneNode = BX('intranet-user-profile-registration-phone');
+			if (!container || !loaderNode || !emailNode || !phoneNode)
+			{
+				return;
+			}
+
+			const loader = this.showLoader({ node: loaderNode, loader: null });
+			BX.ajax.runComponentAction(this.componentName, 'getRegistrationData', {
+				signedParameters: this.signedParameters,
+				mode: 'class',
+			}).then((response) => {
+				this.hideLoader({ loader });
+				if (BX.Type.isString(response.data?.email) && response.data.email.trim() !== '')
+				{
+					emailNode.textContent = response.data.email;
+				}
+				if (BX.Type.isString(response.data?.phone) && response.data.phone.trim() !== '')
+				{
+					phoneNode.textContent = response.data.phone;
+				}
+				BX.Dom.removeClass(container, '--registration-loading');
+				BX.Dom.attr(container, 'aria-busy', 'false');
+			}).catch(() => {
+				this.hideLoader({ loader });
+				BX.Dom.removeClass(container, '--registration-loading');
+				BX.Dom.attr(container, 'aria-busy', 'false');
 			});
 		},
 

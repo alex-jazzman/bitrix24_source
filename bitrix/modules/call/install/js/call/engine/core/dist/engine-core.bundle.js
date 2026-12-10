@@ -61,7 +61,8 @@ this.BX.Call.EngineProviders = this.BX.Call.EngineProviders || {};
 
 	const coreCapabilities = {
 		getUserLimit: () => 0,
-		isWebRTCSupported: () => false
+		isWebRTCSupported: () => false,
+		isClassicChatCall: () => false
 	};
 
 	const coreRecentCallsSource = {

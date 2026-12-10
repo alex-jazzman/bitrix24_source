@@ -3,6 +3,8 @@
  */
 jn.define('layout/ui/entity-editor/control/section/toggle-button', (require, exports, module) => {
 	const AppTheme = require('apptheme');
+	const { Typography } = require('tokens');
+
 	/**
 	 * @class ToggleButton
 	 */
@@ -82,7 +84,7 @@ jn.define('layout/ui/entity-editor/control/section/toggle-button', (require, exp
 		},
 		toggleModeButtonText: {
 			color: AppTheme.colors.base4,
-			fontSize: 12,
+			fontSize: Typography.text6.getValue().fontSize,
 		},
 	};
 

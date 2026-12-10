@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_core, ui_vue3, ui_vue3_directives_hint) {
+(function (exports, main_core, ui_vue3, ui_vue3_directives_hint, tasks_v2_lib_focusVisible) {
 	'use strict';
 
 	const URL_REGEXP = /((https?:\/\/(www\.)?)|(www\.))[\w#%+.:=@~-]{1,256}\.[\d()A-Za-z]{1,6}\b([\w#%&()+./:=?@[\]~-]*)(?<![%()+.:\]-])/;
@@ -27,6 +27,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	const GrowingTextArea = ui_vue3.defineComponent({
 		name: 'GrowingTextArea',
 		directives: {
+			focusVisible: tasks_v2_lib_focusVisible.focusVisible,
 			hint: ui_vue3_directives_hint.hint
 		},
 		props: {
@@ -77,6 +78,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			editButtonLabel: {
 				type: String,
 				default: ''
+			},
+			initialFocusVisible: {
+				type: Boolean,
+				default: true
 			}
 		},
 		emits: ['update:modelValue', 'input', 'focus', 'blur', 'emptyFocus', 'emptyBlur', 'enterBlur', 'linkClick'],
@@ -142,7 +147,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		mounted() {
 			requestAnimationFrame(() => {
 				if (this.isEmpty) {
-					this.focusToEnd();
+					this.focusToEnd(this.initialFocusVisible ? {} : {
+						focusVisible: false
+					});
 				}
 				this.overflowing = this.isOverflowing();
 				void this.adjustTextareaHeight();
@@ -249,7 +256,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				main_core.Dom.style(textarea, 'height', `${height}px`);
 				main_core.Dom.style(textarea, 'maxHeight', `${maxHeight}px`);
 			},
-			focusToEnd() {
+			focusToEnd(options) {
 				const textarea = this.$refs.textarea;
 				if (!textarea) {
 					return;
@@ -258,7 +265,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					return;
 				}
 				textarea.focus({
-					preventScroll: true
+					preventScroll: true,
+					...options
 				});
 				textarea.setSelectionRange(textarea.value.length, textarea.value.length);
 				this.scrollToBeginning();
@@ -321,8 +329,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 				if (event.key === 'Escape') {
 					event.target.blur();
-					event.stopPropagation();
 					if (this.hasEditButton) {
+						event.stopPropagation();
 						this.returnFocusToEditTrigger();
 					}
 				}
@@ -348,18 +356,19 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.$emit('focus', event);
 			},
 			async handleBlur(event) {
-				if (!this.$refs.textarea) {
+				const textarea = this.$refs.textarea;
+				if (!textarea) {
 					return;
+				}
+				const value = textarea.value.trim();
+				if (value !== this.modelValue) {
+					this.$emit('update:modelValue', value);
 				}
 				if (!this.overflowing) {
 					await this.adjustTextareaHeight();
 					this.scrollToBeginning();
 				}
-				const value = this.$refs.textarea.value.trim();
-				if (value !== this.modelValue) {
-					this.$emit('update:modelValue', value);
-				}
-				this.$refs.textarea.value = value;
+				textarea.value = value;
 				if (value === '') {
 					this.$emit('emptyBlur');
 				}
@@ -401,6 +410,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			</div>
 			<textarea
 				v-else
+				v-focus-visible
 				class="b24-growing-text-area-edit"
 				data-testid="tasks-growing-text-area-input"
 				rows="1"
@@ -427,5 +437,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 
 	exports.GrowingTextArea = GrowingTextArea;
 
-})(this.BX.Tasks.V2.Component.Elements = this.BX.Tasks.V2.Component.Elements || {}, BX, BX.Vue3, BX.Vue3.Directives);
+})(this.BX.Tasks.V2.Component.Elements = this.BX.Tasks.V2.Component.Elements || {}, BX, BX.Vue3, BX.Vue3.Directives, BX.Tasks.V2.Lib);
 //# sourceMappingURL=growing-text-area.bundle.js.map

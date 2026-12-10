@@ -22,6 +22,7 @@ use Bitrix\Main\Type\DateTime;
  * <li> DOCUMENT_ID int mandatory unique
  * <li> BODY text mandatory
  * <li> UPDATED_AT datetime mandatory
+ * <li> TITLE text optional
  * </ul>
  *
  * DO NOT WRITE ANYTHING BELOW THIS
@@ -78,6 +79,13 @@ final class NoteDocumentSearchTable extends DataManager
 				[
 					'required' => true,
 					'default_value' => static fn() => new DateTime(),
+				],
+			),
+			// Encoded in SearchIndexEntryMapper like BODY; NULL means the title is not indexed yet.
+			new TextField(
+				'TITLE',
+				[
+					'nullable' => true,
 				],
 			),
 			new Reference(

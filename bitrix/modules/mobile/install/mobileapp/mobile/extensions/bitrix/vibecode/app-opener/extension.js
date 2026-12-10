@@ -8,6 +8,14 @@ jn.define('vibecode/app-opener', (require, exports, module) => {
 		openAppPage,
 		openInApp,
 	} = require('vibecode/app-opener/src/open-in-app');
+	const {
+		catalogSource,
+		finishCatalogLaunch,
+		normalizeCatalogSource,
+		sendCatalogEvent,
+		startCatalogLaunch,
+	} = require('vibecode/app-opener/src/analytics');
+	const { VibeCodeAppSource } = require('vibecode/app-opener/source');
 
 	const RECORD_OPEN_ACTION = 'vibecodeconnector.Catalog.recordOpen';
 
@@ -62,11 +70,13 @@ jn.define('vibecode/app-opener', (require, exports, module) => {
 				return createFailureOutcome();
 			}
 
+			const launch = startCatalogLaunch(catalogItemId, options?.source);
 			const registrationPromise = VibeCodeAppOpener.recordOpen(catalogItemId);
+			let navigationStarted = false;
 
 			try
 			{
-				openAppPage(catalogItemId, { title: options?.title });
+				navigationStarted = openAppPage(catalogItemId, { title: options?.title });
 			}
 			catch (error)
 			{
@@ -75,9 +85,26 @@ jn.define('vibecode/app-opener', (require, exports, module) => {
 				console.error('[vibecode/app-opener] failed to open app page', error);
 			}
 
-			return registrationPromise;
+			return registrationPromise.then((outcome) => {
+				finishCatalogLaunch(
+					launch,
+					outcome?.isSuccess === true && navigationStarted ? 'success' : 'error',
+				);
+
+				return outcome;
+			});
 		}
 	}
 
-	module.exports = { VibeCodeAppOpener, openAppPage, openInApp };
+	module.exports = {
+		VibeCodeAppOpener,
+		VibeCodeAppSource,
+		catalogSource,
+		finishCatalogLaunch,
+		normalizeCatalogSource,
+		openAppPage,
+		openInApp,
+		sendCatalogEvent,
+		startCatalogLaunch,
+	};
 });

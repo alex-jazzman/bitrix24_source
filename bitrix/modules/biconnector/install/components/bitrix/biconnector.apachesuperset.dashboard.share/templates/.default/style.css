@@ -1,6 +1,9 @@
-.biconnector-dashboard__loader--ready {
-	height: calc(100vh - 58px);
-	max-height: calc(100vh - 58px);
+/* The frame takes the rest of the page under the header, whatever height the header has. */
+#dashboard .biconnector-dashboard__loader--ready {
+	flex: 1;
+	min-height: 0;
+	height: auto;
+	max-height: none;
 	overflow: hidden;
 }
 
@@ -19,6 +22,8 @@
 
 
 .dashboard-header-selector-text {
+	margin: 0;
+	font: inherit;
 	font-weight: 500;
 	font-size: 19px;
 	line-height: 26px;
@@ -30,6 +35,10 @@
 	text-overflow: ellipsis;
 	flex-shrink: 1;
 	min-width: 0;
+}
+
+.dashboard-header-selector-text:focus {
+	outline: none;
 }
 
 .biconnector-share__popup {
@@ -70,10 +79,6 @@
 	height: 14px;
 }
 
-.biconnector-share__input-wrapper .ui-system-input-label:not(.--error) {
-	display: none;
-}
-
 .biconnector-share__popup-character {
 	width: 261px;
 	height: 181px;
@@ -81,6 +86,12 @@
 	background-size: contain;
 	background-repeat: no-repeat;
 	background-position: center;
+}
+
+@media (max-height: 400px) {
+	.biconnector-share__popup-character {
+		display: none;
+	}
 }
 
 .biconnector-share__popup-title {
@@ -116,7 +127,7 @@
 	margin-bottom: 8px;
 	font-size: 13px;
 	line-height: 18px;
-	color: var(--ui-color-accent-main-alert, #FF5752);
+	color: var(--ui-color-red-80);
 	text-align: center;
 }
 
@@ -125,8 +136,7 @@
 	margin-bottom: 13px;
 }
 
-.biconnector-share__field-label--required::after {
-	content: ' *';
+.biconnector-share__field-required-mark {
 	color: var(--ui-color-accent-main-alert, #FF5752);
 }
 
@@ -141,6 +151,12 @@
 	justify-content: center;
 }
 
+/* The waiting state of ui.buttons drops the outline of the focus, which stays on the button during the request */
+.biconnector-share__popup-footer--centered .ui-btn.ui-btn-wait:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
 .biconnector-share__not-found-icon {
 	width: 218px;
 	height: 151px;
@@ -153,6 +169,11 @@
 .biconnector-share__hint--not-found .biconnector-dashboard__hint_title {
 	color: var(--ui-color-base-2, #525C69);
 	font-weight: 400;
+}
+
+.biconnector-share__hint--not-found .biconnector-dashboard__hint_desc {
+	color: var(--ui-color-base-2, #525C69);
+	max-width: 350px;
 }
 
 .biconnector-share__error-icon {
@@ -174,3 +195,38 @@
 	max-width: 350px;
 }
 
+@media (max-width: 600px) {
+	.popup-window.ui-system-dialog:has(.biconnector-share__popup) {
+		width: calc(100vw - 32px) !important;
+		max-width: calc(100vw - 32px) !important;
+		min-width: 0 !important;
+	}
+
+	.biconnector-share__popup--centered {
+		padding: 24px 16px;
+	}
+}
+
+/* A low window: the stub of a state scrolls inside the skeleton instead of being cut. */
+@media (max-height: 400px) {
+	#dashboard .biconnector-dashboard__hint_container {
+		top: 0;
+		height: 100%;
+		max-width: 100%;
+		transform: translateX(-50%);
+		justify-content: flex-start;
+		overflow-y: auto;
+	}
+
+	#dashboard .biconnector-dashboard__hint {
+		flex-shrink: 0;
+		height: auto;
+		min-height: 100%;
+	}
+}
+
+@media (forced-colors: active) {
+	.biconnector-share__popup-footer--centered .ui-btn.ui-btn-wait:focus-visible {
+		outline-color: Highlight;
+	}
+}

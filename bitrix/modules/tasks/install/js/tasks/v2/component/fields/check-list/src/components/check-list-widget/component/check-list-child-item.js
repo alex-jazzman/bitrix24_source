@@ -4,19 +4,23 @@ import { EventEmitter } from 'main.core.events';
 import { BLine } from 'ui.system.skeleton.vue';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
+import { hint, type HintParams } from 'ui.vue3.directives.hint';
 import { type VueUploaderAdapter } from 'ui.uploader.vue';
 
 import { type UserFieldWidgetOptions } from 'disk.uploader.user-field-widget';
 
+import 'tasks.v2.component.elements.hint';
 import { EventName, Model } from 'tasks.v2.const';
-import { UserAvatarList } from 'tasks.v2.component.elements.user-avatar-list';
+import { type CheckListItemLink } from 'tasks.v2.model.check-list';
 import { EntityTypes, fileService } from 'tasks.v2.provider.service.file-service';
 import { highlighter } from 'tasks.v2.lib.highlighter';
 import { DiskUserFieldWidgetComponent } from 'tasks.v2.component.elements.user-field-widget-component';
 
 import { CheckListFormattingLayer } from '../../check-list-formatting/check-list-formatting-layer';
+import { CheckListLinkChip } from '../../check-list-link-chip/check-list-link-chip';
 import { CheckListItemMixin } from './check-list-item-mixin';
 import { CheckListCheckbox } from './check-list-checkbox';
+import { CheckListItemParticipants } from './check-list-item-participants';
 
 // @vue/component
 export const CheckListChildItem = {
@@ -25,10 +29,12 @@ export const CheckListChildItem = {
 		BIcon,
 		BLine,
 		CheckListFormattingLayer,
-		UserAvatarList,
+		CheckListLinkChip,
+		CheckListItemParticipants,
 		CheckListCheckbox,
 		UserFieldWidgetComponent: DiskUserFieldWidgetComponent,
 	},
+	directives: { hint },
 	mixins: [
 		CheckListItemMixin,
 	],
@@ -55,6 +61,7 @@ export const CheckListChildItem = {
 		'itemPointerEnter',
 		'itemPointerLeave',
 		'panelTab',
+		'unlinkTask',
 	],
 	setup(props: Object): { uploaderAdapter: VueUploaderAdapter }
 	{
@@ -99,6 +106,14 @@ export const CheckListChildItem = {
 		{
 			return this.hasUsers || this.hasFilesAttach;
 		},
+		hasAttachRow(): boolean
+		{
+			return this.hasAttachments || this.link !== null;
+		},
+		hasAttachMeta(): boolean
+		{
+			return this.hasUsers || this.link !== null;
+		},
 		hasFilesAttach(): boolean
 		{
 			return (
@@ -119,6 +134,36 @@ export const CheckListChildItem = {
 			}
 
 			return this.files.length;
+		},
+		link(): ?CheckListItemLink
+		{
+			return this.item?.link ?? null;
+		},
+		// The flag is the right of the server, the client recalculates none of it; the group mode owns the row click.
+		// The preview keeps the button: the entity panel that used to carry this action is raised there too, and the
+		// click of the row it would otherwise open is stopped at the button itself.
+		canUnlinkTask(): boolean
+		{
+			return this.link !== null && this.item?.actions?.unlink === true && !this.groupMode;
+		},
+		unlinkTooltip(): Function
+		{
+			return (): HintParams => ({
+				text: this.loc('TASKS_V2_CHECK_LIST_ITEM_UNLINK_HINT'),
+				timeout: 500,
+				popupOptions: {
+					className: 'tasks-hint',
+					background: 'var(--ui-color-bg-content-inapp)',
+					darkMode: false,
+					padding: 6,
+					bindOptions: {
+						forceBindPosition: true,
+						forceTop: true,
+						position: 'top',
+					},
+					targetContainer: document.body,
+				},
+			});
 		},
 		toggleable(): boolean
 		{
@@ -162,7 +207,7 @@ export const CheckListChildItem = {
 			const removedIds = prevIds.filter((id) => !nextIdSet.has(id));
 			if (removedIds.length > 0)
 			{
-				this.fileService.remove(removedIds);
+				this.fileService.remove(removedIds, { synchronize: true });
 			}
 		},
 	},
@@ -289,6 +334,12 @@ export const CheckListChildItem = {
 				return;
 			}
 
+			// The chip opens the derived task itself, so the row must not react to the same click.
+			if (this.$refs.linkChip?.$el?.contains(event.target))
+			{
+				return;
+			}
+
 			if (this.groupMode)
 			{
 				this.toggleGroupModeSelected();
@@ -370,13 +421,18 @@ export const CheckListChildItem = {
 					v-if="item.isImportant"
 					class="check-list-widget-child-item-important"
 				>
-					<BIcon :name="Outline.FIRE_SOLID" aria-hidden="true"/>
+					<BIcon
+						:name="Outline.FIRE_SOLID"
+						color="var(--tasks-check-list-important-icon-color)"
+						aria-hidden="true"
+					/>
 				</div>
 				<CheckListFormattingLayer
 					ref="growingTextArea"
 					class="check-list-widget-child-item-title"
 					:data-check-list-id="'check-list-child-item-title-' + item.id"
 					:modelValue="item.title"
+					:hasTitleOverride="editorTitle.trim() !== ''"
 					:placeholder="loc('TASKS_V2_CHECK_LIST_ITEM_PLACEHOLDER')"
 					:keyboardInstructions="loc('TASKS_V2_CHECK_LIST_ITEM_KEYBOARD_INSTRUCTIONS')"
 					:readonly="textReadOnly"
@@ -408,19 +464,44 @@ export const CheckListChildItem = {
 				</template>
 				<div v-else class="check-list-widget-child-item-action-stub"/>
 			</div>
-			<template v-if="hasAttachments">
-				<div class="check-list-widget-item-attach">
-					<div v-if="hasUsers" class="check-list-widget-item-attach-users">
-						<div v-if="hasAccomplices" class="check-list-widget-item-attach-users-list">
-							<BIcon :name="Outline.GROUP" aria-hidden="true"/>
-							<UserAvatarList :users="accomplices"/>
+			<template v-if="hasAttachRow">
+				<div
+					class="check-list-widget-item-attach"
+					:class="{
+						'--no-drag': readOnly,
+						'--important': item.isImportant,
+					}"
+				>
+					<div v-if="hasAttachMeta" class="check-list-widget-item-attach-meta print-ignore">
+						<div v-if="link" class="check-list-widget-item-attach-link">
+							<CheckListLinkChip
+								ref="linkChip"
+								class="check-list-widget-child-item-link"
+								:link
+								:interactive="!groupMode"
+							/>
+							<button
+								v-if="canUnlinkTask"
+								v-hint="unlinkTooltip"
+								type="button"
+								class="check-list-widget-child-item-unlink"
+								data-testid="tasks-check-list-link-unlink"
+								:aria-label="loc('TASKS_V2_CHECK_LIST_ITEM_UNLINK_HINT')"
+								@click.stop="$emit('unlinkTask', id)"
+							>
+								<BIcon :name="Outline.UNLINK" :size="20"/>
+							</button>
 						</div>
-						<div v-if="hasAuditors" class="check-list-widget-item-attach-users-list">
-							<BIcon :name="Outline.OBSERVER" aria-hidden="true"/>
-							<UserAvatarList :users="auditors"/>
+						<div v-if="hasUsers" class="check-list-widget-item-attach-users">
+							<CheckListItemParticipants v-if="hasAccomplices" :item type="accomplices"/>
+							<CheckListItemParticipants v-if="hasAuditors" :item type="auditors"/>
 						</div>
 					</div>
-					<div v-if="hasUsers" class="check-list-widget-item-attach-users-print">
+					<div
+						v-if="hasUsers"
+						class="check-list-widget-item-attach-users-print"
+						data-testid="tasks-check-list-item-participants-print"
+					>
 						<div v-if="hasAccomplices" class="check-list-widget-item-attach-users-print-group">{{ accomplicesLabel }}</div>
 						<div v-if="hasAuditors" class="check-list-widget-item-attach-users-print-group">{{ auditorsLabel }}</div>
 					</div>

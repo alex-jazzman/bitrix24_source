@@ -446,25 +446,42 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	}
 
-	const ESCAPE_PATTERN = /\\([!#()*+.>[\\\]_`{|}~\-])/g;
+	// Character classes the Markdown rules read around a delimiter.
 
-	// Built from the same constants used to protect, so the protect/restore pair can
-	// never drift (parallels CodeProtector / restoreInlineCode).
-	const ESCAPE_PLACEHOLDER_PATTERN = new RegExp(`${MARKDOWN_ESCAPE_PREFIX}(\\d+)${MARKDOWN_PLACEHOLDER_SUFFIX}`, 'g');
+	// A non-ASCII letter or digit = \p{L}∪\p{N}. The web runtime supports Unicode property escapes, so
+	// we use them directly (no bundle-heavy range table). The mobile copy bakes the equivalent ranges
+	// instead, because the Android runtime has no property escapes — that table belongs to the mobile
+	// bundle only, not this web one.
+	const NON_ASCII_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
-	// Emphasis delimiters are the only escapes that also show up inside symbol art like
-	// the shrug ¯\_(ツ)_/¯. When such a delimiter sits between two "art" characters
-	// (non-word AND non-space) the backslash is part of the drawing, not an escape, so
-	// keep it literal; the placeholder still neutralises the delimiter so no emphasis
-	// forms. A word- or space-adjacent \_ / \* / \~ (and any other escape) stays an
-	// ordinary text escape — backslash dropped, as CommonMark.
-	const EMPHASIS_ESCAPES = new Set(['_', '*', '~']);
+	// `char` is one code point (one or two UTF-16 units), as returned by codePointEndingAt/StartingAt.
+	// ASCII is decided by cheap code ranges; an empty string is not a letter or digit.
+	function isLetterOrDigit(char) {
+		if (!char) {
+			return false;
+		}
+		const code = char.codePointAt(0);
+		if (code < 0x80) {
+			return code >= 48 && code <= 57 || code >= 65 && code <= 90 || code >= 97 && code <= 122;
+		}
+		return NON_ASCII_LETTER_OR_DIGIT.test(char);
+	}
 
-	// A non-ASCII word char = a Unicode letter or digit. The web runtime supports Unicode property
-	// escapes, so we use \p{L}/\p{N} directly (no bundle-heavy range table). The mobile copy of this
-	// file bakes the equivalent \p{L}∪\p{N} ranges instead, because the Android runtime has no property
-	// escapes (see inline-rules.js) — that table belongs to the mobile bundle only, not this web one.
-	const NON_ASCII_WORD_CHAR = /[\p{L}\p{N}]/u;
+	// A decimal digit of any script = \p{Nd} (0-9, Eastern Arabic, Devanagari, fullwidth, ...). Numbers
+	// that are not decimal digits (², ½, ①, Ⅻ) are letters or digits but not decimal digits.
+	const NON_ASCII_DECIMAL_DIGIT = /\p{Nd}/u;
+
+	// `char` is one code point, as for isLetterOrDigit; an empty string is not a decimal digit.
+	function isDecimalDigit(char) {
+		if (!char) {
+			return false;
+		}
+		const code = char.codePointAt(0);
+		if (code < 0x80) {
+			return code >= 48 && code <= 57;
+		}
+		return NON_ASCII_DECIMAL_DIGIT.test(char);
+	}
 
 	// A neighbour glyph may be an astral character (a UTF-16 surrogate pair), so classify the whole code
 	// point rather than a lone surrogate half — otherwise a math-bold letter like 𝐀 (a letter) would be
@@ -490,6 +507,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return source[index] ?? '';
 	}
 
+	const ESCAPE_PATTERN = /\\([!#()*+.>[\\\]_`{|}~\-])/g;
+
+	// Built from the same constants used to protect, so the protect/restore pair can
+	// never drift (parallels CodeProtector / restoreInlineCode).
+	const ESCAPE_PLACEHOLDER_PATTERN = new RegExp(`${MARKDOWN_ESCAPE_PREFIX}(\\d+)${MARKDOWN_PLACEHOLDER_SUFFIX}`, 'g');
+
+	// Emphasis delimiters are the only escapes that also show up inside symbol art like
+	// the shrug ¯\_(ツ)_/¯. When such a delimiter sits between two "art" characters
+	// (non-word AND non-space) the backslash is part of the drawing, not an escape, so
+	// keep it literal; the placeholder still neutralises the delimiter so no emphasis
+	// forms. A word- or space-adjacent \_ / \* / \~ (and any other escape) stays an
+	// ordinary text escape — backslash dropped, as CommonMark.
+	const EMPHASIS_ESCAPES = new Set(['_', '*', '~']);
+
 	// "Art" = a visible glyph that is neither a word character (\p{L}/\p{N}) nor whitespace: ASCII
 	// punctuation/symbols, the shrug's ¯, and every Unicode symbol/punctuation glyph. ASCII is decided
 	// by cheap charCode ranges; a non-ASCII neighbour is art iff it is not whitespace and not a word
@@ -505,7 +536,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 
 		// Non-ASCII: Unicode whitespace is content; otherwise art iff it is not a \p{L}/\p{N} word char.
-		return !(/\s/.test(char) || NON_ASCII_WORD_CHAR.test(char));
+		return !(/\s/.test(char) || isLetterOrDigit(char));
 	}
 	class EscapeHandler {
 		#escapes = [];
@@ -847,6 +878,111 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		// Lists ([list]/[list=1]) are handled earlier by convertLists, not here.
 
 		return line;
+	}
+
+	// Italic through a single asterisk: *text* -> [i]text[/i], found in linear time.
+	//
+	// The boundary is normative, not a local implementation choice: the mobile copy of the parser is a
+	// verbatim port of this file, so a divergence is a parity defect. In words, for the asterisks the
+	// caller lets delimit (`canDelimit`; any other asterisk is an ordinary character):
+	// - an opening asterisk is a delimiter followed by a non-whitespace non-delimiter;
+	// - a closing asterisk is a delimiter preceded by a non-whitespace non-delimiter;
+	// - a pair never crosses a line terminator (\n, \r, U+2028, U+2029);
+	// - from an opener the longer pair is tried first: the nearest closer from i+3 on, then the short
+	//   *x*; hence adjacent short pairs glue, a*b*c*d*e -> a[i]b*c[/i]d*e;
+	// - after a pair the search resumes behind its closer.
+	// Formally it is text.replaceAll(/\*([^\s*](?:.*?[^\s*])?)\*/g, '[i]$1[/i]') with the non-delimiting
+	// asterisks read as ordinary characters, per UTF-16 unit like that regex without the u flag. The
+	// regex itself is quadratic on openers without a pair, hence this scanner.
+	// The differential tests of test/functions/markdown-asterisk-italic-scanner.test.js are checked,
+	// this comment is not, so they win on any disagreement.
+	//
+	// No imports on purpose: the module is ported to the mobile parser as is.
+
+	const ASTERISK = '*';
+
+	// The same as /\s/ on one UTF-16 unit.
+	function isRegexWhitespace(code) {
+		return code >= 9 && code <= 13 || code === 32 || code === 0xA0 || code === 0x1680 || code >= 0x2000 && code <= 0x200A || code === 0x2028 || code === 0x2029 || code === 0x202F || code === 0x205F || code === 0x3000 || code === 0xFEFF;
+	}
+
+	// What `.` of a regex without the s flag does not cross.
+	function isLineTerminator(code) {
+		return code === 10 || code === 13 || code === 0x2028 || code === 0x2029;
+	}
+
+	// The scanner reads UTF-16 units like the regex; codePointAt keeps that result, because an astral
+	// code point is neither whitespace nor a line terminator, just as its high surrogate is not.
+	function codeAt(text, index) {
+		return text.codePointAt(index);
+	}
+	// [^\s*] of the regex: neither whitespace nor a delimiting asterisk.
+	function isPlain(text, delimiter, index) {
+		return delimiter[index] === 0 && !isRegexWhitespace(codeAt(text, index));
+	}
+	function scanAsterisks(text, first, canDelimit) {
+		const length = text.length;
+		const delimiter = new Uint8Array(length);
+		for (let index = first; index !== -1; index = text.indexOf(ASTERISK, index + 1)) {
+			if (canDelimit(index)) {
+				delimiter[index] = 1;
+			}
+		}
+		const nextCloser = new Int32Array(length + 1);
+		const nextBreak = new Int32Array(length + 1);
+		nextCloser[length] = length;
+		nextBreak[length] = length;
+		for (let index = length - 1; index >= 0; index--) {
+			nextBreak[index] = isLineTerminator(codeAt(text, index)) ? index : nextBreak[index + 1];
+			nextCloser[index] = delimiter[index] === 1 && index > 0 && isPlain(text, delimiter, index - 1) ? index : nextCloser[index + 1];
+		}
+		return {
+			delimiter,
+			nextCloser,
+			nextBreak
+		};
+	}
+
+	// The closer of the pair opened at `index`, or -1 when no pair opens there.
+	function findCloser(text, scan, index) {
+		const length = text.length;
+		if (scan.delimiter[index] !== 1 || index + 1 >= length || !isPlain(text, scan.delimiter, index + 1)) {
+			return -1;
+		}
+
+		// The greedy optional group first: the lazy .*? stops at the nearest closer, and no later closer
+		// helps once a line terminator stands before that one.
+		const closer = index + 3 < length ? scan.nextCloser[index + 3] : length;
+		if (closer < length && scan.nextBreak[index + 1] >= closer) {
+			return closer;
+		}
+
+		// Then the empty group: *x*.
+		if (index + 2 < length && scan.delimiter[index + 2] === 1) {
+			return index + 2;
+		}
+		return -1;
+	}
+	function replaceAsteriskItalic(text, canDelimit) {
+		const first = text.indexOf(ASTERISK);
+		if (first === -1) {
+			return text;
+		}
+		const scan = scanAsterisks(text, first, canDelimit);
+		let result = '';
+		let from = 0;
+		let index = first;
+		while (index !== -1) {
+			const closer = findCloser(text, scan, index);
+			if (closer === -1) {
+				index = text.indexOf(ASTERISK, index + 1);
+				continue;
+			}
+			result += `${text.slice(from, index)}[i]${text.slice(index + 1, closer)}[/i]`;
+			from = closer + 1;
+			index = text.indexOf(ASTERISK, from);
+		}
+		return from === 0 ? text : result + text.slice(from);
 	}
 
 	/**
@@ -1346,6 +1482,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const MARKDOWN_IMAGE_DEFAULT_SIZE = 'medium';
 
 	// Word-like characters for underscore boundary detection (ASCII + Latin Extended + Cyrillic).
+	// Deliberately narrower than isLetterOrDigit: widening it changes _ italic in other alphabets.
 	const WORD_CHAR = '[\\w\\u00C0-\\u024F\\u0400-\\u04FF]';
 	const wordCharPattern = new RegExp(WORD_CHAR);
 
@@ -1369,7 +1506,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	// Hoisted for the same reason as the underscore patterns above; these carry no template dependency.
 	const ASTERISK_BOLD_ITALIC_PATTERN = /\*{3}(.+?)\*{3}/g;
 	const ASTERISK_BOLD_PATTERN = /\*{2}(.+?)\*{2}/g;
-	const ASTERISK_ITALIC_PATTERN = /\*([^\s*](?:.*?[^\s*])?)\*/g;
 	const STRIKETHROUGH_PATTERN = /~~(.+?)~~/g;
 	const AUTOLINK_URL_PATTERN = /<(https?:\/\/[^>]+)>/g;
 	const AUTOLINK_EMAIL_PATTERN = /<([\w%+.-]+@[\d.A-Za-z-]+\.[A-Za-z]{2,})>/g;
@@ -1842,6 +1978,22 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	}
 
 	/**
+	 * Whether the asterisk at `index` may open or close emphasis. The only condition now: an asterisk
+	 * between a letter or digit and a letter or digit, one of them a decimal digit (2*3*4, AB*12*CD),
+	 * is an ordinary character. The mobile parser has the same rule; a change goes to both.
+	 */
+	function canAsteriskDelimitEmphasis(text, index) {
+		const prev = codePointEndingAt(text, index - 1);
+		const next = codePointStartingAt(text, index + 1);
+
+		// The cheap decimal-digit check first: most asterisks (*important*) have no digit beside them.
+		if (!isDecimalDigit(prev) && !isDecimalDigit(next)) {
+			return true;
+		}
+		return !(isLetterOrDigit(prev) && isLetterOrDigit(next));
+	}
+
+	/**
 	 * Italic: *text* or _text_ → [i]text[/i]
 	 * Content must not start or end with space for * variant.
 	 * Underscore variant requires word boundary.
@@ -1851,10 +2003,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return text;
 		}
 
-		// Asterisk variant: content must not start/end with space
-		text = text.replaceAll(ASTERISK_ITALIC_PATTERN, (match, content) => {
-			return `[i]${content}[/i]`;
-		});
+		// Asterisk variant: content must not start/end with space (asterisk-italic-scanner.js)
+		text = replaceAsteriskItalic(text, index => canAsteriskDelimitEmphasis(text, index));
 
 		// Underscore variant (word boundaries — don't match some_var_name)
 		text = text.replaceAll(ITALIC_UNDERSCORE_PATTERN, (match, content, offset, sourceText) => {
@@ -2337,7 +2487,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	/**
 	 * Format parsed list items for the current mode.
 	 * - decode: canonical nested [list]/[list=1] BB-code.
-	 * - simplify: plain `• item` lines for preview/notification surfaces.
+	 * - simplify: numbered or bullet lines for preview/notification surfaces.
 	 *
 	 * @param {Array<Object>} items
 	 * @param {string} mode
@@ -2345,7 +2495,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	 */
 	function formatList(items, mode) {
 		if (mode === 'simplify') {
-			return items.map(item => `• ${item.content}`).join('\n');
+			const openLevels = [];
+			return items.map(item => {
+				closeDeeperLevels(openLevels, item);
+				if (startsNewList(openLevels, item)) {
+					openLevel(openLevels, item);
+					openLevels.at(-1).next = item.start;
+				}
+				const marker = item.ordered ? `${openLevels.at(-1).next++}.` : '•';
+				return `${' '.repeat(item.indent)}${marker} ${item.content}`;
+			}).join('\n');
 		}
 
 		// buildList stops as soon as it meets an item shallower than its base indent and returns
@@ -2394,10 +2553,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		while (i < lines.length) {
 			const list = tryParseList(lines, i, urlProtector, bbTagProtector);
 			if (list) {
-				// One entry per chunk: the entries are joined by '\n' below, so a split run reads
-				// as consecutive list blocks, exactly as a run of separate lists would.
-				for (let start = 0; start < list.items.length; start += MAX_LIST_ITEMS$1) {
-					result.push(formatList(list.items.slice(start, start + MAX_LIST_ITEMS$1), mode));
+				if (mode === 'simplify') {
+					result.push(formatList(list.items, mode));
+				} else {
+					// One entry per chunk: the entries are joined by '\n' below, so a split run reads
+					// as consecutive list blocks, exactly as a run of separate lists would.
+					for (let start = 0; start < list.items.length; start += MAX_LIST_ITEMS$1) {
+						result.push(formatList(list.items.slice(start, start + MAX_LIST_ITEMS$1), mode));
+					}
 				}
 				i = list.endIndex;
 			} else {
@@ -3594,6 +3757,124 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	};
 
+	const PUT_TAG_PATTERN = /\[put(?:=(.+?))?](.+?)?\[\/put]/gi;
+	const SEND_TAG_PATTERN = /\[send(?:=(.+?))?](.+?)?\[\/send]/gi;
+	const CODE_TAG_PATTERN = /\[code](<br \/>)?(.*?)\[\/code]/gis;
+	const NestedTagHandler = {
+		putReplacement: [],
+		sendReplacement: [],
+		codeReplacement: [],
+		tableReplacement: [],
+		nonce: '',
+		clean() {
+			this.putReplacement = [];
+			this.sendReplacement = [];
+			this.codeReplacement = [];
+			this.tableReplacement = [];
+			this.nonce = '';
+		},
+		// Unpredictable per-render token mixed into the [code]/[table] placeholders. The
+		// placeholder format used to be guessable (####REPLACEMENT_CODE_0####), so a sender
+		// could paste many literal copies plus one real [code]/[table] and have the single
+		// stored block replicated into every copy on recover — a client-side DOM-bloat DoS.
+		// With a random nonce the sender cannot predict the recipient's placeholder, so the
+		// recover only ever hits the one position the cut actually created. (Not a secret —
+		// Math.random is enough to be unguessable by a remote sender; cleared per pass.)
+		getNonce() {
+			if (!this.nonce) {
+				this.nonce = Math.random().toString(36).slice(2, 12);
+			}
+			return this.nonce;
+		},
+		cutPutTag(text) {
+			return text.replaceAll(PUT_TAG_PATTERN, whole => {
+				const id = this.putReplacement.length;
+				this.putReplacement.push(whole);
+				return `####REPLACEMENT_PUT_${id}####`;
+			});
+		},
+		recoverPutTag(text) {
+			this.putReplacement.forEach((value, index) => {
+				text = text.split(`####REPLACEMENT_PUT_${index}####`).join(value);
+			});
+			return text;
+		},
+		cutSendTag(text) {
+			text = text.replaceAll(SEND_TAG_PATTERN, whole => {
+				const id = this.sendReplacement.length;
+				this.sendReplacement.push(whole);
+				return `####REPLACEMENT_SEND_${id}####`;
+			});
+			return text;
+		},
+		recoverSendTag(text) {
+			this.sendReplacement.forEach((value, index) => {
+				const placeholder = `####REPLACEMENT_SEND_${index}####`;
+				text = text.split(placeholder).join(value);
+			});
+			return text;
+		},
+		getCodeRanges(text) {
+			// Keep source offsets while hiding commands in the same order as the cut pass.
+			const hideCommand = whole => ' '.repeat(whole.length);
+			const maskedText = text.replaceAll(PUT_TAG_PATTERN, hideCommand).replaceAll(SEND_TAG_PATTERN, hideCommand);
+			return Array.from(maskedText.matchAll(CODE_TAG_PATTERN), match => ({
+				start: match.index,
+				end: match.index + match[0].length
+			}));
+		},
+		cutCodeTag(text) {
+			const nonce = this.getNonce();
+			text = text.replaceAll(CODE_TAG_PATTERN, whole => {
+				const id = this.codeReplacement.length;
+				this.codeReplacement.push(whole);
+				return `####REPLACEMENT_CODE_${nonce}_${id}####`;
+			});
+			return text;
+		},
+		recoverCodeTag(text) {
+			const nonce = this.getNonce();
+			this.codeReplacement.forEach((value, index) => {
+				text = text.split(`####REPLACEMENT_CODE_${nonce}_${index}####`).join(value);
+			});
+			this.sendReplacement.forEach((value, index) => {
+				text = text.replaceAll(`####REPLACEMENT_SEND_${index}####`, value);
+			});
+			return text;
+		},
+		cutTableTag(text) {
+			const nonce = this.getNonce();
+			return text.replaceAll(MARKDOWN_TABLE_PATTERN, whole => {
+				const id = this.tableReplacement.length;
+				this.tableReplacement.push(whole);
+				return `####REPLACEMENT_TABLE_${nonce}_${id}####`;
+			});
+		},
+		recoverTableTag(text) {
+			const nonce = this.getNonce();
+			this.tableReplacement.forEach((value, index) => {
+				text = text.split(`####REPLACEMENT_TABLE_${nonce}_${index}####`).join(value);
+			});
+			return text;
+		},
+		recoverRecursionTag(text) {
+			if (this.sendReplacement.length > 0) {
+				this.sendReplacement.forEach((value, index) => {
+					text = text.replaceAll(`####REPLACEMENT_SEND_${index}####`, value);
+				});
+			}
+			text = text.split('####REPLACEMENT_SP_').join('####REPLACEMENT_PUT_');
+			if (this.putReplacement.length > 0) {
+				do {
+					this.putReplacement.forEach((value, index) => {
+						text = text.replace(`####REPLACEMENT_PUT_${index}####`, value);
+					});
+				} while (text.includes('####REPLACEMENT_PUT_'));
+			}
+			return text;
+		}
+	};
+
 	const ParserCommon = {
 		decodeNewLine(text) {
 			text = text.replace(/\n/gi, '<br />');
@@ -3618,9 +3899,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return text;
 		},
 		decodeTabulation(text) {
-			text = text.replace(/( ){4}/gi, '\t');
-			text = text.replace(/\t/gi, '&nbsp;&nbsp;&nbsp;&nbsp;');
-			return text;
+			const decodeOutsideCode = part => {
+				return part.replaceAll('    ', '\t').replaceAll('\t', '&nbsp;&nbsp;&nbsp;&nbsp;');
+			};
+			let result = '';
+			let offset = 0;
+			for (const {
+				start,
+				end
+			} of NestedTagHandler.getCodeRanges(text)) {
+				result += decodeOutsideCode(text.slice(offset, start));
+				result += text.slice(start, end).replaceAll('\t', '    ');
+				offset = end;
+			}
+			return result + decodeOutsideCode(text.slice(offset));
 		},
 		purifyTabulation(text) {
 			text = text.replace(/&nbsp;&nbsp;&nbsp;&nbsp;/gi, " ");
@@ -3937,6 +4229,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const CLASS_QUOTE_WRAP = 'bx-im-message-quote__wrap';
 	const CLASS_QUOTE_TEXT = 'bx-im-message-quote__text';
 	const CLASS_QUOTE_TOGGLE = 'bx-im-message-quote__toggle';
+	const CLASS_CODE = 'bx-im-message-content-code';
 	const CLASS_EXPANDED = '--expanded';
 	const CLASS_COLLAPSED = '--collapsed';
 	const CLASS_CLICKABLE = '--clickable';
@@ -4016,10 +4309,37 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return main_core.Dom.create({
 					tag: 'div',
 					attrs: {
-						className: 'bx-im-message-content-code'
+						className: CLASS_CODE,
+						tabIndex: '0',
+						role: 'group',
+						'aria-label': main_core.Loc.getMessage('IM_PARSER_CODE_REGION_ARIA')
 					},
 					html: code
 				}).outerHTML;
+			});
+		},
+		syncCodeTabIndexes(text) {
+			if (!text.includes(CLASS_CODE) || !text.includes(CLASS_COLLAPSED)) {
+				return text;
+			}
+			const container = main_core.Dom.create({
+				tag: 'div',
+				html: text
+			});
+			if (!syncCodeTabIndexes(container)) {
+				return text;
+			}
+			const codeNodes = container.querySelectorAll(`.${CLASS_CODE}`);
+			const openingTag = `<div class="${CLASS_CODE}" tabindex="0"`;
+			if (text.split(openingTag).length - 1 !== codeNodes.length) {
+				return text;
+			}
+
+			// Preserve the original HTML serialization outside code blocks.
+			let codeIndex = 0;
+			return text.replaceAll(openingTag, tag => {
+				const tabIndex = codeNodes[codeIndex++].getAttribute('tabindex');
+				return tag.replace('tabindex="0"', `tabindex="${tabIndex}"`);
 			});
 		},
 		purifyCode(text, spaceLetter = ' ') {
@@ -4134,7 +4454,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return '';
 		}
 		const label = getToggleLabel(isExpanded);
-		return `<button type="button" class="${CLASS_QUOTE_TOGGLE}">${label}</button>`;
+		return `<button type="button" tabindex="0" class="${CLASS_QUOTE_TOGGLE}">${label}</button>`;
 	};
 	const getToggleLabel = isExpanded => {
 		const phraseCode = isExpanded ? 'IM_PARSER_QUOTE_COLLAPSE' : 'IM_PARSER_QUOTE_EXPAND';
@@ -4144,8 +4464,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		const contextDialogId = ParserUtils.getDialogIdFromFinalContextTag(finalContextTag);
 		return contextDialogId === dialogId;
 	};
+	const findOwnQuoteElement = (target, className) => {
+		for (const element of target.querySelectorAll(`.${className}`)) {
+			if (element.closest(`.${CLASS_QUOTE_BASE}`) === target) {
+				return element;
+			}
+		}
+		return null;
+	};
 	const isQuoteExpandable = target => {
-		const textNode = target.querySelector(`.${CLASS_QUOTE_TEXT}`);
+		const textNode = findOwnQuoteElement(target, CLASS_QUOTE_TEXT);
 		if (!textNode) {
 			return false;
 		}
@@ -4193,6 +4521,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	};
 	const toggleQuoteState = target => {
 		const isExpanded = main_core.Dom.hasClass(target, CLASS_EXPANDED);
+		const focusedCode = document.activeElement?.closest(`.${CLASS_CODE}`);
+		const shouldRestoreFocus = isExpanded && focusedCode && target.contains(focusedCode);
+		const toggleButton = findOwnQuoteElement(target, CLASS_QUOTE_TOGGLE);
 		if (isExpanded) {
 			main_core.Dom.removeClass(target, CLASS_EXPANDED);
 			main_core.Dom.addClass(target, CLASS_COLLAPSED);
@@ -4200,13 +4531,27 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			main_core.Dom.addClass(target, CLASS_EXPANDED);
 			main_core.Dom.removeClass(target, CLASS_COLLAPSED);
 		}
-		const toggleButton = target.querySelector(`.${CLASS_QUOTE_TOGGLE}`);
+		syncCodeTabIndexes(target);
 		if (toggleButton) {
 			toggleButton.textContent = getToggleLabel(!isExpanded);
+			if (shouldRestoreFocus) {
+				toggleButton.focus();
+			}
 		}
 	};
+	const syncCodeTabIndexes = container => {
+		let changed = false;
+		for (const code of container.querySelectorAll(`.${CLASS_CODE}`)) {
+			const tabIndex = code.closest(`.${CLASS_QUOTE_BASE}.${CLASS_COLLAPSED}`) ? '-1' : '0';
+			if (code.getAttribute('tabindex') !== tabIndex) {
+				code.setAttribute('tabindex', tabIndex);
+				changed = true;
+			}
+		}
+		return changed;
+	};
 	const updateToggleButtonVisibility = (target, isExpandable) => {
-		const toggleButton = target.querySelector(`.${CLASS_QUOTE_TOGGLE}`);
+		const toggleButton = findOwnQuoteElement(target, CLASS_QUOTE_TOGGLE);
 		if (!toggleButton) {
 			return;
 		}
@@ -4906,112 +5251,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return table.outerHTML;
 	}
 
-	const NestedTagHandler = {
-		putReplacement: [],
-		sendReplacement: [],
-		codeReplacement: [],
-		tableReplacement: [],
-		nonce: '',
-		clean() {
-			this.putReplacement = [];
-			this.sendReplacement = [];
-			this.codeReplacement = [];
-			this.tableReplacement = [];
-			this.nonce = '';
-		},
-		// Unpredictable per-render token mixed into the [code]/[table] placeholders. The
-		// placeholder format used to be guessable (####REPLACEMENT_CODE_0####), so a sender
-		// could paste many literal copies plus one real [code]/[table] and have the single
-		// stored block replicated into every copy on recover — a client-side DOM-bloat DoS.
-		// With a random nonce the sender cannot predict the recipient's placeholder, so the
-		// recover only ever hits the one position the cut actually created. (Not a secret —
-		// Math.random is enough to be unguessable by a remote sender; cleared per pass.)
-		getNonce() {
-			if (!this.nonce) {
-				this.nonce = Math.random().toString(36).slice(2, 12);
-			}
-			return this.nonce;
-		},
-		cutPutTag(text) {
-			return text.replaceAll(/\[put(?:=(.+?))?](.+?)?\[\/put]/gi, whole => {
-				const id = this.putReplacement.length;
-				this.putReplacement.push(whole);
-				return `####REPLACEMENT_PUT_${id}####`;
-			});
-		},
-		recoverPutTag(text) {
-			this.putReplacement.forEach((value, index) => {
-				text = text.split(`####REPLACEMENT_PUT_${index}####`).join(value);
-			});
-			return text;
-		},
-		cutSendTag(text) {
-			text = text.replaceAll(/\[send(?:=(.+?))?](.+?)?\[\/send]/gi, whole => {
-				const id = this.sendReplacement.length;
-				this.sendReplacement.push(whole);
-				return `####REPLACEMENT_SEND_${id}####`;
-			});
-			return text;
-		},
-		recoverSendTag(text) {
-			this.sendReplacement.forEach((value, index) => {
-				const placeholder = `####REPLACEMENT_SEND_${index}####`;
-				text = text.split(placeholder).join(value);
-			});
-			return text;
-		},
-		cutCodeTag(text) {
-			const nonce = this.getNonce();
-			text = text.replaceAll(/\[code](<br \/>)?(.*?)\[\/code]/gis, whole => {
-				const id = this.codeReplacement.length;
-				this.codeReplacement.push(whole);
-				return `####REPLACEMENT_CODE_${nonce}_${id}####`;
-			});
-			return text;
-		},
-		recoverCodeTag(text) {
-			const nonce = this.getNonce();
-			this.codeReplacement.forEach((value, index) => {
-				text = text.split(`####REPLACEMENT_CODE_${nonce}_${index}####`).join(value);
-			});
-			this.sendReplacement.forEach((value, index) => {
-				text = text.replaceAll(`####REPLACEMENT_SEND_${index}####`, value);
-			});
-			return text;
-		},
-		cutTableTag(text) {
-			const nonce = this.getNonce();
-			return text.replaceAll(MARKDOWN_TABLE_PATTERN, whole => {
-				const id = this.tableReplacement.length;
-				this.tableReplacement.push(whole);
-				return `####REPLACEMENT_TABLE_${nonce}_${id}####`;
-			});
-		},
-		recoverTableTag(text) {
-			const nonce = this.getNonce();
-			this.tableReplacement.forEach((value, index) => {
-				text = text.split(`####REPLACEMENT_TABLE_${nonce}_${index}####`).join(value);
-			});
-			return text;
-		},
-		recoverRecursionTag(text) {
-			if (this.sendReplacement.length > 0) {
-				this.sendReplacement.forEach((value, index) => {
-					text = text.replaceAll(`####REPLACEMENT_SEND_${index}####`, value);
-				});
-			}
-			text = text.split('####REPLACEMENT_SP_').join('####REPLACEMENT_PUT_');
-			if (this.putReplacement.length > 0) {
-				do {
-					this.putReplacement.forEach((value, index) => {
-						text = text.replace(`####REPLACEMENT_PUT_${index}####`, value);
-					});
-				} while (text.includes('####REPLACEMENT_PUT_'));
-			}
-			return text;
-		}
-	};
-
 	const Decoder = {
 		decodeMessage(message) {
 			const messageFiles = getCore().getStore().getters['messages/getMessageFiles'](message.id);
@@ -5162,6 +5401,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			text = ParserQuote.decodeCode(text);
 			text = NestedTagHandler.recoverRecursionTag(text);
 			text = ParserCommon.removeDuplicateTags(text);
+			text = ParserQuote.syncCodeTabIndexes(text);
 			NestedTagHandler.clean();
 			return text;
 		}

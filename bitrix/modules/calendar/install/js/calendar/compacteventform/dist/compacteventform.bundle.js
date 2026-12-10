@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_core_events, calendar_util, main_popup, calendar_controls, calendar_entry, calendar_sectionmanager, ui_analytics, ui_dialogs_messagebox, calendar_entityrelation) {
+(function (exports, ui_buttons, main_core, main_core_events, calendar_util, main_popup, calendar_controls, calendar_entry, calendar_sectionmanager, ui_analytics, ui_dialogs_messagebox, calendar_entityrelation) {
 	'use strict';
 
 	class CompactEventForm extends main_core_events.EventEmitter {
@@ -228,6 +228,7 @@ this.BX = this.BX || {};
 				${this.getRRuleInfoControl()}
 			</div>
 
+			${this.getGuestLinkControl()}
 			${this.getRelationControl()}
 		</div>`;
 			return this.DOM.wrap;
@@ -432,6 +433,8 @@ this.BX = this.BX || {};
 			this.plannerLimitHint?.close();
 			this.setMode(CompactEventForm.VIEW_MODE);
 			this.popup.setButtons(this.getButtons());
+			this.updateGuestLinkControl();
+			this.loadGuestLinkState();
 		}
 		getFullFormButton() {
 			const fullFormButton = new BX.UI.Button({
@@ -677,6 +680,7 @@ this.BX = this.BX || {};
 			if (!this.isNewEntry() && this.getMode() === CompactEventForm.VIEW_MODE && this.formDataChanged()) {
 				this.setMode(CompactEventForm.EDIT_MODE);
 				this.popup.setButtons(this.getButtons());
+				this.updateGuestLinkControl();
 				if (this.userPlannerSelector) {
 					this.userPlannerSelector.resetPlannerLimitState();
 					if (this.userPlannerSelector.isPlannerDisplayed()) {
@@ -688,6 +692,8 @@ this.BX = this.BX || {};
 			} else if (!this.isNewEntry() && this.getMode() === CompactEventForm.EDIT_MODE && !this.formDataChanged()) {
 				this.setMode(CompactEventForm.VIEW_MODE);
 				this.popup.setButtons(this.getButtons());
+				this.updateGuestLinkControl();
+				this.loadGuestLinkState();
 				this.plannerLimitHint?.close();
 				this.userPlannerSelector?.resetPlannerLimitState();
 			}
@@ -817,6 +823,27 @@ this.BX = this.BX || {};
 			this.iblockMeetingRoomList = params.iblockMeetingRoomList || [];
 			this.plannerFeatureEnabled = Boolean(params.plannerFeatureEnabled);
 			this.eventType = params.eventType || null;
+
+			// Global per-user pre-gate ("feature enabled for me"), not a per-event
+			// signal: it drives the create-form hint and prevents a needless state
+			// request in view mode. Per-event availability/url are resolved lazily
+			// against the saved event (see loadGuestLinkState).
+			this.guestLinkFeatureEnabled = Boolean(params.guestLinkAvailable);
+			this.guestLinkAvailable = false;
+			this.guestLinkUrl = null;
+			this.guestLinkStateLoading = false;
+			this.guestLinkStateResolved = false;
+			this.guestLinkLoading = false;
+			if (this.DOM?.guestLinkGetButton) {
+				main_core.Dom.removeClass(this.DOM.guestLinkGetButton, 'ui-btn-wait');
+				this.DOM.guestLinkGetButton.disabled = false;
+				this.DOM.guestLinkGetButton.removeAttribute('aria-busy');
+			}
+			// The form instance is reused between entries, so a response of the previously opened
+			// entry may still arrive after this one is set up. Every request is stamped with the
+			// token of its opening, and only a response carrying the current token is allowed to
+			// touch the state and the DOM.
+			this.guestLinkRequestToken = (this.guestLinkRequestToken || 0) + 1;
 			this.setSections(params.sections, params.trackingUserList);
 		}
 		setSections(sections, trackingUsersList = []) {
@@ -1480,6 +1507,8 @@ this.BX = this.BX || {};
 			if (hideInfoContainer) {
 				this.DOM.infoContainer.style.display = 'none';
 			}
+			this.updateGuestLinkControl();
+			this.loadGuestLinkState();
 		}
 		shouldShowFakeLocationControl() {
 			if (this.entry.isSharingEvent()) {
@@ -2036,6 +2065,197 @@ this.BX = this.BX || {};
 				p5: `eventId_${this.entry.data.PARENT_ID}`
 			});
 		}
+		getGuestLinkControl() {
+			this.guestLinkLoading = this.guestLinkLoading || false;
+			this.DOM.guestLinkUrl = main_core.Tag.render`<a class="calendar-compact-form-guest-link-url" target="_blank" rel="noopener" data-testid="calendar-event-guest-link-compact-url"></a>`;
+			this.DOM.guestLinkCopyButton = main_core.Tag.render`
+			<button
+				type="button"
+				class="ui-btn ui-btn-xs ui-btn-light-border calendar-compact-form-guest-link-btn"
+				data-testid="calendar-event-guest-link-compact-copy-btn"
+			>${main_core.Loc.getMessage('EC_GUEST_LINK_COPY')}</button>
+		`;
+			this.DOM.guestLinkGetButton = main_core.Tag.render`
+			<button
+				type="button"
+				class="ui-btn ui-btn-xs ui-btn-light-border calendar-compact-form-guest-link-btn"
+				data-testid="calendar-event-guest-link-compact-get-btn"
+			>${main_core.Loc.getMessage('EC_GUEST_LINK_GET')}</button>
+		`;
+			this.DOM.guestLinkHint = main_core.Tag.render`
+			<div class="calendar-compact-form-guest-link-hint" data-testid="calendar-event-guest-link-compact-hint">
+				${main_core.Loc.getMessage('EC_GUEST_LINK_HINT')}
+			</div>
+		`;
+			this.DOM.guestLinkLoader = main_core.Tag.render`
+			<div class="calendar-compact-form-guest-link-skeleton" data-testid="calendar-event-guest-link-compact-loader">
+				<span class="calendar-compact-form-guest-link-skeleton-line"></span>
+			</div>
+		`;
+			main_core.Event.bind(this.DOM.guestLinkCopyButton, 'click', this.handleCopyGuestLink.bind(this));
+			main_core.Event.bind(this.DOM.guestLinkGetButton, 'click', this.handleGetGuestLink.bind(this));
+			this.DOM.guestLinkValueWrap = main_core.Tag.render`<div class="calendar-field-value calendar-compact-form-guest-link-value"></div>`;
+			this.DOM.guestLinkOuterWrap = main_core.Tag.render`
+			<div class="calendar-field-container calendar-field-container-info" style="display: none;" data-testid="calendar-event-guest-link-compact-block">
+				<div class="calendar-field-block">
+					<div class="calendar-field-title">${main_core.Loc.getMessage('EC_GUEST_LINK_TITLE')}:</div>
+					${this.DOM.guestLinkValueWrap}
+				</div>
+			</div>
+		`;
+			return this.DOM.guestLinkOuterWrap;
+		}
+		updateGuestLinkControl() {
+			if (!this.DOM?.guestLinkOuterWrap) {
+				return;
+			}
+
+			// Creation form: show hint when the feature is enabled (event has no type yet)
+			if (this.isNewEntry()) {
+				if (this.guestLinkFeatureEnabled) {
+					main_core.Dom.clean(this.DOM.guestLinkValueWrap);
+					main_core.Dom.append(this.DOM.guestLinkHint, this.DOM.guestLinkValueWrap);
+					main_core.Dom.style(this.DOM.guestLinkOuterWrap, 'display', '');
+				} else {
+					main_core.Dom.style(this.DOM.guestLinkOuterWrap, 'display', 'none');
+				}
+				return;
+			}
+
+			// Existing event: the link block lives in view mode only.
+			if (!this.isViewMode()) {
+				main_core.Dom.style(this.DOM.guestLinkOuterWrap, 'display', 'none');
+				return;
+			}
+
+			// While the per-event state is resolving, hold the block open with a skeleton so
+			// the control does not pop in once the response lands (see loadGuestLinkState).
+			if (this.guestLinkStateLoading) {
+				main_core.Dom.clean(this.DOM.guestLinkValueWrap);
+				main_core.Dom.append(this.DOM.guestLinkLoader, this.DOM.guestLinkValueWrap);
+				main_core.Dom.style(this.DOM.guestLinkOuterWrap, 'display', '');
+				return;
+			}
+			if (!this.guestLinkAvailable) {
+				main_core.Dom.style(this.DOM.guestLinkOuterWrap, 'display', 'none');
+				return;
+			}
+			main_core.Dom.clean(this.DOM.guestLinkValueWrap);
+			if (this.guestLinkUrl !== null) {
+				this.DOM.guestLinkUrl.textContent = this.guestLinkUrl;
+				this.DOM.guestLinkUrl.href = this.guestLinkUrl;
+				this.DOM.guestLinkUrl.title = this.guestLinkUrl;
+				main_core.Dom.append(this.DOM.guestLinkUrl, this.DOM.guestLinkValueWrap);
+				main_core.Dom.append(this.DOM.guestLinkCopyButton, this.DOM.guestLinkValueWrap);
+			} else {
+				main_core.Dom.append(this.DOM.guestLinkGetButton, this.DOM.guestLinkValueWrap);
+			}
+			main_core.Dom.style(this.DOM.guestLinkOuterWrap, 'display', '');
+		}
+		loadGuestLinkState() {
+			// The control is per-event: the feature being enabled for the user is only a
+			// pre-gate. Skip the request (and keep the block hidden) when the feature is off
+			// or on the creation form; otherwise resolve availability/url against the saved
+			// event so an event without access or eligibility no longer shows a button that
+			// fails on click. Any saved non-excluded event may qualify - not just meetings.
+			//
+			// Resolve at most once per opened entry. Getting the link creates the meeting
+			// chat, which a pull re-delivers as an entry change -> reloadEntryData ->
+			// setFormValues -> here again; re-resolving would blank the just-shown link back
+			// to the skeleton and read as flicker. setProps resets the flag for a new entry.
+			// The loading guard is part of the once-per-entry contract: setFormValues() may run
+			// again while the request is still in flight (a pull-driven reload), and without it
+			// the same request would be sent twice.
+			if (!this.guestLinkFeatureEnabled || this.isNewEntry() || !this.isViewMode() || this.guestLinkStateResolved || this.guestLinkStateLoading) {
+				return;
+			}
+			this.guestLinkStateLoading = true;
+			this.updateGuestLinkControl();
+			const requestToken = this.guestLinkRequestToken;
+			this.BX.ajax.runAction('calendar.api.calendarajax.getEventGuestLinkState', {
+				data: {
+					entryId: this.entry.id
+				}
+			}).then(response => {
+				if (requestToken !== this.guestLinkRequestToken) {
+					return;
+				}
+				this.guestLinkStateLoading = false;
+				this.guestLinkStateResolved = true;
+				this.guestLinkAvailable = Boolean(response.data.available);
+				this.guestLinkUrl = response.data.url ?? null;
+				this.updateGuestLinkControl();
+			}, () => {
+				if (requestToken !== this.guestLinkRequestToken) {
+					return;
+				}
+				this.guestLinkStateLoading = false;
+				this.guestLinkStateResolved = true;
+				this.updateGuestLinkControl();
+			});
+		}
+		handleGetGuestLink() {
+			if (this.guestLinkLoading) {
+				return;
+			}
+			this.guestLinkLoading = true;
+			main_core.Dom.addClass(this.DOM.guestLinkGetButton, 'ui-btn-wait');
+			this.DOM.guestLinkGetButton.disabled = true;
+			this.DOM.guestLinkGetButton.setAttribute('aria-busy', 'true');
+			const requestToken = this.guestLinkRequestToken;
+			this.BX.ajax.runAction('calendar.api.calendarajax.getEventGuestLink', {
+				data: {
+					entryId: this.entry.id
+				}
+			}).then(response => {
+				if (requestToken !== this.guestLinkRequestToken) {
+					return;
+				}
+				this.guestLinkLoading = false;
+				main_core.Dom.removeClass(this.DOM.guestLinkGetButton, 'ui-btn-wait');
+				this.DOM.guestLinkGetButton.disabled = false;
+				this.DOM.guestLinkGetButton.removeAttribute('aria-busy');
+				this.guestLinkUrl = response.data.url;
+				this.updateGuestLinkControl();
+				this.DOM.guestLinkCopyButton.focus();
+			}, response => {
+				if (requestToken !== this.guestLinkRequestToken) {
+					return;
+				}
+				this.guestLinkLoading = false;
+				main_core.Dom.removeClass(this.DOM.guestLinkGetButton, 'ui-btn-wait');
+				this.DOM.guestLinkGetButton.disabled = false;
+				this.DOM.guestLinkGetButton.removeAttribute('aria-busy');
+				const errorMessage = response.errors && response.errors.length > 0 ? response.errors[0].message : main_core.Loc.getMessage('EC_GUEST_LINK_ERROR_UNKNOWN');
+				ui_dialogs_messagebox.MessageBox.alert(errorMessage);
+			});
+		}
+		handleCopyGuestLink() {
+			if (!this.guestLinkUrl || !this.BX.clipboard.copy(this.guestLinkUrl)) {
+				return;
+			}
+			this.showGuestLinkCopiedPopup();
+
+			// ui.a11y is intentionally not a hard dependency: the extension sits on
+			// the calendar hot path (via calendar.entry), so the announcer is loaded
+			// only when the link actually gets copied.
+			main_core.Runtime.loadExtension('ui.a11y').then(({
+				LiveAnnouncer
+			}) => LiveAnnouncer.announce(main_core.Loc.getMessage('EC_GUEST_LINK_COPIED'))).catch(() => {});
+		}
+		showGuestLinkCopiedPopup() {
+			const popup = new this.BX.PopupWindow(`calendar_guest_link_copy_${main_core.Text.getRandom().toLowerCase()}`, this.DOM.guestLinkCopyButton, {
+				content: main_core.Loc.getMessage('EC_GUEST_LINK_COPIED'),
+				darkMode: true,
+				autoHide: true,
+				zIndex: this.zIndex + 10,
+				angle: true,
+				offsetLeft: 20,
+				cachable: false
+			});
+			popup.show();
+			setTimeout(() => popup.close(), 1500);
+		}
 		updateSectionIndex() {
 			this.sectionIndex = {};
 			if (main_core.Type.isArray(this.sections)) {
@@ -2057,5 +2277,5 @@ this.BX = this.BX || {};
 
 	exports.CompactEventForm = CompactEventForm;
 
-})(this.BX.Calendar = this.BX.Calendar || {}, BX, BX.Event, BX.Calendar, BX.Main, BX.Calendar.Controls, BX.Calendar, BX.Calendar, BX.UI.Analytics, BX.UI.Dialogs, BX.Calendar);
+})(this.BX.Calendar = this.BX.Calendar || {}, BX.UI, BX, BX.Event, BX.Calendar, BX.Main, BX.Calendar.Controls, BX.Calendar, BX.Calendar, BX.UI.Analytics, BX.UI.Dialogs, BX.Calendar);
 //# sourceMappingURL=compacteventform.bundle.js.map

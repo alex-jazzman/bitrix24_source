@@ -12,6 +12,10 @@ import {
 	type ExpressionToken,
 	type RefPartOffsets,
 } from '../expression-tokenizer/expression-tokenizer';
+import {
+	readFormulaTreeFromTokens,
+	type FnNode,
+} from '../function-tree/function-tree';
 
 // What a saved field value turns out to be. The answer is built over the single token stream of
 // `expression-tokenizer` and the flat model of `formula-draft` - the value is never parsed a second
@@ -22,7 +26,11 @@ import {
 export type RecognizedValue =
 	| { kind: 'empty' }
 	| { kind: 'reference', object: string, field: string, modifier: string | null, raw: string }
-	| { kind: 'function', name: string, raw: string }
+	// A call, and the tree of it when the Functions mode expresses that call - the mode opens on the
+	// tree and assembles the value back from it. `null` is a call the constructor does not reach
+	// (nested deeper than it assembles, arithmetic inside an argument): the mode shows such a value as
+	// it is, the way it shows any value it does not express.
+	| { kind: 'function', name: string, tree: FnNode | null, raw: string }
 	| { kind: 'draft', draft: FormulaDraft, raw: string }
 	| { kind: 'raw', raw: string, secondModifier?: string };
 
@@ -95,6 +103,6 @@ export function recognizeFieldValue(value: mixed): RecognizedValue
 
 	return call === null
 		? { kind: 'raw', raw: value }
-		: { kind: 'function', name: call.name, raw: value }
+		: { kind: 'function', name: call.name, tree: readFormulaTreeFromTokens(tokens), raw: value }
 	;
 }

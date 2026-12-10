@@ -1,0 +1,51 @@
+/* AC-007: the entry into a thread that has not started, as it stands in the time row of a message
+   with a bubble. Measured off the mockup: 30x24 (the width a minimum, not a fixed box), no fill, a
+   thin soft blue outline, pill corners and the accent glyph. It has to read as an invitation, not as
+   one more muted mark of the time row. A bubbleless message draws no capsule at all - the mockup
+   gives it the dark pill of CompactCommentsPanel beside the content instead. */
+.bx-im-message-thread-entry {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	flex-shrink: 0;
+	min-width: 30px;
+	height: 24px;
+	margin: 0;
+	padding: 0;
+	border: var(--ui-border-width-thin) solid var(--ui-color-accent-soft-blue-1);
+	border-radius: var(--ui-border-radius-pill);
+	background: none;
+	cursor: pointer;
+}
+
+/* AC-007: the entry is a button and has to say so before the click. The mockup answers the pointer
+   with the glyph growing a little and nothing else - no fill, no second tone (its own stylesheet:
+   `.thread-entry-btn:hover .thread-entry-icon { transform: scale(1.15) }`). Reduced motion takes the
+   growth away, as the mockup does too. */
+.bx-im-message-thread-entry .ui-icon-set {
+	transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+	transform-origin: center;
+}
+
+.bx-im-message-thread-entry:hover .ui-icon-set {
+	transform: scale(1.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-message-thread-entry .ui-icon-set {
+		transition: none;
+	}
+
+	.bx-im-message-thread-entry:hover .ui-icon-set {
+		transform: none;
+	}
+}
+
+.bx-im-message-thread-entry:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}

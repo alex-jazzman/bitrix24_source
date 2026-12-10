@@ -67,11 +67,12 @@ $arAbsenceParams["MESS"]["INTR_ABSENCE_POPUP_BUTTON"] = GetMessage("INTR_ABSENCE
 function GetAbsenceDialog(absenceID)
 {
 	<?
-	$arAbsenceParams["MESS"]["INTR_ABSENCE_TITLE"] = GetMessage("INTR_ABSENCE_TITLE_EDIT");
-	$arAbsenceParams["MESS"]["INTR_ABSENCE_POPUP_BUTTON"] = GetMessage("INTR_ABSENCE_EDIT_BUTTON_POPUP");
-	$arAbsenceParams["ABSENCE_ELEMENT_ID"] = "#ABSENCE_ID#";
+	$arEditAbsenceParams = $arAbsenceParams;
+	$arEditAbsenceParams["MESS"]["INTR_ABSENCE_TITLE"] = GetMessage("INTR_ABSENCE_TITLE_EDIT");
+	$arEditAbsenceParams["MESS"]["INTR_ABSENCE_POPUP_BUTTON"] = GetMessage("INTR_ABSENCE_EDIT_BUTTON_POPUP");
+	$arEditAbsenceParams["ABSENCE_ELEMENT_ID"] = "#ABSENCE_ID#";
 	?>
-	var dialog = "<?=CUtil::JSEscape("BX.AbsenceCalendar.ShowForm(".CUtil::PhpToJSObject($arAbsenceParams).")")?>";
+	var dialog = "<?=CUtil::JSEscape("BX.AbsenceCalendar.ShowForm(".CUtil::PhpToJSObject($arEditAbsenceParams).")")?>";
 	return dialog.replace("#ABSENCE_ID#", absenceID);
 }
 <?php if ($arParams['bAdmin'] && $USER->IsAuthorized()): ?>

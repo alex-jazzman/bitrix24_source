@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
+		'require-lazy',
 		'tokens',
 		'call:sync',
 		'ui-system/blocks/chips/chip-inner-tab',
@@ -19,6 +20,7 @@ return [
 		'call:sync/joinMeetingView',
 		'call:sync/heroBanner',
 		'call:sync/actionRow',
+		'call:imageFormat',
 		'call:const',
 		'pull/client/events',
 		'call:callList/core',

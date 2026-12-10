@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, ui_vue3, im_v2_component_list_items_base, im_v2_component_list_items_elements_activeCallList, im_v2_const, im_v2_application_core, im_v2_provider_service_recent, main_core, im_v2_lib_analytics, im_v2_lib_confirm, im_v2_lib_layout, im_v2_lib_menu, im_v2_lib_rest, im_v2_component_elements_chatTitle, im_v2_component_list_items_elements_emptyState) {
+(function (exports, ui_vue3, im_v2_component_list_items_base, im_v2_component_list_items_elements_activeCallList, im_v2_const, im_v2_lib_recent, im_v2_application_core, im_v2_provider_service_recent, main_core, im_v2_lib_analytics, im_v2_lib_confirm, im_v2_lib_layout, im_v2_lib_menu, im_v2_lib_rest, im_v2_component_elements_chatTitle, im_v2_component_list_items_elements_emptyState) {
 	'use strict';
 
 	class ChannelService extends im_v2_provider_service_recent.BaseRecentService {
@@ -126,6 +126,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			item: {
 				type: Object,
 				required: true
+			},
+			isPinned: {
+				type: Boolean,
+				required: true
 			}
 		},
 		computed: {
@@ -136,6 +140,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		template: `
 		<BaseRecentItem
 			:item="item"
+			:isPinned="isPinned"
 			:withCounter="false"
 			:withMessageStatus="false"
 			:withInputIndicator="false"
@@ -194,6 +199,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.$store.getters['recent/getSortedCollection']({
 					type: im_v2_const.RecentType.openChannel
 				});
+			},
+			pinnedIds() {
+				return im_v2_lib_recent.RecentManager.getPinnedIds(this.collection);
 			}
 		},
 		created() {
@@ -281,6 +289,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"
@@ -296,9 +305,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			<template #empty-state>
 				<EmptyState />
 			</template>
-			<template #item="{ item, onClick, onRightClick }">
+			<template #item="{ item, isPinned, onClick, onRightClick }">
 				<ChannelItem
 					:item="item"
+					:isPinned="isPinned"
 					@click="onClick(item)"
 					@click.right="onRightClick(item, $event)"
 				/>
@@ -309,5 +319,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 
 	exports.ChannelList = ChannelList;
 
-})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Const, BX.Messenger.v2.Application, BX.Messenger.v2.Service, BX, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.List);
+})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Service, BX, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.List);
 //# sourceMappingURL=channel-list.bundle.js.map

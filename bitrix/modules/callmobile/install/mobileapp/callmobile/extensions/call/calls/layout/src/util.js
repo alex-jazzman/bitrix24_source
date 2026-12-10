@@ -58,6 +58,19 @@ jn.define('src/util', (require, exports, module) => {
 		return BX.utils.html.htmlDecode(value);
 	}
 
+	function getParticipantCounterText({ isGroupCall, message, participantCount, totalCount })
+	{
+		if (!isGroupCall)
+		{
+			return null;
+		}
+
+		return message
+			.replace('#USER_NUM#', participantCount)
+			.replace('#TOTAL_COUNT#', totalCount)
+		;
+	}
+
 	module.exports = {
 		convertHexToColorEnum,
 		isVisible,
@@ -67,5 +80,6 @@ jn.define('src/util', (require, exports, module) => {
 		isAvatarBlank,
 		isGridViewSupported,
 		htmlDecode,
+		getParticipantCounterText,
 	};
 });

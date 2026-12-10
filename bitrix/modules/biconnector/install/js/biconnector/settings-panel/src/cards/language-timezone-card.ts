@@ -1,5 +1,6 @@
 import { Dom, Tag, Type, Loc } from 'main.core';
 import { Button, AirButtonStyle, ButtonSize } from 'ui.buttons';
+import { LiveAnnouncer } from 'ui.a11y';
 import { CollapsibleCard } from '../card/collapsible-card';
 import { CardHint } from '../card/card-hint';
 import { SettingsApi } from '../api/settings-api';
@@ -16,6 +17,7 @@ export class LanguageTimezoneCard
 	#signedParameters: string;
 	#languageValue: HTMLElement | null = null;
 	#timezoneValue: HTMLElement | null = null;
+	#settingsButton: Button | null = null;
 
 	constructor(
 		data: LanguageTimezoneData,
@@ -71,7 +73,7 @@ export class LanguageTimezoneCard
 		`;
 		Dom.append(infoBlock, content);
 
-		const button = new Button({
+		this.#settingsButton = new Button({
 			text: Loc.getMessage('BICONNECTOR_SETTINGS_PANEL_LANG_TZ_BUTTON') ?? '',
 			useAirDesign: true,
 			style: AirButtonStyle.OUTLINE_ACCENT_2,
@@ -85,7 +87,7 @@ export class LanguageTimezoneCard
 		const buttonContainer: HTMLElement = Tag.render`
 			<div class="biconnector-settings-card__action-row"></div>
 		`;
-		button.renderTo(buttonContainer);
+		this.#settingsButton.renderTo(buttonContainer);
 		Dom.append(buttonContainer, content);
 
 		return layout;
@@ -100,10 +102,30 @@ export class LanguageTimezoneCard
 			width: 1034,
 			events: {
 				onCloseComplete: () => {
+					this.#focusSettingsButton();
 					void this.#refreshData();
 				},
 			},
 		});
+	}
+
+	// The focus trap of the closed slider is released after onCloseComplete and may move the focus
+	// on its own, so the focus is checked once more after the current task.
+	#focusSettingsButton(): void
+	{
+		const node = this.#settingsButton?.getContainer();
+		if (!node)
+		{
+			return;
+		}
+
+		node.focus({ preventScroll: true });
+		setTimeout(() => {
+			if (node.ownerDocument.activeElement !== node)
+			{
+				node.focus({ preventScroll: true });
+			}
+		}, 0);
 	}
 
 	// Intranet settings slider redirects the host page (e.g. to /online/) after
@@ -136,7 +158,7 @@ export class LanguageTimezoneCard
 					'BX.Intranet.Settings:onSuccessSave',
 					(innerEvent: any) => {
 						const extraSettings = innerEvent.getData();
-						if (extraSettings && typeof extraSettings === 'object')
+						if (Type.isObjectLike(extraSettings))
 						{
 							extraSettings.reloadAfterClose = false;
 						}
@@ -155,6 +177,7 @@ export class LanguageTimezoneCard
 				SettingsApi.getTimeZone(this.#componentName, this.#signedParameters),
 			]);
 
+			const previous = [this.#languageValue?.textContent, this.#timezoneValue?.textContent];
 			const language = langResponse.data?.currentLanguage;
 			if (Type.isStringFilled(language) && this.#languageValue)
 			{
@@ -165,6 +188,19 @@ export class LanguageTimezoneCard
 			if (Type.isStringFilled(timeZone) && this.#timezoneValue)
 			{
 				this.#timezoneValue.textContent = timeZone;
+			}
+
+			// The settings of Bitrix24 changed the values: the result is said once the server has given them
+			const current = [this.#languageValue?.textContent, this.#timezoneValue?.textContent];
+			if (current[0] !== previous[0] || current[1] !== previous[1])
+			{
+				LiveAnnouncer.announce(
+					Loc.getMessage('BICONNECTOR_SETTINGS_PANEL_LANG_TZ_CHANGED_ARIA', {
+						'#LANGUAGE#': current[0] ?? '',
+						'#TIMEZONE#': current[1] ?? '',
+					}) ?? '',
+					'polite',
+				);
 			}
 		}
 		catch

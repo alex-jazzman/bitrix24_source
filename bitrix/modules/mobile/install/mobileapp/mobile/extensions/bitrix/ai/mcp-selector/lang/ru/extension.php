@@ -10,3 +10,5 @@ $MESS['MCP_SELECTOR_QR_AUTH_TITLE'] = 'Активируйте сервер ин�
 $MESS['MCP_SELECTOR_PLAN_RESTRICTION_TITLE'] = 'MCP-подключения';
 $MESS['MCP_SELECTOR_PLAN_RESTRICTION_DESCRIPTION'] = 'Работа с внешними сервисами через MCP доступна на платных тарифах с активной подпиской BitrixGPT + Маркетплейс';
 $MESS['MCP_SELECTOR_ITEM_MANY_AUTH'] = 'Несколько аккаунтов';
+$MESS['MCP_SELECTOR_PLAN_RESTRICTION_DESCRIPTION_DISABLED'] = 'Администратор Битрикс24 ограничил доступ к подключениям. Обратитесь к нему, чтобы получить доступ';
+$MESS['MCP_SELECTOR_PLAN_RESTRICTION_DESCRIPTION_TARIFF_VIBE'] = 'На тарифе Vibe+ данные из внешних сервисов доступны прямо в Битрикс24';

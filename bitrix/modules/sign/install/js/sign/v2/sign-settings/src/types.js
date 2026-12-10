@@ -19,4 +19,5 @@ export type SignOptions = {
 	templateUid?: string,
 	initiatedByType?: DocumentInitiatedType,
 	b2eDocumentLimitCount: number,
+	signersListId?: number,
 };

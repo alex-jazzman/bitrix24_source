@@ -4,7 +4,7 @@
  * Bitrix Framework
  * @package bitrix
  * @subpackage main
- * @copyright 2001-2024 Bitrix
+ * @copyright 2001-2026 Bitrix
  */
 
 /**
@@ -16,6 +16,8 @@
 
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\ModuleManager;
+use Bitrix\Main\Type\Collection;
+use Dev\Main\Migrator\ModuleUpdater;
 
 require_once(__DIR__ . "/../include/prolog_admin_before.php");
 const HELP_FILE = "settings/module_admin.php";
@@ -43,7 +45,7 @@ function OnModuleInstalledEvent($id)
 //Get list of subdirs in modules folder
 $arModules = ModuleManager::getModulesFromDisk(true, false);
 
-\Bitrix\Main\Type\Collection::sortByColumn(
+Collection::sortByColumn(
 	$arModules,
 	['sort' => SORT_ASC, 'name' => SORT_STRING],
 	'',
@@ -52,11 +54,11 @@ $arModules = ModuleManager::getModulesFromDisk(true, false);
 );
 
 $fb = ($id === 'fileman' && !$USER->CanDoOperation('fileman_install_control'));
-if ($isAdmin && !$fb && check_bitrix_sessid())
+$isValidId = is_string($id) && $id !== '' && ModuleManager::isValidModule($id);
+if ($isValidId && $isAdmin && !$fb && check_bitrix_sessid())
 {
 	if (!empty($_REQUEST["uninstall"]) || !empty($_REQUEST["install"]))
 	{
-		$id = str_replace("\\", "", str_replace("/", "", $id));
 		if ($Module = CModule::CreateModuleObject($id))
 		{
 			global $step;
@@ -84,60 +86,53 @@ if ($isAdmin && !$fb && check_bitrix_sessid())
 	}
 	elseif (isset($_REQUEST["action"]) && $_REQUEST["action"] === "version_down")
 	{
-		if (isset($_REQUEST["id"]) && is_string($_REQUEST["id"]))
+		require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_admin_js.php");
+
+		$count = isset($_REQUEST['count']) ? (int)$_REQUEST['count'] : 0;
+
+		if (($newVersion = ModuleManager::decreaseVersion($id, $count)) !== null)
+		{
+			echo $newVersion;
+		}
+
+		require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/epilog_admin_js.php");
+	}
+	elseif (isset($_REQUEST["action"]) && $_REQUEST["action"] === "db_version_down")
+	{
+		if (class_exists('\Dev\Main\Migrator\ModuleUpdater'))
 		{
 			require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_admin_js.php");
 
-			$count = isset($_REQUEST['count']) ? (int)$_REQUEST['count'] : 0;
-
-			if (($newVersion = ModuleManager::decreaseVersion($_REQUEST["id"], $count)) !== null)
+			if ($id === "main")
 			{
-				echo $newVersion;
+				$updatesDir = $_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/dev/updates";
+			}
+			else
+			{
+				$updatesDir = $_SERVER["DOCUMENT_ROOT"].getLocalPath("modules/".$id."/dev/updates");
+			}
+
+			$dbVersion = ModuleUpdater::getUpdatesVersion($id);
+			if ($dbVersion)
+			{
+				$updaters = [];
+				foreach (ModuleUpdater::getNumberedUpdaters($id, $updatesDir) as $version => $updater)
+				{
+					if (version_compare($version, $dbVersion) < 0)
+					{
+						$updaters[$version] = $updater;
+					}
+				}
+				if ($updaters)
+				{
+					$newVersion = array_key_last($updaters);
+					ModuleUpdater::fixUpdates($id, $newVersion);
+					echo $newVersion;
+				}
 			}
 
 			require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/epilog_admin_js.php");
 		}
-	}
-	elseif (isset($_REQUEST["action"]) && $_REQUEST["action"] === "db_version_down")
-	{
-		require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_admin_js.php");
-
-		if (isset($_REQUEST["id"]) && $_REQUEST["id"] === "main")
-		{
-			$updatesDir = $_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/dev/updates";
-		}
-		else
-		{
-			$updatesDir = $_SERVER["DOCUMENT_ROOT"].getLocalPath("modules/".preg_replace("/[^a-z0-9.]/", "", $_REQUEST["id"])."/dev/updates");
-		}
-
-		$dbVersion = \Bitrix\Main\Config\Option::get('main', 'updates_' . $_REQUEST["id"] . '_version');
-		if ($dbVersion)
-		{
-			$updaters = [];
-			foreach (array_merge(
-				glob($updatesDir . '/[0-9]*/[0-9]*.[0-9]*.[0-9]*/updater/index.php'),
-				glob($updatesDir . '/[0-9]*/[0-9]*.[0-9]*.[0-9]*/updater.php')
-			) as $updater)
-			{
-				if (preg_match('#/(\d+)/(\1\.\d+\.\d+)/updater(\.php|/index\.php)$#', $updater, $match))
-				{
-					if (version_compare($match[2], $dbVersion) < 0)
-					{
-						$updaters[$match[2]] = $updater;
-					}
-				}
-			}
-			if ($updaters)
-			{
-				uksort($updaters, 'version_compare');
-				$newVersion = array_key_last($updaters);
-				\Bitrix\Main\Config\Option::set('main', 'updates_' . $_REQUEST["id"] . '_version', $newVersion);
-				echo $newVersion;
-			}
-		}
-
-		require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/epilog_admin_js.php");
 	}
 }
 
@@ -191,7 +186,7 @@ function DoAction(oEvent, action, module_id)
 			<div ondblclick="<?= htmlspecialcharsbx("DoAction(event, 'version_down', 'main')") ?>" id="version_for_main"><?= SM_VERSION ?></div><?php
 			if (class_exists('\Dev\Main\Migrator\ModuleUpdater'))
 			{
-				$dbVersion = \Bitrix\Main\Config\Option::get('main', 'updates_main_version');
+				$dbVersion = ModuleUpdater::getUpdatesVersion('main');
 				if ($dbVersion)
 				{
 					?><div title="DB" ondblclick="<?= htmlspecialcharsbx("DoAction(event, 'db_version_down', 'main')") ?>"><?=htmlspecialcharsEx($dbVersion);?></div><?php
@@ -217,7 +212,7 @@ foreach($arModules as $info)
 			<div ondblclick="<?= htmlspecialcharsbx("DoAction(event, 'version_down', '".CUtil::AddSlashes($info["id"])."')") ?>"><?= $info["version"] ?></div><?php
 			if (class_exists('\Dev\Main\Migrator\ModuleUpdater'))
 			{
-				$dbVersion = \Bitrix\Main\Config\Option::get('main', 'updates_' . $info["id"] . '_version');
+				$dbVersion = ModuleUpdater::getUpdatesVersion($info["id"]);
 				if ($dbVersion)
 				{
 					?><div title="DB" ondblclick="<?= htmlspecialcharsbx("DoAction(event, 'db_version_down', '".CUtil::AddSlashes($info["id"])."')") ?>"><?=htmlspecialcharsEx($dbVersion);?></div><?php

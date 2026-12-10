@@ -41,6 +41,11 @@ export class OnlyOfficePromoActions
 
 	shouldShow(): boolean
 	{
+		if (this.#getExtensionParam('vibeofficeServesEditing') === true)
+		{
+			return false;
+		}
+
 		return (
 			this.#isActionDefined() && (this.#canEditBeRestrictedByTariff() || this.documentEditSessionLimit.isExceeded())
 		);

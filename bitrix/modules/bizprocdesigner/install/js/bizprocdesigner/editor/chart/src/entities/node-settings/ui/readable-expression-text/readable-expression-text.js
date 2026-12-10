@@ -4,6 +4,7 @@ import { mapState } from 'ui.vue3.pinia';
 
 import { type ActivityData, type ActivityProperty, type Block } from '../../../../shared/types';
 import { diagramStore } from '../../../blocks/stores/diagram';
+import { getActivitySourceTitle } from '../../utils/activity-source-title';
 import {
 	type ExpressionRefToken,
 	type ExpressionToken,
@@ -11,7 +12,6 @@ import {
 	expressionTokenLabel,
 	expressionTokenUnresolvedHint,
 	getActivityReturnProperties,
-	isReadableExpressionsAvailable,
 	tokenSectionClass,
 } from '../../utils/readable-expressions';
 
@@ -39,9 +39,9 @@ function getActivityExpressionSource(activity: ?ActivityData): ?ActivityExpressi
 
 	return {
 		name: activity.Name,
-		title: activity.Properties?.Title,
+		title: getActivitySourceTitle(activity),
 		returnProperties: getActivityReturnProperties(activity),
-		children: (activity.Children ?? []).map(getActivityExpressionSource),
+		children: (activity.Children ?? []).map((child) => getActivityExpressionSource(child)),
 	};
 }
 
@@ -99,6 +99,17 @@ export const ReadableExpressionText = {
 			type: Array,
 			default: null,
 		},
+		/**
+		 * @type Array<string>
+		 * Document the `Document` object of this very value addresses, when the place of use reads one of
+		 * its own: the value of a condition is read against the document that condition is decided on.
+		 * Left out, the references resolve against the document the node itself addresses.
+		 */
+		documentType:
+		{
+			type: Array,
+			default: null,
+		},
 		// Whether the whole text goes into a `title` hint of its own. Asked for by a place of use that
 		// cuts the text with an ellipsis, where the hint is the only way to read the tail.
 		withTitle:
@@ -116,21 +127,28 @@ export const ReadableExpressionText = {
 	},
 	computed:
 	{
-		...mapState(diagramStore, ['blocks']),
-		// Titles of the sources alone, and only while there is something to build tokens from: with
-		// the feature off the value stays plain text, and a deep watcher over every block of the
-		// diagram would be walked on each of its changes for nothing.
+		...mapState(diagramStore, ['blocks', 'template']),
+		// Titles of the sources alone: a deep watcher over every block of the diagram would be walked
+		// on each of its changes for nothing.
 		expressionSources(): Array<BlockExpressionSource>
 		{
-			if (!isReadableExpressionsAvailable())
-			{
-				return [];
-			}
-
 			return [
 				...getSharedExpressionSources(this.contextBlocks),
 				...getSharedExpressionSources(this.blocks),
 			];
+		},
+		tokensInputSignature(): string
+		{
+			const { VARIABLES, CONSTANTS, PARAMETERS } = this.template;
+
+			return JSON.stringify([
+				this.value,
+				this.documentType,
+				this.expressionSources,
+				VARIABLES,
+				CONSTANTS,
+				PARAMETERS,
+			]);
 		},
 		// Built out of the rendered tokens: a hint must never fall back to the raw notation of a reference.
 		titleText(): string | null
@@ -150,14 +168,9 @@ export const ReadableExpressionText = {
 	},
 	watch:
 	{
-		value:
+		tokensInputSignature:
 		{
 			immediate: true,
-			handler: 'rebuildTokens',
-		},
-		expressionSources:
-		{
-			deep: true,
 			handler: 'rebuildTokens',
 		},
 	},
@@ -169,8 +182,8 @@ export const ReadableExpressionText = {
 	{
 		rebuildTokens(): void
 		{
-			const { value, contextBlocks } = this;
-			const { tokens, pending } = buildExpressionTokens(value, contextBlocks);
+			const { value, contextBlocks, documentType } = this;
+			const { tokens, pending } = buildExpressionTokens(value, contextBlocks, documentType);
 
 			this.tokens = tokens;
 			pending?.then(() => this.applyResolvedTokens(value));
@@ -185,7 +198,7 @@ export const ReadableExpressionText = {
 				return;
 			}
 
-			this.tokens = buildExpressionTokens(value, this.contextBlocks).tokens;
+			this.tokens = buildExpressionTokens(value, this.contextBlocks, this.documentType).tokens;
 		},
 		getTokenLabel(token: ExpressionRefToken): string
 		{

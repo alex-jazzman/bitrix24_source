@@ -16,6 +16,7 @@ jn.define('layout/ui/entity-editor/control/opportunity/document-list', (require,
 	const { PlanRestriction } = require('layout/ui/plan-restriction');
 	const { Random } = require('utils/random');
 	const { Money } = require('money');
+	const { Typography } = require('tokens');
 
 	/**
 	 * @class DocumentList
@@ -1103,13 +1104,13 @@ jn.define('layout/ui/entity-editor/control/opportunity/document-list', (require,
 			borderColor: AppTheme.colors.base6,
 		},
 		documentsTitle: {
-			fontSize: 10,
+			fontSize: Typography.text7.getValue().fontSize,
 			color: AppTheme.colors.base4,
 			marginTop: 16,
 			marginBottom: 14,
 		},
 		documentsEmptyStateDescription: {
-			fontSize: 13,
+			fontSize: Typography.text5.getValue().fontSize,
 			color: AppTheme.colors.base4,
 			marginBottom: 10,
 		},
@@ -1128,7 +1129,7 @@ jn.define('layout/ui/entity-editor/control/opportunity/document-list', (require,
 			flexShrink: 2,
 		},
 		documentNameText: {
-			fontSize: 13,
+			fontSize: Typography.text5.getValue().fontSize,
 			color: AppTheme.colors.accentMainLinks,
 			flexShrink: 2,
 		},
@@ -1168,7 +1169,7 @@ jn.define('layout/ui/entity-editor/control/opportunity/document-list', (require,
 			marginBottom: 14,
 		},
 		addDocumentButtonText: {
-			fontSize: 13,
+			fontSize: Typography.text5.getValue().fontSize,
 			color: AppTheme.colors.accentMainLinks,
 			borderBottomWidth: 1,
 			borderBottomColor: AppTheme.colors.accentMainLinks,
@@ -1193,12 +1194,12 @@ jn.define('layout/ui/entity-editor/control/opportunity/document-list', (require,
 			marginBottom: 12,
 		},
 		totalText: {
-			fontSize: 13,
+			fontSize: Typography.text5.getValue().fontSize,
 			marginBottom: 4,
 			color: AppTheme.colors.base3,
 		},
 		totalSum: {
-			fontSize: 15,
+			fontSize: Typography.text3.getValue().fontSize,
 			color: AppTheme.colors.base2,
 			fontWeight: '700',
 			marginBottom: 4,

@@ -785,7 +785,15 @@ select::-ms-expand {
 
 .main-ui-filter-range-group *:last-child { margin-right: 0 !important; }
 
-.main-ui-select[data-value*="\"VALUE\":\"RANGE\"}"] { max-width: 111px; }
+.main-ui-control.main-ui-select[data-value*="\"VALUE\":\"RANGE\"}"] {
+	max-width: 111px;
+	padding-right: 26px;
+}
+
+.main-ui-select[data-value*="\"VALUE\":\"RANGE\"}"] .main-ui-select-name {
+	max-width: 100%;
+	box-sizing: border-box;
+}
 
 .main-ui-filter-error-message {
 	background-color: rgb(255, 87, 82);

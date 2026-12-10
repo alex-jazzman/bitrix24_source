@@ -56,53 +56,62 @@ Toolbar::addButton(
 ?>
 
 <div class="dashboard-url-param-container">
-	<div class="ui-form">
-		<div class="ui-form-row ui-form-row-line biconnector-url-list-header ui-ctl-w100">
-			<?php
-			foreach ($arResult['COLUMNS'] as $value)
-			{
-				?>
-				<div class="ui-form-label ui-ctl-w33">
-					<div class="biconnector-url-list-text">
-						<div class="ui-ctl-label-text"><?=$value['title']?></div>
-					</div>
-				</div>
+	<table class="biconnector-url-list-table">
+		<caption class="biconnector-url-list-caption">
+			<?= htmlspecialcharsbx(Loc::getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_URL_PARAM_LIST_CAPTION_ARIA')) ?>
+		</caption>
+		<thead>
+			<tr class="biconnector-url-list-header">
 				<?php
-			}
-			?>
-		</div>
+				foreach ($arResult['COLUMNS'] as $value)
+				{
+					?>
+					<th scope="col" class="biconnector-url-list-cell">
+						<div class="biconnector-url-list-text">
+							<div class="ui-ctl-label-text"><?= htmlspecialcharsbx($value['title']) ?></div>
+						</div>
+					</th>
+					<?php
+				}
+				?>
+			</tr>
+		</thead>
 		<?php
 		foreach ($arResult['SECTIONS'] as $section)
 		{
 			?>
-			<div class="ui-form-row ui-form-row-line biconnector-url-list-scope-name ui-ctl-w100">
-				<div class="ui-form-label ui-ctl-w100">
-					<div class="biconnector-url-list-text">
-						<div class="ui-ctl-label-text"><?=mb_strtoupper($section['title'])?></div>
-					</div>
-				</div>
-			</div>
-			<?php
-			foreach ($section['rows'] as $row)
-			{
-				?>
-				<div class="ui-form-row ui-form-row-line ui-ctl-w100">
-					<?php
-					foreach ($row as $columnValue)
-					{
-						?>
-						<div class="ui-form-label ui-ctl-w33">
-							<div class="biconnector-url-list-text">
-								<div class="ui-ctl-label-text"><?=$columnValue?></div>
-							</div>
+			<tbody>
+				<tr class="biconnector-url-list-scope-name">
+					<th scope="rowgroup" colspan="<?= count($arResult['COLUMNS']) ?>" class="biconnector-url-list-cell">
+						<div class="biconnector-url-list-text">
+							<div class="ui-ctl-label-text"><?= htmlspecialcharsbx($section['title']) ?></div>
 						</div>
-						<?php
-					}
-					?>
-				</div>
+					</th>
+				</tr>
 				<?php
-			}
+				foreach ($section['rows'] as $row)
+				{
+					?>
+					<tr class="biconnector-url-list-row">
+						<?php
+						foreach ($row as $columnValue)
+						{
+							?>
+							<td class="biconnector-url-list-cell">
+								<div class="biconnector-url-list-text">
+									<div class="ui-ctl-label-text"><?= htmlspecialcharsbx($columnValue) ?></div>
+								</div>
+							</td>
+							<?php
+						}
+						?>
+					</tr>
+					<?php
+				}
+				?>
+			</tbody>
+			<?php
 		}
 		?>
-	</div>
+	</table>
 </div>

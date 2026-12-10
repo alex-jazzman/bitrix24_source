@@ -17,7 +17,7 @@ export interface ImUi
 	isPromoRequired(code: string): boolean;
 	markPromoWatched(code: string): Promise<unknown>;
 	playSoundLoop(type: string, timeout: number, force: boolean): void;
-	stopSound(type: string): void;
+	stopSound(type: string, skipBroadcast?: boolean): void;
 }
 
 const methods = {
@@ -70,10 +70,10 @@ const methods = {
 		// @ts-ignore [call-ts] sound manager is untyped
 		SoundNotificationManager.getInstance().playLoop(type, timeout, force);
 	},
-	stopSound(type: string): void
+	stopSound(type: string, skipBroadcast: boolean = false): void
 	{
 		// @ts-ignore [call-ts] sound manager is untyped
-		SoundNotificationManager.getInstance().stop(type);
+		SoundNotificationManager.getInstance().stop(type, skipBroadcast);
 	},
 };
 

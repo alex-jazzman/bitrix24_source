@@ -127,7 +127,7 @@ export class ActivityField extends BaseField
 				userId: params.userId,
 				formType: params.email ? FormType.EMAIL : FormType.PHONE,
 				bindElement: button.getContainer(),
-				inputValue: params.email ?? params.phoneNumber ?? '',
+				inputValue: params.email || params.phoneNumber || '',
 				transport: this.#updateData.bind(params),
 			});
 			//This is a hack. When the row is updated, a new button is created.

@@ -1,3 +1,5 @@
+import { NestedTagHandler } from '../utils/nested-tag-handler.js';
+
 export const ParserCommon = {
 
 	decodeNewLine(text): string
@@ -31,12 +33,22 @@ export const ParserCommon = {
 		return text;
 	},
 
-	decodeTabulation(text): string
+	decodeTabulation(text: string): string
 	{
-		text = text.replace(/( ){4}/gi, '\t');
-		text = text.replace(/\t/gi, '&nbsp;&nbsp;&nbsp;&nbsp;');
+		const decodeOutsideCode = (part: string): string => {
+			return part.replaceAll('    ', '\t').replaceAll('\t', '&nbsp;&nbsp;&nbsp;&nbsp;');
+		};
+		let result = '';
+		let offset = 0;
 
-		return text;
+		for (const { start, end } of NestedTagHandler.getCodeRanges(text))
+		{
+			result += decodeOutsideCode(text.slice(offset, start));
+			result += text.slice(start, end).replaceAll('\t', '    ');
+			offset = end;
+		}
+
+		return result + decodeOutsideCode(text.slice(offset));
 	},
 
 	purifyTabulation(text): string

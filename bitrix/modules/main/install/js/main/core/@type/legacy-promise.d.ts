@@ -24,12 +24,19 @@ declare global {
 
 		onFulfilled: Array<(value: any) => any>;
 		onRejected: Array<(reason: any) => any>;
+		timer?: ReturnType<typeof setTimeout>;
 
 		constructor(fn?: any, ctx?: object);
 
 		fulfill(value: any): void;
 		reject(reason: any): void;
 		then(onFulfilled?: (value: any) => any, onRejected?: (reason: any) => any): BXPromise;
+		catch(onRejected?: (reason: any) => any): BXPromise;
+		resolve(x: any): void;
+		setAutoResolve(way: boolean, ms?: number): void;
+		cancelAutoResolve(): void;
+		execute(): void;
+		checkState(): void;
 		toString(): string;
 	}
 

@@ -24,6 +24,12 @@ if ($isCopilotCallAssessmentEnabled)
 	Extension::load('crm.copilot.call-card-replacement');
 }
 
+$isClientSummaryTabEnabled = (bool)($arResult['isEnableClientSummaryTab'] ?? false);
+if ($isClientSummaryTabEnabled)
+{
+	Extension::load('crm.ai.call-card-summary');
+}
+
 Asset::getInstance()->addCss('/bitrix/js/crm/css/crm.css');
 ?>
 
@@ -309,6 +315,12 @@ Asset::getInstance()->addCss('/bitrix/js/crm/css/crm.css');
 		if (isCopilotCallAssessmentEnabled)
 		{
 			BX.Crm.Copilot.CallCardIntegrator.integrate();
+		}
+
+		const isClientSummaryTabEnabled = <?= $isClientSummaryTabEnabled ? 'true' : 'false' ?>;
+		if (isClientSummaryTabEnabled)
+		{
+			BX.Crm.AI.CallCardSummary.integrate();
 		}
 	});
 </script>

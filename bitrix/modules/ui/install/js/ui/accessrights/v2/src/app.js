@@ -28,6 +28,7 @@ import type { UserGroupsCollection, UserGroupsModel } from './store/model/user-g
 export type AppConstructOptions = Options & {
 	renderTo?: HTMLElement;
 	renderToContainerId?: string;
+	isSaveErrorHandled?: (response: SaveAjaxResponse) => boolean;
 	userGroups: ExternalUserGroup[];
 	accessRights: ExternalAccessRightSection[];
 	sortConfigForAllUserGroups: Object;
@@ -62,6 +63,7 @@ export class App
 	#selectedMember: Object;
 	#sortConfigForAllUserGroups: ?Record<string, number>;
 	#confirmationPopup: MessageBox | null = null;
+	#isDestroyed: boolean = false;
 
 	constructor(options: AppConstructOptions)
 	{
@@ -216,6 +218,12 @@ export class App
 					this.#analyticsManager.onSaveError(response);
 
 					console.warn('ui.accessrights.v2: error during save', response);
+					if (this.#options.isSaveErrorHandled?.(response))
+					{
+						reject(response);
+
+						return;
+					}
 
 					if (this.#tryShowFeaturePromoter(response))
 					{
@@ -336,7 +344,7 @@ export class App
 
 	#confirmBeforeClosingModifiedSlider(sliderEvent: BX.SidePanel.Event): void
 	{
-		if (!this.#store.getters['application/isModified'] || this.#isUserConfirmedClose)
+		if (!this.#store?.getters['application/isModified'] || this.#isUserConfirmedClose)
 		{
 			return;
 		}
@@ -422,6 +430,11 @@ export class App
 				this.#sortConfigForAllUserGroups = null;
 			})
 			.finally(() => {
+				if (this.#isDestroyed)
+				{
+					return;
+				}
+
 				const applicationOptions = (new ApplicationInternalizer()).transform(this.#options);
 				const userGroupsOptions = {
 					sortConfig: {},
@@ -471,14 +484,16 @@ export class App
 
 	destroy(): void
 	{
+		this.#isDestroyed = true;
 		this.#analyticsManager = null;
 
-		this.#app.unmount();
+		// The matrix is not mounted while draw() is waiting for the sort config.
+		this.#app?.unmount();
 		this.#app = null;
 
 		this.#unbindEvents();
 
-		this.#unwatch();
+		this.#unwatch?.();
 		this.#unwatch = null;
 
 		this.#store = null;
@@ -500,16 +515,21 @@ export class App
 
 	hasUnsavedChanges(): boolean
 	{
-		return !(!this.#store.getters['application/isModified'] || this.#isUserConfirmedClose);
+		return !(!this.#store?.getters['application/isModified'] || this.#isUserConfirmedClose);
 	}
 
 	scrollToSection(sectionCode)
 	{
-		this.#rootComponent.scrollToSection(sectionCode);
+		this.#rootComponent?.scrollToSection(sectionCode);
 	}
 
 	getSelectedMember(): SelectedMember
 	{
+		if (!this.#store)
+		{
+			return this.#selectedMember;
+		}
+
 		return this.#store.state.userGroups.selectedMember;
 	}
 

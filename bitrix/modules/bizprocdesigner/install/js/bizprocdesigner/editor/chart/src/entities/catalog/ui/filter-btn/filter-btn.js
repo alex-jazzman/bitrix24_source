@@ -1,8 +1,9 @@
-import './filter-btn.css';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 
+import './filter-btn.css';
+
 type FilterBtnSetup = {
-	iconSet: { [string]: srting },
+	iconSet: { [string]: string },
 };
 
 // @vue/component

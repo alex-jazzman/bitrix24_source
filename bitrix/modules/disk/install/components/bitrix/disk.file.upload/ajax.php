@@ -153,8 +153,7 @@ class DiskFileUploadAjaxController extends \Bitrix\Disk\Internals\Controller
 			return true;
 		}
 
-		/** @var File $fileModel */
-		$fileModel = File::load(array('NAME' => $file['name'], 'PARENT_ID' => $folder->getRealObjectId()));
+		$fileModel = $folder->getChildFileWithSameName((string)$file['name']);
 		if (!$fileModel)
 		{
 			$error = Loc::getMessage('DISK_FILE_UPLOAD_ERROR_COULD_NOT_FIND_FILE');

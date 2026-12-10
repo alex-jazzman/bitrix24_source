@@ -234,6 +234,7 @@ class DiskBreadcrumbsAjaxController extends \Bitrix\Disk\Internals\Controller
 		$html = $this->getHtml(
 			array(
 				'STORAGE_ID' => $storage->getId(),
+				'ENABLE_DROPDOWN' => !$isTrashcan,
 				'BREADCRUMBS_ROOT' => array(
 					'NAME' => $titleForCurrentUser,
 					'LINK' => $baseUrlFolderList,

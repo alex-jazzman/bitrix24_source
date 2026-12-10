@@ -4,11 +4,13 @@
 jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/const/type', (require, exports, module) => {
 	const AssistantButtonType = {
 		reasoning: 'reasoning',
+		research: 'research',
 		mcp: 'mcp',
 		search: 'search',
 		menu: 'menu',
 		agent: 'agent',
 		market: 'market',
+		requestTemplate: 'requestTemplate',
 	};
 
 	const AssistantButtonDesign = {

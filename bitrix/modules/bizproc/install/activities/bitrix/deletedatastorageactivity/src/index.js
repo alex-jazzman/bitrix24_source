@@ -1,4 +1,4 @@
-import { Type, Dom, Event, Runtime } from 'main.core';
+import { Type, Dom, Event, Runtime, ajax } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import './style.css';
 
@@ -8,6 +8,20 @@ type Settings = {
 	Fields: Array<Object>;
 	filterFieldsMap: Object;
 };
+
+type AfterFormRenderContext = {
+	isFieldsFramework: true,
+	isActive(): boolean,
+	writeFieldValue(fieldName: string, value: string | string[]): boolean,
+	applyFieldProperty(fieldName: string, patch: Object): boolean,
+};
+
+type DeleteModeState = {
+	value: string,
+	expression: string,
+};
+
+const DELETE_MODE_FIELD = 'delete_mode';
 
 /**
  * The "filter by fields" control is a standard `conditiongroup` field now: it renders
@@ -22,41 +36,64 @@ export class DeleteDataStorageActivityRenderer
 	#settings: Settings = ({}: any);
 
 	#currentStorageId: string = '';
-	#currentDeleteMode: string = '';
-	#deleteModeSelect: ?HTMLSelectElement = null;
-	#onDeleteModeChangeHandler: ?Function;
+	#deleteModeState: DeleteModeState = { value: '', expression: '' };
+	#onFormChangeHandler: ?Function;
 	#dialog: ?Object = null;
 
 	#filterFieldRow: ?HTMLElement = null;
 	#conditionGroupControl: ?Object = null;
 	#filterFieldsMap: Map<string, any> = new Map();
 	#storageBlocks: Array<Object> = [];
+	#visibilityController: ?Object = null;
+	#hasActiveVisibility: boolean = false;
+	#context: ?AfterFormRenderContext = null;
 
 	constructor()
 	{
-		this.#onDeleteModeChangeHandler = this.#onDeleteModeChange.bind(this);
+		this.#onFormChangeHandler = this.#onFormChange.bind(this);
 	}
 
-	async afterFormRender(form: HTMLFormElement, activityFields: Object): void
+	async afterFormRender(
+		form: HTMLFormElement,
+		activityFields: Object = {},
+		context?: AfterFormRenderContext,
+	): Promise<void>
 	{
+		this.#context = Type.isObject(context) ? context : null;
 		this.#form = form;
-
+		const fields = Type.isPlainObject(activityFields) ? Object.values(activityFields) : [];
 		const field = Type.isPlainObject(activityFields) ? activityFields.filter_fields : null;
+		this.#hasActiveVisibility = field?.meta?.visibilityActive === true
+			&& Object.hasOwn(field.property ?? {}, 'Visibility');
 		this.#settings = (field && Type.isPlainObject(field.property?.Settings)) ? field.property.Settings : ({}: any);
 
 		const { StorageSelector, mapStorageBlocksToFilterFields, resolveCurrentStorageId } = await Runtime
 			.loadExtension('bizproc.storage-selector');
 		const { decorateConditionGroupField } = await Runtime.loadExtension('bizproc.condition');
+		if (this.#isStale())
+		{
+			return;
+		}
 
 		this.#currentStorageId = resolveCurrentStorageId(this.#form);
-		this.#deleteModeSelect = this.#form.delete_mode;
-		this.#currentDeleteMode = this.#deleteModeSelect?.value || '';
+		this.#deleteModeState = this.#readDeleteModeState();
 
 		// The control is mounted by the field pipeline; decorate again is idempotent and
 		// returns the same instance, which also covers a mount/afterFormRender race.
 		this.#filterFieldRow = this.#form.querySelector('#row_filter_fields');
 		const controlNode = this.#form.querySelector('[data-role="bp-condition-group"]');
 		this.#conditionGroupControl = controlNode ? decorateConditionGroupField(controlNode) : null;
+		if (this.#hasActiveVisibility)
+		{
+			await this.#loadVisibilityController(form, fields);
+			if (this.#isStale())
+			{
+				this.#visibilityController?.destroy();
+				this.#visibilityController = null;
+
+				return;
+			}
+		}
 
 		if (this.#conditionGroupControl && Type.isFunction(window.BPAShowSelector))
 		{
@@ -73,6 +110,11 @@ export class DeleteDataStorageActivityRenderer
 		);
 
 		EventEmitter.subscribeOnce('BX.Bizproc.CommonNodeSettings:onBlocksReady', (event) => {
+			if (this.#isStale())
+			{
+				return;
+			}
+
 			const { blocks } = event.getData();
 			this.#storageBlocks = (blocks || []).filter((block) => block.activity?.Type === 'CreateStorageNode');
 			this.#filterFieldsMap = mapStorageBlocksToFilterFields(this.#storageBlocks, this.#filterFieldsMap);
@@ -81,13 +123,32 @@ export class DeleteDataStorageActivityRenderer
 
 		this.#initStorageSelector(StorageSelector);
 
-		if (this.#deleteModeSelect)
-		{
-			Event.bind(this.#deleteModeSelect, 'change', this.#onDeleteModeChangeHandler);
-		}
+		// The fields of bizproc.fields sound their change from their root and without a name.
+		Event.bind(this.#form, 'change', this.#onFormChangeHandler);
+		Event.bind(this.#form, 'input', this.#onFormChangeHandler);
 
 		this.#applyFields();
 		this.#render();
+	}
+
+	async #loadVisibilityController(form: HTMLFormElement, fields: Array<Object>): Promise<void>
+	{
+		try
+		{
+			const { VisibilityController } = await Runtime.loadExtension('bizproc.feature.settings-visibility');
+			this.#visibilityController = new VisibilityController({
+				form,
+				activityFields: fields,
+				getCurrentValue: (propertyKey, fieldName) => this.#getVisibilityValue(propertyKey, fieldName),
+				resolveElement: (settingKey) => {
+					return settingKey === 'DynamicFilterFields' ? this.#filterFieldRow : null;
+				},
+			});
+		}
+		catch
+		{
+			this.#visibilityController = null;
+		}
 	}
 
 	#initStorageSelector(StorageSelector): void
@@ -103,6 +164,11 @@ export class DeleteDataStorageActivityRenderer
 
 	#onStorageStateChange(newStorageId: string): void
 	{
+		if (this.#isStale())
+		{
+			return;
+		}
+
 		if (this.#currentStorageId !== String(newStorageId))
 		{
 			this.#currentStorageId = String(newStorageId);
@@ -119,10 +185,47 @@ export class DeleteDataStorageActivityRenderer
 		this.#render();
 	}
 
-	#onDeleteModeChange(): void
+	#onFormChange(): void
 	{
-		this.#currentDeleteMode = this.#deleteModeSelect.value;
+		if (this.#isStale())
+		{
+			return;
+		}
+
+		const state = this.#readDeleteModeState();
+		const previous = this.#deleteModeState;
+		if (previous.value === state.value && previous.expression === state.expression)
+		{
+			return;
+		}
+
+		this.#deleteModeState = state;
 		this.#render();
+	}
+
+	#readDeleteModeState(): DeleteModeState
+	{
+		if (!this.#context)
+		{
+			return { value: this.#form?.delete_mode?.value || '', expression: '' };
+		}
+
+		const value = this.#readValue(DELETE_MODE_FIELD);
+
+		return {
+			value: Type.isString(value) ? value : '',
+			expression: this.#readExpression(DELETE_MODE_FIELD),
+		};
+	}
+
+	#isExpressionMode(): boolean
+	{
+		return this.#deleteModeState.expression.trim() !== '';
+	}
+
+	#isStale(): boolean
+	{
+		return this.#context !== null && !this.#context.isActive();
 	}
 
 	#applyFields(): void
@@ -147,12 +250,27 @@ export class DeleteDataStorageActivityRenderer
 
 	#render(): void
 	{
+		if (this.#hasActiveVisibility)
+		{
+			this.#visibilityController?.refresh();
+			// The mode of an expression is unknown to the declaration: the filter stays at hand.
+			if (this.#filterFieldRow && this.#currentStorageId && this.#isExpressionMode())
+			{
+				// The controller hides the row by its style.
+				Dom.style(this.#filterFieldRow, 'display', '');
+				Dom.show(this.#filterFieldRow);
+			}
+
+			return;
+		}
+
 		if (!this.#filterFieldRow)
 		{
 			return;
 		}
 
-		if (this.#currentStorageId && this.#currentDeleteMode === 'multiple')
+		const isFilterMode = this.#deleteModeState.value === 'multiple' || this.#isExpressionMode();
+		if (this.#currentStorageId && isFilterMode)
 		{
 			Dom.show(this.#filterFieldRow);
 		}
@@ -164,9 +282,12 @@ export class DeleteDataStorageActivityRenderer
 
 	destroy(): void
 	{
-		if (this.#deleteModeSelect)
+		this.#visibilityController?.destroy();
+		this.#visibilityController = null;
+		if (this.#form)
 		{
-			Event.unbind(this.#deleteModeSelect, 'change', this.#onDeleteModeChangeHandler);
+			Event.unbind(this.#form, 'change', this.#onFormChangeHandler);
+			Event.unbind(this.#form, 'input', this.#onFormChangeHandler);
 		}
 
 		if (this.#dialog)
@@ -180,5 +301,80 @@ export class DeleteDataStorageActivityRenderer
 			this.#conditionGroupControl.destroy();
 			this.#conditionGroupControl = null;
 		}
+	}
+
+	#getVisibilityValue(propertyKey: string, fieldName: string)
+	{
+		if (propertyKey === 'StorageId')
+		{
+			return /^\d+$/.test(this.#currentStorageId)
+				? this.#currentStorageId : this.#form?.querySelector('input[name="storage_id"]')?.value;
+		}
+
+		if (propertyKey === 'DeleteMode')
+		{
+			if (!this.#context)
+			{
+				return this.#form?.delete_mode?.value;
+			}
+
+			const expression = this.#readExpression(DELETE_MODE_FIELD);
+			if (expression.trim() !== '')
+			{
+				// The value of an expression is unknown at setup: the declaration keeps the filter as it is.
+				return expression;
+			}
+
+			return this.#readValue(DELETE_MODE_FIELD) ?? undefined;
+		}
+
+		const control = this.#form?.elements.namedItem(fieldName);
+
+		return control && 'value' in control ? control.value : undefined;
+	}
+
+	/**
+	 * The value of a field by its name in both markups: a native select, the checked option of
+	 * a framework list, otherwise the named input (the hidden input of a framework dropdown).
+	 */
+	#readValue(name: string): ?string
+	{
+		const form = this.#form;
+		if (!form)
+		{
+			return null;
+		}
+
+		const escaped = CSS.escape(name);
+		const select = form.querySelector(`select[name="${escaped}"]`);
+		if (select)
+		{
+			return select.value;
+		}
+
+		const inputs = [...form.querySelectorAll(`input[name="${escaped}"]`)];
+		if (inputs.length === 0)
+		{
+			return null;
+		}
+
+		const values = inputs
+			.filter((input) => !['radio', 'checkbox'].includes(input.type) || input.checked)
+			.map((input) => input.value)
+		;
+
+		return values[0] ?? '';
+	}
+
+	#readExpression(name: string): string
+	{
+		if (!this.#form)
+		{
+			return '';
+		}
+
+		const expression = ajax.prepareForm(this.#form).data?.[`${name}_text`];
+
+		return Type.isString(expression) ? expression : '';
 	}
 }

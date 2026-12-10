@@ -14,6 +14,6 @@ $errors = $arResult['errorMessage'] ?? [];
 foreach ($errors as $error)
 {
 	?>
-	<div class="page-description"><?= $error ?></div>
+	<div class="page-description" role="alert"><?= $error ?></div>
 	<?php
 }

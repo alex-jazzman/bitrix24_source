@@ -1,19 +1,9 @@
 .catalog-store-edit {
-	display: -webkit-box;
-	display: -ms-flexbox;
 	display: flex;
-	-webkit-box-align: center;
-	    -ms-flex-align: center;
-	        align-items: center;
-	-webkit-box-pack: end;
-	    -ms-flex-pack: end;
-	        justify-content: flex-end;
-	-webkit-box-orient: horizontal;
-	-webkit-box-direction: reverse;
-	    -ms-flex-direction: row-reverse;
-	        flex-direction: row-reverse;
-	-ms-flex-wrap: wrap;
-	    flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	flex-direction: row-reverse;
+	flex-wrap: wrap;
 }
 
 .catalog-store-view .catalog-store-field-inner {
@@ -27,9 +17,7 @@
 
 .catalog-store-field-inner {
 	width: 100%;
-	-webkit-box-align: center;
-	    -ms-flex-align: center;
-	        align-items: center;
+	align-items: center;
 }
 
 .catalog-store-field .ui-ctl-tag {
@@ -45,8 +33,17 @@
 	background-color: #fff;
 }
 
+/* ui.forms removes the ring of the field and its icons with `outline: none !important`
+   and animates the icons: the keyboard ring appears at once. */
+.catalog-store-field-input .ui-ctl-element:focus-visible,
+.catalog-store-field-input .ui-ctl-after:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4A9DFF) !important;
+	outline-offset: var(--ui-focus-outline-offset, 2px) !important;
+	transition: none !important;
+}
+
 .catalog-store-field-input-access-denied-lock {
-	background: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0xMi42OTIgMTQuNzI2djEuNzQ2aC0xLjM4NHYtMS43NDZhMS4xMDcgMS4xMDcgMCAwMS0uNDA4LS44NmMwLS42MTEuNDkyLTEuMTA3IDEuMS0xLjEwNy42MDcgMCAxLjEuNDk1IDEuMSAxLjEwNyAwIC4zNDctLjE2LjY1Ny0uNDA4Ljg2ek04Ljk4OSA3LjYzYTMuMDIgMy4wMiAwIDAxMy4wMS0zLjAzIDMuMDIgMy4wMiAwIDAxMy4wMTIgMy4wM3YyLjU2MUg4Ljk5VjcuNjMxem03LjYxNCAyLjU2MVY3LjYzMUMxNi42MDMgNS4wNzMgMTQuNTQyIDMgMTIgM1M3LjM5NyA1LjA3MyA3LjM5NyA3LjYzMXYyLjU2MUg2LjVhLjUuNSAwIDAwLS41LjV2Ny43N2EuNS41IDAgMDAuNS41aDExYS41LjUgMCAwMC41LS41di03Ljc3YS41LjUgMCAwMC0uNS0uNWgtLjg5N3oiIGZpbGw9IiM1MjVDNjkiLz48L3N2Zz4=);
+	background: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGNsaXAtcnVsZT0iZXZlbm9kZCIgZD0iTTEyLjY5MTYgMTQuNzI1OVYxNi40NzIzSDExLjMwODRWMTQuNzI1OUMxMS4wNTk0IDE0LjUyMzEgMTAuOTAwMSAxNC4yMTMxIDEwLjkwMDEgMTMuODY1NkMxMC45MDAxIDEzLjI1NDUgMTEuMzkyNSAxMi43NTkgMTIgMTIuNzU5QzEyLjYwNzQgMTIuNzU5IDEzLjA5OTkgMTMuMjU0NSAxMy4wOTk5IDEzLjg2NTZDMTMuMDk5OSAxNC4yMTMxIDEyLjk0MDUgMTQuNTIzMSAxMi42OTE2IDE0LjcyNTlaTTguOTg4NjcgNy42MzA5N0M4Ljk4ODY3IDUuOTU3NjYgMTAuMzM2OSA0LjYwMTE3IDExLjk5OTkgNC42MDExN0MxMy42NjMgNC42MDExNyAxNS4wMTEyIDUuOTU3NjYgMTUuMDExMiA3LjYzMDk3VjEwLjE5MjJIOC45ODg2N1Y3LjYzMDk3Wk0xNi42MDI3IDEwLjE5MjJWNy42MzA5N0MxNi42MDI3IDUuMDczMzMgMTQuNTQyIDMgMTIgM0M5LjQ1ODAzIDMgNy4zOTczMSA1LjA3MzMzIDcuMzk3MzEgNy42MzA5N1YxMC4xOTIySDYuNUM2LjIyMzg2IDEwLjE5MjIgNiAxMC40MTYgNiAxMC42OTIyVjE4LjQ2MjdDNiAxOC43Mzg4IDYuMjIzODYgMTguOTYyNyA2LjUgMTguOTYyN0gxNy41QzE3Ljc3NjEgMTguOTYyNyAxOCAxOC43Mzg4IDE4IDE4LjQ2MjdWMTAuNjkyMkMxOCAxMC40MTYgMTcuNzc2MSAxMC4xOTIyIDE3LjUgMTAuMTkyMkgxNi42MDI3WiIgZmlsbD0iIzUyNUM2OSIvPjwvc3ZnPgo=);
 	background-position: center;
 	background-repeat: no-repeat;
 	background-size: 26px auto;

@@ -20,6 +20,7 @@ jn.define('tab-presets', (require, exports, module) => {
 		PresetBottomMenuAnalyticsRole,
 		PresetBottomMenuAnalyticsTarget,
 	} = require('tab-presets/src/analytics');
+	const TabPresetsNewUtils = require('tab-presets/src/utils');
 
 	/**
 	 * @extends {LayoutComponent<LegacyTabPresetsComponentProps, TabPresetsResolverState>}
@@ -109,6 +110,7 @@ jn.define('tab-presets', (require, exports, module) => {
 
 	module.exports = {
 		TabPresetsComponent,
+		TabPresetsNewUtils,
 		ManualBottomMenu,
 		getDraggableMenuItems,
 		moveDraggableMenuItem,

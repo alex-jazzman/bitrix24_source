@@ -28,6 +28,7 @@ use Bitrix\Im\V2\Rest\PopupDataAggregatable;
 use Bitrix\Im\V2\Result;
 use Bitrix\Im\V2\Chat\Access\OpenChatAccessPolicy;
 use Bitrix\Im\V2\Service\Context;
+use Bitrix\Im\V2\Service\Locator;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\ImBot\Bot\Network;
 use Bitrix\ImBot\Bot\Support24;
@@ -463,7 +464,7 @@ class GroupChat extends Chat
 		$push['params']['dialogId'] = $this->getDialogId();
 		if ($this->getType() === self::IM_TYPE_COMMENT)
 		{
-			\CPullWatch::AddToStack('IM_PUBLIC_COMMENT_' . $message->getChat()->getParentChatId(), $push);
+			Locator::getPullSender()->sendToCommentSubscribers($message->getChat(), $push);
 		}
 		else
 		{

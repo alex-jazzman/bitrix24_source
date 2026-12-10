@@ -1009,8 +1009,11 @@
 		 * @param {string} [action]
 		 * @param {function} [then]
 		 * @param {function} [error]
+		 * @param {?object} [urlParams] Query parameters added to the base url after Grid::beforeRequest,
+		 * so that its handlers still see the url of the caller. A handler that puts an url
+		 * of its own owns the navigation of the request, and its url is left as it is
 		 */
-		BX.Grid.Data.prototype.request = function (url, method, data, action, then, error) {
+		BX.Grid.Data.prototype.request = function (url, method, data, action, then, error, urlParams) {
 			if (!BX.type.isString(url)) {
 				url = '';
 			}
@@ -1034,6 +1037,9 @@
 			url = eventArgs.url;
 			if (!BX.type.isNotEmptyString(url)) {
 				url = this.parent.baseUrl;
+				if (BX.type.isPlainObject(urlParams)) {
+					url = BX.Grid.Utils.addUrlParams(url, urlParams);
+				}
 			}
 			url = BX.Grid.Utils.addUrlParams(url, {
 				sessid: BX.bitrix_sessid(),
@@ -1537,25 +1543,27 @@
 				this.adjustPosition();
 			},
 			/**
-			 * Puts the menu of a panel dropdown over its control. The menu stays where main.popup put
-			 * it — in the body — and is placed by the measured position of the dropdown instead of
-			 * being moved inside it. Moving it used to break the keyboard: the focused item was taken
-			 * out of the document by the rebuild that follows, and with it the focus, so the arrows
-			 * walked the highlight while the focus sat on the body.
+			 * Puts the menu of a panel dropdown next to its control: below it when the menu fits there,
+			 * above it otherwise. The menu stays where main.popup put it — in the body — and is placed
+			 * by the measured position of the dropdown instead of being moved inside it. Moving it
+			 * used to break the keyboard: the focused item was taken out of the document by the
+			 * rebuild that follows, and with it the focus, so the arrows walked the highlight while
+			 * the focus sat on the body.
 			 *
 			 * The panel of group actions floats: once the grid is scrolled past it, the panel becomes
 			 * `position: fixed` at the bottom of the viewport. The menu therefore follows the same
 			 * kind of positioning as the panel it belongs to, and is kept on the control while the
-			 * page scrolls.
+			 * page scrolls. Each re-placement chooses the side anew, so an open menu turns upwards
+			 * once the panel pins itself to the bottom of the viewport.
 			 */
 			adjustPosition() {
 				if (this.dropdown.dataset.popupPosition !== 'fixed') {
 					return;
 				}
-				this.placeAbovePanel();
+				this.placeMenu();
 				this.bindPanelFollow();
 			},
-			placeAbovePanel() {
+			placeMenu() {
 				const container = this.menu?.popupWindow?.popupContainer;
 				if (!BX.type.isDomNode(container)) {
 					return;
@@ -1575,7 +1583,13 @@
 				container.style.setProperty('position', isFloating ? 'fixed' : 'absolute');
 				container.style.setProperty('bottom', 'auto');
 				container.style.setProperty('right', 'auto');
-				const top = isFloating ? dropdownRect.top - menuHeight - gap : dropdownRect.top - menuHeight - gap + window.scrollY;
+
+				// A floating panel sits at the bottom of the viewport, so the menu has to open upwards.
+				// On a short grid the panel stays in the middle of the page instead, and raising the
+				// menu there pushes it off the top of the screen while the room below is free.
+				const fitsBelow = window.innerHeight - dropdownRect.bottom - gap >= menuHeight;
+				const viewportTop = fitsBelow ? dropdownRect.bottom + gap : dropdownRect.top - menuHeight - gap;
+				const top = isFloating ? viewportTop : viewportTop + window.scrollY;
 				const left = isFloating ? dropdownRect.left : dropdownRect.left + window.scrollX;
 				container.style.setProperty('top', `${Math.round(top)}px`);
 				container.style.setProperty('left', `${Math.round(left)}px`);
@@ -1591,7 +1605,7 @@
 				let until = 0;
 				let running = false;
 				const tick = () => {
-					this.placeAbovePanel();
+					this.placeMenu();
 					if (Date.now() < until) {
 						requestAnimationFrame(tick);
 						return;
@@ -2015,10 +2029,7 @@
 					this.tbodyPos = BX.pos(this.table.tBodies[0]);
 					this.headerPos = BX.pos(this.table.tHead);
 				}
-				let scrollY = window.scrollY;
-				if (this.parent.isIE()) {
-					scrollY = document.documentElement.scrollTop;
-				}
+				const scrollY = window.scrollY;
 				let bottomPos = scrollY + this.windowHeight - this.tbodyPos.top;
 				let posTop = scrollY - this.tbodyPos.top;
 				if (bottomPos > this.tbodyPos.bottom - this.tbodyPos.top) {
@@ -2410,13 +2421,11 @@
 				this.adjustCheckAllCheckboxes();
 			},
 			/**
+			 * @deprecated
 			 * @return {boolean}
 			 */
 			isIE() {
-				if (!BX.type.isBoolean(this.ie)) {
-					this.ie = BX.hasClass(document.documentElement, 'bx-ie');
-				}
-				return this.ie;
+				return false;
 			},
 			/**
 			 * @return {boolean}
@@ -2617,6 +2626,7 @@
 						self.getRows().reset();
 						const bodyRows = this.getBodyRows();
 						self.getUpdater().updateContainer(this.getContainer());
+						self.getUpdater().updateSettingsWindow(this.getContainer());
 						self.getUpdater().updateHeadRows(this.getHeadRows());
 						self.getUpdater().updateBodyRows(bodyRows);
 						self.getUpdater().updateFootRows(this.getFootRows());
@@ -2762,8 +2772,24 @@
 			getEditor() {
 				return this.editor;
 			},
+			/**
+			 * Reloads the grid.
+			 * Navigation between pages goes by ajax and does not change the address bar,
+			 * so baseUrl always points to the first page. Without the page number a reload
+			 * throws the user back to the first page, therefore the number is taken
+			 * from the navigation and added to the url of the request.
+			 * @param {string} [url]
+			 */
 			reload(url) {
-				this.reloadTable('GET', {}, null, url);
+				if (BX.type.isNotEmptyString(url)) {
+					this.reloadTable('GET', {}, null, url);
+					return;
+				}
+
+				// Handlers of Grid::beforeRequest put their own url only into an empty one (lazy grids
+				// of CRM send a reload to their loader this way), so the page goes after the event,
+				// and only to the base url.
+				this.reloadTable('GET', {}, null, '', this.getPagination().getCurrentPageParams());
 			},
 			getPanels() {
 				return BX.Grid.Utils.getByClass(this.getContainer(), this.settings.get('classPanels'), true);
@@ -2779,11 +2805,11 @@
 				const filteredRows = rows.filter(row => {
 					return BX.Dom.attr(row, 'data-id') !== 'template_0' && !BX.Dom.hasClass(row, 'main-grid-hide');
 				});
-				if (!BX.hasClass(document.documentElement, 'bx-ie') && filteredRows.length === 1 && BX.hasClass(filteredRows[0], this.settings.get('classEmptyRows'))) {
+				if (filteredRows.length === 1 && BX.hasClass(filteredRows[0], this.settings.get('classEmptyRows'))) {
 					const gridRect = BX.pos(this.getContainer());
 					const scrollBottom = BX.scrollTop(window) + BX.height(window);
 					const diff = gridRect.bottom - scrollBottom;
-					const panelsHeight = BX.height(this.getPanels());
+					const panelsHeight = this.getPanelsHeight();
 					var emptyBlock = this.getEmptyBlock();
 					const containerWidth = BX.width(this.getContainer());
 					if (containerWidth) {
@@ -2828,7 +2854,14 @@
 					BX.Dom.removeClass(this.getContainer(), 'main-grid-empty-stub');
 				}
 			},
-			reloadTable(method, data, callback, url) {
+			/**
+			 * @param {string} [method]
+			 * @param {object} [data]
+			 * @param {function} [callback]
+			 * @param {string} [url]
+			 * @param {?object} [urlParams] added to the base url after Grid::beforeRequest
+			 */
+			reloadTable(method, data, callback, url, urlParams) {
 				let bodyRows;
 				if (!BX.type.isNotEmptyString(method)) {
 					method = 'GET';
@@ -2846,6 +2879,7 @@
 					self.getRows().reset();
 					bodyRows = this.getBodyRows();
 					self.getUpdater().updateContainer(this.getContainer());
+					self.getUpdater().updateSettingsWindow(this.getContainer());
 					self.getUpdater().updateHeadRows(this.getHeadRows());
 					self.getUpdater().updateBodyRows(bodyRows);
 					self.getUpdater().updateFootRows(this.getFootRows());
@@ -2879,7 +2913,7 @@
 					if (self.getParam('ALLOW_PIN_HEADER')) {
 						self.getPinHeader()._onGridUpdate();
 					}
-				});
+				}, null, urlParams);
 			},
 			getGroupEditButton() {
 				return BX.Grid.Utils.getByClass(this.getContainer(), this.settings.get('classGroupEditButton'), true);
@@ -2980,6 +3014,30 @@
 			getColumnByName(name) {
 				const columns = this.getParam('DEFAULT_COLUMNS');
 				return Boolean(name) && name in columns ? columns[name] : null;
+			},
+			/**
+			 * Шапка перерисовывается из разметки каждого ответа, поэтому её ячейка знает
+			 * текущее направление сортировки даже тогда, когда DEFAULT_COLUMNS остался
+			 * от первой отрисовки страницы.
+			 * @param {?object} column
+			 * @param {?HTMLTableCellElement} headerCell
+			 * @return {?object}
+			 */
+			getSortStateByHeaderCell(column, headerCell) {
+				if (!column || !BX.type.isDomNode(headerCell)) {
+					return column;
+				}
+				const {
+					sortBy,
+					sortOrder,
+					sortUrl
+				} = headerCell.dataset;
+				return {
+					...column,
+					sort_by: sortBy ?? column.sort_by,
+					sort_order: sortOrder ?? column.sort_order,
+					sort_url: sortUrl ?? column.sort_url
+				};
 			},
 			/**
 			 * @deprecated Unused since the column is addressed by its head cell rather than
@@ -3545,7 +3603,7 @@
 					header.sort_url = this.prepareSortUrl(column);
 				} else {
 					headerCell = this.getColumnHeaderCellByName(column);
-					header = this.getColumnByName(column);
+					header = this.getSortStateByHeaderCell(this.getColumnByName(column), headerCell);
 				}
 				if (header && (Boolean(headerCell) && !BX.hasClass(headerCell, this.settings.get('classLoad')) || !headerCell)) {
 					Boolean(headerCell) && BX.addClass(headerCell, this.settings.get('classLoad'));
@@ -4441,12 +4499,30 @@
 				BX.Dom.addClass(this.getContainer(), 'main-grid-empty-footer');
 			},
 			/**
+			 * The height the panels take when they are shown, whether or not they are shown now:
+			 * an empty grid hides them but still has to keep their space out of its own stretch.
+			 * @private
+			 * @return {number}
+			 */
+			getPanelsHeight() {
+				const panels = this.getPanels();
+				const hidden = BX.Type.isDomNode(panels) && panels.hidden;
+				if (hidden) {
+					panels.hidden = false;
+				}
+				const height = BX.height(panels);
+				if (hidden) {
+					panels.hidden = true;
+				}
+				return height;
+			},
+			/**
 			 * @return {BX.Grid.Row}
 			 */
 			getTemplateRow() {
-				const templateRow = BX.Runtime.clone(this.getRows().getBodyChild(true).find(row => {
+				const templateRow = this.getRows().getBodyChild(true).find(row => {
 					return row.getId() === 'template_0';
-				}));
+				});
 				const cloned = BX.Runtime.clone(templateRow.getNode());
 				BX.Dom.prepend(cloned, this.getBody());
 				const checkbox = cloned.querySelector('[type="checkbox"]');
@@ -4465,53 +4541,6 @@
 				return this.getRows().getSelected(withTemplate).map(row => {
 					return row.getEditorValue();
 				});
-			},
-			/**
-			 * @private
-			 * @return {HTMLElement|HTMLBodyElement}
-			 */
-			getRowEditorActionPanel() {
-				if (!this.rowEditorActionPanel) {
-					this.rowEditorActionPanel = BX.Dom.create({
-						tag: 'div',
-						props: {
-							className: 'main-ui-grid-row-editor-actions-panel'
-						},
-						children: [BX.Dom.create({
-							tag: 'span',
-							props: {
-								className: 'ui-btn ui-btn-success'
-							},
-							text: this.arParams.SAVE_BUTTON_LABEL,
-							events: {
-								click: this.saveRows.bind(this)
-							}
-						}), BX.Dom.create({
-							tag: 'span',
-							props: {
-								className: 'ui-btn ui-btn-link'
-							},
-							text: this.arParams.CANCEL_BUTTON_LABEL,
-							events: {
-								click: this.hideRowsEditor.bind(this)
-							}
-						})]
-					});
-				}
-				return this.rowEditorActionPanel;
-			},
-			/**
-			 * @private
-			 */
-			showRowEditorActionsPanel() {
-				const panel = this.getRowEditorActionPanel();
-				BX.Dom.append(panel, this.actionPanel.getPanel());
-			},
-			/**
-			 * @private
-			 */
-			hideRowEditorActionsPanel() {
-				BX.Dom.remove(this.getRowEditorActionPanel());
 			},
 			/**
 			 * @return {BX.Grid.Row}
@@ -4801,6 +4830,37 @@
 		};
 
 		/**
+		 * Updates the markup of the column settings window.
+		 * @param {?HTMLElement} responseContainer container of the grid taken from the response
+		 */
+		BX.Grid.Updater.prototype.updateSettingsWindow = function (responseContainer) {
+			if (!BX.type.isDomNode(responseContainer)) {
+				return;
+			}
+			const parent = this.getParent();
+			const className = parent.settings.get('classSettingsWindow');
+			const responseWindow = BX.Grid.Utils.getByClass(responseContainer, className, true);
+			if (BX.type.isDomNode(responseWindow)) {
+				const currentWindow = BX.Grid.Utils.getByClass(parent.getContainer(), className, true);
+
+				// Once the window has been opened, the popup owns the markup: it is moved out of
+				// the grid into the popup container, so there is nothing left to replace inside
+				// the grid. The fresh markup then goes to the window itself, which picks it up
+				// when it is released.
+				if (BX.type.isDomNode(currentWindow)) {
+					currentWindow.replaceWith(responseWindow);
+				}
+			}
+
+			// A window drawn by ui.dialogs.checkbox-list has no markup of its own in the response:
+			// it is built from the grid params, which a script of the same response refreshes.
+			const settingsWindow = parent.getSettingsWindow();
+			if (settingsWindow) {
+				settingsWindow.refresh(responseWindow);
+			}
+		};
+
+		/**
 		 * Updates a grid container
 		 * @param {?HTMLElement} container
 		 */
@@ -4845,11 +4905,18 @@
 						},
 						events: {
 							change: function (event) {
+								const file = event.target.files[0];
+
+								// Dismissing the OS file dialog fires change with an empty list: there is
+								// nothing to preview, and the field has to stay as the user left it.
+								if (!file) {
+									return;
+								}
 								const reader = new FileReader();
 								reader.onload = function (event) {
 									this.getPreview().src = event.currentTarget.result;
 								}.bind(this);
-								reader.readAsDataURL(event.target.files[0]);
+								reader.readAsDataURL(file);
 								BX.Dom.remove(this.getFakeField());
 								BX.Dom.append(this.getFileInput(), this.getLayout());
 								BX.Dom.removeClass(this.getRemoveButton(), 'ui-btn-disabled');
@@ -5204,7 +5271,7 @@
 					'data-value': valueItem.VALUE,
 					'data-html-entity': editObject.HTML_ENTITY
 				};
-				return BX.create('div', {
+				const dropdown = BX.create('div', {
 					props: {
 						className: [this.parent.settings.get('classEditor'), 'main-dropdown main-grid-editor-dropdown'].join(' '),
 						id: `${editObject.NAME}_control`
@@ -5218,6 +5285,10 @@
 						text: isHtmlEntity ? null : valueItemName
 					})]
 				});
+				if (isEmptyValueCaptionSelected) {
+					dropdown.setAttribute('data-value', '');
+				}
+				return dropdown;
 			},
 			createMultiselect(editObject) {
 				const selectedValues = [];
@@ -5356,7 +5427,12 @@
 								BX.bind(control, 'click', event => {
 									event.stopPropagation();
 								});
-								BX.bind(control, 'keydown', BX.delegate(this._onControlKeydown, this));
+								BX.bind(control, 'keydown', event => {
+									if (editObject.ALLOW_LINE_BREAKS === true && event.code === 'Enter' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+										return;
+									}
+									this._onControlKeydown(event);
+								});
 								break;
 							}
 						case this.types.DROPDOWN:
@@ -5501,10 +5577,7 @@
 				this.windowHeight = BX.height(window);
 				this.tbodyPos = BX.pos(this.table.tBodies[0]);
 				this.headerPos = BX.pos(this.table.tHead);
-				let scrollY = window.scrollY;
-				if (this.parent.isIE()) {
-					scrollY = document.documentElement.scrollTop;
-				}
+				const scrollY = window.scrollY;
 				let bottomPos = scrollY + this.windowHeight - this.tbodyPos.top;
 				let posTop = scrollY - this.tbodyPos.top;
 				if (bottomPos > this.tbodyPos.bottom - this.tbodyPos.top) {
@@ -5856,6 +5929,95 @@
 					}
 				}
 				return result;
+			},
+			/**
+			 * Gets the navigation query parameter of the currently opened page.
+			 * The parameter is known only to the component which rendered the navigation,
+			 * so it is taken from the links of the navigation itself. Both formats are
+			 * supported: PAGEN_<N>=<page> of CDBResult and <id>=page-<page> of PageNavigation.
+			 * The active page is rendered as a span without href and shows the number the user
+			 * sees, which differs from the number in the url when the numbering is reversed.
+			 * So the number for the url is found by a neighbouring link: in direct numbering
+			 * its shown and url numbers are equal, in reversed ones their sum is the same
+			 * for every page.
+			 * @return {?object} {name: value}, or null when the url of the first page is enough
+			 */
+			getCurrentPageParams() {
+				const activePage = this.getCurrentPage();
+				if (!activePage || activePage <= 1) {
+					return null;
+				}
+				const pairs = [...this.getContainer().querySelectorAll('a[href]')].map(link => ({
+					shownPage: Number(link.textContent.trim()),
+					param: this.parsePageParam(link.getAttribute('href'))
+				})).filter(({
+					shownPage,
+					param
+				}) => Number.isInteger(shownPage) && shownPage > 0 && param);
+				if (pairs.length === 0) {
+					return null;
+				}
+
+				// In reversed numbering the middle page shows the same number as in its url,
+				// so the numbering is direct only when no link says otherwise.
+				const reversedPair = pairs.find(({
+					shownPage,
+					param
+				}) => param.page !== shownPage);
+				const pageParam = (reversedPair || pairs[0]).param;
+				const page = reversedPair ? pageParam.page + reversedPair.shownPage - activePage : activePage;
+				return page > 0 ? {
+					[pageParam.name]: pageParam.format(page)
+				} : null;
+			},
+			/**
+			 * Gets the navigation parameter from the url of a navigation link.
+			 * @param {?string} href
+			 * @return {?{name: string, page: number, format: function(number): string}}
+			 */
+			parsePageParam(href) {
+				if (!BX.type.isNotEmptyString(href) || !href.includes('?')) {
+					return null;
+				}
+				const query = href.split('#')[0].slice(href.indexOf('?') + 1);
+				for (const pair of query.split('&')) {
+					const [name, value = ''] = pair.split('=');
+					if (/^PAGEN_\d+$/.test(name) && /^\d+$/.test(value)) {
+						return {
+							name,
+							page: Number(value),
+							format: page => String(page)
+						};
+					}
+					const match = /^page-(\d+)(-size-\d+)?$/.exec(value);
+					if (match) {
+						const size = match[2] || '';
+						return {
+							name,
+							page: Number(match[1]),
+							format: page => `page-${page}${size}`
+						};
+					}
+				}
+				return null;
+			},
+			/**
+			 * Gets number of the currently opened page as the user sees it.
+			 * The active page is rendered as a span without href, so its number is read
+			 * from the text of the active item.
+			 * @return {?number}
+			 */
+			getCurrentPage() {
+				const container = this.getContainer();
+				if (!BX.type.isDomNode(container)) {
+					return null;
+				}
+				const active = container.querySelector('.main-ui-pagination-active');
+				if (!active) {
+					return null;
+				}
+				const page = parseInt(active.textContent.trim(), 10);
+				return Number.isNaN(page) ? null : page;
 			}
 		};
 	})();
@@ -5898,7 +6060,7 @@
 					workArea = workArea ? workArea.parentNode : workArea;
 				}
 				if (workArea) {
-					this.parentNodeResizeObserver = new BX.ResizeObserver(BX.proxy(this.refreshRect, this));
+					this.parentNodeResizeObserver = new ResizeObserver(this.refreshRect.bind(this));
 					this.parentNodeResizeObserver.observe(workArea);
 				}
 				this.create(true);
@@ -6228,6 +6390,8 @@
 			this.offset = null;
 			this.animationDuration = null;
 			this.pinned = false;
+			this.panelResizeObserver = null;
+			this.panelHeight = null;
 			this.init(parent);
 		};
 		BX.Grid.PinPanel.prototype = {
@@ -6240,6 +6404,7 @@
 			},
 			destroy() {
 				this.unbindOnRowsEvents();
+				this.unbindOnWindowEvents();
 			},
 			bindOnRowsEvents() {
 				BX.addCustomEvent('Grid::thereSelectedRows', BX.proxy(this._onThereSelectedRows, this));
@@ -6260,12 +6425,19 @@
 				document.addEventListener('scroll', BX.proxy(this._onScroll, this), BX.Grid.Utils.listenerParams({
 					passive: true
 				}));
+				if (!this.panelResizeObserver) {
+					this.panelResizeObserver = new ResizeObserver(this._onPanelResize.bind(this));
+				}
+				this.panelResizeObserver.observe(this.getPanel());
 			},
 			unbindOnWindowEvents() {
 				BX.unbind(window, 'resize', BX.proxy(this._onResize, this));
 				document.removeEventListener('scroll', BX.proxy(this._onScroll, this), BX.Grid.Utils.listenerParams({
 					passive: true
 				}));
+				if (this.panelResizeObserver) {
+					this.panelResizeObserver.disconnect();
+				}
 			},
 			getPanel() {
 				this.panel = this.panel || this.parent.getActionsPanel().getPanel();
@@ -6401,6 +6573,10 @@
 				return this.pinned;
 			},
 			_onThereSelectedRows() {
+				// Selection events of any grid on the page reach this one too, even if it has no action panel
+				if (!this.getPanel()) {
+					return;
+				}
 				this.bindOnWindowEvents();
 				this.isSelected = true;
 				if (this.lastIsSelected) {
@@ -6424,6 +6600,23 @@
 				this.panel = this.parent.getActionsPanel().getPanel();
 				this.panelRect = this.getPanel().getBoundingClientRect();
 				this.pinController(false);
+			},
+			/**
+			 * The controls of the panel wrap to a new line when they do not fit one, so the panel
+			 * grows after its size has been cached. Measured with the old height, the panel would
+			 * be unpinned before its last line comes into view, taking the apply button with it.
+			 */
+			_onPanelResize(entries) {
+				const height = entries[entries.length - 1].contentRect.height;
+				const isFirstMeasure = this.panelHeight === null;
+				if (height === this.panelHeight) {
+					return;
+				}
+				this.panelHeight = height;
+				if (!isFirstMeasure) {
+					this.panelRect = null;
+					this.pinController(false);
+				}
 			}
 		};
 	})();
@@ -7537,9 +7730,17 @@
 				return BX.Type.isDomNode(this.getActionsButton());
 			},
 			getActionsMenu() {
+				if (this.actionsMenu && this.actionsMenu.getPopupWindow().isDestroyed()) {
+					this.actionsMenu = null;
+				}
 				if (!this.actionsMenu && this.hasActionsButton()) {
 					const buttonRect = this.getActionsButton().getBoundingClientRect();
-					this.actionsMenu = BX.PopupMenu.create(`main-grid-actions-menu-${this.getId()}`, this.getActionsButton(), this.getMenuItems(), {
+					const menuId = `main-grid-actions-menu-${this.getId()}`;
+
+					// Menu ids are global, and rows of different grids on one page can share an id.
+					// BX.PopupMenu.create() would return a menu left by such a row, with that row's actions.
+					BX.PopupMenu.getMenuById(menuId)?.destroy();
+					this.actionsMenu = BX.PopupMenu.create(menuId, this.getActionsButton(), this.getMenuItems(), {
 						autoHide: true,
 						offsetTop: -(buttonRect.height / 2 + 26),
 						offsetLeft: 30,
@@ -8767,7 +8968,7 @@
 				return index > this.dragIndex && rowCenter < sortOffset;
 			},
 			isMovedToBottom(row) {
-				return row.style.transform === `translate3d(0px, ${-this.offset}px, 0px)`;
+				return this.getRowShift(row) < 0;
 			},
 			isDragToTop(row, index) {
 				const rowCenter = this.getRowCenter(row, index);
@@ -8775,7 +8976,17 @@
 				return index < this.dragIndex && rowCenter > sortOffset;
 			},
 			isMovedToTop(row) {
-				return row.style.transform === `translate3d(0px, ${this.offset}px, 0px)`;
+				return this.getRowShift(row) > 0;
+			},
+			/**
+			 * The browser keeps the shift rounded (62.6px for a row 62.60000228881836px high at a
+			 * display scale of 125%), so only its sign is reliable, not the exact value set.
+			 * @param {HTMLElement} row
+			 * @return {number}
+			 */
+			getRowShift(row) {
+				const match = /translate3d\([^,]*,\s*(-?[\d.]+)px/.exec(row.style.transform);
+				return match ? parseFloat(match[1]) : 0;
 			},
 			isDragToBack(row, index) {
 				const rowCenter = this.getRowCenter(row, index);
@@ -8795,47 +9006,74 @@
 					transition: `${dragTransitionDuration}ms`,
 					transform: `translate3d(0px, ${this.getDragOffset()}px, 0px)`
 				});
+				let shifted = false;
 				this.list.forEach(function (current, index) {
-					if (Boolean(current) && current !== this.dragItem && !this.additionalDragItems.includes(current)) {
-						if (this.isDragToTop(current, index) && !this.isMovedToTop(current)) {
-							this.targetItem = current;
-							this.moveRow(current, this.offset);
-							this.dragEvent.setEventName('BX.Main.grid:rowDragMove');
-							this.dragEvent.setTargetItem(this.targetItem);
-							BX.onCustomEvent(window, 'BX.Main.grid:rowDragMove', [this.dragEvent, this.parent]);
-							this.checkError(this.dragEvent);
-							this.updateProperties(this.dragItem, this.targetItem);
-							this.isDragetToTop = true;
-							this.moved = true;
-						}
-						if (this.isDragToBottom(current, index) && !this.isMovedToBottom(current)) {
-							this.targetItem = this.findNextVisible(this.list, index);
-							this.moveRow(current, -this.offset);
-							this.dragEvent.setEventName('BX.Main.grid:rowDragMove');
-							this.dragEvent.setTargetItem(this.targetItem);
-							BX.onCustomEvent(window, 'BX.Main.grid:rowDragMove', [this.dragEvent, this.parent]);
-							this.checkError(this.dragEvent);
-							this.updateProperties(this.dragItem, this.targetItem);
-							this.isDragetToTop = false;
-							if (this.targetItem) {
-								this.moved = true;
-							}
-						}
-						if (this.isDragToBack(current, index) && this.isMoved(current)) {
-							this.moveRow(current, defaultOffset);
-							this.targetItem = current;
-							if (this.isDragetToTop) {
-								this.targetItem = this.findNextVisible(this.list, index);
-							}
-							this.moved = true;
-							this.dragEvent.setEventName('BX.Main.grid:rowDragMove');
-							this.dragEvent.setTargetItem(this.targetItem);
-							BX.onCustomEvent(window, 'BX.Main.grid:rowDragMove', [this.dragEvent, this.parent]);
-							this.checkError(this.dragEvent);
-							this.updateProperties(this.dragItem, this.targetItem);
-						}
+					if (!this.isSortableNeighbour(current, index)) {
+						return;
+					}
+					if (this.isDragToTop(current, index) && !this.isMovedToTop(current)) {
+						this.moveRow(current, this.offset);
+						shifted = true;
+					}
+					if (this.isDragToBottom(current, index) && !this.isMovedToBottom(current)) {
+						this.moveRow(current, -this.offset);
+						shifted = true;
+					}
+					if (this.isDragToBack(current, index) && this.isMoved(current)) {
+						this.moveRow(current, defaultOffset);
+						shifted = true;
 					}
 				}, this);
+				if (!shifted) {
+					return;
+				}
+
+				// One quick movement of the mouse can cross several rows within a frame, so the
+				// place to drop is taken from where the rows ended up, not from the last row moved.
+				this.targetItem = this.findTargetItem();
+				this.moved = true;
+				this.dragEvent.setEventName('BX.Main.grid:rowDragMove');
+				this.dragEvent.setTargetItem(this.targetItem);
+				BX.onCustomEvent(window, 'BX.Main.grid:rowDragMove', [this.dragEvent, this.parent]);
+				this.checkError(this.dragEvent);
+				if (this.targetItem === this.dragItem) {
+					this.resetDragProperties();
+					this.cloneDragItem.setDepth(this.startDragDepth);
+				} else {
+					this.updateProperties(this.dragItem, this.targetItem);
+				}
+			},
+			/**
+			 * A hidden row (a collapsed child, a template) has no height, so it can be neither
+			 * crossed nor dropped before.
+			 * @param {?HTMLTableRowElement} row
+			 * @param {number} index
+			 * @return {boolean}
+			 */
+			isSortableNeighbour(row, index) {
+				return Boolean(row) && row !== this.dragItem && !this.additionalDragItems.includes(row) && this.getRowRect(row, index).height > 0;
+			},
+			/**
+			 * The row the dragged one is to be put before: the topmost row shifted down to make
+			 * room above it, otherwise the next visible row after the lowest one shifted up.
+			 * Null means the end of the list, the dragged row itself means its own place.
+			 * @return {?HTMLTableRowElement}
+			 */
+			findTargetItem() {
+				const topmostMovedDown = this.list.find((row, index) => {
+					return index < this.dragIndex && this.isSortableNeighbour(row, index) && this.isMovedToTop(row);
+				});
+				if (topmostMovedDown) {
+					return topmostMovedDown;
+				}
+				const lowestMovedUpIndex = this.list.reduce((result, row, index) => {
+					const isMovedUp = index > this.dragIndex && this.isSortableNeighbour(row, index) && this.isMovedToBottom(row);
+					return isMovedUp ? index : result;
+				}, -1);
+				if (lowestMovedUpIndex !== -1) {
+					return this.findNextVisible(this.list, lowestMovedUpIndex);
+				}
+				return this.dragItem;
 			},
 			createError(target, message) {
 				const error = BX.decl({
@@ -9464,10 +9702,23 @@
 			};
 			this.grid.confirmDialog(params, () => {
 				this.grid.getUserOptions().reset(this.isForAll(), () => {
-					this.reset();
+					// The reload releases this window and builds the next one from the
+					// columns the server has just sent, so the defaults to apply are
+					// taken while this window still holds them.
+					const defaults = this.popup.options.map(({
+						id,
+						defaultValue
+					}) => ({
+						id,
+						defaultValue
+					}));
+					this.resetToDefaults();
 					this.grid.reloadTable(null, null, () => {
-						this.popup.options.forEach(item => {
-							this.grid.gridSettings.select(item.id, item.defaultValue === true);
+						defaults.forEach(({
+							id,
+							defaultValue
+						}) => {
+							this.grid.gridSettings.select(id, defaultValue === true);
 						});
 					});
 				});
@@ -9525,7 +9776,15 @@
 				return userOrder.includes(String(column.id)) ? byId.get(userOrder[userOrderIndex++]) : column;
 			});
 		}
+
+		/**
+		 * Drops the built popup to be rebuilt on the next show. The selection stays: it is what
+		 * the user has applied, and a move of a column is no reason to change it.
+		 */
 		reset() {
+			this.close();
+		}
+		resetToDefaults() {
 			if (!this.popup) {
 				return;
 			}
@@ -9541,6 +9800,13 @@
 		close() {
 			this.popup?.destroy();
 		}
+		isShown() {
+			return Boolean(this.popup?.isShown());
+		}
+
+		/**
+		 * Releases the window so that the next opening is built from the current grid params.
+		 */
 		destroy() {
 			this.popup?.destroy();
 			this.popup = null;
@@ -9867,6 +10133,8 @@
 			this.parent = null;
 			this.fieldsSettingsInstance = null;
 			this.popupStateTracked = false;
+			this.pendingRefresh = false;
+			this.freshWindow = null;
 			this.init(parent);
 		};
 		BX.Grid.SettingsWindow.Manager.prototype = {
@@ -9877,18 +10145,69 @@
 				// unbound later: passing a fresh proxy to unbind left them in place.
 				this.boundContainerClick = BX.proxy(this._onContainerClick, this);
 				this.boundColumnMoved = BX.proxy(this._onColumnMoved, this);
+				this.boundParamsUpdated = BX.proxy(this._onParamsUpdated, this);
 				BX.bind(this.parent.getContainer(), 'click', this.boundContainerClick);
 				BX.addCustomEvent(window, 'Grid::columnMoved', this.boundColumnMoved);
+
+				// A second, helping trigger: the params the window is built from are refreshed by
+				// a script of the response, which runs after the markup has been put in place.
+				// The window is released by the update itself, so the grid does not depend on this
+				// subscription surviving - catalog.entity-card drops every listener of the event.
+				BX.addCustomEvent(window, 'BX.Main.grid:paramsUpdated', this.boundParamsUpdated);
 			},
 			destroy() {
 				BX.unbind(this.parent.getContainer(), 'click', this.boundContainerClick);
 				BX.removeCustomEvent(window, 'Grid::columnMoved', this.boundColumnMoved);
+				BX.removeCustomEvent(window, 'BX.Main.grid:paramsUpdated', this.boundParamsUpdated);
 
 				// getPopup() builds the window when there is none, so asking it here used to raise
 				// one on a grid whose settings were never opened, only to take it down again.
 				if (this.fieldsSettingsInstance) {
-					this.fieldsSettingsInstance.destroy();
-					this.fieldsSettingsInstance = null;
+					this.dropFieldsSettingsInstance();
+				}
+			},
+			/**
+			 * Drops the window built from the markup the grid was drawn with, so that the next
+			 * opening is built from what the server has just sent.
+			 * @param {?HTMLElement} [freshWindow] markup of the window taken from the response
+			 */
+			refresh(freshWindow) {
+				// Nothing has been built yet: the window will read the fresh markup by itself
+				// when it is first opened. Building it here would only cost a reload its time.
+				if (this.fieldsSettingsInstance === null) {
+					return;
+				}
+
+				// The markup and the params of one update arrive in two calls, and only the first
+				// of them carries the markup: it must survive the second.
+				this.freshWindow = freshWindow ?? this.freshWindow;
+
+				// The user is choosing columns right now: dropping the instance would throw away
+				// the choice that has not been applied yet. The window is rebuilt once it closes,
+				// which is noticed the next time the instance is asked for.
+				if (this.fieldsSettingsInstance.isShown()) {
+					this.pendingRefresh = true;
+					return;
+				}
+				this.dropFieldsSettingsInstance();
+			},
+			dropFieldsSettingsInstance() {
+				const instance = this.fieldsSettingsInstance;
+				this.pendingRefresh = false;
+				this.fieldsSettingsInstance = null;
+
+				// The next window comes with a popup of its own: the state of the settings button
+				// has to follow that one, not the popup being destroyed here.
+				this.popupStateTracked = false;
+				instance.destroy(this.freshWindow);
+				this.freshWindow = null;
+			},
+			/**
+			 * Applies a refresh that had to wait for the user to close the window.
+			 */
+			applyPendingRefresh() {
+				if (this.pendingRefresh && this.fieldsSettingsInstance !== null && !this.fieldsSettingsInstance.isShown()) {
+					this.dropFieldsSettingsInstance();
 				}
 			},
 			_onContainerClick(event) {
@@ -9937,6 +10256,7 @@
 				return head ? head.querySelector(`.${this.parent.settings.get('classSettingsButton')}`) : null;
 			},
 			getFieldsSettingsInstance() {
+				this.applyPendingRefresh();
 				if (this.fieldsSettingsInstance) {
 					return Promise.resolve(this.fieldsSettingsInstance);
 				}
@@ -9975,7 +10295,27 @@
 			useLazyLoadColumns() {
 				return Boolean(this.parent.getParam('LAZY_LOAD'));
 			},
+			/**
+			 * @param {?BX.Main.grid} [grid] the grid whose params have been refreshed
+			 */
+			_onParamsUpdated(grid) {
+				// A page can carry several grids, and the event goes to the window: rebuilding
+				// the window of a grid nobody has updated would cost it its state for nothing.
+				// An event without a grid is one from an older response - it belongs to us.
+				if (grid && grid !== this.parent) {
+					return;
+				}
+				this.refresh();
+			},
+			/**
+			 * @param {?BX.Main.grid} [grid] the grid whose column has been moved
+			 * @param {string[]} [columns] showed column ids in the order chosen by the user
+			 */
 			_onColumnMoved(grid, columns) {
+				// The event reaches every grid of the page, and only the moved one has a new order.
+				if (grid && grid !== this.parent) {
+					return;
+				}
 				this.sortItems(columns);
 				this.reset();
 			},
@@ -9989,6 +10329,7 @@
 				return this.getPopup().getSelectedColumns();
 			},
 			getPopup() {
+				this.applyPendingRefresh();
 				if (this.fieldsSettingsInstance === null) {
 					this.fieldsSettingsInstance = this.createFieldsSettingsInstance();
 				}
@@ -10113,16 +10454,49 @@
 		close() {
 			this.onPopupClose();
 		}
+		isShown() {
+			return Boolean(this.popup) && !this.popup.isDestroyed() && this.popup.isShown();
+		}
 
 		/**
+		 * Releases the window so that the next opening is built from the current markup.
+		 *
 		 * The popup is registered by an id built from the grid id, so a node left in the document
 		 * makes the next `new Popup()` with that id fail as a duplicate, and the window that comes
 		 * up after it answers no clicks. Closing alone does not remove the node - the variant of
 		 * this window built on a checkbox list destroys its popup for the same reason.
+		 *
+		 * @param {?HTMLElement} [freshWindow] markup of the window taken from the response
 		 */
-		destroy() {
-			this.popup?.destroy();
+		destroy(freshWindow) {
+			const popup = this.popup;
+			if (!popup) {
+				return;
+			}
+
+			// The popup took the markup out of the grid when it was created. The grid has to get
+			// a window back, otherwise the next opening would find no content at all: either the
+			// one the response has brought, or the one the popup still holds.
+			const content = this.getPopupContentContainer();
+			const container = this.grid.getContainer();
+			const className = this.grid.settings.get('classSettingsWindow');
+			const restored = main_core.Type.isDomNode(freshWindow) ? freshWindow : content?.firstElementChild;
+			if (main_core.Type.isDomNode(restored) && main_core.Dom.hasClass(restored, className) && !container.contains(restored) && !container.querySelector(`.${className}`)) {
+				main_core.Dom.append(restored, container);
+			}
 			this.popup = null;
+			this.reset();
+
+			// Every node below is looked up once and kept: they all belong to the markup the
+			// popup is about to take with it.
+			this.applyButton = null;
+			this.resetButton = null;
+			this.cancelButton = null;
+			this.selectAllButton = null;
+			this.unselectAllButton = null;
+			this.filterSections = null;
+			this.filterSectionsSearchInput = null;
+			popup.destroy();
 		}
 		onPopupClose() {
 			this.emitSaveEvent();
@@ -10164,10 +10538,10 @@
 					this.prepareColumnOptions(columnOptions);
 					main_core.Dom.append(this.createColumnElement(columnOptions), contentList);
 				});
-				this.hideAndDestroyLoader();
+				this.hideAndDestroyLoader(loader);
 				this.reset();
 				this.getItems().forEach(item => {
-					main_core.Event.bind(item.getNode(), 'click', this.onItemClick);
+					main_core.Event.bind(item.getNode(), 'click', this.onItemClick.bind(this));
 				});
 				const fixedFooter = main_core.Tag.render`
 					<div class="main-grid-popup-window-buttons-wrapper"></div>
@@ -10180,6 +10554,16 @@
 					main_core.Dom.append(fixedFooter, this.getPopupContainer());
 				});
 			}).catch(err => {
+				this.hideAndDestroyLoader(loader);
+				main_core.Dom.append(main_core.Dom.create('div', {
+					props: {
+						className: 'main-grid-settings-window-list-error'
+					},
+					attrs: {
+						role: 'alert'
+					},
+					text: main_core.Loc.getMessage('interface_grid_columns_load_error') ?? ''
+				}), contentList);
 				console.error(err);
 			});
 			return sourceContent;
@@ -10199,7 +10583,8 @@
 						url,
 						method: 'GET',
 						dataType: 'json',
-						onsuccess: promise.fulfill.bind(promise)
+						onsuccess: promise.fulfill.bind(promise),
+						onfailure: promise.reject.bind(promise)
 					});
 				} else {
 					main_core.ajax.runAction(`${controller}.getColumnsList`, {
@@ -10207,8 +10592,11 @@
 						data: {
 							gridId
 						}
-					}).then(promise.fulfill.bind(promise));
+					}).then(response => promise.fulfill(response.data)).catch(response => promise.reject(response));
 				}
+			} else {
+				// LAZY_LOAD may come as a plain flag ('Y', true): there is nowhere to load the columns from
+				promise.reject(new Error('LAZY_LOAD names neither GET_LIST nor CONTROLLER'));
 			}
 			return promise;
 		}

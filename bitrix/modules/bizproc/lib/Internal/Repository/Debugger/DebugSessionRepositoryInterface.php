@@ -10,6 +10,10 @@ use Bitrix\Main\Provider\Params\FilterInterface;
 
 interface DebugSessionRepositoryInterface
 {
+	public function findFailedStartSummary(int $id, int $userId, int $templateId): ?array;
+
+	public function getFailedStartSummaryPage(int $userId, int $templateId, ?array $state, int $limit): array;
+
 	public function save(DebugSession $debugSessionEntity): void;
 
 	public function first(int $id, bool $withTraces = true): ?DebugSession;
@@ -32,5 +36,6 @@ interface DebugSessionRepositoryInterface
 
 	public function deleteOlderThan(int $days): int;
 
-	public function deleteByUserId(int $userId): int;
+	/** @param int[] $keptSessionIds */
+	public function deleteByUserId(int $userId, array $keptSessionIds = []): int;
 }

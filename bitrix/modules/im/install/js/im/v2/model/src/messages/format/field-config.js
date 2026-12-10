@@ -16,6 +16,11 @@ export const messageFieldsConfig: FieldsConfig = [
 		checkFunction: [Type.isNumber, MessageManager.isTempMessage],
 	},
 	{
+		fieldName: ['temporaryId', 'templateId'],
+		targetFieldName: 'temporaryId',
+		checkFunction: MessageManager.isTempMessage,
+	},
+	{
 		fieldName: 'chatId',
 		targetFieldName: 'chatId',
 		checkFunction: isNumberOrString,
@@ -38,6 +43,14 @@ export const messageFieldsConfig: FieldsConfig = [
 		targetFieldName: 'authorId',
 		checkFunction: isNumberOrString,
 		formatFunction: prepareAuthorId,
+	},
+	{
+		// Пометка происхождения запроса: какая запись библиотеки сценариев его породила. Живёт в
+		// неотправленном сообщении, чтобы повтор отправки после ошибки ушёл с теми же значениями,
+		// а не собрал параметры заново из состояния чата.
+		fieldName: 'aiRequestTemplate',
+		targetFieldName: 'aiRequestTemplate',
+		checkFunction: Type.isPlainObject,
 	},
 	{
 		fieldName: 'sending',
@@ -143,6 +156,12 @@ export const messageFieldsConfig: FieldsConfig = [
 		targetFieldName: 'langfuseTraceId',
 		checkFunction: isNumberOrString,
 		formatFunction: convertToString,
+	},
+	{
+		fieldName: 'copilotCanRegenerate',
+		targetFieldName: 'canRegenerate',
+		checkFunction: Type.isString,
+		formatFunction: (target): boolean => target === 'Y',
 	},
 	{
 		fieldName: CopilotSimpleReasoningPlanField,

@@ -9,6 +9,12 @@ jn.define('im/messenger/controller/recent/config/src/global/all', (require, expo
 	const { Feature } = require('im/messenger/lib/feature');
 	const { UserPermission } = require('im/messenger/lib/permission-manager');
 	const { openChatCreateByActiveRecentTab } = require('im/messenger/lib/open-chat-create');
+	const { withFolderId } = require('im/messenger/controller/recent/config/src/lib/folder-scope');
+	const { createActiveCallServiceConfig } = require('im/messenger/controller/recent/config/src/lib/active-call');
+	const {
+		createItemButtonItemOptions,
+		createItemButtonServiceConfig,
+	} = require('im/messenger/controller/recent/config/src/lib/item-button');
 	const { RecentServiceName } = require('im/messenger/controller/recent/const');
 	const { FolderComposition } = require('im/messenger/controller/recent/service/lib/folder-composition');
 
@@ -20,8 +26,8 @@ jn.define('im/messenger/controller/recent/config/src/global/all', (require, expo
 	/**
 	 * Config of the "All" folder tab. The folder has no recent section of its own: its list is the
 	 * union of the sections of its member folders, so the loaders and the list service are the
-	 * section-aware ones. An active call is no part of that union: its row is owned by the external
-	 * service and put back by the list service whenever the list is rebuilt as a whole.
+	 * section-aware ones. An active call is no part of that union: its row is owned by the
+	 * active-call service of this config.
 	 */
 	const AllConfig = {
 		services: {
@@ -31,26 +37,20 @@ jn.define('im/messenger/controller/recent/config/src/global/all', (require, expo
 			},
 			[RecentServiceName.databaseLoad]: {
 				extension: 'im/messenger/controller/recent/service/database-load/all',
-				props: {
+				props: withFolderId(NavigationTabId.all, {
 					filter: {
 						limit: 50,
 					},
-				},
+				}),
 			},
 			[RecentServiceName.serverLoad]: {
 				extension: 'im/messenger/controller/recent/service/server-load/all',
-				props: {
-					/**
-					 * The tab is registered by its code, while the folder id comes with the folder
-					 * list, so it is read from the store when the service is being initialized.
-					 *
-					 * @return {number|undefined}
-					 */
-					get folderId()
-					{
-						return FolderComposition.getFolderByTabId(NavigationTabId.all)?.id;
-					},
-				},
+				props: withFolderId(NavigationTabId.all, {
+					// The light refresh ships with every tab served by a folder loader, whatever its
+					// place in the navigation: the boundary is the type of the tab. This composite tab
+					// applies the short page by its own override, the other folders by the base loader.
+					lightRefreshEnabled: true,
+				}),
 			},
 			[RecentServiceName.floatingButton]: {
 				extension: 'im/messenger/controller/recent/service/floating-button/common',
@@ -118,6 +118,8 @@ jn.define('im/messenger/controller/recent/config/src/global/all', (require, expo
 						return FolderComposition.getFolderByTabId(NavigationTabId.all)?.id;
 					},
 					searchUsers: true,
+					// the folder scope narrows the chats only, not the messages section
+					withMessageSection: true,
 				},
 			},
 			[RecentServiceName.filter]: {
@@ -126,11 +128,12 @@ jn.define('im/messenger/controller/recent/config/src/global/all', (require, expo
 			},
 			[RecentServiceName.render]: {
 				extension: 'im/messenger/controller/recent/service/render/common',
-				props: {
+				props: withFolderId(NavigationTabId.all, {
 					sections: ['call', 'pinned', 'general'],
 					defaultSection: 'general',
 					convertorExtension: 'im/messenger/controller/recent/service/render/lib/convertor/chats',
-				},
+					itemOptions: createItemButtonItemOptions(),
+				}),
 			},
 			[RecentServiceName.vuex]: {
 				extension: 'im/messenger/controller/recent/service/vuex/all',
@@ -144,14 +147,12 @@ jn.define('im/messenger/controller/recent/config/src/global/all', (require, expo
 				extension: 'im/messenger/controller/recent/service/select/common',
 				props: {},
 			},
-			[RecentServiceName.external]: {
-				extension: 'im/messenger/controller/recent/service/external/chat',
-				props: {},
-			},
 			[RecentServiceName.inviteBanner]: {
 				extension: 'im/messenger/controller/recent/service/invite-banner/common',
 				props: {},
 			},
+			[RecentServiceName.activeCall]: createActiveCallServiceConfig(),
+			[RecentServiceName.itemButton]: createItemButtonServiceConfig(),
 		},
 	};
 

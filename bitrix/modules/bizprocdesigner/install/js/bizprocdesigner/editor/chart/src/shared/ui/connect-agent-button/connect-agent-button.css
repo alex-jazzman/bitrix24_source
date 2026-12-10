@@ -5,18 +5,22 @@
 	width: var(--ui-size-4xl);
 	height: var(--ui-size-4xl);
 	cursor: pointer;
-	transition: background-color 200ms ease;
+	transition: color 200ms ease;
 	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--designer-bp-canvas-panel-shadow);
 	border-radius: var(--ui-border-radius-sm);
 	border-color: transparent;
+	color: var(--ui-color-base-4);
 }
 
-.bp-connect-agent-button:hover:not(:disabled) {
-	background-color: var(--ui-color-base-7);
+/* The plate stays white and the pointer is answered by the colour of the icon alone, the way the
+   auto-layout and notes buttons of the canvas row answer it. */
+.bp-connect-agent-button .ui-icon-set {
+	--ui-icon-set__icon-color: currentcolor;
 }
 
-.bp-connect-agent-button:active:not(:disabled) {
-	background-color: var(--ui-color-base-6);
+.bp-connect-agent-button:hover:not(:disabled):not(.bp-connect-agent-button--locked) {
+	color: var(--ui-color-accent-main-primary);
 }
 
 .bp-connect-agent-button:focus-visible {
@@ -25,14 +29,19 @@
 	border-radius: var(--ui-border-radius-sm);
 }
 
-.bp-connect-agent-button--loading {
-	cursor: not-allowed;
+/* The colour of the icon reports the open panel, as it reports a switched-on tool of the canvas row */
+.bp-connect-agent-button--active {
+	color: var(--ui-color-accent-main-primary);
 }
 
-/* Only the icon turns accent while the popup is open: the toolbar keeps its
-   row of white buttons, the colour of the icon reports the open panel. */
-.bp-connect-agent-button--active:hover:not(:disabled) {
-	background-color: var(--ui-color-bg-content-primary);
+/* A muted icon is a secondary token, not opacity on the whole button */
+.bp-connect-agent-button--locked,
+.bp-connect-agent-button--loading {
+	color: var(--ui-color-base-5);
+}
+
+.bp-connect-agent-button--loading {
+	cursor: not-allowed;
 }
 
 .bp-connect-agent-popup {

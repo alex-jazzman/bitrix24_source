@@ -59,6 +59,32 @@ type ResponseErrors = Array<{
 
 const PHONE_VERIFY_FORM_ENTITY = 'crm_webform';
 
+// Escape and the close icon of a confirmation shown above the panel mean "Cancel": the answer of the current
+// show is tracked to call the dismissal branch exactly once, since close() of the answer emits onClose too.
+const confirmShows: WeakMap<MessageBox, { answered: boolean, onDismiss: () => void }> = new WeakMap();
+
+const showConfirm = (messageBox: MessageBox, onDismiss: () => void) => {
+	confirmShows.set(messageBox, { answered: false, onDismiss });
+	messageBox.show();
+};
+
+const answerConfirm = (messageBox: MessageBox) => {
+	const confirmShow = confirmShows.get(messageBox);
+	if (confirmShow)
+	{
+		confirmShow.answered = true;
+	}
+};
+
+const dismissConfirm = (messageBox: MessageBox) => {
+	const confirmShow = confirmShows.get(messageBox);
+	if (confirmShow && !confirmShow.answered)
+	{
+		confirmShow.answered = true;
+		confirmShow.onDismiss();
+	}
+};
+
 /**
  * @memberOf BX.Landing.UI.Panel
  */
@@ -801,7 +827,58 @@ export class FormSettingsPanel extends BasePresetPanel
 
 	setFormOptions(options: FormOptions)
 	{
+		const bindings = options?.data?.legalDocuments;
+		if (Type.isPlainObject(bindings) && bindings.expectedSourceRevision === '')
+		{
+			this.cache.set('formOptions', {
+				...options,
+				data: {
+					...options.data,
+					legalDocuments: { ...bindings, expectedSourceRevision: null },
+				},
+			});
+
+			return;
+		}
+
 		this.cache.set('formOptions', options);
+	}
+
+	stageLegalDocuments(bindings: Object, options: ?FormOptions = null): FormOptions
+	{
+		const current = options || this.getFormOptions();
+		const next = {
+			...current,
+			data: {
+				...current.data,
+				legalDocuments: Runtime.clone(bindings),
+			},
+		};
+		this.setFormOptions(next);
+
+		return next;
+	}
+
+	getLegalDocumentsField(): ?Object
+	{
+		return this.#currentContent?.listForm?.fields?.find((field) => {
+			return Type.isFunction(field.setLegalDocumentError);
+		}) || null;
+	}
+
+	retainLegalDocumentsOnConflict(errors: ResponseErrors | Error): void
+	{
+		const errorList = Type.isArray(errors) ? errors : [errors];
+		const conflict = errorList.find((error) => {
+			return Type.isString(error?.code) && error.code.includes('CONFLICT');
+		});
+		if (!conflict)
+		{
+			return;
+		}
+
+		const documentId = Number(conflict.customData?.documentId || 0);
+		this.getLegalDocumentsField?.()?.setLegalDocumentError(documentId);
 	}
 
 	getFormOptions(): FormOptions
@@ -1089,7 +1166,22 @@ export class FormSettingsPanel extends BasePresetPanel
 					return;
 				}
 
-				this.setFormOptions(result);
+				const staged = eventData.legalDocuments;
+				const currentBindings = this.getFormOptions().data?.legalDocuments;
+				let nextOptions = result;
+				if (Type.isPlainObject(staged))
+				{
+					nextOptions = this.stageLegalDocuments(staged, result);
+				}
+				else if (Type.isPlainObject(currentBindings))
+				{
+					nextOptions = this.stageLegalDocuments(currentBindings, result);
+				}
+				else
+				{
+					this.setFormOptions(result);
+				}
+
 				if (eventData.debouncePreview)
 				{
 					if (noticePreviewToken && noticePreviewToken !== this.#latestNoticePreviewToken)
@@ -1100,7 +1192,7 @@ export class FormSettingsPanel extends BasePresetPanel
 					if (contentRequest !== this.#contentRequest)
 					{
 						this.#cancelPreview();
-						this.#updatePreview(result);
+						this.#updatePreview(nextOptions);
 						return;
 					}
 
@@ -1110,7 +1202,7 @@ export class FormSettingsPanel extends BasePresetPanel
 				else
 				{
 					this.#cancelPreview();
-					this.#updatePreview(result);
+					this.#updatePreview(nextOptions);
 				}
 			});
 
@@ -1239,10 +1331,18 @@ export class FormSettingsPanel extends BasePresetPanel
 	{
 		return this.cache.remember('checkActionConfirm', () => {
 			const rootWindow = PageObject.getRootWindow();
-			return new rootWindow.BX.UI.Dialogs.MessageBox({
+			const messageBox = new rootWindow.BX.UI.Dialogs.MessageBox({
 				buttons: MessageBoxButtons.OK_CANCEL,
 				useAirDesign: true,
+				popupOptions: {
+					closeByEsc: true,
+					events: {
+						onClose: () => dismissConfirm(messageBox),
+					},
+				},
 			});
+
+			return messageBox;
 		});
 	}
 
@@ -1270,6 +1370,7 @@ export class FormSettingsPanel extends BasePresetPanel
 									onEvents: false,
 									steps: action.data.steps,
 								});
+								guide.getPopup()?.setClosingByEsc?.(true);
 
 								guide.start();
 							}
@@ -1300,6 +1401,7 @@ export class FormSettingsPanel extends BasePresetPanel
 
 											return new Promise((resolve) => {
 												checkActionConfirm.setOkCallback(() => {
+													answerConfirm(checkActionConfirm);
 													checkActionConfirm.getOkButton().setDisabled(false);
 													checkActionConfirm.getCancelButton().setDisabled(false);
 													checkActionConfirm.close();
@@ -1307,13 +1409,16 @@ export class FormSettingsPanel extends BasePresetPanel
 												});
 
 												checkActionConfirm.setCancelCallback(() => {
+													answerConfirm(checkActionConfirm);
 													checkActionConfirm.getOkButton().setDisabled(false);
 													checkActionConfirm.getCancelButton().setDisabled(false);
 													checkActionConfirm.close();
 													resolve(false);
 												});
 
-												checkActionConfirm.show();
+												showConfirm(checkActionConfirm, () => {
+													checkActionConfirm.cancelCallback(checkActionConfirm);
+												});
 											});
 										}
 
@@ -1377,11 +1482,20 @@ export class FormSettingsPanel extends BasePresetPanel
 									BX.Landing.UI.Panel.Top
 										.getInstance()
 										.setFormName(result.name);
-									this.setFormOptions({
+									const currentBindings = this.getFormOptions().data?.legalDocuments;
+									const preparedOptions = {
 										...result,
 										templateId: preset.options.id,
-									});
-									this.getCrmForm().adjust(Runtime.clone(result.data));
+									};
+									if (Type.isPlainObject(currentBindings))
+									{
+										this.stageLegalDocuments(currentBindings, preparedOptions);
+									}
+									else
+									{
+										this.setFormOptions(preparedOptions);
+									}
+									this.getCrmForm().adjust(Runtime.clone(this.getFormOptions().data));
 									if (this.isFormCreated())
 									{
 										this.onPresetFieldClick();
@@ -1476,12 +1590,16 @@ export class FormSettingsPanel extends BasePresetPanel
 	showSynchronizationPopup(notSynchronizedFields: Array<string>): Promise<boolean>
 	{
 		return new Promise((resolve) => {
+			let answered = false;
+
 			const onOk = (messageBox: MessageBox) => {
+				answered = true;
 				messageBox.close();
 				resolve(true);
 			};
 
 			const onCancel = (messageBox: MessageBox) => {
+				answered = true;
 				messageBox.close();
 				resolve(false);
 			};
@@ -1515,7 +1633,7 @@ export class FormSettingsPanel extends BasePresetPanel
 					.replace('{field}', fields.join(', '));
 			})();
 
-			window.top.BX.UI.Dialogs.MessageBox.confirm(
+			const messageBox = window.top.BX.UI.Dialogs.MessageBox.confirm(
 				`${messageDescription}<br><br>${messageText}`,
 				Loc.getMessage('LANDING_SYNCHRONIZATION_POPUP_TITLE'),
 				onOk,
@@ -1524,6 +1642,18 @@ export class FormSettingsPanel extends BasePresetPanel
 				null,
 				true,
 			);
+
+			const popup = messageBox?.getPopupWindow?.();
+			if (popup)
+			{
+				popup.setClosingByEsc(true);
+				popup.subscribe('onClose', () => {
+					if (!answered)
+					{
+						onCancel(messageBox);
+					}
+				});
+			}
 		});
 	}
 
@@ -1537,6 +1667,9 @@ export class FormSettingsPanel extends BasePresetPanel
 			message,
 			buttons: MessageBoxButtons.OK,
 			useAirDesign: true,
+			popupOptions: {
+				closeByEsc: true,
+			},
 		});
 	}
 
@@ -1550,6 +1683,7 @@ export class FormSettingsPanel extends BasePresetPanel
 				useAirDesign: true,
 				popupOptions: {
 					maxHeight: 310,
+					closeByEsc: true,
 				},
 			});
 		});
@@ -1584,6 +1718,9 @@ export class FormSettingsPanel extends BasePresetPanel
 				message: Loc.getMessage('LANDING_FORM_SAVE_PERMISSION_DENIED'),
 				buttons: MessageBoxButtons.OK,
 				useAirDesign: true,
+				popupOptions: {
+					closeByEsc: true,
+				},
 			});
 			return;
 		}
@@ -1726,6 +1863,7 @@ export class FormSettingsPanel extends BasePresetPanel
 
 	#onSaveError(errors: ResponseErrors | Error): void
 	{
+		this.retainLegalDocumentsOnConflict(errors);
 		if (Type.isArrayFilled(errors))
 		{
 			if (this.#isPhoneValidationError(errors))
@@ -1753,6 +1891,9 @@ export class FormSettingsPanel extends BasePresetPanel
 				title: Loc.getMessage('LANDING_FORM_SAVE_ERROR_ALERT_TITLE'),
 				buttons: MessageBoxButtons.OK,
 				useAirDesign: true,
+				popupOptions: {
+					closeByEsc: true,
+				},
 			});
 		}
 

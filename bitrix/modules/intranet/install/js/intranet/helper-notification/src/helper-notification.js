@@ -10,6 +10,7 @@ export class HelperNotification
 	#bindElement = null;
 	#tooltip = null;
 	#isShown = false;
+	#userId = null;
 	#bindElementClickHandler = this.handleBindElementClick.bind(this);
 
 	constructor(options = {})
@@ -17,6 +18,11 @@ export class HelperNotification
 		if (Type.isPlainObject(options) && Type.isDomNode(options.bindElement))
 		{
 			this.#bindElement = options.bindElement;
+		}
+
+		if (Type.isPlainObject(options) && Number.isSafeInteger(options.userId) && options.userId > 0)
+		{
+			this.#userId = options.userId;
 		}
 	}
 
@@ -27,9 +33,24 @@ export class HelperNotification
 			return;
 		}
 
+		if (this.#hasLocalMark())
+		{
+			this.#saveServerMark();
+
+			return;
+		}
+
 		BannerDispatcher.normal.toQueue((onDone) => {
 			if (!Type.isDomNode(this.#bindElement) || this.#isShown)
 			{
+				onDone();
+
+				return;
+			}
+
+			if (this.#hasLocalMark())
+			{
+				this.#saveServerMark();
 				onDone();
 
 				return;
@@ -43,7 +64,7 @@ export class HelperNotification
 		});
 	}
 
-	#createTooltip(onClose: func): Tooltip
+	#createTooltip(onClose: Function): Tooltip
 	{
 		return new Tooltip({
 			bindElement: this.#bindElement,
@@ -98,6 +119,45 @@ export class HelperNotification
 	}
 
 	#markAsShown(): void
+	{
+		if (this.#userId !== null)
+		{
+			try
+			{
+				localStorage.setItem(this.#getLocalMarkKey(), 'Y');
+			}
+			catch
+			{
+				// The server mark still works when browser storage is unavailable.
+			}
+		}
+
+		this.#saveServerMark();
+	}
+
+	#hasLocalMark(): boolean
+	{
+		if (this.#userId === null)
+		{
+			return false;
+		}
+
+		try
+		{
+			return localStorage.getItem(this.#getLocalMarkKey()) === 'Y';
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
+	#getLocalMarkKey(): string
+	{
+		return `intranet:new_helper_notification_shown:${this.#userId}`;
+	}
+
+	#saveServerMark(): void
 	{
 		BX.userOptions.save(
 			'intranet',

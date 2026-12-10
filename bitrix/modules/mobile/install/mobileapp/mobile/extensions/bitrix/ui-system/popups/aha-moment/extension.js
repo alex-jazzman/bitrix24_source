@@ -43,6 +43,8 @@ jn.define('ui-system/popups/aha-moment', (require, exports, module) => {
 
 		#isDismissed = false;
 
+		#coachSpotlight = null;
+
 		/**
 		 * @public
 		 * @param {object} props
@@ -70,6 +72,11 @@ jn.define('ui-system/popups/aha-moment', (require, exports, module) => {
 		 * @param {function} [props.onTargetClick] called when the highlighted target is tapped
 		 * @param {function} [props.onHide]
 		 * @param {function} [props.onShow]
+		 * @param {boolean} [props.gptCoachPresentationV1=false] isolated presentation; no legacy onShow
+		 *   coach starts immediately and stays open until its owner hides it
+		 * @param {string} [props.ownerToken] unique delivery token for gptCoachPresentationV1
+		 * @param {function} [props.onShown] owner payload after native visible-layout confirmation
+		 * @param {function} [props.onCancelled] owner payload after native cleanup before confirmation
 		 * @param {function} [props.onShowSkipped] called when the moment did not reach the screen:
 		 *   without an argument when the show was declined up front — no target, moments disabled,
 		 *   canShow said no, or another moment already holds the screen — and with an Error when the
@@ -93,6 +100,7 @@ jn.define('ui-system/popups/aha-moment', (require, exports, module) => {
 				targetRef,
 				delay = 0,
 				canShow,
+				gptCoachPresentationV1 = false,
 			} = props;
 
 			if (!targetRef || !momentsEnabled || (canShow && !canShow()))
@@ -104,13 +112,13 @@ jn.define('ui-system/popups/aha-moment', (require, exports, module) => {
 
 			const controller = new AhaMoment({});
 
-			if (delay > 0)
+			if (delay > 0 && gptCoachPresentationV1 !== true)
 			{
 				controller.#scheduleShow(props, delay);
 			}
 			else
 			{
-				void controller.#showSpotlight(props);
+				void controller.#show(props);
 			}
 
 			return controller.#createController();
@@ -120,7 +128,7 @@ jn.define('ui-system/popups/aha-moment', (require, exports, module) => {
 		{
 			this.#showTimer = setTimeout(() => {
 				this.#showTimer = null;
-				void this.#showSpotlight(props);
+				void this.#show(props);
 			}, delay);
 		}
 
@@ -134,6 +142,7 @@ jn.define('ui-system/popups/aha-moment', (require, exports, module) => {
 					this.#isDismissed = true;
 					this.#clearShowTimer();
 					this.#component?.closeSpotlight();
+					this.#coachSpotlight?.hide();
 				},
 			};
 		}
@@ -152,6 +161,11 @@ jn.define('ui-system/popups/aha-moment', (require, exports, module) => {
 		 * measured rect, so everything past that point happens a tick later — late enough for the
 		 * controller to have hidden the moment before it ever reached the screen.
 		 */
+		#show(props)
+		{
+			return props.gptCoachPresentationV1 === true ? this.#showGptCoach(props) : this.#showSpotlight(props);
+		}
+
 		async #showSpotlight(props)
 		{
 			const {
@@ -245,6 +259,98 @@ jn.define('ui-system/popups/aha-moment', (require, exports, module) => {
 			});
 
 			onShow?.();
+		}
+
+		async #showGptCoach(props)
+		{
+			const { targetRef, canShow, onShowSkipped } = props;
+			const canPresent = () => !this.#isDismissed && !AhaMoment.isShown && (!canShow || canShow());
+			let spotlight = null;
+
+			try
+			{
+				if (!canPresent())
+				{
+					onShowSkipped?.();
+
+					return;
+				}
+
+				spotlight = new Spotlight(targetRef, props);
+				if (!spotlight.isSupported)
+				{
+					onShowSkipped?.();
+
+					return;
+				}
+
+				this.#coachSpotlight = spotlight;
+				spotlight.setHandler((name, payload) => {
+					if (name === 'onHide' || name === 'onCancelled')
+					{
+						this.#isDismissed = true;
+						props[name]?.(payload);
+
+						return;
+					}
+
+					if (!canPresent())
+					{
+						spotlight.hide();
+
+						return;
+					}
+
+					props[name]?.(payload);
+				});
+			}
+			catch (error)
+			{
+				onShowSkipped?.(error);
+
+				return;
+			}
+
+			try
+			{
+				const targetParams = await spotlight.setTargetAsync();
+				if (!targetParams || !canPresent())
+				{
+					spotlight.hide();
+
+					return;
+				}
+
+				const hint = Hint({
+					...props,
+					preset: 'gptCoach',
+					onGptCoachContentRef: spotlight.onGptCoachContentRef,
+					targetParams,
+					closeButton: true,
+					onClose: () => {
+						if (!this.#isDismissed)
+						{
+							this.#isDismissed = true;
+							spotlight.hide();
+							props.onClose?.();
+						}
+					},
+				});
+				spotlight.setComponent(hint, { showPointer: false, pointerMargin: 0 });
+				if (canPresent())
+				{
+					spotlight.show();
+				}
+				else
+				{
+					spotlight.hide();
+				}
+			}
+			catch
+			{
+				// A staged owner completes only after native cleanup, through its terminal event.
+				spotlight.hide();
+			}
 		}
 
 		#createAhaMoment(props, spotlight, targetParams)

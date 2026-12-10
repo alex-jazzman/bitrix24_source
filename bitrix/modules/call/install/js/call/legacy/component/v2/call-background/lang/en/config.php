@@ -29,3 +29,4 @@ $MESS["BX_IM_CALL_BG_TAB_BG"] = "Background";
 $MESS["BX_IM_CALL_BG_TAB_MASK"] = "3D avatars";
 $MESS["BX_IM_CALL_BG_TAB_NEW"] = "New";
 $MESS["BX_IM_CALL_BG_UNSUPPORTED"] = "Background is not supported";
+$MESS["BX_IM_CALL_BG_DESCRIPTION_BG_WEB"] = "Use the #HIGHLIGHT_START#Virtual background#HIGHLIGHT_END# feature to change the background in real time.";

@@ -8,6 +8,12 @@
 	margin-bottom: 1px;
 }
 
+/* The row is laid out for a fixed width, so in a narrower column flex has to shrink its tiles;
+   a standalone tile keeps `flex-shrink: 0`, having nothing else to give the bubble its width. */
+.bx-im-elements-media-gallery__row .bx-im-elements-media-gallery__item.--fluid {
+	flex-shrink: 1;
+}
+
 :root {
 	--bx-im-elements-dynamic-gallery__item-background: rgba(var(--ui-color-palette-gray-04-rgb), var(--ui-opacity-80));
 	--bx-im-elements-dynamic-gallery__item-border-radius: var(--ui-border-radius-2xs);
@@ -41,6 +47,20 @@
 	overflow: hidden;
 }
 
+/* The declared width sizes the bubble, `max-width` lets a narrower column cut it back, and flex
+   must not squeeze it on top of that: the pinned inner layer leaves nothing in flow, so the tile
+   would shrink to a min-content of 0. */
+.bx-im-elements-media-gallery__item.--fluid {
+	flex-shrink: 0;
+}
+
+/* A fluid tile gets its height from `aspect-ratio`, and a percentage height has nothing to resolve
+   against such a height: the inner layer is pinned to the box instead of stretching inside it. */
+.bx-im-elements-media-gallery__item.--fluid .bx-im-elements-media-gallery__item-inner {
+	position: absolute;
+	inset: 0;
+}
+
 .bx-im-elements-media-gallery__item.--draggable {
 	opacity: 0.3;
 }
@@ -53,6 +73,12 @@
 	object-fit: var(--bx-im-elements-dynamic-gallery__item-source-fit);
 	width: var(--bx-im-elements-dynamic-gallery__item-source-width);
 	height: var(--bx-im-elements-dynamic-gallery__item-source-height);
+	z-index: 1;
+}
+
+.bx-im-elements-media-gallery__item-viewer-clickable-overlay {
+	position: absolute;
+	inset: 0;
 	z-index: 1;
 }
 

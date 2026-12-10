@@ -6,6 +6,8 @@ import { type Button as UiButton } from 'ui.buttons';
 import { type Button } from '../compatibility/button';
 import { type CloseIconSize } from './popup-close-icon-size';
 
+export type PopupEventHandlers = { [eventName: string]: ((event: BaseEvent) => void) | string };
+
 export type PopupOptions = {
 	id?: string;
 	bindElement?: PopupTarget;
@@ -38,9 +40,13 @@ export type PopupOptions = {
 	autoHideHandler?: (event: MouseEvent) => boolean;
 	zIndexOptions?: ZIndexComponentOptions;
 	toFrontOnShow?: boolean;
-	events?: { [eventName: string]: (event: BaseEvent) => void };
+	/**
+	 * One set of handlers or several, subscribed in order. A handler may also be the
+	 * name of a global function.
+	 */
+	events?: PopupEventHandlers | PopupEventHandlers[];
 	titleBar?: PopupTitleBar;
-	angle?: boolean | { offset: number; position?: 'top' | 'bottom' | 'left' | 'right' };
+	angle?: boolean | { offset?: number; position?: 'top' | 'bottom' | 'left' | 'right' };
 	overlay?: boolean | PopupOverlay;
 	contentColor?: string;
 	draggable?: boolean | PopupDraggable;

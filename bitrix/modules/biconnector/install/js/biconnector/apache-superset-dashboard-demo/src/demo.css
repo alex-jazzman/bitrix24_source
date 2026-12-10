@@ -2,8 +2,10 @@
 	--biconnector-demo-header-height: 58px;
 
 	position: relative;
-	display: flex;
-	flex-direction: column;
+	/* The header takes the height its wrapped lines need, the report fills the rest under it */
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr);
 	height: 100vh;
 	overflow: clip;
 }
@@ -14,8 +16,8 @@
 	align-items: center;
 	justify-content: space-between;
 	flex-shrink: 0;
-	gap: var(--ui-space-inline-lg);
-	height: var(--biconnector-demo-header-height);
+	gap: var(--ui-space-inset-xs) var(--ui-space-inline-lg);
+	min-height: var(--biconnector-demo-header-height);
 	padding: var(--ui-space-inset-xs) var(--ui-space-inset-md);
 	border-bottom: 1px solid var(--ui-color-divider-default);
 }
@@ -24,6 +26,7 @@
 	display: flex;
 	align-items: center;
 	flex: 1;
+	row-gap: var(--ui-space-inset-xs);
 	min-width: 0;
 }
 
@@ -45,6 +48,24 @@
 
 .biconnector-demo__title {
 	margin: 0;
+}
+
+/* On a narrow width (a zoom of 200 %) a long title wraps instead of being cut, on a line of its own when the logo
+   leaves it too little room; a wide header keeps one line and the ellipsis */
+@media (max-width: 720px) {
+	.biconnector-demo__header,
+	.biconnector-demo__header-main {
+		flex-wrap: wrap;
+	}
+
+	.biconnector-demo__header .biconnector-demo__title {
+		flex: 1 1 12em;
+		white-space: normal;
+		overflow: visible;
+		overflow-wrap: anywhere;
+		text-align: left;
+		text-overflow: clip;
+	}
 }
 
 .biconnector-demo__label {
@@ -162,13 +183,17 @@
 }
 
 .biconnector-demo__skeleton,
+.biconnector-demo__frame,
+.biconnector-demo__state {
+	grid-row: 2;
+	grid-column: 1;
+	min-width: 0;
+	min-height: 0;
+}
+
+.biconnector-demo__skeleton,
 .biconnector-demo__frame {
-	position: absolute;
-	top: var(--biconnector-demo-header-height);
-	right: 0;
-	left: 0;
-	height: calc(100vh - var(--biconnector-demo-header-height));
-	max-height: calc(100vh - var(--biconnector-demo-header-height));
+	position: relative;
 	overflow: hidden;
 }
 
@@ -187,9 +212,9 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	justify-content: center;
+	/* A state taller than its room scrolls from its top instead of losing it above the header */
+	justify-content: safe center;
 	gap: var(--ui-space-stack-sm);
-	min-height: calc(100vh - var(--biconnector-demo-header-height));
 	padding: var(--ui-space-inset-md);
 	overflow: auto;
 	text-align: center;

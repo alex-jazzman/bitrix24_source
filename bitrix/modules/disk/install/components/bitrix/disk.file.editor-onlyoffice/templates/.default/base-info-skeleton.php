@@ -1,6 +1,7 @@
 <?php
 
 use Bitrix\Main\Context;
+use Bitrix\Main\Localization\Loc;
 
 \Bitrix\Main\UI\Extension::load(['ui.design-tokens']);
 
@@ -13,7 +14,14 @@ if (Context::getCurrent()->getLanguage() !== 'ru')
 <div data-id="<?= $containerId ?>-wrapper">
 	<div class="disk-fe-office-header">
 		<div class="disk-fe-office-header-left">
-			<a href="<?= $arResult['HEADER_LOGO_LINK'] ?>" class="disk-fe-office-header-logo <?= $headerLogoClass ?>" target="_blank"></a>
+			<a
+				href="<?= $arResult['HEADER_LOGO_LINK'] ?>"
+				class="disk-fe-office-header-logo <?= $headerLogoClass ?>"
+				target="_blank"
+				aria-label="<?= htmlspecialcharsbx(
+					Loc::getMessage('DISK_FILE_EDITOR_ONLYOFFICE_HEADER_LOGO_LABEL_ARIA')
+				) ?>"
+			></a>
 			<div class="disk-fe-office-header-mode">
 				<span class="disk-fe-office-header-mode-text"><?= $headerText ?></span>
 			</div>

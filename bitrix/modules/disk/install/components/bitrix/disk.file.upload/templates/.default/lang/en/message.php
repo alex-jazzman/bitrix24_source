@@ -1,12 +1,17 @@
 <?php
 $MESS["DFU_CANCEL"] = "Cancel";
+$MESS['DFU_CANCEL_UPLOAD_ARIA'] = 'Cancel uploading #FILE_NAME#';
 $MESS["DFU_CHANGE_BP_PARAMETERS"] = "Edit workflow parameters";
 $MESS["DFU_CLOSE"] = "Close";
 $MESS["DFU_DND1"] = "Upload file or image";
 $MESS["DFU_DND2"] = "Add using drag'n'drop";
 $MESS["DFU_DUPLICATE"] = "A file with this name already exists.";
+$MESS['DFU_FILE_UPLOADED'] = 'Uploaded';
 $MESS["DFU_FILL_BP_PARAMETERS"] = "Edit workflow parameters";
+$MESS['DFU_REMOVE_FROM_LIST_ARIA'] = 'Remove #FILE_NAME# from list';
 $MESS["DFU_REPLACE"] = "Replace";
+$MESS['DFU_REPLACE_FILE_ARIA'] = 'Replace file #FILE_NAME#';
+$MESS['DFU_RETRY_UPLOAD_ARIA'] = 'Retry uploading #FILE_NAME#';
 $MESS["DFU_SAVE_BP"] = "Save parameters";
 $MESS["DFU_SAVE_BP_DIALOG"] = "Upload";
 $MESS["DFU_UPLOAD"] = "Upload more";

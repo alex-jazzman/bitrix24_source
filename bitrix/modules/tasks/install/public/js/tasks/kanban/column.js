@@ -65,9 +65,11 @@
 		 */
 		onDragDrop: function(itemNode, x, y)
 		{
-			if(this.getGrid().isMultiSelect() && this.getGrid().getSelectedItems().size > 1)
+			if (this.getGrid().isMultiSelect() && this.getGrid().getSelectedItems().length > 1)
 			{
-				return this.onDragDropMultiple();
+				this.hideDragTarget();
+
+				return false;
 			}
 
 			this.hideDragTarget();
@@ -90,9 +92,28 @@
 			if (!event.isActionAllowed())
 			{
 				this.getGrid().forgetSourcePosition(item);
+				if (item)
+				{
+					item.cancelMoveMenuFocus();
+				}
 				this.announceRefusedMove(item);
 
 				return;
+			}
+
+			const completionRequired = (
+				Boolean(item)
+				&& item.isSprintView
+				&& this.isFinishType()
+				&& (!item.getColumn().isFinishType())
+			);
+
+			// the deferred completion chain leaves the boundary of one synchronous operation: the
+			// context of the menu is cancelled before the focus is read, so a late close or a late
+			// move can no longer take the focus away from the dialog
+			if (completionRequired)
+			{
+				item.cancelMoveMenuFocus();
 			}
 
 			// read before the completion chain opens its dialog and takes the focus away: by the
@@ -102,11 +123,7 @@
 
 			var taskCompletePromise = new BX.Promise();
 
-			if (
-				item.isSprintView
-				&& this.isFinishType()
-				&& (!item.getColumn().isFinishType())
-			)
+			if (completionRequired)
 			{
 				top.BX.loadExt('tasks.scrum.dod').then(function() {
 					if (typeof top.BX.Tasks.Scrum === 'undefined' || typeof top.BX.Tasks.Scrum.Dod === 'undefined')
@@ -141,15 +158,13 @@
 			// the rejection handler must be registered in the same then() call: BX.Promise replays
 			// every fulfilment handler on each subscription made after the promise is settled
 			taskCompletePromise.then(function() {
-				// the first half of the focus return: moveItem re-attaches the cards of both
-				// columns, and the node under focus inside the moved card drops to the body
+				// the focus of a successful move belongs to the transaction of the grid: it
+				// restores the exact control instead of the card container this call returned to.
+				// The pointer keeps the coarse return of the card container it always had
 				var success = this.getGrid().moveItem(item, this);
 				if (success)
 				{
-					if (heldFocus)
-					{
-						item.focusCard();
-					}
+					this.getGrid().restoreLostCardFocus(item, heldFocus);
 
 					BX.onCustomEvent(this.getGrid(), "Kanban.Grid:onItemMoved", [item, this, null]);
 				}
@@ -256,6 +271,26 @@
 			promise.fulfill(this);
 		},
 
+		handleRemoveButtonClick: function(event)
+		{
+			this.stopTextBoxBlur();
+			if (
+				Number(this.getTotal()) > 0
+				&& typeof this.getGrid().canMoveAndDeleteStage === 'function'
+				&& this.getGrid().canMoveAndDeleteStage()
+			)
+			{
+				this.getGrid().openMoveAndDeleteStageDialog(
+					this,
+					event && event.currentTarget ? event.currentTarget : this.getRemoveButton(),
+				);
+
+				return;
+			}
+
+			BX.Kanban.Column.prototype.handleRemoveButtonClick.call(this, event);
+		},
+
 		/**
 		 * Hook on add column button.
 		 * @param {MouseEvent} event
@@ -348,11 +383,19 @@
 
 			if (gridData.addItemInSlider === true && BX.SidePanel.Instance)
 			{
-				const path = BX.Uri.addParam(gridData.pathToTaskCreate.replace('#task_id#', 0), {
+				const params = {
 					ta_sec: section,
 					ta_sub: subSection,
 					ta_el: 'quick_button',
-				});
+				};
+
+				if (gridData.params.SPRINT_ID > 0)
+				{
+					params.SCOPE = 'tasks_kanban_sprint';
+					params.STAGE_ID = this.getId();
+				}
+
+				const path = BX.Uri.addParam(gridData.pathToTaskCreate.replace('#task_id#', 0), params);
 
 				BX.SidePanel.Instance.open(path);
 			}
@@ -494,12 +537,15 @@
 				titleBody = document.createElement('div');
 			}
 
-			this.getTitleContainer().setAttribute(
-				"aria-label",
-				BX.message("TASKS_KANBAN_A11Y_COLUMN_LABEL")
-				.replace("#stage#", this.getName())
-				.replace("#count#", this.getTotal())
-			);
+			// without a known total getTotal() answers with the number of loaded tasks, and the label
+			// would announce it as the total of the column; the stage name alone is the honest answer
+			var label = this.autoPagination
+				? this.getName()
+				: BX.message("TASKS_KANBAN_A11Y_COLUMN_LABEL")
+					.replace("#stage#", this.getName())
+					.replace("#count#", this.getTotal());
+
+			this.getTitleContainer().setAttribute("aria-label", label);
 
 			return titleBody;
 		},

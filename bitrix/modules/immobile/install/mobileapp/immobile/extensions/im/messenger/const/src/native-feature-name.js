@@ -9,6 +9,7 @@ jn.define('im/messenger/const/native-feature-name', (require, exports, module) =
 	 */
 	const NativeFeatureName = Object.freeze({
 		chatRecentItemButton: 'chat_recent_item_button',
+		chatTextSelection: 'chat_text_selection',
 	});
 
 	module.exports = { NativeFeatureName };

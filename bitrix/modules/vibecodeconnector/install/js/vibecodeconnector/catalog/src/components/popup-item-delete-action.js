@@ -1,34 +1,34 @@
-import { Loc, Tag } from 'main.core';
-import { Dialog } from 'ui.system.dialog';
-import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
+import { Loc } from 'main.core';
 
-import { type TabConfig } from '../catalog';
 import { type CatalogItem } from '../tab-controller';
-import { MY_TAB_ID } from '../constants';
-import { openUrl } from '../utils/links';
-import { getCatalogBrand } from '../utils/settings';
+import { type CatalogDeleteOutcome } from '../delete/catalog-delete-api';
+import { CatalogDeleteDialog } from '../delete/catalog-delete-dialog';
+import { showDeleteOutcome } from '../delete/catalog-delete-result';
 
 type CatalogPopupItemDeleteMenuItem = {
 	title: string,
 	onClick: () => void,
 };
 
+type CatalogPopupItemDeleteCallbacks = {
+	onDeleted?: (item: CatalogItem, outcome: CatalogDeleteOutcome) => void,
+	onReloadRequested?: () => void,
+};
+
 export class CatalogPopupItemDeleteAction
 {
 	#item: CatalogItem;
-	#tab: TabConfig | null;
+	#callbacks: CatalogPopupItemDeleteCallbacks;
 
-	constructor(item: CatalogItem, tab: TabConfig | null = null)
+	constructor(item: CatalogItem, callbacks: CatalogPopupItemDeleteCallbacks = {})
 	{
 		this.#item = item;
-		this.#tab = tab;
+		this.#callbacks = callbacks;
 	}
 
 	canBeDeleted(): boolean
 	{
-		return this.#tab?.id === MY_TAB_ID
-			&& this.#item.isMine === true
-			&& this.#item.editUrl !== null;
+		return this.#item.canDelete === true;
 	}
 
 	getMenuItem(): ?CatalogPopupItemDeleteMenuItem
@@ -46,44 +46,26 @@ export class CatalogPopupItemDeleteAction
 
 	#confirmDelete(): void
 	{
-		const deleteDialogTextMessageId = getCatalogBrand() === 'alaio'
-			? 'VIBECODECONNECTOR_CATALOG_DELETE_DIALOG_TEXT_ALAIO'
-			: 'VIBECODECONNECTOR_CATALOG_DELETE_DIALOG_TEXT_BITRIX24';
-		const content = Tag.render`
-			<div class="vibecode-catalog__delete-dialog ui-text --sm" data-testid="vibecode-catalog-delete-dialog">
-				${Loc.getMessage(deleteDialogTextMessageId)}
-			</div>
-		`;
-
-		const cancelButton = new Button({
-			text: Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_DIALOG_CANCEL'),
-			size: ButtonSize.MEDIUM,
-			style: AirButtonStyle.OUTLINE,
-			useAirDesign: true,
-			dataset: { testid: 'vibecode-catalog-delete-dialog-cancel' },
-			onclick: () => dialog.hide(),
-		});
-
-		const confirmButton = new Button({
-			text: Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_DIALOG_CONFIRM'),
-			size: ButtonSize.MEDIUM,
-			style: AirButtonStyle.FILLED,
-			useAirDesign: true,
-			dataset: { testid: 'vibecode-catalog-delete-dialog-confirm' },
-			onclick: () => {
-				openUrl(this.#item.editUrl);
-				dialog.hide();
-			},
-		});
-
-		const dialog = new Dialog({
-			title: Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_DIALOG_TITLE'),
-			content,
-			width: 400,
-			hasOverlay: true,
-			rightButtons: [cancelButton, confirmButton],
+		const dialog = new CatalogDeleteDialog({
+			item: this.#item,
+			onOutcome: (outcome: CatalogDeleteOutcome) => this.#handleOutcome(outcome),
 		});
 
 		dialog.show();
+	}
+
+	#handleOutcome(outcome: CatalogDeleteOutcome): void
+	{
+		showDeleteOutcome(outcome, this.#item);
+
+		if (outcome.cardRemoved === true)
+		{
+			this.#callbacks.onDeleted?.(this.#item, outcome);
+		}
+
+		if (outcome.reloadList === true)
+		{
+			this.#callbacks.onReloadRequested?.();
+		}
 	}
 }

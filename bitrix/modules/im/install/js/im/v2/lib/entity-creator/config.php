@@ -13,6 +13,7 @@ return [
 		'calendar.sliderloader',
 		'im.v2.application.core',
 		'im.v2.const',
+		'im.v2.lib.permission',
 		'im.v2.lib.rest',
 		'main.core',
 		'main.core.events',

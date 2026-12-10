@@ -6,6 +6,7 @@ use Bitrix\BIConnector\Access\AccessController;
 use Bitrix\BIConnector\Access\ActionDictionary;
 use Bitrix\BIConnector\Access\Model\DashboardAccessItem;
 use Bitrix\BIConnector\Access\Service\DashboardGroupService;
+use Bitrix\BIConnector\Access\Superset\Synchronizer;
 use Bitrix\BIConnector\Public\Command\Dashboard\InstallDashboardCommand;
 use Bitrix\BIConnector\Public\Command\DashboardChat\DashboardDiscussionChatResult;
 use Bitrix\BIConnector\Public\Command\DashboardChat\GetOrCreateDashboardDiscussionChatCommand;
@@ -66,6 +67,7 @@ class Dashboard extends Controller
 	private const DEMO_REPORT_CODE_MAX_LENGTH = 128;
 	private const BITRIXGPT_BI_ANNOUNCE_LOCK_PREFIX = 'biconnector.bitrixgpt-bi-announce.';
 	private const CONSTRUCTOR_WORKSPACE_PATH = '/dashboard/list/';
+	private const SUPERSET_STARTUP_LOCK = 'biconnector_superset_startup';
 
 	/**
 	 * @return array
@@ -628,25 +630,66 @@ class Dashboard extends Controller
 		$shareData = $shareProvider->getAuthorShareState($dashboard->getId(), (int)CurrentUser::get()->getId());
 		$isShareBanned = $shareProvider->isShareBanned($dashboard->getId());
 
-		$dashboard->loadCredentials();
-		$dashboard->loadProxyData();
+		$marketAccessManager = MarketAccessManager::getInstance();
+		$isAvailable = $marketAccessManager->isDashboardAvailableByType($dashboard->getType());
 
 		$paramsService = new UrlParameter\Service($dashboard->getOrmObject());
-		$dashboardParamCodes = array_map(static fn($param) => $param->code(), $paramsService->getUrlParameters());
-		if ($paramsService->isExistScopeParams())
+		$normalized = (new UrlParameter\ScopeValueValidator((int)CurrentUser::get()->getId()))->normalize(
+			$paramsService->getUrlParameters(),
+			$urlParams,
+		);
+		if (!$normalized->isSuccess())
 		{
-			$incomingParams = array_keys($urlParams);
-			foreach ($incomingParams as $incomingParamCode)
+			if (!$isAvailable)
 			{
-				if (!in_array($incomingParamCode, $dashboardParamCodes, true))
-				{
-					unset($urlParams[$incomingParamCode]);
-				}
+				return [
+					'dashboard' => [
+						'type' => $dashboard->getType(),
+						'title' => $dashboard->getTitle(),
+						'id' => $dashboard->getId(),
+						'dashboardUrl' => $dashboard->getOrmObject()->getDetailUrl(),
+						'isAvailable' => false,
+					],
+				];
 			}
+
+			$this->addError(new UserFacingError(Loc::getMessage('BICONNECTOR_CONTROLLER_DASHBOARD_ACCESS_ERROR_VIEW')));
+
+			return null;
 		}
-		else
+		$urlParams = $normalized->getData()['urlParams'];
+
+		if ($isAvailable && !$marketAccessManager->ensureExpirationDateDelivered($dashboard->getType()))
 		{
-			$urlParams = $paramsService->getGlobalValues();
+			// No credentials: Superset would refuse the dashboard by the date it knows.
+			// embeddedUrl leads callers to the detail page, whose waiting screen opens the dashboard when ready.
+			return [
+				'dashboard' => [
+					'type' => $dashboard->getType(),
+					'title' => $dashboard->getTitle(),
+					'id' => $dashboard->getId(),
+					'dashboardUrl' => $dashboard->getOrmObject()->getDetailUrl(),
+					'embeddedUrl' => $paramsService->getEmbeddedUrl($urlParams),
+					'isAvailable' => true,
+					'isExpirationSyncPending' => true,
+				],
+			];
+		}
+
+		$dashboard->loadCredentials(
+			exportContext: $dashboard->getEmployeeExportContext(),
+			exportRights: $dashboard->getEmployeeExportRights(),
+		);
+		$dashboard->loadProxyData();
+
+		// The company structure filter may be added in Superset after the parameters were saved;
+		// a dashboard whose filters were not loaded may hold it as well. The value of the client is not taken for it.
+		$requiredParamList = UrlParameter\RequiredParameters::getList($dashboard)
+			?? UrlParameter\ScopeMap::getRequiredParamList()
+		;
+		foreach (array_keys($requiredParamList) as $code)
+		{
+			$urlParams[$code] = UrlParameter\ScopeMap::loadGlobalValue(UrlParameter\Parameter::from($code));
 		}
 
 		return [
@@ -669,7 +712,7 @@ class Dashboard extends Controller
 				'isShareBanned' => $isShareBanned,
 				'urlParams' => $urlParams,
 				'isUseExternalDatasets' => $dashboard->isUseExternalDatasets(),
-				'isAvailable' => MarketAccessManager::getInstance()->isDashboardAvailableByType($dashboard->getType()),
+				'isAvailable' => $isAvailable,
 			],
 		];
 	}
@@ -862,28 +905,20 @@ class Dashboard extends Controller
 	}
 
 	/**
-	 * @example BX.ajax.runAction('biconnector.dashboard.getEditUrl', {data: {editUrl: '', dashboardId: 192}});
+	 * @example BX.ajax.runAction('biconnector.dashboard.getSupersetEntityLoginUrl', {data: {entityUrl: ''}});
 	 *
-	 * @param Model\Dashboard $dashboard
-	 * @param string $editUrl
+	 * @param string $entityUrl
 	 *
 	 * @return string|null
 	 */
 	public function getSupersetEntityLoginUrlAction(string $entityUrl): ?string
 	{
-		$loginUrl = (new SupersetController())->getLoginUrl();
-
-		if ($loginUrl)
+		if (!AccessController::getCurrent()->check(ActionDictionary::ACTION_BIC_DASHBOARD_EDIT))
 		{
-			$url = new Uri($loginUrl);
-			$url->addParams([
-				'next' => $entityUrl,
-			]);
-
-			return $url->getLocator();
+			return $entityUrl;
 		}
 
-		return $entityUrl;
+		return $this->getLoginUrlWithNext($entityUrl);
 	}
 
 	public function getConstructorUrlAction(): ?string
@@ -899,11 +934,60 @@ class Dashboard extends Controller
 			return null;
 		}
 
-		$loginUrl = (new SupersetController())->getLoginUrl();
+		$userId = (int)CurrentUser::get()->getId();
+		$synchronizer = new Synchronizer($userId);
+		$syncErrors = [];
+
+		// Permissions changed while the instance slept reach Superset only on a sync, so the url must not outrun it.
+		if (SupersetInitializer::isSupersetReady())
+		{
+			// On the first visit the account is created here, so the sync has someone to deliver permissions to.
+			$createUserResult = (new SupersetController())->createUser($userId);
+			$syncErrors = [...$createUserResult->getErrors(), ...$synchronizer->sync()->getErrors()];
+		}
+
+		// A frozen cloud instance stays in LOAD until something starts it, and a sync waits for READY.
+		$isSupersetLoading = SupersetInitializer::isSupersetLoading();
+		$loginUrl = $synchronizer->isSynchronized()
+			? (new SupersetController())->getLoginUrl($isSupersetLoading)
+			: null
+		;
+
+		// The request itself may find the instance frozen and move the portal to LOAD.
+		if (SupersetInitializer::isSupersetLoading())
+		{
+			Application::getInstance()->addBackgroundJob(static function () use ($userId): void {
+				// The button repeats the request every few seconds while BI wakes up, and one startup serves them all.
+				$connection = Application::getConnection();
+				if (!$connection->lock(self::SUPERSET_STARTUP_LOCK))
+				{
+					return;
+				}
+
+				try
+				{
+					SupersetInitializer::startupSuperset();
+				}
+				finally
+				{
+					$connection->unlock(self::SUPERSET_STARTUP_LOCK);
+				}
+
+				// The url may already be issued while the portal was still in LOAD, where a sync is blocked.
+				if (SupersetInitializer::isSupersetReady())
+				{
+					(new Synchronizer($userId))->sync();
+				}
+			});
+		}
 
 		if (!$loginUrl)
 		{
-			$this->addError(new UserFacingError(Loc::getMessage('BICONNECTOR_CONTROLLER_DASHBOARD_OPEN_CONSTRUCTOR_ERROR')));
+			// The user sees only a status, so the reason the permissions were not delivered goes to the log.
+			$this->addError(IntegrationErrorPresenter::present(
+				$syncErrors,
+				Loc::getMessage('BICONNECTOR_CONTROLLER_DASHBOARD_OPEN_CONSTRUCTOR_ERROR'),
+			));
 
 			return null;
 		}
@@ -918,7 +1002,8 @@ class Dashboard extends Controller
 
 	public function getEditUrlAction(Model\Dashboard $dashboard, string $editUrl): ?string
 	{
-		$canEdit = AccessController::getCurrent()->checkByEntity(ActionDictionary::ACTION_BIC_DASHBOARD_EDIT, $dashboard);
+		$accessController = AccessController::getCurrent();
+		$canEdit = $accessController->checkByEntity(ActionDictionary::ACTION_BIC_DASHBOARD_EDIT, $dashboard);
 		if (!$canEdit)
 		{
 			$this->addError(new UserFacingError(Loc::getMessage('BICONNECTOR_CONTROLLER_DASHBOARD_ACCESS_ERROR_EDIT')));
@@ -926,19 +1011,28 @@ class Dashboard extends Controller
 			return null;
 		}
 
-		$loginUrl = (new SupersetController())->getLoginUrl();
+		return $this->getLoginUrlWithNext($editUrl);
+	}
 
-		if ($loginUrl)
+	private function getLoginUrlWithNext(string $next): ?string
+	{
+		$loginUrlResult = (new SupersetController())->getLoginUrlResult();
+		if (!$loginUrlResult->isSuccess())
 		{
-			$url = new Uri($loginUrl);
-			$url->addParams([
-				'next' => $editUrl,
-			]);
+			$this->addError(IntegrationErrorPresenter::present(
+				$loginUrlResult->getErrors(),
+				Loc::getMessage('BICONNECTOR_CONTROLLER_DASHBOARD_OPEN_CONSTRUCTOR_ERROR'),
+			));
 
-			return $url->getLocator();
+			return null;
 		}
 
-		return $editUrl;
+		$url = new Uri($loginUrlResult->getData()['url']);
+		$url->addParams([
+			'next' => $next,
+		]);
+
+		return $url->getLocator();
 	}
 
 	public function renameAction(Model\Dashboard $dashboard, string $title): void
@@ -1286,6 +1380,23 @@ class Dashboard extends Controller
 
 		$currentUserId = (int)CurrentUser::get()->getId();
 
+		if ($urlParameterValues !== null)
+		{
+			$normalized = (new UrlParameter\ScopeValueValidator($currentUserId))->normalize(
+				(new UrlParameter\Service($dashboard->getOrmObject()))->getUrlParameters(),
+				$urlParameterValues,
+			);
+			if (!$normalized->isSuccess())
+			{
+				$this->addError(new UserFacingError(
+					Loc::getMessage('BICONNECTOR_CONTROLLER_DASHBOARD_ACCESS_ERROR_VIEW'),
+				));
+
+				return null;
+			}
+			$urlParameterValues = $normalized->getData()['urlParams'];
+		}
+
 		// No external filter values from frontend (e.g. sharing from grid without iframe).
 		// Extract defaults from dashboard's native filter config in Superset.
 		if ($externalFilterValues === null)
@@ -1349,7 +1460,9 @@ class Dashboard extends Controller
 		$request = Application::getInstance()->getContext()->getRequest();
 		$scheme = $request->isHttps() ? 'https' : 'http';
 		$host = $request->getHttpHost();
-		$shareUrl = $scheme . '://' . $host . '/pub/bi/dashboard/' . $share->getToken() . '/';
+		$sharePath = '/pub/bi/dashboard/' . $share->getToken() . '/';
+		$shortPath = \CBXShortUri::getShortUri($sharePath);
+		$shareUrl = $scheme . '://' . $host . ($shortPath !== '' ? $shortPath : $sharePath);
 
 		return [
 			'id' => $share->getId(),

@@ -32,7 +32,8 @@
 	left: -202px;
 	top: 50%;
 	transform: translateY(-50%);
-	background: url(images/phone.png);
+	background: -webkit-image-set(url("images/phone.webp") 1x, url("images/phone-2x.webp") 2x);
+	background: image-set(url("images/phone.webp") 1x, url("images/phone-2x.webp") 2x);
 	background-size: cover;
 }
 
@@ -59,7 +60,7 @@
 	width: 137px;
 	height: 137px;
 	z-index: 9;
-	background: url(images/qr-overlay.svg) center no-repeat;
+	background: url("images/qr-overlay.svg") center no-repeat;
 	background-size: 100%;
 	transform: scale3d(1,1,1);
 	opacity: 1;

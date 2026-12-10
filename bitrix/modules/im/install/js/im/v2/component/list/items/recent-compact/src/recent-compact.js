@@ -2,7 +2,7 @@ import { type EventEmitter } from 'main.core.events';
 
 import { Messenger } from 'im.public';
 import { Core } from 'im.v2.application.core';
-import { HotkeyCombination, RecentType } from 'im.v2.const';
+import { HotkeyCombination } from 'im.v2.const';
 import 'im.v2.css.tokens';
 import 'im.v2.css.classes';
 import { RecentMenu } from 'im.v2.lib.menu';
@@ -26,7 +26,9 @@ export const RecentList = {
 	{
 		preparedItems(): ImModelRecentItem[]
 		{
-			const collection = this.$store.getters['recent/getSortedCollection']({ type: RecentType.default });
+			// through the service, not the store: the general list also holds the rows of the unread
+			// filter and of chats marked elsewhere, and only the service cuts them by its loaded depth
+			const collection = this.getRecentService().getCollection();
 
 			return collection.filter((item) => RecentManager.needToShowItem(item));
 		},

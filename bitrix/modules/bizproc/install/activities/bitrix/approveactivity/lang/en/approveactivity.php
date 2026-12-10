@@ -1,6 +1,7 @@
 <?php
 $MESS["BPAA_ACT_APPROVE"] = "The element has been approved";
 $MESS["BPAA_ACT_APPROVERS_NONE"] = "none";
+$MESS['BPAA_ACT_APPROVE_AUTO_TRACK'] = 'Employee #PERSON#: auto-approved';
 $MESS["BPAA_ACT_APPROVE_TRACK"] = "The user #PERSON# has approved the element #COMMENT#";
 $MESS["BPAA_ACT_BUTTON1"] = "Accept";
 $MESS["BPAA_ACT_BUTTON2_MSGVER_1"] = "Decline";
@@ -10,6 +11,7 @@ $MESS["BPAA_ACT_COMMENT_REQUIRED_TO_APPROVE"] = "Required when approving workflo
 $MESS["BPAA_ACT_COMMENT_REQUIRED_TO_REJECT"] = "Required when declining workflow element";
 $MESS["BPAA_ACT_INFO"] = "Participated #PERCENT#% (#VOTED# of #TOTAL#)";
 $MESS["BPAA_ACT_NONAPPROVE"] = "The element has not been approved";
+$MESS['BPAA_ACT_NONAPPROVE_AUTO_TRACK'] = 'Employee #PERSON#: auto-rejected';
 $MESS["BPAA_ACT_NONAPPROVE_TRACK"] = "The user #PERSON# has not approved the element #COMMENT#";
 $MESS["BPAA_ACT_NO_ACTION"] = "No action specified.";
 $MESS["BPAA_ACT_PROP_EMPTY1"] = "The 'Users' property is not specified.";

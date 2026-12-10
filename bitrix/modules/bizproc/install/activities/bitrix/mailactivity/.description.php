@@ -39,3 +39,23 @@ $arActivityDescription = (new ActivityDescription(
 	])
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'recipient_users',
+			'path' => ['MailUserToArray'],
+			'field' => 'MailUserToArray',
+			'emptyValue' => [],
+			'source' => 'owner',
+		],
+		[
+			'id' => 'recipient_addresses',
+			'path' => ['MailUserTo'],
+			'field' => 'MailUserTo',
+			'emptyValue' => '',
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'test',
+];

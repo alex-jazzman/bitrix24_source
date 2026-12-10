@@ -242,7 +242,8 @@
 						useAirDesign: true,
 						buttons: BX.UI.Dialogs.MessageBoxButtons.YES_CANCEL,
 						popupOptions: {
-							targetContainer: parent.document.body
+							targetContainer: parent.document.body,
+							closeByEsc: true,
 						},
 						onYes: () => {
 							return BX.Landing.Backend.getInstance()

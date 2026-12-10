@@ -17,3 +17,20 @@
 .ui-typography-text-underline-strikethrough {
 	text-decoration: var(--ui-text-decoration-line-underline) var(--ui-text-decoration-line-line-through);
 }
+
+.ui-typography-text-code {
+	background-color: var(--ui-color-base-7);
+	color: var(--ui-color-base-2);
+	border: 1px solid var(--ui-color-divider-accent);
+	font-family: var(--ui-font-family-system-mono), monospace;
+	line-height: 0;
+	border-radius: var(--ui-border-radius-xs);
+	padding: .1em .2em;
+	white-space: pre-wrap;
+}
+
+/* inside a link or a mention the code keeps their color, which is all that tells it is one */
+.ui-typography-link .ui-typography-text-code,
+.ui-typography-mention .ui-typography-text-code {
+	color: inherit;
+}

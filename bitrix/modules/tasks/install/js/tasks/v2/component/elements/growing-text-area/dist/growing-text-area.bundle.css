@@ -20,7 +20,7 @@
 	scrollbar-width: none;
 }
 
-.b24-growing-text-area-edit:focus-visible {
+.b24-growing-text-area-edit:focus-visible:not([data-focus-visible="false"]) {
 	outline: 1px solid var(--ui-color-accent-main-link);
 	outline-offset: 2px;
 	border-radius: 4px;

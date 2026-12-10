@@ -218,8 +218,47 @@ class DownloadController extends Internals\Controller
 
 	protected function processActionDownloadFile()
 	{
-		$fileData = $this->file->getFile();
+		$result = (new Document\Vibeoffice\SavedDownloadSynchronizer())->synchronize($this->file);
+		if (!$result->isSuccess())
+		{
+			$this->sendDownloadUnavailableResponse();
+
+			return;
+		}
+		$fileData = null;
+		if ($result->getData()['synchronized'])
+		{
+			$fileData = Document\Vibeoffice\SavedDownloadSynchronizer::readOnPrimary(function () {
+				$file = File::loadById((int)$this->file->getId(), ['STORAGE']);
+				if (!$file || (int)$file->getRealObjectId() !== (int)$this->file->getRealObjectId()
+					|| ($file instanceof FileLink && !$file->getRealObject()))
+				{
+					return null;
+				}
+				$this->file = $file;
+				$this->checkPermissions(true);
+
+				return $file->getFile();
+			});
+			if (!is_array($fileData) || $fileData === [])
+			{
+				$this->sendDownloadUnavailableResponse();
+
+				return;
+			}
+		}
+
+		$fileData ??= $this->file->getFile();
 		\CFile::viewByUser($fileData, array('force_download' => true, 'cache_time' => Configuration::DEFAULT_CACHE_TIME, 'attachment_name' => $this->file->getName()));
+	}
+
+	private function sendDownloadUnavailableResponse(): void
+	{
+		\Bitrix\Main\Context::getCurrent()->getResponse()->setStatus('503 Service Unavailable');
+		$this->errorCollection[] = new Error(
+			Loc::getMessage('DISK_DOWNLOAD_CONTROLLER_ERROR_COULD_NOT_FIND_FILE'), self::ERROR_COULD_NOT_FIND_FILE,
+		);
+		$this->sendJsonErrorResponse();
 	}
 
 	protected function processActionShowViewHtml($pathToView, $mode = '', $print = '', $preview = '', $sizeType = '', $printUrl = '', $autostart = 'Y')

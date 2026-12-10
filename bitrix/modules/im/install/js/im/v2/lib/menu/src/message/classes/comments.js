@@ -19,7 +19,7 @@ export class CommentsMessageMenu extends MessageMenu
 			return this.#getCommentsPostMenuItems();
 		}
 
-		return this.#getDefaultMenuItems();
+		return this.getDefaultMenuItems();
 	}
 
 	getNestedItems(): MenuItemOptions[]
@@ -51,7 +51,7 @@ export class CommentsMessageMenu extends MessageMenu
 		];
 	}
 
-	getOpenInChannelItem(): MenuItemOptions
+	getOpenInChannelItem(): ?MenuItemOptions
 	{
 		return {
 			title: Loc.getMessage('IM_LIB_MENU_COMMENTS_OPEN_IN_CHANNEL'),
@@ -95,7 +95,9 @@ export class CommentsMessageMenu extends MessageMenu
 		return super.getForwardItem();
 	}
 
-	#getDefaultMenuItems(): MenuItemOptions[]
+	// The seam for the menu of a thread: it keeps the dispatch above (a post of a discussion has the same
+	// menu everywhere) and replaces the items of a comment with the items of a reply.
+	getDefaultMenuItems(): MenuItemOptions[]
 	{
 		const firstGroupItems = [
 			this.getReplyItem(),

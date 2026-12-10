@@ -1,0 +1,363 @@
+{
+	"version": 2,
+	"cases": [
+		{
+			"rule": "short-hex",
+			"prop": "color",
+			"literal": "#AbC",
+			"name": "--ui-color-raw-text-abc",
+			"legacy": "--ui-color-raw-text-aabbcc"
+		},
+		{
+			"rule": "hex",
+			"prop": "background-color",
+			"literal": "#abcdef",
+			"name": "--ui-color-raw-bg-ace",
+			"legacy": "--ui-color-raw-bg-abcdef"
+		},
+		{
+			"rule": "short-alpha",
+			"prop": "border-color",
+			"literal": "#1238",
+			"name": "--ui-color-raw-border-123-a8",
+			"legacy": "--ui-color-raw-border-112233-a88"
+		},
+		{
+			"rule": "hex-alpha",
+			"prop": "outline",
+			"literal": "#12345678",
+			"name": "--ui-color-raw-border-135-a7",
+			"legacy": "--ui-color-raw-border-123456-a78"
+		},
+		{
+			"rule": "alpha",
+			"prop": "border",
+			"literal": "rgba(0,0,0,.5)",
+			"name": "--ui-color-raw-border-000-a8",
+			"legacy": "--ui-color-raw-border-000000-a80",
+			"value": "1px solid rgba(0,0,0,.5)"
+		},
+		{
+			"rule": "alpha-padding",
+			"prop": "color",
+			"literal": "rgba(1,2,3,.01)",
+			"name": "--ui-color-raw-text-000-a0",
+			"legacy": "--ui-color-raw-text-010203-a03"
+		},
+		{
+			"rule": "alpha-opaque",
+			"prop": "color",
+			"literal": "rgba(1,2,3,1)",
+			"name": "--ui-color-raw-text-000",
+			"legacy": "--ui-color-raw-text-010203"
+		},
+		{
+			"rule": "rgb",
+			"prop": "color",
+			"literal": "rgb(10 20 30 / 50%)",
+			"name": "--ui-color-raw-text-011-a8",
+			"legacy": "--ui-color-raw-text-0a141e-a80"
+		},
+		{
+			"rule": "hsl",
+			"prop": "color",
+			"literal": "hsl(120, 100%, 50%)",
+			"name": "--ui-color-raw-text-0f0",
+			"legacy": "--ui-color-raw-text-00ff00"
+		},
+		{
+			"rule": "hsla",
+			"prop": "color",
+			"literal": "hsla(240,100%,50%,.5)",
+			"name": "--ui-color-raw-text-00f-a8",
+			"legacy": "--ui-color-raw-text-0000ff-a80"
+		},
+		{
+			"rule": "named",
+			"prop": "fill",
+			"literal": "ReBeccAPurple",
+			"name": "--ui-color-raw-text-639",
+			"legacy": "--ui-color-raw-text-663399"
+		},
+		{
+			"rule": "shorthand",
+			"prop": "background",
+			"literal": "#fff",
+			"name": "--ui-color-raw-bg-fff",
+			"legacy": "--ui-color-raw-bg-ffffff",
+			"value": "#fff center / cover no-repeat"
+		},
+		{
+			"rule": "gradient",
+			"prop": "background-image",
+			"literal": "red",
+			"name": "--ui-color-raw-bg-f00",
+			"legacy": "--ui-color-raw-bg-ff0000",
+			"value": "linear-gradient(red, currentColor)"
+		},
+		{
+			"rule": "custom-property",
+			"prop": "--local",
+			"literal": "#333",
+			"name": "--ui-color-raw-text-333",
+			"legacy": "--ui-color-raw-text-333333",
+			"role": "text",
+			"consumers": [
+				"color"
+			]
+		},
+		{
+			"rule": "unused-custom-property",
+			"prop": "--local",
+			"literal": "#333",
+			"name": null,
+			"legacy": null,
+			"reason": "unused"
+		},
+		{
+			"rule": "shadow",
+			"prop": "box-shadow",
+			"literal": "#333",
+			"name": null,
+			"legacy": null,
+			"reason": "shadow"
+		},
+		{
+			"rule": "text-shadow",
+			"prop": "text-shadow",
+			"literal": "#333",
+			"name": null,
+			"legacy": null,
+			"reason": "shadow"
+		},
+		{
+			"rule": "filter",
+			"prop": "filter",
+			"literal": "#333",
+			"name": null,
+			"legacy": null,
+			"reason": "shadow"
+		},
+		{
+			"rule": "url",
+			"prop": "background",
+			"literal": "url(\"a.svg#fff\")",
+			"name": null,
+			"legacy": null,
+			"reason": "url"
+		},
+		{
+			"rule": "fallback",
+			"prop": "color",
+			"literal": "var(--x, #fff)",
+			"name": null,
+			"legacy": null,
+			"reason": "var-fallback"
+		},
+		{
+			"rule": "progid",
+			"prop": "filter",
+			"literal": "progid:DXImageTransform.Microsoft.gradient(startColorstr='#fff')",
+			"name": null,
+			"legacy": null,
+			"reason": "progid"
+		},
+		{
+			"rule": "expression",
+			"prop": "color",
+			"literal": "expression(\"#fff\")",
+			"name": null,
+			"legacy": null,
+			"reason": "expression"
+		},
+		{
+			"rule": "legacy-gradient",
+			"prop": "background",
+			"literal": "-webkit-gradient(linear, left top, left bottom, from(#fff), to(#000))",
+			"name": null,
+			"legacy": null,
+			"reason": "legacy-gradient"
+		},
+		{
+			"rule": "scrollbar",
+			"prop": "scrollbar-face-color",
+			"literal": "#fff",
+			"name": null,
+			"legacy": null,
+			"reason": "unsupported-property"
+		},
+		{
+			"rule": "transparent",
+			"prop": "color",
+			"literal": "transparent",
+			"name": null,
+			"legacy": null,
+			"reason": "not-a-color"
+		},
+		{
+			"rule": "currentColor",
+			"prop": "color",
+			"literal": "currentColor",
+			"name": null,
+			"legacy": null,
+			"reason": "not-a-color"
+		},
+		{
+			"rule": "inherit",
+			"prop": "color",
+			"literal": "inherit",
+			"name": null,
+			"legacy": null,
+			"reason": "not-a-color"
+		},
+		{
+			"rule": "zero-alpha",
+			"prop": "color",
+			"literal": "#fff0",
+			"name": null,
+			"legacy": null,
+			"reason": "zero-alpha"
+		},
+		{
+			"rule": "important",
+			"prop": "color",
+			"literal": "#123",
+			"name": "--ui-color-raw-text-123",
+			"legacy": "--ui-color-raw-text-112233",
+			"important": true
+		},
+		{
+			"rule": "media",
+			"prop": "color",
+			"literal": "#123",
+			"name": "--ui-color-raw-text-123",
+			"legacy": "--ui-color-raw-text-112233"
+		},
+		{
+			"rule": "keyframes",
+			"prop": "color",
+			"literal": "#123",
+			"name": "--ui-color-raw-text-123",
+			"legacy": "--ui-color-raw-text-112233"
+		},
+		{
+			"rule": "bucket-upper-edge",
+			"prop": "color",
+			"literal": "#3f3f3f",
+			"name": "--ui-color-raw-text-333",
+			"legacy": "--ui-color-raw-text-3f3f3f"
+		},
+		{
+			"rule": "bucket-lower-edge",
+			"prop": "color",
+			"literal": "#404040",
+			"name": "--ui-color-raw-text-444",
+			"legacy": "--ui-color-raw-text-404040"
+		},
+		{
+			"rule": "bucket-per-channel",
+			"prop": "background-color",
+			"literal": "#3f4050",
+			"name": "--ui-color-raw-bg-345",
+			"legacy": "--ui-color-raw-bg-3f4050"
+		},
+		{
+			"rule": "bucket-floor",
+			"prop": "border-color",
+			"literal": "#0f0f0f",
+			"name": "--ui-color-raw-border-000",
+			"legacy": "--ui-color-raw-border-0f0f0f"
+		},
+		{
+			"rule": "bucket-ceiling",
+			"prop": "background-color",
+			"literal": "#f0f0f0",
+			"name": "--ui-color-raw-bg-fff",
+			"legacy": "--ui-color-raw-bg-f0f0f0"
+		},
+		{
+			"rule": "bucket-member-short-hex",
+			"prop": "color",
+			"literal": "#333",
+			"name": "--ui-color-raw-text-333",
+			"legacy": "--ui-color-raw-text-333333"
+		},
+		{
+			"rule": "bucket-member-hex",
+			"prop": "color",
+			"literal": "#3a3a3a",
+			"name": "--ui-color-raw-text-333",
+			"legacy": "--ui-color-raw-text-3a3a3a"
+		},
+		{
+			"rule": "bucket-member-rgb",
+			"prop": "color",
+			"literal": "rgb(60, 52, 63)",
+			"name": "--ui-color-raw-text-333",
+			"legacy": "--ui-color-raw-text-3c343f"
+		},
+		{
+			"rule": "named-bytes",
+			"prop": "stroke",
+			"literal": "Tomato",
+			"name": "--ui-color-raw-text-f64",
+			"legacy": "--ui-color-raw-text-ff6347"
+		},
+		{
+			"rule": "hsl-bytes",
+			"prop": "color",
+			"literal": "hsl(210, 40%, 35%)",
+			"name": "--ui-color-raw-text-357",
+			"legacy": "--ui-color-raw-text-36597d"
+		},
+		{
+			"rule": "alpha-bottom-low",
+			"prop": "color",
+			"literal": "#00000001",
+			"name": "--ui-color-raw-text-000-a0",
+			"legacy": "--ui-color-raw-text-000000-a01"
+		},
+		{
+			"rule": "alpha-bottom-high",
+			"prop": "color",
+			"literal": "#0000000f",
+			"name": "--ui-color-raw-text-000-a0",
+			"legacy": "--ui-color-raw-text-000000-a0f"
+		},
+		{
+			"rule": "alpha-second-bucket",
+			"prop": "color",
+			"literal": "#00000010",
+			"name": "--ui-color-raw-text-000-a1",
+			"legacy": "--ui-color-raw-text-000000-a10"
+		},
+		{
+			"rule": "alpha-below-top",
+			"prop": "color",
+			"literal": "#000000ef",
+			"name": "--ui-color-raw-text-000-ae",
+			"legacy": "--ui-color-raw-text-000000-aef"
+		},
+		{
+			"rule": "alpha-top",
+			"prop": "color",
+			"literal": "#000000f0",
+			"name": "--ui-color-raw-text-000",
+			"legacy": "--ui-color-raw-text-000000-af0"
+		},
+		{
+			"rule": "alpha-below-top-functional",
+			"prop": "background-color",
+			"literal": "rgba(0, 0, 0, .93)",
+			"name": "--ui-color-raw-bg-000-ae",
+			"legacy": "--ui-color-raw-bg-000000-aed"
+		},
+		{
+			"rule": "alpha-top-functional",
+			"prop": "background-color",
+			"literal": "rgba(0, 0, 0, .94)",
+			"name": "--ui-color-raw-bg-000",
+			"legacy": "--ui-color-raw-bg-000000-af0"
+		}
+	]
+}

@@ -5,8 +5,14 @@ jn.define('im/messenger/controller/recent/config/src/global/task', (require, exp
 	const {
 		DialogType,
 		ChatSearchSelectorSection,
+		NavigationTabId,
 		RecentTab,
 	} = require('im/messenger/const');
+	const {
+		createFolderScopedServerLoad,
+		withFolderId,
+	} = require('im/messenger/controller/recent/config/src/lib/folder-scope');
+	const { createActiveCallServiceConfig } = require('im/messenger/controller/recent/config/src/lib/active-call');
 	const { RecentServiceName } = require('im/messenger/controller/recent/const');
 
 	const TaskConfig = {
@@ -17,18 +23,18 @@ jn.define('im/messenger/controller/recent/config/src/global/task', (require, exp
 			},
 			[RecentServiceName.databaseLoad]: {
 				extension: 'im/messenger/controller/recent/service/database-load/common',
-				props: {
+				props: withFolderId(NavigationTabId.task, {
 					savePageAction: 'recentModel/setTask',
 					filter: {
 						ignoreParentChatId: true,
 						limit: 50,
 					},
-				},
+				}),
 			},
-			[RecentServiceName.serverLoad]: {
+			[RecentServiceName.serverLoad]: createFolderScopedServerLoad(NavigationTabId.task, {
 				extension: 'im/messenger/controller/recent/service/server-load/task',
 				props: {},
-			},
+			}),
 			[RecentServiceName.floatingButton]: {
 				extension: 'im/messenger/controller/recent/service/floating-button/common',
 				props: {
@@ -52,8 +58,13 @@ jn.define('im/messenger/controller/recent/config/src/global/task', (require, exp
 				extension: 'im/messenger/controller/recent/service/search/common',
 				props: {
 					recentTab: RecentTab.tasksTask,
-					sections: [ChatSearchSelectorSection.recent, ChatSearchSelectorSection.common],
+					sections: [
+						ChatSearchSelectorSection.recent,
+						ChatSearchSelectorSection.common,
+						ChatSearchSelectorSection.messages,
+					],
 					parentId: null,
+					withMessageSection: true,
 				},
 			},
 			[RecentServiceName.filter]: {
@@ -62,11 +73,11 @@ jn.define('im/messenger/controller/recent/config/src/global/task', (require, exp
 			},
 			[RecentServiceName.render]: {
 				extension: 'im/messenger/controller/recent/service/render/common',
-				props: {
-					sections: ['pinned', 'general'],
+				props: withFolderId(NavigationTabId.task, {
+					sections: ['call', 'pinned', 'general'],
 					defaultSection: 'general',
 					convertorExtension: 'im/messenger/controller/recent/service/render/lib/convertor/common',
-				},
+				}),
 			},
 			[RecentServiceName.vuex]: {
 				extension: 'im/messenger/controller/recent/service/vuex/task',
@@ -84,6 +95,7 @@ jn.define('im/messenger/controller/recent/config/src/global/task', (require, exp
 					},
 				},
 			},
+			[RecentServiceName.activeCall]: createActiveCallServiceConfig(),
 		},
 	};
 

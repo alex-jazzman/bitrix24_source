@@ -18,7 +18,7 @@
 	flex-shrink: 0;
 	width: 98px;
 	height: 121px;
-	background-image: url('./images/card-promo.png');
+	background-image: url('./images/card-promo.webp?no-inline');
 	background-size: contain;
 	background-repeat: no-repeat;
 }

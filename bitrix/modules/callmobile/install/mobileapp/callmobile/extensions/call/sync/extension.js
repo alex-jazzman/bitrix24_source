@@ -3,66 +3,58 @@
  */
 jn.define('call/sync', (require, exports, module) => {
 	const { restCall } = require('call/callList/utils');
-	const { CallSettingsManager } = require('call/settings-manager');
+	const { getSyncOnlyStart } = require('call/sync-only');
+
+	// The start is not aborted after this time: only the repeated tap is let through again
+	const START_RELEASE_TIMEOUT_MS = 30000;
 
 	class SyncCallService
 	{
 		constructor()
 		{
 			this.isStarting = false;
+			this.startRequest = null;
 		}
 
-		async startCall()
+		startCall()
+		{
+			return this.runStart(() => this.startInNewChat());
+		}
+
+		/**
+		 * Runs the start unless another one holds the guard.
+		 *
+		 * @param {function(): Promise<void>} start
+		 * @returns {Promise<void>}
+		 */
+		async runStart(start)
 		{
 			if (this.isStarting)
 			{
 				return;
 			}
 
-			this.isStarting = true;
-
-			try
-			{
-				const result = await restCall('call.Call.createChatForCall', {});
-				const { dialogId, chatId, guestLink } = result;
-
-				if (!dialogId)
+			// Only the start that holds the guard releases it, so a late outcome of a start released by timeout
+			// does not release the newer one
+			const request = { releaseTimeoutId: null };
+			const release = () => {
+				if (this.startRequest !== request)
 				{
-					console.error('[SyncCallService][startCall] No dialogId in response', result);
-
 					return;
 				}
 
-				const eventData = {
-					dialogId,
-					video: false,
-					chatData: {
-						dialogId,
-						chatId,
-					},
-				};
+				clearTimeout(request.releaseTimeoutId);
+				this.startRequest = null;
+				this.isStarting = false;
+			};
 
-				const syncCallInvitePeriod = CallSettingsManager.syncCallInvitePeriod;
-				if (Number.isInteger(syncCallInvitePeriod) && syncCallInvitePeriod > 0)
-				{
-					eventData.invitePeriod = syncCallInvitePeriod;
-				}
+			this.startRequest = request;
+			this.isStarting = true;
+			request.releaseTimeoutId = setTimeout(release, START_RELEASE_TIMEOUT_MS);
 
-				if (guestLink)
-				{
-					const toastMessage = await this.copyGuestLink(guestLink);
-					if (toastMessage)
-					{
-						eventData.pendingToast = {
-							message: toastMessage,
-							time: 3,
-							position: 'top',
-							offset: 15,
-						};
-					}
-				}
-
-				BX.postComponentEvent('onCallInvite', [eventData], 'calls');
+			try
+			{
+				await start();
 			}
 			catch (error)
 			{
@@ -70,8 +62,53 @@ jn.define('call/sync', (require, exports, module) => {
 			}
 			finally
 			{
-				this.isStarting = false;
+				release();
 			}
+		}
+
+		async startInNewChat()
+		{
+			const result = await restCall('call.Call.createChatForCall', {});
+			const { dialogId, chatId, guestLink } = result;
+
+			if (!dialogId)
+			{
+				console.error('[SyncCallService][startCall] No dialogId in response', result);
+
+				return;
+			}
+
+			const eventData = {
+				dialogId,
+				video: true,
+				chatData: {
+					dialogId,
+					chatId,
+				},
+				// The call settings reach the calls component only, so it picks the sync invite period itself.
+				syncStart: true,
+			};
+
+			// The guest link of the chat is shared whichever call starts, Sync or the previous one.
+			const toastMessage = guestLink ? await this.copyGuestLink(guestLink) : '';
+
+			// The check of the calls component, asked in this context for the new chat of the caller alone.
+			// When Sync takes the call, its screen covers the app, so there is no toast.
+			if (getSyncOnlyStart({ chatId, userCounter: 1 }) !== null)
+			{
+				eventData.chatData.userCounter = 1;
+			}
+			else if (toastMessage)
+			{
+				eventData.pendingToast = {
+					message: toastMessage,
+					time: 3,
+					position: 'top',
+					offset: 15,
+				};
+			}
+
+			BX.postComponentEvent('onCallInvite', [eventData], 'calls');
 		}
 
 		/**

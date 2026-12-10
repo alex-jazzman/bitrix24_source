@@ -1,0 +1,165 @@
+.bx-im-content-thread-header__container {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	flex-shrink: 0;
+	height: 64px;
+	/* the leading action is an icon on a 36px pad, so the left inset is the smaller one */
+	padding: var(--ui-space-inset-none) var(--ui-space-inset-sm) var(--ui-space-inset-none) var(--ui-space-inset-xs);
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+/* The heading and the count of replies under it are one column, and it takes every pixel the actions
+   leave behind - so everything after it sits at the right edge of the header. */
+.bx-im-content-thread-header__title-box {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-width: 0;
+	/* the pad of the leading icon already carries the gap the title needs */
+	margin-left: -4px;
+}
+
+.bx-im-content-thread-header__title {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-lg);
+	font-weight: var(--im-font-weight-semi-bold);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.bx-im-content-thread-header__reply-count {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--ui-color-base-4);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+/* The chip carries text, so it is the one element of the header that would give width away first.
+   No hover of its own on purpose: the mockup gives the chip only a transition on the switch of state
+   (`.follow-chip, .follow-chip * { transition: … 280ms }`) and leaves the answer under the pointer to
+   the design of the DS chip - which speaks while unfollowed and stays quiet while followed. */
+.bx-im-content-thread-header__follow-chip {
+	flex-shrink: 0;
+	transition: background-color 280ms ease, border-color 280ms ease, color 280ms ease;
+}
+
+/* The `outline` design accents the glyph under the pointer, and in the header of a thread that blue
+   reads as a state already switched: here the chip only darkens, like every other control of the row.
+   The DS chip has no public way to quiet the accent, so its variable is set directly - remove this once
+   `ui.system.chip` offers one. The root class and the design are in the selector because a single class
+   of ours does not outweigh `.ui-chip.--outline`. */
+.bx-im-content-thread-header__follow-chip.ui-chip.--outline {
+	--icon-color-hover: var(--ui-color-base-1);
+}
+
+.bx-im-content-thread-header__divider {
+	flex-shrink: 0;
+	width: 1px;
+	height: 20px;
+	background: var(--ui-color-divider-default);
+}
+
+/* The actions of the header: a 24px icon centred on a 36px pad. Under the pointer the glyph darkens
+   and nothing else - the mockup gives these buttons no wash of their own
+   (`.panel-icon-btn { color: base-4 }` → `:hover { color: base-2 }`, 160ms). The pad keeps its radius
+   for the focus ring below. */
+.bx-im-content-thread-header__action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 36px;
+	height: 36px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	cursor: pointer;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.bx-im-content-thread-header__action:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+/* The width switch hints its action by scale, as the mockup does: folded (`⤢`) the glyph grows under
+   the pointer, unfolded (`⤡`) it already stands larger and shrinks under it. */
+.bx-im-content-thread-header__action.--width .ui-icon-set {
+	transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+	transform-origin: center;
+}
+
+.bx-im-content-thread-header__action.--width.--grow:hover .ui-icon-set {
+	transform: scale(1.18);
+}
+
+.bx-im-content-thread-header__action.--width.--shrink .ui-icon-set {
+	transform: scale(1.16);
+}
+
+.bx-im-content-thread-header__action.--width.--shrink:hover .ui-icon-set {
+	transform: scale(0.9);
+}
+
+/* Reduced motion takes away the growth, the way the mockup does - the shrink of the unfolded state
+   stays: without a transition it is a state of the glyph, not a motion. */
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-content-thread-header__action.--width .ui-icon-set {
+		transition: none;
+	}
+
+	.bx-im-content-thread-header__action.--width.--grow:hover .ui-icon-set {
+		transform: none;
+	}
+}
+
+.bx-im-content-thread-header__action:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+}
+
+/* The follow action says its state by colour, and the accent stays on while the thread is followed. */
+.bx-im-content-thread-header__action.--follow.--following {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+/* Following in the narrow header is the same eye the plate carries, and the mockup answers it alike:
+   a circle of 31px under the pointer while the glyph itself keeps its tone (`.follow-eye::before`).
+   Hence the darkening of `__action:hover` is taken back for this one button. */
+.bx-im-content-thread-header__action.--follow {
+	position: relative;
+}
+
+.bx-im-content-thread-header__action.--follow::before {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 31px;
+	height: 31px;
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
+	background-color: transparent;
+	transition: background-color 160ms ease;
+	pointer-events: none;
+}
+
+.bx-im-content-thread-header__action.--follow:hover::before {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+.bx-im-content-thread-header__action.--follow:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.bx-im-content-thread-header__action.--follow.--following:hover {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}

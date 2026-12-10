@@ -1,6 +1,6 @@
 import { DateTimeFormat } from 'main.date';
 
-import { UiSelect, Item as SelectItem } from 'tasks.v2.component.elements.select';
+import { UiSelect, type Item as SelectItem } from 'tasks.v2.component.elements.select';
 import { ReplicationWeekDayIndex } from 'tasks.v2.const';
 import { calendar } from 'tasks.v2.lib.calendar';
 
@@ -31,6 +31,10 @@ export const WeekDaySelect = {
 			type: Boolean,
 			default: false,
 		},
+		ariaLabel: {
+			type: String,
+			default: '',
+		},
 	},
 	emits: ['update:modelValue'],
 	computed: {
@@ -60,13 +64,17 @@ export const WeekDaySelect = {
 		{
 			return this.items.find(({ id }) => id === this.modelValue);
 		},
+		selectAriaLabel(): string
+		{
+			return this.ariaLabel || this.loc('TASKS_V2_REPLICATION_WEEK_DAY_SELECT_ARIA_LABEL');
+		},
 	},
 	template: `
 		<UiSelect
 			:item
 			:items
 			:disabled
-			:ariaLabel="loc('TASKS_V2_REPLICATION_WEEK_DAY_SELECT_ARIA_LABEL')"
+			:ariaLabel="selectAriaLabel"
 			@update:item="$emit('update:modelValue', $event.id)"
 		/>
 	`,

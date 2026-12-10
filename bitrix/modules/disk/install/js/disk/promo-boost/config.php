@@ -5,6 +5,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
+use Bitrix\Disk\Document\Vibeoffice\Feature;
 use Bitrix\Disk\Integration\Baas\BaasAvailableServices;
 use Bitrix\Disk\Integration\Baas\BaasSessionBoostService;
 use Bitrix\Intranet\Util;
@@ -29,6 +30,6 @@ return [
 	'settings' => [
 		'canDisplay' => Loader::includeModule('intranet') && Util::isIntranetUser($userId),
 		'sessionBoostServiceCode' => BaasSessionBoostService::SERVICE_CODE,
-		'availableServices' => array_keys(BaasAvailableServices::get()),
+		'availableServices' => Feature::servesPortalEditing() ? [] : array_keys(BaasAvailableServices::get()),
 	]
 ];

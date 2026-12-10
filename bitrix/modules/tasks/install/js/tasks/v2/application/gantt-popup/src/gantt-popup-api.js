@@ -1,9 +1,10 @@
+import { Loc } from 'main.core';
 import { Popup, PopupManager } from 'main.popup';
 import { BitrixVue, type VueCreateAppResult } from 'ui.vue3';
 import { locMixin } from 'ui.vue3.mixins.loc-mixin';
 
 import { Core } from 'tasks.v2.core';
-import { GanttPopupContent } from './gantt-popup-content';
+import { GanttPopupContent, ganttPopupTaskFieldSelector } from './gantt-popup-content';
 
 type Params = {
 	taskId: number,
@@ -51,6 +52,10 @@ export class GanttPopupApi
 			autoHide: true,
 			closeByEsc: true,
 			animation: 'fading',
+			ariaLabel: Loc.getMessage('TASKS_V2_GANTT_POPUP_TITLE'),
+			focusTrap: {
+				initialFocus: ganttPopupTaskFieldSelector,
+			},
 			bindOptions: {
 				forceBindPosition: true,
 			},

@@ -6,6 +6,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 use Bitrix\Disk\Folder;
+use Bitrix\Disk\Public\Service\DockedUpload\UploadOwner;
 use Bitrix\Socialnetwork\Collab\Registry\CollabRegistry;
 use Bitrix\Socialnetwork\V2\Feature;
 
@@ -22,6 +23,7 @@ use Bitrix\Socialnetwork\V2\Feature;
 /** @var CBitrixComponent $component */
 
 $folder = Folder::loadById($arResult['VARIABLES']['FOLDER_ID']);
+$isDockedUploaderOwner = class_exists(UploadOwner::class) && UploadOwner::getInstance()->isDockedOwner($folder);
 
 $pageId = "group_files";
 $groupId = (int)$arResult['VARIABLES']['group_id'];
@@ -64,6 +66,7 @@ $componentParams = array_merge($arResult, [
 	'FOLDER' => $folder,
 	'RELATIVE_PATH' => $arResult['VARIABLES']['RELATIVE_PATH'],
 	'RELATIVE_ITEMS' => $arResult['VARIABLES']['RELATIVE_ITEMS'] ?? null,
+	'DOCKED_UPLOADER_SUPPORTED' => 'Y',
 ]);
 
 $isNewProject = Feature::isSectionPinAvailableForFields($arResult['groupFields']);
@@ -86,19 +89,26 @@ $favoritesUrl = (
 if (($_REQUEST['IFRAME'] ?? null) === 'Y')
 {
 	$this->SetViewTarget("below_pagetitle");
-	$APPLICATION->IncludeComponent(
-		'bitrix:disk.file.upload',
-		'',
-		[
-			'STORAGE' => $arResult['VARIABLES']['STORAGE'],
-			'FOLDER' => $folder,
-			'CID' => 'FolderList',
-			'INPUT_CONTAINER' => '((BX.__tmpvar=BX.findChild(BX("folder_toolbar"), {className : "element-upload"}, true))&&BX.__tmpvar?BX.__tmpvar.parentNode:null)',
-			'DROPZONE' => 'BX("bx-disk-container")',
-		],
-		$component,
-		["HIDE_ICONS" => "Y"]
-	);
+	// When the docked uploader owns input/DnD, the legacy uploader must not mount: a single owner
+	// of the file input and the drop zone, no double upload. #bx-disk-container stays as the docked
+	// drop zone. Ownership goes back to the legacy uploader when the flag is off, when the page
+	// is a view by unified link, which the docked uploader cannot serve, and on an older Disk without it.
+	if (!$isDockedUploaderOwner)
+	{
+		$APPLICATION->IncludeComponent(
+			'bitrix:disk.file.upload',
+			'',
+			[
+				'STORAGE' => $arResult['VARIABLES']['STORAGE'],
+				'FOLDER' => $folder,
+				'CID' => 'FolderList',
+				'INPUT_CONTAINER' => '((BX.__tmpvar=BX.findChild(BX("folder_toolbar"), {className : "element-upload"}, true))&&BX.__tmpvar?BX.__tmpvar.parentNode:null)',
+				'DROPZONE' => 'BX("bx-disk-container")',
+			],
+			$component,
+			["HIDE_ICONS" => "Y"]
+		);
+	}
 	$this->EndViewTarget();
 
 	$APPLICATION->IncludeComponent(
@@ -141,19 +151,23 @@ $APPLICATION->SetPageProperty('FavoriteUrl', $favoritesUrl);
 			</tr>
 		</table>
 		<?
-		$APPLICATION->IncludeComponent(
-			'bitrix:disk.file.upload',
-			'',
-			[
-				'STORAGE' => $arResult['VARIABLES']['STORAGE'],
-				'FOLDER' => $folder,
-				'CID' => 'FolderList',
-				'INPUT_CONTAINER' => '((BX.__tmpvar=BX.findChild(BX("folder_toolbar"), {className : "element-upload"}, true))&&BX.__tmpvar?BX.__tmpvar.parentNode:null)',
-				'DROPZONE' => 'BX("bx-disk-container")',
-			],
-			$component,
-			["HIDE_ICONS" => "Y"]
-		); ?>
+		if (!$isDockedUploaderOwner)
+		{
+			$APPLICATION->IncludeComponent(
+				'bitrix:disk.file.upload',
+				'',
+				[
+					'STORAGE' => $arResult['VARIABLES']['STORAGE'],
+					'FOLDER' => $folder,
+					'CID' => 'FolderList',
+					'INPUT_CONTAINER' => '((BX.__tmpvar=BX.findChild(BX("folder_toolbar"), {className : "element-upload"}, true))&&BX.__tmpvar?BX.__tmpvar.parentNode:null)',
+					'DROPZONE' => 'BX("bx-disk-container")',
+				],
+				$component,
+				["HIDE_ICONS" => "Y"]
+			);
+		} ?>
+		<?php if (!$isDockedUploaderOwner) { ?>
 		<script>
 			BX.ready(function() {
 				if (BX('BXDiskRightInputPlug') && BX.DiskUpload.getObj('FolderList'))
@@ -162,5 +176,6 @@ $APPLICATION->SetPageProperty('FavoriteUrl', $favoritesUrl);
 				}
 			});
 		</script>
+		<?php } ?>
 	</div>
 <?php

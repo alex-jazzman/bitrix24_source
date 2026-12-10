@@ -14,6 +14,20 @@ export type TemplateVersion = {
 	isCurrent: boolean,
 };
 
+export type TemplateChangeEntry = {
+	elementType: string,
+	elementId: ?string,
+	elementTitle: ?string,
+	kind: string,
+	oldValue: ?string,
+	newValue: ?string,
+	settingTitle: ?string,
+};
+
+export type BlockDiffCategory = 'new' | 'changed';
+
+type DifferencesByBlockId = { [blockId: string]: Array<TemplateChangeEntry> };
+
 type VersionHistoryState = {
 	versions: Array<TemplateVersion>,
 	authorNames: { [string]: string },
@@ -22,6 +36,9 @@ type VersionHistoryState = {
 	selectedVersionId: ?number,
 	selectedVersion: ?TemplateVersion,
 	lastFetchId: number,
+	differencesByBlockId: DifferencesByBlockId,
+	isDifferencesLoaded: boolean,
+	lastDifferencesFetchId: number,
 };
 
 const VERSION_NOT_FOUND_ERROR_CODE = 'TEMPLATE_VERSION_NOT_FOUND';
@@ -37,11 +54,44 @@ const ERROR_PHRASES = {
 
 const COMMON_ERROR_PHRASE = 'BIZPROCDESIGNER_EDITOR_VERSION_HISTORY_ERROR_COMMON';
 
+function createDifferencesByBlockId(): DifferencesByBlockId
+{
+	return Object.create(null);
+}
+
 export function resolveVersionHistoryErrorMessage(error: Error): string
 {
 	const phraseCode = ERROR_PHRASES[getErrorCode(error)] ?? COMMON_ERROR_PHRASE;
 
 	return Loc.getMessage(phraseCode) ?? '';
+}
+
+function groupDifferencesByBlockId(differences: Array<?TemplateChangeEntry>): DifferencesByBlockId
+{
+	const differencesByBlockId = createDifferencesByBlockId();
+	differences.forEach((entry) => {
+		if (!Type.isStringFilled(entry?.elementId))
+		{
+			return;
+		}
+
+		differencesByBlockId[entry.elementId] ??= [];
+		differencesByBlockId[entry.elementId].push(entry);
+	});
+
+	return differencesByBlockId;
+}
+
+function resolveDiffCategory(entries: ?Array<TemplateChangeEntry>): ?BlockDiffCategory
+{
+	if (!Type.isArrayFilled(entries))
+	{
+		return null;
+	}
+
+	const isAdded = entries.some((entry) => entry.elementType === 'block' && entry.kind === 'added');
+
+	return isAdded ? 'new' : 'changed';
 }
 
 export const useVersionHistoryStore = defineStore('bizprocdesigner-editor-version-history', {
@@ -53,6 +103,9 @@ export const useVersionHistoryStore = defineStore('bizprocdesigner-editor-versio
 		selectedVersionId: null,
 		selectedVersion: null,
 		lastFetchId: 0,
+		differencesByBlockId: createDifferencesByBlockId(),
+		isDifferencesLoaded: false,
+		lastDifferencesFetchId: 0,
 	}),
 	getters:
 	{
@@ -64,6 +117,21 @@ export const useVersionHistoryStore = defineStore('bizprocdesigner-editor-versio
 		},
 		isEmpty: (state: VersionHistoryState): boolean => {
 			return !state.isLoading && state.errorMessage === null && state.versions.length === 0;
+		},
+		getBlockDifferences: (state: VersionHistoryState) => (blockId: string): Array<TemplateChangeEntry> => {
+			return state.differencesByBlockId[blockId] ?? [];
+		},
+		getBlockDiffCategory: (state: VersionHistoryState) => (blockId: string): ?BlockDiffCategory => {
+			return resolveDiffCategory(state.differencesByBlockId[blockId]);
+		},
+		diffSummary: (state: VersionHistoryState): { newCount: number, changedCount: number } => {
+			const categories = Object.values(state.differencesByBlockId).map((entries) => resolveDiffCategory(entries));
+			const newCount = categories.filter((category) => category === 'new').length;
+
+			return { newCount, changedCount: categories.length - newCount };
+		},
+		hasDifferences: (state: VersionHistoryState): boolean => {
+			return Object.keys(state.differencesByBlockId).length > 0;
 		},
 	},
 	actions:
@@ -164,6 +232,28 @@ export const useVersionHistoryStore = defineStore('bizprocdesigner-editor-versio
 		{
 			this.selectedVersionId = null;
 			this.selectedVersion = null;
+			this.clearDifferences();
+		},
+		/**
+		 * The differences only decorate the version view: a failed or malformed response leaves the view
+		 * without highlighting instead of reporting an error.
+		 */
+		async loadDifferences(templateId: number, versionId: number): Promise<void>
+		{
+			this.clearDifferences();
+			const fetchId = this.lastDifferencesFetchId;
+			const data = await editorAPI.getTemplateVersionDifferences({ templateId, versionId }).catch(() => null);
+			if (this.lastDifferencesFetchId === fetchId && Type.isArray(data?.differences))
+			{
+				this.differencesByBlockId = groupDifferencesByBlockId(data.differences);
+				this.isDifferencesLoaded = true;
+			}
+		},
+		clearDifferences(): void
+		{
+			this.differencesByBlockId = createDifferencesByBlockId();
+			this.isDifferencesLoaded = false;
+			this.lastDifferencesFetchId++;
 		},
 		// The author names are a user id to name cache: the dialog unmounts as soon as a version opens
 		// on the canvas, and the version bar still needs the name of the selection.

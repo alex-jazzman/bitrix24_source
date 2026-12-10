@@ -1,3 +1,4 @@
+import { Loc } from 'main.core';
 import { BInput, InputSize, InputDesign } from 'ui.system.input.vue';
 import { BMenu } from 'ui.system.menu.vue';
 
@@ -18,6 +19,7 @@ export const AccessSelect = {
 	computed: {
 		InputDesign: () => InputDesign,
 		InputSize: () => InputSize,
+		ariaLabel: () => Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_ACCESS_LEVEL'),
 		rootClass()
 		{
 			return `access-${this.variant}-block__select`;
@@ -62,6 +64,7 @@ export const AccessSelect = {
 				:active="isMenuShown"
 				:size="InputSize.Md"
 				:design="InputDesign.Primary"
+				:ariaLabel="ariaLabel"
 				@click="openMenu"
 			/>
 			<BMenu

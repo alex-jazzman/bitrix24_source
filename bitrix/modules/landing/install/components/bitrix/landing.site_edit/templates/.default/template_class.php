@@ -1,6 +1,11 @@
 <?php
 namespace Bitrix\Landing\Components\LandingEdit;
 
+if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
+{
+	die();
+}
+
 use Bitrix\Landing\Field;
 use Bitrix\Landing\File;
 use Bitrix\Main\Localization\Loc;
@@ -402,7 +407,7 @@ class Template
 			}
 			case 'textarea':
 			{
-				$css = 'ui-ctl ui-ctl-textarea ui-ctl-resize-x ui-ctl-row';
+				$css = 'ui-ctl ui-ctl-textarea ui-ctl-resize-y ui-ctl-row';
 				break;
 			}
 		}

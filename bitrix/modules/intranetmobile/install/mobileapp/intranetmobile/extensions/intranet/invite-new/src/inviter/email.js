@@ -14,6 +14,7 @@ jn.define('intranet/invite-new/src/inviter/email', (require, exports, module) =>
 	const { InviteCases } = require('intranet/invite-new/src/inviter/type');
 	const { Icon } = require('assets/icons');
 	const { EmailInviteSwitcherBox } = require('intranet/invite-new/src/email-invite-switcher-box');
+	const { MailOpener } = require('mail/opener');
 
 	/**
 	 * @class EmailInviter
@@ -35,6 +36,7 @@ jn.define('intranet/invite-new/src/inviter/email', (require, exports, module) =>
 					analytics: this.getAnalytics(),
 					onInviteButtonClick: this.#onInviteWithLocalEmailClientButtonClick,
 					onInviteByBitrix24ButtonClick: this.#onInviteByBitrix24ButtonClick,
+					onInviteByBitrix24MailButtonClick: this.#onInviteByBitrix24MailButtonClick,
 					onClose: this.#onInviteSwitcherBoxClose,
 				});
 				this.getAnalytics().sendInvitationLocalDrawerOpenEvent?.(this.isAdminConfirm());
@@ -70,18 +72,39 @@ jn.define('intranet/invite-new/src/inviter/email', (require, exports, module) =>
 			this.#openLocalEmailClient();
 		};
 
+		#onInviteByBitrix24MailButtonClick = () => {
+			const emailText = this.#prepareEmailText();
+
+			MailOpener.openSend({
+				subject: emailText.subject,
+				body: emailText.body,
+				isCrmMessage: false,
+			}, {}, this.getLayout());
+		};
+
 		#canInviteByLocalEmailClient = () => {
 			return Application.canOpenUrl('mailto:%20?subject=subjectText&body=bodyText');
 		};
 
 		#openLocalEmailClient = () => {
-			const subject = encodeURIComponent(Loc.getMessage('INTRANET_INVITE_SUBJECT_FOR_LOCAL_EMAIL_CLIENT'));
-			const body = encodeURIComponent(Loc.getMessage('INTRANET_INVITE_SHARING_MESSAGE_FOR_LOCAL_EMAIL_CLIENT', {
-				'#link#': this.inviteLink,
-			}));
-			const mailto = `mailto:%20?subject=${subject}&body=${body}`;
+			const emailText = this.#prepareEmailText(true);
+			const mailto = `mailto:%20?subject=${emailText.subject}&body=${emailText.body}`;
 			Application.openUrl(mailto);
 		};
+
+		#prepareEmailText(sendViaLink = false)
+		{
+			const subject = Loc.getMessage('INTRANET_INVITE_SUBJECT_FOR_LOCAL_EMAIL_CLIENT');
+			const body = Loc.getMessage('INTRANET_INVITE_SHARING_MESSAGE_FOR_LOCAL_EMAIL_CLIENT', {
+				'#link#': this.inviteLink
+			});
+			if (sendViaLink)
+			{
+				return { subject: encodeURIComponent(subject), body: encodeURIComponent(body) };
+			}
+
+			return { subject, body };
+		}
 
 		#openEmailInputBox = async () => {
 			this.inviteByEmailBoxRef = await openEmailInputBox({

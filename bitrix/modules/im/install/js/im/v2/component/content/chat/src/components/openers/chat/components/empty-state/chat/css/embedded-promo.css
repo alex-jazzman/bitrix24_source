@@ -136,7 +136,7 @@
 .bx-im-embedded-promo-start__image {
 	width: 380px;
 	height: 252px;
-	background-image: url('./images/marshmallow.png');
+	background-image: url('./images/marshmallow.webp?no-inline');
 	background-size: cover;
 }
 

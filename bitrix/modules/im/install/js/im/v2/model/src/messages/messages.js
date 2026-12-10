@@ -18,6 +18,12 @@ import { MessageManager } from 'im.v2.lib.message';
 
 import { type RawMessage } from '../type/message';
 import { convertToNumber } from '../utils/format';
+import {
+	isHistoryBorderKnown,
+	isMessageAboveHistoryBorder,
+	isMessageBehindHistoryBorder,
+	revertHistoryBorder,
+} from '../utils/history-border';
 import { messageFieldsConfig } from './format/field-config';
 import { AnchorsModel } from './nested-modules/anchors/anchors';
 import { CommentsModel } from './nested-modules/comments/comments';
@@ -37,6 +43,9 @@ type MessagesState = {
 	},
 	loadingMessages: {
 		[previousSibling: MessageId]: ImModelMessage,
+	},
+	historyBorderCollection: {
+		[chatId: string]: number
 	},
 };
 
@@ -65,6 +74,7 @@ export class MessagesModel extends BuilderModel
 			collection: {},
 			chatCollection: {},
 			loadingMessages: {},
+			historyBorderCollection: {},
 		};
 	}
 
@@ -95,6 +105,8 @@ export class MessagesModel extends BuilderModel
 			},
 			isEdited: false,
 			isDeleted: false,
+			canRegenerate: false,
+			aiRequestTemplate: null,
 			[CopilotSimpleReasoningPlanField]: null,
 		};
 	}
@@ -208,6 +220,14 @@ export class MessagesModel extends BuilderModel
 
 				return this.#findMaxMessageId(state, chatId);
 			},
+			/** @function messages/getHistoryBorder */
+			getHistoryBorder: (state: MessagesState) => (chatId: number): number => {
+				return state.historyBorderCollection[chatId] ?? 0;
+			},
+			/** @function messages/isBehindHistoryBorder */
+			isBehindHistoryBorder: (state: MessagesState) => (chatId: number, messageId: MessageId): boolean => {
+				return isMessageBehindHistoryBorder(messageId, state.historyBorderCollection[chatId]);
+			},
 			/** @function messages/getLastOwnMessageId */
 			getLastOwnMessageId: (state: MessagesState) => (chatId: number): number => {
 				if (!state.chatCollection[chatId])
@@ -216,6 +236,15 @@ export class MessagesModel extends BuilderModel
 				}
 
 				return this.#findLastOwnMessageId(state, chatId);
+			},
+			/** @function messages/getLastForeignMessageId */
+			getLastForeignMessageId: (state: MessagesState) => (chatId: number): number => {
+				if (!state.chatCollection[chatId])
+				{
+					return 0;
+				}
+
+				return this.#findLastForeignMessageId(state, chatId);
 			},
 			/** @function messages/getLastOwnMessage */
 			getLastOwnMessage: (state: MessagesState, getters: GetterTree) => (chatId: number): ?ImModelMessage => {
@@ -390,6 +419,8 @@ export class MessagesModel extends BuilderModel
 					store.commit('clearCollection', { chatId });
 				}
 
+				messages = this.#keepAboveHistoryBorder(store, messages);
+
 				store.commit('store', { messages });
 				store.commit('setChatCollection', { messages });
 				this.store.dispatch('copilot/chats/checkMessagesForAiContent', { messages });
@@ -405,6 +436,7 @@ export class MessagesModel extends BuilderModel
 				preparedMessages = preparedMessages.map((message: RawMessage) => {
 					return this.#prepareMessage(store, message);
 				});
+				preparedMessages = this.#keepAboveHistoryBorder(store, preparedMessages);
 
 				if (preparedMessages.length === 0)
 				{
@@ -435,8 +467,19 @@ export class MessagesModel extends BuilderModel
 			/** @function messages/updateWithId */
 			updateWithId: (store, payload: {id: string | number, fields: Object}) => {
 				const { id, fields } = payload;
-				if (!store.state.collection[id])
+				const currentMessage: ImModelMessage = store.state.collection[id];
+				if (!currentMessage)
 				{
+					return;
+				}
+
+				// The server accepted the send before a cleanup and answers after it: the id it names
+				// is behind the border, and the message being sent leaves the way the cleanup would have
+				// taken it, instead of coming back as a message the server no longer shows.
+				if (store.getters.isBehindHistoryBorder(currentMessage.chatId, fields.id))
+				{
+					void store.dispatch('delete', { id });
+
 					return;
 				}
 
@@ -548,9 +591,21 @@ export class MessagesModel extends BuilderModel
 				store.commit('delete', { id });
 			},
 			/** @function messages/clearChatCollection */
-			clearChatCollection: (store, payload: {chatId: number}) => {
-				const { chatId } = payload;
-				store.commit('clearCollection', { chatId });
+			clearChatCollection: (store, payload: {chatId: number, lastId?: number}) => {
+				const { chatId, lastId } = payload;
+				// The border is remembered here and not in the mutation: leaving and deleting a chat empty
+				// the same collection without the server removing anything, and a border taken from them
+				// would filter out the messages of the next load.
+				if (isHistoryBorderKnown(lastId))
+				{
+					store.commit('setHistoryBorder', { chatId, lastId });
+				}
+
+				store.commit('clearCollection', { chatId, lastId });
+			},
+			/** @function messages/revertHistoryBorder */
+			revertHistoryBorder: (store, payload: {chatId: number, expectedLastId: number, lastId: ?number}) => {
+				store.commit('revertHistoryBorder', payload);
 			},
 			/** @function messages/deleteAttach */
 			deleteAttach: (store, payload: {messageId: number, attachId: string }) => {
@@ -656,7 +711,7 @@ export class MessagesModel extends BuilderModel
 			update: (state: MessagesState, payload: {id: number | string, fields: Object}) => {
 				Logger.warn('Messages model: update mutation', payload);
 				const { id, fields } = payload;
-				state.collection[id] = { ...state.collection[id], ...fields };
+				Object.assign(state.collection[id], fields);
 			},
 			delete: (state: MessagesState, payload: {id: number | string}) => {
 				Logger.warn('Messages model: delete mutation', payload);
@@ -665,9 +720,40 @@ export class MessagesModel extends BuilderModel
 				state.chatCollection[chatId]?.delete(id);
 				delete state.collection[id];
 			},
-			clearCollection: (state: MessagesState, payload: {chatId: number}) => {
+			// lastId is the border of a history cleanup: the server hides the messages up to it and keeps
+			// whatever arrived above, so those messages stay in the collection. Without a border every
+			// server message goes.
+			clearCollection: (state: MessagesState, payload: {chatId: number, lastId?: number}) => {
 				Logger.warn('Messages model: clear collection mutation', payload.chatId);
-				state.chatCollection[payload.chatId] = new Set();
+				const { chatId, lastId } = payload;
+				const currentCollection = state.chatCollection[chatId];
+				if (!currentCollection)
+				{
+					state.chatCollection[chatId] = new Set();
+
+					return;
+				}
+
+				const keptMessageIds = [...currentCollection].filter((messageId) => {
+					return isMessageAboveHistoryBorder(messageId, lastId);
+				});
+				state.chatCollection[chatId] = new Set(keptMessageIds);
+			},
+			// A message below the border is gone from the server for good, so the border only grows and
+			// keeps filtering the responses that were on their way when the cleanup happened.
+			setHistoryBorder: (state: MessagesState, payload: {chatId: number, lastId: number}) => {
+				const { chatId, lastId } = payload;
+				const currentBorder = state.historyBorderCollection[chatId] ?? 0;
+
+				state.historyBorderCollection[chatId] = Math.max(currentBorder, lastId);
+			},
+			revertHistoryBorder: (
+				state: MessagesState,
+				payload: {chatId: number, expectedLastId: number, lastId: ?number},
+			) => {
+				const { chatId, expectedLastId, lastId } = payload;
+
+				revertHistoryBorder(state, chatId, expectedLastId, lastId);
 			},
 			readMessages: (state: MessagesState, payload: {messageIdsToRead: number[], messageIdsToView: number[]}) => {
 				const { messageIdsToRead, messageIdsToView } = payload;
@@ -690,16 +776,13 @@ export class MessagesModel extends BuilderModel
 					message.viewed = true;
 				});
 			},
+			// The flag means "read by somebody other than the author", so it belongs to a message of
+			// any author: the audience row of a foreign message is built on it as well.
 			setViewedByOthers: (state: MessagesState, payload: {ids: number[]}) => {
 				const { ids } = payload;
 				ids.forEach((id) => {
 					const message = state.collection[id];
-					if (!message)
-					{
-						return;
-					}
-					const isOwnMessage = message.authorId === Core.getUserId();
-					if (!isOwnMessage || message.viewedByOthers)
+					if (!message || message.viewedByOthers)
 					{
 						return;
 					}
@@ -760,6 +843,19 @@ export class MessagesModel extends BuilderModel
 		}
 
 		return [];
+	}
+
+	// A response on its way when the history was cleared still carries the removed messages; writing
+	// them back would resurrect them until the page is reloaded. Every write path goes through here,
+	// so a late panel or search response cannot bring them in either. A chat with no border behind it
+	// was never cleared, so its response is written as it came.
+	#keepAboveHistoryBorder(store, messages: ImModelMessage[]): ImModelMessage[]
+	{
+		return messages.filter((message: ImModelMessage) => {
+			const border = store.state.historyBorderCollection[message.chatId];
+
+			return !isHistoryBorderKnown(border) || isMessageAboveHistoryBorder(message.id, border);
+		});
 	}
 
 	// Merge with the stored message when it exists: partial payloads (e.g. a recent preview built
@@ -929,6 +1025,30 @@ export class MessagesModel extends BuilderModel
 		}
 
 		return lastOwnMessageId;
+	}
+
+	// The mirror of #findLastOwnMessageId. Drafts and system records are skipped: neither can start
+	// a user-visible unread range.
+	#findLastForeignMessageId(state: MessagesState, chatId: number): number
+	{
+		let lastForeignMessageId = 0;
+		const messages = [...state.chatCollection[chatId]].sort((a, z) => z - a);
+		for (const messageId of messages)
+		{
+			const element = state.collection[messageId];
+			if (MessageManager.isTempMessage(element.id) || element.authorId === 0)
+			{
+				continue;
+			}
+
+			if (element.authorId !== Core.getUserId())
+			{
+				lastForeignMessageId = element.id;
+				break;
+			}
+		}
+
+		return lastForeignMessageId;
 	}
 
 	#findLastOwnMessage(messages: ImModelMessage[]): ?ImModelMessage

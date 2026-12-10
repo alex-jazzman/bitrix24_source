@@ -2,7 +2,6 @@
 
 return [
 	'extensions' => [
-		'layout/pure-component',
 		'layout/ui/safe-image',
 		'loc',
 		'tokens',

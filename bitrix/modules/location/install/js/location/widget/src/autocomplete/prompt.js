@@ -34,12 +34,16 @@ export default class Prompt extends EventEmitter
 
 	#createMenu()
 	{
-		return new Menu({
+		const menu = new Menu({
 			bindElement: this.#menuNode ? this.#menuNode : this.#inputNode,
 			autoHide: false,
 			closeByEsc: true,
 			className: 'location-widget-prompt-menu',
+			ariaLabel: Loc.getMessage('LOCATION_WIDGET_PROMPT_LIST_ARIA'),
 		});
+		menu.setActiveDescendantOwner(this.#inputNode);
+
+		return menu;
 	}
 
 	getMenu(): Menu
@@ -328,7 +332,7 @@ export default class Prompt extends EventEmitter
 
 	isShown(): boolean
 	{
-		return this.getMenu().isShown();
+		return Boolean(this.#menu && !this.#menu.isDestroyed() && this.#menu.isShown());
 	}
 
 	destroy()

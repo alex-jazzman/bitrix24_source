@@ -1,0 +1,211 @@
+/* One milestone of the history: the node sits on the timeline rail drawn by the group, the card
+ * holds the text. The rail itself and the six positional variants of the line belong to the group,
+ * not to the row - see .note-version-timeline__track in style.css. */
+.note-version-row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-sm) var(--ui-space-inset-2xs2) var(--ui-space-inset-xl);
+}
+
+/* 16px circle on the rail. Positioned on purpose, with no z-index of its own: the rail is an
+ * absolutely positioned pseudo-element, and a positioned box always paints above the ordinary flow
+ * - so an unpositioned circle would have the line drawn straight across it. Sharing the rail's
+ * positioned layer puts the two in document order instead, and the circle, coming later, covers the
+ * line. Still no z-index: any positive value would lift the circle above the sticky date heading
+ * (z-index 3) and make it poke through rows scrolling underneath. */
+.note-version-row__node {
+	position: relative;
+	flex: 0 0 auto;
+	box-sizing: border-box;
+	width: 16px;
+	height: 16px;
+	/* Sits on the center of the row's first line - see --note-history-row-line-center in style.css.
+	 * Half the circle is taken off so the offset places its center, not its top edge. */
+	margin-top: calc(var(--note-history-row-line-center) - 8px);
+	/* A neutral ring, so it never competes with the blue node of the current version. The stroke is
+	 * the tertiary grey: it keeps 3:1 against the panel in the light and in the dark theme alike,
+	 * which the tinted blue did in neither. The fill is the surface, so the rail stops behind it. */
+	border: 1px solid var(--ui-color-base-3);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-base-8);
+}
+
+/* The version the document is showing right now. It is the row a reader looks for first, so it is
+ * marked twice over - and by colour alone, without the row's text having to be heavier than the
+ * rest.
+ *
+ * The fill is a LIGHTER step of the product accent, not the accent itself: at full strength that
+ * blue shouts next to a rail drawn in the same hue at a third of the strength, and a marker has no
+ * business being the loudest thing on a quiet list. This step still reads as plainly bluer than
+ * the rail, and the only colour among the grey rings of ordinary milestones.
+ *
+ * Around it goes a thick halo of the same hue, translucent on purpose: the rail runs down through
+ * the node's column, and an opaque ring would cut the line in two. */
+.note-version-row.--current .note-version-row__node {
+	border-color: var(--ui-color-accent-main-primary-alt-2);
+	background: var(--ui-color-accent-main-primary-alt-2);
+	/* A spread shadow rather than a border or an outline: it grows around the circle without taking
+	 * part in the layout, so the node keeps its 16px of the column and the text beside it does not
+	 * shift. The share of colour left in the halo is the one the rail is drawn at, so the two read
+	 * as the same blue at the same distance. */
+	box-shadow: 0 0 0 4px color-mix(
+		in srgb,
+		var(--ui-color-accent-main-primary-alt-2) var(--note-history-rail-strength),
+		transparent
+	);
+}
+
+/* Same 16px of the column with nothing drawn in it: a milestone inside an opened run has no node
+ * of its own, and the text must not slide left because of that. */
+.note-version-row__spacer {
+	flex: 0 0 auto;
+	width: 16px;
+	height: 16px;
+	margin-top: calc(var(--note-history-row-line-center) - 8px);
+}
+
+.note-version-row__card {
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-primary);
+	transition: background-color 0.15s ease;
+}
+
+.note-version-row.--restorable .note-version-row__card {
+	cursor: pointer;
+}
+
+.note-version-row.--restorable .note-version-row__card:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.note-version-row.--active .note-version-row__card {
+	background: var(--ui-color-design-selection-bg);
+}
+
+/* The time and the label, as a button or as plain text. Every property a browser gives a button on
+ * its own is taken back, so the two read exactly as they would as direct items of the head: the same
+ * gap, the text and the cursor of the card. It keeps its width and the author column gives way
+ * instead: shrunk, the stamp would let the mark of the latest version run over the author. */
+.note-version-row__stamp {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	max-width: 100%;
+	gap: var(--ui-space-inline-xs);
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	word-spacing: inherit;
+	text-align: inherit;
+	text-indent: inherit;
+	text-shadow: inherit;
+	text-transform: inherit;
+	white-space: inherit;
+	cursor: inherit;
+	user-select: inherit;
+	appearance: none;
+}
+
+/* The keyboard sees the focus on the card, the way it does on a card that is a control itself; the
+ * button inside it draws no ring of its own. */
+@supports selector(:has(*)) {
+	.note-version-row__stamp:focus-visible {
+		outline: none;
+	}
+
+	.note-version-row__card:has(> .note-version-row__head > .note-version-row__stamp:focus-visible) {
+		outline: 2px solid var(--ui-color-accent-main-primary);
+		outline-offset: -2px;
+	}
+}
+
+/* The checkbox of a comparison shows up on hover and pushes the time aside, so a list nobody is
+ * comparing anything in stays quiet. Once a version is taken, every checkbox stays out: the reader
+ * has to see both what is chosen and what is out of reach. Keyboard focus reveals it too - without
+ * that the control would exist for the mouse only. */
+/* At rest the checkbox takes no room and shows nothing, but stays in the tab order: hidden with
+ * display:none it sits before the version button, and Tab along the rows would never reach it. The
+ * focus on it is a focus within the row, which shows it. */
+.note-version-row__pick {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.note-version-row:hover .note-version-row__pick,
+.note-version-row:focus-within .note-version-row__pick,
+.note-version-row.--selecting .note-version-row__pick {
+	position: static;
+	width: auto;
+	height: auto;
+	overflow: visible;
+	clip-path: none;
+}
+
+.note-version-row.--picked .note-version-row__card {
+	background: var(--ui-color-design-selection-bg);
+}
+
+.note-version-row__head {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.note-version-row__time {
+	flex: 0 0 auto;
+	color: var(--ui-color-base-1);
+}
+
+/* One line, as the first line is: a row is two lines high whatever happened, the latest version
+ * included. The button of the row carries the whole text in its name. */
+.note-version-row__kind {
+	overflow: hidden;
+	color: var(--ui-color-base-2);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The mark of the latest version, quieter than the time it follows. It keeps its width on the line:
+ * the author column gives way instead, as it does for the time. */
+.note-version-row__latest {
+	flex: 0 0 auto;
+	color: var(--ui-color-base-2);
+	white-space: nowrap;
+}
+
+/* The middle dot is typography, not a word: it stays out of the phrase translators get, and the empty
+ * alternative text keeps screen readers from announcing it. The first declaration is the fallback for
+ * browsers without that syntax. */
+.note-version-row__latest::before {
+	content: '\00B7';
+	content: '\00B7' / '';
+	margin-right: var(--ui-space-inline-2xs);
+}
+
+/* Explanation of a snapshot that is gone: a sibling of the row, aligned under the card. It says
+ * something went wrong, so it is coloured as such rather than as a quiet aside. */
+.note-version-row__unavailable {
+	display: flex;
+	padding: 0 var(--ui-space-inset-sm) var(--ui-space-inset-2xs) 72px;
+	color: var(--ui-color-accent-main-alert);
+}

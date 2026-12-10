@@ -1,10 +1,14 @@
 import type { BitrixVueComponentProps } from 'ui.vue3';
-import { Dom, Event, UI, Text, Loc } from 'main.core';
+import { Dom, Event, Text, Loc } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { Dialog, Item } from 'ui.entity-selector';
 import { Store } from '../store';
+import { fitDialogHeight, keepFocusOffClosingSelector } from './dashboard-selector';
+import { createScopesHint } from './group-scope-selector';
 // eslint-disable-next-line no-unused-vars
 import type { Scope, Dashboard } from '../type';
+
+const DIALOG_HEIGHT = 370;
 
 export const DashboardScopeSelector: BitrixVueComponentProps = {
 	props: {
@@ -14,9 +18,19 @@ export const DashboardScopeSelector: BitrixVueComponentProps = {
 			required: true,
 		},
 	},
+	inject: {
+		escapeLock: {
+			default: () => ({ lock: () => {}, unlock: () => {} }),
+		},
+	},
+	compilerOptions: {
+		// <visually-hidden> comes from ui.a11y as a custom element, so it is not looked up among components.
+		isCustomElement: (tag: string): boolean => tag === 'visually-hidden',
+	},
 	data(): Object {
 		return {
 			initialScopedIds: [],
+			isDialogOpen: false,
 		};
 	},
 	beforeUnmount(): void
@@ -26,6 +40,7 @@ export const DashboardScopeSelector: BitrixVueComponentProps = {
 			this.dialog.destroy();
 		}
 		this.dialog = null;
+		this.hideMoreScopesHint();
 
 		if (this.hintManagers)
 		{
@@ -52,6 +67,18 @@ export const DashboardScopeSelector: BitrixVueComponentProps = {
 		scopes(): Scope[]
 		{
 			return [...this.dashboard.scopes];
+		},
+		hasMoreScopes(): boolean
+		{
+			return this.scopes.length > 3;
+		},
+		scopeNames(): string
+		{
+			return this.scopes.map((scope: Scope) => scope.name).join(', ');
+		},
+		scopeNamesId(): string
+		{
+			return `biconnector-dashboard-group-row-scope-names-${this.dashboard.id}`;
 		},
 		isGroupScope(): (scopeCode: string) => boolean
 		{
@@ -101,8 +128,10 @@ export const DashboardScopeSelector: BitrixVueComponentProps = {
 				this.initDialog();
 			}
 
+			this.hideMoreScopesHint();
 			this.initialScopedIds = this.dashboard.scopes.map((scope: Scope) => scope.code);
 
+			void this.dialog.setHeight(fitDialogHeight(this.$refs.dashboardScopes, DIALOG_HEIGHT));
 			this.dialog.show();
 		},
 		initDialog(): void
@@ -117,11 +146,12 @@ export const DashboardScopeSelector: BitrixVueComponentProps = {
 					undeselectedItems.push(['biconnector-superset-scope', scope.code]);
 				}
 			}
+			const focusGuard = keepFocusOffClosingSelector(() => this.dialog, () => this.$refs.scopeButton);
 			this.dialog = new Dialog({
 				id: 'dashboard-scope-selector',
 				targetNode: this.$refs.dashboardScopes,
 				width: 350,
-				height: 370,
+				height: DIALOG_HEIGHT,
 				dropdownMode: true,
 				compactView: true,
 				showAvatars: false,
@@ -129,6 +159,20 @@ export const DashboardScopeSelector: BitrixVueComponentProps = {
 				preload: true,
 				preselectedItems,
 				undeselectedItems,
+				popupOptions: {
+					ariaLabel: this.$Bitrix.Loc.getMessage('BI_GROUP_SCOPE_DIALOG_ARIA'),
+					className: 'biconnector-dashboard-group-scope-dialog',
+					events: {
+						onShow: () => {
+							focusGuard.onShow();
+							this.isDialogOpen = true;
+						},
+						onClose: () => {
+							focusGuard.onClose();
+							this.isDialogOpen = false;
+						},
+					},
+				},
 				entities: [
 					{
 						id: 'biconnector-superset-scope',
@@ -214,20 +258,58 @@ export const DashboardScopeSelector: BitrixVueComponentProps = {
 				},
 			);
 		},
-		showMoreScopesHint(): void
+		showMoreScopesHint({ byKeyboard = false }: { byKeyboard?: boolean } = {}): void
 		{
-			const hintNode = this.$el.querySelector('.scope-hint');
-			this.hintManager.show(hintNode, this.scopes.slice(3).map((scope: Scope) => scope.name).join(', '), false);
+			const hintNode: ?HTMLElement = this.$el.querySelector('.scope-hint');
+			if (hintNode)
+			{
+				if (byKeyboard)
+				{
+					this.holdScopesHintEscape();
+				}
+
+				const names: string = this.scopes.slice(3).map((scope: Scope) => Text.encode(scope.name)).join(', ');
+				this.hintManager = createScopesHint(this.moreScopesHint);
+				this.hintManager.show(hintNode, names, false);
+			}
 		},
-		hideMoreScopesHint(): void
+		hideMoreScopesHint({ byEscape = false }: { byEscape?: boolean } = {}): void
 		{
-			this.hintManager.hide();
-			this.hintManager.popup = null;
+			this.hintManager?.hide();
+			if (this.isScopesHintHoldingEscape)
+			{
+				this.isScopesHintHoldingEscape = false;
+				this.escapeLock.unlock({ byEscape });
+			}
+		},
+		/** The hint shown by the keyboard is hidden by Esc, which must not close the window then. */
+		holdScopesHintEscape(): void
+		{
+			if (!this.isScopesHintHoldingEscape)
+			{
+				this.isScopesHintHoldingEscape = true;
+				this.escapeLock.lock();
+			}
+		},
+		onScopeButtonKeyDown(event: KeyboardEvent): void
+		{
+			if (event.key === 'Escape' && this.isScopesHintHoldingEscape)
+			{
+				this.hideMoreScopesHint({ byEscape: true });
+			}
 		},
 		onGroupScopeChanged(): void
 		{
 			this.dialog?.destroy();
 			this.dialog = null;
+			this.isDialogOpen = false;
+		},
+		onScopeButtonFocus(event: FocusEvent): void
+		{
+			if (event.currentTarget.matches(':focus-visible') && !this.isDialogOpen)
+			{
+				this.showMoreScopesHint({ byKeyboard: true });
+			}
 		},
 		attachHintHandlers(): void
 		{
@@ -235,8 +317,8 @@ export const DashboardScopeSelector: BitrixVueComponentProps = {
 			if (node)
 			{
 				Event.unbindAll(node);
-				Event.bind(node, 'mouseenter', this.showMoreScopesHint);
-				Event.bind(node, 'mouseleave', this.hideMoreScopesHint);
+				Event.bind(node, 'mouseenter', () => this.showMoreScopesHint());
+				Event.bind(node, 'mouseleave', () => this.hideMoreScopesHint());
 			}
 		},
 		createHintForUndeselectebleScope(
@@ -311,8 +393,8 @@ export const DashboardScopeSelector: BitrixVueComponentProps = {
 	},
 	mounted(): void
 	{
-		this.hintManager = UI.Hint.createInstance({
-			id: `dashboard-scope-hint-${Date.now()}`,
+		this.moreScopesHint = {
+			id: `dashboard-scope-hint-${this.dashboard.id}`,
 			popupParameters: {
 				bindOptions: {
 					position: 'bottom',
@@ -325,7 +407,7 @@ export const DashboardScopeSelector: BitrixVueComponentProps = {
 				},
 				cacheable: false,
 			},
-		});
+		};
 		this.attachHintHandlers();
 	},
 	updated(): void
@@ -334,20 +416,30 @@ export const DashboardScopeSelector: BitrixVueComponentProps = {
 	},
 	template: `
 		<div class="group-dashboard-scopes-container">
-			<span 
+			<button
+				type="button"
 				class="scope-list scope-list-dashboard"
+				:aria-expanded="isDialogOpen ? 'true' : 'false'"
+				:aria-describedby="hasMoreScopes ? scopeNamesId : null"
+				ref="scopeButton"
 				@click="openSelector"
+				@focus="onScopeButtonFocus"
+				@blur="hideMoreScopesHint()"
+				@keydown="onScopeButtonKeyDown"
 				v-if="scopes.length > 0"
 				v-html="scopeText"
-			>
-			</span>
-			<span
+			></button>
+			<button
+				type="button"
 				class="scope-list-empty"
+				:aria-expanded="isDialogOpen ? 'true' : 'false'"
+				ref="scopeButton"
 				@click="openSelector"
 				v-else
 			>
 				{{$Bitrix.Loc.getMessage('BI_GROUP_DASHBOARD_SCOPES_EMPTY')}}
-			</span>
+			</button>
+			<visually-hidden v-if="hasMoreScopes" :id="scopeNamesId">{{ scopeNames }}</visually-hidden>
 			<span ref="dashboardScopes"></span>
 		</div>
 	`,

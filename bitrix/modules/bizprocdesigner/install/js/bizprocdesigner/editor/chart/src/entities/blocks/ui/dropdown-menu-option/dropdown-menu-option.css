@@ -1,20 +1,50 @@
 .editor-chart-dropdown-menu-option {
+	/*
+	 * Where the column of text begins, counted from the edge of the card: the padding of the row, the
+	 * column of the glyph and the gap between them. Everything standing under the text - the footer and
+	 * the line above it - is lined up by this step.
+	 */
+	--editor-chart-menu-option-text-offset: calc(
+		var(--ui-space-inset-xs2) + var(--ui-size-7xl) + var(--ui-space-inline-sm)
+	);
+	/* The slot of the mark: taken either by the glyph of the mode in force or by the ring of one that is not. */
+	--editor-chart-menu-option-mark-size: 24px;
+	/* The ring is a step smaller than the glyph: an empty circle must not weigh as much as the mark itself. */
+	--editor-chart-menu-option-ring-size: calc(var(--editor-chart-menu-option-mark-size) - 4px);
+
 	position: relative;
-	border-radius: 8px;
-	cursor: pointer;
-	transition: background 0.2s;
-	border: 1px solid transparent;
 	display: flex;
 	align-items: center;
-	margin-bottom: 4px;
+	border: var(--ui-design-selection-stroke-weight) solid var(--ui-color-divider-less);
+	border-radius: var(--ui-border-radius-sm);
+	cursor: pointer;
 }
 
+/* A card with a footer stacks it under the control instead of standing it alongside. */
+.editor-chart-dropdown-menu-option.--with-footer {
+	flex-direction: column;
+	align-items: stretch;
+}
+
+/* The mode of publication in force: the border of the selected state, in a pair with the check inside. */
+/*
+ * The mode in force is held by the fill and not by the border: on the design the selected card differs
+ * from its neighbours by its background, and its edge does not argue with theirs.
+ */
 .editor-chart-dropdown-menu-option.--selected {
-	border: 1px solid var(--ui-color-accent-main-primary-alt);
+	border-color: transparent;
+	background: var(--ui-color-design-selection-bg);
 }
 
-.editor-chart-dropdown-menu-option:hover {
-	background: rgba(0, 0, 0, 0.03);
+/* A refusal only ARIA carried was a refusal the eye was never told about, so the row is drawn as one. */
+.editor-chart-dropdown-menu-option.--disabled {
+	background: var(--ui-color-design-disabled-bg);
+	cursor: default;
+}
+
+.editor-chart-dropdown-menu-option.--disabled .editor-chart-dropdown-menu-option__title,
+.editor-chart-dropdown-menu-option.--disabled .editor-chart-dropdown-menu-option__description {
+	color: var(--ui-color-design-disabled-content);
 }
 
 /*
@@ -25,38 +55,59 @@
 .editor-chart-dropdown-menu-option__control {
 	display: flex;
 	align-items: center;
+	gap: var(--ui-space-inline-sm);
 	flex: 1;
 	min-width: 0;
-	padding: 10px;
+	padding: var(--ui-space-inset-xs2);
 	margin: 0;
 	border: 0;
-	border-radius: 8px;
+	border-radius: var(--ui-border-radius-sm);
 	background: none;
 	font: inherit;
 	color: inherit;
 	text-align: left;
 	cursor: inherit;
 	box-sizing: border-box;
+	transition: background-color 200ms ease;
+}
+
+/*
+ * The veil of the state covers the whole card and not its button alone: the footer with the composition
+ * belongs to the same card, and a highlight breaking off at its border would show the card cut in two.
+ *
+ * The veil is a layer of its own over the content and not the background of the card: the background is
+ * taken by the fill of the mode in force, and the highlight must lie over it instead of replacing it. The
+ * layer takes no clicks - the button of the card and the controls of the footer live under it.
+ */
+.editor-chart-dropdown-menu-option:not(.--disabled):hover::after,
+.editor-chart-dropdown-menu-option:not(.--disabled):active::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: var(--ui-color-bg-state-hover-default);
+	pointer-events: none;
+}
+
+.editor-chart-dropdown-menu-option:not(.--disabled):active::after {
+	background: var(--ui-color-bg-state-click-default);
 }
 
 .editor-chart-dropdown-menu-option__control:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: -1px;
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: calc(var(--ui-focus-outline-offset-inset) - var(--ui-focus-outline-width));
 }
 
 .editor-chart-dropdown-menu-option__content {
 	display: flex;
-	justify-content: space-between;
-	flex: 0 0 82%;
 	flex-direction: column;
-	width: 100%;
+	gap: var(--ui-space-stack-2xs2);
+	flex: 1;
+	min-width: 0;
 }
 
 .editor-chart-dropdown-menu-option__title {
 	display: -webkit-box;
-	margin-bottom: 9px;
-	font-size: 14px;
-	letter-spacing: .3px;
 	color: var(--ui-color-base-1);
 	-webkit-line-clamp: 2;
 	-webkit-box-orient: vertical;
@@ -64,42 +115,108 @@
 	text-overflow: ellipsis;
 }
 
+/*
+ * The mark of the mode in force: a circle in the top right corner of the card. Empty for a mode that is
+ * not in force, filled and carrying a check for the one that is.
+ *
+ * The mark keeps to the top of the card and not to its middle: the description of the three items differs
+ * in length, and a mark standing in the centre would travel over the card after it.
+ */
+.editor-chart-dropdown-menu-option__mark {
+	display: flex;
+	flex: 0 0 auto;
+	align-self: flex-start;
+	justify-content: center;
+	align-items: center;
+	box-sizing: border-box;
+	width: var(--editor-chart-menu-option-mark-size);
+	height: var(--editor-chart-menu-option-mark-size);
+}
+
+/*
+ * The ring of a mode that is not in force. Drawn as a figure of its own inside the slot of the mark and
+ * not as the border of that slot: the slot stays the same whatever the size of the ring, and the column of
+ * text does not travel from card to card after it.
+ */
+.editor-chart-dropdown-menu-option__mark::before {
+	content: '';
+	box-sizing: border-box;
+	width: var(--editor-chart-menu-option-ring-size);
+	height: var(--editor-chart-menu-option-ring-size);
+	border: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	border-radius: 50%;
+}
+
+/*
+ * For the mode in force the circle is drawn by the glyph of the set itself: it comes with a fill of its
+ * own, and a ring under it would be a second circle over the first.
+ */
+.editor-chart-dropdown-menu-option__mark.--selected::before {
+	content: none;
+}
+
+.editor-chart-dropdown-menu-option__check {
+	flex: 0 0 auto;
+}
+
+/*
+ * The description reads level with the title without arguing with it: the title stays on the densest
+ * text, the description a step lighter.
+ *
+ * Four lines and not three: the card of the publication for a chosen audience needs the fourth one,
+ * and the card grows into it instead of cutting the sentence. The one whose description is longest is
+ * also the one carrying a footer, so the clamp of three ended it on "the rest keep working on..." -
+ * exactly where it says what happens to everybody else. The two shorter cards never reach the cap,
+ * so the raise costs them nothing.
+ */
 .editor-chart-dropdown-menu-option__description {
 	display: -webkit-box;
-	max-width: 280px;
-	font-size: 12px;
-	color: var(--ui-color-base-4);
-	letter-spacing: .3px;
-	line-height: 15px;
-	-webkit-line-clamp: 3;
+	color: var(--ui-color-base-2);
+	-webkit-line-clamp: 4;
 	-webkit-box-orient: vertical;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
-.editor-chart-dropdown-menu-option__icon {
+/*
+ * Lines up with the text of the card: the footer belongs to it and not to the illustration beside it.
+ * The line above it is what tells the two halves of the card apart - the name of the format with its
+ * description, and what is known about the publication running in it right now.
+ */
+.editor-chart-dropdown-menu-option__footer {
 	position: relative;
-	flex: 0 0 18%;
 	display: flex;
-	justify-content: center;
-	align-items: center;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs2);
+	padding: var(--ui-space-inset-xs2);
+	padding-left: var(--editor-chart-menu-option-text-offset);
+	min-width: 0;
 }
 
-.editor-chart-dropdown-menu-option__not-released-badge {
+/*
+ * The line runs exactly the width of the text it divides: it begins where the text of the card begins -
+ * the column the footer itself is lined up with - and ends where the line of the author ends. A border
+ * of the footer would have run from edge to edge instead.
+ */
+.editor-chart-dropdown-menu-option__footer::before {
+	content: '';
 	position: absolute;
 	top: 0;
-	bottom: 0;
-	display: inline-block;
-	height: 18px;
-	padding: 1px 8px;
-	margin: auto;
-	border: 1px solid var(--ui-color-palette-white-base);
-	border-radius: 18px;
-	background-color: var(--ui-color-accent-soft-blue-2, rgba(230, 244, 255, 1));
-	font-size: var(--ui-font-size-sm);
-	line-height: 13px;
-	font-weight: var(--ui-font-weight-normal);
-	color: var(--ui-color-accent-extra-darkblue);
-	text-align: center;
-	box-sizing: border-box;
+	left: var(--editor-chart-menu-option-text-offset);
+	right: var(--ui-space-inset-xs2);
+	height: var(--ui-border-width-thin);
+	background: var(--ui-color-divider-accent);
+}
+
+/*
+ * The glyph stands at the top of the card, level with the title: the description of the three items
+ * differs in length, and a glyph aligned to the middle would stand at its own height on every card.
+ */
+.editor-chart-dropdown-menu-option__icon {
+	position: relative;
+	display: flex;
+	flex: 0 0 var(--ui-size-7xl);
+	align-self: flex-start;
+	justify-content: center;
+	align-items: center;
 }

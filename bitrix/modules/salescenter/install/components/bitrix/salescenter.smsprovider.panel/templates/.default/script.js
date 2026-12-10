@@ -25,8 +25,10 @@
 			}
 		},
 
-		reloadSlider: function(responseData)
+		reloadSlider: function(responseData, initiator)
 		{
+			const focusedTile = this.getFocusedTile(initiator);
+
 			if(responseData.smsProviderPanelParams)
 			{
 				this.smsProvider.redraw(responseData.smsProviderPanelParams);
@@ -36,7 +38,61 @@
 			{
 				this.smsProviderApp.redraw(responseData.smsProviderAppPanelParams);
 			}
-		}
+
+			this.restoreTileFocus(focusedTile);
+		},
+
+		getGrids: function()
+		{
+			return [this.smsProvider, this.smsProviderApp].filter(Boolean);
+		},
+
+		getFocusedTile: function(initiator)
+		{
+			const active = document.activeElement;
+			const grids = this.getGrids();
+			if (active && active !== document.body)
+			{
+				for (const grid of grids)
+				{
+					const item = grid.items.find((gridItem) => {
+						const container = gridItem.getContainer();
+
+						return container && container.contains(active);
+					});
+					if (item)
+					{
+						return { grid, id: item.getId() };
+					}
+				}
+
+				return null;
+			}
+
+			// Focus is already lost (the closed slider did not return it), so fall back to the tile that opened it.
+			if (initiator && grids.includes(initiator.gridTile))
+			{
+				return { grid: initiator.gridTile, id: initiator.getId() };
+			}
+
+			return null;
+		},
+
+		restoreTileFocus: function(focusedTile)
+		{
+			if (!focusedTile || BX.Type.isNil(focusedTile.id))
+			{
+				return;
+			}
+
+			const item = focusedTile.grid.getItem(focusedTile.id);
+			const container = item ? item.getContainer() : null;
+			const target = container ? container.querySelector('.salescenter-a11y-focusable') : null;
+			if (target)
+			{
+				target.focus();
+			}
+		},
 	};
 
 	/**
@@ -80,8 +136,9 @@
 			{
 				this.layout.wrapper = BX.create('div', {
 					props: {
-						className: 'salescenter-smsprovider-item'
+						className: 'salescenter-smsprovider-item salescenter-a11y-focusable'
 					},
+					attrs: this.getButtonAttributes(),
 					children: [
 						BX.create('div', {
 							props: {
@@ -99,7 +156,8 @@
 						click: function()
 						{
 							this.onClick();
-						}.bind(this)
+						}.bind(this),
+						keydown: this.onKeyDown.bind(this),
 					}
 				});
 			}
@@ -110,6 +168,54 @@
 			}
 
 			return this.layout.wrapper;
+		},
+
+		getButtonAttributes: function()
+		{
+			const attributes = {
+				role: 'button',
+				tabindex: '0',
+			};
+
+			const ariaLabel = this.getAriaLabel();
+			if (ariaLabel !== '')
+			{
+				attributes['aria-label'] = ariaLabel;
+			}
+
+			return attributes;
+		},
+
+		getAriaLabel: function()
+		{
+			const serviceTypes = ['smsprovider', 'bitrix24', 'marketplaceApp'];
+			if (!serviceTypes.includes(this.data.type) || !BX.Type.isStringFilled(this.title))
+			{
+				// Without a state the visible text stays the accessible name.
+				return '';
+			}
+
+			const phrase = BX.Loc.getMessage(
+				this.itemSelected
+					? 'SPP_SALESCENTER_SMSPROVIDER_TILE_CONNECTED_ARIA'
+					: 'SPP_SALESCENTER_SMSPROVIDER_TILE_NOT_CONNECTED_ARIA',
+			);
+
+			return phrase.replace('#NAME#', () => this.title);
+		},
+
+		onKeyDown: function(event)
+		{
+			if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' '))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			if (!event.repeat)
+			{
+				this.onClick();
+			}
 		},
 
 		getImage: function()
@@ -269,8 +375,9 @@
 		{
 			return BX.create("div", {
 				props: {
-					className: "salescenter-smsprovider-item salescenter-smsprovider-integration-marketplace-tile-item salescenter-smsprovider-integration-marketplace-tile-counter"
+					className: "salescenter-smsprovider-item salescenter-smsprovider-integration-marketplace-tile-item salescenter-smsprovider-integration-marketplace-tile-counter salescenter-a11y-focusable"
 				},
+				attrs: this.getButtonAttributes(),
 				children: [
 					BX.create('div', {
 						props: {
@@ -309,7 +416,8 @@
 					click: function()
 					{
 						this.onClick();
-					}.bind(this)
+					}.bind(this),
+					keydown: this.onKeyDown.bind(this),
 				}
 			})
 		},
@@ -458,8 +566,8 @@
 				}
 			).then(function(response)
 			{
-				BX.SaleCenterSmsProvider.reloadSlider(response.data);
-			});
+				BX.SaleCenterSmsProvider.reloadSlider(response.data, this);
+			}.bind(this));
 		}
 	};
 })();

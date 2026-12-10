@@ -14,6 +14,7 @@ import {
 } from 'ui.lexical.core';
 import { batch, computed, signal, type ReadonlySignal, type Signal } from 'ui.lexical.extension';
 import { $isListNode } from 'ui.lexical.list';
+import { $isHeadingNode } from 'ui.lexical.rich-text';
 import { mergeRegister } from 'ui.lexical.utils';
 
 import { type TextEditor } from '../text-editor';
@@ -234,6 +235,13 @@ export class SelectionState
 		while (currentNode !== root && currentNode !== null)
 		{
 			blockTypes.add(this.#getBlockType(currentNode));
+			// the vendor heading node answers the heading menu button by its type and the button of
+			// its level by its tag
+			if ($isHeadingNode(currentNode))
+			{
+				blockTypes.add(currentNode.getTag());
+			}
+
 			if ($isUnformatted(currentNode))
 			{
 				insideUnformatted = true;

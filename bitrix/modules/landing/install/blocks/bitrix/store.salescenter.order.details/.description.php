@@ -17,6 +17,7 @@ $return = [
 		"bitrix:salescenter.order.details" => [
 			'type' => 'component',
 			'extra' => [
+				'editStub' => 'getEditStub',
 				'editable' => [
 					// visual
 					'TEMPLATE_MODE' => [

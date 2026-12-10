@@ -16,6 +16,7 @@ $MESS["MARKET_POPUP_INSTALL_JS_AGREEMENT_PRIVACY"] = "Политики конф�
 $MESS["MARKET_POPUP_INSTALL_JS_CANCEL"] = "Отменить";
 $MESS["MARKET_POPUP_INSTALL_JS_SYSTEM_USER"] = "Для работы приложения будет создан [system_user]системный пользователь[/system_user]";
 $MESS["MARKET_POPUP_INSTALL_JS_SYSTEM_USER_TOOLTIP"] = "Системный пользователь — это служебная учётная запись, которая автоматически создаётся при установке приложения. Она получает те же права доступа, что и сотрудник, выполняющий установку";
+$MESS["MARKET_POPUP_INSTALL_JS_CREATE_SYSTEM_USER"] = "Создать системного пользователя";
 $MESS["MARKET_POPUP_INSTALL_JS_NEW_VERSION"] = "Новая версия";
 $MESS["MARKET_POPUP_INSTALL_JS_PREVIOUS_VERSION"] = "Предыдущая версия";
 $MESS["MARKET_POPUP_INSTALL_JS_VERSION_SELECTED"] = "Выбрана версия #VERSION#";

@@ -17,6 +17,14 @@ export type BlockButtonsOptions = {
 };
 
 /**
+ * `force` applies the output device again even when its id is the current one: a device that came
+ * back after a disconnect keeps its id, while the audio elements have already lost it.
+ */
+export type SetSpeakerIdOptions = {
+	force?: boolean;
+};
+
+/**
  * Kind of popup layer a panel button opens: a menu, a dialog, or nothing at all.
  *
  * The vocabulary is declared here and not borrowed from the ARIA token dictionary of the view: that
@@ -34,6 +42,18 @@ export type ButtonPopupKind = 'menu' | 'dialog' | null;
  * guessed from the presence of a callback.
  */
 export type CloudRecordInfoPopupSource = 'user' | 'promo';
+
+/**
+ * `senderId` is the author per transport and the only guaranteed field; `userId` is kept apart because
+ * our own echo is told apart by the sender alone. Name parts are escaped by the renderer.
+ */
+export type CallReaction = {
+	reactionId: string;
+	senderId: number | string;
+	userId?: number | string;
+	firstName?: string;
+	lastName?: string;
+};
 
 export type CloudRecordInfoPopupOptions = {
 	// Called once the layer is done with the screen, whatever the outcome: the popup queue that
@@ -89,6 +109,8 @@ export interface CallView
 	setUserVideoPaused(userId: number, videoPaused: boolean): void;
 	setUserMedia(userId: number, kind: string, track: MediaStreamTrack | null | undefined): void;
 	setUserConnectionQuality(userId: number, connectionQuality: any): void;
+	// Sets server-evaluated QoS state for a participant (QoS feature, Phase 2).
+	setUserQosState(userId: number, qos: { state: string; reason: string; source: string }): void;
 	setUserFloorRequestState(userId: number, userFloorRequestState: boolean): void;
 	setUserTalking(userId: number, talking: boolean): void;
 	setUserPermissionToSpeakState(userId: number, permissionToSpeakState: boolean): void;
@@ -177,13 +199,20 @@ export interface CallView
 
 	// endregion
 
+	// region Reactions
+
+	/** The only way a reaction reaches the screen; implementations validate the id against the visible set. */
+	showReaction(reaction: CallReaction): void;
+
+	// endregion
+
 	// region Media
 
 	setLocalStream(streamData: { mediaRenderer?: any; stream?: MediaStream; flipVideo?: boolean }): void;
 	setLocalStreamVideoTrack(videoTrack: MediaStreamTrack | null | undefined): void;
 	flipLocalVideo(flipVideo: boolean): void;
 	setMicrophoneId(microphoneId: string): void;
-	setSpeakerId(speakerId: string): void;
+	setSpeakerId(speakerId: string, options?: SetSpeakerIdOptions): void;
 	setCameraId(cameraId: string): void;
 	muteSpeaker(mute: boolean): void;
 	releaseLocalMedia(): void;
@@ -193,6 +222,9 @@ export interface CallView
 	setBadNetworkIndicator(userId: number, badNetworkIndicator: boolean): void;
 	setTrackSubscriptionFailed(data: any): void;
 	setMicrophoneLevel(level: number): void;
+	// The input of the microphone was turned off by the system or the device, not by the user: the view
+	// draws the microphone off while this lasts and leaves the choice of the user as it is.
+	setMicrophoneMutedBySystem(muted: boolean): void;
 	confirmSpeakerSelection(deviceId: string): void;
 
 	// endregion
@@ -209,17 +241,17 @@ export interface CallView
 	showSelfTest(): void;
 	showSecurityKeyError(): void;
 	showFatalError(params: any): void;
-	showCloudRecordPromo(isCloudRecordFeaturesEnabled: boolean, callId: number): void;
+	showCloudRecordPromo(isCloudRecordFeaturesEnabled: boolean, callId: string | number): void;
 	showCloudRecordInfoPopup(
 		isCloudRecordFeaturesEnabled: boolean,
-		callId: number,
+		callId: string | number,
 		options?: CloudRecordInfoPopupOptions,
 	): void;
 	showCommonRecordMenuPopup(isDesktopRecord?: boolean): void;
 	showCommonRecordStartModal(): void;
 	showCommonRecordStartNotify(userId: number, state?: string): void;
 	showCopilotErrorNotify(errorType: string): void;
-	showCopilotNotify(callId?: number, errorCode?: string, notifyText?: string | null): void;
+	showCopilotNotify(callId?: string | number, errorCode?: string, notifyText?: string | null): void;
 	showCopilotResultNotify(): void;
 	closeCopilotNotify(): void;
 	updateCopilotState(isActive: boolean): void;

@@ -1,33 +1,100 @@
-import { Text } from 'main.core';
+import { Text, Type } from 'main.core';
 import { nextTick, toValue } from 'ui.vue3';
 
+import { canvasViewOffsetY, pointToView } from '../../../entities/blocks';
+import { withForeignCollapsedFramesUnfolded } from '../../../entities/blocks/lib/frame-collapsed-members.ts';
 import { fragmentLibraryApi } from '../../../entities/fragment-library';
+import { fragmentLaneLists } from '../../../features/pool-lanes';
+import { isBackdropBlockType } from '../../../shared/constants';
 import { handleResponseError } from '../../../shared/utils';
-
-// Where a fragment lands when nobody pointed at a place: to the right of everything the scheme
-// already has, so it never falls on top of existing nodes. The width stands for a node the canvas
-// has not measured yet - the same default size the widget draws a selection box around.
-const FALLBACK_INSERT_GAP = 200;
-const DEFAULT_BLOCK_WIDTH = 150;
+import { getFallbackInsertPoint } from './get-fallback-insert-point.ts';
 
 const refused = () => ({ isRefused: true, blocks: [] });
 const inserted = (blocks) => ({ isRefused: false, blocks });
 
-function getFallbackPoint(blocksOnScheme)
+// A stock fragment is addressed by the code of its package, a fragment of the library by its row.
+const isStockFragmentId = (fragmentId) => Type.isString(fragmentId);
+
+// The type of a node as the scheme and the server spell it may differ in case and in the legacy prefix.
+const normalizeActivityType = (type) => String(type ?? '').replace(/^cbp/i, '').toLowerCase();
+
+// A reference to a constant of the process, `{=Constant:Key}` with any spacing, case and modifier.
+const CONSTANT_REFERENCE = /^{=\s*constant\s*:\s*([^\s>}]+)/i;
+
+/**
+ * A stock fragment without a wizard refers to the fields of the stock wizards, which the server lists to
+ * review: it does not see the unsaved draft. A field the process already has - brought by an earlier stock
+ * fragment, say - is no place to review, so its references leave the list, and so does an entry left with
+ * nothing to fix.
+ */
+function withoutKnownConstants(prepared, constants)
 {
-	if (blocksOnScheme.length === 0)
+	if (!Type.isPlainObject(constants) || !Array.isArray(prepared.needsReview))
 	{
-		return { x: 0, y: 0 };
+		return prepared;
 	}
 
-	const right = Math.max(...blocksOnScheme.map(
-		(block) => block.position.x + (block.dimensions?.width ?? DEFAULT_BLOCK_WIDTH),
-	));
+	const isKnown = (reference) => {
+		const match = CONSTANT_REFERENCE.exec(String(reference ?? ''));
 
-	return {
-		x: right + FALLBACK_INSERT_GAP,
-		y: Math.min(...blocksOnScheme.map((block) => block.position.y)),
+		return match !== null && Object.hasOwn(constants, match[1]);
 	};
+
+	const needsReview = prepared.needsReview
+		.map((entry) => ({
+			...entry,
+			references: (entry.references ?? []).filter((reference) => !isKnown(reference)),
+		}))
+		.filter((entry) => entry.references.length > 0 || Type.isStringFilled(entry.hint))
+	;
+
+	return { ...prepared, needsReview };
+}
+
+/**
+ * The conditions of a stock fragment on the scheme of the receiver (the settings of a chat bot, for one)
+ * are checked here and not by the server: it does not see the unsaved draft. The scheme is read with the
+ * inserted blocks already on it, so a fragment that brings the node itself asks for nothing.
+ */
+function withMissingConditions(prepared, blocks)
+{
+	const conditions = prepared.reviewIfMissing;
+	if (!Array.isArray(conditions) || conditions.length === 0)
+	{
+		return prepared;
+	}
+
+	const presentTypes = new Set(blocks.map((block) => normalizeActivityType(block?.activity?.Type)));
+	const missing = conditions
+		.filter((condition) => !presentTypes.has(normalizeActivityType(condition.nodeType)))
+		.map(({ nodeName, title, hint }) => ({ nodeName, title, references: [], hint }))
+	;
+
+	return missing.length > 0
+		? { ...prepared, needsReview: [...prepared.needsReview, ...missing] }
+		: prepared
+	;
+}
+
+// The answer of the server, or `null` once its refusal is told: the insertion is refused then.
+async function prepareFragment(fragmentId, diagramStore)
+{
+	const { templateId, documentTypeSigned } = diagramStore;
+
+	try
+	{
+		return await (
+			isStockFragmentId(fragmentId)
+				? fragmentLibraryApi.prepareStockInsert(fragmentId, templateId, documentTypeSigned)
+				: fragmentLibraryApi.prepareInsert(fragmentId, templateId, documentTypeSigned)
+		);
+	}
+	catch (error)
+	{
+		handleResponseError(error);
+
+		return null;
+	}
 }
 
 /**
@@ -50,6 +117,46 @@ function layoutFragment(blocks, point)
 }
 
 /**
+ * The rectangle a pool or a frame of the fragment would occupy on the scheme. A block without finite
+ * positive dimensions is not checked: there is no area to compare.
+ */
+function containerRect(block)
+{
+	if (!isBackdropBlockType(block.type))
+	{
+		return null;
+	}
+
+	const { width, height } = block.dimensions ?? {};
+	const isSized = Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0;
+
+	return isSized ? { x: block.position.x, y: block.position.y, width, height } : null;
+}
+
+/**
+ * The insertion has no placement rule of its own to push a container aside, so a pool or a frame of
+ * the fragment over a pool or a frame of the scheme is refused instead. Nodes are not checked: a node
+ * under a container, or a container over nodes, is what the scheme allows anyway.
+ */
+function overlapsSchemeContainer(blocks, findOverlappingContainerIds)
+{
+	return blocks.some((block) => {
+		const rect = containerRect(block);
+
+		return rect !== null && findOverlappingContainerIds(rect).length > 0;
+	});
+}
+
+// The whole canvas state, including the animation lock and the insertion currently in flight.
+function canInsert(diagramStore, isDisabledBlockDiagram, expectedInsertionId = null)
+{
+	return !toValue(isDisabledBlockDiagram)
+		&& diagramStore.isWriteLocked !== true
+		&& diagramStore.insertingFragmentId === expectedInsertionId
+	;
+}
+
+/**
  * Adds a fragment of the library to the canvas (ALG-01). It creates no copy machine of its own and
  * never touches the copy buffer: the fragment travels straight from the server to the public
  * interface of the canvas. The names of the nodes and the references between them are already
@@ -69,42 +176,16 @@ export function useInsertFragment(options)
 		afterFragmentAdded,
 		createConnectionId = () => Text.getRandom(),
 		reportOutcome = () => {},
+		recordInsertedActivities = () => {},
+		findOverlappingContainerIds = () => [],
+		reportContainerOverlap = () => {},
 	} = options;
 
 	const { isDisabledBlockDiagram, addBlocks, addConnections } = blockDiagram;
 
-	// The whole state of the canvas, not the ban on writing alone: the paste from the buffer refuses
-	// a disabled canvas and a running animation as well, and an insertion looking at one flag would
-	// pass where that one does not. `null` expects no insertion in flight at all.
-	function canInsert(expectedInsertionId = null)
-	{
-		return !toValue(isDisabledBlockDiagram)
-			&& diagramStore.isWriteLocked !== true
-			&& diagramStore.insertingFragmentId === expectedInsertionId
-		;
-	}
-
-	async function prepare(fragmentId)
-	{
-		try
-		{
-			return await fragmentLibraryApi.prepareInsert(
-				fragmentId,
-				diagramStore.templateId,
-				diagramStore.documentTypeSigned,
-			);
-		}
-		catch (error)
-		{
-			handleResponseError(error);
-
-			return null;
-		}
-	}
-
 	async function addFragment(fragmentId, point)
 	{
-		const prepared = await prepare(fragmentId);
+		const prepared = await prepareFragment(fragmentId, diagramStore);
 		if (prepared === null)
 		{
 			return refused();
@@ -112,20 +193,46 @@ export function useInsertFragment(options)
 
 		// Asked again after the request: the lock and the animation of the layout both start while it
 		// is in flight, and the answer is not worth a write the canvas would refuse now.
-		if (!canInsert(fragmentId))
+		if (!canInsert(diagramStore, isDisabledBlockDiagram, fragmentId))
 		{
 			return refused();
 		}
 
+		const isStock = isStockFragmentId(fragmentId);
+
 		if (prepared.blocks.length === 0)
 		{
-			// Everything was skipped: the reasons are worth telling, the scheme is not touched.
-			reportOutcome(prepared);
+			// Everything was skipped: the reasons are worth telling, the scheme is not touched. A stock
+			// fragment says so in a line of its own: it may also have left the set while the library was open.
+			if (isStock)
+			{
+				reportOutcome(prepared, { nothingToInsert: true });
+			}
+			else
+			{
+				reportOutcome(prepared);
+			}
 
 			return inserted([]);
 		}
 
-		const blocks = layoutFragment(prepared.blocks, point ?? getFallbackPoint(diagramStore.blocks ?? []));
+		// The point of the pointer is where the canvas draws; the place of the rule is the model.
+		const fallbackPoint = getFallbackInsertPoint(diagramStore.blocks ?? []);
+		// Unfolded first: the refusal below measures the frames at the size they are inserted with.
+		const laidOutBlocks = withForeignCollapsedFramesUnfolded(layoutFragment(
+			prepared.blocks,
+			point ?? pointToView(fallbackPoint, canvasViewOffsetY(diagramStore)),
+		));
+
+		// Nothing is inserted, so there is no summary of skipped nodes to tell either.
+		if (overlapsSchemeContainer(laidOutBlocks, findOverlappingContainerIds))
+		{
+			reportContainerOverlap();
+
+			return refused();
+		}
+
+		const blocks = fragmentLaneLists(laidOutBlocks);
 		const connections = prepared.connections.map((connection) => ({
 			...connection,
 			id: createConnectionId(),
@@ -134,6 +241,13 @@ export function useInsertFragment(options)
 		highlightedBlocks.clear();
 		addBlocks(blocks);
 		addConnections(connections);
+		// Before the shared post-processing: its immediate save already carries the lanes.
+		recordInsertedActivities(blocks);
+		if (isStock)
+		{
+			// Before the post-processing as well: its save is the one that carries the template.
+			diagramStore.addMissingTemplateConstants(prepared.constants ?? {});
+		}
 		afterFragmentAdded(blocks, connections);
 
 		// The order of the canvas: the highlight is queued first and the snapshot, deferred to the
@@ -143,14 +257,22 @@ export function useInsertFragment(options)
 		});
 		void history.makeSnapshot();
 
-		reportOutcome(prepared);
+		reportOutcome(
+			isStock
+				? withMissingConditions(
+					withoutKnownConstants(prepared, diagramStore.template?.CONSTANTS),
+					diagramStore.blocks ?? [],
+				)
+				: prepared,
+		);
 
 		return inserted(blocks);
 	}
 
+	// A number is a row of the library, a string the code of a stock fragment.
 	async function insertFragment(fragmentId, point = null)
 	{
-		if (!canInsert())
+		if (!canInsert(diagramStore, isDisabledBlockDiagram))
 		{
 			return refused();
 		}

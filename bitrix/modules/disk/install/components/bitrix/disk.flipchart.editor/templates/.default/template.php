@@ -3,7 +3,10 @@
 /** @var array<string, mixed> $arParams */
 /** @var array<string, mixed> $arResult */
 
+use Bitrix\Main\Context;
+use Bitrix\Main\Engine\CurrentUser;
 use Bitrix\Main\Loader;
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\UI\Extension;
 use Bitrix\Main\Web\Json;
 use Bitrix\Disk\Document\Flipchart\Configuration;
@@ -15,6 +18,16 @@ global $APPLICATION;
 
 $containerId = 'flipchart-wrapper';
 $boardContainerId = 'flipchart-editor';
+
+$mentionMembersOptions = [
+	'sessionHash' => $arResult['SESSION_ID'],
+	'currentUserId' => (int)CurrentUser::get()->getId(),
+];
+$unifiedLinkSignature = Context::getCurrent()->getRequest()->getQuery('_uls');
+if (is_string($unifiedLinkSignature) && $unifiedLinkSignature !== '')
+{
+	$mentionMembersOptions['unifiedLinkSignature'] = $unifiedLinkSignature;
+}
 
 Loader::includeModule('socialnetwork');
 
@@ -37,6 +50,12 @@ $APPLICATION->SetTitle($arResult['DOCUMENT_NAME']);
 
 $isMobile = $arResult['DISPLAY_VARIANT'] === 'mobile';
 $tasksEnabled = (bool)($arResult['TASKS_ENABLED'] ?? false);
+$discussInChatEnabled = (bool)($arResult['DISCUSS_IN_CHAT_ENABLED'] ?? false);
+$shareElementInBitrix = $tasksEnabled ? [] : ['createTask'];
+if ($discussInChatEnabled)
+{
+	$shareElementInBitrix[] = 'chat';
+}
 // Stage 3 (spec 2): the option gate does not check the module, but without
 // tasks the task-with-id entity config is empty and the pick dialog would
 // hang forever - so the pick capability requires the module on top of the gate.
@@ -70,9 +89,18 @@ $frameOpenUrl = (new Bitrix\Main\Web\Uri($helpUrl))->addParams(['action' => 'ope
 
 <div data-id="<?= $containerId ?>-wrapper">
 	<?php if (!$isMobile): ?>
-		<div data-id="<?= $containerId ?>-header" class="disk-document-header-container"></div>
+		<a
+			class="disk-fe-skip-link"
+			href="#<?= $containerId ?>-content"
+		><?= Loc::getMessage('DISK_FLIPCHART_EDITOR_SKIP_TO_CONTENT') ?></a>
+		<div data-id="<?= $containerId ?>-header" class="disk-document-header-container" role="banner"></div>
 	<?php endif ?>
-	<div data-id="<?= $containerId ?>" class="disk-fe-flipchart-editor-box<?= $isMobile ? ' --without-header' : '' ?>">
+	<div
+		class="disk-fe-flipchart-editor-box<?= $isMobile ? ' --without-header' : '' ?>"
+		id="<?= $containerId ?>-content"
+		tabindex="-1"
+		data-id="<?= $containerId ?>"
+	>
 		<div class="boards-editor-wrapper" id="<?= $boardContainerId ?>" style="height: 100%"></div>
 	</div>
 </div>
@@ -87,7 +115,7 @@ if (Configuration::isReloadBoardAfterInactivityEnabled())
 
 	document.addEventListener("visibilitychange", function() {
 		if (document.visibilityState === "visible") {
-			if (Date.now() - lastActiveTime > <?=Configuration::getReloadBoardAfterInactivityDelay() ?>)
+			if (Date.now() - lastActiveTime > <?= (int)Configuration::getReloadBoardAfterInactivityDelay() ?>)
 			{
 				window.document.location.reload();
 			}
@@ -95,8 +123,7 @@ if (Configuration::isReloadBoardAfterInactivityEnabled())
 	});
 
 	document.addEventListener("mousemove", function() {
-		console.log('move');
-		if (Date.now() - lastActiveTime > <?=(Configuration::getReloadBoardAfterInactivityDelay() * 2) ?>)
+		if (Date.now() - lastActiveTime > <?= (int)Configuration::getReloadBoardAfterInactivityDelay() * 2 ?>)
 		{
 			window.document.location.reload();
 		}
@@ -126,10 +153,18 @@ if ($isMobile)
 
 <script>
 
+	BX.message(<?= Json::encode([
+		'DISK_FLIPCHART_SHARE_IN_CHAT_SUCCESS' => Loc::getMessage('DISK_FLIPCHART_SHARE_IN_CHAT_SUCCESS'),
+		'DISK_FLIPCHART_SHARE_IN_CHAT_FAILED' => Loc::getMessage('DISK_FLIPCHART_SHARE_IN_CHAT_FAILED'),
+		'DISK_FLIPCHART_SHARE_IN_CHAT_OPEN_CHAT' => Loc::getMessage('DISK_FLIPCHART_SHARE_IN_CHAT_OPEN_CHAT'),
+	]) ?>);
+
 	let url = new URL(location.href);
 	url.searchParams.delete('c_element');
 	const boardElementId = url.searchParams.get('elementId');
 	url.searchParams.delete('elementId');
+	const boardCommentId = url.searchParams.get('commentId');
+	url.searchParams.delete('commentId');
 	history.replaceState(null, '', url.toString());
 
 	new BX.Disk.Flipchart.Board({
@@ -144,7 +179,7 @@ if ($isMobile)
 	})
 
 	BX.ready(() => {
-		const mentionMembers = new BX.Disk.Flipchart.MentionMembers();
+		const mentionMembers = new BX.Disk.Flipchart.MentionMembers(<?= Json::encode($mentionMembersOptions) ?>);
 
 		const sdk = new BX.Disk.Flipchart.SDK({
 			containerId: '<?= $boardContainerId ?>',
@@ -155,15 +190,16 @@ if ($isMobile)
 			ui: {
 				colorTheme: 'flipBitrixLight',
 				openTemplatesModal: <?= Json::encode($arResult['SHOW_TEMPLATES_MODAL']) ?>,
-				exportAsFile: true,
+				exportAsFile: <?= Json::encode((bool)($arResult['EXPORT_AS_FILE'] ?? true)) ?>,
 				spinner: 'circular',
 				userKickable: true,
 				confirmUserKick: false,
-				scrollToElement: boardElementId,
+				scrollToElement: boardCommentId ? null : boardElementId,
+				linkedCommentId: boardCommentId,
 				features: {
 					elementLink: true,
 					shareInBitrix: true,
-					shareElementInSocials: true,
+					shareElementInSocials: <?= Json::encode($shareElementInBitrix !== []) ?>,
 					bitrixTasks: <?= Json::encode($tasksEnabled) ?>,
 					bitrixTasksPick: <?= Json::encode($tasksPickEnabled) ?>,
 					bitrixTasksActions: <?= Json::encode($tasksActionsEnabled) ?>,
@@ -172,7 +208,7 @@ if ($isMobile)
 					tags: <?= Json::encode($tagsEnabled) ?>,
 					comments: <?= Json::encode($commentsEnabled) ?>,
 				},
-				shareElementInBitrix: <?= Json::encode($tasksEnabled ? [] : ['createTask']) ?>,
+				shareElementInBitrix: <?= Json::encode($shareElementInBitrix) ?>,
 			},
 			permissions: {
 				accessLevel: '<?= $arResult['ACCESS_LEVEL'] ?>',
@@ -210,9 +246,15 @@ if ($isMobile)
 								title: '',
 								description: decodeURIComponent(event.elementLink),
 							}))
-							.catch(e => {
-								console.log('error creating task', e)
-							})
+							.catch(() => {})
+					}
+					else if (event.actionType === "chat" && <?= Json::encode($discussInChatEnabled) ?>)
+					{
+						BX.Disk.Flipchart.shareInChat(
+							<?= (int)$arResult['ORIGINAL_DOCUMENT_ID'] ?>,
+							event.elementLink,
+							<?= Json::encode($arResult['CHAT_BASE_URL'] ?? '/online/') ?>
+						);
 					}
 
 				},

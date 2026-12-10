@@ -1,13 +1,30 @@
-import {Dom, Event, Loc, Tag, Type} from 'main.core';
+import {Dom, Event, Loc, Tag, Text, Type} from 'main.core';
 import {EventEmitter} from 'main.core.events';
 
-import {Entity} from './entity';
-import {Item} from '../item/item';
+import type {Entity} from './entity';
+import type {Item} from '../item/item';
+import type {ActionPanelDialogSurface} from '../utility/action.panel.dialog.state';
 
 import 'ui.hint';
 import 'main.polyfill.intersectionobserver';
 
 import '../css/action-panel.css';
+
+const PANEL_SELECTOR = '.tasks-scrum__action-panel';
+const MOVE_BUTTON_SELECTORS = [
+	'.tasks-scrum__action-panel--btn-move',
+	'.tasks-scrum__action-panel--btn-sprint',
+	'.tasks-scrum__action-panel--btn-backlog',
+];
+const AVAILABLE_MOVE_BUTTON_SELECTOR = MOVE_BUTTON_SELECTORS
+	.map((selector: string) => `${selector}:not(:disabled)`)
+	.join(',')
+;
+const DIALOG_TRIGGER_SELECTORS = {
+	attachment: '.tasks-scrum__action-panel--btn-attachment',
+	tags: '.tasks-scrum__action-panel--btn-tags',
+	epic: '.tasks-scrum__action-panel--btn-epics',
+};
 
 type Params = {
 	entity: Entity,
@@ -48,6 +65,10 @@ export class ActionPanel extends EventEmitter
 
 		this.hintManager = null;
 
+		this.focusZone = null;
+
+		this.dialogTriggers = new Map();
+
 		this.observeBindElement();
 	}
 
@@ -55,6 +76,7 @@ export class ActionPanel extends EventEmitter
 	{
 		this.node = this.calculatePanelPosition(this.createActionPanel());
 		this.bindItems();
+		this.collectDialogTriggers();
 
 		this.hintManager = BX.UI.Hint.createInstance({
 			popupParameters: {
@@ -67,13 +89,19 @@ export class ActionPanel extends EventEmitter
 		this.hintManager.init(this.node);
 
 		Dom.append(this.node, document.body);
+
+		this.activateFocusZone();
 	}
 
 	destroy()
 	{
+		this.deactivateFocusZone();
+
 		Dom.remove(this.node);
 
 		this.node = null;
+
+		this.dialogTriggers.clear();
 
 		if (this.observer)
 		{
@@ -93,6 +121,65 @@ export class ActionPanel extends EventEmitter
 		}
 	}
 
+	collectDialogTriggers()
+	{
+		Object.entries(DIALOG_TRIGGER_SELECTORS).forEach(([surface, selector]: [string, string]) => {
+			const trigger = this.node.querySelector(selector);
+
+			if (trigger)
+			{
+				this.dialogTriggers.set(surface, trigger);
+			}
+		});
+	}
+
+	setDialogTriggerState(surface: ActionPanelDialogSurface, expanded: boolean)
+	{
+		const trigger = this.dialogTriggers.get(surface);
+
+		if (!trigger)
+		{
+			return;
+		}
+
+		Dom.attr(trigger, 'aria-expanded', (expanded ? 'true' : 'false'));
+	}
+
+	activateFocusZone()
+	{
+		const {FocusKeys, FocusZone} = BX.UI.Accessibility;
+
+		this.focusZone = new FocusZone(this.node.querySelector(PANEL_SELECTOR), {
+			bindKeys: FocusKeys.ArrowHorizontal | FocusKeys.HomeAndEnd,
+		});
+
+		this.focusZone.activate();
+	}
+
+	deactivateFocusZone()
+	{
+		if (this.focusZone)
+		{
+			this.focusZone.deactivate();
+
+			this.focusZone = null;
+		}
+	}
+
+	setInitialFocus()
+	{
+		const target = this.node.querySelector(AVAILABLE_MOVE_BUTTON_SELECTOR)
+			|| this.node.querySelector(PANEL_SELECTOR)
+		;
+
+		target.focus();
+	}
+
+	hasFocusInside(): boolean
+	{
+		return Boolean(this.node && this.node.contains(document.activeElement));
+	}
+
 	getNode(): HTMLElement
 	{
 		return this.node;
@@ -101,6 +188,19 @@ export class ActionPanel extends EventEmitter
 	getItem(): Item
 	{
 		return this.item;
+	}
+
+	getDecompositionHint(): string
+	{
+		if (this.entity.isBacklog() && !this.item.isEditAllowed())
+		{
+			return Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_DEC_ACCESS_DENIED_HINT');
+		}
+
+		return this.entity.isBacklog()
+			? Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_DEC_BACKLOG_HINT')
+			: Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_DEC_SPRINT_HINT')
+		;
 	}
 
 	createActionPanel(): HTMLElement
@@ -121,10 +221,15 @@ export class ActionPanel extends EventEmitter
 
 		const selected = Tag.render`
 			<div class="tasks-scrum__action-panel--selected-btn tasks-scrum__action-panel--btn-selected">
-				<span class="tasks-scrum__action-panel--text">
+				<span class="tasks-scrum__action-panel--text" aria-hidden="true">
 					${this.getSelectedText(this.entity.getGroupModeItems().size)}
 				</span>
-				<span class="tasks-scrum__action-panel--icon"></span>
+				<button
+					type="button"
+					class="tasks-scrum__action-panel--icon tasks-scrum__action-panel--unselect-btn"
+					aria-label="${Text.encode(Loc.getMessage('TASKS_SCRUM_A11Y_ACTION_PANEL_UNSELECT_ALL'))}"
+					data-testid="tasks-scrum-action-panel-unselect-btn"
+				></button>
 			</div>
 			<div class="tasks-scrum__action-panel--separator"></div>
 		`;
@@ -132,17 +237,21 @@ export class ActionPanel extends EventEmitter
 		if (this.itemList.task.activity)
 		{
 			const disableClass = this.itemList.task.disable === true ? '--disabled' : '';
+			const disabledAttr = this.itemList.task.disable === true ? 'disabled' : '';
 
 			task = Tag.render`
-				<div
+				<button
+					type="button"
 					class="${baseBtnClass} tasks-scrum__action-panel--btn-task ${disableClass}"
 					data-hint="${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_TASK_HINT')}" data-hint-no-icon
+					data-testid="tasks-scrum-action-panel-task-btn"
+					${disabledAttr}
 				>
 					<span class="tasks-scrum__action-panel--icon"></span>
 					<span class="tasks-scrum__action-panel--text">
 						${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_TASK')}
 					</span>
-				</div>
+				</button>
 				<div class="tasks-scrum__action-panel--separator"></div>
 			`;
 		}
@@ -150,14 +259,21 @@ export class ActionPanel extends EventEmitter
 		if (this.itemList.attachment.activity)
 		{
 			const disableClass = this.itemList.attachment.disable === true ? '--disabled' : '';
+			const disabledAttr = this.itemList.attachment.disable === true ? 'disabled' : '';
 
 			attachment = Tag.render`
-				<div
+				<button
+					type="button"
 					class="${baseBtnClass} tasks-scrum__action-panel--btn-attachment ${disableClass}"
 					data-hint="${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_FILE_HINT')}" data-hint-no-icon
+					aria-label="${Text.encode(Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_FILE_HINT'))}"
+					aria-haspopup="dialog"
+					aria-expanded="false"
+					data-testid="tasks-scrum-action-panel-attachment-btn"
+					${disabledAttr}
 				>
 					<span class="tasks-scrum__action-panel--icon"></span>
-				</div>
+				</button>
 				<div class="tasks-scrum__action-panel--separator"></div>
 			`;
 		}
@@ -165,16 +281,20 @@ export class ActionPanel extends EventEmitter
 		if (this.itemList.dod.activity)
 		{
 			const disableClass = this.itemList.dod.disable === true ? '--disabled' : '';
+			const disabledAttr = this.itemList.dod.disable === true ? 'disabled' : '';
 
 			dod = Tag.render`
-				<div
+				<button
+					type="button"
 					class="${baseBtnClass} tasks-scrum__action-panel--btn-dod ${disableClass}"
 					data-hint="${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_DOD_HINT_NEW')}" data-hint-no-icon
+					data-testid="tasks-scrum-action-panel-dod-btn"
+					${disabledAttr}
 				>
 					<span class="tasks-scrum__action-panel--text">
 						${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_DOD')}
 					</span>
-				</div>
+				</button>
 				<div class="tasks-scrum__action-panel--separator"></div>
 			`;
 		}
@@ -182,16 +302,23 @@ export class ActionPanel extends EventEmitter
 		if (this.itemList.move.activity)
 		{
 			const disableClass = this.itemList.move.disable === true ? '--disabled' : '';
+			const disabledAttr = this.itemList.move.disable === true ? 'disabled' : '';
 
 			move = Tag.render`
-				<div
+				<button
+					type="button"
 					class="${baseBtnClass} tasks-scrum__action-panel--btn-move ${arrowClass} ${disableClass}"
 					data-hint="${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_MOVE_HINT')}" data-hint-no-icon
+					aria-label="${Text.encode(Loc.getMessage('TASKS_SCRUM_A11Y_MOVE_BUTTON_LABEL'))}"
+					aria-haspopup="menu"
+					aria-expanded="false"
+					data-testid="tasks-scrum-action-panel-move-btn"
+					${disabledAttr}
 				>
 					<span class="tasks-scrum__action-panel--text">
 						${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_MOVE')}
 					</span>
-				</div>
+				</button>
 				<div class="tasks-scrum__action-panel--separator"></div>
 			`;
 		}
@@ -199,17 +326,26 @@ export class ActionPanel extends EventEmitter
 		if (this.itemList.sprint.activity)
 		{
 			const disableClass = this.itemList.sprint.disable === true ? '--disabled' : '';
+			const disabledAttr = this.itemList.sprint.disable === true ? 'disabled' : '';
 			const sprintArrowClass = this.itemList.sprint.multiple === true ? arrowClass : '';
+			const sprintPopupAttr = this.itemList.sprint.multiple === true ? 'aria-haspopup="menu"' : '';
+			const sprintExpandedAttr = this.itemList.sprint.multiple === true ? 'aria-expanded="false"' : '';
 
 			sprint = Tag.render`
-				<div
+				<button
+					type="button"
 					class="${baseBtnClass} tasks-scrum__action-panel--btn-sprint ${sprintArrowClass} ${disableClass}"
 					data-hint="${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_SPRINT_HINT')}" data-hint-no-icon
+					aria-label="${Text.encode(Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_SPRINT_HINT'))}"
+					${sprintPopupAttr}
+					${sprintExpandedAttr}
+					data-testid="tasks-scrum-action-panel-sprint-btn"
+					${disabledAttr}
 				>
 					<span class="tasks-scrum__action-panel--text">
 						${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_SPRINT')}
 					</span>
-				</div>
+				</button>
 				<div class="tasks-scrum__action-panel--separator"></div>
 			`;
 		}
@@ -217,16 +353,21 @@ export class ActionPanel extends EventEmitter
 		if (this.itemList.backlog.activity)
 		{
 			const disableClass = this.itemList.backlog.disable === true ? '--disabled' : '';
+			const disabledAttr = this.itemList.backlog.disable === true ? 'disabled' : '';
 
 			backlog = Tag.render`
-				<div
+				<button
+					type="button"
 					class="${baseBtnClass} tasks-scrum__action-panel--btn-backlog ${disableClass}"
 					data-hint="${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_BACKLOG_HINT')}" data-hint-no-icon
+					aria-label="${Text.encode(Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_BACKLOG_HINT'))}"
+					data-testid="tasks-scrum-action-panel-backlog-btn"
+					${disabledAttr}
 				>
 					<span class="tasks-scrum__action-panel--text">
 						${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_BACKLOG')}
 					</span>
-				</div>
+				</button>
 				<div class="tasks-scrum__action-panel--separator"></div>
 			`;
 		}
@@ -234,16 +375,23 @@ export class ActionPanel extends EventEmitter
 		if (this.itemList.tags.activity)
 		{
 			const disableClass = this.itemList.tags.disable === true ? '--disabled' : '';
+			const disabledAttr = this.itemList.tags.disable === true ? 'disabled' : '';
 
 			tags = Tag.render`
-				<div
+				<button
+					type="button"
 					class="${baseBtnClass} tasks-scrum__action-panel--btn-tags ${arrowClass} ${disableClass}"
 					data-hint="${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_TAG_HINT')}" data-hint-no-icon
+					aria-label="${Text.encode(Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_TAG_HINT'))}"
+					aria-haspopup="dialog"
+					aria-expanded="false"
+					data-testid="tasks-scrum-action-panel-tags-btn"
+					${disabledAttr}
 				>
 					<span class="tasks-scrum__action-panel--text">
 						${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_TAGS')}
 					</span>
-				</div>
+				</button>
 				<div class="tasks-scrum__action-panel--separator"></div>
 			`;
 		}
@@ -251,16 +399,23 @@ export class ActionPanel extends EventEmitter
 		if (this.itemList.epic.activity)
 		{
 			const disableClass = this.itemList.epic.disable === true ? '--disabled' : '';
+			const disabledAttr = this.itemList.epic.disable === true ? 'disabled' : '';
 
 			epic = Tag.render`
-				<div
+				<button
+					type="button"
 					class="${baseBtnClass} tasks-scrum__action-panel--btn-epics ${arrowClass} ${disableClass}"
 					data-hint="${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_EPIC_HINT')}" data-hint-no-icon
+					aria-label="${Text.encode(Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_EPIC_HINT'))}"
+					aria-haspopup="dialog"
+					aria-expanded="false"
+					data-testid="tasks-scrum-action-panel-epic-btn"
+					${disabledAttr}
 				>
 					<span class="tasks-scrum__action-panel--text">
 						${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_EPIC')}
 					</span>
-				</div>
+				</button>
 				<div class="tasks-scrum__action-panel--separator"></div>
 			`;
 		}
@@ -268,22 +423,26 @@ export class ActionPanel extends EventEmitter
 		if (this.itemList.decomposition.activity)
 		{
 			const disableClass = this.itemList.decomposition.disable === true ? '--disabled' : '';
+			const disabledAttr = this.itemList.decomposition.disable === true ? 'disabled' : '';
 			const decClass = this.entity.isBacklog()
 				? 'tasks-scrum__action-panel--btn-decomposition-backlog'
 				: 'tasks-scrum__action-panel--btn-decomposition-sprint'
 			;
-			const hintText = this.entity.isBacklog()
-				? Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_DEC_BACKLOG_HINT')
-				: Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_DEC_SPRINT_HINT')
-			;
+			const hintText = this.getDecompositionHint();
 
+			// a disabled button gets no pointer events, so the hint lives on the holder around it
 			decomposition = Tag.render`
-				<div
-					class="${baseBtnClass} ${decClass} ${disableClass}"
-					data-hint="${hintText}" data-hint-no-icon
-				>
-					<span class="tasks-scrum__action-panel--icon"></span>
-				</div>
+				<span class="tasks-scrum__action-panel--btn-hint" data-hint="${hintText}" data-hint-no-icon>
+					<button
+						type="button"
+						class="${baseBtnClass} ${decClass} ${disableClass}"
+						aria-label="${Text.encode(hintText)}"
+						data-testid="tasks-scrum-action-panel-decomposition-btn"
+						${disabledAttr}
+					>
+						<span class="tasks-scrum__action-panel--icon"></span>
+					</button>
+				</span>
 				<div class="tasks-scrum__action-panel--separator"></div>
 			`;
 		}
@@ -291,20 +450,31 @@ export class ActionPanel extends EventEmitter
 		if (this.itemList.remove.activity)
 		{
 			const disableClass = this.itemList.remove.disable === true ? '--disabled' : '';
+			const disabledAttr = this.itemList.remove.disable === true ? 'disabled' : '';
 
 			remove = Tag.render`
-				<div
+				<button
+					type="button"
 					class="${baseBtnClass} tasks-scrum__action-panel--btn-remove ${disableClass}"
 					data-hint="${Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_REMOVE_HINT')}" data-hint-no-icon
+					aria-label="${Text.encode(Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_REMOVE_HINT'))}"
+					data-testid="tasks-scrum-action-panel-remove-btn"
+					${disabledAttr}
 				>
 					<span class="tasks-scrum__action-panel--icon"></span>
-				</div>
+				</button>
 			`;
 		}
 
 		return Tag.render`
-			<div class="tasks-scrum__action-panel--container tasks-scrum__action-panel--scope" tabindex="1">
-				<div class="tasks-scrum__action-panel">
+			<div class="tasks-scrum__action-panel--container tasks-scrum__action-panel--scope">
+				<div
+					class="tasks-scrum__action-panel"
+					role="toolbar"
+					tabindex="-1"
+					aria-label="${Text.encode(ActionPanel.getPanelLabel(this.entity.getGroupModeItems().size))}"
+					data-testid="tasks-scrum-action-panel"
+				>
 					${selected}
 					${task}
 					${attachment}
@@ -323,9 +493,8 @@ export class ActionPanel extends EventEmitter
 
 	bindItems()
 	{
-		const selectedBtn = this.node.querySelector('.tasks-scrum__action-panel--btn-selected')
 		Event.bind(
-			selectedBtn.querySelector('.tasks-scrum__action-panel--icon'),
+			this.node.querySelector('.tasks-scrum__action-panel--unselect-btn'),
 			'click',
 			() => this.emit('unSelect')
 		);
@@ -431,6 +600,13 @@ export class ActionPanel extends EventEmitter
 		return Loc.getMessage('TASKS_SCRUM_ITEM_ACTIONS_SELECTED') + parseInt(number, 10);
 	}
 
+	static getPanelLabel(number: number): string
+	{
+		return Loc.getMessage('TASKS_SCRUM_A11Y_ACTION_PANEL_LABEL', {
+			'#count#': parseInt(number, 10),
+		});
+	}
+
 	observeBindElement()
 	{
 		if (Type.isUndefined(IntersectionObserver))
@@ -467,9 +643,49 @@ export class ActionPanel extends EventEmitter
 
 	hidePanel()
 	{
+		if (this.hasFocusInside())
+		{
+			this.returnFocusFromPanel();
+		}
+
 		if (Dom.isShown(this.getNode()))
 		{
 			Dom.style(this.getNode(), 'display', 'none');
+		}
+	}
+
+	returnFocusFromPanel()
+	{
+		const {InteractivityChecker} = BX.UI.Accessibility;
+		const preferredTargets = [
+			this.item.getNode(),
+			this.entity.getListItemsNode(),
+		];
+		const focusTarget = preferredTargets.find((target: ?HTMLElement) => {
+			return Boolean(target && target.isConnected && InteractivityChecker.isFocusable(target));
+		});
+
+		if (focusTarget)
+		{
+			focusTarget.focus({preventScroll: true});
+
+			return;
+		}
+
+		const entityNode = this.entity.getNode();
+
+		if (!entityNode || !entityNode.isConnected)
+		{
+			return;
+		}
+
+		const entityFocusTarget = [...entityNode.querySelectorAll('button, a[href], input, [tabindex]')]
+			.find((target: HTMLElement) => InteractivityChecker.isFocusable(target))
+		;
+
+		if (entityFocusTarget)
+		{
+			entityFocusTarget.focus({preventScroll: true});
 		}
 	}
 

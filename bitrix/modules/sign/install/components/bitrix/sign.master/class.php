@@ -18,6 +18,7 @@ use Bitrix\Sign\Main\User;
 use Bitrix\Sign\Service\Container;
 use Bitrix\Sign\Service\Sign\Document\GroupService;
 use Bitrix\Sign\Type\Document\InitiatedByType;
+use Bitrix\Sign\Type\Document\ProcessingMethod;
 use Bitrix\Sign\Type\Template\EntityType;
 
 \CBitrixComponent::includeComponentClass('bitrix:sign.base');
@@ -87,6 +88,7 @@ class SignMasterComponent extends SignBaseComponent
 		$this->setResult('MAX_DOCUMENT_COUNT', GroupService::MAX_DOCUMENT_COUNT);
 		$this->setResult('RESPONSIBLE_NAME', $this->getResponsibleName($document));
 		$this->setResult('CHAT_ID', $this->getChatId());
+		$this->setResult('PRESELECTED_SIGNERS_LIST_ID', $this->getPreselectedSignersListId());
 	}
 
 	private function getDocument(): ?Document
@@ -98,7 +100,9 @@ class SignMasterComponent extends SignBaseComponent
 		}
 
 		$entityType = $this->getStringParam('ENTITY_TYPE_ID');
-		$entityId = (int)$this->getRequest($this->getStringParam('VAR_DOC_ID'));
+		$entityId = (int)(
+			$this->getRequest($this->getStringParam('VAR_DOC_ID')) ?? $this->getParam('DOCUMENT_ENTITY_ID')
+		);
 
 		$document = $entityId ? Document::resolveByEntity($entityType, $entityId) : null;
 		if ($document !== null)
@@ -211,6 +215,10 @@ class SignMasterComponent extends SignBaseComponent
 		$b2eTariffInstance = \Bitrix\Sign\Integration\Bitrix24\B2eTariff::instance();
 		$b2eFeatureConfig = [
 			'hcmLinkAvailable' => $this->isHcmlinkAvailable(),
+			'stageOrderEnabled' => Feature::instance()->isKedoStageReorderEnabled(),
+			'representativeProcessingEnabled' => Feature::instance()->isRepresentativeProcessingEnabled(),
+			'representativeProcessingMethods' => $this->getOfferedProcessingMethods(),
+			'savedProcessingMethod' => $this->getSavedProcessingMethod()->value,
 		];
 
 		return [
@@ -226,6 +234,36 @@ class SignMasterComponent extends SignBaseComponent
 				'b2eSignersLimitCount' => $b2eTariffInstance->getB2eSignersCountLimitWithUnlimitCheck(),
 			],
 		];
+	}
+
+	/**
+	 * Processing methods the wizard may offer. Review and automatic acceptance appear only while the feature
+	 * is on: the flag stops new settings from being created, never a template already set up. The wizard
+	 * offers them for a template of an employee only, the sender may change on the first step.
+	 *
+	 * @return list<string>
+	 */
+	private function getOfferedProcessingMethods(): array
+	{
+		$methods = [ProcessingMethod::SIGN->value];
+
+		if (Feature::instance()->isRepresentativeProcessingEnabled())
+		{
+			$methods[] = ProcessingMethod::REVIEW->value;
+			$methods[] = ProcessingMethod::AUTO->value;
+		}
+
+		return $methods;
+	}
+
+	/**
+	 * The method saved on the template travels to the wizard whatever the flag says: with the feature
+	 * off the wizard shows the saved value read-only, while reading it as a signature would silently
+	 * change the behaviour the template was set up with.
+	 */
+	private function getSavedProcessingMethod(): ProcessingMethod
+	{
+		return $this->getDocumentItem()?->processingMethod ?? ProcessingMethod::SIGN;
 	}
 
 	private function getResponsibleName(?Document $document): string
@@ -546,5 +584,31 @@ class SignMasterComponent extends SignBaseComponent
 		$this->documentItem = $documentRepository->getByUid($document->getUid());
 
 		return $this->documentItem;
+	}
+
+	/**
+	 * Signers list the wizard was started for, or zero without an accessible group context.
+	 *
+	 * The identifier comes from the panel address, so read access is checked before passing the
+	 * group to the signers step. The rejected list is intentionally allowed: the user decides
+	 * whether its members should be excluded by the corresponding wizard option.
+	 */
+	private function getPreselectedSignersListId(): int
+	{
+		if (
+			$this->getScenario() !== \Bitrix\Sign\Type\BlankScenario::B2E ||
+			$this->getDocumentMode() === self::MODE_TEMPLATE ||
+			$this->getDocumentItem() !== null
+		)
+		{
+			return 0;
+		}
+
+		$listId = (int)Context::getCurrent()->getRequest()->getQuery('signersListId');
+
+		return Container::instance()->getSignersListAccessService()->hasAccessToRead($listId)
+			? $listId
+			: 0
+			;
 	}
 }

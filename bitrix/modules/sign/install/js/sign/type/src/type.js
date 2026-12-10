@@ -58,6 +58,7 @@ export const EntityType = Object.freeze({
 	USER: 'user',
 	STRUCTURE_NODE_ROLE: 'structure-node-role',
 	COMPANY: 'company',
+	SIGNERS_LIST: 'signers-list',
 });
 
 export type BlankScenarioType = 'b2b' | 'b2e';

@@ -11,6 +11,10 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 	const VALUE_INPUT_SELECTOR = '.bizproc-fields-bool__value';
 	const SWITCH_CLASS = 'bizproc-fields-bool__switch';
 	const NATIVE_CHECKBOX_SELECTOR = 'input[type="checkbox"]';
+	const ROW_CAPTION_CLASS = 'bizproc-fields-bool__caption';
+	const NAMED_ROW_MODIFIER = 'bizproc-fields-bool-row--named';
+	const GROUP_NAME_HIDDEN_CLASS = 'bizproc-fields-bool__group-name--hidden';
+	const ROWS_CLASS = 'bizproc-fields-bool__rows';
 	class BoolField extends bizproc_fields.BaseField {
 		#controlByRow = new WeakMap();
 		#controls = [];
@@ -19,12 +23,6 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 		}
 		supportsExpressionMode() {
 			return !this.#showsCheckbox() && this.getRenderMode() !== bizproc_fields.RenderMode.Public;
-		}
-		decoratesSelection() {
-			return this.supportsExpressionMode() && !this.hasSharedExpressionRow() && super.decoratesSelection();
-		}
-		decoratesSharedExpressionRow() {
-			return this.supportsExpressionMode() && super.decoratesSelection();
 		}
 		release() {
 			this.#controls.forEach(control => control.destroy());
@@ -44,9 +42,50 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 			this.#controlByRow.delete(row);
 			this.#controls = this.#controls.filter(item => item !== control);
 		}
+		render() {
+			const root = super.render();
+			if (!this.isMultiple()) {
+				return root;
+			}
+			const rowsWrap = root.querySelector('.bizproc-fields-multiple');
+			if (!main_core.Type.isNull(rowsWrap)) {
+				main_core.Dom.addClass(rowsWrap, ROWS_CLASS);
+			}
+			if (!this.#namesRows()) {
+				return root;
+			}
+			const legend = root.querySelector(':scope > legend');
+			if (!main_core.Type.isNull(legend) && main_core.Type.isNull(legend.querySelector('.bizproc-fields-label__required, .ui-hint'))) {
+				main_core.Dom.addClass(legend, GROUP_NAME_HIDDEN_CLASS);
+			}
+			return root;
+		}
 		renderControl(value) {
 			const rawValue = main_core.Type.isArray(value) ? value[0] ?? '' : value ?? '';
-			return this.#showsCheckbox() ? this.#renderCheckboxControl(rawValue) : this.#renderSwitcherControl(rawValue);
+			const control = this.#showsCheckbox() ? this.#renderCheckboxControl(rawValue) : this.#renderSwitcherControl(rawValue);
+			if (this.#namesRows()) {
+				this.#appendRowCaption(control);
+			}
+			return control;
+		}
+		#namesRows() {
+			return this.isMultiple() && this.showsLabels() && main_core.Type.isStringFilled(this.#getPropertyName());
+		}
+		#appendRowCaption(control) {
+			const name = main_core.Text.encode(this.#getPropertyName());
+			const namedNode = control.namedNode;
+			const flag = namedNode instanceof HTMLInputElement ? namedNode : null;
+			if (!main_core.Type.isNull(flag) && !main_core.Type.isStringFilled(flag.id)) {
+				flag.id = `bizproc-field-bool-${main_core.Text.getRandom(8)}`;
+			}
+			const caption = main_core.Type.isNull(flag) ? main_core.Tag.render`<span class="${ROW_CAPTION_CLASS}" aria-hidden="true">${name}</span>` : main_core.Tag.render`<label class="${ROW_CAPTION_CLASS}" for="${flag.id}" aria-hidden="true">${name}</label>`;
+			main_core.Dom.addClass(control.root, NAMED_ROW_MODIFIER);
+			const valueNode = control.valueNode;
+			if (!main_core.Type.isNil(valueNode) && valueNode.parentNode === control.root) {
+				main_core.Dom.insertBefore(caption, valueNode);
+			} else {
+				main_core.Dom.append(caption, control.root);
+			}
 		}
 		#renderSwitcherControl(rawValue) {
 			const readOnly = this.isReadOnly();
@@ -97,8 +136,7 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 				root: row,
 				valueNode: hiddenInput,
 				namedNode: switcherNode,
-				expressionNode: expression.input,
-				insertAnchor: expression.input
+				expressionNode: expression.input
 			};
 		}
 		#renderCheckboxControl(rawValue) {

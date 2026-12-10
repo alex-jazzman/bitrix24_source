@@ -1,4 +1,4 @@
-import {Loc, ajax} from 'main.core';
+import {Loc, ajax, Dom} from 'main.core';
 import {PopupWindowManager} from 'main.popup';
 import {Guide} from 'ui.tour';
 
@@ -14,6 +14,7 @@ export class KeysGrid
 	#options: KeyGridOptions;
 	#spotLight: ?BX.SpotLight;
 	#guide: ?Guide;
+	#focusBeforeGuide: ?HTMLElement = null;
 
 	constructor(options: KeyGridOptions)
 	{
@@ -166,6 +167,8 @@ export class KeysGrid
 							this.#getSpotlight().close();
 						},
 						onShow: () => {
+							this.#nameGuidePopup();
+							this.#focusGuidePopup();
 							ajax.runComponentAction(KeysGrid.componentName, 'markShowOnboarding', {
 								mode: 'class'
 							});
@@ -181,7 +184,72 @@ export class KeysGrid
 			offset: this.#options.bindElement.offsetWidth / 2,
 		});
 		this.#guide.getPopup().setAutoHide(true);
+		this.#guide.getPopup().setClosingByEsc(true);
+		// Every way out of the tour ends in the destruction of its window: the close button skips its closing.
+		this.#guide.getPopup().subscribe('onDestroy', () => {
+			this.#restoreFocusAfterGuide();
+		});
 
 		return this.#guide;
+	}
+
+	/**
+	 * The keyboard goes into the tour as soon as it is shown: the window itself takes the focus, so it draws no
+	 * ring and Tab goes on to its link and its close button.
+	 */
+	#focusGuidePopup(): void
+	{
+		const container = this.#guide?.getPopup().getPopupContainer();
+		if (!container || container.contains(document.activeElement))
+		{
+			return;
+		}
+
+		this.#focusBeforeGuide = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		container.focus({ preventScroll: true });
+	}
+
+	/**
+	 * A tour closed from inside, by Esc or by its button, gives the focus back to what the keyboard can reach
+	 * instead of dropping it to the page. The window returns the focus on its own after this event (where ui.a11y
+	 * traps it), so the focus is checked once the destruction is over.
+	 */
+	#restoreFocusAfterGuide(): void
+	{
+		const container = this.#guide?.getPopup().getPopupContainer();
+		if (!container?.contains(document.activeElement))
+		{
+			return;
+		}
+
+		const before = this.#focusBeforeGuide;
+		this.#focusBeforeGuide = null;
+		setTimeout(() => {
+			const active = document.activeElement;
+			const isLost = !active || active === document.body || !active.isConnected || active.tabIndex < 0;
+			if (!isLost)
+			{
+				return;
+			}
+
+			// The page may hold the focus on a landmark of its own (tabindex -1): that one is no place to come back to.
+			const target = before?.isConnected && before.tabIndex >= 0 ? before : this.#options.bindElement;
+			target?.focus({ preventScroll: true });
+		});
+	}
+
+	#nameGuidePopup(): void
+	{
+		const container = this.#guide?.getPopup().getPopupContainer();
+		const title = container?.querySelector('.ui-tour-popup-title');
+		if (!title)
+		{
+			return;
+		}
+
+		title.id = 'biconnector-key-onboarding-title';
+		container.setAttribute('aria-labelledby', title.id);
+		// The stylesheet of the template gives the link of the tour a contrast colour within this window only.
+		Dom.addClass(container, 'biconnector-key-onboarding-popup');
 	}
 }

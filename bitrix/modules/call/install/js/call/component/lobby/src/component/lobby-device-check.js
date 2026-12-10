@@ -9,6 +9,11 @@ export const LobbyDeviceCheck = {
 		LobbyMicLevel,
 	},
 	props: {
+		// the camera is wanted, but somebody else is showing it right now; see the watcher
+		videoPaused: {
+			type: Boolean,
+			default: false,
+		},
 		cameraEnabled: {
 			type: Boolean,
 			default: true,
@@ -63,13 +68,45 @@ export const LobbyDeviceCheck = {
 		{
 			if (enabled)
 			{
-				this.getLocalVideoStream();
+				// Turning the camera back on is what the user asked for, whether or not this screen can
+				// act on it right now: while the background dialog holds the camera the preview does not
+				// take it back, and videoPaused honours the request on release. Saying "camera off" in
+				// the meantime would answer the click with the opposite of what it did.
+				this.userDisabledCamera = false;
+
+				if (!this.videoPaused)
+				{
+					this.getLocalVideoStream();
+				}
+
+				return;
 			}
-			else
+
+			this.stopLocalVideo();
+			this.userDisabledCamera = true;
+			this.noVideo = true;
+		},
+		/**
+		 * The background dialog opens a preview of the same camera, and one device is one
+		 * capture: this preview steps aside for as long as the dialog is up. It is not a change
+		 * of what the user asked for - the camera stays "on" - so the state behind the button
+		 * is left alone and the stream comes back when the dialog goes.
+		 */
+		videoPaused(paused)
+		{
+			if (paused)
 			{
 				this.stopLocalVideo();
-				this.userDisabledCamera = true;
+				// and the placeholder takes the place of the picture, instead of the empty video
+				// element it was playing in; playLocalVideo() puts this back on the way in
 				this.noVideo = true;
+
+				return;
+			}
+
+			if (this.cameraEnabled)
+			{
+				this.getLocalVideoStream();
 			}
 		},
 		micEnabled(enabled)
@@ -176,8 +213,9 @@ export const LobbyDeviceCheck = {
 					})
 					.then((stream) =>
 					{
-						// If component is destroyed or camera was disabled while getting stream — stop tracks
-						if (this.isDestroyed || !this.cameraEnabled)
+						// If component is destroyed, the camera was disabled, or the background dialog took
+						// the device while this capture was on its way — stop tracks
+						if (this.isDestroyed || !this.cameraEnabled || this.videoPaused)
 						{
 							stream.getTracks().forEach((track) => track.stop());
 							resolve();

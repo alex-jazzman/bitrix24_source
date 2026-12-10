@@ -26,6 +26,21 @@
 	margin: 0;
 }
 
+/* The base setup blocks its whole layout while a replacement leaves the document in an unknown
+   state, and the retry control is the only way out of that state, so its slot stays clickable. */
+.sign-b2e-document-setup__replace-state {
+	pointer-events: auto;
+}
+
+.sign-b2e-document-setup__replace-state-error {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	margin: 0 0 var(--ui-space-stack-sm) 0;
+	color: var(--ui-color-base-1);
+}
+
 .sign-b2e-document-setup__placeholders-info-btn {
 	width: 28px;
 	height: 28px;

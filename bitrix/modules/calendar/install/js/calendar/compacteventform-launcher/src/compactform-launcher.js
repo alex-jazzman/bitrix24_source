@@ -172,6 +172,8 @@ export class CompactFormLauncher
 			locationFeatureEnabled: this.#data.locationFeatureEnabled || false,
 			locationList: this.#data.locationList || [],
 			plannerFeatureEnabled: this.#data.plannerFeatureEnabled || false,
+			guestLinkAvailable: this.#data.guestLinkAvailable || false,
+			guestLinkUrl: this.#data.guestLinkUrl ?? null,
 			...params,
 		};
 

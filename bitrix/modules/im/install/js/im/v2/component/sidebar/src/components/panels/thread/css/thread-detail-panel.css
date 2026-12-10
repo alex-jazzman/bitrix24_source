@@ -1,0 +1,60 @@
+.bx-im-sidebar-thread-detail__scope {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+}
+
+.bx-im-sidebar-thread-detail__body {
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	min-height: 0;
+}
+
+.bx-im-sidebar-thread-detail__error {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-lg) var(--ui-space-inset-md);
+}
+
+/* The wallpaper lies on the root of the panel, so the header paints its own white over it: in the
+   mockup the header is white and the ground starts below it. */
+.bx-im-sidebar-thread-detail__scope .bx-im-content-thread-header__container {
+	background-color: var(--im-color-palette-white-base);
+}
+
+/* The reply card while the thread loads: the field is the same component as in an ordinary chat and
+   publishes neither its height nor its shadow, so both are measured off it and kept here, next to the
+   seating they have to match. */
+.bx-im-sidebar-thread-detail__textarea-placeholder {
+	height: 86px;
+	border-radius: var(--im-border-radius-lg);
+	background-color: var(--im-color-palette-white-base);
+	box-shadow: 0 1px 1px 0 rgb(0 0 0 / 5%);
+}
+
+/* Only the seating of the reply card on the wallpaper belongs here - the card itself is the component
+   of an ordinary chat and is deliberately not restyled, or the two would drift apart. 24px below and
+   not 16: in a chat the same card carries a row of `after-textarea` of that height under it, and
+   without the allowance the card of a thread sits 8px lower than the one of the chat. */
+.bx-im-sidebar-thread-detail__textarea {
+	flex-shrink: 0;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-md) var(--ui-space-inset-xl);
+}
+
+.bx-im-sidebar-thread-detail__bulk-actions-panel.bx-im-content-bulk-actions-panel {
+	flex-basis: auto;
+	width: 100%;
+	margin: 0;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-md) var(--ui-space-inset-xl);
+	box-sizing: border-box;
+}
+
+.bx-im-sidebar-thread-detail__bulk-actions-panel .bx-im-content-bulk-actions-panel__container {
+	width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+}

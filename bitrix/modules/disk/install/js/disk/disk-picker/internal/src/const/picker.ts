@@ -1,3 +1,5 @@
+import { type OrderDirectionValue, type SortableTableField } from './types';
+
 export const StageType = Object.freeze({
 	Recent: 'recent',
 	Folder: 'folder',
@@ -34,6 +36,7 @@ export const OrderField = Object.freeze({
 	Name: 'name',
 	CreateTime: 'createTime',
 	UpdateTime: 'updateTime',
+	Size: 'size',
 });
 
 export const OrderDirection = Object.freeze({
@@ -44,6 +47,20 @@ export const OrderDirection = Object.freeze({
 export const DEFAULT_ORDER = Object.freeze({
 	field: OrderField.Name,
 	direction: OrderDirection.Asc,
+});
+
+// Columns of the folder table whose header changes the server order.
+export const SORTABLE_TABLE_FIELDS: readonly SortableTableField[] = Object.freeze([
+	OrderField.Name,
+	OrderField.Size,
+	OrderField.CreateTime,
+]);
+
+// Direction of the first click on a header that is not the active one.
+export const FIRST_CLICK_DIRECTION: Readonly<Record<SortableTableField, OrderDirectionValue>> = Object.freeze({
+	name: OrderDirection.Asc,
+	size: OrderDirection.Desc,
+	createTime: OrderDirection.Desc,
 });
 
 export const EmptyReason = Object.freeze({
@@ -57,6 +74,15 @@ export const FilePickerAction = Object.freeze({
 	ResolveSelection: 'disk.api.FilePicker.resolveSelection',
 	GetViewerAttributes: 'disk.api.FilePicker.getViewerAttributes',
 });
+
+export const CloudAction = Object.freeze({
+	GetSources: 'disk.api.FilePicker.getCloudSources',
+	ListFolder: 'disk.api.FilePicker.listCloudFolder',
+});
+
+// The feed of an external drive. Kept out of StageType and STAGE_TYPES on purpose:
+// the host cannot request it through initialStage, only the cloud sources param opens it.
+export const CLOUD_STAGE = 'cloud';
 
 // Server-side page-size envelope (Provider::DEFAULT_PAGE_SIZE / MAX_PAGE_SIZE).
 // `recent` is a bounded start selection of up to a hundred files without paging.
@@ -95,6 +121,10 @@ export const ErrorCode = Object.freeze({
 	TotalUnavailable: 'total_unavailable',
 	TooManyItems: 'too_many_items',
 	NotSelectable: 'not_selectable',
+	AuthRequired: 'auth_required',
+	ServiceError: 'service_error',
+	AccessDenied: 'access_denied',
+	ServiceNotConfigured: 'service_not_configured',
 });
 
 export const STAGE_TYPES: readonly string[] = Object.freeze(Object.values(StageType));

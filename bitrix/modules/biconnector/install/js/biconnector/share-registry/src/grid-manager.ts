@@ -5,9 +5,12 @@ import { AirButtonStyle, Button, ButtonSize, type ButtonOptions } from 'ui.butto
 import { Hint } from 'ui.hint';
 import { Dialog, type DialogOptions } from 'ui.system.dialog';
 import { Center as NotificationCenter } from 'ui.notification';
+import { LiveAnnouncer, RESTORE_FOCUS_EVENT } from 'ui.a11y';
 
 import { resolveErrorHtml } from 'biconnector.error-message';
 import { DashboardManager } from 'biconnector.apache-superset-dashboard-manager';
+import { DialogA11y } from 'biconnector.dialog-a11y';
+import { FocusKeeper } from 'biconnector.focus-keeper';
 
 import { phrase, showDisableSummary, type DisableSharesResponse } from './result-summary';
 
@@ -16,6 +19,7 @@ import './style.css';
 const ACCESS_DENIED_ERROR = 'access_denied';
 const AUTHOR_FILTER_FIELD = 'AUTHOR_ID';
 const SHARE_SETTING_CHANGE_EVENT = 'BIConnector.ShareSetting:onChange';
+const ROW_ACTIONS_SELECTOR = '.main-grid-row-action-button';
 
 type GridManagerOptions = {
 	gridId: string,
@@ -39,7 +43,7 @@ type Filter = {
 	getApi: () => { extendFilter: (fields: Record<string, unknown>) => void },
 	getFilterFields: () => HTMLElement[],
 	getFields: () => { deleteField: (field: HTMLElement) => void },
-	getSearch: () => { apply: () => void },
+	getSearch: () => { apply: () => void, getInput: () => HTMLElement | null },
 };
 
 type ConfirmContent = {
@@ -57,6 +61,7 @@ export class GridManager
 
 	#gridId: string;
 	#hint: ReturnType<typeof Hint.createInstance>;
+	#focusKeeper: FocusKeeper | null = null;
 
 	constructor(options: GridManagerOptions)
 	{
@@ -102,6 +107,12 @@ export class GridManager
 		if (shareIds.length === 0)
 		{
 			return;
+		}
+
+		// The row stays in the registry after the switch-off, so its «...» takes the focus back after the redraw.
+		if (shareIds.length === 1)
+		{
+			this.#getFocusKeeper()?.setRowActionsTarget(String(shareIds[0]));
 		}
 
 		if (await this.#confirmDisable(shareIds))
@@ -152,6 +163,30 @@ export class GridManager
 		return filterManager?.getById(this.#gridId) ?? null;
 	}
 
+	#getFocusKeeper(): FocusKeeper | null
+	{
+		const grid = this.#getGrid();
+		if (!this.#focusKeeper && grid)
+		{
+			this.#focusKeeper = new FocusKeeper({
+				grid,
+				getFilterSearch: () => this.#getFilter()?.getSearch().getInput() ?? null,
+				restoreFocusEvent: RESTORE_FOCUS_EVENT,
+			});
+			this.#focusKeeper.attach();
+		}
+
+		return this.#focusKeeper;
+	}
+
+	#getRowActionsButton(shareId: number): HTMLElement | null
+	{
+		const container = this.#getGrid()?.getContainer();
+		const row = container?.querySelector(`tr.main-grid-row-body[data-id="${shareId}"]`);
+
+		return row?.querySelector<HTMLElement>(ROW_ACTIONS_SELECTOR) ?? null;
+	}
+
 	#getGrid(): Grid | null
 	{
 		const gridManager = Reflection.getClass('BX.Main.gridManager') as { getInstanceById: (id: string) => Grid | null } | null;
@@ -177,20 +212,37 @@ export class GridManager
 		return new Promise((resolve) => {
 			let isConfirmed = false;
 
+			const contentNode: HTMLElement = Tag.render`
+				<div class="biconnector-share-registry-disable-popup-content">${content.html}</div>
+			`;
+			const cancelButton = createButton(
+				phrase('BICONNECTOR_SHARE_REGISTRY_CANCEL'),
+				AirButtonStyle.PLAIN,
+				() => dialog.hide(),
+			);
 			const dialog = new Dialog({
 				title: content.title,
-				content: Tag.render`<div class="biconnector-share-registry-disable-popup-content">${content.html}</div>`,
+				content: contentNode,
 				centerButtons: [
 					createButton(phrase('BICONNECTOR_SHARE_REGISTRY_DISABLE_BUTTON'), AirButtonStyle.FILLED, () => {
 						isConfirmed = true;
 						dialog.hide();
 					}),
-					createButton(phrase('BICONNECTOR_SHARE_REGISTRY_CANCEL'), AirButtonStyle.PLAIN, () => dialog.hide()),
+					cancelButton,
 				],
 				hasOverlay: true,
 				width: 400,
 			} as DialogOptions);
 
+			// The opener is an item of the row menu, which is gone by the time the window closes.
+			DialogA11y.bind(dialog, contentNode, {
+				initialFocus: () => cancelButton.getContainer(),
+				restoreTarget: () => (
+					(shareIds.length === 1 ? this.#getRowActionsButton(shareIds[0]) : null)
+					?? this.#getFilter()?.getSearch().getInput()
+					?? null
+				),
+			});
 			dialog.subscribe('onHide', () => resolve(isConfirmed));
 			dialog.show();
 		});
@@ -216,7 +268,13 @@ export class GridManager
 				{ data: { ids: shareIds } },
 			);
 
+			this.#getFocusKeeper()?.snapshot('redraw');
 			this.#getGrid()?.reload();
+			if (shareIds.length === 1 && (response.data.failed ?? []).length === 0)
+			{
+				// A single link switched off brings no summary, and the screen reader hears the result from here.
+				LiveAnnouncer.announce(phrase('BICONNECTOR_SHARE_REGISTRY_DISABLED_ARIA'), 'polite');
+			}
 			showDisableSummary(response.data, shareIds.length, {
 				getDashboardTitle: (id: number) => dashboardTitles.get(id) ?? null,
 				onRetry: (failedIds: number[]) => this.#disable(failedIds),
@@ -274,7 +332,7 @@ function buildConfirmContent(count: number): ConfirmContent
 	};
 }
 
-function createButton(text: string, style: string, onClick: () => void): Button
+function createButton(text: string, style: ButtonOptions['style'], onClick: () => void): Button
 {
 	const options: Partial<ButtonOptions> = {
 		text,

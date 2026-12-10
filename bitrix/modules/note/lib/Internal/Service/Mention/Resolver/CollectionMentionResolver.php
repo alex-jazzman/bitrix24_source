@@ -11,6 +11,7 @@ use Bitrix\Note\Internal\Mention\MentionType;
 use Bitrix\Note\Internal\Model\CollectionTable;
 use Bitrix\Note\Internal\Service\Mention\MentionEntityResolver;
 use Bitrix\Note\Internal\Service\Mention\ResolvedMention;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 
 final class CollectionMentionResolver implements MentionEntityResolver
 {
@@ -34,11 +35,14 @@ final class CollectionMentionResolver implements MentionEntityResolver
 
 		$levelMap = $isAdmin ? [] : CollectionAccessService::batchGetUserLevels($normalizedIds, $accessCodes);
 
-		// Load names; archived or missing collections are treated as deleted.
+		// Load names; archived, trashed or missing collections are treated as deleted - the token must
+		// not name a base whose card the reader may have no right to even see in the bin.
 		$rows = CollectionTable::query()
 			->setSelect(['ID', 'NAME'])
 			->whereIn('ID', $normalizedIds)
 			->where('IS_ARCHIVED', 'N')
+			->whereNull('TRASHED_AT')
+			->where('ID', '!=', TemplatesCollection::id())
 			->exec()
 		;
 		$nameMap = [];

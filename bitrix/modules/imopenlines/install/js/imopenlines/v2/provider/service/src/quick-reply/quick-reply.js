@@ -45,11 +45,11 @@ export class QuickReplyService
 			});
 	}
 
-	saveFromMessage(params: { dialogId: string, messageId: number }): Promise<boolean>
+	saveFromMessage(params: { dialogId: string, messageId: number, lineId: number }): Promise<?number>
 	{
 		return runAction(RestMethod.linesV2QuickReplySaveFromMessage, { data: params })
 			.then((result) => {
-				return result?.result === true;
+				return result?.id ?? null;
 			})
 			.catch((error) => {
 				Logger.error('Imol.QuickReply.saveFromMessage: request error', error);

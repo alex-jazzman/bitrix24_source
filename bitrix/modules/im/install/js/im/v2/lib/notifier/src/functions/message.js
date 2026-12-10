@@ -8,6 +8,10 @@ import { showNotification, type NotificationAction } from '../utils/notification
 
 const EDIT_ERROR_NOTIFICATION_ID = 'im-message-edit-error';
 const AI_TASK_REFUSAL_NOTIFICATION_ID = 'im-message-ai-task-refusal';
+const DATE_NAVIGATION_ERROR_NOTIFICATION_ID = 'im-date-navigation-error';
+
+// a balloon stands outside the tree of whoever asked for it, so a test reaches it by this locator
+const DATE_NAVIGATION_ERROR_TEST_ID = 'im-notifier-date-navigation-error';
 
 type AiTaskRefusal = {
 	code?: string | number,
@@ -38,6 +42,16 @@ const AI_TASK_REFUSALS: Map<string, AiTaskRefusalPresentation> = new Map([
 		politeness: 'assertive',
 	}],
 ]);
+
+// every failure of the jump takes the same place on screen, a later one replacing the previous
+const showDateNavigationError = (text: string): void => {
+	showNotification(text, {
+		id: DATE_NAVIGATION_ERROR_NOTIFICATION_ID,
+		testId: DATE_NAVIGATION_ERROR_TEST_ID,
+		announce: false,
+	});
+	LiveAnnouncer.announce(text, 'assertive');
+};
 
 export const MessageNotifier = {
 	onCopyComplete(): void
@@ -78,12 +92,21 @@ export const MessageNotifier = {
 		showNotification(Loc.getMessage('IM_NOTIFIER_MESSAGE_SELECT_MAIN_REACTION_COMPLETE'));
 	},
 
+	/**
+	 * A jump that could not bring its message in leaves the user where they were, so the failure is said
+	 * out loud: without it the bar of the loading blinks and nothing else happens. The refusal of the
+	 * history window of the tariff never reaches here - it is answered with the upsell of that window.
+	 */
 	handleLoadContextError(error: CallBatchError): void
 	{
 		if (error.code === ErrorCode.message.notFound)
 		{
 			this.onNotFoundError();
+
+			return;
 		}
+
+		showNotification(Loc.getMessage('IM_NOTIFIER_DEFAULT_ERROR'));
 	},
 
 	onNotFoundError(): void
@@ -106,10 +129,8 @@ export const MessageNotifier = {
 	 * whole outcome of the attempt, and the two refusals that name a cause say it instead of the
 	 * general failure. A code this client does not know keeps that general failure untouched.
 	 *
-	 * A named refusal is also announced - the balloon carries no live region, and here there is no
-	 * frame on the message to speak for it - and shown under a stable id: the slot of a chat stays
-	 * busy for hours, so a repeated attempt replaces the balloon instead of stacking a copy of it.
-	 * The announcement is what keeps a repeat perceivable all the same.
+	 * The slot of a chat stays busy for hours, so the stable id replaces the balloon on a repeated
+	 * attempt instead of stacking a copy of it.
 	 */
 	onAiTaskCreateRefusal(refusal: ?AiTaskRefusal): void
 	{
@@ -123,7 +144,7 @@ export const MessageNotifier = {
 
 		const text = Loc.getMessage(refusal.messageCount > 1 ? presentation.multiple : presentation.single);
 
-		showNotification(text, { id: AI_TASK_REFUSAL_NOTIFICATION_ID });
+		showNotification(text, { id: AI_TASK_REFUSAL_NOTIFICATION_ID, announce: false });
 		LiveAnnouncer.announce(text, presentation.politeness);
 	},
 
@@ -135,9 +156,18 @@ export const MessageNotifier = {
 
 		// the reason comes from the response and reaches the balloon as raw html, so it is encoded;
 		// the stable id keeps repeated failures from stacking up as identical notifications
-		showNotification(Text.encode(text), { id: EDIT_ERROR_NOTIFICATION_ID });
-		// the balloon is no live region, and the stable id leaves a repeated failure without any
-		// signal at all, so every failure is announced on its own
+		showNotification(Text.encode(text), { id: EDIT_ERROR_NOTIFICATION_ID, announce: false });
 		LiveAnnouncer.announce(text, 'assertive');
+	},
+
+	// only the refusal the user can act on names its cause; anything else keeps the general failure
+	onDateNavigationError(errorCode: ?(string | number)): void
+	{
+		const phraseCode = errorCode === ErrorCode.dateNavigation.messageNotFound
+			? 'IM_NOTIFIER_DATE_NAVIGATION_EMPTY_ERROR'
+			: 'IM_NOTIFIER_DATE_NAVIGATION_REQUEST_ERROR'
+		;
+
+		showDateNavigationError(Loc.getMessage(phraseCode));
 	},
 };

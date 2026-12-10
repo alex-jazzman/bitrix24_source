@@ -15,6 +15,7 @@ return [
 		'tasks.v2.core',
 		'tasks.v2.lib.id-utils',
 		'tasks.v2.model.groups',
+		'tasks.v2.provider.service.check-list-service',
 		'tasks.v2.provider.service.file-service',
 		'tasks.v2.provider.service.flow-service',
 		'tasks.v2.provider.service.relation-service',

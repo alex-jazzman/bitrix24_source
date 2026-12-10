@@ -16,6 +16,9 @@ export const SidebarDetailBlock = Object.freeze({
 	chatsWithUser: 'chatsWithUser',
 	multidialog: 'multidialog',
 	sharedLink: 'sharedLink',
+	scheduled: 'scheduled',
+	thread: 'thread',
+	threadDetail: 'threadDetail',
 	none: '',
 });
 
@@ -53,6 +56,7 @@ export const SidebarMainPanelBlock = {
 	multidialog: 'multidialog',
 	tariffLimit: 'tariffLimit',
 	collabHelpdesk: 'collabHelpdesk',
+	vibecodeAppBanner: 'vibecodeAppBanner',
 };
 
 export type SidebarMainPanelBlockType = $Keys<typeof SidebarMainPanelBlock>;

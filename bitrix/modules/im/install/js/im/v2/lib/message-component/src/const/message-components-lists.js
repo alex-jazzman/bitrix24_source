@@ -35,3 +35,7 @@ export const serverComponentList = new Set([
 export const demoComponentList = new Set([
 	MessageComponent.taskChatCreationMessage,
 ]);
+
+export const localComponentList = new Set([
+	MessageComponent.uploadLimitError,
+]);

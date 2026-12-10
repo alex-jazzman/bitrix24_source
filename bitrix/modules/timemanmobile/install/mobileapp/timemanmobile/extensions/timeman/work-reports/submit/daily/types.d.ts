@@ -30,6 +30,8 @@ type DailyReportBoxOpenReportOptions = DailyReportBoxOptions & {
 	userId?: number;
 	dateFilter?: DateFilter | null;
 	recordId?: number | null;
+	// Unix seconds of the day the report belongs to; the check-ins of the current day are counted without it.
+	dayTimestamp?: number | null;
 	data?: DailyReport;
 	// What the caller expects the report to carry: the sheet is sized by it before the report arrives.
 	reportFlags?: RecordReportPresentationFlags;
@@ -41,6 +43,7 @@ type DailyReportBoxFetchOptions = {
 	userId?: number;
 	dateFilter?: DateFilter | null;
 	recordId?: number | null;
+	dayTimestamp?: number | null;
 };
 
 type CreateContainerComponentParams = {
@@ -51,6 +54,7 @@ type CreateReportComponentParams = {
 	userId?: number;
 	dateFilter?: DateFilter | null;
 	recordId?: number | null;
+	dayTimestamp?: number | null;
 	data?: DailyReport | null;
 	reportFlags?: RecordReportPresentationFlags;
 	initialHeight: number;

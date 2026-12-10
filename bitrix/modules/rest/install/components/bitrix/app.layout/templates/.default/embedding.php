@@ -17,6 +17,7 @@ if(!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED !== true)
 
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\UI\Extension;
+use Bitrix\Main\Web\Uri;
 
 Loc::loadMessages(__FILE__);
 Extension::load(['ui.design-tokens']);
@@ -51,6 +52,11 @@ $actionUrl = $arResult['EMBEDDING_ACTION_URL'];
 $frameName = $arResult['EMBEDDING_FRAME_NAME'];
 $isNonDefaultPlacement = $arResult['EMBEDDING_IS_NON_DEFAULT_PLACEMENT'];
 $frameStyle = $arResult['EMBEDDING_FRAME_STYLE'];
+$actionUri = (new Uri($actionUrl))->withUserInfo('');
+$frameOrigin = $actionUri->getHost()
+	? htmlspecialcharsbx($actionUri->getScheme() . '://' . $actionUri->getAuthority())
+	: ''
+;
 
 if ($isNonDefaultPlacement)
 {
@@ -80,7 +86,7 @@ if ($isNonDefaultPlacement)
 	id="appframe_layout_<?=$appSid?>"<?php if (!empty($frameStyle)) echo ' style="' . implode(';', $frameStyle) . '"'?>
 	class="app-frame-layout<?=$isNonDefaultPlacement ? '' : ' app-frame-layout-default'?>"
 >
-	<iframe id="appframe_<?=$appSid?>" name="<?=htmlspecialcharsbx($frameName)?>" frameborder="0" class="app-frame app-loading" allow="geolocation *; microphone *; camera *; autoplay *;"></iframe>
+	<iframe id="appframe_<?=$appSid?>" name="<?=htmlspecialcharsbx($frameName)?>" frameborder="0" class="app-frame app-loading" allow="geolocation *; microphone *; camera *; autoplay *;<?php if ($frameOrigin): ?> local-network-access <?=$frameOrigin?>; local-network <?=$frameOrigin?>; loopback-network <?=$frameOrigin?>;<?php endif ?>"></iframe>
 	<div id="appframe_loading_<?=$appSid?>" class="app-loading-msg"<?php if (isset($arParams['SHOW_LOADER']) && $arParams['SHOW_LOADER'] === 'N'): ?> style="display: none;"<?php endif; ?>>
 		<?=Loc::getMessage('REST_AL_EMBEDDING_LOADING')?>
 	</div>

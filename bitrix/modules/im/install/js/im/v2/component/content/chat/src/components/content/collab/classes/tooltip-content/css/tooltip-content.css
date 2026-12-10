@@ -28,12 +28,12 @@
 
 .bx-im-collab-tooltip__icon.--add-to-chat {
 	height: 116px;
-	background-image: url('./images/add-to-chat.svg');
+	background-image: url('./images/add-to-chat.svg?no-inline');
 }
 
 .bx-im-collab-tooltip__icon.--collab-entities {
 	height: 113px;
-	background-image: url('./images/collab-entities.svg');
+	background-image: url('./images/collab-entities.svg?no-inline');
 }
 
 .bx-im-collab-tooltip__title-container {

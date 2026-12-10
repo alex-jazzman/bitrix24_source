@@ -251,11 +251,19 @@ class TrackedObject extends BaseObject
 
 		$search = $search ?: '';
 		$searchFilterBuilder = new Disk\Search\SearchFilterBuilder();
-		$filter = $searchFilterBuilder->buildFilter($search);
+		$searchFilter = $searchFilterBuilder->buildFilter($search);
 
-		$filter['=TRACKED_OBJECT.USER_ID'] = $currentUser->getId();
-		$filter['=DELETED_TYPE'] = Disk\Internals\ObjectTable::DELETED_TYPE_NONE;
-		$filter['=TYPE'] = Disk\Internals\ObjectTable::TYPE_FILE;
+		$filter = [
+			'=TRACKED_OBJECT.USER_ID' => $currentUser->getId(),
+			'=DELETED_TYPE' => Disk\Internals\ObjectTable::DELETED_TYPE_NONE,
+			'=TYPE' => Disk\Internals\ObjectTable::TYPE_FILE,
+		];
+		// Nested, so that the LOGIC of a search filter stays inside it: merged into the top level it would turn
+		// the owner of the tracked objects into an alternative of the search.
+		if ($searchFilter !== [])
+		{
+			$filter[] = $searchFilter;
+		}
 
 		$idParameters = [
 			'select' => ['ID', 'TRACKED_OBJECT_ID' => 'TRACKED_OBJECT.ID'],
@@ -343,20 +351,13 @@ class TrackedObject extends BaseObject
 		];
 	}
 
-	public function renameAction(Disk\Document\TrackedObject $object, $newName, $autoCorrect = false)
+	public function renameAction(Disk\Document\TrackedObject $object, $newName, $autoCorrect = true)
 	{
 		return $this->rename($object->getFile(), $newName, $autoCorrect);
 	}
 
 	public function generateExternalLinkAction(Disk\Document\TrackedObject $object)
 	{
-		if (!$this->checkExternalLinkFeature($object->getFile()))
-		{
-			$this->addError(new Error('Could not generate external link. Feature is disabled by tarif.'));
-
-			return null;
-		}
-
 		return $this->extendExternalLinkResponse(
 			$this->generateExternalLink($object->getFile()),
 			$object,
@@ -366,6 +367,11 @@ class TrackedObject extends BaseObject
 	public function disableExternalLinkAction(Disk\Document\TrackedObject $object)
 	{
 		return $this->disableExternalLink($object->getFile());
+	}
+
+	protected function canManageExternalLink(Disk\BaseObject $object): bool
+	{
+		return $this->externalLinkAccessService->canManageExternalLink($object, true);
 	}
 
 	public function getExternalLinkAction(Disk\Document\TrackedObject $object)

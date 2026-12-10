@@ -36,6 +36,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	class Tasks extends ui_vue3_vuex.BuilderEntityModel {
 		static createWithVariables(params) {
 			return Tasks.create().setVariables({
+				currentUserId: params.currentUser.id,
 				stateFlags: params.stateFlags,
 				deadlineUserOption: params.deadlineUserOption
 			});
@@ -62,6 +63,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				maxDeadlineChanges: null,
 				requireDeadlineChangeReason: false
 			});
+			const currentUserId = this.getVariable('currentUserId', 0);
 			return {
 				id: 0,
 				groupId: 0,
@@ -70,7 +72,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				description: '',
 				descriptionChecksum: '',
 				forceUpdateDescription: false,
-				creatorId: 0,
+				creator: {
+					id: currentUserId,
+					isDeleted: false
+				},
 				createdTs: Date.now(),
 				changedTs: Date.now(),
 				activityTs: Date.now(),
@@ -78,6 +83,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				isForNewUser: false,
 				deadlineTs: 0,
 				deadlineAfter: null,
+				deadlineManuallySet: false,
 				startPlanTs: null,
 				endPlanTs: null,
 				fileIds: [],
@@ -86,6 +92,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				storyPoints: '',
 				epicId: 0,
 				canCreateEpic: false,
+				placement: 'none',
+				hasActiveSprint: false,
 				canUpdateScrumFields: false,
 				accomplicesIds: [],
 				auditorsIds: [],
@@ -136,7 +144,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				isMuted: false,
 				requireResult: stateFlags.defaultRequireResult,
 				userFields: [],
-				permissions: null
+				permissions: null,
+				replicateTemplateDeleted: false
 			};
 		}
 		getGetters() {

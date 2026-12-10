@@ -279,11 +279,30 @@ export default class PopupHelper
 			<div class="landing-sites__popup-image"></div>
 		`;
 
-		new QRCode(node, {
-			text: this.fullUrl,
-			width: 250,
-			height: 250,
-		});
+		try
+		{
+			new QRCode(node, {
+				text: this.fullUrl,
+				width: 250,
+				height: 250,
+			});
+		}
+		catch
+		{
+			Dom.clean(node);
+			// The test order step has no other link to the site, and the text must not be clipped by the image box.
+			Dom.style(node, { width: 'auto', height: 'auto' });
+			Dom.append(Tag.render`
+				<div class="landing-sites__popup-text">
+					${Loc.getMessage('LANDING_SITE_TILE_POPUP_QR_UNAVAILABLE')}
+				</div>
+			`, node);
+			Dom.append(Dom.create('a', {
+				attrs: { href: this.fullUrl, target: '_blank', rel: 'noopener' },
+				style: { overflowWrap: 'anywhere' },
+				text: this.url,
+			}), node);
+		}
 
 		return node;
 	}

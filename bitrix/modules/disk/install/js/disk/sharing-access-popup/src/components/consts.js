@@ -65,6 +65,11 @@ export const SWITCHER_OPTIONS = {
 	useAirDesign: true,
 };
 
+export function buildAccessibleSwitcherOptions(labelId)
+{
+	return { ...SWITCHER_OPTIONS, accessible: true, ariaLabelledBy: labelId };
+}
+
 export const TYPE_FILE_DOCUMENT = 4;
 export const TYPE_FILE_BOARD = 12;
 export const HELP_DESK_SLIDER_CODE_DESCRIPTION = '25483894';

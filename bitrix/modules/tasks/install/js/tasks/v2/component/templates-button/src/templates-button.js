@@ -1,7 +1,7 @@
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { BMenu, type MenuItemOptions, type MenuOptions } from 'ui.system.menu.vue';
 import { Event } from 'main.core';
-import { EventEmitter } from 'main.core.events';
+import { EventEmitter, type BaseEvent } from 'main.core.events';
 import 'ui.icon-set.outline';
 
 import { TaskModel } from 'tasks.task-model';
@@ -120,6 +120,15 @@ export const TemplatesButton = {
 					},
 				],
 				preselectedItems: this.task.templateId ? [[EntitySelectorEntity.TemplateCommon, this.task.templateId]] : [],
+				events: {
+					'Item:onBeforeDeselect': (event: BaseEvent): void => {
+						if (event.getData().node)
+						{
+							event.preventDefault();
+							this.dialog.hide();
+						}
+					},
+				},
 				popupOptions: {
 					className: 'popup-window_entity-picker-no-check',
 					events: {

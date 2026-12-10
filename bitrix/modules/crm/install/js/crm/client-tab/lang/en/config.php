@@ -1,0 +1,22 @@
+<?php
+$MESS['CRM_CLIENT_TAB_ACTION_ERROR'] = 'Cannot complete action. Please try again.';
+$MESS['CRM_CLIENT_TAB_BIND_AFTER_CREATE_FAILED'] = 'The contact has been created but not linked to this item. Click "Link contact" or #LINK_START#open the contact#LINK_END#.';
+$MESS['CRM_CLIENT_TAB_BIND_AFTER_CREATE_FAILED_COMPANIES'] = 'The company has been created but not linked to this item. To link it, click "Link company" or #LINK_START#open the company#LINK_END#.';
+$MESS['CRM_CLIENT_TAB_BIND_DIALOG_APPLY'] = 'Link';
+$MESS['CRM_CLIENT_TAB_CONFIRM_DISCARD_CANCEL'] = 'Cancel';
+$MESS['CRM_CLIENT_TAB_CONFIRM_DISCARD_OK'] = 'Discard';
+$MESS['CRM_CLIENT_TAB_CONFIRM_DISCARD_TEXT'] = 'Unsaved changes in the "#FIELD#" field will be lost.';
+$MESS['CRM_CLIENT_TAB_CONFIRM_DISCARD_TEXT_NO_FIELD'] = 'Unsaved changes to the field will be lost.';
+$MESS['CRM_CLIENT_TAB_CONFIRM_DISCARD_TITLE'] = 'Discard changes to the "#FIELD#" field';
+$MESS['CRM_CLIENT_TAB_CONFIRM_DISCARD_TITLE_NO_FIELD'] = 'Discard field changes';
+$MESS['CRM_CLIENT_TAB_CONFIRM_UNBIND_CANCEL'] = 'Cancel';
+$MESS['CRM_CLIENT_TAB_CONFIRM_UNBIND_OK'] = 'Unlink';
+$MESS['CRM_CLIENT_TAB_CONFIRM_UNBIND_TEXT'] = 'The contacts will remain in CRM. Only their links to this item will be removed.';
+$MESS['CRM_CLIENT_TAB_CONFIRM_UNBIND_TEXT_COMPANIES'] = 'The companies will stay in CRM. Only their links to this item will be removed.';
+$MESS['CRM_CLIENT_TAB_CONFIRM_UNBIND_TITLE'] = 'Unlink selected contacts';
+$MESS['CRM_CLIENT_TAB_CONFIRM_UNBIND_TITLE_COMPANIES'] = 'Unlink selected companies';
+$MESS['CRM_CLIENT_TAB_FIELD_CHANGES_RESET'] = 'Unsaved changes to the field have been discarded.';
+$MESS['CRM_CLIENT_TAB_FIELD_LOCK_HINT'] = 'This field is unavailable while contact links are being updated.';
+$MESS['CRM_CLIENT_TAB_FIELD_LOCK_HINT_COMPANIES'] = 'This field is unavailable while company links are being updated.';
+$MESS['CRM_CLIENT_TAB_FIELD_REFRESH_FAILED'] = 'Could not refresh field.';
+$MESS['CRM_CLIENT_TAB_FIELD_REFRESH_RETRY'] = 'Try again';

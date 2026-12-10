@@ -1,5 +1,7 @@
+import { Type } from 'main.core';
 import { normalizeDocumentForStore, sortDocuments } from '../shared/document-utils';
 import { PAGE_SIZE } from '../shared/constants';
+import { favoriteKey } from '../shared/keys';
 import type { SidebarDocument } from '../../../type';
 import type { SidebarApi } from '../../../services/sidebar-api';
 import type { SidebarStoreQueries } from '../queries/create-sidebar-store-queries';
@@ -13,8 +15,8 @@ export class SidebarDocumentActions
 	#normalizeParentId: (value: mixed) => number | null;
 	#setBranchDocs: (collectionId: number, parentId: number | null, list: SidebarDocument[]) => void;
 	#removeBranch: (collectionId: number, parentId: number | null) => void;
-	#setError: (message: string) => void;
-	#patchFavoriteTitle: (entityType: string, entityId: number, title: mixed) => boolean;
+	#setError: (message: string, retry?: () => Promise<unknown>, error?: unknown) => void;
+	#patchFavorite: (entityType: string, entityId: number, fields: { title?: mixed, emoji?: mixed }) => boolean;
 
 	constructor({
 		api,
@@ -25,7 +27,7 @@ export class SidebarDocumentActions
 		setBranchDocs,
 		removeBranch,
 		setError,
-		patchFavoriteTitle = () => false,
+		patchFavorite = () => false,
 	}: {
 		api: SidebarApi,
 		state: Object,
@@ -34,8 +36,8 @@ export class SidebarDocumentActions
 		normalizeParentId: (value: mixed) => number | null,
 		setBranchDocs: (collectionId: number, parentId: number | null, list: SidebarDocument[]) => void,
 		removeBranch: (collectionId: number, parentId: number | null) => void,
-		setError: (message: string) => void,
-		patchFavoriteTitle?: (entityType: string, entityId: number, title: mixed) => boolean,
+		setError: (message: string, retry?: () => Promise<unknown>, error?: unknown) => void,
+		patchFavorite?: (entityType: string, entityId: number, fields: { title?: mixed, emoji?: mixed }) => boolean,
 	})
 	{
 		this.#api = api;
@@ -44,7 +46,7 @@ export class SidebarDocumentActions
 		this.#keyOf = keyOf;
 		this.#normalizeParentId = normalizeParentId;
 		this.#setBranchDocs = setBranchDocs;
-		this.#patchFavoriteTitle = patchFavoriteTitle;
+		this.#patchFavorite = patchFavorite;
 		this.#removeBranch = removeBranch;
 		this.#setError = setError;
 	}
@@ -139,6 +141,12 @@ export class SidebarDocumentActions
 		}
 	}
 
+	/**
+	 * A parent carries two marks of its branch: whether anything lies inside, and how many. The row of
+	 * the sidebar only ever asks the first, but the same node is drawn as a card in the block of nested
+	 * documents, and the sole of a card prints the number - so the two are written together. Left to
+	 * the server alone, the number came back only with the next reload of the page.
+	 */
 	#setParentHasChildren(collectionId: number, parentId: number | null, value: boolean): void
 	{
 		const normalizedParentId = this.#normalizeParentId(parentId);
@@ -147,13 +155,49 @@ export class SidebarDocumentActions
 			return;
 		}
 
-		const changed = this.#updateDocumentInCollection(collectionId, (doc) => {
-			if (Number(doc.id) !== Number(normalizedParentId) || Boolean(doc.hasChildren) === Boolean(value))
+		const hasChildren = Boolean(value);
+		this.#updateDocumentInCollection(collectionId, (doc) => {
+			if (Number(doc.id) !== Number(normalizedParentId))
 			{
 				return doc;
 			}
 
-			return { ...doc, hasChildren: Boolean(value) };
+			// Nothing inside means nothing to count; "there are some" says nothing about how many, so
+			// the number already known stays as it is.
+			const childCount = hasChildren ? (Number(doc.childCount) || 0) : 0;
+			if (Boolean(doc.hasChildren) === hasChildren && (Number(doc.childCount) || 0) === childCount)
+			{
+				return doc;
+			}
+
+			return { ...doc, hasChildren, childCount };
+		});
+	}
+
+	// One document more or less inside the parent. The count never goes below zero: a branch whose
+	// number was never read answers zero, and a removal out of it must not turn that into a negative.
+	#shiftParentChildCount(collectionId: number, parentId: number | null, delta: number): void
+	{
+		const normalizedParentId = this.#normalizeParentId(parentId);
+		if (normalizedParentId === null || delta === 0)
+		{
+			return;
+		}
+
+		this.#updateDocumentInCollection(collectionId, (doc) => {
+			if (Number(doc.id) !== Number(normalizedParentId))
+			{
+				return doc;
+			}
+
+			const current = Number(doc.childCount) || 0;
+			const next = Math.max(0, current + delta);
+			if (next === current)
+			{
+				return doc;
+			}
+
+			return { ...doc, childCount: next, hasChildren: next > 0 };
 		});
 	}
 
@@ -171,10 +215,18 @@ export class SidebarDocumentActions
 		}
 
 		const parentId = this.#normalizeParentId(normalized.parentId);
+		// A document the store has never seen is one more inside its parent; an upsert of one it
+		// already holds is the same document arriving twice and changes no count. Asked before the
+		// branch is touched, while the answer still describes the state the parent's number was read in.
+		const isNewToStore = !this.#queries.isDocumentLoadedAnywhere(Number(normalized.id));
 		if (!this.#queries.isBranchLoaded(normalized.collectionId, parentId) && !options.forceCreateBranch)
 		{
 			if (parentId !== null)
 			{
+				if (isNewToStore)
+				{
+					this.#shiftParentChildCount(normalized.collectionId, parentId, 1);
+				}
 				this.#setParentHasChildren(normalized.collectionId, parentId, true);
 			}
 
@@ -196,6 +248,10 @@ export class SidebarDocumentActions
 		this.#setBranchDocs(normalized.collectionId, parentId, sortDocuments(docs));
 		if (parentId !== null)
 		{
+			if (isNewToStore)
+			{
+				this.#shiftParentChildCount(normalized.collectionId, parentId, 1);
+			}
 			this.#setParentHasChildren(normalized.collectionId, parentId, true);
 		}
 
@@ -204,6 +260,7 @@ export class SidebarDocumentActions
 
 	// Applies a documentUpdate push payload to local docs. Idempotent:
 	// patches by id across every loaded branch via updateDocumentLocal.
+	// A push names only what changed: a rename carries no emoji, an emoji change carries no title.
 	applyDocumentUpdate(params: Object): boolean
 	{
 		if (!params || typeof params !== 'object')
@@ -222,6 +279,12 @@ export class SidebarDocumentActions
 		{
 			patch.title = params.title;
 		}
+
+		if ('emoji' in params)
+		{
+			patch.emoji = Type.isStringFilled(params.emoji) ? params.emoji : null;
+		}
+
 		if (Object.keys(patch).length === 0)
 		{
 			return false;
@@ -235,7 +298,9 @@ export class SidebarDocumentActions
 
 	// forceCreateBranch is intentionally absent: materialising a collapsed
 	// branch from a single sibling would mask the rest until full reload.
-	applyDocumentCreate(params: Object): boolean
+	// A document created next to a sibling (a copy under its original) moves the rows below it: their new
+	// places come with the payload, or - too many to name - requestRefetch asks to re-read the branch.
+	applyDocumentCreate(params: Object): boolean | Promise<boolean>
 	{
 		if (!params || typeof params !== 'object')
 		{
@@ -254,9 +319,20 @@ export class SidebarDocumentActions
 		}
 
 		const parentId = this.#normalizeParentId(params.parentId);
+		if (params.requestRefetch === true && this.#queries.isBranchLoaded(collectionId, parentId))
+		{
+			return this.#refetchBranch(collectionId, parentId);
+		}
+
+		if (Array.isArray(params.affectedPositions) && params.affectedPositions.length > 0)
+		{
+			this.applyDocumentPositions(params.affectedPositions);
+		}
+
 		const position = Number.isFinite(Number(params.position)) ? Number(params.position) : 0;
 		const title = typeof params.title === 'string' ? params.title : '';
 		const hasChildren = params.hasChildren === true;
+		const emoji = Type.isStringFilled(params.emoji) ? params.emoji : null;
 
 		const inserted = this.insertDocumentLocal({
 			id: documentId,
@@ -264,10 +340,34 @@ export class SidebarDocumentActions
 			parentId,
 			position,
 			title,
+			emoji,
 			hasChildren,
 		});
 
 		return inserted !== null;
+	}
+
+	async #refetchBranch(collectionId: number, parentId: number | null): Promise<boolean>
+	{
+		// A load already under way may have been answered before the new document existed, and
+		// loadDocuments() would hand back that answer: let it land, then read the branch once more.
+		const pending = this.#state.docsRequestByParent[this.#keyOf(collectionId, parentId)];
+		if (pending)
+		{
+			try
+			{
+				await pending;
+			}
+			catch
+			{
+				// The caller of that load reports its failure; the read below is the one that counts.
+			}
+		}
+
+		this.invalidateBranch(collectionId, parentId);
+		await this.loadDocuments(collectionId, parentId, false);
+
+		return true;
 	}
 
 	// Applies a documentRestore push payload. Idempotent:
@@ -295,6 +395,7 @@ export class SidebarDocumentActions
 		const position = Number.isFinite(Number(params.position)) ? Number(params.position) : 0;
 		const title = typeof params.title === 'string' ? params.title : '';
 		const hasChildren = params.hasChildren === true;
+		const emoji = Type.isStringFilled(params.emoji) ? params.emoji : null;
 
 		const inserted = this.insertDocumentLocal(
 			{
@@ -303,12 +404,30 @@ export class SidebarDocumentActions
 				parentId,
 				position,
 				title,
+				emoji,
 				hasChildren,
 			},
 			{ forceCreateBranch: true },
 		);
 
 		return inserted !== null;
+	}
+
+	// The base came back out of the bin and its documents came back with it. Their titles and places
+	// are not in the payload, and what stayed in the bin is not either, so the tree is re-read rather
+	// than patched.
+	async applyCollectionTreeRestore(params: Object): Promise<boolean>
+	{
+		const collectionId = Number(params?.collectionId);
+		if (!Number.isFinite(collectionId) || collectionId <= 0)
+		{
+			return false;
+		}
+
+		this.invalidateCollectionTree(collectionId);
+		await this.loadDocuments(collectionId, null, false);
+
+		return true;
 	}
 
 	// Applies a documentArchive / documentDelete push payload. Both events
@@ -451,6 +570,18 @@ export class SidebarDocumentActions
 		const toParentId = this.#normalizeParentId(params.parentId);
 		const fromParentId = this.#normalizeParentId(params.fromParentId);
 
+		// The nested articles stayed and rose to the place the article left: what the article held is gone.
+		if (params.childrenLifted === true)
+		{
+			this.invalidateBranch(fromCollectionId, documentId);
+			if (fromCollectionId !== toCollectionId)
+			{
+				this.invalidateBranch(toCollectionId, documentId);
+			}
+
+			delete this.#state.expandedDocs[documentId];
+		}
+
 		if (params.requestRefetch === true)
 		{
 			this.invalidateBranch(fromCollectionId, fromParentId);
@@ -475,6 +606,7 @@ export class SidebarDocumentActions
 			parentId: toParentId,
 			position: Number.isFinite(Number(params.position)) ? Number(params.position) : 0,
 			title: typeof params.title === 'string' ? params.title : '',
+			emoji: Type.isStringFilled(params.emoji) ? params.emoji : null,
 			hasChildren: Boolean(params.hasChildren),
 		};
 
@@ -542,9 +674,14 @@ export class SidebarDocumentActions
 			changed = true;
 		}
 
-		// The favorites block reads its own list, so its copy of the title lives outside the branches
-		// above - and an object can be in the block while no loaded branch of the tree holds it.
-		const favoriteChanged = this.#patchFavoriteTitle('document', normalizedDocId, patch.title);
+		// The favorites block reads its own list, so its copy of the title and the emoji lives outside the
+		// branches above - and an object can be in the block while no loaded branch of the tree holds it.
+		const favoriteFields = { title: patch.title };
+		if ('emoji' in patch)
+		{
+			favoriteFields.emoji = patch.emoji;
+		}
+		const favoriteChanged = this.#patchFavorite('document', normalizedDocId, favoriteFields);
 
 		return changed || favoriteChanged;
 	}
@@ -567,6 +704,12 @@ export class SidebarDocumentActions
 		const descendants = this.#collectLoadedDescendantIds(normalizedCollectionId, normalizedDocId);
 		const idsToDelete = new Set([normalizedDocId, ...descendants]);
 		const keyPrefix = `${normalizedCollectionId}:`;
+		// Only this document counts against the parent - the descendants going with it were never
+		// inside it. Asked before the branches are swept, while the document is still there to find.
+		const wasLoadedChild = this.#queries
+			.getChildren(normalizedCollectionId, normalizedParentId)
+			.some((item) => Number(item.id) === normalizedDocId)
+		;
 		let removed = false;
 
 		for (const [key, docs] of Object.entries(this.#state.docsByParent))
@@ -595,6 +738,10 @@ export class SidebarDocumentActions
 
 		if (removed)
 		{
+			if (wasLoadedChild)
+			{
+				this.#shiftParentChildCount(normalizedCollectionId, normalizedParentId, -1);
+			}
 			this.#handleParentBecameEmpty(normalizedCollectionId, normalizedParentId);
 		}
 
@@ -660,10 +807,22 @@ export class SidebarDocumentActions
 
 		this.#insertDocumentIntoBranch(nextDoc, toCollection, toParent, placement, targetId);
 
+		// A move is one document leaving a parent for another, so both counters move with it.
+		// Reordering inside the same parent moves nothing: the branch keeps every document it had.
+		const parentChanged = collectionChanged || fromParent !== toParent;
+		if (parentChanged)
+		{
+			this.#shiftParentChildCount(fromCollection, fromParent, -1);
+		}
+
 		this.#handleParentBecameEmpty(fromCollection, fromParent);
 
 		if (toParent !== null)
 		{
+			if (parentChanged)
+			{
+				this.#shiftParentChildCount(toCollection, toParent, 1);
+			}
 			this.#setParentHasChildren(toCollection, toParent, true);
 		}
 
@@ -837,8 +996,23 @@ export class SidebarDocumentActions
 
 		this.#setParentHasChildren(normalizedCollectionId, normalizedParentId, false);
 		delete this.#state.expandedDocs[normalizedParentId];
+		this.#collapseInFavoriteBranches(normalizedParentId);
 
 		return true;
+	}
+
+	// Branches of the favorites block keep their own expansion, one flag per place: `<scope>/document:<id>`
+	// (see favoriteExpandKey). A top-level row of the block has no scope and is left as it is.
+	#collapseInFavoriteBranches(docId: number): void
+	{
+		const suffix = `/${favoriteKey('document', docId)}`;
+		for (const key of Object.keys(this.#state.favoritesExpanded))
+		{
+			if (key.endsWith(suffix))
+			{
+				delete this.#state.favoritesExpanded[key];
+			}
+		}
 	}
 
 	#insertDocumentIntoBranch(
@@ -922,7 +1096,11 @@ export class SidebarDocumentActions
 		}
 		catch (error)
 		{
-			this.#setError(error?.message || 'Documents loading failed');
+			this.#setError(
+				error?.message || 'Documents loading failed',
+				() => this.loadDocuments(collectionId, parentId, append),
+				error,
+			);
 		}
 		finally
 		{

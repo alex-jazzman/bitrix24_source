@@ -4,6 +4,30 @@ this.BX.Sign = this.BX.Sign || {};
 (function (exports, main_core, sign_type, ui_notification, ui_sidepanelContent) {
 	'use strict';
 
+	const ENCODED_FILE_NAME_PATTERN = /filename\*=utf-8''([^;]+)/i;
+	const QUOTED_FILE_NAME_PATTERN = /filename="([^"]*)"/i;
+	function decodeFileName(encodedFileName) {
+		if (!main_core.Type.isStringFilled(encodedFileName)) {
+			return null;
+		}
+		try {
+			return decodeURIComponent(encodedFileName.trim());
+		} catch {
+			return null;
+		}
+	}
+	function getFileNameFromContentDisposition(contentDisposition) {
+		if (!main_core.Type.isStringFilled(contentDisposition)) {
+			return null;
+		}
+		const encodedFileName = decodeFileName(contentDisposition.match(ENCODED_FILE_NAME_PATTERN)?.[1]);
+		if (main_core.Type.isStringFilled(encodedFileName)) {
+			return encodedFileName;
+		}
+		const quotedFileName = contentDisposition.match(QUOTED_FILE_NAME_PATTERN)?.[1];
+		return main_core.Type.isStringFilled(quotedFileName) ? quotedFileName : null;
+	}
+
 	function isFilledMessage(message) {
 		return main_core.Type.isString(message) && message.trim() !== '';
 	}
@@ -29,7 +53,32 @@ this.BX.Sign = this.BX.Sign || {};
 	}
 
 	const SIGN_CLIENT_CONNECTION_ERROR_CODE = 'SIGN_CLIENT_CONNECTION_ERROR';
-	async function request(method, endpoint, data, notifyError = true) {
+	const AJAX_CONTROLLER_URL = '/bitrix/services/main/ajax.php';
+	const DOWNLOAD_FRAME_TTL = 5 * 60 * 1000;
+	let downloadFrameSequence = 0;
+	// How many entities of the set the answer leaves out. It travels with the file so that the
+	// caller needs no second call to warn about them.
+	const SKIPPED_COUNT_HEADER = 'X-Sign-Skipped-Count';
+	function notify(content) {
+		ui_notification.UI.Notification.Center.notify({
+			content: main_core.Text.encode(content),
+			autoHideDelay: 4000
+		});
+	}
+	function showClientConnectionError() {
+		const stub = new ui_sidepanelContent.StubNotAvailable({
+			title: main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_CLIENT_CONNECTION_TITLE'),
+			desc: main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_CLIENT_CONNECTION_DESC'),
+			type: ui_sidepanelContent.StubType.noConnection,
+			link: {
+				text: main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_CLIENT_CONNECTION_LINK_TEXT'),
+				value: '18740976',
+				type: ui_sidepanelContent.StubLinkType.helpdesk
+			}
+		});
+		stub.openSlider();
+	}
+	async function request(method, endpoint, data, notifyError = true, suppressErrorNotification = null) {
 		const config = {
 			method
 		};
@@ -54,6 +103,9 @@ this.BX.Sign = this.BX.Sign || {};
 			if (!notifyError) {
 				return ex;
 			}
+			if (suppressErrorNotification?.(ex) === true) {
+				throw ex;
+			}
 			const {
 				message = `Error in ${endpoint}`,
 				errors = []
@@ -61,17 +113,7 @@ this.BX.Sign = this.BX.Sign || {};
 			const sortedErrors = getSortedErrors(errors, SIGN_CLIENT_CONNECTION_ERROR_CODE);
 			const errorCode = sortedErrors[0]?.code ?? '';
 			if (errorCode === SIGN_CLIENT_CONNECTION_ERROR_CODE) {
-				const stub = new ui_sidepanelContent.StubNotAvailable({
-					title: main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_CLIENT_CONNECTION_TITLE'),
-					desc: main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_CLIENT_CONNECTION_DESC'),
-					type: ui_sidepanelContent.StubType.noConnection,
-					link: {
-						text: main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_CLIENT_CONNECTION_LINK_TEXT'),
-						value: '18740976',
-						type: ui_sidepanelContent.StubLinkType.helpdesk
-					}
-				});
-				stub.openSlider();
+				showClientConnectionError();
 				throw ex;
 			}
 			if (errorCode === 'LICENSE_LIMITATIONS') {
@@ -86,7 +128,7 @@ this.BX.Sign = this.BX.Sign || {};
 				});
 				stub.openSlider();
 
-				//close previous slider (with editor)
+				// close previous slider (with editor)
 				const slider = BX.SidePanel.Instance.getTopSlider();
 				const onSliderCloseHandler = e => {
 					if (slider !== e.getSlider()) {
@@ -108,16 +150,201 @@ this.BX.Sign = this.BX.Sign || {};
 				top.BX.UI.InfoHelper.show('limit_office_e_signature');
 				throw ex;
 			}
-			const content = getErrorMessage(sortedErrors, main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_COMMON'), message);
-			ui_notification.UI.Notification.Center.notify({
-				content: main_core.Text.encode(content),
-				autoHideDelay: 4000
-			});
+			notify(getErrorMessage(sortedErrors, main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_COMMON'), message));
 			throw ex;
 		}
 	}
-	function post(endpoint, data = null, notifyError = true) {
-		return request('POST', endpoint, data, notifyError);
+	function post(endpoint, data = null, notifyError = true, suppressErrorNotification = null) {
+		return request('POST', endpoint, data, notifyError, suppressErrorNotification);
+	}
+	function createDownloadForm(endpoint, frameName) {
+		return main_core.Dom.create('form', {
+			attrs: {
+				method: 'post',
+				action: `${AJAX_CONTROLLER_URL}?action=${encodeURIComponent(endpoint)}`,
+				target: frameName
+			},
+			style: {
+				display: 'none'
+			}
+		});
+	}
+	function postDownload(endpoint, data) {
+		downloadFrameSequence += 1;
+		const frameName = `sign-download-${Date.now()}-${downloadFrameSequence}`;
+		const frame = main_core.Dom.create('iframe', {
+			attrs: {
+				name: frameName,
+				title: '',
+				'aria-hidden': 'true'
+			},
+			style: {
+				display: 'none'
+			}
+		});
+		const form = createDownloadForm(endpoint, frameName);
+		const appendField = (name, value) => {
+			const field = main_core.Dom.create('input', {
+				attrs: {
+					type: 'hidden',
+					name,
+					value: String(value)
+				}
+			});
+			main_core.Dom.append(field, form);
+			return field;
+		};
+		const csrfField = appendField('sessid', main_core.Loc.getMessage('bitrix_sessid'));
+		Object.entries(data).forEach(([name, value]) => {
+			if (main_core.Type.isArray(value)) {
+				value.forEach(item => appendField(`${name}[]`, item));
+				return;
+			}
+			appendField(name, value);
+		});
+		let cleanupTimeout = null;
+		const cleanup = () => {
+			if (cleanupTimeout !== null) {
+				clearTimeout(cleanupTimeout);
+			}
+			main_core.Event.unbind(frame, 'load', onFrameLoad);
+			main_core.Dom.remove(form);
+			main_core.Dom.remove(frame);
+		};
+		let csrfWasRetried = false;
+		const onFrameLoad = () => {
+			let responseText = '';
+			try {
+				responseText = frame.contentDocument?.body?.textContent?.trim() ?? '';
+			} catch {
+				responseText = 'unreadable response';
+			}
+
+			// The initial about:blank document and a successful attachment have no response body.
+			if (responseText === '') {
+				return;
+			}
+			let errors = [];
+			try {
+				const response = JSON.parse(responseText);
+				errors = main_core.Type.isArray(response?.errors) ? response.errors : [];
+			} catch {
+				// A non-JSON response is still a failed download and needs a common error notification.
+			}
+			const rotatedCsrfToken = getRotatedCsrfToken(errors);
+			if (!csrfWasRetried && rotatedCsrfToken !== null) {
+				csrfWasRetried = true;
+				main_core.Loc.setMessage('bitrix_sessid', rotatedCsrfToken);
+				csrfField.value = rotatedCsrfToken;
+				csrfField.setAttribute('value', rotatedCsrfToken);
+				if (frame.contentDocument?.body) {
+					frame.contentDocument.body.textContent = '';
+				}
+				form.submit();
+				return;
+			}
+			const sortedErrors = getSortedErrors(errors, SIGN_CLIENT_CONNECTION_ERROR_CODE);
+			notify(getErrorMessage(sortedErrors, main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_COMMON'), `Error in ${endpoint}`));
+			cleanup();
+		};
+		main_core.Event.bind(frame, 'load', onFrameLoad);
+		main_core.Dom.append(frame, document.body);
+		main_core.Dom.append(form, document.body);
+		form.submit();
+		cleanupTimeout = setTimeout(cleanup, DOWNLOAD_FRAME_TTL);
+	}
+
+	// The file of a successful answer always comes as an attachment: Content-Disposition is set by
+	// \CFile::viewByUser for every Engine\Response\File. Anything else - an error json, a page of an
+	// intermediate node, the output of a fatal error - is not the file that was asked for.
+	function isAttachment(response) {
+		return (response.headers.get('Content-Disposition') ?? '').trim().toLowerCase().startsWith('attachment');
+	}
+	function getSkippedCount(response) {
+		const count = Number.parseInt(response.headers.get(SKIPPED_COUNT_HEADER) ?? '', 10);
+		return Number.isInteger(count) && count > 0 ? count : 0;
+	}
+	async function getResponseErrors(response) {
+		try {
+			const {
+				errors
+			} = await response.json();
+			return main_core.Type.isArray(errors) ? errors : [];
+		} catch {
+			return [];
+		}
+	}
+	async function fetchFile(endpoint, data) {
+		try {
+			const headers = {
+				'Content-Type': 'application/json',
+				'X-Bitrix-Csrf-Token': main_core.Loc.getMessage('bitrix_sessid')
+			};
+
+			// main/services/ajax.php reads the site out of this header before the prolog, so without it
+			// a multisite portal answers in the context of its default site and the file arrives named
+			// in another language. Sent only when the page really knows the site, exactly as
+			// BX.ajax.runAction does: an absent message would travel as the string `undefined`.
+			const siteId = main_core.Loc.getMessage('SITE_ID');
+			if (main_core.Type.isStringFilled(siteId)) {
+				headers['X-Bitrix-Site-Id'] = siteId;
+			}
+			return await fetch(`${AJAX_CONTROLLER_URL}?action=${endpoint}`, {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers,
+				body: JSON.stringify(data)
+			});
+		} catch {
+			const content = main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_COMMON');
+			notify(content);
+			throw new Error(content);
+		}
+	}
+
+	// The token of a rotated session travels back with the refusal, exactly as BX.ajax.runAction gets
+	// it: the caller stores the new one and repeats the request once.
+	function getRotatedCsrfToken(errors) {
+		const csrf = errors.find(error => error?.code === 'invalid_csrf')?.customData?.csrf;
+		return main_core.Type.isStringFilled(csrf) ? csrf : null;
+	}
+	async function readFileBlob(response) {
+		try {
+			return await response.blob();
+		} catch {
+			const content = main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_COMMON');
+			notify(content);
+			throw new Error(content);
+		}
+	}
+	async function postFile(endpoint, data) {
+		let response = await fetchFile(endpoint, data);
+		let errors = [];
+		if (!response.ok || !isAttachment(response)) {
+			errors = await getResponseErrors(response);
+			const rotatedCsrf = getRotatedCsrfToken(errors);
+			if (rotatedCsrf !== null) {
+				main_core.Loc.setMessage('bitrix_sessid', rotatedCsrf);
+				response = await fetchFile(endpoint, data);
+				errors = response.ok && isAttachment(response) ? [] : await getResponseErrors(response);
+			}
+		}
+		if (!response.ok || !isAttachment(response)) {
+			const sortedErrors = getSortedErrors(errors, SIGN_CLIENT_CONNECTION_ERROR_CODE);
+			const content = getErrorMessage(sortedErrors, main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_COMMON'), `Error in ${endpoint}`);
+			notify(content);
+			throw new Error(content);
+		}
+
+		// The body is read after the headers already promised a file, so a connection lost here throws
+		// past the fetch above: without its own notification the failure would reach the user as a
+		// download that never starts.
+		const blob = await readFileBlob(response);
+		return {
+			blob,
+			fileName: getFileNameFromContentDisposition(response.headers.get('Content-Disposition')),
+			skippedCount: getSkippedCount(response)
+		};
 	}
 
 	class TemplateApi {
@@ -149,6 +376,16 @@ this.BX.Sign = this.BX.Sign || {};
 				templateId
 			}, true);
 		}
+		prepareBlankDownload(entities) {
+			return post('sign.api_v1.b2e.document.template.blank.prepareDownload', {
+				entities
+			});
+		}
+		downloadBlank(entities) {
+			return postFile('sign.api_v1.b2e.document.template.blank.download', {
+				entities
+			});
+		}
 		importBlank(serializedTemplate) {
 			return post('sign.api_v1.b2e.document.template.import', {
 				serializedTemplate
@@ -176,6 +413,16 @@ this.BX.Sign = this.BX.Sign || {};
 			return post('sign.api_v1.b2e.document.template.delete', {
 				templateId
 			});
+		}
+
+		// The toast is suppressed on purpose: the popup shows the outcome of the check itself, and a
+		// notification on top of it would say the same thing twice. Suppression goes through the filter
+		// rather than notifyError: false, because the latter resolves the promise with the error object
+		// and the caller takes it for an answer.
+		getUsages(templateId) {
+			return post('sign.api_v1.b2e.document.template.getUsages', {
+				templateId
+			}, true, () => true);
 		}
 		deleteEntities(entities) {
 			return post('sign.api_v1.b2e.document.template.deleteEntities', {
@@ -293,15 +540,23 @@ this.BX.Sign = this.BX.Sign || {};
 	 */
 
 	class PlaceholderApi {
-		list(clearCache = false) {
-			return post('sign.api_v1.b2e.document.placeholder.list', {
+		list(clearCache = false, uid = null) {
+			const data = {
 				clearCache
-			});
+			};
+			if (main_core.Type.isStringFilled(uid)) {
+				data.uid = uid;
+			}
+			return post('sign.api_v1.b2e.document.placeholder.list', data);
 		}
-		listByHcmLinkCompanyId(hcmLinkCompanyId) {
-			return post('sign.api_v1.b2e.document.placeholder.listByHcmLinkId', {
+		listByHcmLinkCompanyId(hcmLinkCompanyId, uid = null) {
+			const data = {
 				hcmLinkCompanyId
-			});
+			};
+			if (main_core.Type.isStringFilled(uid)) {
+				data.uid = uid;
+			}
+			return post('sign.api_v1.b2e.document.placeholder.listByHcmLinkId', data);
 		}
 		saveLastSelectionBySelectorType(selectorType, value) {
 			return post('sign.api_v1.b2e.document.placeholder.saveLastSelectionBySelectorType', {
@@ -352,7 +607,8 @@ this.BX.Sign = this.BX.Sign || {};
 
 	const BulkActionType = Object.freeze({
 		approve: 'approve',
-		reject: 'reject'
+		reject: 'reject',
+		download: 'download'
 	});
 	class MyDocumentsApi {
 		getBulkActionProcessOptions({
@@ -369,6 +625,12 @@ this.BX.Sign = this.BX.Sign || {};
 					}
 				}
 			};
+		}
+		downloadArchive(memberIds, format) {
+			return postFile('sign.api_v1.b2e.document.member.downloadArchive', {
+				memberIds: [...memberIds],
+				format
+			});
 		}
 	}
 
@@ -503,6 +765,98 @@ this.BX.Sign = this.BX.Sign || {};
 		}
 	}
 
+	/**
+	 * Transport of handing documents out to a group of employees. Both calls speak in entities of the
+	 * selector and never in people: the composition of a group is read on the server, so the screen the
+	 * group was chosen on never learns who stands behind it.
+	 *
+	 * A set of templates is sent as plain identifiers - a kit chosen in the field is unfolded by the caller
+	 * through the data of its element, not by this transport.
+	 */
+	class HandOutApi {
+		get(operationId, cursor = '', limit = 0) {
+			return post('sign.api_v1.b2e.handOut.get', {
+				operationId,
+				cursor,
+				limit
+			});
+		}
+
+		/**
+		 * Starts the hand-out. The answer comes back before the copies do: the operation and its positions
+		 * are written, the queue builds the documents afterwards, so the caller gets the identifier of the
+		 * operation and the volume it was accepted with.
+		 */
+		run(recipients, templateIds, deliveryMethods) {
+			return post('sign.api_v1.b2e.handOut.run', {
+				recipients,
+				templateIds,
+				deliveryMethods
+			});
+		}
+
+		/**
+		 * The volume the hand-out would have and what the person starting it should know beforehand. Nothing
+		 * is written, so an unfilled field arrives as a warning of a successful answer and not as a refusal:
+		 * the form asks about its own state on every change.
+		 */
+		previewVolume(recipients, templateIds, deliveryMethods) {
+			return post('sign.api_v1.b2e.handOut.previewVolume', {
+				recipients,
+				templateIds,
+				deliveryMethods
+			});
+		}
+		downloadArchive(operationId, itemIds) {
+			postDownload('sign.api_v1.b2e.handOut.downloadArchive', {
+				operationId,
+				itemIds: [...itemIds]
+			});
+		}
+	}
+
+	const ENDPOINT = 'sign.api_v1.B2e.Document.WizardRecipients';
+
+	class WizardRecipientsApi
+	{
+		preview(input)
+		{
+			return post(`${ENDPOINT}.preview`, input);
+		}
+
+		prepareHandOutOnly(input)
+		{
+			return post(`${ENDPOINT}.prepareHandOutOnly`, input);
+		}
+
+		run(input)
+		{
+			return post(`${ENDPOINT}.run`, input);
+		}
+
+		status(requestId)
+		{
+			return post(`${ENDPOINT}.status`, { requestId });
+		}
+
+		findByDocuments(documentIds)
+		{
+			return post(`${ENDPOINT}.findByDocuments`, { documentIds });
+		}
+	}
+
+	// the decision dialog answers these errors itself, a notification on top of it would repeat the dialog
+	const DocumentProcessingErrorCode = Object.freeze({
+		reasonRequired: 'SIGN_B2E_PROCESSING_REASON_REQUIRED',
+		decisionAlreadyMade: 'SIGN_B2E_PROCESSING_DECISION_ALREADY_MADE',
+		decisionNotYet: 'SIGN_B2E_PROCESSING_DECISION_NOT_YET'
+	});
+	const isAnsweredByDecisionDialog = error => {
+		const codes = Object.values(DocumentProcessingErrorCode);
+		return error?.errors?.some(({
+			code
+		}) => codes.includes(code)) === true;
+	};
 	class Api {
 		template = new TemplateApi();
 		templateFolder = new TemplateFolderApi();
@@ -511,8 +865,10 @@ this.BX.Sign = this.BX.Sign || {};
 		myDocuments = new MyDocumentsApi();
 		safeFolder = new SafeFolderApi();
 		process = new ProcessApi();
-		#post(endpoint, data = null, notifyError = true) {
-			return post(endpoint, data, notifyError);
+		handOut = new HandOutApi();
+		wizardRecipients = new WizardRecipientsApi();
+		#post(endpoint, data = null, notifyError = true, suppressErrorNotification = null) {
+			return post(endpoint, data, notifyError, suppressErrorNotification);
 		}
 		register(blankId, scenarioType = null, asTemplate = false, chatId = 0, templateFolderId = 0, initiatedByType = null) {
 			return this.#post('sign.api_v1.document.register', {
@@ -533,6 +889,27 @@ this.BX.Sign = this.BX.Sign || {};
 			return this.#post('sign.api_v1.document.getEditUrl', {
 				uid
 			});
+		}
+		async validatePlaceholders(uid) {
+			const result = await this.#post('sign.api_v1.document.validatePlaceholders', {
+				uid
+			}, false);
+			if (!main_core.Type.isBoolean(result?.hasUnsupported)) {
+				throw result;
+			}
+			return result;
+		}
+		async getDocumentPlaceholderValidationStatus(uid) {
+			const result = await this.#post('sign.api_v1.document.getPlaceholderValidationStatus', {
+				uid
+			}, false);
+			return this.#normalizePlaceholderValidationStatus(result);
+		}
+		#normalizePlaceholderValidationStatus(result) {
+			if (!main_core.Type.isBoolean(result?.ready)) {
+				throw result;
+			}
+			return result;
 		}
 		applyEditedFile(uid, diskFileId) {
 			return this.#post('sign.api_v1.document.applyEditedFile', {
@@ -558,13 +935,24 @@ this.BX.Sign = this.BX.Sign || {};
 				countPerPage
 			});
 		}
-		createBlank(files, scenario = null, forTemplate = false, hasPlaceholders = false) {
-			return this.#post('sign.api_v1.document.blank.create', {
+		createBlank(files, scenario = null, forTemplate = false, hasPlaceholders = false, autoDetectType = false, expectedHasPlaceholders = null) {
+			const data = {
 				files,
 				scenario,
 				forTemplate,
-				hasPlaceholders
-			});
+				hasPlaceholders,
+				autoDetectType
+			};
+			let suppressErrorNotification = null;
+			if (!main_core.Type.isNil(expectedHasPlaceholders)) {
+				data.expectedHasPlaceholders = expectedHasPlaceholders;
+				suppressErrorNotification = error => {
+					const errors = error?.errors;
+					const confirmationError = errors?.[0];
+					return main_core.Type.isArray(errors) && errors.length === 1 && confirmationError?.code === 'BLANK_TYPE_CONFIRMATION_REQUIRED' && main_core.Type.isPlainObject(confirmationError.customData) && main_core.Type.isBoolean(confirmationError.customData.hasPlaceholders);
+				};
+			}
+			return this.#post('sign.api_v1.document.blank.create', data, true, suppressErrorNotification);
 		}
 		saveBlank(documentUid, blocks) {
 			return this.#post('sign.api_v1.document.blank.block.save', {
@@ -578,11 +966,12 @@ this.BX.Sign = this.BX.Sign || {};
 				blocks
 			});
 		}
-		changeBlank(uid, blankId, copyBlocksFromPreviousBlank = false) {
+		changeBlank(uid, blankId, copyBlocksFromPreviousBlank = false, autoDetectType = false) {
 			return this.#post('sign.api_v1.document.changeBlank', {
 				uid,
 				blankId,
-				copyBlocksFromPreviousBlank
+				copyBlocksFromPreviousBlank,
+				autoDetectType
 			});
 		}
 		changeDocumentLanguages(uid, lang) {
@@ -741,6 +1130,12 @@ this.BX.Sign = this.BX.Sign || {};
 				type: reminderType
 			});
 		}
+		sendReminder(documentUid, memberUids) {
+			return this.#post('sign.api_v1.b2e.member.reminder.send', {
+				documentUid,
+				memberUids
+			});
+		}
 		loadLanguages() {
 			return this.#post('sign.api_v1.document.loadLanguage');
 		}
@@ -755,11 +1150,11 @@ this.BX.Sign = this.BX.Sign || {};
 		loadRestrictions() {
 			return this.#post('sign.api_v1.portal.hasRestrictions');
 		}
-		saveStamp(memberUid, fileId) {
+		saveStamp(memberUid, fileId, notifyError = true) {
 			return this.#post('sign.api_v1.document.member.saveStamp', {
 				memberUid,
 				fileId
-			});
+			}, notifyError);
 		}
 		setupB2eParties(documentUid, representativeId, members, excludeRejected = true) {
 			return this.#post('sign.api_v1.document.member.setupB2eParties', {
@@ -911,7 +1306,13 @@ this.BX.Sign = this.BX.Sign || {};
 			const result = await this.#post('sign.api_v1.b2e.document.group.getPlaceholderValidationStatus', {
 				groupId
 			}, false);
-			if (!main_core.Type.isBoolean(result?.ready)) {
+			return this.#normalizePlaceholderValidationStatus(result);
+		}
+		async validateDocumentGroupPlaceholders(groupId) {
+			const result = await this.#post('sign.api_v1.b2e.document.group.validatePlaceholders', {
+				groupId
+			}, false);
+			if (!main_core.Type.isBoolean(result?.hasUnsupported)) {
 				throw result;
 			}
 			return result;
@@ -926,17 +1327,16 @@ this.BX.Sign = this.BX.Sign || {};
 		}
 
 		/**
-		 * Creates one document per uploaded file and attaches all of them to the group.
 		 * Partial success is a regular answer: check `items[].success`, not the whole call.
-		 * `hasPlaceholders` belongs to the whole batch: every blank of the call is created with it.
-		 * `initiatedByType` left as null means a document initiated by the company.
+		 * Automatic detection groups images into one document and determines each blank's mode on the server.
 		 */
-		addDocumentsToGroup(files, groupId = 0, hasPlaceholders = false, initiatedByType = null) {
+		addDocumentsToGroup(files, groupId = 0, hasPlaceholders = false, initiatedByType = null, autoDetectType = false) {
 			return this.#post('sign.api_v1.b2e.document.group.addDocuments', {
 				files,
 				groupId,
 				hasPlaceholders,
-				initiatedByType
+				initiatedByType,
+				autoDetectType
 			});
 		}
 		removeDocument(uid) {
@@ -954,6 +1354,34 @@ this.BX.Sign = this.BX.Sign || {};
 			return this.#post('sign.api_v1.document.member.annulBatch', {
 				uids,
 				annul
+			});
+		}
+		approveDocumentProcessing(documentUid) {
+			return this.#post('sign.api_v1.b2e.document.processing.approve', {
+				uid: documentUid
+			}, true, isAnsweredByDecisionDialog);
+		}
+		cancelDocumentProcessing(documentUid, reason) {
+			return this.#post('sign.api_v1.b2e.document.processing.cancel', {
+				uid: documentUid,
+				reason
+			}, true, isAnsweredByDecisionDialog);
+		}
+		modifyProcessingSettings(documentUid, settings) {
+			const {
+				processingMethod,
+				responsibleEntityType = null,
+				responsibleEntityId = null,
+				taskEnabled = false,
+				taskDeadlineDays = null
+			} = settings;
+			return this.#post('sign.api_v1.b2e.document.processing.modifySettings', {
+				uid: documentUid,
+				processingMethod,
+				responsibleEntityType,
+				responsibleEntityId,
+				taskEnabled,
+				taskDeadlineDays: taskDeadlineDays || null
 			});
 		}
 		attachGroupToDocument(documentUid, groupId) {
@@ -1037,6 +1465,7 @@ this.BX.Sign = this.BX.Sign || {};
 
 	exports.Api = Api;
 	exports.BulkActionType = BulkActionType;
+	exports.DocumentProcessingErrorCode = DocumentProcessingErrorCode;
 
 })(this.BX.Sign.V2 = this.BX.Sign.V2 || {}, BX, BX.Sign, BX.UI.Notification, BX.UI.Sidepanel.Content);
 //# sourceMappingURL=api.bundle.js.map

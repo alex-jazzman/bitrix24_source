@@ -1,5 +1,14 @@
 // @flow
 
+import {
+	buildLineIndex,
+	createRunIndexCache,
+	findLineStart,
+	type LineIndex,
+	type RunIndexCache,
+	scanLines,
+} from '../marked-run-index';
+
 type AssetType = 'image' | 'file' | 'video';
 
 type ParseResult = {
@@ -9,7 +18,12 @@ type ParseResult = {
 	fileId: number | null,
 	diskObjectId: number | null,
 	width: number | null,
-	align: string | null,
+	// Absent (undefined) on a file that does not write it, as the reader gives no attribute it was not given.
+	align?: string | null,
+	// Display mode and frame height of an own file: 'full' is the expanded frame, null the plaque.
+	// Always null for image/video and Disk tokens.
+	view: 'full' | null,
+	height: number | null,
 	raw: string,
 };
 
@@ -35,11 +49,23 @@ const NOTE_ASSET_RE: RegExp = new RegExp(`^ {0,3}${NOTE_ASSET_GRAMMAR}[ \\t]*(?:
 const NOTE_DISK_ASSET_RE: RegExp = /^ {0,3}\[\[disk (image|file|video) objectId=(\d+)((?:[ \t]+[a-z]+=[^\s\]]+)*)\]\][ \t]*(?:\n|$)/;
 
 // Optional attributes allowed after fileId. Unknown keys make the whole token non-canonical (rejected).
-const KNOWN_ASSET_ATTRS: Set<string> = new Set(['width', 'align']);
+const KNOWN_ASSET_ATTRS: Set<string> = new Set(['width', 'align', 'view', 'height']);
 
 // Float-based image alignment. `center` is the default (no float) and is stored as null,
 // so it never round-trips into markdown — only left/right are serialized.
 const ALIGN_VALUES: Set<string> = new Set(['left', 'right', 'center']);
+
+// Frame height of an expanded file, px: up to five digits, clamped into the range the frame allows.
+const HEIGHT_RE: RegExp = /^[1-9]\d{0,4}$/;
+const HEIGHT_MIN = 160;
+const HEIGHT_MAX = 2000;
+
+type PresentationAttrs = {
+	width: number | null,
+	align?: string | null,
+	view: 'full' | null,
+	height: number | null,
+};
 
 export function isEscapedAt(src: string, index: number): boolean
 {
@@ -58,47 +84,76 @@ export const ASSET_TYPE_TO_NODE: { [AssetType]: string } = {
 	video: 'video',
 };
 
-function parsePresentationAttrs(attrsRaw: string): { width: number | null, align: string | null } | null
-{
-	let width = null;
-	let align = null;
+// Marks an attribute value outside its grammar: the whole token is then not canonical (rejected).
+const INVALID: Symbol = Symbol('invalid');
 
-	if (attrsRaw)
+// width is a percentage of the container (>0..100), fractional allowed. Clamp over-100 (e.g. legacy
+// px values like 280) to 100 instead of rejecting the token, and normalize to two decimals so the
+// stored attr stays clean across round-trips.
+function parseWidth(raw: string): number | Symbol
+{
+	const value = Number(raw);
+	if (!Number.isFinite(value) || value <= 0)
 	{
-		const attrRe = /([a-z]+)=([^\s\]]+)/g;
-		let attrMatch = attrRe.exec(attrsRaw);
-		while (attrMatch)
-		{
-			const key = attrMatch[1];
-			if (!KNOWN_ASSET_ATTRS.has(key))
-			{
-				return null; // unknown attribute — not canonical
-			}
-			if (key === 'width')
-			{
-				// width is a percentage of the container (>0..100), fractional allowed. Clamp over-100
-				// (e.g. legacy px values like 280) to 100 instead of rejecting the token, and
-				// normalize to two decimals so the stored attr stays clean across round-trips.
-				const value = Number(attrMatch[2]);
-				if (!Number.isFinite(value) || value <= 0)
-				{
-					return null;
-				}
-				width = Math.min(Math.round(value * 100) / 100, 100);
-			}
-			else if (key === 'align')
-			{
-				if (!ALIGN_VALUES.has(attrMatch[2]))
-				{
-					return null;
-				}
-				align = attrMatch[2] === 'center' ? null : attrMatch[2];
-			}
-			attrMatch = attrRe.exec(attrsRaw);
-		}
+		return INVALID;
 	}
 
-	return { width, align };
+	return Math.min(Math.round(value * 100) / 100, 100);
+}
+
+function parseAlign(raw: string): string | null | Symbol
+{
+	if (!ALIGN_VALUES.has(raw))
+	{
+		return INVALID;
+	}
+
+	return raw === 'center' ? null : raw;
+}
+
+function parseView(raw: string): 'full' | Symbol
+{
+	return raw === 'full' ? 'full' : INVALID;
+}
+
+function parseHeight(raw: string): number | Symbol
+{
+	if (!HEIGHT_RE.test(raw))
+	{
+		return INVALID;
+	}
+
+	return Math.min(Math.max(Number(raw), HEIGHT_MIN), HEIGHT_MAX);
+}
+
+const ATTR_PARSERS: { [string]: (raw: string) => mixed } = {
+	width: parseWidth,
+	align: parseAlign,
+	view: parseView,
+	height: parseHeight,
+};
+
+function parsePresentationAttrs(attrsRaw: string): PresentationAttrs | null
+{
+	const result = { width: null, align: undefined, view: null, height: null };
+
+	for (const [, key, raw] of (attrsRaw || '').matchAll(/([a-z]+)=([^\s\]]+)/g))
+	{
+		if (!KNOWN_ASSET_ATTRS.has(key))
+		{
+			return null; // unknown attribute — not canonical
+		}
+
+		const value = ATTR_PARSERS[key](raw);
+		if (value === INVALID)
+		{
+			return null;
+		}
+
+		result[key] = value;
+	}
+
+	return result;
 }
 
 function interpretAssetMatch(match: Object, isDiskAsset: boolean): ParseResult | null
@@ -115,12 +170,24 @@ function interpretAssetMatch(match: Object, isDiskAsset: boolean): ParseResult |
 		return null;
 	}
 
+	const assetType = ((match[1]: any): AssetType);
+	// Only an own file has a display mode and an alignment (a plaque does not apply it, a frame floats by it);
+	// elsewhere view, height and the align of a file are read and dropped.
+	const hasViewMode = assetType === 'file' && !isDiskAsset;
+	let align = presentation.align ?? null;
+	if (assetType === 'file')
+	{
+		align = hasViewMode ? presentation.align : undefined;
+	}
+
 	return {
-		assetType: ((match[1]: any): AssetType),
+		assetType,
 		fileId: isDiskAsset ? null : id,
 		diskObjectId: isDiskAsset ? id : null,
 		width: presentation.width,
-		align: presentation.align,
+		align,
+		view: hasViewMode ? presentation.view : null,
+		height: hasViewMode ? presentation.height : null,
 		raw: match[0],
 	};
 }
@@ -175,28 +242,49 @@ export function findNoteAssetMatches(src: string, includeEscaped = false): Asset
 	return matches;
 }
 
-export function findNoteAssetStart(src: string): number
+// Line that starts a `token`: up to 3 spaces from the line start (CommonMark block indentation; 4+
+// spaces stay an indented code block), then the token. Only the first one on a line can qualify.
+export function startsWithIndentedToken(src: string, lineStart: number, token: string): boolean
 {
-	let from = 0;
-	while (from < src.length)
+	let pos = lineStart;
+	while (src[pos] === ' ' && pos - lineStart <= 3)
 	{
-		const idx = src.indexOf('[[', from);
-		if (idx === -1)
-		{
-			return -1;
-		}
-
-		// Block-level, but tolerate up to 3 leading spaces from line start (CommonMark block
-		// indentation); 4+ spaces stay an indented code block. Return the line start so the
-		// token's raw consumes the indent, leaving no stray whitespace text node.
-		const lineStart = idx === 0 ? 0 : src.lastIndexOf('\n', idx - 1) + 1;
-		if (/^ {0,3}$/.test(src.slice(lineStart, idx)))
-		{
-			return lineStart;
-		}
-
-		from = idx + 1;
+		pos++;
 	}
 
-	return -1;
+	return pos - lineStart <= 3 && src.startsWith(token, pos);
+}
+
+function isNoteAssetLine(src: string, lineStart: number): boolean
+{
+	return startsWithIndentedToken(src, lineStart, '[[');
+}
+
+const noteAssetRuns: RunIndexCache<LineIndex> = createRunIndexCache(
+	(text: string) => buildLineIndex(text, isNoteAssetLine),
+);
+
+/**
+ * Remembers the text and token list the block tokenizer is asked on, so the start() of the same step
+ * answers from the index of the run instead of scanning the rest of the text.
+ */
+export function rememberNoteAssetRun(src: string, tokens: mixed): void
+{
+	noteAssetRuns.remember(src, tokens);
+}
+
+/**
+ * Start of the first line holding a `[[` token, or -1. The line start, not the `[[`: the token's raw
+ * consumes the indent, leaving no stray whitespace text node.
+ */
+export function findNoteAssetStart(src: string): number
+{
+	const run = noteAssetRuns.forStart(src);
+	const found = run ? findLineStart(src, run, isNoteAssetLine) : null;
+	if (found !== null && found !== undefined)
+	{
+		return found;
+	}
+
+	return scanLines(src, 0, isNoteAssetLine);
 }

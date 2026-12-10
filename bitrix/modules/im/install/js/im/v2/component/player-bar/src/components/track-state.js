@@ -1,5 +1,5 @@
 import { LiveAnnouncer } from 'ui.a11y';
-import { TextSm } from 'ui.system.typography.vue';
+import { TextXs } from 'ui.system.typography.vue';
 import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
 
 import { PlaybackTrackState } from 'im.v2.const';
@@ -18,7 +18,7 @@ const StatePhraseCodeByTrackState = {
 // @vue/component
 export const TrackState = {
 	name: 'PlayerBarTrackState',
-	components: { TextSm, UiButton },
+	components: { TextXs, UiButton },
 	props: {
 		state: {
 			type: String,
@@ -27,6 +27,10 @@ export const TrackState = {
 		src: {
 			type: String,
 			default: '',
+		},
+		isQueueEnded: {
+			type: Boolean,
+			default: false,
 		},
 	},
 	emits: ['retry'],
@@ -53,6 +57,17 @@ export const TrackState = {
 			return this.state === PlaybackTrackState.unsupportedFormat && this.src !== '';
 		},
 	},
+	watch:
+	{
+		// the end of the queue looks like a pause, so it is only told to a screen reader
+		isQueueEnded(isEnded: boolean)
+		{
+			if (isEnded)
+			{
+				LiveAnnouncer.announce(this.loc('IM_PLAYER_BAR_STATE_QUEUE_ENDED'));
+			}
+		},
+	},
 	mounted()
 	{
 		if (this.stateText === '')
@@ -72,13 +87,11 @@ export const TrackState = {
 	template: `
 		<div
 			class="bx-im-player-bar__track-state"
-			role="status"
-			aria-live="polite"
 			data-testid="im-player-bar-track-state"
 		>
-			<TextSm class="bx-im-player-bar__track-state_text" wrap="truncate">
+			<TextXs class="bx-im-player-bar__track-state_text" wrap="truncate" role="status">
 				{{ stateText }}
-			</TextSm>
+			</TextXs>
 			<UiButton
 				v-if="isRetryAvailable"
 				:text="loc('IM_PLAYER_BAR_ACTION_RETRY')"

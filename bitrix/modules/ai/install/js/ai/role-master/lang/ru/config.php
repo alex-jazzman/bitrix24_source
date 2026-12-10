@@ -29,3 +29,6 @@ $MESS['ROLE_MASTER_FILE_DROPAREA_TEXT'] = 'Переместите файлы в 
 $MESS['ROLE_MASTER_EDIT_WARNING_TEXT'] = 'Роль изменится у всех, кто ей пользуется';
 
 $MESS['ROLE_MASTER_POPUP_TITLE_EDIT_MODE'] = 'Редактирование роли';
+$MESS['ROLE_MASTER_ROLE_TEXT_FIELD_ARIA'] = 'Промпт роли';
+$MESS['ROLE_MASTER_ROLE_TEXT_LIMIT_EXCEEDED'] = 'Сократите промпт роли до #LIMIT# символов';
+$MESS['ROLE_MASTER_ROLE_TEXT_UPDATE_REQUIRED'] = 'Для изменения промпта роли нужна новая версия редактора';

@@ -1,0 +1,55 @@
+.bizprocdesigner-editor-view-mode-bar {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+.bizprocdesigner-editor-view-mode-bar__text {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-stack-2xs) var(--ui-space-inline-sm);
+	min-width: 0;
+}
+
+.bizprocdesigner-editor-view-mode-bar__collapse,
+.bizprocdesigner-editor-view-mode-bar__chip {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	border: none;
+	cursor: pointer;
+	transition: background-color 200ms ease;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-editor-view-mode-bar__collapse {
+	margin-left: auto;
+	padding: var(--ui-space-inset-3xs);
+	background: none;
+	border-radius: var(--ui-border-radius-xs);
+}
+
+.bizprocdesigner-editor-view-mode-bar__collapse:hover,
+.bizprocdesigner-editor-view-mode-bar__chip:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizprocdesigner-editor-view-mode-bar__collapse:focus-visible,
+.bizprocdesigner-editor-view-mode-bar__chip:focus-visible {
+	outline: var(--ui-border-width-thick) solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.bizprocdesigner-editor-view-mode-bar__collapsed {
+	padding-top: var(--ui-space-inset-2xs);
+}
+
+.bizprocdesigner-editor-view-mode-bar__chip {
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-xs);
+	color: var(--ui-color-base-2);
+	background: var(--ui-color-bg-content-primary);
+	border-radius: var(--ui-border-radius-pill);
+	box-shadow: var(--ui-shadow-bottom-xs);
+}

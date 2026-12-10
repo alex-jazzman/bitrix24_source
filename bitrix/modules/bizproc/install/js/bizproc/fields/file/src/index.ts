@@ -12,7 +12,6 @@ import {
 	type Property,
 	type RenderedControl,
 	ValueMode,
-	type ValueModeLabels,
 	type ValueModeValue,
 } from 'bizproc.fields';
 import {
@@ -22,7 +21,7 @@ import {
 	type UploaderFileOptions,
 	type UploaderOptions,
 } from 'ui.uploader.core';
-import { TileWidget } from 'ui.uploader.tile-widget';
+import { TileWidget, TileWidgetSlot } from 'ui.uploader.tile-widget';
 
 const UPLOADER_CONTROLLER: string = 'bizproc.fileUploader.automationFieldUploaderController';
 
@@ -49,6 +48,24 @@ type FileUploaderOptions = Omit<UploaderOptions, 'controllerOptions'> & {
 type FileWidgetOptions = {
 	readonly?: boolean,
 	hideDropArea?: boolean,
+	compact?: boolean,
+	showItemMenuButton?: boolean,
+	slots?: Record<string, object>,
+};
+
+/**
+ * The size of a file at the end of its row. The tile shows the size of a finished file only in its
+ * menu, so the row takes it from the slot the widget gives every finished item.
+ */
+const FileSizeLabel: object = {
+	name: 'BizprocFieldsFileSize',
+	props: {
+		item: {
+			type: Object,
+			required: true,
+		},
+	},
+	template: '<span class="bizproc-fields-file__size">{{ item.sizeFormatted }}</span>',
 };
 
 /**
@@ -102,7 +119,7 @@ const FileTileWidget = TileWidget as unknown as new (
  * into the field's own markup.
  *
  * A dropzone cannot show an expression, so the field is filled either by the dropzone or by the
- * expression companion the core puts below it, with the core's tabs above the pair. The value of the
+ * expression companion the core puts below it, with the core's checkbox in front of it. The value of the
  * field is file identifiers only; the expression travels in the companion under `{fieldName}_text`
  * and is read back from there by the core (getEffectiveValue) and by `Base::extractValueSingle`.
  *
@@ -224,9 +241,7 @@ class FileField extends BaseField
 	}
 
 	/**
-	 * Declares the companion as both expression node and insert anchor: the `...` button belongs to that
-	 * row, and an undeclared anchor would send the decorator to the value node, leaving the uploader
-	 * writing into the original the decoration replaced.
+	 * Declares the companion as the expression node: the `...` button belongs to that row.
 	 *
 	 * The hidden-inputs container and the widget mount node are siblings, not nested, because Vue empties
 	 * the node it mounts into. The container is the value node; the mount node is the named node, since
@@ -297,7 +312,6 @@ class FileField extends BaseField
 			valueNode: hiddenFields,
 			namedNode: controlNode,
 			expressionNode: expressionControl.input,
-			insertAnchor: expressionControl.input,
 		};
 	}
 
@@ -316,19 +330,7 @@ class FileField extends BaseField
 	}
 
 	/**
-	 * The value-mode tab is named after this type's control; the core's default names a toggle. The
-	 * other tab keeps the core's wording.
-	 */
-	getValueModeLabels(): ValueModeLabels
-	{
-		return {
-			...super.getValueModeLabels(),
-			value: Loc.getMessage('BIZPROC_FIELDS_FILE_VALUE_MODE_FILE') ?? '',
-		};
-	}
-
-	/**
-	 * A picked tab reaches the type here: only the submit markup follows the mode. What the dropzone
+	 * A picked mode reaches the type here: only the submit markup follows the mode. What the dropzone
 	 * shows stays on screen whatever the mode.
 	 */
 	protected onValueModeChanged(mode: ValueModeValue): void
@@ -701,7 +703,11 @@ class FileField extends BaseField
 		};
 	}
 
-	/** Read-only hides adding and removing; tiles of uploaded files stay visible. */
+	/**
+	 * Read-only hides adding and removing; uploaded files stay visible. The files are a list - icon, name,
+	 * size and the cross that removes the file (style.css) - so the compact 24px icon, no item menu and
+	 * the size in the slot of a finished item.
+	 */
 	#getWidgetOptions(): FileWidgetOptions
 	{
 		const readOnly = this.isReadOnly();
@@ -709,6 +715,11 @@ class FileField extends BaseField
 		return {
 			readonly: readOnly,
 			hideDropArea: readOnly,
+			compact: true,
+			showItemMenuButton: false,
+			slots: {
+				[TileWidgetSlot.ITEM_EXTRA_ACTION]: FileSizeLabel,
+			},
 		};
 	}
 

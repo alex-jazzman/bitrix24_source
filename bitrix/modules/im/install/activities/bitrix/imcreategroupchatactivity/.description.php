@@ -36,5 +36,6 @@ $arActivityDescription = (new ActivityDescription(
 	->setGroups([ ActivityGroup::INTERNAL_COMMUNICATION->value ])
 	->setColorIndex(ActivityColorIndex::BLUE->value)
 	->setIcon(Outline::CHATS->name)
+	->set('NODE_DESCRIPTION', Loc::getMessage('IM_ACTIVITIES_CREATE_GROUP_CHAT_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;

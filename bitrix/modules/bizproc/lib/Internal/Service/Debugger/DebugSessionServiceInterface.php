@@ -16,6 +16,30 @@ interface DebugSessionServiceInterface
 
 	public function createSession(Debug $debug, DocumentId $documentId): DebugSession;
 
+	/**
+	 * Makes an already existing session the current one of the hit; null leaves the hit without one.
+	 */
+	public function restoreSession(?DebugSession $session): void;
+
+	public function findDebugSession(): ?DebugSession;
+
+	/** @return array{name: string, title: string, note: string}|null */
+	public function sanitizeTestRunTrackingForWorkflow(
+		string $workflowId,
+		int $type,
+		string $name,
+		string $title,
+		string $note,
+	): ?array;
+
+	public function recordUnexpectedThrowable(
+		\Throwable $throwable,
+		string $source,
+		?string $confirmedNode = null,
+	): void;
+
+	public function hasRecordedThrowable(DebugSession $session): bool;
+
 	public function addTrace(
 		TraceType $type,
 		string $key,

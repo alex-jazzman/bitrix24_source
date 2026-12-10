@@ -2,8 +2,8 @@
 
 return [
 	'extensions' => [
-		'analytics',
 		'background/notifications/base',
+		'background/notifications/campaign-analytics',
 		'loc',
 		'push/listener',
 		'qrauth',

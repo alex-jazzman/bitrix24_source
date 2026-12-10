@@ -10,6 +10,7 @@ jn.define('layout/ui/fields/boolean', (require, exports, module) => {
 	const { BaseField } = require('layout/ui/fields/base');
 	const { BlinkView } = require('animation/components/blink-view');
 	const { FocusManager } = require('layout/ui/fields/focus-manager');
+	const { Typography } = require('tokens');
 
 	const Mode = {
 		SWITCHER: 'switcher',
@@ -341,7 +342,7 @@ jn.define('layout/ui/fields/boolean', (require, exports, module) => {
 				description: {
 					flexShrink: 2,
 					color: AppTheme.colors.base3,
-					fontSize: 16,
+					fontSize: Typography.text3.getValue().fontSize,
 				},
 			};
 		}

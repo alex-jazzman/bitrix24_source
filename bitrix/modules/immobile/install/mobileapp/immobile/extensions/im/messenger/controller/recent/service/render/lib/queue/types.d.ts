@@ -14,4 +14,7 @@ declare type RecentQueueItem = {
 	preparedItems?: Array<RecentItem>,
 	ids?: Array<string>,
 	options?: UpsertOptions | object,
+	// an operation of a call row or of the empty state row carried over a replaced queue: a pass skips it
+	// once the native set has been replaced whole
+	keptThroughReplace?: boolean,
 };

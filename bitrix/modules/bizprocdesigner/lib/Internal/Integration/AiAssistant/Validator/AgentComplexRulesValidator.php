@@ -3,16 +3,20 @@
 namespace Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Validator;
 
 use Bitrix\Bizproc\Public\Activity\Interface\NodeFilterMetadataProvider;
+use Bitrix\BizprocDesigner\Internal\Command\Activity\Complex\ValidateSingleRuleCommand;
 use Bitrix\BizprocDesigner\Internal\Entity\ComplexBlockDetail;
 use Bitrix\BizprocDesigner\Internal\Entity\ComplexNodeAction;
 use Bitrix\BizprocDesigner\Internal\Entity\DocumentDescription;
+use Bitrix\BizprocDesigner\Internal\Entity\SubActionDescription;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Entity\AgentComplexConstruction;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Entity\AgentComplexRule;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Entity\AgentComplexRules;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Enum\GraphErrorCode;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Error\GraphError;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service\RestrictedSettingRegistry;
+use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service\SubActionDescriber;
 use Bitrix\BizprocDesigner\Internal\Service\Activity\ActionDocumentValue;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\LoopActivityData;
 use Bitrix\BizprocDesigner\Internal\Service\Container;
 use Bitrix\Main\Result;
 use CBPRuntime;
@@ -29,11 +33,15 @@ use CBPRuntime;
  *   `codecondition` is rejected with an explicit error as a second contour (defense in depth);
  * - a `filter` construction is accepted only when the environment supports it
  *   ({@see ComplexBlockDetail::$filterSupported}) AND the backing activity implements
- *   {@see NodeFilterMetadataProvider} - otherwise an explicit error, not a silent degradation.
+ *   {@see NodeFilterMetadataProvider} - otherwise an explicit error, not a silent degradation;
+ * - a `loop` is held to the rules the save path holds it to
+ *   ({@see \Bitrix\BizprocDesigner\Internal\Command\Activity\Complex\ValidateSingleRuleCommand}): one per rule,
+ *   an action below it, a limit from 1 to 10 and an interval of whole units from 1, on a node that offers the block
+ *   at all.
  *
  * A nested activity carries its settings as verbatim as the host node does, so the restricted-setting barrier
- * (ALG-04) reaches this level too: a name the nested activity declares restricted is held to the published
- * baseline here exactly as {@see AgentBlockValidator} holds a top-level one.
+ * (ALG-04) reaches this level too: a name the nested activity declares restricted is held here to the graph the
+ * server wrote exactly as {@see AgentBlockValidator} holds a top-level one.
  *
  * On success {@see self::getValidRules()} returns the {@see AgentComplexRules} projection.
  */
@@ -67,10 +75,20 @@ final class AgentComplexRulesValidator
 	private const INPUT_PORT_PATTERN = '/^i\d+$/D';
 	private const OUTPUT_PORT_PATTERN = '/^o\d+$/D';
 
+	public const LOOP_CONDITIONS_MAX = 20;
+	private const LOOP_LIMIT_MIN = 1;
+
 	private ?AgentComplexRules $validRules = null;
 
 	private readonly ?ValidationContext $context;
 	private readonly RestrictedSettingRegistry $restrictedSettings;
+
+	/**
+	 * Where the settings schema of an admitted sub-action is asked for: only the codes the rules actually name are
+	 * described, each pair of a code and a document type once per describer. One run of the graph check shares one
+	 * describer ({@see \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Cache\BlockDescriptionCache}).
+	 */
+	private readonly SubActionDescriber $subActionDescriber;
 
 	/**
 	 * The document type the host block is judged in; the nested level is judged in the same one. Resolved per run
@@ -101,9 +119,11 @@ final class AgentComplexRulesValidator
 	public function __construct(
 		?ValidationContext $context = null,
 		?RestrictedSettingRegistry $restrictedSettings = null,
+		?SubActionDescriber $subActionDescriber = null,
 	) {
 		$this->context = $context;
 		$this->restrictedSettings = $restrictedSettings ?? new RestrictedSettingRegistry();
+		$this->subActionDescriber = $subActionDescriber ?? new SubActionDescriber();
 	}
 
 	/**
@@ -136,7 +156,11 @@ final class AgentComplexRulesValidator
 
 		if (!is_array($rules) || $rules === [])
 		{
-			return $result->addError(GraphError::at($path, "{$path} should be a non-empty map of input ports to rules"));
+			return $result->addError(GraphError::at(
+				$path,
+				"{$path} should be a non-empty map of input ports to rules",
+				GraphErrorCode::GraphElementInvalid,
+			));
 		}
 
 		$allowedActivityCodes = $this->collectAllowedActivityCodes($complexDetail);
@@ -159,7 +183,11 @@ final class AgentComplexRulesValidator
 
 			if (!is_array($portRuleList) || $portRuleList === [])
 			{
-				$result->addError(GraphError::at($portPath, "{$portPath} should be a non-empty list of rules"));
+				$result->addError(GraphError::at(
+					$portPath,
+					"{$portPath} should be a non-empty list of rules",
+					GraphErrorCode::GraphElementInvalid,
+				));
 
 				continue;
 			}
@@ -209,7 +237,7 @@ final class AgentComplexRulesValidator
 	{
 		if (!is_array($rawRule))
 		{
-			$result->addError(GraphError::at($path, "{$path} should be object"));
+			$result->addError(GraphError::at($path, "{$path} should be object", GraphErrorCode::GraphElementInvalid));
 
 			return null;
 		}
@@ -218,14 +246,22 @@ final class AgentComplexRulesValidator
 		if (!is_string($id) || $id === '')
 		{
 			$idPath = "{$path}.id";
-			$result->addError(GraphError::at($idPath, "{$idPath} should be not empty string"));
+			$result->addError(GraphError::at(
+				$idPath,
+				"{$idPath} should be not empty string",
+				GraphErrorCode::GraphElementInvalid,
+			));
 		}
 
 		$constructions = $rawRule['constructions'] ?? null;
 		if (!is_array($constructions) || $constructions === [])
 		{
 			$constructionsPath = "{$path}.constructions";
-			$result->addError(GraphError::at($constructionsPath, "{$constructionsPath} should be a non-empty list"));
+			$result->addError(GraphError::at(
+				$constructionsPath,
+				"{$constructionsPath} should be a non-empty list",
+				GraphErrorCode::GraphElementInvalid,
+			));
 
 			return null;
 		}
@@ -246,12 +282,60 @@ final class AgentComplexRulesValidator
 			}
 		}
 
+		$result->addErrors($this->validateLoopPlacement($constructions, "{$path}.constructions")->getErrors());
+
 		if (!is_string($id) || $id === '' || $validConstructions === [])
 		{
 			return null;
 		}
 
 		return new AgentComplexRule($id, $validConstructions);
+	}
+
+	/**
+	 * A rule is the group a loop belongs to: it holds one loop at most, and the loop repeats what stands below it,
+	 * so an action has to follow. Loops of different rules are independent.
+	 */
+	private function validateLoopPlacement(array $constructions, string $path): Result
+	{
+		$result = new Result();
+
+		$loopPath = null;
+		$hasActionBelowLoop = false;
+		foreach (array_values($constructions) as $key => $construction)
+		{
+			$type = is_array($construction) ? ($construction['type'] ?? null) : null;
+			if ($type === AgentComplexConstruction::TYPE_LOOP)
+			{
+				if ($loopPath !== null)
+				{
+					$secondLoopPath = "{$path}.{$key}.loop";
+
+					return $result->addError(GraphError::at(
+						$secondLoopPath,
+						"{$secondLoopPath}: only one loop is allowed per rule; put the second loop into a rule of its own",
+						GraphErrorCode::GraphElementNotAllowed,
+					));
+				}
+
+				$loopPath = "{$path}.{$key}.loop";
+			}
+			elseif ($loopPath !== null && $type === AgentComplexConstruction::TYPE_ACTION)
+			{
+				$hasActionBelowLoop = true;
+			}
+		}
+
+		if ($loopPath !== null && !$hasActionBelowLoop)
+		{
+			$result->addError(GraphError::at(
+				$loopPath,
+				"{$loopPath}: add an action below the loop - the loop repeats the constructions that follow it",
+				GraphErrorCode::GraphElementInvalid,
+			));
+		}
+
+		return $result;
 	}
 
 	private function validateConstruction(
@@ -264,7 +348,7 @@ final class AgentComplexRulesValidator
 	{
 		if (!is_array($rawConstruction))
 		{
-			$result->addError(GraphError::at($path, "{$path} should be object"));
+			$result->addError(GraphError::at($path, "{$path} should be object", GraphErrorCode::GraphElementInvalid));
 
 			return null;
 		}
@@ -274,7 +358,11 @@ final class AgentComplexRulesValidator
 		$type = $rawConstruction['type'] ?? null;
 		if (!is_string($type) || $type === '')
 		{
-			$result->addError(GraphError::at($typePath, "{$typePath} should be not empty string"));
+			$result->addError(GraphError::at(
+				$typePath,
+				"{$typePath} should be not empty string",
+				GraphErrorCode::GraphElementInvalid,
+			));
 
 			return null;
 		}
@@ -284,6 +372,7 @@ final class AgentComplexRulesValidator
 			$result->addError(GraphError::at(
 				$typePath,
 				"{$typePath} '{$type}': code conditions are not allowed in complex node rules",
+				GraphErrorCode::GraphElementInvalid,
 			));
 
 			return null;
@@ -294,6 +383,7 @@ final class AgentComplexRulesValidator
 			$result->addError(GraphError::at(
 				$typePath,
 				"{$typePath} '{$type}' is not one of: " . implode(', ', AgentComplexConstruction::TYPES),
+				GraphErrorCode::GraphElementInvalid,
 			));
 
 			return null;
@@ -304,7 +394,11 @@ final class AgentComplexRulesValidator
 		$expression = $rawConstruction[$type] ?? null;
 		if (!is_array($expression))
 		{
-			$result->addError(GraphError::at($expressionPath, "{$expressionPath} should be object"));
+			$result->addError(GraphError::at(
+				$expressionPath,
+				"{$expressionPath} should be object",
+				GraphErrorCode::GraphElementInvalid,
+			));
 
 			return null;
 		}
@@ -317,6 +411,7 @@ final class AgentComplexRulesValidator
 				$this->validateAction($expression, $expressionPath, $complexDetail, $allowedActivityCodes),
 			AgentComplexConstruction::TYPE_FILTER => $this->validateFilter($expression, $expressionPath, $complexDetail),
 			AgentComplexConstruction::TYPE_OUTPUT => $this->validateOutput($expression, $expressionPath),
+			AgentComplexConstruction::TYPE_LOOP => $this->validateLoop($expression, $expressionPath, $complexDetail),
 		};
 
 		$result->addErrors($expressionResult->getErrors());
@@ -349,15 +444,28 @@ final class AgentComplexRulesValidator
 			return $result->addError(GraphError::at(
 				$path,
 				"{$path}: condition rules are not supported by this node",
+				GraphErrorCode::GraphElementNotAllowed,
 			));
 		}
+
+		return $this->validateConditionRow($condition, $path);
+	}
+
+	/** The comparison itself, shared by a condition construction and a row of the exit condition of a loop. */
+	private function validateConditionRow(array $condition, string $path): Result
+	{
+		$result = new Result();
 
 		$fieldPath = "{$path}.field";
 
 		$field = $condition['field'] ?? null;
 		if (!is_array($field))
 		{
-			$result->addError(GraphError::at($fieldPath, "{$fieldPath} should be object"));
+			$result->addError(GraphError::at(
+				$fieldPath,
+				"{$fieldPath} should be object",
+				GraphErrorCode::GraphElementInvalid,
+			));
 		}
 		else
 		{
@@ -365,14 +473,22 @@ final class AgentComplexRulesValidator
 			$object = $field['object'] ?? null;
 			if (!is_string($object) || $object === '')
 			{
-				$result->addError(GraphError::at($objectPath, "{$objectPath} should be not empty string"));
+				$result->addError(GraphError::at(
+					$objectPath,
+					"{$objectPath} should be not empty string",
+					GraphErrorCode::GraphElementInvalid,
+				));
 			}
 
 			$fieldIdPath = "{$fieldPath}.fieldId";
 			$fieldId = $field['fieldId'] ?? null;
 			if (!is_string($fieldId) || $fieldId === '')
 			{
-				$result->addError(GraphError::at($fieldIdPath, "{$fieldIdPath} should be not empty string"));
+				$result->addError(GraphError::at(
+					$fieldIdPath,
+					"{$fieldIdPath} should be not empty string",
+					GraphErrorCode::GraphElementInvalid,
+				));
 			}
 		}
 
@@ -380,17 +496,215 @@ final class AgentComplexRulesValidator
 		$operator = $condition['operator'] ?? null;
 		if (!is_string($operator) || $operator === '')
 		{
-			$result->addError(GraphError::at($operatorPath, "{$operatorPath} should be not empty string"));
+			$result->addError(GraphError::at(
+				$operatorPath,
+				"{$operatorPath} should be not empty string",
+				GraphErrorCode::GraphElementInvalid,
+			));
 		}
 
 		$joinerPath = "{$path}.joiner";
 		$joiner = $condition['joiner'] ?? null;
 		if ($joiner !== null && !in_array($joiner, ['AND', 'OR'], true))
 		{
-			$result->addError(GraphError::at($joinerPath, "{$joinerPath} should be 'AND' or 'OR'"));
+			$result->addError(GraphError::at(
+				$joinerPath,
+				"{$joinerPath} should be 'AND' or 'OR'",
+				GraphErrorCode::GraphElementInvalid,
+			));
 		}
 
 		return $result;
+	}
+
+	/**
+	 * The loop settings as the save path checks them. An interval or an end date given by an expression is known
+	 * only when the process runs and is left to the loop activity. `name` is the loop activity's own: kept verbatim for an existing
+	 * loop, absent for a new one, and a name that cannot be used is replaced on save rather than refused. The exit
+	 * condition rows are comparisons of their own and do not need the condition block of the node.
+	 */
+	private function validateLoop(array $loop, string $path, ComplexBlockDetail $complexDetail): Result
+	{
+		$result = new Result();
+
+		if (!$complexDetail->loopSupported && !$this->isBaselineBlockType())
+		{
+			return $result->addError(GraphError::at(
+				$path,
+				"{$path}: loop is not supported by this node",
+				GraphErrorCode::GraphElementNotAllowed,
+			));
+		}
+
+		$name = $loop['name'] ?? null;
+		if ($name !== null && (!is_string($name) || $name === ''))
+		{
+			$result->addError(GraphError::at(
+				"{$path}.name",
+				"{$path}.name should be not empty string: keep the name of an existing loop, omit it for a new one",
+				GraphErrorCode::GraphElementInvalid,
+			));
+		}
+
+		$limit = $loop['limit'] ?? null;
+		$hasLimit = !self::isEmptyLoopValue($limit);
+		if ($hasLimit && !self::isValidLoopLimit($limit))
+		{
+			$result->addError(GraphError::at(
+				"{$path}.limit",
+				sprintf('%s.limit should be an integer not less than %d or omitted', $path, self::LOOP_LIMIT_MIN),
+				GraphErrorCode::GraphElementInvalid,
+			));
+		}
+
+		$result->addErrors($this->validateLoopDuration($loop['interval'] ?? null, "{$path}.interval", true)->getErrors());
+
+		$endAt = $loop['endAt'] ?? null;
+		$hasEndAt = !self::isEmptyLoopValue($endAt);
+		if ($hasEndAt && !self::isValidLoopEndAt($endAt))
+		{
+			$result->addError(GraphError::at(
+				"{$path}.endAt",
+				"{$path}.endAt should be a date and time or a bizproc expression",
+				GraphErrorCode::GraphElementInvalid,
+			));
+		}
+
+		$conditionsPath = "{$path}.conditions";
+		$conditions = $loop['conditions'] ?? [];
+		if (!is_array($conditions) || !array_is_list($conditions))
+		{
+			return $result->addError(GraphError::at(
+				$conditionsPath,
+				"{$conditionsPath} should be a list of conditions",
+				GraphErrorCode::GraphElementInvalid,
+			));
+		}
+
+		if (count($conditions) > self::LOOP_CONDITIONS_MAX)
+		{
+			return $result->addError(GraphError::at(
+				$conditionsPath,
+				"{$conditionsPath} should hold at most " . self::LOOP_CONDITIONS_MAX . ' conditions',
+				GraphErrorCode::GraphElementInvalid,
+			));
+		}
+
+		if (!$hasLimit && !$hasEndAt && $conditions === [])
+		{
+			$result->addError(GraphError::at(
+				$path,
+				"{$path} should have at least one of limit, endAt, conditions",
+				GraphErrorCode::GraphElementInvalid,
+			));
+		}
+
+		foreach ($conditions as $key => $condition)
+		{
+			$conditionPath = "{$conditionsPath}.{$key}";
+			if (!is_array($condition))
+			{
+				$result->addError(GraphError::at(
+					$conditionPath,
+					"{$conditionPath} should be object",
+					GraphErrorCode::GraphElementInvalid,
+				));
+
+				continue;
+			}
+
+			$result->addErrors($this->validateConditionRow($condition, $conditionPath)->getErrors());
+		}
+
+		return $result;
+	}
+
+	private function validateLoopDuration(mixed $duration, string $path, bool $isRequired): Result
+	{
+		$result = new Result();
+
+		if (!is_array($duration))
+		{
+			return $result->addError(GraphError::at(
+				$path,
+				"{$path} should be object {value, unit}",
+				GraphErrorCode::GraphElementInvalid,
+			));
+		}
+
+		$value = $duration['value'] ?? null;
+		$value = is_scalar($value) && !is_bool($value) ? trim((string)$value) : '';
+		if (($isRequired || $value !== '') && !self::isValidLoopDurationValue($value))
+		{
+			$result->addError(GraphError::at(
+				"{$path}.value",
+				"{$path}.value should be a whole number not less than 1 or a bizproc expression",
+				GraphErrorCode::GraphElementInvalid,
+			));
+		}
+
+		if (!self::isValidLoopUnit($duration['unit'] ?? null))
+		{
+			$result->addError(GraphError::at(
+				"{$path}.unit",
+				"{$path}.unit should be one of: " . implode(', ', ValidateSingleRuleCommand::LOOP_DURATION_UNITS),
+				GraphErrorCode::GraphElementInvalid,
+			));
+		}
+
+		return $result;
+	}
+
+	private static function isValidLoopLimit(mixed $limit): bool
+	{
+		if (is_string($limit) && preg_match('/^\d+$/D', $limit) === 1)
+		{
+			$limit = (int)$limit;
+		}
+
+		return is_int($limit) && $limit >= self::LOOP_LIMIT_MIN;
+	}
+
+	private static function isEmptyLoopValue(mixed $value): bool
+	{
+		return $value === null || (is_string($value) && trim($value) === '');
+	}
+
+	/** A literal is parsed the way the loop activity parses it. */
+	private static function isValidLoopEndAt(mixed $endAt): bool
+	{
+		if (!is_string($endAt))
+		{
+			return false;
+		}
+
+		$endAt = trim($endAt);
+
+		return \CBPActivity::isExpression($endAt) || LoopActivityData::resolveEndAtDate($endAt) !== null;
+	}
+
+	/** None given, the loop counts in minutes. */
+	private static function isValidLoopUnit(mixed $unit): bool
+	{
+		return $unit === null
+			|| $unit === ''
+			|| (is_string($unit) && in_array($unit, ValidateSingleRuleCommand::LOOP_DURATION_UNITS, true))
+		;
+	}
+
+	private static function isValidLoopDurationValue(string $value): bool
+	{
+		if ($value === '')
+		{
+			return false;
+		}
+
+		if (\CBPActivity::isExpression($value))
+		{
+			return true;
+		}
+
+		return preg_match('/^\d+$/D', $value) === 1 && (int)$value >= 1;
 	}
 
 	/** Whether the published version is built of this node's type - the set the EXCLUDED barrier is lifted against. */
@@ -415,7 +729,11 @@ final class AgentComplexRulesValidator
 		$activityCode = $action['activityCode'] ?? null;
 		if (!is_string($activityCode) || $activityCode === '')
 		{
-			return $result->addError(GraphError::at($activityCodePath, "{$activityCodePath} should be not empty string"));
+			return $result->addError(GraphError::at(
+				$activityCodePath,
+				"{$activityCodePath} should be not empty string",
+				GraphErrorCode::GraphElementInvalid,
+			));
 		}
 
 		if ($allowedActivityCodes === [])
@@ -424,6 +742,7 @@ final class AgentComplexRulesValidator
 			return $result->addError(GraphError::at(
 				$path,
 				"{$path}: this complex node does not allow sub-actions (only condition/output)",
+				GraphErrorCode::GraphElementNotAllowed,
 			));
 		}
 
@@ -432,6 +751,7 @@ final class AgentComplexRulesValidator
 			return $result->addError(GraphError::at(
 				$activityCodePath,
 				"{$activityCodePath} '{$activityCode}' is not in the allowed sub-action dictionary",
+				GraphErrorCode::SubActionUnknown,
 			));
 		}
 
@@ -441,7 +761,10 @@ final class AgentComplexRulesValidator
 		$nodeAction = $this->findNodeActionByCode($complexDetail, $activityCode);
 		if ($nodeAction !== null)
 		{
-			$result->addErrors($this->validateNestedSettingNames($action, $path, $nodeAction)->getErrors());
+			$described = $this->subActionDescriber->describe($nodeAction->activityCode, $this->nestedDocumentType);
+			$result->addErrors(
+				$this->validateNestedSettingNames($action, $path, $nodeAction->activityCode, $described)->getErrors(),
+			);
 		}
 
 		$result->addErrors($this->validateActionDocument($action, $path, $nodeAction)->getErrors());
@@ -479,6 +802,7 @@ final class AgentComplexRulesValidator
 					$documentPath,
 					"{$documentPath} must be a document id or a bizproc expression naming one"
 					. " (e.g. '42', '{=Constant:X}', '{=<triggerId>:ReturnDocument}'), not a document-type array",
+					GraphErrorCode::GraphElementInvalid,
 				));
 			}
 
@@ -491,6 +815,7 @@ final class AgentComplexRulesValidator
 				$documentPath,
 				"{$documentPath} is required for this sub-action (it handles the document): give it a document id"
 				. " or a bizproc expression naming one",
+				GraphErrorCode::GraphElementInvalid,
 			));
 		}
 
@@ -503,7 +828,11 @@ final class AgentComplexRulesValidator
 
 		if (!$complexDetail->filterSupported)
 		{
-			return $result->addError(GraphError::at($path, "{$path}: node filter is not supported in this environment"));
+			return $result->addError(GraphError::at(
+				$path,
+				"{$path}: node filter is not supported in this environment",
+				GraphErrorCode::GraphElementNotAllowed,
+			));
 		}
 
 		$activityCodePath = "{$path}.activityCode";
@@ -511,7 +840,11 @@ final class AgentComplexRulesValidator
 		$activityCode = $filter['activityCode'] ?? null;
 		if (!is_string($activityCode) || $activityCode === '')
 		{
-			return $result->addError(GraphError::at($activityCodePath, "{$activityCodePath} should be not empty string"));
+			return $result->addError(GraphError::at(
+				$activityCodePath,
+				"{$activityCodePath} should be not empty string",
+				GraphErrorCode::GraphElementInvalid,
+			));
 		}
 
 		if (!self::isNodeFilterBackingActivity($activityCode))
@@ -519,6 +852,7 @@ final class AgentComplexRulesValidator
 			return $result->addError(GraphError::at(
 				$activityCodePath,
 				"{$activityCodePath} '{$activityCode}' is not a node-filter backing activity",
+				GraphErrorCode::SubActionUnknown,
 			));
 		}
 
@@ -531,15 +865,15 @@ final class AgentComplexRulesValidator
 	/**
 	 * The nested half of ALG-04, kept identical to {@see AgentBlockValidator::authorizeRestrictedSettings()} down to
 	 * the fingerprint and the wording: a setting the nested activity declares restricted carries an executable
-	 * payload, so the agent may only re-send what the published template already carries. The names are asked of the
-	 * activity the construction names, never of the host node - a sub-action is a different class with restrictions
-	 * of its own.
+	 * payload, so the agent may only re-send what the server wrote. The names are asked of the activity the
+	 * construction names, never of the host node - a sub-action is a different class with restrictions of its own.
 	 *
-	 * The baseline it is matched against is the one the context assembled from the published version, sub-steps
-	 * included ({@see \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service\ValidationContextFactory}), so
-	 * a nested value is inherited when the very same (name, value) pair is published anywhere in that template - at
-	 * this level or the top one. Collecting the top level alone would refuse a sub-step the published template
-	 * already carries, breaking the round-trip of an untouched template rather than the barrier.
+	 * What it is matched against is what the context assembled from the graphs the server wrote - the published
+	 * version and the graph the agent was handed - sub-steps of both included
+	 * ({@see \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service\ValidationContextFactory}), so a nested
+	 * value is inherited when the very same (name, value) pair stands anywhere in one of them - at this level or the
+	 * top one. Collecting the top level alone would refuse a sub-step such a graph already carries, breaking the
+	 * round-trip of an untouched template rather than the barrier.
 	 */
 	private function authorizeRestrictedSettings(array $expression, string $activityCode, string $path): Result
 	{
@@ -558,7 +892,6 @@ final class AgentComplexRulesValidator
 			return $result;
 		}
 
-		$baseline = $this->context?->baselineRestrictedSettingFingerprints ?? [];
 		foreach ($settings as $name => $value)
 		{
 			if (!is_string($name) || !in_array(mb_strtolower($name), $restrictedNames, true))
@@ -571,12 +904,14 @@ final class AgentComplexRulesValidator
 				continue;
 			}
 
-			if (!isset($baseline[RestrictedSettingRegistry::fingerprintOf($name, $value)]))
+			// Fail-closed exactly as the top-level half is: no context is no graph the server wrote.
+			if (!$this->context?->carriesRestrictedSettingValue($name, $value))
 			{
 				$result->addError(GraphError::at(
 					"{$path}.settings.{$name}",
 					"{$path}.settings.{$name} must match the published template baseline"
 					. ' (this setting carries an executable payload and can only be passed through unchanged)',
+					GraphErrorCode::ImmutableNodePolicyViolation,
 				));
 			}
 		}
@@ -603,6 +938,7 @@ final class AgentComplexRulesValidator
 			$result->addError(GraphError::at(
 				$settingsPath,
 				"{$settingsPath} should be a settings map (an object keyed by setting name), not a list",
+				GraphErrorCode::SettingValueInvalid,
 			));
 		}
 
@@ -613,7 +949,7 @@ final class AgentComplexRulesValidator
 	 * B1+ name and value cross-check of a sub-action's settings, run through the very core an ordinary block
 	 * uses ({@see AgentSettingNameValidator::validateAgainstSchema()}), so the same name gets the same verdict
 	 * at both levels. Beside the typed schema (DTO-04) a name is allowed when the sub-action's description
-	 * could not express it ({@see ComplexNodeAction::$skippedSettings}) or when it is a service key of this
+	 * could not express it ({@see SubActionDescription::$skippedSettings}) or when it is a service key of this
 	 * level ({@see self::SERVICE_SETTING_NAMES}). A named setting is then held to the option set the schema
 	 * published to the agent - only that branch of the value check applies here
 	 * ({@see AgentSettingValueValidator::validateAgainstOptions()}): requiredness is not enforced because the
@@ -626,8 +962,7 @@ final class AgentComplexRulesValidator
 	 * for its non-string keys the core's own diagnosis is what the agent gets.
 	 *
 	 * The passthrough is keyed at this level by what the schema is actually built from: the sub-action's activity
-	 * code and the EFFECTIVE document type of the host node, and no preset
-	 * ({@see \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service\ComplexBlockDetailFactory::describeSubAction()}).
+	 * code and the EFFECTIVE document type of the host node, and no preset ({@see SubActionDescriber::describe()}).
 	 * The preset is absent rather than omitted: what {@see ComplexNodeAction::$presetId} holds is the dictionary's
 	 * own variant of the palette entry, not a description context, and the projection a sub-step is written as
 	 * carries no preset at all. The document type, by contrast, has to be named, and naming the type of the whole
@@ -637,11 +972,16 @@ final class AgentComplexRulesValidator
 	 * would unlock it in the lead node, where the portal never offered it. The baseline is collected under the very
 	 * same key ({@see \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service\ValidationContextFactory}).
 	 */
-	private function validateNestedSettingNames(array $action, string $path, ComplexNodeAction $nodeAction): Result
+	private function validateNestedSettingNames(
+		array $action,
+		string $path,
+		string $activityCode,
+		SubActionDescription $described,
+	): Result
 	{
 		$result = new Result();
 
-		if ($nodeAction->settingsSchema->count() === 0)
+		if ($described->settingsSchema->count() === 0)
 		{
 			return $result;
 		}
@@ -652,7 +992,7 @@ final class AgentComplexRulesValidator
 			return $result;
 		}
 
-		$allowedNames = array_merge($nodeAction->skippedSettings, self::SERVICE_SETTING_NAMES);
+		$allowedNames = array_merge($described->skippedSettings, self::SERVICE_SETTING_NAMES);
 		$nameValidator = new AgentSettingNameValidator();
 
 		foreach ($settings as $settingName => $settingValue)
@@ -663,7 +1003,7 @@ final class AgentComplexRulesValidator
 				$settingName,
 				$settingValue,
 				$settingPath,
-				$nodeAction->settingsSchema,
+				$described->settingsSchema,
 				$allowedNames,
 			);
 			if (!$nameResult->isSuccess())
@@ -675,7 +1015,11 @@ final class AgentComplexRulesValidator
 
 				$result->addErrors(
 					$isSettingName
-						? [GraphError::at($settingPath, "{$settingPath} is not a known setting of this sub-action")]
+						? [GraphError::at(
+							$settingPath,
+							"{$settingPath} is not a known setting of this sub-action",
+							GraphErrorCode::SettingNameUnknown,
+						)]
 						: $nameResult->getErrors()
 				);
 
@@ -690,7 +1034,7 @@ final class AgentComplexRulesValidator
 					$setting,
 					$settingPath,
 					$this->context,
-					$nodeAction->activityCode,
+					$activityCode,
 					// Named rather than left to the default: the empty preset is the answer here, not an omission.
 					presetId: null,
 					documentType: $this->nestedDocumentType,
@@ -736,7 +1080,11 @@ final class AgentComplexRulesValidator
 		$title = $output['title'] ?? null;
 		if (!is_string($title) || $title === '')
 		{
-			$result->addError(GraphError::at($titlePath, "{$titlePath} should be not empty string"));
+			$result->addError(GraphError::at(
+				$titlePath,
+				"{$titlePath} should be not empty string",
+				GraphErrorCode::GraphElementInvalid,
+			));
 		}
 
 		return $result;

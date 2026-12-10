@@ -19,12 +19,17 @@ use Bitrix\Main\UI;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Composite;
 use Bitrix\Main\Web\Uri;
+use Bitrix\Main\Config\Feature;
+use Bitrix\Mobile\Public\Features\BitrixGptVoiceFeature;
 
 $mobileContext = new \Bitrix\Mobile\Context();
+$nativePostFabEnabled = Feature::isEnabled(BitrixGptVoiceFeature::class);
+// the entry is also rendered via ajax (getEntryContent), where SITE_TEMPLATE_PATH points to the desktop site template
+$mobileTemplatePath = '/bitrix/templates/mobile_app';
 
 $APPLICATION->AddHeadScript("/bitrix/components/bitrix/mobile.socialnetwork.log.ex/templates/.default/mobile_files.js");
 $APPLICATION->AddHeadScript("/bitrix/components/bitrix/mobile.socialnetwork.log.ex/templates/.default/script_attached.js");
-$APPLICATION->AddHeadScript(SITE_TEMPLATE_PATH."/components/bitrix/voting.current/.userfield/script.js");
+$APPLICATION->AddHeadScript($mobileTemplatePath."/components/bitrix/voting.current/.userfield/script.js");
 
 $targetHtml = '';
 
@@ -36,11 +41,11 @@ if (
 	$APPLICATION->AddHeadScript("/bitrix/components/bitrix/voting.uf/templates/.default/script.js");
 	Asset::getInstance()->addString('<link href="'.CUtil::GetAdditionalFileURL('/bitrix/components/bitrix/voting.uf/templates/.default/style.css').'" type="text/css" rel="stylesheet" />');
 
-	Asset::getInstance()->addString('<link href="'.CUtil::GetAdditionalFileURL(SITE_TEMPLATE_PATH.'/components/bitrix/voting.uf/templates/.default/style.css').'" type="text/css" rel="stylesheet" />');
+	Asset::getInstance()->addString('<link href="'.CUtil::GetAdditionalFileURL($mobileTemplatePath.'/components/bitrix/voting.uf/templates/.default/style.css').'" type="text/css" rel="stylesheet" />');
 }
 else if (IsModuleInstalled("vote"))
 {
-	Asset::getInstance()->addString('<link href="'.CUtil::GetAdditionalFileURL(SITE_TEMPLATE_PATH.'/components/bitrix/voting.current/.userfield/style.css').'" type="text/css" rel="stylesheet" />');
+	Asset::getInstance()->addString('<link href="'.CUtil::GetAdditionalFileURL($mobileTemplatePath.'/components/bitrix/voting.current/.userfield/style.css').'" type="text/css" rel="stylesheet" />');
 }
 
 if ($arResult['PAGE_MODE'] === 'detail_empty')
@@ -50,8 +55,8 @@ if ($arResult['PAGE_MODE'] === 'detail_empty')
 	Asset::getInstance()->addString('<link href="'.CUtil::GetAdditionalFileURL('/bitrix/js/ui/icons/b24/ui.icons.b24.css').'" type="text/css" rel="stylesheet" />');
 }
 
-$APPLICATION->AddHeadScript(SITE_TEMPLATE_PATH."/log_mobile.js");
-$APPLICATION->AddHeadScript(SITE_TEMPLATE_PATH."/bizproc_mobile.js");
+$APPLICATION->AddHeadScript($mobileTemplatePath."/log_mobile.js");
+$APPLICATION->AddHeadScript($mobileTemplatePath."/bizproc_mobile.js");
 $APPLICATION->SetUniqueJS('live_feed_mobile');
 $APPLICATION->SetUniqueCSS('live_feed_mobile');
 
@@ -221,6 +226,7 @@ else
 			)?>,
 			groupID: <?=$arParams["GROUP_ID"]?>,
 			canAddPost: <?= ((int)$arResult["MICROBLOG_USER_ID"] > 0 ? 'true' : 'false') ?>,
+			nativePostFabEnabled: <?= ($nativePostFabEnabled ? 'true' : 'false') ?>,
 			groupImage: '<?= $arResult["GROUP_IMAGE"] ?? '' ?>',
 			curUrl: '<?=$APPLICATION->GetCurPageParam("", array("LAST_LOG_TS", "AJAX_CALL", "RELOAD", "RELOAD_JSON"))?>',
 			appCacheDebug: <?= Composite\AppCache::getInstance()->getDebug() ? "true" : "false" ?>,
@@ -451,7 +457,21 @@ else
 	{
 		if ((int)$arResult["MICROBLOG_USER_ID"] > 0)
 		{
-			?><div class="feed-add-post-button" id="feed-add-post-button"></div><?php
+			$nativePostFabOwner = (
+				$nativePostFabEnabled
+				&&
+				\Bitrix\MobileApp\Mobile::getApiVersion() >= 41
+				&& (int)$arParams['LOG_ID'] <= 0
+				&& (int)$arParams['GROUP_ID'] === 0
+				&& $arParams['EMPTY_PAGE'] !== 'Y'
+				&& !$arResult['AJAX_CALL']
+				&& !$arParams['FILTER']
+				&& (!isset($arParams['CREATED_BY_ID']) || (int)$arParams['CREATED_BY_ID'] <= 0)
+			);
+			if (!$nativePostFabOwner)
+			{
+				?><div class="feed-add-post-button" id="feed-add-post-button"></div><?php
+			}
 		}
 
 		?><div class="lenta-wrapper" id="lenta_wrapper"><?php

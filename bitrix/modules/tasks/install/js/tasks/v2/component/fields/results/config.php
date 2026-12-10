@@ -39,6 +39,7 @@ $config = [
 		'ui.icon-set.animated',
 		'ui.icon-set.api.vue',
 		'ui.icon-set.outline',
+		'ui.notification',
 		'ui.notification-manager',
 		'ui.system.chip.vue',
 		'ui.system.skeleton.vue',

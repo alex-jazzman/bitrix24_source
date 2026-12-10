@@ -262,12 +262,31 @@ class SaleOrderCheckoutAjaxController extends Main\Engine\Controller
 	 */
 	public function initiatePayAction(array $fields): ?array
 	{
-		$orderId = (int)$fields['ORDER_ID'];
+		$orderId = (int)($fields['ORDER_ID'] ?? 0);
 		$paySystemId = isset($fields['PAY_SYSTEM_ID']) ? (int)$fields['PAY_SYSTEM_ID'] : null;
 
 		if ($orderId <= 0)
 		{
 			$this->addError(new Main\Error('orderId not found'));
+		}
+
+		if (empty($fields['ACCESS_CODE']))
+		{
+			$this->addError(new Main\Error('accessCode not found'));
+		}
+
+		if ($this->getErrors())
+		{
+			return null;
+		}
+
+		// The access code must be verified before the resolver creates and saves a payment in the order
+		$order = $this->loadOrder($orderId);
+
+		if (!$order || $order->getHash() !== $fields['ACCESS_CODE'])
+		{
+			$this->addError(new Main\Error('access error'));
+			return null;
 		}
 
 		$payment = OrderPaymentResolver::findOrCreatePaymentEqualOrderSum($orderId, $paySystemId);

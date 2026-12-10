@@ -14,9 +14,11 @@
 	margin: 0;
 }
 
+/* Fixed icons of the header: only the titles next to them give up width. */
 .inspector-scheme-view__collapsible-header__toggle-button {
 	width: 16px;
 	height: 16px;
+	flex-shrink: 0;
 }
 
 .inspector-scheme-view__item-list .inspector-scheme-view__item-list:before {
@@ -44,6 +46,7 @@
 .inspector-scheme-view__collapsible-header__icon {
 	width: 20px;
 	height: 20px;
+	flex-shrink: 0;
 }
 
 .inspector-scheme-view__collapsible-item-group-title {
@@ -62,9 +65,35 @@
 	background: var(--inspector-group-item-background-color);
 }
 
+/* The titles of a node are stacked, so the box is the only width the header gives up: both lines
+   are then truncated at the same width. Other levels keep their single title in the same box. */
+.inspector-scheme-view__collapsible-item-titles {
+	display: flex;
+	flex-direction: column;
+}
+
+.inspector-scheme-view__collapsible-item-titles.--node {
+	min-width: 0;
+}
+
 .inspector-scheme-view__collapsible-item-title.--node {
 	font-size: var(--ui-font-size-md);
 	line-height: 19px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* Second line of the header: the same muted caption the block carries on the canvas, see
+   entities/blocks/ui/block-top-title/block-top-title.css. */
+.inspector-scheme-view__collapsible-item-user-title {
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-base-3);
+	font-weight: var(--ui-font-weight-normal);
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 
 .inspector-scheme-view__collapsible-item-title.--data-group {

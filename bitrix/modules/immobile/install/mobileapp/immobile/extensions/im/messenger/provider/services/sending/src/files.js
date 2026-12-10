@@ -16,6 +16,9 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 		FileImageType,
 		RestMethod,
 		ErrorCode,
+		isNoSpaceErrorCode,
+		isManualSendError,
+		MessageComponent,
 		SubTitleIconType,
 	} = require('im/messenger/const');
 	const { formatFileSize } = require('im/messenger/lib/helper');
@@ -28,6 +31,11 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 		UploadManager,
 		UploaderManagerEvent,
 	} = require('im/messenger/provider/services/sending/upload-manager');
+	const terminalUploadTombstoneTtl = 3 * 60 * 60 * 1000;
+	const terminalUploadCleanupRetryBaseDelay = 30 * 1000;
+	const terminalUploadCleanupRetryMaxDelay = 15 * 60 * 1000;
+	const terminalUploadCleanupRetrySafetyMargin = 5 * 60 * 1000;
+
 	const ProgressStage = {
 		processing: 'processing',
 		upload: 'upload',
@@ -119,6 +127,11 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 		#isRequestingDiskFolderId = false;
 		/** @typedef {DiskFolderIdRequestPromiseCollection} */
 		#diskFolderIdRequestPromiseCollection = {};
+		#batch = null;
+		#liveBatches = new Map();
+		#failedBatchesByMessageId = new Map();
+		#terminalUploadTombstones = new Map();
+		#terminalUploadTombstoneTimers = new Map();
 
 		constructor()
 		{
@@ -170,6 +183,207 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 			this.uploadManager.off(UploaderManagerEvent.done, this.fileUploadDoneHandler);
 			this.uploadManager.off(UploaderManagerEvent.error, this.fileUploadErrorHandler);
 			this.uploadManager.client.destroy();
+			this.#terminalUploadTombstoneTimers.forEach((timeoutId) => clearTimeout(timeoutId));
+			this.#terminalUploadTombstoneTimers.clear();
+			this.#terminalUploadTombstones.clear();
+		}
+
+		/**
+		 * @param {OpenBatchParams} options
+		 * @return {Promise<FilesUploadBatch>}
+		 */
+		async openBatch(options)
+		{
+			await this.closeBatch();
+
+			const filesByMessageId = options.filesByMessageId ?? {
+				[options.messageIds[0]]: options.deviceFilesSnapshot,
+			};
+			/** @type {FilesUploadBatch} */
+			const batch = {
+				id: Uuid.getV4(),
+				dialogId: options.dialogId,
+				chatId: options.chatId,
+				messageIds: [...options.messageIds],
+				settledMessageIds: new Set(),
+				deviceFilesSnapshot: [...options.deviceFilesSnapshot],
+				// A resend reads these items, not the models: the rollback and the upload change the models.
+				filesByMessageId: Object.fromEntries(
+					Object.entries(filesByMessageId).map(([messageId, files]) => [
+						messageId,
+						files.map((file) => ({ ...file })),
+					]),
+				),
+				prepareFile: options.prepareFile ?? null,
+				sourceFileIds: new Set(options.deviceFilesSnapshot.map((file) => String(file.id))),
+				temporaryFileIds: new Set(),
+				uploadFilesByTemporaryId: new Map(),
+				startedUploadFileIds: new Set(),
+				rollbackFileIds: new Set(),
+				pendingTerminalFileIds: new Set(),
+				settledTerminalFileIds: new Set(),
+				text: options.text,
+				replyId: options.replyId,
+				state: 'uploading',
+				errorCode: null,
+				infoHelperCode: null,
+			};
+			this.#batch = batch;
+			this.#liveBatches.set(batch.id, batch);
+
+			return batch;
+		}
+
+		getBatch()
+		{
+			return this.#batch;
+		}
+
+		canContinueBatch(batch)
+		{
+			return this.#liveBatches.get(batch?.id) === batch && batch.state === 'uploading';
+		}
+
+		registerBatchFiles(batch, files)
+		{
+			if (!batch || !Array.isArray(files))
+			{
+				return;
+			}
+
+			files.forEach((file) => {
+				if (file?.deviceFile?.id !== undefined)
+				{
+					batch.sourceFileIds.add(String(file.deviceFile.id));
+				}
+
+				if (file?.temporaryFileId !== undefined)
+				{
+					const temporaryFileId = String(file.temporaryFileId);
+					batch.temporaryFileIds.add(temporaryFileId);
+					batch.uploadFilesByTemporaryId.set(temporaryFileId, {
+						temporaryFileId,
+						temporaryMessageId: file.temporaryMessageId,
+						diskFolderId: file.diskFolderId,
+					});
+				}
+			});
+		}
+
+		async cleanupCancelledBatchFiles(batch, files = [])
+		{
+			if (!batch?.isCancelled)
+			{
+				return false;
+			}
+
+			this.registerBatchFiles(batch, files);
+			if (batch.failurePromise)
+			{
+				await batch.failurePromise;
+			}
+			await this.#drainCancelledBatch(batch);
+
+			return true;
+		}
+
+		takeFailedBatch(temporaryMessageId)
+		{
+			const batch = this.#failedBatchesByMessageId.get(temporaryMessageId) ?? null;
+			if (batch)
+			{
+				this.#failedBatchesByMessageId.delete(temporaryMessageId);
+			}
+
+			return batch;
+		}
+
+		restoreFailedBatch(temporaryMessageId, batch)
+		{
+			if (temporaryMessageId && batch)
+			{
+				this.#failedBatchesByMessageId.set(temporaryMessageId, batch);
+			}
+		}
+
+		/**
+		 * @param {{ batchId?: string, publishSettledMessages?: boolean, markFailed?: boolean }} options
+		 */
+		async closeBatch({
+			batchId = this.#batch?.id,
+			publishSettledMessages = false,
+			markFailed = false,
+		} = {})
+		{
+			const batch = this.#liveBatches.get(batchId);
+			if (
+				!batch
+				|| (batch.isDetached && ['uploading', 'committing'].includes(batch.state) && !markFailed)
+			)
+			{
+				return null;
+			}
+
+			if (markFailed)
+			{
+				return this.failBatch(batch);
+			}
+
+			if (this.#batch?.id === batch.id)
+			{
+				this.#batch = null;
+			}
+
+			if (['uploading', 'committing'].includes(batch.state))
+			{
+				batch.isDetached = true;
+				if (publishSettledMessages)
+				{
+					await this.#commitBatch(batch);
+				}
+
+				return batch;
+			}
+
+			this.#liveBatches.delete(batch.id);
+			if (batch.state !== 'failed')
+			{
+				batch.state = 'done';
+			}
+
+			return batch;
+		}
+
+		async failBatch(batch, error = {})
+		{
+			const currentBatch = this.#liveBatches.get(batch?.id);
+			if (!currentBatch || currentBatch.state === 'done')
+			{
+				return null;
+			}
+
+			if (currentBatch.failurePromise)
+			{
+				await currentBatch.failurePromise;
+
+				return currentBatch;
+			}
+
+			currentBatch.state = 'failed';
+			currentBatch.errorCode = error.code ?? currentBatch.errorCode;
+			currentBatch.infoHelperCode = error.infoHelperCode ?? currentBatch.infoHelperCode;
+			this.#rememberTerminalBatch(currentBatch);
+			this.#scheduleTerminalBatchSettlement(currentBatch);
+			const temporaryFileIds = new Set(
+				Array.isArray(error.temporaryFileIds) ? error.temporaryFileIds : [],
+			);
+			this.#getBatchRegistryData(currentBatch).forEach((registerData) => {
+				temporaryFileIds.add(registerData.temporaryFileId);
+			});
+			currentBatch.failurePromise = this.#finalizeFailedBatch(currentBatch, [...temporaryFileIds]);
+			await currentBatch.failurePromise;
+
+			return currentBatch;
 		}
 
 		/**
@@ -295,20 +509,42 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 		 */
 		async fileUploadDoneHandler(fileId, data)
 		{
-			logger.log(`${this.constructor.name}.fileUploadDoneHandler:`, fileId, data);
-			if (!this.#isCurrentUploadManagerEvent(fileId))
+			logger.log(`${this.constructor.name}.fileUploadDoneHandler:`, fileId);
+			const params = data?.file?.params ?? {};
+			const file = data?.result?.data?.file;
+			const realFileIdInt = file?.customData?.fileId;
+			const cleanupToken = Type.isString(file?.customData?.cleanupToken)
+				? file.customData.cleanupToken
+				: null
+			;
+			const temporaryMessageId = params?.temporaryMessageId;
+			const uploadRegistryData = this.uploadRegistry[fileId];
+			const batch = this.#getBatchByMessageId(temporaryMessageId);
+			if (batch && batch.state !== 'uploading' && !this.#terminalUploadTombstones.has(String(fileId)))
+			{
+				this.#rememberTerminalBatch(batch);
+			}
+
+			if (this.#terminalUploadTombstones.has(String(fileId)))
+			{
+				await this.#rollbackLateUpload(fileId, realFileIdInt, cleanupToken);
+
+				return;
+			}
+
+			if (!uploadRegistryData)
 			{
 				return;
 			}
 
 			this.progressUpdateLimiter.clear(fileId);
-			const params = data.file.params;
-			const file = data.result.data?.file;
-			const realFileIdInt = file?.customData?.fileId;
 			const size = file.size;
-			const temporaryMessageId = params?.temporaryMessageId;
 
-			this.#updateUploadRegistryData(fileId, { status: FileStatus.wait, realFileIdInt });
+			this.#updateUploadRegistryData(fileId, {
+				status: FileStatus.wait,
+				realFileIdInt,
+				cleanupToken,
+			});
 			const registerDataArray = this.#getRegisterDataByMessageId(temporaryMessageId);
 
 			await this.#updateFileProgress(fileId, 100, size, size, FileStatus.wait);
@@ -323,16 +559,29 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 				await this.#updateDoneProgressToModel(temporaryMessageId);
 			}
 
+			if (batch && batch.state !== 'uploading')
+			{
+				return;
+			}
+
 			await this.#uploadPreview({
 				fileId: realFileIdInt,
-				fileName: this.uploadRegistry[fileId].deviceFile.name,
-				previewLocalUrl: this.uploadRegistry[fileId].deviceFile.previewUrl,
+				fileName: uploadRegistryData.deviceFile.name,
+				previewLocalUrl: uploadRegistryData.deviceFile.previewUrl,
 			});
 
 			const isAllFilesWait = registerDataArray.every((registerData) => registerData.status === FileStatus.wait);
 			if (isAllFilesWait)
 			{
-				this.#commitFromUploadRegister(temporaryMessageId);
+				if (batch)
+				{
+					batch.settledMessageIds.add(temporaryMessageId);
+					await this.#commitBatch(batch);
+				}
+				else
+				{
+					await this.#commitFromUploadRegister(temporaryMessageId);
+				}
 			}
 
 			await this.#startNextTask();
@@ -345,19 +594,44 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 		 */
 		async fileUploadErrorHandler(fileId, data)
 		{
-			logger.log(`${this.constructor.name}.fileUploadErrorHandler:`, fileId, data);
+			logger.log(`${this.constructor.name}.fileUploadErrorHandler:`, fileId);
 			if (!this.#isCurrentUploadManagerEvent(fileId))
+			{
+				this.#settleTerminalUpload(fileId);
+
+				return;
+			}
+			const uploadRegistryData = this.uploadRegistry[fileId];
+			const uploadParams = data?.file?.params ?? uploadRegistryData;
+			const batch = this.#getBatchByMessageId(uploadParams?.temporaryMessageId);
+			if (batch && batch.state !== 'uploading')
 			{
 				return;
 			}
+
 			this.progressUpdateLimiter.clear(fileId);
+			const error = data?.error?.errors?.[0];
+
 			this.#updateUploadRegistryData(fileId, { status: FileStatus.error });
+			if (batch)
+			{
+				batch.startedUploadFileIds.delete(String(fileId));
+				this.#settleTerminalUpload(fileId);
+				await this.failBatch(batch, {
+					code: error?.code ?? null,
+					infoHelperCode: error?.customData?.infoHelperCode ?? null,
+				});
+
+				return;
+			}
+
 			await this.#updateFileProgress(fileId, 0, 0, 0, FileStatus.error);
 			await this.#updateMessageModel(
-				data.file.params.temporaryMessageId,
+				uploadParams.temporaryMessageId,
 				{ error: true, errorReason: ErrorCode.INTERNAL_SERVER_ERROR, loadText: '' },
 			);
-			await this.#updateRecentStatusByError(data.file.params);
+			await this.#updateRecentStatusByError(uploadParams);
+
 			await this.#startNextTask();
 		}
 
@@ -479,6 +753,7 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 				taskId: fileToUpload.temporaryFileId,
 				status: FileStatus.upload,
 				realFileIdInt: 0,
+				cleanupToken: null,
 			};
 		}
 
@@ -596,6 +871,9 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 
 				if (this.uploadRegistry[task.taskId])
 				{
+					const registerData = this.uploadRegistry[task.taskId];
+					const batch = this.#getBatchByMessageId(registerData.temporaryMessageId);
+					batch?.startedUploadFileIds.add(String(task.taskId));
 					this.uploadManager.client.addTask(task);
 				}
 				else
@@ -695,23 +973,29 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 		#commitFromUploadRegister(temporaryMessageId)
 		{
 			const registerDataArray = this.#getRegisterDataByMessageId(temporaryMessageId);
+			if (registerDataArray.length === 0)
+			{
+				return Promise.resolve(false);
+			}
+
 			const filesIdsCollection = registerDataArray.map((data) => {
 				return { realFileIdInt: data.realFileIdInt, temporaryFileId: data.temporaryFileId };
 			});
 
 			const chatId = registerDataArray[0].chatId;
-			this.#commitFiles(chatId, temporaryMessageId, filesIdsCollection);
+
+			return this.#commitFiles(chatId, temporaryMessageId, filesIdsCollection);
 		}
 
 		/**
 		 * @param {number} chatId
 		 * @param {string} temporaryMessageId
 		 * @param {FilesIdsCollection} filesIdsCollection
-		 * @void
+		 * @return {Promise<boolean>}
 		 */
 		commitFromDisk(chatId, temporaryMessageId, filesIdsCollection)
 		{
-			this.#commitFiles(chatId, temporaryMessageId, filesIdsCollection, true);
+			return this.#commitFiles(chatId, temporaryMessageId, filesIdsCollection, true);
 		}
 
 		/**
@@ -719,7 +1003,7 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 		 * @param {string} temporaryMessageId
 		 * @param {FilesIdsCollection} filesIdsCollection
 		 * @param {boolean}fromDisk
-		 * @void
+		 * @return {Promise<boolean>}
 		 */
 		#commitFiles(chatId, temporaryMessageId, filesIdsCollection, fromDisk = false)
 		{
@@ -762,7 +1046,8 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 			}
 
 			const point = new PerfPoint('IM Reply With Media', 'commitFiles').start();
-			BX.rest.callMethod(RestMethod.imDiskFileCommit, {
+
+			return BX.rest.callMethod(RestMethod.imDiskFileCommit, {
 				...params,
 				...fileIdParams,
 			})
@@ -770,9 +1055,12 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 					logger.log(`${this.constructor.name}.commitFile is done`, res);
 					point.end();
 
-					filesIdsCollection.forEach((fileIds) => {
-						this.#updateUploadRegistryData(fileIds.realFileIdInt, { status: FileStatus.done });
-					});
+					if (!fromDisk)
+					{
+						filesIdsCollection.forEach((fileIds) => {
+							delete this.uploadRegistry[fileIds.temporaryFileId];
+						});
+					}
 
 					await this.#updateMessageModel(
 						temporaryMessageId,
@@ -780,17 +1068,602 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 					);
 
 					await this.#updateRecentUploadingState(chatId, temporaryMessageId);
+
+					return true;
 				})
 				.catch(async (error) => {
 					logger.error(`${this.constructor.name}.commitFiles: error`, error);
 					point.end();
+					const commitError = this.#getCommitError(error);
+					const batch = this.#getBatchByMessageId(temporaryMessageId);
+					if (batch)
+					{
+						await this.failBatch(batch, commitError);
+
+						return false;
+					}
 
 					await this.#updateMessageModel(temporaryMessageId, {
 						error: true,
-						errorReason: ErrorCode.INTERNAL_SERVER_ERROR,
+						// only a code the client knows how to get out of: anything else would leave the
+						// message sending forever, with neither a manual retry nor an automatic one
+						errorReason: isManualSendError(commitError.code)
+							? commitError.code
+							: ErrorCode.INTERNAL_SERVER_ERROR,
 						loadText: '',
 					});
+
+					return false;
 				});
+		}
+
+		async #commitBatch(batch)
+		{
+			const currentBatch = batch;
+			if (
+				this.#liveBatches.get(currentBatch.id) !== currentBatch
+				|| currentBatch.state !== 'uploading'
+				|| currentBatch.messageIds.length !== currentBatch.settledMessageIds.size
+			)
+			{
+				return;
+			}
+
+			currentBatch.state = 'committing';
+			for (const temporaryMessageId of currentBatch.messageIds)
+			{
+				// eslint-disable-next-line no-await-in-loop
+				const isCommitted = await this.#commitFromUploadRegister(temporaryMessageId);
+				if (!isCommitted)
+				{
+					if (this.#liveBatches.get(currentBatch.id) === currentBatch)
+					{
+						// eslint-disable-next-line no-await-in-loop
+						await this.failBatch(currentBatch);
+					}
+
+					return;
+				}
+			}
+
+			currentBatch.state = 'done';
+			await this.closeBatch({ batchId: currentBatch.id, publishSettledMessages: false });
+		}
+
+		#getCommitError(error)
+		{
+			const restError = Type.isFunction(error?.error) ? error.error()?.ex : null;
+			const customData = Type.isFunction(error?.getCustomData)
+				? error.getCustomData()
+				: (restError ?? error?.customData)
+			;
+
+			return {
+				code: Type.isFunction(error?.getCode)
+					? error.getCode()
+					: (restError?.error ?? error?.code ?? null),
+				infoHelperCode: customData?.infoHelperCode ?? null,
+			};
+		}
+
+		/**
+		 * @param {string} temporaryMessageId
+		 */
+		#getBatchByMessageId(temporaryMessageId)
+		{
+			for (const batch of this.#liveBatches.values())
+			{
+				if (batch.messageIds.includes(temporaryMessageId))
+				{
+					return batch;
+				}
+			}
+
+			return null;
+		}
+
+		async #showUploadLimitBanner(batch, temporaryFileIds)
+		{
+			// A portion the server did publish is a real message now: turning it into the banner would
+			// take it out of the feed and send its files a second time on a retry. Only `sending === false`
+			// proves a publication: an id the store does not answer for still needs the banner, and unlike
+			// #showBatchError this method writes the carrier from scratch instead of marking what is there.
+			const unpublishedMessageIds = batch.messageIds.filter((messageId) => {
+				const message = this.store.getters['messagesModel/getByTemplateId'](messageId);
+
+				return message?.sending !== false;
+			});
+			if (unpublishedMessageIds.length === 0)
+			{
+				await this.#showBatchError(batch, temporaryFileIds);
+
+				return;
+			}
+
+			const [bannerMessageId, ...draftMessageIds] = unpublishedMessageIds;
+			const batchTemporaryFileIds = this.#collectBatchTemporaryFileIds(batch, temporaryFileIds);
+			await Promise.all(
+				batchTemporaryFileIds.map((temporaryFileId) => this.#deleteFileModel(temporaryFileId)),
+			);
+			await Promise.all(
+				draftMessageIds.map((messageId) => this.store.dispatch('messagesModel/delete', { id: messageId })),
+			);
+			await this.#updateMessageModel(bannerMessageId, {
+				sending: true,
+				error: true,
+				errorReason: ErrorCode.DISK_QUOTA_EXCEEDED,
+				loadText: '',
+				params: {
+					FILE_ID: [],
+					componentId: MessageComponent.uploadLimitError,
+					COMPONENT_PARAMS: {
+						infoHelperCode: Type.isString(batch.infoHelperCode) ? batch.infoHelperCode : null,
+					},
+				},
+			});
+			await this.#updateBatchRecentStatusByError(batch, bannerMessageId);
+		}
+
+		async #showBatchError(batch, additionalTemporaryFileIds = [])
+		{
+			const orphanTemporaryFileIds = new Set(additionalTemporaryFileIds);
+			for (const messageId of batch.messageIds)
+			{
+				const message = this.store.getters['messagesModel/getByTemplateId'](messageId);
+				if (!message || message.sending === false)
+				{
+					continue;
+				}
+
+				// eslint-disable-next-line no-await-in-loop
+				await this.#updateMessageModel(messageId, {
+					sending: true,
+					error: true,
+					errorReason: (message.errorReason ?? 0) === 0
+						? ErrorCode.INTERNAL_SERVER_ERROR
+						: message.errorReason,
+					loadText: '',
+					uploadFileId: '',
+				});
+				for (const temporaryFileId of message.params?.FILE_ID ?? [])
+				{
+					orphanTemporaryFileIds.delete(temporaryFileId);
+					// eslint-disable-next-line no-await-in-loop
+					await this.#updateFileModelStatus(temporaryFileId, FileStatus.error);
+				}
+			}
+			await Promise.all(
+				[...orphanTemporaryFileIds]
+					.map((temporaryFileId) => this.#deleteFileModel(temporaryFileId)),
+			);
+
+			await this.#updateBatchRecentStatusByError(batch);
+		}
+
+		async #finalizeFailedBatch(batch, temporaryFileIds)
+		{
+			await this.#rollbackAndCloseBatch(batch);
+			if (isNoSpaceErrorCode(batch.errorCode))
+			{
+				this.#failedBatchesByMessageId.set(batch.messageIds[0], batch);
+				await this.#showUploadLimitBanner(batch, temporaryFileIds);
+
+				return;
+			}
+
+			batch.messageIds.forEach((messageId) => {
+				const message = this.store.getters['messagesModel/getByTemplateId'](messageId);
+				if (message && message.sending !== false)
+				{
+					this.#failedBatchesByMessageId.set(messageId, batch);
+				}
+			});
+			await this.#showBatchError(batch, temporaryFileIds);
+		}
+
+		#collectBatchTemporaryFileIds(batch, additionalTemporaryFileIds = [])
+		{
+			const temporaryFileIds = new Set([
+				...batch.temporaryFileIds,
+				...additionalTemporaryFileIds,
+			]);
+			for (const messageId of batch.messageIds)
+			{
+				const message = this.store.getters['messagesModel/getByTemplateId'](messageId);
+				for (const temporaryFileId of message?.params?.FILE_ID ?? [])
+				{
+					temporaryFileIds.add(temporaryFileId);
+				}
+			}
+
+			return [...temporaryFileIds];
+		}
+
+		#getFileModelId(temporaryFileId)
+		{
+			return this.store.getters['filesModel/getById'](temporaryFileId)?.id ?? temporaryFileId;
+		}
+
+		#updateFileModelStatus(temporaryFileId, status)
+		{
+			return this.#updateFileProgress(this.#getFileModelId(temporaryFileId), 0, 0, 0, status);
+		}
+
+		#deleteFileModel(temporaryFileId)
+		{
+			return this.store.dispatch('filesModel/delete', { id: this.#getFileModelId(temporaryFileId) });
+		}
+
+		async #cancelBatch(batch)
+		{
+			const currentBatch = batch;
+			currentBatch.state = 'failed';
+			currentBatch.isCancelled = true;
+			this.#rememberTerminalBatch(currentBatch);
+			this.#scheduleTerminalBatchSettlement(currentBatch);
+			if (currentBatch.failurePromise)
+			{
+				await currentBatch.failurePromise;
+				await this.#drainCancelledBatch(currentBatch);
+
+				return;
+			}
+
+			const temporaryFileIds = this.#getBatchRegistryData(currentBatch)
+				.map((registerData) => registerData.temporaryFileId)
+			;
+			currentBatch.failurePromise = this.#finalizeCancelledBatch(currentBatch, temporaryFileIds);
+			await currentBatch.failurePromise;
+		}
+
+		async #finalizeCancelledBatch(batch, temporaryFileIds)
+		{
+			temporaryFileIds.forEach((temporaryFileId) => batch.temporaryFileIds.add(String(temporaryFileId)));
+			await this.#rollbackAndCloseBatch(batch);
+			await this.#drainCancelledBatch(batch);
+		}
+
+		async #drainCancelledBatch(batch)
+		{
+			const registerDataArray = this.#getBatchRegistryData(batch);
+			const taskIds = new Set();
+			registerDataArray.forEach((registerData) => {
+				if (registerData.status !== FileStatus.done)
+				{
+					taskIds.add(registerData.taskId);
+					this.uploadManager.cancelTask(registerData.taskId);
+				}
+				batch.temporaryFileIds.add(String(registerData.temporaryFileId));
+				delete this.uploadRegistry[registerData.temporaryFileId];
+			});
+			this.tasks = this.tasks.filter((task) => !taskIds.has(task.taskId));
+			this.#startBatchCleanup(batch, registerDataArray);
+
+			const allTemporaryFileIds = this.#collectBatchTemporaryFileIds(batch);
+			await Promise.all(
+				allTemporaryFileIds.map((temporaryFileId) => this.#deleteFileModel(temporaryFileId)),
+			);
+			await Promise.all(
+				batch.messageIds.map((messageId) => this.store.dispatch('messagesModel/delete', { id: messageId })),
+			);
+
+			const recentItem = this.store.getters['recentModel/getById'](batch.dialogId);
+			if (batch.messageIds.includes(recentItem?.uploadingState?.message?.id))
+			{
+				await this.store.dispatch('recentModel/set', [{
+					...recentItem,
+					uploadingState: null,
+				}]);
+			}
+		}
+
+		/**
+		 * @return {Array<UploadRegistryData>}
+		 */
+		#getBatchRegistryData(batch)
+		{
+			return Object.values(this.uploadRegistry).filter((registerData) => {
+				return batch.messageIds.includes(registerData.temporaryMessageId);
+			});
+		}
+
+		async #rollbackAndCloseBatch(batch)
+		{
+			const currentBatch = batch;
+			const registerDataArray = this.#getBatchRegistryData(currentBatch);
+			const registryDeviceFiles = registerDataArray
+				.map((registerData) => registerData.deviceFile)
+				.filter(Boolean)
+			;
+			currentBatch.deviceFilesSnapshot = registryDeviceFiles.length === currentBatch.deviceFilesSnapshot.length
+				? registryDeviceFiles
+				: [...currentBatch.deviceFilesSnapshot]
+			;
+
+			const taskIds = new Set();
+			registerDataArray.forEach((registerData) => {
+				if (registerData.status !== FileStatus.done)
+				{
+					taskIds.add(registerData.taskId);
+					this.uploadManager.cancelTask(registerData.taskId);
+				}
+				delete this.uploadRegistry[registerData.temporaryFileId];
+			});
+			this.tasks = this.tasks.filter((task) => !taskIds.has(task.taskId));
+
+			this.#startBatchCleanup(currentBatch, registerDataArray);
+			await this.closeBatch({ batchId: currentBatch.id, publishSettledMessages: false });
+			if (this.tasks.length > 0)
+			{
+				await this.#startNextTask();
+			}
+		}
+
+		/**
+		 * Removes the uploaded files of a closed batch in the background: the error, the next task of the chat
+		 * and the removal of the models do not wait for it, and it has no deadline. A failure goes to the deferred
+		 * cleanup with retries and never reaches the interface.
+		 *
+		 * @param {FilesUploadBatch} batch
+		 * @param {Array<UploadRegistryData>} registerDataArray
+		 */
+		#startBatchCleanup(batch, registerDataArray)
+		{
+			const currentBatch = batch;
+			// Only the data taken at close time: the models may be removed or changed before the cleanup ends.
+			const rollbackData = registerDataArray.map((registerData) => ({
+				temporaryFileId: registerData.temporaryFileId,
+				realFileIdInt: registerData.realFileIdInt,
+				diskFolderId: registerData.diskFolderId,
+				cleanupToken: registerData.cleanupToken,
+			}));
+			const cleanupPromise = this.#rollbackBatchFiles(rollbackData, currentBatch.rollbackFileIds)
+				.catch(() => false)
+				.then((rolledBack) => {
+					if (!rolledBack)
+					{
+						this.#scheduleTerminalBatchSettlement(currentBatch, true);
+					}
+				})
+				.catch((error) => logger.error(`${this.constructor.name}.startBatchCleanup`, error))
+			;
+			currentBatch.cleanupPromise = Promise.all([currentBatch.cleanupPromise, cleanupPromise])
+				.then(() => {})
+			;
+		}
+
+		/**
+		 * @param {Array<UploadRegistryData>} registerDataArray
+		 * @return {Promise<boolean>}
+		 */
+		async #rollbackBatchFiles(registerDataArray, rollbackFileIds = null)
+		{
+			const rollbackEntries = registerDataArray
+				.map((registerData) => ({
+					registerData,
+					fileId: Number(registerData.realFileIdInt),
+				}))
+				.filter(({ fileId }) => (
+					Number.isInteger(fileId)
+					&& fileId > 0
+					&& !rollbackFileIds?.has(fileId)
+				))
+			;
+			if (rollbackEntries.length === 0)
+			{
+				return true;
+			}
+
+			const folderId = rollbackEntries
+				.find(({ registerData }) => registerData.diskFolderId > 0)
+				?.registerData.diskFolderId
+			;
+			if (!folderId)
+			{
+				return false;
+			}
+			const fileIds = rollbackEntries.map(({ fileId }) => `n${fileId}`);
+			const cleanupTokens = {};
+			rollbackEntries.forEach(({ registerData, fileId }) => {
+				if (Type.isString(registerData.cleanupToken))
+				{
+					cleanupTokens[`n${fileId}`] = registerData.cleanupToken;
+				}
+			});
+
+			let response = null;
+			try
+			{
+				response = await BX.ajax.runAction('ui.fileuploader.remove', {
+					data: {
+						fileIds,
+						controllerOptions: JSON.stringify({ folderId, cleanupTokens }),
+					},
+					getParameters: {
+						controller: 'disk.uf.integration.diskUploaderController',
+					},
+				});
+			}
+			catch
+			{
+				logger.error(`${this.constructor.name}.rollbackBatchFiles: request failed`);
+
+				return false;
+			}
+
+			const successfulIds = new Set(
+				(response?.data?.files ?? [])
+					.filter((result) => result?.success === true)
+					.map((result) => String(result.id)),
+			);
+			rollbackEntries.forEach(({ registerData, fileId }) => {
+				if (successfulIds.has(`n${fileId}`))
+				{
+					rollbackFileIds?.add(fileId);
+					this.#settleTerminalUpload(registerData.temporaryFileId);
+				}
+			});
+			const fullyRolledBack = fileIds.every((fileId) => successfulIds.has(fileId));
+			if (!fullyRolledBack)
+			{
+				logger.error(`${this.constructor.name}.rollbackBatchFiles: cleanup was not confirmed`);
+			}
+
+			return fullyRolledBack;
+		}
+
+		#rememberTerminalBatch(batch)
+		{
+			this.#getBatchRegistryData(batch).forEach((registerData) => {
+				const temporaryFileId = String(registerData.temporaryFileId);
+				if (
+					registerData.status !== FileStatus.upload
+					|| Number(registerData.realFileIdInt) > 0
+				)
+				{
+					batch.startedUploadFileIds.add(temporaryFileId);
+				}
+				batch.uploadFilesByTemporaryId.set(String(registerData.temporaryFileId), {
+					temporaryFileId,
+					temporaryMessageId: registerData.temporaryMessageId,
+					diskFolderId: registerData.diskFolderId,
+					realFileIdInt: registerData.realFileIdInt,
+					cleanupToken: registerData.cleanupToken,
+				});
+			});
+			batch.uploadFilesByTemporaryId.forEach((uploadFile) => {
+				if (
+					!batch.startedUploadFileIds.has(uploadFile.temporaryFileId)
+					|| batch.settledTerminalFileIds.has(uploadFile.temporaryFileId)
+				)
+				{
+					return;
+				}
+
+				batch.pendingTerminalFileIds.add(uploadFile.temporaryFileId);
+				const remembered = this.#terminalUploadTombstones.get(uploadFile.temporaryFileId);
+				this.#terminalUploadTombstones.set(uploadFile.temporaryFileId, {
+					...uploadFile,
+					realFileIdInt: uploadFile.realFileIdInt ?? null,
+					cleanupToken: uploadFile.cleanupToken ?? null,
+					rollbackFileIds: batch.rollbackFileIds,
+					pendingTerminalFileIds: batch.pendingTerminalFileIds,
+					settledTerminalFileIds: batch.settledTerminalFileIds,
+					expiresAt: remembered?.expiresAt ?? Date.now() + terminalUploadTombstoneTtl,
+					cleanupRetryAttempt: remembered?.cleanupRetryAttempt ?? 0,
+				});
+			});
+		}
+
+		#scheduleTerminalBatchSettlement(batch, retryCleanup = false)
+		{
+			batch.pendingTerminalFileIds.forEach((temporaryFileId) => {
+				const existingTimeoutId = this.#terminalUploadTombstoneTimers.get(temporaryFileId);
+				if (existingTimeoutId !== undefined && !retryCleanup)
+				{
+					return;
+				}
+
+				if (existingTimeoutId !== undefined)
+				{
+					clearTimeout(existingTimeoutId);
+					this.#terminalUploadTombstoneTimers.delete(temporaryFileId);
+				}
+
+				const tombstone = this.#terminalUploadTombstones.get(temporaryFileId);
+				if (!tombstone)
+				{
+					return;
+				}
+				const now = Date.now();
+				const cleanupDeadline = tombstone.expiresAt - terminalUploadCleanupRetrySafetyMargin;
+				if (retryCleanup && now >= cleanupDeadline)
+				{
+					this.#settleTerminalUpload(temporaryFileId);
+
+					return;
+				}
+				const retryDelay = Math.min(
+					terminalUploadCleanupRetryBaseDelay * (2 ** tombstone.cleanupRetryAttempt),
+					terminalUploadCleanupRetryMaxDelay,
+					Math.max(0, cleanupDeadline - now),
+				);
+				const delay = retryCleanup
+					? retryDelay
+					: Math.max(0, tombstone.expiresAt - now)
+				;
+				if (retryCleanup)
+				{
+					tombstone.cleanupRetryAttempt++;
+				}
+
+				const timeoutId = setTimeout(() => {
+					this.#terminalUploadTombstoneTimers.delete(temporaryFileId);
+					const currentTombstone = this.#terminalUploadTombstones.get(temporaryFileId);
+					if (!currentTombstone || Date.now() >= currentTombstone.expiresAt)
+					{
+						this.#settleTerminalUpload(temporaryFileId);
+
+						return;
+					}
+
+					if (
+						Number(currentTombstone.realFileIdInt) > 0
+						&& !currentTombstone.rollbackFileIds.has(Number(currentTombstone.realFileIdInt))
+					)
+					{
+						void this.#rollbackLateUpload(
+							temporaryFileId,
+							currentTombstone.realFileIdInt,
+							currentTombstone.cleanupToken,
+						);
+
+						return;
+					}
+
+					this.#settleTerminalUpload(temporaryFileId);
+				}, delay);
+				this.#terminalUploadTombstoneTimers.set(temporaryFileId, timeoutId);
+			});
+		}
+
+		async #rollbackLateUpload(temporaryFileId, realFileIdInt, cleanupToken)
+		{
+			const normalizedTemporaryFileId = String(temporaryFileId);
+			const tombstone = this.#terminalUploadTombstones.get(normalizedTemporaryFileId);
+			if (!tombstone)
+			{
+				return;
+			}
+
+			tombstone.realFileIdInt = realFileIdInt;
+			tombstone.cleanupToken = cleanupToken;
+			const rolledBack = await this.#rollbackBatchFiles([{
+				...tombstone,
+				realFileIdInt,
+				cleanupToken,
+			}], tombstone.rollbackFileIds);
+			if (!rolledBack && !this.#terminalUploadTombstoneTimers.has(normalizedTemporaryFileId))
+			{
+				this.#scheduleTerminalBatchSettlement({
+					pendingTerminalFileIds: new Set([normalizedTemporaryFileId]),
+				}, true);
+			}
+		}
+
+		#settleTerminalUpload(temporaryFileId)
+		{
+			const normalizedTemporaryFileId = String(temporaryFileId);
+			const tombstone = this.#terminalUploadTombstones.get(normalizedTemporaryFileId);
+			const timeoutId = this.#terminalUploadTombstoneTimers.get(normalizedTemporaryFileId);
+			if (timeoutId !== undefined)
+			{
+				clearTimeout(timeoutId);
+				this.#terminalUploadTombstoneTimers.delete(normalizedTemporaryFileId);
+			}
+			tombstone?.pendingTerminalFileIds.delete(normalizedTemporaryFileId);
+			tombstone?.settledTerminalFileIds.add(normalizedTemporaryFileId);
+			this.#terminalUploadTombstones.delete(normalizedTemporaryFileId);
 		}
 
 		/**
@@ -928,18 +1801,32 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 		{
 			const dialogModel = this.store.getters['dialoguesModel/getByChatId'](chatId);
 			const recentItem = this.store.getters['recentModel/getById'](dialogModel?.dialogId);
+			if (!recentItem)
+			{
+				return;
+			}
 
-			if (recentItem?.uploadingState?.message?.id === temporaryMessageId)
+			let shouldUpdate = false;
+			if (recentItem.uploadingState?.message?.id === temporaryMessageId)
 			{
 				recentItem.uploadingState.message.subTitleIcon = '';
-				await this.store.dispatch('recentModel/set', [
-					{
-						...recentItem,
-					},
-				]);
-
-				logger.info(`${this.constructor.name}.updateRecentUploadingState element:`, recentItem);
+				shouldUpdate = true;
 			}
+
+			if (recentItem.ownMessage?.id === temporaryMessageId)
+			{
+				recentItem.ownMessage.subTitleIcon = '';
+				shouldUpdate = true;
+			}
+
+			if (!shouldUpdate)
+			{
+				return;
+			}
+
+			await this.store.dispatch('recentModel/set', [{ ...recentItem }]);
+
+			logger.info(`${this.constructor.name}.updateRecentUploadingState element:`, recentItem);
 		}
 
 		async #updateRecentStatusByError({ dialogId, temporaryMessageId })
@@ -950,14 +1837,46 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 				return;
 			}
 
-			if (recentItem.uploadingState?.message?.id !== temporaryMessageId)
+			const isUploadingMessage = recentItem.uploadingState?.message?.id === temporaryMessageId;
+			const isOwnMessage = recentItem.ownMessage?.id === temporaryMessageId;
+			if (!isUploadingMessage && !isOwnMessage)
 			{
 				return;
 			}
 
-			recentItem.uploadingState.message.subTitleIcon = SubTitleIconType.error;
+			if (isUploadingMessage)
+			{
+				recentItem.uploadingState.message.subTitleIcon = SubTitleIconType.error;
+			}
+
+			if (isOwnMessage)
+			{
+				recentItem.ownMessage.subTitleIcon = SubTitleIconType.error;
+			}
 
 			await this.store.dispatch('recentModel/set', [recentItem]);
+		}
+
+		async #updateBatchRecentStatusByError(batch, replacementMessageId = null)
+		{
+			const recentItem = this.store.getters['recentModel/getById'](batch.dialogId);
+			const recentMessageId = recentItem?.uploadingState?.message?.id;
+			if (!batch.messageIds.includes(recentMessageId))
+			{
+				return;
+			}
+
+			await this.store.dispatch('recentModel/set', [{
+				...recentItem,
+				uploadingState: {
+					...recentItem.uploadingState,
+					message: {
+						...recentItem.uploadingState.message,
+						id: replacementMessageId ?? recentMessageId,
+						subTitleIcon: SubTitleIconType.error,
+					},
+				},
+			}]);
 		}
 
 		/**
@@ -1024,12 +1943,34 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 		 */
 		async cancelTask(temporaryFileId)
 		{
-			const uploadRegistryData = this.uploadRegistry[temporaryFileId];
+			const batchByFileId = this.#getBatchByFileId(temporaryFileId);
+			if (batchByFileId)
+			{
+				logger.warn(`${this.constructor.name}.cancelTask`, temporaryFileId);
+				await this.#cancelBatch(batchByFileId);
+
+				return true;
+			}
+
+			const uploadRegistryData = this.uploadRegistry[temporaryFileId]
+				?? Object.values(this.uploadRegistry).find((registerData) => {
+					return Number(registerData.realFileIdInt) === Number(temporaryFileId);
+				})
+			;
 			if (uploadRegistryData)
 			{
+				const batch = this.#getBatchByMessageId(uploadRegistryData.temporaryMessageId);
+				if (batch)
+				{
+					logger.warn(`${this.constructor.name}.cancelTask`, temporaryFileId);
+					await this.#cancelBatch(batch);
+
+					return true;
+				}
+
 				this.uploadManager.cancelTask(uploadRegistryData.taskId);
-				this.progressUpdateLimiter.clear(temporaryFileId);
-				delete this.uploadRegistry[temporaryFileId];
+				this.progressUpdateLimiter.clear(uploadRegistryData.temporaryFileId);
+				delete this.uploadRegistry[uploadRegistryData.temporaryFileId];
 				this.tasks = this.tasks.filter(
 					(addedTask) => addedTask.taskId !== uploadRegistryData.taskId,
 				);
@@ -1061,6 +2002,16 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 			}
 
 			return false;
+		}
+
+		#getBatchByFileId(fileId)
+		{
+			const normalizedFileId = String(fileId);
+
+			return [...this.#liveBatches.values()].find((batch) => (
+				batch.sourceFileIds.has(normalizedFileId)
+				|| batch.temporaryFileIds.has(normalizedFileId)
+			)) ?? null;
 		}
 
 		/**

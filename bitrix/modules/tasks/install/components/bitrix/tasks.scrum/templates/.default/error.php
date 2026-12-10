@@ -14,8 +14,8 @@ Extension::load('ui.alerts');
 
 ?>
 
-<div class='tasks-scrum-container'>
-	<div class="ui-alert ui-alert-danger">
+<div class="tasks-scrum-container">
+	<div class="ui-alert ui-alert-danger" role="alert">
 		<span class="ui-alert-message">
 			<?= HtmlFilter::encode($arResult['ERROR'] . ' '.$arResult['ERROR_CODE']);?>
 		</span>

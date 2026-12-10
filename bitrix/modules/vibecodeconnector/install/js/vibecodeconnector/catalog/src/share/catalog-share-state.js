@@ -68,6 +68,7 @@ export type CatalogShareViewStateValue =
 	| 'memberDraft'
 	| 'savingShare'
 	| 'refreshingLink'
+	| 'linkMissing'
 	| 'generatingDefaultLink'
 	| 'linkSettings'
 	| 'confirmAnonymousLink'
@@ -82,6 +83,7 @@ export const CatalogShareViewState = Object.freeze({
 	MemberDraft: 'memberDraft',
 	SavingShare: 'savingShare',
 	RefreshingLink: 'refreshingLink',
+	LinkMissing: 'linkMissing',
 	GeneratingDefaultLink: 'generatingDefaultLink',
 	LinkSettings: 'linkSettings',
 	ConfirmAnonymousLink: 'confirmAnonymousLink',
@@ -107,6 +109,7 @@ export type CatalogShareSnapshot = {
 	linkDraft: CatalogLinkDraft | null,
 	isShareDraftDirty: boolean,
 	isLinkDraftDirty: boolean,
+	isShareSaveBlockedByUnknownLink: boolean,
 };
 
 export type CatalogShareLoadResult = {
@@ -127,12 +130,15 @@ const GLOBAL_AUDIENCES = new Set([
 	Audience.Public,
 ]);
 
-// Audiences for which the backend adds every company employee to the app chat
-const COMPANY_AUDIENCES = new Set([
-	Audience.Portal,
-	Audience.Authenticated,
-	Audience.Public,
-]);
+export function audienceAddsCompanyToChat(audience: AudienceValue, portalAutoAddEnabled: boolean = false): boolean
+{
+	return portalAutoAddEnabled === true && isPortalOrWiderAudience(audience);
+}
+
+export function isPortalOrWiderAudience(audience: AudienceValue): boolean
+{
+	return audience === Audience.Portal || GLOBAL_AUDIENCES.has(audience);
+}
 
 function cloneParticipants(participants: CatalogShareParticipant[]): CatalogShareParticipant[]
 {
@@ -145,6 +151,7 @@ function cloneShare(share: CatalogShareState): CatalogShareState
 		audience: share.audience,
 		users: cloneParticipants(share.users),
 		departments: cloneParticipants(share.departments),
+		...(Type.isBoolean(share.portalAutoAddEnabled) ? { portalAutoAddEnabled: share.portalAutoAddEnabled } : {}),
 	};
 }
 
@@ -195,6 +202,7 @@ export class CatalogShareStateMachine
 	#shareLoading: boolean = true;
 	#linkLoading: boolean = true;
 	#pendingAudience: AudienceValue | null = null;
+	#confirmedRevokeAudience: AudienceValue | null = null;
 	#pendingAudienceAddsCompanyToChat: boolean = false;
 	#pendingAudienceRevokesLink: boolean = false;
 	#ownerOnlyConfirmationRequired: boolean = false;
@@ -206,7 +214,7 @@ export class CatalogShareStateMachine
 	{
 		return {
 			status: this.#status,
-			share: this.#share,
+			share: this.#share === null ? null : cloneShare(this.#share),
 			linkState: this.#linkState,
 			draftShare: this.#draftShare === null ? null : cloneShare(this.#draftShare),
 			errorCode: this.#errorCode,
@@ -225,6 +233,7 @@ export class CatalogShareStateMachine
 			},
 			isShareDraftDirty: this.#isShareDraftDirty(),
 			isLinkDraftDirty: this.#isLinkDraftDirty(),
+			isShareSaveBlockedByUnknownLink: this.#isShareSaveBlockedByUnknownLink(),
 		};
 	}
 
@@ -264,6 +273,42 @@ export class CatalogShareStateMachine
 		this.#errorCode = null;
 		this.#applyShareLoadResult(result.share, result.shareErrorCode);
 		this.#applyLinkLoadResult(result.linkState, result.linkErrorCode);
+
+		return true;
+	}
+
+	settlePublicLinkLoading(
+		linkState: CatalogLinkState | null,
+		linkErrorCode: string | null,
+		now: Date = new Date(),
+	): boolean
+	{
+		if (this.#status !== CatalogShareViewState.Loading)
+		{
+			return false;
+		}
+
+		this.#shareLoading = false;
+		this.#linkLoading = false;
+		this.#errorCode = null;
+		this.#applyLinkLoadResult(linkState, linkErrorCode);
+		this.#linkSettingsReturnState = null;
+		this.#linkDraft = null;
+		this.#status = CatalogShareViewState.LinkSettings;
+
+		if (this.#linkState?.availability !== LinkAvailability.Available)
+		{
+			return true;
+		}
+
+		if (this.#linkState.link === null)
+		{
+			this.#status = CatalogShareViewState.LinkMissing;
+
+			return true;
+		}
+
+		this.#linkDraft = this.#createLinkDraft(now);
 
 		return true;
 	}
@@ -342,6 +387,17 @@ export class CatalogShareStateMachine
 		this.#linkLoading = false;
 		this.#applyLinkLoadResult(linkState, null);
 
+		if (this.#isUnconfirmedLinkRevoke() && this.#isAudienceEditable())
+		{
+			this.#pendingAudience = this.#draftShare.audience;
+			this.#pendingAudienceAddsCompanyToChat = audienceAddsCompanyToChat(
+				this.#draftShare.audience,
+				this.#share.portalAutoAddEnabled,
+			) && !audienceAddsCompanyToChat(this.#share.audience, this.#share.portalAutoAddEnabled);
+			this.#pendingAudienceRevokesLink = true;
+			this.#applyAudience(this.#share.audience);
+		}
+
 		return true;
 	}
 
@@ -366,9 +422,8 @@ export class CatalogShareStateMachine
 		}
 
 		const revokesLink = GLOBAL_AUDIENCES.has(audience) && this.#hasActiveLink();
-		const addsCompanyToChat = COMPANY_AUDIENCES.has(audience)
-			&& this.#share !== null
-			&& !COMPANY_AUDIENCES.has(this.#share.audience);
+		const addsCompanyToChat = audienceAddsCompanyToChat(audience, this.#share?.portalAutoAddEnabled)
+			&& !audienceAddsCompanyToChat(this.#share?.audience, this.#share?.portalAutoAddEnabled);
 		if (revokesLink || addsCompanyToChat)
 		{
 			this.#pendingAudience = audience;
@@ -391,8 +446,13 @@ export class CatalogShareStateMachine
 		}
 
 		const audience = this.#pendingAudience;
+		const revokesLink = this.#pendingAudienceRevokesLink;
 		this.#clearPendingAudience();
 		this.#applyAudience(audience);
+		if (revokesLink)
+		{
+			this.#confirmedRevokeAudience = audience;
+		}
 
 		return true;
 	}
@@ -418,6 +478,7 @@ export class CatalogShareStateMachine
 
 		const previousMemberCount = this.#getMemberCount();
 		this.#specificMembersDraft = {
+			...cloneShare(this.#draftShare),
 			audience: Audience.SpecificMembers,
 			users: deduplicateParticipants(users),
 			departments: deduplicateParticipants(departments),
@@ -478,7 +539,18 @@ export class CatalogShareStateMachine
 			throw new Error('EMPTY_PARTICIPANTS');
 		}
 
+		if (this.#isShareSaveBlockedByUnknownLink())
+		{
+			throw new Error('LINK_STATE_UNKNOWN');
+		}
+
+		if (this.#isUnconfirmedLinkRevoke())
+		{
+			throw new Error('LINK_REVOKE_NOT_CONFIRMED');
+		}
+
 		this.#previousEditableState = this.#status;
+		this.#shareLoading = false;
 		this.#status = CatalogShareViewState.SavingShare;
 		this.#errorCode = null;
 
@@ -526,23 +598,33 @@ export class CatalogShareStateMachine
 		}
 
 		this.#linkSettingsReturnState = this.#status;
-		this.#linkDraft = this.#createLinkDraft(now);
-		this.#status = this.#linkState.link === null
-			? CatalogShareViewState.GeneratingDefaultLink
-			: CatalogShareViewState.LinkSettings;
 		this.#errorCode = null;
+		if (this.#linkState.link === null)
+		{
+			this.#linkDraft = null;
+			this.#status = CatalogShareViewState.LinkMissing;
+
+			return true;
+		}
+
+		this.#linkDraft = this.#createLinkDraft(now);
+		this.#status = CatalogShareViewState.LinkSettings;
 
 		return true;
 	}
 
-	prepareDefaultLinkGeneration(now: Date = new Date()): SetCatalogLinkPayload
+	beginDefaultLinkGeneration(now: Date = new Date()): SetCatalogLinkPayload
 	{
-		if (this.#status !== CatalogShareViewState.GeneratingDefaultLink)
+		if (this.#status !== CatalogShareViewState.LinkMissing)
 		{
-			throw new Error('LINK_GENERATION_NOT_ACTIVE');
+			throw new Error('LINK_GENERATION_NOT_AVAILABLE');
 		}
 
-		return createEnabledLinkPayload(createDefaultLinkExpiry(now), true, now);
+		const payload = createEnabledLinkPayload(createDefaultLinkExpiry(now), true, now);
+		this.#status = CatalogShareViewState.GeneratingDefaultLink;
+		this.#errorCode = null;
+
+		return payload;
 	}
 
 	completeDefaultLinkGeneration(linkState: CatalogLinkState, now: Date = new Date()): boolean
@@ -567,7 +649,8 @@ export class CatalogShareStateMachine
 			return false;
 		}
 
-		this.#status = CatalogShareViewState.LinkSettings;
+		this.#status = CatalogShareViewState.LinkMissing;
+		this.#linkDraft = null;
 		this.#errorCode = errorCode;
 
 		return true;
@@ -577,6 +660,7 @@ export class CatalogShareStateMachine
 	{
 		if (
 			this.#status !== CatalogShareViewState.LinkSettings
+			&& this.#status !== CatalogShareViewState.LinkMissing
 			&& this.#status !== CatalogShareViewState.ConfirmAnonymousLink
 			&& this.#status !== CatalogShareViewState.ConfirmPortalLinkRevoke
 		)
@@ -754,6 +838,15 @@ export class CatalogShareStateMachine
 
 		this.#linkState = linkState;
 		this.#linkErrorCode = null;
+		this.#previousEditableState = null;
+		if (linkState.availability === LinkAvailability.Available && linkState.link === null)
+		{
+			this.#status = CatalogShareViewState.LinkMissing;
+			this.#linkDraft = null;
+
+			return true;
+		}
+
 		this.#status = CatalogShareViewState.LinkSettings;
 		if (linkState.link !== null)
 		{
@@ -766,7 +859,6 @@ export class CatalogShareStateMachine
 				requireB24Auth: linkState.link.requireB24Auth,
 			};
 		}
-		this.#previousEditableState = null;
 
 		return true;
 	}
@@ -800,7 +892,7 @@ export class CatalogShareStateMachine
 
 	#replaceCanonicalShare(share: CatalogShareState): void
 	{
-		this.#share = share;
+		this.#share = cloneShare(share);
 		this.#draftShare = cloneShare(share);
 		this.#specificMembersDraft = {
 			audience: Audience.SpecificMembers,
@@ -808,6 +900,7 @@ export class CatalogShareStateMachine
 			departments: share.audience === Audience.SpecificMembers ? cloneParticipants(share.departments) : [],
 		};
 		this.#clearPendingAudience();
+		this.#confirmedRevokeAudience = null;
 		this.#ownerOnlyConfirmationRequired = false;
 	}
 
@@ -827,6 +920,7 @@ export class CatalogShareStateMachine
 		}
 
 		this.#draftShare = {
+			...cloneShare(this.#share),
 			audience,
 			users: keepMembers ? cloneParticipants(this.#specificMembersDraft.users) : [],
 			departments: keepMembers ? cloneParticipants(this.#specificMembersDraft.departments) : [],
@@ -905,6 +999,23 @@ export class CatalogShareStateMachine
 
 		return !haveSameParticipantIds(this.#share.users, this.#draftShare.users)
 			|| !haveSameParticipantIds(this.#share.departments, this.#draftShare.departments);
+	}
+
+	#isUnconfirmedLinkRevoke(): boolean
+	{
+		return this.#hasActiveLink()
+			&& this.#draftShare !== null
+			&& GLOBAL_AUDIENCES.has(this.#draftShare.audience)
+			&& !GLOBAL_AUDIENCES.has(this.#share?.audience)
+			&& this.#confirmedRevokeAudience !== this.#draftShare.audience;
+	}
+
+	#isShareSaveBlockedByUnknownLink(): boolean
+	{
+		return this.#linkState === null
+			&& this.#draftShare !== null
+			&& GLOBAL_AUDIENCES.has(this.#draftShare.audience)
+			&& !GLOBAL_AUDIENCES.has(this.#share?.audience);
 	}
 
 	#hasActiveLink(): boolean

@@ -38,6 +38,8 @@ export const FooterCreate = {
 	inject: {
 		/** @type{boolean} */
 		isTemplate: {},
+		/** @type{boolean} */
+		isScrumContext: {},
 	},
 	props: {
 		creationError: {
@@ -45,7 +47,7 @@ export const FooterCreate = {
 			required: true,
 		},
 	},
-	emits: ['addTask', 'copyTask', 'fromTemplate', 'update:creationError', 'close'],
+	emits: ['addTask', 'copyTask', 'fromTemplate', 'fromCheckListItem', 'update:creationError', 'close'],
 	setup(): Object
 	{
 		return {
@@ -81,9 +83,11 @@ export const FooterCreate = {
 				<div class="tasks-full-card-footer-main-buttons">
 					<AddTaskButton
 						v-model:hasError="hasError"
+						:isScrumContext="isScrumContext"
 						@addTask="$emit('addTask')"
 						@copyTask="$emit('copyTask', $event)"
 						@fromTemplate="$emit('fromTemplate', $event)"
+						@fromCheckListItem="$emit('fromCheckListItem')"
 						ref="addTaskButton"
 					/>
 					<UiButton

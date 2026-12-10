@@ -13,6 +13,7 @@ import { CollabChatHeaderMenu } from './classes/collab/chat';
 import { CollabCalendarHeaderMenu } from './classes/collab/calendar';
 import { CollabCopilotHeaderMenu } from './classes/collab/copilot';
 import { AllFolderHeaderMenu } from './classes/all-folder';
+import { MeetingHeaderMenu } from './classes/meeting';
 
 import './css/header-menu.css';
 
@@ -25,6 +26,7 @@ const MenuClass = {
 	[RecentType.calendar]: CollabCalendarHeaderMenu,
 	[RecentType.copilot]: CollabCopilotHeaderMenu,
 	[SystemFolderCode.all]: AllFolderHeaderMenu,
+	[SystemFolderCode.meeting]: MeetingHeaderMenu,
 };
 
 // @vue/component
@@ -82,7 +84,6 @@ export const HeaderMenu = {
 		openMenu(event: PointerEvent)
 		{
 			const context = {
-				unreadMode: this.unreadMode,
 				parentChatId: this.parentChatId,
 			};
 

@@ -24,6 +24,10 @@ import { State, ACTION_MIN_AUTO_HIDE_DELAY, type BalloonOptions, type StateValue
 // draw the focus ring on it even where `:focus-visible` stays off (see `focusElement`).
 const AUTOFOCUS_ATTRIBUTE = 'data-a11y-autofocus';
 
+// The role of the balloon the focus is in (see `labelAsDialog()`). Not `alertdialog`:
+// Chromium fires an alert event for it, and the reader would hear the text twice.
+const FOCUSED_BALLOON_ROLE = 'dialog';
+
 // The class every action control carries — `Action.getContainer()` puts it on the `<button>`
 // and on the `<a>` alike — and the only thing left in the markup that says «this is an action»
 // once the objects behind the drawn controls are gone (see `findRenderedActionIndex()`).
@@ -33,7 +37,7 @@ const ACTION_CLASS_NAME = 'ui-notification-balloon-action';
 // need a boundary of their own: without it the message and the first action title merge into
 // a single word («Изменения сохраненыВыполнить действие»). A full stop is the boundary a
 // reader actually pauses on, and it is what ui.uploader already puts between an error message
-// and its description (uploader/tile-widget/src/components/tile-item.js). A piece that ends
+// and its description (uploader/tile-widget/src/components/tile-item.ts). A piece that ends
 // with punctuation of its own keeps it and gets a plain space instead.
 const ANNOUNCEMENT_SEPARATOR = '. ';
 const ANNOUNCEMENT_PART_END = /[!,.:;?…]$/;
@@ -43,6 +47,41 @@ const ANNOUNCEMENT_PART_END = /[!,.:;?…]$/;
 // window — the event is dispatched at the end of the same frame the transition finishes in —
 // so the net stays a net and never outruns the picture.
 const TRANSITION_END_GRACE_MS = 50;
+
+// Where the balloon that moved the focus into itself last is kept (see `findBalloonHoldingAutofocus()`).
+// Not in a stack — every position is a stack of its own — and not in this module either: every
+// frame runs a copy of the extension, and a balloon of a slider takes the focus from a balloon of
+// the page all the same. The top window is the one place they both see, and `Symbol.for()` is the
+// one key their copies share. Weakly — a closed balloon nobody holds has to stay collectable.
+const AUTOFOCUS_HOLDER_KEY = Symbol.for('BX.UI.Notification.autofocusHolder');
+
+type AutofocusHolder = Pick<Balloon, 'autofocusedElement' | 'announceBalloon'>;
+type AutofocusHolderRegistry = { [AUTOFOCUS_HOLDER_KEY]?: WeakRef<AutofocusHolder> };
+
+/**
+ * The top window, or this one where the top belongs to another origin and keeps its properties
+ * to itself: there the frame cannot reach the page anyway.
+ */
+function getAutofocusHolderRegistry(): AutofocusHolderRegistry
+{
+	try
+	{
+		const top = window.top;
+		if (top !== null)
+		{
+			// Reading a property is what throws for a window of another origin.
+			void top.document;
+
+			return top as unknown as AutofocusHolderRegistry;
+		}
+	}
+	catch
+	{
+		// another origin above
+	}
+
+	return window as unknown as AutofocusHolderRegistry;
+}
 
 /**
  * The documents of the page the balloon may look at: its own and every document holding a
@@ -329,6 +368,7 @@ export class Balloon
 	hasAnnounced = false;
 	autofocus = false;
 	hasFocusedActions = false;
+	labelledAsDialog = false;
 	lastAnnouncementText: string | null = null;
 	rerendering = false;
 	focusedActionId: string | null = null;
@@ -471,7 +511,10 @@ export class Balloon
 		this.adjustPosition();
 		ZIndexManager.bringToFront(this.getContainer());
 
-		if (!paused && !this.hasAnnounced)
+		// A balloon that may take the focus is announced only once it is known whether it did:
+		// the focus moved into it reads its text by itself, and a live announcement made a moment
+		// earlier is cut short by that very move.
+		if (!paused && !this.hasAnnounced && !this.getAutofocus())
 		{
 			this.hasAnnounced = true;
 			this.announceBalloon();
@@ -484,7 +527,24 @@ export class Balloon
 			}
 
 			this.setState(State.OPEN);
-			this.focusFirstAction();
+			const tookFocus = this.focusFirstAction();
+			// Not held back by `paused`: the pointer entering a balloon that is still appearing
+			// pauses it and finishes the appearance through this very callback, and the
+			// announcement put off above would never come.
+			if (!this.hasAnnounced)
+			{
+				this.hasAnnounced = true;
+				// The focus is in the balloon either way — taken by it or walked in by the user while it
+				// appeared — and the name of the dialog has told the text already.
+				if (tookFocus || this.labelledAsDialog)
+				{
+					this.lastAnnouncementText = this.getAnnouncementText();
+				}
+				else
+				{
+					this.announceBalloon();
+				}
+			}
 
 			if (firstLaunch)
 			{
@@ -499,49 +559,142 @@ export class Balloon
 	}
 
 	/**
-	 * Moves the focus to the first action of the balloon — once per show, and only where
-	 * the consumer asked for it with the `autofocus` option.
+	 * Moves the focus to the first action of the balloon, or to its close button when there is
+	 * no action to take — once per show, and only where the consumer asked for it with the
+	 * `autofocus` option. Reports whether the focus was moved.
 	 *
 	 * Moving the focus is a change of context the user did not ask for, and `show()` is
 	 * shared with every subclass: a browser notification of a chat message would otherwise
 	 * pull the focus out of the field the user is typing in. So the balloon takes the focus
 	 * only on demand — and even then it never takes it from a field with a caret in it,
 	 * because the text being typed is exactly what must not be lost.
+	 *
+	 * The user did not ask for the move either, so the balloon tells where the focus went
+	 * before the control it landed on: see `labelAsDialog()`.
 	 */
-	focusFirstAction(): void
+	focusFirstAction(): boolean
 	{
 		if (this.hasFocusedActions)
 		{
-			return;
+			return false;
 		}
 
 		this.hasFocusedActions = true;
 		if (!this.getAutofocus())
 		{
-			return;
+			return false;
 		}
 
 		const container = this.getContainer();
 		const activeElement = getFocusedElement(container);
 		if (containsFocus(container, activeElement) || InteractivityChecker.isTextInput(activeElement))
 		{
-			return;
+			return false;
 		}
 
-		const action = this.getActions().find((item) => {
-			const element = item.getContainer();
+		const target = this.findAutofocusTarget();
+		if (target === null)
+		{
+			return false;
+		}
 
+		// The balloon takes the focus itself, so it knows exactly where it takes it from:
+		// this very element, read across the frame boundaries a moment ago.
+		this.rememberFramedFocusOrigin(activeElement);
+		const robbed = this.findBalloonHoldingAutofocus(activeElement);
+		this.labelAsDialog();
+		this.focusElement(target);
+		getAutofocusHolderRegistry()[AUTOFOCUS_HOLDER_KEY] = new WeakRef(this);
+
+		// A burst of notifications: the previous balloon took the focus a moment ago and loses it
+		// before the reader got to its name, so its text goes to the live region — after the move,
+		// where the move cannot cut it short.
+		robbed?.announceBalloon();
+
+		return true;
+	}
+
+	/**
+	 * Another balloon — of any stack, of any frame of the page — whose focus is still where it put
+	 * the focus itself.
+	 *
+	 * Only the last balloon that moved the focus can still hold it: the forced ring goes away as
+	 * soon as the focus leaves the control, so an earlier one has already lost it. A balloon of
+	 * another frame is an object of another copy of the extension, so it is recognised by the focus
+	 * it holds and not by its class.
+	 */
+	findBalloonHoldingAutofocus(element: HTMLElement | null): AutofocusHolder | null
+	{
+		const balloon = getAutofocusHolderRegistry()[AUTOFOCUS_HOLDER_KEY]?.deref() ?? null;
+		if (element === null || balloon === null || balloon === this)
+		{
+			return null;
+		}
+
+		return balloon.autofocusedElement === element ? balloon : null;
+	}
+
+	findAutofocusTarget(): HTMLElement | null
+	{
+		const container = this.getContainer();
+		const canTakeFocus = (element: HTMLElement): boolean => {
 			return container.contains(element)
 				&& !InteractivityChecker.isDisabled(element)
 				&& InteractivityChecker.isFocusable(element);
-		});
+		};
 
+		const action = this.getActions().find((item) => canTakeFocus(item.getContainer()));
 		if (action)
 		{
-			// The balloon takes the focus itself, so it knows exactly where it takes it from:
-			// this very element, read across the frame boundaries a moment ago.
-			this.rememberFramedFocusOrigin(activeElement);
-			this.focusElement(action.getContainer());
+			return action.getContainer();
+		}
+
+		if (this.isCloseButtonVisible() && canTakeFocus(this.getCloseButton()))
+		{
+			return this.getCloseButton();
+		}
+
+		return null;
+	}
+
+	/**
+	 * Makes the balloon the focus enters a dialog named after its message.
+	 *
+	 * The text cannot go through the live region here: the focus moves the moment the balloon
+	 * has appeared, and a reader drops the polite announcement it has barely started for the
+	 * control the focus landed on. Entering a named dialog is read in the order the user needs —
+	 * the name first, then the control — by every reader. The action titles stay out of the
+	 * name: the focused one is read right after it, the others are a Tab away.
+	 *
+	 * The user walking in with Tab — from the page or from the balloon next to it — is told the
+	 * same way (`handleFocusIn()`): without the name the reader gives the control alone, and
+	 * the text of the notification is lost to them.
+	 *
+	 * The balloon is a dialog only while the focus is in it (`handleFocusOut()`). One the user
+	 * merely sees is still announced through the live region, and a stack of dialogs would be
+	 * noise.
+	 */
+	labelAsDialog(): void
+	{
+		const label = this.getMessageText();
+		if (label === '')
+		{
+			// A dialog without a name is a violation of its own.
+			this.unlabelDialog();
+
+			return;
+		}
+
+		this.labelledAsDialog = true;
+		Dom.attr(this.getContainer(), { role: FOCUSED_BALLOON_ROLE, 'aria-label': label });
+	}
+
+	unlabelDialog(): void
+	{
+		this.labelledAsDialog = false;
+		if (this.container !== null)
+		{
+			Dom.attr(this.container, { role: null, 'aria-label': null });
 		}
 	}
 
@@ -593,16 +746,32 @@ export class Balloon
 
 	getAnnouncementText(): string
 	{
-		if (this.announcement === false)
-		{
-			return '';
-		}
-
 		if (this.announcement !== null)
 		{
-			return this.announcement;
+			return this.announcement === false ? '' : this.announcement;
 		}
 
+		const { text, titles } = this.readMessage();
+
+		return joinAnnouncementParts([text, ...titles]);
+	}
+
+	/**
+	 * The text of the balloon without the titles of its actions — what the balloon is about
+	 * rather than what can be done with it.
+	 */
+	getMessageText(): string
+	{
+		if (this.announcement !== null)
+		{
+			return this.announcement === false ? '' : this.announcement;
+		}
+
+		return joinAnnouncementParts([this.readMessage().text]);
+	}
+
+	readMessage(): { text: string, titles: string[] }
+	{
 		const container = this.getContainer();
 		const actionElements = new Set<Node>();
 		const titles: string[] = [];
@@ -620,7 +789,7 @@ export class Balloon
 			titles.push(action.getTitle() ?? element.textContent ?? '');
 		});
 
-		return joinAnnouncementParts([readAnnouncementText(container, actionElements), ...titles]);
+		return { text: readAnnouncementText(container, actionElements), titles };
 	}
 
 	announceBalloon(): void
@@ -675,6 +844,20 @@ export class Balloon
 		this.deactivateAutoHide();
 
 		this.refreshContent();
+		if (this.labelledAsDialog)
+		{
+			// The redraw may have sent the focus out by itself — nothing in the new markup could
+			// take it — and `handleFocusOut()` steps aside during a redraw.
+			const container = this.getContainer();
+			if (container.contains(container.ownerDocument.activeElement))
+			{
+				this.labelAsDialog();
+			}
+			else
+			{
+				this.unlabelDialog();
+			}
+		}
 
 		this.resumeAutoHide();
 		if (this.hasAnnounced && this.getAnnouncementText() !== previousText)
@@ -888,6 +1071,7 @@ export class Balloon
 		this.focusReturnTarget = null;
 		this.framedFocusOrigin = null;
 		this.clearAutofocusRing();
+		this.unlabelDialog();
 	}
 
 	blink(): void
@@ -1658,6 +1842,8 @@ export class Balloon
 			return;
 		}
 
+		this.labelAsDialog();
+
 		// Where the focus came from. Within one document the event names it; across a frame
 		// boundary it carries null — there the answer is the one written down while the focus
 		// was still there, see `rememberFramedFocusOrigin()`.
@@ -1684,6 +1870,10 @@ export class Balloon
 			return;
 		}
 
+		// The role tells where the focus has gone and only while it is there: a dialog left on
+		// the page reads as an open one, and calendar, for one, mutes its hot keys while it
+		// sees one.
+		this.unlabelDialog();
 		this.pausedByFocus = false;
 		this.resumeAutoHide();
 	}

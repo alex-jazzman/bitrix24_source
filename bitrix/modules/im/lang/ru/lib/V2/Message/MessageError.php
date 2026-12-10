@@ -7,3 +7,5 @@ $MESS["ERROR_MESSAGE_NOTIFY_TYPE"] = "Указан некорректный ти
 $MESS["ERROR_MESSAGE_SENDING_FAILED"] = 'Ошибка при отправке сообщения';
 $MESS["ERROR_MESSAGE_SENDING_FAILED_DESC"] = 'Во время отправки сообщения произошла ошибка';
 $MESS["ERROR_MESSAGE_MESSAGE_FILES_MISMATCH"] = "Вложения сохранились не полностью";
+$MESS['ERROR_MESSAGE_PERSONAL_PIN_LIMIT_REACHED'] = 'В чате достигнут лимит закреплённых для себя сообщений — #limit#. Открепите одно из них, чтобы закрепить новое';
+$MESS['ERROR_MESSAGE_PIN_LIMIT_REACHED'] = 'В чате достигнут лимит закреплённых для всех сообщений — #limit#. Открепите одно из них, чтобы закрепить новое';

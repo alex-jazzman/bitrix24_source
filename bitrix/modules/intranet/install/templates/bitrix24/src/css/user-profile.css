@@ -139,7 +139,7 @@ body.--right-panel-expanded .app__avatar .air-user-profile-avatar__work-time-sta
 	width: 24px;
 	height: 1px;
 	bottom: 0;
-	right: 0;
+	right: 1px;
 	background: var(--ui-color-divider-accent);
 
 	opacity: 0;

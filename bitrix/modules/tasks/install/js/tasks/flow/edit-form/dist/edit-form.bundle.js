@@ -6009,14 +6009,20 @@ this.BX.Tasks = this.BX.Tasks || {};
 				okCaption: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_ONCLOSE_POPUP_OK_CAPTION'),
 				onOk: dialog => {
 					dialog.close();
-					this.#wizard.hideHints();
+					this.#wizard?.hideHints();
 					this.emit('afterClose');
 					this.#isCloseConfirmed = true;
 					this.slider.close();
 				}
 			});
 		}
+
+		// The initial data appears once the content of the slider is built. A form closed before that has nothing
+		// to compare with, and without this the untouched form asks to confirm and then cannot be closed at all.
 		#isDataChanged() {
+			if (main_core.Type.isNil(this.#flowInitial)) {
+				return false;
+			}
 			return JSON.stringify(this.#getFlow()) !== JSON.stringify(this.#flowInitial);
 		}
 		#saveFlowAction() {

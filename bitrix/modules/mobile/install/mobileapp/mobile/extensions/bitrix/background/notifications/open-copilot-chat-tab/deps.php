@@ -4,7 +4,6 @@ return [
 	'extensions' => [
 		'analytics',
 		'background/notifications/base',
-		'push/listener',
-		'require-lazy',
+		'background/notifications/messenger-tab',
 	],
 ];

@@ -5,6 +5,7 @@ jn.define('im/messenger/controller/dialog/lib/optimistic-chat-manager/assistant-
 	const { DialogWidgetType } = require('im/messenger/const');
 	const {
 		ReasoningButton,
+		ResearchButton,
 		ModeMenuButton,
 		MCPButton,
 		SearchModeButton,
@@ -66,7 +67,14 @@ jn.define('im/messenger/controller/dialog/lib/optimistic-chat-manager/assistant-
 		{
 			const buttons = [];
 
-			if (dialogType === DialogWidgetType.copilot && Feature.isCopilotReasoningAvailable)
+			if (dialogType === DialogWidgetType.copilot && Feature.isBitrixGptV2Available)
+			{
+				if (Feature.isBitrixGptResearchAvailable)
+				{
+					buttons.push({ ...ResearchButton });
+				}
+			}
+			else if (dialogType === DialogWidgetType.copilot && Feature.isCopilotReasoningAvailable)
 			{
 				buttons.push({ ...ReasoningButton });
 			}

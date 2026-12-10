@@ -35,6 +35,10 @@ export const ListItem = {
 		}
 	},
 	computed: {
+		isCatalogListRating()
+		{
+			return !this.$parent.isInstalledList && !this.$parent.isFavorites;
+		},
 		fromParam: function () {
 			let value = 'list';
 
@@ -94,6 +98,14 @@ export const ListItem = {
 			}
 
 			return name.replace(/CoPilot|Copilot|BitrixGPT/gi, copilotName);
+		},
+		unpublishedAppDisplayName() {
+			if (!this.$parent.isInstalledList)
+			{
+				return '';
+			}
+
+			return this.item?.MENU_NAME || this.item?.APP_NAME || '';
 		},
 	},
 	mounted: function() {
@@ -362,7 +374,11 @@ export const ListItem = {
 			</a>
 			<div class="market-catalog__elements-item_info">
 				<div class="market-catalog__elements-item_info-head">
-					<span class="market-catalog__elements-item_info-title"></span>
+					<span class="market-catalog__elements-item_info-title"
+						  :title="unpublishedAppDisplayName"
+					>
+						{{ unpublishedAppDisplayName }}
+					</span>
 					<div class="market-catalog__elements-item_info-favorites"
 						 @click="changeFavorite"
 						 :title="favoriteButtonTitle"
@@ -448,10 +464,13 @@ export const ListItem = {
 					 v-html="item.SHORT_DESC"
 				></div>
 				
-				<div class="market-rating__container">
+				<div class="market-rating__container" :class="{'--list-rating': isCatalogListRating}">
 					<RatingStars
+						:ratingFloat="item.RATING_FLOAT"
 						:rating="item.RATING"
 						:reviewsNumber="item.REVIEWS_NUMBER"
+						:datePublicTimestamp="item.DATE_PUBLIC_TS"
+						:listRatingMode="isCatalogListRating"
 					/>
 
 					<div class="market-rating__download">

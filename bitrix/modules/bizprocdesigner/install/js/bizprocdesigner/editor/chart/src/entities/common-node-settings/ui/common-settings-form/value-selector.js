@@ -3,8 +3,11 @@ import { EventEmitter } from 'main.core.events';
 import { Dialog, type Item, type ItemOptions, type TabOptions, type EntityOptions } from 'ui.entity-selector';
 
 import { DOCUMENT_FIELDS_ENTITY_ID, EVALUATION_STAGE } from '../../../../shared/constants';
-import { type ActivityProperty, type Block, type DocumentField, type PortId } from '../../../../shared/types';
-import { documentFieldsCache } from '../../../../shared/utils/document-fields-cache';
+import { type SourceContext, type ActivityProperty, type Block, type PortId } from '../../../../shared/types';
+import { getSuggestedOutputs, groupOutputEntries } from '../../../../shared/utils/output-catalog.ts';
+import { diagramStore } from '../../../blocks/stores/diagram';
+import { EVENT_NAMES } from '../../../node-settings/constants';
+import { getActivitySourceTitle } from '../../../node-settings/utils/activity-source-title';
 import {
 	buildProcessDataGroups,
 	loadProcessDataCatalog,
@@ -12,8 +15,6 @@ import {
 	type ProcessDataSelectorEntry,
 	type ProcessDataSelectorGroup,
 } from '../../../process-data/groups';
-import { diagramStore } from '../../../blocks';
-import { EVENT_NAMES } from '../../../node-settings/constants';
 
 /**
  * How results of connected nodes are offered.
@@ -38,9 +39,15 @@ type DocumentSourceOptions = {
 
 type ShowOptions = DocumentSourceOptions & {
 	showOnlyRealProperties?: boolean,
+	/**
+	 * Answer the caller with `null` when the dialog is closed without a pick, instead of leaving the
+	 * promise of `show()` unsettled for good.
+	 *
+	 * Opt-in: a caller of the old contract writes whatever it is answered straight into its field,
+	 * so an answer where there used to be none would put `null` into it.
+	 */
+	resolveOnClose?: boolean,
 };
-
-const pendingShows: WeakMap<Element, Promise<string>> = new WeakMap();
 
 export class ValueSelector
 {
@@ -48,8 +55,12 @@ export class ValueSelector
 	currentBlock: ?Block = null;
 	currentPortId: PortId | null = null;
 	connectedBlocks: Array<Block> | null = null;
+	sourceContext: SourceContext | null = null;
 	selectedItem: Item | null = null;
 	evaluationStage: string = EVALUATION_STAGE.BEFORE_WORKFLOW_START;
+	// The dialog standing on the screen right now, for close() to take it off from the outside.
+	dialog: Dialog | null = null;
+	isClosed: boolean = false;
 
 	/**
 	 * `evaluationStage` is the construction the field belongs to: a caller opening the selector for a
@@ -62,93 +73,99 @@ export class ValueSelector
 		currentPortId: PortId | null = null,
 		connectedBlocks: Array<Block> | null = null,
 		evaluationStage: string = EVALUATION_STAGE.BEFORE_WORKFLOW_START,
+		sourceContext: SourceContext | null = null,
 	)
 	{
 		this.store = store;
 		this.currentBlock = currentBlock;
 		this.currentPortId = currentPortId;
 		this.connectedBlocks = connectedBlocks;
+		this.sourceContext = sourceContext;
 		this.evaluationStage = evaluationStage;
 	}
 
-	show(targetElement: Element, options: ShowOptions = {}): Promise
-	{
-		const pending = pendingShows.get(targetElement);
-		if (pending)
-		{
-			return pending;
-		}
-
-		const selection = this.#openDialog(targetElement, options);
-		pendingShows.set(targetElement, selection);
-
-		return selection;
-	}
-
-	async #openDialog(targetElement: Element, options: ShowOptions = {}): Promise<string>
+	async show(targetElement: Element, options: ShowOptions = {}): Promise
 	{
 		const documentOptions: DocumentSourceOptions = {
 			selectableDocuments: options.selectableDocuments === true,
 			fixedDocumentType: options.fixedDocumentType ?? null,
 		};
-		let items = [];
-		try
-		{
-			await loadProcessDataCatalog(this.store)?.catch(() => {});
-			items = await this.getItems(documentOptions);
-		}
-		catch (error)
-		{
-			pendingShows.delete(targetElement);
 
-			throw error;
+		// The catalog decides how the values are grouped, so the dialog is built only after it is read.
+		await loadProcessDataCatalog(this.store)?.catch(() => {});
+
+		// Closed while the catalog was being read: a dialog built now would stand on the screen after
+		// whoever asked for it is gone.
+		if (this.isClosed)
+		{
+			return null;
 		}
 
 		return new Promise((resolve) => {
-			try
-			{
-				let dialog: ?Dialog = null;
-				const handleScroll = () => {
-					EventEmitter.unsubscribe(EVENT_NAMES.SCROLL_EVENT, handleScroll);
-					dialog?.hide();
-				};
-				const unsubscribeFromScroll = () => {
-					EventEmitter.unsubscribe(EVENT_NAMES.SCROLL_EVENT, handleScroll);
-				};
-				dialog = new Dialog({
-					targetNode: targetElement,
-					width: 500,
-					height: 300,
-					multiple: false,
-					dropdownMode: true,
-					enableSearch: true,
-					items,
-					tabs: this.#getTabs(),
-					entities: this.#getEntities(options.showOnlyRealProperties),
-					cacheable: false,
-					showAvatars: false,
-					events: {
-						onLoad: () => {
-							this.#syncDocumentsTabStub(dialog);
-						},
-						onHide: unsubscribeFromScroll,
-						onDestroy: unsubscribeFromScroll,
-						'Item:onSelect': (event) => {
-							this.selectedItem = event.getData().item;
-							resolve(this.#getValue(event.getData().item));
-						},
-					},
-					compactView: true,
-				});
+			let dialog: ?Dialog = null;
+			const handleScroll = () => {
+				EventEmitter.unsubscribe(EVENT_NAMES.SCROLL_EVENT, handleScroll);
+				dialog?.hide();
+			};
 
-				EventEmitter.subscribe(EVENT_NAMES.SCROLL_EVENT, handleScroll);
-				dialog.show();
-			}
-			finally
-			{
-				pendingShows.delete(targetElement);
-			}
+			const unsubscribeFromScroll = () => {
+				EventEmitter.unsubscribe(EVENT_NAMES.SCROLL_EVENT, handleScroll);
+			};
+
+			// A dialog gone from the screen is the end of the pick, whether something was picked or not:
+			// the answer of a pick that never happened is nothing, see `resolveOnClose`. A pick that did
+			// happen has answered already, and resolving a settled promise changes nothing.
+			const finishPick = () => {
+				unsubscribeFromScroll();
+				this.dialog = null;
+
+				if (options.resolveOnClose === true)
+				{
+					resolve(null);
+				}
+			};
+
+			dialog = new Dialog({
+				targetNode: targetElement,
+				width: 500,
+				height: 300,
+				multiple: false,
+				dropdownMode: true,
+				enableSearch: true,
+				items: this.#getItems(documentOptions),
+				tabs: this.#getTabs(),
+				entities: this.#getEntities(options.showOnlyRealProperties),
+				cacheable: false,
+				showAvatars: false,
+				events: {
+					onLoad: () => {
+						this.#syncDocumentsTabStub(dialog);
+					},
+					onHide: finishPick,
+					onDestroy: finishPick,
+					'Item:onSelect': (event) => {
+						this.selectedItem = event.getData().item;
+						resolve(this.#getValue(event.getData().item));
+					},
+				},
+				compactView: true,
+			});
+
+			this.dialog = dialog;
+			EventEmitter.subscribe(EVENT_NAMES.SCROLL_EVENT, handleScroll);
+			dialog.show();
 		});
+	}
+
+	/**
+	 * Take the dialog off the screen from the outside: the list lives in `document.body` and is bound
+	 * to an element of a form, so whoever throws that form away has to close the list as well. The
+	 * pick ends with it, see `resolveOnClose`.
+	 */
+	close(): void
+	{
+		this.isClosed = true;
+		this.dialog?.hide();
 	}
 
 	#syncDocumentsTabStub(dialog: ?Dialog): void
@@ -178,6 +195,7 @@ export class ValueSelector
 				{
 					id: DOCUMENT_FIELDS_ENTITY_ID,
 					dynamicLoad: true,
+					options: { templateId: this.store.templateId ?? 0 },
 				},
 			];
 		}
@@ -186,6 +204,7 @@ export class ValueSelector
 			{
 				id: DOCUMENT_FIELDS_ENTITY_ID,
 				dynamicLoad: true,
+				options: { templateId: this.store.templateId ?? 0 },
 			},
 			{
 				id: 'bizproc-system',
@@ -253,106 +272,13 @@ export class ValueSelector
 		return item.getId();
 	}
 
-	async getItems(options: DocumentSourceOptions = {}): Promise<ItemOptions[]>
+	#getItems(options: DocumentSourceOptions = {}): ItemOptions[]
 	{
-		const items = await this.#normalizeDocumentItems(this.getReturnItems(options));
+		const items = this.getReturnItems(options);
 
 		this.addTemplateItems(items);
 
 		return items;
-	}
-
-	async #normalizeDocumentItems(items: ItemOptions[]): Promise<ItemOptions[]>
-	{
-		const normalizedItems = await Promise.all(items.map((item) => this.#normalizeDocumentItem(item)));
-
-		return normalizedItems.filter(Boolean);
-	}
-
-	async #normalizeDocumentItem(item: ItemOptions): Promise<?ItemOptions>
-	{
-		if (this.#isDynamicDocumentItem(item))
-		{
-			return this.#resolveDocumentItem(item);
-		}
-
-		if (!Type.isArrayFilled(item.children))
-		{
-			return item;
-		}
-
-		const children = await this.#normalizeDocumentItems(item.children);
-		if (item.tabs === 'documents' && !Type.isArrayFilled(children))
-		{
-			return null;
-		}
-
-		return {
-			...item,
-			children,
-		};
-	}
-
-	async #resolveDocumentItem(item: ItemOptions): Promise<?ItemOptions>
-	{
-		const document = item.customData?.document;
-		const fields: Array<DocumentField> = await documentFieldsCache.fetchFields(document);
-		if (!Type.isArrayFilled(fields))
-		{
-			return null;
-		}
-
-		return {
-			...item,
-			nodeOptions: {
-				...(item.nodeOptions ?? {}),
-				open: false,
-				dynamic: false,
-			},
-			children: fields.map((field) => this.#createDocumentFieldItem(item, field)),
-		};
-	}
-
-	#isDynamicDocumentItem(item: ItemOptions): boolean
-	{
-		return (
-			item.entityId === DOCUMENT_FIELDS_ENTITY_ID
-			&& item.entityType === 'document'
-			&& item.nodeOptions?.dynamic === true
-			&& !Type.isNil(item.customData?.document)
-		);
-	}
-
-	#createDocumentFieldItem(documentItem: ItemOptions, field: DocumentField): ItemOptions
-	{
-		return {
-			id: this.#createDocumentFieldId(documentItem.customData?.idTemplate, field),
-			entityId: DOCUMENT_FIELDS_ENTITY_ID,
-			tabs: 'documents',
-			title: field.name,
-			supertitle: documentItem.title,
-			searchable: false,
-			customData: {
-				fieldKey: field.fieldKey,
-				field: {
-					type: field.type,
-					multiple: field.multiple,
-					required: field.required,
-					options: field.options,
-				},
-				property: field.property,
-			},
-		};
-	}
-
-	#createDocumentFieldId(idTemplate: ?string, field: DocumentField): string
-	{
-		const template = Type.isStringFilled(idTemplate) ? idTemplate : '#FIELD#';
-
-		return template
-			.split('#FIELD_NAME#').join(field.name)
-			.split('#FIELD#').join(field.fieldKey)
-		;
 	}
 
 	addTemplateItems(items: ItemOptions[]): void
@@ -390,109 +316,20 @@ export class ValueSelector
 	 */
 	getReturnItems(options: DocumentSourceOptions = {}): ItemOptions[]
 	{
-		if (!Type.isArrayFilled(this.connectedBlocks) && !Type.isPlainObject(this.currentBlock))
-		{
-			return [];
-		}
+		const context = this.sourceContext ?? {
+			ancestors: this.currentBlock ? this.store.getAllBlockAncestors(this.currentBlock, this.currentPortId) : [],
+			localBlocks: this.currentBlock ? [] : (this.connectedBlocks ?? []),
+		};
+		const blocks = new Map([
+			...context.localBlocks.map((block) => [block.id, block]),
+			...context.ancestors.map(({ block }) => [block.id, block]),
+		]);
+		const entries = getSuggestedOutputs(context);
 
-		const blocks = this.connectedBlocks ?? this.store.getAllBlockAncestors(
-			this.currentBlock,
-			this.currentPortId,
-		);
-
-		return blocks.reduce((acc, currentBlock: Block) => {
-			const block = Type.isPlainObject(currentBlock?.block) ? currentBlock.block : currentBlock;
-			if (!Type.isPlainObject(block?.activity))
-			{
-				return acc;
-			}
-
-			if (Type.isArrayFilled(block.activity.Children))
-			{
-				const properties = this.#processChildrenProperties(block, options);
-				if (Type.isArrayFilled(properties))
-				{
-					acc.push(...properties);
-				}
-			}
-
-			if (Type.isArrayFilled(block.activity.ReturnProperties))
-			{
-				const properties = this.#processReturnProperties(block, options);
-				if (Type.isArrayFilled(properties))
-				{
-					acc.push(...properties);
-				}
-			}
-
-			return acc;
-		}, []);
-	}
-
-	#processChildrenProperties(block: Block, options: DocumentSourceOptions = {}): ItemOptions[]
-	{
-		const childrenProperties = [];
-		block.activity.Children.forEach((activity) => {
-			if (Type.isArrayFilled(activity.ReturnProperties))
-			{
-				const properties = this.#processReturnProperties({ id: activity.Name, activity }, options);
-				if (Type.isArrayFilled(properties))
-				{
-					childrenProperties.push(...properties);
-				}
-			}
-		});
-
-		const { documents, activities } = childrenProperties.reduce(
-			(res, child) => {
-				if (child)
-				{
-					if (child.entityId === DOCUMENT_FIELDS_ENTITY_ID)
-					{
-						res.documents.push(child);
-					}
-					else
-					{
-						res.activities.push(child);
-					}
-				}
-
-				return res;
-			},
-			{ documents: [], activities: [] },
-		);
-
-		const properties = [];
-
-		if (Type.isArrayFilled(documents))
-		{
-			properties.push({
-				id: block.id,
-				entityId: 'block-node',
-				tabs: 'documents',
-				title: block.activity.Properties.Title,
-				children: documents,
-				nodeOptions: {
-					open: false,
-					dynamic: false,
-				},
-				searchable: false,
-			});
-		}
-
-		if (Type.isArrayFilled(activities))
-		{
-			properties.push({
-				id: block.id,
-				entityId: 'block-node',
-				tabs: 'returns',
-				title: block.activity.Properties.Title,
-				children: activities,
-				searchable: false,
-			});
-		}
-
-		return properties;
+		return [...blocks.values()].flatMap((block) => (
+			groupOutputEntries(block, entries.filter((entry) => entry.sourceNodeId === block.id))
+				.flatMap((group) => this.#processReturnProperties(group.block, options))
+		));
 	}
 
 	/**
@@ -537,7 +374,7 @@ export class ValueSelector
 	 */
 	#processReturnProperties(block: Block, options: DocumentSourceOptions = {}): ItemOptions[]
 	{
-		const fullTitle = block.activity.Properties.Title;
+		const fullTitle = getActivitySourceTitle(block.activity);
 
 		const { documents, properties } = block.activity.ReturnProperties.reduce(
 			(res, property) => {

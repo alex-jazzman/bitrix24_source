@@ -4,15 +4,24 @@ declare(strict_types=1);
 namespace Bitrix\Disk\Internal\Service\DocumentHeader;
 
 use Bitrix\Disk\AttachedObject;
+use Bitrix\Disk\BaseObject;
+use Bitrix\Disk\Configuration;
 use Bitrix\Disk\Document\Models;
 use Bitrix\Disk\ExternalLink;
 use Bitrix\Disk\File;
+use Bitrix\Disk\Folder;
 use Bitrix\Disk\Internal\Access\UnifiedLink\UnifiedLinkAccessLevel;
+use Bitrix\Disk\Internal\Service\HtmlEditor\SourceResolver;
+use Bitrix\Disk\Internal\Service\HtmlViewerPolicy;
+use Bitrix\Disk\Internal\Service\MarkdownEditor\Readiness;
+use Bitrix\Disk\Internal\Service\UnifiedLink\ShortLinkOpening;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkAccessService;
+use Bitrix\Disk\Internals\ObjectPathTable;
 use Bitrix\Disk\Security\SecurityContext;
 use Bitrix\Disk\Version;
 use Bitrix\Main\Application;
 use Bitrix\Main\DI\ServiceLocator;
+use Bitrix\Main\Error;
 
 /**
  * Builds the context of an opening: from the session of a document for the shells of the editors, and
@@ -42,6 +51,7 @@ class OpeningContextFactory
 		int $userId,
 		bool $hasUnifiedLinkProof = false,
 		string $downloadUrl = '',
+		?ShortLinkOpening $shortLinkOpening = null,
 	): ?OpeningContext
 	{
 		$file = $documentSession->getObject();
@@ -58,6 +68,7 @@ class OpeningContextFactory
 				$userId,
 				$downloadUrl,
 				$hasUnifiedLinkProof,
+				$shortLinkOpening,
 			),
 		);
 	}
@@ -84,6 +95,70 @@ class OpeningContextFactory
 			downloadUrl: $downloadUrl,
 			accessLevel: $accessLevel ?? $this->getUnifiedLinkAccessService()->check($file, userId: $userId),
 			offersObjectSharing: true,
+			allowsEditing: true,
+		));
+	}
+
+	/**
+	 * The opening of a Markdown file by its page, which edits the file in place for a visitor holding the
+	 * right to (TPL-04). Whether that visitor may enter editing now, and why not, is the verdict the page
+	 * was built on {@see \Bitrix\Disk\Internal\Service\MarkdownEditor\ReadinessService::assess()}, so the
+	 * header and the state of the page cannot disagree. Without the right the opening is the read-only one
+	 * of {@see fromFile()}.
+	 */
+	public function fromMarkdownFile(
+		File $file,
+		int $userId,
+		string $downloadUrl,
+		UnifiedLinkAccessLevel $accessLevel,
+		Readiness $readiness,
+	): OpeningContext
+	{
+		return $this->describeOrRefuse($file, fn(): OpeningContext => $this->describeViewing(
+			file: $file,
+			userId: $userId,
+			downloadUrl: $downloadUrl,
+			accessLevel: $accessLevel,
+			offersObjectSharing: true,
+			allowsEditing: true,
+			readiness: $readiness,
+		));
+	}
+
+	public function fromHtmlEditorFile(File $file, int $userId, string $downloadUrl): OpeningContext
+	{
+		return $this->describeOrRefuse($file, fn(): OpeningContext => $this->describeViewing(
+			file: $file,
+			userId: $userId,
+			downloadUrl: $downloadUrl,
+			accessLevel: $this->getUnifiedLinkAccessService()->check($file, userId: $userId),
+			offersObjectSharing: true,
+			isViewMode: false,
+		));
+	}
+
+	public function fromHtmlEditorAttachedObject(
+		AttachedObject $attached,
+		int $userId,
+		string $downloadUrl,
+	): ?OpeningContext
+	{
+		$file = $attached->getFile();
+		if (!$file instanceof File)
+		{
+			return null;
+		}
+
+		return $this->describeOrRefuse($file, fn(): OpeningContext => $this->describeViewing(
+			file: $file,
+			userId: $userId,
+			downloadUrl: $downloadUrl,
+			accessLevel: $this->getUnifiedLinkAccessService()->check($file, $attached, $userId),
+			offersObjectSharing: false,
+			name: (string)$attached->getName(),
+			versionId: (int)$attached->getVersionId() ?: null,
+			attachedObject: $attached,
+			isViewMode: false,
 		));
 	}
 
@@ -91,12 +166,16 @@ class OpeningContextFactory
 	 * The opening of a concrete revision: it carries the name it was saved under and offers nothing of
 	 * the object - a revision has no access of its own. A revision whose object is gone is an opening
 	 * all the same {@see describeOrphanedRevision()}.
+	 *
+	 * @param bool $offersRevisionLink whether the page copies the address of this very revision; the html
+	 *     viewer and the editors never ask for it
 	 */
 	public function fromVersion(
 		Version $version,
 		int $userId,
 		string $downloadUrl,
 		?UnifiedLinkAccessLevel $accessLevel = null,
+		bool $offersRevisionLink = false,
 	): OpeningContext
 	{
 		$file = $version->getObject();
@@ -114,6 +193,7 @@ class OpeningContextFactory
 			offersObjectSharing: false,
 			name: (string)$version->getName(),
 			versionId: (int)$version->getId(),
+			offersRevisionLink: $offersRevisionLink,
 		));
 	}
 
@@ -147,12 +227,16 @@ class OpeningContextFactory
 			name: (string)$attachedObject->getName(),
 			versionId: (int)$attachedObject->getVersionId() ?: null,
 			attachedObject: $attachedObject,
+			allowsEditing: !$attachedObject->isSpecificVersion(),
 		));
 	}
 
 	/**
-	 * The public page of a file, served to whoever holds the link - an anonymous visitor included. The
-	 * link is the whole right of such a visitor, and everything needing a portal stays refused.
+	 * The public page of a file, served to whoever holds the link - an anonymous visitor included. An
+	 * authenticated visitor may open the access popup; an anonymous visitor is told nothing of the portal.
+	 *
+	 * A Markdown page of a link with the right to edit edits the file in place (TPL-04) by the verdict it was
+	 * built on, as {@see fromMarkdownFile()} does.
 	 */
 	public function fromExternalLink(
 		File $file,
@@ -160,24 +244,41 @@ class OpeningContextFactory
 		?Version $pinnedVersion,
 		int $userId,
 		string $downloadUrl,
+		?ShortLinkOpening $shortLinkOpening = null,
+		?Readiness $readiness = null,
 	): OpeningContext
 	{
-		return $this->describeOrRefuse($file, fn(): OpeningContext => $this->describeViewing(
-			file: $file,
-			userId: $userId,
-			downloadUrl: $downloadUrl,
-			accessLevel: $this->getUnifiedLinkAccessService()->check(
+		return $this->describeOrRefuse($file, function () use (
+			$file,
+			$externalLink,
+			$pinnedVersion,
+			$userId,
+			$downloadUrl,
+			$shortLinkOpening,
+			$readiness,
+		): OpeningContext {
+			$accessLevel = $this->getUnifiedLinkAccessService()->check(
 				$file,
 				userId: $userId,
 				externalLink: $externalLink,
 				version: $pinnedVersion,
-			),
-			offersObjectSharing: false,
-			accessType: OpeningContext::ACCESS_TYPE_EXTERNAL,
-			name: (string)($pinnedVersion?->getName() ?? $file->getName()),
-			versionId: $pinnedVersion === null ? null : (int)$pinnedVersion->getId(),
-			externalLink: $externalLink,
-		));
+			);
+
+			return $this->describeViewing(
+				file: $file,
+				userId: $userId,
+				downloadUrl: $downloadUrl,
+				accessLevel: $accessLevel,
+				offersObjectSharing: $userId > 0,
+				accessType: OpeningContext::ACCESS_TYPE_EXTERNAL,
+				name: (string)($pinnedVersion?->getName() ?? $file->getName()),
+				versionId: $pinnedVersion === null ? null : (int)$pinnedVersion->getId(),
+				externalLink: $externalLink,
+				hasPublicLinkAccess: $accessLevel->canRead(),
+				shortLinkOpening: $shortLinkOpening,
+				readiness: $readiness,
+			);
+		});
 	}
 
 	/**
@@ -202,11 +303,8 @@ class OpeningContextFactory
 	}
 
 	/**
-	 * An opening of the html viewer, whichever of the four entries it came from: read-only, served by no
-	 * engine, never a board and drawing the content itself.
-	 *
-	 * The transition to editing and the rename are refused: both are given a session of a document
-	 * {@see RenameService::rename()}, and this surface holds none.
+	 * An HTML opening served without a document engine or session. Viewing may offer the transition
+	 * to editing; renaming remains unavailable because it requires a document session.
 	 */
 	private function describeViewing(
 		File $file,
@@ -219,6 +317,12 @@ class OpeningContextFactory
 		?int $versionId = null,
 		?AttachedObject $attachedObject = null,
 		?ExternalLink $externalLink = null,
+		bool $hasPublicLinkAccess = false,
+		bool $allowsEditing = false,
+		?ShortLinkOpening $shortLinkOpening = null,
+		bool $offersRevisionLink = false,
+		bool $isViewMode = true,
+		?Readiness $readiness = null,
 	): OpeningContext
 	{
 		// The storage is asked for the rights of the object only where the surface offers them at all.
@@ -226,14 +330,22 @@ class OpeningContextFactory
 		// An object whose rights could not be resolved offers nothing of itself either: there is no
 		// access of its own to control and nothing for the popup of it to be filled from.
 		$offersObject = $offersObjectSharing && $securityContext !== null;
+		$editsInPlace = $readiness !== null && $readiness->hasRight;
 
 		return new OpeningContext(
 			file: $file,
 			accessType: $accessType,
-			isViewMode: true,
+			isViewMode: $isViewMode,
 			isBoard: false,
 			canRead: $accessLevel->canRead(),
-			canEdit: false,
+			canEdit: $editsInPlace ? $readiness->canEdit : $allowsEditing && $accessLevel->canEdit()
+				&& (
+					!HtmlViewerPolicy::isViewableFile($file)
+					|| (
+						Configuration::isEnabledHtmlEditor()
+						&& (new SourceResolver())->resolve($file, $userId, (int)$attachedObject?->getId() ?: null)->isSuccess()
+					)
+				),
 			canRename: false,
 			canShare: $securityContext !== null && $file->canShare($securityContext),
 			canChangeRights: $securityContext !== null && $file->canChangeRights($securityContext),
@@ -244,6 +356,11 @@ class OpeningContextFactory
 			externalLink: $externalLink,
 			name: $name,
 			downloadUrl: $downloadUrl,
+			editRefusal: $editsInPlace ? static fn(): ?Error => $readiness->refusal : null,
+			hasPublicLinkAccess: $hasPublicLinkAccess,
+			shortLinkOpening: $shortLinkOpening,
+			offersRevisionLink: $offersRevisionLink,
+			editsInPlace: $editsInPlace,
 		);
 	}
 
@@ -315,20 +432,42 @@ class OpeningContextFactory
 		int $userId,
 		string $downloadUrl,
 		bool $hasUnifiedLinkProof,
+		?ShortLinkOpening $shortLinkOpening = null,
 	): OpeningContext
 	{
 		$sessionContext = $this->getSessionContext($documentSession);
 		$accessType = $this->accessTypeOf($documentSession, $sessionContext);
 		$attachedObject = $this->getAttachedObject($sessionContext);
 		$externalLink = $this->getExternalLink($sessionContext);
+
+		if ($userId <= 0 && $accessType === OpeningContext::ACCESS_TYPE_UNIFIED && $sessionContext !== null)
+		{
+			$linkObject = $externalLink?->getObject();
+			if (!$linkObject instanceof File)
+			{
+				return $this->describeGuestOfFolderLink($documentSession, $file, $userId, $externalLink, $linkObject);
+			}
+		}
+
 		$securityContext = $this->getSecurityContext($file, $userId);
-		$rights = $this->resolveRights(
+		$isStaffShortOpening = $this->isStaffShortOpening($shortLinkOpening, $userId, $accessType);
+		$rights = $isStaffShortOpening
+			? $shortLinkOpening->getEffectiveAccessLevel($userId) ?? UnifiedLinkAccessLevel::Denied
+			: $this->resolveRights(
+				$file,
+				$userId,
+				$accessType,
+				$securityContext,
+				$attachedObject,
+				$hasUnifiedLinkProof,
+			)
+		;
+		$hasPublicLinkAccess = $this->hasPublicLinkAccess(
+			$documentSession,
 			$file,
 			$userId,
 			$accessType,
-			$securityContext,
-			$attachedObject,
-			$hasUnifiedLinkProof,
+			$externalLink,
 		);
 		$editorService = $documentSession->getService();
 
@@ -337,15 +476,18 @@ class OpeningContextFactory
 			accessType: $accessType,
 			isViewMode: $documentSession->isView(),
 			isBoard: $editorService === Models\DocumentService::FlipChart,
-			canRead: $rights->canRead(),
-			canEdit: fn(): bool => $this->canOpenForEditing(
-				$userId,
-				$securityContext,
-				$rights,
-				$accessType,
-				$attachedObject,
-				$externalLink,
-			),
+			canRead: $rights->canRead() || $hasPublicLinkAccess,
+			canEdit: fn(): bool => $isStaffShortOpening
+				? $rights->canEdit()
+				: $this->canOpenForEditing(
+					$userId,
+					$securityContext,
+					$rights,
+					$accessType,
+					$attachedObject,
+					$externalLink,
+				)
+			,
 			canRename: $securityContext !== null && $documentSession->canRename($securityContext),
 			canShare: $securityContext !== null && $documentSession->canShare($securityContext),
 			canChangeRights: $securityContext !== null && $documentSession->canChangeRights($securityContext),
@@ -354,7 +496,143 @@ class OpeningContextFactory
 			attachedObject: $attachedObject,
 			externalLink: $externalLink,
 			downloadUrl: $downloadUrl,
+			hasPublicLinkAccess: $hasPublicLinkAccess,
+			// The verdict of the session is kept per reader and reused by the shell, so the description
+			// pays for it at most once more - and only when the header asks about the transition.
+			editRefusal: static fn(): ?Error => $documentSession->findEditingRefusal(),
+			shortLinkOpening: $shortLinkOpening,
 		);
+	}
+
+	/**
+	 * An employee in the editor of a short opening reads and edits in the header by his effective right, the own
+	 * right and the checked source {@see ShortLinkOpening::getEffectiveAccessLevel()}: no other public link of the
+	 * file takes part. A guest and the page of the source keep the rules of the link.
+	 */
+	private function isStaffShortOpening(
+		?ShortLinkOpening $shortLinkOpening,
+		int $userId,
+		string $accessType,
+	): bool
+	{
+		return $shortLinkOpening !== null
+			&& $userId > 0
+			&& $accessType === OpeningContext::ACCESS_TYPE_INTERNAL
+		;
+	}
+
+	/**
+	 * A guest of the page of a folder link is let in by that very link and by nothing else: neither the own
+	 * link of the file nor a link of another ancestor raises or replaces it, and a link which is gone, expired,
+	 * waits for its password or no longer holds the file refuses the opening. Whatever the right of the link,
+	 * the guest reads and nothing more - no editing, no object of the portal, no downloading from the header.
+	 *
+	 * @param BaseObject|null $linkObject null when the link of the session is gone
+	 */
+	private function describeGuestOfFolderLink(
+		Models\DocumentSession $documentSession,
+		File $file,
+		int $userId,
+		?ExternalLink $externalLink,
+		?BaseObject $linkObject,
+	): OpeningContext
+	{
+		if (
+			$externalLink === null
+			|| !$linkObject instanceof Folder
+			|| !$this->isFolderLinkServingFile($externalLink, $linkObject, $file, $userId)
+		)
+		{
+			return $this->refuseOpening($file, OpeningContext::ACCESS_TYPE_UNIFIED);
+		}
+
+		$editorService = $documentSession->getService();
+
+		return new OpeningContext(
+			file: $file,
+			accessType: OpeningContext::ACCESS_TYPE_UNIFIED,
+			isViewMode: true,
+			isBoard: $editorService === Models\DocumentService::FlipChart,
+			canRead: true,
+			canEdit: false,
+			canRename: false,
+			canShare: false,
+			canChangeRights: false,
+			offersObjectSharing: false,
+			versionId: $documentSession->isVersion() ? (int)$documentSession->getVersionId() : null,
+			editorService: $editorService,
+			externalLink: $externalLink,
+			hasPublicLinkAccess: true,
+		);
+	}
+
+	/**
+	 * The file must lie in the real tree of the folder: a connected folder inside it keeps its files in another
+	 * storage, out of the reach of the link.
+	 */
+	protected function isFolderLinkServingFile(
+		ExternalLink $externalLink,
+		Folder $folder,
+		File $file,
+		int $userId,
+	): bool
+	{
+		if ($folder->isDeleted() || $file->isDeleted())
+		{
+			return false;
+		}
+
+		$canReadByLink = $this->getUnifiedLinkAccessService()->check(
+			$folder,
+			userId: $userId,
+			externalLink: $externalLink,
+		)->canRead();
+		if (!$canReadByLink)
+		{
+			return false;
+		}
+
+		$path = ObjectPathTable::getList([
+			'select' => ['ID'],
+			'filter' => [
+				'=OBJECT_ID' => (int)$file->getId(),
+				'=PARENT_ID' => (int)$folder->getRealObjectId(),
+			],
+			'limit' => 1,
+		])->fetch();
+
+		return $path !== false;
+	}
+
+	private function hasPublicLinkAccess(
+		Models\DocumentSession $documentSession,
+		File $file,
+		int $userId,
+		string $accessType,
+		?ExternalLink $externalLink,
+	): bool
+	{
+		if (
+			$accessType !== OpeningContext::ACCESS_TYPE_UNIFIED
+			|| $externalLink === null
+		)
+		{
+			return false;
+		}
+
+		$isVersion = $documentSession->isVersion();
+		$version = $isVersion ? $documentSession->getVersion() : null;
+		if ($isVersion && $version === null)
+		{
+			return false;
+		}
+
+		return $this->getUnifiedLinkAccessService()->check(
+			$file,
+			userId: $userId,
+			externalLink: $externalLink,
+			version: $version,
+		)->canRead();
 	}
 
 	/**
@@ -423,11 +701,18 @@ class OpeningContextFactory
 		);
 	}
 
-	private function refuseOpening(File $file): OpeningContext
+	/**
+	 * @param string $accessType the type the opening was entered by, kept by a refusal as well: the roster of
+	 *     the page is stored under it {@see \Bitrix\Disk\Internal\Component\DocumentHeaderPage::buildPresenceConfig()}
+	 */
+	private function refuseOpening(
+		File $file,
+		string $accessType = OpeningContext::ACCESS_TYPE_INTERNAL,
+	): OpeningContext
 	{
 		return new OpeningContext(
 			file: $file,
-			accessType: OpeningContext::ACCESS_TYPE_INTERNAL,
+			accessType: $accessType,
 			isViewMode: true,
 			isBoard: false,
 			canRead: false,

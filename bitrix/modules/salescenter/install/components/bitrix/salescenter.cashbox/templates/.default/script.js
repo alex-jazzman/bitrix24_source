@@ -346,7 +346,9 @@
 			return false;
 		}
 
-		BX.UI.Dialogs.MessageBox.confirm(
+		const previousFocus = document.activeElement;
+
+		const messageBox = BX.UI.Dialogs.MessageBox.confirm(
 			BX.Loc.getMessage('SCP_POPUP_CONTENT_MSGVER_1'),
 			(messageBox) => {
 				this.isPopupShown = false;
@@ -359,9 +361,25 @@
 			(messageBox) => {
 				this.isPopupShown = false;
 				messageBox.close();
+
+				if (previousFocus && document.body.contains(previousFocus))
+				{
+					previousFocus.focus();
+				}
+				else
+				{
+					BX.SidePanel.Instance.getTopSlider().focus();
+				}
 			},
 			BX.Loc.getMessage('SCP_POPUP_BUTTON_STAY'),
 		);
+
+		// Focus the non-destructive button so the dialog is operable from the keyboard
+		const stayButton = messageBox.getCancelButton().getContainer();
+		if (stayButton)
+		{
+			stayButton.focus();
+		}
 		this.isPopupShown = true;
 
 		return false;

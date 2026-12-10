@@ -6,7 +6,6 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 	const { UserProfile } = require('user-profile');
 	const { Loc } = require('im/messenger/loc');
 	const {
-		ErrorType,
 		OpenlineStatus,
 		ROOT_PARENT_CHAT_ID,
 	} = require('im/messenger/const');
@@ -18,6 +17,7 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 	const { FolderCreate } = require('im/messenger/controller/folder/create');
 	const { FolderSelector } = require('im/messenger/controller/folder/selector');
 	const { FolderComposition } = require('im/messenger/controller/recent/service/lib/folder-composition');
+	const { resolveFolderPinScope } = require('im/messenger/controller/recent/service/lib/folder-pin');
 
 	const {
 		RecentRest,
@@ -28,6 +28,14 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 		RecentDataProvider,
 		ChatDataProvider,
 	} = require('im/messenger/provider/data');
+	const { showPinLimitAlert } = require('im/messenger/provider/services/recent');
+
+	/** @type {PinLimitPhraseCodes} */
+	const PIN_LIMIT_PHRASES = Object.freeze({
+		general: 'IMMOBILE_MESSENGER_CONTROLLER_RECENT_SERVICE_ACTION_PIN_ERROR_MAX_PINNED_V2',
+		folder: 'IMMOBILE_MESSENGER_CONTROLLER_RECENT_SERVICE_ACTION_PIN_ERROR_MAX_PINNED_IN_FOLDER',
+		project: 'IMMOBILE_MESSENGER_CONTROLLER_RECENT_SERVICE_ACTION_PIN_ERROR_MAX_PINNED_IN_PROJECT',
+	});
 
 	const { clone } = require('utils/object');
 
@@ -108,6 +116,48 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 	function renderRecent(recentLocator)
 	{
 		recentLocator.get('render')?.renderInstant({ force: true });
+	}
+
+	/**
+	 * Writes the pin of a row inside the scope the gesture was made in: the pin set of the folder the
+	 * list stands in, or the general flag of the row when it stands in none. A rollback goes through
+	 * the same call with the same folder, so a failed request takes the pin back from the very state
+	 * it marked.
+	 *
+	 * A write to the pin set leaves recentModel untouched, so the subscription of the tab enqueues
+	 * nothing: the row joins the render queue here.
+	 *
+	 * @param {{store: MessengerCoreStore, recentLocator: RecentLocator}} deps
+	 * @param {{itemId: string, folderId: ?number}} target
+	 * @param {boolean} pinned
+	 * @return {Promise<void>}
+	 */
+	async function applyPinInScope({ store, recentLocator }, { itemId, folderId }, pinned)
+	{
+		if (folderId === null)
+		{
+			await store.dispatch('recentModel/update', [{ id: itemId, pinned }]);
+			renderRecent(recentLocator);
+
+			return;
+		}
+
+		const chatId = store.getters['dialoguesModel/getById'](itemId)?.chatId;
+		if (!Type.isNumber(chatId) || chatId === 0)
+		{
+			// a row with no chat of its own is no member of a folder
+			return;
+		}
+
+		await store.dispatch(pinned ? 'folderPinModel/add' : 'folderPinModel/delete', { folderId, chatId });
+
+		const recentItem = getRecentItemById(store, itemId);
+		if (recentItem)
+		{
+			recentLocator.get('render')?.upsertItems([recentItem]);
+		}
+
+		renderRecent(recentLocator);
 	}
 
 	/**
@@ -392,27 +442,18 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 		 * @returns {Promise<void>}
 		 */
 		pin: async ({ store, logger, recentLocator }, itemId) => {
-			await store.dispatch('recentModel/update', [{ id: itemId, pinned: true }]);
-			renderRecent(recentLocator);
+			const folderId = resolveFolderPinScope(recentLocator);
+			await applyPinInScope({ store, recentLocator }, { itemId, folderId }, true);
 
 			try
 			{
-				await RecentRest.pinChat(itemId);
+				await RecentRest.pinChat(itemId, folderId);
 			}
 			catch (error)
 			{
 				logger.error('handler recent item pin error: ', error);
-				const errorCode = error?.[0]?.code;
-				if (errorCode === ErrorType.recent.maxPin)
-				{
-					const { Alert, ButtonType } = require('alert');
-					Alert.confirm(
-						null,
-						Loc.getMessage('IMMOBILE_MESSENGER_CONTROLLER_RECENT_SERVICE_ACTION_PIN_ERROR_MAX_PINNED_V2'),
-						[{ type: ButtonType.DEFAULT }],
-					);
-				}
-				await store.dispatch('recentModel/update', [{ id: itemId, pinned: false }]);
+				showPinLimitAlert(error, PIN_LIMIT_PHRASES);
+				await applyPinInScope({ store, recentLocator }, { itemId, folderId }, false);
 			}
 		},
 
@@ -422,17 +463,17 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 		 * @returns {Promise<void>}
 		 */
 		unpin: async ({ store, logger, recentLocator }, itemId) => {
-			await store.dispatch('recentModel/update', [{ id: itemId, pinned: false }]);
-			renderRecent(recentLocator);
+			const folderId = resolveFolderPinScope(recentLocator);
+			await applyPinInScope({ store, recentLocator }, { itemId, folderId }, false);
 
 			try
 			{
-				await RecentRest.unpinChat(itemId);
+				await RecentRest.unpinChat(itemId, folderId);
 			}
 			catch (error)
 			{
 				logger.error('handler recent item unpin error: ', error);
-				await store.dispatch('recentModel/update', [{ id: itemId, pinned: true }]);
+				await applyPinInScope({ store, recentLocator }, { itemId, folderId }, true);
 			}
 		},
 

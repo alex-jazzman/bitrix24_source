@@ -13,11 +13,11 @@ jn.define('crm/entity-tab', (require, exports, module) => {
 	const { ImageAfterTypes } = require('layout/ui/context-menu/item');
 	const { Loc } = require('loc');
 	const { qrauth } = require('qrauth/utils');
-	const { Color } = require('tokens');
+	const { Color, Indent } = require('tokens');
 	const { Notify } = require('notify');
 	const { Type: CoreType } = require('type');
 	const { clone, get, isEqual } = require('utils/object');
-	const { capitalize } = require('utils/string');
+	const { capitalize, camelize } = require('utils/string');
 	const { UIMenuType } = require('layout/ui/menu');
 	const { EntitySvg } = require('crm/assets/entity');
 	const { CategorySelectActions } = require('crm/category-list/actions');
@@ -62,6 +62,9 @@ jn.define('crm/entity-tab', (require, exports, module) => {
 		fetchStageCounters,
 	} = require('crm/statemanager/redux/slices/stage-counters');
 	const { debounce } = require('utils/function');
+	const { loadBannerPrefetch } = require('crm/mobile-core-fallback');
+
+	const prefetchBanner = loadBannerPrefetch(require)?.prefetchBanner ?? null;
 
 	/**
 	 * The mode of every CRM list, read once when the extension is loaded: the tab is constructed on
@@ -199,6 +202,23 @@ jn.define('crm/entity-tab', (require, exports, module) => {
 			this.onDetailCardUpdateHandler = this.onDetailCardUpdate.bind(this);
 			this.onDetailCardCreateHandler = this.onDetailCardCreate.bind(this);
 			this.debouncedFetchStageCounters = debounce(this.fetchStageCounters, 5000, this);
+		}
+
+		getBannerSlot()
+		{
+			const entityTypeName = Type.isDynamicTypeById(this.props.entityTypeId)
+				? 'dynamic'
+				: camelize(this.props.entityTypeName.toLowerCase());
+
+			return {
+				placement: `crm.${entityTypeName}.list`,
+				prepare: this.props.prepareBanner ?? (
+					() => (prefetchBanner ? prefetchBanner(`crm.${entityTypeName}.list`) : Promise.resolve(null))
+				),
+				paddingTop: this.getCurrentEntityType()?.isStagesEnabled
+					? Indent.XL4.toNumber()
+					: Indent.XL.toNumber(),
+			};
 		}
 
 		/**
@@ -2082,6 +2102,7 @@ jn.define('crm/entity-tab', (require, exports, module) => {
 
 			if (needInitMenu)
 			{
+				this.getCurrentStatefulList().setMenuButtons(this.getMenuButtons());
 				this.getCurrentStatefulList().initMenu();
 			}
 

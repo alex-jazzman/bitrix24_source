@@ -1,12 +1,19 @@
 .bx-im-emoji-content__scope {
 	--im-emoji-content__size_emoji: 28px;
+	--im-emoji-content__height: 440px;
 
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	height: var(--im-emoji-content__height);
+	overflow: hidden;
 	background-color: var(--ui-color-bg-vibrant-default);
 }
 
 .bx-im-emoji-content__box {
 	box-sizing: border-box;
-	height: 440px;
+	flex: 1;
+	min-height: 0;
 	overflow-y: auto;
 	padding: 10px 10px calc(10px + var(--im-emote-popup__footer_height));
 }
@@ -39,4 +46,102 @@
 	text-align: center;
 	width: calc(100%/8 - 14px);
 	user-select: none;
+}
+
+.bx-im-emoji-search-input__container {
+	flex-shrink: 0;
+	position: relative;
+	padding: 10px 10px 0;
+}
+
+.bx-im-emoji-search-input__field {
+	box-sizing: border-box;
+	width: 100%;
+	height: 36px;
+	padding: 0 44px 0 12px;
+	border: 1px solid var(--ui-color-divider-accent);
+	border-radius: 8px;
+	background: var(--ui-color-bg-content-primary);
+	font: var(--im-font-size-md) var(--im-font-family-system);
+}
+
+.bx-im-emoji-search-input__field::-webkit-search-cancel-button {
+	-webkit-appearance: none;
+	appearance: none;
+}
+
+.bx-im-emoji-search-input__field::-ms-clear {
+	display: none;
+	width: 0;
+	height: 0;
+}
+
+.bx-im-emoji-search-input__clear {
+	--ui-icon-set__icon-color: var(--ui-color-design-plain-a-content-icon);
+	--ui-icon-set__icon-size: 20px;
+
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-2xs);
+	background: var(--ui-color-design-plain-bg);
+	cursor: pointer;
+}
+
+.bx-im-emoji-search-input__clear:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bx-im-emoji-search-input__clear:active {
+	background: var(--ui-color-bg-state-click-default);
+}
+
+.bx-im-emoji-search-input__clear:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.bx-im-emoji-search-results__container {
+	box-sizing: border-box;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 10px 10px calc(10px + var(--im-emote-popup__footer_height));
+	/* The footer overlays the bottom of the scroller. Padding reserves the room at the end of the
+	   list, and this keeps keyboard navigation from parking the active result underneath it. */
+	scroll-padding-bottom: calc(10px + var(--im-emote-popup__footer_height));
+}
+
+.bx-im-emoji-search-results__list {
+	box-sizing: border-box;
+	padding: 0;
+}
+
+.bx-im-emoji-search-results__option {
+	width: calc(100% / 8 - 14px);
+	margin: 7px;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	font-size: var(--im-emoji-content__size_emoji);
+	cursor: pointer;
+}
+
+.bx-im-emoji-search-results__option.--active {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bx-im-emoji-search-results__empty {
+	padding: 40px 20px;
+	color: var(--im-color-palette-gray-60);
+	text-align: center;
 }

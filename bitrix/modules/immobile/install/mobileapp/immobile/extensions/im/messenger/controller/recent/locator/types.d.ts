@@ -11,9 +11,9 @@ import { IVuexService } from '../service/vuex/types';
 import { IActionService } from '../service/action/type';
 import { ISelectService } from '../service/select/types';
 import { IEmptyStateService } from '../service/empty-state/types';
-import { IExternalService } from '../service/external/types';
 import { IFilterService } from '../service/filter/types';
 import {IInviteBannerService} from "../service/invite-banner/types";
+import { IActiveCallService } from '../service/active-call/types';
 
 declare type RecentLocatorServices = Partial<{
 	'id': string,
@@ -32,9 +32,9 @@ declare type RecentLocatorServices = Partial<{
 	vuex?: IVuexService,
 	action?: IActionService,
 	select?: ISelectService,
-	external?: IExternalService,
 	emitter: JNEventEmitter,
 	inviteBanner?: IInviteBannerService,
+	'active-call'?: IActiveCallService,
 }>
 
 export type RecentLocator = IServiceLocator<RecentLocatorServices>;

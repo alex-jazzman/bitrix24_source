@@ -28,7 +28,7 @@ use Bitrix\Main\Type\DateTime;
  * <li> DOCUMENT_ID int mandatory
  * <li> MARKDOWN text mandatory
  * <li> TITLE string(255) mandatory
- * <li> CREATED_BY int mandatory
+ * <li> CREATED_BY int optional, deprecated: no longer written or read
  * <li> CREATED_AT datetime mandatory
  * </ul>
  *
@@ -89,12 +89,8 @@ class DocumentVersionTable extends DataManager
 			))
 				->addSaveDataModifier([Emoji::class, 'encode'])
 				->addFetchDataModifier([Emoji::class, 'decode']),
-			new IntegerField(
-				'CREATED_BY',
-				[
-					'required' => true,
-				],
-			),
+			/** @deprecated no longer written or read: old rows keep the value, new ones store NULL */
+			(new IntegerField('CREATED_BY'))->configureNullable(),
 			new DatetimeField(
 				'CREATED_AT',
 				[

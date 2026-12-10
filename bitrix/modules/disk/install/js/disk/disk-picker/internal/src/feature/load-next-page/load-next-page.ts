@@ -1,4 +1,4 @@
-import { DEFAULT_ORDER, ErrorCode, PageSize, SearchQueryLength, StageType } from '../../const/picker';
+import { ErrorCode, PageSize, SearchQueryLength, StageType } from '../../const/picker';
 import {
 	listChildren as requestListChildren,
 	pickerErrorCode,
@@ -20,7 +20,6 @@ type SessionStore = ReturnType<typeof useSessionStore>;
 type ItemStore = ReturnType<typeof useItemStore>;
 
 const MAX_EMPTY_STREAK = 3;
-const DEFAULT_ORDER_INPUT = DEFAULT_ORDER as OrderInput;
 
 function isSearchActive(session: SessionStore): boolean
 {
@@ -42,12 +41,15 @@ function fetchPage(session: SessionStore, page: number): Promise<ListChildrenRes
 		});
 	}
 
+	// The next folder page continues in the order its first page was requested in.
+	const order: OrderInput = session.effectiveOrder;
+
 	return requestListChildren({
 		storageId: session.storageId as number,
 		folderId: session.folderId as number,
 		filters: session.filters,
 		allowedFileTypes: session.constraints.allowedFileTypes,
-		order: DEFAULT_ORDER_INPUT,
+		order: { field: order.field, direction: order.direction },
 		page,
 		pageSize: PageSize.Default,
 		signedConfig: session.constraints.signedConfig,

@@ -1,0 +1,86 @@
+/* The lit button: the light accent fill of the web with an edge of the same accent; "×" of "+" takes it too. */
+.note-mobile-edit-panel,
+.note-mobile-edit-ribbon {
+	--note-mobile-edit-lit-fill: color-mix(in srgb, var(--ui-color-accent-main-primary) 12%, transparent);
+	--note-mobile-edit-lit-edge: inset 0 0 0 1px color-mix(in srgb, var(--ui-color-accent-main-primary) 28%, transparent);
+}
+
+/* The ribbon starts right after "+": slots of 44 side by side, the one past the edge fades out. Its end keeps
+   the lit pill of the last button clear of the fade. */
+.note-mobile-edit-ribbon {
+	display: flex;
+	flex: none;
+	align-items: center;
+	padding: 0 8px 0 0;
+}
+
+/* The seven buttons of a selection share the whole pill: from 360 px they fit without scrolling. */
+.note-mobile-edit-ribbon.--selection {
+	flex: 1 0 auto;
+	justify-content: space-between;
+	/* The lit pill of the first button stands 6 from the end of the pill, as the one of "+" does. */
+	padding: 0 0 0 3px;
+}
+
+/* The touch zone of a button of the toolbar of the web: what is drawn inside is that button itself
+   (.note-editor-toolbar-button), so the shape, the colors and the lit state are the ones of the web. */
+.note-mobile-edit-ribbon__button {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* The drawn button is a pill of 38 by 32 in its slot (a group takes its chevron in): 6 apart from the next one,
+   and its rounding follows the one of the pill it stands in. */
+.note-mobile-edit-ribbon .note-editor-toolbar-button {
+	width: 38px;
+	height: 32px;
+	padding: 0;
+	border-radius: var(--ui-border-radius-pill, 99rem);
+	transition: background-color 120ms ease-out, color 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.note-mobile-edit-ribbon .note-editor-toolbar-button[data-note-editor-active="true"] {
+	box-shadow: var(--note-mobile-edit-lit-edge);
+}
+
+/* The icons are drawn at 20, light and dark like the ones of the system: a group takes its chevron in. */
+.note-mobile-edit-ribbon .note-editor-toolbar-button > svg {
+	width: auto;
+	height: 20px;
+}
+
+/* A touch leaves the hover of the web on the button it pressed: only the lit state is shown. */
+.note-mobile-edit-ribbon .note-editor-toolbar-button:not([data-note-editor-active="true"]) {
+	color: var(--ui-color-design-plain-content-icon, var(--ui-color-base-2));
+}
+
+/* A press shows under the finger at once, before the state of the text answers. */
+.note-mobile-edit-ribbon__button:active:not(:disabled) .note-editor-toolbar-button:not([data-note-editor-active="true"]) {
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.note-mobile-edit-ribbon__button:disabled {
+	cursor: default;
+}
+
+.note-mobile-edit-ribbon__button:disabled .note-editor-toolbar-button {
+	opacity: 0.3;
+}
+
+.note-mobile-edit-ribbon__button:focus-visible {
+	outline: none;
+}
+
+.note-mobile-edit-ribbon__button:focus-visible .note-editor-toolbar-button {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}

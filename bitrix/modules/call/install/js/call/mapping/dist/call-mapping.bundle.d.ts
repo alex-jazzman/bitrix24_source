@@ -1,9 +1,4 @@
 /* eslint-disable */
-/** Store/Vue button display name → Legacy/Controller action name. */
-type ButtonDisplayName = 'microphone' | 'camera' | 'screen' | 'addUser' | 'chat' | 'users' | 'history' | 'floorRequest' | 'record' | 'copilot' | 'document';
-
-type ButtonActionName = 'toggleMute' | 'toggleVideo' | 'toggleScreenSharing' | 'inviteUser' | 'showChat' | 'toggleUsers' | 'showHistory' | 'toggleFloorRequest' | 'toggleRecord' | 'toggleCopilot' | 'toggleDocument';
-
 interface IncomingCallEventMap {
 	readonly onClose: 'onClose';
 	readonly onDestroy: 'onDestroy';
@@ -17,14 +12,6 @@ interface IncomingCallInternalEventMap {
 }
 
 declare namespace BX.Call.Mapping {
-	/**
-	 * Returns the controller action name for a given store button name.
-	 * Unknown names pass through unchanged.
-	 */
-	function toControllerAction(name: ButtonDisplayName): ButtonActionName;
-
-	function toControllerAction(name: string): string;
-
 	const ViewEvent: Readonly<{
 		onShow: "onShow";
 		onClose: "onClose";

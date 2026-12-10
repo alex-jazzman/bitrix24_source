@@ -1,6 +1,6 @@
 import Type from '../../type';
 import { HttpError, NetworkError, TimeoutError } from '../errors';
-import type { NormalizedRetryPolicy, RetryConfig, RetryContext } from '../types';
+import { type NormalizedRetryPolicy, type RetryConfig, type RetryContext } from '../types';
 
 /**
  * Statuses a response is retried on by default: the request either did not

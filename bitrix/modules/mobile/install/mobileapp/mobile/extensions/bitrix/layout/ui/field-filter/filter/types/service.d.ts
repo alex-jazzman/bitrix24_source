@@ -7,6 +7,7 @@ import type {
 	SerializedFields,
 } from './dto';
 import type { FieldFilterSnapshot } from './filter';
+import type { IFieldFilterAnalytics } from '../../analytics/types/analytics-sender';
 
 /**
  * How a consumer names the list it is filtering. The core neither reads nor completes it: the
@@ -174,6 +175,8 @@ export type SavedFiltersHost = {
 	getSnapshot: () => FieldFilterSnapshot,
 	restoreSnapshot: (snapshot: FieldFilterSnapshot) => void,
 	reset: () => void,
+	/** The sender of the events of the filter; null for a list that is not marked up. */
+	getAnalytics?: () => IFieldFilterAnalytics | null,
 };
 
 /**

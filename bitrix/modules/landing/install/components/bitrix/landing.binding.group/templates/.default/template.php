@@ -24,38 +24,42 @@ if (!empty($arResult['ERRORS']))
 	return;
 }
 
-if ($template = $request->get('tpl'))
+// access is already checked by the component
+Rights::setGlobalOff();
+try
 {
-	$APPLICATION->includeComponent(
-		'bitrix:landing.demo_preview',
-		'.default',
-		[
-			'CODE' => $template,
-			'TYPE' => $arParams['TYPE'],
-			'DONT_LEAVE_FRAME' => 'Y',
-			'BINDING_TYPE' => 'GROUP',
-			'BINDING_ID' => $arParams['GROUP_ID']
-		],
-		$component
-	);
+	if ($template = $request->get('tpl'))
+	{
+		$APPLICATION->includeComponent(
+			'bitrix:landing.demo_preview',
+			'.default',
+			[
+				'CODE' => $template,
+				'TYPE' => $arParams['TYPE'],
+				'DONT_LEAVE_FRAME' => 'Y',
+				'BINDING_TYPE' => 'GROUP',
+				'BINDING_ID' => $arParams['GROUP_ID']
+			],
+			$component
+		);
+	}
+	else
+	{
+		$APPLICATION->includeComponent(
+			'bitrix:landing.demo',
+			'.default',
+			[
+				'TYPE' => $arParams['TYPE'],
+				'PAGE_URL_LANDING_VIEW' => $arParams['PATH_AFTER_CREATE'],
+				'DONT_LEAVE_FRAME' => 'Y',
+				'BINDING_TYPE' => 'GROUP',
+				'BINDING_ID' => $arParams['GROUP_ID']
+			],
+			$component
+		);
+	}
 }
-else
+finally
 {
-	// yes, we can set off of access checking, because we already checked this in $component
-	Rights::setGlobalOff();
-
-	$APPLICATION->includeComponent(
-		'bitrix:landing.demo',
-		'.default',
-		[
-			'TYPE' => $arParams['TYPE'],
-			'PAGE_URL_LANDING_VIEW' => $arParams['PATH_AFTER_CREATE'],
-			'DONT_LEAVE_FRAME' => 'Y',
-			'BINDING_TYPE' => 'GROUP',
-			'BINDING_ID' => $arParams['GROUP_ID']
-		],
-		$component
-	);
-
 	Rights::setGlobalOn();
 }

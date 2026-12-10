@@ -77,11 +77,11 @@ export function observeContainerWidth(
 		listener(adaptation);
 	};
 
-	const observer = new ResizeObserver((entries: ResizeObserverEntry[]) => {
-		entries.forEach((entry: ResizeObserverEntry) => publish(entry.contentRect.width));
+	const observer = new ResizeObserver(([entry]: ResizeObserverEntry[]) => {
+		publish(entry.borderBoxSize?.[0]?.inlineSize ?? container.getBoundingClientRect().width);
 	});
 
-	observer.observe(container);
+	observer.observe(container, { box: 'border-box' });
 	publish(container.getBoundingClientRect().width);
 
 	return () => observer.disconnect();

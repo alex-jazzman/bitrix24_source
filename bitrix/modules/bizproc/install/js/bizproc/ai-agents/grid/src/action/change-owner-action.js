@@ -6,11 +6,7 @@ import { ACTION_TYPE, CHANGE_OWNER_DIALOG_OUTCOME } from '../constants';
 import { showChangeOwnerDialog } from '../dialog/change-owner-dialog';
 import { RowHelper } from '../row-helper';
 
-import type {
-	ChangeOwnerActionParams,
-	ChangeOwnerDialogResult,
-	FetchAiAgentRowResponse,
-} from '../types';
+import { type ChangeOwnerActionParams, type ChangeOwnerDialogResult, type FetchAiAgentRowResponse } from '../types';
 
 import { BaseAction } from './base-action';
 
@@ -134,10 +130,9 @@ export class ChangeOwnerAction extends BaseAction
 				},
 			);
 
-			// A refusal arrives as null and is already reported by the api client through the shared
-			// error handler, so the row is left exactly as it was. The one exception is a refusal over
-			// stale data: the copy was changed or removed meanwhile, so what is on screen is known to
-			// be wrong and the list is reloaded on top of the message.
+			// The shared handler reports the refusal before null reaches this action.
+			// templateStale, commitUnknown and postCommitFailed require a reread of the list;
+			// ordinary refusals leave the row as it was.
 			if (!result)
 			{
 				if (staleData)

@@ -11,7 +11,7 @@ return [
 		'./delegate-button',
 	],
 	'extensions' => [
-		'alert',
+		'error',
 		'apptheme',
 		'event-emitter',
 		'loc',

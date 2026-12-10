@@ -80,6 +80,7 @@ export const ControlPanel = {
 				serviceId,
 				onLoad: finalize,
 				onClose: finalize,
+				onError: finalize,
 			});
 		},
 	},

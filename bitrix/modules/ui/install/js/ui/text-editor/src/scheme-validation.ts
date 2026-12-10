@@ -60,6 +60,12 @@ export class SchemeValidation
 		return this.#editor!.getBBCodeScheme().isChildAllowed(parentCode, childCode);
 	}
 
+	/** The bbcode tag the owning plugin declared for a node type, or undefined for a type nobody maps. */
+	getBBCodeType(nodeType: string): string | undefined
+	{
+		return this.#nodeTypeToBBCodeType.get(nodeType);
+	}
+
 	findAllowedParent(node: LexicalNode): ElementNode | null
 	{
 		let parent: ElementNode | null = node.getParent();

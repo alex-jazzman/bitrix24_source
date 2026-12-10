@@ -2,8 +2,10 @@
  * @module tasks/in-app-url/routes/src/project-routes
  */
 jn.define('tasks/in-app-url/routes/src/project-routes', (require, exports, module) => {
+	const { Loc } = require('loc');
 	const { checkFeatureFlag, FeatureFlagType } = require('feature-flag');
 	const { getFeatureRestriction, tariffPlanRestrictionsReady } = require('tariff-plan-restriction');
+	const { openRouteComponent } = require('tasks/in-app-url/routes/src/open-route-component');
 
 	const PROJECTS_LIST_COMPONENT = 'tasks:tasks.project.list';
 	const NEW_PROJECTS_LIST_COMPONENT = 'tasks:tasks.project.list.v2';
@@ -24,14 +26,12 @@ jn.define('tasks/in-app-url/routes/src/project-routes', (require, exports, modul
 				return;
 			}
 
-			const { title } = context;
+			const title = context?.title || Loc.getMessage('TASKSMOBILE_IN_APP_URL_PROJECT_LIST_TITLE');
 			const componentCode = await getProjectsListComponentCode();
-			// eslint-disable-next-line no-undef
-			const { publicUrl } = availableComponents[componentCode] ?? availableComponents[PROJECTS_LIST_COMPONENT];
 
-			PageManager.openComponent('JSStackComponent', {
+			openRouteComponent({
 				componentCode,
-				scriptPath: publicUrl,
+				context,
 				params: {
 					SITE_ID: env.siteId,
 					SITE_DIR: env.siteDir,

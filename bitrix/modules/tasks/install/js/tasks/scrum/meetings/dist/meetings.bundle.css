@@ -23,6 +23,73 @@
 	--tasks_scrum_meetings-green: rgba(0,180,172,1);
 }
 
+.popup-window.tasks-scrum__widget-meetings--popup {
+	--tasks_scrum_meetings-focus-color: var(
+		--ui-color-focus-outline,
+		var(--ui-color-palette-blue-50, #2fc6f6)
+	);
+	--popup-window-delimiter-text-color: var(--ui-color-text-secondary, #525c69);
+	box-sizing: border-box;
+}
+
+.tasks-scrum__widget-meetings--popup .popup-window-content {
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.tasks-scrum__widget-meetings--popup .ui-popupcomponentmaker__content--section-item {
+	margin-right: 0;
+}
+
+.popup-window.tasks-scrum__widget-meetings--menu {
+	--popup-window-delimiter-text-color: var(--ui-color-text-secondary, #525c69);
+	box-sizing: border-box;
+}
+
+.popup-window.tasks-scrum__widget-meetings--menu .popup-window-content {
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.popup-window.tasks-scrum__widget-meetings--menu.--narrow .menu-popup-item {
+	height: auto;
+	min-height: 36px;
+	white-space: normal;
+}
+
+.popup-window.tasks-scrum__widget-meetings--menu.--narrow .menu-popup-item-text {
+	padding-top: var(--ui-space-inset-xs);
+	padding-bottom: var(--ui-space-inset-xs);
+	line-height: var(--ui-font-line-height-md);
+	overflow: visible;
+	overflow-wrap: anywhere;
+	text-overflow: clip;
+}
+
+.popup-window.tasks-scrum__widget-meetings--menu.--narrow .popup-window-delimiter-section {
+	height: auto;
+	min-height: 25px;
+}
+
+.popup-window.tasks-scrum__widget-meetings--menu.--narrow .popup-window-delimiter-text {
+	white-space: normal;
+	overflow-x: visible;
+	overflow-wrap: anywhere;
+	text-overflow: clip;
+}
+
+.tasks-scrum__widget-meetings--visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	border: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
 .widget-meetings__sprint-daily {
 	--border-color: rgba(47,198,246,.5);
 	--backgground-color: rgba(47,198,246,.15);
@@ -45,7 +112,7 @@
 
 .tasks-scrum__widget-meetings {
 	padding: 12px 8px;
-	width: 324px;
+	width: 100%;
 	box-sizing: border-box;
 }
 
@@ -118,6 +185,13 @@
 
 .tasks-scrum__widget-meetings--btn-create .ui-btn-menu {
 	width: 23px;
+	appearance: none;
+	margin: 0;
+	padding: 0;
+	background-color: transparent;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
 }
 
 .tasks-scrum__widget-meetings--timetable-video-call.ui-btn-split {
@@ -171,6 +245,12 @@
 	margin-bottom: 11px;
 }
 
+.tasks-scrum__widget-meetings--creation-list {
+	padding: 0;
+	margin: 0;
+	list-style: none;
+}
+
 .tasks-scrum__widget-meetings--creation-close-btn {
 	position: absolute;
 	width: 14px;
@@ -178,6 +258,11 @@
 	right: 7px;
 	top: 9px;
 	opacity: 0.4;
+	appearance: none;
+	padding: 0;
+	border: 0;
+	background-color: transparent;
+	font: inherit;
 	background-repeat: no-repeat;
 	background-position: center;
 	background-image: url("data:image/svg+xml,%3Csvg width='8' height='8' viewBox='0 0 8 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M5.14965 4L7.9522 6.80255L6.80255 7.9522L4 5.14965L1.14965 8L0 6.85035L2.85035 4L0.0477991 1.19745L1.19745 0.0477991L4 2.85035L6.85035 0L8 1.14965L5.14965 4Z' fill='%23828B95'/%3E%3C/svg%3E%0A");
@@ -189,11 +274,27 @@
 	opacity: 0.8;
 }
 
+.tasks-scrum__widget-meetings--popup-content:focus-visible,
+.tasks-scrum__widget-meetings--btn-create .ui-btn-main:focus-visible,
+.tasks-scrum__widget-meetings--btn-create .ui-btn-menu:focus-visible,
+.tasks-scrum__widget-meetings--creation-close-btn:focus-visible,
+.tasks-scrum__widget-meetings--create-element-action:focus-visible,
+.tasks-scrum__widget-meetings--one-click-btn:focus-visible,
+.tasks-scrum__widget-meetings--timetable-content:focus-visible,
+.tasks-scrum__widget-meetings--plan-btn:focus-visible,
+.tasks-scrum__widget-meetings--chat-container:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--tasks_scrum_meetings-focus-color);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.tasks-scrum__widget-meetings--create-element-action:focus-visible {
+	border-radius: inherit;
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+}
+
 .tasks-scrum__widget-meetings--create-element {
 	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
+	display: block;
 	/*padding: 13px 10px 11px;*/
 	padding: 13px 10px 11px 14px;
 	margin: 6px 0;
@@ -202,6 +303,22 @@
 	/*border-left: 4px solid var(--border-color);*/
 	/*background: var(--backgground-color);*/
 	overflow: hidden;
+}
+
+.tasks-scrum__widget-meetings--create-element-action {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	margin: 0;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	background: transparent;
+	appearance: none;
+	cursor: pointer;
 }
 
 .tasks-scrum__widget-meetings--create-element::before {
@@ -217,15 +334,29 @@
 }
 
 .tasks-scrum__widget-meetings--create-element-name {
+	display: block;
 	font-size: 12px;
 	line-height: 15px;
 	margin-right: -3px;
 }
 
 .tasks-scrum__widget-meetings--create-element-title {
+	display: block;
+	min-width: 0;
 	width: 100%;
-	display: flex;
-	align-items: center;
+}
+
+.tasks-scrum__widget-meetings--create-element-hint {
+	display: block;
+	margin-top: 3px;
+	color: var(--ui-color-text-secondary, var(--tasks_scrum_meetings-grey-2));
+	font-size: 10px;
+	line-height: 14px;
+}
+
+.tasks-scrum__widget-meetings--create-btn {
+	flex-shrink: 0;
+	margin-left: 8px;
 }
 
 .tasks-scrum__widget-meetings--empty-name {
@@ -288,11 +419,19 @@
 }
 
 .tasks-scrum__widget-meetings--timetable-content {
+	display: block;
 	position: relative;
+	width: 100%;
 	padding: 7px 10px 7px 14px;
+	border: 0;
 	border-radius: var(--ui-border-radius-xs, 3px);
+	box-sizing: border-box;
+	color: inherit;
+	font: inherit;
+	text-align: left;
 	background: var(--backgground-color);
 	margin-top: 9px;
+	appearance: none;
 	cursor: pointer;
 	overflow: hidden;
 }
@@ -348,7 +487,7 @@
 .tasks-scrum__widget-meetings--timetable-repetition {
 	font: 11px/15px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-style: italic;
-	color: var(	--tasks_scrum_meetings-grey-5);
+	color: var(--ui-color-text-secondary, var(--tasks_scrum_meetings-grey-2));
 	display: flex;
 	align-items: center;
 	margin-top: 1px;
@@ -422,7 +561,7 @@
 	pointer-events: none;
 	height: 0;
 	opacity: 0;
-	transition: .2s;
+	transition: height 200ms ease, opacity 200ms ease;
 }
 
 .tasks-scrum__widget-meetings--plan-content.--visible,
@@ -431,6 +570,13 @@
 	display: block;
 	height: auto;
 	opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tasks-scrum__widget-meetings--plan-content,
+	.tasks-scrum__widget-meetings--plan {
+		transition: none;
+	}
 }
 
 .tasks-scrum__widget-meetings--plan-btn {
@@ -469,7 +615,26 @@
 .tasks-scrum__widget-meetings--timetable-wrapper {
 	padding: 0 8px;
 	/*margin-top: 12px;*/
-	margin-top: 14px;
+	margin: 14px 0 0;
+	list-style: none;
+}
+
+.tasks-scrum__widget-meetings--timetable-list {
+	padding: 0;
+	margin: 0;
+	list-style: none;
+}
+
+.tasks-scrum__widget-meetings--timetable-item {
+	margin-top: 9px;
+}
+
+.tasks-scrum__widget-meetings--timetable-item:first-child {
+	margin-top: 0;
+}
+
+.tasks-scrum__widget-meetings--timetable-item .tasks-scrum__widget-meetings--timetable-content {
+	margin-top: 0;
 }
 
 .tasks-scrum__widget-meetings--timetable-day {
@@ -483,22 +648,43 @@
 .tasks-scrum__widget-meetings--chat-content {
 	display: none;
 	padding: 0 4px;
+	margin: 0;
 	box-sizing: border-box;
+	list-style: none;
 }
 
 .tasks-scrum__widget-meetings--chat-content.--visible {
 	display: block;
 }
 
+.tasks-scrum__widget-meetings--chat-item {
+	margin-top: 6px;
+}
+
+.tasks-scrum__widget-meetings--chat-item:first-child {
+	margin-top: 0;
+}
+
 .tasks-scrum__widget-meetings--chat-container {
 	display: flex;
 	align-items: flex-start;
+	width: 100%;
 	margin-top: 6px;
 	padding: 7px 10px 8px;
+	border: 0;
 	border-radius: var(--ui-border-radius-md, 5px);
+	box-sizing: border-box;
+	color: inherit;
+	font: inherit;
+	text-align: left;
 	transition: .2s;
 	background-color: var(--tasks_scrum_meetings-blue-3);
+	appearance: none;
 	cursor: pointer;
+}
+
+.tasks-scrum__widget-meetings--chat-item .tasks-scrum__widget-meetings--chat-container {
+	margin-top: 0;
 }
 
 .tasks-scrum__widget-meetings--chat-container:first-of-type {
@@ -547,4 +733,93 @@
 
 .tmp-class-default-hide.--visible {
 	display: block;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--popup-content,
+.tasks-scrum__widget-meetings--popup.--narrow .ui-popupcomponentmaker__content,
+.tasks-scrum__widget-meetings--popup.--narrow .ui-popupcomponentmaker__content--section,
+.tasks-scrum__widget-meetings--popup.--narrow .ui-popupcomponentmaker__content--section-item,
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .ui-popupcomponentmaker__content--section {
+	flex-direction: column;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .ui-popupcomponentmaker__content--section-item {
+	width: 100%;
+	margin-right: 0;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings {
+	width: 100%;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--header {
+	flex-wrap: wrap;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--header-title {
+	flex: 1 1 140px;
+	min-width: 0;
+	width: auto;
+	overflow-wrap: anywhere;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--btn-create {
+	max-width: 100%;
+	padding-right: 0;
+	margin-left: auto;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--btn-create .ui-btn-main {
+	max-width: calc(100% - 23px);
+	height: auto;
+	min-height: 19px;
+	white-space: normal;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--create-element-action {
+	align-items: flex-start;
+	flex-wrap: wrap;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--create-element-title {
+	flex: 1 1 140px;
+	overflow-wrap: anywhere;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--create-btn {
+	max-width: 100%;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow
+	.tasks-scrum__widget-meetings--create-btn .ui-qr-popupcomponentmaker__btn,
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--one-click-btn,
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--plan-btn {
+	max-width: 100%;
+	height: auto;
+	min-height: var(--ui-size-lg, 39px);
+	white-space: normal;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--timetable-name,
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--chat-name {
+	white-space: normal;
+	overflow: visible;
+	text-overflow: clip;
+	overflow-wrap: anywhere;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--chat-container,
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--chat-info {
+	min-width: 0;
+}
+
+.tasks-scrum__widget-meetings--popup.--narrow .tasks-scrum__widget-meetings--chat-users {
+	display: flex;
+	flex-wrap: wrap;
 }

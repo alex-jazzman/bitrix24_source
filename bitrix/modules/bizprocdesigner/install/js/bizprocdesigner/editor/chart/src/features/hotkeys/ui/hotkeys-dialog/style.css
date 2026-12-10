@@ -1,0 +1,316 @@
+/* The panel is as tall as what it holds: in columns the whole catalog fits, and a height fixed
+   beforehand would put a scrollbar on a list that has nowhere to scroll. The cap is there for the
+   cases the columns cannot swallow - one column on a narrow screen, a row unfolded near the foot -
+   and keeps the footer on screen: what the viewport has left after the footer of the dialog, two
+   lines of its buttons in a narrow window, and the margins around the window. The popup is centered
+   when it is shown and when the viewport settles after a resize, so what grows in between grows
+   downwards. */
+.bizprocdesigner-hotkeys
+{
+	display: flex;
+	flex-direction: column;
+	max-height: min(760px, 80vh, calc(100vh - 224px));
+}
+
+/* A window narrower than one column has no room for the three buttons of the footer on one line: the
+   group on the right moves under the one on the left instead of running past the edge of the window. */
+.bizprocdesigner-hotkeys-window.--narrow .ui-system-dialog__footer
+{
+	flex-wrap: wrap;
+}
+
+/* Title, search and cross on one line. The title alone is the drag handle - a press on the field
+   belongs to the field. */
+.bizprocdesigner-hotkeys__head
+{
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-xl);
+	padding-bottom: var(--ui-space-inset-xl);
+}
+
+/* One column leaves the title line no room for a field beside it: the search moves under the title,
+   and the cross keeps the corner it stands in. */
+.bizprocdesigner-hotkeys__head.--stacked
+{
+	flex-wrap: wrap;
+	row-gap: var(--ui-space-stack-sm);
+}
+
+.bizprocdesigner-hotkeys__head.--stacked .bizprocdesigner-hotkeys__search
+{
+	order: 1;
+	flex-basis: 100%;
+}
+
+.bizprocdesigner-hotkeys__handle
+{
+	flex: 1;
+	min-width: 0;
+	cursor: move;
+}
+
+.bizprocdesigner-hotkeys__title
+{
+	color: var(--ui-color-base-1);
+}
+
+.bizprocdesigner-hotkeys__search
+{
+	flex: 0 1 320px;
+	min-width: 160px;
+}
+
+.bizprocdesigner-hotkeys__close
+{
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--ui-color-base-4);
+	cursor: pointer;
+}
+
+.bizprocdesigner-hotkeys__close:focus-visible
+{
+	border-radius: var(--ui-border-radius-xs);
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* Columns, each holding the groups given to it: three where the viewport allows three, two where it
+   allows two - the window is sized to a whole number of them, and the same measure divides it here.
+   The third bundle then stands under the first, and the list scrolls. A window narrower than one
+   column - a phone-sized viewport - gets a single column of its own width. The gutter is reserved whether
+   it scrolls or not: an unfolding row can be what brings the scrollbar in, and a bar appearing then
+   would move the columns sideways at the very moment a person is reading them. */
+.bizprocdesigner-hotkeys__list
+{
+	flex: 0 1 auto;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(384px, 100%), 1fr));
+	align-content: start;
+	gap: var(--ui-space-inline-3xl);
+	overflow-y: auto;
+	scrollbar-gutter: stable;
+}
+
+.bizprocdesigner-hotkeys__column
+{
+	min-width: 0;
+}
+
+/* One action: the row, and under it the recording when it is open for this action. The tint is on
+   the pair, so the two read as one block and not as a row with something loose beneath it. */
+.bizprocdesigner-hotkeys__action
+{
+	border-radius: var(--ui-border-radius-sm);
+	transition: background-color 200ms ease;
+}
+
+.bizprocdesigner-hotkeys__action.--capturing
+{
+	background-color: var(--ui-color-design-selection-bg);
+}
+
+/* Groups are told apart by a line and not by air alone: the list is long, the eye travels down the
+   names, and a gap of its own size reads as one more row rather than as a border. */
+.bizprocdesigner-hotkeys__group + .bizprocdesigner-hotkeys__group
+{
+	margin-top: var(--ui-space-stack-md);
+	padding-top: var(--ui-space-inset-md);
+	border-top: 1px solid var(--ui-color-divider-default);
+}
+
+.bizprocdesigner-hotkeys__group-title
+{
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	padding-bottom: var(--ui-space-inset-2xs);
+	padding-inline: var(--ui-space-inset-xs);
+	color: var(--ui-color-base-1);
+}
+
+.bizprocdesigner-hotkeys__group-icon
+{
+	flex-shrink: 0;
+	color: var(--ui-color-base-2);
+}
+
+.bizprocdesigner-hotkeys__empty
+{
+	grid-column: 1 / -1;
+	display: block;
+	padding: var(--ui-space-inset-xl) 0;
+	color: var(--ui-color-base-4);
+	text-align: center;
+}
+
+.bizprocdesigner-hotkeys-row
+{
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-xs);
+}
+
+/* A name longer than a narrow column wraps instead of pushing the key out of the row. */
+.bizprocdesigner-hotkeys-row__label
+{
+	min-width: 0;
+	color: var(--ui-color-base-1);
+	overflow-wrap: break-word;
+}
+
+.bizprocdesigner-hotkeys-row__state
+{
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-hotkeys-row__combo
+{
+	display: inline-flex;
+	align-items: center;
+	padding: 0;
+	border: none;
+	background: transparent;
+}
+
+.bizprocdesigner-hotkeys-row__combo.--assignable
+{
+	cursor: pointer;
+}
+
+/* A combo the person set themselves: the border of its key takes a tint, and that is the whole
+   mark. A word beside the key said the same thing and stood in the column of the keys, which is the
+   one column of this list read from top to bottom. */
+.bizprocdesigner-hotkeys-row__combo.--custom .bizprocdesigner-hotkey-key
+{
+	border-color: var(--ui-color-accent-soft-blue-1);
+}
+
+/* The key of a reassignable row is a button, and it looked exactly like the read-only key of a row
+   nobody may rebind - the pointer was the only thing saying otherwise, and a pointer is seen after
+   the cursor is already there. The key itself is painted here rather than in its own component: it
+   is the same key block the context menu shows, where nothing is clickable. The state arrives as the
+   standard veil of a light surface, laid over the key by an inset shadow that leaves the border its
+   own colour. */
+.bizprocdesigner-hotkeys-row__combo.--assignable .bizprocdesigner-hotkey-key,
+.bizprocdesigner-hotkeys-row__combo.--assignable .bizprocdesigner-hotkeys-row__empty
+{
+	transition: box-shadow 200ms ease, color 200ms ease, border-color 200ms ease;
+}
+
+.bizprocdesigner-hotkeys-row__combo.--assignable:hover .bizprocdesigner-hotkey-key
+{
+	box-shadow: inset 0 0 0 100vmax var(--ui-color-bg-state-hover-default);
+}
+
+.bizprocdesigner-hotkeys-row__combo.--assignable:active .bizprocdesigner-hotkey-key
+{
+	box-shadow: inset 0 0 0 100vmax var(--ui-color-bg-state-click-default);
+}
+
+/* A row without a combo answers the cursor the same way the key does: the box is there to be
+   pressed, it is simply empty. */
+.bizprocdesigner-hotkeys-row__combo.--assignable:hover .bizprocdesigner-hotkeys-row__empty
+{
+	border-color: var(--ui-color-base-5);
+	box-shadow: inset 0 0 0 100vmax var(--ui-color-bg-state-hover-default);
+}
+
+.bizprocdesigner-hotkeys-row__combo.--assignable:active .bizprocdesigner-hotkeys-row__empty
+{
+	box-shadow: inset 0 0 0 100vmax var(--ui-color-bg-state-click-default);
+}
+
+/* The same button is reached by keyboard, and the ring is the one the product draws everywhere. */
+.bizprocdesigner-hotkeys-row__combo.--assignable:focus-visible
+{
+	border-radius: var(--ui-border-radius-xs);
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* An empty key rather than a caption: the row has no combo, and the place where one would stand is
+   what a person presses to give it one. The dash of the border says the box is waiting to be
+   filled, and a solid one would read as a key that is already there. Its width is that of the field
+   of the recording, which takes this very place the moment the key is pressed. */
+/* The keys of a row nobody may rebind, written out: the row informs and offers nothing, so they are
+   a line of text and not a block anyone could take for a button. */
+.bizprocdesigner-hotkeys-row__reference
+{
+	color: var(--ui-color-base-2);
+	white-space: nowrap;
+}
+
+/* The words of a row nobody may rebind: it has no combo and will get none, so there is no box to
+   press and nothing to invite a press. */
+.bizprocdesigner-hotkeys-row__none
+{
+	color: var(--ui-color-base-4);
+	white-space: nowrap;
+}
+
+.bizprocdesigner-hotkeys-row__empty
+{
+	display: inline-flex;
+	width: 72px;
+	height: 24px;
+	border: 1px dashed var(--ui-color-base-6);
+	border-radius: var(--ui-border-radius-xs);
+}
+
+/* The key of the row while its recording is open: a field waiting to be filled, in the place and of
+   the height of the key it stands in for, so the column does not move when the two swap. Empty
+   until something is held - that emptiness is the invitation the hint used to spell out. */
+.bizprocdesigner-hotkeys-row__field
+{
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-3xs);
+	min-width: 72px;
+	height: 24px;
+	padding: 0 var(--ui-space-inset-xs2);
+	border: 1px solid var(--ui-color-design-selection-stroke);
+	border-radius: var(--ui-border-radius-xs);
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-design-selection-content);
+	white-space: nowrap;
+}
+
+/* The caret of the field. Drawn rather than borrowed from a real input: the field shows keys that
+   were pressed, not characters that were typed, and nothing here is focused for the browser to put
+   a caret of its own into. It stands whether the field is empty or already holds a combination -
+   that is what says the panel is still listening. */
+.bizprocdesigner-hotkeys-row__field::after
+{
+	content: '';
+	width: 1px;
+	height: 14px;
+	background-color: currentcolor;
+	animation: bizprocdesigner-hotkeys-caret 1s step-end infinite;
+}
+
+@keyframes bizprocdesigner-hotkeys-caret
+{
+	50% { opacity: 0; }
+}
+
+/* A blinking bar is motion, and some people ask the system for none of it. */
+@media (prefers-reduced-motion: reduce)
+{
+	.bizprocdesigner-hotkeys-row__field::after
+	{
+		animation: none;
+	}
+}

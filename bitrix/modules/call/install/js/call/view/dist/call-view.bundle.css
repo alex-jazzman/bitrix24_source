@@ -1363,12 +1363,116 @@
 	--poor-quality-icon: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='23' height='23' fill='none' viewBox='0 0 23 23'%3E%3Cg fill='%23fff' filter='url(%23a)'%3E%3Cpath d='M14.067 5.276a.7.7 0 0 1 .7-.7h.7a.7.7 0 0 1 .7.7v7.934a.7.7 0 0 1-.7.7h-.7a.7.7 0 0 1-.7-.7zM10.45 7.61a.7.7 0 0 1 .7-.7h.7a.7.7 0 0 1 .7.7v5.6a.7.7 0 0 1-.7.7h-.7a.7.7 0 0 1-.7-.7z' opacity='.4'/%3E%3Cpath d='M6.833 9.942a.7.7 0 0 1 .7-.7h.7a.7.7 0 0 1 .7.7v3.267a.7.7 0 0 1-.7.7h-.7a.7.7 0 0 1-.7-.7z' opacity='.8'/%3E%3C/g%3E%3Cdefs%3E%3Cfilter id='a' width='22' height='22' x='.5' y='.242' color-interpolation-filters='sRGB' filterUnits='userSpaceOnUse'%3E%3CfeFlood flood-opacity='0' result='BackgroundImageFix'/%3E%3CfeColorMatrix in='SourceAlpha' result='hardAlpha' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0'/%3E%3CfeOffset dy='2'/%3E%3CfeGaussianBlur stdDeviation='1'/%3E%3CfeComposite in2='hardAlpha' operator='out'/%3E%3CfeColorMatrix values='0 0 0 0 0.184314 0 0 0 0 0.184314 0 0 0 0 0.184314 0 0 0 0.1 0'/%3E%3CfeBlend in2='BackgroundImageFix' result='effect1_dropShadow_1075_40959'/%3E%3CfeBlend in='SourceGraphic' in2='effect1_dropShadow_1075_40959' result='shape'/%3E%3C/filter%3E%3C/defs%3E%3C/svg%3E");
 	--bad-quality-icon: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='23' height='23' fill='none' viewBox='0 0 23 23'%3E%3Cg fill='%23fff' filter='url(%23a)'%3E%3Cpath d='M14.067 5.276a.7.7 0 0 1 .7-.7h.7a.7.7 0 0 1 .7.7v7.934a.7.7 0 0 1-.7.7h-.7a.7.7 0 0 1-.7-.7zM10.45 7.61a.7.7 0 0 1 .7-.7h.7a.7.7 0 0 1 .7.7v5.6a.7.7 0 0 1-.7.7h-.7a.7.7 0 0 1-.7-.7zM6.833 9.942a.7.7 0 0 1 .7-.7h.7a.7.7 0 0 1 .7.7v3.267a.7.7 0 0 1-.7.7h-.7a.7.7 0 0 1-.7-.7z' opacity='.4'/%3E%3C/g%3E%3Cdefs%3E%3Cfilter id='a' width='22' height='22' x='.5' y='.242' color-interpolation-filters='sRGB' filterUnits='userSpaceOnUse'%3E%3CfeFlood flood-opacity='0' result='BackgroundImageFix'/%3E%3CfeColorMatrix in='SourceAlpha' result='hardAlpha' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0'/%3E%3CfeOffset dy='2'/%3E%3CfeGaussianBlur stdDeviation='1'/%3E%3CfeComposite in2='hardAlpha' operator='out'/%3E%3CfeColorMatrix values='0 0 0 0 0.184314 0 0 0 0 0.184314 0 0 0 0 0.184314 0 0 0 0.1 0'/%3E%3CfeBlend in2='BackgroundImageFix' result='effect1_dropShadow_1777_122125'/%3E%3CfeBlend in='SourceGraphic' in2='effect1_dropShadow_1777_122125' result='shape'/%3E%3C/filter%3E%3C/defs%3E%3C/svg%3E");
 
+	/* QoS state icons (QoS feature, Phase 2+) */
+	/* qos-neutral.svg — white antenna; qos-warning.svg — yellow (accent-main-warning); qos-critical.svg — red (#f2473d) */
+	--qos-neutral-icon: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M14.5 5.5A.5.5 0 0 1 15 5h.5a.5.5 0 0 1 .5.5v9a.5.5 0 0 1-.5.5H15a.5.5 0 0 1-.5-.5zm-3.5 2a.5.5 0 0 1 .5-.5h.5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-.5.5h-.5a.5.5 0 0 1-.5-.5zM7.5 10a.5.5 0 0 1 .5-.5h.5a.5.5 0 0 1 .5.5v4.5a.5.5 0 0 1-.5.5H8a.5.5 0 0 1-.5-.5z' opacity='.4'/%3E%3C/svg%3E");
+	--qos-warning-icon: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' viewBox='0 0 24 24'%3E%3Cpath fill='%23faa72c' d='M14.5 5.5A.5.5 0 0 1 15 5h.5a.5.5 0 0 1 .5.5v9a.5.5 0 0 1-.5.5H15a.5.5 0 0 1-.5-.5zm-3.5 2a.5.5 0 0 1 .5-.5h.5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-.5.5h-.5a.5.5 0 0 1-.5-.5zM7.5 10a.5.5 0 0 1 .5-.5h.5a.5.5 0 0 1 .5.5v4.5a.5.5 0 0 1-.5.5H8a.5.5 0 0 1-.5-.5z'/%3E%3C/svg%3E"); /* medium state — PRD colour */
+	--qos-critical-icon: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' viewBox='0 0 24 24'%3E%3Cpath fill='%23f2473d' d='M14.5 5.5A.5.5 0 0 1 15 5h.5a.5.5 0 0 1 .5.5v9a.5.5 0 0 1-.5.5H15a.5.5 0 0 1-.5-.5zm-3.5 2a.5.5 0 0 1 .5-.5h.5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-.5.5h-.5a.5.5 0 0 1-.5-.5zM7.5 10a.5.5 0 0 1 .5-.5h.5a.5.5 0 0 1 .5.5v4.5a.5.5 0 0 1-.5.5H8a.5.5 0 0 1-.5-.5z'/%3E%3C/svg%3E");
+
 	--connection-quality-icon: var(--excellent-quality-icon);
 
 	background-position: -1px center;
 	background-repeat: no-repeat;
 	background-image: var(--connection-quality-icon);
 	background-size: 24px 24px;
+}
+
+/* QoS chip states on the antenna icon element (QoS feature, Phase 2+) */
+
+/* neutral: solid white antenna, no background */
+.bx-messenger-videocall-user-debug-panel-button-icon.connection-quality-icon.qos-state-neutral {
+	opacity: 1;
+}
+
+/* medium: yellow antenna (accent-main-warning), no background, no label */
+.bx-messenger-videocall-user-debug-panel-button-icon.connection-quality-icon.qos-state-medium {
+	opacity: 1;
+}
+
+/* bad: pill chip with semi-transparent dark backdrop + red antenna + text label */
+.bx-messenger-videocall-user-debug-panel-button-icon.connection-quality-icon.qos-state-bad {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	width: auto;
+	height: auto;
+	/* No top/left padding: keeps the antenna at the exact same spot as the standalone
+	   icon; the label breathes via gap + right padding, the chip grows rightward only. */
+	padding: 0 8px 0 0;
+	opacity: 1;
+	background-image: none; /* chip uses span.connection-quality-label for text; antenna via ::before */
+	background-color: rgba(0, 0, 0, 0.55); /* opaque enough for text legibility without a costly backdrop blur over video */
+	border: 1px solid rgba(255, 255, 255, 0.3);
+	border-radius: 6px;
+	white-space: nowrap;
+}
+
+/* Red antenna icon inside the bad chip — rendered via a ::before pseudo-element.
+   Kept at the same 24px as the standalone antenna so it does not shrink when the chip appears. */
+.bx-messenger-videocall-user-debug-panel-button-icon.connection-quality-icon.qos-state-bad::before {
+	content: '';
+	display: inline-block;
+	flex-shrink: 0;
+	width: 24px;
+	height: 24px;
+	background-image: var(--qos-critical-icon);
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: 24px 24px;
+}
+
+/* QoS chip label (span.connection-quality-label) */
+.connection-quality-label {
+	display: none; /* hidden by default; shown only in 'bad' state */
+	color: #ffffff;
+	font-family: Inter, sans-serif;
+	font-size: 10px;
+	font-weight: 400;
+	line-height: 12px;
+	letter-spacing: 0;
+	white-space: nowrap;
+}
+
+/* Show the label when in bad state and NOT collapsed */
+.qos-state-bad .connection-quality-label:not(.qos-label-hidden) {
+	display: inline;
+}
+
+/* Collapsed state: label hidden AND the pill background removed — only the bare
+ * red antenna remains (matched to the neutral antenna size, 24px). */
+.qos-state-bad.qos-collapsed .connection-quality-label {
+	display: none;
+}
+
+.bx-messenger-videocall-user-debug-panel-button-icon.connection-quality-icon.qos-state-bad.qos-collapsed {
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	gap: 0;
+	background-color: transparent;
+	border-color: transparent;
+}
+
+.bx-messenger-videocall-user-debug-panel-button-icon.connection-quality-icon.qos-state-bad.qos-collapsed::before {
+	width: 24px;
+	height: 24px;
+	background-size: 24px 24px;
+}
+
+/*
+ * A11y (QoS feature): visible keyboard focus for the quality icon-button.
+ * Only relevant under QoS, where the icon gets role="button" + tabindex="0";
+ * the legacy icon is never focusable so this rule never affects it.
+ */
+.bx-messenger-videocall-user-debug-panel-button-icon.connection-quality-icon:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link, #2fc6f6);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+/* Prevent the round, overflow:hidden parent from clipping the focus ring and the chip (QoS only). */
+.bx-messenger-videocall-user-debug-panel-button.qos-quality-button {
+	overflow: visible;
 }
 
 .bx-messenger-videocall-user-stats-overlay {
@@ -2599,7 +2703,9 @@ body:not(.bx-im-application-call-mobile-state) .bx-messenger-videocall-panel-ico
 	background: url('data:image/svg+xml,<svg width="26" height="26" viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M13 5.41699C13.4187 5.41711 13.7577 5.75615 13.7578 6.1748V12.2412H19.8252C20.2439 12.2413 20.583 12.5812 20.583 13C20.5829 13.4187 20.2439 13.7577 19.8252 13.7578H13.7578V19.8252C13.7577 20.2439 13.4187 20.5829 13 20.583C12.5812 20.583 12.2413 20.2439 12.2412 19.8252V13.7578H6.1748C5.75615 13.7577 5.41711 13.4187 5.41699 13C5.41699 12.5812 5.75608 12.2413 6.1748 12.2412H12.2412V6.1748C12.2413 5.75608 12.5812 5.41699 13 5.41699Z" fill="white"/></svg>');
 }
 
+/* Vertical centre of the avatar circle, shared by the avatar and the reaction played over it. */
 .bx-messenger-videocall-user-inner {
+	--bx-call-user-avatar-center-y: 46%;
 	height: 100%;
 	position: relative;
 	background-color: rgba(82, 92, 105, .34);
@@ -2613,7 +2719,7 @@ body:not(.bx-im-application-call-mobile-state) .bx-messenger-videocall-panel-ico
 
 .bx-messenger-videocall-user-avatar-border {
 	position: absolute;
-	top: 46%;
+	top: var(--bx-call-user-avatar-center-y);
 	width: var(--avatar-size);
 	height: var(--avatar-size);
 	left: 50%;
@@ -2631,8 +2737,8 @@ body:not(.bx-im-application-call-mobile-state) .bx-messenger-videocall-panel-ico
 	visibility: hidden;
 }
 
-.bx-messenger-videocall-central-user .bx-messenger-videocall-user-avatar-border {
-	top: 50%;
+.bx-messenger-videocall-central-user .bx-messenger-videocall-user-inner {
+	--bx-call-user-avatar-center-y: 50%;
 }
 
 .bx-messenger-videocall-user-avatar {
@@ -3037,6 +3143,33 @@ body:not(.bx-im-application-call-mobile-state) .bx-messenger-videocall-panel-ico
 	height: 20px;
 	background-size: 16px 16px;
 	border-radius: 6px;
+}
+
+/* Above the video, below the name and corner badges. Colour, duration and keyframes come from tile.css. */
+.bx-messenger-videocall-user-reaction-tint {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	opacity: 0;
+	background-color: var(--bx-call-reaction-tile-tint);
+	pointer-events: none;
+	animation: bx-call-reaction-tile-flash var(--bx-call-reaction-tile-flash-duration, 0ms) linear both;
+}
+
+/* Spans the whole card, so it must not take clicks; the emoji size comes from call-user.js. */
+.bx-messenger-videocall-user-reaction {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	position: absolute;
+	inset: 0;
+	z-index: 10;
+	pointer-events: none;
+	transform: translateY(calc(var(--bx-call-user-avatar-center-y, 50%) - 50%));
+}
+
+.bx-messenger-videocall-user-avatar-border.bx-messenger-videocall-hidden-avatar ~ .bx-messenger-videocall-user-reaction {
+	transform: none;
 }
 
 .bx-messenger-videocall-user-bottom {
@@ -4913,6 +5046,9 @@ body:not(.bx-im-application-call-mobile-state) .bx-messenger-videocall-panel-ico
 	background-image: url('data:image/svg+xml,<svg width="22" height="22" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5.0459 5.04639C5.29647 4.79582 5.70253 4.79585 5.95312 5.04639L16.9531 16.0464C17.2037 16.297 17.2037 16.703 16.9531 16.9536C16.7025 17.2041 16.2965 17.2042 16.0459 16.9536L14.7188 15.6274C13.8904 16.2637 12.8586 16.7115 11.6377 16.8296V18.2104H13.1758C13.5302 18.2104 13.8174 18.4977 13.8174 18.8521C13.8173 19.2064 13.5301 19.4937 13.1758 19.4937H8.81543C8.46107 19.4937 8.17386 19.2064 8.17383 18.8521C8.17383 18.4977 8.46105 18.2104 8.81543 18.2104H10.3545V16.8315C6.68408 16.4865 4.80479 13.1745 4.8584 10.7153C4.8663 10.3612 5.15949 10.0807 5.51367 10.0884C5.86797 10.0961 6.14933 10.3894 6.1416 10.7437C6.09691 12.7939 7.7822 15.5776 10.9893 15.5776C12.1097 15.5776 13.0515 15.2361 13.7988 14.7065L12.4521 13.3599C12.0177 13.5932 11.5208 13.7261 10.9932 13.7261C9.28818 13.7259 7.90625 12.3432 7.90625 10.6382V8.81396L5.0459 5.95361C4.79539 5.70305 4.7954 5.29696 5.0459 5.04639ZM16.4648 10.0903C16.8186 10.0733 17.1195 10.3468 17.1367 10.7007C17.1848 11.6878 16.897 12.815 16.2979 13.8325L15.3555 12.8901C15.7161 12.1788 15.8867 11.425 15.8545 10.7632C15.8372 10.4092 16.1109 10.1076 16.4648 10.0903ZM9.18945 10.6382C9.18945 11.6344 9.99694 12.4427 10.9932 12.4429C11.1584 12.4429 11.3187 12.42 11.4707 12.3784L9.18945 10.0972V10.6382ZM10.9932 2.59717C12.6982 2.59717 14.0808 3.97914 14.0811 5.68408V10.6382C14.0811 10.9353 14.0393 11.2227 13.9609 11.4946L12.7979 10.3315V5.68408C12.7976 4.68791 11.9894 3.88037 10.9932 3.88037C9.99708 3.88054 9.18968 4.68801 9.18945 5.68408V6.72412L7.91504 5.44971C8.03521 3.85457 9.36732 2.59733 10.9932 2.59717Z" fill="%23FF5752"/></svg>');
 }
 
+/* QoS hover-hint icon rules (.qos-warning, .qos-critical) removed — the hint popup
+ * has been replaced by the inline chip (QoS feature redesign, Phase 2+). */
+
 .bx-call-view-popup-call-hint-middle-block {
 	margin: 0 0 0 7px;
 }
@@ -5318,6 +5454,37 @@ body:not(.bx-im-application-call-mobile-state) .bx-messenger-videocall-panel-ico
 	right: calc(var(--call-participants-permission-popup__width) + 25px) !important;
 }
 
+/*
+ * QoS critical notification — red toast style (Figma In-app notification, Phase 2+).
+ * Applied only when category='qos-critical'; other call-control notifications are unaffected.
+ * The parent balloon container carries the background/radius/shadow via the wrapper
+ * selector below; the content node supplies typography overrides.
+ */
+.bx-call-control-notification-qos-critical {
+	/* Override the default dark popup background for this notification only. */
+	background-color: #f2473d !important;
+	border-radius: 16px !important;
+	box-shadow: 0 8px 9.25px rgba(0, 0, 0, 0.07) !important;
+}
+
+.bx-call-control-notification-qos-critical .ui-notification-balloon-message b {
+	font-family: Inter, sans-serif;
+	font-weight: 500;
+	font-size: 14px;
+	line-height: 19px;
+	letter-spacing: -0.05px;
+	color: #ffffff;
+}
+
+.bx-call-control-notification-qos-critical .ui-notification-balloon-message {
+	font-family: Inter, sans-serif;
+	font-weight: 400;
+	font-size: 12px;
+	line-height: 15px;
+	letter-spacing: -0.05px;
+	color: #ffffff;
+}
+
 .bx-call-view-popup-call-hint-hand-raise-icon.ui-btn,
 .bx-call-view-popup-call-hint-hand-raise-icon.ui-btn:not(input):empty
 {
@@ -5475,25 +5642,43 @@ body:not(.bx-im-application-call-mobile-state) .bx-messenger-videocall-panel-ico
 	letter-spacing: 0px;
 }
 
-.bx-call-aha-moment-line-top {
+.bx-call-aha-moment-line-top,
+.bx-call-aha-moment-line-bottom {
 	position: absolute;
     left: 0;
     right: 0;
-    top: 0;
     height: 20px;
     overflow: hidden;
-    border-radius: 10px;
     pointer-events: none;
 }
 
-.bx-call-aha-moment-line-top:after {
+/* the line is laid out against the popup window, so it is clipped by the window's own corners */
+.bx-call-aha-moment-line-top {
+	top: 0;
+	border-radius: 20px 20px 0 0;
+}
+
+.bx-call-aha-moment-line-bottom {
+	bottom: 0;
+	border-radius: 0 0 20px 20px;
+}
+
+.bx-call-aha-moment-line-top:after,
+.bx-call-aha-moment-line-bottom:after {
 	content: '';
     position: absolute;
     left: 0;
     right: 0;
-    top: 0;
     height: 2px;
     background: #1F86FF;
+}
+
+.bx-call-aha-moment-line-top:after {
+	top: 0;
+}
+
+.bx-call-aha-moment-line-bottom:after {
+	bottom: 0;
 }
 
 .bx-call-aha-moment-notify .popup-window-angly--arrow {
@@ -5506,6 +5691,31 @@ body:not(.bx-im-application-call-mobile-state) .bx-messenger-videocall-panel-ico
 
 .bx-call-aha-moment-notify .popup-window-angly-top {
 	top: -20px!important;
+}
+
+/* above the element: the angle points down, so its borders and the accent line move to the bottom */
+.bx-call-aha-moment-notify--above .popup-window-angly--arrow {
+	border-top: none;
+	border-left: none;
+	border-bottom: 2px solid #559BE6;
+	border-right: 2px solid #559BE6;
+	top: auto;
+	bottom: 13px;
+}
+
+.bx-call-aha-moment-notify--above .popup-window-angly-bottom {
+	bottom: -18px!important;
+}
+
+/* the same chevron for a hint that sits above its element: the borders move to the other two
+   sides so it points down, and the square is pulled up for its lower half to be the visible one.
+   Scoped to the modifier so hints that keep the old placement keep their old angle as well */
+.bx-call-aha-moment-notify--centered .popup-window-angly-bottom .popup-window-angly--arrow {
+	border-top: none;
+	border-left: none;
+	border-bottom: 2px solid #559BE6;
+	border-right: 2px solid #559BE6;
+	top: -11px;
 }
 
 .main-spot-light-white {
@@ -5869,7 +6079,7 @@ body:has(.bx-call-picture-in-picture-window) {
 .call-cloud-record-info-popup__icon {
 	width: 100%;
 	height: 110px;
-	background: url("images/cloud-record-icon.png") center / contain no-repeat;
+	background: url("images/cloud-record-icon.webp") center / contain no-repeat;
 }
 
 .call-cloud-record-info-popup__text {

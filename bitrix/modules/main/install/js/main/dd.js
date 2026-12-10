@@ -96,7 +96,7 @@ jsDD = {
 		BX.unbind(obNode, 'mousedown', jsDD.startDrag);
 		BX.unbind(obNode, 'touchstart', jsDD.startDrag);
 	},
-	registerDest: function (obDest, priority)
+	registerDest: function (obDest, priority, skipRefresh)
 	{
 		if (!priority)
 			priority = 100;
@@ -110,7 +110,10 @@ jsDD = {
 		else
 			jsDD.arDestinationsPriority[priority].push(obDest.__bxddeid);
 
-		jsDD.refreshDestArea(obDest.__bxddeid);
+		if (skipRefresh !== true)
+		{
+			jsDD.refreshDestArea(obDest.__bxddeid);
+		}
 	},
 	unregisterDest: function(obDest)
 	{
@@ -123,7 +126,10 @@ jsDD = {
 		delete obDest.__bxddeid;
 		delete obDest.__bxddpriority;
 
-		jsDD.refreshDestArea();
+		if (!jsDD.bDisableDestRefresh)
+		{
+			jsDD.refreshDestArea();
+		}
 	},
 	disableDest: function(obDest)
 	{

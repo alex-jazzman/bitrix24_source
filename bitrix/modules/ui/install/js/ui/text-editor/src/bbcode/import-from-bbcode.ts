@@ -24,6 +24,8 @@ import {
 } from 'ui.lexical.core';
 import { TextEditor } from 'ui.text-editor';
 
+import { replaceTabsOutsideCode } from './replace-tabs-outside-code';
+
 import { type BBCodeTextNodeContent } from '../../../bbcode/model/src/nodes/text-node';
 import {
 	type BBCodeChildConversion,
@@ -38,7 +40,7 @@ export function $importFromBBCode(bbcode: string, editor: TextEditor, normalize:
 	const scheme: BBCodeScheme = editor.getBBCodeScheme();
 	const linkify: boolean = editor.getBBCodeImportMap().has('url');
 	const parser: BBCodeParser = new BBCodeParser({ scheme, linkify });
-	const ast: BBCodeRootNode = parser.parse(bbcode);
+	const ast: BBCodeRootNode = parser.parse(replaceTabsOutsideCode(bbcode));
 	const elements: Array<BBCodeContentNode> = ast.getChildren();
 
 	let lexicalNodes: Array<LexicalNode> = [];
@@ -261,10 +263,25 @@ function getConversionFunction(node: BBCodeNode, editor: TextEditor): BBCodeConv
 			return convertTextNode;
 		}
 
+		// [h1]-[h6] are tags of the scheme, so they come to an editor without HeadingPlugin as well: there
+		// a heading is read as a paragraph with the same content, not as text that shows its tags. It is
+		// kept out of the import map, which tells the markdown paste the tags the editor has
+		if (HEADING_TAG_NAMES.has(nodeName.toLowerCase()))
+		{
+			return convertHeadingToParagraph;
+		}
+
 		return null;
 	}
 
 	return currentConversion.conversion;
+}
+
+const HEADING_TAG_NAMES: Set<string> = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+
+function convertHeadingToParagraph(): BBCodeConversionOutput
+{
+	return { node: $createParagraphNode() };
 }
 
 function convertTextNode(textNode: BBCodeNode): BBCodeConversionOutput

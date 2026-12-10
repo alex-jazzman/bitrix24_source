@@ -29,3 +29,19 @@
 .sign-b2e-document-setup__add-button:disabled .sign-b2e-document-setup__add-button_disabled_hint {
 	display: inline-block;
 }
+
+/* The representative selector shows its hint with an inline display, so only an important rule hides it. */
+.sign-b2e-settings__item.--representative.--without-authority-hint .sign-document-b2e-representative__info {
+	display: none !important;
+}
+
+.sign-b2e-parties__field-error {
+	margin: var(--ui-space-stack-2xs) 0 0;
+	color: var(--ui-color-accent-main-alert);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.sign-b2e-parties__step-error {
+	margin-bottom: var(--ui-space-stack-md);
+}

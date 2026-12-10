@@ -23,6 +23,10 @@ use Bitrix\Main\DB\SqlQueryException;
 use Bitrix\Main\Engine\CurrentUser;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Lists\Internal\Integration\Crm\Validator\CrmPropertyValidator;
+use Bitrix\Lists\Internal\Integration\UI\FileUploader\ElementFileValueResolver;
+use Bitrix\Lists\Internal\Integration\UI\FileUploader\FileFieldEditability;
+use Bitrix\Lists\Internal\Integration\UI\FileUploader\FileTileMetadata;
+use Bitrix\Lists\Internal\Integration\UI\FileUploader\FileTileRenderer;
 use Bitrix\Main\Web\Uri;
 
 $this->setFrameMode(false);
@@ -305,6 +309,7 @@ $tab_name = $arResult["FORM_ID"]."_active_tab";
 
 //Assume there was no error
 $bVarsFromForm = false;
+$isElementSaved = false;
 
 $request = \Bitrix\Main\Application::getInstance()->getContext()->getRequest();
 $backUrl = (new Uri($request->getQuery('back_url')))->getPath() ?: null;
@@ -477,6 +482,22 @@ if(
 		);
 		$arProps = array();
 		$additionalActions = array();
+
+		// the tile uploader replaces the file inputs of process forms only; its values are taken by the marker
+		$fileValueResolver =
+			FileFieldEditability::isTileContext((string)$arIBlock['IBLOCK_TYPE_ID'], (int)$arIBlock['SOCNET_GROUP_ID'])
+				? new ElementFileValueResolver()
+				: null
+		;
+		$hasFileTile = static fn(string $fieldId): bool =>
+			$fileValueResolver !== null && ElementFileValueResolver::hasTile($_POST, $fieldId)
+		;
+		$getFileTileValue = static fn(string $fieldId): mixed =>
+			is_array($_POST[FileTileRenderer::VALUE_NAME] ?? null)
+				? ($_POST[FileTileRenderer::VALUE_NAME][$fieldId] ?? null)
+				: null
+		;
+
 		foreach($arResult["FIELDS"] as $FIELD_ID => $arField)
 		{
 			if (
@@ -490,9 +511,20 @@ if(
 				continue;
 			}
 
-			if($FIELD_ID == "PREVIEW_PICTURE" || $FIELD_ID == "DETAIL_PICTURE")
+			if (($FIELD_ID === 'PREVIEW_PICTURE' || $FIELD_ID === 'DETAIL_PICTURE') && $hasFileTile($FIELD_ID))
 			{
-				$arElement[$FIELD_ID] = $_FILES[$FIELD_ID];
+				$arElement[$FIELD_ID] = $fileValueResolver->resolvePicture(
+					(int)$arResult['IBLOCK_ID'],
+					(int)$arResult['ELEMENT_ID'],
+					$FIELD_ID,
+					$getFileTileValue($FIELD_ID),
+					$arResult['ELEMENT_ID'] > 0 ? (int)($arResult['ELEMENT_FIELDS']['~' . $FIELD_ID] ?? 0) : null,
+					$SECTION_ID,
+				);
+			}
+			elseif($FIELD_ID == "PREVIEW_PICTURE" || $FIELD_ID == "DETAIL_PICTURE")
+			{
+				$arElement[$FIELD_ID] = $_FILES[$FIELD_ID] ?? null;
 				if(isset($_POST[$FIELD_ID."_del"]) && $_POST[$FIELD_ID."_del"]=="Y")
 					$arElement[$FIELD_ID]["del"] = "Y";
 			}
@@ -512,6 +544,27 @@ if(
 			elseif($obList->is_field($FIELD_ID))
 			{
 				$arElement[$FIELD_ID] = $_POST[$FIELD_ID] ?? null;
+			}
+			elseif ($arField['PROPERTY_TYPE'] === 'F' && $hasFileTile($FIELD_ID))
+			{
+				$currentFileIds = [];
+				if ($arResult['ELEMENT_ID'] > 0)
+				{
+					$currentValues = $arResult['ELEMENT_PROPS'][$arField['ID']]['FULL_VALUES'] ?? [];
+					foreach ($currentValues as $valueId => $value)
+					{
+						$currentFileIds[$valueId] = (int)$value['VALUE'];
+					}
+				}
+
+				$arProps[$arField['ID']] = $fileValueResolver->resolveProperty(
+					(int)$arResult['IBLOCK_ID'],
+					(int)$arResult['ELEMENT_ID'],
+					$FIELD_ID,
+					$getFileTileValue($FIELD_ID),
+					$currentFileIds,
+					$SECTION_ID,
+				);
 			}
 			elseif($arField["PROPERTY_TYPE"] == "F")
 			{
@@ -854,6 +907,9 @@ if(
 			if (!$strError)
 			{
 				$conn->commitTransaction();
+				$isElementSaved = true;
+				// iblock has saved its own copies of the uploaded files
+				$fileValueResolver?->getPendingFiles()->remove();
 			}
 			else
 			{
@@ -1222,6 +1278,168 @@ foreach($arResult["FIELDS"] as $FIELD_ID => $arField)
 			}
 		}
 	}
+}
+
+$arResult['FILE_TILE_CONTEXT'] = null;
+if (FileFieldEditability::isTileContext((string)$arIBlock['IBLOCK_TYPE_ID'], (int)$arIBlock['SOCNET_GROUP_ID']))
+{
+	$fileTileElementId = (int)$arResult['ELEMENT_ID'];
+
+	// without the rights to save the card shows the files only: the upload controller refuses them anyway
+	$isFileTileReadonly = !$arParams['CAN_EDIT'] || $arResult['IS_SOCNET_GROUP_CLOSED'];
+	if (!$isFileTileReadonly && $bBizproc)
+	{
+		$fileTileDocumentType = BizprocDocument::generateDocumentComplexType(
+			$arParams['IBLOCK_TYPE_ID'],
+			$arResult['IBLOCK_ID']
+		);
+		$fileTileDocumentId =
+			$fileTileElementId > 0
+				? BizprocDocument::getDocumentComplexId($arParams['IBLOCK_TYPE_ID'], $fileTileElementId)
+				: null
+		;
+		$fileTileUserGroups = $currentUserGroups;
+		if (!$arResult['ELEMENT_FIELDS'] || $arResult['ELEMENT_FIELDS']['CREATED_BY'] == $currentUserId)
+		{
+			$fileTileUserGroups[] = 'author';
+		}
+		$fileTileBizprocParameters = [
+			'AllUserGroups' => $fileTileUserGroups,
+			'DocumentStates' => CBPDocument::getDocumentStates($fileTileDocumentType, $fileTileDocumentId),
+		];
+
+		$isFileTileReadonly = !(
+			$fileTileDocumentId
+				? CBPDocument::canUserOperateDocument(
+					CBPCanUserOperateOperation::WriteDocument,
+					$currentUserId,
+					$fileTileDocumentId,
+					$fileTileBizprocParameters
+				)
+				: CBPDocument::canUserOperateDocumentType(
+					CBPCanUserOperateOperation::WriteDocument,
+					$currentUserId,
+					$fileTileDocumentType,
+					$fileTileBizprocParameters
+				)
+		);
+	}
+
+	// [fieldId => fileId[]]; a copy starts without files
+	$fileTileCurrentIds = [];
+	if ($fileTileElementId > 0 && $isElementSaved)
+	{
+		// the uploads are removed once the element is saved: a failure after the save shows what the element holds
+		$savedElement = CIBlockElement::GetList(
+			[],
+			['IBLOCK_ID' => $arResult['IBLOCK_ID'], '=ID' => $fileTileElementId, 'SHOW_NEW' => 'Y'],
+			false,
+			false,
+			['ID', 'PREVIEW_PICTURE', 'DETAIL_PICTURE']
+		)->Fetch();
+		foreach (['PREVIEW_PICTURE', 'DETAIL_PICTURE'] as $pictureId)
+		{
+			$fileTileCurrentIds[$pictureId] = [(int)($savedElement[$pictureId] ?? 0)];
+		}
+
+		$savedValues = CIBlockElement::GetProperty(
+			$arResult['IBLOCK_ID'],
+			$fileTileElementId,
+			['sort' => 'asc', 'id' => 'asc', 'value_id' => 'asc'],
+			['ACTIVE' => 'Y', 'EMPTY' => 'N']
+		);
+		while ($savedValue = $savedValues->Fetch())
+		{
+			if ($savedValue['PROPERTY_TYPE'] === 'F')
+			{
+				$fileTileCurrentIds['PROPERTY_' . $savedValue['ID']][] = (int)$savedValue['VALUE'];
+			}
+		}
+	}
+	elseif ($fileTileElementId > 0)
+	{
+		foreach (['PREVIEW_PICTURE', 'DETAIL_PICTURE'] as $pictureId)
+		{
+			$fileTileCurrentIds[$pictureId] = [(int)($arResult['ELEMENT_FIELDS']['~' . $pictureId] ?? 0)];
+		}
+		foreach ($arResult['ELEMENT_PROPS'] as $propertyId => $property)
+		{
+			if ($property['PROPERTY_TYPE'] === 'F')
+			{
+				$fileTileCurrentIds['PROPERTY_' . $propertyId] = array_map('intval', $property['VALUES_LIST']);
+			}
+		}
+	}
+
+	$fileTileFields = [];
+	foreach ($arResult['FIELDS'] as $FIELD_ID => $arField)
+	{
+		if (!FileFieldEditability::isFileField($FIELD_ID, $arField))
+		{
+			continue;
+		}
+
+		$currentFileIds = array_values(array_filter(
+			$fileTileCurrentIds[$FIELD_ID] ?? [],
+			static fn(int $fileId): bool => $fileId > 0,
+		));
+		$fileField = [
+			'IBLOCK_ID' => (int)$arResult['IBLOCK_ID'],
+			'SECTION_ID' => (int)$arParams['~SECTION_ID'],
+			'ELEMENT_ID' => $fileTileElementId,
+			'FIELD_ID' => $FIELD_ID,
+			'SOCNET_GROUP_ID' => 0,
+		];
+		$getFileMetadata = static fn(int $fileId): array =>
+			FileTileMetadata::forElementFile($fileId, $fileField, (string)($arParams['~LIST_FILE_URL'] ?? ''))
+		;
+
+		$files = [];
+		if ($bVarsFromForm && !$isElementSaved && ElementFileValueResolver::hasTile($_POST, $FIELD_ID))
+		{
+			// the save has failed: the tile keeps the posted files, the new ones by their tokens
+			$postedValues = is_array($_POST[FileTileRenderer::VALUE_NAME] ?? null)
+				? ($_POST[FileTileRenderer::VALUE_NAME][$FIELD_ID] ?? null)
+				: null
+			;
+			foreach (array_unique(is_array($postedValues) ? $postedValues : [$postedValues]) as $postedValue)
+			{
+				if (!is_string($postedValue) || $postedValue === '')
+				{
+					continue;
+				}
+
+				if (preg_match('/^[0-9]+$/D', $postedValue) !== 1)
+				{
+					$files[] = ['serverFileId' => $postedValue];
+				}
+				elseif (in_array((int)$postedValue, $currentFileIds, true))
+				{
+					$files[] = $getFileMetadata((int)$postedValue);
+				}
+			}
+		}
+		else
+		{
+			$files = array_map($getFileMetadata, $currentFileIds);
+		}
+
+		$fileTileFields[$FIELD_ID] = [
+			'controllerOptions' => [
+				'iBlockId' => (int)$arResult['IBLOCK_ID'],
+				'elementId' => $fileTileElementId,
+				'sectionId' => $SECTION_ID,
+				'fieldId' => $FIELD_ID,
+			],
+			'readonly' => $isFileTileReadonly || !FileFieldEditability::isEditableInForm($arField, $fileTileElementId),
+			'files' => $files,
+		];
+	}
+
+	$arResult['FILE_TILE_CONTEXT'] = [
+		'READONLY' => $isFileTileReadonly,
+		'FIELDS' => $fileTileFields,
+	];
 }
 
 $arResult["LIST_SECTIONS"] = array(

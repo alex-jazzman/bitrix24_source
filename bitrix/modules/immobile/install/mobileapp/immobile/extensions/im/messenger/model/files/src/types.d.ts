@@ -116,6 +116,8 @@ export type FilesDeleteByChatIdActions = 'deleteByChatId';
 export interface FilesDeleteByChatIdData extends PayloadData
 {
 	chatId: number;
+	/** the files a message of another chat still shows: the collection is global by file id */
+	keepFileIdSet: Set<number>;
 }
 
 export type FilesSetFromPushActions = 'setFromPush';

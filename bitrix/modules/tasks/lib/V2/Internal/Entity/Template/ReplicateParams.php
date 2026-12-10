@@ -40,8 +40,18 @@ class ReplicateParams implements ValueObjectInterface
 		public readonly ?int $times = null,
 		public readonly ?string $nextExecutionTime = null,
 		public readonly ?int $deadlineOffset = null,
+		public readonly ?int $createOffset = null,
+		public readonly ?int $completionDelay = null,
+		public readonly ?string $offsetDayType = null,
+		public readonly ?string $deadlineType = null,
+		private readonly ?string $invalidRepeatTill = null,
 	)
 	{
+	}
+
+	public function getInvalidRepeatTill(): ?string
+	{
+		return $this->invalidRepeatTill;
 	}
 
 	public function toArray(): array
@@ -68,16 +78,33 @@ class ReplicateParams implements ValueObjectInterface
 			'time' => $this->time,
 			'timezoneOffset' => $this->timezoneOffset,
 			'startDate' => $this->startDate,
-			'repeatTill' => $this->repeatTill?->value,
+			'repeatTill' => $this->invalidRepeatTill ?? $this->repeatTill?->value,
 			'endDate' => $this->endDate,
 			'times' => $this->times,
 			'nextExecutionTime' => $this->nextExecutionTime,
 			'deadlineOffset' => $this->deadlineOffset,
+			'createOffset' => $this->createOffset,
+			'completionDelay' => $this->completionDelay,
+			'offsetDayType' => $this->offsetDayType,
+			'deadlineType' => $this->deadlineType,
 		];
 	}
 
 	public static function mapFromArray(array $props): static
 	{
+		$repeatTill = static::mapBackedEnum($props, 'repeatTill', RepeatTill::class);
+		$invalidRepeatTill = null;
+		if (array_key_exists('repeatTill', $props) && $props['repeatTill'] !== null && $repeatTill === null)
+		{
+			$invalidRepeatTill = is_scalar($props['repeatTill']) ? (string)$props['repeatTill'] : '';
+		}
+
+		$deadlineType = null;
+		if (array_key_exists('deadlineType', $props) && $props['deadlineType'] !== null)
+		{
+			$deadlineType = is_scalar($props['deadlineType']) ? (string)$props['deadlineType'] : '';
+		}
+
 		return new self(
 			period: static::mapBackedEnum($props, 'period', Period::class),
 			everyDay: static::mapInteger($props, 'everyDay'),
@@ -100,11 +127,16 @@ class ReplicateParams implements ValueObjectInterface
 			time: static::mapString($props, 'time'),
 			timezoneOffset: static::mapString($props, 'timezoneOffset'),
 			startDate: static::mapString($props, 'startDate'),
-			repeatTill: static::mapBackedEnum($props, 'repeatTill', RepeatTill::class),
+			repeatTill: $repeatTill,
 			endDate: static::mapString($props, 'endDate'),
 			times: static::mapInteger($props, 'times'),
 			nextExecutionTime: static::mapString($props, 'nextExecutionTime'),
 			deadlineOffset: static::mapInteger($props, 'deadlineOffset'),
+			createOffset: static::mapInteger($props, 'createOffset'),
+			completionDelay: static::mapInteger($props, 'completionDelay'),
+			offsetDayType: static::mapString($props, 'offsetDayType'),
+			deadlineType: $deadlineType,
+			invalidRepeatTill: $invalidRepeatTill,
 		);
 	}
 }

@@ -64,7 +64,9 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 		async #change(isBanning) {
 			const wasBanned = this.#isBanned;
 			this.#switcher.setLoading(true);
-			const isBanned = isBanning ? await biconnector_shareBanDialog.ShareBanDialog.ban(this.#dashboardId) : await biconnector_shareBanDialog.ShareBanDialog.unban(this.#dashboardId);
+			const isBanned = isBanning ? await biconnector_shareBanDialog.ShareBanDialog.ban(this.#dashboardId, {
+				opener: this.#switcherNode
+			}) : await biconnector_shareBanDialog.ShareBanDialog.unban(this.#dashboardId);
 			this.#switcher.setLoading(false);
 			this.#isBanned = isBanned ?? wasBanned;
 			this.#switcher.check(!this.#isBanned, false);

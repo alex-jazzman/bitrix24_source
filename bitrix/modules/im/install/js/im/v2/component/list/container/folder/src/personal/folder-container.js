@@ -5,8 +5,10 @@ import { computed } from 'ui.vue3';
 import { Analytics } from 'im.v2.lib.analytics';
 import { PersonalFolderList } from 'im.v2.component.list.items.folder';
 import { CreateChatMenu } from 'im.v2.component.list.container.recent';
-import { ChatSearchInput, RecentSearch } from 'im.v2.component.search';
+import { ChatSearchInput, isSearchClosingClick } from 'im.v2.component.search';
+import { SearchResults } from 'im.v2.component.search-results';
 import { EventType, Layout, type LayoutType } from 'im.v2.const';
+import { FolderManager } from 'im.v2.lib.folder';
 import { Logger } from 'im.v2.lib.logger';
 import { type ImModelLayout } from 'im.v2.model';
 
@@ -15,7 +17,7 @@ import './css/folder-container.css';
 // @vue/component
 export const PersonalFolderListContainer = {
 	name: 'PersonalFolderListContainer',
-	components: { PersonalFolderList, ChatSearchInput, RecentSearch, CreateChatMenu },
+	components: { PersonalFolderList, ChatSearchInput, SearchResults, CreateChatMenu },
 	provide(): { avatarsOnly: boolean }
 	{
 		return {
@@ -55,6 +57,12 @@ export const PersonalFolderListContainer = {
 		{
 			return this.layout.params.folderId;
 		},
+		// The one layout this container opens a chat in - its own rows and both blocks of the results go here.
+		// Personal folders share one layout name, so the id of this one travels with it.
+		searchOpenLayout(): ImModelLayout
+		{
+			return FolderManager.getPersonalFolderLayout(this.folderId);
+		},
 		// Every personal folder allows the same chats, so the scope of the mode needs no folder id
 		// The eligibility mode replaces the section, so it is cleared instead of defaulting to plain chats.
 		searchParams(): { searchFolderEligible: boolean }
@@ -77,7 +85,7 @@ export const PersonalFolderListContainer = {
 	methods: {
 		onSelectChat(dialogId: string): void
 		{
-			this.$emit('selectChat', { layoutName: Layout.folder, dialogId });
+			this.$emit('selectChat', { layoutName: this.searchOpenLayout.name, dialogId });
 		},
 		onOpenSearch()
 		{
@@ -106,8 +114,7 @@ export const PersonalFolderListContainer = {
 		},
 		onDocumentClick(event: MouseEvent)
 		{
-			const clickOnRecentContainer = event.composedPath().includes(this.$refs['folder-container']);
-			if (this.searchMode && !clickOnRecentContainer)
+			if (this.searchMode && isSearchClosingClick(event, this.$refs['folder-container']))
 			{
 				this.onCloseSearch();
 				Analytics.getInstance().recentSearch.onClose(this.layoutName);
@@ -130,7 +137,9 @@ export const PersonalFolderListContainer = {
 			data-testid="im-list-folder"
 			ref="folder-container"
 		>
-			<div v-if="isFolderLayout" class="bx-im-list-container-folder__header_container" :inert="avatarsOnly || null">
+			<!-- The container re-renders under other layouts while parked in the navigator cache: v-show keeps its
+			search for the user's return; the list is v-if, as only this layout has a folder id. -->
+			<div v-show="isFolderLayout" class="bx-im-list-container-folder__header_container" :inert="avatarsOnly || null">
 				<div class="bx-im-list-container-folder__search-input_container">
 					<ChatSearchInput
 						:searchMode="searchMode"
@@ -146,15 +155,16 @@ export const PersonalFolderListContainer = {
 			</div>
 			<div class="bx-im-list-container-folder__elements_container">
 				<div class="bx-im-list-container-folder__elements">
-					<RecentSearch
-						v-if="isFolderLayout"
-						v-show="searchMode"
+					<SearchResults
+						v-show="isFolderLayout && searchMode"
 						:searchMode="searchMode"
 						:query="searchQuery"
 						:recentSectionType="null"
 						:additionalSearchParams="searchParams"
 						:withKeyboardNavigation="true"
 						:searchAreaId="searchAreaId"
+						:folderId="folderId"
+						:openLayout="searchOpenLayout"
 						@loading="onSearchLoading"
 						@openItem="onOpenSearchItem"
 						@closeSearch="onCloseSearch"

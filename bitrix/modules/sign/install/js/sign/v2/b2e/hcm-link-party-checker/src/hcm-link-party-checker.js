@@ -1,5 +1,5 @@
 import { Dom, Tag, Type } from 'main.core';
-import { EventEmitter } from 'main.core.events';
+import { EventEmitter, type BaseEvent } from 'main.core.events';
 import { Loader } from 'main.loader';
 import { HcmLinkMapping } from 'sign.v2.b2e.hcm-link-mapping';
 import { HcmLinkEmployeeSelector } from 'sign.v2.b2e.hcm-link-employee-selector';
@@ -120,6 +120,10 @@ export class HcmLinkPartyChecker extends EventEmitter
 	{
 		this.#hcmLinkMapping.subscribe('update', (): void => void this.check() );
 		this.#hcmLinkEmployeeSelector.subscribe('update', (): void => void this.check() );
+		// The removal of a member belongs to the wizard and not to the checker, so it is passed on.
+		this.#hcmLinkMapping.subscribe('memberRemovedFromSigning', (event: BaseEvent): void => {
+			this.emit('memberRemovedFromSigning', event.getData());
+		});
 	}
 
 	#showLoader(): void

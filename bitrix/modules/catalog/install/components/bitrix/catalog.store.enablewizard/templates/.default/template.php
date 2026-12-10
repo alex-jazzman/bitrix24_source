@@ -1,5 +1,6 @@
 <?php
 
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\UI\Extension;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
@@ -9,6 +10,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 /** @var CMain $APPLICATION */
 /** @var array $arResult */
+
+$APPLICATION->SetPageProperty('title', Loc::getMessage('CATALOG_STORE_ENABLEWIZARD_PAGE_TITLE_ARIA'));
 
 Extension::load([
 	'catalog.store-enable-wizard',

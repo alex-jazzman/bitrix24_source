@@ -1,5 +1,5 @@
 <?php
-$MESS["AI_AGREEMENT_STABLEDIFFUSION_LABEL"] = 'I accept the Rules';
+$MESS["AI_AGREEMENT_STABLEDIFFUSION_LABEL"] = "I accept the Rules";
 $MESS["AI_AGREEMENT_STABLEDIFFUSION_TEXT"] = "
 <p>The Rules for <b>ImageAssistant AI</b> govern the relationship between Bitrix24 (hereinafter «We» or «Our») and user (hereinafter «You» or «Your») while using the additional ImageAssistant AI feature of Bitrix24 service (hereinafter «ImageAssistant AI»).</p>
 <p>By using ImageAssistant AI You acknowledge Your full consent with the Rules. If You do not accept and comply with the Rules You must not use ImageAssistant AI.</p> 
@@ -39,4 +39,4 @@ $MESS["AI_AGREEMENT_STABLEDIFFUSION_TEXT"] = "
 <p>7.	We do not grant or acquire any rights to the Images. Your rights for the Images are regulated by the terms of the CreativeML Open RAIL-M license.</p>
 <p>8.	We have the right to modify the Rules unilaterally by posting the updated text on the Internet at the following address: <a href='https://www.bitrix24.com/terms/image-assistant-ai-rules.php' target='_blank'>https://www.bitrix24.com/terms/image-assistant-ai-rules.php</a>.</p>
 ";
-$MESS["AI_AGREEMENT_STABLEDIFFUSION_TITLE"] = 'Rules for ImageAssistant AI';
+$MESS["AI_AGREEMENT_STABLEDIFFUSION_TITLE"] = "Rules for ImageAssistant AI";

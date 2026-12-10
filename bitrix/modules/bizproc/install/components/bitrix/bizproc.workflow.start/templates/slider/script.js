@@ -436,6 +436,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		const {
 			description = null,
 			signedDocumentId = null,
+			templateId = null,
 			onSubmit = null,
 			titleLevel = DEFAULT_TITLE_LEVEL
 		} = options;
@@ -443,7 +444,8 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		if (main_core.Type.isStringFilled(signedDocumentId)) {
 			context = {
 				isStartWorkflow: true,
-				signedDocumentId
+				signedDocumentId,
+				templateId
 			};
 		}
 		const controls = BX.Bizproc.FieldType.renderControlCollection(documentType, fields.map(field => ({
@@ -666,6 +668,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		#renderConstants() {
 			this.#form = renderBpForm(FORM_NAME$3, this.name, this.#constants, this.#documentType, {
 				signedDocumentId: this.#signedDocumentId,
+				templateId: this.#templateId,
 				onSubmit: () => this.#handleSaveClick(this.#saveButton),
 				// the step head already renders this.name as a heading
 				titleLevel: null
@@ -786,6 +789,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		#renderParametersForm() {
 			this.#form = renderBpForm(FORM_NAME$2, main_core.Loc.getMessage('BIZPROC_CMP_WORKFLOW_START_TMP_SINGLE_START_PARAMETERS_TITLE'), this.#parameters, this.#documentType, {
 				signedDocumentId: this.#signedDocumentId,
+				templateId: this.#templateId,
 				onSubmit: () => this.emit('onEnterSubmit'),
 				// the form title is nested under the step heading
 				titleLevel: 3

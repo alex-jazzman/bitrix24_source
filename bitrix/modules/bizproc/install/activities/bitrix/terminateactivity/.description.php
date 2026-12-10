@@ -30,5 +30,6 @@ $arActivityDescription = (new ActivityDescription(
 	])
 	->setColorIndex(ActivityColorIndex::GREY->value)
 	->setIcon(Outline::STOP_M->name)
+	->set('NODE_DESCRIPTION', Loc::getMessage('BPTA1_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;

@@ -1,4 +1,5 @@
 import { Hint } from 'ui.hint';
+import { bindFocusHint } from '../lib/focus-hint';
 
 export const CollapsibleCard = {
 	props: {
@@ -31,6 +32,10 @@ export const CollapsibleCard = {
 	{
 		this.initHint();
 	},
+	beforeUnmount()
+	{
+		this.unbindFocusHint();
+	},
 	methods:
 	{
 		initHint()
@@ -39,6 +44,30 @@ export const CollapsibleCard = {
 			{
 				Hint.init(this.$el);
 			}
+			this.syncFocusHint();
+		},
+		syncFocusHint()
+		{
+			const holder = this.$refs.hintHolder ?? null;
+			if (holder === this.focusHintHolder && this.title === this.focusHintOwner)
+			{
+				return;
+			}
+
+			this.unbindFocusHint();
+			if (holder)
+			{
+				this.focusHintHolder = holder;
+				this.focusHintOwner = this.title;
+				this.focusHintUnbind = bindFocusHint(holder, this.title);
+			}
+		},
+		unbindFocusHint()
+		{
+			this.focusHintUnbind?.();
+			this.focusHintUnbind = null;
+			this.focusHintHolder = null;
+			this.focusHintOwner = null;
 		},
 	},
 	// language=Vue
@@ -49,14 +78,24 @@ export const CollapsibleCard = {
 			:data-card-id="id"
 		>
 			<header class="biconnector-dataset-import-v2-card__header">
-				<span class="biconnector-dataset-import-v2-card__icon ui-icon-set" :class="iconClass"></span>
-				<span class="biconnector-dataset-import-v2-card__title ui-typography-text-md">{{ title }}</span>
 				<span
+					class="biconnector-dataset-import-v2-card__icon ui-icon-set"
+					:class="iconClass"
+					aria-hidden="true"
+				></span>
+				<span
+					class="biconnector-dataset-import-v2-card__title ui-typography-text-md"
+					role="heading"
+					aria-level="2"
+				>{{ title }}</span>
+				<button
 					v-if="hint && !disabled"
+					ref="hintHolder"
+					type="button"
 					class="biconnector-dataset-import-v2-card__title-hint"
 					:data-hint="hint"
 					data-hint-outline
-				></span>
+				></button>
 				<span v-if="!disabled" class="biconnector-dataset-import-v2-card__header-extra">
 					<slot name="header-extra" />
 				</span>

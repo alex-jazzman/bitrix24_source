@@ -10,7 +10,9 @@ return array(
 	'rel' => [
 		'disk.model.item',
 		'disk.model.external-link.settings',
+		'ui.a11y',
 		'ui.design-tokens',
+		'ui.design-tokens.air',
 		'ui.notification',
 	],
 );

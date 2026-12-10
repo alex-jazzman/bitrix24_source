@@ -2,6 +2,7 @@ import Reflection from '../../reflection';
 import Type from '../../type';
 import extensionsStorage from './internal/extensions-storage';
 import { processExtensions } from './internal/process-extensions';
+import { registerFromDocument } from './internal/register-extension';
 
 export type ExtensionExports = { [key: string]: any };
 export type LoadExtensionResult = Promise<Array<ExtensionExports>>;
@@ -21,6 +22,8 @@ export default async function loadExtension(...name: Array<string | Array<string
 		clearTimeout(timerId);
 	}
 
+	registerFromDocument();
+
 	const requestedNames: Array<string> = name.flat();
 	const extensionsToLoad: Array<string> = requestedNames.filter((extensionName: string) => {
 		return !extensionsStorage.has(extensionName);
@@ -28,16 +31,27 @@ export default async function loadExtension(...name: Array<string | Array<string
 
 	extensionsToLoad.forEach((extensionName: string) => {
 		let resolve: any = null;
-		let reject: any = null;
-		const loadableExtensionEntry: LoadableExtensionEntry = {
-			// eslint-disable-next-line promise/param-names
-			promise: new Promise((sourceResolve, sourceReject) => {
-				resolve = sourceResolve;
-				reject = sourceReject;
-			}),
-			resolve,
-			reject,
+		let rejectPromise: any = null;
+		// eslint-disable-next-line promise/param-names
+		const promise: Promise<any> = new Promise((sourceResolve, sourceReject) => {
+			resolve = sourceResolve;
+			rejectPromise = sourceReject;
+		});
+
+		// A failed load must not stay in the storage: the name would be filtered out
+		// above and every later call would get the same rejected promise, with no
+		// request, until the page reloads. Callers already waiting share this promise
+		// and still receive the error.
+		const reject = (error: any): void => {
+			if (extensionsStorage.get(extensionName) === promise)
+			{
+				extensionsStorage.delete(extensionName);
+			}
+
+			rejectPromise(error);
 		};
+
+		const loadableExtensionEntry: LoadableExtensionEntry = { promise, resolve, reject };
 
 		extensionsStorage.set(extensionName, loadableExtensionEntry.promise);
 		queue.set(extensionName, loadableExtensionEntry);

@@ -171,6 +171,18 @@ class note extends CModule
 			true,
 			true
 		);
+		CopyDirFiles(
+			$_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/note/install/activities',
+			$_SERVER['DOCUMENT_ROOT'] . '/bitrix/activities',
+			true,
+			true
+		);
+		CopyDirFiles(
+			$_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/note/install/mobileapp',
+			$_SERVER['DOCUMENT_ROOT'] . '/bitrix/mobileapp',
+			true,
+			true
+		);
 
 		return true;
 	}
@@ -236,6 +248,8 @@ class note extends CModule
 			$_SERVER['DOCUMENT_ROOT'] . '/bitrix/js'
 		);
 		DeleteDirFilesEx('/bitrix/templates/note_document_detail');
+		// Without this the mobile workspace outlives the module and keeps being served to the app.
+		DeleteDirFilesEx('/bitrix/mobileapp/note');
 
 		return true;
 	}

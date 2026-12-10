@@ -20,7 +20,7 @@ $jsIds = "";
 
 foreach ($arResult['FILES'] as $id => $file)
 {
-	if (array_key_exists("IMAGE", $file))
+	if (array_key_exists("IMAGE", $file) && !empty($file["INLINE"]["src"]))
 	{
 		?><img id="<?=$id?>" src="<?=$file["INLINE"]["src"]?>" <?
 		?> width="<?=$file["INLINE"]["width"]?>"<?
@@ -30,6 +30,7 @@ foreach ($arResult['FILES'] as $id => $file)
 	}
 	else
 	{
-		?><a href="<?=$file["VIEW_URL"]?>" style="color: #146cc5;"><?=$file["NAME"]?> (<?=$file["SIZE"]?>)</a><?
+		?><a href="<?=htmlspecialcharsbx($file["VIEW_URL"])?>" style="color: #146cc5;"><?
+		?><?=htmlspecialcharsbx($file["NAME"])?> (<?=$file["SIZE"]?>)</a><?
 	}
 }

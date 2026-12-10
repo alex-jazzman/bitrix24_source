@@ -37,10 +37,7 @@
 	display: flex;
 	align-items: center;
 	flex: 1;
-}
-
-.tasks-field-reminders-main.--readonly {
-	cursor: default;
+	min-width: 0;
 }
 
 .tasks-field-reminders-main .ui-icon-set {
@@ -50,6 +47,8 @@
 
 .tasks-field-reminders-icon {
 	display: flex;
+	align-items: center;
+	justify-content: center;
 	margin-left: auto;
 	--ui-icon-set__icon-size: 20px;
 	--ui-icon-set__icon-color: var(--ui-color-base-4);

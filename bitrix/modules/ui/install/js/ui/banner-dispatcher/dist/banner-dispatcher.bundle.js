@@ -1,2 +1,122 @@
-this.BX=this.BX||{},function(e,s,a){"use strict";var i=babelHelpers.classPrivateFieldLooseKey("priority"),t=babelHelpers.classPrivateFieldLooseKey("delay"),r=babelHelpers.classPrivateFieldLooseKey("itemList"),l=babelHelpers.classPrivateFieldLooseKey("enough"),o=babelHelpers.classPrivateFieldLooseKey("launchPerHit");class c{constructor(e,s,a=!1){Object.defineProperty(this,i,{writable:!0,value:void 0}),Object.defineProperty(this,t,{writable:!0,value:void 0}),Object.defineProperty(this,r,{writable:!0,value:{}}),Object.defineProperty(this,l,{writable:!0,value:!1}),Object.defineProperty(this,o,{writable:!0,value:!1}),babelHelpers.classPrivateFieldLooseBase(this,t)[t]=1e3*parseInt(s,10),babelHelpers.classPrivateFieldLooseBase(this,i)[i]=e,babelHelpers.classPrivateFieldLooseBase(this,o)[o]=a}add(e,c={}){if(babelHelpers.classPrivateFieldLooseBase(this,l)[l])return;if(!a.Type.isFunction(e))throw new TypeError('Unexpected type "promise" argument, expected Promise or callback');const h=!(babelHelpers.classPrivateFieldLooseBase(this,o)[o]&&Object.values(babelHelpers.classPrivateFieldLooseBase(this,r)[r]).length>0),n=a.Type.isStringFilled(c.id)?c.id:a.Text.getRandom();babelHelpers.classPrivateFieldLooseBase(this,r)[r][n]=e,s.AutoLauncher.register(e,{...c,delay:babelHelpers.classPrivateFieldLooseBase(this,t)[t],priority:babelHelpers.classPrivateFieldLooseBase(this,i)[i],allowLaunchAfterOthers:h,id:n})}getItems(){return babelHelpers.classPrivateFieldLooseBase(this,r)[r]}clean(){Object.keys(babelHelpers.classPrivateFieldLooseBase(this,r)[r]).forEach(e=>{this.remove(e)})}enough(){babelHelpers.classPrivateFieldLooseBase(this,l)[l]=!0}notEnough(){babelHelpers.classPrivateFieldLooseBase(this,l)[l]=!1}stop(){this.clean(),this.enough()}remove(e){s.AutoLauncher.unregister(e)}}const h=new c(s.LaunchPriority.CRITICAL,0),n=new c(s.LaunchPriority.HIGH,1),b=new c(s.LaunchPriority.NORMAL,1,!0),u=new c(s.LaunchPriority.LOW,5,!0),d={critical:{toQueue:(e,s={})=>{h.add(e,{allowLaunchAfterOthers:!0,forceShowOnTop:!0,...s})}},high:{toQueue:(e,s={})=>{n.add(e,{allowLaunchAfterOthers:!0,...s})}},normal:{toQueue:(e,s={})=>{b.add(e,s)}},low:{toQueue:(e,s={})=>{u.add(e,s)}},toQueue:(e,s={})=>{b.add(e,s)},only(e){Object.values(s.LaunchPriority).forEach(a=>{if(!e.includes(a))switch(a){case s.LaunchPriority.CRITICAL:h.stop();break;case s.LaunchPriority.HIGH:n.stop();break;case s.LaunchPriority.NORMAL:b.stop();break;case s.LaunchPriority.LOW:u.stop()}})},isEnabled:()=>s.AutoLauncher.isEnabled()};e.BannerDispatcher=d}(this.BX.UI=this.BX.UI||{},BX.UI.AutoLaunch,BX);
+/* eslint-disable */
+this.BX = this.BX || {};
+(function (exports, ui_autoLaunch, main_core) {
+	'use strict';
+
+	class Queue {
+		#priority;
+		#delay;
+		#itemList = {};
+		#enough = false;
+		#launchPerHit = false;
+		constructor(priority, delay, launchPerHit = false) {
+			this.#delay = parseInt(String(delay), 10) * 1000;
+			this.#priority = priority;
+			this.#launchPerHit = launchPerHit;
+		}
+		add(callback, options = {}) {
+			if (this.#enough) {
+				return;
+			}
+			if (!main_core.Type.isFunction(callback)) {
+				throw new TypeError('Unexpected type "promise" argument, expected Promise or callback');
+			}
+			const allowLaunchAfterOthers = !(this.#launchPerHit && Object.values(this.#itemList).length > 0);
+			const id = main_core.Type.isStringFilled(options.id) ? options.id : main_core.Text.getRandom();
+			this.#itemList[id] = callback;
+			ui_autoLaunch.AutoLauncher.register(callback, {
+				...options,
+				delay: this.#delay,
+				priority: this.#priority,
+				allowLaunchAfterOthers,
+				id
+			});
+		}
+		getItems() {
+			return this.#itemList;
+		}
+		clean() {
+			Object.keys(this.#itemList).forEach(id => {
+				this.remove(id);
+			});
+		}
+		enough() {
+			this.#enough = true;
+		}
+		notEnough() {
+			this.#enough = false;
+		}
+		stop() {
+			this.clean();
+			this.enough();
+		}
+		remove(id) {
+			ui_autoLaunch.AutoLauncher.unregister(id);
+		}
+	}
+
+	const criticalQueue = new Queue(ui_autoLaunch.LaunchPriority.CRITICAL, 0);
+	const highQueue = new Queue(ui_autoLaunch.LaunchPriority.HIGH, 1);
+	const normalQueue = new Queue(ui_autoLaunch.LaunchPriority.NORMAL, 1, true);
+	const lowQueue = new Queue(ui_autoLaunch.LaunchPriority.LOW, 5, true);
+	const BannerDispatcher = {
+		critical: {
+			toQueue: (callback, options = {}) => {
+				criticalQueue.add(callback, {
+					allowLaunchAfterOthers: true,
+					forceShowOnTop: true,
+					...options
+				});
+			}
+		},
+		high: {
+			toQueue: (callback, options = {}) => {
+				highQueue.add(callback, {
+					allowLaunchAfterOthers: true,
+					...options
+				});
+			}
+		},
+		normal: {
+			toQueue: (callback, options = {}) => {
+				normalQueue.add(callback, options);
+			}
+		},
+		low: {
+			toQueue: (callback, options = {}) => {
+				lowQueue.add(callback, options);
+			}
+		},
+		toQueue: (callback, options = {}) => {
+			normalQueue.add(callback, options);
+		},
+		only(priorityList) {
+			const priorityValues = Object.values(ui_autoLaunch.LaunchPriority);
+			priorityValues.forEach(priorityValue => {
+				if (!priorityList.includes(priorityValue)) {
+					switch (priorityValue) {
+						case ui_autoLaunch.LaunchPriority.CRITICAL:
+							criticalQueue.stop();
+							break;
+						case ui_autoLaunch.LaunchPriority.HIGH:
+							highQueue.stop();
+							break;
+						case ui_autoLaunch.LaunchPriority.NORMAL:
+							normalQueue.stop();
+							break;
+						case ui_autoLaunch.LaunchPriority.LOW:
+							lowQueue.stop();
+							break;
+					}
+				}
+			});
+		},
+		isEnabled() {
+			return ui_autoLaunch.AutoLauncher.isEnabled();
+		}
+	};
+
+	exports.BannerDispatcher = BannerDispatcher;
+
+})(this.BX.UI = this.BX.UI || {}, BX.UI.AutoLaunch, BX);
 //# sourceMappingURL=banner-dispatcher.bundle.js.map

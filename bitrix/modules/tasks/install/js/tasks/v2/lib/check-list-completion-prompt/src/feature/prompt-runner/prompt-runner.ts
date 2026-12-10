@@ -2,22 +2,25 @@ import { Runtime } from 'main.core';
 
 import { checkListSnapshotService } from '../../infrastructure/service/check-list-snapshot-service/check-list-snapshot-service';
 import { buildCompletionSnapshot } from '../../lib/snapshot-builder/snapshot-builder';
-import { CompletionStates } from '../../const';
+import { CompletionStates, CompletionVariants } from '../../const';
 import {
 	type CheckListCompletionSnapshot,
 	type CompletionActions,
 	type CompletionPromptOptions,
 	type CompletionResult,
 	type CompletionState,
+	type CompletionVariant,
 	type PromptDialogOptions,
 } from '../../types';
 
 type PromptDialog = {
 	show: () => void,
 	close: () => void,
-	setLoading: (loading: boolean) => void,
+	setLoading: (loading: boolean, variant?: CompletionVariant) => void,
 	setError: () => void,
 };
+
+type CompletionAction = () => Promise<unknown | null>;
 
 type DialogFactory = (options: PromptDialogOptions) => PromptDialog | Promise<PromptDialog>;
 
@@ -83,19 +86,18 @@ export class CheckListCompletionPromptRunner
 			const dialogOptions: PromptDialogOptions = {
 				snapshot,
 				presentation: options.presentation,
-				onComplete: async () => {
-					if (actionRunning || settled || dialog === null)
+				canCompleteAsIs: Boolean(actions.completeAsIs),
+				onComplete: async (variant?: CompletionVariant) => {
+					const pressedVariant = resolveVariant(variant);
+					const action = getVariantAction(actions, pressedVariant);
+					if (action === null || actionRunning || settled || dialog === null)
 					{
 						return;
 					}
 
 					actionRunning = true;
-					dialog.setLoading(true);
-					const completionResult = await runAction(
-						actions.completeWithChecklist,
-						snapshot,
-						options.beforeComplete,
-					);
+					dialog.setLoading(true, pressedVariant);
+					const completionResult = await runAction(action, snapshot, options.beforeComplete);
 					if (completionResult.state === CompletionStates.Success)
 					{
 						settled = true;
@@ -189,6 +191,21 @@ async function loadPromptDialog(options: PromptDialogOptions): Promise<PromptDia
 	return new extension.CheckListCompletionPromptDialog(options);
 }
 
+function resolveVariant(variant?: CompletionVariant): CompletionVariant
+{
+	return variant === CompletionVariants.AsIs ? CompletionVariants.AsIs : CompletionVariants.Checklist;
+}
+
+function getVariantAction(actions: CompletionActions, variant: CompletionVariant): CompletionAction | null
+{
+	if (variant === CompletionVariants.AsIs)
+	{
+		return actions.completeAsIs ?? null;
+	}
+
+	return actions.completeWithChecklist;
+}
+
 function isPromiseLike(dialog: PromptDialog | Promise<PromptDialog>): dialog is Promise<PromptDialog>
 {
 	return 'then' in dialog;
@@ -205,7 +222,7 @@ function makeLoadErrorResult(
 }
 
 async function runAction(
-	action: () => Promise<unknown | null>,
+	action: CompletionAction,
 	snapshot: CheckListCompletionSnapshot,
 	beforeComplete?: () => Promise<boolean>,
 ): Promise<CompletionResult>

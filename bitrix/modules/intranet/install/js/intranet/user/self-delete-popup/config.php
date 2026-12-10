@@ -9,8 +9,7 @@ return [
 	'js' => './dist/self-delete-popup.bundle.js',
 	'css' => './dist/self-delete-popup.bundle.css',
 	'rel' => [
-		'im.public',
-		'im.v2.lib.opener',
+		'im.public.iframe',
 		'main.core',
 		'ui.buttons',
 		'ui.entity-selector',

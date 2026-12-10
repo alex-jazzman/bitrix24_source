@@ -27,8 +27,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			RelationTasks: tasks_v2_component_fields_relationTasks.RelationTasks
 		},
 		inject: {
-			taskId: {},
-			analytics: {}
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
+			taskId: {}
 		},
 		setup() {
 			return {
@@ -41,7 +45,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				tasks_v2_lib_relationTasksDialog.relatedTasksDialog.show({
 					targetNode,
 					taskId: this.taskId,
-					analytics: this.analytics,
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
+					},
 					onClose: () => {
 						main_core.Dom.attr(targetNode, 'aria-expanded', 'false');
 						tasks_v2_lib_entitySelectorDialog.restoreOpenerFocus(targetNode);
@@ -64,8 +72,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			RelationTasksChip: tasks_v2_component_fields_relationTasks.RelationTasksChip
 		},
 		inject: {
-			taskId: {},
-			analytics: {}
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
+			taskId: {}
 		},
 		setup() {
 			return {
@@ -81,7 +93,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						this.highlightField();
 						onClose?.();
 					},
-					analytics: this.analytics
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
+					}
 				});
 			},
 			highlightField() {

@@ -5,6 +5,7 @@ import { SharingAccessPrivateSettings } from './private-settings';
 import { getAccessRights } from '../api';
 import { SharingAccessLoader } from './loader';
 import { AnimateWrapper } from './animate-wrapper';
+import { getTabId, getTabPanelId } from './accessibility-selection-buttons';
 
 // @vue/component
 export const SharingAccessMainSettings = {
@@ -14,14 +15,16 @@ export const SharingAccessMainSettings = {
 			SharingAccessPublicSettings,
 			SharingAccessPrivateSettings,
 			SharingAccessLoader,
-			AnimateWrapper
+			AnimateWrapper,
 		},
 	props: {
 		isPublic: { type: Boolean, required: true },
+		tabsId: { type: String, required: true },
 		objectId: { type: [Number, String], required: true },
 		uniqueCode: { type: String, default: null },
 		initialAccessRights: { type: Object, default: null },
 		mode: { type: String, default: 'default' },
+		openChatInNewTab: { type: Boolean, default: false },
 		closeDialog: { type: Function, required: true },
 	},
 	data()
@@ -29,6 +32,7 @@ export const SharingAccessMainSettings = {
 		return {
 			accessRights: this.initialAccessRights,
 			accessRightsLoading: this.initialAccessRights === null,
+			accessRightsReading: false,
 			// a saving of the public tab outlives the block that started it, so what it blocks is kept
 			// here, above the tabs, and comes back together with the tab
 			publicSavingState: {
@@ -40,6 +44,14 @@ export const SharingAccessMainSettings = {
 		};
 	},
 	computed: {
+		tabPanelId()
+		{
+			return getTabPanelId(this.tabsId);
+		},
+		selectedTabId()
+		{
+			return getTabId(this.tabsId, this.isPublic);
+		},
 		entityType()
 		{
 			const typeFile = this.accessRights?.typeFile;
@@ -70,6 +82,8 @@ export const SharingAccessMainSettings = {
 	methods: {
 		async loadAccessRights()
 		{
+			this.accessRightsReading = true;
+
 			try
 			{
 				this.accessRights = await getAccessRights({
@@ -85,6 +99,7 @@ export const SharingAccessMainSettings = {
 			finally
 			{
 				this.accessRightsLoading = false;
+				this.accessRightsReading = false;
 			}
 		},
 		applyPublicLink(publicLink)
@@ -102,7 +117,15 @@ export const SharingAccessMainSettings = {
 	},
 	template: `
 		<SharingAccessLoader v-if="accessRightsLoading"/>
-		<div v-else-if="accessRights" class="disk-sharing-access-popup__state">
+		<div
+			v-else-if="accessRights"
+			:id="tabPanelId"
+			class="disk-sharing-access-popup__state"
+			data-testid="disk-sharing-access-tabpanel"
+			role="tabpanel"
+			:aria-labelledby="selectedTabId"
+			:aria-busy="accessRightsReading ? 'true' : null"
+		>
 			<AnimateWrapper>
 				<SharingAccessPublicSettings
 					v-if="isPublic"
@@ -117,7 +140,9 @@ export const SharingAccessMainSettings = {
 					v-else
 					:accessRights="accessRights"
 					:objectId="objectId"
+					:uniqueCode="uniqueCode"
 					:entityType="entityType"
+					:openChatInNewTab="openChatInNewTab"
 					:reloadAccessRights="loadAccessRights"
 				/>
 			</AnimateWrapper>

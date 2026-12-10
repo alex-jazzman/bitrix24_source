@@ -1,6 +1,6 @@
 import { Loc } from 'main.core';
 
-import { getFileErrorText } from '../file-error-text';
+import { DOCUMENT_ADD_FAILED_ERROR_CODE, getFileErrorText } from '../file-error-text';
 import { BatchFileStatus, type BatchFileItem } from '../types';
 
 type FileRowContext = {
@@ -63,7 +63,7 @@ export const FileRow = {
 		 */
 		isRemoveHidden(this: FileRowComputed): boolean
 		{
-			return this.isCommitting || this.isDone;
+			return this.isCommitting || this.isDone || this.item.errorCode === DOCUMENT_ADD_FAILED_ERROR_CODE;
 		},
 		/**
 		 * The button stays in the row while the file cannot be removed: dropping it from the markup

@@ -102,6 +102,10 @@ export const PlaceholdersApp = {
 			type: Boolean,
 			default: true,
 		},
+		documentUid: {
+			type: String,
+			default: null,
+		},
 		/**
 		 * The panel took the place of a previous copy of itself (a field was deleted), so the focus has
 		 * nowhere to return: it goes to the entry of the restored panel, unless the user has already
@@ -762,7 +766,7 @@ export const PlaceholdersApp = {
 
 			void this.hcmLinkPlaceholdersLoader.show();
 
-			this.api.placeholder.listByHcmLinkCompanyId(hcmLinkCompanyId)
+			this.api.placeholder.listByHcmLinkCompanyId(hcmLinkCompanyId, this.documentUid)
 				.then((data) => {
 					this.hcmLinkSections = data;
 				})

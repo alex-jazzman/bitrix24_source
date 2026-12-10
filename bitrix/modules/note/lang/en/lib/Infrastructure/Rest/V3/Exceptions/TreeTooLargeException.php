@@ -1,2 +1,2 @@
 <?php
-$MESS['NOTE_REST_V3_EXCEPTION_TREETOOLARGEEXCEPTION_MSG'] = 'This knowledge base has more than #MAX_NODES# articles, so they cannot all be shown at once.';
+$MESS['NOTE_REST_V3_EXCEPTION_TREETOOLARGEEXCEPTION_MSG'] = 'The space includes over #MAX_NODES# articles. Cannot return a tree of the requested size. Use note.document.list to get them page by page.';

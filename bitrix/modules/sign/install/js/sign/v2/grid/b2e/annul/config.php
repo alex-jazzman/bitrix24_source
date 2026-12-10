@@ -9,8 +9,7 @@ return [
 	'js' => 'dist/index.bundle.js',
 	'rel' => [
 		'main.core',
-		'main.core.events',
-		'sign.v2.grid.components.action-panel',
+		'sign.v2.grid.b2e.base',
 		'ui.buttons',
 		'ui.dialogs.messagebox',
 		'ui.notification',

@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_vue3_components_popup, ui_vue3, ui_a11y, ui_system_chip_vue, ui_iconSet_api_vue, ui_iconSet_outline, ui_designTokens, ui_system_typography_vue, ui_system_input_vue, ui_vue3_components_button, ui_system_menu_vue) {
+(function (exports, main_core, ui_vue3_components_popup, ui_vue3, ui_a11y, ui_system_chip_vue, ui_iconSet_api_vue, ui_iconSet_outline, ui_designTokens, ui_system_typography_vue, ui_system_input_vue, ui_vue3_components_button, ui_system_menu_vue, main_popup, ui_hint, ui_entitySelector) {
 	'use strict';
 
 	function useLoc() {
@@ -12,215 +12,6 @@ this.BX = this.BX || {};
 			}
 		};
 	}
-
-	// @vue/component
-	const SourceList = {
-		name: 'ExpressionBuilderSourceList',
-		components: {
-			BInput: ui_system_input_vue.BInput,
-			UiButton: ui_vue3_components_button.Button,
-			BxTextXs: ui_system_typography_vue.TextXs,
-			BxText2Xs: ui_system_typography_vue.Text2Xs
-		},
-		props: {
-			sections: {
-				type: Array,
-				default: () => []
-			},
-			loading: {
-				type: Boolean,
-				default: false
-			},
-			// A filled string means the list could not be loaded: shown instead of the empty-state hint,
-			// so a failure is not read as «there is nothing here».
-			error: {
-				type: String,
-				default: ''
-			},
-			searchPlaceholder: {
-				type: String,
-				default: ''
-			},
-			showBack: {
-				type: Boolean,
-				default: false
-			}
-		},
-		emits: ['select', 'back'],
-		setup() {
-			const {
-				getMessage
-			} = useLoc();
-			return {
-				getMessage,
-				InputSize: ui_system_input_vue.InputSize,
-				InputDesign: ui_system_input_vue.InputDesign,
-				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
-				ButtonSize: ui_vue3_components_button.ButtonSize
-			};
-		},
-		data() {
-			return {
-				query: ''
-			};
-		},
-		computed: {
-			filteredSections() {
-				const needle = this.query.trim().toLowerCase();
-				return this.sections.reduce((acc, section) => {
-					const items = needle === '' ? section.items : section.items.filter(item => this.matches(item, needle));
-					if (main_core.Type.isArrayFilled(items)) {
-						acc.push({
-							id: section.id,
-							title: section.title,
-							items
-						});
-					}
-					return acc;
-				}, []);
-			},
-			hasResults() {
-				return this.filteredSections.length > 0;
-			}
-		},
-		watch: {
-			loading: {
-				handler(isLoading) {
-					if (isLoading) {
-						ui_a11y.LiveAnnouncer.announce(this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_SOURCE_LOADING'));
-					}
-				},
-				// The list is usually created with the loading already under way.
-				immediate: true
-			},
-			hasResults(has) {
-				// Announced on the switch only: filtering runs on every keystroke.
-				if (!has && !this.loading && !main_core.Type.isStringFilled(this.error)) {
-					ui_a11y.LiveAnnouncer.announce(this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_SOURCE_EMPTY'));
-				}
-			},
-			error(text) {
-				if (main_core.Type.isStringFilled(text)) {
-					ui_a11y.LiveAnnouncer.announce(text);
-				}
-			}
-		},
-		methods: {
-			sectionTitleId(sectionId) {
-				return `bizprocdesigner-expression-builder-source-section-${sectionId}`;
-			},
-			focusSearch() {
-				this.$refs.search?.focus();
-			},
-			matches(item, needle) {
-				const title = main_core.Type.isStringFilled(item.title) ? item.title.toLowerCase() : '';
-				const subtitle = main_core.Type.isStringFilled(item.subtitle) ? item.subtitle.toLowerCase() : '';
-				return title.includes(needle) || subtitle.includes(needle);
-			},
-			handleSelect(item) {
-				this.$emit('select', item);
-			},
-			handleBack() {
-				this.$emit('back');
-			}
-		},
-		template: `
-		<div class="bizprocdesigner-expression-builder-source-list">
-			<div class="bizprocdesigner-expression-builder-source-list__toolbar">
-				<UiButton
-					v-if="showBack"
-					class="bizprocdesigner-expression-builder-source-list__back"
-					:text="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_SOURCE_BACK')"
-					:size="ButtonSize.EXTRA_SMALL"
-					:style="AirButtonStyle.PLAIN_NO_ACCENT"
-					:dataset="{ testid: 'bizprocdesigner-expression-builder-source-back' }"
-					@click="handleBack"
-				/>
-				<BInput
-					ref="search"
-					v-model="query"
-					class="bizprocdesigner-expression-builder-source-list__search"
-					type="search"
-					:size="InputSize.Sm"
-					:design="InputDesign.Grey"
-					:placeholder="searchPlaceholder"
-					:ariaLabel="searchPlaceholder"
-					stretched
-					data-testid="bizprocdesigner-expression-builder-source-search"
-				/>
-			</div>
-			<div
-				class="bizprocdesigner-expression-builder-source-list__scroll"
-				:aria-busy="loading ? 'true' : null"
-				data-testid="bizprocdesigner-expression-builder-source-scroll"
-			>
-				<BxText2Xs
-					v-if="loading"
-					tag="p"
-					className="bizprocdesigner-expression-builder-source-list__hint"
-					data-testid="bizprocdesigner-expression-builder-source-loading"
-				>
-					{{ getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_SOURCE_LOADING') }}
-				</BxText2Xs>
-				<BxText2Xs
-					v-else-if="error"
-					tag="p"
-					className="bizprocdesigner-expression-builder-source-list__hint --error"
-					data-testid="bizprocdesigner-expression-builder-source-error"
-				>
-					{{ error }}
-				</BxText2Xs>
-				<BxText2Xs
-					v-else-if="!hasResults"
-					tag="p"
-					className="bizprocdesigner-expression-builder-source-list__hint"
-					data-testid="bizprocdesigner-expression-builder-source-empty"
-				>
-					{{ getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_SOURCE_EMPTY') }}
-				</BxText2Xs>
-				<div
-					v-for="section in filteredSections"
-					:key="section.id"
-					class="bizprocdesigner-expression-builder-source-list__section"
-					:role="section.title ? 'group' : null"
-					:aria-labelledby="section.title ? sectionTitleId(section.id) : null"
-					:data-testid="'bizprocdesigner-expression-builder-source-section-' + section.id"
-				>
-					<BxText2Xs
-						v-if="section.title"
-						:id="sectionTitleId(section.id)"
-						tag="p"
-						className="bizprocdesigner-expression-builder-source-list__section-title"
-					>
-						{{ section.title }}
-					</BxText2Xs>
-					<button
-						v-for="item in section.items"
-						:key="item.id"
-						type="button"
-						class="bizprocdesigner-expression-builder-source-list__item"
-						:data-testid="'bizprocdesigner-expression-builder-source-item-' + item.id"
-						@click="handleSelect(item)"
-					>
-						<BxTextXs
-							tag="span"
-							className="bizprocdesigner-expression-builder-source-list__item-title"
-						>
-							{{ item.title }}
-						</BxTextXs>
-						<BxText2Xs
-							v-if="item.subtitle"
-							tag="span"
-							className="bizprocdesigner-expression-builder-source-list__item-subtitle"
-						>
-							{{ item.subtitle }}
-						</BxText2Xs>
-					</button>
-				</div>
-			</div>
-		</div>
-	`
-	};
 
 	// One record of the catalog bizproc publishes into the settings of `bp_selector`
 	// (SystemProvider::getSystemValues(), bizproc/include.php). `label` is resolved on the server,
@@ -343,8 +134,8 @@ this.BX = this.BX || {};
 		text: 'text',
 		space: 'space'
 	});
-	const FORMULA_OPEN = '{{=';
-	const FORMULA_CLOSE = '}}';
+	const FORMULA_OPEN$1 = '{{=';
+	const FORMULA_CLOSE$1 = '}}';
 
 	// Mirrors bizproc `CBPActivity::ValueSinglePattern` (`bizproc/classes/general/activity.php:42`):
 	// `{=Object:Field}` with an optional `> mod1` and `, mod2`.
@@ -473,13 +264,13 @@ this.BX = this.BX || {};
 		return null;
 	};
 	const matchFormulaBrace = (value, position, openAt, closeEnd) => {
-		if (position === openAt && value.startsWith(FORMULA_OPEN, position)) {
-			return createToken(TOKEN_KIND.formulaOpen, value, position, position + FORMULA_OPEN.length);
+		if (position === openAt && value.startsWith(FORMULA_OPEN$1, position)) {
+			return createToken(TOKEN_KIND.formulaOpen, value, position, position + FORMULA_OPEN$1.length);
 		}
 
 		// Only at the last non-space position: a `}}` anywhere else closes nothing.
-		if (value.startsWith(FORMULA_CLOSE, position) && position + FORMULA_CLOSE.length === closeEnd) {
-			return createToken(TOKEN_KIND.formulaClose, value, position, position + FORMULA_CLOSE.length);
+		if (value.startsWith(FORMULA_CLOSE$1, position) && position + FORMULA_CLOSE$1.length === closeEnd) {
+			return createToken(TOKEN_KIND.formulaClose, value, position, position + FORMULA_CLOSE$1.length);
 		}
 		return null;
 	};
@@ -544,7 +335,7 @@ this.BX = this.BX || {};
 			reason: null
 		} : failure('unbalanced');
 	};
-	const meaningfulTokens$1 = tokens => {
+	const meaningfulTokens$2 = tokens => {
 		return tokens.filter(token => token.kind !== TOKEN_KIND.space);
 	};
 
@@ -553,7 +344,7 @@ this.BX = this.BX || {};
 	 * modification rather than as a formula, and the one stream shape without the formula braces.
 	 */
 	const isSingleReferenceStream = tokens => {
-		const meaningful = meaningfulTokens$1(tokens);
+		const meaningful = meaningfulTokens$2(tokens);
 		return meaningful.length === 1 && meaningful[0].kind === TOKEN_KIND.reference;
 	};
 	const isFormulaStream = tokens => {
@@ -599,8 +390,8 @@ this.BX = this.BX || {};
 		round: 'round'
 	});
 
-	// Operation id -> assembly metadata. `symbol` is the infix operator (null for round, whose scope is
-	// the whole prefix of the chain) and the only field the assembly reads. `displaySymbol` is the sign
+	// Operation id -> assembly metadata. `symbol` is the infix operator (null for round, which writes a
+	// call around the one term before it) and the only field the assembly reads. `displaySymbol` is the sign
 	// shown in the chain: a display-only field, never part of an assembled expression.
 	const CALC_OPERATIONS = Object.freeze([{
 		id: CALC_OP.add,
@@ -772,21 +563,11 @@ this.BX = this.BX || {};
 	};
 
 	/**
-	 * Whether the last sign inside the group is a round one - the sign that puts the parenthesis of a
-	 * call on the right boundary of the range. A group of a single operand has no sign inside it at
-	 * all, and the sign at that index is the one standing right after the group.
+	 * Whether the rounding standing right after the group takes that group as its argument: the call
+	 * puts its own parentheses around the range, so the group needs none of its own.
 	 */
-	const endsWithRoundCall = (group, signs) => {
-		return group.to > group.from && signs[group.to - 1] === CALC_OP.round;
-	};
-
-	/**
-	 * Whether the group assembles the very string the chain assembles without it: on a group that
-	 * starts the chain and ends with a round call, both parentheses of the call already stand on the
-	 * boundaries of the range, so the string carries no group and the reading gives none back.
-	 */
-	const assemblesAsFlatCall = (group, signs) => {
-		return group.from === 0 && endsWithRoundCall(group, signs);
+	const isRoundedAsWhole = (group, signs) => {
+		return signs[group.to] === CALC_OP.round;
 	};
 
 	/**
@@ -795,16 +576,25 @@ this.BX = this.BX || {};
 	 */
 	const isGroupPlacementAllowed = (group, signs) => {
 		// The string of the group would take the place of the precision, and a precision is one operand.
-		if (group.from > 0 && signs[group.from - 1] === CALC_OP.round) {
-			return false;
-		}
-		return !assemblesAsFlatCall(group, signs);
+		return !(group.from > 0 && signs[group.from - 1] === CALC_OP.round);
 	};
 	const sameDrafts = (left, right) => {
 		return left.operands.length === right.operands.length && left.signs.length === right.signs.length && left.groups.length === right.groups.length && left.operands.every((operand, index) => operand === right.operands[index]) && left.signs.every((signId, index) => signId === right.signs[index]) && left.groups.every((group, index) => {
 			return group.from === right.groups[index].from && group.to === right.groups[index].to;
 		});
 	};
+
+	/**
+	 * How many operands one chain of the window may hold. The length the parse reads back would allow
+	 * some five hundred of them - hundreds of component subtrees mounted at once and a full pass over
+	 * every one of them on every keystroke - while a formula anyone assembles by hand stays within a
+	 * handful. The ceiling is an order of magnitude above that hand and an order below the pathology.
+	 *
+	 * Kept with the model of the chain and not with the window: the highlight of the value and the tree
+	 * of the functions mode both size themselves by this one number, and a ceiling owned by one of them
+	 * would leave the others measuring something else.
+	 */
+	const MAX_CHAIN_OPERANDS = 50;
 
 	/**
 	 * The circular invariant holds exactly on canonical drafts, and confirmation is unavailable outside
@@ -888,6 +678,55 @@ this.BX = this.BX || {};
 	};
 
 	/**
+	 * Turns the gap into a rounding of the term before it, with a number of decimal places of its own.
+	 * The call needs a second argument, and taking the value standing after the gap for it would cost
+	 * the chain that value: `1 + 2` would stop adding 2 and start rounding 1 to two decimal places. So
+	 * the number is a new operand of its own, put right after the gap, and the sign that stood there
+	 * moves along with the value it belonged to - the chain keeps every term it had.
+	 *
+	 * A gap that already rounds comes back untouched: the call has its number of decimals already.
+	 */
+	const setRoundSign = (draft, gapIndex, precision) => {
+		const next = cloneDraft(draft);
+		if (gapIndex < 0 || gapIndex >= next.signs.length || next.signs[gapIndex] === CALC_OP.round) {
+			return next;
+		}
+		next.operands.splice(gapIndex + 1, 0, precision);
+		next.signs.splice(gapIndex, 0, CALC_OP.round);
+		// The operand landed at gapIndex + 1, so every place past the gap moved by one. A group ending
+		// right on the gap keeps its end there and becomes the argument of the call; a group starting
+		// right after it moves away from the place of the number of decimals instead of standing in it.
+		next.groups = next.groups.map(group => ({
+			from: group.from > gapIndex ? group.from + 1 : group.from,
+			to: group.to > gapIndex ? group.to + 1 : group.to
+		}));
+		return next;
+	};
+
+	/**
+	 * Whether the gap can become a rounding one. The term a rounding takes is written out inside the
+	 * call, and a call around a group is the one term that cannot be written out again: the reading
+	 * gives the group back from the parentheses of the inner call, and a group inside a call is a
+	 * nesting the model does not express (see closeCallIntoGroup). So a rounding over a rounding is
+	 * allowed - `round(round(1, 2), 3)` reads back whole - while a rounding over a call that took a
+	 * group is not. Everything else the assembly says and the reading takes back.
+	 */
+	const canRoundAt = (draft, gapIndex) => {
+		if (!isDraftShape(draft) || gapIndex < 0 || gapIndex >= draft.signs.length) {
+			return false;
+		}
+		const groupEnds = new Set(draft.groups.map(group => group.to));
+		let index = gapIndex;
+		while (index > 0 && draft.signs[index - 1] === CALC_OP.round) {
+			index -= 1;
+			if (groupEnds.has(index)) {
+				return false;
+			}
+		}
+		return true;
+	};
+
+	/**
 	 * The sign a removed operand takes with it: the one on its left, except where the operand is the
 	 * first of a group opened by a round sign. That sign rounds the very operand being removed, and
 	 * after the shrink it would stand right before the group, where the group reads as the precision of
@@ -919,10 +758,13 @@ this.BX = this.BX || {};
 			from: group.from > index ? group.from - 1 : group.from,
 			to: group.to >= index ? group.to - 1 : group.to
 		})).filter(group => group.to >= group.from)
-		// A chain shrunk from the left can leave a group at its head that the assembly says flat,
-		// and the reading would give no group back. Dropping it changes not a character of the
-		// string and keeps the draft one the window can confirm.
-		.filter(group => !assemblesAsFlatCall(group, next.signs));
+		// A shrunk chain can leave a group of one operand taken whole by a rounding: the assembly
+		// writes it without parentheses of its own, and the reading of `round(x, 2)` gives an
+		// operand and a precision - no group. Dropping it changes not a character of the string and
+		// keeps the draft one the window can confirm.
+		.filter(group => {
+			return !(group.from === group.to && isRoundedAsWhole(group, next.signs));
+		});
 		return next;
 	};
 
@@ -937,9 +779,7 @@ this.BX = this.BX || {};
 			return false;
 		}
 		if (!isGroupPlacementAllowed({
-			from,
-			to
-		}, draft.signs)) {
+			from}, draft.signs)) {
 			return false;
 		}
 		return !draft.groups.some(group => group.from <= to && from <= group.to);
@@ -969,28 +809,39 @@ this.BX = this.BX || {};
 	};
 
 	/**
-	 * One pass left to right over the terms of a chain: an infix sign appends a term to the accumulated
-	 * prefix, a round sign closes the whole prefix into a call and the chain continues over its result.
+	 * One pass left to right over the terms of a chain: an infix sign appends a term to the row, a round
+	 * sign closes into a call the one term standing right before it - the term that sign rounds - and
+	 * the row continues over the result. A rounding reaches no further than its own argument: what
+	 * stands left of that argument keeps its place in the row, and taking a wider range into the call
+	 * is what a group is for.
 	 */
 	const assembleChain = (terms, signs) => {
-		let acc = terms[0] ?? '';
+		const row = terms.length > 0 ? [terms[0]] : [];
+		const symbols = [];
 		for (const [index, term] of terms.entries()) {
 			if (index === 0) {
 				continue;
 			}
-			acc = signs[index - 1] === CALC_OP.round ? `round(${acc}, ${term})` : `${acc} ${infixSymbol(signs[index - 1])} ${term}`;
+			if (signs[index - 1] === CALC_OP.round) {
+				row[row.length - 1] = `round(${row[row.length - 1]}, ${term})`;
+				continue;
+			}
+			symbols.push(infixSymbol(signs[index - 1]));
+			row.push(term);
 		}
-		return acc;
+		return row.reduce((acc, term, index) => {
+			return index === 0 ? term : `${acc} ${symbols[index - 1]} ${term}`;
+		}, '');
 	};
 
 	/**
-	 * The one term a group stands as in the chain above it. Its own parentheses are left out where the
-	 * call already put a pair on both boundaries of the range (see endsWithRoundCall): a second pair
-	 * would read back as a nesting the model does not express.
+	 * The one term a group stands as in the chain above it. Its own parentheses are left out where a
+	 * rounding right after the group already puts a pair around the very same range (see
+	 * isRoundedAsWhole): a second pair would read back as a nesting the model does not express.
 	 */
 	const groupTerm = (draft, group) => {
 		const inner = assembleChain(draft.operands.slice(group.from, group.to + 1), draft.signs.slice(group.from, group.to));
-		return endsWithRoundCall(group, draft.signs) ? inner : `(${inner})`;
+		return isRoundedAsWhole(group, draft.signs) ? inner : `(${inner})`;
 	};
 
 	/**
@@ -1026,9 +877,9 @@ this.BX = this.BX || {};
 	 * here instead of keeping a second copy of the condition.
 	 */
 	const omitsGroupParens = (draft, group) => {
-		return endsWithRoundCall(group, draft.signs);
+		return isRoundedAsWhole(group, draft.signs);
 	};
-	const meaningfulTokens = tokens => {
+	const meaningfulTokens$1 = tokens => {
 		return tokens.filter(token => token.kind !== TOKEN_KIND.space);
 	};
 
@@ -1096,9 +947,19 @@ this.BX = this.BX || {};
 		if (precision === null || tokens[precision.cursor]?.kind !== TOKEN_KIND.parenClose) {
 			return null;
 		}
-		appendTermToChain(inner.draft, CALC_OP.round, precision.draft);
+
+		// What the call rounds is one term of the chain, and a chain held together by infix signs becomes
+		// that one term only as a group. Roundings alone are no such chain: each of them closes the value
+		// before it into a call, so the whole of `round(round(1, 2), 3)` is one term already. A group
+		// inside the call is a nesting the model does not express.
+		const holdsInfixSign = inner.draft.signs.some(sign => sign !== CALC_OP.round);
+		const argument = holdsInfixSign ? closeCallIntoGroup(inner.draft) : inner.draft;
+		if (argument === null) {
+			return null;
+		}
+		appendTermToChain(argument, CALC_OP.round, precision.draft);
 		return {
-			draft: inner.draft,
+			draft: argument,
 			cursor: precision.cursor + 1
 		};
 	};
@@ -1129,11 +990,10 @@ this.BX = this.BX || {};
 	};
 
 	/**
-	 * The draft of a round call read past the head of its chain: its first argument is written out
-	 * between its own parentheses and not taken from the prefix on its left, which is exactly what a
-	 * group is. A group already inside the call is a nesting the model does not express - and the
-	 * parentheses of precedence it stands for carry meaning, so the value stays raw instead of losing
-	 * them: `1 + round((2 + 3) * 4, 5)` counts 20, and the same chain without them counts 14.
+	 * The chain written out inside a round call, closed into the one term that call rounds - which is
+	 * exactly what a group is. A group already inside the call is a nesting the model does not express
+	 * - and the parentheses of precedence it stands for carry meaning, so the value stays raw instead
+	 * of losing them: `1 + round((2 + 3) * 4, 5)` counts 20, and the same chain without them counts 14.
 	 */
 	const closeCallIntoGroup = draft => {
 		if (draft.groups.length > 0) {
@@ -1148,8 +1008,6 @@ this.BX = this.BX || {};
 		};
 	};
 	const parseChain = (tokens, start) => {
-		// The leftmost term is the one place a round call is read flat: there its first argument is the
-		// whole prefix of the chain by construction, and that is how every value saved so far is read.
 		const first = parseTerm(tokens, start);
 		if (first === null) {
 			return null;
@@ -1161,16 +1019,11 @@ this.BX = this.BX || {};
 		let cursor = first.cursor;
 		while (tokens[cursor]?.kind === TOKEN_KIND.operator) {
 			const signId = OPERATION_BY_SYMBOL[tokens[cursor].text];
-			const isRoundCall = isRoundCallAt(tokens, cursor + 1);
 			const term = parseTerm(tokens, cursor + 1);
 			if (!signId || term === null) {
 				return null;
 			}
-			const termDraft = isRoundCall ? closeCallIntoGroup(term.draft) : term.draft;
-			if (termDraft === null) {
-				return null;
-			}
-			appendTermToChain(draft, signId, termDraft);
+			appendTermToChain(draft, signId, term.draft);
 			cursor = term.cursor;
 		}
 		return {
@@ -1184,7 +1037,7 @@ this.BX = this.BX || {};
 	 * string it assembles through this same entry, so the two sides of the round trip cannot part ways.
 	 */
 	const parseChainFromTokens = tokens => {
-		const meaningful = meaningfulTokens(tokens);
+		const meaningful = meaningfulTokens$1(tokens);
 		const lastIndex = meaningful.length - 1;
 		if (lastIndex < 1 || meaningful[0].kind !== TOKEN_KIND.formulaOpen || meaningful[lastIndex].kind !== TOKEN_KIND.formulaClose) {
 			return null;
@@ -1204,7 +1057,7 @@ this.BX = this.BX || {};
 
 	/** The call behind a stream already scanned, on the same terms as `readDraftFromTokens`. */
 	const readCallFromTokens = tokens => {
-		const meaningful = meaningfulTokens(tokens);
+		const meaningful = meaningfulTokens$1(tokens);
 		const lastIndex = meaningful.length - 1;
 		if (lastIndex < 4 || meaningful[0].kind !== TOKEN_KIND.formulaOpen || meaningful[1].kind !== TOKEN_KIND.functionName || meaningful[2].kind !== TOKEN_KIND.parenOpen || meaningful[lastIndex - 1].kind !== TOKEN_KIND.parenClose || meaningful[lastIndex].kind !== TOKEN_KIND.formulaClose) {
 			return null;
@@ -1325,26 +1178,22 @@ this.BX = this.BX || {};
 		};
 	};
 
-	// A round sign is a boundary of the computation: the prefix is computed by the usual precedence, the
-	// result is rounded and the chain continues over that result.
+	// A round sign rounds the one value standing right before it - the call the assembly writes around
+	// that value, and nothing wider (see assembleChain). What is left is an ordinary chain of values and
+	// infix signs, computed by the usual precedence.
 	const evaluateSegments = (items, itemSigns) => {
-		let values = [items[0]];
-		let signs = [];
+		const values = [items[0]];
+		const signs = [];
 		for (const [index, item] of items.entries()) {
 			if (index === 0) {
 				continue;
 			}
 			if (itemSigns[index - 1] === CALC_OP.round) {
-				const segment = evaluateInfix(values, signs);
-				if (!segment.ok) {
-					return segment;
-				}
-				values = [overKnown(segment.value, item, roundTo)];
-				signs = [];
-			} else {
-				values.push(item);
-				signs.push(itemSigns[index - 1]);
+				values[values.length - 1] = overKnown(values[values.length - 1], item, roundTo);
+				continue;
 			}
+			values.push(item);
+			signs.push(itemSigns[index - 1]);
 		}
 		return evaluateInfix(values, signs);
 	};
@@ -1580,6 +1429,321 @@ this.BX = this.BX || {};
 		return ok ? fillGaps(operand, tokenSpans(operand, tokens)) : plainOnly(operand);
 	};
 
+	// The tree of calls the Functions mode assembles: a slot of the formula is a node, and an argument
+	// of a call is a node of its own - which is what nesting is here. The flat chain of the calculator
+	// cannot hold this (`formula-draft`), and the two models stay apart: a chain is operands with a sign
+	// in every gap, a tree is one call with arguments of any shape.
+	//
+	// A leaf keeps the term as it was typed, and the term is measured by the very rule the operand of
+	// the chain is measured by (`isSingleTerm`): a number, a source reference, or text in quotes. The
+	// window does not quote anything on its own - a second rule for typing a value is what that would
+	// cost, and the two modes would disagree about the same input.
+
+	const FN_NODE = Object.freeze({
+		empty: 'empty',
+		term: 'term',
+		call: 'call'
+	});
+	/**
+	 * How deep the calls may nest. Three levels is what the window offers to assemble by clicks;
+	 * anything deeper is typed into the field as text, and such a value the window shows as it is and
+	 * rewrites with nothing (see the reader of the mode). The scanner has a ceiling of its own
+	 * (`MAX_PAREN_DEPTH`), an order of magnitude above this one: that is the guard of the parse, this is
+	 * the reach of the constructor.
+	 */
+	const MAX_TREE_DEPTH = 3;
+
+	/**
+	 * How many nodes one tree may hold. Every node is a component of its own, with a text and up to two
+	 * icons inside it, so a tree read out of a saved value is mounted whole in the handler of one click
+	 * - and the value the parse still reads back allows a call of some thousand arguments, thousands of
+	 * components at once.
+	 *
+	 * Derived from the ceiling of the chain and not chosen on its own, the way the ceiling of the
+	 * highlight is: a tree holds as many values as a chain does, and each of them may stand under a call
+	 * of its own on every level the constructor reaches - so the values plus the calls above them is
+	 * what the tree can grow to, and moving MAX_CHAIN_OPERANDS moves this along with it.
+	 */
+	const MAX_TREE_NODES = MAX_CHAIN_OPERANDS * (MAX_TREE_DEPTH + 1);
+	const FORMULA_OPEN = '{{=';
+	const FORMULA_CLOSE = '}}';
+	const ARGUMENT_SEPARATOR = ', ';
+	const emptyNode = () => ({
+		kind: FN_NODE.empty
+	});
+	const termNode = term => ({
+		kind: FN_NODE.term,
+		term
+	});
+	const callNode = (name, args) => ({
+		kind: FN_NODE.call,
+		name,
+		args
+	});
+	const isNode = node => main_core.Type.isPlainObject(node) && main_core.Type.isStringFilled(node.kind);
+	const isCall = node => isNode(node) && node.kind === FN_NODE.call && main_core.Type.isArray(node.args);
+
+	/**
+	 * The node one path leads to, or `null` when the path leaves the tree: a path is built from what is
+	 * rendered, and a stale one (a re-render between the click and its handler) must answer instead of
+	 * throwing.
+	 */
+	function getNodeAt(tree, path) {
+		let node = tree;
+		for (const index of path) {
+			if (!isCall(node) || !isNode(node.args[index])) {
+				return null;
+			}
+			node = node.args[index];
+		}
+		return isNode(node) ? node : null;
+	}
+
+	/**
+	 * The tree with one node replaced, built anew along the path alone: everything the path does not
+	 * touch is carried over by reference, so a re-render redraws the branch that changed and no other.
+	 * A path that leaves the tree returns the tree itself - the caller has nothing to apply.
+	 */
+	function setNodeAt(tree, path, node) {
+		if (path.length === 0) {
+			return node;
+		}
+		const [index, ...rest] = path;
+		if (!isCall(tree) || !isNode(tree.args[index])) {
+			return tree;
+		}
+		const args = tree.args.slice();
+		args[index] = setNodeAt(args[index], rest, node);
+		return {
+			...tree,
+			args
+		};
+	}
+
+	/** Whether a call may stand at this path: the reach of the constructor, counted in path segments. */
+	function canNestAt(path) {
+		return path.length < MAX_TREE_DEPTH;
+	}
+
+	/** The value of a slot, as it was typed. */
+	function setTermAt(tree, path, term) {
+		return getNodeAt(tree, path) === null ? tree : setNodeAt(tree, path, termNode(term));
+	}
+
+	/** The slot back to empty: the value is dropped, the place of it in the call stays. */
+	function clearNodeAt(tree, path) {
+		return getNodeAt(tree, path) === null ? tree : setNodeAt(tree, path, emptyNode());
+	}
+
+	/**
+	 * A call put into the slot. It comes with one empty argument to fill, and with none at all for a
+	 * function the catalog declares to take no arguments (`args: false` of `bp_selector`): anything
+	 * inside those parentheses is a parse error.
+	 */
+	function insertCallAt(tree, path, name, {
+		withArgument = true
+	} = {}) {
+		if (getNodeAt(tree, path) === null || !canNestAt(path)) {
+			return tree;
+		}
+		return setNodeAt(tree, path, callNode(name, withArgument ? [emptyNode()] : []));
+	}
+
+	/**
+	 * The node wrapped into a new call, as its first argument: the way a value already in hand is fed to
+	 * a function without being typed again. Whatever stands at the path goes in whole, a subtree of
+	 * calls included.
+	 */
+	function wrapInCallAt(tree, path, name) {
+		const node = getNodeAt(tree, path);
+		if (node === null || !canNestAt(path)) {
+			return tree;
+		}
+		return setNodeAt(tree, path, callNode(name, [node]));
+	}
+
+	/** Another function in the place of this one, arguments kept: what the call is renamed to. */
+	function renameCallAt(tree, path, name) {
+		const node = getNodeAt(tree, path);
+		return isCall(node) ? setNodeAt(tree, path, {
+			...node,
+			name
+		}) : tree;
+	}
+
+	/**
+	 * The wrapper taken off: the first argument takes the place of the call, and a call with no
+	 * arguments leaves an empty slot behind. The rest of the arguments go with the wrapper - they belong
+	 * to the call that is being removed, and there is one place for them to move into.
+	 */
+	function unwrapCallAt(tree, path) {
+		const node = getNodeAt(tree, path);
+		return isCall(node) ? setNodeAt(tree, path, node.args[0] ?? emptyNode()) : tree;
+	}
+
+	/** One more argument of the call, empty, at the end of the list. */
+	function addArgumentAt(tree, path) {
+		const node = getNodeAt(tree, path);
+		return isCall(node) ? setNodeAt(tree, path, {
+			...node,
+			args: [...node.args, emptyNode()]
+		}) : tree;
+	}
+
+	/** One argument of the call gone, the rest closing the gap. */
+	function removeArgumentAt(tree, path, index) {
+		const node = getNodeAt(tree, path);
+		if (!isCall(node) || !isNode(node.args[index])) {
+			return tree;
+		}
+		return setNodeAt(tree, path, {
+			...node,
+			args: node.args.filter((argument, at) => at !== index)
+		});
+	}
+
+	/**
+	 * Whether every slot of the tree is filled with something the workflow parser reads. An empty slot
+	 * and a leaf that is not a term are the two ways a tree is not ready; the padding around a term is
+	 * none of them - the round trip through the parse would bring the term back trimmed anyway, so the
+	 * assembly trims it as well.
+	 */
+	function isCompleteTree(tree) {
+		if (isCall(tree)) {
+			return tree.args.every(isCompleteTree);
+		}
+		return isNode(tree) && tree.kind === FN_NODE.term && main_core.Type.isString(tree.term) && isSingleTerm(tree.term.trim());
+	}
+	const serializeNode = node => {
+		if (isCall(node)) {
+			return `${node.name}(${node.args.map(serializeNode).join(ARGUMENT_SEPARATOR)})`;
+		}
+		return node.kind === FN_NODE.term ? node.term.trim() : '';
+	};
+
+	/**
+	 * The formula the tree stands for, in the canonical shape the field keeps: the braces of the formula
+	 * around the root and nothing but the call inside. A tree that is not ready assembles to nothing -
+	 * a formula with a hole in it is a value no mode reads back, and writing one into the field would
+	 * lose what the field had.
+	 */
+	function buildCallTreeString(tree) {
+		return isCompleteTree(tree) ? `${FORMULA_OPEN}${serializeNode(tree)}${FORMULA_CLOSE}` : '';
+	}
+
+	/**
+	 * Whether the tree may be applied: it is ready, and the formula it assembles into still fits the
+	 * parse. The length is a property of the whole formula and not of one leaf - a term that fits on its
+	 * own can still be the one that pushes the assembled call past the ceiling.
+	 */
+	function isExpressibleTree(tree) {
+		const formula = buildCallTreeString(tree);
+		return formula.length > 0 && formula.length <= MAX_PARSE_LENGTH;
+	}
+
+	/** How many levels of calls the tree stands on: a leaf is none, a call is one plus its deepest argument. */
+	function treeDepth(tree) {
+		return isCall(tree) ? 1 + tree.args.reduce((deepest, argument) => Math.max(deepest, treeDepth(argument)), 0) : 0;
+	}
+
+	/** How many nodes the tree stands on: itself and everything its calls hold, however deep. */
+	function countTreeNodes(tree) {
+		return isCall(tree) ? 1 + tree.args.reduce((total, argument) => total + countTreeNodes(argument), 0) : 1;
+	}
+
+	/**
+	 * Whether one more node may go into the tree. The ceiling is on the tree and not on one call, the
+	 * way the ceiling of the chain is on the chain: what costs is the number of components mounted at
+	 * once, wherever in the tree they stand.
+	 */
+	function canGrowTree(tree) {
+		return countTreeNodes(tree) < MAX_TREE_NODES;
+	}
+	const TERM_TOKENS = [TOKEN_KIND.reference, TOKEN_KIND.string, TOKEN_KIND.number];
+	const meaningfulTokens = tokens => {
+		return tokens.filter(token => token.kind !== TOKEN_KIND.space);
+	};
+
+	// A sign right before a term belongs to that term, the way the chain grammar reads it
+	// (`isSingleTerm`): a slot the window lets anyone type `-1` into has to read back as `-1`.
+	const isUnarySign = token => {
+		return Boolean(token) && token.kind === TOKEN_KIND.operator && (token.text === '+' || token.text === '-');
+	};
+
+	/**
+	 * One node of the tree read from the stream, and the position right after it. `null` for everything
+	 * the constructor does not express - an operator between two arguments, an empty place between two
+	 * commas: such a value is left to be shown as it is and rewritten by nothing.
+	 */
+	const readNode = (tokens, from) => {
+		const token = tokens[from];
+		if (!token) {
+			return null;
+		}
+		if (TERM_TOKENS.includes(token.kind)) {
+			return {
+				node: termNode(token.text),
+				next: from + 1
+			};
+		}
+		const signed = tokens[from + 1];
+		if (isUnarySign(token) && signed && TERM_TOKENS.includes(signed.kind)) {
+			return {
+				node: termNode(`${token.text}${signed.text}`),
+				next: from + 2
+			};
+		}
+		if (token.kind !== TOKEN_KIND.functionName || tokens[from + 1]?.kind !== TOKEN_KIND.parenOpen) {
+			return null;
+		}
+		const args = [];
+		let position = from + 2;
+		if (tokens[position]?.kind === TOKEN_KIND.parenClose) {
+			return {
+				node: callNode(token.text, args),
+				next: position + 1
+			};
+		}
+		for (;;) {
+			const argument = readNode(tokens, position);
+			if (argument === null) {
+				return null;
+			}
+			args.push(argument.node);
+			position = argument.next;
+			if (tokens[position]?.kind === TOKEN_KIND.comma) {
+				position += 1;
+				continue;
+			}
+			if (tokens[position]?.kind === TOKEN_KIND.parenClose) {
+				return {
+					node: callNode(token.text, args),
+					next: position + 1
+				};
+			}
+			return null;
+		}
+	};
+
+	/**
+	 * The tree behind a stream already scanned, on the same terms as `readNode`, plus the three the
+	 * whole value adds: the formula braces around it, the reach of the constructor and the size of the
+	 * tree. A value nested deeper or wider than the window assembles is read by nothing - it stays in
+	 * the field as it is, the way any value the window does not express does.
+	 */
+	function readFormulaTreeFromTokens(tokens) {
+		const meaningful = meaningfulTokens(tokens);
+		const lastIndex = meaningful.length - 1;
+		if (lastIndex < 2 || meaningful[0].kind !== TOKEN_KIND.formulaOpen || meaningful[lastIndex].kind !== TOKEN_KIND.formulaClose) {
+			return null;
+		}
+		const read = readNode(meaningful, 1);
+		if (read === null || read.next !== lastIndex || treeDepth(read.node) > MAX_TREE_DEPTH || countTreeNodes(read.node) > MAX_TREE_NODES) {
+			return null;
+		}
+		return read.node;
+	}
+
 	// What a saved field value turns out to be. The answer is built over the single token stream of
 	// `expression-tokenizer` and the flat model of `formula-draft` - the value is never parsed a second
 	// time - so the recognition belongs here, beside them, and the window reaches it through the
@@ -1667,6 +1831,7 @@ this.BX = this.BX || {};
 		} : {
 			kind: 'function',
 			name: call.name,
+			tree: readFormulaTreeFromTokens(tokens),
 			raw: value
 		};
 	}
@@ -1750,6 +1915,678 @@ this.BX = this.BX || {};
 			:class="partClass(part)"
 		>{{ partText(part) }}</span>
 	`
+	};
+
+	// The formula of the Functions mode as it is drawn: one node of the tree per element, and the
+	// arguments of a call drawn by this very component - which is what makes it recursive.
+	//
+	// The tree is drawn and never changed here: every click leaves as one action carrying the path it
+	// happened at, and the owner of the state applies it to the model (see `function-tree`). A recursive
+	// component that also owned the state would have as many owners as there are levels of nesting.
+
+	const TREE_ACTION = Object.freeze({
+		// Put a function into an empty slot, or wrap the value of a filled one into it.
+		insertFunction: 'insert-function',
+		wrapFunction: 'wrap-function',
+		// Another function in the place of this call, arguments kept.
+		replaceFunction: 'replace-function',
+		// Take the call off, leaving its first argument in its place.
+		unwrap: 'unwrap',
+		// Empty the slot, or take the argument out of the call when the call has more than one.
+		clear: 'clear',
+		removeArgument: 'remove-argument',
+		addArgument: 'add-argument',
+		// Open the slot for typing, and what typing into it gives.
+		edit: 'edit',
+		term: 'term',
+		commit: 'commit',
+		blur: 'blur',
+		pickSource: 'pick-source'
+	});
+
+	// The path of the root, kept as one value: a default assembled anew would give the root a path of a
+	// new identity on every render, and the whole point of the paths below is that they hold still.
+	const ROOT_PATH = Object.freeze([]);
+
+	// Whether the target path runs through this one - the same path included.
+	const leadsTo = (target, path) => {
+		return main_core.Type.isArray(target) && target.length >= path.length && path.every((step, at) => step === target[at]);
+	};
+	const isSamePath = (one, other) => {
+		return main_core.Type.isArray(one) && one.length === other.length && leadsTo(one, other);
+	};
+
+	// What a pointer can stand on inside the tree: a call or a chip. The nearest of those tells the
+	// call under the pointer from the arguments it holds, see handlePointerOver.
+	const POINTER_OWNER_SELECTOR = ['.bizprocdesigner-expression-builder__call', '.bizprocdesigner-expression-builder-chip'].join(', ');
+
+	// @vue/component
+	const FormulaTreeNode = {
+		name: 'ExpressionBuilderFormulaTreeNode',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			BInput: ui_system_input_vue.BInput,
+			FormulaParts,
+			BxTextMd: ui_system_typography_vue.TextMd
+		},
+		inject: {
+			/**
+			 * Where a node puts its own button down, for the owner of the state to find it by the path it
+			 * stands at. The tree is recursive and its nodes are out of reach of `$refs` from outside,
+			 * while the owner has to move the focus onto a node right after a change that destroyed the
+			 * button just pressed - the way the chain does it through its own map of places.
+			 */
+			registerTreeNode: {
+				default: null
+			}
+		},
+		props: {
+			/** @type FnNode */
+			node: {
+				type: Object,
+				required: true
+			},
+			/** Where the call holding this node stands; the root of the tree stands under none. */
+			parentPath: {
+				type: Array,
+				default: () => ROOT_PATH
+			},
+			/** Which argument of that call this node is, or `null` at the root. */
+			index: {
+				type: Number,
+				default: null
+			},
+			/** The one slot open for typing, if any. */
+			editingPath: {
+				type: Array,
+				default: null
+			},
+			/** What stands in the open field right now; the owner of the state keeps it. */
+			editedTerm: {
+				type: String,
+				default: ''
+			},
+			/** Names of the functions that take no arguments: their calls offer no argument to add. */
+			noArgumentFunctions: {
+				type: Array,
+				default: () => []
+			},
+			/**
+			 * Whether the catalog behind `noArgumentFunctions` has been read yet. Until it has, the list
+			 * is empty for want of an answer, not because every function takes arguments - and a saved
+			 * `true()` would get a plus it must never have.
+			 */
+			functionsKnown: {
+				type: Boolean,
+				default: false
+			},
+			/** How many arguments the call around this node has: one of them cannot be taken out. */
+			siblingCount: {
+				type: Number,
+				default: 0
+			},
+			/**
+			 * The name of the call this node is an argument of. An argument is numbered inside its own
+			 * call, so the number alone names two crosses of one formula alike - `concat('a', round(1, 2))`
+			 * has two first arguments. The buttons standing next to the cross name the function already.
+			 */
+			parentName: {
+				type: String,
+				default: ''
+			},
+			/** Whether the tree has room for one more node at all: the ceiling is on the whole of it. */
+			canGrow: {
+				type: Boolean,
+				default: true
+			}
+		},
+		emits: ['action'],
+		setup() {
+			const {
+				getMessage
+			} = useLoc();
+			return {
+				getMessage,
+				Outline: ui_iconSet_api_vue.Outline,
+				InputSize: ui_system_input_vue.InputSize,
+				InputDesign: ui_system_input_vue.InputDesign,
+				TREE_ACTION
+			};
+		},
+		data() {
+			return {
+				isHovered: false
+			};
+		},
+		computed: {
+			/**
+			 * Where this node stands in the tree: the address every action of it carries. Assembled here
+			 * out of the path of the call above and the place in it, instead of being handed down ready:
+			 * a path built in the template of the parent is a new array on every render of that parent,
+			 * and a child would then be redrawn by the identity of the prop alone - however little of the
+			 * tree the change actually touched, see setNodeAt of the model. Computed, so the array holds
+			 * its identity for as long as the two it is built from hold theirs.
+			 */
+			path() {
+				return this.index === null ? this.parentPath : [...this.parentPath, this.index];
+			},
+			isCall() {
+				return this.node.kind === FN_NODE.call;
+			},
+			isTerm() {
+				return this.node.kind === FN_NODE.term;
+			},
+			isEditing() {
+				return isSamePath(this.editingPath, this.path);
+			},
+			isArgument() {
+				return this.path.length > 0;
+			},
+			// The value of a slot painted by its parts, the way the chain paints its operands: a
+			// reference, a number and a text in quotes each read in their own color.
+			termParts() {
+				return this.isTerm ? describeOperandParts(this.node.term) : [];
+			},
+			termText() {
+				return this.isTerm ? this.node.term : '';
+			},
+			// The parentheses of this call, painted by the level they stand at: a pair is told from the
+			// pair around it by color, and the fourth level starts the cycle over.
+			parenClass() {
+				return parenDepthClass(this.path.length + 1);
+			},
+			canNest() {
+				return canNestAt(this.path);
+			},
+			/** Whether the function takes arguments at all, whatever room the tree has left for them. */
+			acceptsArguments() {
+				return this.isCall && this.functionsKnown && !this.noArgumentFunctions.includes(this.node.name.toLowerCase());
+			},
+			/**
+			 * Whether one more argument may go into this call: the function has to take arguments, and
+			 * the tree has to have room for one more node. At the ceiling the button goes, the way the
+			 * plus of the chain goes when the chain is full.
+			 */
+			canAddArgument() {
+				return this.acceptsArguments && this.canGrow;
+			},
+			/**
+			 * Whether the call is drawn with its parentheses. They are the place a value goes into, so a
+			 * call that takes none is drawn without them: an empty pair reads as a slot waiting to be
+			 * filled, and there is nothing to fill it with. What goes into the field is not affected -
+			 * the formula always carries the parentheses of a call, see buildCallTreeString.
+			 *
+			 * A call the catalog knows as argument-less but which was written with arguments anyway keeps
+			 * them on screen: what the value holds is shown as it is, whatever the catalog says.
+			 */
+			showsArguments() {
+				return this.acceptsArguments || this.node.args.length > 0;
+			},
+			/**
+			 * Whether the cross of this slot takes the argument out of the call instead of emptying it.
+			 * A call keeps at least one argument, and an empty slot that cannot be taken out has nothing
+			 * to clear either - hence no cross on it at all.
+			 */
+			removesArgument() {
+				return this.isArgument && this.siblingCount > 1;
+			},
+			hasClearButton() {
+				return this.isTerm || this.removesArgument;
+			},
+			slotPlaceholder() {
+				return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FORMULA_VALUE_PLACEHOLDER');
+			},
+			editLabel() {
+				return this.isTerm ? this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_CHANGE_VALUE_ARIA', {
+					'#VALUE#': this.termText
+				}) : this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_SET_VALUE_ARIA');
+			},
+			functionButtonLabel() {
+				return this.isTerm ? this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_WRAP_FUNCTION_ARIA', {
+					'#VALUE#': this.termText
+				}) : this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_INSERT_FUNCTION_ARIA');
+			},
+			clearLabel() {
+				return this.removesArgument ? this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_REMOVE_ARGUMENT_ARIA', {
+					'#NUMBER#': String(this.path[this.path.length - 1] + 1),
+					'#NAME#': this.parentName
+				}) : this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_REMOVE_ARIA');
+			},
+			replaceLabel() {
+				return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_REPLACE_FUNCTION_ARIA', {
+					'#NAME#': this.node.name
+				});
+			},
+			unwrapLabel() {
+				return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_UNWRAP_ARIA', {
+					'#NAME#': this.node.name
+				});
+			},
+			addArgumentLabel() {
+				return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_ADD_ARGUMENT_ARIA', {
+					'#NAME#': this.node.name
+				});
+			}
+		},
+		mounted() {
+			this.focusOwnField();
+			this.publishOwnButton();
+		},
+		updated() {
+			this.publishOwnButton();
+		},
+		beforeUnmount() {
+			this.registerTreeNode?.(this.path, null);
+		},
+		watch: {
+			isEditing() {
+				this.focusOwnField();
+			}
+		},
+		methods: {
+			/**
+			 * Whether the pointer stands on the call itself and not on what it holds. The event travels
+			 * up from wherever it started, so the call asks what the pointer is really on: its own name,
+			 * a parenthesis, a button of its own - or an argument, which answers for itself and raises a
+			 * cross of its own (see __clear in the chip). Without that, a call would stay lit through
+			 * every argument inside it and two crosses would stand at once.
+			 */
+			handlePointerOver(event) {
+				const owner = event.target?.closest?.(POINTER_OWNER_SELECTOR) ?? null;
+				if (owner === null) {
+					return;
+				}
+				const isOwnName = owner.parentElement === this.$el && main_core.Dom.hasClass(owner, '--function');
+				this.isHovered = owner === this.$el || isOwnName;
+			},
+			// The field of a slot takes the focus as it opens: the click that opened it landed on a chip
+			// that is gone from the document by now, and the focus would fall back to the body.
+			focusOwnField() {
+				if (this.isEditing) {
+					void this.$nextTick(() => this.$refs.field?.focus?.());
+				}
+			},
+			// The one button of the node the focus belongs to: the name of a call, the value of a slot. A
+			// node open in its field publishes none - the field is what holds the focus there.
+			publishOwnButton() {
+				this.registerTreeNode?.(this.path, this.$refs.body ?? null);
+			},
+			emitAction(type, extra = {}) {
+				this.$emit('action', {
+					type,
+					path: this.path,
+					...extra
+				});
+			},
+			// The button that was pressed: the standard selector opens bound to it, so the element goes
+			// up with the action rather than being looked up by the owner of the state.
+			emitFromButton(type, event) {
+				this.emitAction(type, {
+					targetNode: event.currentTarget
+				});
+			},
+			// The cross of a slot is one button and one gesture - take this part of the formula away -
+			// and which of the two operations that is belongs to the shape of the tree, not to the user.
+			emitClear() {
+				this.emitAction(this.removesArgument ? TREE_ACTION.removeArgument : TREE_ACTION.clear);
+			},
+			emitFunctionButton(event) {
+				this.emitFromButton(this.isTerm ? TREE_ACTION.wrapFunction : TREE_ACTION.insertFunction, event);
+			},
+			/**
+			 * What an argument is told of the term being typed: the term itself only for the branch the
+			 * open slot stands in, and an empty string for every other one. The term changes on every
+			 * keystroke, and a branch nobody is typing into has no business being redrawn by it.
+			 */
+			argumentEditedTerm(index) {
+				return leadsTo(this.editingPath, [...this.path, index]) ? this.editedTerm : '';
+			},
+			/**
+			 * Leaving the field for another control finishes the typing - unless that control belongs to
+			 * the row of this very slot: the button that picks a source stands there, and a blur towards
+			 * it would fold the row away before its own click is delivered. A blur to nowhere says
+			 * nothing about where the click went (a click on non-focusable markup, and any click on a
+			 * button in Safari), so the row stays open and the typing ends by Enter or by the next slot.
+			 */
+			handleBlur({
+				relatedTarget
+			}) {
+				if (relatedTarget === null || this.$refs.row?.contains(relatedTarget)) {
+					return;
+				}
+				this.emitAction(TREE_ACTION.blur);
+			}
+		},
+		template: `
+		<div
+			v-if="isEditing"
+			ref="row"
+			class="bizprocdesigner-expression-builder__operand"
+		>
+			<BInput
+				ref="field"
+				:modelValue="editedTerm"
+				:size="InputSize.Sm"
+				:design="InputDesign.Grey"
+				:ariaLabel="editLabel"
+				:placeholder="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_VALUE_PLACEHOLDER')"
+				stretched
+				data-testid="bizprocdesigner-expression-builder-tree-field"
+				@update:modelValue="emitAction(TREE_ACTION.term, { value: $event })"
+				@keydown.enter.prevent="emitAction(TREE_ACTION.commit)"
+				@blur="handleBlur"
+			/>
+			<button
+				type="button"
+				class="bizprocdesigner-expression-builder__call-button"
+				:aria-label="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_PICK_SOURCE')"
+				aria-haspopup="dialog"
+				data-testid="bizprocdesigner-expression-builder-tree-pick-source"
+				@click="emitFromButton(TREE_ACTION.pickSource, $event)"
+			>
+				<BIcon :name="Outline.MORE_L" :size="20" color="currentColor" aria-hidden="true"/>
+			</button>
+		</div>
+		<span
+			v-else-if="isCall"
+			class="bizprocdesigner-expression-builder__call"
+			:class="{ '--nested': isArgument, '--hovered': isHovered }"
+			@mouseover="handlePointerOver"
+			@mouseleave="isHovered = false"
+		>
+			<span class="bizprocdesigner-expression-builder-chip --function">
+				<button
+					ref="body"
+					type="button"
+					class="bizprocdesigner-expression-builder-chip__body"
+					:aria-label="replaceLabel"
+					aria-haspopup="dialog"
+					:data-testid="'bizprocdesigner-expression-builder-tree-call-' + (path.join('-') || 'root')"
+					@click="emitFromButton(TREE_ACTION.replaceFunction, $event)"
+				>
+					<BxTextMd tag="span" className="bizprocdesigner-expression-builder-chip__text">
+						{{ node.name }}
+					</BxTextMd>
+				</button>
+			</span>
+			<template v-if="showsArguments">
+				<BxTextMd
+					tag="span"
+					:className="['bizprocdesigner-expression-builder__part', parenClass]"
+					aria-hidden="true"
+				>(</BxTextMd>
+				<template v-for="(argument, index) in node.args" :key="index">
+					<BxTextMd
+						v-if="index > 0"
+						tag="span"
+						className="bizprocdesigner-expression-builder__part --separator"
+						aria-hidden="true"
+					>,</BxTextMd>
+					<ExpressionBuilderFormulaTreeNode
+						:node="argument"
+						:parentPath="path"
+						:index="index"
+						:editingPath="editingPath"
+						:editedTerm="argumentEditedTerm(index)"
+						:noArgumentFunctions="noArgumentFunctions"
+						:functionsKnown="functionsKnown"
+						:canGrow="canGrow"
+						:siblingCount="node.args.length"
+						:parentName="node.name"
+						@action="$emit('action', $event)"
+					/>
+				</template>
+				<button
+					v-if="canAddArgument"
+					type="button"
+					class="bizprocdesigner-expression-builder__call-button --add"
+					:aria-label="addArgumentLabel"
+					:data-testid="'bizprocdesigner-expression-builder-tree-add-argument-' + (path.join('-') || 'root')"
+					@click="emitAction(TREE_ACTION.addArgument)"
+				>
+					<BIcon :name="Outline.CIRCLE_PLUS" :size="20" color="currentColor" aria-hidden="true"/>
+				</button>
+				<BxTextMd
+					tag="span"
+					:className="['bizprocdesigner-expression-builder__part', parenClass]"
+					aria-hidden="true"
+				>)</BxTextMd>
+			</template>
+			<button
+				type="button"
+				class="bizprocdesigner-expression-builder__call-button"
+				:aria-label="unwrapLabel"
+				:data-testid="'bizprocdesigner-expression-builder-tree-unwrap-' + (path.join('-') || 'root')"
+				@click="emitAction(TREE_ACTION.unwrap)"
+			>
+				<BIcon :name="Outline.CIRCLE_CROSS" :size="20" color="currentColor" aria-hidden="true"/>
+			</button>
+		</span>
+		<span
+			v-else
+			class="bizprocdesigner-expression-builder-chip"
+			:class="{ '--empty': !isTerm }"
+		>
+			<button
+				v-if="canNest"
+				type="button"
+				class="bizprocdesigner-expression-builder-chip__wrap"
+				:aria-label="functionButtonLabel"
+				aria-haspopup="dialog"
+				:data-testid="'bizprocdesigner-expression-builder-tree-function-' + (path.join('-') || 'root')"
+				@click="emitFunctionButton($event)"
+			>
+				<BIcon :name="Outline.FUNCTION" :size="16" color="currentColor" aria-hidden="true"/>
+			</button>
+			<button
+				ref="body"
+				type="button"
+				class="bizprocdesigner-expression-builder-chip__body"
+				:aria-label="editLabel"
+				:data-testid="'bizprocdesigner-expression-builder-tree-slot-' + (path.join('-') || 'root')"
+				@click="emitAction(TREE_ACTION.edit)"
+			>
+				<BxTextMd tag="span" className="bizprocdesigner-expression-builder-chip__text">
+					<FormulaParts v-if="termParts.length" :parts="termParts"/>
+					<template v-else>{{ slotPlaceholder }}</template>
+				</BxTextMd>
+			</button>
+			<button
+				v-if="hasClearButton"
+				type="button"
+				class="bizprocdesigner-expression-builder-chip__clear"
+				:aria-label="clearLabel"
+				:data-testid="'bizprocdesigner-expression-builder-tree-clear-' + (path.join('-') || 'root')"
+				@click="emitClear"
+			>
+				<BIcon :name="Outline.CIRCLE_CROSS" :size="20" color="currentColor" aria-hidden="true"/>
+			</button>
+		</span>
+	`
+	};
+
+	/**
+	 * The formula of the Functions mode on the backdrop the window draws every formula on: the root of
+	 * the tree and nothing else. Kept apart from the node above so the owner of the state has one
+	 * component to mount and one stream of actions to read, whatever the tree grows into.
+	 *
+	 * @vue/component
+	 */
+	const FormulaTree = {
+		name: 'ExpressionBuilderFormulaTree',
+		components: {
+			ExpressionBuilderFormulaTreeNode: FormulaTreeNode
+		},
+		props: {
+			/** @type FnNode */
+			tree: {
+				type: Object,
+				required: true
+			},
+			editingPath: {
+				type: Array,
+				default: null
+			},
+			editedTerm: {
+				type: String,
+				default: ''
+			},
+			noArgumentFunctions: {
+				type: Array,
+				default: () => []
+			},
+			/**
+			 * Whether the catalog behind `noArgumentFunctions` has been read yet. Until it has, the list
+			 * is empty for want of an answer, not because every function takes arguments - and a saved
+			 * `true()` would get a plus it must never have.
+			 */
+			functionsKnown: {
+				type: Boolean,
+				default: false
+			},
+			canGrow: {
+				type: Boolean,
+				default: true
+			}
+		},
+		emits: ['action'],
+		template: `
+		<div
+			class="bizprocdesigner-expression-builder__chips --tree"
+			data-testid="bizprocdesigner-expression-builder-tree"
+		>
+			<ExpressionBuilderFormulaTreeNode
+				:node="tree"
+				:editingPath="editingPath"
+				:editedTerm="editedTerm"
+				:noArgumentFunctions="noArgumentFunctions"
+				:functionsKnown="functionsKnown"
+				:canGrow="canGrow"
+				@action="$emit('action', $event)"
+			/>
+		</div>
+	`
+	};
+
+	// Every list the window offers - functions, modifiers, sources - is picked in the standard selector
+	// of the product (`ui.entity-selector`), the same dropdown with a search the rest of the designer
+	// opens from a field. One place builds it, so the three lists cannot drift apart in width, search or
+	// behaviour, and the window itself keeps no list markup of its own.
+
+	const ENTITY_ID = 'bizprocdesigner-expression';
+
+	/**
+	 * The tab a list is shown in when it comes as one list. A dialog without a declared tab has nowhere
+	 * to put the items it was given: it opens on its own "recent" tab, which is empty, and the list
+	 * appears only once something is typed into the search - so a tab is always declared, one for a
+	 * plain list and one per section for a list that comes in sections.
+	 */
+	const TAB_ID = 'items';
+	const DIALOG_WIDTH = 400;
+	const DIALOG_HEIGHT = 300;
+	const toItemOptions = (item, tabId) => {
+		const options = {
+			id: item.id,
+			entityId: ENTITY_ID,
+			title: item.title,
+			tabs: tabId,
+			searchable: true
+		};
+		if (main_core.Type.isStringFilled(item.subtitle)) {
+			options.subtitle = item.subtitle;
+		}
+		return options;
+	};
+
+	/**
+	 * The items and the tabs of the dialog, whichever way the list came: a plain list stands in one tab,
+	 * a sectioned one in a tab per section. A section with no item of its own is left out - an empty tab
+	 * is a promise of a list that is not there.
+	 */
+	const layOutList = ({
+		items,
+		sections,
+		tabTitle
+	}) => {
+		if (main_core.Type.isArrayFilled(sections)) {
+			const filled = sections.filter(section => main_core.Type.isArrayFilled(section.items));
+			return {
+				items: filled.flatMap(section => section.items.map(item => toItemOptions(item, section.id))),
+				tabs: filled.map(section => ({
+					id: section.id,
+					title: section.title
+				}))
+			};
+		}
+		return {
+			items: (items ?? []).map(item => toItemOptions(item, TAB_ID)),
+			tabs: [{
+				id: TAB_ID,
+				title: tabTitle ?? ''
+			}]
+		};
+	};
+
+	/**
+	 * One pick from a list, in the standard selector. Resolves with the id of the picked item, or with
+	 * `null` when the dialog is closed without a pick - closing is an answer of its own, and the caller
+	 * has to tell it from a pick to put the focus back where it came from.
+	 *
+	 * The dialog is not cacheable and is destroyed on hide: the lists it shows are built from the state
+	 * of the window (the catalog of the portal, the modifiers of the source in hand), and a cached one
+	 * would come back with the items of a previous open.
+	 */
+	function pickOne(options) {
+		const {
+			targetNode,
+			ariaLabel,
+			onOpen
+		} = options;
+		const {
+			items,
+			tabs
+		} = layOutList(options);
+		return new Promise(resolve => {
+			let picked = null;
+			const dialog = new ui_entitySelector.Dialog({
+				targetNode,
+				ariaLabel: main_core.Type.isStringFilled(ariaLabel) ? ariaLabel : null,
+				width: DIALOG_WIDTH,
+				height: DIALOG_HEIGHT,
+				multiple: false,
+				dropdownMode: true,
+				enableSearch: true,
+				cacheable: false,
+				showAvatars: false,
+				compactView: true,
+				items,
+				tabs,
+				events: {
+					'Item:onSelect': event => {
+						picked = event.getData().item.getId();
+						dialog.hide();
+					},
+					// One way out for both endings: a pick hides the dialog itself, so whatever the ending
+					// was, the answer is given here exactly once.
+					onHide: () => {
+						resolve(picked);
+						dialog.destroy();
+					}
+				}
+			});
+			if (main_core.Type.isFunction(onOpen)) {
+				onOpen(dialog);
+			}
+			dialog.show();
+		});
+	}
+
+	/**
+	 * The picker as an object and not a bare export: a test replaces this one method to check what the
+	 * window does with the answer, without a real dialog in the document.
+	 */
+	const EntityPicker = {
+		pickOne
 	};
 
 	// Modification-mode catalog.
@@ -1883,12 +2720,14 @@ this.BX = this.BX || {};
 		calculator: 'calculator',
 		modification: 'modification'
 	});
-
-	// How many operands one chain of the window may hold. The length the parse reads back would allow
-	// some five hundred of them - hundreds of component subtrees mounted at once and a full pass over
-	// every one of them on every keystroke - while a formula anyone assembles by hand stays within a
-	// handful. The ceiling is an order of magnitude above that hand and an order below the pathology.
-	const MAX_CHAIN_OPERANDS = 50;
+	/**
+	 * The two ways the Functions mode works, see the `functionsMode` prop: the tree the window assembles
+	 * by clicks, and the bare insertion of a call for a host that owns the formula field itself.
+	 */
+	const FUNCTIONS_MODE = Object.freeze({
+		tree: 'tree',
+		insert: 'insert'
+	});
 
 	/**
 	 * A chain the window works with: canonical to the model, and no longer than the ceiling above. The
@@ -1947,9 +2786,6 @@ this.BX = this.BX || {};
 		return EXPRESSION_BUILDER_MODES.functions;
 	}
 
-	// Where an in-window source pick lands: an operand of the calculator by its place in the chain, or
-	// the modification source.
-
 	// Which operand is open in its field right now: the chain shows a chip for every other one.
 
 	// One sign of the chain: the gap of that index between two neighbouring operands.
@@ -1976,14 +2812,10 @@ this.BX = this.BX || {};
 	// text half-typed into one of its operands (see canAddOperand).
 	const PROBE_TERM = '0';
 
-	// How many digits of the result are worth showing. A double carries some fifteen decimal digits
-	// that mean anything, and what comes after them is the noise of the binary sum: 0.1 + 0.2 adds up
-	// to 0.30000000000000004. The preview only says what the formula is about to give - the value that
-	// gets stored is computed by the server - so cutting the noise here rewrites nothing of the formula.
-	const PREVIEW_PRECISION = 15;
-	const formatPreviewValue = value => {
-		return String(Number(value.toPrecision(PREVIEW_PRECISION)));
-	};
+	// How many decimal places a rounding starts with. The call needs the number to say anything at all,
+	// and an empty one would leave the chain unconfirmable right after a click that did nothing wrong;
+	// two decimals is what money is written in, and the operand is an ordinary chip to change.
+	const ROUND_PRECISION_DEFAULT = '2';
 
 	// The one element under the mode chips: it describes the chip of the current mode and only it -
 	// the hint tells what that mode does, and a description put on the group itself is what NVDA and
@@ -1998,11 +2830,30 @@ this.BX = this.BX || {};
 	// The hint that explains why the modifier chip is disabled, see the template.
 	const NO_MODIFIERS_HINT_ID = 'bizprocdesigner-expression-builder-no-modifiers';
 
-	// The hint that explains why the button growing the chain is disabled, see the template.
-	const ADD_OPERAND_LIMIT_HINT_ID = 'bizprocdesigner-expression-builder-calc-add-operand-limit';
-
 	// The hint that explains why the picked range cannot be grouped, see the template.
 	const GROUP_BLOCK_HINT_ID = 'bizprocdesigner-expression-builder-calc-group-block';
+
+	// The hint that explains why the chain cannot be applied, see the template.
+	const CALC_BLOCK_HINT_ID = 'bizprocdesigner-expression-builder-calc-block';
+
+	// The hint that explains why the tree cannot be applied, see the template.
+	const TREE_BLOCK_HINT_ID = 'bizprocdesigner-expression-builder-tree-block';
+
+	// The tooltip of a group parenthesis: the layer itself and the element inside it that the
+	// parenthesis is described by, see showUngroupHint.
+	const UNGROUP_HINT_POPUP_ID = 'bizprocdesigner-expression-builder-ungroup-hint-popup';
+	const UNGROUP_HINT_ID = 'bizprocdesigner-expression-builder-ungroup-hint';
+	const HINT_POPUP_CLASS = 'ui-hint-popup';
+	const HINT_CONTENT_CLASS = 'ui-hint-content';
+
+	// The chain and the parentheses of its groups: a parenthesis looks for the other one of its pair
+	// among the parentheses of the same chain, see showGroupPair.
+	const CHAIN_CLASS = 'bizprocdesigner-expression-builder__chips';
+	const GROUP_BRACKET_CLASS = 'bizprocdesigner-expression-builder__group-bracket';
+	const PAIRED_BRACKET_CLASS = '--paired';
+	const isSameTreePath = (one, other) => {
+		return main_core.Type.isArray(one) && main_core.Type.isArray(other) && one.length === other.length && one.every((step, at) => step === other[at]);
+	};
 	function matchModifierId(modifierText) {
 		if (!main_core.Type.isStringFilled(modifierText)) {
 			return null;
@@ -2064,6 +2915,12 @@ this.BX = this.BX || {};
 				type: String,
 				default: ''
 			},
+			// What the body of the chip opens, for a reader: the standard selector of the product is a
+			// dialog, so a chip that opens one says so.
+			ariaHaspopup: {
+				type: String,
+				default: ''
+			},
 			// What a chip showing a label holds, in the vocabulary of the formula parts (FORMULA_PART):
 			// it paints the label in the same palette the parts are painted with. A chip that shows
 			// parts needs none: every part of it carries its own role.
@@ -2078,6 +2935,13 @@ this.BX = this.BX || {};
 			},
 			// Marks the chip as one of those a rounding sign of the chain reaches over, see showSignScope.
 			highlighted: {
+				type: Boolean,
+				default: false
+			},
+			// Marks a chip the range being picked may still take in, see isOperandGroupable: in the
+			// range-selection mode the outline of such a chip is the accent one, so what is left to
+			// choose is seen before the click and not after it.
+			groupable: {
 				type: Boolean,
 				default: false
 			},
@@ -2143,7 +3007,8 @@ this.BX = this.BX || {};
 				'--empty': isEmpty,
 				'--disabled': disabled,
 				'--scope': highlighted,
-				'--selected': toggle && pressed,
+				'--selected': pressed,
+				'--groupable': groupable,
 			}]"
 		>
 			<span
@@ -2167,6 +3032,7 @@ this.BX = this.BX || {};
 					:disabled="disabled"
 					:aria-label="ariaLabel || null"
 					:aria-describedby="ariaDescribedby || null"
+					:aria-haspopup="ariaHaspopup || null"
 					:aria-pressed="toggle ? String(pressed) : null"
 					:data-testid="testId || null"
 					@click="$emit('click')"
@@ -2184,7 +3050,7 @@ this.BX = this.BX || {};
 					:data-testid="testId ? testId + '-clear' : null"
 					@click="$emit('clear')"
 				>
-					<BIcon :name="Outline.CROSS_S" :size="20" aria-hidden="true"/>
+					<BIcon :name="Outline.CIRCLE_CROSS" :size="20" color="currentColor" aria-hidden="true"/>
 				</button>
 			</template>
 		</span>
@@ -2209,11 +3075,19 @@ this.BX = this.BX || {};
 			BInput: ui_system_input_vue.BInput,
 			BMenu: ui_system_menu_vue.BMenu,
 			BIcon: ui_iconSet_api_vue.BIcon,
-			SourceList,
 			FormulaChip,
+			FormulaTree,
 			BxTextMd: ui_system_typography_vue.TextMd,
 			BxText2Xs: ui_system_typography_vue.Text2Xs,
 			BxText3Xs: ui_system_typography_vue.Text3Xs
+		},
+		// The nodes of the tree put their own buttons down here, see registerTreeNode: a recursive
+		// component cannot be addressed through $refs, and the owner of the state has to move the focus
+		// onto a node of it.
+		provide() {
+			return {
+				registerTreeNode: this.registerTreeNode
+			};
 		},
 		props: {
 			initialValue: {
@@ -2299,12 +3173,53 @@ this.BX = this.BX || {};
 				})
 			},
 			/**
+			 * Types of the value the field already holds, as the host knows them. The set of modifiers
+			 * follows the type of the value, and the lists that carry types are collected on the first
+			 * pick of a source - so without this a saved value would open with an unknown type and the
+			 * mode would offer every modifier there is. A host that cannot tell the type passes none.
+			 */
+			initialValueTypes: {
+				type: Object,
+				default: () => ({
+					type: null,
+					baseType: null
+				})
+			},
+			/**
 			 * Names of the functions the host accepts — a host that takes only part of the catalog, as the
 			 * data view does, passes them and the rest are not offered. `null` is the whole catalog.
 			 */
 			allowedFunctions: {
 				type: Array,
 				default: null
+			},
+			/**
+			 * The source picker of the host: called with the element the pick was started from and
+			 * answering with the canonical reference of the picked source, or with `null` when nothing was
+			 * picked. A host that already has one - the editor, where the same selector opens from every
+			 * field - passes it, so the choice of a source looks the same inside the window and outside
+			 * it. Without it the window picks from the sections it was given.
+			 *
+			 * The second argument is the `onOpen` of the window: a host that opens a dialog of its own
+			 * hands it the way to close that dialog, and the window closes it on the way out the same way
+			 * it closes its own list, see pickSourceValue and beforeUnmount. A host that ignores the
+			 * argument keeps its dialog to itself.
+			 */
+			sourcePicker: {
+				type: Function,
+				default: null
+			},
+			/**
+			 * How the Functions mode works. `tree` assembles the call by clicks: the formula is a tree of
+			 * slots and the window owns the whole value. `insert` puts the call of the picked function into
+			 * the field as it is and leaves its arguments to be typed - what a host with a formula field of
+			 * its own needs, since there the window writes into a field it does not own (see the data view
+			 * dialog).
+			 */
+			functionsMode: {
+				type: String,
+				default: FUNCTIONS_MODE.tree,
+				validator: value => Object.values(FUNCTIONS_MODE).includes(value)
 			}
 		},
 		emits: ['apply', 'close'],
@@ -2327,8 +3242,9 @@ this.BX = this.BX || {};
 				MODES_TITLE_ID,
 				FORMULA_TITLE_ID,
 				NO_MODIFIERS_HINT_ID,
-				ADD_OPERAND_LIMIT_HINT_ID,
-				GROUP_BLOCK_HINT_ID
+				GROUP_BLOCK_HINT_ID,
+				CALC_BLOCK_HINT_ID,
+				TREE_BLOCK_HINT_ID
 			};
 		},
 		data() {
@@ -2341,21 +3257,22 @@ this.BX = this.BX || {};
 					type: null,
 					baseType: null
 				},
+				isEditingModifierSource: false,
 				modifierId: null,
-				pickingFor: null,
 				functionItems: [],
 				providedSections: [],
 				isLoadingFunctions: false,
-				isLoadingSources: false,
 				hasFunctionsError: false,
+				functionsLoaded: false,
 				hasSourcesError: false,
 				openSignIndex: null,
 				operationMenuBindElement: null,
 				scopeSignIndex: null,
 				isSelectingGroup: false,
 				groupSelection: null,
-				isModifierMenuShown: false,
-				modifierMenuBindElement: null
+				functionTree: emptyNode(),
+				editingTreePath: null,
+				hasUnexpressedValue: false
 			};
 		},
 		computed: {
@@ -2369,10 +3286,14 @@ this.BX = this.BX || {};
 				return [{
 					id: EXPRESSION_BUILDER_MODES.functions,
 					title: this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODE_FUNCTIONS'),
-					icon: ui_iconSet_api_vue.Outline.SIGMA_SUMM,
+					icon: ui_iconSet_api_vue.Outline.FUNCTION,
 					hint: this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_HINT'),
-					note: this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_INSERT_HINT'),
-					noteTestId: 'bizprocdesigner-expression-builder-functions-insert-hint'
+					// The note tells what to do with the formula, and the two ways of this mode are two
+					// different things to do: click the parts of the tree, or pick a call to insert.
+					note: this.functionsMode === FUNCTIONS_MODE.tree ? this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_HINT', {
+						'#LIMIT#': String(MAX_TREE_DEPTH)
+					}) : this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_INSERT_HINT'),
+					noteTestId: this.functionsMode === FUNCTIONS_MODE.tree ? 'bizprocdesigner-expression-builder-functions-tree-hint' : 'bizprocdesigner-expression-builder-functions-insert-hint'
 				}, {
 					id: EXPRESSION_BUILDER_MODES.modification,
 					title: this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODE_MODIFICATION'),
@@ -2442,11 +3363,9 @@ this.BX = this.BX || {};
 			},
 			/**
 			 * The operands a shown rounding scope covers, or none while no scope is shown. A rounding
-			 * sign takes the accumulated prefix of its own chain as its first argument (see
-			 * buildFormulaString), so that prefix is what the sign marks while it is hovered or focused:
-			 * from the head of the group the sign stands in, or of the whole formula, up to the operand
-			 * before the sign - the sign itself is not part of the argument and keeps its own hover
-			 * instead. The narrowed mark is the main way the boundary of a rounding is seen.
+			 * takes as its argument the one term standing right before it (see roundArgumentStart), so
+			 * that term is what the sign marks while it is hovered or focused - one value, or the whole
+			 * of the group the rounding takes. The mark is the main way the reach of a rounding is seen.
 			 */
 			roundScope() {
 				const index = this.scopeSignIndex;
@@ -2454,7 +3373,7 @@ this.BX = this.BX || {};
 					return null;
 				}
 				return {
-					from: this.groupAroundSign(index)?.from ?? 0,
+					from: this.roundArgumentStart(index),
 					to: index
 				};
 			},
@@ -2484,13 +3403,6 @@ this.BX = this.BX || {};
 				}
 				const allowed = new Set(this.allowedFunctions.map(name => String(name).toLowerCase()));
 				return this.functionItems.filter(item => allowed.has(item.title.toLowerCase()));
-			},
-			functionSections() {
-				return [{
-					id: 'functions',
-					title: '',
-					items: this.offeredFunctionItems
-				}];
 			},
 			// A load failure is told apart from a portal without functions: the list must not pass an
 			// empty result off as the answer when it never got one.
@@ -2569,6 +3481,16 @@ this.BX = this.BX || {};
 					}
 				}
 			},
+			// The value of the modification slot while its field is open: the field writes the canonical
+			// value, and the chip shows the readable label of it once the field is folded back.
+			editedModifierSource: {
+				get() {
+					return this.modifierSource;
+				},
+				set(value) {
+					this.modifierSource = value;
+				}
+			},
 			/**
 			 * The chain as it is assembled and computed: an operand carries no padding of its own into
 			 * the expression, and the round trip through the parse would bring it back trimmed anyway.
@@ -2593,10 +3515,14 @@ this.BX = this.BX || {};
 			 * reason beside it leaves the one who filled the operands guessing. The reasons go from the
 			 * most particular to the most general, and the general one is the chain itself - what it
 			 * assembles no longer fits what the parse reads back.
+			 *
+			 * A chain the window would express and still refuses is the one case the arithmetic answers
+			 * for: a division by a nought the preview knows is an error whatever stands beside it, see
+			 * isLiteralDivisionByZero.
 			 */
 			calcBlockReason() {
 				if (this.canApplyCalculator) {
-					return '';
+					return this.isLiteralDivisionByZero ? this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_WARNING_DIV_ZERO') : '';
 				}
 				const operands = this.trimmedDraft.operands;
 				const emptyIndex = operands.findIndex(operand => !main_core.Type.isStringFilled(operand));
@@ -2649,25 +3575,28 @@ this.BX = this.BX || {};
 				}, PROBE_TERM, CALC_OP.add));
 			},
 			/**
-			 * Why the chain cannot grow any further, or nothing at all while it still can: the ceiling
-			 * of operands the window works by, or the length the parse reads back. Two reasons and not
-			 * one - a chain of three short operands stopped by a ceiling of fifty would leave the one
-			 * who filled them looking for the length that is not the matter here.
-			 */
-			addOperandBlockReason() {
-				if (this.canAddOperand) {
-					return '';
-				}
-				return this.trimmedDraft.operands.length >= MAX_CHAIN_OPERANDS ? this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_ADD_OPERAND_COUNT_LIMIT', {
-					'#LIMIT#': String(MAX_CHAIN_OPERANDS)
-				}) : this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_ADD_OPERAND_LIMIT');
-			},
-			/**
 			 * Whether the range-selection mode can be entered: a group is two neighbouring operands at
 			 * the least, and the mode is not entered twice.
 			 */
+			/**
+			 * Whether there is anything left to group: a range of two operands or more that the model
+			 * would take (see canGroupOperands). A chain with every placement of it taken - the whole
+			 * chain already closed into one group, for one - offers the mode nothing, and the button
+			 * that enters it is disabled instead of opening a mode with no move in it.
+			 */
 			canStartGrouping() {
-				return this.draft.operands.length > 1 && !this.isSelectingGroup;
+				if (this.isSelectingGroup) {
+					return false;
+				}
+				const count = this.draft.operands.length;
+				for (let from = 0; from < count - 1; from++) {
+					for (let to = from + 1; to < count; to++) {
+						if (canGroupOperands(this.draft, from, to)) {
+							return true;
+						}
+					}
+				}
+				return false;
 			},
 			/**
 			 * Whether the picked range may become a group. What makes a range groupable is the model's
@@ -2679,29 +3608,15 @@ this.BX = this.BX || {};
 				return selection !== null && selection.to > selection.from && canGroupOperands(this.draft, selection.from, selection.to);
 			},
 			/**
-			 * Why the picked range cannot be grouped, said in the words of the chain. The model answers
-			 * with a plain no, so the reason is narrowed down by what the window can see for itself -
-			 * the length of the range and the groups already standing in the chain - and the two
-			 * placements the model itself refuses are told apart by where the range begins. A range
-			 * that starts the chain assembles the very string the chain assembles without it: the call
-			 * of the rounding it ends with already stands on both of its boundaries. Any other refused
-			 * range begins on the number of decimal places of a rounding, and that is one operand:
-			 * grouping it would assemble `round(A, (B) + C)`, which the server reads as rounding to
-			 * `B + C` places instead of the "round to B places, then add C" put together here.
+			 * Why the picked range cannot be grouped, said in the words of the chain. One refusal is
+			 * left to say: a range the model would not take is one the clicks never assemble (see
+			 * nextSelection), so what stops the confirmation is the range being one value long.
 			 */
 			groupBlockReason() {
-				const selection = this.groupSelection;
-				if (!this.isSelectingGroup || selection === null || this.canConfirmGroup) {
+				if (!this.isSelectingGroup || this.groupSelection === null || this.canConfirmGroup) {
 					return '';
 				}
-				if (selection.to === selection.from) {
-					return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_BLOCK_SHORT');
-				}
-				const overlaps = this.draft.groups.some(group => group.from <= selection.to && selection.from <= group.to);
-				if (overlaps) {
-					return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_BLOCK_OVERLAP');
-				}
-				return this.getMessage(selection.from === 0 ? 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_BLOCK_WHOLE_CHAIN' : 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_BLOCK_PRECISION');
+				return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_BLOCK_SHORT');
 			},
 			// What the picked range is, in the names the chain gives its operands: the selection is a
 			// state of the window with no reading of its own, so this is what announces it.
@@ -2720,38 +3635,24 @@ this.BX = this.BX || {};
 					'#TO#': this.operandViews[selection.to].name
 				});
 			},
+			/**
+			 * The tooltip of a parenthesis of a group: the one word for what a click on it does. The
+			 * aria-label of the same button names the group and its bounds, because a reader of the
+			 * label has no cursor to point with; whoever sees the tooltip is already pointing at the
+			 * group and needs the action alone.
+			 */
+			ungroupHintText() {
+				return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_UNGROUP_HINT');
+			},
 			assembledFormula() {
 				return buildFormulaString(this.trimmedDraft);
 			},
 			preview() {
 				return evaluateFormulaDraft(this.trimmedDraft);
 			},
-			/**
-			 * What the preview warns about, or nothing at all. The model answers with the warnings of
-			 * the chain, and one more comes from the arithmetic itself: a sum that ran out of the range
-			 * of a double is an infinity, and the difference of two infinities is not a number at all.
-			 * Neither is a result to show as one, and to the reader it means what a non-numeric operand
-			 * means - the value is not a number.
-			 */
+			/** What the preview warns about, or nothing at all: the warnings are the model's own. */
 			previewWarningCode() {
-				if (this.preview.kind === PREVIEW_KIND.warning) {
-					return this.preview.code;
-				}
-				return this.preview.kind === PREVIEW_KIND.value && !Number.isFinite(this.preview.value) ? PREVIEW_WARNING.notANumber : null;
-			},
-			previewText() {
-				if (this.preview.kind === PREVIEW_KIND.dependsOnData) {
-					return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_PREVIEW_DEPENDS');
-				}
-				if (this.previewWarningCode !== null) {
-					return this.previewWarningCode === PREVIEW_WARNING.divByZero ? this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_WARNING_DIV_ZERO') : this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_WARNING_NAN');
-				}
-				return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_PREVIEW_RESULT', {
-					'#VALUE#': formatPreviewValue(this.preview.value)
-				});
-			},
-			isPreviewWarning() {
-				return this.previewWarningCode !== null;
+				return this.preview.kind === PREVIEW_KIND.warning ? this.preview.code : null;
 			},
 			/**
 			 * A guaranteed runtime error, so it is the only warning that blocks Apply: the preview
@@ -2774,23 +3675,6 @@ this.BX = this.BX || {};
 			hasSelectedSource() {
 				return main_core.Type.isStringFilled(this.modifierSource);
 			},
-			/**
-			 * Where a source pick lands right now. Modification opens on the source list, so the pick
-			 * target is implied there; both the list and the pick handler must read this one value.
-			 */
-			pickTarget() {
-				if (this.pickingFor !== null) {
-					return this.pickingFor;
-				}
-				const isModification = this.activeMode === EXPRESSION_BUILDER_MODES.modification;
-				return isModification && !this.hasSelectedSource ? 'modifier' : null;
-			},
-			isPickingModifierSource() {
-				return this.pickTarget === 'modifier';
-			},
-			isPickingOperand() {
-				return main_core.Type.isNumber(this.pickTarget);
-			},
 			modifierList() {
 				return this.hasSelectedSource ? getApplicableModifiers(this.modifierTypes) : [];
 			},
@@ -2802,37 +3686,14 @@ this.BX = this.BX || {};
 				return this.sourceChipLabel(this.modifierSource);
 			},
 			sourceChipAriaLabel() {
-				return this.hasSelectedSource ? this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_CHANGE_SOURCE_ARIA', {
-					'#SOURCE#': this.modifierSourceLabel
-				}) : this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_CHANGE_SOURCE');
+				return this.hasSelectedSource ? this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_CHANGE_VALUE_ARIA', {
+					'#VALUE#': this.modifierSourceLabel
+				}) : this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_CHANGE_VALUE');
 			},
 			// Named after the modifier itself, as the operation button is named after its operation: the
 			// chip is the value, and the menu behind it is how the value is changed.
 			modifierChipText() {
 				return this.selectedModifier ? this.getMessage(this.selectedModifier.labelKey) : '';
-			},
-			modifierMenuOptions() {
-				return {
-					bindElement: this.modifierMenuBindElement || this.getChipElement('modifierChip'),
-					width: 320,
-					// main.popup always gives the container role="dialog", so the menu needs its own name.
-					ariaLabel: this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_MENU_LABEL'),
-					// Its own trap, as for the operation menu: the window trap loops Tab inside the window
-					// and does not reach a layer opened on top of it. Closing returns the focus to the chip.
-					focusTrap: {
-						initialFocus: true,
-						restoreFocus: () => this.getChipElement('modifierChip')
-					},
-					autoHideHandler: this.shouldModifierMenuAutoHide,
-					items: this.modifierList.map(modifier => ({
-						id: `bizprocdesigner-expression-builder-modifier-${modifier.id}`,
-						title: this.getMessage(modifier.labelKey),
-						subtitle: this.getMessage(modifier.descriptionKey),
-						// A boolean is what makes the item a checkbox for the menu: it writes aria-checked.
-						isSelected: this.modifierId === modifier.id,
-						onClick: () => this.selectModifier(modifier.id)
-					}))
-				};
 			},
 			showModifierWarning() {
 				return this.hasSelectedSource && !isSourceTypeKnown(this.modifierTypes);
@@ -2870,10 +3731,68 @@ this.BX = this.BX || {};
 			formulaValueLabel() {
 				return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FORMULA_VALUE_LABEL');
 			},
+			// The value of the field shown beside the tree: only while the tree expresses none of it, and
+			// only in the mode such a value opens in.
+			showsUnexpressedValue() {
+				return this.isTreeFunctions && this.hasUnexpressedValue;
+			},
+			// Functions as a tree of slots, as opposed to the bare insertion of a call.
+			isTreeFunctions() {
+				return this.activeMode === EXPRESSION_BUILDER_MODES.functions && this.functionsMode === FUNCTIONS_MODE.tree;
+			},
+			isInsertFunctions() {
+				return this.activeMode === EXPRESSION_BUILDER_MODES.functions && this.functionsMode === FUNCTIONS_MODE.insert;
+			},
+			// Which calls offer no argument to add: what the catalog declares about them (`args: false`).
+			noArgumentFunctions() {
+				return this.functionItems.filter(item => item.acceptsArguments === false).map(item => item.title.toLowerCase());
+			},
+			// What stands in the open field of the tree; a slot that has not been typed into is empty.
+			editedTreeTerm() {
+				const node = this.editingTreePath === null ? null : getNodeAt(this.functionTree, this.editingTreePath);
+				return node?.kind === FN_NODE.term ? node.term : '';
+			},
+			treeFormula() {
+				return buildCallTreeString(this.functionTree);
+			},
 			/**
-			 * Whether the footer has anything to apply. Functions never have: the call goes into the
-			 * field on click, so the button of the footer stays in place and inactive there - a button
-			 * that comes and goes with the mode reads as a failure of the window.
+			 * Why the tree cannot be applied, in the words of what is missing. The same three answers the
+			 * chain gives about itself: a slot no one filled, a slot filled with something the workflow
+			 * parser does not read, and a formula past the length of the parse.
+			 */
+			treeBlockReason() {
+				if (isExpressibleTree(this.functionTree)) {
+					return '';
+				}
+				if (!isCompleteTree(this.functionTree)) {
+					return this.getMessage(this.hasUntypedTreeSlot ? 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_BLOCK_EMPTY' : 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_BLOCK_TERM');
+				}
+				return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_BLOCK_TOO_LONG');
+			},
+			// Tells the two ways a tree is unfinished apart: a slot nobody filled, or one filled with
+			// something that is not a term. The reason of the block names the one the user can act on.
+			hasUntypedTreeSlot() {
+				const hasEmpty = node => {
+					if (node.kind === FN_NODE.call) {
+						return node.args.some(hasEmpty);
+					}
+					return node.kind === FN_NODE.empty || !main_core.Type.isStringFilled(node.term?.trim());
+				};
+				return hasEmpty(this.functionTree);
+			},
+			/**
+			 * Whether the tree may take one more node. The ceiling is the one the reader of a saved value
+			 * holds to (see canGrowTree): a tree the window will not open is a tree it will not grow by
+			 * clicks either, the way the plus of the chain answers for its own ceiling.
+			 */
+			canGrowFunctionTree() {
+				return canGrowTree(this.functionTree);
+			},
+			/**
+			 * Whether the footer has anything to apply. The bare insertion of a call never has: the call
+			 * goes into the field on click, so the button of the footer stays in place and inactive there -
+			 * a button that comes and goes with the mode reads as a failure of the window. The tree does:
+			 * it owns the whole value, and the footer is what writes it.
 			 */
 			canApplyCurrent() {
 				if (this.activeMode === EXPRESSION_BUILDER_MODES.calculator) {
@@ -2882,7 +3801,18 @@ this.BX = this.BX || {};
 				if (this.activeMode === EXPRESSION_BUILDER_MODES.modification) {
 					return main_core.Type.isStringFilled(this.modifierExpression);
 				}
-				return false;
+				return this.isTreeFunctions && isExpressibleTree(this.functionTree);
+			},
+			/**
+			 * The element that explains why Apply is unavailable in the mode in hand, or none while the
+			 * button is available: the reason stands under the formula, and a reader that reaches the
+			 * disabled button is told which of the hints on screen is about it.
+			 */
+			applyBlockHintId() {
+				if (this.activeMode === EXPRESSION_BUILDER_MODES.calculator) {
+					return this.calcBlockReason ? CALC_BLOCK_HINT_ID : null;
+				}
+				return this.isTreeFunctions && this.treeBlockReason ? TREE_BLOCK_HINT_ID : null;
 			},
 			// What the mode in hand has assembled, whether or not it may be applied yet.
 			currentFormula() {
@@ -2892,24 +3822,10 @@ this.BX = this.BX || {};
 				if (this.activeMode === EXPRESSION_BUILDER_MODES.modification) {
 					return this.modifierExpression;
 				}
-				return '';
+				return this.isTreeFunctions ? this.treeFormula : '';
 			}
 		},
 		watch: {
-			previewText(text) {
-				if (this.canApplyCalculator) {
-					this.announceChainState(text);
-				}
-			},
-			// The reason confirmation is unavailable stands under the chain, and the chain is what has
-			// the focus while it is being filled: the reader hears the reason from here, on the same
-			// pause the preview is announced on. The two never stand together - a chain the preview can
-			// be computed for has no reason to show.
-			calcBlockReason(reason) {
-				if (main_core.Type.isStringFilled(reason)) {
-					this.announceChainState(reason);
-				}
-			},
 			showModifierWarning(shown) {
 				if (shown) {
 					ui_a11y.LiveAnnouncer.announce(this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_UNKNOWN_TYPE_WARNING'));
@@ -2940,14 +3856,6 @@ this.BX = this.BX || {};
 					this.$emit('apply', formula);
 				}
 			},
-			pickTarget(target) {
-				this.scheduleButtonsAriaSync();
-
-				// Entering the source list is what the sources are collected for, see ensureSourcesLoaded.
-				if (target !== null) {
-					void this.ensureSourcesLoaded();
-				}
-			},
 			/**
 			 * Why the picked range cannot be grouped is told the same way the chain tells why it cannot
 			 * be applied: on the same pause, through the same channel. The selection itself is announced
@@ -2959,13 +3867,22 @@ this.BX = this.BX || {};
 					this.announceChainState(reason);
 				}
 			},
+			/**
+			 * The reason confirmation is unavailable stands under the chain, and the chain is what has
+			 * the focus while it is being filled: the reader hears the reason from here, on the same
+			 * pause the rest of what the chain says about itself is announced on. The same change moves
+			 * the hint the disabled button points at, hence the sync beside it.
+			 */
+			calcBlockReason: ['scheduleButtonsAriaSync', 'announceBlockReason'],
+			// The tree says why it cannot be applied the same way the chain does: the same channel, the
+			// same pause, and the same hint the disabled button of the footer points at.
+			treeBlockReason: ['scheduleButtonsAriaSync', 'announceBlockReason'],
 			// The chain re-creates its buttons whenever it grows, shrinks or changes what a sign says.
 			draft: 'scheduleButtonsAriaSync',
 			editingOperand: ['scheduleButtonsAriaSync', 'syncOperandDocumentListeners'],
 			openSignIndex: 'scheduleButtonsAriaSync',
 			isSelectingGroup: 'scheduleButtonsAriaSync',
-			groupSelection: 'scheduleButtonsAriaSync',
-			isModifierMenuShown: 'scheduleButtonsAriaSync'
+			groupSelection: 'scheduleButtonsAriaSync'
 		},
 		created() {
 			this.prefillFromValue(this.initialValue);
@@ -2975,11 +3892,26 @@ this.BX = this.BX || {};
 			// currentFormula. Non-reactive, as everything the template does not draw.
 			// The empty formula of the functions mode is one of them: that mode assembles nothing (see
 			// currentFormula), so a visit to it and back is no edit of the value.
-			this.prefilledFormulas = new Set(['', this.assembledFormula, this.modifierExpression]);
+			this.prefilledFormulas = new Set(['', this.assembledFormula, this.modifierExpression, this.treeFormula]);
 			this.isFormulaTouched = false;
 			this.isDestroyed = false;
 			// Not in data(): a promise is no part of the render state, see ensureSourcesLoaded.
 			this.sourcesPromise = null;
+			// Neither is the dialog of the list open right now, see pickFromList: the template draws
+			// none of it, and a dialog in reactive state would be wrapped into a proxy its own private
+			// fields do not survive.
+			this.openedPicker = null;
+			// The same for the dialog of the picker of the host, which the window does not own: what it
+			// holds is the way to close it, see pickSourceValue.
+			this.closeHostPicker = null;
+			// Neither is the tooltip of a group parenthesis nor the parenthesis it stands by: the
+			// template draws neither, and raising the tooltip must not re-render the chain, see
+			// showUngroupHint.
+			this.ungroupHintPopup = null;
+			this.hintedBracketElement = null;
+			// Neither is the map of the tree nodes, filled by the nodes themselves and read only to move
+			// the focus, see registerTreeNode.
+			this.treeNodeElements = new Map();
 			// Neither is the map of the chain elements: the template does not draw it and nothing
 			// re-renders by it, see registerChainElement. The ref functions that fill it are kept the
 			// same way and for the same reason, see chainElementRef.
@@ -3005,15 +3937,8 @@ this.BX = this.BX || {};
 					ui_a11y.LiveAnnouncer.announce(text);
 				}
 			}, 400, this);
-			void this.loadFunctions();
-			// The watcher of pickTarget never sees the value the component was created with, and a host
-			// that fixes mode="modification" opens on the source list from the very first frame: the entry
-			// the watcher waits for has already happened. Here and not an immediate watcher - that call
-			// would run before the body above and lose its memo to sourcesPromise = null, asking the
-			// provider a second time on the first entry into the list.
-			if (this.pickTarget !== null) {
-				void this.ensureSourcesLoaded();
-			}
+			// Not in data(): a promise is no part of the render state, see ensureSourcesLoaded.
+			this.functionsPromise = this.loadFunctions();
 		},
 		mounted() {
 			this.syncButtonsAria();
@@ -3021,12 +3946,24 @@ this.BX = this.BX || {};
 		beforeUnmount() {
 			this.isDestroyed = true;
 			this.setOperandDocumentListeners(false);
+			// The list of the standard selector stands outside the markup of the window, so the window
+			// going away leaves it in the document - holding the answer of a pick nobody waits for any
+			// more, and through it this very component. Hiding it is the way it ends: the dialog
+			// destroys itself on hide and the promise is answered there, see EntityPicker.pickOne.
+			this.openedPicker?.hide();
+			// The dialog of the picker of the host stands outside the window just the same, and the
+			// window is the one that opened it: closing it is what ends that pick, see pickSourceValue.
+			this.closeHostPicker?.();
+			// The tooltip of a parenthesis stands outside the markup of the window too, and nothing is
+			// left to take it off the screen once the chain is gone.
+			this.hideUngroupHint();
 			// The markup of the chain is gone, what it filled is not: the elements of its places, the
 			// ref functions filling them, the views kept for them and the lists of sources those were
 			// built from live on for as long as anything holds the component - the debounced
 			// announcement waiting out its pause among such holders.
 			this.chainElements.clear();
 			this.chainElementSetters.clear();
+			this.treeNodeElements.clear();
 			this.operandViewMemo = new Map();
 			this.operandViewMemoKey = null;
 			this.operandViewMemoSources = null;
@@ -3041,11 +3978,11 @@ this.BX = this.BX || {};
 			 * aria-haspopup is "menu" because ui.system.menu gives its popup role="menu" and every item
 			 * inside it role="menuitem": what opens is a menu, and the reader has to name it as one.
 			 *
-			 * The signs of the chain and the modifier chip go the same way even though both are own
-			 * markup: ui.system.menu stamps the same two attributes on its trigger and rolls them back
-			 * when the menu is destroyed, which would strip a value a template binding believes it has already
-			 * written. Writing them after every state change repairs that. A node absent from the
-			 * current mode is a no-op here (Dom.attr ignores a nil node).
+			 * The signs of the chain go the same way even though they are own markup: ui.system.menu
+			 * stamps the same two attributes on its trigger and rolls them back when the menu is
+			 * destroyed, which would strip a value a template binding believes it has already written.
+			 * Writing them after every state change repairs that. A node absent from the current mode is
+			 * a no-op here (Dom.attr ignores a nil node).
 			 */
 			syncButtonsAria() {
 				// The whole chain and not the open sign alone: a sign the menu has left, and a sign that
@@ -3055,22 +3992,27 @@ this.BX = this.BX || {};
 					main_core.Dom.attr(signEl, 'aria-haspopup', 'menu');
 					main_core.Dom.attr(signEl, 'aria-expanded', this.openSignIndex === sign.index ? 'true' : 'false');
 				}
-				const modifierEl = this.getChipElement('modifierChip');
-				main_core.Dom.attr(modifierEl, 'aria-haspopup', 'menu');
-				main_core.Dom.attr(modifierEl, 'aria-expanded', this.isModifierMenuShown ? 'true' : 'false');
 
-				// Every source button carries the same text, so each one is named after its own operand.
-				for (const operand of this.operandViews) {
-					main_core.Dom.attr(this.pickSourceElement(operand.index), 'aria-label', this.pickSourceLabel(operand.name));
-				}
-
-				// The reason the chain cannot grow any further stands under the button; a reader that
-				// reaches a disabled button gets the reason with it.
-				main_core.Dom.attr(this.addOperandElement(), 'aria-describedby', this.addOperandBlockReason ? ADD_OPERAND_LIMIT_HINT_ID : null);
-
-				// Same for the range that cannot be grouped: the reason stands under the button that is
-				// disabled by it, and a reader that reaches the button is told which one it is.
+				// The reason the range cannot be grouped stands under the button that is disabled by it,
+				// and a reader that reaches the button is told which one it is.
 				main_core.Dom.attr(this.groupConfirmElement(), 'aria-describedby', this.groupBlockReason ? GROUP_BLOCK_HINT_ID : null);
+
+				// The same for the button of the footer: it is disabled by the state of the formula, and
+				// the reason for that stands under the formula, see applyBlockHintId.
+				main_core.Dom.attr(this.applyElement(), 'aria-describedby', this.applyBlockHintId);
+
+				// The list of functions is the standard selector of the product, and that is a dialog:
+				// the button that opens one says so, the way the chip of the modifier does. Written here
+				// and not in the template for the reason the rest of this method exists - UiButton builds
+				// its own button imperatively.
+				main_core.Dom.attr(this.insertFunctionElement(), 'aria-haspopup', 'dialog');
+			},
+			// What the chain says about itself when it refuses to be confirmed: read out on the pause,
+			// through the channel the rest of it speaks on, see announceChainState.
+			announceBlockReason(reason) {
+				if (main_core.Type.isStringFilled(reason)) {
+					this.announceChainState(reason);
+				}
 			},
 			/**
 			 * The views kept from the previous state of the chain, or none at all when that state is
@@ -3125,6 +4067,11 @@ this.BX = this.BX || {};
 			 * instead. A function ref is called with null on unmount, which is what keeps a shrunken
 			 * chain from leaving the element of a gone operand behind - and the ref function of that
 			 * place goes with it, so both maps of the chain shrink as the chain does.
+			 *
+			 * A kind is one place of the template, never one role of the chain drawn in two places: the
+			 * null of an unmount names no node, and it arrives after the node that took the same place
+			 * in the chain has registered, so two places sharing a kind would have the leaving node take
+			 * the record of the standing one with it.
 			 */
 			registerChainElement(kind, index, element) {
 				const key = `${kind}:${index}`;
@@ -3152,30 +4099,59 @@ this.BX = this.BX || {};
 				}
 				return setElement;
 			},
+			/**
+			 * Where a node of the tree is put down and taken away. A node is addressed by the path it
+			 * stands at, the same address its every action carries, and it registers its own button
+			 * because the tree draws itself recursively and nothing outside it holds a ref to a node.
+			 */
+			registerTreeNode(path, element) {
+				const key = this.treeNodeKey(path);
+				if (main_core.Type.isNil(element)) {
+					this.treeNodeElements.delete(key);
+					return;
+				}
+				this.treeNodeElements.set(key, element);
+			},
+			treeNodeKey(path) {
+				return path.join(',');
+			},
+			/**
+			 * The focus onto the node standing at the path, once the tree has been redrawn. Every change
+			 * of the tree destroys the button it was made by - the cross of a slot, the cross of a call,
+			 * the button that picked a source - and without this the focus would fall back to the body,
+			 * the way the chain never lets it (see focusOperandChip).
+			 */
+			focusTreeNode(path) {
+				void this.$nextTick(() => {
+					this.treeNodeElements.get(this.treeNodeKey(path))?.focus();
+				});
+			},
 			chainElement(kind, index) {
 				return main_core.Type.isNumber(index) ? this.chainElements.get(`${kind}:${index}`) ?? null : null;
 			},
 			// The sign of the chain is the trigger of the operation menu: a control of its own, so the
-			// menu names itself after it, stamps it and gives the focus back to it.
+			// menu names itself after it, stamps it and gives the focus back to it. A rounding draws the
+			// sign of its gap inside the closing pair of its call, so a gap stands under one of the two
+			// kinds - never both at once, and every gap under whichever one draws it now.
 			signElement(index) {
-				return this.chainElement('sign', index);
+				return this.chainElement('sign', index) ?? this.chainElement('round-sign', index);
 			},
 			operandChipElement(index) {
 				return this.chainElement('chip', index)?.getTriggerElement?.() ?? null;
 			},
-			pickSourceElement(index) {
-				return this.chainElement('pick-source', index)?.button?.getContainer?.() ?? null;
-			},
 			// Not elements of the chain and so not in its map: the buttons stand under the chain and
 			// there is one of each. Their markup is built imperatively, hence the walk to the container.
-			addOperandElement() {
-				return this.$refs.addOperandButton?.button?.getContainer?.() ?? null;
-			},
 			groupStartElement() {
 				return this.$refs.groupStartButton?.button?.getContainer?.() ?? null;
 			},
 			groupConfirmElement() {
 				return this.$refs.groupConfirmButton?.button?.getContainer?.() ?? null;
+			},
+			applyElement() {
+				return this.$refs.applyButton?.button?.getContainer?.() ?? null;
+			},
+			insertFunctionElement() {
+				return this.$refs.insertFunctionButton?.button?.getContainer?.() ?? null;
 			},
 			// The field of the open operand and the row it lives in: there is at most one of each.
 			openOperandField() {
@@ -3196,14 +4172,6 @@ this.BX = this.BX || {};
 			closeOperationMenu() {
 				this.openSignIndex = null;
 			},
-			showModifierMenu() {
-				this.modifierMenuBindElement = this.getChipElement('modifierChip');
-				this.isModifierMenuShown = true;
-			},
-			closeModifierMenu() {
-				this.isModifierMenuShown = false;
-				this.modifierMenuBindElement = null;
-			},
 			pickSourceLabel(operandLabel) {
 				return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_PICK_SOURCE_ARIA', {
 					'#OPERAND#': operandLabel
@@ -3211,9 +4179,6 @@ this.BX = this.BX || {};
 			},
 			shouldOperationMenuAutoHide(event) {
 				return this.shouldMenuAutoHide('operationMenu', event);
-			},
-			shouldModifierMenuAutoHide(event) {
-				return this.shouldMenuAutoHide('modifierMenu', event);
 			},
 			/**
 			 * Outside click closes an in-window menu, as the default handler of ui.system.menu does, but
@@ -3231,35 +4196,12 @@ this.BX = this.BX || {};
 				popupInstance?.getFocusTrap?.()?.setRestoreFocus(false);
 				return true;
 			},
-			focusSourceSearch() {
-				void this.$nextTick(() => {
-					this.$refs.sourceList?.focusSearch();
-				});
-			},
-			// Leaving the source list drops the focused row from the DOM: put the focus on the control
-			// that received the pick, so it does not fall back to the body.
-			focusPickTarget(target) {
-				void this.$nextTick(() => {
-					if (main_core.Type.isNumber(target)) {
-						// A pick folds the operand back into its chip (see applyPickedSource), while
-						// leaving the list with the Back button keeps its field open.
-						if (this.editingOperand === target) {
-							this.openOperandField()?.focus();
-						} else {
-							this.operandChipElement(target)?.focus();
-						}
-						return;
-					}
-					if (target === 'modifier') {
-						this.getChipElement('sourceChip')?.focus();
-					}
-				});
-			},
 			async loadFunctions() {
 				this.isLoadingFunctions = true;
 				this.hasFunctionsError = false;
 				try {
 					this.functionItems = await loadFunctionItems();
+					this.functionsLoaded = true;
 				} catch {
 					// The reason is already in the console (see loadFunctionItems); here it only has to
 					// become a state the list can show instead of a plain "nothing found".
@@ -3269,13 +4211,11 @@ this.BX = this.BX || {};
 				}
 			},
 			/**
-			 * Sources are asked of the provider when the source list is first shown - on the entry into
-			 * it, or at once for a window a host created in Modification mode, which opens on that list -
-			 * and not before: collecting is worth a walk of the host's own - the schema of a workflow, a
-			 * request for the fields of a document. Memoized by the promise, so re-entering the list asks
-			 * nothing twice, and a pick right after the entry waits for the same collection. A host that
-			 * gave the sections outright has nothing to ask for, and a host that gave neither input has
-			 * no one to ask.
+			 * Sources are asked of the provider when a source is first picked and not before: collecting
+			 * is worth a walk of the host's own - the schema of a workflow, a request for the fields of a
+			 * document - and a window nobody picks a source in never pays for it. Memoized by the
+			 * promise, so a second pick asks nothing twice. A host that gave the sections outright has
+			 * nothing to ask for, and a host that gave neither input has no one to ask.
 			 */
 			async ensureSourcesLoaded() {
 				if (this.sourceSections !== null || !main_core.Type.isFunction(this.sourcesProvider)) {
@@ -3307,25 +4247,24 @@ this.BX = this.BX || {};
 				try {
 					let answer = this.sourcesProvider();
 
-					// Walks the stages of the answer: every one either hands the whole set over or shows
-					// what it has and points at the next. A provider answering at once is no loading at
-					// all — the indicator belongs to the wait, and a synchronous answer has none to show.
+					// Walks the stages of the answer: every one either hands the whole set over or
+					// publishes what it has and points at the next. What a stage published is read by
+					// the chips right away - the pick itself waits for the last stage, see
+					// ensureSourcesLoaded.
 					for (;;) {
 						if (main_core.Type.isPlainObject(answer) && answer.pending instanceof Promise) {
 							// The rest is kept observed before the ready sections are checked: accept()
 							// throws on an answer that is no list, and the await below is then never
 							// reached, so a rejection of the rest would land in the console as unhandled
-							// instead of in the failure state of the list. The sink changes nothing about
-							// where the failure goes — the same promise is awaited below, and its
-							// rejection travels to the catch of this method.
+							// instead of in the failure state. The sink changes nothing about where the
+							// failure goes - the same promise is awaited below, and its rejection travels
+							// to the catch of this method.
 							answer.pending.catch(() => null);
 							accept(answer.sections);
-							this.isLoadingSources = true;
 							answer = await answer.pending;
 							continue;
 						}
 						if (answer instanceof Promise) {
-							this.isLoadingSources = true;
 							answer = await answer;
 							continue;
 						}
@@ -3333,12 +4272,10 @@ this.BX = this.BX || {};
 						return;
 					}
 				} catch (error) {
-					// The list shows a state of its own for this, instead of passing the failure off as a
-					// host with nothing to offer; the reason stays traceable in the console.
+					// The window shows a state of its own for this, instead of passing the failure off
+					// as a host with nothing to offer; the reason stays traceable in the console.
 					console.error('expression builder: failed to collect the sources', error);
 					this.hasSourcesError = true;
-				} finally {
-					this.isLoadingSources = false;
 				}
 			},
 			/**
@@ -3354,19 +4291,13 @@ this.BX = this.BX || {};
 			 */
 			prefillFromValue(value) {
 				const recognized = recognizeFieldValue(value);
-				if (recognized.kind === 'reference' && recognized.modifier) {
-					this.currentMode = EXPRESSION_BUILDER_MODES.modification;
-					this.modifierSource = `{=${recognized.object}:${recognized.field}}`;
-					this.modifierSourceTypes = {
-						type: null,
-						baseType: null
-					};
-					this.modifierId = matchModifierId(recognized.modifier);
-				} else if (recognized.kind === 'reference') {
-					// The reference goes in canonical, the way it will be stored, and into the operand
-					// the modes share, the one of index zero.
-					this.currentMode = EXPRESSION_BUILDER_MODES.calculator;
-					this.draft = setOperand(this.draft, 0, `{=${recognized.object}:${recognized.field}}`);
+				if (recognized.kind === 'reference') {
+					this.prefillFromReference(recognized);
+				} else if (recognized.kind === 'function' && recognized.tree !== null) {
+					// A call the constructor expresses opens as the tree of it; one it does not comes with
+					// no tree at all, and the mode opens empty over a value it rewrites with nothing.
+					this.currentMode = EXPRESSION_BUILDER_MODES.functions;
+					this.functionTree = recognized.tree;
 				} else if (recognized.kind === 'draft' && isExpressibleChain(recognized.draft)) {
 					this.currentMode = EXPRESSION_BUILDER_MODES.calculator;
 					this.draft = recognized.draft;
@@ -3374,10 +4305,41 @@ this.BX = this.BX || {};
 					// Only with nothing saved yet: a formula already built is what the user left here.
 					// The bound source goes into the operand the modes share, the one of index zero.
 					this.draft = setOperand(this.draft, 0, this.boundSource);
+					this.functionTree = termNode(this.boundSource);
 				}
 				if (this.isModifierSourceFixed && !main_core.Type.isStringFilled(this.modifierSource)) {
 					this.modifierSource = this.boundSource;
 				}
+
+				// A value the tree does not express - a hand-written expression, a call nested deeper than
+				// the constructor reaches - is still the value of the field, and the mode shows it beside
+				// the empty tree instead of leaving the user in front of a blank one. Nothing rewrites it:
+				// the tree assembles a formula of its own, and until it does the footer has nothing to
+				// apply (see canApplyCurrent).
+				this.hasUnexpressedValue = recognized.kind === 'raw' || recognized.kind === 'function' && recognized.tree === null || recognized.kind === 'draft' && !isExpressibleChain(recognized.draft);
+			},
+			/**
+			 * A saved reference, laid out over the modes. It goes in canonical, the way it will be stored,
+			 * and into every mode at once: the value of the field is the value whatever is done to it, so
+			 * a mode entered afterwards finds it already there instead of an empty slot. The modifier is
+			 * the one thing that stays with its own mode - it is the transformation and not the value -
+			 * and it is what decides which mode the window opens on.
+			 */
+			prefillFromReference(recognized) {
+				const reference = `{=${recognized.object}:${recognized.field}}`;
+				this.currentMode = recognized.modifier ? EXPRESSION_BUILDER_MODES.modification : EXPRESSION_BUILDER_MODES.calculator;
+				this.draft = setOperand(this.draft, 0, reference);
+				this.functionTree = termNode(reference);
+				this.modifierSource = reference;
+				// The types come from the host: it knows them for the value it opened the window over,
+				// while the lists of the window are collected on the first pick of a source. A host that
+				// passes none leaves the type unknown, and the mode says so itself - see
+				// showModifierWarning.
+				this.modifierSourceTypes = {
+					type: this.initialValueTypes?.type ?? null,
+					baseType: this.initialValueTypes?.baseType ?? null
+				};
+				this.modifierId = recognized.modifier ? matchModifierId(recognized.modifier) : null;
 			},
 			modeDesign(modeId) {
 				return this.activeMode === modeId ? ui_system_chip_vue.ChipDesign.Filled : ui_system_chip_vue.ChipDesign.TintedNoAccent;
@@ -3403,6 +4365,31 @@ this.BX = this.BX || {};
 					return value;
 				}
 				return this.findLoadedSourceItem(value)?.title ?? value;
+			},
+			/**
+			 * What the button of the operand does, as its accessible name - and whether the operand
+			 * carries one at all.
+			 *
+			 * The number of decimals carries none: it is the second argument of the rounding and goes
+			 * away with it, by the button behind the closing parenthesis. The first operand carries one
+			 * that clears the value: the chain starts with it and never stands without one, so its slot
+			 * stays where it is and only what fills it goes - and while it is empty there is nothing to
+			 * clear and no button either. The rest are taken out of the chain whole, and keep the button
+			 * even while empty: an empty operand blocks confirmation, and with nothing to remove it with
+			 * the chain would be stuck.
+			 */
+			operandRemoveLabel(index, name, isRoundArgument, isFilled) {
+				if (isRoundArgument) {
+					return '';
+				}
+				if (index === 0) {
+					return isFilled ? this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OPERAND_CLEAR', {
+						'#OPERAND#': name
+					}) : '';
+				}
+				return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OPERAND_REMOVE', {
+					'#OPERAND#': name
+				});
 			},
 			/**
 			 * How one operand shows up in the chain. What it is called follows the sign on its left: the
@@ -3438,12 +4425,21 @@ this.BX = this.BX || {};
 					pickSourceTestId: `bizprocdesigner-expression-builder-pick-source-${index}`,
 					chipParts: describeOperandParts(value),
 					chipAriaLabel: this.chipAriaLabel(index, name, readableValue, isFilled),
-					// An empty operand has a remove button as well: it blocks confirmation while it
-					// stands in the chain, and with nothing to remove it with the chain would be stuck.
-					removeLabel: this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OPERAND_REMOVE', {
-						'#OPERAND#': name
-					})
+					removeLabel: this.operandRemoveLabel(index, name, isRoundArgument, isFilled)
 				};
+			},
+			// The sign of a gap, for the rounding drawn away from it: its button stands after the closing
+			// parenthesis of the call, while the gap itself carries the comma of the arguments.
+			signAt(signIndex) {
+				return signIndex === null ? null : this.signViews[signIndex] ?? null;
+			},
+			/**
+			 * Takes the rounding off, leaving the value it rounded: the number of decimals is the second
+			 * argument of the call and belongs to it, so it goes away together with the sign. Removing
+			 * that argument is what does both - the shrink takes the sign along, see removeOperand.
+			 */
+			removeRoundAt(signIndex) {
+				this.removeOperandAt(signIndex + 1);
 			},
 			/**
 			 * The caption above the field of the operand. Named by its place in the chain and numbered
@@ -3472,14 +4468,17 @@ this.BX = this.BX || {};
 			/**
 			 * The name of the chip. In the selection mode it is a toggle that takes the operand into the
 			 * range, so it is named after that and not after opening the operand for editing; the value
-			 * is left out of the name there - what the range is picked by is the place in the chain.
+			 * is left out of the name there - what the range is picked by is the place in the chain. The
+			 * number of decimals of a rounding is picked by no click of its own (see isRoundPrecision),
+			 * so there it is named and nothing more: it is shown picked with the value it rounds, and a
+			 * name promising a pick would promise what the chip does not do.
 			 *
 			 * The value in the name is the readable one and not the canonical one the chip shows: the
 			 * reader of the screen is told the title of the field, see sourceChipLabel.
 			 */
 			chipAriaLabel(index, name, readableValue, isFilled) {
 				if (this.isSelectingGroup) {
-					return this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_PICK_ARIA', {
+					return this.isRoundPrecision(index) ? name : this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_PICK_ARIA', {
 						'#OPERAND#': name
 					});
 				}
@@ -3512,98 +4511,104 @@ this.BX = this.BX || {};
 				return views;
 			},
 			/**
-			 * The group whose own chain the sign belongs to, or none for a sign of the chain of the
-			 * whole formula. The gap at the last operand of a range is not inside it: that one joins
-			 * the range to the rest of the formula.
+			 * Whether the rounding standing right after the group takes that whole group as its
+			 * argument. Such a call puts its own parentheses on both boundaries of the range, so the
+			 * group draws none of its own: one pair carries both roles at once, it is named after the
+			 * group, and taking the group off narrows the rounding to the one value the range ends with.
+			 * The chain draws as many pairs as the string carries, so the rule of the assembly is asked
+			 * of the assembly itself (see omitsGroupParens) and not kept here as a second copy of it.
 			 */
-			groupAroundSign(signIndex) {
-				return this.draft.groups.find(group => {
-					return group.from <= signIndex && signIndex < group.to;
-				}) ?? null;
-			},
-			/**
-			 * Whether the parentheses of the group are left out of the assembled string, and then the
-			 * parentheses of a rounding call stand on both boundaries of the range instead. The chain
-			 * draws as many pairs as the string carries, so the rule of the assembly is asked of the
-			 * assembly itself (see omitsGroupParens) and not kept here as a second copy of it.
-			 */
-			isGroupBracketDropped(group) {
+			isGroupRounded(group) {
 				return omitsGroupParens(this.draft, group);
 			},
 			/**
-			 * The parentheses standing right before an operand: the calls of the chain of the whole
-			 * formula, which begins at its first operand, and then everything the group starting here
-			 * opens.
+			 * Where the argument of the rounding standing on this gap begins. A rounding closes into its
+			 * call the one term right before it (see assembleChain): the group ending on that gap, if
+			 * there is one; otherwise the operand itself - and where that operand is already the result
+			 * of a rounding, the term begins where that earlier call does.
 			 */
-			openBrackets(index) {
-				const brackets = index === 0 ? this.chainRoundOpenings() : [];
-				const groupIndex = this.draft.groups.findIndex(group => group.from === index);
-				return groupIndex >= 0 ? [...brackets, ...this.groupOpenings(groupIndex)] : brackets;
+			roundArgumentStart(signIndex) {
+				const rounded = this.groupEndingAt(signIndex);
+				if (rounded !== null) {
+					return rounded.from;
+				}
+				let start = signIndex;
+				while (start > 0 && this.draft.signs[start - 1] === CALC_OP.round) {
+					start -= 1;
+					const inner = this.groupEndingAt(start);
+					if (inner !== null) {
+						return inner.from;
+					}
+				}
+				return start;
+			},
+			// The group whose range ends on this gap, if the chain holds one.
+			groupEndingAt(index) {
+				return this.draft.groups.find(group => group.to === index) ?? null;
 			},
 			/**
-			 * The calls of the chain of the whole formula, all opening on its first operand: such a call
-			 * takes the prefix accumulated so far as its first argument, so the leftmost rounding sign
-			 * is the innermost call - hence the walk from the tail. A sign inside a group belongs to the
-			 * chain of that group and opens on the first operand of that one instead.
+			 * The parentheses standing right before an operand: what the group starting here opens, and
+			 * inside it the calls whose argument begins here. A group encloses such a call: the argument
+			 * of the call is a range that starts where the group starts and ends no further than it does
+			 * - and a call that takes the whole group instead is the one pair of the two (see
+			 * roundOpeningsAt), so the order never puts a group inside its own call.
 			 */
-			chainRoundOpenings() {
+			openBrackets(index) {
+				const groupIndex = this.draft.groups.findIndex(group => group.from === index);
+				const brackets = groupIndex >= 0 ? this.groupOpenings(groupIndex) : [];
+				return [...brackets, ...this.roundOpeningsAt(index)];
+			},
+			/**
+			 * The calls opening on this operand, outermost first: a rounding over a rounded value begins
+			 * where the earlier call does, so of two calls starting on one operand the later sign is the
+			 * outer one - hence the walk from the tail.
+			 */
+			roundOpeningsAt(index) {
 				const brackets = [];
 				for (let signIndex = this.draft.signs.length - 1; signIndex >= 0; signIndex--) {
-					if (this.draft.signs[signIndex] === CALC_OP.round && this.groupAroundSign(signIndex) === null) {
-						brackets.push(this.roundBracket(signIndex, true));
+					if (this.draft.signs[signIndex] !== CALC_OP.round || this.roundArgumentStart(signIndex) !== index) {
+						continue;
 					}
+
+					// A call taking a whole group as its argument puts its parentheses on the boundaries
+					// of that range, and the group draws none of its own: that one pair carries the role
+					// and the name of the group parenthesis (see groupOpenings).
+					const group = this.draft.groups.findIndex(item => item.to === signIndex);
+					brackets.push(group >= 0 && this.isGroupRounded(this.draft.groups[group]) ? this.groupBracket(group, true, signIndex) : this.roundBracket(signIndex, true));
 				}
 				return brackets;
 			},
 			/**
-			 * What opens on the first operand of a group: its own parenthesis, and after it the calls of
-			 * the chain inside it, outermost first for the same reason. Where the parentheses of the
-			 * group are dropped, the outermost of those calls is the one standing on its boundaries, and
-			 * it takes the role and the name of the group parenthesis with it.
+			 * What opens on the first operand of a group: its own parenthesis, unless a rounding right
+			 * after the group already put a pair on the very same boundaries - that pair is drawn by
+			 * roundOpeningsAt and carries the name of the group parenthesis.
 			 */
 			groupOpenings(groupIndex) {
 				const group = this.draft.groups[groupIndex];
-				const isDropped = this.isGroupBracketDropped(group);
-				const brackets = isDropped ? [] : [this.groupBracket(groupIndex, true)];
-				for (let signIndex = group.to - 1; signIndex >= group.from; signIndex--) {
-					if (this.draft.signs[signIndex] !== CALC_OP.round) {
-						continue;
-					}
-					brackets.push(isDropped && signIndex === group.to - 1 ? this.groupBracket(groupIndex, true) : this.roundBracket(signIndex, true));
-				}
-				return brackets;
+				return this.isGroupRounded(group) ? [] : [this.groupBracket(groupIndex, true)];
 			},
 			/**
-			 * The parentheses standing right after an operand: the group whose range ends here, and the
-			 * rounding call whose second argument this operand is. Both at once means the parentheses of
-			 * the group are dropped and the call stands on its boundaries - one pair and not two, the
-			 * one that takes the group off. Two drawn pairs never meet here: a group ending on the
-			 * argument of a rounding is not canonical (see isCanonicalDraft), and a group ending right
-			 * before it has its own parentheses dropped by that very sign.
+			 * The parentheses standing right after an operand: the rounding call whose number of decimal
+			 * places this operand is, and around it the group whose range ends here - the closing order
+			 * of what openBrackets opens. A call closes one operand past the range it took, the number
+			 * of decimals being the last thing inside it, so a group the call takes whole ends on the
+			 * operand before this one and its closing half is that very parenthesis of the call - the
+			 * one the group is taken off by, drawn in the place the assembly puts it.
 			 */
 			closeBrackets(index) {
 				const brackets = [];
+				const roundSignIndex = index > 0 && this.draft.signs[index - 1] === CALC_OP.round ? index - 1 : null;
+				if (roundSignIndex !== null) {
+					const rounded = this.draft.groups.findIndex(group => {
+						return group.to === roundSignIndex && this.isGroupRounded(group);
+					});
+					brackets.push(rounded >= 0 ? this.groupBracket(rounded, false, roundSignIndex) : this.roundBracket(roundSignIndex, false));
+				}
 				const groupIndex = this.draft.groups.findIndex(group => group.to === index);
-				const isDropped = groupIndex >= 0 && this.isGroupBracketDropped(this.draft.groups[groupIndex]);
-				if (groupIndex >= 0 && !isDropped) {
+				if (groupIndex >= 0 && !this.isGroupRounded(this.draft.groups[groupIndex])) {
 					brackets.push(this.groupBracket(groupIndex, false));
 				}
-				if (index > 0 && this.draft.signs[index - 1] === CALC_OP.round) {
-					brackets.push(isDropped ? this.groupBracket(groupIndex, false) : this.roundBracket(index - 1, false));
-				}
 				return brackets;
-			},
-			/**
-			 * Whether the group is what limits a rounding: a rounding sign stands on one of the gaps
-			 * inside the range, so the call it opens begins at the head of that range and not at the
-			 * head of the formula. Taking such a group off hands the whole prefix back to the rounding,
-			 * and that is what the control is named after.
-			 *
-			 * A group that starts the chain limits nothing: the call begins at the first operand with the
-			 * group and without it alike, so taking it off leaves the reach of the rounding as it was.
-			 */
-			groupLimitsRound(group) {
-				return group.from > 0 && this.draft.signs.slice(group.from, group.to).includes(CALC_OP.round);
 			},
 			// How many roundings the chain carries: a change that leaves the groups alone can still take
 			// one of them away, see removeOperandAt.
@@ -3613,18 +4618,19 @@ this.BX = this.BX || {};
 			/**
 			 * A parenthesis of a group: a control that takes its own group off, named after the place of
 			 * that group in the chain - the chain can hold several groups, and a name shared by all of
-			 * them would leave a reader with no way to tell which one is being taken off. A group
-			 * holding a rounding is named by what taking it off leads to and not by the action alone:
-			 * the rounding is about to reach the whole formula to its left.
+			 * them would leave a reader with no way to tell which one is being taken off. A group a
+			 * rounding takes whole is named by what taking it off leads to and not by the action alone:
+			 * the rounding is about to narrow to the one value the range ends with.
 			 */
-			groupBracket(groupIndex, isOpening) {
+			groupBracket(groupIndex, isOpening, roundSignIndex = null) {
 				const group = this.draft.groups[groupIndex];
 				const side = isOpening ? 'open' : 'close';
-				const labelKey = this.groupLimitsRound(group) ? 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_UNGROUP_ROUND_ARIA' : 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_UNGROUP_ARIA';
+				const labelKey = this.isGroupRounded(group) ? 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_UNGROUP_ROUND_ARIA' : 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_UNGROUP_ARIA';
 				return {
 					key: `group-${side}-${groupIndex}`,
 					text: isOpening ? '(' : ')',
 					isGroup: true,
+					roundSignIndex,
 					ariaLabel: this.getMessage(labelKey, {
 						'#NUMBER#': String(groupIndex + 1),
 						'#FROM#': this.operandName(group.from, false),
@@ -3648,6 +4654,7 @@ this.BX = this.BX || {};
 					isGroup: false,
 					ariaLabel: null,
 					ungroupAt: null,
+					roundSignIndex: signIndex,
 					testId: `bizprocdesigner-expression-builder-round-${side}-${signIndex}`
 				};
 			},
@@ -3659,29 +4666,31 @@ this.BX = this.BX || {};
 				ui_a11y.LiveAnnouncer.announce(this.currentModeHint);
 			},
 			/**
-			 * What no mode carries into the next one: the source list is entered for the mode that
-			 * opened it, and the open operand and the picked range are of the chain, which is out of
-			 * reach everywhere but the calculator.
+			 * What no mode carries into the next one: the open operand and the picked range are of the
+			 * chain, the open value is of the modification, and both are out of reach everywhere but
+			 * their own mode.
 			 *
 			 * Both ways the mode changes lead here - the own switch and the host that owns the mode
 			 * through its prop, see the watcher of activeMode - so an unfinished range never waits out
 			 * a visit to another tab.
 			 */
 			leaveMode() {
-				this.pickingFor = null;
 				this.editingOperand = null;
+				this.isEditingModifierSource = false;
 				this.exitGrouping();
 			},
 			/**
-			 * One row of the sign menu. Rounding closes the prefix of its own chain to the left of the
-			 * sign into a call, so it is unavailable wherever the model would refuse such a draft: the
-			 * item stays reachable and names the reason instead of going silent (the disabled option of
+			 * One row of the sign menu. Rounding closes into a call the one term standing right before
+			 * the sign, so it is unavailable wherever the model would refuse such a draft: the item
+			 * stays reachable and names the reason instead of going silent (the disabled option of
 			 * ui.system.menu keeps the item focusable and still calls the handler).
 			 */
 			buildOperationItem(operation) {
 				const gapIndex = this.openSignIndex ?? 0;
 				const isBlocked = operation.id === CALC_OP.round && !this.isRoundAllowedAt(gapIndex);
-				const reason = isBlocked ? this.roundBlockReason(gapIndex) : '';
+				// The one term a rounding cannot take: the call standing left of the sign has a group
+				// inside it already, and a group inside a call is a nesting the model does not express.
+				const reason = isBlocked ? this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OP_ROUND_BLOCK_ROUNDED_GROUP') : '';
 				return {
 					id: `bizprocdesigner-expression-builder-sign-${gapIndex}-operation-${operation.id}`,
 					// The sign leads the name, as it stands in the chain itself.
@@ -3698,73 +4707,166 @@ this.BX = this.BX || {};
 				};
 			},
 			/**
-			 * Whether the sign can become a rounding one. A rounding inside a group is what limits its
-			 * reach, so the rule is no longer about the sign at all: it is about the groups already
-			 * standing in the chain, each of which has to keep a placement the model allows once the
-			 * sign has changed. Every group is asked about by taking it off and offering it back, so
-			 * the condition itself lives in the model alone (see canGroupOperands) - the rule of the
-			 * sign, the rule of grouping and the canonicity predicate are one condition, and a copy of
-			 * it here would be the place the three drift apart.
+			 * Whether the sign can become a rounding one. The number of decimal places comes with the
+			 * rounding and takes no value of the chain (see setRoundSign), so nothing in the chain is
+			 * about to lose its place: the one refusal left is a term the model cannot write out inside
+			 * a call, and which one that is the model itself answers (see canRoundAt).
 			 */
 			isRoundAllowedAt(gapIndex) {
-				const rounded = setSign(this.draft, gapIndex, CALC_OP.round);
-				return rounded.groups.every(group => {
-					return canGroupOperands(ungroupOperands(rounded, group.from), group.from, group.to);
-				});
+				return canRoundAt(this.draft, gapIndex);
 			},
 			/**
-			 * Why the sign cannot become a rounding one, told apart by what stands right after it. A
-			 * group there would take the place of the number of decimal places of the call, and that is
-			 * one operand. Otherwise the group the sign would close begins the chain, and the call
-			 * reaches the whole of it with the parentheses and without them alike - the chain assembles
-			 * the same string either way.
+			 * Whether the rounding on the gap takes a whole group as its argument and not one value.
+			 * Asked of one gap where isGroupRounded is asked of a whole range - the group ending right
+			 * on the gap is the term the call closes around (see roundArgumentStart).
 			 */
-			roundBlockReason(gapIndex) {
-				const startsGroup = this.draft.groups.some(group => group.from === gapIndex + 1);
-				return this.getMessage(startsGroup ? 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OP_ROUND_BLOCK_PRECISION' : 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OP_ROUND_BLOCK_WHOLE_CHAIN');
+			isRoundOverGroup(gapIndex) {
+				return this.draft.signs[gapIndex] === CALC_OP.round && this.groupEndingAt(gapIndex) !== null;
 			},
 			/**
-			 * Whether the rounding on the gap is one a group holds back: the call it opens begins at the
-			 * head of that group instead of the head of the formula. Asked of one gap where
-			 * groupLimitsRound is asked of a whole range, and holding back takes the same `from > 0`
-			 * there - a group from the first operand of the chain holds nothing back.
-			 */
-			isRoundLimitedAt(gapIndex) {
-				if (this.draft.signs[gapIndex] !== CALC_OP.round) {
-					return false;
-				}
-				return (this.groupAroundSign(gapIndex)?.from ?? 0) > 0;
-			},
-			/**
-			 * Choosing a sign inside a group is what gives a rounding its boundary and what takes that
-			 * boundary away again, and the chain says so both ways - the same change said out loud when
-			 * the group itself is taken off, see ungroupAt. The parentheses of the group give way to the
-			 * ones of the call here, so a reader left without the announcement would only learn the new
-			 * reach of the rounding by walking the parentheses again.
+			 * Choosing the sign right after a group is what hands that whole group to a rounding and
+			 * what takes it back again, and the chain says so both ways - the same change said out loud
+			 * when the group itself is taken off, see ungroupAt. The parentheses of the group give way
+			 * to the ones of the call here, so a reader left without the announcement would only learn
+			 * the new reach of the rounding by walking the parentheses again.
+			 *
+			 * A rounding comes with a number of decimal places of its own and leaves every value of the
+			 * chain in its place, so it is put in by an action of the model and not by a sign swapped
+			 * for another (see setRoundSign).
 			 */
 			selectOperation(operationId) {
 				if (this.openSignIndex !== null) {
 					const gapIndex = this.openSignIndex;
-					const wasLimited = this.isRoundLimitedAt(gapIndex);
-					this.draft = setSign(this.draft, gapIndex, operationId);
-					const isLimited = this.isRoundLimitedAt(gapIndex);
-					if (isLimited !== wasLimited) {
-						ui_a11y.LiveAnnouncer.announce(this.getMessage(isLimited ? 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OP_ROUND_LIMITED' : 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OP_ROUND_UNDONE'));
+					const wasOverGroup = this.isRoundOverGroup(gapIndex);
+					this.draft = operationId === CALC_OP.round ? setRoundSign(this.draft, gapIndex, ROUND_PRECISION_DEFAULT) : setSign(this.draft, gapIndex, operationId);
+					const isOverGroup = this.isRoundOverGroup(gapIndex);
+					if (isOverGroup !== wasOverGroup) {
+						ui_a11y.LiveAnnouncer.announce(this.getMessage(isOverGroup ? 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OP_ROUND_LIMITED' : 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OP_ROUND_UNDONE'));
 					}
 				}
 				this.closeOperationMenu();
 			},
 			/**
-			 * A rounding sign reaches back over its own chain to its left, so it marks that prefix while
-			 * it is hovered or focused: read one sign at a time, it would otherwise pass for "round the
-			 * operand before me". Decoration only - the model is not touched and the mark takes no part
-			 * in the assembly.
+			 * A rounding takes the one term standing right before it, so it marks that term while it is
+			 * hovered or focused: the group it reaches over is seen nowhere else, and read one sign at a
+			 * time the chain would leave a reader to guess how far the call goes. Decoration only - the
+			 * model is not touched and the mark takes no part in the assembly.
 			 */
 			showSignScope(index) {
 				this.scopeSignIndex = index;
 			},
 			hideSignScope() {
 				this.scopeSignIndex = null;
+			},
+			/**
+			 * The parentheses of a group answer the cursor as a pair: a group is what stands between
+			 * them, and lighting up the one under the cursor alone would leave the other end of the
+			 * group - the very thing the click takes off - unmarked. Both parentheses of a pair carry
+			 * the place the group starts at (data-group, see ungroupAt), so the one under the cursor
+			 * finds its twin by that.
+			 *
+			 * The pair answers the keyboard the same way it answers the cursor - the way the sign of a
+			 * rounding shows its reach on focus as well as on hover: a parenthesis reached by Tab and
+			 * lighting up alone would leave the other end of the group unmarked, and the click about to
+			 * be made takes both.
+			 *
+			 * The class goes onto the nodes and not into the state of the component on purpose: the
+			 * chain is a wrapping inline flow inside a window that measures itself, so a render on every
+			 * pointer move would re-lay the formula and re-fit the window under the cursor. The tooltip
+			 * of the same parenthesis is kept out of the render state for that very reason, see
+			 * showUngroupHint.
+			 */
+			showGroupPair(bracket) {
+				this.groupPairElements(bracket).forEach(element => {
+					main_core.Dom.addClass(element, PAIRED_BRACKET_CLASS);
+				});
+			},
+			hideGroupPair(bracket) {
+				this.groupPairElements(bracket).forEach(element => {
+					main_core.Dom.removeClass(element, PAIRED_BRACKET_CLASS);
+				});
+			},
+			/**
+			 * The cursor or the focus has reached a parenthesis of a group: both mark the pair it belongs
+			 * to and both raise its tooltip. One pair of entry points for the two, because what the user
+			 * is told about the parenthesis does not depend on how it was reached - a formula walked by
+			 * Tab showed neither the pair nor the word for what the click does.
+			 */
+			enterGroupBracket(bracket) {
+				this.showGroupPair(bracket);
+				this.showUngroupHint(bracket);
+			},
+			leaveGroupBracket(bracket) {
+				this.hideGroupPair(bracket);
+				this.hideUngroupHint();
+			},
+			/**
+			 * The tooltip of a parenthesis, raised by the pointer and by the keyboard alike and taken off
+			 * by Esc (WCAG 1.4.13). A layer of its own and not the hint directive of the design system:
+			 * that directive listens to the pointer only, and the window has no way to reach the tooltip
+			 * it holds.
+			 *
+			 * Esc is answered by the layer itself (closeByEsc): of all the popups that see one Esc,
+			 * main.popup lets the topmost one act, and the tooltip stands above the window - so the same
+			 * keystroke takes the tooltip off and leaves the window open, the way it works for the menu
+			 * of an operation sign. Answering Esc here instead would close the tooltip first and let the
+			 * window take the very same keystroke as its own.
+			 *
+			 * The parenthesis is described by the tooltip while it stands: the directive never tied the
+			 * two together, so what the tooltip says reached no reader of the screen at all.
+			 */
+			showUngroupHint(bracket) {
+				this.hideUngroupHint();
+				const content = main_core.Dom.create('span', {
+					attrs: {
+						class: HINT_CONTENT_CLASS,
+						id: UNGROUP_HINT_ID
+					},
+					text: this.ungroupHintText
+				});
+				this.ungroupHintPopup = new main_popup.Popup({
+					id: UNGROUP_HINT_POPUP_ID,
+					bindElement: bracket,
+					bindOptions: {
+						position: 'bottom'
+					},
+					content,
+					className: HINT_POPUP_CLASS,
+					darkMode: true,
+					angle: true,
+					animation: 'fading',
+					autoHide: false,
+					closeByEsc: true,
+					cacheable: false,
+					focusTrap: false,
+					events: {
+						onPopupClose: this.hideUngroupHint
+					}
+				});
+				this.ungroupHintPopup.show();
+				main_core.Dom.attr(bracket, 'aria-describedby', UNGROUP_HINT_ID);
+				this.hintedBracketElement = bracket;
+			},
+			// Held in hand and dropped in one place: the tooltip goes away by the pointer, by the focus,
+			// by Esc and with the window, and closing it by Esc lands here as well.
+			hideUngroupHint() {
+				main_core.Dom.attr(this.hintedBracketElement, 'aria-describedby', null);
+				this.hintedBracketElement = null;
+
+				// Taken out of hand before it is destroyed: the closing raises the event this method is
+				// subscribed to, and a second pass would destroy a popup that is already gone.
+				const popup = this.ungroupHintPopup;
+				this.ungroupHintPopup = null;
+				popup?.destroy();
+			},
+			// Both parentheses of the group the given one belongs to, itself included.
+			groupPairElements(bracket) {
+				const group = bracket.dataset.group;
+				const chain = bracket.closest(`.${CHAIN_CLASS}`);
+				if (!main_core.Type.isStringFilled(group) || chain === null) {
+					return [bracket];
+				}
+				return [...chain.querySelectorAll(`.${GROUP_BRACKET_CLASS}[data-group="${group}"]`)];
 			},
 			// Whether the operand is one of those the shown rounding scope covers, see roundScope.
 			isOperandInRoundScope(index) {
@@ -3781,9 +4883,44 @@ this.BX = this.BX || {};
 					this.operandChipElement(index)?.focus();
 				});
 			},
+			/**
+			 * Whether the range being picked may still take this operand in. Nothing picked yet - the
+			 * operand belongs to at least one range the model would accept; a range already picked - the
+			 * operand stands right beside it and widens it into a range the model still accepts. Marked
+			 * chips are what the mode offers, so what is left to choose is seen before the click.
+			 */
+			isOperandGroupable(index) {
+				if (!this.isSelectingGroup || this.isOperandSelected(index) || this.isRoundPrecision(index)) {
+					return false;
+				}
+				const selection = this.groupSelection;
+				if (selection === null) {
+					return this.draft.operands.some((operand, other) => canGroupOperands(this.draft, Math.min(index, other), Math.max(index, other)) && other !== index);
+				}
+				return index < selection.from && canGroupOperands(this.draft, index, selection.to) || index > selection.to && canGroupOperands(this.draft, selection.from, index);
+			},
+			/**
+			 * Whether the operand is the number of decimals of a rounding. Such an operand belongs to
+			 * the call of that rounding and not to the chain: the range is picked over values, and this
+			 * one is no value of the formula - it gets into the range with the value it rounds, and is
+			 * never an end of it.
+			 */
+			isRoundPrecision(index) {
+				return index > 0 && this.draft.signs[index - 1] === CALC_OP.round;
+			},
+			/**
+			 * Whether the operand is shown as picked. The number of decimals of a rounding is picked
+			 * with the value it rounds and never on its own (see isRoundPrecision), so it carries the
+			 * state of the operand before it - the range is drawn over the chain, and a gap in the paint
+			 * where the decimals stand would read as a range broken in two.
+			 */
 			isOperandSelected(index) {
 				const selection = this.groupSelection;
-				return selection !== null && selection.from <= index && index <= selection.to;
+				if (selection === null) {
+					return false;
+				}
+				const picked = this.isRoundPrecision(index) ? index - 1 : index;
+				return selection.from <= picked && picked <= selection.to;
 			},
 			/**
 			 * What a click on a chip does: in the selection mode it moves the border of the range, and
@@ -3798,19 +4935,25 @@ this.BX = this.BX || {};
 				this.startEditingOperand(index);
 			},
 			/**
-			 * How the picked range follows the clicks. The range is a continuous one, so a neighbour of
-			 * either end extends it, an end of it trims it back, and a click that lands away from the
-			 * range starts a new one from there. Nothing of this reaches the model: the chain is
-			 * untouched until the range is confirmed, which is what makes cancelling free by
-			 * construction.
+			 * How the picked range follows the clicks. The range is a continuous one: a click outside it
+			 * stretches it up to the value clicked, and a click inside trims it back to there. A value
+			 * the range cannot reach - a group already standing in the way of it - leaves the range as
+			 * it was, so every range the window shows is one it can group. Nothing of this reaches the
+			 * model: the chain is untouched until the range is confirmed, which is what makes cancelling
+			 * free by construction.
 			 */
 			toggleOperandSelection(index) {
+				// The number of decimals is no value of the chain and no end of a range: it travels with
+				// the value it rounds (see isRoundPrecision).
+				if (this.isRoundPrecision(index)) {
+					return;
+				}
 				this.groupSelection = this.nextSelection(index);
 				ui_a11y.LiveAnnouncer.announce(this.groupSelectionText);
 			},
 			nextSelection(index) {
 				const selection = this.groupSelection;
-				if (selection === null || index < selection.from - 1 || index > selection.to + 1) {
+				if (selection === null) {
 					return {
 						from: index,
 						to: index
@@ -3820,17 +4963,21 @@ this.BX = this.BX || {};
 					from,
 					to
 				} = selection;
-				if (index === from - 1) {
-					return {
+
+				// A range grows over values, and the decimals of a rounding standing between them come
+				// along: a click on the next value is what widens the range across them (see
+				// isRoundPrecision).
+				if (index < from) {
+					return canGroupOperands(this.draft, index, to) ? {
 						from: index,
 						to
-					};
+					} : selection;
 				}
-				if (index === to + 1) {
-					return {
+				if (index > to) {
+					return canGroupOperands(this.draft, from, index) ? {
 						from,
 						to: index
-					};
+					} : selection;
 				}
 				if (index === from) {
 					return from === to ? null : {
@@ -3867,11 +5014,11 @@ this.BX = this.BX || {};
 			 * group: the button just pressed is gone with the mode, and the parenthesis is what the
 			 * group can be taken off by.
 			 *
-			 * A range picked around a rounding sign already standing there is what gives that rounding
-			 * its boundary - the same change said out loud from the other side when the sign itself is
-			 * chosen, see selectOperation. The parentheses drawn here are the ones of the call, so a
-			 * reader told only of the grouping would learn the new reach of the rounding by walking the
-			 * parentheses again.
+			 * A range picked right before a rounding sign already standing there is what hands the whole
+			 * range to that rounding - the same change said out loud from the other side when the sign
+			 * itself is chosen, see selectOperation. The parentheses drawn here are the ones of the
+			 * call, so a reader told only of the grouping would learn the new reach of the rounding by
+			 * walking the parentheses again.
 			 */
 			confirmGrouping() {
 				const selection = this.groupSelection;
@@ -3884,7 +5031,7 @@ this.BX = this.BX || {};
 				this.exitGrouping();
 				ui_a11y.LiveAnnouncer.announce(this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_DONE'));
 				const group = this.draft.groups.find(item => item.from === from) ?? null;
-				if (group !== null && this.groupLimitsRound(group)) {
+				if (group !== null && this.isGroupRounded(group)) {
 					ui_a11y.LiveAnnouncer.announce(this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OP_ROUND_LIMITED'));
 				}
 				void this.$nextTick(() => {
@@ -3912,18 +5059,21 @@ this.BX = this.BX || {};
 			 * parenthesis just clicked goes away with the group, so the focus moves to the chip of the
 			 * operand the group started at.
 			 *
-			 * A group holding a rounding is taken off with the consequence said out loud: the boundary
-			 * of that rounding is gone with the group, and the call it opens moves to the head of the
-			 * formula. Which case it is the chain being left behind answers, not the one just built -
-			 * the group is what carried the rounding, and it is no longer there to be asked.
+			 * A group a rounding takes whole is taken off with the consequence said out loud: the call
+			 * loses every value of the range but the last one, which is the only one left standing right
+			 * before the sign. Which case it is the chain being left behind answers, not the one just
+			 * built - the group is what the call reached over, and it is no longer there to be asked.
 			 */
 			ungroupAt(index) {
 				const group = this.draft.groups.find(item => {
 					return item.from <= index && index <= item.to;
 				});
-				const isRoundReleased = group !== undefined && this.groupLimitsRound(group);
+				const isRoundNarrowed = group !== undefined && this.isGroupRounded(group);
+
+				// The parenthesis the tooltip stands by goes away with the group it took off.
+				this.hideUngroupHint();
 				this.draft = ungroupOperands(this.draft, index);
-				ui_a11y.LiveAnnouncer.announce(this.getMessage(isRoundReleased ? 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_UNDONE_ROUND' : 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_UNDONE'));
+				ui_a11y.LiveAnnouncer.announce(this.getMessage(isRoundNarrowed ? 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_UNDONE_ROUND' : 'BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_UNDONE'));
 				this.focusOperandChip(index);
 			},
 			/**
@@ -4066,6 +5216,16 @@ this.BX = this.BX || {};
 			 * The focus goes to the chip that took the place of the removed operand, or to the last chip
 			 * of a chain that has just lost its tail - the button just pressed is gone with the operand.
 			 */
+			// The button of the first operand empties it, the button of any other takes it out of the
+			// chain: see operandRemoveLabel, which is the name the button carries for a reader.
+			clearOrRemoveOperandAt(index) {
+				if (index === 0) {
+					this.draft = setOperand(this.draft, index, '');
+					this.focusOperandChip(index);
+					return;
+				}
+				this.removeOperandAt(index);
+			},
 			removeOperandAt(index) {
 				const groupCount = this.draft.groups.length;
 				const roundCount = this.roundSignCount();
@@ -4091,12 +5251,60 @@ this.BX = this.BX || {};
 			},
 			selectModifier(modifierId) {
 				this.modifierId = modifierId;
-				this.closeModifierMenu();
+			},
+			/**
+			 * Every list of the window goes through here and not straight to the picker: the dialog it
+			 * opens lives outside the markup of the window, and the window may be taken down while the
+			 * list stands open - by its host and not by the user, see closeExpressionBuilder of the
+			 * mount. Held in hand, the dialog is hidden on the way out (see beforeUnmount); left to
+			 * itself, it would stay in the document until someone closes it by hand.
+			 */
+			async pickFromList(options) {
+				try {
+					return await EntityPicker.pickOne({
+						...options,
+						onOpen: dialog => {
+							this.openedPicker = dialog;
+						}
+					});
+				} finally {
+					this.openedPicker = null;
+				}
+			},
+			/**
+			 * The modifier of the chain, picked in the standard selector bound to the chip that holds it.
+			 * The set offered is the one applicable to the type of the source in hand, see modifierList.
+			 */
+			async openModifierPicker() {
+				const targetNode = this.getChipElement('modifierChip');
+				if (!main_core.Type.isDomNode(targetNode)) {
+					return;
+				}
+				const picked = await this.pickFromList({
+					targetNode,
+					ariaLabel: this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFIERS_LIST_LABEL'),
+					tabTitle: this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODE_MODIFICATION'),
+					items: this.modifierList.map(modifier => ({
+						id: modifier.id,
+						title: this.getMessage(modifier.labelKey),
+						subtitle: this.getMessage(modifier.descriptionKey)
+					}))
+				});
+				if (this.isDestroyed) {
+					return;
+				}
+				if (main_core.Type.isStringFilled(picked)) {
+					this.selectModifier(picked);
+				}
+
+				// The dialog took the focus with it, and the chip it was opened from is the control it
+				// has to come back to - whether something was picked or the dialog was just closed.
+				this.getChipElement('modifierChip')?.focus();
 			},
 			/**
 			 * Clearing the source drops its types and the chosen modifier with it: a modifier is only
-			 * applicable to a type, and the type is gone. The panel goes back to the source list on its
-			 * own (see pickTarget), so the focus goes to its search - the button just clicked is gone.
+			 * applicable to a type, and the type is gone. The clear button goes away with the value, so
+			 * the focus moves to the chip body - the control that fills the chip again.
 			 */
 			clearModifierSource() {
 				this.modifierSource = '';
@@ -4105,8 +5313,9 @@ this.BX = this.BX || {};
 					baseType: null
 				};
 				this.modifierId = null;
-				this.closeModifierMenu();
-				this.focusSourceSearch();
+				void this.$nextTick(() => {
+					this.getChipElement('sourceChip')?.focus();
+				});
 			},
 			/**
 			 * Clearing the modifier leaves the source and its types alone: the source is where the set of
@@ -4115,44 +5324,396 @@ this.BX = this.BX || {};
 			 */
 			clearModifier() {
 				this.modifierId = null;
-				this.closeModifierMenu();
 				void this.$nextTick(() => {
 					this.getChipElement('modifierChip')?.focus();
 				});
 			},
-			startPicking(target) {
-				this.pickingFor = target;
-				this.focusSourceSearch();
+			/**
+			 * The value of one operand of the chain, picked in the standard selector. A pick folds the
+			 * operand back into its chip: the chip now has a value to show.
+			 */
+			async pickOperandSource(index, targetNode) {
+				const value = await this.pickSourceValue(targetNode);
+				if (this.isDestroyed || !main_core.Type.isStringFilled(value)) {
+					return;
+				}
+				this.draft = setOperand(this.draft, index, value);
+				this.editingOperand = null;
+				this.focusOperandChip(index);
 			},
-			cancelPicking() {
-				const target = this.pickTarget;
-				this.pickingFor = null;
-				this.focusPickTarget(target);
+			/**
+			 * Opens the value of the modification in the field its chip stands for: the value is typed by
+			 * hand the same way the leaf of a tree and the operand of a chain are, and the source button
+			 * standing in that row is the other way to fill it. A source bound by the host is fixed -
+			 * there is nothing to type into and no field to open.
+			 */
+			startEditingModifierSource() {
+				if (this.isModifierSourceFixed) {
+					return;
+				}
+				this.isEditingModifierSource = true;
+				void this.$nextTick(() => {
+					this.$refs.modifierSourceField?.focus();
+				});
 			},
-			applyPickedSource(item) {
-				const target = this.pickTarget;
-				if (main_core.Type.isNumber(target)) {
-					this.draft = setOperand(this.draft, target, item.value);
-					// The chip now has a value to show, so the operand folds back into the chain.
-					this.editingOperand = null;
-				} else if (target === 'modifier') {
-					this.modifierSource = item.value;
-					this.modifierSourceTypes = {
-						type: item.type ?? null,
-						baseType: item.baseType ?? null
-					};
+			/**
+			 * The typing is over: the value folds back into its chip, and the focus follows it because
+			 * the field it was in is gone. Enter is cancelled in the template for the reason the chain
+			 * cancels it - the focus lands on the chip button while the same Enter is still travelling,
+			 * and the keypress that follows would open the field right back.
+			 */
+			finishEditingModifierSource() {
+				this.isEditingModifierSource = false;
+				void this.syncModifierSourceTypes();
+				void this.$nextTick(() => {
+					this.getChipElement('sourceChip')?.focus();
+				});
+			},
+			/**
+			 * Leaving the field for another control finishes the typing - unless that control belongs to
+			 * the row of the value itself: the button that picks a source stands there, and a blur
+			 * towards it would fold the row away before its own click is delivered. A blur to nowhere
+			 * says nothing about where the click went (a click on non-focusable markup, and any click on
+			 * a button in Safari), so the row stays open - the same rule the slot of the tree goes by.
+			 */
+			handleModifierSourceBlur({
+				relatedTarget
+			}) {
+				if (relatedTarget === null || this.$refs.modifierSourceRow?.contains(relatedTarget)) {
+					return;
+				}
+				this.finishEditingModifierSource();
+			},
+			/**
+			 * The types of the value in hand, looked up anew after it was typed: only the lists of the
+			 * window carry types, so they have to be collected before the lookup - a value typed before
+			 * the first pick would otherwise always read as one of an unknown type. The value is checked
+			 * again after the wait: the one the types are written for has to be the one still in hand.
+			 */
+			async syncModifierSourceTypes() {
+				const value = this.modifierSource;
+				await this.ensureSourcesLoaded();
+				if (this.isDestroyed || this.modifierSource !== value) {
+					return;
+				}
+				this.modifierSourceTypes = this.findSourceTypes(value);
+				this.dropInapplicableModifier();
+			},
+			/**
+			 * A modifier belongs to the type it is applicable to, so a value of another type leaves it
+			 * without one: the modifier the window no longer offers is no modifier of this formula.
+			 */
+			dropInapplicableModifier() {
+				if (this.modifierId === null) {
+					return;
+				}
+				const isApplicable = this.modifierList.some(modifier => modifier.id === this.modifierId);
+				if (!isApplicable) {
 					this.modifierId = null;
 				}
-				this.pickingFor = null;
-				this.focusPickTarget(target);
 			},
-			handleSourceSelect(item) {
-				this.applyPickedSource(item);
+			/**
+			 * The source the modification applies to, picked in the standard selector bound to the button
+			 * that was pressed. What the modifiers are filtered by is the type of that source, and only
+			 * the lists of the window carry types - so the type of a picked value is looked up in them,
+			 * whichever picker answered. A value none of them offers is a value of an unknown type, which
+			 * is a state of its own: all the modifiers are offered and the window says so.
+			 */
+			async pickModifierSource(targetNode) {
+				const value = await this.pickSourceValue(targetNode ?? this.getChipElement('sourceChip'));
+				if (this.isDestroyed) {
+					return;
+				}
+				if (main_core.Type.isStringFilled(value)) {
+					this.modifierSource = value;
+					this.modifierSourceTypes = this.findSourceTypes(value);
+					this.modifierId = null;
+					// The picker of the host answers before the sections are collected (see pickSourceValue),
+					// and the type of a value lives in them alone: read now, it would stay unknown for good.
+					// The lookup is made again once they arrive, over the value still in hand by then.
+					void this.syncModifierSourceTypes();
+				}
+				this.isEditingModifierSource = false;
+				void this.$nextTick(() => {
+					this.getChipElement('sourceChip')?.focus();
+				});
 			},
-			applyFunction(item) {
-				if (main_core.Type.isStringFilled(item?.value)) {
+			/** The two type strings of a value the lists of the window offer, see SourceTypes. */
+			findSourceTypes(value) {
+				for (const section of this.visibleSourceSections) {
+					const item = section.items.find(candidate => candidate.value === value);
+					if (item) {
+						return {
+							type: item.type ?? null,
+							baseType: item.baseType ?? null
+						};
+					}
+				}
+				return {
+					type: null,
+					baseType: null
+				};
+			},
+			/**
+			 * The call of a function put into the field of a host that owns the formula itself, see the
+			 * `insert` way of the mode: the pick is the whole gesture, and the arguments are typed into
+			 * that field afterwards.
+			 */
+			async pickFunctionToInsert() {
+				const name = await this.pickFunctionName(this.insertFunctionElement());
+				if (this.isDestroyed || !main_core.Type.isStringFilled(name)) {
+					return;
+				}
+				const item = this.offeredFunctionItems.find(candidate => candidate.title === name);
+				if (item && main_core.Type.isStringFilled(item.value)) {
 					this.$emit('apply', withFunctionArgument(item, this.boundSource));
 				}
+			},
+			/**
+			 * One gesture over the tree, applied to the model. The tree itself draws and never changes
+			 * (see FormulaTree): every click arrives here with the path it happened at, so the whole of
+			 * the state stays with the one owner whatever the tree grows into.
+			 */
+			handleTreeAction({
+				type,
+				path,
+				value,
+				targetNode
+			}) {
+				switch (type) {
+					case TREE_ACTION.insertFunction:
+					case TREE_ACTION.wrapFunction:
+					case TREE_ACTION.replaceFunction:
+						this.editingTreePath = null;
+						void this.pickFunctionFor(path, type, targetNode);
+						break;
+					case TREE_ACTION.unwrap:
+						{
+							// The name goes with the call, so it is read while the call is still there.
+							const name = this.treeCallName(path);
+							this.functionTree = unwrapCallAt(this.functionTree, path);
+							// What the call held stands in its place now, and the cross just pressed went away
+							// with the call.
+							this.focusTreeNode(path);
+							this.announceTree('FUNCTIONS_TREE_UNWRAP_DONE', {
+								'#NAME#': name
+							});
+							break;
+						}
+					case TREE_ACTION.clear:
+						this.functionTree = clearNodeAt(this.functionTree, path);
+						this.closeTreeField(path);
+						// The slot stays where it was and is empty again, so the focus stays on it too.
+						this.focusTreeNode(path);
+						this.announceTree('FUNCTIONS_TREE_VALUE_CLEARED');
+						break;
+					case TREE_ACTION.removeArgument:
+						{
+							const parentPath = path.slice(0, -1);
+							const name = this.treeCallName(parentPath);
+							this.functionTree = removeArgumentAt(this.functionTree, parentPath, path[path.length - 1]);
+							this.closeTreeField(path);
+							// The argument that took the place of the removed one, or the last one left of a
+							// call that has just lost its tail - the way the chain moves the focus after a
+							// shrink, see removeOperandAt.
+							this.focusTreeNode(this.argumentAfterRemoval(path));
+							this.announceTree('FUNCTIONS_TREE_ARGUMENT_REMOVED', {
+								'#NUMBER#': String(path[path.length - 1] + 1),
+								'#NAME#': name
+							});
+							break;
+						}
+					case TREE_ACTION.addArgument:
+						this.functionTree = addArgumentAt(this.functionTree, path);
+						this.announceTree('FUNCTIONS_TREE_ARGUMENT_ADDED', {
+							'#NUMBER#': String(getNodeAt(this.functionTree, path)?.args?.length ?? 0),
+							'#NAME#': this.treeCallName(path)
+						});
+						break;
+					case TREE_ACTION.edit:
+						this.editingTreePath = path;
+						break;
+					case TREE_ACTION.term:
+						this.functionTree = setTermAt(this.functionTree, path, value ?? '');
+						break;
+					case TREE_ACTION.commit:
+					case TREE_ACTION.blur:
+						this.finishTreeEditing(path);
+						break;
+					case TREE_ACTION.pickSource:
+						void this.pickSourceForSlot(path, targetNode);
+						break;
+
+					// No default: an action the tree does not raise is nothing to guess about.
+				}
+			},
+			/**
+			 * What a change of the tree says out loud. Every structural action of the chain is announced
+			 * (a group taken off, a rounding undone, a range picked), and the tree is worked with the
+			 * same way: the formula is redrawn whole, and the button just pressed is gone with the node
+			 * it belonged to - nothing else tells a reader what has happened.
+			 */
+			announceTree(key, replacements = null) {
+				ui_a11y.LiveAnnouncer.announce(this.getMessage(`BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_${key}`, replacements));
+			},
+			// The name of the call standing at the path; an empty string wherever no call stands there.
+			treeCallName(path) {
+				const node = getNodeAt(this.functionTree, path);
+				return node?.kind === FN_NODE.call ? node.name : '';
+			},
+			/**
+			 * Where the focus goes after an argument has been taken out of its call: onto the argument
+			 * that took its place, or onto the last one left when the call lost its tail. A call always
+			 * keeps an argument, so there is always one to land on (see removesArgument of the node).
+			 */
+			argumentAfterRemoval(path) {
+				const parentPath = path.slice(0, -1);
+				const left = getNodeAt(this.functionTree, parentPath)?.args?.length ?? 0;
+				return [...parentPath, Math.min(path[path.length - 1], left - 1)];
+			},
+			/**
+			 * The typing is over: a slot left empty goes back to being an empty one, so the formula does
+			 * not carry a term of no characters and the placeholder comes back.
+			 */
+			finishTreeEditing(path) {
+				const node = getNodeAt(this.functionTree, path);
+				if (node?.kind === FN_NODE.term && !main_core.Type.isStringFilled(node.term.trim())) {
+					this.functionTree = clearNodeAt(this.functionTree, path);
+				}
+				this.closeTreeField(path);
+			},
+			// Closes the field of that slot alone: an action on another slot must not fold the open one.
+			closeTreeField(path) {
+				if (isSameTreePath(this.editingTreePath, path)) {
+					this.editingTreePath = null;
+				}
+			},
+			/**
+			 * The function of a slot, picked in the standard selector bound to the button that was
+			 * pressed. Nothing of the window is replaced while the dialog is open - it is a layer of its
+			 * own over the field, the way every other list of the product is.
+			 */
+			async pickFunctionFor(path, kind, targetNode) {
+				const name = await this.pickFunctionName(targetNode, this.functionsOfferedFor(path, kind));
+				if (main_core.Type.isStringFilled(name) && !this.isDestroyed) {
+					this.applyPickedTreeFunction(path, kind, name);
+				}
+			},
+			/**
+			 * The name of a function, picked in the standard selector bound to the control that was
+			 * pressed - the one list of functions the window has, whichever of the two ways of the mode
+			 * asked for it.
+			 */
+			async pickFunctionName(targetNode, items = null) {
+				if (!main_core.Type.isDomNode(targetNode)) {
+					return null;
+				}
+
+				// The catalog is loaded once per window (see created); an open right after it started
+				// waits for the same load instead of showing an empty list.
+				await this.functionsPromise;
+				if (this.isDestroyed || this.hasFunctionsError) {
+					return null;
+				}
+				return this.pickFromList({
+					targetNode,
+					ariaLabel: this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_LIST_LABEL'),
+					tabTitle: this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODE_FUNCTIONS'),
+					items: (items ?? this.offeredFunctionItems).map(item => ({
+						id: item.title,
+						title: item.title,
+						subtitle: item.subtitle
+					}))
+				});
+			},
+			/**
+			 * Which functions the list offers for what is about to happen to the slot. Wrapping feeds the
+			 * value in hand to the function as an argument, and renaming keeps the arguments the call
+			 * already has - so a function the catalog knows as argument-less (`args: false`) has no place
+			 * in either list: it would assemble into `true(1)`, which the server parser reads as nothing.
+			 * Filling an empty slot is open to every function - the call is built with as many arguments
+			 * as the function takes.
+			 */
+			functionsOfferedFor(path, kind) {
+				const keepsArguments = kind === TREE_ACTION.wrapFunction || kind === TREE_ACTION.replaceFunction && (getNodeAt(this.functionTree, path)?.args?.length ?? 0) > 0;
+				return keepsArguments ? this.offeredFunctionItems.filter(item => item.acceptsArguments !== false) : this.offeredFunctionItems;
+			},
+			/** What the picked function does to the slot: it fills it, wraps it or replaces its call. */
+			applyPickedTreeFunction(path, kind, name) {
+				const takesArguments = this.functionItems.find(item => item.title === name)?.acceptsArguments !== false;
+				if (kind === TREE_ACTION.wrapFunction) {
+					this.functionTree = wrapInCallAt(this.functionTree, path, name);
+					this.announceTree('FUNCTIONS_TREE_FUNCTION_WRAPPED', {
+						'#NAME#': name
+					});
+				} else if (kind === TREE_ACTION.replaceFunction) {
+					this.functionTree = renameCallAt(this.functionTree, path, name);
+					this.announceTree('FUNCTIONS_TREE_FUNCTION_REPLACED', {
+						'#NAME#': name
+					});
+				} else {
+					this.functionTree = insertCallAt(this.functionTree, path, name, {
+						withArgument: takesArguments
+					});
+					this.announceTree('FUNCTIONS_TREE_FUNCTION_INSERTED', {
+						'#NAME#': name
+					});
+				}
+			},
+			/**
+			 * The source of a slot, picked in the standard selector. A host that owns a source picker of
+			 * its own - the editor, where the same selector opens from every field - gets asked for it;
+			 * everyone else picks from the sections the window was given.
+			 */
+			async pickSourceForSlot(path, targetNode) {
+				const value = await this.pickSourceValue(targetNode);
+				if (main_core.Type.isStringFilled(value) && !this.isDestroyed) {
+					this.functionTree = setTermAt(this.functionTree, path, value);
+					this.editingTreePath = null;
+					// The row of the slot folds back into its chip, and the button the pick was started
+					// from stood in that row: the chip is what takes the focus over.
+					this.focusTreeNode(path);
+				}
+			},
+			/** The value of a picked source, whichever picker the window has to offer. */
+			async pickSourceValue(targetNode) {
+				if (main_core.Type.isFunction(this.sourcePicker)) {
+					// The picker of the host answers with a bare value, and the sections are still what
+					// names it on the chip - so the collection is started anyway, and not waited for: the
+					// pick is the host's to run, and a name that arrives late names the chip all the same.
+					// What does wait for the sections is the type of the pick, see pickModifierSource.
+					void this.ensureSourcesLoaded();
+					try {
+						// The dialog of the host stands outside the markup of the window as the list of the
+						// window does, and the window may be taken down while it is open: the way to close it
+						// is held for as long as the pick lasts, see pickFromList and beforeUnmount.
+						return await this.sourcePicker(targetNode ?? null, close => {
+							this.closeHostPicker = close;
+						});
+					} finally {
+						this.closeHostPicker = null;
+					}
+				}
+				if (!main_core.Type.isDomNode(targetNode)) {
+					return null;
+				}
+				await this.ensureSourcesLoaded();
+				return this.pickFromList({
+					targetNode,
+					ariaLabel: this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_SOURCES_LIST_LABEL'),
+					// Named for the case the sections are empty - a window with nothing to offer still
+					// shows the dialog, and a tab of its own is what makes an empty list readable.
+					tabTitle: this.getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_PICK_SOURCE'),
+					sections: this.visibleSourceSections.map(section => ({
+						id: section.id,
+						title: section.title,
+						items: section.items.map(item => ({
+							id: item.value,
+							title: item.title,
+							subtitle: item.subtitle
+						}))
+					}))
+				});
 			},
 			/**
 			 * The footer applies what a human has assembled, on the same latch a host that takes the
@@ -4173,6 +5734,10 @@ this.BX = this.BX || {};
 				}
 				if (this.activeMode === EXPRESSION_BUILDER_MODES.modification && this.modifierExpression) {
 					this.$emit('apply', this.modifierExpression);
+					return;
+				}
+				if (this.isTreeFunctions && this.canApplyCurrent) {
+					this.$emit('apply', this.treeFormula);
 				}
 			},
 			// Closing the window is the third way out of the range-selection mode, next to confirming
@@ -4251,7 +5816,60 @@ this.BX = this.BX || {};
 						{{ getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FORMULA_SECTION_TITLE') }}
 					</BxText3Xs>
 					<div
-						v-if="activeMode === EXPRESSION_BUILDER_MODES.functions"
+						v-if="isTreeFunctions"
+						class="bizprocdesigner-expression-builder__mode-body"
+						data-testid="bizprocdesigner-expression-builder-panel-functions-tree"
+					>
+						<div
+							v-if="showsUnexpressedValue"
+							class="bizprocdesigner-expression-builder__chips"
+							data-testid="bizprocdesigner-expression-builder-value-chain"
+						>
+							<FormulaChip
+								readonly
+								:parts="fieldValueParts"
+								:placeholder="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FORMULA_VALUE_PLACEHOLDER')"
+								:ariaLabel="formulaValueLabel"
+								testId="bizprocdesigner-expression-builder-value-chip"
+							/>
+						</div>
+						<BxText2Xs
+							v-if="showsUnexpressedValue"
+							tag="p"
+							className="bizprocdesigner-expression-builder__hint"
+							data-testid="bizprocdesigner-expression-builder-tree-not-expressible"
+						>
+							{{ getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_TREE_NOT_EXPRESSIBLE') }}
+						</BxText2Xs>
+						<FormulaTree
+							:tree="functionTree"
+							:editingPath="editingTreePath"
+							:editedTerm="editedTreeTerm"
+							:noArgumentFunctions="noArgumentFunctions"
+							:functionsKnown="functionsLoaded"
+							:canGrow="canGrowFunctionTree"
+							@action="handleTreeAction"
+						/>
+						<BxText2Xs
+							v-if="functionsErrorText"
+							tag="p"
+							className="bizprocdesigner-expression-builder__hint"
+							data-testid="bizprocdesigner-expression-builder-functions-error"
+						>
+							{{ functionsErrorText }}
+						</BxText2Xs>
+						<BxText2Xs
+							v-if="treeBlockReason"
+							tag="p"
+							className="bizprocdesigner-expression-builder__hint"
+							:id="TREE_BLOCK_HINT_ID"
+							data-testid="bizprocdesigner-expression-builder-tree-block-reason"
+						>
+							{{ treeBlockReason }}
+						</BxText2Xs>
+					</div>
+					<div
+						v-else-if="isInsertFunctions"
 						class="bizprocdesigner-expression-builder__chips"
 						data-testid="bizprocdesigner-expression-builder-value-chain"
 					>
@@ -4268,324 +5886,338 @@ this.BX = this.BX || {};
 						class="bizprocdesigner-expression-builder__mode-body"
 						data-testid="bizprocdesigner-expression-builder-panel-calculator"
 					>
-						<SourceList
-							v-if="isPickingOperand"
-							ref="sourceList"
-							:sections="visibleSourceSections"
-							:loading="isLoadingSources"
-							:error="sourcesErrorText"
-							:searchPlaceholder="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_SOURCE_SEARCH_PLACEHOLDER')"
-							showBack
-							data-testid="bizprocdesigner-expression-builder-source-list"
-							@select="handleSourceSelect"
-							@back="cancelPicking"
-						/>
-						<template v-else>
-							<div
-								class="bizprocdesigner-expression-builder__chips --calc"
-								data-testid="bizprocdesigner-expression-builder-calc-chain"
-							>
-								<template v-for="operand in operandViews" :key="operand.index">
+						<div
+							class="bizprocdesigner-expression-builder__chips --calc"
+							data-testid="bizprocdesigner-expression-builder-calc-chain"
+						>
+							<template v-for="operand in operandViews" :key="operand.index">
+								<BxTextMd
+									v-if="operand.sign && operand.sign.isRound"
+									tag="span"
+									className="bizprocdesigner-expression-builder__part --separator"
+									aria-hidden="true"
+								>,</BxTextMd>
+								<button
+									v-else-if="operand.sign"
+									:ref="chainElementRef('sign', operand.sign.index)"
+									type="button"
+									class="bizprocdesigner-expression-builder__operation-sign"
+									:class="{ '--scope': isSignInRoundScope(operand.sign.index) }"
+									:aria-label="operand.sign.ariaLabel"
+									:data-testid="operand.sign.testId"
+									@click="showOperationMenu(operand.sign.index)"
+									@mouseenter="showSignScope(operand.sign.index)"
+									@mouseleave="hideSignScope"
+									@focus="showSignScope(operand.sign.index)"
+									@blur="hideSignScope"
+								>
+									<BxTextMd
+										tag="span"
+										accent
+										className="bizprocdesigner-expression-builder__part --operator"
+									>{{ operand.sign.text }}</BxTextMd>
+								</button>
+								<template v-for="bracket in operand.openBrackets" :key="bracket.key">
 									<button
-										v-if="operand.sign"
-										:ref="chainElementRef('sign', operand.sign.index)"
+										v-if="bracket.isGroup"
+										:ref="chainElementRef('group-open', operand.index)"
 										type="button"
-										class="bizprocdesigner-expression-builder__operation-sign"
-										:class="{ '--scope': isSignInRoundScope(operand.sign.index) }"
-										:aria-label="operand.sign.ariaLabel"
-										:data-testid="operand.sign.testId"
-										@click="showOperationMenu(operand.sign.index)"
-										@mouseenter="showSignScope(operand.sign.index)"
-										@mouseleave="hideSignScope"
-										@focus="showSignScope(operand.sign.index)"
-										@blur="hideSignScope"
+										class="bizprocdesigner-expression-builder__group-bracket"
+										:aria-label="bracket.ariaLabel"
+										:data-group="bracket.ungroupAt"
+										:data-testid="bracket.testId"
+										@click="ungroupAt(bracket.ungroupAt)"
+										@mouseenter="enterGroupBracket($event.currentTarget)"
+										@mouseleave="leaveGroupBracket($event.currentTarget)"
+										@focus="enterGroupBracket($event.currentTarget)"
+										@blur="leaveGroupBracket($event.currentTarget)"
 									>
 										<BxTextMd
 											tag="span"
 											accent
-											className="bizprocdesigner-expression-builder__part --operator"
-										>{{ operand.sign.text }}</BxTextMd>
+											:className="['bizprocdesigner-expression-builder__part', bracket.depthClass]"
+										>{{ bracket.text }}</BxTextMd>
 									</button>
-									<template v-for="bracket in operand.openBrackets" :key="bracket.key">
-										<button
-											v-if="bracket.isGroup"
-											:ref="chainElementRef('group-open', operand.index)"
-											type="button"
-											class="bizprocdesigner-expression-builder__group-bracket"
-											:aria-label="bracket.ariaLabel"
-											:data-testid="bracket.testId"
-											@click="ungroupAt(bracket.ungroupAt)"
-										>
-											<BxTextMd
-												tag="span"
-												accent
-												:className="['bizprocdesigner-expression-builder__part', bracket.depthClass]"
-											>{{ bracket.text }}</BxTextMd>
-										</button>
-										<BxTextMd
-											v-else
-											tag="span"
-											:className="['bizprocdesigner-expression-builder__part', bracket.depthClass]"
-											aria-hidden="true"
-											:data-testid="bracket.testId"
-										>{{ bracket.text }}</BxTextMd>
-									</template>
-									<div
-										v-if="editingOperand === operand.index"
-										:ref="chainElementRef('row', operand.index)"
-										class="bizprocdesigner-expression-builder__operand"
-									>
-										<BInput
-											:ref="chainElementRef('field', operand.index)"
-											v-model="editedOperandValue"
-											:size="InputSize.Sm"
-											:design="InputDesign.Grey"
-											:label="operand.label"
-											:ariaLabel="operand.label"
-											:placeholder="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OPERAND_PLACEHOLDER')"
-											stretched
-											:data-testid="operand.testId"
-											@keydown.enter.prevent="finishEditingOperand"
-											@blur="handleOperandBlur"
-										/>
-										<UiButton
-											v-if="operand.canPickSource"
-											:ref="chainElementRef('pick-source', operand.index)"
-											:text="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_PICK_SOURCE')"
-											:size="ButtonSize.EXTRA_SMALL"
-											:style="AirButtonStyle.PLAIN_ACCENT"
-											:dataset="{ testid: operand.pickSourceTestId }"
-											@click="startPicking(operand.index)"
-										/>
-									</div>
-									<FormulaChip
-										v-else
-										:ref="chainElementRef('chip', operand.index)"
-										:parts="operand.chipParts"
-										:placeholder="operand.name"
-										:highlighted="isOperandInRoundScope(operand.index)"
-										:toggle="isSelectingGroup"
-										:pressed="operand.isSelected"
-										:ariaLabel="operand.chipAriaLabel"
-										:clearLabel="isSelectingGroup ? '' : operand.removeLabel"
-										:testId="operand.chipTestId"
-										@click="handleOperandClick(operand.index)"
-										@clear="removeOperandAt(operand.index)"
-									/>
-									<template v-for="bracket in operand.closeBrackets" :key="bracket.key">
-										<button
-											v-if="bracket.isGroup"
-											type="button"
-											class="bizprocdesigner-expression-builder__group-bracket"
-											:aria-label="bracket.ariaLabel"
-											:data-testid="bracket.testId"
-											@click="ungroupAt(bracket.ungroupAt)"
-										>
-											<BxTextMd
-												tag="span"
-												accent
-												:className="['bizprocdesigner-expression-builder__part', bracket.depthClass]"
-											>{{ bracket.text }}</BxTextMd>
-										</button>
-										<BxTextMd
-											v-else
-											tag="span"
-											:className="['bizprocdesigner-expression-builder__part', bracket.depthClass]"
-											aria-hidden="true"
-											:data-testid="bracket.testId"
-										>{{ bracket.text }}</BxTextMd>
-									</template>
-								</template>
-								<BMenu
-									v-if="isOperationMenuShown"
-									ref="operationMenu"
-									:options="operationMenuOptions"
-									@close="closeOperationMenu"
-								/>
-							</div>
-							<div
-								class="bizprocdesigner-expression-builder__chain-actions"
-								data-testid="bizprocdesigner-expression-builder-calc-actions"
-							>
-								<UiButton
-									ref="addOperandButton"
-									:text="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_ADD_OPERAND')"
-									:size="ButtonSize.SMALL"
-									:style="AirButtonStyle.TINTED"
-									:leftIcon="Outline.CIRCLE_PLUS"
-									:disabled="!canAddOperand"
-									:dataset="{ testid: 'bizprocdesigner-expression-builder-calc-add-operand' }"
-									@click="addOperand"
-								/>
-								<UiButton
-									ref="groupStartButton"
-									:text="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_START')"
-									:size="ButtonSize.SMALL"
-									:style="AirButtonStyle.OUTLINE"
-									:disabled="!canStartGrouping"
-									:dataset="{ testid: 'bizprocdesigner-expression-builder-group-start' }"
-									@click="startGrouping"
-								/>
-								<template v-if="isSelectingGroup">
-									<UiButton
-										ref="groupConfirmButton"
-										:text="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_CONFIRM')"
-										:size="ButtonSize.SMALL"
-										:style="AirButtonStyle.FILLED"
-										:disabled="!canConfirmGroup"
-										:dataset="{ testid: 'bizprocdesigner-expression-builder-group-confirm' }"
-										@click="confirmGrouping"
-									/>
-									<UiButton
-										:text="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_CANCEL')"
-										:size="ButtonSize.SMALL"
-										:style="AirButtonStyle.PLAIN_NO_ACCENT"
-										:dataset="{ testid: 'bizprocdesigner-expression-builder-group-cancel' }"
-										@click="cancelGrouping"
-									/>
-								</template>
-							</div>
-							<BxText2Xs
-								v-if="addOperandBlockReason"
-								tag="p"
-								className="bizprocdesigner-expression-builder__hint"
-								:id="ADD_OPERAND_LIMIT_HINT_ID"
-								data-testid="bizprocdesigner-expression-builder-calc-add-operand-limit"
-							>
-								{{ addOperandBlockReason }}
-							</BxText2Xs>
-							<BxText2Xs
-								v-if="groupBlockReason"
-								tag="p"
-								className="bizprocdesigner-expression-builder__hint"
-								:id="GROUP_BLOCK_HINT_ID"
-								data-testid="bizprocdesigner-expression-builder-calc-group-block"
-							>
-								{{ groupBlockReason }}
-							</BxText2Xs>
-							<div
-								v-if="calcBlockReason"
-								class="bizprocdesigner-expression-builder__preview-warning"
-								data-testid="bizprocdesigner-expression-builder-calc-block-reason"
-							>
-								<BIcon
-									:name="Outline.CIRCLE_CROSS"
-									:size="18"
-									color="currentColor"
-									aria-hidden="true"
-								/>
-								<BxTextMd
-									tag="p"
-									className="bizprocdesigner-expression-builder__preview-warning-text"
-								>{{ calcBlockReason }}</BxTextMd>
-							</div>
-							<template v-else>
-								<div
-									v-if="isPreviewWarning"
-									class="bizprocdesigner-expression-builder__preview-warning"
-									data-testid="bizprocdesigner-expression-builder-preview"
-								>
-									<BIcon
-										:name="Outline.CIRCLE_CROSS"
-										:size="18"
-										color="currentColor"
-										aria-hidden="true"
-									/>
 									<BxTextMd
-										tag="p"
-										className="bizprocdesigner-expression-builder__preview-warning-text"
-									>{{ previewText }}</BxTextMd>
-								</div>
+										v-else
+										tag="span"
+										:className="['bizprocdesigner-expression-builder__part', bracket.depthClass]"
+										aria-hidden="true"
+										:data-testid="bracket.testId"
+									>{{ bracket.text }}</BxTextMd>
+								</template>
 								<div
-									v-else
-									class="bizprocdesigner-expression-builder__preview"
-									data-testid="bizprocdesigner-expression-builder-preview"
+									v-if="editingOperand === operand.index"
+									:ref="chainElementRef('row', operand.index)"
+									class="bizprocdesigner-expression-builder__operand"
 								>
-									<BxText2Xs tag="p" className="bizprocdesigner-expression-builder__preview-text">
-										{{ previewText }}
-									</BxText2Xs>
+									<BInput
+										:ref="chainElementRef('field', operand.index)"
+										v-model="editedOperandValue"
+										:size="InputSize.Sm"
+										:design="InputDesign.Grey"
+										:label="operand.label"
+										:ariaLabel="operand.label"
+										:placeholder="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OPERAND_PLACEHOLDER')"
+										stretched
+										:data-testid="operand.testId"
+										@keydown.enter.prevent="finishEditingOperand"
+										@blur="handleOperandBlur"
+									/>
+									<button
+										v-if="operand.canPickSource"
+										type="button"
+										class="bizprocdesigner-expression-builder__call-button"
+										:aria-label="pickSourceLabel(operand.name)"
+										aria-haspopup="dialog"
+										:data-testid="operand.pickSourceTestId"
+										@click="pickOperandSource(operand.index, $event.currentTarget)"
+									>
+										<BIcon :name="Outline.MORE_L" :size="20" color="currentColor" aria-hidden="true"/>
+									</button>
 								</div>
+								<FormulaChip
+									v-else
+									:ref="chainElementRef('chip', operand.index)"
+									:parts="operand.chipParts"
+									:placeholder="operand.name"
+									:highlighted="isOperandInRoundScope(operand.index)"
+									:groupable="isOperandGroupable(operand.index)"
+									:toggle="isSelectingGroup && !isRoundPrecision(operand.index)"
+									:pressed="operand.isSelected"
+									:ariaLabel="operand.chipAriaLabel"
+									:clearLabel="isSelectingGroup ? '' : operand.removeLabel"
+									:testId="operand.chipTestId"
+									@click="handleOperandClick(operand.index)"
+									@clear="clearOrRemoveOperandAt(operand.index)"
+								/>
+								<template v-for="bracket in operand.closeBrackets" :key="bracket.key">
+									<button
+										v-if="bracket.isGroup"
+										type="button"
+										class="bizprocdesigner-expression-builder__group-bracket"
+										:aria-label="bracket.ariaLabel"
+										:data-group="bracket.ungroupAt"
+										:data-testid="bracket.testId"
+										@click="ungroupAt(bracket.ungroupAt)"
+										@mouseenter="enterGroupBracket($event.currentTarget)"
+										@mouseleave="leaveGroupBracket($event.currentTarget)"
+										@focus="enterGroupBracket($event.currentTarget)"
+										@blur="leaveGroupBracket($event.currentTarget)"
+									>
+										<BxTextMd
+											tag="span"
+											accent
+											:className="['bizprocdesigner-expression-builder__part', bracket.depthClass]"
+										>{{ bracket.text }}</BxTextMd>
+									</button>
+									<BxTextMd
+										v-else
+										tag="span"
+										:className="['bizprocdesigner-expression-builder__part', bracket.depthClass]"
+										aria-hidden="true"
+										:data-testid="bracket.testId"
+									>{{ bracket.text }}</BxTextMd>
+									<span
+										v-if="bracket.roundSignIndex !== null"
+										class="bizprocdesigner-expression-builder__round-control"
+									>
+										<button
+											:ref="chainElementRef('round-sign', bracket.roundSignIndex)"
+											type="button"
+											class="bizprocdesigner-expression-builder__operation-sign"
+											:class="{ '--scope': isSignInRoundScope(bracket.roundSignIndex) }"
+											:aria-label="signAt(bracket.roundSignIndex)?.ariaLabel"
+											:data-testid="signAt(bracket.roundSignIndex)?.testId"
+											@click="showOperationMenu(bracket.roundSignIndex)"
+											@mouseenter="showSignScope(bracket.roundSignIndex)"
+											@mouseleave="hideSignScope"
+											@focus="showSignScope(bracket.roundSignIndex)"
+											@blur="hideSignScope"
+										>
+											<BxTextMd
+												tag="span"
+												accent
+												className="bizprocdesigner-expression-builder__part --operator"
+											>{{ signAt(bracket.roundSignIndex)?.text }}</BxTextMd>
+										</button>
+										<button
+											type="button"
+											class="bizprocdesigner-expression-builder__call-button --round-remove"
+											:aria-label="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_OP_ROUND_REMOVE')"
+											:data-testid="'bizprocdesigner-expression-builder-round-remove-' + bracket.roundSignIndex"
+											@click="removeRoundAt(bracket.roundSignIndex)"
+										>
+											<BIcon :name="Outline.CIRCLE_CROSS" :size="20" color="currentColor" aria-hidden="true"/>
+										</button>
+									</span>
+								</template>
 							</template>
-						</template>
+							<button
+								v-if="canAddOperand && !isSelectingGroup"
+								type="button"
+								class="bizprocdesigner-expression-builder__call-button --add"
+								:aria-label="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_ADD_OPERAND')"
+								data-testid="bizprocdesigner-expression-builder-calc-add-operand"
+								@click="addOperand"
+							>
+								<BIcon :name="Outline.CIRCLE_PLUS" :size="20" color="currentColor" aria-hidden="true"/>
+							</button>
+							<BMenu
+								v-if="isOperationMenuShown"
+								ref="operationMenu"
+								:options="operationMenuOptions"
+								@close="closeOperationMenu"
+							/>
+						</div>
+						<div
+							class="bizprocdesigner-expression-builder__chain-actions"
+							data-testid="bizprocdesigner-expression-builder-calc-actions"
+						>
+							<UiButton
+								v-if="!isSelectingGroup"
+								ref="groupStartButton"
+								:text="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_START')"
+								:size="ButtonSize.SMALL"
+								:style="AirButtonStyle.OUTLINE"
+								:disabled="!canStartGrouping"
+								:dataset="{ testid: 'bizprocdesigner-expression-builder-group-start' }"
+								@click="startGrouping"
+							/>
+							<template v-else>
+								<UiButton
+									ref="groupConfirmButton"
+									:text="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_CONFIRM')"
+									:size="ButtonSize.SMALL"
+									:style="AirButtonStyle.FILLED"
+									:disabled="!canConfirmGroup"
+									:dataset="{ testid: 'bizprocdesigner-expression-builder-group-confirm' }"
+									@click="confirmGrouping"
+								/>
+								<UiButton
+									:text="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_GROUP_CANCEL')"
+									:size="ButtonSize.SMALL"
+									:style="AirButtonStyle.PLAIN_NO_ACCENT"
+									:dataset="{ testid: 'bizprocdesigner-expression-builder-group-cancel' }"
+									@click="cancelGrouping"
+								/>
+							</template>
+						</div>
+						<BxText2Xs
+							v-if="groupBlockReason"
+							tag="p"
+							className="bizprocdesigner-expression-builder__hint"
+							:id="GROUP_BLOCK_HINT_ID"
+							data-testid="bizprocdesigner-expression-builder-calc-group-block"
+						>
+							{{ groupBlockReason }}
+						</BxText2Xs>
+						<BxText2Xs
+							v-if="calcBlockReason"
+							tag="p"
+							className="bizprocdesigner-expression-builder__hint"
+							:id="CALC_BLOCK_HINT_ID"
+							data-testid="bizprocdesigner-expression-builder-calc-block-reason"
+						>
+							{{ calcBlockReason }}
+						</BxText2Xs>
 					</div>
 					<div
 						v-else
 						class="bizprocdesigner-expression-builder__mode-body"
 						data-testid="bizprocdesigner-expression-builder-panel-modification"
 					>
-						<SourceList
-							v-if="isPickingModifierSource"
-							ref="sourceList"
-							:sections="visibleSourceSections"
-							:loading="isLoadingSources"
-							:error="sourcesErrorText"
-							:searchPlaceholder="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_SOURCE_SEARCH_PLACEHOLDER')"
-							:showBack="hasSelectedSource"
-							data-testid="bizprocdesigner-expression-builder-source-list"
-							@select="handleSourceSelect"
-							@back="cancelPicking"
-						/>
-						<template v-else>
+						<div
+							class="bizprocdesigner-expression-builder__chips"
+							data-testid="bizprocdesigner-expression-builder-chips"
+						>
 							<div
-								class="bizprocdesigner-expression-builder__chips"
-								data-testid="bizprocdesigner-expression-builder-chips"
+								v-if="isEditingModifierSource"
+								ref="modifierSourceRow"
+								class="bizprocdesigner-expression-builder__operand"
 							>
-								<FormulaChip
-									ref="sourceChip"
-									:readonly="isModifierSourceFixed"
-									:text="modifierSourceLabel"
-									:placeholder="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_SOURCE_PLACEHOLDER')"
-									:kind="FORMULA_PART.source"
+								<BInput
+									ref="modifierSourceField"
+									v-model="editedModifierSource"
+									:size="InputSize.Sm"
+									:design="InputDesign.Grey"
 									:ariaLabel="sourceChipAriaLabel"
-									:clearLabel="hasSelectedSource && !isModifierSourceFixed ? getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_SOURCE_CLEAR') : ''"
-									testId="bizprocdesigner-expression-builder-source-chip"
-									@click="startPicking('modifier')"
-									@clear="clearModifierSource"
+									:placeholder="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_VALUE_PLACEHOLDER')"
+									stretched
+									data-testid="bizprocdesigner-expression-builder-source-field"
+									@keydown.enter.prevent="finishEditingModifierSource"
+									@blur="handleModifierSourceBlur"
 								/>
-								<BxTextMd
-									tag="span"
-									className="bizprocdesigner-expression-builder__part --separator"
-									aria-hidden="true"
-								>&gt;</BxTextMd>
-								<FormulaChip
-									ref="modifierChip"
-									:text="modifierChipText"
-									:placeholder="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_MODIFIER_PLACEHOLDER')"
-									:kind="FORMULA_PART.modifier"
-									:clearLabel="hasSelectedModifier ? getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_MODIFIER_CLEAR') : ''"
-									:disabled="!hasModifiers"
-									:ariaDescribedby="noModifiersForType ? NO_MODIFIERS_HINT_ID : ''"
-									testId="bizprocdesigner-expression-builder-modifier-chip"
-									@click="showModifierMenu"
-									@clear="clearModifier"
-								/>
-								<BMenu
-									v-if="isModifierMenuShown"
-									ref="modifierMenu"
-									:options="modifierMenuOptions"
-									@close="closeModifierMenu"
-								/>
+								<button
+									type="button"
+									class="bizprocdesigner-expression-builder__call-button"
+									:aria-label="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_CALC_PICK_SOURCE')"
+									aria-haspopup="dialog"
+									data-testid="bizprocdesigner-expression-builder-source-pick"
+									@click="pickModifierSource($event.currentTarget)"
+								>
+									<BIcon :name="Outline.MORE_L" :size="20" color="currentColor" aria-hidden="true"/>
+								</button>
 							</div>
-							<div
-								v-if="showModifierWarning"
-								class="bizprocdesigner-expression-builder__warning"
-								data-testid="bizprocdesigner-expression-builder-warning"
-							>
-								<BxText2Xs tag="p" className="bizprocdesigner-expression-builder__warning-text">
-									{{ getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_UNKNOWN_TYPE_WARNING') }}
-								</BxText2Xs>
-							</div>
-							<BxText2Xs
-								v-if="noModifiersForType"
-								tag="p"
-								className="bizprocdesigner-expression-builder__hint"
-								:id="NO_MODIFIERS_HINT_ID"
-								data-testid="bizprocdesigner-expression-builder-no-modifiers"
-							>
-								{{ getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_NO_MODIFIERS') }}
+							<FormulaChip
+								v-else
+								ref="sourceChip"
+								:readonly="isModifierSourceFixed"
+								:text="modifierSourceLabel"
+								:placeholder="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FORMULA_VALUE_PLACEHOLDER')"
+								:kind="FORMULA_PART.source"
+								:ariaLabel="sourceChipAriaLabel"
+								:clearLabel="hasSelectedSource && !isModifierSourceFixed ? getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_VALUE_CLEAR') : ''"
+								testId="bizprocdesigner-expression-builder-source-chip"
+								@click="startEditingModifierSource"
+								@clear="clearModifierSource"
+							/>
+							<BxTextMd
+								tag="span"
+								className="bizprocdesigner-expression-builder__part --separator"
+								aria-hidden="true"
+							>&gt;</BxTextMd>
+							<FormulaChip
+								ref="modifierChip"
+								:text="modifierChipText"
+								:placeholder="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_MODIFIER_PLACEHOLDER')"
+								:kind="FORMULA_PART.modifier"
+								:clearLabel="hasSelectedModifier ? getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_MODIFIER_CLEAR') : ''"
+								:disabled="!hasModifiers"
+								:ariaDescribedby="noModifiersForType ? NO_MODIFIERS_HINT_ID : ''"
+								ariaHaspopup="dialog"
+								testId="bizprocdesigner-expression-builder-modifier-chip"
+								@click="openModifierPicker"
+								@clear="clearModifier"
+							/>
+						</div>
+						<div
+							v-if="showModifierWarning"
+							class="bizprocdesigner-expression-builder__warning"
+							data-testid="bizprocdesigner-expression-builder-warning"
+						>
+							<BxText2Xs tag="p" className="bizprocdesigner-expression-builder__warning-text">
+								{{ getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_UNKNOWN_TYPE_WARNING') }}
 							</BxText2Xs>
-						</template>
+						</div>
+						<BxText2Xs
+							v-if="noModifiersForType"
+							tag="p"
+							className="bizprocdesigner-expression-builder__hint"
+							:id="NO_MODIFIERS_HINT_ID"
+							data-testid="bizprocdesigner-expression-builder-no-modifiers"
+						>
+							{{ getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_MODIFICATION_NO_MODIFIERS') }}
+						</BxText2Xs>
 					</div>
+					<BxText2Xs
+						v-if="sourcesErrorText"
+						tag="p"
+						className="bizprocdesigner-expression-builder__hint"
+						data-testid="bizprocdesigner-expression-builder-sources-error"
+					>
+						{{ sourcesErrorText }}
+					</BxText2Xs>
 					<BxText2Xs
 						tag="p"
 						className="bizprocdesigner-expression-builder__hint"
@@ -4595,18 +6227,28 @@ this.BX = this.BX || {};
 					</BxText2Xs>
 				</div>
 				<div
-					v-if="activeMode === EXPRESSION_BUILDER_MODES.functions"
+					v-if="isInsertFunctions"
 					class="bizprocdesigner-expression-builder__mode-body"
 					data-testid="bizprocdesigner-expression-builder-panel-functions"
 				>
-					<SourceList
-						:sections="functionSections"
-						:loading="isLoadingFunctions"
-						:error="functionsErrorText"
-						:searchPlaceholder="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_SEARCH_PLACEHOLDER')"
-						data-testid="bizprocdesigner-expression-builder-function-list"
-						@select="applyFunction"
+					<UiButton
+						ref="insertFunctionButton"
+						:text="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_FUNCTIONS_INSERT_BUTTON')"
+						:size="ButtonSize.SMALL"
+						:style="AirButtonStyle.TINTED"
+						:leftIcon="Outline.FUNCTION"
+						:disabled="isLoadingFunctions"
+						:dataset="{ testid: 'bizprocdesigner-expression-builder-insert-function' }"
+						@click="pickFunctionToInsert"
 					/>
+					<BxText2Xs
+						v-if="functionsErrorText"
+						tag="p"
+						className="bizprocdesigner-expression-builder__hint"
+						data-testid="bizprocdesigner-expression-builder-functions-error"
+					>
+						{{ functionsErrorText }}
+					</BxText2Xs>
 				</div>
 			</div>
 			<div
@@ -4622,6 +6264,7 @@ this.BX = this.BX || {};
 					@click="handleClose"
 				/>
 				<UiButton
+					ref="applyButton"
 					:text="getMessage('BIZPROCDESIGNER_EDITOR_EXPRESSION_BUILDER_APPLY')"
 					:size="ButtonSize.MEDIUM"
 					:style="AirButtonStyle.FILLED"
@@ -4746,6 +6389,11 @@ this.BX = this.BX || {};
 				type: String,
 				default: ''
 			},
+			/** Types of the value the field holds, as the host knows them; handed on to the body. */
+			initialValueTypes: {
+				type: Object,
+				default: null
+			},
 			/** Source sections owned by the host, handed on to the body as they are. */
 			sourceSections: {
 				type: Array,
@@ -4753,6 +6401,14 @@ this.BX = this.BX || {};
 			},
 			/** Collects the source sections on demand, handed on to the body as it is. */
 			sourcesProvider: {
+				type: Function,
+				default: null
+			},
+			/**
+			 * The source picker of the host, handed on to the body as it is: a host that already has one
+			 * keeps the choice of a source the same inside the window and outside it.
+			 */
+			sourcePicker: {
 				type: Function,
 				default: null
 			},
@@ -4972,8 +6628,10 @@ this.BX = this.BX || {};
 			<ExpressionBuilderBody
 				ref="body"
 				:initialValue="initialValue"
+				:initialValueTypes="initialValueTypes"
 				:sourceSections="sourceSections"
 				:sourcesProvider="sourcesProvider"
+				:sourcePicker="sourcePicker"
 				:allowSourceSectionLabels="allowSourceSectionLabels"
 				@apply="handleApply"
 				@close="handleClose"
@@ -4985,18 +6643,19 @@ this.BX = this.BX || {};
 	exports.CALC_OP = CALC_OP;
 	exports.CALC_OPERATIONS = CALC_OPERATIONS;
 	exports.EXPRESSION_BUILDER_MODES = EXPRESSION_BUILDER_MODES;
+	exports.EntityPicker = EntityPicker;
 	exports.ExpressionBuilder = ExpressionBuilder;
 	exports.ExpressionBuilderBody = ExpressionBuilderBody;
 	exports.FORMULA_PART = FORMULA_PART;
+	exports.FUNCTIONS_MODE = FUNCTIONS_MODE;
 	exports.MAX_PARSE_LENGTH = MAX_PARSE_LENGTH;
 	exports.PREVIEW_KIND = PREVIEW_KIND;
 	exports.PREVIEW_WARNING = PREVIEW_WARNING;
-	exports.SourceList = SourceList;
 	exports.describeFormulaParts = describeFormulaParts;
 	exports.getSystemVariableItems = getSystemVariableItems;
 	exports.recognizeFieldValue = recognizeFieldValue;
 	exports.resolveExpressionMode = resolveExpressionMode;
 	exports.tokenizeExpression = tokenizeExpression;
 
-})(this.BX.Bizprocdesigner = this.BX.Bizprocdesigner || {}, BX, BX.UI.Vue3.Components, BX.Vue3, BX.UI.Accessibility, BX.UI.System.Chip.Vue, BX.UI.IconSet, window, window, BX.UI.System.Typography.Vue, BX.UI.System.Input.Vue, BX.Vue3.Components, BX.UI.System.Menu);
+})(this.BX.Bizprocdesigner = this.BX.Bizprocdesigner || {}, BX, BX.UI.Vue3.Components, BX.Vue3, BX.UI.Accessibility, BX.UI.System.Chip.Vue, BX.UI.IconSet, window, window, BX.UI.System.Typography.Vue, BX.UI.System.Input.Vue, BX.Vue3.Components, BX.UI.System.Menu, BX.Main, BX.UI, BX.UI.EntitySelector);
 //# sourceMappingURL=expression-builder.bundle.js.map

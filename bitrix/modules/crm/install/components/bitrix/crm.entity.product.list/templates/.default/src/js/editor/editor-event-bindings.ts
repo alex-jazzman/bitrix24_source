@@ -1,5 +1,5 @@
 import {Dom, Event as EventBinder, Type} from 'main.core';
-import {EventEmitter} from 'main.core.events';
+import { EventEmitter, type BaseEvent } from 'main.core.events';
 // @ts-ignore - pull.client type defs do not expose PULL, available at runtime
 import {PULL} from 'pull.client';
 import type {Editor} from './product-list-editor';
@@ -120,7 +120,7 @@ export class EditorEventBindings
 		];
 	}
 
-	private getCustomBindings(): Array<[string, Function]>
+	private getCustomBindings(): Array<[string, (event: BaseEvent) => void]>
 	{
 		const e = this.editor;
 		return [

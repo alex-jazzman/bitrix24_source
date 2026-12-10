@@ -102,6 +102,21 @@ if (!$USER->IsAuthorized())
 }
 else
 {
+	$dbUser = CUser::GetByID($arParams["USER_ID"]);
+	$arResult["User"] = $dbUser->GetNext();
+	$canModifyUser = false;
+	$userAccessError = GetMessage('SONET_URE_NO_USER');
+	if (is_array($arResult['User']))
+	{
+		$arResult['CurrentUserPerms'] = CSocNetUserPerms::InitUserPerms(
+			$USER->GetID(),
+			$arResult['User']['ID'],
+			CSocNetUser::IsCurrentUserModuleAdmin()
+		);
+		$canModifyUser = (bool)$arResult['CurrentUserPerms']['Operations']['modifyuser'];
+		$userAccessError = $canModifyUser ? '' : GetMessage('SONET_URE_NO_PERMS');
+	}
+
 	/***********************  ACTIONS  *******************************/
 	if (
 		$_SERVER["REQUEST_METHOD"] === "POST"
@@ -109,7 +124,7 @@ else
 		&& check_bitrix_sessid()
 	)
 	{
-		$errorMessage = "";
+		$errorMessage = $userAccessError;
 
 		$arUserRelationIDs = array();
 		$arGroupRelationIDs = array();
@@ -131,7 +146,7 @@ else
 			}
 		}
 
-		if (count($arUserRelationIDs) <= 0 && count($arGroupRelationIDs) <= 0)
+		if ($errorMessage == '' && count($arUserRelationIDs) <= 0 && count($arGroupRelationIDs) <= 0)
 		{
 			$errorMessage .= GetMessage("SONET_URE_NOT_SELECTED").". ";
 		}
@@ -216,7 +231,12 @@ else
 						foreach($arGroupRelationIDs as $relationID)
 						{
 							$arRelation = CSocNetUserToGroup::GetByID($relationID);
-							if (!$arRelation)
+							if (
+								!$arRelation
+								|| (int)$arRelation['USER_ID'] !== (int)$arParams['USER_ID']
+								|| $arRelation['ROLE'] !== SONET_ROLES_REQUEST
+								|| $arRelation['INITIATED_BY_TYPE'] !== SONET_INITIATED_BY_USER
+							)
 							{
 								continue;
 							}
@@ -244,7 +264,11 @@ else
 						{
 							$arRelation = CSocNetUserRelations::GetByID($relationID);
 
-							if (!$arRelation)
+							if (
+								!$arRelation
+								|| (int)$arRelation['FIRST_USER_ID'] !== (int)$arParams['USER_ID']
+								|| $arRelation['RELATION'] !== SONET_RELATIONS_REQUEST
+							)
 							{
 								continue;
 							}
@@ -285,18 +309,9 @@ else
 		&& isset($_GET["CONFIRM"])
 	)
 	{
-		$errorMessage = "";
+		$errorMessage = $userAccessError;
 
-		//ACCESS CHECK: only user himself and socnet admin are allowed to confirm
-		if (
-			$USER->GetID() != $arParams["USER_ID"]
-			&& !CSocNetUser::IsCurrentUserModuleAdmin()
-		)
-		{
-			$errorMessage = GetMessage("SONET_URE_NO_PERMS");
-		}
-
-		if (isset($_GET["INVITE_GROUP"]))
+		if ($canModifyUser && isset($_GET["INVITE_GROUP"]))
 		{
 			$relationID = intval($_GET["INVITE_GROUP"]);
 
@@ -329,7 +344,7 @@ else
 		}
 
 		//friendship
-		if (isset($_GET["INVITE_USER"]))
+		if ($canModifyUser && isset($_GET["INVITE_USER"]))
 		{
 			$relationID = intval($_GET["INVITE_USER"]);
 
@@ -363,22 +378,20 @@ else
 
 	/*********************  END ACTIONS  *****************************/
 
-	$dbUser = CUser::GetByID($arParams["USER_ID"]);
-	$arResult["User"] = $dbUser->GetNext();
+	if (is_array($arResult['User']))
+	{
+		$arResult["User"]["NAME_FORMATTED"] = CUser::FormatName($arParams['NAME_TEMPLATE'], $arResult['User'], $bUseLogin);
 
-	$arResult["User"]["NAME_FORMATTED"] = CUser::FormatName($arParams['NAME_TEMPLATE'], $arResult['User'], $bUseLogin);
-
-	if ($arParams["SET_TITLE"] === "Y")
-		$APPLICATION->SetTitle(htmlspecialcharsback($arResult["User"]["NAME_FORMATTED"]).": ".GetMessage("SONET_URE_PAGE_TITLE"));
+		if ($arParams["SET_TITLE"] === "Y")
+			$APPLICATION->SetTitle(htmlspecialcharsback($arResult["User"]["NAME_FORMATTED"]).": ".GetMessage("SONET_URE_PAGE_TITLE"));
+	}
 
 	if ($arParams["SET_NAV_CHAIN"] !== "N")
 		$APPLICATION->AddChainItem(GetMessage("SONET_URE_PAGE_TITLE"));
 
 	if (is_array($arResult["User"]))
 	{
-		$arResult["CurrentUserPerms"] = CSocNetUserPerms::InitUserPerms($USER->GetID(), $arResult["User"]["ID"], CSocNetUser::IsCurrentUserModuleAdmin());
-
-		if ($arResult["CurrentUserPerms"]["Operations"]["modifyuser"])
+		if ($canModifyUser)
 		{
 			$parser = new CSocNetTextParser(LANGUAGE_ID, $arParams["PATH_TO_SMILE"]);
 

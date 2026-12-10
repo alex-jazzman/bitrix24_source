@@ -40,6 +40,7 @@ $migration->table('b_mail_mailbox')->create(function (\Bitrix\Main\UpdateSystem\
 	$columns->int('AVATAR_REVISION')->notNull()->default('0');
 	$table->addPrimaryKey('ID');
 	$table->addIndex('IX_B_MAIL_MAILBOX_USER_ID', ['USER_ID']);
+	$table->addIndex('IX_B_MAIL_MAILBOX_NOTICE_SCAN', ['ACTIVE', 'SERVER_TYPE', 'ID']);
 	$table->addIndex('IX_B_MAIL_MAILBOX_ACTIVE_GEN', ['ACTIVE_GENERATION_ID']);
 	$table->addIndex('IX_B_MAIL_MAILBOX_EMAIL_NORMALIZED', ['EMAIL_NORMALIZED']);
 	$table->addIndex('IX_B_MAIL_MAILBOX_DOMAIN_HASH_ID', ['EMAIL_DOMAIN_HASH', 'ID']);
@@ -938,8 +939,8 @@ $migration->table('b_mail_source_generation_tail_mark')->create(function (\Bitri
 		The epoch of the folder and the number of the letter, learned at the reverse read: an
 		append this route exists for is answered with neither of them.
 	*/
-	$columns->int('DIR_UIDV')->notNull()->default('0');
-	$columns->int('MSG_UID')->notNull()->default('0');
+	$columns->bigInt('DIR_UIDV')->notNull()->default('0');
+	$columns->bigInt('MSG_UID')->notNull()->default('0');
 	$columns->int('ATTEMPTS')->notNull()->default('0');
 	$columns->datetime('DATE_CREATE')->notNull();
 	$columns->datetime('DATE_UPDATE');

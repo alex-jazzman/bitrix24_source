@@ -9,8 +9,8 @@ return [
 	'js' => 'dist/marketplace.bundle.js',
 	'rel' => [
 		'main.core',
-		'salescenter.manager',
 		'main.core.events',
+		'salescenter.manager',
 		'salescenter.tile',
 	],
 	'skip_core' => false,

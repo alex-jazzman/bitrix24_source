@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
-(function (exports, main_core, main_loader, disk_users, main_polyfill_intersectionobserver, disk_externalLink, main_core_events, main_popup, clipboard, ui_buttons, disk_airMessageBox, ui_ears, ui_navigationpanel) {
+(function (exports, main_core, main_loader, disk_users, main_polyfill_intersectionobserver, disk_externalLink, main_core_events, main_popup, clipboard, ui_buttons, disk_airMessageBox, ui_ears, ui_navigationpanel, disk_sharingEvents) {
 	'use strict';
 
 	let intersectionObserver;
@@ -33,6 +33,22 @@ this.BX.Disk = this.BX.Disk || {};
 			document.removeEventListener('a11y:restore-focus', onRestore, true);
 		}, 2000);
 		setTimeout(focusFn, 0);
+	}
+
+	// every failed cell asks for the same text, and an assertive announcement breaks the current one
+	let lastAnnouncement = null;
+
+	// ui.a11y is reached through its namespace: a static import would bind an extension the cells of
+	// this bundle have to stay loadable without
+	function announceAssertively(message) {
+		if (message === lastAnnouncement) {
+			return;
+		}
+		lastAnnouncement = message;
+		BX.UI?.Accessibility?.LiveAnnouncer?.announce(message, 'assertive');
+	}
+	function forgetAnnouncement() {
+		lastAnnouncement = null;
 	}
 
 	class BackendInner {
@@ -165,17 +181,34 @@ this.BX.Disk = this.BX.Disk || {};
 				}) => {
 					this.hideLoading();
 					this.renderData(data);
+					this.node.removeAttribute('aria-busy');
+					forgetAnnouncement();
 				}, ({
 					errors
 				}) => {
 					this.hideLoading();
-					const errorMessages = [];
-					errors.forEach(error => {
-						errorMessages.push(error.message);
-					});
-					this.node.innerHTML = 'Error! ' + errorMessages.join('<br>');
+					this.renderError(errors);
+					this.node.removeAttribute('aria-busy');
 				});
 			});
+		}
+		renderError(errors) {
+			const lines = [main_core.Loc.getMessage('DISK_DOCUMENTS_CELL_LOAD_ERROR')];
+			(errors || []).forEach(error => {
+				if (error && error.message) {
+					lines.push(error.message);
+				}
+			});
+
+			// server messages go in as text: the cell must never render markup coming from the answer,
+			// and a line of its own keeps the messages apart without a style of the cell
+			this.node.textContent = '';
+			lines.forEach(line => {
+				const lineNode = document.createElement('div');
+				lineNode.textContent = line;
+				this.node.appendChild(lineNode);
+			});
+			announceAssertively(lines.join(' '));
 		}
 		showLoading() {
 			this.loader = this.loader || new main_loader.Loader({
@@ -397,7 +430,7 @@ this.BX.Disk = this.BX.Disk || {};
 	class Options {
 		static gridId = 'diskDocumentsGrid'; // $arParams['GRID_ID']
 		static filterId = 'diskDocumentsFilter'; // $arParams['GRID_ID']
-		static editableExt = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'xodt'];
+		static editableExt = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'xodt', 'flp', 'board'];
 		static getGridId() {
 			return Options.gridId;
 		}
@@ -418,6 +451,9 @@ this.BX.Disk = this.BX.Disk || {};
 		}
 		static getFilterId() {
 			return Options.filterId;
+		}
+		static setFilterId(filterId) {
+			Options.filterId = filterId;
 		}
 		static getEditableExt() {
 			return Options.editableExt;
@@ -463,7 +499,7 @@ this.BX.Disk = this.BX.Disk || {};
 				return;
 			}
 			let targetNode = null;
-			if (service === 'onlyoffice' && nodeToBind !== null) {
+			if (BX.Disk.isOfficeEditorCode(service) && nodeToBind !== null) {
 				targetNode = [...nodeToBind.children].find(el => el.textContent.trim() === nodeName);
 			}
 			const byUnifiedLink = this.documentHandlers.some(handler => handler.supportsUnifiedLink && handler.code === service);
@@ -497,7 +533,7 @@ this.BX.Disk = this.BX.Disk || {};
 			if (service) {
 				return service;
 			}
-			if (BX.Disk.isAvailableOnlyOffice()) {
+			if (BX.Disk.isAvailableOfficeEditor()) {
 				return 'onlyoffice';
 			}
 			BX.Disk.InformationPopups.openWindowForSelectDocumentService({});
@@ -516,6 +552,26 @@ this.BX.Disk = this.BX.Disk || {};
 					}
 				}
 			});
+		}
+
+		/**
+		 * The only way to the file dialog: the hover of the box and the activation of the button both come
+		 * here, so the overlay of disk.file.upload is marked the same way whichever path was taken.
+		 *
+		 * Neither the overlay nor the file input belong to this template - they are created by
+		 * disk.file.upload, and the order the components initialize in is not ours to rely on.
+		 */
+		static openLocalUpload(box, fromKeyboard = false) {
+			BX.onCustomEvent(window, 'onDiskUploadPopupShow', [box]);
+
+			// the overlay carries a title of its own and would be read out as a second button
+			box.querySelector('label')?.setAttribute('aria-hidden', 'true');
+			if (!fromKeyboard) {
+				return;
+			}
+
+			// synchronous: the browser opens the file dialog only in answer to an action of the user
+			document.getElementById('inputContainerDiskDocuments')?.click();
 		}
 		static createDocx(service, element, nodeName, analytics) {
 			const code = this.resolveServiceCode(service);
@@ -571,7 +627,12 @@ this.BX.Disk = this.BX.Disk || {};
 			this.trackedObjectId = trackedObjectId;
 			this.data = Object.assign({}, itemData);
 			this.data['className'] = (this.data['className'] || '') + ' disk-folder-list-context-menu-item';
-			if (!this.data['text']) {
+			if (this.data['id']) {
+				this.data['dataset'] = Object.assign({
+					testid: `disk-documents-action-${this.data['id']}`
+				}, this.data['dataset']);
+			}
+			if (!this.data['text'] && this.data.id !== 'bitrixgpt') {
 				this.data['text'] = this.data['id'];
 			}
 			this.objectId = this.data['objectId'];
@@ -586,8 +647,8 @@ this.BX.Disk = this.BX.Disk || {};
 		showError(errors) {
 			console.log('errors: ', errors);
 		}
-		addPopupMenuItem(popupMenu) {
-			this.popupMenuItem = popupMenu.addMenuItem(this.data);
+		addPopupMenuItem(popupMenu, beforeItemId = null) {
+			this.popupMenuItem = popupMenu.addMenuItem(this.data, beforeItemId);
 		}
 		showLoad() {
 			if (this.popupMenuItem) {
@@ -755,25 +816,11 @@ this.BX.Disk = this.BX.Disk || {};
 	}
 
 	class ItemRename extends Item {
-		buffExtension = '';
 		constructor(trackedObjectId, itemData) {
 			super(trackedObjectId, itemData);
 			if (!this.data['onclick']) {
 				this.data['onclick'] = this.rename.bind(this);
 			}
-		}
-		cutExtension(name) {
-			this.buffExtension = '';
-			if (name.lastIndexOf('.') > 0) {
-				this.buffExtension = name.substr(name.lastIndexOf('.'));
-				return name.substr(0, name.lastIndexOf('.'));
-			}
-			return name;
-		}
-		restoreExtension(name) {
-			name += this.buffExtension;
-			this.buffExtension = '';
-			return name;
 		}
 		rename() {
 			const grid = BX.Main.gridManager.getInstanceById(Options.getGridId());
@@ -782,14 +829,13 @@ this.BX.Disk = this.BX.Disk || {};
 			const editorContainer = BX.Grid.Utils.getByClass(row.getNode(), 'main-grid-editor-container', true);
 			const input = editorContainer.querySelector('input');
 			if (input) {
-				input.value = this.cutExtension(input.value);
 				const onBlur = function (event) {
 					onBeforeSend(event);
 				}.bind(this);
 				const onBeforeSend = event => {
 					event.stopPropagation();
 					event.preventDefault();
-					const fullName = this.restoreExtension(input.value);
+					const fullName = input.value;
 					Backend.renameAction(this.trackedObjectId, fullName).then(({
 						data: {
 							object: {
@@ -816,7 +862,12 @@ this.BX.Disk = this.BX.Disk || {};
 					}
 				}.bind(this));
 				input.addEventListener('blur', onBlur);
-				keepFocusThroughMenuClose(() => BX.focus(input));
+				keepFocusThroughMenuClose(() => {
+					BX.focus(input);
+					const extensionPosition = input.value.lastIndexOf('.');
+					const selectionEnd = extensionPosition > 0 ? extensionPosition : input.value.length;
+					input.setSelectionRange(0, selectionEnd);
+				});
 			}
 		}
 		static detect(itemData) {
@@ -873,22 +924,24 @@ this.BX.Disk = this.BX.Disk || {};
 			super(trackedObjectId, itemData);
 			this.object = {
 				id: itemData['dataset']['objectId'],
-				name: itemData['dataset']['objectName']
+				name: itemData['dataset']['objectName'],
+				isLink: itemData.dataset.isLink === true
 			};
 			this.data['onclick'] = this.handleClick.bind(this);
 		}
 		handleClick() {
 			this.emit('close');
+			const phrases = this.getConfirmPhrases();
 			disk_airMessageBox.showAirMessageBox({
-				title: main_core.Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_TITLE'),
-				message: disk_airMessageBox.formatFileName(main_core.Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_MESSAGE'), this.object.name),
+				title: phrases.title,
+				message: disk_airMessageBox.formatFileName(phrases.message, this.object.name),
 				className: 'disk-air-message-box-equal-buttons',
 				buttonsFactory: messageBox => {
 					const cancelButton = messageBox.getCancelButton({
 						style: ui_buttons.AirButtonStyle.PLAIN_NO_ACCENT
 					});
 					return [new ui_buttons.Button({
-						text: main_core.Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_OK_BUTTON'),
+						text: phrases.okButton,
 						useAirDesign: true,
 						style: ui_buttons.AirButtonStyle.FILLED,
 						onclick: button => {
@@ -898,6 +951,22 @@ this.BX.Disk = this.BX.Disk || {};
 					}), cancelButton];
 				}
 			});
+		}
+
+		// a link is removed without the trash, so its confirmation must not mention the trash
+		getConfirmPhrases() {
+			if (this.object.isLink) {
+				return {
+					title: main_core.Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_LINK_TITLE'),
+					message: main_core.Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_LINK_MESSAGE'),
+					okButton: main_core.Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_LINK_OK_BUTTON')
+				};
+			}
+			return {
+				title: main_core.Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_TITLE'),
+				message: main_core.Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_MESSAGE'),
+				okButton: main_core.Loc.getMessage('DISK_DOCUMENTS_ACT_DELETE_OK_BUTTON')
+			};
 		}
 
 		// BX.Promise does not pass fulfillment down the chain, so the outcome is handled in a single then().
@@ -919,7 +988,75 @@ this.BX.Disk = this.BX.Disk || {};
 		}
 	}
 
-	const itemMappings = [ItemOpen, ItemShareSection, ItemSharing, ItemInternalLink, ItemExternalLink, ItemHistory, ItemRename, ItemDelete, ItemCopyToMe];
+	const BITRIXGPT_ITEM_ID = 'bitrixgpt';
+	// The item stands right above Delete, or last when the menu has no Delete.
+	const DELETE_ITEM_ID = 'delete';
+
+	class ItemBitrixGpt extends Item
+	{
+		#watchedMenus = new WeakSet();
+
+		static detect(itemData)
+		{
+			return itemData.id === BITRIXGPT_ITEM_ID;
+		}
+
+		async addPopupMenuItem(popupMenu)
+		{
+			this.#offerOnEveryShow(popupMenu);
+			await this.#offer(popupMenu);
+		}
+
+		// A look that failed to load, or loaded after the menu had closed, is tried again on the next show.
+		#offerOnEveryShow(popupMenu)
+		{
+			if (this.#watchedMenus.has(popupMenu))
+			{
+				return;
+			}
+
+			this.#watchedMenus.add(popupMenu);
+			popupMenu.subscribe('onShow', () => {
+				this.#offer(popupMenu);
+			});
+		}
+
+		async #offer(popupMenu)
+		{
+			if (popupMenu.getMenuItem(BITRIXGPT_ITEM_ID))
+			{
+				return;
+			}
+
+			try
+			{
+				// Only the look and the click handler: the chat itself is prepared by the click.
+				const { fileChatCoordinator, applyFileChatMenuItemLook } = await main_core.Runtime.loadExtension('disk.aiassistant');
+				// The item goes only to a menu still on screen: it may close or be dropped meanwhile.
+				if (!popupMenu.getPopupWindow().isShown())
+				{
+					return;
+				}
+
+				applyFileChatMenuItemLook(this.data);
+				this.data.onclick = () => {
+					// The coordinator prepares the chat and shows its error itself, and only this click asks for it.
+					fileChatCoordinator.open({
+						entryPoint: 'disk.file-chat',
+						fileId: this.data.fileId,
+						surface: 'disk.documents',
+					}).catch(() => {});
+				};
+				super.addPopupMenuItem(popupMenu, DELETE_ITEM_ID);
+			}
+			catch
+			{
+				// The menu is being opened, nobody has asked for BitrixGPT yet: it goes without the item.
+			}
+		}
+	}
+
+	const itemMappings = [ItemOpen, ItemShareSection, ItemSharing, ItemInternalLink, ItemExternalLink, ItemHistory, ItemRename, ItemDelete, ItemCopyToMe, ItemBitrixGpt];
 	function getMenuItem(trackedObjectId, itemData) {
 		let itemClassName = Item;
 		itemMappings.forEach(itemClass => {
@@ -978,7 +1115,7 @@ this.BX.Disk = this.BX.Disk || {};
 				}
 				const objectId = popup.uniquePopupId.replace(/^menu-popup-main-grid-actions-menu-/, '');
 				popup.getContentContainer().classList.add('disk-documents-animate');
-				popup.getContentContainer().style.height = 80 + 'px';
+				popup.getContentContainer().style.height = 88 + 'px';
 				Backend.getMenuActions(objectId, this.#analytics).then(function ({
 					data
 				}) {
@@ -1029,21 +1166,21 @@ this.BX.Disk = this.BX.Disk || {};
 	}
 	function generateDocumentsEmptyBlock() {
 		return main_core.Tag.render`
-		<div class="disk-folder-list-no-data-inner">
-			<div class="disk-folder-list-no-data-inner-message">
+		<div class="disk-folder-list-no-data-inner" data-testid="disk-documents-tile-empty-documents">
+			<h2 class="disk-folder-list-no-data-inner-message">
 				${main_core.Loc.getMessage('DISK_DOCUMENTS_GRID_TILE_EMPTY_DOCUMENTS_TITLE')}
-			</div>
+			</h2>
 		</div>`;
 	}
 	function generateBoardsEmptyBlock() {
 		return main_core.Tag.render`
-		<div class="disk-folder-list-no-data-inner disk-documents-tile-empty-block">
-			<div class="disk-folder-list-no-data-inner-message">
+		<div class="disk-folder-list-no-data-inner disk-documents-tile-empty-block" data-testid="disk-documents-tile-empty-boards">
+			<h2 class="disk-folder-list-no-data-inner-message">
 				${main_core.Loc.getMessage('DISK_DOCUMENTS_GRID_TILE_EMPTY_BOARDS_TITLE')}
-			</div>
+			</h2>
 			<div class="disk-folder-list-no-data-inner-variable">
-				<div class="disk-folder-list-no-data-inner-create-file" onclick="BX.Disk.Documents.Toolbar.createBoard('boards_page');">
-					${main_core.Loc.getMessage('DISK_DOCUMENTS_GRID_TILE_EMPTY_BOARDS_CREATE')}</div>
+				<button type="button" class="disk-folder-list-no-data-inner-create-file" data-testid="disk-documents-tile-empty-create-board-btn" onclick="BX.Disk.Documents.Toolbar.createBoard('boards_page');">
+					${main_core.Loc.getMessage('DISK_DOCUMENTS_GRID_TILE_EMPTY_BOARDS_CREATE')}</button>
 			</div>
 		</div>`;
 	}
@@ -1224,21 +1361,33 @@ this.BX.Disk = this.BX.Disk || {};
 			if (main_core.Type.isDomNode(this.target)) {
 				new ui_navigationpanel.NavigationPanel({
 					target: this.target,
+					ariaLabel: main_core.Loc.getMessage('DISK_DOCUMENTS_GRID_VIEW_SWITCHER_LABEL'),
 					items: [{
 						title: main_core.Loc.getMessage('DISK_DOCUMENTS_GRID_VIEW_LIST'),
 						active: this.activeButtonId === 'list',
+						// NavigationItem puts the pairs of `link` on the item as attributes; no href
+						// goes in, so the item stays a button
+						link: {
+							'data-testid': 'disk-documents-view-switcher-list'
+						},
 						events: {
 							click: Options.setViewList
 						}
 					}, {
 						title: main_core.Loc.getMessage('DISK_DOCUMENTS_GRID_VIEW_SMALL_TILE'),
 						active: this.activeButtonId === 'smallTile',
+						link: {
+							'data-testid': 'disk-documents-view-switcher-small-tile'
+						},
 						events: {
 							click: Options.setViewSmallTile
 						}
 					}, {
 						title: main_core.Loc.getMessage('DISK_DOCUMENTS_GRID_VIEW_TILE'),
 						active: this.activeButtonId === 'tile',
+						link: {
+							'data-testid': 'disk-documents-view-switcher-tile'
+						},
 						events: {
 							click: Options.setViewBigTile
 						}
@@ -1246,6 +1395,564 @@ this.BX.Disk = this.BX.Disk || {};
 				}).init();
 			}
 		}
+	}
+
+	function getGrid()
+	{
+		const id = Options.getGridId();
+
+		return BX.Main.gridManager?.getInstanceById(id) || BX.Main.tileGridManager?.getInstanceById(id);
+	}
+
+	function getPageUrl(page, source = window.location.href)
+	{
+		const url = new URL(source, window.location.href);
+		url.searchParams.set('nav', `page-${page || 1}`);
+
+		return url.href;
+	}
+
+	async function readTilePages(request, options, response, firstPage, lastPage, isCurrent)
+	{
+		if (!isCurrent())
+		{
+			return Promise.reject(new Error('Sharing refresh superseded'));
+		}
+		const responses = [];
+		let nextPage = firstPage;
+		let failed = false;
+		const readPages = () => {
+			if (nextPage >= lastPage || failed || !isCurrent())
+			{
+				return Promise.resolve();
+			}
+			const page = nextPage++;
+
+			return Promise.resolve(request.call(BX.ajax, { ...options, url: getPageUrl(page, options.url) }))
+				.then((result) => {
+					responses[page - firstPage] = result;
+
+					return readPages();
+				}, (error) => {
+					failed = true;
+					throw error;
+				});
+		};
+		await Promise.all([readPages(), readPages()]);
+		if (!isCurrent())
+		{
+			throw new Error('Sharing refresh superseded');
+		}
+		response.data.tileGrid.items = [
+			...responses.flatMap((result) => result.data.tileGrid.items),
+			...response.data.tileGrid.items,
+		];
+
+		return response;
+	}
+
+	function readTablePage(grid, url, body)
+	{
+		return new Promise((resolve, reject) => {
+			const requestUrl = BX.Grid.Utils.addUrlParams(url, {
+				sessid: main_core.bitrix_sessid(), internal: 'true', grid_id: grid.getId(), grid_action: 'showpage',
+			});
+			const request = main_core.Reflection.getClass('BX.ajax');
+			request({
+				url: BX.Grid.Utils.ajaxUrl(requestUrl, grid.getAjaxId()),
+				data: main_core.Http.Data.convertObjectToFormData(body),
+				method: 'POST',
+				dataType: 'html',
+				processData: false,
+				preparePost: false,
+				headers: [
+					{ name: 'X-Ajax-Grid-UID', value: grid.getAjaxId() },
+					{ name: 'X-Ajax-Grid-Req', value: JSON.stringify({ action: 'showpage' }) },
+				],
+				onsuccess: resolve,
+				onfailure: reject,
+			});
+		});
+	}
+
+	function parseTablePage(grid, response)
+	{
+		const parsed = main_core.processHTML(response);
+		const container = document.createElement('div');
+		container.innerHTML = parsed.HTML;
+		const data = new BX.Grid.Data(grid);
+		data.response = container.querySelector(`#${grid.getContainerId()}`);
+		if (!data.response || !data.getContainer())
+		{
+			throw new Error('Invalid sharing refresh response');
+		}
+
+		return { data, scripts: parsed.SCRIPT, styles: parsed.STYLE };
+	}
+
+	function initializeTableCells(rows)
+	{
+		const namespace = main_core.Reflection.getClass('BX.Disk.Documents');
+		for (const row of rows)
+		{
+			const objectId = Number(row.dataset.id);
+			if (!main_core.Type.isInteger(objectId) || objectId <= 0)
+			{
+				continue;
+			}
+			const shared = row.querySelector('.bx-disk-sharing');
+			if (shared?.id === `bx-disk-user-shared-${objectId}`)
+			{
+				namespace.showShared(objectId, shared);
+			}
+			const external = row.querySelector('.bx-disk-external-link');
+			if (external?.id === `bx-disk-external-link-${objectId}`)
+			{
+				namespace.showExternalLink(objectId, external);
+			}
+		}
+	}
+
+	function reloadTable(grid, body, firstPage, lastPage, isCurrent, isSameContext, finish)
+	{
+		let failed = false;
+		const isActive = () => !failed && isCurrent();
+		const snapshots = [];
+		let nextPage = firstPage;
+		const readPages = () => {
+			if (nextPage > lastPage || !isActive())
+			{
+				return Promise.resolve();
+			}
+			const page = nextPage++;
+
+			return readTablePage(grid, getPageUrl(page), body).then((response) => {
+				try
+				{
+					if (isActive())
+					{
+						snapshots[page - firstPage] = parseTablePage(grid, response);
+					}
+				}
+				catch (error)
+				{
+					failed = true;
+					throw error;
+				}
+
+				return readPages();
+			}, (error) => {
+				failed = true;
+				throw error;
+			});
+		};
+		grid.tableFade();
+		Promise.all([readPages(), readPages()]).then(() => {
+			if (!isActive())
+			{
+				return;
+			}
+			const snapshot = snapshots[snapshots.length - 1];
+			const earlierRows = snapshots.slice(0, -1).flatMap((page) => page.data.getBodyRows());
+			const external = snapshot.scripts.filter((script) => !script.isInternal).map((script) => script.JS);
+			const render = () => {
+				if (!isActive())
+				{
+					return;
+				}
+				const data = grid.getData();
+				const request = data.request;
+				const view = { selectedIds: grid.getRows().getSelectedIds?.() || [], scrollTop: grid.getContainer().scrollTop };
+				snapshot.data.bodyRows = [...earlierRows, ...snapshot.data.getBodyRows()];
+				data.request = function(...args) {
+					if (args[2] !== body || args[3] !== '')
+					{
+						return request.apply(data, args);
+					}
+					data.request = request;
+
+					return args[4].call(snapshot.data);
+				};
+
+				try
+				{
+					grid.reloadTable('POST', body, null, getPageUrl(lastPage));
+				}
+				finally
+				{
+					data.request = request;
+				}
+
+				if (failed || !isSameContext())
+				{
+					return;
+				}
+
+				for (const id of view.selectedIds)
+				{
+					grid.getRows().getById(id)?.select();
+				}
+
+				const container = grid.getContainer();
+				container.scrollTop = view.scrollTop;
+				grid.updateCounterSelected();
+				initializeTableCells(earlierRows);
+				main_core.loadCSS(snapshot.styles);
+				BX.ajax.processScripts(snapshot.scripts.filter((script) => script.isInternal));
+				finish(true);
+			};
+
+			if (external.length > 0)
+			{
+				main_core.Reflection.getClass('BX.load')(external, render);
+			}
+			else
+			{
+				render();
+			}
+		}).catch(() => {
+			if (isCurrent())
+			{
+				grid.tableUnfade();
+				finish(false);
+			}
+		});
+
+		return () => {
+			failed = true;
+		};
+	}
+
+	function reloadTile(grid, body, isCurrent, finish)
+	{
+		const request = BX.ajax.promise;
+		const firstPage = Number(new URL(window.location.href).searchParams.get('nav')?.replace('page-', '')) || 1;
+		const lastPage = grid.navigation?.currentPage || firstPage;
+		let gate = null;
+		// Tile reload registers its redraw before returning the transport promise.
+		BX.ajax.promise = function(options) {
+			if (options.data !== body)
+			{
+				return request.call(BX.ajax, options);
+			}
+			BX.ajax.promise = request;
+			gate = new BX.Promise();
+			Promise.resolve(request.call(BX.ajax, options))
+				.then((response) => readTilePages(request, options, response, firstPage, lastPage, isCurrent))
+				.then((response) => {
+					if (gate.state === null)
+					{
+						if (isCurrent())
+						{
+							gate.fulfill(response);
+						}
+						else
+						{
+							gate.reject(new Error('Sharing refresh superseded'));
+						}
+					}
+
+					return response;
+				}).catch((error) => {
+					if (gate.state === null)
+					{
+						gate.reject(error);
+					}
+				});
+
+			return gate;
+		};
+
+		try
+		{
+			grid.reload(getPageUrl(lastPage), body)
+				.then(() => finish(true)).catch(() => {
+					if (isCurrent())
+					{
+						grid.loader?.destroy();
+						grid.unSetFadeContainer();
+						grid.unSetHeightContainer();
+						finish(false);
+					}
+				});
+		}
+		finally
+		{
+			BX.ajax.promise = request;
+		}
+
+		return () => {
+			if (gate?.state === null)
+			{
+				gate.reject(new Error('Sharing refresh superseded'));
+			}
+		};
+	}
+
+	class SharingRefresh
+	{
+		#disposed = false;
+		#scheduled = false;
+		#pending = false;
+		#revision = 0;
+		#running = false;
+		#body = null;
+		#url = null;
+		#cancel = () => {};
+		#grid = null;
+		#unsubscribe;
+		#dispose;
+		#watchdog = null;
+		#rangeFollowup = false;
+		#suspended = false;
+		#tableGrid = null;
+		#tableFirstPage = 1;
+
+		constructor(dispose)
+		{
+			this.#dispose = dispose;
+			this.#tableGrid = getGrid();
+			this.#tableFirstPage = Number(this.#tableGrid?.getCurrentPage?.()) || 1;
+			this.#unsubscribe = disk_sharingEvents.subscribePrivateSharingChanged(() => {
+				this.#rangeFollowup = false;
+				if (this.#running && (this.#grid !== getGrid() || this.#url !== window.location.href))
+				{
+					this.#invalidate();
+				}
+				this.#pending = true;
+				this.#schedule();
+			});
+			main_core_events.EventEmitter.subscribe('Grid::beforeRequest', this.#beforeRequest);
+			main_core_events.EventEmitter.subscribe('BX.TileGrid.Grid:beforeReload', this.#beforeRequest);
+			main_core_events.EventEmitter.subscribe('BX.Main.Filter:apply', this.#beforeFilter);
+			main_core.Event.bind(window, 'pagehide', this.#pageHide);
+			main_core.Event.bind(window, 'pageshow', this.#pageShow);
+		}
+
+		#pageHide = (event) => {
+			if (event.persisted)
+			{
+				this.#suspended = true;
+				this.#invalidate(true);
+			}
+			else
+			{
+				this.#dispose();
+			}
+		};
+
+		#pageShow = (event) => {
+			if (event.persisted && this.#suspended && !this.#disposed)
+			{
+				this.#suspended = false;
+				this.#rangeFollowup = false;
+				this.#pending = true;
+				this.#schedule();
+			}
+		};
+
+		#invalidate(clearLoading = false)
+		{
+			if (clearLoading)
+			{
+				this.#clearLoading();
+			}
+			this.#revision++;
+			clearTimeout(this.#watchdog);
+			this.#cancel();
+			this.#cancel = () => {};
+			this.#pending = false;
+			this.#running = false;
+		}
+
+		#clearLoading()
+		{
+			if (this.#grid !== getGrid())
+			{
+				return;
+			}
+
+			if (main_core.Type.isFunction(this.#grid.reloadTable))
+			{
+				this.#grid.tableUnfade();
+			}
+			else
+			{
+				this.#grid.loader?.destroy();
+				this.#grid.unSetFadeContainer();
+				this.#grid.unSetHeightContainer();
+			}
+		}
+
+		#beforeRequest = (event) => {
+			const [instance, args] = event.getCompatData();
+			if (args?.data !== this.#body
+				&& (args?.gridId === Options.getGridId() || instance?.getId?.() === Options.getGridId()))
+			{
+				this.#invalidate();
+				const grid = getGrid();
+				if (main_core.Type.isFunction(grid?.reloadTable))
+				{
+					const moreLink = grid.getMoreButton()?.getLink?.();
+					if (!moreLink || args?.url !== moreLink)
+					{
+						this.#tableGrid = grid;
+						this.#tableFirstPage = args?.data?.clear_nav === 'Y' ? 1
+							: Number(new URL(args?.url || window.location.href, window.location.href)
+								.searchParams.get('nav')?.replace('page-', '')) || 1;
+					}
+				}
+			}
+		};
+
+		#beforeFilter = (event) => {
+			if (event.getCompatData()[0] === Options.getFilterId())
+			{
+				this.#invalidate();
+				this.#tableFirstPage = 1;
+			}
+		};
+
+		#schedule()
+		{
+			if (this.#disposed || this.#suspended || this.#scheduled || this.#running)
+			{
+				return Promise.resolve();
+			}
+			this.#scheduled = true;
+
+			return Promise.resolve().then(() => {
+				this.#scheduled = false;
+				if (!this.#disposed && !this.#suspended && this.#pending && !this.#running)
+				{
+					this.#reload();
+				}
+			});
+		}
+
+		#reload()
+		{
+			const grid = getGrid();
+			this.#pending = false;
+			if (!grid)
+			{
+				return;
+			}
+
+			this.#running = true;
+			this.#grid = grid;
+			const revision = this.#revision;
+			const url = window.location.href;
+			this.#url = url;
+			this.#body = {};
+			const page = grid.navigation?.currentPage;
+			const tablePage = Number(grid.getCurrentPage?.()) || 1;
+			const tableRows = [...grid.getContainer().querySelectorAll('.main-grid-row-body')];
+			if (main_core.Type.isFunction(grid.reloadTable) && this.#tableGrid !== grid)
+			{
+				this.#tableGrid = grid;
+				this.#tableFirstPage = Number(new URL(window.location.href).searchParams.get('nav')
+					?.replace('page-', '')) || 1;
+			}
+			const isSameContext = () => !this.#disposed && this.#revision === revision
+				&& getGrid() === grid && window.location.href === url;
+			const isCurrent = () => {
+				const isTable = main_core.Type.isFunction(grid.reloadTable);
+				const currentRows = isTable
+					? [...grid.getContainer().querySelectorAll('.main-grid-row-body')] : [];
+				const rangeChanged = isTable
+					? Number(grid.getCurrentPage()) !== tablePage || tableRows.length !== currentRows.length
+						|| tableRows.some((row, index) => row !== currentRows[index])
+					: grid.navigation?.currentPage !== page;
+				if (isSameContext() && rangeChanged)
+				{
+					this.#invalidate(true);
+					if (!this.#rangeFollowup)
+					{
+						this.#rangeFollowup = true;
+						this.#pending = true;
+						this.#schedule();
+					}
+				}
+
+				return isSameContext();
+			};
+
+			const finish = (success) => {
+				if (isSameContext())
+				{
+					this.#running = false;
+					clearTimeout(this.#watchdog);
+					this.#cancel = () => {};
+
+					if (!success)
+					{
+						this.#pending = false;
+					}
+
+					this.#schedule();
+				}
+			};
+			// This bounds the invalidation queue; the underlying transport has no timeout by default.
+			this.#watchdog = setTimeout(() => {
+				if (isCurrent())
+				{
+					this.#invalidate(true);
+				}
+			}, 60000);
+			try
+			{
+				this.#cancel = main_core.Type.isFunction(grid.reloadTable)
+					? reloadTable(
+						grid,
+						this.#body,
+						Math.min(this.#tableFirstPage, tablePage),
+						tablePage,
+						isCurrent,
+						isSameContext,
+						finish,
+					)
+					: reloadTile(grid, this.#body, isCurrent, finish);
+			}
+			catch
+			{
+				finish(false);
+			}
+		}
+
+		destroy()
+		{
+			if (this.#disposed)
+			{
+				return;
+			}
+			this.#disposed = true;
+			this.#invalidate();
+			this.#unsubscribe();
+			main_core_events.EventEmitter.unsubscribe('Grid::beforeRequest', this.#beforeRequest);
+			main_core_events.EventEmitter.unsubscribe('BX.TileGrid.Grid:beforeReload', this.#beforeRequest);
+			main_core_events.EventEmitter.unsubscribe('BX.Main.Filter:apply', this.#beforeFilter);
+			main_core.Event.unbind(window, 'pagehide', this.#pageHide);
+			main_core.Event.unbind(window, 'pageshow', this.#pageShow);
+		}
+	}
+
+	function bindSharingRefresh()
+	{
+		const namespace = main_core.Reflection.namespace('BX.Disk.Documents');
+		if (namespace.sharingRefreshUnsubscribe)
+		{
+			return namespace.sharingRefreshUnsubscribe;
+		}
+
+		const dispose = () => {
+			refresh.destroy();
+			delete namespace.sharingRefreshUnsubscribe;
+		};
+		const refresh = new SharingRefresh(dispose);
+		namespace.sharingRefreshUnsubscribe = dispose;
+
+		return dispose;
 	}
 
 	function showShared(objectId, node) {
@@ -1258,6 +1965,7 @@ this.BX.Disk = this.BX.Disk || {};
 
 	//Template things
 	BX.ready(() => {
+		bindSharingRefresh();
 		const analytics = window.BX_ANALYTICS || null;
 		if (BX.Main.gridManager && BX.Main.gridManager.getInstanceById(Options.getGridId())) {
 			new List(analytics);
@@ -1338,5 +2046,5 @@ this.BX.Disk = this.BX.Disk || {};
 	exports.showExternalLink = showExternalLink;
 	exports.showShared = showShared;
 
-})(this.BX.Disk.Documents = this.BX.Disk.Documents || {}, BX, BX, BX.Disk, BX, BX.Disk, BX.Event, BX.Main, BX, BX.UI, BX.Disk.AirMessageBox, BX.UI, BX.UI);
+})(this.BX.Disk.Documents = this.BX.Disk.Documents || {}, BX, BX, BX.Disk, BX, BX.Disk, BX.Event, BX.Main, BX, BX.UI, BX.Disk.AirMessageBox, BX.UI, BX.UI, BX.Disk.SharingEvents);
 //# sourceMappingURL=script.js.map

@@ -1,3 +1,5 @@
+import { regeneratorGlobal, reloadGuard } from '../build/plugins';
+
 export default {
 	input: './src/main.core.minimal.ts',
 	output: './dist/main.core.minimal.bundle.js',
@@ -9,12 +11,5 @@ export default {
 		'BaseEvent',
 		'OrderedArray',
 	],
-	concat: {
-		js: [
-			'../src/internal/wrap-start.js',
-			'../../polyfill/core/dist/polyfill.bundle.js',
-			'./dist/main.core.minimal.bundle.js',
-			'../src/internal/wrap-end.js',
-		],
-	},
+	plugins: [regeneratorGlobal(), reloadGuard()],
 };

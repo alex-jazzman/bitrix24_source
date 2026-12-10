@@ -1,0 +1,195 @@
+/* The window stays within the viewport: the header and the buttons keep their place, the form scrolls. */
+.bizprocdesigner-test-run-popup
+{
+	max-height: calc(100vh - 2 * var(--ui-space-inset-xl));
+}
+
+.bizprocdesigner-test-run-popup .popup-window-content,
+.bizprocdesigner-test-run-popup .ui-system-dialog__content-wrapper
+{
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.bizprocdesigner-test-run-popup .ui-system-dialog__content
+{
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.bizprocdesigner-test-run
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+	max-height: 480px;
+	overflow-y: auto;
+}
+
+.bizprocdesigner-test-run > .bizprocdesigner-test-run-summary
+{
+	margin-block-end: var(--ui-space-stack-xs);
+	padding-block-end: var(--ui-space-stack-md);
+	border-block-end: 1px solid var(--ui-color-divider-default);
+}
+
+.bizprocdesigner-test-run__title
+{
+	color: var(--ui-color-base-1);
+}
+
+.bizprocdesigner-test-run__description
+{
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-test-run__error
+{
+	color: var(--ui-color-accent-main-alert);
+}
+
+.bizprocdesigner-test-run__section-toggle
+{
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	align-self: flex-start;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	cursor: pointer;
+}
+
+.bizprocdesigner-test-run__section-toggle:focus-visible
+{
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+.bizprocdesigner-test-run__show-all-fields
+{
+	align-self: flex-start;
+	margin-top: var(--ui-space-stack-xs);
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	color: var(--ui-color-accent-main-link);
+	cursor: pointer;
+}
+
+.bizprocdesigner-test-run__show-all-fields:focus-visible
+{
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+.bizprocdesigner-test-run__section
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.bizprocdesigner-test-run__fields
+{
+	margin-top: var(--ui-space-stack-xs);
+}
+
+.bizprocdesigner-test-run__field
+{
+	min-width: 0;
+}
+
+.bizprocdesigner-test-run__field-label
+{
+	margin-bottom: var(--ui-space-stack-2xs);
+	padding-left: 2px;
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-2xs);
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-test-run__field-required
+{
+	margin-left: 2px;
+	color: var(--ui-color-accent-main-alert);
+}
+
+.bizprocdesigner-test-run__field.--invalid .bizprocdesigner-test-run__field-label
+{
+	color: var(--ui-color-accent-main-alert);
+}
+
+.bizprocdesigner-test-run__field.--invalid .bizprocdesigner-test-run__field-control
+{
+	margin: calc(-1 * var(--ui-space-inset-2xs));
+	padding: var(--ui-space-inset-2xs);
+	border-radius: var(--ui-border-radius-xs);
+	box-shadow: 0 0 0 1px var(--ui-color-accent-main-alert);
+}
+
+.bizprocdesigner-test-run__document
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	margin-bottom: var(--ui-space-stack-sm);
+}
+
+.bizprocdesigner-test-run__document-sources
+{
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-md);
+	color: var(--ui-color-base-1);
+}
+
+.bizprocdesigner-test-run__document-source
+{
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	cursor: pointer;
+}
+
+.bizprocdesigner-test-run__document-select
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	margin-top: var(--ui-space-stack-xs);
+}
+
+.bizprocdesigner-test-run__document-selector.--invalid
+{
+	border-radius: var(--ui-border-radius-xs);
+	box-shadow: 0 0 0 1px var(--ui-color-accent-main-alert);
+}
+
+.bizprocdesigner-test-run__production
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	margin-bottom: var(--ui-space-stack-sm);
+}
+
+.bizprocdesigner-test-run__production-action
+{
+	align-self: flex-start;
+	max-width: 100%;
+}
+
+.bizprocdesigner-test-run__production-action .ui-btn
+{
+	max-width: 100%;
+	white-space: normal;
+	height: auto;
+}

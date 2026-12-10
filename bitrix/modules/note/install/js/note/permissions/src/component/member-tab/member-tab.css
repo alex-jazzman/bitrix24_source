@@ -1,0 +1,50 @@
+/* The window is white all through, so a card painted with a surface colour of its own would be
+   white on white. The card is drawn by its outline instead. */
+.note-permissions-popup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-md2);
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-lg);
+}
+
+.note-permissions-popup__scope {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-xs2);
+}
+
+/* Nudge the box onto the caption's first-line baseline — the caption block is two lines tall. */
+.note-permissions-popup__scope .ui-checkbox {
+	flex-shrink: 0;
+	margin-top: 2px;
+}
+
+/* The platform's unchecked box is base-7 on white, which reads as almost invisible on the window's
+   own white surface. One step darker in the same palette, unchecked only — hover and checked keep
+   their accent colours. */
+.note-permissions-popup__scope .ui-checkbox:not(.--checked):not(:hover) {
+	--ui-checkbox-border-color: var(--ui-color-base-5);
+}
+
+.note-permissions-popup__scope-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+	cursor: pointer;
+}
+
+/* base-4 is a decorative grey: at 13px it gives 2.25:1 on the window surface, far below the 4.5:1
+   WCAG AA floor for body text. base-2 is the palette's secondary-text step and is themed for both
+   light and dark. */
+.note-permissions-popup__scope-hint {
+	color: var(--ui-color-base-2);
+}
+
+.note-permissions-popup__sections {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}

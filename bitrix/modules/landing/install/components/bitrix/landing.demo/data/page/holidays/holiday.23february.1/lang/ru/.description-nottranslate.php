@@ -27,7 +27,6 @@ $MESS["NOTTRANSLATE__LANDING_DEMO_23FEB1__TEXT25"] = "<p>Наши подарки
 $MESS["NOTTRANSLATE__LANDING_DEMO_23FEB1__TEXT26"] = "<p>Наши подарки лучшего качества.</p><p><span style=\"font-size: 1rem;\">Порадуйте своего мужчину!</span></p><p>Выбирайте оригинальные подарки!</p>";
 $MESS["NOTTRANSLATE__LANDING_DEMO_23FEB1__TEXT27"] = "сладкие подарки";
 $MESS["NOTTRANSLATE__LANDING_DEMO_23FEB1__TEXT28"] = "часы";
-$MESS["NOTTRANSLATE__LANDING_DEMO_23FEB1__TEXT29"] = "<p>Наши подарки лучшего качества.</p><p>Порадуйте своего мужчину!</p><p>Выбирайте оригинальные подарки! </p>";
 $MESS["NOTTRANSLATE__LANDING_DEMO_23FEB1__TEXT29"] = "различные наборы";
 $MESS["NOTTRANSLATE__LANDING_DEMO_23FEB1__TEXT30"] = "<p>Наши подарки лучшего качества.</p><p><span style=\"font-size: 1rem;\">Порадуйте своего мужчину!</span></p><p>Выбирайте оригинальные подарки! </p>";
 $MESS["NOTTRANSLATE__LANDING_DEMO_23FEB1__TEXT31"] = "Что мы предлагаем";

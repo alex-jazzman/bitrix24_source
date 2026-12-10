@@ -5,5 +5,6 @@ export type FileIconOptions = {
 	fileType?: FileType,
 	color?: string,
 	size?: number,
-	mini: boolean,
+	mini?: boolean,
+	align?: 'left' | 'center' | 'right',
 };

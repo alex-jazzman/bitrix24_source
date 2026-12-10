@@ -396,6 +396,7 @@ export const CollabNestedListContainer = {
 				</KeepAlive>
 				<component
 					v-if="unreadMode"
+					v-show="!searchMode"
 					:is="listUnreadComponent"
 					ref="sectionUnreadList"
 					:parentChatId="parentChatId"

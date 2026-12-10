@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_core, main_popup, ui_vue3, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_const, tasks_v2_component_absencePopup, tasks_v2_component_elements_participants, tasks_v2_component_elements_hint, tasks_v2_lib_ahaMoments, tasks_v2_lib_onboardingBanners, tasks_v2_lib_analytics, tasks_v2_lib_calendar, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_idUtils, tasks_v2_lib_userSelectorDialog, tasks_v2_provider_service_taskService, ui_vue3_directives_hint, ui_switcher, ui_vue3_components_switcher, tasks_v2_component_elements_questionMark, tasks_v2_component_elements_userAvatarList) {
+(function (exports, main_core, main_popup, ui_notificationManager, ui_vue3, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_const, tasks_v2_component_absencePopup, tasks_v2_component_elements_participants, tasks_v2_component_elements_hint, tasks_v2_lib_ahaMoments, tasks_v2_lib_onboardingBanners, tasks_v2_lib_analytics, tasks_v2_lib_calendar, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_idUtils, tasks_v2_lib_userSelectorDialog, tasks_v2_provider_service_taskService, ui_vue3_directives_hint, ui_switcher, ui_vue3_components_switcher, tasks_v2_component_elements_questionMark, tasks_v2_component_elements_userAvatarList) {
 	'use strict';
 
 	const responsibleMeta = Object.freeze({
@@ -162,6 +162,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				type: Boolean,
 				default: false
 			},
+			isTemplate: {
+				type: Boolean,
+				default: false
+			},
 			avatarOnly: {
 				type: Boolean,
 				default: false
@@ -199,16 +203,20 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			currentUserId() {
 				return tasks_v2_core.Core.getParams().currentUser.id;
 			},
+			isCreator() {
+				const creatorId = this.task?.creator?.id;
+				return creatorId !== null && creatorId !== undefined && this.currentUserId !== null && this.currentUserId !== undefined && creatorId === this.currentUserId;
+			},
 			task() {
 				return tasks_v2_provider_service_taskService.taskService.getStoreTask(this.taskId);
 			},
 			isEdit() {
 				return tasks_v2_lib_idUtils.idUtils.isReal(this.taskId);
 			},
-			isTemplate() {
-				return tasks_v2_lib_idUtils.idUtils.isTemplate(this.taskId);
-			},
 			canEdit() {
+				if (this.isTemplate) {
+					return Boolean(this.task.rights.edit);
+				}
 				return Boolean(this.task.rights.delegate || this.task.rights.changeResponsible);
 			},
 			isFlowFilledOnAdd() {
@@ -330,6 +338,16 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				const currentIds = new Set(this.task.responsibleIds);
 				void tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
 					responsibleIds
+				}).then(result => {
+					const errors = result?.[tasks_v2_const.Endpoint.TaskStakeholderResponsibleDelegate];
+					if (errors?.length > 0) {
+						ui_notificationManager.Notifier.notifyViaBrowserProvider({
+							id: 'task-notify-add-error',
+							text: errors[0].message
+						});
+					}
+				}).catch(error => {
+					console.error(tasks_v2_const.Endpoint.TaskStakeholderResponsibleDelegate, error);
 				});
 				this.normalizeShownAbsencePopupUserIds(responsibleIds);
 				if (responsibleIds.some(id => !currentIds.has(id))) {
@@ -346,7 +364,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			handleHintClick() {
 				void tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
-					creatorId: this.currentUserId
+					creator: {
+						id: this.currentUserId
+					}
 				});
 			},
 			executeIfNoAbsences(fn) {
@@ -449,8 +469,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				:clearAriaLabel="loc('TASKS_V2_RESPONSIBLE_CLEAR_ARIA_LABEL')"
 				:canAdd="canEdit"
 				:canRemove="canEdit"
-				:forceEdit="!isEdit"
-				:withHint="!isAdmin && !isEdit && task.creatorId !== currentUserId"
+				:forceEdit="isTemplate ? canEdit : !isEdit"
+				:withHint="!isAdmin && !isEdit && !isCreator"
 				:hintText="loc('TASKS_V2_RESPONSIBLE_CANT_CHANGE')"
 				:single
 				:multipleOnPlus="!single && task.responsibleIds.length === 1"
@@ -506,5 +526,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.Responsible = Responsible;
 	exports.responsibleMeta = responsibleMeta;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Main, BX.Vue3, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Vue3.Directives, BX.UI, BX.UI.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Main, BX.UI.NotificationManager, BX.Vue3, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Vue3.Directives, BX.UI, BX.UI.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements);
 //# sourceMappingURL=responsible.bundle.js.map

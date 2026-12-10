@@ -13,6 +13,7 @@ jn.define('im/messenger/controller/recent/config/src/global/chats', (require, ex
 		createItemButtonItemOptions,
 		createItemButtonServiceConfig,
 	} = require('im/messenger/controller/recent/config/src/lib/item-button');
+	const { createActiveCallServiceConfig } = require('im/messenger/controller/recent/config/src/lib/active-call');
 	const { RecentServiceName } = require('im/messenger/controller/recent/const');
 
 	const ChatsConfig = {
@@ -46,6 +47,11 @@ jn.define('im/messenger/controller/recent/config/src/global/chats', (require, ex
 					// this tab. Without convergence the local base never loses rows that left the
 					// feed, so stale pinned chats climb back to the top on every start.
 					convergenceEnabled: true,
+
+					// The light refresh ships from the tab config for the same reason: those two
+					// selectors ask for a first page of their own, and the short form carries no rows
+					// to show them. The folder tabs enable it in their own configs.
+					lightRefreshEnabled: true,
 				},
 			},
 			[RecentServiceName.floatingButton]: {
@@ -78,6 +84,7 @@ jn.define('im/messenger/controller/recent/config/src/global/chats', (require, ex
 				props: {
 					recentTab: RecentTab.chat,
 					searchUsers: true,
+					withMessageSection: true,
 				},
 			},
 			[RecentServiceName.filter]: {
@@ -106,14 +113,11 @@ jn.define('im/messenger/controller/recent/config/src/global/chats', (require, ex
 				props: {},
 			},
 			[RecentServiceName.itemButton]: createItemButtonServiceConfig(),
-			[RecentServiceName.external]: {
-				extension: 'im/messenger/controller/recent/service/external/chat',
-				props: {},
-			},
 			[RecentServiceName.inviteBanner]: {
 				extension: 'im/messenger/controller/recent/service/invite-banner/common',
 				props: {},
 			},
+			[RecentServiceName.activeCall]: createActiveCallServiceConfig(),
 		},
 	};
 

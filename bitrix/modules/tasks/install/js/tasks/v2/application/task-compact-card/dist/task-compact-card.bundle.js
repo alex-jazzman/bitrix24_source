@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
-(function (exports, main_core, main_core_events, ui_vue3, ui_vue3_mixins_locMixin, tasks_v2_lib_analytics, tasks_v2_application_taskCard, tasks_v2_lib_idUtils, tasks_v2_provider_service_taskService, tasks_v2_core, tasks_v2_const, tasks_v2_model_users, ui_vue3_vuex, ui_notificationManager, ui_uploader_tileWidget, ui_vue3_components_button, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_component_addTaskButton, tasks_v2_component_fields_title, tasks_v2_component_fields_importance, tasks_v2_component_fields_description, tasks_v2_component_elements_fieldList, tasks_v2_component_dropZone, tasks_v2_component_fields_responsible, tasks_v2_component_fields_deadline, tasks_v2_component_fields_checkList, tasks_v2_component_fields_files, tasks_v2_component_fields_group, tasks_v2_provider_service_fileService, tasks_v2_provider_service_viewersService, tasks_v2_component_elements_hint, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_ahaMoments) {
+(function (exports, main_core, main_core_events, ui_vue3, ui_vue3_mixins_locMixin, tasks_v2_lib_analytics, tasks_v2_application_taskCard, tasks_v2_lib_idUtils, tasks_v2_provider_service_taskService, tasks_v2_core, tasks_v2_const, tasks_v2_model_users, ui_vue3_vuex, ui_notificationManager, ui_uploader_tileWidget, ui_vue3_components_button, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_component_addTaskButton, tasks_v2_component_fields_title, tasks_v2_component_fields_importance, tasks_v2_component_fields_description, tasks_v2_component_elements_fieldList, tasks_v2_component_dropZone, tasks_v2_component_fields_responsible, tasks_v2_component_fields_deadline, tasks_v2_component_fields_checkList, tasks_v2_component_fields_files, tasks_v2_component_fields_group, tasks_v2_lib_interactionSignal, tasks_v2_provider_service_fileService, tasks_v2_provider_service_checkListService, tasks_v2_provider_service_viewersService, tasks_v2_component_elements_hint, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_ahaMoments) {
 	'use strict';
 
 	// @vue/component
@@ -14,7 +14,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		inject: {
 			analytics: {},
 			task: {},
-			taskId: {}
+			taskId: {},
+			checkListItemId: {
+				default: 0
+			}
 		},
 		props: {
 			isOpening: {
@@ -54,6 +57,22 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			hasAuditors() {
 				return Array.isArray(this.task?.auditorsIds) && this.task.auditorsIds.length > 0;
 			},
+			hasAccomplices() {
+				return Array.isArray(this.task?.accomplicesIds) && this.task.accomplicesIds.length > 0;
+			},
+			isCreatedFromCheckListItem() {
+				return Number(this.checkListItemId) > 0;
+			},
+			// A checklist item hands its accomplice over as well, and it may have no auditor at all.
+			hasTransferredParticipants() {
+				if (this.isCreatedFromCheckListItem) {
+					return this.hasAuditors || this.hasAccomplices;
+				}
+				return this.hasAuditors;
+			},
+			participantsHintTitle() {
+				return this.isCreatedFromCheckListItem ? this.loc('TASKS_V2_TCC_CHECK_LIST_ITEM_HINT_TITLE') : this.loc('TASKS_V2_TCC_AUDITORS_HINT_TITLE');
+			},
 			auditorsHintOptions() {
 				return {
 					closeIcon: true,
@@ -80,8 +99,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		mounted() {
 			this.syncAria();
 
-			// Show auditors hint if auditorsIds is not empty
-			if (this.hasAuditors && tasks_v2_lib_ahaMoments.ahaMoments.shouldShow(tasks_v2_const.Option.AhaAuditorsInCompactFormPopup)) {
+			// Show the hint if the source of the task handed its participants over
+			if (this.hasTransferredParticipants && tasks_v2_lib_ahaMoments.ahaMoments.shouldShow(tasks_v2_const.Option.AhaAuditorsInCompactFormPopup)) {
 				tasks_v2_lib_ahaMoments.ahaMoments.setActive(tasks_v2_const.Option.AhaAuditorsInCompactFormPopup);
 				this.$nextTick(() => {
 					// Bind to the button element
@@ -195,7 +214,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			>
 				<div class="tasks-compact-card-full-button-auditors-hint --ui-context-edge-dark">
 					<div class="tasks-compact-card-full-button-auditors-hint-title">
-						{{ loc('TASKS_V2_TCC_AUDITORS_HINT_TITLE') }}
+						{{ participantsHintTitle }}
 					</div>
 					<div class="tasks-compact-card-full-button-auditors-hint-content">
 						{{ loc('TASKS_V2_TCC_AUDITORS_HINT_CONTENT') }}
@@ -240,7 +259,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			return {
 				settings: tasks_v2_core.Core.getParams(),
 				analytics: this.analytics,
+				focusVisible: this.focusVisible,
 				cardType: tasks_v2_const.CardType.Compact,
+				checkListItemId: this.checkListItemId,
 				/** @type { TaskModel } */
 				task: ui_vue3.computed(() => tasks_v2_provider_service_taskService.taskService.getStoreTask(this.taskId)),
 				/** @type { number | string } */
@@ -263,9 +284,17 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				type: Object,
 				required: true
 			},
+			checkListItemId: {
+				type: Number,
+				default: 0
+			},
 			analytics: {
 				type: Object,
 				default: () => ({})
+			},
+			focusVisible: {
+				type: Boolean,
+				default: true
 			}
 		},
 		setup() {
@@ -316,7 +345,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					component: tasks_v2_component_fields_responsible.Responsible,
 					props: {
 						taskId: this.taskId,
-						isSingle: true
+						isSingle: true,
+						isTemplate: this.isTemplate
 					}
 				}, {
 					title: tasks_v2_component_fields_deadline.deadlineMeta.title,
@@ -337,6 +367,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}, {
 					chip: {
 						component: tasks_v2_component_fields_checkList.CheckListChip,
+						props: {
+							isAnySheetShown: this.isCheckListPopupShown
+						},
 						events: {
 							showCheckList: this.showCheckListPopup
 						}
@@ -366,9 +399,14 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			this.insert({
 				...this.initialTask,
 				id: this.taskId,
-				creatorId: this.currentUserId,
+				creator: {
+					id: this.currentUserId,
+					isDeleted: false
+				},
 				responsibleIds: [this.currentUserId],
 				deadlineTs: this.initialTask.deadlineTs ?? this.defaultDeadlineTs,
+				// a deadline coming from outside is the user's own, the auto default is not
+				deadlineManuallySet: !main_core.Type.isNil(this.initialTask.deadlineTs),
 				needsControl: flags.needsControl ?? null,
 				matchesWorkTime: flags.matchesWorkTime ?? null,
 				allowsTimeTracking: flags.allowsTimeTracking ?? null,
@@ -397,6 +435,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			});
 			this.resizeObserver.observe(this.$refs.title);
 			this.subscribeEvents();
+			tasks_v2_lib_interactionSignal.interactionSignal.start(this.taskId);
 		},
 		beforeUnmount() {
 			this.resizeObserver?.disconnect();
@@ -423,9 +462,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				const [id, error] = await tasks_v2_provider_service_taskService.taskService.add({
 					task: this.task,
 					view: true,
-					// SC-003 (AC-013): report the marker set by the deadline field when
-					// the user set the deadline themselves during this create session.
-					deadlineManuallySet: this.task.deadlineManuallySet === true
+					// SC-003 (AC-013): the server marker keeps its narrow meaning - the user
+					// picked a non-empty deadline; the draft flag also covers a manual clear.
+					deadlineManuallySet: this.task.deadlineManuallySet === true && this.task.deadlineTs > 0
 				});
 				if (!id) {
 					this.creationError = true;
@@ -462,6 +501,47 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 				this.close();
 			},
+			async createFromCheckListItem() {
+				const [id, error] = await tasks_v2_provider_service_checkListService.checkListService.createTaskFromItem(this.checkListItemId, this.task);
+				if (!id) {
+					this.creationError = true;
+					ui_notificationManager.Notifier.notifyViaBrowserProvider({
+						id: 'task-notify-add-error',
+						text: error?.message
+					});
+					return;
+				}
+				this.taskId = id;
+
+				// The task and the link are the server's already, so nothing below may keep the form open: a form left
+				// open on a created task offers a repeat, and the repeat is refused as an item already linked.
+				try {
+					this.showTaskAddedNotification();
+					tasks_v2_provider_service_fileService.fileService.replace(this.id, id);
+					main_core_events.EventEmitter.emit(tasks_v2_const.EventName.LegacyTasksTaskEvent, new main_core_events.BaseEvent({
+						data: id,
+						compatData: ['ADD', {
+							task: {
+								ID: id
+							},
+							taskUgly: {
+								id
+							},
+							options: {}
+						}]
+					}));
+					tasks_v2_provider_service_viewersService.viewersService.count(this.taskId);
+
+					// Last of the steps: the funnel is the one thing the form itself does not need.
+					tasks_v2_lib_analytics.analytics.sendLinkTaskCreate(this.analytics, {
+						taskId: id,
+						itemId: this.checkListItemId
+					});
+				} catch (error) {
+					console.error('TaskCompactCard: the created task is applied only in part', error);
+				}
+				this.close();
+			},
 			sendAddTaskAnalytics(isSuccess, checklists) {
 				const collabId = this.group?.type === tasks_v2_const.GroupType.Collab ? this.group.id : null;
 				const viewersCount = this.task.auditorsIds.length;
@@ -474,7 +554,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						coexecutorsCount,
 						event: tasks_v2_const.Analytics.Event.PatternTaskCreate,
 						cardType: tasks_v2_const.CardType.Compact,
-						taskId: this.taskId
+						taskId: this.taskId,
+						task: this.task
 					});
 				} else if (this.task.parentId) {
 					tasks_v2_lib_analytics.analytics.sendAddTask(this.analytics, {
@@ -484,7 +565,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						coexecutorsCount,
 						event: tasks_v2_const.Analytics.Event.SubTaskAdd,
 						cardType: tasks_v2_const.CardType.Compact,
-						taskId: this.taskId
+						taskId: this.taskId,
+						task: this.task
 					});
 				} else if (checklists.length > 0) {
 					const checklistCount = checklists.filter(({
@@ -500,7 +582,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						checklistCount,
 						checklistItemsCount,
 						cardType: tasks_v2_const.CardType.Compact,
-						taskId: this.taskId
+						taskId: this.taskId,
+						task: this.task
 					});
 				} else {
 					tasks_v2_lib_analytics.analytics.sendAddTask(this.analytics, {
@@ -510,7 +593,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						coexecutorsCount,
 						event: tasks_v2_const.Analytics.Event.TaskCreate,
 						cardType: tasks_v2_const.CardType.Compact,
-						taskId: this.taskId
+						taskId: this.taskId,
+						task: this.task
 					});
 				}
 			},
@@ -641,6 +725,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 								:size="ButtonSize.LARGE"
 								v-model:hasError="creationError"
 								@addTask="addTask"
+								@fromCheckListItem="createFromCheckListItem"
 							/>
 							<UiButton
 								:text="loc('TASKS_V2_TCC_CANCEL_BTN')"
@@ -711,7 +796,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 
 			// The trap activates on the skeleton before Vue mounts, so the default initialFocus
 			// cannot find the title yet; move focus to the first field (title) once mounted.
-			popup.getFocusTrap()?.focusFirst();
+			const focusOptions = this.#params.focusVisible === false ? {
+				focusVisible: false
+			} : undefined;
+			popup.getFocusTrap()?.focusFirst(focusOptions);
 			this.#adjustPosition();
 			this.#subscribe();
 			const dragHandle = main_core.Tag.render`<div class="tasks-compact-card-popup-drag-handle" aria-hidden="true"/>`;
@@ -729,15 +817,19 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			await tasks_v2_core.Core.init();
 			const {
 				taskId,
+				checkListItemId,
 				analytics,
 				url,
 				closeCompleteUrl,
+				focusVisible,
 				...initialTask
 			} = this.#params;
 			const application = ui_vue3.BitrixVue.createApp(App, {
 				id: taskId,
 				initialTask: Object.fromEntries(Object.entries(initialTask).filter(([, value]) => !main_core.Type.isNil(value))),
-				analytics
+				checkListItemId,
+				analytics,
+				focusVisible
 			});
 			application.mixin(ui_vue3_mixins_locMixin.locMixin);
 			application.use(tasks_v2_core.Core.getStore());
@@ -768,6 +860,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		#openFullCard = () => {
 			this.#openingFullCard = true;
 			this.#closeCard();
+
+			// The flag belongs to the gesture that opened this card: the full card must read the current modality.
+			delete this.#params.focusVisible;
 			tasks_v2_application_taskCard.TaskCard.showFullCard(this.#params);
 		};
 		#openSliderCard = baseEvent => {
@@ -879,5 +974,5 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 
 	exports.TaskCompactCard = TaskCompactCard;
 
-})(this.BX.Tasks.V2.Application = this.BX.Tasks.V2.Application || {}, BX, BX.Event, BX.Vue3, BX.Vue3.Mixins, BX.Tasks.V2.Lib, BX.Tasks.V2.Application, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Model, BX.Vue3.Vuex, BX.UI.NotificationManager, BX.UI.Uploader, BX.Vue3.Components, BX.UI.IconSet, window, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib);
+})(this.BX.Tasks.V2.Application = this.BX.Tasks.V2.Application || {}, BX, BX.Event, BX.Vue3, BX.Vue3.Mixins, BX.Tasks.V2.Lib, BX.Tasks.V2.Application, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Model, BX.Vue3.Vuex, BX.UI.NotificationManager, BX.UI.Uploader, BX.Vue3.Components, BX.UI.IconSet, window, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib);
 //# sourceMappingURL=task-compact-card.bundle.js.map

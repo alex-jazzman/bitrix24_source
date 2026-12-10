@@ -1,5 +1,7 @@
 <?php
 $MESS["NOTE_NOTIFY_SCHEMA_ACCESS_CHANGED"] = "Permissions changed";
+$MESS['NOTE_NOTIFY_SCHEMA_ACCESS_REQUEST'] = 'Article access requests';
+$MESS['NOTE_NOTIFY_SCHEMA_ACCESS_REQUEST_RESULT'] = 'Access request result';
 $MESS["NOTE_NOTIFY_SCHEMA_ARCHIVED"] = "Article moved to archive";
 $MESS["NOTE_NOTIFY_SCHEMA_ARCHIVE_RESTORED"] = "Article restored from archive";
 $MESS["NOTE_NOTIFY_SCHEMA_CONTENT_CHANGED"] = "Article updated";

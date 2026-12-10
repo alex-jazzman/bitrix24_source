@@ -1,11 +1,14 @@
 import {Loc, Type, ajax} from 'main.core';
 
-import {MessageBox} from 'ui.dialogs.messagebox';
-
 type ErrorResponse = {
 	data: string,
 	errors: Array,
 	status: string
+}
+
+type NormalizedError = {
+	message: string,
+	title: string
 }
 
 export class RequestSender
@@ -57,27 +60,26 @@ export class RequestSender
 		return this.sendRequest('task', 'getData', data);
 	}
 
-	showErrorAlert(response: ErrorResponse, alertTitle?: string)
+	normalizeError(response: ErrorResponse, alertTitle?: string): ?NormalizedError
 	{
 		if (Type.isUndefined(response.errors))
 		{
 			console.error(response);
 
-			return;
+			return null;
 		}
 
-		if (response.errors.length)
+		const firstError = response.errors[0];
+		if (!firstError)
 		{
-			const firstError = response.errors.shift();
-			if (firstError)
-			{
-				const errorCode = (firstError.code ? firstError.code : '');
-
-				const message = firstError.message + ' ' + errorCode;
-				const title = (alertTitle ? alertTitle : Loc.getMessage('TST_ERROR_POPUP_TITLE'));
-
-				MessageBox.alert(message, title);
-			}
+			return null;
 		}
+
+		const errorCode = (firstError.code ? firstError.code : '');
+
+		return {
+			message: firstError.message + ' ' + errorCode,
+			title: (alertTitle ? alertTitle : Loc.getMessage('TST_ERROR_POPUP_TITLE')),
+		};
 	}
 }

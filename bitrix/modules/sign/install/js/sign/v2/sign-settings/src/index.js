@@ -4,22 +4,42 @@ import { DocumentMode, type DocumentModeType } from 'sign.type';
 import type { AnalyticsOptions } from 'sign.v2.analytics';
 import { Analytics, Context } from 'sign.v2.analytics';
 import type { DocumentSend } from 'sign.v2.document-send';
-import { type DocumentDetails, DocumentSetup } from 'sign.v2.document-setup';
+import { type DocumentDetails, type DocumentSetup } from 'sign.v2.document-setup';
 import type { Editor } from 'sign.v2.editor';
 import './style.css';
 import { Preview } from 'sign.v2.preview';
 import { type Metadata, Wizard, type WizardOptions } from 'ui.wizard';
 import {
 	decorateResultBeforeCompletion,
+	preventConcurrentExecution,
+	runWithSidePanelCancellation,
+	shouldContinueWithUnsupportedB2ePlaceholders,
+	shouldContinueWithUnsupportedPlaceholders,
+	shouldContinueWithUnsupportedSingleDocumentPlaceholders,
+	shouldContinueWithUnsupportedGroupPlaceholders,
+	waitForDocumentPlaceholderValidation,
+	waitForGroupPlaceholderValidation,
 	getFilledStringOrUndefined,
 	isTemplateMode,
 	setInitialNextButtonState,
-	waitForGroupPlaceholderValidation,
+	showUnsupportedPlaceholdersWarning,
 } from './functions';
 import type { SignOptions, SignOptionsConfig } from './types';
 
 export type { SignOptions, SignOptionsConfig };
-export { decorateResultBeforeCompletion, isTemplateMode, waitForGroupPlaceholderValidation };
+export {
+	preventConcurrentExecution,
+	runWithSidePanelCancellation,
+	shouldContinueWithUnsupportedB2ePlaceholders,
+	shouldContinueWithUnsupportedPlaceholders,
+	shouldContinueWithUnsupportedSingleDocumentPlaceholders,
+	shouldContinueWithUnsupportedGroupPlaceholders,
+	waitForDocumentPlaceholderValidation,
+	waitForGroupPlaceholderValidation,
+	decorateResultBeforeCompletion,
+	isTemplateMode,
+	showUnsupportedPlaceholdersWarning,
+};
 
 export class SignSettings
 {

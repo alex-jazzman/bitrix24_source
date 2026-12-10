@@ -143,6 +143,48 @@ if($arResult['userField']['SETTINGS']['DISPLAY'] === EnumType::DISPLAY_UI)
 		'/bitrix/components/bitrix/main.field.enum/templates/main.edit/dist/display.bundle.js'
 	);
 }
+elseif($arResult['userField']['SETTINGS']['DISPLAY'] === EnumType::DISPLAY_DIALOG)
+{
+	$arResult['targetNodeId'] = $arResult['fieldName'] . '_value';
+	$arResult['fieldNameJs'] = \CUtil::JSEscape($arResult['fieldName']);
+	$arResult['items'] = [];
+	$isDefaultSelected = false;
+	$hasSelectedValue = false;
+	foreach($arResult['value'] as $value)
+	{
+		if($value !== null && $value !== '')
+		{
+			$hasSelectedValue = true;
+			break;
+		}
+	}
+
+	foreach($arResult['additionalParameters']['items'] as $key => $element)
+	{
+		$isDefault = (
+			!$hasSelectedValue
+			&&
+			(!isset($arResult['userField']['ENTITY_VALUE_ID']) || $arResult['userField']['ENTITY_VALUE_ID'] <= 0)
+			&& ($element['DEF'] ?? 'N') === 'Y'
+			&& (!$isDefaultSelected || $arResult['userField']['MULTIPLE'] === 'Y')
+		);
+		$isDefaultSelected = $isDefaultSelected || $isDefault;
+
+		$arResult['items'][] = [
+			'NAME' => $element['~VALUE'] ?? $element['VALUE'],
+			'VALUE' => $element['ID'] ?? $key,
+			'IS_SELECTED' => in_array($key, $arResult['value']) || $isDefault,
+		];
+	}
+
+	\Bitrix\Main\UI\Extension::load([
+		'ui.entity-selector',
+	]);
+
+	Asset::getInstance()->addJs(
+		'/bitrix/components/bitrix/main.field.enum/templates/main.edit/dist/display.bundle.js'
+	);
+}
 elseif($arResult['userField']['SETTINGS']['DISPLAY'] === EnumType::DISPLAY_LIST)
 {
 	if ($arResult['userField']['MULTIPLE'] === 'N')

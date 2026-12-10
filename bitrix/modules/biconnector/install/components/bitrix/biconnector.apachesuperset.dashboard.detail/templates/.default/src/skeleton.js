@@ -1,17 +1,52 @@
 import { Dom, Tag, Type, Loc } from 'main.core';
-import { Lottie } from 'ui.lottie';
-import DashboardLoadingAnimation from './skeleton/biconnector-dashboard-loading.json';
-import DotsAnimation from './skeleton/biconnector-dots-animation.json';
 import type { SkeletonConfig } from './type/skeleton-config';
 import { DashboardManager } from 'biconnector.apache-superset-dashboard-manager';
 import { EventEmitter } from 'main.core.events';
-import { SkeletonRenderer } from 'biconnector.apache-superset-dashboard-skeleton';
+import { LoadingHint, SkeletonRenderer } from 'biconnector.apache-superset-dashboard-skeleton';
+import { FocusMonitor, LiveAnnouncer } from 'ui.a11y';
+
+const RELOAD_INTERVAL = 10000;
+const HEARD_BEFORE_RELOAD_KEY = 'biconnector.dashboard.detail.heardBeforeReload';
+// The stub of a failed import has no title of its own: its text is its heading.
+const HINT_TITLE_SELECTOR = '.biconnector-dashboard__hint_title, [data-hint-heading]';
+
+/**
+ * Plain text of hint phrases for a screen reader: the markers of the hints and their markup are not heard,
+ * and every phrase but the last one ends as a sentence.
+ */
+export function toAnnouncementText(...phrases: Array<?string>): string
+{
+	return phrases
+		.map((phrase) => {
+			const html = (phrase ?? '')
+				.replaceAll('[dots]', '')
+				.replaceAll('[br]', ' ')
+				.replaceAll(/<br\s*\/?>/gi, ' ')
+			;
+			// The parsed document is inert: nothing of the markup runs or loads, only its text is read.
+			const text = new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
+
+			return text.replaceAll(/\s+/g, ' ').trim();
+		})
+		.filter((text) => text !== '')
+		.map((text, index, texts) => {
+			return index < texts.length - 1 && !/[.!?\u2026:]$/u.test(text) ? `${text}.` : text;
+		})
+		.join(' ')
+	;
+}
 
 export class Skeleton
 {
 	#dashboardManager: DashboardManager;
 	#periodicReload: boolean;
-	#reloadInterval: number;
+	#reloadInterval: ?number = null;
+	#focusNextTitle: boolean = false;
+	#announceSupersetStatus: boolean;
+	#announcement: string = '';
+	#hintNode: ?HTMLElement = null;
+	#onPullEvent: ?Function = null;
+	#onBatchStatusUpdate: ?Function = null;
 
 	constructor(options: SkeletonConfig)
 	{
@@ -23,14 +58,19 @@ export class Skeleton
 		this.isFirstStartup = options.isFirstStartup;
 		this.#dashboardManager = new DashboardManager();
 		this.#periodicReload = options.periodicReload ?? false;
-		this.#reloadInterval = null;
+		this.#announceSupersetStatus = options.announceSupersetStatus ?? false;
 
 		this.subscribeOnEvents();
 
 		if (Type.isDomNode(this.container))
 		{
 			SkeletonRenderer.render(this.container);
-			this.#changeContent(this.#getContent(this.status));
+			this.#hintNode = this.container.querySelector('.biconnector-dashboard__hint_container');
+			// The page reloads itself while waiting: the status heard before the reload is not news.
+			this.#announcement = this.#takeHeardBeforeReload();
+			this.#changeContent(this.#getContent(this.status), this.#getAnnouncement());
+			// The status is heard already, so the same one coming by pull is not told again.
+			this.#announcement ||= this.#getSupersetAnnouncement(this.supersetStatus);
 		}
 
 		if (this.supersetStatus === 'READY' && this.status === 'N')
@@ -40,9 +80,10 @@ export class Skeleton
 
 		if (this.#periodicReload)
 		{
+			this.#keepHeardBeforeReload();
 			this.#reloadInterval = setInterval(() => {
 				window.location.reload();
-			}, 10000);
+			}, RELOAD_INTERVAL);
 		}
 	}
 
@@ -50,7 +91,14 @@ export class Skeleton
 	{
 		// eslint-disable-next-line no-unused-expressions
 		BX.PULL && BX.PULL.extendWatch('superset_dashboard', true);
-		EventEmitter.subscribe('onPullEvent-biconnector', (event) => {
+		this.#onPullEvent = (event) => {
+			if (this.#isReplaced())
+			{
+				this.#unsubscribe();
+
+				return;
+			}
+
 			const [eventName, eventData] = event.data;
 			if (eventName === 'onSupersetStatusUpdated')
 			{
@@ -67,22 +115,30 @@ export class Skeleton
 						setTimeout(this.#installDashboard.bind(this), 5000);
 						break;
 					case 'LOAD':
-						this.#changeContent(this.#getLoadingContent());
+						this.#changeContent(this.#getLoadingContent(), this.#getLoadingAnnouncement());
 						break;
 					case 'ERROR':
 						this.#clearReloadInterval();
-						this.#changeContent(this.#getUnavailableSupersetHint());
+						this.#changeContent(this.#getUnavailableSupersetHint(), this.#getSupersetAnnouncement(status));
 						break;
 					case 'LIMIT_EXCEEDED':
-						this.#changeContent(this.#getLimitExceededHint());
+						this.#changeContent(this.#getLimitExceededHint(), this.#getSupersetAnnouncement(status));
 						break;
 					default:
 						break;
 				}
 			}
-		});
+		};
+		EventEmitter.subscribe('onPullEvent-biconnector', this.#onPullEvent);
 
-		EventEmitter.subscribe('BIConnector.Superset.DashboardManager:onDashboardBatchStatusUpdate', (event) => {
+		this.#onBatchStatusUpdate = (event) => {
+			if (this.#isReplaced())
+			{
+				this.#unsubscribe();
+
+				return;
+			}
+
 			const data = event.getData();
 			if (!data.dashboardList)
 			{
@@ -103,7 +159,29 @@ export class Skeleton
 					this.#onDashboardStatusUpdated(dashboard.status);
 				}
 			}
-		});
+		};
+		EventEmitter.subscribe(
+			'BIConnector.Superset.DashboardManager:onDashboardBatchStatusUpdate',
+			this.#onBatchStatusUpdate,
+		);
+	}
+
+	/**
+	 * Another skeleton or the report has taken the place: this one neither shows nor tells anything any more.
+	 */
+	#isReplaced(): boolean
+	{
+		return this.#hintNode !== null && !this.#hintNode.isConnected;
+	}
+
+	#unsubscribe(): void
+	{
+		EventEmitter.unsubscribe('onPullEvent-biconnector', this.#onPullEvent);
+		EventEmitter.unsubscribe(
+			'BIConnector.Superset.DashboardManager:onDashboardBatchStatusUpdate',
+			this.#onBatchStatusUpdate,
+		);
+		this.#clearReloadInterval();
 	}
 
 	#installDashboard()
@@ -122,7 +200,7 @@ export class Skeleton
 				}
 			})
 			.catch(() => {
-				this.#changeContent(this.#getFailedContent());
+				this.#changeContent(this.#getFailedContent(), this.#getFailedAnnouncement());
 				this.#clearReloadInterval();
 			});
 	}
@@ -138,18 +216,68 @@ export class Skeleton
 			}
 
 			case DashboardManager.DASHBOARD_STATUS_LOAD: {
-				this.#changeContent(this.#getLoadingContent());
+				this.#changeContent(this.#getLoadingContent(), this.#getLoadingAnnouncement());
 				break;
 			}
 
 			case DashboardManager.DASHBOARD_STATUS_FAILED: {
 				this.#clearReloadInterval();
-				this.#changeContent(this.#getFailedContent());
+				this.#changeContent(this.#getFailedContent(), this.#getFailedAnnouncement());
 				break;
 			}
 
 			default:
 				break;
+		}
+	}
+
+	#getHeardBeforeReloadKey(): string
+	{
+		return `${HEARD_BEFORE_RELOAD_KEY}:${this.dashboardId}`;
+	}
+
+	/**
+	 * The mark outlives one reload interval with a margin for the load of the page.
+	 */
+	#keepHeardBeforeReload(): void
+	{
+		if (this.#announcement === '')
+		{
+			return;
+		}
+
+		try
+		{
+			sessionStorage.setItem(this.#getHeardBeforeReloadKey(), JSON.stringify({
+				text: this.#announcement,
+				expires: Date.now() + RELOAD_INTERVAL * 2,
+			}));
+		}
+		catch
+		{
+			// Without the storage every load of the page is heard.
+		}
+	}
+
+	#takeHeardBeforeReload(): string
+	{
+		try
+		{
+			const key = this.#getHeardBeforeReloadKey();
+			const mark = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+			sessionStorage.removeItem(key);
+			// The report opened by the user anew is heard, whatever was heard on the page before.
+			const [navigation] = performance.getEntriesByType('navigation');
+			if (navigation?.type !== 'reload')
+			{
+				return '';
+			}
+
+			return Type.isStringFilled(mark?.text) && mark.expires > Date.now() ? mark.text : '';
+		}
+		catch
+		{
+			return '';
 		}
 	}
 
@@ -162,16 +290,120 @@ export class Skeleton
 		}
 	}
 
-	#changeContent(innerContent: HTMLElement): void
+	/**
+	 * A stub is heard once when it is shown. A stub that replaces the element in focus, or that the user has asked
+	 * for, takes the focus to its title instead: the title is heard then, and an announcement would repeat it.
+	 */
+	#changeContent(innerContent: HTMLElement, announcement: string = ''): void
 	{
-		if (!this.container)
+		if (!this.#hintNode || this.#isReplaced())
 		{
 			return;
 		}
 
-		const hint = this.container.querySelector('.biconnector-dashboard__hint_container');
-		Dom.clean(hint);
-		Dom.append(innerContent, hint);
+		const active = document.activeElement;
+		const isInHint = active !== null && this.#hintNode.contains(active);
+		// A retry waits for its stub only while the focus is still lost: a user who moved on keeps the place.
+		const isFocusLost = active === null || active === document.body;
+		// The mouse keeps the page as is: the stub is announced then.
+		const takesFocus = (isInHint || (this.#focusNextTitle && isFocusLost))
+			&& FocusMonitor.Instance.getLastInputModality() !== 'pointer'
+		;
+		this.#focusNextTitle = false;
+
+		Dom.clean(this.#hintNode);
+		Dom.append(innerContent, this.#hintNode);
+
+		// The server repeats the same status while waiting, the hint is redrawn, but heard once.
+		const isRepeated = announcement === this.#announcement;
+		this.#announcement = announcement;
+		const title = takesFocus ? this.#hintNode.querySelector(HINT_TITLE_SELECTOR) : null;
+		if (title)
+		{
+			title.focus({ preventScroll: true });
+		}
+		else if (announcement !== '' && !isRepeated)
+		{
+			LiveAnnouncer.announce(announcement);
+		}
+
+		if (announcement !== '' && this.#reloadInterval)
+		{
+			this.#keepHeardBeforeReload();
+		}
+	}
+
+	#renderTitle(html: string): HTMLElement
+	{
+		return Tag.render`
+			<h2 class="biconnector-dashboard__hint_title" tabindex="-1">${html}</h2>
+		`;
+	}
+
+	/**
+	 * The unavailable Superset is announced here only on a page without the detail one:
+	 * the detail page tells it next to its embedding error.
+	 */
+	#getAnnouncement(): string
+	{
+		if (this.supersetStatus === 'LIMIT_EXCEEDED' || this.supersetStatus === 'ERROR')
+		{
+			return this.#announceSupersetStatus ? this.#getSupersetAnnouncement(this.supersetStatus) : '';
+		}
+
+		if (
+			this.status === DashboardManager.DASHBOARD_STATUS_LOAD
+			|| this.status === DashboardManager.DASHBOARD_STATUS_NOT_INSTALLED
+		)
+		{
+			return this.#getLoadingAnnouncement();
+		}
+
+		if (this.status === DashboardManager.DASHBOARD_STATUS_FAILED)
+		{
+			return this.#getFailedAnnouncement();
+		}
+
+		return '';
+	}
+
+	#getSupersetAnnouncement(supersetStatus: string): string
+	{
+		if (supersetStatus === 'ERROR')
+		{
+			return toAnnouncementText(
+				Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_TITLE_UNAVAILABLE'),
+				Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_DESC_UNAVAILABLE'),
+			);
+		}
+
+		if (supersetStatus === 'LIMIT_EXCEEDED')
+		{
+			return toAnnouncementText(
+				Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_TITLE_LIMIT_EXCEEDED'),
+				Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_DESC_LIMIT_EXCEEDED_MSGVER_1'),
+			);
+		}
+
+		return '';
+	}
+
+	#getLoadingTitle(): string
+	{
+		return this.dashboardType === 'CUSTOM'
+			? Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_TITLE_CREATING')
+			: Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_TITLE_MSGVER_2')
+		;
+	}
+
+	#getLoadingAnnouncement(): string
+	{
+		return toAnnouncementText(this.#getLoadingTitle());
+	}
+
+	#getFailedAnnouncement(): string
+	{
+		return toAnnouncementText(Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_ERROR_DESC'));
 	}
 
 	#getContent(): HTMLElement
@@ -204,58 +436,22 @@ export class Skeleton
 
 	#getLoadingContent(): HTMLElement
 	{
-		const loadingAnimationContainer = Tag.render`
-			<div class="biconnector-dashboard__loading-animation"></div>
-		`;
-
-		Lottie.loadAnimation({
-			container: loadingAnimationContainer,
-			renderer: 'svg',
-			loop: false,
-			autoplay: true,
-			animationData: DashboardLoadingAnimation,
-		});
-
-		let descriptionBlock = '';
+		let description = '';
 		if (this.isFirstStartup)
 		{
-			const description: string = this.dashboardType === 'CUSTOM'
+			description = this.dashboardType === 'CUSTOM'
 				? Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_DESC_CREATING')
 				: Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_DESC_MSGVER_2')
 			;
-
-			descriptionBlock = Tag.render`
-				<div class="biconnector-dashboard__hint_desc">
-					${description.replaceAll('[br]', '<br>')}
-				</div>
-			`;
 		}
 
-		const title: string = this.dashboardType === 'CUSTOM'
-			? Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_TITLE_CREATING')
-			: Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_TITLE_MSGVER_2')
-		;
+		const title: string = this.#getLoadingTitle();
 
-		const container = Tag.render`
-			<div class="biconnector-dashboard__hint biconnector-dashboard__hint__loading">
-				${loadingAnimationContainer}
-				<div class="biconnector-dashboard__hint_title">
-					${title.replace('[dots]', '<span class="biconnector-dashboard__dots-animation"></span>')}
-				</div>
-				${descriptionBlock}
-			</div>
-		`;
-
-		const dotsContainer = container.querySelector('.biconnector-dashboard__dots-animation');
-		Lottie.loadAnimation({
-			container: dotsContainer,
-			renderer: 'svg',
-			loop: true,
-			autoplay: true,
-			animationData: DotsAnimation,
+		return LoadingHint.create({
+			title,
+			description,
+			renderTitle: (html: string) => this.#renderTitle(html),
 		});
-
-		return container;
 	}
 
 	#getFailedContent(): HTMLElement
@@ -269,23 +465,25 @@ export class Skeleton
 		reloadBtn.onclick = () => {
 			Dom.addClass(reloadBtn, 'ui-btn-wait');
 			reloadBtn.setAttribute('disabled', 'true');
+			// The disabled button drops the focus: the stub that comes after the retry takes it to its title.
+			this.#focusNextTitle = true;
 			this.#dashboardManager.restartDashboardImport(this.dashboardId).then(
 				(response) => {
-					const dashboardIds = response?.data?.restartedDashboardIds;
-					if (!dashboardIds)
+					const dashboardIds = response?.data?.restartedDashboardIds ?? [];
+					const isRestarted = dashboardIds.some((id) => Number(id) === this.dashboardId);
+					if (!isRestarted)
 					{
+						// A retry that did not start leaves no stub of its own: a later status must not take the focus.
+						this.#focusNextTitle = false;
+
 						return;
 					}
 
-					for (const restartedDashboardId of dashboardIds)
-					{
-						if (Number(restartedDashboardId) === this.dashboardId)
-						{
-							this.#changeContent(this.#getLoadingContent());
-						}
-					}
+					this.#changeContent(this.#getLoadingContent(), this.#getLoadingAnnouncement());
 				},
-			);
+			).catch(() => {
+				this.#focusNextTitle = false;
+			});
 		};
 
 		return Tag.render`
@@ -293,7 +491,13 @@ export class Skeleton
 				<div class="biconnector-dashboard__error__logo-wrapper">
 					${this.#getErrorLogo()}
 				</div>
-				<div class="biconnector-dashboard__hint_desc biconnector-dashboard__error_desc">
+				<div
+					class="biconnector-dashboard__hint_desc biconnector-dashboard__error_desc"
+					role="heading"
+					aria-level="2"
+					tabindex="-1"
+					data-hint-heading
+				>
 					${Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_ERROR_DESC')}
 				</div>
 				${reloadBtn}
@@ -311,9 +515,7 @@ export class Skeleton
 				<div class="biconnector-dashboard__error__logo-wrapper">
 					${this.#getErrorLogo()}
 				</div>
-				<div class="biconnector-dashboard__hint_title">
-					${Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_TITLE_UNAVAILABLE')}
-				</div>
+				${this.#renderTitle(Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_TITLE_UNAVAILABLE'))}
 				<div class="biconnector-dashboard__hint_desc">
 					${Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_DESC_UNAVAILABLE')}
 				</div>
@@ -334,9 +536,7 @@ export class Skeleton
 				<div class="biconnector-dashboard__error__logo-wrapper">
 					${this.#getWarningLogo()}
 				</div>
-				<div class="biconnector-dashboard__hint_title">
-					${Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_TITLE_LIMIT_EXCEEDED')}
-				</div>
+				${this.#renderTitle(Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_TITLE_LIMIT_EXCEEDED'))}
 				<div class="biconnector-dashboard__hint_desc biconnector-dashboard__limit__exceeded__warning_desc">
 					${Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_HINT_DESC_LIMIT_EXCEEDED_MSGVER_1').replaceAll('[br]', '<br>')}
 				</div>

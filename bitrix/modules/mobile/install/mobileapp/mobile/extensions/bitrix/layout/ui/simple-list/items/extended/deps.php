@@ -5,6 +5,7 @@ return [
 		'layout/ui/fields',
 		'layout/ui/friendly-date',
 		'layout/ui/simple-list/items/base',
+		'tokens',
 		'utils/date',
 		'utils/date/formats',
 		'utils/logger/warn-logger',

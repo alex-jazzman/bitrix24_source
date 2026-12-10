@@ -174,6 +174,7 @@ this.BX.Disk = this.BX.Disk || {};
 		(function (AccessLevel) {
 			AccessLevel["private"] = "private";
 			AccessLevel["readonly"] = "readonly";
+			AccessLevel["commentable"] = "commentable";
 			AccessLevel["editable"] = "editable";
 		})(AccessLevel || (AccessLevel = {}));
 		var DashboardFlow;
@@ -208,7 +209,7 @@ this.BX.Disk = this.BX.Disk || {};
 
 		class WebSDK {
 			constructor(params) {
-				var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m;
+				var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p;
 				this._params = params;
 				this._iframeEl = document.createElement('iframe');
 				this._iframeEl.allow = 'clipboard-read; clipboard-write; fullscreen';
@@ -260,11 +261,13 @@ this.BX.Disk = this.BX.Disk || {};
 						dashboardFlow: ((_e = params.ui) === null || _e === void 0 ? void 0 : _e.dashboardFlow) || undefined,
 						exportAsFile: ((_f = params.ui) === null || _f === void 0 ? void 0 : _f.exportAsFile) !== false,
 						spinner: (_g = params.ui) === null || _g === void 0 ? void 0 : _g.spinner,
-						userKickable: (_h = params.ui) === null || _h === void 0 ? void 0 : _h.userKickable,
-						confirmUserKick: (_j = params.ui) === null || _j === void 0 ? void 0 : _j.confirmUserKick,
-						scrollToElement: (_k = params.ui) === null || _k === void 0 ? void 0 : _k.scrollToElement,
-						features: (_l = params.ui) === null || _l === void 0 ? void 0 : _l.features,
-						shareElementInBitrix: (_m = params.ui) === null || _m === void 0 ? void 0 : _m.shareElementInBitrix
+						logoUrl: (_h = params.ui) === null || _h === void 0 ? void 0 : _h.logoUrl,
+						userKickable: (_j = params.ui) === null || _j === void 0 ? void 0 : _j.userKickable,
+						confirmUserKick: (_k = params.ui) === null || _k === void 0 ? void 0 : _k.confirmUserKick,
+						scrollToElement: (_l = params.ui) === null || _l === void 0 ? void 0 : _l.scrollToElement,
+						features: (_m = params.ui) === null || _m === void 0 ? void 0 : _m.features,
+						shareElementInBitrix: (_o = params.ui) === null || _o === void 0 ? void 0 : _o.shareElementInBitrix,
+						linkedCommentId: (_p = params.ui) === null || _p === void 0 ? void 0 : _p.linkedCommentId
 					},
 					appContainerDomain: window.location.origin,
 					boardData
@@ -404,8 +407,10 @@ this.BX.Disk = this.BX.Disk || {};
 				url.searchParams.set('fromSDK', 'true');
 				if (this._boardParams.ui.openTemplatesModal) url.searchParams.set('openTemplates', 'true');
 				if (this._boardParams.ui.spinner && this._boardParams.ui.spinner !== 'default') url.searchParams.set('spinner', this._boardParams.ui.spinner);
+				if (this._boardParams.ui.logoUrl) url.searchParams.set('logo', this._boardParams.ui.logoUrl);
 				url.searchParams.set('dt', Date.now().toString());
 				if (this._boardParams.ui.scrollToElement) url.searchParams.set('elementId', this._boardParams.ui.scrollToElement);
+				if (this._boardParams.ui.linkedCommentId) url.searchParams.set('commentId', this._boardParams.ui.linkedCommentId);
 				return url.toString();
 			}
 		}
@@ -566,7 +571,7 @@ this.BX.Disk = this.BX.Disk || {};
 		const DIALOG_CONTEXT = 'DISK_FLIPCHART_COMMENT_MENTION';
 		const ERROR_SEARCH_FAILED = 'SEARCH_FAILED';
 		const ERROR_CANCELLED = 'CANCELLED';
-
+		const PREFILL_LIMIT = 20;
 		/**
 		 * The people the board may offer for a mention, looked up through the entity selector of the portal.
 		 *
@@ -582,8 +587,14 @@ this.BX.Disk = this.BX.Disk || {};
 		class MentionMembers {
 			#pending = new Map();
 			#search;
+			#sessionHash;
+			#currentUserId;
+			#unifiedLinkSignature;
 			constructor(options = {}) {
 				this.#search = main_core.Type.isFunction(options.search) ? options.search : MentionMembers.runSearch;
+				this.#sessionHash = options.sessionHash;
+				this.#currentUserId = options.currentUserId;
+				this.#unifiedLinkSignature = options.unifiedLinkSignature;
 			}
 
 			/**
@@ -598,8 +609,14 @@ this.BX.Disk = this.BX.Disk || {};
 					cancel = resolve;
 				});
 				this.#pending.set(requestId, cancel);
-				const searched = Promise.resolve().then(() => this.#search(query)).then(response => ({
-					members: MentionMembers.toMembers(response)
+				const searched = Promise.resolve().then(async () => {
+					if (query.trim() === '') {
+						return this.#loadPrefill();
+					}
+					const response = await this.#search(query);
+					return MentionMembers.toMembers(response);
+				}).then(members => ({
+					members
 				})).catch(error => ({
 					error: {
 						code: ERROR_SEARCH_FAILED,
@@ -607,7 +624,9 @@ this.BX.Disk = this.BX.Disk || {};
 					}
 				}));
 				return Promise.race([searched, cancelled]).then(result => {
-					this.#pending.delete(requestId);
+					if (this.#pending.get(requestId) === cancel) {
+						this.#pending.delete(requestId);
+					}
 					return result;
 				});
 			};
@@ -619,13 +638,68 @@ this.BX.Disk = this.BX.Disk || {};
 			cancel = data => {
 				const requestId = MentionMembers.readRequestId(data);
 				const pending = this.#pending.get(requestId);
-				this.#pending.delete(requestId);
 				pending?.({
 					error: {
 						code: ERROR_CANCELLED
 					}
 				});
+				if (this.#pending.get(requestId) === pending) {
+					this.#pending.delete(requestId);
+				}
 			};
+			async #loadPrefill() {
+				const data = {
+					sessionHash: this.#sessionHash,
+					...(main_core.Type.isStringFilled(this.#unifiedLinkSignature) ? {
+						_uls: this.#unifiedLinkSignature
+					} : {})
+				};
+				const [active, recent] = await Promise.all([main_core.ajax.runAction('disk.integration.flipchart.listMentionCandidates', {
+					data
+				}), main_core.ajax.runAction('ui.entityselector.load', {
+					json: {
+						dialog: {
+							context: DIALOG_CONTEXT,
+							recentItemsLimit: PREFILL_LIMIT,
+							entities: [{
+								id: SEARCH_ENTITY_ID,
+								dynamicLoad: true,
+								options: {
+									'!userId': this.#currentUserId,
+									maxUsersInRecentTab: PREFILL_LIMIT
+								}
+							}]
+						}
+					}
+				})]);
+				const items = main_core.Type.isArray(active?.data?.items) ? active.data.items : [];
+				const members = [];
+				const seen = new Set([String(this.#currentUserId)]);
+				for (const item of [...items, ...MentionMembers.readRecentItems(recent?.data?.dialog)]) {
+					const member = item?.entityId === SEARCH_ENTITY_ID ? MentionMembers.toMember(item) : null;
+					if (member === null || seen.has(member.id)) {
+						continue;
+					}
+					seen.add(member.id);
+					members.push(member);
+					if (members.length === PREFILL_LIMIT) {
+						break;
+					}
+				}
+				return members;
+			}
+			static readRecentItems(dialog) {
+				if (!main_core.Type.isArray(dialog?.items) || !main_core.Type.isArray(dialog?.recentItems)) {
+					return [];
+				}
+				const items = new Map();
+				for (const item of dialog.items) {
+					if (item?.entityId === SEARCH_ENTITY_ID && (item.contextSort !== null && item.contextSort !== undefined || item.globalSort !== null && item.globalSort !== undefined)) {
+						items.set(String(item.id), item);
+					}
+				}
+				return dialog.recentItems.filter(entry => entry?.[0] === SEARCH_ENTITY_ID).map(entry => items.get(String(entry[1]))).filter(item => item !== undefined);
+			}
 			static runSearch(query) {
 				const normalized = query.trim().replaceAll(/\s\s+/g, ' ');
 				return main_core.ajax.runAction('ui.entityselector.doSearch', {
@@ -714,11 +788,287 @@ this.BX.Disk = this.BX.Disk || {};
 			}
 		}
 
+		// Read from the page at the call: ui.entity-selector, disk.chat-selector-create-chat and ui.notification.
+
+		const RECENT_ENTITY = 'im-recent-v2';
+		// The recent mode of the messenger offers every type of its recent list and ignores searchChatTypes: only closed
+		// and open group chats and persons stay, with a dialog or without.
+		const EXCLUDED_CHAT_TYPES = ['B', 'N', 'J', 'A', 'E', 'X'];
+		const SUCCESS_PHRASE = 'DISK_FLIPCHART_SHARE_IN_CHAT_SUCCESS';
+		const FAILURE_PHRASE = 'DISK_FLIPCHART_SHARE_IN_CHAT_FAILED';
+		const OPEN_CHAT_PHRASE = 'DISK_FLIPCHART_SHARE_IN_CHAT_OPEN_CHAT';
+		// The public page of the messenger opens the dialog named in its query; the host names the page of the account,
+		// this one of the portal stays for a host that names none.
+		const MESSENGER_PATH = '/online/';
+		const DIALOG_PARAMETER = 'IM_DIALOG';
+		// Load chat resources when the person chooses to share an element.
+		const EXTENSIONS = ['ui.entity-selector', 'ui.notification', 'disk.chat-selector-create-chat'];
+
+		/**
+		 * Shares the element of the board in a chat the person chooses: an existing chat or person gets the link of the
+		 * element as an ordinary message, a new group chat is created by Disk with its system message about the board.
+		 * Nothing is opened and the page stays; a confirmed share ends with one notification, whose action opens the chat of
+		 * that share in a new tab.
+		 *
+		 * @param fileId the board file of the page
+		 * @param encodedElementLink the link of the element as the board sends it (percent-encoded, with `elementId`);
+		 *        only its `elementId` is taken, the link itself is built by the server
+		 * @param baseUrl the page of the messenger the server prepared for the account, relative or absolute
+		 */
+		async function shareInChat(fileId, encodedElementLink, baseUrl = null) {
+			const elementId = elementIdOf(encodedElementLink);
+			if (!isPositiveInteger(fileId) || elementId === null) {
+				return;
+			}
+			const dependencies = await loadDependencies();
+			if (dependencies !== null) {
+				const messengerUrl = main_core.Type.isStringFilled(baseUrl) ? baseUrl : MESSENGER_PATH;
+				new ChatShare(dependencies, fileId, elementId, messengerUrl).open();
+			}
+		}
+		class ChatShare {
+			#dependencies;
+			#fileId;
+			#elementId;
+			#messengerUrl;
+			// The chats created here already have their message about the element: they are not sent another one.
+			#createdDialogIds = new Set();
+			#partialChat = null;
+			#sending = false;
+			constructor(dependencies, fileId, elementId, messengerUrl) {
+				this.#dependencies = dependencies;
+				this.#fileId = fileId;
+				this.#elementId = elementId;
+				this.#messengerUrl = messengerUrl;
+			}
+			open() {
+				const dialog = new this.#dependencies.Dialog({
+					id: `disk-flipchart-share-in-chat-${main_core.Text.getRandom()}`,
+					context: 'DISK_FLIPCHART_SHARE_IN_CHAT',
+					targetNode: null,
+					multiple: false,
+					cacheable: false,
+					enableSearch: true,
+					hideOnSelect: false,
+					clearSearchOnSelect: true,
+					autoHide: true,
+					width: 400,
+					height: 500,
+					// The messenger lists its recent chats latest first; the tab keeps that order.
+					recentTabOptions: {
+						itemOrder: {
+							sort: 'desc'
+						}
+					},
+					popupOptions: {
+						overlay: true,
+						targetContainer: document.body
+					},
+					entities: [{
+						id: RECENT_ENTITY,
+						dynamicLoad: true,
+						dynamicSearch: true,
+						// The recent tab is the recent list of the messenger, not the items once chosen in this selector:
+						// otherwise it holds colleagues only, or nothing once those items are gone.
+						fillRecentItems: false,
+						options: {
+							fillDialogByRecent: true,
+							excludeChatTypes: EXCLUDED_CHAT_TYPES
+						}
+					}],
+					events: {
+						'Item:onSelect': event => this.#handleSelect(event.getData().item, dialog)
+					}
+				});
+				this.#dependencies.adapter.attachChatCreation(dialog, {
+					allowCreateChat: true,
+					createChat: draft => this.#createChat(draft),
+					onCreatedChat: chat => this.#createdDialogIds.add(chat.dialogId)
+				});
+				dialog.show();
+			}
+			#handleSelect(item, dialog) {
+				const dialogId = String(item.getId());
+				if (this.#createdDialogIds.has(dialogId)) {
+					queueMicrotask(() => this.#closeSelector(dialog));
+					return;
+				}
+				if (this.#sending) {
+					item.deselect();
+					return;
+				}
+				this.#sending = true;
+				this.#send(dialogId, dialog, item);
+			}
+			async #send(dialogId, dialog, item) {
+				try {
+					const url = await this.#resolveLink();
+					if (url === null) {
+						this.#notifyFailure();
+						return;
+					}
+					const messageId = await main_core.ajax.runAction('im.v2.Chat.Message.send', {
+						data: {
+							dialogId,
+							fields: {
+								message: url
+							}
+						}
+					}).then(response => dataOf(response)?.id, () => null);
+					if (isPositiveInteger(messageId)) {
+						this.#notifySuccess(dialogId);
+						this.#closeSelector(dialog);
+						return;
+					}
+					this.#notifyFailure();
+				} finally {
+					this.#sending = false;
+					if (item.isSelected()) {
+						item.deselect();
+					}
+				}
+			}
+			#closeSelector(dialog) {
+				if (Object.getPrototypeOf(dialog) !== null && dialog.destroyed !== true && dialog.isOpen()) {
+					dialog.hide();
+				}
+			}
+			async #resolveLink() {
+				const url = await main_core.ajax.runAction('disk.integration.flipchart.getBoardElementLink', {
+					data: {
+						fileId: this.#fileId,
+						elementId: this.#elementId
+					}
+				}).then(response => dataOf(response)?.url, () => null);
+				return main_core.Type.isStringFilled(url) ? url : null;
+			}
+
+			// The provider of the compact dialog: the chat counts as created only with its system message confirmed.
+			async #createChat(draft) {
+				if (this.#partialChat !== null) {
+					throw partialChatError(this.#partialChat);
+				}
+				const response = await main_core.ajax.runAction('disk.integration.flipchart.createBoardChat', {
+					data: {
+						fileId: this.#fileId,
+						elementId: this.#elementId,
+						title: draft.title,
+						userIds: draft.userIds
+					}
+				});
+				const data = dataOf(response);
+				const chatId = Number(data?.chatId);
+				if (data?.status === 'partial' && isPositiveInteger(data?.chatId) && data?.dialogId === `chat${chatId}`) {
+					this.#partialChat = {
+						dialogId: data.dialogId,
+						chatId
+					};
+					throw partialChatError(this.#partialChat);
+				}
+				const isComplete = data?.status === 'complete' && isPositiveInteger(data?.chatId) && isPositiveInteger(data?.systemMessageId) && data?.dialogId === `chat${chatId}`;
+				if (!isComplete) {
+					throw new Error('The chat of the board is not created completely');
+				}
+				this.#notifySuccess(data.dialogId);
+				return {
+					dialogId: `chat${chatId}`,
+					chatId
+				};
+			}
+
+			// No id or category: a notification of a later share is a balloon of its own, not an update of this one.
+			#notifySuccess(dialogId) {
+				this.#dependencies.notifications.notify({
+					content: main_core.Text.encode(main_core.Loc.getMessage(SUCCESS_PHRASE) ?? ''),
+					autoHide: true,
+					actions: [{
+						// The action of ui.notification encodes its title itself.
+						title: main_core.Loc.getMessage(OPEN_CHAT_PHRASE) ?? '',
+						events: {
+							click: () => openChat(this.#messengerUrl, dialogId)
+						}
+					}]
+				});
+			}
+			#notifyFailure() {
+				this.#dependencies.notifications.notify({
+					content: main_core.Text.encode(main_core.Loc.getMessage(FAILURE_PHRASE) ?? ''),
+					autoHide: true
+				});
+			}
+		}
+
+		/**
+		 * Opens the dialog on the public page of the messenger in a new tab, within the click itself: a browser lets a page
+		 * open a tab only on the gesture of the person. The page of the board stays. The page comes from the server, so
+		 * its origin is allowed, an external site on a domain of its own included.
+		 */
+		function openChat(messengerUrl, dialogId) {
+			const url = new URL(messengerUrl, main_core.Page.getRootWindow().location.origin);
+			url.searchParams.set(DIALOG_PARAMETER, dialogId);
+			main_core.Page.redirect(url.toString(), {
+				newTab: true,
+				allowedOrigins: [url.origin]
+			});
+		}
+		function partialChatError(chat) {
+			return Object.assign(new Error('The chat was created without its system message'), {
+				reason: 'partial',
+				chatId: chat.chatId
+			});
+		}
+
+		/**
+		 * The `elementId` of the link the board sends; null when the link has none, or an empty or blank one.
+		 */
+		function elementIdOf(encodedElementLink) {
+			try {
+				const link = new URL(decodeURIComponent(String(encodedElementLink)), window.location.href);
+				const elementId = link.searchParams.get('elementId') ?? '';
+				return elementId.trim() === '' ? null : elementId;
+			} catch {
+				return null;
+			}
+		}
+		async function loadDependencies() {
+			const loaded = readDependencies();
+			if (loaded !== null) {
+				return loaded;
+			}
+			try {
+				await main_core.Runtime.loadExtension(EXTENSIONS);
+			} catch {
+				return null;
+			}
+			return readDependencies();
+		}
+		function readDependencies() {
+			const BX = window.BX;
+			const Dialog = BX?.UI?.EntitySelector?.Dialog;
+			const adapter = BX?.Disk?.ChatSelectorCreateChat;
+			const notifications = BX?.UI?.Notification?.Center;
+			if (!main_core.Type.isFunction(Dialog) || !main_core.Type.isFunction(adapter?.attachChatCreation) || !notifications) {
+				return null;
+			}
+			return {
+				Dialog,
+				adapter,
+				notifications
+			};
+		}
+		function dataOf(response) {
+			return main_core.Type.isPlainObject(response) && main_core.Type.isPlainObject(response.data) ? response.data : null;
+		}
+		function isPositiveInteger(value) {
+			return Number.isSafeInteger(value) && value > 0;
+		}
+
 		const SDK = WebSDK;
 
 		exports.Board = Board;
 		exports.MentionMembers = MentionMembers;
 		exports.SDK = SDK;
+		exports.shareInChat = shareInChat;
 
 })(this.BX.Disk.Flipchart = this.BX.Disk.Flipchart || {}, BX, BX.Disk);
 //# sourceMappingURL=script.js.map

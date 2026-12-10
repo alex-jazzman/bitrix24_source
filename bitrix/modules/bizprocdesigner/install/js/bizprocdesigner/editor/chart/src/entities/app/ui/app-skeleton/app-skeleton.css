@@ -200,24 +200,18 @@
 }
 
 .editor-chart-app-skeleton__hero-inner {
-	position: relative;
 	display: flex;
+	flex-direction: column;
 	align-items: center;
 	justify-content: center;
+	/* Mockup keeps the icon this close to the text of the hero */
+	gap: var(--ui-space-stack-lg);
 	width: 824px;
 	max-width: 90%;
 	height: 286px;
 }
 
-.editor-chart-app-skeleton__hero-inner::before {
-	content: '';
-	position: absolute;
-	inset: 0;
-	background: radial-gradient(ellipse at center, rgba(125, 135, 220, 0.10) 0%, rgba(125, 135, 220, 0) 62%);
-}
-
 .editor-chart-app-skeleton__hero-text {
-	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;

@@ -413,7 +413,7 @@ BX.JCCalendar = function()
 							BX.delegate(this._time_actions, this)
 						)
 					},
-					html: '<a href="javascript:void(0)" data-action="time_show" class="bx-calendar-set-time"><i></i>'+BX.message('CAL_TIME_SET')+'</a><div class="bx-calendar-form-block"><span class="bx-calendar-form-text">'+BX.message('CAL_TIME')+'</span><span class="bx-calendar-form"><input type="text" class="bx-calendar-form-input" maxwidth="2" onkeyup="BX.calendar.get()._check_time()" /><span class="bx-calendar-form-separator"></span><input type="text" class="bx-calendar-form-input" maxwidth="2" onkeyup="BX.calendar.get()._check_time()" />'+(this.bAmPm?'<span class="bx-calendar-AM-PM-block"><span class="bx-calendar-AM-PM-text" data-action="time_ampm"></span><span class="bx-calendar-form-arrow-r"><a href="javascript:void(0)" class="bx-calendar-form-arrow-top" data-action="time_ampm_up"><i></i></a><a href="javascript:void(0)" class="bx-calendar-form-arrow-bottom" data-action="time_ampm_down"><i></i></a></span></span>':'')+'</span><a href="javascript:void(0)" data-action="time_hide" class="bx-calendar-form-close"><i></i></a></div>'
+					html: '<a href="javascript:void(0)" data-action="time_show" class="bx-calendar-set-time"><i></i>'+BX.message('CAL_TIME_SET')+'</a><div class="bx-calendar-form-block"><span class="bx-calendar-form-text">'+BX.message('CAL_TIME')+'</span><span class="bx-calendar-form"><input type="text" class="bx-calendar-form-input" maxlength="2" inputmode="numeric" onkeyup="BX.calendar.get()._check_time()" /><span class="bx-calendar-form-separator"></span><input type="text" class="bx-calendar-form-input" maxlength="2" inputmode="numeric" onkeyup="BX.calendar.get()._check_time()" />'+(this.bAmPm?'<span class="bx-calendar-AM-PM-block"><span class="bx-calendar-AM-PM-text" data-action="time_ampm"></span><span class="bx-calendar-form-arrow-r"><a href="javascript:void(0)" class="bx-calendar-form-arrow-top" data-action="time_ampm_up"><i></i></a><a href="javascript:void(0)" class="bx-calendar-form-arrow-bottom" data-action="time_ampm_down"><i></i></a></span></span>':'')+'</span><a href="javascript:void(0)" data-action="time_hide" class="bx-calendar-form-close"><i></i></a></div>'
 				})),
 
 				(this.PARTS.BUTTONS = BX.create('DIV', {
@@ -431,6 +431,13 @@ BX.JCCalendar = function()
 
 		this.PARTS.TIME_INPUT_H = BX.findChild(this.PARTS.TIME, {tag: 'INPUT'}, true);
 		this.PARTS.TIME_INPUT_M = this.PARTS.TIME_INPUT_H.nextSibling.nextSibling;
+
+		BX.bind(this.PARTS.TIME_INPUT_H, 'beforeinput', BX.proxy(this._time_beforeinput, this));
+		BX.bind(this.PARTS.TIME_INPUT_M, 'beforeinput', BX.proxy(this._time_beforeinput, this));
+		BX.bind(this.PARTS.TIME_INPUT_H, 'input', BX.proxy(this._time_input, this));
+		BX.bind(this.PARTS.TIME_INPUT_M, 'input', BX.proxy(this._time_input, this));
+		BX.bind(this.PARTS.TIME_INPUT_H, 'blur', BX.proxy(this._time_blur, this));
+		BX.bind(this.PARTS.TIME_INPUT_M, 'blur', BX.proxy(this._time_blur, this));
 
 		if (this.bAmPm)
 			this.PARTS.TIME_AMPM = this.PARTS.TIME_INPUT_M.nextSibling.firstChild;
@@ -537,11 +544,96 @@ BX.JCCalendar = function()
 		this.params.bTimeVisibility = this._bTimeVisibility;
 	};
 
+	// a digit typed into the hour or minute field replaces the digit under the caret
+	this._time_beforeinput = function(e)
+	{
+		var input = e.target;
+
+		if (
+			e.inputType !== 'insertText'
+			|| !/^\d$/.test(e.data || '')
+			|| input.selectionStart !== input.selectionEnd
+		)
+		{
+			return;
+		}
+
+		e.preventDefault();
+		this._time_replace_digit(input, input.value, input.selectionStart, e.data);
+	};
+
+	// fallback for IME composition, whose beforeinput cannot be cancelled: undo the insertion
+	this._time_input = function(e)
+	{
+		var input = e.target,
+			value = input.value,
+			pos = input.selectionStart;
+
+		if (value.length <= 2 || pos < 1 || !/^\d$/.test(value.charAt(pos - 1)))
+		{
+			return;
+		}
+
+		this._time_replace_digit(input, value.slice(0, pos - 1) + value.slice(pos), pos - 1, value.charAt(pos - 1));
+	};
+
+	this._time_replace_digit = function(input, value, pos, digit)
+	{
+		var max = input === this.PARTS.TIME_INPUT_H ? (this.bAmPm ? 12 : 23) : 59,
+			caret = pos + 1,
+			chars;
+
+		if (pos >= 2)
+		{
+			// the caret after a filled field types a new number: digits come in from the right,
+			// "00" + "1" + "2" gives "01" and "12"; a number over the maximum starts again from the digit
+			value = value.charAt(value.length - 1) + digit;
+			if (parseInt(value, 10) > max)
+			{
+				value = '0' + digit;
+			}
+			caret = 2;
+		}
+		else if (pos === 0 && parseInt(digit, 10) > Math.floor(max / 10))
+		{
+			value = '0' + digit;
+			caret = 2;
+		}
+		else
+		{
+			chars = value.split('');
+			chars.splice(pos, pos < chars.length ? 1 : 0, digit);
+			value = chars.join('');
+
+			if (parseInt(value, 10) > max)
+			{
+				// new tens over the maximum drop the old units: "2" in front of 19 gives 20, not 29 or 23
+				value = pos === 0 ? digit + '0' : max.toString();
+			}
+		}
+
+		input.value = value;
+		input.setSelectionRange(caret, caret);
+	};
+
 	this._check_time = function(params, value, direction)
 	{
 		var h = parseInt(this.PARTS.TIME_INPUT_H.value.substring(0,5),10)||0,
 			m = parseInt(this.PARTS.TIME_INPUT_M.value.substring(0,5),10)||0,
-			bChanged = false;
+			bChanged = false,
+			focused = document.activeElement,
+			typed = null;
+
+		// SetValue rewrites the fields, keep the text and the selection of the one being typed in
+		if (!params && (focused === this.PARTS.TIME_INPUT_H || focused === this.PARTS.TIME_INPUT_M))
+		{
+			typed = {
+				value: focused.value,
+				start: focused.selectionStart,
+				end: focused.selectionEnd,
+				direction: focused.selectionDirection
+			};
+		}
 
 		if (!!params && !params.bSaveValue)
 		{
@@ -554,6 +646,10 @@ BX.JCCalendar = function()
 				if (h != 12 && this.PARTS.TIME_AMPM.innerHTML == 'PM')
 				{
 					h += 12;
+				}
+				else if (h == 12 && this.PARTS.TIME_AMPM.innerHTML == 'AM')
+				{
+					h = 0;
 				}
 			}
 
@@ -571,6 +667,32 @@ BX.JCCalendar = function()
 		{
 			this.SetValue(this.value);
 		}
+
+		if (typed !== null)
+		{
+			var typedNumber = parseInt(typed.value, 10),
+				shownNumber = parseInt(focused.value, 10);
+
+			// no zero padding while typing: "1" stays "1", so the next digit makes "12", not "02";
+			// an emptied field stays empty, so the next digit makes "1", not "10" over "00";
+			// in the 12-hour mode hour 0 is shown as 12, so a typed "0" is kept as well to allow "09"
+			if (
+				typed.value === ''
+				|| typedNumber === shownNumber
+				|| (this.bAmPm && focused === this.PARTS.TIME_INPUT_H && typedNumber === 0 && shownNumber === 12)
+			)
+			{
+				focused.value = typed.value;
+			}
+
+			focused.setSelectionRange(typed.start, typed.end, typed.direction);
+		}
+	};
+
+	// read the field first: it may have changed without a keyup, e.g. pasted from the context menu
+	this._time_blur = function()
+	{
+		this._check_time();
 	};
 
 	this._set_layer = function()
@@ -1282,7 +1404,8 @@ BX.JCSpinner.prototype.ChangeValue = function(bFirst)
 
 	if (this.params.input)
 	{
-		var v = parseInt(this.params.input.value, 10) + this.params.delta * this.direction;
+		// an emptied field counts as zero, as the "00" it used to be padded to
+		var v = (parseInt(this.params.input.value, 10) || 0) + this.params.delta * this.direction;
 
 		if (this.params.bSaveValue)
 			this.params.input.value = v;

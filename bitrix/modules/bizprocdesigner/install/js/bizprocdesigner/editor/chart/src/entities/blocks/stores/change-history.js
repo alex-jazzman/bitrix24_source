@@ -258,7 +258,7 @@ export const useChangeHistoryStore = defineStore('bizprocdesigner-editor-change-
 		 * journal stamps the event anew every time it takes in a change, so an unmoved stamp means the
 		 * shown changes are the ones already cached and there is nothing to re-read.
 		 */
-		async refreshNewestEventDetails(templateId: number, previousNewestEvent: ?ChangeHistoryEvent): Promise<void>
+		async refreshNewestEventDetails(templateId: number, previousNewestEvent: ?TemplateChangeEvent): Promise<void>
 		{
 			const newestEvent = this.events[0];
 			if (!newestEvent || !this.expandedEventIds.includes(newestEvent.id))

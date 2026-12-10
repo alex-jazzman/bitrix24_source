@@ -1,26 +1,20 @@
+/*
+ * The marker is a pin the size of a face: the photo says who left the note, and the white ground keeps
+ * it apart from whatever the schema draws underneath. The box carries only the place of the pin - its
+ * shape, its ground and its states are the pin inside, so the translation that positions the marker
+ * is never the transform a hover has to grow.
+ */
 .editor-chart-note-marker {
 	position: absolute;
 	top: 0;
 	left: 0;
-	display: flex;
-	align-items: center;
-	gap: var(--ui-space-inline-3xs);
 	margin: 0;
-	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-2xs2);
-	border: 1px solid var(--ui-color-divider-default);
-	border-radius: var(--ui-border-radius-pill);
-	background: var(--ui-color-bg-content-primary);
-	color: var(--ui-color-base-2);
-	box-shadow: var(--ui-shadow-bottom-xs);
+	padding: 0;
+	border: none;
+	background: none;
 	cursor: pointer;
 	/* The layer lets the pointer through to the schema; a marker is what takes it back. */
 	pointer-events: auto;
-	transition: color 200ms ease, background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
-}
-
-.editor-chart-note-marker:hover {
-	background: var(--ui-color-bg-state-hover-default);
-	color: var(--ui-color-base-1);
 }
 
 .editor-chart-note-marker:focus-visible {
@@ -28,16 +22,66 @@
 	outline-offset: var(--ui-focus-outline-offset);
 }
 
+.editor-chart-note-marker__pin {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	/* the drop of a comment: round but for the corner it is pinned by, the lower left one */
+	border-radius: 50% 50% 50% 4px;
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-bottom-s);
+	box-sizing: border-box;
+	transition: box-shadow 200ms ease, transform 200ms ease;
+}
+
+.editor-chart-note-marker:hover .editor-chart-note-marker__pin {
+	transform: scale(1.08);
+	box-shadow: var(--ui-shadow-bottom-l);
+}
+
 /*
  * An open thread grows a ring the closed marker does not have, so the state is told by a shape and
  * not by a hue alone; aria-expanded says the same thing where nothing is drawn at all.
  */
-.editor-chart-note-marker.--opened {
-	border-color: var(--ui-color-accent-main-primary);
-	box-shadow: 0 0 0 2px var(--ui-color-accent-main-primary), var(--ui-shadow-bottom-m);
-	color: var(--ui-color-accent-main-primary);
+.editor-chart-note-marker.--opened .editor-chart-note-marker__pin {
+	box-shadow: 0 0 0 2px var(--ui-color-accent-main-primary), var(--ui-shadow-bottom-l);
 }
 
+/*
+ * The photo is drawn by the avatar of the design system, which hangs the name of the employee on its
+ * own node as a title. The pointer never reaches that node: the marker answers a hover with a preview
+ * of the note, and a tooltip of the browser beside it would say the same name twice.
+ */
+.editor-chart-note-marker__photo {
+	pointer-events: none;
+}
+
+/*
+ * The count rides the shoulder of the pin and keeps the ground of the pin as its own outline. It is
+ * grey while the conversation holds nothing new for whoever is looking at it, and accent for the
+ * note that does. The server keeps no read mark, so the accent only holds within the open tab.
+ */
 .editor-chart-note-marker__count {
-	color: inherit;
+	position: absolute;
+	top: -4px;
+	right: -8px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 4px;
+	border: 2px solid var(--ui-color-bg-content-primary);
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-base-4);
+	color: var(--ui-color-base-white-fixed);
+	box-sizing: border-box;
+}
+
+/* The note somebody wrote into since it was last read: that is what the accent is for. */
+.editor-chart-note-marker__count.--unseen {
+	background: var(--ui-color-accent-main-primary);
 }

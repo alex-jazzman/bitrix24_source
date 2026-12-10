@@ -1,12 +1,13 @@
 import { Loc, type AjaxResponse } from 'main.core';
 
-import { Limit, Model, TaskField, Endpoint } from 'tasks.v2.const';
+import { Limit, Model, RelationKind, TaskField, Endpoint } from 'tasks.v2.const';
 import { apiClient } from 'tasks.v2.lib.api-client';
 import { idUtils, type TaskId } from 'tasks.v2.lib.id-utils';
 import { taskService, type TaskDto } from 'tasks.v2.provider.service.task-service';
 import { templateService, TemplateMappers } from 'tasks.v2.provider.service.template-service';
 
 import { RelationService } from './relation-service';
+import { type SetParentResult } from './types';
 
 const limit = Limit.RelationList;
 
@@ -19,15 +20,7 @@ export class SubTasksService extends RelationService
 			return;
 		}
 
-		const parent = await taskService.withStageSnapshot(async (snapshot) => {
-			const data = await this.#requestParent(parentId);
-			if (data)
-			{
-				taskService.extractTask(data, true, snapshot);
-			}
-
-			return data;
-		});
+		const parent = await this.#requestParent(parentId);
 		if (!parent)
 		{
 			void taskService.updateStoreTask(taskId, { parentId: 0 });
@@ -40,62 +33,68 @@ export class SubTasksService extends RelationService
 			return;
 		}
 
+		taskService.extractTask(parent);
 		void this.$store.dispatch(`${Model.Tasks}/addPartiallyLoaded`, parentId);
 	}
 
-	async setParent(taskId: TaskId, parentId: number): Promise<?string>
+	async setParent(taskId: TaskId, parentId: number): Promise<SetParentResult>
 	{
 		const currentParentId = taskService.getStoreTask(taskId).parentId;
 		if (currentParentId === parentId)
 		{
-			return null;
+			return {};
 		}
 
 		if (parentId === 0 && idUtils.isReal(taskId))
 		{
 			if (idUtils.isTemplate(taskId) && !idUtils.isTemplate(currentParentId))
 			{
-				await templateService.update(taskId, { parentId });
-
-				return null;
+				return { result: await templateService.update(taskId, { parentId }) };
 			}
 
-			return this.delete(currentParentId, [taskId]);
+			await this.delete(currentParentId, [taskId]);
+
+			return {};
 		}
 
 		if (parentId === taskId)
 		{
-			return Loc.getMessage('TASKS_V2_RELATION_PARENT_CANNOT_BE_PARENT');
+			return { error: Loc.getMessage('TASKS_V2_RELATION_PARENT_CANNOT_BE_PARENT') };
 		}
 
 		if (taskService.getStoreTask(taskId)?.subTaskIds.includes(parentId))
 		{
-			return Loc.getMessage('TASKS_V2_RELATION_SUB_TASK_CANNOT_BE_PARENT');
+			return { error: Loc.getMessage('TASKS_V2_RELATION_SUB_TASK_CANNOT_BE_PARENT') };
 		}
 
 		if (!idUtils.isReal(taskId))
 		{
-			return this.addStore(parentId, [taskId]);
+			this.addStore(parentId, [taskId]);
+
+			return {};
 		}
 
 		if (idUtils.isTemplate(taskId) && !idUtils.isTemplate(parentId))
 		{
-			await templateService.update(taskId, { parentId });
-
-			return null;
+			return { result: await templateService.update(taskId, { parentId }) };
 		}
 
-		const error = await this.add(parentId, [taskId], false);
+		const error = await this.add(parentId, [taskId], false, RelationKind.Parent);
 
 		if (error)
 		{
 			this.addStore(currentParentId, [taskId]);
 		}
 
-		return error;
+		return { error };
 	}
 
-	async add(taskId: number, taskIds: number[], noOverride: boolean = true): Promise<?string>
+	async add(
+		taskId: number,
+		taskIds: number[],
+		noOverride: boolean = true,
+		relationKind: string = RelationKind.Subtask,
+	): Promise<?string>
 	{
 		let error = null;
 
@@ -112,7 +111,7 @@ export class SubTasksService extends RelationService
 
 		const ids = taskIds.filter((id: number) => id !== taskId && id !== parentId);
 
-		const parentError = await super.add(taskId, ids, noOverride);
+		const parentError = await super.add(taskId, ids, noOverride, relationKind);
 
 		error ??= parentError;
 
@@ -254,11 +253,16 @@ export class SubTasksService extends RelationService
 	}
 
 	/** @protected */
-	requestAdd(taskId: number, taskIds: number[], noOverride: boolean = false): Promise<?AjaxResponse>
+	requestAdd(
+		taskId: number,
+		taskIds: number[],
+		noOverride: boolean = false,
+		relationKind: string = RelationKind.Subtask,
+	): Promise<?AjaxResponse>
 	{
 		if (!idUtils.isTemplate(taskId))
 		{
-			return super.requestAdd(taskId, taskIds, noOverride);
+			return super.requestAdd(taskId, taskIds, noOverride, relationKind);
 		}
 
 		return this.requestUpdate(Endpoint.TemplateRelationChildAdd, {

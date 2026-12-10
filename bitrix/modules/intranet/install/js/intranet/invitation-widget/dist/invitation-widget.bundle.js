@@ -27,7 +27,7 @@ this.BX = this.BX || {};
 		static sendCreateCollab() {
 			ui_analytics.sendData({
 				tool: 'im',
-				category: 'collab',
+				category: 'project',
 				event: 'click_create_new',
 				c_section: Analytics.SECTION_POPUP,
 				p2: 'user_intranet' // widget is available only for intranet users
@@ -110,12 +110,12 @@ this.BX = this.BX || {};
 		}
 		showInvitationPlace(text, element, type) {
 			if (this.getOptions().isInvitationAvailable) {
-				this.showInvitationSlider(type);
+				this.showInvitationSlider(type, element);
 			} else {
 				this.showHintPopup(text, element, 'hint-' + type);
 			}
 		}
-		showInvitationSlider(type) {
+		showInvitationSlider(type, restoreFocus) {
 			let link = this.getOptions().invitationLink;
 			if (type === 'extranet') {
 				link = `${link}&firstInvitationBlock=extranet`;
@@ -125,7 +125,7 @@ this.BX = this.BX || {};
 				allowChangeHistory: false,
 				width: 1100,
 				focusTrap: {
-					restoreFocus: this.getOptions().button
+					restoreFocus
 				}
 			});
 		}
@@ -157,11 +157,13 @@ this.BX = this.BX || {};
 				const showInvitationHelper = () => {
 					this.showInfoHelper('limit_why_team_invites');
 				};
-				return main_core.Tag.render`
+				const layout = main_core.Tag.render`
 				<div
 					data-id="bx-invitation-widget-content-invitation"
 					class="intranet-invitation-widget-invite"
 					data-testid="intranet-invitation-widget-invitation"
+					role="group"
+					aria-labelledby="intranet-invitation-widget-invitation-name"
 				>
 					<div class="intranet-invitation-widget-invite-main">
 						<div class="intranet-invitation-widget-inner">
@@ -172,7 +174,7 @@ this.BX = this.BX || {};
 								></div>
 								<div class="intranet-invitation-widget-item-content">
 									<div class="intranet-invitation-widget-item-name">
-										<span>
+										<span id="intranet-invitation-widget-invitation-name">
 											${main_core.Loc.getMessage('INTRANET_INVITATION_WIDGET_INVITE_EMPLOYEE')}
 										</span>
 									</div>
@@ -200,6 +202,10 @@ this.BX = this.BX || {};
 					</div>
 				</div>
 			`;
+				if (this.getOptions().isInvitationAvailable) {
+					layout.querySelector('[data-testid="intranet-invitation-widget-invitation-invite"]').setAttribute('aria-haspopup', 'dialog');
+				}
+				return layout;
 			});
 		}
 	}
@@ -224,7 +230,7 @@ this.BX = this.BX || {};
 				const onclick = () => {
 					Analytics.send(Analytics.EVENT_OPEN_STRUCTURE);
 				};
-				const structureActionLabelledBy = ['intranet-invitation-widget-structure-name', 'intranet-invitation-widget-structure-counter', 'intranet-invitation-widget-structure-action'].join(' ');
+				const structureActionLabelledBy = ['intranet-invitation-widget-structure-name', 'intranet-invitation-widget-structure-action'].join(' ');
 				return main_core.Tag.render`
 				<div
 					data-id="bx-invitation-widget-content-structure"
@@ -326,16 +332,21 @@ this.BX = this.BX || {};
 								onfocus="${() => this.#setFocusHighlight(true)}"
 								onblur="${() => this.#setFocusHighlight(false)}"
 								data-testid="intranet-invitation-widget-employees-list"
+								aria-labelledby="intranet-invitation-widget-employees-name"
+								aria-describedby="
+									intranet-invitation-widget-employees-count
+									intranet-invitation-widget-employees-detail
+								"
 							>
 								<div class="intranet-invitation-widget-item-content">
 									<div class="intranet-invitation-widget-item-progress ${this.getOptions().isLimit ? 'intranet-invitation-widget-item-progress--crit' : 'intranet-invitation-widget-item-progress--full'}"/>
 									<div class="intranet-invitation-widget-employees">
 										<div class="intranet-invitation-widget-item-name">
-											<span style="margin-right: 2px;">
+											<span id="intranet-invitation-widget-employees-name" style="margin-right: 2px;">
 												${main_core.Loc.getMessage('INTRANET_INVITATION_WIDGET_EMPLOYEES')}
 											</span>
 										</div>
-										<div class="intranet-invitation-widget-item-num">
+										<div class="intranet-invitation-widget-item-num" id="intranet-invitation-widget-employees-count">
 											${this.getOptions().users.currentUserCountMessage}
 										</div>
 									</div>
@@ -404,7 +415,7 @@ this.BX = this.BX || {};
 					content = this.getOptions().users.leftCountMessage;
 				}
 				return main_core.Tag.render`
-				<div class="intranet-invitation-widget-item-detail">
+				<div class="intranet-invitation-widget-item-detail" id="intranet-invitation-widget-employees-detail">
 					<span class="intranet-invitation-widget-item-link-text">
 						${content}
 					</span>
@@ -547,7 +558,7 @@ this.BX = this.BX || {};
 					this.sendAnalytics(this.articleCode);
 				};
 				const inviteActionLabelledBy = ['intranet-invitation-widget-extranet-name', 'intranet-invitation-widget-extranet-invite-action'].join(' ');
-				return main_core.Tag.render`
+				const layout = main_core.Tag.render`
 				<div
 					data-id="bx-invitation-widget-content-extranet"
 					class="${this.getWrapperClass()}"
@@ -590,6 +601,10 @@ this.BX = this.BX || {};
 					</button>
 				</div>
 			`;
+				if (this.getOptions().isInvitationAvailable) {
+					layout.querySelector('[data-testid="intranet-invitation-widget-extranet-invite"]').setAttribute('aria-haspopup', 'dialog');
+				}
+				return layout;
 			});
 		}
 		getWrapperClass() {
@@ -944,6 +959,7 @@ this.BX = this.BX || {};
 			popup.subscribeOnce('onDestroy', () => resizeObserver.disconnect());
 		}
 		#setEventHandler() {
+			let openSliders = 0;
 			const autoHideHandler = event => {
 				if (event.data.popup) {
 					setTimeout(() => {
@@ -953,13 +969,35 @@ this.BX = this.BX || {};
 					}, 100);
 				}
 			};
-			const close = () => {
-				this.close();
+			const keepOpenForSlider = () => {
+				const popup = this.getPopup().getPopup();
+				if (!popup.isShown()) {
+					return;
+				}
+				openSliders++;
+				popup.setAutoHide(false);
+				popup.setClosingByEsc(false);
+			};
+			const restoreAutoHide = () => {
+				if (openSliders === 0) {
+					return;
+				}
+				openSliders--;
+				if (openSliders === 0) {
+					setTimeout(() => {
+						if (openSliders === 0) {
+							const popup = this.getPopup().getPopup();
+							popup.setAutoHide(true);
+							popup.setClosingByEsc(true);
+						}
+					}, 0);
+				}
 			};
 			main_core_events.EventEmitter.subscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'BX.Intranet.InvitationWidget.EmployeesContent:showRightMenu', autoHideHandler);
 			main_core_events.EventEmitter.subscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'BX.Intranet.InvitationWidget.HintPopup:show', autoHideHandler);
 			main_core_events.EventEmitter.subscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'BX.Intranet.UstatOnline:showPopup', autoHideHandler);
-			main_core_events.EventEmitter.subscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onOpenStart', close);
+			main_core_events.EventEmitter.subscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onOpenStart', keepOpenForSlider);
+			main_core_events.EventEmitter.subscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onCloseComplete', restoreAutoHide);
 		}
 	}
 

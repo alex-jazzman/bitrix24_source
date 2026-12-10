@@ -17,6 +17,7 @@ export class PluginCollection
 		builtinPlugins: PluginConstructor[] = [],
 		plugins: Array<string | PluginConstructor> = [],
 		pluginsToRemove: Array<string | PluginConstructor> = [],
+		optionalPlugins: PluginConstructor[] = [],
 	)
 	{
 		// only the composition below reads this: what survives it is #pluginConstructors
@@ -25,6 +26,15 @@ export class PluginCollection
 		for (const pluginConstructor of builtinPlugins)
 		{
 			if (pluginConstructor.getName())
+			{
+				availablePlugins.set(pluginConstructor.getName(), pluginConstructor);
+			}
+		}
+
+		// optional plugins are known by name but never loaded unless asked for; a builtin keeps its name
+		for (const pluginConstructor of optionalPlugins)
+		{
+			if (pluginConstructor.getName() && !availablePlugins.has(pluginConstructor.getName()))
 			{
 				availablePlugins.set(pluginConstructor.getName(), pluginConstructor);
 			}

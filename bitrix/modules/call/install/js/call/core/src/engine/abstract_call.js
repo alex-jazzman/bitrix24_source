@@ -4,9 +4,17 @@ import {Logger} from './logger'
 import { CallType, CallEvent, CallState, RoomType } from './types';
 import { getPrimary } from './engine-registry';
 import {Hardware} from '../call_hardware';
+import { MicrophoneSignalWatch } from './microphone-signal-watch';
 import { getLogMessage, getTimeForLog, isConsoleLogsEnabled } from '../log-helpers';
 import { CallCommonRecordState, CallCommonRecordType } from '../call_common_record';
 import { ReconnectHistory as ReconnectHistoryClass } from 'call.lib.reconnect-history';
+
+// Both compared values are intervals measured from the same client-clock `now`, so a constant
+// clock offset cancels out on its own: what is left to cover is the error of the offset
+// measurement pull makes, of the order of a request round trip. The margin is also the width of
+// the window in which an eviction of a past episode still executes after a rejoin, so it stays
+// as small as that error allows.
+const CLOCK_SKEW_MARGIN_SECONDS = 2.5;
 
 /**
  * Abstract call class
@@ -36,6 +44,8 @@ export class AbstractCall
 		this.id = params.id;
 		this.uuid = params.uuid;
 		this.instanceId = params.instanceId;
+		this.inviteGenerationId = '';
+		this.ringingDeviceId = params.ringingDeviceId || '';
 		this.parentId = params.parentId || null;
 		this.parentUuid = params.parentUuid || null;
 		this.direction = params.direction;
@@ -47,6 +57,7 @@ export class AbstractCall
 		this.reconnectHistory = new ReconnectHistoryClass();
 
 		this.ready = false;
+		this.participationStartedAt = null;
 		this.userId = getPrimary().getCurrentUserId();
 		this.userData = Type.isPlainObject(params.userData) ? params.userData : {};
 
@@ -62,6 +73,8 @@ export class AbstractCall
 		this.microphoneId = params.microphoneId || '';
 
 		this.muted = Hardware.isMicrophoneMuted;
+		this.microphoneMutedBySystem = false;
+		this.microphoneWatch = null;
 
 		this.wasConnected = false;
 
@@ -119,6 +132,66 @@ export class AbstractCall
 	addDialogInfo(dialogInfo)
 	{
 		this.associatedEntity = Type.isPlainObject(dialogInfo) ? dialogInfo : {};
+	}
+
+	/**
+	 * Opens an episode of participation. The moment is what tells an eviction of this episode
+	 * from a replayed eviction of a previous one, so it is stamped once per episode: `inviteUsers`
+	 * runs mid-call as well, and inviting someone does not start participation anew.
+	 */
+	beginParticipation()
+	{
+		if (!this.ready)
+		{
+			this.participationStartedAt = Date.now();
+		}
+
+		this.ready = true;
+	}
+
+	/**
+	 * Closes the episode of participation, the counterpart of `beginParticipation()`. `BitrixCall`
+	 * and `BitrixCallLegacy` override it to release what belongs to the episode, and every exit
+	 * path of theirs goes through it, so the release does not depend on which one ended it.
+	 * `ServerPlainCall` opens an episode for the stamp alone, has nothing to release and closes it
+	 * on its own.
+	 *
+	 * `participationStartedAt` deliberately survives: `isOlderThanCurrentParticipation()` reads it
+	 * after the episode ended, and without a stamp it stops telling a replayed eviction of a past
+	 * episode from an eviction of the current one.
+	 */
+	endParticipation()
+	{
+		this.ready = false;
+	}
+
+	/**
+	 * Pull keeps an event for up to an hour and delivers it to a client that fell behind, while
+	 * `instanceId` identifies the call object rather than the episode of participation and
+	 * survives a leave with a rejoin. So a matching session id alone cannot tell an eviction of
+	 * the current episode from a replayed eviction of a past one - the age of the event can.
+	 *
+	 * That hour is also the upper bound of the age: `Signaling::sendHangup` publishes with an
+	 * expiry of 3600 seconds, and the channel drops what outlives it. Once a participation has run
+	 * longer than that, every event still delivered was raised during it, so the comparison needs
+	 * no cap of its own.
+	 *
+	 * @param {object|undefined} extra pull envelope, carries the age of the event
+	 * @returns {boolean}
+	 */
+	isOlderThanCurrentParticipation(extra)
+	{
+		const ageSeconds = extra?.server_time_ago;
+
+		if (!Type.isNumber(ageSeconds) || !this.participationStartedAt)
+		{
+			// Without an age there is nothing to compare: act on the server decision as before.
+			return false;
+		}
+
+		const participationSeconds = (Date.now() - this.participationStartedAt) / 1000;
+
+		return ageSeconds > participationSeconds + CLOCK_SKEW_MARGIN_SECONDS;
 	}
 
 	addLogToken(logToken: string): void
@@ -183,11 +256,20 @@ export class AbstractCall
 				eventFields = {};
 			}
 			eventFields.call = this;
-			for (let i = 0; i < this.eventListeners[eventName].length; i++)
+			// A listener may unsubscribe while the event is dispatched; iterating the live list would
+			// then skip the listener that follows it.
+			const listeners = [...this.eventListeners[eventName]];
+			for (const listener of listeners)
 			{
+				const liveListeners = this.eventListeners[eventName];
+				if (!Type.isArray(liveListeners) || !liveListeners.includes(listener))
+				{
+					continue;
+				}
+
 				try
 				{
-					this.eventListeners[eventName][i].call(this, eventFields);
+					listener.call(this, eventFields);
 				} catch (err)
 				{
 					console.error(eventName + " callback error: ", err);
@@ -228,6 +310,18 @@ export class AbstractCall
 	{
 		throw new Error("inviteUsers is not implemented");
 	};
+
+	startInviteGeneration()
+	{
+		this.inviteGenerationId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+		return this.inviteGenerationId;
+	}
+
+	getInviteGenerationId()
+	{
+		return this.inviteGenerationId || this.startInviteGeneration();
+	}
 
 	cancel()
 	{
@@ -273,8 +367,94 @@ export class AbstractCall
 		}
 	};
 
+	/**
+	 * Starts watching the device microphone behind a new capture. The input of the noise
+	 * suppression graph is watched instead of the published track when it is alive: the graph
+	 * output gets no mute events and may deliver exact zeros in its own pauses.
+	 */
+	watchLocalMicrophone(capturedTrack: ?MediaStreamTrack): void
+	{
+		if (!capturedTrack)
+		{
+			return;
+		}
+
+		const inputTrack = Hardware.noiseSuppressionInputStream?.getAudioTracks?.()[0];
+		const sourceTrack = inputTrack?.readyState === 'live' ? inputTrack : capturedTrack;
+		if (this.microphoneWatch?.track === sourceTrack)
+		{
+			return;
+		}
+
+		this.stopMicrophoneWatch();
+
+		this.microphoneWatch = new MicrophoneSignalWatch({
+			track: sourceTrack,
+			onSystemMuteChanged: (muted) => this.#setMicrophoneMutedBySystem(muted),
+			onSilence: () => this.runCallback(CallEvent.onMicrophoneSilent),
+		});
+	}
+
+	/**
+	 * The system mute belongs to the watched track, so it goes away together with the watch.
+	 */
+	stopMicrophoneWatch(): void
+	{
+		this.#releaseMicrophoneWatch({ deliver: true });
+	}
+
+	#releaseMicrophoneWatch({ deliver }: { deliver: boolean }): void
+	{
+		this.microphoneWatch?.dispose();
+		this.microphoneWatch = null;
+
+		if (!this.microphoneMutedBySystem)
+		{
+			return;
+		}
+
+		if (deliver)
+		{
+			this.#setMicrophoneMutedBySystem(false);
+
+			return;
+		}
+
+		this.microphoneMutedBySystem = false;
+		this.runCallback(CallEvent.onMicrophoneMutedBySystem, { muted: false });
+	}
+
+	/**
+	 * What the interlocutor has to see: the user choice, overridden by an input the system muted.
+	 * The held mute of the watch counts too: the engine may hear the user turning the microphone on
+	 * before the watch does, and must not announce a microphone that sends no sound.
+	 */
+	getOutgoingMicrophoneState(): boolean
+	{
+		return !Hardware.isMicrophoneMuted
+			&& !this.microphoneMutedBySystem
+			&& !this.microphoneWatch?.isTrackMutedBySystem;
+	}
+
+	/**
+	 * Engine hook: delivers the system mute of the microphone to the interlocutor.
+	 */
+	applyMicrophoneMutedBySystem(muted: boolean): void
+	{}
+
+	#setMicrophoneMutedBySystem(muted: boolean): void
+	{
+		this.microphoneMutedBySystem = muted;
+		this.applyMicrophoneMutedBySystem(muted);
+		this.runCallback(CallEvent.onMicrophoneMutedBySystem, { muted });
+	}
+
 	destroy()
 	{
+		// Engines reach this after their media and signaling are torn down: nothing is delivered
+		// to the interlocutor any more, while the listeners still get the reset before onDestroy.
+		this.#releaseMicrophoneWatch({ deliver: false });
+
 		if (this.logger)
 		{
 			this.logger.destroy();

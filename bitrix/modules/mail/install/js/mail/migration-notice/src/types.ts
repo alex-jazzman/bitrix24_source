@@ -14,6 +14,7 @@ export type NoticeDecision = {
 	buttons: NoticeButton[],
 	dismissHint: string,
 	reactionToken: string,
+	migrationToken?: string,
 };
 
 /**
@@ -23,7 +24,7 @@ export type NoticeDecision = {
  * application: a name this file does not carry is a name the server would refuse, and the extension
  * mounts on the three surfaces of the web alone.
  */
-export type NoticeSurface = 'portal' | 'mail' | 'crm' | 'mobile_portal' | 'mobile_list';
+export type NoticeSurface = 'portal' | 'mail' | 'mailbox_settings' | 'crm' | 'mobile_portal' | 'mobile_list';
 
 /**
  * TPL-01. What a mounting site gives the extension.
@@ -31,7 +32,7 @@ export type NoticeSurface = 'portal' | 'mail' | 'crm' | 'mobile_portal' | 'mobil
  * A surface that already carries the decision with its first render passes it and spends no request;
  * a surface that does not know the decision omits it, and the extension reads it itself (API-01).
  *
- * The container is the node of the banner, so the portal - which carries the announcement alone -
+ * The container hosts the settings consent panel; a surface carrying only the announcement
  * passes none.
  */
 export type MigrationNoticeOptions = {
@@ -50,6 +51,7 @@ export type NoticeAction = {
 	label: string,
 	url: string,
 	answer: (() => void) | null,
+	migrationToken: string,
 };
 
 /**

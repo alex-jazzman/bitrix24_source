@@ -80,6 +80,8 @@ type MessagePullHandlerMessageDeleteV2Params = {
 	},
 	messages: Array<DeleteV2MessageObject>,
 	muted: boolean,
+	// only the events of a discussion chat carry it
+	replyCount?: number,
 	newLastMessage: NewLastMessageDataMessageDeleteV2Params,
 	toUserId: number,
 	unread: boolean,
@@ -198,6 +200,21 @@ declare type MessagePullHandlerPinDeleteParams = {
 	messageId: number
 }
 
+// the record of the personal mark comes under a key of its own, so a payload of the shared pin can
+// never be taken for a personal one (CONTRACT-EVENT-01)
+declare type MessagePullHandlerPersonalPinAddParams = {
+	additionalMessages: Array<RawMessage>,
+	files: Array<RawFile>,
+	personalPin: RawPin,
+	users: Array<RawUser>
+}
+
+declare type MessagePullHandlerPersonalPinDeleteParams = {
+	id: number,
+	chatId: number,
+	messageId: number
+}
+
 declare type MessagePullHandlerAdditionalEntities = {
 	additionalMessages: Array<RawMessage>,
 	files: Array<RawFile>,
@@ -232,6 +249,7 @@ declare type MessageAddParams = {
 		chatId: number,
 		sections: RecentConfigSections,
 	},
+	skipRecentUpdate?: true,
 	userBlockChat: {[chatId: string]: {[userId: string]: boolean}} | [],
 	userInChat: {[chatId: string]: Array<number>} | [],
 	users: {[userId: string]: RawUser} | null,
@@ -288,6 +306,8 @@ export type MessageAddParamsRawChat = {
 	owner: number,
 	parent_chat_id: number,
 	parent_Message_id: number,
+	// the aggregate of the replies of a discussion, beside the legacy message_count
+	replyCount?: number,
 	permissions: {
 		canPost: UserRole,
 		manageUsersAdd: UserRole,

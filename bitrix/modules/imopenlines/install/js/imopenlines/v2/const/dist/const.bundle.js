@@ -14,9 +14,13 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 		linesV2SessionUnpin: 'imopenlines.v2.Session.unpin',
 		linesV2SessionIntercept: 'imopenlines.v2.Session.intercept',
 		linesV2SessionFinish: 'imopenlines.v2.Session.finish',
+		linesV2SessionFinishAnother: 'imopenlines.v2.Session.finishAnother',
 		linesV2SessionStart: 'imopenlines.v2.Session.start',
 		linesV2SessionJoin: 'imopenlines.v2.Session.join',
 		linesV2SessionTransfer: 'imopenlines.v2.Session.transfer',
+		linesV2SessionGetHistory: 'imopenlines.v2.Session.getHistory',
+		linesV2VoteHeadVote: 'imopenlines.v2.Vote.Head.vote',
+		linesV2VoteHeadComment: 'imopenlines.v2.Vote.Head.comment',
 		linesV2MessageStartSession: 'imopenlines.v2.Message.startSession',
 		linesV2ChatLoad: 'imopenlines.v2.Chat.Load',
 		linesV2MessageAddSession: 'imopenlines.v2.Message.addSession',
@@ -29,7 +33,9 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 		linesV2QuickReplySave: 'imopenlines.v2.QuickReply.save',
 		linesV2QuickReplySaveFromMessage: 'imopenlines.v2.QuickReply.saveFromMessage',
 		linesV2QuickReplyIncrementRating: 'imopenlines.v2.QuickReply.incrementRating',
-		linesV2QuickReplyDelete: 'imopenlines.v2.QuickReply.delete'
+		linesV2QuickReplyDelete: 'imopenlines.v2.QuickReply.delete',
+		linesV2DepartmentList: 'imopenlines.v2.Department.list',
+		linesV2ChatAddMembers: 'imopenlines.v2.Chat.addMembers'
 	});
 
 	const StatusGroup = {
@@ -42,6 +48,8 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 		StartDialogMessage: 'StartDialogMessage',
 		HiddenMessage: 'HiddenMessage',
 		FeedbackFormMessage: 'FeedbackFormMessage',
+		NetworkStickerMessage: 'NetworkStickerMessage',
+		MultiDialogErrorMessage: 'MultiDialogErrorMessage',
 		ImOpenLinesForm: 'bx-imopenlines-form',
 		ImOpenLinesMessage: 'bx-imopenlines-message'
 	});

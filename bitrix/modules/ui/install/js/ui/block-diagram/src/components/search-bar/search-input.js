@@ -6,6 +6,7 @@ import {
 	computed,
 	ref,
 	nextTick,
+	type ComputedRef,
 } from 'ui.vue3';
 import { useBlockDiagram, useCanvasFocus, useLoc } from '../../composables';
 import { CANVAS_ACTION_ID, normalizeCombo } from '../../utils';
@@ -15,6 +16,8 @@ import './search-input.css';
 type SearchInputSetup = {
 	iconSet: {...};
 	placeholderOrDefaultValue: string;
+	inputLabel: ComputedRef<string | null>;
+	closeLabel: ComputedRef<string | null>;
 	showSearchBtn: boolean;
 	showSearchBar: boolean;
 	searchPanelId: string;
@@ -130,7 +133,7 @@ export const SearchInput = {
 	{
 		const loc = useLoc();
 		const { actionRegistry } = useBlockDiagram();
-		const { focusCanvas } = useCanvasFocus();
+		const { returnFocusToCanvas } = useCanvasFocus();
 		const isMac = Browser.isMac();
 		const searchInput = useTemplateRef('searchInput');
 		const searchBar = useTemplateRef('searchBar');
@@ -152,6 +155,15 @@ export const SearchInput = {
 			}
 
 			return loc.getMessage('UI_BLOCK_DIAGRAM_SEARCH_BAR_SEARCH_PLACEHOLDER');
+		});
+
+		// Without the phrase Vue leaves the attribute off rather than naming the control with nothing.
+		const inputLabel = computed((): string | null => {
+			return loc.getMessage('UI_BLOCK_DIAGRAM_SEARCH_BAR_INPUT_LABEL') || null;
+		});
+
+		const closeLabel = computed((): string | null => {
+			return loc.getMessage('UI_BLOCK_DIAGRAM_SEARCH_BAR_CLOSE') || null;
 		});
 
 		const searchInputClassNames = computed((): { [string]: boolean } => ({
@@ -228,7 +240,10 @@ export const SearchInput = {
 			nextTick(() => {
 				if (target === SEARCH_FOCUS_TARGET.CANVAS)
 				{
-					focusCanvas();
+					// The target was decided when Escape was pressed, a third of a second before this
+					// runs; a layer above the canvas may have claimed Escape for itself in the
+					// meantime, and the check is redone here, against the claims as they stand now.
+					returnFocusToCanvas();
 
 					return;
 				}
@@ -295,6 +310,8 @@ export const SearchInput = {
 			showSearchBtn,
 			searchPanelId,
 			placeholderOrDefaultValue,
+			inputLabel,
+			closeLabel,
 			searchInputClassNames,
 			onInput,
 			onKeyDownSearchInput,
@@ -313,7 +330,7 @@ export const SearchInput = {
 			v-show="showSearchBtn"
 			:aria-expanded="open"
 			:aria-controls="searchPanelId"
-			:data-test-id="$blockDiagramTestId('searchOpenBtn')"
+			:data-testid="$blockDiagramTestId('searchOpenBtn')"
 			ref="openSearchBtn"
 			@click="onOpenSearchBar"
 		/>
@@ -334,12 +351,15 @@ export const SearchInput = {
 				<BIcon
 					:name="iconSet.SEARCH"
 					:size="20"
+					aria-hidden="true"
 					class="ui-block-diagram-search-input__icon"
 				/>
 				<input
 					:value="value"
 					:placeholder="placeholderOrDefaultValue"
-					:data-test-id="$blockDiagramTestId('searchInput')"
+					:aria-label="inputLabel"
+					:data-testid="$blockDiagramTestId('searchInput')"
+					data-block-diagram-search-input
 					ref="searchInput"
 					type="text"
 					class="ui-block-diagram-search-input__input"
@@ -348,13 +368,16 @@ export const SearchInput = {
 					@blur="onBlurSearchInput"
 				/>
 				<button
+					type="button"
 					class="ui-block-diagram-search-input__clear-btn"
-					:data-test-id="$blockDiagramTestId('searchClearInputBtn')"
+					:aria-label="closeLabel"
+					:data-testid="$blockDiagramTestId('searchClearInputBtn')"
 					@click="onClear"
 				>
 					<BIcon
 						:name="iconSet.CROSS_L"
 						:size="20"
+						aria-hidden="true"
 						class="ui-block-diagram-search-input__clear-btn-icon"
 					/>
 				</button>

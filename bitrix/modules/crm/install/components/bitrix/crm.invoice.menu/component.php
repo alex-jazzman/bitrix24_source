@@ -232,7 +232,10 @@ if($arParams['TYPE'] === 'list')
 			$arResult['BUTTONS'][] = array(
 				'TEXT' => $text,
 				'TITLE' => $text,
-				'ONCLICK' => 'BX.Crm.Page.openSlider("'.$link.'");'
+				'ONCLICK' => 'if (arguments[1] && typeof arguments[1].getMenuWindow === "function") {'
+					. 'BX.Crm.Router.Instance.closeToolbarSettingsMenuRecursively(...arguments);'
+					. '}'
+					. 'BX.Crm.Page.openSlider("'.$link.'");'
 			);
 		}
 

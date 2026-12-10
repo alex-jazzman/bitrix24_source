@@ -1,0 +1,134 @@
+/* The picker has no design-system layout: colours come from the call window palette (view.css). */
+
+.bx-call-reactions-picker-popup {
+	/* the popup writes its own background inline, the way the panel popups of the call override it */
+	background-color: var(--call-view__popup-backgroud-color) !important;
+	border-radius: 28px;
+	padding: 10px 14px;
+	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.24);
+}
+
+.bx-call-reactions-picker {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	max-width: 336px;
+}
+
+.bx-call-reactions-picker__row {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.bx-call-reactions-picker__quick {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.bx-call-reactions-picker__item {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+	transition: background-color .15s linear, transform .15s linear;
+}
+
+.bx-call-reactions-picker__item:hover {
+	background-color: var(--call-view__popup-backgroud-color-hover);
+	transform: scale(1.08);
+}
+
+.bx-call-reactions-picker__item:focus-visible {
+	outline: 2px solid var(--call-view__button-color);
+	outline-offset: -2px;
+}
+
+.bx-call-reactions-picker__expand {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 32px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: 16px;
+	background: transparent;
+	cursor: pointer;
+}
+
+.bx-call-reactions-picker__expand:hover {
+	background-color: var(--call-view__popup-backgroud-color-hover);
+}
+
+.bx-call-reactions-picker__expand:focus-visible {
+	outline: 2px solid var(--call-view__button-color);
+	outline-offset: -2px;
+}
+
+.bx-call-reactions-picker__expand-icon {
+	display: block;
+	width: 12px;
+	height: 7px;
+	background-color: var(--call-view__button-color);
+	clip-path: path("M8.67 0.34a.47.47 0 0 1 .66 0a.47.47 0 0 1 0 .66l-4 4a.47.47 0 0 1-.66 0l-4-4a.47.47 0 0 1 0-.66a.47.47 0 0 1 .66 0L5 4.01L8.67 0.34Z");
+	transition: transform .15s ease-in;
+}
+
+.bx-call-reactions-picker__expand.--expanded .bx-call-reactions-picker__expand-icon {
+	transform: rotate(180deg);
+}
+
+.bx-call-reactions-picker__grid {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	/* five rows of the catalogue; the rest is reached by scrolling */
+	max-height: 200px;
+	overflow-y: auto;
+	border-top: 1px solid rgba(255, 255, 255, .16);
+	padding-top: 8px;
+}
+
+.bx-call-reactions-picker__grid[hidden] {
+	display: none;
+}
+
+.bx-call-reactions-picker__grid-row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.bx-call-reactions-picker__cell {
+	display: flex;
+}
+
+.bx-call-reactions-picker__grid .bx-call-reactions-picker__item {
+	width: 40px;
+	height: 40px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-call-reactions-picker__item,
+	.bx-call-reactions-picker__expand-icon {
+		transition: none;
+	}
+
+	.bx-call-reactions-picker__item:hover {
+		transform: none;
+	}
+}
+
+/* The panel button icon lives here: the button is rendered only when this bundle is loaded. */
+.bx-messenger-videocall-panel-icon-reactions {
+	clip-path: path(evenodd, "M14.5 3.7a10.3 10.3 0 1 0 0 20.6a10.3 10.3 0 1 0 0-20.6ZM14.5 5.35a8.65 8.65 0 1 1 0 17.3a8.65 8.65 0 1 1 0-17.3ZM11.2 10.9a1.2 1.2 0 1 0 0 2.4a1.2 1.2 0 1 0 0-2.4ZM17.8 10.9a1.2 1.2 0 1 0 0 2.4a1.2 1.2 0 1 0 0-2.4ZM19.74 17.67A6.4 6.4 0 0 1 9.26 17.67L10.4 16.87A5 5 0 0 0 18.6 16.87Z");
+}

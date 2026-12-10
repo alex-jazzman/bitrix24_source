@@ -1,12 +1,9 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.UI = this.BX.UI || {};
-(function (exports, main_core, ui_uploader_vue, ui_a11y, ui_uploader_tileWidget, ui_uploader_core, main_popup, ui_iconSet_api_vue, ui_iconSet_api_core, ui_iconSet_actions, ui_iconSet_outline, ui_icons_generator, ui_progressround) {
+(function (exports, main_core, ui_uploader_vue, ui_a11y, ui_uploader_core, main_popup, ui_iconSet_actions, ui_iconSet_api_core, ui_iconSet_api_vue, ui_iconSet_outline, ui_icons_generator, ui_progressround) {
 	'use strict';
 
-	/**
-	 * @memberof BX.UI.Uploader
-	 */
 	const DragOverMixin = {
 		directives: {
 			drop: {
@@ -14,13 +11,16 @@ this.BX.UI = this.BX.UI || {};
 					if (binding.value === false) {
 						return;
 					}
+					const {
+						instance
+					} = binding;
 					function addClass() {
-						binding.instance.dragOver = true;
-						el.classList.add('--drag-over');
+						instance.dragOver = true;
+						main_core.Dom.addClass(el, '--drag-over');
 					}
 					function removeClass() {
-						binding.instance.dragOver = false;
-						el.classList.remove('--drag-over');
+						instance.dragOver = false;
+						main_core.Dom.removeClass(el, '--drag-over');
 					}
 					let lastEnterTarget = null;
 					main_core.Event.bind(el, 'dragenter', event => {
@@ -32,7 +32,6 @@ this.BX.UI = this.BX.UI || {};
 								addClass();
 							}
 						}).catch(() => {
-							// no-op
 						});
 					});
 					main_core.Event.bind(el, 'dragleave', event => {
@@ -50,7 +49,10 @@ this.BX.UI = this.BX.UI || {};
 					if (binding.value === false) {
 						return;
 					}
-					binding.instance.dragOver = false;
+					const {
+						instance
+					} = binding;
+					instance.dragOver = false;
 					main_core.Event.unbindAll(el, 'dragenter');
 					main_core.Event.unbindAll(el, 'dragleave');
 					main_core.Event.unbindAll(el, 'drop');
@@ -62,6 +64,14 @@ this.BX.UI = this.BX.UI || {};
 				dragOver: false
 			};
 		}
+	};
+
+	const TileWidgetSlot = {
+		BEFORE_TILE_LIST: 'beforeTileList',
+		AFTER_TILE_LIST: 'afterTileList',
+		BEFORE_DROP_AREA: 'beforeDropArea',
+		AFTER_DROP_AREA: 'afterDropArea',
+		ITEM_EXTRA_ACTION: 'Item:extraAction'
 	};
 
 	const SettingsButton = {
@@ -77,12 +87,12 @@ this.BX.UI = this.BX.UI || {};
 		methods: {
 			handleSettingsClick() {
 				this.emitter.emit('SettingsButton:onClick', {
-					container: this.$refs['container'],
+					container: this.$refs.container,
 					button: this
 				});
 			},
 			getContainer() {
-				return this.$refs['container'];
+				return this.$refs.container;
 			},
 			select() {
 				this.selected = true;
@@ -91,7 +101,6 @@ this.BX.UI = this.BX.UI || {};
 				this.selected = false;
 			}
 		},
-		// language=Vue
 		template: `
 		<button
 			type="button"
@@ -108,21 +117,15 @@ this.BX.UI = this.BX.UI || {};
 	};
 
 	const DropArea = {
-		inject: ['uploader', 'widgetOptions', 'emitter'],
 		components: {
 			SettingsButton
 		},
+		inject: ['uploader', 'widgetOptions'],
 		setup() {
 			return {
 				inputId: `ui-tile-uploader-drop-input-${main_core.Text.getRandom().toLowerCase()}`,
 				keyboardHintId: `ui-tile-uploader-drop-hint-${main_core.Text.getRandom().toLowerCase()}`
 			};
-		},
-		mounted() {
-			// a real input given to assignBrowse works natively: Tab stop, Enter and Space
-			// open the system dialog (the button pattern), multiple and accept are set by
-			// the uploader itself
-			this.uploader.assignBrowse(this.$refs.fileInput);
 		},
 		computed: {
 			dropLabel() {
@@ -132,14 +135,9 @@ this.BX.UI = this.BX.UI || {};
 				return main_core.Loc.getMessage('TILE_UPLOADER_DROP_KEYBOARD_HINT');
 			}
 		},
-		methods: {
-			handleSettingsClick() {
-				this.emitter.emit('onSettingsButtonClick', {
-					button: this.$refs['ui-tile-uploader-settings']
-				});
-			}
+		mounted() {
+			this.uploader.assignBrowse(this.$refs.fileInput);
 		},
-		// language=Vue
 		template: `
 		<div class="ui-tile-uploader-drop-area">
 			<div class="ui-tile-uploader-drop-box">
@@ -175,9 +173,19 @@ this.BX.UI = this.BX.UI || {};
 	`
 	};
 
-	/**
-	 * @memberof BX.UI.Uploader
-	 */
+	function centerPopupOnTarget(popup, targetNodeWidth) {
+		const popupWidth = popup.getPopupContainer().offsetWidth;
+		const offsetLeft = targetNodeWidth / 2 - popupWidth / 2;
+		const angleLeftOffset = main_popup.Popup.getOption('angleLeftOffset');
+		const angleShift = angleLeftOffset - main_popup.Popup.getOption('angleMinTop');
+		popup.setAngle({
+			offset: popupWidth / 2 - angleShift
+		});
+		popup.setOffset({
+			offsetLeft: offsetLeft + angleLeftOffset
+		});
+	}
+
 	const ErrorPopup = {
 		props: {
 			error: {
@@ -223,14 +231,15 @@ this.BX.UI = this.BX.UI || {};
 			createContent(error) {
 				if (main_core.Type.isStringFilled(error)) {
 					return error;
-				} else if (main_core.Type.isObject(error)) {
-					return error.message + '<br>' + error.description;
+				}
+				if (main_core.Type.isObject(error)) {
+					return `${error.message}<br>${error.description}`;
 				}
 				return '';
 			},
 			createPopup(error) {
 				const content = this.createContent(error);
-				let defaultOptions;
+				let defaultOptions = {};
 				if (this.alignArrow && main_core.Type.isElementNode(this.popupOptions.bindElement)) {
 					const targetNode = this.popupOptions.bindElement;
 					const targetNodeWidth = targetNode.offsetWidth;
@@ -238,24 +247,15 @@ this.BX.UI = this.BX.UI || {};
 						cacheable: false,
 						animation: 'fading-slide',
 						content,
-						// minWidth: 300,
 						events: {
 							onDestroy: () => {
 								this.$emit('onDestroy', error);
 								this.errorPopup = null;
 							},
-							onShow: function (event) {
+							onShow(event) {
 								const popup = event.getTarget();
-								popup.getPopupContainer().style.display = 'block';
-								const popupWidth = popup.getPopupContainer().offsetWidth;
-								const offsetLeft = targetNodeWidth / 2 - popupWidth / 2;
-								const angleShift = main_popup.Popup.getOption('angleLeftOffset') - main_popup.Popup.getOption('angleMinTop');
-								popup.setAngle({
-									offset: popupWidth / 2 - angleShift
-								});
-								popup.setOffset({
-									offsetLeft: offsetLeft + main_popup.Popup.getOption('angleLeftOffset')
-								});
+								main_core.Dom.style(popup.getPopupContainer(), 'display', 'block');
+								centerPopupOnTarget(popup, targetNodeWidth);
 							}
 						}
 					};
@@ -272,16 +272,16 @@ this.BX.UI = this.BX.UI || {};
 						}
 					};
 				}
-				const options = Object.assign({}, defaultOptions, this.popupOptions);
+				const options = {
+					...defaultOptions,
+					...this.popupOptions
+				};
 				return new main_popup.Popup(options);
 			}
 		},
 		template: '<span></span>'
 	};
 
-	/**
-	 * @memberof BX.UI.Uploader
-	 */
 	const FileIconComponent = {
 		props: {
 			name: {
@@ -324,7 +324,6 @@ this.BX.UI = this.BX.UI || {};
 		template: '<span></span>'
 	};
 
-	// @vue/component
 	const InsertIntoTextButton = {
 		name: 'InsertIntoTextButton',
 		components: {
@@ -332,7 +331,6 @@ this.BX.UI = this.BX.UI || {};
 		},
 		inject: {
 			emitter: {},
-			// the tile owns the hidden status and tells whether it was rendered at all
 			tileInsertedStatus: {
 				default: null
 			}
@@ -340,7 +338,7 @@ this.BX.UI = this.BX.UI || {};
 		props: {
 			item: {
 				type: Object,
-				default: () => {}
+				default: () => ({})
 			}
 		},
 		setup() {
@@ -364,7 +362,7 @@ this.BX.UI = this.BX.UI || {};
 				this.emitter.emit('onInsertIntoText', {
 					item: this.item
 				});
-				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TILE_UPLOADER_FILE_INSERTED_STATUS'));
+				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TILE_UPLOADER_FILE_INSERTED_STATUS') ?? '');
 			},
 			handleMouseEnter(event) {
 				if (this.hintPopup) {
@@ -391,16 +389,7 @@ this.BX.UI = this.BX.UI || {};
 							this.hintPopup = null;
 						},
 						onShow: baseEvent => {
-							const popup = baseEvent.getTarget();
-							const popupWidth = popup.getPopupContainer().offsetWidth;
-							const offsetLeft = targetNodeWidth / 2 - popupWidth / 2;
-							const angleShift = main_popup.Popup.getOption('angleLeftOffset') - main_popup.Popup.getOption('angleMinTop');
-							popup.setAngle({
-								offset: popupWidth / 2 - angleShift
-							});
-							popup.setOffset({
-								offsetLeft: offsetLeft + main_popup.Popup.getOption('angleLeftOffset')
-							});
+							centerPopupOnTarget(baseEvent.getTarget(), targetNodeWidth);
 						}
 					}
 				});
@@ -430,9 +419,6 @@ this.BX.UI = this.BX.UI || {};
 	`
 	};
 
-	/**
-	 * @memberof BX.UI.Uploader
-	 */
 	const UploadLoader = {
 		props: {
 			progress: {
@@ -460,13 +446,13 @@ this.BX.UI = this.BX.UI || {};
 				default: true
 			}
 		},
-		mounted() {
-			this.createProgressbar();
-		},
 		watch: {
 			progress() {
 				this.updateProgressbar();
 			}
+		},
+		mounted() {
+			this.createProgressbar();
 		},
 		methods: {
 			createProgressbar() {
@@ -491,7 +477,6 @@ this.BX.UI = this.BX.UI || {};
 		template: '<span ref="container"></span>'
 	};
 
-	// @vue/component
 	const TileItem = {
 		components: {
 			BIcon: ui_iconSet_api_vue.BIcon,
@@ -511,12 +496,6 @@ this.BX.UI = this.BX.UI || {};
 				default: null
 			}
 		},
-		/**
-		 * The hidden status "file is in the text" is rendered here, and the extra action of the tile
-		 * refers to it through `aria-describedby`. Only the tile knows both the flag and whether the
-		 * highlight is allowed at all, so the id is resolved in one place: a second computation of the
-		 * same condition once left the reference pointing at an element that was not rendered.
-		 */
 		provide() {
 			return {
 				tileInsertedStatus: {
@@ -527,7 +506,7 @@ this.BX.UI = this.BX.UI || {};
 		props: {
 			item: {
 				type: Object,
-				default: () => {}
+				default: () => ({})
 			},
 			readonly: {
 				type: Boolean,
@@ -587,9 +566,6 @@ this.BX.UI = this.BX.UI || {};
 					minWidth: targetNodeWidth,
 					maxWidth: 500,
 					closeByEsc: true,
-					// The error shows up on its own, so it must not take the focus: a popup with no
-					// focusable content inside would hold it on its container and Tab would go nowhere.
-					// The text of the error reaches a screen reader through aria-describedby of the tile.
 					focusTrap: false
 				};
 			},
@@ -617,7 +593,7 @@ this.BX.UI = this.BX.UI || {};
 					id: 'filesize',
 					text: main_core.Loc.getMessage('TILE_UPLOADER_FILE_SIZE', {
 						'#filesize#': this.item.sizeFormatted
-					}),
+					}) ?? '',
 					disabled: true
 				}, {
 					delimiter: true
@@ -625,7 +601,7 @@ this.BX.UI = this.BX.UI || {};
 				if (this.widgetOptions.insertIntoText === true) {
 					items.push({
 						id: 'insert-into-text',
-						text: main_core.Loc.getMessage('TILE_UPLOADER_INSERT_INTO_THE_TEXT'),
+						text: main_core.Loc.getMessage('TILE_UPLOADER_INSERT_INTO_THE_TEXT') ?? '',
 						onclick: () => {
 							if (this.menu) {
 								this.menu.close();
@@ -639,7 +615,7 @@ this.BX.UI = this.BX.UI || {};
 				if (main_core.Type.isStringFilled(this.item.downloadUrl)) {
 					items.push({
 						id: 'download',
-						text: main_core.Loc.getMessage('TILE_UPLOADER_MENU_DOWNLOAD'),
+						text: main_core.Loc.getMessage('TILE_UPLOADER_MENU_DOWNLOAD') ?? '',
 						href: this.item.downloadUrl,
 						onclick: () => this.menu?.close()
 					});
@@ -647,7 +623,7 @@ this.BX.UI = this.BX.UI || {};
 				if (!this.readonly) {
 					const removeItem = {
 						id: 'remove',
-						text: main_core.Loc.getMessage('TILE_UPLOADER_MENU_REMOVE'),
+						text: main_core.Loc.getMessage('TILE_UPLOADER_MENU_REMOVE') ?? '',
 						onclick: this.removeFromMenu
 					};
 					items.push(removeItem);
@@ -655,7 +631,7 @@ this.BX.UI = this.BX.UI || {};
 				return items;
 			},
 			extraAction() {
-				return this.widgetOptions.slots && this.widgetOptions.slots[ui_uploader_tileWidget.TileWidgetSlot.ITEM_EXTRA_ACTION] ? this.widgetOptions.slots[ui_uploader_tileWidget.TileWidgetSlot.ITEM_EXTRA_ACTION] : this.widgetOptions.insertIntoText === true ? InsertIntoTextButton : null;
+				return this.widgetOptions.slots && this.widgetOptions.slots[TileWidgetSlot.ITEM_EXTRA_ACTION] ? this.widgetOptions.slots[TileWidgetSlot.ITEM_EXTRA_ACTION] : this.widgetOptions.insertIntoText === true ? InsertIntoTextButton : null;
 			},
 			isSelected() {
 				if (this.forceDisableSelection) {
@@ -739,12 +715,6 @@ this.BX.UI = this.BX.UI || {};
 			}
 		},
 		methods: {
-			/**
-			 * Removal from the menu waits for the menu to close first. The menu keeps a focus trap, and
-			 * on close the trap returns the focus to the element it was opened from - the menu button of
-			 * this very tile. Removing the file before that put our focus target in place only for the
-			 * trap to override it, and the tile then took the focus with it to the body.
-			 */
 			removeFromMenu() {
 				if (!this.menu) {
 					this.remove();
@@ -766,8 +736,6 @@ this.BX.UI = this.BX.UI || {};
 				if (!focusTarget) {
 					return;
 				}
-
-				// an action of a neighbouring tile belongs to the zone, so it has to learn about the move
 				if (this.tileZone && focusTarget.closest('.ui-tile-uploader-items') !== null) {
 					this.tileZone.focusAction(focusTarget);
 					return;
@@ -777,17 +745,11 @@ this.BX.UI = this.BX.UI || {};
 						preventScroll: true
 					});
 				} else {
-					// the widget root is the last resort: it gets tabindex="-1" to accept the focus
 					ui_a11y.FocusNavigator.focusContainer(focusTarget, {
 						preventScroll: true
 					});
 				}
 			},
-			/**
-			 * The focus is moved while the tile is still in the DOM: the leave animation of
-			 * transition-group keeps the node alive, and waiting for it would drop focus to the body.
-			 * Order of targets: next tile, previous tile, file input of the drop area.
-			 */
 			getFocusTargetAfterRemove() {
 				const tile = this.$refs.container;
 				const activeElement = ui_a11y.FocusNavigator.getActiveElement();
@@ -804,8 +766,6 @@ this.BX.UI = this.BX.UI || {};
 			},
 			findTargetInNeighbours(tile, direction) {
 				for (let node = tile[direction]; node; node = node[direction]) {
-					// tiles being removed stay in the DOM until the leave animation ends,
-					// and focusing one of them would drop the focus to the body a moment later
 					if (node.className.includes('ui-tile-uploader-item-leave')) {
 						continue;
 					}
@@ -873,27 +833,12 @@ this.BX.UI = this.BX.UI || {};
 						menu: this.menu,
 						item: this.item
 					});
-
-					// closing the menu returns the focus to this button, and it arrives from the popup, that
-					// is from outside the focus zone - the zone has to be told where to land, or it resolves
-					// the entry point itself and throws the focus to the first action of the first file
 					this.tileZone?.holdEntry(this.$refs.menu);
-
-					// main.popup fires onShow before it positions the popup (popup.js:1708 then :1715), and
-					// the menu focuses its first item on onShow with scrolling allowed - the browser then
-					// scrolls the page to a popup that still sits at the top of the document. Placing it at
-					// the button beforehand keeps the page still; show() positions it precisely afterwards.
 					this.menu.getPopupWindow().adjustPosition();
 					this.menu.show();
 				});
 			}
 		},
-		/**
-		 * DOM order inside the tile is the keyboard order: the file itself, then the actions on it in
-		 * their visual order - removal on the left, then the extra action, then the menu on the right.
-		 * The overlays are positioned absolutely, so the order does not affect the layout: entering the
-		 * list does not start on an irreversible action, and the actions are still walked left to right.
-		 */
 		template: `
 		<div
 			class="ui-tile-uploader-item"
@@ -1033,18 +978,17 @@ this.BX.UI = this.BX.UI || {};
 	`
 	};
 
-	// @vue/component
 	const TileMoreItem = {
 		components: {
 			BIcon: ui_iconSet_api_vue.BIcon
 		},
-		emits: ['onClick'],
 		props: {
 			hiddenFilesCount: {
 				type: Number,
 				default: 0
 			}
 		},
+		emits: ['onClick'],
 		setup() {
 			return {
 				Actions: ui_iconSet_api_core.Actions
@@ -1073,25 +1017,14 @@ this.BX.UI = this.BX.UI || {};
 	`
 	};
 
-	/**
-	 * @memberof BX.UI.Uploader
-	 */
 	const TileList = {
 		components: {
 			TileItem,
 			TileMoreItem
 		},
-		emits: ['onUnmount'],
-		/**
-		 * The tiles learn from here that they are inside a managed list: only then do they take a group
-		 * role and hand their actions over to the focus zone. TileItem is public, and other modules
-		 * render it on their own markup, where neither would be right.
-		 */
 		provide() {
 			return {
 				insideTileList: true,
-				// the tiles move the focus through the zone, never by focusing a node directly:
-				// the zone would otherwise resolve the entry point on its own and land elsewhere
 				tileZone: {
 					focusAction: action => this.focusAction(action),
 					holdEntry: action => this.holdEntryAction(action)
@@ -1105,7 +1038,7 @@ this.BX.UI = this.BX.UI || {};
 			},
 			items: {
 				type: Array,
-				default: []
+				default: () => []
 			},
 			readonly: {
 				type: Boolean,
@@ -1119,55 +1052,21 @@ this.BX.UI = this.BX.UI || {};
 				type: Boolean,
 				default: false
 			},
-			/**
-			 * The name of the list. Undefined keeps the default one; null drops the name altogether -
-			 * a list rendered inside an already named dialog would otherwise be announced right after
-			 * the name of that dialog, twice about the same thing.
-			 */
 			ariaLabel: {
 				type: String,
 				default: undefined
+			},
+			fieldLabel: {
+				type: String,
+				default: ''
 			}
 		},
+		emits: ['onUnmount'],
 		data: () => ({
 			pageSize: 5,
 			firstHiddenItem: null,
 			lastHiddenItem: null
 		}),
-		created() {
-			this.moreItemBlocked = false;
-
-			// non-reactive on purpose: a FocusZone instance behind a Vue proxy breaks its private fields
-			this.focusZone = null;
-			this.entryAction = null;
-			if (!this.autoCollapse) {
-				return;
-			}
-			if (this.items.length > this.pageSize) {
-				this.firstHiddenItem = this.items[this.pageSize];
-				this.lastHiddenItem = this.items[this.items.length - 1];
-			}
-		},
-		mounted() {
-			// the list is a single Tab stop: the arrows walk every action of every file in one chain,
-			// so the last action of a file is followed by the first action of the next one
-			this.focusZone = new ui_a11y.FocusZone(this.$refs.list, {
-				bindKeys: ui_a11y.FocusKeys.ArrowAll | ui_a11y.FocusKeys.HomeAndEnd,
-				focusOutBehavior: 'wrap',
-				// an explicit function instead of a strategy name: the zone otherwise decides the entry
-				// point from its own history, and a programmatic focus lands on the wrong action
-				focusInStrategy: () => this.takeEntryAction(),
-				preventScroll: true
-			});
-			this.focusZone.activate();
-		},
-		beforeUnmount() {
-			this.focusZone?.deactivate();
-			this.focusZone = null;
-		},
-		unmounted() {
-			this.$emit('onUnmount');
-		},
 		computed: {
 			visibleItems() {
 				if (this.firstHiddenItem === null) {
@@ -1207,8 +1106,50 @@ this.BX.UI = this.BX.UI || {};
 				return main_core.Text.getRandom(16);
 			},
 			listLabel() {
-				return this.ariaLabel === undefined ? main_core.Loc.getMessage('TILE_UPLOADER_FILE_LIST_LABEL') : this.ariaLabel;
+				if (this.ariaLabel !== undefined) {
+					return this.ariaLabel;
+				}
+				const defaultLabel = main_core.Loc.getMessage('TILE_UPLOADER_FILE_LIST_LABEL');
+				if (!main_core.Type.isStringFilled(this.fieldLabel) || this.fieldLabel.trim() === '') {
+					return defaultLabel;
+				}
+				const phraseId = this.readonly ? 'TILE_UPLOADER_FILE_LIST_FIELD_READONLY_LABEL' : 'TILE_UPLOADER_FILE_LIST_FIELD_LABEL';
+				if (!main_core.Loc.hasMessage(phraseId)) {
+					return defaultLabel;
+				}
+				const label = main_core.Loc.getMessage(phraseId, {
+					'#FIELD_LABEL#': this.fieldLabel
+				});
+				return main_core.Type.isStringFilled(label) ? label : defaultLabel;
 			}
+		},
+		created() {
+			this.moreItemBlocked = false;
+			this.focusZone = null;
+			this.entryAction = null;
+			if (!this.autoCollapse) {
+				return;
+			}
+			if (this.items.length > this.pageSize) {
+				this.firstHiddenItem = this.items[this.pageSize];
+				this.lastHiddenItem = this.items[this.items.length - 1];
+			}
+		},
+		mounted() {
+			this.focusZone = new ui_a11y.FocusZone(this.$refs.list, {
+				bindKeys: ui_a11y.FocusKeys.ArrowAll | ui_a11y.FocusKeys.HomeAndEnd,
+				focusOutBehavior: 'wrap',
+				focusInStrategy: () => this.takeEntryAction(),
+				preventScroll: true
+			});
+			this.focusZone.activate();
+		},
+		beforeUnmount() {
+			this.focusZone?.deactivate();
+			this.focusZone = null;
+		},
+		unmounted() {
+			this.$emit('onUnmount');
 		},
 		methods: {
 			getRenderedTiles() {
@@ -1217,27 +1158,15 @@ this.BX.UI = this.BX.UI || {};
 			getFirstAction() {
 				return this.$refs.list?.querySelector('button') ?? null;
 			},
-			/**
-			 * Moves the focus to an action of this list. The zone resolves the entry point through
-			 * `focusInStrategy`, so the target is announced to it first - otherwise a programmatic
-			 * focus is redirected to whatever the zone remembers as its last active action.
-			 */
 			focusAction(action) {
 				this.holdEntryAction(action);
 				action.focus({
 					preventScroll: true
 				});
 			},
-			/**
-			 * Announces where the next entry into the zone has to land. A layer opened from inside the
-			 * list - the menu of a tile - gives the focus back to its own initiator, and that arrives
-			 * from outside the container, so the zone would otherwise resolve the entry point itself and
-			 * throw the focus to the first action of the first file.
-			 */
 			holdEntryAction(action) {
 				this.entryAction = action;
 			},
-			// the announced entry point is spent on the first entry: later ones start from the top again
 			takeEntryAction() {
 				const action = this.entryAction;
 				this.entryAction = null;
@@ -1248,17 +1177,11 @@ this.BX.UI = this.BX.UI || {};
 				if (!revealed) {
 					return;
 				}
-
-				// the tile is still running its enter animation from opacity: 0, so it counts as
-				// invisible for FocusNavigator - take its first action directly
 				const action = revealed.querySelector('button');
 				if (action) {
 					this.focusAction(action);
 					return;
 				}
-
-				// a tile without actions (readonly, no menu, no viewer) still has to hold the focus,
-				// otherwise it drops to the body together with the "more" item
 				ui_a11y.FocusNavigator.focusContainer(revealed, {
 					preventScroll: true
 				});
@@ -1288,8 +1211,6 @@ this.BX.UI = this.BX.UI || {};
 						if (itemsToShow === 0) {
 							this.moreItemBlocked = false;
 						}
-
-						// the "more" item disappears, so the first revealed tile takes over the focus
 						if (focusWasOnMoreItem && delay === 0) {
 							this.$nextTick(() => this.focusRevealedTile(knownTiles));
 						}
@@ -1301,7 +1222,6 @@ this.BX.UI = this.BX.UI || {};
 				this.lastHiddenItem = null;
 			}
 		},
-		// language=Vue
 		template: `
 		<div
 			class="ui-tile-uploader-items"
@@ -1342,11 +1262,6 @@ this.BX.UI = this.BX.UI || {};
 	`
 	};
 
-	/**
-	 * @memberof BX.UI.Uploader
-	 * @vue/component
-	 */
-	// @vue/component
 	const TileWidgetComponent = {
 		name: 'TileWidget',
 		components: {
@@ -1377,22 +1292,26 @@ this.BX.UI = this.BX.UI || {};
 					}
 				};
 			},
-			TileWidgetSlot: () => ui_uploader_tileWidget.TileWidgetSlot,
+			TileWidgetSlot: () => TileWidgetSlot,
 			slots() {
 				const slots = main_core.Type.isPlainObject(this.widgetOptions.slots) ? this.widgetOptions.slots : {};
 				return {
-					[ui_uploader_tileWidget.TileWidgetSlot.BEFORE_TILE_LIST]: slots[ui_uploader_tileWidget.TileWidgetSlot.BEFORE_TILE_LIST],
-					[ui_uploader_tileWidget.TileWidgetSlot.AFTER_TILE_LIST]: slots[ui_uploader_tileWidget.TileWidgetSlot.AFTER_TILE_LIST],
-					[ui_uploader_tileWidget.TileWidgetSlot.BEFORE_DROP_AREA]: slots[ui_uploader_tileWidget.TileWidgetSlot.BEFORE_DROP_AREA],
-					[ui_uploader_tileWidget.TileWidgetSlot.AFTER_DROP_AREA]: slots[ui_uploader_tileWidget.TileWidgetSlot.AFTER_DROP_AREA]
+					[TileWidgetSlot.BEFORE_TILE_LIST]: slots[TileWidgetSlot.BEFORE_TILE_LIST],
+					[TileWidgetSlot.AFTER_TILE_LIST]: slots[TileWidgetSlot.AFTER_TILE_LIST],
+					[TileWidgetSlot.BEFORE_DROP_AREA]: slots[TileWidgetSlot.BEFORE_DROP_AREA],
+					[TileWidgetSlot.AFTER_DROP_AREA]: slots[TileWidgetSlot.AFTER_DROP_AREA]
 				};
 			},
 			enableDropzone() {
 				return this.widgetOptions.enableDropzone !== false;
+			},
+			fieldLabel() {
+				return main_core.Type.isString(this.widgetOptions.fieldLabel) ? this.widgetOptions.fieldLabel : '';
 			}
 		},
 		created() {
 			this.autoCollapse = main_core.Type.isBoolean(this.widgetOptions.autoCollapse) ? this.widgetOptions.autoCollapse : this.items.length > 0;
+			this.quietDepth = 0;
 			this.adapter.subscribe('Item:onAdd', this.clearError);
 			this.adapter.subscribe('Item:onRemove', this.clearError);
 			this.adapter.subscribe('Item:onAdd', this.announceItemAdd);
@@ -1415,21 +1334,33 @@ this.BX.UI = this.BX.UI || {};
 			this.adapter.unsubscribe('Uploader:onError', this.announceUploaderError);
 		},
 		methods: {
+			enterQuietScope() {
+				this.quietDepth++;
+			},
+			leaveQuietScope() {
+				this.quietDepth = Math.max(0, this.quietDepth - 1);
+			},
 			announceItemAdd(event) {
+				if (this.quietDepth > 0) {
+					return;
+				}
 				const {
 					item
 				} = event.getData();
 				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TILE_UPLOADER_FILE_ADDED_ANNOUNCE', {
 					'#FILENAME#': item.name
-				}));
+				}) ?? '');
 			},
 			announceItemRemove(event) {
+				if (this.quietDepth > 0) {
+					return;
+				}
 				const {
 					item
 				} = event.getData();
 				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TILE_UPLOADER_FILE_REMOVED_ANNOUNCE', {
 					'#FILENAME#': item.name
-				}));
+				}) ?? '');
 			},
 			announceItemError(event) {
 				const {
@@ -1437,10 +1368,10 @@ this.BX.UI = this.BX.UI || {};
 				} = event.getData();
 				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TILE_UPLOADER_FILE_ERROR_ANNOUNCE', {
 					'#FILENAME#': item.name
-				}), 'assertive');
+				}) ?? '', 'assertive');
 			},
 			announceUploaderError() {
-				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TILE_UPLOADER_ERROR_ANNOUNCE'), 'assertive');
+				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TILE_UPLOADER_ERROR_ANNOUNCE') ?? '', 'assertive');
 			},
 			enableAutoCollapse() {
 				this.autoCollapse = true;
@@ -1475,6 +1406,7 @@ this.BX.UI = this.BX.UI || {};
 				:items="items"
 				:autoCollapse="autoCollapse"
 				:readonly="widgetOptions.readonly"
+				:fieldLabel="fieldLabel"
 				:removeFromServer="widgetOptions.removeFromServer"
 				:forceDisableSelection="widgetOptions.forceDisableSelection"
 				@onUnmount="autoCollapse = false"
@@ -1494,26 +1426,29 @@ this.BX.UI = this.BX.UI || {};
 	`
 	};
 
-	/**
-	 * @memberof BX.UI.Uploader
-	 */
 	class TileWidget extends ui_uploader_vue.VueUploaderWidget {
 		constructor(uploaderOptions, tileWidgetOptions) {
-			const widgetOptions = main_core.Type.isPlainObject(tileWidgetOptions) ? Object.assign({}, tileWidgetOptions) : {};
+			const widgetOptions = main_core.Type.isPlainObject(tileWidgetOptions) ? {
+				...tileWidgetOptions
+			} : {};
 			super(uploaderOptions, widgetOptions);
 		}
 		defineComponent() {
 			return TileWidgetComponent;
 		}
+		runQuietly(action) {
+			const root = this.getRootComponent();
+			if (root === null) {
+				return action();
+			}
+			root.enterQuietScope();
+			try {
+				return action();
+			} finally {
+				root.leaveQuietScope();
+			}
+		}
 	}
-
-	const TileWidgetSlot = {
-		BEFORE_TILE_LIST: 'beforeTileList',
-		AFTER_TILE_LIST: 'afterTileList',
-		BEFORE_DROP_AREA: 'beforeDropArea',
-		AFTER_DROP_AREA: 'afterDropArea',
-		ITEM_EXTRA_ACTION: 'Item:extraAction'
-	};
 
 	exports.DragOverMixin = DragOverMixin;
 	exports.ErrorPopup = ErrorPopup;
@@ -1525,5 +1460,5 @@ this.BX.UI = this.BX.UI || {};
 	exports.TileWidgetSlot = TileWidgetSlot;
 	exports.UploadLoader = UploadLoader;
 
-})(this.BX.UI.Uploader = this.BX.UI.Uploader || {}, BX, BX.UI.Uploader, BX.UI.Accessibility, BX.UI.Uploader, BX.UI.Uploader, BX.Main, BX.UI.IconSet, BX.UI.IconSet, window, window, BX.UI.Icons.Generator, BX.UI);
+})(this.BX.UI.Uploader = this.BX.UI.Uploader || {}, BX, BX.UI.Uploader, BX.UI.Accessibility, BX.UI.Uploader, BX.Main, window, BX.UI.IconSet, BX.UI.IconSet, window, BX.UI.Icons.Generator, BX.UI);
 //# sourceMappingURL=ui.uploader.tile-widget.bundle.js.map

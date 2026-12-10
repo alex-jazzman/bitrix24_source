@@ -1,0 +1,54 @@
+/* «Название»: the name in the typography of ui with the hint beside it, the average time under it */
+.bp-user-processes-start.--air .bp-user-processes-start__name {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	max-width: 100%;
+	text-decoration: none;
+}
+
+.bp-user-processes-start.--air .bp-user-processes-start__name .ui-text {
+	color: var(--ui-color-accent-main-link);
+	overflow-wrap: anywhere;
+}
+
+.bp-user-processes-start.--air .bp-user-processes-start__name:hover .ui-text {
+	text-decoration: underline;
+}
+
+.bp-user-processes-start.--air .bp-user-processes-start__average-time {
+	margin-top: var(--ui-space-stack-3xs);
+	color: var(--ui-color-base-3);
+}
+
+.bp-user-processes-start.--air .bp-user-processes-start__average-time .ui-text.--accent {
+	color: var(--ui-color-base-2);
+}
+
+/* «Последнее изменение»: the avatar of ui mounted by the script before the name with the tooltip of the user */
+.bp-user-processes-start.--air .bp-user-processes-start__author {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	max-width: 100%;
+	vertical-align: middle;
+}
+
+.bp-user-processes-start.--air .bp-user-processes-start__author-avatar {
+	flex-shrink: 0;
+}
+
+.bp-user-processes-start.--air .bp-user-processes-start__author-name {
+	overflow: hidden;
+	color: var(--ui-color-base-1);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+/* «В работе»: the widget of the running processes stands in the middle of the cell */
+.bp-user-processes-start.--air .bp-workflow-instances-widget.--air {
+	display: flex;
+	width: fit-content;
+	margin-inline: auto;
+}

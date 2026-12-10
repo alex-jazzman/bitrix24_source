@@ -2,6 +2,7 @@ import { Dom, Event, Tag, Text, Type } from 'main.core';
 
 import { openUserProfile } from './open-user-profile';
 import { type LoadUsers, UsersPopup } from './users-popup';
+import { renderUserAvatar } from './user-avatar';
 
 export type UserData = {
 	id: number;
@@ -38,6 +39,11 @@ export class RoleAvatarStack
 
 	render(): HTMLElement
 	{
+		if (this.#totalCount <= 0)
+		{
+			return Tag.render`<span></span>`;
+		}
+
 		if (this.#totalCount === 1 && this.#users.length > 0)
 		{
 			return this.#renderSingleUser(this.#users[0]);
@@ -97,35 +103,11 @@ export class RoleAvatarStack
 
 	#renderAvatar(user: UserData): HTMLElement
 	{
-		const photo = Type.isStringFilled(user?.photo) ? user.photo : '';
-		if (photo === '')
-		{
-			return Tag.render`
-				<span
-					class="sign-role-avatar-stack__item ui-icon ui-icon-common-user"
-					title="${Text.encode(user?.name ?? '')}"
-				>
-					<i></i>
-				</span>
-			`;
-		}
-
-		return Tag.render`
-			<span
-				class="sign-role-avatar-stack__item"
-				title="${Text.encode(user?.name ?? '')}"
-				style="background-image: url('${this.#encodeCssUrl(photo)}')"
-			></span>
-		`;
-	}
-
-	#encodeCssUrl(url: string): string
-	{
-		return encodeURI(url)
-			.replaceAll("'", '%27')
-			.replaceAll('(', '%28')
-			.replaceAll(')', '%29')
-		;
+		return renderUserAvatar({
+			name: user?.name ?? '',
+			photo: user?.photo ?? '',
+			className: 'sign-role-avatar-stack__item',
+		});
 	}
 
 	#openPopup(bindElement: HTMLElement): void

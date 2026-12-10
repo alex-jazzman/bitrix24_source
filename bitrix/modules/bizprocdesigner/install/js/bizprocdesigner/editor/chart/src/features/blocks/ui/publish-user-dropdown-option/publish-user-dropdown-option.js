@@ -1,22 +1,29 @@
+import { Type } from 'main.core';
 import { mapActions, mapState } from 'ui.vue3.pinia';
-import { LiveAnnouncer } from 'ui.a11y';
-import { Animated, BIcon } from 'ui.icon-set.api.vue';
+import { inject } from 'ui.vue3';
+import { Animated, BIcon, Outline } from 'ui.icon-set.api.vue';
+import { Text3Xs } from 'ui.system.typography.vue';
+import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
 import 'ui.icon-set.animated';
+
 import {
 	DropdownMenuOption,
-	PersonIcon,
 	diagramStore as useDiagramStore,
-	usePublishMenuStore,
 	TEMPLATE_PUBLISH_STATUSES,
 } from '../../../../entities/blocks';
+import { PilotAudienceSummary, usePilotAudienceStore } from '../../../../features/pilot';
+import { PublishOptionGraphic } from '../publish-option-graphic/publish-option-graphic';
+import { usePublishMenuOption } from '../../composables/use-publish-menu-option';
 
 import './publish-user-dropdown-option.css';
 
 const PROGRESS_ICON_SIZE = 32;
-
-type PublishUserDropdownOptionData = {
-	runningPublications: number,
-};
+// The box the progress indicator holds in place of the picture: without this height the column of the
+// glyph would collapse and the card would jump for the time of the publication.
+const PROGRESS_BOX_SIZE = 56;
+// The spinner in place of the stack of avatars: smaller than their circle, so that it does not read as
+// one more participant.
+const AUDIENCE_LOADER_SIZE = 24;
 
 /**
  * The item of the publish menu that starts a publication to a chosen audience. It is an action and not
@@ -30,103 +37,131 @@ export const PublishUserDropdownOption = {
 	{
 		BIcon,
 		DropdownMenuOption,
-		PersonIcon,
-	},
-	inject:
-	{
-		// Outside the publish menu there is nothing to close and no publication to start.
-		dropdownMenu: { default: null },
-		publishToPilotAudience: { default: null },
+		PilotAudienceSummary,
+		PublishOptionGraphic,
+		Text3Xs,
+		UiButton,
 	},
 	setup(): Object
 	{
-		return { Animated, PROGRESS_ICON_SIZE };
+		// Outside the publish menu there is no publication to start.
+		const publishToPilotAudience = inject('publishToPilotAudience', null);
+
+		return {
+			Animated,
+			Outline,
+			buttonSize: ButtonSize,
+			buttonStyle: AirButtonStyle,
+			PROGRESS_ICON_SIZE,
+			PROGRESS_BOX_SIZE,
+			AUDIENCE_LOADER_SIZE,
+			// The choice of the audience, the confirmations and the answer of the server come over the
+			// editor, and everything the item does around them - the wait it shows, the hold of the menu
+			// and the announcements - is the behaviour every item that starts a publication shares.
+			...usePublishMenuOption({
+				start: () => publishToPilotAudience?.(),
+				startedAnnounceId: 'BIZPROCDESIGNER_EDITOR_PILOT_PUBLISH_STARTED_ANNOUNCE',
+				endedAnnounceId: 'BIZPROCDESIGNER_EDITOR_PILOT_PUBLISH_ENDED_ANNOUNCE',
+			}),
+		};
 	},
-	data(): PublishUserDropdownOptionData
+	data(): Object
 	{
 		return {
-			runningPublications: 0,
+			// The composition comes by a request of its own, after the card is already shown. While it is
+			// on the way a spinner waits in its place: otherwise the row of the composition stands empty
+			// and the card grows at the moment the composition arrives.
+			isAudienceLoading: false,
 		};
 	},
 	computed:
 	{
-		...mapState(useDiagramStore, ['templatePublishStatus', 'isWriteLocked']),
+		...mapState(useDiagramStore, ['templatePublishStatus', 'isWriteLocked', 'pilot', 'templateId']),
+		...mapState(usePilotAudienceStore, ['audience']),
 		isActive(): boolean
 		{
 			return this.templatePublishStatus === TEMPLATE_PUBLISH_STATUSES.USER;
 		},
-		/**
-		 * The mark of the menu belongs to the mode of publication in force, and the choice of the audience
-		 * with its confirmations runs long before the server changes that mode. So the item answers the
-		 * click with the progress of its own operation: a mark of its own would light two items at once.
-		 */
-		isPublishing(): boolean
+		// Without a live pilot the card has no audience to tell about: the one chosen for the next
+		// publication is asked for in the window and belongs to it until the server has taken it.
+		hasPilot(): boolean
 		{
-			return this.runningPublications > 0;
+			return this.pilot.hasPilot === true;
 		},
+		hasAudience(): boolean
+		{
+			return this.hasPilot && this.audience.length > 0;
+		},
+		/**
+		 * The composition as the card can show it: every element is named.
+		 *
+		 * Between the choice made in the window and the answer of the server the store holds the access
+		 * codes themselves - the choice must survive a refusal - and codes are not a composition anybody
+		 * can read. The spinner waits in their place for the seconds the request takes.
+		 */
+		hasNamedAudience(): boolean
+		{
+			return this.hasAudience
+				&& this.audience.every((entry) => Type.isStringFilled(entry?.title))
+			;
+		},
+		/**
+		 * The store holds bare access codes after a publication the server refused, and nothing else would
+		 * ever give them their names back: the spinner would wait for the rest of the session. While the
+		 * publication runs the codes are legitimate - the answer of the server is still to come.
+		 */
+		needsAudienceNames(): boolean
+		{
+			return this.hasPilot
+				&& this.audience.length > 0
+				&& !this.hasNamedAudience
+				&& !this.isRunning
+			;
+		},
+	},
+	watch:
+	{
+		needsAudienceNames(needsNames: boolean): void
+		{
+			if (needsNames)
+			{
+				void this.readAudience();
+			}
+		},
+	},
+	mounted(): void
+	{
+		void this.readAudience();
 	},
 	methods:
 	{
-		...mapActions(usePublishMenuStore, {
-			holdPublishMenu: 'hold',
-			releasePublishMenu: 'release',
-		}),
+		...mapActions(usePilotAudienceStore, ['loadAudience']),
 		/**
-		 * The choice of the audience, the confirmations and the answer of the server come over the editor,
-		 * and the menu the item was chosen in stays open behind them: it tells the publisher where the
-		 * publication came from. The menu goes away when the publication is over, whatever its outcome.
+		 * The composition of a live pilot is read once the item appears in the menu, unless it is already
+		 * at hand with its names. A refusal of that reading costs the card nothing but the stack: the publication it
+		 * starts reads the composition again on its own.
 		 */
-		async handleClick(): Promise<void>
+		async readAudience(): Promise<void>
 		{
-			// The scenario answers whether it began. A start it refused - another publication is already
-			// running, or the template has nowhere to keep a pilot - leaves the item as it was: there is
-			// no wait to show, nothing to tell the screen reader about and no menu to close.
-			const publication = this.publishToPilotAudience?.();
-			if (!publication)
+			if (!this.hasPilot || this.hasNamedAudience || this.isAudienceLoading)
 			{
 				return;
 			}
 
-			const isFirstRun = !this.isPublishing;
-
-			this.runningPublications += 1;
-			this.holdPublishMenu();
-
-			if (isFirstRun)
-			{
-				this.announceProgress(true);
-			}
+			this.isAudienceLoading = true;
 
 			try
 			{
-				await publication;
+				await this.loadAudience(this.templateId);
+			}
+			catch
+			{
+				// The card keeps working without the stack.
 			}
 			finally
 			{
-				this.releasePublishMenu();
-				this.runningPublications -= 1;
-
-				if (!this.isPublishing)
-				{
-					this.announceProgress(false);
-				}
-
-				// Closing takes away the button the keyboard stands on, and the menu gives the focus back
-				// to the caret it was opened from: the item keeps no way of its own to move the focus.
-				this.dropdownMenu?.close();
+				this.isAudienceLoading = false;
 			}
-		},
-		/**
-		 * The indicator on the item is the only sign the scenario runs, and it is hidden from the screen
-		 * reader: the beginning and the end of the wait are told through a live region instead.
-		 */
-		announceProgress(isRunning: boolean): void
-		{
-			LiveAnnouncer.announce(this.$Bitrix.Loc.getMessage(
-				isRunning
-					? 'BIZPROCDESIGNER_EDITOR_PILOT_PUBLISH_STARTED_ANNOUNCE'
-					: 'BIZPROCDESIGNER_EDITOR_PILOT_PUBLISH_ENDED_ANNOUNCE',
-			));
 		},
 	},
 	template: `
@@ -136,18 +171,56 @@ export const PublishUserDropdownOption = {
 			:title="$Bitrix.Loc.getMessage('BIZPROCDESIGNER_EDITOR_MENU_PERSONAL_TITLE')"
 			:description="$Bitrix.Loc.getMessage('BIZPROCDESIGNER_EDITOR_MENU_PERSONAL_DESCR')"
 			:isActive="isActive"
-			:busy="isPublishing"
+			:busy="isRunning"
 			@click="handleClick"
 		>
 			<template #icon>
 				<span
-					v-if="isPublishing"
+					v-if="isRunning"
 					class="editor-chart-publish-user-dropdown-option__progress"
+					:style="{ '--editor-chart-publish-user-progress-size': PROGRESS_BOX_SIZE + 'px' }"
 					data-testid="bizprocdesigner-editor-publish-user-option-progress"
 				>
 					<BIcon :name="Animated.LOADER_WAIT" :size="PROGRESS_ICON_SIZE" aria-hidden="true"/>
 				</span>
-				<PersonIcon v-else :active="isActive"/>
+				<PublishOptionGraphic
+					v-else
+					:icon="Outline.GROUP"
+				/>
+			</template>
+			<template v-if="hasPilot" #footer>
+				<span class="editor-chart-publish-user-dropdown-option__pilot" @click.stop>
+					<span
+						v-if="hasAudience || isAudienceLoading"
+						class="editor-chart-publish-user-dropdown-option__audience"
+						data-testid="bizprocdesigner-editor-publish-user-option-audience"
+					>
+						<Text3Xs class="editor-chart-publish-user-dropdown-option__audience-title">
+							{{ $Bitrix.Loc.getMessage('BIZPROCDESIGNER_EDITOR_PILOT_AUDIENCE_SUMMARY_TITLE') }}
+						</Text3Xs>
+						<span class="editor-chart-publish-user-dropdown-option__audience-row">
+							<template v-if="hasNamedAudience">
+								<PilotAudienceSummary :audience="audience"/>
+								<UiButton
+									:text="$Bitrix.Loc.getMessage('BIZPROCDESIGNER_EDITOR_PILOT_CARD_AUDIENCE_CHANGE')"
+									:size="buttonSize.SMALL"
+									:style="buttonStyle.PLAIN"
+									:loading="isRunning"
+									:disabled="isWriteLocked"
+									:dataset="{ testid: 'bizprocdesigner-pilot-audience-change' }"
+									@click="handleClick"
+								/>
+							</template>
+							<BIcon
+								v-else
+								:name="Animated.LOADER_WAIT"
+								:size="AUDIENCE_LOADER_SIZE"
+								data-testid="bizprocdesigner-editor-publish-user-option-audience-loader"
+								aria-hidden="true"
+							/>
+						</span>
+					</span>
+				</span>
 			</template>
 		</DropdownMenuOption>
 	`,

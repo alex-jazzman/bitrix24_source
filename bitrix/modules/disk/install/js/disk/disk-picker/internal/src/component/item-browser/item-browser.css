@@ -22,6 +22,13 @@
 	padding-top: 0;
 }
 
+/* An error or an empty state has no head to carry that air, so it takes the inset back itself:
+   without it the state, centred in the content height, moved by half an inset on every switch
+   of the view. */
+.disk-picker-item-browser.--table > .disk-picker-empty-state {
+	margin-top: var(--ui-space-inset-sm);
+}
+
 /* A change of disk, of folder or of view replaces everything on screen at once, and the swap
    is what the eye follows: the rows arrive one after another, each growing the last fraction
    into its place. The travel is on the rows and never on the box around them — that box is the
@@ -35,7 +42,12 @@
 
    The stagger is short and capped: eight steps of 30ms, after which every remaining row uses
    the last delay. A list of forty rows must not take a second to settle, and beyond the first
-   screenful the delay would only be waiting. */
+   screenful the delay would only be waiting.
+
+   The nodes that travel are the nodes of the window: the direct children of the box and the rows
+   inside a group list, never the list itself. A list exists for the accessibility tree only, so
+   each node keeps the step of its position in the flat layout the box had before the lists
+   wrapped the rows; the template passes it as --disk-picker-stagger-step. */
 @keyframes disk-picker-content-in {
 	from {
 		opacity: 0;
@@ -48,13 +60,18 @@
 	}
 }
 
-.disk-picker-item-browser.--switching > *:not(.disk-picker-item-browser__status) {
+.disk-picker-item-browser.--switching > *:not(
+	.disk-picker-item-browser__status,
+	.disk-picker-item-browser__group-list
+),
+.disk-picker-item-browser.--switching .disk-picker-item-browser__group-list > * {
 	animation: disk-picker-content-in var(--disk-picker-duration-swap) var(--disk-picker-ease) both;
+	animation-delay: calc(var(--disk-picker-stagger-step, 0) * 30ms);
 }
 
 /* The table is a single child of the box, so the stagger has to reach inside it and take the
-   rows themselves; the list has its rows as children already. Both are driven by the same
-   keyframes and the same delays below.
+   rows themselves; the rows of the list carry their step. Both are driven by the same
+   keyframes and the same steps of 30ms below.
 
    The delays count positions among siblings, and the table puts a spacer row before the first
    visible one once the list has been scrolled. That spacer never exists while this animation
@@ -63,21 +80,13 @@
 	animation: disk-picker-content-in var(--disk-picker-duration-swap) var(--disk-picker-ease) both;
 }
 
-.disk-picker-item-browser.--switching > *:nth-child(2),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(1) { animation-delay: 0ms; }
-.disk-picker-item-browser.--switching > *:nth-child(3),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(2) { animation-delay: 30ms; }
-.disk-picker-item-browser.--switching > *:nth-child(4),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(3) { animation-delay: 60ms; }
-.disk-picker-item-browser.--switching > *:nth-child(5),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(4) { animation-delay: 90ms; }
-.disk-picker-item-browser.--switching > *:nth-child(6),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(5) { animation-delay: 120ms; }
-.disk-picker-item-browser.--switching > *:nth-child(7),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(6) { animation-delay: 150ms; }
-.disk-picker-item-browser.--switching > *:nth-child(8),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(7) { animation-delay: 180ms; }
-.disk-picker-item-browser.--switching > *:nth-child(n + 9),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(n + 8) { animation-delay: 210ms; }
 
 /* A step along the path has a direction, and the rows come from the side it points to: into a
@@ -108,25 +117,43 @@
 	}
 }
 
-.disk-picker-item-browser.--switch-forward > *:not(.disk-picker-item-browser__status),
+.disk-picker-item-browser.--switch-forward > *:not(
+	.disk-picker-item-browser__status,
+	.disk-picker-item-browser__group-list
+),
+.disk-picker-item-browser.--switch-forward .disk-picker-item-browser__group-list > *,
 .disk-picker-item-browser.--switch-forward .disk-picker-item-table__row {
 	animation-name: disk-picker-content-in-forward;
 }
 
-.disk-picker-item-browser.--switch-back > *:not(.disk-picker-item-browser__status),
+.disk-picker-item-browser.--switch-back > *:not(
+	.disk-picker-item-browser__status,
+	.disk-picker-item-browser__group-list
+),
+.disk-picker-item-browser.--switch-back .disk-picker-item-browser__group-list > *,
 .disk-picker-item-browser.--switch-back .disk-picker-item-table__row {
 	animation-name: disk-picker-content-in-back;
 }
 
-/* The swap still happens, it simply arrives without the motion. */
+/* The swap still happens, it simply arrives without the motion. The selectors are the animated
+   ones, so the reset outweighs both the entrance and its direction. */
 @media (prefers-reduced-motion: reduce) {
-	.disk-picker-item-browser.--switching > *,
+	.disk-picker-item-browser.--switching > *:not(
+		.disk-picker-item-browser__status,
+		.disk-picker-item-browser__group-list
+	),
+	.disk-picker-item-browser.--switching .disk-picker-item-browser__group-list > *,
 	.disk-picker-item-browser.--switching .disk-picker-item-table__row {
 		animation: none;
 	}
 }
 
-.disk-picker-item-browser.--navigation-blocked > :not(.disk-picker-item-browser__status, .disk-picker-item-browser__loading-overlay) {
+.disk-picker-item-browser.--navigation-blocked > :not(
+	.disk-picker-item-browser__status,
+	.disk-picker-item-browser__loading-overlay,
+	.disk-picker-item-browser__group-list
+),
+.disk-picker-item-browser.--navigation-blocked .disk-picker-item-browser__group-list > * {
 	opacity: 0.7;
 	pointer-events: none;
 }

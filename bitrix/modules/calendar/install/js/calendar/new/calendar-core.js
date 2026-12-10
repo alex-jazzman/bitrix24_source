@@ -27,6 +27,7 @@
 		this.externalMode = config.externalDataHandleMode;
 		this.entityType = config.entityType || '';
 		this.newEntryName = config.newEntryName || null;
+		this.saveErrorMessage = config.saveErrorMessage;
 		this.collapsedLabelMessage = config.collapsedLabelMessage || BX.message('EC_COLLAPSED_MESSAGE');
 		this.viewOption = 'view' + (this.entityType ? '_' + this.entityType : '');
 

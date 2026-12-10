@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
-(function (exports, im_v2_application_core, im_v2_lib_user, im_v2_lib_logger, main_core, main_core_events, im_v2_const, im_v2_lib_copilot, im_v2_lib_copilotSimpleStatus, im_v2_lib_deliveryWatchdog, im_v2_lib_inputAction, im_v2_provider_service_message, im_v2_lib_analytics, im_v2_lib_notifier, im_v2_lib_playback, ui_a11y, im_v2_lib_channel, im_public, im_v2_lib_call, im_v2_lib_roleManager, im_v2_provider_service_command, im_v2_lib_utils, im_v2_lib_desktop, im_v2_lib_counter, main_sidepanel, im_v2_lib_slider, im_v2_lib_layout, im_v2_lib_unreadMode, im_v2_lib_chat, im_v2_lib_folder, im_v2_lib_messageNotifier, im_v2_lib_localStorage, im_v2_lib_uuid, im_v2_lib_promo) {
+(function (exports, im_v2_application_core, im_v2_lib_user, im_v2_lib_logger, main_core, main_core_events, im_v2_const, im_v2_lib_copilot, im_v2_lib_copilotSimpleStatus, im_v2_lib_deliveryWatchdog, im_v2_lib_feature, im_v2_lib_inputAction, im_v2_lib_playback, im_v2_provider_service_message, im_v2_lib_analytics, im_v2_lib_notifier, ui_a11y, im_v2_lib_channel, im_public, im_v2_lib_call, im_v2_lib_roleManager, im_v2_provider_service_command, im_v2_lib_utils, im_v2_lib_desktop, im_v2_lib_counter, im_v2_lib_uuid, im_v2_provider_service_settings, main_sidepanel, im_v2_lib_slider, im_v2_lib_layout, im_v2_lib_folder, im_v2_lib_messageNotifier, im_v2_lib_localStorage, im_v2_lib_mute, im_v2_lib_promo, im_v2_provider_service_scheduledMessage) {
 	'use strict';
 
 	class BotPullHandler {
@@ -50,9 +50,9 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 		deleteMessageComplete(params) {
 			this.#stopWriting(params.dialogId, params.senderId);
-			const areChannelCommentsOpened = this.#store.getters['messages/comments/areOpenedForChannelPost'](params.id);
-			if (areChannelCommentsOpened) {
-				this.#closeChannelComments(params);
+			const areCommentsOpenedForPost = this.#store.getters['messages/comments/areOpenedForChannelPost'](params.id);
+			if (areCommentsOpenedForPost) {
+				this.#closeOpenedComments(params);
 			}
 			void this.#store.dispatch('messages/delete', {
 				id: params.id
@@ -72,9 +72,14 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 		#stopPlayback(messageId) {
 			im_v2_lib_playback.PlaybackService.getInstanceIfCreated()?.handleMessageDeleted(messageId);
+			im_v2_lib_playback.PlaybackQueue.getInstanceIfCreated()?.handleMessageDeleted(messageId);
 		}
-		#closeChannelComments(params) {
-			main_core_events.EventEmitter.emit(im_v2_const.EventType.dialog.closeComments);
+		#closeOpenedComments(params) {
+			if (this.#store.getters['messages/comments/isThreadPanelOpened']) {
+				void this.#store.dispatch('messages/comments/setThreadPanelClosed');
+			} else {
+				main_core_events.EventEmitter.emit(im_v2_const.EventType.dialog.closeComments);
+			}
 			im_v2_lib_analytics.Analytics.getInstance().messageDelete.onDeletedPostNotification({
 				dialogId: params.dialogId
 			});
@@ -183,22 +188,26 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			const {
 				dialogId,
 				status,
-				initiatorId
+				initiatorId,
+				messageId
 			} = params;
 			if (!dialogId) {
 				return;
 			}
+			const isTerminalStatus = status !== im_v2_const.CopilotGenerationStatus.generating;
+			const expectedInputActions = isTerminalStatus ? [...(this.#store.getters['chats/inputActions/getByDialogId'](dialogId) ?? [])] : null;
 
-			// the model keeps only the active generation: any terminal status clears the state
+			// The model correlates terminal events with the active question.
 			void this.#store.dispatch('copilot/chats/setGenerationState', {
 				dialogId,
 				generationState: {
 					status,
-					initiatorId
+					initiatorId,
+					messageId
 				}
 			});
-			if (status !== im_v2_const.CopilotGenerationStatus.generating) {
-				new im_v2_lib_copilot.CopilotManager().stopCopilotTyping(dialogId);
+			if (isTerminalStatus && this.#store.getters['copilot/chats/getGenerationState'](dialogId) === null) {
+				new im_v2_lib_copilot.CopilotManager().stopCopilotTyping(dialogId, expectedInputActions);
 			}
 		}
 		handleChatCopilotRoleUpdate(params) {
@@ -315,6 +324,11 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			}
 			const operation = this.#store.getters['aiTask/getForChat'](chatId);
 			if (!operation || operation.anchorMessageId !== triggerMessageId) {
+				return;
+			}
+
+			// A card can belong to the first task of a batch whose other tasks are still being checked.
+			if (operation.status === im_v2_const.AiTaskStatus.taskCreationStarted) {
 				return;
 			}
 
@@ -525,6 +539,39 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 	}
 
+	function withKnownForwardTitle(message, store) {
+		const {
+			forward
+		} = message;
+		if (!main_core.Type.isPlainObject(forward)) {
+			return message;
+		}
+		const {
+			id,
+			chatTitle,
+			parentChatId,
+			parentMessageId
+		} = forward;
+		if (main_core.Type.isStringFilled(chatTitle)) {
+			return message;
+		}
+		for (const messageId of [message.id, message.templateId]) {
+			const storedMessage = store.getters['messages/getById'](messageId);
+			const knownForward = storedMessage?.forward;
+			if (main_core.Type.isStringFilled(knownForward?.chatTitle) && main_core.Type.isStringFilled(id) && knownForward.id === id && knownForward.parentChatId === parentChatId && knownForward.parentMessageId === parentMessageId) {
+				// Only pull retains a personalized title; a REST response can still clear it.
+				return {
+					...message,
+					forward: {
+						...forward,
+						chatTitle: knownForward.chatTitle
+					}
+				};
+			}
+		}
+		return message;
+	}
+
 	class MessagePullHandler {
 		#store;
 		#messageViews = {};
@@ -544,6 +591,12 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			this.#setMessageChat(params);
 			this.#setUsers(params.users);
 			this.#setFiles(params);
+			// after the files: the queue reads them from the model
+			im_v2_lib_playback.PlaybackQueue.getInstanceIfCreated()?.handleMessageAdd({
+				chatId: params.chatId,
+				messageId: params.message.id,
+				fileIds: Object.keys(params.files ?? {})
+			});
 			this.#setAdditionalEntities(params);
 			this.#setCommentInfo(params);
 			this.#setCopilotData(params);
@@ -557,6 +610,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			const messageWithRealId = this.#store.getters['messages/isInChatCollection']({
 				messageId: params.message.id
 			});
+			const message = withKnownForwardTitle(params.message, this.#store);
 
 			// update message with parsed link info
 			if (messageWithRealId) {
@@ -564,7 +618,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				void this.#store.dispatch('messages/update', {
 					id: params.message.id,
 					fields: {
-						...this.#withKnownForwardTitle(params.message.id, params.message),
+						...message,
 						error: false
 					}
 				});
@@ -574,7 +628,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				void this.#store.dispatch('messages/updateWithId', {
 					id: params.message.templateId,
 					fields: {
-						...this.#withKnownForwardTitle(params.message.templateId, params.message),
+						...message,
 						error: false
 					}
 				});
@@ -584,7 +638,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				im_v2_lib_logger.Logger.warn('New message pull handler: we dont have this message', params.message);
 				this.#handleAddingMessageToModel({
 					...params,
-					message: this.#withLocalParentChatName(params.message)
+					message
 				});
 			}
 
@@ -637,6 +691,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				const preparedParams = this.#prepareDeleteMessageParams(params, false, message);
 				this.#messageDeleteManager.deleteMessage(preparedParams);
 			});
+			this.#setReplyCountAfterDelete(params);
 		}
 		handleMessageDelete(params) {
 			im_v2_lib_logger.Logger.warn('MessageDeletePullHandler: handleMessageDelete', params);
@@ -759,6 +814,40 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				messageId: params.messageId
 			});
 		}
+
+		/**
+		 * A personal mark is silent: it leaves the common collection alone and scrolls nobody to the
+		 * message. The event is addressed and reaches its owner alone, so the recipient is not checked
+		 * here - a check of its own would make a second source of truth about ownership.
+		 */
+		handlePersonalPinAdd(params) {
+			if (!this.#isPersonalPinAvailable()) {
+				return;
+			}
+			im_v2_lib_logger.Logger.warn('MessagePullHandler: handlePersonalPinAdd', params);
+			this.#setFiles(params);
+			this.#setUsers(params.users);
+			this.#store.dispatch('messages/store', params.additionalMessages);
+			this.#store.dispatch('messages/pin/addPersonalPin', {
+				chatId: params.personalPin.chatId,
+				personalPin: params.personalPin
+			});
+		}
+
+		/**
+		 * The event comes for two reasons - the owner dropping the mark and the cascade of a deleted
+		 * message - and both are handled the same way: the record leaves the collection by its id.
+		 */
+		handlePersonalPinDelete(params) {
+			if (!this.#isPersonalPinAvailable()) {
+				return;
+			}
+			im_v2_lib_logger.Logger.warn('MessagePullHandler: handlePersonalPinDelete', params);
+			this.#store.dispatch('messages/pin/deletePersonalPin', {
+				chatId: params.chatId,
+				id: params.id
+			});
+		}
 		handleMessageBlockElementAppend(params) {
 			im_v2_lib_logger.Logger.warn('MessagePullHandler: handleMessageBlockElementAppend', params);
 			const {
@@ -827,6 +916,12 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			}
 			void this.#store.dispatch('chats/set', chatToAdd);
 		}
+
+		// Feature gate of the data entry: with the feature down the addressed events are ignored and the
+		// personal collection stays empty.
+		#isPersonalPinAvailable() {
+			return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isPersonalPinAvailable);
+		}
 		#setUsers(users) {
 			if (!users) {
 				return;
@@ -867,7 +962,10 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			this.#store.dispatch('messages/comments/set', {
 				messageId: chat.parent_message_id,
 				chatId: params.chatId,
-				messageCount: chat.message_count
+				messageCount: chat.message_count,
+				// EVENT-01: the reply aggregate rides the chat block of the event, so the plate grows in a
+				// live session. An older server omits it, and then the stored value simply stays.
+				replyCount: chat.replyCount
 			});
 			this.#store.dispatch('messages/comments/setLastUser', {
 				messageId: chat.parent_message_id,
@@ -875,57 +973,21 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			});
 		}
 
-		/**
-		 * An event never carries the name of the discussion a fragment was forwarded from: the name is
-		 * personal to the reader, so the server resolves it per request. Blanking it belongs to a request
-		 * that resolved it, so an event arriving without it keeps the name the client already has.
-		 */
-		#withKnownForwardTitle(storedMessageId, message) {
-			if (!main_core.Type.isPlainObject(message.forward) || main_core.Type.isStringFilled(message.forward.chatTitle)) {
-				return message;
+		// EVENT-01: on a deletion the aggregate is named at the top level of the event and only by a
+		// discussion chat, so its presence is what tells a deleted reply from a deleted post. The plate is
+		// keyed by the root message, and the event names the chat - the model resolves one from the other.
+		#setReplyCountAfterDelete(params) {
+			if (!main_core.Type.isNumber(params.replyCount)) {
+				return;
 			}
-			const storedMessage = this.#store.getters['messages/getById'](storedMessageId);
-			const knownTitle = storedMessage?.forward?.chatTitle;
-			if (!main_core.Type.isStringFilled(knownTitle)) {
-				return this.#withLocalParentChatName(message);
+			const postId = this.#store.getters['messages/comments/getMessageIdByChatId'](params.chatId);
+			if (!postId) {
+				return;
 			}
-			return {
-				...message,
-				forward: {
-					...message.forward,
-					chatTitle: knownTitle
-				}
-			};
-		}
-
-		/**
-		 * The reader side of the caption: an event brought somebody else's message, there is no stored name
-		 * to keep and nothing re-reads the message afterwards. The name is resolved only while the reader
-		 * holds the parent chat loaded - records that arrive within recent carry no inited flag - so for the
-		 * rest of the chats the caption stays nameless until the next read of the feed, which is the
-		 * expected state and not a gap to be filled from somewhere else.
-		 *
-		 * The author of a forward names the source through a path of its own and needs no confirmed state
-		 * there: see #describeForwardSource of im.v2.provider.service.sending.
-		 */
-		#withLocalParentChatName(message) {
-			if (!main_core.Type.isPlainObject(message.forward) || !(message.forward.parentChatId > 0)) {
-				return message;
-			}
-			const parentChat = this.#store.getters['chats/getByChatId'](message.forward.parentChatId);
-			// inited is best-effort, not an access check: a record outlives the access to it. Leaving a chat
-			// merely drops the flag, a hidden relation drops nothing at all, and an event that never arrives
-			// leaves it set until the page is reloaded. The access is checked by the server on every read.
-			if (parentChat?.inited !== true || !main_core.Type.isStringFilled(parentChat.name)) {
-				return message;
-			}
-			return {
-				...message,
-				forward: {
-					...message.forward,
-					chatTitle: parentChat.name
-				}
-			};
+			void this.#store.dispatch('messages/comments/set', {
+				messageId: postId,
+				replyCount: params.replyCount
+			});
 		}
 		#handleAddingMessageToModel(params) {
 			const dialog = this.#getDialog(params.dialogId, true);
@@ -1116,6 +1178,8 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 	}
 
+	// the server grants these chats by their own entity, so they stay readable without their parent chat
+	const CHAT_TYPES_WITH_OWN_ACCESS = new Set([im_v2_const.ChatType.taskComments, im_v2_const.ChatType.calendar]);
 	class ChatPullHandler {
 		#store;
 		#commandService;
@@ -1225,7 +1289,21 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			void this.#store.dispatch('counters/clearByParentId', {
 				parentChatId: chatId
 			});
-			this.#onChatAccessLost(dialogId);
+
+			// the server lets an internal user read an open chat without the membership, so the playback goes on
+			if (this.#staysAccessibleAfterLeave(dialogId)) {
+				this.#closeChat(dialogId);
+				return;
+			}
+			this.#onChatAccessLost(dialogId, chatId);
+		}
+		handleChatHistoryDeletedForSelf(params) {
+			im_v2_lib_logger.Logger.warn('ChatPullHandler: handleChatHistoryDeletedForSelf', params);
+			this.#clearChat(params);
+		}
+		handleChatHistoryDeletedForAll(params) {
+			im_v2_lib_logger.Logger.warn('ChatPullHandler: handleChatHistoryDeletedForAll', params);
+			this.#clearChat(params);
 		}
 		handleInputActionNotify(params) {
 			im_v2_lib_logger.Logger.warn('ChatPullHandler: handleInputActionNotify', params);
@@ -1369,7 +1447,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				im_v2_lib_analytics.Analytics.getInstance().chatDelete.onChatDeletedNotification(dialogId);
 				im_v2_lib_notifier.Notifier.chat.onNotFoundError();
 			}
-			this.#onChatAccessLost(dialogId);
+			this.#onChatAccessLost(dialogId, chatId);
 		}
 		handleMessagesAutoDeleteDelayChanged(params) {
 			im_v2_lib_logger.Logger.warn('ChatPullHandler: handleMessagesAutoDeleteDelayChanged', params);
@@ -1414,7 +1492,21 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			}
 			return false;
 		}
-		#onChatAccessLost(dialogId) {
+		#staysAccessibleAfterLeave(dialogId) {
+			const {
+				type
+			} = this.#store.getters['chats/get'](dialogId, true);
+			if (type !== im_v2_const.ChatType.open) {
+				return false;
+			}
+			const currentUser = this.#store.getters['users/get'](im_v2_application_core.Core.getUserId());
+			return currentUser?.type === im_v2_const.UserType.user;
+		}
+		#onChatAccessLost(dialogId, chatId) {
+			this.#closeChat(dialogId);
+			this.#stopPlayback(dialogId, chatId);
+		}
+		#closeChat(dialogId) {
 			if (this.#isChatOpen(dialogId)) {
 				void im_public.Messenger.openChat();
 			}
@@ -1426,7 +1518,101 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			if (chatHasCall) {
 				im_v2_lib_call.CallManager.getInstance().leaveCurrentCall();
 			}
-			im_v2_lib_playback.PlaybackService.getInstanceIfCreated()?.handleChatAccessLost(dialogId);
+		}
+
+		// the server reports the chat alone, while the chats nested in it lose the access through it as well
+		#stopPlayback(dialogId, chatId) {
+			const playbackService = im_v2_lib_playback.PlaybackService.getInstanceIfCreated();
+			const playbackQueue = im_v2_lib_playback.PlaybackQueue.getInstanceIfCreated();
+			if (!playbackService && !playbackQueue) {
+				return;
+			}
+			[dialogId, ...this.#getNestedDialogIdsLostWith(chatId)].forEach(lostDialogId => {
+				playbackService?.handleChatAccessLost(lostDialogId);
+				playbackQueue?.handleChatAccessLost(lostDialogId);
+			});
+		}
+		#getNestedDialogIdsLostWith(chatId) {
+			const lostDialogIds = [];
+			const visitedChatIds = new Set([chatId]);
+			const parentChatIds = [chatId];
+			while (parentChatIds.length > 0) {
+				const parentChatId = parentChatIds.pop();
+				const children = this.#store.getters['chats/getCollectionByParentChatId'](parentChatId);
+				children.forEach(child => {
+					if (visitedChatIds.has(child.chatId) || CHAT_TYPES_WITH_OWN_ACCESS.has(child.type)) {
+						return;
+					}
+					visitedChatIds.add(child.chatId);
+					lostDialogIds.push(child.dialogId);
+					parentChatIds.push(child.chatId);
+				});
+			}
+			return lostDialogIds;
+		}
+
+		// lastId is the border the server cleared up to: a message that arrived above it is still there,
+		// so it keeps its place in the collection and stays the last message of the chat.
+		#clearChat(params) {
+			const {
+				chatId,
+				dialogId,
+				lastId,
+				counter
+			} = params;
+			const chat = this.#store.getters['chats/get'](dialogId, true);
+			const keptLastMessageId = chat.lastMessageId > lastId ? chat.lastMessageId : 0;
+			const chatIsEmptyNow = keptLastMessageId === 0;
+			void this.#store.dispatch('chats/update', {
+				dialogId,
+				fields: {
+					lastMessageId: keptLastMessageId
+				}
+			});
+			this.#updateCounterAfterClear(chatId, counter, chatIsEmptyNow);
+			void this.#store.dispatch('messages/clearChatCollection', {
+				chatId,
+				lastId
+			});
+			void this.#store.dispatch('messages/pin/clear', {
+				chatId,
+				lastId
+			});
+			void this.#store.dispatch('messages/anchors/removeChatAnchorsUpToBorder', {
+				chatId,
+				lastId
+			});
+			main_core_events.EventEmitter.emit(im_v2_const.EventType.dialog.onHistoryCleared, {
+				chatId,
+				lastId
+			});
+		}
+
+		/**
+		 * The cleanup deletes the unread rows up to the border, so the counter of the event is what the
+		 * recipient has left unread above it. Without the field - a recipient who has no counter row of
+		 * their own - only an emptied chat is known to have nothing unread left.
+		 */
+		#updateCounterAfterClear(chatId, counter, chatIsEmptyNow) {
+			if (main_core.Type.isNumber(counter)) {
+				void this.#store.dispatch('counters/setCounter', {
+					chatId,
+					counter
+				});
+			} else if (chatIsEmptyNow) {
+				void this.#store.dispatch('counters/setCounter', {
+					chatId,
+					counter: 0
+				});
+			}
+
+			// the mark is put on the chat by hand and outlives its messages, so only an emptied chat drops it
+			if (chatIsEmptyNow) {
+				void this.#store.dispatch('counters/setUnreadStatus', {
+					chatId,
+					status: false
+				});
+			}
 		}
 		#updateChatUsers(params) {
 			if (params.users) {
@@ -1502,11 +1688,29 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 	}
 
 	class SettingsPullHandler {
-		handleSettingsUpdate(params) {
+		handleSettingsUpdate(params, extra) {
 			im_v2_lib_logger.Logger.warn('SettingsPullHandler: handleSettingsUpdate', params);
-			const settingsToUpdate = {
-				...params
-			};
+
+			// The server sends a change back to its author as well, and the echo of a write of this very
+			// client carries the uuid it marked the write with.
+			const uuidManager = im_v2_lib_uuid.UuidManager.getInstance();
+			if (uuidManager.hasActionUuid(extra.action_uuid)) {
+				im_v2_lib_logger.Logger.warn('SettingsPullHandler: handleSettingsUpdate: we have this uuid, skip');
+				uuidManager.removeActionUuid(extra.action_uuid);
+				return;
+			}
+
+			// A change of another client is not an echo, but the value the user is turning right now is
+			// not on the server yet, so until it is written the local one stays.
+			const settingsToUpdate = {};
+			Object.entries(params).forEach(([settingName, value]) => {
+				if (!im_v2_provider_service_settings.SettingsService.hasUnconfirmedChange(settingName)) {
+					settingsToUpdate[settingName] = value;
+				}
+			});
+			if (Object.keys(settingsToUpdate).length === 0) {
+				return;
+			}
 			void im_v2_application_core.Core.getStore().dispatch('application/settings/set', settingsToUpdate);
 		}
 	}
@@ -1661,6 +1865,12 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		handlePinDelete(params) {
 			this.#messageHandler.handlePinDelete(params);
 		}
+		handlePersonalPinAdd(params) {
+			this.#messageHandler.handlePersonalPinAdd(params);
+		}
+		handlePersonalPinDelete(params) {
+			this.#messageHandler.handlePersonalPinDelete(params);
+		}
 		handleMessageBlockElementAppend(params) {
 			this.#messageHandler.handleMessageBlockElementAppend(params);
 		}
@@ -1696,6 +1906,12 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 		handleChatRename(params) {
 			this.#chatHandler.handleChatRename(params);
+		}
+		handleChatHistoryDeletedForSelf(params) {
+			this.#chatHandler.handleChatHistoryDeletedForSelf(params);
+		}
+		handleChatHistoryDeletedForAll(params) {
+			this.#chatHandler.handleChatHistoryDeletedForAll(params);
 		}
 		handleChatAvatar(params) {
 			this.#chatHandler.handleChatAvatar(params);
@@ -1739,8 +1955,8 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		// endregion 'desktop'
 
 		// region 'settings'
-		handleSettingsUpdate(params) {
-			this.#settingsHandler.handleSettingsUpdate(params);
+		handleSettingsUpdate(params, extra) {
+			this.#settingsHandler.handleSettingsUpdate(params, extra);
 		}
 		// endregion 'settings'
 
@@ -1893,14 +2109,15 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 		#setMessage() {
 			if (this.#params.message) {
+				const message = withKnownForwardTitle(this.#params.message, im_v2_application_core.Core.getStore());
 				if (this.#isNestedPreview()) {
 					// Nested collab preview is a message of a child chat: keep it in the collection only,
 					// without chatCollection membership, so the following messageAdd sets its read state.
-					void im_v2_application_core.Core.getStore().dispatch('messages/store', this.#params.message);
+					void im_v2_application_core.Core.getStore().dispatch('messages/store', message);
 					return;
 				}
 				void im_v2_application_core.Core.getStore().dispatch('messages/setChatCollection', {
-					messages: this.#params.message
+					messages: message
 				});
 				return;
 			}
@@ -1956,6 +2173,12 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				return;
 			}
 			im_v2_lib_logger.Logger.warn('RecentPullHandler: handleMessageAdd', params);
+			const isMetadataOnly = params.skipRecentUpdate === true;
+			const hasRecentItem = Boolean(im_v2_application_core.Core.getStore().getters['recent/get'](params.dialogId));
+			if (isMetadataOnly && hasRecentItem) {
+				this.#updateRecentMetadata(params);
+				return;
+			}
 			const newRecentItem = buildRecentItem(params);
 			recentConfig.sections.forEach(section => {
 				void im_v2_application_core.Core.getStore().dispatch('recent/setCollection', {
@@ -2001,15 +2224,37 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		handleChatPin(params) {
 			const {
 				dialogId,
-				active
+				active,
+				folderId,
+				globalPinned
 			} = params;
 			im_v2_lib_logger.Logger.warn('RecentPullHandler: handleChatPin', params);
 			const manager = new RecentUpdateManager(params);
 			manager.addToRecentCollection();
-			im_v2_application_core.Core.getStore().dispatch('recent/pin', {
-				dialogId,
-				action: active
-			});
+
+			// A field left out of the payload means that fact did not change: apply only what came.
+			if (main_core.Type.isNumber(folderId)) {
+				im_v2_application_core.Core.getStore().commit('recent/pinned/toggleInFolder', {
+					folderId,
+					dialogId: String(dialogId),
+					pinned: active
+				});
+			}
+			if (main_core.Type.isBoolean(globalPinned)) {
+				im_v2_application_core.Core.getStore().dispatch('recent/pin', {
+					dialogId,
+					action: globalPinned
+				});
+			}
+		}
+		handleChatUnread(params) {
+			im_v2_lib_logger.Logger.warn('RecentPullHandler: handleChatUnread', params);
+
+			// the server marks only a chat that has a recent row, so the event of a mark carries the row it holds
+			if (!params.active) {
+				return;
+			}
+			new RecentUpdateManager(params).addToRecentCollection();
 		}
 		handleChatHide(params) {
 			const {
@@ -2094,6 +2339,38 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			}
 			manager.addToRecentCollection();
 		}
+		handleChatHistoryDeletedForSelf(params) {
+			im_v2_lib_logger.Logger.warn('RecentPullHandler: handleChatHistoryDeletedForSelf', params);
+			this.#deleteClearedChatFromRecent(params.dialogId, params.lastId);
+		}
+		handleChatHistoryDeletedForAll(params) {
+			im_v2_lib_logger.Logger.warn('RecentPullHandler: handleChatHistoryDeletedForAll', params);
+			this.#deleteClearedChatFromRecent(params.dialogId, params.lastId);
+		}
+
+		// lastId is the border the server cleared up to. Which row survives it - the one of a message that
+		// arrived above the border, or of a message still being sent, whose id is not a number yet - is the
+		// rule of the model, the one place every collection reads it from. The border is left with the
+		// model either way - a list request that started before the cleanup answers with the removed
+		// message, and without the border it would put the chat back or downgrade the row it kept.
+		#deleteClearedChatFromRecent(dialogId, lastId) {
+			void im_v2_application_core.Core.getStore().dispatch('recent/clearHistory', {
+				dialogId,
+				lastId
+			});
+		}
+		#updateRecentMetadata(params) {
+			const fields = {
+				lastActivityDate: params.dateLastActivity
+			};
+			if (params.message.chatId === params.chatId) {
+				fields.ownMessageId = params.message.id;
+			}
+			void im_v2_application_core.Core.getStore().dispatch('recent/update', {
+				dialogId: params.dialogId,
+				fields
+			});
+		}
 		#deleteLastMessage(dialogId, newLastMessage) {
 			const lastMessageWasDeleted = Boolean(newLastMessage);
 			if (lastMessageWasDeleted) {
@@ -2125,193 +2402,12 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 	}
 
-	class RecentUnreadUpdateManager extends RecentUpdateManager {
-		addItemToCollection(sections, recentItem, parentChatId) {
-			sections.forEach(recentSection => {
-				void im_v2_application_core.Core.getStore().dispatch('recent/setUnreadCollection', {
-					type: recentSection,
-					items: [recentItem],
-					parentChatId
-				});
-			});
-		}
-	}
-
-	class RecentUnreadPullHandler {
-		getModuleId() {
-			return 'im';
-		}
-		handleMessage(params, extra) {
-			this.handleMessageAdd(params, extra);
-		}
-		handleMessageChat(params, extra) {
-			this.handleMessageAdd(params, extra);
-		}
-		handleReadAllChats() {
-			im_v2_lib_unreadMode.UnreadModeManager.removeAllClosedChats();
-		}
-		handleReadAllChatsByRecentSection(params) {
-			const {
-				recentSection,
-				parentChatId
-			} = params;
-			const preparedParentChatId = im_v2_lib_chat.ChatManager.prepareParentChatId(parentChatId);
-			im_v2_lib_unreadMode.UnreadModeManager.removeClosedChats(recentSection, preparedParentChatId);
-		}
-		handleReadMessageChat(params) {
-			const {
-				dialogId,
-				chatId,
-				unread,
-				counter,
-				recentConfig,
-				parentChatId
-			} = params;
-			const shouldRemoveParentChat = !this.#isParentChatOpen(parentChatId) && !this.#hasParentChatCounters(parentChatId);
-			if (shouldRemoveParentChat) {
-				this.#removeParentChat(parentChatId);
-			}
-			const shouldRemoveChat = !this.#isChatOpen(dialogId) && !this.#hasChatCounters(chatId, counter, unread);
-			if (shouldRemoveChat) {
-				this.#removeChat(recentConfig.sections, dialogId, parentChatId);
-			}
-		}
-		handleChatUnread(params) {
-			im_v2_lib_logger.Logger.warn('RecentUnreadPullHandler: handleChatUnread', params);
-			const {
-				muted,
-				active,
-				dialogId,
-				recentConfig,
-				parentChatId
-			} = params;
-			const shouldRemoveParentChat = !this.#hasParentChatCounters(parentChatId) && !this.#isParentChatOpen(parentChatId);
-			if (shouldRemoveParentChat) {
-				this.#removeParentChat(parentChatId);
-			}
-			const shouldAddChat = active && !muted;
-			if (shouldAddChat) {
-				const manager = new RecentUnreadUpdateManager(params);
-				manager.addToRecentCollection();
-				this.#addParentToRecentCollection(parentChatId, params);
-				return;
-			}
-			const shouldRemoveChat = !this.#isChatOpen(dialogId);
-			if (shouldRemoveChat) {
-				this.#removeChat(recentConfig.sections, dialogId, parentChatId);
-			}
-		}
-		handleChatMuteNotify(params) {
-			const {
-				muted,
-				unread,
-				recentConfig,
-				dialogId,
-				counter,
-				chatId,
-				parentChatId
-			} = params;
-			const shouldRemoveParentChat = muted && !this.#isParentChatOpen(parentChatId);
-			if (shouldRemoveParentChat) {
-				this.#removeParentChat(parentChatId);
-			}
-			const shouldAddChat = !muted && this.#hasChatCounters(chatId, counter, unread);
-			if (shouldAddChat) {
-				const manager = new RecentUnreadUpdateManager(params);
-				manager.addToRecentCollection();
-				this.#addParentToRecentCollection(parentChatId, params);
-				return;
-			}
-			const shouldRemoveChat = muted && !this.#isChatOpen(dialogId);
-			if (shouldRemoveChat) {
-				this.#removeChat(recentConfig.sections, dialogId, parentChatId);
-			}
-		}
-		handleMessageAdd(params, extra) {
-			const {
-				recentConfig,
-				counter,
-				chatId,
-				userBlockChat
-			} = params;
-			const chatMuteMap = userBlockChat[chatId];
-			const isMuted = chatMuteMap[im_v2_application_core.Core.getUserId()] === true;
-			im_v2_lib_logger.Logger.warn('UnreadRecentPullHandler: handleMessageAdd', params);
-			const manager = new NewMessageManager(params, extra);
-			const parentChatId = manager.getParentChatId();
-			const recentManager = new RecentUnreadUpdateManager(params);
-			const hasCounter = counter > 0 && !main_core.Type.isUndefined(counter);
-			const shouldAddChat = hasCounter && !isMuted && manager.isUserInChat();
-			if (shouldAddChat) {
-				const newRecentItem = buildRecentItem(params);
-				recentManager.addItemToCollection(recentConfig.sections, newRecentItem, parentChatId);
-			}
-			const shouldAddParentChat = parentChatId > 0 && shouldAddChat;
-			if (shouldAddParentChat) {
-				this.#addParentToRecentCollection(parentChatId, params);
-			}
-		}
-		#getParentRecentItem(parentChatId) {
-			const parentDialogId = this.#getParentDialogId(parentChatId);
-			return im_v2_application_core.Core.getStore().getters['recent/get'](parentDialogId);
-		}
-		#isChatOpen(dialogId) {
-			return im_v2_application_core.Core.getStore().getters['application/isChatOpen'](dialogId);
-		}
-		#isParentChatOpen(parentChatId) {
-			const parentDialogId = this.#getParentDialogId(parentChatId);
-			return this.#isChatOpen(parentDialogId);
-		}
-		#hasChatCounters(chatId, counter, unread) {
-			const childrenCounter = im_v2_application_core.Core.getStore().getters['counters/getChildrenTotalCounter'](chatId);
-			const totalCounter = counter + childrenCounter;
-			return totalCounter > 0 || unread;
-		}
-		#hasParentChatCounters(parentChatId) {
-			const parentChildrenCounter = im_v2_application_core.Core.getStore().getters['counters/getChildrenTotalCounter'](parentChatId);
-			const parentCounter = im_v2_application_core.Core.getStore().getters['counters/getTotalCounterByIds']([parentChatId]);
-			const parentTotalCounter = parentChildrenCounter + parentCounter;
-			return parentTotalCounter > 0;
-		}
-		#addParentToRecentCollection(chatId, params) {
-			const parentRecentSections = this.#getParentSections(chatId);
-			const parentRecentItem = this.#getParentRecentItem(chatId);
-			const parentChatId = this.#getParentChatId(chatId);
-			const manager = new RecentUnreadUpdateManager(params);
-			manager.addItemToCollection(parentRecentSections, parentRecentItem, parentChatId);
-		}
-		#removeParentChat(parentChatId) {
-			const parentRecentSections = this.#getParentSections(parentChatId);
-			const parentDialogId = this.#getParentDialogId(parentChatId);
-			im_v2_lib_unreadMode.UnreadModeManager.removeDialogIdBySections({
-				recentSections: parentRecentSections,
-				dialogId: parentDialogId
-			});
-		}
-		#removeChat(recentSections, dialogId, parentChatId) {
-			im_v2_lib_unreadMode.UnreadModeManager.removeDialogIdBySections({
-				recentSections,
-				dialogId,
-				parentChatId
-			});
-		}
-		#getParentDialogId(parentChatId) {
-			const {
-				dialogId
-			} = im_v2_application_core.Core.getStore().getters['chats/getByChatId'](parentChatId, true);
-			return dialogId;
-		}
-		#getParentSections(parentChatId) {
-			return im_v2_application_core.Core.getStore().getters['counters/getRecentSectionsByChatId'](parentChatId);
-		}
-		#getParentChatId(chatId) {
-			const {
-				parentChatId
-			} = im_v2_application_core.Core.getStore().getters['chats/getByChatId'](chatId);
-			return parentChatId;
-		}
-	}
-
+	// The rule itself belongs to the folder registry (recent/folders/getVisibleList), and the pushed folder
+	// is not in the registry yet: both sides of the comparison below go through one function here, so the
+	// two readings cannot drift apart. A folder carrying neither field is visible.
+	const isFolderVisible = folder => {
+		return Boolean(folder) && !folder.hiddenBySystem && !folder.hiddenByUser;
+	};
 	class FolderPullHandler {
 		getModuleId() {
 			return 'im';
@@ -2322,6 +2418,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 		handleFolderUpdate(params) {
 			im_v2_lib_logger.Logger.warn('FolderPullHandler: handleFolderUpdate', params);
+			this.#handleVisibilityLoss(params.folder);
 			void im_v2_application_core.Core.getStore().dispatch('recent/folders/update', params.folder);
 		}
 		handleFolderDelete(params) {
@@ -2331,7 +2428,15 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				id: params.folderId
 			});
 		}
-		handleFolderSort(params) {
+		handleFolderSort(params, extra) {
+			// the client that sorted has already applied the order on its own; its echo comes back later
+			// than the next gesture and carries the order that was canonical at the time of its request
+			const uuidManager = im_v2_lib_uuid.UuidManager.getInstance();
+			if (uuidManager.hasActionUuid(extra.action_uuid)) {
+				im_v2_lib_logger.Logger.warn('FolderPullHandler: handleFolderSort: we have this uuid, skip');
+				uuidManager.removeActionUuid(extra.action_uuid);
+				return;
+			}
 			im_v2_lib_logger.Logger.warn('FolderPullHandler: handleFolderSort', params);
 			void im_v2_application_core.Core.getStore().dispatch('recent/folders/sort', params.folderIds);
 		}
@@ -2342,6 +2447,19 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		handleFolderChatDelete(params) {
 			im_v2_lib_logger.Logger.warn('FolderPullHandler: handleFolderChatDelete', params);
 			void im_v2_application_core.Core.getStore().dispatch('recent/folders/update', params.folder);
+		}
+
+		// The same event carries a rename, a new composition and an added chat, so the leave is bound to the
+		// transition and not to the fact of an update: reading a folder must not throw the person out of it
+		// when someone renames it. The comparison runs before the model is written - afterwards the previous
+		// state is gone, and the folder is needed in place to resolve its layout. A stored folder that is
+		// visible carries neither field, so the payload alone answers what the merge would give.
+		#handleVisibilityLoss(folder) {
+			const storedFolder = im_v2_application_core.Core.getStore().getters['recent/folders/getById'](folder.id);
+			if (!isFolderVisible(storedFolder) || isFolderVisible(folder)) {
+				return;
+			}
+			im_v2_lib_folder.FolderManager.handleOpenedFolder(folder.id);
 		}
 	}
 
@@ -2603,6 +2721,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 		handleFileDelete(params) {
 			im_v2_lib_playback.PlaybackService.getInstanceIfCreated()?.handleFileDeleted(params.fileId);
+			im_v2_lib_playback.PlaybackQueue.getInstanceIfCreated()?.handleFileDeleted(params.fileId);
 			const chatId = main_core.Type.isNumber(params.chatId) ? params.chatId : Number.parseInt(params.chatId, 10);
 			if (!this.isSidebarInited(chatId)) {
 				return;
@@ -2682,6 +2801,12 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 		// endregion
 
+		handleChatHistoryDeletedForSelf(params) {
+			this.#clearSidebar(params.chatId, params.lastId);
+		}
+		handleChatHistoryDeletedForAll(params) {
+			this.#clearSidebar(params.chatId, params.lastId);
+		}
 		deleteUnreadSupportChats(params) {
 			const notCounter = params.counter === 0;
 			if (notCounter) {
@@ -2728,6 +2853,18 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 		getMembersCountFromStore(chatId) {
 			return this.store.getters['sidebar/members/getSize'](chatId);
+		}
+
+		// lastId is the border the server cleared up to: what hangs off a message that arrived above it
+		// stays in the panels, the way the server keeps those rows. What the panels never loaded of that
+		// remainder is newer than everything they hold, so paging further down does not reach it - the
+		// chat goes off the inited list instead, and the panels ask for their first page again.
+		#clearSidebar(chatId, lastId) {
+			void this.store.dispatch('sidebar/clear', {
+				chatId,
+				lastId
+			});
+			void this.store.dispatch('sidebar/resetInited', chatId);
 		}
 	}
 
@@ -2836,16 +2973,25 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			const {
 				notify,
 				message,
-				dialogId
+				dialogId,
+				chatId,
+				recentConfig,
+				chat: rawChats
 			} = params;
 			const messageParams = message?.params;
 			const isNotificationDisabled = !notify || messageParams?.NOTIFY === 'N';
 			if (isNotificationDisabled) {
 				return false;
 			}
-			const {
-				isMuted
-			} = this.store.getters['chats/get'](dialogId, true);
+
+			// The sections come from the push: the counters learn them one handler later than this decision.
+			const chat = this.store.getters['chats/get'](dialogId, true);
+			const isMuted = im_v2_lib_mute.MuteManager.isMutedByChatFields({
+				chatId,
+				isMuted: chat.isMuted,
+				parentChatId: rawChats?.[chatId]?.parent_chat_id ?? chat.parentChatId,
+				recentSections: recentConfig.sections
+			});
 			return !this.#isUserDnd() && !isMuted;
 		}
 		#isUserDnd() {
@@ -2943,16 +3089,20 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				chatId,
 				counter,
 				userBlockChat,
-				recentConfig
+				recentConfig,
+				isNonAnswered
 			} = params;
 			const chatMuteMap = userBlockChat[chatId];
 			const isMuted = chatMuteMap[im_v2_application_core.Core.getUserId()] === true;
 			const isMarkedAsUnread = im_v2_application_core.Core.getStore().getters['counters/getUnreadStatus'](chatId);
+
+			// setCounters merges the item with the stored one, so an omitted flag would keep its old value
 			const counterItem = {
 				chatId,
 				counter,
 				isMarkedAsUnread,
 				isMuted,
+				isNonAnswered: isNonAnswered ?? false,
 				parentChatId: manager.getParentChatId(),
 				recentSections: recentConfig.sections
 			};
@@ -3012,13 +3162,17 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				active,
 				muted,
 				parentChatId,
-				recentConfig
+				recentConfig,
+				isNonAnswered
 			} = params;
+
+			// the clearing point sends this event without the flag, and its absence is what takes the indicator away
 			const counterItem = {
 				chatId,
 				counter,
 				isMarkedAsUnread: active,
 				isMuted: muted,
+				isNonAnswered: isNonAnswered ?? false,
 				parentChatId,
 				recentSections: recentConfig.sections
 			};
@@ -3092,12 +3246,23 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			} = params;
 			im_v2_lib_counter.CounterManager.clearCountersByRecentType(recentSection, parentChatId);
 		}
+
+		// The event is sent from two scopes - the threads of a parent and its whole subtree - and by the
+		// id of the parent alone they are indistinguishable. `chatTypes` names the set the server limited
+		// its clearing to; without it the server narrowed nothing and neither do we.
+		//
+		// The types are passed on as they came: a chat carries the very same value in its `type`, both
+		// being `Chat::getType()` of the server. There is no vocabulary to translate between, and a table
+		// of pairs would be worse than none - an entity type of its own becomes an extended type of its
+		// own (`TASKS_TASK` is the `tasksTask` of a task chat), so no closed list can stay complete.
 		handleReadChildren(params) {
 			const {
-				chatId
+				chatId,
+				chatTypes
 			} = params;
 			void im_v2_application_core.Core.getStore().dispatch('counters/clearByParentId', {
-				parentChatId: chatId
+				parentChatId: chatId,
+				chatTypes
 			});
 		}
 	}
@@ -3192,6 +3357,108 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 	}
 
+	class ScheduledMessagePullHandler {
+		#service = null;
+		getModuleId() {
+			return 'im';
+		}
+		handleScheduledMessageCreate(params, extra) {
+			im_v2_lib_logger.Logger.warn('ScheduledMessagePullHandler: handleScheduledMessageCreate', params);
+			if (this.#isOwnEcho(extra)) {
+				return;
+			}
+			const {
+				scheduledMessage
+			} = params;
+			void im_v2_application_core.Core.getStore().dispatch('scheduledMessages/setPresence', {
+				chatId: scheduledMessage.chatId,
+				hasScheduled: true
+			});
+			if (!this.#isChatLoaded(scheduledMessage.chatId)) {
+				return;
+			}
+			void im_v2_application_core.Core.getStore().dispatch('scheduledMessages/add', {
+				chatId: scheduledMessage.chatId,
+				scheduledMessage
+			});
+		}
+		handleScheduledMessageUpdate(params, extra) {
+			im_v2_lib_logger.Logger.warn('ScheduledMessagePullHandler: handleScheduledMessageUpdate', params);
+			if (this.#isOwnEcho(extra)) {
+				return;
+			}
+			this.#updateLoadedItem(params.scheduledMessage);
+		}
+
+		// the server sends it on its own when a moment passes unsent, so there is no echo of ours to skip
+		handleScheduledMessagesStatusUpdate(params) {
+			im_v2_lib_logger.Logger.warn('ScheduledMessagePullHandler: handleScheduledMessagesStatusUpdate', params);
+			params.scheduledMessages.forEach(scheduledMessage => {
+				this.#updateLoadedItem(scheduledMessage);
+			});
+		}
+		handleScheduledMessageDelete(params, extra) {
+			im_v2_lib_logger.Logger.warn('ScheduledMessagePullHandler: handleScheduledMessageDelete', params);
+			if (this.#isOwnEcho(extra)) {
+				return;
+			}
+			const {
+				scheduledMessageId
+			} = params;
+			const chatId = this.#getLoadedChatId();
+			if (!this.#hasItem(chatId, scheduledMessageId)) {
+				this.#refreshPresenceOfChatsWithScheduled();
+				return;
+			}
+			void im_v2_application_core.Core.getStore().dispatch('scheduledMessages/delete', {
+				chatId,
+				id: scheduledMessageId
+			}).then(() => this.#getService().refreshPresenceAfterRemoval(chatId));
+		}
+
+		// the delete event carries no chatId, so every chat known to have scheduled messages is checked again
+		#refreshPresenceOfChatsWithScheduled() {
+			im_v2_application_core.Core.getStore().getters['scheduledMessages/getChatIdsWithScheduled'].forEach(chatId => {
+				void this.#getService().refreshPresence(chatId);
+			});
+		}
+		#getService() {
+			this.#service = this.#service ?? new im_v2_provider_service_scheduledMessage.ScheduledMessageService();
+			return this.#service;
+		}
+		#updateLoadedItem(scheduledMessage) {
+			const {
+				id,
+				chatId
+			} = scheduledMessage;
+			if (!this.#isChatLoaded(chatId) || !this.#hasItem(chatId, id)) {
+				return;
+			}
+			void im_v2_application_core.Core.getStore().dispatch('scheduledMessages/update', {
+				chatId,
+				scheduledMessage
+			});
+		}
+		#isOwnEcho(extra) {
+			const uuidManager = im_v2_lib_uuid.UuidManager.getInstance();
+			if (!uuidManager.hasActionUuid(extra.action_uuid)) {
+				return false;
+			}
+			im_v2_lib_logger.Logger.warn('ScheduledMessagePullHandler: we have this uuid, skip');
+			uuidManager.removeActionUuid(extra.action_uuid);
+			return true;
+		}
+		#isChatLoaded(chatId) {
+			return this.#getLoadedChatId() === chatId;
+		}
+		#getLoadedChatId() {
+			return im_v2_application_core.Core.getStore().getters['scheduledMessages/getOpenedChatId'];
+		}
+		#hasItem(chatId, id) {
+			return Boolean(im_v2_application_core.Core.getStore().getters['scheduledMessages/getById'](chatId, id));
+		}
+	}
+
 	exports.AnchorPullHandler = AnchorPullHandler;
 	exports.BasePullHandler = BasePullHandler;
 	exports.CounterPullHandler = CounterPullHandler;
@@ -3201,9 +3468,9 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 	exports.OnlinePullHandler = OnlinePullHandler;
 	exports.PromotionPullHandler = PromotionPullHandler;
 	exports.RecentPullHandler = RecentPullHandler;
-	exports.RecentUnreadPullHandler = RecentUnreadPullHandler;
+	exports.ScheduledMessagePullHandler = ScheduledMessagePullHandler;
 	exports.SidebarPullHandler = SidebarPullHandler;
 	exports.StickersPullHandler = StickersPullHandler;
 
-})(this.BX.Messenger.v2.Provider.Pull = this.BX.Messenger.v2.Provider.Pull || {}, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.Event, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI.Accessibility, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.SidePanel, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Provider.Pull = this.BX.Messenger.v2.Provider.Pull || {}, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.Event, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI.Accessibility, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.SidePanel, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service);
 //# sourceMappingURL=registry.bundle.js.map

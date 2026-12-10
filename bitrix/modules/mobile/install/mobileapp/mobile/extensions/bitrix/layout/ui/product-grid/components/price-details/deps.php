@@ -2,8 +2,9 @@
 
 return [
 	'extensions' => [
-		'loc',
 		'apptheme',
 		'layout/ui/money',
+		'loc',
+		'tokens',
 	],
 ];

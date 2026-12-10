@@ -136,72 +136,13 @@ else
 	$arMenuApps = array();
 	if (CModule::IncludeModule("rest"))
 	{
-		$arUserGroupCode = $USER->GetAccessCodes();
-		$numLocalApps = 0;
-
-		$dbApps = \Bitrix\Rest\AppTable::getList(array(
-			'order' => array("ID" => "ASC"),
-			'filter' => array(
-				"=ACTIVE" => \Bitrix\Rest\AppTable::ACTIVE,
-				"=MOBILE" => \Bitrix\Rest\AppTable::ACTIVE
-			),
-			'select' => array(
-				'ID', 'STATUS', 'ACCESS', 'MENU_NAME' => 'LANG.MENU_NAME', 'MENU_NAME_DEFAULT' => 'LANG_DEFAULT.MENU_NAME', 'MENU_NAME_LICENSE' => 'LANG_LICENSE.MENU_NAME'
-			)
-		));
-		
-		while ($arApp = $dbApps->fetch())
+		foreach ((new \Bitrix\Rest\Public\Provider\MenuApplicationProvider())->getForMobile((int)$USER->GetID()) as $app)
 		{
-			if ($arApp["STATUS"] == \Bitrix\Rest\AppTable::STATUS_LOCAL)
-			{
-				$numLocalApps++;
-			}
-
-			$lang = in_array(LANGUAGE_ID, array("ru", "en", "de")) ? LANGUAGE_ID : LangSubst(LANGUAGE_ID);
-			if ($arApp["MENU_NAME"] <> '' || $arApp['MENU_NAME_DEFAULT'] <> '' || $arApp['MENU_NAME_LICENSE'] <> '')
-			{
-				$appRightAvailable = false;
-				if (\CRestUtil::isAdmin())
-				{
-					$appRightAvailable = true;
-				}
-				elseif (!empty($arApp["ACCESS"]))
-				{
-					$rights = explode(",", $arApp["ACCESS"]);
-					foreach ($rights as $rightID)
-					{
-						if (in_array($rightID, $arUserGroupCode))
-						{
-							$appRightAvailable = true;
-							break;
-						}
-					}
-				}
-				else
-				{
-					$appRightAvailable = true;
-				}
-
-				if ($appRightAvailable)
-				{
-					$appName = $arApp["MENU_NAME"];
-
-					if ($appName == '')
-					{
-						$appName = $arApp['MENU_NAME_DEFAULT'];
-					}
-					if ($appName == '')
-					{
-						$appName = $arApp['MENU_NAME_LICENSE'];
-					}
-
-					$arMenuApps[] = Array(
-						"name" => htmlspecialcharsbx($appName),
-						"id" => $arApp["ID"],
-						"url" => "/mobile/marketplace/?id=" . $arApp["ID"],
-					);
-				}
-			}
+			$arMenuApps[] = [
+				'name' => htmlspecialcharsbx($app->menuName),
+				'id' => $app->id,
+				'url' => '/mobile/marketplace/?id=' . $app->id,
+			];
 		}
 	}
 

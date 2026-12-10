@@ -21,6 +21,9 @@ use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
 use Bitrix\Note\Internal\Service\Collection\CollectionRestoreService;
 use Bitrix\Note\Internal\Service\Document\Position\PositionCalculator;
 use Bitrix\Note\Internal\Service\History\EventLogService;
+use Bitrix\Note\Internal\Service\PersonalList\PersonalListAudienceResolver;
+use Bitrix\Note\Internal\Service\PersonalList\PersonalListsNotifier;
+use Bitrix\Note\Internal\Service\Search\SearchCache;
 use Bitrix\Note\Internal\Service\Search\SearchIndexService;
 
 class RestoreDocumentCommand extends AbstractCommand
@@ -36,6 +39,7 @@ class RestoreDocumentCommand extends AbstractCommand
 	private readonly DomainEventPublisher $eventPublisher;
 	private readonly EventLogService $eventLogService;
 	private readonly BacklinkLifecycleNotifier $backlinkNotifier;
+	private readonly PersonalListAudienceResolver $personalListAudienceResolver;
 
 	public function __construct(
 		int $id,
@@ -49,6 +53,7 @@ class RestoreDocumentCommand extends AbstractCommand
 		?DomainEventPublisher $eventPublisher = null,
 		?EventLogService $eventLogService = null,
 		?BacklinkLifecycleNotifier $backlinkNotifier = null,
+		?PersonalListAudienceResolver $personalListAudienceResolver = null,
 	)
 	{
 		$this->id = $id;
@@ -63,6 +68,7 @@ class RestoreDocumentCommand extends AbstractCommand
 		$this->eventPublisher = $eventPublisher ?? new DomainEventPublisher();
 		$this->eventLogService = $eventLogService ?? new EventLogService();
 		$this->backlinkNotifier = $backlinkNotifier ?? new BacklinkLifecycleNotifier();
+		$this->personalListAudienceResolver = $personalListAudienceResolver ?? new PersonalListAudienceResolver();
 	}
 
 	protected function execute(): Result
@@ -112,6 +118,7 @@ class RestoreDocumentCommand extends AbstractCommand
 			'UPDATED_AT' => new DateTime(),
 			'UPDATED_BY' => $this->userId,
 		]);
+		SearchCache::invalidateAll();
 
 		// Best-effort: a failure to log the event must not undo an already-restored document.
 		if (Configuration::isActivityEnabled())
@@ -178,10 +185,21 @@ class RestoreDocumentCommand extends AbstractCommand
 			'parentId' => $parentId,
 			'position' => $position,
 			'title' => $title,
+			'emoji' => $restored?->getEmoji(),
 			'hasChildren' => $hasChildren,
 		];
 
-		$pushService->notifyDocumentGrantees(
+		$audience = PersonalListsNotifier::resolveAudience(function () use ($documentId, $collectionId): array {
+			$subtreeIds = $this->repository->getSubtreeIds(
+				$documentId,
+				$collectionId,
+				limit: PersonalListAudienceResolver::DOCUMENT_LIMIT + 1,
+			);
+
+			return $this->personalListAudienceResolver->forTargets($collectionId, $subtreeIds ?: [$documentId], false);
+		});
+		$notifier = new PersonalListsNotifier($pushService);
+		$granteeDelivery = $pushService->resolveGranteeDelivery(
 			$collectionId,
 			[$documentId],
 			$initiatorUserId,
@@ -190,10 +208,20 @@ class RestoreDocumentCommand extends AbstractCommand
 		);
 
 		$pushService->dispatchAfterCommit(static function () use (
-			$pushService, $collectionId, $documentId, $payload, $initiatorUserId,
+			$pushService, $collectionId, $documentId, $payload, $initiatorUserId, $notifier, $audience, $granteeDelivery,
 		): void {
-			$pushService->sendToCollection($collectionId, 'documentRestore', $payload, $initiatorUserId);
-			$pushService->sendToDocument($documentId, 'documentRestore', $payload, $initiatorUserId);
+			$flag = $notifier->notifyOwners($audience, $collectionId) ? ['ownersNotified' => true] : [];
+
+			$pushService->sendToCollection($collectionId, 'documentRestore', $payload + $flag, $initiatorUserId);
+			$pushService->sendToDocument($documentId, 'documentRestore', $payload + $flag, $initiatorUserId);
+			if ($granteeDelivery !== null)
+			{
+				$pushService->sendToUserChannels(
+					$granteeDelivery['userIds'],
+					'documentRestore',
+					$granteeDelivery['payload'] + $flag,
+				);
+			}
 		});
 	}
 }

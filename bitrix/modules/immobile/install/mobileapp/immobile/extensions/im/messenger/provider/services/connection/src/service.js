@@ -20,6 +20,9 @@ jn.define('im/messenger/provider/services/connection/service', (require, exports
 	 */
 	class ConnectionService
 	{
+		/** @type {ConnectionStatus.online|ConnectionStatus.offline|null} */
+		#previousStatus = null;
+
 		/**
 		 * @param {object} [options]
 		 * @param {object} [options.device]
@@ -111,11 +114,18 @@ jn.define('im/messenger/provider/services/connection/service', (require, exports
 			switch (status)
 			{
 				case ConnectionStatus.online:
+					if (this.#isTransitionToOnline())
+					{
+						this.#bumpConnectionGeneration();
+					}
+
 					serviceLocator.get('core').setAppStatus(AppStatus.networkWaiting, false);
+					this.#previousStatus = status;
 					break;
 
 				case ConnectionStatus.offline:
 					serviceLocator.get('core').setAppStatus(AppStatus.networkWaiting, true);
+					this.#previousStatus = status;
 					break;
 
 				default:
@@ -124,6 +134,27 @@ jn.define('im/messenger/provider/services/connection/service', (require, exports
 			}
 
 			this.eventEmitter.emit(STATUS_CHANGED_EVENT, [status]);
+		}
+
+		/**
+		 * The first status of the start and a repeated online are not a transition.
+		 *
+		 * @return {boolean}
+		 */
+		#isTransitionToOnline()
+		{
+			return this.#previousStatus !== null && this.#previousStatus !== ConnectionStatus.online;
+		}
+
+		/**
+		 * Runs before the subscribers of statusChanged, so a request deferred by whenOnline is sent
+		 * with the new generation already.
+		 */
+		#bumpConnectionGeneration()
+		{
+			serviceLocator.get('core').getStore().dispatch('applicationModel/bumpConnectionGeneration')
+				.catch((error) => Logger.error('ConnectionService: bumpConnectionGeneration error', error))
+			;
 		}
 	}
 

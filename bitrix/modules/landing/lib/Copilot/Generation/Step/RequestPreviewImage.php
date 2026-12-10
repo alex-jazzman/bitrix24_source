@@ -24,6 +24,7 @@ use Bitrix\Landing\Rights;
 
 class RequestPreviewImage extends RequestSingle
 {
+	private const DATA_DEADLINE_KEY = 'previewImageDeadline';
 	private const DATA_RETRY_COUNT_KEY = 'previewImageRetryCount';
 	private const MAX_RETRY_ATTEMPTS = 1;
 	private const TIMEOUT_ERROR_MESSAGE = 'timeout waiting AI preview image response';
@@ -43,7 +44,10 @@ class RequestPreviewImage extends RequestSingle
 
 		if (
 			isset($this->request)
-			&& $this->request->isTimeIsOver()
+			&& (
+				$this->request->isTimeIsOver()
+				|| ($this->isWaitBudgetExpired() && !$this->request->isReceived() && !$this->request->isApplied())
+			)
 		)
 		{
 			$this->markTimedOutRequestAsError();
@@ -51,7 +55,13 @@ class RequestPreviewImage extends RequestSingle
 
 		if (!isset($this->request))
 		{
-			$this->request = $this->sendPreviewRequest();
+			$waitBudget = $this->getWaitBudgetSeconds();
+			if ($waitBudget !== null)
+			{
+				$this->generation->setData(self::DATA_DEADLINE_KEY, time() + $waitBudget);
+				$this->changed = true;
+			}
+			$this->sendFirstPreviewRequest();
 
 			return true;
 		}
@@ -431,9 +441,19 @@ class RequestPreviewImage extends RequestSingle
 		;
 	}
 
+	protected function createRequest(): Request
+	{
+		return new Request($this->generation->getId(), $this->stepId);
+	}
+
+	protected function getLog(): Log
+	{
+		return new Log($this->generation->getId());
+	}
+
 	protected function sendPreviewRequest(): Request
 	{
-		$request = new Request($this->generation->getId(), $this->stepId);
+		$request = $this->createRequest();
 		$prompt = $this->getPrompt();
 		if (Log::isEnabled())
 		{
@@ -453,6 +473,47 @@ class RequestPreviewImage extends RequestSingle
 		}
 
 		return $request;
+	}
+
+	/**
+	 * A preview is optional for the site: only the spent quota stops the generation here, and a failure
+	 * that cannot be recorded, because the step would have no request to finish with.
+	 */
+	private function sendFirstPreviewRequest(): void
+	{
+		try
+		{
+			$this->request = $this->sendPreviewRequest();
+		}
+		catch (GenerationException $exception)
+		{
+			if ($this->isQuotaExhaustionFatal() && $exception->getErrorCode() === GenerationErrors::requestQuotaExceeded)
+			{
+				throw $exception;
+			}
+
+			$this->finishWithoutSending($exception);
+		}
+	}
+
+	protected function isQuotaExhaustionFatal(): bool
+	{
+		return true;
+	}
+
+	private function finishWithoutSending(GenerationException $exception): void
+	{
+		$request = $this->createRequest();
+		$error = Error::createError(Errors::requestFail);
+		$error->message .= ': ' . $exception->getMessage();
+		if (!$request->saveError($error))
+		{
+			throw $exception;
+		}
+
+		$this->getLog()->add('AI request: preview image was not sent: ' . $exception->getMessage());
+		$this->request = $request;
+		$this->finishWithoutPreview();
 	}
 
 	private function markTimedOutRequestAsError(): void
@@ -488,8 +549,13 @@ class RequestPreviewImage extends RequestSingle
 			$this->request = $this->sendPreviewRequest();
 			$failedRequest->setDeleted();
 		}
-		catch (GenerationException)
+		catch (GenerationException $exception)
 		{
+			if (isset($exception->getParams()['companyQuotaError']))
+			{
+				throw $exception;
+			}
+
 			$this->request = $failedRequest;
 			$this->finishWithoutPreview();
 		}
@@ -522,9 +588,21 @@ class RequestPreviewImage extends RequestSingle
 		$this->changed = true;
 	}
 
+	protected function getWaitBudgetSeconds(): ?int
+	{
+		return null;
+	}
+
+	private function isWaitBudgetExpired(): bool
+	{
+		$deadline = $this->generation->getData(self::DATA_DEADLINE_KEY);
+
+		return is_int($deadline) && time() >= $deadline;
+	}
+
 	private function canRetryPreviewRequest(): bool
 	{
-		return $this->getPreviewRetryCount() < self::MAX_RETRY_ATTEMPTS;
+		return !$this->isWaitBudgetExpired() && $this->getPreviewRetryCount() < self::MAX_RETRY_ATTEMPTS;
 	}
 
 	private function getPreviewRetryCount(): int
@@ -540,5 +618,6 @@ class RequestPreviewImage extends RequestSingle
 	private function resetPreviewRetryCount(): void
 	{
 		$this->generation->deleteData(self::DATA_RETRY_COUNT_KEY);
+		$this->generation->deleteData(self::DATA_DEADLINE_KEY);
 	}
 }

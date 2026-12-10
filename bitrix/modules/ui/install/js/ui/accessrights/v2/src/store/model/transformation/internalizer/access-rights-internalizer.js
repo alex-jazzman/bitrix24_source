@@ -20,6 +20,8 @@ export type ExternalAccessRightSection = {
 	sectionIcon: ?any,
 	rights: ExternalAccessRightItem[],
 	action: ?ExternalAccessRightSectionAction,
+	isReadOnly?: any,
+	readOnlyHint?: any,
 };
 
 export type ExternalAccessRightSectionAction = {
@@ -56,9 +58,12 @@ export type ExternalAccessRightItem = {
 
 	iconClass: ?any,
 	isClickable: ?any,
+	isValueClickable: ?any,
 	isDeletable: ?any,
 	isNew: ?any,
 	isModified: ?any,
+	isLocked: ?any,
+	lockHint: ?any,
 };
 
 export type ExternalVariable = {
@@ -118,6 +123,8 @@ export class AccessRightsInternalizer implements Transformer<ExternalAccessRight
 			isExpanded: true,
 			isShown: true,
 			action: this.#internalizeExternalSectionAction(externalSection.action),
+			isReadOnly: Type.isBoolean(externalSection.isReadOnly) ? externalSection.isReadOnly : false,
+			readOnlyHint: Type.isStringFilled(externalSection.readOnlyHint) ? externalSection.readOnlyHint : null,
 		};
 
 		for (const externalItem of externalSection.rights)
@@ -195,9 +202,12 @@ export class AccessRightsInternalizer implements Transformer<ExternalAccessRight
 
 			iconClass: Type.isStringFilled(externalItem.iconClass) ? externalItem.iconClass : null,
 			isClickable: Type.isBoolean(externalItem.isClickable) ? externalItem.isClickable : false,
+			isValueClickable: Type.isBoolean(externalItem.isValueClickable) ? externalItem.isValueClickable : false,
 			isDeletable: Type.isBoolean(externalItem.isDeletable) ? externalItem.isDeletable : false,
 			isNew: Type.isBoolean(externalItem.isNew) ? externalItem.isNew : false,
 			isModified: Type.isBoolean(externalItem.isModified) ? externalItem.isModified : false,
+			isLocked: externalItem.isLocked === true,
+			lockHint: Type.isStringFilled(externalItem.lockHint) ? externalItem.lockHint : null,
 		};
 		if (normalizedItem.groupHead || normalizedItem.group)
 		{

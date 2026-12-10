@@ -148,93 +148,112 @@ export const RELATION_OPTION_GROUP: Record<string, string> = Object.freeze({
 	'child-children-list': RELATION_GROUP_KEY.Process,
 });
 
-// ── Части предложения строки-конструктора (спека 2026-09-17, раздел «Тексты») ─────────────────────
+// ── Фразы строки-конструктора (спека 2026-09-17, раздел «Тексты»; целые предложения — D-82) ────────
 //
-// Имя процесса НЕ склоняется — оно пользовательское. Поэтому падеж всегда падает на слово «элемент»,
-// а имя стоит в кавычках и в именительном; тот же приём уже применён к чипсам
-// (RELATION_PARENT_FIELD_NAMED). Утверждено PM 17.09.
+// Каждая фраза — ЦЕЛОЕ предложение под свою пару «сценарий × тип сущности». Раньше они собирались
+// из рамки и половин («Элементы „#PROCESS#“ можно создавать прямо #IN#…» + «в сделке»), и
+// переводчики это вернули: правило отдела локализации — плейсхолдер только для данных из кода,
+// фраза внутрь фразы не подставляется, иначе падеж и порядок слов не перевести (в казахском «в
+// сделке» — окончание слова, а не предлог). Плейсхолдеров в фразах осталось два, оба — данные:
+// #PROCESS# — имя настраиваемого процесса, #TITLE# — имя другого смарт-процесса из строки.
 //
-// Сущность CRM, наоборот, склоняется, и её формы нельзя получить из имени в рантайме — поэтому под
-// каждый падеж свой набор фраз, по одной на тип. Тип, которого в наборе нет (другой смарт-процесс),
-// уходит в ..._NAMED и получает ту же конструкцию через «элемент», что и сам процесс.
+// Имя процесса НЕ склоняется — оно пользовательское, поэтому падеж падает на слово «элемент», а имя
+// стоит в кавычках и в именительном (как у чипс, RELATION_PARENT_FIELD_NAMED; утверждено PM 17.09).
+// Тип вне набора — другой смарт-процесс: ему фраза `named` с той же конструкцией через «элемент».
 //
-// Наборы заполнены на все семь типов ядра, включая контакт и компанию: сегодня они бывают только
-// детьми (D-58) и в роли «одного» на экран не попадают, но набор с дырой молча подставил бы им
-// «одного элемента „Контакт“» в день, когда каталог отдаст их родителями.
+// Фразы написаны ТОЛЬКО для сочетаний, которые бывают на экране (D-58): контакт и компания — только
+// дети процесса, заказ — только родитель; подписи сценариев нужны лишь там, где сценариев больше
+// одного. Переводчик не должен переводить строку, которую никто не увидит. Если каталог однажды
+// отдаст контакт родителем, он уйдёт в `named` — «в элементе „Контакт“», понятно, хоть и не гладко.
+export type RelationPhraseSet = Readonly<{
+	byEntity: Readonly<Record<number, string>>;
+	named: string;
+}>;
 
-// Родительный единственного с согласованным числительным: «У ОДНОЙ СДЕЛКИ может быть …».
-export const RELATION_ENTITY_ONE: Record<number, string> = Object.freeze({
-	1: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_LEAD',
-	2: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_DEAL',
-	3: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_CONTACT',
-	4: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_COMPANY',
-	7: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_QUOTE',
-	14: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_ORDER',
-	31: 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_INVOICE',
+// Главное предложение строки: «У одной сделки может быть несколько элементов „#PROCESS#“». Половины,
+// которые меняет сценарий, отмечены в самой фразе [b]…[/b] — их и подсвечивает строка.
+export const RELATION_SENTENCE: Readonly<Record<string, RelationPhraseSet>> = Object.freeze({
+	parent: Object.freeze({
+		byEntity: Object.freeze({
+			1: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_LEAD',
+			2: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_DEAL',
+			7: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_QUOTE',
+			14: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_ORDER',
+			31: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_INVOICE',
+		}),
+		named: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_NAMED',
+	}),
+	child: Object.freeze({
+		byEntity: Object.freeze({
+			1: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_LEAD',
+			2: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_DEAL',
+			3: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_CONTACT',
+			4: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_COMPANY',
+			7: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_QUOTE',
+			31: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_INVOICE',
+		}),
+		named: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_NAMED',
+	}),
+	both: Object.freeze({
+		byEntity: Object.freeze({
+			1: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_LEAD',
+			2: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_DEAL',
+			7: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_QUOTE',
+			31: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_INVOICE',
+		}),
+		named: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_NAMED',
+	}),
 });
 
-// Родительный множественного: «… может быть НЕСКОЛЬКО СДЕЛОК».
-export const RELATION_ENTITY_MANY: Record<number, string> = Object.freeze({
-	1: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_LEAD',
-	2: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_DEAL',
-	3: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_CONTACT',
-	4: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_COMPANY',
-	7: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_QUOTE',
-	14: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_ORDER',
-	31: 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_INVOICE',
+// «Это позволит…» — та же связь, пересказанная пользой (заказано PM 17.09). Двусторонняя не называет
+// ни одну из сторон, поэтому фраза у неё одна на все типы.
+export const RELATION_CONSEQUENCE: Readonly<Record<string, RelationPhraseSet>> = Object.freeze({
+	parent: Object.freeze({
+		byEntity: Object.freeze({
+			1: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_LEAD',
+			2: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_DEAL',
+			7: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_QUOTE',
+			14: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_ORDER',
+			31: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_INVOICE',
+		}),
+		named: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_NAMED',
+	}),
+	child: Object.freeze({
+		byEntity: Object.freeze({
+			1: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_LEAD',
+			2: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_DEAL',
+			3: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_CONTACT',
+			4: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_COMPANY',
+			7: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_QUOTE',
+			31: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_INVOICE',
+		}),
+		named: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_NAMED',
+	}),
 });
+export const RELATION_CONSEQUENCE_BOTH = 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_BOTH';
 
-// Предложный вместе с предлогом: «… создавать элементы прямо В СДЕЛКЕ». Предлог внутри фразы, а не
-// в рамке, потому что он часть склонения и в других языках может исчезнуть совсем.
-export const RELATION_ENTITY_IN: Record<number, string> = Object.freeze({
-	1: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_LEAD',
-	2: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_DEAL',
-	3: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_CONTACT',
-	4: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_COMPANY',
-	7: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_QUOTE',
-	14: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_ORDER',
-	31: 'CRM_TYPE_DETAIL_HUB_RELATION_IN_INVOICE',
+// Подписи переключателя сценария: ГДЕ появится список — «Смарт-процесс в сделке / Сделки в
+// смарт-процессе / В обе стороны» (выбор PM 25.09). Переключатель есть только у пар с тремя
+// сценариями — у лида, сделки, предложения, счёта и смарт-процессов; у контакта, компании и заказа
+// сценарий один, и подписей им не нужно.
+export const RELATION_SCENARIO_LABEL: Readonly<Record<string, RelationPhraseSet>> = Object.freeze({
+	parent: Object.freeze({
+		byEntity: Object.freeze({
+			1: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_LEAD',
+			2: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_DEAL',
+			7: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_QUOTE',
+			31: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_INVOICE',
+		}),
+		named: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_NAMED',
+	}),
+	child: Object.freeze({
+		byEntity: Object.freeze({
+			1: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_LEAD',
+			2: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_DEAL',
+			7: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_QUOTE',
+			31: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_INVOICE',
+		}),
+		named: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_NAMED',
+	}),
 });
-
-// Именительный множественного с заглавной — начало подписи чипсы: «ЛИДЫ в процессе».
-export const RELATION_ENTITY_PLURAL: Record<number, string> = Object.freeze({
-	1: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_LEAD',
-	2: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_DEAL',
-	3: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_CONTACT',
-	4: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_COMPANY',
-	7: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_QUOTE',
-	14: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_ORDER',
-	31: 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_INVOICE',
-});
-
-// Несклоняемая половина: то же самое про «элемент „#TITLE#“» — и для процесса, который настраивают,
-// и для строки другого смарт-процесса.
-export const RELATION_NAMED_ONE = 'CRM_TYPE_DETAIL_HUB_RELATION_ONE_NAMED';
-export const RELATION_NAMED_MANY = 'CRM_TYPE_DETAIL_HUB_RELATION_MANY_NAMED';
-export const RELATION_NAMED_IN = 'CRM_TYPE_DETAIL_HUB_RELATION_IN_NAMED';
-export const RELATION_NAMED_PLURAL = 'CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_NAMED';
-
-// Рамки предложения. Обе читаются кардинальностью: связь описывает себя одним предложением, как в
-// прототипе 2026-09-17. Двусторонняя договаривает «и наоборот» — пересказывать ею подпись выбранной
-// кнопки («Оба главные») значило бы сказать одно и то же дважды (PM, 17.09).
-export const RELATION_SENTENCE: Record<string, string> = Object.freeze({
-	oneToMany: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_ONE_TO_MANY',
-	both: 'CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH',
-});
-
-// «Это позволит…» — та же тройка, но про пользу, а не про устройство (заказано PM 17.09: «Это
-// позволит начинать процесс с этой сущности…»).
-export const RELATION_CONSEQUENCE: Record<string, string> = Object.freeze({
-	parent: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT',
-	child: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD',
-	both: 'CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_BOTH',
-});
-
-// Подписи переключателя сценария: ГДЕ появится список — «Процесс в сделке / Сделки в процессе / В обе
-// стороны» (выбор PM 25.09). Подпись говорит, что человек получит, а не порядок работы. Сущность
-// склоняется своими формами (IN, PLURAL); строка другого смарт-процесса уходит в «элемент „#TITLE#“».
-export const RELATION_SCENARIO_LABEL: Record<string, string> = Object.freeze({
-	parent: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT',
-	child: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD',
-	both: 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_BOTH',
-});
+export const RELATION_SCENARIO_LABEL_BOTH = 'CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_BOTH';

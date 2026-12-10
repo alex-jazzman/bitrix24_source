@@ -11,6 +11,7 @@ import {
 	type InterfaceModelState,
 	type CheckListCompletionCallback,
 	type DeadlineUserOption,
+	type HideCompleted,
 	type StateFlags,
 	type UserFieldScheme,
 	type TaskListOptions,
@@ -37,6 +38,10 @@ export class Interface extends BuilderModel
 				: undefined
 			,
 			filesViewMode: params.userOptions.filesViewMode || 'tile',
+			hideCompleted: {
+				task: params.userOptions.hideCompleted?.task ?? false,
+				template: params.userOptions.hideCompleted?.template ?? false,
+			},
 		});
 	}
 
@@ -82,6 +87,7 @@ export class Interface extends BuilderModel
 				showSubTemplates: true,
 			}),
 			filesViewMode: this.getVariable('filesViewMode', 'tile'),
+			hideCompleted: this.getVariable('hideCompleted', { task: false, template: false }),
 		};
 	}
 
@@ -142,6 +148,8 @@ export class Interface extends BuilderModel
 			taskListOptions: (state: InterfaceModelState): TaskListOptions => state.taskListOptions,
 			/** @function interface/filesViewMode */
 			filesViewMode: (state: InterfaceModelState): FilesViewMode => state.filesViewMode,
+			/** @function interface/hideCompleted */
+			hideCompleted: (state: InterfaceModelState): HideCompleted => state.hideCompleted,
 		};
 	}
 
@@ -213,6 +221,10 @@ export class Interface extends BuilderModel
 			updateFilesViewMode: (store, filesViewMode: FilesViewMode) => {
 				store.commit('setFilesViewMode', filesViewMode);
 			},
+			/** @function interface/setHideCompleted */
+			setHideCompleted: (store, { entityType, hide }: { entityType: string, hide: boolean }) => {
+				store.commit('setHideCompleted', { entityType, hide });
+			},
 		};
 	}
 
@@ -281,6 +293,9 @@ export class Interface extends BuilderModel
 			},
 			setFilesViewMode: (state: InterfaceModelState, filesViewMode: FilesViewMode) => {
 				state.filesViewMode = filesViewMode;
+			},
+			setHideCompleted: (state: InterfaceModelState, { entityType, hide }: { entityType: string, hide: boolean }) => {
+				state.hideCompleted = { ...state.hideCompleted, [entityType]: hide };
 			},
 		};
 	}

@@ -1,0 +1,4 @@
+/* The hint hangs on the wrapper, so it is shown over a button that is busy completing as well. */
+.editor-chart-note-complete-action {
+	display: inline-flex;
+}

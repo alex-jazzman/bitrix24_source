@@ -1,0 +1,22 @@
+<?php
+$MESS['NOTE_SHARE_POPUP_COPIED'] = 'Link copied';
+$MESS['NOTE_SHARE_POPUP_COPY'] = 'Copy link';
+$MESS['NOTE_SHARE_POPUP_COPY_FAILED'] = 'Could not copy the link. Try again.';
+$MESS['NOTE_SHARE_POPUP_DISABLED'] = 'External access is off, the link no longer works';
+$MESS['NOTE_SHARE_POPUP_ENABLED'] = 'External access is on, the link is ready to copy';
+$MESS['NOTE_SHARE_POPUP_ERROR_FORBIDDEN'] = 'You can no longer manage external access: insufficient permissions or the knowledge base is unavailable.';
+$MESS['NOTE_SHARE_POPUP_ERROR_GENERAL'] = 'Could not save the settings. Try again.';
+$MESS['NOTE_SHARE_POPUP_EXPIRES_CLEAR'] = 'Clear expiration date';
+$MESS['NOTE_SHARE_POPUP_EXPIRES_EXPIRED'] = 'The expiration date has passed, the link no longer works.';
+$MESS['NOTE_SHARE_POPUP_EXPIRES_LABEL'] = 'Expiration date';
+$MESS['NOTE_SHARE_POPUP_EXPIRES_OPEN'] = 'Select expiration date';
+$MESS['NOTE_SHARE_POPUP_EXPIRES_PAST'] = 'The expiration date cannot be in the past. Select today or a later date.';
+$MESS['NOTE_SHARE_POPUP_EXPIRES_PLACEHOLDER'] = 'No expiration date';
+$MESS['NOTE_SHARE_POPUP_LOADED'] = 'External access settings loaded';
+$MESS['NOTE_SHARE_POPUP_PASSWORD_CLEAR'] = 'Clear password';
+$MESS['NOTE_SHARE_POPUP_PASSWORD_GENERATE_HINT'] = 'Generate new password';
+$MESS['NOTE_SHARE_POPUP_PASSWORD_LABEL'] = 'Password';
+$MESS['NOTE_SHARE_POPUP_PASSWORD_PLACEHOLDER'] = 'No password';
+$MESS['NOTE_SHARE_POPUP_TOGGLE_HINT_OFF'] = 'External access is off. The knowledge base is available to Bitrix24 employees only.';
+$MESS['NOTE_SHARE_POPUP_TOGGLE_HINT_ON'] = 'External access is on. Anyone with the link can see the knowledge base.';
+$MESS['NOTE_SHARE_POPUP_TOGGLE_LABEL'] = 'External access';

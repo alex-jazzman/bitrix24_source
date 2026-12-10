@@ -328,15 +328,23 @@
 						}
 
 						var psMode = BX('pay_system_ps_mode');
-						var isOrderHandler = BX('ACTION_FILE').value === 'orderdocument';
-						if (result.PAYMENT_MODE || isOrderHandler)
+						if (result.PAYMENT_MODE || result.ORDER_DOC_ADD_LINK)
 						{
 							var tr = BX.create('tr', {props : {'width': '40%'}});
 							tr.setAttribute('valign', 'top');
 
 							var tdTitle = BX.create('td', {props : {'width': '40%'}});
 							BX.addClass(tdTitle, 'adm-detail-content-cell-l');
-							tdTitle.innerHTML = result.PAYMENT_MODE_TITLE+':';
+							if (result.PAYMENT_MODE)
+							{
+								var label = BX.create('label', {attrs: {'for': 'PS_MODE'}});
+								label.innerHTML = result.PAYMENT_MODE_TITLE+':';
+								tdTitle.appendChild(label);
+							}
+							else
+							{
+								tdTitle.innerHTML = result.PAYMENT_MODE_TITLE+':';
+							}
 
 							var tdContent = BX.create('td', {props : {'width': '60%'}});
 							BX.addClass(tdContent, 'adm-detail-content-cell-r');
@@ -345,23 +353,24 @@
 								tdContent.innerHTML = result.PAYMENT_MODE;
 							}
 
-							if (isOrderHandler)
+							if (result.ORDER_DOC_ADD_LINK)
 							{
-								var span = BX.create(
-									'span',
+								var addTemplateButton = BX.create(
+									'button',
 									{
 										text: BX.message('SALE_TEMPLATE_DOCUMENT_ADD'),
 										attrs: {
+											type: 'button',
 											class: 'bx-button-add-template',
 											style: 'margin-left: 5px'
 										}
 									}
 								);
-								BX.bind(span, 'click', function () {
+								BX.bind(addTemplateButton, 'click', function () {
 									BX.SidePanel.Instance.open(result.ORDER_DOC_ADD_LINK, {width: 930, events: {onCloseComplete: function() {BX.Sale.PaySystem.getHandlerOptions(BX("ACTION_FILE"));}}});
 								});
 
-								tdContent.appendChild(span);
+								tdContent.appendChild(addTemplateButton);
 							}
 
 							tr.appendChild(tdTitle);
@@ -421,6 +430,7 @@
 										'src': result.LOGOTIP.PATH,
 									}
 								});
+								img.setAttribute('alt', '');
 								img.style.maxHeight = "55px";
 								BX.insertAfter(img, parent);
 								BX.insertAfter(BX.create('br'), parent);

@@ -7,12 +7,17 @@ import Context from './context';
 export default class Item
 {
 	static ON_FINISH_EDIT_EVENT = 'onFinishEdit';
+	static ON_FORM_STATE_CHANGE_EVENT = 'onFormStateChange';
+	static ON_LOAD_FAILED_EVENT = 'onLoadFailed';
 
 	#context: Context = null;
 	#settings = {};
 	#eventEmitter: EventEmitter = null;
 	#isVisible: Boolean = false;
 	#container: ?HTMLElement = null;
+	#isFocused: Boolean = false;
+	#isUserSelected: Boolean = false;
+	#lastFormOpen: Boolean = false;
 
 	initialize(context: Context, settings: ?Object): void
 	{
@@ -127,6 +132,17 @@ export default class Item
 	setVisible(visible: Boolean): void
 	{
 		visible = !!visible;
+		this.#toggleVisibility(visible);
+		if (!visible)
+		{
+			this.#isUserSelected = false;
+		}
+
+		this.#emitFormStateIfChanged();
+	}
+
+	#toggleVisibility(visible: Boolean): void
+	{
 		if (this.#isVisible === visible)
 		{
 			return;
@@ -158,20 +174,66 @@ export default class Item
 
 	setFocused(isFocused: Boolean): void
 	{
+		this.#isFocused = Boolean(isFocused);
+
 		const container = this.getContainer();
-		if (!container)
+		if (container)
+		{
+			if (this.#isFocused)
+			{
+				Dom.addClass(container, '--focus');
+			}
+			else
+			{
+				Dom.removeClass(container, '--focus');
+			}
+		}
+
+		this.#emitFormStateIfChanged();
+	}
+
+	hasCollapsedState(): Boolean
+	{
+		return false;
+	}
+
+	isFormOpen(): Boolean
+	{
+		if (!this.getContainer() || !this.isVisible())
+		{
+			return false;
+		}
+
+		return this.hasCollapsedState() ? this.#isFocused : this.#isUserSelected;
+	}
+
+	markUserSelected(): void
+	{
+		this.#isUserSelected = true;
+		this.#emitFormStateIfChanged();
+	}
+
+	resetUserSelected(): void
+	{
+		this.#isUserSelected = false;
+		this.#emitFormStateIfChanged();
+	}
+
+	addFormStateChangeListener(callback): void
+	{
+		this.#eventEmitter.subscribe(Item.ON_FORM_STATE_CHANGE_EVENT, callback);
+	}
+
+	#emitFormStateIfChanged(): void
+	{
+		const isFormOpen = this.isFormOpen();
+		if (isFormOpen === this.#lastFormOpen)
 		{
 			return;
 		}
 
-		if (isFocused)
-		{
-			Dom.addClass(container, '--focus');
-		}
-		else
-		{
-			Dom.removeClass(container, '--focus');
-		}
+		this.#lastFormOpen = isFormOpen;
+		this.#eventEmitter?.emit(Item.ON_FORM_STATE_CHANGE_EVENT, { isFormOpen });
 	}
 
 	setLocked(isLocked: Boolean): void
@@ -210,6 +272,16 @@ export default class Item
 	emitFinishEditEvent()
 	{
 		this.#eventEmitter.emit(Item.ON_FINISH_EDIT_EVENT);
+	}
+
+	addLoadFailedListener(callback)
+	{
+		this.#eventEmitter.subscribe(Item.ON_LOAD_FAILED_EVENT, callback);
+	}
+
+	emitLoadFailedEvent()
+	{
+		this.#eventEmitter.emit(Item.ON_LOAD_FAILED_EVENT);
 	}
 
 	createLayout(): HTMLElement

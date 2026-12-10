@@ -2,10 +2,24 @@ import { Loc } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { mapGetters } from 'ui.vue3.vuex';
 import { Hint } from 'ui.hint';
+import { LiveAnnouncer } from 'ui.a11y';
+
+import { isFocusTarget } from '../lib/focus-return';
+import { bindFocusHint, nameFocusHint } from '../lib/focus-hint';
 
 const FOCUS_COLUMN_EVENT = 'biconnector:dataset-import-v2:focus-column';
 const FOCUS_FIELD_EVENT = 'biconnector:dataset-import-v2:focus-field';
 const CONNECTION_LOAD_EVENT = 'biconnector:dataset-import-v2:connection-load';
+const CONNECTION_SECTION = '.biconnector-dataset-import-v2-connection-section';
+const SECTION_REPLACE_SELECTOR = `${CONNECTION_SECTION}__replace`;
+const SECTION_CHIP_SELECTOR = `${CONNECTION_SECTION}__chip`;
+
+function isFocusLost()
+{
+	const active = document.activeElement;
+
+	return active === null || active === document.body || active === document.documentElement;
+}
 
 export const PreviewSection = {
 	inject: ['sourceId'],
@@ -33,6 +47,7 @@ export const PreviewSection = {
 	beforeUnmount()
 	{
 		this.stopAutoScroll();
+		this.unbindColumnHints();
 		window.removeEventListener('resize', this.onResize);
 		EventEmitter.unsubscribe(FOCUS_COLUMN_EVENT, this.onFocusColumnEvent);
 	},
@@ -91,6 +106,20 @@ export const PreviewSection = {
 
 			return columns;
 		},
+		isTableShown()
+		{
+			return !['loading', 'error', 'empty'].includes(this.externalPreviewState)
+				&& this.hasData
+				&& this.visibleFields.length > 0
+			;
+		},
+		columnHintsKey()
+		{
+			// The hints are bound anew only when the columns with a description change, not on every typed name
+			return this.visibleColumns
+				.map((column) => `${column.field.id || column.index}:${column.field.description ?? ''}`)
+				.join('\n');
+		},
 		visibleFields()
 		{
 			return this.visibleColumns.map((column) => column.field);
@@ -139,6 +168,32 @@ export const PreviewSection = {
 	},
 	watch:
 	{
+		isReloadingPreview(isReloading, wasReloading)
+		{
+			if (isReloading && !wasReloading)
+			{
+				LiveAnnouncer.announce(this.reloadingMessage, 'polite');
+			}
+		},
+		externalPreviewState(state, previousState)
+		{
+			// A region mounted together with its text is not heard by every screen reader: the loading is announced.
+			if (state === 'loading' && previousState !== 'loading')
+			{
+				this.announceConnectionLoading();
+			}
+
+			if (state === 'error')
+			{
+				this.$nextTick(() => this.announceLoadError());
+			}
+
+			if (previousState === 'loading' && state !== 'loading' && this.isRetryPending)
+			{
+				this.isRetryPending = false;
+				this.$nextTick(() => this.restoreFocusAfterRetry());
+			}
+		},
 		activeVisibleColumnIndex(value)
 		{
 			if (value < 0)
@@ -155,8 +210,20 @@ export const PreviewSection = {
 			this.$nextTick(() => {
 				this.updateScrollState();
 				this.updateHighlight();
-				this.refreshHints();
+				this.renameColumnHints();
 			});
+		},
+		columnHintsKey()
+		{
+			this.$nextTick(() => this.refreshHints());
+		},
+		isTableShown(isShown)
+		{
+			// The table comes back with new nodes of its hints, also when the columns are the same as before.
+			if (isShown)
+			{
+				this.$nextTick(() => this.refreshHints());
+			}
 		},
 		previewRows()
 		{
@@ -185,6 +252,10 @@ export const PreviewSection = {
 			this.$nextTick(() => this.scrollColumnIntoView(visibleIndex));
 		};
 		EventEmitter.subscribe(FOCUS_COLUMN_EVENT, this.onFocusColumnEvent);
+		if (this.externalPreviewState === 'loading')
+		{
+			this.announceConnectionLoading();
+		}
 		this.$nextTick(() => {
 			this.updateScrollState();
 			this.updateHighlight();
@@ -203,6 +274,30 @@ export const PreviewSection = {
 				node.removeAttribute('data-hint-init');
 			});
 			Hint.init(this.$el);
+			this.bindColumnHints();
+		},
+		bindColumnHints()
+		{
+			this.unbindColumnHints();
+			const holders = this.$el.querySelectorAll('.biconnector-dataset-import-v2-preview__col-hint');
+			this.columnHintUnbinds = [...holders].map((holder) => {
+				return bindFocusHint(holder, holder.dataset.hintOwner ?? '');
+			});
+		},
+		renameColumnHints()
+		{
+			this.$el?.querySelectorAll?.('.biconnector-dataset-import-v2-preview__col-hint').forEach((holder) => {
+				nameFocusHint(holder, holder.dataset.hintOwner ?? '');
+			});
+		},
+		unbindColumnHints()
+		{
+			this.columnHintUnbinds?.forEach((unbind) => unbind());
+			this.columnHintUnbinds = [];
+		},
+		getColumnErrorsLabel(count)
+		{
+			return Loc.getMessage('DATASET_IMPORT_V2_PREVIEW_COLUMN_ERRORS_ARIA').replace('#COUNT#', count);
 		},
 		formatCell(value)
 		{
@@ -298,12 +393,57 @@ export const PreviewSection = {
 		},
 		onRetryClick()
 		{
+			this.isRetryPending = true;
 			EventEmitter.emit(CONNECTION_LOAD_EVENT);
+		},
+		announceConnectionLoading()
+		{
+			LiveAnnouncer.announce(this.connectionLoadingMessage, 'polite');
+		},
+		announceLoadError()
+		{
+			const text = this.$refs.loadErrorText?.textContent.trim() ?? '';
+			if (text !== '')
+			{
+				LiveAnnouncer.announce(text, 'polite');
+			}
+		},
+		restoreFocusAfterRetry()
+		{
+			if (!isFocusLost())
+			{
+				return;
+			}
+
+			// "Retry" is drawn anew when the load fails again; otherwise the table is chosen by "Replace",
+			// and in the edit mode, where it is absent, by the connection chip.
+			const target = [
+				this.$refs.retryButton,
+				document.querySelector(SECTION_REPLACE_SELECTOR),
+				document.querySelector(SECTION_CHIP_SELECTOR),
+			].find((node) => isFocusTarget(node));
+			target?.focus();
 		},
 		onColumnClick(fieldIndex)
 		{
 			this.$store.commit('setActiveFieldIndex', fieldIndex);
 			EventEmitter.emit(FOCUS_FIELD_EVENT, { index: fieldIndex });
+		},
+		onColumnButtonClick(fieldIndex, event)
+		{
+			// Enter and Space give a click without a pointer (detail 0): the focus goes into the card of the column.
+			this.$store.commit('setActiveFieldIndex', fieldIndex);
+			EventEmitter.emit(FOCUS_FIELD_EVENT, { index: fieldIndex, focus: event.detail === 0 });
+		},
+		getColumnTitle(field)
+		{
+			return field.name || field.originalName || '';
+		},
+		getColumnSetupLabel(field)
+		{
+			return Loc.getMessage('DATASET_IMPORT_V2_PREVIEW_COLUMN_SETUP_ARIA', {
+				'#NAME#': this.getColumnTitle(field),
+			});
 		},
 		updateHighlight()
 		{
@@ -345,13 +485,23 @@ export const PreviewSection = {
 	template: `
 		<section class="biconnector-dataset-import-v2-preview">
 			<header class="biconnector-dataset-import-v2-preview__header">
-				<span class="biconnector-dataset-import-v2-preview__icon ui-icon-set --o-graphs-diagram"></span>
-				<span class="biconnector-dataset-import-v2-preview__title ui-typography-text-md">{{ titleMessage }}</span>
+				<span
+					class="biconnector-dataset-import-v2-preview__icon ui-icon-set --o-graphs-diagram"
+					aria-hidden="true"
+				></span>
+				<span
+					class="biconnector-dataset-import-v2-preview__title ui-typography-text-md"
+					role="heading"
+					aria-level="2"
+				>{{ titleMessage }}</span>
 				<span
 					v-if="hasErrors"
 					class="biconnector-dataset-import-v2-preview__header-badge"
 				>
-					<span class="biconnector-dataset-import-v2-preview__header-badge-icon ui-icon-set --o-alert-accent"></span>
+					<span
+						class="biconnector-dataset-import-v2-preview__header-badge-icon ui-icon-set --o-alert-accent"
+						aria-hidden="true"
+					></span>
 					<span class="biconnector-dataset-import-v2-preview__header-badge-text ui-typography-text-sm">{{ invalidFormatBadge }}</span>
 					<span class="biconnector-dataset-import-v2-preview__header-badge-count">{{ totalErrorCount }}</span>
 				</span>
@@ -364,8 +514,6 @@ export const PreviewSection = {
 			<div v-if="externalPreviewState === 'loading'" class="biconnector-dataset-import-v2-preview__empty">
 				<div
 					class="biconnector-dataset-import-v2-preview__loader-indicator biconnector-dataset-import-v2-preview__loader-indicator--inline"
-					role="status"
-					aria-live="polite"
 				>
 					<span class="biconnector-dataset-import-v2-preview__loader-spinner"></span>
 					<span class="biconnector-dataset-import-v2-preview__loader-text ui-typography-text-sm">{{ connectionLoadingMessage }}</span>
@@ -377,9 +525,14 @@ export const PreviewSection = {
 				class="biconnector-dataset-import-v2-preview__empty biconnector-dataset-import-v2-preview__empty--error"
 				data-testid="dataset-import-preview-error"
 			>
-				<span class="biconnector-dataset-import-v2-preview__error-icon ui-icon-set --o-alert-accent"></span>
-				<span class="biconnector-dataset-import-v2-preview__error-text ui-typography-text-sm" v-html="connectionLoadErrorHtml"></span>
+				<span class="biconnector-dataset-import-v2-preview__error-icon ui-icon-set --o-alert-accent" aria-hidden="true"></span>
+				<span
+					ref="loadErrorText"
+					class="biconnector-dataset-import-v2-preview__error-text ui-typography-text-sm"
+					v-html="connectionLoadErrorHtml"
+				></span>
 				<button
+					ref="retryButton"
 					type="button"
 					class="biconnector-dataset-import-v2-preview__retry ui-typography-text-sm"
 					data-testid="dataset-import-preview-retry-btn"
@@ -401,8 +554,6 @@ export const PreviewSection = {
 					<div class="biconnector-dataset-import-v2-preview__sticky-anchor">
 						<div
 							class="biconnector-dataset-import-v2-preview__loader-indicator"
-							role="status"
-							aria-live="polite"
 						>
 							<span class="biconnector-dataset-import-v2-preview__loader-spinner"></span>
 							<span class="biconnector-dataset-import-v2-preview__loader-text ui-typography-text-sm">{{ loaderMessage }}</span>
@@ -412,6 +563,7 @@ export const PreviewSection = {
 				<div
 					v-if="showScrollPrev || showScrollNext"
 					class="biconnector-dataset-import-v2-preview__sticky-anchor"
+					aria-hidden="true"
 				>
 					<div
 						v-if="showScrollPrev"
@@ -435,6 +587,9 @@ export const PreviewSection = {
 				<div
 					ref="scroll"
 					class="biconnector-dataset-import-v2-preview__scroll"
+					tabindex="0"
+					role="region"
+					:aria-label="titleMessage"
 					@scroll="onScroll"
 				>
 					<div
@@ -452,15 +607,28 @@ export const PreviewSection = {
 									@click="onColumnClick(column.index)"
 								>
 									<div class="biconnector-dataset-import-v2-preview__th-content">
-										<span class="biconnector-dataset-import-v2-preview__col-name ui-typography-text-sm">{{ column.field.name }}</span>
+										<button
+											type="button"
+											class="biconnector-dataset-import-v2-preview__col-name ui-typography-text-sm"
+											:aria-label="getColumnSetupLabel(column.field)"
+											@click.stop="onColumnButtonClick(column.index, $event)"
+										>{{ column.field.name }}</button>
 										<span
 											v-if="column.errorCount > 0"
 											class="biconnector-dataset-import-v2-preview__col-badge"
-										>{{ column.errorCount }}</span>
+										>
+											<span aria-hidden="true">{{ column.errorCount }}</span>
+											<span
+												class="biconnector-dataset-import-v2-preview__sr-only"
+											>{{ getColumnErrorsLabel(column.errorCount) }}</span>
+										</span>
 										<span
 											v-if="column.field.description"
 											class="biconnector-dataset-import-v2-preview__col-hint"
+											tabindex="0"
+											role="button"
 											:data-hint="column.field.description"
+											:data-hint-owner="getColumnTitle(column.field)"
 											data-hint-outline
 										></span>
 									</div>
@@ -480,7 +648,10 @@ export const PreviewSection = {
 									:class="{ 'biconnector-dataset-import-v2-preview__td--error': cellHasError(rowIndex, column.index) }"
 									:title="cellHasError(rowIndex, column.index) ? invalidFormatMessage : null"
 									@click="onColumnClick(column.index)"
-								>{{ formatCell(row[column.index]) }}</td>
+								>{{ formatCell(row[column.index]) }}<span
+									v-if="cellHasError(rowIndex, column.index)"
+									class="biconnector-dataset-import-v2-preview__sr-only"
+								> {{ invalidFormatMessage }}</span></td>
 							</tr>
 						</tbody>
 					</table>

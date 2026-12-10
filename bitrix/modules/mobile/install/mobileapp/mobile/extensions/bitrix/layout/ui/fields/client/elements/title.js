@@ -5,6 +5,7 @@ jn.define('layout/ui/fields/client/elements/title', (require, exports, module) =
 	const { Loc } = require('loc');
 	const { mergeImmutable } = require('utils/object');
 	const AppTheme = require('apptheme');
+	const { Typography } = require('tokens');
 
 	/**
 	 * @function ClientItemTitle
@@ -50,7 +51,7 @@ jn.define('layout/ui/fields/client/elements/title', (require, exports, module) =
 						style: mergeImmutable(
 							{
 								color: !id || hidden ? AppTheme.colors.base1 : AppTheme.colors.accentMainLinks,
-								fontSize: 18,
+								...Typography.text1Accent.getValue(),
 							},
 							BX.prop.getObject(styles, 'title', {})
 						),
@@ -77,7 +78,7 @@ jn.define('layout/ui/fields/client/elements/title', (require, exports, module) =
 				Text({
 					testId: `${testId}-type`,
 					style: {
-						fontSize: 10,
+						...Typography.text7.getValue(),
 						color: AppTheme.colors.base1,
 						marginBottom: Application.getPlatform() === 'android' ? 3 : 2,
 					},

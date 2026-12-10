@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Public\Command;
 
+use Bitrix\Main\Application;
 use Bitrix\Main\Command\AbstractCommand;
 use Bitrix\Main\Result;
 use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
 use Bitrix\Note\Internal\Service\Collection\CollectionService;
+use Bitrix\Note\Internal\Service\PersonalList\PersonalListAudienceResolver;
 
 /**
  * The create_collection analytics event is deliberately NOT sent from here. Every caller knows the
@@ -24,6 +26,7 @@ class CreateCollectionCommand extends AbstractCommand
 	private readonly ?array $permissions;
 	private readonly CollectionService $collectionService;
 	private readonly PushNotificationService $pushService;
+	private readonly PersonalListAudienceResolver $audienceResolver;
 
 	public function __construct(
 		string $name,
@@ -33,6 +36,7 @@ class CreateCollectionCommand extends AbstractCommand
 		?array $permissions = null,
 		?CollectionService $collectionService = null,
 		?PushNotificationService $pushService = null,
+		?PersonalListAudienceResolver $audienceResolver = null,
 	)
 	{
 		$this->name = $name;
@@ -42,6 +46,7 @@ class CreateCollectionCommand extends AbstractCommand
 		$this->permissions = $permissions;
 		$this->collectionService = $collectionService ?? new CollectionService();
 		$this->pushService = $pushService ?? new PushNotificationService();
+		$this->audienceResolver = $audienceResolver ?? new PersonalListAudienceResolver();
 	}
 
 	protected function execute(): Result
@@ -62,14 +67,39 @@ class CreateCollectionCommand extends AbstractCommand
 		return $result;
 	}
 
+	/**
+	 * New clients learn about the base from the addressed copy and skip the global one once it says every
+	 * grantee was reached; old clients keep reading the global copy as before.
+	 */
 	private function emitCollectionCreate(int $collectionId): void
 	{
 		$pushService = $this->pushService;
+		$audienceResolver = $this->audienceResolver;
+		$creatorId = $this->createdBy;
+		$permissions = $this->permissions;
 
-		$pushService->dispatchAfterCommit(static function () use ($pushService, $collectionId): void {
+		$pushService->dispatchAfterCommit(static function () use (
+			$pushService, $audienceResolver, $collectionId, $creatorId, $permissions,
+		): void {
+			// The global copy below is what every client relies on; a failed audience read only costs the skip.
+			try
+			{
+				$audience = $audienceResolver->forCollectionCreate($collectionId, $creatorId, $permissions);
+				$granteesNotified = $audience['complete'] && $pushService->queueToUserChannels(
+					$audience['userIds'],
+					'personalCollectionCreate',
+					['collectionId' => $collectionId],
+				);
+			}
+			catch (\Throwable $error)
+			{
+				Application::getInstance()->getExceptionHandler()->writeToLog($error);
+				$granteesNotified = false;
+			}
+
 			$pushService->sendGlobal(
 				'collectionCreate',
-				['collectionId' => $collectionId],
+				['collectionId' => $collectionId] + ($granteesNotified ? ['granteesNotified' => true] : []),
 			);
 		});
 	}

@@ -57,6 +57,19 @@ jn.define('tasks/onboarding', (require, exports, module) => {
 					}),
 				}),
 				new Case({
+					id: CaseName.UNIFIED_FILTERS,
+					presets: [Preset.ANY],
+					activeTab: BadgeCode.TASKS,
+					conditions: [],
+					action: (context, onComplete) => ActionBase.showHint({
+						title: Loc.getMessage('M_ONBOARDING_UNIFIED_FILTERS_TITLE'),
+						description: Loc.getMessage('M_ONBOARDING_UNIFIED_FILTERS_DESCRIPTION'),
+						targetRef: context.targetRef,
+						onComplete,
+						delay: 300,
+					}),
+				}),
+				new Case({
 					id: CaseName.SUPPOSEDLY_COMPLETED_TASKS,
 					presets: [Preset.ANY],
 					activeTab: BadgeCode.TASKS,

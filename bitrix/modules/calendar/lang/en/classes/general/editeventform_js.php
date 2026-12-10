@@ -65,3 +65,4 @@ $MESS["EC_SEC_SLIDER_TYPE_RESOURCE_LIST"] = "Resource calendars";
 $MESS["EC_SEC_SLIDER_USER_CALENDARS_LIST"] = "User calendars";
 $MESS["EC_SOCNET_DESTINATION_3"] = "To all employees";
 $MESS["EC_SOCNET_DESTINATION_4"] = "To all users";
+$MESS['EC_GUEST_LINK_HINT'] = 'The guest link will appear after you save the event.';

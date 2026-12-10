@@ -18,3 +18,4 @@ $MESS['M_DISK_FILE_ACTIONS_SHARE_ERROR_DESCRIPTION'] = 'Не удалось по
 $MESS['M_DISK_FILE_ACTIONS_SHARE_LINK'] = 'Публичная ссылка';
 $MESS['M_DISK_FILE_ACTIONS_DOWNLOAD_ERROR_TITLE'] = 'Что-то пошло не так';
 $MESS['M_DISK_FILE_ACTIONS_DOWNLOAD_ERROR_DESCRIPTION'] = 'Не удалось скачать файл';
+$MESS['M_DISK_FILE_ACTIONS_MOVE_COPY'] = 'Переместить копию';

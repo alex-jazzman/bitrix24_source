@@ -2,10 +2,7 @@ import { Loc, Type } from 'main.core';
 import { Dialog, type EntityOptions, type Item, type ItemOptions, type TabOptions } from 'ui.entity-selector';
 
 import { diagramStore } from '../../../../entities/blocks';
-import { FIELD_OBJECT_TYPES, type ConditionExpressionField } from '../../../../entities/node-settings';
-import { DOCUMENT_FIELDS_ENTITY_ID, EVALUATION_STAGE } from '../../../../shared/constants';
-import { type PortId, type Block, type DocumentField } from '../../../../shared/types';
-import { documentFieldsCache } from '../../../../shared/utils';
+import { FIELD_OBJECT_TYPES, getActivitySourceTitle, type ConditionExpressionField } from '../../../../entities/node-settings';
 import {
 	buildProcessDataGroups,
 	loadProcessDataCatalog,
@@ -13,6 +10,10 @@ import {
 	type ProcessDataSelectorEntry,
 	type ProcessDataSelectorGroup,
 } from '../../../../entities/process-data/groups';
+import { DOCUMENT_FIELDS_ENTITY_ID, EVALUATION_STAGE } from '../../../../shared/constants';
+import { type SourceContext, type PortId, type Block, type DocumentField } from '../../../../shared/types';
+import { documentFieldsCache } from '../../../../shared/utils';
+import { getSuggestedOutputs, groupOutputEntries } from '../../../../shared/utils/output-catalog.ts';
 
 const CustomDataFieldKey = 'field';
 
@@ -32,6 +33,7 @@ export class FieldSelector
 	// then collected without filtering the incoming connections by a port.
 	currentPortId: PortId | null;
 	connectedBlocks: Array<Block> | null;
+	sourceContext: SourceContext | null;
 	// Document the `Document` object of this condition is evaluated against, or null when the node
 	// addresses none. Decided by the caller (see EditConditionExpression.conditionDocumentType): the
 	// selector only offers what it is given.
@@ -44,12 +46,14 @@ export class FieldSelector
 		connectedBlocks: Array<Block> | null = null,
 		documentType: Array<string> | null = null,
 		selectedField: ConditionExpressionField | null = null,
+		sourceContext: SourceContext | null = null,
 	)
 	{
 		this.store = diagramStore();
 		this.currentBlock = currentBlock;
 		this.currentPortId = currentPortId;
 		this.connectedBlocks = connectedBlocks;
+		this.sourceContext = sourceContext;
 		this.documentType = documentType;
 		this.selectedField = selectedField;
 	}
@@ -254,6 +258,7 @@ export class FieldSelector
 			{
 				id: DOCUMENT_FIELDS_ENTITY_ID,
 				dynamicLoad: true,
+				options: { templateId: this.store.templateId ?? 0 },
 			},
 		];
 	}
@@ -384,37 +389,25 @@ export class FieldSelector
 
 	getReturnItems(): ItemOptions[]
 	{
-		const blocks = this.connectedBlocks ?? this.store.getBlockAncestorsByInputPortId(
-			this.currentBlock,
-			this.currentPortId,
-		);
+		const context = this.sourceContext ?? {
+			ancestors: this.currentBlock ? this.store.getAllBlockAncestors(this.currentBlock, this.currentPortId) : [],
+			localBlocks: this.currentBlock ? [] : (this.connectedBlocks ?? []),
+		};
+		const blocks = new Map([
+			...context.localBlocks.map((block) => [block.id, block]),
+			...context.ancestors.map(({ block }) => [block.id, block]),
+		]);
+		const entries = getSuggestedOutputs(context);
 
-		return blocks.reduce((acc, block: Block) => {
-			if (Type.isArrayFilled(block.activity.Children))
-			{
-				const properties = this.#processChildrenProperties(block);
-				if (Type.isArrayFilled(properties))
-				{
-					acc.push(...properties);
-				}
-			}
-
-			if (Type.isArrayFilled(block.activity.ReturnProperties))
-			{
-				const properties = this.#processReturnProperties(block);
-				if (Type.isArrayFilled(properties))
-				{
-					acc.push(...properties);
-				}
-			}
-
-			return acc;
-		}, []);
+		return [...blocks.values()].flatMap((block) => (
+			groupOutputEntries(block, entries.filter((entry) => entry.sourceNodeId === block.id))
+				.flatMap((group) => this.#processReturnProperties(group.block))
+		));
 	}
 
 	#processReturnProperties(block: Block): ItemOptions[]
 	{
-		const fullTitle = block.activity.Properties.Title;
+		const fullTitle = getActivitySourceTitle(block.activity);
 
 		const { documents, properties } = block.activity.ReturnProperties.reduce(
 			(res, property) => {
@@ -489,67 +482,5 @@ export class FieldSelector
 		}
 
 		return result;
-	}
-
-	#processChildrenProperties(block: Block): ItemOptions[]
-	{
-		const childrenProperties = [];
-		block.activity.Children.forEach((activity) => {
-			if (Type.isArrayFilled(activity.ReturnProperties))
-			{
-				const properties = this.#processReturnProperties({ id: activity.Name, activity });
-				if (Type.isArrayFilled(properties))
-				{
-					childrenProperties.push(...properties);
-				}
-			}
-		});
-
-		const { documents, activities } = childrenProperties.reduce(
-			(res, child) => {
-				if (child)
-				{
-					if (child.entityId === DOCUMENT_FIELDS_ENTITY_ID)
-					{
-						res.documents.push(child);
-					}
-					else
-					{
-						res.activities.push(child);
-					}
-				}
-
-				return res;
-			},
-			{ documents: [], activities: [] },
-		);
-
-		const properties = [];
-
-		if (Type.isArrayFilled(documents))
-		{
-			properties.push({
-				id: block.id,
-				entityId: 'block-node',
-				tabs: 'documents',
-				title: block.activity.Properties.Title,
-				children: documents,
-				searchable: false,
-			});
-		}
-
-		if (Type.isArrayFilled(activities))
-		{
-			properties.push({
-				id: block.id,
-				entityId: 'block-node',
-				tabs: 'returns',
-				title: block.activity.Properties.Title,
-				children: activities,
-				searchable: false,
-			});
-		}
-
-		return properties;
 	}
 }

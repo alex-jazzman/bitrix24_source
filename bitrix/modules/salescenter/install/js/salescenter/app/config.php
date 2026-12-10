@@ -25,6 +25,7 @@ return [
 		'main.popup',
 		'popup',
 		'rest.client',
+		'salescenter.a11y',
 		'salescenter.automation-stage',
 		'salescenter.component.stage-block',
 		'salescenter.component.stage-block.automation',

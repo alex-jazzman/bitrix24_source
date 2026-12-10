@@ -5,6 +5,7 @@
 
 	BX.SaleCenterDelivery = {
 		delivery: null,
+		otherDelivery: null,
 		signedParameters: null,
 
 		init: function(config)
@@ -14,6 +15,9 @@
 
 			this.delivery = new BX.TileGrid.Grid(this.deliveryParams);
 			this.delivery.draw();
+
+			this.otherDelivery = new BX.TileGrid.Grid(config.otherDeliveryParams);
+			this.otherDelivery.draw();
 		},
 
 		reloadSlider: function(responseData)
@@ -21,6 +25,11 @@
 			if(responseData.deliveryPanelParams)
 			{
 				this.delivery.redraw(responseData.deliveryPanelParams);
+			}
+
+			if (responseData.otherDeliveryPanelParams)
+			{
+				this.otherDelivery.redraw(responseData.otherDeliveryPanelParams);
 			}
 		}
 	};
@@ -70,8 +79,9 @@
 			{
 				this.layout.wrapper = BX.create('div', {
 					props: {
-						className: 'salescenter-delivery-item'
+						className: 'salescenter-delivery-item salescenter-a11y-focusable'
 					},
+					attrs: this.getButtonAttributes(),
 					children: [
 						BX.create('div', {
 							props: {
@@ -88,7 +98,8 @@
 						click: function()
 						{
 							this.onClick();
-						}.bind(this)
+						}.bind(this),
+						keydown: this.onKeyDown.bind(this),
 					}
 				});
 			}
@@ -101,14 +112,109 @@
 			return this.layout.wrapper;
 		},
 
+		getButtonAttributes: function()
+		{
+			const attributes = {
+				role: 'button',
+				tabindex: '0',
+			};
+
+			const ariaLabel = this.getAriaLabel();
+			if (ariaLabel !== '')
+			{
+				attributes['aria-label'] = ariaLabel;
+			}
+
+			if (this.hasItemMenu())
+			{
+				attributes['aria-haspopup'] = 'menu';
+				attributes['aria-expanded'] = 'false';
+			}
+
+			return attributes;
+		},
+
+		hasItemMenu: function()
+		{
+			return (
+				this.data.type === 'delivery' && (this.itemSelected || this.data.showMenu)
+			);
+		},
+
+		setItemMenuExpanded: function(isExpanded)
+		{
+			if (this.layout.wrapper && this.hasItemMenu())
+			{
+				this.layout.wrapper.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+			}
+		},
+
+		restoreItemMenuFocus: function(popupWindow)
+		{
+			const wrapper = this.layout.wrapper;
+			if (!wrapper || !document.body.contains(wrapper))
+			{
+				return;
+			}
+
+			const active = document.activeElement;
+			const popupContainer = popupWindow.getPopupContainer();
+			if (!active || active === document.body || (popupContainer && popupContainer.contains(active)))
+			{
+				wrapper.focus();
+			}
+		},
+
+		getAriaLabel: function()
+		{
+			const isService = this.data.type === 'delivery' || this.data.type === 'marketplaceApp';
+			if (!isService || !BX.Type.isStringFilled(this.title))
+			{
+				// Without a state the visible text stays the accessible name.
+				return '';
+			}
+
+			const phrase = BX.Loc.getMessage(
+				this.itemSelected ? 'SDP_SALESCENTER_TILE_CONNECTED_ARIA' : 'SDP_SALESCENTER_TILE_NOT_CONNECTED_ARIA',
+			);
+
+			return phrase.replace('#NAME#', () => this.title);
+		},
+
+		updateAriaLabel: function()
+		{
+			const ariaLabel = this.getAriaLabel();
+			if (!this.layout.wrapper || ariaLabel === '')
+			{
+				return;
+			}
+
+			this.layout.wrapper.setAttribute('aria-label', ariaLabel);
+		},
+
+		onKeyDown: function(event)
+		{
+			if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' '))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			if (!event.repeat)
+			{
+				this.onClick();
+			}
+		},
+
 		getItemCounter: function()
 		{
 			return BX.create(
 				'div',
 				{
 					props: {
-						className: 'salescenter-delivery-item salescenter-delivery-integration-marketplace-tile-item salescenter-delivery-integration-marketplace-tile-counter',
+						className: 'salescenter-delivery-item salescenter-delivery-integration-marketplace-tile-item salescenter-delivery-integration-marketplace-tile-counter salescenter-a11y-focusable',
 					},
+					attrs: this.getButtonAttributes(),
 					children: [
 						BX.create('div', {
 							props: {
@@ -148,6 +254,7 @@
 						{
 							this.onClick();
 						}.bind(this),
+						keydown: this.onKeyDown.bind(this),
 					},
 				},
 			);
@@ -439,8 +546,14 @@
 					offsetTop: 0,
 					closeByEsc: true,
 					events: {
+						onPopupShow: function()
+						{
+							item.setItemMenuExpanded(true);
+						},
 						onPopupClose : function()
 						{
+							item.setItemMenuExpanded(false);
+							item.restoreItemMenuFocus(item.moreTabsMenu.popupWindow);
 							item.moreTabsMenu.popupWindow.destroy();
 							BX.PopupMenu.destroy(menuitemId);
 						},
@@ -535,6 +648,7 @@
 				if(response.data.menuItems && response.data.menuItems.length > 0)
 				{
 					self.itemSelected = response.data.itemSelected;
+					self.updateAriaLabel();
 					if (self.itemSelected)
 					{
 						self.setSelected();

@@ -229,11 +229,11 @@ BX.Disk.InformationPopups = (function ()
 				var newSelectedService = '';
 
 				var currentServiceIsCloud = false;
-				if (currentSelection !== 'l' && currentSelection !== 'onlyoffice' && currentSelection)
+				if (currentSelection && currentSelection !== 'l' && !BX.Disk.isOfficeEditorCode(currentSelection))
 				{
 					currentServiceIsCloud = true;
 				}
-				if (!currentSelection && BX.Disk.isAvailableOnlyOffice())
+				if (!currentSelection && BX.Disk.isAvailableOfficeEditor())
 				{
 					currentSelection = 'onlyoffice';
 				}
@@ -292,8 +292,8 @@ BX.Disk.InformationPopups = (function ()
 						descriptionId: 'bx-disk-doc-service-b24-desc',
 						titleMessageId: 'DISK_JS_SERVICE_B24_DOCS_TITLE',
 						descriptionMessageId: 'DISK_JS_SERVICE_B24_DOCS_TEXT',
-						hidden: !BX.Disk.isAvailableOnlyOffice()
-					}, currentSelection === 'onlyoffice')
+						hidden: !BX.Disk.isAvailableOfficeEditor()
+					}, BX.Disk.isOfficeEditorCode(currentSelection))
 				];
 
 				var content = BX.Tag.render`
@@ -372,12 +372,12 @@ BX.Disk.InformationPopups = (function ()
 				var contentNode = messageBox.getPopupWindow().getContentContainer();
 
 				var selectCard = function (targetNode) {
-					newSelectedService = targetNode.dataset.service;
-
 					if (BX.hasClass(targetNode, 'bx-disk-info-popup-btn-active'))
 					{
 						return;
 					}
+
+					newSelectedService = targetNode.dataset.service;
 
 					var activeCard = contentNode.querySelector('.bx-disk-info-popup-btn-active');
 					if (activeCard)

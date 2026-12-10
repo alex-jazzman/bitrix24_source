@@ -11,6 +11,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 /** @var \CMain $APPLICATION */
 /** @var \LandingSiteEditComponent $component */
 
+use Bitrix\Landing\Hook;
 use Bitrix\Landing\Hook\Page;
 use Bitrix\Landing\Manager;
 use Bitrix\Main\Page\Asset;
@@ -109,6 +110,8 @@ else
 
 		<?if (isset($hooks['SETTINGS'])):
 			$pageFields = $hooks['SETTINGS']->getPageFields();
+			// field values may come from the request after a failed save, visibility depends on the saved ones
+			$savedSettings = Hook::getData((int)$arParams['SITE_ID'], Hook::ENTITY_TYPE_SITE)['SETTINGS'] ?? [];
 			foreach (Page\Settings::getCodes() as $header => $codes)
 			{
 				if ($header)
@@ -125,6 +128,10 @@ else
 					if (isset($pageFields[$fieldCode]))
 					{
 						$field = $pageFields[$fieldCode];
+						if (!Page\Settings::isFormFieldShown($code, $savedSettings[$code] ?? null))
+						{
+							continue;
+						}
 						$label = Loc::getMessage('LANDING_TPL_HOOK_SETT_' . $code);
 						?>
 						<div class="ui-form-row ui-form-row-middle" id="row_<?= $template->getFieldId($code) ?>">

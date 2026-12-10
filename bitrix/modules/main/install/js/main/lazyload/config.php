@@ -8,7 +8,6 @@ return [
 	'js' => 'dist/lazyload.bundle.js',
 	'rel' => [
 		'main.core',
-		'main.polyfill.intersectionobserver',
 	],
 	'skip_core' => false,
 ];

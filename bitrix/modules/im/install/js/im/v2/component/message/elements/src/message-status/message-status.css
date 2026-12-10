@@ -4,13 +4,44 @@
 	--im-message-status__background-color_date-overlay: rgba(var(--im-color-palette-black-solid-rgb), 0.3);
 
 	display: flex;
-	align-items: flex-end;
+	/* The entry into a thread is 24px tall against the 11px of the time, the edit mark and the status
+	   check, and bottoms lined up leave its centre 6.5px above the centre of the time. Where the row
+	   draws no entry every child of it is exactly 11px, so the line has nothing to centre and the row
+	   stands where flex-end left it. */
+	align-items: center;
 }
 
 .bx-im-message-status__container.--overlay {
 	border-radius: 12px;
 	padding: 4px 6px;
 	background-color: var(--im-message-status__background-color_date-overlay);
+}
+
+/* The space above the row was measured under 11px of faint text: the content of the message ends
+   where the row begins, and the half-leading of the last line was the whole of the gap. The capsule
+   fills that space with a drawn outline and ends up against the descenders, so the row that carries
+   it asks for the gap of its own. A row without the entry is left untouched - a message with no
+   thread must keep the height it always had. Over the media the row is a pill positioned by its own
+   container, and a margin there would only move the pill away from the corner of the picture. */
+.bx-im-message-status__container.--with-thread-entry:not(.--overlay) {
+	margin-top: var(--ui-space-stack-2xs);
+}
+
+/* Over an overlay the whole time row is already a dark pill lying on top of the content, and a
+   capsule inside a capsule reads as a nested frame - so there the entry keeps the bare glyph it
+   always was and only follows the white of the row. The mockup draws no such state: it puts the
+   entry of a picture without a caption under the bubble, not over the picture. */
+.bx-im-message-status__container.--overlay .bx-im-message-thread-entry {
+	--ui-icon-set__icon-color: var(--im-message-status__font-color_overlay-status);
+
+	min-width: auto;
+	height: auto;
+	border: none;
+}
+
+/* The capsule stands next to the clock, not against it: 6px by the mockup */
+.bx-im-message-status__container .bx-im-message-thread-entry {
+	margin-right: var(--ui-space-inline-2xs2);
 }
 
 .bx-im-message-status__edit-mark {

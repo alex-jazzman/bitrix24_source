@@ -5,7 +5,7 @@ import { Outline } from 'ui.icon-set.api.core';
 
 import { getAriaMessage } from '../../helpers/aria-message';
 import { renderDialogButton } from '../../helpers/render-dialog-button';
-import { sanitizeUrl } from '../../helpers/sanitize-url';
+import { sanitizeUrl } from 'ui.bbcode.parser';
 import { BaseDialog } from '../base-dialog';
 
 import './link-editor.css';

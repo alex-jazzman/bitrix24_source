@@ -292,7 +292,7 @@ export const useDataViewDefinitionStore = defineStore('bizprocdesigner-editor-da
 			this.operation = normalizeOperation(definition.operation);
 
 			this.sources = (Type.isArray(definition.sources) ? definition.sources : [])
-				.map(hydrateSource)
+				.map((source) => hydrateSource(source))
 				.filter((source) => source !== null)
 			;
 
@@ -302,7 +302,8 @@ export const useDataViewDefinitionStore = defineStore('bizprocdesigner-editor-da
 				: { leftField: '', rightField: '' }
 			;
 
-			this.columns = (Type.isArray(definition.columns) ? definition.columns : []).map(hydrateColumn);
+			this.columns = (Type.isArray(definition.columns) ? definition.columns : [])
+				.map((column) => hydrateColumn(column));
 			// The columns are restored first: mapping the aggregate's `alias.FIELD` refs back to their
 			// projection codes needs them (the panel compares grouping/functions against `column.code`).
 			this.aggregate = hydrateAggregate(definition.aggregate, this.columns);
@@ -432,10 +433,12 @@ export const useDataViewDefinitionStore = defineStore('bizprocdesigner-editor-da
 				{
 					params.storageTypeId = this.storageTypeId;
 				}
+
 				if (isTemplateContextId(this.templateId))
 				{
 					params.ownerTemplateId = this.templateId;
 				}
+
 				if (Type.isStringFilled(this.activityName))
 				{
 					params.ownerActivityName = this.activityName;

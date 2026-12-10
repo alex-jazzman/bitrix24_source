@@ -14,7 +14,9 @@ export type FileTypeFilterValue =
 
 export type StorageTypeValue = 'user' | 'common' | 'group' | 'project' | 'collab' | 'im';
 
-export type OrderFieldValue = 'name' | 'createTime' | 'updateTime';
+export type OrderFieldValue = 'name' | 'createTime' | 'updateTime' | 'size';
+
+export type SortableTableField = 'name' | 'size' | 'createTime';
 
 export type OrderDirectionValue = 'asc' | 'desc';
 

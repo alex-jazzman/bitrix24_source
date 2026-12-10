@@ -55,7 +55,15 @@
 
 		getItemInRow: function ()
 		{
-			return Math.round(this.container.offsetWidth / 320)
+			return Math.round(this.container.offsetWidth / 320);
+		},
+
+		// the selector is built inside a hidden container when an existing letter or template is
+		// edited, so the row may have no measurable width: one item per row keeps the whole row
+		// from being hidden, while the tile width falls back to the stylesheet (getItemWidthStyle)
+		getVisibleItemLimit: function ()
+		{
+			return Math.max(1, this.getItemInRow()) * 3;
 		},
 
 		addRow: function(options)
@@ -124,6 +132,10 @@
 		this.items = [];
 		this.tpl = options.tpl;
 		this.showMoreButton = null;
+		this.moreOnServer = options.hasMore === true;
+		this.isExpanded = false;
+		this.isLoading = false;
+		this.renderedItemLimit = null;
 		this.layout = {
 			container: null,
 			items: null,
@@ -154,25 +166,58 @@
 			return this.layout.container;
 		},
 
+		// items are hidden by a class assigned at render(), and the row is not re-rendered on resize,
+		// so the limit of the last render is the only one that matches the DOM
+		getVisibleItemLimit: function ()
+		{
+			return this.renderedItemLimit === null ? this.manager.getVisibleItemLimit() : this.renderedItemLimit;
+		},
+
+		hasHiddenItems: function ()
+		{
+			return !this.isExpanded && this.items.length > this.getVisibleItemLimit();
+		},
+
+		// only USER row is paged, and whether anything is left there is answered by the page of the
+		// row (`hasMore`), not by a count of an item
+		hasItemsToLoad: function ()
+		{
+			if (this.id !== 'USER' || !this.moreOnServer)
+			{
+				return false;
+			}
+
+			var lastItem = this.items[this.items.length - 1];
+
+			return !!(lastItem && lastItem.data && lastItem.data.templateId);
+		},
+
 		getShowMoreButton: function ()
 		{
+			var buttonClassName = 'sender-tpl-item-show-more-button'
+				+ ' webform-small-button webform-small-button-transparent';
+
 			this.showMoreButton = BX.create('div', {
 				attrs: {
-					className: 'sender-tpl-item-show-more'
+					className: 'sender-tpl-item-show-more',
+					'data-testid': 'sender-template-selector-show-more-container'
 				},
 				children: [
 					BX.create('div', {
 						attrs: {
-							className: 'webform-small-button webform-small-button-transparent'
+							className: buttonClassName,
+							'data-testid': 'sender-template-selector-show-more'
 						},
 						events: {
 							click: function() {
-								if (this.items[0]?.count > 0)
+								// expanding is also the fallback when there is nothing left on the server:
+								// the button must never turn into a click that does nothing
+								if (this.hasHiddenItems() || !this.hasItemsToLoad())
 								{
-									return this.loadMore();
+									return this.showAllItems();
 								}
 
-								return this.showAllItems();
+								return this.loadMore();
 							}.bind(this),
 						},
 						html: this.manager.mess.showMore
@@ -183,10 +228,11 @@
 			return this.showMoreButton;
 		},
 
-		showAllItems: function(showBtn = false)
+		showAllItems: function()
 		{
+			this.isExpanded = true;
 			this.layout.container.classList.add('sender-tpl-items-show-all');
-			if (!showBtn)
+			if (this.showMoreButton && !this.hasItemsToLoad())
 			{
 				this.showMoreButton.classList.add('sender-tpl-item-show-hide');
 			}
@@ -194,31 +240,96 @@
 
 		loadMore: function()
 		{
-			if (this.id === 'USER' && this.items[this.items.length - 1].data)
+			if (this.isLoading || !this.hasItemsToLoad())
 			{
-				BX.ajax.runComponentAction('bitrix:sender.template.selector', 'load', {
-					data: {
-						lastId: this.items[this.items.length - 1].data.templateId,
-						templateType: 'USER',
-					},
-				}).then((response) => {
-					if (response.data && response.data.items)
-					{
-						var count = 0;
-						response.data.items.forEach((item) => {
-							item.manager = this.manager;
-							item.buttons = [];
-							item.tpl = this.manager.tpls.item;
-							item.tplButton = this.manager.tpls.button;
-							count = item.count;
-							this.items.push(new GridItem(item));
-						});
-						this.layout.container.parentElement.removeChild(this.layout.container);
-						this.layout.container = null;
-						this.manager.container.appendChild(this.render());
-						this.showAllItems(count >= 9);
-					}
-				}).catch((e) => {});
+				return;
+			}
+
+			this.isLoading = true;
+			BX.ajax.runComponentAction('bitrix:sender.template.selector', 'load', {
+				mode: 'class',
+				data: {
+					lastId: this.items[this.items.length - 1].data.templateId,
+					templateType: 'USER',
+					messageCode: this.manager.type,
+				},
+			}).then((response) => {
+				// BX.Promise has no finally(), so the flag is released in both handlers
+				this.isLoading = false;
+				this.takeLoadedPage(response.data || {});
+			}).catch((response) => {
+				this.isLoading = false;
+				this.showLoadMoreError();
+				console.error('Sender template selector: could not load more templates.', response);
+			});
+		},
+
+		/**
+		 * A failure of the drawing is not a failure of the request and must not be reported as one,
+		 * so it is kept out of the catch of the request.
+		 */
+		takeLoadedPage: function (data)
+		{
+			var items = data.items || [];
+
+			items.forEach((item) => {
+				item.manager = this.manager;
+				item.buttons = [];
+				item.tpl = this.manager.tpls.item;
+				item.tplButton = this.manager.tpls.button;
+				this.items.push(new GridItem(item));
+			});
+
+			this.moreOnServer = data.hasMore === true;
+
+			try
+			{
+				this.redraw();
+				this.showAllItems();
+			}
+			catch (error)
+			{
+				console.error('Sender template selector: could not draw the loaded templates.', error);
+			}
+		},
+
+		showLoadMoreError: function ()
+		{
+			var text = this.manager.mess.showMoreError;
+			if (!text)
+			{
+				return;
+			}
+
+			// notifications are needed only when the loading fails, so the extension is asked for
+			// here and not on every draw of the selector
+			BX.Runtime.loadExtension('ui.notification')
+				.then(() => {
+					BX.UI.Notification.Center.notify({
+						content: BX.util.htmlspecialchars(text),
+						autoHideDelay: 5000,
+					});
+				})
+				.catch((e) => {
+					console.error('Sender template selector: could not load the notification extension.', e);
+				});
+		},
+
+		// the redrawn row takes the place of the previous one, so the order of the sections survives
+		// the loading
+		redraw: function ()
+		{
+			var previousContainer = this.layout.container;
+			this.layout.container = null;
+			var container = this.render();
+
+			if (previousContainer && previousContainer.parentElement)
+			{
+				previousContainer.parentElement.replaceChild(container, previousContainer);
+			}
+			else
+			{
+				this.manager.container.appendChild(container);
 			}
 		},
 
@@ -229,13 +340,16 @@
 				this.createLayout();
 			}
 
+			this.renderedItemLimit = this.manager.getVisibleItemLimit();
+
 			for (var i = 0; i < this.items.length; i++)
 			{
 				var item = this.items[i];
-				this.layout.items.appendChild(item.render(i));
+				this.layout.items.appendChild(item.render(i, this.renderedItemLimit));
 			}
 
-			if((!this.items[0].count && this.items.length > (this.manager.getItemInRow() * 3) + 1) || this.items[0].count > 9)
+			this.showMoreButton = null;
+			if (this.hasHiddenItems() || this.hasItemsToLoad())
 			{
 				this.layout.items.appendChild(this.getShowMoreButton());
 			}
@@ -254,12 +368,12 @@
 		this.description = options.description || '';
 		this.type = options.type || '';
 		this.image = options.image;
+		this.image2x = options.image2x;
 		this.buttons = options.buttons;
 		this.tpl = options.tpl;
 		this.tplButton = options.tplButton;
 		this.hot = options.hot;
 		this.hint = options.hint;
-		this.count = options.count || 0;
 		this.layout = {
 			container: null,
 			title: null,
@@ -271,14 +385,32 @@
 
 	GridItem.prototype = {
 
-		getItemWidth: function ()
+		// no measurable container width means no honest per-row count: the tile keeps the width of
+		// the stylesheet instead of a made-up one, because the grid is not redrawn when the hidden
+		// container is finally shown
+		getItemWidthStyle: function ()
 		{
-			return 100 / this.getItemLengthInRow();
+			var itemsInRow = this.manager.getItemInRow();
+
+			return itemsInRow > 0 ? 'width: ' + (100 / itemsInRow) + '%' : '';
 		},
 
-		getItemLengthInRow: function ()
+		getImageStyle: function ()
 		{
-			return Math.round(this.manager.container.offsetWidth / 320)
+			if (!this.image)
+			{
+				return '';
+			}
+
+			var backgroundImage = 'background-image: url(' + this.image + ')';
+			if (this.image2x)
+			{
+				var imageSet = 'image-set(url(' + this.image + ') 1x, url(' + this.image2x + ') 2x)';
+				backgroundImage += '; background-image: -webkit-' + imageSet;
+				backgroundImage += '; background-image: ' + imageSet;
+			}
+
+			return backgroundImage + '; background-size: cover;';
 		},
 
 		clipDescription: function ()
@@ -312,18 +444,14 @@
 			BX.onCustomEvent(this.manager, this.manager.events.itemClick, [this]);
 		},
 
-		render: function (num)
+		render: function (num, visibleItemLimit)
 		{
 			this.layout.container = Helper.getTemplatedNode(
 				this.tpl,
 				{
 					'name': this.name,
-					'style': 'width: ' + this.getItemWidth() +'%',
-					'image-style': this.image ?
-					'background-image: url(' + this.image + '); ' +
-					'background-size: cover;'
-						:
-						'',
+					'style': this.getItemWidthStyle(),
+					'image-style': this.getImageStyle(),
 					'desc': this.clipDescription()
 				}
 			);
@@ -346,7 +474,7 @@
 				this.layout.title.appendChild(hintNode);
 			}
 
-			if (num > (this.getItemLengthInRow() * 3) - 1)
+			if (num >= (visibleItemLimit || this.manager.getVisibleItemLimit()))
 			{
 				this.layout.container.classList.add('sender-tpl-item-hidden')
 			}

@@ -33,6 +33,7 @@ export type CopilotContextMenuOptions = {
 	selectedText?: string;
 	extraResultMenuItems?: CopilotMenuItem[];
 	angle?: boolean;
+	feature?: string;
 }
 
 export class CopilotContextMenu extends EventEmitter
@@ -69,6 +70,7 @@ export class CopilotContextMenu extends EventEmitter
 			contextId: options.contextId,
 			category: options.category,
 			contextParameters: options.contextParameters,
+			feature: options.feature,
 		};
 	}
 
@@ -317,6 +319,7 @@ export class CopilotContextMenu extends EventEmitter
 			contextParameters: initEngineOptions.contextParameters,
 			contextId: initEngineOptions.contextId,
 			category: initEngineOptions.category,
+			feature: initEngineOptions.feature,
 		});
 
 		this.#copilotTextControllerEngine.setContext(this.#selectedText || this.#context);
@@ -659,6 +662,7 @@ type InitEngineOptions = {
 	contextId: string;
 	contextParameters: any;
 	category: string;
+	feature?: string;
 }
 
 type bindElementPosition = {

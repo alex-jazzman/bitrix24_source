@@ -74,8 +74,17 @@ export const ConstantComponent = {
 			type: String,
 			default: '',
 		},
+		/**
+		 * Lines of a soft warning shown under the field. It stands apart from the error on purpose:
+		 * the warning tells what the value costs, not that it is wrong, and takes part in no check.
+		 * @type Array<string>
+		 */
+		warnings: {
+			type: Array,
+			default: () => [],
+		},
 	},
-	emits: ['constantUpdate', 'constantDateMissing'],
+	emits: ['constantUpdate', 'constantDateMissing', 'constantProvisions', 'constantRecipients'],
 	computed:
 	{
 		constantValue:
@@ -198,21 +207,45 @@ export const ConstantComponent = {
 			return Outline;
 		},
 		/**
-		 * Only a date and time field reports a time picked with no date, and a listener a field does
-		 * not declare would fall through to its markup, so it is bound to that type alone.
+		 * A listener a field does not declare would fall through to its markup, so each is bound to the
+		 * type that raises it: only a date and time field reports a time picked with no date, only a
+		 * report field tells what the chosen report provides, and only a user field names the people
+		 * chosen in it.
 		 */
 		fieldListeners(): Object
 		{
-			if (this.item.constantType !== CONSTANT_TYPES.DATETIME)
+			if (this.item.constantType === CONSTANT_TYPES.DATETIME)
 			{
-				return {};
+				return {
+					dateMissingChange: (isDateMissing: boolean) => {
+						this.$emit('constantDateMissing', this.item.id, isDateMissing);
+					},
+				};
 			}
 
-			return {
-				dateMissingChange: (isDateMissing: boolean) => {
-					this.$emit('constantDateMissing', this.item.id, isDateMissing);
-				},
-			};
+			if (this.item.constantType === CONSTANT_TYPES.BI_DASHBOARD)
+			{
+				return {
+					constantProvisions: (constantId: string, provided: ?Array<string>) => {
+						this.$emit('constantProvisions', constantId, provided);
+					},
+				};
+			}
+
+			if (this.item.constantType === CONSTANT_TYPES.USER)
+			{
+				return {
+					constantRecipients: (
+						constantId: string,
+						recipients: Array<{ id: number, name: string }>,
+						departments: Array<{ id: number, withSubdepartments: boolean, title: string }>,
+					) => {
+						this.$emit('constantRecipients', constantId, recipients, departments);
+					},
+				};
+			}
+
+			return {};
 		},
 		// Associate the visible label, required state and accompanying texts
 		// (value rule hint, error) with the native controls
@@ -380,6 +413,27 @@ export const ConstantComponent = {
 					>
 						<div class="ui-icon-set --warning"></div>
 						{{ error }}
+					</div>
+					<div
+						v-if="warnings.length > 0"
+						class="bizproc-setup-template__warning"
+						role="status"
+						data-testid="bizproc-setup-template-form-warning-text"
+					>
+						<BIcon
+							class="bizproc-setup-template__warning-icon"
+							:name="iconSet.ALERT_ACCENT"
+							:size="16"
+							color="var(--ui-color-accent-main-warning)"
+						/>
+						<div>
+							<TextXs
+								v-for="(line, index) in warnings"
+								:key="index"
+								tag="div"
+								className="bizproc-setup-template__warning-text"
+							>{{ line }}</TextXs>
+						</div>
 					</div>
 				</div>
 			</div>

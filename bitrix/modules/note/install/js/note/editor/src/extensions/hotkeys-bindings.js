@@ -3,6 +3,8 @@
 // resolve Bitrix extension namespaces). The extension (hotkeys-extension.js) feeds the descriptor
 // in; this module owns the command -> editor-call mapping and returns the {combo: handler} map.
 
+import { comboFor } from '../../../ui/hotkeys/src/descriptor';
+
 // Maps a descriptor `command` to the editor call its toolbar button makes. Each returns true when
 // the key was consumed (ProseMirror preventDefault), false to let the event fall through the keymap
 // chain / to the browser. Parity target: the matching button in
@@ -80,6 +82,26 @@ const EDITOR_COMMANDS = {
 		return true;
 	},
 
+	// The table menu is host-owned UI too (table-context-menu.js), so the intent goes to
+	// note-editor.js, which opens the very menu the right click opens. Outside a table there is
+	// nothing to open: return false and leave Mod+Alt+T to the browser rather than swallow it.
+	openTableMenu: (editor) => {
+		if (!editor.isActive('table'))
+		{
+			return false;
+		}
+
+		editor.emit('note:hotkey', { action: 'openTableMenu' });
+
+		return true;
+	},
+
+	// block handle (block-handle-extension.js). Each command says itself whether it took the key: outside
+	// a block the handle can act on (read mode, a collapsed heading) it returns false and the key goes on.
+	focusBlockHandle: (editor) => editor.commands.focusBlockHandle(),
+	moveBlockUp: (editor) => editor.commands.moveBlockUp(),
+	moveBlockDown: (editor) => editor.commands.moveBlockDown(),
+
 	// date node (note-date-node.js): a plain toggle, entirely owned by the extension's own
 	// `toggleDate` command - no host intent needed, unlike the two entries above. The calendar
 	// itself only opens by a click on the node, never by this hotkey.
@@ -119,10 +141,11 @@ function resolveHandler(command: string | null): Function | null
 // bound at all, by the same rule the help panel lists them: a bound combo is consumed, so binding an
 // action nothing will perform would take the key away from the browser and give nothing back —
 // Ctrl+Shift+D would stop bookmarking and start doing nothing.
-export function buildHotkeyShortcuts({ editorHotkeys, descriptor, features = [] }: {
+export function buildHotkeyShortcuts({ editorHotkeys, descriptor, features = [], isMac = false }: {
 	editorHotkeys: Array<Object>,
 	descriptor: Array<Object>,
 	features?: Array<string>,
+	isMac?: boolean,
 }): Object
 {
 	const isAvailable = (entry) => entry.feature === null || features.includes(entry.feature);
@@ -138,7 +161,7 @@ export function buildHotkeyShortcuts({ editorHotkeys, descriptor, features = [] 
 		const handler = resolveHandler(entry.command);
 		if (handler)
 		{
-			shortcuts[entry.combo] = handler;
+			shortcuts[comboFor(entry, isMac)] = handler;
 		}
 	}
 

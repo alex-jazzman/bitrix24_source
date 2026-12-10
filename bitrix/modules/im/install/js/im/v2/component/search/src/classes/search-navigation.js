@@ -3,13 +3,18 @@ import { type SearchResultItem } from 'im.v2.lib.search';
 export const NavigationSection = Object.freeze({
 	carousel: 'carousel',
 	list: 'list',
+	// Rows of the message search block: they stand below the rows of the chats and are walked the same way,
+	// so for the cursor the section differs from `list` in nothing but the owner of the rows.
+	message: 'message',
 });
 
 export type NavigationSectionType = $Values<typeof NavigationSection>;
 
 /**
  * Identity of an item of the traversal order is the pair (section, dialogId) and never the dialogId
- * alone: the same interlocutor may be present in the carousel and in the list at once.
+ * alone: the same interlocutor may be present in the carousel and in the list at once. In the `message`
+ * section the same field carries the messageId of the row cast to a string - the section stands first in
+ * the pair, so equal values of two different sections never collide.
  */
 export type NavigationDescriptor = {
 	section: NavigationSectionType,
@@ -205,8 +210,8 @@ export class SearchNavigationController
 	{
 		if (this.#isInCarousel(index))
 		{
-			// The carousel is a single row: down leaves it for the list, and stays put when there is none.
-			return this.#getListFirstIndex() ?? index;
+			// The carousel is a single row: down leaves it for the column, and stays put when there is none.
+			return this.#getColumnFirstIndex() ?? index;
 		}
 
 		return Math.min(index + 1, this.#getLastIndex());
@@ -214,9 +219,9 @@ export class SearchNavigationController
 
 	#getIndexAbove(index: number): number
 	{
-		const listFirstIndex = this.#getListFirstIndex();
+		const columnFirstIndex = this.#getColumnFirstIndex();
 
-		if (index === listFirstIndex && this.#hasCarousel())
+		if (index === columnFirstIndex && this.#hasCarousel())
 		{
 			return this.#carouselReturnIndex;
 		}
@@ -226,7 +231,7 @@ export class SearchNavigationController
 			return index;
 		}
 
-		return Math.max(index - 1, listFirstIndex ?? 0);
+		return Math.max(index - 1, columnFirstIndex ?? 0);
 	}
 
 	#moveAlongCarousel(step: number): void
@@ -249,10 +254,10 @@ export class SearchNavigationController
 	}
 
 	/**
-	 * Where a cursor with no item of its own stands: on the first row of the list, and on the head of the order
-	 * only when the results hold no list at all. The mark is drawn on this item and Enter opens this item, so
-	 * both answers are taken from here and cannot part ways. The carousel is left one step up: its tiles are
-	 * reached by ArrowUp from the row the cursor starts on.
+	 * Where a cursor with no item of its own stands: on the first row of the vertical column, and on the head
+	 * of the order only when the results hold no column at all. The mark is drawn on this item and Enter opens
+	 * this item, so both answers are taken from here and cannot part ways. The carousel is left one step up:
+	 * its tiles are reached by ArrowUp from the row the cursor starts on.
 	 */
 	#getAnchorIndex(): ?number
 	{
@@ -261,7 +266,7 @@ export class SearchNavigationController
 			return null;
 		}
 
-		return this.#getListFirstIndex() ?? 0;
+		return this.#getColumnFirstIndex() ?? 0;
 	}
 
 	#indexOfOwnItem(descriptor: ?NavigationDescriptor): ?number
@@ -296,9 +301,15 @@ export class SearchNavigationController
 		return tilesCount === 0 ? null : tilesCount - 1;
 	}
 
-	#getListFirstIndex(): ?number
+	/**
+	 * Head of the vertical column: everything below the carousel is walked as one column of rows, no matter
+	 * which block owns them - the rows of the chats and the rows of the messages stand in it one after another.
+	 */
+	#getColumnFirstIndex(): ?number
 	{
-		const index = this.#order.findIndex((item: NavigationDescriptor) => item.section === NavigationSection.list);
+		const index = this.#order.findIndex((item: NavigationDescriptor) => {
+			return item.section !== NavigationSection.carousel;
+		});
 
 		return index === -1 ? null : index;
 	}

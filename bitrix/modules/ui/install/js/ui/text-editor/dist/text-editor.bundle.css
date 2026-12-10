@@ -550,6 +550,10 @@ html[data-input-modality="keyboard"] .ui-text-editor-table-dialog-box:focus:not(
 	min-height: calc(var(--ui-text-editor-min-height) - var(--ui-text-editor-block-space-stack) * 2);
 }
 
+.ui-text-editor-editable code[data-lexical-text] {
+	font-family: inherit;
+}
+
 .ui-text-editor.--collapsed .ui-text-editor-slot,
 .ui-text-editor.--collapsed .ui-text-editor-toolbar {
 	display: none;
@@ -737,6 +741,11 @@ html[data-input-modality="keyboard"] .ui-text-editor-table-dialog-box:focus:not(
 	pointer-events: none;
 }
 
+.ui-text-editor-toolbar-button-chevron {
+	--ui-icon-set__icon-size: 16px;
+	margin-left: var(--ui-space-inline-3xs-neg);
+}
+
 .ui-text-editor-toolbar-separator {
 	display: inline-flex;
 	min-width: 1px;
@@ -748,6 +757,24 @@ html[data-input-modality="keyboard"] .ui-text-editor-table-dialog-box:focus:not(
 .ui-text-editor-floating-toolbar {
 	display: flex;
 	align-items: center;
+}
+
+/* the line is one pixel high: a band around it takes the click that selects the rule */
+[data-lexical-editor] .ui-typography-hr {
+	position: relative;
+	overflow: visible;
+	cursor: default;
+}
+
+[data-lexical-editor] .ui-typography-hr::before {
+	content: '';
+	position: absolute;
+	inset: -6px 0;
+}
+
+.ui-typography-hr.--selected {
+	outline: 2px solid var(--ui-color-accent-main-primary, var(--ui-color-primary));
+	outline-offset: 2px;
 }
 
 .ui-text-editor-placeholder {

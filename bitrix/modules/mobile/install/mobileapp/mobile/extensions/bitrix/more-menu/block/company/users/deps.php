@@ -21,6 +21,7 @@ return [
 
 		'more-menu/ref-registry',
 		'more-menu/block/company/card-border',
+		'more-menu/block/company/card-highlight',
 		'layout/pure-component',
 	],
 ];

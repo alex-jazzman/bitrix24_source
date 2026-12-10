@@ -65,22 +65,6 @@ jn.define('im/messenger/lib/ui/alert', (require, exports, module) => {
 	}
 
 	/**
-	 * @param {function} deleteCallback
-	 * @param {function} cancelCallback
-	 * @param {?boolean} forAll
-	 */
-	function showClearHistoryCollabAlert({ deleteCallback, cancelCallback, forAll = true })
-	{
-		confirmDestructiveAction({
-			title: Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_ALERT_CLEAR_HISTORY_PROJECT_TITLE'),
-			description: clearHistoryDescription(forAll),
-			destructionText: Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_ALERT_CLEAR_HISTORY_CHAT_CONFIRM_YES'),
-			onDestruct: deleteCallback,
-			onCancel: cancelCallback,
-		});
-	}
-
-	/**
 	 * @param {function} leaveCallback
 	 * @param {function} cancelCallback
 	 */
@@ -117,6 +101,20 @@ jn.define('im/messenger/lib/ui/alert', (require, exports, module) => {
 	{
 		confirmDefaultAction({
 			title: Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_ALERT_LEAVE_CHAT_CONFIRM_TITLE'),
+			actionButtonText: Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_ALERT_LEAVE_CHAT_CONFIRM_YES'),
+			onAction: leaveCallback,
+			onCancel: cancelCallback,
+		});
+	}
+
+	/**
+	 * @param {function} leaveCallback
+	 * @param {function} cancelCallback
+	 */
+	function showLeaveVibecodeAppAlert({ leaveCallback, cancelCallback })
+	{
+		confirmDefaultAction({
+			title: Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_ALERT_LEAVE_VIBECODE_APP_CONFIRM_TITLE'),
 			actionButtonText: Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_ALERT_LEAVE_CHAT_CONFIRM_YES'),
 			onAction: leaveCallback,
 			onCancel: cancelCallback,
@@ -184,6 +182,21 @@ jn.define('im/messenger/lib/ui/alert', (require, exports, module) => {
 
 	/**
 	 * @param {function} deleteCallback
+	 * @param {function} [cancelCallback]
+	 */
+	function showDeleteFileAlert({ deleteCallback, cancelCallback })
+	{
+		confirmDestructiveAction({
+			title: Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_ALERT_DELETE_FILE_TITLE'),
+			description: Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_ALERT_DELETE_FILE_DESCRIPTION'),
+			destructionText: Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_ALERT_DELETE_FILE_CONFIRM_YES'),
+			onDestruct: deleteCallback,
+			onCancel: cancelCallback,
+		});
+	}
+
+	/**
+	 * @param {function} deleteCallback
 	 * @param {function} cancelCallback
 	 */
 	function showDeleteChannelPostsAlert({ deleteCallback, cancelCallback })
@@ -241,6 +254,7 @@ jn.define('im/messenger/lib/ui/alert', (require, exports, module) => {
 		showDeleteChatAlert,
 		showDeleteChannelAlert,
 		showDeleteGalleryAlert,
+		showDeleteFileAlert,
 		showDeleteChannelPostAlert,
 		showDeleteChannelPostsAlert,
 		showDeleteMessagesAlert,
@@ -250,8 +264,8 @@ jn.define('im/messenger/lib/ui/alert', (require, exports, module) => {
 		showLeaveCollabAlert,
 		showLeaveChatAlert,
 		showLeaveChannelAlert,
+		showLeaveVibecodeAppAlert,
 		showClearHistoryChatAlert,
-		showClearHistoryCollabAlert,
 		showRegenerateSharingLinkAlert,
 	};
 });

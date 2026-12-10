@@ -23,20 +23,12 @@
 }
 
 .superset-dashboard-related-entities-list-item__header {
-	display: -webkit-box;
-	display: -ms-flexbox;
 	display: flex;
-	-webkit-box-pack: justify;
-	    -ms-flex-pack: justify;
-	        justify-content: space-between;
-	-webkit-box-align: center;
-	    -ms-flex-align: center;
-	        align-items: center;
+	justify-content: space-between;
+	align-items: center;
 	padding: 14px 12px;
 	gap: 16px;
 	cursor: pointer;
-	-webkit-transition: background-color 0.2s ease;
-	-o-transition: background-color 0.2s ease;
 	transition: background-color 0.2s ease;
 	border-radius: 8px;
 	--ui-color: var(--ui-color-bg-content-primary);
@@ -48,9 +40,7 @@
 }
 
 .superset-dashboard-related-entities-list-item__info {
-	-webkit-box-flex: 1;
-	    -ms-flex: 1;
-	        flex: 1;
+	flex: 1;
 }
 
 .superset-dashboard-related-entities-list-item__title-wrapper {
@@ -67,25 +57,32 @@
 }
 
 .superset-dashboard-related-entities-list-item__type {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-gray-80);
+}
+
+.superset-dashboard-related-entities-list-item__toggle {
+	display: flex;
+	flex-shrink: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
+	cursor: pointer;
+}
+
+.superset-dashboard-related-entities-list-item__toggle:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .superset-dashboard-related-entities-list-item__chevron {
 	--ui-icon-set__icon-color: var(--ui-color-base-2);
-	-webkit-transition: -webkit-transform 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-	transition: -webkit-transform 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-	-o-transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
 	transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-	transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), -webkit-transform 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-	-ms-flex-negative: 0;
-	    flex-shrink: 0;
-	-webkit-transform: rotate(0deg);
-	    -ms-transform: rotate(0deg);
-	        transform: rotate(0deg);
+	flex-shrink: 0;
+	transform: rotate(0deg);
 	cursor: pointer;
 	-webkit-user-select: none;
-	   -moz-user-select: none;
-	    -ms-user-select: none;
 	        user-select: none;
 }
 
@@ -94,17 +91,13 @@
 }
 
 .superset-dashboard-related-entities-list-item.--expanded .superset-dashboard-related-entities-list-item__chevron {
-	-webkit-transform: rotate(180deg) !important;
-	    -ms-transform: rotate(180deg) !important;
-	        transform: rotate(180deg) !important;
+	transform: rotate(180deg) !important;
 }
 
 .superset-dashboard-related-entities-list-item__content {
 	max-height: 0;
 	overflow: hidden;
 	padding: 0 12px;
-	-webkit-transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-	-o-transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 	transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 	opacity: 0;
 }
@@ -115,12 +108,8 @@
 }
 
 .superset-dashboard-related-entities-list-sub-item {
-	display: -webkit-box;
-	display: -ms-flexbox;
 	display: flex;
-	-webkit-box-align: center;
-	    -ms-flex-align: center;
-	        align-items: center;
+	align-items: center;
 	padding: 14px 0;
 	margin-left: 20px;
 	gap: 4px;
@@ -132,14 +121,9 @@
 }
 
 .superset-dashboard-related-entities-list-sub-item__icon {
-	-ms-flex-negative: 0;
-	    flex-shrink: 0;
-	display: -webkit-box;
-	display: -ms-flexbox;
+	flex-shrink: 0;
 	display: flex;
-	-webkit-box-align: center;
-	    -ms-flex-align: center;
-	        align-items: center;
+	align-items: center;
 }
 
 .superset-dashboard-related-entities-list-sub-item__title {
@@ -148,9 +132,7 @@
 }
 
 .superset-dashboard-related-entities-list-sub-item__title span {
-	-webkit-box-flex: 1;
-	    -ms-flex: 1;
-	        flex: 1;
+	flex: 1;
 	--ui-color: var(--ui-color-accent-main-link);
 	color: var(--ui-color);
 }
@@ -160,8 +142,7 @@
 }
 
 .superset-dashboard-related-entities-list-sub-item__button {
-	-ms-flex-negative: 0;
-	    flex-shrink: 0;
+	flex-shrink: 0;
 }
 
 .superset-dashboard-related-entities-list-item__divider-header {
@@ -185,4 +166,19 @@
 .superset-dashboard-related-entities-list-item__icon {
 	--ui-icon-set__icon-size: 20px;
 	--ui-icon-set__icon-color: var(--ui-color-accent-main-link);
+}
+
+/*
+ * The dialog of the report deletion sets its width of 540px inline, so only an important rule keeps it inside
+ * a narrow screen; the width itself is repeated here.
+ */
+.popup-window:has(.market-dashboard-delete-popup) {
+	min-width: 0 !important;
+	max-width: min(540px, calc(100vw - 32px)) !important;
+}
+
+@media (forced-colors: active) {
+	.superset-dashboard-related-entities-list-item__toggle:focus-visible {
+		outline-color: Highlight;
+	}
 }

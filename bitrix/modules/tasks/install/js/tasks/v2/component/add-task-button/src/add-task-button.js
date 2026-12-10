@@ -5,6 +5,7 @@ import { Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
 import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 
 import { Hint } from 'tasks.v2.component.elements.hint';
+import { Core } from 'tasks.v2.core';
 import { Model, TaskField } from 'tasks.v2.const';
 import { fieldHighlighter } from 'tasks.v2.lib.field-highlighter';
 import { fileService, EntityTypes } from 'tasks.v2.provider.service.file-service';
@@ -25,8 +26,14 @@ export const AddTaskButton = {
 		task: {},
 		taskId: {},
 		isTemplate: {},
+		// Item the form was opened from; its presence is the only sign of the create-from-item branch.
+		checkListItemId: { default: 0 },
 	},
 	props: {
+		isScrumContext: {
+			type: Boolean,
+			default: false,
+		},
 		size: {
 			type: String,
 			default: ButtonSize.LARGE,
@@ -40,6 +47,7 @@ export const AddTaskButton = {
 		'addTask',
 		'copyTask',
 		'fromTemplate',
+		'fromCheckListItem',
 		'update:hasError',
 	],
 	setup(): { task: TaskModel } {},
@@ -70,6 +78,11 @@ export const AddTaskButton = {
 		isGroupLoading(): boolean
 		{
 			if (!this.task.groupId)
+			{
+				return false;
+			}
+
+			if (this.isScrumContext && !Core.getParams().features.isProjectsEnabled)
 			{
 				return false;
 			}
@@ -120,6 +133,13 @@ export const AddTaskButton = {
 
 			this.isLoading = true;
 			this.$emit('update:hasError', false);
+
+			if (this.checkListItemId)
+			{
+				this.$emit('fromCheckListItem');
+
+				return;
+			}
 
 			if (this.task.copiedFromId)
 			{

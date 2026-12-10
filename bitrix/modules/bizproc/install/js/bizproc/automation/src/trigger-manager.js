@@ -15,8 +15,15 @@ import {
 import { Alert, AlertColor, AlertIcon } from 'ui.alerts';
 import { Popup, MenuManager } from 'main.popup';
 import { SaveButton, CancelButton } from 'ui.buttons';
+import { labelControls } from 'bizproc.a11y';
 
 import 'ui.hint';
+
+const CONTROL_GROUP_SELECTOR = [
+	'[data-role="user-selector"]',
+	'[data-role="file-selector"]',
+	'[data-role="bp-entity-selector"]',
+].join(', ');
 
 export class TriggerManager extends EventEmitter
 {
@@ -36,6 +43,7 @@ export class TriggerManager extends EventEmitter
 	#triggerAddControlListNode: ?HTMLElement = null;
 	#activeTriggerAddControl: ?HTMLElement = null;
 	#activeTriggerAddControlListNode: ?HTMLElement = null;
+	#fieldBlockLabels: WeakMap<HTMLElement, string> = new WeakMap();
 
 	constructor(triggersContainerNode: HTMLElement, params: { userOptions: ?UserOptions } = {})
 	{
@@ -720,25 +728,8 @@ export class TriggerManager extends EventEmitter
 			}
 		}
 
-		const formName = 'bizproc_automation_trigger_dialog';
-
 		const title = this.getTriggerName(trigger.getCode());
-		const form = Tag.render`
-			<form name="${formName}" style="min-width: 540px;">
-				${this.renderConditionSettings(trigger)}
-				<span class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-autocomplete">
-					${Loc.getMessage('BIZPROC_AUTOMATION_CMP_TRIGGER_NAME')}:
-				</span>
-				<div class="bizproc-automation-popup-settings">
-					<input
-						class="bizproc-automation-popup-input"
-						type="text"
-						name="name"
-						value="${Text.encode(trigger.getName() || title)}"
-					/>
-				</div>
-			</form>
-		`;
+		const form = this.#renderSettingsForm(trigger, title);
 
 		const triggerData = this.getAvailableTrigger(trigger.getCode());
 
@@ -775,39 +766,7 @@ export class TriggerManager extends EventEmitter
 			buttons: [
 				new SaveButton({
 					onclick: () => {
-						const formData = ajax.prepareForm(form);
-						trigger.setName(formData.data.name);
-
-						if (triggerData.SETTINGS)
-						{
-							this.#setTriggerProperties(trigger, triggerData.SETTINGS.Properties, form);
-						}
-
-						onCustomEvent(
-							`BX.Bizproc.Automation.TriggerManager:onSaveSettings-${trigger.getCode()}`,
-							[trigger, formData],
-						);
-
-						this.setConditionSettingsFromForm(formData.data, trigger);
-						trigger.setAllowBackwards(formData.data.allow_backwards === 'Y');
-
-						if (this.canSetExecuteBy())
-						{
-							trigger.setExecuteBy(formData.data.execute_by);
-						}
-
-						// analytics
-						ajax.runAction(
-							'bizproc.analytics.push',
-							{
-								analyticsLabel: `automation_trigger${trigger.draft ? '_draft' : ''}_save_${trigger.getCode().toLowerCase()}`,
-							},
-						);
-
-						delete trigger.draft;
-
-						trigger.reInit();
-						this.markModified();
+						this.#saveTriggerSettings(trigger, triggerData, form);
 						popup.close();
 					},
 				}),
@@ -844,6 +803,75 @@ export class TriggerManager extends EventEmitter
 				analyticsLabel: `automation_trigger${trigger.draft ? '_draft' : ''}_settings_${trigger.getCode().toLowerCase()}`,
 			},
 		);
+	}
+
+	#renderSettingsForm(trigger: Trigger, title: string): HTMLFormElement
+	{
+		const nameBlock = Tag.render`
+			<div class="bizproc-automation-popup-settings">
+				<input
+					class="bizproc-automation-popup-input"
+					type="text"
+					name="name"
+					value="${Text.encode(trigger.getName() || title)}"
+				/>
+			</div>
+		`;
+		labelControls(nameBlock, Loc.getMessage('BIZPROC_AUTOMATION_CMP_TRIGGER_NAME'));
+
+		return Tag.render`
+			<form
+				name="bizproc_automation_trigger_dialog"
+				class="bizproc-automation-settings-form"
+				style="min-width: 540px;"
+			>
+				${this.renderConditionSettings(trigger)}
+				<span
+					class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-autocomplete"
+				>
+					${Loc.getMessage('BIZPROC_AUTOMATION_CMP_TRIGGER_NAME')}:
+				</span>
+				${nameBlock}
+			</form>
+		`;
+	}
+
+	#saveTriggerSettings(trigger: Trigger, triggerData: ?Object, form: HTMLFormElement): void
+	{
+		const formData = ajax.prepareForm(form);
+		trigger.setName(formData.data.name);
+
+		if (triggerData.SETTINGS)
+		{
+			this.#setTriggerProperties(trigger, triggerData.SETTINGS.Properties, form);
+		}
+
+		onCustomEvent(
+			`BX.Bizproc.Automation.TriggerManager:onSaveSettings-${trigger.getCode()}`,
+			[trigger, formData],
+		);
+
+		this.setConditionSettingsFromForm(formData.data, trigger);
+		trigger.setAllowBackwards(formData.data.allow_backwards === 'Y');
+
+		if (this.canSetExecuteBy())
+		{
+			trigger.setExecuteBy(formData.data.execute_by);
+		}
+
+		// analytics
+		const draftSuffix = trigger.draft ? '_draft' : '';
+		ajax.runAction(
+			'bizproc.analytics.push',
+			{
+				analyticsLabel: `automation_trigger${draftSuffix}_save_${trigger.getCode().toLowerCase()}`,
+			},
+		);
+
+		delete trigger.draft;
+
+		trigger.reInit();
+		this.markModified();
 	}
 
 	#renderTriggerProperties(trigger: Trigger, properties: [], form: Element)
@@ -887,22 +915,21 @@ export class TriggerManager extends EventEmitter
 				`,
 				form,
 			);
-			Dom.append(
-				Tag.render`
-					<div class="bizproc-automation-popup-settings">
-						${BX.Bizproc.FieldType.renderControl(
-							[
-							...getGlobalContext().document.getRawType(),
-							getGlobalContext().document.getCategoryId(),
-							],
-						toRenderProperty,
-						property.Id,
-						value || '',
-						)}
-					</div>
-				`,
-				form,
-			);
+			const block = Tag.render`
+				<div class="bizproc-automation-popup-settings">
+					${BX.Bizproc.FieldType.renderControl(
+						[
+						...getGlobalContext().document.getRawType(),
+						getGlobalContext().document.getCategoryId(),
+						],
+					toRenderProperty,
+					property.Id,
+					value || '',
+					)}
+				</div>
+			`;
+			this.#labelFieldBlock(block, property.Name);
+			Dom.append(block, form);
 		});
 	}
 
@@ -1033,11 +1060,18 @@ export class TriggerManager extends EventEmitter
 			this.select();
 		});
 
-		Dom.append(Tag.render`<div class="bizproc-automation-popup-settings">${hookLinkTextarea}</div>`, form);
+		const hookLinkBlock = Tag.render`<div class="bizproc-automation-popup-settings">${hookLinkTextarea}</div>`;
+		labelControls(hookLinkBlock, property.Name);
+		Dom.append(hookLinkBlock, form);
 
+		const hookIdHintId = Helper.generateUniqueId();
+		Dom.attr(hookLinkTextarea, 'aria-describedby', hookIdHintId);
 		Dom.append(
 			Tag.render`
-				<span class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-autocomplete">
+				<span
+					id="${hookIdHintId}"
+					class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-autocomplete"
+				>
 					${Loc.getMessage('BIZPROC_AUTOMATION_CMP_WEBHOOK_ID')}
 				</span>
 			`,
@@ -1053,7 +1087,7 @@ export class TriggerManager extends EventEmitter
 
 			if (property.Settings.Password)
 			{
-				url = url.replace('{{PASSWORD}}', property.Settings.Password);
+				url = url.replace('{{PASSWORD}}', () => property.Settings.Password);
 			}
 
 			hookLinkTextarea.value = url;
@@ -1061,61 +1095,84 @@ export class TriggerManager extends EventEmitter
 
 		if (!property.Settings.Password && property.Settings.PasswordLoader)
 		{
-			const myAlertText = (
-				Loc.getMessage('BIZPROC_AUTOMATION_WEBHOOK_PASSWORD_ALERT')
-					.replace(
-						'#A1#',
-						'<a class="bizproc-automation-popup-settings-link '
-						+ 'bizproc-automation-popup-settings-link-light" data-role="token-gen">',
-					)
-					.replace('#A2#', '</a>')
-			);
-
-			const passwordAlert = new Alert({
-				color: AlertColor.WARNING,
-				icon: AlertIcon.WARNING,
-				text: myAlertText,
-			});
-
-			Event.bind(
-				passwordAlert.getTextContainer().querySelector('[data-role="token-gen"]'),
-				'click',
-				() => {
-					const loaderConfig = property.Settings.PasswordLoader;
-
-					ajax.runComponentAction(
-						loaderConfig.component,
-						loaderConfig.action,
-						{
-							mode: loaderConfig.mode || undefined,
-							data: {
-								documentType: [
-									...getGlobalContext().document.getRawType(),
-									getGlobalContext().document.getCategoryId(),
-								],
-							},
-						},
-					).then(
-						(response) => {
-							if (response.data.error)
-							{
-								window.alert(response.data.error);
-							}
-							else if (response.data.password)
-							{
-								property.Settings.Password = response.data.password;
-								hookLinkTextarea.value = hookLinkTextarea
-									.value.replace('{{PASSWORD}}', property.Settings.Password)
-								;
-								passwordAlert.handleCloseBtnClick();
-							}
-						},
-					);
-				},
-			);
-
-			Dom.append(passwordAlert.getContainer(), form);
+			const onPasswordLoaded = (password: string, shouldTakeFocus: boolean) => {
+				hookLinkTextarea.value = hookLinkTextarea.value.replace('{{PASSWORD}}', () => password);
+				if (shouldTakeFocus)
+				{
+					hookLinkTextarea.focus();
+				}
+			};
+			Dom.append(this.#renderWebhookPasswordAlert(property, onPasswordLoaded), form);
 		}
+	}
+
+	#renderWebhookPasswordAlert(
+		property,
+		onPasswordLoaded: (password: string, shouldTakeFocus: boolean) => void,
+	): HTMLElement
+	{
+		const myAlertText = (
+			Loc.getMessage('BIZPROC_AUTOMATION_WEBHOOK_PASSWORD_ALERT')
+				.replace(
+					'#A1#',
+					'<button type="button" class="bizproc-automation-popup-settings-link '
+					+ 'bizproc-automation-popup-settings-link-light" data-role="token-gen" '
+					+ 'data-testid="bizproc-automation-trigger-token-gen">',
+				)
+				.replace('#A2#', '</button>')
+		);
+
+		const passwordAlert = new Alert({
+			color: AlertColor.WARNING,
+			icon: AlertIcon.WARNING,
+			text: myAlertText,
+		});
+
+		Event.bind(
+			passwordAlert.getTextContainer().querySelector('[data-role="token-gen"]'),
+			'click',
+			() => {
+				const loaderConfig = property.Settings.PasswordLoader;
+
+				ajax.runComponentAction(
+					loaderConfig.component,
+					loaderConfig.action,
+					{
+						mode: loaderConfig.mode || undefined,
+						data: {
+							documentType: [
+								...getGlobalContext().document.getRawType(),
+								getGlobalContext().document.getCategoryId(),
+							],
+						},
+					},
+				).then(
+					(response) => {
+						if (response.data.error)
+						{
+							window.alert(response.data.error);
+						}
+						else if (response.data.password)
+						{
+							property.Settings.Password = response.data.password;
+							// The alert goes away with the pressed button: a focus left in it, or already
+							// dropped to the page, goes to the URL that now holds the password.
+							const alertNode = passwordAlert.getContainer();
+							const activeElement = document.activeElement;
+							const shouldTakeFocus = (
+								!activeElement
+								|| activeElement === document.body
+								|| alertNode.contains(activeElement)
+							);
+							Dom.remove(alertNode);
+							onPasswordLoaded(property.Settings.Password, shouldTakeFocus);
+						}
+					},
+				);
+			},
+		);
+
+		return passwordAlert.getContainer();
 	}
 
 	#renderFieldSelectorProperty(property, value, form)
@@ -1125,31 +1182,8 @@ export class TriggerManager extends EventEmitter
 
 		const fieldsList = property.Settings.Fields;
 
-		const renderFieldCheckbox = function(field, listNode)
-		{
-			const exists = listNode.querySelector(`[data-field="${field.Id}"]`);
-			if (exists)
-			{
-				return;
-			}
-
-			Dom.append(
-				Tag.render`
-					<div class="bizproc-automation-popup-checkbox-item" data-field="${Text.encode(field.Id)}">
-						<label class="bizproc-automation-popup-chk-label">
-							<input
-								class="bizproc-automation-popup-chk"
-								type="checkbox"
-								name="${Text.encode(fieldName)}"
-								value="${Text.encode(field.Id)}"
-								checked
-							/>
-							${Text.encode(field.Name)}
-						</label>
-					</div>
-				`,
-				listNode,
-			);
+		const renderFieldCheckbox = (field, listNode) => {
+			this.#renderFieldCheckbox(field, fieldName, listNode);
 		};
 
 		const fieldSelectorHandler = function(targetNode, listNode)
@@ -1201,11 +1235,17 @@ export class TriggerManager extends EventEmitter
 			form,
 		);
 
-		const fieldListNode = Tag.render`<div class="bizproc-automation-popup-checkbox"></div>`;
+		const fieldListNode = Tag.render`<div class="bizproc-automation-popup-checkbox" role="group"></div>`;
+		Dom.attr(fieldListNode, 'aria-label', property.Name);
 		Dom.append(fieldListNode, form);
 
 		const fieldSelectorNode = Tag.render`
-			<span class="bizproc-automation-popup-settings-link">${Text.encode(property.Settings.ChooseFieldLabel)}</span>
+			<button
+				type="button"
+				class="bizproc-automation-popup-settings-link --inset-ring"
+				aria-haspopup="menu"
+				data-testid="bizproc-automation-trigger-field-selector"
+			>${Text.encode(property.Settings.ChooseFieldLabel)}</button>
 		`;
 		Event.bind(fieldSelectorNode, 'click', function() {
 			fieldSelectorHandler(this, fieldListNode);
@@ -1232,6 +1272,33 @@ export class TriggerManager extends EventEmitter
 		}
 	}
 
+	#renderFieldCheckbox(field, fieldName: string, listNode: HTMLElement): void
+	{
+		const exists = listNode.querySelector(`[data-field="${field.Id}"]`);
+		if (exists)
+		{
+			return;
+		}
+
+		Dom.append(
+			Tag.render`
+				<div class="bizproc-automation-popup-checkbox-item" data-field="${Text.encode(field.Id)}">
+					<label class="bizproc-automation-popup-chk-label">
+						<input
+							class="bizproc-automation-popup-chk"
+							type="checkbox"
+							name="${Text.encode(fieldName)}"
+							value="${Text.encode(field.Id)}"
+							checked
+						/>
+						${Text.encode(field.Name)}
+					</label>
+				</div>
+			`,
+			listNode,
+		);
+	}
+
 	renderExecuteByControl(trigger, form)
 	{
 		Dom.append(
@@ -1251,14 +1318,13 @@ export class TriggerManager extends EventEmitter
 				: trigger.getExecuteBy()
 		);
 
-		Dom.append(
-			Tag.render`
-				<div class="bizproc-automation-popup-settings">
-					${BX.Bizproc.FieldType.renderControl(documentType, property, 'execute_by', value)}
-				</div>
-			`,
-			form,
-		);
+		const block = Tag.render`
+			<div class="bizproc-automation-popup-settings">
+				${BX.Bizproc.FieldType.renderControl(documentType, property, 'execute_by', value)}
+			</div>
+		`;
+		this.#labelFieldBlock(block, Loc.getMessage('BIZPROC_AUTOMATION_CMP_TRIGGER_EXECUTE_BY'));
+		Dom.append(block, form);
 	}
 
 	renderAllowBackwardsControl(trigger, form)
@@ -1349,6 +1415,33 @@ export class TriggerManager extends EventEmitter
 			{
 				this.settingsDialogControls.push(control);
 			}
+		}
+
+		this.#labelRenderedFieldBlock(node);
+	}
+
+	/**
+	 * Names the controls of a field block by its title. A field type without a client renderer
+	 * gets its controls from the server after the block is in the form, so the title is kept for them.
+	 */
+	#labelFieldBlock(block: HTMLElement, label: ?string): void
+	{
+		if (!Type.isStringFilled(label))
+		{
+			return;
+		}
+
+		this.#fieldBlockLabels.set(block, label);
+		labelControls(block, label, { groupSelector: CONTROL_GROUP_SELECTOR });
+	}
+
+	#labelRenderedFieldBlock(node: HTMLElement): void
+	{
+		const block = Type.isElementNode(node) ? node.closest('.bizproc-automation-popup-settings') : null;
+		const label = block ? this.#fieldBlockLabels.get(block) : null;
+		if (label)
+		{
+			labelControls(block, label, { groupSelector: CONTROL_GROUP_SELECTOR });
 		}
 	}
 

@@ -2,20 +2,10 @@ import { Loc, Text, Type } from 'main.core';
 import { defineStore } from 'ui.vue3.pinia';
 
 import { type ApiError } from '../../../shared/api';
-import type { DiagramData } from '../../../shared/types';
+import { type DiagramData } from '../../../shared/types';
 import { diagramStore as useDiagramStore } from '../../blocks/stores/diagram';
 import { processDataApi, type ProcessDataContext, type ProcessDataScope } from '../api';
-import type {
-	Mechanics,
-	ProcessDataElement,
-	ProcessDataError,
-	ProcessDataMutationResponse,
-	ProcessDataProperty,
-	ProcessDataSelector,
-	ProcessDataUsage,
-	Purpose,
-	SharedAccess,
-} from '../types';
+import { type Mechanics, type ProcessDataElement, type ProcessDataError, type ProcessDataMutationResponse, type ProcessDataProperty, type ProcessDataSelector, type ProcessDataUsage, type Purpose, type SharedAccess } from '../types';
 
 type ProcessDataState = {
 	isOpen: boolean;
@@ -45,7 +35,7 @@ const DRAFT_NOT_SAVED_CODE = 'PROCESS_DATA_DRAFT_NOT_SAVED';
 const SHARED_NOT_RESTORED_CODE = 'PROCESS_DATA_SHARED_NOT_RESTORED';
 
 /** Sources of the portal: an element of these is a shared value, not a part of the template. */
-const SHARED_SOURCE_TYPES: string[] = ['GlobalVar', 'GlobalConst'];
+const SHARED_SOURCE_TYPES: Set<string> = new Set(['GlobalVar', 'GlobalConst']);
 
 /**
  * Storage a moved element lands in: the one the form named, and the one the server falls back to when
@@ -53,7 +43,7 @@ const SHARED_SOURCE_TYPES: string[] = ['GlobalVar', 'GlobalConst'];
  */
 function sharedSourceTypeOf(sourceType: string, sharedSourceType: string = ''): string
 {
-	if (SHARED_SOURCE_TYPES.includes(sharedSourceType))
+	if (SHARED_SOURCE_TYPES.has(sharedSourceType))
 	{
 		return sharedSourceType;
 	}
@@ -79,9 +69,9 @@ export function elementId(sourceType: string, key: string): string
 /** What an action needs to answer about the template itself: the diagram is not sent where it is not read. */
 function readScope(): ProcessDataScope
 {
-	const { templateId, draftId, documentTypeSigned, template } = useDiagramStore().diagramData;
+	const { templateId, draftId, documentTypeSigned, template, templateBlocks } = useDiagramStore().diagramData;
 
-	return { templateId, draftId, documentTypeSigned, template };
+	return { templateId, draftId, documentTypeSigned, template, templateBlocks };
 }
 
 /** The actions reading or rewriting the references of the nodes get the diagram on top of the scope. */
@@ -318,6 +308,8 @@ export const useProcessDataStore = defineStore('bizprocdesigner-editor-process-d
 					template: { ...diagramData.template, ...response.template },
 					blocks: response.blocks ?? diagramData.blocks,
 					connections: response.connections ?? diagramData.connections,
+					templateBlocks: Object.hasOwn(response, 'templateBlocks')
+						? response.templateBlocks : diagramData.templateBlocks,
 				});
 				this.elements = response.catalog ?? [];
 
@@ -406,7 +398,7 @@ export const useProcessDataStore = defineStore('bizprocdesigner-editor-process-d
 
 			// Shared values live outside the draft, so the answer of the mutation carries neither the one
 			// written nor the one the move back into the template deleted.
-			if (purpose === 'shared' || SHARED_SOURCE_TYPES.includes(sourceType))
+			if (purpose === 'shared' || SHARED_SOURCE_TYPES.has(sourceType))
 			{
 				await this.reload();
 			}
@@ -427,7 +419,7 @@ export const useProcessDataStore = defineStore('bizprocdesigner-editor-process-d
 			startedWith: ProcessDataElement[],
 		): Promise<boolean>
 		{
-			if (purpose !== 'shared' && !SHARED_SOURCE_TYPES.includes(portalSourceType))
+			if (purpose !== 'shared' && !SHARED_SOURCE_TYPES.has(portalSourceType))
 			{
 				return false;
 			}
@@ -467,7 +459,7 @@ export const useProcessDataStore = defineStore('bizprocdesigner-editor-process-d
 			},
 		): Promise<void>
 		{
-			const isSharedInvolved = purpose === 'shared' || SHARED_SOURCE_TYPES.includes(portalSourceType);
+			const isSharedInvolved = purpose === 'shared' || SHARED_SOURCE_TYPES.has(portalSourceType);
 			if (!isSharedInvolved)
 			{
 				return;

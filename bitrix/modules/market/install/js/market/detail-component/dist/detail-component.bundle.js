@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, market_slider, market_listItem, market_rating, market_popupUninstall, market_popupRequestInstall, market_scopeList, market_installStore, market_uninstallStore, main_core, main_core_events, main_popup, ui_ears, ui_iconSet_api_vue, ui_designTokens, ui_vue3, ui_vue3_pinia) {
+(function (exports, market_slider, market_listItem, market_rating, market_ratingStars, market_popupUninstall, market_popupRequestInstall, market_scopeList, market_installStore, market_uninstallStore, market_aiSearchEvent, main_core, main_core_events, main_popup, ui_ears, ui_iconSet_api_vue, ui_designTokens, ui_vue3, ui_vue3_pinia) {
 	'use strict';
 
 	let vibePlusApplicationLimitPopupPromise = null;
@@ -31,6 +31,7 @@ this.BX = this.BX || {};
 			Slider: market_slider.Slider,
 			ListItem: market_listItem.ListItem,
 			Rating: market_rating.Rating,
+			RatingStars: market_ratingStars.RatingStars,
 			PopupUninstall: market_popupUninstall.PopupUninstall,
 			ScopeList: market_scopeList.ScopeList,
 			BIcon: ui_iconSet_api_vue.BIcon
@@ -115,14 +116,15 @@ this.BX = this.BX || {};
 			getRequestDemoInfo: function () {
 				return this.result.APP.REQUEST_DEMO ?? '';
 			},
-			countReviews: function () {
-				return parseInt(this.result.APP.REVIEWS.RATING.COUNT, 10);
+			hasReviews: function () {
+				const count = Number(this.reviewsNumber);
+				return Number.isFinite(count) && count > 0;
+			},
+			reviewsNumber: function () {
+				return this.result.APP.REVIEWS?.RATING?.COUNT ?? this.result.APP.REVIEWS_NUMBER ?? null;
 			},
 			totalRating: function () {
-				if (this.result.APP.REVIEWS.RATING && this.result.APP.REVIEWS.RATING.RATING) {
-					return this.result.APP.REVIEWS.RATING.RATING;
-				}
-				return 0;
+				return this.result.APP.RATING ?? this.result.APP.REVIEWS?.RATING?.RATING ?? 0;
 			},
 			canShowAppForm: function () {
 				return this.result.APP.hasOwnProperty('HAS_APP_FORM') && this.result.APP.HAS_APP_FORM === true && this.result.APP.hasOwnProperty('INSTALLED') && this.result.APP.INSTALLED === 'Y';
@@ -155,6 +157,8 @@ this.BX = this.BX || {};
 				this.descriptionWrapper.style.maxHeight = 'none';
 			}
 			this.setAppInfo(this.result.APP);
+			this.setSearchContext(this.result.SEARCH_CONTEXT ?? '');
+			this.sendSearchEvent(market_aiSearchEvent.AiSearchEventType.AppDetailOpened);
 			main_core_events.EventEmitter.subscribe('BX.Main.Popup:onShow', this.onShowPopup);
 			main_core_events.EventEmitter.subscribe('BX.Main.Popup:onClose', this.onClosePopup);
 			this.initOther();
@@ -259,6 +263,7 @@ this.BX = this.BX || {};
 				if (!this.showInstallButton && !this.showNoAccessInstallButton) {
 					return;
 				}
+				this.sendSearchEvent(market_aiSearchEvent.AiSearchEventType.AppInstallStarted);
 				if (await showVibePlusApplicationLimitPopup(this.result.VIBE_PLUS_APPLICATION_LIMIT)) {
 					return;
 				}
@@ -424,7 +429,7 @@ this.BX = this.BX || {};
 				}
 				BX.UI.InfoHelper.show(this.pricePolicySlider);
 			},
-			...ui_vue3_pinia.mapActions(market_installStore.marketInstallState, ['showInstallPopup', 'setAppInfo', 'openSliderWithContent', 'reloadSlider', 'isSubscriptionApp', 'isHiddenBuy', 'closeDetailAfterInstall', 'openApplication', 'requestInstall', 'showError', 'stopOpenAppAfterInstall', 'isInstallPopupEvent']),
+			...ui_vue3_pinia.mapActions(market_installStore.marketInstallState, ['showInstallPopup', 'setAppInfo', 'setSearchContext', 'openSliderWithContent', 'reloadSlider', 'isSubscriptionApp', 'isHiddenBuy', 'closeDetailAfterInstall', 'openApplication', 'requestInstall', 'showError', 'stopOpenAppAfterInstall', 'isInstallPopupEvent', 'sendSearchEvent']),
 			...ui_vue3_pinia.mapActions(market_uninstallStore.marketUninstallState, ['deleteAction', 'setDeleteActionInfo'])
 		},
 		template: `
@@ -452,6 +457,7 @@ this.BX = this.BX || {};
 							</button>
 							<button class="ui-btn ui-btn-success ui-btn-xs"
 									v-if="showInstallButton"
+									data-testid="market-detail-install-button"
 									@click="installApp"
 							>
 								{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ACTION_JS_INSTALL') }}
@@ -463,6 +469,7 @@ this.BX = this.BX || {};
 										:disabled="requestSent"
 										aria-haspopup="dialog"
 										data-test-id="market_detail__no-access-install-button"
+									data-testid="market-detail-request-install-button"
 								>
 									{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ACTION_JS_INSTALL') }}
 								</button>
@@ -589,6 +596,7 @@ this.BX = this.BX || {};
 						</button>
 						<button class="ui-btn ui-btn-success ui-btn-md"
 								v-if="showInstallButton"
+									data-testid="market-detail-install-button"
 								@click="installApp"
 						>
 							{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ACTION_JS_INSTALL') }}
@@ -600,6 +608,7 @@ this.BX = this.BX || {};
 									:disabled="requestSent"
 									aria-haspopup="dialog"
 									data-test-id="market_detail__no-access-install-button"
+									data-testid="market-detail-request-install-button"
 							>
 								{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ACTION_JS_INSTALL') }}
 							</button>
@@ -694,17 +703,21 @@ this.BX = this.BX || {};
 				<div class="market-detail__main-info_item">
 					<div class="market-detail__main-info_item-title">{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ITEM_JS_GRADE') }}</div>
 					<div class="market-detail__main-info_item-details --with-bg --number --cursor-pointer"
+						 role="button" tabindex="0"
 						 @click="feedbackHeaderClick"
+						 @keydown.enter.prevent="feedbackHeaderClick"
+						 @keydown.space.prevent="feedbackHeaderClick"
 					>
-						<template v-if="!countReviews || countReviews < 3">
+						<template v-if="!hasReviews">
 							{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ITEM_JS_FEW_RATINGS') }}
 						</template>
-						<div class="market-detail__main-info_stars-number" v-else>
-							{{ totalRating }}<span class="market-detail__main-info_stars-all-number">/5</span>
-							<svg class="market-rating__app-rating_star --active" width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
-								<path d="M5.53505 1.17539C5.70176 0.753947 6.29824 0.753947 6.46495 1.17539L7.55466 3.93021C7.62451 4.1068 7.78837 4.22857 7.97761 4.24452L10.8494 4.4866C11.2857 4.52338 11.4673 5.06336 11.142 5.35636L8.91785 7.35965C8.78333 7.48081 8.72481 7.66523 8.76486 7.84179L9.43787 10.8084C9.53688 11.2448 9.05662 11.5815 8.68007 11.3397L6.27019 9.79201C6.10558 9.68629 5.89442 9.68629 5.72981 9.79201L3.31993 11.3397C2.94338 11.5815 2.46312 11.2448 2.56213 10.8084L3.23514 7.84179C3.27519 7.66523 3.21667 7.48081 3.08215 7.35965L0.857969 5.35636C0.532663 5.06336 0.714337 4.52338 1.15059 4.4866L4.02239 4.24452C4.21163 4.22857 4.37549 4.1068 4.44534 3.93021L5.53505 1.17539Z"/>
-							</svg>
-						</div>
+						<RatingStars
+							v-else
+							:ratingFloat="result.APP.RATING_FLOAT"
+							:rating="totalRating"
+							:reviewsNumber="reviewsNumber"
+							:listRatingMode="true"
+						/>
 					</div>
 				</div>
 				<div class="market-detail__main-info_item">
@@ -966,4 +979,4 @@ this.BX = this.BX || {};
 
 	exports.DetailComponent = DetailComponent;
 
-})(this.BX.Market = this.BX.Market || {}, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX, BX.Event, BX.Main, BX.UI, BX.UI.IconSet, window, BX.Vue3, BX.Vue3.Pinia);
+})(this.BX.Market = this.BX.Market || {}, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX, BX.Event, BX.Main, BX.UI, BX.UI.IconSet, window, BX.Vue3, BX.Vue3.Pinia);

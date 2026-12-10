@@ -11,6 +11,7 @@ jn.define('layout/ui/fields/multiple-combined', (require, exports, module) => {
 	const { last } = require('utils/array');
 	const { throttle } = require('utils/function');
 	const { stringify } = require('utils/string');
+	const { Typography } = require('tokens');
 
 	const THROTTLE_INTERVAL = Application.getPlatform() === 'ios' ? 250 : 500;
 	// the registry glyph fills about two thirds of its box, so 18 reproduces the 12 px pen
@@ -313,7 +314,9 @@ jn.define('layout/ui/fields/multiple-combined', (require, exports, module) => {
 				...styles,
 				title: {
 					...styles.title,
-					fontSize: this.isEmptyEditable() && !this.state.focus ? 16 : 10,
+					fontSize: this.isEmptyEditable() && !this.state.focus
+						? Typography.text3.getValue().fontSize
+						: Typography.text7.getValue().fontSize,
 					marginBottom: 2,
 				},
 				wrapper: {

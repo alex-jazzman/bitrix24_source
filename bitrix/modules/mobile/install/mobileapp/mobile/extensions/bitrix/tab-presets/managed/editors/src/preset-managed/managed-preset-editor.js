@@ -51,13 +51,15 @@ jn.define('tab-presets/managed/editors/src/preset-managed/managed-preset-editor'
 		constructor(props)
 		{
 			super(props);
+			const presetId = getManagedPresetId(props.preset);
+			const currentPresetId = getManagedPresetId(props.currentPresetId);
 
 			this.state = {
 				title: props.preset?.title ?? '',
 				titleError: '',
 				configError: '',
 				configureMode: false,
-				selfAssign: false,
+				selfAssign: presetId !== null && currentPresetId !== null && presetId === currentPresetId,
 				mainTool: Boolean(props.preset?.isPortalDefault),
 				selectedRecipients: this.#getInitialRecipients(props.preset),
 				selectedRecipientTargets: this.#getInitialRecipientTargets(props.preset),

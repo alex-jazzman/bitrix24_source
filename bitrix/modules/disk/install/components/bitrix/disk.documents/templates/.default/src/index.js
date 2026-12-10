@@ -10,6 +10,7 @@ import {EventEmitter} from 'main.core.events';
 import Backend from './backend';
 import BoardsGuide from './boards-guide';
 import { Switcher as GridSwitcher } from './grid/switcher';
+import { bindSharingRefresh } from './sharing-refresh.ts';
 
 function showShared(objectId, node) {
 	new Sharing(objectId, node);
@@ -33,6 +34,8 @@ export {
 
 //Template things
 BX.ready(() => {
+	bindSharingRefresh();
+
 	const analytics = window.BX_ANALYTICS || null;
 
 	if (BX.Main.gridManager && BX.Main.gridManager

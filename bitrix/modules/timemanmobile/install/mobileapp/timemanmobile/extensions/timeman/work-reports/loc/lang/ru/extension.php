@@ -63,3 +63,4 @@ $MESS["M_TIMEMAN_GPT_REPORT_CARD_IN_PROGRESS_TEXT_WEEK_ROBOT"] = "Собирае
 $MESS["M_TIMEMAN_GPT_REPORT_CARD_IN_PROGRESS_TEXT_MONTH_ROBOT"] = "Собираем события за месяц, это займёт некоторое время.\nГотовый отчёт появится в чате автоматически";
 $MESS['M_TIMEMAN_GPT_REPORT_CARD_IN_PROGRESS_TEXT_DAILY_ROBOT'] = 'Итоги дня за #DATE# — уже в чате';
 
+$MESS['M_TIMEMAN_WORK_REPORTS_OPEN_REPORT_ERROR'] = 'Не удалось открыть отчёт';

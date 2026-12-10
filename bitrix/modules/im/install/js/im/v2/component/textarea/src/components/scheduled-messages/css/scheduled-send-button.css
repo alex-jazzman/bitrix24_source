@@ -1,0 +1,34 @@
+.bx-im-textarea-scheduled-send-button {
+	position: relative;
+	display: flex;
+}
+
+.bx-im-textarea-scheduled-send-button__more {
+	position: absolute;
+	/* the icon box of the mockup is 20x20; it sits flush above the send button */
+	top: -20px;
+	right: 8px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	appearance: none;
+	-webkit-appearance: none;
+	cursor: pointer;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 200ms ease;
+}
+
+.bx-im-textarea-scheduled-send-button:hover .bx-im-textarea-scheduled-send-button__more,
+.bx-im-textarea-scheduled-send-button__send:focus-visible ~ .bx-im-textarea-scheduled-send-button__more,
+.bx-im-textarea-scheduled-send-button__more:focus-visible,
+.bx-im-textarea-scheduled-send-button__more[aria-expanded="true"] {
+	opacity: 1;
+	pointer-events: auto;
+}

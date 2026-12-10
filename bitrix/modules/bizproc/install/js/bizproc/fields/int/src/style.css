@@ -1,7 +1,12 @@
+/* The row holds the pair of insert buttons, and the pair stands in the reserve of the field: the
+   padding is what keeps the control of this type ending on the boundary of that reserve whether
+   the buttons are drawn there or not (see fields/src/style.css). */
 .bizproc-fields-int-row {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: var(--ui-space-inline-xs);
+	padding-right: var(--bizproc-fields-insert-reserve);
 }
 
 .bizproc-fields-int {
@@ -9,17 +14,19 @@
 	display: flex;
 	align-items: center;
 	box-sizing: border-box;
-	/* 32px: mockup control height; DS has no control-height size token. */
-	height: 32px;
+	/* 34px: the M size of ui.system.input, the one control height of every field type; DS has no
+	   control-height size token. */
+	height: 34px;
 	padding: 0 10px;
-	border: 1px solid var(--ui-color-base-6);
+	border: 1px solid var(--ui-color-base-5);
 	border-radius: var(--ui-border-radius-sm);
 	background: var(--ui-color-bg-content-primary);
 	transition: border-color .15s ease;
 }
 
+/* Focus as on ui.system.input: the frame alone, in the active colour of the input. */
 .bizproc-fields-int:focus-within {
-	border-color: var(--ui-color-accent-main-primary);
+	border-color: var(--ui-color-accent-main-link);
 }
 
 .bizproc-fields-int__input {
@@ -32,34 +39,19 @@
 	/* N-1 exception: font-family is required to reset browser default for <input>;
 	   --ui-font-family-primary is not a standard DS token - inherit is the DS-compliant fallback. */
 	font-family: inherit;
-	font-size: var(--ui-font-size-sm);
+	font-size: var(--ui-font-size-md);
 	font-weight: var(--ui-font-weight-normal);
-	/* 20px: --ui-font-line-height-* are unitless ratios, none of which yields 20px on a 13px font. */
-	line-height: 20px;
-	color: var(--ui-color-base-2);
+	/* Font, line and colour of the value of ui.system.input, size M. */
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-base-1);
 }
 
 .bizproc-fields-int__input::placeholder {
 	color: var(--ui-color-base-4);
 }
 
-.bizproc-fields-int--readonly {
-	background: var(--ui-color-design-disabled-bg);
-	border-color: var(--ui-color-design-disabled-stroke);
-}
-
-.bizproc-fields-int--readonly:focus-within {
-	border-color: var(--ui-color-design-disabled-stroke);
-}
-
+/* Read-only looks like an editable field, as the read-only state of ui.system.input does: no fill
+   and no frame of its own, focus showing on the border the same way. Only the cursor tells it apart. */
 .bizproc-fields-int--readonly .bizproc-fields-int__input {
 	cursor: default;
-}
-
-/* The focus outline is only needed in read-only mode: the border keeps its color on focus
-   there, so the outline is the only focus indicator left (WCAG 2.4.7). A read-only input is
-   still reachable with Tab. An editable field shows focus through the border color change. */
-.bizproc-fields-int--readonly .bizproc-fields-int__input:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
 }

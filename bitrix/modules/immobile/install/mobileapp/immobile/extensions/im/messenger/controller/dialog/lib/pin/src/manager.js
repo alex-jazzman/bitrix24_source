@@ -8,14 +8,16 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 	const { intersection } = require('utils/array');
 
 	const { Loc } = require('im/messenger/loc');
-	const { DialogType, EventType, PinCount } = require('im/messenger/const');
+	const { Analytics, DialogType, EventType, PinCount } = require('im/messenger/const');
 	const { Feature } = require('im/messenger/lib/feature');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { parser } = require('im/messenger/lib/parser');
 	const { ChatPermission } = require('im/messenger/lib/permission-manager');
-	const { Notification } = require('im/messenger/lib/ui/notification');
+	const { Notification, ToastType } = require('im/messenger/lib/ui/notification');
 
 	const { PinList } = require('im/messenger/controller/dialog/lib/pin/list');
+	const { PinListSource } = require('im/messenger/controller/dialog/lib/pin/list-source');
+	const { PinOrder } = require('im/messenger/controller/dialog/lib/pin/order');
 
 	const { getLogger } = require('im/messenger/lib/logger');
 
@@ -27,6 +29,10 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		delete: 'delete',
 		edit: 'edit',
 	};
+
+	// a set the server has not closed yet is drawn without numbers: a position and a denominator
+	// counted over it would be wrong (CONTRACT-ALG-01, rule 6)
+	const NO_PLACE = Object.freeze({ position: 0, total: 0 });
 
 	/**
 	 * @class PinManager
@@ -44,7 +50,7 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 			this.dialogId = dialogId;
 			this.chatType = chatType;
 			this.store = serviceLocator.get('core').getStore();
-			/** @type {PinModelState || null} */
+			/** @type {PinOrderEntry|null} */
 			this.currentPin = null;
 
 			/** @type {DialogLocator} */
@@ -66,9 +72,13 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 			this.onSetChatCollection = this.onSetChatCollection.bind(this);
 			this.onAddPin = this.onAddPin.bind(this);
 			this.onDeletePin = this.onDeletePin.bind(this);
+			this.onDeleteByIdList = this.onDeleteByIdList.bind(this);
 			this.onUpdatePin = this.onUpdatePin.bind(this);
 			this.onUpdateMessages = this.onUpdateMessages.bind(this);
+			this.onUpdatePersonalPin = this.onUpdatePersonalPin.bind(this);
+			this.onUpdatePersonalMessages = this.onUpdatePersonalMessages.bind(this);
 			this.onDeleteMessagesByIdList = this.onDeleteMessagesByIdList.bind(this);
+			this.onSetHasNextPage = this.onSetHasNextPage.bind(this);
 			this.onUpdateDiscussionMessage = this.onUpdateDiscussionMessage.bind(this);
 			this.onUpdateDialog = this.onUpdateDialog.bind(this);
 		}
@@ -91,10 +101,22 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 			serviceLocator.get('core').getStoreManager()
 				.on('messagesModel/pinModel/setChatCollection', this.onSetChatCollection)
 				.on('messagesModel/pinModel/add', this.onAddPin)
+				.on('messagesModel/pinModel/addInOrder', this.onAddPin)
 				.on('messagesModel/pinModel/delete', this.onDeletePin)
+				.on('messagesModel/pinModel/deleteByIdList', this.onDeleteByIdList)
 				.on('messagesModel/pinModel/updateMessages', this.onUpdateMessages)
 				.on('messagesModel/pinModel/updatePin', this.onUpdatePin)
 				.on('messagesModel/pinModel/deleteMessagesByIdList', this.onDeleteMessagesByIdList)
+				.on('messagesModel/pinModel/setHasNextPage', this.onSetHasNextPage)
+				.on('messagesModel/personalPinModel/setChatCollection', this.onSetChatCollection)
+				.on('messagesModel/personalPinModel/add', this.onAddPin)
+				.on('messagesModel/personalPinModel/addInOrder', this.onAddPin)
+				.on('messagesModel/personalPinModel/delete', this.onDeletePin)
+				.on('messagesModel/personalPinModel/deleteByIdList', this.onDeleteByIdList)
+				.on('messagesModel/personalPinModel/updateMessages', this.onUpdatePersonalMessages)
+				.on('messagesModel/personalPinModel/updatePin', this.onUpdatePersonalPin)
+				.on('messagesModel/personalPinModel/deleteMessagesByIdList', this.onDeleteMessagesByIdList)
+				.on('messagesModel/personalPinModel/setHasNextPage', this.onSetHasNextPage)
 				.on('dialoguesModel/update', this.onUpdateDialog)
 			;
 		}
@@ -104,11 +126,22 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 			serviceLocator.get('core').getStoreManager()
 				.off('messagesModel/pinModel/setChatCollection', this.onSetChatCollection)
 				.off('messagesModel/pinModel/add', this.onAddPin)
+				.off('messagesModel/pinModel/addInOrder', this.onAddPin)
 				.off('messagesModel/pinModel/delete', this.onDeletePin)
-				.off('messagesModel/pinModel/deleteByIdList', this.onDeletePin)
+				.off('messagesModel/pinModel/deleteByIdList', this.onDeleteByIdList)
 				.off('messagesModel/pinModel/updateMessages', this.onUpdateMessages)
 				.off('messagesModel/pinModel/updatePin', this.onUpdatePin)
 				.off('messagesModel/pinModel/deleteMessagesByIdList', this.onDeleteMessagesByIdList)
+				.off('messagesModel/pinModel/setHasNextPage', this.onSetHasNextPage)
+				.off('messagesModel/personalPinModel/setChatCollection', this.onSetChatCollection)
+				.off('messagesModel/personalPinModel/add', this.onAddPin)
+				.off('messagesModel/personalPinModel/addInOrder', this.onAddPin)
+				.off('messagesModel/personalPinModel/delete', this.onDeletePin)
+				.off('messagesModel/personalPinModel/deleteByIdList', this.onDeleteByIdList)
+				.off('messagesModel/personalPinModel/updateMessages', this.onUpdatePersonalMessages)
+				.off('messagesModel/personalPinModel/updatePin', this.onUpdatePersonalPin)
+				.off('messagesModel/personalPinModel/deleteMessagesByIdList', this.onDeleteMessagesByIdList)
+				.off('messagesModel/personalPinModel/setHasNextPage', this.onSetHasNextPage)
 				.off('dialoguesModel/update', this.onUpdateDialog)
 			;
 
@@ -181,46 +214,28 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 			this.updateDiscussionMessage();
 		}
 
-		/**
-		 *
-		 * @param {PinDeleteData} pinData
-		 */
-		deletePin(pinData)
+		deletePin()
 		{
-			const pins = this.getPinsFromStore();
+			const firstEntry = this.getFirstPin();
 
-			if (!this.hasPins())
+			if (!firstEntry)
 			{
-				this.dialogLocator.get('view').pinPanel.hide();
-
-				this.currentPin = null;
+				this.hidePinPanel();
 
 				return;
 			}
 
-			const pin = pins.reduce((prevPin, currentPin) => {
-				return prevPin.id > currentPin.id ? prevPin : currentPin;
-			}, { id: 0 });
+			this.currentPin = firstEntry;
 
-			if (pin.id === 0)
-			{
-				this.currentPin = null;
+			logger.log(`${this.constructor.name}.deletePin`, firstEntry.messageId);
 
-				this.dialogLocator.get('view').pinPanel.hide();
-			}
-
-			this.currentPin = pin;
-			const message = this.prepareMessage(pin.message);
-
-			logger.log(`${this.constructor.name}.deletePin`, message);
-
-			this.updatePinItem(message);
+			this.updatePinItem(firstEntry);
 		}
 
 		/**
-		 * @param {PinModelState|null} pinModel
+		 * @param {PinOrderEntry|null} entry
 		 */
-		redrawPinPanel(pinModel = null)
+		redrawPinPanel(entry = null)
 		{
 			if (!this.hasPins())
 			{
@@ -230,7 +245,7 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 				return;
 			}
 
-			this.currentPin = pinModel || this.getFirstPin();
+			this.currentPin = entry || this.getFirstPin();
 
 			this.updatePinPanel();
 			this.redrawPinPanelMessage(this.currentPin);
@@ -244,19 +259,26 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		}
 
 		/**
-		 * @param {PinModelState} pinModel
+		 * @param {PinOrderEntry} entry
 		 */
-		redrawPinPanelMessage(pinModel)
+		redrawPinPanelMessage(entry)
 		{
-			this.currentPin = pinModel;
-			const pinnedMessage = this.prepareMessage(pinModel.message);
+			this.currentPin = entry;
 
-			this.updatePinItem(pinnedMessage);
+			this.updatePinItem(entry);
 		}
 
 		showPinPanel()
 		{
 			const pinPanelParams = this.getPinPanelParams();
+
+			if (!pinPanelParams)
+			{
+				this.hidePinPanel();
+
+				return;
+			}
+
 			this.pinnedMessagesState = pinPanelParams.itemList || pinPanelParams.items;
 
 			this.dialogLocator.get('view').pinPanel.show(pinPanelParams);
@@ -265,6 +287,14 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		updatePinPanel()
 		{
 			const pinPanelParams = this.getPinPanelParams();
+
+			if (!pinPanelParams)
+			{
+				this.hidePinPanel();
+
+				return;
+			}
+
 			this.pinnedMessagesState = pinPanelParams.itemList || pinPanelParams.items;
 
 			if (Feature.isPinPanelNewAPIAvailable)
@@ -278,13 +308,11 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		}
 
 		/**
-		 * @param {Message} message
+		 * @param {PinOrderEntry} entry
 		 */
-		updatePinItem(message)
+		updatePinItem(entry)
 		{
-			const item = this.preparePinPanelItem(message);
-
-			this.dialogLocator.get('view').pinPanel.updateItem(item);
+			this.dialogLocator.get('view').pinPanel.updateItem(this.preparePinPanelItem(entry));
 		}
 
 		/**
@@ -362,18 +390,11 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		}
 
 		/**
-		 * @return {PinModelState||null}
+		 * @return {PinOrderEntry|null}
 		 */
 		getFirstPin()
 		{
-			const pinModelList = this.getPinsFromStore();
-
-			if (pinModelList.length === 0)
-			{
-				return null;
-			}
-
-			return pinModelList[0];
+			return this.getPinPanelSequence()[0] ?? null;
 		}
 
 		getPinPanelParams()
@@ -391,6 +412,9 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		}
 
 		/**
+		 * The panel is assembled from the merged sequence of the two blocks, so a message carrying
+		 * both marks gives two entries in a row, the shared one first (CONTRACT-ALG-01, rule 3).
+		 *
 		 * @return {{
 		 * 	itemList: Array<Message>,
 		 * 	selectedItemId: string,
@@ -400,27 +424,33 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		 */
 		preparePinPanelParams()
 		{
-			const pinModelList = this.getPinsFromStore();
-			const pinnedMessages = pinModelList.map((pin) => this.prepareMessage(pin.message));
-			const selectedMessage = this.currentPin
-				? this.currentPin.message
-				: this.getFirstPin()?.message;
-			const preparedSelectedMessage = this.prepareMessage(selectedMessage);
+			const blocks = this.getPinBlocks();
+			const sequence = PinOrder.headerSequence(blocks);
+			const isNumbered = this.isSequenceComplete(blocks);
+			const selectedEntry = this.currentPin ?? sequence[0];
+			const preparedSelectedMessage = this.prepareMessage(selectedEntry.message);
 			const params = {
 				selectedItemId: preparedSelectedMessage.id,
-				buttonType: this.getButtonType(),
-				maxCount: PinCount.max,
+				buttonType: this.getButtonType(selectedEntry),
+				// the panel neither trims the set by this number nor shows it (checked on a device
+				// 2026-09-02), so the sum of the two ceilings is enough even for a chat that has
+				// outgrown it (AC-038)
+				maxCount: PinCount.max + PinCount.maxPersonal,
 			};
 
 			if (Feature.isPinPanelNewAPIAvailable)
 			{
-				params.items = pinnedMessages.map((message) => this.preparePinPanelItem(message));
+				params.items = sequence.map((entry, index) => this.preparePinPanelItem(
+					entry,
+					isNumbered ? { position: index + 1, total: sequence.length } : NO_PLACE,
+				));
 			}
 			else
 			{
-				const title = this.getPinPanelTitleByMessageId(preparedSelectedMessage.id);
-				params.title = title;
-				params.itemList = pinnedMessages;
+				const place = isNumbered ? PinOrder.placeInSequence(selectedEntry, sequence) : NO_PLACE;
+
+				params.title = this.getPinPanelTitle(place.position, selectedEntry.isPersonal, place.total);
+				params.itemList = sequence.map((entry) => this.prepareMessage(entry.message));
 			}
 
 			return params;
@@ -470,15 +500,36 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		}
 
 		/**
-		 * @param {Message} message
+		 * `place` is passed by a caller that has already merged the sequence: without it the place
+		 * of every record costs another merge of both blocks, and the panel is rebuilt on each
+		 * mutation of the set.
+		 *
+		 * @param {PinOrderEntry} entry
+		 * @param {PinOrderPosition|null} place
 		 * @returns {PinPanelItem<Message>}
 		 */
-		preparePinPanelItem(message)
+		preparePinPanelItem(entry, place = null)
 		{
+			const { position, total } = place ?? this.#placeOfEntry(entry);
+
 			return {
-				title: this.getPinPanelTitleByMessageId(message.id),
-				item: message,
+				title: this.getPinPanelTitle(position, entry.isPersonal, total),
+				item: this.prepareMessage(entry.message),
 			};
+		}
+
+		/**
+		 * @param {PinOrderEntry} entry
+		 * @returns {PinOrderPosition}
+		 */
+		#placeOfEntry(entry)
+		{
+			const blocks = this.getPinBlocks();
+
+			return this.isSequenceComplete(blocks)
+				? PinOrder.positionInSequence(entry, blocks)
+				: NO_PLACE
+			;
 		}
 
 		/**
@@ -501,21 +552,64 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		}
 
 		/**
-		 * @returns {PinModelState[]|[]}
+		 * Both sets come ordered by messageId DESC and are given out as they came: re-sorting them
+		 * on the client is what made the platforms disagree (CONTRACT-ALG-01, rule 1).
+		 * With CONTRACT-FEAT-01 down the personal set is omitted even if the sub-model still holds
+		 * records, so position and total stay those of the shared block.
+		 *
+		 * @returns {PinOrderBlocks}
 		 */
-		getPinsFromStore()
+		getPinBlocks()
 		{
 			const dialogModel = this.store.getters['dialoguesModel/getById'](this.dialogId);
 
 			if (!dialogModel)
 			{
-				return [];
+				return { commonPins: [], personalPins: [] };
 			}
 
-			const pins = this.store.getters['messagesModel/pinModel/getListByChatId'](dialogModel.chatId);
-			pins.sort((prev, next) => next.message.date - prev.message.date);
+			return {
+				commonPins: this.store.getters['messagesModel/pinModel/getListByChatId'](dialogModel.chatId),
+				personalPins: Feature.isPersonalPinAvailable
+					? this.store.getters['messagesModel/personalPinModel/getListByChatId'](dialogModel.chatId)
+					: [],
+			};
+		}
 
-			return pins;
+		/**
+		 * The order the header steps through. With the personal set empty it is the shared block
+		 * itself.
+		 *
+		 * @returns {Array<PinOrderEntry>}
+		 */
+		getPinPanelSequence()
+		{
+			return PinOrder.headerSequence(this.getPinBlocks());
+		}
+
+		/**
+		 * A place is shown only over a set the answer of the server has confirmed complete: while a
+		 * block is still being read, a position and a denominator over it would be wrong
+		 * (CONTRACT-ALG-01, rule 6). The predicate is the one the list already reads, so the two
+		 * surfaces hide the numbers at the same moment.
+		 *
+		 * @param {PinOrderBlocks} blocks
+		 * @returns {boolean}
+		 */
+		isSequenceComplete(blocks)
+		{
+			const dialogModel = this.store.getters['dialoguesModel/getById'](this.dialogId);
+
+			if (!dialogModel)
+			{
+				return false;
+			}
+
+			return PinListSource.isComplete({
+				...blocks,
+				commonHasNextPage: this.store.getters['messagesModel/pinModel/hasNextPage'](dialogModel.chatId),
+				personalHasNextPage: this.store.getters['messagesModel/personalPinModel/hasNextPage'](dialogModel.chatId),
+			});
 		}
 
 		/**
@@ -542,9 +636,9 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		 */
 		hasPins()
 		{
-			const pins = this.getPinsFromStore();
+			const { commonPins, personalPins } = this.getPinBlocks();
 
-			return pins.length > 0;
+			return commonPins.length + personalPins.length > 0;
 		}
 
 		/**
@@ -559,58 +653,52 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		}
 
 		/**
+		 * The kind of the mark and, when the merge has more than one record, its place in that
+		 * merge share the only text slot the native panel gives (CONTRACT-ALG-01, rule 5).
 		 *
-		 * @param {number} pinNumber
+		 * @param {number} position
+		 * @param {boolean} isPersonal
+		 * @param {number} total
 		 * @returns {string}
 		 */
-		getPinPanelTitle(pinNumber = 0)
+		getPinPanelTitle(position = 0, isPersonal = false, total = 0)
 		{
-			if (pinNumber)
+			if (position > 0 && total > 1)
 			{
-				return Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_PIN_PANEL_TITLE_WITH_NUMBER', {
-					'#ITEM_NUMBER#': pinNumber,
-				});
+				return Loc.getMessage(
+					isPersonal
+						? 'IMMOBILE_MESSENGER_DIALOG_PIN_PANEL_PERSONAL_TITLE_WITH_POSITION'
+						: 'IMMOBILE_MESSENGER_DIALOG_PIN_PANEL_TITLE_WITH_POSITION',
+					{
+						'#POSITION#': position,
+						'#TOTAL#': total,
+					},
+				);
 			}
 
-			return Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_PIN_PANEL_TITLE');
+			return Loc.getMessage(
+				isPersonal
+					? 'IMMOBILE_MESSENGER_DIALOG_PIN_PANEL_PERSONAL_TITLE'
+					: 'IMMOBILE_MESSENGER_DIALOG_PIN_PANEL_TITLE',
+			);
 		}
 
 		/**
-		 *
-		 * @param {number} id
-		 * @returns {string}
+		 * @param {PinOrderEntry|null} entry
+		 * @returns {string|null}
 		 */
-		getPinPanelTitleByMessageId(id)
-		{
-			const pinModelList = this.getPinsFromStore();
-
-			let title = this.getPinPanelTitle();
-			const hasManyPins = pinModelList.length > 1;
-			if (hasManyPins)
-			{
-				const preparedSelectedMessageIndex = [...pinModelList]
-					.reverse()
-					.findIndex((pinModel) => pinModel.message.id === Number(id)) + 1;
-				title = this.getPinPanelTitle(preparedSelectedMessageIndex);
-			}
-
-			return title;
-		}
-
-		/**
-		 * @returns {string}
-		 */
-		getButtonType()
+		getButtonType(entry = this.currentPin)
 		{
 			this.canEditPin = ChatPermission.canPost(this.dialogId);
 
-			if (!this.canEditPin)
+			// the owner takes their own mark off anywhere the message is visible, channels they may
+			// not write to included (AC-022)
+			if (!this.canEditPin && !entry?.isPersonal)
 			{
 				return null;
 			}
 
-			const pins = this.getPinsFromStore();
-			const hasManyPins = pins.length > 1;
+			const hasManyPins = this.getPinPanelSequence().length > 1;
 
 			if (hasManyPins)
 			{
@@ -635,18 +723,12 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		}
 
 		/**
-		 * @param {PinModelState} pinModel
-		 * @returns {PinModelState}
+		 * @param {PinOrderEntry} entry
+		 * @returns {PinOrderEntry|null}
 		 */
-		getNextPinPanelItem(pinModel)
+		getNextPinPanelItem(entry)
 		{
-			const pins = this.getPinsFromStore();
-			const pinIndex = pins.findIndex((pin) => pin.messageId === pinModel.messageId);
-			const nextPinIndex = pinIndex >= pins.length - 1
-				? 0
-				: pinIndex + 1;
-
-			return pins[nextPinIndex];
+			return PinOrder.nextEntry(entry, this.getPinBlocks());
 		}
 
 		// region View EventHandlers
@@ -679,13 +761,7 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		{
 			if (buttonType === ButtonType.edit)
 			{
-				this.pinList = new PinList({
-					dialogId: this.dialogId,
-					chatId: this.currentPin.chatId,
-					locator: this.dialogLocator,
-					onSelectListItem: this.onSelectListItem,
-				});
-				await this.pinList.openWidget();
+				await this.openPinList();
 
 				return;
 			}
@@ -697,8 +773,38 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 				return;
 			}
 
+			// the two kinds of mark are taken off by different operations, and the button belongs to
+			// the entry currently shown
+			if (this.currentPin.isPersonal)
+			{
+				const personalPinChatId = this.currentPin.chatId;
+				this.dialogLocator.get('message-service')
+					.unpinMessagePersonally(Number(this.currentPin.messageId))
+					.then((isUnpinned) => {
+						this.#showPersonalUnpinToast(isUnpinned);
+
+						// the removal is what the event counts, on the same condition the confirming
+						// toast waits for: a set without the mark asks nothing of the server
+						if (isUnpinned)
+						{
+							AnalyticsService.getInstance().sendMessageUnpin({
+								dialogId: this.dialogId,
+								chatId: personalPinChatId,
+								pinType: Analytics.MessagePinType.personal,
+							});
+						}
+					})
+					.catch((errors) => this.#showUnpinError(errors))
+				;
+
+				return;
+			}
+
 			const chatId = this.currentPin.chatId;
-			this.dialogLocator.get('message-service').unpinMessage(Number(this.currentPin.messageId));
+			this.dialogLocator.get('message-service')
+				.unpinMessage(Number(this.currentPin.messageId))
+				.catch((errors) => this.#showUnpinError(errors))
+			;
 
 			AnalyticsService.getInstance().sendMessageUnpin({
 				dialogId: this.dialogId,
@@ -706,14 +812,36 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 			});
 		}
 
+		/**
+		 * @return {Promise<void>}
+		 */
+		async openPinList()
+		{
+			const chatId = this.currentPin?.chatId ?? this.store.getters['dialoguesModel/getById'](this.dialogId)?.chatId;
+			if (!chatId)
+			{
+				return;
+			}
+
+			this.pinList = new PinList({
+				dialogId: this.dialogId,
+				chatId,
+				locator: this.dialogLocator,
+				onSelectListItem: this.onSelectListItem,
+			});
+
+			await this.pinList.openWidget();
+		}
+
 		onSelectListItem(item)
 		{
-			const selectedMessageId = Number(item.id);
-			const pins = this.getPinsFromStore();
-			const selectedPin = pins.find((pin) => pin.message.id === selectedMessageId);
-			const nextPin = this.getNextPinPanelItem(selectedPin);
+			const selectedMessageId = Number(item.messageId ?? item.id);
+			const isPersonal = Boolean(item.isPersonal);
+			const selectedEntry = this.getPinPanelSequence()
+				.find((entry) => entry.messageId === selectedMessageId && entry.isPersonal === isPersonal)
+			;
 
-			this.redrawPinPanel(nextPin);
+			this.redrawPinPanel(this.getNextPinPanelItem(selectedEntry));
 		}
 
 		/**
@@ -760,7 +888,10 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 				return;
 			}
 
-			if (Feature.isPinPanelNewAPIAvailable)
+			// the personal sub-model commits an empty set on purpose, and a chat without marks is a
+			// normal state, not a failure: there is nothing to show, and the redraw below hides the
+			// panel instead
+			if (Feature.isPinPanelNewAPIAvailable && this.hasPins())
 			{
 				this.showPinPanel();
 			}
@@ -816,11 +947,36 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 			foundNotEqualMessages.forEach((message) => {
 				if (message.fields.params.IS_DELETED === 'Y')
 				{
-					this.dialogLocator.get('message-service').unpinMessage(Number(message.id));
+					// A cleanup after a deleted message, not a user action: a refusal only gets logged,
+					// the service has already restored the pin in the model.
+					this.dialogLocator.get('message-service')
+						.unpinMessage(Number(message.id))
+						.catch((errors) => {
+							logger.error(`${this.constructor.name}.onUpdateMessages unpin error:`, errors);
+						})
+					;
 				}
 			});
 
 			this.redrawPinPanel();
+		}
+
+		/**
+		 * Completeness changes no record of the panel, only whether the entries carry a number, so
+		 * the panel is reassembled and the entry shown is kept.
+		 *
+		 * @param {MutationPayload<PinSetHasNextPageData, PinSetHasNextPageActions>} payload
+		 */
+		onSetHasNextPage({ payload })
+		{
+			const dialogModel = this.store.getters['dialoguesModel/getById'](this.dialogId);
+
+			if (dialogModel?.chatId !== payload.data.chatId || !this.hasPins())
+			{
+				return;
+			}
+
+			this.updatePinPanel();
 		}
 
 		/**
@@ -833,8 +989,7 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 				return;
 			}
 
-			const pins = this.getPinsFromStore();
-			const isAddedFirstPin = pins.length === 1;
+			const isAddedFirstPin = this.getPinPanelSequence().length === 1;
 			if (isAddedFirstPin)
 			{
 				this.showPinPanel();
@@ -850,16 +1005,40 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 		 */
 		onUpdatePin({ payload })
 		{
-			if (!this.isPinInCurrentDialog(payload.data.chatId))
+			this.#refreshCurrentPin(payload.data, false);
+		}
+
+		/**
+		 * The personal record lives in its own sub-model, so the entry currently shown is refreshed
+		 * from there and a shared entry of the same message is left alone.
+		 *
+		 * @param {MutationPayload<PersonalPinUpdatePinData, PersonalPinUpdatePinActions>} payload
+		 */
+		onUpdatePersonalPin({ payload })
+		{
+			this.#refreshCurrentPin(payload.data, true);
+		}
+
+		/**
+		 * The message list of the personal mutation carries no chatId, and the cleanup of a deleted
+		 * message belongs to the shared pin: the personal set is emptied of it by the message
+		 * deleter itself.
+		 *
+		 * @param {MutationPayload<PersonalPinUpdateMessagesData, PersonalPinUpdateMessagesActions>} payload
+		 */
+		onUpdatePersonalMessages({ payload })
+		{
+			const { personalPins } = this.getPinBlocks();
+			const isPanelMessage = payload.data.messageList
+				.some((message) => personalPins.some((pin) => pin.messageId === Number(message.id)))
+			;
+
+			if (!isPanelMessage)
 			{
 				return;
 			}
 
-			if (this.currentPin?.messageId === payload.data.pin.messageId)
-			{
-				const { pin } = payload.data;
-				this.currentPin = this.getPinByMessageId(pin.messageId);
-			}
+			this.redrawPinPanel();
 		}
 
 		/**
@@ -873,24 +1052,22 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 				return;
 			}
 
-			this.deletePin(payload.data);
+			this.deletePin();
 			this.redrawPinPanel();
 		}
 
 		/**
-		 *
-		 * @param {MutationPayload<PinDeleteByIdListData, PinDeleteByIdListActions>} payload
+		 * A batch delete comes from the synchronization: its list carries the ids of the pin rows, not
+		 * of the messages they mark, and it names no chat at all. So the records that went away cannot
+		 * be recognized in the payload - the panel is redrawn from the model the mutation has already
+		 * left behind, and the entry on screen is replaced only when that very entry is the one gone.
 		 */
-		onDeleteByIdList({ payload })
+		onDeleteByIdList()
 		{
-			const foundPinnedMessageId = payload.data.idList.find((id) => this.hasPinByMessageId(id));
+			const isShownEntryAlive = this.currentPin !== null
+				&& PinOrder.placeInSequence(this.currentPin, this.getPinPanelSequence()).position > 0;
 
-			if (!foundPinnedMessageId)
-			{
-				return;
-			}
-
-			this.redrawPinPanel();
+			this.redrawPinPanel(isShownEntryAlive ? this.currentPin : null);
 		}
 
 		/**
@@ -912,6 +1089,60 @@ jn.define('im/messenger/controller/dialog/lib/pin/manager', (require, exports, m
 			this.showPinPanel();
 		}
 		// endregion
+
+		/**
+		 * The confirmation waits for the operation to be done: the service answers false when there
+		 * was no mark to take off and nothing was requested. The shared kind stays silent (Q-013).
+		 *
+		 * @param {boolean} isUnpinned
+		 */
+		#showPersonalUnpinToast(isUnpinned)
+		{
+			if (!isUnpinned)
+			{
+				return;
+			}
+
+			Notification.showToast(ToastType.personalPinRemoved, this.dialogLocator.get('view').ui);
+		}
+
+		/**
+		 * The panel does not change on a refusal: the service has already restored the pin in the
+		 * model, and the panel is redrawn from it.
+		 *
+		 * @param {Array<RunActionError>} errors
+		 */
+		#showUnpinError(errors)
+		{
+			logger.error(`${this.constructor.name}.onButtonTap unpin error:`, errors);
+
+			Notification.showErrorToast();
+		}
+
+		/**
+		 * @param {PinUpdatePinData|PersonalPinUpdatePinData} data
+		 * @param {boolean} isPersonal
+		 */
+		#refreshCurrentPin(data, isPersonal)
+		{
+			if (!this.isPinInCurrentDialog(data.chatId))
+			{
+				return;
+			}
+
+			const isCurrentEntry = Boolean(this.currentPin?.isPersonal) === isPersonal
+				&& this.currentPin?.messageId === data.pin.messageId
+			;
+
+			if (!isCurrentEntry)
+			{
+				return;
+			}
+
+			this.currentPin = this.getPinPanelSequence().find(
+				(entry) => entry.messageId === data.pin.messageId && entry.isPersonal === isPersonal,
+			) ?? null;
+		}
 
 		/**
 		 * @returns {boolean}

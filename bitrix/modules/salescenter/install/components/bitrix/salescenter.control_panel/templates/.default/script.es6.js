@@ -1,5 +1,7 @@
-import {Tag, Event, Type, Reflection, ajax as Ajax} from 'main.core';
+import {Tag, Event, Type, Reflection, Loc, ajax as Ajax} from 'main.core';
+import {EventEmitter, type BaseEvent} from 'main.core.events';
 import {PopupMenu, PopupMenuWindow, PopupWindow, PopupWindowButton} from 'main.popup';
+import {FocusMonitor, FocusNavigator} from 'ui.a11y';
 
 import {Manager} from 'salescenter.manager';
 
@@ -7,6 +9,9 @@ import 'marketplace';
 import 'applayout';
 
 const namespace = Reflection.namespace('BX.Salescenter');
+
+const menusWithExpandedState = new WeakSet();
+const tilesOfMenus = new WeakMap();
 
 class ControlPanel
 {
@@ -65,6 +70,24 @@ class ControlPanel
 				}
 			}
 		});
+
+		EventEmitter.subscribe('SidePanel.Slider:onOpenStart', ControlPanel.onSliderOpenStart);
+	}
+
+	// An item of a tile menu opens a slider while the keyboard focus is on the item. The menu may be destroyed
+	// before the slider closes, and then the slider returns the focus to nothing: it goes back to the tile instead.
+	static onSliderOpenStart(event: BaseEvent)
+	{
+		const [sliderEvent] = event.getCompatData();
+		const slider = sliderEvent?.getSlider?.();
+		const menu = PopupMenu.getCurrentMenu();
+		const tile = menu ? tilesOfMenus.get(menu) : null;
+		if (!slider || !tile || !menu.getPopupWindow().getPopupContainer().contains(document.activeElement))
+		{
+			return;
+		}
+
+		slider.getFocusTrap?.()?.setRestoreFocus(() => tile.layout.innerContent);
 	}
 
 	static addCommonConnectionDependentTile(tile: BaseItem)
@@ -108,7 +131,7 @@ class ControlPanel
 					{
 						item.data.active = true;
 						item.dropMenu();
-						item.rerender();
+						item.rerender({ isInitiator: item.id === id });
 					})
 				}
 			});
@@ -138,6 +161,23 @@ class ControlPanel
 		{
 			item.dropMenu();
 		});
+	}
+
+	// The item «Настроить» of the menu of the tile: the slider returns the focus to the tile, redrawn or not.
+	static openUserConsentSettings(url: string)
+	{
+		const tile = ControlPanel.userConsentTile;
+		const menu = PopupMenu.getCurrentMenu();
+		const focusInMenu = Boolean(menu && menu.getPopupWindow().getPopupContainer().contains(document.activeElement));
+		ControlPanel.closeMenu();
+		if (!tile)
+		{
+			Manager.openSlider(url).then(ControlPanel.reloadUserConsentTile);
+
+			return;
+		}
+
+		tile.openTileSlider(url, null, focusInMenu || null).then(() => tile.reloadTile());
 	}
 
 	static reloadUserConsentTile()
@@ -189,27 +229,92 @@ class BaseItem extends BX.TileGrid.Item
 
 	getContent(): Element
 	{
-		this.layout.innerContent = Tag.render`<div class="salescenter-item ${this.getAdditionalContentClass()}" onclick="${this.onClick.bind(this)}" style="${this.getContentStyles()}">
+		const title = this.getTitle();
+		this.layout.innerContent = Tag.render`<div class="salescenter-item salescenter-a11y-focusable ${this.getAdditionalContentClass()}" onclick="${this.onClick.bind(this)}" style="${this.getContentStyles()}">
 			<div class="salescenter-item-content">
 				${this.getImage()}
-				${this.getTitle()}
+				${title}
 				${(this.isActive() ? this.getStatus() : '')}
 				${this.getLabel()}
 			</div>
 		</div>`;
 
+		this.setButtonAttributes(this.layout.innerContent, title);
+		Event.bind(this.layout.innerContent, 'keydown', this.onKeyDown.bind(this));
+
 		return this.layout.innerContent;
 	}
 
-	rerender()
+	setButtonAttributes(node: Element, title: Element)
 	{
-		if(!this.layout.innerContent)
+		node.setAttribute('role', 'button');
+		node.setAttribute('tabindex', '0');
+
+		const ariaLabel = this.getAriaLabel(title);
+		if (ariaLabel !== '')
+		{
+			node.setAttribute('aria-label', ariaLabel);
+		}
+
+		if (this.opensMenu())
+		{
+			node.setAttribute('aria-haspopup', 'menu');
+			node.setAttribute('aria-expanded', 'false');
+		}
+	}
+
+	getAriaLabel(title: Element): string
+	{
+		const name = title.textContent.trim();
+		if (this.id === 'recommendation' || name === '')
+		{
+			// Without a state the visible text stays the accessible name.
+			return '';
+		}
+
+		const phrase = Loc.getMessage(
+			this.isActive() ? 'SALESCENTER_A11Y_TILE_CONNECTED_ARIA' : 'SALESCENTER_A11Y_TILE_NOT_CONNECTED_ARIA',
+		);
+
+		return phrase.replace('#NAME#', () => name);
+	}
+
+	opensMenu(): boolean
+	{
+		return this.isActive();
+	}
+
+	onKeyDown(event: KeyboardEvent)
+	{
+		if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' '))
 		{
 			return;
 		}
-		const contentNode = this.layout.innerContent.parentNode;
-		contentNode.removeChild(this.layout.innerContent);
+
+		event.preventDefault();
+		if (!event.repeat)
+		{
+			this.onClick();
+		}
+	}
+
+	rerender({ isInitiator = false } = {})
+	{
+		const oldContent = this.layout.innerContent;
+		if(!oldContent)
+		{
+			return;
+		}
+		const hadFocus = oldContent.contains(document.activeElement);
+		const focusLost = FocusNavigator.isFocusLost();
+		const contentNode = oldContent.parentNode;
+		contentNode.removeChild(oldContent);
 		contentNode.appendChild(this.getContent());
+
+		if (hadFocus || (focusLost && isInitiator))
+		{
+			FocusNavigator.restoreFocus(this.layout.innerContent, { preventScroll: true });
+		}
 	}
 
 	getAdditionalContentClass(): string
@@ -351,8 +456,67 @@ class BaseItem extends BX.TileGrid.Item
 			offsetLeft: 0,
 			offsetTop: 0,
 			closeByEsc: true,
-			className: 'salescenter-panel-menu'
+			className: 'salescenter-panel-menu',
+			ariaLabel: this.title,
+			focusTrap: { initialFocus: 'container' },
 		});
+
+		const menu = PopupMenu.getCurrentMenu();
+		if (menu)
+		{
+			tilesOfMenus.set(menu, this);
+		}
+		this.bindMenuExpandedState(menu);
+	}
+
+	bindMenuExpandedState(menu: ?PopupMenuWindow)
+	{
+		if (!menu || menusWithExpandedState.has(menu))
+		{
+			return;
+		}
+		menusWithExpandedState.add(menu);
+
+		const popup = menu.getPopupWindow();
+		popup.subscribe('onShow', () => this.setMenuExpanded(true));
+		popup.subscribe('onClose', () => this.returnFocusAfterEarlyClose(popup));
+		popup.subscribe('onClose', () => this.setMenuExpanded(false));
+		// Menu items close the menu by destroying it, which does not emit onClose.
+		popup.subscribe('onDestroy', () => this.setMenuExpanded(false));
+
+		// The first onShow is emitted inside PopupMenu.show(), before the subscription.
+		this.setMenuExpanded(popup.isShown());
+	}
+
+	// The focus trap of the menu is armed when the opening animation ends. A menu closed before that leaves
+	// the keyboard focus on its hidden item, so the focus is returned to the tile here.
+	returnFocusAfterEarlyClose(popup: PopupWindow)
+	{
+		const focusTrap = popup.getFocusTrap();
+		if (
+			!focusTrap
+			|| focusTrap.isActive()
+			|| FocusMonitor.Instance.getLastInputModality() !== 'keyboard'
+		)
+		{
+			return;
+		}
+
+		const activeElement = FocusNavigator.getActiveElement();
+		if (activeElement && popup.getPopupContainer().contains(activeElement) && this.layout.innerContent)
+		{
+			FocusNavigator.restoreFocus(this.layout.innerContent, { preventScroll: true });
+		}
+	}
+
+	setMenuExpanded(isExpanded: boolean)
+	{
+		// The menu outlives a rerender of the tile, so the node is taken at the moment of the event.
+		const node = this.layout.innerContent;
+		if (node && node.hasAttribute('aria-expanded'))
+		{
+			node.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+		}
 	}
 
 	getUrl(): ?string
@@ -373,6 +537,31 @@ class BaseItem extends BX.TileGrid.Item
 		}
 
 		return null;
+	}
+
+	// The tile is rerendered on onClose, before the slider returns the focus on onCloseComplete. The node the
+	// trap remembered is gone by then, so the trap of a slider opened from the tile gets the live node instead.
+	openTileSlider(url: string, options: ?Object = null, returnFocus: ?boolean = null): Promise
+	{
+		const sliderOptions = Type.isPlainObject(options) ? { ...options } : {};
+		const tileHasFocus = Boolean(this.layout.innerContent && this.layout.innerContent.contains(document.activeElement));
+		if (returnFocus ?? tileHasFocus)
+		{
+			const events = Type.isPlainObject(sliderOptions.events) ? sliderOptions.events : {};
+			const onOpenStart = events.onOpenStart;
+			sliderOptions.events = {
+				...events,
+				onOpenStart: (event) => {
+					event.getSlider().getFocusTrap?.()?.setRestoreFocus(() => this.layout.innerContent);
+					if (Type.isFunction(onOpenStart))
+					{
+						onOpenStart(event);
+					}
+				},
+			};
+		}
+
+		return Manager.openSlider(url, sliderOptions);
 	}
 
 	reloadTile(isClick: boolean = false)
@@ -405,7 +594,7 @@ class BaseItem extends BX.TileGrid.Item
 						this.data.menu = response.data.menu;
 					}
 
-					this.rerender();
+					this.rerender({ isInitiator: true });
 					resolve();
 				});
 			}
@@ -459,7 +648,7 @@ class BaseItem extends BX.TileGrid.Item
 	{
 		let applicationUrlTemplate = "/marketplace/detail/#app#/";
 		let url = applicationUrlTemplate.replace("#app#", encodeURIComponent(appCode));
-		Manager.openSlider(url).then(this.reloadTile.bind(this));
+		this.openTileSlider(url).then(this.reloadTile.bind(this));
 	}
 
 	restAppErrorPopup(title, text)
@@ -478,6 +667,16 @@ class PaymentItem extends BaseItem
 	dropMenu(): BaseItem
 	{
 		return this;
+	}
+
+	opensMenu(): boolean
+	{
+		if (this.isMarketplaceAll() || this.opensSlider() || this.isRecommendTile())
+		{
+			return false;
+		}
+
+		return super.opensMenu();
 	}
 
 	onClick()
@@ -499,7 +698,7 @@ class PaymentItem extends BaseItem
 			const options = this.getSliderOptions();
 			if(url)
 			{
-				Manager.openSlider(url, options).then(this.reloadTile.bind(this));
+				this.openTileSlider(url, options).then(this.reloadTile.bind(this));
 			}
 		}
 		else if (this.isRecommendTile())
@@ -554,6 +753,21 @@ class PaymentItem extends BaseItem
 
 class PaymentSystemItem extends BaseItem
 {
+	opensMenu(): boolean
+	{
+		if (this.isDependsOnConnection())
+		{
+			return super.opensMenu();
+		}
+
+		if (this.id === 'userconsent')
+		{
+			return this.isActive();
+		}
+
+		return false;
+	}
+
 	onClick()
 	{
 		if(this.isDependsOnConnection())
@@ -567,7 +781,7 @@ class PaymentSystemItem extends BaseItem
 				const url = this.getUrl();
 				if(url)
 				{
-					Manager.openSlider(url).then(this.reloadTile.bind(this));
+					this.openTileSlider(url).then(this.reloadTile.bind(this));
 				}
 			}
 			else
@@ -580,7 +794,7 @@ class PaymentSystemItem extends BaseItem
 			const url = this.getUrl();
 			if(url)
 			{
-				Manager.openSlider(url).then(this.reloadTile.bind(this));
+				this.openTileSlider(url).then(this.reloadTile.bind(this));
 			}
 		}
 	}

@@ -8,6 +8,7 @@ import { UserType } from 'im.v2.const';
 
 export { collectCollabTransitionCandidates } from './functions/collect-transition-candidates';
 export { selectCollabTransitionTarget } from './functions/select-transition-target';
+export { showsNestedPreview } from './functions/shows-nested-preview';
 export type { CollabTransitionCandidate } from './types/transition';
 
 export const CollabManager = {

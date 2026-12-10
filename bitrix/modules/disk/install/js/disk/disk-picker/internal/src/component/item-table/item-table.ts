@@ -1,8 +1,10 @@
 import { Loc } from 'main.core';
+import { Outline } from 'ui.icon-set.api.vue';
 import { TextMd, TextXs } from 'ui.system.typography.vue';
 import { defineComponent } from 'ui.vue3';
 
-import { StageType } from '../../const/picker';
+import { FIRST_CLICK_DIRECTION, OrderDirection, StageType } from '../../const/picker';
+import { type SortableTableField } from '../../const/types';
 import { confirmItem } from '../../feature/confirm-selection/confirm-selection';
 import {
 	beginClick,
@@ -10,6 +12,8 @@ import {
 	openPreviewFromDblclick,
 } from '../../feature/row-activation/row-activation';
 import { toggleFileSelection } from '../../feature/toggle-selection/toggle-selection';
+import { type OrderInput } from '../../infrastructure/service/file-picker/types';
+import { SORT_HEADER_PREFIX } from '../../lib/composite-navigation/composite-navigation';
 import { formatTableDate } from '../../lib/format-date/format-date';
 import { formatSize } from '../../lib/format-size/format-size';
 import { useItemStore } from '../../model/item/item';
@@ -27,6 +31,12 @@ import './item-table.css';
 // every row delegates to the same scenarios the list row does. The name cell holds a
 // native button; Enter and Space are handled explicitly on keydown, same as ItemRow, so
 // Enter can confirm the selection instead of only toggling it.
+//
+// In a folder the Name, Size and Added headers hold native buttons that sort the feed. They take
+// part in the roving point of the files group (`sort:<field>` ids), and Enter/Space on them stop
+// on the button so the press never reaches the confirmation of the window. Each holds a decorative
+// chevron: the active column shows its direction, an inactive one shows the direction of its first
+// click on hover only; the direction for a screen reader is aria-sort on the header cell.
 //
 // The preview column header is visually hidden text rather than aria-label: a header cell named
 // only by aria-label reads as empty to an audit. On a picked row the eye takes the edge-dark
@@ -61,7 +71,38 @@ export const ItemTable = defineComponent({
 			type: Number,
 			default: null,
 		},
+		label: {
+			type: String,
+			default: '',
+		},
+		multiselectable: {
+			type: Boolean,
+			default: false,
+		},
+		// Absolute index of the first rendered row in the whole feed, so the virtual window
+		// keeps aria-rowindex absolute; -1 row count means the feed has more pages.
+		rowOffset: {
+			type: Number,
+			default: 0,
+		},
+		rowCount: {
+			type: Number,
+			default: -1,
+		},
+		sortable: {
+			type: Boolean,
+			default: false,
+		},
+		order: {
+			type: Object,
+			default: null,
+		},
+		headerFocusId: {
+			type: String,
+			default: null,
+		},
 	},
+	emits: ['sort'],
 	methods: {
 		loc(messageCode: string): string
 		{
@@ -79,9 +120,15 @@ export const ItemTable = defineComponent({
 		{
 			return !item.isFolder && !item.selectable;
 		},
-		ariaPressed(item: PickerItem): boolean | null
+		// The selection state lives on the row of the grid, not on the button of its cell.
+		ariaSelected(item: PickerItem): string | null
 		{
-			return !item.isFolder && item.selectable ? this.isSelected(item) : null;
+			if (item.isFolder || !item.selectable)
+			{
+				return null;
+			}
+
+			return this.isSelected(item) ? 'true' : 'false';
 		},
 		rowClass(item: PickerItem): { [key: string]: boolean }
 		{
@@ -106,6 +153,60 @@ export const ItemTable = defineComponent({
 					? 'DISK_PICKER_TABLE_CHANGED'
 					: 'DISK_PICKER_TABLE_ADDED',
 			);
+		},
+		columnLabel(field: SortableTableField): string
+		{
+			if (field === 'size')
+			{
+				return this.loc('DISK_PICKER_TABLE_SIZE');
+			}
+
+			return field === 'name' ? this.loc('DISK_PICKER_TABLE_NAME') : this.dateColumnLabel();
+		},
+		sortId(field: SortableTableField): string
+		{
+			return `${SORT_HEADER_PREFIX}${field}`;
+		},
+		ariaSort(field: SortableTableField): string | null
+		{
+			const order = this.order as OrderInput | null;
+			if (!this.sortable || order === null || order.field !== field)
+			{
+				return null;
+			}
+
+			return order.direction === OrderDirection.Desc ? 'descending' : 'ascending';
+		},
+		// A plain span with the icon-set glyph classes rather than BIcon: BIcon renders a div that
+		// is not allowed in a button and carries no aria-hidden.
+		chevronClass(field: SortableTableField): string[]
+		{
+			const order = this.order as OrderInput | null;
+			const isActive = order !== null && order.field === field;
+			const direction = isActive ? order.direction : FIRST_CLICK_DIRECTION[field];
+			const icon = direction === OrderDirection.Desc ? Outline.CHEVRON_DOWN_S : Outline.CHEVRON_TOP_S;
+			const classes = ['ui-icon-set', `--${icon}`, 'disk-picker-item-table__sort-chevron'];
+			if (isActive)
+			{
+				classes.push('--active');
+			}
+
+			return classes;
+		},
+		handleSortClick(field: SortableTableField): void
+		{
+			this.$emit('sort', field);
+		},
+		handleSortKeydown(field: SortableTableField, event: KeyboardEvent): void
+		{
+			if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar')
+			{
+				return;
+			}
+
+			event.preventDefault();
+			event.stopPropagation();
+			this.$emit('sort', field);
 		},
 		dateText(item: PickerItem): string
 		{
@@ -155,7 +256,14 @@ export const ItemTable = defineComponent({
 		},
 	},
 	template: `
-		<table class="disk-picker-item-table" data-testid="universal-disk-picker-table">
+		<table
+			class="disk-picker-item-table"
+			data-testid="universal-disk-picker-table"
+			role="grid"
+			:aria-label="label"
+			:aria-multiselectable="multiselectable ? 'true' : null"
+			:aria-rowcount="rowCount"
+		>
 			<colgroup>
 				<col class="--name">
 				<col class="--size">
@@ -163,15 +271,68 @@ export const ItemTable = defineComponent({
 				<col class="--preview">
 			</colgroup>
 			<thead>
-				<tr class="disk-picker-item-table__head">
-					<th scope="col" class="disk-picker-item-table__cell --name">
-						<TextXs class="disk-picker-item-table__head-label">{{ loc('DISK_PICKER_TABLE_NAME') }}</TextXs>
+				<tr class="disk-picker-item-table__head" aria-rowindex="1">
+					<th scope="col" class="disk-picker-item-table__cell --name" :aria-sort="ariaSort('name')">
+						<button
+							v-if="sortable"
+							type="button"
+							class="disk-picker-item-table__sort"
+							:data-composite-id="sortId('name')"
+							:tabindex="headerFocusId === sortId('name') ? 0 : -1"
+							data-testid="universal-disk-picker-table-sort-name"
+							@click="handleSortClick('name')"
+							@keydown="handleSortKeydown('name', $event)"
+						>
+							<TextXs class="disk-picker-item-table__head-label">{{ columnLabel('name') }}</TextXs>
+							<span
+								aria-hidden="true"
+								:class="chevronClass('name')"
+								data-testid="universal-disk-picker-table-sort-chevron"
+							></span>
+						</button>
+						<TextXs v-else class="disk-picker-item-table__head-label">{{ columnLabel('name') }}</TextXs>
 					</th>
-					<th scope="col" class="disk-picker-item-table__cell --size">
-						<TextXs class="disk-picker-item-table__head-label">{{ loc('DISK_PICKER_TABLE_SIZE') }}</TextXs>
+					<th scope="col" class="disk-picker-item-table__cell --size" :aria-sort="ariaSort('size')">
+						<button
+							v-if="sortable"
+							type="button"
+							class="disk-picker-item-table__sort"
+							:data-composite-id="sortId('size')"
+							:tabindex="headerFocusId === sortId('size') ? 0 : -1"
+							data-testid="universal-disk-picker-table-sort-size"
+							@click="handleSortClick('size')"
+							@keydown="handleSortKeydown('size', $event)"
+						>
+							<TextXs class="disk-picker-item-table__head-label">{{ columnLabel('size') }}</TextXs>
+							<span
+								aria-hidden="true"
+								:class="chevronClass('size')"
+								data-testid="universal-disk-picker-table-sort-chevron"
+							></span>
+						</button>
+						<TextXs v-else class="disk-picker-item-table__head-label">{{ columnLabel('size') }}</TextXs>
 					</th>
-					<th scope="col" class="disk-picker-item-table__cell --added">
-						<TextXs class="disk-picker-item-table__head-label">{{ dateColumnLabel() }}</TextXs>
+					<th scope="col" class="disk-picker-item-table__cell --added" :aria-sort="ariaSort('createTime')">
+						<button
+							v-if="sortable"
+							type="button"
+							class="disk-picker-item-table__sort"
+							:data-composite-id="sortId('createTime')"
+							:tabindex="headerFocusId === sortId('createTime') ? 0 : -1"
+							data-testid="universal-disk-picker-table-sort-createTime"
+							@click="handleSortClick('createTime')"
+							@keydown="handleSortKeydown('createTime', $event)"
+						>
+							<TextXs class="disk-picker-item-table__head-label">{{ columnLabel('createTime') }}</TextXs>
+							<span
+								aria-hidden="true"
+								:class="chevronClass('createTime')"
+								data-testid="universal-disk-picker-table-sort-chevron"
+							></span>
+						</button>
+						<TextXs v-else class="disk-picker-item-table__head-label">
+							{{ columnLabel('createTime') }}
+						</TextXs>
 					</th>
 					<th scope="col" class="disk-picker-item-table__cell --preview">
 						<visually-hidden>{{ loc('DISK_PICKER_PREVIEW_OPEN') }}</visually-hidden>
@@ -183,11 +344,14 @@ export const ItemTable = defineComponent({
 					<td :style="{ height: topSpacerHeight + 'px' }" colspan="4"></td>
 				</tr>
 				<tr
-					v-for="item in items"
+					v-for="(item, index) in items"
 					:key="item.objectId"
 					class="disk-picker-item-table__row"
 					:class="rowClass(item)"
 					:data-testid="testId(item)"
+					:aria-rowindex="rowOffset + index + 2"
+					:aria-selected="ariaSelected(item)"
+					:aria-disabled="isDisabled(item) ? 'true' : null"
 					@click="handleClick(item, $event)"
 					@dblclick="handleDblclick(item, $event)"
 				>
@@ -196,7 +360,6 @@ export const ItemTable = defineComponent({
 							type="button"
 							class="disk-picker-item-table__action"
 							:tabindex="item.objectId === focusObjectId ? 0 : -1"
-							:aria-pressed="ariaPressed(item)"
 							:aria-disabled="isDisabled(item) ? 'true' : null"
 							:data-composite-id="item.objectId"
 							@keydown="handleKeydown(item, $event)"

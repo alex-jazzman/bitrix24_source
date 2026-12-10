@@ -23,6 +23,8 @@ return [
 		'layout/ui/detail-card/tabs/factory/type',
 		'ui-system/blocks/status-block',
 		'layout/pure-component',
+		// resolved through crm:mobile-core-fallback, an older mobile core has no such extension
+		'layout/ui/banner-slot/prefetch', // @keep
 		'layout/ui/simple-list/view-mode',
 		'layout/ui/context-menu/item',
 		'layout/ui/kanban/filter',
@@ -45,6 +47,7 @@ return [
 		'crm:category-list/actions',
 		'crm:entity-tab/type',
 		'crm:state-storage',
+		'crm:mobile-core-fallback',
 		'crm:statemanager/redux/slices/stage-counters',
 		'crm:statemanager/redux/slices/kanban-settings',
 		'crm:statemanager/redux/slices/stage-settings',

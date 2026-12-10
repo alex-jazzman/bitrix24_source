@@ -98,32 +98,14 @@ export const Textarea = {
 
 		const { left: LEFT_TAG, right: RIGHT_TAG } = this.getDecorationTags(decorationKey, useMarkdown);
 
-		// Multiline Markdown inline markers wrap each line (see wrapSelection). Toggle-off must
-		// be symmetric: detect a per-line-wrapped selection and strip the marker from every
-		// line, otherwise removeDecorationTag would peel only the outer pair and leave broken
-		// markup (`one**\n**two`).
-		if (this.isPerLineMarker(LEFT_TAG, RIGHT_TAG) && selectedText.includes(NEW_LINE))
+		// Toggle-off accepts exactly the shape wrapSelection produces, so a second press restores
+		// the original text whether one line or several were selected, with or without edge spaces.
+		if (this.isWrappedSelection(selectedText, LEFT_TAG, RIGHT_TAG))
 		{
-			if (this.isWrappedPerLine(selectedText, LEFT_TAG, RIGHT_TAG))
-			{
-				return this.replaceSelectionWith(textarea, this.unwrapSelection(selectedText, LEFT_TAG, RIGHT_TAG));
-			}
-
-			return this.applyWrapping(textarea, LEFT_TAG, RIGHT_TAG);
+			return this.replaceSelectionWith(textarea, this.unwrapSelection(selectedText, LEFT_TAG, RIGHT_TAG));
 		}
 
-		const hasDecorationTag = (
-			selectedText.toLowerCase().startsWith(LEFT_TAG.toLowerCase())
-			&& selectedText.toLowerCase().endsWith(RIGHT_TAG.toLowerCase())
-			&& selectedText.length >= LEFT_TAG.length + RIGHT_TAG.length
-			&& this.isExactMarkerWrap(selectedText, LEFT_TAG, RIGHT_TAG)
-		);
-		if (hasDecorationTag)
-		{
-			return this.removeDecorationTag(textarea, decorationKey, useMarkdown);
-		}
-
-		return this.addDecorationTag(textarea, decorationKey, useMarkdown);
+		return this.applyWrapping(textarea, LEFT_TAG, RIGHT_TAG);
 	},
 	getDecorationTags(
 		decorationKey: 'b' | 'i' | 'u' | 's' | 'code',
@@ -144,14 +126,12 @@ export const Textarea = {
 	// sees a leading/trailing `*`, treats it as already-italic and strips ONE `*`
 	// per side → `*bold*`, destroying the bold.
 	//
-	// The guard fires ONLY for single-character symmetric markers (Italic `*`). For
-	// such a marker the selection is an exact single-marker wrap only when the inner
-	// content (selection minus the two markers) does not itself begin or end with the
-	// marker character — otherwise the selection is really wrapped by a longer
-	// same-character marker (`**…**`, `***…***`) and Italic must NEST, not strip.
-	// This mirrors the converter's own italic boundary
-	// (`/\*([^\s*]...[^\s*])?\*/` in markdown/rules/inline-rules.js), where
-	// `*​**bold**​*` is NOT parsed as italic-wrapping-bold.
+	// The guard fires ONLY for single-character symmetric markers (Italic `*`). The
+	// selection carries that marker when the run of marker characters on each side is
+	// odd: `*x*` is italic and `***x***` is bold italic, so Italic strips one `*` per
+	// side (`***x***` → `**x**`); `**x**` is bold only, so Italic NESTS (`***x***`).
+	// Nesting into an odd run instead (`****x****`) is markup the converter cannot
+	// pair, and the second press would not restore the text.
 	//
 	// Multi-character markers (Bold `**`, Strike `~~`, fenced code, all BB tags) are
 	// left untouched: stripping `**` off `***x***` correctly leaves italic `*x*`, and
@@ -175,44 +155,19 @@ export const Textarea = {
 			return true;
 		}
 
-		return !inner.startsWith(markerChar) && !inner.endsWith(markerChar);
-	},
-	addDecorationTag(
-		textarea: HTMLTextAreaElement,
-		decorationKey: 'b' | 'i' | 'u' | 's' | 'code',
-		useMarkdown: boolean = false,
-	): string
-	{
-		const { left: LEFT_TAG, right: RIGHT_TAG } = this.getDecorationTags(decorationKey, useMarkdown);
+		let leadingRun = 0;
+		while (leadingRun < selectedText.length && selectedText[leadingRun] === markerChar)
+		{
+			leadingRun++;
+		}
 
-		return this.applyWrapping(textarea, LEFT_TAG, RIGHT_TAG);
-	},
-	removeDecorationTag(
-		textarea: HTMLTextAreaElement,
-		decorationKey: 'b' | 'i' | 'u' | 's' | 'code',
-		useMarkdown: boolean = false,
-	): string
-	{
-		const { left: LEFT_TAG, right: RIGHT_TAG } = this.getDecorationTags(decorationKey, useMarkdown);
+		let trailingRun = 0;
+		while (trailingRun < selectedText.length && selectedText[selectedText.length - 1 - trailingRun] === markerChar)
+		{
+			trailingRun++;
+		}
 
-		const decorationTagLength = LEFT_TAG.length + RIGHT_TAG.length;
-		const newSelectionStart = textarea.selectionStart;
-		const newSelectionEnd = textarea.selectionEnd - decorationTagLength;
-
-		const textBefore = textarea.value.slice(0, textarea.selectionStart);
-
-		const textInTagStart = textarea.selectionStart + LEFT_TAG.length;
-		const textInTagEnd = textarea.selectionEnd - RIGHT_TAG.length;
-		const textInTag = textarea.value.slice(textInTagStart, textInTagEnd);
-
-		const textAfter = textarea.value.slice(textarea.selectionEnd);
-		const textWithoutTag = `${textBefore}${textInTag}${textAfter}`;
-
-		textarea.value = textWithoutTag;
-		textarea.selectionStart = newSelectionStart;
-		textarea.selectionEnd = newSelectionEnd;
-
-		return textWithoutTag;
+		return leadingRun % 2 === 1 && trailingRun % 2 === 1;
 	},
 	addNewLine(textarea: HTMLTextAreaElement): string
 	{
@@ -307,6 +262,17 @@ export const Textarea = {
 	},
 	addUrlTag(textarea: HTMLTextAreaElement, linkUrl: string, useMarkdown: boolean = false): string
 	{
+		// A whitespace-only selection has no link text: the URL takes its place and the caret lands after it,
+		// as a paste over it would. A URL left selected would be replaced by the next typed character.
+		const selectedText = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd);
+		if (selectedText !== '' && selectedText.trim() === '' && Utils.text.checkUrl(linkUrl))
+		{
+			const result = this.replaceSelectionWith(textarea, linkUrl);
+			textarea.selectionStart = textarea.selectionEnd;
+
+			return result;
+		}
+
 		if (!this.shouldHandleUrl(textarea, linkUrl, useMarkdown))
 		{
 			return textarea.value;
@@ -333,7 +299,8 @@ export const Textarea = {
 		const selectedText = value.slice(selectionStart, selectionEnd);
 		const isUrl = Utils.text.checkUrl(linkUrl);
 
-		if (!isUrl || !selectedText)
+		// A whitespace-only selection has no link text: a paste over it stays a plain paste.
+		if (!isUrl || selectedText.trim() === '')
 		{
 			return false;
 		}
@@ -420,21 +387,23 @@ export const Textarea = {
 	},
 	// Markdown links are asymmetric — [text](url) — so the generic symmetric
 	// applyWrapping cannot be reused. Selection becomes the link text, the URL
-	// goes into the parenthesised part.
+	// goes into the parenthesised part; edge whitespace stays outside, as in wrapUnit.
 	applyMarkdownUrlWrapping(textarea: HTMLTextAreaElement, linkUrl: string): string
 	{
 		const selectedText = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd);
+		const { leading, trailing } = this.getEdgeWhitespace(selectedText);
+		const linkText = selectedText.trim();
 
-		const textBefore = textarea.value.slice(0, textarea.selectionStart);
-		const textAfter = textarea.value.slice(textarea.selectionEnd);
+		const textBefore = `${textarea.value.slice(0, textarea.selectionStart)}${leading}`;
+		const textAfter = `${trailing}${textarea.value.slice(textarea.selectionEnd)}`;
 
 		const LEFT_TAG = '[';
 		const middle = `](${linkUrl})`;
 
-		const newSelectionStart = textarea.selectionStart + LEFT_TAG.length;
-		const newSelectionEnd = newSelectionStart + selectedText.length;
+		const newSelectionStart = textBefore.length + LEFT_TAG.length;
+		const newSelectionEnd = newSelectionStart + linkText.length;
 
-		const textWithLink = `${textBefore}${LEFT_TAG}${selectedText}${middle}${textAfter}`;
+		const textWithLink = `${textBefore}${LEFT_TAG}${linkText}${middle}${textAfter}`;
 
 		textarea.value = textWithLink;
 		textarea.selectionStart = newSelectionStart;
@@ -465,106 +434,126 @@ export const Textarea = {
 		return result;
 	},
 	// A marker that wraps each line of a multiline selection separately. Only the symmetric
-	// Markdown inline markers (Bold **, Italic *, Strike ~~) qualify: their converter rules
-	// (im.v2.lib.parser markdown/rules/inline-rules.js) match with `.` and no `s` flag, so a
-	// single pair cannot span a line break. BB tags ([b], [code], [URL=…]) and the fenced-code
-	// marker render across newlines as one block and must NOT be split — a per-line [code]
-	// would become several separate code blocks, changing the meaning.
+	// Markdown inline markers (Bold **, Italic *, Strike ~~) qualify: in im.v2.lib.parser the
+	// Bold and Strike rules (markdown/rules/inline-rules.js) match with `.` and no `s` flag, and
+	// the Italic * scanner (markdown/utils/asterisk-italic-scanner.js) does not cross a line
+	// break either, so a single pair cannot span a line break. BB tags ([b], [code], [URL=…])
+	// and the fenced-code marker render across newlines as one block and must NOT be split —
+	// a per-line [code] would become several separate code blocks, changing the meaning.
 	isPerLineMarker(leftTag: string, rightTag: string): boolean
 	{
 		const isBlockMarker = leftTag.includes(NEW_LINE) || rightTag.includes(NEW_LINE);
 
 		return !isBlockMarker && leftTag === rightTag && ['**', '*', '~~'].includes(leftTag);
 	},
-	// Wrapping a multiline selection with one marker pair produces broken Markdown (see
-	// isPerLineMarker). For per-line markers we wrap each non-empty line on its own; blank
-	// lines and per-line indentation are left untouched.
+	// One formatting mechanism for every way the field wraps a selection (toolbar buttons, their
+	// hotkeys, the BB link). The selection is split into units: each line for per-line markers
+	// (see isPerLineMarker), the whole selection otherwise. Whitespace at a unit's edges stays
+	// outside the markers, so `text ` becomes `*text* ` — the converter (like CommonMark) leaves
+	// `*text *` as literal asterisks. Code is the exception: its whitespace is content, so the
+	// selection is wrapped as is. A whitespace-only selection is left unchanged.
 	wrapSelection(selectedText: string, leftTag: string, rightTag: string): string
 	{
-		if (!this.isPerLineMarker(leftTag, rightTag) || !selectedText.includes(NEW_LINE))
+		if (selectedText.trim() === '')
+		{
+			return selectedText;
+		}
+
+		if (this.isCodeMarker(leftTag))
 		{
 			return `${leftTag}${selectedText}${rightTag}`;
 		}
 
-		return selectedText
-			.split(NEW_LINE)
-			.map((line) => this.wrapLine(line, leftTag, rightTag))
+		return this.splitIntoUnits(selectedText, leftTag, rightTag)
+			.map((unit) => this.wrapUnit(unit, leftTag, rightTag))
 			.join(NEW_LINE);
 	},
-	// Symmetric counterpart of wrapSelection: strips the marker from every wrapped line so a
-	// per-line-wrapped multiline selection toggles cleanly back to its original text.
+	// Symmetric counterpart of wrapSelection: strips the marker from every wrapped unit so the
+	// selection toggles cleanly back to its original text.
 	unwrapSelection(selectedText: string, leftTag: string, rightTag: string): string
 	{
-		return selectedText
-			.split(NEW_LINE)
-			.map((line) => this.unwrapLine(line, leftTag, rightTag))
+		return this.splitIntoUnits(selectedText, leftTag, rightTag)
+			.map((unit) => this.unwrapUnit(unit, leftTag, rightTag))
 			.join(NEW_LINE);
 	},
-	// True when every non-empty line of the selection is exactly wrapped by the marker (the
-	// shape wrapSelection produces). Blank lines are ignored; at least one wrapped line is
-	// required so an unwrapped multiline selection is not mistaken for a wrapped one.
-	isWrappedPerLine(selectedText: string, leftTag: string, rightTag: string): boolean
+	// True when every non-blank unit of the selection is exactly wrapped by the marker (the
+	// shape wrapSelection produces). Blank lines are ignored; at least one wrapped unit is
+	// required so an unwrapped selection is not mistaken for a wrapped one.
+	isWrappedSelection(selectedText: string, leftTag: string, rightTag: string): boolean
 	{
-		const lines = selectedText.split(NEW_LINE);
-		let hasWrappedLine = false;
+		const units = this.splitIntoUnits(selectedText, leftTag, rightTag);
+		let hasWrappedUnit = false;
 
-		for (const line of lines)
+		for (const unit of units)
 		{
-			const trimmed = line.trim();
+			const trimmed = unit.trim();
 			if (trimmed === '')
 			{
 				continue;
 			}
 
-			if (!this.isLineWrapped(trimmed, leftTag, rightTag))
+			if (!this.isUnitWrapped(trimmed, leftTag, rightTag))
 			{
 				return false;
 			}
 
-			hasWrappedLine = true;
+			hasWrappedUnit = true;
 		}
 
-		return hasWrappedLine;
+		return hasWrappedUnit;
 	},
-	isLineWrapped(trimmedLine: string, leftTag: string, rightTag: string): boolean
+	splitIntoUnits(selectedText: string, leftTag: string, rightTag: string): string[]
 	{
+		return this.isPerLineMarker(leftTag, rightTag) ? selectedText.split(NEW_LINE) : [selectedText];
+	},
+	isCodeMarker(leftTag: string): boolean
+	{
+		return leftTag === MarkdownMarker.code.left || leftTag.toLowerCase() === '[code]';
+	},
+	// BB tags are case-insensitive: [B]…[/B] toggles off like [b]…[/b].
+	isUnitWrapped(trimmedUnit: string, leftTag: string, rightTag: string): boolean
+	{
+		const unit = trimmedUnit.toLowerCase();
+
 		return (
-			trimmedLine.startsWith(leftTag)
-			&& trimmedLine.endsWith(rightTag)
-			&& trimmedLine.length >= leftTag.length + rightTag.length
-			&& this.isExactMarkerWrap(trimmedLine, leftTag, rightTag)
+			unit.startsWith(leftTag.toLowerCase())
+			&& unit.endsWith(rightTag.toLowerCase())
+			&& trimmedUnit.length >= leftTag.length + rightTag.length
+			&& this.isExactMarkerWrap(trimmedUnit, leftTag, rightTag)
 		);
 	},
-	// Wraps a single line, preserving its leading/trailing whitespace outside the markers (so
-	// indentation and the converter's "content must not start/end with space" italic rule are
-	// respected). Whitespace-only lines are returned as-is to avoid empty `****` marker pairs.
-	wrapLine(line: string, leftTag: string, rightTag: string): string
+	wrapUnit(unit: string, leftTag: string, rightTag: string): string
 	{
-		const trimmed = line.trim();
+		const trimmed = unit.trim();
 		if (trimmed === '')
 		{
-			return line;
+			return unit;
 		}
 
-		const leadingWhitespace = line.slice(0, line.length - line.trimStart().length);
-		const trailingWhitespace = line.slice(line.trimEnd().length);
+		const { leading, trailing } = this.getEdgeWhitespace(unit);
 
-		return `${leadingWhitespace}${leftTag}${trimmed}${rightTag}${trailingWhitespace}`;
+		return `${leading}${leftTag}${trimmed}${rightTag}${trailing}`;
 	},
-	// Inverse of wrapLine: removes the marker pair from a wrapped line, keeping its surrounding
-	// whitespace. A line that is not exactly wrapped is returned unchanged.
-	unwrapLine(line: string, leftTag: string, rightTag: string): string
+	// Inverse of wrapUnit: removes the marker pair from a wrapped unit, keeping its surrounding
+	// whitespace. A unit that is not exactly wrapped is returned unchanged.
+	unwrapUnit(unit: string, leftTag: string, rightTag: string): string
 	{
-		const trimmed = line.trim();
-		if (trimmed === '' || !this.isLineWrapped(trimmed, leftTag, rightTag))
+		const trimmed = unit.trim();
+		if (trimmed === '' || !this.isUnitWrapped(trimmed, leftTag, rightTag))
 		{
-			return line;
+			return unit;
 		}
 
-		const leadingWhitespace = line.slice(0, line.length - line.trimStart().length);
-		const trailingWhitespace = line.slice(line.trimEnd().length);
+		const { leading, trailing } = this.getEdgeWhitespace(unit);
 		const inner = trimmed.slice(leftTag.length, trimmed.length - rightTag.length);
 
-		return `${leadingWhitespace}${inner}${trailingWhitespace}`;
+		return `${leading}${inner}${trailing}`;
+	},
+	getEdgeWhitespace(text: string): { leading: string, trailing: string }
+	{
+		return {
+			leading: text.slice(0, text.length - text.trimStart().length),
+			trailing: text.slice(text.trimEnd().length),
+		};
 	},
 };

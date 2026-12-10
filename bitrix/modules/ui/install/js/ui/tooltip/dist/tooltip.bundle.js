@@ -50,14 +50,10 @@ this.BX = this.BX || {};
 
 	class TooltipBalloon {
 		constructor(params) {
-			this.node = null;
-			this.userId = null;
-			this.loader = null;
-			this.version = null;
 			this.tracking = false;
 			this.active = false;
-			this.width = 364; // 393
-			this.height = 215; // 302
+			this.width = 364;
+			this.height = 215;
 			this.realAnchor = null;
 			this.coordsLeft = 0;
 			this.coordsTop = 0;
@@ -71,6 +67,8 @@ this.BX = this.BX || {};
 			this.ROOT_DIV = null;
 			this.params = {};
 			this.trackMouseHandle = this.trackMouse.bind(this);
+			this.tickTimeout = null;
+			this.loadError = false;
 			this.init(params);
 			this.create();
 			return this;
@@ -79,25 +77,53 @@ this.BX = this.BX || {};
 			this.node = params.node;
 			this.userId = params.userId;
 			this.loader = main_core.Type.isStringFilled(params.loader) ? params.loader : '';
-			this.version = !main_core.Type.isUndefined(params.version) && parseInt(params.version) > 0 ? parseInt(params.version) : main_core.Type.isStringFilled(this.loader) ? 2 : 3;
-			this.rootClassName = this.node.getAttribute('bx-tooltip-classname');
-			const paramsString = this.node.getAttribute('bx-tooltip-params');
-			let anchorParams = {};
-			if (main_core.Type.isStringFilled(paramsString)) {
-				anchorParams = JSON.parse(paramsString);
-				if (!main_core.Type.isPlainObject(anchorParams)) {
-					anchorParams = {};
-				}
-			}
-			this.params = anchorParams;
-			main_core_events.EventEmitter.subscribe('SidePanel.Slider:onOpen', this.onSliderOpen.bind(this));
+			this.version = !main_core.Type.isUndefined(params.version) && main_core.Text.toInteger(params.version) > 0 ? main_core.Text.toInteger(params.version) : main_core.Type.isStringFilled(this.loader) ? 2 : 3;
+			this.readAnchorAttributes();
+			main_core_events.EventEmitter.subscribe('SidePanel.Slider:onOpen', this.handleSliderOpen);
 		}
 		create() {
+			this.readAnchorAttributes();
 			if (!Tooltip.getDisabledStatus()) {
 				this.startTrackMouse();
 			}
-			main_core.Event.bind(this.node, 'mouseout', this.stopTrackMouse.bind(this));
+			main_core.Event.bind(this.node, 'mouseout', this.handleMouseOut);
 		}
+		destroy() {
+			this.stopTrackMouse();
+			main_core_events.EventEmitter.unsubscribe('SidePanel.Slider:onOpen', this.handleSliderOpen);
+			main_core.Event.unbind(this.node, 'mouseout', this.handleMouseOut);
+			main_core.Event.unbind(this.node, 'click', this.handleClick);
+			if (this.ROOT_DIV) {
+				BX.ZIndexManager.unregister(this.ROOT_DIV);
+				this.ROOT_DIV.remove();
+			}
+			this.ROOT_DIV = null;
+			this.DIV = null;
+		}
+		readAnchorAttributes() {
+			this.rootClassName = this.node.getAttribute('bx-tooltip-classname');
+			const params = this.parseAnchorParams(this.node.getAttribute('bx-tooltip-params'));
+			if (this.DIV && JSON.stringify(params) !== JSON.stringify(this.params)) {
+				this.DIV.innerHTML = '';
+				this.INFO = null;
+				this.loadError = false;
+			}
+			this.params = params;
+		}
+		parseAnchorParams(paramsString) {
+			if (!main_core.Type.isStringFilled(paramsString)) {
+				return {};
+			}
+			try {
+				const params = JSON.parse(paramsString);
+				return main_core.Type.isPlainObject(params) ? params : {};
+			} catch {
+				return {};
+			}
+		}
+		handleSliderOpen = () => {
+			this.onSliderOpen();
+		};
 		onSliderOpen() {
 			if (this.tracking) {
 				this.stopTrackMouse();
@@ -109,23 +135,29 @@ this.BX = this.BX || {};
 			if (this.tracking) {
 				return;
 			}
+			if (this.loadError === 'transient') {
+				this.loadError = false;
+			}
 			this.elCoords = BX.pos(this.node);
 			this.realAnchor = this.node;
 			this.coordsLeft = this.elCoords.width < 40 ? this.elCoords.left - 35 : this.elCoords.left + 0;
-			this.coordsTop = this.elCoords.top - 245; // 325
+			this.coordsTop = this.elCoords.top - 245;
 			this.anchorRight = this.elCoords.right;
 			this.anchorTop = this.elCoords.top;
 			this.tracking = true;
 			document.addEventListener('mousemove', this.trackMouseHandle);
-			setTimeout(() => {
+			this.tickTimeout = setTimeout(() => {
 				this.tickTimer();
 			}, 500);
-			this.node.addEventListener('mouseout', this.stopTrackMouse.bind(this));
+			this.node.addEventListener('mouseout', this.handleMouseOut);
 			this.node.removeEventListener('click', this.handleClick);
 			this.node.addEventListener('click', this.handleClick);
 		}
 		handleClick = () => {
+			this.stopTrackMouse();
 			this.hideTooltip();
+		};
+		handleMouseOut = () => {
 			this.stopTrackMouse();
 		};
 		stopTrackMouse() {
@@ -133,6 +165,8 @@ this.BX = this.BX || {};
 				return;
 			}
 			document.removeEventListener('mousemove', this.trackMouseHandle);
+			clearTimeout(this.tickTimeout ?? undefined);
+			this.tickTimeout = null;
 			this.active = false;
 			setTimeout(() => {
 				this.hideTooltip();
@@ -161,7 +195,7 @@ this.BX = this.BX || {};
 				this.active = current;
 			} else {
 				if (this.active.x >= current.x - 1 && this.active.x <= current.x + 1 && this.active.y >= current.y - 1 && this.active.y <= current.y + 1) {
-					if (this.active.time + 20 /*2sec*/ <= current.time) {
+					if (this.active.time + 20  <= current.time) {
 						this.showTooltip();
 					}
 				} else {
@@ -173,13 +207,13 @@ this.BX = this.BX || {};
 			if (!this.tracking) {
 				return;
 			}
-			this.tracking++;
+			this.tracking = this.tracking + 1;
 			if (this.active) {
-				if (this.active.time + 3 /*0.3sec*/ <= this.tracking) {
+				if (this.active.time + 3  <= this.tracking) {
 					this.showTooltip();
 				}
 			}
-			setTimeout(() => {
+			this.tickTimeout = setTimeout(() => {
 				this.tickTimer();
 			}, 100);
 		}
@@ -203,31 +237,33 @@ this.BX = this.BX || {};
 				const op = bFade ? 1 - i * delta : i * delta;
 				if (this.DIV != null) {
 					try {
-						this.DIV.style.opacity = op;
+						this.DIV.style.opacity = String(op);
 					} catch (e) {} finally {
 						if (!bFade && i == 1) {
 							this.DIV.classList.add('ui-tooltip-info-shadow-show');
 							this.DIV.style.display = 'block';
 						}
 						if (bFade && i == steps && this.DIV) {
+							const wasShown = main_core.Dom.hasClass(this.DIV, 'ui-tooltip-info-shadow-show');
 							this.DIV.classList.remove('ui-tooltip-info-shadow-show');
 							this.DIV.classList.add('ui-tooltip-info-shadow-hide');
 							setTimeout(() => {
-								this.DIV.style.display = 'none';
+								if (this.DIV) {
+									this.DIV.style.display = 'none';
+								}
 							}, 500);
-						}
-						if (bFade) {
-							main_core_events.EventEmitter.emit('onTooltipHide', new main_core_events.BaseEvent({
-								compatData: [this]
-							}));
+							if (wasShown) {
+								main_core_events.EventEmitter.emit('onTooltipHide', new main_core_events.BaseEvent({
+									compatData: [this]
+								}));
+							}
 						}
 					}
 				}
 			}, period);
 		}
 		showTooltip() {
-			const old = document.getElementById(`${Tooltip.getIdPrefix()}${this.userId}`);
-			if (Tooltip.getDisabledStatus() || old && old.classList.contains('ui-tooltip-info-shadow-show')) {
+			if (Tooltip.getDisabledStatus() || this.loadError || this.DIV && main_core.Dom.hasClass(this.DIV, 'ui-tooltip-info-shadow-show')) {
 				return;
 			}
 			if (null == this.DIV && null == this.ROOT_DIV) {
@@ -237,7 +273,12 @@ this.BX = this.BX || {};
 				this.DIV = this.ROOT_DIV.appendChild(document.createElement('DIV'));
 				this.DIV.className = 'bx-ui-tooltip-info-shadow';
 				this.DIV.style.width = `${this.width}px`;
+				this.ROOT_DIV.addEventListener('click', e => {
+					e.stopPropagation();
+				});
 			}
+			const rootDiv = this.ROOT_DIV;
+			const div = this.DIV;
 			let left = this.coordsLeft;
 			const top = this.coordsTop + 30;
 			const arScroll = BX.GetWindowScrollPos();
@@ -248,21 +289,12 @@ this.BX = this.BX || {};
 				left = this.anchorRight - this.width;
 				this.hMirror = true;
 			}
-			this.ROOT_DIV.style.left = `${parseInt(left)}px`;
-			this.ROOT_DIV.style.top = `${parseInt(top)}px`;
-			BX.ZIndexManager.bringToFront(this.ROOT_DIV);
-			this.ROOT_DIV.addEventListener('click', e => {
-				e.stopPropagation();
-			});
-			if (main_core.Type.isStringFilled(this.rootClassName)) {
-				this.ROOT_DIV.className = this.rootClassName;
-			}
+			rootDiv.style.left = `${main_core.Text.toInteger(left)}px`;
+			rootDiv.style.top = `${main_core.Text.toInteger(top)}px`;
+			BX.ZIndexManager.bringToFront(rootDiv);
+			rootDiv.className = main_core.Type.isStringFilled(this.rootClassName) ? this.rootClassName : '';
 			const loader = main_core.Type.isStringFilled(this.loader) ? this.loader : Tooltip.getLoader();
-
-			// create stub
-			let stubCreated = false;
-			if ('' == this.DIV.innerHTML) {
-				stubCreated = true;
+			if ('' == div.innerHTML) {
 				if (this.version >= 3) {
 					main_core.ajax.runComponentAction('bitrix:ui.tooltip', 'getData', {
 						mode: 'ajax',
@@ -292,7 +324,7 @@ this.BX = this.BX || {};
 												class="bx-ui-tooltip-user-name"
 												title="${nameFormatted}"
 											>
-												response.data.user.nameFormatted
+												${response.data.user.nameFormatted}
 											</span>`;
 							}
 						}
@@ -301,7 +333,7 @@ this.BX = this.BX || {};
 							cardFields += `<span class="bx-ui-tooltip-field-row bx-ui-tooltip-field-row-${fieldCode.toLowerCase()}"><span class="bx-ui-tooltip-field-name">${response.data.user.cardFields[fieldCode].name}</span>: <span class="bx-ui-tooltip-field-value">${response.data.user.cardFields[fieldCode].value}</span></span>`;
 						});
 						cardFields += '</div>';
-						const cardFieldsClassName = parseInt(main_core.Loc.getMessage('USER_ID')) > 0 && response.data.currentUserPerms.operations.videocall ? 'bx-ui-tooltip-info-data-cont-video' : 'bx-ui-tooltip-info-data-cont';
+						const cardFieldsClassName = main_core.Text.toInteger(main_core.Loc.getMessage('USER_ID')) > 0 && response.data.currentUserPerms.operations.videocall ? 'bx-ui-tooltip-info-data-cont-video' : 'bx-ui-tooltip-info-data-cont';
 						cardFields = `<div id="bx_user_info_data_cont_${response.data.user.id}" class="${cardFieldsClassName}">${cardFields}</div>`;
 						let photo = '';
 						let photoClassName = 'bx-ui-tooltip-info-data-photo no-photo';
@@ -312,10 +344,12 @@ this.BX = this.BX || {};
 						photo = main_core.Type.isStringFilled(detailUrl) ? `<a href="${detailUrl}" class="${photoClassName}">${photo}</a>` : `<span class="${photoClassName}">${photo}</span>`;
 						let toolbar = '';
 						let toolbar2 = '';
-						if (parseInt(main_core.Loc.getMessage('USER_ID')) > 0 && response.data.user.active && response.data.user.id != main_core.Loc.getMessage('USER_ID') && response.data.currentUserPerms.operations.message) {
-							toolbar2 += `<li class="bx-icon bx-icon-message"><span onclick="return BX.Messenger.Public.openChat(${response.data.user.id});">${main_core.Loc.getMessage('MAIN_UL_TOOLBAR_MESSAGES_CHAT')}</span></li>`;
-							toolbar2 += `<li id="im-video-call-button${response.data.user.id}" class="bx-icon bx-icon-video"><span onclick="return BX.tooltip.openCallTo(${response.data.user.id});">${main_core.Loc.getMessage('MAIN_UL_TOOLBAR_VIDEO_CALL')}</span></li>`;
-							toolbar2 += `<script>Event.ready(() => { BX.tooltip.checkCallTo("im-video-call-button${response.data.user.id}"); };</script>`;
+						if (main_core.Text.toInteger(main_core.Loc.getMessage('USER_ID')) > 0 && response.data.user.active && response.data.user.id != main_core.Loc.getMessage('USER_ID') && response.data.currentUserPerms.operations.message) {
+							const userId = response.data.user.id;
+							const openChat = `return top.BX.Messenger.Public.openChat(${userId});`;
+							toolbar2 += `<li class="bx-icon bx-icon-message"><span onclick="${openChat}">` + `${main_core.Loc.getMessage('MAIN_UL_TOOLBAR_MESSAGES_CHAT')}</span></li>`;
+							const videoCall = `top.BX.Messenger.Public.startVideoCall(${userId}); return false;`;
+							toolbar2 += `<li id="im-video-call-button${response.data.user.id}"` + ` class="bx-icon bx-icon-video"><span onclick="${videoCall}">` + `${main_core.Loc.getMessage('MAIN_UL_TOOLBAR_VIDEO_CALL')}</span></li>`;
 						}
 						toolbar2 = main_core.Type.isStringFilled(toolbar2) ? `<div class="bx-ui-tooltip-info-data-separator"></div><ul>${toolbar2}</ul>` : '';
 						if (response.data.user.hasBirthday) {
@@ -339,57 +373,72 @@ this.BX = this.BX || {};
 							}
 						});
 						this.adjustPosition();
-					}, () => {});
+					}, response => {
+						const isNetworkError = (response?.errors ?? []).some(error => error.code === 'NETWORK_ERROR');
+						this.failLoading(isNetworkError ? 'transient' : 'permanent');
+					});
 				} else {
-					const url = loader + (loader.indexOf('?') >= 0 ? '&' : '?') + `MODE=UI&MUL_MODE=INFO&USER_ID=${this.userId}` + `&site=${main_core.Loc.getMessage('SITE_ID') || ''}` + `&version=${this.version}` + (!main_core.Type.isUndefined(this.params) && !main_core.Type.isUndefined(this.params.entityType) && main_core.Type.isStringFilled(this.params.entityType) ? `&entityType=${this.params.entityType}` : '') + (!main_core.Type.isUndefined(this.params) && !main_core.Type.isUndefined(this.params.entityId) && parseInt(this.params.entityId) > 0 ? `&entityId=${parseInt(this.params.entityId)}` : '');
-					main_core.ajax.get(url, data => {
+					const url = loader + (loader.indexOf('?') >= 0 ? '&' : '?') + `MODE=UI&MUL_MODE=INFO&USER_ID=${encodeURIComponent(this.userId)}` + `&site=${encodeURIComponent(main_core.Loc.getMessage('SITE_ID') || '')}` + `&version=${this.version}` + (!main_core.Type.isUndefined(this.params) && !main_core.Type.isUndefined(this.params.entityType) && main_core.Type.isStringFilled(this.params.entityType) ? `&entityType=${encodeURIComponent(this.params.entityType)}` : '') + (!main_core.Type.isUndefined(this.params) && !main_core.Type.isUndefined(this.params.entityId) && main_core.Text.toInteger(this.params.entityId) > 0 ? `&entityId=${main_core.Text.toInteger(this.params.entityId)}` : '');
+					main_core.ajax.promise({
+						method: 'GET',
+						dataType: 'html',
+						url
+					}).then(data => {
 						this.insertData(data);
 						this.adjustPosition();
+					}).catch(() => {
+						this.failLoading('transient');
 					});
 				}
-				this.DIV.id = `${Tooltip.getIdPrefix()}${this.userId}`;
-				this.DIV.innerHTML = '<div class="bx-ui-tooltip-info-wrap">' + '<div class="bx-ui-tooltip-info-leftcolumn">' + `<div class="bx-ui-tooltip-photo" id="${Tooltip.getIdPrefix()}photo-${this.userId}"><div class="bx-ui-tooltip-info-data-loading">${main_core.Loc.getMessage('JS_CORE_LOADING')}</div></div>` + '</div>' + '<div class="bx-ui-tooltip-info-data">' + `<div id="${Tooltip.getIdPrefix()}data-card-${this.userId}"></div>` + '<div class="bx-ui-tooltip-info-data-tools">' + `<div class="bx-ui-tooltip-tb-control bx-ui-tooltip-tb-control-left" id="${Tooltip.getIdPrefix()}toolbar-${this.userId}"></div>` + `<div class="bx-ui-tooltip-tb-control bx-ui-tooltip-tb-control-right" id="${Tooltip.getIdPrefix()}toolbar2-${this.userId}"></div>` + '<div class="bx-ui-tooltip-info-data-clear"></div>' + '</div>' + '</div>' + '</div><div class="bx-ui-tooltip-info-bottomarea"></div>';
+				div.id = `${Tooltip.getIdPrefix()}${this.userId}`;
+				div.innerHTML = '<div class="bx-ui-tooltip-info-wrap">' + '<div class="bx-ui-tooltip-info-leftcolumn">' + `<div class="bx-ui-tooltip-photo" id="${Tooltip.getIdPrefix()}photo-${this.userId}"><div class="bx-ui-tooltip-info-data-loading">${main_core.Loc.getMessage('JS_CORE_LOADING')}</div></div>` + '</div>' + '<div class="bx-ui-tooltip-info-data">' + `<div id="${Tooltip.getIdPrefix()}data-card-${this.userId}"></div>` + '<div class="bx-ui-tooltip-info-data-tools">' + `<div class="bx-ui-tooltip-tb-control bx-ui-tooltip-tb-control-left" id="${Tooltip.getIdPrefix()}toolbar-${this.userId}"></div>` + `<div class="bx-ui-tooltip-tb-control bx-ui-tooltip-tb-control-right" id="${Tooltip.getIdPrefix()}toolbar2-${this.userId}"></div>` + '<div class="bx-ui-tooltip-info-data-clear"></div>' + '</div>' + '</div>' + '</div><div class="bx-ui-tooltip-info-bottomarea"></div>';
 			}
-			this.DIV.className = 'bx-ui-tooltip-info-shadow';
+			div.className = 'bx-ui-tooltip-info-shadow';
 			this.classNameAnim = 'bx-ui-tooltip-info-shadow-anim';
 			this.classNameFixed = 'bx-ui-tooltip-info-shadow';
 			if (this.hMirror && this.vMirror) {
-				this.DIV.className = 'bx-ui-tooltip-info-shadow-hv';
+				div.className = 'bx-ui-tooltip-info-shadow-hv';
 				this.classNameAnim = 'bx-ui-tooltip-info-shadow-hv-anim';
 				this.classNameFixed = 'bx-ui-tooltip-info-shadow-hv';
 			} else {
 				if (this.hMirror) {
-					this.DIV.className = 'bx-ui-tooltip-info-shadow-h';
+					div.className = 'bx-ui-tooltip-info-shadow-h';
 					this.classNameAnim = 'bx-ui-tooltip-info-shadow-h-anim';
 					this.classNameFixed = 'bx-ui-tooltip-info-shadow-h';
 				}
 				if (this.vMirror) {
-					this.DIV.className = 'bx-ui-tooltip-info-shadow-v';
+					div.className = 'bx-ui-tooltip-info-shadow-v';
 					this.classNameAnim = 'bx-ui-tooltip-info-shadow-v-anim';
 					this.classNameFixed = 'bx-ui-tooltip-info-shadow-v';
 				}
 			}
-			this.DIV.style.display = 'block';
-			if (!stubCreated) {
-				this.adjustPosition();
-			}
+			div.style.display = 'block';
+			this.adjustPosition();
 			this.showOpacityEffect(0);
-			document.getElementById(`${Tooltip.getIdPrefix()}${this.userId}`).onmouseover = () => {
-				this.startTrackMouse(this);
+			div.onmouseover = () => {
+				this.startTrackMouse();
 			};
-			document.getElementById(`${Tooltip.getIdPrefix()}${this.userId}`).onmouseout = () => {
-				this.stopTrackMouse(this);
+			div.onmouseout = () => {
+				this.stopTrackMouse();
 			};
 			main_core_events.EventEmitter.emit('onTooltipShow', new main_core_events.BaseEvent({
 				compatData: [this]
 			}));
 		}
+		failLoading(kind) {
+			this.loadError = kind;
+			if (this.DIV) {
+				this.DIV.innerHTML = '';
+				this.showOpacityEffect(1);
+			}
+		}
 		adjustPosition() {
 			const tooltipCoords = BX.pos(this.DIV);
+			const rootDiv = this.ROOT_DIV;
 			if (this.vMirror) {
-				this.ROOT_DIV.style.top = `${parseInt(this.anchorTop + this.elCoords.height)}px`;
+				rootDiv.style.top = `${main_core.Text.toInteger(this.anchorTop + this.elCoords.height)}px`;
 			} else {
-				this.ROOT_DIV.style.top = `${parseInt(this.anchorTop - tooltipCoords.height - 13 + 12)}px`; // 12 - bottom block
+				rootDiv.style.top = `${main_core.Text.toInteger(this.anchorTop - tooltipCoords.height - 13 + 12)}px`;
 			}
 		}
 		insertData(data) {
@@ -399,23 +448,24 @@ this.BX = this.BX || {};
 				} else {
 					eval(`this.INFO = ${data}`);
 				}
-				const cardEl = document.getElementById(`${Tooltip.getIdPrefix()}data-card-${this.userId}`);
+				const info = this.INFO;
+				const cardEl = this.getCardPart('data-card-');
 				cardEl.innerHTML = '';
-				if (main_core.Type.isStringFilled(this.INFO.RESULT.Name)) {
-					cardEl.innerHTML += `<div class="bx-ui-tooltip-user-name-block">${this.INFO.RESULT.Name}</div>`;
+				if (main_core.Type.isStringFilled(info.RESULT.Name)) {
+					cardEl.innerHTML += `<div class="bx-ui-tooltip-user-name-block">${info.RESULT.Name}</div>`;
 				}
-				if (main_core.Type.isStringFilled(this.INFO.RESULT.Position)) {
-					cardEl.innerHTML += `<div class="bx-ui-tooltip-user-position">${this.INFO.RESULT.Position}</div>`;
+				if (main_core.Type.isStringFilled(info.RESULT.Position)) {
+					cardEl.innerHTML += `<div class="bx-ui-tooltip-user-position">${info.RESULT.Position}</div>`;
 				}
-				cardEl.innerHTML += this.INFO.RESULT.Card;
-				const photoEl = document.getElementById(`${Tooltip.getIdPrefix()}photo-${this.userId}`);
-				photoEl.innerHTML = this.INFO.RESULT.Photo;
-				const toolbarEl = document.getElementById(`${Tooltip.getIdPrefix()}toolbar-${this.userId}`);
-				toolbarEl.innerHTML = this.INFO.RESULT.Toolbar;
-				const toolbar2El = document.getElementById(`${Tooltip.getIdPrefix()}toolbar2-${this.userId}`);
-				toolbar2El.innerHTML = this.INFO.RESULT.Toolbar2;
-				if (main_core.Type.isArray(this.INFO.RESULT.Scripts)) {
-					this.INFO.RESULT.Scripts.forEach(script => {
+				cardEl.innerHTML += info.RESULT.Card;
+				const photoEl = this.getCardPart('photo-');
+				photoEl.innerHTML = info.RESULT.Photo;
+				const toolbarEl = this.getCardPart('toolbar-');
+				toolbarEl.innerHTML = info.RESULT.Toolbar;
+				const toolbar2El = this.getCardPart('toolbar2-');
+				toolbar2El.innerHTML = info.RESULT.Toolbar2;
+				if (main_core.Type.isArray(info.RESULT.Scripts)) {
+					info.RESULT.Scripts.forEach(script => {
 						eval(script);
 					});
 				}
@@ -423,6 +473,10 @@ this.BX = this.BX || {};
 					compatData: [this]
 				}));
 			}
+		}
+		getCardPart(part) {
+			const id = `${Tooltip.getIdPrefix()}${part}${this.userId}`;
+			return this.DIV.querySelector(`#${CSS.escape(id)}`);
 		}
 	}
 
@@ -441,8 +495,7 @@ this.BX = this.BX || {};
 			if (main_core.Type.isStringFilled(context) && Interceptor.try(context, userId, node)) {
 				return;
 			}
-			let tooltipId = userId; // don't use integer value!
-
+			let tooltipId = userId;
 			if (main_core.Type.isStringFilled(loader)) {
 				let loaderHash = 0;
 				[...loader].forEach((c, i) => {

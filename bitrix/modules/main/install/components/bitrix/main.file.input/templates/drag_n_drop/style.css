@@ -85,7 +85,6 @@ html* .file-placeholder .files-list {
 	overflow:hidden;
 	text-overflow:ellipsis;
 	position: relative;
-	zoom:1;
 }
 .file-placeholder .file-edit,
 .file-placeholder .file-section {
@@ -116,7 +115,6 @@ html* .file-placeholder .files-list {
 	max-width: 100%;
 	padding-right: 20px;
 	position: relative;
-	zoom:1;
 }
 .file-placeholder .error-load .files-text {
 	color:#bb0000;
@@ -126,7 +124,6 @@ html* .file-placeholder .files-list {
 	overflow: hidden;
 	width: 100%;
 	word-wrap: break-word;
-	zoom:1;
 }
 .file-placeholder .del-but {
 	background: url("images/live_feed_sprite.png") no-repeat 0 0;
@@ -297,7 +294,6 @@ html* .file-placeholder .files-list {
 	font-size:120px;
 	height:85px;
 	opacity:0;
-	filter: alpha(opacity=0);
 	position:absolute;
 	right: 0;
 	top: -20px;

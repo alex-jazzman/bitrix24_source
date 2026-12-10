@@ -6,8 +6,10 @@ jn.define('im/messenger/controller/recent/service/lib/folder-composition', (requ
 	const {
 		NavigationTabByFolderCode,
 		RecentTabByNavigationTab,
+		UnmutableFolderCodes,
 	} = require('im/messenger/const');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
+	const { Feature } = require('im/messenger/lib/feature');
 
 	/**
 	 * @param {?FolderModelState} folder
@@ -32,6 +34,45 @@ jn.define('im/messenger/controller/recent/service/lib/folder-composition', (requ
 	 * @return {boolean}
 	 */
 	const hasFolderSettingsEntry = (folder) => isCompositeFolder(folder) || isPersonalFolder(folder);
+
+	/**
+	 * Whether the folder may be taken out of the navigation. Only the server knows: the rule stands
+	 * over the sources of the general list, which the app keeps no registry of. A missing field is a
+	 * refusal, and it is missing for a folder restored from the local database, which never stores it.
+	 *
+	 * @param {?FolderModelState} folder
+	 * @return {boolean}
+	 */
+	const canHideFolder = (folder) => folder?.canHide === true;
+
+	/**
+	 * Whether the folder is offered the item that switches its notification rule. The whole gate
+	 * stands here and not in the two menus that ask it: the item lives in both the action menu of a
+	 * tab and the card of the folder list, and a rule written twice is a rule that drifts apart.
+	 *
+	 * Left out are the folders the server refuses a rule: the general list, whose rule would be the
+	 * mute of the whole messenger that lives in the settings instead, and the open-channel showcase,
+	 * which lists no section of the recent list for a rule to cover.
+	 *
+	 * @param {?FolderModelState} folder
+	 * @return {boolean}
+	 */
+	const canMuteFolder = (folder) => Feature.isFolderMuteAvailable
+		&& Type.isNumber(folder?.id)
+		&& !isCompositeFolder(folder)
+		&& !UnmutableFolderCodes.includes(folder.code)
+	;
+
+	/**
+	 * Whether the folder stands under a notification rule. A folder that told nothing sounds - an
+	 * old snapshot of the local database, a portal with the feature off - and so does the folder
+	 * that may take no rule at all, whatever it told: the same gate decides the item of the menu
+	 * and the mark of the folder, so the two can never disagree about one folder.
+	 *
+	 * @param {?FolderModelState} folder
+	 * @return {boolean}
+	 */
+	const isMutedFolder = (folder) => canMuteFolder(folder) && folder.isMuted === true;
 
 	/**
 	 * Resolves a navigation tab into the set of recent sections its list is made of.
@@ -99,5 +140,13 @@ jn.define('im/messenger/controller/recent/service/lib/folder-composition', (requ
 		}
 	}
 
-	module.exports = { FolderComposition, hasFolderSettingsEntry, isCompositeFolder, isPersonalFolder };
+	module.exports = {
+		FolderComposition,
+		canHideFolder,
+		canMuteFolder,
+		hasFolderSettingsEntry,
+		isCompositeFolder,
+		isMutedFolder,
+		isPersonalFolder,
+	};
 });

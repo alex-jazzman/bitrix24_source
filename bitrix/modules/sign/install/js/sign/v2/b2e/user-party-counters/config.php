@@ -9,9 +9,9 @@ return [
 	'js' => 'dist/user-party-counters.bundle.js',
 	'rel' => [
 		'main.core',
-		'ui.icon-set.api.core',
 		'main.popup',
 		'sign.tour',
+		'ui.icon-set.api.core',
 	],
 	'skip_core' => false,
 ];

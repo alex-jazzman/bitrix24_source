@@ -144,13 +144,28 @@ else
  ********************************************************************/
 
 $arResult["ERROR_MESSAGE"] = "";
-$arParams["StartWorkflowPermission"] = (CBPDocument::CanUserOperateDocument(
+$canOperateDocumentStart = CBPDocument::CanUserOperateDocument(
 	CBPCanUserOperateOperation::StartWorkflow,
 	$USER->GetID(),
 	$arParams["DOCUMENT_ID"],
 	["DocumentStates" => $arDocumentStates]
-) ? "Y" : "N");
-$arParams["StopWorkflowPermission"] = $arParams["StartWorkflowPermission"];
+);
+$arParams["StartWorkflowPermission"] = $canOperateDocumentStart ? "Y" : "N";
+if (!$canOperateDocumentStart)
+{
+	$arParams['StartWorkflowPermission'] = (new \Bitrix\Bizproc\Public\Service\WorkflowTemplate\ManualStartPolicyService())
+		->hasStartableManualTemplate(
+			(int)$USER->GetID(),
+			$arParams['DOCUMENT_TYPE'],
+			$arParams['DOCUMENT_ID'],
+			\Bitrix\Bizproc\Public\Dto\ManualStartContext::webEntry(
+				'bizproc',
+				\Bitrix\Bizproc\Starter\Enum\ManualStartSurface::StartForm,
+			),
+			['DocumentStates' => $arDocumentStates],
+		) ? 'Y' : 'N';
+}
+$arParams["StopWorkflowPermission"] = $canOperateDocumentStart ? "Y" : "N";
 $arParams["DropWorkflowPermission"] = (CBPDocument::CanUserOperateDocument(
 	CBPCanUserOperateOperation::CreateWorkflow,
 	$GLOBALS["USER"]->GetID(),
@@ -184,7 +199,9 @@ else
 			CBPDocument::TerminateWorkflow(
 				$_REQUEST["id"],
 				$arParams["DOCUMENT_ID"],
-				$ar
+				$ar,
+				'',
+				\Bitrix\Bizproc\Public\Entity\WorkflowRun\WorkflowStopCause::manual((int)$GLOBALS["USER"]->GetID()),
 			);
 
 			if ($ar)
@@ -209,7 +226,8 @@ else
 		else
 		{
 			$terminateWorkflow = isset($arDocumentStates[$_REQUEST['id']]['WORKFLOW_STATUS']) && $arDocumentStates[$_REQUEST['id']]['WORKFLOW_STATUS'] !== null;
-			$ar = CBPDocument::killWorkflow($_REQUEST["id"], $terminateWorkflow, $arParams["DOCUMENT_ID"]);
+			$cause = \Bitrix\Bizproc\Public\Entity\WorkflowRun\WorkflowStopCause::manual((int)$USER->GetID());
+			$ar = CBPDocument::killWorkflow($_REQUEST["id"], $terminateWorkflow, $arParams["DOCUMENT_ID"], $cause);
 
 			if (count($ar) > 0)
 			{

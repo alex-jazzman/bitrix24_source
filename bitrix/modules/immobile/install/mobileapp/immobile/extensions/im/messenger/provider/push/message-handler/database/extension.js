@@ -2,6 +2,7 @@
  * @module im/messenger/provider/push/message-handler/database
  */
 jn.define('im/messenger/provider/push/message-handler/database', (require, exports, module) => {
+	/* global ChatMessengerCommon */
 	const { Type } = require('type');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { BasePushMessageHandler } = require('im/messenger/provider/push/message-handler/base');
@@ -71,7 +72,7 @@ jn.define('im/messenger/provider/push/message-handler/database', (require, expor
 					continue;
 				}
 
-				if (helper.isOpenChannelChat && !helper.isUserInChat())
+				if (helper.isOpenChannelChat() && !helper.isUserInChat())
 				{
 					continue;
 				}
@@ -124,20 +125,40 @@ jn.define('im/messenger/provider/push/message-handler/database', (require, expor
 
 		/**
 		 * @param {Array<{event: MessengerPushEvent, helper: PushHelper}>} items
-		 * @return {Array<{recentItem: object, sections: Array<string>}>}
+		 * @return {Array<{
+		 *   recentItem?: object,
+		 *   sections?: Array<string>,
+		 *   skipRecentUpdate?: true,
+		 *   dialogId?: string,
+		 *   ownMessage?: object,
+		 *   lastActivityDate?: string,
+		 * }>}
 		 */
 		prepareRecentItems(items)
 		{
-			/** @type {Map<string, {recentItem: object, sections: Array<string>}>} */
+			/** @type {Map<string, object>} */
 			const uniqueRecentItems = new Map();
 
 			for (const { event, helper } of items)
 			{
+				const dialogId = String(helper.getDialogId());
+				if (event.params.skipRecentUpdate === true)
+				{
+					uniqueRecentItems.set(dialogId, {
+						skipRecentUpdate: true,
+						dialogId,
+						ownMessage: this.#prepareOwnMessage({ event, helper }),
+						lastActivityDate: event.params.message.date,
+					});
+
+					continue;
+				}
+
 				const message = this.prepareRecentMessage({ event, helper });
 				const sections = helper.getRecentSections();
 
 				const recentItem = RecentDataConverter.fromPushToModel({
-					id: String(helper.getDialogId()),
+					id: dialogId,
 					chat: helper.getChat(),
 					user: helper.getSender(),
 					lines: event.params.lines,
@@ -154,6 +175,19 @@ jn.define('im/messenger/provider/push/message-handler/database', (require, expor
 			return [...uniqueRecentItems.values()];
 		}
 
+		/**
+		 * @param {{event: MessengerPushEvent, helper: PushHelper}} item
+		 * @return {PushRawMessage & {status: string}}
+		 */
+		#prepareOwnMessage(item)
+		{
+			const ownMessage = this.prepareRecentMessage(item);
+			ownMessage.senderId = ownMessage.author_id ?? ownMessage.authorId ?? ownMessage.senderId;
+			ownMessage.text = ChatMessengerCommon.purifyText(ownMessage.text, ownMessage.params);
+
+			return ownMessage;
+		}
+
 		async setRecent(recentItems = [])
 		{
 			if (!Type.isArrayFilled(recentItems))
@@ -161,14 +195,37 @@ jn.define('im/messenger/provider/push/message-handler/database', (require, expor
 				return Promise.resolve();
 			}
 
+			const itemsToSet = [];
+			const itemsToUpdate = [];
+
+			recentItems.forEach((item) => {
+				if (item.skipRecentUpdate === true)
+				{
+					itemsToUpdate.push(item);
+
+					return;
+				}
+
+				itemsToSet.push(item);
+			});
+
 			const recentRepository = serviceLocator.get('core').getRepository().recent;
-			await Promise.all(
-				recentItems.map(({ recentItem, sections }) =>
+
+			await Promise.all([
+				...itemsToSet.map(({ recentItem, sections }) =>
 					recentRepository.setSections(String(recentItem.id), sections),
 				),
-			);
+				...itemsToUpdate.map(({ dialogId, ownMessage, lastActivityDate }) =>
+					recentRepository.updateOwnMessageIfExists(dialogId, ownMessage, lastActivityDate),
+				),
+			]);
 
-			return this.recentRepository.saveFromPush(recentItems.map(({ recentItem }) => recentItem));
+			if (!Type.isArrayFilled(itemsToSet))
+			{
+				return Promise.resolve();
+			}
+
+			return this.recentRepository.saveFromPush(itemsToSet.map(({ recentItem }) => recentItem));
 		}
 
 		/**

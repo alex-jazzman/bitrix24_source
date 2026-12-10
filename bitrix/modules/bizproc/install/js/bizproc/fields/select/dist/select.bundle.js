@@ -2,35 +2,96 @@
 this.BX = this.BX || {};
 this.BX.Bizproc = this.BX.Bizproc || {};
 this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
-(function (exports, ui_designTokens, ui_iconSet_outline, ui_forms, main_core, bizproc_fields) {
+(function (exports, ui_designTokens, ui_iconSet_outline, ui_forms, ui_system_tooltip, main_core, bizproc_fields) {
 	'use strict';
 
-	const LIST_SELECTOR = '.bizproc-fields-select__list';
-	const OPTION_INPUT_SELECTOR = '.bizproc-fields-select__option';
-	const INSERT_INPUT_SELECTOR = '.bizproc-fields-select__insert-input';
+	const BOX_CLASS = 'bizproc-fields-select';
+	const LIST_CLASS = `${BOX_CLASS}__list`;
+	const LIST_SELECTOR = `.${LIST_CLASS}`;
+	const OPTION_INPUT_SELECTOR = `.${BOX_CLASS}__option`;
 	const DROPDOWN_CLASS = 'bizproc-fields-select-dropdown';
 	const DROPDOWN_SELECTOR = `.${DROPDOWN_CLASS}`;
-	const DROPDOWN_INPUT_SELECTOR = `.${DROPDOWN_CLASS}__input`;
-	const DROPDOWN_VALUE_SELECTOR = `.${DROPDOWN_CLASS}__value`;
-	const DROPDOWN_FIELD_SELECTOR = `.${DROPDOWN_CLASS}__field`;
-	const DROPDOWN_CHEVRON_SELECTOR = `.${DROPDOWN_CLASS}__chevron`;
-	const DROPDOWN_DECORATED_CLASS = `${DROPDOWN_CLASS}__field--decorated`;
-	const MENU_EXTENSION = 'ui.system.menu';
+	const DROPDOWN_TRIGGER_SELECTOR = `.${DROPDOWN_CLASS}__trigger`;
+	const DROPDOWN_TEXT_SELECTOR = `.${DROPDOWN_CLASS}__text`;
+	const FIELD_LABEL_SELECTOR = '[data-testid="bizproc-field-label"]';
+	const OPERABLE_ATTRIBUTE = 'data-bizproc-field-operable';
+	const CHIPS_CLASS = 'bizproc-fields-select-chips';
+	const CHIPS_VALUES_SELECTOR = `.${CHIPS_CLASS}__values`;
+	const CHIPS_CLEAR_SELECTOR = `.${CHIPS_CLASS}__clear`;
+	const PLACEHOLDER_MODIFIER = '--placeholder';
+	const OPTION_ENTITY_ID = 'bizproc-select-option';
+	const OPTION_TAB_ID = 'recents';
+	const SEARCH_TAB_ID = 'search';
+	const OPTION_KEY = 'key';
+	const ENTITY_SELECTOR_EXTENSION = 'ui.entity-selector';
+	const ENTITY_SELECTOR_TIMEOUT = 20000;
+	const loadEntitySelector = async () => {
+		let timer = null;
+		try {
+			const loaded = await Promise.race([main_core.Runtime.loadExtension(ENTITY_SELECTOR_EXTENSION), new Promise((resolve, reject) => {
+				timer = setTimeout(() => reject(new Error(`${ENTITY_SELECTOR_EXTENSION} was not loaded in ${ENTITY_SELECTOR_TIMEOUT} ms`)), ENTITY_SELECTOR_TIMEOUT);
+			})]);
+			if (!main_core.Type.isFunction(loaded?.Dialog) || !main_core.Type.isFunction(loaded?.TagSelector)) {
+				throw new TypeError(`${ENTITY_SELECTOR_EXTENSION} is loaded but exports no Dialog or TagSelector`);
+			}
+			return loaded;
+		} finally {
+			if (!main_core.Type.isNull(timer)) {
+				clearTimeout(timer);
+			}
+		}
+	};
 	class SelectField extends bizproc_fields.BaseField {
-		#unmatched = [];
-		#companionCarriesStashedValue = false;
-		#menu = null;
-		#openRequest = 0;
+		#dialog = null;
+		#dropdownKey = '';
+		#tagSelector = null;
+		#chipOptions = [];
+		#chipsHost = null;
+		#chipKeys = [];
+		#suppressChipsChange = false;
 		rendersGroup() {
 			return !this.#showsDropdown();
 		}
 		rendersOwnMultiple() {
 			return true;
 		}
+		supportsExpressionMode() {
+			return true;
+		}
+		onValueModeChanged() {
+			this.#applySubmitState();
+		}
+		setValueMode(mode) {
+			super.setValueMode(mode);
+			this.#applySubmitState();
+		}
+		#applySubmitState() {
+			if (!this.#showsDropdown()) {
+				const disabled = this.#optionsDisabled();
+				this.#getInputs().forEach(input => input.toggleAttribute('disabled', disabled));
+				return;
+			}
+			if (this.isMultiple()) {
+				this.#applyChipsSubmitState();
+				return;
+			}
+			this.#applyDropdownSubmitState();
+		}
 		release() {
-			this.#cancelMenuOpening();
-			this.#menu?.destroy();
-			this.#menu = null;
+			this.#dialog?.destroy();
+			this.#dialog = null;
+			this.#tagSelector?.unsubscribeAll();
+			this.#tagSelector?.getDialog()?.destroy();
+			this.#tagSelector = null;
+			this.#chipOptions = [];
+			this.#chipsHost = null;
+			this.#chipKeys = [];
+		}
+		static #reportSelectorFailure(error) {
+			console.error(`[bizproc.fields.select] ${ENTITY_SELECTOR_EXTENSION} is not available`, error);
+		}
+		namedNodeCarriesRequired() {
+			return !(this.#showsDropdown() && this.isMultiple());
 		}
 		getGroupRequiredNodes(root) {
 			return [...root.querySelectorAll(OPTION_INPUT_SELECTOR)];
@@ -81,33 +142,51 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 			}
 			return Boolean(value);
 		}
-		renderControl(value) {
-			return this.#showsDropdown() ? this.#renderDropdownControl(value) : this.#renderListControl(value);
+		render() {
+			const root = super.render();
+			this.#nameDropdownTrigger(root);
+			return root;
 		}
-		renderSelectionControl(control) {
-			const decorated = super.renderSelectionControl(control);
-			const field = decorated.root.querySelector(DROPDOWN_FIELD_SELECTOR);
-			const chevron = decorated.root.querySelector(DROPDOWN_CHEVRON_SELECTOR);
-			if (main_core.Type.isNull(field) || main_core.Type.isNull(chevron) || decorated.valueNode.parentElement === field) {
-				return decorated;
+		#nameDropdownTrigger(root) {
+			if (!this.#showsDropdown() || this.isMultiple()) {
+				return;
 			}
-			main_core.Dom.insertAfter(chevron, decorated.valueNode);
-			main_core.Dom.addClass(field, DROPDOWN_DECORATED_CLASS);
-			return decorated;
+			const trigger = this.#getDropdownTrigger();
+			if (main_core.Type.isNull(trigger)) {
+				return;
+			}
+			const label = root.querySelector(FIELD_LABEL_SELECTOR);
+			if (main_core.Type.isNull(label)) {
+				main_core.Dom.attr(trigger, 'aria-label', this.accessibleName());
+				return;
+			}
+			const labelId = `${this.getControlId()}-label`;
+			main_core.Dom.attr(label, 'id', labelId);
+			main_core.Dom.attr(trigger, 'aria-labelledby', labelId);
+		}
+		renderControl(value) {
+			if (!this.#showsDropdown()) {
+				return this.#renderListControl(value);
+			}
+			return this.isMultiple() ? this.#renderChipsControl(value) : this.#renderDropdownControl(value);
 		}
 		#renderListControl(value) {
-			const property = this.getProperty();
-			const multiple = this.isMultiple();
 			const readOnly = this.isReadOnly();
-			const controlName = this.getControlName();
 			const fieldName = this.getFieldName();
-			const inputType = multiple ? 'checkbox' : 'radio';
-			const ctlClass = multiple ? 'ui-ctl-checkbox' : 'ui-ctl-radio';
 			const options = this.#optionsWithEmpty();
-			const selected = this.#selectedKeys(value ?? property.Default ?? null);
-			const valuesToPreserve = main_core.Type.isNull(value) ? new Set() : this.#selectedKeys(value);
-			this.#stashUnmatched(valuesToPreserve, new Set(options.map(option => option.key)));
-			const list = main_core.Tag.render`<div class="bizproc-fields-select__list"></div>`;
+			const incoming = this.#splitIncomingValue(value);
+			const expression = this.renderExpressionControl({
+				value: incoming.expression,
+				writeOver: true
+			});
+			const split = main_core.Type.isNull(expression) ? SelectField.#withoutCompanion(incoming) : incoming;
+			const selected = new Set(split.selected);
+			const list = main_core.Tag.render`
+			<div
+				class="${LIST_CLASS}"
+				data-testid="${main_core.Text.encode(`bizproc-field-list-${fieldName}`)}"
+			></div>
+		`;
 			let currentGroup;
 			options.forEach((option, index) => {
 				if (!main_core.Type.isUndefined(option.group) && option.group !== currentGroup) {
@@ -117,239 +196,223 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 					main_core.Dom.append(groupTitle, list);
 				}
 				currentGroup = option.group;
-				const input = main_core.Tag.render`
-				<input
-					type="${inputType}"
-					class="ui-ctl-element bizproc-fields-select__option"
-					name="${main_core.Text.encode(controlName)}"
-					value="${main_core.Text.encode(option.key)}"
-					data-testid="${main_core.Text.encode(`bizproc-field-control-${fieldName}-${index}`)}"
-				/>
-			`;
-				if (selected.has(option.key)) {
-					main_core.Dom.attr(input, 'checked', 'checked');
-				}
-				if (readOnly) {
-					input.disabled = true;
-				}
-				const row = main_core.Tag.render`
-				<label class="ui-ctl ${ctlClass}">
-					${input}
-					<div class="ui-ctl-label-text">${main_core.Text.encode(option.label)}</div>
-				</label>
-			`;
-				main_core.Dom.append(row, list);
+				main_core.Dom.append(this.#renderOptionRow(option, index, selected.has(option.key)), list);
 			});
-			if (!multiple) {
-				main_core.Event.bind(list, 'change', this.#handleUserInput);
+			split.stale.forEach((key, index) => {
+				main_core.Dom.append(this.#renderOptionRow({
+					key,
+					label: key
+				}, options.length + index, true), list);
+			});
+			main_core.Event.bind(list, 'pointerover', this.#markTruncatedOption);
+			main_core.Event.bind(list, 'focusin', this.#markTruncatedOption);
+			if (!this.isMultiple()) {
+				main_core.Event.bind(list, 'change', this.#dropStaleOptions);
 			}
-			if (options.length === 0) {
+			if (options.length === 0 && split.stale.length === 0) {
 				const emptyNode = main_core.Tag.render`
-				<div class="bizproc-fields-select__empty">
+				<div
+					class="bizproc-fields-select__empty"
+					data-testid="${main_core.Text.encode(`bizproc-field-empty-${fieldName}`)}"
+				>
 					${main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_FIELDS_SELECT_EMPTY') ?? '')}
 				</div>
 			`;
 				main_core.Dom.append(emptyNode, list);
 			}
-			const container = main_core.Tag.render`
-			<div class="bizproc-fields-select${readOnly ? ' bizproc-fields-select--readonly' : ''}">
+			const box = main_core.Tag.render`
+			<div class="${BOX_CLASS}${readOnly ? ` ${BOX_CLASS}--readonly` : ''}">
 				${list}
 			</div>
 		`;
-			const decorates = this.decoratesSelection();
-			const carried = this.#unmatched[0] ?? '';
-			const insertRow = decorates || this.#ownsInsertButton() ? this.#renderInsertRow(!decorates, carried) : null;
-			this.#companionCarriesStashedValue = !main_core.Type.isNull(insertRow) && main_core.Type.isStringFilled(carried);
-			if (!main_core.Type.isNull(insertRow)) {
-				this.#unmatched = this.#unmatched.slice(1);
-				main_core.Dom.append(insertRow.node, container);
-			}
-			const firstInput = list.querySelector(OPTION_INPUT_SELECTOR);
-			return {
-				root: container,
-				valueNode: firstInput ?? container,
-				insertAnchor: insertRow?.anchor,
-				expressionNode: insertRow?.anchor
-			};
-		}
-		getValue() {
-			if (this.#showsDropdown()) {
-				return this.#getDropdownValue();
-			}
-			const checked = this.#getInputs().filter(input => input.checked).map(input => input.value);
-			const carried = this.#carriedExpressions();
-			if (this.isMultiple()) {
-				return [...checked, ...carried.filter(item => !checked.includes(item))];
-			}
-			return main_core.Type.isStringFilled(checked[0]) ? checked[0] : carried[0] ?? '';
-		}
-		applyValue(value) {
-			if (this.#showsDropdown()) {
-				this.#applyDropdownValue(value);
-				return;
-			}
-			const want = this.#selectedKeys(value);
-			const inputs = this.#getInputs();
-			inputs.forEach(input => {
-				input.checked = want.has(input.value);
-			});
-			this.#stashUnmatched(want, new Set(inputs.map(input => input.value)));
-			this.#handStashToCompanion();
-		}
-		getValueState() {
-			const state = super.getValueState();
-			if (!this.#showsDropdown()) {
-				return state;
+			if (!main_core.Type.isNull(expression)) {
+				main_core.Dom.append(expression.node, box);
 			}
 			return {
-				...state,
-				expression: this.#dropdownCarriedText()
+				root: box,
+				valueNode: box,
+				namedNode: list,
+				expressionNode: expression?.input
 			};
 		}
-		setValueState(state) {
-			super.setValueState(state);
-			this.#restoreCarriedText(state.expression);
-			this.checkExpressionCarrier();
-		}
-		isExpressionCarrierValid(input) {
-			if (super.isExpressionCarrierValid(input)) {
-				return true;
-			}
-			if (!this.#showsDropdown()) {
-				return false;
-			}
-			const hidden = this.#getDropdownValueInput();
-			const current = main_core.Type.isNull(hidden) ? '' : hidden.value;
-			return this.#holdsOptionShownAs(current, input.value);
-		}
-		#holdsOptionShownAs(key, label) {
-			if (key === '' && this.showEmptyOption() && label === SelectField.#emptyOptionLabel()) {
-				return true;
-			}
-			return this.resolveOptions().some(option => option.key === key && option.label === label);
-		}
-		#restoreCarriedText(text) {
-			if (!main_core.Type.isStringFilled(text)) {
-				return;
-			}
-			if (this.#showsDropdown()) {
-				this.#restoreDropdownText(text);
-				return;
-			}
-			const companion = this.#getCompanionInput();
-			if (main_core.Type.isNull(companion) || main_core.Type.isStringFilled(companion.value)) {
-				return;
-			}
-			companion.value = text;
-			this.checkExpressionCarrier();
-		}
-		#restoreDropdownText(text) {
-			const input = this.#getDropdownInput();
-			if (main_core.Type.isNull(input) || main_core.Type.isStringFilled(this.#dropdownStoredValue())) {
-				return;
-			}
-			input.value = text;
-			this.checkExpressionCarrier();
-		}
-		#dropdownCarriedText() {
-			const input = this.#getDropdownInput();
-			if (main_core.Type.isNull(input) || main_core.Type.isStringFilled(this.#dropdownStoredValue())) {
-				return '';
-			}
-			return this.isExpressionCarrierValid(input) ? '' : input.value;
-		}
-		#getInputs() {
-			const [valueNode] = this.getValueNodes();
-			if (main_core.Type.isUndefined(valueNode)) {
-				return [];
-			}
-			const list = valueNode.closest(LIST_SELECTOR);
-			if (main_core.Type.isNull(list)) {
-				return [];
-			}
-			return [...list.querySelectorAll(OPTION_INPUT_SELECTOR)];
-		}
-		#stashUnmatched(selected, optionKeys) {
-			this.#unmatched = [...selected].filter(key => key !== '' && !optionKeys.has(key));
-		}
-		#handleUserInput = () => {
-			this.#unmatched = [];
-		};
-		#selectedKeys(value) {
-			if (this.isMultiple()) {
-				const list = main_core.Type.isArray(value) ? value : main_core.Type.isStringFilled(value) ? [value] : [];
-				return new Set(list.map(item => String(item)));
-			}
-			const single = main_core.Type.isArray(value) ? value[0] ?? '' : value ?? '';
-			return new Set([String(single)]);
-		}
-		#renderInsertRow(withOwnButton, expression) {
-			const fieldName = this.getFieldName();
+		#renderOptionRow(option, index, checked) {
+			const multiple = this.isMultiple();
 			const input = main_core.Tag.render`
 			<input
-				type="text"
-				class="bizproc-fields-select__insert-input"
-				value="${main_core.Text.encode(expression)}"
-				placeholder="${main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_FIELDS_SELECT_INSERT_PLACEHOLDER') ?? '')}"
-				data-testid="${main_core.Text.encode(`bizproc-field-insert-input-${fieldName}`)}"
+				type="${multiple ? 'checkbox' : 'radio'}"
+				class="ui-ctl-element bizproc-fields-select__option"
+				name="${main_core.Text.encode(this.getControlName())}"
+				value="${main_core.Text.encode(option.key)}"
+				data-testid="${main_core.Text.encode(`bizproc-field-control-${this.getFieldName()}-${index}`)}"
 			/>
 		`;
-			main_core.Dom.attr(input, 'data-role', 'inline-selector-target');
-			const node = main_core.Tag.render`
-			<div
-				class="${bizproc_fields.EXPRESSION_ROW_CLASS} bizproc-fields-select__insert-row"
-				data-testid="${main_core.Text.encode(`bizproc-field-insert-row-${fieldName}`)}"
-			>
+			if (checked) {
+				main_core.Dom.attr(input, 'checked', 'checked');
+			}
+			if (this.#optionsDisabled()) {
+				input.disabled = true;
+			}
+			return main_core.Tag.render`
+			<label class="ui-ctl ${multiple ? 'ui-ctl-checkbox' : 'ui-ctl-radio'}">
 				${input}
-			</div>
+				<div class="ui-ctl-label-text">${main_core.Text.encode(option.label)}</div>
+			</label>
 		`;
-			if (withOwnButton) {
-				main_core.Dom.append(this.renderInsertButton(), node);
-			}
-			this.watchExpressionCarrier(node, INSERT_INPUT_SELECTOR);
-			main_core.Event.bind(node, 'input', this.#handleCompanionEdit);
-			main_core.Event.bind(node, 'change', this.#handleCompanionEdit);
-			return {
-				node,
-				anchor: input
-			};
 		}
-		#carriedExpressions() {
-			const companion = this.#getCompanionInput();
-			if (main_core.Type.isNull(companion) || !main_core.Type.isStringFilled(companion.value)) {
-				return this.#unmatched;
-			}
-			if (!this.#companionCarriesStashedValue && !bizproc_fields.isExpressionValue(companion.value)) {
-				return this.#unmatched;
-			}
-			return [companion.value, ...this.#unmatched];
-		}
-		#handleCompanionEdit = () => {
-			this.#companionCarriesStashedValue = false;
-		};
-		#handStashToCompanion() {
-			const companion = this.#getCompanionInput();
-			if (main_core.Type.isNull(companion)) {
+		#markTruncatedOption = event => {
+			const row = event.target.closest?.('.ui-ctl');
+			const caption = row?.querySelector('.ui-ctl-label-text');
+			if (main_core.Type.isNil(row) || main_core.Type.isNil(caption)) {
 				return;
 			}
-			const carried = this.#unmatched[0] ?? '';
-			companion.value = carried;
-			this.#unmatched = this.#unmatched.slice(1);
-			this.#companionCarriesStashedValue = main_core.Type.isStringFilled(carried);
-			this.checkExpressionCarrier();
-		}
-		#getCompanionInput() {
-			const [node] = this.getExpressionNodes();
-			return main_core.Type.isUndefined(node) ? null : node;
-		}
-		#ownsInsertButton() {
-			if (this.decoratesSelection()) {
-				return false;
+			const tooltip = caption.scrollWidth > caption.clientWidth ? caption.textContent : null;
+			[row, row.querySelector('input')].forEach(node => {
+				if (node) {
+					main_core.Dom.attr(node, 'data-ui-tooltip', tooltip);
+				}
+			});
+		};
+		#dropStaleOptions = () => {
+			const known = new Set(this.#optionsWithEmpty().map(option => option.key));
+			this.#getInputs().filter(input => !input.checked && !known.has(input.value)).forEach(input => main_core.Dom.remove(input.closest('label') ?? input));
+		};
+		getValue() {
+			if (!this.#controlCarriesValue()) {
+				return this.isMultiple() ? [] : '';
 			}
-			return this.getRenderMode() !== bizproc_fields.RenderMode.Public && this.isSelectable() && !this.isReadOnly();
+			if (this.#showsDropdown()) {
+				return this.isMultiple() ? this.#getChipsValue() : this.#getDropdownValue();
+			}
+			const checked = this.#getInputs().filter(input => input.checked).map(input => input.value);
+			return this.isMultiple() ? checked : checked[0] ?? '';
+		}
+		setValue(value) {
+			this.setValueState({
+				value,
+				expression: '',
+				mode: bizproc_fields.ValueMode.Value
+			});
+		}
+		applyValue(value) {
+			const incoming = this.#splitIncomingValue(value);
+			const split = this.getExpressionNodes().length > 0 ? incoming : SelectField.#withoutCompanion(incoming);
+			if (!this.#showsDropdown()) {
+				this.#applyListValue(split);
+				return;
+			}
+			if (this.isMultiple()) {
+				this.#applyChipsValue(split);
+				return;
+			}
+			this.#applyDropdownValue(split);
+		}
+		setValueState(state) {
+			const filledByCompanion = state.mode === bizproc_fields.ValueMode.Expression && bizproc_fields.isExpressionValue(state.expression);
+			if (filledByCompanion && !this.offersExpressionMode()) {
+				const value = this.isMultiple() ? [state.expression] : state.expression;
+				super.setValueState({
+					...state,
+					value,
+					expression: ''
+				});
+				return;
+			}
+			const {
+				expression
+			} = this.#splitIncomingValue(state.value);
+			super.setValueState(expression === '' ? state : {
+				...state,
+				expression,
+				mode: bizproc_fields.ValueMode.Expression
+			});
+		}
+		#applyListValue(split) {
+			const wanted = new Set([...split.selected, ...split.stale]);
+			const inputs = this.#getInputs();
+			for (const input of inputs) {
+				input.checked = wanted.has(input.value);
+			}
+			const list = this.#getList();
+			if (main_core.Type.isNull(list)) {
+				return;
+			}
+			const rendered = new Set(inputs.map(input => input.value));
+			split.stale.filter(key => !rendered.has(key)).forEach((key, index) => {
+				main_core.Dom.append(this.#renderOptionRow({
+					key,
+					label: key
+				}, inputs.length + index, true), list);
+			});
+			if (!this.isMultiple()) {
+				this.#dropStaleOptions();
+			}
+		}
+		#getList() {
+			const [valueNode] = this.getValueNodes();
+			return main_core.Type.isUndefined(valueNode) ? null : valueNode.querySelector(LIST_SELECTOR);
+		}
+		#getInputs() {
+			const list = this.#getList();
+			return main_core.Type.isNull(list) ? [] : [...list.querySelectorAll(OPTION_INPUT_SELECTOR)];
+		}
+		#controlCarriesValue() {
+			return this.getValueMode() === bizproc_fields.ValueMode.Value;
+		}
+		#optionsDisabled() {
+			return this.isReadOnly() || !this.#controlCarriesValue();
+		}
+		#splitIncomingValue(value) {
+			const known = new Set(this.#optionsWithEmpty().map(option => option.key));
+			if (main_core.Type.isNull(value)) {
+				return {
+					selected: this.#preselectedKeys(known),
+					stale: [],
+					expression: ''
+				};
+			}
+			const selected = [];
+			const stale = [];
+			const expressions = [];
+			this.#normalizeToKeys(value).forEach(key => {
+				if (known.has(key)) {
+					selected.push(key);
+				} else if (bizproc_fields.isExpressionValue(key)) {
+					expressions.push(key);
+				} else if (key !== '') {
+					stale.push(key);
+				}
+			});
+			const carriedAlone = selected.length === 0 && stale.length === 0 && expressions.length === 1;
+			return {
+				selected,
+				stale: carriedAlone ? stale : [...stale, ...expressions],
+				expression: carriedAlone ? expressions[0] : ''
+			};
+		}
+		static #withoutCompanion(split) {
+			if (split.expression === '') {
+				return split;
+			}
+			return {
+				...split,
+				stale: [...split.stale, split.expression],
+				expression: ''
+			};
+		}
+		#preselectedKeys(known) {
+			const property = this.getProperty();
+			return this.#normalizeToKeys(property.Default ?? null).filter(key => known.has(key));
+		}
+		#normalizeToKeys(value) {
+			if (this.isMultiple()) {
+				const list = main_core.Type.isArray(value) ? value : main_core.Type.isStringFilled(value) ? [value] : [];
+				return list.map(item => String(item));
+			}
+			const single = main_core.Type.isArray(value) ? value[0] ?? '' : value ?? '';
+			return [String(single)];
 		}
 		#showsDropdown() {
-			return !this.isMultiple() && bizproc_fields.readSelectView(this.getProperty()) === bizproc_fields.SelectView.Dropdown;
+			return bizproc_fields.readSelectView(this.getProperty()) === bizproc_fields.SelectView.Dropdown;
 		}
 		#optionsWithEmpty() {
 			const options = this.resolveOptions();
@@ -362,35 +425,30 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 			return main_core.Loc.getMessage('BIZPROC_FIELDS_SELECT_NOT_SET') ?? '';
 		}
 		#renderDropdownControl(value) {
-			const property = this.getProperty();
 			const readOnly = this.isReadOnly();
 			const fieldName = this.getFieldName();
 			const options = this.#optionsWithEmpty();
-			const key = SelectField.#firstValue(value ?? property.Default ?? null);
-			const stored = main_core.Type.isNull(value) ? SelectField.#preselectedValue(options, key) : key;
-			const input = main_core.Tag.render`
-			<input
-				type="text"
-				class="${DROPDOWN_CLASS}__input"
-				value="${main_core.Text.encode(SelectField.#visibleText(options, stored))}"
-				placeholder="${main_core.Text.encode(this.getPlaceholder())}"
-				data-select-mode="replace"
-				data-testid="${main_core.Text.encode(`bizproc-field-dropdown-input-${fieldName}`)}"
-			/>
-		`;
-			if (this.isSelectable() && !readOnly) {
-				main_core.Dom.attr(input, 'data-role', 'inline-selector-target');
-			}
-			if (readOnly) {
-				main_core.Dom.attr(input, 'readonly', '');
-			}
-			const chevron = main_core.Tag.render`
+			const incoming = this.#splitIncomingValue(value);
+			const expression = this.renderExpressionControl({
+				value: incoming.expression,
+				writeOver: true
+			});
+			const split = main_core.Type.isNull(expression) ? SelectField.#withoutCompanion(incoming) : incoming;
+			const stored = split.selected[0] ?? split.stale[0] ?? '';
+			this.#dropdownKey = stored;
+			const trigger = main_core.Tag.render`
 			<button
 				type="button"
-				class="${DROPDOWN_CLASS}__chevron"
-				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_FIELDS_SELECT_DROPDOWN_OPEN') ?? '')}"
+				class="${DROPDOWN_CLASS}__trigger"
+				role="combobox"
+				aria-haspopup="dialog"
+				aria-expanded="false"
 				data-testid="${main_core.Text.encode(`bizproc-field-dropdown-toggle-${fieldName}`)}"
 			>
+				<span
+					class="${DROPDOWN_CLASS}__text"
+					data-testid="${main_core.Text.encode(`bizproc-field-dropdown-caption-${fieldName}`)}"
+				></span>
 				<div class="ui-icon-set --chevron-down-m" aria-hidden="true"></div>
 			</button>
 		`;
@@ -403,169 +461,465 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 				data-testid="${main_core.Text.encode(`bizproc-field-control-${fieldName}`)}"
 			/>
 		`;
-			const root = main_core.Tag.render`
+			hidden.disabled = !this.#controlCarriesValue();
+			const dropdown = main_core.Tag.render`
 			<div
 				class="${DROPDOWN_CLASS}"
 				data-testid="${main_core.Text.encode(`bizproc-field-dropdown-${fieldName}`)}"
 			>
-				<div class="${DROPDOWN_CLASS}__field">
-					${input}
-					${chevron}
-				</div>
+				${trigger}
+				${hidden}
 			</div>
 		`;
+			main_core.Dom.attr(trigger, OPERABLE_ATTRIBUTE, fieldName);
+			SelectField.#showCaption(trigger, SelectField.#visibleText(options, stored), this.getPlaceholder());
 			if (readOnly) {
-				chevron.disabled = true;
+				trigger.disabled = true;
 			} else {
-				main_core.Event.bind(chevron, 'click', () => {
-					this.#toggleMenu(chevron);
+				main_core.Event.bind(trigger, 'click', () => {
+					this.#toggleDialog(trigger).catch(SelectField.#reportSelectorFailure);
 				});
-				main_core.Event.bind(root, 'input', this.#handleDropdownInput);
-				main_core.Event.bind(root, 'change', this.#handleDropdownInput);
-				this.watchExpressionCarrier(root, DROPDOWN_INPUT_SELECTOR);
 			}
-			if (this.#ownsInsertButton()) {
-				main_core.Dom.append(this.renderInsertButton(), root);
+			const box = main_core.Tag.render`<div class="${BOX_CLASS}">${dropdown}</div>`;
+			if (!main_core.Type.isNull(expression)) {
+				main_core.Dom.append(expression.node, box);
 			}
-			main_core.Dom.append(hidden, root);
 			return {
-				root,
-				valueNode: input
+				root: box,
+				valueNode: hidden,
+				namedNode: trigger,
+				expressionNode: expression?.input
 			};
 		}
-		#handleDropdownInput = () => {
-			const input = this.#getDropdownInput();
-			const hidden = this.#getDropdownValueInput();
-			if (main_core.Type.isNull(input) || main_core.Type.isNull(hidden)) {
+		static #showCaption(trigger, caption, placeholder) {
+			const text = trigger.querySelector(DROPDOWN_TEXT_SELECTOR);
+			if (main_core.Type.isNull(text)) {
 				return;
 			}
-			hidden.value = bizproc_fields.isExpressionValue(input.value) ? input.value : '';
-		};
-		#toggleMenu(trigger) {
-			const opened = this.#menu;
-			if (!main_core.Type.isNull(opened) && opened.getPopup()?.isShown() === true) {
-				opened.close();
+			text.textContent = caption === '' ? placeholder : caption;
+			main_core.Dom.attr(text, 'title', caption === '' ? null : caption);
+			if (caption === '') {
+				main_core.Dom.addClass(text, PLACEHOLDER_MODIFIER);
 				return;
 			}
-			this.#openMenu(trigger).catch(error => {
-				console.error('[bizproc.fields.select] the option menu could not be loaded, the click opened nothing', error);
-			});
+			main_core.Dom.removeClass(text, PLACEHOLDER_MODIFIER);
 		}
-		async #openMenu(trigger) {
-			const request = this.#cancelMenuOpening();
-			const loaded = await main_core.Runtime.loadExtension(MENU_EXTENSION);
-			const MenuClass = loaded.Menu;
-			if (request !== this.#openRequest || !trigger.isConnected) {
+		async #toggleDialog(trigger) {
+			const open = this.#dialog;
+			if (!main_core.Type.isNull(open) && open.isOpen()) {
+				open.hide();
+				SelectField.#announceDialogClosed(trigger);
 				return;
 			}
-			const items = this.#buildMenuItems();
-			const opened = this.#menu;
-			if (!main_core.Type.isNull(opened)) {
-				opened.updateItems(items);
-				opened.show(trigger);
+			const dialog = await this.#getDialog(trigger);
+			if (main_core.Type.isNull(dialog)) {
 				return;
 			}
-			const options = {
-				items,
-				autoHideHandler: event => {
-					const target = event.target;
-					return !trigger.contains(target) && !this.#menuHolds(target);
+			this.#syncDialogSelection(dialog);
+			dialog.show();
+			main_core.Dom.attr(trigger, 'aria-expanded', 'true');
+			main_core.Dom.attr(trigger, 'aria-controls', dialog.getPopup().getId());
+		}
+		static #announceDialogClosed(trigger) {
+			main_core.Dom.attr(trigger, 'aria-expanded', 'false');
+			main_core.Dom.attr(trigger, 'aria-controls', null);
+		}
+		async #getDialog(trigger) {
+			const dialog = this.#dialog;
+			if (!main_core.Type.isNull(dialog)) {
+				return dialog;
+			}
+			const {
+				Dialog: DialogClass
+			} = await loadEntitySelector();
+			if (trigger !== this.#getDropdownTrigger()) {
+				return null;
+			}
+			const raced = this.#dialog;
+			if (!main_core.Type.isNull(raced)) {
+				return raced;
+			}
+			const built = new DialogClass(this.#buildDialogOptions(trigger));
+			this.#dialog = built;
+			return built;
+		}
+		#buildDialogOptions(trigger) {
+			return {
+				targetNode: trigger,
+				multiple: false,
+				dropdownMode: true,
+				enableSearch: true,
+				showAvatars: false,
+				entities: [SelectField.#optionEntity()],
+				items: this.#buildDialogItems(),
+				searchTabOptions: SelectField.#searchTabOptions(),
+				events: {
+					'Item:onSelect': event => {
+						this.#pickDropdownItem(event.getData().item);
+					},
+					onHide: () => {
+						SelectField.#announceDialogClosed(trigger);
+					}
 				}
 			};
-			const menu = new MenuClass(options);
-			this.#menu = menu;
-			menu.show(trigger);
 		}
-		#cancelMenuOpening() {
-			this.#openRequest += 1;
-			return this.#openRequest;
+		static #optionEntity() {
+			return {
+				id: OPTION_ENTITY_ID,
+				dynamicLoad: false,
+				dynamicSearch: false,
+				fillRecentItems: false
+			};
 		}
-		#menuHolds(node) {
-			const container = this.#menu?.getPopupContainer();
-			return main_core.Type.isNil(container) ? false : container.contains(node);
+		static #searchTabOptions() {
+			return {
+				id: SEARCH_TAB_ID,
+				stubOptions: {
+					title: main_core.Loc.getMessage('BIZPROC_FIELDS_SELECT_SEARCH_EMPTY_TITLE') ?? '',
+					subtitle: main_core.Loc.getMessage('BIZPROC_FIELDS_SELECT_SEARCH_EMPTY_SUBTITLE') ?? ''
+				}
+			};
 		}
-		#buildMenuItems() {
+		#buildDialogItems() {
 			const hidden = this.#getDropdownValueInput();
 			const current = main_core.Type.isNull(hidden) ? '' : hidden.value;
-			const fieldName = this.getFieldName();
-			return this.#optionsWithEmpty().map((option, index) => {
-				const item = {
-					title: option.label,
-					isSelected: option.key === current,
-					dataset: {
-						testid: `bizproc-field-dropdown-item-${fieldName}-${index}`
-					},
-					onClick: () => {
-						this.#pickDropdownOption(option);
-					}
-				};
-				return item;
-			});
+			return this.#optionsWithEmpty().map((option, index) => ({
+				id: index,
+				entityId: OPTION_ENTITY_ID,
+				title: option.label,
+				tabs: OPTION_TAB_ID,
+				selected: option.key === current,
+				deselectable: false,
+				customData: {
+					[OPTION_KEY]: option.key
+				}
+			}));
 		}
-		#pickDropdownOption(option) {
-			const input = this.#getDropdownInput();
+		#syncDialogSelection(dialog) {
 			const hidden = this.#getDropdownValueInput();
-			if (main_core.Type.isNull(input) || main_core.Type.isNull(hidden)) {
+			const current = main_core.Type.isNull(hidden) ? '' : hidden.value;
+			const index = this.#optionsWithEmpty().findIndex(option => option.key === current);
+			const item = index < 0 ? null : dialog.getItem([OPTION_ENTITY_ID, index]);
+			if (main_core.Type.isNull(item)) {
+				dialog.deselectAll();
 				return;
 			}
-			input.value = option.label;
-			hidden.value = option.key;
+			item.select({
+				emitEvents: false
+			});
+		}
+		#pickDropdownItem(item) {
+			const trigger = this.#getDropdownTrigger();
+			const hidden = this.#getDropdownValueInput();
+			if (main_core.Type.isNull(trigger) || main_core.Type.isNull(hidden)) {
+				return;
+			}
+			const key = String(item.getCustomData().get(OPTION_KEY) ?? '');
+			this.#dropdownKey = key;
+			hidden.value = key;
+			SelectField.#showCaption(trigger, SelectField.#visibleText(this.#optionsWithEmpty(), key), this.getPlaceholder());
 			this.checkExpressionCarrier();
-			this.emitChange();
+			hidden.dispatchEvent(new globalThis.Event('change', {
+				bubbles: true
+			}));
 		}
 		#getDropdownValue() {
 			const hidden = this.#getDropdownValueInput();
-			const value = main_core.Type.isNull(hidden) ? '' : hidden.value;
-			if (!this.isMultiple()) {
-				return value;
-			}
-			return value === '' ? [] : [value];
+			return main_core.Type.isNull(hidden) ? '' : hidden.value;
 		}
-		#applyDropdownValue(value) {
-			const input = this.#getDropdownInput();
+		#applyDropdownValue(split) {
+			const trigger = this.#getDropdownTrigger();
 			const hidden = this.#getDropdownValueInput();
-			if (main_core.Type.isNull(input) || main_core.Type.isNull(hidden)) {
+			if (main_core.Type.isNull(trigger) || main_core.Type.isNull(hidden)) {
 				return;
 			}
-			const options = this.#optionsWithEmpty();
-			const key = SelectField.#firstValue(value);
-			input.value = SelectField.#visibleText(options, key);
+			const key = split.selected[0] ?? split.stale[0] ?? '';
+			this.#dropdownKey = key;
 			hidden.value = key;
+			SelectField.#showCaption(trigger, SelectField.#visibleText(this.#optionsWithEmpty(), key), this.getPlaceholder());
 		}
-		#getDropdownInput() {
+		#applyDropdownSubmitState() {
+			const hidden = this.#getDropdownValueInput();
+			if (main_core.Type.isNull(hidden)) {
+				return;
+			}
+			hidden.value = this.#dropdownKey;
+			hidden.disabled = !this.#controlCarriesValue();
+		}
+		#getDropdownValueInput() {
 			const [valueNode] = this.getValueNodes();
 			return main_core.Type.isUndefined(valueNode) ? null : valueNode;
 		}
-		#dropdownStoredValue() {
+		#getDropdownTrigger() {
 			const hidden = this.#getDropdownValueInput();
-			return main_core.Type.isNull(hidden) ? '' : hidden.value;
-		}
-		#getDropdownValueInput() {
-			const input = this.#getDropdownInput();
-			const root = main_core.Type.isNull(input) ? null : input.closest(DROPDOWN_SELECTOR);
-			return main_core.Type.isNull(root) ? null : root.querySelector(DROPDOWN_VALUE_SELECTOR);
+			const root = main_core.Type.isNull(hidden) ? null : hidden.closest(DROPDOWN_SELECTOR);
+			return main_core.Type.isNull(root) ? null : root.querySelector(DROPDOWN_TRIGGER_SELECTOR);
 		}
 		static #visibleText(options, key) {
 			const option = options.find(item => item.key === key);
 			return main_core.Type.isUndefined(option) ? key : option.label;
 		}
-		static #preselectedValue(options, key) {
-			if (key === '') {
-				return '';
+		#renderChipsControl(value) {
+			const readOnly = this.isReadOnly();
+			const incoming = this.#splitIncomingValue(value);
+			const expression = this.renderExpressionControl({
+				value: incoming.expression,
+				writeOver: true
+			});
+			const split = main_core.Type.isNull(expression) ? SelectField.#withoutCompanion(incoming) : incoming;
+			this.#chipOptions = [...this.#optionsWithEmpty(), ...split.stale.map(key => ({
+				key,
+				label: key
+			}))];
+			const fieldName = this.getFieldName();
+			const host = main_core.Tag.render`<div class="${CHIPS_CLASS}__selector"></div>`;
+			const values = main_core.Tag.render`
+			<fieldset
+				class="${CHIPS_CLASS}__values"
+				data-testid="${main_core.Text.encode(`bizproc-field-chips-values-${fieldName}`)}"
+			></fieldset>
+		`;
+			const chips = main_core.Tag.render`
+			<div
+				class="${CHIPS_CLASS}${readOnly ? ` ${CHIPS_CLASS}--readonly` : ''}"
+				data-testid="${main_core.Text.encode(`bizproc-field-chips-${fieldName}`)}"
+			>
+				${host}
+				${values}
+			</div>
+		`;
+			if (!readOnly) {
+				main_core.Dom.insertBefore(this.#renderClearButton(), values);
 			}
-			const known = options.some(option => option.key === key);
-			return known || bizproc_fields.isExpressionValue(key) ? key : '';
+			this.#chipsHost = host;
+			this.#chipKeys = SelectField.#chipKeysOf(this.#chipOptions, split);
+			this.#applyChipsAccessibility(chips);
+			this.#writeChipsValue(values);
+			this.#applyChipsSubmitState(values);
+			this.#mountChips(host).catch(SelectField.#reportSelectorFailure);
+			const box = main_core.Tag.render`<div class="${BOX_CLASS}">${chips}</div>`;
+			if (!main_core.Type.isNull(expression)) {
+				main_core.Dom.append(expression.node, box);
+			}
+			return {
+				root: box,
+				valueNode: box,
+				namedNode: chips,
+				expressionNode: expression?.input
+			};
 		}
-		static #firstValue(value) {
-			if (main_core.Type.isArray(value)) {
-				return String(value[0] ?? '');
+		async #mountChips(host) {
+			const {
+				TagSelector: TagSelectorClass
+			} = await loadEntitySelector();
+			if (host !== this.#chipsHost) {
+				return;
 			}
-			return main_core.Type.isNil(value) ? '' : String(value);
+			const selector = new TagSelectorClass(this.#buildTagSelectorOptions(host, new Set(this.#chipKeys)));
+			this.#tagSelector = selector;
+			selector.renderTo(host);
+			main_core.Dom.attr(selector.getAddButtonLink(), OPERABLE_ATTRIBUTE, this.getFieldName());
+			if (this.isReadOnly()) {
+				selector.setReadonly(true);
+				selector.hideAddButton();
+			}
+			this.#writeChipsValue();
+		}
+		static #chipKeysOf(options, split) {
+			const wanted = new Set([...split.selected, ...split.stale]);
+			return options.filter(option => wanted.has(option.key)).map(option => option.key);
+		}
+		#applyChipsAccessibility(chips) {
+			main_core.Dom.attr(chips, 'role', 'group');
+			main_core.Dom.attr(chips, 'aria-label', this.#namedNodeAccessibleName());
+			if (this.isReadOnly()) {
+				main_core.Dom.attr(chips, 'aria-disabled', 'true');
+			}
+		}
+		#namedNodeAccessibleName() {
+			const name = this.accessibleName();
+			if (!this.isRequired()) {
+				return name;
+			}
+			const required = main_core.Loc.getMessage('BIZPROC_FIELDS_SELECT_REQUIRED_LABEL', {
+				'#NAME#': name
+			});
+			return main_core.Type.isStringFilled(required) ? required : name;
+		}
+		#buildTagSelectorOptions(host, selected) {
+			return {
+				multiple: true,
+				showAddButton: true,
+				events: {
+					onTagAdd: this.#handleChipsChange,
+					onTagRemove: this.#handleChipsChange
+				},
+				dialogOptions: {
+					targetNode: host,
+					multiple: true,
+					dropdownMode: true,
+					showAvatars: false,
+					entities: [SelectField.#optionEntity()],
+					items: this.#chipOptions.map((option, index) => SelectField.#buildChipItem(option, index, selected.has(option.key))),
+					searchTabOptions: SelectField.#searchTabOptions()
+				}
+			};
+		}
+		static #buildChipItem(option, index, selected) {
+			return {
+				id: index,
+				entityId: OPTION_ENTITY_ID,
+				title: option.label,
+				tabs: OPTION_TAB_ID,
+				selected
+			};
+		}
+		#getChipsValue() {
+			const selector = this.#tagSelector;
+			if (main_core.Type.isNull(selector)) {
+				return [...this.#chipKeys];
+			}
+			const picked = new Set(selector.getTags().map(tag => Number(tag.getId())));
+			return this.#chipOptions.filter((_option, index) => picked.has(index)).map(option => option.key);
+		}
+		#writeChipsValue(container) {
+			const values = container ?? this.#getChipsValuesNode();
+			if (main_core.Type.isNull(values)) {
+				return;
+			}
+			const keys = this.#getChipsValue();
+			main_core.Dom.clean(values);
+			keys.forEach((key, index) => {
+				main_core.Dom.append(this.#renderChipsValueNode(key, index), values);
+			});
+			SelectField.#toggleClearButton(values, keys.length > 0 && !main_core.Type.isNull(this.#tagSelector));
+		}
+		#applyChipsSubmitState(container) {
+			const values = container ?? this.#getChipsValuesNode();
+			if (main_core.Type.isNull(values)) {
+				return;
+			}
+			values.toggleAttribute('disabled', !this.#controlCarriesValue());
+		}
+		#renderChipsValueNode(key, index) {
+			return main_core.Tag.render`
+			<input
+				type="hidden"
+				class="${CHIPS_CLASS}__value"
+				name="${main_core.Text.encode(this.getControlName())}"
+				value="${main_core.Text.encode(key)}"
+				data-testid="${main_core.Text.encode(`bizproc-field-control-${this.getFieldName()}-${index}`)}"
+			/>
+		`;
+		}
+		#getChipsValuesNode() {
+			const [valueNode] = this.getValueNodes();
+			return main_core.Type.isUndefined(valueNode) ? null : valueNode.querySelector(CHIPS_VALUES_SELECTOR);
+		}
+		#renderClearButton() {
+			const button = main_core.Tag.render`
+			<button
+				type="button"
+				class="${CHIPS_CLASS}__clear"
+				hidden
+				aria-label="${main_core.Text.encode(this.#clearButtonLabel())}"
+				data-testid="${main_core.Text.encode(`bizproc-field-clear-${this.getFieldName()}`)}"
+			>${main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_FIELDS_SELECT_CLEAR_ALL') ?? '')}</button>
+		`;
+			main_core.Event.bind(button, 'click', this.#clearChips);
+			return button;
+		}
+		#clearButtonLabel() {
+			const label = main_core.Loc.getMessage('BIZPROC_FIELDS_SELECT_CLEAR_ALL_LABEL', {
+				'#NAME#': this.accessibleName()
+			});
+			return main_core.Type.isStringFilled(label) ? label : main_core.Loc.getMessage('BIZPROC_FIELDS_SELECT_CLEAR_ALL') ?? '';
+		}
+		static #toggleClearButton(values, shown) {
+			const button = values.parentElement?.querySelector(CHIPS_CLEAR_SELECTOR) ?? null;
+			if (!main_core.Type.isNull(button)) {
+				button.hidden = !shown;
+			}
+		}
+		#clearChips = () => {
+			const selector = this.#tagSelector;
+			if (main_core.Type.isNull(selector)) {
+				return;
+			}
+			this.#suppressChipsChange = true;
+			try {
+				selector.removeTags();
+			} finally {
+				this.#suppressChipsChange = false;
+			}
+			this.#writeChipsValue();
+			this.emitChange();
+		};
+		#handleChipsChange = () => {
+			if (this.#suppressChipsChange) {
+				return;
+			}
+			this.#writeChipsValue();
+			this.emitChange();
+		};
+		#applyChipsValue(split) {
+			const selector = this.#tagSelector;
+			const dialog = selector?.getDialog() ?? null;
+			if (main_core.Type.isNull(dialog)) {
+				this.#adoptChipKeys(split);
+				return;
+			}
+			const wanted = new Set([...split.selected, ...split.stale]);
+			this.#suppressChipsChange = true;
+			try {
+				this.#chipOptions.forEach((option, index) => {
+					const item = dialog.getItem([OPTION_ENTITY_ID, index]);
+					if (main_core.Type.isNull(item)) {
+						return;
+					}
+					if (wanted.has(option.key)) {
+						item.select({
+							emitEvents: false,
+							animate: false
+						});
+						return;
+					}
+					item.deselect({
+						emitEvents: false,
+						animate: false
+					});
+				});
+				split.stale.filter(key => !this.#chipOptions.some(option => option.key === key)).forEach(key => {
+					const option = {
+						key,
+						label: key
+					};
+					const index = this.#chipOptions.length;
+					this.#chipOptions.push(option);
+					dialog.addItem(SelectField.#buildChipItem(option, index, true));
+				});
+			} finally {
+				this.#suppressChipsChange = false;
+			}
+			this.#writeChipsValue();
+		}
+		#adoptChipKeys(split) {
+			if (main_core.Type.isNull(this.#chipsHost)) {
+				return;
+			}
+			split.stale.filter(key => !this.#chipOptions.some(option => option.key === key)).forEach(key => {
+				this.#chipOptions.push({
+					key,
+					label: key
+				});
+			});
+			this.#chipKeys = SelectField.#chipKeysOf(this.#chipOptions, split);
+			this.#writeChipsValue();
 		}
 	}
 	bizproc_fields.FieldRegistry.register('select', SelectField);
 
 	exports.SelectField = SelectField;
 
-})(this.BX.Bizproc.Fields.Select = this.BX.Bizproc.Fields.Select || {}, window, window, BX, BX, BX.Bizproc.Fields);
+})(this.BX.Bizproc.Fields.Select = this.BX.Bizproc.Fields.Select || {}, window, window, BX, BX.UI.System.Tooltip, BX, BX.Bizproc.Fields);
 //# sourceMappingURL=select.bundle.js.map

@@ -32,6 +32,9 @@ $MESS["INTRANET_USER_OTP_SUCCESS_POPUP_TEXT_NEW2"] = "Обратите вним�
 (например, для интеграции с внешними календарями) требуется использовать
 специальные пароли для приложений. Управлять такими паролями вы можете в
 своем профиле.";
+$MESS['INTRANET_USER_OTP_EXTRA_AUTHENTICATOR_DESCRIPTION'] = 'Откройте QR-код с текущим ключом двухфакторной аутентификации, чтобы настроить дополнительный аутентификатор';
+$MESS['INTRANET_USER_OTP_EXTRA_AUTHENTICATOR_SHOW_QR'] = 'Показать QR-код';
+$MESS['INTRANET_USER_OTP_EXTRA_AUTHENTICATOR_TITLE'] = 'Подключить дополнительный аутентификатор';
 $MESS["INTRANET_USER_OTP_SUCCESS_POPUP_CLOSE"] = "Закрыть";
 $MESS["INTRANET_USER_OTP_SUCCESS_POPUP_PASSWORDS"] = "Настроить пароли приложений";
 ?>

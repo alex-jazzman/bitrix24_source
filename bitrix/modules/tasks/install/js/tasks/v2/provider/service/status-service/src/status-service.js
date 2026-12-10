@@ -114,11 +114,16 @@ export class StatusService
 		}
 
 		const currentUserId = Core.getStore().getters[`${Model.Interface}/currentUserId`];
+		const creatorId = task.creator?.id;
 		if (
 			handleRequireResult
 			&& task.requireResult
 			&& !Core.getParams().rights.user.admin
-			&& currentUserId !== task.creatorId
+			&& creatorId !== null
+			&& creatorId !== undefined
+			&& currentUserId !== null
+			&& currentUserId !== undefined
+			&& currentUserId !== creatorId
 			&& !resultService.hasOpenedResults(id)
 		)
 		{
@@ -153,6 +158,13 @@ export class StatusService
 				taskId: id,
 				complete: completeTask,
 				completeWithChecklist: completeTask,
+				completeAsIs: () => this.#updateStatus(
+					id,
+					Endpoint.TaskStatusComplete,
+					status,
+					true,
+					{ completeWithChecklist: false },
+				),
 				beforeComplete: () => (scrumManager.isScrum(group?.type)
 					? scrumManager.handleDodDisplay()
 					: Promise.resolve(true)),
@@ -177,6 +189,7 @@ export class StatusService
 
 		analytics.sendTaskComplete(analyticsParams, {
 			taskId: task.id,
+			task,
 		});
 
 		void resultService.closeResults(id);
@@ -216,16 +229,14 @@ export class StatusService
 
 		try
 		{
-			await taskService.withStageSnapshot(async (snapshot) => {
-				const data = await apiClient.post(action, { task: { id }, ...actionData });
+			const data = await apiClient.post(action, { task: { id }, ...actionData });
 
-				if (status !== null)
-				{
-					taskService.updateStoreTask(id, { status });
-				}
+			if (status !== null)
+			{
+				taskService.updateStoreTask(id, { status });
+			}
 
-				taskService.extractTask(data, true, snapshot);
-			});
+			taskService.extractTask(data);
 
 			return null;
 		}
@@ -233,7 +244,7 @@ export class StatusService
 		{
 			if (status !== null)
 			{
-				taskService.updateStoreTask(id, { status: taskBeforeUpdate.status });
+				taskService.updateStoreTask(id, taskBeforeUpdate);
 			}
 
 			if (!silent)

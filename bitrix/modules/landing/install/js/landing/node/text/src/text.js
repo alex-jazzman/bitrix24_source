@@ -1,6 +1,7 @@
 import { Event } from 'main.core';
 import { Base } from 'landing.node.base';
 import { TableEditor } from 'landing.node.tableeditor';
+import { EscapeCoordinator } from 'landing.ui.panel.base';
 
 const escapeText = BX.Landing.Utils.escapeText;
 const matchers = BX.Landing.Utils.Matchers;
@@ -149,12 +150,19 @@ export class Text extends Base
 
 	/**
 	 * Handles escape press event
+	 * @param {KeyboardEvent} [event]
 	 */
-	onEscapePress()
+	onEscapePress(event?: KeyboardEvent)
 	{
 		// Hide editor by press on Escape button
 		if (this.isEditable())
 		{
+			// a popup or a hint above takes this Escape, editing goes on
+			if (event && EscapeCoordinator.isEscapeTakenAbove(event))
+			{
+				return;
+			}
+
 			if (this === this.currentNode)
 			{
 				if (BX.Landing.Env.getInstance().isBlockControlsEnabled())
@@ -688,13 +696,11 @@ export class Text extends Base
 			}
 		}
 
-		if (
-			BX.Dom.hasClass(srcElement, 'landing-table-td')
-			|| srcElement.closest('.landing-table-td') !== null
-		)
+		const cell = srcElement.closest('.landing-table-td');
+		if (cell)
 		{
-			setTd.push(srcElement);
-			neededButtons = [3, 2, 1, 0];
+			setTd.push(cell);
+			neededButtons = [3, 2, 1, 0, 5];
 			neededButtons.forEach((neededButton) => {
 				tableButtons[neededButton].options.target = 'cell';
 				tableButtons[neededButton].options.setTd = setTd;

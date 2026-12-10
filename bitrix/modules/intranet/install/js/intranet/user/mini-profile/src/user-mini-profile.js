@@ -8,7 +8,7 @@ import { UserMiniProfileComponent } from './components/app';
 import { MiniProfileDirection } from './type';
 import type { UserMiniProfileOptions } from './type';
 import { resolveViewportDirection } from './lib/resolve-popup-direction';
-import type { PopupVerticalPosition } from './lib/resolve-popup-direction';
+import type { PopupVerticalPosition, ReservedHeight } from './lib/resolve-popup-direction';
 import { Tracking } from './utils/tracking';
 
 import 'ui.design-tokens';
@@ -16,6 +16,7 @@ import './style.css';
 
 export const PopupPrefixId = 'intranet-user-mini-profile-';
 const FixedAngleOffset = 23;
+const PopupMaxHeight = 517;
 
 export class UserMiniProfile
 {
@@ -125,7 +126,7 @@ export class UserMiniProfile
 				targetContainer: document.body,
 				bindElement: this.#options.bindElement,
 				maxWidth: 643,
-				maxHeight: 517,
+				maxHeight: PopupMaxHeight,
 				padding: 0,
 				contentNoPaddings: true,
 				angle: {
@@ -157,6 +158,8 @@ export class UserMiniProfile
 			const bindOptions = this.#getBindOptions();
 			bindOptions.position = this.#popupDirection ?? bindOptions.position;
 
+			this.#pointAngleAt(popup, bindOptions.position);
+
 			adjustPosition(bindOptions);
 
 			if (popup.isShown() && this.#popupDirection === null)
@@ -164,6 +167,27 @@ export class UserMiniProfile
 				this.#popupDirection = popup.isBottomAngle() ? 'top' : 'bottom';
 			}
 		};
+	}
+
+	/**
+	 * main.popup measures the card against the angle the previous show has left on it: opening
+	 * downwards with the angle still at the bottom costs angleTopOffset twice - once as the angle
+	 * height, once on the flip - so the card takes more room than #getReservedHeight() counted for
+	 * it. Turning the angle over first keeps the geometry that reserve is built on.
+	 *
+	 * An upward card is left to main.popup: it checks the top edge of the document against the angle
+	 * the card still carries and turns the angle over only after that check, so turning it over here
+	 * makes the check angleTopOffset stricter. A card sent upwards for having more room there would
+	 * then be pushed under the anchor - into the room the rule has just found smaller.
+	 */
+	#pointAngleAt(popup: Popup, position: PopupVerticalPosition): void
+	{
+		if (position !== 'bottom' || !popup.isTopOrBottomAngle())
+		{
+			return;
+		}
+
+		popup.setAngle({ position: 'top' });
 	}
 
 	#getBindOptions(): Object
@@ -180,13 +204,35 @@ export class UserMiniProfile
 			return defaultOptions;
 		}
 
-		const rect = bindElement.getBoundingClientRect();
-		const anchorCenterY = rect.top + rect.height / 2;
-
 		return {
 			...defaultOptions,
-			position: resolveViewportDirection(anchorCenterY, window.innerHeight),
+			position: resolveViewportDirection(
+				bindElement.getBoundingClientRect(),
+				window.innerHeight,
+				window.pageYOffset,
+				this.#getReservedHeight(),
+			),
 		};
+	}
+
+	/**
+	 * Room the popup really takes on each side. main.popup shifts a popup with a vertical angle by
+	 * angleTopOffset, so a side chosen against the container height alone is short by that offset.
+	 * Above the anchor it also applies positionTopXOffset, negative by default, which lifts the card
+	 * that much higher again - so the sides cost differently and a single reserve is wrong for one
+	 * of them.
+	 */
+	#getReservedHeight(): ReservedHeight
+	{
+		return this.#cache.remember('reservedHeight', () => {
+			const angleTopOffset = Number(Popup.getOption('angleTopOffset')) || 0;
+			const positionTopXOffset = Number(Popup.getOption('positionTopXOffset')) || 0;
+
+			return {
+				bottom: PopupMaxHeight + angleTopOffset,
+				top: PopupMaxHeight + angleTopOffset - positionTopXOffset,
+			};
+		});
 	}
 
 	#getContainer(): HTMLElement
@@ -205,12 +251,13 @@ export class UserMiniProfile
 			return;
 		}
 
-		const { userId } = this.#options;
+		const { userId, openChatInNewTab = false } = this.#options;
 		const popup = this.#getPopup();
 
 		this.#app = BitrixVue.createApp(UserMiniProfileComponent, {
 			userId,
 			popup,
+			openChatInNewTab,
 		});
 
 		this.#app.mount(this.#getContainer());

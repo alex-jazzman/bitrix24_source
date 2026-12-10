@@ -3,11 +3,13 @@
  */
 jn.define('user-profile/common-tab/src/block/office/block', (require, exports, module) => {
 	const { Loc } = require('loc');
+	const { requireLazy } = require('require-lazy');
 	const { Component, Indent } = require('tokens');
 	const { BaseBlock } = require('user-profile/common-tab/src/block/base-block');
 	const { Office } = require('user-profile/common-tab/src/block/office/view');
 
 	const AVAILABLE_STATUS = 'available';
+	const OFFICE_DETAIL_EXTENSION = 'stafftrack:layout/check-in-v3/office-detail';
 
 	const TitleMessageId = {
 		OWN: 'M_PROFILE_OFFICE_TITLE_OWN',
@@ -16,7 +18,7 @@ jn.define('user-profile/common-tab/src/block/office/block', (require, exports, m
 
 	/**
 	 * @param {*} office
-	 * @returns {{ status: *, officeId: *, title: *, snapshotUrl: *, presence: * }|null}
+	 * @returns {{ status: *, officeId: *, title: *, snapshotUrl: *, address: *, presence: *, workingHours: * }|null}
 	 */
 	const readOfficeSlice = (office) => {
 		if (typeof office !== 'object' || office === null || Array.isArray(office))
@@ -24,9 +26,9 @@ jn.define('user-profile/common-tab/src/block/office/block', (require, exports, m
 			return null;
 		}
 
-		const { status, officeId, title, snapshotUrl, presence } = office;
+		const { status, officeId, title, snapshotUrl, address, presence, workingHours } = office;
 
-		return { status, officeId, title, snapshotUrl, presence };
+		return { status, officeId, title, snapshotUrl, address, presence, workingHours };
 	};
 
 	/**
@@ -34,6 +36,16 @@ jn.define('user-profile/common-tab/src/block/office/block', (require, exports, m
 	 * @returns {boolean}
 	 */
 	const hasTitle = (office) => typeof office.title === 'string' && office.title.trim() !== '';
+
+	/**
+	 * @param {{ status: *, officeId: * }|null} office
+	 * @returns {boolean}
+	 */
+	const canOpenDetail = (office) => {
+		const officeId = Number(office?.officeId);
+
+		return office?.status === AVAILABLE_STATUS && Number.isInteger(officeId) && officeId > 0;
+	};
 
 	/**
 	 * @returns {number|null}
@@ -61,20 +73,36 @@ jn.define('user-profile/common-tab/src/block/office/block', (require, exports, m
 
 	class OfficeBlock extends BaseBlock
 	{
+		#isOpening = false;
+
 		/**
-		 * @param {{ office?: Object|null, ownerId?: number|string, isEditMode?: boolean }} commonTabData
-		 * @returns {{ office: Object|null, isOwnProfile: boolean, isEditMode: boolean }}
+		 * @param {{
+		 *     office?: Object|null,
+		 *     ownerId?: number|string,
+		 *     isEditMode?: boolean,
+		 *     parentWidget?: Object,
+		 * }} commonTabData
+		 * @returns {{
+		 *     office: Object|null,
+		 *     isOwnProfile: boolean,
+		 *     isEditMode: boolean,
+		 *     parentWidget: Object|null,
+		 *     onClick: (function(): Promise<void>)|undefined,
+		 * }}
 		 */
 		prepareProps(commonTabData)
 		{
 			try
 			{
-				const { office, ownerId, isEditMode } = commonTabData ?? {};
+				const { office, ownerId, isEditMode, parentWidget } = commonTabData ?? {};
+				const slice = readOfficeSlice(office);
 
 				return {
-					office: readOfficeSlice(office),
+					office: slice,
 					isOwnProfile: isOwnProfile(ownerId),
 					isEditMode: isEditMode ?? false,
+					parentWidget: parentWidget ?? null,
+					onClick: canOpenDetail(slice) ? () => this.openOfficeDetail() : undefined,
 					...this.getWrapperOptions(),
 				};
 			}
@@ -86,6 +114,34 @@ jn.define('user-profile/common-tab/src/block/office/block', (require, exports, m
 					isEditMode: false,
 					...this.getWrapperOptions(),
 				};
+			}
+		}
+
+		async openOfficeDetail()
+		{
+			if (this.#isOpening || !canOpenDetail(this.props.office))
+			{
+				return;
+			}
+
+			this.#isOpening = true;
+
+			try
+			{
+				const extension = await requireLazy(OFFICE_DETAIL_EXTENSION);
+
+				await extension?.openOfficeDetail?.({
+					officeId: Number(this.props.office.officeId),
+					parentWidget: this.props.parentWidget ?? undefined,
+				});
+			}
+			catch
+			{
+				return;
+			}
+			finally
+			{
+				this.#isOpening = false;
 			}
 		}
 

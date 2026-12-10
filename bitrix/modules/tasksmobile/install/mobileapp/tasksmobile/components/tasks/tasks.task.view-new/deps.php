@@ -3,7 +3,7 @@
 return [
 	'extensions' => [
 		'analytics',
-		'reload/listeners',
+		'reload/listeners', // @keep
 		'tariff-plan-restriction',
 		'tasks:layout/task/view-new',
 		'utils/guid',

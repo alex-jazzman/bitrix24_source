@@ -32,6 +32,7 @@ jn.define('tasks/checklist/utils/src/open', (require, exports, module) => {
 			groupId,
 			inLayout,
 			parentWidget,
+			destroyOnClose: true,
 			diskConfig,
 			onChange: () => {
 				if (typeof onChange === 'function')
@@ -40,36 +41,52 @@ jn.define('tasks/checklist/utils/src/open', (require, exports, module) => {
 				}
 			},
 		});
+		let opened = false;
 
-		const { getDiskFolderId } = await requireLazy('tasks:disk');
-
-		if (groupId)
+		try
 		{
-			checklistController.setGroupId(groupId);
-			await getDiskFolderId(groupId).then(({ diskFolderId }) => {
-				checklistController.setDiskConfig({ folderId: diskFolderId });
-			}).catch(console.error);
-		}
+			const { getDiskFolderId } = await requireLazy('tasks:disk');
 
-		// no tree is passed - init() loads the task's checklists from V2 (tasksmobile.Checklist.get)
-		await checklistController.init();
+			if (groupId)
+			{
+				checklistController.setGroupId(groupId);
+				await getDiskFolderId(groupId).then(({ diskFolderId }) => {
+					checklistController.setDiskConfig({ folderId: diskFolderId });
+				}).catch(console.error);
+			}
 
-		const checklist = checklistController.getChecklistByServerId(checklistServerId);
+			// no tree is passed - init() loads the task's checklists from V2 (tasksmobile.Checklist.get)
+			await checklistController.init();
 
-		if (!checklist)
-		{
-			void showToast({
-				message: Loc.getMessage('TASKSMOBILE_CHECKLIST_CONTROLLER_DELETE_CHECKLIST'),
-				layoutWidget: parentWidget,
+			const checklist = checklistController.getChecklistByServerId(checklistServerId);
+
+			if (!checklist)
+			{
+				void showToast({
+					message: Loc.getMessage('TASKSMOBILE_CHECKLIST_CONTROLLER_DELETE_CHECKLIST'),
+					layoutWidget: parentWidget,
+				});
+
+				return;
+			}
+
+			await checklistController.openChecklist({
+				checklist,
+				parentWidget: checklistController.getParentWidgetByChecklistId(checklist.getId()),
 			});
-
-			return;
+			opened = true;
 		}
-
-		void checklistController.openChecklist({
-			checklist,
-			parentWidget: checklistController.getParentWidgetByChecklistId(checklist.getId()),
-		});
+		catch (error)
+		{
+			console.error(error);
+		}
+		finally
+		{
+			if (!opened)
+			{
+				checklistController.destructor();
+			}
+		}
 	};
 
 	module.exports = {

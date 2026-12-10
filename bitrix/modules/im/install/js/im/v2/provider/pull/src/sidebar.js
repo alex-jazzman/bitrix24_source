@@ -2,11 +2,16 @@ import { Type } from 'main.core';
 
 import { Core } from 'im.v2.application.core';
 import { ChatType, SidebarDetailBlock } from 'im.v2.const';
-import { PlaybackService } from 'im.v2.lib.playback';
+import { PlaybackQueue, PlaybackService } from 'im.v2.lib.playback';
 import { UserManager } from 'im.v2.lib.user';
 import { type ImModelChat, type ImModelSidebarMultidialogItem } from 'im.v2.model';
 
-import { type ChatUnreadParams, type ChatUserAddParams, type ChatUserLeaveParams } from './types/chat';
+import {
+	type ChatHistoryDeletedParams,
+	type ChatUnreadParams,
+	type ChatUserAddParams,
+	type ChatUserLeaveParams,
+} from './types/chat';
 import { type MessageChatParams, type MessageParams, type ReadMessageChatParams, type ReadMessageParams } from './types/message';
 import {
 	type AddMultidialogParams,
@@ -258,6 +263,7 @@ export class SidebarPullHandler
 	handleFileDelete(params)
 	{
 		PlaybackService.getInstanceIfCreated()?.handleFileDeleted(params.fileId);
+		PlaybackQueue.getInstanceIfCreated()?.handleFileDeleted(params.fileId);
 
 		const chatId = Type.isNumber(params.chatId) ? params.chatId : Number.parseInt(params.chatId, 10);
 		if (!this.isSidebarInited(chatId))
@@ -356,6 +362,16 @@ export class SidebarPullHandler
 	}
 	// endregion
 
+	handleChatHistoryDeletedForSelf(params: ChatHistoryDeletedParams)
+	{
+		this.#clearSidebar(params.chatId, params.lastId);
+	}
+
+	handleChatHistoryDeletedForAll(params: ChatHistoryDeletedParams)
+	{
+		this.#clearSidebar(params.chatId, params.lastId);
+	}
+
 	deleteUnreadSupportChats(params: ReadMessageChatParams | ReadMessageParams)
 	{
 		const notCounter = params.counter === 0;
@@ -415,5 +431,15 @@ export class SidebarPullHandler
 	getMembersCountFromStore(chatId: number): number
 	{
 		return this.store.getters['sidebar/members/getSize'](chatId);
+	}
+
+	// lastId is the border the server cleared up to: what hangs off a message that arrived above it
+	// stays in the panels, the way the server keeps those rows. What the panels never loaded of that
+	// remainder is newer than everything they hold, so paging further down does not reach it - the
+	// chat goes off the inited list instead, and the panels ask for their first page again.
+	#clearSidebar(chatId: number, lastId: number)
+	{
+		void this.store.dispatch('sidebar/clear', { chatId, lastId });
+		void this.store.dispatch('sidebar/resetInited', chatId);
 	}
 }

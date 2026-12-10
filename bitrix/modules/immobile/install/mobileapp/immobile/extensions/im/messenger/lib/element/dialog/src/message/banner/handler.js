@@ -4,6 +4,7 @@
 jn.define('im/messenger/lib/element/dialog/message/banner/handler', (require, exports, module) => {
 	const { EventType } = require('im/messenger/const');
 	const { Logger } = require('im/messenger/lib/logger');
+	const { Notification } = require('im/messenger/lib/ui/notification');
 	const { CustomMessageHandler } = require('im/messenger/lib/element/dialog/message/custom/handler');
 	const { BannerMessageConfiguration } = require('im/messenger/lib/element/dialog/message/banner/configuration');
 	const { ButtonId } = require('im/messenger/lib/element/dialog/message/banner/const/type');
@@ -45,9 +46,9 @@ jn.define('im/messenger/lib/element/dialog/message/banner/handler', (require, ex
 		/**
 		 * @param message
 		 * @param {string | number} buttonId
-		 * @return {void}
+		 * @return {Promise<void>}
 		 */
-		messageBannerButtonTap(message, buttonId)
+		async messageBannerButtonTap(message, buttonId)
 		{
 			Logger.log(`${this.constructor.name}.messageBannerButtonTap message:`, message, buttonId);
 			const messageId = message.id;
@@ -57,14 +58,26 @@ jn.define('im/messenger/lib/element/dialog/message/banner/handler', (require, ex
 				const metaData = this.getMetaData(configuration, buttonId);
 
 				const callback = metaData.buttons?.find((button) => button.id === buttonId)?.callback;
-				if (callback)
+				if (!callback)
 				{
-					callback({ dialogLocator: this.dialogLocator, messageData: configuration.getMessage() });
+					return;
+				}
+
+				// a callback that answers false did nothing: without a word about it the tap looks
+				// to the user like a button that simply does not work
+				const handled = await callback({
+					dialogLocator: this.dialogLocator,
+					messageData: configuration.getMessage(),
+				});
+				if (handled === false)
+				{
+					Notification.showErrorToast();
 				}
 			}
 			catch (error)
 			{
 				Logger.error(`${this.constructor.name}.messageBannerButtonTap error`, error);
+				Notification.showErrorToast();
 			}
 		}
 

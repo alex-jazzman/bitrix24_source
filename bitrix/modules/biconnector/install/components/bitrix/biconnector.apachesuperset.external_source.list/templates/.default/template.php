@@ -18,7 +18,9 @@ Extension::load([
 	'biconnector.grid',
 	'biconnector.grid.editable-columns',
 	'biconnector.apache-superset-analytics',
+	'biconnector.dialog-a11y',
 	'biconnector.error-message',
+	'biconnector.focus-keeper',
 	'ui.dialogs.messagebox',
 	'ui.hint',
 	'ui.notification',
@@ -44,7 +46,7 @@ if (!empty($arResult['ERROR_MESSAGE']))
 if ($arResult['ENABLED_TRACKING_SOURCE_DATASET_INFO'])
 {
 ?>
-	<div class='ui-alert ui-alert-primary ui-alert-icon-info'>
+	<div class='ui-alert ui-alert-primary ui-alert-icon-info biconnector-source-tracking-alert'>
 		<span class='ui-alert-message'><?= Loc::getMessage('BICONNECTOR_SUPERSET_EXTERNAL_SOURCE_GRID_TRACKING_SOURCE_DATASET_INFO_MSGVER_1') ?></span>
 	</div>
 <?php

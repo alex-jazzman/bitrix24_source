@@ -19,6 +19,7 @@ return [
 	],
 	'bundle' => [
 		'./src/is-room-closed-error',
+		'./src/should-defer-active-call-init',
 	],
 	'components' => []
 ];

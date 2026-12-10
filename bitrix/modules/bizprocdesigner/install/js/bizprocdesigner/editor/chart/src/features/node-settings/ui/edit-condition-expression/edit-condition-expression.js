@@ -1,24 +1,24 @@
 import { Type } from 'main.core';
 import { MenuManager } from 'main.popup';
 import { mapState, mapActions } from 'ui.vue3.pinia';
+
 import { diagramStore } from '../../../../entities/blocks';
 import { ValueSelector } from '../../../../entities/common-node-settings';
-import { BLOCK_TYPES } from '../../../../shared/constants';
-import type { Block } from '../../../../shared/types';
-// eslint-disable-next-line no-unused-vars
-import type { ConditionConstruction, ConditionExpressionField } from '../../../../entities/node-settings';
+import { type Block } from '../../../../shared/types';
+
 import { useLoc } from '../../../../shared/composables';
 
 import {
 	useNodeSettingsStore,
 	CONSTRUCTION_OPERATORS,
 	UnresolvedFieldHint,
+	conditionDocumentReadContext,
 	evaluateConditionExpressionFieldTitle,
 	getConditionFieldTitleSignature,
 	getConnectedBlocksContextForConstruction,
 	getFixedDocumentType,
 	getVisibleConditionFieldUnresolvedReason,
-	resolveRuleCollection,
+	resolveRuleCollection, type ConditionExpressionField,
 } from '../../../../entities/node-settings';
 import { ConditionValueControl } from './condition-value-control';
 import { OperatorPhraseCodes, OperatorRequiresValue } from './const';
@@ -81,7 +81,7 @@ export const EditConditionExpression = {
 	},
 	computed:
 	{
-		...mapState(useNodeSettingsStore, ['nodeSettings', 'block', 'currentRule']),
+		...mapState(useNodeSettingsStore, ['nodeSettings', 'block', 'currentRule', 'conditionDocumentType']),
 		...mapState(diagramStore, { workflowDocumentType: 'documentType' }),
 		/** Rule this condition works on: the one of its own row, or the single rule the panel shows. */
 		targetRulePort(): Object | null
@@ -126,23 +126,15 @@ export const EditConditionExpression = {
 		{
 			return getFixedDocumentType(this.nodeSettings);
 		},
+		/**
+		 * Type the value control of the condition is built for. The document of the condition is the
+		 * closest answer, and the chain behind it stays as it was: a node publishing a type of its own
+		 * keeps its value control built against that type, and the document of the template answers for
+		 * everyone else.
+		 */
 		effectiveDocumentType(): Array<string>
 		{
-			return this.fixedDocumentType ?? this.workflowDocumentType;
-		},
-		/**
-		 * Document the `Document` object of this condition addresses at runtime, or null when the node
-		 * addresses none and the source must not be offered.
-		 * A trigger is the one node whose condition is decided before the process starts, on a stub
-		 * workflow bound to the document of the event (ApplyRulesChecker::checkNodeCondition), so
-		 * `Document` there means exactly the document type the node publishes. Every other node has its
-		 * condition decided on the workflow itself (CBPWorkflow::isNodeConditionMet), where `Document` is
-		 * the document of the template and not the fixed type of the node, so offering the fields of that
-		 * type would build a condition read against another document.
-		 */
-		conditionDocumentType(): Array<string> | null
-		{
-			return this.block?.type === BLOCK_TYPES.TRIGGER ? this.fixedDocumentType : null;
+			return this.conditionDocumentType ?? this.fixedDocumentType ?? this.workflowDocumentType;
 		},
 		fieldProperty(): Object | null
 		{
@@ -156,6 +148,7 @@ export const EditConditionExpression = {
 			{
 				result.Options = this.selectedField.options;
 			}
+
 			if (this.selectedField.settings)
 			{
 				result.Settings = this.selectedField.settings;
@@ -271,7 +264,11 @@ export const EditConditionExpression = {
 	},
 	methods:
 	{
-		...mapActions(useNodeSettingsStore, ['changeRuleExpression']),
+		...mapActions(useNodeSettingsStore, [
+			'changeRuleExpression',
+			'ensureConditionDocumentType',
+			'flushBaseSettingsForm',
+		]),
 		rebuildFieldTitle(): void
 		{
 			const field = this.selectedField;
@@ -299,9 +296,7 @@ export const EditConditionExpression = {
 			return getVisibleConditionFieldUnresolvedReason(unresolved, {
 				field,
 				nodeSettings: this.nodeSettings,
-				// The very type the caption was built against: a condition of a trigger reads the fields of the
-				// document the node fixed, so a key absent from them names a field of that document that is gone.
-				documentType: this.conditionDocumentType,
+				...conditionDocumentReadContext(this.conditionDocumentType),
 			});
 		},
 		// Fields of a document arrive after a request: a field replaced meanwhile and a component
@@ -353,14 +348,29 @@ export const EditConditionExpression = {
 
 			return Type.isNil(value) ? '' : String(value);
 		},
-		onShowFieldChooseMenu(event: Event): void
+		async onShowFieldChooseMenu(event: Event): Promise<void>
 		{
+			// A document picked a moment ago may still live in the settings form alone, which commits with
+			// a debounce. The flush hands that pick over, and the wait keeps the selector from opening on
+			// the sources of the previous document.
+			this.flushBaseSettingsForm();
+			await this.ensureConditionDocumentType();
+			// The answer this very wait is for takes the conditions of the node down when the document has
+			// changed (deleteConditionConstructions), the row of this one included. A selector built past
+			// that binds to a detached node, and the field picked in it goes into a construction the node
+			// no longer holds.
+			if (this.isUnmounted)
+			{
+				return;
+			}
+
 			const fieldSelector = new FieldSelector(
 				this.block,
 				this.targetRulePortId,
 				this.connectedBlocks,
 				this.conditionDocumentType,
 				this.selectedField,
+				this.connectedBlocksContext.sourceContext,
 			);
 
 			void fieldSelector.show(event.target).then((field: ConditionExpressionField) => {
@@ -379,6 +389,8 @@ export const EditConditionExpression = {
 				this.block,
 				this.targetRulePortId,
 				this.connectedBlocks,
+				undefined,
+				this.connectedBlocksContext.sourceContext,
 			);
 			void valueSelector.show(event.target).then((value: string) => {
 				this.selectedValue += value;

@@ -3,7 +3,7 @@
 return [
 	'extensions' => [
 		'tokens',
-		'assets/icons',
+		'assets/icons/reaction',
 		'utils/url',
 		'utils/validation',
 	],

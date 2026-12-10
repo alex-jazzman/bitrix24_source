@@ -1,5 +1,10 @@
 import { BaseEvent, EventEmitter } from "main.core.events";
 
+export function getCountersContextKey(name, selectedDirectory, activeSection)
+{
+	return `${name}:${selectedDirectory ?? ''}:${activeSection ?? ''}`;
+}
+
 export class Counters
 {
 	cachedCounters = [];
@@ -101,6 +106,11 @@ export class Counters
 		return this.#name;
 	}
 
+	getContextKey()
+	{
+		return getCountersContextKey(this.getName(), this.selectedDirectory, this.activeSection);
+	}
+
 	setHiddenCountersForTotalCounter(counterNames)
 	{
 		for (let counter of counterNames)
@@ -149,7 +159,7 @@ export class Counters
 		return this.counters[name];
 	}
 
-	addCounters(counters)
+	addCounters(counters, options = {})
 	{
 		this.cacheCounters();
 
@@ -175,13 +185,13 @@ export class Counters
 
 		}
 
-		this.sendCounterUpdateEvent(resultCounters);
+		this.sendCounterUpdateEvent(resultCounters, options);
 	}
 
 	/*Set counters as when adding. Old counters with different names are retained*/
-	setCounters(counters)
+	setCounters(counters, options = {})
 	{
-		this.addCounters(counters);
+		this.addCounters(counters, options);
 	}
 
 	isExists(name)
@@ -292,7 +302,7 @@ export class Counters
 		this.sendCounterUpdateEvent(resultCounters);
 	}
 
-	sendCounterUpdateEvent(counters)
+	sendCounterUpdateEvent(counters, options = {})
 	{
 		if(counters === undefined)
 		{
@@ -314,6 +324,8 @@ export class Counters
 				// read here rather than at the call, so every update carries the current section state
 				sections: this.sectionCounters,
 				activeSection: this.activeSection,
+				source: options.source,
+				contextKey: this.getContextKey(),
 			}
 		});
 

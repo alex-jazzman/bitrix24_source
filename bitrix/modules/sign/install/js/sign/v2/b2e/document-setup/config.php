@@ -35,6 +35,8 @@ return [
 		'sign.v2.helper',
 		'sign.v2.sign-settings',
 		'sign.v2.ui.notice',
+		'ui.a11y',
+		'ui.buttons',
 		'ui.uploader.core',
 	],
 	'settings' => [

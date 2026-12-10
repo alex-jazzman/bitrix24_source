@@ -236,6 +236,14 @@ if($diskEnabled)
 	$arDefaultUrlTemplates404["user_disk_help"] = "user/#user_id#/disk/help";
 	$arDefaultUrlTemplates404["user_disk_volume"] = "user/#user_id#/disk/volume/#ACTION#";
 
+	// Restrictions of the Disk are portal-wide administration, and the section is reached from the
+	// settings menu of any Disk. It is offered under the same check its own page uses, so an
+	// address that resolves is an address that answers.
+	if (\Bitrix\Main\Engine\CurrentUser::get()->isAdmin())
+	{
+		$arDefaultUrlTemplates404["user_disk_restrictions"] = "user/#user_id#/disk/restrictions/";
+	}
+
 	if (\Bitrix\Main\Config\Option::get('disk', 'documents_enabled', 'N') === 'Y')
 	{
 		$arDefaultUrlTemplates404["user_disk_all"] = "user/#user_id#/disk/all/";

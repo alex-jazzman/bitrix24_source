@@ -1,5 +1,5 @@
 <?php
-$MESS["FPCA_COMMUNICATION_ETIQUETTE_DESCRIPTION"] = "Following communication etiquette in any call, inbound or outbound, with a new or an existing customer. The goal is to greet the customer in a friendly manner and introduce yourself, listen carefully without interrupting, speak politely and avoid inappropriate language, and thank the customer for their time. Suitable for any call that has no specific business focus.";
+$MESS["FPCA_COMMUNICATION_ETIQUETTE_DESCRIPTION"] = "Following communication style in any call, inbound or outbound, with a new or an existing customer. The goal is to greet the customer in a friendly manner and introduce yourself, listen carefully without interrupting, speak politely and avoid inappropriate language, and thank the customer for their time. Suitable for any call that has no specific business focus.";
 $MESS["FPCA_COMMUNICATION_ETIQUETTE_GIST"] = "Start the conversation with a friendly greeting and introduce yourself
 Listen to the client attentively
 Do not interrupt

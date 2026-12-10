@@ -36,5 +36,6 @@ $arActivityDescription = (new ActivityDescription(
 	])
 	->setColorIndex(ActivityColorIndex::ORANGE->value)
 	->setIcon(Outline::PERSON_SEARCH->name)
+	->set('NODE_DESCRIPTION', Loc::getMessage('BPGUA_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;

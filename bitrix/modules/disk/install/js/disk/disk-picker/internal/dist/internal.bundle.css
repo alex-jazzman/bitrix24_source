@@ -195,6 +195,157 @@
 	}
 }
 
+/* The icon holds the size it was asked for and never gives it up: as a flex item next to a
+   name it defaults to yielding, so a long file name squeezed the thumbnail out of square. */
+.disk-picker-disk-icon {
+	position: relative;
+	flex: none;
+	overflow: hidden;
+}
+
+.disk-picker-disk-icon__preview {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: var(--ui-border-radius-xs);
+	object-fit: cover;
+}
+
+/* Where the thumbnail is the subject rather than a marker beside a name, it is shown whole
+   and sized to its own proportion: filling the square would crop the picture, which is right
+   for a 24px row icon and wrong for a card the size of a preview. Sizing the element to the
+   picture also gives the corner something to follow — set on a box wider than the image, a
+   radius rounds the empty margins instead.
+
+   The rule hangs on the surrounding block and not on a modifier of this component: the
+   vanilla icon rebuilds the node it is rendered into, so a class handed down from the Vue
+   wrapper does not survive on the root. */
+.disk-picker-preview-panel__fan .disk-picker-disk-icon__preview {
+	width: auto;
+	height: auto;
+	max-width: 100%;
+	max-height: 100%;
+	margin: auto;
+	border-radius: var(--ui-border-radius-sm);
+}
+
+/* The placeholder covers the tile whole, over the type glyph beneath it. */
+.disk-picker-disk-icon__placeholder {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+}
+
+/* Wherever a thumbnail arrives it is the whole of the icon, and the type glyph beneath it
+   steps aside: the image has corners of its own and does not cover the square edge to edge, so
+   the glyph showed through the rounding — and in the preview panel, where the picture is fitted
+   to its own proportion, through the margins as well. */
+.disk-picker-disk-icon.--with-preview > *:not(.disk-picker-disk-icon__preview) {
+	visibility: hidden;
+}
+
+/* The outline frames a thumbnail cropped to a square, where it reads as the card's edge. A
+   fitted picture ends wherever its proportion ends, so the ring no longer follows anything
+   and hangs around the empty box instead. */
+.disk-picker-preview-panel__fan .disk-picker-disk-icon.--with-preview::after {
+	display: none;
+}
+
+/* The outline belongs to the thumbnail only, never to a type glyph, so the wrapper carries
+   the --with-preview flag set alongside the image. An image is a replaced element and grows
+   no pseudo-elements of its own, hence the ring on the wrapper: gradient over the fill,
+   middle cut out by a mask. border-image would not follow the 6px corners. */
+.disk-picker-disk-icon.--with-preview::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	padding: var(--ui-border-width-thin);
+	border-radius: var(--ui-border-radius-xs);
+	background: linear-gradient(
+		140deg,
+		var(--ui-color-base-7) 0%,
+		transparent 50%,
+		var(--ui-color-base-7) 100%
+	);
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	        mask-composite: exclude;
+	pointer-events: none;
+}
+
+.disk-picker-empty-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-sm);
+	height: 100%;
+	padding: var(--ui-space-inset-2xl) var(--ui-space-inset-lg);
+	text-align: center;
+	color: var(--ui-color-base-2);
+}
+
+/* The glyph is a mask over `background`, so its shade comes from the icon set's own variable
+   — a plain `color` never reached it, and the mark stayed near-black on the blue glass. */
+.disk-picker-empty-state__icon {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+/* Module artwork instead of a glyph: the design system carries no three-dimensional set,
+   so the asset is ours and each variant names its own file. */
+.disk-picker-empty-state__graphic {
+	flex: none;
+	width: 100px;
+	height: 100px;
+}
+
+.disk-picker-empty-state__graphic.--folder {
+	background: url("images/image/blue-folder.webp") center / contain no-repeat;
+}
+
+.disk-picker-empty-state__graphic.--no-file {
+	background: url("images/image/no-file.webp") center / contain no-repeat;
+}
+
+.disk-picker-empty-state__graphic.--no-results {
+	background: url("data:image/webp;base64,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") center / contain no-repeat;
+}
+
+.disk-picker-empty-state__title {
+	color: var(--ui-color-base-1);
+}
+
+/* The action is a design-system button now: as a bare link in the accent blue it all but
+   vanished against the blue glass behind it. The component brings its own fill, states and
+   focus ring, so nothing is styled here beyond keeping it from stretching. */
+.disk-picker-empty-state__action {
+	flex: none;
+}
+
+/* The same box the loaded row has: 8 of inset around a 24 icon makes the 40 of height, and
+   the gap below is the row advance the virtual scroll counts. Keeping them equal is what stops
+   the list from shifting when the rows it stands for take its place. */
+.disk-picker-item-row-skeleton {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	flex-shrink: 0;
+	width: 100%;
+	margin-bottom: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-lg);
+	/* The loaded row carries no fill either: while the list is on the way, the placeholders
+	   inside the box are the only thing that shows. */
+	background: none;
+}
+
 /* The same side inset the list has, so the placeholders start where the rows and the group
    labels will: in the loaded dialog that inset lives on the scrolling item-browser, which the
    skeleton does not render. */
@@ -315,7 +466,7 @@
 	/* The picture and the tint over it are laid by the layer below, which can be blurred; this
 	   sweep is what shows on a portal whose theme carries no picture at all. It repeats the
 	   tint's own hues, so a portal without a picture reads as the same surface. */
-	background-image: linear-gradient(291deg, rgba(12, 36, 120, 0.5) 15.73%, rgba(26, 58, 140, 0.5) 97.4%);
+	background-image: linear-gradient(291deg, var(--ui-color-raw-bg-027-a8, rgba(12, 36, 120, 0.5)) 15.73%, var(--ui-color-raw-bg-138-a8, rgba(26, 58, 140, 0.5)) 97.4%);
 	overflow: hidden;
 }
 
@@ -333,7 +484,7 @@
 	   background of its own element, so a tint left on the shell would have ended up under the
 	   picture rather than over it. Blurring it costs nothing — it is a flat sweep. */
 	background-image:
-		linear-gradient(291deg, rgba(12, 36, 120, 0.55) 15.73%, rgba(26, 58, 140, 0.55) 97.4%),
+		linear-gradient(291deg, var(--ui-color-raw-bg-027-a8, rgba(12, 36, 120, 0.55)) 15.73%, var(--ui-color-raw-bg-138-a8, rgba(26, 58, 140, 0.55)) 97.4%),
 		var(--disk-picker-ground);
 	background-size: auto, cover;
 	background-position: 0 0, center;
@@ -1239,6 +1390,13 @@
 	padding-top: 0;
 }
 
+/* An error or an empty state has no head to carry that air, so it takes the inset back itself:
+   without it the state, centred in the content height, moved by half an inset on every switch
+   of the view. */
+.disk-picker-item-browser.--table > .disk-picker-empty-state {
+	margin-top: var(--ui-space-inset-sm);
+}
+
 /* A change of disk, of folder or of view replaces everything on screen at once, and the swap
    is what the eye follows: the rows arrive one after another, each growing the last fraction
    into its place. The travel is on the rows and never on the box around them — that box is the
@@ -1252,7 +1410,12 @@
 
    The stagger is short and capped: eight steps of 30ms, after which every remaining row uses
    the last delay. A list of forty rows must not take a second to settle, and beyond the first
-   screenful the delay would only be waiting. */
+   screenful the delay would only be waiting.
+
+   The nodes that travel are the nodes of the window: the direct children of the box and the rows
+   inside a group list, never the list itself. A list exists for the accessibility tree only, so
+   each node keeps the step of its position in the flat layout the box had before the lists
+   wrapped the rows; the template passes it as --disk-picker-stagger-step. */
 @keyframes disk-picker-content-in {
 	from {
 		opacity: 0;
@@ -1265,13 +1428,18 @@
 	}
 }
 
-.disk-picker-item-browser.--switching > *:not(.disk-picker-item-browser__status) {
+.disk-picker-item-browser.--switching > *:not(
+	.disk-picker-item-browser__status,
+	.disk-picker-item-browser__group-list
+),
+.disk-picker-item-browser.--switching .disk-picker-item-browser__group-list > * {
 	animation: disk-picker-content-in var(--disk-picker-duration-swap) var(--disk-picker-ease) both;
+	animation-delay: calc(var(--disk-picker-stagger-step, 0) * 30ms);
 }
 
 /* The table is a single child of the box, so the stagger has to reach inside it and take the
-   rows themselves; the list has its rows as children already. Both are driven by the same
-   keyframes and the same delays below.
+   rows themselves; the rows of the list carry their step. Both are driven by the same
+   keyframes and the same steps of 30ms below.
 
    The delays count positions among siblings, and the table puts a spacer row before the first
    visible one once the list has been scrolled. That spacer never exists while this animation
@@ -1280,21 +1448,13 @@
 	animation: disk-picker-content-in var(--disk-picker-duration-swap) var(--disk-picker-ease) both;
 }
 
-.disk-picker-item-browser.--switching > *:nth-child(2),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(1) { animation-delay: 0ms; }
-.disk-picker-item-browser.--switching > *:nth-child(3),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(2) { animation-delay: 30ms; }
-.disk-picker-item-browser.--switching > *:nth-child(4),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(3) { animation-delay: 60ms; }
-.disk-picker-item-browser.--switching > *:nth-child(5),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(4) { animation-delay: 90ms; }
-.disk-picker-item-browser.--switching > *:nth-child(6),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(5) { animation-delay: 120ms; }
-.disk-picker-item-browser.--switching > *:nth-child(7),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(6) { animation-delay: 150ms; }
-.disk-picker-item-browser.--switching > *:nth-child(8),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(7) { animation-delay: 180ms; }
-.disk-picker-item-browser.--switching > *:nth-child(n + 9),
 .disk-picker-item-browser.--switching .disk-picker-item-table__row:nth-child(n + 8) { animation-delay: 210ms; }
 
 /* A step along the path has a direction, and the rows come from the side it points to: into a
@@ -1325,25 +1485,43 @@
 	}
 }
 
-.disk-picker-item-browser.--switch-forward > *:not(.disk-picker-item-browser__status),
+.disk-picker-item-browser.--switch-forward > *:not(
+	.disk-picker-item-browser__status,
+	.disk-picker-item-browser__group-list
+),
+.disk-picker-item-browser.--switch-forward .disk-picker-item-browser__group-list > *,
 .disk-picker-item-browser.--switch-forward .disk-picker-item-table__row {
 	animation-name: disk-picker-content-in-forward;
 }
 
-.disk-picker-item-browser.--switch-back > *:not(.disk-picker-item-browser__status),
+.disk-picker-item-browser.--switch-back > *:not(
+	.disk-picker-item-browser__status,
+	.disk-picker-item-browser__group-list
+),
+.disk-picker-item-browser.--switch-back .disk-picker-item-browser__group-list > *,
 .disk-picker-item-browser.--switch-back .disk-picker-item-table__row {
 	animation-name: disk-picker-content-in-back;
 }
 
-/* The swap still happens, it simply arrives without the motion. */
+/* The swap still happens, it simply arrives without the motion. The selectors are the animated
+   ones, so the reset outweighs both the entrance and its direction. */
 @media (prefers-reduced-motion: reduce) {
-	.disk-picker-item-browser.--switching > *,
+	.disk-picker-item-browser.--switching > *:not(
+		.disk-picker-item-browser__status,
+		.disk-picker-item-browser__group-list
+	),
+	.disk-picker-item-browser.--switching .disk-picker-item-browser__group-list > *,
 	.disk-picker-item-browser.--switching .disk-picker-item-table__row {
 		animation: none;
 	}
 }
 
-.disk-picker-item-browser.--navigation-blocked > :not(.disk-picker-item-browser__status, .disk-picker-item-browser__loading-overlay) {
+.disk-picker-item-browser.--navigation-blocked > :not(
+	.disk-picker-item-browser__status,
+	.disk-picker-item-browser__loading-overlay,
+	.disk-picker-item-browser__group-list
+),
+.disk-picker-item-browser.--navigation-blocked .disk-picker-item-browser__group-list > * {
 	opacity: 0.7;
 	pointer-events: none;
 }
@@ -1426,74 +1604,6 @@
 .disk-picker-item-browser:focus-visible {
 	outline: 2px solid var(--ui-color-accent-main-primary);
 	outline-offset: -2px;
-}
-
-/* The same box the loaded row has: 8 of inset around a 24 icon makes the 40 of height, and
-   the gap below is the row advance the virtual scroll counts. Keeping them equal is what stops
-   the list from shifting when the rows it stands for take its place. */
-.disk-picker-item-row-skeleton {
-	box-sizing: border-box;
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	gap: var(--ui-space-inline-xs);
-	flex-shrink: 0;
-	width: 100%;
-	margin-bottom: var(--ui-space-stack-xs);
-	padding: var(--ui-space-inset-xs);
-	border-radius: var(--ui-border-radius-lg);
-	/* The loaded row carries no fill either: while the list is on the way, the placeholders
-	   inside the box are the only thing that shows. */
-	background: none;
-}
-
-.disk-picker-empty-state {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: var(--ui-space-inline-sm);
-	height: 100%;
-	padding: var(--ui-space-inset-2xl) var(--ui-space-inset-lg);
-	text-align: center;
-	color: var(--ui-color-base-2);
-}
-
-/* The glyph is a mask over `background`, so its shade comes from the icon set's own variable
-   — a plain `color` never reached it, and the mark stayed near-black on the blue glass. */
-.disk-picker-empty-state__icon {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
-}
-
-/* Module artwork instead of a glyph: the design system carries no three-dimensional set,
-   so the asset is ours and each variant names its own file. */
-.disk-picker-empty-state__graphic {
-	flex: none;
-	width: 100px;
-	height: 100px;
-}
-
-.disk-picker-empty-state__graphic.--folder {
-	background: url("images/image/blue-folder.webp") center / contain no-repeat;
-}
-
-.disk-picker-empty-state__graphic.--no-file {
-	background: url("images/image/no-file.webp") center / contain no-repeat;
-}
-
-.disk-picker-empty-state__graphic.--no-results {
-	background: url("data:image/webp;base64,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") center / contain no-repeat;
-}
-
-.disk-picker-empty-state__title {
-	color: var(--ui-color-base-1);
-}
-
-/* The action is a design-system button now: as a bare link in the accent blue it all but
-   vanished against the blue glass behind it. The component brings its own fill, states and
-   focus ring, so nothing is styled here beyond keeping it from stretching. */
-.disk-picker-empty-state__action {
-	flex: none;
 }
 
 /* A button takes no button inside it: the row and the preview eye are siblings in this
@@ -1618,89 +1728,6 @@
 		animation: none;
 		transition: background-color var(--disk-picker-duration-state) ease;
 	}
-}
-
-/* The icon holds the size it was asked for and never gives it up: as a flex item next to a
-   name it defaults to yielding, so a long file name squeezed the thumbnail out of square. */
-.disk-picker-disk-icon {
-	position: relative;
-	flex: none;
-	overflow: hidden;
-}
-
-.disk-picker-disk-icon__preview {
-	position: absolute;
-	inset: 0;
-	display: block;
-	width: 100%;
-	height: 100%;
-	border-radius: var(--ui-border-radius-xs);
-	object-fit: cover;
-}
-
-/* Where the thumbnail is the subject rather than a marker beside a name, it is shown whole
-   and sized to its own proportion: filling the square would crop the picture, which is right
-   for a 24px row icon and wrong for a card the size of a preview. Sizing the element to the
-   picture also gives the corner something to follow — set on a box wider than the image, a
-   radius rounds the empty margins instead.
-
-   The rule hangs on the surrounding block and not on a modifier of this component: the
-   vanilla icon rebuilds the node it is rendered into, so a class handed down from the Vue
-   wrapper does not survive on the root. */
-.disk-picker-preview-panel__fan .disk-picker-disk-icon__preview {
-	width: auto;
-	height: auto;
-	max-width: 100%;
-	max-height: 100%;
-	margin: auto;
-	border-radius: var(--ui-border-radius-sm);
-}
-
-/* The placeholder covers the tile whole, over the type glyph beneath it. */
-.disk-picker-disk-icon__placeholder {
-	position: absolute;
-	inset: 0;
-	z-index: 1;
-}
-
-/* Wherever a thumbnail arrives it is the whole of the icon, and the type glyph beneath it
-   steps aside: the image has corners of its own and does not cover the square edge to edge, so
-   the glyph showed through the rounding — and in the preview panel, where the picture is fitted
-   to its own proportion, through the margins as well. */
-.disk-picker-disk-icon.--with-preview > *:not(.disk-picker-disk-icon__preview) {
-	visibility: hidden;
-}
-
-/* The outline frames a thumbnail cropped to a square, where it reads as the card's edge. A
-   fitted picture ends wherever its proportion ends, so the ring no longer follows anything
-   and hangs around the empty box instead. */
-.disk-picker-preview-panel__fan .disk-picker-disk-icon.--with-preview::after {
-	display: none;
-}
-
-/* The outline belongs to the thumbnail only, never to a type glyph, so the wrapper carries
-   the --with-preview flag set alongside the image. An image is a replaced element and grows
-   no pseudo-elements of its own, hence the ring on the wrapper: gradient over the fill,
-   middle cut out by a mask. border-image would not follow the 6px corners. */
-.disk-picker-disk-icon.--with-preview::after {
-	content: '';
-	position: absolute;
-	inset: 0;
-	padding: var(--ui-border-width-thin);
-	border-radius: var(--ui-border-radius-xs);
-	background: linear-gradient(
-		140deg,
-		var(--ui-color-base-7) 0%,
-		transparent 50%,
-		var(--ui-color-base-7) 100%
-	);
-	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-	-webkit-mask-composite: xor;
-	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-	        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-	-webkit-mask-composite: xor;
-	        mask-composite: exclude;
-	pointer-events: none;
 }
 
 /* The wrapper is what the hosts lay out and what carries the hint: the design-system
@@ -1960,6 +1987,50 @@
 .disk-picker-item-table__head .disk-picker-item-table__cell {
 	padding-top: var(--ui-space-inset-md);
 	background: none;
+}
+
+/* A sortable header is a bare native button around the label: it keeps the look of the plain
+   header and only the pointer and the focus ring tell it apart. */
+.disk-picker-item-table__sort {
+	display: inline-flex;
+	align-items: center;
+	max-width: 100%;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.disk-picker-item-table__sort:focus {
+	outline: none;
+}
+
+.disk-picker-item-table__sort:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/* The chevron keeps its place while hidden, so the label never moves when it shows. An inactive
+   column reveals the direction of its first click on hover only, not on keyboard focus: the
+   direction is already told by aria-sort. */
+.disk-picker-item-table__sort-chevron {
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+	--ui-icon-set__icon-size: var(--ui-size-md);
+	flex-shrink: 0;
+	visibility: hidden;
+	/* Centred in the box, the glyph reads a pixel high against the label. A transform moves it
+	   without touching the layout, so the label and the row stay where they are. */
+	transform: translateY(1px);
+}
+
+.disk-picker-item-table__sort-chevron.--active,
+.disk-picker-item-table__sort:hover .disk-picker-item-table__sort-chevron {
+	visibility: visible;
 }
 
 .disk-picker-preview-panel {

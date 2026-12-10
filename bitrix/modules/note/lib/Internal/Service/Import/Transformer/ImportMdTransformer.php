@@ -36,6 +36,16 @@ abstract class ImportMdTransformer
 	}
 
 	/**
+	 * Whether an attachment the chain could not resolve still leaves the document a working link
+	 * ({@see unwrapUnresolvedAttachments()}) - an expected outcome rather than a lost file, so the
+	 * attachment steps count it as done and keep it out of the error report.
+	 */
+	public function isFallbackLink(string $attachmentId): bool
+	{
+		return false;
+	}
+
+	/**
 	 * Extracts all attachment IDs from markdown text.
 	 *
 	 * @return string[]
@@ -73,7 +83,7 @@ abstract class ImportMdTransformer
 	}
 
 	/**
-	 * Replaces attachment URLs with enriched asset syntax using pre-downloaded file data.
+	 * Replaces attachment URLs with asset tokens `[[image fileId=N]]` using pre-downloaded file data.
 	 *
 	 * @param string $markdown Source markdown
 	 * @param int $documentId Bitrix document ID
@@ -83,17 +93,9 @@ abstract class ImportMdTransformer
 	{
 		$fileIds = [];
 
-		// Assets that sit inside a markdown table row must render *inline in their cell*: the note
-		// editor stores in-cell attachments as `![](type){type=.. fileId=.. documentId=.. ..}`
-		// (enriched-asset-parser.js parseEnrichedAssetCell). The block `[[image fileId=N]]` token
-		// used everywhere else would be pulled to column 0 by splitInlineAssets() below and shatter
-		// the row, so table-row placeholders are rewritten to the enriched inline form up front.
-		// Their rewritten URL is no longer a landing/api placeholder, so the main pass skips them.
-		$markdown = $this->enrichTableRowAssets($markdown, $documentId, $attachmentFileMap, $fileIds);
-
 		$result = preg_replace_callback(
 			$this->getPattern(),
-			function (array $matches) use ($documentId, $attachmentFileMap, &$fileIds): string {
+			function (array $matches) use ($attachmentFileMap, &$fileIds): string {
 				$attachmentId = $this->attachmentKey($matches);
 				if ($attachmentId === '' || !isset($attachmentFileMap[$attachmentId]))
 				{
@@ -114,107 +116,6 @@ abstract class ImportMdTransformer
 		$result = $this->splitInlineAssets($result ?? $markdown);
 
 		return new TransformResult($result, array_unique($fileIds));
-	}
-
-	/**
-	 * Rewrites attachment placeholders that sit inside a GFM table row to the enriched inline asset
-	 * syntax the note editor uses for in-cell attachments (enriched-asset-parser.js). Only bordered
-	 * rows (`| ... |`) are touched: both the card table and real landing tables render that way, while
-	 * prose with a stray pipe does not, and the block asset token would otherwise be lifted out of
-	 * the row by {@see splitInlineAssets()} and break the table. Non-table markdown is untouched.
-	 *
-	 * @param array<string, array{fileId: int, name: string, size: int, mimeType: string}> $attachmentFileMap
-	 * @param int[] $fileIds collected file ids, by reference - same contract as {@see transform()}
-	 */
-	private function enrichTableRowAssets(
-		string $markdown,
-		int $documentId,
-		array $attachmentFileMap,
-		array &$fileIds,
-	): string
-	{
-		if ($markdown === '' || !str_contains($markdown, '|'))
-		{
-			return $markdown;
-		}
-
-		$lines = explode("\n", $markdown);
-		foreach ($lines as $index => $line)
-		{
-			// Bordered GFM row: up to 3 leading spaces, a leading `|`, and a trailing `|`.
-			if (!preg_match('/^ {0,3}\|.*\|[ \t]*$/', $line))
-			{
-				continue;
-			}
-
-			$lines[$index] = preg_replace_callback(
-				$this->getPattern(),
-				function (array $matches) use ($documentId, $attachmentFileMap, &$fileIds): string {
-					$attachmentId = $this->attachmentKey($matches);
-					if ($attachmentId === '' || !isset($attachmentFileMap[$attachmentId]))
-					{
-						return $matches[0];
-					}
-
-					$file = $attachmentFileMap[$attachmentId];
-					$fileIds[] = $file['fileId'];
-
-					return $this->buildInlineAsset($this->resolveType($file['mimeType']), $file, $documentId);
-				},
-				$line,
-			);
-		}
-
-		return implode("\n", $lines);
-	}
-
-	/**
-	 * Builds the enriched inline asset token consumed by the editor's table-cell parser
-	 * (enriched-asset-parser.js parseEnrichedAssetCell):
-	 *   `![](type){type=.. fileId=.. documentId=.. name=".." size=.. mimeType=".."}`
-	 *
-	 * The label and URL are cosmetic - the editor resolves the file by fileId + documentId - but the
-	 * URL must be non-empty and must not look like a landing/api placeholder (otherwise the main
-	 * transform pass would rewrite it), so the asset type word is used. width/align are intentionally
-	 * omitted: the cell parser does not read them and a cell sizes to its column.
-	 *
-	 * @param array{fileId: int, name: string, size: int, mimeType: string} $file
-	 */
-	private function buildInlineAsset(string $type, array $file, int $documentId): string
-	{
-		$attrs = [
-			'type=' . $type,
-			'fileId=' . (int)$file['fileId'],
-			'documentId=' . $documentId,
-		];
-
-		$name = (string)($file['name'] ?? '');
-		if ($name !== '')
-		{
-			$attrs[] = 'name="' . $this->sanitizeAssetAttr($name) . '"';
-		}
-
-		$attrs[] = 'size=' . (int)($file['size'] ?? 0);
-
-		$mimeType = (string)($file['mimeType'] ?? '');
-		if ($mimeType !== '')
-		{
-			$attrs[] = 'mimeType="' . $this->sanitizeAssetAttr($mimeType) . '"';
-		}
-
-		$prefix = $type === 'image' ? '!' : '';
-
-		return $prefix . '[](' . $type . '){' . implode(' ', $attrs) . '}';
-	}
-
-	/**
-	 * Neutralises characters that would truncate or misparse an enriched attr value: the value grammar
-	 * is `"[^"]*"` (no backslash-escaping) scanned inside a brace-balanced `{...}`, so a literal quote or
-	 * brace has to go, along with newlines that cannot appear inside a table cell.
-	 */
-	private function sanitizeAssetAttr(string $value): string
-	{
-		return trim(str_replace(['"', '{', '}', "\r", "\n"], ["'", '(', ')', ' ', ' '], $value));
 	}
 
 	/**
@@ -252,13 +153,18 @@ abstract class ImportMdTransformer
 	 */
 	private const ASSET_PATTERN = '/(?<raw>\[\[(?:image|file|video) fileId=\d+(?:[^\]\n]*)\]\])/';
 
+	/** Bordered GFM table row: up to 3 leading spaces, a leading `|`, and a trailing `|`. */
+	private const TABLE_ROW_PATTERN = '/^ {0,3}\|.*\|[ \t]*$/';
+
 	/**
-	 * Isolates every enriched asset as a standalone top-level block: pulled to
+	 * Isolates every asset token as a standalone top-level block: pulled to
 	 * column 0 and wrapped in blank lines. The block-level tokenizer only
 	 * recognises an asset that owns its line and is not lazily absorbed by a
 	 * preceding list item or blockquote, so any list/quote nesting around the
 	 * source asset is dropped on purpose. Text around the asset keeps its
-	 * structural prefix. Fenced code blocks are left untouched.
+	 * structural prefix. Fenced code blocks are left untouched, and so are
+	 * bordered table rows: the editor reads an asset token inside a cell, and
+	 * lifting it out of the row would break the table.
 	 */
 	private function splitInlineAssets(string $markdown): string
 	{
@@ -331,6 +237,12 @@ abstract class ImportMdTransformer
 				$out[] = $line;
 				$inFence = true;
 				$fenceMarker = $fenceMatch['fence'];
+				continue;
+			}
+
+			if (preg_match(self::TABLE_ROW_PATTERN, $line))
+			{
+				$out[] = $line;
 				continue;
 			}
 

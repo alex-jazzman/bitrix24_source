@@ -1,0 +1,2097 @@
+/*
+ * The facade renders the popup content node with this class and gives main.popup
+ * no size of its own, so the node must wrap the frame exactly. The frame carries
+ * the viewport-clamped size (picker-layout.css).
+ */
+.disk-destination-picker {
+	display: flex;
+}
+
+.disk-destination-picker__root {
+	display: flex;
+	min-width: 0;
+}
+
+/* The node exists to be drawn, not to be seen: a background image of a node that is never
+   rendered is never fetched, and this one has to reach the cache before the connection
+   breaks. Size comes from the variable of the illustration itself, so the rule holds
+   whatever the design system does to its own box; absolute keeps it out of the flex row. */
+.disk-destination-picker__illustration-preload {
+	--ui-illustration-size: 1px;
+
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* The object the popup was opened for: its glyph, then its name. The glyph keeps its
+   size and the name takes the slack, so a long one truncates instead of pushing it out.
+   Box and gap are those of a tree row, so the name here and the names below line up. */
+.disk-destination-picker__header-object {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	min-width: 0;
+}
+
+/* The glyph box is taller than the cap of the name beside it, so the two are lined up by
+   their boxes rather than by their ink: centring the row alone left the glyph sitting low
+   against the text. */
+.disk-destination-picker__header-glyph {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	height: var(--ui-size-xl);
+}
+
+/*
+ * Thin scrollbar for both scrolling surfaces, in place of the native one: the native bar
+ * carried a track of its own, which read as a grey strip glued to the edge of the plate.
+ * Styled through the ::-webkit-scrollbar pseudo-elements only - once `scrollbar-width` is
+ * present, current Chrome draws the native bar and ignores the width, colour and radius
+ * set here, so the two cannot be combined. The transparent border with
+ * `background-clip: padding-box` insets the thumb into a floating pill.
+ */
+.disk-destination-picker-layout__tree::-webkit-scrollbar,
+.disk-destination-picker-storage-sidebar__scroll::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+
+.disk-destination-picker-layout__tree::-webkit-scrollbar-track,
+.disk-destination-picker-storage-sidebar__scroll::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+/* Two surfaces, two thumbs: the list lies on the light plate, where a film of the base
+   scale reads, and the disks lie on the glass, where only a white film does. Both are
+   translucent - a solid thumb read as a bar pinned across the surface - and both gain
+   density rather than another hue on hover. The colour comes from the surface through a
+   variable, the way the file picker does it: Chromium restyles a custom scrollbar only
+   when the computed style of its owner changes, so the state below is a property of the
+   surface and not of the bar. */
+.disk-destination-picker-layout__tree {
+	--disk-destination-picker-scrollbar-thumb: color-mix(in srgb, var(--ui-color-base-4) 45%, transparent);
+	--disk-destination-picker-scrollbar-thumb-hover: color-mix(in srgb, var(--ui-color-base-4) 70%, transparent);
+}
+
+.disk-destination-picker-storage-sidebar__scroll {
+	--disk-destination-picker-scrollbar-thumb: color-mix(in srgb, var(--ui-color-base-white-fixed) 55%, transparent);
+	--disk-destination-picker-scrollbar-thumb-hover: color-mix(in srgb, var(--ui-color-base-white-fixed) 80%, transparent);
+}
+
+.disk-destination-picker-layout__tree::-webkit-scrollbar-thumb,
+.disk-destination-picker-storage-sidebar__scroll::-webkit-scrollbar-thumb {
+	background-color: var(
+		--disk-destination-picker-scrollbar-thumb-state,
+		var(--disk-destination-picker-scrollbar-thumb)
+	);
+	background-clip: padding-box;
+	border: 2px solid transparent;
+	border-radius: var(--ui-border-radius-xs);
+}
+
+.disk-destination-picker-layout__tree::-webkit-scrollbar-thumb:hover,
+.disk-destination-picker-storage-sidebar__scroll::-webkit-scrollbar-thumb:hover {
+	background-color: var(--disk-destination-picker-scrollbar-thumb-hover);
+}
+
+/* With a pointer that can hover, the bar shows up only on its own surface: hovered, focused
+   or dragged. Only the colour toggles - the strip keeps its width, so nothing shifts under
+   the cursor when the bar appears. */
+@media (hover: hover) {
+	.disk-destination-picker-layout__tree,
+	.disk-destination-picker-storage-sidebar__scroll {
+		--disk-destination-picker-scrollbar-thumb-state: transparent;
+	}
+
+	/* `:active` keeps the thumb while it is dragged past the edge of its surface. */
+	.disk-destination-picker-layout__tree:hover,
+	.disk-destination-picker-layout__tree:focus-visible,
+	.disk-destination-picker-layout__tree:has(:focus-visible),
+	.disk-destination-picker-layout__tree:active,
+	.disk-destination-picker-storage-sidebar__scroll:hover,
+	.disk-destination-picker-storage-sidebar__scroll:focus-visible,
+	.disk-destination-picker-storage-sidebar__scroll:has(:focus-visible),
+	.disk-destination-picker-storage-sidebar__scroll:active {
+		--disk-destination-picker-scrollbar-thumb-state: var(--disk-destination-picker-scrollbar-thumb);
+	}
+}
+
+/* The control that opens the column of disks. It belongs to the phone alone: on a window
+   wide enough the column stands beside the tree and needs nothing to open it.
+
+   It stands under the name of the object rather than beside it: the header row is narrow,
+   and a control squeezed in next to a long file name had room for two letters of the name
+   of the disk. Under it the whole width of the header is its own. */
+.disk-destination-picker__disks {
+	display: none;
+	flex-shrink: 1;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+	max-width: 100%;
+	align-self: flex-start;
+	height: var(--ui-size-2xl);
+	padding: 0 var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-xl);
+	/* A film over the glass rather than nothing at all: on the header of the dialog a bare
+	   label read as part of the title, and the one control that leads to the disks was the
+	   one thing on the screen nobody could see. */
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 16%, transparent);
+	cursor: pointer;
+}
+
+.disk-destination-picker__disks:active {
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 24%, transparent);
+}
+
+.disk-destination-picker__disks-name {
+	min-width: 0;
+	color: var(--ui-color-base-1);
+}
+
+.disk-destination-picker__disks:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+@media (max-width: 560px) {
+	.disk-destination-picker__disks {
+		display: flex;
+	}
+}
+
+
+/*
+ * The path row sits in the frame's breadcrumbs region, which already carries the
+ * inset and the height (picker-layout.css). Segments are spaced by the chevron glyph
+ * itself, so the row keeps no gap of its own (mockup).
+ */
+.disk-destination-picker-breadcrumbs {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	min-width: 0;
+	overflow: hidden;
+}
+
+/* A segment truncates inside its own box: the box itself has to clip, or a shrunken
+   segment lets its name run over the one beside it. */
+.disk-destination-picker-breadcrumbs__segment {
+	display: block;
+	min-width: 0;
+	overflow: hidden;
+	padding: 0;
+	margin: 0;
+	border: none;
+	background: none;
+	color: var(--ui-color-base-3);
+	text-align: left;
+}
+
+/* A long path gives way from the left: the chosen folder is the one segment that
+   must stay readable, so the segments before it shrink first. It is also the one segment
+   in full strength - the path that led to it reads as context behind it.
+ *
+ * Half the row is as much as it takes, though: an unshrinkable name of a hundred characters
+ * squeezed everything before it to nothing, and a segment of no width cannot be clicked -
+ * the path stopped leading anywhere. Past that half the name truncates like any other. */
+.disk-destination-picker-breadcrumbs__segment.--current {
+	flex-shrink: 1;
+	max-width: 50%;
+	color: var(--ui-color-base-1);
+}
+
+/* A segment that leads somewhere keeps enough width to be aimed at, however long the name
+   after it is: below this it is a sliver of a letter, not a control. */
+.disk-destination-picker-breadcrumbs__segment.--link {
+	flex-shrink: 1;
+	min-width: 3rem;
+}
+
+/* The only crumb of a path shares the row with nothing, so neither the half nor the
+   shrinking applies to it: the name of the storage stands at its full width and truncates
+   only where the row itself ends. */
+.disk-destination-picker-breadcrumbs__segment.--solo {
+	flex-shrink: 1;
+	max-width: none;
+	min-width: 0;
+}
+
+.disk-destination-picker-breadcrumbs__segment.--link {
+	cursor: pointer;
+	transition: color 200ms ease;
+}
+
+.disk-destination-picker-breadcrumbs__segment.--link:hover {
+	color: var(--ui-color-accent-main-link);
+}
+
+/* The ring is drawn inside the control: the path row and the header around it clip their
+   overflow, so a ring outside the box would be cut off. */
+.disk-destination-picker-breadcrumbs__segment.--link:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+	border-radius: var(--ui-border-radius-3xs);
+}
+
+.disk-destination-picker-breadcrumbs__separator {
+	flex-shrink: 0;
+}
+
+/* The folded middle of the path. It is a control rather than an ellipsis of text: it opens
+   the folders between the ends of the path, which the tree may have collapsed and which the
+   row has no width to name. */
+.disk-destination-picker-breadcrumbs__collapse {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	margin: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-3xs);
+	background: none;
+	color: var(--ui-color-base-2);
+	cursor: pointer;
+	transition: color 200ms ease;
+}
+
+.disk-destination-picker-breadcrumbs__collapse:hover {
+	color: var(--ui-color-accent-main-link);
+}
+
+/* Inside the control for the same reason as the segment ring. */
+.disk-destination-picker-breadcrumbs__collapse:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+/*
+ * The control stands on the glass of the dialog beside the path, where the file picker keeps
+ * its own header controls, and it is dressed the way they are: no fill of its own and a ring
+ * around it. A tinted plate under a glyph read as a solid chip on the glass, and the fill is
+ * what a filled control is for - this one only opens a row for a name.
+ *
+ * The style carries no fill and no stroke of its own (both tokens are transparent), so the
+ * design system works the hover and the press out from them, and the ring below is the only
+ * thing that marks the control at rest.
+ */
+.disk-destination-picker-create-folder {
+	display: flex;
+}
+
+/* The theme hands every button a slice of the portal wallpaper through this variable, so a
+   control on a themed surface shows the page behind it. On the glass of the dialog that slice
+   came out as a pale square under the glyph; the header is not a themed surface, so it goes. */
+.disk-destination-picker-create-folder .ui-btn.--air {
+	--ui-btn-custom-background: none;
+
+	/* The label and the glyph in the white of the glass context: the style takes its content
+	   colour from the light surface it was drawn for, and on the dialog's glass that step came
+	   out grey beside the path it stands next to. All three states carry the same white - the
+	   control has no fill to change under the cursor, so a darkening label would be the only
+	   thing to move. */
+	--ui-btn-color: var(--ui-color-base-white-fixed);
+	--ui-btn-color-hover: var(--ui-color-base-white-fixed);
+	--ui-btn-color-active: var(--ui-color-base-white-fixed);
+	--ui-icon-set__icon-color: var(--ui-color-base-white-fixed);
+
+	/* The ring is positioned against the button, so the button has to be the positioned
+	   ancestor - on the same weight as the rule that draws the ring. */
+	position: relative;
+}
+
+/* The ring of the file picker's header controls: lit from the top-left corner, gone by the
+   middle, back as a trace at the far end. Drawn over the control rather than in its edge,
+   where it would add to the size the design system gives the button, and cut hollow by a mask
+   so only the line remains. */
+.disk-destination-picker-create-folder .ui-btn.--air::after {
+	content: '';
+	/* The design system hides this very pseudo-element for a button that is no dropdown, so
+	   the ring has to be shown again - and the selector has to outweigh that rule. */
+	display: block;
+	/* The mask cuts the middle out through `padding`, so the padding has to lie inside the
+	   element: as content-box the ring grew a pixel past the button on every side. */
+	box-sizing: border-box;
+	position: absolute;
+	inset: 0;
+	/* The design system dresses this pseudo-element as an icon: a size of its own and a
+	   transform that centres it. Both are overridden - the ring takes the whole button. */
+	width: 100%;
+	height: 100%;
+	transform: none;
+	padding: var(--ui-border-width-thin);
+	border-radius: inherit;
+	background: linear-gradient(
+		140deg,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 30%, transparent) 0%,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 8%, transparent) 55%,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 18%, transparent) 100%
+	);
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	        mask-composite: exclude;
+	pointer-events: none;
+}
+
+@media (max-width: 560px) {
+	.disk-destination-picker-create-folder {
+		flex-shrink: 0;
+	}
+
+	.disk-destination-picker-create-folder .ui-btn.--air {
+		min-height: var(--ui-size-2xl);
+	}
+}
+
+
+/*
+ * The tree and its row live in one stylesheet: the row is not used anywhere else and
+ * shares the level arithmetic below with the placeholder rows of a level on its way.
+ *
+ * Level inset of the mockup: the inset of the first level plus one arrow box per
+ * level down. `--disk-destination-picker-folder-depth` is set on the row.
+ */
+.disk-destination-picker-folder-tree {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	/* What replaces the tree - a gone storage, a storage without folders, a level that
+	   failed - is centred in the whole area rather than pinned to its top. */
+	min-height: 100%;
+}
+
+.disk-destination-picker-folder-tree__pending {
+	display: flex;
+	flex-direction: column;
+}
+
+.disk-destination-picker-folder-tree__pending-row,
+.disk-destination-picker-folder-tree__level-error {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	/* Height and air come from the advance declared once in picker-layout.css, the way the file
+	   picker derives them: 48 of advance, 8 of air, 40 of row. */
+	box-sizing: border-box;
+	height: calc(var(--disk-destination-picker-row-advance) - var(--disk-destination-picker-row-gap));
+	padding-right: var(--ui-space-inset-xs);
+	padding-left: calc(
+		var(--ui-space-inset-xs)
+		+ var(--disk-destination-picker-folder-depth, 0) * var(--ui-size-lg)
+	);
+}
+
+/* A level on its way stands where its rows will, in the geometry of a row and with no fill of
+   its own: its skeleton lines are what say it is a wait. A film here read as the row below
+   flashing a background for as long as the level was loading. */
+.disk-destination-picker-folder-tree__pending-row {
+	margin-bottom: var(--disk-destination-picker-row-gap);
+	border-radius: var(--ui-border-radius-md);
+}
+
+/* A level that failed keeps its place under the open node instead of collapsing it:
+   the row it belongs to stays where the person left it. */
+.disk-destination-picker-folder-tree__level-error {
+	color: var(--ui-color-base-3);
+}
+
+.disk-destination-picker-folder-tree__retry {
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+}
+
+.disk-destination-picker-folder-tree__retry:hover {
+	text-decoration: underline;
+}
+
+.disk-destination-picker-folder-tree__retry:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.disk-destination-picker-folder-node {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	width: 100%;
+	box-sizing: border-box;
+	height: calc(var(--disk-destination-picker-row-advance) - var(--disk-destination-picker-row-gap));
+	padding-right: var(--ui-space-inset-xs);
+	padding-left: calc(
+		var(--ui-space-inset-xs)
+		+ var(--disk-destination-picker-folder-depth, 0) * var(--ui-size-lg)
+	);
+	margin-bottom: var(--disk-destination-picker-row-gap);
+	border: none;
+	border-radius: var(--ui-border-radius-md);
+	/* A row at rest carries no fill of its own: the plate under it is the surface, and a film
+	   on every row turned the list into a stack of plates. The hover and the pick below are
+	   what the fills are for. */
+	background: transparent;
+	cursor: pointer;
+	text-align: left;
+	transition:
+		background-color var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease),
+		transform var(--disk-destination-picker-duration-press) var(--disk-destination-picker-ease);
+}
+
+/* Hover is where the film comes in: the row lets less of the plate through and reads as lifted
+   off it. A state token would have added a grey fill over a surface that is itself translucent.
+   The share is the one the file picker gives its own rows, so a row under the cursor looks the
+   same in both dialogs. */
+.disk-destination-picker-folder-node:hover {
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 68%, transparent);
+}
+
+.disk-destination-picker-folder-node.--selected {
+	/* Being picked is worth a beat of its own: the row swells by a hair and settles, so the eye
+	   catches which of a screenful of rows just became the target.
+
+	   The one filled surface of the tree, and the accent flat rather than as a sweep across the
+	   row: the picked folder is the answer the dialog exists for, and the file picker marks its
+	   own answer the same way. */
+	animation: disk-destination-picker-row-pick var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease);
+	background: var(--ui-color-accent-main-primary);
+}
+
+/* The folder a new one is being typed into: an outline rather than a fill, so it does not
+   read as a second pick beside the filled row of the destination. */
+.disk-destination-picker-folder-node.--draft-parent {
+	box-shadow: inset 0 0 0 var(--ui-border-width-thin) var(--ui-color-accent-main-primary);
+}
+
+/* The filled background carries its own content colour: the default text token is dark and
+   would be unreadable on it. */
+.disk-destination-picker-folder-node.--selected .disk-destination-picker-folder-node__name {
+	color: var(--ui-color-design-filled-content);
+}
+
+/* On the picked row the box of the arrow thins out to a film: at full white the arrow, which
+   is white too, disappeared into it. */
+.disk-destination-picker-folder-node.--selected .disk-destination-picker-folder-node__toggle {
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 20%, transparent);
+}
+
+.disk-destination-picker-folder-node.--selected .disk-destination-picker-folder-node__toggle:hover {
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 32%, transparent);
+}
+
+.disk-destination-picker-folder-node:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+/* The source folder and everything inside it: the row opens and shows what it holds,
+   but the operation is never pointed at it (PRD FR-3). */
+.disk-destination-picker-folder-node.--locked {
+	cursor: default;
+}
+
+.disk-destination-picker-folder-node.--locked:hover {
+	background: transparent;
+}
+
+/* The arrow sits in a round box of its own, the way a button of the design system does.
+   A real button is out of the question here: the row itself is a button, and one inside
+   another is neither valid markup nor one element to a screen reader. */
+.disk-destination-picker-folder-node__toggle {
+	display: flex;
+	flex: 0 0 var(--ui-size-2xl);
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-2xl);
+	height: var(--ui-size-2xl);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-bg-content-secondary);
+	cursor: pointer;
+}
+
+.disk-destination-picker-folder-node__toggle:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.disk-destination-picker-folder-node__toggle:active {
+	background: var(--ui-color-bg-state-click-default);
+}
+
+/* A row with nothing to open keeps no arrow box at the end: on the left it held the level
+   inset, and that inset is the padding of the row now. */
+.disk-destination-picker-folder-node__toggle:empty {
+	display: none;
+}
+
+/* The glyph box is the one the file picker draws, so a folder is the same size in both
+   dialogs; with the row's inset it is what makes the row 52px tall. */
+.disk-destination-picker-folder-node__icon {
+	display: flex;
+	flex: 0 0 var(--ui-size-xl);
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+}
+
+/* The name gives way rather than taking the slack: the status that follows it belongs to
+   the name and reads as part of it, so a long name truncates instead of pushing the status
+   to the far end of the row. */
+.disk-destination-picker-folder-node__name {
+	flex-shrink: 1;
+	min-width: 0;
+	color: var(--ui-color-base-1);
+}
+
+/* The status sits right after the name and keeps its size whatever the name is. */
+.disk-destination-picker-folder-node__note {
+	flex-shrink: 0;
+}
+
+/* The arrow is the one thing pinned to the end of the row: it opens the level rather than
+   naming the folder, so it stands apart from the pair above. The slack is here. */
+.disk-destination-picker-folder-node__toggle {
+	margin-left: auto;
+}
+
+/* A folder that is gone reads as gone: the glyph fades and the name goes quiet, while
+   the label names the reason. */
+.disk-destination-picker-folder-node.--unavailable .disk-destination-picker-folder-node__icon {
+	opacity: 0.4;
+}
+
+.disk-destination-picker-folder-node.--unavailable .disk-destination-picker-folder-node__name {
+	color: var(--ui-color-base-5);
+}
+
+/* The row gives under the press and comes back: the only feedback between the click and the
+   answer from the server, and the cheapest one — a transform paints on its own and moves
+   nothing around it. A locked row answers nothing, so it does not give either.
+
+   The arrow lives inside the row, so pressing it made the whole row give as well: opening a
+   level twitched the row it was opened from. While the press belongs to the arrow the row is
+   marked and stays where it is. */
+.disk-destination-picker-folder-node:active:not(.--locked):not(.--toggling) {
+	transform: scale(0.99);
+}
+
+@keyframes disk-destination-picker-row-pick {
+	from {
+		transform: scale(0.985);
+	}
+
+	to {
+		transform: scale(1);
+	}
+}
+
+/* The press and the beat are decoration; the fills above say everything these say. */
+@media (prefers-reduced-motion: reduce) {
+	.disk-destination-picker-folder-node,
+	.disk-destination-picker-folder-node:active:not(.--locked),
+	.disk-destination-picker-folder-node.--selected {
+		transform: none;
+		animation: none;
+		transition: background-color var(--disk-destination-picker-duration-state) ease;
+	}
+}
+
+/* A row that was not on screen a moment ago arrives instead of appearing: a level opening,
+   a placeholder giving way to the folders it stood for, a tree re-rooted on another disk.
+   The animation belongs to the element rather than to a state, so it runs once, when the row
+   is built, and never again while it is reused.
+ *
+ * No fill mode on purpose: the row ends where its own rules put it, and a frozen final
+ * transform would sit over the press of `:active`.
+ */
+@keyframes disk-destination-picker-row-enter {
+	from {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.disk-destination-picker-folder-node.--entering,
+.disk-destination-picker-folder-tree__pending-row,
+.disk-destination-picker-folder-tree__level-error {
+	animation: disk-destination-picker-row-enter var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease);
+	/* The head of a level comes in row by row; the rest of it together. */
+	animation-delay: calc(var(--disk-destination-picker-row-index, 0) * 25ms);
+}
+
+/* The folder just created is pointed out for as long as it takes to find it, and the pointing
+   fades on its own. It is a film over the row rather than an animation of the row itself: the
+   row already animates its entrance and its pick, and a third name in that property would take
+   the place of theirs. */
+@keyframes disk-destination-picker-row-fresh {
+	from {
+		opacity: 1;
+	}
+
+	to {
+		opacity: 0;
+	}
+}
+
+.disk-destination-picker-folder-node.--fresh {
+	position: relative;
+}
+
+.disk-destination-picker-folder-node.--fresh::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 68%, transparent);
+	opacity: 0;
+	pointer-events: none;
+	animation: disk-destination-picker-row-fresh 600ms var(--disk-destination-picker-ease);
+}
+
+/* The arrow turns instead of being swapped for another glyph. */
+.disk-destination-picker-folder-node__toggle {
+	transition: transform var(--disk-destination-picker-duration-press) var(--disk-destination-picker-ease);
+}
+
+.disk-destination-picker-folder-node__toggle.--expanded {
+	transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.disk-destination-picker-folder-node.--entering,
+	.disk-destination-picker-folder-node.--fresh::after,
+	.disk-destination-picker-folder-tree__pending-row,
+	.disk-destination-picker-folder-tree__level-error {
+		animation: none;
+	}
+
+	.disk-destination-picker-folder-node__toggle {
+		transition: none;
+	}
+}
+
+/* Touch targets of a phone: the row and the box of its arrow grow to what a finger hits
+   reliably, and the level inset grows with them so the nesting stays readable. */
+@media (max-width: 560px) {
+	.disk-destination-picker-folder-node__toggle {
+		flex-basis: var(--ui-size-2xl);
+		width: var(--ui-size-2xl);
+		height: var(--ui-size-2xl);
+	}
+}
+
+
+/*
+ * Fills the work area rather than sitting at its top: whatever replaces the tree is
+ * centred in the space the tree would have taken.
+ */
+.disk-destination-picker-empty-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-stack-2xs);
+	/* The area around it has no height of its own to take a percentage from, so the state
+	   asks for the free space instead: as a growing item it fills the tree area and centres
+	   what it holds in the middle of it rather than at the top. */
+	flex: 1 1 auto;
+	padding: var(--ui-space-inset-lg);
+	text-align: center;
+}
+
+.disk-destination-picker-empty-state__image {
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+.disk-destination-picker-empty-state__title {
+	color: var(--ui-color-base-1);
+}
+
+.disk-destination-picker-empty-state__description {
+	color: var(--ui-color-base-3);
+}
+
+/* The action is a button of the design system and brings its own look; all it needs from
+   the state is the air between it and the text above. */
+.disk-destination-picker-empty-state__action {
+	margin-top: var(--ui-space-stack-xs);
+}
+
+/*
+ * The row of a folder being created stands inside the level it will belong to and
+ * lines up with its future siblings: the inset arithmetic and the glyph column are
+ * the ones of a folder row, so nothing shifts when the row turns into a folder.
+ */
+.disk-destination-picker-folder-create-row {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+	min-width: 0;
+	padding-right: var(--ui-space-inset-xs);
+	padding-left: calc(
+		var(--ui-space-inset-xs)
+		+ var(--disk-destination-picker-folder-depth, 0) * var(--ui-size-lg)
+	);
+	margin-bottom: var(--ui-space-stack-xs);
+	/* The row being typed in is the one thing happening in the list, so it carries the film a
+	   folder row takes on hover: the field and its glyph read as one block instead of hanging
+	   in the middle of rows that have no fill at all. */
+	border-radius: var(--ui-border-radius-xl);
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 48%, transparent);
+}
+
+/* The refusal is drawn by the field on its lower edge, so the row makes room for it
+   instead of letting it sit on the folder below. */
+.disk-destination-picker-folder-create-row.--errored {
+	padding-bottom: var(--ui-space-inset-xs);
+}
+
+.disk-destination-picker-folder-create-row__line {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	min-width: 0;
+	/* The line is as tall as a folder row, so the block does not stand out of the list by
+	   its height - only by its fill. */
+	min-height: 46px;
+}
+
+.disk-destination-picker-folder-create-row__icon {
+	display: flex;
+	flex: 0 0 var(--ui-size-3xl);
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-3xl);
+	height: var(--ui-size-3xl);
+}
+
+.disk-destination-picker-folder-create-row__field {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+/* The row of a new folder drops into the level from the row above it rather than appearing
+   in the middle of the list, so the eye follows it to the field it is about to type in. */
+@keyframes disk-destination-picker-create-row-enter {
+	from {
+		opacity: 0;
+		transform: translateY(-6px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.disk-destination-picker-folder-create-row {
+	animation: disk-destination-picker-create-row-enter var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.disk-destination-picker-folder-create-row {
+		animation: none;
+	}
+}
+
+
+.disk-destination-picker-skeleton__nav {
+	display: flex;
+	flex-direction: column;
+}
+
+.disk-destination-picker-skeleton__nav-group {
+	display: flex;
+	flex-direction: column;
+	margin-top: var(--ui-space-stack-md);
+}
+
+.disk-destination-picker-skeleton__nav-group-title {
+	margin-bottom: var(--ui-space-stack-xs);
+	padding: 0 var(--ui-space-inset-xs);
+}
+
+.disk-destination-picker-skeleton__nav-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	height: 36px;
+	padding: 0 var(--ui-space-inset-xs);
+}
+
+/* The personal disk stands above the groups and keeps the taller cell height. */
+.disk-destination-picker-skeleton__nav-row.--lead {
+	height: 44px;
+}
+
+.disk-destination-picker-skeleton__tree {
+	display: flex;
+	flex-direction: column;
+}
+
+/* Level indent is set inline per row: 8px plus 20px per level, as in the mockup. */
+.disk-destination-picker-skeleton__tree-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	height: 52px;
+	padding-right: var(--ui-space-inset-xs);
+}
+
+/* Placeholder for the expand chevron: the tree is still unknown, so the box is
+   reserved but nothing is drawn in it. */
+.disk-destination-picker-skeleton__tree-toggle {
+	flex-shrink: 0;
+	width: var(--ui-size-lg);
+	height: var(--ui-size-lg);
+}
+
+.disk-destination-picker-skeleton__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* The popup shell is created by the outer disk.destination-picker extension, which
+   builds no CSS of its own, so its glass lives here: this bundle is always loaded
+   before the popup is shown. */
+.disk-destination-picker-popup {
+	/* main.popup owns the shell's fill, shadow, border and radius through these
+	   variables, and its own rules would override plain declarations here — so the glass
+	   is set through the variables it reads. The transparent border only reserves the
+	   ring's strip; the gradient below paints it. */
+	--popup-window-background-color: transparent;
+	--popup-window-box-shadow: none;
+	--popup-window-border: none;
+	/* Four past the 3xl step of the scale, as the file picker takes it: the window is large
+	   enough that the token's own corner read tighter than the design draws it. */
+	--popup-window-border-radius: 24px;
+
+	box-sizing: border-box;
+	position: relative;
+	/* The ground of the dialog is the portal's own wallpaper, in the blurred copy the theme
+	   publishes for exactly this - the same ground the file picker stands on, so the two
+	   windows are one surface.
+
+	   The theme variable is read through a local one so that a portal without a theme picture
+	   falls back to `none` and the sweep below shows instead: `var()` with no fallback would
+	   make the whole declaration invalid and leave the dialog with no ground at all. */
+	--disk-destination-picker-ground: var(--air-theme-bg-image-blurred, none);
+
+	/* The picture and the tint over it are laid by the layer below, which can be blurred; this
+	   sweep is what shows on a portal whose theme carries no picture. It repeats the tint's own
+	   hues, so such a portal reads as the same surface. */
+	background-image: linear-gradient(291deg, var(--ui-color-raw-bg-027-a8, rgba(12, 36, 120, 0.5)) 15.73%, var(--ui-color-raw-bg-138-a8, rgba(26, 58, 140, 0.5)) 97.4%);
+	overflow: hidden;
+}
+
+/* The picture, softened past what the theme's own blurred copy gives: at the size the dialog
+   shows it, its shapes still read as a photograph, and the eye went to them instead of to the
+   folders. It lives on a layer of its own because `filter` would otherwise take the whole
+   dialog with it, and it is laid out past the edges - a blur thins the pixels at the boundary,
+   and without the overhang the window would carry a pale rim. The shell clips it back. */
+.disk-destination-picker-popup::before {
+	content: '';
+	position: absolute;
+	inset: -10%;
+	z-index: -1;
+	/* The tint rides on this layer too: a pseudo-element with a negative z-index paints over
+	   the background of its own element, so a tint left on the shell would have ended up under
+	   the picture rather than over it. Blurring it costs nothing - it is a flat sweep. */
+	background-image:
+		linear-gradient(291deg, var(--ui-color-raw-bg-027-a8, rgba(12, 36, 120, 0.55)) 15.73%, var(--ui-color-raw-bg-138-a8, rgba(26, 58, 140, 0.55)) 97.4%),
+		var(--disk-destination-picker-ground);
+	background-size: auto, cover;
+	background-position: 0 0, center;
+	background-repeat: no-repeat, no-repeat;
+	filter: blur(24px);
+	pointer-events: none;
+}
+
+/* Drawn over the glass rather than in the element's edge, where it sank into the backdrop.
+   The overlay carries the gradient and a mask cuts its middle out, leaving the line. */
+.disk-destination-picker-popup::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	padding: var(--ui-border-width-thin);
+	border-radius: inherit;
+	background: linear-gradient(
+		140deg,
+		color-mix(in srgb, var(--ui-color-base-8) 60%, transparent) 0%,
+		color-mix(in srgb, var(--ui-color-divider-vibrant-accent-more-alt) 60%, transparent) 50%,
+		color-mix(in srgb, var(--ui-color-base-8) 60%, transparent) 100%
+	);
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	        mask-composite: exclude;
+	pointer-events: none;
+}
+
+/*
+ * The frame carries the popup size (PRD): 980x538 clamped to the viewport, so a
+ * narrow window shrinks the popup instead of pushing it past the edge. The facade
+ * deliberately gives main.popup no width or height, the frame is the only source.
+ *
+ * It paints no surface of its own: an opaque fill would hide the glass above.
+ */
+.disk-destination-picker-layout {
+	/* One curve and one beat for everything that moves in the dialog: picking a disk, opening a
+	   folder and choosing a target all settle at the same pace, which is what makes the motion
+	   read as one interface rather than as several. Out fast, in slow. */
+	/* The advance of a row - its own height plus the air below it - is declared here and
+	   nowhere else, the way the file picker declares it: the rows derive their heights from
+	   these numbers, so a row can no longer grow in one stylesheet while another counts the
+	   old one. */
+	--disk-destination-picker-row-advance: 48px;
+	--disk-destination-picker-row-gap: var(--ui-space-stack-xs);
+	--disk-destination-picker-source-row-advance: 48px;
+	--disk-destination-picker-source-row-gap: var(--ui-space-stack-2xs);
+	--disk-destination-picker-source-group-advance: 46px;
+
+	--disk-destination-picker-ease: cubic-bezier(0.25, 0.8, 0.3, 1);
+	--disk-destination-picker-duration-press: 160ms;
+	--disk-destination-picker-duration-state: 240ms;
+
+	display: grid;
+	grid-template-columns: 210px minmax(0, 1fr);
+	/* The header is a row of the frame rather than the top of the plate: it names what is
+	   being moved and stands on the glass, and the plate below holds only the destination. */
+	grid-template-rows: auto minmax(0, 1fr);
+	width: min(830px, calc(100vw - 48px));
+	height: min(538px, calc(100vh - 48px));
+	border-radius: var(--ui-border-radius-2xl);
+	background: transparent;
+	overflow: hidden;
+}
+
+/* The destination column keeps neither fill nor outline: the design leaves the disks
+   standing on the dialog's glass and gives the surface to the work area beside them. No
+   blur of its own either — the dialog beneath is blurred already. */
+.disk-destination-picker-layout__nav {
+	grid-row: 1 / span 2;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	min-height: 0;
+	padding: var(--ui-space-inset-sm);
+	overflow: hidden;
+}
+
+/* The whole right side is one surface: the header, the path row, the tree, the message
+   card and the footer are lifted off the glass onto a plate with a corner of its own, while
+   the disks on the left stay on the glass itself.
+ *
+ * The fill is the vibrant one rather than a content step: it keeps a little of the glass
+ * behind it, so the plate belongs to the dialog instead of sitting on it as an opaque
+ * sheet. One step further down that scale than the file picker takes it, so slightly more
+ * of the dialog shows through here.
+ */
+.disk-destination-picker-layout__content {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	/* Air on all three free sides, the disks included: the column ends where its rows end,
+	   so without a gap of its own the plate stood right against them. */
+	margin: 0 var(--ui-space-inset-sm) var(--ui-space-inset-sm) var(--ui-space-inset-sm);
+	border-radius: var(--ui-border-radius-2xl);
+	/* One flat sweep and nothing over it - the fill the file picker's plate carries, so the
+	   two windows are one surface. The two accents that used to lie in the corners were the
+	   only colour here, and against the rows standing on the plate they read as a stain rather
+	   than as light.
+
+	   The sweep runs along the same 291deg as the glass of the dialog: the plate is lit from
+	   the same side as the window around it, thinner where the glass is dark and denser where
+	   it is light. Both stops are tokens of the vibrant scale - the same scale a flat fill
+	   would come from, only two steps of it instead of one. */
+	background: linear-gradient(
+		291deg,
+		var(--ui-color-bg-vibrant-default) 15.73%,
+		var(--ui-color-bg-vibrant-accent) 97.4%
+	);
+	/* The plate is translucent, and what shows through it is the pre-blurred copy of the
+	   wallpaper the layer below carries. A live backdrop filter here is what made the
+	   window flicker on scroll: the compositor rebuilds the whole nested popup stack for
+	   a frame, so the plate takes the ground as it is. */
+	overflow: hidden;
+}
+
+/* The path to the chosen folder stands on the glass above the plate, the way the file picker
+   carries it, in the same context as the disks on the left: no surface of its own and the
+   light text of that context. The control that adds a folder to the path stands at its end.
+
+   The inset matches the plate's own gap, so the path starts on the same vertical as the edge
+   of the plate below it. */
+.disk-destination-picker-layout__header {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	min-height: var(--ui-size-2xl);
+	padding: var(--ui-space-inset-sm);
+	min-width: 0;
+}
+
+/* The path takes the slack and gives way from the left. */
+.disk-destination-picker-layout__header-body {
+	display: flex;
+	flex-grow: 1;
+	align-items: center;
+	min-width: 0;
+	overflow: hidden;
+}
+
+/* The control beside the path keeps its size whatever the path is. */
+.disk-destination-picker-layout__header-actions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* What is being moved is named at the top of the plate and does not scroll with the tree
+   under it. It carries its own air rather than a fixed height: the name may wrap to a glyph
+   and a line of text, and a height of its own would have cropped them. */
+.disk-destination-picker-layout__object {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+	min-height: var(--ui-size-xl);
+	/* Sideways the row stands where the rows of the tree stand, so the glyph of the object
+	   being moved and the glyphs of the folders below it line up in one column: the list
+	   gives its own inset back and the row carries one of its own, and the two together are
+	   what this inset repeats. Up and down the row keeps its own air. */
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-lg);
+	overflow: hidden;
+}
+
+/* The name takes the slack and gives way from the left; whatever stands beside it keeps its
+   size whatever the name is. */
+.disk-destination-picker-layout__object-body {
+	display: flex;
+	flex-grow: 1;
+	align-items: center;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.disk-destination-picker-layout__object-actions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* No fill of its own: the plate around it is the surface, and a second one here would
+   cut a step into it. */
+.disk-destination-picker-layout__tree {
+	position: relative;
+	flex-grow: 1;
+	min-height: 0;
+	/* The rows carry an inset of their own, so the area gives that much back on both sides:
+	   what has to line up with the header and the path row is the glyph of the first level,
+	   not the edge of the row's hover film. Above, the list starts clear of the rule under the
+	   path row; below it keeps more, so the last row does not touch the footer while
+	   scrolling. */
+	padding:
+		var(--ui-space-stack-sm)
+		calc(var(--ui-space-inset-lg) - var(--ui-space-inset-xs))
+		var(--ui-space-stack-md2);
+	overflow: hidden auto;
+	/* Rows appear and disappear under the person - a level opening, its placeholder giving way
+	   to the folders themselves. Scroll anchoring answers each of those by moving the scroll
+	   position, which read as the list jumping; what was on screen stays where it was instead. */
+	overflow-anchor: none;
+}
+
+/* The region is present whenever the slot is filled, but its content decides whether
+   there is a card at all - so the inset belongs to the card, not to the empty band. */
+.disk-destination-picker-layout__alert {
+	flex-shrink: 0;
+}
+
+/* The list scrolls between the path row and the action row, so each of them is told from it
+   by a rule: without one the rows ran under both and the plate read as one sheet with text
+   sliding across it. Each rule is the flat divider of the design system, as the file picker
+   draws it: on the plate of the new ground a gradient that faded out at the ends read as a
+   smear rather than as an edge. A `border` would do, but the rules are drawn on pseudo-
+   elements pinned to the edge, where the fill is a background.
+
+   The accent step of that scale rather than the default one: on this plate the default came
+   out a shade off the surface itself and the rule was there without being seen. */
+.disk-destination-picker-layout__object,
+.disk-destination-picker-layout__footer {
+	position: relative;
+}
+
+.disk-destination-picker-layout__object::after,
+.disk-destination-picker-layout__footer::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: var(--ui-border-width-thin);
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		var(--ui-color-divider-accent) 12%,
+		var(--ui-color-divider-accent) 88%,
+		transparent 100%
+	);
+	pointer-events: none;
+}
+
+.disk-destination-picker-layout__object::after {
+	bottom: 0;
+}
+
+.disk-destination-picker-layout__footer::before {
+	top: 0;
+}
+
+.disk-destination-picker-layout__footer {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-lg);
+}
+
+/* On a narrow window the destination column collapses to an icon rail, the way the file
+   picker does it: the disks keep their place and their order, and only their names leave
+   the layout, so the work area gets the width back without losing the column. */
+@media (max-width: 999px) {
+	.disk-destination-picker-layout {
+		grid-template-columns: 80px minmax(0, 1fr);
+		transition: grid-template-columns var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease);
+	}
+
+	/* The rail asked for its width back to search: the tree yields it for as long as the
+	   field is open and takes it back the moment a disk is picked. */
+	.disk-destination-picker-layout.--nav-expanded {
+		grid-template-columns: 210px minmax(0, 1fr);
+	}
+}
+
+@media (max-width: 999px) and (prefers-reduced-motion: reduce) {
+	.disk-destination-picker-layout {
+		transition: none;
+	}
+}
+
+/* A phone browser gets a sheet that fills the screen but does not touch it. The mockups
+   describe no narrow layout at all, so this is the one the module defines.
+ *
+ * The width is the viewport less a gutter rather than the whole of it: the dialog is placed
+ * by the popup of the facade, which centres it by its own size, and a frame as wide as the
+ * viewport came out shifted - rounded on the left, cut off on the right, with the close
+ * control and the confirm button pressed into the edge.
+ *
+ * The height is `dvh` rather than `vh`: the address bar of a mobile browser grows and
+ * shrinks the visible area, and `vh` keeps the tallest of them - the footer sat under the
+ * edge of the screen for as long as the bar was out. */
+@media (max-width: 560px) {
+	.disk-destination-picker-layout,
+	/* The rail of the wider window keeps its own rule for the open column, and it is the
+	   more specific of the two: without this the phone got the two tracks of that rail
+	   back the moment the column was opened. */
+	.disk-destination-picker-layout.--nav-expanded {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
+		width: calc(100vw - var(--ui-space-inset-md) * 2);
+		height: calc(100dvh - var(--ui-space-inset-md) * 2 - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+	}
+
+	/* The column is off the screen until the person asks for it, and then it takes the
+	   whole frame: on 375px there is no width to share between a list of disks and a tree
+	   of folders, so they take turns instead. */
+	.disk-destination-picker-layout__nav {
+		display: none;
+		grid-row: 1 / span 2;
+		grid-column: 1;
+	}
+
+	.disk-destination-picker-layout.--nav-expanded .disk-destination-picker-layout__nav {
+		display: flex;
+		grid-row: 2;
+	}
+
+	/* The row with the object of the operation stays, and with it the control that opened
+	   the column: it is the one that closes it again. Everything below it gives the screen
+	   to the list of disks - the path and the tree belong to the disk being left behind.
+
+	   Hiding the plate outright, as this rule once did, took that control with it: the
+	   button lives in this row, and the column had no way back. */
+	.disk-destination-picker-layout.--nav-expanded .disk-destination-picker-layout__content {
+		grid-row: 1;
+		min-height: 0;
+	}
+
+	.disk-destination-picker-layout.--nav-expanded .disk-destination-picker-layout__content > *:not(.disk-destination-picker-layout__object) {
+		display: none;
+	}
+
+	.disk-destination-picker-layout.--nav-expanded .disk-destination-picker-layout__header {
+		display: none;
+	}
+
+	/* The plate keeps the frame's own gutter on every side, so the tree does not run into
+	   the glass and the corner of the frame stays visible around it. */
+	.disk-destination-picker-layout__content {
+		margin: 0 var(--ui-space-inset-2xs) var(--ui-space-inset-2xs);
+	}
+
+	.disk-destination-picker-layout__header {
+		gap: var(--ui-space-inline-2xs);
+		padding: var(--ui-space-inset-sm);
+	}
+
+	.disk-destination-picker-layout__footer {
+		gap: var(--ui-space-inline-xs);
+		padding: var(--ui-space-inset-sm);
+	}
+
+	/* The row that names the object shares the narrow plate with the tree: it keeps the
+	   inset of the plate and gives up the air above and below it. */
+	/* The name of the object and the control that opens the disks take turns instead of
+	   sharing the row: side by side a long name left the control with two letters of the
+	   name of the disk, and on a touch screen that is nothing to aim at. Both live in the
+	   body of the row - the header slot carries them together - so the column is declared
+	   there rather than on the row around it.
+
+	   The row carries two lines here instead of one, so it takes the air of the wide window
+	   back: at the tighter inset they sat on the very edge of the plate. */
+	.disk-destination-picker-layout__object {
+		padding: var(--ui-space-inset-sm);
+	}
+
+	.disk-destination-picker-layout__object-body {
+		flex-direction: column;
+		align-items: stretch;
+		gap: var(--ui-space-stack-xs);
+	}
+}
+
+/*
+ * The popup shell is given the 440px of the mockup and no inset of its own, so the
+ * dialog fills it edge to edge and carries the surface itself - the way the picker
+ * frame does inside its own popup.
+ */
+.disk-destination-picker-conflict-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	padding: var(--ui-space-inset-lg);
+	border-radius: var(--ui-border-radius-2xl);
+	background: var(--ui-color-bg-popup-primary);
+}
+
+.disk-destination-picker-conflict-dialog__header {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-sm);
+}
+
+.disk-destination-picker-conflict-dialog__title {
+	flex-grow: 1;
+	min-width: 0;
+	color: var(--ui-color-base-1);
+}
+
+/* Same bare 24x24 control as the picker frame: no background, no hover highlight,
+   only the 20px glyph. */
+.disk-destination-picker-conflict-dialog__close {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-2xs);
+	background: transparent;
+	cursor: pointer;
+}
+
+.disk-destination-picker-conflict-dialog__text {
+	color: var(--ui-color-base-1);
+}
+
+/* [secondary][primary], as in the footer of the popup: the refusal is a control of
+   its own, so the single outcome does not agree on the person's behalf. */
+.disk-destination-picker-conflict-dialog__actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--ui-space-inline-sm);
+	margin-top: var(--ui-space-stack-2xs);
+}
+
+/*
+ * The frame already insets and separates the footer band; the row inside only has to
+ * fill the band and hold its controls in the middle of it, the way the file picker does.
+ */
+.disk-destination-picker-footer {
+	display: flex;
+	flex-grow: 1;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-sm);
+	min-width: 0;
+}
+
+.disk-destination-picker-footer__actions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* Fixed slot of the mockup: the confirm control keeps its width whatever its state,
+   so the row does not twitch when the label or the disabled state changes. */
+.disk-destination-picker-footer__submit {
+	flex-shrink: 0;
+	width: 150px;
+}
+
+/* On a phone the two controls take the row instead of gathering at its end: a target in
+   the corner of a screen held in one hand is the hardest one to hit. The confirm control
+   gives up its fixed slot - the row is the slot now.
+
+   The order stays the one of the markup, the same as on a wide window: reversing the row
+   put the keyboard and the screen reader through the two controls back to front, and a
+   dialog that reads one way and looks another is the one people confirm by mistake
+   (WCAG 1.3.2, 2.4.3). */
+@media (max-width: 560px) {
+	.disk-destination-picker-footer__actions {
+		flex-grow: 1;
+	}
+
+	.disk-destination-picker-footer__submit {
+		flex-grow: 1;
+		width: auto;
+	}
+}
+
+
+/*
+ * The destination column lives inside the frame's nav region, which already carries the
+ * column padding and the gap between the search field and the list (picker-layout.css).
+ */
+.disk-destination-picker-storage-sidebar {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	width: 100%;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.disk-destination-picker-storage-sidebar__search {
+	flex-shrink: 0;
+}
+
+/* The field keeps the fill and the insets of its design and gives up only the border it
+   rests behind: on the glass that border read as a frame drawn around the field. The
+   focus border stays - it is what tells the keyboard where it is.
+ *
+ * The design class sets this variable on the same element, so the override carries both
+ * class names: on our class alone it lost to `.ui-system-input.--light-grey` and the
+ * border stayed where it was.
+ */
+.ui-system-input.--light-grey.disk-destination-picker-storage-sidebar__search {
+	--border-color: transparent;
+}
+
+/* Fully rounded, the way the messenger draws its own search: the field stands on glass
+   with no surface of its own, and a rounded one reads as a field rather than as a box cut
+   into the column.
+ *
+ * Reached through a class of the design system, as the border above already is: the radius
+ * belongs to the container inside the field, and the component exposes neither a property
+ * nor a variable for it. Ask the design system for one and this goes. */
+.disk-destination-picker-storage-sidebar__search .ui-system-input-container {
+	border-radius: var(--ui-border-radius-pill);
+}
+
+/* The field of the design system draws no visible focus of its own yet, so the column draws
+   the ring itself: a local measure that goes once the field gets one. The ring sits inside the
+   container - the column clips what overflows it, and a ring drawn outside would be cut off. */
+.disk-destination-picker-storage-sidebar__search:focus-within .ui-system-input-container {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+.disk-destination-picker-storage-sidebar__group-title-short {
+	display: none;
+}
+
+/* The search button stands in for the field where the field has no width. On a wide
+   column the field itself is there, so the button has nothing to do. */
+.disk-destination-picker-storage-sidebar__search-btn {
+	display: none;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	height: var(--ui-size-2xl);
+	border: none;
+	/* The button stands in for the field, so it carries the field's own roundness. */
+	border-radius: var(--ui-border-radius-circle);
+	background: none;
+	cursor: pointer;
+}
+
+.disk-destination-picker-storage-sidebar__search-btn:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.disk-destination-picker-storage-sidebar__search-btn:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+.disk-destination-picker-storage-sidebar__search-btn:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.disk-destination-picker-storage-sidebar__scroll-area {
+	position: relative;
+	flex-grow: 1;
+	min-height: 0;
+}
+
+/* The bar of the scroll runs along the right edge of this surface, and the rows end where
+   it begins: without this gap the names of the disks touched the thumb. The gap is the
+   width of the bar itself, so the thumb floats beside the list rather than on it. */
+.disk-destination-picker-storage-sidebar__scroll {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	padding-right: var(--ui-space-inline-xs);
+	overflow: hidden auto;
+}
+
+.disk-destination-picker-storage-sidebar__group {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+}
+
+/* The air above the heading is what separates one section from the disks over it, so the
+   sections need no rule of their own. Same height and shade as the file picker gives it. */
+.disk-destination-picker-storage-sidebar__group-title {
+	display: flex;
+	align-items: center;
+	/* One advance for the whole heading, air included, as the file picker declares it: the air
+	   is padding rather than margin, so the heading occupies exactly that advance and nothing
+	   of it can collapse into the row below. */
+	box-sizing: border-box;
+	height: var(--disk-destination-picker-source-group-advance);
+	padding:
+		var(--ui-space-stack-sm)
+		var(--ui-space-inset-xs)
+		var(--ui-space-stack-2xs2);
+}
+
+/* The shade sits on the text itself, not on the row that holds it: the typography of the
+   design system carries a colour of its own, and an inherited one never outweighs it - the
+   headings came out in the white of a title instead of the grey the file picker gives them. */
+.disk-destination-picker-storage-sidebar__group-title-full,
+.disk-destination-picker-storage-sidebar__group-title-short {
+	color: var(--ui-color-base-5);
+}
+
+.disk-destination-picker-storage-sidebar__item {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	width: 100%;
+	/* 8 + 28 avatar + 8, as the file picker has it. */
+	/* Height and air come from the advance declared once in picker-layout.css, the way the file
+	   picker derives them. */
+	box-sizing: border-box;
+	height: calc(var(--disk-destination-picker-source-row-advance) - var(--disk-destination-picker-source-row-gap));
+	margin-bottom: var(--disk-destination-picker-source-row-gap);
+	padding: var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-xl);
+	background: none;
+	cursor: pointer;
+	text-align: left;
+	transition:
+		background-color var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease),
+		transform var(--disk-destination-picker-duration-press) var(--disk-destination-picker-ease);
+}
+
+.disk-destination-picker-storage-sidebar__item:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+/* The picked disk is a film over the glass rather than a plate on it: the column is
+   translucent, so a solid fill would cut a hole in the dialog. The name keeps the shade of
+   its neighbours - the fill and the ring below are what mark the row. */
+.disk-destination-picker-storage-sidebar__item.--selected {
+	position: relative;
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 14%, transparent);
+}
+
+/* The ring runs the corners as one gradient rather than as four edge colours: at full
+   strength along the top, gone by the far corner and back to a trace along the left, so the
+   row reads as lit from above the way the avatars' rings do. Drawn over the fill and cut out
+   by a mask, not set in the element's edge, where a border would add 2px to the row. */
+.disk-destination-picker-storage-sidebar__item.--selected::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	padding: var(--ui-border-width-thin);
+	border-radius: inherit;
+	background: linear-gradient(
+		160deg,
+		var(--ui-color-base-white-fixed) 0%,
+		transparent 55%,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 40%, transparent) 100%
+	);
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	        mask-composite: exclude;
+	opacity: 0.5;
+	pointer-events: none;
+	animation: disk-destination-picker-disk-pick var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease);
+}
+
+.disk-destination-picker-storage-sidebar__item:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+/* The column goes down while the operation is on its way and while the dialog of a
+   taken name is asking about it: the pick it was sent with cannot move under it. */
+.disk-destination-picker-storage-sidebar__item:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.disk-destination-picker-storage-sidebar__item:disabled:hover {
+	background: transparent;
+}
+
+.disk-destination-picker-storage-sidebar__item.--selected:disabled:hover {
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 14%, transparent);
+}
+
+.disk-destination-picker-storage-sidebar__avatar {
+	display: flex;
+	flex: 0 0 var(--ui-size-2xl);
+	width: var(--ui-size-2xl);
+	height: var(--ui-size-2xl);
+}
+
+/* The personal disk and a disk with no picture of its own have no avatar to draw: the glyph
+   or the initials sit in an avatar-sized circle, so the column keeps one row of round marks
+   instead of falling back to the flat grey of the design-system avatar. */
+.disk-destination-picker-storage-sidebar__icon-avatar {
+	/* The glyph is a mask over `background`, so its colour variable takes a gradient. The
+	   circle under it carries its own blue gradient in every theme, so the glyph stays fixed
+	   white rather than following the context - the contextual whites are translucent and
+	   would let that gradient wash the glyph out. */
+	--ui-icon-set__icon-color: linear-gradient(
+		180deg,
+		var(--ui-color-base-white-fixed) 0%,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 80%, transparent) 100%
+	);
+
+	box-sizing: border-box;
+	position: relative;
+	display: flex;
+	flex: 0 0 var(--ui-size-2xl);
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-2xl);
+	height: var(--ui-size-2xl);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--disk-destination-picker-icon-avatar-fill);
+}
+
+/* Same construction as the row's ring: drawn over the fill and cut hollow by a mask,
+   because in the element's edge it sank into the gradient underneath. */
+.disk-destination-picker-storage-sidebar__icon-avatar::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	padding: var(--ui-border-width-thin);
+	border-radius: inherit;
+	background: linear-gradient(
+		140deg,
+		color-mix(in srgb, var(--ui-color-base-8) 30%, transparent) 0%,
+		color-mix(in srgb, var(--ui-color-divider-vibrant-accent-more-alt) 30%, transparent) 50%,
+		color-mix(in srgb, var(--ui-color-base-8) 30%, transparent) 100%
+	);
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	        mask-composite: exclude;
+	pointer-events: none;
+}
+
+.disk-destination-picker-storage-sidebar__icon-avatar.--personal {
+	--disk-destination-picker-icon-avatar-fill: linear-gradient(
+		180deg,
+		var(--ui-color-accent-main-primary-alt-2) 0%,
+		var(--ui-color-blue-80) 100%
+	);
+}
+
+/* Tints for lettered avatars, built on the same light-to-dark pair as the personal disk.
+   The design system carries four hue scales, so there are four tints; resolveAvatarTint in
+   lib/storage-avatar picks one by storage id, so keep TINT_COUNT in step. Blue comes last
+   and on a lighter upper stop, to stay distinct from the personal disk above. */
+.disk-destination-picker-storage-sidebar__icon-avatar.--tint-1 {
+	--disk-destination-picker-icon-avatar-fill: linear-gradient(
+		180deg,
+		var(--ui-color-green-50) 0%,
+		var(--ui-color-green-80) 100%
+	);
+}
+
+.disk-destination-picker-storage-sidebar__icon-avatar.--tint-2 {
+	--disk-destination-picker-icon-avatar-fill: linear-gradient(
+		180deg,
+		var(--ui-color-orange-50) 0%,
+		var(--ui-color-orange-80) 100%
+	);
+}
+
+.disk-destination-picker-storage-sidebar__icon-avatar.--tint-3 {
+	--disk-destination-picker-icon-avatar-fill: linear-gradient(
+		180deg,
+		var(--ui-color-red-50) 0%,
+		var(--ui-color-red-80) 100%
+	);
+}
+
+.disk-destination-picker-storage-sidebar__icon-avatar.--tint-4 {
+	--disk-destination-picker-icon-avatar-fill: linear-gradient(
+		180deg,
+		var(--ui-color-blue-50) 0%,
+		var(--ui-color-blue-70) 100%
+	);
+}
+
+/* Fixed white for the same reason as the glyph above: the contextual whites are
+   translucent and the gradient would wash the letters out. */
+.disk-destination-picker-storage-sidebar__initials {
+	color: var(--ui-color-base-white-fixed);
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+.disk-destination-picker-storage-sidebar__name {
+	flex-grow: 1;
+	min-width: 0;
+	/* The solid step of the context rather than the quiet one: on the glass the quieter step
+	   read as a disabled row, and the file picker names its disks in the same white. */
+	color: var(--ui-color-base-1);
+}
+
+/* A storage closed by the tariff keeps its place in the section and reads as locked:
+   it opens the tariff slider instead of a folder tree. */
+.disk-destination-picker-storage-sidebar__item.--restricted .disk-destination-picker-storage-sidebar__name {
+	color: var(--ui-color-base-4);
+}
+
+.disk-destination-picker-storage-sidebar__lock {
+	flex-shrink: 0;
+}
+
+.disk-destination-picker-storage-sidebar__empty {
+	padding: var(--ui-space-inset-xs);
+	color: var(--ui-color-base-4);
+}
+
+.disk-destination-picker-storage-sidebar__error {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-xs);
+	color: var(--ui-color-base-3);
+}
+
+/* A refusal the retry cannot pass names itself in the same block, with the reason
+   under the title instead of a control. */
+.disk-destination-picker-storage-sidebar__failure-title {
+	color: var(--ui-color-base-1);
+}
+
+.disk-destination-picker-storage-sidebar__retry {
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+}
+
+.disk-destination-picker-storage-sidebar__retry:hover {
+	text-decoration: underline;
+}
+
+.disk-destination-picker-storage-sidebar__retry:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.disk-destination-picker-storage-sidebar__retry:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+/* Collapsed rail on a narrow window: the column keeps its disks and drops their names.
+   Row heights stay as they are, so nothing but the horizontal content changes. */
+@media (max-width: 999px) {
+	.disk-destination-picker-storage-sidebar__item {
+		position: relative;
+		justify-content: center;
+	}
+
+	/* The rail has no names to keep clear of the bar, and the gap that holds them off it
+	   would shift the whole column of avatars left of the search button above them: that
+	   button stands outside the scrolling area and keeps the centre of the rail. */
+	.disk-destination-picker-storage-sidebar__scroll {
+		padding-right: 0;
+	}
+
+	/* The name leaves the layout but stays in the accessibility tree: the row still
+	   answers by the name of its disk. */
+	.disk-destination-picker-storage-sidebar__name {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	/* The lock rides the avatar instead of standing after the name that is gone. */
+	.disk-destination-picker-storage-sidebar__lock {
+		position: absolute;
+		right: var(--ui-space-inset-2xs);
+		bottom: var(--ui-space-inset-2xs);
+	}
+
+	/* The rail swaps the heading for its short form and drops the inset, so the whole
+	   width goes to the text. */
+	.disk-destination-picker-storage-sidebar__group-title {
+		justify-content: center;
+		padding: 0;
+	}
+
+	.disk-destination-picker-storage-sidebar__group-title-full {
+		display: none;
+	}
+
+	.disk-destination-picker-storage-sidebar__group-title-short {
+		display: inline;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	/* A section whose short name has not arrived keeps its place in the rail as a rule:
+	   the sections still have to be told apart, and a line says that without a word. */
+	.disk-destination-picker-storage-sidebar__group-title-short:empty {
+		width: var(--ui-size-lg);
+		height: var(--ui-border-width-thin);
+		background: color-mix(in srgb, var(--ui-color-base-white-fixed) 24%, transparent);
+	}
+
+	/* The search over a rail of icons has no width left to type in: the button takes its
+	   place and asks the column back to its full width. */
+	.disk-destination-picker-storage-sidebar__search {
+		display: none;
+	}
+
+	.disk-destination-picker-storage-sidebar__search-btn {
+		display: flex;
+	}
+
+	/* The column asked back for its width: everything the rail put away comes back, and
+	   the button steps aside for the field it opened. */
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__search {
+		display: block;
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__search-btn {
+		display: none;
+	}
+
+	/* Opened back to its full width, the column shows names again - and gives them back the
+	   gap before the bar. */
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__scroll {
+		padding-right: var(--ui-space-inline-xs);
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__item {
+		justify-content: flex-start;
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__name {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip-path: none;
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__lock {
+		position: static;
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__group-title {
+		justify-content: flex-start;
+		padding: 0 var(--ui-space-inset-xs);
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__group-title-full {
+		display: inline;
+	}
+
+	.disk-destination-picker-storage-sidebar.--expanded .disk-destination-picker-storage-sidebar__group-title-short {
+		display: none;
+	}
+}
+
+/* A disk answers the press like a folder row does, and its film fades in over the same beat,
+   so moving between disks reads as one motion with the tree that follows it. */
+.disk-destination-picker-storage-sidebar__item:active:not(:disabled) {
+	transform: scale(0.99);
+}
+
+@keyframes disk-destination-picker-disk-pick {
+	from {
+		opacity: 0;
+	}
+
+	to {
+		opacity: 0.5;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.disk-destination-picker-storage-sidebar__item,
+	.disk-destination-picker-storage-sidebar__item:active:not(:disabled) {
+		transform: none;
+		transition: background-color var(--disk-destination-picker-duration-state) ease;
+	}
+
+	.disk-destination-picker-storage-sidebar__item.--selected::after {
+		animation: none;
+	}
+}
+
+/* On a phone the column is a screen of its own rather than a rail beside the tree: the
+   rules of the rail above are undone, so the disks stand with their names, their full
+   section headings and the field that searches them. */
+@media (max-width: 560px) {
+	.disk-destination-picker-storage-sidebar__item {
+		justify-content: flex-start;
+		/* The finger needs more than the 44 the pointer was given. */
+		height: 52px;
+	}
+
+	.disk-destination-picker-storage-sidebar__name {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip-path: none;
+	}
+
+	.disk-destination-picker-storage-sidebar__lock {
+		position: static;
+	}
+
+	.disk-destination-picker-storage-sidebar__group-title {
+		justify-content: flex-start;
+		padding: 0 var(--ui-space-inset-xs);
+	}
+
+	.disk-destination-picker-storage-sidebar__group-title-full {
+		display: inline;
+	}
+
+	.disk-destination-picker-storage-sidebar__group-title-short {
+		display: none;
+	}
+
+	.disk-destination-picker-storage-sidebar__search {
+		display: block;
+	}
+
+	.disk-destination-picker-storage-sidebar__search-btn {
+		display: none;
+	}
+}
+
+
+/* Centred in the tree area, whose own height the frame already fixes. */
+.disk-destination-picker-submit-spinner {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 100%;
+}
+
+/*
+ * The card is the DS alert; the row inside it is ours, because the alert holds a
+ * single text slot and the mockup puts an illustration, two lines and an action
+ * into it. The row is laid out inside that slot and never reaches for the alert's
+ * own classes, so it sizes to its content instead of to the width of the card.
+ */
+.disk-destination-picker-verdict-card {
+	margin: 0 var(--ui-space-inset-lg) var(--ui-space-inset-sm);
+	width: auto;
+}
+
+/* The fill is the design's own: red on an alert, amber on a warning, neutral on a notice, so
+   the card says what kind of refusal it carries before a word of it is read. The white of a
+   content surface it used to be given told every state apart by the stroke alone. */
+
+/* The alert insets its own content for a single line of text across the width of a page.
+   Inside the popup the card is narrow and holds two lines with an illustration, so the
+   inset is cut on every side: 18/22 left the glyph adrift in the middle of the card. */
+.disk-destination-picker-verdict-card .ui-system-alert-inner {
+	padding: var(--ui-space-inset-sm);
+}
+
+/* The action sits at the far edge of the card, so the row under it has to reach that edge:
+   the text slot of the alert is a flex item and otherwise shrinks to its own content. */
+.disk-destination-picker-verdict-card .ui-system-alert__content {
+	flex: 1;
+	min-width: 0;
+}
+
+.disk-destination-picker-verdict-card__inner {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	width: 100%;
+}
+
+/* The illustration is taller than the two lines beside it, and left alone it would set the
+   height of the card and push its own air out of the inset. Negative block margins keep it
+   out of that arithmetic: the text decides the height, and the glyph reaches into the
+   inset instead of adding to it. */
+/*
+ * ASKED OF THE DESIGN SYSTEM: a folder in the warning tone and a folder in the alert tone,
+ * `folder--warning` and `folder--alert` of ui.system.illustration. The set has a folder in
+ * neither, and three states of this dialog speak about a folder, so the two drawings below
+ * are the module's own in the meantime - src/image/folder-warning.webp and folder-alert.webp.
+ *
+ * When the set ships them: take the presets of verdict-card.ts off `localPreset` and back
+ * onto `IllustrationName`, then delete both rules here and both files.
+ */
+/* A drawing of the module, in the box the set would have taken: the size the illustration
+   of the set is given here, so the two kinds of state stand the same way in the row. */
+.disk-destination-picker-verdict-card__image.--folder-warning,
+.disk-destination-picker-verdict-card__image.--folder-alert {
+	width: 54px;
+	height: 54px;
+}
+
+.disk-destination-picker-verdict-card__image.--folder-warning {
+	background: url("images/image/folder-warning.webp") center / contain no-repeat;
+}
+
+/* The folder in the alert tone, for the states the card tints the same way. */
+.disk-destination-picker-verdict-card__image.--folder-alert {
+	background: url("images/image/folder-alert.webp") center / contain no-repeat;
+}
+
+.disk-destination-picker-verdict-card__image {
+	flex-shrink: 0;
+	margin-block: calc(-1 * var(--ui-space-stack-2xs));
+}
+
+.disk-destination-picker-verdict-card__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.disk-destination-picker-verdict-card__title {
+	color: var(--ui-color-base-1);
+}
+
+.disk-destination-picker-verdict-card__text {
+	color: var(--ui-color-base-2);
+}
+
+/* The action belongs to the card, not to the text: it is pushed to the far edge so it
+   stays in one place however short or long the two lines beside it turn out to be.
+
+   Carries the button class of the design system as well: `.ui-btn.--air` zeroes the
+   margin of every air button, and on the bare class of ours the push lost to it. */
+.disk-destination-picker-verdict-card .ui-btn.disk-destination-picker-verdict-card__action {
+	flex-shrink: 0;
+	margin-inline-start: auto;
+}
+
+/* The card comes up under the path it refuses, a short lift and no more. It leaves with no
+   exit at all: what it says stops being true the moment another folder is picked, and the
+   card stands in a live region - a refusal fading out is a refusal a screen reader is still
+   reading about a folder nobody is choosing any more.
+ *
+ * Hence an animation on the element rather than a transition of the framework: it runs when
+ * the card is built and holds nothing back when the card goes. */
+@keyframes disk-destination-picker-verdict-enter {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.ui-system-alert.disk-destination-picker-verdict-card {
+	animation: disk-destination-picker-verdict-enter var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-system-alert.disk-destination-picker-verdict-card {
+		animation: none;
+	}
+}
+

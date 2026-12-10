@@ -1,12 +1,9 @@
 import { Loc } from 'main.core';
 import { MessageBox } from 'ui.dialogs.messagebox';
+
 import { AjaxErrorHandler } from '../handler/ajax-error-handler';
 
-import type {
-	ActionConfig,
-	BaseAjaxResponse,
-	GridApiAction,
-} from '../types';
+import { type ActionConfig, type BaseAjaxResponse, type GridApiAction } from '../types';
 
 import { AJAX_REQUEST_TYPE } from '../constants';
 
@@ -82,10 +79,14 @@ export class BaseAction
 	}
 
 	async run(): void
-	{}
+	{
+		// Overridden by concrete actions.
+	}
 
 	async onBeforeActionRequest(): void
-	{}
+	{
+		// Optional hook for concrete actions.
+	}
 
 	onAfterActionRequest(): void
 	{
@@ -155,8 +156,7 @@ export class BaseAction
 	}
 
 	handleSuccess(result: any): void
-	{
-	}
+	{}
 
 	handleError(action: GridApiAction, response: BaseAjaxResponse): void
 	{

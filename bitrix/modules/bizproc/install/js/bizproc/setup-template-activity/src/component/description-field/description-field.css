@@ -11,6 +11,11 @@
     flex-grow: 1;
 }
 
+.bizproc-setuptemplateactivity-description-feild .ui-ctl-textarea {
+	height: auto;
+	min-height: 0;
+}
+
 .bizproc-setuptemplateactivity-description-feild__label {
     margin: 0;
     font-size: var(--ui-font-size-sm);

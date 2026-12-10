@@ -168,36 +168,44 @@ if (check_bitrix_sessid())
 			{
 				$searchWords = preg_split('/\s+/', trim($search), ($wordsLimit = 10) + 1);
 				$searchWords = array_splice($searchWords, 0, $wordsLimit);
-				$sortExpr = '0';
-				$sqlHelper = \Bitrix\Main\Application::getConnection()->getSqlHelper();
-				foreach ($searchWords as $word)
+				$mailContactSearch = \Bitrix\Mail\Public\Service\AddressBook\ContactSearchService::class;
+				if (class_exists($mailContactSearch) && method_exists($mailContactSearch, 'search'))
 				{
-					$word = str_replace('%', '%%', $word);
-					$word = $sqlHelper->forSql($word);
-					$sortExpr .= sprintf(
-						'+(CASE WHEN %s THEN 2 WHEN %s THEN 1 ELSE 0 END)',
-						"(%1\$s LIKE '%%" . $word . "%%')",
-						"(%2\$s LIKE '%%" . $word . "%%')"
-					);
+					$mailContacts = (new $mailContactSearch())->search((int)$currentUser->getId(), $searchWords, 10);
 				}
-				$sortWeight = new \Bitrix\Main\ORM\Fields\ExpressionField('SORT_WEIGHT', $sortExpr, ['NAME', 'EMAIL']);
-				$queryFilter = [
-					[
-						'LOGIC' => 'OR',
-						'%NAME' => $searchWords,
-						'%EMAIL' => $searchWords,
-					],
-				];
-				$queryFilter[] = ['=USER_ID' => $currentUser->getId()];
-				$mailContacts = \Bitrix\Mail\Internals\MailContactTable::getList([
-					'order' => [
-						'SORT_WEIGHT' => 'DESC',
-						'NAME' => 'ASC',
-					],
-					'filter' => $queryFilter,
-					'select' => ['ID', 'NAME', 'EMAIL', 'ICON', $sortWeight],
-					'limit' => 10,
-				])->fetchAll();
+				else
+				{
+					$sortExpr = '0';
+					$sqlHelper = \Bitrix\Main\Application::getConnection()->getSqlHelper();
+					foreach ($searchWords as $word)
+					{
+						$word = str_replace('%', '%%', $word);
+						$word = $sqlHelper->forSql($word);
+						$sortExpr .= sprintf(
+							'+(CASE WHEN %s THEN 2 WHEN %s THEN 1 ELSE 0 END)',
+							"(%1\$s LIKE '%%" . $word . "%%')",
+							"(%2\$s LIKE '%%" . $word . "%%')"
+						);
+					}
+					$sortWeight = new \Bitrix\Main\ORM\Fields\ExpressionField('SORT_WEIGHT', $sortExpr, ['NAME', 'EMAIL']);
+					$queryFilter = [
+						[
+							'LOGIC' => 'OR',
+							'%NAME' => $searchWords,
+							'%EMAIL' => $searchWords,
+						],
+					];
+					$queryFilter[] = ['=USER_ID' => $currentUser->getId()];
+					$mailContacts = \Bitrix\Mail\Internals\MailContactTable::getList([
+						'order' => [
+							'SORT_WEIGHT' => 'DESC',
+							'NAME' => 'ASC',
+						],
+						'filter' => $queryFilter,
+						'select' => ['ID', 'NAME', 'EMAIL', 'ICON', $sortWeight],
+						'limit' => 10,
+					])->fetchAll();
+				}
 
 				$contactAvatars = $resultsMailContacts = [];
 				foreach ($mailContacts as $mailContact)
@@ -207,7 +215,7 @@ if (check_bitrix_sessid())
 				foreach ($resultsMailContacts as $mailContact)
 				{
 					$email = $mailContact['EMAIL'];
-					if ($contactAvatars[$email] === null)
+					if (($contactAvatars[$email] ?? null) === null)
 					{
 						ob_start();
 						$APPLICATION->IncludeComponent('bitrix:mail.contact.avatar', '',

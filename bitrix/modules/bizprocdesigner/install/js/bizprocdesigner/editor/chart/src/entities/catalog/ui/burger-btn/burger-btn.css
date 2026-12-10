@@ -18,10 +18,24 @@
 	background-color: color-mix(in srgb, transparent 100%, var(--ui-color-bg-state-hover-default-hex) var(--ui-color-bg-state-hover-default-opacity));
 }
 
+/*
+ * The ring itself comes from the catalog block (`catalog-focus-ring.css`). An outline is painted
+ * with its element, so on the button dimmed at rest it would come out at 70% of the focus token:
+ * the focused button is drawn at full strength, and the ring is the token itself.
+ */
+.editor-chart-burger-btn:focus-visible,
+html[data-input-modality="keyboard"] .editor-chart-burger-btn:focus:not(:focus-visible) {
+	opacity: 1;
+}
+
 .editor-chart-burger-btn__icon {
 	background-color: var(--ui-color-palette-gray-70);
 }
 
 .editor-chart-burger-btn.--opened .editor-chart-burger-btn__icon {
 	background-color: var(--ui-color-palette-gray-90);
+}
+
+.editor-chart-burger-btn:focus-visible .editor-chart-burger-btn__icon {
+	background-color: var(--ui-color-accent-main-primary);
 }

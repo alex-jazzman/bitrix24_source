@@ -334,6 +334,25 @@
 			});
 		},
 
+		/**
+		 * The field the form sends under the name: a locked cashbox sends its value in a hidden field,
+		 * and its disabled select keeps the id.
+		 */
+		getSubmittedField: function(name)
+		{
+			var field = BX(name);
+			if (field && field.form)
+			{
+				var hidden = field.form.querySelector('input[type="hidden"][name="' + name + '"]');
+				if (hidden)
+				{
+					return hidden;
+				}
+			}
+
+			return field;
+		},
+
 		reloadSettings: function()
 		{
 			if (BX('TEST_BUTTON'))
@@ -341,12 +360,12 @@
 				BX.hide(BX('TEST_BUTTON'));
 			}
 
-			var kkmId = BX('KKM_ID');
+			var kkmId = this.getSubmittedField('KKM_ID');
 			kkmId = (kkmId) ? kkmId.value : '';
 
 			var restCode = '';
 
-			var handlerSelect = BX("HANDLER");
+			var handlerSelect = this.getSubmittedField('HANDLER');
 			if (handlerSelect && handlerSelect.options)
 			{
 				restCode = handlerSelect.options[handlerSelect.selectedIndex].getAttribute('data-rest-code');

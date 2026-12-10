@@ -590,6 +590,10 @@
 	text-decoration: none;
 }
 
+.intranet-invitation-alert .ui-link {
+	text-decoration: none;
+}
+
 .intranet-invitation-description .ui-link:hover,
 .intranet-invitation-actions .ui-link:hover {
 	color: var(--ui-color-base-1);

@@ -1724,7 +1724,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				this.firstProjectCreationTourGuide = new FirstProjectCreationTourGuide(options);
 				this.firstProjectCreationTourGuide.start();
 			}
-			if (this.tours.firstScrumCreation && this.tours.firstScrumCreation.show) {
+			if (this.tours.firstScrumCreation && this.tours.firstScrumCreation.show && document.getElementById('projectAddButton')) {
 				this.firstScrumCreationTourGuide = new FirstScrumCreationTourGuide(options);
 				this.firstScrumCreationTourGuide.start();
 			}

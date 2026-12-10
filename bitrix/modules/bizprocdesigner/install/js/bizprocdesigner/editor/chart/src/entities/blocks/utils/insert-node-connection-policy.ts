@@ -1,6 +1,11 @@
 import { Type } from 'main.core';
 
-import { PORT_TYPES } from '../../../shared/constants';
+import { BLOCK_TYPES, PORT_TYPES } from '../../../shared/constants';
+import {
+	buildComplexInsertPortPlan,
+	COMPLEX_INSERT_PORT_PLAN_STATUS,
+	getComplexNodeMinRuleItemsCount,
+} from './complex-node-port-plan.ts';
 import { normalyzeInputOutputConnection } from './normalyze-connection';
 import { validationInputOutputRule } from './validate-connection-rules';
 
@@ -229,31 +234,45 @@ function isActivePort(port)
 
 function getPortProjection(port, fallbackPosition)
 {
-	if (!isPort(port))
+	let id = null;
+	let type = null;
+	let position = null;
+	let rawIsActive = null;
+	let isActive = null;
+	let title = null;
+	try
+	{
+		if (!isPort(port))
+		{
+			return null;
+		}
+
+		id = port.id;
+		type = port.type;
+		position = hasOwn(port, 'position') ? port.position : fallbackPosition;
+		rawIsActive = port.isActive;
+		isActive = toCanonicalValue(rawIsActive);
+		title = toCanonicalValue(port.title);
+	}
+	catch
 	{
 		return null;
 	}
 
-	const hasPosition = hasOwn(port, 'position');
-	const position = hasPosition ? port.position : fallbackPosition;
 	if (
-		!Type.isNumber(position)
-		|| !Number.isFinite(position)
-		|| (!Type.isUndefined(port.isActive) && !Type.isBoolean(port.isActive))
+		!(Type.isStringFilled(position) || (Type.isNumber(position) && Number.isFinite(position)))
+		|| (!Type.isUndefined(rawIsActive) && !Type.isBoolean(rawIsActive))
+		|| isActive === INVALID_CANONICAL_VALUE
+		|| title === INVALID_CANONICAL_VALUE
 	)
 	{
 		return null;
 	}
 
-	const isActive = toCanonicalValue(port.isActive);
-	if (isActive === INVALID_CANONICAL_VALUE)
-	{
-		return null;
-	}
-
 	return {
-		id: port.id,
-		type: port.type,
+		id,
+		type,
+		title,
 		position,
 		isActive,
 	};
@@ -269,6 +288,16 @@ function getBlockPortProjection(block, port)
 	const index = block.ports.indexOf(port);
 
 	return index === -1 ? null : getPortProjection(port, index);
+}
+
+function getPlannedPortProjection(block, port)
+{
+	const blockPort = getBlockPort(block, port?.id);
+
+	return blockPort === null
+		? getPortProjection(port, null)
+		: getBlockPortProjection(block, blockPort)
+	;
 }
 
 function getMovingBlockProjection(block)
@@ -367,6 +396,80 @@ function getAffectedConnectionSignatures(connections, movingBlockId, affectedPor
 	return signatures.sort();
 }
 
+function resolveAffectedSignatureParts({
+	blocks,
+	movingBlockId,
+	sourceSnapshot,
+	inputPortId,
+	outputPortId,
+	portPlan,
+})
+{
+	const movingBlock = getUniqueEntityById(blocks, movingBlockId);
+	const sourceBlock = getUniqueEntityById(blocks, sourceSnapshot.sourceBlockId);
+	const targetBlock = getUniqueEntityById(blocks, sourceSnapshot.targetBlockId);
+	const sourcePort = getBlockPort(sourceBlock, sourceSnapshot.sourcePortId);
+	const targetPort = getBlockPort(targetBlock, sourceSnapshot.targetPortId);
+	const inputPort = getBlockPort(movingBlock, inputPortId);
+	let resolvedPortPlan = null;
+	let outputPort = null;
+	let publicationOutputPort = null;
+	try
+	{
+		resolvedPortPlan = portPlan ?? findInsertPortPlan(
+			sourceBlock,
+			sourcePort,
+			targetBlock,
+			targetPort,
+			movingBlock,
+		);
+		outputPort = resolvedPortPlan?.previewOutput;
+		publicationOutputPort = resolvedPortPlan?.publicationOutput;
+	}
+	catch
+	{
+		return null;
+	}
+
+	const movingBlockProjection = getMovingBlockProjection(movingBlock);
+	const portProjections = [
+		getBlockPortProjection(sourceBlock, sourcePort),
+		getBlockPortProjection(targetBlock, targetPort),
+		getBlockPortProjection(movingBlock, inputPort),
+		getPlannedPortProjection(movingBlock, outputPort),
+		getPlannedPortProjection(movingBlock, publicationOutputPort),
+	];
+	const canonicalPortPlan = toCanonicalValue(resolvedPortPlan);
+	if (
+		!isPlacedBlock(movingBlock)
+		|| movingBlockProjection === null
+		|| portProjections.includes(null)
+		|| canonicalPortPlan === INVALID_CANONICAL_VALUE
+		|| resolvedPortPlan?.input?.id !== inputPortId
+		|| (
+			outputPortId !== resolvedPortPlan?.previewOutput?.id
+			&& outputPortId !== resolvedPortPlan?.publicationOutput?.id
+		)
+	)
+	{
+		return null;
+	}
+
+	return {
+		movingBlock,
+		sourceBlock,
+		targetBlock,
+		sourcePort,
+		targetPort,
+		inputPort,
+		outputPort,
+		publicationOutputPort,
+		movingBlockProjection,
+		portProjections,
+		canonicalPortPlan,
+	};
+}
+
 export function createInsertConnectionAffectedSignature(options)
 {
 	const {
@@ -379,6 +482,7 @@ export function createInsertConnectionAffectedSignature(options)
 		sourceConnection,
 		inputPortId,
 		outputPortId,
+		portPlan = null,
 	} = options ?? {};
 
 	if (
@@ -405,34 +509,25 @@ export function createInsertConnectionAffectedSignature(options)
 		return null;
 	}
 
-	const movingBlock = getUniqueEntityById(blocks, movingBlockId);
-	const sourceBlock = getUniqueEntityById(blocks, sourceSnapshot.sourceBlockId);
-	const targetBlock = getUniqueEntityById(blocks, sourceSnapshot.targetBlockId);
-	const sourcePort = getBlockPort(sourceBlock, sourceSnapshot.sourcePortId);
-	const targetPort = getBlockPort(targetBlock, sourceSnapshot.targetPortId);
-	const inputPort = getBlockPort(movingBlock, inputPortId);
-	const outputPort = getBlockPort(movingBlock, outputPortId);
-	const movingBlockProjection = getMovingBlockProjection(movingBlock);
-	const portProjections = [
-		getBlockPortProjection(sourceBlock, sourcePort),
-		getBlockPortProjection(targetBlock, targetPort),
-		getBlockPortProjection(movingBlock, inputPort),
-		getBlockPortProjection(movingBlock, outputPort),
-	];
-	if (
-		!isPlacedBlock(movingBlock)
-		|| movingBlockProjection === null
-		|| portProjections.some((projection) => projection === null)
-	)
+	const parts = resolveAffectedSignatureParts({
+		blocks, movingBlockId, sourceSnapshot, inputPortId, outputPortId, portPlan,
+	});
+	if (parts === null)
 	{
 		return null;
 	}
 
+	const {
+		movingBlock, sourceBlock, targetBlock,
+		sourcePort, targetPort, inputPort, outputPort, publicationOutputPort,
+		movingBlockProjection, portProjections, canonicalPortPlan,
+	} = parts;
 	const affectedPorts = [
 		{ blockId: sourceBlock.id, portId: sourcePort.id },
 		{ blockId: targetBlock.id, portId: targetPort.id },
 		{ blockId: movingBlock.id, portId: inputPort.id },
 		{ blockId: movingBlock.id, portId: outputPort.id },
+		{ blockId: movingBlock.id, portId: publicationOutputPort.id },
 	];
 	const affectedConnections = getAffectedConnectionSignatures(
 		connections,
@@ -465,7 +560,9 @@ export function createInsertConnectionAffectedSignature(options)
 			target: portProjections[1],
 			input: portProjections[2],
 			output: portProjections[3],
+			publicationOutput: portProjections[4],
 		},
+		portPlan: canonicalPortPlan,
 		affectedConnections,
 	});
 }
@@ -516,6 +613,66 @@ function findUniquePortPair(sourceBlock, sourcePort, targetBlock, targetPort, mo
 	;
 }
 
+function createExistingPortPlan(inputPort, outputPort)
+{
+	const input = Object.freeze({ ...inputPort });
+	const output = Object.freeze({ ...outputPort });
+
+	return Object.freeze({
+		status: COMPLEX_INSERT_PORT_PLAN_STATUS.READY,
+		input,
+		previewOutput: output,
+		publicationOutput: output,
+		materialize: false,
+	});
+}
+
+function hasValidComplexPortSuffixes(ports)
+{
+	return ports.every((port) => {
+		if (port.type === PORT_TYPES.input && port.isActive !== false)
+		{
+			return /^G[1-9]\d*$/.test(port.title);
+		}
+
+		if (port.type === PORT_TYPES.output)
+		{
+			return port.isActive === false || /^E[1-9]\d*$/.test(port.title);
+		}
+
+		return port.type !== PORT_TYPES.outputRelation || /^o\d+$/.test(port.id);
+	});
+}
+
+function findInsertPortPlan(sourceBlock, sourcePort, targetBlock, targetPort, movingBlock)
+{
+	if (movingBlock.type === BLOCK_TYPES.COMPLEX)
+	{
+		try
+		{
+			if (!hasValidComplexPortSuffixes(movingBlock.ports))
+			{
+				return null;
+			}
+
+			const plan = buildComplexInsertPortPlan(
+				movingBlock,
+				getComplexNodeMinRuleItemsCount(movingBlock),
+			);
+
+			return plan.status === COMPLEX_INSERT_PORT_PLAN_STATUS.READY ? plan : null;
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
+	const pair = findUniquePortPair(sourceBlock, sourcePort, targetBlock, targetPort, movingBlock);
+
+	return pair === null ? null : createExistingPortPlan(pair.inputPort, pair.outputPort);
+}
+
 function isSameEndpoints(left, right)
 {
 	return left.sourceBlockId === right.sourceBlockId
@@ -561,7 +718,7 @@ function validateProjectedGraph(rules, context)
 	}
 }
 
-export function validateInsertConnectionSet(options)
+function resolveInsertConnectionContext(options)
 {
 	const {
 		gestureToken,
@@ -620,37 +777,110 @@ export function validateInsertConnectionSet(options)
 		return null;
 	}
 
-	const portPair = findUniquePortPair(sourceBlock, sourcePort, targetBlock, targetPort, movingBlock);
+	const portPlan = findInsertPortPlan(sourceBlock, sourcePort, targetBlock, targetPort, movingBlock);
 	const isInputOmitted = Type.isNull(inputPortId);
 	const isOutputOmitted = Type.isNull(outputPortId);
 	if (
-		portPair === null
+		portPlan === null
 		|| (isInputOmitted !== isOutputOmitted)
 		|| (!isInputOmitted && !Type.isStringFilled(inputPortId))
 		|| (!isOutputOmitted && !Type.isStringFilled(outputPortId))
-		|| (!isInputOmitted && inputPortId !== portPair.inputPort.id)
-		|| (!isOutputOmitted && outputPortId !== portPair.outputPort.id)
+		|| (!isInputOmitted && inputPortId !== portPlan.input.id)
+		|| (
+			!isOutputOmitted
+			&& outputPortId !== portPlan.previewOutput.id
+			&& outputPortId !== portPlan.publicationOutput.id
+		)
 	)
 	{
 		return null;
 	}
 
+	return {
+		gestureToken,
+		movingBlockId,
+		selectedBlockIds,
+		effectiveCanEdit,
+		blocks,
+		connections,
+		sourceSnapshot,
+		validateConnectionRules,
+		movingBlock,
+		sourceBlock,
+		targetBlock,
+		sourcePort,
+		targetPort,
+		portPlan,
+	};
+}
+
+function passesConnectionRules(context, connectionDrafts, remainingConnections)
+{
+	const normalizedValidationRules = normalizeValidationRules(context.validateConnectionRules);
+	if (normalizedValidationRules === null)
+	{
+		return false;
+	}
+
+	if (normalizedValidationRules.length === 0)
+	{
+		return true;
+	}
+
+	const projectedConnections = [
+		...remainingConnections.map((connection) => ({ ...connection })),
+		...connectionDrafts,
+	];
+	const validationContext = {
+		blocks: context.blocks,
+		connections: context.connections,
+		sourceConnection: context.sourceSnapshot,
+		connectionDrafts,
+		projectedConnections,
+	};
+
+	return validateProjectedGraph(normalizedValidationRules, validationContext);
+}
+
+export function validateInsertConnectionSet(options)
+{
+	const context = resolveInsertConnectionContext(options);
+	if (context === null)
+	{
+		return null;
+	}
+
+	const {
+		gestureToken, movingBlockId, selectedBlockIds, effectiveCanEdit,
+		blocks, connections, sourceSnapshot,
+		movingBlock, sourceBlock, targetBlock, sourcePort, targetPort, portPlan,
+	} = context;
 	const rawIncomingConnection = createNewConnection(
 		sourceBlock,
 		sourcePort,
 		movingBlock,
-		portPair.inputPort,
+		portPlan.input,
 	);
 	const rawOutgoingConnection = createNewConnection(
 		movingBlock,
-		portPair.outputPort,
+		portPlan.previewOutput,
+		targetBlock,
+		targetPort,
+	);
+	const rawPublicationOutgoingConnection = createNewConnection(
+		movingBlock,
+		portPlan.publicationOutput,
 		targetBlock,
 		targetPort,
 	);
 	const remainingConnections = connections
 		.filter((connection) => connection.id !== sourceSnapshot.id)
 	;
-	if (rawIncomingConnection === null || rawOutgoingConnection === null)
+	if (
+		rawIncomingConnection === null
+		|| rawOutgoingConnection === null
+		|| rawPublicationOutgoingConnection === null
+	)
 	{
 		return null;
 	}
@@ -669,29 +899,9 @@ export function validateInsertConnectionSet(options)
 		return null;
 	}
 
-	const normalizedValidationRules = normalizeValidationRules(validateConnectionRules);
-	if (normalizedValidationRules === null)
+	if (!passesConnectionRules(context, connectionDrafts, remainingConnections))
 	{
 		return null;
-	}
-
-	if (normalizedValidationRules.length > 0)
-	{
-		const projectedConnections = [
-			...remainingConnections.map((connection) => ({ ...connection })),
-			...connectionDrafts,
-		];
-		const validationContext = {
-			blocks,
-			connections,
-			sourceConnection: sourceSnapshot,
-			connectionDrafts,
-			projectedConnections,
-		};
-		if (!validateProjectedGraph(normalizedValidationRules, validationContext))
-		{
-			return null;
-		}
 	}
 
 	const affectedSignature = createInsertConnectionAffectedSignature({
@@ -702,8 +912,9 @@ export function validateInsertConnectionSet(options)
 		blocks,
 		connections,
 		sourceConnection: sourceSnapshot,
-		inputPortId: portPair.inputPort.id,
-		outputPortId: portPair.outputPort.id,
+		inputPortId: portPlan.input.id,
+		outputPortId: portPlan.previewOutput.id,
+		portPlan,
 	});
 	if (affectedSignature === null)
 	{
@@ -714,8 +925,9 @@ export function validateInsertConnectionSet(options)
 		sourceConnection: sourceSnapshot,
 		sourcePort: { ...sourcePort },
 		targetPort: { ...targetPort },
-		inputPort: { ...portPair.inputPort },
-		outputPort: { ...portPair.outputPort },
+		inputPort: { ...portPlan.input },
+		outputPort: { ...portPlan.previewOutput },
+		portPlan,
 		connectionDrafts,
 		affectedSignature,
 	};

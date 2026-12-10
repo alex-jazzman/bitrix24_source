@@ -46,7 +46,8 @@ export class ResultsPullHandler extends BasePullHandler
 			return;
 		}
 
-		const result = ResultMappers.mapDtoToModel(resultDto);
+		// The shared push carries no personal rights, so the receiver keeps the ones already loaded
+		const { rights, ...result } = ResultMappers.mapDtoToModel(resultDto);
 		const resultBefore = resultService.getStoreResult(id);
 
 		await resultService.updateStoreResult(id, result);
@@ -65,13 +66,24 @@ export class ResultsPullHandler extends BasePullHandler
 		const result: ResultDto = data.result;
 		const { id, taskId } = result;
 
-		if (!taskService.hasStoreTask(taskId) || !resultService.hasStoreResult(id))
+		if (!taskService.hasStoreTask(taskId))
+		{
+			return;
+		}
+
+		const isListed = Boolean(taskService.getStoreTask(taskId)?.results?.includes(id));
+		const isLoaded = resultService.hasStoreResult(id);
+		if (!isListed && !isLoaded)
 		{
 			return;
 		}
 
 		resultService.deleteResultFromTask(taskId, id);
-		void resultService.deleteStoreResult(id);
+
+		if (isLoaded)
+		{
+			void resultService.deleteStoreResult(id);
+		}
 	};
 
 	get #currentUserId(): number

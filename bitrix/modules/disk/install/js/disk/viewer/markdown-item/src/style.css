@@ -6,14 +6,14 @@
 	display: flex;
 	justify-content: center;
 	overflow: auto;
-	background: rgba(0, 0, 0, 0.1);
+	background: var(--ui-color-raw-bg-000-a1, rgba(0, 0, 0, 0.1));
 }
 
 .disk-viewer-markdown-frame {
 	width: calc(100% - 300px);
 	max-width: 900px;
 	box-sizing: border-box;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	height: 100%;
 	border-radius: 8px;
 	border: none;

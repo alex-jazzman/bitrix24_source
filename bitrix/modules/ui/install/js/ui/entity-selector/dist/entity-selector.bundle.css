@@ -127,6 +127,10 @@
 	text-overflow: ellipsis;
 }
 
+.ui-selector-footer .ui-selector-footer-link[hidden] {
+	display: none;
+}
+
 .ui-selector-footer .ui-selector-footer-link:hover,
 .ui-selector-footer .ui-selector-footer-link-with-icon:hover .ui-selector-footer-link-text {
 	border-bottom-color: rgba(82, 92, 105, 0.8);
@@ -373,7 +377,7 @@
 .ui-selector-tab-default-stub-icon {
 	width: 180px;
 	min-height: 142px;
-	background-image: url("images/css/images/default-stub-icon-air.png");
+	background-image: url("images/css/images/default-stub-icon-air-2x.webp");
 	background-repeat: no-repeat;
 	background-size: contain;
 	background-position: center;

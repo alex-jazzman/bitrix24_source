@@ -1,0 +1,70 @@
+.bx-im-sidebar-scheduled-item__container {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bx-im-sidebar-scheduled-item__status {
+	align-self: center;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-sm);
+	border-radius: var(--ui-border-radius-pill);
+	background-color: var(--ui-color-chat-overall-tech);
+	color: var(--ui-color-base-white-fixed);
+	font: var(--im-font-size-xs)/var(--im-font-line-height-2xs) var(--im-font-family-system);
+}
+
+.bx-im-sidebar-scheduled-item__container.--failed .bx-im-sidebar-scheduled-item__status {
+	background-color: var(--ui-color-accent-soft-red-2);
+	color: var(--ui-color-accent-soft-element-red);
+}
+
+.bx-im-sidebar-scheduled-item__card {
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-sm) var(--ui-space-inset-xs2);
+	border-radius: var(--ui-border-radius-lg);
+	background-color: var(--ui-color-bg-content-secondary);
+}
+
+.bx-im-sidebar-scheduled-item__header {
+	display: flex;
+	gap: var(--ui-space-inline-2xs2);
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: var(--ui-space-stack-2xs2);
+}
+
+.bx-im-sidebar-scheduled-item__author {
+	display: flex;
+	gap: var(--ui-space-inline-2xs2);
+	align-items: center;
+	overflow: hidden;
+}
+
+.bx-im-sidebar-scheduled-item__author-avatar {
+	flex-shrink: 0;
+}
+
+.bx-im-sidebar-scheduled-item__author-text .bx-im-chat-title__text {
+	--im-chat-title__font-color: var(--ui-color-base-3);
+
+	font: var(--im-font-size-xs)/var(--im-font-line-height-2xs) var(--im-font-family-system);
+	font-weight: var(--im-font-weight-medium);
+}
+
+.bx-im-sidebar-scheduled-item__header .bx-im-sidebar-scheduled-item__menu-trigger {
+	flex-shrink: 0;
+	opacity: 0;
+	transition: opacity 200ms ease;
+}
+
+.bx-im-sidebar-scheduled-item__container:hover .bx-im-sidebar-scheduled-item__menu-trigger,
+.bx-im-sidebar-scheduled-item__header .bx-im-sidebar-scheduled-item__menu-trigger[aria-expanded="true"] {
+	opacity: 0.4;
+}
+
+.bx-im-sidebar-scheduled-item__header .bx-im-sidebar-scheduled-item__menu-trigger:focus-visible {
+	opacity: 1;
+}
+
+.bx-im-sidebar-scheduled-item__header .bx-im-sidebar-scheduled-item__menu-trigger:hover {
+	opacity: 0.8;
+}

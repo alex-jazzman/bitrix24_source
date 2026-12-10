@@ -763,6 +763,22 @@ $tabControl->BeginPrologContent();
 		border-color:#f1f1f1 #ccd5d7 #cfd8d9 #cfd8da!important;
 		border-color:rgba(0,0,0,0.05) rgba(204,213,215,1) rgba(207,216,217,1) rgba(207,216,218,1);
 	}
+	button.iblock-section-link-toggle {
+		margin: 0;
+		padding: 0;
+		border: none;
+		background: none;
+		font: inherit;
+		color: inherit;
+		vertical-align: baseline;
+		cursor: pointer;
+	}
+	/* main draws no focus for the picture drop area: the transparent input inside gets the focus */
+	.adm-fileinput-area:has(.adm-fileinput-drag-area-input:focus-visible),
+	html[data-input-modality="keyboard"] .adm-fileinput-area:focus-within {
+		outline: 2px solid #0075ff;
+		outline-offset: 2px;
+	}
 </style>
 <?php
 echo $USER_FIELD_MANAGER->ShowScript();
@@ -815,6 +831,13 @@ if($arTranslit["TRANSLITERATION"] == "Y")
 				else
 					code_link.src='/bitrix/themes/.default/icons/iblock/unlink.gif';
 			}
+			['name_link_toggle', 'code_link_toggle'].forEach(function(id) {
+				var toggle = document.getElementById(id);
+				if (toggle)
+				{
+					toggle.setAttribute('aria-pressed', linked ? 'true' : 'false');
+				}
+			});
 			var linked_state = document.getElementById('linked_state');
 			if(linked_state)
 			{
@@ -964,20 +987,22 @@ endif;
 
 $tabControl->EndCustomField("TIMESTAMP_X", '');
 
-$tabControl->AddCheckBoxField(
+$tabControl->BeginCustomField('ACTIVE', GetMessage('IBSEC_E_ACTIVE'));
+?>
+	<tr id="tr_ACTIVE">
+		<td width="40%"><label for="ACTIVE"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+		<td><input type="hidden" name="ACTIVE" value="N">
+			<input type="checkbox" name="ACTIVE" id="ACTIVE" value="Y"<?= ($str_ACTIVE === 'Y' ? ' checked' : ''); ?>></td>
+	</tr>
+<?php
+$tabControl->EndCustomField(
 	'ACTIVE',
-	GetMessage('IBSEC_E_ACTIVE'),
-	false,
-	[
-		'Y',
-		'N',
-	],
-	$str_ACTIVE === 'Y'
+	'<input type="hidden" name="ACTIVE" value="' . ($str_ACTIVE === 'Y' ? 'Y' : 'N') . '">'
 );
 
 $tabControl->BeginCustomField("IBLOCK_SECTION_ID", GetMessage("IBSEC_E_PARENT_SECTION").":");?>
 	<tr>
-		<td><?= $tabControl->GetCustomLabelHTML(); ?></td>
+		<td><label for="IBLOCK_SECTION_ID"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
 		<td>
 		<?php
 		$l = CIBlockSection::GetTreeList(Array("IBLOCK_ID"=>$IBLOCK_ID), array("ID", "NAME", "DEPTH_LEVEL"));
@@ -990,7 +1015,7 @@ $tabControl->BeginCustomField("IBLOCK_SECTION_ID", GetMessage("IBSEC_E_PARENT_SE
 			]
 		);
 		?>
-		<select name="IBLOCK_SECTION_ID" >
+		<select name="IBLOCK_SECTION_ID" id="IBLOCK_SECTION_ID">
 			<option value="0"><?= GetMessage("IBLOCK_UPPER_LEVEL"); ?></option>
 		<?php
 			while($a = $l->Fetch()):
@@ -1010,9 +1035,9 @@ if($arTranslit["TRANSLITERATION"] == "Y")
 	$tabControl->BeginCustomField("NAME", GetMessage("IBLOCK_FIELD_NAME").":", true);
 	?>
 		<tr id="tr_NAME">
-			<td><?= $tabControl->GetCustomLabelHTML(); ?></td>
+			<td><label for="NAME"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
 			<td nowrap>
-				<input type="text" size="70" name="NAME" id="NAME" maxlength="255" value="<?= $str_NAME; ?>"><img id="name_link" title="<?= GetMessage("IBSEC_E_LINK_TIP"); ?>" class="linked" src="/bitrix/themes/.default/icons/iblock/<?= ($bLinked ? 'link.gif' : 'unlink.gif'); ?>" onclick="set_linked()" />
+				<input type="text" size="70" name="NAME" id="NAME" maxlength="255" value="<?= $str_NAME; ?>"><button type="button" id="name_link_toggle" class="iblock-section-link-toggle" aria-pressed="<?= ($bLinked ? 'true' : 'false'); ?>" onclick="set_linked()"><img id="name_link" alt="<?= GetMessage("IBSEC_E_LINK_TIP"); ?>" title="<?= GetMessage("IBSEC_E_LINK_TIP"); ?>" class="linked" src="/bitrix/themes/.default/icons/iblock/<?= ($bLinked ? 'link.gif' : 'unlink.gif'); ?>"></button>
 			</td>
 		</tr>
 	<?php
@@ -1023,10 +1048,10 @@ if($arTranslit["TRANSLITERATION"] == "Y")
 	$tabControl->BeginCustomField("CODE", GetMessage("IBLOCK_FIELD_CODE").":", $arIBlock["FIELDS"]["SECTION_CODE"]["IS_REQUIRED"] === "Y");
 	?>
 		<tr id="tr_CODE">
-			<td><?= $tabControl->GetCustomLabelHTML(); ?></td>
+			<td><label for="CODE"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
 			<td nowrap>
 
-				<input type="text" size="70" name="CODE" id="CODE" maxlength="255" value="<?= $str_CODE; ?>"><img id="code_link" title="<?= GetMessage("IBSEC_E_LINK_TIP"); ?>" class="linked" src="/bitrix/themes/.default/icons/iblock/<?= ($bLinked ? 'link.gif' : 'unlink.gif'); ?>" onclick="set_linked()" />
+				<input type="text" size="70" name="CODE" id="CODE" maxlength="255" value="<?= $str_CODE; ?>"><button type="button" id="code_link_toggle" class="iblock-section-link-toggle" aria-pressed="<?= ($bLinked ? 'true' : 'false'); ?>" onclick="set_linked()"><img id="code_link" alt="<?= GetMessage("IBSEC_E_LINK_TIP"); ?>" title="<?= GetMessage("IBSEC_E_LINK_TIP"); ?>" class="linked" src="/bitrix/themes/.default/icons/iblock/<?= ($bLinked ? 'link.gif' : 'unlink.gif'); ?>"></button>
 			</td>
 		</tr>
 	<?php
@@ -1036,7 +1061,16 @@ if($arTranslit["TRANSLITERATION"] == "Y")
 }
 else
 {
-	$tabControl->AddEditField("NAME", GetMessage("IBLOCK_FIELD_NAME").":", true, array("size" => 70, "maxlength" => 255), $str_NAME);
+	$tabControl->BeginCustomField("NAME", GetMessage("IBLOCK_FIELD_NAME").":", true);
+	?>
+		<tr id="tr_NAME">
+			<td width="40%"><label for="NAME"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+			<td><input type="text" name="NAME" id="NAME" value="<?= $str_NAME; ?>" size="70" maxlength="255"></td>
+		</tr>
+	<?php
+	$tabControl->EndCustomField("NAME",
+		'<input type="hidden" name="NAME" value="'.$str_NAME.'">'
+	);
 }
 
 $tabControl->BeginCustomField("PICTURE", GetMessage("IBSEC_E_PICTURE"), $arIBlock["FIELDS"]["SECTION_PICTURE"]["IS_REQUIRED"] === "Y");
@@ -1064,13 +1098,21 @@ if($bVarsFromForm && !array_key_exists("PICTURE", $_REQUEST) && $arSection)
 $tabControl->EndCustomField("PICTURE", '');
 
 $tabControl->BeginCustomField("DESCRIPTION", GetMessage("IBSEC_E_DESCRIPTION"), $arIBlock["FIELDS"]["SECTION_DESCRIPTION"]["IS_REQUIRED"] === "Y");
+$useDescriptionEditor = COption::GetOptionString("iblock", "use_htmledit") === "Y" && $bFileman;
 ?>
 	<tr class="heading">
-		<td colspan="2"><?= $tabControl->GetCustomLabelHTML(); ?></td>
+		<td colspan="2"><?php
+			if ($useDescriptionEditor):
+				// The editor keeps the plain text mode in the textarea bxed_DESCRIPTION (CFileMan::AddHTMLEditorFrame).
+				?><label for="bxed_DESCRIPTION"><?= $tabControl->GetCustomLabelHTML(); ?></label><?php
+			else:
+				?><label for="DESCRIPTION"><?= $tabControl->GetCustomLabelHTML(); ?></label><?php
+			endif;
+		?></td>
 	</tr>
 
 <?php
-if(COption::GetOptionString("iblock", "use_htmledit") === "Y" && $bFileman):?>
+if($useDescriptionEditor):?>
 	<tr id="tr_DESCRIPTION_EDITOR">
 		<td colspan="2" align="center">
 			<?php
@@ -1119,7 +1161,7 @@ else:
 	</tr>
 	<tr id="tr_DESCRIPTION">
 		<td colspan="2" align="center">
-			<textarea cols="60" rows="15"  name="DESCRIPTION" style="width:100%"><?= $str_DESCRIPTION; ?></textarea>
+			<textarea cols="60" rows="15"  name="DESCRIPTION" id="DESCRIPTION" style="width:100%"><?= $str_DESCRIPTION; ?></textarea>
 		</td>
 	</tr>
 	<?php
@@ -1135,8 +1177,8 @@ $tabControl->AddSection("IPROPERTY_TEMPLATES_SECTION", GetMessage("IBSEC_E_SEO_F
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_SECTION_META_TITLE", GetMessage("IBSEC_E_SEO_META_TITLE"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_META_TITLE", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_SECTION_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_SECTION_META_TITLE"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_META_TITLE", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_SECTION_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_META_TITLE",
@@ -1146,8 +1188,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_META_TITLE",
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_SECTION_META_KEYWORDS", GetMessage("IBSEC_E_SEO_META_KEYWORDS"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_META_KEYWORDS", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_SECTION_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_SECTION_META_KEYWORDS"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_META_KEYWORDS", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_SECTION_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_META_KEYWORDS",
@@ -1157,8 +1199,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_META_KEYWORDS",
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_SECTION_META_DESCRIPTION", GetMessage("IBSEC_E_SEO_META_DESCRIPTION"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_META_DESCRIPTION", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_SECTION_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_SECTION_META_DESCRIPTION"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_META_DESCRIPTION", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_SECTION_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_META_DESCRIPTION",
@@ -1168,8 +1210,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_META_DESCRIPTION",
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_SECTION_PAGE_TITLE", GetMessage("IBSEC_E_SEO_SECTION_PAGE_TITLE"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_PAGE_TITLE", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_SECTION_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_SECTION_PAGE_TITLE"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_PAGE_TITLE", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_SECTION_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_PAGE_TITLE",
@@ -1180,8 +1222,8 @@ $tabControl->AddSection("IPROPERTY_TEMPLATES_ELEMENT", GetMessage("IBSEC_E_SEO_F
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_ELEMENT_META_TITLE", GetMessage("IBSEC_E_SEO_META_TITLE"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_META_TITLE", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_ELEMENT_META_TITLE"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_META_TITLE", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_META_TITLE",
@@ -1191,8 +1233,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_META_TITLE",
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_ELEMENT_META_KEYWORDS", GetMessage("IBSEC_E_SEO_META_KEYWORDS"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_META_KEYWORDS", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_ELEMENT_META_KEYWORDS"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_META_KEYWORDS", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_META_KEYWORDS",
@@ -1202,8 +1244,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_META_KEYWORDS",
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_ELEMENT_META_DESCRIPTION", GetMessage("IBSEC_E_SEO_META_DESCRIPTION"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_META_DESCRIPTION", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_ELEMENT_META_DESCRIPTION"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_META_DESCRIPTION", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_META_DESCRIPTION",
@@ -1213,8 +1255,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_META_DESCRIPTION",
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_ELEMENT_PAGE_TITLE", GetMessage("IBSEC_E_SEO_PAGE_TITLE"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_PAGE_TITLE", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_ELEMENT_PAGE_TITLE"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_PAGE_TITLE", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_PAGE_TITLE",
@@ -1225,8 +1267,8 @@ $tabControl->AddSection("IPROPERTY_TEMPLATES_SECTIONS_PICTURE", GetMessage("IBSE
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_SECTION_PICTURE_FILE_ALT", GetMessage("IBSEC_E_SEO_FILE_ALT"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_PICTURE_FILE_ALT", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_SECTION_PICTURE_FILE_ALT"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_PICTURE_FILE_ALT", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_PICTURE_FILE_ALT",
@@ -1236,8 +1278,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_PICTURE_FILE_ALT",
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_SECTION_PICTURE_FILE_TITLE", GetMessage("IBSEC_E_SEO_FILE_TITLE"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_PICTURE_FILE_TITLE", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_SECTION_PICTURE_FILE_TITLE"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_PICTURE_FILE_TITLE", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_PICTURE_FILE_TITLE",
@@ -1247,8 +1289,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_PICTURE_FILE_TITLE",
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_SECTION_PICTURE_FILE_NAME", GetMessage("IBSEC_E_SEO_FILE_NAME"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_PICTURE_FILE_NAME", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_SECTION_PICTURE_FILE_NAME"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_PICTURE_FILE_NAME", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_PICTURE_FILE_NAME",
@@ -1259,8 +1301,8 @@ $tabControl->AddSection("IPROPERTY_TEMPLATES_SECTIONS_DETAIL_PICTURE", GetMessag
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_SECTION_DETAIL_PICTURE_FILE_ALT", GetMessage("IBSEC_E_SEO_FILE_ALT"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_DETAIL_PICTURE_FILE_ALT", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_SECTION_DETAIL_PICTURE_FILE_ALT"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_DETAIL_PICTURE_FILE_ALT", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_DETAIL_PICTURE_FILE_ALT",
@@ -1270,8 +1312,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_DETAIL_PICTURE_FILE_ALT
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_SECTION_DETAIL_PICTURE_FILE_TITLE", GetMessage("IBSEC_E_SEO_FILE_TITLE"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_DETAIL_PICTURE_FILE_TITLE", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_SECTION_DETAIL_PICTURE_FILE_TITLE"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_DETAIL_PICTURE_FILE_TITLE", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_DETAIL_PICTURE_FILE_TITLE",
@@ -1281,8 +1323,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_DETAIL_PICTURE_FILE_TIT
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_SECTION_DETAIL_PICTURE_FILE_NAME", GetMessage("IBSEC_E_SEO_FILE_NAME"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_DETAIL_PICTURE_FILE_NAME", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_SECTION_DETAIL_PICTURE_FILE_NAME"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "SECTION_DETAIL_PICTURE_FILE_NAME", $str_IPROPERTY_TEMPLATES, "S", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_SECTION_DETAIL_PICTURE_FILE_NAME",
@@ -1293,8 +1335,8 @@ $tabControl->AddSection("IPROPERTY_TEMPLATES_ELEMENTS_PREVIEW_PICTURE", GetMessa
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_ELEMENT_PREVIEW_PICTURE_FILE_ALT", GetMessage("IBSEC_E_SEO_FILE_ALT"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_PREVIEW_PICTURE_FILE_ALT", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_ELEMENT_PREVIEW_PICTURE_FILE_ALT"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_PREVIEW_PICTURE_FILE_ALT", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_PREVIEW_PICTURE_FILE_ALT",
@@ -1304,8 +1346,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_PREVIEW_PICTURE_FILE_AL
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_ELEMENT_PREVIEW_PICTURE_FILE_TITLE", GetMessage("IBSEC_E_SEO_FILE_TITLE"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_PREVIEW_PICTURE_FILE_TITLE", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_ELEMENT_PREVIEW_PICTURE_FILE_TITLE"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_PREVIEW_PICTURE_FILE_TITLE", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_PREVIEW_PICTURE_FILE_TITLE",
@@ -1315,8 +1357,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_PREVIEW_PICTURE_FILE_TI
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_ELEMENT_PREVIEW_PICTURE_FILE_NAME", GetMessage("IBSEC_E_SEO_FILE_NAME"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_PREVIEW_PICTURE_FILE_NAME", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_ELEMENT_PREVIEW_PICTURE_FILE_NAME"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_PREVIEW_PICTURE_FILE_NAME", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_PREVIEW_PICTURE_FILE_NAME",
@@ -1327,8 +1369,8 @@ $tabControl->AddSection("IPROPERTY_TEMPLATES_ELEMENTS_DETAIL_PICTURE", GetMessag
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_ELEMENT_DETAIL_PICTURE_FILE_ALT", GetMessage("IBSEC_E_SEO_FILE_ALT"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_DETAIL_PICTURE_FILE_ALT", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_ELEMENT_DETAIL_PICTURE_FILE_ALT"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_DETAIL_PICTURE_FILE_ALT", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_DETAIL_PICTURE_FILE_ALT",
@@ -1338,8 +1380,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_DETAIL_PICTURE_FILE_ALT
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_ELEMENT_DETAIL_PICTURE_FILE_TITLE", GetMessage("IBSEC_E_SEO_FILE_TITLE"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_DETAIL_PICTURE_FILE_TITLE", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE")); ?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_ELEMENT_DETAIL_PICTURE_FILE_TITLE"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_DETAIL_PICTURE_FILE_TITLE", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, '')); ?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_DETAIL_PICTURE_FILE_TITLE",
@@ -1349,8 +1391,8 @@ $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_DETAIL_PICTURE_FILE_TIT
 $tabControl->BeginCustomField("IPROPERTY_TEMPLATES_ELEMENT_DETAIL_PICTURE_FILE_NAME", GetMessage("IBSEC_E_SEO_FILE_NAME"));
 ?>
 <tr class="adm-detail-valign-top">
-	<td width="40%"><?= $tabControl->GetCustomLabelHTML(); ?></td>
-	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_DETAIL_PICTURE_FILE_NAME", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"))?></td>
+	<td width="40%"><label for="IPROPERTY_TEMPLATES_ELEMENT_DETAIL_PICTURE_FILE_NAME"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+	<td width="60%"><?= IBlockInheritedPropertyInput($IBLOCK_ID, "ELEMENT_DETAIL_PICTURE_FILE_NAME", $str_IPROPERTY_TEMPLATES, "E", GetMessage("IBSEC_E_SEO_ELEMENT_OVERWRITE"), $tabControl->GetCustomLabel(false, ''))?></td>
 </tr>
 <?php
 $tabControl->EndCustomField("IPROPERTY_TEMPLATES_ELEMENT_DETAIL_PICTURE_FILE_NAME",
@@ -1373,22 +1415,51 @@ $tabControl->EndCustomField("IPROPERTY_CLEAR_VALUES",
 
 $tabControl->BeginNextFormTab();
 
-$tabControl->AddEditField("SORT", GetMessage("IBLOCK_FIELD_SORT").":", false, array("size" => 7, "maxlength" => 10), $str_SORT);
+$tabControl->BeginCustomField("SORT", GetMessage("IBLOCK_FIELD_SORT").":");
+?>
+	<tr id="tr_SORT">
+		<td width="40%"><label for="SORT"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+		<td><input type="text" name="SORT" id="SORT" value="<?= $str_SORT; ?>" size="7" maxlength="10"></td>
+	</tr>
+<?php
+$tabControl->EndCustomField("SORT",
+	'<input type="hidden" name="SORT" value="'.$str_SORT.'">'
+);
 
 if(COption::GetOptionString("iblock", "show_xml_id", "N")=="Y")
 {
-	$tabControl->AddEditField(
+	$tabControl->BeginCustomField(
 		"XML_ID",
 		GetMessage("IBLOCK_FIELD_XML_ID").":",
-		$arIBlock["FIELDS"]["SECTION_XML_ID"]["IS_REQUIRED"] === "Y",
-		array("size" => 70, "maxlength" => 255),
-		$str_XML_ID
+		$arIBlock["FIELDS"]["SECTION_XML_ID"]["IS_REQUIRED"] === "Y"
+	);
+	?>
+		<tr id="tr_XML_ID">
+			<td width="40%"><label for="XML_ID"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+			<td><input type="text" name="XML_ID" id="XML_ID" value="<?= $str_XML_ID; ?>" size="70" maxlength="255"></td>
+		</tr>
+	<?php
+	$tabControl->EndCustomField("XML_ID",
+		'<input type="hidden" name="XML_ID" value="'.$str_XML_ID.'">'
 	);
 }
 
 if($arTranslit["TRANSLITERATION"] != "Y")
 {
-	$tabControl->AddEditField("CODE", GetMessage("IBLOCK_FIELD_CODE").":", $arIBlock["FIELDS"]["SECTION_CODE"]["IS_REQUIRED"] === "Y", array("size" => 70, "maxlength" => 255), $str_CODE);
+	$tabControl->BeginCustomField(
+		"CODE",
+		GetMessage("IBLOCK_FIELD_CODE").":",
+		$arIBlock["FIELDS"]["SECTION_CODE"]["IS_REQUIRED"] === "Y"
+	);
+	?>
+		<tr id="tr_CODE">
+			<td width="40%"><label for="CODE"><?= $tabControl->GetCustomLabelHTML(); ?></label></td>
+			<td><input type="text" name="CODE" id="CODE" value="<?= $str_CODE; ?>" size="70" maxlength="255"></td>
+		</tr>
+	<?php
+	$tabControl->EndCustomField("CODE",
+		'<input type="hidden" name="CODE" value="'.$str_CODE.'">'
+	);
 }
 
 $tabControl->BeginCustomField("DETAIL_PICTURE", GetMessage("IBLOCK_FIELD_DETAIL_PICTURE").":", $arIBlock["FIELDS"]["SECTION_DETAIL_PICTURE"]["IS_REQUIRED"] === "Y");
@@ -1502,6 +1573,7 @@ if($bEditRights)
 if($arIBlock["SECTION_PROPERTY"] === "Y")
 {
 	$editor = new CEditorPopupControl();
+	\Bitrix\Main\UI\Extension::load('ui.a11y');
 	$tabControl->BeginNextFormTab();
 	$tabControl->BeginCustomField("SECTION_PROPERTY", GetMessage("IBSEC_E_SECTION_PROPERTY_FIELD"));
 	?>
@@ -1523,9 +1595,9 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 				<td class="internal-left"><?= GetMessage("IBSEC_E_PROP_TABLE_NAME"); ?></td>
 				<td><?= GetMessage("IBSEC_E_PROP_TABLE_CODE"); ?></td>
 				<td><?= GetMessage("IBSEC_E_PROP_TABLE_TYPE"); ?></td>
-				<td><?= GetMessage("IBSEC_E_PROP_TABLE_SMART_FILTER"); ?></td>
-				<td><?= GetMessage("IBSEC_E_PROP_TABLE_DISPLAY_TYPE"); ?></td>
-				<td><?= GetMessage("IBSEC_E_PROP_TABLE_DISPLAY_EXPANDED"); ?></td>
+				<td id="table_SECTION_PROPERTY_col_SMART_FILTER"><?= GetMessage("IBSEC_E_PROP_TABLE_SMART_FILTER"); ?></td>
+				<td id="table_SECTION_PROPERTY_col_DISPLAY_TYPE"><?= GetMessage("IBSEC_E_PROP_TABLE_DISPLAY_TYPE"); ?></td>
+				<td id="table_SECTION_PROPERTY_col_DISPLAY_EXPANDED"><?= GetMessage("IBSEC_E_PROP_TABLE_DISPLAY_EXPANDED"); ?></td>
 				<td><?= GetMessage("IBSEC_E_PROP_TABLE_FILTER_HINT"); ?></td>
 				<td class="internal-right"><?= GetMessage("IBSEC_E_PROP_TABLE_ACTION"); ?></td>
 			</tr>
@@ -1633,6 +1705,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 			<?php
 			}
 
+			$propTableId = 'table_SECTION_PROPERTY';
 			$rsProps =  CIBlockProperty::GetList(array("SORT"=>"ASC",'ID' => 'ASC'), array("IBLOCK_ID" => $arIBlock["ID"], "CHECK_PERMISSIONS" => "N", "ACTIVE"=>"Y"));
 			$rows = 0;
 			$maxSort = 0;
@@ -1663,7 +1736,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 				left_margin="<?= (is_array($arLink) ? $arLink["LEFT_MARGIN"] : $maxMargin); ?>"
 				<?= (!is_array($arLink) ? ' style="display:none"' : ''); ?>
 				>
-				<td align="left" class="internal-left">
+				<td align="left" class="internal-left" id="SECTION_PROPERTY_<?= $arProp['ID']; ?>_name">
 				<?php
 				if (!is_array($arLink) || $arLink["INHERITED"] == "N"):
 					?>
@@ -1693,7 +1766,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 						echo GetMessage("IBSEC_E_PROP_TYPE_S");
 				?></td>
 				<td style="text-align:center"><?php
-					echo '<input type="checkbox" value="Y" '.((is_array($arLink) && $arLink["INHERITED"] === "Y")? 'disabled="disabled"': '').' name="SECTION_PROPERTY['.$arProp['ID'].'][SMART_FILTER]" '.(is_array($arLink) && $arLink["SMART_FILTER"] === "Y"? 'checked="checked"': '').'>';
+					echo '<input type="checkbox" value="Y" '.((is_array($arLink) && $arLink["INHERITED"] === "Y")? 'disabled="disabled"': '').' name="SECTION_PROPERTY['.$arProp['ID'].'][SMART_FILTER]" aria-labelledby="'.$propTableId.'_col_SMART_FILTER SECTION_PROPERTY_'.$arProp['ID'].'_name" '.(is_array($arLink) && $arLink["SMART_FILTER"] === "Y"? 'checked="checked"': '').'>';
 				?></td>
 				<td>
 					<?php
@@ -1702,6 +1775,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 					{
 						$displayType = null;
 						$field1 = '';
+						$displayTypeLabel = 'aria-labelledby="'.$propTableId.'_col_DISPLAY_TYPE SECTION_PROPERTY_'.$arProp['ID'].'_name"';
 
 						if (is_array($arLink))
 						{
@@ -1717,7 +1791,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 							],
 							$displayType,
 							'',
-							$field1
+							trim($field1.' '.$displayTypeLabel)
 						);
 					}
 					else
@@ -1727,7 +1801,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 					?>
 				</td>
 				<td style="text-align:center"><?php
-					echo '<input type="checkbox" value="Y" '.((is_array($arLink) && $arLink["INHERITED"] == "Y")? 'disabled="disabled"': '').' name="SECTION_PROPERTY['.$arProp['ID'].'][DISPLAY_EXPANDED]" '.(is_array($arLink) && $arLink["DISPLAY_EXPANDED"] == "Y"? 'checked="checked"': '').'>';
+					echo '<input type="checkbox" value="Y" '.((is_array($arLink) && $arLink["INHERITED"] == "Y")? 'disabled="disabled"': '').' name="SECTION_PROPERTY['.$arProp['ID'].'][DISPLAY_EXPANDED]" aria-labelledby="'.$propTableId.'_col_DISPLAY_EXPANDED SECTION_PROPERTY_'.$arProp['ID'].'_name" '.(is_array($arLink) && $arLink["DISPLAY_EXPANDED"] == "Y"? 'checked="checked"': '').'>';
 				?></td>
 				<td>
 				<?php
@@ -1777,7 +1851,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 			endforeach;
 			?>
 			</select>
-			<select id="select_SECTION_PROPERTY">
+			<label for="select_SECTION_PROPERTY"><visually-hidden><?= GetMessage("IBSEC_E_SECTION_PROPERTY_FIELD"); ?></visually-hidden></label><select id="select_SECTION_PROPERTY">
 			<?php
 			foreach($arHidden as $key => $value):
 				?>
@@ -1877,6 +1951,10 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 					cell.align = 'left';
 					cell.innerHTML = '<input type="hidden" name="SECTION_PROPERTY['+id+'][SHOW]" id="hidden_SECTION_PROPERTY_'+id+'" value="Y">'+BX.util.htmlspecialchars(name);
 					cell.className = 'internal-left';
+					cell.id = 'SECTION_PROPERTY_' + id + '_name';
+					var labelledBy = function(column) {
+						return target_id + '_col_' + column + ' SECTION_PROPERTY_' + id + '_name';
+					};
 
 					row.insertCell(-1);
 					cell = row.cells[++c];
@@ -1892,7 +1970,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 					cell = row.cells[++c];
 					cell.align = 'center';
 					cell.style.textAlign = 'center';
-					cell.innerHTML = '<input type="checkbox" value="Y" name="SECTION_PROPERTY['+id+'][SMART_FILTER]">';
+					cell.innerHTML = '<input type="checkbox" value="Y" name="SECTION_PROPERTY['+id+'][SMART_FILTER]" aria-labelledby="' + labelledBy('SMART_FILTER') + '">';
 
 					row.insertCell(-1);
 					cell = row.cells[++c];
@@ -1906,6 +1984,9 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 						var select = BX.create('select', {
 							'props': {
 								'name': 'SECTION_PROPERTY[' + id + '][DISPLAY_TYPE]'
+							},
+							'attrs': {
+								'aria-labelledby': labelledBy('DISPLAY_TYPE')
 							}
 						});
 						for (var x in displayTypes)
@@ -1922,7 +2003,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 					cell = row.cells[++c];
 					cell.align = 'center';
 					cell.style.textAlign = 'center';
-					cell.innerHTML = '<input type="checkbox" value="Y" name="SECTION_PROPERTY['+id+'][DISPLAY_EXPANDED]">';
+					cell.innerHTML = '<input type="checkbox" value="Y" name="SECTION_PROPERTY['+id+'][DISPLAY_EXPANDED]" aria-labelledby="' + labelledBy('DISPLAY_EXPANDED') + '">';
 
 					row.insertCell(-1);
 					cell = row.cells[++c];
@@ -2068,9 +2149,9 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 				<td><?= GetMessage("IBSEC_E_PROP_TABLE_NAME"); ?></td>
 				<td><?= GetMessage("IBSEC_E_PROP_TABLE_CODE"); ?></td>
 				<td><?= GetMessage("IBSEC_E_PROP_TABLE_TYPE"); ?></td>
-				<td><?= GetMessage("IBSEC_E_PROP_TABLE_SMART_FILTER"); ?></td>
-				<td><?= GetMessage("IBSEC_E_PROP_TABLE_DISPLAY_TYPE"); ?></td>
-				<td><?= GetMessage("IBSEC_E_PROP_TABLE_DISPLAY_EXPANDED"); ?></td>
+				<td id="table_SKU_SECTION_PROPERTY_col_SMART_FILTER"><?= GetMessage("IBSEC_E_PROP_TABLE_SMART_FILTER"); ?></td>
+				<td id="table_SKU_SECTION_PROPERTY_col_DISPLAY_TYPE"><?= GetMessage("IBSEC_E_PROP_TABLE_DISPLAY_TYPE"); ?></td>
+				<td id="table_SKU_SECTION_PROPERTY_col_DISPLAY_EXPANDED"><?= GetMessage("IBSEC_E_PROP_TABLE_DISPLAY_EXPANDED"); ?></td>
 				<td><?= GetMessage("IBSEC_E_PROP_TABLE_FILTER_HINT"); ?></td>
 				<td><?= GetMessage("IBSEC_E_PROP_TABLE_ACTION"); ?></td></tr>
 			<?php
@@ -2085,6 +2166,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 				);
 
 			$arPropLinks = CIBlockSectionPropertyLink::GetArray($arCatalog["IBLOCK_ID"], $ID);
+			$propTableId = 'table_SKU_SECTION_PROPERTY';
 			$rsProps =  CIBlockProperty::GetList(array(
 					"SORT"=>"ASC",
 					'ID' => 'ASC',
@@ -2116,7 +2198,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 				unset($propName);
 			?>
 			<tr id="tr_SECTION_PROPERTY_<?= $arProp['ID']; ?>"<?= (!is_array($arLink) ? ' style="display:none"' : ''); ?>>
-				<td align="left">
+				<td align="left" id="SECTION_PROPERTY_<?= $arProp['ID']; ?>_name">
 				<?php
 				if (!is_array($arLink) || $arLink["INHERITED"] === "N"):
 					?>
@@ -2146,7 +2228,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 						echo GetMessage("IBSEC_E_PROP_TYPE_S");
 				?></td>
 				<td align="center"><?php
-					echo '<input type="checkbox" value="Y" '.((is_array($arLink) && $arLink["INHERITED"] === "Y")? 'disabled="disabled"': '').' name="SECTION_PROPERTY['.$arProp['ID'].'][SMART_FILTER]" '.(is_array($arLink) && $arLink["SMART_FILTER"] === "Y"? 'checked="checked"': '').'>';
+					echo '<input type="checkbox" value="Y" '.((is_array($arLink) && $arLink["INHERITED"] === "Y")? 'disabled="disabled"': '').' name="SECTION_PROPERTY['.$arProp['ID'].'][SMART_FILTER]" aria-labelledby="'.$propTableId.'_col_SMART_FILTER SECTION_PROPERTY_'.$arProp['ID'].'_name" '.(is_array($arLink) && $arLink["SMART_FILTER"] === "Y"? 'checked="checked"': '').'>';
 				?></td>
 				<td>
 					<?php
@@ -2155,6 +2237,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 					{
 						$displayType = null;
 						$field1 = '';
+						$displayTypeLabel = 'aria-labelledby="'.$propTableId.'_col_DISPLAY_TYPE SECTION_PROPERTY_'.$arProp['ID'].'_name"';
 
 						if (is_array($arLink))
 						{
@@ -2170,7 +2253,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 							],
 							$displayType,
 							'',
-							$field1
+							trim($field1.' '.$displayTypeLabel)
 						);
 					}
 					else
@@ -2180,7 +2263,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 					?>
 				</td>
 				<td align="center"><?php
-					echo '<input type="checkbox" value="Y" '.((is_array($arLink) && $arLink["INHERITED"] === "Y")? 'disabled="disabled"': '').' name="SECTION_PROPERTY['.$arProp['ID'].'][DISPLAY_EXPANDED]" '.(is_array($arLink) && $arLink["DISPLAY_EXPANDED"] === "Y"? 'checked="checked"': '').'>';
+					echo '<input type="checkbox" value="Y" '.((is_array($arLink) && $arLink["INHERITED"] === "Y")? 'disabled="disabled"': '').' name="SECTION_PROPERTY['.$arProp['ID'].'][DISPLAY_EXPANDED]" aria-labelledby="'.$propTableId.'_col_DISPLAY_EXPANDED SECTION_PROPERTY_'.$arProp['ID'].'_name" '.(is_array($arLink) && $arLink["DISPLAY_EXPANDED"] === "Y"? 'checked="checked"': '').'>';
 				?></td>
 				<td><?php
 					if (!is_array($arLink) || $arLink["INHERITED"] == "N")
@@ -2222,7 +2305,7 @@ if($arIBlock["SECTION_PROPERTY"] === "Y")
 			endforeach;
 			?>
 			</select>
-			<select id="select_SKU_SECTION_PROPERTY">
+			<label for="select_SKU_SECTION_PROPERTY"><visually-hidden><?= GetMessage("IBSEC_E_PROP_SKU_SECTION"); ?></visually-hidden></label><select id="select_SKU_SECTION_PROPERTY">
 			<?php
 			foreach($arHidden as $key => $value):
 				?>

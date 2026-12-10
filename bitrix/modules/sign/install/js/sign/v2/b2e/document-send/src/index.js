@@ -3,12 +3,12 @@ import { EventEmitter, type BaseEvent } from 'main.core.events';
 import { Timezone } from 'main.date';
 import { type DocumentDetails } from 'sign.v2.document-setup';
 import { isTemplateMode } from 'sign.v2.sign-settings';
-import { UserParty } from 'sign.v2.b2e.user-party';
+import { UserParty, type UserPartyRecipientSelection } from 'sign.v2.b2e.user-party';
 import { ReminderSelector, type Options as ReminderOptions } from 'sign.v2.b2e.reminder-selector';
 import type { MemberRoleType, DocumentModeType, DocumentInitiatedType } from 'sign.type';
 import { MemberRole, Reminder, ProviderCode, DocumentInitiated } from 'sign.type';
 import { Item, EntityTypes } from './item';
-import { Api, type LoadedMember, type Provider } from 'sign.v2.api';
+import { Api, type LoadedMember, type Provider, type RunResponse } from 'sign.v2.api';
 import { DocumentSummary } from 'sign.v2.document-summary';
 import { LangSelector } from 'sign.v2.lang-selector';
 import { DatetimeLimitSelector } from 'sign.v2.datetime-limit-selector';
@@ -20,10 +20,74 @@ import { Input } from 'ui.system.input';
 import { FeatureStorage } from 'sign.feature-storage';
 import { HcmLinkPartyChecker } from 'sign.v2.b2e.hcm-link-party-checker';
 import type { Analytics } from 'sign.v2.analytics';
+import { WizardOperation } from './wizard-operation.ts';
 
 import 'sign.v2.ui.notice';
 import './style.css';
 import './css/document-message.css';
+
+export { WizardOperation } from './wizard-operation.ts';
+
+export type WizardOperationInput = UserPartyRecipientSelection & {
+	documentIds: number[],
+};
+
+function hasWizardErrorCode(error, code: string): boolean
+{
+	return error?.code === code || error?.errors?.some((item) => item.code === code) === true;
+}
+
+export async function runWizardOrLegacy(
+	operation: WizardOperation,
+	input: WizardOperationInput,
+	legacyRun: () => Promise<void>,
+): Promise<RunResponse | null>
+{
+	if (!input.enabled)
+	{
+		await legacyRun();
+
+		return null;
+	}
+
+	return operation.run(input);
+}
+
+export function isWizardOperationSuccessful(response: RunResponse): boolean
+{
+	const terminalStates = new Set(['done', 'skipped']);
+
+	return terminalStates.has(response.signing.state)
+		&& terminalStates.has(response.handOut.state)
+		&& response.signing.failedCount === 0
+		&& response.handOut.failedCount === 0
+	;
+}
+
+const wizardOperationProgressByState = Object.freeze({
+	pending: 0,
+	running: 50,
+	done: 100,
+	error: 100,
+});
+
+export function getWizardOperationProgress(response: RunResponse): number
+{
+	const activeStates = [response.signing.state, response.handOut.state]
+		.filter((state) => state !== 'skipped')
+	;
+	if (activeStates.length === 0)
+	{
+		return 100;
+	}
+
+	const progress = activeStates.reduce(
+		(sum, state) => sum + (wizardOperationProgressByState[state] ?? 0),
+		0,
+	);
+
+	return Math.round(progress / activeStates.length);
+}
 
 export type CommunicationType = 'idle' | 'phone' | 'email';
 
@@ -51,6 +115,7 @@ const CompletionBlocker = Object.freeze({
 	dateSignUntil: 'dateSignUntil',
 	hcmLink: 'hcmLink',
 	documentMessage: 'documentMessage',
+	operationFailure: 'operationFailure',
 });
 
 export class DocumentSend extends EventEmitter
@@ -122,8 +187,17 @@ export class DocumentSend extends EventEmitter
 	#hcmLinkPartyChecker: HcmLinkPartyChecker | null = null;
 
 	#provider: Provider | null = null;
+	#wizardOperation: WizardOperation;
+	#restorePromise: Promise<RunResponse | null> = Promise.resolve(null);
+	#restoreDocumentIdsKey: string | null = null;
+	#restoreDocumentIds: number[] = [];
+	#restoreGeneration: number = 0;
+	#restoreError = null;
+	#hasRestoredOperation: boolean = false;
+	#failedOperationRequestId: string | null = null;
+	#recipientSelection: UserPartyRecipientSelection | null = null;
 
-	constructor(documentSendConfig: DocumentSendConfig)
+	constructor(documentSendConfig: DocumentSendConfig, dependencies = {})
 	{
 		super();
 		this.setEventNamespace('BX.Sign.V2.B2e.DocumentSend');
@@ -163,6 +237,7 @@ export class DocumentSend extends EventEmitter
 		this.#documentMode = documentMode;
 		this.#initiatedByType = initiatedByType;
 		this.#templateFolderId = templateFolderId;
+		this.#wizardOperation = dependencies.wizardOperation ?? new WizardOperation();
 		this.#ui.employeesTitle = Tag.render`
 			<p class="sign-b2e-send__party_signing-employees">
 				${Loc.getMessage('SIGN_SEND_SIGNING_EMPLOYEES', { '#CNT#': 0 })}
@@ -187,6 +262,11 @@ export class DocumentSend extends EventEmitter
 			this.#hcmLinkPartyChecker.subscribe(
 				'updateValidation',
 				(event) => this.#onHcmLinkCheckerUpdateValidation(event),
+			);
+			// The composition of the members belongs to the wizard above, so the request is passed on.
+			this.#hcmLinkPartyChecker.subscribe(
+				'memberRemovedFromSigning',
+				(event) => this.emit('memberRemovedFromSigning', event.getData()),
 			);
 		}
 
@@ -223,6 +303,17 @@ export class DocumentSend extends EventEmitter
 		});
 
 		this.#documentData = documentData;
+		if (!this.#isTemplateMode())
+		{
+			const documentIds = [...documentData.values()].map(({ id }) => id);
+			const documentIdsKey = [...documentIds].sort((left, right) => left - right).join(':');
+			if (documentIdsKey !== this.#restoreDocumentIdsKey)
+			{
+				this.#restoreDocumentIdsKey = documentIdsKey;
+				this.#restoreDocumentIds = [...documentIds];
+				this.#startRestore();
+			}
+		}
 
 		const uids = [...documentData.values()].map((data) => data.uid);
 		const lastUid = [...documentData.values()].pop().uid;
@@ -369,7 +460,7 @@ export class DocumentSend extends EventEmitter
 		if (!this.#isTemplateMode())
 		{
 			usersLayout = Tag.render`
-				<div class="sign-b2e-settings__item">
+				<div class="sign-b2e-settings__item" data-testid="sign-document-send-party-employees">
 					<p class="sign-b2e-settings__item_title">
 						${Loc.getMessage('SIGN_DOCUMENT_SEND_SECOND_PARTY')}
 					</p>
@@ -388,8 +479,10 @@ export class DocumentSend extends EventEmitter
 			? Loc.getMessage('SIGN_DOCUMENT_SEND_FIRST_PARTY_TEMPLATE')
 			: Loc.getMessage('SIGN_DOCUMENT_SEND_FIRST_PARTY')
 		;
+		const representativeLayout = this.#items.representative.getLayout();
+		representativeLayout.dataset.testid = 'sign-document-send-party-representative';
 		const companyLayout = Tag.render`
-			<div class="sign-b2e-settings__item">
+			<div class="sign-b2e-settings__item" data-testid="sign-document-send-party-company">
 				<p class="sign-b2e-settings__item_title">
 					${itemTitleText}
 				</p>
@@ -408,7 +501,7 @@ export class DocumentSend extends EventEmitter
 						<span class="sign-b2e-send__company-items_shrunk sign-b2e-send__party-item-separator">
 							&#43;
 						</span>
-						${this.#items.representative.getLayout()}
+						${representativeLayout}
 					</div>
 				</div>
 				<div class="sign-b2e-send__config-container">
@@ -443,7 +536,12 @@ export class DocumentSend extends EventEmitter
 			}
 
 			const { hint, header } = validationTitles[role];
-			const validationLayout = this.#getPartyLayout(header, hint, roleBlockLayout);
+			const validationLayout = this.#getPartyLayout(
+				header,
+				hint,
+				roleBlockLayout,
+				`sign-document-send-party-${role}`,
+			);
 			this.#itemsToHide.push(validationLayout);
 			Dom.append(validationLayout, layout);
 		});
@@ -459,6 +557,7 @@ export class DocumentSend extends EventEmitter
 				reviewerHeaderText,
 				Loc.getMessage('SIGN_SEND_SIGNING_VALIDATION_TITLE_REVIEWER_MSGVER_1'),
 				reviewerListLayout,
+				'sign-document-send-party-reviewers',
 			);
 			this.#itemsToHide.push(reviewersLayout);
 			Dom.append(reviewersLayout, layout);
@@ -476,23 +575,34 @@ export class DocumentSend extends EventEmitter
 			Dom.append(documentMessageLayout, layout);
 		}
 
-		this.#progressContainer = Tag.render`<div class="send-b2e-progress-container"></div>`;
-		this.#progress.renderTo(this.#progressContainer);
-
-		this.#progressOverlay = this.#isTemplateMode() ? this.#getTemplateProgressOverlay()
-			: this.#getProgressOverlay();
-
-		Dom.style(this.#progressOverlay, 'display', 'none');
-		this.emit('appendOverlay', { overlay: this.#progressOverlay });
+		this.prepareProgressOverlay();
 		Hint.create(layout);
 
 		return layout;
 	}
 
-	#getPartyLayout(header: string, hint: string, layout: HTMLDivElement): HTMLDivElement
+	prepareProgressOverlay(): void
+	{
+		if (!Type.isElementNode(this.#progressOverlay))
+		{
+			this.#progressContainer = Tag.render`<div class="send-b2e-progress-container"></div>`;
+			this.#progress.renderTo(this.#progressContainer);
+			this.#progressOverlay = this.#isTemplateMode() ? this.#getTemplateProgressOverlay()
+				: this.#getProgressOverlay();
+			Dom.style(this.#progressOverlay, 'display', 'none');
+			this.emit('appendOverlay', { overlay: this.#progressOverlay });
+		}
+
+		if (this.#hasRestoredOperation)
+		{
+			this.#showRestoredOperation();
+		}
+	}
+
+	#getPartyLayout(header: string, hint: string, layout: HTMLDivElement, testId: string): HTMLDivElement
 	{
 		return Tag.render`
-			<div class="sign-b2e-settings__item">
+			<div class="sign-b2e-settings__item" data-testid="${testId}">
 				<p class="sign-b2e-settings__item_title">
 					${header}
 				</p>
@@ -779,12 +889,9 @@ export class DocumentSend extends EventEmitter
 			});
 		}
 
-		if (Type.isArrayFilled(parties?.employees))
-		{
-			this.#items.employees.setUserIds(parties?.employees.map((employee) => {
-				return { entityId: employee.entityId, entityType: employee.entityType };
-			}));
-		}
+		void this.#items.employees.setUserIds((parties?.employees ?? []).map((employee) => {
+			return { entityId: employee.entityId, entityType: employee.entityType };
+		}));
 
 		if (Type.isArrayFilled(parties?.validation))
 		{
@@ -812,6 +919,23 @@ export class DocumentSend extends EventEmitter
 		return this;
 	}
 
+	/**
+	 * The composition of the members changed under an open send step - somebody was removed from the
+	 * document while the step was on the screen. The list of the employees is built out of what the
+	 * server answers, so asking it again is enough whichever way the member was picked.
+	 *
+	 * Unlike setPartiesData(), an empty selection is a valid state here: it has to clear the list
+	 * instead of leaving it as it was.
+	 */
+	async refreshEmployees(employees: Array<{ entityId: number, entityType: string }>): Promise<void>
+	{
+		this.#partiesData = { ...this.#partiesData, employees };
+
+		await this.#items.employees.setUserIds(employees);
+
+		this.#refreshView();
+	}
+
 	async sendForSign(): Promise<boolean>
 	{
 		const api = new Api();
@@ -828,36 +952,45 @@ export class DocumentSend extends EventEmitter
 
 			// the message must be stored before configure, otherwise invitations are sent without it
 			await this.#saveDocumentMessage(api);
+			let restoredResponse = await this.#restorePromise;
+			if (this.#restoreError)
+			{
+				this.#startRestore();
+				restoredResponse = await this.#restorePromise;
+			}
+
+			if (this.#restoreError)
+			{
+				throw this.#restoreError;
+			}
+
+			if (restoredResponse)
+			{
+				const successful = isWizardOperationSuccessful(restoredResponse);
+				if (successful)
+				{
+					this.#showRestoredOperation();
+
+					return true;
+				}
+
+				return this.#handleWizardOperationResult(restoredResponse);
+			}
 
 			this.#showProgressOverlay();
-			if (this.#isTemplateMode())
+			const response = await runWizardOrLegacy(
+				this.#wizardOperation,
+				this.#getWizardOperationInput(),
+				() => this.#runLegacyConfigure(api),
+			);
+			if (response)
 			{
-				const documentTemplateId = this.documentData.values().next().value.templateUid;
-				const {
-					template:
-						{
-							id: templateId,
-						},
-				} = await api.template.completeTemplate(documentTemplateId, this.#templateFolderId);
-				this.emit('onTemplateComplete', { templateId, templateUid: documentTemplateId });
-			}
-			else if (this.#isGroupDocuments())
-			{
-				const groupId = this.#getGroupIdFromGroup();
-				const configureDocumentGroupPromise = api.configureDocumentGroup(groupId);
-				const groupCheckFillAndStartProgressPromise = this.#groupCheckFillAndStartProgress(groupId);
+				const result = await this.#wizardOperation.waitForCompletion(
+					response,
+					(value) => this.#progress.update(getWizardOperationProgress(value)),
+				);
 
-				await Promise.all([configureDocumentGroupPromise, groupCheckFillAndStartProgressPromise]);
-			}
-			else
-			{
-				for (const [uid] of this.documentData)
-				{
-					const configureDocumentPromise = api.configureDocument(uid);
-					const checkFillAndStartProgressPromise = this.#checkFillAndStartProgress(uid);
-
-					await Promise.all([configureDocumentPromise, checkFillAndStartProgressPromise]);
-				}
+				return this.#handleWizardOperationResult(result);
 			}
 
 			return true;
@@ -865,10 +998,188 @@ export class DocumentSend extends EventEmitter
 		catch (ex)
 		{
 			console.error(ex);
+			if (hasWizardErrorCode(ex, 'SIGN_WIZARD_COMPOSITION_CHANGED'))
+			{
+				this.emit('compositionChanged');
+			}
 			this.#hideProgressOverlay();
 			this.emit('enableBack');
 
 			return false;
+		}
+	}
+
+	#handleWizardOperationResult(response: RunResponse): boolean
+	{
+		if (isWizardOperationSuccessful(response))
+		{
+			return true;
+		}
+
+		const shouldNotify = this.#failedOperationRequestId !== response.requestId;
+		this.#failedOperationRequestId = response.requestId;
+		this.#hasRestoredOperation = false;
+		this.#setCompletionBlocker(CompletionBlocker.operationFailure, true);
+		if (Type.isElementNode(this.#progressOverlay))
+		{
+			this.#hideProgressOverlay();
+		}
+		this.emit('enableBack');
+		if (shouldNotify)
+		{
+			window.top.BX.UI.Notification.Center.notify({
+				content: Loc.getMessage('SIGN_JS_V2_API_ERROR_COMMON'),
+			});
+		}
+
+		return false;
+	}
+
+	setRecipientComposition(selection: UserPartyRecipientSelection | null): void
+	{
+		this.#recipientSelection = selection === null
+			? null
+			: {
+				...selection,
+				signers: selection.signers.map((item) => ({ ...item })),
+				recipients: selection.recipients.map((item) => ({ ...item })),
+				deliveryMethods: [...selection.deliveryMethods],
+			}
+		;
+	}
+
+	cancelWizardOperation(): void
+	{
+		this.#restoreGeneration += 1;
+		const disposeOperation = this.#wizardOperation.dispose;
+		disposeOperation.call(this.#wizardOperation);
+	}
+
+	#startRestore(): void
+	{
+		this.#restoreGeneration += 1;
+		this.#restoreError = null;
+		this.#hasRestoredOperation = false;
+		this.#failedOperationRequestId = null;
+		if (this.#completionBlockers.has(CompletionBlocker.operationFailure))
+		{
+			this.#setCompletionBlocker(CompletionBlocker.operationFailure, false);
+		}
+		this.#restorePromise = this.#restoreWizardOperation(
+			[...this.#restoreDocumentIds],
+			this.#restoreGeneration,
+		);
+	}
+
+	async #restoreWizardOperation(documentIds: number[], generation: number): Promise<RunResponse | null>
+	{
+		if (!FeatureStorage.isHandOutWizardEnabled() || !Type.isFunction(this.#wizardOperation.restore))
+		{
+			return null;
+		}
+
+		try
+		{
+			const response = await this.#wizardOperation.restore(documentIds);
+			if (generation !== this.#restoreGeneration)
+			{
+				return null;
+			}
+
+			if (response)
+			{
+				this.#hasRestoredOperation = true;
+				this.#showRestoredOperation();
+
+				const result = await this.#wizardOperation.waitForCompletion(
+					response,
+					(value) => this.#progress.update(getWizardOperationProgress(value)),
+					() => generation === this.#restoreGeneration,
+				);
+				if (generation !== this.#restoreGeneration)
+				{
+					return null;
+				}
+
+				this.#handleWizardOperationResult(result);
+
+				return result;
+			}
+
+			return null;
+		}
+		catch (error)
+		{
+			if (generation !== this.#restoreGeneration)
+			{
+				return null;
+			}
+
+			this.#restoreError = error;
+			console.error(error);
+
+			return null;
+		}
+	}
+
+	#showRestoredOperation(): void
+	{
+		if (!Type.isElementNode(this.#progressOverlay))
+		{
+			return;
+		}
+
+		this.emit('disableBack');
+		this.#showProgressOverlay(false);
+	}
+
+	#getWizardOperationInput(): WizardOperationInput
+	{
+		return {
+			documentIds: this.#getDocumentIds(),
+			signers: this.#recipientSelection?.signers ?? [],
+			recipients: this.#recipientSelection?.recipients ?? [],
+			excludeRejected: this.#recipientSelection?.excludeRejected ?? false,
+			includeExcluded: this.#recipientSelection?.includeExcluded ?? false,
+			enabled: this.#recipientSelection?.enabled === true,
+			deliveryMethods: this.#recipientSelection?.deliveryMethods ?? [],
+		};
+	}
+
+	async #runLegacyConfigure(api: Api): Promise<void>
+	{
+		if (this.#isTemplateMode())
+		{
+			const documentTemplateId = this.documentData.values().next().value.templateUid;
+			const {
+				template:
+					{
+						id: templateId,
+					},
+			} = await api.template.completeTemplate(documentTemplateId, this.#templateFolderId);
+			this.emit('onTemplateComplete', { templateId, templateUid: documentTemplateId });
+
+			return;
+		}
+
+		if (this.#isGroupDocuments())
+		{
+			const groupId = this.#getGroupIdFromGroup();
+			const configureDocumentGroupPromise = api.configureDocumentGroup(groupId);
+			const groupCheckFillAndStartProgressPromise = this.#groupCheckFillAndStartProgress(groupId);
+
+			await Promise.all([configureDocumentGroupPromise, groupCheckFillAndStartProgressPromise]);
+
+			return;
+		}
+
+		for (const [uid] of this.documentData)
+		{
+			const configureDocumentPromise = api.configureDocument(uid);
+			const checkFillAndStartProgressPromise = this.#checkFillAndStartProgress(uid);
+
+			// eslint-disable-next-line no-await-in-loop
+			await Promise.all([configureDocumentPromise, checkFillAndStartProgressPromise]);
 		}
 	}
 
@@ -991,9 +1302,12 @@ export class DocumentSend extends EventEmitter
 		`;
 	}
 
-	#showProgressOverlay(): void
+	#showProgressOverlay(resetProgress: boolean = true): void
 	{
-		this.#progress.update(0);
+		if (resetProgress)
+		{
+			this.#progress.update(0);
+		}
 		this.emit('hidePreview');
 		this.#itemsToHide.forEach((item) => Dom.hide(item));
 		Dom.style(this.#progressOverlay, 'display', 'flex');

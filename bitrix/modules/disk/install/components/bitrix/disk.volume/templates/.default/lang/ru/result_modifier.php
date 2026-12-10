@@ -9,6 +9,7 @@ $MESS["DISK_VOLUME_USING_COUNT_END3"] = "связей";
 $MESS["DISK_VOLUME_EXTERNAL_LINK_COUNT"] = "Внешних ссылок";
 $MESS["DISK_VOLUME_SHARING_COUNT"] = "Общий файл";
 $MESS["DISK_VOLUME_PARENT_FOLDER"] = "Родительская папка";
+$MESS["DISK_VOLUME_PARENTS_PATH_ARIA"] = "Расположение: #FOLDER_PATH#";
 $MESS["DISK_VOLUME_IM_AUTHOR"] = "Автор";
 $MESS["DISK_VOLUME_IM_CHAT_OWNER"] = "Чат создал";
 $MESS["DISK_VOLUME_IM_PRIVATE"] = "Чат один на один";

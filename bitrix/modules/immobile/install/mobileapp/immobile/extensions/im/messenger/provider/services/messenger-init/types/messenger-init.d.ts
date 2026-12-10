@@ -132,7 +132,7 @@ declare type immobileTabCopilotLoadResult = Partial<immobileTabsLoadCommonResult
 declare type MessengerInitActionData = {
 	methodList: Array<string>,
 	options?: {
-		siteId: string,
+		withCounters: string,
 	}
 }
 

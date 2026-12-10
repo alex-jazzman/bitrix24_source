@@ -41,6 +41,7 @@ $return = [
 		'bitrix:catalog.element' => [
 			'type' => 'component',
 			'extra' => [
+				'returnTo' => 'setCurrentElementFromComponent',
 				'editable' => [
 					// filter
 					'ELEMENT_ID' => [

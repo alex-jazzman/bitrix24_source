@@ -28,6 +28,7 @@ require_once $_SERVER['DOCUMENT_ROOT'] . $wizard->path . '/wizard.php';
 list($tableName, $tableColumn, $lastKey) = explode(':', $_REQUEST['next'] ?? '', 3);
 $sourceEncoding = $_REQUEST['sourceEncoding'] ?? 'cp1251';
 
+/** @var \Bitrix\Main\DB\Connection $connection */
 $connection = \Bitrix\Main\Application::getConnection();
 $helper = $connection->getSqlHelper();
 $columnList = $connection->query("
@@ -106,6 +107,7 @@ else
 
 function getPrimary($tableName)
 {
+	/** @var \Bitrix\Main\DB\Connection $connection */
 	$connection = \Bitrix\Main\Application::getConnection();
 	$helper = $connection->getSqlHelper();
 
@@ -152,6 +154,7 @@ function isUtf($data)
 function fix($tableName, $fieldName, &$lastKey, $pageSize, $dataType)
 {
 	global $sourceEncoding;
+	/** @var \Bitrix\Main\DB\Connection $connection */
 	$connection = \Bitrix\Main\Application::getConnection();
 	$helper = $connection->getSqlHelper();
 	$counter = 0;

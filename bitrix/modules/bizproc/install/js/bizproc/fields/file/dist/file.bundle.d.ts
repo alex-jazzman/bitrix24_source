@@ -19,6 +19,9 @@ type UploaderControllerOptions = {
 type FileWidgetOptions = {
 	readonly?: boolean;
 	hideDropArea?: boolean;
+	compact?: boolean;
+	showItemMenuButton?: boolean;
+	slots?: Record<string, object>;
 };
 
 /** The mounted widget: no instance type is exported, so it is spelled through the class. */
@@ -30,7 +33,7 @@ declare namespace BX.Bizproc.Fields.File {
 	 * into the field's own markup.
 	 *
 	 * A dropzone cannot show an expression, so the field is filled either by the dropzone or by the
-	 * expression companion the core puts below it, with the core's tabs above the pair. The value of the
+	 * expression companion the core puts below it, with the core's checkbox in front of it. The value of the
 	 * field is file identifiers only; the expression travels in the companion under `{fieldName}_text`
 	 * and is read back from there by the core (getEffectiveValue) and by `Base::extractValueSingle`.
 	 *
@@ -86,9 +89,7 @@ declare namespace BX.Bizproc.Fields.File {
 		 */
 		rendersGroup(): boolean;
 		/**
-		 * Declares the companion as both expression node and insert anchor: the `...` button belongs to that
-		 * row, and an undeclared anchor would send the decorator to the value node, leaving the uploader
-		 * writing into the original the decoration replaced.
+		 * Declares the companion as the expression node: the `...` button belongs to that row.
 		 *
 		 * The hidden-inputs container and the widget mount node are siblings, not nested, because Vue empties
 		 * the node it mounts into. The container is the value node; the mount node is the named node, since
@@ -109,12 +110,7 @@ declare namespace BX.Bizproc.Fields.File {
 		 */
 		supportsExpressionMode(): boolean;
 		/**
-		 * The value-mode tab is named after this type's control; the core's default names a toggle. The
-		 * other tab keeps the core's wording.
-		 */
-		getValueModeLabels(): BX.Bizproc.Fields.ValueModeLabels;
-		/**
-		 * A picked tab reaches the type here: only the submit markup follows the mode. What the dropzone
+		 * A picked mode reaches the type here: only the submit markup follows the mode. What the dropzone
 		 * shows stays on screen whatever the mode.
 		 */
 		protected onValueModeChanged(mode: BX.Bizproc.Fields.ValueModeValue): void;

@@ -57,7 +57,23 @@
 }
 
 .superset-dashboard-related-entities-list-item__type {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-gray-80);
+}
+
+.superset-dashboard-related-entities-list-item__toggle {
+	display: flex;
+	flex-shrink: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
+	cursor: pointer;
+}
+
+.superset-dashboard-related-entities-list-item__toggle:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .superset-dashboard-related-entities-list-item__chevron {
@@ -149,4 +165,19 @@
 .superset-dashboard-related-entities-list-item__icon {
 	--ui-icon-set__icon-size: 20px;
 	--ui-icon-set__icon-color: var(--ui-color-accent-main-link);
+}
+
+/*
+ * The dialog of the report deletion sets its width of 540px inline, so only an important rule keeps it inside
+ * a narrow screen; the width itself is repeated here.
+ */
+.popup-window:has(.market-dashboard-delete-popup) {
+	min-width: 0 !important;
+	max-width: min(540px, calc(100vw - 32px)) !important;
+}
+
+@media (forced-colors: active) {
+	.superset-dashboard-related-entities-list-item__toggle:focus-visible {
+		outline-color: Highlight;
+	}
 }

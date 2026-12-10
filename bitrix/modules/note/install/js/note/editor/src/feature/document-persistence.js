@@ -1,5 +1,5 @@
 import { Type } from 'main.core';
-import { DocumentService } from '../application/document-service';
+import { getDocumentService } from '../application/document-service';
 
 /* eslint-disable no-param-reassign */
 
@@ -42,7 +42,7 @@ export async function persistDocument({ documentId, title, markdown }: {
 {
 	const referencedFileIds = collectReferencedFileIdsFromContent(markdown);
 
-	await DocumentService.update({
+	await getDocumentService().update({
 		id: documentId,
 		title,
 		markdown,
@@ -72,7 +72,7 @@ export async function finalizeFileSnapshot(documentId: number, referencedFileIds
 
 	try
 	{
-		await DocumentService.finalizeFileSnapshot({
+		await getDocumentService().finalizeFileSnapshot({
 			documentId,
 			referencedFileIds,
 		});

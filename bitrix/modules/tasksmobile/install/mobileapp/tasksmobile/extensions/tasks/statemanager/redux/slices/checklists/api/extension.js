@@ -9,14 +9,20 @@ jn.define('tasks/statemanager/redux/slices/checklists/api', (require, exports, m
 	 * @param {RunActionParams} params
 	 * @return {Promise<RunActionResponse>}
 	 */
-	const runAction = ({ action, options, json = false }) => new Promise((resolve) => {
+	const runAction = ({ action, options, json = false }) => new Promise((resolve, reject) => {
 		const executor = new RunActionExecutor(action, options);
 		if (json)
 		{
 			executor.enableJson();
 		}
 
-		executor.setHandler(resolve).call(false).catch(console.error);
+		// A failure response reaches the handler and resolves above; only a request that never happened
+		// rejects here, leaving the handler uncalled. Swallowing it would keep this promise pending for
+		// good - the shared settings read and the per-user write queue would never be released.
+		executor.setHandler(resolve).call(false).catch((error) => {
+			console.error(error);
+			reject(error);
+		});
 	});
 
 	/**
@@ -50,6 +56,22 @@ jn.define('tasks/statemanager/redux/slices/checklists/api', (require, exports, m
 			// backward compatibility: the proxy accepts taskId when entityType==='task'
 			...(ChecklistEntityType.isTask(entityType) ? { taskId: entityId } : {}),
 		},
+	});
+
+	/** @return {Promise<RunActionResponse>} */
+	const getSettings = () => runAction({
+		action: 'tasksmobile.Checklist.getSettings',
+		options: {},
+	});
+
+	/**
+	 * @param {ChecklistHideCompletedParams} params
+	 * @return {Promise<RunActionResponse>}
+	 */
+	const setHideCompleted = ({ hide }) => runAction({
+		action: 'tasks.v2.CheckList.setHideCompleted',
+		options: { hide },
+		json: true,
 	});
 
 	/**
@@ -106,6 +128,8 @@ jn.define('tasks/statemanager/redux/slices/checklists/api', (require, exports, m
 
 	module.exports = {
 		getList,
+		getSettings,
+		setHideCompleted,
 		save,
 		toggleItemsBatch,
 		collapse,

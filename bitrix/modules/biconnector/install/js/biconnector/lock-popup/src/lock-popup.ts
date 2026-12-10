@@ -1,10 +1,11 @@
 import { Tag, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
-import { AirButtonStyle, Button, ButtonSize, type ButtonOptions } from 'ui.buttons';
+import { AirButtonStyle, Button, ButtonSize, type AirButtonStyleValue, type ButtonOptions } from 'ui.buttons';
 import { BannerDispatcher } from 'ui.banner-dispatcher';
 import { Dialog } from 'ui.system.dialog';
 import { Headline, Text as TypographyText } from 'ui.system.typography';
 import 'ui.design-tokens.air';
+import { DialogA11y } from 'biconnector.dialog-a11y';
 
 import './style.css';
 
@@ -59,6 +60,8 @@ export class LockPopup
 	#options: PreparedLockPopupOptions;
 	#dialog: Dialog | null = null;
 	#contentContainer: HTMLElement | null = null;
+	#titleNode: HTMLElement | null = null;
+	#buttons: Button[] = [];
 	#onDone: (() => void) | null = null;
 
 	constructor(options: LockPopupOptions = {})
@@ -117,10 +120,11 @@ export class LockPopup
 
 	#showDialog(): void
 	{
+		this.#buttons = this.#createButtons();
 		const dialogOptions = {
 			title: this.#options.hasCloseButton ? ' ' : '',
 			content: this.#renderContent(),
-			centerButtons: this.#createButtons(),
+			centerButtons: this.#buttons,
 			hasOverlay: this.#options.hasOverlay,
 			width: this.#options.width,
 			hasCloseButton: this.#options.hasCloseButton,
@@ -138,6 +142,12 @@ export class LockPopup
 
 		this.#dialog.subscribe('onHide', () => {
 			this.#handleHide();
+		});
+
+		DialogA11y.bind(this.#dialog, this.#contentContainer as HTMLElement, {
+			labelNode: (): HTMLElement | null => this.#titleNode,
+			initialFocus: (): HTMLElement | null => this.#buttons[0]?.getContainer() ?? null,
+			narrow: true,
 		});
 
 		this.#dialog.show();
@@ -162,7 +172,7 @@ export class LockPopup
 		});
 	}
 
-	#getButtonStyle(style: string | null | undefined): string
+	#getButtonStyle(style: string | null | undefined): AirButtonStyleValue
 	{
 		switch (style)
 		{
@@ -203,6 +213,7 @@ export class LockPopup
 			align: 'center',
 			className: 'biconnector-lock-popup__title',
 		});
+		this.#titleNode = Type.isStringFilled(this.#options.title) ? title : null;
 		const content = TypographyText.render('', {
 			tag: 'div',
 			size: 'md',

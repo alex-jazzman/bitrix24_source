@@ -1,6 +1,8 @@
 import {Label} from "./label";
+import { TileButtonMixin } from './tile-button-mixin';
 
 const TileLabelPlus = {
+	mixins: [TileButtonMixin],
 	props: {
 		name: {
 			type: String,
@@ -13,6 +15,11 @@ const TileLabelPlus = {
 		},
 	computed:
 		{
+			// a control tile, not a service: named by its caption only
+			tileAccessibleName()
+			{
+				return this.name;
+			},
 			classConteiner()
 			{
 				return {
@@ -41,7 +48,13 @@ const TileLabelPlus = {
 			},
 		},
 	template: `
-		<div @click="onClick()" :class="classConteiner">
+		<div
+			@click="onClick()"
+			@keydown="onTileKeydown"
+			v-bind="tileButtonAttributes"
+			:class="classConteiner"
+			class="salescenter-a11y-focusable"
+		>
 			<div :class="classContent"> 
 				<tile-label-block 
 					:class="classLabel" 

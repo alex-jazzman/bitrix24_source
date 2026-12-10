@@ -1,10 +1,12 @@
 // Kept in JS on purpose: chef takes the package language from the entry point (src/index.js), so a
 // lone .ts source inside this extension would not resolve.
-import { toValue } from 'ui.vue3';
+import { Type } from 'main.core';
+import { toRaw, toValue, unref } from 'ui.vue3';
+
 import { useBlockDiagram } from './block-diagram';
 import { modelBlockRect, shouldRetainGeometry, toRectBounds } from '../utils';
 import type { RectBounds } from '../utils';
-import type { DiagramBlock, DiagramBlockId } from '../types';
+import type { DiagramBlock, DiagramBlockId, DiagramContainerMembersResolver } from '../types';
 
 export type GroupableArea = RectBounds;
 
@@ -14,6 +16,7 @@ export type UseGroupable = {
 	captureContainedBlockIds: (container: DiagramBlock) => DiagramBlockId[],
 	registerGroupableBlock: () => void,
 	unregisterGroupableBlock: () => void,
+	updateMembersResolver: () => void,
 };
 
 // Alt asks the gesture to leave the content of a container behind, so the container travels alone.
@@ -37,8 +40,9 @@ function modelRect(block: DiagramBlock): GroupableArea | null
 // The record of a container lives as long as the block lives in the model, not as long as its
 // component stays mounted: culling unmounts a block that keeps its record, so a block that left the
 // model while unmounted has no other way out of the registry. Called from the props watcher, right
-// where the selection is trimmed against the model by the very same rule.
-export function pruneGroupableBlocks(groupableBlockIds, blockIdsInModel): void
+// where the selection is trimmed against the model by the very same rule. The members functions
+// follow the records they stand beside.
+export function pruneGroupableBlocks(groupableBlockIds, blockIdsInModel, membersResolvers = null): void
 {
 	const registered = toValue(groupableBlockIds) ?? null;
 	const modelIds = toValue(blockIdsInModel) ?? null;
@@ -55,26 +59,166 @@ export function pruneGroupableBlocks(groupableBlockIds, blockIdsInModel): void
 			registered.delete(blockId);
 		}
 	}
+
+	const resolvers = toValue(membersResolvers) ?? null;
+
+	if (resolvers === null)
+	{
+		return;
+	}
+
+	for (const blockId of resolvers.keys())
+	{
+		if (!modelIds.has(blockId))
+		{
+			resolvers.delete(blockId);
+		}
+	}
+}
+
+// Written together with the record of a container, so a mount that drops the prop takes back the
+// function of an earlier one just as it takes back the record.
+function writeMembersResolver(resolvers, blockId: DiagramBlockId, resolver): void
+{
+	if (resolvers === null)
+	{
+		return;
+	}
+
+	if (Type.isFunction(resolver))
+	{
+		resolvers.set(blockId, resolver);
+	}
+	else
+	{
+		resolvers.delete(blockId);
+	}
+}
+
+// The answer of the members function, or null when there is none to take: a failure of the consumer
+// leaves the geometry alone instead of breaking the gesture. Logged the way the failure of a paste
+// subscriber is - the error itself, and nothing of the model it was handed.
+function askMembers(
+	resolver: DiagramContainerMembersResolver,
+	container: DiagramBlock | null,
+	blocks: Array<DiagramBlock>,
+): Array<DiagramBlockId> | null
+{
+	let answer = null;
+
+	try
+	{
+		answer = resolver(container, blocks);
+	}
+	catch (error)
+	{
+		console.error('ui.block-diagram: the members function of a container failed', error);
+
+		return null;
+	}
+
+	if (!Array.isArray(answer))
+	{
+		console.error('ui.block-diagram: the members function of a container has to return an array');
+
+		return null;
+	}
+
+	return answer;
+}
+
+// The answer filtered by the rules of the geometric capture: blocks of the model only, never the
+// container itself, never another container, and no node twice.
+function filterMemberIds(
+	answer: Array<DiagramBlockId>,
+	containerId: DiagramBlockId,
+	captured: DiagramBlockId[],
+	modelIds: Set<DiagramBlockId> | null,
+	isGroupableBlock: (blockId: DiagramBlockId) => boolean,
+): DiagramBlockId[]
+{
+	const takenIds = new Set(captured);
+	const memberIds: DiagramBlockId[] = [];
+
+	for (const memberId of answer)
+	{
+		if (
+			memberId === containerId
+			|| takenIds.has(memberId)
+			|| modelIds?.has(memberId) !== true
+			|| isGroupableBlock(memberId)
+		)
+		{
+			continue;
+		}
+
+		takenIds.add(memberId);
+		memberIds.push(memberId);
+	}
+
+	return memberIds;
+}
+
+// The geometric capture of a container plus the members its function names. The function gets the
+// block of the live model rather than the object the gesture passed: the input of a component lags
+// the model by a frame under render optimization, and a culled container has no component at all.
+// Both the block and the model go unwrapped: the function reads them once per press and writes
+// nothing, and a deep walk of the reactive model would pay a proxy on every read.
+function appendMembers(
+	resolver: DiagramContainerMembersResolver,
+	captured: DiagramBlockId[],
+	container: DiagramBlock | null,
+	blocks: Array<DiagramBlock>,
+	filter: {
+		containerId: DiagramBlockId,
+		modelIds: Set<DiagramBlockId> | null,
+		isGroupableBlock: (blockId: DiagramBlockId) => boolean,
+	},
+): DiagramBlockId[]
+{
+	const answer = askMembers(resolver, container, blocks);
+
+	if (answer === null)
+	{
+		return captured;
+	}
+
+	return [
+		...captured,
+		...filterMemberIds(answer, filter.containerId, captured, filter.modelIds, filter.isGroupableBlock),
+	];
 }
 
 // `enabled` is what the wrapper of a block answers to a consumer flag: while it is false the block
 // is not written into the registry, so an empty registry keeps the diagram exactly as it was before
 // this feature.
+// `resolveMembers` names members of the container on top of its geometric capture. It is read with
+// `unref`, not `toValue`: the latter would call the function itself instead of handing it over.
 export function useGroupable(
 	block: DiagramBlock | null = null,
 	enabled: boolean = true,
+	resolveMembers: DiagramContainerMembersResolver | null = null,
 ): UseGroupable
 {
 	const {
 		groupableBlockIds,
+		groupableMembersResolvers,
 		blockIntersections,
 		blockIdsInModel,
 		isRenderOptimizationAvailable,
+		blocks,
+		getBlockById,
 	} = useBlockDiagram();
 
 	function getOwnBlockId(): DiagramBlockId | null
 	{
 		return toValue(block)?.id ?? null;
+	}
+
+	function forgetGroupableBlock(blockId: DiagramBlockId): void
+	{
+		toValue(groupableBlockIds)?.delete(blockId);
+		toValue(groupableMembersResolvers)?.delete(blockId);
 	}
 
 	// The node gesture asks this on every press, and it also runs over state a consumer raised
@@ -112,7 +256,7 @@ export function useGroupable(
 		// while the block was culled has nothing else to answer it.
 		if (toValue(enabled) !== true)
 		{
-			toValue(groupableBlockIds)?.delete(blockId);
+			forgetGroupableBlock(blockId);
 
 			return;
 		}
@@ -123,6 +267,21 @@ export function useGroupable(
 		}
 
 		toValue(groupableBlockIds)?.add(blockId);
+		writeMembersResolver(toValue(groupableMembersResolvers) ?? null, blockId, unref(resolveMembers));
+	}
+
+	// The prop may change while the block stays mounted. Only a block that holds a record gets the
+	// new function: one that is not a container right now has nothing to keep it beside.
+	function updateMembersResolver(): void
+	{
+		const blockId = getOwnBlockId();
+
+		if (blockId === null || !isGroupableBlock(blockId))
+		{
+			return;
+		}
+
+		writeMembersResolver(toValue(groupableMembersResolvers) ?? null, blockId, unref(resolveMembers));
 	}
 
 	function unregisterGroupableBlock(): void
@@ -149,7 +308,7 @@ export function useGroupable(
 			return;
 		}
 
-		toValue(groupableBlockIds)?.delete(blockId);
+		forgetGroupableBlock(blockId);
 	}
 
 	function searchArea(area: GroupableArea): DiagramBlock[]
@@ -174,15 +333,11 @@ export function useGroupable(
 		}
 
 		const area = modelRect(container);
-
-		if (area === null)
-		{
-			return [];
-		}
-
 		const captured: DiagramBlockId[] = [];
 
-		for (const candidate of searchArea(area))
+		// A container without an area captures nothing by geometry, and still carries the members it
+		// names itself.
+		for (const candidate of (area === null ? [] : searchArea(area)))
 		{
 			if (candidate.id === containerId)
 			{
@@ -212,7 +367,15 @@ export function useGroupable(
 			}
 		}
 
-		return captured;
+		const resolver = toValue(groupableMembersResolvers)?.get(containerId) ?? null;
+
+		return resolver === null
+			? captured
+			: appendMembers(resolver, captured, toRaw(getBlockById(containerId)), toRaw(toValue(blocks)), {
+				containerId,
+				modelIds: toValue(blockIdsInModel),
+				isGroupableBlock,
+			});
 	}
 
 	return {
@@ -221,5 +384,6 @@ export function useGroupable(
 		captureContainedBlockIds,
 		registerGroupableBlock,
 		unregisterGroupableBlock,
+		updateMembersResolver,
 	};
 }

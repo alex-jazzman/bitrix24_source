@@ -1,0 +1,36 @@
+<?php
+
+return [
+	'extensions' => [
+		'layout/pure-component',
+		'loc',
+		'settings-v2/const',
+		'settings-v2/notification-schedule/runtime',
+		'settings-v2/notification-schedule/vacation-runtime',
+		'settings-v2/notification-schedule/vacation-popup',
+		'tokens',
+		'toast',
+		'ui-system/blocks/chips/chip-button',
+		'ui-system/blocks/icon',
+		'ui-system/blocks/setting-selector',
+		'ui-system/blocks/switcher',
+		'ui-system/form/buttons/button',
+		'ui-system/form/inputs/input',
+		'ui-system/layout/area',
+		'ui-system/layout/area-list',
+		'ui-system/layout/box',
+		'ui-system/layout/card',
+		'ui-system/layout/dialog-footer',
+		'ui-system/typography/text',
+		'utils/object',
+	],
+	'bundle' => [
+		'./src/automatic-section',
+		'./src/exceptions-page',
+		'./src/overlap-warning',
+		'./src/page',
+		'./src/rule-editor',
+		'./src/rule-validator',
+		'./src/schedule-view',
+	],
+];

@@ -1,10 +1,10 @@
-import { Reflection, Type } from 'main.core';
+import { Type } from 'main.core';
 
 /** Isolates the site template's undeclared right-panel API. */
-const TEMPLATE_CLASS = 'BX.Intranet.Bitrix24.Template';
 const PANEL_GETTER = 'getRightPanelAiChat';
 
 const EXPAND_EVENT = 'onExpand';
+const COLLAPSE_EVENT = 'onCollapse';
 
 const EXPAND_TIMEOUT = 3000;
 
@@ -38,10 +38,14 @@ const isSurface = (candidate: unknown): boolean => {
 	;
 };
 
-const resolveSurface = (): RightPanelSurface | null => {
+type TemplateHost = {
+	BX?: { Intranet?: { Bitrix24?: { Template?: unknown } } },
+};
+
+const readSurface = (host: TemplateHost): RightPanelSurface | null => {
 	try
 	{
-		const template = Reflection.getClass(TEMPLATE_CLASS) as unknown as { [key: string]: unknown } | null;
+		const template = host.BX?.Intranet?.Bitrix24?.Template as { [key: string]: unknown } | undefined;
 		if (!Type.isObject(template) || !Type.isFunction(template[PANEL_GETTER]))
 		{
 			return null;
@@ -57,6 +61,28 @@ const resolveSurface = (): RightPanelSurface | null => {
 	}
 };
 
+const readTop = (host: Window): TemplateHost | null => {
+	try
+	{
+		return host.top as TemplateHost | null;
+	}
+	catch
+	{
+		return null;
+	}
+};
+
+/**
+ * The section opens in a slider frame, where the site template is absent:
+ * the chat column belongs to the portal page around it.
+ */
+export const resolveSurface = (host: Window = window): RightPanelSurface | null => {
+	const top = readTop(host);
+	const fromTop = top === null ? null : readSurface(top);
+
+	return fromTop ?? readSurface(host as TemplateHost);
+};
+
 export class RightPanel
 {
 	#surface: RightPanelSurface | null;
@@ -70,6 +96,36 @@ export class RightPanel
 	hasSurface(): boolean
 	{
 		return this.#surface !== null;
+	}
+
+	/** Returns the release of the listener. */
+	onCollapse(listener: () => void): () => void
+	{
+		const surface = this.#surface;
+		if (surface === null)
+		{
+			return (): void => {};
+		}
+
+		try
+		{
+			surface.subscribeOnce(COLLAPSE_EVENT, listener);
+		}
+		catch
+		{
+			return (): void => {};
+		}
+
+		return (): void => {
+			try
+			{
+				surface.unsubscribe(COLLAPSE_EVENT, listener);
+			}
+			catch
+			{
+				// A foreign surface may already be gone with the page around the slider.
+			}
+		};
 	}
 
 	preload(): void

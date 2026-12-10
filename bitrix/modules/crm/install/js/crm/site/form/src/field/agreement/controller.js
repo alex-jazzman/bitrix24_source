@@ -22,6 +22,12 @@ type Options = {
 	agreementNoticeEnabled: ?Boolean;
 	agreementNoticeText: ?string;
 	revision: ?string;
+	kind?: 'legalDocument';
+	documentId?: number;
+	versionId?: number;
+	bindingRevision?: number;
+	effectiveText?: string;
+	notice?: string;
 	content: string|OptionsContent;
 };
 
@@ -45,7 +51,26 @@ class Controller extends BaseField.Controller
 
 	constructor(options: Options)
 	{
-		if (options.acceptBySubmit === true)
+		if (options.kind === 'legalDocument')
+		{
+			if (
+				!Number.isSafeInteger(options.documentId) || options.documentId <= 0
+				|| !Number.isSafeInteger(options.versionId) || options.versionId <= 0
+				|| !Number.isSafeInteger(options.bindingRevision) || options.bindingRevision < 0
+				|| typeof options.effectiveText !== 'string'
+				|| typeof options.notice !== 'string'
+			)
+			{
+				throw new TypeError('Invalid legal document agreement');
+			}
+
+			options.acceptBySubmit = false;
+			options.isPersonalDataAgreement = false;
+			options.agreementNoticeAllowed = options.notice.trim().length > 0;
+			options.agreementNoticeEnabled = options.agreementNoticeAllowed;
+			options.agreementNoticeText = options.notice;
+		}
+		else if (options.acceptBySubmit === true)
 		{
 			options.checked = true;
 			options.required = true;
@@ -61,7 +86,12 @@ class Controller extends BaseField.Controller
 
 	isLink()
 	{
-		return !!this.options.content.url;
+		return !this.isLegalDocument() && !!this.options.content.url;
+	}
+
+	isLegalDocument(): boolean
+	{
+		return this.options.kind === 'legalDocument';
 	}
 
 	applyConsent()
@@ -105,6 +135,7 @@ class Controller extends BaseField.Controller
 			options.id, options.revision, options.content,
 			options.agreementNoticeAllowed, options.agreementNoticeEnabled, options.agreementNoticeText,
 			options.isPersonalDataAgreement, options.acceptBySubmit, this.required,
+			options.kind, options.versionId, options.bindingRevision, options.notice,
 		]);
 	}
 

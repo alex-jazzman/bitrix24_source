@@ -17,6 +17,7 @@ export type TypeDataSelection = {
 export type TypeAction = {
 	type: string;
 	icon: string;
+	label?: string;
 	chatId: string | number;
 	isClosingPrevented: boolean;
 };

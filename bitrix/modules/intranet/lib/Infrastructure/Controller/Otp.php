@@ -6,6 +6,16 @@ namespace Bitrix\Intranet\Infrastructure\Controller;
 
 use Bitrix\Intranet\ActionFilter\AdminUser;
 use Bitrix\Intranet\CurrentUser;
+use Bitrix\Intranet\Public\Command\Otp\StartSetupConfirmationCallCommand;
+use Bitrix\Intranet\Public\Command\Otp\StartLoginConfirmationCallCommand;
+use Bitrix\Intranet\Public\Command\Otp\CompleteSetupConfirmationCallCommand;
+use Bitrix\Intranet\Public\Command\Otp\CompleteLoginConfirmationCallCommand;
+use Bitrix\Intranet\Public\Service\Otp\ConfirmationCallService;
+use Bitrix\Intranet\Public\Provider\Otp\ConfirmationCallProvider;
+use Bitrix\Intranet\Public\Dto\Otp\ConfirmationCall\Attempt;
+use Bitrix\Intranet\Public\Dto\Otp\ConfirmationCall\ResponseResult;
+use Bitrix\Intranet\Public\Dto\Otp\ConfirmationCall\Status;
+use Bitrix\Intranet\Internal\Enum\Otp\PhoneConfirmationTerminalStatus;
 use Bitrix\Intranet\Entity\Type\Email;
 use Bitrix\Intranet\Entity\Type\Phone;
 use Bitrix\Intranet\Exception\UpdateFailedException;
@@ -17,8 +27,10 @@ use Bitrix\Intranet\Internal\Integration\Bitrix24\NetworkLogoutUrlProvider;
 use Bitrix\Intranet\Internal\Integration\Main\OtpSigner;
 use Bitrix\Intranet\Internal\Integration\Main\VerifyEmailService;
 use Bitrix\Intranet\Internal\Integration\Main\VerifyPhoneService;
+use Bitrix\Intranet\Internal\Integration\Security\OtpSettings;
 use Bitrix\Intranet\Internal\Integration\Security\PersonalOtp;
 use Bitrix\Intranet\Internal\Integration\Security\RecoveryCodes;
+use Bitrix\Intranet\Internal\Service\Otp\ChannelRemovalService;
 use Bitrix\Intranet\Internal\Service\Otp\DeferredSkipDeviceConnectAccess;
 use Bitrix\Intranet\Internal\Service\Otp\MobilePush;
 use Bitrix\Intranet\Internal\Service\Otp\PersonalMobilePush;
@@ -28,11 +40,18 @@ use Bitrix\Intranet\Internal\Service\Otp\SkipDeviceConnectLockException;
 use Bitrix\Intranet\Internal\Service\Otp\TrustedDeviceCheckService;
 use Bitrix\Intranet\Public\Command\Otp\Notification\SendRequestRecoverAccessCommand;
 use Bitrix\Intranet\Public\Command\Otp\SetLegacyOtpAllowedCommand;
+use Bitrix\Intranet\Public\Enum\Otp\MessengerConfirmationTransport;
 use Bitrix\Intranet\Public\Provider\Otp\DayListProvider;
+use Bitrix\Intranet\Public\Provider\Otp\CurrentProvisioningProvider;
+use Bitrix\Main\Engine\Action;
+use Bitrix\Main\Engine\ActionFilter\Csrf;
+use Bitrix\Main\Engine\ActionFilter\Scope;
+use Bitrix\Intranet\Public\Service\Otp\MessengerConfirmationEndpoint;
+use Bitrix\Intranet\Public\Type\Otp\OtpChannel;
 use Bitrix\Intranet\Repository\UserRepository;
+use Bitrix\Main\Application;
 use Bitrix\Main\ArgumentException;
 use Bitrix\Main\ArgumentTypeException;
-use Bitrix\Main\Application;
 use Bitrix\Main\Analytics\AnalyticsEvent;
 use Bitrix\Main\Command\Exception\CommandException;
 use Bitrix\Main\Command\Exception\CommandValidationException;
@@ -42,6 +61,7 @@ use Bitrix\Main\Data\Storage\PersistentStorageInterface;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Engine\AutoWire\BinderArgumentException;
 use Bitrix\Main\Engine\AutoWire\ExactParameter;
+use Bitrix\Main\Engine\ActionFilter\Authentication;
 use Bitrix\Main\Engine\ActionFilter\HttpMethod;
 use Bitrix\Main\Engine\Controller;
 use Bitrix\Main\Error;
@@ -59,10 +79,40 @@ use Bitrix\Intranet\Entity\User;
 
 class Otp extends Controller
 {
+	private const ERROR_FORBIDDEN = 'forbidden';
+
+	private const ERROR_CAPTCHA_REQUIRED = 'captcha_required';
+
+	private const ERROR_SMS_UNAVAILABLE = 'sms_unavailable';
+	private const CHANNEL_REMOVAL_ERROR_PHRASES = [
+		ChannelRemovalService::ERROR_NO_RIGHTS => 'INTRANET_CONTROLLER_OTP_ERROR_CHANNEL_REMOVAL_NO_RIGHTS',
+		ChannelRemovalService::ERROR_NO_TRUSTED_DEVICE => 'INTRANET_CONTROLLER_OTP_ERROR_CHANNEL_REMOVAL_NO_TRUSTED_DEVICE',
+		ChannelRemovalService::ERROR_CHANNEL_EMPTY => 'INTRANET_CONTROLLER_OTP_ERROR_CHANNEL_REMOVAL_CHANNEL_EMPTY',
+		ChannelRemovalService::ERROR_FAILED => 'INTRANET_CONTROLLER_OTP_ERROR_CHANNEL_REMOVAL_FAILED',
+	];
+
 	public function configureActions(): array
 	{
+		$messengerConfirmation = [
+			'-prefilters' => [
+				Authentication::class,
+				HttpMethod::class,
+			],
+			'+prefilters' => [
+				new HttpMethod([HttpMethod::METHOD_POST]),
+			],
+		];
+
 		return [
 			...parent::configureActions(),
+			'getCurrentProvisioningUri' => [
+				'prefilters' => [
+					new Scope(Scope::AJAX),
+					new Authentication(),
+					new Csrf(),
+					new HttpMethod([HttpMethod::METHOD_POST]),
+				],
+			],
 			'activePushOtp' => [
 				'+prefilters' => [
 					new AdminUser(),
@@ -118,6 +168,45 @@ class Otp extends Controller
 					new HttpMethod([HttpMethod::METHOD_POST]),
 				],
 			],
+			'startSetupConfirmationCall' => [
+				'+prefilters' => [
+					new HttpMethod([HttpMethod::METHOD_POST]),
+				],
+			],
+			'getSetupConfirmationCallStatus' => [
+				'+prefilters' => [
+					new HttpMethod([HttpMethod::METHOD_POST]),
+				],
+			],
+			'completeSetupConfirmationCall' => [
+				'+prefilters' => [
+					new HttpMethod([HttpMethod::METHOD_POST]),
+				],
+			],
+			'startLoginConfirmationCall' => [
+				'+prefilters' => [
+					new HttpMethod([HttpMethod::METHOD_POST]),
+				],
+				'-prefilters' => [
+					'\Bitrix\Main\Engine\ActionFilter\Authentication',
+				],
+			],
+			'getLoginConfirmationCallStatus' => [
+				'+prefilters' => [
+					new HttpMethod([HttpMethod::METHOD_POST]),
+				],
+				'-prefilters' => [
+					'\Bitrix\Main\Engine\ActionFilter\Authentication',
+				],
+			],
+			'completeLoginConfirmationCall' => [
+				'+prefilters' => [
+					new HttpMethod([HttpMethod::METHOD_POST]),
+				],
+				'-prefilters' => [
+					'\Bitrix\Main\Engine\ActionFilter\Authentication',
+				],
+			],
 			'startSkipDeviceConnect' => [
 				'-prefilters' => [
 					'\\Bitrix\\Main\\Engine\\ActionFilter\\Authentication',
@@ -153,7 +242,60 @@ class Otp extends Controller
 					new HttpMethod([HttpMethod::METHOD_POST]),
 				],
 			],
+			'sendMessengerConfirmationRequest' => $messengerConfirmation,
+			'getMessengerConfirmationRequestStatus' => $messengerConfirmation,
+			'cancelMessengerConfirmationRequest' => $messengerConfirmation,
+			'removeChannel' => [
+				'+prefilters' => [
+					new HttpMethod([HttpMethod::METHOD_POST]),
+				],
+			],
 		];
+	}
+
+	protected function processBeforeAction(Action $action)
+	{
+		if (strtolower($action->getName()) === 'getcurrentprovisioninguri')
+		{
+			Application::getInstance()
+				->getContext()
+				->getResponse()
+				->addHeader('Cache-Control', 'no-store, private, max-age=0')
+				->addHeader('Pragma', 'no-cache')
+			;
+		}
+
+		return parent::processBeforeAction($action);
+	}
+
+	public function getCurrentProvisioningUriAction(): ?array
+	{
+		try
+		{
+			$user = $this->getCurrentIntranetUser();
+			if ($user === null || !$user->isCurrent() || !$this->canCurrentUserEditOtp($user))
+			{
+				$this->addError(new Error('Access denied.', 'OTP_EXPORT_ACCESS_DENIED'));
+
+				return null;
+			}
+
+			$result = (new CurrentProvisioningProvider())->get($user);
+			if (!$result->isSuccess())
+			{
+				$this->addError(new Error('Current OTP is unavailable.', 'OTP_EXPORT_UNAVAILABLE'));
+
+				return null;
+			}
+
+			return ['provisioningUri' => $result->getData()['provisioningUri']];
+		}
+		catch (\Throwable)
+		{
+			$this->addError(new Error('Unable to export current OTP.', 'OTP_EXPORT_FAILED'));
+
+			return null;
+		}
 	}
 
 	private function getDeferredContactActionConfig(): array
@@ -571,6 +713,11 @@ class Otp extends Controller
 		return Loader::includeModule('security');
 	}
 
+	protected function isOtpEnabled(): bool
+	{
+		return (new OtpSettings())->isEnabled();
+	}
+
 	protected function createPersonalOtp(User $user): PersonalOtp
 	{
 		return new PersonalOtp($user);
@@ -581,9 +728,16 @@ class Otp extends Controller
 		(new AnalyticsEvent($event, 'skip_device_connect', 'security'))->send();
 	}
 
-	protected function isPhoneChannelAvailable(User $user): bool
+	protected function isSmsChannelAvailable(User $user): bool
 	{
 		return (new VerifyPhoneService($user))->canSendSms();
+	}
+
+	protected function isPhoneChannelAvailable(User $user): bool
+	{
+		return $this->isSmsChannelAvailable($user)
+			|| $this->createConfirmationCallProvider()->isSetupAvailable((int)$user->getId())
+		;
 	}
 
 	protected function isEmailChannelAvailable(User $user): bool
@@ -595,10 +749,20 @@ class Otp extends Controller
 	{
 		return match ($channel)
 		{
-			SkipDeviceConnect::CHANNEL_PHONE => (new VerifyPhoneService($user))->canLoginBySms(),
+			SkipDeviceConnect::CHANNEL_PHONE => $this->hasConfirmedAuthPhone($user)
+				&& $this->isPhoneChannelAvailable($user),
 			SkipDeviceConnect::CHANNEL_EMAIL => (new VerifyEmailService($user))->canLoginByEmail(),
 			default => false,
 		};
+	}
+
+	private function hasConfirmedAuthPhone(User $user): bool
+	{
+		$phoneNumber = (string)$user->getAuthPhoneNumber();
+
+		return $phoneNumber !== ''
+			&& (new VerifyPhoneService($user))->isConfirmed(new Phone($phoneNumber))
+		;
 	}
 
 	public function setupPushOtpAction(User $user, string $secret, string $sync1, array $initParams = []): bool
@@ -903,9 +1067,20 @@ class Otp extends Controller
 			return [];
 		}
 
+		if (!$this->isSmsChannelAvailable($user))
+		{
+			$this->addError(new Error('Sms confirmation is unavailable.', self::ERROR_SMS_UNAVAILABLE));
+
+			return null;
+		}
+
+		$this->createConfirmationCallService()->noticeSmsUse();
+
 		try
 		{
-			return $this->createVerifyPhoneService($user)->sendCodeByTemplate($smsTemplate);
+			$sent = $this->createVerifyPhoneService($user)->sendCodeByTemplate($smsTemplate);
+
+			return $this->withSmsResendAt($sent, 'DATE_SEND');
 		}
 		catch (SendException $exception)
 		{
@@ -913,7 +1088,10 @@ class Otp extends Controller
 			$ts = (new UserRepository())->getTsSentConfirmationCode($user->getId()) ?? 0;
 			$passed = time() - $ts;
 
-			return ['DATE_SEND' => max(0, \CUser::PHONE_CODE_RESEND_INTERVAL - $passed)];
+			return $this->withSmsResendAt(
+				['DATE_SEND' => max(0, \CUser::PHONE_CODE_RESEND_INTERVAL - $passed)],
+				'DATE_SEND',
+			);
 		}
 	}
 
@@ -949,6 +1127,7 @@ class Otp extends Controller
 				if ($confirmed)
 				{
 					$this->clearPhoneConfirmationRequirement($user);
+					$this->createConfirmationCallService()->closeAfterSmsConfirmation($user);
 				}
 
 				return $confirmed;
@@ -970,6 +1149,210 @@ class Otp extends Controller
 
 			return false;
 		}
+	}
+
+	public function startSetupConfirmationCallAction(User $user, Phone $phoneNumber, int $phoneRevision): ?array
+	{
+		if (!$this->canSetupConfirmationCall($user))
+		{
+			return null;
+		}
+
+		return $this->respondWithConfirmationCall(
+			(new StartSetupConfirmationCallCommand($user, $phoneNumber, $this->createConfirmationCallService()))->run(),
+		);
+	}
+
+	public function getSetupConfirmationCallStatusAction(
+		User $user,
+		string $confirmationCallId,
+		int $phoneRevision,
+	): ?array
+	{
+		if (!$this->canSetupConfirmationCall($user))
+		{
+			return null;
+		}
+
+		return $this->respondWithConfirmationCall(
+			$this->createConfirmationCallProvider()->getSetupStatus($user, $confirmationCallId),
+		);
+	}
+
+	public function completeSetupConfirmationCallAction(
+		User $user,
+		string $confirmationCallId,
+		int $phoneRevision,
+		?string $flowId = null,
+	): ?array
+	{
+		if (!$this->canSetupConfirmationCall($user))
+		{
+			return null;
+		}
+
+		$response = null;
+		$confirmation = function () use ($user, $confirmationCallId, &$response): bool
+		{
+			$response = $this->respondWithConfirmationCall(
+				(new CompleteSetupConfirmationCallCommand(
+					$user,
+					$confirmationCallId,
+					$this->createConfirmationCallService(),
+				))->run(),
+			);
+
+			return ($response['terminalStatus'] ?? null) === ConfirmationCallService::TERMINAL_STATUS_CONFIRMED_BY_CALL;
+		};
+
+		if ($flowId === null)
+		{
+			$confirmation();
+		}
+		else
+		{
+			$this->runSkipDeviceConnectConfirmation(
+				$user,
+				$flowId,
+				SkipDeviceConnect::CHANNEL_PHONE,
+				$confirmation,
+			);
+		}
+
+		return $response;
+	}
+
+	private function canSetupConfirmationCall(User $user): bool
+	{
+		if ((new UserPermission($user))->canEdit())
+		{
+			return true;
+		}
+
+		$this->addError(new Error('No rights', self::ERROR_FORBIDDEN));
+		$this->createConfirmationCallService()->noticeForbiddenSetup();
+
+		return false;
+	}
+
+	public function startLoginConfirmationCallAction(): ?array
+	{
+		return $this->respondWithConfirmationCall(
+			(new StartLoginConfirmationCallCommand($this->createConfirmationCallService()))->run(),
+		);
+	}
+
+	public function getLoginConfirmationCallStatusAction(string $confirmationCallId): ?array
+	{
+		return $this->respondWithConfirmationCall(
+			$this->createConfirmationCallProvider()->getLoginStatus($confirmationCallId),
+		);
+	}
+
+	public function completeLoginConfirmationCallAction(
+		string $confirmationCallId,
+		string $rememberDevice = 'N',
+		string $captchaWord = '',
+		string $captchaSid = '',
+	): ?array
+	{
+		$response = $this->respondWithConfirmationCall(
+			(new CompleteLoginConfirmationCallCommand(
+				$confirmationCallId,
+				$rememberDevice,
+				$captchaWord,
+				$captchaSid,
+				$this->createConfirmationCallService(),
+			))->run(),
+		);
+		if ($response === null)
+		{
+			$this->demandCaptchaOfRejectedCompletion();
+		}
+
+		return $response;
+	}
+
+	private function demandCaptchaOfRejectedCompletion(): void
+	{
+		if ($this->getErrorByCode(ConfirmationCallService::ERROR_COMPLETION_FAILED) === null)
+		{
+			return;
+		}
+
+		if (!Loader::includeModule('security') || !\Bitrix\Security\Mfa\Otp::isCaptchaRequired())
+		{
+			return;
+		}
+
+		global $APPLICATION;
+
+		$this->addError(new Error(
+			'Confirmation call completion requires a captcha.',
+			self::ERROR_CAPTCHA_REQUIRED,
+			['captchaSid' => (string)$APPLICATION->CaptchaGetCode()],
+		));
+	}
+
+	private function withSmsResendAt(mixed $response, string $intervalKey): mixed
+	{
+		if (!is_array($response) || !isset($response[$intervalKey]) || !is_numeric($response[$intervalKey]))
+		{
+			return $response;
+		}
+
+		return $response + ['smsResendAt' => time() + (int)$response[$intervalKey]];
+	}
+
+	protected function createConfirmationCallService(): ConfirmationCallService
+	{
+		return new ConfirmationCallService();
+	}
+
+	protected function createConfirmationCallProvider(): ConfirmationCallProvider
+	{
+		return new ConfirmationCallProvider($this->createConfirmationCallService());
+	}
+
+	private function respondWithConfirmationCall(Result $result): ?array
+	{
+		if (!$result->isSuccess())
+		{
+			$this->addErrors($result->getErrors());
+
+			return null;
+		}
+
+		$data = $result instanceof ResponseResult ? $result->getPayload() : null;
+		if ($data instanceof Attempt)
+		{
+			return [
+				'confirmationCallId' => $data->confirmationCallId,
+				'providerPhoneNumber' => $data->providerPhoneNumber,
+				'expiresAt' => $data->expiresAt,
+				'pullConfig' => $data->pullConfig,
+			];
+		}
+
+		if ($data instanceof Status)
+		{
+			return [
+				'status' => $data->status->value,
+				'reason' => $data->reason,
+			];
+		}
+
+		if ($data instanceof PhoneConfirmationTerminalStatus)
+		{
+			return ['terminalStatus' => $data->value];
+		}
+
+		$this->addError(new Error(
+			'Confirmation call is unavailable.',
+			ConfirmationCallService::ERROR_UNAVAILABLE,
+		));
+
+		return null;
 	}
 
 	public function changeAuthEmailAction(Email $email, ?string $flowId = null, ?string $signedUserId = null)
@@ -1168,7 +1551,13 @@ class Otp extends Controller
 			return [];
 		}
 
-		return $this->forward(PushOtp::class, 'sendSms');
+		$response = $this->forward(PushOtp::class, 'sendSms');
+		if ($this->getErrors() === [])
+		{
+			$this->createConfirmationCallService()->noticeSmsUse(true);
+		}
+
+		return $this->withSmsResendAt($response, 'timeLeft');
 	}
 
 	/**
@@ -1258,6 +1647,75 @@ class Otp extends Controller
 		}
 
 		return (new PersonalOtp($user))->getOtpConfig();
+	}
+
+	public function removeChannelAction(User $user, string $channel): ?array
+	{
+		$otpChannel = $this->prepareChannelRemoval($channel);
+		if ($otpChannel === null)
+		{
+			return null;
+		}
+
+		$result = $this->createChannelRemovalService()->removeChannel($user, $otpChannel);
+
+		if (!$result->isSuccess())
+		{
+			$this->addChannelRemovalErrors($result);
+
+			return null;
+		}
+
+		return [
+			'removed' => true,
+			'phoneNumber' => null,
+			'email' => null,
+			'hasTrustedDeviceBinding' => $result->getData()['hasTrustedDeviceBinding'],
+		];
+	}
+
+	protected function createChannelRemovalService(): ChannelRemovalService
+	{
+		return new ChannelRemovalService();
+	}
+
+	private function prepareChannelRemoval(string $channel): ?OtpChannel
+	{
+		if (!$this->isSecurityModuleAvailable())
+		{
+			$this->addError(new Error('Module Security is not installed'));
+
+			return null;
+		}
+
+		if (!$this->isOtpEnabled())
+		{
+			$this->addError(new Error('Two-factor authentication is disabled', 'CHANNEL_REMOVAL_OTP_DISABLED'));
+
+			return null;
+		}
+
+		$otpChannel = OtpChannel::tryFrom($channel);
+		if ($otpChannel === null)
+		{
+			$this->addError(new Error('Unsupported channel', 'CHANNEL_REMOVAL_INVALID_CHANNEL'));
+		}
+
+		return $otpChannel;
+	}
+
+	private function addChannelRemovalErrors(Result $result): void
+	{
+		foreach ($result->getErrors() as $error)
+		{
+			$phraseCode = self::CHANNEL_REMOVAL_ERROR_PHRASES[$error->getCode()] ?? null;
+
+			$this->addError(
+				$phraseCode === null
+					? $error
+					: new Error((string)Loc::getMessage($phraseCode), $error->getCode()),
+			);
+		}
 	}
 
 	public function logoutAllAction(
@@ -1399,5 +1857,43 @@ class Otp extends Controller
 		$httpResponse->setHeaders($headers);
 
 		return $httpResponse;
+	}
+
+	public function sendMessengerConfirmationRequestAction(): ?array
+	{
+		return $this->respondMessengerConfirmation(
+			$this->getMessengerConfirmationEndpoint()->createRequest(withPullConfig: true),
+		);
+	}
+
+	public function getMessengerConfirmationRequestStatusAction(string $requestId): ?array
+	{
+		return $this->respondMessengerConfirmation(
+			$this->getMessengerConfirmationEndpoint()->readStatus($requestId),
+		);
+	}
+
+	public function cancelMessengerConfirmationRequestAction(string $requestId): ?array
+	{
+		return $this->respondMessengerConfirmation(
+			$this->getMessengerConfirmationEndpoint()->cancel($requestId),
+		);
+	}
+
+	private function getMessengerConfirmationEndpoint(): MessengerConfirmationEndpoint
+	{
+		return new MessengerConfirmationEndpoint(MessengerConfirmationTransport::Web->getSessionKey());
+	}
+
+	private function respondMessengerConfirmation(Result $result): ?array
+	{
+		if (!$result->isSuccess())
+		{
+			$this->addErrors($result->getErrors());
+
+			return null;
+		}
+
+		return $result->getData();
 	}
 }

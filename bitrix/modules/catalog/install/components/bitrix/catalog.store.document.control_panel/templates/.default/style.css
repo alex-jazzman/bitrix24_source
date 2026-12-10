@@ -1,12 +1,15 @@
 .catalog-store-documents-top {
-	height: 73px;
+	min-height: 73px;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
+	row-gap: 8px;
 }
 
 .catalog-store-documents-title-box {
 	display: flex;
 	align-items: center;
+	min-width: 0;
 	margin-right: 20px;
 	overflow: hidden;
 }
@@ -54,4 +57,11 @@
 
 .pagetitle-align-right-container {
 	margin-left: auto;
+}
+
+@media (max-width: 640px) {
+	.catalog-store-documents-title {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
 }

@@ -4,7 +4,8 @@ return [
 	'extensions' => [
 		'in-app-url',
 		'more-menu/list/utils',
-		'more-menu/utils',
+		'more-menu/item-click',
+		'entity-ready',
 		'navigator/base',
 		'navigator/more-tab/meta',
 		'more-menu/block/settings-list',

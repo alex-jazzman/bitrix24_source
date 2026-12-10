@@ -7,3 +7,7 @@ $MESS["CATALOG_STORE_SELECTOR_EMPTY_STORE_TITLE"] = "Без названия";
 $MESS["CATALOG_STORE_SELECTOR_UNSELECTED"] = "Выберите или создайте склад";
 $MESS["CATALOG_STORE_SELECTOR_HAS_PERMISSION_VIEW_STORES_TITLE"] = "Недостаточно прав";
 $MESS["CATALOG_STORE_SELECTOR_HAS_PERMISSION_VIEW_STORES_HINT"] = "Недостаточно прав для просмотра и выбора складов";
+$MESS["CATALOG_STORE_SELECTOR_INPUT_ARIA"] = "Склад";
+$MESS["CATALOG_STORE_SELECTOR_SEARCH_ARIA"] = "Открыть список складов";
+$MESS["CATALOG_STORE_SELECTOR_CLEAR_ARIA"] = 'Очистить поле склада';
+$MESS["CATALOG_STORE_SELECTOR_OPEN_ARIA"] = "Открыть карточку склада";

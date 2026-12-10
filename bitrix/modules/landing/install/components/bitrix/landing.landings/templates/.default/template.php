@@ -128,10 +128,15 @@ $onboardingAiUrl = '';
 if ($showSitePagesOnboardingPopup)
 {
 	$onboardingItem1Title = \CUtil::jsEscape(
-		NameService::replaceCopilotName(Loc::getMessage('LANDING_TPL_ONBOARDING_AI_ITEM_1_TITLE_MSGVER_1'))
+		NameService::replaceCopilotName(
+			Loc::getMessage('LANDING_TPL_ONBOARDING_AI_ITEM_1_TITLE_MSGVER_1'),
+			useAgentName: true,
+		)
 	);
 	$onboardingItem2Desc = \CUtil::jsEscape(
-		NameService::replaceCopilotName(Loc::getMessage('LANDING_TPL_ONBOARDING_AI_ITEM_2_DESC_MSGVER_1'))
+		NameService::isAgentRenamed()
+			? (string)Loc::getMessage('LANDING_TPL_ONBOARDING_AI_ITEM_2_DESC_AGENT')
+			: NameService::replaceCopilotName(Loc::getMessage('LANDING_TPL_ONBOARDING_AI_ITEM_2_DESC_MSGVER_1'))
 	);
 	$aiUrl = (string)($arParams['~SEF']['ai'] ?? '');
 	$onboardingAiUrl = \CUtil::jsEscape(

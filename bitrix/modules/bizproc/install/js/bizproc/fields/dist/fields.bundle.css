@@ -11,11 +11,14 @@
 	min-width: 0;
 }
 
-/* Vertical rhythm of a field row: name block, control (and caption) stack with a small gap. */
+/* The field name stands above its control, as the label of ui.system.input does, and the caption
+   stays under the control: one column at every width. */
 .bizproc-fields-row {
-	display: flex;
-	flex-direction: column;
-	gap: var(--ui-space-stack-2xs);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	column-gap: var(--ui-space-inline-sm);
+	row-gap: var(--ui-space-stack-2xs);
+	align-items: start;
 }
 
 /*
@@ -27,6 +30,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
 	/* 17px: holds one line of the name even when the name is empty; DS has no line-box size token. */
 	min-height: 17px;
 	padding: 0 var(--ui-space-inset-3xs);
@@ -43,6 +47,35 @@ legend.bizproc-fields-header {
 	margin: 0 0 var(--ui-space-stack-2xs);
 }
 
+.bizproc-fields-control-wrap,
+.bizproc-fields-multiple,
+.bizproc-fields-select,
+.bizproc-fields-file,
+.bizproc-fields-caption {
+	grid-column: 1;
+	min-width: 0;
+}
+
+/*
+ * The room the two insert buttons of a field stand in, and the whole of what makes the right edges
+ * of the ten types agree: one value for the framework, held on the container the
+ * core wraps a control in - `.bizproc-fields-control-wrap` for a single field, the `<fieldset>` for
+ * a type rendering a group of its own (FieldLayout.assemble builds no other container). It is a
+ * property of the field and not of its control row: half the types keep the carrier of their right
+ * edge outside that row - a zone select behind the frame, a widget of somebody else, the companion
+ * of an expression row - so a reserve measured off the row would move with the type.
+ *
+ * The value does not depend on the type, on the providers the form passed or on the render mode:
+ * a field reserves the room whether or not anything is drawn in it, which is what keeps a form of
+ * mixed types ending on one line. 24px is the width of one button (see .bizproc-fields-insert): the
+ * pair stands behind the carrier with the inline gap the rows of every type keep, and with no gap
+ * between its two buttons, as the mockup draws them.
+ */
+.bizproc-fields-control-wrap,
+.bizproc-fields-row--multiple {
+	--bizproc-fields-insert-reserve: calc(2 * 24px + var(--ui-space-inline-xs));
+}
+
 /*
  * A type may ask for its name block to stand beside its control rather than above it
  * (NameBlockPlacement.InsideControlRow, see FieldLayout.assemble): the block then lands inside the
@@ -56,7 +89,8 @@ legend.bizproc-fields-header {
 	flex-wrap: wrap;
 	align-items: center;
 	column-gap: var(--ui-space-inline-sm);
-	row-gap: var(--ui-space-stack-xs);
+	/* 6px: the gap between the control and the expression line under it - the only line it wraps onto. */
+	row-gap: var(--ui-space-stack-2xs2);
 }
 
 /* The inline padding of the name block aligns a name standing ABOVE a control with the text
@@ -69,7 +103,8 @@ legend.bizproc-fields-header {
    expression row out of the control and into this wrapper, and the mockup draws it across the
    whole field. A full basis is what puts it on a line of its own, and the core owes it to every
    type that declares the placement - the type never sees the wrapper the row lands in. */
-.bizproc-fields-control-wrap.--name-inside > .bizproc-fields-expression {
+.bizproc-fields-control-wrap.--name-inside > .bizproc-fields-expression,
+.bizproc-fields-control-wrap.--name-inside > .bizproc-fields-expression-line {
 	flex-basis: 100%;
 	min-width: 0;
 }
@@ -82,9 +117,13 @@ legend.bizproc-fields-header {
 	color: var(--ui-color-design-outline-content-label);
 }
 
-/* Keep the ui.hint "?" icon from shrinking; the gap to the name comes from the block. */
+/* Keep the ui.hint "?" icon from shrinking; the gap to the name comes from the block. The 26px box
+   ui.hint draws around its glyph is taken down to the glyph, as the button of ui.system.hint is: the
+   box would otherwise make the name line of a described field taller than the 17px of any other. */
 .bizproc-fields-header .ui-hint {
 	flex-shrink: 0;
+	width: auto;
+	height: auto;
 }
 
 .bizproc-fields-label__required {
@@ -106,10 +145,11 @@ legend.bizproc-fields-header {
 	gap: var(--ui-space-stack-xs);
 }
 
+/* No gap: the control ends where its insert buttons end (see the reserve), and the remove button
+   joins them as the third of the set, flush, as the pair stands between itself. */
 .bizproc-fields-multiple__row {
 	display: flex;
 	align-items: flex-start;
-	gap: var(--ui-space-inline-xs2);
 }
 
 /* The control column stretches; the trailing remove button keeps its intrinsic size. */
@@ -124,44 +164,58 @@ legend.bizproc-fields-header {
 	justify-content: center;
 	box-sizing: border-box;
 	flex-shrink: 0;
-	/* 20px glyph on the 32px control height of the neighbouring input; DS has no size token for either. */
-	width: 20px;
-	height: 32px;
+	/* The footprint of .bizproc-fields-insert: the remove button stands in one set with the insert
+	   buttons and takes their look; DS has no size token for either side. */
+	width: 24px;
+	height: 34px;
 	padding: 0;
 	border: 0;
+	border-radius: var(--ui-border-radius-sm);
 	background: none;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
 	color: var(--ui-color-base-4);
 	cursor: pointer;
-	transition: color .15s ease;
+	transition: background-color .15s ease;
 }
 
+/* The hover of a plain button of the design system: the fill darkens by the hover state of the
+   tokens, and the content keeps its colour. */
 .bizproc-fields-multiple__remove:hover {
-	color: var(--ui-color-base-2);
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-fields-multiple__remove:active {
+	background: var(--ui-color-bg-state-click-default);
+}
+
+.bizproc-fields-multiple__remove:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
 }
 
 .bizproc-fields-multiple__remove .ui-icon-set {
 	--ui-icon-set__icon-size: 20px;
 }
 
-/* Stretched outline "add row" button built on DS tokens. */
+/* The add-row button: a plain accent button of the design system - a link-coloured caption with its
+   plus, no frame, the hover fill of the tokens - standing at the start of the line under the rows. */
 .bizproc-fields-multiple__add {
-	display: flex;
+	display: inline-flex;
+	align-self: flex-start;
 	align-items: center;
-	justify-content: center;
 	box-sizing: border-box;
-	gap: var(--ui-space-inline-xs);
-	width: 100%;
-	/* 38px: mockup height of the add-row button; DS has no button-height size token. */
-	height: 38px;
-	padding: 0;
-	border: 1px solid var(--ui-color-divider-default);
-	border-radius: var(--ui-border-radius-md);
+	gap: var(--ui-space-inline-2xs);
+	/* 28px: the S height of the buttons of the design system; DS has no button-height size token. */
+	height: 28px;
+	padding: 0 var(--ui-space-inset-2xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
 	background: transparent;
+	font-family: inherit;
 	font-size: var(--ui-font-size-md);
 	font-weight: var(--ui-font-weight-medium);
-	/* 18px: --ui-font-line-height-* are unitless ratios, none of which yields 18px on a 14px font. */
-	line-height: 18px;
-	color: var(--ui-color-base-1);
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-design-plain-a-content);
 	cursor: pointer;
 	transition: background-color .15s ease;
 }
@@ -170,20 +224,36 @@ legend.bizproc-fields-header {
 	background: var(--ui-color-bg-state-hover-default);
 }
 
-.bizproc-fields-multiple__add .ui-icon-set {
-	--ui-icon-set__icon-size: 20px;
+.bizproc-fields-multiple__add:active {
+	background: var(--ui-color-bg-state-click-default);
 }
 
-/* The "insert value" affordance, one block for every field type. */
-.bizproc-fields-insert {
+.bizproc-fields-multiple__add .ui-icon-set {
+	--ui-icon-set__icon-size: 20px;
+	--ui-icon-set__icon-color: var(--ui-color-design-plain-a-content);
+}
+
+/*
+ * The two entries into insertion, one block for every field type: `...` opens the old value
+ * selector, `sigma-A` the value constructor. One look and one footprint for both - they stand side
+ * by side, and a pair told apart by size would read as two different kinds of control.
+ *
+ * Taken out of the flow of the row they are appended to and placed in the reserve of the field
+ * instead. In the flow they would take their room from the control, so a field would end where the
+ * number of its buttons said - and that number is what the providers of the form decide.
+ */
+.bizproc-fields-insert,
+.bizproc-fields-builder {
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	box-sizing: border-box;
+	position: absolute;
+	top: 0;
 	flex-shrink: 0;
-	/* 32px: fixed hit-target square matching the DS icon-button footprint. */
-	width: 32px;
-	height: 32px;
+	/* 24px x 34px: the mockup width of the button, on the control height of the row; DS has no size token for either. */
+	width: 24px;
+	height: 34px;
 	padding: 0;
 	border: none;
 	border-radius: var(--ui-border-radius-sm);
@@ -192,23 +262,43 @@ legend.bizproc-fields-header {
 	color: var(--ui-color-base-4);
 	cursor: pointer;
 	/* .15s is the transition duration shared by every field type here; DS has no duration token. */
-	transition: color .15s ease;
+	transition: background-color .15s ease;
 }
 
-.bizproc-fields-insert:hover {
-	--ui-icon-set__icon-color: var(--ui-color-base-2);
-	color: var(--ui-color-base-2);
+/* The order of the reserve is the order of the walk by Tab: the constructor first, the old
+   selector behind it. The offset of the first one is the width of the second - the pair stands
+   with no gap, the same arithmetic the reserve itself is made of. */
+.bizproc-fields-insert {
+	right: 0;
+}
+
+.bizproc-fields-builder {
+	right: 24px;
+}
+
+/* The hover of a plain button of the design system: the fill darkens by the hover state of the
+   tokens, and the content keeps its colour. */
+.bizproc-fields-insert:hover,
+.bizproc-fields-builder:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-fields-insert:active,
+.bizproc-fields-builder:active {
+	background: var(--ui-color-bg-state-click-default);
 }
 
 /* Keyboard focus ring: the icon button needs a visible indicator beyond the UA default
    (WCAG 2.4.7). 1px width / 2px offset are conventional sizes; DS has no outline token. */
-.bizproc-fields-insert:focus-visible {
+.bizproc-fields-insert:focus-visible,
+.bizproc-fields-builder:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);
 	outline-offset: 2px;
 }
 
-.bizproc-fields-insert .ui-icon-set {
-	/* 20px: DS icon glyph size inside the 32px button. */
+.bizproc-fields-insert .ui-icon-set,
+.bizproc-fields-builder .ui-icon-set {
+	/* 20px: DS icon glyph size inside the 24px button. */
 	--ui-icon-set__icon-size: 20px;
 }
 
@@ -228,70 +318,28 @@ legend.bizproc-fields-header {
 }
 
 /*
- * The row of mode tabs (see buildValueModeSwitcher): a segmented control of two, standing on a
- * line of its own above the control and above the name block beside it. `ui` carries no
- * segmented control of its own yet, so it is built here on design tokens.
- * The mockup leaves 8px under the tab row, twice the gap the field row stacks its children with
- * (4px is what a name block above a control gets there), so the row carries the other half itself.
+ * The checkbox of the mode (see buildValueModeSwitcher) and the expression row it governs, on one
+ * line: the checkbox in front, the row filling what is left. The line takes the place the row had,
+ * so whatever lays the row out lays out the line instead (see the rules naming both below).
+ * A grid rather than a flex row: the reason of an error (#markExpressionError) goes to the column
+ * of the row, so it starts exactly under the input and not under the checkbox.
  */
+.bizproc-fields-expression-line {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	column-gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.bizproc-fields-expression-line > .bizproc-fields-expression,
+.bizproc-fields-expression-line > .bizproc-fields-error {
+	grid-column: 2;
+}
+
 .bizproc-fields-value-mode {
 	display: flex;
-	align-items: center;
-	gap: var(--ui-space-inline-3xs);
-	margin-bottom: var(--ui-space-stack-2xs);
-}
-
-.bizproc-fields-value-mode__tab {
-	display: flex;
-	align-items: center;
-	box-sizing: border-box;
-	/* 20px: mockup height of the tab row; DS has no control-height size token. */
-	height: 20px;
-	padding: 0 var(--ui-space-inset-xs2);
-	/* Both states carry the border and only its color changes: a border appearing with the state
-	   would shrink the content box of a tab whose height is fixed, and the two tabs of the pair
-	   would no longer sit their labels on the same line. */
-	border: 1px solid var(--ui-color-base-7);
-	border-radius: var(--ui-border-radius-pill);
-	background: var(--ui-color-bg-content-primary);
-	/* N-1 exception (as in every control of the extension): font-family resets the browser default
-	   a <button> comes with; --ui-font-family-primary is not a standard DS token. */
-	font-family: inherit;
-	font-size: var(--ui-font-size-xs);
-	font-weight: var(--ui-font-weight-normal);
-	/* 16px: --ui-font-line-height-* are unitless ratios, none of which yields 16px on a 12px font. */
-	line-height: 16px;
-	color: var(--ui-color-base-4);
-	cursor: pointer;
-	transition: background-color .15s ease, border-color .15s ease, color .15s ease;
-}
-
-/*
- * A read-only field keeps its tabs so the mode it stands in stays readable, but nothing there
- * answers a click: buildValueModeSwitcher binds neither the click nor the keys in that state.
- * The pointer cursor and the hover of the pair are what still promise a switch that will not
- * happen, so both are taken away. Selected by the attribute rather than by a class of our own:
- * `aria-disabled` is where the switcher already keeps that state.
- */
-.bizproc-fields-value-mode__tab[aria-disabled="true"] {
-	cursor: default;
-}
-
-.bizproc-fields-value-mode__tab:not(.--active):not([aria-disabled="true"]):hover {
-	background: var(--ui-color-bg-state-hover-default);
-}
-
-/* Filled content color rather than a base one: it stays white in the dark theme too, where the
-   accent below it stays blue. */
-.bizproc-fields-value-mode__tab.--active {
-	background: var(--ui-color-accent-main-primary);
-	border-color: var(--ui-color-accent-main-primary);
-	color: var(--ui-color-design-filled-content);
-}
-
-.bizproc-fields-value-mode__tab:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
+	flex: 0 0 auto;
 }
 
 /*
@@ -315,8 +363,25 @@ legend.bizproc-fields-header {
  */
 .bizproc-fields-expression {
 	display: flex;
+	position: relative;
+	box-sizing: border-box;
+	min-width: 0;
 	align-items: flex-end;
 	gap: var(--ui-space-inline-xs2);
+	padding-right: var(--bizproc-fields-insert-reserve);
+}
+
+/* A multiple field appends its expression directly to the fieldset, after the value rows. Keep it
+   in the control column without affecting expressions nested in a regular wrapper. */
+.bizproc-fields-row--multiple > .bizproc-fields-expression,
+.bizproc-fields-row--multiple > .bizproc-fields-expression-line {
+	grid-column: 1;
+}
+
+/* 6px between the control and the expression line under it: the row gap of the group (4px) is the
+   gap between its name and the control as well, so the line adds the rest itself. */
+.bizproc-fields-row--multiple > .bizproc-fields-expression-line {
+	margin-top: var(--ui-space-stack-3xs);
 }
 
 /* The input is the anchor the selection provider wraps, so its wrapper takes the input's place
@@ -334,7 +399,7 @@ legend.bizproc-fields-header {
 	/* 34px: mockup height of the expression input; DS has no control-height size token. */
 	height: 34px;
 	padding: 0 var(--ui-space-inset-xs2);
-	border: 1px solid var(--ui-color-base-6);
+	border: 1px solid var(--ui-color-base-5);
 	border-radius: var(--ui-border-radius-sm);
 	outline: none;
 	background: var(--ui-color-bg-content-primary);
@@ -348,32 +413,17 @@ legend.bizproc-fields-header {
 }
 
 .bizproc-fields-expression__input:focus {
-	border-color: var(--ui-color-accent-main-primary);
-}
-
-/* Keyboard focus ring, the same one every other control of the extension gets (WCAG 2.4.7): the
-   `outline: none` above drops the UA default, and the 1px border colour swapped under a transition
-   is too weak an indicator to stand alone - a read-only input does not even change it. */
-.bizproc-fields-expression__input:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
+	border-color: var(--ui-color-accent-main-link);
 }
 
 .bizproc-fields-expression__input::placeholder {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-4);
 }
 
+/* Read-only looks like an editable field, as the read-only state of ui.system.input does: no fill
+   and no frame of its own, focus showing on the border the same way. Only the cursor tells it apart. */
 .bizproc-fields-expression--readonly .bizproc-fields-expression__input {
-	background: var(--ui-color-design-disabled-bg);
-	border-color: var(--ui-color-design-disabled-stroke);
 	cursor: default;
-}
-
-/* The shared insert button, sized to the footprint the mockup gives it beside the expression
-   input: 20x34, its height matching the input it stands next to. */
-.bizproc-fields-expression > .bizproc-fields-insert {
-	width: 20px;
-	height: 34px;
 }
 
 /*
@@ -383,13 +433,11 @@ legend.bizproc-fields-header {
  * where the state already lives, the same reading as the mode tab styled off `aria-disabled` above.
  * The `--error` flag stays the mark of the carrier itself.
  *
- * Named one by one, and every one of them under the row it belongs to: `aria-invalid` on any other
- * input inside a field is the business of the widget that put it there, and the two classes keep
- * the rule above the `:focus` border of the carrier, which the stylesheet of select restates.
+ * Named under the row it belongs to: `aria-invalid` on any other input inside a field is the
+ * business of the widget that put it there, and the two classes keep the rule above the `:focus`
+ * border of the carrier.
  */
-.bizproc-fields-expression .bizproc-fields-expression__input[aria-invalid="true"],
-.bizproc-fields-select__insert-row .bizproc-fields-select__insert-input[aria-invalid="true"],
-.bizproc-fields-select-dropdown .bizproc-fields-select-dropdown__input[aria-invalid="true"] {
+.bizproc-fields-expression .bizproc-fields-expression__input[aria-invalid="true"] {
 	border-color: var(--ui-color-accent-main-alert);
 }
 
@@ -409,4 +457,258 @@ legend.bizproc-fields-header {
 .bizproc-fields-control-wrap.--name-inside > .bizproc-fields-error {
 	flex-basis: 100%;
 	min-width: 0;
+}
+
+/* Under a value row of a multiple field the reason stands as close to its control as under a single
+   one: the gap the rows keep between them is taken back out of its margin. */
+.bizproc-fields-multiple > .bizproc-fields-error {
+	margin-top: calc(var(--ui-space-stack-3xs) - var(--ui-space-stack-xs));
+}
+
+/* The same under the control of a group (a dropzone, a list of options), where the reason stands in
+   the grid of the field itself: the row gap of the grid is taken back out of its margin. */
+.bizproc-fields-row > .bizproc-fields-error {
+	margin-top: calc(var(--ui-space-stack-3xs) - var(--ui-space-stack-2xs));
+}
+
+/*
+ * The error and the disabled state of a value control. The error is drawn the way ui.system.input
+ * draws it; the disabled state keeps a light frame over a barely grey fill instead of the solid grey
+ * box of the input, a choice of the design of these fields.
+ * Nothing in the framework raises either yet: the modifiers are the markup an API raising them is
+ * to put on the carrier - `--error` together with `aria-invalid` on the input and the reason under
+ * the field (.bizproc-fields-error above), `--disabled` together with `disabled` on the input.
+ *
+ * .bizproc-fields-box is the bordered box of every text-shaped control (see buildTextControl), so
+ * one rule here covers all of them. The focus border of a type stays red under an error: the
+ * error is what the frame has to say first, as on the input of the design system.
+ */
+.bizproc-fields-box.--error,
+.bizproc-fields-box.--error:focus-within {
+	border-color: var(--ui-color-accent-main-alert);
+}
+
+.bizproc-fields-box.--disabled {
+	border-color: var(--ui-color-base-6);
+	background: var(--ui-color-accent-soft-grey-2);
+	pointer-events: none;
+}
+
+.bizproc-fields-box.--disabled input,
+.bizproc-fields-box.--disabled textarea {
+	color: var(--ui-color-base-5);
+}
+
+.bizproc-fields-box.--disabled ::placeholder {
+	color: var(--ui-color-base-5);
+}
+
+.bizproc-fields-box.--disabled .ui-icon-set {
+	--ui-icon-set__icon-color: var(--ui-color-base-5);
+}
+
+/* The expression row: its error lives on `aria-invalid` already (ERR-01 above). */
+.bizproc-fields-expression.--disabled .bizproc-fields-expression__input {
+	border-color: var(--ui-color-base-6);
+	background: var(--ui-color-accent-soft-grey-2);
+	color: var(--ui-color-base-5);
+	pointer-events: none;
+}
+
+.bizproc-fields-expression.--disabled .bizproc-fields-expression__input::placeholder {
+	color: var(--ui-color-base-5);
+}
+
+/*
+ * The chips of ui.entity-selector's TagSelector, in the two types that host the widget (a user, a
+ * list in its chips view), drawn as the chips of ui.system.input: ui.system.chip in its Outline
+ * design and M size - a white chip in a thin base-7 frame, base-2 text, a 20px avatar and a 20px
+ * clear cross at half opacity. The metrics are the chip's own, with its tokens; the paddings and offsets put the
+ * avatar, the text and the cross where the chip puts them.
+ *
+ * The widget paints a chip from the tag options of its entity, inline (tag-item.ts), so the colours
+ * are taken back with `!important`: one look for every entity, as the chips of the input have.
+ * Keyed off the control of the type and not off the field row: a form may render the control
+ * without the row of the core (the node settings of the process designer do).
+ */
+.bizproc-fields-user .ui-tag-selector-outer-container.--air .ui-tag-selector-tag,
+.bizproc-fields-select-chips .ui-tag-selector-outer-container.--air .ui-tag-selector-tag {
+	box-sizing: border-box;
+	/* 10px: the inline padding of ui.system.chip; DS has no token for it either. */
+	padding: 0 10px;
+	border: var(--ui-border-width-thin) solid var(--ui-color-base-7);
+	border-radius: var(--ui-border-radius-sm);
+	background-color: var(--ui-color-base-8) !important;
+	color: var(--ui-color-base-2) !important;
+}
+
+.bizproc-fields-user .ui-tag-selector-outer-container.--air .ui-tag-selector-tag-title,
+.bizproc-fields-select-chips .ui-tag-selector-outer-container.--air .ui-tag-selector-tag-title {
+	margin-left: 0;
+	padding-bottom: 0;
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-normal) !important;
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-base-2) !important;
+	transition: color .18s;
+}
+
+.bizproc-fields-user .--air .ui-tag-selector-tag:hover .ui-tag-selector-tag-title,
+.bizproc-fields-select-chips .--air .ui-tag-selector-tag:hover .ui-tag-selector-tag-title {
+	color: var(--ui-color-base-1) !important;
+}
+
+.bizproc-fields-user .ui-tag-selector-outer-container.--air .ui-tag-selector-tag-avatar,
+.bizproc-fields-select-chips .ui-tag-selector-outer-container.--air .ui-tag-selector-tag-avatar {
+	/* 20px: the icon size of ui.system.chip, M. */
+	box-sizing: border-box;
+	width: 20px;
+	min-width: 20px;
+	height: 20px;
+	margin: 0 var(--ui-space-inline-2xs) 0 0;
+}
+
+/* The chip pulls its avatar into its padding by a negative margin; here the avatar stands inside the
+   content node of the widget, which clips its overflow, so the padding of the chip gives the room up
+   instead - the avatar lands at the same spot, whole. */
+.bizproc-fields-user .ui-tag-selector-outer-container.--air .ui-tag-selector-tag--has-avatar,
+.bizproc-fields-select-chips .ui-tag-selector-outer-container.--air .ui-tag-selector-tag--has-avatar {
+	padding-left: calc(10px + var(--ui-space-stack-2xs2-neg));
+}
+
+.bizproc-fields-user .ui-tag-selector-outer-container.--air .ui-tag-selector-tag-remove,
+.bizproc-fields-select-chips .ui-tag-selector-outer-container.--air .ui-tag-selector-tag-remove {
+	width: 20px;
+	min-width: 20px;
+	margin: 0 var(--ui-space-inline-2xs2-neg) 0 0;
+	background-color: var(--ui-color-base-2);
+	opacity: var(--ui-opacity-50);
+}
+
+.bizproc-fields-user .ui-tag-selector-outer-container.--air .ui-tag-selector-tag-remove:hover,
+.bizproc-fields-select-chips .ui-tag-selector-outer-container.--air .ui-tag-selector-tag-remove:hover {
+	opacity: var(--ui-opacity-70);
+}
+
+/* The add button of the widget ("+ change", "+ select") as the plain accent button the add-row button
+   of a multiple field is (see .bizproc-fields-multiple__add): link-coloured, no frame, the hover fill
+   of the tokens. */
+.bizproc-fields-user .ui-tag-selector-outer-container.--air .ui-tag-selector-add-button-caption,
+.bizproc-fields-select-chips .ui-tag-selector-outer-container.--air .ui-tag-selector-add-button-caption {
+	display: inline-flex;
+	align-items: center;
+	box-sizing: border-box;
+	/* 28px: the S height of the buttons of the design system, the height of a chip beside it. */
+	height: 28px;
+	margin: 0;
+	padding: 0 var(--ui-space-inset-2xs);
+	/* The widget underlines its link with a bottom border on hover; a rounded button bends it at the corners. */
+	border: 0;
+	border-radius: var(--ui-border-radius-sm);
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-medium);
+	color: var(--ui-color-design-plain-a-content);
+	text-decoration: none;
+	transition: background-color .15s ease;
+}
+
+.bizproc-fields-user .ui-tag-selector-outer-container.--air .ui-tag-selector-add-button-caption:hover,
+.bizproc-fields-select-chips .ui-tag-selector-outer-container.--air .ui-tag-selector-add-button-caption:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-fields-user .ui-tag-selector-outer-container.--air .ui-tag-selector-add-button-caption:active,
+.bizproc-fields-select-chips .ui-tag-selector-outer-container.--air .ui-tag-selector-add-button-caption:active {
+	background: var(--ui-color-bg-state-click-default);
+}
+
+/*
+ * The Outline designs of ui.system.chip a user field puts on a tag whose entity is not the plain one
+ * (see USER_TAG_DESIGNS in user/src/index.ts): the frame, the text and the cross take the colours
+ * of the design, the fill stays the one of the chip. The text keeps its colour under a hover, as
+ * these designs of the chip do; only the plain Outline darkens it.
+ */
+.bizproc-fields-user .--air .ui-tag-selector-tag.--outline-warning {
+	border-color: var(--ui-color-accent-soft-orange-1);
+}
+
+.bizproc-fields-user .--air .ui-tag-selector-tag.--outline-warning .ui-tag-selector-tag-title {
+	color: var(--ui-color-accent-main-warning) !important;
+}
+
+.bizproc-fields-user .--air .ui-tag-selector-tag.--outline-warning .ui-tag-selector-tag-remove {
+	background-color: var(--ui-color-accent-main-warning);
+}
+
+.bizproc-fields-user .--air .ui-tag-selector-tag.--outline-success {
+	border-color: var(--ui-color-accent-soft-border-green);
+}
+
+.bizproc-fields-user .--air .ui-tag-selector-tag.--outline-success .ui-tag-selector-tag-title {
+	color: var(--ui-color-accent-main-success) !important;
+}
+
+.bizproc-fields-user .--air .ui-tag-selector-tag.--outline-success .ui-tag-selector-tag-remove {
+	background-color: var(--ui-color-accent-soft-border-green);
+}
+
+.bizproc-fields-user .--air .ui-tag-selector-tag.--outline-no-accent {
+	border-color: var(--ui-color-base-7);
+}
+
+.bizproc-fields-user .--air .ui-tag-selector-tag.--outline-no-accent .ui-tag-selector-tag-title {
+	color: var(--ui-color-base-3) !important;
+}
+
+.bizproc-fields-user .--air .ui-tag-selector-tag.--outline-no-accent .ui-tag-selector-tag-remove {
+	background-color: var(--ui-color-base-3);
+}
+
+.bizproc-fields-user .--air .ui-tag-selector-tag.--outline-accent-2 {
+	border-color: var(--ui-color-design-outline-a2-stroke);
+}
+
+.bizproc-fields-user .--air .ui-tag-selector-tag.--outline-accent-2 .ui-tag-selector-tag-title {
+	color: var(--ui-color-design-outline-a2-content) !important;
+}
+
+.bizproc-fields-user .--air .ui-tag-selector-tag.--outline-accent-2 .ui-tag-selector-tag-remove {
+	background-color: var(--ui-color-design-outline-a2-content);
+}
+
+/* The disabled chip of ui.system.chip in a disabled field: one fill and frame, light text. Kept to the
+   two fields of chips: `--disabled` is a common modifier, and an Air tag selector inside a foreign one on
+   the same page must keep its own look. */
+.bizproc-fields-user.--disabled .ui-tag-selector-outer-container.--air .ui-tag-selector-tag,
+.bizproc-fields-select-chips.--disabled .ui-tag-selector-outer-container.--air .ui-tag-selector-tag {
+	border-color: var(--ui-color-base-7);
+	background-color: var(--ui-color-base-7) !important;
+}
+
+.bizproc-fields-user.--disabled .--air .ui-tag-selector-tag .ui-tag-selector-tag-title,
+.bizproc-fields-select-chips.--disabled .--air .ui-tag-selector-tag .ui-tag-selector-tag-title {
+	color: var(--ui-color-base-5) !important;
+}
+
+/*
+ * A field the server is still rendering: the skeleton line of ui.system.skeleton in place of the
+ * control, 34px - the height of the control of every type - with the radius of its frame, and ending on
+ * the right edge the controls end on (the reserve of the insert buttons).
+ */
+.bizproc-fields-backend-placeholder.ui-skeleton {
+	--height: 34px;
+	--radius: var(--ui-border-radius-sm);
+	box-sizing: border-box;
+	width: auto;
+	margin-right: calc(2 * 24px + var(--ui-space-inline-xs));
+}
+
+/* A field the server failed to render: the reason on the line the control would stand on. */
+.bizproc-fields-backend-placeholder--error {
+	display: flex;
+	align-items: center;
+	min-height: 34px;
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-base-3);
 }

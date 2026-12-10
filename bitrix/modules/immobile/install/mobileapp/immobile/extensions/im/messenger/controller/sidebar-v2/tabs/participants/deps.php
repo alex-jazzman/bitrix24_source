@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
+		'layout/ui/safe-image',
 		'type',
 		'tokens',
 		'utils/enums/style',
@@ -24,6 +25,7 @@ return [
 		'im:messenger/lib/emitter',
 		'im:messenger/lib/logger',
 		'im:messenger/lib/helper',
+		'im:messenger/lib/background-cache',
 		'im:messenger/lib/params',
 		'im:messenger/lib/ui/alert',
 		'im:messenger/lib/ui/notification',

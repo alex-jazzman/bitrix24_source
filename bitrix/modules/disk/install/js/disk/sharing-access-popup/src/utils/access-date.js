@@ -21,7 +21,7 @@ function createAccessDate(value)
 	return date;
 }
 
-export function formatAccessUntil(value)
+export function formatAccessDate(value)
 {
 	const date = createAccessDate(value);
 	if (!date)
@@ -29,10 +29,7 @@ export function formatAccessUntil(value)
 		return '';
 	}
 
-	const formattedDate = DateTimeFormat.format(ACCESS_DAY_MONTH_FORMAT, date);
-
-	return (Loc.getMessage('DISK_SHARING_ACCESS_POPUP_ACCESS_UNTIL') ?? '')
-		.replace('#DATE#', formattedDate);
+	return DateTimeFormat.format(ACCESS_DAY_MONTH_FORMAT, date);
 }
 
 export function formatAccessUntilForInput(value)

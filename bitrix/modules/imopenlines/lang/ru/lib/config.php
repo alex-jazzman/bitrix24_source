@@ -1,4 +1,4 @@
-<?
+<?php
 $MESS['IMOL_CONFIG_LINE_NAME'] = 'Открытая линия #NAME#';
 $MESS['IMOL_CONFIG_WELCOME_MESSAGE'] = 'Добро пожаловать в Открытую линию компании [b]#COMPANY_NAME#![/b][br]Вам ответит первый освободившийся оператор.';
 $MESS['IMOL_CONFIG_NO_ANSWER_NEW'] = 'К сожалению, в данный момент мы не можем вам ответить, мы обязательно с вами свяжемся.';
@@ -21,4 +21,5 @@ $MESS['IMOL_ERROR_UPDATE_NO_LOAD_LINE'] = 'Попытка обновить от�
 $MESS['IMOL_ERROR_UPDATE_NO_VALID_QUEUE'] = 'Попытка сохранить некорректные данные очереди';
 $MESS['IMOL_ERROR_UPDATE_EMPTY_QUEUE'] = 'В очереди должен быть минимум один человек';
 $MESS['IMOL_ERROR_UPDATE_EMPTY_DEPARTMENT_QUEUE'] = 'В очереди должен быть минимум один человек (добавленный отдел не содержит сотрудников)';
+$MESS['IMOL_ERROR_AGREEMENT_NOT_SELECTED'] = 'Предупреждение о сборе персональных данных включено, но соглашение не выбрано — выберите соглашение или отключите предупреждение';
 ?>

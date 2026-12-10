@@ -1,4 +1,4 @@
-import { Dom } from 'main.core';
+import { Dom, Loc as MainLoc } from 'main.core';
 import { Answer } from './answer';
 import { Loc } from '../mixins/loc';
 import { DragAndDrop } from '../directives/answer-dnd';
@@ -34,6 +34,14 @@ export const Question = {
 			type: Number,
 			required: true,
 		},
+		isPollsLifecycleEnabled: {
+			type: Boolean,
+			default: false,
+		},
+		isValidationShown: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: ['addAnswer', 'removeAnswer', 'changeQuestion', 'validate'],
 	data(): { questionText: string; }
@@ -46,12 +54,41 @@ export const Question = {
 		{
 			return Object.keys(this.question.answers).length;
 		},
+		filledAnswersCount(): number
+		{
+			return Object.values(this.question.answers).filter((answer) => answer !== '').length;
+		},
 		isValid(): boolean
 		{
-			const answers = Object.values(this.question.answers);
-			const filledAnswers = answers.filter((answer) => answer !== '');
+			return this.question.questionText !== '' && this.filledAnswersCount >= this.minAnswersCount;
+		},
+		questionError(): string
+		{
+			if (!this.isValidationShown || this.question.questionText !== '')
+			{
+				return '';
+			}
 
-			return this.question.questionText !== '' && filledAnswers.length >= this.minAnswersCount;
+			return this.loc('VOTE_QUESTION_ERROR_EMPTY');
+		},
+		answersError(): string
+		{
+			if (!this.isValidationShown || this.filledAnswersCount >= this.minAnswersCount)
+			{
+				return '';
+			}
+
+			return MainLoc.getMessagePlural('VOTE_QUESTION_ERROR_ANSWERS_MIN', this.minAnswersCount, {
+				'#COUNT#': this.minAnswersCount,
+			});
+		},
+		questionErrorId(): string
+		{
+			return `vote-creation-form-${this.id}-question-error`;
+		},
+		answersErrorId(): string
+		{
+			return `vote-creation-form-${this.id}-answers-error`;
 		},
 		canAddMoreAnswers(): boolean
 		{
@@ -71,6 +108,11 @@ export const Question = {
 	},
 	mounted(): void
 	{
+		if (!this.$refs.multipleAnswersSwitcher)
+		{
+			return;
+		}
+
 		const switcher = new Switcher({
 			node: this.$refs.multipleAnswersSwitcher,
 			size: SwitcherSize.small,
@@ -96,6 +138,10 @@ export const Question = {
 		addAnswer(): void
 		{
 			this.$emit('addAnswer');
+		},
+		isAnswerInvalid(answerText: string): boolean
+		{
+			return this.answersError !== '' && answerText === '';
 		},
 		removeAnswer(answerId: string): void
 		{
@@ -189,11 +235,13 @@ export const Question = {
 			<p class="vote-creation-form__question_label">
 				{{loc('VOTE_QUESTION_LABEL')}}
 			</p>
-			<div class="ui-ctl ui-ctl-textarea ui-ctl-no-resize">
+			<div class="ui-ctl ui-ctl-textarea ui-ctl-no-resize" :class="{'ui-ctl-warning': questionError}">
 				<textarea
 					maxlength="250"
 					class="ui-ctl-element"
 					:data-test-id="'vote_creation_form_' + id"
+					:aria-invalid="questionError ? 'true' : null"
+					:aria-describedby="questionError ? questionErrorId : null"
 					v-model.trim="questionText"
 					v-resize
 					@input="changeText"
@@ -201,6 +249,14 @@ export const Question = {
 					ref="questionField"
 				></textarea>
 			</div>
+			<p
+				v-if="questionError"
+				:id="questionErrorId"
+				role="alert"
+				class="vote-creation-form__error"
+			>
+				{{questionError}}
+			</p>
 			<p class="vote-creation-form__question_answer-options">
 				{{loc('VOTE_QUESTION_ANSWER_OPTIONS')}}
 			</p>
@@ -216,11 +272,21 @@ export const Question = {
 					:ref="'answer_' + id"
 					:answer="answer"
 					:removable="removable"
+					:isInvalid="isAnswerInvalid(answer)"
+					:errorId="answersErrorId"
 					@removeAnswer="removeAnswer(id)"
 					@changeAnswer="changeAnswer(id, $event)"
 					@onKeyDownEnter="focusNextAnswer(id)"
 				></Answer>
 			</div>
+			<p
+				v-if="answersError"
+				:id="answersErrorId"
+				role="alert"
+				class="vote-creation-form__error"
+			>
+				{{answersError}}
+			</p>
 			<div
 				v-if="canAddMoreAnswers"
 				:data-test-id="'vote_creation_form_add_answer_' + id"
@@ -230,7 +296,7 @@ export const Question = {
 				<div class="vote-creation-form__question_plus"></div>
 				<span>{{loc('VOTE_QUESTION_ADD_ANSWER')}}</span>
 			</div>
-			<div class="vote-creation-form__question_multiple-answers">
+			<div v-if="!isPollsLifecycleEnabled" class="vote-creation-form__question_multiple-answers">
 				<span>{{loc('VOTE_QUESTION_MULTIPLE_ANSWERS')}}</span>
 				<div ref="multipleAnswersSwitcher"></div>
 			</div>

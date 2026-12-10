@@ -102,6 +102,15 @@ jn.define('im/messenger/model/comment/model', (require, exports, module) => {
 				 * @return {RelationCommentInfo|null}
 				 */
 				const createRelationCommentInfoByCommentChatId = (commentChatId) => {
+					// The chat of a discussion is created by the server, so an optimistic subscription
+					// holds the default zero until the pull event brings the real id. Such an element is
+					// the primary key of the row, and a zero one would sit beside the real relation of
+					// the same message and win the cold start by the order the rows come out of SQLite.
+					if (!Type.isNumber(commentChatId) || commentChatId <= 0)
+					{
+						return null;
+					}
+
 					/** @type {CommentInfoModelState | undefined} */
 					const commentInfo = getters.getCommentInfoByCommentChatId(commentChatId);
 					if (!commentInfo)
@@ -123,6 +132,9 @@ jn.define('im/messenger/model/comment/model', (require, exports, module) => {
 						commentChatId: commentInfo.chatId,
 						parentMessageId: commentInfo.messageId,
 						parentChatId: message.chatId,
+						// unlike the data of the plate, the false here is a state and not an absence of data:
+						// leaving it out would keep the previous subscription in the row after unsubscribing
+						isUserSubscribed: commentInfo.isUserSubscribed === true,
 					};
 
 					// The writer saves the row whole, and a field absent in the payload falls back to
@@ -132,6 +144,12 @@ jn.define('im/messenger/model/comment/model', (require, exports, module) => {
 					if (commentInfo.messageCount > 0)
 					{
 						relationCommentInfo.messageCount = commentInfo.messageCount;
+					}
+
+					// a zero here is data and not a default: deleting the only reply lowers the number to it
+					if (Type.isNumber(commentInfo.replyCount))
+					{
+						relationCommentInfo.replyCount = commentInfo.replyCount;
 					}
 
 					if (Type.isArrayFilled(commentInfo.lastUserIds))
@@ -288,6 +306,12 @@ jn.define('im/messenger/model/comment/model', (require, exports, module) => {
 				if (payload.messageCount)
 				{
 					commentInfo.messageCount = payload.messageCount;
+				}
+
+				// a zero is a value of its own here: deleting the only reply lowers the number to it
+				if (Type.isNumber(payload.replyCount))
+				{
+					commentInfo.replyCount = payload.replyCount;
 				}
 
 				if (payload.isUserSubscribed)

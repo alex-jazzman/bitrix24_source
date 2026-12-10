@@ -15,7 +15,7 @@ const Image = {
 			}
 		},
 	template: `
-			<img :class="classes" :src="src">
+			<img :class="classes" :src="src" alt="">
 `
 
 };

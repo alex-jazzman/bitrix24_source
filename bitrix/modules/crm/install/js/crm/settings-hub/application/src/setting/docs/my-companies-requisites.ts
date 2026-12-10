@@ -2,6 +2,7 @@ import { Loc } from 'main.core';
 import { defineComponent } from 'ui.vue3';
 
 import { CrmSettingsHubSidePanelLink } from '../../component/side-panel-link/side-panel-link';
+import { composeNavigationSearchText } from '../../model/hub-filter';
 import { type SettingRegistration } from '../../model/types';
 
 function getMessage(key: string): string
@@ -45,8 +46,5 @@ export const registration: SettingRegistration = {
 	id: settingId,
 	navigationId,
 	component: CrmSettingsHubMyCompaniesRequisitesLink,
-	searchText: [
-		title,
-		why,
-	],
+	searchText: composeNavigationSearchText(title, optionKey, '', why),
 };

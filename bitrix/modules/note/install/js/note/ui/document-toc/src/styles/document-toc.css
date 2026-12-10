@@ -1,0 +1,154 @@
+/* Every visual number of the table of contents is a token here, so the look is tuned by changing values only.
+   The component fills the band its parent gives it; the rail sticks to the visible part of the scroll area
+   below its sticky top. The bottom inset keeps the ticks clear of the hotkeys button of the document page. */
+.note-document-toc {
+	--note-toc-inset-top: 16px;
+	--note-toc-inset-bottom: 84px;
+	--note-toc-layer: 10;
+	--note-toc-tick-row: 11px;
+	--note-toc-tick-thickness: var(--ui-border-width-thick);
+	--note-toc-tick-radius: var(--ui-border-radius-3xs);
+	/* The shape of a stretched tick: its line with round ends, stretched with it. */
+	--note-toc-tick-mask: url(../../images/tick-mask.svg);
+	/* From the right edge of the band to the right end of the ticks. */
+	--note-toc-tick-inset: 12px;
+	--note-toc-tick-width: 13px;
+	--note-toc-ticks-padding: 8px;
+	/* Three steps apart in either theme: unread the faintest, read in between, the hot tick the strongest of all,
+	   so it stands out over the read part as well as over the unread one. */
+	--note-toc-tick-color: var(--ui-color-base-5);
+	--note-toc-tick-color-read: var(--ui-color-base-3);
+	--note-toc-tick-color-hot: var(--ui-color-base-0);
+	--note-toc-tick-color-current: var(--ui-color-accent-main-primary);
+	--note-toc-popup-bg: var(--ui-color-bg-content-primary);
+	--note-toc-popup-border: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	--note-toc-popup-radius: var(--ui-border-radius-lg);
+	--note-toc-popup-shadow: 0 8px 17px rgba(0, 0, 0, 0.105);
+	--note-toc-motion-popup: 180ms;
+	--note-toc-motion-color: 200ms;
+	--note-toc-motion-easing: ease-out;
+	--note-toc-motion-wave: 120ms;
+	--note-toc-rail-height: calc(
+		var(--note-toc-viewport-height, 0px) - var(--note-toc-viewport-top, 0px)
+		- var(--note-toc-inset-top) - var(--note-toc-inset-bottom)
+	);
+	/* A tick row shrinks from its height to its floor to fit every tick in the rail. */
+	--note-toc-tick-step: clamp(
+		calc(var(--note-toc-tick-thickness) + 2px),
+		calc((var(--note-toc-rail-height) - 2 * var(--note-toc-ticks-padding)) / var(--note-toc-count, 1)),
+		var(--note-toc-tick-row)
+	);
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.note-document-toc__rail {
+	position: sticky;
+	top: calc(var(--note-toc-viewport-top, 0px) + var(--note-toc-inset-top));
+	z-index: var(--note-toc-layer);
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	height: var(--note-toc-rail-height);
+}
+
+.note-document-toc__column {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	max-height: 100%;
+}
+
+.note-document-toc__ticks {
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	min-height: 0;
+	max-height: 100%;
+	margin: 0;
+	padding: var(--note-toc-ticks-padding) 0;
+	list-style: none;
+	overflow: hidden;
+	color: var(--note-toc-tick-color);
+	cursor: pointer;
+	pointer-events: auto;
+	/* A finger drags along the ticks rather than scrolls the page. */
+	touch-action: none;
+}
+
+/* A tick is a row as high as its step, the line drawn across its middle from the right. */
+.note-document-toc__tick {
+	position: relative;
+	flex: 0 1 var(--note-toc-tick-step);
+	min-height: 0;
+	color: var(--note-toc-tick-color);
+}
+
+.note-document-toc__tick::before {
+	content: '';
+	position: absolute;
+	top: calc(50% - var(--note-toc-tick-thickness) / 2);
+	right: var(--note-toc-tick-inset);
+	width: var(--note-toc-tick-width);
+	height: var(--note-toc-tick-thickness);
+	border-radius: var(--note-toc-tick-radius);
+	background: currentColor;
+	/* Ink overflow of a pixel around the tick: with GPU raster Chrome repaints a stretched tick on its fractional
+	   position short of its top row of pixels, and that row stayed on screen after the wave. */
+	box-shadow: 0 0 0 1px transparent;
+	transform: scaleX(var(--note-toc-tick-scale, 1));
+	transform-origin: right center;
+}
+
+/* A tick of the wave, stretched by its inline scale, is rounded by a mask rather than by its corners: on a screen of
+   fractional scale Chrome draws the corners of a stretched box with stray pixels above and below its ends. */
+.note-document-toc__tick[style]::before {
+	border-radius: 0;
+	-webkit-mask: var(--note-toc-tick-mask) center / 100% 100% no-repeat;
+	mask: var(--note-toc-tick-mask) center / 100% 100% no-repeat;
+}
+
+/* The link to the section is the whole row; its name, the label, is for assistive technology, the eye sees
+   the tick. */
+.note-document-toc__link {
+	position: absolute;
+	inset: 0;
+	outline: none;
+	-webkit-touch-callout: none;
+	-webkit-user-drag: none;
+}
+
+.note-document-toc__tick.--read {
+	color: var(--note-toc-tick-color-read);
+}
+
+.note-document-toc__tick.--hot {
+	color: var(--note-toc-tick-color-hot);
+}
+
+/* The section being read keeps its colour under the pointer too. */
+.note-document-toc__tick.--current {
+	color: var(--note-toc-tick-color-current);
+}
+
+.note-document-toc__ticks.--keyboard {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+	border-radius: var(--ui-border-radius-sm);
+}
+
+/* The wave is played by the script over --note-toc-motion-wave, linearly: a transition of each tick restarted every
+   frame costs a long document more than the move itself. */
+@media (prefers-reduced-motion: no-preference) {
+	.note-document-toc__tick::before {
+		transition: background-color var(--note-toc-motion-color) var(--note-toc-motion-easing);
+	}
+}
+
+@media print {
+	.note-document-toc {
+		display: none;
+	}
+}

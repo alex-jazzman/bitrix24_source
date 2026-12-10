@@ -28,6 +28,7 @@
 		BX.Disk.Document.EditProcess.apply(this, arguments);
 
 		this.targetFolderId = parameters.targetFolderId;
+		this.collabId = parameters.collabId ?? null;
 		this.serviceCode = parameters.serviceCode;
 		this.additionalQueryParameters = parameters.additionalQueryParameters || {};
 		this.service = null;
@@ -52,9 +53,12 @@
 				serviceCode: this.serviceCode,
 				typeFile: this.typeFile,
 				targetFolderId: this.targetFolderId,
-				analytics: this.analytics,
+				...(this.collabId > 0 ? { collabId: this.collabId } : {}),
+				...(this.analytics ? { analytics: this.analytics } : {}),
 				_uls: this.uls ?? '',
-			}, this.additionalQueryParameters)
+			}, this.additionalQueryParameters, {
+				sessid: BX.bitrix_sessid(),
+			});
 		},
 
 		openInNewTab: function ()
@@ -66,6 +70,7 @@
 				serviceCode: this.serviceCode,
 				typeFile: this.typeFile,
 				targetFolderId: this.targetFolderId,
+				...(this.collabId > 0 ? { collabId: this.collabId } : {}),
 				createByUnifiedLink: true,
 				analytics: this.analytics,
 			};
@@ -100,6 +105,15 @@
 					newTab?.close();
 				}
 
+				// A rejection carrying errors is the answer of the action and holds the reason of the
+				// refusal; a thrown exception is not, and its raw text must not reach the user.
+				if (BX.Type.isArrayFilled(error?.errors))
+				{
+					BX.Disk.showModalWithStatusAction(error);
+
+					return;
+				}
+
 				console.error(error);
 			});
 		},
@@ -128,6 +142,13 @@
 		save: function ()
 		{
 			return this.commit().then(function(response){
+				if (!response || response.status !== 'success')
+				{
+					BX.Disk.showModalWithStatusAction(response || {status: 'error'});
+
+					return response;
+				}
+
 				this.objectId = response.objectId;
 				this.objectUls = response.uls || null;
 				this.showSaveFileDialog(response);
@@ -319,10 +340,13 @@
 
 		buildLinkToCommit: function ()
 		{
+			const commitData = this.getDataForCommit() || {};
+			const targetFolderId = commitData.targetFolderId ?? this.targetFolderId;
+
 			const url = this.urlHelper().getUrlCommitBlank(
 				BX.Disk.Document.EditProcess.prototype.buildLinkToCommit.apply(this),
 				this.typeFile,
-				this.targetFolderId
+				targetFolderId
 			);
 
 			return BX.Uri.addParam(url, {

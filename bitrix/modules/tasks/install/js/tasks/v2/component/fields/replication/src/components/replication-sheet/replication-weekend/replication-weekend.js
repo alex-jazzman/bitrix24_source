@@ -1,113 +1,93 @@
-import { RichLoc } from 'ui.vue3.components.rich-loc';
 import { TextMd } from 'ui.system.typography.vue';
-import { BMenu, type MenuOptions, type MenuItemOptions } from 'ui.system.menu.vue';
+import { BIcon, Outline } from 'ui.icon-set.api.vue';
+import { SwitcherSize, type SwitcherOptions } from 'ui.switcher';
+import { Switcher } from 'ui.vue3.components.switcher';
 
-import { HoverPill } from 'tasks.v2.component.elements.hover-pill';
-import type { TaskReplicateParams } from 'tasks.v2.model.tasks';
+import { QuestionMark } from 'tasks.v2.component.elements.question-mark';
 
 // @vue/component
 export const ReplicationWeekend = {
 	name: 'ReplicationWeekend',
 	components: {
-		RichLoc,
 		TextMd,
-		BMenu,
-		HoverPill,
+		BIcon,
+		Switcher,
+		QuestionMark,
 	},
 	inject: {
 		replicateParams: {},
 	},
 	emits: ['update'],
-	data(): Object
+	setup(): { Outline: typeof Outline }
 	{
 		return {
-			isMenuShown: false,
+			Outline,
 		};
 	},
 	computed: {
-		workdayOnly: {
-			get(): string
-			{
-				return this.replicateParams.workdayOnly;
-			},
-			set(value: string): void
-			{
-				this.update({ workdayOnly: value });
-			},
-		},
-		item(): Object
+		isChecked(): boolean
 		{
-			return this.weekendAttitudeItems.find((item) => item.id === this.workdayOnly);
+			return this.replicateParams.workdayOnly === 'Y';
 		},
-		weekendAttitudeItems(): MenuItemOptions[]
-		{
-			const items = [
-				{
-					id: 'N',
-					value: this.loc('TASKS_V2_REPLICATION_WEEKEND_CREATE'),
-				},
-				{
-					id: 'Y',
-					value: this.loc('TASKS_V2_REPLICATION_WEEKEND_NOT_CREATE'),
-				},
-			];
-
-			return items.map((option) => ({
-				id: option.id,
-				title: option.value,
-				isSelected: option.id === this.workdayOnly,
-				onClick: (): void => {
-					this.workdayOnly = option.id;
-				},
-			}));
-		},
-		options(): MenuOptions
+		switcherOptions(): SwitcherOptions
 		{
 			return {
-				id: 'weekend-attitude-replicant-popup',
-				bindElement: this.$refs.skipWeekends.$el,
-				items: this.weekendAttitudeItems,
-				offsetTop: 5,
-				targetContainer: document.body,
+				size: SwitcherSize.extraSmall,
+				useAirDesign: true,
 			};
 		},
 	},
-	beforeMount(): void
-	{
-		if (!this.replicateParams.workdayOnly)
-		{
-			this.workdayOnly = 'N';
-		}
-	},
 	methods: {
-		update({ workdayOnly }: Pick<TaskReplicateParams, 'workdayOnly'>): void
+		update(checked: boolean): void
 		{
-			this.$emit('update', { workdayOnly });
+			this.$emit('update', {
+				workdayOnly: checked ? 'Y' : 'N',
+				matchesWorkTime: checked,
+			});
+		},
+		handleKeydown(event: KeyboardEvent): void
+		{
+			if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar')
+			{
+				return;
+			}
+
+			event.preventDefault();
+			this.update(!this.isChecked);
 		},
 	},
 	template: `
-		<TextMd tag="div" className="tasks-field-replication-section">
-			<RichLoc
-				class="tasks-field-replication-row tasks-field-replication-secondary"
-				:text="loc('TASKS_V2_REPLICATION_ON_WEEKEND_DO')"
-				placeholder="[do/]"
-			>
-				<template #do>
-					<HoverPill
-						textOnly
-						noOffset
-						:ariaLabel="loc('TASKS_V2_REPLICATION_WEEKEND_ARIA_LABEL')"
-						:ariaHaspopup="'menu'"
-						:ariaExpanded="isMenuShown"
-						data-testid="tasks-replication-weekend-btn"
-						ref="skipWeekends"
-						@click="isMenuShown = true"
-					>
-						<span class="tasks-field-replication-link">{{ item?.title || '' }}</span>
-					</HoverPill>
-					<BMenu v-if="isMenuShown" :options @close="isMenuShown = false"/>
-				</template>
-			</RichLoc>
-		</TextMd>
+		<div class="tasks-field-replication-setting-row">
+			<div class="tasks-field-replication-setting-row-label">
+				<BIcon
+					class="tasks-field-replication-setting-row-icon"
+					:name="Outline.CALENDAR"
+					:size="20"
+					aria-hidden="true"
+				/>
+				<TextMd tag="span" className="tasks-field-replication-setting-row-label-text">
+					{{ loc('TASKS_V2_REPLICATION_ROW_WORK_TIME') }}
+				</TextMd>
+				<QuestionMark :hintText="loc('TASKS_V2_REPLICATION_ROW_WORK_TIME_HINT')"/>
+			</div>
+			<div class="tasks-field-replication-setting-row-value">
+				<div
+					class="tasks-field-replication-work-time-control"
+					role="switch"
+					tabindex="0"
+					:aria-label="loc('TASKS_V2_REPLICATION_ROW_WORK_TIME')"
+					:aria-checked="String(isChecked)"
+					data-testid="tasks-replication-weekend-btn"
+					@click="update(!isChecked)"
+					@keydown="handleKeydown"
+				>
+					<Switcher
+						:isChecked="isChecked"
+						:options="switcherOptions"
+						aria-hidden="true"
+					/>
+				</div>
+			</div>
+		</div>
 	`,
 };

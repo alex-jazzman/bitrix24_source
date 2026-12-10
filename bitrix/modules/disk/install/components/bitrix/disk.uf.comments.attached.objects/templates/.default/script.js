@@ -23,7 +23,11 @@ BX.Disk.CommentsAttachedObjectClass = (function ()
 	CommentsAttachedObjectClass.prototype.openMenu = function (event)
 	{
 		var target = event.srcElement || event.target;
-		var fileId = target.getAttribute('bx-attach-id');
+		var trigger = (target && target.tagName === 'BUTTON')
+			? target
+			: BX.findParent(target, { tagName: 'button' }, this.container)
+		;
+		var fileId = trigger ? trigger.getAttribute('bx-attach-id') : null;
 		if(!fileId)
 		{
 			return;
@@ -32,7 +36,7 @@ BX.Disk.CommentsAttachedObjectClass = (function ()
 
 		BX.PopupMenu.show(
 			'bx-viewer-wd-popup' + fileId + '_' + counterMenu,
-			BX(target),
+			trigger,
 			this.menuButtonsByFile[fileId],
 			{
 				angle:
@@ -40,7 +44,20 @@ BX.Disk.CommentsAttachedObjectClass = (function ()
 					position: 'top',
 					offset: 25
 				},
-				autoHide: true
+				autoHide: true,
+				focusTrap: {
+					initialFocus: 'container'
+				},
+				events: {
+					onPopupShow: function()
+					{
+						trigger.setAttribute('aria-expanded', 'true');
+					},
+					onPopupClose: function()
+					{
+						trigger.setAttribute('aria-expanded', 'false');
+					}
+				}
 			}
 		);
 

@@ -1,3 +1,5 @@
+import { MediaKind, MediaLog, MediaLogEvent, MediaLogLevel, MediaReason, MediaSource } from 'call.lib.media-log';
+
 import { type ClockPort, type TimerId } from './port/clock-port';
 
 export type MicrophoneSource = 'mic_button' | 'push_to_talk';
@@ -56,6 +58,7 @@ export class PushToTalkPolicy
 	#rearm: boolean = false;
 	#armedOnActivatable: boolean = false;
 	#firedInCycle: boolean = false;
+	#grabbedAt: number | null = null;
 
 	constructor(config: PushToTalkPolicyConfig)
 	{
@@ -77,7 +80,7 @@ export class PushToTalkPolicy
 
 		if (this.#owner === Owner.ptt)
 		{
-			this.#release();
+			this.#release(MediaReason.Hangup);
 		}
 	}
 
@@ -139,7 +142,7 @@ export class PushToTalkPolicy
 
 		if (this.#owner === Owner.ptt)
 		{
-			this.#release();
+			this.#release(MediaReason.KeyUp);
 
 			return true;
 		}
@@ -191,7 +194,7 @@ export class PushToTalkPolicy
 
 		if (this.#owner === Owner.ptt)
 		{
-			this.#release();
+			this.#release(MediaReason.KeyLost);
 		}
 	}
 
@@ -207,22 +210,22 @@ export class PushToTalkPolicy
 
 	onZoneLeft(): void
 	{
-		this.#abortHold();
+		this.#abortHold(MediaReason.FocusLost);
 	}
 
 	onSilenceLimit(): void
 	{
-		this.#abortHold();
+		this.#abortHold(MediaReason.Silence60s);
 	}
 
 	onConnectionLost(): void
 	{
-		this.#abortHold();
+		this.#abortHold(MediaReason.ConnectionLost);
 	}
 
 	onBroadcastRightLost(): void
 	{
-		this.#abortHold();
+		this.#abortHold(MediaReason.RightLost);
 	}
 
 	/**
@@ -242,7 +245,7 @@ export class PushToTalkPolicy
 		return this.#owner === Owner.none && this.#isMicrophoneMuted() && this.#isMicrophoneActionable();
 	}
 
-	#abortHold(): void
+	#abortHold(reason: string): void
 	{
 		this.#cancelPending();
 
@@ -254,7 +257,7 @@ export class PushToTalkPolicy
 
 		if (this.#owner === Owner.ptt)
 		{
-			this.#release();
+			this.#release(reason);
 		}
 	}
 
@@ -276,13 +279,28 @@ export class PushToTalkPolicy
 
 		this.#setOwner(Owner.ptt);
 		this.#firedInCycle = true;
+		this.#grabbedAt = this.#clock.now();
 		this.#setMicrophone(false, 'push_to_talk');
 	}
 
-	#release(): void
+	#release(reason: string): void
 	{
+		this.#logRelease(reason);
 		this.#setOwner(Owner.none);
 		this.#setMicrophone(true, 'push_to_talk');
+	}
+
+	#logRelease(reason: string): void
+	{
+		MediaLog.write({
+			event: MediaLogEvent.MicPttRelease,
+			level: MediaLogLevel.Info,
+			kind: MediaKind.Microphone,
+			source: MediaSource.PushToTalk,
+			reason,
+			holdMs: this.#grabbedAt === null ? null : this.#clock.now() - this.#grabbedAt,
+		});
+		this.#grabbedAt = null;
 	}
 
 	/**

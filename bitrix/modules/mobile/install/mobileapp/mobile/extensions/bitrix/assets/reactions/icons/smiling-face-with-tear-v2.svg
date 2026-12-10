@@ -1,0 +1,33 @@
+<svg width="34" height="34" viewBox="10 10 34 34" fill="none" xmlns="http://www.w3.org/2000/svg">
+<title>Растроган</title>
+<g transform="translate(10 10)">
+<circle cx="17" cy="17" r="17" fill="url(#paint0_radial_52388_22352)"/>
+<g opacity="0.5">
+<path d="M17 34C26.3888 34 34 26.3888 34 17C34 7.61116 26.3888 0 17 0C7.61116 0 0 7.61116 0 17C0 26.3888 7.61116 34 17 34ZM17.0001 32.5141C25.5683 32.5141 32.5141 25.5683 32.5141 17.0001C32.5141 8.43195 25.5683 1.48608 17.0001 1.48608C8.43195 1.48608 1.48608 8.43195 1.48608 17.0001C1.48608 25.5683 8.43195 32.5141 17.0001 32.5141Z" fill-rule="evenodd" clip-rule="evenodd" fill="url(#paint1_radial_52388_22352)"/>
+<path d="M17 34C26.3888 34 34 26.3888 34 17C34 7.61116 26.3888 0 17 0C7.61116 0 0 7.61116 0 17C0 26.3888 7.61116 34 17 34ZM17.0001 32.5141C25.5683 32.5141 32.5141 25.5683 32.5141 17.0001C32.5141 8.43195 25.5683 1.48608 17.0001 1.48608C8.43195 1.48608 1.48608 8.43195 1.48608 17.0001C1.48608 25.5683 8.43195 32.5141 17.0001 32.5141Z" fill-rule="evenodd" clip-rule="evenodd" fill="#C08200" fill-opacity="0.28"/>
+</g>
+<path d="M12.75 24.0434C12.75 23.8835 12.929 23.7871 13.0661 23.8694C14.2116 24.5575 15.6476 25.0286 16.9235 25.0283C18.199 25.0279 19.766 24.5559 20.9331 23.8679C21.0708 23.7867 21.25 23.8835 21.25 24.0434V24.6327C21.25 24.8282 21.1795 25.0162 21.0388 25.1518C20.4898 25.6808 18.9211 26.9995 16.9238 27C14.9188 27.0005 13.4437 25.6708 12.9394 25.1458C12.8122 25.0134 12.75 24.8359 12.75 24.6523V24.0434Z" fill-rule="evenodd" clip-rule="evenodd" fill="#783E11"/>
+<ellipse cx="11.9978" cy="14.4271" rx="1.65651" ry="2.42712" fill="#783E11"/>
+<ellipse cx="22.0022" cy="14.4271" rx="1.65651" ry="2.42712" fill="#783E11"/>
+<path d="M6.06137 23.2493C5.23019 27.0267 7.04435 29.254 9.51675 29.2313C11.9892 29.2086 13.8819 26.9139 12.8268 23.2493C11.7718 19.5848 9.49071 16.5327 9.49071 16.5327C9.49071 16.5327 6.89254 19.472 6.06137 23.2493Z" fill="#29B5E2"/>
+<path opacity="0.7" d="M7.49039 22.446C7.04442 25.2028 8.11271 26.8282 9.54091 26.8117C10.9691 26.7951 12.0418 25.1204 11.3991 22.446C10.7563 19.7716 9.5005 17.1896 9.5005 17.1896C9.5005 17.1896 7.93637 19.6893 7.49039 22.446Z" fill="url(#paint2_linear_52388_22352)"/>
+<defs>
+<radialGradient id="paint0_radial_52388_22352" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(15.4754 7.00962) rotate(73.7184) scale(27.5504)">
+<stop stop-color="#FFF1AA"/>
+<stop offset="0.34375" stop-color="#FFE564"/>
+<stop offset="0.760417" stop-color="#F4CC00"/>
+<stop offset="1" stop-color="#F29E0B"/>
+</radialGradient>
+<radialGradient id="paint1_radial_52388_22352" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(15.4754 7.00962) rotate(73.7184) scale(27.5504)">
+<stop stop-color="#FBEB9D"/>
+<stop offset="0.34375" stop-color="#F6E071"/>
+<stop offset="0.786458" stop-color="#ECC91A"/>
+<stop offset="1" stop-color="#E3BE00"/>
+</radialGradient>
+<linearGradient id="paint2_linear_52388_22352" x1="9.43277" y1="17.1896" x2="9.2661" y2="26.806" gradientUnits="userSpaceOnUse">
+<stop offset="0.525025" stop-color="white"/>
+<stop offset="1" stop-color="white" stop-opacity="0"/>
+</linearGradient>
+</defs>
+</g>
+</svg>

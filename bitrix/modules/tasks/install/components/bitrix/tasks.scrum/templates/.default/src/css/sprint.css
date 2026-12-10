@@ -309,6 +309,8 @@
 }
 
 .tasks-scrum__sprints--new-sprint {
+	appearance: none;
+	width: 100%;
 	box-sizing: border-box;
 	padding: 18px 20px;
 	font: 20px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
@@ -340,6 +342,11 @@
 	border-color: var(--tasks_scrum-light-grey_alpha_60);
 }
 
+.tasks-scrum__sprints--new-sprint:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
 .tasks-scrum__sprints--active,
 .tasks-scrum__sprints--planned {
 	margin-bottom: 24px;
@@ -350,6 +357,9 @@
 	margin-bottom: 0;
 }
 
+/* Visibility must stay out of the animated set of the editing mode: while it is animated the node
+   keeps computing as hidden until the transition ends, so focus() right after the class change does
+   nothing and the fade in turns into a jump. It switches at once on reveal and after the fade on hide. */
 .tasks-scrum__content-header.--editing:hover .tasks-scrum__sprint--remove,
 .tasks-scrum__content-header.--editing:hover .tasks-scrum__sprint--edit,
 .tasks-scrum__content-header.--editing .tasks-scrum__title,
@@ -358,7 +368,16 @@
 .tasks-scrum__content-header.--editing .tasks-scrum__sprint--info,
 .tasks-scrum__content-header.--editing .tasks-scrum__sprint--btn-run.ui-btn {
 	opacity: 0;
+	visibility: hidden;
 	pointer-events: none;
+	transition: opacity .2s, visibility 0s .2s;
+}
+
+.tasks-scrum__title,
+.tasks-scrum__sprint--edit,
+.tasks-scrum__sprint--remove,
+.tasks-scrum__sprint--info {
+	transition: all .2s, visibility 0s;
 }
 
 .tasks-scrum__title-editing {
@@ -367,12 +386,15 @@
 	top: 0px;
 	left: 1px;
 	opacity: 0;
-	transition: .3s;
+	visibility: hidden;
+	transition: all .3s, visibility 0s .3s;
 }
 
 .tasks-scrum__content-header.--editing .tasks-scrum__title-editing {
 	width: calc(100% - 42px);
 	opacity: 1;
+	visibility: visible;
+	transition: all .3s, visibility 0s;
 }
 
 .tasks-scrum__title-editing-input:focus,
@@ -399,6 +421,84 @@
 
 .sn-spaces__body-frame .tasks-scrum__container .tasks-scrum__sprints--active .tasks-scrum__sprint--btn-run.ui-btn {
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='11' viewBox='0 0 13 11'%3E%3Crect width='12' height='11' x='17.5' y='10' fill='%23FFF' fill-rule='evenodd' rx='1' transform='translate(-17 -10)'/%3E%3C/svg%3E");
+}
+
+.tasks-scrum__sprint--edit,
+.tasks-scrum__sprint--remove,
+.tasks-scrum__sprint--btn-burn-down-chart {
+	-webkit-appearance: none;
+	appearance: none;
+	padding: 0;
+	border: 0;
+	background-color: transparent;
+	color: inherit;
+	font: inherit;
+}
+
+.tasks-scrum__sprint--date {
+	-webkit-appearance: none;
+	appearance: none;
+	padding: 0;
+	border-top: 0;
+	border-right: 0;
+	border-left: 0;
+	background-color: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: inherit;
+}
+
+.tasks-scrum__sprint--edit:focus-visible,
+.tasks-scrum__sprint--remove:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs, 4px);
+}
+
+.tasks-scrum__sprint--btn-burn-down-chart:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-circle, 50%);
+}
+
+.tasks-scrum__sprint--date:focus-visible,
+.tasks-scrum__title-editing-input:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+.tasks-scrum__content-header[tabindex]:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+.tasks-scrum__content-header:not(.--editing):focus-within .tasks-scrum__sprint--edit,
+.tasks-scrum__content-header:not(.--editing):focus-within .tasks-scrum__sprint--remove {
+	opacity: 0.5;
+}
+
+.tasks-scrum__content-header:not(.--editing) .tasks-scrum__sprint--edit:focus-visible,
+.tasks-scrum__content-header:not(.--editing) .tasks-scrum__sprint--remove:focus-visible {
+	opacity: 0.9;
+}
+
+.tasks-scrum__content-header.--completed .tasks-scrum__name-container {
+	flex-wrap: nowrap;
+}
+
+/* A completed sprint renames by a click on the title, so the keyboard needs the same entry: the
+   button is rendered but stays invisible and untouchable for the mouse. The focus-within rule above
+   is overridden here on purpose - it would show the button as soon as any neighbouring control takes
+   the focus, a mouse click on the collapse arrow included. Only the button's own focus brings it up,
+   and it can get one from the keyboard alone. */
+.tasks-scrum__content-header.--completed .tasks-scrum__sprint--edit,
+.tasks-scrum__content-header.--completed:not(.--editing):focus-within .tasks-scrum__sprint--edit {
+	opacity: 0;
+	pointer-events: none;
+}
+
+.tasks-scrum__content-header.--completed:not(.--editing) .tasks-scrum__sprint--edit:focus {
+	opacity: 0.9;
 }
 
 @media (max-width: 1795px) {

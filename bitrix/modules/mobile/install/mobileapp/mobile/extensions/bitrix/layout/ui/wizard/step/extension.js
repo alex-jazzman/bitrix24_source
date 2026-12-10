@@ -160,9 +160,10 @@ jn.define('layout/ui/wizard/step', (require, exports, module) => {
 			return this.layoutWidget || PageManager;
 		}
 
-		setLayoutWidget(layoutWidget)
+		setLayoutWidget(layoutWidget, widgetCode)
 		{
 			this.layoutWidget = layoutWidget;
+			this.widgetCode = widgetCode;
 
 			return this;
 		}

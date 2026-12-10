@@ -1,3 +1,4 @@
+import '../../src/internal/polyfill';
 import Type from '../../src/lib/type';
 import Reflection from '../../src/lib/reflection';
 import Text from '../../src/lib/text';
@@ -46,3 +47,9 @@ export {
 };
 
 export * from '../../src/core-compatibility';
+
+/**
+ * `ajax` as this bundle has always published it: whatever `BX.ajax` was when the bundle ran. The
+ * full kernel builds its own `BX.ajax` now, so the snapshot moved here from `core-compatibility`.
+ */
+export const ajax: any = (window as any).BX ? (window as any).BX.ajax : () => {};

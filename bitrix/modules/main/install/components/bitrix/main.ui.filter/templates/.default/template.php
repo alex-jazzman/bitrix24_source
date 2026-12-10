@@ -152,6 +152,13 @@ $filterValue = $arResult["LIMITS_ENABLED"] ? '' : HtmlFilter::encode($arResult["
 				$collapsedSearchButton->setAirDesign(true);
 				$collapsedSearchButton->addClass('--air');
 				$collapsedSearchButton->setIcon(Icon::FUNNEL_FILTER);
+				$collapsedSearchButton->addAttribute('type', 'button');
+				$collapsedSearchButton->addAttribute(
+					'aria-label',
+					Loc::getMessage('MAIN_UI_FILTER__SEARCH_COLLAPSED_BUTTON_ARIA_LABEL'),
+				);
+				$collapsedSearchButton->addAttribute('aria-expanded', 'false');
+				$collapsedSearchButton->addAttribute('aria-controls', $arParams['FILTER_ID'] . '_search');
 				echo $collapsedSearchButton->render();
 				?>
 			<?php endif; ?>

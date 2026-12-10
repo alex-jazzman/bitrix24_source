@@ -5,3 +5,4 @@ $MESS["VI_CONFIG_ERROR_MAX_GROUP_COUNT_REACHED"] = "Your Bitrix24 has reached th
 $MESS["VI_CONFIG_ERROR_NUMBER_IN_USE_BY_GROUP"] = "This extension number is already in use by the group #NAME#.";
 $MESS["VI_CONFIG_ERROR_NUMBER_IN_USE_BY_USER"] = "This extension number is already in use by #NAME#.";
 $MESS["VI_CONFIG_ERROR_PHONE_NUMBER_TOO_LONG"] = "Extension number length must not exceed 4 numbers.";
+$MESS['VI_CONFIG_ERROR_PHONE_NUMBER_TOO_LONG_2'] = 'Enter an extension number of 1 to #MAX_LENGTH# digits.';

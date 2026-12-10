@@ -1,8 +1,8 @@
-import { Loc } from 'main.core';
+import { Loc, Text } from 'main.core';
 import { Switcher } from 'ui.vue3.components.switcher';
 import { TextXl } from 'ui.system.typography.vue';
 
-import { SWITCHER_OPTIONS } from '../consts';
+import { buildAccessibleSwitcherOptions } from '../consts';
 
 export const PrivateAccessFullSettingsSwitcher = {
 	name: 'PrivateAccessFullSettingsSwitcher',
@@ -11,9 +11,14 @@ export const PrivateAccessFullSettingsSwitcher = {
 		isActive: { type: Boolean, required: true },
 	},
 	emits: ['toggle'],
-	setup()
+	data()
 	{
-		return { SWITCHER_OPTIONS };
+		const titleId = `disk-sharing-private-full-settings-title-${Text.getRandom()}`;
+
+		return {
+			titleId,
+			switcherOptions: buildAccessibleSwitcherOptions(titleId),
+		};
 	},
 	template: `
 		<div class="access-private-switcher__wrapper">
@@ -21,12 +26,13 @@ export const PrivateAccessFullSettingsSwitcher = {
 				class="access-private-block__switcher"
 				data-testid="disk-sharing-access-private-switcher"
 				:isChecked="isActive"
-				:options="SWITCHER_OPTIONS"
+				:options="switcherOptions"
 				@check="$emit('toggle', true)"
 				@uncheck="$emit('toggle', false)"
 			/>
 			<TextXl
 				tag="p"
+				:id="titleId"
 				className="access-private-block__title"
 			>
 				${Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_FULL_SETTINGS')}

@@ -3,6 +3,7 @@
  */
 jn.define('disk/uploader/src/video-preview', (require, exports, module) => {
 	const { Filesystem, Reader } = require('native/filesystem');
+	const { feature } = require('native/feature');
 
 	/**
 	 * @param {DiskUploadTask} task
@@ -48,16 +49,65 @@ jn.define('disk/uploader/src/video-preview', (require, exports, module) => {
 
 		return new Promise((resolve, reject) => {
 			const reader = new Reader();
-			reader.on('loadEnd', (event) => {
-				const previewFile = event.result;
-				resolve(previewFile);
-			});
+			let releaseEnabled = false;
+			try
+			{
+				releaseEnabled = feature?.isFeatureEnabled?.('filesystem_reader_release') === true;
+			}
+			catch (error)
+			{
+				console.warn('DiskUploader: Reader release feature check failed');
+			}
 
-			reader.on('error', () => {
-				reject(new Error('DiskUploader.prepareVideoPreview: file read error'));
-			});
+			let released = false;
+			const releaseReader = () => {
+				if (!releaseEnabled || released)
+				{
+					return;
+				}
 
-			reader.readAsBinaryString(file);
+				released = true;
+				if (typeof reader.release !== 'function')
+				{
+					console.warn('DiskUploader: Reader.release unavailable');
+
+					return;
+				}
+
+				try
+				{
+					reader.release();
+				}
+				catch (error)
+				{
+					console.warn('DiskUploader: Reader.release failed');
+				}
+			};
+
+			try
+			{
+				reader.on('loadEnd', (event) => {
+					const previewFile = event.result;
+					resolve(previewFile);
+					releaseReader();
+				});
+
+				reader.on('error', () => {
+					reject(new Error('DiskUploader.prepareVideoPreview: file read error'));
+				});
+
+				if (releaseEnabled)
+				{
+					reader.on('abort', releaseReader);
+				}
+
+				reader.readAsBinaryString(file);
+			}
+			catch (error)
+			{
+				releaseReader();
+				throw error;
+			}
 		});
 	};
 

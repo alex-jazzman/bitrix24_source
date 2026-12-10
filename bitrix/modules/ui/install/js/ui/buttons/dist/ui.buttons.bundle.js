@@ -1,25 +1,25 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_designTokens_air, ui_cnt, ui_buttons, ui_iconSet_api_core, main_popup, ui_switcher, main_core_events) {
+(function (exports, ui_cnt, ui_iconSet_main, ui_iconSet_outline, main_core, ui_designTokens_air, ui_buttons, main_core_events, main_popup, ui_switcher, ui_iconSet_api_core) {
 	'use strict';
 
-	function _classPrivateFieldInitSpec$5(e, t, a) { _checkPrivateRedeclaration$6(e, t), t.set(e, a); }
-	function _checkPrivateRedeclaration$6(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
-	function _classPrivateFieldGet$5(s, a) { return s.get(_assertClassBrand$7(s, a)); }
-	function _classPrivateFieldSet$5(s, a, r) { return s.set(_assertClassBrand$7(s, a), r), r; }
-	function _assertClassBrand$7(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
-	var _counter = /*#__PURE__*/new WeakMap();
-	let ButtonCounter = /*#__PURE__*/function () {
+	function _classPrivateFieldInitSpec$6(e, t, a) { _checkPrivateRedeclaration$7(e, t), t.set(e, a); }
+	function _checkPrivateRedeclaration$7(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _classPrivateFieldGet$6(s, a) { return s.get(_assertClassBrand$8(s, a)); }
+	function _classPrivateFieldSet$6(s, a, r) { return s.set(_assertClassBrand$8(s, a), r), r; }
+	function _assertClassBrand$8(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
+	var _counter = new WeakMap();
+	let ButtonCounter = function () {
 		function ButtonCounter(options) {
 			babelHelpers.classCallCheck(this, ButtonCounter);
-			_classPrivateFieldInitSpec$5(this, _counter, void 0);
+			_classPrivateFieldInitSpec$6(this, _counter, void 0);
 			this.validateOptions(options);
-			_classPrivateFieldSet$5(_counter, this, new ui_cnt.Counter({
+			_classPrivateFieldSet$6(_counter, this, new ui_cnt.Counter({
 				color: options.color ?? ui_cnt.CounterColor.DANGER,
 				style: options.style ?? ui_cnt.CounterStyle.FILLED_ALERT,
 				size: options.size ?? ui_cnt.CounterSize.MEDIUM,
-				value: options.value,
-				maxValue: options.maxValue,
+				value: options.value ?? undefined,
+				maxValue: options.maxValue ?? undefined,
 				usePercentSymbol: options.useSymbolPercent,
 				useAirDesign: true
 			}));
@@ -27,44 +27,44 @@ this.BX = this.BX || {};
 		return babelHelpers.createClass(ButtonCounter, [{
 			key: "render",
 			value: function render() {
-				return _classPrivateFieldGet$5(_counter, this).render();
+				return _classPrivateFieldGet$6(_counter, this).render();
 			}
 		}, {
 			key: "getValue",
 			value: function getValue() {
-				return _classPrivateFieldGet$5(_counter, this).getValue();
+				return _classPrivateFieldGet$6(_counter, this).getValue();
 			}
 		}, {
 			key: "setValue",
 			value: function setValue(value) {
-				_classPrivateFieldGet$5(_counter, this).update(value);
+				_classPrivateFieldGet$6(_counter, this).update(value);
 			}
-
-			/*
-			@deprecated use setStyle instead
-			 */
 		}, {
 			key: "setColor",
 			value: function setColor(color) {
-				_classPrivateFieldGet$5(_counter, this).setColor(color);
+				_classPrivateFieldGet$6(_counter, this).setColor(color);
 			}
 		}, {
 			key: "setStyle",
 			value: function setStyle(style) {
-				_classPrivateFieldGet$5(_counter, this).setStyle(style);
+				_classPrivateFieldGet$6(_counter, this).setStyle(style);
 			}
 		}, {
 			key: "validateOptions",
 			value: function validateOptions(options) {
-				// todo add implementation
 			}
 		}]);
 	}();
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let ButtonSize = /*#__PURE__*/babelHelpers.createClass(function ButtonSize() {
+	const counters = new WeakMap();
+	function registerCounterContainer(container, counter) {
+		counters.set(container, counter);
+	}
+	function getRegisteredCounter(container) {
+		return container ? counters.get(container) ?? null : null;
+	}
+
+	let ButtonSize = babelHelpers.createClass(function ButtonSize() {
 		babelHelpers.classCallCheck(this, ButtonSize);
 	});
 	babelHelpers.defineProperty(ButtonSize, "EXTRA_LARGE", 'ui-btn-xl');
@@ -83,10 +83,7 @@ this.BX = this.BX || {};
 		[ButtonSize.EXTRA_LARGE]: ui_buttons.ButtonCounterSize.LARGE
 	})[buttonSize] ?? ui_buttons.ButtonCounterSize.MEDIUM;
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let ButtonTag = /*#__PURE__*/babelHelpers.createClass(function ButtonTag() {
+	let ButtonTag = babelHelpers.createClass(function ButtonTag() {
 		babelHelpers.classCallCheck(this, ButtonTag);
 	});
 	babelHelpers.defineProperty(ButtonTag, "BUTTON", 0);
@@ -96,12 +93,12 @@ this.BX = this.BX || {};
 	babelHelpers.defineProperty(ButtonTag, "DIV", 4);
 	babelHelpers.defineProperty(ButtonTag, "SPAN", 5);
 
-	function _classPrivateMethodInitSpec$3(e, a) { _checkPrivateRedeclaration$5(e, a), a.add(e); }
-	function _classPrivateFieldInitSpec$4(e, t, a) { _checkPrivateRedeclaration$5(e, t), t.set(e, a); }
-	function _checkPrivateRedeclaration$5(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
-	function _classPrivateFieldGet$4(s, a) { return s.get(_assertClassBrand$6(s, a)); }
-	function _classPrivateFieldSet$4(s, a, r) { return s.set(_assertClassBrand$6(s, a), r), r; }
-	function _assertClassBrand$6(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
+	function _classPrivateMethodInitSpec$3(e, a) { _checkPrivateRedeclaration$6(e, a), a.add(e); }
+	function _classPrivateFieldInitSpec$5(e, t, a) { _checkPrivateRedeclaration$6(e, t), t.set(e, a); }
+	function _checkPrivateRedeclaration$6(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _classPrivateFieldGet$5(s, a) { return s.get(_assertClassBrand$7(s, a)); }
+	function _classPrivateFieldSet$5(s, a, r) { return s.set(_assertClassBrand$7(s, a), r), r; }
+	function _assertClassBrand$7(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
 	const buttonEventHandlers = new WeakMap();
 	const bindButtonEvent = (node, eventName, handler) => {
 		let events = buttonEventHandlers.get(node);
@@ -135,30 +132,28 @@ this.BX = this.BX || {};
 			buttonEventHandlers.delete(node);
 		}
 	};
-	var _useAirDesign = /*#__PURE__*/new WeakMap();
-	var _leftCounter = /*#__PURE__*/new WeakMap();
-	var _rightCounter = /*#__PURE__*/new WeakMap();
-	var _leftCounterContainer = /*#__PURE__*/new WeakMap();
-	var _rightCounterContainer = /*#__PURE__*/new WeakMap();
-	var _BaseButton_brand = /*#__PURE__*/new WeakSet();
-	var _handleEvent = /*#__PURE__*/new WeakMap();
-	let BaseButton = /*#__PURE__*/function () {
+	var _useAirDesign = new WeakMap();
+	var _leftCounter = new WeakMap();
+	var _rightCounter = new WeakMap();
+	var _leftCounterContainer = new WeakMap();
+	var _rightCounterContainer = new WeakMap();
+	var _tabIndexPending = new WeakMap();
+	var _BaseButton_brand = new WeakSet();
+	var _handleEvent = new WeakMap();
+	let BaseButton = function () {
 		function BaseButton(options) {
 			babelHelpers.classCallCheck(this, BaseButton);
 			_classPrivateMethodInitSpec$3(this, _BaseButton_brand);
-			_classPrivateFieldInitSpec$4(this, _useAirDesign, false);
-			_classPrivateFieldInitSpec$4(this, _leftCounter, void 0);
-			_classPrivateFieldInitSpec$4(this, _rightCounter, void 0);
-			_classPrivateFieldInitSpec$4(this, _leftCounterContainer, void 0);
-			_classPrivateFieldInitSpec$4(this, _rightCounterContainer, void 0);
-			_classPrivateFieldInitSpec$4(this, _handleEvent, event => {
+			_classPrivateFieldInitSpec$5(this, _useAirDesign, false);
+			_classPrivateFieldInitSpec$5(this, _leftCounter, void 0);
+			_classPrivateFieldInitSpec$5(this, _rightCounter, void 0);
+			_classPrivateFieldInitSpec$5(this, _leftCounterContainer, void 0);
+			_classPrivateFieldInitSpec$5(this, _rightCounterContainer, void 0);
+			_classPrivateFieldInitSpec$5(this, _tabIndexPending, true);
+			_classPrivateFieldInitSpec$5(this, _handleEvent, event => {
 				this.events[event.type]?.call(this, this, event);
 			});
 			this.options = Object.assign(this.getDefaultOptions(), main_core.Type.isPlainObject(options) ? options : {});
-
-			/**
-			 * 'buttonNode', 'textNode' and counterNode options use only in ButtonManager.createFromNode
-			 */
 			this.button = main_core.Type.isDomNode(this.options.buttonNode) ? this.options.buttonNode : null;
 			this.textNode = main_core.Type.isDomNode(this.options.textNode) ? this.options.textNode : null;
 			this.counterNode = main_core.Type.isDomNode(this.options.counterNode) ? this.options.counterNode : null;
@@ -173,8 +168,7 @@ this.BX = this.BX || {};
 			}
 			this.baseClass = main_core.Type.isStringFilled(this.options.baseClass) ? this.options.baseClass : '';
 			this.disabled = false;
-			this.init(); // needs to initialize private properties in derived classes.
-
+			this.init();
 			if (this.options.disabled === true) {
 				this.setDisabled();
 			}
@@ -187,6 +181,7 @@ this.BX = this.BX || {};
 			this.setLink(this.options.link);
 			this.setMaxWidth(this.options.maxWidth);
 			if (this.hasAirDesign()) {
+				_assertClassBrand$7(_BaseButton_brand, this, _adoptRegisteredCounters).call(this);
 				if (this.options.leftCounter) {
 					this.setLeftCounter({
 						...this.options.leftCounter,
@@ -203,30 +198,21 @@ this.BX = this.BX || {};
 			this.bindEvent('click', this.options.onclick);
 			this.bindEvents(this.options.events);
 		}
-
-		/**
-		 * @protected
-		 */
 		return babelHelpers.createClass(BaseButton, [{
 			key: "init",
 			value: function init() {
-				// needs to initialize private properties in derived classes.
 			}
 		}, {
 			key: "setAirDesign",
 			value: function setAirDesign(use) {
-				_classPrivateFieldSet$4(_useAirDesign, this, use === true);
-				main_core.Dom.toggleClass(this.getContainer(), '--air', _classPrivateFieldGet$4(_useAirDesign, this));
+				_classPrivateFieldSet$5(_useAirDesign, this, use === true);
+				main_core.Dom.toggleClass(this.getContainer(), '--air', _classPrivateFieldGet$5(_useAirDesign, this));
 			}
 		}, {
 			key: "hasAirDesign",
 			value: function hasAirDesign() {
-				return _classPrivateFieldGet$4(_useAirDesign, this);
+				return _classPrivateFieldGet$5(_useAirDesign, this);
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "getDefaultOptions",
 			value: function getDefaultOptions() {
@@ -252,15 +238,14 @@ this.BX = this.BX || {};
 					[ButtonTag.SUBMIT]: () => main_core.Tag.render`<input class="${this.getBaseClass()}" type="submit">`,
 					[ButtonTag.DIV]: () => main_core.Tag.render`<div class="${this.getBaseClass()}"></div>`
 				}[this.getTag()]?.() ?? main_core.Tag.render`<button class="${this.getBaseClass()}"></button>`;
-				if (this.isDisabled() === false) {
-					main_core.Dom.attr(this.button, 'tabindex', '0');
+				if (_classPrivateFieldGet$5(_tabIndexPending, this) && this.isDisabled() === false) {
+					_classPrivateFieldSet$5(_tabIndexPending, this, false);
+					if (!this.button.hasAttribute('tabindex')) {
+						main_core.Dom.attr(this.button, 'tabindex', '0');
+					}
 				}
 				return this.button;
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "getBaseClass",
 			value: function getBaseClass() {
@@ -299,13 +284,6 @@ this.BX = this.BX || {};
 			value: function getText() {
 				return this.text;
 			}
-
-			/**
-			 * Use for buttons with air option
-			 * Use only to create or delete a counter. Update counter value via getLeftCounter() method.
-			 *
-			 * @param options Object | null Object for creating. null for deleting.
-			 */
 		}, {
 			key: "setLeftCounter",
 			value: function setLeftCounter(options) {
@@ -314,35 +292,29 @@ this.BX = this.BX || {};
 					return this;
 				}
 				if (!options) {
-					_assertClassBrand$6(_BaseButton_brand, this, _removeLeftCounter).call(this);
+					_assertClassBrand$7(_BaseButton_brand, this, _removeLeftCounter).call(this);
 					return this;
 				}
-				if (_classPrivateFieldGet$4(_leftCounter, this)) {
+				if (_classPrivateFieldGet$5(_leftCounter, this)) {
 					return this;
 				}
-				_assertClassBrand$6(_BaseButton_brand, this, _removeLeftCounter).call(this);
-				_classPrivateFieldSet$4(_leftCounter, this, new ButtonCounter({
+				_assertClassBrand$7(_BaseButton_brand, this, _removeLeftCounter).call(this);
+				_classPrivateFieldSet$5(_leftCounter, this, new ButtonCounter({
 					...options,
 					size: main_core.Type.isString(options.size) ? options.size : ui_cnt.CounterSize.MEDIUM
 				}));
 				if (this.textNode) {
-					_classPrivateFieldSet$4(_leftCounterContainer, this, main_core.Tag.render`
+					_classPrivateFieldSet$5(_leftCounterContainer, this, main_core.Tag.render`
 				<div class="ui-btn-left-counter">
-					${_classPrivateFieldGet$4(_leftCounter, this).render()}
+					${_classPrivateFieldGet$5(_leftCounter, this).render()}
 				</div>
 			`);
-					main_core.Dom.prepend(_classPrivateFieldGet$4(_leftCounterContainer, this), this.textNode);
+					main_core.Dom.prepend(_classPrivateFieldGet$5(_leftCounterContainer, this), this.textNode);
 					main_core.Dom.addClass(this.getContainer(), '--with-left-counter');
+					registerCounterContainer(_classPrivateFieldGet$5(_leftCounterContainer, this), _classPrivateFieldGet$5(_leftCounter, this));
 				}
 				return this;
 			}
-
-			/**
-			 * Use for buttons with air option
-			 * Use only to create or delete a counter. Update counter value via getRightCounter() method.
-			 *
-			 * @param options Object | null Object for creating. null for deleting.
-			 */
 		}, {
 			key: "setRightCounter",
 			value: function setRightCounter(options) {
@@ -351,39 +323,37 @@ this.BX = this.BX || {};
 					return this;
 				}
 				if (!options) {
-					_assertClassBrand$6(_BaseButton_brand, this, _removeRightCounter).call(this);
+					_assertClassBrand$7(_BaseButton_brand, this, _removeRightCounter).call(this);
 					return this;
 				}
-				_assertClassBrand$6(_BaseButton_brand, this, _removeRightCounter).call(this);
-				_classPrivateFieldSet$4(_rightCounter, this, new ButtonCounter({
+				_assertClassBrand$7(_BaseButton_brand, this, _removeRightCounter).call(this);
+				_classPrivateFieldSet$5(_rightCounter, this, new ButtonCounter({
 					...options,
 					size: main_core.Type.isString(options.size) ? options.size : ui_cnt.CounterSize.MEDIUM
 				}));
 				if (this.textNode) {
-					_classPrivateFieldSet$4(_rightCounterContainer, this, main_core.Tag.render`
-				<div class="ui-btn-right-counter">${_classPrivateFieldGet$4(_rightCounter, this).render()}</div>
+					_classPrivateFieldSet$5(_rightCounterContainer, this, main_core.Tag.render`
+				<div class="ui-btn-right-counter">${_classPrivateFieldGet$5(_rightCounter, this).render()}</div>
 			`);
-					main_core.Dom.append(_classPrivateFieldGet$4(_rightCounterContainer, this), this.textNode);
+					main_core.Dom.append(_classPrivateFieldGet$5(_rightCounterContainer, this), this.textNode);
 					main_core.Dom.addClass(this.getContainer(), '--with-right-counter');
+					registerCounterContainer(_classPrivateFieldGet$5(_rightCounterContainer, this), _classPrivateFieldGet$5(_rightCounter, this));
 				}
 				return this;
 			}
 		}, {
 			key: "getLeftCounter",
 			value: function getLeftCounter() {
-				return _classPrivateFieldGet$4(_leftCounter, this);
+				return _classPrivateFieldGet$5(_leftCounter, this);
 			}
 		}, {
 			key: "getRightCounter",
 			value: function getRightCounter() {
-				return _classPrivateFieldGet$4(_rightCounter, this);
+				return _classPrivateFieldGet$5(_rightCounter, this);
 			}
 		}, {
 			key: "setCounter",
 			value:
-			/**
-			 * use for old buttons (without useAirTheme option)
-			 */
 			function setCounter(counter) {
 				if ([0, '0', '', null, false].includes(counter)) {
 					main_core.Dom.remove(this.counterNode);
@@ -456,15 +426,12 @@ this.BX = this.BX || {};
 			key: "getProps",
 			value: function getProps() {
 				const reserved = this.isInputType() ? ['class', 'type'] : ['class'];
-				return [...this.getContainer().attributes].filter(({
+				return Object.fromEntries([...this.getContainer().attributes].filter(({
 					name
-				}) => !reserved.includes(name) && !name.startsWith('data-')).reduce((props, {
+				}) => !reserved.includes(name) && !name.startsWith('data-')).map(({
 					name,
 					value
-				}) => ({
-					...props,
-					[name]: value
-				}), {});
+				}) => [name, value]));
 			}
 		}, {
 			key: "setDataSet",
@@ -501,6 +468,7 @@ this.BX = this.BX || {};
 			key: "setDisabled",
 			value: function setDisabled(disabled = true) {
 				this.disabled = disabled;
+				_classPrivateFieldSet$5(_tabIndexPending, this, disabled);
 				this.setProps({
 					disabled: disabled ? true : null,
 					tabindex: disabled ? null : '0'
@@ -539,7 +507,7 @@ this.BX = this.BX || {};
 				if (main_core.Type.isStringFilled(eventName) && main_core.Type.isFunction(fn)) {
 					this.unbindEvent(eventName);
 					this.events[eventName] = fn;
-					bindButtonEvent(this.getContainer(), eventName, _classPrivateFieldGet$4(_handleEvent, this));
+					bindButtonEvent(this.getContainer(), eventName, _classPrivateFieldGet$5(_handleEvent, this));
 				}
 				return this;
 			}
@@ -555,61 +523,58 @@ this.BX = this.BX || {};
 		}, {
 			key: "isEnumValue",
 			value:
-			/**
-			 * @protected
-			 */
 			function isEnumValue(value, enumeration) {
 				return Object.values(enumeration).includes(value);
 			}
 		}]);
 	}();
+	function _adoptRegisteredCounters() {
+		const leftContainer = this.textNode?.querySelector(':scope > .ui-btn-left-counter');
+		const leftCounter = getRegisteredCounter(leftContainer);
+		if (leftContainer && leftCounter) {
+			_classPrivateFieldSet$5(_leftCounter, this, leftCounter);
+			_classPrivateFieldSet$5(_leftCounterContainer, this, leftContainer);
+			main_core.Dom.addClass(this.getContainer(), '--with-left-counter');
+		}
+		const rightContainer = this.textNode?.querySelector(':scope > .ui-btn-right-counter');
+		const rightCounter = getRegisteredCounter(rightContainer);
+		if (rightContainer && rightCounter) {
+			_classPrivateFieldSet$5(_rightCounter, this, rightCounter);
+			_classPrivateFieldSet$5(_rightCounterContainer, this, rightContainer);
+			main_core.Dom.addClass(this.getContainer(), '--with-right-counter');
+		}
+	}
 	function _removeLeftCounter() {
-		main_core.Dom.remove(_classPrivateFieldGet$4(_leftCounterContainer, this));
+		main_core.Dom.remove(_classPrivateFieldGet$5(_leftCounterContainer, this));
 		main_core.Dom.removeClass(this.getContainer(), '--with-left-counter');
-		_classPrivateFieldSet$4(_leftCounterContainer, this, null);
-		_classPrivateFieldSet$4(_leftCounter, this, null);
+		_classPrivateFieldSet$5(_leftCounterContainer, this, null);
+		_classPrivateFieldSet$5(_leftCounter, this, null);
 	}
 	function _removeRightCounter() {
-		main_core.Dom.remove(_classPrivateFieldGet$4(_rightCounterContainer, this));
+		main_core.Dom.remove(_classPrivateFieldGet$5(_rightCounterContainer, this));
 		main_core.Dom.removeClass(this.getContainer(), '--with-right-counter');
-		_classPrivateFieldSet$4(_rightCounterContainer, this, null);
-		_classPrivateFieldSet$4(_rightCounter, this, null);
+		_classPrivateFieldSet$5(_rightCounterContainer, this, null);
+		_classPrivateFieldSet$5(_rightCounter, this, null);
 	}
 
-	function _classPrivateFieldInitSpec$3(e, t, a) { _checkPrivateRedeclaration$4(e, t), t.set(e, a); }
-	function _checkPrivateRedeclaration$4(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
-	function _classPrivateFieldGet$3(s, a) { return s.get(_assertClassBrand$5(s, a)); }
-	function _classPrivateFieldSet$3(s, a, r) { return s.set(_assertClassBrand$5(s, a), r), r; }
-	function _assertClassBrand$5(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
-	/**
-	 * The single criterion of a menu being set: a button and ButtonManager must not diverge here.
-	 */
+	function _classPrivateFieldInitSpec$4(e, t, a) { _checkPrivateRedeclaration$5(e, t), t.set(e, a); }
+	function _checkPrivateRedeclaration$5(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _classPrivateFieldGet$4(s, a) { return s.get(_assertClassBrand$6(s, a)); }
+	function _classPrivateFieldSet$4(s, a, r) { return s.set(_assertClassBrand$6(s, a), r), r; }
+	function _assertClassBrand$6(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
 	function hasMenuItems(options) {
 		return main_core.Type.isPlainObject(options) && main_core.Type.isArray(options.items) && options.items.length > 0;
 	}
-
-	/**
-	 * A contract between a button and its menu implementation.
-	 * The button owns the click handler and its own state, the controller owns the menu instance.
-	 *
-	 * @namespace {BX.UI}
-	 */
-	var _options = /*#__PURE__*/new WeakMap();
-	var _callbacks = /*#__PURE__*/new WeakMap();
-	let MenuController = /*#__PURE__*/function () {
+	var _options = new WeakMap();
+	var _callbacks = new WeakMap();
+	let MenuController = function () {
 		function MenuController(options, callbacks) {
 			babelHelpers.classCallCheck(this, MenuController);
-			_classPrivateFieldInitSpec$3(this, _options, void 0);
-			_classPrivateFieldInitSpec$3(this, _callbacks, void 0);
-			_classPrivateFieldSet$3(_options, this, options);
-			_classPrivateFieldSet$3(_callbacks, this, callbacks);
+			_classPrivateFieldInitSpec$4(this, _options, void 0);
+			_classPrivateFieldInitSpec$4(this, _callbacks, void 0);
+			_classPrivateFieldSet$4(_options, this, options);
+			_classPrivateFieldSet$4(_callbacks, this, callbacks);
 		}
-
-		/**
-		 * An implementation may be asynchronous, then the returned promise is fulfilled when the opening is over
-		 * and rejected with a reason when it has failed. A fulfilled promise does not mean the menu is open: an
-		 * implementation skips the opening when the menu is already shown, is already opening or is destroyed.
-		 */
 		return babelHelpers.createClass(MenuController, [{
 			key: "show",
 			value: function show() {
@@ -635,80 +600,60 @@ this.BX = this.BX || {};
 			value: function getMenu() {
 				throw new Error('BX.UI.MenuController: Must be implemented by a subclass');
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "getOptions",
 			value: function getOptions() {
-				return _classPrivateFieldGet$3(_options, this);
+				return _classPrivateFieldGet$4(_options, this);
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "getBindElement",
 			value: function getBindElement() {
-				return _classPrivateFieldGet$3(_callbacks, this).getBindElement();
+				return _classPrivateFieldGet$4(_callbacks, this).getBindElement();
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "notifyShow",
 			value: function notifyShow() {
-				_classPrivateFieldGet$3(_callbacks, this).onShow();
+				_classPrivateFieldGet$4(_callbacks, this).onShow();
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "notifyClose",
 			value: function notifyClose() {
-				_classPrivateFieldGet$3(_callbacks, this).onClose();
+				_classPrivateFieldGet$4(_callbacks, this).onClose();
 			}
 		}]);
 	}();
 
 	function _callSuper$j(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$j() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$j() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$j = function () { return !!t; })(); }
-	function _classPrivateFieldInitSpec$2(e, t, a) { _checkPrivateRedeclaration$3(e, t), t.set(e, a); }
-	function _checkPrivateRedeclaration$3(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
-	function _classPrivateFieldGet$2(s, a) { return s.get(_assertClassBrand$4(s, a)); }
-	function _classPrivateFieldSet$2(s, a, r) { return s.set(_assertClassBrand$4(s, a), r), r; }
-	function _assertClassBrand$4(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	var _menu$1 = /*#__PURE__*/new WeakMap();
-	var _handleClose = /*#__PURE__*/new WeakMap();
-	let LegacyMenuController = /*#__PURE__*/function (_MenuController) {
+	function _classPrivateFieldInitSpec$3(e, t, a) { _checkPrivateRedeclaration$4(e, t), t.set(e, a); }
+	function _checkPrivateRedeclaration$4(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _classPrivateFieldGet$3(s, a) { return s.get(_assertClassBrand$5(s, a)); }
+	function _classPrivateFieldSet$3(s, a, r) { return s.set(_assertClassBrand$5(s, a), r), r; }
+	function _assertClassBrand$5(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
+	var _menu$1 = new WeakMap();
+	var _handleClose = new WeakMap();
+	let LegacyMenuController = function (_MenuController) {
 		function LegacyMenuController(options, callbacks) {
 			var _this;
 			babelHelpers.classCallCheck(this, LegacyMenuController);
 			_this = _callSuper$j(this, LegacyMenuController, [options, callbacks]);
-			_classPrivateFieldInitSpec$2(_this, _menu$1, void 0);
-			_classPrivateFieldInitSpec$2(_this, _handleClose, () => {
+			_classPrivateFieldInitSpec$3(_this, _menu$1, void 0);
+			_classPrivateFieldInitSpec$3(_this, _handleClose, () => {
 				_this.notifyClose();
 			});
-			_classPrivateFieldSet$2(_menu$1, _this, new main_popup.Menu({
+			_classPrivateFieldSet$3(_menu$1, _this, new main_popup.Menu({
 				id: `ui-btn-menu-${main_core.Text.getRandom().toLowerCase()}`,
 				bindElement: _this.getBindElement(),
 				..._this.getOptions()
 			}));
-			_classPrivateFieldGet$2(_menu$1, _this).getPopupWindow().subscribe('onClose', _classPrivateFieldGet$2(_handleClose, _this));
+			_classPrivateFieldGet$3(_menu$1, _this).getPopupWindow().subscribe('onClose', _classPrivateFieldGet$3(_handleClose, _this));
 			return _this;
 		}
 		babelHelpers.inherits(LegacyMenuController, _MenuController);
 		return babelHelpers.createClass(LegacyMenuController, [{
 			key: "show",
 			value: function show() {
-				_classPrivateFieldGet$2(_menu$1, this).show();
+				_classPrivateFieldGet$3(_menu$1, this).show();
 				if (this.isShown()) {
 					this.notifyShow();
 				}
@@ -716,121 +661,109 @@ this.BX = this.BX || {};
 		}, {
 			key: "close",
 			value: function close() {
-				_classPrivateFieldGet$2(_menu$1, this).close();
+				_classPrivateFieldGet$3(_menu$1, this).close();
 			}
 		}, {
 			key: "isShown",
 			value: function isShown() {
-				return _classPrivateFieldGet$2(_menu$1, this).getPopupWindow().isShown();
+				return _classPrivateFieldGet$3(_menu$1, this).getPopupWindow().isShown();
 			}
 		}, {
 			key: "destroy",
 			value: function destroy() {
 				this.close();
-				_classPrivateFieldGet$2(_menu$1, this).getPopupWindow().unsubscribe('onClose', _classPrivateFieldGet$2(_handleClose, this));
-				_classPrivateFieldGet$2(_menu$1, this).destroy();
+				_classPrivateFieldGet$3(_menu$1, this).getPopupWindow().unsubscribe('onClose', _classPrivateFieldGet$3(_handleClose, this));
+				_classPrivateFieldGet$3(_menu$1, this).destroy();
 			}
 		}, {
 			key: "getMenu",
 			value: function getMenu() {
-				return _classPrivateFieldGet$2(_menu$1, this);
+				return _classPrivateFieldGet$3(_menu$1, this);
 			}
 		}]);
 	}(MenuController);
 
 	function _callSuper$i(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$i() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$i() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$i = function () { return !!t; })(); }
-	function _classPrivateMethodInitSpec$2(e, a) { _checkPrivateRedeclaration$2(e, a), a.add(e); }
-	function _classPrivateFieldInitSpec$1(e, t, a) { _checkPrivateRedeclaration$2(e, t), t.set(e, a); }
-	function _checkPrivateRedeclaration$2(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
-	function _classPrivateFieldSet$1(s, a, r) { return s.set(_assertClassBrand$3(s, a), r), r; }
-	function _classPrivateFieldGet$1(s, a) { return s.get(_assertClassBrand$3(s, a)); }
-	function _assertClassBrand$3(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
-	// ui.system.menu depends on ui.buttons, so its class can be obtained only at runtime.
+	function _classPrivateMethodInitSpec$2(e, a) { _checkPrivateRedeclaration$3(e, a), a.add(e); }
+	function _classPrivateFieldInitSpec$2(e, t, a) { _checkPrivateRedeclaration$3(e, t), t.set(e, a); }
+	function _checkPrivateRedeclaration$3(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _classPrivateFieldSet$2(s, a, r) { return s.set(_assertClassBrand$4(s, a), r), r; }
+	function _classPrivateFieldGet$2(s, a) { return s.get(_assertClassBrand$4(s, a)); }
+	function _assertClassBrand$4(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
 	const EXTENSION_NAME = 'ui.system.menu';
 	const CLASS_NAME = 'BX.UI.System.Menu';
 	const LOADING_TIMEOUT = 30000;
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	var _menu = /*#__PURE__*/new WeakMap();
-	var _loading = /*#__PURE__*/new WeakMap();
-	var _destroyed = /*#__PURE__*/new WeakMap();
-	var _SystemMenuController_brand = /*#__PURE__*/new WeakSet();
-	let SystemMenuController = /*#__PURE__*/function (_MenuController) {
+	var _menu = new WeakMap();
+	var _loading = new WeakMap();
+	var _destroyed = new WeakMap();
+	var _SystemMenuController_brand = new WeakSet();
+	let SystemMenuController = function (_MenuController) {
 		function SystemMenuController(...args) {
 			var _this;
 			babelHelpers.classCallCheck(this, SystemMenuController);
 			_this = _callSuper$i(this, SystemMenuController, [...args]);
 			_classPrivateMethodInitSpec$2(_this, _SystemMenuController_brand);
-			_classPrivateFieldInitSpec$1(_this, _menu, null);
-			_classPrivateFieldInitSpec$1(_this, _loading, false);
-			_classPrivateFieldInitSpec$1(_this, _destroyed, false);
+			_classPrivateFieldInitSpec$2(_this, _menu, null);
+			_classPrivateFieldInitSpec$2(_this, _loading, false);
+			_classPrivateFieldInitSpec$2(_this, _destroyed, false);
 			return _this;
 		}
 		babelHelpers.inherits(SystemMenuController, _MenuController);
 		return babelHelpers.createClass(SystemMenuController, [{
 			key: "show",
 			value: async function show() {
-				if (this.isShown() || _classPrivateFieldGet$1(_loading, this)) {
+				if (this.isShown() || _classPrivateFieldGet$2(_loading, this)) {
 					return;
 				}
-				if (_classPrivateFieldGet$1(_menu, this)) {
-					_assertClassBrand$3(_SystemMenuController_brand, this, _openMenu).call(this);
+				if (_classPrivateFieldGet$2(_menu, this)) {
+					_assertClassBrand$4(_SystemMenuController_brand, this, _openMenu).call(this);
 					return;
 				}
-
-				// Runtime resolves even an already loaded extension asynchronously,
-				// so the class is taken directly to open the menu in the same task
 				let MenuClass = main_core.Reflection.getClass(CLASS_NAME);
 				if (!MenuClass) {
-					MenuClass = await _assertClassBrand$3(_SystemMenuController_brand, this, _loadMenuClass).call(this);
-					if (_classPrivateFieldGet$1(_destroyed, this)) {
+					MenuClass = await _assertClassBrand$4(_SystemMenuController_brand, this, _loadMenuClass).call(this);
+					if (_classPrivateFieldGet$2(_destroyed, this)) {
 						return;
 					}
 				}
-				_classPrivateFieldSet$1(_menu, this, _assertClassBrand$3(_SystemMenuController_brand, this, _createMenu).call(this, MenuClass));
-				_assertClassBrand$3(_SystemMenuController_brand, this, _openMenu).call(this);
+				_classPrivateFieldSet$2(_menu, this, _assertClassBrand$4(_SystemMenuController_brand, this, _createMenu).call(this, MenuClass));
+				_assertClassBrand$4(_SystemMenuController_brand, this, _openMenu).call(this);
 			}
 		}, {
 			key: "close",
 			value: function close() {
-				if (_classPrivateFieldGet$1(_menu, this)?.getPopup()) {
-					_classPrivateFieldGet$1(_menu, this).close();
+				if (_classPrivateFieldGet$2(_menu, this)?.getPopup()) {
+					_classPrivateFieldGet$2(_menu, this).close();
 				}
 			}
 		}, {
 			key: "isShown",
 			value: function isShown() {
-				return _classPrivateFieldGet$1(_menu, this)?.getPopup()?.isShown() === true;
+				return _classPrivateFieldGet$2(_menu, this)?.getPopup()?.isShown() === true;
 			}
 		}, {
 			key: "destroy",
 			value: function destroy() {
-				_classPrivateFieldSet$1(_destroyed, this, true);
-				if (_classPrivateFieldGet$1(_menu, this)?.getPopup()) {
-					_classPrivateFieldGet$1(_menu, this).destroy();
+				_classPrivateFieldSet$2(_destroyed, this, true);
+				if (_classPrivateFieldGet$2(_menu, this)?.getPopup()) {
+					_classPrivateFieldGet$2(_menu, this).destroy();
 				}
-				_classPrivateFieldSet$1(_menu, this, null);
+				_classPrivateFieldSet$2(_menu, this, null);
 			}
 		}, {
 			key: "getMenu",
 			value: function getMenu() {
-				return _classPrivateFieldGet$1(_menu, this);
+				return _classPrivateFieldGet$2(_menu, this);
 			}
 		}]);
 	}(MenuController);
 	function _openMenu() {
-		// the menu is always bound to the button, so the bindElement option is ignored
-		_classPrivateFieldGet$1(_menu, this).show(this.getBindElement());
+		_classPrivateFieldGet$2(_menu, this).show(this.getBindElement());
 		if (this.isShown()) {
 			this.notifyShow();
 		}
 	}
-	// Runtime.loadExtension is not guaranteed to settle, so the timeout keeps the button clickable and reports a reason.
-	// It is not a recovery: main.core retries the loading itself and keeps the extension promise forever,
-	// so a load that has failed for the page stays failed until a reload.
 	async function _loadMenuClass() {
 		let timer = null;
 		const timeout = new Promise((resolve, reject) => {
@@ -838,7 +771,7 @@ this.BX = this.BX || {};
 				reject(new Error('loading timed out'));
 			}, LOADING_TIMEOUT);
 		});
-		_classPrivateFieldSet$1(_loading, this, true);
+		_classPrivateFieldSet$2(_loading, this, true);
 		try {
 			const exports = await Promise.race([main_core.Runtime.loadExtension(EXTENSION_NAME), timeout]);
 			if (!exports?.Menu) {
@@ -846,12 +779,11 @@ this.BX = this.BX || {};
 			}
 			return exports.Menu;
 		} catch (error) {
-			// the show() caller reports the reason, so a loading failure names itself apart from an opening one
 			throw new Error(`cannot load ${EXTENSION_NAME}: ${error.message}`, {
 				cause: error
 			});
 		} finally {
-			_classPrivateFieldSet$1(_loading, this, false);
+			_classPrivateFieldSet$2(_loading, this, false);
 			clearTimeout(timer);
 		}
 	}
@@ -862,14 +794,12 @@ this.BX = this.BX || {};
 			...options,
 			events: {
 				...events,
-				// the own state is synchronized before a consumer handler: it may throw or replace the menu
 				onClose: () => {
 					this.notifyClose();
 					events.onClose?.();
 				},
 				onDestroy: () => {
-					// a popup destroyed from the outside (cacheable: false) is recreated on the next show
-					_classPrivateFieldSet$1(_menu, this, null);
+					_classPrivateFieldSet$2(_menu, this, null);
 					this.notifyClose();
 					events.onDestroy?.();
 				}
@@ -877,10 +807,30 @@ this.BX = this.BX || {};
 		});
 	}
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let ButtonColor = /*#__PURE__*/babelHelpers.createClass(function ButtonColor() {
+	let AirButtonStyle = babelHelpers.createClass(function AirButtonStyle() {
+		babelHelpers.classCallCheck(this, AirButtonStyle);
+	});
+	babelHelpers.defineProperty(AirButtonStyle, "FILLED", '--style-filled');
+	babelHelpers.defineProperty(AirButtonStyle, "FILLED_WHITE", '--style-filled-white');
+	babelHelpers.defineProperty(AirButtonStyle, "FILLED_BITRIX_GPT", '--style-filled-bitrix-gpt');
+	babelHelpers.defineProperty(AirButtonStyle, "TINTED", '--style-tinted');
+	babelHelpers.defineProperty(AirButtonStyle, "TINTED_ALERT", '--style-tinted-alert');
+	babelHelpers.defineProperty(AirButtonStyle, "TINTED_BITRIX_GPT", '--style-tinted-bitrix-gpt');
+	babelHelpers.defineProperty(AirButtonStyle, "OUTLINE_ACCENT_1", '--style-outline-accent-1');
+	babelHelpers.defineProperty(AirButtonStyle, "OUTLINE_ACCENT_2", '--style-outline-accent-2');
+	babelHelpers.defineProperty(AirButtonStyle, "OUTLINE", '--style-outline');
+	babelHelpers.defineProperty(AirButtonStyle, "OUTLINE_NO_ACCENT", '--style-outline-no-accent');
+	babelHelpers.defineProperty(AirButtonStyle, "OUTLINE_BITRIX_GPT", '--style-outline-bitrix-gpt');
+	babelHelpers.defineProperty(AirButtonStyle, "PLAIN_ACCENT", '--style-plain-accent');
+	babelHelpers.defineProperty(AirButtonStyle, "PLAIN", '--style-plain');
+	babelHelpers.defineProperty(AirButtonStyle, "PLAIN_NO_ACCENT", '--style-plain-no-accent');
+	babelHelpers.defineProperty(AirButtonStyle, "SELECTION", '--style-selection');
+	babelHelpers.defineProperty(AirButtonStyle, "FILLED_COPILOT", '--style-filled-copilot');
+	babelHelpers.defineProperty(AirButtonStyle, "FILLED_SUCCESS", '--style-filled-success');
+	babelHelpers.defineProperty(AirButtonStyle, "FILLED_ALERT", '--style-filled-alert');
+	babelHelpers.defineProperty(AirButtonStyle, "FILLED_BOOST", '--style-filled-boost');
+
+	let ButtonColor = babelHelpers.createClass(function ButtonColor() {
 		babelHelpers.classCallCheck(this, ButtonColor);
 	});
 	babelHelpers.defineProperty(ButtonColor, "DANGER", 'ui-btn-danger');
@@ -904,10 +854,7 @@ this.BX = this.BX || {};
 	babelHelpers.defineProperty(ButtonColor, "CURTAIN_PRIMARY", 'ui-btn-primary-curtain');
 	babelHelpers.defineProperty(ButtonColor, "CURTAIN_WARNING", 'ui-btn-primary-warning');
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let ButtonIcon = /*#__PURE__*/babelHelpers.createClass(function ButtonIcon() {
+	let ButtonIcon = babelHelpers.createClass(function ButtonIcon() {
 		babelHelpers.classCallCheck(this, ButtonIcon);
 	});
 	babelHelpers.defineProperty(ButtonIcon, "UNFOLLOW", 'ui-btn-icon-unfollow');
@@ -992,11 +939,15 @@ this.BX = this.BX || {};
 	babelHelpers.defineProperty(ButtonIcon, "CHATS", 'ui-btn-icon-chats');
 	babelHelpers.defineProperty(ButtonIcon, "CALENDAR_WITH_CHECKS", 'ui-btn-icon-calendar-with-checks');
 	babelHelpers.defineProperty(ButtonIcon, "EXCLAMATION", 'ui-btn-icon-exclamation');
+	babelHelpers.defineProperty(ButtonIcon, "VIBECODE", 'ui-btn-icon-vibecode');
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let ButtonState = /*#__PURE__*/babelHelpers.createClass(function ButtonState() {
+	let ButtonIconPosition = babelHelpers.createClass(function ButtonIconPosition() {
+		babelHelpers.classCallCheck(this, ButtonIconPosition);
+	});
+	babelHelpers.defineProperty(ButtonIconPosition, "LEFT", 'left');
+	babelHelpers.defineProperty(ButtonIconPosition, "RIGHT", 'right');
+
+	let ButtonState = babelHelpers.createClass(function ButtonState() {
 		babelHelpers.classCallCheck(this, ButtonState);
 	});
 	babelHelpers.defineProperty(ButtonState, "HOVER", 'ui-btn-hover');
@@ -1006,10 +957,7 @@ this.BX = this.BX || {};
 	babelHelpers.defineProperty(ButtonState, "WAITING", 'ui-btn-wait');
 	babelHelpers.defineProperty(ButtonState, "AI_WAITING", 'ui-btn-ai-waiting');
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let ButtonStyle = /*#__PURE__*/babelHelpers.createClass(function ButtonStyle() {
+	let ButtonStyle = babelHelpers.createClass(function ButtonStyle() {
 		babelHelpers.classCallCheck(this, ButtonStyle);
 	});
 	babelHelpers.defineProperty(ButtonStyle, "NO_CAPS", 'ui-btn-no-caps');
@@ -1018,42 +966,17 @@ this.BX = this.BX || {};
 	babelHelpers.defineProperty(ButtonStyle, "COLLAPSED", 'ui-btn-collapsed');
 	babelHelpers.defineProperty(ButtonStyle, "DEPEND_ON_THEME", 'ui-btn-themes');
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let AirButtonStyle = /*#__PURE__*/babelHelpers.createClass(function AirButtonStyle() {
-		babelHelpers.classCallCheck(this, AirButtonStyle);
-	});
-	babelHelpers.defineProperty(AirButtonStyle, "FILLED", '--style-filled');
-	babelHelpers.defineProperty(AirButtonStyle, "FILLED_WHITE", '--style-filled-white');
-	babelHelpers.defineProperty(AirButtonStyle, "FILLED_BITRIX_GPT", '--style-filled-bitrix-gpt');
-	babelHelpers.defineProperty(AirButtonStyle, "TINTED", '--style-tinted');
-	babelHelpers.defineProperty(AirButtonStyle, "TINTED_ALERT", '--style-tinted-alert');
-	babelHelpers.defineProperty(AirButtonStyle, "TINTED_BITRIX_GPT", '--style-tinted-bitrix-gpt');
-	babelHelpers.defineProperty(AirButtonStyle, "OUTLINE_ACCENT_1", '--style-outline-accent-1');
-	babelHelpers.defineProperty(AirButtonStyle, "OUTLINE_ACCENT_2", '--style-outline-accent-2');
-	babelHelpers.defineProperty(AirButtonStyle, "OUTLINE", '--style-outline');
-	babelHelpers.defineProperty(AirButtonStyle, "OUTLINE_NO_ACCENT", '--style-outline-no-accent');
-	babelHelpers.defineProperty(AirButtonStyle, "OUTLINE_BITRIX_GPT", '--style-outline-bitrix-gpt');
-	babelHelpers.defineProperty(AirButtonStyle, "PLAIN_ACCENT", '--style-plain-accent');
-	babelHelpers.defineProperty(AirButtonStyle, "PLAIN", '--style-plain');
-	babelHelpers.defineProperty(AirButtonStyle, "PLAIN_NO_ACCENT", '--style-plain-no-accent');
-	babelHelpers.defineProperty(AirButtonStyle, "SELECTION", '--style-selection');
-	babelHelpers.defineProperty(AirButtonStyle, "FILLED_COPILOT", '--style-filled-copilot');
-	babelHelpers.defineProperty(AirButtonStyle, "FILLED_SUCCESS", '--style-filled-success');
-	babelHelpers.defineProperty(AirButtonStyle, "FILLED_ALERT", '--style-filled-alert');
-	babelHelpers.defineProperty(AirButtonStyle, "FILLED_BOOST", '--style-filled-boost');
-
 	function _callSuper$h(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$h() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$h() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$h = function () { return !!t; })(); }
 	function _superPropGet$2(t, o, e, r) { var p = babelHelpers.get(babelHelpers.getPrototypeOf(t.prototype ), o, e); return "function" == typeof p ? function (t) { return p.apply(e, t); } : p; }
-	function _classPrivateMethodInitSpec$1(e, a) { _checkPrivateRedeclaration$1(e, a), a.add(e); }
-	function _classPrivateFieldInitSpec(e, t, a) { _checkPrivateRedeclaration$1(e, t), t.set(e, a); }
-	function _checkPrivateRedeclaration$1(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
-	function _classPrivateFieldSet(s, a, r) { return s.set(_assertClassBrand$2(s, a), r), r; }
-	function _classPrivateFieldGet(s, a) { return s.get(_assertClassBrand$2(s, a)); }
-	function _assertClassBrand$2(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
+	function _classPrivateMethodInitSpec$1(e, a) { _checkPrivateRedeclaration$2(e, a), a.add(e); }
+	function _classPrivateFieldInitSpec$1(e, t, a) { _checkPrivateRedeclaration$2(e, t), t.set(e, a); }
+	function _checkPrivateRedeclaration$2(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _classPrivateFieldSet$1(s, a, r) { return s.set(_assertClassBrand$3(s, a), r), r; }
+	function _classPrivateFieldGet$1(s, a) { return s.get(_assertClassBrand$3(s, a)); }
+	function _assertClassBrand$3(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
 	const tooltips = new WeakMap();
+	const menuClickHandlers = new WeakMap();
 	const EXPLICIT_TOOLTIP = '[title], [data-hint], [data-ui-tooltip]';
 	let tooltipLoading = null;
 	const loadTooltipExtension = async () => {
@@ -1076,7 +999,7 @@ this.BX = this.BX || {};
 			return inner.textContent ?? '';
 		}
 		const text = target.querySelector('.ui-btn-text');
-		return Array.from(text?.childNodes ?? []).filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('');
+		return [...(text?.childNodes ?? [])].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('');
 	};
 	const destroyTooltip = state => {
 		const tooltip = state.tooltip;
@@ -1186,34 +1109,30 @@ this.BX = this.BX || {};
 			}
 		});
 	};
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	var _style = /*#__PURE__*/new WeakMap();
-	var _isWide = /*#__PURE__*/new WeakMap();
-	var _menuController = /*#__PURE__*/new WeakMap();
-	var _layout = /*#__PURE__*/new WeakMap();
-	var _Button_brand = /*#__PURE__*/new WeakSet();
-	let Button = /*#__PURE__*/function (_BaseButton) {
+	var _style = new WeakMap();
+	var _isWide = new WeakMap();
+	var _menuController = new WeakMap();
+	var _layout = new WeakMap();
+	var _Button_brand = new WeakSet();
+	let Button = function (_BaseButton) {
 		function Button(options) {
 			var _this;
 			babelHelpers.classCallCheck(this, Button);
 			_this = _callSuper$h(this, Button, [{
-				dependOnTheme: options.className?.includes(ButtonStyle.DEPEND_ON_THEME),
+				dependOnTheme: options?.className?.includes(ButtonStyle.DEPEND_ON_THEME),
 				...(main_core.Type.isPlainObject(options) ? options : {}),
 				baseClass: main_core.Type.isStringFilled(options?.baseClass) ? options.baseClass : Button.BASE_CLASS
 			}]);
 			_classPrivateMethodInitSpec$1(_this, _Button_brand);
-			_classPrivateFieldInitSpec(_this, _style, void 0);
-			_classPrivateFieldInitSpec(_this, _isWide, false);
-			_classPrivateFieldInitSpec(_this, _menuController, null);
-			_classPrivateFieldInitSpec(_this, _layout, {});
+			_classPrivateFieldInitSpec$1(_this, _style, void 0);
+			_classPrivateFieldInitSpec$1(_this, _isWide, false);
+			_classPrivateFieldInitSpec$1(_this, _menuController, null);
+			_classPrivateFieldInitSpec$1(_this, _layout, {});
 			_this.isDependOnTheme = null;
 			_this.size = null;
 			_this.color = null;
 			_this.icon = null;
-			_this.state = null;
+			_this.state ??= null;
 			_this.id = null;
 			_this.context = null;
 			_this.menuWindow = null;
@@ -1221,10 +1140,10 @@ this.BX = this.BX || {};
 			_this.setDependOnTheme(_this.options.dependOnTheme ?? false);
 			_this.setSize(_this.options.size);
 			_this.setColor(_this.options.color);
-			_this.setIcon(_this.options.icon, _this.options.iconPosition || 'left');
-			_this.setState(_this.options.state);
+			_this.setIcon(_this.options.icon, _this.options.iconPosition || ButtonIconPosition.LEFT);
+			_assertClassBrand$3(_Button_brand, _this, _setInitialState).call(_this);
 			_this.setId(_this.options.id);
-			_assertClassBrand$2(_Button_brand, _this, _setInitialMenu).call(_this);
+			_assertClassBrand$3(_Button_brand, _this, _setInitialMenu).call(_this);
 			_this.setContext(_this.options.context);
 			_this.setWide(_this.options.wide === true);
 			_this.setLeftCorners(_this.options.removeLeftCorners !== true);
@@ -1245,7 +1164,7 @@ this.BX = this.BX || {};
 			if (_this.options.round) {
 				_this.setRound();
 			}
-			if (_this.options.dropdown || _classPrivateFieldGet(_menuController, _this) !== null && _this.options.dropdown !== false) {
+			if (_this.options.dropdown || _classPrivateFieldGet$1(_menuController, _this) !== null && _this.options.dropdown !== false) {
 				_this.setDropdown();
 			}
 			initializeCollapsedTooltip(_this);
@@ -1298,22 +1217,28 @@ this.BX = this.BX || {};
 			}
 		}, {
 			key: "setIcon",
-			value: function setIcon(icon, iconPosition = 'left') {
+			value: function setIcon(icon, iconPosition = ButtonIconPosition.LEFT) {
+				_assertClassBrand$3(_Button_brand, this, _removeIconSetIcon).call(this);
 				if (icon && !icon.startsWith('ui-btn-icon') && !icon.startsWith('ui-icon-set')) {
-					_classPrivateFieldGet(_layout, this).icon?.remove();
-					_classPrivateFieldGet(_layout, this).icon = new ui_iconSet_api_core.Icon({
+					this.setProperty('icon', null, ButtonIcon);
+					_classPrivateFieldGet$1(_layout, this).icon = new ui_iconSet_api_core.Icon({
 						icon
 					}).render();
 					main_core.Dom.addClass(this.getContainer(), '--with-icon');
-					main_core.Dom.prepend(_classPrivateFieldGet(_layout, this).icon, this.getContainer());
+					const textNode = this.getTextContainer();
+					if (iconPosition === ButtonIconPosition.RIGHT && this.hasAirDesign() && textNode?.parentNode === this.getContainer()) {
+						main_core.Dom.addClass(this.getContainer(), '--with-icon-after-text');
+						main_core.Dom.insertAfter(_classPrivateFieldGet$1(_layout, this).icon, textNode);
+					} else {
+						main_core.Dom.prepend(_classPrivateFieldGet$1(_layout, this).icon, this.getContainer());
+					}
 					return this;
 				}
 				this.setProperty('icon', icon, ButtonIcon);
 				const iconClass = {
-					left: '--with-left-icon',
-					right: '--with-right-icon'
+					[ButtonIconPosition.LEFT]: '--with-left-icon',
+					[ButtonIconPosition.RIGHT]: '--with-right-icon'
 				}[iconPosition] ?? '';
-				main_core.Dom.removeClass(this.getContainer(), '--with-icon');
 				main_core.Dom.toggleClass(this.getContainer(), ['ui-icon-set__scope', iconClass], Boolean(icon));
 				if (this.isInputType() && this.getIcon() !== null) {
 					throw new Error('BX.UI.Button: Input type button cannot have an icon.');
@@ -1393,77 +1318,53 @@ this.BX = this.BX || {};
 			value: function isCollapsed() {
 				return main_core.Dom.hasClass(this.getContainer(), ButtonStyle.COLLAPSED);
 			}
-
-			// works only with air buttons
 		}, {
 			key: "setLeftCorners",
 			value: function setLeftCorners(withLeftCorners = true) {
 				main_core.Dom.toggleClass(this.getContainer(), '--remove-left-corners', !withLeftCorners);
 				return this;
 			}
-
-			// works only with air buttons
 		}, {
 			key: "setRightCorners",
 			value: function setRightCorners(withRightCorners = true) {
 				main_core.Dom.toggleClass(this.getContainer(), '--remove-right-corners', !withRightCorners);
 				return this;
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "setMenu",
 			value: function setMenu(options) {
 				if (hasMenuItems(options)) {
-					_assertClassBrand$2(_Button_brand, this, _removeMenu).call(this);
-					_classPrivateFieldSet(_menuController, this, new LegacyMenuController(options, _assertClassBrand$2(_Button_brand, this, _getMenuCallbacks).call(this)));
-					this.menuWindow = _classPrivateFieldGet(_menuController, this).getMenu();
-					bindButtonEvent(this.getMenuClickElement(), 'click', this.handleMenuClick);
+					_assertClassBrand$3(_Button_brand, this, _removeMenu).call(this);
+					_classPrivateFieldSet$1(_menuController, this, new LegacyMenuController(options, _assertClassBrand$3(_Button_brand, this, _getMenuCallbacks).call(this)));
+					this.menuWindow = _classPrivateFieldGet$1(_menuController, this).getMenu();
+					_assertClassBrand$3(_Button_brand, this, _bindMenuClick).call(this);
 				} else if (options === false) {
-					_assertClassBrand$2(_Button_brand, this, _removeMenu).call(this, LegacyMenuController);
+					_assertClassBrand$3(_Button_brand, this, _removeMenu).call(this, LegacyMenuController);
 				}
 				return this;
 			}
-
-			/**
-			 * Sets a menu rendered by the ui.system.menu extension instead of the main.popup one.
-			 * Passing false removes it, while the PHP setter takes null for that. The arrow is a caller's
-			 * concern here, unlike the PHP setter, which keeps it in sync itself.
-			 */
 		}, {
 			key: "setSystemMenu",
 			value: function setSystemMenu(options) {
 				if (hasMenuItems(options)) {
-					_assertClassBrand$2(_Button_brand, this, _removeMenu).call(this);
-					_assertClassBrand$2(_Button_brand, this, _warnOnLegacyMenuItems).call(this, options.items);
-					_classPrivateFieldSet(_menuController, this, new SystemMenuController(options, _assertClassBrand$2(_Button_brand, this, _getMenuCallbacks).call(this)));
-					bindButtonEvent(this.getMenuClickElement(), 'click', this.handleMenuClick);
+					_assertClassBrand$3(_Button_brand, this, _removeMenu).call(this);
+					_assertClassBrand$3(_Button_brand, this, _warnOnLegacyMenuItems).call(this, options.items);
+					_classPrivateFieldSet$1(_menuController, this, new SystemMenuController(options, _assertClassBrand$3(_Button_brand, this, _getMenuCallbacks).call(this)));
+					_assertClassBrand$3(_Button_brand, this, _bindMenuClick).call(this);
 				} else if (options === false) {
-					_assertClassBrand$2(_Button_brand, this, _removeMenu).call(this, SystemMenuController);
+					_assertClassBrand$3(_Button_brand, this, _removeMenu).call(this, SystemMenuController);
 				}
 				return this;
 			}
-
-			/**
-			 * Returns the menu instance, which is created on the first opening: the ui.system.menu class
-			 * is available at runtime only. A menu that has never been opened gives null, unlike
-			 * getMenuWindow(), which has its instance right after setMenu().
-			 */
 		}, {
 			key: "getSystemMenu",
 			value: function getSystemMenu() {
-				return _classPrivateFieldGet(_menuController, this) instanceof SystemMenuController ? _classPrivateFieldGet(_menuController, this).getMenu() : null;
+				return _classPrivateFieldGet$1(_menuController, this) instanceof SystemMenuController ? _classPrivateFieldGet$1(_menuController, this).getMenu() : null;
 			}
-
-			/**
-			 * Unlike getSystemMenu(), tells a kind of the set menu apart even before its first opening.
-			 */
 		}, {
 			key: "hasSystemMenu",
 			value: function hasSystemMenu() {
-				return _classPrivateFieldGet(_menuController, this) instanceof SystemMenuController;
+				return _classPrivateFieldGet$1(_menuController, this) instanceof SystemMenuController;
 			}
 		}, {
 			key: "getMenuBindElement",
@@ -1475,25 +1376,16 @@ this.BX = this.BX || {};
 			value: function getMenuClickElement() {
 				return this.getContainer();
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "handleMenuClick",
 			value: function handleMenuClick(event) {
-				const opening = _classPrivateFieldGet(_menuController, this)?.show();
+				const opening = _classPrivateFieldGet$1(_menuController, this)?.show();
 				if (opening instanceof Promise) {
-					// the button does not wait for an asynchronous menu, but its failure must not be silent
 					opening.catch(error => {
 						console.error('BX.UI.Button: cannot show a menu', error);
 					});
 				}
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "handleMenuShow",
 			value: function handleMenuShow() {
@@ -1510,14 +1402,9 @@ this.BX = this.BX || {};
 					this.setText(this.getText());
 				}
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "handleMenuClose",
 			value: function handleMenuClose() {
-				// a system menu resets only the state it has set itself, a legacy one resets it as it always did
 				if (!this.hasSystemMenu() || this.isActive()) {
 					this.setActive(false);
 				}
@@ -1600,10 +1487,6 @@ this.BX = this.BX || {};
 			value: function isClocking() {
 				return this.getState() === ButtonState.CLOCKING;
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "setProperty",
 			value: function setProperty(property, value, enumeration) {
@@ -1633,17 +1516,15 @@ this.BX = this.BX || {};
 		}, {
 			key: "setWide",
 			value: function setWide(isWide) {
-				_classPrivateFieldSet(_isWide, this, isWide === true);
-				main_core.Dom.toggleClass(this.getContainer(), '--wide', _classPrivateFieldGet(_isWide, this));
+				_classPrivateFieldSet$1(_isWide, this, isWide === true);
+				main_core.Dom.toggleClass(this.getContainer(), '--wide', _classPrivateFieldGet$1(_isWide, this));
 				return this;
 			}
 		}, {
 			key: "isWide",
 			value: function isWide() {
-				return _classPrivateFieldGet(_isWide, this);
+				return _classPrivateFieldGet$1(_isWide, this);
 			}
-
-			// This method works only with useAirDesign: true option
 		}, {
 			key: "setStyle",
 			value: function setStyle(style) {
@@ -1655,14 +1536,14 @@ this.BX = this.BX || {};
 					console.warn('Undefined style option. Use value from AirButtonStyle');
 					return;
 				}
-				main_core.Dom.removeClass(this.getContainer(), _classPrivateFieldGet(_style, this));
+				main_core.Dom.removeClass(this.getContainer(), _classPrivateFieldGet$1(_style, this));
 				main_core.Dom.addClass(this.getContainer(), style);
-				_classPrivateFieldSet(_style, this, style);
+				_classPrivateFieldSet$1(_style, this, style);
 			}
 		}, {
 			key: "getStyle",
 			value: function getStyle() {
-				return _classPrivateFieldGet(_style, this);
+				return _classPrivateFieldGet$1(_style, this);
 			}
 		}, {
 			key: "setLeftCounter",
@@ -1676,10 +1557,6 @@ this.BX = this.BX || {};
 				_superPropGet$2(Button, "setRightCounter", this)([this.prepareCounterOptions(options)]);
 				return this;
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "prepareCounterOptions",
 			value: function prepareCounterOptions(options) {
@@ -1707,6 +1584,16 @@ this.BX = this.BX || {};
 			}
 		}]);
 	}(BaseButton);
+	function _removeIconSetIcon() {
+		_classPrivateFieldGet$1(_layout, this).icon?.remove();
+		delete _classPrivateFieldGet$1(_layout, this).icon;
+		main_core.Dom.removeClass(this.getContainer(), ['--with-icon', '--with-icon-after-text']);
+	}
+	function _setInitialState() {
+		if (this.options.state !== this.state) {
+			this.setState(this.options.state);
+		}
+	}
 	function _setInitialMenu() {
 		const {
 			menu,
@@ -1722,26 +1609,37 @@ this.BX = this.BX || {};
 		this.setMenu(menu);
 		this.setSystemMenu(systemMenu);
 	}
-	/**
-	 * Without a controller class removes a menu of any kind, otherwise only a menu of the given kind.
-	 */
 	function _removeMenu(controllerClass = null) {
-		const controller = _classPrivateFieldGet(_menuController, this);
+		const controller = _classPrivateFieldGet$1(_menuController, this);
 		if (controller === null) {
 			return;
 		}
 		if (controllerClass !== null && !(controller instanceof controllerClass)) {
 			return;
 		}
-		unbindButtonEvent(this.getMenuClickElement(), 'click', this.handleMenuClick);
+		_assertClassBrand$3(_Button_brand, this, _unbindMenuClick).call(this);
 		controller.destroy();
-
-		// a consumer handler of the destroyed menu may set a new one, and it must survive
-		if (_classPrivateFieldGet(_menuController, this) !== controller) {
+		if (_classPrivateFieldGet$1(_menuController, this) !== controller) {
 			return;
 		}
-		_classPrivateFieldSet(_menuController, this, null);
+		_classPrivateFieldSet$1(_menuController, this, null);
 		this.menuWindow = null;
+	}
+	function _bindMenuClick() {
+		const node = this.getMenuClickElement();
+		const previous = menuClickHandlers.get(node);
+		if (previous && previous !== this.handleMenuClick) {
+			unbindButtonEvent(node, 'click', previous);
+		}
+		menuClickHandlers.set(node, this.handleMenuClick);
+		bindButtonEvent(node, 'click', this.handleMenuClick);
+	}
+	function _unbindMenuClick() {
+		const node = this.getMenuClickElement();
+		if (menuClickHandlers.get(node) === this.handleMenuClick) {
+			menuClickHandlers.delete(node);
+		}
+		unbindButtonEvent(node, 'click', this.handleMenuClick);
 	}
 	function _warnOnLegacyMenuItems(items) {
 		const hasLegacyItems = items.some(item => main_core.Type.isPlainObject(item) && !item.title && item.text);
@@ -1762,14 +1660,12 @@ this.BX = this.BX || {};
 	babelHelpers.defineProperty(Button, "Color", ButtonColor);
 	babelHelpers.defineProperty(Button, "State", ButtonState);
 	babelHelpers.defineProperty(Button, "Icon", ButtonIcon);
+	babelHelpers.defineProperty(Button, "IconPosition", ButtonIconPosition);
 	babelHelpers.defineProperty(Button, "Tag", ButtonTag);
 	babelHelpers.defineProperty(Button, "Style", ButtonStyle);
 	babelHelpers.defineProperty(Button, "AirStyle", AirButtonStyle);
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let SplitButtonState = /*#__PURE__*/babelHelpers.createClass(function SplitButtonState() {
+	let SplitButtonState = babelHelpers.createClass(function SplitButtonState() {
 		babelHelpers.classCallCheck(this, SplitButtonState);
 	});
 	babelHelpers.defineProperty(SplitButtonState, "HOVER", 'ui-btn-hover');
@@ -1785,10 +1681,7 @@ this.BX = this.BX || {};
 	babelHelpers.defineProperty(SplitButtonState, "WAITING", 'ui-btn-wait');
 	babelHelpers.defineProperty(SplitButtonState, "AI_WAITING", 'ui-btn-ai-waiting');
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let SplitSubButtonType = /*#__PURE__*/babelHelpers.createClass(function SplitSubButtonType() {
+	let SplitSubButtonType = babelHelpers.createClass(function SplitSubButtonType() {
 		babelHelpers.classCallCheck(this, SplitSubButtonType);
 	});
 	babelHelpers.defineProperty(SplitSubButtonType, "MAIN", 'ui-btn-main');
@@ -1798,30 +1691,34 @@ this.BX = this.BX || {};
 	function _callSuper$g(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$g() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$g() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$g = function () { return !!t; })(); }
 	function _superPropGet$1(t, o, e, r) { var p = babelHelpers.get(babelHelpers.getPrototypeOf(t.prototype ), o, e); return 2 & r && "function" == typeof p ? function (t) { return p.apply(e, t); } : p; }
-	function _classPrivateMethodInitSpec(e, a) { _checkPrivateRedeclaration(e, a), a.add(e); }
-	function _checkPrivateRedeclaration(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
-	function _assertClassBrand$1(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
-	var _SplitSubButton_brand = /*#__PURE__*/new WeakSet();
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let SplitSubButton = /*#__PURE__*/function (_BaseButton) {
+	function _classPrivateMethodInitSpec(e, a) { _checkPrivateRedeclaration$1(e, a), a.add(e); }
+	function _checkPrivateRedeclaration$1(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _assertClassBrand$2(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
+	function isSplitButtonPart(button) {
+		const splitButton = button.splitButton;
+		if (!splitButton) {
+			return false;
+		}
+		return [splitButton.getMainButton(), splitButton.getMenuButton(), splitButton.getSwitcherButton()].includes(button);
+	}
+	var _SplitSubButton_brand = new WeakSet();
+	let SplitSubButton = function (_BaseButton) {
 		function SplitSubButton(options) {
 			var _this;
 			babelHelpers.classCallCheck(this, SplitSubButton);
-			options = main_core.Type.isPlainObject(options) ? options : {};
-			options.baseClass = options.buttonType === SplitSubButtonType.MAIN ? SplitSubButtonType.MAIN : SplitSubButtonType.MENU;
-			if (options.buttonType === SplitSubButtonType.SWITCHER) {
-				options.baseClass += ' --switcher';
+			const buttonOptions = main_core.Type.isPlainObject(options) ? options : {};
+			buttonOptions.baseClass = buttonOptions.buttonType === SplitSubButtonType.MAIN ? SplitSubButtonType.MAIN : SplitSubButtonType.MENU;
+			if (buttonOptions.buttonType === SplitSubButtonType.SWITCHER) {
+				buttonOptions.baseClass += ' --switcher';
 			}
-			_this = _callSuper$g(this, SplitSubButton, [options]);
+			_this = _callSuper$g(this, SplitSubButton, [buttonOptions]);
 			_classPrivateMethodInitSpec(_this, _SplitSubButton_brand);
 			if (_this.isSwitcherButton()) {
 				const additionalSwitcherOptions = main_core.Type.isPlainObject(_this.options.switcherOptions) ? _this.options.switcherOptions : {};
-				_assertClassBrand$1(_SplitSubButton_brand, _this, _initSwitcher).call(_this, {
+				_assertClassBrand$2(_SplitSubButton_brand, _this, _initSwitcher).call(_this, {
 					...additionalSwitcherOptions,
-					size: _this.options.switcherOptions.size,
-					useAirDesign: _this.options.switcherOptions.useAirDesign === true
+					size: additionalSwitcherOptions.size,
+					useAirDesign: additionalSwitcherOptions.useAirDesign === true
 				});
 			}
 			if (_this.isInputType()) {
@@ -1837,31 +1734,16 @@ this.BX = this.BX || {};
 				this.splitButton = this.options.splitButton;
 				_superPropGet$1(SplitSubButton, "init", this, 3)([]);
 			}
-
-			/**
-			 * @public
-			 * @return {SplitButton}
-			 */
 		}, {
 			key: "getSplitButton",
 			value: function getSplitButton() {
 				return this.splitButton;
 			}
-
-			/**
-			 * @public
-			 * @return {boolean}
-			 */
 		}, {
 			key: "isMainButton",
 			value: function isMainButton() {
 				return this.buttonType === SplitSubButtonType.MAIN;
 			}
-
-			/**
-			 * @public
-			 * @return {boolean}
-			 */
 		}, {
 			key: "isMenuButton",
 			value: function isMenuButton() {
@@ -1879,8 +1761,8 @@ this.BX = this.BX || {};
 					throw new Error('BX.UI.SplitButton: a menu button doesn\'t support a text caption.');
 				}
 				_superPropGet$1(SplitSubButton, "setText", this, 3)([text]);
-				if (this.isMainButton()) {
-					updateCollapsedTooltip(this.getSplitButton());
+				if (this.isMainButton() && this.splitButton) {
+					updateCollapsedTooltip(this.splitButton);
 				}
 				return this;
 			}
@@ -1888,8 +1770,8 @@ this.BX = this.BX || {};
 			key: "setProps",
 			value: function setProps(props) {
 				_superPropGet$1(SplitSubButton, "setProps", this, 3)([props]);
-				if (this.isMainButton()) {
-					updateCollapsedTooltip(this.getSplitButton());
+				if (this.isMainButton() && this.splitButton) {
+					updateCollapsedTooltip(this.splitButton);
 				}
 				return this;
 			}
@@ -1897,8 +1779,8 @@ this.BX = this.BX || {};
 			key: "setDataSet",
 			value: function setDataSet(props) {
 				_superPropGet$1(SplitSubButton, "setDataSet", this, 3)([props]);
-				if (this.isMainButton()) {
-					updateCollapsedTooltip(this.getSplitButton());
+				if (this.isMainButton() && this.splitButton) {
+					updateCollapsedTooltip(this.splitButton);
 				}
 				return this;
 			}
@@ -1912,53 +1794,23 @@ this.BX = this.BX || {};
 				return container;
 			}
 		}, {
-			key: "setDisabled",
-			value:
-			/**
-			 * @public
-			 * @param {boolean} [flag=true]
-			 * @return {this}
-			 */
-			function setDisabled(flag) {
-				this.toggleState(flag, SplitButtonState.DISABLED, SplitButtonState.MAIN_DISABLED, SplitButtonState.MENU_DISABLED);
-				if (flag) {
-					this.getSwitcher()?.disable();
-				}
-				_superPropGet$1(SplitSubButton, "setDisabled", this, 3)([flag]);
-				return this;
-			}
-
-			/**
-			 * @public
-			 * @param {boolean} flag
-			 * @return {this}
-			 */
-		}, {
 			key: "getSwitcher",
 			value: function getSwitcher() {
 				return this.switcher;
 			}
-
-			/**
-			 * @public
-			 * @param {boolean} [flag=true]
-			 * @return {this}
-			 */
 		}, {
 			key: "setActive",
 			value: function setActive(flag) {
 				this.toggleState(flag, SplitButtonState.ACTIVE, SplitButtonState.MAIN_ACTIVE, SplitButtonState.MENU_ACTIVE);
 				return this;
 			}
-
-			/**
-			 * @public
-			 * @return {boolean}
-			 */
 		}, {
 			key: "isActive",
 			value: function isActive() {
-				const state = this.getSplitButton().getState();
+				if (!this.splitButton) {
+					return main_core.Dom.hasClass(this.getContainer(), SplitButtonState.ACTIVE);
+				}
+				const state = this.splitButton.getState();
 				if (state === SplitButtonState.ACTIVE) {
 					return true;
 				}
@@ -1968,20 +1820,31 @@ this.BX = this.BX || {};
 				return state === SplitButtonState.MENU_ACTIVE;
 			}
 		}, {
+			key: "setDisabled",
+			value: function setDisabled(flag = true) {
+				if (isSplitButtonPart(this)) {
+					this.toggleState(flag, SplitButtonState.DISABLED, SplitButtonState.MAIN_DISABLED, SplitButtonState.MENU_DISABLED);
+				}
+				this.getSwitcher()?.disable(flag);
+				_superPropGet$1(SplitSubButton, "setDisabled", this, 3)([flag]);
+				if (this.isSwitcherButton()) {
+					main_core.Dom.attr(this.getContainer(), 'tabindex', -1);
+				}
+				return this;
+			}
+		}, {
 			key: "setHovered",
 			value: function setHovered(flag) {
 				this.toggleState(flag, SplitButtonState.HOVER, SplitButtonState.MAIN_HOVER, SplitButtonState.MENU_HOVER);
 				return this;
 			}
-
-			/**
-			 * @public
-			 * @return {boolean}
-			 */
 		}, {
 			key: "isHovered",
 			value: function isHovered() {
-				const state = this.getSplitButton().getState();
+				if (!this.splitButton) {
+					return main_core.Dom.hasClass(this.getContainer(), SplitButtonState.HOVER);
+				}
+				const state = this.splitButton.getState();
 				if (state === SplitButtonState.HOVER) {
 					return true;
 				}
@@ -1990,32 +1853,26 @@ this.BX = this.BX || {};
 				}
 				return state === SplitButtonState.MENU_HOVER;
 			}
-
-			/**
-			 * @private
-			 * @param flag
-			 * @param globalState
-			 * @param mainState
-			 * @param menuState
-			 */
 		}, {
 			key: "toggleState",
 			value: function toggleState(flag, globalState, mainState, menuState) {
-				const state = this.getSplitButton().getState();
+				if (!this.splitButton) {
+					main_core.Dom.toggleClass(this.getContainer(), globalState, flag !== false);
+					return;
+				}
+				const state = this.splitButton.getState();
 				if (flag === false) {
 					if (state === globalState) {
-						this.getSplitButton().setState(this.isMainButton() ? menuState : mainState);
+						this.splitButton.setState(this.isMainButton() ? menuState : mainState);
 					} else {
-						this.getSplitButton().setState(null);
+						this.splitButton.setState(null);
 					}
-				} else {
-					if (state === mainState && this.isMenuButton()) {
-						this.getSplitButton().setState(globalState);
-					} else if (state === menuState && this.isMainButton()) {
-						this.getSplitButton().setState(globalState);
-					} else if (state !== globalState) {
-						this.getSplitButton().setState(this.isMainButton() ? mainState : menuState);
-					}
+				} else if (state === mainState && this.isMenuButton()) {
+					this.splitButton.setState(globalState);
+				} else if (state === menuState && this.isMainButton()) {
+					this.splitButton.setState(globalState);
+				} else if (state !== globalState) {
+					this.splitButton.setState(this.isMainButton() ? mainState : menuState);
 				}
 			}
 		}]);
@@ -2038,7 +1895,7 @@ this.BX = this.BX || {};
 			style: ui_switcher.AirSwitcherStyle.FILLED,
 			...switcherOptions
 		});
-		_assertClassBrand$1(_SplitSubButton_brand, this, _renderSwitcher).call(this, this.getContainer(), switcherOptions);
+		_assertClassBrand$2(_SplitSubButton_brand, this, _renderSwitcher).call(this, this.getContainer());
 		main_core.Dom.attr(this.getContainer(), 'tabindex', -1);
 	}
 	babelHelpers.defineProperty(SplitSubButton, "Type", SplitSubButtonType);
@@ -2058,21 +1915,35 @@ this.BX = this.BX || {};
 	function _callSuper$f(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$f() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$f() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$f = function () { return !!t; })(); }
 	function _superPropGet(t, o, e, r) { var p = babelHelpers.get(babelHelpers.getPrototypeOf(t.prototype ), o, e); return "function" == typeof p ? function (t) { return p.apply(e, t); } : p; }
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let SplitButton = /*#__PURE__*/function (_Button) {
+	function _classPrivateFieldInitSpec(e, t, a) { _checkPrivateRedeclaration(e, t), t.set(e, a); }
+	function _checkPrivateRedeclaration(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _classPrivateFieldSet(s, a, r) { return s.set(_assertClassBrand$1(s, a), r), r; }
+	function _classPrivateFieldGet(s, a) { return s.get(_assertClassBrand$1(s, a)); }
+	function _assertClassBrand$1(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
+	var _isAdjustingMenuPosition = new WeakMap();
+	let SplitButton = function (_Button) {
 		function SplitButton(options) {
+			var _this;
 			babelHelpers.classCallCheck(this, SplitButton);
-			options = main_core.Type.isPlainObject(options) ? options : {};
-			if (main_core.Type.isStringFilled(options.link)) {
-				options.mainButton = main_core.Type.isPlainObject(options.mainButton) ? options.mainButton : {};
-				options.mainButton.link = options.link;
-				delete options.link;
+			const buttonOptions = main_core.Type.isPlainObject(options) ? options : {};
+			if (main_core.Type.isStringFilled(buttonOptions.link)) {
+				buttonOptions.mainButton = main_core.Type.isPlainObject(buttonOptions.mainButton) ? buttonOptions.mainButton : {};
+				buttonOptions.mainButton.link = buttonOptions.link;
+				delete buttonOptions.link;
 			}
-			options.tag = ButtonTag.DIV;
-			options.baseClass = SplitButton.BASE_CLASS;
-			return _callSuper$f(this, SplitButton, [options]);
+			buttonOptions.tag = ButtonTag.DIV;
+			buttonOptions.baseClass = SplitButton.BASE_CLASS;
+			_this = _callSuper$f(this, SplitButton, [buttonOptions]);
+			_classPrivateFieldInitSpec(_this, _isAdjustingMenuPosition, false);
+			if (main_core.Type.isPlainObject(_this.options.switcher) && main_core.Type.isBoolean(_this.options.switcher.disabled)) {
+				_this.getSwitcher()?.disable(_this.options.switcher.disabled, false);
+			}
+			const mainDisabled = _this.getMainButton().isDisabled();
+			const menuDisabled = _this.getMenuButton().isDisabled();
+			if (main_core.Type.isNull(_this.getState()) && (mainDisabled || menuDisabled)) {
+				_this.setState(mainDisabled && menuDisabled ? SplitButtonState.DISABLED : mainDisabled ? SplitButtonState.MAIN_DISABLED : SplitButtonState.MENU_DISABLED);
+			}
+			return _this;
 		}
 		babelHelpers.inherits(SplitButton, _Button);
 		return babelHelpers.createClass(SplitButton, [{
@@ -2163,18 +2034,24 @@ this.BX = this.BX || {};
 		}, {
 			key: "setCounter",
 			value: function setCounter(counter) {
-				return this.getMainButton().setCounter(counter);
+				const mainButton = this.getMainButton().setCounter(counter);
+				const popup = this.getMenuWindow()?.getPopupWindow();
+				if (popup?.isShown() && !_classPrivateFieldGet(_isAdjustingMenuPosition, this)) {
+					_classPrivateFieldSet(_isAdjustingMenuPosition, this, true);
+					try {
+						popup.adjustPosition();
+					} finally {
+						_classPrivateFieldSet(_isAdjustingMenuPosition, this, false);
+					}
+				}
+				return mainButton;
 			}
-
-			// use only with air buttons
 		}, {
 			key: "setLeftCounter",
 			value: function setLeftCounter(options) {
 				this.getMainButton().setLeftCounter(this.prepareCounterOptions(options));
 				return this;
 			}
-
-			// use only with air buttons
 		}, {
 			key: "setRightCounter",
 			value: function setRightCounter(options) {
@@ -2210,10 +2087,6 @@ this.BX = this.BX || {};
 				this.getSwitcherButton()?.setDisabled(disabled);
 				return this;
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "getMenuBindElement",
 			value: function getMenuBindElement() {
@@ -2222,31 +2095,18 @@ this.BX = this.BX || {};
 				}
 				return this.getContainer();
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "handleMenuShow",
 			value: function handleMenuShow() {
 				this.getMenuButton().setActive(true);
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "handleMenuClose",
 			value: function handleMenuClose() {
-				// a system menu resets only the state it has set itself, a legacy one resets it as it always did
 				if (!this.hasSystemMenu() || this.getMenuButton().isActive()) {
 					this.getMenuButton().setActive(false);
 				}
 			}
-
-			/**
-			 * @protected
-			 */
 		}, {
 			key: "getMenuClickElement",
 			value: function getMenuClickElement() {
@@ -2274,18 +2134,14 @@ this.BX = this.BX || {};
 
 	var _ButtonManager;
 	function _assertClassBrand(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
-	let ButtonManager = /*#__PURE__*/function () {
+	const isSerializedHandler = handler => main_core.Type.isObject(handler);
+	let ButtonManager = function () {
 		function ButtonManager() {
 			babelHelpers.classCallCheck(this, ButtonManager);
 		}
 		return babelHelpers.createClass(ButtonManager, null, [{
 			key: "createFromNode",
 			value:
-			/**
-			 * @public
-			 * @param {HTMLButtonElement | HTMLAnchorElement | HTMLInputElement} node
-			 * @return {Button | SplitButton}
-			 */
 			function createFromNode(node) {
 				if (!main_core.Type.isDomNode(node)) {
 					throw new Error('BX.UI.ButtonManager.createFromNode: "node" must be a DOM node.');
@@ -2316,7 +2172,7 @@ this.BX = this.BX || {};
 						text = mainButton.value;
 					} else {
 						[textNode, counterNode] = _assertClassBrand(ButtonManager, this, _getTextNode).call(this, mainButton);
-						text = textNode.textContent;
+						text = textNode ? _assertClassBrand(ButtonManager, this, _getTextNodeValue).call(this, textNode) : '';
 					}
 					disabled = main_core.Dom.hasClass(node, SplitButtonState.DISABLED);
 					mainButtonOptions = {
@@ -2344,7 +2200,7 @@ this.BX = this.BX || {};
 						text = node.value;
 					} else {
 						[textNode, counterNode] = _assertClassBrand(ButtonManager, this, _getTextNode).call(this, node);
-						text = _assertClassBrand(ButtonManager, this, _getTextNodeValue).call(this, textNode);
+						text = textNode ? _assertClassBrand(ButtonManager, this, _getTextNodeValue).call(this, textNode) : '';
 					}
 				}
 				const useAirDesign = main_core.Dom.hasClass(node, '--air');
@@ -2367,7 +2223,7 @@ this.BX = this.BX || {};
 					round: main_core.Dom.hasClass(node, ButtonStyle.ROUND),
 					dependOnTheme: main_core.Dom.hasClass(node, ButtonStyle.DEPEND_ON_THEME),
 					style: _assertClassBrand(ButtonManager, this, _getEnumProp).call(this, node, AirButtonStyle),
-					switcher: isSplitButton ? {
+					switcher: isSplitButton && switcherNode ? {
 						node: switcherNode
 					} : null
 				};
@@ -2378,18 +2234,12 @@ this.BX = this.BX || {};
 				}
 				if (useAirDesign) {
 					options.counterNode = undefined;
-					if (_assertClassBrand(ButtonManager, this, _getCounter).call(this, counterNode)) {
-						options.rightCounter = {
-							value: _assertClassBrand(ButtonManager, this, _getCounter).call(this, counterNode),
-							style: _assertClassBrand(ButtonManager, this, _getCounterStyle).call(this, counterNode)
-						};
-						options.counterNode = undefined;
-						options.counter = undefined;
-						if (main_core.Dom.hasClass(counterNode?.parentElement, 'ui-btn-right-counter')) {
-							main_core.Dom.remove(counterNode?.parentElement);
-						}
-						main_core.Dom.remove(counterNode);
+					options.counter = undefined;
+					if (isSplitButton) {
+						mainButtonOptions.counterNode = null;
 					}
+					const counterHost = (isSplitButton ? mainButtonOptions.buttonNode : node) ?? node;
+					Object.assign(options, _assertClassBrand(ButtonManager, this, _takeAirCounters).call(this, counterHost));
 				}
 				const nodeOptions = main_core.Dom.attr(node, 'data-json-options') || {};
 				if (main_core.Dom.hasClass(node, ButtonStyle.DROPDOWN)) {
@@ -2438,20 +2288,9 @@ this.BX = this.BX || {};
 				const node = document.querySelector(`[data-btn-uniqid="${id}"]`);
 				return node ? this.createFromNode(node) : null;
 			}
-
-			/**
-			 * @private
-			 * @param {HTMLElement} node
-			 * @return {null|number}
-			 */
 		}, {
 			key: "getByUniqid",
 			value:
-			/**
-			 * @deprecated
-			 * @param uniqId
-			 * @return {null|*}
-			 */
 			function getByUniqid(uniqId) {
 				const ToolbarManager = main_core.Reflection.getClass('BX.UI.ToolbarManager');
 				const toolbar = ToolbarManager?.getDefaultToolbar();
@@ -2463,19 +2302,18 @@ this.BX = this.BX || {};
 	function _getTag(node) {
 		if (node.nodeName === 'A') {
 			return ButtonTag.LINK;
-		} else if (node.nodeName === 'BUTTON') {
+		}
+		if (node.nodeName === 'BUTTON') {
 			return ButtonTag.BUTTON;
-		} else if (node.nodeName === 'INPUT' && node.type === 'button') {
+		}
+		if (node.nodeName === 'INPUT' && node.type === 'button') {
 			return ButtonTag.INPUT;
-		} else if (node.nodeName === 'INPUT' && node.type === 'submit') {
+		}
+		if (node.nodeName === 'INPUT' && node.type === 'submit') {
 			return ButtonTag.SUBMIT;
 		}
 		return null;
 	}
-	/**
-	 * @private
-	 * @param {HTMLElement} node
-	 */
 	function _getTextNode(node) {
 		let textNode = node.querySelector('.ui-btn-text');
 		const counterNode = node.querySelector('.ui-btn-counter') || node.querySelector('.ui-counter');
@@ -2485,7 +2323,8 @@ this.BX = this.BX || {};
 				main_core.Dom.remove(counterNode);
 			}
 			if (isAirButton) {
-				textNode = main_core.Tag.render`<span class="ui-btn-text">${_assertClassBrand(_ButtonManager, this, _getTextNodeValue).call(this, textNode)}</span>`;
+				textNode = main_core.Tag.render`<span class="ui-btn-text"></span>`;
+				textNode.textContent = _assertClassBrand(_ButtonManager, this, _getTextNodeValue).call(this, node);
 			} else {
 				textNode = main_core.Tag.render`<span class="ui-btn-text">${node.innerHTML.trim()}</span>`;
 			}
@@ -2497,11 +2336,6 @@ this.BX = this.BX || {};
 		}
 		return [textNode, counterNode];
 	}
-	/**
-	 * @private
-	 * @param counterNode
-	 * @return {null|any}
-	 */
 	function _getCounter(counterNode) {
 		if (main_core.Type.isDomNode(counterNode) && main_core.Dom.hasClass(counterNode, ui_cnt.Counter.BaseClassname)) {
 			const textContent = counterNode.querySelector('.ui-counter__value')?.innerText;
@@ -2516,25 +2350,50 @@ this.BX = this.BX || {};
 		}
 		return null;
 	}
-	/**
-	 * @private
-	 * @param {HTMLElement} counterNode
-	 * @return {string | null}
-	 */
+	function _takeAirCounters(host) {
+		const options = {};
+		const slots = [['left', 'leftCounter'], ['right', 'rightCounter']];
+		for (const [slot, option] of slots) {
+			const container = host.querySelector(`.ui-btn-${slot}-counter`);
+			if (!container || _assertClassBrand(_ButtonManager, this, _isReusableCounter).call(this, container)) {
+				continue;
+			}
+			const counterNode = container.querySelector(`.${ui_cnt.Counter.BaseClassname}`);
+			if (counterNode) {
+				options[option] = {
+					value: _assertClassBrand(_ButtonManager, this, _getCounter).call(this, counterNode),
+					style: _assertClassBrand(_ButtonManager, this, _getCounterStyle).call(this, counterNode)
+				};
+			} else {
+				main_core.Dom.removeClass(host, `--with-${slot}-counter`);
+			}
+			main_core.Dom.remove(container);
+		}
+		if (options.rightCounter || host.querySelector('.ui-btn-right-counter')) {
+			return options;
+		}
+		const legacyCounterNode = host.querySelector('.ui-btn-counter') ?? [...host.querySelectorAll(`.${ui_cnt.Counter.BaseClassname}`)].find(counter => !counter.closest('.ui-btn-left-counter')) ?? null;
+		if (_assertClassBrand(_ButtonManager, this, _getCounter).call(this, legacyCounterNode)) {
+			options.rightCounter = {
+				value: _assertClassBrand(_ButtonManager, this, _getCounter).call(this, legacyCounterNode),
+				style: _assertClassBrand(_ButtonManager, this, _getCounterStyle).call(this, legacyCounterNode)
+			};
+			main_core.Dom.remove(legacyCounterNode);
+		}
+		return options;
+	}
+	function _isReusableCounter(container) {
+		const caption = container.parentElement;
+		return Boolean(getRegisteredCounter(container)) && main_core.Dom.hasClass(caption, 'ui-btn-text') && caption?.querySelector(':scope > .ui-btn-text-inner') !== null;
+	}
 	function _getCounterStyle(counterNode) {
 		if (!main_core.Type.isDomNode(counterNode)) {
 			return null;
 		}
 		return _assertClassBrand(_ButtonManager, this, _getEnumProp).call(this, counterNode, ui_cnt.CounterStyle);
 	}
-	/**
-	 * @private
-	 * @param {HTMLElement} node
-	 * @param {object} enumeration
-	 * @return {null|*}
-	 */
 	function _getEnumProp(node, enumeration) {
-		for (let key in enumeration) {
+		for (const key in enumeration) {
 			if (!enumeration.hasOwnProperty(key)) {
 				continue;
 			}
@@ -2544,52 +2403,46 @@ this.BX = this.BX || {};
 		}
 		return null;
 	}
-	/**
-	 * @private
-	 * @param handler
-	 * @return {Function}
-	 */
 	function _convertEventHandler(handler) {
 		if (main_core.Type.isFunction(handler)) {
 			return handler;
 		}
-		if (!main_core.Type.isObject(handler)) {
+		if (!isSerializedHandler(handler)) {
 			throw new Error('BX.UI.ButtonManager.createFromNode: Event handler must be described as object or function.');
 		}
 		if (main_core.Type.isStringFilled(handler.code)) {
 			return function () {
-				// handle code can use callback arguments
 				eval(handler.code);
 			};
-		} else if (main_core.Type.isStringFilled(handler.event)) {
+		}
+		if (main_core.Type.isStringFilled(handler.event)) {
 			return function (...args) {
-				let event;
+				let event = null;
 				if (args[0] instanceof main_core_events.BaseEvent) {
 					event = args[0];
+				} else if (args[0] instanceof BaseButton) {
+					event = new main_core_events.BaseEvent({
+						data: {
+							button: args[0],
+							event: args[1]
+						}
+					});
+				} else if (args[1] instanceof main_popup.MenuItem) {
+					event = new main_core_events.BaseEvent({
+						data: {
+							item: args[1],
+							event: args[0]
+						}
+					});
 				} else {
-					if (args[0] instanceof BaseButton) {
-						event = new main_core_events.BaseEvent({
-							data: {
-								button: args[0],
-								event: args[1]
-							}
-						});
-					} else if (args[1] instanceof main_popup.MenuItem) {
-						event = new main_core_events.BaseEvent({
-							data: {
-								item: args[1],
-								event: args[0]
-							}
-						});
-					} else {
-						event = new main_core_events.BaseEvent({
-							data: args
-						});
-					}
+					event = new main_core_events.BaseEvent({
+						data: args
+					});
 				}
 				main_core_events.EventEmitter.emit(handler.event, event);
 			};
-		} else if (main_core.Type.isStringFilled(handler.handler)) {
+		}
+		if (main_core.Type.isStringFilled(handler.handler)) {
 			return function (...args) {
 				const fn = main_core.Reflection.getClass(handler.handler);
 				if (main_core.Type.isFunction(fn)) {
@@ -2598,29 +2451,20 @@ this.BX = this.BX || {};
 						context = main_core.Reflection.getClass(handler.context);
 					}
 					return fn.apply(context, args);
-				} else {
-					console.warn(`BX.UI.ButtonManager.createFromNode: be aware, the handler ${handler.handler} is not a function.`);
 				}
+				console.warn(`BX.UI.ButtonManager.createFromNode: be aware, the handler ${handler.handler} is not a function.`);
 				return null;
 			};
 		}
 		return null;
 	}
-	/**
-	 * @private
-	 * @param events
-	 */
 	function _convertEvents(events) {
 		if (main_core.Type.isPlainObject(events)) {
-			for (let [eventName, eventFn] of Object.entries(events)) {
+			for (const [eventName, eventFn] of Object.entries(events)) {
 				events[eventName] = _assertClassBrand(_ButtonManager, this, _convertEventHandler).call(this, eventFn);
 			}
 		}
 	}
-	/**
-	 * @private
-	 * @param items
-	 */
 	function _convertMenuEvents(items) {
 		if (!main_core.Type.isArray(items)) {
 			return;
@@ -2637,10 +2481,6 @@ this.BX = this.BX || {};
 			}
 		});
 	}
-	/**
-	 * @private
-	 * @param options ui.buttons options of a button rendered inside a menu
-	 */
 	function _convertButtonOptions(options) {
 		if (options.onclick) {
 			options.onclick = _assertClassBrand(_ButtonManager, this, _convertEventHandler).call(this, options.onclick);
@@ -2652,10 +2492,6 @@ this.BX = this.BX || {};
 			_assertClassBrand(_ButtonManager, this, _convertMenuEvents).call(this, options.menu.items);
 		}
 	}
-	/**
-	 * @private
-	 * @param menu ui.system.menu options
-	 */
 	function _convertSystemMenuEvents(menu) {
 		_assertClassBrand(_ButtonManager, this, _convertEvents).call(this, menu.events);
 		if (menu.richHeader?.onClick) {
@@ -2674,8 +2510,6 @@ this.BX = this.BX || {};
 			if (item.extraIcon?.onClick) {
 				item.extraIcon.onClick = _assertClassBrand(_ButtonManager, this, _convertEventHandler).call(this, item.extraIcon.onClick);
 			}
-
-			// a menu item may render a ui.buttons button, and its options keep the old handler format
 			if (main_core.Type.isPlainObject(item.uiButtonOptions)) {
 				_assertClassBrand(_ButtonManager, this, _convertButtonOptions).call(this, item.uiButtonOptions);
 			}
@@ -2685,9 +2519,6 @@ this.BX = this.BX || {};
 		});
 	}
 	function _getTextNodeValue(target) {
-		if (!target) {
-			return '';
-		}
 		if (target.querySelector('.ui-btn-text-inner')) {
 			return target.querySelector('.ui-btn-text-inner')?.textContent || '';
 		}
@@ -2700,28 +2531,9 @@ this.BX = this.BX || {};
 		return '';
 	}
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let IButton = /*#__PURE__*/function () {
-		function IButton() {
-			babelHelpers.classCallCheck(this, IButton);
-		}
-		return babelHelpers.createClass(IButton, [{
-			key: "render",
-			value: function render() {
-				throw new Error('BX.UI.IButton: Must be implemented by a subclass');
-			}
-		}]);
-	}();
-
 	function _callSuper$e(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$e() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$e() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$e = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let AddButton = /*#__PURE__*/function (_Button) {
+	let AddButton = function (_Button) {
 		function AddButton() {
 			babelHelpers.classCallCheck(this, AddButton);
 			return _callSuper$e(this, AddButton, arguments);
@@ -2740,11 +2552,7 @@ this.BX = this.BX || {};
 
 	function _callSuper$d(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$d() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$d() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$d = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let ApplyButton = /*#__PURE__*/function (_Button) {
+	let ApplyButton = function (_Button) {
 		function ApplyButton() {
 			babelHelpers.classCallCheck(this, ApplyButton);
 			return _callSuper$d(this, ApplyButton, arguments);
@@ -2763,11 +2571,7 @@ this.BX = this.BX || {};
 
 	function _callSuper$c(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$c() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$c() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$c = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let CancelButton = /*#__PURE__*/function (_Button) {
+	let CancelButton = function (_Button) {
 		function CancelButton() {
 			babelHelpers.classCallCheck(this, CancelButton);
 			return _callSuper$c(this, CancelButton, arguments);
@@ -2786,11 +2590,7 @@ this.BX = this.BX || {};
 
 	function _callSuper$b(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$b() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$b() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$b = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let CloseButton = /*#__PURE__*/function (_Button) {
+	let CloseButton = function (_Button) {
 		function CloseButton() {
 			babelHelpers.classCallCheck(this, CloseButton);
 			return _callSuper$b(this, CloseButton, arguments);
@@ -2809,11 +2609,7 @@ this.BX = this.BX || {};
 
 	function _callSuper$a(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$a() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$a() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$a = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let CreateButton = /*#__PURE__*/function (_Button) {
+	let CreateButton = function (_Button) {
 		function CreateButton() {
 			babelHelpers.classCallCheck(this, CreateButton);
 			return _callSuper$a(this, CreateButton, arguments);
@@ -2832,11 +2628,7 @@ this.BX = this.BX || {};
 
 	function _callSuper$9(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$9() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$9() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$9 = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let SaveButton = /*#__PURE__*/function (_Button) {
+	let SaveButton = function (_Button) {
 		function SaveButton() {
 			babelHelpers.classCallCheck(this, SaveButton);
 			return _callSuper$9(this, SaveButton, arguments);
@@ -2855,11 +2647,7 @@ this.BX = this.BX || {};
 
 	function _callSuper$8(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$8() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$8() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$8 = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let SendButton = /*#__PURE__*/function (_Button) {
+	let SendButton = function (_Button) {
 		function SendButton() {
 			babelHelpers.classCallCheck(this, SendButton);
 			return _callSuper$8(this, SendButton, arguments);
@@ -2878,11 +2666,7 @@ this.BX = this.BX || {};
 
 	function _callSuper$7(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$7() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$7() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$7 = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let SettingsButton = /*#__PURE__*/function (_Button) {
+	let SettingsButton = function (_Button) {
 		function SettingsButton() {
 			babelHelpers.classCallCheck(this, SettingsButton);
 			return _callSuper$7(this, SettingsButton, arguments);
@@ -2900,13 +2684,21 @@ this.BX = this.BX || {};
 		}]);
 	}(Button);
 
+	let IButton = function () {
+		function IButton() {
+			babelHelpers.classCallCheck(this, IButton);
+		}
+		return babelHelpers.createClass(IButton, [{
+			key: "render",
+			value: function render() {
+				throw new Error('BX.UI.IButton: Must be implemented by a subclass');
+			}
+		}]);
+	}();
+
 	function _callSuper$6(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$6() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$6() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$6 = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let AddSplitButton = /*#__PURE__*/function (_SplitButton) {
+	let AddSplitButton = function (_SplitButton) {
 		function AddSplitButton() {
 			babelHelpers.classCallCheck(this, AddSplitButton);
 			return _callSuper$6(this, AddSplitButton, arguments);
@@ -2925,11 +2717,7 @@ this.BX = this.BX || {};
 
 	function _callSuper$5(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$5() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$5() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$5 = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let ApplySplitButton = /*#__PURE__*/function (_SplitButton) {
+	let ApplySplitButton = function (_SplitButton) {
 		function ApplySplitButton() {
 			babelHelpers.classCallCheck(this, ApplySplitButton);
 			return _callSuper$5(this, ApplySplitButton, arguments);
@@ -2948,11 +2736,7 @@ this.BX = this.BX || {};
 
 	function _callSuper$4(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$4() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$4() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$4 = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let CancelSplitButton = /*#__PURE__*/function (_SplitButton) {
+	let CancelSplitButton = function (_SplitButton) {
 		function CancelSplitButton() {
 			babelHelpers.classCallCheck(this, CancelSplitButton);
 			return _callSuper$4(this, CancelSplitButton, arguments);
@@ -2971,11 +2755,7 @@ this.BX = this.BX || {};
 
 	function _callSuper$3(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$3() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$3() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$3 = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let CloseSplitButton = /*#__PURE__*/function (_SplitButton) {
+	let CloseSplitButton = function (_SplitButton) {
 		function CloseSplitButton() {
 			babelHelpers.classCallCheck(this, CloseSplitButton);
 			return _callSuper$3(this, CloseSplitButton, arguments);
@@ -2994,11 +2774,7 @@ this.BX = this.BX || {};
 
 	function _callSuper$2(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$2() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$2() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$2 = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let CreateSplitButton = /*#__PURE__*/function (_SplitButton) {
+	let CreateSplitButton = function (_SplitButton) {
 		function CreateSplitButton() {
 			babelHelpers.classCallCheck(this, CreateSplitButton);
 			return _callSuper$2(this, CreateSplitButton, arguments);
@@ -3017,11 +2793,7 @@ this.BX = this.BX || {};
 
 	function _callSuper$1(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$1() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$1() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$1 = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let SaveSplitButton = /*#__PURE__*/function (_SplitButton) {
+	let SaveSplitButton = function (_SplitButton) {
 		function SaveSplitButton() {
 			babelHelpers.classCallCheck(this, SaveSplitButton);
 			return _callSuper$1(this, SaveSplitButton, arguments);
@@ -3040,11 +2812,7 @@ this.BX = this.BX || {};
 
 	function _callSuper(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct = function () { return !!t; })(); }
-
-	/**
-	 * @namespace {BX.UI}
-	 */
-	let SendSplitButton = /*#__PURE__*/function (_SplitButton) {
+	let SendSplitButton = function (_SplitButton) {
 		function SendSplitButton() {
 			babelHelpers.classCallCheck(this, SendSplitButton);
 			return _callSuper(this, SendSplitButton, arguments);
@@ -3074,6 +2842,7 @@ this.BX = this.BX || {};
 	exports.ButtonColor = ButtonColor;
 	exports.ButtonCounter = ButtonCounter;
 	exports.ButtonIcon = ButtonIcon;
+	exports.ButtonIconPosition = ButtonIconPosition;
 	exports.ButtonManager = ButtonManager;
 	exports.ButtonSize = ButtonSize;
 	exports.ButtonState = ButtonState;
@@ -3096,5 +2865,5 @@ this.BX = this.BX || {};
 	exports.SplitSubButton = SplitSubButton;
 	exports.SplitSubButtonType = SplitSubButtonType;
 
-})(this.BX.UI = this.BX.UI || {}, BX, window, BX.UI, BX.UI, BX.UI.IconSet, BX.Main, BX.UI, BX.Event);
+})(this.BX.UI = this.BX.UI || {}, BX.UI, window, window, BX, window, BX.UI, BX.Event, BX.Main, BX.UI, BX.UI.IconSet);
 //# sourceMappingURL=ui.buttons.bundle.js.map

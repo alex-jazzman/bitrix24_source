@@ -262,19 +262,37 @@ export class StoreSettings
 						<div class="salescenter-company-contacts-area">
 							<div class="salescenter-company-contacts-area-item">
 								<div class="ui-ctl-label-text">
-									{{loc.SC_STORE_SETTINGS_COMPANY_NAME}}
+									<span
+										id="salescenter-company-contacts-name-label"
+									>{{loc.SC_STORE_SETTINGS_COMPANY_NAME}}</span>
 									<span class="ui-hint" :data-hint="loc.SC_STORE_SETTINGS_COMPANY_NAME_HINT"></span>
 								</div>
 								<div class="ui-ctl ui-ctl-textbox ui-ctl-w100">
-									<input type="text" class="ui-ctl-element" name="name" v-model="companyTitle">
+									<input
+										type="text"
+										class="ui-ctl-element"
+										name="name"
+										data-autofocus
+										aria-labelledby="salescenter-company-contacts-name-label"
+										v-model="companyTitle"
+									>
 								</div>
 							</div>
 							
 							<div class="salescenter-company-contacts-area-item">
-								<div class="ui-ctl-label-text">{{loc.SC_STORE_SETTINGS_COMPANY_PHONE_NUMBER}}</div>
+								<div
+									id="salescenter-company-contacts-phone-label"
+									class="ui-ctl-label-text"
+								>{{loc.SC_STORE_SETTINGS_COMPANY_PHONE_NUMBER}}</div>
 								<template v-if="isNew">
 									<div class="ui-ctl ui-ctl-textbox ui-ctl-w100">
-										<input type="text" class="ui-ctl-element" name="phone" v-model="companyPhone">
+										<input
+											type="text"
+											class="ui-ctl-element"
+											name="phone"
+											aria-labelledby="salescenter-company-contacts-phone-label"
+											v-model="companyPhone"
+										>
 									</div>								
 								</template>
 								<template v-else>

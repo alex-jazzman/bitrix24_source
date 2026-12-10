@@ -184,3 +184,8 @@
 	box-shadow: 0 0 0 2px var(--ui-color-accent-main-primary);
 }
 
+.bizproc-setuptemplateactivity-edit-constant-popup__default select[multiple] {
+	min-height: 100px;
+	overflow-y: auto;
+}
+

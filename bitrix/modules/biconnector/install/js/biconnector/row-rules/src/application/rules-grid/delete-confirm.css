@@ -1,0 +1,20 @@
+.biconnector-row-rules-delete-confirm {
+	/* The message box pads text content only; a node gets the same side padding as the title. */
+	padding: 0 var(--padding-outter, 25px);
+}
+
+.biconnector-row-rules-delete-confirm__text {
+	margin: 0 0 var(--ui-space-stack-sm);
+}
+
+.biconnector-row-rules-delete-confirm__places {
+	max-height: 240px;
+	margin: 0;
+	padding-left: var(--ui-space-inset-lg);
+	overflow-y: auto;
+}
+
+.biconnector-row-rules-delete-confirm__place.--last {
+	font-weight: var(--ui-font-weight-semi-bold);
+	color: var(--ui-color-text-alert);
+}

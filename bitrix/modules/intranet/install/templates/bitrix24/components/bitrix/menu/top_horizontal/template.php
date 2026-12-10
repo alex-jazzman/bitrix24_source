@@ -37,6 +37,7 @@ if (isset($arParams['MENU_DIR']) && !empty($arParams['MENU_DIR']))
 $collaborationWebMenu = ($arParams['MENU_DIR'] ?? '') === SITE_DIR . 'collaboration/'
 	? CollaborationWebMenu::getMenu('collaboration')
 	: null;
+CollaborationWebMenu::setRenderedMenuId($collaborationWebMenu['ID'] ?? null);
 if ($collaborationWebMenu !== null)
 {
 	$items = CollaborationWebMenu::applyActiveState(

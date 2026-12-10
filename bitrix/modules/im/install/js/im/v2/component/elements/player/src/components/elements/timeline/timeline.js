@@ -38,6 +38,18 @@ export const Timeline = {
 			type: Boolean,
 			default: false,
 		},
+		// a running recording draws no rest ahead of itself: what has not been said yet is not part of
+		// the record the way the unplayed tail of a ready one is
+		withRest: {
+			type: Boolean,
+			default: true,
+		},
+		// once the wave of a running recording has filled the width, it runs on past the left edge. The
+		// shift is a share of that width, and the tiled background carries it without a seam
+		shift: {
+			type: Number,
+			default: 0,
+		},
 	},
 	emits: ['change'],
 	data(): JsonObject {
@@ -47,9 +59,11 @@ export const Timeline = {
 		};
 	},
 	computed: {
+		// not rounded to a whole percent: a wave driven by the frames of the browser moves less than a
+		// percent between two of them, and rounding turned the motion back into ten steps a second
 		progress(): number
 		{
-			return Math.round((100 / this.timeTotal) * this.timeCurrent);
+			return (100 / this.timeTotal) * this.timeCurrent;
 		},
 		seekerPositionStyles(): JsonObject
 		{
@@ -71,13 +85,22 @@ export const Timeline = {
 				return { width: '100%' };
 			}
 
-			const offset = Math.round(this.trackWidth / 100 * this.progress);
+			const offset = this.trackWidth / 100 * this.progress;
 
-			return { width: `${offset}px` };
+			return { width: `${offset.toFixed(2)}px` };
 		},
 		waveType(): number
 		{
 			return this.waveformIndex ?? this.ownWaveformIndex;
+		},
+		horizontalShiftStyles(): JsonObject
+		{
+			if (this.shift === 0)
+			{
+				return {};
+			}
+
+			return { 'background-position-x': `-${(this.trackWidth * this.shift).toFixed(2)}px` };
 		},
 		activeWaveStyles(): JsonObject
 		{
@@ -85,6 +108,7 @@ export const Timeline = {
 
 			return {
 				...this.progressPosition,
+				...this.horizontalShiftStyles,
 				'background-position-y': `-${shift}px`,
 			};
 		},
@@ -153,7 +177,7 @@ export const Timeline = {
 			@click="setPosition" 
 			@mousemove="updateSeekerPosition" 
 		>
-			<div class="bx-im-player-timeline__wave" :style="waveStyles"></div>
+			<div v-if="withRest" class="bx-im-player-timeline__wave" :style="waveStyles"></div>
 			<div class="bx-im-player-timeline__wave" :style="activeWaveStyles"></div>
 			<div class="bx-im-player-timeline__seeker" :style="seekerPositionStyles"></div>
 		</div>

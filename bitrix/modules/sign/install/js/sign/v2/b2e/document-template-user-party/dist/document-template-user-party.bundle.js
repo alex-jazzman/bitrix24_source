@@ -35,20 +35,33 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		#userParty;
 		#store;
 		#api;
-		constructor(store = null, preselectedSigners = null) {
-			const b2eSignersLimitCount = this.#getB2eSignersCountLimit();
-			const region = this.#getRegion();
+		#handOutEnabled = false;
+		#templateIds = [];
+		#dependencies;
+		constructor(store = null, preselectedSigners = null, options = {}, dependencies = {}) {
+			this.#dependencies = dependencies;
+			const b2eSignersLimitCount = dependencies.signersLimitCount ?? this.#getB2eSignersCountLimit();
+			const region = dependencies.region ?? this.#getRegion();
 			this.#store = store;
-			this.#userParty = new sign_v2_b2e_userParty.UserParty({
+			this.#handOutEnabled = options.handOutEnabled === true;
+			this.#templateIds = [...(options.templateIds ?? [])];
+			this.#userParty = dependencies.userParty ?? new sign_v2_b2e_userParty.UserParty({
 				mode: 'edit',
 				b2eSignersLimitCount,
 				region,
-				preselectedSigners
+				preselectedSigners,
+				handOutEnabled: this.#handOutEnabled
 			});
-			this.#api = new sign_v2_api.Api();
+			this.#api = dependencies.api ?? new sign_v2_api.Api();
+			if (this.#handOutEnabled && this.#templateIds.length > 0) {
+				void this.#userParty.setHandOutContext({
+					templateIds: this.#templateIds
+				});
+			}
 		}
 		#createApp(container) {
-			this.#app = ui_vue3.BitrixVue.createApp(UserPartyApp, {
+			const createApp = this.#dependencies.createApp ?? ui_vue3.BitrixVue.createApp;
+			this.#app = createApp(UserPartyApp, {
 				userParty: this.#userParty,
 				region: this.#getRegion()
 			});
@@ -56,20 +69,24 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.#vueApp = this.#app.mount(container);
 		}
 		async syncMembers() {
-			const documentStore = sign_v2_b2e_signSettingsTemplates.useDocumentTemplateFillingStore();
-			const storeDocuments = documentStore.createdDocuments;
+			const storeDocuments = this.#getCreatedDocuments();
 			const ids = storeDocuments.map(value => value.document.id);
+			const selection = this.getRecipientSelection();
+			const signers = selection?.signers ?? this.#userParty.getEntities();
+			if (selection?.enabled === true && signers.length === 0) {
+				return;
+			}
 			const {
 				shouldCheckDepartmentsSync,
 				documents
-			} = await this.#api.template.setupSigners(ids, this.#userParty.getEntities(), this.#userParty.isRejectExcludedEnabled());
+			} = await this.#api.template.setupSigners(ids, signers, this.#userParty.isRejectExcludedEnabled());
 			this.#updatePartiesCountInStore(documents); // can rid of this if make syncDepartmentForSigners method
 			if (shouldCheckDepartmentsSync) {
 				await this.#waitForDepartmentSync();
 			}
 		}
 		#updatePartiesCountInStore(documents) {
-			sign_v2_b2e_signSettingsTemplates.useDocumentTemplateFillingStore().createdDocuments.forEach(templateCreatedDocument => {
+			this.#getCreatedDocuments().forEach(templateCreatedDocument => {
 				const storeDocument = templateCreatedDocument.document;
 				const id = storeDocument.id;
 				const document = documents.find(value => value.id === id);
@@ -80,7 +97,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			});
 		}
 		async #waitForDepartmentSync() {
-			const createdDocuments = sign_v2_b2e_signSettingsTemplates.useDocumentTemplateFillingStore().createdDocuments;
+			const createdDocuments = this.#getCreatedDocuments();
 			const syncMemberPromises = createdDocuments.map(value => this.#syncMembersWithDepartments(value.document.uid, value.document.parties));
 			await Promise.all(syncMemberPromises);
 		}
@@ -118,6 +135,23 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			}
 			return true;
 		}
+		async setCreatedDocumentIds(documentIds) {
+			if (!this.#handOutEnabled) {
+				return;
+			}
+			await this.#userParty.setHandOutContext({
+				documentIds: [...documentIds]
+			});
+		}
+		getRecipientSelection() {
+			return this.#handOutEnabled ? this.#userParty.getRecipientSelection() : null;
+		}
+		getRecipientPreview() {
+			return this.#handOutEnabled ? this.#userParty.getRecipientPreview() : null;
+		}
+		#getCreatedDocuments() {
+			return this.#dependencies.getCreatedDocuments?.() ?? sign_v2_b2e_signSettingsTemplates.useDocumentTemplateFillingStore().createdDocuments;
+		}
 		#getB2eSignersCountLimit() {
 			return main_core.Extension.getSettings('sign.v2.b2e.document-template-user-party').get('signersLimitCount');
 		}
@@ -126,6 +160,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		}
 		unmount() {
 			this.closeCounterGuide();
+			this.#userParty.destroy();
 			this.#app?.unmount();
 		}
 		closeCounterGuide() {

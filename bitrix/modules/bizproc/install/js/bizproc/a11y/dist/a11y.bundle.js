@@ -81,12 +81,36 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 	}
 
 	const DEFAULT_CONTROL_SELECTOR$1 = 'input:not([type="hidden"]), select, textarea';
-	function readLabel(labelNode) {
-		return (labelNode.textContent ?? '').replaceAll('*', '').replace(/:\s*$/, '').trim();
+	function readLabel(text) {
+		return text.replaceAll('*', '').replace(/:\s*$/, '').trim();
 	}
 	function hasAccessibleName(control) {
 		const labels = control.labels;
 		return Boolean(control.getAttribute('aria-label') || control.getAttribute('aria-labelledby') || labels !== null && labels !== undefined && labels.length > 0);
+	}
+	function querySelfAndDescendants(node, selector) {
+		const descendants = [...node.querySelectorAll(selector)];
+		return node.matches(selector) ? [node, ...descendants] : descendants;
+	}
+	function applyLabel(container, label, options) {
+		const controlSelector = main_core.Type.isStringFilled(options.controlSelector) ? options.controlSelector : DEFAULT_CONTROL_SELECTOR$1;
+		container.querySelectorAll(controlSelector).forEach(control => {
+			if (!hasAccessibleName(control)) {
+				main_core.Dom.attr(control, 'aria-label', label);
+			}
+		});
+		if (!main_core.Type.isStringFilled(options.groupSelector)) {
+			return;
+		}
+		querySelfAndDescendants(container, options.groupSelector).forEach(group => {
+			if (hasAccessibleName(group)) {
+				return;
+			}
+			if (!group.hasAttribute('role')) {
+				main_core.Dom.attr(group, 'role', 'group');
+			}
+			main_core.Dom.attr(group, 'aria-label', label);
+		});
 	}
 	function labelFormControls(root, options) {
 		if (!main_core.Type.isDomNode(root)) {
@@ -95,13 +119,13 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		if (!main_core.Type.isStringFilled(options?.blockSelector) || !main_core.Type.isStringFilled(options?.labelSelector)) {
 			return;
 		}
-		const controlSelector = main_core.Type.isStringFilled(options.controlSelector) ? options.controlSelector : DEFAULT_CONTROL_SELECTOR$1;
-		root.querySelectorAll(options.blockSelector).forEach(block => {
+		const blocks = querySelfAndDescendants(root, options.blockSelector).reverse();
+		blocks.forEach(block => {
 			const labelNode = block.querySelector(options.labelSelector);
 			if (!labelNode) {
 				return;
 			}
-			const label = readLabel(labelNode);
+			const label = readLabel(labelNode.textContent ?? '');
 			if (label === '') {
 				return;
 			}
@@ -109,23 +133,31 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			if (!content) {
 				return;
 			}
-			content.querySelectorAll(controlSelector).forEach(control => {
-				if (!hasAccessibleName(control)) {
-					control.setAttribute('aria-label', label);
-				}
-			});
+			applyLabel(content, label, options);
 		});
+	}
+	function labelControls(container, label, options = {}) {
+		if (!main_core.Type.isDomNode(container) || !main_core.Type.isString(label)) {
+			return;
+		}
+		const text = readLabel(label);
+		if (text === '') {
+			return;
+		}
+		applyLabel(container, text, options ?? {});
 	}
 
 	const DEFAULT_CONTROL_SELECTOR = 'input:not([type="hidden"]), select, textarea';
+	const OPERABLE_ATTRIBUTE = 'data-bizproc-field-operable';
+	const MARKED_CONTROL_SELECTOR = `${DEFAULT_CONTROL_SELECTOR}, [${OPERABLE_ATTRIBUTE}]`;
 	const KEPT_DESCRIPTION_ATTRIBUTE = 'data-bizproc-a11y-kept-describedby';
-	function collectControls(root, options) {
-		const selector = main_core.Type.isStringFilled(options?.controlSelector) ? options?.controlSelector : DEFAULT_CONTROL_SELECTOR;
+	function collectControls(root, options, defaultSelector) {
+		const selector = main_core.Type.isStringFilled(options?.controlSelector) ? options?.controlSelector : defaultSelector;
 		return [...root.querySelectorAll(selector)];
 	}
 	function isControlOfField(control, name) {
 		const controlName = control.name;
-		return controlName === name || controlName === `${name}[]`;
+		return controlName === name || controlName === `${name}[]` || control.getAttribute(OPERABLE_ATTRIBUTE) === name;
 	}
 	function describeWithMessage(control, messageId) {
 		const current = control.getAttribute('aria-describedby');
@@ -142,7 +174,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		if (!main_core.Type.isDomNode(root) || !main_core.Type.isArrayFilled(fields)) {
 			return null;
 		}
-		const controls = collectControls(root, options);
+		const controls = collectControls(root, options, MARKED_CONTROL_SELECTOR);
 		let first = null;
 		fields.forEach(field => {
 			if (!main_core.Type.isStringFilled(field?.name)) {
@@ -162,7 +194,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		if (!main_core.Type.isDomNode(root)) {
 			return;
 		}
-		collectControls(root, options).filter(control => control.hasAttribute('aria-invalid')).forEach(control => {
+		collectControls(root, options, MARKED_CONTROL_SELECTOR).filter(control => control.hasAttribute('aria-invalid')).forEach(control => {
 			main_core.Dom.attr(control, 'aria-invalid', null);
 			const kept = control.getAttribute(KEPT_DESCRIPTION_ATTRIBUTE);
 			main_core.Dom.attr(control, 'aria-describedby', kept === '' ? null : kept);
@@ -173,7 +205,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		if (!main_core.Type.isDomNode(root)) {
 			return null;
 		}
-		return collectControls(root, options).find(control => control.getAttribute('aria-required') === 'true' && control.value === '') ?? null;
+		return collectControls(root, options, DEFAULT_CONTROL_SELECTOR).find(control => control.getAttribute('aria-required') === 'true' && control.value === '') ?? null;
 	}
 
 	const GRID_UPDATED_EVENT = 'Grid::updated';
@@ -272,6 +304,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 	exports.clearInvalidControls = clearInvalidControls;
 	exports.enhanceGrid = enhanceGrid;
 	exports.findUnfilledRequiredControl = findUnfilledRequiredControl;
+	exports.labelControls = labelControls;
 	exports.labelFormControls = labelFormControls;
 	exports.makeActivatable = makeActivatable;
 	exports.markInvalidControls = markInvalidControls;

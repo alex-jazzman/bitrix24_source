@@ -2,8 +2,7 @@ import { Dom, Type, Uri } from 'main.core';
 import { NodeFormatter, type NodeFormatterOptions, type ConvertCallbackOptions } from 'ui.bbcode.formatter';
 import { VideoService } from 'ui.video-service';
 import { createVideoNode } from '../../helpers/create-video-node';
-import { sanitizeUrl } from '../../helpers/sanitize-url';
-import { validateVideoUrl } from '../../helpers/validate-video-url';
+import { sanitizeUrl, validateVideoUrl } from 'ui.bbcode.parser';
 
 export class VideoNodeFormatter extends NodeFormatter
 {

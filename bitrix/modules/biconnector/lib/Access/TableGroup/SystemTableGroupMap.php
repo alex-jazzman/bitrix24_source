@@ -32,6 +32,7 @@ final class SystemTableGroupMap
 	public const GROUP_EMPLOYEES = 'employees';
 	public const GROUP_TELEPHONY = 'telephony';
 	public const GROUP_CALENDAR = 'calendar';
+	public const GROUP_BOOKING = 'booking';
 
 	/**
 	 * The group of the tables no other group declares - external datasets among them. The product
@@ -40,7 +41,8 @@ final class SystemTableGroupMap
 	 */
 	public const GROUP_USER_TABLES = 'user_tables';
 
-	private const SORT_STEP = 10;
+	// The step of five keeps up to 19 system groups ahead of TableGroupTable::DEFAULT_SORT.
+	private const SORT_STEP = 5;
 
 	/**
 	 * Group code => exact codes of the tables the group consists of.
@@ -109,6 +111,8 @@ final class SystemTableGroupMap
 			'task_efficiency',
 			'flow',
 			'socialnetwork_group',
+			'task_result',
+			'task_history',
 		],
 		self::GROUP_BIZPROC => [
 			'bizproc_task',
@@ -128,6 +132,15 @@ final class SystemTableGroupMap
 		],
 		self::GROUP_CALENDAR => [
 			'calendar_event',
+		],
+		self::GROUP_BOOKING => [
+			'booking',
+			'booking_resource_relation',
+			'booking_resource',
+			'booking_client_relation',
+			'booking_sku_relation',
+			'booking_wait_list',
+			'booking_wait_list_client_relation',
 		],
 	];
 
@@ -162,6 +175,23 @@ final class SystemTableGroupMap
 		}
 
 		return $map;
+	}
+
+	/**
+	 * Whether the code names a system table of the declaration itself, leaving out the tables of smart
+	 * processes and automated solutions: those come and go with their entities, and their codes are reused.
+	 */
+	public static function isDeclaredSystemCode(string $tableCode): bool
+	{
+		foreach (self::DECLARED_MAP as $tableCodes)
+		{
+			if (in_array($tableCode, $tableCodes, true))
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

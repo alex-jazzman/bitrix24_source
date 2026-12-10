@@ -1,15 +1,15 @@
-import { Dom, Loc } from 'main.core';
+import { Browser, Dom, Loc, Text } from 'main.core';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
 import { Hint } from 'ui.hint';
-import { getHotkeyDescriptor } from './descriptor';
+import { comboFor, getHotkeyDescriptor } from './descriptor';
 import { getMarkdownReference } from './markdown-reference';
 import { formatShortcut } from './format-shortcut';
 import './style.css';
 
 // Presentation order of hotkey groups. A group present in the descriptor but missing
 // here simply isn't rendered — keep in sync with the descriptor's `group` values.
-const GROUP_ORDER = ['format', 'headings', 'lists', 'blocks', 'align', 'insert', 'history', 'global'];
+const GROUP_ORDER = ['format', 'headings', 'lists', 'blocks', 'align', 'insert', 'history', 'sidebar', 'global'];
 
 const GROUP_TITLE_KEY = {
 	format: 'NOTE_HOTKEYS_GROUP_FORMAT',
@@ -19,6 +19,7 @@ const GROUP_TITLE_KEY = {
 	align: 'NOTE_HOTKEYS_GROUP_ALIGN',
 	insert: 'NOTE_HOTKEYS_GROUP_INSERT',
 	history: 'NOTE_HOTKEYS_GROUP_HISTORY',
+	sidebar: 'NOTE_HOTKEYS_GROUP_SIDEBAR',
 	global: 'NOTE_HOTKEYS_GROUP_GLOBAL',
 };
 
@@ -48,6 +49,7 @@ export const HotkeysPanelComponent = {
 	{
 		return {
 			Outline,
+			titleId: `note-hotkeys-panel-title-${Text.getRandom()}`,
 		};
 	},
 	computed: {
@@ -84,7 +86,7 @@ export const HotkeysPanelComponent = {
 						rows: items.map((item) => ({
 							key: item.id,
 							label: Loc.getMessage(item.labelKey) || item.id,
-							combo: formatShortcut(item.combo),
+							combo: formatShortcut(comboFor(item, Browser.isMac())),
 						})),
 					};
 				})
@@ -145,10 +147,15 @@ export const HotkeysPanelComponent = {
 	},
 	// language=Vue
 	template: `
-		<aside class="note-hotkeys-panel" :class="{ '--open': open }" :inert="!open">
+		<aside
+			class="note-hotkeys-panel"
+			:class="{ '--open': open }"
+			:inert="!open"
+			:aria-labelledby="titleId"
+		>
 			<div class="note-hotkeys-panel__inner">
 				<div class="note-hotkeys-panel__head">
-					<h3 class="note-hotkeys-panel__title">{{ panelTitle }}</h3>
+					<h2 class="note-hotkeys-panel__title" :id="titleId">{{ panelTitle }}</h2>
 					<button
 						type="button"
 						class="note-hotkeys-panel__close"
@@ -159,13 +166,18 @@ export const HotkeysPanelComponent = {
 						<BIcon :name="Outline.CROSS_L" class="note-hotkeys-panel__icon" aria-hidden="true" />
 					</button>
 				</div>
-				<div class="note-hotkeys-panel__body">
+				<div
+					class="note-hotkeys-panel__body"
+					tabindex="0"
+					role="group"
+					:aria-labelledby="titleId"
+				>
 					<section
 						v-for="group in comboGroups"
 						:key="group.key"
 						class="note-hotkeys-panel__group"
 					>
-						<h4 class="note-hotkeys-panel__group-title">{{ group.title }}</h4>
+						<h3 class="note-hotkeys-panel__group-title">{{ group.title }}</h3>
 						<div class="note-hotkeys-panel__rows">
 							<div
 								v-for="row in group.rows"
@@ -178,20 +190,20 @@ export const HotkeysPanelComponent = {
 						</div>
 					</section>
 					<section class="note-hotkeys-panel__md">
-						<h4 class="note-hotkeys-panel__section-title">{{ markdownTitle }}</h4>
+						<h3 class="note-hotkeys-panel__section-title">{{ markdownTitle }}</h3>
 						<div
 							v-for="group in markdownGroups"
 							:key="group.key"
 							class="note-hotkeys-panel__group"
 						>
-							<h5 class="note-hotkeys-panel__group-title">
+							<h4 class="note-hotkeys-panel__group-title">
 								<span>{{ group.title }}</span>
 								<span
 									v-if="group.hint"
 									class="note-hotkeys-panel__group-hint"
 									:data-hotkeys-hint="group.hint"
 								></span>
-							</h5>
+							</h4>
 							<div class="note-hotkeys-panel__rows">
 								<div
 									v-for="row in group.rows"

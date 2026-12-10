@@ -1,0 +1,200 @@
+/* The value clips what goes past its cell. The focus ring of a link or a button in it goes past the box
+   of the control, so the clip keeps room for it: a padding of the ring, given back by a negative margin,
+   leaves the value where it stands. A clip rather than hidden: a value is no scroll container, so the
+   focus on a control it cuts does not scroll it aside. */
+.ui-data-grid-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	margin: calc(-1 * var(--ui-data-grid-focus-room));
+	padding: var(--ui-data-grid-focus-room);
+	overflow: clip;
+	color: var(--ui-color-base-2);
+}
+
+/* The colour fades only as a save starts and ends (GridCell.isFading): a transition kept at all times starts
+   on every cell whenever the colours change, as on a switch of the theme, and restyles them for its length. */
+.ui-data-grid-cell.--fading {
+	transition: color 150ms ease;
+}
+
+.ui-data-grid-cell.--right {
+	justify-content: flex-end;
+	font-variant-numeric: tabular-nums;
+}
+
+.ui-data-grid-cell.--center {
+	justify-content: center;
+}
+
+.ui-data-grid-cell.--saving {
+	color: var(--ui-color-base-4);
+}
+
+.ui-data-grid-cell__text {
+	display: block;
+	min-width: 0;
+}
+
+/* A text of ui.system.typography paints itself; the value takes the colour of its cell, muted while saved. */
+.ui-data-grid-cell .ui-data-grid-cell__text {
+	color: inherit;
+}
+
+/* The sign of the currency is quieter than the amount. */
+.ui-data-grid-cell__currency {
+	color: var(--ui-color-base-3);
+}
+
+.ui-data-grid-cell.--saving .ui-data-grid-cell__currency {
+	color: inherit;
+}
+
+.ui-data-grid-cell__link {
+	color: inherit;
+	text-decoration: none;
+}
+
+.ui-data-grid-cell__link:hover {
+	color: var(--ui-color-accent-main-link);
+}
+
+/* A link leading to an item is in the colour of a link at all times, as the name of an item is; a mail
+   and a phone keep the colour of the values until hovered, and so does a quieter link of a list, such as
+   the company under the contact of a client. */
+.ui-data-grid-cell.--link .ui-data-grid-cell__link[href] {
+	color: var(--ui-color-accent-main-link);
+}
+
+.ui-data-grid-cell .ui-data-grid-cell__link.--secondary:not(:hover) {
+	color: var(--ui-color-base-3);
+}
+
+/* The picture of what a link leads to, as large and round as the photo of a person in a cell. It takes
+   the height of a line of text and reaches into the paddings of the cell, so the row stays as high as
+   the rows without pictures; the cell clips its value only at the sides then. */
+.ui-data-grid-cell__image {
+	flex: none;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	margin-block: calc((var(--ui-data-grid-text-line-height) - var(--ui-size-xl)) / 2);
+	border-radius: var(--ui-border-radius-circle);
+	object-fit: cover;
+}
+
+.ui-data-grid-cell.--with-image {
+	overflow: clip visible;
+}
+
+/* A label shrinks to the cell and ends in an ellipsis of its own rather than being cut. */
+/* A list of values keeps to one line and cuts what does not fit; with lines of its own it wraps
+   into them, or stacks a line per link as the client of a deal does. It keeps the room of the focus
+   rings of its links and labels, as the value does. */
+.ui-data-grid-cell__items {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+	margin: calc(-1 * var(--ui-data-grid-focus-room));
+	padding: var(--ui-data-grid-focus-room);
+	overflow: clip;
+}
+
+/* The lines of a wrapped cell hold rows of labels, 20px each, the height of the tallest of them; a row
+   that would not fit in full is left out by vFitItems and counted on the last one. */
+.ui-data-grid-cell__items.--wrap {
+	--ui-data-grid-item-row: var(--ui-size-lg);
+
+	/* The whole width of the cell, whatever is shown: vFitItems lays the items out again when the width
+	   changes, and a box shrinking to the items it keeps would start it over and over. */
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	row-gap: var(--ui-space-stack-3xs);
+	max-height: calc(
+		var(--ui-data-grid-lines, 2) * var(--ui-data-grid-item-row)
+		+ (var(--ui-data-grid-lines, 2) - 1) * var(--ui-space-stack-3xs)
+	);
+}
+
+.ui-data-grid-cell__items.--wrap > .ui-data-grid-cell__more {
+	display: inline-flex;
+	align-items: center;
+	height: var(--ui-data-grid-item-row);
+}
+
+.ui-data-grid-cell__items.--stacked {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0;
+}
+
+.ui-data-grid-cell__item {
+	display: flex;
+	align-items: baseline;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+	max-width: 100%;
+}
+
+.ui-data-grid-cell__more {
+	flex: none;
+	color: var(--ui-color-base-3);
+}
+
+.ui-data-grid-cell__enum {
+	display: inline-flex;
+	flex: 0 1 auto;
+	min-width: 0;
+	border-radius: var(--ui-border-radius-pill);
+}
+
+/* A chip of a list or a tag keeps its width, so the items that do not fit go to the count of the rest; one wider
+   than the whole cell takes the cell and cuts its text with an ellipsis, the hint of the item shows it whole. */
+.ui-data-grid-cell__enum,
+.ui-data-grid-cell__items.--tags > .ui-chip {
+	flex: none;
+	max-width: 100%;
+}
+
+.ui-data-grid-cell__enum > .ui-chip {
+	max-width: 100%;
+}
+
+/* An item filtering by itself takes the focus in place of its chip, and rings round as the chip is. */
+.ui-data-grid-cell__enum:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+}
+
+/* The items of a list and the tags are chips s, 8 apart, so a row of them is 24: the lines of the cell hold as
+   many whole rows as fit their height, and the rows of the grid keep one height. */
+.ui-data-grid-cell__items:is(.--chips, .--tags) {
+	column-gap: var(--ui-space-inline-xs);
+}
+
+.ui-data-grid-cell__items:is(.--chips, .--tags).--wrap {
+	--ui-data-grid-item-row: var(--ui-size-xl);
+
+	max-height: calc(var(--ui-data-grid-lines, 2) * var(--ui-data-grid-text-line-height));
+}
+
+/* A cell of several lines keeps their height with any text, under a popup editor too: the rows of a
+   grid are one height, which the feed counts on, as the row heights of spreadsheets are. */
+.ui-data-grid-table__cell.--multiline > .ui-data-grid-cell,
+.ui-data-grid-table__cell.--multiline > .ui-data-grid-body-row__content,
+.ui-data-grid-table__cell.--multiline > .ui-data-grid-cell-editor > .ui-data-grid-cell {
+	min-height: calc(var(--ui-data-grid-lines, 2) * var(--ui-data-grid-text-line-height));
+}
+
+.ui-data-grid-cell__text.--clamp {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--ui-data-grid-lines, 2);
+	white-space: normal;
+}
+
+.ui-data-grid-cell .--filter {
+	cursor: pointer;
+}

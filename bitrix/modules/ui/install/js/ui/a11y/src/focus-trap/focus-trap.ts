@@ -1,4 +1,4 @@
-import { Dom, Event, Type, Text, type RegistryEventListener } from 'main.core';
+import { Browser, Dom, Event, Type, Text, type RegistryEventListener } from 'main.core';
 
 import { FocusMonitor } from '../focus-monitor/focus-monitor';
 import { FocusNavigator, type FocusNavigatorOptions } from '../focus-navigator/focus-navigator';
@@ -17,6 +17,14 @@ type OutsideIsolationOwnership = {
 };
 
 const outsideIsolationOwnership = new WeakMap<HTMLElement, OutsideIsolationOwnership>();
+
+type FrameRecomposition = {
+	pendingReleases: number,
+	hadStyleAttribute: boolean,
+	willChange: string,
+};
+
+const frameRecompositions = new WeakMap<HTMLElement, FrameRecomposition>();
 
 /**
  * @memberof BX.UI.Accessibility
@@ -712,6 +720,49 @@ export class FocusTrap
 		if (!ownership.wasInert)
 		{
 			element.removeAttribute('inert');
+			this.#recompositeFrames(element);
+		}
+	}
+
+	// Chromium does not scroll an iframe by the wheel after inert leaves its ancestor until the iframe
+	// is composited anew. A layer of its own, kept through two painted frames, makes that happen.
+	#recompositeFrames(element: HTMLElement): void
+	{
+		if (!Browser.isChrome())
+		{
+			return;
+		}
+
+		const frames = element.tagName === 'IFRAME' ? [element] : [...element.querySelectorAll<HTMLElement>('iframe')];
+		for (const frame of frames)
+		{
+			const recomposition = frameRecompositions.get(frame) ?? {
+				pendingReleases: 0,
+				hadStyleAttribute: frame.hasAttribute('style'),
+				// eslint-disable-next-line @bitrix24/bitrix24-rules/no-style -- Dom.style reads the computed value
+				willChange: frame.style.willChange,
+			};
+
+			recomposition.pendingReleases++;
+			frameRecompositions.set(frame, recomposition);
+			Dom.style(frame, 'willChange', 'transform');
+
+			requestAnimationFrame(() => {
+				requestAnimationFrame(() => {
+					recomposition.pendingReleases--;
+					if (recomposition.pendingReleases > 0)
+					{
+						return;
+					}
+
+					frameRecompositions.delete(frame);
+					Dom.style(frame, 'willChange', recomposition.willChange);
+					if (!recomposition.hadStyleAttribute && frame.getAttribute('style') === '')
+					{
+						frame.removeAttribute('style');
+					}
+				});
+			});
 		}
 	}
 

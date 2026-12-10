@@ -31,8 +31,33 @@ const Event = Object.freeze({
 	TimeEntryCreate: 'time_entry_create',
 	DescriptionEdit: 'description_edit',
 	DescriptionExpand: 'description_expand',
+	LinkTaskCreate: 'link_task_create',
+	LinkTaskClick: 'link_task_click',
+	LinkRemove: 'link_remove',
 	CloseSuggestBanner: 'close_suggest_banner',
 	ClickSuggestBanner: 'click_suggest_banner',
+	SaveAsTemplate: 'save_as_template',
+	AddToFavourite: 'add_to_favourite',
+	OpenSection: 'open_section',
+	WindowTaskForm: 'window_task_form',
+	SoundState: 'sound_state',
+	CopyLink: 'copy_link',
+	CopyClickCreate: 'copy_click_create',
+	OpenMarket: 'open_market',
+	StopViewing: 'stop_viewing',
+	CheckListAdd: 'checklist_add',
+	AttachFileAnalytics: 'attach_file_analytics',
+	FlowLink: 'flow_link',
+	TagAdd: 'tag_add',
+	ReminderAdd: 'reminder_add',
+	CrmLink: 'crm_link',
+	ParentLinked: 'parent_linked',
+	SubTaskLinked: 'subtask_linked',
+	RelatedLink: 'related_link',
+	GanttAdd: 'gantt_add',
+	TimelinePlanning: 'timeline_planning',
+	TimeTrackingEnable: 'time_tracking_enable',
+	RecurringSet: 'recurring_set',
 });
 
 const Type = Object.freeze({
@@ -41,6 +66,7 @@ const Type = Object.freeze({
 	Auto: 'auto',
 	Manual: 'manual',
 	Notification: 'notification',
+	ChatTask: 'chat_task',
 });
 
 const Section = Object.freeze({
@@ -56,12 +82,14 @@ const TaskState = Object.freeze({
 const SubSection = Object.freeze({
 	FullTaskForm: 'full_task_form',
 	TaskCard: 'task_card',
+	ChatTaskCard: 'chat_task_card',
 	Chat: 'chat',
 	TemplatesCard: 'templates_card',
 	MyFiles: 'my_files',
 	Bitrix24Files: 'bitrix24_files',
 	List: 'list',
 	Deadline: 'deadline',
+	Automation: 'automation',
 });
 
 const Element = Object.freeze({
@@ -91,9 +119,25 @@ const Element = Object.freeze({
 	ViewerButton: 'viewer_button',
 	AddResult: 'add_result',
 	ChatContextMenu: 'chat_context_menu',
+	CheckListItemPanel: 'checklist_item_panel',
+	CheckListItemChip: 'checklist_item_chip',
+	TaskLink: 'task_link',
 	Deadline: 'deadline',
 	Executor: 'executor',
 	Refresh: 'refresh',
+	CheckListAddButton: 'checklist_add_button',
+	AttachButton: 'attach_button',
+	FlowLinkButton: 'flow_link_button',
+	TagAddButton: 'tag_add_button',
+	ReminderAddButton: 'reminder_add_button',
+	CrmLinkButton: 'crm_link_button',
+	ParentLinkButton: 'parent_link_button',
+	SubTaskLinkButton: 'subtask_link_button',
+	RelatedLinkButton: 'related_link_button',
+	GanttAddedButton: 'gantt_added_button',
+	TimelinePlanningButton: 'timeline_planning_button',
+	TimeTrackingEnableButton: 'time_tracking_enable_button',
+	RecurringSetButton: 'recurring_set_button',
 });
 
 const Status = Object.freeze({
@@ -117,6 +161,8 @@ const Params = Object.freeze({
 	IsDemo: (isDemo: string): string => `isDemo_${isDemo ? 'Y' : 'N'}`,
 	FilterEnabled: (enabled: string): string => `filter_${enabled ? 'on' : 'off'}`,
 	TaskId: (taskId: number): string => `taskId_${taskId}`,
+	ProjectId: (projectId: number): string => `projectId_${projectId}`,
+	ItemId: (itemId: number): string => `itemId_${itemId}`,
 });
 
 export const Analytics = Object.freeze({

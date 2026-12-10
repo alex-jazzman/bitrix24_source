@@ -1,0 +1,102 @@
+/* Button reset: the cell became a button, so it takes back the full width and the plain look of the
+   block it used to be. */
+.bx-im-sidebar-thread-item__container {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-sm);
+	width: 100%;
+	margin: 0;
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	border: none;
+	font: inherit;
+	text-align: inherit;
+	color: inherit;
+	background: none;
+	flex-shrink: 0;
+	cursor: pointer;
+	transition: background-color 200ms ease;
+}
+
+.bx-im-sidebar-thread-item__container:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+}
+
+.bx-im-sidebar-thread-item__container:hover {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+/* BIcon paints the glyph through a mask and reads its colour from this variable: a plain `color`
+   on the tile would never reach it, and the unread tile would keep a dark glyph on its green. */
+.bx-im-sidebar-thread-item__icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 44px;
+	height: 44px;
+	border-radius: var(--ui-border-radius-lg);
+	background-color: var(--ui-color-bg-content-secondary);
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.bx-im-sidebar-thread-item__icon.--unread {
+	background-color: var(--ui-color-accent-soft-green-3);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-success);
+}
+
+.bx-im-sidebar-thread-item__content {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+/* The main line of the cell: the text of the message the thread hangs on, dark and dense, two lines
+   at most. */
+.bx-im-sidebar-thread-item__title {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	font: var(--im-font-size-sm)/var(--im-font-line-height-md) var(--im-font-family-system);
+	font-weight: var(--im-font-weight-semi-bold);
+	color: var(--ui-color-base-1);
+}
+
+/* The second line names who started the thread. The mockup puts the last reply here, and the list has
+   nowhere to take it from: the server sends the item without the text or the author of it. */
+.bx-im-sidebar-thread-item__preview {
+	display: block;
+	margin-top: var(--ui-space-stack-3xs);
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font: var(--im-font-size-sm)/var(--im-font-line-height-md) var(--im-font-family-system);
+	font-weight: var(--im-font-weight-normal);
+	color: var(--ui-color-base-4);
+}
+
+.bx-im-sidebar-thread-item__meta {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: var(--ui-space-stack-2xs);
+	flex-shrink: 0;
+}
+
+.bx-im-sidebar-thread-item__date {
+	white-space: nowrap;
+	font: var(--im-font-size-xs)/var(--im-font-line-height-2xs) var(--im-font-family-system);
+	font-weight: var(--im-font-weight-normal);
+	color: var(--ui-color-base-4);
+}
+
+.bx-im-sidebar-thread-item__counter {
+	min-width: 20px;
+	padding: 0 var(--ui-space-inset-2xs2);
+	border-radius: var(--ui-border-radius-pill);
+	background-color: var(--ui-color-accent-main-success);
+	color: var(--ui-color-base-white-fixed);
+	text-align: center;
+	font: var(--im-font-size-3xs)/18px var(--im-font-family-system);
+	font-weight: var(--im-font-weight-semi-bold);
+}

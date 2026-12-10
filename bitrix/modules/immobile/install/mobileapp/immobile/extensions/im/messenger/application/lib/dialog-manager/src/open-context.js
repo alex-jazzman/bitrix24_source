@@ -12,6 +12,12 @@ jn.define('im/messenger/application/lib/dialog-manager/src/open-context', (requi
 	const STANDALONE_CHILD_TYPES = new Set([DialogType.tasksTask, DialogType.calendar]);
 
 	/**
+	 * relatedEntity.type of an integration whose related entity is a chat — the shape the
+	 * comments of a channel post are opened with.
+	 */
+	const PARENT_CHAT_ENTITY_TYPE = 'chat';
+
+	/**
 	 * @class DialogOpenContext
 	 *
 	 * Carries data a single openDialog invocation produces: dialog model, options,
@@ -23,6 +29,8 @@ jn.define('im/messenger/application/lib/dialog-manager/src/open-context', (requi
 	{
 		/** @type {Promise<boolean>|null} */
 		#isProjectOrChildOfProjectPromise = null;
+		/** @type {Promise<boolean>|null} */
+		#isChannelCommentPromise = null;
 		/** @type {(dialogId: string) => Promise<DialoguesModelState|null>} */
 		#loadDialogModel;
 
@@ -91,6 +99,62 @@ jn.define('im/messenger/application/lib/dialog-manager/src/open-context', (requi
 			const parentModel = await this.#loadDialogModel(parentDialogId);
 
 			return parentModel?.type === DialogType.collab;
+		}
+
+		/**
+		 * Resolves to true when the dialog being opened is the comment chat of a channel post.
+		 * The type of the options is enough on a cold open, when the model never loaded and the
+		 * chat is created by chatType alone. Memoized for symmetry with the other facts.
+		 *
+		 * @return {Promise<boolean>}
+		 */
+		isChannelComment()
+		{
+			this.#isChannelCommentPromise = this.#isChannelCommentPromise ?? this.#computeIsChannelComment();
+
+			return this.#isChannelCommentPromise;
+		}
+
+		/**
+		 * @return {Promise<boolean>}
+		 */
+		async #computeIsChannelComment()
+		{
+			return this.options.chatType === DialogType.comment || this.dialogModel?.type === DialogType.comment;
+		}
+
+		/**
+		 * The parent chat as the caller declared it in the options of the open. The model is not
+		 * a source here and the name says so: a caller that carries the parent with the call asks
+		 * for the parent to be raised, a caller that opens the same chat by its address alone
+		 * (a push, a deep link) does not, even though the model with its own parentChatId is
+		 * loaded by this point. When nothing is declared the fact is null.
+		 *
+		 * @return {number|null}
+		 */
+		parentChatIdFromOptions()
+		{
+			const relatedEntity = this.options.integrationSettings?.relatedEntity;
+			if (relatedEntity?.type !== PARENT_CHAT_ENTITY_TYPE)
+			{
+				return null;
+			}
+
+			const parentChatId = Number(relatedEntity.id);
+
+			return parentChatId > 0 ? parentChatId : null;
+		}
+
+		/**
+		 * The ready address of the parent, when the caller knows it. Nothing is derived here:
+		 * a consumer that needs an address falls back to the one built from
+		 * parentChatIdFromOptions().
+		 *
+		 * @return {string|null}
+		 */
+		parentDialogId()
+		{
+			return this.options.integrationSettings?.relatedEntity?.customData?.parentDialogId ?? null;
 		}
 	}
 

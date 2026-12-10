@@ -1,0 +1,195 @@
+.bizproc-task-node-fields {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.bizproc-task-node-fields__sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.bizproc-task-node-fields__hint {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-fields__card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-xs);
+	border: 1px solid var(--ui-color-divider-less);
+	border-radius: var(--ui-border-radius-md);
+}
+
+.bizproc-task-node-fields__row {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-task-node-fields__option-row {
+	align-items: flex-start;
+}
+
+.bizproc-task-node-fields__option-row .bizproc-task-node-fields__action {
+	margin-top: 3px;
+}
+
+.bizproc-task-node-fields__title {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+.bizproc-task-node-fields__option .ui-system-input-label.--error {
+	position: static;
+	max-width: 100%;
+	overflow: visible;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.bizproc-task-node-fields__type {
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.bizproc-task-node-fields__label {
+	color: var(--ui-color-base-3);
+}
+
+/* The class also names the caption of the requirement matrix, which switches nothing on its own. */
+label.bizproc-task-node-fields__label {
+	cursor: pointer;
+}
+
+.bizproc-task-node-fields__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+}
+
+.bizproc-task-node-fields__action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-inset-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-task-node-fields__action:hover {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-task-node-fields__action.--disabled {
+	color: var(--ui-color-base-4);
+	pointer-events: none;
+}
+
+.bizproc-task-node-fields__checkbox {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	color: var(--ui-color-base-2);
+	white-space: nowrap;
+}
+
+/* The caption switches the box it names, so it answers the pointer the same way. */
+.bizproc-task-node-fields__checkbox-label {
+	cursor: pointer;
+}
+
+/* Options of a list and the link to another list: both belong to the type and go with it. */
+.bizproc-task-node-fields__options,
+.bizproc-task-node-fields__dependency {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	padding-top: var(--ui-space-inset-2xs);
+	border-top: 1px solid var(--ui-color-divider-less);
+}
+
+.bizproc-task-node-fields__error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.bizproc-task-node-fields__map {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+/* A row of the map is one value of the parent and the options it leaves the child. */
+.bizproc-task-node-fields__map-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-task-node-fields__map-title {
+	flex-basis: 100%;
+	color: var(--ui-color-base-2);
+}
+
+.bizproc-task-node-fields__map-more {
+	align-self: flex-start;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+}
+
+.bizproc-task-node-fields__map-more:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+/* The matrix belongs to the field, not to the button: one answer needs it, another does not. */
+.bizproc-task-node-fields__matrix {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	padding-top: var(--ui-space-inset-2xs);
+	border-top: 1px solid var(--ui-color-divider-less);
+}
+
+.bizproc-task-node-fields__add {
+	display: flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+	transition: background-color 200ms ease;
+}
+
+.bizproc-task-node-fields__add:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-task-node-fields__add.--disabled {
+	color: var(--ui-color-base-4);
+	cursor: default;
+}

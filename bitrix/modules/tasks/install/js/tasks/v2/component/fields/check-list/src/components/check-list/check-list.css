@@ -1,6 +1,13 @@
 .tasks-check-list-wrapper {
-	/* Shared by the row marker and the toolbar toggle, which live in different subtrees. */
-	--tasks-check-list-important-icon-color: radial-gradient(100.66% 100.66% at 50% 100.66%, var(--ui-color-accent-main-warning) 0%, var(--ui-color-accent-main-alert) 67.91%);
+	/* Colour roles of the checklist. Each own surface declares them again, so that they resolve in its context. */
+	--tasks-check-list-secondary-text-color: var(--ui-color-base-2);
+	--tasks-check-list-text-color: var(--ui-color-base-1);
+	--tasks-check-list-completed-text-color: var(--ui-color-base-2);
+	--tasks-check-list-link-color: var(--ui-color-accent-main-link);
+	--tasks-check-list-action-icon-color: var(--ui-color-base-2);
+	/* The former warm flame; its pale bottom stop is replaced by the darker orange, so every part of the shape
+	   keeps 3:1 on the white plate. */
+	--tasks-check-list-important-icon-color: radial-gradient(100.66% 100.66% at 50% 100.66%, var(--ui-color-accent-soft-element-orange) 0%, var(--ui-color-accent-main-alert) 67.91%);
 
 	position: relative;
 	width: 100%;
@@ -65,6 +72,13 @@
 	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
 }
 
+@container tasks-card (max-width: 520px) {
+	.tasks-check-list-footer {
+		flex-wrap: wrap;
+		row-gap: var(--ui-space-stack-xs);
+	}
+}
+
 .tasks-check-list-close-icon {
 	appearance: none;
 	-webkit-appearance: none;
@@ -93,12 +107,8 @@
 	right: 20px;
 }
 
-.tasks-check-list-close-icon .ui-icon-set {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
-}
-
-.tasks-check-list-close-icon:hover .ui-icon-set {
-	--ui-icon-set__icon-color: var(--ui-color-base-3);
+.tasks-check-list-close-icon:hover {
+	--tasks-check-list-action-icon-color: var(--ui-color-base-1);
 }
 
 .tasks-check-list-close-icon:focus-visible {
@@ -180,19 +190,4 @@
 	opacity: 0;
 	height: 0;
 	margin-bottom: 0 !important;
-}
-
-.tasks-check-list-close-icon {
-	appearance: none;
-	-webkit-appearance: none;
-	background: none;
-	border: none;
-	padding: 0;
-	color: inherit;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 24px;
-	height: 24px;
-	line-height: 0;
 }

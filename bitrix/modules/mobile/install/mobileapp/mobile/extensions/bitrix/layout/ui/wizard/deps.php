@@ -8,5 +8,6 @@ return [
 		'layout/ui/wizard/step-layout',
 		'tokens',
 		'type',
+		'utils/uuid',
 	],
 ];

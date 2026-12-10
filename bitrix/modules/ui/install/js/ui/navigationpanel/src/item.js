@@ -106,6 +106,8 @@ export default class NavigationItem
 		const title = Tag.render`
 			<span class="ui-nav-panel__item-title">${this.getTitle()}</span>
 		`;
+		// the shown text feeds the CSS width reserve for the bold selected state
+		title.dataset.title = title.textContent;
 
 		if (this.#isLink())
 		{

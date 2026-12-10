@@ -5,6 +5,24 @@ this.BX = this.BX || {};
 
 	const POPUP_ANGLE_HALF_WIDTH = 17;
 	const SCROLLABLE_OVERFLOW_VALUES = new Set(['auto', 'scroll', 'overlay']);
+	let instanceCounter = 0;
+	const cursorPositions = new WeakMap();
+	const trackCursor = ownerDocument => {
+		if (cursorPositions.has(ownerDocument)) {
+			return;
+		}
+		cursorPositions.set(ownerDocument, {
+			x: 0,
+			y: 0
+		});
+		main_core.Event.bind(ownerDocument, 'mousemove', e => {
+			cursorPositions.set(ownerDocument, {
+				x: e.x,
+				y: e.y
+			});
+		});
+	};
+	const hasText = text => main_core.Type.isString(text) && text.trim() !== '';
 	const isHovered = (cursorPosition, element) => {
 		const rect = element.getBoundingClientRect();
 		const xMin = rect.x;
@@ -26,8 +44,6 @@ this.BX = this.BX || {};
 		const popupRect = popupContainer.getBoundingClientRect();
 		return anchorRect.width ? anchorRect.left + anchorRect.width / 2 - popupRect.left - POPUP_ANGLE_HALF_WIDTH : false;
 	};
-
-	// the arrow must stay on the straight segment of the popup edge, between the rounded corners
 	const getAngleOffsetRange = (popupContainer, angleElement, anglePosition) => {
 		const styles = getComputedStyle(popupContainer);
 		const isBottom = anglePosition === 'bottom';
@@ -40,14 +56,12 @@ this.BX = this.BX || {};
 			max: Math.max(max, leftRadius)
 		};
 	};
-
-	// shifts the popup horizontally, but keeps it inside the viewport; returns the applied shift
 	const shiftPopupHorizontally = (popupContainer, desiredShift) => {
 		const popupRect = popupContainer.getBoundingClientRect();
 		const viewportWidth = popupContainer.ownerDocument.documentElement.clientWidth;
 		const shift = desiredShift > 0 ? Math.min(desiredShift, Math.max(0, viewportWidth - popupRect.right)) : Math.max(desiredShift, Math.min(0, -popupRect.left));
 		if (shift !== 0) {
-			const popupLeft = parseFloat(main_core.Dom.style(popupContainer, 'left')) || 0;
+			const popupLeft = parseFloat(String(main_core.Dom.style(popupContainer, 'left'))) || 0;
 			main_core.Dom.style(popupContainer, 'left', `${popupLeft + shift}px`);
 		}
 		return shift;
@@ -59,6 +73,7 @@ this.BX = this.BX || {};
 		return SCROLLABLE_OVERFLOW_VALUES.has(overflowY) && element.scrollHeight > element.clientHeight;
 	};
 	class Manager {
+		id;
 		attributeName = 'data-hint';
 		attributeHtmlName = 'data-hint-html';
 		attributeInitName = 'data-hint-init';
@@ -69,19 +84,21 @@ this.BX = this.BX || {};
 		#classNamePopup = 'ui-hint-popup';
 		#classNamePopupInteractivity = 'ui-hint-popup-interactivity';
 		#attributeSizeName = 'data-hint-size';
-		#popup = null;
-		#content = null;
-		#popupParameters = null;
-		#ownerDocument = null;
-		#cursorPosition = {
-			x: 0,
-			y: 0
-		};
+		popup = null;
+		content = null;
+		popupParameters = null;
+		ownerDocument = null;
+		#popupAnchor = null;
+		#isExternalPopup = false;
+		#isShownByHint = false;
+		#leaveBoundPopups = new WeakSet();
+		#pendingHideTimeout = null;
 		#attributeIconName = 'data-hint-icon';
 		#defaultIcon = ui_iconSet_api_core.Main.HELP;
 		#iconResolver = null;
 		constructor(params = {}) {
-			this.id = params.id || `ui-hint-popup-${Date.now()}`;
+			instanceCounter++;
+			this.id = params.id || `ui-hint-popup-${Date.now()}-${instanceCounter}`;
 			if (params.attributeName) {
 				this.attributeName = params.attributeName;
 			}
@@ -98,16 +115,17 @@ this.BX = this.BX || {};
 				if (!main_core.Type.isDomNode(params.content)) {
 					throw new Error('Parameter `content` should be a DOM Node.');
 				}
-				this.#content = params.content;
+				this.content = params.content;
 			}
 			if (params.popup) {
 				if (!(params.popup instanceof main_popup.Popup)) {
 					throw new TypeError('Parameter `popup` should be an instance of Popup.');
 				}
-				this.#popup = params.popup;
+				this.popup = params.popup;
+				this.#isExternalPopup = true;
 			}
 			if (params.popupParameters) {
-				this.#popupParameters = params.popupParameters;
+				this.popupParameters = params.popupParameters;
 			}
 			if (params.icon) {
 				this.#defaultIcon = params.icon;
@@ -166,16 +184,23 @@ this.BX = this.BX || {};
 			this.#initOwnerDocument(element);
 		}
 		#initOwnerDocument(element) {
-			if (element.ownerDocument === this.#ownerDocument) {
+			const ownerDocument = element.nodeType === Node.DOCUMENT_NODE ? element : element.ownerDocument;
+			if (!ownerDocument || ownerDocument === this.ownerDocument) {
 				return;
 			}
-			this.#ownerDocument = element.ownerDocument;
-			main_core.Event.bind(this.#ownerDocument, 'mousemove', e => {
-				this.#cursorPosition = {
-					x: e.x,
-					y: e.y
-				};
-			});
+			this.ownerDocument = ownerDocument;
+			trackCursor(ownerDocument);
+		}
+		get cursorPosition() {
+			return this.ownerDocument && cursorPositions.get(this.ownerDocument) || {
+				x: 0,
+				y: 0
+			};
+		}
+		set cursorPosition(position) {
+			if (this.ownerDocument) {
+				cursorPositions.set(this.ownerDocument, position);
+			}
 		}
 		createNode(text) {
 			const node = document.createElement('span');
@@ -189,7 +214,7 @@ this.BX = this.BX || {};
 			}
 			node.setAttribute(this.attributeInitName, 'y');
 			let text = node.getAttribute(this.attributeName);
-			if (!main_core.Type.isString(text) || text.trim() === '') {
+			if (!hasText(text)) {
 				return;
 			}
 			if (!node.hasAttribute(this.attributeHtmlName)) {
@@ -247,32 +272,73 @@ this.BX = this.BX || {};
 		}
 		#ensurePopup(anchorNode, centerPos) {
 			const targetContainer = this.#getTargetContainer(anchorNode);
-			if (this.#popup && (this.#popup.bindElement !== anchorNode || this.#popup.getTargetContainer() !== targetContainer)) {
-				this.#popup.destroy();
-				this.#popup = null;
+			if (!this.content) {
+				this.content = document.createElement('div');
+				main_core.Dom.addClass(this.content, this.classNameContent);
 			}
-			if (!this.#content) {
-				this.#content = document.createElement('div');
-				main_core.Dom.addClass(this.#content, this.classNameContent);
+			if (this.popup && this.popup.isDestroyed()) {
+				this.popup = null;
+				this.#popupAnchor = null;
+				this.#isExternalPopup = false;
 			}
-			if (!this.#popup) {
-				const popupParams = {
-					...this.#buildPopupParams(anchorNode, centerPos),
-					targetContainer
-				};
-				this.#popup = new main_popup.Popup(this.id, anchorNode, popupParams);
-				main_core.Event.bind(this.#popup.getPopupContainer(), 'mouseleave', () => this.hide(this.#popup.getPopupContainer()));
+			const popup = this.popup && this.#isExternalPopup ? this.#attachExternalPopup(this.popup, anchorNode, targetContainer) : this.#attachOwnPopup(anchorNode, centerPos, targetContainer);
+			this.#bindPopupLeave(popup);
+			this.#syncContent(popup);
+			return popup;
+		}
+		#attachOwnPopup(anchorNode, centerPos, targetContainer) {
+			if (this.popup && this.#popupAnchor === anchorNode && this.popup.getTargetContainer() === targetContainer) {
+				this.popup.setBindElement(anchorNode);
+				return this.popup;
 			}
+			this.popup?.destroy();
+			const popup = new main_popup.Popup(this.id, anchorNode, {
+				...this.#buildPopupParams(anchorNode, centerPos),
+				targetContainer
+			});
+			this.popup = popup;
+			this.#popupAnchor = anchorNode;
+			return popup;
+		}
+		#syncContent(popup) {
+			if (this.content && !popup.getPopupContainer().contains(this.content)) {
+				popup.setContent(this.content);
+			}
+		}
+		#attachExternalPopup(popup, anchorNode, targetContainer) {
+			if (this.#popupAnchor !== anchorNode) {
+				popup.setBindElement(anchorNode);
+			}
+			if (popup.getTargetContainer() !== targetContainer) {
+				popup.setTargetContainer(targetContainer);
+			}
+			this.#popupAnchor = anchorNode;
+			return popup;
+		}
+		#bindPopupLeave(popup) {
+			if (this.#leaveBoundPopups.has(popup)) {
+				return;
+			}
+			this.#leaveBoundPopups.add(popup);
+			main_core.Event.bind(popup.getPopupContainer(), 'mouseleave', () => {
+				if (popup === this.popup && this.#isShownByHint) {
+					this.hide(popup.getPopupContainer());
+				}
+			});
+			popup.subscribe('onClose', () => {
+				if (popup === this.popup) {
+					this.#isShownByHint = false;
+				}
+			});
 		}
 		#buildPopupParams(anchorNode, centerPos) {
-			const base = this.#applyBasePopupParams(this.#popupParameters, anchorNode);
+			const base = this.#applyBasePopupParams(this.popupParameters);
 			return this.#applyAnglePopupParams(base, anchorNode, centerPos);
 		}
-		#applyBasePopupParams(params, anchorNode) {
+		#applyBasePopupParams(params) {
 			return {
-				content: this.#content,
+				content: this.content ?? undefined,
 				className: this.#classNamePopup,
-				zIndex: 1000,
 				darkMode: true,
 				focusTrap: false,
 				animation: 'fading-slide',
@@ -293,44 +359,48 @@ this.BX = this.BX || {};
 						this.fixPopupAngle();
 					}
 				};
-			} else if (!result.angle) {
-				result.angle = {
-					offset: getCenteredAngleOffset(anchorNode)
+			} else if (main_core.Type.isNil(result.angle)) {
+				const offset = getCenteredAngleOffset(anchorNode);
+				result.angle = offset === false ? true : {
+					offset
 				};
 			}
 			return result;
 		}
 		fixPopupAngle(anchorNode) {
-			if (!this.#popup || !this.#popup.angle) {
+			const popup = this.popup;
+			const angleElement = popup ? this.#getAngleElement(popup) : null;
+			if (!popup || !angleElement) {
 				return;
 			}
-			const popupContainer = this.#popup.getPopupContainer();
-			if (!popupContainer) {
-				return;
-			}
+			const popupContainer = popup.getPopupContainer();
 			setTimeout(() => {
+				if (popup !== this.popup || popup.isDestroyed()) {
+					return;
+				}
+				const isBottomAngle = popup.isBottomAngle();
 				const popupWidth = popupContainer.offsetWidth;
 				let offset = anchorNode ? getCenteredAngleOffsetByPosition(anchorNode, popupContainer) : popupWidth ? popupWidth / 2 - POPUP_ANGLE_HALF_WIDTH : false;
 				if (offset !== false) {
-					const range = getAngleOffsetRange(popupContainer, this.#popup.angle.element, this.#popup.angle.position);
+					const range = getAngleOffsetRange(popupContainer, angleElement, isBottomAngle ? 'bottom' : 'top');
 					const clampedOffset = Math.min(Math.max(offset, range.min), range.max);
-
-					// keep the arrow pointed at the anchor: shift the popup instead of the arrow
 					const popupShift = anchorNode && clampedOffset !== offset ? shiftPopupHorizontally(popupContainer, offset - clampedOffset) : 0;
 					offset = Math.min(Math.max(offset - popupShift, range.min), range.max);
 				}
-				this.#popup.angle.offset = offset;
-				if (this.#popup.angle.position === 'bottom') {
-					main_core.Dom.style(this.#popup.angle.element, 'left', '0');
-					main_core.Dom.style(this.#popup.angle.element, 'marginLeft', offset === false ? '' : `${offset}px`);
+				if (isBottomAngle) {
+					main_core.Dom.style(angleElement, 'left', '0');
+					main_core.Dom.style(angleElement, 'marginLeft', offset === false ? '' : `${offset}px`);
 				} else {
-					main_core.Dom.style(this.#popup.angle.element, 'marginLeft', '0');
-					main_core.Dom.style(this.#popup.angle.element, 'left', offset === false ? '' : `${offset}px`);
+					main_core.Dom.style(angleElement, 'marginLeft', '0');
+					main_core.Dom.style(angleElement, 'left', offset === false ? '' : `${offset}px`);
 				}
 			}, 0);
 		}
-		#applyInteractivity(anchorNode) {
-			const popupContainer = this.#popup.getPopupContainer();
+		#getAngleElement(popup) {
+			return popup.getPopupContainer()?.querySelector(':scope > .popup-window-angly') ?? null;
+		}
+		#applyInteractivity(popup, anchorNode) {
+			const popupContainer = popup.getPopupContainer();
 			if (anchorNode.hasAttribute(this.attributeInteractivityName)) {
 				main_core.Dom.addClass(popupContainer, this.#classNamePopupInteractivity);
 			} else {
@@ -338,52 +408,71 @@ this.BX = this.BX || {};
 			}
 		}
 		#renderContent(html) {
-			this.#content.innerHTML = html;
+			if (this.content) {
+				this.content.innerHTML = html;
+			}
 		}
-		#fixCenterVisibility() {
-			const cont = this.#popup.getPopupContainer();
+		#fixCenterVisibility(popup) {
+			const cont = popup.getPopupContainer();
 			main_core.Dom.style(cont, 'visibility', 'hidden');
 			setTimeout(() => {
 				main_core.Dom.style(cont, 'visibility', '');
 			}, 10);
 		}
-		show(anchorNode, html, centerPos, checkAttribute = false) {
+		show(anchorNode, html, centerPos = false, checkAttribute = false) {
 			if (!this.#validateAnchor(anchorNode, checkAttribute)) {
 				return;
 			}
-			this.#ensurePopup(anchorNode, centerPos);
-			if (!this.#popup) {
+			const text = main_core.Type.isNumber(html) ? String(html) : html;
+			if (!hasText(text)) {
+				if (anchorNode === this.#popupAnchor) {
+					this.hide();
+				}
 				return;
 			}
-			this.#applyInteractivity(anchorNode);
-			this.#renderContent(html);
-			this.#popup.show();
+			this.#cancelPendingHide();
+			const popup = this.#ensurePopup(anchorNode, centerPos);
+			this.#applyInteractivity(popup, anchorNode);
+			this.#renderContent(text);
+			if (popup.isShown()) {
+				popup.adjustPosition();
+			}
+			popup.show();
+			this.#isShownByHint = true;
 			if (centerPos) {
-				this.#fixCenterVisibility();
+				this.#fixCenterVisibility(popup);
 			} else {
 				this.fixPopupAngle(anchorNode);
 			}
 		}
 		hide(anchorNode) {
-			if (!this.#popup) {
+			if (!this.popup) {
 				return;
 			}
+			this.#cancelPendingHide();
 			if (anchorNode && anchorNode.hasAttribute(this.attributeInteractivityName)) {
-				setTimeout(() => {
-					if (this.#popup && !isHovered(this.#cursorPosition, this.#popup.getPopupContainer())) {
-						this.#popup.close();
+				this.#pendingHideTimeout = setTimeout(() => {
+					this.#pendingHideTimeout = null;
+					if (this.popup && !this.popup.isDestroyed() && !isHovered(this.cursorPosition, this.popup.getPopupContainer())) {
+						this.popup.close();
 					}
 				}, 100);
 			} else {
-				this.#popup.close();
+				this.popup.close();
+			}
+		}
+		#cancelPendingHide() {
+			if (this.#pendingHideTimeout !== null) {
+				clearTimeout(this.#pendingHideTimeout);
+				this.#pendingHideTimeout = null;
 			}
 		}
 	}
 
-	const HintManager = new Manager();
-	HintManager.initPage();
+	const hintManager = new Manager();
+	hintManager.initPage();
 
-	exports.Hint = HintManager;
+	exports.Hint = hintManager;
 
 })(this.BX.UI = this.BX.UI || {}, BX, BX.Main, BX.UI.IconSet);
 //# sourceMappingURL=ui.hint.bundle.js.map

@@ -1,32 +1,7 @@
+import { Runtime, Type } from 'main.core';
 import { lowlight } from 'lowlight/lib/core';
-import bash from 'highlight.js/lib/languages/bash';
-import c from 'highlight.js/lib/languages/c';
-import cpp from 'highlight.js/lib/languages/cpp';
-import csharp from 'highlight.js/lib/languages/csharp';
-import css from 'highlight.js/lib/languages/css';
-import diff from 'highlight.js/lib/languages/diff';
-import go from 'highlight.js/lib/languages/go';
-import ini from 'highlight.js/lib/languages/ini';
-import java from 'highlight.js/lib/languages/java';
-import javascript from 'highlight.js/lib/languages/javascript';
-import json from 'highlight.js/lib/languages/json';
-import kotlin from 'highlight.js/lib/languages/kotlin';
-import less from 'highlight.js/lib/languages/less';
-import lua from 'highlight.js/lib/languages/lua';
-import makefile from 'highlight.js/lib/languages/makefile';
-import markdown from 'highlight.js/lib/languages/markdown';
-import perl from 'highlight.js/lib/languages/perl';
-import php from 'highlight.js/lib/languages/php';
-import plaintext from 'highlight.js/lib/languages/plaintext';
-import python from 'highlight.js/lib/languages/python';
-import ruby from 'highlight.js/lib/languages/ruby';
-import rust from 'highlight.js/lib/languages/rust';
-import scss from 'highlight.js/lib/languages/scss';
-import shell from 'highlight.js/lib/languages/shell';
-import sql from 'highlight.js/lib/languages/sql';
-import swift from 'highlight.js/lib/languages/swift';
-import xml from 'highlight.js/lib/languages/xml';
-import yaml from 'highlight.js/lib/languages/yaml';
+
+const GRAMMARS_EXTENSION = 'note.editor.internal.lib.code-highlight';
 
 export const DEFAULT_LANGUAGE = 'plaintext';
 export const MERMAID_LANGUAGE = 'mermaid';
@@ -38,42 +13,131 @@ export const MERMAID_LANGUAGE = 'mermaid';
 // showing the raw text.
 const mermaidSource = () => ({ name: 'Mermaid', disableAutodetect: true, contains: [] });
 
+// The grammars of these languages, all but mermaid, come from GRAMMARS_EXTENSION when a code block is first shown.
 const LANGUAGES = {
-	plaintext: { def: plaintext, label: 'Plain text' },
-	bash: { def: bash, label: 'Bash' },
-	c: { def: c, label: 'C' },
-	cpp: { def: cpp, label: 'C++' },
-	csharp: { def: csharp, label: 'C#' },
-	css: { def: css, label: 'CSS' },
-	diff: { def: diff, label: 'Diff' },
-	go: { def: go, label: 'Go' },
-	ini: { def: ini, label: 'INI' },
-	java: { def: java, label: 'Java' },
-	javascript: { def: javascript, label: 'JavaScript' },
-	json: { def: json, label: 'JSON' },
-	kotlin: { def: kotlin, label: 'Kotlin' },
-	less: { def: less, label: 'Less' },
-	lua: { def: lua, label: 'Lua' },
-	makefile: { def: makefile, label: 'Makefile' },
-	markdown: { def: markdown, label: 'Markdown' },
-	[MERMAID_LANGUAGE]: { def: mermaidSource, label: 'Mermaid' },
-	perl: { def: perl, label: 'Perl' },
-	php: { def: php, label: 'PHP' },
-	python: { def: python, label: 'Python' },
-	ruby: { def: ruby, label: 'Ruby' },
-	rust: { def: rust, label: 'Rust' },
-	scss: { def: scss, label: 'SCSS' },
-	shell: { def: shell, label: 'Shell' },
-	sql: { def: sql, label: 'SQL' },
-	swift: { def: swift, label: 'Swift' },
-	xml: { def: xml, label: 'XML' },
-	yaml: { def: yaml, label: 'YAML' },
+	plaintext: { label: 'Plain text' },
+	bash: { label: 'Bash' },
+	c: { label: 'C' },
+	cpp: { label: 'C++' },
+	csharp: { label: 'C#' },
+	css: { label: 'CSS' },
+	diff: { label: 'Diff' },
+	go: { label: 'Go' },
+	ini: { label: 'INI' },
+	java: { label: 'Java' },
+	javascript: { label: 'JavaScript' },
+	json: { label: 'JSON' },
+	kotlin: { label: 'Kotlin' },
+	less: { label: 'Less' },
+	lua: { label: 'Lua' },
+	makefile: { label: 'Makefile' },
+	markdown: { label: 'Markdown' },
+	[MERMAID_LANGUAGE]: { label: 'Mermaid' },
+	perl: { label: 'Perl' },
+	php: { label: 'PHP' },
+	python: { label: 'Python' },
+	ruby: { label: 'Ruby' },
+	rust: { label: 'Rust' },
+	scss: { label: 'SCSS' },
+	shell: { label: 'Shell' },
+	sql: { label: 'SQL' },
+	swift: { label: 'Swift' },
+	xml: { label: 'XML' },
+	yaml: { label: 'YAML' },
 };
 
-for (const [id, { def }] of Object.entries(LANGUAGES))
+lowlight.registerLanguage(MERMAID_LANGUAGE, mermaidSource);
+
+let grammarsLoaded = false;
+let grammarsPromise: Promise<void> | null = null;
+const grammarsLoadedListeners: Set<() => void> = new Set();
+
+function notifyGrammarsLoaded(): void
 {
-	lowlight.registerLanguage(id, def);
+	const listeners = [...grammarsLoadedListeners];
+	grammarsLoadedListeners.clear();
+	listeners.forEach((listener) => {
+		try
+		{
+			listener();
+		}
+		catch (error)
+		{
+			console.error('note.editor: a grammars listener failed', error);
+		}
+	});
 }
+
+function loadGrammars(): Promise<void>
+{
+	// `loadExtension` hands back the merged namespace of the extensions it was asked for.
+	return Runtime.loadExtension(GRAMMARS_EXTENSION).then((exports: Object) => {
+		if (!Type.isFunction(exports?.registerGrammars))
+		{
+			throw new TypeError(`${GRAMMARS_EXTENSION} extension API is not available`);
+		}
+
+		exports.registerGrammars(lowlight);
+		grammarsLoaded = true;
+		notifyGrammarsLoaded();
+	});
+}
+
+/**
+ * The grammars of the code languages, loaded once for every code block that asks for them.
+ * A failed load is dropped instead of kept: the next block asks again.
+ */
+export function ensureGrammars(): Promise<void>
+{
+	if (grammarsPromise === null)
+	{
+		grammarsPromise = loadGrammars().catch((error: Error) => {
+			grammarsPromise = null;
+
+			throw error;
+		});
+	}
+
+	return grammarsPromise;
+}
+
+export function areGrammarsLoaded(): boolean
+{
+	return grammarsLoaded;
+}
+
+// Called once the grammars are registered, whichever load brought them. A page that never shows code never
+// loads them, so a listener that is not unsubscribed would hold its editor for the life of the page.
+export function onGrammarsLoaded(listener: () => void): () => void
+{
+	if (grammarsLoaded)
+	{
+		return () => {};
+	}
+
+	grammarsLoadedListeners.add(listener);
+
+	return () => {
+		grammarsLoadedListeners.delete(listener);
+	};
+}
+
+function plainTree(value: string): Object
+{
+	return { type: 'root', children: [{ type: 'text', value }] };
+}
+
+// What the code block plugin highlights with. Until the grammars are there a block is plain text: the plugin
+// would send a language it does not know yet to highlightAuto(), which guesses among whatever is registered.
+export const codeHighlighter = Object.freeze({
+	highlight: (language: string, value: string): Object => {
+		return grammarsLoaded ? lowlight.highlight(language, value) : plainTree(value);
+	},
+	highlightAuto: (value: string): Object => {
+		return grammarsLoaded ? lowlight.highlightAuto(value) : plainTree(value);
+	},
+	listLanguages: (): string[] => lowlight.listLanguages(),
+});
 
 // Default language goes first; the rest is alphabetical by label.
 export const SUPPORTED_LANGUAGES = [

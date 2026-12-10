@@ -22,27 +22,39 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 		#getCenteredAngleOffset(element) {
 			const elementRect = element.getBoundingClientRect();
 			const elementWidth = elementRect.width || element.offsetWidth;
-			return elementWidth ? main_popup.Popup.getOption('angleLeftOffset') - POPUP_ANGLE_HALF_WIDTH + elementWidth / 2 : false;
+			return elementWidth ? main_popup.Popup.getOption('angleLeftOffset') - POPUP_ANGLE_HALF_WIDTH + elementWidth / 2 : undefined;
+		}
+		#getAngle() {
+			return this.#popup?.angle ?? null;
 		}
 		#fixPopupAngle(element) {
-			if (!this.#popup?.angle) {
+			if (!this.#getAngle()) {
 				return;
 			}
-			const popupContainer = this.#popup.getPopupContainer();
+			const popupContainer = this.#popup?.getPopupContainer();
 			if (!popupContainer) {
 				return;
 			}
 			setTimeout(() => {
+				const angle = this.#getAngle();
+				if (!angle) {
+					return;
+				}
 				const elementRect = element.getBoundingClientRect();
 				const popupRect = popupContainer.getBoundingClientRect();
 				const offset = elementRect.width ? elementRect.left + elementRect.width / 2 - popupRect.left - POPUP_ANGLE_HALF_WIDTH : false;
-				this.#popup.angle.offset = offset;
-				if (this.#popup.angle.position === 'bottom') {
-					this.#popup.angle.element.style.left = '0';
-					this.#popup.angle.element.style.marginLeft = offset === false ? '' : `${offset}px`;
+				angle.offset = offset;
+				const offsetValue = offset === false ? '' : `${offset}px`;
+				if (angle.position === 'bottom') {
+					main_core.Dom.style(angle.element, {
+						left: '0',
+						marginLeft: offsetValue
+					});
 				} else {
-					this.#popup.angle.element.style.marginLeft = '0';
-					this.#popup.angle.element.style.left = offset === false ? '' : `${offset}px`;
+					main_core.Dom.style(angle.element, {
+						marginLeft: '0',
+						left: offsetValue
+					});
 				}
 			}, 0);
 		}
@@ -59,7 +71,7 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 				if (isScrollableY(parent)) {
 					const style = getComputedStyle(parent);
 					if (style.position === 'static') {
-						parent.style.position = 'relative';
+						main_core.Dom.style(parent, 'position', 'relative');
 					}
 					return parent;
 				}
@@ -69,12 +81,13 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 		}
 		show(element, params, onClose = null) {
 			this.hide(false);
-			const bindElement = this.#getBindElement(element, params);
-			const popupClassName = ['ui-hint-popup', params.interactivity ? 'ui-hint-popup-interactivity' : '', params.popupOptions?.className ?? ''].filter(Boolean).join(' ');
+			const options = main_core.Type.isString(params) ? {} : params;
+			const bindElement = this.#getBindElement(element, options);
+			const popupClassName = ['ui-hint-popup', options.interactivity ? 'ui-hint-popup-interactivity' : '', options.popupOptions?.className ?? ''].filter(Boolean).join(' ');
 			const popupOptions = {
 				id: `bx-vue-hint-${Date.now()}`,
 				bindOptions: {
-					position: params.position === 'top' ? 'top' : 'bottom'
+					position: options.position === 'top' ? 'top' : 'bottom'
 				},
 				content: main_core.Tag.render`
 				<span class='ui-hint-content'>${this.#getText(element, params)}</span>
@@ -86,22 +99,23 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 				focusTrap: false,
 				animation: 'fading',
 				angle: true,
-				...(params.popupOptions ?? null),
+				...(options.popupOptions ?? null),
 				className: popupClassName
 			};
 			popupOptions.bindElement = bindElement;
 			popupOptions.targetContainer ??= this.#getTargetContainer(bindElement);
-			popupOptions.angle = {
-				offset: this.#getCenteredAngleOffset(bindElement)
-			};
+			const angleOffset = this.#getCenteredAngleOffset(bindElement);
+			popupOptions.angle = main_core.Type.isNumber(angleOffset) ? {
+				offset: angleOffset
+			} : true;
 			this.#popup = new main_popup.Popup(popupOptions);
 			if (onClose) {
-				this.#popup.subscribe('onClose', onClose);
+				this.#popup.subscribeOnce('onClose', onClose);
 			}
 			this.#popup.show();
 			this.#fixPopupAngle(bindElement);
 			const popupContainer = this.#popup?.getPopupContainer();
-			if (params.interactivity && popupContainer) {
+			if (options.interactivity && popupContainer) {
 				main_core.Event.bind(popupContainer, 'mouseenter', () => {
 					this.#cursorOnPopup = true;
 				});
@@ -124,21 +138,13 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 			}
 		}
 		#getText(element, params) {
-			if (main_core.Type.isStringFilled(params) && main_core.Type.isUndefined(element.dataset.hintHtml)) {
-				return main_core.Text.encode(params);
+			if (main_core.Type.isString(params)) {
+				return main_core.Type.isUndefined(element.dataset.hintHtml) ? main_core.Text.encode(params) : params;
 			}
 			return params.html || main_core.Text.encode(params.text) || params;
 		}
 	}
 	const tooltip = new Tooltip();
-
-	/**
-	 * Hint Vue directive
-	 *
-	 * @package bitrix
-	 * @subpackage ui
-	 * @copyright 2001-2025 Bitrix
-	 */
 
 	const handlersMap = new WeakMap();
 	let activeElement = null;
@@ -167,6 +173,10 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 		if (binding && params) {
 			binding.params = params;
 			binding.state.params = params;
+			const isShown = activeElement === element || pendingElement === element;
+			if (isShown && !hasContent(getParams(params))) {
+				hideTooltip(element);
+			}
 			return;
 		}
 		if (binding) {
@@ -186,7 +196,7 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 				mouseleave: () => {
 					state.hovered = false;
 					if (!state.focused) {
-						hideTooltip(element, getParams(state.params).interactivity ?? false);
+						hideTooltip(element, hasInteractivity(getParams(state.params)));
 					}
 				},
 				focus: () => {
@@ -220,7 +230,7 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 		handlersMap.delete(element);
 	}
 	function scheduleTooltip(element, params) {
-		if (activeElement === element || pendingElement === element) {
+		if (activeElement === element || pendingElement === element || !hasContent(params)) {
 			return;
 		}
 		clearTimeouts();
@@ -229,7 +239,7 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 			if (pendingElement === element && handlersMap.has(element)) {
 				showTooltip(element, params);
 			}
-		}, params.timeout ?? 0);
+		}, (main_core.Type.isString(params) ? undefined : params.timeout) ?? 0);
 	}
 	function showTooltip(element, params) {
 		clearTimeouts();
@@ -251,12 +261,21 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 		tooltip.hide(isInteractive);
 	}
 	function clearTimeouts() {
-		clearTimeout(showTimeout);
+		clearTimeout(showTimeout ?? undefined);
 		showTimeout = null;
 		pendingElement = null;
 	}
 	function getParams(value) {
 		return main_core.Type.isFunction(value) ? value() : value;
+	}
+	function hasContent(params) {
+		if (main_core.Type.isString(params) || main_core.Type.isDomNode(params)) {
+			return Boolean(params);
+		}
+		return Boolean(params.text || params.html || params.popupOptions?.content);
+	}
+	function hasInteractivity(params) {
+		return !main_core.Type.isString(params) && Boolean(params.interactivity);
 	}
 
 	exports.hint = hint;

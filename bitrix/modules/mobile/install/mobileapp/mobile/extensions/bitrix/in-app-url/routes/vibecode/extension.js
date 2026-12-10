@@ -5,6 +5,7 @@ jn.define('in-app-url/routes/vibecode', (require, exports, module) => {
 	const { Loc } = require('loc');
 	const { requireLazy } = require('require-lazy');
 	const { openPortalPage } = require('in-app-url/portal-page');
+	const { VibeCodeAppSource } = require('vibecode/app-opener/source');
 
 	// The legacy web link of a VibeCode application (vibecodeconnector.Catalog.openAppPage): the keyboard
 	// button of the application chat and the chat entity link carry it. The keyboard keeps the link
@@ -39,15 +40,17 @@ jn.define('in-app-url/routes/vibecode', (require, exports, module) => {
 
 		// no loader: the real requireLazy turns a cancelled or failed load into `undefined`, and a tap on the
 		// loader would end on the raw portal page the user has just cancelled
-		return requireLazy('vibecode/catalog', false)
-			.then((catalog) => {
-				if (typeof catalog?.openAppPage !== 'function')
+		return requireLazy('vibecode/app-opener', false)
+			.then((appOpener) => {
+				if (typeof appOpener?.VibeCodeAppOpener?.open !== 'function')
 				{
 					return openPortalPage(unescapeUrl(url), context);
 				}
 
-				return catalog.openAppPage(catalogItemId, {
+				return appOpener.VibeCodeAppOpener.open({
+					catalogItemId,
 					title: context?.title || Loc.getMessage('M_IN_APP_URL_VIBECODE_APP_TITLE'),
+					source: VibeCodeAppSource.LINK_DIRECT,
 				});
 			})
 			.catch((error) => {

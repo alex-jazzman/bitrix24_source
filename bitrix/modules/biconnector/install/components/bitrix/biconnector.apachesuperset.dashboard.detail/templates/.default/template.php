@@ -146,24 +146,41 @@ $bitrixGptName = $arResult['BITRIX_GPT_CHAT']['NAME'];
 </style>
 
 <div id="dashboard">
-	<div class="dashboard-header">
+	<a class="dashboard-skip-to-report" href="#">
+		<?= htmlspecialcharsbx(Loc::getMessage('SUPERSET_DASHBOARD_DETAIL_SKIP_TO_REPORT_ARIA')) ?>
+	</a>
+	<h1 class="dashboard-visually-hidden"><?= $dashboardTitle ?></h1>
+	<header class="dashboard-header">
 		<div class="dashboard-header-title-section">
 			<div class="dashboard-header-logo">
-				<a style="height: 22px; cursor: pointer;" href="/bi/dashboard/"><img src="<?= $portalLogo ?>" alt=""></a>
+				<a
+					style="height: 22px; cursor: pointer;"
+					href="/bi/dashboard/"
+					aria-label="<?= htmlspecialcharsbx(Loc::getMessage('SUPERSET_DASHBOARD_DETAIL_HEADER_LOGO_ARIA')) ?>"
+				><img src="<?= $portalLogo ?>" alt=""></a>
 				<img src="<?= $biBuilderLogo ?>" alt="">
 			</div>
-			<div class="dashboard-header-selector-container" id="dashboard-selector">
-				<div class="dashboard-header-selector-text" id="dashboard-selector-text" title="<?= $dashboardTitle ?>"><?= $dashboardTitle ?></div>
-				<div class="ui-icon-set --chevron-down dashboard-header-selector-icon"></div>
-			</div>
+			<button
+				type="button"
+				id="dashboard-selector"
+				class="dashboard-header-selector-container"
+				aria-haspopup="dialog"
+			>
+				<span
+					class="dashboard-header-selector-text"
+					id="dashboard-selector-text"
+					title="<?= $dashboardTitle ?>"
+				><?= $dashboardTitle ?></span>
+				<span class="ui-icon-set --chevron-down dashboard-header-selector-icon" aria-hidden="true"></span>
+			</button>
 		</div>
 		<div class="dashboard-header-buttons">
-			<button id="info-btn" class="ui-btn --air ui-btn-md --style-outline ui-btn-no-caps dashboard-header-buttons-info">
-				<div class="ui-icon-set --o-info-circle"></div>
+			<button id="info-btn" aria-haspopup="dialog" class="ui-btn --air ui-btn-md --style-outline ui-btn-no-caps dashboard-header-buttons-info">
+				<div class="ui-icon-set --o-info-circle" aria-hidden="true"></div>
 				<?= Loc::getMessage('SUPERSET_DASHBOARD_DETAIL_HEADER_INFO') ?>
 			</button>
-			<button id="share-btn" class="ui-btn --air ui-btn-md --style-outline ui-btn-no-caps ui-btn-dropdown dashboard-header-buttons-share" data-compact-hint="<?= htmlspecialcharsbx(Loc::getMessage('SUPERSET_DASHBOARD_DETAIL_HEADER_SHARE_LINK')) ?>">
-				<div class="ui-icon-set --o-share"></div>
+			<button id="share-btn" aria-haspopup="menu" class="ui-btn --air ui-btn-md --style-outline ui-btn-no-caps ui-btn-dropdown dashboard-header-buttons-share" data-compact-hint="<?= htmlspecialcharsbx(Loc::getMessage('SUPERSET_DASHBOARD_DETAIL_HEADER_SHARE_LINK')) ?>">
+				<div class="ui-icon-set --o-share" aria-hidden="true"></div>
 				<?= Loc::getMessage('SUPERSET_DASHBOARD_DETAIL_HEADER_SHARE_LINK_MSGVER_1') ?>
 			</button>
 			<?php if ($isBitrixGptChatAvailable): ?>
@@ -184,16 +201,25 @@ $bitrixGptName = $arResult['BITRIX_GPT_CHAT']['NAME'];
 				<button
 					type="button"
 					class="ui-btn --air ui-btn-md --style-outline ui-btn-no-caps dashboard-header-buttons-connect-agent"
+					aria-haspopup="dialog"
 					data-testid="biconnector-report-header-connect-agent"
 				>
-					<div class="ui-icon-set --o-ai-robot"></div>
+					<div class="ui-icon-set --o-ai-robot" aria-hidden="true"></div>
 					<?= Loc::getMessage('SUPERSET_DASHBOARD_DETAIL_HEADER_CONNECT_AGENT') ?>
 				</button>
 			<?php endif; ?>
-			<div id="more-btn" class="ui-icon-set --more-l dashboard-header-buttons-more"></div>
+			<button
+				type="button"
+				id="more-btn"
+				class="dashboard-header-buttons-more"
+				aria-haspopup="menu"
+				aria-label="<?= htmlspecialcharsbx(Loc::getMessage('SUPERSET_DASHBOARD_DETAIL_HEADER_MORE_ARIA')) ?>"
+			>
+				<span class="ui-icon-set --more-l" aria-hidden="true"></span>
+			</button>
 		</div>
-	</div>
-	<div class='dashboard-iframe'></div>
+	</header>
+	<main class="dashboard-iframe" tabindex="-1"></main>
 </div>
 
 <?php if ($isImModuleInstalled): ?>

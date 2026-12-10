@@ -3,5 +3,6 @@
 return [
 	'extensions' => [
 		'im:messenger/lib/di/service-locator',
+		'im:messenger/lib/mute',
 	],
 ];

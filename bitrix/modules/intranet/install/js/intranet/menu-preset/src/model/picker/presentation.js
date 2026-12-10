@@ -32,7 +32,7 @@ const presentation: { [string]: { label: string, title: string, description: str
 	sync: {
 		label: 'INTRANET_MAIN_TOOL_PICKER_SYNC_LABEL',
 		title: 'INTRANET_MAIN_TOOL_PICKER_SYNC_TITLE',
-		description: 'INTRANET_MAIN_TOOL_PICKER_SYNC_DESCRIPTION',
+		description: 'INTRANET_MAIN_TOOL_PICKER_SYNC_DESCRIPTION_MSGVER_1',
 	},
 };
 

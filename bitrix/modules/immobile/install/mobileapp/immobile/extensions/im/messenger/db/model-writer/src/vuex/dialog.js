@@ -116,6 +116,7 @@ jn.define('im/messenger/db/model-writer/vuex/dialog', (require, exports, module)
 				'updatePermissions',
 				'setLastMessageViews',
 				'incrementLastMessageViews',
+				'clearHistory',
 			];
 			if (!updateActions.includes(actionName))
 			{

@@ -17,6 +17,7 @@ import { closeComposeForm, closeComposeFormKey, releaseComposeForm } from '../fe
 import { DraftIntegration } from '../feature/draft-integration/draft-integration';
 import { DraftBridgeEvent } from '../feature/draft-integration/draft-compose-adapter';
 import { destroySubjectGeneration, invalidateSubjectGeneration } from '../feature/generate-subject/generate-subject';
+import { SenderSelection, senderSelectionKey } from '../feature/select-sender/select-sender';
 import { Api } from '../infrastructure/service/compose/compose';
 import { type ComposeEditorAdapter, type EditorUnsubscribe } from '../infrastructure/adapter/editor/types';
 import {
@@ -24,10 +25,15 @@ import {
 	LargeAttachmentAdapter,
 	type LargeAttachmentSendGate,
 } from '../infrastructure/adapter/large-attachment/large-attachment';
+import {
+	SelectorSliders,
+	selectorSlidersKey,
+	subscribeConnectedMailbox,
+} from '../infrastructure/adapter/root-slider-message/root-slider-message';
 import { subscribeSubjectGeneration } from '../infrastructure/pull/subject-generation/subject-generation';
 import { loc } from '../lib/loc/loc';
 import { composeStateKey, createComposeState, isLargeAttachmentEnabled } from '../model/compose/compose';
-import { type ComposeInitialData, type ComposeState } from '../model/compose/types';
+import { type ComposeInitialData, type ComposeState, type SenderDto } from '../model/compose/types';
 
 /** Options passed by the compose screen template: ids of the server-rendered markup and initial data. */
 export type ComposeFormOptions = {
@@ -90,6 +96,11 @@ const SliderCloseEvent = 'SidePanel.Slider:onCloseStart';
  */
 const RelayedSliderMessages = new Set(['mail-mailbox-config-success', 'mail-mailbox-config-delete']);
 
+function getMailboxIds(senders: SenderDto[]): number[]
+{
+	return senders.map((sender): number => Number(sender.mailboxId ?? 0));
+}
+
 export class ComposeForm
 {
 	#options: ComposeFormOptions;
@@ -105,8 +116,11 @@ export class ComposeForm
 	#draftLoaderTarget: HTMLElement | null = null;
 	#panelClosePending: boolean = false;
 	#panelCloseApproved: boolean = false;
-	#migrationStateUnsubscribes: Array<() => void> = [];
+	/** Keyed by the mailbox, so a mailbox the refreshed list brings again is not subscribed twice. */
+	#migrationStateUnsubscribes: Map<number, () => void> = new Map();
 	#unsubscribeSubjectGeneration: (() => void) | null = null;
+	#senderSelection: SenderSelection | null = null;
+	#unsubscribeConnectedMailbox: (() => void) | null = null;
 
 	constructor(options: ComposeFormOptions)
 	{
@@ -136,10 +150,14 @@ export class ComposeForm
 		}
 
 		this.#state = createComposeState(this.#options.initialData);
-		this.#subscribeToMigrationState(this.#state);
+		this.#subscribeToMigrationState([
+			Number(this.#state.mailbox.id ?? 0),
+			Number(this.#state.send.mailboxId ?? 0),
+			...getMailboxIds(this.#state.senders),
+		]);
 		// The deferred result of the generation reaches the form that asked for it and no other.
 		this.#unsubscribeSubjectGeneration = subscribeSubjectGeneration(this.#state);
-		this.#state.draft.isLoading =Type.isStringFilled(this.#state.draft.clientId) && this.#state.draft.id > 0;
+		this.#state.draft.isLoading = Type.isStringFilled(this.#state.draft.clientId) && this.#state.draft.id > 0;
 		this.#draftLoaderTarget = this.#formNode ?? container.parentElement ?? container;
 		if (this.#state.draft.isLoading)
 		{
@@ -156,6 +174,10 @@ export class ComposeForm
 		this.#app.provide(composeStateKey, this.#state);
 		this.#app.provide(largeAttachmentGateKey, this.#resolveLargeAttachmentGate);
 		this.#app.provide(closeComposeFormKey, this.#closeForm);
+		this.#senderSelection = this.#createSenderSelection(this.#state);
+		this.#app.provide(senderSelectionKey, this.#senderSelection);
+		const selectorSliders = new SelectorSliders();
+		this.#app.provide(selectorSlidersKey, selectorSliders);
 		const root = this.#app.mount(container);
 		this.#editorSubscriptions = [
 			root.editor.subscribeContentChange(this.#handleBodyChange),
@@ -164,6 +186,7 @@ export class ComposeForm
 		];
 
 		EventEmitter.subscribe(SliderMessageEvent, this.#relaySliderMessage);
+		this.#subscribeConnectedMailbox(this.#senderSelection, selectorSliders);
 		this.#watchPanelClose();
 
 		this.#startDraft(root, this.#state);
@@ -186,6 +209,11 @@ export class ComposeForm
 			destroySubjectGeneration(this.#state);
 		}
 		EventEmitter.unsubscribe(SliderMessageEvent, this.#relaySliderMessage);
+		this.#unsubscribeConnectedMailbox?.();
+		this.#unsubscribeConnectedMailbox = null;
+		// A list still on its way must not reach a form that is gone.
+		this.#senderSelection?.destroy();
+		this.#senderSelection = null;
 		this.#unwatchPanelClose();
 
 		// The large attachment core tears itself down on this event: it owns the sets uploaded to Disk, and a
@@ -200,28 +228,59 @@ export class ComposeForm
 		this.#app?.unmount();
 		this.#app = null;
 		this.#migrationStateUnsubscribes.forEach((unsubscribe): void => unsubscribe());
-		this.#migrationStateUnsubscribes = [];
+		this.#migrationStateUnsubscribes.clear();
 		this.#state = null;
 		this.#unmarkLayout();
 	}
 
-	#subscribeToMigrationState(state: ComposeState): void
+	/** Mailboxes the form already follows are skipped. */
+	#subscribeToMigrationState(ids: number[]): void
 	{
-		const migrationActiveByMailboxId = state.migrationActiveByMailboxId;
-		const mailboxIds = new Set<number>([
-			Number(state.mailbox.id ?? 0),
-			Number(state.send.mailboxId ?? 0),
-			...state.senders.map((sender): number => Number(sender.mailboxId ?? 0)),
-		].filter((mailboxId): boolean => Number.isInteger(mailboxId) && mailboxId > 0));
+		const migrationActiveByMailboxId = this.#state?.migrationActiveByMailboxId;
+		if (!migrationActiveByMailboxId)
+		{
+			return;
+		}
+
+		const mailboxIds = new Set<number>(ids.filter((mailboxId): boolean => {
+			return Number.isInteger(mailboxId) && mailboxId > 0 && !this.#migrationStateUnsubscribes.has(mailboxId);
+		}));
 
 		mailboxIds.forEach((mailboxId): void => {
 			const migrationState = getMigrationState(mailboxId);
 			migrationActiveByMailboxId[mailboxId] = migrationState.isActive();
-			this.#migrationStateUnsubscribes.push(migrationState.subscribe((change): void => {
+			this.#migrationStateUnsubscribes.set(mailboxId, migrationState.subscribe((change): void => {
 				migrationActiveByMailboxId[mailboxId] = change.active;
 			}));
 			void migrationState.initialize();
 		});
+	}
+
+	/** The selection changes the letter as the user does, and a mailbox new to the list is followed as well. */
+	#createSenderSelection(state: ComposeState): SenderSelection
+	{
+		return new SenderSelection({
+			state,
+			notifyChanged: this.#handleUserInput,
+			onSendersReplaced: (senders: SenderDto[]): void => {
+				this.#subscribeToMigrationState(getMailboxIds(senders));
+			},
+		});
+	}
+
+	/**
+	 * A mailbox connected from the showcase of the selector reports itself to the root window alone; the frame of
+	 * the form keeps relaying the messages it gets itself. The chip names the sliders its selector opens.
+	 */
+	#subscribeConnectedMailbox(selection: SenderSelection, selectorSliders: SelectorSliders): void
+	{
+		this.#unsubscribeConnectedMailbox = subscribeConnectedMailbox(
+			window,
+			selectorSliders,
+			(mailboxId: number): void => {
+				void selection.acceptMailbox(mailboxId);
+			},
+		);
 	}
 
 	#startDraft(root: ComposeRootInstance, state: ComposeState): void

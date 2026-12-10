@@ -11,6 +11,7 @@ return [
 		'color_picker',
 		'main.core',
 		'main.core.events',
+		'ui.a11y',
 		'ui.design-tokens',
 		'ui.dialogs.messagebox',
 		'ui.fonts.opensans',

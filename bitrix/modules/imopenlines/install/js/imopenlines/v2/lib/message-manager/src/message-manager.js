@@ -1,7 +1,7 @@
 import { MessageComponent } from 'im.v2.const';
-import { OpenLinesMessageComponent, FormType } from 'imopenlines.v2.const';
+import { type ImModelMessage } from 'im.v2.model';
 
-import type { ImModelMessage } from 'im.v2.model';
+import { OpenLinesMessageComponent, FormType } from 'imopenlines.v2.const';
 
 export type MessageComponentValues = $Values<typeof OpenLinesMessageComponent> | $Values<typeof MessageComponent>;
 
@@ -9,6 +9,8 @@ const OpenLinesComponentList = new Set([
 	OpenLinesMessageComponent.StartDialogMessage,
 	OpenLinesMessageComponent.HiddenMessage,
 	OpenLinesMessageComponent.FeedbackFormMessage,
+	OpenLinesMessageComponent.NetworkStickerMessage,
+	OpenLinesMessageComponent.MultiDialogErrorMessage,
 	OpenLinesMessageComponent.ImOpenLinesForm,
 	OpenLinesMessageComponent.ImOpenLinesMessage,
 ]);

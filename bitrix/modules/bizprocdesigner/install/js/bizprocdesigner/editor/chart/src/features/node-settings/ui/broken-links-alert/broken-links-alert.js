@@ -1,46 +1,56 @@
-import { LiveAnnouncer } from 'ui.a11y';
-import { AlertDesign } from 'ui.system.alert';
-import { Alert } from 'ui.system.alert.vue';
 import { mapState } from 'ui.vue3.pinia';
 
 import {
+	CONSTRUCTION_TYPES,
+	type Construction,
 	type NodeBrokenLinkItem,
 	type NodeBrokenLinkSections,
+	type NodeSettings,
 	resolveNodeBrokenLinkSections,
 	useNodeSettingsStore,
 } from '../../../../entities/node-settings';
 import { useLoc, type GetMessage } from '../../../../shared/composables';
-import { resolveBrokenLinksMessage } from '../../../../shared/utils';
+import { BROKEN_LINKS_SCOPES, BrokenLinksNotice } from '../../../../shared/ui';
 import { isRulesSectionShown } from '../edit-node-settings-form/edit-node-settings-form';
 import { isRelationsBlockShown } from '../relations-block/relations-block';
 
-import './style.css';
-
-// Sections of the panel, named as the layout of the references names them (resolveNodeBrokenLinkSections).
-// The general one is laid out for every node and is therefore the one place able to speak for the node
-// as a whole; the other two are conditional.
-const GENERAL_SECTION = 'general';
-const RULES_SECTION = 'rules';
-const RELATIONS_SECTION = 'relations';
-const CONDITIONAL_SECTIONS = [RULES_SECTION, RELATIONS_SECTION];
+// The conditional sections of this panel. The general one is laid out for every node and is therefore
+// the one place able to speak for the node as a whole; these two the node may not lay out at all.
+const CONDITIONAL_SECTIONS = [BROKEN_LINKS_SCOPES.rules, BROKEN_LINKS_SCOPES.relations];
 
 // The sections in the order the panel lays them out, which is the order the one speaking warning is
 // picked in (announcingSection).
-const SECTIONS_IN_PANEL_ORDER = [GENERAL_SECTION, ...CONDITIONAL_SECTIONS];
+const SECTIONS_IN_PANEL_ORDER = [BROKEN_LINKS_SCOPES.general, ...CONDITIONAL_SECTIONS];
 
-let listIdCounter = 0;
+// The base of the ids of this panel (DTO-01).
+const TEST_ID_BASE = 'bizprocdesigner-node-settings-broken-links';
+
+/**
+ * Constructions the server describes by the fields of their form: only they can be asked which of
+ * their fields a reference is written in, and only for them does the approach go on past the card
+ * (ALG-02). A condition, a filter and an output carry their value in the construction itself.
+ */
+const FIELD_FORM_CONSTRUCTION_TYPES = new Set([CONSTRUCTION_TYPES.ACTION, CONSTRUCTION_TYPES.BASE_SETTINGS]);
+
+// Every construction of the node, whichever rule and whichever card of it they stand in.
+function constructionsOf(nodeSettings: NodeSettings | null): Array<Construction>
+{
+	return [...(nodeSettings?.rules?.values() ?? []), ...(nodeSettings?.relations?.values() ?? [])]
+		.flatMap((rule) => rule?.ruleCards ?? [])
+		.flatMap((ruleCard) => ruleCard?.constructions ?? [])
+	;
+}
 
 type BrokenLinksAlertSetup = {
 	getMessage: GetMessage,
-	AlertDesign: typeof AlertDesign,
-	listId: string,
+	testIdBase: string,
 };
 
 // @vue/component
 export const BrokenLinksAlert = {
 	name: 'BrokenLinksAlert',
 	components: {
-		Alert,
+		BrokenLinksNotice,
 	},
 	inject: {
 		/**
@@ -62,29 +72,22 @@ export const BrokenLinksAlert = {
 	setup(): BrokenLinksAlertSetup
 	{
 		const { getMessage } = useLoc();
-		listIdCounter++;
 
 		return {
 			getMessage,
-			AlertDesign,
-			// The list the button of the warning expands, named for aria-controls.
-			listId: `editor-chart-broken-links-alert-list-${listIdCounter}`,
-		};
-	},
-	data(): Object
-	{
-		return {
-			// The list of references is folded until asked for, exactly as the panel of an ordinary node
-			// folds it: the warning names the trouble, the list names the places.
-			isListShown: false,
-			// A warning the user has closed stays closed while the panel shows this node: it must not
-			// come back with the next render of the section.
-			isDismissed: false,
+			testIdBase: TEST_ID_BASE,
 		};
 	},
 	computed:
 	{
-		...mapState(useNodeSettingsStore, ['block', 'brokenLinks', 'nodeSettings', 'ports', 'isBlockAvailable']),
+		...mapState(useNodeSettingsStore, [
+			'block',
+			'brokenLinks',
+			'nodeSettings',
+			'ports',
+			'isBlockAvailable',
+			'isRulesSurfaceAbsent',
+		]),
 		/**
 		 * The references of the node laid out by the section each of them is written in. Computed over
 		 * the list and the settings both, and not written down when the list arrives: the list is asked
@@ -108,10 +111,6 @@ export const BrokenLinksAlert = {
 		{
 			return this.sectionItems(this.section);
 		},
-		isShown(): boolean
-		{
-			return this.items.length > 0 && !this.isDismissed;
-		},
 		/**
 		 * The section whose warning speaks for the node: the first one with something to name. One and
 		 * the same trouble is written in one and the same phrase in every section, so announcing it
@@ -130,41 +129,19 @@ export const BrokenLinksAlert = {
 		},
 		shouldAnnounce(): boolean
 		{
-			return this.isShown && this.announcingSection === this.section;
+			return this.announcingSection === this.section;
 		},
-		alertText(): string
-		{
-			return resolveBrokenLinksMessage();
-		},
-		showMoreText(): string
-		{
-			return this.getMessage('BIZPROCDESIGNER_EDITOR_MESSAGE_SHOW_LINKS') ?? '';
-		},
-		// Names the action of an addressed reference twice over: as the hint of the mouse and as the
-		// accessible name of the button, where the reference itself is appended to it.
+		/**
+		 * Names the action of an addressed reference twice over: as the hint of the mouse and as the
+		 * accessible name of the button, where the reference itself is appended to it.
+		 *
+		 * One caption for the whole list, the field one: where the construction has a form of fields the
+		 * press does reach the field, and where it has none it reaches the card instead. A second caption
+		 * per reference would cost more than the inaccuracy of the second case.
+		 */
 		goToSettingText(): string
 		{
-			return this.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_BROKEN_LINK_GO_TO_SETTING') ?? '';
-		},
-	},
-	watch:
-	{
-		/**
-		 * The warning arrives while the panel is already open, so it is spoken of when it lands. The
-		 * announcer of `ui.a11y` keeps a live region of its own outside the panel: a region rendered
-		 * together with the text it holds is not announced at all, and the sections of a node are not
-		 * known to have one that is both always laid out and always filled.
-		 */
-		shouldAnnounce:
-		{
-			immediate: true,
-			handler(shouldAnnounce: boolean): void
-			{
-				if (shouldAnnounce)
-				{
-					LiveAnnouncer.announce(this.alertText);
-				}
-			},
+			return this.getMessage('BIZPROCDESIGNER_EDITOR_BROKEN_LINK_GO_TO_FIELD') ?? '';
 		},
 	},
 	methods:
@@ -185,7 +162,7 @@ export const BrokenLinksAlert = {
 			const sections = this.brokenLinkSections;
 			// A conditional section owns its own references and nothing else: this warning stands inside
 			// that section, so it is on screen exactly when the section is.
-			if (section !== GENERAL_SECTION)
+			if (section !== BROKEN_LINKS_SCOPES.general)
 			{
 				return sections[section] ?? [];
 			}
@@ -213,31 +190,21 @@ export const BrokenLinksAlert = {
 		 */
 		isSectionShown(section: string): boolean
 		{
-			if (section === RULES_SECTION)
+			if (section === BROKEN_LINKS_SCOPES.rules)
 			{
-				return isRulesSectionShown(this.ports, this.block);
+				return isRulesSectionShown(this.ports, this.block, this.isRulesSurfaceAbsent);
 			}
 
 			return isRelationsBlockShown(this.block, this.isBlockAvailable);
 		},
-		// The button keeps its place while the list is open, so the list can be folded back and the
-		// focus of the press is not taken down with the button that carried it.
-		toggleList(): void
+		// Whether the construction is one the server describes by the fields of its form.
+		hasFieldForm(constructionId: ?string): boolean
 		{
-			this.isListShown = !this.isListShown;
-		},
-		dismiss(): void
-		{
-			// The close button goes away with the warning it closes, and a focus left on it would land
-			// on <body>. The block of the warning stays in the section and takes it instead - only when
-			// the focus is inside the warning, because taking it from a user working elsewhere is never
-			// right (rescueFocus).
-			if (this.$el?.contains?.(document.activeElement))
-			{
-				this.$el.focus({ preventScroll: true });
-			}
+			const construction = constructionsOf(this.nodeSettings).find(
+				(candidate: Construction) => candidate.id === constructionId,
+			);
 
-			this.isDismissed = true;
+			return FIELD_FORM_CONSTRUCTION_TYPES.has(construction?.type);
 		},
 		/**
 		 * Leads the panel to the construction the reference is written in, and marks the row it lands on.
@@ -255,6 +222,10 @@ export const BrokenLinksAlert = {
 
 			void this.leadToConstruction({
 				targets: [item.target],
+				// What the approach needs to go on past the card and ask the form of the construction
+				// which of its fields the reference is written in (ALG-02).
+				link: item.link,
+				hasFieldForm: this.hasFieldForm(item.target?.constructionId),
 				getReachedAnnouncement: () => this.getMessage(
 					'BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_BROKEN_LINK_GO_TO_SETTING_ANNOUNCE',
 					{ '#SETTING#': item.link },
@@ -270,58 +241,17 @@ export const BrokenLinksAlert = {
 		},
 	},
 	/**
-	 * The block of the warning stands in the DOM for an empty list as well: only its spacing follows
-	 * the filling, and it is what receives the focus when the warning is closed (dismiss).
+	 * The closing of the warning is remembered by the warning itself: this instance outlives the render
+	 * of its section, so the `dismiss` event has nothing to add here.
 	 */
 	template: `
-		<div
-			class="editor-chart-broken-links-alert"
-			:class="{ '--filled': isShown }"
-			:data-testid="$testId('bizprocdesigner-node-settings-broken-links-block', section)"
-			tabindex="-1"
-		>
-			<Alert
-				v-if="isShown"
-				:design="AlertDesign.tintedWarning"
-				hasCloseButton
-				:data-testid="$testId('bizprocdesigner-node-settings-broken-links-alert', section)"
-				@closeButtonClick="dismiss"
-			>
-				<span
-					:data-testid="$testId('bizprocdesigner-node-settings-broken-links-alert-text', section)"
-				>{{ alertText }}</span>
-				<button
-					type="button"
-					class="editor-chart-broken-links-alert__show-more"
-					:aria-expanded="isListShown ? 'true' : 'false'"
-					:aria-controls="isListShown ? listId : null"
-					:data-testid="$testId('bizprocdesigner-node-settings-broken-links-show-more', section)"
-					@click="toggleList"
-				>{{ showMoreText }}</button>
-				<ul
-					v-if="isListShown"
-					:id="listId"
-					class="editor-chart-broken-links-alert__list"
-					:data-testid="$testId('bizprocdesigner-node-settings-broken-links-list', section)"
-				>
-					<li v-for="item in items" :key="item.link">
-						<button
-							v-if="item.target"
-							type="button"
-							class="editor-chart-broken-links-alert__item --clickable"
-							:title="goToSettingText"
-							:aria-label="goToSettingText + ': ' + item.link"
-							:data-testid="$testId('bizprocdesigner-node-settings-broken-links-item', section)"
-							@click="goToSetting(item)"
-						>{{ item.link }}</button>
-						<div
-							v-else
-							class="editor-chart-broken-links-alert__item"
-							:data-testid="$testId('bizprocdesigner-node-settings-broken-links-item-text', section)"
-						>{{ item.link }}</div>
-					</li>
-				</ul>
-			</Alert>
-		</div>
+		<BrokenLinksNotice
+			:items="items"
+			:scope="section"
+			:goToLabel="goToSettingText"
+			:shouldAnnounce="shouldAnnounce"
+			:testIdBase="testIdBase"
+			@itemClick="goToSetting"
+		/>
 	`,
 };

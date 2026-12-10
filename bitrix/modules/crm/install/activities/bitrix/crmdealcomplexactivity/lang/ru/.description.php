@@ -9,5 +9,5 @@ $MESS["CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_NODE_ACTION_CHANGE_STATUS"] = "Из
 $MESS["CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_NODE_ACTION_CHANGE_CONTACT"] = "Изменить связанный контакт";
 $MESS["CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_NODE_ACTION_CHANGE_COMPANY"] = "Изменить связанную компанию";
 $MESS["CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_NODE_ACTION_DELETE_DEAL"] = "Удалить сделку";
-$MESS['CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_1'] = 'Создаёт и изменяет сделки: меняет стадию и воронку, назначает ответственного, работает с товарами, клиентом и документами';
+$MESS['CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_1'] = 'Позволяет выбрать действие со сделкой в CRM: создать карточку или изменить данные';
 $MESS["CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_NODE_ACTION_ADD_COMMENT"] = "Добавить комментарий";

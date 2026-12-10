@@ -74,3 +74,22 @@ $arActivityDescription = (new ActivityDescription(
 	->setLocked($locked)
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'representative',
+			'path' => ['representative'],
+			'field' => 'representative',
+			'emptyValue' => [],
+		],
+		[
+			'id' => 'signers',
+			'path' => ['signers'],
+			'field' => 'signers',
+			'emptyValue' => [],
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

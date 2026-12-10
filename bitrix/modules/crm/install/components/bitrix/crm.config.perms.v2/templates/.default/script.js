@@ -4,6 +4,8 @@
 
 	const namespace = main_core.Reflection.namespace('BX.Crm');
 	class ConfigPermsComponent {
+		#selectedMember = null;
+		#redrawRequestId = 0;
 		constructor(config) {
 			this.AccessRightsOption = config.AccessRightsOption;
 			this.AccessRights = config.AccessRights;
@@ -56,33 +58,50 @@
 			if (this.menuId === controllerData.menuId) {
 				return;
 			}
-			if (!this.AccessRights.hasUnsavedChanges()) {
-				this.redrawAccessRight(controllerData);
-			} else {
+			if (this.AccessRights?.hasUnsavedChanges()) {
 				event.stopImmediatePropagation();
 				this.#confirmBeforeRedraw(controllerData);
+			} else {
+				this.redrawAccessRight(controllerData);
 			}
 		}
 		redrawAccessRight(controllerData) {
 			const loader = new BX.Loader({
 				target: document.getElementById('bx-crm-perms-config-permissions')
 			});
-			const selectedMember = this.AccessRights.getSelectedMember();
-			this.AccessRights.destroy();
+
+			// While the previous section is still loading there is no app to destroy.
+			if (this.AccessRights) {
+				this.#selectedMember = this.AccessRights.getSelectedMember();
+				this.AccessRights.destroy();
+				this.AccessRights = null;
+			}
+			this.menuId = controllerData.menuId;
+			this.#redrawRequestId++;
+			const requestId = this.#redrawRequestId;
+			const isOutdated = () => requestId !== this.#redrawRequestId;
 			loader.show();
 			this.#runGetDataAjaxRequest(controllerData).then(options => {
+				if (isOutdated()) {
+					return;
+				}
 				this.AccessRightsOption = {
 					...options,
-					selectedMember
+					selectedMember: this.#selectedMember
 				};
 				this.AccessRights = new ui_accessrights_v2.App(this.AccessRightsOption);
 				this.AccessRights.draw();
 				scrollTo({
 					top: 0
 				});
-				this.menuId = controllerData.menuId;
 			}).catch(response => {
+				if (isOutdated()) {
+					return;
+				}
 				console.warn('ui.accessrights.v2: error during redraw', response);
+
+				// Let the user open the same section again.
+				this.menuId = null;
 				this.#showNotification(response?.errors?.[0]?.message || 'Something went wrong');
 			}).finally(() => {
 				loader.hide();

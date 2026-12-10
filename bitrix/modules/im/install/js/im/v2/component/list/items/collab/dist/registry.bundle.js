@@ -3,12 +3,35 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, ui_vue3, im_v2_component_list_items_base, im_v2_component_list_items_elements_activeCallList, im_v2_const, im_v2_lib_draft, im_v2_lib_collab, im_v2_component_list_items_elements_emptyState, im_v2_provider_service_recent, im_v2_lib_menu, im_v2_lib_unreadMode, im_v2_component_list_items_elements_createChatStatus, im_v2_lib_createChat, im_v2_lib_notifier, im_v2_application_core, main_core, im_v2_lib_copilot, main_core_events, im_v2_lib_utils) {
+(function (exports, ui_vue3, im_v2_component_list_items_base, im_v2_component_list_items_elements_activeCallList, im_v2_const, im_v2_lib_draft, im_v2_lib_collab, im_v2_lib_recent, im_v2_component_list_items_elements_emptyState, im_v2_provider_service_recent, im_v2_lib_menu, im_v2_component_list_items_elements_createChatStatus, im_v2_lib_createChat, im_v2_lib_notifier, im_v2_application_core, main_core, im_v2_lib_copilot, main_core_events, im_v2_lib_utils) {
 	'use strict';
 
+	// Tail loader of the Collabs tab. Both of its consumers - the plain list and the unread one - belong
+	// to the folder of the tab, so the folder tail is the normal path here. A run without a folder is the
+	// fallback of an unresolved folder: it keeps the plain recent tail of the base class, because a folder
+	// request with an empty folder would fetch nothing at all.
 	class CollabService extends im_v2_provider_service_recent.BaseRecentService {
+		getRestMethodName(firstPage) {
+			if (!this.#loadsFolder()) {
+				return super.getRestMethodName(firstPage);
+			}
+			return im_v2_const.RestMethod.imV2FolderRecentTail;
+		}
+		getQueryParams(firstPage = false) {
+			if (!this.#loadsFolder()) {
+				return super.getQueryParams(firstPage);
+			}
+			return {
+				folderId: this.getFolderId(),
+				limit: this.getItemsPerPage(),
+				filter: this.getRequestFilter(firstPage)
+			};
+		}
 		getRecentType() {
 			return im_v2_const.RecentType.collab;
+		}
+		#loadsFolder() {
+			return this.getFolderId() !== null;
 		}
 	}
 
@@ -26,6 +49,15 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			BaseRecentList: im_v2_component_list_items_base.BaseRecentList,
 			RecentEmptyState: im_v2_component_list_items_elements_emptyState.RecentEmptyState
 		},
+		props: {
+			// The folder of the tab, resolved by the container. Optional here, unlike in the lists that
+			// serve a folder and nothing else: the container renders this tab with no folder as well, and
+			// then the list keeps the behaviour it had before folders - the plain tail and the row flags.
+			folderId: {
+				type: Number,
+				default: null
+			}
+		},
 		emits: ['selectChat'],
 		data() {
 			return {
@@ -37,39 +69,23 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		computed: {
 			collection() {
-				return this.$store.getters['recent/getSortedUnreadCollection']({
-					type: im_v2_const.RecentType.collab
-				});
+				return this.getCollabUnreadService().getCollection();
+			},
+			pinnedIds() {
+				return im_v2_lib_recent.RecentManager.getPinnedIds(this.collection, this.folderId);
 			}
 		},
 		async created() {
 			this.contextMenuManager = ui_vue3.markRaw(new CollabRecentMenu({
 				emitter: this.getEmitter()
 			}));
-			this.clearCollection();
 			await this.loadInitialItems();
 			void im_v2_lib_draft.DraftManager.getInstance().initDraftHistory();
-			this.getEmitter().subscribe(im_v2_const.EventType.dialog.onCloseChat, this.onCloseChat);
 		},
 		beforeUnmount() {
 			this.contextMenuManager.destroy();
-			this.getEmitter().unsubscribe(im_v2_const.EventType.dialog.onCloseChat, this.onCloseChat);
 		},
 		methods: {
-			clearCollection() {
-				this.$store.dispatch('recent/clearUnreadCollection', {
-					type: im_v2_const.RecentType.collab
-				});
-			},
-			onCloseChat(event) {
-				const {
-					dialogId
-				} = event.getData();
-				im_v2_lib_unreadMode.UnreadModeManager.removeItemFromList({
-					recentSections: [im_v2_const.RecentType.collab],
-					dialogId
-				});
-			},
 			async loadInitialItems() {
 				if (this.firstPageLoaded || this.isLoading) {
 					return;
@@ -106,7 +122,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				event.preventDefault();
 				const context = {
 					dialogId: item.dialogId,
-					recentItem: item
+					recentItem: item,
+					folderId: this.folderId
 				};
 				this.contextMenuManager.openMenu(context, {
 					left: event.pageX,
@@ -119,7 +136,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			getCollabUnreadService() {
 				if (!this.service) {
 					this.service = new CollabService({
-						unreadMode: true
+						unreadMode: true,
+						folderId: this.folderId
 					});
 				}
 				return this.service;
@@ -134,6 +152,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"
@@ -148,8 +168,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				<ActiveCallList :listIsScrolled="listIsScrolled" @onCallClick="onCallClick" />
 			</template>
 			<template #empty-state>
-				<RecentEmptyState 
-					:title="loc('IM_LIST_COLLAB_UNREAD_EMPTY_STATE_TITLE')" 
+				<RecentEmptyState
+					data-testid="collab-unread-empty-state"
+					:title="loc('IM_LIST_COLLAB_UNREAD_EMPTY_STATE_TITLE')"
 					:subtitle="loc('IM_LIST_COLLAB_UNREAD_EMPTY_STATE_SUBTITLE')"
 				/>
 			</template>
@@ -165,6 +186,15 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			BaseRecentList: im_v2_component_list_items_base.BaseRecentList,
 			RecentEmptyState: im_v2_component_list_items_elements_emptyState.RecentEmptyState
 		},
+		props: {
+			// The folder of the tab, resolved by the container. Optional here, unlike in the lists that
+			// serve a folder and nothing else: the container renders this tab with no folder as well, and
+			// then the list keeps the behaviour it had before folders - the plain tail and the row flags.
+			folderId: {
+				type: Number,
+				default: null
+			}
+		},
 		emits: ['selectChat'],
 		data() {
 			return {
@@ -177,9 +207,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		computed: {
 			RecentType: () => im_v2_const.RecentType,
 			collection() {
-				return this.$store.getters['recent/getSortedCollection']({
-					type: im_v2_const.RecentType.collab
-				});
+				return this.getRecentService().getCollection();
+			},
+			pinnedIds() {
+				return im_v2_lib_recent.RecentManager.getPinnedIds(this.collection, this.folderId);
 			},
 			emptyStateTitle() {
 				return im_v2_lib_collab.CollabManager.getListEmptyStateText();
@@ -230,7 +261,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				event.preventDefault();
 				const context = {
 					dialogId: item.dialogId,
-					recentItem: item
+					recentItem: item,
+					folderId: this.folderId
 				};
 				this.contextMenuManager.openMenu(context, {
 					left: event.pageX,
@@ -247,7 +279,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			},
 			getRecentService() {
 				if (!this.service) {
-					this.service = new CollabService();
+					this.service = new CollabService({
+						folderId: this.folderId
+					});
 				}
 				return this.service;
 			},
@@ -258,6 +292,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"
@@ -287,17 +323,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		}
 	}
 
-	function saveCollabInfo(restResult, parentChatId) {
-		const collabInfo = restResult.sectionMeta?.collabInfo;
-		if (!collabInfo) {
-			return Promise.resolve();
-		}
-		return im_v2_application_core.Core.getStore().dispatch('chats/collabs/set', {
-			chatId: parentChatId,
-			collabInfo
-		});
-	}
-
 	class CollabDefaultService extends im_v2_provider_service_recent.BaseRecentService {
 		getRecentType() {
 			return im_v2_const.RecentType.collabDefault;
@@ -307,16 +332,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				collectionItems,
 				fixedItems
 			} = this.#extractFixedItems(restResult);
-			const setPayload = {
-				type: this.getRecentType(),
-				items: collectionItems,
-				unread: this.getUnreadMode(),
-				parentChatId: this.getParentChatId()
-			};
-			return Promise.all([im_v2_application_core.Core.getStore().dispatch('recent/set', fixedItems), im_v2_application_core.Core.getStore().dispatch('recent/setCollection', setPayload)]);
-		}
-		saveFirstPageData(restResult) {
-			return saveCollabInfo(restResult, this.getParentChatId());
+			return Promise.all([im_v2_application_core.Core.getStore().dispatch('recent/set', fixedItems), super.saveRecentItems({
+				...restResult,
+				recentItems: collectionItems
+			})]);
 		}
 		#extractFixedItems(restResult) {
 			const {
@@ -343,9 +362,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	class CollabChatService extends im_v2_provider_service_recent.BaseRecentService {
 		getRecentType() {
 			return im_v2_const.RecentType.collabChat;
-		}
-		saveFirstPageData(restResult) {
-			return saveCollabInfo(restResult, this.getParentChatId());
 		}
 	}
 
@@ -436,10 +452,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		computed: {
 			collection() {
-				return this.$store.getters['recent/getSortedCollection']({
-					parentChatId: this.parentChatId,
-					type: this.type
-				});
+				return this.getRecentService().getCollection();
+			},
+			pinnedIds() {
+				return im_v2_lib_recent.RecentManager.getPinnedIds(this.collection);
 			},
 			showCreationStatus() {
 				return this.isCreatingChat && this.creatableChatType;
@@ -539,6 +555,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"
@@ -672,8 +689,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		template: `
 		<FixedItemContainer  class="bx-im-collab-nested-list__fixed-items_container">
+			<!-- The parent chat row stands outside the pinned and general blocks, so it is never
+			a pinned row: it carries no pin status either. -->
 			<BaseRecentItem
 				:item="parentRecentItem"
+				:isPinned="false"
 				:withPinStatus="false"
 				:withChildrenCounter="false"
 				:forceOwnMessage="true"
@@ -847,32 +867,23 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		computed: {
 			collection() {
-				return this.$store.getters['recent/getSortedUnreadCollection']({
-					parentChatId: this.parentChatId,
-					type: this.type
-				});
+				return this.getUnreadRecentService().getCollection();
+			},
+			pinnedIds() {
+				return im_v2_lib_recent.RecentManager.getPinnedIds(this.collection);
 			}
 		},
 		async created() {
 			this.contextMenuManager = ui_vue3.markRaw(new CollabNestedRecentMenu({
 				emitter: this.getEmitter()
 			}));
-			this.clearCollection();
 			await this.loadInitialItems();
 			void im_v2_lib_draft.DraftManager.getInstance().initDraftHistory();
-			this.getEmitter().subscribe(im_v2_const.EventType.dialog.onCloseChat, this.onCloseChat);
 		},
 		beforeUnmount() {
 			this.contextMenuManager.destroy();
-			this.getEmitter().unsubscribe(im_v2_const.EventType.dialog.onCloseChat, this.onCloseChat);
 		},
 		methods: {
-			clearCollection() {
-				this.$store.dispatch('recent/clearUnreadCollection', {
-					parentChatId: this.parentChatId,
-					type: this.type
-				});
-			},
 			async loadInitialItems() {
 				if (this.firstPageLoaded || this.isLoading) {
 					return;
@@ -922,16 +933,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			onCloseMenu() {
 				this.contextMenuManager.close();
 			},
-			onCloseChat(event) {
-				const {
-					dialogId
-				} = event.getData();
-				im_v2_lib_unreadMode.UnreadModeManager.removeItemFromList({
-					recentSections: [this.type],
-					dialogId,
-					parentChatId: this.parentChatId
-				});
-			},
 			getUnreadRecentService() {
 				if (!this.service) {
 					const ServiceClass = ServiceByRecentType[this.type];
@@ -952,6 +953,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"
@@ -1115,5 +1117,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.CollabNestedTaskUnreadList = CollabNestedTaskUnreadList;
 	exports.CollabUnreadList = CollabUnreadList;
 
-})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX, BX.Messenger.v2.Lib, BX.Event, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX, BX.Messenger.v2.Lib, BX.Event, BX.Messenger.v2.Lib);
 //# sourceMappingURL=registry.bundle.js.map

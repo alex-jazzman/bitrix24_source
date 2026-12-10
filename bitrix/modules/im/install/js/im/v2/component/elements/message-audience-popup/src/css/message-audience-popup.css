@@ -1,0 +1,87 @@
+.bx-im-message-audience-popup__container {
+	display: flex;
+	flex-direction: column;
+	width: 302px;
+	overflow: hidden;
+}
+
+.bx-im-message-audience-popup__list {
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	max-height: var(--bx-im-message-audience-popup-max-height, 420px);
+	padding: var(--ui-space-inset-2xs, 4px) var(--ui-space-inset-xs, 8px);
+}
+
+.bx-im-message-audience-popup__row {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	height: var(--ui-size-6xl, 48px);
+	gap: var(--ui-space-inline-xs, 8px);
+	padding: var(--ui-space-inset-xs, 8px) var(--ui-space-inset-2xs2, 6px);
+	border-radius: var(--ui-border-radius-sm, 8px);
+	cursor: pointer;
+	transition: background-color 200ms ease;
+}
+
+.bx-im-message-audience-popup__row:hover {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+.bx-im-message-audience-popup__row-avatar {
+	flex-shrink: 0;
+}
+
+.bx-im-message-audience-popup__row-info {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-width: 0;
+}
+
+.bx-im-message-audience-popup__row-name {
+	font-size: 14px;
+	font-weight: 400;
+	color: var(--ui-color-base-1);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bx-im-message-audience-popup__row-subtitle {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs, 4px);
+	font-size: 12px;
+	color: var(--ui-color-base-4);
+}
+
+.bx-im-message-audience-popup__row-reaction {
+	flex-shrink: 0;
+	margin-left: auto;
+}
+
+/* workaround: the vue Reaction loses the size prop on the first render (renderOnNode copies
+class/title only), and .ui-reaction pins its default size on itself — so the prop cannot win */
+.bx-im-message-audience-popup__row-reaction .ui-reaction {
+	--ui-reaction-size: 18px;
+}
+
+.bx-im-message-audience-popup__row-viewed {
+	flex-shrink: 0;
+	margin-left: auto;
+}
+
+.bx-im-message-audience-popup__loader {
+	display: flex;
+	justify-content: center;
+	padding: var(--ui-space-inset-md, 16px);
+}
+
+.bx-im-message-audience-popup__empty {
+	padding: var(--ui-space-inset-md, 16px);
+	text-align: center;
+	font-size: 13px;
+	color: var(--ui-color-base-3);
+}

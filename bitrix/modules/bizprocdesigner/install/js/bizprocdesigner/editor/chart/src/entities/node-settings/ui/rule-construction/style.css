@@ -119,12 +119,14 @@
 	background: var(--ui-color-designer-bp-rules-green-text);
 }
 
-.editor-chart-node-settings-rule-construction.--condition {
+.editor-chart-node-settings-rule-construction.--condition,
+.editor-chart-node-settings-rule-construction.--loop {
 	border: 1px solid var(--ui-color-designer-bp-rules-blue-stroke);
 	background: var(--ui-color-designer-bp-rules-blue-bg);
 }
 
-.editor-chart-node-settings-rule-construction.--condition .editor-chart-node-settings-rule-construction__top {
+.editor-chart-node-settings-rule-construction.--condition .editor-chart-node-settings-rule-construction__top,
+.editor-chart-node-settings-rule-construction.--loop .editor-chart-node-settings-rule-construction__top {
 	border-color: var(--ui-color-designer-bp-rules-blue-stroke);
 }
 
@@ -137,8 +139,9 @@
 	color: var(--ui-color-palette-white-base);
 }
 
-/* Solid type-colored chips: condition blue, action purple, output grey */
-.editor-chart-node-settings-rule-construction.--condition .editor-chart-node-settings-rule-construction__operator_label {
+/* Solid type-colored chips: condition and loop blue, action purple, output grey */
+.editor-chart-node-settings-rule-construction.--condition .editor-chart-node-settings-rule-construction__operator_label,
+.editor-chart-node-settings-rule-construction.--loop .editor-chart-node-settings-rule-construction__operator_label {
 	background: var(--ui-color-designer-bp-rules-blue-text);
 }
 

@@ -1,0 +1,263 @@
+/* Home position: the corner of the bitrix24 template is taken by the slider toolbar, the
+   "to top" button and the messenger column, so the widget follows the toolbar variables of
+   the template (intranet/install/templates/bitrix24/src/css/root.css) and sits on top of the
+   toolbar while main.sidepanel shows it (--side-panel-toolbar-shown on body). Outside that
+   template none of the variables exists and the widget keeps the v1 inset. The right offset
+   never drops below the inset: the fullscreen mode with an open slider parks the toolbar at
+   -9999px, and the widget must stay on screen there. One position for the Disk page and for
+   any other portal page. Dragging (lib/drag) overrides both values inline. */
+.disk-docked-uploader {
+	/* The toolbar height has no variable: it is a literal of main.sidepanel (sidepanel.css,
+	   .side-panel-toolbar). */
+	--disk-docked-uploader-toolbar-height: 46px;
+	/* Bytes arrive in uneven steps; every bar glides to the new width over the same time
+	   instead of jumping, and a fresh step picks the glide up from where it is. */
+	--disk-docked-uploader-progress-duration: 600ms;
+	--disk-docked-uploader-progress-easing: cubic-bezier(0.33, 1, 0.68, 1);
+	--disk-docked-uploader-right: max(
+		var(--air-sidepanel-toolbar-right, var(--ui-space-inset-lg)),
+		var(--ui-space-inset-lg)
+	);
+	--disk-docked-uploader-bottom: calc(
+		var(--air-sidepanel-toolbar-bottom, var(--ui-space-inset-lg))
+		+ var(--side-panel-toolbar-shown, 0) * (var(--disk-docked-uploader-toolbar-height) + var(--ui-space-inset-sm))
+	);
+
+	position: fixed;
+	right: var(--disk-docked-uploader-right);
+	bottom: var(--disk-docked-uploader-bottom);
+}
+
+/* On a narrow window the offset from the right edge is wider than the inset the widget
+   panel reserves for itself, so the panel is fitted to what is left of the viewport. */
+@media (max-width: 767px) {
+	.disk-docked-uploader {
+		max-width: calc(100vw - var(--disk-docked-uploader-right) - var(--ui-space-inset-lg));
+	}
+
+	.disk-docked-uploader .disk-docked-uploader-widget {
+		max-width: 100%;
+	}
+}
+
+/* Shared text utilities. Two classes beat the typography color (base-1). */
+.disk-docked-uploader-text.--secondary { color: var(--ui-color-base-2); }
+.disk-docked-uploader-text.--dim { color: var(--ui-color-base-3); }
+.disk-docked-uploader-text.--muted { color: var(--ui-color-base-4); }
+/* Not --accent: the typography has a modifier of that name, and it makes the text medium. */
+.disk-docked-uploader-text.--progress {
+	color: var(--ui-color-accent-main-primary);
+	font-variant-numeric: tabular-nums;
+}
+.disk-docked-uploader-text.--on-fill { color: var(--ui-color-design-filled-content); }
+.disk-docked-uploader-text.--success { color: var(--ui-color-accent-main-success); }
+.disk-docked-uploader-text.--error { color: var(--ui-color-accent-main-alert); }
+.disk-docked-uploader-text.--warning { color: var(--ui-color-accent-main-warning); }
+.disk-docked-uploader-text.--cancelled { color: var(--ui-color-base-4); text-decoration: line-through; }
+
+/* Progress bar of the widget and of a queue section - agreed DS gap, CSS on design tokens.
+   The DS has no size token for a bar, so its thickness is taken from the spacing scale:
+   it holds one line of TextXs (17px) when the percent is written inside. */
+.disk-docked-uploader-progress-track {
+	position: relative;
+	width: 100%;
+	height: var(--ui-space-stack-md2);
+	background: var(--ui-color-base-7);
+	border-radius: var(--ui-border-radius-pill);
+	overflow: hidden;
+}
+
+/* The percent written on the bar, at its right end. It lies over the whole track twice: dark,
+   and light over the fill - the light copy is clipped to the width of the fill and glides with
+   it, so the figure changes colour exactly where the edge of the fill passes under it. Digits
+   of one width keep the figure from twitching while it counts up. */
+.disk-docked-uploader-progress-track__label {
+	font-variant-numeric: tabular-nums;
+	position: absolute;
+	z-index: 1;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	padding-right: var(--ui-space-inset-xs);
+	pointer-events: none;
+}
+
+.disk-docked-uploader-progress-track__label.--on-fill {
+	transition: clip-path var(--disk-docked-uploader-progress-duration) var(--disk-docked-uploader-progress-easing);
+}
+
+.disk-docked-uploader-progress-track__fill {
+	position: relative;
+	height: 100%;
+	background: var(--ui-color-accent-main-primary);
+	border-radius: var(--ui-border-radius-pill);
+	transition:
+		width var(--disk-docked-uploader-progress-duration) var(--disk-docked-uploader-progress-easing),
+		background-color 200ms ease;
+}
+
+.disk-docked-uploader-progress-track__fill.--alert {
+	background: var(--ui-color-accent-main-alert);
+}
+
+/* While bytes are moving the fill shimmers: the blues of the accent flow along it. */
+.disk-docked-uploader-progress-track__fill.--active {
+	background: linear-gradient(
+		90deg,
+		var(--ui-color-accent-main-primary),
+		var(--ui-color-accent-main-primary-alt-2),
+		var(--ui-color-accent-main-primary-alt),
+		var(--ui-color-accent-main-primary)
+	);
+	background-size: 300% 100%;
+	animation: disk-docked-uploader-progress-flow 3s linear infinite;
+}
+
+/* The leading edge of a moving fill glows. It fades out before it would reach the percent
+   written at the right end of the bar, so the figure never sits on the light spot. */
+.disk-docked-uploader-progress-track__fill.--active::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	right: var(--ui-space-inset-2xs);
+	width: var(--ui-space-inline-xs);
+	height: var(--ui-space-inline-xs);
+	margin-top: calc(var(--ui-space-inline-xs) / -2);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-base-white-fixed);
+	box-shadow:
+		0 0 0 3px color-mix(in srgb, var(--ui-color-accent-main-primary-alt-2) 40%, transparent),
+		0 0 12px 4px color-mix(in srgb, var(--ui-color-accent-main-primary-alt-2) 90%, transparent);
+	opacity: 0;
+	transition: opacity 300ms ease;
+	animation: disk-docked-uploader-progress-pulse 1.2s ease-in-out infinite;
+}
+
+.disk-docked-uploader-progress-track__fill.--active.--edge::after {
+	opacity: 1;
+}
+
+/* Everything landed: the fill turns the success green, and a flash runs across it once. */
+.disk-docked-uploader-progress-track__fill.--done {
+	background: var(--ui-color-accent-main-success);
+	overflow: hidden;
+}
+
+.disk-docked-uploader-progress-track__fill.--done::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		90deg,
+		transparent,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 80%, transparent),
+		transparent
+	);
+	transform: translateX(100%);
+	opacity: 0;
+	animation: disk-docked-uploader-progress-flash 700ms ease-out;
+}
+
+/* The work runs but nothing has landed yet: a short segment sweeps the empty track, so a long
+   wait for the first bytes does not read as a stuck upload. It runs under the percent. */
+.disk-docked-uploader-progress-track.--indeterminate::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 30%;
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-accent-soft-blue-1);
+	animation: disk-docked-uploader-progress-indeterminate 1.4s ease-in-out infinite;
+}
+
+@keyframes disk-docked-uploader-progress-indeterminate {
+	from { transform: translateX(-100%); }
+	to { transform: translateX(340%); }
+}
+
+@keyframes disk-docked-uploader-progress-flow {
+	from { background-position: 0 0; }
+	to { background-position: 300% 0; }
+}
+
+@keyframes disk-docked-uploader-progress-pulse {
+	50% { transform: scale(0.7); }
+}
+
+@keyframes disk-docked-uploader-progress-flash {
+	from { transform: translateX(-100%); opacity: 1; }
+	to { transform: translateX(100%); opacity: 0; }
+}
+
+/* Shared header row (expanded header and collapsed bar). It is also the grab area of
+   the widget (lib/drag): the handle, the free space between the elements and the title
+   all move it, while its buttons keep their own pointer cursor and their own click.
+   touch-action keeps the browser from turning the gesture into a page scroll before the
+   pointer events reach us, and the title is not selectable so a drag never paints a
+   selection over it. */
+.disk-docked-uploader-header-row {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+
+.disk-docked-uploader-header-row__title {
+	flex-grow: 1;
+	min-width: 0;
+	overflow: hidden;
+}
+
+/* Destructive close, set apart from the non-destructive control beside it (AC-080) by an
+   alert accent under the pointer; the divider in front of it was dropped by the design.
+   The accent re-points the plain-button content token inside this wrapper - the DS has no
+   danger button that keeps a plain look at rest, and the token is inherited by the button,
+   which does not redeclare it. Size and layout of the button itself stay untouched. */
+.disk-docked-uploader-close-action {
+	display: flex;
+	align-items: center;
+}
+
+/* The cross glyph sits well inside its button - the button pads the 20px icon, and the icon
+   pads the cross - so the button reaches past the edge for the cross itself to end in line
+   with the right end of the progress bar under it. The same shift is kept by the cancel of
+   a queue section. */
+.disk-docked-uploader-close-action,
+.disk-docked-uploader-queue-toolbar__cancel {
+	margin-right: calc(-1 * var(--ui-space-inline-sm));
+}
+
+.disk-docked-uploader-close-action:hover {
+	--ui-color-design-plain-na-content: var(--ui-color-accent-main-alert);
+}
+
+.disk-docked-uploader.--dragging,
+.disk-docked-uploader.--dragging .disk-docked-uploader-header-row {
+	cursor: grabbing;
+}
+
+.disk-docked-uploader.--dragging {
+	user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.disk-docked-uploader {
+		--disk-docked-uploader-progress-duration: 0ms;
+	}
+
+	.disk-docked-uploader-progress-track__fill.--active,
+	.disk-docked-uploader-progress-track__fill.--active::after,
+	.disk-docked-uploader-progress-track__fill.--done::after {
+		animation: none;
+	}
+
+	.disk-docked-uploader-progress-track.--indeterminate::after {
+		display: none;
+	}
+}

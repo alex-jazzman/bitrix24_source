@@ -16,6 +16,11 @@ export class Item
 	#item: MenuItem;
 	#hintManager: BX.UI.Hint;
 
+	get TEST_ID(): string
+	{
+		return `tasks-deadline-menu-${this.TITLE}-item`;
+	}
+
 	getItem(): MenuItem | null
 	{
 		if (!Type.isUndefined(this.#item))
@@ -29,7 +34,7 @@ export class Item
 		}
 
 		this.#item = {
-			dataset: { id: this.MENU_ID },
+			dataset: { id: this.MENU_ID, testid: this.TEST_ID },
 			id: this.MENU_ID,
 			html: this.#getHtml(),
 			className: `menu-popup-item-none menu-popup-${this.TITLE}-deadline`,
@@ -63,6 +68,11 @@ export class Item
 		return [];
 	}
 
+	getHintText(): string
+	{
+		return Loc.getMessage(`TASKS_DEADLINE_MENU_${this.TITLE.toUpperCase()}_ITEM_HINT`);
+	}
+
 	refreshIcons(subItems: MenuItem[], subMenu: Menu): void
 	{}
 
@@ -93,11 +103,28 @@ export class Item
 		this.#hintManager = BX.UI.Hint.createInstance({
 			id: this.HINT_ID,
 		});
-		const hint = this.#hintManager.createNode(Loc.getMessage(`TASKS_DEADLINE_MENU_${this.TITLE.toUpperCase()}_ITEM_HINT`));
+		const hintText = this.getHintText();
+		const hint = this.#hintManager.createNode(hintText);
+		this.#nameHint(hint, hintText);
 
 		Dom.append(hint, node);
 
 		return node;
+	}
+
+	/**
+	 * ui.hint shows its text on hover only and leaves the node out of the accessibility tree,
+	 * so the text is exposed the same way as in the QuestionMark of tasks.v2 - as a name of the icon.
+	 */
+	#nameHint(hint: HTMLElement, text: string): void
+	{
+		if (!Type.isStringFilled(text))
+		{
+			return;
+		}
+
+		Dom.attr(hint, 'role', 'img');
+		Dom.attr(hint, 'aria-label', text);
 	}
 
 	#onSubMenuShow(event: BaseEvent): void

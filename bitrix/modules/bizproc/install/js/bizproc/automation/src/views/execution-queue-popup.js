@@ -245,9 +245,17 @@ type ExecutionQueuePopupSettings = {
 	onSubmitButtonClick?: (form: FormData) => void,
 };
 
+// The focus left inside the closing popup, or dropped to the page with it, goes back to the opener.
+// A focus already moved elsewhere - by the user or by a focus trap - stays where it is.
+const isFocusLeftInside = (popupContainer: HTMLElement): boolean => {
+	const activeElement = document.activeElement;
+
+	return !activeElement || activeElement === document.body || popupContainer.contains(activeElement);
+};
+
 const showExecutionQueuePopup = (
 	settings: ExecutionQueuePopupSettings,
-) => {
+): Popup => {
 	const afterPreviousContent = {
 		title: Loc.getMessage('BIZPROC_JS_AUTOMATION_EXECUTION_QUEUE_AFTER_PREVIOUS_TITLE'),
 		description: Loc.getMessage('BIZPROC_JS_AUTOMATION_EXECUTION_QUEUE_AFTER_PREVIOUS_DESCRIPTION'),
@@ -261,13 +269,16 @@ const showExecutionQueuePopup = (
 		value: 'parallel',
 	};
 
+	const title = Loc.getMessage('BIZPROC_JS_AUTOMATION_EXECUTION_QUEUE_TITLE');
 	const content = Tag.render`
-		<form class="bizproc-automation-popup-select-block">
-			<div class="bizproc-automation-popup-select-item">
-				${renderRow(settings.currentValue === '1', 'bizproc-automation-cmp1', afterPreviousContent)}
-			</div>
-			<div class="bizproc-automation-popup-select-item">
-				${renderRow(settings.currentValue !== '1', 'bizproc-automation-cmp2', parallelContent)}
+		<form class="bizproc-automation-popup-select-block bizproc-automation-settings-form">
+			<div role="radiogroup" aria-label="${Text.encode(title)}">
+				<div class="bizproc-automation-popup-select-item">
+					${renderRow(settings.currentValue === '1', 'bizproc-automation-cmp1', afterPreviousContent)}
+				</div>
+				<div class="bizproc-automation-popup-select-item">
+					${renderRow(settings.currentValue !== '1', 'bizproc-automation-cmp2', parallelContent)}
+				</div>
 			</div>
 		</form>
 	`;
@@ -277,6 +288,7 @@ const showExecutionQueuePopup = (
 		bindElement: settings.bindElement,
 		content,
 		closeByEsc: true,
+		ariaLabel: title,
 		buttons: [
 			new Button({
 				color: Button.Color.PRIMARY,
@@ -308,13 +320,23 @@ const showExecutionQueuePopup = (
 		},
 		overlay: { backgroundColor: 'transparent' },
 		events: {
+			onAfterShow: () => {
+				content.querySelector('input[name="execution"]:checked')?.focus();
+			},
 			onClose: () => {
+				const shouldReturnFocus = isFocusLeftInside(popup.getPopupContainer());
 				popup.destroy();
+				if (shouldReturnFocus)
+				{
+					settings.bindElement.focus();
+				}
 			},
 		},
 	});
 
 	popup.show();
+
+	return popup;
 };
 
 export default showExecutionQueuePopup;

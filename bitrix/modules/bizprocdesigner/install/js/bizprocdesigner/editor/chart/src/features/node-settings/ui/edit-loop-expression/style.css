@@ -1,0 +1,175 @@
+/* The rhythm and the labels repeat the form of the condition block (edit-condition-expression). */
+.editor-chart-node-settings-edit-loop-expression {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.editor-chart-node-settings-edit-loop-expression__label {
+	display: inline-block;
+	margin-bottom: 4px;
+	padding-left: 2px;
+	font-size: 13px;
+	line-height: 17px;
+	color: var(--ui-color-palette-gray-70);
+}
+
+/* Fields of the loop only: the rows of the exit condition keep the metrics of a condition block. */
+.editor-chart-node-settings-edit-loop-expression__number.ui-ctl,
+.editor-chart-node-settings-edit-loop-expression__value.ui-ctl,
+.editor-chart-node-settings-edit-loop-expression__unit.ui-ctl {
+	--ui-field-size: 34px;
+}
+
+.editor-chart-node-settings-edit-loop-expression__number .ui-ctl-element,
+.editor-chart-node-settings-edit-loop-expression__value .ui-ctl-element,
+.editor-chart-node-settings-edit-loop-expression__unit .ui-ctl-element {
+	border-radius: var(--ui-border-radius-sm);
+}
+
+.editor-chart-node-settings-edit-loop-expression__number.ui-ctl {
+	width: 100%;
+}
+
+/* A value and its unit on one line: the value takes the room, the unit keeps the width of its words. */
+.editor-chart-node-settings-edit-loop-expression__duration {
+	display: flex;
+	gap: var(--ui-space-inline-xs);
+}
+
+.editor-chart-node-settings-edit-loop-expression__value.ui-ctl {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.editor-chart-node-settings-edit-loop-expression__value.--with-select {
+	position: relative;
+}
+
+/* Room for the three-dot button, so a long expression does not run under it. The button follows the
+   field in the markup (and in the Tab order), and the panel gives a control that is not the last child a
+   bottom margin, which would squeeze the field inside its fixed box - so it is taken off here. */
+.editor-chart-node-settings-edit-loop-expression__value.--with-select .ui-ctl-element {
+	margin-bottom: 0;
+	padding-right: calc(24px + 2 * var(--ui-space-inset-xs));
+}
+
+/* The end date keeps room for the calendar button as well. */
+.editor-chart-node-settings-edit-loop-expression__value.--with-calendar .ui-ctl-element {
+	padding-right: calc(48px + 3 * var(--ui-space-inset-xs));
+}
+
+.editor-chart-node-settings-edit-loop-expression__unit.ui-ctl {
+	flex: 0 0 auto;
+	width: auto;
+	min-width: 120px;
+	cursor: pointer;
+}
+
+.editor-chart-node-settings-edit-loop-expression__unit.ui-ctl .ui-ctl-icon-angle.ui-ctl-after {
+	display: block !important;
+}
+
+/* The three-dot button of the panel, standing in the room the field keeps for it on the right. */
+.editor-chart-node-settings-edit-loop-expression__select {
+	appearance: none;
+	position: absolute;
+	top: 50%;
+	right: var(--ui-space-inset-xs);
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	transform: translateY(-50%);
+	cursor: pointer;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.editor-chart-node-settings-edit-loop-expression__select.--calendar {
+	right: calc(24px + 2 * var(--ui-space-inset-xs));
+}
+
+.editor-chart-node-settings-edit-loop-expression__select:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+/* Rows of the exit condition are condition blocks (rule-construction) with the gap of a condition group. */
+.editor-chart-node-settings-edit-loop-expression__exit {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md2);
+}
+
+/* The add button of a condition group (rule-card __group_add-construction-btn), in the loop. */
+.editor-chart-node-settings-edit-loop-expression__exit-add {
+	appearance: none;
+	display: flex;
+	align-items: center;
+	align-self: flex-start;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	font-size: var(--ui-font-size-md);
+	color: var(--ui-color-designer-bp-rules-blue-text);
+	cursor: pointer;
+	transition: opacity 0.15s ease;
+	--ui-icon-set__icon-color: var(--ui-color-designer-bp-rules-blue-text);
+}
+
+.editor-chart-node-settings-edit-loop-expression__exit-add:hover {
+	opacity: 0.7;
+}
+
+.editor-chart-node-settings-edit-loop-expression__exit-add:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+/* The dropdown keeps its ui-ctl markup and menu but takes the look of the dropdown of the fields of
+   bizproc.fields (.bizproc-fields-select-dropdown__trigger): the frame, font and colours of
+   ui.system.input of size M, no hover change, and the chevron-down-m glyph of the outline icon set. */
+.editor-chart-node-settings-edit-loop-expression__unit.ui-ctl .ui-ctl-element,
+.editor-chart-node-settings-edit-loop-expression__unit.ui-ctl .ui-ctl-element:hover {
+	padding-left: var(--ui-space-inset-xs2);
+	border-color: var(--ui-color-base-5);
+	background-color: var(--ui-color-bg-content-primary);
+	font-family: inherit;
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-normal);
+	color: var(--ui-color-base-1);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	transition: border-color .15s ease;
+}
+
+.editor-chart-node-settings-edit-loop-expression__unit.ui-ctl .ui-ctl-icon-angle.ui-ctl-after {
+	background: var(--ui-color-base-2);
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M6.54 9.54a.65.65 0 0 1 .92 0L12 14.08l4.54-4.54a.65.65 0 1 1 .92.92l-5 5a.65.65 0 0 1-.92 0l-5-5a.65.65 0 0 1 0-.92Z'/%3E%3C/svg%3E") center / 16px no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M6.54 9.54a.65.65 0 0 1 .92 0L12 14.08l4.54-4.54a.65.65 0 1 1 .92.92l-5 5a.65.65 0 0 1-.92 0l-5-5a.65.65 0 0 1 0-.92Z'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
+
+/* The focus of the fields of bizproc.fields: the frame takes the link colour. ui.forms takes the outline of
+   the select away and the rule above holds the frame, so without this the focus would not show at all. */
+.editor-chart-node-settings-edit-loop-expression__unit.ui-ctl .ui-ctl-element:focus {
+	border-color: var(--ui-color-accent-main-link);
+}
+
+/* A read-only process disables the native select: the disabled state of the input, not a greyed control. */
+.editor-chart-node-settings-edit-loop-expression__unit.--disabled.ui-ctl .ui-ctl-element {
+	border-color: var(--ui-color-base-6);
+	background-color: var(--ui-color-accent-soft-grey-2);
+	color: var(--ui-color-base-5);
+}
+
+.editor-chart-node-settings-edit-loop-expression__unit.--disabled.ui-ctl .ui-ctl-icon-angle.ui-ctl-after {
+	background: var(--ui-color-base-5);
+}

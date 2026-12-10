@@ -64,6 +64,14 @@ this.BX.Tasks = this.BX.Tasks || {};
 		#handleCreateTag = () => {
 			this.onCreateTag?.();
 		};
+
+		// a focused footer button would activate on Ctrl/Cmd+Enter on top of the tag creation the
+		// dialog runs on the same shortcut; the default is dropped, the event still reaches the dialog
+		#handleButtonKeydown = event => {
+			if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+				event.preventDefault();
+			}
+		};
 		#handleKeyDown = event => {
 			if (this.onCreateTag !== null && (event.ctrlKey || event.metaKey) && event.key === 'Enter' && this.dialog.getTagSelectorQuery().trim() !== '') {
 				event.preventDefault();
@@ -114,6 +122,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 							class="ui-selector-footer-link"
 							data-testid="tasks-tag-selector-manage-btn"
 							onclick="${() => this.#handleClickOpenerAllTags(data)}"
+							onkeydown="${this.#handleButtonKeydown}"
 						>
 							${main_core.Loc.getMessage('TASKS_ENTITY_SELECTOR_TAG_FOOTER_GET_TAG_SLIDER')}
 						</button>
@@ -131,6 +140,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 								id="tags-widget-custom-footer-add-new"
 								data-testid="tasks-tag-selector-create-btn"
 								onclick="${this.#handleCreateTag}"
+								onkeydown="${this.#handleButtonKeydown}"
 								data-role="tag-footer-create-label"
 							></button>
 							<span id="tags-widget-custom-footer-conjunction" hidden="true"></span>

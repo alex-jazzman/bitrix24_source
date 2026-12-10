@@ -2,6 +2,7 @@ export type UserMiniProfileOptions = {
 	userId: number,
 	bindElement: HTMLElement,
 	direction?: ?string,
+	openChatInNewTab?: boolean,
 };
 
 export const MiniProfileDirection = Object.freeze({

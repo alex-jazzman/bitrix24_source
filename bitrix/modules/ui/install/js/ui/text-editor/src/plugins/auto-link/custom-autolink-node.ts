@@ -2,6 +2,7 @@ import { $applyNodeReplacement, type EditorConfig } from 'ui.lexical.core';
 import { AutoLinkNode, type AutoLinkAttributes } from 'ui.lexical.link';
 
 import { SLIDER_IGNORE_AUTOBINDING_ATTRIBUTE } from '../../constants';
+import { sanitizeLinkUrl } from '../link/sanitize-link-url';
 
 export class CustomAutoLinkNode extends AutoLinkNode
 {
@@ -23,6 +24,11 @@ export class CustomAutoLinkNode extends AutoLinkNode
 		element.setAttribute(SLIDER_IGNORE_AUTOBINDING_ATTRIBUTE, 'true');
 
 		return element;
+	}
+
+	sanitizeUrl(url: string): string
+	{
+		return sanitizeLinkUrl(url, super.sanitizeUrl(url));
 	}
 }
 

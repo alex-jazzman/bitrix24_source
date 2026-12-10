@@ -112,11 +112,16 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.clear();
 			map.forEach((item, index) => {
 				if (item['id'] > 0) {
+					// A predicate response selects only the id, so title may be absent. Keep it when
+					// present (refreshByFilter passes full tasks) and omit it otherwise.
+					const fields = {
+						id: main_core.Text.toNumber(item.id)
+					};
+					if (item.title != null) {
+						fields.title = item.title.toString();
+					}
 					let model = new tasks_taskModel.TaskModel({
-						fields: {
-							id: main_core.Text.toNumber(item.id),
-							title: item.title.toString()
-						}
+						fields
 					});
 					this.#map.set(main_core.Text.toNumber(index), model);
 				}

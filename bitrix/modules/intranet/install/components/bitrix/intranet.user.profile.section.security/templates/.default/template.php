@@ -37,7 +37,7 @@ Extension::load([
 
 	<ul class="intranet-user-otp-list">
 		<?php if ($arResult["PASSWORD"]["CAN_VIEW"] === 'Y'): ?>
-		<li class="intranet-user-otp-security__section-row" id="intranet-user-otp-security__change-password">
+		<li class="intranet-user-otp-security__section-row --clickable" id="intranet-user-otp-security__change-password">
 			<div class="intranet-user-otp-list__section-row-header">
 				<div class="intranet-user-otp-list__row-label ui-text --md">
 					<span class="ui-icon-set --lock-l"></span>
@@ -65,7 +65,7 @@ Extension::load([
 			<li id="notify-banner-push-otp"></li>
 			<?php endif; ?>
 			<?php if ($arResult["OTP"]["2FA_SECTION_SHOW"] === 'Y'): ?>
-			<li class="intranet-user-otp-security__section-row" id="intranet-user-otp-security__2fa-config">
+			<li class="intranet-user-otp-security__section-row --clickable" id="intranet-user-otp-security__2fa-config">
 				<div class="intranet-user-otp-list__section-row-header">
 					<div class="intranet-user-otp-list__row-label ui-text --md">
 						<span class="ui-icon-set --o-shield-checked"></span>
@@ -80,8 +80,11 @@ Extension::load([
 								<div class="ui-icon-set --o-alert-accent"></div>
 								<?= $arResult["OTP"]["IS_INITIALIZED"] === 'Y' ? Loc::getMessage('INTRANET_USER_SECURITY_OTP_DISCONNECT') : Loc::getMessage('INTRANET_USER_SECURITY_OTP_DISABLED')?>
 							<?php endif; ?>
-							<?php if (($arResult["OTP"]["IS_PHONE_CONFIRMATION_REQUIRED"] ?? 'N') === 'Y'): ?>
-								<div class="intranet-user-otp-list__counter-wrapper"></div>
+							<?php if ($arResult['OTP']['HAS_WARNING'] ?? false): ?>
+								<div
+									class="intranet-user-otp-list__counter-wrapper"
+									data-testid="security-2fa-warning"
+								></div>
 							<?php endif; ?>
 						</div>
 						<div class="ui-icon-set --chevron-right-s"></div>
@@ -94,7 +97,7 @@ Extension::load([
 		<?php if (isset($arResult['PROFILE'])): ?>
 			<li
 				id="intranet-security-section-email"
-				class="intranet-user-otp-security__section-row"
+				class="intranet-user-otp-security__section-row<?= $arResult['IS_CURRENT_USER'] ? ' --clickable' : '' ?>"
 				<?php if ($arResult['IS_CURRENT_USER']): ?>
 				onclick="window.open('<?= $arResult['PROFILE']['NETWORK_URL']?>');"
 				<?php endif; ?>
@@ -122,7 +125,7 @@ Extension::load([
 
 			<li
 				id="intranet-security-section-phone"
-				class="intranet-user-otp-security__section-row"
+				class="intranet-user-otp-security__section-row<?= $arResult['IS_CURRENT_USER'] ? ' --clickable' : '' ?>"
 				<?php if ($arResult['IS_CURRENT_USER']): ?>
 				onclick="window.open('<?= $arResult['PROFILE']['NETWORK_URL']?>');"
 				<?php endif; ?>
@@ -150,7 +153,7 @@ Extension::load([
 
 			<li
 				id="intranet-security-section-socserv"
-				class="intranet-user-otp-security__section-row"
+				class="intranet-user-otp-security__section-row<?= $arResult['IS_CURRENT_USER'] ? ' --clickable' : '' ?>"
 				<?php if ($arResult['IS_CURRENT_USER']): ?>
 					onclick="window.open('<?= $arResult['PROFILE']['NETWORK_URL']?>');"
 				<?php endif; ?>
@@ -268,7 +271,7 @@ Extension::load([
 		BX.Intranet.BannerFactory.create(params)?.renderTo(BX('notify-banner-push-otp'));
 		<?php endif; ?>
 
-		<?php if (($arResult["OTP"]["IS_PHONE_CONFIRMATION_REQUIRED"] ?? 'N') === 'Y'): ?>
+		<?php if ($arResult['OTP']['HAS_WARNING'] ?? false): ?>
 		const counterWrapper = document.querySelector('.intranet-user-otp-list__counter-wrapper');
 		if (counterWrapper)
 		{

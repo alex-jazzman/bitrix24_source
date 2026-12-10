@@ -1,0 +1,61 @@
+.tasks-field-reminders-sheet {
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+}
+
+.tasks-field-reminders-sheet-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: var(--ui-space-stack-md2);
+}
+
+/* button reset */
+.tasks-field-reminders-sheet-close {
+	appearance: none;
+	font: inherit;
+	color: inherit;
+	background-color: transparent;
+	padding: 0;
+	border: none;
+	cursor: pointer;
+}
+/* button reset end */
+
+.tasks-field-reminders-sheet-close {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.tasks-field-reminders-sheet-close:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+.tasks-field-reminders-sheet-content {
+	position: relative;
+	overflow: auto;
+	scrollbar-width: none;
+	/* room for the focus ring of the rightmost row action: an outline is not scrollable overflow */
+	padding-right: var(--ui-space-inset-2xs);
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+}
+
+.tasks-field-reminders-sheet-content::-webkit-scrollbar {
+	display: none;
+}
+
+.tasks-field-reminders-sheet-footer {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--ui-space-inline-sm);
+	margin-top: auto;
+	padding: var(--ui-space-inline-xl) 0 var(--ui-space-inline-lg);
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+}

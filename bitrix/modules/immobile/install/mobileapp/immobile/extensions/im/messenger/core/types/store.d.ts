@@ -12,6 +12,7 @@ import {
 } from "../../model/recent/src/search/types";
 import {QueueModelActions, QueueModelMutation} from "../../model/queue/src/types";
 import {PinModelActions, PinModelMutation} from "../../model/messages/src/pin/types";
+import {PersonalPinModelActions, PersonalPinModelMutation} from "../../model/messages/src/personal-pin/types";
 import {CommentMessengerModel, CommentModelActions, CommentModelMutation} from "../../model/comment/src/types";
 import {SidebarFilesModelActions, SidebarFilesModelMutation} from "../../model/sidebar/src/files/types";
 import {SidebarLinksModelActions, SidebarLinksModelMutation} from "../../model/sidebar/src/links/types";
@@ -36,6 +37,11 @@ import {
 	RecentFilteredModelMutation
 } from "../../model/recent/src/filter/types";
 import {BlockMessengerModelActions, BlockMessengerModelMutation} from "../../model/messages/src/block/types";
+import {
+	ScheduledMessageModelActions,
+	ScheduledMessageModelMutation,
+} from "../../model/scheduled-message/src/types";
+import { FolderPinModelActions, FolderPinModelMutations } from "../../model/folder-pin/src/types";
 
 export type MessengerStoreActions =
 	FilesModelActions
@@ -50,6 +56,7 @@ export type MessengerStoreActions =
 	| SidebarModelActions
 	| QueueModelActions
 	| PinModelActions
+	| PersonalPinModelActions
 	| CommentModelActions
 	| SidebarFilesModelActions
 	| SidebarLinksModelActions
@@ -63,6 +70,8 @@ export type MessengerStoreActions =
 	| StickerPackActions
 	| RecentFilteredModelActions
 	| BlockMessengerModelActions
+	| ScheduledMessageModelActions
+	| FolderPinModelActions
 
 export type MessengerStoreMutation =
 	ApplicationModelMutation
@@ -77,6 +86,7 @@ export type MessengerStoreMutation =
 	| SidebarModelMutation
 	| QueueModelMutation
 	| PinModelMutation
+	| PersonalPinModelMutation
 	| CommentModelMutation
 	| SidebarFilesModelMutation
 	| SidebarLinksModelMutation
@@ -90,6 +100,8 @@ export type MessengerStoreMutation =
 	| StickerPackMutation
 	| RecentFilteredModelMutation
 	| BlockMessengerModelMutation
+	| ScheduledMessageModelMutation
+	| FolderPinModelMutations
 
 export type AllActionParams =
 	StickerPackActionParams

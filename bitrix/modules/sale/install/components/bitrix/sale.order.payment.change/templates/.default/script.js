@@ -45,8 +45,15 @@ BX.Sale.OrderPaymentChange = (function()
 		BX.bindDelegate(this.paySystemsContainer, 'click', { 'className': 'sale-order-payment-change-pp-company' }, BX.proxy(
 			function(event)
 			{
-				var targetParentNode = event.target.parentNode;
-				var hidden = targetParentNode.getElementsByClassName("sale-order-payment-change-pp-company-hidden")[0];
+				// The click may land on the logo, the name or the padding of a tile: read everything from the tile.
+				var tile = event.target.closest('.sale-order-payment-change-pp-company');
+				var hidden = tile ? tile.getElementsByClassName('sale-order-payment-change-pp-company-hidden')[0] : null;
+				if (!hidden)
+				{
+					return this;
+				}
+
+				var tileImage = tile.getElementsByClassName('sale-order-payment-change-pp-company-image')[0];
 				BX.ajax(
 					{
 						method: 'POST',
@@ -71,9 +78,9 @@ BX.Sale.OrderPaymentChange = (function()
 							if (this.wrapper.parentNode.previousElementSibling)
 							{
 								var detailPaymentImage = this.wrapper.parentNode.previousElementSibling.getElementsByClassName("sale-order-detail-payment-options-methods-image-element")[0];
-								if (detailPaymentImage !== undefined)
+								if (detailPaymentImage !== undefined && tileImage !== undefined)
 								{
-									detailPaymentImage.style.backgroundImage = event.target.style.backgroundImage;
+									detailPaymentImage.style.backgroundImage = tileImage.style.backgroundImage;
 								}
 							}
 						},this),

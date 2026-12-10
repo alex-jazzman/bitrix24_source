@@ -54,3 +54,15 @@ $MESS['NOTE_NOTIFY_MESSAGE_AGGREGATE_TRASH_RESTORED_PLURAL_2'] = '#COUNT# ста
 $MESS['NOTE_NOTIFY_MESSAGE_AGGREGATE_ACCESS_CHANGED_PLURAL_0'] = 'Изменены права доступа к #COUNT# статье в базе знаний «#COLLECTION#»';
 $MESS['NOTE_NOTIFY_MESSAGE_AGGREGATE_ACCESS_CHANGED_PLURAL_1'] = 'Изменены права доступа к #COUNT# статьям в базе знаний «#COLLECTION#»';
 $MESS['NOTE_NOTIFY_MESSAGE_AGGREGATE_ACCESS_CHANGED_PLURAL_2'] = 'Изменены права доступа к #COUNT# статьям в базе знаний «#COLLECTION#»';
+
+// Confirmable access request (EVENT-01 of the access request SDD). The article title and the
+// knowledge base name are named outright: every recipient holds at least moderate on the
+// collection, so both are already theirs to see. The name of the asker is in the text because mail
+// and push carry no author face.
+$MESS['NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST'] = '#USER# запрашивает доступ к статье «#TITLE#» в базе знаний «#COLLECTION#»';
+$MESS['NOTE_NOTIFY_ACCESS_REQUEST_BUTTON_GRANT'] = 'Открыть доступ';
+$MESS['NOTE_NOTIFY_ACCESS_REQUEST_BUTTON_DECLINE'] = 'Отклонить';
+$MESS['NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST_RESULT_DECLINED'] = 'Запрос доступа к статье отклонён';
+$MESS['NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST_RESULT_FAILED'] = 'Не удалось открыть доступ к статье. Отправьте запрос ещё раз';
+$MESS['NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST_RESULT_GRANTED'] = 'Доступ к статье «#TITLE#» открыт';
+$MESS['NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST_RESULT_OBSOLETE'] = 'Запрос доступа к статье больше не актуален';

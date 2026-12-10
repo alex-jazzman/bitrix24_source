@@ -417,6 +417,8 @@ if(!$hasErrors) {
 	{
 		<?= 'BX.message(' . Json::encode(Loc::loadLanguageFile(__FILE__)) . ');' ?>
 		var params = <?= Json::encode($arResult['jsParams']) ?>;
+		params.settingsRendererAvailableByType = <?= Json::encode($arResult['settingsRendererAvailableByType']) ?>;
+		params.settingsRendererAvailable = <?= Json::encode($arResult['settingsRendererAvailable']) ?>;
 		params.container = document.getElementById('main-user-field-edit-container');
 		params.errorsContainer = document.getElementById('main-user-field-edit-errors');
 		new BX.Main.UserField.Config(params);

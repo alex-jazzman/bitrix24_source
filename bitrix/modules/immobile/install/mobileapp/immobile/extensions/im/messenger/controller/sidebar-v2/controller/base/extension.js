@@ -14,10 +14,17 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base', (require, export
 	const { RestManager } = require('im/messenger/lib/rest-manager');
 	const { ChatTitle } = require('im/messenger/lib/element/chat-title');
 	const { SidebarBaseView } = require('im/messenger/controller/sidebar-v2/controller/base/src/view');
+	const { onClearHistoryChat } = require('im/messenger/controller/sidebar-v2/user-actions/chat');
 	const { SidebarPermissionManager } = require(
 		'im/messenger/controller/sidebar-v2/controller/base/src/permission-manager',
 	);
 	const { WidgetNavigator } = require('im/messenger/controller/sidebar-v2/controller/base/src/widget-navigator');
+	const {
+		SidebarScheduledMessageService,
+	} = require('im/messenger/controller/sidebar-v2/services/scheduled-message-service');
+	const {
+		createScheduledMessagesButton,
+	} = require('im/messenger/controller/sidebar-v2/ui/primary-button/factory');
 	const {
 		SidebarContextMenuActionId,
 		SidebarContextMenuActionPosition,
@@ -99,6 +106,12 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base', (require, export
 			this.analyticsService = AnalyticsService.getInstance();
 			this.chatService = new ChatService();
 			this.recentService = new RecentService();
+
+			/** @type {SidebarScheduledMessageService} */
+			this.scheduledMessageService = new SidebarScheduledMessageService({
+				dialogId: this.dialogId,
+				onCounterChange: () => this.onScheduledMessagesLoaded(),
+			});
 
 			return this;
 		}
@@ -241,12 +254,14 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base', (require, export
 		{
 			this.storeManager.on('sidebarModel/update', this.onStoreUpdate);
 			this.storeManager.on('dialoguesModel/update', this.onStoreUpdate);
+			this.scheduledMessageService.subscribeStoreEvents();
 		}
 
 		unsubscribeStoreEvents()
 		{
 			this.storeManager.off('sidebarModel/update', this.onStoreUpdate);
 			this.storeManager.off('dialoguesModel/update', this.onStoreUpdate);
+			this.scheduledMessageService.unsubscribeStoreEvents();
 		}
 
 		subscribeWidgetEvents()
@@ -389,10 +404,50 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base', (require, export
 
 		/**
 		 * @protected
-		 * @return {SidebarContextMenuItem}
+		 * @return {SidebarContextMenuItem|null}
 		 */
 		getHeaderContextMenuItemClearHistory()
 		{
+			const items = [];
+
+			if (this.permissionManager.canClearHistoryForSelf())
+			{
+				items.push({
+					id: SidebarContextMenuActionId.CLEAR_HISTORY_FOR_ME,
+					sectionCode: SidebarContextMenuActionSection.CLEAR_HISTORY,
+					title: Loc.getMessage('IMMOBILE_SIDEBAR_V2_COMMON_ACTION_CLEAR_HISTORY_FOR_ME'),
+					testId: 'sidebar-context-menu-item-clear-history-for-self',
+					sort: SidebarContextMenuActionPosition.TOP,
+					onItemSelected: () => {
+						// the web counts the choice of a mode, not the opening of the submenu
+						this.analyticsService.sendTapToClearHistory(this.dialogId);
+
+						return this.handleClearHistoryForSelfDialogAction();
+					},
+				});
+			}
+
+			if (this.permissionManager.canClearHistoryForAll())
+			{
+				items.push({
+					id: SidebarContextMenuActionId.CLEAR_HISTORY_FOR_ALL,
+					sectionCode: SidebarContextMenuActionSection.CLEAR_HISTORY,
+					title: Loc.getMessage('IMMOBILE_SIDEBAR_V2_COMMON_ACTION_CLEAR_HISTORY_FOR_ALL'),
+					testId: 'sidebar-context-menu-item-clear-history-for-all',
+					sort: SidebarContextMenuActionPosition.TOP,
+					onItemSelected: () => {
+						this.analyticsService.sendTapToClearHistory(this.dialogId);
+
+						return this.handleClearHistoryForAllDialogAction();
+					},
+				});
+			}
+
+			if (!Type.isArrayFilled(items))
+			{
+				return null;
+			}
+
 			return {
 				id: SidebarContextMenuActionId.CLEAR_HISTORY,
 				title: Loc.getMessage('IMMOBILE_SIDEBAR_V2_COMMON_ACTION_CLEAR_HISTORY'),
@@ -403,24 +458,7 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base', (require, export
 					icon: Icon.ARROW_TO_THE_LEFT,
 					sections: [{ id: SidebarContextMenuActionSection.CLEAR_HISTORY }],
 					title: Loc.getMessage('IMMOBILE_SIDEBAR_V2_COMMON_ACTION_CLEAR_HISTORY'),
-					items: [
-						{
-							id: SidebarContextMenuActionId.CLEAR_HISTORY_FOR_ME,
-							sectionCode: SidebarContextMenuActionSection.CLEAR_HISTORY,
-							title: Loc.getMessage('IMMOBILE_SIDEBAR_V2_COMMON_ACTION_CLEAR_HISTORY_FOR_ME'),
-							testId: 'sidebar-context-menu-item-clear-history-for-me',
-							sort: SidebarContextMenuActionPosition.TOP,
-							onItemSelected: () => this.handleClearHistoryForMeDialogAction(),
-						},
-						{
-							id: SidebarContextMenuActionId.CLEAR_HISTORY_FOR_ALL,
-							sectionCode: SidebarContextMenuActionSection.CLEAR_HISTORY,
-							title: Loc.getMessage('IMMOBILE_SIDEBAR_V2_COMMON_ACTION_CLEAR_HISTORY_FOR_ALL'),
-							testId: 'sidebar-context-menu-item-clear-history-for-all',
-							sort: SidebarContextMenuActionPosition.TOP,
-							onItemSelected: () => this.handleClearHistoryForAllDialogAction(),
-						},
-					],
+					items,
 				},
 			};
 		}
@@ -653,11 +691,15 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base', (require, export
 		handleDeleteDialogAction()
 		{}
 
-		handleClearHistoryForMeDialogAction()
-		{}
+		handleClearHistoryForSelfDialogAction()
+		{
+			onClearHistoryChat({ dialogId: this.dialogId, forAll: false });
+		}
 
 		handleClearHistoryForAllDialogAction()
-		{}
+		{
+			onClearHistoryChat({ dialogId: this.dialogId, forAll: true });
+		}
 
 		/**
 		 * @return {void}
@@ -801,6 +843,66 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base', (require, export
 			const manager = new AutoDeleteMessages(this.dialogId, { toastParams });
 
 			void manager.openMessagesAutoDeleteMenu({ targetRef: ref });
+		}
+
+		/**
+		 * Item of the scheduled messages section. Only the controllers of the whitelist ask for it;
+		 * with the gate of the feature closed there is no item at all, and the section stays
+		 * unreachable.
+		 *
+		 * @protected
+		 * @return {SidebarPrimaryActionButton|null}
+		 */
+		getScheduledMessagesButton()
+		{
+			if (!this.scheduledMessageService.isAvailable())
+			{
+				return null;
+			}
+
+			return createScheduledMessagesButton({
+				counter: this.scheduledMessageService.getCounter(),
+				onClick: () => this.handleOpenScheduledMessagesAction(),
+			});
+		}
+
+		/**
+		 * The row of actions is built when the widget is ready and the batch answers later, so the
+		 * counter is drawn by a refresh instead of holding the row back.
+		 *
+		 * @protected
+		 */
+		onScheduledMessagesLoaded()
+		{
+			if (this.view)
+			{
+				this.refreshView();
+			}
+		}
+
+		/**
+		 * @protected
+		 */
+		async handleOpenScheduledMessagesAction()
+		{
+			// a screen of its own, loaded on demand and not through the bundle of the sidebar
+			const { ScheduledMessageSection } = await requireLazy(
+				'im:messenger/controller/scheduled-message/section',
+			) ?? {};
+
+			if (!ScheduledMessageSection)
+			{
+				this.logger.error('handleOpenScheduledMessagesAction: section extension is not available');
+
+				return;
+			}
+
+			const section = new ScheduledMessageSection({
+				dialogId: this.dialogId,
+			});
+
+			await this.widgetNavigator.backToChat();
+			section.open(this.dialogWidget);
 		}
 
 		// endregion

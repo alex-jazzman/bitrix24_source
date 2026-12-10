@@ -16,4 +16,5 @@ $MESS["TSF_TEAM_SPEED_DIAGRAM"] = "Task burndown chart";
 $MESS["TSF_TEAM_SPEED_LABEL"] = "Soon";
 $MESS["TSF_TUTORIAL_TEXT"] = "Free tutorial";
 $MESS["TSF_TUTORIAL_TITLE"] = "How to use SCRUM";
+$MESS["TSM_ACCESSIBLE_TITLE"] = "Scrum items";
 $MESS["TSM_ERROR_POPUP_TITLE"] = "That's an error.";

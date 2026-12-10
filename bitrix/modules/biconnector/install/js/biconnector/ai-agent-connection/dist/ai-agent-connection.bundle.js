@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_buttons, ui_system_alert, ui_system_input, ui_system_skeleton, ui_system_typography, main_date, ui_a11y, ui_system_popover, ui_infoHelper, ui_system_dialog, biconnector_errorMessage) {
+(function (exports, main_core, ui_a11y, biconnector_aiAgentConnectionStatus, ui_buttons, ui_iconSet_api_core, ui_iconSet_outline, ui_iconSet_solid, ui_system_alert, ui_system_chip, ui_system_input, ui_system_skeleton, ui_system_typography, ui_system_popover, ui_infoHelper, ui_system_dialog, biconnector_dialogA11y, biconnector_errorMessage) {
 	'use strict';
 
 	const ConnectionAction = Object.freeze({
@@ -48,56 +48,25 @@ this.BX = this.BX || {};
 		PreviousConnectionInDoubt: 'PREVIOUS_CONNECTION_IN_DOUBT',
 		UnknownResult: 'UNKNOWN_RESULT'
 	});
-	const TOOL_SET_TITLE_KEY = Object.freeze({
-		bi_dashboards: 'BICONNECTOR_AGENT_CONNECTION_TOOL_SET_BI_DASHBOARDS',
-		bi_charts: 'BICONNECTOR_AGENT_CONNECTION_TOOL_SET_BI_CHARTS',
-		bi_datasets: 'BICONNECTOR_AGENT_CONNECTION_TOOL_SET_BI_DATASETS',
-		bi_tables: 'BICONNECTOR_AGENT_CONNECTION_TOOL_SET_BI_TABLES'
-	});
 	const RefusalTextSource = Object.freeze({
 		Server: 'SERVER',
 		Own: 'OWN'
 	});
 
-	const getToolSetTitle = toolSetCode => {
-		const key = TOOL_SET_TITLE_KEY[toolSetCode] ?? null;
-		if (key === null) {
-			return null;
-		}
-		const title = main_core.Loc.getMessage(key);
-		return main_core.Type.isStringFilled(title) ? title : null;
-	};
-
-	const MILLISECONDS_PER_SECOND = 1000;
-	const formatValidity = value => {
-		if (!main_core.Type.isStringFilled(value)) {
-			return null;
-		}
-		const milliseconds = Date.parse(value);
-		if (Number.isNaN(milliseconds)) {
-			return null;
-		}
-		const userDate = main_date.Timezone.UserTime.getDate(Math.floor(milliseconds / MILLISECONDS_PER_SECOND));
-		return main_date.DateTimeFormat.format(main_date.DateTimeFormat.getFormat('FORMAT_DATETIME'), userDate);
-	};
-
 	const BLOCK_CLASS = 'biconnector-agent-connection';
-	const IRREVERSIBLE_IMPACT = 'destructive';
 	const TITLE_KEY = 'BICONNECTOR_AGENT_CONNECTION_TITLE';
 	const TestId = Object.freeze({
 		Popup: 'biconnector-agent-connection-popup',
-		Operations: 'biconnector-agent-connection-operations',
-		ToolSetTitle: 'biconnector-agent-connection-tool-set-title',
-		Operation: 'biconnector-agent-connection-operation',
-		OperationWarning: 'biconnector-agent-connection-operation-warning',
-		BoundaryWarning: 'biconnector-agent-connection-boundary-warning',
-		SecretWarning: 'biconnector-agent-connection-secret-warning',
+		Promo: 'biconnector-agent-connection-promo',
+		Benefits: 'biconnector-agent-connection-benefits',
+		Step: 'biconnector-agent-connection-step',
+		ReissuedWarning: 'biconnector-agent-connection-reissued-warning',
+		Body: 'biconnector-agent-connection-body',
 		CommandSecretWarning: 'biconnector-agent-connection-command-secret-warning',
 		TerminalHint: 'biconnector-agent-connection-terminal-hint',
 		CommandField: 'biconnector-agent-connection-command-field',
 		Command: 'biconnector-agent-connection-command',
-		Scope: 'biconnector-agent-connection-scope',
-		IssuedAt: 'biconnector-agent-connection-issued-at',
+		Status: 'biconnector-agent-connection-status',
 		ExpiresAt: 'biconnector-agent-connection-expires-at',
 		IssueButton: 'biconnector-agent-connection-issue-btn',
 		ReissueButton: 'biconnector-agent-connection-reissue-btn',
@@ -105,6 +74,12 @@ this.BX = this.BX || {};
 	});
 	const READING_BARS = [[240, 12], [300, 12], [180, 12]];
 	const READING_BAR_RADIUS = 4;
+	const GPT_ICON_GRADIENT = ['linear-gradient(263.02deg,', 'var(--ui-color-design-filled-bitrix-gpt-bg-gradient-5) 2.92%,', 'var(--ui-color-design-filled-bitrix-gpt-bg-gradient-4) 25.99%,', 'var(--ui-color-design-filled-bitrix-gpt-bg-gradient-3) 49.07%,', 'var(--ui-color-design-filled-bitrix-gpt-bg-gradient-2) 76.77%,', 'var(--ui-color-design-filled-bitrix-gpt-bg-gradient-1) 86%)'].join(' ');
+	const WATERMARK_GRADIENT = ['linear-gradient(135deg,', 'var(--ui-color-accent-soft-blue-2) 0%,', 'var(--ui-color-accent-soft-violet-2) 50%,', 'var(--ui-color-accent-soft-red-2) 100%)'].join(' ');
+	const BENEFIT_KEYS = ['BICONNECTOR_AGENT_CONNECTION_BENEFIT_BUILD', 'BICONNECTOR_AGENT_CONNECTION_BENEFIT_EXPLAIN', 'BICONNECTOR_AGENT_CONNECTION_BENEFIT_ANOMALIES'];
+	const COMMAND_CHARS_PER_ROW = 48;
+	const COMMAND_MAX_ROWS = 20;
+	const SECRET_MARKUP = /^(.*?)\[secret\](.*?)\[\/secret\](.*)$/su;
 	const getMessage$1 = (key, replacements = null) => {
 		return main_core.Loc.getMessage(key, replacements) ?? '';
 	};
@@ -115,6 +90,15 @@ this.BX = this.BX || {};
 		if (testId !== null) {
 			main_core.Dom.attr(node, 'data-testid', testId);
 		}
+		return node;
+	};
+	const renderIcon = (icon, size, color) => {
+		const node = new ui_iconSet_api_core.Icon({
+			icon,
+			size,
+			color
+		}).render();
+		main_core.Dom.attr(node, 'aria-hidden', 'true');
 		return node;
 	};
 	const renderNotice = (key, design, testId = null) => {
@@ -130,65 +114,120 @@ this.BX = this.BX || {};
 			className: `${BLOCK_CLASS}__note`
 		}), testId);
 	};
-	const renderOperation = operation => {
-		const item = main_core.Tag.render`
-		<li class="${BLOCK_CLASS}__operation" data-testid="${TestId.Operation}">
-			${ui_system_typography.Text.render(operation.title, {
+	const getConnectedStatus = expiresAt => {
+		const date = biconnector_aiAgentConnectionStatus.formatValidity(expiresAt);
+		if (!main_core.Type.isStringFilled(date)) {
+			return {
+				text: getMessage$1('BICONNECTOR_AGENT_CONNECTION_STATUS_CONNECTED_SHORT'),
+				connected: true,
+				testId: null
+			};
+		}
+		return {
+			text: getMessage$1('BICONNECTOR_AGENT_CONNECTION_STATUS_ACCESS_UNTIL', {
+				'#DATE#': date
+			}),
+			connected: true,
+			testId: TestId.ExpiresAt
+		};
+	};
+	const getPromoStatus = view => {
+		switch (view.state) {
+			case PopupState.OperationsBeforeIssue:
+			case PopupState.AwaitIssue:
+				return {
+					text: getMessage$1('BICONNECTOR_AGENT_CONNECTION_STATUS_NOT_CONNECTED'),
+					connected: false,
+					testId: null
+				};
+			case PopupState.CommandIssued:
+				return getConnectedStatus(view.expiresAt);
+			case PopupState.ConnectionExists:
+			case PopupState.ActiveConnection:
+				return getConnectedStatus(view.connection.expiresAt);
+			case PopupState.AwaitReissue:
+				return view.connection === null ? null : getConnectedStatus(view.connection.expiresAt);
+			default:
+				return null;
+		}
+	};
+	const renderStatus = status => {
+		const chip = new ui_system_chip.Chip({
+			design: status.connected ? ui_system_chip.ChipDesign.FilledSuccess : ui_system_chip.ChipDesign.Outline,
+			size: ui_system_chip.ChipSize.Sm,
+			text: status.text,
+			rounded: true
+		}).render();
+		main_core.Dom.attr(chip, 'tabindex', null);
+		return main_core.Tag.render`
+		<div class="${BLOCK_CLASS}__status" data-testid="${TestId.Status}">
+			${markTestId(chip, status.testId)}
+		</div>
+	`;
+	};
+	const renderPromo = status => {
+		const content = main_core.Tag.render`
+		<div class="${BLOCK_CLASS}__promo-content">
+			<div class="${BLOCK_CLASS}__kicker">
+				${renderIcon(ui_iconSet_api_core.Solid.AI_STARS, 18, GPT_ICON_GRADIENT)}
+				${ui_system_typography.Text.render(getMessage$1('BICONNECTOR_AGENT_CONNECTION_PROMO_KICKER'), {
+		size: '2xs',
+		tag: 'div',
+		className: `${BLOCK_CLASS}__kicker-text`
+	})}
+			</div>
+			${ui_system_typography.Headline.render(getMessage$1('BICONNECTOR_AGENT_CONNECTION_PROMO_TITLE'), {
+		size: 'sm',
+		tag: 'div'
+	})}
+			${ui_system_typography.Text.render(getMessage$1('BICONNECTOR_AGENT_CONNECTION_PROMO_DESCRIPTION'), {
+		size: 'sm',
+		tag: 'div',
+		className: `${BLOCK_CLASS}__promo-text`
+	})}
+		</div>
+	`;
+		if (status !== null) {
+			main_core.Dom.append(renderStatus(status), content);
+		}
+		return markTestId(main_core.Tag.render`
+			<div class="${BLOCK_CLASS}__promo">
+				${content}
+				<span class="${BLOCK_CLASS}__watermark" aria-hidden="true">
+					${renderIcon(ui_iconSet_api_core.Outline.EARTH, 196, WATERMARK_GRADIENT)}
+				</span>
+				<span class="${BLOCK_CLASS}__spark --lower" aria-hidden="true">
+					${renderIcon(ui_iconSet_api_core.Solid.AI_STARS, 28, WATERMARK_GRADIENT)}
+				</span>
+				<span class="${BLOCK_CLASS}__spark --upper" aria-hidden="true">
+					${renderIcon(ui_iconSet_api_core.Solid.AI_STARS, 18, WATERMARK_GRADIENT)}
+				</span>
+			</div>
+		`, TestId.Promo);
+	};
+	const renderBenefit = key => {
+		return main_core.Tag.render`
+		<li class="${BLOCK_CLASS}__benefit">
+			${renderIcon(ui_iconSet_api_core.Solid.CHECK, 20, GPT_ICON_GRADIENT)}
+			${ui_system_typography.Text.render(getMessage$1(key), {
 		size: 'sm',
 		tag: 'div'
 	})}
 		</li>
 	`;
-		if (operation.impact === IRREVERSIBLE_IMPACT) {
-			main_core.Dom.addClass(item, '--irreversible');
-		}
-		if (main_core.Type.isStringFilled(operation.warning)) {
-			main_core.Dom.append(markTestId(ui_system_typography.Text.render(operation.warning, {
-				size: 'xs',
-				tag: 'div',
-				className: `${BLOCK_CLASS}__warning`
-			}), TestId.OperationWarning), item);
-		}
-		return item;
 	};
-	const renderToolSet = (toolSetCode, operations) => {
-		const group = main_core.Tag.render`
-		<div class="${BLOCK_CLASS}__tool-set">
-			<ul class="${BLOCK_CLASS}__tool-set-list">
-				${operations.map(operation => renderOperation(operation))}
+	const renderBenefits = () => {
+		return markTestId(main_core.Tag.render`
+			<ul class="${BLOCK_CLASS}__benefits">
+				${BENEFIT_KEYS.map(key => renderBenefit(key))}
 			</ul>
-		</div>
-	`;
-		const title = getToolSetTitle(toolSetCode);
-		if (title !== null) {
-			main_core.Dom.prepend(markTestId(ui_system_typography.Text.render(title, {
-				size: 'sm',
-				tag: 'div',
-				accent: true
-			}), TestId.ToolSetTitle), group);
-		}
-		return group;
+		`, TestId.Benefits);
 	};
-	const renderOperations = catalog => {
-		return main_core.Tag.render`
-		<div
-			class="${BLOCK_CLASS}__operations"
-			tabindex="0"
-			role="region"
-			aria-label="${getMessage$1(TITLE_KEY)}"
-			data-testid="${TestId.Operations}"
-		>
-			${Object.entries(catalog).map(([code, operations]) => {
-		return renderToolSet(code, operations);
-	})}
-		</div>
-	`;
-	};
-	const renderAction = (key, onClick, disabled, testId, style) => {
+	const renderAction = (key, onClick, disabled, testId, style, size = ui_buttons.ButtonSize.MEDIUM) => {
 		const options = {
 			text: getMessage$1(key),
 			style,
-			size: ui_buttons.ButtonSize.MEDIUM,
+			size,
 			useAirDesign: true,
 			disabled,
 			dataset: {
@@ -214,52 +253,110 @@ this.BX = this.BX || {};
 		</div>
 	`;
 	};
-	const renderScope = scopeNames => {
-		if (scopeNames.length === 0) {
-			return renderNote('BICONNECTOR_AGENT_CONNECTION_SCOPE_UNKNOWN');
+	const renderSecretNote = () => {
+		const text = getMessage$1('BICONNECTOR_AGENT_CONNECTION_COMMAND_SECRET_NOTE');
+		const note = ui_system_typography.Text.render('', {
+			size: 'xs',
+			tag: 'div',
+			className: `${BLOCK_CLASS}__secret-note`
+		});
+		const parts = SECRET_MARKUP.exec(text);
+		if (parts === null) {
+			main_core.Dom.adjust(note, {
+				text
+			});
+		} else {
+			const accent = main_core.Dom.create('span', {
+				props: {
+					className: `${BLOCK_CLASS}__secret-accent`
+				},
+				text: parts[2]
+			});
+			note.append(parts[1], accent, parts[3]);
 		}
-		return main_core.Tag.render`
-		<div class="${BLOCK_CLASS}__scope" data-testid="${TestId.Scope}">
-			${ui_system_typography.Text.render(getMessage$1('BICONNECTOR_AGENT_CONNECTION_SCOPE_TITLE'), {
-		size: 'sm',
-		tag: 'div',
-		accent: true
-	})}
-			<ul class="${BLOCK_CLASS}__scope-list">
-				${scopeNames.map(name => main_core.Tag.render`
-					<li>${ui_system_typography.Text.render(name, {
-		size: 'sm',
-		tag: 'span'
-	})}</li>
-				`)}
-			</ul>
-		</div>
-	`;
+		return markTestId(note, TestId.CommandSecretWarning);
 	};
-	const renderDate = (key, value, testId = null) => {
-		const date = formatValidity(value);
-		return main_core.Type.isStringFilled(date) ? renderNote(key, testId, {
-			'#DATE#': date
-		}) : null;
+	const getCommandRows = command => {
+		const rows = command.split('\n').reduce((total, line) => {
+			return total + Math.max(1, Math.ceil(line.length / COMMAND_CHARS_PER_ROW));
+		}, 0);
+		return Math.min(rows + 1, COMMAND_MAX_ROWS);
+	};
+	const announceCopy = button => {
+		const activeElement = document.activeElement;
+		if (button?.isConnected && (activeElement === null || activeElement === document.body)) {
+			button.focus({
+				preventScroll: true
+			});
+		}
+		ui_a11y.LiveAnnouncer.announce(getMessage$1('BICONNECTOR_AGENT_CONNECTION_COPIED_ARIA'), 'polite', {
+			preserveDuplicates: true
+		});
 	};
 	const renderCommandField = command => {
 		const options = {
-			value: command,
 			readonly: true,
 			copyable: true,
 			stretched: true,
-			size: ui_system_input.InputSize.Md,
-			design: ui_system_input.InputDesign.Grey,
-			ariaLabel: getMessage$1('BICONNECTOR_AGENT_CONNECTION_TERMINAL_CLIENT_HINT'),
-			dataTestId: TestId.Command
+			rowsQuantity: getCommandRows(command),
+			resize: 'none',
+			design: ui_system_input.InputDesign.Primary,
+			ariaLabel: getMessage$1('BICONNECTOR_AGENT_CONNECTION_STEP_RUN_COMMAND_TITLE'),
+			onCopy: event => {
+				const button = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+				announceCopy(button);
+			}
 		};
-		return markTestId(new ui_system_input.Input(options).render(), TestId.CommandField);
+		const input = new ui_system_input.Input(options);
+		const field = input.render();
+		input.setValue(command);
+		const area = field.querySelector('textarea');
+		if (area !== null) {
+			main_core.Dom.attr(area, 'data-testid', TestId.Command);
+		}
+		return markTestId(field, TestId.CommandField);
 	};
-	const renderCommand = (command, expiresAt) => {
-		return compact([renderNote('BICONNECTOR_AGENT_CONNECTION_TERMINAL_CLIENT_HINT', TestId.TerminalHint), renderCommandField(command), renderNotice('BICONNECTOR_AGENT_CONNECTION_COMMAND_SECRET_WARNING', ui_system_alert.AlertDesign.tintedWarning, TestId.CommandSecretWarning), renderDate('BICONNECTOR_AGENT_CONNECTION_STATUS_CONNECTED_UNTIL', expiresAt, TestId.ExpiresAt)]);
+	const fitCommandField = root => {
+		const area = root.querySelector(`textarea[data-testid="${TestId.Command}"]`);
+		if (!(area instanceof HTMLTextAreaElement) || !area.isConnected) {
+			return;
+		}
+		while (area.scrollHeight > area.clientHeight && area.rows < COMMAND_MAX_ROWS) {
+			area.rows += 1;
+		}
 	};
-	const renderConnected = (snapshot, handlers, pending) => {
-		return compact([renderNote('BICONNECTOR_AGENT_CONNECTION_HINT_CONNECTED'), renderScope(snapshot.scopeNames), renderDate('BICONNECTOR_AGENT_CONNECTION_STATUS_ISSUED_AT', snapshot.issuedAt, TestId.IssuedAt), renderDate('BICONNECTOR_AGENT_CONNECTION_STATUS_CONNECTED_UNTIL', snapshot.expiresAt, TestId.ExpiresAt), renderAction('BICONNECTOR_AGENT_CONNECTION_BTN_REGENERATE', handlers.onReissue, pending, TestId.ReissueButton, ui_buttons.AirButtonStyle.FILLED_BOOST)]);
+	const renderStep = (number, content) => {
+		return markTestId(main_core.Tag.render`
+			<div class="${BLOCK_CLASS}__step">
+				<div class="${BLOCK_CLASS}__step-number" aria-hidden="true">
+					${ui_system_typography.Text.render(number, {
+		size: 'xs',
+		tag: 'span'
+	})}
+				</div>
+				<div class="${BLOCK_CLASS}__step-content">${content}</div>
+			</div>
+		`, TestId.Step);
+	};
+	const renderStepTitle = (key, testId = null) => {
+		return markTestId(ui_system_typography.Text.render(getMessage$1(key), {
+			size: 'sm',
+			tag: 'div',
+			className: `${BLOCK_CLASS}__step-title`
+		}), testId);
+	};
+	const renderStepText = key => {
+		return ui_system_typography.Text.render(getMessage$1(key), {
+			size: 'xs',
+			tag: 'div',
+			className: `${BLOCK_CLASS}__step-text`
+		});
+	};
+	const renderCommand = (command, reissued, handlers) => {
+		return compact([reissued ? renderNotice('BICONNECTOR_AGENT_CONNECTION_REISSUED_WARNING', ui_system_alert.AlertDesign.tintedWarning, TestId.ReissuedWarning) : null, renderStep('1', [renderStepTitle('BICONNECTOR_AGENT_CONNECTION_STEP_RUN_COMMAND_TITLE', TestId.TerminalHint), renderSecretNote(), renderCommandField(command), renderStepText('BICONNECTOR_AGENT_CONNECTION_STEP_COPY_RESULT')]), renderStep('2', [renderStepTitle('BICONNECTOR_AGENT_CONNECTION_STEP_PROMPT_TITLE'), renderStepText('BICONNECTOR_AGENT_CONNECTION_STEP_PROMPT_TEXT')]), renderAction('BICONNECTOR_AGENT_CONNECTION_BTN_REGENERATE', handlers.onReissue, false, TestId.ReissueButton, ui_buttons.AirButtonStyle.OUTLINE_ACCENT_2, ui_buttons.ButtonSize.SMALL)]);
+	};
+	const renderConnected = (handlers, pending) => {
+		return [renderNote('BICONNECTOR_AGENT_CONNECTION_HINT_COMMAND_SHOWN_ONCE'), renderAction('BICONNECTOR_AGENT_CONNECTION_BTN_REGENERATE', handlers.onReissue, pending, TestId.ReissueButton, ui_buttons.AirButtonStyle.OUTLINE_ACCENT_2, ui_buttons.ButtonSize.SMALL)];
 	};
 	const renderRefusalText = text => {
 		const content = ui_system_typography.Text.render('', {
@@ -285,26 +382,26 @@ this.BX = this.BX || {};
 	};
 	const renderUnknownResult = (refusal, handlers, pending) => {
 		const addition = refusal?.text ?? null;
-		return compact([renderNotice('BICONNECTOR_AGENT_CONNECTION_UNKNOWN_RESULT', ui_system_alert.AlertDesign.tintedWarning), addition === null ? null : renderRefusalText(addition), renderAction('BICONNECTOR_AGENT_CONNECTION_BTN_REGENERATE', handlers.onReissue, pending, TestId.ReissueButton, ui_buttons.AirButtonStyle.FILLED_BOOST)]);
+		return compact([renderNotice('BICONNECTOR_AGENT_CONNECTION_UNKNOWN_RESULT_ACCESS', ui_system_alert.AlertDesign.tintedWarning), addition === null ? null : renderRefusalText(addition), renderAction('BICONNECTOR_AGENT_CONNECTION_BTN_REGENERATE', handlers.onReissue, pending, TestId.ReissueButton, ui_buttons.AirButtonStyle.OUTLINE_ACCENT_2, ui_buttons.ButtonSize.SMALL)]);
 	};
-	const renderBeforeIssue = (catalog, handlers, pending) => {
-		return [renderNotice('BICONNECTOR_AGENT_CONNECTION_BOUNDARY_WARNING', ui_system_alert.AlertDesign.tintedWarning, TestId.BoundaryWarning), renderNotice('BICONNECTOR_AGENT_CONNECTION_SECRET_WARNING', ui_system_alert.AlertDesign.tinted, TestId.SecretWarning), renderOperations(catalog), renderAction('BICONNECTOR_AGENT_CONNECTION_BTN_CONNECT', handlers.onIssue, pending, TestId.IssueButton, ui_buttons.AirButtonStyle.FILLED_BOOST)];
+	const renderBeforeIssue = (handlers, pending) => {
+		return [renderBenefits(), renderAction('BICONNECTOR_AGENT_CONNECTION_BTN_CONNECT', handlers.onIssue, pending, TestId.IssueButton, ui_buttons.AirButtonStyle.FILLED_BITRIX_GPT, ui_buttons.ButtonSize.LARGE)];
 	};
 	const renderBody = (view, handlers) => {
 		switch (view.state) {
 			case PopupState.AwaitState:
 				return [renderReading()];
 			case PopupState.OperationsBeforeIssue:
-				return renderBeforeIssue(view.operations, handlers, false);
+				return renderBeforeIssue(handlers, false);
 			case PopupState.AwaitIssue:
-				return renderBeforeIssue(view.operations, handlers, true);
+				return renderBeforeIssue(handlers, true);
 			case PopupState.CommandIssued:
-				return renderCommand(view.command, view.expiresAt);
+				return renderCommand(view.command, view.reissued, handlers);
 			case PopupState.ConnectionExists:
 			case PopupState.ActiveConnection:
-				return renderConnected(view.connection, handlers, false);
+				return renderConnected(handlers, false);
 			case PopupState.AwaitReissue:
-				return view.connection === null ? renderUnknownResult(null, handlers, true) : renderConnected(view.connection, handlers, true);
+				return view.connection === null ? renderUnknownResult(null, handlers, true) : renderConnected(handlers, true);
 			case PopupState.GatewayRefusal:
 			case PopupState.AdapterRefusal:
 			case PopupState.TechnicalRefusal:
@@ -317,10 +414,8 @@ this.BX = this.BX || {};
 	const renderPopup = (view, handlers) => {
 		return main_core.Tag.render`
 		<div class="${BLOCK_CLASS}__content">
-			${ui_system_typography.Headline.render(getMessage$1(TITLE_KEY), {
-		size: 'md'
-	})}
-			<div class="${BLOCK_CLASS}__body">${renderBody(view, handlers)}</div>
+			${renderPromo(getPromoStatus(view))}
+			<div class="${BLOCK_CLASS}__body" data-testid="${TestId.Body}">${renderBody(view, handlers)}</div>
 		</div>
 	`;
 	};
@@ -345,6 +440,7 @@ this.BX = this.BX || {};
 			this.#state = view;
 			main_core.Dom.clean(this.#bubble);
 			main_core.Dom.append(renderPopup(view, this.#handlers), this.#bubble);
+			fitCommandField(this.#bubble);
 		}
 		clear() {
 			this.#state = null;
@@ -402,6 +498,7 @@ this.BX = this.BX || {};
 				positioning: {
 					position: ui_system_popover.PopoverPosition.Bottom,
 					alignment: ui_system_popover.PopoverAlignment.End,
+					offset: 8,
 					constrainSize: true
 				},
 				events: {
@@ -419,6 +516,22 @@ this.BX = this.BX || {};
 		}
 		isShown() {
 			return this.#popover.isShown();
+		}
+		setAnchor(anchor) {
+			if (this.#anchor === anchor) {
+				return;
+			}
+			this.#anchor = anchor;
+			this.#popover.setTarget(anchor);
+		}
+		focusContent() {
+			const activeElement = document.activeElement;
+			if (activeElement !== this.#bubble && this.#bubble.contains(activeElement)) {
+				return;
+			}
+			if (this.#focusTrap.focusFirst() === null) {
+				this.#focusTrap.focusContainer();
+			}
 		}
 		setClosable(closable) {
 			this.#closable = closable;
@@ -639,13 +752,18 @@ this.BX = this.BX || {};
 	const getMessage = key => main_core.Loc.getMessage(key) ?? '';
 	const CONFIRM_TEST_ID = 'biconnector-agent-connection-reissue-confirm-btn';
 	const CONFIRM_CANCEL_TEST_ID = 'biconnector-agent-connection-reissue-cancel-btn';
+	const CONFIRM_WIDTH = 500;
+	const POPUP_SELECTOR = '[data-testid="biconnector-agent-connection-popup"]';
+	const getPopupFocusTarget = popup => {
+		if (popup === null || !popup.isConnected) {
+			return null;
+		}
+		return ui_a11y.FocusNavigator.getFirst(popup) ?? popup;
+	};
 	const readOutcome = value => {
 		return value === ConnectionOutcome.Issued || value === ConnectionOutcome.Exists ? value : undefined;
 	};
 	const readText = value => main_core.Type.isStringFilled(value) ? value : null;
-	const readTextList = value => {
-		return main_core.Type.isArray(value) ? value.filter(item => main_core.Type.isStringFilled(item)) : [];
-	};
 	const openTariffWindow = limitCode => {
 		ui_infoHelper.InfoHelper.show(limitCode);
 	};
@@ -731,14 +849,15 @@ this.BX = this.BX || {};
 		getRefusal() {
 			return this.#refusal;
 		}
+		isReissued() {
+			return this.#pendingOperation === ChangingOperation.Reissue;
+		}
 		getCommand() {
 			return readText(this.#response?.command);
 		}
 		getSnapshot() {
 			return {
 				command: this.getCommand(),
-				scopeNames: readTextList(this.#response?.scopeNames),
-				issuedAt: readText(this.#response?.issuedAt),
 				expiresAt: readText(this.#response?.expiresAt)
 			};
 		}
@@ -822,6 +941,8 @@ this.BX = this.BX || {};
 					return {};
 				}
 			};
+			const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+			const popup = opener?.closest(POPUP_SELECTOR) ?? null;
 			const cancelOptions = {
 				style: ui_buttons.AirButtonStyle.PLAIN,
 				size: ui_buttons.ButtonSize.LARGE,
@@ -834,13 +955,23 @@ this.BX = this.BX || {};
 					return {};
 				}
 			};
+			const content = ui_system_typography.Text.render(getMessage(messageKey), {
+				size: 'md',
+				tag: 'div'
+			});
+			const cancelButton = new ui_buttons.CancelButton(cancelOptions);
 			const dialog = new ui_system_dialog.Dialog({
-				content: ui_system_typography.Text.render(getMessage(messageKey), {
-					size: 'md',
-					tag: 'div'
-				}),
+				title: getMessage('BICONNECTOR_AGENT_CONNECTION_TITLE'),
+				width: CONFIRM_WIDTH,
+				content,
 				hasOverlay: true,
-				centerButtons: [new ui_buttons.Button(confirmOptions), new ui_buttons.CancelButton(cancelOptions)]
+				centerButtons: [new ui_buttons.Button(confirmOptions), cancelButton]
+			});
+			biconnector_dialogA11y.DialogA11y.bind(dialog, content, {
+				label: getMessage('BICONNECTOR_AGENT_CONNECTION_REISSUE_DIALOG_ARIA'),
+				initialFocus: () => cancelButton.getContainer(),
+				opener,
+				restoreTarget: () => getPopupFocusTarget(popup)
 			});
 			dialog.show();
 		}
@@ -870,21 +1001,67 @@ this.BX = this.BX || {};
 		}
 	}
 
-	const EXTENSION_NAME = 'biconnector.ai-agent-connection';
-	const readOperations = () => {
-		const operations = main_core.Extension.getSettings(EXTENSION_NAME).get('operations');
-		return main_core.Type.isPlainObject(operations) ? operations : {};
+	const CONNECTED_STATES = new Set([PopupState.CommandIssued, PopupState.ConnectionExists, PopupState.ActiveConnection]);
+	const STATUS_STATES = new Set([...CONNECTED_STATES, PopupState.OperationsBeforeIssue]);
+	const NOT_CONNECTED = Object.freeze({
+		connected: false,
+		expiresAt: null
+	});
+	const STATE_ANNOUNCEMENT_KEY = Object.freeze({
+		[PopupState.AwaitState]: 'BICONNECTOR_AGENT_CONNECTION_STATE_LOADING_ARIA',
+		[PopupState.AwaitIssue]: 'BICONNECTOR_AGENT_CONNECTION_STATE_LOADING_ARIA',
+		[PopupState.AwaitReissue]: 'BICONNECTOR_AGENT_CONNECTION_STATE_LOADING_ARIA',
+		[PopupState.OperationsBeforeIssue]: 'BICONNECTOR_AGENT_CONNECTION_STATE_OPERATIONS_ARIA',
+		[PopupState.CommandIssued]: 'BICONNECTOR_AGENT_CONNECTION_STATE_COMMAND_ISSUED_ARIA',
+		[PopupState.ConnectionExists]: 'BICONNECTOR_AGENT_CONNECTION_STATE_CONNECTED_ARIA',
+		[PopupState.ActiveConnection]: 'BICONNECTOR_AGENT_CONNECTION_STATE_CONNECTED_ARIA',
+		[PopupState.UnknownResult]: 'BICONNECTOR_AGENT_CONNECTION_UNKNOWN_RESULT_ACCESS'
+	});
+	const REFUSAL_FALLBACK_KEY = 'BICONNECTOR_AGENT_CONNECTION_ERROR';
+	const getAnnouncement = view => {
+		const key = STATE_ANNOUNCEMENT_KEY[view.state];
+		if (key !== undefined) {
+			return main_core.Loc.getMessage(key) ?? '';
+		}
+		const text = 'refusal' in view ? view.refusal?.text ?? null : null;
+		if (text === null) {
+			return main_core.Loc.getMessage(REFUSAL_FALLBACK_KEY) ?? '';
+		}
+		return text.source === RefusalTextSource.Server ? main_core.Text.decode(text.value) : text.value;
 	};
 	class AiAgentConnection {
 		#anchor;
-		#operations;
+		#transport;
 		#connection;
 		#view = null;
 		#surface = null;
+		#onStatusChange;
+		#lastStatus = null;
+		#announcedState = null;
 		constructor(params) {
 			this.#anchor = params.anchor;
-			this.#operations = params.operations ?? readOperations();
-			this.#connection = new Connection(params.transport ?? null, this.#handleStateChange);
+			this.#transport = params.transport ?? connectionService;
+			this.#onStatusChange = params.onStatusChange ?? null;
+			this.#connection = new Connection(this.#transport, this.#handleStateChange);
+		}
+		async readStatus() {
+			try {
+				return this.#rememberStatus(biconnector_aiAgentConnectionStatus.toConnectionStatus(await this.#transport.getState()));
+			} catch {
+				return this.#rememberStatus(NOT_CONNECTED);
+			}
+		}
+		#rememberStatus(status) {
+			this.#lastStatus = {
+				...status
+			};
+			return {
+				...status
+			};
+		}
+		setAnchor(anchor) {
+			this.#anchor = anchor;
+			this.#surface?.setAnchor(anchor);
 		}
 		show() {
 			const connection = this.#connection;
@@ -912,15 +1089,47 @@ this.BX = this.BX || {};
 			}
 			if (this.#surface?.isShown() !== true) {
 				view.clear();
+				this.#announcedState = null;
 				return;
 			}
 			const state = connection.getState();
 			const viewState = this.#toViewState(state, connection.getSnapshot(), connection.getRefusal(), connection.isConnectionAssured());
 			if (viewState !== null) {
-				view.setState(viewState);
+				this.#paint(view, this.#surface, viewState);
 			}
 			this.#surface.setClosable(state !== PopupState.AwaitIssue && state !== PopupState.AwaitReissue);
+			this.#reportStatus(state, connection.getSnapshot());
 		};
+		#reportStatus(state, snapshot) {
+			if (this.#onStatusChange === null || !STATUS_STATES.has(state)) {
+				return;
+			}
+			const connected = CONNECTED_STATES.has(state);
+			const status = {
+				connected,
+				expiresAt: connected ? snapshot.expiresAt : null
+			};
+			if (this.#lastStatus?.connected === status.connected && this.#lastStatus.expiresAt === status.expiresAt) {
+				return;
+			}
+			this.#lastStatus = status;
+			this.#onStatusChange({
+				...status
+			});
+		}
+		#paint(view, surface, viewState) {
+			const bubble = view.getBubble();
+			const wasInside = bubble.contains(document.activeElement);
+			view.setState(viewState);
+			const activeElement = document.activeElement;
+			if (wasInside || activeElement === null || activeElement === document.body) {
+				surface.focusContent();
+			}
+			if (viewState.state !== this.#announcedState) {
+				this.#announcedState = viewState.state;
+				ui_a11y.LiveAnnouncer.announce(getAnnouncement(viewState));
+			}
+		}
 		#toViewState(state, snapshot, refusal, connectionAssured) {
 			switch (state) {
 				case PopupState.AwaitState:
@@ -930,14 +1139,14 @@ this.BX = this.BX || {};
 				case PopupState.OperationsBeforeIssue:
 				case PopupState.AwaitIssue:
 					return {
-						state,
-						operations: this.#operations
+						state
 					};
 				case PopupState.CommandIssued:
 					return snapshot.command === null ? null : {
 						state,
 						command: snapshot.command,
-						expiresAt: snapshot.expiresAt
+						expiresAt: snapshot.expiresAt,
+						reissued: this.#connection?.isReissued() === true
 					};
 				case PopupState.ConnectionExists:
 				case PopupState.ActiveConnection:
@@ -983,7 +1192,8 @@ this.BX = this.BX || {};
 		}
 	}
 
+	exports.formatValidity = biconnector_aiAgentConnectionStatus.formatValidity;
 	exports.AiAgentConnection = AiAgentConnection;
 
-})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.UI, BX.UI.System.Alert, BX.UI.System.Input, BX.UI.System, BX.UI.System.Typography, BX.Main, BX.UI.Accessibility, BX.UI.System.Popover, BX.UI, BX.UI.System, BX.BIConnector);
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.UI.Accessibility, BX.BIConnector, BX.UI, BX.UI.IconSet, window, window, BX.UI.System.Alert, BX.UI.System.Chip, BX.UI.System.Input, BX.UI.System, BX.UI.System.Typography, BX.UI.System.Popover, BX.UI, BX.UI.System, BX.BIConnector, BX.BIConnector);
 //# sourceMappingURL=ai-agent-connection.bundle.js.map

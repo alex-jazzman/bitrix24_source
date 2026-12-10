@@ -1,23 +1,12 @@
-import './style.css';
-
 import { Type, Dom } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { MenuManager } from 'main.popup';
 import { markRaw } from 'ui.vue3';
 import { mapActions, mapState } from 'ui.vue3.pinia';
-import { ConditionGroup, ConditionGroupSelector } from 'bizproc.condition';
 
-import { useLoc } from '../../../../shared/composables';
-import { Loader } from '../../../../shared/ui';
-import { createUniqueId, filterMetadataCache } from '../../../../shared/utils';
-import { PROPERTY_TYPES, EVALUATION_STAGE } from '../../../../shared/constants';
-import { EditExtendedAction } from '../edit-extended-action';
-import { handleBpSelectorButtonClick } from '../../utils/bp-selector-button';
-import {
-	closeReadableExpressionPopover,
-	mountFormVeneers,
-	unmountFormVeneers,
-} from '../../utils/readable-expressions-veneer';
+import { ConditionGroup, ConditionGroupSelector } from 'bizproc.condition';
+import { Feature, FeatureCode } from 'bizprocdesigner.feature';
+
 import { diagramStore } from '../../../../entities/blocks';
 import { ValueSelector } from '../../../../entities/common-node-settings';
 import {
@@ -30,6 +19,20 @@ import {
 	resolveFilterContextDocumentType,
 	resolveFilterFixedEntityTypeId,
 } from '../../../../entities/node-settings';
+import { useLoc } from '../../../../shared/composables';
+import { PROPERTY_TYPES, EVALUATION_STAGE } from '../../../../shared/constants';
+import { Loader } from '../../../../shared/ui';
+import { createUniqueId, filterMetadataCache } from '../../../../shared/utils';
+import { handleBpSelectorButtonClick } from '../../utils/bp-selector-button';
+import {
+	closeReadableExpressionPopover,
+	mountFormVeneers,
+	unmountFormVeneers,
+} from '../../utils/readable-expressions-veneer';
+import { EditExtendedAction } from '../edit-extended-action';
+import { FilterCheck } from '../filter-check/filter-check';
+
+import './style.css';
 const FILTER_DOCUMENT_PROPERTY_ID = 'Document';
 const CorrectDocumentTypeLength = 3;
 
@@ -52,6 +55,17 @@ const MENU_ITEM_TITLE_CLASS = 'editor-chart-node-settings-edit-filter-expression
 // by the type the row stands for, the way the row itself is - see getEntityTypeMenuItems.
 const MENU_ITEM_TITLE_TEST_ID = 'filterEntityTypeSelectItemTitle';
 const MENU_ITEM_BADGE_TEST_ID = 'filterEntityTypeSelectItemBadge';
+
+/**
+ * Numeric companion of the source key, kept for the legacy dialog of the activity: a source keyed by a
+ * name ('TASK', 'BOOKING') has none, and the key itself travels in `DynamicEntityKey`.
+ */
+function toDynamicTypeId(entityKey: string): number
+{
+	const dynamicTypeId = Number(entityKey);
+
+	return Number.isInteger(dynamicTypeId) && dynamicTypeId > 0 ? dynamicTypeId : 0;
+}
 
 /**
  * Content of a menu item that carries a badge: the badge needs an element of its own, which the `text` of an
@@ -83,6 +97,7 @@ export const EditFilterExpression = {
 	name: 'EditFilterExpression',
 	components: {
 		EditExtendedAction,
+		FilterCheck,
 		Loader,
 	},
 	props:
@@ -149,7 +164,7 @@ export const EditFilterExpression = {
 		isEntityTypeMenuOpen: boolean,
 		lastLoadId: number,
 		onBeforeSubmitCallback: Function | null,
-	}
+		}
 	{
 		return {
 			status: Status.Loading,
@@ -170,7 +185,7 @@ export const EditFilterExpression = {
 	},
 	computed:
 	{
-		...mapState(useNodeSettingsStore, ['nodeSettings', 'block', 'currentRule']),
+		...mapState(useNodeSettingsStore, ['nodeSettings', 'block', 'blockDefinitionId', 'currentRule']),
 		Status(): typeof Status
 		{
 			return Status;
@@ -200,11 +215,11 @@ export const EditFilterExpression = {
 		{
 			return this.status !== Status.Loading && this.status !== Status.Error;
 		},
-		connectedBlocks(): Array<Object>
+		connectedBlocksContext(): Object
 		{
 			if (!this.block || !this.targetRulePort)
 			{
-				return [];
+				return { allBlocks: [], sourceContext: { ancestors: [], localBlocks: [] } };
 			}
 
 			return getConnectedBlocksContextForConstruction(
@@ -213,7 +228,11 @@ export const EditFilterExpression = {
 				this.ruleCard,
 				this.construction,
 				this.targetSettingsItems,
-			).allBlocks;
+			);
+		},
+		connectedBlocks(): Array<Object>
+		{
+			return this.connectedBlocksContext.allBlocks;
 		},
 		fixedEntityTypeId(): number | null
 		{
@@ -270,6 +289,13 @@ export const EditFilterExpression = {
 		hasSelectedEntityType(): boolean
 		{
 			return Type.isStringFilled(this.currentEntityTypeId);
+		},
+		isFilterCheckShown(): boolean
+		{
+			return this.hasSelectedEntityType
+				&& Type.isStringFilled(this.block?.id)
+				&& Feature.instance().isAvailable(FeatureCode.nodeFilterCheck)
+			;
 		},
 		currentEntityTypeTitle(): string
 		{
@@ -329,13 +355,12 @@ export const EditFilterExpression = {
 				return;
 			}
 
-			const newDynamicTypeId = Number(newValue);
+			// A card committed before the key was written carries no key at all: its conditions were
+			// built for whatever source the card resolves to now, so the first pick keeps them.
+			const committedEntityKey = this.getCurrentEntityKey();
 			const shouldKeepCurrentConditions = (
 				!Type.isStringFilled(oldValue)
-				&& (
-					!Number.isFinite(newDynamicTypeId)
-					|| this.getCurrentDynamicTypeId() === newDynamicTypeId
-				)
+				&& (!Type.isStringFilled(committedEntityKey) || committedEntityKey === newValue)
 			);
 			const nextConditions = shouldKeepCurrentConditions
 				? this.getCurrentConditions()
@@ -438,20 +463,32 @@ export const EditFilterExpression = {
 
 		async loadMetadata(): Promise<Object>
 		{
+			const diagram = diagramStore();
 			// Through the cache of the open node: every filter of one activity type asks the very same
 			// question, so the rules of a node share one answer instead of one request each. The cache
-			// is also warmed at the load of the node, so the first filter reached costs no round trip.
+			// is also warmed at the load of a node holding a filter, or once the filter chip shows in the
+			// toolbar, so the first filter reached costs no round trip.
 			const metadata = await filterMetadataCache.load(
 				buildFilterMetadataParams(
 					this.documentType,
 					this.nodeSettings?.fixedDocumentType,
 					this.block?.activity?.Type ?? null,
+					{
+						templateId: diagram.templateId,
+						...(diagram.isViewMode ? {
+							viewTemplateId: diagram.templateId,
+							activityName: this.block?.activity?.Name,
+						} : {
+							draftId: diagram.draftId,
+							authoringDocumentType: diagram.documentType,
+						}),
+					},
 				),
 			);
 
 			if (!Type.isPlainObject(metadata))
 			{
-				throw new Error('Complex node filter metadata is not available.');
+				throw new TypeError('Complex node filter metadata is not available.');
 			}
 
 			return metadata;
@@ -506,14 +543,13 @@ export const EditFilterExpression = {
 
 		resolveCurrentEntityTypeId(): string
 		{
-			const currentDynamicTypeId = this.getCurrentDynamicTypeId();
-			const currentDynamicTypeIdString = String(currentDynamicTypeId);
+			const currentEntityKey = this.getCurrentEntityKey();
 			if (
-				currentDynamicTypeId > 0
-				&& this.entityTypeOptions.some(({ value }) => value === currentDynamicTypeIdString)
+				Type.isStringFilled(currentEntityKey)
+				&& this.entityTypeOptions.some(({ value }) => value === currentEntityKey)
 			)
 			{
-				return currentDynamicTypeIdString;
+				return currentEntityKey;
 			}
 
 			if (this.fixedEntityTypeId)
@@ -544,12 +580,21 @@ export const EditFilterExpression = {
 			return Type.isPlainObject(properties) ? properties : {};
 		},
 
-		getCurrentDynamicTypeId(): number
+		/**
+		 * Source the committed data names. Settings written before `DynamicEntityKey` existed carry
+		 * a number alone, so the numeric chain stays as the way back to a key for them.
+		 */
+		getCurrentEntityKey(): string
 		{
 			const properties = this.getCurrentProperties();
+			if (Type.isStringFilled(properties.DynamicEntityKey))
+			{
+				return properties.DynamicEntityKey;
+			}
+
 			const dynamicTypeId = Number(properties.DynamicTypeId ?? this.fixedEntityTypeId ?? 0);
 
-			return dynamicTypeId > 0 ? dynamicTypeId : 0;
+			return dynamicTypeId > 0 ? String(dynamicTypeId) : '';
 		},
 
 		getCurrentConditions(): Object
@@ -739,6 +784,7 @@ export const EditFilterExpression = {
 				// The results of a filter are published onto the activity of a running workflow, so its
 				// fields keep the full set of template sources even under a trigger.
 				EVALUATION_STAGE.IN_STARTED_WORKFLOW,
+				this.connectedBlocksContext.sourceContext,
 			);
 
 			selector
@@ -777,6 +823,7 @@ export const EditFilterExpression = {
 				block: this.block,
 				portId: this.targetRulePortId,
 				connectedBlocks: this.connectedBlocks,
+				sourceContext: this.connectedBlocksContext.sourceContext,
 				evaluationStage: EVALUATION_STAGE.IN_STARTED_WORKFLOW,
 				onChange: () => this.flushConditions(),
 			});
@@ -806,11 +853,10 @@ export const EditFilterExpression = {
 				return;
 			}
 
-			const rawDynamicTypeId = Number(this.currentEntityTypeId);
 			this.changeRuleExpression(this.construction, {
 				actionId: this.backingActivityType,
 				activityData: this.buildActivityData({
-					dynamicTypeId: Number.isFinite(rawDynamicTypeId) ? rawDynamicTypeId : 0,
+					entityKey: this.currentEntityTypeId,
 					conditions: this.getSerializedConditions(),
 					isExpanded: this.isExpanded,
 				}),
@@ -831,11 +877,11 @@ export const EditFilterExpression = {
 		},
 
 		buildActivityData({
-			dynamicTypeId,
+			entityKey,
 			conditions,
 			isExpanded,
 		}: {
-			dynamicTypeId: number,
+			entityKey: string,
 			conditions: Object,
 			isExpanded: boolean,
 		}): Object
@@ -845,7 +891,7 @@ export const EditFilterExpression = {
 				? currentActivityData.Properties
 				: {}
 			;
-			const previousDynamicTypeId = Number(currentProperties.DynamicTypeId ?? 0);
+			const previousEntityKey = this.getCurrentEntityKey();
 			const currentReturnProperties = Type.isArray(currentActivityData.ReturnProperties)
 				? currentActivityData.ReturnProperties
 				: []
@@ -861,7 +907,8 @@ export const EditFilterExpression = {
 				Properties: {
 					...currentProperties,
 					Title: currentProperties.Title ?? this.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_FILTER_EXPRESSION_NAME'),
-					DynamicTypeId: dynamicTypeId,
+					DynamicEntityKey: entityKey,
+					DynamicTypeId: toDynamicTypeId(entityKey),
 					DynamicFilterFields: conditions,
 					ReturnFields: Type.isArrayFilled(currentProperties.ReturnFields)
 						? currentProperties.ReturnFields
@@ -869,22 +916,22 @@ export const EditFilterExpression = {
 					OnlyDynamicEntities: this.fixedEntityTypeId ? 'N' : 'Y',
 					FilterIsExpanded: isExpanded ? 'Y' : 'N',
 				},
-				ReturnProperties: previousDynamicTypeId === dynamicTypeId && currentReturnProperties.length > 0
+				ReturnProperties: previousEntityKey === entityKey && currentReturnProperties.length > 0
 					? currentReturnProperties
-					: this.buildReturnProperties(dynamicTypeId),
+					: this.buildReturnProperties(entityKey),
 			};
 		},
 
-		buildReturnProperties(dynamicTypeId: number): Array<Object>
+		buildReturnProperties(entityKey: string): Array<Object>
 		{
-			const documentType = this.resolveReturnDocumentType(dynamicTypeId);
+			const documentType = this.resolveReturnDocumentType(entityKey);
 			if (!Type.isArrayFilled(documentType))
 			{
 				return [];
 			}
 
 			const entityTitle = this.entityTypeOptions
-				.find((option) => option.value === this.currentEntityTypeId)?.title
+				.find((option) => option.value === entityKey)?.title
 				?? this.getMessage('BIZPROCDESIGNER_EDITOR_DOCUMENT')
 			;
 
@@ -901,16 +948,14 @@ export const EditFilterExpression = {
 		// needs the document type of the entity the filter selects - not the one of the node.
 		getFilterDocumentType(): ?Array<string>
 		{
-			return this.resolveReturnDocumentType(Number(this.currentEntityTypeId));
+			return this.resolveReturnDocumentType(this.currentEntityTypeId);
 		},
 
-		resolveReturnDocumentType(dynamicTypeId: number): ?Array<string>
+		resolveReturnDocumentType(entityKey: string): ?Array<string>
 		{
 			const currentActivityData = this.getCurrentActivityData();
-			const currentProperties = this.getCurrentProperties();
-			const previousDynamicTypeId = Number(currentProperties.DynamicTypeId ?? 0);
 
-			if (previousDynamicTypeId === dynamicTypeId)
+			if (this.getCurrentEntityKey() === entityKey)
 			{
 				const documentProperty = currentActivityData?.ReturnProperties?.find(
 					(property) => property?.Id === FILTER_DOCUMENT_PROPERTY_ID && Type.isArrayFilled(property?.Default),
@@ -921,9 +966,9 @@ export const EditFilterExpression = {
 				}
 			}
 
-			if (this.documentTypeMap.has(this.currentEntityTypeId))
+			if (this.documentTypeMap.has(entityKey))
 			{
-				return this.documentTypeMap.get(this.currentEntityTypeId);
+				return this.documentTypeMap.get(entityKey);
 			}
 
 			if (this.nodeSettings?.fixedDocumentType?.length === CorrectDocumentTypeLength)
@@ -1084,6 +1129,13 @@ export const EditFilterExpression = {
 					@click.capture="onValueSelectorClick"
 				></div>
 			</div>
+			<FilterCheck
+				v-if="isFilterCheckShown"
+				:construction="construction"
+				:ruleCard="ruleCard"
+				:blockId="block.id"
+				:definitionId="blockDefinitionId ?? null"
+			/>
 		</div>
 	`,
 };

@@ -5,8 +5,11 @@
 	row-gap: var(--ui-space-stack-xs);
 }
 
-.tasks-field-replication-secondary {
-	margin-right: 16px;
+.tasks-field-replication-repeat-phrase {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--ui-space-inline-md);
 }
 
 .tasks-field-replication-period-select {

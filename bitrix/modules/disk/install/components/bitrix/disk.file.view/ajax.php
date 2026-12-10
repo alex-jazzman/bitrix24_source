@@ -1,12 +1,14 @@
 <?php
 use Bitrix\Disk\Configuration;
 use Bitrix\Disk\Driver;
+use Bitrix\Disk\UrlManager;
 use Bitrix\Disk\ExternalLink;
 use Bitrix\Disk\File;
 use Bitrix\Disk\Internal\Service\ExternalLink\ExternalLinkAccessService;
 use Bitrix\Disk\Internals\Error\Error;
 use Bitrix\Disk\Internals\ExternalLinkTable;
 use Bitrix\Disk\Public\Provider\ExternalLinkProvider;
+use Bitrix\Disk\Public\Provider\ExternalLinkTariffProvider;
 use Bitrix\Disk\Version;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\EventResult;
@@ -39,9 +41,11 @@ class DiskFileViewAjaxController extends \Bitrix\Disk\Internals\Controller
 	const ERROR_COULD_NOT_CREATE_FIND_EXT_LINK = 'DISK_FLAC_22004';
 	const ERROR_COULD_NOT_FIND_VERSION         = 'DISK_FLAC_22005';
 	const ERROR_COULD_NOT_UPDATE_FILE          = 'DISK_FLAC_22006';
+	const ERROR_EXTERNAL_LINK_DISABLED_BY_TARIFF = 'DISK_FLAC_22007';
 
 	protected ExternalLinkProvider $externalLinkProvider;
 	protected ExternalLinkAccessService $externalLinkAccessService;
+	protected ExternalLinkTariffProvider $externalLinkTariffProvider;
 
 	public function __construct()
 	{
@@ -49,6 +53,7 @@ class DiskFileViewAjaxController extends \Bitrix\Disk\Internals\Controller
 
 		$this->externalLinkProvider = ServiceLocator::getInstance()->get(ExternalLinkProvider::class);
 		$this->externalLinkAccessService = ServiceLocator::getInstance()->get(ExternalLinkAccessService::class);
+		$this->externalLinkTariffProvider = ServiceLocator::getInstance()->get(ExternalLinkTariffProvider::class);
 	}
 
 	protected function listActions()
@@ -148,7 +153,7 @@ class DiskFileViewAjaxController extends \Bitrix\Disk\Internals\Controller
 		/** @var ExternalLink $extLink */
 		list($file, $extLink) = $this->getFileAndExternalLink();
 
-		if(!$extLink)
+		if(!$extLink || !$this->externalLinkAccessService->canManageExternalLink($file))
 		{
 			$this->sendJsonSuccessResponse(array(
 				'hash' => null,
@@ -157,9 +162,10 @@ class DiskFileViewAjaxController extends \Bitrix\Disk\Internals\Controller
 		}
 		$this->sendJsonSuccessResponse(array(
 			'hash' => $extLink->getHash(),
-			'link' => Driver::getInstance()->getUrlManager()->getPublicExternalLink(
-				object: $file,
-				hash: $extLink->getHash(),
+			'link' => Driver::getInstance()->getUrlManager()->getCopyablePublicExternalLinkForConsumer(
+				$extLink,
+				UrlManager::PUBLIC_LINK_CONSUMER_UNMARKED_COPY,
+				$file,
 			),
 			'canEditSettings' => $extLink->canEditSettings(),
 		));
@@ -169,11 +175,20 @@ class DiskFileViewAjaxController extends \Bitrix\Disk\Internals\Controller
 	{
 		/** @var File $file */
 		list($file, $extLink) = $this->getFileAndExternalLink();
+		if(!$this->externalLinkAccessService->canManageExternalLink($file))
+		{
+			$this->sendJsonAccessDeniedResponse();
+		}
+
 		if(!$extLink)
 		{
-			if(!$this->externalLinkAccessService->canManageExternalLink($file))
+			if (!$this->externalLinkTariffProvider->isManualLinkCreationAllowed($file))
 			{
-				$this->sendJsonAccessDeniedResponse();
+				$this->errorCollection->addOne(new Error(
+					Loc::getMessage('DISK_FILE_VIEW_ERROR_EXTERNAL_LINK_DISABLED_BY_TARIFF'),
+					self::ERROR_EXTERNAL_LINK_DISABLED_BY_TARIFF,
+				));
+				$this->sendJsonErrorResponse();
 			}
 
 			$extLink = $file->getRealObject()->addExternalLink(array(
@@ -190,9 +205,10 @@ class DiskFileViewAjaxController extends \Bitrix\Disk\Internals\Controller
 
 		$this->sendJsonSuccessResponse(array(
 			'hash' => $extLink->getHash(),
-			'link' => Driver::getInstance()->getUrlManager()->getPublicExternalLink(
-				object: $file,
-				hash: $extLink->getHash(),
+			'link' => Driver::getInstance()->getUrlManager()->getCopyablePublicExternalLinkForConsumer(
+				$extLink,
+				UrlManager::PUBLIC_LINK_CONSUMER_UNMARKED_COPY,
+				$file,
 			),
 			'canEditSettings' => $extLink->canEditSettings(),
 		));
@@ -273,11 +289,11 @@ class DiskFileViewAjaxController extends \Bitrix\Disk\Internals\Controller
 		}
 
 		/** @var File $file */
-		$file = File::loadById((int)$fileId);
-		if(!$file)
+		$file = File::loadById((int)$fileId, array('STORAGE'));
+		// A missing file is answered as a denied one, so the answer does not reveal which ids exist.
+		if(!$file || !$file->canStartBizProc($file->getStorage()->getCurrentUserSecurityContext()))
 		{
-			$this->errorCollection->addOne(new Error(Loc::getMessage('DISK_FILE_VIEW_ERROR_COULD_NOT_FIND_OBJECT'), self::ERROR_COULD_NOT_FIND_OBJECT));
-			$this->sendJsonErrorResponse();
+			$this->sendJsonAccessDeniedResponse();
 		}
 
 		$documentData = array(
@@ -306,14 +322,16 @@ class DiskFileViewAjaxController extends \Bitrix\Disk\Internals\Controller
 			$availabilityProcess = CBPDocument::GetDocumentState($data['DOCUMENT_ID'], $workflowId);
 			if(!empty($availabilityProcess))
 			{
-				if(CBPDocument::CanUserOperateDocument(
+				if(!CBPDocument::CanUserOperateDocument(
 					CBPCanUserOperateOperation::CreateWorkflow,
 					$this->getUser()->getId(),
 					$data['DOCUMENT_ID'])
 				)
 				{
-					CBPDocument::killWorkflow($workflowId, false);
+					$this->sendJsonAccessDeniedResponse();
 				}
+
+				CBPDocument::killWorkflow($workflowId, false);
 			}
 		}
 		$this->sendJsonSuccessResponse();
@@ -328,11 +346,11 @@ class DiskFileViewAjaxController extends \Bitrix\Disk\Internals\Controller
 		}
 
 		/** @var File $file */
-		$file = File::loadById($fileId);
-		if(!$file)
+		$file = File::loadById((int)$fileId, array('STORAGE'));
+		// Stopping a workflow requires the same right as deleting one; a missing file is answered as a denied one.
+		if (!$file || !$file->canStartBizProc($file->getStorage()->getCurrentUserSecurityContext()))
 		{
-			$this->errorCollection->addOne(new Error(Loc::getMessage('DISK_FILE_VIEW_ERROR_COULD_NOT_FIND_OBJECT'), self::ERROR_COULD_NOT_FIND_OBJECT));
-			$this->sendJsonErrorResponse();
+			$this->sendJsonAccessDeniedResponse();
 		}
 
 		$documentData = array(
@@ -355,32 +373,30 @@ class DiskFileViewAjaxController extends \Bitrix\Disk\Internals\Controller
 			);
 		}
 		$workflowId = $idBizProc;
-		$error = array();
 		foreach($documentData as $nameModule => $data)
 		{
 			$availabilityProcess = CBPDocument::GetDocumentState($data['DOCUMENT_ID'], $workflowId);
 			if(!empty($availabilityProcess))
 			{
-				if(CBPDocument::CanUserOperateDocument(
+				if(!CBPDocument::CanUserOperateDocument(
 					CBPCanUserOperateOperation::StartWorkflow,
 					$this->getUser()->getId(),
 					$data['DOCUMENT_ID'])
 				)
 				{
-					CBPDocument::TerminateWorkflow(
-						$workflowId,
-						$data['DOCUMENT_ID'],
-						$error
-					);
+					$this->sendJsonAccessDeniedResponse();
 				}
+
+				$error = array();
+				if (CBPDocument::TerminateWorkflow($workflowId, $data['DOCUMENT_ID'], $error))
+				{
+					$this->sendJsonSuccessResponse();
+				}
+
+				$this->sendJsonAccessDeniedResponse();
 			}
 		}
-		if($error)
-		{
-			$this->errorCollection->addOne(new Error(array_shift($error)));
-			$this->sendJsonErrorResponse();
-		}
-		$this->sendJsonSuccessResponse();
+		$this->sendJsonAccessDeniedResponse();
 	}
 
 	protected function processActionSaveUserField($fileId)
@@ -389,16 +405,9 @@ class DiskFileViewAjaxController extends \Bitrix\Disk\Internals\Controller
 
 		/** @var File $file */
 		$file = File::loadById((int)$fileId);
-		if(!$file)
+		if (!$file || !$file->canUpdate($file->getStorage()->getCurrentUserSecurityContext()))
 		{
-			$this->errorCollection->addOne(new Error(Loc::getMessage('DISK_FILE_VIEW_ERROR_COULD_NOT_FIND_OBJECT'), self::ERROR_COULD_NOT_FIND_OBJECT));
-			$this->sendJsonErrorResponse();
-		}
-		$securityContext = $file->getStorage()->getCurrentUserSecurityContext();
-		if(!$file->canUpdate($securityContext))
-		{
-			$this->errorCollection->addOne(new Error(Loc::getMessage('DISK_FILE_VIEW_ERROR_COULD_NOT_FIND_OBJECT'), self::ERROR_COULD_NOT_UPDATE_FILE));
-			$this->sendJsonErrorResponse();
+			$this->sendJsonAccessDeniedResponse();
 		}
 
 		$ufFields = array();
@@ -406,47 +415,83 @@ class DiskFileViewAjaxController extends \Bitrix\Disk\Internals\Controller
 		$ufEntityName = $userFieldManager->getUfEntityName($file);
 
 		$USER_FIELD_MANAGER->editFormAddFields($ufEntityName, $ufFields);
-		foreach ($userFieldManager->getFieldsForObject($file) as $ufName => $ufMetaData)
+		$userFields = $userFieldManager->getFieldsForObject($file);
+		if(!$USER_FIELD_MANAGER->checkFields($ufEntityName, $file->getId(), $this->withoutStoredFileIds($ufFields, $userFields)))
 		{
-			if($ufMetaData['USER_TYPE_ID'] !== 'file')
+			$exception = $this->getApplication()->getException();
+			if ($exception instanceof \CAdminException)
 			{
-				continue;
-			}
-
-			if(isset($ufFields[$ufName]))
-			{
-				if($ufMetaData['MULTIPLE'] === 'Y')
+				foreach ($exception->getMessages() as $message)
 				{
-					foreach($ufFields[$ufName] as $key => $value)
-					{
-						if(!is_array($value))
-						{
-							$ufFields[$ufName][$key] = '';
-						}
-					}
-				}
-				else
-				{
-					if(!is_array($ufFields[$ufName]))
-					{
-						$ufFields[$ufName] = '';
-					}
+					$fieldName = (string)$message['id'];
+					$text = $this->decodeFieldLabel((string)$message['text'], $userFields[$fieldName] ?? null);
+					$this->errorCollection->addOne(new Error($text, $fieldName));
 				}
 			}
-		}
-		if(!$USER_FIELD_MANAGER->checkFields($ufEntityName, $file->getId(), $ufFields))
-		{
-			$e = $this->getApplication()->getException();
-			foreach($e->messages as $msg)
+			elseif ($exception)
 			{
-				$this->errorCollection->addOne(new \Bitrix\Disk\Internals\Error\Error($msg));
+				$this->errorCollection->addOne(new Error($exception->getString()));
 			}
-			//todo show notice.
 			$this->sendJsonErrorResponse();
 		}
 		$USER_FIELD_MANAGER->update($ufEntityName, $file->getId(), $ufFields, $this->getUser()->getId());
 
 		$this->sendJsonSuccessResponse();
+	}
+
+	/**
+	 * A file id comes from the uploader, which has already checked the file against the field. The check of main
+	 * would read the file behind any id before main verifies on save that the id is the user's own.
+	 */
+	private function withoutStoredFileIds(array $ufFields, array $userFields): array
+	{
+		foreach ($ufFields as $fieldName => $value)
+		{
+			if (($userFields[$fieldName]['USER_TYPE_ID'] ?? null) !== 'file')
+			{
+				continue;
+			}
+
+			if (!is_array($value))
+			{
+				unset($ufFields[$fieldName]);
+			}
+			elseif (($userFields[$fieldName]['MULTIPLE'] ?? 'N') === 'Y')
+			{
+				$uploadedFiles = array_filter($value, 'is_array');
+				if ($uploadedFiles)
+				{
+					$ufFields[$fieldName] = $uploadedFiles;
+				}
+				else
+				{
+					unset($ufFields[$fieldName]);
+				}
+			}
+		}
+
+		return $ufFields;
+	}
+
+	// type validators of main encode the field label and the required check does not: answer plain text
+	private function decodeFieldLabel(string $text, ?array $userField): string
+	{
+		if ($userField === null)
+		{
+			return $text;
+		}
+
+		$label = (string)($userField['EDIT_FORM_LABEL'] ?? '') !== ''
+			? (string)$userField['EDIT_FORM_LABEL']
+			: (string)$userField['FIELD_NAME'];
+		$encodedLabel = htmlspecialcharsbx($label);
+
+		if ($encodedLabel === $label)
+		{
+			return $text;
+		}
+
+		return str_replace($encodedLabel, $label, $text);
 	}
 }
 $controller = new DiskFileViewAjaxController();

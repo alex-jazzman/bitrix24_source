@@ -1,0 +1,817 @@
+.disk-audit-log__vue-state {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-height: 520px;
+	padding: var(--ui-space-inset-4xl);
+}
+
+.disk-audit-log-list-state {
+	width: min(100%, 560px);
+}
+
+.disk-audit-log-list-state__content {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-sm);
+}
+
+/* The notes are typography components: the state class outweighs their own colour. */
+.disk-audit-log-list-state .disk-audit-log-list-state__description {
+	max-width: 540px;
+	color: var(--ui-color-base-2);
+}
+
+.disk-audit-log-list-state .disk-audit-log-list-state__hint {
+	color: var(--ui-color-base-4);
+}
+
+/* The filtered state repeats the grid stub of other product lists: a 3D illustration, a larger
+   headline and a reset action. */
+/* Mascot pictures of the list states ship with the extension, the way the design system
+   library keeps its illustrations. */
+.disk-audit-log-list-state__picture {
+	width: 200px;
+	height: 200px;
+	margin-bottom: var(--ui-space-stack-2xs);
+	background: center / contain no-repeat;
+}
+
+.disk-audit-log-list-state__picture.--disabled {
+	background-image: url('/bitrix/js/disk/audit-log/images/audit-log-disabled.webp');
+}
+
+.disk-audit-log-list-state__picture.--license-unavailable {
+	background-image: url('/bitrix/js/disk/audit-log/images/audit-log-license-unavailable.webp');
+}
+
+/* The enabled journal without actions stands over the grid stub among library illustrations,
+   so its picture keeps their size. */
+.disk-audit-log-list-state__picture.--empty-history {
+	width: 112px;
+	height: 112px;
+	background-image: url('/bitrix/js/disk/audit-log/images/audit-log-enabled.webp');
+}
+
+.disk-audit-log-list-state__illustration {
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+.disk-audit-log-list-state[data-state="filtered_empty"] .disk-audit-log-list-state__description,
+.disk-audit-log-list-state[data-state="empty_history"] .disk-audit-log-list-state__description {
+	max-width: 440px;
+}
+
+.disk-audit-log-list-state__action {
+	margin-top: var(--ui-space-stack-2xs);
+}
+
+[data-audit-ui-state="filtered_empty"] .disk-audit-log__vue-state {
+	min-height: 420px;
+}
+
+/* An empty grid has only the header to scroll, so its scroll arrows and edge shadows stay hidden. */
+[data-audit-ui-state="filtered_empty"] .main-grid-ear,
+[data-audit-ui-state="filtered_empty"] .main-grid-fade-shadow-left,
+[data-audit-ui-state="filtered_empty"] .main-grid-fade-shadow-right,
+[data-audit-ui-state="empty_history"] .main-grid-ear,
+[data-audit-ui-state="empty_history"] .main-grid-fade-shadow-left,
+[data-audit-ui-state="empty_history"] .main-grid-fade-shadow-right {
+	display: none;
+}
+
+.disk-audit-log__notice {
+	margin-bottom: var(--ui-space-stack-md);
+}
+
+/* The notice is denser than a standalone alert: it stands between the page title and the table.
+   Its content takes the whole width, so the action sits at the right edge. */
+.disk-audit-log__notice .ui-system-alert-inner {
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-sm2);
+}
+
+.disk-audit-log__notice .ui-system-alert__content {
+	flex: 1;
+	min-width: 0;
+}
+
+.disk-audit-log__notice .ui-system-alert__content > .ui-text {
+	display: block;
+}
+
+/* The air message box keeps the 49px minimum height of a plain popup title on top of its own
+   padding, which leaves a gap under a one-line title. */
+.disk-audit-log-disable-confirmation.ui-message-box.--air .popup-window-titlebar {
+	min-height: 0;
+}
+
+.disk-audit-log__notice-content {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-md);
+	width: 100%;
+}
+
+.disk-audit-log__notice-picture {
+	flex: none;
+	width: 64px;
+	height: 64px;
+	background: url('/bitrix/js/disk/audit-log/images/audit-log-history-disabled.webp') center / contain no-repeat;
+}
+
+.disk-audit-log__notice-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+}
+
+/* The slider paints the background of its own container; a second one here ended at the
+   last card and showed as a seam between two greys. */
+.disk-audit-log-event-card {
+	box-sizing: border-box;
+	color: var(--ui-color-base-1);
+}
+
+/* The title sits on the page background, the way the standard page toolbar draws it:
+   no bar of its own, no divider under it. It starts at the edge of the cards below. */
+.disk-audit-log-event-card__header {
+	display: flex;
+	flex-direction: column;
+	padding: var(--ui-space-inset-xl) var(--ui-space-inset-md) var(--ui-space-inset-2xs2);
+}
+
+.disk-audit-log-event-card__object-icon {
+	--ui-icon-set__icon-size: var(--ui-size-xl);
+
+	display: flex;
+	flex: none;
+}
+
+.disk-audit-log-event-card__title {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+
+.disk-audit-log-event-card__content {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-md);
+}
+
+.disk-audit-log-event-card__section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-sm2) var(--ui-space-inset-md2);
+	border-radius: var(--ui-border-radius-2xl);
+	box-shadow: var(--ui-shadow-bottom-xs);
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* An identifier is a button that copies it: the whole line, glyph and text, takes the click.
+   The plain button keeps its side padding, so it steps back by it to line up with the text. */
+.disk-audit-log-event-card__event-id,
+.disk-audit-log-event-card__meta {
+	display: flex;
+	margin-left: calc(var(--ui-space-inline-2xs) * -1);
+}
+
+/* The identifier belongs to the name above it: it cancels the gap of the card, so only the
+   bottom margin of the header stays between them. */
+.disk-audit-log-event-card__meta {
+	margin-top: calc(var(--ui-space-stack-md) * -1);
+}
+
+.disk-audit-log-event-card__section-header {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs2);
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+.disk-audit-log-event-card__section-title {
+	min-width: 0;
+}
+
+/* A long name wraps, while its icon stays on its first line. */
+.disk-audit-log-event-card__section.--marked .disk-audit-log-event-card__section-header {
+	align-items: flex-start;
+}
+
+/* A disk has no picture of its own, so it keeps the lettered circle of the grid. */
+.disk-audit-log-event-card__mark {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--disk-audit-log-tint);
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+/* The initials are text of the design system, which brings its own colour: they keep the white
+   of the circle, as in the grid. */
+.disk-audit-log-event-card__mark .disk-audit-log-event-card__mark-initials {
+	color: var(--ui-color-base-white-fixed);
+}
+
+.disk-audit-log-event-card__mark.--tint-1 {
+	--disk-audit-log-tint: linear-gradient(
+		180deg,
+		var(--ui-color-green-50) 0%,
+		var(--ui-color-green-80) 100%
+	);
+}
+
+.disk-audit-log-event-card__mark.--tint-2 {
+	--disk-audit-log-tint: linear-gradient(
+		180deg,
+		var(--ui-color-orange-50) 0%,
+		var(--ui-color-orange-80) 100%
+	);
+}
+
+.disk-audit-log-event-card__mark.--tint-3 {
+	--disk-audit-log-tint: linear-gradient(
+		180deg,
+		var(--ui-color-red-50) 0%,
+		var(--ui-color-red-80) 100%
+	);
+}
+
+.disk-audit-log-event-card__mark.--tint-4 {
+	--disk-audit-log-tint: linear-gradient(
+		180deg,
+		var(--ui-color-blue-50) 0%,
+		var(--ui-color-blue-70) 100%
+	);
+}
+
+/* The rows repeat the field list of a task card: the same column gap, row height, label
+   column and the pair of type sizes, so both cards read as one product. */
+.disk-audit-log-event-card__rows {
+	--disk-audit-log-row-gap: var(--ui-space-inline-sm2);
+	/* The longest label of the card, the member of a changed access, on one line. */
+	--disk-audit-log-label-width: 156px;
+
+	display: flex;
+	flex-direction: column;
+	gap: var(--disk-audit-log-row-gap);
+	padding: 0;
+	margin: 0;
+}
+
+.disk-audit-log-event-card__row {
+	display: grid;
+	grid-template-columns: var(--disk-audit-log-label-width) minmax(0, 1fr);
+	gap: var(--disk-audit-log-row-gap);
+	align-items: start;
+	min-height: var(--ui-size-xl);
+}
+
+/* The rows of where the action came from stand apart from when, who and on which disk. */
+.disk-audit-log-event-card__row.--separated {
+	padding-top: var(--disk-audit-log-row-gap);
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+}
+
+.disk-audit-log-event-card__row-label,
+.disk-audit-log-event-card__row-value {
+	min-width: 0;
+	margin: 0;
+}
+
+.disk-audit-log-event-card__row-label {
+	display: flex;
+	align-items: center;
+	min-height: var(--ui-size-xl);
+}
+
+.disk-audit-log-event-card .disk-audit-log-event-card__row-label {
+	color: var(--ui-color-base-3);
+}
+
+.disk-audit-log-event-card__row-value {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-height: var(--ui-size-xl);
+}
+
+/* A row shows its own mark in front of the value: an avatar for a person, a glyph for the
+   rest, the way a task card lists its fields. */
+.disk-audit-log-event-card__row-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* A value with a note under it: the name of a department and how far the access reaches. */
+.disk-audit-log-event-card__row-text-block {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+/* Grey notes are typography components: the card class outweighs their own colour. */
+.disk-audit-log-event-card .disk-audit-log-event-card__row-caption {
+	color: var(--ui-color-base-3);
+}
+
+/* A glyph mark: a machine initiator keeps the one it has in the grid, and a context kind with no
+   picture of its own - a deal, a business process - gets a tinted glyph of its kind. */
+.disk-audit-log-event-card__row-machine {
+	box-sizing: border-box;
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--disk-audit-log-machine-bg);
+}
+
+.disk-audit-log-event-card__row-machine.--system {
+	--disk-audit-log-machine-bg: var(--ui-color-accent-soft-violet-2);
+}
+
+/* A deal and a business process have no picture of their own: a tinted glyph of their kind. */
+.disk-audit-log-event-card__row-machine.--tone-warning {
+	--disk-audit-log-machine-bg: var(--ui-color-design-tinted-warning-bg);
+}
+
+.disk-audit-log-event-card__row-machine.--tone-violet {
+	--disk-audit-log-machine-bg: var(--ui-color-design-tinted-violet-bg);
+}
+
+.disk-audit-log-event-card__row-machine.--application {
+	--disk-audit-log-machine-bg: var(--ui-color-accent-soft-blue-2);
+}
+
+/* The mark and the text of a value sit on one line. */
+.disk-audit-log-event-card__row-content {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	max-width: 100%;
+}
+
+/* A value that wraps keeps its avatar or glyph by the first line: the 24px mark stands 2px above
+   and below the 20px line, so the text steps down by that much. */
+.disk-audit-log-event-card__row-content > :is(.disk-audit-log-event-card__row-icon, .disk-audit-log-event-card__row-avatar, .disk-audit-log-event-card__mark, .disk-audit-log-event-card__row-machine) {
+	flex: none;
+}
+
+.disk-audit-log-event-card__row-content > :is(.disk-audit-log-event-card__row-icon, .disk-audit-log-event-card__row-avatar, .disk-audit-log-event-card__mark, .disk-audit-log-event-card__row-machine) + * {
+	margin-top: var(--ui-space-stack-3xs);
+}
+
+/* An employee is a pill the way a task shows its people: a tint under the avatar and the name
+   on hover, the profile on hover over it. The pill reaches past the avatar on the left and the
+   row keeps its height. The tooltip reads the node under the cursor, so the children let the
+   pointer through to the pill. */
+.disk-audit-log-event-card__row-content.--person {
+	margin: calc(var(--ui-space-stack-3xs) * -1) 0 calc(var(--ui-space-stack-3xs) * -1)
+		calc(var(--ui-space-inline-3xs) * -1);
+	padding: var(--ui-space-stack-3xs) var(--ui-space-inline-xs2) var(--ui-space-stack-3xs)
+		var(--ui-space-inline-3xs);
+	border-radius: var(--ui-border-radius-pill);
+	cursor: pointer;
+}
+
+.disk-audit-log-event-card__row-content.--person:hover {
+	background: var(--ui-color-accent-soft-blue-3);
+}
+
+.disk-audit-log-event-card__row-content.--person > * {
+	pointer-events: none;
+}
+
+.disk-audit-log-event-card__row-avatar {
+	flex: none;
+}
+
+/* The path stands apart from the head of the object under a divider: a heading with the copy
+   action, then a ladder of levels, each led by its icon, shifted a step further and tied to the
+   root by a line. It is information, not navigation, so the levels take no hover; a long name
+   wraps under itself, not under its icon. */
+.disk-audit-log-event-card__path {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm2);
+	padding-top: var(--ui-space-stack-md);
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+}
+
+.disk-audit-log-event-card__path-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+}
+
+.disk-audit-log-event-card__path-copy {
+	flex: none;
+}
+
+.disk-audit-log-event-card__path-tree {
+	--disk-audit-log-path-step: var(--ui-space-inline-xs);
+	--disk-audit-log-path-gap: var(--ui-space-stack-sm);
+	--disk-audit-log-path-icon-size: var(--ui-size-lg);
+
+	display: flex;
+	flex-direction: column;
+	gap: var(--disk-audit-log-path-gap);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.disk-audit-log-event-card__path-level {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-xs);
+	padding-left: calc(var(--disk-audit-log-path-level) * var(--disk-audit-log-path-step));
+}
+
+.disk-audit-log-event-card__path-icon {
+	--ui-icon-set__icon-size: var(--disk-audit-log-path-icon-size);
+
+	display: flex;
+	flex: none;
+	width: var(--disk-audit-log-path-icon-size);
+	height: var(--disk-audit-log-path-icon-size);
+}
+
+.disk-audit-log-event-card__path-name {
+	display: block;
+	min-width: 0;
+}
+
+/* One line runs down the left edge of the root, past every level, and turns to the icon of the
+   last one at the middle of its first line. */
+.disk-audit-log-event-card__path-level:not(:first-child)::before,
+.disk-audit-log-event-card__path-level:last-child:not(:first-child)::after {
+	position: absolute;
+	left: 0;
+	content: '';
+}
+
+.disk-audit-log-event-card__path-level:not(:first-child)::before {
+	top: calc(var(--disk-audit-log-path-gap) * -1);
+	bottom: 0;
+	border-left: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+}
+
+.disk-audit-log-event-card__path-level:last-child:not(:first-child)::before {
+	bottom: auto;
+	height: calc(var(--disk-audit-log-path-gap) + var(--disk-audit-log-path-icon-size) / 2);
+}
+
+.disk-audit-log-event-card__path-level:last-child:not(:first-child)::after {
+	top: calc(var(--disk-audit-log-path-icon-size) / 2);
+	width: calc(var(--disk-audit-log-path-level) * var(--disk-audit-log-path-step));
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+}
+
+.disk-audit-log-event-card__detail-group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+/* Each pair of values is named by the field it changes, even when it is the only one. */
+.disk-audit-log-event-card__detail-title {
+	margin: 0;
+}
+
+@media (max-width: 520px) {
+	.disk-audit-log-event-card__header {
+		padding: var(--ui-space-inset-md) var(--ui-space-inset-sm) var(--ui-space-inset-2xs2);
+	}
+
+	.disk-audit-log-event-card__content {
+		padding: var(--ui-space-inset-sm);
+	}
+
+	.disk-audit-log-event-card__row {
+		grid-template-columns: minmax(100px, 0.8fr) minmax(0, 1.2fr);
+		gap: var(--ui-space-inline-sm);
+	}
+}
+
+@media (max-width: 380px) {
+	.disk-audit-log-event-card__row {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--ui-space-stack-xs);
+	}
+}
+
+/* An error takes the whole height of the slider, centred like the empty states of the list. */
+.disk-audit-log-event-card-view {
+	display: flex;
+	flex-direction: column;
+	min-height: 100%;
+}
+
+.disk-audit-log-event-card.--state {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
+/* Skeleton lines are shorter than the text they stand for: the header keeps the gap of the
+   headline, and both lines of a row are centred on the row height. */
+.disk-audit-log-event-card__header.--skeleton {
+	gap: var(--ui-space-stack-xs);
+}
+
+.disk-audit-log-event-card__row.--skeleton {
+	align-items: center;
+}
+
+.disk-audit-log-event-card__row.--skeleton .disk-audit-log-event-card__row-label {
+	display: flex;
+	align-items: center;
+	min-height: var(--ui-size-xl);
+}
+
+.disk-audit-log-event-card__state {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	padding: var(--ui-space-inset-xl);
+	gap: var(--ui-space-stack-sm);
+}
+
+.disk-audit-log-event-card__state-illustration {
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+/* The text of an error keeps to a readable line of about 60 characters. */
+.disk-audit-log-event-card .disk-audit-log-event-card__state-description {
+	max-width: 440px;
+	color: var(--ui-color-base-2);
+}
+
+.disk-audit-log-event-card__state-action {
+	margin-top: var(--ui-space-stack-2xs);
+}
+
+/* A change reads as one line: the old value struck through, then the new one after an arrow.
+   The new value moves to the next line with its arrow when both do not fit. */
+.disk-audit-log-event-card__row-change {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--ui-space-inline-xs2);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.disk-audit-log-event-card__row-change .disk-audit-log-event-card__row-previous {
+	color: var(--ui-color-base-3);
+	text-decoration: line-through;
+}
+
+/* A long value - a name, a path - always puts the new one on a line of its own. */
+.disk-audit-log-event-card__row-change.--stacked .disk-audit-log-event-card__row-next {
+	flex-basis: 100%;
+}
+
+.disk-audit-log-event-card__row-next {
+	display: inline-flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-xs2);
+	min-width: 0;
+}
+
+/* The arrow stands by the first line of a value that wraps: a 16px glyph in a 20px line. */
+.disk-audit-log-event-card__row-next > .disk-audit-log-event-card__change-arrow {
+	flex: none;
+	margin-top: var(--ui-space-stack-3xs);
+}
+
+.disk-audit-log-event-card__assistive {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* A place: its folders in a row, each led by an arrow that keeps to the line of its folder. */
+.disk-audit-log-event-card__place-arrow {
+	display: inline-block;
+	margin: 0 var(--ui-space-inline-3xs);
+	vertical-align: middle;
+}
+
+/* Rights on a folder: a note on what they reach, then each kind of change led by its glyph. */
+.disk-audit-log-event-card .disk-audit-log-event-card__detail-note {
+	color: var(--ui-color-base-3);
+}
+
+.disk-audit-log-event-card__change-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.disk-audit-log-event-card__change-item {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+/* The channel: the same tinted tag the grid draws, the address beside it. A system
+   chip is a control with focus and a click, so a plain value does not take one. */
+.disk-audit-log-event-card__tag {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-xs);
+	background: var(--ui-color-design-tinted-bg);
+	border-radius: var(--ui-border-radius-pill);
+	color: var(--ui-color-design-tinted-content);
+}
+
+.disk-audit-log-event-card__tag-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-stack-3xs) var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.disk-audit-log-event-card__tag .disk-audit-log-event-card__tag-text {
+	color: var(--ui-color-design-tinted-content);
+}
+
+.disk-audit-log-retention-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-lg);
+	width: min(544px, calc(100vw - 96px));
+}
+
+.disk-audit-log-retention-dialog__skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-lg);
+}
+
+.disk-audit-log-retention-dialog__summary {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-md);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-accent-soft-blue-3);
+}
+
+.disk-audit-log-retention-dialog__summary-head {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-md);
+	min-height: 64px;
+}
+
+.disk-audit-log-retention-dialog__summary-text {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.disk-audit-log-retention-dialog__summary-caption {
+	color: var(--ui-color-base-2);
+}
+
+.disk-audit-log-retention-dialog__summary-value {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+.disk-audit-log-retention-dialog__summary-arrow {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+/* Generated picture (a document with a clock badge), not part of ui.system.illustration yet. */
+.disk-audit-log-retention-dialog__summary-picture {
+	flex: 0 0 auto;
+	width: 72px;
+	height: 72px;
+	margin: calc(-1 * var(--ui-space-stack-xs)) 0;
+	background: url('/bitrix/js/disk/audit-log/images/audit-log-retention.webp') center / contain no-repeat;
+}
+
+.disk-audit-log-retention-dialog__period-list {
+	display: grid;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: var(--ui-space-inline-xs);
+}
+
+.disk-audit-log-retention-dialog__period {
+	justify-content: center;
+	width: 100%;
+	box-sizing: border-box;
+}
+
+.disk-audit-log-retention-dialog__period:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.disk-audit-log-retention-dialog__decrease-warning {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	border: 1px solid var(--ui-color-accent-soft-red-1);
+	border-radius: var(--ui-border-radius-lg);
+}
+
+/* The library picture has transparent margins; pull it in so the visible tile lines up with the text. */
+.disk-audit-log-retention-dialog__notice-picture {
+	flex: 0 0 auto;
+	margin: calc(-1 * var(--ui-space-inset-2xs)) calc(-1 * var(--ui-space-inset-2xs2));
+}
+
+.disk-audit-log-retention-dialog__notice-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+}
+
+.disk-audit-log-retention-dialog__notice-description {
+	color: var(--ui-color-base-2);
+}
+
+.disk-audit-log-retention-dialog__note {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.disk-audit-log-retention-dialog__note-icon {
+	flex: 0 0 auto;
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.disk-audit-log-retention-dialog__note-text {
+	color: var(--ui-color-base-3);
+}
+
+.disk-audit-log-retention-confirmation__text {
+	width: min(372px, calc(100vw - 96px));
+	margin: 0;
+	color: var(--ui-color-base-2);
+}
+
+.disk-audit-log-retention-dialog__visually-hidden {
+	position: absolute;
+	overflow: hidden;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.disk-audit-log-retention-dialog__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--ui-space-inline-sm);
+}
+
+@media (forced-colors: active) {
+	.disk-audit-log-retention-dialog__period:focus-visible {
+		outline-color: Highlight;
+	}
+}

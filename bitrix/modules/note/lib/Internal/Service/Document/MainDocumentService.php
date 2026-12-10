@@ -15,7 +15,7 @@ use Bitrix\Note\Internal\Service\User\SystemUser;
  * PARENT_ID=NULL, carrying the knowledge base description. Creation is idempotent
  * (create-if-not-exists), so it is safe to call on every collection-create path and
  * from the backfill agent. Read helpers here (and the repository methods they wrap)
- * deliberately bypass MainDocumentFilter.
+ * deliberately bypass ArticleFilter.
  */
 final class MainDocumentService
 {

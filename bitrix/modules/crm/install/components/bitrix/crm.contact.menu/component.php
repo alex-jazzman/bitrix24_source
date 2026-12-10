@@ -20,9 +20,12 @@ use Bitrix\Crm\Import\Enum\Contact\Origin;
 use Bitrix\Crm\Integration\Analytics\Builder\Import;
 use Bitrix\Crm\Restriction\RestrictionManager;
 use Bitrix\Crm\Service\Container;
+use Bitrix\Crm\V2\Internal\Service\AiSummary\ClientSummaryVisibility;
 use Bitrix\Main\Application;
+use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
+use Bitrix\Main\UI\Extension;
 use Bitrix\Main\Web\Uri;
 
 if (!CModule::IncludeModule('crm'))
@@ -195,6 +198,29 @@ if($arParams['TYPE'] === 'details')
 		$arResult['BUTTONS'][] = array(
 			'TYPE' => 'bizproc-starter-button',
 			'DATA' => $arParams['BIZPROC_STARTER_DATA']
+		);
+	}
+
+	// the measure of the feature and the right to read this very element are two independent answers;
+	// the button opens the summary through the engine of the triggers, so the measure includes it
+	if (
+		$bRead
+		&& ServiceLocator::getInstance()
+			->get(ClientSummaryVisibility::class)
+			->isLaunchable($currentUserID, CCrmOwnerType::Contact)
+	)
+	{
+		Extension::load('crm.ai.summary-launch');
+
+		$arResult['BUTTONS'][] = array(
+			'TYPE' => 'crm-ai-summary-button',
+			'TEXT' => GetMessage('CRM_AI_SUMMARY_BUTTON_TEXT'),
+			'TITLE' => GetMessage('CRM_AI_SUMMARY_BUTTON_TITLE'),
+			'ONCLICK' => sprintf(
+				"BX.Crm.AI.SummaryLaunch.launch({ entityTypeId: %d, entityId: %d, subSection: BX.Crm.AI.SubSection.ContactHeader })",
+				CCrmOwnerType::Contact,
+				$arParams['ELEMENT_ID']
+			)
 		);
 	}
 
@@ -384,6 +410,8 @@ if($arParams['TYPE'] === 'list')
 			'TEXT' => GetMessage('CRM_CONTACT_MIGRATION'),
 			'TITLE' => GetMessage('CRM_CONTACT_MIGRATION_TITLE'),
 			'LINK' => $migrationUrl,
+			'HANDLER' => 'BX.Crm.Router.Instance.closeSettingsMenu',
+			'IS_SETTINGS_BUTTON' => true,
 			'ICON' => 'btn-migration'
 		);
 	}
@@ -533,7 +561,8 @@ if($arParams['TYPE'] === 'list')
 			$arResult['BUTTONS'][] = array(
 				'TEXT' => GetMessage('CONTACT_DEDUPE'),
 				'TITLE' => GetMessage('CONTACT_DEDUPE_TITLE'),
-				'ONCLICK' => 'BX.Crm.Page.openSlider("'.$dedupePath.'", {cacheable: false})'
+				'ONCLICK' => 'BX.Crm.Router.Instance.closeToolbarSettingsMenuRecursively(...arguments);'
+					. 'BX.Crm.Page.openSlider("'.$dedupePath.'", {cacheable: false})'
 			);
 			$arResult['BUTTONS'][] = array(
 				'TEXT' => GetMessage('CONTACT_DEDUPE_AUTOSEARCH'),
@@ -581,7 +610,8 @@ if($arParams['TYPE'] === 'list')
 		$arResult['BUTTONS'][] = [
 			'TEXT' => GetMessage('CRM_CONTACT_VERTICAL_CRM'),
 			'TITLE' => GetMessage('CRM_CONTACT_VERTICAL_CRM_TITLE'),
-			'ONCLICK' => 'BX.SidePanel.Instance.open(\''.$url.'\');'
+			'ONCLICK' => 'BX.Crm.Router.Instance.closeToolbarSettingsMenuRecursively(...arguments);'
+				. 'BX.SidePanel.Instance.open(\''.$url.'\');'
 		];
 	}
 

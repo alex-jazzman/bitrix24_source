@@ -84,6 +84,7 @@ jn.define('more-menu/block/company/tariff-plate/subscription/floating-banner', (
 			// Collapsing is a reaction to a successful action, and the transition is one way: a card
 			// collapsed on a flow that never opened would trade the promo for nothing.
 			const openAndCollapse = async () => {
+				this.props.onOpen?.();
 				if (await this.#openSubscription())
 				{
 					collapse();
@@ -159,6 +160,7 @@ jn.define('more-menu/block/company/tariff-plate/subscription/floating-banner', (
 				{
 					testId: this.getTestId('collapsed'),
 					onClick: () => {
+						this.props.onOpen?.();
 						void this.#openSubscription();
 					},
 					style: {
@@ -242,6 +244,8 @@ jn.define('more-menu/block/company/tariff-plate/subscription/floating-banner', (
 		layout: PropTypes.object.isRequired,
 		subscription: PropTypes.object.isRequired,
 		onCollapseStarted: PropTypes.func,
+		// the banner was tapped, in either of its states
+		onOpen: PropTypes.func,
 	};
 
 	module.exports = {

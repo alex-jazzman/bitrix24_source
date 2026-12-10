@@ -39,6 +39,12 @@ jn.define('im/messenger/db/repository/pin-message', (require, exports, module) =
 				filter: {
 					chatId,
 				},
+				// the canonical order of CONTRACT-ALG-01: consumers render the set as received and
+				// never re-sort it, so the order has to come out of the read itself. Without it rows
+				// arrive in insertion order, and the limit would cut off arbitrary ones.
+				order: {
+					messageId: 'desc',
+				},
 				limit: 50,
 			});
 
@@ -198,6 +204,34 @@ jn.define('im/messenger/db/repository/pin-message', (require, exports, module) =
 			catch (error)
 			{
 				logger.error(`${this.constructor.name}: pinMessageTable.deleteByIdList error: `, error);
+			}
+		}
+
+		/**
+		 * Pins of a cleared range go by the border of the clear. Every table goes on its own: a failure
+		 * of one must not keep the rows of the rest.
+		 *
+		 * @param {number} chatId
+		 * @param {?number} [lastId] the last message to delete; without it the whole chat goes
+		 */
+		async deleteByChatIdUpTo(chatId, lastId = null)
+		{
+			try
+			{
+				await this.pinTable.deleteByChatIdUpTo(chatId, lastId);
+			}
+			catch (error)
+			{
+				logger.error(`${this.constructor.name}: pinTable.deleteByChatIdUpTo error: `, error);
+			}
+
+			try
+			{
+				await this.pinMessageTable.deleteByChatIdUpTo(chatId, lastId);
+			}
+			catch (error)
+			{
+				logger.error(`${this.constructor.name}: pinMessageTable.deleteByChatIdUpTo error: `, error);
 			}
 		}
 

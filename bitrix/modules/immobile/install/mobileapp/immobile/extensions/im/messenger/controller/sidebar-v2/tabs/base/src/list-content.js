@@ -342,10 +342,20 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/base/src/list-content', (requ
 
 		/**
 		 * @protected
+		 * @return {number} where the next page starts. Overridable: a provider whose server filters the
+		 *   window it read leaves fewer cells than places walked, and then the count of items lies
+		 */
+		getNextPageOffset()
+		{
+			return this.getItems().length;
+		}
+
+		/**
+		 * @protected
 		 */
 		onLoadMore()
 		{
-			const offset = this.getItems().length;
+			const offset = this.getNextPageOffset();
 
 			if (this.isLastPage())
 			{

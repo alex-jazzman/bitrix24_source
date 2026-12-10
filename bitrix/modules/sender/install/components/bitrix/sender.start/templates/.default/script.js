@@ -58,6 +58,7 @@
 					id: tourId,
 					autoSave: true,
 					simpleMode: true,
+					overlay: false,
 					steps: [
 						{
 							target: '[data-id="master_yandex"]',
@@ -70,7 +71,33 @@
 				},
 			)
 		;
-		setTimeout(() => guide.start(), 1500);
+		setTimeout(() => {
+			if (guide.getCurrentStep().isTargetVisible())
+			{
+				const popup = guide.getPopup();
+				popup.setWidth(280);
+				popup.subscribe('onBeforeAdjustPosition', (event) => {
+					const popupContainer = popup.getPopupContainer();
+					const scrollTop = window.pageYOffset || 0;
+					const minTop = scrollTop + 16;
+					const maxTop = scrollTop + document.documentElement.clientHeight
+						- popupContainer.offsetHeight - 16;
+					event.top = Math.max(minTop, Math.min(event.top, maxTop));
+
+					const target = guide.getCurrentStep().getTarget();
+					const angle = popupContainer.querySelector('.popup-window-angly');
+					if (target && angle)
+					{
+						const targetRect = target.getBoundingClientRect();
+						popup.setAngle({
+							offset: targetRect.top + targetRect.height / 2
+								- (event.top - scrollTop) - angle.offsetHeight / 2,
+						});
+					}
+				});
+				guide.start();
+			}
+		}, 1500);
 	};
 
 	Manager.prototype.onConversionClick = function(tile)

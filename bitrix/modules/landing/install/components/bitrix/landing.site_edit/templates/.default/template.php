@@ -226,6 +226,7 @@ if ($arParams['SUCCESS_SAVE'])
 		method="post"
 		class="landing-form landing-form-gray-padding landing-form-collapsed landing-site-set-form"
 		id="landing-site-set-form"
+		data-copilot-site-id="<?= (int)$row['ID']['CURRENT'] ?>"
 		data-testid="site-settings-form"
 	>
 		<?= bitrix_sessid_post() ?>

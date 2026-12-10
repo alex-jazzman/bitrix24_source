@@ -10,6 +10,7 @@ return [
 	'rel' => [
 		'landing.node.base',
 		'landing.node.tableeditor',
+		'landing.ui.panel.base',
 		'main.core',
 	],
 	'skip_core' => false,

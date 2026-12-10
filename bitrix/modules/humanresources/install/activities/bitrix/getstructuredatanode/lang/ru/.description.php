@@ -1,0 +1,23 @@
+<?php
+$MESS['BPGSDN_DESCR_DESCR'] = 'Возвращает отделы и команды Структуры компании, их руководителей, заместителей и сотрудников — с ролью каждого в отделе или команде';
+$MESS['BPGSDN_DESCR_NAME'] = 'Получить данные отделов и команд';
+$MESS['BPGSDN_DESCR_RESULT_DEPUTY_USERS'] = 'Заместители руководителей';
+$MESS['BPGSDN_DESCR_RESULT_EMPLOYEE_USERS'] = 'Сотрудники отделов и участники команд';
+$MESS['BPGSDN_DESCR_RESULT_HEAD_USERS'] = 'Руководители отделов и команд';
+$MESS['BPGSDN_DESCR_RESULT_MEMBERS_COUNT'] = 'Количество записей о сотрудниках';
+$MESS['BPGSDN_DESCR_RESULT_MEMBERS_JSON'] = 'Сотрудники, отделы, команды и роли в формате JSON';
+$MESS['BPGSDN_DESCR_RESULT_MEMBER_NODE_IDS'] = 'ID отделов и команд сотрудников';
+$MESS['BPGSDN_DESCR_RESULT_MEMBER_ROLE_CODES'] = 'Роли сотрудников';
+$MESS['BPGSDN_DESCR_RESULT_MEMBER_USERS'] = 'Сотрудники в отделах и командах';
+$MESS['BPGSDN_DESCR_RESULT_NODES_COUNT'] = 'Количество отделов и команд';
+$MESS['BPGSDN_DESCR_RESULT_NODES_JSON'] = 'Отделы и команды в формате JSON';
+$MESS['BPGSDN_DESCR_RESULT_NODE_ACTIVE_FLAGS'] = 'Активность отделов и команд';
+$MESS['BPGSDN_DESCR_RESULT_NODE_IDS'] = 'ID отделов и команд';
+$MESS['BPGSDN_DESCR_RESULT_NODE_LEVELS'] = 'Уровни вложенности';
+$MESS['BPGSDN_DESCR_RESULT_NODE_NAMES'] = 'Названия отделов и команд';
+$MESS['BPGSDN_DESCR_RESULT_NODE_PARENT_IDS'] = 'ID вышестоящих отделов и команд';
+$MESS['BPGSDN_DESCR_RESULT_NODE_PATHS'] = 'Пути в Структуре компании';
+$MESS['BPGSDN_DESCR_RESULT_NODE_TYPES'] = 'Типы: отдел или команда';
+$MESS['BPGSDN_DESCR_RESULT_SUCCEEDED'] = 'Отделы и команды найдены';
+$MESS['BPGSDN_DESCR_RESULT_TRUNCATED'] = 'Результат ограничен по объёму';
+$MESS['BPGSDN_DESCR_RESULT_USERS'] = 'Сотрудники без повторов';

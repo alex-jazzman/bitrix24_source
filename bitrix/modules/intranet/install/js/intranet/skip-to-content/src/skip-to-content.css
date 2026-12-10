@@ -5,6 +5,7 @@
 	z-index: 10000;
 }
 
+
 .skip-to-content:not(:focus-within) {
 	clip: rect(0 0 0 0);
 	clip-path: inset(50%);

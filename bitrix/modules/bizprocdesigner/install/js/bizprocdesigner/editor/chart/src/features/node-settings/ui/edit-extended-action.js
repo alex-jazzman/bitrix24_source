@@ -1,6 +1,7 @@
 import { Type, ajax, Event, Loc, Dom, Tag, Text, Runtime } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { ref, inject, markRaw } from 'ui.vue3';
+import { useHistory } from 'bizprocdesigner.block-diagram';
 import { mapActions, mapState } from 'ui.vue3.pinia';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 
@@ -13,13 +14,14 @@ import {
 	settingsFormRequestCache,
 	type ActionDictEntry,
 } from '../../../entities/node-settings';
-import { EVENT_NAMES } from '../../../entities/node-settings/constants/index';
+import { CONSTRUCTION_TYPES, EVENT_NAMES } from '../../../entities/node-settings/constants/index';
 import {
 	CorrectDocumentTypeLength,
 	resolvePropertyDialogDocumentType,
 } from '../../../entities/node-settings/utils/property-dialog-document-type';
 import {
 	complexNodeApi,
+	PORTLESS_RULES_KEY,
 	type RelationPackageEntry,
 	type RelationSource,
 } from '../../../entities/node-settings/api';
@@ -32,18 +34,39 @@ import {
 } from '../../../shared/constants';
 import { usePropertyDialog } from '../../../shared/composables';
 import { type ActivityData, type Block, type SettingsControls } from '../../../shared/types';
-import { Loader } from '../../../shared/ui';
+import { Loader, type BrokenLinksNoticeItem } from '../../../shared/ui';
 import {
+	clearOperableInvalid,
 	createUniqueId,
 	deepEqual,
 	hasVisibleFieldLabel,
+	isFieldEvent,
+	isOperableControl,
 	isRequiredField,
+	locateFieldBox,
+	locateOperableControl,
+	markOperableInvalid,
+	moveFieldErrorToDrawnControl,
+	prepareSettingsControls,
 	settingsControlsMemory,
+	startSettingsControlsRenderAsync,
 } from '../../../shared/utils';
-import { BxControl } from '../directives/bx-control';
+import { BxControl } from '../../../shared/directives';
+import { TestRunNodeSection } from '../../test-run';
+import {
+	ConstructionFormBrokenLinks,
+	takeLegacyBrokenLinkItems,
+} from './construction-form-broken-links/construction-form-broken-links';
 import { FormInputTracker } from '../directives/form-input-tracker';
+import { mountInputShortcuts } from '../../template-blocks/declare-input.ts';
 import { handleBpSelectorButtonClick } from '../utils/bp-selector-button';
-import { closeExpressionBuilder, mountExpressionBuilders } from '../utils/expression-builder-mount';
+import {
+	closeExpressionBuilder,
+	createSourcesProvider,
+	mountExpressionBuilders,
+} from '../utils/expression-builder-mount';
+import { ValueSelectorProvider } from '../utils/value-selector-provider';
+import { brokenLinkFormMethods } from '../utils/broken-link-form-methods';
 import { DeletedProjectFieldStateMixin } from '../utils/deleted-project-field-state-mixin';
 import { unmountFormVeneers } from '../utils/readable-expressions-veneer';
 import {
@@ -58,7 +81,7 @@ import {
 import './edit-extended-action.css';
 
 type StatusType = $Values<Status>;
-const Status: Record<string, StatusType> = Object.freeze({
+const Status: { [string]: StatusType } = Object.freeze({
 	Loading: 'loading',
 	Loaded: 'loaded',
 	Error: 'error',
@@ -108,6 +131,42 @@ type ExtractedFormData = {
 // Diagram edits can arrive in bursts (multi-edge changes); recompute autofill once per burst.
 const RELATION_RECOMPUTE_DEBOUNCE_MS = 300;
 
+/**
+ * The descriptions of the fields the form draws, by field name: the emptiness of a "list" field depends on
+ * them (isFieldEmpty). Null for a form with no controls metadata (the legacy dialog).
+ */
+function getAutofillFieldProperties(nodeControls: ?Array<NodeControl>): ?Object
+{
+	if (!nodeControls)
+	{
+		return null;
+	}
+
+	return Object.fromEntries(
+		nodeControls
+			.filter(({ fieldName }) => Type.isStringFilled(fieldName))
+			.map(({ fieldName, property }) => [fieldName, property]),
+	);
+}
+
+// The wrapper the field framework stands in place of a field whose type has not arrived yet, while the
+// field waits: it holds nothing but the hidden inputs of the value.
+const PENDING_FIELD_SELECTOR = '.bizproc-fields-lazy-placeholder[aria-busy]';
+
+function restoreAutofillSnapshotValues(context: Object, snapshot: Object): void
+{
+	fillEmptyFields(
+		context.settingsForm,
+		snapshot.values,
+		null,
+		context.writeFieldValue,
+		getAutofillFieldProperties(context.nodeControls),
+	);
+	const restoredAuto = snapshot.auto ?? [];
+	context.store.setAutoFilledFields(context.block.id, context.construction.id, restoredAuto);
+	context.rememberAutoFilledValues(restoredAuto);
+}
+
 // Stands in the record (autoFilledValues) for a field the user has typed in: it can never equal what
 // the control carries, so a field left with the very expression autofill wrote still counts as edited
 // by hand (AC-04). A value autofill owns is always a string, so the two never collide.
@@ -134,7 +193,9 @@ const CONFLICT_MESSAGE_KEYS = {
  * autofill and an empty required field share the alert node, so an e2e scenario tells them apart by
  * this id instead of by the text of the message.
  */
-const alertTestId = ({ fieldCode, conflictCode }: { fieldCode: string, conflictCode: ?string }): string => {
+const requiredFieldAlertTestId = (
+	{ fieldCode, conflictCode }: { fieldCode: string, conflictCode: ?string },
+): string => {
 	const kind = conflictCode
 		? `autofill-conflict-${conflictCode.replaceAll('_', '-')}`
 		: 'required-field-error'
@@ -147,15 +208,71 @@ const alertTestId = ({ fieldCode, conflictCode }: { fieldCode: string, conflictC
  * The control an inline error is put next to: a conflict flags the control that carries the expression
  * autofill writes into, an empty required field flags the field itself. A field the form renders no
  * control for has none — the save stays blocked and the row announces it, but there is nowhere in the
- * form to show the message.
+ * form to show the message. A list field drawn as a dropdown or as chips is flagged on its box: the
+ * dropdown keeps its value in a hidden input, and empty chips have no named control at all. A conflict
+ * at chips without an expression control is flagged on the box of the chips too, whatever they hold:
+ * the hidden inputs of the picked values come and go with every pick.
  */
 const locateErrorInput = (
 	form: ?HTMLFormElement,
 	{ fieldCode, conflictCode }: { fieldCode: string, conflictCode: ?string },
 ): HTMLElement | null => {
-	const input = conflictCode ? locateValueTarget(form, fieldCode) : locateField(form, fieldCode);
+	if (!form)
+	{
+		return null;
+	}
 
-	return input ?? null;
+	const name = CSS.escape(fieldCode);
+	const input = conflictCode
+		? (
+			form.querySelector(`[name="${name}_text"]`)
+			?? form.querySelector(`[data-testid="bizproc-field-chips-${name}"]`)
+			?? locateField(form, fieldCode)
+		)
+		: (locateFieldBox(form, fieldCode) ?? locateField(form, fieldCode))
+	;
+
+	// The hidden input of a waiting field has no box: the wrapper stands on screen in place of the field.
+	return input?.closest(PENDING_FIELD_SELECTOR) ?? input ?? null;
+};
+
+/**
+ * The control an inline error is announced on and focused. A field of bizproc.fields may keep its value
+ * in a hidden input (the user selector does), which is outside the accessibility tree and takes no focus;
+ * the error then goes to the first displayed control inside the node the framework marks as the one the
+ * person operates. The display is read off the node itself rather than off its layout, so a form hidden
+ * together with its collapsed row still picks the same control. A list field marks that control with the
+ * sign of bizproc.fields; the box of empty chips has none until the widget mounts its add button.
+ */
+const locateOperatedControl = (form: HTMLFormElement, fieldCode: string, input: HTMLElement): HTMLElement | null => {
+	const isBox = input === locateFieldBox(form, fieldCode);
+	if (!isBox && input.type !== 'hidden')
+	{
+		return input;
+	}
+
+	const operable = locateOperableControl(form, fieldCode);
+	if (operable || isBox)
+	{
+		return operable;
+	}
+
+	const controls = form.querySelectorAll(
+		`[data-testid="bizproc-field-control-${CSS.escape(fieldCode)}"] :is(input:not([type="hidden"]), textarea, select, button)`,
+	);
+
+	return [...controls].find((control) => getComputedStyle(control).display !== 'none') ?? input;
+};
+
+const unmarkOperatedControl = (control: ?HTMLElement): void => {
+	if (isOperableControl(control))
+	{
+		clearOperableInvalid(control);
+	}
+	else if (control)
+	{
+		Dom.attr(control, { 'aria-invalid': null, 'aria-describedby': null });
+	}
 };
 
 /**
@@ -212,12 +329,80 @@ const collectRelationPackage = (returnProperties: Array<Object>): Array<Relation
 	return packageEntries;
 };
 
+/** The renderer of the activity over the rendered form, with the controls it was built from. */
+function callAfterFormRender(form: Object): void
+{
+	if (!form.rendererInstance?.afterFormRender)
+	{
+		return;
+	}
+
+	const activityFields = {};
+	(form.nodeControls ?? []).forEach((field) => {
+		if (field.fieldName)
+		{
+			activityFields[field.fieldName] = field;
+		}
+	});
+	form.rendererInstance.afterFormRender(form.$refs.settingsForm, activityFields);
+}
+
+function buildCompatibleTemplate(context: Object, activity: ActivityData): Array<Object>
+{
+	const template = [{ Type: 'NodeWorkflowActivity', Children: [], Name: 'Template' }];
+	if (context.block?.activity)
+	{
+		template[0].Children.push({ ...context.block.activity, Children: [] });
+	}
+	template[0].Children.push(activity, ...context.connectedBlocks.map((block) => block.activity));
+
+	return template;
+}
+
+function getActivityForForm(context: Object): ActivityData
+{
+	let activity: ActivityData = context.activityData;
+	if (context.actionId?.toLowerCase() === 'crmcreatedynamicactivity')
+	{
+		activity = context.getCurrentDynamicActivity();
+	}
+
+	if (!activity)
+	{
+		const defaultProps = Type.isPlainObject(context.action?.properties)
+			? { ...context.action.properties }
+			: {}
+		;
+
+		activity = {
+			Name: createUniqueId(),
+			Type: context.actionId,
+			Activated: 'Y',
+			Properties: {
+				Title: context.action?.title ?? '',
+				...defaultProps,
+			},
+		};
+	}
+
+	return activity;
+}
+
 // @vue/component
 export const EditExtendedAction = {
 	name: 'edit-extended-action',
-	mixins: [DeletedProjectFieldStateMixin],
-	components: { BIcon, Loader },
+	components: { BIcon, ConstructionFormBrokenLinks, Loader, TestRunNodeSection },
 	directives: { FormInputTracker, BxControl },
+	mixins: [DeletedProjectFieldStateMixin],
+	/**
+	 * The whole of what this form knows about the approach to a broken reference (TPL-01): it reports
+	 * itself while it stands on the screen and reports a loading that failed. The form is mounted
+	 * outside the panel as well, and there the two answer with nothing.
+	 */
+	inject: {
+		registerConstructionForm: { default: null },
+		reportConstructionFormFailed: { default: null },
+	},
 	props: {
 		/** @type Construction */
 		construction: {
@@ -267,13 +452,23 @@ export const EditExtendedAction = {
 			type: [Object, null],
 			default: null,
 		},
+		/**
+		 * Whether this form is the structural block of the general settings of its input and not an
+		 * action the user added: such a block comes with the input itself, so the form is on screen
+		 * before anybody asked for it and stays as its record has it until a real edit.
+		 */
+		isBaseSettings: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	setup(): {
 		iconSet: typeof Outline;
 		store: diagramStore;
 		isActionFormLoading: { value: boolean };
 		isActionFormSubmitReady: { value: boolean };
-	}
+		makeSnapshot: () => Promise<void>;
+		}
 	{
 		const store: diagramStore = diagramStore();
 		const isActionFormLoading = inject('isActionFormLoading', ref(false));
@@ -281,7 +476,9 @@ export const EditExtendedAction = {
 		// fields: it does so from the subscription on, and the row answers for it until then.
 		const isActionFormSubmitReady = inject('isActionFormSubmitReady', ref(false));
 
-		return { iconSet: Outline, store, isActionFormLoading, isActionFormSubmitReady };
+		const { makeSnapshot } = useHistory();
+
+		return { iconSet: Outline, store, isActionFormLoading, isActionFormSubmitReady, makeSnapshot };
 	},
 	data(): {
 		status: StatusType,
@@ -289,13 +486,21 @@ export const EditExtendedAction = {
 		nodeControls: NodeControl[] | null,
 		renderedControlsMap: RenderedControlsMap | null,
 		rendererInstance: RendererInstance | null,
+		releaseControlsRender: ?Function,
+		controlsRenderAbort: ?AbortController,
+		whenControlsFieldsReady: ?Promise<void>,
+		writeFieldValue: ?Function,
 		lastRenderRequestId: number,
-		settingsControlsRequest: ?XMLHttpRequest,
-		autofillMap: Record<string, string> | null,
+		autofillSnapshotRestoreRequestId: number | null,
+		settingsControlsRequest: ?(XMLHttpRequest | AbortController),
+		autofillMap: { [string]: string } | null,
 		autofillRequiredFields: Array<string>,
 		autofillConflicts: Array<Object>,
 		isReapplyingRelationFields: boolean,
 		projectFieldStateObservers: Array<MutationObserver>,
+		legacyBrokenLinks: Array<BrokenLinksNoticeItem>,
+		pristineFormData: Object | null,
+		hasUserInput: boolean,
 		}
 	{
 		return {
@@ -304,22 +509,34 @@ export const EditExtendedAction = {
 			nodeControls: null,
 			renderedControlsMap: null,
 			rendererInstance: null,
+			releaseControlsRender: null,
+			controlsRenderAbort: null,
+			// The fields of the current render some field of which still waits for its type: the check
+			// before the save waits for them (subscribeOnBeforeSubmit). `null` once nothing waits.
+			whenControlsFieldsReady: null,
+			writeFieldValue: null,
 			lastRenderRequestId: 0,
+			autofillSnapshotRestoreRequestId: null,
 			settingsControlsRequest: null,
 			autofillMap: null,
 			autofillRequiredFields: [],
 			autofillConflicts: [],
 			isReapplyingRelationFields: false,
 			projectFieldStateObservers: [],
-			// Generation counter for relation recompute: a debounced burst can start two recomputes with the
-			// same lastRenderRequestId (which only changes on a form re-render), so a stale network response
-			// is discarded by comparing this instead. Bumped at the start of each runRelationRecompute.
+			legacyBrokenLinks: [],
+			// The form as its render left it, kept for the structural form of the general settings alone.
+			pristineFormData: null,
+			// A change of the form since the render: until then the pristine state follows the changes the
+			// code makes to the form (see refreshPristineFormData).
+			hasUserInput: false,
+			// Shared by initial autofill and recomputes that can overlap within the same form render.
 			recomputeGeneration: 0,
 		};
 	},
 	computed: {
 		...mapState(useNodeSettingsStore, [
 			'block',
+			'blockDefinitionId',
 			'currentRule',
 			'nodeSettings',
 			'isRelationAutofillEnabled',
@@ -423,13 +640,20 @@ export const EditExtendedAction = {
 				return;
 			}
 
+			this.relationRecomputePending = true;
 			this.debouncedRecompute();
 		},
 	},
 	created(): void
 	{
 		// Bound once; the debounce collapses a burst of diagram edits into a single recompute.
-		this.debouncedRecompute = Runtime.debounce(this.runRelationRecompute, RELATION_RECOMPUTE_DEBOUNCE_MS, this);
+		this.debouncedRecompute = Runtime.debounce(
+			this.flushRelationRecompute,
+			RELATION_RECOMPUTE_DEBOUNCE_MS,
+			this,
+		);
+		this.relationRecomputePending = false;
+		this.relationRecomputePromise = null;
 		// Non-reactive registry of per-field required-error clear handlers (unbound on re-validate/unmount).
 		this.requiredErrorHandlers = [];
 		// Runtime.debounce has no cancel handle, so a late recompute is gated by this flag instead.
@@ -477,6 +701,7 @@ export const EditExtendedAction = {
 		this.cleanupFormResources();
 	},
 	methods: {
+		...brokenLinkFormMethods,
 		...mapActions(useNodeSettingsStore, [
 			'changeRuleExpression',
 			'saveAutofillSnapshot',
@@ -519,7 +744,7 @@ export const EditExtendedAction = {
 			return hasVisibleFieldLabel(field);
 		},
 
-		async init(): Promise<void>
+		async init({ recomputeAutofill = false }: { recomputeAutofill?: boolean } = {}): Promise<void>
 		{
 			// Subscribed before the form is loaded, not after it: the click that commits a document typed
 			// by hand is the very click that saves the node, so a save can start while the form is still
@@ -541,7 +766,7 @@ export const EditExtendedAction = {
 
 			try
 			{
-				this.formLoad = this.loadForm();
+				this.formLoad = this.loadForm({ recomputeAutofill });
 				await this.formLoad;
 
 				// The controls are there: from here the form answers the pre-save check itself and flags
@@ -571,16 +796,108 @@ export const EditExtendedAction = {
 			// lost. The rejection reaches NodeSettings.onSave, which voices it and keeps the panel open.
 			this.onChangeCallback = async () => {
 				await this.formLoad;
+				// The renderer of the activity adds to what is applied, and it runs only once no field waits
+				// for its type.
+				if (this.whenControlsFieldsReady)
+				{
+					await this.whenControlsFieldsReady;
+				}
+
+				await this.flushRelationRecompute();
 				if (this.isUnmounted)
+				{
+					return false;
+				}
+
+				// A structural form of the general settings nobody has touched is left as its record has
+				// it: it materializes nothing and reports no empty required fields, so a node valid in
+				// everything else saves without an error over settings the user never filled in.
+				if (this.isBaseSettings && this.isUntouchedRenderedForm(this.getFormData()))
 				{
 					return false;
 				}
 
 				this.onChange();
 
-				return this.revalidateRequiredFields(true);
+				if (this.revalidateRequiredFields(true))
+				{
+					return true;
+				}
+
+				const definitionId = this.blockDefinitionId;
+				if (!definitionId)
+				{
+					return false;
+				}
+
+				const inputs = JSON.stringify(this.store.diagramData.templateBlocks?.[definitionId]?.contract?.Inputs ?? {});
+				const confirmedInputs = this.store.confirmedEditSnapshot?.templateBlocks?.[definitionId]?.contract?.Inputs;
+				if (inputs === JSON.stringify(confirmedInputs ?? {}))
+				{
+					return false;
+				}
+
+				const snapshot = Runtime.clone(this.store.diagramData);
+				const templateId = this.store.templateId;
+				const scope = this.store.templateBlockScope;
+				const blockId = this.block?.id;
+				const construction = this.construction;
+				const actionId = this.actionId;
+				const activityName = this.activityData?.Name ?? construction?.expression?.activityData?.Name;
+				const requestId = this.lastRenderRequestId;
+				const isCurrent = () => !this.isUnmounted && !this.store.isWriteLocked
+					&& this.store.templateId === templateId && this.store.templateBlockScope === scope
+					&& scope?.definitionId === definitionId && this.blockDefinitionId === definitionId
+					&& this.block?.id === blockId && this.construction === construction && this.actionId === actionId
+					&& (this.activityData?.Name ?? this.construction?.expression?.activityData?.Name) === activityName
+					&& this.lastRenderRequestId === requestId
+					&& this.store.graphBlocksOf(definitionId).some((block) => block.id === blockId)
+					&& JSON.stringify(this.store.diagramData.templateBlocks?.[definitionId]?.contract?.Inputs ?? {}) === inputs
+				;
+				// Rules resolve input references against the acknowledged draft.
+				if (!isCurrent() || !await this.store.saveDraftWithStatus(snapshot) || !isCurrent())
+				{
+					const message = Loc.getMessage('BIZPROCDESIGNER_EDITOR_TEMPLATE_BLOCK_CONTRACT_SAVE_ERROR');
+					const error = new Error(message);
+					// The save error report of the settings voices the first error of the collection.
+					error.errors = [{ message, customData: null }];
+
+					throw error;
+				}
+
+				return false;
 			};
 			EventEmitter.subscribe(EVENT_NAMES.BEFORE_SUBMIT_EVENT, this.onChangeCallback);
+		},
+
+		async flushRelationRecompute(): Promise<void>
+		{
+			if (!this.relationRecomputePending && !this.relationRecomputePromise)
+			{
+				return;
+			}
+
+			let recompute = this.relationRecomputePromise;
+			if (this.relationRecomputePending)
+			{
+				this.relationRecomputePending = false;
+				recompute = this.runRelationRecompute();
+				this.relationRecomputePromise = recompute;
+			}
+
+			try
+			{
+				await recompute;
+			}
+			finally
+			{
+				if (this.relationRecomputePromise === recompute)
+				{
+					this.relationRecomputePromise = null;
+				}
+			}
+
+			await this.flushRelationRecompute();
 		},
 
 		unsubscribe(): void
@@ -602,6 +919,27 @@ export const EditExtendedAction = {
 			let request = null;
 			try
 			{
+				const options = {
+					templateId: this.store.templateId,
+					draftId: this.store.draftId,
+					...(this.store.documentType ? { authoringDocumentType: this.store.documentType } : {}),
+					hideTitle: true,
+					hideEditorComment: true,
+				};
+				if (this.actionId === 'CrmGetRelationDataActivity' && Type.isArray(this.store.documentType))
+				{
+					options.workflowDocumentType = this.store.documentType;
+				}
+
+				if (this.action?.isRelationCreate === true && this.isRelationAutofillEnabled)
+				{
+					options.relationAncestorBlockIds = [...new Set(
+						(this.connectedBlocksContext?.ancestorBlocks ?? [])
+							.map((block) => block?.id)
+							.filter((blockId) => Type.isString(blockId) && blockId !== ''),
+					)];
+				}
+
 				return await settingsFormRequestCache.getNodeSettingsControls(
 					{
 						documentType: this.propertiesDialogDocumentType,
@@ -612,11 +950,7 @@ export const EditExtendedAction = {
 							workflowTemplate: JSON.stringify(compatibleTemplate),
 							workflowConstants: JSON.stringify(this.template?.CONSTANTS ?? {}),
 						},
-						options: {
-							templateId: this.store.templateId,
-							draftId: this.store.draftId,
-							hideEditorComment: true,
-						},
+						options,
 					},
 					{
 						onRequestStart: (xhr) => {
@@ -624,6 +958,7 @@ export const EditExtendedAction = {
 							this.settingsControlsRequest = request;
 						},
 					},
+					this.store.viewTemplateId,
 				);
 			}
 			finally
@@ -635,7 +970,7 @@ export const EditExtendedAction = {
 			}
 		},
 
-		async loadForm(): Promise<void>
+		async loadForm({ recomputeAutofill = false }: { recomputeAutofill?: boolean } = {}): Promise<void>
 		{
 			const requestId = ++this.lastRenderRequestId;
 			// The id is bumped before the abort, so the rejection of the superseded request is dropped
@@ -645,45 +980,34 @@ export const EditExtendedAction = {
 			this.clearForm();
 			this.status = Status.Loading;
 
-			let activity: ActivityData = this.activityData;
-			if (!activity)
-			{
-				const defaultProps = Type.isPlainObject(this.action?.properties)
-					? { ...this.action.properties }
-					: {}
-				;
-
-				activity = {
-					Name: createUniqueId(),
-					Type: this.actionId,
-					Activated: 'Y',
-					Properties: {
-						Title: this.action?.title ?? '',
-						...defaultProps,
-					},
-				};
-			}
-
-			const compatibleTemplate = [{ Type: 'NodeWorkflowActivity', Children: [], Name: 'Template' }];
-			compatibleTemplate[0].Children.push(
-				activity,
-				...this.connectedBlocks.map((block) => block.activity),
-			);
+			const activity = getActivityForForm(this);
+			const compatibleTemplate = buildCompatibleTemplate(this, activity);
 
 			try
 			{
 				// The memory only answers when the legacy dialog behind an empty response is really
 				// available, so a hit can never leave the user without a form.
+				const controlsRelationSourcesSignature = this.relationSourcesSignature;
+				const templateContext = {
+					templateId: this.store.templateId ?? 0,
+					draftId: this.store.draftId ?? 0,
+					authoringDocumentType: this.store.documentType,
+				};
 				const isFallbackAvailable = !Type.isUndefined(window.rootActivity);
 				let settingControls: SettingsControls = isFallbackAvailable
-					? settingsControlsMemory.get(activity.Type, this.propertiesDialogDocumentType)
+					? settingsControlsMemory.get(activity.Type, this.propertiesDialogDocumentType, templateContext)
 					: null
 				;
 
 				if (!settingControls)
 				{
 					settingControls = await this.requestSettingsControls(activity, compatibleTemplate);
-					settingsControlsMemory.remember(activity.Type, this.propertiesDialogDocumentType, settingControls);
+					settingsControlsMemory.remember(
+						activity.Type,
+						this.propertiesDialogDocumentType,
+						settingControls,
+						templateContext,
+					);
 				}
 
 				if (this.isRenderCancelled(requestId))
@@ -708,24 +1032,112 @@ export const EditExtendedAction = {
 							template: compatibleTemplate,
 							constants: this.template?.CONSTANTS ?? [],
 						},
+						viewTemplateId: this.store.viewTemplateId,
+						options: {
+							templateId: this.store.templateId ?? 0,
+							draftId: this.store.draftId ?? 0,
+							authoringDocumentType: this.store.documentType,
+						},
 					});
+					if (this.block?.activity?.Name)
+					{
+						formData.append('options[complexActivityName]', this.block.activity.Name);
+					}
+					formData.append('options[hideTitle]', 'Y');
 					formData.append('options[hideEditorComment]', 'Y');
-					formData.append('options[templateId]', String(this.store.templateId ?? 0));
-					formData.append('options[draftId]', String(this.store.draftId ?? 0));
-					await this.renderPropertyDialog(formData);
+					formData.append('options[isUnifiedEditor]', 'Y');
+					await this.renderPropertyDialog(formData, requestId);
+				}
+
+				if (this.isRenderCancelled(requestId))
+				{
+					return;
 				}
 
 				this.status = Status.Loaded;
-				await this.applyRelationAutofill(requestId);
+				const relationSourcesChanged = controlsRelationSourcesSignature !== this.relationSourcesSignature;
+				if (recomputeAutofill || relationSourcesChanged)
+				{
+					await this.runRelationRecompute({
+						refreshControlsAvailability: relationSourcesChanged,
+					});
+				}
+				else
+				{
+					await this.applyRelationAutofill(requestId);
+				}
 			}
 			catch (e)
 			{
 				if (!this.isRenderCancelled(requestId))
 				{
 					this.status = Status.Error;
+					// Before the throw: an approach waiting for this form has to be let go of, and the
+					// throw leaves the method.
+					this.reportConstructionFormFailed?.(this.construction.id);
 					throw e;
 				}
 			}
+		},
+
+		getCurrentDynamicActivity(): ActivityData
+		{
+			const raw = this.getFormData() ?? this.construction?.expression?.rawActivityData ?? {};
+			const properties = {
+				Title: this.action?.title ?? '',
+				...this.action?.properties,
+				...this.activityData?.Properties,
+			};
+			if (Object.hasOwn(raw, 'dynamic_type_id'))
+			{
+				properties.DynamicTypeId = raw.dynamic_type_id;
+			}
+
+			if (Object.hasOwn(raw, 'dynamic_type_scope'))
+			{
+				properties.DynamicTypeScope = raw.dynamic_type_scope;
+			}
+
+			return {
+				...this.activityData,
+				Name: this.activityData?.Name ?? raw.id ?? createUniqueId(),
+				Type: this.actionId,
+				Activated: this.activityData?.Activated ?? 'Y',
+				Properties: properties,
+			};
+		},
+
+		getDynamicAutofillHost(): ActivityData | null
+		{
+			const activity = this.getCurrentDynamicActivity();
+			if (Text.toInteger(activity.Properties.DynamicTypeId) <= 0)
+			{
+				return null;
+			}
+
+			const portId = this.targetRulePortId ?? PORTLESS_RULES_KEY;
+
+			return {
+				...this.block.activity,
+				Properties: {
+					...this.block.activity.Properties,
+					Relations: {},
+					Rules: {
+						[portId]: {
+							portId,
+							ruleCards: [{
+								id: this.ruleCard?.id ?? this.construction.id,
+								groupTitle: '',
+								constructions: [{
+									id: this.construction.id,
+									type: CONSTRUCTION_TYPES.ACTION,
+									expression: { actionId: this.actionId, activityData: activity },
+								}],
+							}],
+						},
+					},
+				},
+			};
 		},
 
 		/**
@@ -748,12 +1160,22 @@ export const EditExtendedAction = {
 
 			try
 			{
+				const activity = this.actionId?.toLowerCase() === 'crmcreatedynamicactivity'
+					? this.getDynamicAutofillHost()
+					: this.block.activity
+				;
+				if (!activity)
+				{
+					return null;
+				}
+
 				// The caller assigns the result under its own stale-response guard.
 				const loaded = await complexNodeApi.loadSettings(
-					this.block.activity,
+					activity,
 					sources,
 					this.store.documentType,
 					this.store.templateId,
+					{ draftId: this.store.draftId, authoringDocumentType: this.store.documentType },
 				);
 				if (this.isRenderCancelled(requestId) || !loaded)
 				{
@@ -812,6 +1234,7 @@ export const EditExtendedAction = {
 					this.autoFilledValues[fieldCode] = snapshot.values[`${fieldCode}_text`] ?? snapshot.values[fieldCode];
 				});
 			}
+
 			if (this.autofillRequests?.[constructionId] !== true)
 			{
 				if (snapshot?.autofillMap)
@@ -829,10 +1252,7 @@ export const EditExtendedAction = {
 				// The map is NOT re-applied, so a field the user cleared before leaving stays empty. The
 				// snapshot's auto list is assigned outright (replace), not a union.
 				this.consumeAutofillRequest(constructionId);
-				fillEmptyFields(this.settingsForm, snapshot.values);
-				const restoredAuto = snapshot.auto ?? [];
-				this.store.setAutoFilledFields(this.block.id, constructionId, restoredAuto);
-				this.rememberAutoFilledValues(restoredAuto);
+				restoreAutofillSnapshotValues(this, snapshot);
 			}
 			else
 			{
@@ -840,11 +1260,18 @@ export const EditExtendedAction = {
 				// null means it was never loaded for this form; a superseded load is discarded by the guard.
 				if (this.autofillMap === null)
 				{
+					const generation = ++this.recomputeGeneration;
+					const sourcesSignature = this.relationSourcesSignature;
 					const map = await this.loadRelationAutofill(requestId);
 					// A reload mid-fetch (document-type switch → lastRenderRequestId++) or a torn-down
 					// form must NOT consume the request: leaving it lets the reloaded form apply autofill
 					// instead of losing it irrecoverably.
-					if (this.isRenderCancelled(requestId) || !this.settingsForm)
+					if (
+						this.isRenderCancelled(requestId)
+						|| generation !== this.recomputeGeneration
+						|| sourcesSignature !== this.relationSourcesSignature
+						|| !this.settingsForm
+					)
 					{
 						return;
 					}
@@ -854,7 +1281,13 @@ export const EditExtendedAction = {
 
 				// Form is ready and current: consume the one-shot request and write the direct matches.
 				this.consumeAutofillRequest(constructionId);
-				const filled = fillEmptyFields(this.settingsForm, this.autofillMap);
+				const filled = fillEmptyFields(
+					this.settingsForm,
+					this.autofillMap,
+					null,
+					this.writeFieldValue,
+					getAutofillFieldProperties(this.nodeControls),
+				);
 				this.store.mergeAutoFilledFields(this.block.id, constructionId, filled);
 				this.rememberAutoFilledValues(filled);
 				this.updateAutofillConflicts();
@@ -916,9 +1349,11 @@ export const EditExtendedAction = {
 			const conflicts = (this.autofillConflicts ?? []).filter(({ code }) => code === 'ambiguous_source');
 			const owned = this.block.node?.autoFilledFields?.[this.construction.id] ?? [];
 			const values = knownSnapshot ?? snapshotValues(this.settingsForm);
+			const properties = getAutofillFieldProperties(this.nodeControls);
 			(this.autofillRequiredFields ?? []).forEach((fieldId) => {
 				if (Type.isString(this.autofillMap?.[fieldId])
-					&& !owned.includes(fieldId) && !isFieldEmpty(this.settingsForm, fieldId, values)
+					&& !owned.includes(fieldId)
+					&& !isFieldEmpty(this.settingsForm, fieldId, values, properties?.[fieldId])
 					&& !conflicts.some((conflict) => conflict.fieldId === fieldId))
 				{
 					conflicts.push({ fieldId, code: 'target_not_empty', sourceBlockIds: [] });
@@ -950,7 +1385,13 @@ export const EditExtendedAction = {
 				}
 			});
 
-			const filled = fillEmptyFields(this.settingsForm, values, snapshot);
+			const filled = fillEmptyFields(
+				this.settingsForm,
+				values,
+				snapshot,
+				this.writeFieldValue,
+				getAutofillFieldProperties(this.nodeControls),
+			);
 			if (filled.length > 0)
 			{
 				// the pass wrote into the form, so everything below judges the form as it is now
@@ -1062,7 +1503,15 @@ export const EditExtendedAction = {
 		 * (dropManuallyEditedAutoFields). An auto-value that vanished from the new map is cleared
 		 * and dropped from the list. Runs only on an explicit relation edit, never on save.
 		 */
-		recomputeRelationAutofill(): void
+		recomputeRelationAutofill(
+			{
+				preservedValues = null,
+				shouldFocusRequiredFields = false,
+			}: {
+				preservedValues?: ?Object,
+				shouldFocusRequiredFields?: boolean,
+			} = {},
+		): void
 		{
 			if (
 				!this.action?.isRelationCreate
@@ -1077,6 +1526,27 @@ export const EditExtendedAction = {
 			const constructionId = this.construction.id;
 			const newAutofillMap = Type.isPlainObject(this.autofillMap) ? this.autofillMap : {};
 			const previousAuto = this.block.node?.autoFilledFields?.[constructionId] ?? [];
+			const snapshot = snapshotValues(this.settingsForm);
+			const protectedValues = Type.isPlainObject(preservedValues) ? { ...preservedValues } : {};
+			Object.keys(newAutofillMap).forEach((fieldCode) => {
+				if (
+					previousAuto.includes(fieldCode)
+					|| (
+						!Object.hasOwn(protectedValues, fieldCode)
+						&& !Object.hasOwn(protectedValues, `${fieldCode}_text`)
+					)
+				)
+				{
+					return;
+				}
+
+				[fieldCode, `${fieldCode}_text`].forEach((fieldName) => {
+					if (Object.hasOwn(snapshot, fieldName))
+					{
+						protectedValues[fieldName] = snapshot[fieldName];
+					}
+				});
+			});
 
 			// 1. Clear auto-values missing from the new map and drop them from the list.
 			const auto = [];
@@ -1089,21 +1559,28 @@ export const EditExtendedAction = {
 					return;
 				}
 
-				dirty = setFieldValue(this.settingsForm, fieldCode, '') || dirty;
+				dirty = setFieldValue(this.settingsForm, fieldCode, '', this.writeFieldValue) || dirty;
 			});
 
 			// 2. (Re)fill only auto fields and still-empty fields. One prepareForm snapshot for the whole
 			// pass: step 1 only touched fields absent from newAutofillMap, so the emptiness of the fields
 			// checked below is unchanged and a single snapshot avoids the per-field O(controls) rescan.
-			const snapshot = snapshotValues(this.settingsForm);
+			const properties = getAutofillFieldProperties(this.nodeControls);
 			Object.entries(newAutofillMap).forEach(([fieldCode, expr]) => {
 				const isAuto = auto.includes(fieldCode);
-				if (!isAuto && !isFieldEmpty(this.settingsForm, fieldCode, snapshot))
+				const property = properties?.[fieldCode];
+				if (
+					!isAuto
+					&& (
+						isFieldEmpty(this.settingsForm, fieldCode, protectedValues, property)
+						|| !isFieldEmpty(this.settingsForm, fieldCode, snapshot, property)
+					)
+				)
 				{
 					return;
 				}
 
-				if (setFieldValue(this.settingsForm, fieldCode, expr))
+				if (setFieldValue(this.settingsForm, fieldCode, expr, this.writeFieldValue))
 				{
 					dirty = true;
 					if (!isAuto)
@@ -1132,9 +1609,9 @@ export const EditExtendedAction = {
 				this.onChange();
 			}
 
-			// Background recompute (off-form relation edit): show the inline error but never steal
-			// focus into the form — see revalidateRequiredFields.
-			this.revalidateRequiredFields(false);
+			// Background recompute does not steal focus; a pending explicit selection keeps the focus
+			// behaviour of applyRelationAutofill.
+			this.revalidateRequiredFields(shouldFocusRequiredFields);
 		},
 
 		/**
@@ -1142,7 +1619,9 @@ export const EditExtendedAction = {
 		 * Guarded by lastRenderRequestId so a form reload mid-flight (action/document switch) discards
 		 * this stale run instead of writing into a different form.
 		 */
-		async runRelationRecompute(): Promise<void>
+		async runRelationRecompute(
+			{ refreshControlsAvailability = true }: { refreshControlsAvailability?: boolean } = {},
+		): Promise<void>
 		{
 			// A debounced burst may resolve after the form was torn down; drop it then.
 			if (this.isUnmounted)
@@ -1163,8 +1642,16 @@ export const EditExtendedAction = {
 			// changes on a form re-render), so a slower earlier response is discarded by comparing this.
 			const generation = ++this.recomputeGeneration;
 			const requestId = this.lastRenderRequestId;
+			const constructionId = this.construction.id;
+			const shouldApplyAutofill = this.autofillRequests?.[constructionId] === true;
+			const snapshot = shouldApplyAutofill ? this.getAutofillSnapshot(constructionId) : null;
+			if (snapshot && this.autofillSnapshotRestoreRequestId !== requestId)
+			{
+				restoreAutofillSnapshotValues(this, snapshot);
+				this.autofillSnapshotRestoreRequestId = requestId;
+			}
 
-			let map;
+			let map = {};
 			// When the last relation source was removed there is nothing to fetch; the map becomes empty
 			// so recompute clears every previously auto-filled value.
 			if (this.collectRelationSources().length === 0)
@@ -1180,11 +1667,60 @@ export const EditExtendedAction = {
 					return;
 				}
 
-				map = map ?? {};
+				if (!map)
+				{
+					return;
+				}
+			}
+
+			const bindingControlName = this.getRelationBindingControlName();
+			if (bindingControlName && refreshControlsAvailability)
+			{
+				const hasRelationSource = Type.isPlainObject(map?.autofillMap)
+					&& Object.hasOwn(map.autofillMap, 'relation_source_document')
+				;
+				const hasBindingControl = this.nodeControls?.some(
+					(control) => control.fieldName === bindingControlName,
+				) ?? false;
+
+				if (hasRelationSource !== hasBindingControl)
+				{
+					this.onChange();
+					if (shouldApplyAutofill && snapshot)
+					{
+						this.saveAutofillSnapshot(constructionId, {
+							...snapshot,
+							values: snapshotValues(this.settingsForm),
+							auto: [...(this.block.node?.autoFilledFields?.[constructionId] ?? [])],
+						});
+					}
+					await this.init({ recomputeAutofill: true });
+
+					return;
+				}
 			}
 
 			this.setRelationAutofillResult(map);
-			this.recomputeRelationAutofill();
+			this.recomputeRelationAutofill({
+				preservedValues: snapshot?.values ?? null,
+				shouldFocusRequiredFields: shouldApplyAutofill,
+			});
+			if (shouldApplyAutofill)
+			{
+				this.consumeAutofillRequest(constructionId);
+			}
+		},
+
+		getRelationBindingControlName(): ?string
+		{
+			if (this.actionId?.toLowerCase() !== 'crmcreatedynamicactivity')
+			{
+				return null;
+			}
+
+			const targetId = Text.toInteger(this.getCurrentDynamicActivity().Properties.DynamicTypeId);
+
+			return targetId > 0 ? `${targetId}_bind_to_current_element` : null;
 		},
 
 		/**
@@ -1253,8 +1789,8 @@ export const EditExtendedAction = {
 		},
 
 		/**
-		 * True while this form is the one the required-fields check applies to: a "Create" form of the
-		 * relation autofill contour that has actually rendered its controls.
+		 * True while this action form has rendered its controls. Required flags are supplied by the
+		 * action metadata, so the same pre-save check applies to every action, not only relation creates.
 		 */
 		isRequiredFieldsCheckApplicable(): boolean
 		{
@@ -1266,14 +1802,22 @@ export const EditExtendedAction = {
 
 		/**
 		 * The required fields of the form that are still empty, off one prepareForm snapshot for the
-		 * whole pass (nothing is written here).
+		 * whole pass (nothing is written here). Empty chips submit nothing at all, and the verdict of
+		 * isFieldEmpty, which autofill shares, reads a field absent from the data as filled; the box drawn
+		 * with no value and no expression is what says such a field is empty.
 		 */
 		collectEmptyRequiredFields(knownSnapshot: ?Object = null): Array<{ fieldCode: string, name: string }>
 		{
 			const snapshot = knownSnapshot ?? snapshotValues(this.settingsForm);
+			const isEmptyBox = (fieldCode: string): boolean => {
+				return !(fieldCode in snapshot)
+					&& String(snapshot[`${fieldCode}_text`] ?? '').trim() === ''
+					&& locateFieldBox(this.settingsForm, fieldCode) !== null
+				;
+			};
 
 			return this.collectRequiredFields().filter(
-				({ fieldCode }) => isFieldEmpty(this.settingsForm, fieldCode, snapshot)
+				({ fieldCode }) => (isFieldEmpty(this.settingsForm, fieldCode, snapshot) || isEmptyBox(fieldCode))
 					&& !(this.autofillConflicts ?? []).some(({ fieldId }) => fieldId === fieldCode),
 			);
 		},
@@ -1319,9 +1863,8 @@ export const EditExtendedAction = {
 		},
 
 		/**
-		 * Required fields of the "Create" form, taken from the rendered controls metadata (the title
-		 * field is excluded, same rule as shouldShowRequiredMark). Empty when controls came from the
-		 * legacy property dialog, which exposes no per-field Required metadata to the client here.
+		 * Required fields of the action, taken from the rendered controls metadata. Empty when controls
+		 * came from the legacy property dialog, which exposes no per-field Required metadata to the client.
 		 */
 		collectRequiredFields(): Array<{ fieldCode: string, name: string }>
 		{
@@ -1379,7 +1922,7 @@ export const EditExtendedAction = {
 				: Loc.getMessage(conflictMessageKey)
 			;
 			const alertId = `bizprocdesigner-required-field-error-${createUniqueId()}`;
-			const alert = Tag.render`
+			const alertElement = Tag.render`
 				<div
 					class="node-settings-alert-text"
 					data-role="required-field-error"
@@ -1391,23 +1934,38 @@ export const EditExtendedAction = {
 			`;
 			// Set on the node rather than interpolated into the template: a field code reaches the alert
 			// from the server, and Tag.render treats an interpolation as raw HTML.
-			Dom.attr(alert, { 'data-testid': alertTestId({ fieldCode, conflictCode }) });
+			Dom.attr(alertElement, { 'data-testid': requiredFieldAlertTestId({ fieldCode, conflictCode }) });
 			if (conflictCode)
 			{
 				// The shared style of the panel hides `node-settings-alert-text` outright, and the rule that
 				// shows it next to a flagged control carries no priority of its own; the modifier is what
 				// brings the hint of a conflict onto the screen (edit-extended-action.css).
-				Dom.addClass(alert, 'editor-chart-node-settings-autofill-conflict');
+				Dom.addClass(alertElement, 'editor-chart-node-settings-autofill-conflict');
 			}
-			input.after(alert);
+			input.after(alertElement);
 
-			Dom.attr(input, { 'aria-invalid': 'true', 'aria-describedby': alertId });
+			const operatedControl = locateOperatedControl(this.settingsForm, fieldCode, input);
+			// The sign keeps the description the control had and adds the error to it; any other control is
+			// described by the error alone.
+			if (isOperableControl(operatedControl))
+			{
+				markOperableInvalid(operatedControl, alertId);
+			}
+			else if (operatedControl)
+			{
+				Dom.attr(operatedControl, { 'aria-invalid': 'true', 'aria-describedby': alertId });
+			}
+
+			// The box of a list field hears no pick itself: the dropdown announces it on its hidden input and
+			// the chips on the root of the field, so the form listens and keeps the events of this field only.
+			const isBox = !conflictCode && input === locateFieldBox(this.settingsForm, fieldCode);
+			const listened = isBox ? this.settingsForm : input;
 
 			// An empty required field is answered by the typing itself, so its error goes away as the user
 			// types. A conflict is answered by the recompute the same edit triggers: the alert stays where
 			// it is until that pass decides on it, instead of being torn down and rebuilt on every symbol
 			// (a rebuilt role="alert" is re-announced by a screen reader).
-			const clear = () => {
+			const clear = (event: ?Event = null) => {
 				if (conflictCode)
 				{
 					this.onChange();
@@ -1415,24 +1973,35 @@ export const EditExtendedAction = {
 					return;
 				}
 
+				if (isBox && event && !isFieldEvent(event, input, fieldCode))
+				{
+					return;
+				}
+
 				Dom.removeClass(input, 'has-error');
-				Dom.attr(input, { 'aria-invalid': null, 'aria-describedby': null });
-				Dom.remove(alert);
-				Event.unbind(input, 'input', clear);
-				Event.unbind(input, 'change', clear);
+				unmarkOperatedControl(handler.operatedControl);
+				Dom.remove(alertElement);
+				Event.unbind(listened, 'input', clear);
+				Event.unbind(listened, 'change', clear);
 			};
-			Event.bind(input, 'input', clear);
-			Event.bind(input, 'change', clear);
-			this.requiredErrorHandlers.push({
+			Event.bind(listened, 'input', clear);
+			Event.bind(listened, 'change', clear);
+			// The wrapper of a waiting field hands its operated control over to the drawn field
+			// (onControlsFieldsDrawn), and the clear follows it there.
+			const handler = {
 				key: requiredFieldErrorKey({ fieldCode, name, conflictCode }),
 				input,
-				alert,
+				listened,
+				operatedControl,
+				alert: alertElement,
 				clear,
-			});
+			};
+			this.requiredErrorHandlers.push(handler);
 
-			if (isFirstError && shouldFocus && this.isFieldInputOnScreen(input))
+			if (isFirstError && shouldFocus && operatedControl && this.isFieldInputOnScreen(operatedControl))
 			{
-				input.focus();
+				operatedControl.focus();
+				operatedControl.scrollIntoView({ behavior: 'smooth', block: 'center' });
 			}
 		},
 
@@ -1451,12 +2020,12 @@ export const EditExtendedAction = {
 		{
 			if (Type.isArray(this.requiredErrorHandlers))
 			{
-				this.requiredErrorHandlers.forEach(({ input, clear }) => {
+				this.requiredErrorHandlers.forEach(({ input, listened, operatedControl, clear }) => {
 					Dom.removeClass(input, 'has-error');
 					// Mirror the aria state set by showRequiredFieldError so it is cleared on a bulk pass too.
-					Dom.attr(input, { 'aria-invalid': null, 'aria-describedby': null });
-					Event.unbind(input, 'input', clear);
-					Event.unbind(input, 'change', clear);
+					unmarkOperatedControl(operatedControl);
+					Event.unbind(listened, 'input', clear);
+					Event.unbind(listened, 'change', clear);
 				});
 				this.requiredErrorHandlers = [];
 			}
@@ -1477,10 +2046,13 @@ export const EditExtendedAction = {
 		 * block that exposes a document output. `outputs` are the ancestor's ReturnProperties codes (the
 		 * same ones ValueSelector uses to build {=blockId:propertyId}); the backend prefers them over its
 		 * own documentType-based fallback. `documentOutput` is the code of that document output, through
-		 * which the linked entity id is reached as an accessor (`documentOutput.propertyId`).
+		 * which the linked entity id is reached as an accessor (`documentOutput.propertyId`). `distance` is
+		 * the shortest number of connections to the node, the backend picks the nearest source of a field by it.
 		 */
 		collectRelationSources(): Array<RelationSource>
 		{
+			const ancestorDistances = this.connectedBlocksContext.ancestorDistances ?? {};
+
 			return this.connectedBlocksContext.ancestorBlocks.reduce((sources: Array<RelationSource>, block: Block) => {
 				const returnProperties = Type.isArray(block?.activity?.ReturnProperties)
 					? block.activity.ReturnProperties
@@ -1500,6 +2072,12 @@ export const EditExtendedAction = {
 					outputs: returnProperties.map((property) => property.Id),
 					documentOutput: documentProperty.Id,
 				};
+				const distance = ancestorDistances[block.id];
+				if (Number.isInteger(distance) && distance >= 1)
+				{
+					source.distance = distance;
+				}
+
 				const packageEntries = collectRelationPackage(returnProperties);
 				if (packageEntries.length > 0)
 				{
@@ -1512,183 +2090,294 @@ export const EditExtendedAction = {
 			}, []);
 		},
 
+		/**
+		 * The values a dynamic CRM activity carries in the construction itself. They stand above both the
+		 * value the server sent and the default of the property: the construction is what the user has
+		 * already written, and the readable companion of a value (`_text`) is what is shown to them.
+		 */
+		applyRawActivityValues(fields: NodeControl[]): NodeControl[]
+		{
+			const raw = this.actionId?.toLowerCase() === 'crmcreatedynamicactivity'
+				? this.construction?.expression?.rawActivityData ?? {}
+				: {}
+			;
+			if (Object.keys(raw).length === 0)
+			{
+				return fields;
+			}
+
+			return fields.map((field: NodeControl) => {
+				const fieldName = field.property?.FieldName;
+				if (!Object.hasOwn(raw, fieldName))
+				{
+					return field;
+				}
+
+				return { ...field, value: raw[`${fieldName}_text`] || raw[fieldName] };
+			});
+		},
+
+		/**
+		 * Whether the form starts from the standard initial values of its action: only a construction
+		 * with no activity data of its own does. A saved activity is a saved state even when all its
+		 * Properties are empty, so a field the user emptied on purpose stays empty.
+		 */
+		isNewActionForm(): boolean
+		{
+			return !this.activityData;
+		},
+
 		async renderNodeControls(controls: RawNodeControl[], requestId: number, activity: ActivityData): Promise<void>
 		{
-			this.nodeControls = this.prepareNodeControls(controls);
-			const renderedControls = this.getRenderedControlsCollection();
+			const definitionId = this.blockDefinitionId;
+			const blockId = this.block?.id;
+			const actionId = this.actionId;
+			const activityName = activity?.Name;
+			const construction = this.construction;
+			this.nodeControls = this.applyRawActivityValues(prepareSettingsControls(controls, {
+				shouldSeedDefaults: () => this.isNewActionForm(),
+			}));
 
-			if (this.isRenderCancelled(requestId))
+			// The release of the previous render belongs to that render, so it is spent before the next
+			// one starts: without it the subscriptions pile up while the user switches nodes quickly.
+			this.releaseControlsRender?.();
+			this.releaseControlsRender = null;
+			// The write belongs to the render that issued it: the ids of the manager die with it.
+			this.writeFieldValue = null;
+
+			// One context for both points of insertion of a field: the value constructor collects its
+			// sources over it, and the old value selector opens over it.
+			const getNodeContext = () => ({
+				block: this.block,
+				portId: this.targetRulePortId,
+				connectedBlocks: this.connectedBlocks,
+				sourceContext: this.connectedBlocksContext.sourceContext,
+				// An action is executed by a workflow that has already started, so its
+				// fields keep the full set of template sources even under a trigger.
+				evaluationStage: EVALUATION_STAGE.IN_STARTED_WORKFLOW,
+			});
+
+			// With nothing to wait out the slice comes to its tick before the map below is assigned, and a
+			// tick taken then flushes without the `<form v-if>` that the tail reads. The tail waits for the
+			// assignment instead: the assignment queues the flush of the template ahead of the tail.
+			let isMapAssigned = false;
+			let resolveMapAssigned = () => {};
+			const whenMapAssigned = new Promise((resolve) => {
+				resolveMapAssigned = resolve;
+			});
+
+			const controlsRenderAbort = markRaw(new AbortController());
+			this.controlsRenderAbort = controlsRenderAbort;
+			this.hasUserInput = false;
+
+			const render = await startSettingsControlsRenderAsync({
+				documentType: this.propertiesDialogDocumentType,
+				fields: this.nodeControls,
+				sourcesProvider: createSourcesProvider(getNodeContext),
+				selectionProvider: new ValueSelectorProvider(getNodeContext),
+				skipHiddenControls: false,
+				isRenderCancelled: () => this.isRenderCancelled(requestId),
+				signal: controlsRenderAbort.signal,
+				resolveRendererType: () => this.actionId,
+				renderCustomControl: (field: NodeControl, customRenderers: CustomRenderers) => {
+					const renderer = customRenderers[field.property.CustomType];
+
+					return Type.isFunction(renderer) ? renderer(field) : null;
+				},
+				onRendererCreated: (instance: RendererInstance) => {
+					this.rendererInstance = instance;
+				},
+				guardForeignEvent: true,
+				awaitRendererControls: false,
+				awaitNextTick: () => {
+					if (isMapAssigned)
+					{
+						return this.$nextTick();
+					}
+
+					return whenMapAssigned;
+				},
+				onRenderFinished: () => this.onControlsRenderFinished(),
+				onFieldsDrawn: (nodes: Array<HTMLElement>) => this.onControlsFieldsDrawn(nodes),
+				onFieldsReady: () => this.onControlsFieldsReady(),
+				resolveOnRelease: false,
+			});
+
+			this.releaseControlsRender = render.release;
+			this.writeFieldValue = render.writeFieldValue;
+			this.whenControlsFieldsReady = render.whenFieldsReady;
+			void render.whenFieldsReady.then(() => {
+				if (this.whenControlsFieldsReady === render.whenFieldsReady)
+				{
+					this.whenControlsFieldsReady = null;
+				}
+			});
+			// Including null of a cancelled render: the guard of the form on the map has to stay closed.
+			this.renderedControlsMap = render.controls;
+			isMapAssigned = true;
+			resolveMapAssigned();
+
+			await render.whenFinished;
+			const isCurrent = () => !this.isUnmounted && !this.isRenderCancelled(requestId)
+				&& this.block?.id === blockId && this.blockDefinitionId === definitionId
+				&& this.actionId === actionId && this.construction === construction
+				&& (this.activityData?.Name ?? activityName) === activityName
+				&& this.store.templateBlockScope?.definitionId === definitionId && !this.store.isWriteLocked
+				&& this.store.graphBlocksOf(definitionId).some((block) => block.id === blockId)
+			;
+			if (definitionId && isCurrent())
+			{
+				const unmount = mountInputShortcuts(
+					this.nodeControls,
+					render,
+					definitionId,
+					isCurrent,
+					this.makeSnapshot,
+					{ activityName: this.block?.activity?.Name },
+				);
+				this.releaseControlsRender = () => {
+					unmount();
+					render.release();
+				};
+			}
+		},
+
+		/**
+		 * The tail of a render: what runs once the render is known not to be superseded. The slice decides
+		 * when it runs, the form decides what it is.
+		 */
+		onControlsRenderFinished(): void
+		{
+			// A field still waiting for its type holds the renderer back until nothing waits
+			// (onControlsFieldsReady), and the form opens without it.
+			this.isRendererDeferred = Boolean(this.$refs.settingsForm?.querySelector(PENDING_FIELD_SELECTOR));
+			if (!this.isRendererDeferred)
+			{
+				callAfterFormRender(this);
+			}
+
+			this.setRenderedForm(this.$refs.settingsForm);
+		},
+
+		/**
+		 * The fields of one wave drawn after the opening: the same pass over them the opening made over
+		 * the form, and the pristine state takes them in.
+		 */
+		onControlsFieldsDrawn(nodes: Array<HTMLElement>): void
+		{
+			const nodeContext = this.expressionBuilderContext();
+			nodes.forEach((node: HTMLElement) => mountExpressionBuilders(node, nodeContext));
+			for (const handler of this.requiredErrorHandlers)
+			{
+				if (nodes.includes(handler.operatedControl))
+				{
+					// The sign keeps the own description of the control the error moves onto, and the clear
+					// gives it back instead of leaving the link to the removed alert.
+					const operable = locateOperableControl(handler.operatedControl);
+					const ownDescription = operable?.getAttribute('aria-describedby') ?? null;
+					handler.operatedControl = moveFieldErrorToDrawnControl(handler.operatedControl);
+					if (handler.operatedControl === operable)
+					{
+						Dom.attr(operable, 'aria-describedby', ownDescription);
+						markOperableInvalid(operable, handler.alert.id);
+					}
+				}
+			}
+			this.refreshPristineFormData();
+		},
+
+		/**
+		 * No field of the form waits for its type any more: the renderer the tail held back reads them all.
+		 */
+		onControlsFieldsReady(): void
+		{
+			if (!this.isRendererDeferred)
 			{
 				return;
 			}
 
-			const customRenderers = this.initRendererInstance();
-			this.renderedControlsMap = this.buildRenderedControlsMap(renderedControls, customRenderers);
-
-			await this.waitForRenderFinished(requestId, renderedControls);
-		},
-
-		prepareNodeControls(controls: RawNodeControl[]): NodeControl[]
-		{
-			const isNewActivity = !this.activityData;
-
-			return controls.map((control: RawNodeControl) => {
-				const property = control.property || {};
-				let currentValue = control.value;
-
-				if (isNewActivity && property.Default !== undefined)
-				{
-					const isValueEmpty = (
-						currentValue === undefined
-						|| currentValue === null
-						|| currentValue === ''
-						|| (Type.isArray(currentValue) && currentValue.length === 0)
-					);
-
-					if (isValueEmpty)
-					{
-						currentValue = property.Default;
-					}
-				}
-
-				return {
-					...control,
-					value: currentValue,
-					fieldName: property.FieldName || null,
-					controlId: property.FieldName || null,
-				};
-			});
-		},
-
-		getRenderedControlsCollection(): RenderedControlsMap
-		{
-			return BX.Bizproc.FieldType.renderControlCollection(
-				this.propertiesDialogDocumentType,
-				this.nodeControls.filter((field) => field.property.Type !== 'custom'),
-				'designer',
-			);
-		},
-
-		initRendererInstance(): CustomRenderers | null
-		{
-			const rendererName = `${this.actionId}Renderer`;
-			const RendererClass = Type.isFunction(window[rendererName]) ? window[rendererName] : null;
-
-			if (!RendererClass)
+			this.isRendererDeferred = false;
+			// The form is open and may already be edited: what the renderer itself raises is not an edit.
+			this.isRunningAfterFormRender = true;
+			try
 			{
-				return null;
+				callAfterFormRender(this);
 			}
-
-			this.rendererInstance = new RendererClass();
-
-			return Type.isFunction(this.rendererInstance.getControlRenderers)
-				? this.rendererInstance.getControlRenderers()
-				: null
-			;
-		},
-
-		buildRenderedControlsMap(
-			renderedControls: RenderedControlsMap,
-			customRenderers: CustomRenderers | null,
-		): RenderedControlsMap
-		{
-			const map = {};
-
-			this.nodeControls.forEach((field) => {
-				let control = renderedControls[field.controlId];
-
-				if (field.property.Type === 'custom' && this.rendererInstance && customRenderers)
-				{
-					const renderer = customRenderers[field.property.CustomType];
-					if (Type.isFunction(renderer))
-					{
-						control = renderer(field);
-					}
-				}
-
-				if (control)
-				{
-					map[field.controlId] = control;
-				}
-			});
-
-			return map;
-		},
-
-		waitForRenderFinished(requestId: number, renderedControls: RenderedControlsMap): Promise<void>
-		{
-			this.cleanupRenderFinishedHandler();
-
-			return new Promise((resolve) => {
-				const eventName = 'BX.Bizproc.FieldType.onCollectionRenderControlFinished';
-				const handler = async () => {
-					if (!this.isCollectionRendered(renderedControls))
-					{
-						return;
-					}
-
-					this.cleanupRenderFinishedHandler();
-
-					await this.$nextTick();
-
-					if (!this.isRenderCancelled(requestId))
-					{
-						if (this.rendererInstance?.afterFormRender)
-						{
-							this.rendererInstance.afterFormRender(this.$refs.settingsForm);
-						}
-
-						this.settingsForm = this.$refs.settingsForm;
-						mountExpressionBuilders(this.settingsForm, {
-							block: this.block,
-							portId: this.targetRulePortId,
-							connectedBlocks: this.connectedBlocks,
-							// An action is executed by a workflow that has already started, so its
-							// fields keep the full set of template sources even under a trigger.
-							evaluationStage: EVALUATION_STAGE.IN_STARTED_WORKFLOW,
-						});
-						this.syncDeletedProjectFields();
-					}
-
-					resolve();
-				};
-
-				this.pendingRenderFinishedHandler = { eventName, handler };
-				Event.EventEmitter.subscribe(eventName, handler);
-			});
-		},
-
-		isCollectionRendered(renderedControls: RenderedControlsMap): boolean
-		{
-			return Object.values(renderedControls).every(
-				(node: HTMLElement) => node.childElementCount > 0 || node.textContent !== '...',
-			);
-		},
-
-		cleanupRenderFinishedHandler(): void
-		{
-			if (this.pendingRenderFinishedHandler)
+			finally
 			{
-				const { eventName, handler } = this.pendingRenderFinishedHandler;
-				Event.EventEmitter.unsubscribe(eventName, handler);
-				this.pendingRenderFinishedHandler = null;
+				this.isRunningAfterFormRender = false;
+			}
+			this.refreshPristineFormData();
+		},
+
+		/**
+		 * The code of the form changes it after the opening - a field drawn late, the answer of the server
+		 * for it, the renderer of the activity - and an untouched form stays untouched over that.
+		 */
+		refreshPristineFormData(): void
+		{
+			if (this.settingsForm && !this.hasUserInput)
+			{
+				this.capturePristineFormData();
 			}
 		},
 
-		async renderPropertyDialog(formData: FormData): Promise<void>
+		expressionBuilderContext(): Object
+		{
+			return {
+				block: this.block,
+				portId: this.targetRulePortId,
+				connectedBlocks: this.connectedBlocks,
+				sourceContext: this.connectedBlocksContext.sourceContext,
+				// An action is executed by a workflow that has already started, so its
+				// fields keep the full set of template sources even under a trigger.
+				evaluationStage: EVALUATION_STAGE.IN_STARTED_WORKFLOW,
+			};
+		},
+
+		/**
+		 * Single entry point for every branch that puts a form on screen: everything below is work over
+		 * the rendered controls, so there is nothing to run it on earlier.
+		 */
+		setRenderedForm(form: HTMLFormElement | null): void
+		{
+			this.settingsForm = form;
+			mountExpressionBuilders(this.settingsForm, this.expressionBuilderContext());
+			this.syncDeletedProjectFields();
+			this.capturePristineFormData();
+			this.registerBrokenLinkForm();
+		},
+
+		async renderPropertyDialog(formData: FormData, requestId: number): Promise<void>
 		{
 			const { renderPropertyDialog } = usePropertyDialog();
-			const form = await renderPropertyDialog(this.$refs.contentContainer, formData, this.store.isWriteLocked);
-			if (form)
+			const request = markRaw(new AbortController());
+			this.settingsControlsRequest = request;
+			let form = null;
+			try
 			{
-				this.settingsForm = form;
-				mountExpressionBuilders(this.settingsForm, {
-					block: this.block,
-					portId: this.targetRulePortId,
-					connectedBlocks: this.connectedBlocks,
-					evaluationStage: EVALUATION_STAGE.IN_STARTED_WORKFLOW,
-				});
-				this.syncDeletedProjectFields();
+				form = await renderPropertyDialog(
+					this.$refs.contentContainer,
+					formData,
+					this.store.isWriteLocked,
+					request.signal,
+					this.store.isReadOnlySurface,
+				);
+			}
+			finally
+			{
+				if (this.settingsControlsRequest === request)
+				{
+					this.settingsControlsRequest = null;
+				}
+			}
+
+			if (form && !this.isRenderCancelled(requestId))
+			{
+				// The warning the dialog sent gives its references away and goes: the template draws the
+				// warning of the panel over the markup of the dialog, where the same ones are pressable.
+				this.legacyBrokenLinks = takeLegacyBrokenLinkItems(form);
+				this.setRenderedForm(form);
 			}
 		},
 
@@ -1697,9 +2386,16 @@ export const EditExtendedAction = {
 			this.cleanupFormResources();
 			this.renderedControlsMap = null;
 			this.nodeControls = null;
+			// The references belong to the markup that is going away. Emptied here and not on a closing:
+			// a warning closed by the user comes back with the references of the next load, and that is
+			// what tells the two apart.
+			this.legacyBrokenLinks = [];
 			this.autofillMap = null;
 			this.autofillRequiredFields = [];
 			this.autofillConflicts = [];
+			this.autofillSnapshotRestoreRequestId = null;
+			// The snapshot describes the form going away: the next render takes its own.
+			this.pristineFormData = null;
 			// The record belongs to the form that is going away: the same component instance serves the
 			// next action and the next document type, where the very same field code means another field.
 			this.autoFilledValues = {};
@@ -1712,10 +2408,18 @@ export const EditExtendedAction = {
 
 		cleanupFormResources(): void
 		{
+			// The single point both ways out of a form go through: the reload of clearForm and the
+			// teardown of unmounted.
+			this.unregisterBrokenLinkForm?.();
+			this.unregisterBrokenLinkForm = null;
 			closeExpressionBuilder();
 			unmountFormVeneers(this.$refs.contentContainer);
 			this.clearRequiredFieldErrors();
-			this.cleanupRenderFinishedHandler();
+			this.controlsRenderAbort?.abort();
+			this.controlsRenderAbort = null;
+			this.releaseControlsRender?.();
+			this.releaseControlsRender = null;
+			this.writeFieldValue = null;
 			this.disconnectProjectFieldStateObservers();
 			if (this.rendererInstance && Type.isFunction(this.rendererInstance.destroy))
 			{
@@ -1731,11 +2435,53 @@ export const EditExtendedAction = {
 		},
 
 		/**
+		 * The form as its render left it: the snapshot an untouched form is told by. Taken where the
+		 * form reaches the screen with its initial values already in the controls, and only for the
+		 * structural form of the general settings: every other form commits what it reads anyway.
+		 */
+		capturePristineFormData(): void
+		{
+			this.pristineFormData = this.isBaseSettings ? this.getFormData() : null;
+		},
+
+		/**
+		 * Whether the form still shows what its own render put on screen and nothing of it has been
+		 * committed: the block was never touched, so there is nothing to write. Only a form that took
+		 * a snapshot of its render is judged, and the snapshot is read off this very form, so a second
+		 * live form of another input answers for itself alone.
+		 */
+		isUntouchedRenderedForm(formData: ?Object): boolean
+		{
+			return (
+				!Type.isPlainObject(this.construction.expression?.rawActivityData)
+				&& Type.isPlainObject(this.pristineFormData)
+				&& Type.isPlainObject(formData)
+				&& this.isSameFormData(formData, this.pristineFormData)
+			);
+		},
+
+		/**
+		 * `id` is left out of the comparison: without an activity_id it falls back to a fresh unique id
+		 * on every read, while its meaningful source is part of the compared form data itself.
+		 */
+		isSameFormData(formData: Object, other: Object): boolean
+		{
+			return deepEqual({ ...formData, id: null }, { ...other, id: null });
+		},
+
+		/**
 		 * Runs on every keystroke in any control of the form, so the whole pass reads the form once: the
 		 * snapshot travels through the steps below and is retaken only where one of them writes.
 		 */
 		onChange(): void
 		{
+			// A change the renderer raises is the render itself: the general settings stay untouched over it.
+			if (this.isBaseSettings && this.isRunningAfterFormRender)
+			{
+				return;
+			}
+
+			this.hasUserInput = true;
 			const hasManuallyEditedAutoFields = this.dropManuallyEditedAutoFields();
 
 			let snapshot = null;
@@ -1755,9 +2501,27 @@ export const EditExtendedAction = {
 				}
 			}
 
-			this.changeRuleExpression(this.construction, {
-				rawActivityData: this.getFormData(snapshot),
-			});
+			const previousTypeId = this.construction.expression?.rawActivityData?.dynamic_type_id
+				?? this.activityData?.Properties?.DynamicTypeId
+			;
+			const rawActivityData = this.getFormData(snapshot);
+			// Mounting the form and the change events its own render raises are not the user filling it
+			// in, so the block an input was created with keeps its null state until a real edit.
+			if (this.isBaseSettings && this.isUntouchedRenderedForm(rawActivityData))
+			{
+				return;
+			}
+
+			this.changeRuleExpression(this.construction, { rawActivityData });
+
+			if (
+				this.actionId?.toLowerCase() === 'crmcreatedynamicactivity'
+				&& rawActivityData
+				&& String(rawActivityData.dynamic_type_id ?? '') !== String(previousTypeId ?? '')
+			)
+			{
+				void this.init({ recomputeAutofill: true });
+			}
 		},
 
 		extractFormData(form: HTMLFormElement | null, knownSnapshot: ?Object = null): ExtractedFormData | null
@@ -1772,6 +2536,9 @@ export const EditExtendedAction = {
 			return {
 				...formData,
 				activityType: this.actionId,
+				templateId: this.store?.templateId ?? 0,
+				draftId: this.store?.draftId ?? 0,
+				authoringDocumentType: this.store?.documentType,
 				documentType: this.propertiesDialogDocumentType,
 				id: Type.isStringFilled(formData.activity_id) ? formData.activity_id : createUniqueId(),
 			};
@@ -1798,6 +2565,7 @@ export const EditExtendedAction = {
 				block: this.block,
 				portId: this.targetRulePortId,
 				connectedBlocks: this.connectedBlocks,
+				sourceContext: this.connectedBlocksContext.sourceContext,
 				evaluationStage: EVALUATION_STAGE.IN_STARTED_WORKFLOW,
 				onChange: () => this.onChange(),
 			});
@@ -1854,13 +2622,25 @@ export const EditExtendedAction = {
 				<div class="field-row" v-bx-control="renderedControlsMap[field.controlId]"></div>
 			</div>
 		</form>
-		<div
-			v-else
-			@click.capture="onFormClick"
-			@input.capture="onFormValueEvent"
-			@change.capture="onFormValueEvent"
-			v-form-input-tracker="onChange"
-			ref="contentContainer"
-		></div>
+		<!-- The warning stands over the markup of the dialog and not inside it: the old one stood
+			first in it anyway. -->
+		<template v-else>
+			<ConstructionFormBrokenLinks
+				:constructionId="construction.id"
+				:items="legacyBrokenLinks"
+			/>
+			<div
+				@click.capture="onFormClick"
+				@input.capture="onFormValueEvent"
+				@change.capture="onFormValueEvent"
+				v-form-input-tracker="onChange"
+				ref="contentContainer"
+			></div>
+		</template>
+		<TestRunNodeSection
+			v-if="block && construction.id"
+			:blockId="block.id"
+			:constructionId="construction.id"
+		/>
 	`,
 };

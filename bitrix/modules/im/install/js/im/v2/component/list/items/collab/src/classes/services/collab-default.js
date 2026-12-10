@@ -1,9 +1,7 @@
 import { Core } from 'im.v2.application.core';
 import { RecentType, type RecentTypeItem } from 'im.v2.const';
-import { BaseRecentService, type RecentRestResult, type RecentFirstPageRestResult } from 'im.v2.provider.service.recent';
+import { BaseRecentService, type RecentRestResult } from 'im.v2.provider.service.recent';
 import { type RawRecentItem } from 'im.v2.provider.service.types';
-
-import { saveCollabInfo } from './helpers/save-collab-info';
 
 type ExtractItemsResult = { collectionItems: RawRecentItem[], fixedItems: RawRecentItem[] };
 
@@ -18,22 +16,10 @@ export class CollabDefaultService extends BaseRecentService
 	{
 		const { collectionItems, fixedItems } = this.#extractFixedItems(restResult);
 
-		const setPayload = {
-			type: this.getRecentType(),
-			items: collectionItems,
-			unread: this.getUnreadMode(),
-			parentChatId: this.getParentChatId(),
-		};
-
 		return Promise.all([
 			Core.getStore().dispatch('recent/set', fixedItems),
-			Core.getStore().dispatch('recent/setCollection', setPayload),
+			super.saveRecentItems({ ...restResult, recentItems: collectionItems }),
 		]);
-	}
-
-	saveFirstPageData(restResult: RecentFirstPageRestResult): Promise
-	{
-		return saveCollabInfo(restResult, this.getParentChatId());
 	}
 
 	#extractFixedItems(restResult: RecentRestResult): ExtractItemsResult

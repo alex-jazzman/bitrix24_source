@@ -43,10 +43,16 @@ export const ResizableBlock = {
 			type: Function,
 			default: null,
 		},
+		// (block) => ?{ left?, top?, right?, bottom? } in model coordinates, asked once per resize:
+		// the edge does not cross its bound into the block.
+		resolveEdgeBounds: {
+			type: Function,
+			default: null,
+		},
 	},
 	setup(props): {...}
 	{
-		const { block, minWidth, minHeight, canStartMove } = toRefs(props);
+		const { block, minWidth, minHeight, canStartMove, resolveEdgeBounds } = toRefs(props);
 		const blockRef = useTemplateRef('blockEl');
 		const {
 			isHiglitedBlock,
@@ -82,6 +88,7 @@ export const ResizableBlock = {
 			block,
 			minWidth,
 			minHeight,
+			resolveEdgeBounds,
 			leftSideRef: useTemplateRef('leftSide'),
 			topSideRef: useTemplateRef('topSide'),
 			rightSideRef: useTemplateRef('rightSide'),

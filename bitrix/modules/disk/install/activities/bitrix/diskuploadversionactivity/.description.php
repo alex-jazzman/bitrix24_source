@@ -12,6 +12,7 @@ use Bitrix\Ui\Public\Enum\IconSet\Outline;
 $arActivityDescription = [
 	'NAME' => Loc::getMessage('BPDUV_DESCR_NAME2'),
 	'DESCRIPTION' => Loc::getMessage('BPDUV_DESCR_DESCR2'),
+	'NODE_DESCRIPTION' => Loc::getMessage('BPDUV_NODE_DESCRIPTION') ?? '',
 	'TYPE' => ['activity', 'node'],
 	'CLASS' => 'DiskUploadVersionActivity',
 	'JSCLASS' => 'BizProcActivity',
@@ -46,3 +47,9 @@ if (class_exists(ActivityColorIndex::class) && class_exists(Outline::class))
 		'NODE_ICON' => Outline::REFRESH->name,
 	];
 }
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

@@ -225,11 +225,13 @@ export default class Mode
 	#getHelpLink(): HTMLElement
 	{
 		const result = Tag.render`
-			<a class="catalog-settings-inventory-management-mode-help ui-section__link">
+			<a href="#" tabindex="0"
+				class="catalog-settings-inventory-management-mode-help ui-section__link catalog-store-a11y-focusable">
 				${Loc.getMessage('CAT_CONFIG_SETTINGS_MODE_HELP')}
 			</a>
 		`;
-		Event.bind(result, 'click', () => {
+		Event.bind(result, 'click', (event) => {
+			event.preventDefault();
 			if (top.BX && top.BX.Helper)
 			{
 				const helpCode = this.#inventoryManagementParams.availableModes.length > 1

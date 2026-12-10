@@ -27,6 +27,7 @@ export const ValueMode = Object.freeze({
 
 export const EventName = Object.freeze({
 	BackendRenderFinished: 'bizproc.fields:backend:render-finished',
+	DeferredRenderFinished: 'bizproc.fields:deferred:render-finished',
 });
 
 export const BackendForm = Object.freeze({

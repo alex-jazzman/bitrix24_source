@@ -21,6 +21,8 @@ export interface BrowserInfo
 {
 	name: string;
 	version: number;
+	// set for Safari only: its baseline is pinned to a point release (17.4)
+	minor?: number;
 }
 
 export interface CheckResult
@@ -57,14 +59,37 @@ function getSettings(): { helpUrl: string; helpCode: string; collectData: boolea
 	}
 }
 
+// The phrases come as inert data blocks, and this bundle runs before main.core has read them.
+function readMessagesBlocks(key: string): string
+{
+	const blocks = document.querySelectorAll('script[type="extension/messages"]');
+	for (let i = blocks.length - 1; i >= 0; i--)
+	{
+		try
+		{
+			const messages = JSON.parse(blocks[i].textContent || '');
+			if (messages && typeof messages[key] === 'string')
+			{
+				return messages[key];
+			}
+		}
+		catch
+		{
+			// a malformed block holds no phrase
+		}
+	}
+
+	return '';
+}
+
 function msg(key: string): string
 {
 	// eslint-disable-next-line @bitrix24/bitrix24-rules/no-bx-message
-	return (typeof BX !== 'undefined' && BX.message && BX.message[key]) || '';
+	return (typeof BX !== 'undefined' && BX.message && BX.message[key]) || readMessagesBlocks(key);
 }
 
 /**
- * Detects browser name and major version from User-Agent.
+ * Detects browser name and major version (plus minor for Safari) from User-Agent.
  *
  * Strategy:
  * 1. Use navigator.userAgentData if available (modern Chromium) — most reliable
@@ -76,7 +101,7 @@ function msg(key: string): string
  * 7. All Chromium-based browsers (Chrome, Edge, Opera, Samsung, Yandex, etc.)
  */
 // eslint-disable-next-line sonarjs/cognitive-complexity
-function detect(): BrowserInfo | null
+function parseUserAgent(): BrowserInfo | null
 {
 	const uaData = (navigator as any).userAgentData;
 	if (uaData && uaData.brands)
@@ -121,22 +146,23 @@ function detect(): BrowserInfo | null
 	}
 
 	// Chrome and Firefox on iOS: their own numbering is unrelated to the WebKit they run on,
-	// so the engine version comes from Version/ when present, otherwise from the iOS major version
+	// so the engine version comes from Version/ when present, otherwise from the iOS version (OS 17_4)
 	if (/(?:CriOS|FxiOS)\//.test(ua))
 	{
-		const webkitVersion = ua.match(/Version\/(\d+)/) || ua.match(/(?:iPhone )?OS (\d+)[\d_]*/);
+		const webkitVersion = ua.match(/Version\/(\d+)(?:\.(\d+))?/) || ua.match(/(?:iPhone )?OS (\d+)(?:_(\d+))?/);
 
-		return webkitVersion ? { name: 'safari', version: Number(webkitVersion[1]) } : null;
+		return webkitVersion ? createSafariInfo(webkitVersion) : null;
 	}
 
-	// Real Safari: has "Safari/" but no Chromium markers
+	// Real Safari: has "Safari/" but no Chromium markers. The pre-Chromium Android browser
+	// mimics it ("Version/4.0 Mobile Safari/534.30"), and Safari itself never runs on Android
 	const isChromiumBased = /Chrome\/|Chromium\//.test(ua);
-	if (!isChromiumBased && /Safari\//.test(ua))
+	if (!isChromiumBased && !ua.includes('Android') && /Safari\//.test(ua))
 	{
-		const safariVersion = ua.match(/Version\/(\d+)/);
+		const safariVersion = ua.match(/Version\/(\d+)(?:\.(\d+))?/);
 		if (safariVersion)
 		{
-			return { name: 'safari', version: Number(safariVersion[1]) };
+			return createSafariInfo(safariVersion);
 		}
 	}
 
@@ -148,6 +174,23 @@ function detect(): BrowserInfo | null
 	}
 
 	return null;
+}
+
+function createSafariInfo(versionMatch: RegExpMatchArray): BrowserInfo
+{
+	return {
+		name: 'safari',
+		version: Number(versionMatch[1]),
+		minor: Number(versionMatch[2] || 0),
+	};
+}
+
+function detect(): BrowserInfo | null
+{
+	const browser = parseUserAgent();
+
+	// An unreadable version (an empty userAgentData brand version, a garbled UA) leaves the browser unrecognized
+	return browser && browser.version > 0 ? browser : null;
 }
 
 // Engines discontinued long before the baseline; they never appear in the versions map
@@ -166,22 +209,35 @@ function computeStatus(browser: BrowserInfo | null): BaselineStatus
 	}
 
 	const versions = currentBaseline && currentBaseline.versions;
-	const minVersion = versions && versions[browser.name];
+	const minVersion: [number, number] | undefined = versions && versions[browser.name];
 	if (!minVersion)
 	{
 		return 'unknown';
 	}
 
-	return browser.version < minVersion ? 'unsupported' : 'supported';
+	return isBelow(browser, minVersion) ? 'unsupported' : 'supported';
+}
+
+function isBelow(browser: BrowserInfo, [minMajor, minMinor]: [number, number]): boolean
+{
+	if (browser.version !== minMajor)
+	{
+		return browser.version < minMajor;
+	}
+
+	return (browser.minor || 0) < minMinor;
 }
 
 const DISMISS_TTL = 7 * 24 * 60 * 60 * 1000;
 
-function isDismissed(): boolean
+/**
+ * A localStorage mark bound to the current plan: it expires once the plan changes or isFresh rejects its time.
+ */
+function hasPlanMark(key: string, isFresh: (ts: number) => boolean): boolean
 {
 	try
 	{
-		const raw = localStorage.getItem(DISMISS_KEY);
+		const raw = localStorage.getItem(key);
 		if (!raw)
 		{
 			return false;
@@ -189,7 +245,7 @@ function isDismissed(): boolean
 
 		const data = JSON.parse(raw);
 
-		return data.plan === PLAN_KEY && (Date.now() - data.ts) < DISMISS_TTL;
+		return Boolean(data) && data.plan === PLAN_KEY && isFresh(data.ts);
 	}
 	catch
 	{
@@ -197,26 +253,49 @@ function isDismissed(): boolean
 	}
 }
 
-function dismiss(): void
+// Analytics is repeated once a calendar month, so every month counts each user still below the baseline
+function isCurrentMonth(ts: number): boolean
+{
+	const sent = new Date(ts);
+	const now = new Date();
+
+	return sent.getFullYear() === now.getFullYear() && sent.getMonth() === now.getMonth();
+}
+
+function setPlanMark(key: string): void
 {
 	try
 	{
-		localStorage.setItem(DISMISS_KEY, JSON.stringify({ plan: PLAN_KEY, ts: Date.now() }));
+		localStorage.setItem(key, JSON.stringify({ plan: PLAN_KEY, ts: Date.now() }));
 	}
 	catch
 	{ /* empty */ }
 }
 
+function isDismissed(): boolean
+{
+	return hasPlanMark(DISMISS_KEY, (ts: number) => (Date.now() - ts) < DISMISS_TTL);
+}
+
+function dismiss(): void
+{
+	setPlanMark(DISMISS_KEY);
+}
+
+// The former permanent mark '1' has no plan, so it reads as not sent
 function isAnalyticsSent(): boolean
 {
-	try
+	return hasPlanMark(ANALYTICS_KEY, isCurrentMonth);
+}
+
+function getClientType(): string
+{
+	if (navigator.userAgent.includes('BitrixDesktop'))
 	{
-		return localStorage.getItem(ANALYTICS_KEY) === '1';
+		return 'desktop';
 	}
-	catch
-	{
-		return false;
-	}
+
+	return isWebView() ? 'webview' : 'browser';
 }
 
 function sendAnalytics(result: CheckResult, settings: { collectData: boolean }): void
@@ -237,15 +316,11 @@ function sendAnalytics(result: CheckResult, settings: { collectData: boolean }):
 	params.set('st[category]', 'outdated_browser');
 	params.set('st[p1]', result.browser ? result.browser.name : 'unknown');
 	params.set('st[p2]', result.browser ? String(result.browser.version) : '0');
+	params.set('st[p3]', getClientType());
 
 	navigator.sendBeacon(`/_analytics/?${params}`);
 
-	try
-	{
-		localStorage.setItem(ANALYTICS_KEY, '1');
-	}
-	catch
-	{ /* empty */ }
+	setPlanMark(ANALYTICS_KEY);
 }
 
 function isWebView(): boolean

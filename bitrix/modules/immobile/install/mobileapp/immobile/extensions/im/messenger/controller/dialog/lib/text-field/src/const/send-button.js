@@ -69,7 +69,66 @@ jn.define('im/messenger/controller/dialog/lib/text-field/src/const/send-button',
 		};
 	}
 
+	/**
+	 * The ordinary send button as the v2 contract draws it: the look of the legacy button (accent
+	 * fill, grey when there is nothing to send, a check in the edit mode) in the four states the
+	 * native side registers at open time. The v2 button is asked for not for its look but for the
+	 * long press: the native side attaches that gesture to the v2 button alone.
+	 */
+	const DefaultSendButtonHeight = 'm';
+
+	/** @type {SendButtonModel} */
+	const DefaultDisabledSendButton = {
+		id: 'disabled',
+		testId: 'chat-send-button',
+		iconName: Icon.ARROW_TOP.getIconName(),
+		height: DefaultSendButtonHeight,
+		design: 'filled',
+		disabled: true,
+	};
+
+	/** @type {SendButtonModel} */
+	const DefaultFilledSendButton = {
+		id: 'filled',
+		testId: 'chat-send-button',
+		iconName: Icon.ARROW_TOP.getIconName(),
+		height: DefaultSendButtonHeight,
+		design: 'filled',
+	};
+
+	/** @type {SendButtonModel} */
+	const DefaultEditSendButton = {
+		id: 'edit',
+		testId: 'chat-send-button',
+		iconName: Icon.CHECK.getIconName(),
+		height: DefaultSendButtonHeight,
+		design: 'filled',
+	};
+
+	/** @type {SendButtonModel} */
+	const DefaultStopSendButton = {
+		id: 'stop',
+		testId: 'chat-send-button',
+		iconName: Icon.STOP.getIconName(),
+		height: DefaultSendButtonHeight,
+		design: 'filled',
+	};
+
+	/**
+	 * @return {{ disabled: SendButtonModel, filled: SendButtonModel, edit: SendButtonModel, stop: SendButtonModel }}
+	 */
+	function getDefaultSendButtonConfig()
+	{
+		return {
+			disabled: DefaultDisabledSendButton,
+			filled: DefaultFilledSendButton,
+			edit: DefaultEditSendButton,
+			stop: DefaultStopSendButton,
+		};
+	}
+
 	module.exports = {
 		getSendButtonConfig,
+		getDefaultSendButtonConfig,
 	};
 });

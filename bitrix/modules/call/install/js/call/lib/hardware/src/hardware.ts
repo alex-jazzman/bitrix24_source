@@ -1,5 +1,6 @@
 import { Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
+import { MediaKind, MediaLog, MediaLogEvent, MediaLogLevel } from 'call.lib.media-log';
 
 const lsKey = {
 	defaultMicrophone: 'bx-im-settings-default-microphone',
@@ -15,6 +16,25 @@ export const HardwareEvents = {
 type CodedError = Error & { code: string };
 
 type CurrentDevices = { microphoneId: string; speakerId: string; cameraId: string };
+
+/**
+ * Permission state of the microphone, or null when it cannot be told.
+ * Firefox does not know the 'microphone' descriptor and rejects the query: the state stays unknown,
+ * just like in a browser without the Permissions API, and the caller goes on. An actual denial is
+ * still reported by getUserMedia.
+ */
+const queryMicrophonePermissionState = async (): Promise<PermissionState | null> => {
+	try
+	{
+		const permission = await navigator.permissions.query({ name: 'microphone' });
+
+		return permission.state;
+	}
+	catch
+	{
+		return null;
+	}
+};
 
 /**
  * Device ids a caller can actually switch to.
@@ -36,6 +56,7 @@ export class HardwareManager extends EventEmitter
 	initPromise: Promise<void> | null = null;
 
 	#currentDeviceList: MediaDeviceInfo[] = [];
+	#rereadRequested = false;
 
 	constructor()
 	{
@@ -85,20 +106,31 @@ export class HardwareManager extends EventEmitter
 		return this.initPromise;
 	}
 
-	async checkPermissions()
+	async checkPermissions(): Promise<{
+		cameraPermission: PermissionStatus | null,
+		microphonePermission: PermissionStatus | null,
+	}>
 	{
-		const cameraPermission = await navigator.permissions.query({ name: 'camera' });
-		const microphonePermission = await navigator.permissions.query({ name: 'microphone' });
-
-		cameraPermission.onchange = () => {
-			this.getCurrentDeviceList();
-		};
-
-		microphonePermission.onchange = () => {
-			this.getCurrentDeviceList();
-		};
+		const [cameraPermission, microphonePermission] = await Promise.all([
+			this.#followPermission('camera'),
+			this.#followPermission('microphone'),
+		]);
 
 		return { cameraPermission, microphonePermission };
+	}
+
+	// A browser may refuse to report one of the permissions; the other one is still followed.
+	async #followPermission(name: 'camera' | 'microphone'): Promise<PermissionStatus | null>
+	{
+		const permission = await navigator.permissions.query({ name: name as PermissionName }).catch(() => null);
+		if (permission)
+		{
+			permission.onchange = () => {
+				this.getCurrentDeviceList();
+			};
+		}
+
+		return permission;
 	}
 
 	async getUserMedia(constraints: MediaStreamConstraints): Promise<MediaStream>
@@ -131,13 +163,43 @@ export class HardwareManager extends EventEmitter
 				const relaxed = this.#relaxExactToIdeal(constraints, (err as any).constraint);
 				if (relaxed !== constraints)
 				{
-					console.warn(`[Hardware] OverconstrainedError on "${(err as any).constraint}", retrying with ideal`);
+					this.#logOverconstrainedRelaxed(constraints, relaxed, err);
 
 					return attemptGetUserMedia(relaxed);
 				}
 			}
 			throw err;
 		}
+	}
+
+	#logOverconstrainedRelaxed(
+		constraints: MediaStreamConstraints,
+		relaxed: MediaStreamConstraints,
+		error: Error,
+	): void
+	{
+		const relaxedKinds = [
+			{
+				changed: relaxed.audio !== constraints.audio,
+				kind: MediaKind.Microphone,
+				event: MediaLogEvent.MicGumOverconstrainedRelaxed,
+			},
+			{
+				changed: relaxed.video !== constraints.video,
+				kind: MediaKind.Camera,
+				event: MediaLogEvent.CameraGumOverconstrainedRelaxed,
+			},
+		];
+
+		relaxedKinds.filter(({ changed }) => changed).forEach(({ kind, event }) => {
+			MediaLog.write({
+				event,
+				level: MediaLogLevel.Warning,
+				kind,
+				error: MediaLog.describeError(error),
+				message: 'OverconstrainedError, retrying with ideal',
+			});
+		});
 	}
 
 	#relaxExactToIdeal(constraints: MediaStreamConstraints, constraintName: string)
@@ -288,6 +350,12 @@ export class HardwareManager extends EventEmitter
 		}
 	}
 
+	// The choice as stored, without the substitute defaultSpeaker offers for a device missing from the list
+	get savedSpeaker(): string
+	{
+		return localStorage?.getItem(lsKey.defaultSpeaker) ?? '';
+	}
+
 	hasCamera()
 	{
 		if (!this.initialized)
@@ -347,51 +415,66 @@ export class HardwareManager extends EventEmitter
 		return 'setSinkId' in HTMLMediaElement.prototype;
 	}
 
-	async updateDeviceList()
+	async updateDeviceList(): Promise<void>
 	{
+		// devicechange during a read may describe a list the read has already missed
 		if (this.updating)
 		{
+			this.#rereadRequested = true;
+
 			return;
 		}
 		this.updating = true;
-		const removedDevices = this.#currentDeviceList;
-		const addedDevices: MediaDeviceInfo[] = [];
-
-		const shouldSkipDeviceChangedEvent = this.#currentDeviceList.every(
-			(deviceInfo) => deviceInfo.deviceId === '' && deviceInfo.label === '',
-		);
 
 		try
 		{
-			const devices = await this.enumerateDevices();
-			const filteredDevices = this.filterDeviceList(devices);
-			filteredDevices.forEach((deviceInfo) => {
-				const index = removedDevices.findIndex((dev) => dev.kind === deviceInfo.kind
-					&& dev.deviceId === deviceInfo.deviceId
-					&& dev.groupId === deviceInfo.groupId);
-				if (index === -1)
-				{
-					addedDevices.push(deviceInfo);
-				}
-				else
-				{
-					removedDevices.splice(index, 1);
-				}
-			});
-
-			this.#currentDeviceList = filteredDevices;
-
-			if (!shouldSkipDeviceChangedEvent)
-			{
-				this.emit(HardwareEvents.deviceChanged, {
-					added: addedDevices,
-					removed: removedDevices,
-				});
-			}
+			await this.#readDeviceListUntilSettled();
 		}
 		finally
 		{
 			this.updating = false;
+		}
+	}
+
+	async #readDeviceListUntilSettled(): Promise<void>
+	{
+		this.#rereadRequested = false;
+		await this.#readDeviceList();
+
+		if (this.#rereadRequested)
+		{
+			await this.#readDeviceListUntilSettled();
+		}
+	}
+
+	async #readDeviceList(): Promise<void>
+	{
+		const previousDevices = [...this.#currentDeviceList];
+		const shouldSkipDeviceChangedEvent = previousDevices.every(
+			(deviceInfo) => deviceInfo.deviceId === '' && deviceInfo.label === '',
+		);
+
+		const devices = this.filterDeviceList(await this.enumerateDevices());
+		const isSameDevice = (a: MediaDeviceInfo, b: MediaDeviceInfo): boolean => {
+			return a.kind === b.kind && a.deviceId === b.deviceId;
+		};
+
+		// a device that stays in the list under a new groupId is reported as added only
+		const addedDevices = devices.filter((deviceInfo) => !previousDevices.some(
+			(dev) => isSameDevice(dev, deviceInfo) && dev.groupId === deviceInfo.groupId,
+		));
+		const removedDevices = previousDevices.filter((dev) => !devices.some(
+			(deviceInfo) => isSameDevice(dev, deviceInfo),
+		));
+
+		this.#currentDeviceList = devices;
+
+		if (!shouldSkipDeviceChangedEvent)
+		{
+			this.emit(HardwareEvents.deviceChanged, {
+				added: addedDevices,
+				removed: removedDevices,
+			});
 		}
 	}
 
@@ -493,8 +576,8 @@ export class HardwareManager extends EventEmitter
 			return;
 		}
 
-		const micPermissions = await navigator.permissions.query({ name: 'microphone' });
-		if (micPermissions.state === 'denied')
+		const state = await queryMicrophonePermissionState();
+		if (state === 'denied')
 		{
 			const error = new Error('Permission denied') as CodedError;
 			error.code = 'NotAllowedError';

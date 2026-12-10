@@ -1,5 +1,6 @@
 import {Dom, Type} from 'main.core';
 import {DesktopApi} from 'im.v2.lib.desktop-api';
+import { MediaKind, MediaLog, MediaLogEvent, MediaLogLevel, MediaSource } from 'call.lib.media-log';
 
 import './css/floating-screenshare.css';
 
@@ -97,7 +98,7 @@ export class FloatingScreenShare
 	_onStopSharingClick()
 	{
 		this.close();
-		this.callbacks.onStopSharingClick();
+		this.callbacks.onStopSharingClick({ origin: MediaSource.DesktopFloating });
 	}
 
 	_onChangeScreenClick()
@@ -136,7 +137,13 @@ export class FloatingScreenShare
 			}
 		}).catch((error) =>
 		{
-			console.log('save existing screens error', error);
+			MediaLog.write({
+				event: MediaLogEvent.ScreenshareFloatingWindowError,
+				level: MediaLogLevel.Error,
+				kind: MediaKind.Screen,
+				phase: 'save_existing_screens',
+				error: MediaLog.describeError(error),
+			});
 		});
 	}
 

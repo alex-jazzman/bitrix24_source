@@ -18,6 +18,7 @@ jn.define('tariff-plan-checkout/src/bridge', (require, exports, module) => {
 		BridgeEvent.CLOSE_WINDOW,
 		BridgeEvent.OPEN_CHECKOUT,
 		BridgeEvent.OPEN_EXTERNAL_URL,
+		BridgeEvent.SHARE_LINK,
 	]);
 
 	const EMPTY_PAYLOAD = Object.freeze({});
@@ -26,7 +27,8 @@ jn.define('tariff-plan-checkout/src/bridge', (require, exports, module) => {
 
 	// Checked against the raw string on purpose: prepareLink() in utils/url prepends http:// to a
 	// string that has no scheme, so URL('javascript:...').protocol comes back as 'http:'.
-	const ALLOWED_URL_SCHEME = /^https?:\/\//i;
+	const WEB_URL_SCHEME = /^https?:\/\//i;
+	const EXTERNAL_URL_SCHEME = /^(?:https?:\/\/|mailto:)/i;
 
 	function readNameFrom(source)
 	{
@@ -60,7 +62,7 @@ jn.define('tariff-plan-checkout/src/bridge', (require, exports, module) => {
 		return {};
 	}
 
-	function readExternalUrl(url)
+	function readUrl(url, scheme)
 	{
 		if (!Type.isStringFilled(url))
 		{
@@ -69,7 +71,38 @@ jn.define('tariff-plan-checkout/src/bridge', (require, exports, module) => {
 
 		const trimmed = url.trim();
 
-		return ALLOWED_URL_SCHEME.test(trimmed) ? trimmed : null;
+		return scheme.test(trimmed) ? trimmed : null;
+	}
+
+	function readText(value)
+	{
+		const trimmed = Type.isString(value) ? value.trim() : '';
+
+		return trimmed === '' ? null : trimmed;
+	}
+
+	function readShareLink(data)
+	{
+		const url = readUrl(data.url, WEB_URL_SCHEME);
+		if (url === null)
+		{
+			return null;
+		}
+
+		const payload = { url };
+		const title = readText(data.title);
+		const text = readText(data.text);
+		if (title !== null)
+		{
+			payload.title = title;
+		}
+
+		if (text !== null)
+		{
+			payload.text = text;
+		}
+
+		return payload;
 	}
 
 	function validateFor(name, data)
@@ -95,9 +128,9 @@ jn.define('tariff-plan-checkout/src/bridge', (require, exports, module) => {
 			case BridgeEvent.OPEN_EXTERNAL_URL:
 			{
 				// The app hands this straight to the system URL handler, so anything but an http(s)
-				// address — a deeplink, a custom scheme, javascript: — is dropped here. The СБП link
-				// of NSPK is plain https and passes.
-				const url = readExternalUrl(data.url);
+				// address or mailto: — a deeplink, a custom scheme, javascript: — is dropped here.
+				// The СБП link of NSPK is plain https and passes.
+				const url = readUrl(data.url, EXTERNAL_URL_SCHEME);
 
 				return url === null
 					? null
@@ -108,6 +141,9 @@ jn.define('tariff-plan-checkout/src/bridge', (require, exports, module) => {
 							: null,
 					};
 			}
+
+			case BridgeEvent.SHARE_LINK:
+				return readShareLink(data);
 
 			default:
 				// The rest of the contract carries no payload, and whatever the page put next to the

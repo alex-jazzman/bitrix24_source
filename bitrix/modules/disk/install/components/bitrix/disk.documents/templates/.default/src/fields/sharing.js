@@ -1,6 +1,7 @@
+import {Loc} from 'main.core';
 import {Loader} from 'main.loader';
 import {Users} from 'disk.users';
-import {observeIntersection} from "../utils";
+import {announceAssertively, forgetAnnouncement, observeIntersection} from "../utils";
 import Backend from '../backend';
 
 export class Sharing
@@ -30,15 +31,36 @@ export class Sharing
 				.then(({data}) => {
 					this.hideLoading();
 					this.renderData(data);
+					this.node.removeAttribute('aria-busy');
+					forgetAnnouncement();
 				}, ({errors}) => {
 					this.hideLoading();
-					const errorMessages = [];
-					errors.forEach((error) => {
-						errorMessages.push(error.message);
-					});
-					this.node.innerHTML = 'Error! ' + errorMessages.join('<br>');
+					this.renderError(errors);
+					this.node.removeAttribute('aria-busy');
 				});
 		});
+	}
+
+	renderError(errors)
+	{
+		const lines = [Loc.getMessage('DISK_DOCUMENTS_CELL_LOAD_ERROR')];
+		(errors || []).forEach((error) => {
+			if (error && error.message)
+			{
+				lines.push(error.message);
+			}
+		});
+
+		// server messages go in as text: the cell must never render markup coming from the answer,
+		// and a line of its own keeps the messages apart without a style of the cell
+		this.node.textContent = '';
+		lines.forEach((line) => {
+			const lineNode = document.createElement('div');
+			lineNode.textContent = line;
+			this.node.appendChild(lineNode);
+		});
+
+		announceAssertively(lines.join(' '));
 	}
 
 	showLoading()

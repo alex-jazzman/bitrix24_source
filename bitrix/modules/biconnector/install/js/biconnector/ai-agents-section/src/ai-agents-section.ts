@@ -1,14 +1,12 @@
 import { Dom, Event, Loc, Tag, Type } from 'main.core';
 import { AirButtonStyle, Button, ButtonSize, type ButtonOptions } from 'ui.buttons';
 import 'ui.design-tokens.air';
-import { Icon } from 'ui.icon-set.api.core';
-import 'ui.icon-set.outline';
 import { FeaturePromoter } from 'ui.info-helper';
 import { Text as TypographyText } from 'ui.system.typography';
 
 import { ApacheSupersetAnalytics } from 'biconnector.apache-superset-analytics';
 
-import { CardIcon } from './const/card-icon';
+import { ExternalAgent } from './feature/external-agent/external-agent';
 import {
 	Availability,
 	LaunchState,
@@ -19,7 +17,6 @@ import {
 	resolveRefusalState,
 	type AvailabilityParams,
 } from './model/launch-state';
-import { Backdrop } from './infrastructure/backdrop/backdrop';
 import { PanelOutcome, RightPanel } from './infrastructure/right-panel/right-panel';
 import { ScenarioLaunch } from './infrastructure/service/scenario-launch/scenario-launch';
 
@@ -27,16 +24,17 @@ import './ai-agents-section.css';
 
 const STATUS_CLASS = 'biconnector-ai-agents-status';
 const CARD_STATE_CLASS = 'biconnector-ai-agents-card-state';
+const CARD_ACTIVE_CLASS = '--active';
 
 const CHAT_URL = '/online/?IM_DIALOG=chat';
 
 const Selector = Object.freeze({
 	Card: '[data-role="card"]',
-	CardIcon: '[data-role="card-icon"]',
 	CardState: '[data-role="card-state"]',
 	SectionStatus: '[data-role="section-status"]',
 	SectionAlert: '[data-role="section-alert"]',
 	SectionAction: '[data-role="section-action"]',
+	ExternalAgent: '[data-role="external-agent"]',
 });
 
 const ANALYTICS_CATEGORY = 'ai_agents';
@@ -64,7 +62,7 @@ export class AiAgentsSection
 	#container: HTMLElement;
 	#availability: AvailabilityParams;
 	#rightPanel: RightPanel;
-	#backdrop: Backdrop;
+	#externalAgent: ExternalAgent | null = null;
 	#launchService: ScenarioLaunch = new ScenarioLaunch();
 
 	#cards: HTMLElement[] = [];
@@ -75,6 +73,7 @@ export class AiAgentsSection
 
 	#isLaunching: boolean = false;
 	#lastCard: HTMLElement | null = null;
+	#releaseActiveCard: (() => void) | null = null;
 
 	constructor(container: HTMLElement, params: AiAgentsSectionParams, rightPanel: RightPanel)
 	{
@@ -86,11 +85,11 @@ export class AiAgentsSection
 		this.#actionNode = container.querySelector(Selector.SectionAction);
 		this.#cards = [...container.querySelectorAll<HTMLElement>(Selector.Card)];
 
-		this.#backdrop = new Backdrop(container);
-
-		this.#renderIcons(params.cardIds);
-		this.#backdrop.start();
 		Event.bind(this.#container, 'click', this.#handleClick);
+		// The chat panel outlives the slider frame of the section.
+		Event.bind(window, 'pagehide', this.#releaseCollapse);
+
+		this.#externalAgent = ExternalAgent.mount(container.querySelector(Selector.ExternalAgent));
 	}
 
 	static init(
@@ -107,30 +106,14 @@ export class AiAgentsSection
 		return new AiAgentsSection(container, params, rightPanel);
 	}
 
-	#renderIcons(cardIds: string[]): void
-	{
-		const cards = new Map<string, HTMLElement>();
-		this.#cards.forEach((card: HTMLElement): void => {
-			cards.set(card.dataset.cardId ?? '', card);
-		});
-
-		cardIds.forEach((cardId: string): void => {
-			const icon = CardIcon[cardId];
-			const slot = cards.get(cardId)?.querySelector(Selector.CardIcon) ?? null;
-			if (!Type.isStringFilled(icon) || !Type.isElementNode(slot))
-			{
-				return;
-			}
-
-			new Icon({ icon }).renderTo(slot);
-		});
-	}
-
 	destroy(): void
 	{
 		Event.unbind(this.#container, 'click', this.#handleClick);
+		Event.unbind(window, 'pagehide', this.#releaseCollapse);
 
-		this.#backdrop.destroy();
+		this.#releaseCollapse();
+		this.#externalAgent?.destroy();
+		this.#externalAgent = null;
 	}
 
 	#handleClick = (event: MouseEvent): void => {
@@ -199,6 +182,8 @@ export class AiAgentsSection
 				return;
 			}
 
+			this.#markActive(card);
+
 			// BitrixGPT handles errors after the chat opens.
 			this.#showStatus(LaunchState.LaunchStarted);
 		}
@@ -210,6 +195,31 @@ export class AiAgentsSection
 		{
 			this.#stopPending();
 		}
+	}
+
+	#releaseCollapse = (): void => {
+		this.#releaseActiveCard?.();
+		this.#releaseActiveCard = null;
+	};
+
+	/** The card stays marked while its chat is open in the right panel. */
+	#markActive(card: HTMLElement): void
+	{
+		this.#releaseActiveCard?.();
+		this.#cards.forEach((item: HTMLElement): void => {
+			Dom.removeClass(item, CARD_ACTIVE_CLASS);
+		});
+
+		Dom.addClass(card, CARD_ACTIVE_CLASS);
+
+		const release = this.#rightPanel.onCollapse((): void => {
+			Dom.removeClass(card, CARD_ACTIVE_CLASS);
+			this.#releaseActiveCard = null;
+		});
+		this.#releaseActiveCard = (): void => {
+			release();
+			Dom.removeClass(card, CARD_ACTIVE_CLASS);
+		};
 	}
 
 	#startPending(card: HTMLElement): void

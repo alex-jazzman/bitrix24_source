@@ -183,6 +183,12 @@ jn.define('layout/ui/gratitude-list/src/list', (require, exports, module) => {
 			return new StatefulList({
 				testId: this.getTestId(),
 				layout: this.#layout,
+				getVoiceContext: () => ({
+					module: 'socialnetwork',
+					screen: 'user.gratitude.list',
+					widgetCode: this.props.widgetCode,
+					ownerId: this.#ownerId,
+				}),
 				showAirStyle: true,
 				jsonEnabled: true,
 				itemsLoadLimit: ITEMS_LOAD_LIMIT,

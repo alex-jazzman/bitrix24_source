@@ -29,8 +29,18 @@ export const counterFieldsConfig: FieldsConfig = [
 		checkFunction: Type.isBoolean,
 	},
 	{
+		fieldName: 'isNonAnswered',
+		targetFieldName: 'isNonAnswered',
+		checkFunction: Type.isBoolean,
+	},
+	{
 		fieldName: 'recentSections',
 		targetFieldName: 'recentSections',
 		checkFunction: Type.isArray,
+	},
+	{
+		fieldName: 'type',
+		targetFieldName: 'type',
+		checkFunction: Type.isStringFilled,
 	},
 ];

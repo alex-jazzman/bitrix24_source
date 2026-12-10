@@ -1,5 +1,6 @@
 import { Dom, Event, Tag, Loc } from 'main.core';
 import { Popup as MainPopup } from 'main.popup';
+import { withDialogDefaults } from 'catalog.store-a11y';
 
 import 'ui.hint';
 
@@ -34,19 +35,36 @@ class Popup
 		this.#options = options;
 
 		const contentNode = this.#getContent();
-		this.#popup = new MainPopup({
-			content: contentNode,
-			width: this.#options.width ?? 527,
-			overlay: true,
-			events: {
-				onClose: this.#options.events.onClose.bind(this),
+		this.#popup = new MainPopup(withDialogDefaults(
+			{
+				content: contentNode,
+				width: this.#options.width ?? 527,
+				overlay: true,
+				events: {
+					onClose: this.#options.events.onClose.bind(this),
+				},
 			},
-		});
+			this.#getAccessibleName(),
+		));
 
 		Event.bind(this.#primaryButton, 'click', this.#options.events.onPrimaryClick.bind(this));
 		Event.bind(this.#secondaryButton, 'click', this.#options.events.onSecondaryClick.bind(this));
 
 		BX.UI.Hint.init(contentNode);
+	}
+
+	#getAccessibleName(): string
+	{
+		if (this.#options.title)
+		{
+			return this.#options.title;
+		}
+
+		const [firstText] = this.#options.texts ?? [];
+
+		const text = (typeof firstText === 'string' ? firstText : firstText?.text) ?? '';
+
+		return String(text).replaceAll(/<[^>]+>/g, '').trim();
 	}
 
 	show(value: boolean): void

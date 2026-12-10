@@ -4,11 +4,12 @@
 jn.define('layout/ui/kanban/toolbar/stage-summary', (require, exports, module) => {
 	const AppTheme = require('apptheme');
 	const { Filler } = require('layout/ui/kanban/toolbar/filler');
+	const { Typography } = require('tokens');
+
 	const Title = (text) => Text({
 		style: {
 			color: AppTheme.colors.base4,
-			fontSize: 14,
-			fontWeight: '500',
+			...Typography.text4Accent.getValue(),
 			marginBottom: Application.getPlatform() === 'android' ? 0 : 2,
 		},
 		text,
@@ -18,8 +19,7 @@ jn.define('layout/ui/kanban/toolbar/stage-summary', (require, exports, module) =
 	const Body = (text) => Text({
 		style: {
 			color: AppTheme.colors.base2,
-			fontSize: 14,
-			fontWeight: '500',
+			...Typography.text4Accent.getValue(),
 			marginTop: Application.getPlatform() === 'android' ? 1 : 3,
 		},
 		text,

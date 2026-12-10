@@ -14,6 +14,7 @@ import SettingsMenu from './settings-menu';
 import { ControlPanel } from './components/control-panel';
 import { DocumentPanel } from './components/document-panel';
 import { FileList } from './components/file-list';
+import { RejectedSummary } from './components/rejected-summary';
 import type { UserFieldWidgetOptions, UserFieldWidgetViewMode } from './user-field-widget-options';
 
 import './css/user-field-widget-component.css';
@@ -28,6 +29,7 @@ export const UserFieldWidgetComponent: BitrixVueComponentProps = {
 		TileWidgetComponent,
 		DocumentPanel,
 		FileList,
+		RejectedSummary,
 	},
 	extends: VueUploaderComponent,
 	provide(): Object
@@ -255,6 +257,7 @@ export const UserFieldWidgetComponent: BitrixVueComponentProps = {
 				:class="[{ '--hidden': finalVisibility !== 'uploader' && finalVisibility !== 'both' }]"
 				ref="uploader-container"
 			>
+				<RejectedSummary :items="items"/>
 				<FileList
 					v-if="viewMode === 'list'"
 					:items="items"

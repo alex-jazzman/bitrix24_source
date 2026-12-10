@@ -22,3 +22,5 @@ $MESS["IBLOCK_AT_FILE_NAME_TRANSLIT"] = "Транслитерировать";
 $MESS["IBLOCK_AT_FILE_NAME_LOWER"] = "Привести к нижнему регистру";
 $MESS["IBLOCK_AT_FILE_NAME_SPACE"] = "Замена для пробельных символов после транслитерации";
 $MESS["IBLOCK_AT_POPUP_EDIT"] = "Изменить";
+$MESS['IBLOCK_AT_RIGHTS_DELETE_ARIA'] = 'Удалить доступ: #NAME#';
+$MESS['IBLOCK_AT_TEMPLATE_MENU_ARIA'] = 'Вставить подстановку в поле «#FIELD#»';

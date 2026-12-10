@@ -6,19 +6,23 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 use Bitrix\Disk\Document\OnlyOffice\Handlers\AvailableDocumentSessionCountNotifier;
 use Bitrix\Disk\Document\OnlyOffice\RestrictionManager;
+use Bitrix\Disk\Document\Vibeoffice\Feature;
 use Bitrix\Disk\Realtime\Tags\AvailableDocumentSessionCountTag;
 
 $tag = new AvailableDocumentSessionCountTag();
 $tag->subscribe();
 
 $availableDocumentSessionCount = null;
-try
+if (!Feature::servesPortalEditing())
 {
-	$availableDocumentSessionCount = (new RestrictionManager())->getAvailableDocumentSessionCount();
-}
-catch (RuntimeException)
-{
-	$availableDocumentSessionCount = null;
+	try
+	{
+		$availableDocumentSessionCount = (new RestrictionManager())->getAvailableDocumentSessionCount();
+	}
+	catch (RuntimeException)
+	{
+		$availableDocumentSessionCount = null;
+	}
 }
 
 return [

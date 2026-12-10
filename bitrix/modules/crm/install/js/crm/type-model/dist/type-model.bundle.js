@@ -21,6 +21,10 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			data.relations = this.getRelations();
 			data.customSections = this.getCustomSections();
+			if (Object.prototype.hasOwnProperty.call(data, 'startCatalogFormId')) {
+				// ajax drops null values, so an emptied choice is sent as 0 to reach the server at all
+				data.startCatalogFormId = this.getStartCatalogFormId() ?? 0;
+			}
 			return data;
 		}
 		getTitle() {
@@ -132,6 +136,31 @@ this.BX.Crm = this.BX.Crm || {};
 		setIsBizProcEnabled(isBizProcEnabled) {
 			this.data.isBizProcEnabled = isBizProcEnabled === true;
 		}
+		getIsStartCatalogEnabled() {
+			return this.data.isStartCatalogEnabled === true;
+		}
+		setIsStartCatalogEnabled(isStartCatalogEnabled) {
+			this.data.isStartCatalogEnabled = isStartCatalogEnabled === true;
+		}
+		getStartCatalogFormId() {
+			const formId = main_core.Text.toInteger(this.data.startCatalogFormId);
+			return formId > 0 ? formId : null;
+		}
+
+		/**
+		 * The setting and the bound form are independent: a switched off setting keeps the chosen form,
+		 * so switching the catalog back on does not ask for the form again.
+		 */
+		setStartCatalogFormId(startCatalogFormId) {
+			const formId = main_core.Text.toInteger(startCatalogFormId);
+			this.data.startCatalogFormId = formId > 0 ? formId : null;
+		}
+		getIsCreateByFormEnabled() {
+			return this.data.isCreateByFormEnabled === true;
+		}
+		setIsCreateByFormEnabled(isCreateByFormEnabled) {
+			this.data.isCreateByFormEnabled = isCreateByFormEnabled === true;
+		}
 		getIsSetOpenPermissions() {
 			return this.data.isSetOpenPermissions;
 		}
@@ -231,7 +260,7 @@ this.BX.Crm = this.BX.Crm || {};
 			});
 		}
 		static getBooleanFieldNames() {
-			return ['isCategoriesEnabled', 'isStagesEnabled', 'isBeginCloseDatesEnabled', 'isClientEnabled', 'isLinkWithProductsEnabled', 'isCrmTrackingEnabled', 'isMycompanyEnabled', 'isDocumentsEnabled', 'isSourceEnabled', 'isUseInUserfieldEnabled', 'isObserversEnabled', 'isRecurringEnabled', 'isRecyclebinEnabled', 'isAutomationEnabled', 'isBizProcEnabled', 'isSetOpenPermissions', 'isCountersEnabled'];
+			return ['isCategoriesEnabled', 'isStagesEnabled', 'isBeginCloseDatesEnabled', 'isClientEnabled', 'isLinkWithProductsEnabled', 'isCrmTrackingEnabled', 'isMycompanyEnabled', 'isDocumentsEnabled', 'isSourceEnabled', 'isUseInUserfieldEnabled', 'isObserversEnabled', 'isRecurringEnabled', 'isRecyclebinEnabled', 'isAutomationEnabled', 'isBizProcEnabled', 'isStartCatalogEnabled', 'isCreateByFormEnabled', 'isSetOpenPermissions', 'isCountersEnabled'];
 		}
 	}
 

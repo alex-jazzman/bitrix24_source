@@ -1,18 +1,27 @@
 import { Type } from 'main.core';
-import { ActionItem, Callbacks, Options, QueueItem } from './queuetype';
+import { type ActionItem, type Callbacks, type Options, type QueueItem } from './queuetype';
 
 const LOAD_ITEMS_DELAY = 5000;
 const MAX_PENDING_ITEMS = 30;
+const MAX_FAILED_CYCLES = 3;
+const QUEUE_STATE = {
+	idle: 'IDLE',
+	scheduled: 'SCHEDULED',
+	running: 'RUNNING',
+};
 
 export default class Queue
 {
 	#queue: Map<string, ActionItem> = new Map();
-	#isProgress: boolean = false;
 	#isFreeze: boolean = false;
 	#loadItemsTimer: ?number = null;
+	#state: string = QUEUE_STATE.idle;
+	#pendingItems: QueueItem[] = [];
+	#failureCount: number = 0;
 	#callbacks: Callbacks;
 	#loadItemsDelay: number = LOAD_ITEMS_DELAY;
 	#maxPendingItems: number = MAX_PENDING_ITEMS;
+	#generation: number = 0;
 
 	constructor(options: Options)
 	{
@@ -34,53 +43,93 @@ export default class Queue
 
 	loadItem(ignoreProgressStatus: boolean = false, ignoreDelay: boolean = false): void
 	{
-		if (this.#loadItemsTimer && !ignoreDelay)
+		this.#schedule(ignoreDelay ? 0 : this.#loadItemsDelay, ignoreDelay);
+	}
+
+	#schedule(delay: number, force: boolean = false): void
+	{
+		if (this.#state === QUEUE_STATE.running)
 		{
 			return;
 		}
 
+		if (this.#state === QUEUE_STATE.scheduled)
+		{
+			if (!force)
+			{
+				return;
+			}
+
+			if (this.#loadItemsTimer !== null)
+			{
+				clearTimeout(this.#loadItemsTimer);
+			}
+		}
+
+		this.#state = QUEUE_STATE.scheduled;
 		this.#loadItemsTimer = setTimeout(
-			() => this.loadItemHandler(ignoreProgressStatus),
-			ignoreDelay ? 0 : this.#loadItemsDelay,
+			() => this.loadItemHandler(),
+			delay,
 		);
 	}
 
 	loadItemHandler(ignoreProgressStatus: boolean = false): void
 	{
-		if (this.#isExecuteInProgress(ignoreProgressStatus) || this.#isInaccessibleQueue())
+		this.#loadItemsTimer = null;
+		if (this.#isInaccessibleQueue())
 		{
-			this.#loadItemsTimer = null;
+			this.#state = QUEUE_STATE.idle;
 
 			return;
 		}
 
-		const items = this.getAllAsArray();
-		this.#queue.clear();
-
-		if (!Type.isArrayFilled(items))
+		if (!Type.isArrayFilled(this.#pendingItems))
 		{
+			this.#pendingItems = this.getAllAsArray();
+			this.#queue.clear();
+		}
+
+		if (!Type.isArrayFilled(this.#pendingItems))
+		{
+			this.#state = QUEUE_STATE.idle;
+
 			return;
 		}
 
-		let promise = null;
-		const { onBeforeExecute } = this.#callbacks;
-		if (Type.isFunction(onBeforeExecute))
-		{
-			// eslint-disable-next-line no-promise-executor-return
-			promise = new Promise((resolve) => onBeforeExecute(items).then(resolve));
-		}
-		else
-		{
-			promise = Promise.resolve();
-		}
+		this.#state = QUEUE_STATE.running;
+		const generation = this.#generation;
+		const items = this.#pendingItems;
 
-		// eslint-disable-next-line promise/catch-or-return
-		promise.then(() => this.process(items));
+		this.#createPreparePromise(items)
+			.then(
+				() => {
+					if (this.#isActualCycle(generation, items))
+					{
+						this.process(items, generation);
+					}
+				},
+				() => this.doNothingOnError(generation, items),
+			)
+			.catch(() => this.doNothingOnError(generation, items))
+		;
 	}
 
-	#isExecuteInProgress(ignoreProgressStatus: boolean): boolean
+	#createPreparePromise(items: QueueItem[]): Promise<void>
 	{
-		return (this.#isProgress && !ignoreProgressStatus);
+		const { onBeforeExecute } = this.#callbacks;
+		if (this.#failureCount > 0 || !Type.isFunction(onBeforeExecute))
+		{
+			return Promise.resolve();
+		}
+
+		try
+		{
+			return Promise.resolve(onBeforeExecute(items));
+		}
+		catch (error)
+		{
+			return Promise.reject(error);
+		}
 	}
 
 	#isInaccessibleQueue(): boolean
@@ -88,38 +137,79 @@ export default class Queue
 		return (document.hidden || this.isOverflow() || this.#isFrozen());
 	}
 
-	process(items: QueueItem[]): void
+	process(items: QueueItem[], generation: number = this.#generation): void
 	{
-		this.#isProgress = true;
+		if (!this.#isActualCycle(generation, items))
+		{
+			return;
+		}
 
 		const { onExecute } = this.#callbacks;
 		if (Type.isFunction(onExecute))
 		{
-			onExecute(items)
-				.then(this.loadNextOnSuccess.bind(this), this.doNothingOnError.bind(this))
-				.catch(() => console.error('error'))
+			Promise.resolve()
+				.then(() => onExecute(items))
+				.then(
+					() => this.loadNextOnSuccess(generation, items),
+					() => this.doNothingOnError(generation, items),
+				)
+				.catch(() => this.doNothingOnError(generation, items))
 			;
 		}
 		else
 		{
-			this.loadNextOnSuccess();
+			this.loadNextOnSuccess(generation, items);
 		}
 	}
 
-	loadNextOnSuccess(): void
+	loadNextOnSuccess(generation: number = this.#generation, items: QueueItem[] = this.#pendingItems): void
 	{
+		if (!this.#isActualCycle(generation, items))
+		{
+			return;
+		}
+
 		this.#loadItemsTimer = null;
+		this.#pendingItems = [];
+		this.#failureCount = 0;
+		this.#state = QUEUE_STATE.idle;
+
 		if (!this.isEmpty())
 		{
-			this.loadItem(true);
+			this.loadItem();
 		}
-
-		this.#isProgress = false;
 	}
 
-	doNothingOnError(): void
+	doNothingOnError(generation: number = this.#generation, items: QueueItem[] = this.#pendingItems): void
 	{
+		if (!this.#isActualCycle(generation, items))
+		{
+			return;
+		}
+
 		this.#loadItemsTimer = null;
+		this.#failureCount++;
+		this.#state = QUEUE_STATE.idle;
+
+		if (this.#failureCount <= MAX_FAILED_CYCLES)
+		{
+			this.loadItem();
+
+			return;
+		}
+
+		this.#pendingItems = [];
+		this.#failureCount = 0;
+
+		if (!this.isEmpty())
+		{
+			this.loadItem();
+		}
+	}
+
+	#isActualCycle(generation: number, items: QueueItem[]): boolean
+	{
+		return (this.#generation === generation && this.#pendingItems === items);
 	}
 
 	push(id: string, item: ActionItem): Queue
@@ -154,7 +244,18 @@ export default class Queue
 
 	clear(): void
 	{
+		this.#generation++;
+
+		if (this.#loadItemsTimer !== null)
+		{
+			clearTimeout(this.#loadItemsTimer);
+		}
+
 		this.#queue.clear();
+		this.#pendingItems = [];
+		this.#failureCount = 0;
+		this.#loadItemsTimer = null;
+		this.#state = QUEUE_STATE.idle;
 	}
 
 	isOverflow(): boolean
@@ -164,7 +265,7 @@ export default class Queue
 
 	isEmpty(): boolean
 	{
-		return (this.#queue.size === 0);
+		return (this.#queue.size === 0 && this.#pendingItems.length === 0);
 	}
 
 	freeze(): void

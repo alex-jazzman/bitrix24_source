@@ -1,0 +1,3 @@
+<?php
+
+$MESS['BICONNECTOR_SUPERSET_GRID_TAG_TITLE_FIELD_ARIA'] = 'Название тега';

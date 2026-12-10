@@ -366,7 +366,7 @@
 						(item) => item.id === id && item.entityId === 'structure-node',
 					);
 
-					items.push(preloadedItem || { id, entityId: 'bpuserroles', title: matches[1].trim() });
+					items.push(preloadedItem || { id, entityId: 'structure-node', title: matches[1].trim() });
 
 					return;
 				}

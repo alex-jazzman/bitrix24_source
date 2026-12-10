@@ -380,6 +380,18 @@
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
+	/* room for the focus ring of the add button; Safari has no overflow-clip-margin and drops the clip instead */
+	overflow: hidden;
+	overflow: clip;
+	overflow-clip-margin: 4px;
+	/* both branches need it: without it the cell stops shrinking with the rows */
+	min-width: 0;
+}
+
+@supports not (overflow-clip-margin: 4px) {
+	.tasks-time-tracking-list-column.--header.--author {
+		overflow: visible;
+	}
 }
 
 .tasks-time-tracking-list-item-edit {
@@ -507,11 +519,21 @@
 }
 
 .tasks-time-tracking-list-column.--action {
+	/* room for the focus ring of the buttons; Safari has no overflow-clip-margin and drops the clip instead */
+	overflow: hidden;
+	overflow: clip;
+	overflow-clip-margin: 3px;
 	min-width: 52px;
 	margin-left: auto;
 	gap: var(--ui-space-inline-sm);
 	opacity: 0;
 	transition: opacity 200ms ease;
+}
+
+@supports not (overflow-clip-margin: 3px) {
+	.tasks-time-tracking-list-column.--action {
+		overflow: visible;
+	}
 }
 
 .tasks-time-tracking-list-row.--item:hover .tasks-time-tracking-list-column.--action,

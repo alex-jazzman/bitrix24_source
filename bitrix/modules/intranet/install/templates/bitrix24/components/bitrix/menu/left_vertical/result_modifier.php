@@ -6,7 +6,8 @@
  */
 
 use Bitrix\Intranet\Integration\Templates\Air\CollaborationWebMenu;
-use Bitrix\Intranet\Internal\MainTool\AccessPolicy;
+use Bitrix\Intranet\Internal\Integration;
+use Bitrix\Intranet\Internal\Access\MainTool\AccessPolicy;
 use Bitrix\Intranet\Settings\Tools\ToolsManager;
 use Bitrix\Main;
 use Bitrix\Main\Config\Option;
@@ -36,7 +37,7 @@ $menu = new LeftMenu\Menu($defaultItems, $menuUser, $userId);
 $isCollaber = Loader::includeModule('extranet')
 	&& \Bitrix\Extranet\Service\ServiceContainer::getInstance()->getCollaberService()->isCollaberById($userId);
 $activePreset = LeftMenu\Preset\Manager::getPreset($isCollaber ? 'collab' : null);
-$effectiveMainToolState = LeftMenu\Preset\Manager::getEffectiveState(SITE_ID, (int)$userId);
+$effectiveMainToolState = LeftMenu\Preset\Manager::getMenuSettingsForUser(SITE_ID, (int)$userId);
 $menu->applyPreset($activePreset);
 $visibleItems = $menu->getVisibleItems();
 $firstPageChanger = ToolsManager::getInstance()->getFirstPageChanger();
@@ -71,7 +72,10 @@ $arResult = [
 		&& $activePreset->getCode() !== 'collab',
 ];
 
-$collaborationMenuId = CollaborationWebMenu::getMenuId('collaboration');
+$collaborationMenuId = Integration\Bitrix24\CollaborationWebMenu::isEnabled()
+	? CollaborationWebMenu::getMenuId('collaboration')
+	: null
+;
 if ($collaborationMenuId !== null)
 {
 	$collapsibleItemIds = CollaborationWebMenu::getCollapsibleItemIds();

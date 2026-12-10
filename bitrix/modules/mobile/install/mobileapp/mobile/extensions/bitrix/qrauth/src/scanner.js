@@ -32,6 +32,7 @@ jn.define('qrauth/src/scanner', (require, exports, module) => {
 			this.analyticsSection = analyticsSection;
 			this.url = url;
 			this.state = { external };
+			this.loadingTimeout = null;
 		}
 
 		handleOnSuccess()
@@ -223,17 +224,25 @@ jn.define('qrauth/src/scanner', (require, exports, module) => {
 
 		onResult({ value })
 		{
+			clearTimeout(this.loadingTimeout);
 			if (this.cameraRef)
 			{
 				this.cameraRef.setScanEnabled(false);
 			}
-			setTimeout(() => {
+			const loadingTimeout = setTimeout(() => {
 				// eslint-disable-next-line no-undef
 				notify.showIndicatorLoading();
 			}, 100);
+			this.loadingTimeout = loadingTimeout;
 
 			authorizeByUrl(value, this.redirectUrl)
 				.then(() => {
+					clearTimeout(loadingTimeout);
+					if (this.loadingTimeout === loadingTimeout)
+					{
+						this.loadingTimeout = null;
+					}
+
 					const event = new AnalyticsEvent({
 						tool: 'intranet',
 						category: 'activation',
@@ -262,7 +271,14 @@ jn.define('qrauth/src/scanner', (require, exports, module) => {
 					}, 1000);
 				})
 				.catch((error) => {
-					Notify.showIndicatorError({ text: error.message, hideAfter: 2000 });
+					clearTimeout(loadingTimeout);
+					if (this.loadingTimeout === loadingTimeout)
+					{
+						this.loadingTimeout = null;
+					}
+
+					const message = error?.message ?? error?.[0]?.message ?? Loc.getMessage('WRONG_QR_MSGVER_1');
+					Notify.showIndicatorError({ text: message, fallbackText: message, hideAfter: 2000 });
 					if (this.cameraRef)
 					{
 						setTimeout(() => this.cameraRef.setScanEnabled(true), 3000);

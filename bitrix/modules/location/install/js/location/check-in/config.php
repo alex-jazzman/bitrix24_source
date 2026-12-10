@@ -8,6 +8,8 @@ use Bitrix\Main\SystemException;
 use Bitrix\Main\Loader;
 use Bitrix\Location\Infrastructure\UserLocation;
 use Bitrix\Main\Web\Json;
+use Bitrix\Main\DI\ServiceLocator;
+use Bitrix\StaffTrack\Public\Provider\CheckInTargetPortalProvider;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
@@ -15,15 +17,28 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 // Engine selection: explicit request override wins, otherwise the backend
-// feature flag (Option) governs rollout. Falls back to Leaflet.
+// feature flag (Option) governs rollout. An unset option falls back to MapLibre
+// on a target portal of the check-in defaults (stafftrack), to Leaflet elsewhere.
 $requestEngine = (string)($_REQUEST['mapEngine'] ?? '');
-$mapEngine = in_array($requestEngine, ['maplibre', 'leaflet'], true)
-	? $requestEngine
-	: (
-		\Bitrix\Main\Config\Option::get('stafftrackmobile', 'check_in_map_engine', 'leaflet') === 'maplibre'
-			? 'maplibre'
-			: 'leaflet'
-	);
+if (in_array($requestEngine, ['maplibre', 'leaflet'], true))
+{
+	$mapEngine = $requestEngine;
+}
+else
+{
+	$optionEngine = \Bitrix\Main\Config\Option::get('stafftrackmobile', 'check_in_map_engine', 'default');
+	if (
+		$optionEngine === 'default'
+		&& Loader::includeModule('stafftrack')
+		&& class_exists(CheckInTargetPortalProvider::class)
+		&& ServiceLocator::getInstance()->get(CheckInTargetPortalProvider::class)->isTargetPortal()
+	)
+	{
+		$optionEngine = 'maplibre';
+	}
+
+	$mapEngine = $optionEngine === 'maplibre' ? 'maplibre' : 'leaflet';
+}
 
 return [
 	'css' => 'dist/check-in-map.bundle.css',

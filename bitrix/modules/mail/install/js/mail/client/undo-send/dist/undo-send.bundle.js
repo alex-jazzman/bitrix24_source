@@ -107,6 +107,33 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		Expired: 'Mail.UndoSend:onExpired',
 		CancelFailed: 'Mail.UndoSend:onCancelFailed'
 	});
+	function createProgressView(duration, ProgressRoundClass) {
+		if (!main_core.Type.isFunction(ProgressRoundClass) || !main_core.Type.isFunction(ProgressRoundClass.Status)) {
+			const container = main_core.Tag.render`
+			<span class="mail-undo-send-notification__progress-fallback"></span>
+		`;
+			return {
+				getContainer: () => container,
+				update: () => {}
+			};
+		}
+		return new ProgressRoundClass({
+			value: duration,
+			maxValue: duration,
+			color: ProgressRoundClass.Color?.PRIMARY ?? 'ui-progressround-primary',
+			width: 24,
+			textBefore: '',
+			textAfter: '',
+			colorTrack: '',
+			colorBar: '',
+			statusType: ProgressRoundClass.Status?.NONE ?? 'NONE',
+			lineSize: 3,
+			fill: false,
+			finished: false,
+			rotation: false,
+			useAirDesign: false
+		});
+	}
 	class UndoSendNotification {
 		#api;
 		#center;
@@ -147,22 +174,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				openRestore(url);
 			};
 			this.#createProgress = dependencies.createProgress ?? (duration => {
-				return new ui_progressround.ProgressRound({
-					value: duration,
-					maxValue: duration,
-					color: ui_progressround.ProgressRound.Color.PRIMARY,
-					width: 24,
-					textBefore: '',
-					textAfter: '',
-					colorTrack: '',
-					colorBar: '',
-					statusType: ui_progressround.ProgressRound.Status.NONE,
-					lineSize: 3,
-					fill: false,
-					finished: false,
-					rotation: false,
-					useAirDesign: false
-				});
+				return createProgressView(duration, ui_progressround.ProgressRound);
 			});
 		}
 		show(operation) {

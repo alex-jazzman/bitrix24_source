@@ -3,7 +3,48 @@ this.BX = this.BX || {};
 (function (exports, main_core) {
 	'use strict';
 
+	const DEFAULT_USER_PIC_PATH = 'M25.197 29.5091C26.5623 29.0513 27.3107 27.5994 27.0337 26.1625L26.6445 24.143C26.4489 22.8806 25.0093 21.4633 21.7893 20.6307C20.6983 20.3264 19.6613 19.8546 18.7152 19.232C18.5082 19.1138 18.5397 18.0214 18.5397 18.0214L17.5026 17.8636C17.5026 17.7749 17.4139 16.4649 17.4139 16.4649C18.6548 16.048 18.5271 13.5884 18.5271 13.5884C19.3151 14.0255 19.8283 12.0791 19.8283 12.0791C20.7604 9.37488 19.3642 9.53839 19.3642 9.53839C19.6085 7.88753 19.6085 6.20972 19.3642 4.55887C18.7435 -0.917471 9.39785 0.569216 10.506 2.35777C7.77463 1.85466 8.39788 8.06931 8.39788 8.06931L8.99031 9.67863C8.16916 10.2112 8.33041 10.8225 8.51054 11.5053C8.58564 11.7899 8.66401 12.087 8.67586 12.396C8.73309 13.9469 9.68211 13.6255 9.68211 13.6255C9.7406 16.1851 11.0028 16.5184 11.0028 16.5184C11.2399 18.1258 11.0921 17.8523 11.0921 17.8523L9.9689 17.9881C9.9841 18.3536 9.95432 18.7197 9.88022 19.078C9.2276 19.3688 8.82806 19.6003 8.43247 19.8294C8.0275 20.064 7.62666 20.2962 6.9627 20.5873C4.42693 21.6985 1.8838 22.3205 1.39387 24.2663C1.28119 24.7138 1.1185 25.4832 0.962095 26.2968C0.697567 27.673 1.44264 29.0328 2.74873 29.4755C5.93305 30.5548 9.46983 31.1912 13.2024 31.2728H14.843C18.5367 31.192 22.0386 30.5681 25.197 29.5091Z';
+	function createDefaultUserPic(avatar, pathAttributes) {
+		const node = avatar.getSvgElement('svg', {
+			width: 56,
+			height: 64,
+			viewBox: '0 0 28 32',
+			x: 23,
+			y: 20
+		});
+		node.append(avatar.getSvgElement('path', {
+			...pathAttributes,
+			d: DEFAULT_USER_PIC_PATH
+		}));
+		return node;
+	}
+	function createGuestUserPicNode(avatar) {
+		return avatar.getSvgElement('image', {
+			height: 86,
+			width: 86,
+			x: 8,
+			y: 8,
+			mask: `url(#${avatar.getUnicId()}-${avatar.constructor.name})`,
+			preserveAspectRatio: 'xMidYMid slice'
+		});
+	}
+
 	class AvatarBase {
+		options;
+		node;
+		events;
+		title;
+		userName;
+		initials;
+		picPath;
+		userpicPath;
+		unicId;
+		size;
+		baseColor;
+		borderColor;
+		borderInnerColor;
+		#eventHandlers = null;
+		#isDefaultUserPicRemoved = false;
 		constructor(options) {
 			this.options = {
 				...this.getDefaultOptions(),
@@ -16,12 +57,11 @@ this.BX = this.BX || {};
 				svgMask: null,
 				svgDefaultUserPic: null
 			};
-			this.events = null;
 			this.title = null;
-			this.userName = this.options.userName ?? this.title;
+			this.userName = this.options.userName ?? null;
 			this.initials = main_core.Type.isString(this.options.initials) ? this.options.initials : null;
 			this.picPath = null;
-			this.userpicPath = main_core.Type.isString(this.options.userpicPath) ?? this.picPath;
+			this.userpicPath = null;
 			this.unicId = null;
 			this.events = {};
 			this.size = null;
@@ -32,36 +72,46 @@ this.BX = this.BX || {};
 			this.setBaseColor(this.options.baseColor);
 			this.setBorderColor(this.options.borderColor);
 			this.setBorderInnerColor(this.options.borderInnerColor);
-			this.setTitle(this.options.title ?? this.options.userName);
-			if (this.initials) {
-				this.setInitials(this.initials);
-			}
+			this.setTitle(main_core.Type.isStringFilled(this.options.title?.trim()) ? this.options.title : this.options.userName);
 			this.setSize(this.options.size);
 			this.setPic(this.options.picPath ?? this.options.userpicPath);
 			this.setEvents(this.options.events);
-			if (!this.title && !this.initials && !this.picPath) {
-				this.setDefaultUserPic();
+			if (!this.title) {
+				this.#renderInitials();
 			}
 		}
 		setEvents(events) {
 			if (main_core.Type.isObject(events)) {
+				this.#unbindEvents();
+				this.#eventHandlers ??= new Map();
 				this.events = events;
 				const eventKeys = Object.keys(this.events);
 				for (const event of eventKeys) {
-					main_core.Event.bind(this.getContainer(), event, () => {
-						this.events[event]();
-					});
+					if (!main_core.Type.isFunction(this.events[event])) {
+						continue;
+					}
+					const handler = domEvent => {
+						this.events[event](domEvent);
+					};
+					main_core.Event.bind(this.getContainer(), event, handler);
+					this.#eventHandlers.set(event, handler);
 					main_core.Dom.addClass(this.getContainer(), '--cursor-pointer');
 				}
 			}
 			return this;
+		}
+		#unbindEvents() {
+			this.#eventHandlers?.forEach((handler, event) => {
+				main_core.Event.unbind(this.getContainer(), event, handler);
+			});
+			this.#eventHandlers?.clear();
+			main_core.Dom.removeClass(this.getContainer(), '--cursor-pointer');
 		}
 		hexToRgb(hex) {
 			if (!/^#([\dA-Fa-f]{3}){1,2}$/.test(hex)) {
 				return hex;
 			}
 			const color = hex.length === 4 ? [hex[1], hex[1], hex[2], hex[2], hex[3], hex[3]]
-			// eslint-disable-next-line unicorn/no-useless-spread
 			: [...hex.slice(1)];
 			const rgb = parseInt(color.join(''), 16);
 			return `${rgb >> 16 & 255}, ${rgb >> 8 & 255}, ${rgb & 255}`;
@@ -78,6 +128,7 @@ this.BX = this.BX || {};
 				this.borderInnerColor = colorCode;
 				main_core.Dom.style(this.getContainer(), '--ui-avatar-border-inner-color', this.borderInnerColor);
 			}
+			return this;
 		}
 		setBaseColor(colorCode) {
 			if (main_core.Type.isString(colorCode)) {
@@ -100,16 +151,11 @@ this.BX = this.BX || {};
 				this.title = text;
 				if (this.title.length > 0) {
 					this.getContainer().setAttribute('title', this.title);
-					this.setInitials(this.#getInitialsFromTitle());
+					this.#renderInitials();
 				}
 			}
 			return this;
 		}
-
-		/**
-		 * Two kinds of "no initials", and setInitials() treats them differently:
-		 * `null` leaves the text node alone, `''` creates it empty.
-		 */
 		#getInitialsFromTitle() {
 			if (!main_core.Type.isStringFilled(this.title) || this.title.trim().length === 0) {
 				return null;
@@ -134,30 +180,44 @@ this.BX = this.BX || {};
 			return this.node.initials;
 		}
 		setInitials(text) {
-			if (this.picPath) {
-				return this;
-			}
 			if (main_core.Type.isString(text)) {
-				this.getInitialsNode().textContent = text;
-				if (!this.getInitialsNode().parentNode) {
-					this.node.initials = main_core.Tag.render`
-					<div class="ui-avatar__text"></div>
-				`;
-					main_core.Dom.append(this.getInitialsNode(), this.getContainer());
-					main_core.Dom.style(this.getInitialsNode(), 'font-size', 'calc(var(--ui-avatar-size) / 2.6)');
-				}
-				this.getInitialsNode().textContent = text;
+				this.initials = text;
 			}
+			this.#renderInitials();
 			return this;
 		}
-		getSvgElement(tag, attr) {
-			if (main_core.Type.isString(tag) || main_core.Type.isObject(attr)) {
+		renderInitialsText(text) {
+			if (text === null) {
+				main_core.Dom.remove(this.node.initials);
+				this.node.initials = null;
+				return;
+			}
+			const initialsNode = this.getInitialsNode();
+			initialsNode.textContent = text;
+			if (!initialsNode.parentNode) {
+				main_core.Dom.append(initialsNode, this.getContainer());
+			}
+		}
+		#renderInitials() {
+			if (this.picPath) {
+				return;
+			}
+			const text = main_core.Type.isStringFilled(this.initials) ? this.initials : this.#getInitialsFromTitle();
+			this.renderInitialsText(text);
+			if (main_core.Type.isStringFilled(text)) {
+				this.#hideDefaultUserPic();
+			} else {
+				this.#showDefaultUserPic();
+			}
+		}
+		getSvgElement(tag, attr = {}) {
+			if (main_core.Type.isString(tag)) {
 				const svg = document.createElementNS('http://www.w3.org/2000/svg', tag);
-				Object.keys(attr).forEach(attrSingle => {
-					if (Object.prototype.hasOwnProperty.call(attr, attrSingle)) {
-						svg.setAttributeNS(null, attrSingle, attr[attrSingle]);
-					}
-				});
+				if (main_core.Type.isObject(attr)) {
+					Object.entries(attr).forEach(([name, value]) => {
+						svg.setAttributeNS(null, name, String(value));
+					});
+				}
 				return svg;
 			}
 			return null;
@@ -177,22 +237,16 @@ this.BX = this.BX || {};
 			const mask = this.getSvgElement('mask', {
 				id: `${this.getUnicId()}-${this.constructor.name}`
 			});
-			main_core.Dom.append(this.getMaskNode(), mask);
-			main_core.Dom.prepend(mask, this.getContainer().querySelector('svg'));
+			const maskNode = this.getMaskNode();
+			if (main_core.Type.isDomNode(maskNode)) {
+				mask.append(maskNode);
+			}
+			this.getContainer().querySelector('svg')?.prepend(mask);
 		}
 		getDefaultUserPic() {
-			if (!this.node.svgDefaultUserPic) {
-				this.node.svgDefaultUserPic = this.getSvgElement('svg', {
-					width: 56,
-					height: 64,
-					viewBox: '0 0 28 32',
-					x: 23,
-					y: 20
-				});
-				this.node.svgDefaultUserPic.innerHTML = `
-				<path fill="#fff" d="M25.197 29.5091C26.5623 29.0513 27.3107 27.5994 27.0337 26.1625L26.6445 24.143C26.4489 22.8806 25.0093 21.4633 21.7893 20.6307C20.6983 20.3264 19.6613 19.8546 18.7152 19.232C18.5082 19.1138 18.5397 18.0214 18.5397 18.0214L17.5026 17.8636C17.5026 17.7749 17.4139 16.4649 17.4139 16.4649C18.6548 16.048 18.5271 13.5884 18.5271 13.5884C19.3151 14.0255 19.8283 12.0791 19.8283 12.0791C20.7604 9.37488 19.3642 9.53839 19.3642 9.53839C19.6085 7.88753 19.6085 6.20972 19.3642 4.55887C18.7435 -0.917471 9.39785 0.569216 10.506 2.35777C7.77463 1.85466 8.39788 8.06931 8.39788 8.06931L8.99031 9.67863C8.16916 10.2112 8.33041 10.8225 8.51054 11.5053C8.58564 11.7899 8.66401 12.087 8.67586 12.396C8.73309 13.9469 9.68211 13.6255 9.68211 13.6255C9.7406 16.1851 11.0028 16.5184 11.0028 16.5184C11.2399 18.1258 11.0921 17.8523 11.0921 17.8523L9.9689 17.9881C9.9841 18.3536 9.95432 18.7197 9.88022 19.078C9.2276 19.3688 8.82806 19.6003 8.43247 19.8294C8.0275 20.064 7.62666 20.2962 6.9627 20.5873C4.42693 21.6985 1.8838 22.3205 1.39387 24.2663C1.28119 24.7138 1.1185 25.4832 0.962095 26.2968C0.697567 27.673 1.44264 29.0328 2.74873 29.4755C5.93305 30.5548 9.46983 31.1912 13.2024 31.2728H14.843C18.5367 31.192 22.0386 30.5681 25.197 29.5091Z"/>
-			`;
-			}
+			this.node.svgDefaultUserPic ??= createDefaultUserPic(this, {
+				fill: '#fff'
+			});
 			return this.node.svgDefaultUserPic;
 		}
 		getUserPicNode() {
@@ -207,44 +261,70 @@ this.BX = this.BX || {};
 			return this.node.svgUserPic;
 		}
 		setDefaultUserPic() {
+			this.#isDefaultUserPicRemoved = false;
 			if (!this.getDefaultUserPic().parentNode) {
-				main_core.Dom.append(this.getDefaultUserPic(), this.getContainer().querySelector('svg'));
+				this.getContainer().querySelector('svg')?.append(this.getDefaultUserPic());
 			}
 			main_core.Dom.addClass(this.getContainer(), '--default-user-pic');
-			main_core.Dom.remove(this.getInitialsNode());
+			main_core.Dom.remove(this.node.initials);
 			this.node.initials = null;
 			return this;
 		}
 		removeDefaultUserPic() {
-			main_core.Dom.remove(this.getDefaultUserPic());
+			this.node.svgDefaultUserPic?.remove();
 			main_core.Dom.removeClass(this.getContainer(), '--default-user-pic');
 			this.node.svgDefaultUserPic = null;
+			this.#isDefaultUserPicRemoved = true;
 			return this;
+		}
+		hasBrandDefaultUserPic() {
+			return false;
+		}
+		#hideDefaultUserPic() {
+			main_core.Dom.removeClass(this.getContainer(), '--default-user-pic');
+			if (!this.hasBrandDefaultUserPic()) {
+				this.node.svgDefaultUserPic?.remove();
+			}
+		}
+		#showDefaultUserPic() {
+			if (this.#isDefaultUserPicRemoved) {
+				return;
+			}
+			const defaultUserPic = this.getDefaultUserPic();
+			if (main_core.Type.isDomNode(defaultUserPic) && !defaultUserPic.parentNode) {
+				this.getContainer().querySelector('svg')?.append(defaultUserPic);
+			}
+			main_core.Dom.addClass(this.getContainer(), '--default-user-pic');
 		}
 		setPic(url) {
 			this.setUserPic(url);
+			return this;
 		}
 		removePic() {
 			this.removeUserPic();
+			return this;
 		}
 		setUserPic(url) {
 			if (main_core.Type.isString(url) && url !== '') {
 				this.picPath = url;
+				this.userpicPath = url;
 				if (!this.getUserPicNode().parentNode) {
-					main_core.Dom.append(this.getUserPicNode(), this.getContainer().querySelector('svg'));
+					this.getContainer().querySelector('svg')?.append(this.getUserPicNode());
 				}
 				this.getUserPicNode().setAttributeNS('http://www.w3.org/1999/xlink', 'href', url);
-				main_core.Dom.removeClass(this.getContainer(), '--default-user-pic');
-				main_core.Dom.remove(this.getInitialsNode());
+				this.#hideDefaultUserPic();
+				main_core.Dom.remove(this.node.initials);
 				this.node.initials = null;
 			}
 			return this;
 		}
 		removeUserPic() {
-			main_core.Dom.remove(this.getUserPicNode());
+			this.node.svgUserPic?.remove();
 			this.picPath = null;
-			this.setInitials(main_core.Type.isStringFilled(this.initials) ? this.initials : this.#getInitialsFromTitle());
+			this.userpicPath = null;
+			this.#renderInitials();
 			main_core.Dom.style(this.getContainer(), '--ui-avatar-base-color-rgb', this.baseColor);
+			return this;
 		}
 		setSize(size) {
 			if (main_core.Type.isNumber(size) && size > 0) {
@@ -267,7 +347,8 @@ this.BX = this.BX || {};
 		}
 		renderTo(node) {
 			if (main_core.Type.isDomNode(node)) {
-				main_core.Dom.append(this.getContainer(), node);
+				node.append(this.getContainer());
+				return this.getContainer();
 			}
 			return null;
 		}
@@ -288,32 +369,14 @@ this.BX = this.BX || {};
 			return this.node.svgMask;
 		}
 		getDefaultUserPic() {
-			if (!this.node.svgDefaultUserPic) {
-				this.node.svgDefaultUserPic = this.getSvgElement('svg', {
-					width: 56,
-					height: 64,
-					viewBox: '0 0 28 32',
-					x: 23,
-					y: 20
-				});
-				this.node.svgDefaultUserPic.innerHTML = `
-				<path class="ui-avatar-default-path" d="M25.197 29.5091C26.5623 29.0513 27.3107 27.5994 27.0337 26.1625L26.6445 24.143C26.4489 22.8806 25.0093 21.4633 21.7893 20.6307C20.6983 20.3264 19.6613 19.8546 18.7152 19.232C18.5082 19.1138 18.5397 18.0214 18.5397 18.0214L17.5026 17.8636C17.5026 17.7749 17.4139 16.4649 17.4139 16.4649C18.6548 16.048 18.5271 13.5884 18.5271 13.5884C19.3151 14.0255 19.8283 12.0791 19.8283 12.0791C20.7604 9.37488 19.3642 9.53839 19.3642 9.53839C19.6085 7.88753 19.6085 6.20972 19.3642 4.55887C18.7435 -0.917471 9.39785 0.569216 10.506 2.35777C7.77463 1.85466 8.39788 8.06931 8.39788 8.06931L8.99031 9.67863C8.16916 10.2112 8.33041 10.8225 8.51054 11.5053C8.58564 11.7899 8.66401 12.087 8.67586 12.396C8.73309 13.9469 9.68211 13.6255 9.68211 13.6255C9.7406 16.1851 11.0028 16.5184 11.0028 16.5184C11.2399 18.1258 11.0921 17.8523 11.0921 17.8523L9.9689 17.9881C9.9841 18.3536 9.95432 18.7197 9.88022 19.078C9.2276 19.3688 8.82806 19.6003 8.43247 19.8294C8.0275 20.064 7.62666 20.2962 6.9627 20.5873C4.42693 21.6985 1.8838 22.3205 1.39387 24.2663C1.28119 24.7138 1.1185 25.4832 0.962095 26.2968C0.697567 27.673 1.44264 29.0328 2.74873 29.4755C5.93305 30.5548 9.46983 31.1912 13.2024 31.2728H14.843C18.5367 31.192 22.0386 30.5681 25.197 29.5091Z"/>
-			`;
-			}
+			this.node.svgDefaultUserPic ??= createDefaultUserPic(this, {
+				class: 'ui-avatar-default-path'
+			});
 			return this.node.svgDefaultUserPic;
 		}
 		getUserPicNode() {
-			if (!this.node.svgUserpic) {
-				this.node.svgUserpic = this.getSvgElement('image', {
-					height: 86,
-					width: 86,
-					x: 8,
-					y: 8,
-					mask: `url(#${this.getUnicId()}-${this.constructor.name})`,
-					preserveAspectRatio: 'xMidYMid slice'
-				});
-			}
-			return this.node.svgUserpic;
+			this.node.svgUserPic ??= createGuestUserPicNode(this);
+			return this.node.svgUserPic;
 		}
 		getContainer() {
 			if (!this.node.avatar) {
@@ -332,7 +395,11 @@ this.BX = this.BX || {};
 	}
 
 	class AvatarRoundCopilot extends AvatarRoundGuest {
-		setInitials() {}
+		renderInitialsText(_text) {
+		}
+		hasBrandDefaultUserPic() {
+			return true;
+		}
 		getDefaultUserPic() {
 			if (!this.node.svgDefaultUserPic) {
 				this.node.svgDefaultUserPic = this.getSvgElement('svg', {
@@ -343,34 +410,34 @@ this.BX = this.BX || {};
 					y: 8
 				});
 				this.node.svgDefaultUserPic.innerHTML = `
-				<mask id="mask0_37169_151806" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="86" height="86">
+				<mask id="mask0_37169_151806-${this.getUnicId()}" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="86" height="86">
 					<circle cx="43" cy="43" r="42.5" fill="#D9D9D9"/>
 				</mask>
-				<g mask="url(#mask0_37169_151806)">
-					<g clip-path="url(#clip0_37169_151806)">
-						<rect width="86" height="86" fill="url(#paint0_linear_37169_151806)"/>
-						<g filter="url(#filter0_f_37169_151806)">
-							<path d="M7.29559 61.0024C7.29559 74.5261 12.0511 80.6392 19.8616 86H86V7.73433C86 2.71761 84.411 -3.30594 82.0987 2.65204C74.2152 16.6238 67.8963 19.0601 59.1554 24.7426C50.4145 30.4251 7.29559 32.6619 7.29559 61.0024Z" fill="url(#paint1_linear_37169_151806)"/>
+				<g mask="url(#mask0_37169_151806-${this.getUnicId()})">
+					<g clip-path="url(#clip0_37169_151806-${this.getUnicId()})">
+						<rect width="86" height="86" fill="url(#paint0_linear_37169_151806-${this.getUnicId()})"/>
+						<g filter="url(#filter0_f_37169_151806-${this.getUnicId()})">
+							<path d="M7.29559 61.0024C7.29559 74.5261 12.0511 80.6392 19.8616 86H86V7.73433C86 2.71761 84.411 -3.30594 82.0987 2.65204C74.2152 16.6238 67.8963 19.0601 59.1554 24.7426C50.4145 30.4251 7.29559 32.6619 7.29559 61.0024Z" fill="url(#paint1_linear_37169_151806-${this.getUnicId()})"/>
 						</g>
 						<path fill-rule="evenodd" clip-rule="evenodd" d="M43.003 57.102C50.7377 57.102 57.0079 50.7916 57.0079 43.0074C57.0079 35.2232 50.7377 28.9129 43.003 28.9129C35.2683 28.9129 28.9981 35.2232 28.9981 43.0074C28.9981 50.7916 35.2683 57.102 43.003 57.102ZM40.7646 32.4541C40.6384 32.1107 40.1558 32.1107 40.0296 32.4541L38.6355 36.2456C38.2386 37.3251 37.393 38.1761 36.3204 38.5755L32.553 39.9786C32.2118 40.1056 32.2118 40.5912 32.553 40.7182L36.3204 42.1213C37.393 42.5207 38.2386 43.3717 38.6355 44.4512L40.0296 48.2427C40.1558 48.5861 40.6384 48.5861 40.7646 48.2427L42.1587 44.4512C42.5556 43.3717 43.4012 42.5207 44.4738 42.1213L48.2412 40.7182C48.5824 40.5912 48.5824 40.1056 48.2412 39.9786L44.4738 38.5755C43.4012 38.1761 42.5556 37.3251 42.1587 36.2456L40.7646 32.4541ZM48.7681 43.4107C48.6952 43.2124 48.4164 43.2124 48.3435 43.4107L47.538 45.6015C47.3086 46.2252 46.82 46.717 46.2003 46.9477L44.0234 47.7584C43.8263 47.8318 43.8263 48.1124 44.0234 48.1858L46.2003 48.9965C46.82 49.2273 47.3086 49.719 47.538 50.3427L48.3435 52.5335C48.4164 52.7319 48.6952 52.7319 48.7681 52.5335L49.5736 50.3427C49.803 49.719 50.2916 49.2273 50.9113 48.9965L53.0882 48.1858C53.2853 48.1124 53.2853 47.8318 53.0882 47.7584L50.9113 46.9477C50.2916 46.717 49.803 46.2252 49.5736 45.6015L48.7681 43.4107Z" fill="white"/>
 						<path d="M63.1545 43.863C64.5305 43.923 65.6125 45.0982 65.4047 46.4685C63.7447 57.4186 54.3471 65.8076 43.0027 65.8076C30.4866 65.8076 20.3403 55.5963 20.3403 43.0001C20.3403 30.4039 30.4866 20.1926 43.0027 20.1926C48.9652 20.1926 54.3899 22.51 58.4361 26.2987C59.4465 27.2449 59.3211 28.8449 58.2754 29.7515C57.2309 30.6569 55.665 30.5236 54.6272 29.6104C51.5202 26.8765 47.4535 25.2201 43.0022 25.2201C33.2437 25.2201 25.3329 33.1815 25.3329 43.0025C25.3329 52.8235 33.2437 60.7849 43.0022 60.7849C51.6574 60.7849 58.8591 54.522 60.377 46.2536C60.6277 44.8875 61.7754 43.8028 63.1545 43.863Z" fill="white"/>
 					</g>
 				</g>
 				<defs>
-					<filter id="filter0_f_37169_151806" x="6.28383" y="-0.837937" width="80.7279" height="87.8497" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+					<filter id="filter0_f_37169_151806-${this.getUnicId()}" x="6.28383" y="-0.837937" width="80.7279" height="87.8497" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
 						<feFlood flood-opacity="0" result="BackgroundImageFix"/>
 						<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
 						<feGaussianBlur stdDeviation="0.505882" result="effect1_foregroundBlur_37169_151806"/>
 					</filter>
-					<linearGradient id="paint0_linear_37169_151806" x1="49.5996" y1="0.681138" x2="34.8518" y2="86.4028" gradientUnits="userSpaceOnUse">
+					<linearGradient id="paint0_linear_37169_151806-${this.getUnicId()}" x1="49.5996" y1="0.681138" x2="34.8518" y2="86.4028" gradientUnits="userSpaceOnUse">
 						<stop stop-color="#E574F3"/>
 						<stop offset="1" stop-color="#6D55EB"/>
 					</linearGradient>
-					<linearGradient id="paint1_linear_37169_151806" x1="83.7262" y1="13.236" x2="32.6935" y2="83.15" gradientUnits="userSpaceOnUse">
+					<linearGradient id="paint1_linear_37169_151806-${this.getUnicId()}" x1="83.7262" y1="13.236" x2="32.6935" y2="83.15" gradientUnits="userSpaceOnUse">
 						<stop stop-color="#E778E6"/>
 						<stop offset="0.945" stop-color="#9B72F9"/>
 					</linearGradient>
-					<clipPath id="clip0_37169_151806">
+					<clipPath id="clip0_37169_151806-${this.getUnicId()}">
 						<rect width="86" height="86" fill="white"/>
 					</clipPath>
 				</defs>
@@ -395,6 +462,9 @@ this.BX = this.BX || {};
 	}
 
 	class AvatarRoundBitrixGpt extends AvatarRoundGuest {
+		hasBrandDefaultUserPic() {
+			return true;
+		}
 		getDefaultUserPic() {
 			if (!this.node.svgDefaultUserPic) {
 				this.node.svgDefaultUserPic = this.getSvgElement('svg', {
@@ -452,6 +522,9 @@ this.BX = this.BX || {};
 	}
 
 	class AvatarRoundMarta extends AvatarRoundGuest {
+		hasBrandDefaultUserPic() {
+			return true;
+		}
 		getDefaultUserPic() {
 			if (!this.node.svgDefaultUserPic) {
 				this.node.svgDefaultUserPic = this.getSvgElement('svg', {
@@ -462,32 +535,32 @@ this.BX = this.BX || {};
 					y: 8
 				});
 				this.node.svgDefaultUserPic.innerHTML = `
-				<mask id="mask0_37739_286983" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="86" height="86">
+				<mask id="mask0_37739_286983-${this.getUnicId()}" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="86" height="86">
 					<circle cx="43.0045" cy="43" r="42.5" fill="#D9D9D9"/>
 				</mask>
-				<g mask="url(#mask0_37739_286983)">
-					<g clip-path="url(#clip0_37739_286983)">
-						<rect width="86" height="86" transform="translate(0.0045166)" fill="url(#paint0_linear_37739_286983)"/>
-						<g opacity="0.2" filter="url(#filter0_f_37739_286983)">
-							<path d="M52.0017 76.8239C64.0812 80.2656 70.5411 77.8538 76.9714 72.7017L90.876 17.5222L20.969 -2.3958C16.488 -3.67252 10.7737 -3.8797 15.6093 -0.434309C26.4315 9.6986 27.2791 15.5905 30.5171 24.3292C33.7551 33.068 26.688 69.6115 52.0017 76.8239Z" fill="url(#paint1_linear_37739_286983)"/>
+				<g mask="url(#mask0_37739_286983-${this.getUnicId()})">
+					<g clip-path="url(#clip0_37739_286983-${this.getUnicId()})">
+						<rect width="86" height="86" transform="translate(0.0045166)" fill="url(#paint0_linear_37739_286983-${this.getUnicId()})"/>
+						<g opacity="0.2" filter="url(#filter0_f_37739_286983-${this.getUnicId()})">
+							<path d="M52.0017 76.8239C64.0812 80.2656 70.5411 77.8538 76.9714 72.7017L90.876 17.5222L20.969 -2.3958C16.488 -3.67252 10.7737 -3.8797 15.6093 -0.434309C26.4315 9.6986 27.2791 15.5905 30.5171 24.3292C33.7551 33.068 26.688 69.6115 52.0017 76.8239Z" fill="url(#paint1_linear_37739_286983-${this.getUnicId()})"/>
 						</g>
 					</g>
 				</g>
 				<defs>
-					<filter id="filter0_f_37739_286983" x="11.7443" y="-5.2728" width="81.1553" height="85.7282" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+					<filter id="filter0_f_37739_286983-${this.getUnicId()}" x="11.7443" y="-5.2728" width="81.1553" height="85.7282" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
 						<feFlood flood-opacity="0" result="BackgroundImageFix"/>
 						<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
 						<feGaussianBlur stdDeviation="1.01176" result="effect1_foregroundBlur_37739_286983"/>
 					</filter>
-					<linearGradient id="paint0_linear_37739_286983" x1="43" y1="0" x2="43" y2="86" gradientUnits="userSpaceOnUse">
+					<linearGradient id="paint0_linear_37739_286983-${this.getUnicId()}" x1="43" y1="0" x2="43" y2="86" gradientUnits="userSpaceOnUse">
 						<stop stop-color="#50C2FF"/>
 						<stop offset="1" stop-color="#0277FE"/>
 					</linearGradient>
-					<linearGradient id="paint1_linear_37739_286983" x1="32.0175" y1="27.0845" x2="70.4547" y2="44.9651" gradientUnits="userSpaceOnUse">
+					<linearGradient id="paint1_linear_37739_286983-${this.getUnicId()}" x1="32.0175" y1="27.0845" x2="70.4547" y2="44.9651" gradientUnits="userSpaceOnUse">
 						<stop stop-color="#7BFEC3"/>
 						<stop offset="0.945" stop-color="#44A5FC"/>
 					</linearGradient>
-					<clipPath id="clip0_37739_286983">
+					<clipPath id="clip0_37739_286983-${this.getUnicId()}">
 						<rect width="86" height="86" fill="white" transform="translate(0.0045166)"/>
 					</clipPath>
 				</defs>
@@ -556,17 +629,6 @@ this.BX = this.BX || {};
 	}
 
 	class AvatarHexagon extends AvatarBase {
-		getUserPicNode() {
-			if (!this.node.svgUserpic) {
-				this.node.svgUserpic = this.getSvgElement('image', {
-					height: 102,
-					width: 102,
-					mask: `url(#${this.getUnicId()}-${this.constructor.name})`,
-					preserveAspectRatio: 'xMidYMid slice'
-				});
-			}
-			return this.node.svgUserpic;
-		}
 		getMaskNode() {
 			if (!this.node.svgMask) {
 				this.node.svgMask = this.getSvgElement('path', {
@@ -592,31 +654,13 @@ this.BX = this.BX || {};
 
 	class AvatarHexagonGuest extends AvatarBase {
 		getUserPicNode() {
-			if (!this.node.svgUserpic) {
-				this.node.svgUserpic = this.getSvgElement('image', {
-					height: 86,
-					width: 86,
-					x: 8,
-					y: 8,
-					mask: `url(#${this.getUnicId()}-${this.constructor.name})`,
-					preserveAspectRatio: 'xMidYMid slice'
-				});
-			}
-			return this.node.svgUserpic;
+			this.node.svgUserPic ??= createGuestUserPicNode(this);
+			return this.node.svgUserPic;
 		}
 		getDefaultUserPic() {
-			if (!this.node.svgDefaultUserPic) {
-				this.node.svgDefaultUserPic = this.getSvgElement('svg', {
-					width: 56,
-					height: 64,
-					viewBox: '0 0 28 32',
-					x: 23,
-					y: 20
-				});
-				this.node.svgDefaultUserPic.innerHTML = `
-				<path class="ui-avatar-default-path" d="M25.197 29.5091C26.5623 29.0513 27.3107 27.5994 27.0337 26.1625L26.6445 24.143C26.4489 22.8806 25.0093 21.4633 21.7893 20.6307C20.6983 20.3264 19.6613 19.8546 18.7152 19.232C18.5082 19.1138 18.5397 18.0214 18.5397 18.0214L17.5026 17.8636C17.5026 17.7749 17.4139 16.4649 17.4139 16.4649C18.6548 16.048 18.5271 13.5884 18.5271 13.5884C19.3151 14.0255 19.8283 12.0791 19.8283 12.0791C20.7604 9.37488 19.3642 9.53839 19.3642 9.53839C19.6085 7.88753 19.6085 6.20972 19.3642 4.55887C18.7435 -0.917471 9.39785 0.569216 10.506 2.35777C7.77463 1.85466 8.39788 8.06931 8.39788 8.06931L8.99031 9.67863C8.16916 10.2112 8.33041 10.8225 8.51054 11.5053C8.58564 11.7899 8.66401 12.087 8.67586 12.396C8.73309 13.9469 9.68211 13.6255 9.68211 13.6255C9.7406 16.1851 11.0028 16.5184 11.0028 16.5184C11.2399 18.1258 11.0921 17.8523 11.0921 17.8523L9.9689 17.9881C9.9841 18.3536 9.95432 18.7197 9.88022 19.078C9.2276 19.3688 8.82806 19.6003 8.43247 19.8294C8.0275 20.064 7.62666 20.2962 6.9627 20.5873C4.42693 21.6985 1.8838 22.3205 1.39387 24.2663C1.28119 24.7138 1.1185 25.4832 0.962095 26.2968C0.697567 27.673 1.44264 29.0328 2.74873 29.4755C5.93305 30.5548 9.46983 31.1912 13.2024 31.2728H14.843C18.5367 31.192 22.0386 30.5681 25.197 29.5091Z"/>
-			`;
-			}
+			this.node.svgDefaultUserPic ??= createDefaultUserPic(this, {
+				class: 'ui-avatar-default-path'
+			});
 			return this.node.svgDefaultUserPic;
 		}
 		getMaskNode() {
@@ -717,32 +761,14 @@ this.BX = this.BX || {};
 			return this.node.svgMask;
 		}
 		getDefaultUserPic() {
-			if (!this.node.svgDefaultUserPic) {
-				this.node.svgDefaultUserPic = this.getSvgElement('svg', {
-					width: 56,
-					height: 64,
-					viewBox: '0 0 28 32',
-					x: 23,
-					y: 20
-				});
-				this.node.svgDefaultUserPic.innerHTML = `
-				<path class="ui-avatar-default-path" d="M25.197 29.5091C26.5623 29.0513 27.3107 27.5994 27.0337 26.1625L26.6445 24.143C26.4489 22.8806 25.0093 21.4633 21.7893 20.6307C20.6983 20.3264 19.6613 19.8546 18.7152 19.232C18.5082 19.1138 18.5397 18.0214 18.5397 18.0214L17.5026 17.8636C17.5026 17.7749 17.4139 16.4649 17.4139 16.4649C18.6548 16.048 18.5271 13.5884 18.5271 13.5884C19.3151 14.0255 19.8283 12.0791 19.8283 12.0791C20.7604 9.37488 19.3642 9.53839 19.3642 9.53839C19.6085 7.88753 19.6085 6.20972 19.3642 4.55887C18.7435 -0.917471 9.39785 0.569216 10.506 2.35777C7.77463 1.85466 8.39788 8.06931 8.39788 8.06931L8.99031 9.67863C8.16916 10.2112 8.33041 10.8225 8.51054 11.5053C8.58564 11.7899 8.66401 12.087 8.67586 12.396C8.73309 13.9469 9.68211 13.6255 9.68211 13.6255C9.7406 16.1851 11.0028 16.5184 11.0028 16.5184C11.2399 18.1258 11.0921 17.8523 11.0921 17.8523L9.9689 17.9881C9.9841 18.3536 9.95432 18.7197 9.88022 19.078C9.2276 19.3688 8.82806 19.6003 8.43247 19.8294C8.0275 20.064 7.62666 20.2962 6.9627 20.5873C4.42693 21.6985 1.8838 22.3205 1.39387 24.2663C1.28119 24.7138 1.1185 25.4832 0.962095 26.2968C0.697567 27.673 1.44264 29.0328 2.74873 29.4755C5.93305 30.5548 9.46983 31.1912 13.2024 31.2728H14.843C18.5367 31.192 22.0386 30.5681 25.197 29.5091Z"/>
-			`;
-			}
+			this.node.svgDefaultUserPic ??= createDefaultUserPic(this, {
+				class: 'ui-avatar-default-path'
+			});
 			return this.node.svgDefaultUserPic;
 		}
 		getUserPicNode() {
-			if (!this.node.svgUserpic) {
-				this.node.svgUserpic = this.getSvgElement('image', {
-					height: 86,
-					width: 86,
-					x: 8,
-					y: 8,
-					mask: `url(#${this.getUnicId()}-${this.constructor.name})`,
-					preserveAspectRatio: 'xMidYMid slice'
-				});
-			}
-			return this.node.svgUserpic;
+			this.node.svgUserPic ??= createGuestUserPicNode(this);
+			return this.node.svgUserPic;
 		}
 		getContainer() {
 			if (!this.node.avatar) {
@@ -783,7 +809,6 @@ this.BX = this.BX || {};
 				this.node.avatar = main_core.Tag.render`
 				<div class="ui-avatar --square --accent">
 					<svg viewBox="0 0 102 102">
-						
 						<path class="ui-avatar-border-inner" d="M12 0C5.37258 0 0 5.37258 0 12V90C0 96.6274 5.37258 102 12 102H90C96.6274 102 102 96.6274 102 90V12C102 5.37258 96.6274 0 90 0H12Z"/>
 						<path class="ui-avatar-border" fill="url(#ui-avatar-gradient-accent-${this.getUnicId()})"  d="M90 3.74H12C7.43813 3.74 3.74 7.43813 3.74 12V90C3.74 94.5619 7.43813 98.26 12 98.26H90C94.5619 98.26 98.26 94.5619 98.26 90V12C98.26 7.43813 94.5619 3.74 90 3.74ZM12 0C5.37258 0 0 5.37258 0 12V90C0 96.6274 5.37258 102 12 102H90C96.6274 102 102 96.6274 102 90V12C102 5.37258 96.6274 0 90 0H12Z"/>
 						<path class="ui-avatar-base" d="M8.47241 14.4724C8.47241 11.1587 11.1587 8.47241 14.4724 8.47241H87.4724C90.7861 8.47241 93.4724 11.1587 93.4724 14.4724V87.4724C93.4724 90.7861 90.7861 93.4724 87.4724 93.4724H14.4724C11.1587 93.4724 8.47241 90.7861 8.47241 87.4724V14.4724Z"/>
@@ -806,31 +831,13 @@ this.BX = this.BX || {};
 			};
 		}
 		getUserPicNode() {
-			if (!this.node.svgUserpic) {
-				this.node.svgUserpic = this.getSvgElement('image', {
-					height: 86,
-					width: 86,
-					x: 8,
-					y: 8,
-					mask: `url(#${this.getUnicId()}-${this.constructor.name})`,
-					preserveAspectRatio: 'xMidYMid slice'
-				});
-			}
-			return this.node.svgUserpic;
+			this.node.svgUserPic ??= createGuestUserPicNode(this);
+			return this.node.svgUserPic;
 		}
 		getDefaultUserPic() {
-			if (!this.node.svgDefaultUserPic) {
-				this.node.svgDefaultUserPic = this.getSvgElement('svg', {
-					width: 56,
-					height: 64,
-					viewBox: '0 0 28 32',
-					x: 23,
-					y: 20
-				});
-				this.node.svgDefaultUserPic.innerHTML = `
-				<path class="ui-avatar-default-path" d="M25.197 29.5091C26.5623 29.0513 27.3107 27.5994 27.0337 26.1625L26.6445 24.143C26.4489 22.8806 25.0093 21.4633 21.7893 20.6307C20.6983 20.3264 19.6613 19.8546 18.7152 19.232C18.5082 19.1138 18.5397 18.0214 18.5397 18.0214L17.5026 17.8636C17.5026 17.7749 17.4139 16.4649 17.4139 16.4649C18.6548 16.048 18.5271 13.5884 18.5271 13.5884C19.3151 14.0255 19.8283 12.0791 19.8283 12.0791C20.7604 9.37488 19.3642 9.53839 19.3642 9.53839C19.6085 7.88753 19.6085 6.20972 19.3642 4.55887C18.7435 -0.917471 9.39785 0.569216 10.506 2.35777C7.77463 1.85466 8.39788 8.06931 8.39788 8.06931L8.99031 9.67863C8.16916 10.2112 8.33041 10.8225 8.51054 11.5053C8.58564 11.7899 8.66401 12.087 8.67586 12.396C8.73309 13.9469 9.68211 13.6255 9.68211 13.6255C9.7406 16.1851 11.0028 16.5184 11.0028 16.5184C11.2399 18.1258 11.0921 17.8523 11.0921 17.8523L9.9689 17.9881C9.9841 18.3536 9.95432 18.7197 9.88022 19.078C9.2276 19.3688 8.82806 19.6003 8.43247 19.8294C8.0275 20.064 7.62666 20.2962 6.9627 20.5873C4.42693 21.6985 1.8838 22.3205 1.39387 24.2663C1.28119 24.7138 1.1185 25.4832 0.962095 26.2968C0.697567 27.673 1.44264 29.0328 2.74873 29.4755C5.93305 30.5548 9.46983 31.1912 13.2024 31.2728H14.843C18.5367 31.192 22.0386 30.5681 25.197 29.5091Z"/>
-			`;
-			}
+			this.node.svgDefaultUserPic ??= createDefaultUserPic(this, {
+				class: 'ui-avatar-default-path'
+			});
 			return this.node.svgDefaultUserPic;
 		}
 		getMaskNode() {

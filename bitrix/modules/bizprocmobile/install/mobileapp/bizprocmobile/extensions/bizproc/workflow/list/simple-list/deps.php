@@ -7,7 +7,7 @@ return [
 	],
 	'extensions' => [
 		'apptheme',
-		'alert',
+		'error',
 		'event-emitter',
 		'loc',
 		'type',
@@ -19,6 +19,7 @@ return [
 
 		'layout/pure-component',
 		'layout/ui/simple-list',
+		'layout/ui/simple-list/items',
 		'layout/ui/simple-list/items/base',
 		'layout/ui/bottom-toolbar',
 		'layout/ui/friendly-date',

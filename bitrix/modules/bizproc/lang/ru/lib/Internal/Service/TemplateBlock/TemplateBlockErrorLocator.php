@@ -1,0 +1,2 @@
+<?php
+$MESS['BIZPROC_TEMPLATE_BLOCK_ERROR_PREFIX'] = 'Блок «#USAGE#» → «#INNER#»: ';

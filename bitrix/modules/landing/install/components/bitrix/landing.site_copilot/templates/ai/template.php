@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true)
 use Bitrix\Landing\Copilot\Services\NameService;
 use Bitrix\Landing\Manager;
 use Bitrix\Landing\Metrika\EditorOpenEventResolver;
+use Bitrix\Main\Loader;
 use Bitrix\Main\Page\Asset;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\UI\Extension;
@@ -14,8 +15,36 @@ use Bitrix\Main\Web\Json;
 
 Loc::loadMessages(__FILE__);
 
+if ($arResult['AI_SITE_TEMPORARILY_UNAVAILABLE'] ?? false)
+{
+	Extension::load(['ui.alerts', 'ui.buttons']);
+	$retryUri = \Bitrix\Main\Context::getCurrent()->getRequest()->getRequestUri();
+	?>
+	<div class="ui-alert ui-alert-warning" role="alert" data-testid="landing-ai-site-temporarily-unavailable">
+		<span class="ui-alert-message"><?= htmlspecialcharsbx(
+			Loc::getMessage('LANDING_COPILOT_AI_SITE_TEMPORARILY_UNAVAILABLE'),
+		) ?></span>
+	</div>
+	<a class="ui-btn ui-btn-primary" href="<?= htmlspecialcharsbx($retryUri) ?>">
+		<?= htmlspecialcharsbx(Loc::getMessage('LANDING_COPILOT_AI_SITE_RETRY')) ?>
+	</a>
+	<?php
+	return;
+}
+
 $aiSiteTriggerBindingId = (int)($arResult['AI_SITE_BINDING_ID'] ?? 0);
+$aiSiteTriggerEntityId = (string)($arResult['AI_SITE_TRIGGER_ENTITY_ID'] ?? '');
+if ($aiSiteTriggerEntityId === '' && $aiSiteTriggerBindingId > 0)
+{
+	$aiSiteTriggerEntityId = (string)$aiSiteTriggerBindingId;
+}
+// the chat key of the row: the bare binding id, or the binding id with the generation suffix
+if (!preg_match('/^\d+(?::markup)?$/D', $aiSiteTriggerEntityId))
+{
+	$aiSiteTriggerEntityId = '';
+}
 $aiSiteTriggerCode = (string)($arResult['AI_SITE_TRIGGER_CODE'] ?? '');
+$aiSiteHandoffUrlParam = (string)($arResult['AI_SITE_HANDOFF_URL_PARAM'] ?? '');
 $aiSiteTriggerContext = $arResult['AI_SITE_TRIGGER_CONTEXT'] ?? [];
 if (!is_array($aiSiteTriggerContext))
 {
@@ -23,15 +52,19 @@ if (!is_array($aiSiteTriggerContext))
 }
 $aiSiteTriggerEnabled = ($arResult['AI_SITE_TRIGGER_ENABLED'] ?? false) === true
 	&& $aiSiteTriggerBindingId > 0
+	&& $aiSiteTriggerEntityId !== ''
 	&& $aiSiteTriggerCode !== ''
 ;
 $isAiAssistantChatExpandable = $aiSiteTriggerEnabled;
+$isAiAssistantAvatarAvailable = Loader::includeModule('aiassistant');
 $isAiAssistantToggleDisabled = !$isAiAssistantChatExpandable;
 $aiAssistantChatColumnId = 'landing-site-copilot-ai-chat-column';
 $aiAssistantPanelClass = 'landing-site-copilot-ai landing-ai-assistant-panel';
+$aiAssistantToggleText = Loc::getMessage('LANDING_COPILOT_AI_CHAT_TOGGLE_CLOSE');
 if (!$isAiAssistantChatExpandable)
 {
 	$aiAssistantPanelClass .= ' landing-ai-assistant-panel--chat-minimized';
+	$aiAssistantToggleText = Loc::getMessage('LANDING_COPILOT_AI_CHAT_TOGGLE_OPEN');
 }
 
 $extensions = [
@@ -45,6 +78,10 @@ $extensions = [
 	'ui.a11y',
 	'intranet.sidepanel.bindings',
 ];
+if ($isAiAssistantAvatarAvailable)
+{
+	$extensions[] = 'aiassistant.marta';
+}
 if ($aiSiteTriggerEnabled)
 {
 	$extensions[] = 'landing.aiassistant.widgetpanel';
@@ -53,7 +90,11 @@ if ($aiSiteTriggerEnabled)
 
 Extension::load($extensions);
 
-Manager::setPageTitle(NameService::replaceCopilotName(Loc::getMessage('LANDING_SITE_PAGE_TITLE')));
+$pageTitle = NameService::isAgentRenamed()
+	? Loc::getMessage('LANDING_SITE_PAGE_TITLE_AGENT')
+	: NameService::replaceCopilotName(Loc::getMessage('LANDING_SITE_PAGE_TITLE'), useAgentName: true)
+;
+Manager::setPageTitle($pageTitle);
 
 $APPLICATION->SetAdditionalCSS($templateFolder . '/style.css');
 $aiAssistantDialogId = (string)($arResult['AI_ASSISTANT_DIALOG_ID'] ?? '');
@@ -68,6 +109,7 @@ $aiSiteTriggerOptions = Json::encode([
 	'enabled' => $aiSiteTriggerEnabled,
 	'triggerCode' => $aiSiteTriggerCode,
 	'bindingId' => $aiSiteTriggerBindingId,
+	'entityId' => $aiSiteTriggerEntityId,
 	'triggerContext' => $aiSiteTriggerContext,
 ]);
 $landingViewUrlTemplate = Json::encode(
@@ -91,7 +133,9 @@ $placeholderA11yMessages = Json::encode([
 ]);
 $topPanelExitHint = htmlspecialcharsbx(Loc::getMessage('LANDING_COPILOT_AI_TOP_PANEL_EXIT_HINT'));
 $initialPlaceholderMessage = htmlspecialcharsbx(Loc::getMessage('LANDING_COPILOT_AI_SITE_INITIAL_PLACEHOLDER'));
-$initialPlaceholderCopilotName = htmlspecialcharsbx(NameService::getCopilotName() ?? '#COPILOT_NAME#');
+$initialPlaceholderCopilotName = htmlspecialcharsbx(
+	NameService::getCopilotName(useAgentName: true) ?? '#COPILOT_NAME#',
+);
 $initialPlaceholderText = str_replace(
 	'#COPILOT_NAME#',
 	'<span class="landing-site-copilot-ai-placeholder-initial-text-name">' . $initialPlaceholderCopilotName . '</span>',
@@ -181,8 +225,16 @@ foreach ($cssFiles as $cssFile) {
 						aria-expanded="<?= $isAiAssistantChatExpandable ? 'true' : 'false' ?>"
 						<?= $isAiAssistantChatExpandable ? 'aria-controls="' . $aiAssistantChatColumnId . '"' : '' ?>
 						<?= $isAiAssistantToggleDisabled ? 'disabled' : '' ?>
+						aria-label="<?= htmlspecialcharsbx($aiAssistantToggleText) ?>"
+						title="<?= htmlspecialcharsbx($aiAssistantToggleText) ?>"
 					>
-						<?= Loc::getMessage('LANDING_COPILOT_AI_CHAT_TOGGLE_CLOSE') ?>
+						<?php if ($isAiAssistantAvatarAvailable): ?>
+							<span class="landing-ai-assistant-panel__toggle-avatar" aria-hidden="true">
+								<span class="aiassistant-marta__avatar-wrapper --bitrixgpt">
+									<span class="aiassistant-marta__avatar"></span>
+								</span>
+							</span>
+						<?php endif; ?>
 					</button>
 				</div>
 			</div>
@@ -313,18 +365,33 @@ foreach ($cssFiles as $cssFile) {
 				imApplicationData: <?= $imApplicationData ?>,
 				initialPrompt: <?= $initialPrompt ?>,
 				autoSendInitialPrompt: true,
+				<?php if ($aiSiteHandoffUrlParam !== ''): ?>
+				handoffUrlParam: <?= Json::encode($aiSiteHandoffUrlParam) ?>,
+				<?php endif; ?>
+				handoffUrlParams: <?= Json::encode(array_values($arResult['AI_SITE_HANDOFF_URL_PARAMS'] ?? [])) ?>,
 				openText: '<?= CUtil::JSEscape(Loc::getMessage('LANDING_COPILOT_AI_CHAT_TOGGLE_OPEN')) ?>',
 				closeText: '<?= CUtil::JSEscape(Loc::getMessage('LANDING_COPILOT_AI_CHAT_TOGGLE_CLOSE')) ?>',
 				logPrefix: 'Landing panel: site copilot',
 			}).init();
 		<?php endif; ?>
 
-		let generationId = null;
+		const generationObservers = new Map();
+		const pendingCreateStates = new Map();
 		let activePlaceholderGenerationId = null;
+		let latestGenerationId = 0;
 		const finishedPlaceholderGenerationIds = new Set();
 		// The pull stream may deliver the same command more than once, and a finish may follow an
 		// error of the same generation, so only the handoff to the editor is kept to a single run.
 		const editorHandoffGenerationIds = new Set();
+		const siteBindingId = <?= $aiSiteTriggerBindingId ?>;
+		const restoredGenerationId = <?= (int)($arResult['AI_SITE_GENERATION_ID'] ?? 0) ?>;
+		const draftParam = <?= Json::encode(SiteCopilotComponent::DRAFT_URL_PARAM) ?>;
+		const tabUrl = new URL(window.location.href);
+		if (siteBindingId > 0 && tabUrl.searchParams.get(draftParam) !== String(siteBindingId))
+		{
+			tabUrl.searchParams.set(draftParam, String(siteBindingId));
+			window.history.replaceState(window.history.state, '', tabUrl);
+		}
 		const landingViewUrlTemplate = <?= $landingViewUrlTemplate ?>;
 		// The editor tells apart an opening made right after the generation by this address param.
 		// It only picks the sub-section of the opening event and is wiped from the address there.
@@ -343,7 +410,7 @@ foreach ($cssFiles as $cssFile) {
 			window.landingSiteCopilotAiPlaceholderAnimation?.hide();
 		};
 
-		const redirectToEditor = (siteId, landingId, generationId) => {
+		const redirectToEditor = (siteId, landingId, generationId, signedEditorUrl) => {
 			siteId = parseInt(siteId, 10) || 0;
 			landingId = parseInt(landingId, 10) || 0;
 			generationId = parseInt(generationId, 10) || 0;
@@ -358,23 +425,29 @@ foreach ($cssFiles as $cssFile) {
 					.replace('#site_show#', siteId)
 					.replace('#landing_edit#', landingId)
 				;
-				const editorUrl = new URL(editorPath, window.location.origin);
+				const editorUrl = new URL(signedEditorUrl || editorPath, window.location.origin);
 				editorUrl.searchParams.set(editorFromGeneratorParam, editorFromGeneratorParamValue);
 
 				window.location.href = `${editorUrl.pathname}${editorUrl.search}${editorUrl.hash}`;
 			}
 		};
 
-		const observeGeneration = (nextGenerationId) => {
+		const observeGeneration = (nextGenerationId, error = null) => {
 			nextGenerationId = parseInt(nextGenerationId, 10) || 0;
-			if (nextGenerationId <= 0 || generationId === nextGenerationId)
+			if (
+				nextGenerationId <= 0
+				|| generationObservers.has(nextGenerationId)
+				|| finishedPlaceholderGenerationIds.has(nextGenerationId)
+			)
 			{
 				return;
 			}
 
-			generationId = nextGenerationId;
-			const observer = new BX.Landing.Copilot.GenerationObserver(generationId);
-			observer.observe();
+			const observer = new BX.Landing.Copilot.GenerationObserver(nextGenerationId, {
+				onCompanyQuotaError: ({generationId}) => handleGenerationError({ params: {generationId} }),
+			});
+			generationObservers.set(nextGenerationId, observer);
+			observer.observe(error);
 		};
 
 		const requestGenerationState = (requestedGenerationId) => {
@@ -388,11 +461,24 @@ foreach ($cssFiles as $cssFile) {
 				data: {
 					payload: {
 						generationId: requestedGenerationId,
+						bindingId: siteBindingId,
 					},
 				},
 			}).then((response) => {
-				return response?.data ?? null;
+				const state = response?.data;
+				return state?.success === true && Number(state.bindingId) === siteBindingId ? state : null;
 			}).catch(() => null);
+		};
+
+		const requestLegacyCreateState = (generationId) => {
+			if (!pendingCreateStates.has(generationId))
+			{
+				const request = requestGenerationState(generationId);
+				pendingCreateStates.set(generationId, request);
+				request.then(() => pendingCreateStates.delete(generationId));
+			}
+
+			return pendingCreateStates.get(generationId);
 		};
 
 		// The live announcer writes into the region a frame later, so the page has to outlive the
@@ -406,7 +492,6 @@ foreach ($cssFiles as $cssFile) {
 				return;
 			}
 
-			observeGeneration(stateGenerationId);
 			if (state.finished === true)
 			{
 				finishedPlaceholderGenerationIds.add(stateGenerationId);
@@ -426,27 +511,40 @@ foreach ($cssFiles as $cssFile) {
 					redirectToEditor(
 						state.siteId,
 						state.landingId,
-						stateGenerationId
+						stateGenerationId,
+						state.editorUrl,
 					);
 				}, readinessAnnouncementDeliveryDelay);
 			}
 		};
 
-		const handleGenerationCreate = (eventGenerationId) => {
+		const handleGenerationCreate = (eventGenerationId, stateRequest) => {
 			eventGenerationId = parseInt(eventGenerationId, 10) || 0;
-			if (eventGenerationId <= 0)
+			if (eventGenerationId <= 0 || eventGenerationId < latestGenerationId)
 			{
 				return;
 			}
 
-			observeGeneration(eventGenerationId);
-			requestGenerationState(eventGenerationId).then((state) => {
-				const stateGenerationId = parseInt(state?.generationId, 10) || 0;
+			latestGenerationId = eventGenerationId;
+			stateRequest.then((state) => {
+				if (latestGenerationId !== eventGenerationId)
+				{
+					return;
+				}
+				if (state?.error === true)
+				{
+					handleGenerationError({ params: { generationId: eventGenerationId } }, state.companyQuotaError);
+					return;
+				}
+				if (state?.finished === true || finishedPlaceholderGenerationIds.has(eventGenerationId))
+				{
+					return;
+				}
+
+				observeGeneration(eventGenerationId, state?.companyQuotaError);
 				if (
-					stateGenerationId !== eventGenerationId
+					Number(state?.generationId) !== eventGenerationId
 					|| state?.success !== true
-					|| state.finished === true
-					|| state.error === true
 					|| finishedPlaceholderGenerationIds.has(eventGenerationId)
 				)
 				{
@@ -459,14 +557,27 @@ foreach ($cssFiles as $cssFile) {
 			});
 		};
 
-		const requestFinishedGeneration = (finishedGenerationId) => {
-			finishedGenerationId = parseInt(finishedGenerationId, 10) || 0;
-			if (finishedGenerationId <= 0)
+		const settleGeneration = (eventGenerationId) => {
+			generationObservers.get(eventGenerationId)?.stopObserve();
+			generationObservers.delete(eventGenerationId);
+			finishedPlaceholderGenerationIds.add(eventGenerationId);
+			if (activePlaceholderGenerationId === eventGenerationId)
+			{
+				activePlaceholderGenerationId = null;
+				stopPlaceholderMedia();
+			}
+		};
+
+		const handleGenerationFinish = (eventData, stateRequest) => {
+			const eventGenerationId = parseInt(eventData.params?.generationId, 10) || 0;
+			if (eventGenerationId <= 0)
 			{
 				return;
 			}
 
-			requestGenerationState(finishedGenerationId).then((state) => {
+			settleGeneration(eventGenerationId);
+
+			stateRequest.then((state) => {
 				if (state?.finished === true)
 				{
 					handleGenerationState(state);
@@ -474,46 +585,32 @@ foreach ($cssFiles as $cssFile) {
 			});
 		};
 
-		const handleGenerationFinish = (eventData) => {
+		const handleGenerationError = (eventData, error = eventData.params?.params?.error) => {
 			const eventGenerationId = parseInt(eventData.params?.generationId, 10) || 0;
-			if (eventGenerationId <= 0)
+			if (eventGenerationId <= 0 || finishedPlaceholderGenerationIds.has(eventGenerationId))
 			{
 				return;
 			}
-
-			finishedPlaceholderGenerationIds.add(eventGenerationId);
-			if (activePlaceholderGenerationId === eventGenerationId)
+			if (error?.customData?.companyQuota)
 			{
-				activePlaceholderGenerationId = null;
-				stopPlaceholderMedia();
+				if (generationObservers.has(eventGenerationId))
+				{
+					generationObservers.get(eventGenerationId).observe(error);
+				}
+				else
+				{
+					observeGeneration(eventGenerationId, error);
+				}
+				if (finishedPlaceholderGenerationIds.has(eventGenerationId))
+				{
+					return;
+				}
 			}
 
-			requestFinishedGeneration(eventGenerationId);
-		};
-
-		const handleGenerationError = (eventData) => {
-			const eventGenerationId = parseInt(eventData.params?.generationId, 10) || 0;
-			if (eventGenerationId <= 0)
+			settleGeneration(eventGenerationId);
+			if (eventGenerationId >= latestGenerationId)
 			{
-				return;
-			}
-
-			// The command is addressed to the user and shared by both site scenarios, so only a
-			// failure of the generation this page follows may speak here. The id is known from the
-			// create event even when the start was never shown, and it is read before the
-			// placeholder is settled below.
-			const isObservedGeneration = generationId === eventGenerationId
-				|| activePlaceholderGenerationId === eventGenerationId;
-
-			finishedPlaceholderGenerationIds.add(eventGenerationId);
-			if (activePlaceholderGenerationId === eventGenerationId)
-			{
-				activePlaceholderGenerationId = null;
-				stopPlaceholderMedia();
-			}
-
-			if (isObservedGeneration)
-			{
+				latestGenerationId = eventGenerationId;
 				window.landingSiteCopilotAiA11y?.announceGenerationFailed(eventGenerationId);
 			}
 		};
@@ -523,24 +620,84 @@ foreach ($cssFiles as $cssFile) {
 			BX.PULL.subscribe({
 				type: 'server',
 				moduleId: 'landing',
-				callback: (eventData) => {
+				callback: async (eventData) => {
 					const eventGenerationId = parseInt(eventData.params?.generationId, 10) || 0;
-
-					if (eventData.command === 'LandingCopilotGeneration:onGenerationCreate')
+					if (!eventData.command?.startsWith('LandingCopilotGeneration:onGeneration') || siteBindingId <= 0)
 					{
-						handleGenerationCreate(eventGenerationId);
+						return;
+					}
+
+					let stateRequest;
+					const eventBindingId = eventData.params?.bindingId;
+					const isCreate = eventData.command === 'LandingCopilotGeneration:onGenerationCreate';
+					const isError = eventData.command === 'LandingCopilotGeneration:onGenerationError';
+					if (eventBindingId === undefined)
+					{
+						// A queued event from before the update carries only the generation ID.
+						const knownError = isError && (
+							eventGenerationId === latestGenerationId || generationObservers.has(eventGenerationId)
+						);
+						if (!knownError)
+						{
+							const pendingCreate = isError && pendingCreateStates.get(eventGenerationId);
+							stateRequest = isCreate
+								? requestLegacyCreateState(eventGenerationId)
+								: requestGenerationState(eventGenerationId);
+							if (!(await stateRequest) && !(await pendingCreate))
+							{
+								return;
+							}
+						}
+					}
+					else if (eventBindingId !== siteBindingId)
+					{
+						return;
+					}
+
+					if (isCreate)
+					{
+						handleGenerationCreate(eventGenerationId, stateRequest ?? requestGenerationState(eventGenerationId));
 					}
 
 					if (eventData.command === 'LandingCopilotGeneration:onGenerationFinish')
 					{
-						handleGenerationFinish(eventData);
+						handleGenerationFinish(eventData, stateRequest ?? requestGenerationState(eventGenerationId));
 					}
 
-					if (eventData.command === 'LandingCopilotGeneration:onGenerationError')
+					if (isError)
 					{
 						handleGenerationError(eventData);
 					}
 				},
+			});
+		}
+		if (restoredGenerationId > 0)
+		{
+			latestGenerationId = restoredGenerationId;
+			const restoredState = requestGenerationState(restoredGenerationId);
+			restoredState.then((state) => {
+				if (state?.success !== true || restoredGenerationId !== latestGenerationId)
+				{
+					return;
+				}
+
+				if (state.finished === true && state.error !== true)
+				{
+					settleGeneration(restoredGenerationId);
+					handleGenerationState(state);
+				}
+				else if (finishedPlaceholderGenerationIds.has(restoredGenerationId))
+				{
+					return;
+				}
+				else if (state.error === true)
+				{
+					handleGenerationError({ params: { generationId: restoredGenerationId } }, state.companyQuotaError);
+				}
+				else
+				{
+					handleGenerationCreate(restoredGenerationId, restoredState);
+				}
 			});
 		}
 	});

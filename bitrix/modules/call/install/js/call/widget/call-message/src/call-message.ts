@@ -13,6 +13,7 @@ import { Analytics } from 'call.lib.analytics';
 import { CallManager } from 'call.lib.call-manager';
 
 import { CallMessageBody } from './call-message-body';
+import { SyncCallMessage } from './sync/sync-call-message';
 
 import './css/call-message.css';
 
@@ -27,11 +28,14 @@ const MESSAGE_TYPE = {
 
 type MessageType = typeof MESSAGE_TYPE[keyof typeof MESSAGE_TYPE];
 
+const SYNC_PROVIDER = 'Sync';
+
 type ComponentParams = {
 	messageType: MessageType;
 	messageText: string;
 	callId: number;
 	initiatorId: number;
+	provider?: string;
 };
 
 type HintContent = {
@@ -48,7 +52,7 @@ type HintContent = {
 // @vue/component
 export const CallMessage = defineComponent({
 	name: 'CallMessage',
-	components: { BaseMessage, MessageHeader, CallMessageBody },
+	components: { BaseMessage, MessageHeader, CallMessageBody, SyncCallMessage },
 	directives: { hint },
 	props: {
 		item: {
@@ -82,6 +86,10 @@ export const CallMessage = defineComponent({
 		componentParams(): ComponentParams
 		{
 			return this.item.componentParams as ComponentParams;
+		},
+		isSyncMessage(): boolean
+		{
+			return this.componentParams.provider === SYNC_PROVIDER;
 		},
 		messageIconClasses(): string[]
 		{
@@ -238,7 +246,9 @@ export const CallMessage = defineComponent({
 		},
 	},
 	template: `
+		<SyncCallMessage v-if="isSyncMessage" :item="item" :dialogId="dialogId" :withTitle="withTitle" />
 		<BaseMessage
+			v-else
 			:dialogId="dialogId"
 			:item="item"
 			:withContextMenu="false"

@@ -1,7 +1,7 @@
 /*
- * The pin and the window of the form are placed apart over the canvas: the pin stands at the point of
- * the click, and the window beside it or on the other side of it, wherever it fits whole. The wrapper
- * spans the layer and takes no pointer of its own - the window is what takes it back, the same way a
+ * The pin and the field of the form are placed apart over the canvas: the pin stands at the point of
+ * the click, and the field beside it or on the other side of it, wherever it fits whole. The wrapper
+ * spans the layer and takes no pointer of its own - the field is what takes it back, the same way a
  * marker does.
  */
 .editor-chart-note-composer {
@@ -10,23 +10,41 @@
 	pointer-events: none;
 }
 
-/* The draft of the marker: it stands where the note will be pinned and is not a control of its own. */
+/*
+ * The draft of the marker: the same pin a saved note stands by, down to the drop it is cut from, and
+ * the accent ring of the field beside it - the two are one object while the note is being written.
+ *
+ * The pin takes the pointer back from the layer, so the pointer of the mode - the outline of the pin
+ * about to be put - stops over the one already standing here. Nothing is pressed on it: it is the
+ * place of the note and not a control, so the arrow says that much and a click on it does nothing.
+ */
 .editor-chart-note-composer__pin {
 	position: absolute;
 	top: 0;
 	left: 0;
-	width: 12px;
-	height: 12px;
-	border: 1px solid var(--ui-color-accent-soft-border-blue);
-	border-radius: var(--ui-border-radius-circle);
-	background: var(--ui-color-accent-main-primary);
-	box-shadow: var(--ui-shadow-bottom-xs);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	/* the drop of a comment: round but for the corner it is pinned by, the lower left one */
+	border-radius: 50% 50% 50% 4px;
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: 0 0 0 1px var(--ui-color-accent-main-primary), var(--ui-shadow-bottom-s);
 	box-sizing: border-box;
+	pointer-events: auto;
+	cursor: default;
 }
 
-/* The width is the width of the thread of a note (note-thread.css): the form and the thread are the
-   two windows of one discussion, and a form narrower than the thread cut the prompt of its own
-   field in half. */
+.editor-chart-note-composer__photo {
+	pointer-events: none;
+}
+
+/*
+ * The window of the form: the field itself and, under it, whatever the server had to say. It holds
+ * no ground of its own - the field is the only thing drawn - so a refusal is read on the canvas
+ * right below the pill it belongs to.
+ */
 .editor-chart-note-composer__form {
 	position: absolute;
 	top: 0;
@@ -34,22 +52,55 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-2xs);
-	width: 320px;
-	padding: var(--ui-space-inset-xs);
-	border: 1px solid var(--ui-color-divider-default);
-	border-radius: var(--ui-border-radius-md);
-	background: var(--ui-color-bg-content-primary);
-	box-shadow: var(--ui-shadow-bottom-m);
+	width: 360px;
 	box-sizing: border-box;
 	pointer-events: auto;
+}
+
+/*
+ * The field of the form, drawn as the one of a chat is: a rounded box and not a pill - the design
+ * system has no round fields. The outline says the note is being written here.
+ */
+.editor-chart-note-composer__field {
+	--editor-chart-note-composer-send-size: 30px;
+
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-height: 40px;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-2xs) var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: 1px solid var(--ui-color-accent-main-primary);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-bottom-s);
+	box-sizing: border-box;
+	transition: border-color 200ms ease;
+}
+
+/*
+ * Written into, the field stops being one line: the text stands on top and the row of the hint and
+ * the sending under it.
+ */
+.editor-chart-note-composer__field.--filled {
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--ui-space-stack-2xs2);
+}
+
+/* A refusal is answered by the outline of the field as well as by the line under it. */
+.editor-chart-note-composer__field.--refused {
+	border-color: var(--ui-color-accent-main-alert);
 }
 
 /* own node so Vue and ui.text-editor never share children */
 .editor-chart-note-composer__editor {
 	display: flex;
 	flex-direction: column;
-	width: 100%;
+	flex: 1 1 auto;
 	min-width: 0;
+	max-width: calc(100% - var(--editor-chart-note-composer-send-size) - var(--ui-space-inline-2xs));
+	/* the room the typography keeps around a paragraph would make the pill three lines tall */
+	--ui-typography-block-space-stack: 0;
 }
 
 /* The note is written: the field is taken out of the way and not out of the document, so the editor
@@ -58,10 +109,65 @@
 	display: none;
 }
 
-.editor-chart-note-composer__actions {
+/*
+ * The hint and the sending. In an empty field the row is the sending alone, at the end of the line
+ * the prompt is written on; in a field being written in it stands under the text. Whatever the row
+ * holds keeps to its end - a note already written leaves only the button that closes the form.
+ */
+.editor-chart-note-composer__row {
 	display: flex;
+	align-items: center;
 	justify-content: flex-end;
-	gap: var(--ui-space-inline-2xs);
+	gap: var(--ui-space-inline-xs);
+	flex: 0 0 auto;
+}
+
+/*
+ * Under the text the row is a footer of the field and not a part of what is being written, so a line
+ * sets the two apart. It runs the whole width of the field: the padding of the field is given back to
+ * it by the margins, the way the head of a thread does it.
+ */
+.editor-chart-note-composer__field.--filled .editor-chart-note-composer__row {
+	margin: 0 calc(var(--ui-space-inset-2xs) * -1) 0 calc(var(--ui-space-inset-xs) * -1);
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-2xs) 0 var(--ui-space-inset-xs);
+	border-top: 1px solid var(--ui-color-divider-default);
+}
+
+/* The hint is there to be read, so it keeps the colour of a caption and not of a placeholder. */
+.editor-chart-note-composer__mention-hint {
+	flex: 1 1 auto;
+	min-width: 0;
+	color: var(--ui-color-base-3);
+}
+
+/*
+ * The sending, drawn as the one of a chat is: a circle of the accent colour, and the grey of an
+ * inactive control while there is nothing to send. The buttons of the design system carry a ground
+ * of their own and a width wider than their height, so this one is drawn here.
+ */
+.editor-chart-note-composer__send {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: var(--editor-chart-note-composer-send-size);
+	height: var(--editor-chart-note-composer-send-size);
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-base-4);
+	cursor: default;
+	transition: background-color 200ms ease;
+}
+
+.editor-chart-note-composer__send.--ready {
+	background: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+}
+
+.editor-chart-note-composer__send:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 /* Always rendered: a live region has to stand in the document before its text changes to be read out.
@@ -70,6 +176,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-3xs);
+	padding-inline-start: var(--ui-space-inset-sm2);
 }
 
 /* A refusal keeps the message in the field, so it is the field it is read next to. */

@@ -13,6 +13,13 @@
 	margin-top: 2.5px;
 }
 
+.crm-settings-hub-application__setting-field-readonly-value {
+	flex: 0 0 auto;
+	color: var(--ui-color-base-1);
+	font-size: 15px;
+	line-height: 20px;
+}
+
 .crm-settings-hub-application__setting-field-title {
 	display: flex;
 	align-items: center;
@@ -22,6 +29,11 @@
 	font-size: 15px;
 	font-weight: var(--ui-font-weight-medium, 500);
 	line-height: 20px;
+}
+
+.crm-settings-hub-application__setting-field-header:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
 }
 
 .crm-settings-hub-application__setting-field-body {
@@ -76,6 +88,15 @@
 
 .crm-settings-hub-application__select-value.--placeholder {
 	color: var(--placeholder-color);
+}
+
+.crm-settings-hub-application__select-example,
+.crm-settings-hub-application__select-unavailable-note {
+	margin-top: var(--ui-space-stack-xs, 8px);
+	color: var(--ui-color-base-3);
+	font-size: 14px;
+	line-height: 20px;
+	white-space: pre-line;
 }
 
 .crm-settings-hub-application__select-options {

@@ -50,6 +50,15 @@ jn.define('settings-v2/controller/base', (require, exports, module) => {
 
 		/**
 		 * @public
+		 * @returns {boolean}
+		 */
+		isDisabled()
+		{
+			return false;
+		}
+
+		/**
+		 * @public
 		 * @param {function} func
 		 * @returns {BaseSettingController}
 		 */

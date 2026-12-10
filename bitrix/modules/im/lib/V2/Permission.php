@@ -89,6 +89,8 @@ class Permission
 			Action::ChangeRight->value => Chat::ROLE_NONE,
 			Action::ChangeOwner->value => Chat::ROLE_NONE,
 			Action::ChangeManagers->value => Chat::ROLE_NONE,
+			Action::DeleteHistoryForSelf->value => Chat::ROLE_MEMBER,
+			Action::DeleteHistoryForAll->value => Chat::ROLE_MEMBER,
 		];
 
 		self::$permissionsByChatTypes[ExtendedType::General->value] = [
@@ -134,6 +136,8 @@ class Permission
 			Action::DeleteCompleteOwnMessage->value => Chat::ROLE_MANAGER,
 			Action::Update->value => Chat::ROLE_OWNER,
 			Action::Delete->value => Chat::ROLE_OWNER,
+			Action::DeleteHistoryForSelf->value => Chat::ROLE_MEMBER,
+			Action::DeleteHistoryForAll->value => Chat::ROLE_MANAGER,
 			Action::LinkStructureNode->value => Chat::ROLE_OWNER,
 		];
 
@@ -143,6 +147,8 @@ class Permission
 			Action::DeleteCompleteOwnMessage->value => Chat::ROLE_MANAGER,
 			Action::Update->value => Chat::ROLE_OWNER,
 			Action::Delete->value => Chat::ROLE_OWNER,
+			Action::DeleteHistoryForSelf->value => Chat::ROLE_MEMBER,
+			Action::DeleteHistoryForAll->value => Chat::ROLE_MANAGER,
 			Action::LinkStructureNode->value => Chat::ROLE_OWNER,
 		];
 
@@ -203,6 +209,8 @@ class Permission
 			Action::CreateChildChat->value => Chat::ROLE_MEMBER,
 			Action::AttachToParent->value => Chat::ROLE_NONE,
 			Action::DetachFromParent->value => Chat::ROLE_NONE,
+			Action::DeleteHistoryForSelf->value => Chat::ROLE_MEMBER,
+			Action::DeleteHistoryForAll->value => Chat::ROLE_MANAGER,
 		];
 
 		self::$permissionsByChatTypes[ExtendedType::Tasks->value] = [
@@ -245,6 +253,8 @@ class Permission
 			Action::ManageGuestLink->value => Chat::ROLE_MEMBER,
 			Action::AttachToParent->value => Chat::ROLE_OWNER,
 			Action::DetachFromParent->value => Chat::ROLE_OWNER,
+			Action::DeleteHistoryForSelf->value => Chat::ROLE_MEMBER,
+			Action::DeleteHistoryForAll->value => Chat::ROLE_MANAGER,
 			Action::LinkStructureNode->value => Chat::ROLE_OWNER,
 		];
 
@@ -260,6 +270,8 @@ class Permission
 			//   then AttachToParent can be re-allowed here (mantis 250071).
 			Action::AttachToParent->value => Chat::ROLE_NONE,
 			Action::DetachFromParent->value => Chat::ROLE_OWNER,
+			Action::DeleteHistoryForSelf->value => Chat::ROLE_MEMBER,
+			Action::DeleteHistoryForAll->value => Chat::ROLE_MANAGER,
 			Action::LinkStructureNode->value => Chat::ROLE_OWNER,
 		];
 
@@ -283,6 +295,16 @@ class Permission
 		];
 	}
 
+	/**
+	 * Keys of this table are merged into every chat type, external ones owned by other modules
+	 * included, so an action added here reaches them too. Absence of an action is no denial: the
+	 * table answers ROLE_GUEST for it (see getRoleForActionByType()) and every role passes that
+	 * threshold. A denial is said by an explicit ROLE_NONE and by nothing else.
+	 *
+	 * Action::CreateThread and Action::PostInThread are left out of the whole table on purpose: for
+	 * threads it is no second line of defence, the check by type is always true for them, and the
+	 * whole ban is held by the thread predicates alone.
+	 */
 	private function getDefaultByChatTypes(): array
 	{
 		return [
@@ -319,6 +341,8 @@ class Permission
 			Action::UpdateSharingLink->value => Chat::ROLE_NONE,
 			Action::ManageGuestLink->value => Chat::ROLE_NONE,
 			Action::OpenSidebarMenu->value => Chat::ROLE_MEMBER,
+			Action::DeleteHistoryForSelf->value => Chat::ROLE_NONE,
+			Action::DeleteHistoryForAll->value => Chat::ROLE_NONE,
 		];
 	}
 

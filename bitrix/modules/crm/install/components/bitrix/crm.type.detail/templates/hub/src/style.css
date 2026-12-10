@@ -298,29 +298,78 @@
 }
 
 /* Avatar of the passport is exported artwork, not a glyph of ui.icon-set: nothing in the set draws
-   it. Committed at 2x, cropped to the alpha bounds of the source frames — the CDN URL Figma serves
-   expires in about a week.
-   The tinted plate and the glyph under it are dropped: the artwork brings its own shape.
+   it. The tinted plate and the glyph under it are dropped: the artwork brings its own shape.
 
-   TWO layers, not one composite. The pair replaced the shield-with-gear sheet (PM), and keeping the
-   files apart is what lets either be re-exported or re-placed without redrawing the other; the badge
-   is the same bottom-right corner the previous composite drew, only now it is addressable.
-   Percentages are of the 78px tile and are what the assets were exported to match: 0.78 and 0.46 of
-   156px. Layer order is painting order — the badge is listed first because it sits ON TOP.
+   The picture is the one PM handed over on 12.10, the glass version of the arrow-and-check (no cube
+   with a gear — that layer went on 09.10). The source came on a white background, so the background
+   was keyed out by connectivity: only white reachable from the frame's edge became transparent, with
+   a soft ramp along the outline, and the white check inside the circle stays opaque. Cropped to the
+   artwork and exported at exactly 2x of the size it is drawn at — 78 × 89, the full width of the kit's
+   78px tile — so it is not upscaled. The tile grows in height only, to 90px, to hold it.
 
-   The main layer is `-main`, not the old `sp-passport.png`, and the rename is deliberate: the old
-   name held the shield composite, and browsers went on serving it from cache at the same URL — a
-   hard reload did not dislodge it, so the stand kept drawing the shield over the new badge. Anyone
-   pulling this branch would have hit the same ghost. A new name has no cache to inherit. */
+   The tile stands on the RIGHT of the name and the fields, not on the left as the kit puts it (PM,
+   12.10): the column then starts at the card's own padding, in line with "Создать" and "Отмена" under
+   it on the creation screen. `order` moves the tile only on screen — it carries no text and no tab
+   stop, so nothing is read or focused out of turn — and the kit's gap stays between the two.
+
+   It is centred on the column's height, whatever that height is (PM, 12.10): pinned at the kit's
+   frozen top offset, the picture sat lower than the name and the placement beside it. The price the
+   kit's comment warns about is accepted: when the pencil opens the fields and the column grows, the
+   picture moves down with its centre.
+
+   A new name for every new picture: browsers kept serving an old composite from cache at the same
+   URL, and a hard reload did not dislodge it. A new name has no cache to inherit. */
 .crm-type-hub-passport .crm-settings-hub-passport-hero__avatar {
-	background:
-		url('images/sp-passport-badge.png') right bottom / 46% no-repeat,
-		url('images/sp-passport-main.png') left top / 78% no-repeat;
+	order: 1;
+	align-self: center;
+	height: 90px;
+	margin-top: 0;
+	background: url('images/sp-passport-artwork-2.png') center / contain no-repeat;
 	border-radius: 0;
 }
 
 .crm-type-hub-passport .crm-settings-hub-passport-hero__avatar-icon {
 	display: none;
+}
+
+/* The grey "Добавить описание" link of an empty description reads as an action, so it gets a plus in
+   front (PM, 12.10). The kit renders the link as bare text and has no icon slot, so the plus is drawn
+   here: the outline set's own plus-m glyph as a mask, painted with the link's colour — it follows the
+   token and the theme together with the text. The set keeps its paths in variables scoped to
+   .ui-icon-set, which this button is not, so the file is addressed directly. The glyph sits 4px inside
+   its 20px box; the box is pulled out by that much so the plus, not its box, lines up with the name
+   and the placement button.
+
+   The row must not grow: measured against the rule switched off, a 20px box on the text's baseline made
+   the line 23px instead of 17px. The box therefore takes 16px of the line (2px of it hang over each
+   edge — the glyph itself is 11px and stays inside), and the link sits on the top of the line, not on
+   its baseline, so no descender space is added under it. */
+.crm-type-hub-passport .crm-settings-hub-passport-hero__description-text.--empty {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	margin-left: var(--ui-space-inline-2xs-neg);
+	vertical-align: top;
+}
+
+.crm-type-hub-passport .crm-settings-hub-passport-hero__description-text.--empty::before {
+	content: '';
+	flex: 0 0 auto;
+	width: 20px;
+	height: 20px;
+	margin-block: var(--ui-space-stack-3xs-neg);
+	background-color: currentColor;
+	-webkit-mask: url('/bitrix/js/ui/icon-set/outline/dist/images/plus-m.svg') center / contain no-repeat;
+	mask: url('/bitrix/js/ui/icon-set/outline/dist/images/plus-m.svg') center / contain no-repeat;
+}
+
+/* With only the link under the name, the column is re-spaced without changing its height (PM, 12.10):
+   the link moves 4px closer to the name it belongs to, and those 4px go to the gap above the placement
+   button — 8/12 becomes 4/16. Only this state: a written description keeps the kit's rhythm, and the
+   open field (edit mode, creation screen) has no link to carry the rule. */
+.crm-type-hub-passport .crm-settings-hub-passport-hero__description:has(> .crm-settings-hub-passport-hero__description-text.--empty) {
+	margin-top: var(--ui-space-stack-2xs-neg);
+	margin-bottom: var(--ui-space-stack-2xs);
 }
 
 /* The placement button reads "Расположен в: <workplace>" on both screens, and a workplace name can be
@@ -339,6 +388,22 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-lg);
+}
+
+.crm-type-hub-start-catalog-section .crm-type-hub-feature-rows {
+	display: none;
+}
+
+.crm-type-hub-start-catalog-checkbox-control {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.crm-type-hub-start-catalog-checkbox-control__label {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-xs);
 }
 
 /* The settings block of the wizard mockup: a tinted panel inside the section card holding one
@@ -360,6 +425,29 @@
    input itself. */
 .crm-type-hub-feature-rows .crm-type-hub-cards__days {
 	width: 100%;
+}
+
+/* A setting that is off, or that cannot be switched at all, shows a grey icon. The kit keeps the
+   accent and only fades the row, and an accent icon on a switched-off row read as "working" (PM,
+   09.10, after a colleague's review). Every row of the panel goes through here: the option tiles of
+   the sections and the relation rows (Лид, Сделка, …) are the same CrmHubFeatureCard.
+
+   One grey, under two names. An off setting is still available, so its icon takes the secondary icon
+   colour of the outline style; a setting that cannot be switched takes the disabled icon colour. In
+   the hub's light context both are the same step of the ramp — PM went two steps lighter from the
+   description's weight, round by round (09.10, 12.10) — and what tells a locked row from an off one
+   is its title and description, which the kit fades further (--disabled). The names stay apart so
+   that a theme or a context that separates the two steps separates them here as well; the rule for
+   the locked row comes second, so a row that is both off and locked reads as locked. The kit's .7
+   opacity on an off icon is undone: on top of the grey it washed the icon out against the row. */
+.crm-type-hub-feature-rows .crm-settings-hub-feature-card.--off .crm-settings-hub-feature-card__icon {
+	--ui-icon-set__icon-color: var(--ui-color-design-outline-content-icon-secondary);
+
+	opacity: 1;
+}
+
+.crm-type-hub-feature-rows .crm-settings-hub-feature-card.--disabled .crm-settings-hub-feature-card__icon {
+	--ui-icon-set__icon-color: var(--ui-color-design-disabled-content-icon);
 }
 
 /* Every collapsible card of this hub (Связи, Права) is built like "Связи с CRM": icon, heading, chevron. The kit draws
@@ -1133,7 +1221,7 @@
 	display: none;
 }
 
-/* "Сохранить" and "Отменить" of the creation screen in one row from the left edge of the hero card,
+/* "Создать" and "Отмена" of the creation screen in one row from the left edge of the hero card,
    with the gap the creation screen of a workplace puts between the same two buttons. */
 .crm-type-hub-passport__creation-actions {
 	display: flex;
@@ -1185,4 +1273,32 @@
 	to {
 		transform: rotate(360deg);
 	}
+}
+
+/* The form the catalog of processes opens: a row of the "Движение процесса" card, drawn under the
+   grid of switches and belonging to the switch above it. */
+.crm-type-hub-start-catalog {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	padding-top: var(--ui-space-inset-sm);
+}
+
+.crm-type-hub-start-catalog__controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.crm-type-hub-start-catalog__title {
+	color: var(--ui-color-base-2);
+}
+
+.crm-type-hub-start-catalog__note {
+	color: var(--ui-color-base-4);
+}
+
+.crm-type-hub-start-catalog__error {
+	color: var(--ui-color-accent-main-alert);
 }

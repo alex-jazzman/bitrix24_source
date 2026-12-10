@@ -7,11 +7,13 @@ const namespace = Reflection.namespace('BX.Crm');
 
 class ConfigPermsComponent
 {
-	AccessRights: App;
+	AccessRights: ?App;
 	AccessRightsOption: Object;
 	hasLeftMenu: boolean;
-	menuId: string;
+	menuId: ?string;
 	useAirDesign: boolean;
+	#selectedMember: ?Object = null;
+	#redrawRequestId: number = 0;
 
 	constructor(config)
 	{
@@ -84,14 +86,14 @@ class ConfigPermsComponent
 			return;
 		}
 
-		if (!this.AccessRights.hasUnsavedChanges())
-		{
-			this.redrawAccessRight(controllerData);
-		}
-		else
+		if (this.AccessRights?.hasUnsavedChanges())
 		{
 			event.stopImmediatePropagation();
 			this.#confirmBeforeRedraw(controllerData);
+		}
+		else
+		{
+			this.redrawAccessRight(controllerData);
 		}
 	}
 
@@ -100,26 +102,47 @@ class ConfigPermsComponent
 		const loader = new BX.Loader({
 			target: document.getElementById('bx-crm-perms-config-permissions'),
 		});
-		const selectedMember = this.AccessRights.getSelectedMember();
-		this.AccessRights.destroy();
+
+		// While the previous section is still loading there is no app to destroy.
+		if (this.AccessRights)
+		{
+			this.#selectedMember = this.AccessRights.getSelectedMember();
+			this.AccessRights.destroy();
+			this.AccessRights = null;
+		}
+
+		this.menuId = controllerData.menuId;
+		this.#redrawRequestId++;
+		const requestId = this.#redrawRequestId;
+		const isOutdated = () => requestId !== this.#redrawRequestId;
 		loader.show();
 
 		this.#runGetDataAjaxRequest(controllerData)
 			.then((options) => {
+				if (isOutdated())
+				{
+					return;
+				}
+
 				this.AccessRightsOption = {
 					...options,
-					selectedMember,
+					selectedMember: this.#selectedMember,
 				};
 
 				this.AccessRights = new App(this.AccessRightsOption);
 				this.AccessRights.draw();
 				scrollTo({ top: 0 });
-
-				this.menuId = controllerData.menuId;
 			})
 			.catch((response: SaveAjaxResponse) => {
+				if (isOutdated())
+				{
+					return;
+				}
+
 				console.warn('ui.accessrights.v2: error during redraw', response);
 
+				// Let the user open the same section again.
+				this.menuId = null;
 				this.#showNotification(response?.errors?.[0]?.message || 'Something went wrong');
 			})
 			.finally(() => {

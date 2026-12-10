@@ -12,7 +12,43 @@ this.BX = this.BX || {};
 	const assigneeSelector = '#id_representative';
 	const reviewerSelector = '#id_reviewer';
 	const editorSelector = '#id_editor';
+	const employeeSelector = '#id_employee';
+	const signersListEntityId = 'signers-list';
+	const signersListAvatar = '/bitrix/js/sign/v2/b2e/user-party/images/signers-list.svg';
 	const createdTemplateUidSliderDataKey = 'signB2eDocumentActivityCreatedTemplateUid';
+	const employeeGroupLinePrefix = '\u2063';
+	const normalizeEmployeeGroupTitle = title => title.replaceAll(/[\n\r]+/g, ' ').trim();
+	const createUserSelectorValueHandlers = (userSelector, convertItemToValue) => {
+		const selector = userSelector;
+		const setValue = selector.setValue.bind(selector);
+		const unsetValue = selector.unsetValue.bind(selector);
+		const convertValue = (item, type) => {
+			if (type === signersListEntityId) {
+				return selector.getValueId(item, type);
+			}
+			return convertItemToValue(item, type);
+		};
+		const updateValue = (item, shouldAdd) => {
+			if (!selector.multiple) {
+				(shouldAdd ? setValue : unsetValue)(item);
+				return;
+			}
+			const id = selector.getValueId(item, item.getEntityId());
+			const pairs = selector.valueNode.value.split(',').filter(pair => {
+				const normalizedPair = pair.trim();
+				return normalizedPair !== '' && normalizedPair !== id && !normalizedPair.endsWith(` ${id}`);
+			});
+			if (shouldAdd) {
+				pairs.push(convertValue(item, item.getEntityId()));
+			}
+			selector.valueNode.value = pairs.join(',');
+		};
+		return {
+			convertItemToValue: convertValue,
+			setValue: item => updateValue(item, true),
+			unsetValue: item => updateValue(item, false)
+		};
+	};
 	class SignB2EDocumentActivity extends main_core_events.EventEmitter {
 		#buttonNode = null;
 		#select = null;
@@ -20,6 +56,11 @@ this.BX = this.BX || {};
 		#formName;
 		#api;
 		#templateId;
+		#employeeGroups = [];
+		#employeeText = null;
+		#employeeGroupsTabTitle = '';
+		#automationDocumentSigned = '';
+		#loadedEmployeeGroupQueries = new Set();
 		#previousData = {};
 		#initialListWasEmpty = null;
 		#initialTemplateListPromise = null;
@@ -32,17 +73,169 @@ this.BX = this.BX || {};
 			this.#select = options.select;
 			this.#api = new sign_v2_api.Api();
 			this.#templateId = options.templateId;
+			this.#employeeGroups = main_core.Type.isArray(options.employeeGroups) ? options.employeeGroups : [];
+			this.#employeeText = main_core.Type.isString(options.employeeText) ? options.employeeText : null;
+			this.#employeeGroupsTabTitle = main_core.Type.isString(options.employeeGroupsTabTitle) ? options.employeeGroupsTabTitle : '';
+			this.#automationDocumentSigned = main_core.Type.isString(options.automationDocumentSigned) ? options.automationDocumentSigned : '';
 			if (!main_core.Type.isStringFilled(options.formName)) {
 				throw new Error('formName must be filled string');
 			}
 			this.#formName = options.formName;
 		}
 		init() {
+			const employeeInput = document.querySelector(employeeSelector);
+			if (main_core.Type.isDomNode(employeeInput) && employeeInput.tagName === 'TEXTAREA') {
+				this.#prepareEmployeeGroupsTextarea(employeeInput);
+			} else {
+				this.#prepareEmployeeGroupsSelector();
+			}
 			this.#initialTemplateListPromise = this.#setTemplateList();
 			if (!this.#buttonNode) {
 				return;
 			}
 			main_core.Event.bind(this.#buttonNode, 'click', this.#openSlider.bind(this));
+		}
+		#prepareEmployeeGroupsSelector() {
+			const userSelector = this.#getUserSelector(employeeSelector);
+			const dialog = userSelector?.tagSelector?.getDialog();
+			if (!userSelector || !dialog) {
+				return;
+			}
+			const canUseAllEmployeeGroups = main_core.Type.isStringFilled(this.#automationDocumentSigned);
+			if (!dialog.hasEntity(signersListEntityId)) {
+				dialog.addEntity({
+					id: signersListEntityId,
+					dynamicLoad: !canUseAllEmployeeGroups,
+					dynamicSearch: !canUseAllEmployeeGroups,
+					itemOptions: {
+						default: {
+							avatar: signersListAvatar
+						}
+					},
+					tagOptions: {
+						default: {
+							avatar: signersListAvatar
+						}
+					}
+				});
+			}
+			if (canUseAllEmployeeGroups && !dialog.getTab(signersListEntityId)) {
+				dialog.addTab({
+					id: signersListEntityId,
+					title: this.#employeeGroupsTabTitle,
+					icon: {
+						default: 'o-autofill'
+					}
+				});
+			}
+			const getValueId = userSelector.getValueId.bind(userSelector);
+			userSelector.getValueId = (item, type) => {
+				if (type === signersListEntityId) {
+					return `[SL${item.getId()}]`;
+				}
+				return getValueId(item, type);
+			};
+			const convertItemToValue = userSelector.convertItemToValue.bind(userSelector);
+			Object.assign(userSelector, createUserSelectorValueHandlers(userSelector, convertItemToValue));
+			const parseValue = userSelector.parseValue.bind(userSelector);
+			userSelector.parseValue = value => {
+				return userSelector.prepareValueString(value).split(',').flatMap(pair => {
+					const matches = pair.trim().match(/^(?:(.*)\s+)?\[SL(\d+)]$/);
+					if (!matches) {
+						return parseValue(pair);
+					}
+					const id = main_core.Text.toInteger(matches[2]);
+					const employeeGroup = this.#employeeGroups.find(group => group.id === id);
+					return [{
+						id,
+						entityId: signersListEntityId,
+						title: employeeGroup?.title ?? matches[1]?.trim() ?? ''
+					}];
+				});
+			};
+			const selectEmployeeGroups = () => {
+				this.#employeeGroups.forEach(({
+					id,
+					title,
+					available
+				}) => {
+					const item = dialog.addItem({
+						id,
+						entityId: signersListEntityId,
+						title,
+						avatar: signersListAvatar,
+						searchable: available,
+						tabs: canUseAllEmployeeGroups ? [signersListEntityId] : []
+					});
+					if (!item.isSelected()) {
+						item.select();
+					}
+				});
+			};
+			selectEmployeeGroups();
+			if (canUseAllEmployeeGroups) {
+				dialog.subscribe('onFirstShow', () => {
+					void this.#loadEmployeeGroups(dialog);
+				});
+				dialog.subscribe('onSearch', event => {
+					const rawQuery = event.getData().query;
+					const query = main_core.Type.isString(rawQuery) ? rawQuery.trim() : '';
+					if (query === '' || this.#loadedEmployeeGroupQueries.has(query)) {
+						return;
+					}
+					void this.#loadEmployeeGroups(dialog, query, true);
+				});
+			}
+		}
+		#prepareEmployeeGroupsTextarea(inputNode) {
+			const employeeInput = inputNode;
+			if (main_core.Type.isString(this.#employeeText)) {
+				employeeInput.value = this.#employeeText;
+			} else {
+				this.#employeeGroups.forEach(({
+					id,
+					title
+				}) => {
+					this.#appendEmployeeGroup(employeeInput, id, title);
+				});
+			}
+		}
+		#appendEmployeeGroup(inputNode, id, title) {
+			const employeeInput = inputNode;
+			const separator = employeeInput.value === '' || /[\n\r]$/.test(employeeInput.value) ? '' : '\n';
+			const normalizedTitle = normalizeEmployeeGroupTitle(title);
+			employeeInput.value += `${separator}${employeeGroupLinePrefix}${normalizedTitle} [SL${id}]`;
+		}
+		async #loadEmployeeGroups(dialog, query = '', repeatSearch = false) {
+			this.#loadedEmployeeGroupQueries.add(query);
+			try {
+				const {
+					data
+				} = await main_core.ajax.runAction('bizproc.activity.request', {
+					data: this.#appendEditorTemplate({
+						activity: 'SignB2EDocumentActivity',
+						documentType: this.#documentType,
+						params: {
+							form_name: this.#formName,
+							request: 'employeeGroups',
+							query,
+							automationDocumentSigned: this.#automationDocumentSigned
+						}
+					})
+				});
+				if (main_core.Type.isArray(data)) {
+					data.forEach(item => dialog.addItem({
+						...item,
+						avatar: signersListAvatar
+					}));
+				}
+				if (repeatSearch && dialog.getTagSelectorQuery() === query) {
+					dialog.search(query);
+				}
+			} catch (error) {
+				this.#loadedEmployeeGroupQueries.delete(query);
+				console.error(error);
+			}
 		}
 		#openSlider() {
 			BX.SidePanel.Instance.open('/sign/b2e/doc/0/?mode=template&IFRAME=Y&IFRAME_TYPE=SIDE_SLIDER&FROM_ROBOT=1', {
@@ -309,14 +502,17 @@ this.BX = this.BX || {};
 		}
 		#loadTemplatesList() {
 			return main_core.ajax.runAction('bizproc.activity.request', {
-				data: {
+				data: this.#appendEditorTemplate({
 					activity: 'SignB2EDocumentActivity',
 					documentType: this.#documentType,
 					params: {
 						form_name: this.#formName
 					}
-				}
+				})
 			});
+		}
+		#appendEditorTemplate(data) {
+			return main_core.Reflection.getClass('BX.Bizproc.EditorTemplateContext')?.appendTo(data) ?? data;
 		}
 	}
 	namespace.SignB2EDocumentActivity = SignB2EDocumentActivity;

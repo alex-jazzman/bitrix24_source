@@ -1,6 +1,6 @@
 import { Loc } from 'main.core';
 import { EventEmitter } from 'main.core.events';
-import { Button, ButtonState, ButtonColor, ButtonSize } from 'ui.buttons';
+import { Button, ButtonColor, ButtonIcon, ButtonSize } from 'ui.buttons';
 
 type Params = {
 	canCompleteSprint: boolean
@@ -13,14 +13,37 @@ export class CompleteSprintButton extends EventEmitter
 		super();
 
 		this.canCompleteSprint = params.canCompleteSprint;
+		this.node = null;
 
 		this.setEventNamespace('BX.Tasks.Scrum.ActiveSprintButton');
 	}
 
 	render(): HTMLElement
 	{
-		const completeBtn = new Button({
+		if (this.node)
+		{
+			return this.node;
+		}
+
+		const completeBtn = this.createButton();
+
+		if (!this.canCompleteSprint)
+		{
+			completeBtn.setDisabled();
+		}
+
+		this.node = completeBtn.render();
+		this.node.dataset.role = 'complete-sprint';
+		this.node.dataset.testid = 'tasks-scrum-active-sprint-complete-btn';
+
+		return this.node;
+	}
+
+	createButton(): Button
+	{
+		return new Button({
 			text: Loc.getMessage('TASKS_SCRUM_ACTIONS_COMPLETE_SPRINT'),
+			collapsedIcon: ButtonIcon.CHECK,
 			color: ButtonColor.PRIMARY,
 			size: ButtonSize.EXTRA_SMALL,
 			round: true,
@@ -29,20 +52,13 @@ export class CompleteSprintButton extends EventEmitter
 				this.onCompleteSprintClick();
 			},
 		});
-
-		if (!this.canCompleteSprint)
-		{
-			completeBtn.setStyle(ButtonState.DISABLED);
-		}
-
-		return completeBtn.render();
 	}
 
 	onCompleteSprintClick()
 	{
 		if (this.canCompleteSprint)
 		{
-			this.emit('completeSprint');
+			this.emit('completeSprint', this.node);
 		}
 	}
 }

@@ -16,5 +16,7 @@ $MESS['BP_SSA_ACTIVITY_MAP_PARAMETERS_HIDDEN'] = 'Недостаточно пр�
 $MESS['BP_SSA_ACTIVITY_VALIDATE_EMPTY_DOCUMENT_ID'] = 'Не заполнено обязательное поле «ID элемента»';
 $MESS['BP_SSA_ACTIVITY_VALIDATE_EMPTY_TEMPLATE_ID'] = 'Не заполнено обязательное поле «Умный сценарий»';
 $MESS['BP_SSA_ACTIVITY_VALIDATE_EMPTY_START_BY'] = 'Не заполнено обязательное поле «Запустить от пользователя»';
+$MESS['BP_SSA_ACTIVITY_ACCESS_DENIED'] = 'Недостаточно прав для запуска умного сценария';
 $MESS['BP_SSA_ACTIVITY_LIMIT_DOCUMENT_IDS'] = 'Превышен лимит запусков Умных сценариев';
 $MESS['BP_SSA_ACTIVITY_LIMIT_QUEUE'] = 'Этот умный сценарий еще не завершен, вы не можете включить его второй раз';
+$MESS['BP_SSA_ACTIVITY_START_FAILED'] = 'Не удалось запустить умный сценарий';

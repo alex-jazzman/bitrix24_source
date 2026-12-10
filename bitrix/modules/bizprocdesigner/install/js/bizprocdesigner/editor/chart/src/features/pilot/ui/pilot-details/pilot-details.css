@@ -1,0 +1,14 @@
+.editor-chart-pilot-details {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+/* A long author name is cut with an ellipsis and never pushes the button that ends the pilot aside. */
+.editor-chart-pilot-details__line {
+	color: var(--ui-color-base-3);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}

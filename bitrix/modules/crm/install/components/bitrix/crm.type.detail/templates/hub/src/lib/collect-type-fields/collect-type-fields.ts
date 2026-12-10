@@ -8,7 +8,7 @@ export type TypeSeed = Record<string, unknown>;
 // store values, exactly as prod's save() writes onto TypeModel.data. Empty-collection collapse to
 // `false` is NOT done here; it stays in TypeModel.getData() (crm.type-model), applied at save time
 // by the adapter, so it is not reimplemented. The dead field
-// isCrmTrackingEnabled is never written (it is not among the 16 live names).
+// isCrmTrackingEnabled is never written (it is not among the live names).
 // The description is not in the seed: the converter does not send it, so it comes from the store only, passed
 // through the injected field rule (normalizeHubDescription of crm.settings-hub). The store keeps what was typed.
 export function collectTypeFields(
@@ -28,6 +28,10 @@ export function collectTypeFields(
 		fields[name] = Boolean(values[name]);
 	});
 
+	// A number the server stores as the bound form, or null when the choice is empty: the setting and
+	// the form are independent, so switching the catalog off leaves the form where it was.
+	fields.startCatalogFormId = normalizeStartCatalogFormId(values.startCatalogFormId);
+
 	fields.linkedUserFields = values.linkedUserFields;
 	fields.relations = {
 		parent: values.relations.parent,
@@ -46,4 +50,11 @@ export function collectTypeFields(
 	}
 
 	return fields;
+}
+
+function normalizeStartCatalogFormId(raw: unknown): number | null
+{
+	const formId = Number(raw ?? 0);
+
+	return Number.isFinite(formId) && formId > 0 ? formId : null;
 }

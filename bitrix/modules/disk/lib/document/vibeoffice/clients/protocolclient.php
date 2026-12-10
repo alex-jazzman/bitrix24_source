@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace Bitrix\Disk\Document\Vibeoffice\Clients;
 
 use Bitrix\Main\ArgumentException;
+use Bitrix\Main\Config\Configuration;
 use Bitrix\Main\Error;
 use Bitrix\Main\Result;
 use Bitrix\Main\Web\HttpClient;
 use Bitrix\Main\Web\Json;
+use Bitrix\Disk\Document\Vibeoffice\Logging\DiagnosticContext;
+use Bitrix\Disk\Document\Vibeoffice\Logging\LoggerProvider;
+use Bitrix\Disk\Document\Vibeoffice\SaveRecoveryReference;
+use Psr\Log\LoggerInterface;
 
 /**
  * Default ProtocolClient implementation over Bitrix\Main\Web\HttpClient.
@@ -20,12 +25,28 @@ use Bitrix\Main\Web\Json;
  * is only used to compute the signature here. All calls are cross-service and run
  * outside any DB transaction.
  */
-final class ProtocolClient implements ProtocolClientInterface
+final class ProtocolClient implements
+	ProtocolClientInterface,
+	RevokeDeadlineClientInterface,
+	LegacyRecoveryClientInterface,
+	SaveRecoveryClientInterface,
+	RetainedRetirementClientInterface
 {
+	private const OPEN_CAPABILITIES = ['X-VO-Accept-Open' => 'save-refused-v1, filetype-not-editable-v1'];
+	private const LOGGABLE_PLATFORM_CODES = [
+		'save_refused', 'doc_full', 'file_too_large', 'filetype_not_editable',
+		'unsupported_filetype', 'no_capacity', 'saving_in_progress',
+		'session_closing', 'open_in_progress', 'failover_in_progress', 'open_session_closed',
+		'not_active', 'no_editor_session', 'editor_key_mismatch', 'open_identity_mismatch', 'stale_attempt',
+		'pull_failed', 'pull_timeout', 'room_not_absent', 'open_operation_sealed',
+	];
+
 	private string $baseUrl;
 	private Signer $signer;
 	/** @var (\Closure(): HttpClient)|null */
 	private ?\Closure $httpClientFactory;
+	private ProtocolCallContext $callContext;
+	private LoggerInterface $logger;
 
 	/**
 	 * @param (\Closure(): HttpClient)|null $httpClientFactory test seam; without it
@@ -35,61 +56,621 @@ final class ProtocolClient implements ProtocolClientInterface
 		string $baseUrl,
 		Signer $signer,
 		?AvatarSourceResolver $avatarSourceResolver = null,
-		?\Closure $httpClientFactory = null
+		?\Closure $httpClientFactory = null,
+		?ProtocolCallContext $callContext = null,
+		?LoggerInterface $logger = null,
+		private readonly ?\Closure $requestIdFactory = null,
 	)
 	{
 		$this->baseUrl = rtrim($baseUrl, '/');
 		$this->signer = $signer;
 		$this->httpClientFactory = $httpClientFactory;
+		$this->callContext = $callContext ?? new ProtocolCallContext();
+		$this->logger = $logger ?? LoggerProvider::get('disk.vibeoffice.protocol');
 	}
 
 	public function open(string $docKey, array $body, ?float $deadline = null): Result
 	{
-		$path = '/v1/documents/' . self::encodeSegment($docKey) . '/open';
+		unset($body['user']['image'], $body['budget_ms']);
+		if ($deadline !== null && is_finite($deadline))
+		{
+			$body['budget_ms'] = (int)min(2147483647, max(0, floor(($deadline - hrtime(true) / 1e9) * 1000)));
+		}
 
+		return $this->send(
+			HttpClient::HTTP_POST,
+			self::buildOpenPath($docKey),
+			$body,
+			$deadline,
+			self::OPEN_CAPABILITIES,
+			'/v1/documents/{docKey}/open',
+			'open',
+			$docKey,
+		);
+	}
+
+	public function getWebhookSignatureStatus(?float $deadline = null): Result
+	{
+		return $this->sendRecoveryRequest(
+			HttpClient::HTTP_GET, '/v1/webhook-signatures/status', null, $deadline,
+			'/v1/webhook-signatures/status', 'open_recovery_status',
+		);
+	}
+
+	public function resolveOpenOperation(string $docKey, array $body, ?float $deadline = null): Result
+	{
+		return $this->sendRecoveryRequest(
+			HttpClient::HTTP_POST, '/v1/documents/' . self::encodeSegment($docKey) . '/open-operations/resolve',
+			$body, $deadline, '/v1/documents/{docKey}/open-operations/resolve', 'open_resolve', $docKey,
+		);
+	}
+
+	public function getSaveRecovery(string $docKey, float $deadline): Result
+	{
+		return $this->sendSaveRecoveryRequest(HttpClient::HTTP_GET, $docKey, null, $deadline);
+	}
+
+	public function scheduleSaveRecovery(string $docKey, array $recovery, float $deadline): Result
+	{
+		$reference = SaveRecoveryReference::fromArray($recovery);
+
+		return $reference === null
+			? $this->invalidSaveRecovery()
+			: $this->sendSaveRecoveryRequest(HttpClient::HTTP_POST, $docKey, $reference->toArray(), $deadline);
+	}
+
+	private function sendSaveRecoveryRequest(string $method, string $docKey, ?array $body, float $deadline): Result
+	{
+		$result = $this->sendSaveRecoveryOperation(
+			$method, $docKey, $body, $deadline, '', $body === null ? 'getSaveRecovery' : 'scheduleSaveRecovery',
+			expectedStatus: $body === null ? 200 : [200, 202],
+		);
+		if (!$result->isSuccess())
+		{
+			return $result;
+		}
+		$data = $result->getData();
+		$state = $data['state'] ?? null;
+		$reason = $data['reason'] ?? null;
+		$reference = SaveRecoveryReference::fromArray($data['recovery'] ?? null)?->toArray();
+		$receipt = SaveRecoveryReference::readCopyReceipt($data['copy_receipt'] ?? null);
+		if (!is_string($reason) || $reason === '' || strlen($reason) > 64
+			|| (array_key_exists('host_doc_key', $data) && $data['host_doc_key'] !== $docKey))
+		{
+			return $this->invalidSaveRecovery();
+		}
+
+		$valid = $body === null
+			? match ($state)
+			{
+				'ready' => $reason === 'save_refused' && $reference !== null
+					&& is_string($data['refusal_reason'] ?? null) && $data['refusal_reason'] !== ''
+					&& strlen($data['refusal_reason']) <= 64,
+				'pending', 'clear', 'conflict' => true,
+				'preserved' => $reason === 'copy_preserved' && $receipt !== null
+					&& SaveRecoveryReference::fromArray($receipt)?->toArray() === $reference,
+				default => false,
+			}
+			: match ($state)
+			{
+				'pending' => $data['httpStatus'] === 202 && $reference === $body,
+				'clear' => $data['httpStatus'] === 200 && $reason === 'save_applied',
+				default => false,
+			};
+		if (!$valid)
+		{
+			return $this->invalidSaveRecovery();
+		}
+
+		$recovery = [
+			'state' => $state,
+			'reason' => $reason,
+			'refusal_reason' => is_string($data['refusal_reason'] ?? null) ? $data['refusal_reason'] : null,
+			'recovery' => $reference,
+			'copy_available' => ($data['copy_available'] ?? null) === true,
+			'copy_receipt' => $receipt,
+		];
+		if (is_int($data['delivery_id'] ?? null) && $data['delivery_id'] > 0)
+		{
+			$recovery['delivery_id'] = $data['delivery_id'];
+		}
+
+		return (new Result())->setData($recovery);
+	}
+
+	public function getSaveRecoveryCopy(string $docKey, array $recovery, float $deadline): Result
+	{
+		$reference = SaveRecoveryReference::fromArray($recovery);
+		if ($reference === null)
+		{
+			return $this->invalidSaveRecovery();
+		}
+		$result = $this->sendSaveRecoveryOperation(
+			HttpClient::HTTP_POST, $docKey, $reference->toArray(), $deadline, '/copy', 'getSaveRecoveryCopy',
+		);
+		if (!$result->isSuccess())
+		{
+			return $result;
+		}
+		$data = $result->getData();
+		$url = $data['file_url'] ?? null;
+		$size = $data['size_bytes'] ?? null;
+		if (!is_string($url) || parse_url($url, PHP_URL_SCHEME) !== 'https'
+			|| parse_url($url, PHP_URL_USER) !== null || parse_url($url, PHP_URL_PASS) !== null
+			|| !is_int($size) || $size <= 0)
+		{
+			return $this->invalidSaveRecovery();
+		}
+
+		return (new Result())->setData(['file_url' => $url, 'size_bytes' => $size]);
+	}
+
+	public function preserveSaveRecoveryCopy(string $docKey, array $receipt, float $deadline): Result
+	{
+		$receipt = SaveRecoveryReference::readCopyReceipt($receipt);
+		if ($receipt === null)
+		{
+			return $this->invalidSaveRecovery();
+		}
+		$result = $this->sendSaveRecoveryOperation(
+			HttpClient::HTTP_POST, $docKey, $receipt, $deadline, '/preserve', 'preserveSaveRecoveryCopy',
+			expectedStatus: [200, 202],
+		);
+		if (!$result->isSuccess())
+		{
+			return $result;
+		}
+		$data = $result->getData();
+		$reference = SaveRecoveryReference::fromArray($receipt)->toArray();
+		if (SaveRecoveryReference::fromArray($data['recovery'] ?? null)?->toArray() !== $reference)
+		{
+			return $this->invalidSaveRecovery();
+		}
+		if ($data['httpStatus'] === 202 && ($data['state'] ?? null) === 'pending'
+			&& ($data['reason'] ?? null) === 'snapshot_verification_pending')
+		{
+			return (new Result())->setData(['state' => 'pending']);
+		}
+		if ($data['httpStatus'] !== 200 || ($data['state'] ?? null) !== 'preserved'
+			|| ($data['reason'] ?? null) !== 'copy_preserved'
+			|| SaveRecoveryReference::readCopyReceipt($data['copy_receipt'] ?? null) !== $receipt)
+		{
+			return $this->invalidSaveRecovery();
+		}
+
+		return (new Result())->setData(['state' => 'preserved', 'copy_receipt' => $receipt]);
+	}
+
+	private function sendSaveRecoveryOperation(
+		string $method,
+		string $docKey,
+		?array $body,
+		float $deadline,
+		string $suffix,
+		string $operation,
+		int|array $expectedStatus = 200,
+	): Result
+	{
+		if (!$this->isTrustedTransport())
+		{
+			return (new Result())->addError(new Error(
+				'Save recovery requires verified HTTPS.', 'vibeoffice_save_recovery_untrusted_transport',
+			));
+		}
+
+		return $this->send(
+			$method,
+			'/v1/documents/' . self::encodeSegment($docKey) . '/save-recovery' . $suffix,
+			$body,
+			min($deadline, hrtime(true) / 1e9 + 2),
+			route: '/v1/documents/{docKey}/save-recovery' . $suffix,
+			operation: $operation,
+			documentKey: $docKey,
+			expectedStatus: $expectedStatus,
+		);
+	}
+
+	private function invalidSaveRecovery(): Result
+	{
+		return (new Result())->addError(new Error('Invalid save recovery response.', 'vibeoffice_save_recovery_invalid'));
+	}
+
+	private function sendRecoveryRequest(
+		string $method,
+		string $path,
+		?array $body,
+		?float $deadline,
+		string $route,
+		string $operation,
+		?string $documentKey = null,
+	): Result
+	{
+		if (!$this->isTrustedTransport())
+		{
+			return (new Result())->addError(new Error(
+				'Open recovery requires verified HTTPS.', 'open_recovery_untrusted_transport',
+				['requestSent' => false, 'responseVerified' => false],
+			));
+		}
+
+		return $this->send(
+			$method, $path, $body, min($deadline ?? INF, hrtime(true) / 1e9 + 5),
+			[], $route, $operation, $documentKey,
+		);
+	}
+
+	/**
+	 * Only an HTTPS endpoint vouches for the answer of a send, and only while the certificate check of the
+	 * HTTP client is left on: the global http_client_options may switch the peer and name verification off
+	 * for every client, and such a transport keeps its success but proves no outcome, as HTTP does.
+	 * Redirects are never followed by {@see self::send()}.
+	 */
+	public function isTrustedTransport(): bool
+	{
+		$scheme = parse_url($this->baseUrl, PHP_URL_SCHEME);
+		$host = parse_url($this->baseUrl, PHP_URL_HOST);
+		$defaults = Configuration::getValue('http_client_options');
+		$verificationDisabled = is_array($defaults) && ($defaults['disableSslVerification'] ?? null) === true;
+
+		return !$verificationDisabled
+			&& is_string($scheme)
+			&& strtolower($scheme) === 'https'
+			&& is_string($host)
+			&& $host !== '';
+	}
+
+	/**
+	 * Fingerprint of the open request exactly as {@see self::open()} sends it, with the egress
+	 * authorization values masked and budget_ms excluded. Null when masking is ambiguous.
+	 */
+	public function fingerprintOpen(string $docKey, array $body, string $sourceBinding): ?string
+	{
 		unset($body['user']['image']);
+		$rawBody = OpenFingerprint::encodeBody($body);
+		$maskedBody = $rawBody === null ? null : OpenFingerprint::maskRawBody($rawBody, $body);
+		if ($maskedBody === null)
+		{
+			return null;
+		}
+		$capabilities = '';
+		foreach (self::OPEN_CAPABILITIES as $name => $value)
+		{
+			$capabilities .= OpenFingerprint::lengthPrefixed($name) . OpenFingerprint::lengthPrefixed($value);
+		}
 
-		return $this->send(HttpClient::HTTP_POST, $path, $body, $deadline, ['X-VO-Accept-Open' => 'save-refused-v1']);
+		// An untrusted endpoint proves no outcome whatever its address, so only the path binds its sends.
+		$trusted = $this->isTrustedTransport();
+
+		return OpenFingerprint::digest([
+			HttpClient::HTTP_POST,
+			($trusted ? $this->baseUrl : 'untrusted-transport') . self::buildOpenPath($docKey),
+			$trusted ? strtolower((string)parse_url($this->baseUrl, PHP_URL_HOST)) : '',
+			$this->signer->getKeyIdentity(),
+			$capabilities,
+			$sourceBinding,
+			$maskedBody,
+		]);
+	}
+
+	private static function buildOpenPath(string $docKey): string
+	{
+		return '/v1/documents/' . self::encodeSegment($docKey) . '/open';
 	}
 
 	public function upsertGrants(string $docKey, array $grants): Result
 	{
 		$path = '/v1/documents/' . self::encodeSegment($docKey) . '/grants';
 
-		return $this->send(HttpClient::HTTP_POST, $path, $grants);
+		return $this->send(
+			HttpClient::HTTP_POST,
+			$path,
+			$grants,
+			route: '/v1/documents/{docKey}/grants',
+			operation: 'upsertGrants',
+			documentKey: $docKey,
+		);
 	}
 
-	public function revokeGrant(string $docKey, string $userId): Result
+	public function revokeGrant(
+		string $docKey,
+		string $userId,
+		?float $deadline = null,
+		bool $confirmationIfAvailable = false,
+	): Result
 	{
 		$path = '/v1/documents/' . self::encodeSegment($docKey) . '/grants/' . self::encodeSegment($userId);
 
-		return $this->send(HttpClient::HTTP_DELETE, $path, null);
+		return $this->send(
+			HttpClient::HTTP_DELETE,
+			$path,
+			null,
+			$deadline,
+			extraHeaders: $confirmationIfAvailable ? ['X-VO-Revoke-Confirmation' => 'if-available'] : [],
+			route: '/v1/documents/{docKey}/grants/{userId}',
+			operation: 'revokeGrant',
+			documentKey: $docKey,
+			confirmationSubject: $confirmationIfAvailable ? $userId : null,
+		);
+	}
+
+	public function revokeGrantConfirmed(string $docKey, string $subject, ?float $deadline = null): Result
+	{
+		$path = '/v1/documents/' . self::encodeSegment($docKey) . '/grants/' . self::encodeSegment($subject);
+
+		return $this->send(
+			HttpClient::HTTP_DELETE,
+			$path,
+			null,
+			$deadline,
+			['X-VO-Revoke-Confirmation' => '1'],
+			'/v1/documents/{docKey}/grants/{userId}',
+			'revokeGrantConfirmed',
+			$docKey,
+			$subject,
+		);
 	}
 
 	public function forcesave(string $docKey, ?array $userdata): Result
 	{
 		$path = '/v1/documents/' . self::encodeSegment($docKey) . '/forcesave';
 
-		return $this->send(HttpClient::HTTP_POST, $path, $userdata);
+		return $this->send(
+			HttpClient::HTTP_POST,
+			$path,
+			$userdata,
+			route: '/v1/documents/{docKey}/forcesave',
+			operation: 'forcesave',
+			documentKey: $docKey,
+		);
+	}
+
+	public function getSavedState(string $docKey, ?float $deadline = null): Result
+	{
+		return $this->requestSavedState($docKey, $deadline);
+	}
+
+	public function getSavedStateWithClosedOutcome(string $docKey, float $deadline): Result
+	{
+		if (!$this->isTrustedTransport())
+		{
+			return $this->legacyRecoveryError('vibeoffice_recovery_untrusted_transport');
+		}
+
+		return $this->requestSavedState($docKey, $deadline, true);
+	}
+
+	public function retireAbsent(string $docKey, float $deadline): Result
+	{
+		if (!$this->isTrustedTransport())
+		{
+			return $this->legacyRecoveryError('vibeoffice_recovery_untrusted_transport');
+		}
+		try
+		{
+			$result = $this->send(
+				HttpClient::HTTP_POST,
+				'/v1/documents/' . self::encodeSegment($docKey) . '/retire-absent',
+				null,
+				min($deadline, hrtime(true) / 1e9 + 1),
+				route: '/v1/documents/{docKey}/retire-absent',
+				operation: 'retireAbsent',
+				documentKey: $docKey,
+				timeoutSec: 1,
+				expectedStatus: 200,
+			);
+		}
+		catch (\Throwable)
+		{
+			return $this->legacyRecoveryError('vibeoffice_transport_unknown');
+		}
+		if (!$result->isSuccess())
+		{
+			return $result;
+		}
+		$data = $result->getData();
+		if (($data['contract'] ?? null) !== 'retire-absent-v1'
+			|| ($data['host_doc_key'] ?? null) !== $docKey
+			|| ($data['settled_absent'] ?? null) !== true)
+		{
+			return $this->legacyRecoveryError('vibeoffice_retire_absent_invalid');
+		}
+
+		$receipt = ['host_doc_key' => $docKey, 'settled_absent' => true];
+		if (is_string($data['platformInstanceId'] ?? null))
+		{
+			$receipt['platformInstanceId'] = $data['platformInstanceId'];
+		}
+
+		return (new Result())->setData($receipt);
+	}
+
+	public function retireRetained(string $docKey, float $deadline): Result
+	{
+		if (!$this->isTrustedTransport())
+		{
+			return $this->legacyRecoveryError('vibeoffice_recovery_untrusted_transport');
+		}
+		try
+		{
+			$result = $this->send(
+				HttpClient::HTTP_POST,
+				'/v1/documents/' . self::encodeSegment($docKey) . '/retire-retained',
+				null,
+				min($deadline, hrtime(true) / 1e9 + 2),
+				route: '/v1/documents/{docKey}/retire-retained',
+				operation: 'retireRetained',
+				documentKey: $docKey,
+				expectedStatus: 200,
+			);
+		}
+		catch (\Throwable)
+		{
+			return $this->legacyRecoveryError('vibeoffice_transport_unknown');
+		}
+		if (!$result->isSuccess())
+		{
+			return $result;
+		}
+		$data = $result->getData();
+		$ids = $data['delivery_ids'] ?? null;
+		if (($data['contract'] ?? null) !== 'retire-retained-v1'
+			|| ($data['host_doc_key'] ?? null) !== $docKey || ($data['retired'] ?? null) !== true
+			|| !is_array($ids) || !array_is_list($ids))
+		{
+			return $this->legacyRecoveryError('vibeoffice_retire_retained_invalid');
+		}
+		foreach ($ids as $id)
+		{
+			if (!is_int($id) || $id <= 0)
+			{
+				return $this->legacyRecoveryError('vibeoffice_retire_retained_invalid');
+			}
+		}
+
+		$receipt = ['host_doc_key' => $docKey, 'delivery_ids' => $ids];
+		if (is_string($data['platformInstanceId'] ?? null))
+		{
+			$receipt['platformInstanceId'] = $data['platformInstanceId'];
+		}
+
+		return (new Result())->setData($receipt);
+	}
+
+	private function legacyRecoveryError(string $code): Result
+	{
+		return (new Result())->addError(new Error('Vibeoffice could not confirm document recovery.', $code));
+	}
+
+	private function requestSavedState(string $docKey, ?float $deadline, bool $includeClosedOutcome = false): Result
+	{
+		$path = '/v1/documents/' . self::encodeSegment($docKey) . '/saved-state';
+		try
+		{
+			$result = $this->send(
+				HttpClient::HTTP_GET,
+				$path,
+				null,
+				$deadline === null ? null : min($deadline, hrtime(true) / 1e9 + 1),
+				route: '/v1/documents/{docKey}/saved-state',
+				operation: 'getSavedState',
+				documentKey: $docKey,
+				timeoutSec: 1,
+				rawQuery: $includeClosedOutcome ? 'include_closed_outcome=1' : '',
+				expectedStatus: $includeClosedOutcome ? 200 : null,
+			);
+		}
+		catch (\Throwable)
+		{
+			return (new Result())->addError(new Error(
+				'Vibeoffice saved-state request failed.',
+				'vibeoffice_transport_unknown',
+			));
+		}
+		if (!$result->isSuccess())
+		{
+			return $result;
+		}
+
+		$data = $result->getData();
+		$hasReopenFromHost = array_key_exists('reopen_from_host', $data);
+		$reopenFromHost = $data['reopen_from_host'] ?? false;
+		if (($data['contract'] ?? null) !== 'saved-state-v1'
+			|| !is_bool($data['ready'] ?? null)
+			|| ($hasReopenFromHost && !is_bool($data['reopen_from_host']))
+			|| ($data['ready'] && $reopenFromHost)
+			|| ($data['host_doc_key'] ?? null) !== $docKey
+			|| !array_key_exists('editor_key', $data)
+			|| !array_key_exists('rev', $data)
+			|| ($data['editor_key'] !== null && !is_string($data['editor_key']))
+			|| ($data['rev'] !== null && !is_int($data['rev']))
+			|| (($data['ready'] || $reopenFromHost) && (
+				!is_string($data['editor_key']) || $data['editor_key'] === ''
+				|| !is_int($data['rev']) || $data['rev'] <= 0
+			))
+		)
+		{
+			return (new Result())->addError(new Error(
+				'Invalid Vibeoffice saved-state response.',
+				'vibeoffice_saved_state_invalid',
+			));
+		}
+
+		$outcome = [
+			'ready' => $data['ready'],
+			'editor_key' => $data['editor_key'],
+			'rev' => $data['rev'],
+		] + ($hasReopenFromHost ? ['reopen_from_host' => $reopenFromHost] : []);
+		if ($includeClosedOutcome && isset($data['platformInstanceId']))
+		{
+			$outcome['platformInstanceId'] = $data['platformInstanceId'];
+		}
+		if ($includeClosedOutcome && array_key_exists('recovery', $data))
+		{
+			$recovery = $data['recovery'];
+			if (!is_array($recovery) || $data['ready'] || $reopenFromHost
+				|| ($recovery['kind'] ?? null) !== 'closed_outcome_unknown'
+				|| !is_string($recovery['editor_key'] ?? null) || $recovery['editor_key'] === ''
+				|| strlen($recovery['editor_key']) > 255
+				|| !is_int($recovery['rev'] ?? null) || $recovery['rev'] <= 0 || $recovery['rev'] > 2_147_483_647
+				|| ($data['editor_key'] !== null && $data['editor_key'] !== $recovery['editor_key'])
+				|| ($data['rev'] !== null && $data['rev'] !== $recovery['rev']))
+			{
+				return $this->legacyRecoveryError('vibeoffice_saved_state_invalid');
+			}
+			$outcome['recovery'] = [
+				'kind' => $recovery['kind'], 'editor_key' => $recovery['editor_key'], 'rev' => $recovery['rev'],
+			];
+		}
+
+		return (new Result())->setData($outcome);
+	}
+
+	public function forcesaveWithinDeadline(string $docKey, ?array $userdata, float $deadline): Result
+	{
+		$path = '/v1/documents/' . self::encodeSegment($docKey) . '/forcesave';
+
+		return $this->send(
+			HttpClient::HTTP_POST,
+			$path,
+			$userdata,
+			$deadline,
+			route: '/v1/documents/{docKey}/forcesave',
+			operation: 'forcesave',
+			documentKey: $docKey,
+		);
 	}
 
 	public function updateMeta(string $docKey, string $title): Result
 	{
 		$path = '/v1/documents/' . self::encodeSegment($docKey) . '/meta';
 
-		return $this->send(HttpClient::HTTP_POST, $path, ['title' => $title]);
+		return $this->send(
+			HttpClient::HTTP_POST,
+			$path,
+			['title' => $title],
+			route: '/v1/documents/{docKey}/meta',
+			operation: 'updateMeta',
+			documentKey: $docKey,
+		);
 	}
 
 	public function convert(array $body): Result
 	{
-		return $this->send(HttpClient::HTTP_POST, '/v1/convert', $body);
+		return $this->send(HttpClient::HTTP_POST, '/v1/convert', $body, route: '/v1/convert', operation: 'convert');
 	}
 
 	public function signVersionUrls(string $docKey, array $body): Result
 	{
 		$path = '/v1/documents/' . self::encodeSegment($docKey) . '/versions/sign-urls';
 
-		return $this->send(HttpClient::HTTP_POST, $path, $body);
+		return $this->send(
+			HttpClient::HTTP_POST,
+			$path,
+			$body,
+			route: '/v1/documents/{docKey}/versions/sign-urls',
+			operation: 'signVersionUrls',
+			documentKey: $docKey,
+		);
 	}
 
 	/**
@@ -114,80 +695,371 @@ final class ProtocolClient implements ProtocolClientInterface
 		?array $body,
 		?float $deadline = null,
 		array $extraHeaders = [],
+		string $route = '',
+		string $operation = '',
+		?string $documentKey = null,
+		?string $confirmationSubject = null,
+		?int $timeoutSec = null,
+		string $rawQuery = '',
+		int|array|null $expectedStatus = null,
 	): Result
 	{
-		$result = new Result();
-		if ($deadline !== null && (!is_finite($deadline) || $deadline - hrtime(true) / 1e9 < 0.001))
+		$startedAt = hrtime(true);
+		$attempt = $operation === 'open'
+			? $this->callContext->currentOpenAttempt()
+			: $this->callContext->nextAttempt($operation);
+		$requestSent = false;
+		$httpStatus = null;
+		$platformError = null;
+		$diagnosticResult = 'not_sent';
+		$diagnosticCode = 'protocol_exception';
+		$thrown = false;
+		$http = null;
+		$requestId = null;
+		$openingBudgetMs = null;
+		try
 		{
-			return $result->addError(new Error(
-				'Vibeoffice opening deadline exceeded.',
-				'vibeoffice_open_deadline',
-				['requestSent' => false, 'responseVerified' => false],
-			));
-		}
-		if ($deadline !== null && !function_exists('curl_init'))
-		{
-			return $result->addError(new Error(
-				'Opening deadline requires cURL transport.',
-				'vibeoffice_deadline_transport',
-				['requestSent' => false, 'responseVerified' => false],
-			));
-		}
+			$result = new Result();
+			if ($deadline !== null && (!is_finite($deadline) || $deadline - hrtime(true) / 1e9 < 0.001))
+			{
+				$diagnosticCode = 'vibeoffice_open_deadline';
 
+				return $result->addError(new Error(
+					'Vibeoffice opening deadline exceeded.',
+					'vibeoffice_open_deadline',
+					['requestSent' => false, 'responseVerified' => false],
+				));
+			}
 
-		if ($body === null)
-		{
-			$rawBody = '';
-		}
-		else
-		{
+			if ($body === null)
+			{
+				$rawBody = '';
+			}
+			else
+			{
+				try
+				{
+					$rawBody = Json::encode($body);
+				}
+				catch (\Throwable $e)
+				{
+					if ($operation === 'open')
+					{
+						$diagnosticCode = 'request_encode_failed';
+
+						return $result->addError(new Error(
+							'Could not encode Vibeoffice open request.',
+							$diagnosticCode,
+							['requestSent' => false, 'responseVerified' => false],
+						));
+					}
+					if (!$e instanceof ArgumentException)
+					{
+						throw $e;
+					}
+
+					$diagnosticCode = 'request_encode_failed';
+
+					return $result->addError(new Error($e->getMessage()));
+				}
+			}
+
+			$ts = time();
+			$nonce = Signer::generateNonce();
+			$headers = $this->signer->buildHeaders($method, $escapedPath, $rawQuery, $rawBody, $ts, $nonce);
+			$http = $this->httpClientFactory === null
+				? $this->buildHttpClient($deadline) : ($this->httpClientFactory)($deadline);
+			$http->setRedirect(false);
+			if ($timeoutSec !== null)
+			{
+				$http->setTimeout($timeoutSec);
+				$http->setStreamTimeout($timeoutSec);
+			}
+			foreach ($headers as $name => $value)
+			{
+				$http->setHeader($name, $value);
+			}
+			foreach ($extraHeaders as $name => $value)
+			{
+				$http->setHeader($name, $value);
+			}
+
+			$url = $this->baseUrl . $escapedPath . ($rawQuery === '' ? '' : '?' . $rawQuery);
+			$entityBody = $rawBody === '' ? null : $rawBody;
 			try
 			{
-				$rawBody = Json::encode($body);
+				$http->getRequestHeaders()->delete('X-VO-Request-ID');
+				$id = $this->requestIdFactory === null
+					? DiagnosticContext::createTraceId() : ($this->requestIdFactory)();
+				if (is_string($id)
+					&& preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D', $id) === 1)
+				{
+					$http->setHeader('X-VO-Request-ID', $id);
+					$requestId = $id;
+				}
 			}
-			catch (ArgumentException $e)
+			catch (\Throwable)
 			{
-				return $result->addError(new Error($e->getMessage()));
+				// Passive correlation must not prevent a platform request.
+			}
+			$openingBudgetMs = $deadline === null ? null
+				: (int)min(2147483647, max(0, floor(($deadline - hrtime(true) / 1e9) * 1000)));
+			$requestSent = null;
+			$querySucceeded = $http->query($method, $url, $entityBody) !== false;
+			$statusAfterQuery = $querySucceeded ? (int)$http->getStatus() : 0;
+			if (!$querySucceeded || $statusAfterQuery <= 0)
+			{
+				$diagnosticResult = 'error';
+				$diagnosticCode = 'vibeoffice_transport_unknown';
+
+				return $result->addError(new Error(
+					'Vibeoffice server is not available.',
+					'vibeoffice_transport_unknown',
+					['responseVerified' => false],
+				));
+			}
+			$requestSent = true;
+			$httpStatus = $statusAfterQuery;
+			if ($deadline !== null && hrtime(true) / 1e9 >= $deadline)
+			{
+				$diagnosticResult = 'error';
+				$diagnosticCode = 'vibeoffice_open_deadline';
+
+				return $result->addError(new Error(
+					'Vibeoffice opening deadline exceeded.',
+					'vibeoffice_open_deadline',
+					['responseVerified' => false],
+				));
+			}
+
+			if ($httpStatus >= 200 && $httpStatus < 300)
+			{
+				if ($expectedStatus !== null && !in_array($httpStatus, (array)$expectedStatus, true))
+				{
+					$diagnosticResult = 'error';
+					$diagnosticCode = 'response_invalid';
+
+					return $result->addError(new Error('Unexpected Vibeoffice status.', 'vibeoffice_response_invalid'));
+				}
+				if ($operation === 'revokeGrant' && $httpStatus === 204)
+				{
+					$diagnosticResult = 'ok';
+					$diagnosticCode = null;
+
+					return $result;
+				}
+				if ($operation === 'revokeGrant' && $confirmationSubject === null)
+				{
+					$diagnosticResult = 'error';
+					$diagnosticCode = 'response_invalid';
+
+					return $result->addError(new Error(
+						'Vibeoffice revoke requires HTTP 204.', 'vibeoffice_revoke_unconfirmed',
+					));
+				}
+				if ($confirmationSubject !== null)
+				{
+					$ack = $this->readRevokeConfirmation(
+						$httpStatus, (string)$http->getResult(), $documentKey, $confirmationSubject,
+					);
+					if ($ack === null)
+					{
+						$diagnosticResult = 'error';
+						$diagnosticCode = 'response_invalid';
+
+						return $result->addError(new Error(
+							'Vibeoffice revoke acknowledgement is invalid.', 'vibeoffice_revoke_unconfirmed',
+						));
+					}
+					$diagnosticResult = 'ok';
+					$diagnosticCode = null;
+
+					return $result->setData($ack);
+				}
+				if ($this->isValidDiagnosticResponse($operation, (string)$http->getResult()))
+				{
+					$diagnosticResult = 'ok';
+					$diagnosticCode = null;
+				}
+				else
+				{
+					$diagnosticResult = 'error';
+					$diagnosticCode = 'response_invalid';
+				}
+			}
+			else
+			{
+				$diagnosticResult = 'refused';
+				$diagnosticCode = 'platform_refused';
+			}
+
+			$response = $this->handleResponse($result, $http);
+			if (!$response->isSuccess())
+			{
+				$platformError = $response->getErrors()[0]->getCustomData();
+			}
+			elseif ($expectedStatus !== null)
+			{
+				$response->setData(['httpStatus' => $httpStatus] + $response->getData());
+			}
+			if (in_array($operation, ['retireAbsent', 'retireRetained'], true)
+				|| ($operation === 'getSavedState' && $rawQuery === 'include_closed_outcome=1'))
+			{
+				$response->setData([
+					'platformInstanceId' => $http->getHeaders()->get('X-VO-Platform-Instance-Id'),
+				] + $response->getData());
+			}
+
+			return $response;
+		}
+		catch (\Throwable $e)
+		{
+			$thrown = true;
+			$diagnosticResult = $requestSent === false ? 'not_sent' : 'error';
+			$diagnosticCode = 'protocol_exception';
+			if (($operation === 'open' && $requestSent === false)
+				|| ($operation === 'scheduleSaveRecovery' && $requestSent === null))
+			{
+				return (new Result())->addError(new Error(
+					'Vibeoffice transport failed before a verified response.',
+					'vibeoffice_transport_unknown',
+					['requestSent' => $requestSent, 'responseVerified' => false],
+				));
+			}
+
+			throw $e;
+		}
+		finally
+		{
+			$level = $thrown || $diagnosticResult === 'error' ? 'error'
+				: ($diagnosticResult === 'ok' ? 'info' : 'warning');
+			try
+			{
+				if ($httpStatus === 409 && $platformError === null)
+				{
+					try
+					{
+						$platformError = [
+							'platformCode' => $this->extractPlatformCode((string)$http->getResult()),
+							'retryAfter' => self::parseRetryAfter($http->getHeaders()->get('Retry-After')),
+						];
+					}
+					catch (\Throwable)
+					{
+						// A response received after the opening deadline is diagnostic only.
+					}
+				}
+				$parsedCode = $platformError['platformCode'] ?? null;
+				$platformCode = in_array($parsedCode, self::LOGGABLE_PLATFORM_CODES, true) ? $parsedCode : null;
+				$conflictCodeState = $httpStatus === 409 && $platformError !== null
+					? match (true)
+					{
+						$parsedCode === null => 'missing',
+						$platformCode === null => 'unrecognized',
+						default => 'known',
+					}
+					: null;
+				$transport = [];
+				if ($diagnosticResult !== 'ok' && $requestSent !== false)
+				{
+					try
+					{
+						$transport = $http instanceof ProtocolHttpClient ? $http->getTransportDiagnostics()
+							: ProtocolHttpClient::unavailableDiagnostics($http->getError(), $requestSent !== true);
+					}
+					catch (\Throwable)
+					{
+						$transport = ProtocolHttpClient::unavailableDiagnostics([], $requestSent !== true);
+					}
+					$transport['opening_budget_ms'] = $openingBudgetMs;
+					$transport['opening_budget_expired'] = $deadline === null ? null : hrtime(true) / 1e9 >= $deadline;
+				}
+				$this->logger->log($level, 'vibeoffice platform request', [
+					'request_id' => $requestId,
+					'method' => $method,
+					'path' => $route,
+					'httpStatus' => $httpStatus,
+					'platformCode' => $platformCode,
+					'conflict_code_state' => $conflictCodeState,
+					'retry_after_s' => in_array($httpStatus, [409, 504], true)
+						? ($platformError['retryAfter'] ?? null)
+						: null,
+					'duration_ms' => max(0, (int)floor((hrtime(true) - $startedAt) / 1e6)),
+					'attempt' => $attempt,
+					'result' => $diagnosticResult,
+					'code' => $diagnosticCode,
+					'request_sent' => $requestSent,
+					'trace_id' => $this->callContext->getTraceId(),
+					'document_correlation_id' => DiagnosticContext::documentCorrelationId($documentKey),
+				] + $transport);
+			}
+			catch (\Throwable)
+			{
+				// Diagnostic failures do not change the platform result.
 			}
 		}
+	}
 
-		$ts = time();
-		$nonce = Signer::generateNonce();
-
-		$headers = $this->signer->buildHeaders($method, $escapedPath, '', $rawBody, $ts, $nonce);
-
-		$http = $this->httpClientFactory === null ? $this->buildHttpClient($deadline) : ($this->httpClientFactory)($deadline);
-		foreach ($headers as $name => $value)
+	private function readRevokeConfirmation(
+		int $status,
+		string $rawResponse,
+		?string $docKey,
+		?string $subject,
+	): ?array
+	{
+		if ($status !== 200)
 		{
-			$http->setHeader($name, $value);
+			return null;
 		}
-		foreach ($extraHeaders as $name => $value)
+		$ack = $this->decodeBody($rawResponse);
+		if (($ack['confirmation_version'] ?? null) !== 1
+			|| ($ack['host_doc_key'] ?? null) !== $docKey
+			|| ($ack['subject'] ?? null) !== $subject
+			|| ($ack['result'] ?? null) !== 'confirmed'
+			|| !array_key_exists('placement', $ack))
 		{
-			$http->setHeader($name, $value);
+			return null;
 		}
-
-		$url = $this->baseUrl . $escapedPath;
-
-		$entityBody = $rawBody === '' ? null : $rawBody;
-		if ($http->query($method, $url, $entityBody) === false)
+		$placement = $ack['placement'];
+		if ($placement !== null
+			&& (!is_array($placement)
+				|| !is_string($placement['instance_id'] ?? null)
+				|| preg_match(
+					'/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/Di',
+					$placement['instance_id'],
+				) !== 1
+				|| !is_string($placement['editor_key'] ?? null) || $placement['editor_key'] === ''
+				|| !is_int($placement['rev'] ?? null) || $placement['rev'] < 0))
 		{
-			return $result->addError(new Error(
-				'Vibeoffice server is not available.',
-				'vibeoffice_transport_unknown',
-				['responseVerified' => false],
-			));
+			return null;
 		}
 
-		if ($deadline !== null && hrtime(true) / 1e9 >= $deadline)
+		return $ack;
+	}
+
+	private function isValidDiagnosticResponse(string $operation, string $rawResponse): bool
+	{
+		if ($rawResponse === '')
 		{
-			return $result->addError(new Error(
-				'Vibeoffice opening deadline exceeded.',
-				'vibeoffice_open_deadline',
-				['responseVerified' => false],
-			));
+			return $operation !== 'open';
+		}
+		try
+		{
+			$decoded = json_decode($rawResponse, flags: JSON_THROW_ON_ERROR);
+		}
+		catch (\JsonException)
+		{
+			return false;
+		}
+		if ($operation === 'open')
+		{
+			return $decoded instanceof \stdClass
+				&& isset($decoded->config)
+				&& $decoded->config instanceof \stdClass
+				&& get_object_vars($decoded->config) !== [];
 		}
 
-		return $this->handleResponse($result, $http);
+		return $decoded instanceof \stdClass || is_array($decoded);
 	}
 
 	private function handleResponse(Result $result, HttpClient $http): Result
@@ -282,12 +1154,26 @@ final class ProtocolClient implements ProtocolClientInterface
 			$message .= ' Code: ' . $platformCode . '.';
 		}
 
-		return new Error($message, $status, [
+		$data = [
 			'responseVerified' => true,
 			'httpStatus' => $status,
 			'platformCode' => $platformCode,
 			'retryAfter' => $retryAfter,
-		]);
+		];
+		if ($status === 422 && $platformCode === 'unsupported_filetype')
+		{
+			$envelope = $this->decodePlatformError($rawResponse)['error'] ?? null;
+			if (
+				is_array($envelope)
+				&& ($envelope['code'] ?? null) === 'unsupported_filetype'
+				&& ($envelope['reason'] ?? null) === 'filetype_mismatch'
+			)
+			{
+				$data['platformReason'] = 'filetype_mismatch';
+			}
+		}
+
+		return new Error($message, $status, $data);
 	}
 
 	/**
@@ -297,31 +1183,31 @@ final class ProtocolClient implements ProtocolClientInterface
 	 */
 	private function extractPlatformCode(string $rawResponse): ?string
 	{
-		if ($rawResponse === '')
-		{
-			return null;
-		}
-
-		try
-		{
-			$decoded = Json::decode($rawResponse);
-		}
-		catch (ArgumentException $e)
-		{
-			return null;
-		}
-
-		if (!is_array($decoded))
-		{
-			return null;
-		}
-
+		$decoded = $this->decodePlatformError($rawResponse);
 		if (is_array($decoded['error'] ?? null))
 		{
 			return self::readFirstScalar($decoded['error'], ['code', 'error_code']);
 		}
 
 		return self::readFirstScalar($decoded, ['code', 'error', 'error_code']);
+	}
+
+	private function decodePlatformError(string $rawResponse): array
+	{
+		if ($rawResponse === '')
+		{
+			return [];
+		}
+		try
+		{
+			$decoded = Json::decode($rawResponse);
+		}
+		catch (ArgumentException)
+		{
+			return [];
+		}
+
+		return is_array($decoded) ? $decoded : [];
 	}
 
 	/**
@@ -343,32 +1229,12 @@ final class ProtocolClient implements ProtocolClientInterface
 	private function buildHttpClient(?float $deadline = null): HttpClient
 	{
 		$options = [
+			'useCurl' => function_exists('curl_init'),
 			'socketTimeout' => 5,
 			'streamTimeout' => 10,
 			'version' => HttpClient::HTTP_1_1,
 		];
-		$http = $deadline === null ? new HttpClient($options) : new class($options, $deadline) extends HttpClient {
-			public function __construct(array $options, private readonly float $deadline)
-			{
-				parent::__construct($options + ['useCurl' => true]);
-			}
-
-			protected function createHandler(\Psr\Http\Message\RequestInterface $request, bool $async = false)
-			{
-				$remainingMs = (int)floor(($this->deadline - hrtime(true) / 1e9) * 1000);
-				if ($remainingMs <= 0)
-				{
-					throw new \Bitrix\Main\Web\Http\ClientException($request, 'Vibeoffice opening deadline exceeded.');
-				}
-
-				// A dedicated handle prevents the opening deadline from affecting other requests.
-				$handler = parent::createHandler($request, true);
-				curl_setopt($handler->getHandle(), CURLOPT_TIMEOUT_MS, $remainingMs);
-				curl_setopt($handler->getHandle(), CURLOPT_CONNECTTIMEOUT_MS, min(5000, $remainingMs));
-
-				return $handler;
-			}
-		};
+		$http = new ProtocolHttpClient($options, $deadline);
 
 		$http->setHeader('Content-Type', 'application/json');
 		$http->setRedirect(false);

@@ -6,6 +6,7 @@
 	const { Sharing, SharingContext } = jn.require('calendar/sharing');
 	const { BottomSheet } = jn.require('bottom-sheet');
 	const { Loc } = jn.require('loc');
+	const { requireLazy } = jn.require('require-lazy');
 
 	class EventList
 	{
@@ -14,6 +15,10 @@
 			this.list = list;
 			this.items = [];
 			this.sections = [];
+			this.voiceButtonRevision = 0;
+			this.list.on('onViewRemoved', () => {
+				this.voiceButtonRevision++;
+			});
 
 			this.initEmptyState();
 			this.list.on('onRefresh', () => {
@@ -210,6 +215,19 @@
 						data: { modal: 'Y' },
 					});
 				},
+			});
+			const revision = ++this.voiceButtonRevision;
+			void requireLazy('bitrix-gpt/button', false).then((button) => {
+				if (revision !== this.voiceButtonRevision)
+				{
+					return;
+				}
+
+				button?.setVoiceButton(this.list, true, () => ({
+					module: 'calendar',
+					screen: 'calendar.events',
+					filter: { search: this.list.search?.text ?? '' },
+				}));
 			});
 		}
 

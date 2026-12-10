@@ -2,6 +2,7 @@
 use Bitrix\Disk\Banner;
 use Bitrix\Disk\Desktop;
 use Bitrix\Disk\Integration\Bitrix24Manager;
+use Bitrix\Disk\Public\Service\DockedUpload\UploadOwner;
 use Bitrix\Main\Localization\Loc;
 
 if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
@@ -18,6 +19,7 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 /** @var \Bitrix\Disk\Internals\BaseComponent $component */
 
 $folder = \Bitrix\Disk\Folder::loadById($arResult['VARIABLES']['FOLDER_ID']);
+$isDockedUploaderOwner = UploadOwner::getInstance()->isDockedOwner($folder);
 ?>
 <div class="bx-disk-container posr" id="bx-disk-container">
 			<div class="bx-disk-grid-left">
@@ -35,38 +37,49 @@ $folder = \Bitrix\Disk\Folder::loadById($arResult['VARIABLES']['FOLDER_ID']);
 						'PATH_TO_DISK_TASK_LIST' => true,
 						'PATH_TO_DISK_TASK' => true,
 						'PATH_TO_DISK_VOLUME' => true,
+						'PATH_TO_DISK_RESTRICTIONS' => true,
 					)), array(
 						'FOLDER' => $folder,
 						'RELATIVE_PATH' => $arResult['VARIABLES']['RELATIVE_PATH'],
 						'RELATIVE_ITEMS' => $arResult['VARIABLES']['RELATIVE_ITEMS'],
+						'DOCKED_UPLOADER_SUPPORTED' => 'Y',
 					)),
 					$component
 				);?>
 			</div>
 <?php
-if (Bitrix24Manager::isFeatureEnabled('disk_common_storage'))
+// When the docked uploader owns input/DnD, the legacy uploader must not mount: a single owner
+// of the file input and the drop zone, no double upload. #bx-disk-container above stays as the
+// docked drop zone. Ownership goes back to the legacy uploader when the flag is off and when the
+// page is a view by unified link, which the docked uploader cannot serve.
+if (!$isDockedUploaderOwner)
 {
-	$APPLICATION->IncludeComponent(
-		'bitrix:disk.file.upload',
-		'',
-		[
-			'STORAGE' => $arResult['STORAGE'],
-			'FOLDER' => $folder,
-			'CID' => 'FolderList',
-			'DROPZONE' => 'BX("bx-disk-container")'
-		],
-		$component,
-		["HIDE_ICONS" => "Y"]
-	);
+	if (Bitrix24Manager::isFeatureEnabled('disk_common_storage'))
+	{
+		$APPLICATION->IncludeComponent(
+			'bitrix:disk.file.upload',
+			'',
+			[
+				'STORAGE' => $arResult['STORAGE'],
+				'FOLDER' => $folder,
+				'CID' => 'FolderList',
+				'DROPZONE' => 'BX("bx-disk-container")'
+			],
+			$component,
+			["HIDE_ICONS" => "Y"]
+		);
+	}
+	?>
+	<script>
+	BX.ready(function(){
+		if (BX('BXDiskRightInputPlug') && BX.DiskUpload.getObj('FolderList'))
+		{
+			BX.DiskUpload.getObj('FolderList').agent.init(BX('BXDiskRightInputPlug'));
+		}
+	});
+	</script>
+	<?php
 }
 ?>
-<script>
-BX.ready(function(){
-	if (BX('BXDiskRightInputPlug') && BX.DiskUpload.getObj('FolderList'))
-	{
-		BX.DiskUpload.getObj('FolderList').agent.init(BX('BXDiskRightInputPlug'));
-	}
-});
-</script>
 </div>
 

@@ -286,6 +286,9 @@ this.BX = this.BX || {};
 			if (queryParams === null) {
 				return null;
 			}
+			if (scenario === 'call-assessment' && ['summary', 'transcription'].includes(drawerRequest.targetBlock)) {
+				queryParams.targetBlock = drawerRequest.targetBlock;
+			}
 			return new main_core.Uri(`/crm/ai-report-drawer/${scenario}/`).setQueryParams(queryParams);
 		}
 		openAiReportDrawer(scenario, drawerRequest = {}, options = {}) {

@@ -1,0 +1,23 @@
+<?php
+
+$MESS['INTRANET_AS_ADMIN_DETAIL_CHAT_PEAK_MONTH'] = 'Активный месяц общения с ИИ';
+$MESS['INTRANET_AS_ADMIN_DETAIL_DEALS_PEAK_MONTH'] = 'Эффективный месяц по закрытым сделкам';
+$MESS['INTRANET_AS_ADMIN_DETAIL_DEALS_PEAK_MONTH_TOTAL'] = 'Закрытые сделки в лучшем месяце';
+$MESS['INTRANET_AS_ADMIN_DETAIL_MESSAGES_PEAK_MONTH'] = 'Активный месяц';
+$MESS['INTRANET_AS_ADMIN_DETAIL_MESSAGES_PEAK_MONTH_TOTAL'] = 'Сообщения в активном месяце';
+$MESS['INTRANET_AS_ADMIN_DETAIL_TASKS_PEAK_MONTH'] = 'Продуктивный месяц';
+$MESS['INTRANET_AS_ADMIN_DETAIL_TASKS_PEAK_MONTH_TOTAL'] = 'Выполненные задачи в продуктивном месяце';
+$MESS['INTRANET_AS_ADMIN_METRIC_ACTIVE_HOURS'] = 'Часы активной работы';
+$MESS['INTRANET_AS_ADMIN_METRIC_AUDIO_TASKS'] = 'Задачи, созданные из голосовых и кружков';
+$MESS['INTRANET_AS_ADMIN_METRIC_CHAT_REQUESTS'] = 'BGPT 5.5';
+$MESS['INTRANET_AS_ADMIN_METRIC_CHECKINS'] = 'Чекины';
+$MESS['INTRANET_AS_ADMIN_METRIC_CLOSED_DEALS'] = 'Закрытые сделки';
+$MESS['INTRANET_AS_ADMIN_METRIC_COMPLETED_TASKS'] = 'Выполненные задачи';
+$MESS['INTRANET_AS_ADMIN_METRIC_CREATED_BOARDS'] = 'Созданные доски';
+$MESS['INTRANET_AS_ADMIN_METRIC_CREATED_BOOKINGS'] = 'Созданные онлайн-записи';
+$MESS['INTRANET_AS_ADMIN_METRIC_CREATED_COLLECTIONS'] = 'Созданные базы знаний';
+$MESS['INTRANET_AS_ADMIN_METRIC_CREATED_PROJECTS'] = 'Созданные проекты';
+$MESS['INTRANET_AS_ADMIN_METRIC_PARSED_CALLS'] = 'Созвоны за год';
+$MESS['INTRANET_AS_ADMIN_METRIC_RECEIVED_REACTIONS'] = 'Полученные реакции';
+$MESS['INTRANET_AS_ADMIN_METRIC_SENT_MESSAGES'] = 'Отправленные сообщения';
+$MESS['INTRANET_AS_ADMIN_METRIC_STARTED_WORKFLOWS'] = 'Запущенные процессы';

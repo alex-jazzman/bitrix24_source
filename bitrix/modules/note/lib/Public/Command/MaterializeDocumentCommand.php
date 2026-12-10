@@ -13,9 +13,9 @@ use Bitrix\Note\Internal\Model\DocumentTable;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Repository\DocumentUpdateRepository;
 use Bitrix\Note\Internal\Service\Collaboration\DocumentLockService;
-use Bitrix\Note\Internal\Service\Document\DocumentCardMetaResolver;
 use Bitrix\Note\Internal\Service\File\DiskAttachmentSyncService;
 use Bitrix\Note\Internal\Service\RecycleBin\RecycleBinFilter;
+use Bitrix\Note\Internal\Service\Template\TemplateChangeTracker;
 
 /**
  * Cheap, non-destructive projection refresh: writes the fresh MARKDOWN, content date and
@@ -24,8 +24,9 @@ use Bitrix\Note\Internal\Service\RecycleBin\RecycleBinFilter;
  * forward-only guard (materializeProjection) with compaction, so a stale write never rolls the
  * projection back. loadPatches is not needed by construction — the client supplies the built markdown.
  *
- * Reports in `applied` whether the write actually landed, and alongside it the card preview of the
- * stored text, so a caller can refresh a document card without re-reading the projection.
+ * Reports in `applied` whether the write actually landed. A landed write also answers with an empty
+ * `excerpt`: cards carry no preview of the text any more, and the empty value clears the one a client
+ * may still hold.
  *
  * Attributes nothing to anyone: the projection write moves neither UPDATED_BY nor UPDATED_AT, and no
  * version, event or analytics record is produced. Authorship of a text edit is settled by compaction,
@@ -47,8 +48,8 @@ class MaterializeDocumentCommand extends AbstractCommand
 		private readonly DocumentUpdateRepository $updateRepository = new DocumentUpdateRepository(),
 		private readonly DocumentLockService $lockService = new DocumentLockService(),
 		private readonly RecycleBinFilter $recycleBinFilter = new RecycleBinFilter(),
-		private readonly DocumentCardMetaResolver $cardMetaResolver = new DocumentCardMetaResolver(),
 		private readonly DiskAttachmentSyncService $diskAttachmentSyncService = new DiskAttachmentSyncService(),
+		private readonly TemplateChangeTracker $templateChangeTracker = new TemplateChangeTracker(),
 	) {}
 
 	protected function execute(): Result
@@ -65,7 +66,7 @@ class MaterializeDocumentCommand extends AbstractCommand
 
 		try
 		{
-			$excerpt = $this->materialize();
+			$applied = $this->materialize();
 		}
 		finally
 		{
@@ -74,25 +75,24 @@ class MaterializeDocumentCommand extends AbstractCommand
 
 		$result = new Result();
 		$result->setData(
-			$excerpt === null
-				? ['applied' => false]
-				: ['applied' => true, 'excerpt' => $excerpt],
+			$applied
+				? ['applied' => true, 'excerpt' => '']
+				: ['applied' => false],
 		);
 
 		return $result;
 	}
 
 	/**
-	 * @return string|null Card preview of the text just written, empty string for a document without
-	 *   preview-worthy content; NULL when nothing was written and the stored projection still stands.
+	 * @return bool Whether the text was written; false when the stored projection still stands.
 	 */
-	private function materialize(): ?string
+	private function materialize(): bool
 	{
 		// Archive/recycle-bin block materialization exactly as they block compaction: a document on its
 		// way out must not have its projection rewritten. Read uncached so the guards are fresh.
 		$document = $this->documentRepository->getMetaById(
 			$this->documentId,
-			['ID', 'IS_ARCHIVED', 'CONTENT_FORMAT', 'TITLE'],
+			['ID', 'IS_ARCHIVED', 'CONTENT_FORMAT'],
 			useCache: false,
 		);
 		if ($document === null)
@@ -115,7 +115,7 @@ class MaterializeDocumentCommand extends AbstractCommand
 		$format = (string)$document->getContentFormat();
 		if ($format !== DocumentTable::CONTENT_FORMAT_YJS && $format !== DocumentTable::CONTENT_FORMAT_JSON)
 		{
-			return null;
+			return false;
 		}
 
 		if ($this->recycleBinFilter->isInRecycleBin($this->documentId))
@@ -141,7 +141,7 @@ class MaterializeDocumentCommand extends AbstractCommand
 		// text materialized on the answer and would stop resending a projection nobody stored.
 		if (!$this->documentRepository->materializeProjection($this->documentId, $this->markdown, $uptoId))
 		{
-			return null;
+			return false;
 		}
 
 		// Disk attachments are a projection of the text like the search and link indexes, so they are
@@ -150,8 +150,8 @@ class MaterializeDocumentCommand extends AbstractCommand
 		// only one where the person who picked the file is the one asking, so their rights are the right
 		// ones to check the attachment against.
 		$this->diskAttachmentSyncService->syncBestEffort($this->documentId, $this->actorId, $this->markdown);
+		$this->templateChangeTracker->refreshSummaryIfTemplate($this->documentId, $this->markdown);
 
-		// Pure computation over what was just written - no query of its own, no side effect.
-		return $this->cardMetaResolver->buildExcerpt((string)$document->getTitle(), $this->markdown);
+		return true;
 	}
 }

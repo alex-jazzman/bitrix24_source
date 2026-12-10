@@ -16,7 +16,7 @@ use Bitrix\Ui\Public\Enum\IconSet\Outline;
 $arActivityDescription =
 	(new ActivityDescription(
 		Loc::getMessage('BPMFN_DESCRIPTION_NAME') ?? '',
-		Loc::getMessage('BPMFN_DESCRIPTION_TEXT') ?? '',
+		Loc::getMessage('BPMFN_DESCRIPTION_TEXT_1') ?? '',
 		[ActivityType::NODE->value],
 	))
 		->setClass('MergeFlowNode')

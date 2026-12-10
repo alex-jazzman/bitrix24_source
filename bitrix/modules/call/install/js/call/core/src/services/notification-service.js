@@ -6,15 +6,27 @@ import { Center as NotificationCenter } from 'ui.notification';
 import { DesktopApi } from 'im.v2.lib.desktop-api';
 
 import { CallHint, CallHintScenario } from '../view/call-hint';
+import { CALL_QOS_NO_WIFI_SVG } from '../icons';
 import Util from '../util';
 import { StartCallErrorCode, DisconnectReason } from '../engine';
-import { getRoomSettingsPhrase, getUserMediaFailurePhrase } from './notification-phrases';
+import { CallTokenFailedCodes, JoinRequestFailedCodes } from '../sdk/const';
+import { CAMERA_RECOVERY_FAILED_PHRASES, getRoomSettingsPhrase, getUserMediaFailurePhrase } from './notification-phrases';
 
 const BALLOON_OFFSET_CLASS_NAME = 'bx-call-control-notification-right-offset';
 
 // Client-side fallback of Util.getCallConnectionErrorCode: an internal analytics label,
 // never a code to show the user.
 const CLIENT_UNCLASSIFIED_ERROR_CODE = 'CLIENT_UNCLASSIFIED';
+
+// Start failures caused by our infrastructure: a self test would send the user looking for a problem
+// on their side. Codes of callcontroller (callcontroller/lib/CallError.php) and names of balancer
+// join failures (sdk/const JoinRequestFailedCodes, as Util.getCallConnectionErrorCode reports them).
+const SERVER_SIDE_ERROR_CODES = new Set([
+	'MEDIA_SERVER_ERROR',
+	'WRONG_PARAMETERS',
+	'CanNotCreateRoom',
+	'MalfunctioningSignaling',
+]);
 
 /**
  * Manages in-call notification popups and hint overlays (mute, network, VPN, unsupported, etc.).
@@ -51,6 +63,7 @@ export class NotificationService
 
 		this.reconnectionBalloon = null;
 		this.localRecordStartFailedBalloon = null;
+		this.microphoneMutedBySystemBalloon = null;
 		this.remoteVideoMutedBalloon = null;
 		this.mediaDevicesResetStateHintBalloon = null;
 
@@ -109,6 +122,34 @@ export class NotificationService
 		{
 			this.localRecordStartFailedBalloon.close();
 			this.localRecordStartFailedBalloon = null;
+		}
+	}
+
+	/**
+	 * Shows that the system has muted the microphone input. A repeated show replaces the open balloon
+	 * instead of stacking one more on top of it.
+	 */
+	showMicrophoneMutedBySystem()
+	{
+		this.closeMicrophoneMutedBySystem();
+
+		this.microphoneMutedBySystemBalloon = this.#notify({
+			content: Text.encode(Loc.getMessage('CALL_MICROPHONE_MUTED_BY_SYSTEM')),
+			position: 'top-right',
+			autoHideDelay: 5000,
+			closeButton: true,
+		});
+	}
+
+	/**
+	 * Closes the system microphone mute balloon if it is open.
+	 */
+	closeMicrophoneMutedBySystem()
+	{
+		if (this.microphoneMutedBySystemBalloon)
+		{
+			this.microphoneMutedBySystemBalloon.close();
+			this.microphoneMutedBySystemBalloon = null;
 		}
 	}
 
@@ -482,6 +523,13 @@ export class NotificationService
 			balloonClassName += 'bx-call-control-notification-allow ';
 		}
 
+		// QoS critical notifications use a dedicated red toast style (Figma In-app notification).
+		// The modifier is applied only for category 'qos-critical' so other notifications are unaffected.
+		if (params.category === 'qos-critical')
+		{
+			balloonClassName += 'bx-call-control-notification-qos-critical ';
+		}
+
 		this.#notify({
 			content: params.content,
 			position: 'top-right',
@@ -518,6 +566,36 @@ export class NotificationService
 		if (this.#callControlPanelOpen)
 		{
 			this.#adjustNotificationOffsets(true);
+		}
+	}
+
+	/**
+	 * Renders the QoS 'bad' connection notification balloon (crossed-wifi icon + title).
+	 *
+	 * By design: a single-line balloon, intentionally mirroring the mobile toast — no
+	 * second recommendation line. Shared by the plain-call controller and the conference
+	 * controller so both surfaces show the same notification.
+	 */
+	showQoSBadNotification()
+	{
+		const title = Loc.getMessage('CALL_QOS_NOTIFY_CRITICAL_TITLE') || '';
+		// Wrap in a testable span so automated tests can locate the QoS notification.
+		const content = `<span data-testid="call-qos-notification" style="display:inline-flex;align-items:center;gap:8px;">${CALL_QOS_NO_WIFI_SVG}<b>${Text.encode(title)}</b></span>`;
+
+		this.createCallControlNotify({
+			content,
+			isAllow: false,
+			category: 'qos-critical',
+		});
+
+		// A11y: the red balloon is visual only; announce the state to assistive technology
+		// so screen reader users are informed (WCAG 4.1.3). Lazy-load ui.a11y only when a
+		// critical QoS notification actually fires.
+		if (title)
+		{
+			Runtime.loadExtension('ui.a11y').then(({ LiveAnnouncer }) => {
+				LiveAnnouncer.announce(title, 'assertive');
+			});
 		}
 	}
 
@@ -1066,6 +1144,44 @@ export class NotificationService
 	}
 
 	/**
+	 * Shows the fatal error screen when a call could not start because of a failure on our side.
+	 * Any other code is left to the caller, which shows nothing or handles it its own way.
+	 *
+	 * @param {object} params
+	 * @param {string|number} params.errorCode
+	 * @param {*} params.viewPort
+	 * @returns {boolean} whether the code was a failure on our side and the error was shown
+	 */
+	handleServerSideStartFailure({ errorCode, viewPort })
+	{
+		if (!SERVER_SIDE_ERROR_CODES.has(errorCode))
+		{
+			return false;
+		}
+
+		this.handleCallFailure({ errorCode, isHttps: true, viewPort });
+
+		return true;
+	}
+
+	/**
+	 * Tells the user that an entry did not go through, as a toast.
+	 *
+	 * Unlike `handleCallFailure` this never addresses the call window: an entry that failed on the
+	 * way in never built one, and the user still has to learn that the call was not joined. The text
+	 * is the same mapping a failure of a running call shows.
+	 *
+	 * @param {string|number} errorCode
+	 * @param {boolean} [isHttps]
+	 */
+	showCallFailureNotification(errorCode, isHttps = true)
+	{
+		const { errorMessage } = this.getCallFailureMessage(errorCode, isHttps);
+
+		this.showNotification(errorMessage);
+	}
+
+	/**
 	 * Creates the unmute button shown inside the mute hint popup.
 	 *
 	 * @param {Function} closeHint - closes the hint this button belongs to
@@ -1133,6 +1249,12 @@ export class NotificationService
 				errorMessage = Loc.getMessage('IM_CALL_ERROR_NETWORK');
 				break;
 
+			case JoinRequestFailedCodes.FailedRequest:
+			case JoinRequestFailedCodes.JoinTimeout:
+			case CallTokenFailedCodes.Timeout:
+				errorMessage = Loc.getMessage('CALL_ERROR_JOIN_NETWORK_CHECK_VPN');
+				break;
+
 			case StartCallErrorCode.NotAllowedError:
 				errorMessage = Loc.getMessage('IM_CALL_ERROR_HARDWARE_ACCESS_DENIED');
 				break;
@@ -1153,6 +1275,10 @@ export class NotificationService
 				else if (Number(errorCode) === 403)
 				{
 					errorMessage = Loc.getMessage('IM_CALL_ERROR_HARDWARE_ACCESS_DENIED');
+				}
+				else if (SERVER_SIDE_ERROR_CODES.has(errorCode))
+				{
+					errorMessage = Loc.getMessage('CALL_ERROR_SERVER_UNAVAILABLE');
 				}
 				else
 				{
@@ -1304,6 +1430,27 @@ export class NotificationService
 			position: 'top-right',
 			closeButton: true,
 		});
+	}
+
+	/**
+	 * Shows the notification of a camera recovery series that ran out of attempts. Nothing here
+	 * remembers the balloon: one per incident is a guarantee of the engine.
+	 *
+	 * @param {Function} onTurnOnCameraClick - `() => void`, the camera button of the panel
+	 */
+	showCameraRecoveryFailedNotification(onTurnOnCameraClick)
+	{
+		this.showNotification(Loc.getMessage(CAMERA_RECOVERY_FAILED_PHRASES.text), [
+			{
+				title: Loc.getMessage(CAMERA_RECOVERY_FAILED_PHRASES.turnOnCamera),
+				events: {
+					click: (event, balloon) => {
+						balloon.close();
+						onTurnOnCameraClick?.();
+					},
+				},
+			},
+		]);
 	}
 
 	/**
@@ -1492,6 +1639,7 @@ export class NotificationService
 
 		this.closeReconnectingBalloon();
 		this.closeLocalRecordStartFailedBalloon();
+		this.closeMicrophoneMutedBySystem();
 		this.closeRemoteVideoMutedBalloon();
 		this.closeMediaDevicesResetStateHint();
 

@@ -18,6 +18,12 @@ export type PickerConstraints = {
 	} | null,
 	selectionMode: SelectionModeValue,
 	maxItems: number | null,
+	// Null keeps the picker without external drives and sends no cloud requests.
+	cloudSources?: PickerCloudSources | null,
+};
+
+export type PickerCloudSources = {
+	initialServiceId: string | null,
 };
 
 // A single result item handed to the caller (DTO-04). The internal app builds it
@@ -35,8 +41,19 @@ export type PickerSelectionItem = {
 	editorFileType: string | null,
 };
 
+// A file of an external drive handed to the caller as is: `id` is the handler's own
+// id from the listing, which the import expects unchanged.
+export type PickerCloudSelectionItem = {
+	serviceId: string,
+	id: string,
+	name: string,
+	size: number,
+	extension: string | null,
+};
+
 export type PickerSelectionResult = {
 	items: PickerSelectionItem[],
+	cloudItems?: PickerCloudSelectionItem[],
 };
 
 // Session-scoped callbacks bridging internal features to the public facade and
@@ -59,10 +76,14 @@ export type SessionCallbacks = {
 	setPreviewShown: (shown: boolean) => void,
 };
 
+// The feed of an external drive (CLOUD_STAGE) is never a host start stage, so it stays
+// out of StageTypeValue; its storage and folder are always null.
+export type FeedStageType = StageTypeValue | 'cloud';
+
 // A feed is the identity of the main output: (stage type, storage, folder).
 // Search query, filters and view mode do NOT change the feed.
 export type PickerFeed = {
-	stageType: StageTypeValue,
+	stageType: FeedStageType,
 	storageId: number | null,
 	folderId: number | null,
 };

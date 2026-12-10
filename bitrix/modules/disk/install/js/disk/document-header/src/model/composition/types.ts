@@ -27,6 +27,15 @@ export type EditorItem = {
 	isDefault: boolean,
 };
 
+/**
+ * Why the portal keeps a viewing from turning into editing: a restricted format or an exhausted
+ * personal quota. The words come from the server together with the code the transports read.
+ */
+export type EditRefusal = {
+	code: string,
+	message: string,
+};
+
 export type CompositionModel = {
 	elements: HeaderElementValue[],
 	objectType: ObjectType,
@@ -35,6 +44,9 @@ export type CompositionModel = {
 	urls: CompositionUrls,
 	access: CompositionAccess,
 	editors: EditorItem[],
+	/** `null` while nothing of the portal itself stands in the way of editing. */
+	editRefusal?: EditRefusal | null,
+	fileChat?: { fileId: number } | null,
 };
 
 export type CompositionState = {

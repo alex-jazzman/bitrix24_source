@@ -4,10 +4,8 @@
 jn.define('im/messenger/lib/element/dialog/message/block/button/request', (require, exports, module) => {
 	const { Type } = require('type');
 	const { PerfPoint } = require('debug/prism');
-	const { RestMethod } = require('im/messenger/const');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
-	const { runAction } = require('im/messenger/lib/rest');
-	const { UuidManager } = require('im/messenger/lib/uuid-manager');
+	const { ActionButton } = require('im/messenger/lib/element/dialog/message/block/button/action');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 
 	const logger = getLoggerWithContext('dialog-element--custom-message', 'RequestButton');
@@ -18,25 +16,15 @@ jn.define('im/messenger/lib/element/dialog/message/block/button/request', (requi
 	class RequestButton
 	{
 		/**
-		 * In-memory guard against a duplicated submit of the same form button
-		 * while the previous request is still in progress (EVENT-03, direction 2).
-		 * Key format: `${messageId}|${elementId}|${buttonId}`.
-		 *
-		 * @type {Set<string>}
-		 */
-		static #activeSubmits = new Set();
-
-		/**
 		 * Builds the submit meta for a form request button.
-		 * The callback sends the form submit to the backend (API-01) and returns
-		 * the runAction promise as is, so the caller can react to success or error.
-		 * The network error is logged here and must not be shown to the user
-		 * as a technical one.
+		 * The callback sends the form submit to the single endpoint of a block tap (API-01) and
+		 * returns its promise as is, so the caller can react to success or error. The request error
+		 * is logged by the sender and must not be shown to the user as a technical one.
 		 *
-		 * While the request is in progress the form is locked transiently:
-		 * the lock flags live only in the local block model and are never sent
-		 * to the server. A repeated tap on the same button during an active
-		 * submit is ignored (the callback returns null without a new request).
+		 * While the request is in progress the form is locked transiently: the lock flags live only
+		 * in the local block model and are never sent to the server. A repeated tap on the same
+		 * button during an active submit is refused by the sender, and the callback returns null
+		 * without a new request and without a lock.
 		 *
 		 * `elementId`, `buttonId` and `values` come from the callback argument:
 		 * the tap handler passes them along with `messageId` and `dialogLocator`.
@@ -67,86 +55,33 @@ jn.define('im/messenger/lib/element/dialog/message/block/button/request', (requi
 						return null;
 					}
 
-					const submitValues = values ?? {};
 					const submitButtonId = buttonId ?? actionId;
-					const submitKey = `${messageId}|${elementId}|${submitButtonId}`;
+					let point = null;
 
-					if (RequestButton.#activeSubmits.has(submitKey))
-					{
-						logger.warn('RequestButton.submit skipped: already in progress', messageId, elementId, submitButtonId);
-
-						return null;
-					}
-
-					const point = new PerfPoint('IM Block Form Submit', `message ${messageId}`).start();
-
-					const requestData = {
+					return ActionButton.run({
 						messageId,
-						blockId: elementId,
+						elementId,
 						buttonId: submitButtonId,
-						values: submitValues,
-						actionUuid: UuidManager.getInstance().getActionUuid(),
-					};
+						values: values ?? {},
+						onStart: () => {
+							point = new PerfPoint('IM Block Form Submit', `message ${messageId}`).start();
+							point.startPoint('Lock Form');
+							const lockPromise = RequestButton.#lockForm(messageId, elementId, submitButtonId)
+								?? Promise.resolve();
+							lockPromise.finally(() => point.endPoint('Lock Form'));
 
-					logger.log('RequestButton.submit request', {
-						messageId,
-						blockId: requestData.blockId,
-						buttonId: requestData.buttonId,
-						valueFieldIds: Object.keys(submitValues),
-					});
-
-					RequestButton.#activeSubmits.add(submitKey);
-
-					try
-					{
-						point.startPoint('Lock Form');
-						const lockPromise = RequestButton.#lockForm(messageId, elementId, submitButtonId) ?? Promise.resolve();
-						lockPromise.finally(() => point.endPoint('Lock Form'));
-
-						point.startPoint('Server Submit');
-
-						// the user input must not reach the device log (only field ids),
-						// so `values` is masked in the network layer log as well
-						return runAction(
-							RestMethod.imV2ChatMessageBlockFormSubmit,
-							{ data: requestData },
-							{ maskDataKeysInLog: ['values'] },
-						)
-							.then((result) => {
-								point.endPoint('Server Submit', { status: 'success' });
-								logger.log('RequestButton.submit accepted', messageId, requestData.blockId);
-
-								return result;
-							})
-							.catch((errors) => {
-								point.endPoint('Server Submit', { status: 'error' });
-								logger.error('RequestButton.submit error', errors);
-
-								throw errors;
-							})
-							.finally(() => {
-								RequestButton.#activeSubmits.delete(submitKey);
-								point.startPoint('Unlock Form');
-								const unlockPromise = RequestButton.#unlockForm(messageId, elementId) ?? Promise.resolve();
-								unlockPromise.finally(() => {
-									point.endPoint('Unlock Form');
-									point.end();
-								});
+							point.startPoint('Server Submit');
+						},
+						onSettle: (status) => {
+							point?.endPoint('Server Submit', { status });
+							point?.startPoint('Unlock Form');
+							const unlockPromise = RequestButton.#unlockForm(messageId, elementId) ?? Promise.resolve();
+							unlockPromise.finally(() => {
+								point?.endPoint('Unlock Form');
+								point?.end();
 							});
-					}
-					catch (error)
-					{
-						// a synchronous failure between the dedupe key registration and
-						// the runAction call must not keep the key in the set forever
-						// (the button would silently die until the JS context restart)
-						// and must not leave the perf points open
-						RequestButton.#activeSubmits.delete(submitKey);
-						point.endPoint('Lock Form', { status: 'error' });
-						point.endPoint('Server Submit', { status: 'error' });
-						point.end();
-
-						throw error;
-					}
+						},
+					});
 				},
 			};
 		}

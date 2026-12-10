@@ -3,6 +3,7 @@ BX.namespace('BX.Tasks.Grid');
 
 BX.Tasks.GridActions = {
 	gridId: null,
+	filterId: null,
 	groupSelector: null,
 	registeredTimerNodes: {},
 	expandedDeadlineTrigger: null,
@@ -17,9 +18,22 @@ BX.Tasks.GridActions = {
 		}
 	},
 
+	// main.ui.grid gives the action control of a row no identifier of its own, so the class it is
+	// rendered with is the only stable handle of the row action the grid contract offers.
+	// tasks.scrum.task-status resolves the same control from its own extension and keeps a copy:
+	// a rename in main.ui.grid has to be answered in both places.
+	rowActionSelector: '.main-grid-row-action-button',
+
 	checkCanMove: function()
 	{
 		return !BX.Tasks.GridInstance || BX.Tasks.GridInstance.checkCanMove();
+	},
+
+	getGridContainer: function()
+	{
+		const grid = BX.Main.gridManager.getInstanceById(this.gridId);
+
+		return grid ? grid.getContainer() : null;
 	},
 
 	initPopupBalloon: function(mode, searchField, groupIdField)
@@ -487,7 +501,7 @@ BX.Tasks.GridActions = {
 			});
 	},
 
-	// Encodes a selected entity-selector item as the DTO-01 crmItemId
+	// Encodes a selected entity-selector item as the crmItemId
 	// ({ABBR}_{id}; SPA => T{hex(typeId)}_{itemId}). Mirrors tasks.v2 CrmMappers.mapId.
 	mapCrmItemId: function(entityId, id) {
 		var prefixMap = {
@@ -744,6 +758,8 @@ BX.Tasks.GridActions = {
 			return;
 		}
 
+		this.resetCrmItemFilterMode();
+
 		// entity_selector filter field needs the value and its label in parallel
 		// arrays; without the label the chip is not rendered.
 		this.extendFilter(
@@ -769,6 +785,8 @@ BX.Tasks.GridActions = {
 			return;
 		}
 
+		this.resetCrmItemFilterMode();
+
 		// Mirror of filterByCrmItem: drop this element's value/label from the CRM_ITEM
 		// filter set. reduceFilter clears the field entirely when the last value is removed.
 		this.reduceFilter(
@@ -779,6 +797,22 @@ BX.Tasks.GridActions = {
 			},
 			true,
 		);
+	},
+
+	// A grid chip always means "filter by this element", so the field must not stay in a mode that would
+	// exclude it. The mode control is mounted by the filter component, so the manager is read from its
+	// registry: without the control on the page (feature off, other scope) there is nothing to reset.
+	resetCrmItemFilterMode: function() {
+		if (!BX.Tasks.FilterFieldMode || !BX.Type.isFunction(BX.Tasks.FilterFieldMode.getManager))
+		{
+			return;
+		}
+
+		var modeManager = BX.Tasks.FilterFieldMode.getManager(this.filterId);
+		if (modeManager)
+		{
+			modeManager.resetFieldMode('CRM_ITEM');
+		}
 	},
 
 	// Binds a hover CRM mini-card (crm.mini-card) to each accessible CRM chip. The chip title is plain
@@ -893,6 +927,7 @@ BX.Tasks.GridActions = {
 			case 'complete':
 			{
 				const completion = this.prepareCompletion();
+				const initiator = this.captureRowInitiator(taskId);
 
 				BX.ajax.runAction(
 					'bitrix:tasks.scrum.task.isScrumTask',
@@ -903,7 +938,7 @@ BX.Tasks.GridActions = {
 				).then(function(response) {
 					if (response.data === true)
 					{
-						this.doScrumAction(code, taskId, args, completion);
+						this.doScrumAction(code, taskId, args, completion, initiator);
 					}
 					else
 					{
@@ -918,6 +953,8 @@ BX.Tasks.GridActions = {
 
 			case 'renew':
 			{
+				const initiator = this.captureRowInitiator(taskId);
+
 				BX.ajax.runAction(
 					'bitrix:tasks.scrum.task.isScrumTask',
 					{
@@ -927,7 +964,7 @@ BX.Tasks.GridActions = {
 				).then(function(response) {
 					if (response.data === true)
 					{
-						this.doScrumAction(code, taskId, args);
+						this.doScrumAction(code, taskId, args, undefined, initiator);
 					}
 					else
 					{
@@ -980,10 +1017,7 @@ BX.Tasks.GridActions = {
 	{
 		top.BX.Runtime.loadExtension('tasks.v2.provider.service.relation-service').then((exports) => {
 			exports[serviceName].delete(relationToId, [taskId]).then(() => {
-				if (!this.checkCanMove())
-				{
-					this.reloadRow(taskId);
-				}
+				this.reloadRowIfNeeded(taskId);
 			}).catch((error) => {
 				console.error(error);
 				if (error.errors)
@@ -995,9 +1029,43 @@ BX.Tasks.GridActions = {
 		});
 	},
 
-	doAction: function(action, taskId, args) {
+	// The row is redrawn where the caller decided it is safe: a Scrum action postpones it until
+	// the parent cycle has closed its dialogs, so an early redraw would drop the focus.
+	reloadRowIfNeeded: function(taskId)
+	{
+		if (!this.checkCanMove())
+		{
+			this.reloadRow(taskId);
+		}
+	},
+
+	/**
+	 * The row of a finished Scrum cycle is rebuilt more than once: by this redraw and by every push
+	 * the grid gets for the task afterwards. The redraw and the focus return of the dialogs race
+	 * each other by a few milliseconds, and a branch that ends in a foreign prompt returns no focus
+	 * at all, so the row is claimed for the operation instead: while the rebuilds last, the grid
+	 * puts the focus back into the row of the task the action started from.
+	 */
+	reloadRowAfterCycle: function(taskId, parentRowId)
+	{
+		if (BX.Tasks.GridInstance)
+		{
+			BX.Tasks.GridInstance.claimRowFocus(taskId, parentRowId);
+		}
+
+		this.reloadRowIfNeeded(taskId);
+
+		if (BX.Tasks.GridInstance)
+		{
+			BX.Tasks.GridInstance.restoreRowFocus(taskId, null);
+		}
+	},
+
+	doAction: function(action, taskId, args, localOptions) {
 		args = args || {};
 		args['taskId'] = taskId;
+		// localOptions is the caller's execution policy and never reaches the request body
+		const options = localOptions || {};
 
 		let component = 'bitrix:tasks.task';
 		if (action === 'pin' || action === 'unpin')
@@ -1032,14 +1100,15 @@ BX.Tasks.GridActions = {
 				{
 					window.location.href = window.location.href;
 
-					return false;
+					// the page is being reloaded: nothing may start on top of it
+					return { status: 'cancelled' };
 				}
-				if (!this.checkCanMove())
+				if (options.reloadRow !== false)
 				{
-					this.reloadRow(taskId);
+					this.reloadRowIfNeeded(taskId);
 				}
 
-				return true;
+				return { status: 'success' };
 			}.bind(this),
 		).catch(
 			function(response) {
@@ -1048,6 +1117,8 @@ BX.Tasks.GridActions = {
 					const content = response.errors[0].message || response.errors[0].MESSAGE;
 					BX.UI.Notification.Center.notify({ content: content });
 				}
+
+				return { status: 'failed', error: this.normalizeActionError(response) };
 			}.bind(this),
 		);
 	},
@@ -1077,6 +1148,7 @@ BX.Tasks.GridActions = {
 			return extension.checkListCompletionPromptRunner.runForTask(taskId, {
 				complete: () => complete(true),
 				completeWithChecklist: () => complete(true),
+				completeAsIs: () => complete(false),
 			}, {
 				beforeComplete: beforeComplete,
 			}).then(function(result) {
@@ -1102,8 +1174,9 @@ BX.Tasks.GridActions = {
 		});
 	},
 
-	doCompleteAction: function(taskId, beforeComplete, completion)
+	doCompleteAction: function(taskId, beforeComplete, completion, localOptions)
 	{
+		const options = localOptions || {};
 		const context = completion || this.prepareCompletion();
 		const complete = function(completeWithChecklist) {
 			return context.apiClient.then(function(extension) {
@@ -1137,9 +1210,11 @@ BX.Tasks.GridActions = {
 				if (result.error)
 				{
 					this.notifyActionError(result.error);
+
+					return { status: 'failed', error: this.normalizeActionError(result.error) };
 				}
 
-				return false;
+				return { status: 'cancelled' };
 			}
 
 			this.sendAnalytics(taskId, 'task_complete');
@@ -1147,18 +1222,19 @@ BX.Tasks.GridActions = {
 			{
 				window.location.reload();
 
-				return false;
+				// the page is being reloaded: nothing may start on top of it
+				return { status: 'cancelled' };
 			}
-			if (!this.checkCanMove())
+			if (options.reloadRow !== false)
 			{
-				this.reloadRow(taskId);
+				this.reloadRowIfNeeded(taskId);
 			}
 
-			return true;
+			return { status: 'success' };
 		}.bind(this)).catch(function(error) {
 			this.notifyActionError(error);
 
-			return false;
+			return { status: 'failed', error: this.normalizeActionError(error) };
 		}.bind(this));
 	},
 
@@ -1218,10 +1294,56 @@ BX.Tasks.GridActions = {
 		);
 	},
 
-	doScrumAction(action, taskId, args, completion)
+	/**
+	 * The row action menu lives in a popup at the level of the body: its item dies with the popup
+	 * and belongs to no row, so it cannot name the surface of the operation. The control that
+	 * opened the menu can, and the whole answer is read here synchronously, before the first
+	 * request of the chain, while the row is still the one the user acted on. The row is redrawn
+	 * when the cycle ends, so the ancestors go along with the node: a detached node has none left.
+	 * The order of the ancestors and the synchronous timing are the contract of the initiatorPath
+	 * parameter, owned by TaskStatus.captureInitiator().
+	 */
+	captureRowInitiator: function(taskId)
+	{
+		// A second grid on the page holds rows of its own, so the row is looked up in this one.
+		const scope = this.getGridContainer() || document;
+		const row = scope.querySelector('tr[data-id="' + parseInt(taskId, 10) + '"]');
+		if (!row)
+		{
+			return null;
+		}
+
+		const active = document.activeElement;
+		const node = row.contains(active) ? active : row.querySelector(this.rowActionSelector);
+		if (!node)
+		{
+			return null;
+		}
+
+		const path = [];
+		for (let parent = node.parentElement; parent !== null; parent = parent.parentElement)
+		{
+			path.push(parent);
+		}
+
+		return { node: node, path: path };
+	},
+
+	// The nested Definition of Done opens over the dialog that asked for it, so its direct
+	// initiator is whatever holds the focus right then; the snapshot of the operation stays the
+	// external one.
+	liveInitiator: function()
+	{
+		const active = document.activeElement;
+
+		return (active && active !== document.body) ? active : undefined;
+	},
+
+	doScrumAction(action, taskId, args, completion, initiator)
 	{
 		let taskStatus = null;
 		let isParentScrumTask = false;
+		const parentRowId = BX.Tasks.GridInstance?.getRowById(taskId)?.getParentId();
 
 		return Promise.resolve(top.BX.loadExt('tasks.scrum.task-status'))
 		.then(function() {
@@ -1234,6 +1356,8 @@ BX.Tasks.GridActions = {
 					taskId: taskId,
 					action: action,
 					performActionOnParentTask: true,
+					initiator: initiator ? initiator.node : undefined,
+					initiatorPath: initiator ? initiator.path : undefined,
 				});
 				return taskStatus.updateState()
 				.then(function() {
@@ -1254,28 +1378,51 @@ BX.Tasks.GridActions = {
 				&& taskStatus
 				&& !isParentScrumTask
 			)
-				? () => taskStatus.showDodConfirmation(taskId)
+				? () => taskStatus.showDodConfirmation(taskId, this.liveInitiator())
 				: undefined
 			;
+			// the row waits for the whole chain: an early redraw would drop the focus while the
+			// parent dialogs are still open
+			const localOptions = { reloadRow: false };
 			const actionPromise = action === 'complete'
-				? this.doCompleteAction(taskId, beforeComplete, completion)
-				: this.doAction(action, taskId, args)
+				? this.doCompleteAction(taskId, beforeComplete, completion, localOptions)
+				: this.doAction(action, taskId, args, localOptions)
 			;
 
-			return actionPromise.then(function(success) {
-				if (success !== false && taskStatus && isParentScrumTask)
+			return actionPromise.then(function(result) {
+				if (result.status !== 'success')
 				{
-					taskStatus.update();
+					return result;
 				}
 
-				return success;
+				if (!taskStatus || !isParentScrumTask)
+				{
+					this.reloadRowAfterCycle(taskId, parentRowId);
+
+					return result;
+				}
+
+				// any outcome of the parent cycle ends it: an action, a refusal of the user or
+				// an error it has already reported
+				return Promise.resolve(taskStatus.update())
+					.catch(function() {
+						// the parent cycle reports its own outcome, an error included: repeating
+						// it here would tell the user about one event twice
+					})
+					.finally(function() {
+						this.reloadRowAfterCycle(taskId, parentRowId);
+					}.bind(this))
+					.then(function() {
+						return result;
+					})
+				;
 			}.bind(this))
 			;
 		}.bind(this))
 		.catch(function(error) {
 			this.notifyActionError(error);
 
-			return false;
+			return { status: 'failed', error: this.normalizeActionError(error) };
 		}.bind(this));
 	},
 
@@ -1400,7 +1547,7 @@ BX.Tasks.GridActions = {
 			}
 
 			grid.instance.updateRow(taskId.toString(), null, null, ({ id }) => {
-				if (gridInstance && gridInstance.isRowExist(id) && gridInstance.isFocusLost())
+				if (gridInstance)
 				{
 					gridInstance.restoreRowFocus(id, focusDescriptor);
 				}
@@ -1448,18 +1595,21 @@ BX.Tasks.GridActions = {
 
 		const data = this.preparationDataGroupAction(gridId, action);
 
-		if (!action.includes("none") && (data.forAll !== 'N' || data.selectedIds.length))
+		if (!action.includes('none') && (data.forAll !== 'N' || data.selectedIds.length))
 		{
-			data.ownerId = this.ownerId;
-			const groupActions = new BX.Tasks.GroupActionsStepper({
+			const groupActions = new BX.Tasks.GroupActionExecutor();
+			groupActions.execute({
 				action,
-				data,
-				requestStopFunction() {
+				selectedIds: data.selectedIds,
+				groupId: data.groupId,
+				ownerId: this.ownerId,
+				forAll: data.forAll,
+				parameters: data.parameters,
+				onFinish() {
 					BX.Tasks.GridActions.processBeforeGroupActionSent();
 					BX.Tasks.GridActions.reloadGrid();
 				},
 			});
-			groupActions.showDialog();
 		}
 	},
 
@@ -1470,57 +1620,58 @@ BX.Tasks.GridActions = {
 			forAll: gridActions[`action_all_rows_${gridId}`] ? 'Y' : 'N',
 			selectedIds,
 			groupId: Number(this.groupId),
+			parameters: {},
 		};
 
 		if (action === 'setdeadline')
 		{
-			data.setDeadline = gridActions.ACTION_SET_DEADLINE_from;
+			data.parameters.setDeadline = gridActions.ACTION_SET_DEADLINE_from;
 		}
 
 		if (action === 'adjustdeadline' || action === 'substractdeadline')
 		{
-			data.num = Number(gridActions.num);
-			data.type = gridActions.type;
+			data.parameters.num = Number(gridActions.num);
+			data.parameters.type = gridActions.type;
 		}
 
 		if (action === 'settaskcontrol')
 		{
-			data.taskControlState = gridActions.value;
+			data.parameters.taskControlState = gridActions.value;
 		}
 
 		if (action === 'setresponsible')
 		{
-			data.responsibleId = Number(gridActions.responsibleId);
+			data.parameters.responsibleId = Number(gridActions.responsibleId);
 		}
 
 		if (action === 'setoriginator')
 		{
-			data.originatorId = Number(gridActions.originatorId);
+			data.parameters.originatorId = Number(gridActions.originatorId);
 		}
 
 		if (action === 'addauditor')
 		{
-			data.auditorId = Number(gridActions.auditorId);
+			data.parameters.auditorId = Number(gridActions.auditorId);
 		}
 
 		if (action === 'addaccomplice')
 		{
-			data.accompliceId = Number(gridActions.accompliceId);
+			data.parameters.accompliceId = Number(gridActions.accompliceId);
 		}
 
 		if (action === 'setgroup' || action === 'setcollab')
 		{
-			data.specifyGroupId = Number(gridActions.groupId);
+			data.parameters.specifyGroupId = Number(gridActions.groupId);
 		}
 
 		if (action === 'setflow')
 		{
-			data.flowId = Number(gridActions.flowId);
+			data.parameters.flowId = Number(gridActions.flowId);
 		}
 
 		if (action === 'bindcrm')
 		{
-			data.crmItemId = gridActions.crmItemId;
+			data.parameters.crmItemId = gridActions.crmItemId;
 		}
 
 		return data;
@@ -1568,10 +1719,7 @@ BX.Tasks.GridActions = {
 						{
 							callbackOnSuccess: (function(taskId) {
 								return function(reply) {
-									if (!BX.Tasks.GridActions.checkCanMove())
-									{
-										BX.Tasks.GridActions.reloadRow(taskId);
-									}
+									BX.Tasks.GridActions.reloadRowIfNeeded(taskId);
 								};
 							})(taskId),
 							callbackOnFailure: (response) => {
@@ -2353,8 +2501,27 @@ BX(function() {
 					},
 					onQueueExecute: (items) => {
 						return new Promise((resolve, reject) => {
+							const need = BX.Tasks.ControllerTask.composeRequest(items, this);
+
+							if (BX.Tasks.ControllerTask.isNoRequest(need))
+							{
+								// No event of the pack reads the answer (task_remove, or task_add /
+								// task_update with an already existing comment): skip the server and
+								// hand the handlers an empty repository, which they do not read.
+								const repository = new BX.Tasks.ControllerTaskRepository().get();
+
+								// eslint-disable-next-line promise/catch-or-return
+								this.executePullQueue(this.getPullItems(items, repository))
+									.then(() => {
+										resolve();
+									})
+								;
+
+								return;
+							}
+
 							BX.Tasks.ControllerTask
-								.getRepository(items, this)
+								.getRepository(items, this, need)
 								.then((repository) => {
 									// eslint-disable-next-line promise/catch-or-return
 									this.executePullQueue(this.getPullItems(items, repository))
@@ -2362,6 +2529,14 @@ BX(function() {
 											resolve();
 										})
 									;
+								})
+								.catch((error) => {
+									// The handlers of the pack have nothing to read without the answer.
+									// The queue promise still settles: a pack left pending stops every
+									// later push of the page until it is reloaded.
+									console.error('tasks.task.list: the request of the push pack failed', error);
+
+									resolve();
 								})
 							;
 						});
@@ -2405,7 +2580,13 @@ BX(function() {
 				task_timer_stop: this.onTimerStop,
 			};
 
-			return new Promise((resolve, reject) => {
+			return new Promise((resolve) => {
+				// Phase 1: run the handlers. A row that just fell under the filter has no neighbours
+				// in the pack repository, so its placement is deferred here instead of firing its own
+				// request (see placeToNearTasks).
+				const pendingNearPlacements = [];
+				this.pendingNearPlacements = pendingNearPlacements;
+
 				pullItems.forEach((pullItem) => {
 					const { data: { action, actionParams }, repository } = pullItem;
 
@@ -2418,7 +2599,58 @@ BX(function() {
 					}
 				});
 
-				resolve();
+				this.pendingNearPlacements = null;
+
+				if (pendingNearPlacements.length <= 0)
+				{
+					resolve();
+
+					return;
+				}
+
+				// Phase 2: fetch neighbours for every deferred row in one request, then place them.
+				// The queue promise resolves only after this completes.
+				this.flushNearPlacements(pendingNearPlacements).then(() => {
+					resolve();
+				});
+			});
+		},
+
+		// One batched near request for all rows deferred during the pack, then place each row with
+		// its per-id neighbour entry. A failed request leaves the deferred rows as the handlers of
+		// the pack have left them and still resolves, so the push queue goes on to the next pack.
+		flushNearPlacements(placements)
+		{
+			const taskIds = placements.map((placement) => placement.taskId);
+			const items = taskIds.map((taskId) => ({ data: { id: taskId } }));
+
+			return new Promise((resolve) => {
+				BX.Tasks.ControllerTask
+					.getRepository(
+						items,
+						this,
+						{ siftThrough: false, plain: false, rows: false, near: true },
+					)
+					.then((nearRepository) => {
+						placements.forEach((placement) => {
+							this.placeToNearRow(
+								placement.taskId,
+								placement.taskData,
+								placement.parameters,
+								placement.repository,
+								nearRepository.collectionNear.get(BX.Text.toNumber(placement.taskId)),
+								placement.hasRow,
+							);
+						});
+
+						resolve();
+					})
+					.catch((error) => {
+						console.error('tasks.task.list: the near tasks request of the push pack failed', error);
+
+						resolve();
+					})
+				;
 			});
 		},
 
@@ -2896,9 +3128,12 @@ BX(function() {
 			var parameters = {};
 			var taskIds = this.getTaskListItems();
 
+			// Same contract as the push path: send identifiers, not the arParams snapshot, so the
+			// row markup call keeps one call form and the snapshot stays empty.
 			var params = {
 				taskIds: taskIds,
-				arParams: this.arParams,
+				arParams: [],
+				context: BX.Tasks.ControllerTask.gridRowsContext(this),
 			};
 
 			BX.ajax.runComponentAction('bitrix:tasks.task.list', 'getGridRows', {
@@ -3104,30 +3339,107 @@ BX(function() {
 
 		placeToNearTasks: function(taskId, taskData, parameters, repository)
 		{
-			var item = repository.collectionNear.get(BX.Text.toNumber(taskId));
+			var numericId = BX.Text.toNumber(taskId);
+			var nearItem = repository.collectionNear.get(numericId);
 
-			if (item[taskId])
+			// Pin change fast path: the neighbours are already here from the main request, place now.
+			if (!BX.Type.isUndefined(nearItem))
 			{
-				var rowData = item[taskId];
-				var before = rowData.before;
-				var after = rowData.after;
+				this.placeToNearRow(taskId, taskData, parameters, repository, nearItem);
 
-				if ((before && this.isRowExist(before)) || (after && this.isRowExist(after)))
-				{
-					var params = {
-						before: before,
-						after: after,
-					};
-					Object.keys(parameters).forEach(function(key) {
-						params[key] = parameters[key];
-					});
-					this.updateItem(taskId, taskData, params, repository);
-				}
-				else
-				{
-					this.removeItem(taskId);
-				}
+				return;
 			}
+
+			// A task that has just fallen under the filter had no neighbours requested. Defer it so
+			// the whole pack fetches them in one batched near request (see flushNearPlacements).
+			// Whether the grid holds the row now decides the removal branch of the deferred
+			// placement: the row another handler of the same pack adds meanwhile is not the row
+			// that left the page.
+			if (BX.Type.isArray(this.pendingNearPlacements))
+			{
+				this.pendingNearPlacements.push({
+					taskId,
+					taskData,
+					parameters,
+					repository,
+					hasRow: this.isRowExist(taskId),
+				});
+
+				return;
+			}
+
+			// Fallback for a call outside a queue run: fetch the single neighbour set on its own.
+			BX.Tasks.ControllerTask
+				.getRepository(
+					[{ data: { id: taskId } }],
+					this,
+					{ siftThrough: false, plain: false, rows: false, near: true },
+				)
+				.then((nearRepository) => {
+					this.placeToNearRow(
+						taskId,
+						taskData,
+						parameters,
+						repository,
+						nearRepository.collectionNear.get(numericId),
+					);
+				})
+				.catch((error) => {
+					console.error('tasks.task.list: the near tasks request failed', error);
+				})
+			;
+		},
+
+		// The neighbours only supply the before and after anchors; the row markup still comes from
+		// the original grid rows command. The live grid is re-checked before placing, so a repeated
+		// push on the same task within the debounce window updates the row instead of adding it twice.
+		// canRemoveRow is false only for a deferred placement of a row the grid did not hold when the
+		// placement was deferred: unknown neighbours mean the row left the page, which cannot be said
+		// of a row a later handler of the same pack has just added.
+		placeToNearRow: function(taskId, taskData, parameters, repository, nearItem, canRemoveRow)
+		{
+			if (!nearItem || !nearItem[taskId])
+			{
+				return;
+			}
+
+			var rowData = nearItem[taskId];
+			var before = rowData.before;
+			var after = rowData.after;
+
+			if ((before && this.isRowExist(before)) || (after && this.isRowExist(after)))
+			{
+				var params = {
+					before: before,
+					after: after,
+				};
+				Object.keys(parameters).forEach(function(key) {
+					params[key] = parameters[key];
+				});
+				this.updateItem(taskId, taskData, params, repository);
+			}
+			else if (canRemoveRow !== false)
+			{
+				this.removeItem(taskId);
+			}
+		},
+
+		// Side-effect-free part of checkComment: whether the comment belongs to this list at all.
+		// The composition of the push request mirrors this gate, so it must stay callable twice —
+		// the message deduplication of checkComment may not.
+		isCommentOfThisList: function(data) {
+			var xmlId = (data && data.entityXmlId ? data.entityXmlId : '').split('_');
+
+			if (xmlId[0] !== 'TASK')
+			{
+				return false;
+			}
+
+			var participants = (data.participants || []).map(function(id) {
+				return id.toString();
+			});
+
+			return (participants.includes(this.userId.toString()) || this.groupId === data.groupId);
 		},
 
 		checkComment: function(data) {
@@ -3152,9 +3464,6 @@ BX(function() {
 
 			var taskComments = this.comments.get(taskId);
 			var messageId = data.messageId;
-			var participants = data.participants.map(function(id) {
-				return id.toString();
-			});
 
 			if (taskComments.has(messageId))
 			{
@@ -3163,7 +3472,7 @@ BX(function() {
 
 			taskComments.add(messageId);
 
-			return (participants.includes(this.userId.toString()) || this.groupId === data.groupId);
+			return this.isCommentOfThisList(data);
 		},
 
 		checkTask: function(taskId, parameters, repository) {
@@ -3212,10 +3521,7 @@ BX(function() {
 						{
 							focusDescriptor = this.captureRowFocus(this.getRowNodeById(taskId));
 							this.getGrid().updateRow(taskId, null, null, ({ id }) => {
-								if (this.isRowExist(id) && this.isFocusLost())
-								{
-									this.restoreRowFocus(id, focusDescriptor);
-								}
+								this.restoreRowFocus(id, focusDescriptor);
 
 								BX.onCustomEvent('Tasks.Tasks.Grid:RowUpdate', { id });
 							});
@@ -3237,10 +3543,7 @@ BX(function() {
 					{
 						focusDescriptor = this.captureRowFocus(this.getRowNodeById(taskId));
 						this.getGrid().updateRow(taskId, null, null, ({ id }) => {
-							if (this.isRowExist(id) && this.isFocusLost())
-							{
-								this.restoreRowFocus(id, focusDescriptor);
-							}
+							this.restoreRowFocus(id, focusDescriptor);
 
 							BX.onCustomEvent('Tasks.Tasks.Grid:RowUpdate', { id });
 						});
@@ -3385,7 +3688,7 @@ BX(function() {
 
 			this.removeTaskListItem(id);
 			this.getGrid().removeRow(id, undefined, undefined, function() {
-				if (document.activeElement !== document.body)
+				if (this.isRowFocusHeld())
 				{
 					return;
 				}
@@ -3508,18 +3811,146 @@ BX(function() {
 			return null;
 		},
 
-		isFocusLost: function() {
-			return document.activeElement === document.body;
+		/**
+		 * The focus is held when a control has it. The body of the document holds nothing, and
+		 * neither does a container around the grid: a control the user or another owner chose is
+		 * never an ancestor of the grid, while a page container that the closing of a slider left
+		 * the focus on always is.
+		 */
+		isRowFocusHeld: function() {
+			var active = document.activeElement;
+
+			return !!active && active !== document.body && !active.contains(this.getGrid().getContainer());
+		},
+
+		rowActionSelector: BX.Tasks.GridActions.rowActionSelector,
+
+		// The rebuilds that follow an operation run for a few seconds, so the claim has to outlive
+		// them; the timeout is what ends it when the user never comes back to the page.
+		rowFocusClaimTimeout: 15000,
+
+		rowFocusClaim: null,
+		rowFocusClaimRelease: null,
+
+		/**
+		 * The claim covers the rebuilds that follow an operation while the user is passive. The
+		 * first gesture of the user ends it earlier than the timeout: from then on the focus is
+		 * theirs, and the rebuilds of a row are covered by the descriptor taken before each of them.
+		 * A gesture is the only signal that means the user, and not another owner: the closing of a
+		 * slider and the focus monitor of ui.a11y both move the focus on their own while the claim
+		 * is doing its work, so a plain focus change would end it in the middle of the operation.
+		 */
+		claimRowFocus: function(rowId, parentRowId) {
+			this.rowFocusClaim = {
+				id: String(rowId),
+				parentId: parentRowId,
+				expiresAt: Date.now() + this.rowFocusClaimTimeout,
+			};
+
+			if (this.rowFocusClaimRelease)
+			{
+				return;
+			}
+
+			this.rowFocusClaimRelease = this.releaseRowFocusClaim.bind(this);
+			document.addEventListener('pointerdown', this.rowFocusClaimRelease, true);
+			document.addEventListener('keydown', this.rowFocusClaimRelease, true);
+		},
+
+		releaseRowFocusClaim: function() {
+			this.rowFocusClaim = null;
+
+			if (!this.rowFocusClaimRelease)
+			{
+				return;
+			}
+
+			document.removeEventListener('pointerdown', this.rowFocusClaimRelease, true);
+			document.removeEventListener('keydown', this.rowFocusClaimRelease, true);
+			this.rowFocusClaimRelease = null;
+		},
+
+		liveRowNode: function(rowNode) {
+			if (!rowNode)
+			{
+				return null;
+			}
+
+			// The grid writes the identifier of the task into the attribute, so a value that is not
+			// a number names no row of this grid and builds no selector.
+			var rowId = parseInt(rowNode.getAttribute('data-id'), 10);
+			if (!rowId)
+			{
+				return rowNode.isConnected ? rowNode : null;
+			}
+
+			// The grid can hand over a node of a row it has already replaced. The focus decides
+			// which of them is the live one; without it, the row the document has.
+			var selector = 'tr[data-id="' + rowId + '"]';
+			var active = document.activeElement;
+			var focusedRow = (active && active.closest) ? active.closest(selector) : null;
+			// A second grid on the page holds rows of its own, so the row is looked up in this one.
+			var scope = this.getGrid().getContainer() || document;
+
+			return focusedRow || (rowNode.isConnected ? rowNode : scope.querySelector(selector));
+		},
+
+		getLiveRowNodeById: function(rowId) {
+			var row = this.getRowById(rowId);
+
+			return this.liveRowNode(row ? row.getNode() : null);
+		},
+
+		/**
+		 * The operation that claimed a row owns the focus of that row until the rebuilds are over,
+		 * and a rebuild of any row can take the claimed row with it, so the claim answers wherever
+		 * the focus was lost and not only on the row being rebuilt. A live focus elsewhere belongs
+		 * to whoever took it and is never taken away.
+		 */
+		focusClaimedRow: function() {
+			var claim = this.rowFocusClaim;
+			if (!claim)
+			{
+				return false;
+			}
+
+			if (Date.now() >= claim.expiresAt)
+			{
+				this.releaseRowFocusClaim();
+
+				return false;
+			}
+
+			var rowIds = [claim.id, claim.parentId];
+			for (var i = 0; i < rowIds.length; i++)
+			{
+				var rowNode = rowIds[i] ? this.getLiveRowNodeById(rowIds[i]) : null;
+				if (
+					rowNode
+					&& (
+						this.focusNode(rowNode.querySelector(this.rowActionSelector))
+						|| this.focusNode(this.getFocusableNode(rowNode))
+					)
+				)
+				{
+					return true;
+				}
+			}
+
+			this.focusGridFallback();
+
+			return this.isRowFocusHeld();
 		},
 
 		captureRowFocus: function(rowNode) {
-			if (!rowNode || !rowNode.contains(document.activeElement))
+			var row = this.liveRowNode(rowNode);
+			if (!row || !row.contains(document.activeElement))
 			{
 				return null;
 			}
 
 			var active = document.activeElement;
-			var candidates = this.getRowFocusables(rowNode);
+			var candidates = this.getRowFocusables(row);
 			var index = -1;
 			for (var i = 0; i < candidates.length; i++)
 			{
@@ -3537,17 +3968,33 @@ BX(function() {
 		},
 
 		restoreRowFocus: function(rowId, descriptor) {
-			if (!descriptor)
+			if (this.isRowFocusHeld())
 			{
 				return;
 			}
 
-			var row = this.getRowById(rowId);
-			var rowNode = (row ? row.getNode() : null);
-			if (!rowNode)
+			if (descriptor && this.focusRowDescriptor(rowId, descriptor))
+			{
+				return;
+			}
+
+			if (this.focusClaimedRow())
+			{
+				return;
+			}
+
+			if (descriptor)
 			{
 				this.focusNeighbourRow(rowId);
-				return;
+			}
+		},
+
+		// The control the snapshot named, then the nearest surviving control of the same row.
+		focusRowDescriptor: function(rowId, descriptor) {
+			var rowNode = this.getLiveRowNodeById(rowId);
+			if (!rowNode)
+			{
+				return false;
 			}
 
 			if (descriptor.id)
@@ -3555,26 +4002,20 @@ BX(function() {
 				var byId = document.getElementById(descriptor.id);
 				if (byId && rowNode.contains(byId) && this.focusNode(byId))
 				{
-					return;
+					return true;
 				}
 			}
 
 			var candidates = this.getRowFocusables(rowNode);
-			if (
-				descriptor.index >= 0
-				&& descriptor.index < candidates.length
-				&& this.focusNode(candidates[descriptor.index])
-			)
-			{
-				return;
-			}
 
-			if (this.focusNode(this.getFocusableNode(rowNode)))
-			{
-				return;
-			}
-
-			this.focusNeighbourRow(rowId);
+			return (
+				(
+					descriptor.index >= 0
+					&& descriptor.index < candidates.length
+					&& this.focusNode(candidates[descriptor.index])
+				)
+				|| this.focusNode(this.getFocusableNode(rowNode))
+			);
 		},
 
 		getRowFocusables: function(container) {
@@ -4574,7 +5015,7 @@ BX(function() {
 
 
 this.BX = this.BX || {};
-(function (exports, main_core_events, main_core, tasks_taskModel, ui_entitySelector) {
+(function (exports, main_core_events, main_core, tasks_taskModel, ui_entitySelector, main_popup, ui_buttons) {
 	'use strict';
 
 	const Action = Object.freeze({
@@ -4668,6 +5109,15 @@ this.BX = this.BX || {};
 		}
 	}
 
+	const START_WITHOUT_TOTAL_COUNT = -1;
+
+	// The predicate consumer only needs to know whether the task exists, so the id alone is enough.
+	// The server keeps this narrow select and does not widen it back to all fields.
+	const PREDICATE_SELECT = Object.freeze(['ID']);
+
+	// The context call form carries identifiers, so the arParams snapshot must stay empty in the
+	// same call: the server rejects a request that mixes both.
+	const EMPTY_SNAPSHOT = Object.freeze([]);
 	class ControllerTaskRepository {
 		#repository = {
 			collectionNear: new Map(),
@@ -4675,66 +5125,62 @@ this.BX = this.BX || {};
 			collection: new tasks_taskModel.TaskCollection(),
 			collectionSiftThroughFilter: new tasks_taskModel.TaskCollection()
 		};
-		#internalize(fields, params) {
+
+		// Put only the commands the pack requested; the composition is derived from the accumulated
+		// events rather than a constant batch of four commands.
+		#internalize(fields, params, need) {
 			const result = {};
-			const items = {
-				collectionSiftThroughFilter: {
+			const taskIds = main_core.Type.isArrayFilled(fields.id) ? fields.id : [fields.id];
+			if (need.siftThrough) {
+				result.collectionSiftThroughFilter = {
 					cmd: 'tasks.task.list',
-					filter: {
-						id: fields.id,
-						returnAccess: fields.returnAccess,
-						siftThroughFilter: {
-							userId: fields.siftThroughFilter.userId,
-							groupId: fields.siftThroughFilter.groupId
-						}
-					}
-				},
-				collection: {
-					cmd: 'tasks.task.list',
-					filter: {
-						id: fields.id,
-						returnAccess: fields.returnAccess
-					}
-				},
-				collectionGrid: {
-					cmd: 'tasks.task.getGridRows',
-					filter: {
-						id: fields.id
-					},
-					params: params.arParams
-				},
-				collectionNear: {
-					cmd: 'tasks.task.getNearTasks',
-					filter: {
-						id: fields.id
-					},
-					navigation: params.navigation,
-					params: params.arParams
-				}
-			};
-			Object.keys(items).forEach(type => {
-				const item = items[type];
-				switch (type) {
-					case 'collection':
-					case 'collectionSiftThroughFilter':
-						result[type] = {
-							cmd: item.cmd,
-							param: tasks_taskModel.TaskCollection.internalize(item.filter)
-						};
-						break;
-					case 'collectionGrid':
-					case 'collectionNear':
-						result[type] = {
-							cmd: item.cmd,
-							param: {
-								taskIds: main_core.Type.isArrayFilled(item.filter.id) ? item.filter.id : [item.filter.id],
-								navigation: main_core.Type.isUndefined(item?.navigation) ? null : item.navigation,
-								arParams: item.params
+					param: {
+						...tasks_taskModel.TaskCollection.internalize({
+							id: fields.id,
+							siftThroughFilter: {
+								userId: fields.siftThroughFilter.userId,
+								groupId: fields.siftThroughFilter.groupId
 							}
-						};
-						break;
-				}
-			});
+						}),
+						select: PREDICATE_SELECT,
+						start: START_WITHOUT_TOTAL_COUNT
+					}
+				};
+			}
+			if (need.plain) {
+				result.collection = {
+					cmd: 'tasks.task.list',
+					param: {
+						...tasks_taskModel.TaskCollection.internalize({
+							id: fields.id
+						}),
+						select: PREDICATE_SELECT,
+						start: START_WITHOUT_TOTAL_COUNT
+					}
+				};
+			}
+			if (need.rows) {
+				result.collectionGrid = {
+					cmd: 'tasks.task.getGridRows',
+					param: {
+						taskIds,
+						navigation: null,
+						arParams: EMPTY_SNAPSHOT,
+						context: params.gridRowsContext
+					}
+				};
+			}
+			if (need.near) {
+				result.collectionNear = {
+					cmd: 'tasks.task.getNearTasks',
+					param: {
+						taskIds,
+						navigation: main_core.Type.isUndefined(params?.navigation) ? null : params.navigation,
+						arParams: EMPTY_SNAPSHOT,
+						context: params.nearTasksContext
+					}
+				};
+			}
 			return result;
 		}
 		#buildQuery(items) {
@@ -4765,22 +5211,44 @@ this.BX = this.BX || {};
 				}
 			}
 		}
-		callByFilter(fields, params) {
+
+		// The composition is mandatory: a default would quietly build every command with an empty
+		// context, and the server answers such a request with the rows of the default grid instead
+		// of refusing it.
+		//
+		// A command that failed carries no result, and reading it would throw inside the batch callback:
+		// the promise would stay pending forever and the caller waiting on it - the push queue - would
+		// stop with it. Every outcome of the callback settles the promise instead.
+		callByFilter(fields, params, need) {
 			return new Promise((resolve, reject) => {
-				const items = this.#internalize(fields, params);
+				const items = this.#internalize(fields, params, need);
 				const sets = this.#buildQuery(items);
-				if (Object.keys(sets).length > 0) {
-					BX.rest.callBatch(sets, result => {
-						Object.keys(sets).forEach(type => {
-							let set = result[type] ?? null;
-							if (main_core.Type.isNull(set) === false) {
-								let items = set.answer.result;
-								this.#init(type, items);
-							}
-						});
-						resolve(this.get());
-					});
+				if (Object.keys(sets).length <= 0) {
+					// No command was composed (every need flag is false): resolve with the empty
+					// repository instead of leaving the promise pending and never going to the network.
+					resolve(this.get());
+					return;
 				}
+				BX.rest.callBatch(sets, result => {
+					try {
+						const failed = [];
+						Object.keys(sets).forEach(type => {
+							const answer = result?.[type]?.answer ?? null;
+							if (main_core.Type.isNil(answer?.result)) {
+								failed.push(`${type}: ${answer?.error_description ?? answer?.error ?? 'no result'}`);
+								return;
+							}
+							this.#init(type, answer.result);
+						});
+						if (failed.length > 0) {
+							reject(new Error(`tasks.task.list batch answered with no result - ${failed.join('; ')}`));
+							return;
+						}
+						resolve(this.get());
+					} catch (error) {
+						reject(error);
+					}
+				});
 			});
 		}
 		get() {
@@ -4788,60 +5256,192 @@ this.BX = this.BX || {};
 		}
 	}
 
+	// Predicate branch of the visibility check: the sift-through variant runs the saved
+	// filter of the view, the plain one runs by ids only. NONE means the event needs no
+	// visibility check at all.
+	const Predicate = Object.freeze({
+		SIFT_THROUGH: 'siftThrough',
+		PLAIN: 'plain',
+		NONE: 'none'
+	});
+
+	// The branch is constant within a page for every event but comment_add: it compares the
+	// owner of the page with the current user.
+	function pageBranch(context) {
+		return context.ownerId === context.userId ? Predicate.SIFT_THROUGH : Predicate.PLAIN;
+	}
+	function silentRequirement() {
+		return {
+			predicate: Predicate.NONE,
+			rows: false,
+			near: false
+		};
+	}
+
+	// Keep only the identifiers the server actually reads (isset), dropping undefined and null.
+	// Zero and empty string are meaningful (e.g. GROUP_ID === 0) and are preserved.
+	function compactContext(source) {
+		const result = {};
+		Object.keys(source).forEach(key => {
+			if (source[key] !== undefined && source[key] !== null) {
+				result[key] = source[key];
+			}
+		});
+		return result;
+	}
+
+	// Maps a single push event to the commands its request needs. The neighbours leave the main
+	// request for every event but user_option_changed; for the others they are fetched separately
+	// after the predicate answer, only when the row is not in the grid yet (see placeToNearTasks).
+	//
+	// Every branch mirrors the gate of its handler literally: a condition read as truthy here while
+	// the handler compares with false would send a request nobody reads. The payload is reached
+	// through optional access - a malformed one must leave the pack silent, not throw before the
+	// request and hang the whole push queue.
+	function requirement(event, context) {
+		const params = event.actionParams;
+		switch (event.action) {
+			case Action.TASK_ADD:
+				return params?.params?.addCommentExists === false ? {
+					predicate: pageBranch(context),
+					rows: true,
+					near: false
+				} : silentRequirement();
+			case Action.TASK_UPDATE:
+				return params?.params?.updateCommentExists === false ? {
+					predicate: pageBranch(context),
+					rows: true,
+					near: false
+				} : silentRequirement();
+			case Action.TASK_TIMER_START:
+			case Action.TASK_TIMER_STOP:
+				return {
+					predicate: pageBranch(context),
+					rows: true,
+					near: false
+				};
+
+			// The handler drops a comment that does not belong to this list, so no request is composed
+			// for it either. Only the side-effect-free part of its gate is mirrored: the message
+			// deduplication of checkComment answers once and stays in the handler.
+			case Action.COMMENT_ADD:
+				if (!context.isCommentOfThisList(params)) {
+					return silentRequirement();
+				}
+				return {
+					predicate: params.isCompleteComment === false || Number(params.ownerId) === context.userId ? Predicate.SIFT_THROUGH : Predicate.PLAIN,
+					rows: true,
+					near: false
+				};
+
+			// The markup is demanded unconditionally: the exact demand depends on the changed
+			// option, and parsing it before the request would tie the batch to the payload format.
+			// The move on a pin change is known up front, so the neighbours stay in the main request.
+			case Action.USER_OPTION_CHANGED:
+				return {
+					predicate: Predicate.NONE,
+					rows: true,
+					near: true
+				};
+			case Action.TASK_VIEW:
+				return {
+					predicate: Predicate.NONE,
+					rows: true,
+					near: false
+				};
+			case Action.TASK_REMOVE:
+			default:
+				return silentRequirement();
+		}
+	}
 	class ControllerTask {
-		static getRepository(items, context) {
-			const taskRepository = new ControllerTaskRepository();
-			const taskIds = [];
+		// The composition of the request is the union of the demands of the pack: requirements are
+		// unioned, not chosen, so a mixed pack keeps both predicate branches.
+		static composeRequest(items, context) {
+			const need = {
+				siftThrough: false,
+				plain: false,
+				rows: false,
+				near: false
+			};
 			items.forEach(item => {
-				taskIds.push(item.data.id);
+				const demand = requirement(item.data, context);
+				need.siftThrough = need.siftThrough || demand.predicate === Predicate.SIFT_THROUGH;
+				need.plain = need.plain || demand.predicate === Predicate.PLAIN;
+				need.rows = need.rows || demand.rows;
+				need.near = need.near || demand.near;
 			});
-			return new Promise((resolve, reject) => {
-				// eslint-disable-next-line promise/catch-or-return
-				taskRepository.callByFilter({
-					id: taskIds,
-					returnAccess: 'Y',
-					siftThroughFilter: {
-						userId: context.ownerId,
-						groupId: context.groupId
-					}
-				}, {
-					arParams: context.arParams,
-					navigation: {
-						pageNumber: context.getPageNumber(),
-						pageSize: context.getPageSize()
-					}
-				}).then(() => {
-					resolve(taskRepository.get());
-				});
+			return need;
+		}
+
+		// True when no event of the pack reads the answer, so no request is sent.
+		static isNoRequest(need) {
+			return !need.siftThrough && !need.plain && !need.rows && !need.near;
+		}
+
+		// The row markup call carries identifiers instead of the arParams snapshot; the server
+		// rebuilds the filter and the sorting from them. USER_ID means only "whose list is shown":
+		// it selects the per-user joins of the query (pinning, mute, viewed). The access subject
+		// is the current user in both call forms.
+		static gridRowsContext(context) {
+			const params = context.arParams;
+			return compactContext({
+				GRID_ID: params.GRID_ID,
+				FILTER_ID: params.FILTER_ID,
+				USER_ID: params.USER_ID,
+				GROUP_ID: params.GROUP_ID,
+				CONTEXT: params.CONTEXT,
+				FLOW_MY_TASKS: params.FLOW_MY_TASKS,
+				relationToId: params.relationToId,
+				relationType: params.relationType
 			});
 		}
-		static getRepositoryByCollectionPushEventsAsync(items, context) {
+
+		// The neighbours call rebuilds the filter and the sorting from the grid id. A relation view
+		// (subtasks, related tasks) owns both: its default sorting is by title and its list is limited
+		// to the relation, so its identifiers travel too - otherwise the neighbours would be looked up
+		// in the whole list, in the wrong order.
+		// The project view travels as well: it switches the grouping off for the page render only, in
+		// request memory, so without it the server would order the neighbours by a key the page never had.
+		static nearTasksContext(context) {
+			const params = context.arParams;
+			return compactContext({
+				GRID_ID: params.GRID_ID,
+				USER_ID: params.USER_ID,
+				GROUP_ID: params.GROUP_ID,
+				PROJECT_VIEW: params.PROJECT_VIEW,
+				relationToId: params.relationToId,
+				relationType: params.relationType
+			});
+		}
+		static getRepository(items, context, need) {
 			const taskRepository = new ControllerTaskRepository();
-			const id = ControllerTask.getValuesId(items);
+
+			// The push queue deduplicates by the task+event pair, so two events on the
+			// same task yield two identical ids. Set keeps the first-appearance order.
+			const taskIds = [...new Set(items.map(item => item.data.id))];
+			const request = need || ControllerTask.composeRequest(items, context);
 			return new Promise((resolve, reject) => {
+				if (ControllerTask.isNoRequest(request)) {
+					resolve(taskRepository.get());
+					return;
+				}
 				taskRepository.callByFilter({
-					id,
-					returnAccess: 'Y',
+					id: taskIds,
 					siftThroughFilter: {
 						userId: context.ownerId,
 						groupId: context.groupId
 					}
 				}, {
-					arParams: context.arParams,
+					gridRowsContext: ControllerTask.gridRowsContext(context),
+					nearTasksContext: ControllerTask.nearTasksContext(context),
 					navigation: {
 						pageNumber: context.getPageNumber(),
 						pageSize: context.getPageSize()
 					}
-				}).then(() => {
-					const repository = taskRepository.get();
-					main_core_events.EventEmitter.emit('BX.Tasks.ControllerTask:onGetRepository', {
-						params: {
-							items,
-							repository
-						}
-					});
-					resolve();
-				});
+				}, request).then(() => {
+					resolve(taskRepository.get());
+				}).catch(reject);
 			});
 		}
 		static emitByCollectionEventImitterEventsAsync(items) {
@@ -4850,23 +5450,6 @@ this.BX = this.BX || {};
 			return new Promise((resolve, reject) => {
 				eventLib.batchEmitByParams(params).then(() => resolve());
 			});
-		}
-		static getValuesId(collection) {
-			const result = [];
-			try {
-				for (let inx in collection) {
-					if (!collection.hasOwnProperty(inx)) {
-						continue;
-					}
-					let [cmd] = Object.keys(collection[inx]);
-					let [params] = Object.values(collection[inx]);
-					let id = params.fields.id;
-					if (result.includes(id) === false) {
-						result.push(id);
-					}
-				}
-			} catch (e) {}
-			return result;
 		}
 		static getItemsByType(poolItems, type) {
 			const result = [];
@@ -4993,13 +5576,375 @@ this.BX = this.BX || {};
 		}
 	}
 
+	const CELL_CLASS = 'tasks-grid-member-list';
+	const FULL_LIST_CLASS = 'tasks-grid-member-list__full';
+	const GRID_UPDATED_EVENT = 'Grid::updated';
+	const POPUP_ID = 'tasks-grid-member-list-popup';
+	const USER_CLASS = 'tasks-grid-username';
+
+	/**
+	 * Shows the full list of task members (accomplices or auditors) of a grid cell in a popup.
+	 * The first open loads the list from the component action; later opens reuse the request result.
+	 */
+	class MemberListPopup
+	{
+		static #instance = null;
+
+		#popup = null;
+		#cell = null;
+		#fullList = null;
+		#contentCache = new Map();
+
+		static init()
+		{
+			if (MemberListPopup.#instance === null)
+			{
+				MemberListPopup.#instance = new MemberListPopup();
+			}
+
+			return MemberListPopup.#instance;
+		}
+
+		constructor()
+		{
+			// Capture phase: the click must not reach the grid row handler, which would open the task.
+			main_core.Event.bind(document, 'click', this.#handleClick, true);
+			main_core.Event.bind(document, 'keydown', this.#handleKeyDown, true);
+			main_core_events.EventEmitter.subscribe(GRID_UPDATED_EVENT, this.#handleGridUpdate);
+		}
+
+		#handleClick = (event) => {
+			const cell = this.#findCell(event.target);
+			if (cell === null)
+			{
+				return;
+			}
+
+			event.stopPropagation();
+			event.preventDefault();
+
+			this.#toggle(cell);
+		};
+
+		#handleKeyDown = (event) => {
+			if (event.key === 'Escape')
+			{
+				if (!this.#ownsEscape(event.target))
+				{
+					return;
+				}
+
+				event.stopPropagation();
+
+				this.#closeAndRestoreFocus();
+
+				return;
+			}
+
+			if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar')
+			{
+				return;
+			}
+
+			const cell = this.#findCell(event.target);
+			if (cell === null)
+			{
+				return;
+			}
+
+			event.stopPropagation();
+			event.preventDefault();
+
+			this.#toggle(cell);
+		};
+
+		#findCell(target)
+		{
+			if (!(target instanceof Element))
+			{
+				return null;
+			}
+
+			const cell = target.closest(`.${CELL_CLASS}`);
+
+			return cell instanceof HTMLElement ? cell : null;
+		}
+
+		#ownsEscape(target)
+		{
+			if (this.#popup === null || !(target instanceof Element))
+			{
+				return false;
+			}
+
+			return (
+				this.#popup.getPopupContainer()?.contains(target) === true
+				|| this.#cell?.contains(target) === true
+			);
+		}
+
+		#toggle(cell)
+		{
+			const isSameCell = this.#cell === cell;
+
+			this.#close();
+
+			if (!isSameCell)
+			{
+				this.#open(cell);
+			}
+		}
+
+		#open(cell)
+		{
+			const fullList = cell.querySelector(`.${FULL_LIST_CLASS}`);
+			if (fullList === null)
+			{
+				return;
+			}
+
+			main_core.Dom.clean(fullList);
+			main_core.Dom.addClass(fullList, '--popup');
+			main_core.Dom.attr(fullList, 'data-testid', POPUP_ID);
+			main_core.Dom.attr(fullList, 'aria-busy', 'true');
+			// Capture phase: the inline onclick of a member calls BX.PreventDefault(), which stops bubbling.
+			main_core.Event.bind(fullList, 'click', this.#handleContentClick, true);
+
+			this.#cell = cell;
+			this.#fullList = fullList;
+			this.#popup = main_popup.PopupWindowManager.create({
+				id: POPUP_ID,
+				bindElement: cell,
+				content: fullList,
+				autoHide: true,
+				closeByEsc: true,
+				// Keep the dialog focus behaviour independent of the ui.a11y.useFocusTrapInDialogs setting.
+				focusTrap: true,
+				ariaLabel: cell.getAttribute('aria-label') ?? undefined,
+				contentPadding: 8,
+				minWidth: 180,
+				maxHeight: 320,
+				bindOptions: {
+					position: 'bottom',
+				},
+				events: {
+					onPopupClose: (event) => event.getTarget().destroy(),
+					onPopupDestroy: (event) => this.#reset(event.getTarget()),
+				},
+			});
+
+			cell.setAttribute('aria-expanded', 'true');
+			this.#popup.show();
+
+			this.#loadContent(cell, fullList);
+		}
+
+		#loadContent(cell, fullList, focusContent = false)
+		{
+			main_core.Dom.clean(fullList);
+			main_core.Dom.attr(fullList, 'aria-busy', 'true');
+
+			if (focusContent)
+			{
+				main_core.Dom.attr(fullList, 'tabindex', '-1');
+				fullList.focus();
+			}
+
+			this.#getContent(cell)
+				.then((html) => this.#applyContent(cell, fullList, html, focusContent))
+				.catch(() => this.#handleLoadError(cell, fullList));
+		}
+
+		#getContent(cell)
+		{
+			const taskId = main_core.Text.toInteger(cell.dataset.taskId);
+			const memberRole = cell.dataset.memberRole ?? '';
+			if (taskId <= 0 || !main_core.Type.isStringFilled(memberRole))
+			{
+				return Promise.resolve('');
+			}
+
+			const cacheKey = `${taskId}:${memberRole}`;
+			const cachedContent = this.#contentCache.get(cacheKey);
+			if (cachedContent !== undefined)
+			{
+				return cachedContent;
+			}
+
+			const request = main_core.ajax.runComponentAction('bitrix:tasks.task.list', 'getMemberList', {
+				mode: 'class',
+				data: {
+					taskId,
+					memberRole,
+					selectedUserId: main_core.Text.toInteger(cell.dataset.selectedUserId),
+				},
+			}).then((response) => {
+				const html = response.data?.html;
+
+				return main_core.Type.isString(html) ? String(html) : '';
+			});
+
+			this.#contentCache.set(cacheKey, request);
+			request.catch(() => {
+				if (this.#contentCache.get(cacheKey) === request)
+				{
+					this.#contentCache.delete(cacheKey);
+				}
+			});
+
+			return request;
+		}
+
+		#applyContent(cell, fullList, html, focusContent)
+		{
+			if (this.#cell !== cell || this.#fullList !== fullList || !cell.isConnected)
+			{
+				return;
+			}
+
+			if (!main_core.Type.isStringFilled(html))
+			{
+				this.#close();
+
+				return;
+			}
+
+			main_core.Dom.adjust(fullList, { html });
+			main_core.Dom.attr(fullList, 'aria-busy', null);
+			main_core.Dom.attr(fullList, 'tabindex', null);
+			this.#popup?.adjustPosition();
+
+			if (focusContent)
+			{
+				fullList.querySelector(`.${USER_CLASS}`)?.focus();
+			}
+		}
+
+		#handleLoadError(cell, fullList)
+		{
+			if (this.#cell !== cell || this.#fullList !== fullList || !cell.isConnected)
+			{
+				return;
+			}
+
+			const retryButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('TASKS_GRID_MEMBER_LIST_LOAD_RETRY') ?? '',
+				color: ui_buttons.Button.Color.LINK,
+				size: ui_buttons.Button.Size.SMALL,
+				noCaps: true,
+				onclick: () => this.#loadContent(cell, fullList, true),
+			});
+			const retryButtonNode = retryButton.render();
+			const errorNode = main_core.Tag.render`
+			<div class="tasks-grid-member-list__error" role="alert">
+				<div>${main_core.Text.encode(main_core.Loc.getMessage('TASKS_GRID_MEMBER_LIST_LOAD_ERROR') ?? '')}</div>
+				${retryButtonNode}
+			</div>
+		`;
+
+			main_core.Dom.clean(fullList);
+			main_core.Dom.attr(fullList, 'aria-busy', null);
+			main_core.Dom.attr(fullList, 'tabindex', null);
+			main_core.Dom.append(errorNode, fullList);
+			this.#popup?.adjustPosition();
+			retryButtonNode.focus();
+		}
+
+		#handleContentClick = (event) => {
+			if (!(event.target instanceof Element) || event.target.closest(`.${USER_CLASS}`) === null)
+			{
+				return;
+			}
+
+			// The filter reloads the grid and detaches the bound cell, so the popup has to go first.
+			this.#close();
+		};
+
+		// Grid::updated is page-wide, so the reload it reports may well belong to another grid of the same document -
+		// nothing to close for. The broken binding is the signal: any reload of the own grid replaces the rows and
+		// detaches the bound cell, whoever started it (a pull event, a counter refresh, a filter applied elsewhere), and
+		// main.ui.grid fires the event once the new rows are in place, so the detached cell is visible from here.
+		#handleGridUpdate = () => {
+			this.#contentCache.clear();
+
+			if (this.#cell !== null && !this.#cell.isConnected)
+			{
+				this.#close();
+			}
+		};
+
+		#close()
+		{
+			if (this.#popup !== null)
+			{
+				this.#popup.destroy();
+			}
+		}
+
+		#closeAndRestoreFocus()
+		{
+			const cell = this.#cell;
+			if (cell === null)
+			{
+				return;
+			}
+
+			this.#close();
+
+			if (cell.isConnected)
+			{
+				cell.focus();
+			}
+		}
+
+		// Popup.destroy() emits onDestroy before it removes the container, so the list is taken out of the
+		// popup while it is still mounted - and every close route ends in destroy(), including #close().
+		#reset(popup)
+		{
+			if (this.#popup !== popup)
+			{
+				return;
+			}
+
+			this.#restoreFullList();
+
+			this.#cell?.setAttribute('aria-expanded', 'false');
+			this.#cell = null;
+			this.#popup = null;
+		}
+
+		#restoreFullList()
+		{
+			const fullList = this.#fullList;
+			const cell = this.#cell;
+			if (fullList === null || cell === null)
+			{
+				return;
+			}
+
+			this.#fullList = null;
+
+			main_core.Event.unbind(fullList, 'click', this.#handleContentClick, true);
+			main_core.Dom.removeClass(fullList, '--popup');
+			main_core.Dom.attr(fullList, 'data-testid', null);
+			main_core.Dom.attr(fullList, 'aria-busy', null);
+			main_core.Dom.attr(fullList, 'tabindex', null);
+			// Popup.setContent() unhides a reparented node with an inline display, which would keep the list
+			// visible in the cell.
+			main_core.Dom.style(fullList, 'display', null);
+			// A grid reload detaches the cell before the popup closes - the list goes back to the dead cell.
+			main_core.Dom.append(fullList, cell);
+		}
+	}
+
 	exports.Action = Action;
 	exports.ControllerTask = ControllerTask;
 	exports.ControllerTaskEvent = ControllerTaskEvent;
 	exports.ControllerTaskRepository = ControllerTaskRepository;
 	exports.GroupSelector = GroupSelector;
+	exports.MemberListPopup = MemberListPopup;
 
-})(this.BX.Tasks = this.BX.Tasks || {}, BX.Event, BX, BX.Tasks.TaskModel, BX.UI.EntitySelector);
+})(this.BX.Tasks = this.BX.Tasks || {}, BX.Event, BX, BX.Tasks.TaskModel, BX.UI.EntitySelector, BX.Main, BX.UI);
 
 
 //# sourceMappingURL=script.js.map

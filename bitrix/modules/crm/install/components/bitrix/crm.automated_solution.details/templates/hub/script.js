@@ -125,6 +125,7 @@ this.BX.Crm = this.BX.Crm || {};
 
 	const CREATE_TITLE_PLACEHOLDER_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_CREATE_TITLE_PLACEHOLDER';
 	const DESCRIPTION_PLACEHOLDER_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_DESCRIPTION_PLACEHOLDER';
+	const DESCRIPTION_FIELD_PLACEHOLDER_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_DESCRIPTION_FIELD_PLACEHOLDER';
 	const CrmHubCrmPassport = ui_vue3.defineComponent({
 		name: 'CrmHubCrmPassport',
 		components: {
@@ -162,6 +163,11 @@ this.BX.Crm = this.BX.Crm || {};
 				ButtonSize: ui_vue3_components_button.ButtonSize
 			};
 		},
+		data() {
+			return {
+				isHeroEditing: false
+			};
+		},
 		computed: {
 			heroReadOnly() {
 				return isPassportReadOnly(this.readOnly, this.isCreateMode, this.isWaiting);
@@ -176,7 +182,7 @@ this.BX.Crm = this.BX.Crm || {};
 				return String(this.snapshot.description ?? '');
 			},
 			descriptionPlaceholder() {
-				return this.isCreateMode ? '' : DESCRIPTION_PLACEHOLDER_PHRASE;
+				return this.isCreateMode || this.isHeroEditing ? DESCRIPTION_FIELD_PLACEHOLDER_PHRASE : DESCRIPTION_PLACEHOLDER_PHRASE;
 			},
 			titleLabelPhrase() {
 				if (this.isCreateMode) {
@@ -209,10 +215,19 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		},
 		mounted() {
+			this.mirrorHeroEditing();
 			this.pinEditMode();
 			this.focusTitle();
 		},
 		methods: {
+			mirrorHeroEditing() {
+				const hero = this.$refs.hero;
+				hero?.$watch?.('isEditing', editing => {
+					this.isHeroEditing = editing;
+				}, {
+					immediate: true
+				});
+			},
 			pinEditMode() {
 				if (!this.isCreateMode) {
 					return;

@@ -71,6 +71,7 @@ jn.define('vibecode/catalog/src/search-controller', (require, exports, module) =
 
 		unbindSearchBar()
 		{
+			this.searchChangeToken += 1;
 			if (!this.searchBarIsInited)
 			{
 				return;
@@ -124,9 +125,19 @@ jn.define('vibecode/catalog/src/search-controller', (require, exports, module) =
 			this.applySearchQuery('');
 		};
 
+		resetSearch = () => {
+			this.searchChangeToken += 1;
+			const search = this.getSearchObject(false);
+			if (search)
+			{
+				search.text = '';
+			}
+			this.applySearchQuery('');
+		};
+
 		applySearchQueryIfActual(query = '', token = null)
 		{
-			if (token !== this.searchChangeToken)
+			if (token !== this.searchChangeToken || this.renderer.isDisposed)
 			{
 				return;
 			}
@@ -137,18 +148,12 @@ jn.define('vibecode/catalog/src/search-controller', (require, exports, module) =
 		applySearchQuery(query = '')
 		{
 			const normalizedQuery = String(query ?? '').trim();
-			if (normalizedQuery === this.getSearchQuery())
+			if (this.renderer.isDisposed || normalizedQuery === this.getSearchQuery())
 			{
 				return;
 			}
 
-			this.renderer.setState({
-				searchQuery: normalizedQuery,
-			}, () => {
-				this.renderer.spendAutoSwitchOnSearch();
-				this.renderer.syncProviderParams();
-				this.renderer.reloadStatefulList();
-			});
+			this.renderer.handleSearchQueryChange(normalizedQuery);
 		}
 	}
 

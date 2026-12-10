@@ -3,9 +3,9 @@ import { BaseEvent, EventEmitter } from 'main.core.events';
 import { FocusKeys, FocusNavigator, FocusZone, InteractivityChecker, LiveAnnouncer } from 'ui.a11y';
 import 'ui.forms';
 import 'ui.switcher';
+
 import { CheckboxListCategory } from './category';
-import type { CheckboxListOption } from './checkbox-list';
-import { CheckboxListParams } from './checkbox-list';
+import { type CheckboxListOption, type CheckboxListParams } from './checkbox-list';
 import { CheckboxComponent } from './controls/checkbox-component';
 import { TextToggleComponent } from './controls/texttoggle-component';
 import { CheckboxListSections } from './sections';
@@ -383,7 +383,20 @@ export const Content = {
 		},
 		getCheckedOptionsId(): string[]
 		{
-			return this.getCheckedOptions().map((option) => option.getId());
+			const checkedOptionIds = [];
+
+			for (const [id, option] of this.dataOptions)
+			{
+				const optionRef = this.optionsRef.get(id);
+				const value = optionRef ? optionRef.getValue() : option.value;
+
+				if (value === true)
+				{
+					checkedOptionIds.push(id);
+				}
+			}
+
+			return checkedOptionIds;
 		},
 		getCheckedOptions(): CheckboxListOption[]
 		{
@@ -593,9 +606,10 @@ export const Content = {
 		{
 			const titles = {};
 
-			this.getOptionRefs().forEach((option) => {
-				titles[option.getId()] = option.getTitle();
-			});
+			for (const [id, option] of this.dataOptions)
+			{
+				titles[id] = this.optionsRef.get(id)?.getTitle() ?? option.title ?? id;
+			}
 
 			return titles;
 		},
@@ -752,9 +766,12 @@ export const Content = {
 		},
 		isCheckedCheckboxes(): boolean
 		{
-			for (const option of this.optionsRef.values())
+			for (const [id, option] of this.dataOptions)
 			{
-				if (option.getValue() === true && option.locked !== true)
+				const optionRef = this.optionsRef.get(id);
+				const value = optionRef ? optionRef.getValue() : option.value;
+
+				if (value === true && option.locked !== true)
 				{
 					return false;
 				}
@@ -1069,7 +1086,7 @@ export const Content = {
 						@onToggleOption="onToggleOption"
 						@onEditModeChange="handleOptionEditModeChange"
 					/>
-	
+
 					<checkbox-list-category
 						v-else
 						:context="context"
@@ -1096,7 +1113,7 @@ export const Content = {
 					<div class="ui-checkbox-list__empty-description">
 						{{ emptyStateDescriptionText }}
 					</div>
-	
+
 					<div
 						class="ui-checkbox-list__options"
 						:style="{ 'column-count': columnCount, opacity: 0 }"
@@ -1134,7 +1151,7 @@ export const Content = {
 							{{ selectAllBtnText }}
 						</label>
 					</div>
-	
+
 					<div
 						v-if="customFooterElements"
 						v-for="customElement in customFooterElements"

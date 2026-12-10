@@ -7,3 +7,6 @@ $MESS['M_ONBOARDING_MORE_THAN_THREE_TASKS_DESCRIPTION'] = 'Режимы прос
 
 $MESS['M_ONBOARDING_UNREAD_TASKS_COUNTERS_TITLE'] = 'Не пропускайте важное';
 $MESS['M_ONBOARDING_UNREAD_TASKS_COUNTERS_DESCRIPTION'] = 'Счётчики подскажут, в каких задачах есть изменения или новые комментарии';
+
+$MESS['M_ONBOARDING_UNIFIED_FILTERS_TITLE'] = 'Фильтры и сортировка';
+$MESS['M_ONBOARDING_UNIFIED_FILTERS_DESCRIPTION'] = 'Оставьте в списке только нужные задачи и выберите, какие показывать первыми';

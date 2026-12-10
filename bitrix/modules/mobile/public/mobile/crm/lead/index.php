@@ -9,42 +9,6 @@ $page = (isset($_GET["page"])) ? $_GET["page"] : "list";
 
 switch ($page)
 {
-	case "list":
-		$APPLICATION->IncludeComponent("bitrix:mobile.crm.lead.list", "", array(
-			"GRID_ID" => "mobile_crm_lead_list",
-			"ITEM_PER_PAGE" => 20,
-			'LEAD_VIEW_URL_TEMPLATE' => SITE_DIR.'mobile/crm/lead/?page=view&lead_id=#lead_id#',
-			'LEAD_EDIT_URL_TEMPLATE' => SITE_DIR.'mobile/crm/lead/?page=edit&lead_id=#lead_id#',
-			'LEAD_CREATE_URL_TEMPLATE' => SITE_DIR.'mobile/crm/lead/?page=edit',
-			'CONTACT_SELECTOR_URL_TEMPLATE_FOR_CONVERT' => SITE_DIR.'mobile/crm/entity/?entity=contact&event=onLeadConvertSelectContact',
-			'COMPANY_SELECTOR_URL_TEMPLATE_FOR_CONVERT' => SITE_DIR.'mobile/crm/entity?entity=company&event=onLeadConvertSelectCompany'
-		));
-		break;
-	case "fields":
-		$fields = CCrmMobileHelper::getLeadFields();
-		$APPLICATION->IncludeComponent("bitrix:mobile.interface.fields", "", array(
-			"GRID_ID" => "mobile_crm_lead_list",
-			"ALL_FIELDS" => $fields,
-			"SELECTED_FIELDS" => array("TITLE", "DATE_CREATE", "STATUS_ID"),
-			"EVENT_NAME" => "onLeadListFields",
-		));
-		break;
-	case "sort":
-		$sortFields = CCrmMobileHelper::getLeadSortFields();
-		$APPLICATION->IncludeComponent("bitrix:mobile.interface.sort", "", array(
-			"GRID_ID" => "mobile_crm_lead_list",
-			"SORT_FIELDS" => $sortFields,
-			"EVENT_NAME" => "onLeadListSort"
-		));
-		break;
-	case "filter":
-		$filterFields = CCrmMobileHelper::getLeadFilterFields();
-		$APPLICATION->IncludeComponent("bitrix:mobile.interface.filter", "", array(
-			"GRID_ID" => "mobile_crm_lead_list",
-			"FIELDS" => $filterFields,
-			"EVENT_NAME" => "onLeadListFilter"
-		));
-		break;
 	case "edit":
 		$APPLICATION->IncludeComponent(
 			'bitrix:mobile.crm.lead.edit',

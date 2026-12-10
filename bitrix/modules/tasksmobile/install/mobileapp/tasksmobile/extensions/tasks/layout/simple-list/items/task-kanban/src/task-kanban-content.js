@@ -444,7 +444,7 @@ jn.define('tasks/layout/simple-list/items/task-kanban/src/task-kanban-content', 
 				id: this.task?.responsible,
 				withRedux: true,
 				size: 24,
-				testId: `${this.testId}_RESPONSIBLE`,
+				testId: `${this.props.testId}_RESPONSIBLE`,
 			});
 		}
 

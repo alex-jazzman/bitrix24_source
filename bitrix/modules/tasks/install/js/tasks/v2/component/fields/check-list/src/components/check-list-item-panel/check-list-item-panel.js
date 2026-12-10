@@ -11,7 +11,7 @@ import 'tasks.v2.component.elements.hint';
 import { type CheckListModel } from 'tasks.v2.model.check-list';
 import { type TaskModel } from 'tasks.v2.model.tasks';
 
-import { DefaultActions, DefaultIconColor, FormattingActions, RootItemActions, StakeholderActions } from './const';
+import { DefaultActions, DefaultIconColor, FormattingActions, LinkActionFlags, RootItemActions, StakeholderActions } from './const';
 import { PanelAction, PanelSection, PanelMeta, type VisibleSections, type VisibleActions, type Section, type Item, type ActiveActions } from './check-list-item-panel-meta';
 import { CheckListManager } from '../../lib/check-list-manager';
 import { ActionPlacement } from './action-registry';
@@ -198,8 +198,24 @@ export const CheckListItemPanel = {
 
 			return actions.filter((action: string) => {
 				const isDisabledStakeholders = StakeholderActions.includes(action) && this.isStakeholdersRestricted;
+				if (isDisabledStakeholders)
+				{
+					return false;
+				}
 
-				return !isDisabledStakeholders;
+				const linkAction = LinkActionFlags[action];
+				if (linkAction === undefined)
+				{
+					return true;
+				}
+
+				const hasLink = (this.currentItem.link ?? null) !== null;
+
+				return (
+					this.currentItem.actions?.[linkAction.flag] === true
+					&& hasLink === linkAction.link
+					&& !this.itemGroupModeSelected
+				);
 			});
 		},
 		disabledActions(): string[]
@@ -378,6 +394,18 @@ export const CheckListItemPanel = {
 			const container = this.$el?.nodeType === Node.ELEMENT_NODE ? this.$el : null;
 			if (container === this.focusZoneContainer)
 			{
+				// The zone takes only the elements visible at collection time, and the toolbar
+				// is never visible at the moment it mounts -- the checklist around it is still
+				// hidden, or the panel itself is still display:none. Becoming visible changes
+				// nothing INSIDE the toolbar, so the zone's own observer cannot see it: every
+				// moment the toolbar may have become usable re-collects the set from here.
+				// Only an empty set needs that: a non-empty one is kept current by the zone's own
+				// observer, and a re-render happens on every scroll frame.
+				if (this.focusZone?.getCurrentFocusedElement() === null)
+				{
+					this.focusZone.refreshElements();
+				}
+
 				return;
 			}
 
@@ -515,6 +543,30 @@ export const CheckListItemPanel = {
 				});
 			}
 		},
+		handleFocusIn(event: FocusEvent): void
+		{
+			// Entering the toolbar is where the arrows start being used, and a re-render
+			// between the checklist becoming visible and that entry is not guaranteed.
+			if (this.$el?.contains(event.relatedTarget) === false)
+			{
+				this.syncFocusZone();
+			}
+
+			this.$emit('focusEnter');
+		},
+		handleAnimationEnd(event: AnimationEvent): void
+		{
+			// animationend bubbles, so an animation of any button inside would land here too.
+			if (event.target !== this.$el)
+			{
+				return;
+			}
+
+			// The entity panel fades in from opacity 0, and an element at zero opacity does not
+			// count as visible: every collection inside that window comes back empty, the focus
+			// entry included. The end of the appearance is where the buttons become collectable.
+			this.syncFocusZone();
+		},
 		handleFocusOut(event: FocusEvent): void
 		{
 			if ((this.actions?.length ?? 0) > 0)
@@ -588,7 +640,7 @@ export const CheckListItemPanel = {
 				});
 			}
 		},
-		handleItemMouseEnter(event: MouseEvent, item: Item): void
+		handleItemHintTarget(event: MouseEvent | FocusEvent, item: Item): void
 		{
 			this.currentHintElement = event.currentTarget;
 			this.currentHintText = item.hint ? this.loc(item.hint) : null;
@@ -605,7 +657,7 @@ export const CheckListItemPanel = {
 	template: `
 		<div
 			v-if="sections.length > 0"
-			class="check-list-widget-item-panel"
+			class="check-list-widget-item-panel --ui-context-content-light"
 			:class="{ '--entity': isEntityPlacement }"
 			role="toolbar"
 			:aria-label="ariaLabel || loc('TASKS_V2_CHECK_LIST_ITEM_PANEL_LABEL')"
@@ -615,7 +667,8 @@ export const CheckListItemPanel = {
 			@mousedown="handleMouseDown"
 			@pointerenter="$emit('pointerEnter', $event)"
 			@pointerleave="$emit('pointerLeave', $event)"
-			@focusin="$emit('focusEnter')"
+			@focusin="handleFocusIn"
+			@animationend="handleAnimationEnd"
 			@keydown="handleKeydown"
 			@focusout="handleFocusOut"
 		>
@@ -641,7 +694,8 @@ export const CheckListItemPanel = {
 							:aria-pressed="item.isToggle ? String(item.active) : null"
 							:data-testid="getItemTestId(item)"
 							@click="handleItemClick($event, item)"
-							@mouseenter="handleItemMouseEnter($event, item)"
+							@mouseenter="handleItemHintTarget($event, item)"
+							@focus="handleItemHintTarget($event, item)"
 						>
 							<BIcon
 								:name="getItemIcon(item)"

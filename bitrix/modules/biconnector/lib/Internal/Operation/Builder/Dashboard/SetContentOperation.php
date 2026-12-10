@@ -2,6 +2,7 @@
 
 namespace Bitrix\BIConnector\Internal\Operation\Builder\Dashboard;
 
+use Bitrix\BIConnector\Internal\Operation\Builder\Argument\ArgumentViolationFormatter;
 use Bitrix\BIConnector\Integration\Superset\Integrator\IntegratorFactory;
 use Bitrix\BIConnector\Integration\Superset\Model\SupersetDashboardTable;
 use Bitrix\BIConnector\Internal\Integration\AiAssistant\Dashboard\DashboardJsonMetadataReader;
@@ -163,9 +164,7 @@ final class SetContentOperation
 		if ($hasFilters && !$timeRangeProvided)
 		{
 			return $result->addError(new Error(
-				'filters must contain at least one `time_range` filter with a non-empty '
-				. '`defaultValue`. Every dashboard needs a date filter; if the user did '
-				. 'not specify a period, default to "Last quarter".',
+				ArgumentViolationFormatter::PERIOD_MESSAGE,
 				FailureCode::InvalidArgument->value,
 			));
 		}
@@ -195,11 +194,7 @@ final class SetContentOperation
 		if ($hasCharts && !$timeRangeProvided && !DashboardJsonMetadataReader::hasTimeRange($jsonMetadata))
 		{
 			return $result->addError(new Error(
-				'Dashboard has no `time_range` filter configured. Every dashboard '
-				. 'must have a date filter before charts are attached. Pass '
-				. '`filters` with at least one `time_range` entry (use '
-				. '"Last quarter" as default if the user did not specify a '
-				. 'period).',
+				ArgumentViolationFormatter::PERIOD_MESSAGE,
 				// The remedy is in the arguments, so a REST caller is told it as a validation message.
 				FailureCode::InvalidArgument->value,
 			));
@@ -210,8 +205,9 @@ final class SetContentOperation
 			$jsonMetadata['cross_filters_enabled'] = true;
 		}
 
-		// Taken before the positions are replaced: the rescope compares a filter with the old chart set.
-		$oldChartIds = self::extractChartIdsFromPositions($jsonMetadata['positions'] ?? []);
+		$savedPositions = DashboardJsonMetadataReader::savedPositions($remote);
+		// The rescope compares a filter with the old chart set.
+		$oldChartIds = self::extractChartIdsFromPositions($savedPositions);
 
 		// The builders refuse a malformed part with an exception of the caller's choice, here one of our own.
 		$refusal = static fn(string $message): \Throwable => new ContentRefusedException($message);
@@ -230,7 +226,7 @@ final class SetContentOperation
 						static fn (array $c): int => (int)($c['chartId'] ?? 0),
 						$command->charts,
 					)
-					: self::extractChartIdsFromPositions($jsonMetadata['positions'] ?? [])
+					: $oldChartIds
 				;
 				$jsonMetadata['native_filter_configuration'] = NativeFilterBuilder::build(
 					$command->filters,
@@ -255,11 +251,61 @@ final class SetContentOperation
 			return $result->addError(new Error($exception->getMessage(), FailureCode::InvalidArgument->value));
 		}
 
+		$access = self::checkContentAccess(
+			$command->charts,
+			$command->filters,
+			$hasCharts ? self::extractChartIdsFromPositions($jsonMetadata['positions']) : $oldChartIds,
+			$actor,
+			$oldChartIds,
+		);
+		if (!$access->isSuccess())
+		{
+			return $access;
+		}
+
 		return $result->setData([
 			'dashboard' => $dashboard,
 			'jsonMetadata' => $jsonMetadata,
 			'publishedInSuperset' => $remote->published,
 		]);
+	}
+
+	/**
+	 * Checks only supplied references against the validated final layout, leaving saved links alone.
+	 *
+	 * @param int[] $savedChartIds Charts of the saved layout: allowed by the EDIT of the target, not read.
+	 */
+	public static function checkContentAccess(
+		?array $charts,
+		?array $filters,
+		array $layoutChartIds,
+		Actor $actor,
+		array $savedChartIds = [],
+	): Result
+	{
+		$chartIds = [];
+		foreach ($charts ?? [] as $chart)
+		{
+			$chartIds[] = $chart['chartId'];
+		}
+
+		$layout = array_fill_keys($layoutChartIds, true);
+		foreach ($filters ?? [] as $filter)
+		{
+			foreach ($filter['chartIds'] ?? [] as $id)
+			{
+				if (!isset($layout[(int)$id]))
+				{
+					return Refusal::error(
+						FailureCode::InvalidArgument,
+						'filters[].chartIds must reference charts in the dashboard layout.',
+					);
+				}
+				$chartIds[] = $id;
+			}
+		}
+
+		return (new ContentAccessPreflight())->check($chartIds, $actor, $savedChartIds);
 	}
 
 	/**
@@ -315,8 +361,9 @@ final class SetContentOperation
 	 *  - a filter on ALL the old charts (as a set) follows the NEW full set: new charts in, removed ones out;
 	 *  - a filter narrowed by hand keeps its picks and only loses charts that are gone; it never gains new ones.
 	 *
-	 * Only `chartsInScope` is rewritten: NativeFilterBuilder always emits a global `scope`, and the Superset
-	 * frontend reads the restriction from `chartsInScope`. Entries of other types are left as they are.
+	 * `chartsInScope` is rewritten, and so is `scope.excluded` of the plain root scope NativeFilterBuilder writes:
+	 * the frontend reads the restriction from `chartsInScope`, the filter card and the overview from `scope`.
+	 * Entries of other types and scopes narrowed in the UI are left as they are.
 	 *
 	 * @param array $config Existing native_filter_configuration.
 	 * @param int[] $oldChartIds Chart IDs that were on the dashboard BEFORE the replace.
@@ -348,10 +395,30 @@ final class SetContentOperation
 					static fn (int $id): bool => isset($newFullLookup[$id]),
 				));
 			}
+			if (self::isPlainRootScope($entry['scope'] ?? null))
+			{
+				$entry['scope']['excluded'] = NativeFilterBuilder::excludedCharts($newFull, $entry['chartsInScope']);
+			}
 		}
 		unset($entry);
 
 		return $config;
+	}
+
+	/**
+	 * The scope NativeFilterBuilder writes: the root and the charts left out, nothing else. A scope a user narrowed
+	 * to tabs or layers in the UI is kept as it is.
+	 */
+	private static function isPlainRootScope(mixed $scope): bool
+	{
+		if (!is_array($scope))
+		{
+			return false;
+		}
+		$keys = array_keys($scope);
+		sort($keys);
+
+		return $keys === ['excluded', 'rootPath'] && $scope['rootPath'] === ['ROOT_ID'] && is_array($scope['excluded']);
 	}
 
 	/**

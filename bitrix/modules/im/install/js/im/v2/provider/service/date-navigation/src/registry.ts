@@ -1,13 +1,8 @@
-export { DateNavigationService } from './date-navigation-service';
-export { DateNavigationErrorCode, DateNavigationStatus } from './const';
-export { parseCalendarDay } from './day-key';
+export { DateNavigationService } from './classes/date-navigation-service';
 export type {
 	CalendarDay,
-	CalendarLoadResult,
-	CalendarMonth,
-	HistoryBoundaries,
-	DateNavigationStatusValue,
+	DayAvailabilityRestResult,
 	RequestErrorCode,
 	ResolveDateResult,
 	ResolvedDate,
-} from './types';
+} from './types/date-navigation';

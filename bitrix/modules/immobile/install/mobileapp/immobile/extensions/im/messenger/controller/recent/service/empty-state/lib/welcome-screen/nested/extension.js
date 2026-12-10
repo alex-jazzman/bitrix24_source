@@ -88,9 +88,15 @@ jn.define('im/messenger/controller/recent/service/empty-state/lib/welcome-screen
 
 		toLayoutComponent()
 		{
-			const params = this.getWelcomeScreenParams(this.props.recentSection);
+			return new ZefirWelcomeScreen(this.getLayoutProps());
+		}
 
-			return new ZefirWelcomeScreen(params);
+		/**
+		 * @return {ZefirWelcomeScreenProps}
+		 */
+		getLayoutProps()
+		{
+			return this.getWelcomeScreenParams(this.props.recentSection);
 		}
 	}
 

@@ -20,7 +20,12 @@ return [
 		'bizproc.workflow.result',
 		'main.core',
 		'ui.notification',
+		'ui.buttons',
 		'ui.design-tokens',
+		'ui.design-tokens.air',
+		'bizproc.router',
+		'ui.system.label',
+		'ui.system.typography',
 	],
 	'skip_core' => false,
 ];

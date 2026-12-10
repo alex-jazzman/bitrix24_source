@@ -1,12 +1,13 @@
 import { Dom, Loc, Tag, Text, Type } from 'main.core';
 import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
+import { PopupManager } from 'main.popup';
 import { Dialog } from 'ui.system.dialog';
 import { LiveAnnouncer } from 'ui.a11y';
 import 'ui.notification';
 import { App as PermissionsApp } from 'note.permissions';
 import { NoteThemeContext } from 'note.ui.theme-context';
+import { notifyError } from 'note.ui.notify';
 import {
-	SOURCE_TYPE_OUTLINE,
 	SOURCE_TYPE_LANDING,
 	SOURCE_TYPE_WIKI,
 	IMPORT_POLL_INTERVAL_MS,
@@ -22,6 +23,7 @@ import {
 	buildStartPayload,
 	buildGetConvertedCollectionsPayload,
 	canFinishImport,
+	canLeaveStoppedImportBack,
 	canRepeatImport,
 	canStartImport,
 	createDefaultCollectionsScreenState,
@@ -34,17 +36,19 @@ import {
 	isLocalSource,
 	resolveAvailableSources,
 	resolveCollectionPicks,
+	resolveCollectionsBackScreen,
 	resolveConnectionError,
 	resolveConvertedCollectionIdToOpen,
+	resolveOpeningScreen,
 	resolveOverlapScreen,
 	resolveRetryRoute,
 	resolveStartOverwrite,
 	resolveStoppedImportBackScreen,
+	resolveTileSources,
 	RETRY_ROUTE,
 	shouldListConvertedCollections,
 	shouldOfferPermissionsSetup,
 	shouldPollImportStatus,
-	shouldRestoreSession,
 	toCollectionId,
 } from './constants';
 import { ImportApi } from './services/import-api';
@@ -57,7 +61,14 @@ import { renderPermissionsListScreen } from './screens/permissions-list-screen';
 import { createProgressScreen, resolveProgressAnnouncement } from './screens/progress-screen';
 import type { ProgressScreenHandle } from './screens/progress-screen';
 import { renderReimportChoiceScreen } from './screens/reimport-choice-screen';
-import type { CheckOverlapResponse, ExistingCollection, ImportDialogOptions } from './type';
+import { focusPickedSource, renderSourcesScreen } from './screens/sources-screen';
+import type {
+	CheckOverlapResponse,
+	ExistingCollection,
+	ImportDialogOptions,
+	MigratorOptions,
+	SourcesScreenState,
+} from './type';
 
 export class ImportDialog
 {
@@ -83,11 +94,14 @@ export class ImportDialog
 	#isStarting: boolean;
 	#progressState: Object;
 	#progressScreen: ProgressScreenHandle | null;
+	#sourcesScreen: HTMLElement | null = null;
 	#permissionsListState: Object;
 	#destroyed: boolean;
 	#requestId: number;
 	#onComplete: ?Function;
 	#availableSources: Array<Object>;
+	#sourcesState: SourcesScreenState;
+	#migrator: MigratorOptions | null;
 	#screenNode: HTMLElement | null;
 	#buttonsSignature: string;
 	#appliedTitle: string;
@@ -98,19 +112,27 @@ export class ImportDialog
 		this.#dialog = null;
 		this.#api = new ImportApi();
 		this.#screen = IMPORT_SCREEN.LOADING;
-		this.#sourceType = SOURCE_TYPE_OUTLINE;
+		this.#availableSources = resolveAvailableSources(options);
+		this.#sourcesState = {
+			sources: resolveTileSources(options),
+			pendingSourceType: null,
+			errorMessage: '',
+		};
+		this.#migrator = Type.isPlainObject(options.migrator) ? options.migrator : null;
+		// The source is picked by a tile on every opening: none is assumed before that.
+		this.#sourceType = '';
 		this.#sourceUrl = '';
 		this.#sourceToken = '';
 		this.#sessionId = null;
 		this.#instanceName = '';
 		this.#connectionForm = createDefaultConnectionFormState();
+		this.#connectionForm.sourceType = this.#sourceType;
 		this.#connectionScreen = null;
 		this.#connectionConnectButton = null;
 		this.#startButton = null;
 		this.#startScreenButtons = [];
 		this.#doneButtons = [];
 		this.#cancelButton = null;
-		this.#sourceType = this.#connectionForm.sourceType ?? SOURCE_TYPE_OUTLINE;
 		this.#collectionsState = createDefaultCollectionsScreenState();
 		this.#overwriteState = createDefaultOverwriteState();
 		this.#reimportState = createDefaultReimportChoiceState();
@@ -129,8 +151,6 @@ export class ImportDialog
 		this.#buttonsSignature = '';
 		this.#appliedTitle = '';
 		this.#announcedProgress = '';
-
-		this.#availableSources = resolveAvailableSources(options);
 	}
 
 	show(): void
@@ -171,6 +191,50 @@ export class ImportDialog
 		NoteThemeContext.themeDialog(this.#dialog, content, { extraClass: 'note-import-dialog' });
 		this.#dialog.show();
 		this.#checkActiveSession();
+	}
+
+	// A tile does what "Выбрать" did on the connection screen: the source check, then the list of bases.
+	// A refusal of the check stays on the tiles - whatever field it names, a local source shows none.
+	async #onPickSource(sourceType: string): Promise<void>
+	{
+		if (this.#sourcesState.pendingSourceType !== null)
+		{
+			return;
+		}
+
+		this.#connectionForm = createDefaultConnectionFormState();
+		this.#connectionForm.sourceType = sourceType;
+		this.#sourcesState.pendingSourceType = sourceType;
+		this.#sourcesState.errorMessage = '';
+		this.#render();
+		this.#focusPickedSource(sourceType);
+
+		try
+		{
+			await this.#onConnect();
+		}
+		finally
+		{
+			this.#sourcesState.pendingSourceType = null;
+		}
+
+		if (this.#screen !== IMPORT_SCREEN.SOURCES)
+		{
+			return;
+		}
+
+		const { errorMessage, errors } = this.#connectionForm;
+		this.#sourcesState.errorMessage = errorMessage || errors.url || errors.token || errors.sourceType || '';
+		this.#render();
+		this.#focusPickedSource(sourceType);
+	}
+
+	#focusPickedSource(sourceType: string): void
+	{
+		if (this.#screen === IMPORT_SCREEN.SOURCES && !this.#destroyed)
+		{
+			focusPickedSource(this.#sourcesScreen, sourceType);
+		}
 	}
 
 	async #onConnect(): Promise<void>
@@ -933,6 +997,11 @@ export class ImportDialog
 
 	async #onBackFromStoppedImport(): Promise<void>
 	{
+		if (!canLeaveStoppedImportBack(this.#isSourceOffered()))
+		{
+			return;
+		}
+
 		this.#progressState.errorMessage = '';
 		this.#screen = resolveStoppedImportBackScreen(this.#sourceType, this.#sourceToken);
 		this.#render();
@@ -961,7 +1030,13 @@ export class ImportDialog
 		const route = resolveRetryRoute(
 			this.#startOriginScreen,
 			this.#collectionsState.selectedCollectionIds.size,
+			this.#isSourceOffered(),
 		);
+
+		if (route === RETRY_ROUTE.NONE)
+		{
+			return;
+		}
 
 		if (route === RETRY_ROUTE.BACK)
 		{
@@ -1056,7 +1131,7 @@ export class ImportDialog
 		}
 		catch (error)
 		{
-			BX.UI.Notification.Center.notify({
+			notifyError({
 				content: String(error?.message || ''),
 				position: 'top-right',
 			});
@@ -1194,8 +1269,10 @@ export class ImportDialog
 		}
 
 		this.#applyTitle();
-		this.#dialog.setContent(this.#resolveContent());
+		const content = this.#resolveContent();
+		this.#dialog.setContent(content);
 		this.#renderButtons();
+		this.#centerDialog(content);
 
 		if (scrollSnapshots.length > 0)
 		{
@@ -1214,6 +1291,14 @@ export class ImportDialog
 		{
 			this.#announceProgress();
 		}
+	}
+
+	// The dialog is centered only when it is shown, and it is shown on the loading screen: a screen of
+	// another height would leave it off the middle. Its popup is not exposed, so it is found by the content.
+	#centerDialog(content: HTMLElement): void
+	{
+		const popup = PopupManager.getPopups().find((item) => item.getPopupContainer()?.contains(content));
+		popup?.adjustPosition();
 	}
 
 	// A poll tick brings new numbers for the screen already on display, not a new screen, so the
@@ -1326,7 +1411,13 @@ export class ImportDialog
 
 	#canRepeatImport(): boolean
 	{
-		return canRepeatImport(this.#sourceType, this.#sourceToken);
+		return canRepeatImport(this.#sourceType, this.#sourceToken, this.#isSourceOffered());
+	}
+
+	// A run restored on opening the dialog may belong to a source the picker hides now.
+	#isSourceOffered(): boolean
+	{
+		return this.#availableSources.some((source) => source.id === this.#sourceType);
 	}
 
 	// The title of the dialog, given to it only when it differs from the one already standing there.
@@ -1346,6 +1437,12 @@ export class ImportDialog
 
 	#resolveTitle(): string
 	{
+		// The wizard opens on the tiles unless a run is found, so the check for a run wears their title.
+		if (this.#screen === IMPORT_SCREEN.SOURCES || this.#screen === IMPORT_SCREEN.LOADING)
+		{
+			return Loc.getMessage('NOTE_IMPORT_SOURCES_TITLE');
+		}
+
 		const sourceType = this.#currentSourceType();
 
 		// Landing gets a title of its own instead of the "#SOURCE#" join: that join only reads as
@@ -1387,6 +1484,22 @@ export class ImportDialog
 		if (this.#screen === IMPORT_SCREEN.LOADING)
 		{
 			return this.#renderLoadingScreen();
+		}
+
+		if (this.#screen === IMPORT_SCREEN.SOURCES)
+		{
+			this.#sourcesScreen = renderSourcesScreen(this.#sourcesState, {
+				migrator: this.#migrator,
+				onPick: (sourceType) => {
+					this.#onPickSource(sourceType);
+				},
+				// The app page opens in a new tab, and the window it was asked from has done its job.
+				onMigratorOpen: () => {
+					this.#dialog?.hide();
+				},
+			});
+
+			return this.#sourcesScreen;
 		}
 
 		if (this.#screen === IMPORT_SCREEN.COLLECTIONS)
@@ -1553,7 +1666,8 @@ export class ImportDialog
 		this.#doneButtons = [];
 		this.#cancelButton = null;
 
-		if (this.#screen === IMPORT_SCREEN.LOADING)
+		// The tiles have no buttons of their own: the window closes by its cross or by Esc.
+		if (this.#screen === IMPORT_SCREEN.LOADING || this.#screen === IMPORT_SCREEN.SOURCES)
 		{
 			return [];
 		}
@@ -1614,8 +1728,7 @@ export class ImportDialog
 					text: Loc.getMessage('NOTE_IMPORT_BACK'),
 					dataset: { testid: 'note-import-back' },
 					onclick: () => {
-						this.#screen = IMPORT_SCREEN.CONNECTION;
-						this.#render();
+						this.#onBackFromCollections();
 					},
 				})),
 			];
@@ -1703,49 +1816,7 @@ export class ImportDialog
 
 		if (this.#screen === IMPORT_SCREEN.PROGRESS && this.#hasStoppedImport())
 		{
-			const stoppedButtons = [];
-
-			// A repeat is offered only while the run can actually be repeated: a session restored on
-			// opening the dialog carries no token of the source, and starting the same run without it
-			// would be refused at the source. The way back then leads to the connection screen, where
-			// the token is entered anew.
-			if (this.#canRepeatImport())
-			{
-				stoppedButtons.push(this.#createStartButton(
-					Loc.getMessage('NOTE_IMPORT_RETRY'),
-					// Not `note-import-retry`: that one already marks "retry loading the tree"
-					// inside a base card, and this button restarts the import itself.
-					'note-import-error-retry',
-					() => {
-						this.#onRetryImport();
-					},
-				));
-			}
-
-			stoppedButtons.push(
-				this.#trackStartScreenButton(new Button({
-					size: ButtonSize.LARGE,
-					style: AirButtonStyle.PLAIN,
-					useAirDesign: true,
-					text: Loc.getMessage('NOTE_IMPORT_BACK'),
-					dataset: { testid: 'note-import-back' },
-					onclick: () => {
-						this.#onBackFromStoppedImport();
-					},
-				})),
-				this.#trackDoneButton(new Button({
-					size: ButtonSize.LARGE,
-					style: AirButtonStyle.PLAIN,
-					useAirDesign: true,
-					text: Loc.getMessage('NOTE_IMPORT_DONE'),
-					dataset: { testid: 'note-import-done' },
-					onclick: () => {
-						this.#onDone();
-					},
-				})),
-			);
-
-			return stoppedButtons;
+			return this.#resolveStoppedImportButtons();
 		}
 
 		const doneButtons = [];
@@ -1778,6 +1849,66 @@ export class ImportDialog
 		return doneButtons;
 	}
 
+	// The summary of a run that stopped. A run of a source the picker hides is only finished here: both
+	// the repeat and the way back lead into that source.
+	#resolveStoppedImportButtons(): Button[]
+	{
+		const stoppedButtons = [];
+
+		// A repeat is offered only while the run can actually be repeated: a session restored on
+		// opening the dialog carries no token of the source, and starting the same run without it
+		// would be refused at the source. The way back then leads to the connection screen, where
+		// the token is entered anew.
+		if (this.#canRepeatImport())
+		{
+			stoppedButtons.push(this.#createStartButton(
+				Loc.getMessage('NOTE_IMPORT_RETRY'),
+				// Not `note-import-retry`: that one already marks "retry loading the tree"
+				// inside a base card, and this button restarts the import itself.
+				'note-import-error-retry',
+				() => {
+					this.#onRetryImport();
+				},
+			));
+		}
+
+		if (canLeaveStoppedImportBack(this.#isSourceOffered()))
+		{
+			stoppedButtons.push(this.#trackStartScreenButton(new Button({
+				size: ButtonSize.LARGE,
+				style: AirButtonStyle.PLAIN,
+				useAirDesign: true,
+				text: Loc.getMessage('NOTE_IMPORT_BACK'),
+				dataset: { testid: 'note-import-back' },
+				onclick: () => {
+					this.#onBackFromStoppedImport();
+				},
+			})));
+		}
+
+		stoppedButtons.push(
+			this.#trackDoneButton(new Button({
+				size: ButtonSize.LARGE,
+				style: stoppedButtons.length === 0 ? AirButtonStyle.FILLED : AirButtonStyle.PLAIN,
+				useAirDesign: true,
+				text: Loc.getMessage('NOTE_IMPORT_DONE'),
+				dataset: { testid: 'note-import-done' },
+				onclick: () => {
+					this.#onDone();
+				},
+			})),
+		);
+
+		return stoppedButtons;
+	}
+
+	#onBackFromCollections(): void
+	{
+		this.#screen = resolveCollectionsBackScreen(this.#sourceType);
+		this.#sourcesState.errorMessage = '';
+		this.#render();
+	}
+
 	async #checkActiveSession(): Promise<void>
 	{
 		try
@@ -1788,7 +1919,7 @@ export class ImportDialog
 				return;
 			}
 
-			if (shouldRestoreSession(result))
+			if (resolveOpeningScreen(result) === IMPORT_SCREEN.PROGRESS)
 			{
 				this.#sessionId = result.sessionId;
 				this.#screen = IMPORT_SCREEN.PROGRESS;
@@ -1831,12 +1962,12 @@ export class ImportDialog
 		}
 		catch
 		{
-			// Request failed — fall through to connection screen.
+			// Request failed — fall through to the tiles.
 		}
 
 		if (!this.#destroyed && this.#screen === IMPORT_SCREEN.LOADING)
 		{
-			this.#screen = IMPORT_SCREEN.CONNECTION;
+			this.#screen = IMPORT_SCREEN.SOURCES;
 			this.#render();
 		}
 	}

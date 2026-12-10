@@ -14,3 +14,4 @@ $MESS['BIZPROC_SDA_STORAGE_NOT_FOUND'] = 'Не удалось найти хра�
 $MESS['BIZPROC_SDA_STORAGE_CODE_DESCRIPTION'] = 'Или заполните символьный код хранилища';
 $MESS['BIZPROC_SDA_EMPTY_STORAGE_ID_OR_CODE_MSGVER_1'] = 'Заполните обязательное поле «Хранилище» — без него сохранить не получится';
 $MESS['BIZPROC_SDA_CREATE_NEW_STORAGE'] = 'Создать новое';
+$MESS['BIZPROC_SDA_NODE_PRECONDITION_FAILED'] = 'Не удалось удалить записи из хранилища: проверьте настройки';

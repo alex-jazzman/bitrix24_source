@@ -338,20 +338,28 @@
 			this.id = ['vote', answerId, new Date().getTime()].join('-');
 			this.answerId = answerId;
 			this.node = target;
-			this.status = 'ready';
-			this.iNumPage = 0;
 
 			this.urlTemplate = params["urlTemplate"];
 			this.nameTemplate = params["nameTemplate"];
 			this.attachId = params["attachId"];
-			this.data = [];
-			this.queue = [];
-			this.popup = null;
+			this.showId = 0;
 			this.popupScrollCheck = this.popupScrollCheck.bind(this);
+			this.reset();
 		};
 
 		d.prototype = {
 			url: actionUrl,
+			// loaded pages belong to one show of the popup: closing it starts the list over from the first page
+			reset: function()
+			{
+				this.status = 'ready';
+				this.iNumPage = 0;
+				this.data = [];
+				this.queue = [];
+				this.popup = null;
+				this.showId++;
+			},
+
 			click: function()
 			{
 				var votersCount = parseInt(this.node.innerHTML);
@@ -479,7 +487,7 @@
 							)
 						},
 						onClose: () => {
-							this.popup = null;
+							this.reset();
 						}
 					}
 				});
@@ -522,6 +530,8 @@
 
 				this.status = 'busy';
 
+				var showId = this.showId;
+
 				BX.ajax({
 					url: BX.util.add_url_param(this.url, {action: "getVoted", attachId: this.attachId, answerId: this.answerId}),
 					method: 'POST',
@@ -533,6 +543,12 @@
 					},
 					onsuccess: function(data)
 					{
+						// the popup was closed while the page was loading: this page belongs to a show that is over
+						if (showId !== this.showId)
+						{
+							return;
+						}
+
 						if (data && data.status === "success")
 						{
 							data = data.data;
@@ -564,6 +580,11 @@
 					}.bind(this),
 					onfailure: function()
 					{
+						if (showId !== this.showId)
+						{
+							return;
+						}
+
 						this.status = 'error';
 						this.makeError();
 						this.finalize();

@@ -97,12 +97,12 @@ declare namespace BX.Call.Component.Ui {
 			default: null;
 		};
 	}>> & Readonly<{}>, {
-		size: number | null;
-		label: string;
 		testId: string;
 		testState: string;
 		testMeta: string;
+		label: string;
 		image: string;
+		size: number | null;
 		corner: boolean;
 		caller: boolean;
 		speaker: boolean;

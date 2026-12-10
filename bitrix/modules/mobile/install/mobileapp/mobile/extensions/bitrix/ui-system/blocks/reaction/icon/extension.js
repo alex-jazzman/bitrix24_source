@@ -3,7 +3,7 @@
  */
 jn.define('ui-system/blocks/reaction/icon', (require, exports, module) => {
 	const { Component, Color } = require('tokens');
-	const { ReactionIcon } = require('assets/icons');
+	const { ReactionIcon } = require('assets/icons/reaction');
 	const { withCurrentDomain } = require('utils/url');
 	const { PropTypes } = require('utils/validation');
 

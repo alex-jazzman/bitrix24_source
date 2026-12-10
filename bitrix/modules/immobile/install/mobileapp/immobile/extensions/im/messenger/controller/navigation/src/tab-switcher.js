@@ -18,6 +18,7 @@ jn.define('im/messenger/controller/navigation/tab-switcher', (require, exports, 
 	} = require('im/messenger/lib/popup-menu/recent-actions');
 
 	const logger = getLoggerWithContext('tabs--switcher', 'TabSwitcher');
+	const NATIVE_MUTATION_TIMEOUT_MS = 2000;
 
 	/**
 	 * @class TabSwitcher
@@ -208,7 +209,7 @@ jn.define('im/messenger/controller/navigation/tab-switcher', (require, exports, 
 				this.#renderedTabs.set(item.id, this.#extractVisualState(item));
 			});
 
-			await this.#ui.addItems(itemsToAdd, index);
+			await this.#awaitNativeMutation('addItems', this.#ui.addItems(itemsToAdd, index));
 
 			const emitter = serviceLocator.get('emitter');
 			itemsToAdd.forEach((item) => {
@@ -231,7 +232,7 @@ jn.define('im/messenger/controller/navigation/tab-switcher', (require, exports, 
 				this.#renderedTabs.delete(id);
 			});
 
-			return this.#ui.removeItems(ids);
+			await this.#awaitNativeMutation('removeItems', this.#ui.removeItems(ids));
 		}
 
 		/**
@@ -247,13 +248,22 @@ jn.define('im/messenger/controller/navigation/tab-switcher', (require, exports, 
 		#updateItemInternal(id, item)
 		{
 			const current = this.#renderedTabs.get(id);
+			if (!current)
+			{
+				// Recording a tab the bar does not carry would make it rendered for good: `addItems`
+				// routes every id it already knows to `updateItem`, so such a tab could never be added.
+				logger.warn('updateItem for a tab that is not on the bar; ignoring', id);
+
+				return;
+			}
+
 			const next = this.#extractVisualState({
 				id,
 				...current,
 				...item,
 			});
 
-			if (current && this.#isEqualVisualState(current, next))
+			if (this.#isEqualVisualState(current, next))
 			{
 				return;
 			}
@@ -273,7 +283,23 @@ jn.define('im/messenger/controller/navigation/tab-switcher', (require, exports, 
 
 		async #moveItemsInternal(items)
 		{
-			return this.#ui.moveItems(items);
+			await this.#awaitNativeMutation('moveItems', this.#ui.moveItems(items));
+		}
+
+		/**
+		 * The changes of the bar share one queue, and the Android widget leaves some calls unanswered -
+		 * a removal of a tab it does not carry among them. Waiting for such an answer would hold every
+		 * later change of the bar until the app is restarted.
+		 *
+		 * @param {string} action
+		 * @param {Promise<void>|void} nativeCall
+		 * @return {Promise<void>}
+		 */
+		async #awaitNativeMutation(action, nativeCall)
+		{
+			await withTimeout(Promise.resolve(nativeCall), NATIVE_MUTATION_TIMEOUT_MS)
+				.catch((error) => logger.warn(`${action}: the widget did not answer, the queue moves on`, error))
+			;
 		}
 
 		#isTabIdCorrect(tabId)

@@ -15,6 +15,8 @@ class CollectionProvider
 {
 	public const DEFAULT_LIMIT = 50;
 	public const MAX_LIMIT = 200;
+	// The ceiling of a page asked to reach a given base: a base further down is reached by the pages after it.
+	public const THROUGH_MAX_LIMIT = 1000;
 
 	private CollectionRepository $repository;
 
@@ -64,10 +66,13 @@ class CollectionProvider
 		];
 	}
 
-	public function getAccessibleBatch(int $limit, ?array $afterCursor = null): array
+	/**
+	 * @param int|null $throughId a base the page has to reach: the page is made as long as it takes, up to
+	 * THROUGH_MAX_LIMIT; a base the reader does not see, or a missing one, leaves the page as asked
+	 */
+	public function getAccessibleBatch(int $limit, ?array $afterCursor = null, ?int $throughId = null): array
 	{
 		$normalizedLimit = $this->normalizeLimit($limit);
-		$fetchLimit = $normalizedLimit + 1;
 		[$afterPosition, $afterId] = $this->normalizeCursor($afterCursor);
 
 		$userId = (int)CurrentUser::get()->getId();
@@ -77,7 +82,8 @@ class CollectionProvider
 
 		if ($isAdmin)
 		{
-			$collections = $this->repository->getList($fetchLimit, $afterPosition, $afterId);
+			$normalizedLimit = $this->limitThrough($normalizedLimit, null, $throughId, $afterPosition, $afterId);
+			$collections = $this->repository->getList($normalizedLimit + 1, $afterPosition, $afterId);
 		}
 		else
 		{
@@ -106,7 +112,8 @@ class CollectionProvider
 				];
 			}
 
-			$collections = $this->repository->getListByIds($allowedIds, $fetchLimit, $afterPosition, $afterId);
+			$normalizedLimit = $this->limitThrough($normalizedLimit, $allowedIds, $throughId, $afterPosition, $afterId);
+			$collections = $this->repository->getListByIds($allowedIds, $normalizedLimit + 1, $afterPosition, $afterId);
 		}
 
 		$hasMore = count($collections) > $normalizedLimit;
@@ -183,6 +190,41 @@ class CollectionProvider
 		}
 
 		return ['items' => $items, 'hasMore' => $hasMore];
+	}
+
+	/**
+	 * @param int[]|null $visibleIds the bases the reader sees; null for all of them
+	 */
+	private function limitThrough(
+		int $limit,
+		?array $visibleIds,
+		?int $throughId,
+		?int $afterPosition,
+		?int $afterId,
+	): int
+	{
+		if ($throughId === null || $throughId <= 0 || ($visibleIds !== null && !in_array($throughId, $visibleIds)))
+		{
+			return $limit;
+		}
+
+		// Read the way the rows of the list are: a base archived, trashed or of the templates is not listed.
+		$through = $this->repository->getListByIds([$throughId], 1)[0] ?? null;
+		if ($through === null)
+		{
+			return $limit;
+		}
+
+		$count = $this->repository->countThrough(
+			$visibleIds,
+			(int)$through->getPosition(),
+			$throughId,
+			$afterPosition,
+			$afterId,
+			self::THROUGH_MAX_LIMIT,
+		);
+
+		return max($limit, $count);
 	}
 
 	private function normalizeLimit(int $limit): int
@@ -311,6 +353,7 @@ class CollectionProvider
 			'updatedBy' => $collection->getUpdatedBy(),
 			'updatedAt' => $collection->getUpdatedAt()->format('c'),
 			'policyLevel' => CollectionAccessService::levelToCode($collection->getPolicyLevel()),
+			'emoji' => $collection->getEmoji(),
 		];
 	}
 }

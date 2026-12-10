@@ -10,6 +10,7 @@ type CoordinatorOptions = {
 	debounceDelay?: number,
 	draft?: DraftView | null,
 	onFlushError?: (error: Error) => Promise<FlushDecision>,
+	onSubmitFlushError?: (error: Error) => void,
 	onStateChange?: (state: { draftId: number | null, revision: number | null }) => void,
 	onCloseWithSavedDraft?: () => void,
 	onDeleteDraft?: (draftId: number) => Promise<boolean>,
@@ -34,6 +35,7 @@ export class DraftCoordinator
 	#isNewCompose: boolean;
 	#savedSnapshotFingerprint: string;
 	#onFlushError: (error: Error) => Promise<FlushDecision>;
+	#onSubmitFlushError: (error: Error) => void;
 	#onStateChange: (state: { draftId: number | null, revision: number | null }) => void;
 	#onCloseWithSavedDraft: () => void;
 	#onDeleteDraft: (draftId: number) => Promise<boolean>;
@@ -49,6 +51,7 @@ export class DraftCoordinator
 		this.#isNewCompose = options.draft == null;
 		this.#savedSnapshotFingerprint = this.#initialSnapshotFingerprint;
 		this.#onFlushError = options.onFlushError ?? (async () => 'cancel');
+		this.#onSubmitFlushError = options.onSubmitFlushError ?? (() => {});
 		this.#onStateChange = options.onStateChange ?? (() => {});
 		this.#onCloseWithSavedDraft = options.onCloseWithSavedDraft ?? (() => {});
 		this.#onDeleteDraft = options.onDeleteDraft ?? (async () => false);
@@ -133,9 +136,26 @@ export class DraftCoordinator
 	#handleBeforeSubmit = (guard?: SubmitGuard): void => {
 		if (guard && Type.isFunction(guard.waitUntil))
 		{
-			guard.waitUntil(this.flush());
+			guard.waitUntil(this.#flushForSubmit());
 		}
 	};
+
+	/**
+	 * The letter leaves through the form itself, the draft only mirrors it and is dropped once the
+	 * letter is sent. So a draft that cannot be saved is reported, but it does not hold the letter back:
+	 * otherwise every refused snapshot turns into a letter that cannot be sent at all.
+	 */
+	async #flushForSubmit(): Promise<void>
+	{
+		try
+		{
+			await this.flush();
+		}
+		catch (error)
+		{
+			this.#onSubmitFlushError(error instanceof Error ? error : new Error(String(error)));
+		}
+	}
 
 	#handleSubmitSuccess = (...args: unknown[]): void => {
 		const data = args.at(-1) as { ERROR?: unknown, ERROR_HTML?: unknown } | undefined;
@@ -165,7 +185,7 @@ export class DraftCoordinator
 		}
 		catch (error)
 		{
-			this.#form.showError?.(Loc.getMessage('MAIL_DRAFT_SAVE_ERROR') ?? '');
+			this.#form.showError?.(Loc.getMessage('MAIL_DRAFT_SAVE_ERROR_CONTACT_ADMIN') ?? '');
 			const decision = await this.#onFlushError(error instanceof Error ? error : new Error(String(error)));
 			if (decision === 'retry')
 			{

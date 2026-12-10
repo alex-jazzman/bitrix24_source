@@ -1,11 +1,31 @@
-import { ajax, Loc } from 'main.core';
+import { ajax, Loc, Text, Type } from 'main.core';
 import { LiveAnnouncer } from 'ui.a11y';
 
 export type CreateBoardParams = {
 	newTab: ?Window,
+	collabId?: ?number,
 	analyticsElement?: string,
 	onSuccess?: () => void,
 };
+
+type ActionError = {
+	code: string,
+	message: string,
+};
+
+type ActionRejection = {
+	errors?: ActionError[],
+};
+
+/**
+ * The codes a write is refused by in words meant for the employee: the personal disk is out of room
+ * (Bitrix\Disk\File::ERROR_PERSONAL_QUOTA_EXCEEDED) and the portal forbids the format
+ * (Bitrix\Disk\File::ERROR_FORMAT_RESTRICTED). They reach this channel as they are - the transport
+ * codes of WriteErrorTransportMap are the names of other channels, not of this one.
+ */
+const PERSONAL_QUOTA_ERROR_CODE = 'DISK_FILE_22012';
+const FORMAT_RESTRICTED_ERROR_CODE = 'DISK_FILE_22013';
+const REFUSAL_CODES = new Set([PERSONAL_QUOTA_ERROR_CODE, FORMAT_RESTRICTED_ERROR_CODE]);
 
 /**
  * Creates a board via the flipchart controller and opens it in a tab prepared by the caller.
@@ -18,7 +38,11 @@ export function createBoard(params: CreateBoardParams): void
 {
 	const { newTab, analyticsElement, onSuccess } = params;
 
-	const config = {};
+	const config = {
+		data: {
+			collabId: params.collabId ?? null,
+		},
+	};
 	if (analyticsElement)
 	{
 		config.analytics = {
@@ -51,17 +75,41 @@ export function createBoard(params: CreateBoardParams): void
 				return;
 			}
 
-			notifyFailure(newTab);
+			notifyFailure(newTab, findRefusalReason(response));
 		})
-		.catch(() => {
-			notifyFailure(newTab);
+		.catch((rejection) => {
+			notifyFailure(newTab, findRefusalReason(rejection));
 		});
 }
 
-function notifyFailure(newTab: ?Window): void
+/**
+ * The words of the refusal written for the employee, or null when the answer carries none.
+ *
+ * A rejection of the action is not a reason by itself: main.core rejects a broken connection with an
+ * envelope of its own, and an exception of the server reaches the same place as its raw text. Only a
+ * refusal the module states in the words of the user is shown, and it is told apart by its code.
+ */
+function findRefusalReason(rejection: ActionRejection | Error | null): ?string
+{
+	if (!Type.isArrayFilled(rejection?.errors))
+	{
+		return null;
+	}
+
+	const refusal = rejection.errors.find((error) => REFUSAL_CODES.has(error?.code));
+
+	return Type.isStringFilled(refusal?.message) ? refusal.message : null;
+}
+
+function notifyFailure(newTab: ?Window, reason: ?string = null): void
 {
 	newTab?.close();
-	const message = Loc.getMessage('DISK_BOARD_CREATE_ERROR');
-	BX.UI.Notification.Center.notify({ content: message });
+
+	const hasReason = Type.isStringFilled(reason);
+	const message = hasReason ? reason : Loc.getMessage('DISK_BOARD_CREATE_ERROR');
+
+	// The toast renders a string of its own as markup while the live region reads it as text: words
+	// that came from the server are encoded for the one and announced to the other as they are.
+	BX.UI.Notification.Center.notify({ content: hasReason ? Text.encode(message) : message });
 	LiveAnnouncer.announce(message, 'assertive');
 }

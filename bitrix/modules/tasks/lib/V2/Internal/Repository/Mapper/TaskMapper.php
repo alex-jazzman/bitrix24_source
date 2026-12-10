@@ -39,6 +39,7 @@ class TaskMapper
 		?Entity\GroupCollection $groups = null,
 		?Entity\FlowCollection $flows = null,
 		?Entity\Task\GanttLinkCollection $links = null,
+		bool $membersAreComplete = false,
 	): Entity\Task
 	{
 		$mapBool = static function (?string $string): ?bool {
@@ -64,7 +65,7 @@ class TaskMapper
 			title: static::mapString($taskData, 'TITLE'),
 			description: static::mapString($taskData, 'DESCRIPTION'),
 			descriptionChecksum: isset($taskData['DESCRIPTION']) ? $this->checksumService->calculateChecksum($taskData['DESCRIPTION']) : null,
-			creator: $mapUser($taskData['CREATED_BY'] ?? null),
+			creator: $this->mapCreator($taskData['CREATED_BY'] ?? null, $members, $membersAreComplete),
 			createdTs: static::mapDateTime($taskData, 'CREATED_DATE')?->getTimestamp(),
 			responsible: $mapUser($taskData['RESPONSIBLE_ID'] ?? null),
 			deadlineTs: static::mapDateTime($taskData, 'DEADLINE')?->getTimestamp(),
@@ -89,6 +90,7 @@ class TaskMapper
 			estimatedTime: static::mapInteger($taskData, 'TIME_ESTIMATE'),
 			replicate: $mapBool($taskData['REPLICATE'] ?? null),
 			changedTs: static::mapDateTime($taskData, 'CHANGED_DATE')?->getTimestamp(),
+			changedById: static::mapInteger($taskData, 'CHANGED_BY'),
 			changedBy: $mapUser($taskData['CHANGED_BY'] ?? null),
 			statusChangedBy: $mapUser($taskData['STATUS_CHANGED_BY'] ?? null),
 			closedBy: $mapUser($taskData['CLOSED_BY'] ?? null),
@@ -139,6 +141,37 @@ class TaskMapper
 		);
 	}
 
+	private function mapCreator(
+		int|string|null $id,
+		?Entity\UserCollection $members,
+		bool $membersAreComplete,
+	): ?Entity\User
+	{
+		if ($id === null)
+		{
+			return null;
+		}
+
+		$creatorId = (int)$id;
+		if ($members === null)
+		{
+			return new Entity\User(id: $creatorId, isDeleted: null);
+		}
+
+		$creator = $members->findOneById($creatorId);
+		if ($creator !== null)
+		{
+			return $creator;
+		}
+
+		if (!$membersAreComplete)
+		{
+			return new Entity\User(id: $creatorId, isDeleted: null);
+		}
+
+		return new Entity\User(id: $creatorId, isDeleted: true);
+	}
+
 	public function mapToEntity(
 		TaskObject $taskObject,
 		?Entity\Group $group = null,
@@ -157,14 +190,17 @@ class TaskMapper
 		?Email $email = null,
 		?Entity\Task\ScenarioCollection $scenarios = null,
 		?Entity\Template\TemplateReplicateParams $templateReplication = null,
+		bool $membersAreComplete = false,
 	): Entity\Task
 	{
+		$replicateTemplateDeleted = $templateReplication?->templateDeleted;
+
 		return new Entity\Task(
 			id: $taskObject->getId(),
 			title: $taskObject->getTitle(),
 			description: $taskObject->getDescription(),
 			descriptionChecksum: $checksum,
-			creator: $members?->findOneById($taskObject->getCreatedBy()),
+			creator: $this->mapCreator($taskObject->getCreatedBy(), $members, $membersAreComplete),
 			createdTs: $taskObject->getCreatedDate()?->getTimestamp(),
 			responsible: $members?->findOneById($taskObject->getResponsibleId()),
 			deadlineTs: $taskObject->getDeadline()?->getTimestamp(),
@@ -201,10 +237,15 @@ class TaskMapper
 			estimatedTime: $taskObject->getTimeEstimate(),
 			replicate: $templateReplication?->replicate,
 			replicateParams: $templateReplication?->replicateParams,
-			replicateTemplate: $taskObject->getForkedByTemplateId() <= 0 && $templateReplication?->templateId > 0
+			regularityType: $templateReplication?->regularityType,
+			replicateTemplateDeleted: $replicateTemplateDeleted,
+			replicateTemplate: !$replicateTemplateDeleted
+				&& $taskObject->getForkedByTemplateId() <= 0
+				&& $templateReplication?->templateId > 0
 				? new Entity\Template($templateReplication->templateId)
 				: null,
 			changedTs: $taskObject->getChangedDate()?->getTimestamp(),
+			changedById: $taskObject->getChangedBy(),
 			changedBy: $members?->findOneById($taskObject->getChangedBy()),
 			statusChangedBy: $members?->findOneById($taskObject->getStatusChangedBy()),
 			closedBy: $members?->findOneById($taskObject->getClosedBy()),
@@ -221,7 +262,9 @@ class TaskMapper
 			matchesWorkTime: $taskObject->getMatchWorkTime(),
 			isMultitask: $taskObject->getMultitask(),
 			siteId: $taskObject->getSiteId(),
-			forkedByTemplate: $taskObject->getForkedByTemplateId() > 0 ? new Entity\Template(id: $taskObject->getForkedByTemplateId()) : null,
+			forkedByTemplate: !$replicateTemplateDeleted && $taskObject->getForkedByTemplateId() > 0
+				? new Entity\Template(id: $taskObject->getForkedByTemplateId())
+				: null,
 			forumTopicId: $taskObject->getForumTopicId(),
 			tags: $tags,
 			userFields: $this->userFieldMapper->mapToCollection($taskObject->collectValues()),

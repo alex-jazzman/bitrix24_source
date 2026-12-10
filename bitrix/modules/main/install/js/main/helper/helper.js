@@ -32,7 +32,6 @@ BX.Helper =
 		this.helpUrl = params.helpUrl || '';
 		this.notifyNum = params.notifyNum || '';
 		this.isAdmin = (params.isAdmin && params.isAdmin === 'Y') ? 'Y' : 'N';
-		this.isNewHelpdesk = params.isNewHelpdesk && params.isNewHelpdesk === 'Y';
 
 		if(this.openBtn)
 		{
@@ -146,12 +145,10 @@ BX.Helper =
 		}
 
 		BX.SidePanel.Instance.open(this.getSliderId(), {
-			contentCallback: function(slider) {
-				var promise = new BX.Promise();
-				promise.fulfill(this.getContent());
-				return promise;
-			}.bind(this),
-			width: this.isNewHelpdesk ? null : 860,
+			contentCallback: () => {
+				return BX.Runtime.loadExtension('main.loader').then(() => this.getContent());
+			},
+			width: null,
 			cacheable: false,
 			zIndex: sliderOptions.zIndex || null,
 			events: {
@@ -203,7 +200,7 @@ BX.Helper =
 				className: 'helper-container'
 			},
 			children: [
-				this.isNewHelpdesk ? this.getNewLoader() : this.getLoader(),
+				this.getNewLoader(),
 				this.getFrame()
 			]
 		});

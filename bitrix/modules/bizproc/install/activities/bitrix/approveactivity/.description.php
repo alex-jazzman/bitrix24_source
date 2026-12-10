@@ -8,6 +8,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 use Bitrix\Bizproc\Activity\ActivityDescription;
 use Bitrix\Bizproc\Activity\Enum\ActivityType;
 use Bitrix\Bizproc\Activity\Enum\ActivityNodeType;
+use Bitrix\Bizproc\Activity\Enum\ActivityPortRole;
 use Bitrix\Main\Localization\Loc;
 
 $type = [ActivityType::ACTIVITY->value];
@@ -76,6 +77,7 @@ $arActivityDescription = (new ActivityDescription(
 		'UserApprovers' => [
 			'NAME' => Loc::getMessage('BPAA_DESCR_APPROVERS'),
 			'TYPE' => 'user',
+			'MULTIPLE' => true,
 		],
 		'Approvers' => [
 			'NAME' => Loc::getMessage('BPAA_DESCR_APPROVERS_STRING'),
@@ -99,11 +101,19 @@ $arActivityDescription = (new ActivityDescription(
 	->setNodeSettings(new \Bitrix\Bizproc\Activity\Dto\NodeSettings(
 		ports: new \Bitrix\Bizproc\Activity\Dto\NodePorts(
 			input: new \Bitrix\Bizproc\Activity\Dto\PortCollection(
-				new \Bitrix\Bizproc\Activity\Dto\Port('i0'),
+				new \Bitrix\Bizproc\Activity\Dto\Port('i0', role: ActivityPortRole::Entry),
 			),
 			output: new \Bitrix\Bizproc\Activity\Dto\PortCollection(
-				new \Bitrix\Bizproc\Activity\Dto\Port('o0', title: Loc::getMessage('BPAA_DESCR_PORT_YES') ?? 'yes'),
-				new \Bitrix\Bizproc\Activity\Dto\Port('o1', title: Loc::getMessage('BPAA_DESCR_PORT_NO') ?? 'no'),
+				new \Bitrix\Bizproc\Activity\Dto\Port(
+					'o0',
+					title: Loc::getMessage('BPAA_DESCR_PORT_YES') ?? 'yes',
+					role: ActivityPortRole::Positive,
+				),
+				new \Bitrix\Bizproc\Activity\Dto\Port(
+					'o1',
+					title: Loc::getMessage('BPAA_DESCR_PORT_NO') ?? 'no',
+					role: ActivityPortRole::Negative,
+				),
 			),
 		)
 	))

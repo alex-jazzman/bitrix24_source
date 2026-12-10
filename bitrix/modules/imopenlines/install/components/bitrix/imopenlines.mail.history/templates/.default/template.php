@@ -86,9 +86,9 @@ if(!empty($arResult['ERROR']))
 <div style="width: 100%; border-bottom: 1px solid #EFF0F1;padding-top: 20px;margin-bottom: 30px;"></div>
 
 <?if ($arResult['TEMPLATE_TYPE'] == 'HISTORY'):?>
-<div style="text-align: center;padding-bottom: 40px;"><a href="<?=$arResult['TEMPLATE_WIDGET_URL']?>" style="color: #535C6A; text-decoration: underline; font-weight: 400; font-size: 13px; line-height: 15px; font-family: Helvetica, Arial, sans-serif;"><?=$mess['IMOL_MAIL_WRITE_TO_LINE']?></a></div>
+<div style="text-align: center;padding-bottom: 40px;"><a href="<?=htmlspecialcharsbx($arResult['TEMPLATE_WIDGET_URL'])?>" style="color: #535C6A; text-decoration: underline; font-weight: 400; font-size: 13px; line-height: 15px; font-family: Helvetica, Arial, sans-serif;"><?=$mess['IMOL_MAIL_WRITE_TO_LINE']?></a></div>
 <?else:?>
-<div style="text-align: center; padding-bottom: 20px;"><a href="<?=$arResult['TEMPLATE_WIDGET_URL']?>" style="color: #FFFFFF; text-decoration: none; font-weight: 400; font-size: 13px; line-height: 17px; font-family: Helvetica, Arial, sans-serif; display: inline-block; padding: 11px 24px; background-color: #3BC8F5; border-radius:2px"><?=$mess['IMOL_MAIL_BACK_TO_TALK']?></a></div>
+<div style="text-align: center; padding-bottom: 20px;"><a href="<?=htmlspecialcharsbx($arResult['TEMPLATE_WIDGET_URL'])?>" style="color: #FFFFFF; text-decoration: none; font-weight: 400; font-size: 13px; line-height: 17px; font-family: Helvetica, Arial, sans-serif; display: inline-block; padding: 11px 24px; background-color: #3BC8F5; border-radius:2px"><?=$mess['IMOL_MAIL_BACK_TO_TALK']?></a></div>
 <?endif;?>
 
 <div style="width: 100%;margin-bottom: 10px;"><span style="color: #A3ACB2; font-weight: 300; font-size: 11px; line-height: 15px; font-family: Helvetica, Arial, sans-serif;"><?=$mess['IMOL_MAIL_DONT_REPLY_NEW']?></span></div>

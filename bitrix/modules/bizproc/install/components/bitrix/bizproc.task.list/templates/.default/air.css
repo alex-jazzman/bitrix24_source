@@ -1,0 +1,86 @@
+/* the error is an alert of ui mounted inside the placeholder: the legacy red text and padding do not apply */
+.bp-task-list.--air .bp-errortext.--air {
+	padding: 0;
+	color: inherit;
+}
+
+.bp-task-list.--air .bp-errortext.--air:not(:empty) {
+	margin-bottom: var(--ui-space-stack-md);
+}
+
+/* «Задание»: the name takes the colour of the text of ui, the legacy cell painted it black */
+.bp-task-list.--air .bp-task.--air {
+	margin-bottom: var(--ui-space-stack-xs);
+}
+
+.bp-task-list.--air .bp-task.--air a {
+	color: inherit;
+}
+
+.bp-task-list.--air .bp-task.--air a:hover {
+	color: var(--ui-color-link-primary-base);
+}
+
+/* a running task of another user: the state is a text without a background */
+.bp-task-list.--air .bp-task-list__state {
+	color: var(--ui-color-base-2);
+}
+
+.bp-task-list.--air .bp-task-list__result {
+	max-width: 100%;
+}
+
+.bp-task-list.--air .bp-btn-panel.--air {
+	display: block;
+}
+
+/* the decision buttons stand in one row, as in the legacy list: a wrap would let the grid squeeze the column */
+.bp-task-list.--air .bp-btn-panel-block.--air {
+	flex-direction: row;
+	flex-wrap: nowrap;
+	justify-content: flex-start;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bp-task-list.--air .bp-btn-panel-block.--air .ui-btn-text {
+	min-width: 0;
+}
+
+/* «Описание»: the whole legacy text, a long link wraps instead of widening the column */
+.bp-task-list.--air .bp-task-list__desc {
+	min-width: 166px;
+	overflow-wrap: anywhere;
+}
+
+/*
+	the columns keep the legacy widths: the compact queue and the buttons are narrower than the legacy ones,
+	so the grid would give the room left to «Описание», and a wrapping link would squeeze it in a narrow window
+*/
+.bp-task-list.--air .bp-air-faces {
+	min-width: 302px;
+}
+
+.bp-task-list.--air .bp-btn-panel.--air {
+	min-width: 628px;
+}
+
+/* «Комментарии»: the icon of ui and the number in a row instead of the legacy sprite above the number */
+.bp-task-list.--air .bp-comments.--air {
+	width: auto;
+	padding: 0;
+}
+
+.bp-task-list.--air .bp-comments.--air a {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	color: var(--ui-color-base-2);
+}
+
+.bp-task-list.--air .bp-comments.--air a:hover {
+	color: var(--ui-color-link-primary-base);
+}
+
+.bp-task-list.--air .bp-comments.--air .ui-text {
+	color: inherit;
+}

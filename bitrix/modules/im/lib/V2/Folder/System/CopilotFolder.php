@@ -41,7 +41,7 @@ final class CopilotFolder extends SystemFolder
 		return 'IM_FOLDER_SYSTEM_COPILOT_DESCRIPTION';
 	}
 
-	public function isAvailable(int $userId): bool
+	public function isAvailableOnPortal(): bool
 	{
 		return CopilotChat::isActive();
 	}
@@ -52,5 +52,10 @@ final class CopilotFolder extends SystemFolder
 
 		// Safety net for a locale with no phrase file or key; every shipped locale declares the phrase.
 		return $title !== '' ? $title : CopilotNameResolver::getInstance()->getName();
+	}
+
+	public function canReadAll(): bool
+	{
+		return true;
 	}
 }

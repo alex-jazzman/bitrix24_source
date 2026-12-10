@@ -1,4 +1,4 @@
-import {Event, Tag} from 'main.core';
+import {Event, Loc, Tag} from 'main.core';
 import {EventEmitter} from 'main.core.events';
 
 import {Sprint} from '../../sprint';
@@ -21,9 +21,14 @@ export class ChartIcon extends EventEmitter
 		const uiChartStyles = 'ui-btn ui-btn-xs ui-btn-light ui-btn-round';
 
 		this.node = Tag.render`
-			<div class="tasks-scrum__sprint--btn-burn-down-chart">
-				<div class="tasks-scrum__sprint--icon-burn-down-chart ${uiChartStyles}"></div>
-			</div>
+			<button
+				type="button"
+				class="tasks-scrum__sprint--btn-burn-down-chart"
+				aria-label="${Loc.getMessage('TASKS_SCRUM_SPRINT_HEADER_INFO_CHART_BUTTON')}"
+				data-testid="scrum-sprint-header-chart-btn"
+			>
+				<span class="tasks-scrum__sprint--icon-burn-down-chart ${uiChartStyles}"></span>
+			</button>
 		`;
 
 		Event.bind(this.node, 'click', this.onClick.bind(this));

@@ -1,11 +1,13 @@
 import { WidgetOptions } from './internal/types';
 import { Logger } from './logger';
-import { A11y } from 'landing.ui.a11y';
-import { Dom, Event, Loc, Text, Type, ajax as Ajax } from 'main.core';
+import { Dom, Event, Loc, Reflection, Runtime, Text, Type, ajax as Ajax } from 'main.core';
+// preloaded as a dependency only: the bundle must not read its namespace at load, see #speak()
+import 'landing.ui.a11y';
 
 import './css/style.css';
 
 const DATA_ANNOUNCE_QUIET_PERIOD = 10000;
+const A11Y_CLASS = 'BX.Landing.UI.A11y';
 
 export class WidgetVue
 {
@@ -348,9 +350,28 @@ export class WidgetVue
 			: null
 		;
 
-		A11y.announce(Type.isStringFilled(named) ? named : text, politeness);
+		WidgetVue.#speak(Type.isStringFilled(named) ? named : text, politeness);
 
 		return true;
+	}
+
+	/**
+	 * Resolve at the call to keep widget data available if the preloaded extension is missing.
+	 */
+	static #speak(message: string, politeness: string): void
+	{
+		const a11y = Reflection.getClass(A11Y_CLASS);
+		if (a11y)
+		{
+			a11y.announce(message, politeness);
+
+			return;
+		}
+
+		Runtime.loadExtension('landing.ui.a11y')
+			.then((exports) => exports?.A11y?.announce(message, politeness))
+			.catch(() => {})
+		;
 	}
 
 	/**

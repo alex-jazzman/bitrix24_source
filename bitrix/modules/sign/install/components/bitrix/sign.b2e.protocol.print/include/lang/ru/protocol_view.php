@@ -1,0 +1,115 @@
+<?php
+
+$MESS['SIGN_B2E_PROTOCOL_PRINT_TITLE'] = 'Протокол';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_BUTTON'] = 'Печать';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DOWNLOAD_BUTTON'] = 'Сохранить в PDF';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_PAGE_PREV'] = 'Назад';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_PAGE_NEXT'] = 'Далее';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DOCUMENT_NUMBER'] = 'ID документа';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_PROCESS_ID'] = 'ID процесса подписания';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_PROVIDER'] = 'Провайдер подписи';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_COMPANY'] = 'Компания';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_SUMMARY_SIGNED'] = 'Подписали';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_SUMMARY_APPROVED'] = 'Согласовали';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_SUMMARY_FILLED'] = 'Заполнили';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_SUMMARY_VALUE'] = '#DONE# из #TOTAL#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_MEMBERS_TITLE'] = 'Стадии подписания';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_SIDE_COMPANY'] = 'Сторона компании';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_SIDE_EMPLOYEES'] = 'Сотрудники';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_LOADING'] = 'Загрузка';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DOC_STATUS_SIGNING'] = 'Подписание';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DOC_STATUS_DONE'] = 'Подписано';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DOC_STATUS_STOPPED'] = 'Подписание отменено';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DOC_STATUS_PREPARING'] = 'Подготовка';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_STOPPED'] = 'Процесс остановлен';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_STOPPED_VALUE'] = '#USER#, #DATE#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_IN_PROGRESS'] = 'Подписание выполняется';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_IN_PROGRESS_HINT'] =
+	'В процессе могут быть участники, которым предстоит согласовать или подписать документ';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_COMPLETED_AT'] = 'Завершено';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_TIME_ZONE'] = 'Часовой пояс';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_EMPTY_VALUE'] = '—';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_REQUISITES_TODAY'] = 'Данные актуальны на сегодня';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_ROLE_EDITOR'] = 'Заполняющий';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_ROLE_REVIEWER'] = 'Согласующий';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_ROLE_ASSIGNEE'] = 'Представитель';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_ROLE_SIGNER'] = 'Подписант';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_STATUS_SIGNED'] = 'Подписал';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_STATUS_APPROVED'] = 'Согласовал';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_STATUS_FILLED'] = 'Заполнил';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_STATUS_REFUSED'] = 'Отказался';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_STATUS_STOPPED'] = 'Остановлен';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_STATUS_PENDING'] = 'Ожидает';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_COLUMN_MEMBER'] = 'Участник';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_COLUMN_ROLE'] = 'Роль';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_COLUMN_PROVIDER_SHORT'] = 'Провайдер';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_COLUMN_STATUS'] = 'Статус';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_COLUMN_ACTED_AT'] = 'Дата и время';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_COLUMN_SIGNATURE_KIND'] = 'Вид подписи';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_COLUMN_CERTIFICATE'] = 'Сертификат';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_COLUMN_PROCURATION'] = 'Доверенность';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_CERTIFICATE_VALUE'] = '№ #SERIAL#, действует до #VALID_TO#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_PROCURATION_VALUE'] = '№ #NUMBER# от #DATE#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_PROCURATION_VALUE_WITH_TERM'] = '№ #NUMBER# от #DATE#, действует до #VALID_TO#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_PROCURATION_VALUE_NO_DATE'] = '№ #NUMBER#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_PROCURATION_VALUE_NO_DATE_WITH_TERM'] = '№ #NUMBER#, действует до #VALID_TO#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_CERTIFICATE_UNKNOWN'] = 'Информации нет';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_SIGNATURE_DATA_UNAVAILABLE'] =
+	'Реквизиты подписи временно недоступны. '
+	. 'Остальные данные протокола показаны полностью.';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_SIGNATURE_DATA_UNAVAILABLE_SHORT'] = 'Реквизиты недоступны';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_LIMIT_EXCEEDED'] =
+	'Печать доступна для документов до #LIMIT# участников. '
+	. 'В этом документе участников больше.';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_ERROR_DISABLED'] = 'Протокол подписания отключён.';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_ERROR_DOCUMENT_NOT_FOUND'] = 'Документ не найден.';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_ERROR_ONLY_FOR_NEW_DOCUMENTS'] =
+	'Протокол доступен для документов, созданных после обновления.';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_ERROR_SIGNING_NOT_STARTED'] =
+	'Протокол будет доступен после запуска подписания.';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_ERROR_ACCESS_DENIED'] =
+	'Недостаточно прав для просмотра документа.';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_ERROR_READ_FAILED'] =
+	'Не удалось собрать протокол. Попробуйте открыть страницу ещё раз.';
+
+$MESS['SIGN_B2E_PROTOCOL_PRINT_SCREEN_TITLE'] = 'Протокол подписания';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DOC_STATUS_LABEL'] = 'Статус документа';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DOC_STATUS_HINT'] =
+	'Текущий статус процесса подписания. Протокол пополняется по мере действий участников';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DOC_STATUS_TIP_SIGNING'] = 'Подписание запущено — #NAME#, #DATE#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DOC_STATUS_TIP_DONE'] = 'Подписание завершено — #DATE#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DOC_STATUS_TIP_STOPPED'] = 'Процесс остановлен — #NAME#, #DATE#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DOC_STATUS_TIP_STOPPED_NO_NAME'] = 'Процесс остановлен — #DATE#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_CHIP_SIGNING_FOR'] = 'На подписании #DAYS#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_CHIP_DONE_JUST_NOW'] = 'Подписано только что';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_CHIP_DONE_TODAY'] = 'Подписано сегодня';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_CHIP_DONE_AGO'] = 'Подписано #DAYS# назад';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DAYS_PLURAL_0'] = '#N# день';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DAYS_PLURAL_1'] = '#N# дня';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_DAYS_PLURAL_2'] = '#N# дней';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_SUB_SIGN_FOR_COMPANY'] = 'Кто будет подписывать от лица компании';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_EMPLOYEES_HINT'] = 'Сотрудники, которые подпишут документ';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_PARTY_1C'] = 'Подключена интеграция с 1С';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_PARTY_TIP_HCM_LINK'] = 'Подключение № #VALUE#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_FACEPILE_LABEL'] = 'Показать всех участников (#N#)';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_FACEPILE_SHOW_ALL'] = 'Показать участников: #N#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_PREVIEW_OPEN'] = 'Открыть предпросмотр';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_VIEWER_LABEL'] = 'Просмотр документа';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_VIEWER_CLOSE'] = 'Закрыть';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_VIEWER_PREV_PAGE'] = 'Предыдущая страница';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_VIEWER_NEXT_PAGE'] = 'Следующая страница';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_VIEWER_PAGE_OF'] = '#N# из #TOTAL#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_VIEWER_THUMB'] = 'Страница #N#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_VIEWER_NO_PAGES'] = 'Предпросмотр документа недоступен';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_PRINT_FAILED'] =
+	'Не удалось подготовить печать. Откройте печатную версию по ссылке и распечатайте её со страницы:';
+
+$MESS['SIGN_B2E_PROTOCOL_PRINT_MEMBERS_VIEW_TITLE'] = 'Участники подписания';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_MEMBERS_EMPTY'] = 'В списке пока нет участников подписания';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_MEMBERS_STATE_DONE'] = 'Завершили: #N#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_MEMBERS_STATE_AWAITING'] = 'Ожидают: #N#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_MEMBERS_STATE_ATTENTION'] = 'Требуют внимания: #N#';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_MEMBERS_REQUISITES_TODAY_NOTE'] =
+	'У части участников данные актуальны на сегодня: на момент подписания они не сохранялись';
+$MESS['SIGN_B2E_PROTOCOL_PRINT_TIME_ZONE_NOTE'] =
+	'Время показано в часовом поясе #ZONE# — вашем, если он задан в профиле, иначе портала';

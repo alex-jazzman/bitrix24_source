@@ -37,6 +37,7 @@ $MESS["SALE_SLI_SOURCE"] = "Select location source";
 $MESS["SALE_SLI_SOURCE_FILE"] = "File";
 $MESS["SALE_SLI_SOURCE_FILE_NOTES"] = "When using this data source, you have to create #ANCHOR_LOCTYPES#location types#ANCHOR_END# and #ANCHOR_EXT_SERVS#external services#ANCHOR_END# manually.";
 $MESS["SALE_SLI_SOURCE_REMOTE"] = "Remote server";
+$MESS['SALE_SLI_STAGE_CHECK_FILE_TYPES'] = 'checking location types in CSV';
 $MESS["SALE_SLI_STAGE_CLEANUP_TEMP_TABLE"] = "deleting temporary data";
 $MESS["SALE_SLI_STAGE_COMPLETE"] = "import completed";
 $MESS["SALE_SLI_STAGE_DELETE_ALL"] = "wiping out the current location structure";

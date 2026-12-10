@@ -19,6 +19,7 @@ $chatId = intval($arResult['CHAT_ID'] ?? 0);
 $maxQuestionsCount = \Bitrix\Vote\Integration\Im\ImVote::getMaxQuestionsCount();
 $minAnswersCount = \Bitrix\Vote\Integration\Im\ImVote::getMinAnswersCount();
 $maxAnswersCount = \Bitrix\Vote\Integration\Im\ImVote::getMaxAnswersCount();
+$isPollsLifecycleEnabled = ($arResult['IS_POLLS_LIFECYCLE_ENABLED'] ?? false) === true;
 ?>
 
 <div id=<?=$containerId?>></div>
@@ -30,5 +31,6 @@ $maxAnswersCount = \Bitrix\Vote\Integration\Im\ImVote::getMaxAnswersCount();
 		maxQuestionsCount: <?=$maxQuestionsCount?>,
 		minAnswersCount: <?=$minAnswersCount?>,
 		maxAnswersCount: <?=$maxAnswersCount?>,
+		isPollsLifecycleEnabled: <?= $isPollsLifecycleEnabled ? 'true' : 'false' ?>,
 	});
 </script>

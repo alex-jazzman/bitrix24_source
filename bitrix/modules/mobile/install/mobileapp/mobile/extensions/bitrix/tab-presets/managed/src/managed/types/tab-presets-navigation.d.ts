@@ -14,6 +14,7 @@ type OpenPresetInfoScreenParams = TabPresetInfoParams & {
 type OpenManagedPresetEditorParams = {
 	parentWidget: TabPresetLayoutWidget;
 	preset?: TabPreset | null;
+	currentPresetId?: string | null;
 	getEditorContext: () => TabPresetsEditorContext;
 	onSave: (preset: TabPreset) => void;
 	onInstallSelf: (presetId: string) => Promise<unknown>;
@@ -45,6 +46,7 @@ type GetPresetTabsDescriptionParams = {
 type ManagedPresetEditorOpenProps = {
 	tabs?: TabPresetsTabs;
 	preset?: TabPreset | null;
+	currentPresetId?: string | null;
 	parentWidget: TabPresetLayoutWidget;
 	canAssign: boolean;
 	canSetMainTool: boolean;

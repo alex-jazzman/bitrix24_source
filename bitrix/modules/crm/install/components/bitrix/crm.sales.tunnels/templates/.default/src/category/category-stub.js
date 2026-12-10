@@ -14,4 +14,9 @@ export default class CategoryStub extends Category
 				column.marker.disable();
 			});
 	}
+
+	shouldShowTariffLock(): boolean
+	{
+		return false;
+	}
 }

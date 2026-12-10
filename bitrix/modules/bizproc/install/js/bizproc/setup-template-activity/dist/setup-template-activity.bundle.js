@@ -369,6 +369,11 @@ this.BX = this.BX || {};
 	});
 	const CONSTANT_ID_PREFIX = 'SetupTemplateActivity_';
 	const SETUP_TEMPLATE_ACTIVITY_SOURCE = 'SetupTemplateActivity';
+
+	// Container of the preview: the panel left of the settings, drawn by the editor, and the event the
+	// editor is asked to open and to close it by.
+	const PREVIEW_PANEL_ID = 'preview-panel';
+	const PREVIEW_PANEL_EVENT = 'BX.Bizproc:setuptemplateactivity:preview';
 	const PRESET_TITLE_ICONS = {
 		IMAGE: 'o-image',
 		ATTACH: 'o-attach',
@@ -505,6 +510,24 @@ this.BX = this.BX || {};
 			parent = parent.parentElement;
 		}
 		return null;
+	}
+	function revealElementInScrollParent(element) {
+		const scroller = getScrollParent(element);
+		if (!scroller) {
+			return;
+		}
+
+		// Move only the settings content; scrollIntoView would also move the editor and page.
+		const bounds = element.getBoundingClientRect();
+		const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+		const bottom = top + scroller.clientHeight;
+		// Keep controls clear of the fixed settings footer, while fitting short viewports.
+		const gap = Math.min(16, Math.max(0, (scroller.clientHeight - bounds.height) / 2));
+		if (bounds.bottom > bottom - gap) {
+			scroller.scrollTop += bounds.bottom - bottom + gap;
+		} else if (bounds.top < top + gap) {
+			scroller.scrollTop += bounds.top - top - gap;
+		}
 	}
 
 	// The popup keeps a fixed width: item subtitles wrap instead of sizing the menu by their length.
@@ -1309,6 +1332,9 @@ this.BX = this.BX || {};
 			isUserConstant() {
 				return this.item.constantType === CONSTANT_TYPES.USER;
 			},
+			isSelectConstant() {
+				return this.item.constantType === CONSTANT_TYPES.SELECT;
+			},
 			isBoolConstant() {
 				return this.item.constantType === CONSTANT_TYPES.BOOL;
 			},
@@ -1322,13 +1348,16 @@ this.BX = this.BX || {};
 			 * and can be selected.
 			 */
 			isValueReadonly() {
-				return this.isUserConstant || this.isDateConstant || this.isBoolConstant;
+				return Boolean(this.isUserConstant || this.isDateConstant || this.isBoolConstant || this.isSelectConstant);
 			},
 			displayValue() {
 				if (this.isUserConstant) {
 					return this.resolvedUserNames.join(', ');
 				}
 				const value = this.item.default;
+				if (this.isSelectConstant) {
+					return bizproc_setupTemplate.resolveListDefault(value ?? '', this.item.options ?? {}).labels.join(', ');
+				}
 				if (this.isBoolConstant) {
 					// The stored value stays Y/N, the card shows the human-readable option.
 					return main_core.Type.isArray(value) ? value.map(item => getBoolValueLabel(item)).join(', ') : getBoolValueLabel(value);
@@ -1381,6 +1410,9 @@ this.BX = this.BX || {};
 				this.resolvedUserNames = names;
 			},
 			onInput(event) {
+				if (this.isValueReadonly) {
+					return;
+				}
 				const payload = {
 					propertyValues: {
 						default: event.target.value
@@ -2307,6 +2339,9 @@ this.BX = this.BX || {};
 	`
 	};
 
+	// eslint-disable-next-line no-unused-vars
+
+	let nextOptionRowId = 0;
 	const CONSTANT_SETTINGS_COMPONENT = Object.freeze({
 		[CONSTANT_TYPES.ENTITY_SELECTOR]: EntitySelectorConstantSettings,
 		[CONSTANT_TYPES.INT]: ValueRuleIntConstantSettings,
@@ -2375,7 +2410,21 @@ this.BX = this.BX || {};
 				options,
 				settings,
 				required: this.item.required,
-				initialOptionsSnapshot: JSON.stringify(options),
+				initialOptionsSnapshot: JSON.stringify(options.map(({
+					value,
+					name
+				}) => ({
+					value,
+					name
+				}))),
+				listSelection: (Array.isArray(this.item.default) ? this.item.default : [this.item.default ?? '']).filter(value => value !== '').map(value => {
+					const key = bizproc_setupTemplate.resolveListOptionValue(value, this.item.options ?? {});
+					return {
+						rowId: options.find(option => option.value === key)?.rowId ?? null,
+						key
+					};
+				}),
+				listDefaultChanged: false,
 				initialSettingsSnapshot: JSON.stringify(settings),
 				isDateMissing: false,
 				errors: {
@@ -2390,6 +2439,48 @@ this.BX = this.BX || {};
 			isSelectType() {
 				return this.constantType === CONSTANT_TYPES.SELECT;
 			},
+			listResolvedSelection() {
+				return this.listSelection.map(selection => {
+					const row = this.options.find(option => option.rowId === selection.rowId) ?? this.options.find(option => this.getOptionValue(option) === selection.key);
+					return {
+						rowId: row?.rowId ?? null,
+						key: row ? this.getOptionValue(row) : selection.key,
+						missing: !row
+					};
+				});
+			},
+			listMissingValues() {
+				return this.listResolvedSelection.filter(selection => selection.missing).map(selection => selection.key);
+			},
+			listSelectedValue: {
+				get() {
+					const keys = this.listResolvedSelection.filter(selection => !selection.missing).map(selection => selection.key);
+					if (this.multiple) {
+						return keys;
+					}
+
+					// Keep unresolved defaults distinct from the explicit empty choice in the native select.
+					if (this.listMissingValues.length > 0 || keys.length > 1) {
+						return Symbol('unresolved-list-default');
+					}
+					return keys[0] ?? '';
+				},
+				set(value) {
+					this.onListDefaultChange(value);
+				}
+			},
+			listOptionsChanged() {
+				return JSON.stringify(this.options.map(({
+					value,
+					name
+				}) => ({
+					value,
+					name
+				}))) !== this.initialOptionsSnapshot;
+			},
+			listDefaultDescriptionId() {
+				return this.listMissingValues.length > 0 || this.errors.value ? `list-default-description-${this.item.id}` : null;
+			},
 			isEntitySelector() {
 				return this.constantType === CONSTANT_TYPES.ENTITY_SELECTOR;
 			},
@@ -2401,7 +2492,7 @@ this.BX = this.BX || {};
 				return this.$Bitrix.Loc.getMessage(key);
 			},
 			isChanged() {
-				return this.id !== this.item.id || this.name !== this.item.name || this.constantType !== this.item.constantType || this.multiple !== this.item.multiple || this.required !== this.item.required || this.description !== this.item.description || (this.isUserType ? JSON.stringify(normalizeUserValue(this.defaultValue, this.multiple)) !== JSON.stringify(normalizeUserValue(this.item.default, this.item.multiple)) : this.defaultValue !== this.item.default) || JSON.stringify(this.options) !== this.initialOptionsSnapshot || JSON.stringify(this.settings) !== this.initialSettingsSnapshot;
+				return this.id !== this.item.id || this.name !== this.item.name || this.constantType !== this.item.constantType || this.multiple !== this.item.multiple || this.required !== this.item.required || this.description !== this.item.description || (this.isUserType ? JSON.stringify(normalizeUserValue(this.defaultValue, this.multiple)) !== JSON.stringify(normalizeUserValue(this.item.default, this.item.multiple)) : this.defaultValue !== this.item.default) || Boolean(this.listDefaultChanged) || this.listOptionsChanged || JSON.stringify(this.settings) !== this.initialSettingsSnapshot;
 			},
 			errorMessages() {
 				return {
@@ -2440,9 +2531,26 @@ this.BX = this.BX || {};
 			}
 		},
 		watch: {
+			options: {
+				deep: true,
+				handler() {
+					if (!this.isSelectType) {
+						return;
+					}
+					this.listSelection = this.listResolvedSelection.map(({
+						rowId,
+						key
+					}) => ({
+						rowId,
+						key
+					}));
+				}
+			},
 			constantType() {
 				this.options = [];
 				this.defaultValue = '';
+				this.listSelection = [];
+				this.listDefaultChanged = false;
 				// the value rule of the previous type is not allowed on the new one and the server refuses to
 				// save a template carrying it, while the new type offers no control to clear it - so the
 				// settings are dropped as a whole
@@ -2472,14 +2580,43 @@ this.BX = this.BX || {};
 			onAddOption() {
 				const optionLabel = this.$Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_OPTION_LABEL');
 				this.options.push({
+					rowId: `list-option-${nextOptionRowId++}`,
 					value: '',
 					name: `${optionLabel} ${this.options.length + 1}`
 				});
 				this.errors.options.push('');
+				void this.$nextTick(() => revealElementInScrollParent(this.$refs.addOptionButton));
 			},
 			onDeleteOption(index) {
+				this.listSelection = this.listResolvedSelection.map(({
+					rowId,
+					key
+				}) => ({
+					rowId,
+					key
+				}));
 				this.options.splice(index, 1);
 				this.errors.options.splice(index, 1);
+			},
+			onListDefaultChange(value) {
+				const values = Array.isArray(value) ? value : [value];
+				const keys = values.includes('') ? [] : values;
+				this.listSelection = keys.map(key => ({
+					key,
+					rowId: this.options.find(option => this.getOptionValue(option) === key)?.rowId ?? null
+				}));
+				if (this.multiple && values.includes('') && this.$refs.listDefault) {
+					this.$refs.listDefault.selectedIndex = -1;
+				}
+				this.listDefaultChanged = true;
+				this.errors.value = '';
+			},
+			getListDefaultValue() {
+				if (!this.listDefaultChanged && !this.listOptionsChanged && this.multiple === this.item.multiple) {
+					return this.defaultValue;
+				}
+				const keys = this.listResolvedSelection.map(selection => selection.key);
+				return this.multiple ? keys : keys[0] ?? '';
 			},
 			validateName() {
 				this.errors.name = '';
@@ -2558,6 +2695,18 @@ this.BX = this.BX || {};
 			 */
 			validateDefaultValue() {
 				this.errors.value = '';
+				if (this.isSelectType) {
+					if (!this.multiple && this.listResolvedSelection.length > 1) {
+						this.errors.value = this.$Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_DEFAULT_SINGLE_REQUIRED');
+						return false;
+					}
+					if ((this.listOptionsChanged || this.listDefaultChanged) && this.listMissingValues.length > 0) {
+						this.errors.value = this.$Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_DEFAULT_UNAVAILABLE', {
+							'#VALUE#': this.listMissingValues.join(', ')
+						});
+						return false;
+					}
+				}
 				if (this.isDateMissing) {
 					this.errors.value = this.errorMessages.dateRequired;
 					return false;
@@ -2567,6 +2716,9 @@ this.BX = this.BX || {};
 			onSave() {
 				const isValid = [this.validateId(), this.validateName(), this.validateOptions(), this.validateDefaultValue()].every(value => value);
 				if (!isValid) {
+					if (this.isSelectType && this.errors.value) {
+						this.$nextTick(() => this.$refs.listDefault.focus());
+					}
 					return;
 				}
 				const setUniqueError = () => {
@@ -2582,7 +2734,7 @@ this.BX = this.BX || {};
 						multiple: this.multiple,
 						options: this.convertOptionModelsToMap(this.options),
 						settings: this.settings,
-						default: this.defaultValue,
+						default: this.isSelectType ? this.getListDefaultValue() : this.defaultValue,
 						required: this.required
 					},
 					setError: setUniqueError
@@ -2593,11 +2745,12 @@ this.BX = this.BX || {};
 			},
 			convertMapToOptionsModelArray(options) {
 				const models = [];
-				Object.entries(options).forEach(([value, name]) => {
+				Object.entries(options ?? {}).forEach(([value, name]) => {
 					if (main_core.Type.isStringFilled(value)) {
 						models.push({
 							value,
-							name
+							name,
+							rowId: `list-option-${nextOptionRowId++}`
 						});
 					}
 				});
@@ -2724,9 +2877,29 @@ this.BX = this.BX || {};
 							{{ $Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_REQUIRED_LABEL') }}
 						</label>
 					</div>
+					<div v-if="isSelectType" class="ui-ctl-container bizproc-setuptemplateactivity-edit-constant-popup__default">
+						<div class="ui-ctl-top">
+							<label class="ui-ctl-title" :for="'list-default-' + item.id">
+								{{ $Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_DEFAULT_VALUE') }}
+							</label>
+						</div>
+						<div class="ui-ctl ui-ctl-dropdown ui-ctl-w100" :class="{ 'ui-ctl-after-icon': !multiple }">
+							<div v-if="!multiple" class="ui-ctl-after ui-ctl-icon-angle"></div>
+							<select ref="listDefault" :id="'list-default-' + item.id" class="ui-ctl-element" :multiple="multiple"
+								v-model="listSelectedValue" :aria-describedby="listDefaultDescriptionId" :aria-invalid="errors.value ? 'true' : null"
+								data-testid="bizproc-setup-template-constant-edit-default-select">
+								<option value="">{{ $Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_DEFAULT_EMPTY') }}</option>
+								<option v-for="option in options" :key="option.rowId" :value="getOptionValue(option)">{{ option.name.trim() }}</option>
+							</select>
+						</div>
+						<div v-if="listDefaultDescriptionId" :id="listDefaultDescriptionId" class="ui-ctl-label-text-error">
+							<div v-for="(value, index) in listMissingValues" :key="index">{{ $Bitrix.Loc.getMessage('BIZPROC_SETUP_TEMPLATE_ACTIVITY_JS_CONSTANT_EDIT_DEFAULT_UNAVAILABLE', { '#VALUE#': value }) }}</div>
+							<div v-if="errors.value" data-testid="bizproc-setup-template-constant-edit-value-error">{{ errors.value }}</div>
+						</div>
+					</div>
 					<div
 						class="ui-ctl-container"
-						v-if="!isEntitySelector && !isUserType"
+						v-if="!isEntitySelector && !isUserType && !isSelectType"
 						:data-testid="constantValueComponent ? 'bizproc-setup-template-constant-edit-value-control' : null"
 					>
 						<div class="ui-ctl-top">
@@ -2778,7 +2951,7 @@ this.BX = this.BX || {};
 					<template v-if="isSelectType">
 							<div
 								v-for="(option, index) in options"
-								:key="index"
+								:key="option.rowId"
 								class="bizproc-setuptemplateactivity-edit-constant-popup__option"
 							>
 								<div class="bizproc-setuptemplateactivity-edit-constant-popup__option-fields">
@@ -2845,6 +3018,7 @@ this.BX = this.BX || {};
 						class="ui-ctl-container"
 					>
 						<button
+							ref="addOptionButton"
 							class="ui-btn --air --wide --style-outline-no-accent ui-btn-no-caps"
 							type="button"
 							@click="onAddOption"
@@ -2977,13 +3151,12 @@ this.BX = this.BX || {};
 		computed: {
 			formData() {
 				return this.blocks.reduce((acc, block) => {
-					const items = block.items.reduce((accItems, item) => {
+					const items = {};
+					block.items.forEach(item => {
 						if (item.itemType === ITEM_TYPES.CONSTANT) {
-							accItems[item.id] = item.default ?? '';
-							return accItems;
+							items[item.id] = item.default ?? '';
 						}
-						return accItems;
-					}, {});
+					});
 					return {
 						...acc,
 						...items
@@ -3099,6 +3272,10 @@ this.BX = this.BX || {};
 				type: Object,
 				required: false,
 				default: () => ({})
+			},
+			onValueChange: {
+				type: Function,
+				required: false
 			}
 		},
 		data() {
@@ -3149,15 +3326,28 @@ this.BX = this.BX || {};
 				const globalIds = Object.keys(this.globalConstants);
 				const localIds = this.localConstantIds;
 				return new Set([...globalIds, ...localIds]);
+			},
+			previewTarget() {
+				return `#${PREVIEW_PANEL_ID}`;
+			}
+		},
+		watch: {
+			formValue(value) {
+				this.onValueChange?.(value);
 			}
 		},
 		mounted() {
 			this.initialConstantIds = new Set(this.localConstantIds);
+			this.onValueChange?.(this.formValue);
 			main_core_events.EventEmitter.subscribe('Bizproc.NodeSettings:nodeSettingsSaving', this.onNodeSettingsSave);
 			main_core_events.EventEmitter.subscribe('Bizproc.SetupTemplate:Draggable:drop', this.onItemDrop);
 		},
 		beforeUnmount() {
-			this.isShowPreview = false;
+			if (this.isShowPreview) {
+				this.isShowPreview = false;
+				// the panel belongs to the editor: a form that leaves gives it back closed
+				main_core_events.EventEmitter.emit(PREVIEW_PANEL_EVENT, false);
+			}
 			main_core_events.EventEmitter.unsubscribe('Bizproc.SetupTemplate:Draggable:drop', this.onItemDrop);
 		},
 		unmounted() {
@@ -3169,6 +3359,13 @@ this.BX = this.BX || {};
 			},
 			onAddItem(blockIndex, item) {
 				this.blocks[blockIndex].items.push(item);
+				this.revealAddElementButton(blockIndex);
+			},
+			revealAddElementButton(blockIndex) {
+				void this.$nextTick(() => {
+					const button = this.$refs.setuptemplateactivity?.querySelectorAll('.bizproc-setuptemplateactivity-add-element-btn')[blockIndex];
+					revealElementInScrollParent(button);
+				});
 			},
 			canSwitchEditingForm() {
 				if (this.editingConstant === null || !this.isEditingFormChanged) {
@@ -3189,6 +3386,7 @@ this.BX = this.BX || {};
 					},
 					mode: EDITING_MODES.CREATE
 				};
+				this.revealAddElementButton(blockIndex);
 			},
 			async onEditConstant(blockIndex, itemIndex) {
 				if (!(await this.canSwitchEditingForm())) {
@@ -3249,6 +3447,9 @@ this.BX = this.BX || {};
 					};
 				}
 				this.editingConstant = null;
+				if (mode === EDITING_MODES.CREATE) {
+					this.revealAddElementButton(blockIndex);
+				}
 			},
 			onCancelEditingConstant() {
 				this.editingConstant = null;
@@ -3295,15 +3496,31 @@ this.BX = this.BX || {};
 			getElementComponent(type) {
 				return ELEMENT_COMPONENTS[type];
 			},
-			onToggleShowPreview() {
-				this.isShowPreview = !this.isShowPreview;
-				main_core_events.EventEmitter.emit('BX.Bizproc:setuptemplateactivity:preview', this.isShowPreview);
+			/**
+			 * The panel the preview lives in belongs to the editor and is drawn only while the preview is
+			 * asked for, while a Teleport resolves its target once, when it mounts. So the editor is asked
+			 * first and the preview is mounted a tick later, into a panel already in the DOM; a form opened
+			 * where there is no such panel leaves the preview closed instead of mounting it nowhere.
+			 */
+			async onToggleShowPreview() {
+				if (this.isShowPreview) {
+					this.isShowPreview = false;
+					main_core_events.EventEmitter.emit(PREVIEW_PANEL_EVENT, false);
+					return;
+				}
+				main_core_events.EventEmitter.emit(PREVIEW_PANEL_EVENT, true);
+				await this.$nextTick();
+				this.isShowPreview = document.getElementById(PREVIEW_PANEL_ID) !== null;
+				if (!this.isShowPreview) {
+					// nothing to mount into: the ask goes back, or the editor keeps an empty panel open
+					main_core_events.EventEmitter.emit(PREVIEW_PANEL_EVENT, false);
+				}
 			},
 			onNodeSettingsSave(event) {
 				const {
 					formData
 				} = event.getData();
-				if (formData.activity !== ACTIVITY_NAME) {
+				if (formData.activity !== ACTIVITY_NAME && formData.activityType !== ACTIVITY_NAME) {
 					return;
 				}
 				const currentConstants = this.localConstants;
@@ -3432,16 +3649,98 @@ this.BX = this.BX || {};
 		</div>
 
 		<Teleport
-			to="#preview-panel"
-			:disabled="!isShowPreview"
+			v-if="isShowPreview"
+			:to="previewTarget"
 		>
-			<PreviewApp
-				v-if="isShowPreview"
-				:blocks="preparedBlocks"
-			/>
+			<PreviewApp :blocks="preparedBlocks"/>
 		</Teleport>
 	`
 	};
+
+	/**
+	 * @typedef {Object} RendererField
+	 * @property {string} fieldName
+	 * @property {string | Array<unknown> | null} value
+	 * @property {{Options?: {constantConfigurationList?: Array<unknown>}}} property
+	 */
+	const CUSTOM_TYPE = 'setupTemplateActivity';
+
+	/**
+	 * @param {string | Array<{id?: string | number, items?: Array<{id?: string | number}>}> | null} value
+	 * @returns {string}
+	 */
+	const normalizeBlocks = (value) => {
+		const blocks = main_core.Type.isString(value) ? JSON.parse(value) : (value ?? []);
+
+		const blockCount = blocks.length;
+		for (let blockIndex = 0; blockIndex < blockCount; blockIndex++)
+		{
+			if (!(blockIndex in blocks))
+			{
+				continue;
+			}
+
+			const block = blocks[blockIndex];
+			block.id ??= generateConstantId();
+			const items = block.items ?? [];
+			const itemCount = items.length;
+			for (let itemIndex = 0; itemIndex < itemCount; itemIndex++)
+			{
+				if (itemIndex in items)
+				{
+					items[itemIndex].id ??= generateConstantId();
+				}
+			}
+		}
+
+		return JSON.stringify(blocks);
+	};
+
+	class SetupTemplateActivityRenderer
+	{
+		/** @type {Array<ReturnType<typeof BitrixVue.createApp>>} */
+		#apps = [];
+
+		/** @returns {Record<string, (field: RendererField) => HTMLElement>} */
+		getControlRenderers()
+		{
+			return {
+				[CUSTOM_TYPE]: (field) => this.#renderBlocks(field),
+			};
+		}
+
+		/** @returns {HTMLElement} */
+		#renderBlocks(field)
+		{
+			const wrapper = main_core.Tag.render`<div class="bizproc-setuptemplateactivity-renderer"></div>`;
+			/** @type {HTMLInputElement} */
+			const valueInput = main_core.Tag.render`<input type="hidden">`;
+			valueInput.name = field.fieldName;
+			wrapper.append(valueInput);
+			const serializedBlocks = normalizeBlocks(field.value);
+			const options = field.property.Options ?? {};
+			const app = ui_vue3.BitrixVue.createApp(BlocksAppComponent, {
+				serializedBlocks,
+				constantConfigurationList: options.constantConfigurationList ?? [],
+				globalConstants: window.arWorkflowConstants ?? {},
+				onValueChange: (value) => {
+					valueInput.value = value;
+				},
+			});
+
+			app.mount(wrapper);
+			this.#apps.push(app);
+
+			return wrapper;
+		}
+
+		/** @returns {void} */
+		destroy()
+		{
+			this.#apps.forEach((app) => app.unmount());
+			this.#apps = [];
+		}
+	}
 
 	class SetupTemplateActivity extends main_core_events.EventEmitter {
 		#app;
@@ -3457,14 +3756,14 @@ this.BX = this.BX || {};
 		}
 		#getBlocks() {
 			const blocks = JSON.parse(this.#currentValues?.blocks) ?? [];
-			blocks.forEach(block => {
+			for (const block of blocks) {
 				block.id = generateConstantId();
-				block.items.forEach(item => {
+				for (const item of block.items) {
 					if (!item?.id) {
 						item.id = generateConstantId();
 					}
-				});
-			});
+				}
+			}
 			return JSON.stringify(blocks);
 		}
 		unmount() {
@@ -3479,8 +3778,12 @@ this.BX = this.BX || {};
 			this.#app.mount(this.#blocksElement);
 		}
 	}
+	window.SetupTemplateActivityRenderer = SetupTemplateActivityRenderer;
 
+	exports.BlocksAppComponent = BlocksAppComponent;
 	exports.SetupTemplateActivity = SetupTemplateActivity;
+	exports.SetupTemplateActivityRenderer = SetupTemplateActivityRenderer;
+	exports.generateConstantId = generateConstantId;
 
 })(this.BX.Bizproc = this.BX.Bizproc || {}, BX.Event, BX.Vue3, BX.UI.Dialogs, BX.UI.IconSet, BX.UI.IconSet, BX, BX.UI.System.Menu, BX.Bizproc, BX.UI.EntitySelector, BX.Vue3.Components, BX.UI.System.Typography.Vue);
 //# sourceMappingURL=setup-template-activity.bundle.js.map

@@ -2,8 +2,30 @@
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
-(function (exports, main_core, ui_vue3, ui_vue3_components_popup, ui_vue3_mixins_locMixin, ui_a11y, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_alert, ui_system_typography, ui_vue3_components_button, ui_vue3_components_richLoc, tasks_v2_component_elements_progressBar, tasks_v2_lib_checkListBbCode) {
+(function (exports, main_core, ui_vue3, ui_vue3_components_popup, ui_vue3_mixins_locMixin, ui_a11y, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_alert, ui_system_checkbox, ui_system_typography, ui_vue3_components_button, ui_vue3_components_richLoc, tasks_v2_component_elements_progressBar, tasks_v2_lib_checkListBbCode) {
 	'use strict';
+
+	const Variant = Object.freeze({
+		Checklist: 'checklist',
+		AsIs: 'asIs'
+	});
+	const TestId = Object.freeze({
+		DialogRoot: 'tasks-checklist-on-complete-dialog',
+		Title: 'tasks-checklist-on-complete-title',
+		TitleLink: 'tasks-checklist-on-complete-title-link',
+		Subtitle: 'tasks-checklist-on-complete-subtitle',
+		List: 'tasks-checklist-on-complete-list',
+		ScrollArea: 'tasks-checklist-on-complete-scroll-area',
+		GroupPrefix: 'tasks-checklist-on-complete-group',
+		ProgressPrefix: 'tasks-checklist-on-complete-progress',
+		ProgressBarPrefix: 'tasks-checklist-on-complete-progress-bar',
+		ItemPrefix: 'tasks-checklist-on-complete-item',
+		CloseButton: 'tasks-checklist-on-complete-close-btn',
+		MarkRemainingCheckbox: 'tasks-checklist-on-complete-mark-remaining-checkbox',
+		CompleteButton: 'tasks-checklist-on-complete-complete-btn',
+		ReturnButton: 'tasks-checklist-on-complete-return-btn',
+		ErrorAlert: 'tasks-checklist-on-complete-error-alert'
+	});
 
 	const SLIDER_EVENT_CLOSE = 'SidePanel.Slider:onCloseComplete';
 	function createPopupClosingLock({
@@ -41,23 +63,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			}
 		};
 	}
-
-	const TestId = Object.freeze({
-		DialogRoot: 'tasks-checklist-on-complete-dialog',
-		Title: 'tasks-checklist-on-complete-title',
-		TitleLink: 'tasks-checklist-on-complete-title-link',
-		Subtitle: 'tasks-checklist-on-complete-subtitle',
-		List: 'tasks-checklist-on-complete-list',
-		ScrollArea: 'tasks-checklist-on-complete-scroll-area',
-		GroupPrefix: 'tasks-checklist-on-complete-group',
-		ProgressPrefix: 'tasks-checklist-on-complete-progress',
-		ProgressBarPrefix: 'tasks-checklist-on-complete-progress-bar',
-		ItemPrefix: 'tasks-checklist-on-complete-item',
-		CloseButton: 'tasks-checklist-on-complete-close-btn',
-		CompleteButton: 'tasks-checklist-on-complete-complete-btn',
-		ReturnButton: 'tasks-checklist-on-complete-return-btn',
-		ErrorAlert: 'tasks-checklist-on-complete-error-alert'
-	});
 
 	const {
 		HeadlineXs,
@@ -174,6 +179,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		Alert
 	} = ui_system_alert.Vue;
 	const {
+		Checkbox
+	} = ui_system_checkbox.Vue;
+	const {
 		HeadlineMd,
 		TextMd
 	} = ui_system_typography.Vue;
@@ -182,6 +190,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		components: {
 			Alert,
 			BIcon: ui_iconSet_api_vue.BIcon,
+			Checkbox,
 			HeadlineMd,
 			PromptGroup,
 			RichLoc: ui_vue3_components_richLoc.RichLoc,
@@ -225,6 +234,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				type: String,
 				default: ''
 			},
+			canCompleteAsIs: {
+				type: Boolean,
+				default: false
+			},
 			onComplete: {
 				type: Function,
 				default: () => {}
@@ -250,16 +263,27 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			return {
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
 				ButtonSize: ui_vue3_components_button.ButtonSize,
+				CheckboxSize: ui_system_checkbox.CheckboxSize,
 				TestId,
 				Outline: ui_iconSet_api_vue.Outline
 			};
 		},
 		data() {
 			return {
-				hasOverflow: false
+				hasOverflow: false,
+				markRemaining: false,
+				markRemainingId: `tasks-check-list-completion-mark-remaining-${main_core.Text.getRandom()}`
 			};
 		},
 		computed: {
+			selectedVariant() {
+				return this.canCompleteAsIs && !this.markRemaining ? Variant.AsIs : Variant.Checklist;
+			},
+			markRemainingLabel() {
+				return this.loc('TASKS_V2_CHECKLIST_MARK_REMAINING_CHECKBOX', {
+					'#COUNT#': this.snapshot.incompleteIds.length
+				});
+			},
 			resolvedCompleteButtonText() {
 				if (this.state.error) {
 					return this.loc('TASKS_V2_CHECKLIST_RETRY_BUTTON');
@@ -268,6 +292,15 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			},
 			resolvedReturnButtonText() {
 				return this.returnButtonText || this.loc('TASKS_V2_CHECKLIST_RETURN_BUTTON');
+			},
+			resolvedSubtitle() {
+				if (this.subtitle) {
+					return this.subtitle;
+				}
+				return this.loc(this.canCompleteAsIs ? 'TASKS_V2_CHECKLIST_COMPLETE_CHOICE_SUBTITLE' : 'TASKS_V2_CHECKLIST_COMPLETE_SUBTITLE');
+			},
+			errorText() {
+				return this.loc(this.canCompleteAsIs && this.state.variant === Variant.AsIs ? 'TASKS_V2_CHECKLIST_COMPLETE_AS_IS_ERROR' : 'TASKS_V2_CHECKLIST_COMPLETE_ERROR');
 			}
 		},
 		watch: {
@@ -284,7 +317,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			'state.error': {
 				handler(hasError) {
 					if (hasError) {
-						ui_a11y.LiveAnnouncer.announce(this.loc('TASKS_V2_CHECKLIST_COMPLETE_ERROR'), 'assertive');
+						ui_a11y.LiveAnnouncer.announce(this.errorText, 'assertive');
 					}
 				}
 			}
@@ -332,8 +365,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				if (this.state.loading) {
 					return;
 				}
-				this.onLoadingChange(true);
-				void this.onComplete();
+				const variant = this.selectedVariant;
+				this.onLoadingChange(true, variant);
+				void this.onComplete(variant);
 			},
 			handleReturn() {
 				if (!this.state.loading) {
@@ -376,18 +410,29 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					tag="h2"
 					accent
 					align="center"
+					wrap="break-words"
 					className="tasks-check-list-completion__title"
 					:id="titleId"
 					:data-testid="TestId.Title"
 				>
-					{{ title || loc('TASKS_V2_CHECKLIST_COMPLETE_TITLE') }}<template v-if="titleLink">{{ ' «' }}<a
-							class="tasks-check-list-completion__title-link"
-							href="#"
-							:aria-disabled="state.loading ? 'true' : 'false'"
-							:tabindex="state.loading ? -1 : 0"
-							:data-testid="TestId.TitleLink"
-							@click.prevent="handleTitleLinkClick"
-						>{{ titleLink.text }}</a>{{ '»?' }}</template>
+					<RichLoc
+						tag="span"
+						:text="title || loc('TASKS_V2_CHECKLIST_COMPLETE_TITLE')"
+						placeholder="[titleLink]"
+					>
+						<template #titleLink="{ text }">
+							<a
+								v-if="titleLink"
+								class="tasks-check-list-completion__title-link"
+								href="#"
+								:aria-disabled="state.loading ? 'true' : 'false'"
+								:tabindex="state.loading ? -1 : 0"
+								:data-testid="TestId.TitleLink"
+								@click.prevent="handleTitleLinkClick"
+							>{{ text }}</a>
+							<template v-else>{{ text }}</template>
+						</template>
+					</RichLoc>
 				</HeadlineMd>
 			</div>
 			<TextMd
@@ -398,7 +443,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			>
 				<RichLoc
 					tag="span"
-					:text="subtitle || loc('TASKS_V2_CHECKLIST_COMPLETE_SUBTITLE')"
+					:text="resolvedSubtitle"
 					placeholder="[br/]"
 				>
 					<template #br><br></template>
@@ -414,7 +459,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 								color="var(--ui-color-accent-main-alert)"
 								aria-hidden="true"
 							/>
-							<span>{{ loc('TASKS_V2_CHECKLIST_COMPLETE_ERROR') }}</span>
+							<span>{{ errorText }}</span>
 						</span>
 				</Alert>
 			</div>
@@ -437,6 +482,26 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				<div v-if="hasOverflow" class="tasks-check-list-completion__fade --bottom" aria-hidden="true"></div>
 			</div>
 			<div class="tasks-check-list-completion__footer">
+				<div
+					v-if="canCompleteAsIs"
+					class="tasks-check-list-completion__mark-remaining"
+					:class="{ '--disabled': state.loading, '--unchecked': !markRemaining }"
+				>
+					<Checkbox
+						v-model="markRemaining"
+						:id="markRemainingId"
+						:size="CheckboxSize.Md"
+						:disabled="state.loading"
+						:data-testid="TestId.MarkRemainingCheckbox"
+					/>
+					<TextMd
+						tag="label"
+						className="tasks-check-list-completion__mark-remaining-label"
+						:for="markRemainingId"
+					>
+						{{ markRemainingLabel }}
+					</TextMd>
+				</div>
 				<div class="tasks-check-list-completion__buttons">
 					<UiButton
 						class="tasks-check-list-completion__button"
@@ -481,6 +546,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			presentation: {
 				type: Object,
 				default: null
+			},
+			canCompleteAsIs: {
+				type: Boolean,
+				default: false
 			},
 			onComplete: {
 				type: Function,
@@ -597,6 +666,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					:subtitle="presentation?.subtitle"
 					:completeButtonText="presentation?.completeButtonText"
 					:returnButtonText="presentation?.returnButtonText"
+					:canCompleteAsIs="canCompleteAsIs"
 					:onComplete="onComplete"
 					:onLoadingChange="onLoadingChange"
 					:onReturn="onReturn"
@@ -610,6 +680,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	class CheckListCompletionPromptDialog {
 		#snapshot;
 		#presentation;
+		#canCompleteAsIs;
 		#onComplete;
 		#onReturn;
 		#onCancel;
@@ -619,7 +690,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		#container = main_core.Tag.render`<div></div>`;
 		#state = ui_vue3.reactive({
 			loading: false,
-			error: false
+			error: false,
+			variant: Variant.Checklist
 		});
 		#settled = false;
 		#cleanupScheduled = false;
@@ -631,10 +703,12 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			onReturn,
 			onCancel,
 			onClosed,
-			presentation
+			presentation,
+			canCompleteAsIs
 		}) {
 			this.#snapshot = snapshot;
 			this.#presentation = presentation ?? null;
+			this.#canCompleteAsIs = canCompleteAsIs === true;
 			this.#onComplete = onComplete;
 			this.#onReturn = onReturn ?? onCancel;
 			this.#onCancel = onCancel;
@@ -648,8 +722,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				state: this.#state,
 				snapshot: this.#snapshot,
 				presentation: this.#presentation,
+				canCompleteAsIs: this.#canCompleteAsIs,
 				onComplete: this.#onComplete,
-				onLoadingChange: loading => this.setLoading(loading),
+				onLoadingChange: (loading, variant) => this.setLoading(loading, variant),
 				onReturn: onAfterClose => this.returnToTask(onAfterClose),
 				onCancel: () => this.cancel(),
 				onPassiveClose: () => this.#handlePassiveClose(),
@@ -665,9 +740,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			this.#settled = true;
 			this.#requestClose();
 		}
-		setLoading(loading) {
+		setLoading(loading, variant) {
 			this.#state.loading = loading;
 			if (loading) {
+				this.#state.variant = variant ?? Variant.Checklist;
 				this.#state.error = false;
 			}
 		}
@@ -732,5 +808,5 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 
 	exports.CheckListCompletionPromptDialog = CheckListCompletionPromptDialog;
 
-})(this.BX.Tasks.V2.Lib = this.BX.Tasks.V2.Lib || {}, BX, BX.Vue3, BX.UI.Vue3.Components, BX.Vue3.Mixins, BX.UI.Accessibility, BX.UI.IconSet, window, BX.UI.System.Alert, BX.UI.System.Typography, BX.Vue3.Components, BX.UI.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib);
+})(this.BX.Tasks.V2.Lib = this.BX.Tasks.V2.Lib || {}, BX, BX.Vue3, BX.UI.Vue3.Components, BX.Vue3.Mixins, BX.UI.Accessibility, BX.UI.IconSet, window, BX.UI.System.Alert, BX.UI.System.Checkbox, BX.UI.System.Typography, BX.Vue3.Components, BX.UI.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib);
 //# sourceMappingURL=check-list-completion-prompt-dialog.bundle.js.map

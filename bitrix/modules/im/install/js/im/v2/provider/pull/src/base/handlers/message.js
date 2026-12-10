@@ -7,8 +7,10 @@ import { EventType, DialogScrollThreshold, UserRole, CopilotSimpleReasoningPlanF
 import { CopilotManager } from 'im.v2.lib.copilot';
 import { CopilotSimpleStatus } from 'im.v2.lib.copilot-simple-status';
 import { DeliveryWatchdog } from 'im.v2.lib.delivery-watchdog';
+import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { InputActionListener } from 'im.v2.lib.input-action';
 import { Logger } from 'im.v2.lib.logger';
+import { PlaybackQueue } from 'im.v2.lib.playback';
 import { UserManager } from 'im.v2.lib.user';
 import { type ImModelChat, type ImModelMessage } from 'im.v2.model';
 import { MessageService } from 'im.v2.provider.service.message';
@@ -24,6 +26,8 @@ import {
 	type ReadMessageOpponentParams,
 	type PinAddParams,
 	type PinDeleteParams,
+	type PersonalPinAddParams,
+	type PersonalPinDeleteParams,
 	type AddReactionParams,
 	type DeleteReactionParams,
 	type MessageDeleteCompletePreparedParams,
@@ -36,6 +40,7 @@ import {
 import { MessageDeleteManager } from './classes/message-delete-manager';
 import { AiPullHandler } from './ai';
 import { NewMessageManager } from '../../classes/new-message-manager';
+import { withKnownForwardTitle } from '../../classes/forward-source-title';
 
 type UserId = number;
 
@@ -63,6 +68,12 @@ export class MessagePullHandler
 		this.#setMessageChat(params);
 		this.#setUsers(params.users);
 		this.#setFiles(params);
+		// after the files: the queue reads them from the model
+		PlaybackQueue.getInstanceIfCreated()?.handleMessageAdd({
+			chatId: params.chatId,
+			messageId: params.message.id,
+			fileIds: Object.keys(params.files ?? {}),
+		});
 		this.#setAdditionalEntities(params);
 		this.#setCommentInfo(params);
 		this.#setCopilotData(params);
@@ -78,6 +89,7 @@ export class MessagePullHandler
 		const messageWithRealId = this.#store.getters['messages/isInChatCollection']({
 			messageId: params.message.id,
 		});
+		const message = withKnownForwardTitle(params.message, this.#store);
 
 		// update message with parsed link info
 		if (messageWithRealId)
@@ -85,7 +97,7 @@ export class MessagePullHandler
 			Logger.warn('New message pull handler: we already have this message', params.message);
 			void this.#store.dispatch('messages/update', {
 				id: params.message.id,
-				fields: { ...this.#withKnownForwardTitle(params.message.id, params.message), error: false },
+				fields: { ...message, error: false },
 			});
 			this.#sendScrollEvent(params.chatId);
 		}
@@ -95,7 +107,7 @@ export class MessagePullHandler
 			void this.#store.dispatch('messages/updateWithId', {
 				id: params.message.templateId,
 				fields: {
-					...this.#withKnownForwardTitle(params.message.templateId, params.message),
+					...message,
 					error: false,
 				},
 			});
@@ -104,10 +116,7 @@ export class MessagePullHandler
 		else if (!messageWithRealId && !messageWithTemplateId)
 		{
 			Logger.warn('New message pull handler: we dont have this message', params.message);
-			this.#handleAddingMessageToModel({
-				...params,
-				message: this.#withLocalParentChatName(params.message),
-			});
+			this.#handleAddingMessageToModel({ ...params, message });
 		}
 
 		// the loading message has to be dropped no matter which branch handled the message
@@ -175,6 +184,8 @@ export class MessagePullHandler
 			const preparedParams = this.#prepareDeleteMessageParams(params, false, message);
 			this.#messageDeleteManager.deleteMessage(preparedParams);
 		});
+
+		this.#setReplyCountAfterDelete(params);
 	}
 
 	handleMessageDelete(params: MessageDeleteParams)
@@ -311,6 +322,46 @@ export class MessagePullHandler
 		});
 	}
 
+	/**
+	 * A personal mark is silent: it leaves the common collection alone and scrolls nobody to the
+	 * message. The event is addressed and reaches its owner alone, so the recipient is not checked
+	 * here - a check of its own would make a second source of truth about ownership.
+	 */
+	handlePersonalPinAdd(params: PersonalPinAddParams)
+	{
+		if (!this.#isPersonalPinAvailable())
+		{
+			return;
+		}
+
+		Logger.warn('MessagePullHandler: handlePersonalPinAdd', params);
+		this.#setFiles(params);
+		this.#setUsers(params.users);
+		this.#store.dispatch('messages/store', params.additionalMessages);
+		this.#store.dispatch('messages/pin/addPersonalPin', {
+			chatId: params.personalPin.chatId,
+			personalPin: params.personalPin,
+		});
+	}
+
+	/**
+	 * The event comes for two reasons - the owner dropping the mark and the cascade of a deleted
+	 * message - and both are handled the same way: the record leaves the collection by its id.
+	 */
+	handlePersonalPinDelete(params: PersonalPinDeleteParams)
+	{
+		if (!this.#isPersonalPinAvailable())
+		{
+			return;
+		}
+
+		Logger.warn('MessagePullHandler: handlePersonalPinDelete', params);
+		this.#store.dispatch('messages/pin/deletePersonalPin', {
+			chatId: params.chatId,
+			id: params.id,
+		});
+	}
+
 	handleMessageBlockElementAppend(params: MessageBlockElementAppendParams)
 	{
 		Logger.warn('MessagePullHandler: handleMessageBlockElementAppend', params);
@@ -360,6 +411,13 @@ export class MessagePullHandler
 		}
 
 		void this.#store.dispatch('chats/set', chatToAdd);
+	}
+
+	// Feature gate of the data entry: with the feature down the addressed events are ignored and the
+	// personal collection stays empty.
+	#isPersonalPinAvailable(): boolean
+	{
+		return FeatureManager.isFeatureAvailable(Feature.isPersonalPinAvailable);
 	}
 
 	#setUsers(users: {[userId: string]: RawUser} | [])
@@ -419,6 +477,9 @@ export class MessagePullHandler
 			messageId: chat.parent_message_id,
 			chatId: params.chatId,
 			messageCount: chat.message_count,
+			// EVENT-01: the reply aggregate rides the chat block of the event, so the plate grows in a
+			// live session. An older server omits it, and then the stored value simply stays.
+			replyCount: chat.replyCount,
 		});
 		this.#store.dispatch('messages/comments/setLastUser', {
 			messageId: chat.parent_message_id,
@@ -426,55 +487,26 @@ export class MessagePullHandler
 		});
 	}
 
-	/**
-	 * An event never carries the name of the discussion a fragment was forwarded from: the name is
-	 * personal to the reader, so the server resolves it per request. Blanking it belongs to a request
-	 * that resolved it, so an event arriving without it keeps the name the client already has.
-	 */
-	#withKnownForwardTitle(storedMessageId: number | string, message: RawMessage): RawMessage
+	// EVENT-01: on a deletion the aggregate is named at the top level of the event and only by a
+	// discussion chat, so its presence is what tells a deleted reply from a deleted post. The plate is
+	// keyed by the root message, and the event names the chat - the model resolves one from the other.
+	#setReplyCountAfterDelete(params: MultipleMessageDeleteParams): void
 	{
-		if (!Type.isPlainObject(message.forward) || Type.isStringFilled(message.forward.chatTitle))
+		if (!Type.isNumber(params.replyCount))
 		{
-			return message;
+			return;
 		}
 
-		const storedMessage: ?ImModelMessage = this.#store.getters['messages/getById'](storedMessageId);
-		const knownTitle = storedMessage?.forward?.chatTitle;
-		if (!Type.isStringFilled(knownTitle))
+		const postId = this.#store.getters['messages/comments/getMessageIdByChatId'](params.chatId);
+		if (!postId)
 		{
-			return this.#withLocalParentChatName(message);
+			return;
 		}
 
-		return { ...message, forward: { ...message.forward, chatTitle: knownTitle } };
-	}
-
-	/**
-	 * The reader side of the caption: an event brought somebody else's message, there is no stored name
-	 * to keep and nothing re-reads the message afterwards. The name is resolved only while the reader
-	 * holds the parent chat loaded - records that arrive within recent carry no inited flag - so for the
-	 * rest of the chats the caption stays nameless until the next read of the feed, which is the
-	 * expected state and not a gap to be filled from somewhere else.
-	 *
-	 * The author of a forward names the source through a path of its own and needs no confirmed state
-	 * there: see #describeForwardSource of im.v2.provider.service.sending.
-	 */
-	#withLocalParentChatName(message: RawMessage): RawMessage
-	{
-		if (!Type.isPlainObject(message.forward) || !(message.forward.parentChatId > 0))
-		{
-			return message;
-		}
-
-		const parentChat: ?ImModelChat = this.#store.getters['chats/getByChatId'](message.forward.parentChatId);
-		// inited is best-effort, not an access check: a record outlives the access to it. Leaving a chat
-		// merely drops the flag, a hidden relation drops nothing at all, and an event that never arrives
-		// leaves it set until the page is reloaded. The access is checked by the server on every read.
-		if (parentChat?.inited !== true || !Type.isStringFilled(parentChat.name))
-		{
-			return message;
-		}
-
-		return { ...message, forward: { ...message.forward, chatTitle: parentChat.name } };
+		void this.#store.dispatch('messages/comments/set', {
+			messageId: postId,
+			replyCount: params.replyCount,
+		});
 	}
 
 	#handleAddingMessageToModel(params: MessageAddParams)

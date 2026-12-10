@@ -1,6 +1,6 @@
 import './style.css';
 
-export const ToastColorScheme: Record<string, string> = {
+export const ToastColorScheme: { [string]: string } = {
 	Warning: 'warning',
 	Processing: 'processing',
 	Completed: 'completed',

@@ -11,17 +11,17 @@ export type CompanyEditorOptions = {
 	layoutTitle?: string,
 }
 
-export const CompanyEditorMode: Record<string, string> = Object.freeze({
+export const CompanyEditorMode = Object.freeze({
 	Edit: 'edit',
 	Create: 'create',
 });
 
-export const DocumentEntityTypeId: Record<string, number> = Object.freeze({
+export const DocumentEntityTypeId = Object.freeze({
 	B2b: 36,
 	B2e: 39,
 });
 
-export const EditorTypeGuid: Record<string, string> = Object.freeze({
+export const EditorTypeGuid = Object.freeze({
 	B2b: 'sign_b2b_entity_editor',
 	B2e: 'sign_b2e_entity_editor',
 });

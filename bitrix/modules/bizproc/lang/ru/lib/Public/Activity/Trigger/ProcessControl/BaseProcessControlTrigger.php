@@ -1,0 +1,29 @@
+<?php
+
+$MESS['BPPCT_TEMPLATE_SCOPE'] = 'Отслеживаемые шаблоны';
+$MESS['BPPCT_TEMPLATE_SCOPE_THIS'] = 'Этот шаблон';
+$MESS['BPPCT_TEMPLATE_SCOPE_LIST'] = 'Выбранные шаблоны';
+$MESS['BPPCT_TEMPLATE_SCOPE_ANY'] = 'Все шаблоны';
+$MESS['BPPCT_TEMPLATE_IDS'] = 'Список шаблонов';
+$MESS['BPPCT_ERROR_SCOPE_UNKNOWN'] = 'Выберите, какие шаблоны отслеживать';
+$MESS['BPPCT_ERROR_ANY_SCOPE_DENIED'] = 'Отслеживать все шаблоны может только администратор';
+$MESS['BPPCT_ERROR_TEMPLATES_EMPTY'] = 'Выберите хотя бы один шаблон';
+$MESS['BPPCT_ERROR_TEMPLATE_ACCESS_DENIED'] = 'Нет прав на редактирование шаблона «#TEMPLATE_NAME#» (ID #TEMPLATE_ID#)';
+$MESS['BPPCT_ERROR_TEMPLATE_ACCESS_DENIED_BY_ID'] = 'Нет прав на редактирование шаблона с ID #TEMPLATE_ID#';
+$MESS['BPPCT_FIELD_WORKFLOW_ID'] = 'ID запуска';
+$MESS['BPPCT_FIELD_WORKFLOW_URL'] = 'Ссылка на запуск';
+$MESS['BPPCT_FIELD_WORKFLOW_STATUS'] = 'Код статуса запуска';
+$MESS['BPPCT_FIELD_WORKFLOW_STATUS_NAME'] = 'Статус запуска';
+$MESS['BPPCT_FIELD_TEMPLATE_ID'] = 'ID шаблона';
+$MESS['BPPCT_FIELD_TEMPLATE_NAME'] = 'Название шаблона';
+$MESS['BPPCT_FIELD_DOCUMENT_ID'] = 'ID документа';
+$MESS['BPPCT_FIELD_DOCUMENT_TYPE'] = 'Тип документа';
+$MESS['BPPCT_FIELD_STARTED_BY'] = 'Кто запустил';
+$MESS['BPPCT_FIELD_STARTED_AT'] = 'Время запуска';
+$MESS['BPPCT_FIELD_EVENT_AT'] = 'Время события';
+$MESS['BPPCT_STATUS_CREATED'] = 'Создан';
+$MESS['BPPCT_STATUS_RUNNING'] = 'Выполняется';
+$MESS['BPPCT_STATUS_COMPLETED'] = 'Завершён';
+$MESS['BPPCT_STATUS_SUSPENDED'] = 'Приостановлен';
+$MESS['BPPCT_STATUS_TERMINATED'] = 'Остановлен';
+$MESS['BPPCT_TEST_TEMPLATE_NAME'] = 'Тестовый шаблон';

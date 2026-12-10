@@ -35,6 +35,7 @@ Extension::load([
 	'ui.hint',
 	'bitrix24.phoneverify',
 	'applayout',
+	'salescenter.a11y',
 ]);
 
 if (Loader::includeModule('location'))
@@ -103,7 +104,15 @@ else
 $this->SetViewTarget('below_pagetitle');
 ?>
 	<div id="salescenter-app-order-selector" class="salescenter-app-order-selector is-hidden">
-		<span class="salescenter-app-order-selector-text" data-hint="" data-hint-no-icon></span>
+		<span
+			class="salescenter-app-order-selector-text salescenter-a11y-focusable"
+			role="button"
+			tabindex="0"
+			aria-haspopup="menu"
+			aria-expanded="false"
+			data-hint=""
+			data-hint-no-icon
+		></span>
 	</div>
 <?php
 $this->EndViewTarget();

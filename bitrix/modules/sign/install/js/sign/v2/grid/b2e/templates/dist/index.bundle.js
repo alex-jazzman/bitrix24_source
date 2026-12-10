@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Sign = this.BX.Sign || {};
 this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
-(function (exports, main_core, ui_buttons, ui_dialogs_messagebox, ui_switcher, sign_featureStorage, sign_type, sign_v2_analytics, sign_v2_api, sign_v2_grid_components_actionPanel, sign_v2_grid_components_folder) {
+(function (exports, main_core, ui_a11y, ui_buttons, ui_dialogs_messagebox, ui_switcher, sign_featureStorage, sign_type, sign_v2_analytics, sign_v2_api, sign_v2_grid_components_actionPanel, sign_v2_grid_components_folder) {
 	'use strict';
 
 	const DEFAULT_METADATA_SELECTOR = '.sign-grid-template__cell-metadata';
@@ -30,7 +30,6 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 		return buildMetadataFromElement(cellWithMetadataElement);
 	}
 
-	const SIGNERS_LIST_ENTITY_TYPE = 'signers-list';
 	class Templates {
 		#gridId;
 		#addNewTemplateLink;
@@ -43,6 +42,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 		#analytics = new sign_v2_analytics.Analytics();
 		#api = new sign_v2_api.Api();
 		#actionPanel = new sign_v2_grid_components_actionPanel.ActionPanel();
+		#blankDownloadInProgress = false;
 		#changeVisibilityForTemplate(templateId, visibility) {
 			const api = this.#api.template;
 			return api.changeVisibility(templateId, visibility);
@@ -96,7 +96,8 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 								} = exports;
 								const container = BX.Tag.render`<div id="sign-b2e-templates-settings-container-${entityId}-${entityType}"></div>`;
 								const templatesSignSettings = new B2ETemplatesSignSettings(templateIds, sliderUrl, {
-									preselectedSigners: this.#getPreselectedSigners(preselectedSignersListId)
+									preselectedSigners: this.#getPreselectedSigners(preselectedSignersListId),
+									handOutEnabled: sign_featureStorage.FeatureStorage.isHandOutWizardEnabled()
 								});
 								templatesSignSettings.renderToContainer(container);
 								return container;
@@ -118,7 +119,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 				return [];
 			}
 			return [{
-				entityType: SIGNERS_LIST_ENTITY_TYPE,
+				entityType: sign_type.EntityType.SIGNERS_LIST,
 				entityId: String(signersListId)
 			}];
 		}
@@ -239,11 +240,14 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 		}
 		reload() {
 			main_core.Event.ready(() => {
-				const grid = this.#getFolderGrid() ?? this.#getTemplateListGrid();
+				const grid = this.#getGrid();
 				if (main_core.Type.isObject(grid)) {
 					grid.reload();
 				}
 			});
+		}
+		#getGrid() {
+			return this.#getFolderGrid() ?? this.#getTemplateListGrid();
 		}
 		#getFolderGrid() {
 			return BX.SidePanel.Instance.getTopSlider()?.getFrameWindow().BX.Main.gridManager.getById(this.#gridId)?.instance;
@@ -283,19 +287,125 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 				});
 			}
 		}
+		async downloadTemplateBlank(templateId) {
+			await this.#downloadBlanks([{
+				id: templateId,
+				entityType: sign_type.TemplateEntity.template
+			}]);
+		}
+		async downloadFolderBlank(folderId) {
+			await this.#downloadBlanks([{
+				id: folderId,
+				entityType: sign_type.TemplateEntity.folder
+			}]);
+		}
+		async downloadSelectedBlanks() {
+			const selectedItems = this.#getSelectedItems();
+			if (selectedItems.length > 0) {
+				await this.#downloadBlanks(selectedItems);
+			}
+		}
+
+		/**
+		 * The set is addressed by {id, entityType} pairs only: a folder is expanded into its templates
+		 * on the server, so the client never learns the document ids behind them.
+		 */
+		async #downloadBlanks(entities) {
+			if (this.#blankDownloadInProgress) {
+				return;
+			}
+			this.#blankDownloadInProgress = true;
+			const api = this.#api.template;
+			const grid = this.#getGrid();
+			const gridContainer = grid?.getContainer() ?? null;
+			const initiator = this.#getFocusRestoreTarget(entities);
+			grid?.tableFade();
+			main_core.Dom.attr(gridContainer, 'aria-busy', 'true');
+			try {
+				// the number of skipped templates comes with the file itself, so the whole operation
+				// costs the server one resolve instead of two
+				const {
+					blob,
+					fileName,
+					skippedCount
+				} = await api.downloadBlank(entities);
+				if (skippedCount > 0) {
+					const skipped = main_core.Loc.getMessage('SIGN_TEMPLATE_GRID_DOWNLOAD_BLANK_SKIPPED');
+					window.top.BX.UI.Notification.Center.notify({
+						content: skipped
+					});
+					// the balloon of ui.notification stays out of the accessibility tree, so the
+					// outcome of the operation is announced here
+					ui_a11y.LiveAnnouncer.announce(skipped, 'polite');
+				}
+				this.#downloadBlobAsFile(blob, fileName ?? main_core.Loc.getMessage('SIGN_TEMPLATE_GRID_DOWNLOAD_BLANK_DEFAULT_FILE_NAME'));
+			} catch (error) {
+				// the notification is already shown by the api layer and its text is the message of the error
+				console.error(error);
+				if (main_core.Type.isStringFilled(error?.message)) {
+					ui_a11y.LiveAnnouncer.announce(error.message, 'assertive');
+				}
+			} finally {
+				grid?.tableUnfade();
+				main_core.Dom.attr(gridContainer, 'aria-busy', null);
+				this.#blankDownloadInProgress = false;
+				this.#restoreFocus(initiator);
+			}
+		}
 		#downloadStringLikeFile(data, filename, mimeType) {
-			const blob = new Blob([data], {
+			this.#downloadBlobAsFile(new Blob([data], {
 				type: mimeType
-			});
+			}), filename);
+		}
+		#downloadBlobAsFile(blob, filename) {
 			const url = window.URL.createObjectURL(blob);
 			const a = document.createElement('a');
 			main_core.Dom.style(a, 'display', 'none');
 			a.href = url;
 			a.download = filename;
+			// the group action panel drops the row selection on every click that reaches the window,
+			// so the service click of the anchor must not leave it
+			main_core.Event.bind(a, 'click', event => event.stopPropagation());
 			main_core.Dom.append(a, document.body);
 			a.click();
 			window.URL.revokeObjectURL(url);
 			main_core.Dom.remove(a);
+		}
+
+		/**
+		 * Where the focus belongs once the operation is over. Everywhere but in a row menu that is the
+		 * active element itself. There it is an item of the popup that the click has already closed:
+		 * restoring the focus to it hands it to a node about to be removed, and the browser then drops
+		 * the focus to the body - so the burger the menu belongs to is taken instead of the item.
+		 */
+		#getFocusRestoreTarget(entities) {
+			const active = document.activeElement;
+			if (!main_core.Type.isElementNode(active) || active === document.body) {
+				return null;
+			}
+			if (active.closest('.popup-window, .menu-popup') === null) {
+				return active;
+			}
+			return entities.length === 1 ? this.#getRowActionButton(entities[0]) : null;
+		}
+
+		/**
+		 * The row is addressed by the pair {id, entityType}: templates and sets are numbered by tables of
+		 * their own, so the same id belongs to a template and to a set at once often enough, and the id
+		 * alone would point at whichever of the two the grid drew first.
+		 */
+		#getRowActionButton(entity) {
+			const rows = this.#getGrid()?.getRows().getRows() ?? [];
+			const row = rows.find(gridRow => {
+				const metadata = extractRowMetadata(gridRow);
+				return metadata !== null && String(metadata.id) === String(entity.id) && metadata.entityType === entity.entityType;
+			});
+			return row?.getActionsButton() ?? null;
+		}
+		#restoreFocus(element) {
+			if (element?.isConnected && document.activeElement !== element) {
+				element.focus();
+			}
 		}
 		async copyTemplate(templateId, folderId) {
 			try {
@@ -332,13 +442,14 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 			});
 			return items;
 		}
-		#showDeleteConfirmationPopup(entityType, deleteOperation) {
+		#showDeleteConfirmationPopup(entityType, deleteOperation, entityId = null) {
 			const texts = this.#getDeleteConfirmationTexts(entityType);
 			const popup = new sign_v2_grid_components_folder.DeleteConfirmationPopup({
 				title: texts.title,
 				message: texts.message,
 				confirmButtonText: main_core.Loc.getMessage('SIGN_TEMPLATE_GRID_DELETE_POPUP_YES'),
 				cancelButtonText: main_core.Loc.getMessage('SIGN_TEMPLATE_GRID_DELETE_POPUP_NO'),
+				...this.#getUsagesOptions(entityType, entityId),
 				onConfirm: async () => {
 					try {
 						await deleteOperation();
@@ -356,6 +467,23 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 				}
 			});
 			popup.show();
+		}
+
+		/**
+		 * The block of usages is asked for by the grid, not by the popup: the popup lives in the
+		 * component layer and may not reach the api itself. Only the deletion of a single template
+		 * gets it - a folder and a group deletion pass nothing and stay as they were.
+		 */
+		#getUsagesOptions(entityType, entityId) {
+			if (entityType !== sign_type.TemplateEntity.template || entityId === null) {
+				return {};
+			}
+			return {
+				usages: () => this.#api.template.getUsages(entityId),
+				onUsagesFolderClick: folderId => {
+					this.openSliderTemplateFolderContent(folderId);
+				}
+			};
 		}
 		#getDeleteConfirmationTexts(entityType) {
 			switch (entityType) {
@@ -400,7 +528,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 					default:
 						throw new Error(`Unknown entity type: ${entityType}`);
 				}
-			});
+			}, entityId);
 		}
 		async deleteSelectedItems() {
 			const selectedItems = this.#getSelectedItems();
@@ -457,7 +585,8 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 			}
 		}
 		openSliderTemplateFolderContent(folderId = 0) {
-			window.event.stopPropagation();
+			// the method is also called from the deletion popup, where there is no event of the row
+			window.event?.stopPropagation();
 			if (BX.SidePanel && BX.SidePanel.Instance) {
 				const basePath = folderId === 0 ? 'employee/templates/folder/' : 'templates/folder/';
 				const queryParams = new URLSearchParams(window.location.search);
@@ -481,7 +610,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 		}
 		subscribeOnGridEvents() {
 			main_core.Event.ready(() => {
-				const grid = this.#getFolderGrid() ?? this.#getTemplateListGrid();
+				const grid = this.#getGrid();
 				if (!main_core.Type.isObject(grid)) {
 					return;
 				}
@@ -530,5 +659,5 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 
 	exports.Templates = Templates;
 
-})(this.BX.Sign.V2.Grid.B2e = this.BX.Sign.V2.Grid.B2e || {}, BX, BX.UI, BX.UI.Dialogs, BX.UI, BX.Sign, BX.Sign, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2.Grid.Components, BX.Sign.V2.Grid.Components);
+})(this.BX.Sign.V2.Grid.B2e = this.BX.Sign.V2.Grid.B2e || {}, BX, BX.UI.Accessibility, BX.UI, BX.UI.Dialogs, BX.UI, BX.Sign, BX.Sign, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2.Grid.Components, BX.Sign.V2.Grid.Components);
 //# sourceMappingURL=index.bundle.js.map

@@ -130,13 +130,18 @@
 .ui-grid-tile-item-draggable,
 .ui-grid-tile-item-draggable-single {
 	position: absolute;
-	transform: translate(-50%, -50%);
+	left: 0;
+	top: 0;
+	transform: translate(var(--ui-grid-tile-drag-x, 0px), var(--ui-grid-tile-drag-y, 0px)) translate(-50%, -50%);
 	transition: none;
 	z-index: 9999;
 }
 
 .ui-grid-tile-item-draggable-single {
-	transform: translate(-50%, -50%) rotate(4deg);
+	transform:
+		translate(var(--ui-grid-tile-drag-x, 0px), var(--ui-grid-tile-drag-y, 0px))
+		translate(-50%, -50%)
+		rotate(4deg);
 }
 
 .ui-grid-tile-item-draggable .ui-grid-tile-item {
@@ -208,4 +213,32 @@
 
 .ui-grid-tile-item-checkbox-checked:before {
 	opacity: 1;
+}
+
+.ui-grid-tile.ui-grid-tile--css-layout {
+	display: grid;
+	grid-template-columns: repeat(var(--ui-tile-grid-columns, 1), minmax(0, 1fr));
+	column-gap: calc(var(--ui-tile-grid-margin, 9px) * 2);
+	row-gap: 0;
+	margin: 0;
+	align-items: start;
+}
+
+.ui-grid-tile.ui-grid-tile--css-layout > .ui-grid-tile-item {
+	display: block;
+	width: auto;
+	margin: var(--ui-tile-grid-margin, 9px) 0;
+}
+
+.ui-grid-tile.ui-grid-tile--css-layout .ui-grid-tile-item:before {
+	padding-top: var(--ui-tile-grid-size-ratio, 100%);
+}
+
+.ui-grid-tile.ui-grid-tile--css-layout > .ui-grid-tile-item-to-remove {
+	width: auto !important;
+	margin: var(--ui-tile-grid-margin, 9px) 0;
+}
+
+.ui-grid-tile.ui-grid-tile--css-layout > :not(.ui-grid-tile-item) {
+	grid-column: 1 / -1;
 }

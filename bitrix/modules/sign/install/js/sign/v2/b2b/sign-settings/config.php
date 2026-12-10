@@ -9,6 +9,7 @@ return [
 	'js' => 'dist/sign-settings.bundle.js',
 	'rel' => [
 		'main.core',
+		'sign.v2.api',
 		'sign.v2.b2b.document-send',
 		'sign.v2.b2b.requisites',
 		'sign.v2.document-setup',

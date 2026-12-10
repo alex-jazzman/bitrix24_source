@@ -1,2 +1,2 @@
 export { CheckList } from './check-list';
-export type { Attachment, CheckListModel } from './types';
+export type { Attachment, CheckListItemLink, CheckListModel } from './types';

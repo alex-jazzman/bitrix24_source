@@ -27,6 +27,10 @@ Extension::load(
 		'ui.alerts',
 	]
 );
+
+$systemUserToggle = $arResult['SYSTEM_USER_TOGGLE'] ?? [];
+$isSystemUserToggleAvailable = ($systemUserToggle['SYSTEM_USER_TOGGLE_AVAILABLE'] ?? false) === true;
+$isSystemUserToggleChecked = ($systemUserToggle['SYSTEM_USER_TOGGLE_DEFAULT'] ?? false) === true;
 if (
 	$arResult['APP']['SILENT_INSTALL'] === 'Y'
 	&& isset($arResult['INSTALL_FINISH']['success'])
@@ -179,6 +183,19 @@ else:
 							)?>
 						</label>
 					</div>
+					<?php if ($isSystemUserToggleAvailable):?>
+						<div style="margin-top: 8px;">
+							<input
+								type="checkbox"
+								id="mp_create_system_user"
+								value="Y"
+								<?=$isSystemUserToggleChecked ? 'checked' : ''?>
+							>
+							<label for="mp_create_system_user">
+								<?=htmlspecialcharsbx((string)Loc::getMessage('MARKET_INSTALL_CREATE_SYSTEM_USER'))?>
+							</label>
+						</div>
+					<?php endif;?>
 				</div>
 				<div class="ui-btn-container ui-btn-container-center">
 					<button type="submit" class="ui-btn ui-btn-success market-btn-start-install"><?=Loc::getMessage('MARKET_INSTALL_BTN_INSTALL')?></button>

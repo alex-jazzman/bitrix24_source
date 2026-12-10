@@ -8,7 +8,10 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 /** @var array $arResult */
 /** @var CBitrixComponentTemplate $this */
 
+use Bitrix\Crm\Feature\SmartProcessStartForms;
 use Bitrix\Crm\Service\Container;
+use Bitrix\Crm\Service\StartCatalog\BindingState;
+use Bitrix\Crm\Service\StartCatalog\FormResolver;
 use Bitrix\Crm\Settings\Crm;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\UI\Extension;
@@ -50,6 +53,9 @@ Extension::load([
 	// больше нет (ушли ui.system.input и ui.system.menu), а вместе с tinted-плашкой ушёл и
 	// ui.system.alert — предложение с пользой рисуются одним блоком.
 	'ui.system.skeleton.vue',
+	// The choice of the CRM form the catalog of processes opens is a menu of the design system; the
+	// template declares what the hub needs, since its bundle has no config.php of its own.
+	'ui.system.menu.vue',
 	'ui.vue3.directives.hint',
 	'crm.type-model',
 	'crm.router',
@@ -73,7 +79,12 @@ $component->addToolbar($this);
 
 $type = $component->getType();
 $isNew = $type->getId() <= 0;
+$isSmartProcessStartFormsEnabled = \Bitrix\Crm\Feature::enabled(SmartProcessStartForms::class);
 $activeTabId = $arResult['activeTabId'] ?? 'common';
+if (!$isSmartProcessStartFormsEnabled && $activeTabId === 'start-catalog')
+{
+	$activeTabId = 'common';
+}
 $isExternal = (bool)($arResult['isExternal'] ?? false);
 
 // activeTabId -> hub section, mirrored client-side in app.ts.
@@ -109,6 +120,7 @@ $newSectionByTab = [
 	'custom-section' => 'card',
 	'relation' => 'relations',
 	'user-fields' => 'relations',
+	'start-catalog' => 'start-catalog',
 ];
 $activeSectionId = $isExternal ? 'card' : ($newSectionByTab[$activeTabId] ?? 'card');
 
@@ -121,9 +133,11 @@ $APPLICATION->SetPageProperty(
 );
 
 // Order and labels mirror HUB_TREE_SECTIONS in src/const/hub-tree.ts, which mirrors the Figma of the
-// wizard: "Связи" third, "Автоматизация" fifth.
+// wizard: "CRM-форма" right after the card, "Автоматизация" last of the five. A section missing here
+// is a menu item missing on the PHP-rendered side alone.
 $sections = [
 	['id' => 'card', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_CARD')],
+	['id' => 'start-catalog', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG')],
 	['id' => 'process', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_PROCESS')],
 	['id' => 'relations', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_RELATIONS_V2')],
 	['id' => 'products', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_PRODUCTS')],
@@ -134,6 +148,11 @@ $sections = [
 $menuItems = [];
 foreach ($sections as $section)
 {
+	if (!$isSmartProcessStartFormsEnabled && $section['id'] === 'start-catalog')
+	{
+		continue;
+	}
+
 	$sectionId = \CUtil::JSEscape($section['id']);
 	$isActiveSection = $activeSectionId === $section['id'];
 	$showSection = "BX.Event.EventEmitter.emit('BX.Crm.TypeDetailHub:showSection', {sectionId: '{$sectionId}'});";
@@ -161,12 +180,14 @@ foreach ($sections as $section)
 	];
 }
 
+// The menu title names the screen. A type that is not saved yet has no settings to speak of — the
+// creation screen is titled by what is being made (PM, 12.10).
 $APPLICATION->IncludeComponent(
 	'bitrix:ui.sidepanel.wrappermenu',
 	'',
 	[
 		'ID' => 'crm-type-hub-sidebar',
-		'TITLE' => Loc::getMessage('CRM_TYPE_DETAIL_TITLE'),
+		'TITLE' => Loc::getMessage($isNew ? 'CRM_TYPE_DETAIL_HUB_NEW_TITLE' : 'CRM_TYPE_DETAIL_TITLE'),
 		'ITEMS' => $menuItems,
 	],
 	$this->getComponent()
@@ -180,9 +201,26 @@ $APPLICATION->IncludeComponent(
 // caller that names the template itself would otherwise get the preview with the flag switched off.
 $isCreationPreview = $isNew && \Bitrix\Crm\Feature::enabled(\Bitrix\Crm\Feature\SmartProcessCrmHub::class);
 
+$startCatalogForms = [];
+$startCatalogBindingState = BindingState::None;
+if ($isSmartProcessStartFormsEnabled)
+{
+	$startCatalogResolver = new FormResolver();
+	if (!$isNew)
+	{
+		$startCatalogBindings = $startCatalogResolver->getBindings([$type->getEntityTypeId()]);
+		$startCatalogBindingState = $startCatalogBindings[$type->getEntityTypeId()]['state'] ?? BindingState::None;
+	}
+	$startCatalogForms = $isNew ? [] : array_map(
+		static fn(array $form): array => ['id' => $form['id'], 'name' => $form['name']],
+		$startCatalogResolver->getFormsForType($type->getEntityTypeId()),
+	);
+}
+
 $appParams = [
 	'containerId' => 'crm-type-hub-app',
 	'activeTabId' => $activeTabId,
+	'isSmartProcessStartFormsEnabled' => $isSmartProcessStartFormsEnabled,
 	'isExternal' => $isExternal,
 	'type' => $arResult['type'],
 	'description' => $arResult['description'] ?? null,
@@ -203,6 +241,10 @@ $appParams = [
 	'isCreationPreview' => $isCreationPreview,
 	'permissionsUrl' => $arResult['permissionsUrl'] ?? null,
 	'hubActionUrls' => (array)($arResult['hubActionUrls'] ?? []),
+	// the choice needs no codes of the forms
+	'startCatalogForms' => $startCatalogForms,
+	// What became of the saved form: the settings warn about one the smart process can no longer open.
+	'startCatalogBindingState' => $startCatalogBindingState->value,
 ];
 ?>
 <div id="crm-type-hub-app" class="crm-type-hub-container"></div>

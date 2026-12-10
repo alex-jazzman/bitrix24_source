@@ -60,6 +60,10 @@ export type RequestConfig = {
 	 * before its call is rejected with a `TimeoutError`. `0` disables the guard.
 	 * Applies together with `crossTabLockKey` only; defaults to `timeout` when
 	 * that one is set, so the mechanism adds no limit the caller did not ask for.
+	 * A request that can be retried waits out the whole series of the leader
+	 * instead: `(retries + 1) * timeout + retries * maxDelay`, capped by
+	 * `totalTimeout + timeout` when the series has a budget. An own
+	 * `calculateDelay` is not bounded by `maxDelay` — set this bound explicitly then.
 	 *
 	 * The two budgets are consecutive, not shared: the request timeout is armed
 	 * after the lock is acquired, so waiting out this bound and then leading the
@@ -121,6 +125,13 @@ export type EffectiveRequestConfig = Omit<RequestConfig, 'headers'> & {
 	 * start of the operation instead of granting it a second full budget.
 	 */
 	startedAt?: number;
+	/**
+	 * Internal: the request is sent past the cross-tab lock whatever key the
+	 * request interceptors leave on it. Only the action path sets it — for the own
+	 * request of a waiting tab, which has to be answered by the server and never
+	 * by a message of another tab.
+	 */
+	skipCrossTabLock?: boolean;
 };
 
 /**
@@ -243,6 +254,53 @@ export type BodylessActionOptions = CommonActionOptions & {
 };
 
 export type ActionOptions = ActionOptionsWithBody | BodylessActionOptions;
+
+/**
+ * How the Engine finds the controller of a component action: `ajax` (the
+ * default) runs the controller declared in the `ajax.php` of the component,
+ * `class` builds the component class itself, which implements `Controllerable`.
+ */
+export type ComponentActionMode = 'ajax' | 'class';
+
+type ComponentActionTarget = {
+	mode?: ComponentActionMode;
+};
+
+/**
+ * Options of a component action that carries the signed parameters of the
+ * component: the string of `CBitrixComponent::getSignedParameters()`. The
+ * backend reads it from the POST form data only (`$_POST`, which PHP fills for
+ * a form-encoded POST request alone), so such a call is a `POST` with `data`
+ * and never with `json`.
+ */
+export type SignedComponentActionOptions = ActionOptionsWithBody & ComponentActionTarget & {
+	method?: 'POST';
+	json?: never;
+	signedParameters?: string;
+};
+
+/**
+ * Options of a component action sent with a body by any method, as form data
+ * or json, without the signed parameters: outside a form-encoded POST the
+ * backend never reads them.
+ */
+export type ComponentActionOptionsWithBody = ActionOptionsWithBody & ComponentActionTarget & {
+	signedParameters?: never;
+};
+
+/**
+ * Options of a bodyless component action (`GET`, `HEAD`): there is no form body
+ * to carry the signed parameters, so they are excluded along with `data`/`json`.
+ */
+export type BodylessComponentActionOptions = BodylessActionOptions & ComponentActionTarget & {
+	signedParameters?: never;
+};
+
+export type ComponentActionOptions =
+	| SignedComponentActionOptions
+	| ComponentActionOptionsWithBody
+	| BodylessComponentActionOptions
+;
 
 /**
  * The normalized retry policy: every field of `RetryConfig` that carries a

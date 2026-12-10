@@ -1,1 +1,262 @@
-this.BX=this.BX||{},this.BX.UI=this.BX.UI||{},function(t,e){"use strict";function i(t,e){(function(t,e){if(e.has(t))throw new TypeError("Cannot initialize the same private elements twice on an object")})(t,e),e.add(t)}function o(t,e,i){if("function"==typeof t?t===e:t.has(e))return arguments.length<3?e:i;throw new TypeError("Private element is not present on this object")}var s=new WeakSet;class n{static getList(){return p._}static getById(t){return p._.find(e=>e.id===t)||null}static open(t){if(f._)return;const e=t.id,i=m._[e];if(i)return void i.openPanel();const o=new n({map:t});m._[t.id]=o,o.openPanel()}constructor(t){i(this,s),this.init(t),p._.push(this)}init(t){this.showTitle=!e.Type.isBoolean(t.showTitle)||t.showTitle,this.cached=!1,void 0===t.map?(this.id=t.id,this.portal=t.portal,this.presets=t.presets||{},this.form=t.form||{},this.title=t.title||"",t.button?(this.button=BX(t.button),e.Event.bind(this.button,"click",this.openPanel.bind(this))):t.node&&(this.node=BX(t.node),o(s,this,a).call(this))):this.map=t.map}openPanel(){f._=!0,BX.SidePanel.Instance.open("ui:feedback-form-".concat(this.id),{cacheable:!1,contentCallback:()=>Promise.resolve(),animationDuration:200,events:{onLoad:this.checkSidePanelLoad.bind(this),onBeforeCloseComplete:this.checkSidePanelClosed.bind(this)},width:600})}checkSidePanelClosed(){f._=!1}checkSidePanelLoad(t){this.map&&!1===this.cached?e.ajax.runAction("ui.feedback.loadData",{json:{title:this.map.title||null,id:this.map.id||null,presets:this.map.presets||null,portalUri:this.map.portalUri||null,forms:this.map.forms||null,defaultForm:this.map.defaultForm||null}}).then(e=>{const i=e.data.params;this.id=i.id,this.title=i.title,this.form=i.form,this.presets=i.presets,this.portal=i.portal,this.cached=!0,this.onSidePanelLoad(t)}).catch(t=>{console.error(t)}):this.onSidePanelLoad(t)}onSidePanelLoad(t){const e=t.getSlider();e&&(o(s,this,r).call(this,e),setTimeout(()=>{e.showLoader()},0),this.loadForm(this.checkLoader.bind(this,e)))}checkLoader(t){setTimeout(()=>{t.closeLoader()},100)}loadForm(){let t=arguments.length>0&&void 0!==arguments[0]?arguments[0]:null;const i=this.form;if(!(i&&i.id&&i.lang&&i.sec))return;i.presets&&o(s,this,h).call(this,i.presets);const n="b24form".concat(this.id);o(s,this,c).call(this,"".concat(this.portal,"/bitrix/js/crm/form_loader.js"),n),e.Event.bind(top,"b24:form:init",o(s,this,d)),top[n]({id:i.id,lang:i.lang,sec:i.sec,type:"inline",node:this.formNode,presets:this.presets,handlers:{load:t||(()=>{})}})}}function a(){this.node&&(e.Dom.append(o(s,this,l).call(this,!0),this.node),this.loadForm())}function r(t){t&&e.Dom.append(o(s,this,l).call(this),t.layout.content)}function l(){let t=arguments.length>0&&void 0!==arguments[0]&&arguments[0];this.formNode=e.Dom.create("div");const i=e.Dom.create("div",{style:{marginBottom:"25px",font:"26px/26px var(--ui-font-family-primary, var(--ui-font-family-helvetica))",color:"var(--ui-color-text-primary)"},text:this.title}),o=t?null:{padding:"20px",overflowY:"auto"};return e.Dom.create("div",{style:o,children:[this.showTitle?i:null,this.formNode]})}function h(t){Object.entries(t).forEach(t=>{let[e,i]=t;this.presets[e]=i})}function c(t,i){if(top.Bitrix24FormObject=i,top[i]=top[i]||function(){arguments[0].ref=t,(top[i].forms=top[i].forms||[]).push(arguments[0])},top[i].forms)return;const o=top.document.createElement("script"),s=Date.now();o.async=1,o.src="".concat(t,"?").concat(s);const n=top.document.getElementsByTagName("script")[0];e.Dom.insertBefore(o,n)}function d(t){t.detail.object.design.setFont("var(--ui-font-family-primary),var(--ui-font-family-helvetica)")}var p={_:[]},m={_:{}},f={_:!1};t.Form=n}(this.BX.UI.Feedback=this.BX.UI.Feedback||{},BX);
+/* eslint-disable */
+this.BX = this.BX || {};
+this.BX.UI = this.BX.UI || {};
+(function (exports, main_core) {
+	'use strict';
+
+	class Form {
+		static #list = [];
+		static #loadedList = new Map();
+		static #opened = false;
+		static #loaderScript = null;
+		static #pendingFormQueues = new Set();
+		static getList() {
+			return Form.#list;
+		}
+		static getById(id) {
+			return Form.#list.find(form => {
+				return String(form.id) === String(id);
+			}) || null;
+		}
+		static open(formOptions) {
+			if (Form.#opened) {
+				return;
+			}
+			const formId = String(formOptions.id);
+			const loadedForm = Form.#loadedList.get(formId);
+			if (loadedForm) {
+				loadedForm.openPanel();
+				return;
+			}
+			const form = new Form({
+				map: formOptions
+			});
+			Form.#loadedList.set(formId, form);
+			form.openPanel();
+		}
+		#loadDataEvent = null;
+		constructor(options) {
+			this.init(options);
+			Form.#list.push(this);
+		}
+		init(options) {
+			const showTitle = options.map?.showTitle ?? options.showTitle;
+			this.showTitle = main_core.Type.isBoolean(showTitle) ? showTitle : true;
+			this.cached = false;
+			if (options.map !== undefined) {
+				this.map = options.map;
+				return;
+			}
+			this.id = options.id;
+			this.portal = options.portal;
+			this.presets = options.presets || {};
+			this.form = options.form || {};
+			this.title = options.title || '';
+			if (options.button) {
+				this.button = BX(options.button);
+				if (this.button) {
+					main_core.Event.bind(this.button, 'click', this.openPanel.bind(this));
+				}
+			} else if (options.node) {
+				this.node = BX(options.node);
+				this.#loadInline();
+			}
+		}
+		#loadInline() {
+			if (!this.node) {
+				return;
+			}
+			main_core.Dom.append(this.#getContainerNode(true), this.node);
+			this.loadForm();
+		}
+		openPanel() {
+			Form.#opened = true;
+			BX.SidePanel.Instance.open(`ui:feedback-form-${this.id}`, {
+				cacheable: false,
+				contentCallback: () => {
+					return Promise.resolve();
+				},
+				animationDuration: 200,
+				events: {
+					onLoad: this.checkSidePanelLoad.bind(this),
+					onBeforeCloseComplete: this.checkSidePanelClosed.bind(this)
+				},
+				width: 600
+			});
+		}
+		checkSidePanelClosed() {
+			Form.#opened = false;
+		}
+		checkSidePanelLoad(event) {
+			if (this.map && this.cached === false) {
+				const isLoading = this.#loadDataEvent !== null;
+				this.#loadDataEvent = event;
+				if (isLoading) {
+					return;
+				}
+				main_core.ajax.runAction('ui.feedback.loadData', {
+					json: {
+						title: this.map.title || null,
+						id: this.map.id || null,
+						presets: this.map.presets || null,
+						preserveBusiness: this.map.preserveBusiness === true,
+						portalUri: this.map.portalUri || null,
+						forms: this.map.forms || null,
+						defaultForm: this.map.defaultForm || null
+					}
+				}).then(response => {
+					const loadEvent = this.#loadDataEvent;
+					this.#loadDataEvent = null;
+					const params = response.data.params;
+					if (!params) {
+						console.error(response);
+						return;
+					}
+					this.id = params.id;
+					this.title = params.title;
+					this.form = params.form;
+					this.presets = params.presets;
+					this.portal = params.portal;
+					this.cached = true;
+					this.onSidePanelLoad(loadEvent);
+				}).catch(response => {
+					this.#loadDataEvent = null;
+					console.error(response);
+				});
+				return;
+			}
+			this.onSidePanelLoad(event);
+		}
+		onSidePanelLoad(event) {
+			const slider = event.getSlider();
+			if (!slider || slider.isDestroyed?.()) {
+				return;
+			}
+			this.#appendFormToSlider(slider);
+			setTimeout(() => {
+				slider.showLoader();
+			}, 0);
+			this.loadForm(this.checkLoader.bind(this, slider));
+		}
+		#appendFormToSlider(slider) {
+			if (!slider) {
+				return;
+			}
+			main_core.Dom.append(this.#getContainerNode(), slider.layout.content);
+		}
+		#getContainerNode(inline = false) {
+			this.formNode = main_core.Dom.create('div');
+			const titleNode = main_core.Dom.create('div', {
+				style: {
+					marginBottom: '25px',
+					font: '26px/26px var(--ui-font-family-primary, var(--ui-font-family-helvetica))',
+					color: 'var(--ui-color-text-primary)'
+				},
+				text: this.title ?? undefined
+			});
+			const style = inline ? undefined : {
+				padding: '20px',
+				overflowY: 'auto'
+			};
+			return main_core.Dom.create('div', {
+				style,
+				children: this.showTitle ? [titleNode, this.formNode] : [this.formNode]
+			});
+		}
+		checkLoader(slider) {
+			setTimeout(() => {
+				slider.closeLoader();
+			}, 100);
+		}
+		loadForm(callback = null) {
+			const form = this.form;
+			if (!form || !form.id || !form.lang || !form.sec || !this.portal) {
+				callback?.();
+				return;
+			}
+			if (form.presets) {
+				this.#appendPresets(form.presets);
+			}
+			const objectId = `b24form${this.id}`;
+			this.#appendFormScript(`${this.portal}/bitrix/js/crm/form_loader.js`, objectId);
+			main_core.Event.bind(top, 'b24:form:init', this.#handleB24FormInit);
+			this.#getFormLoaders()[objectId]({
+				id: form.id,
+				lang: form.lang,
+				sec: form.sec,
+				type: 'inline',
+				node: this.formNode,
+				presets: this.presets,
+				handlers: {
+					load: callback || (() => {})
+				}
+			});
+		}
+		#appendPresets(presets) {
+			this.presets ??= {};
+			Object.assign(this.presets, presets);
+		}
+		#getFormLoaders() {
+			return top;
+		}
+		#appendFormScript(u, b) {
+			const topWindow = top;
+			const loaders = this.#getFormLoaders();
+			loaders[b] = loaders[b] || function () {
+				arguments[0].ref = u;
+				(loaders[b].forms = loaders[b].forms || []).push(arguments[0]);
+			};
+			if (loaders[b].forms) {
+				return;
+			}
+			Form.#pendingFormQueues.add(b);
+			if (Form.#loaderScript) {
+				Form.#loaderScript.then(isLoaded => {
+					if (!isLoaded) {
+						return;
+					}
+					topWindow.Bitrix24FormObject = b;
+					topWindow.Bitrix24FormLoader?.init();
+				}).catch(error => {
+					console.error(error);
+				});
+				return;
+			}
+			topWindow.Bitrix24FormObject = b;
+			const scriptElement = topWindow.document.createElement('script');
+			const r = Date.now();
+			scriptElement.async = true;
+			scriptElement.src = `${u}?${r}`;
+			Form.#loaderScript = new Promise(resolve => {
+				main_core.Event.bind(scriptElement, 'load', () => {
+					Form.#pendingFormQueues.clear();
+					resolve(true);
+				});
+				main_core.Event.bind(scriptElement, 'error', () => {
+					Form.#pendingFormQueues.forEach(objectId => {
+						Reflect.deleteProperty(loaders, objectId);
+					});
+					Form.#pendingFormQueues.clear();
+					Form.#loaderScript = null;
+					resolve(false);
+				});
+			});
+			const h = topWindow.document.getElementsByTagName('script')[0];
+			main_core.Dom.insertBefore(scriptElement, h);
+		}
+		#handleB24FormInit(event) {
+			const eventForm = event.detail?.object;
+			const isOwnForm = Form.#list.some(form => {
+				return Boolean(form.formNode && eventForm?.node && form.formNode.contains(eventForm.node));
+			});
+			if (!isOwnForm || !eventForm?.design) {
+				return;
+			}
+			eventForm.design.setFont('var(--ui-font-family-primary),var(--ui-font-family-helvetica)');
+		}
+	}
+
+	exports.Form = Form;
+
+})(this.BX.UI.Feedback = this.BX.UI.Feedback || {}, BX);
+//# sourceMappingURL=form.bundle.js.map

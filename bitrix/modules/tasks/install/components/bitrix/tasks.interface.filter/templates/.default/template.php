@@ -18,6 +18,10 @@ $isV2Form = \Bitrix\Tasks\V2\FormV2Feature::isOn('miniform');
 $isAllowedGroup = \Bitrix\Tasks\V2\FormV2Feature::isOn('', (int)($arParams['GROUP_ID'] ?? 0));
 $isScrumProject = (bool)($arResult['IS_SCRUM_PROJECT'] ?? false);
 
+/** @var ?\Bitrix\Tasks\Filter\Field\ModeMountData $filterFieldMode */
+$filterFieldMode = $arResult['FILTER_FIELD_MODE'] ?? null;
+$hasFilterFieldModeData = $filterFieldMode !== null && !$filterFieldMode->isEmpty();
+
 Loader::includeModule('ui');
 Extension::load([
 	"ui.entity-selector",
@@ -36,6 +40,12 @@ Extension::load([
 if ($isV2Form)
 {
 	Extension::load(['tasks.v2.application.task-card']);
+}
+
+// Off the page where there is neither a field declaring a mode nor a saved satellite to carry back on the next apply.
+if ($hasFilterFieldModeData)
+{
+	Extension::load(['tasks.filter-field-mode']);
 }
 
 if ($isBitrix24Template)
@@ -112,6 +122,7 @@ if (!$relationToId && $arParams["SHOW_QUICK_FORM_BUTTON"] !== "N")
 
 		new BX.Tasks.TasksInterfaceFilter({
 			filterId: '<?= CUtil::JSEscape($arParams['FILTER_ID']) ?>',
+			filterFieldMode: <?= $hasFilterFieldModeData ? Json::encode($filterFieldMode->toArray()) : 'null' ?>,
 			createNode: document.getElementById('tasks-buttonAdd'),
 			roles: {
 				...<?= Json::encode($arResult['roles']) ?>,

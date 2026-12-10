@@ -223,6 +223,12 @@ jn.define('bizproc/workflow/list', (require, exports, module) => {
 		{
 			return new StatefulList({
 				testId: 'BP_WORKFLOW_LIST',
+				getVoiceContext: () => ({
+					module: 'bizproc',
+					screen: 'bizproc.workflow.list',
+					viewMode: this.state.viewMode,
+					filter: this.getSearchParams(),
+				}),
 				actions: {
 					loadItems: 'bizprocmobile.Workflow.loadList',
 				},

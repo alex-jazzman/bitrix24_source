@@ -2,13 +2,14 @@
 this.BX = this.BX || {};
 this.BX.Bizproc = this.BX.Bizproc || {};
 this.BX.Bizproc.Workflow = this.BX.Bizproc.Workflow || {};
-(function (exports, main_core, main_date, bizproc_workflow_timeline, bizproc_a11y) {
+(function (exports, main_core, main_date, ui_iconSet_api_core, ui_system_typography, bizproc_workflow_timeline, bizproc_a11y) {
 	'use strict';
 
 	class Summary {
 		#name;
 		#isFinal = false;
 		#workflowId;
+		#useAirDesign = false;
 		#durationTexts = {
 			nameBefore: '',
 			value: '',
@@ -21,6 +22,7 @@ this.BX.Bizproc.Workflow = this.BX.Bizproc.Workflow || {};
 			this.#workflowId = props.workflowId;
 			this.#isFinal = props.data?.status === 'success';
 			this.#name = main_core.Type.isStringFilled(props.data?.name) ? props.data.name : '';
+			this.#useAirDesign = props.useAirDesign === true;
 			this.#calculateDurationTexts(props.data?.duration);
 		}
 		#calculateDurationTexts(time) {
@@ -44,6 +46,9 @@ this.BX.Bizproc.Workflow = this.BX.Bizproc.Workflow || {};
 			}
 		}
 		render() {
+			if (this.#useAirDesign) {
+				return this.#renderAir();
+			}
 			const title = main_core.Text.encode(this.#name);
 			const footerTitle = main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_JS_WORKFLOW_FACES_SUMMARY_TIMELINE_MSGVER_1'));
 			const root = main_core.Tag.render`
@@ -79,6 +84,65 @@ this.BX.Bizproc.Workflow = this.BX.Bizproc.Workflow || {};
 			</div>
 		`;
 		}
+		#renderAir() {
+			const root = main_core.Tag.render`
+			<div class="bp-workflow-faces-summary --air ${this.#isFinal ? '--finished' : '--running'}"></div>
+		`;
+			const name = ui_system_typography.Text.render(this.#name, {
+				tag: 'div',
+				size: '2xs',
+				align: 'center',
+				wrap: 'truncate',
+				className: 'bp-workflow-faces-summary__name'
+			});
+			main_core.Dom.attr(name, 'title', this.#name);
+			const timelineLink = ui_system_typography.Text.render(main_core.Loc.getMessage('BIZPROC_JS_WORKFLOW_FACES_SUMMARY_TIMELINE_MSGVER_1'), {
+				tag: 'button',
+				size: '2xs',
+				wrap: 'truncate',
+				className: 'bp-workflow-faces-summary__timeline'
+			});
+			// the time lies in a form of the grid: the link must not submit it
+			main_core.Dom.attr(timelineLink, 'type', 'button');
+			bizproc_a11y.makeActivatable(timelineLink, this.#openTimeline.bind(this));
+			main_core.Dom.append(name, root);
+			main_core.Dom.append(this.#isFinal ? this.#renderAirDuration() : this.#renderAirClock(), root);
+			main_core.Dom.append(timelineLink, root);
+			return root;
+		}
+		#renderAirDuration() {
+			const duration = main_core.Tag.render`<div class="bp-workflow-faces-summary__total"></div>`;
+			const {
+				nameBefore,
+				value,
+				nameAfter
+			} = this.#durationTexts;
+			[[nameBefore, {
+				size: '2xs'
+			}], [value, {
+				size: '2xl',
+				accent: true
+			}], [nameAfter, {
+				size: '2xs'
+			}]].forEach(([text, options]) => {
+				if (main_core.Type.isStringFilled(text)) {
+					main_core.Dom.append(ui_system_typography.Text.render(text, {
+						tag: 'div',
+						align: 'center',
+						...options
+					}), duration);
+				}
+			});
+			return duration;
+		}
+		#renderAirClock() {
+			const clock = main_core.Tag.render`<div class="bp-workflow-faces-summary__clock"></div>`;
+			main_core.Dom.append(new ui_iconSet_api_core.Icon({
+				icon: ui_iconSet_api_core.Outline.CLOCK,
+				size: 28
+			}).render(), clock);
+			return clock;
+		}
 		#openTimeline(event) {
 			event.stopPropagation();
 			event.preventDefault();
@@ -90,5 +154,5 @@ this.BX.Bizproc.Workflow = this.BX.Bizproc.Workflow || {};
 
 	exports.Summary = Summary;
 
-})(this.BX.Bizproc.Workflow.Faces = this.BX.Bizproc.Workflow.Faces || {}, BX, BX.Main, BX.Bizproc.Workflow, BX.Bizproc.A11y);
+})(this.BX.Bizproc.Workflow.Faces = this.BX.Bizproc.Workflow.Faces || {}, BX, BX.Main, BX.UI.IconSet, BX.UI.System.Typography, BX.Bizproc.Workflow, BX.Bizproc.A11y);
 //# sourceMappingURL=summary.bundle.js.map

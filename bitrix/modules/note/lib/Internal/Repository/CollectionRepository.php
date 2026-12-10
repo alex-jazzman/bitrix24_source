@@ -10,13 +10,32 @@ use Bitrix\Main\Result;
 use Bitrix\Main\Type\Date;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Main\ORM\Fields\ExpressionField;
+use Bitrix\Main\ORM\Objectify\Values;
 use Bitrix\Main\ORM\Query\Query;
+use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
+use Bitrix\Note\Internal\Access\Service\DocumentAccessService;
 use Bitrix\Note\Internal\Model\Collection;
 use Bitrix\Note\Internal\Model\CollectionTable;
+use Bitrix\Note\Internal\Service\Search\SearchCache;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
+use Bitrix\Note\Internal\Util\CursorDate;
 
 class CollectionRepository
 {
 	public const POSITION_GAP = 1000;
+
+	// States a listing may ask for. The values are those of the read contract; the domain does not
+	// reference the contract itself, the same way {@see DocumentRepository::STATE_LIVE} does not.
+	public const STATE_LIVE = 'live';
+	public const STATE_ARCHIVED = DocumentAccessService::STATE_ARCHIVED;
+	public const STATE_TRASHED = DocumentAccessService::STATE_TRASHED;
+
+	// TRASHED_AT rides along because the state of the base is answered from it: without it every
+	// mapped row would fetch the column of its own.
+	private const LIST_SELECT = [
+		'ID', 'NAME', 'POSITION', 'POLICY_LEVEL', 'IS_ARCHIVED', 'TRASHED_AT',
+		'CREATED_BY', 'UPDATED_BY', 'CREATED_AT', 'UPDATED_AT', 'EMOJI',
+	];
 
 	public function save(Collection $collection): Result
 	{
@@ -27,11 +46,22 @@ class CollectionRepository
 			$collection->setCreatedAt($now);
 		}
 
+		$isNew = $collection->getId() === null;
+		$changedFields = $collection->collectValues(Values::CURRENT);
 		$saveResult = $collection->save();
 
 		if (!$saveResult->isSuccess())
 		{
 			return $this->buildFailedSaveResult($saveResult);
+		}
+
+		if ($isNew)
+		{
+			SearchCache::invalidateAll();
+		}
+		else
+		{
+			SearchCache::invalidateAllIfCollectionTouched($changedFields);
 		}
 
 		$result = new Result();
@@ -40,19 +70,24 @@ class CollectionRepository
 		return $result;
 	}
 
+	/**
+	 * @param string[] $states self::STATE_*; the empty list keeps the live bases alone
+	 */
 	public function getList(
 		?int $limit = null,
 		?int $afterPosition = null,
 		?int $afterId = null,
+		array $states = [],
 	): array
 	{
 		$query = CollectionTable::query()
-			->setSelect(['ID', 'NAME', 'POSITION', 'POLICY_LEVEL', 'IS_ARCHIVED', 'CREATED_BY', 'UPDATED_BY', 'CREATED_AT', 'UPDATED_AT'])
-			->where('IS_ARCHIVED', 'N')
+			->setSelect(self::LIST_SELECT)
+			->where('ID', '!=', TemplatesCollection::id())
 			->addOrder('POSITION', 'DESC')
 			->addOrder('ID', 'DESC')
 		;
 
+		$this->applyStateFilter($query, $states);
 		$this->applyCursorFilter($query, $afterPosition, $afterId);
 
 		if ($limit !== null && $limit > 0)
@@ -61,6 +96,53 @@ class CollectionRepository
 		}
 
 		return $query->fetchCollection()->getAll();
+	}
+
+	/**
+	 * How many bases of the list stand after the cursor up to the given base, the base included: the size of the
+	 * page that reaches it, no more than $max: a base far down the list is not worth counting the whole stretch.
+	 *
+	 * @param int[]|null $ids the bases the reader sees; null for all of them
+	 */
+	public function countThrough(
+		?array $ids,
+		int $throughPosition,
+		int $throughId,
+		?int $afterPosition = null,
+		?int $afterId = null,
+		int $max = PHP_INT_MAX,
+	): int
+	{
+		if ($ids === [])
+		{
+			return 0;
+		}
+
+		$query = CollectionTable::query()
+			->where('ID', '!=', TemplatesCollection::id())
+			->where(
+				Query::filter()->logic('or')
+					->where('POSITION', '>', $throughPosition)
+					->where(
+						Query::filter()
+							->where('POSITION', $throughPosition)
+							->where('ID', '>=', $throughId)
+					)
+			)
+		;
+		if ($ids !== null)
+		{
+			$query->whereIn('ID', $ids);
+		}
+
+		$this->applyStateFilter($query, []);
+		$this->applyCursorFilter($query, $afterPosition, $afterId);
+		if ($max === PHP_INT_MAX)
+		{
+			return (int)$query->queryCountTotal();
+		}
+
+		return count($query->setSelect(['ID'])->setLimit($max)->fetchAll());
 	}
 
 	public function getById(int $id): ?Collection
@@ -81,11 +163,16 @@ class CollectionRepository
 		return CollectionTable::getByPrimary($id, ['select' => ['ID']])->fetch() !== false;
 	}
 
+	/**
+	 * @param int[] $ids
+	 * @param string[] $states self::STATE_*; the empty list keeps the live bases alone
+	 */
 	public function getListByIds(
 		array $ids,
 		?int $limit = null,
 		?int $afterPosition = null,
 		?int $afterId = null,
+		array $states = [],
 	): array
 	{
 		if (empty($ids))
@@ -94,13 +181,14 @@ class CollectionRepository
 		}
 
 		$query = CollectionTable::query()
-			->setSelect(['ID', 'NAME', 'POSITION', 'POLICY_LEVEL', 'IS_ARCHIVED', 'CREATED_BY', 'UPDATED_BY', 'CREATED_AT', 'UPDATED_AT'])
+			->setSelect(self::LIST_SELECT)
 			->whereIn('ID', $ids)
-			->where('IS_ARCHIVED', 'N')
+			->where('ID', '!=', TemplatesCollection::id())
 			->addOrder('POSITION', 'DESC')
 			->addOrder('ID', 'DESC')
 		;
 
+		$this->applyStateFilter($query, $states);
 		$this->applyCursorFilter($query, $afterPosition, $afterId);
 
 		if ($limit !== null && $limit > 0)
@@ -111,10 +199,59 @@ class CollectionRepository
 		return $query->fetchCollection()->getAll();
 	}
 
+	/**
+	 * State of the given knowledge bases, without any of the state filters the listing methods
+	 * apply: the section header of the recycle bin and the archive has to name a base precisely
+	 * because it is not live, so filtering here would hide what the caller came for.
+	 *
+	 * @param int[] $ids
+	 * @return array<int, array{id: int, name: string, isArchived: bool, isTrashed: bool, trashedAt: ?DateTime,
+	 *         trashedBy: ?int, emoji: ?string}>
+	 */
+	public function getStatesByIds(array $ids): array
+	{
+		$normalized = array_values(array_unique(array_filter(
+			array_map(static fn($id): int => (int)$id, $ids),
+			static fn(int $id): bool => $id > 0,
+		)));
+		if (empty($normalized))
+		{
+			return [];
+		}
+
+		$out = [];
+		foreach (array_chunk($normalized, 500) as $chunk)
+		{
+			$rows = CollectionTable::query()
+				->setSelect(['ID', 'NAME', 'IS_ARCHIVED', 'TRASHED_AT', 'TRASHED_BY', 'EMOJI'])
+				->whereIn('ID', $chunk)
+				->fetchAll()
+			;
+			foreach ($rows as $row)
+			{
+				$trashedAt = $row['TRASHED_AT'] ?? null;
+				$out[(int)$row['ID']] = [
+					'id' => (int)$row['ID'],
+					'name' => (string)($row['NAME'] ?? ''),
+					'isArchived' => ($row['IS_ARCHIVED'] ?? 'N') === 'Y',
+					'isTrashed' => $trashedAt !== null,
+					'trashedAt' => $trashedAt,
+					'trashedBy' => isset($row['TRASHED_BY']) ? (int)$row['TRASHED_BY'] : null,
+					'emoji' => $row['EMOJI'] ?? null,
+				];
+			}
+		}
+
+		return $out;
+	}
+
 	public function getMaxPosition(): int
 	{
+		// A base in the recycle bin keeps its POSITION so that restoring it puts it back where it
+		// was, but it must not push new bases past it: to the ordering of live bases it is absent.
 		$row = CollectionTable::getList([
 			'select' => ['MAX_POSITION'],
+			'filter' => ['=TRASHED_AT' => null, '!=ID' => TemplatesCollection::id()],
 			'runtime' => [
 				new ExpressionField('MAX_POSITION', 'MAX(%s)', 'POSITION'),
 			],
@@ -151,6 +288,10 @@ class CollectionRepository
 			->whereIn('CREATED_BY', $normalizedIds)
 			->where('CREATED_AT', '>=', $this->toDateTime($from))
 			->where('CREATED_AT', '<', $this->toDateTime($to))
+			// A base that was deleted is not an achievement of the year: the summary counts what the
+			// portal still has.
+			->whereNull('TRASHED_AT')
+			->where('ID', '!=', TemplatesCollection::id())
 			->fetchAll()
 		;
 
@@ -196,6 +337,7 @@ class CollectionRepository
 			->setSelect(['ID'])
 			->whereIn('ID', $normalizedIds)
 			->where('IS_ARCHIVED', 'N')
+			->whereNull('TRASHED_AT')
 			->fetchCollection()
 		;
 
@@ -238,6 +380,8 @@ class CollectionRepository
 		$rows = CollectionTable::query()
 			->setSelect(['ID', 'POSITION'])
 			->where('IS_ARCHIVED', 'N')
+			->whereNull('TRASHED_AT')
+			->where('ID', '!=', TemplatesCollection::id())
 			->addOrder('POSITION', 'DESC')
 			->addOrder('ID', 'DESC')
 			->fetchAll()
@@ -263,9 +407,35 @@ class CollectionRepository
 		return $result->isSuccess();
 	}
 
+	public function getEmojiById(int $id): ?string
+	{
+		$row = CollectionTable::query()
+			->setSelect(['EMOJI'])
+			->where('ID', $id)
+			->fetch()
+		;
+
+		return $row === false ? null : $row['EMOJI'];
+	}
+
+	/**
+	 * Writes the emoji column alone: the dates, the author of the last change and the position stay as they were.
+	 */
+	public function updateEmoji(int $id, ?string $emoji): bool
+	{
+		$result = CollectionTable::update($id, [
+			'EMOJI' => $emoji,
+		]);
+		self::forgetCachedState($id);
+
+		return $result->isSuccess();
+	}
+
 	public function deleteById(int $id): bool
 	{
 		$result = CollectionTable::delete($id);
+		self::forgetCachedState($id);
+		SearchCache::invalidateAll();
 
 		return $result->isSuccess();
 	}
@@ -289,12 +459,15 @@ class CollectionRepository
 		$connection = Application::getConnection();
 		$idSafe = (int)$id;
 		$connection->queryExecute("DELETE FROM b_note_collection_access WHERE COLLECTION_ID = {$idSafe}");
+		CollectionAccessService::clearUserLevelsCache();
 		$connection->queryExecute("DELETE FROM b_note_import_map WHERE COLLECTION_ID = {$idSafe}");
 		// Collection-scope subscriptions have no other cleanup hook - the
 		// collection row is gone after this call, so ENTITY_ID would otherwise dangle.
 		(new SubscriptionRepository())->deleteByCollectionId($id);
 
 		CollectionTable::delete($id);
+		self::forgetCachedState($id);
+		SearchCache::invalidateAll();
 	}
 
 	public function archiveById(int $id): bool
@@ -302,6 +475,8 @@ class CollectionRepository
 		$result = CollectionTable::update($id, [
 			'IS_ARCHIVED' => 'Y',
 		]);
+		self::forgetCachedState($id);
+		SearchCache::invalidateAll();
 
 		return $result->isSuccess();
 	}
@@ -311,8 +486,306 @@ class CollectionRepository
 		$result = CollectionTable::update($id, [
 			'IS_ARCHIVED' => 'N',
 		]);
+		self::forgetCachedState($id);
+		SearchCache::invalidateAll();
 
 		return $result->isSuccess();
+	}
+
+	/**
+	 * Moves a knowledge base to the recycle bin. Conditional on purpose: two tabs deleting the same
+	 * base, or a delete racing the cleanup agent, must not overwrite who deleted it and when. False
+	 * means the base was already there, which is an idempotent outcome for the caller, not an error.
+	 */
+	public function trashById(int $id, int $userId): bool
+	{
+		if ($id <= 0)
+		{
+			return false;
+		}
+
+		$connection = Application::getConnection();
+		$helper = $connection->getSqlHelper();
+		$now = $helper->convertToDbDateTime(new DateTime());
+		$connection->queryExecute(
+			'UPDATE b_note_collection SET TRASHED_AT = ' . $now . ', TRASHED_BY = ' . (int)$userId
+			. ' WHERE ID = ' . (int)$id . ' AND TRASHED_AT IS NULL'
+		);
+		$changed = $connection->getAffectedRowsCount() > 0;
+		self::forgetCachedState($id);
+		if ($changed)
+		{
+			SearchCache::invalidateAll();
+		}
+
+		return $changed;
+	}
+
+	/**
+	 * Brings a knowledge base back from the recycle bin. Conditional for the same reason as
+	 * trashById(): false means someone else already restored it, or it has been purged for good.
+	 */
+	public function untrashById(int $id): bool
+	{
+		if ($id <= 0)
+		{
+			return false;
+		}
+
+		$connection = Application::getConnection();
+		$connection->queryExecute(
+			'UPDATE b_note_collection SET TRASHED_AT = NULL, TRASHED_BY = NULL'
+			. ' WHERE ID = ' . (int)$id . ' AND TRASHED_AT IS NOT NULL'
+		);
+		$changed = $connection->getAffectedRowsCount() > 0;
+		self::forgetCachedState($id);
+		if ($changed)
+		{
+			SearchCache::invalidateAll();
+		}
+
+		return $changed;
+	}
+
+	/**
+	 * Marks the base as one whose destruction for good has begun. Called under the purge lock, before
+	 * the first chunk of documents is destroyed: from this moment the base is no longer restorable,
+	 * because a purge cut short by the time budget has already taken part of its documents away and
+	 * nothing brings them back.
+	 *
+	 * Conditional like the two above: the first moment is the one that counts, and a purge resumed by
+	 * the next run must not move it.
+	 */
+	public function markPurgeStarted(int $id): bool
+	{
+		if ($id <= 0)
+		{
+			return false;
+		}
+
+		$connection = Application::getConnection();
+		$helper = $connection->getSqlHelper();
+		$now = $helper->convertToDbDateTime(new DateTime());
+		$connection->queryExecute(
+			'UPDATE b_note_collection SET PURGE_STARTED_AT = ' . $now
+			. ' WHERE ID = ' . (int)$id . ' AND PURGE_STARTED_AT IS NULL'
+		);
+		$changed = $connection->getAffectedRowsCount() > 0;
+		self::forgetCachedState($id);
+
+		return $changed;
+	}
+
+	public function isTrashed(int $id): bool
+	{
+		if ($id <= 0)
+		{
+			return false;
+		}
+
+		return !empty($this->filterTrashedIds([$id]));
+	}
+
+	/**
+	 * Which of the given bases are in the recycle bin. The batch form is the one the listings need:
+	 * asking per base turned one query into as many as there are rows on the page.
+	 *
+	 * @param int[] $ids
+	 * @return int[] ids of the bases that are in the recycle bin, in no particular order
+	 */
+	public function filterTrashedIds(array $ids): array
+	{
+		$normalized = array_values(array_unique(array_filter(
+			array_map(static fn($id): int => (int)$id, $ids),
+			static fn(int $id): bool => $id > 0,
+		)));
+		if (empty($normalized))
+		{
+			return [];
+		}
+
+		$out = [];
+		foreach (array_chunk($normalized, 500) as $chunk)
+		{
+			$rows = CollectionTable::query()
+				->setSelect(['ID'])
+				->whereIn('ID', $chunk)
+				->whereNotNull('TRASHED_AT')
+				->fetchAll()
+			;
+			foreach ($rows as $row)
+			{
+				$out[] = (int)$row['ID'];
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Bases lying in the recycle bin, freshest deletion first, keyset by (TRASHED_AT DESC, ID DESC).
+	 *
+	 * The section list of the bin reads this beside the tally of the bin itself, because a deleted
+	 * base is a section of its own whether or not anything of it reached the bin as a row: a base
+	 * holding no ordinary documents - which is every base just created - leaves exactly one bin row,
+	 * that of its description, and a description is never the top of a section. Built on the rows
+	 * alone the list had no section for such a base, and so no way back for it (AC-003, AC-005).
+	 *
+	 * Exclusive keyset, like the tally it is merged with: a page of sections names the base it stops
+	 * at, and repeating it on the next page would draw the same section twice.
+	 *
+	 * @param int[]|null $collectionIds bases the viewer may see; null puts no restriction, the empty
+	 *                                  list answers nothing
+	 * @param array{freshness: string, collectionId: int}|null $cursor base the previous page stopped at
+	 * @return array<int, string> collectionId => moment of deletion, freshest first
+	 */
+	public function listTrashedByFreshness(?array $collectionIds, int $limit, ?array $cursor = null): array
+	{
+		if ($limit <= 0)
+		{
+			return [];
+		}
+
+		$query = CollectionTable::query()
+			->setSelect(['ID', 'TRASHED_AT'])
+			->whereNotNull('TRASHED_AT')
+			->addOrder('TRASHED_AT', 'DESC')
+			->addOrder('ID', 'DESC')
+			->setLimit($limit)
+		;
+
+		if ($collectionIds !== null)
+		{
+			$ids = array_values(array_unique(array_filter(
+				array_map(static fn($id): int => (int)$id, $collectionIds),
+				static fn(int $id): bool => $id > 0,
+			)));
+			if (empty($ids))
+			{
+				return [];
+			}
+
+			$query->whereIn('ID', $ids);
+		}
+
+		$at = CursorDate::parse($cursor['freshness'] ?? null);
+		$afterId = isset($cursor['collectionId']) ? (int)$cursor['collectionId'] : 0;
+		if ($at !== null && $afterId > 0)
+		{
+			$query->where(Query::filter()->logic('or')
+				->where('TRASHED_AT', '<', $at)
+				->where(Query::filter()
+					->where('TRASHED_AT', $at)
+					->where('ID', '<', $afterId)
+				)
+			);
+		}
+
+		$out = [];
+		foreach ($query->fetchAll() as $row)
+		{
+			$trashedAt = $row['TRASHED_AT'] ?? null;
+			$out[(int)$row['ID']] = $trashedAt instanceof DateTime
+				? $trashedAt->format('Y-m-d H:i:s')
+				: (string)($trashedAt ?? '')
+			;
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Bases lying in the recycle bin, keyset by ID. Feeds the collection pass of emptying the bin,
+	 * where the deadline plays no part - the caller decides which of them it may take away.
+	 *
+	 * @return int[]
+	 */
+	public function listTrashedIds(int $afterId, int $limit): array
+	{
+		if ($limit <= 0)
+		{
+			return [];
+		}
+
+		$rows = CollectionTable::query()
+			->setSelect(['ID'])
+			->whereNotNull('TRASHED_AT')
+			->where('ID', '>', max(0, $afterId))
+			->where('ID', '!=', TemplatesCollection::id())
+			->addOrder('ID', 'ASC')
+			->setLimit($limit)
+			->fetchAll()
+		;
+
+		return array_map(static fn(array $row): int => (int)$row['ID'], $rows);
+	}
+
+	/**
+	 * Bases whose stay in the recycle bin is over, oldest first. Feeds the collection pass of the
+	 * cleanup agent; the cutoff is the caller's, so the agent stays the only place that knows the TTL.
+	 *
+	 * @return int[]
+	 */
+	public function listTrashedBefore(DateTime $cutoff, int $limit): array
+	{
+		if ($limit <= 0)
+		{
+			return [];
+		}
+
+		$rows = CollectionTable::query()
+			->setSelect(['ID'])
+			->where('TRASHED_AT', '<', $cutoff)
+			->where('ID', '!=', TemplatesCollection::id())
+			->addOrder('TRASHED_AT', 'ASC')
+			->addOrder('ID', 'ASC')
+			->setLimit($limit)
+			->fetchAll()
+		;
+
+		return array_map(static fn(array $row): int => (int)$row['ID'], $rows);
+	}
+
+	/**
+	 * The states a listing lets through, as an OR over the head of ix_note_collection_sort. Deletion
+	 * outranks the archive, the same way the answer does: a base in the bin is trashed whatever its
+	 * archive flag says.
+	 *
+	 * @param string[] $states
+	 */
+	private function applyStateFilter(Query $query, array $states): void
+	{
+		$live = $states === [] || in_array(self::STATE_LIVE, $states, true);
+		$archived = in_array(self::STATE_ARCHIVED, $states, true);
+		$trashed = in_array(self::STATE_TRASHED, $states, true);
+
+		if ($live && $archived && $trashed)
+		{
+			return;
+		}
+
+		$predicate = Query::filter()->logic('or');
+		if ($trashed)
+		{
+			$predicate->whereNotNull('TRASHED_AT');
+		}
+
+		if ($live || $archived)
+		{
+			$alive = Query::filter()->whereNull('TRASHED_AT');
+			if (!$live)
+			{
+				$alive->where('IS_ARCHIVED', 'Y');
+			}
+			if (!$archived)
+			{
+				$alive->where('IS_ARCHIVED', 'N');
+			}
+
+			$predicate->where($alive);
+		}
+
+		$query->where($predicate);
 	}
 
 	private function applyCursorFilter(Query $query, ?int $afterPosition, ?int $afterId): void
@@ -329,6 +802,16 @@ class CollectionRepository
 					)
 			);
 		}
+	}
+
+	/**
+	 * The request-lifetime view of the state of a base, dropped on every write of that state: within
+	 * one request - a REST batch, say - what follows the write must not be answered from what
+	 * preceded it.
+	 */
+	private static function forgetCachedState(int $id): void
+	{
+		DocumentAccessService::forgetCollectionState($id);
 	}
 
 	private function buildFailedSaveResult(OrmResult $ormResult): Result

@@ -4,6 +4,7 @@
 }
 
 .bx-im-content-chat__container {
+	position: relative;
 	display: flex;
 	width: 100%;
 	height: 100%;
@@ -14,12 +15,43 @@
 
 	display: flex;
 	flex-direction: column;
-	width: 100%;
+	flex: 1 1 0;
 	height: 100%;
 	min-width: 0;
 	opacity: 1;
 
-	transition: opacity 0.3s ease;
+	transition: flex-grow 0.3s ease, opacity 0.3s ease;
+}
+
+/* The expanded thread is the panel of the sidebar at the width of the whole content area, and the
+   feed of the parent is left alone: it keeps its column and its width, and the panel travels over it
+   (`sidebar.css`, the panel of a thread). Two ways of doing this were tried and are worth naming.
+
+   Giving the column away - the feed at `flex-grow: 0` - reflowed it to zero and back on every switch
+   of width: every line of every message rewrapped and the chat visibly moved under the panel.
+
+   Taking the feed out of the flow instead - keeping its width, letting the panel grow in the row -
+   freed the place the feed held, so the panel jumped to the start of the row and only then widened;
+   and on the way back the feed returned to the flow at once and grew out from under the still wide
+   panel. Hence neither: the row does not change at all, only the panel moves.
+
+   The feed holds layers of its own that stand high above the panel - the sticky avatars of author
+   groups at 75, the plates of dates at 89, the composer at 90, the status of the connection at 100 -
+   and covered by the panel they poked through it: a second column of avatars, a second composer. The
+   feed is therefore closed into a stacking context of its own, and its inner order stays inside it.
+
+   The isolation is held for as long as the panel lies over the feed, and that is longer than the wide
+   state: the switch of width takes `--thread-expanded` off in one frame while the panel travels back
+   to its column for 300 ms more, and a feed already out of its own context showed through it for the
+   whole way. What the panel is out of the flow for is said by the sidebar - the same modifier it lays
+   the trip out by - and the sidebar is the sibling of the feed, hence the selector. */
+.bx-im-content-chat__container:has(> .bx-im-sidebar__container.--thread-panel) > .bx-im-content-chat__content {
+	isolation: isolate;
+}
+
+/* Clipped only at the width the panel actually covers the feed at - the state this was needed in. */
+.bx-im-content-chat__container.--thread-expanded > .bx-im-content-chat__content {
+	overflow: hidden;
 }
 
 /* The bound of a detail area, not a box: the area needs one element the focus context can register,

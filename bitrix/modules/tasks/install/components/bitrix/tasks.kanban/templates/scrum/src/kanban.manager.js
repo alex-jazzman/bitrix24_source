@@ -3,7 +3,7 @@ import { Loc, Dom, Tag, Type, Text, Event, Runtime } from 'main.core';
 
 import { PULL as Pull } from 'pull.client';
 
-import { PullItem, type StructuralParams, type UpdateParams } from './pull.item';
+import { PullItem, type UpdateParams } from './pull.item';
 
 import { KanbanComponent, type AjaxComponentParams } from './kanban.component';
 import { FinishMoveController, createScrumKanbanGrid } from './finish.move.controller';
@@ -51,9 +51,32 @@ type Params = {
 	}
 }
 
+type BulkActionOption = {
+	value: string | number,
+	text: string,
+}
+
+type BulkActionParameter = {
+	name: string,
+	type: string,
+	options?: Array<BulkActionOption>,
+}
+
+type BulkAction = {
+	id: string,
+	text: string,
+	parameters: Array<BulkActionParameter>,
+}
+
+type BulkActions = {
+	enabled: boolean,
+	items: Array<BulkAction>,
+}
+
 type KanbanParams = {
 	columns: Object,
 	items: Object,
+	bulkActions: BulkActions,
 	customSectionsFields: Object,
 	pathToTask: string,
 	pathToTaskCreate: string,
@@ -63,6 +86,7 @@ type KanbanParams = {
 	setClientDate: boolean,
 	admins: Object,
 	ownerId: number,
+	currentUserId: number,
 	groupId: number,
 	kanbanHeader: boolean,
 	parentTaskId?: number,
@@ -77,8 +101,6 @@ type Response = {
 		[id: number]: ParentTask
 	}
 }
-
-const STRUCTURAL_RESYNC_DELAY = 250;
 
 export class KanbanManager
 {
@@ -99,7 +121,6 @@ export class KanbanManager
 		this.boardGeneration = 0;
 		this.resyncPromise = null;
 		this.resyncRequested = false;
-		this.structuralResyncTimer = null;
 
 		this.parentTasks = params.parentTasks;
 
@@ -118,9 +139,11 @@ export class KanbanManager
 			groupId: this.groupId
 		});
 		this.pullItem.subscribe('itemUpdated', this.onItemUpdated.bind(this));
-		this.pullItem.subscribe('structureChanged', this.onStructuralItemChanged.bind(this));
 
-		EventEmitter.subscribe('BX.Main.Filter:apply', () => this.requestResync());
+		EventEmitter.subscribe('BX.Main.Filter:apply', (event: BaseEvent) => {
+			this.requestResync();
+		});
+
 		EventEmitter.subscribe('tasks:kanban:resyncRequest', this.onResyncRequest.bind(this));
 
 		EventEmitter.subscribe('onTasksGroupSelectorChange', this.onChangeSprint.bind(this));
@@ -146,6 +169,7 @@ export class KanbanManager
 		this.drawKanbanWithoutGrouping(renderTo, params);
 		this.drawKanbanInGroupingMode(renderTo, params);
 		this.fillNeighborKanbans();
+		this.updateHeaderColumns();
 
 		this.adjustGroupHeadersWidth();
 		EventEmitter.subscribe(this.kanbanHeader, 'Kanban.Grid:onColumnAddedAsync', () => {
@@ -234,6 +258,8 @@ export class KanbanManager
 			this.getKanbanParams(renderTo, params),
 		);
 
+		this.bindSelectionCoordination(this.kanban);
+
 		EventEmitter.subscribe(
 			this.kanban,
 			'Kanban.Grid:onAddParentTask',
@@ -265,6 +291,8 @@ export class KanbanManager
 			this.finishMoveController,
 			this.getKanbanParams(renderTo, headerParams),
 		);
+
+		this.bindSelectionCoordination(kanban);
 
 		kanban.draw();
 
@@ -310,6 +338,40 @@ export class KanbanManager
 		this.kanbanGroupedByParentTasks.set(parentTaskId, kanban);
 	}
 
+	/**
+	 * Grouped sprint draws a separate grid per parent task, and each grid owns its selection and its
+	 * action panel. Without coordination several panels stay visible at once while an action applies
+	 * only to the grid the pressed panel belongs to.
+	 */
+	bindSelectionCoordination(kanban)
+	{
+		EventEmitter.subscribe(kanban, 'Kanban.Item:select', () => {
+			this.keepSelectionInSingleKanban(kanban);
+		});
+	}
+
+	keepSelectionInSingleKanban(activeKanban)
+	{
+		this.getSelectableKanbans().forEach((kanban) => {
+			if (kanban === activeKanban)
+			{
+				return;
+			}
+
+			if (kanban.getSelectedItems().length > 0)
+			{
+				kanban.clearSelection();
+			}
+
+			kanban.destroyActionPanel();
+		});
+	}
+
+	getSelectableKanbans(): Array
+	{
+		return [this.kanban, ...this.kanbanGroupedByParentTasks.values()].filter(Boolean);
+	}
+
 	fillNeighborKanbans()
 	{
 		this.addNeighborKanban(this.kanbanHeader);
@@ -319,8 +381,6 @@ export class KanbanManager
 		this.kanbanGroupedByParentTasks.forEach((parentTaskKanban) => {
 			this.addNeighborKanban(parentTaskKanban);
 		});
-
-		this.updateHeaderColumns();
 	}
 
 	cleanNeighborKanbans()
@@ -360,6 +420,7 @@ export class KanbanManager
 		return {
 			isGroupingMode: true,
 			gridHeader: params.kanbanHeader,
+			multiSelect: this.isActiveSprint && params.bulkActions.enabled === true,
 			parentTaskId: (params.parentTaskId ? params.parentTaskId : 0),
 			parentTaskName: (params.parentTaskName ? params.parentTaskName : ''),
 			parentTaskCompleted: (params.parentTaskCompleted ? params.parentTaskCompleted : false),
@@ -380,6 +441,7 @@ export class KanbanManager
 			data: {
 				kanbanType: 'K',
 				ajaxHandlerPath: this.ajaxComponentPath,
+				bulkActions: params.bulkActions,
 				pathToTask: params.pathToTask,
 				pathToTaskCreate: params.pathToTaskCreate,
 				pathToUser: params.pathToUser,
@@ -406,6 +468,7 @@ export class KanbanManager
 				COLUMN_TITLE_PLACEHOLDER: Loc.getMessage('KANBAN_COLUMN_TITLE_PLACEHOLDER')
 			},
 			ownerId: params.ownerId,
+			currentUserId: params.currentUserId,
 			groupId: params.groupId,
 			isSprintView: 'Y'
 		};
@@ -448,10 +511,10 @@ export class KanbanManager
 
 	requestResync()
 	{
+		this.boardGeneration += 1;
+
 		if (!this.resyncPromise)
 		{
-			this.boardGeneration += 1;
-
 			const runResync = () => {
 				this.resyncRequested = false;
 
@@ -473,31 +536,26 @@ export class KanbanManager
 		{
 			this.resyncRequested = true;
 		}
-
 		return this.resyncPromise;
+	}
+
+	getAppliedPresetId(): ?string
+	{
+		const filter = BX.Main?.filterManager?.getById(this.filterId);
+		const presetId = filter?.getPreset?.()?.getCurrentPresetId();
+
+		return Type.isStringFilled(presetId) ? presetId : null;
 	}
 
 	onApplyFilter(filterId, values, filterInstance, promise, params)
 	{
-		const kanban = this.kanban;
-		const kanbanHeader = this.kanbanHeader;
-		const groupId = this.groupId;
-		const sprintId = kanban.getData().params.SPRINT_ID;
-		const generation = ++this.boardGeneration;
+		this.boardGeneration += 1;
 
-		return kanban.ajax('applyFilter', {}).then(
+		const presetId = this.getAppliedPresetId();
+		const requestData = (presetId === null ? {} : { presetId });
+
+		return this.kanban.ajax('applyFilter', requestData).then(
 			(response) => {
-				if (
-					this.boardGeneration !== generation
-					|| this.groupId !== groupId
-					|| this.kanban !== kanban
-					|| this.kanbanHeader !== kanbanHeader
-					|| kanban.getData().params.SPRINT_ID !== sprintId
-				)
-				{
-					return false;
-				}
-
 				const data = response.data;
 				this.fadeOutKanbans();
 
@@ -522,6 +580,7 @@ export class KanbanManager
 				this.fillNeighborKanbans();
 				this.adjustGroupHeadersWidth();
 				this.fadeInKanbans();
+
 				return true;
 			},
 			() => false,
@@ -530,32 +589,17 @@ export class KanbanManager
 
 	onChangeSprint(baseEvent: BaseEvent)
 	{
-		const generation = ++this.boardGeneration;
+		this.boardGeneration += 1;
 
 		const [currentGroup] = baseEvent.getCompatData();
-		const kanban = this.kanban;
-		const kanbanHeader = this.kanbanHeader;
-		const groupId = this.groupId;
-		const sprintId = currentGroup.sprintId;
 
-		const gridData = kanban.getData();
-		gridData.params.SPRINT_ID = sprintId;
+		const gridData = this.kanban.getData();
+		gridData.params.SPRINT_ID = currentGroup.sprintId;
 
-		kanban.setData(gridData);
+		this.kanban.setData(gridData);
 
-		kanban.ajax('changeSprint', {}).then(
+		this.kanban.ajax('changeSprint', {}).then(
 			(response) => {
-				if (
-					this.boardGeneration !== generation
-					|| this.groupId !== groupId
-					|| this.kanban !== kanban
-					|| this.kanbanHeader !== kanbanHeader
-					|| kanban.getData().params.SPRINT_ID !== sprintId
-				)
-				{
-					return;
-				}
-
 				const data = response.data;
 				this.cleanNeighborKanbans();
 				this.kanbanHeader.getColumns().forEach((column) => this.kanbanHeader.removeColumn(column));
@@ -579,67 +623,6 @@ export class KanbanManager
 		);
 	}
 
-	onStructuralItemChanged(baseEvent: BaseEvent): void
-	{
-		const data: StructuralParams = baseEvent.getData();
-		if (Number(data.groupId) !== this.groupId || !this.sprintSelected || !this.kanban)
-		{
-			return;
-		}
-
-		const kanban = this.kanban;
-		const sprintId = kanban.getData().params.SPRINT_ID;
-		if (Array.isArray(data.entityIds) && !data.entityIds.includes(Number(sprintId)))
-		{
-			return;
-		}
-		if (Number.isInteger(data.sprintId) && data.sprintId >= 0 && data.sprintId !== Number(sprintId))
-		{
-			return;
-		}
-
-		this.scheduleStructuralResync();
-	}
-
-	scheduleStructuralResync(): void
-	{
-		const kanban = this.kanban;
-		const groupId = this.groupId;
-		const sprintId = kanban.getData().params.SPRINT_ID;
-
-		const pending = this.structuralResyncTimer;
-		if (pending)
-		{
-			if (pending.kanban === kanban && pending.groupId === groupId && pending.sprintId === sprintId)
-			{
-				return;
-			}
-
-			clearTimeout(pending.id);
-		}
-
-		const timer = { kanban, groupId, sprintId, id: null };
-		timer.id = setTimeout(() => {
-			if (this.structuralResyncTimer !== timer)
-			{
-				return;
-			}
-
-			this.structuralResyncTimer = null;
-			if (
-				this.groupId !== groupId
-				|| this.kanban !== kanban
-				|| kanban.getData().params.SPRINT_ID !== sprintId
-			)
-			{
-				return;
-			}
-
-			void this.requestResync();
-		}, STRUCTURAL_RESYNC_DELAY);
-		this.structuralResyncTimer = timer;
-	}
-
 	onItemUpdated(baseEvent: BaseEvent)
 	{
 		const data: UpdateParams = baseEvent.getData();
@@ -650,43 +633,16 @@ export class KanbanManager
 		}
 
 		const taskId = data.sourceId;
-		const isParentTask = this.kanbanGroupedByParentTasks.has(Number(taskId));
-		const isTopLevelTask = this.kanban.hasItem(taskId);
-		const childKanbans = [];
-		if (!isParentTask && !isTopLevelTask)
+		const updates = [];
+
+		if (this.kanbanGroupedByParentTasks.has(Number(taskId)))
 		{
-			this.kanbanGroupedByParentTasks.forEach((parentTaskKanban) => {
-				if (parentTaskKanban.hasItem(taskId))
-				{
-					childKanbans.push(parentTaskKanban);
-				}
-			});
+			updates.push(this.refreshParentTaskHeader(Number(taskId)));
 		}
 
-		const isVisible = isParentTask || isTopLevelTask || childKanbans.length > 0;
-		if (Number.isInteger(data.sprintId) && data.sprintId >= 0)
+		if (this.kanban.hasItem(taskId))
 		{
-			const isInSelectedSprint = data.sprintId === Number(this.kanban.getData().params.SPRINT_ID);
-			if (isVisible !== isInSelectedSprint)
-			{
-				this.scheduleStructuralResync();
-
-				return;
-			}
-			if (!isVisible)
-			{
-				return;
-			}
-		}
-
-		if (isParentTask)
-		{
-			return this.refreshParentTaskHeader(Number(taskId));
-		}
-
-		if (isTopLevelTask)
-		{
-			this.kanban.refreshTask(taskId).then((response) => {
+			updates.push(this.kanban.refreshTask(taskId).then((response) => {
 				if (
 					response
 					&& Type.isArray(response.data)
@@ -696,33 +652,61 @@ export class KanbanManager
 				{
 					this.requestResync();
 				}
-			});
+			}));
 		}
 		else
 		{
-			childKanbans.forEach((parentTaskKanban) => parentTaskKanban.refreshTask(taskId));
+			this.kanbanGroupedByParentTasks.forEach(
+				(parentTaskKanban) => {
+					if (parentTaskKanban.hasItem(taskId))
+					{
+						updates.push(parentTaskKanban.refreshTask(taskId));
+					}
+				}
+			);
 		}
+
+		return Promise.allSettled(updates);
 	}
 
 	async refreshParentTaskHeader(parentTaskId: number): Promise<boolean>
 	{
-		if (this.resyncPromise)
-		{
-			return this.requestResync();
-		}
-
 		const kanban = this.kanban;
-		const parentTaskKanban = this.kanbanGroupedByParentTasks.get(parentTaskId);
-		const boardGeneration = this.boardGeneration;
 		const groupId = this.groupId;
 		const sprintId = kanban.getData().params.SPRINT_ID;
 		const requestId = (this.parentHeaderRequestIds.get(parentTaskId) ?? 0) + 1;
 		this.parentHeaderRequestIds.set(parentTaskId, requestId);
 
+		if (this.resyncPromise)
+		{
+			try
+			{
+				await this.resyncPromise;
+			}
+			catch (error)
+			{
+				return false;
+			}
+		}
+
+		if (
+			this.groupId !== groupId
+			|| this.kanban !== kanban
+			|| kanban.getData().params.SPRINT_ID !== sprintId
+			|| this.parentHeaderRequestIds.get(parentTaskId) !== requestId
+			|| !this.kanbanGroupedByParentTasks.has(parentTaskId)
+		)
+		{
+			return false;
+		}
+
+		const parentTaskKanban = this.kanbanGroupedByParentTasks.get(parentTaskId);
+		const boardGeneration = this.boardGeneration;
+
 		let response;
 		try
 		{
-			response = await kanban.ajax('newTask', { taskId: parentTaskId });
+			response = await kanban.ajax('parentTaskHeader', { taskId: parentTaskId });
 		}
 		catch (error)
 		{
@@ -744,7 +728,6 @@ export class KanbanManager
 		}
 
 		const parentTask = response?.data;
-		const taskData = parentTask?.data;
 		const cachedParentTask = this.parentTasks[parentTaskId];
 		const container = parentTaskKanban.getInnerContainer()?.closest('.tasks-scrum-parent-task-kanban');
 		const nameNode = container?.querySelector('.tasks-scrum-kanban-group-header-name a');
@@ -753,11 +736,10 @@ export class KanbanManager
 		if (
 			Array.isArray(parentTask)
 			|| Number(parentTask?.id) !== parentTaskId
-			|| Number(taskData?.id) !== parentTaskId
-			|| Number(taskData?.groupId) !== groupId
-			|| Number(taskData?.parentId ?? 0) !== 0
 			|| parentTask?.isVisibilitySubtasks !== 'Y'
-			|| typeof taskData?.name !== 'string'
+			|| typeof parentTask?.name !== 'string'
+			|| !Object.hasOwn(parentTask, 'storyPoints')
+			|| !Object.hasOwn(parentTask, 'completed')
 			|| !cachedParentTask
 			|| !nameNode
 			|| !storyPointsNode
@@ -766,9 +748,9 @@ export class KanbanManager
 			return this.requestResync();
 		}
 
-		const completed = taskData.completed === true || taskData.completed === 'Y';
-		const storyPoints = taskData.storyPoints ?? '';
-		nameNode.textContent = taskData.name;
+		const completed = parentTask.completed === true || parentTask.completed === 'Y';
+		const storyPoints = parentTask.storyPoints ?? '';
+		nameNode.textContent = parentTask.name;
 		storyPointsNode.textContent = storyPoints;
 		if (completed)
 		{
@@ -779,10 +761,10 @@ export class KanbanManager
 			this.unsetTextDecorationToParentTaskName(container);
 		}
 
-		cachedParentTask.name = taskData.name;
+		cachedParentTask.name = parentTask.name;
 		cachedParentTask.storyPoints = storyPoints;
 		cachedParentTask.completed = completed ? 'Y' : 'N';
-		parentTaskKanban.parentTaskName = taskData.name;
+		parentTaskKanban.parentTaskName = parentTask.name;
 		parentTaskKanban.parentTaskCompleted = completed;
 
 		return true;
@@ -888,9 +870,10 @@ export class KanbanManager
 
 	removeParentTaskKanban(kanban)
 	{
-		kanban.deactivateFocusZone();
+		const container = kanban.getInnerContainer().closest('.tasks-scrum-parent-task-kanban');
 
-		Dom.remove(kanban.getInnerContainer().closest('.tasks-scrum-parent-task-kanban'));
+		kanban.destroy();
+		Dom.remove(container);
 	}
 
 	fadeOutKanbans()

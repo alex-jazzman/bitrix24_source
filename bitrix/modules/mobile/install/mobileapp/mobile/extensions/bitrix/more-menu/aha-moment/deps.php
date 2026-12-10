@@ -4,6 +4,7 @@ return [
 	'extensions' => [
 		'asset-manager',
 		'my-company',
+		'my-company/analytics',
 		'tokens',
 		'tourist',
 		'loc',

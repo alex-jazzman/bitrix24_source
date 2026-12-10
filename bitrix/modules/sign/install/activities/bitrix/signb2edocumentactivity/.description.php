@@ -64,5 +64,49 @@ $arActivityDescription = (new ActivityDescription(
 	->setColorIndex(ActivityColorIndex::ORANGE->value)
 	->setIcon(Outline::DOCUMENT_SIGN->name)
 	->set('LOCKED', $locked)
+	->set('NODE_DESCRIPTION', Loc::getMessage('SIGN_ACTIVITIES_SIGN_B2E_DOCUMENT_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'responsible',
+			'path' => ['responsible'],
+			'field' => 'responsible',
+			'emptyValue' => [],
+		],
+		[
+			'id' => 'signers',
+			'path' => ['employee'],
+			'field' => 'employee',
+			'emptyValue' => [],
+		],
+		[
+			'id' => 'signer_groups',
+			'path' => ['employeeGroups'],
+			'field' => 'employeeGroups',
+			'emptyValue' => '',
+		],
+		[
+			'id' => 'representative',
+			'path' => ['representative'],
+			'field' => 'representative',
+			'emptyValue' => [],
+		],
+		[
+			'id' => 'reviewers',
+			'path' => ['reviewer'],
+			'field' => 'reviewer',
+			'emptyValue' => [],
+		],
+		[
+			'id' => 'editor',
+			'path' => ['editor'],
+			'field' => 'editor',
+			'emptyValue' => [],
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

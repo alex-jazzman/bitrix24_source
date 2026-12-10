@@ -10,6 +10,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 		OPTION_ROLE = 'menuitemradio';
 		#item;
 		#hintManager;
+		get TEST_ID() {
+			return `tasks-deadline-menu-${this.TITLE}-item`;
+		}
 		getItem() {
 			if (!main_core.Type.isUndefined(this.#item)) {
 				return this.#item;
@@ -19,7 +22,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}
 			this.#item = {
 				dataset: {
-					id: this.MENU_ID
+					id: this.MENU_ID,
+					testid: this.TEST_ID
 				},
 				id: this.MENU_ID,
 				html: this.#getHtml(),
@@ -41,6 +45,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		getSubItems() {
 			return [];
+		}
+		getHintText() {
+			return main_core.Loc.getMessage(`TASKS_DEADLINE_MENU_${this.TITLE.toUpperCase()}_ITEM_HINT`);
 		}
 		refreshIcons(subItems, subMenu) {}
 
@@ -65,9 +72,23 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.#hintManager = BX.UI.Hint.createInstance({
 				id: this.HINT_ID
 			});
-			const hint = this.#hintManager.createNode(main_core.Loc.getMessage(`TASKS_DEADLINE_MENU_${this.TITLE.toUpperCase()}_ITEM_HINT`));
+			const hintText = this.getHintText();
+			const hint = this.#hintManager.createNode(hintText);
+			this.#nameHint(hint, hintText);
 			main_core.Dom.append(hint, node);
 			return node;
+		}
+
+		/**
+		 * ui.hint shows its text on hover only and leaves the node out of the accessibility tree,
+		 * so the text is exposed the same way as in the QuestionMark of tasks.v2 - as a name of the icon.
+		 */
+		#nameHint(hint, text) {
+			if (!main_core.Type.isStringFilled(text)) {
+				return;
+			}
+			main_core.Dom.attr(hint, 'role', 'img');
+			main_core.Dom.attr(hint, 'aria-label', text);
 		}
 		#onSubMenuShow(event) {
 			const item = event.getTarget();
@@ -111,7 +132,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const subItems = [new main_popup.MenuItem({
 				dataset: {
 					id: `${this.MENU_ID}-day`,
-					analytics: 'one_day_button'
+					analytics: 'one_day_button',
+					testid: `${this.TEST_ID}-day`
 				},
 				text: main_core.Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_1_DAY'),
 				value: this.#SECONDS_IN_DAY,
@@ -121,7 +143,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}), new main_popup.MenuItem({
 				dataset: {
 					id: `${this.MENU_ID}-three-days`,
-					analytics: 'three_days_button'
+					analytics: 'three_days_button',
+					testid: `${this.TEST_ID}-three-days`
 				},
 				text: main_core.Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_3_DAYS'),
 				value: 3 * this.#SECONDS_IN_DAY,
@@ -131,7 +154,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}), new main_popup.MenuItem({
 				dataset: {
 					id: `${this.MENU_ID}-week`,
-					analytics: 'one_week_button'
+					analytics: 'one_week_button',
+					testid: `${this.TEST_ID}-week`
 				},
 				text: main_core.Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_1_WEEK'),
 				value: this.#SECONDS_IN_WEEK,
@@ -141,7 +165,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}), new main_popup.MenuItem({
 				dataset: {
 					id: `${this.MENU_ID}-two-weeks`,
-					analytics: 'two_weeks_button'
+					analytics: 'two_weeks_button',
+					testid: `${this.TEST_ID}-two-weeks`
 				},
 				text: main_core.Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_2_WEEKS'),
 				value: 2 * this.#SECONDS_IN_WEEK,
@@ -151,7 +176,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}), new main_popup.MenuItem({
 				dataset: {
 					id: `${this.MENU_ID}-empty`,
-					analytics: 'no_deadline'
+					analytics: 'no_deadline',
+					testid: `${this.TEST_ID}-empty`
 				},
 				text: main_core.Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_EMPTY'),
 				value: 0,
@@ -162,13 +188,17 @@ this.BX.Tasks = this.BX.Tasks || {};
 			if (this.#isDeadlineNotificationAvailable) {
 				subItems.push(new main_popup.MenuItem({
 					dataset: {
-						id: `${this.MENU_ID}-custom`
+						id: `${this.MENU_ID}-custom`,
+						testid: `${this.TEST_ID}-custom`
 					},
 					text: main_core.Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_CUSTOM'),
 					className: this.#SUBITEMS_CLASS_NAME
 				}));
 			}
 			return subItems;
+		}
+		getHintText() {
+			return main_core.Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_HINT_MSGVER_1');
 		}
 		refreshIcons(subItems, subMenu) {
 			const subItemsFilled = main_core.Type.isArrayFilled(subItems) || !main_core.Type.isUndefined(this.#subItems);
@@ -212,7 +242,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}
 			customItem = new main_popup.MenuItem({
 				dataset: {
-					id: `${this.MENU_ID}-custom`
+					id: `${this.MENU_ID}-custom`,
+					testid: `${this.TEST_ID}-custom`
 				},
 				text: main_core.Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_CUSTOM'),
 				className: `${this.#SUBITEMS_CLASS_NAME} ${this.ACCEPTED_ITEM_CLASS}`

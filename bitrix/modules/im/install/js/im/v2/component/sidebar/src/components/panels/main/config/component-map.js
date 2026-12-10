@@ -18,6 +18,7 @@ import { CollabHelpdeskPreview } from '../blocks/collab-helpdesk';
 import { SelfChatPreview } from '../blocks/self-chat';
 import { TaskPreview } from '../blocks/task';
 import { TaskCommentsHistory } from '../blocks/task-comments-history';
+import { VibecodeAppBannerPreview } from '../blocks/vibecode-app-banner';
 
 export const ComponentMap = {
 	[SidebarMainPanelBlock.chat]: ChatPreview,
@@ -38,4 +39,5 @@ export const ComponentMap = {
 	[SidebarMainPanelBlock.copilotInfo]: CopilotInfoPreview,
 	[SidebarMainPanelBlock.tariffLimit]: TariffLimitPreview,
 	[SidebarMainPanelBlock.collabHelpdesk]: CollabHelpdeskPreview,
+	[SidebarMainPanelBlock.vibecodeAppBanner]: VibecodeAppBannerPreview,
 };

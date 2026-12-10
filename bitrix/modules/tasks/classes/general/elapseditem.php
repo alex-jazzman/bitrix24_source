@@ -42,6 +42,11 @@ final class CTaskElapsedItem extends CTaskSubItemAbstract
 		{
 			$fields['USER_ID'] = $task->getExecutiveUserId();
 		}
+		if ((int)$fields['USER_ID'] !== (int)$task->getExecutiveUserId())
+		{
+			throw new TasksException('', TasksException::TE_ACTION_NOT_ALLOWED);
+		}
+
 		$fields['TASK_ID'] = $task->getId();
 		$fields['COMMENT_TEXT'] = (string)$fields['COMMENT_TEXT'];
 		$fields['MINUTES'] = (isset($fields['MINUTES']) ? (int)$fields['MINUTES'] : null);
@@ -194,16 +199,24 @@ final class CTaskElapsedItem extends CTaskSubItemAbstract
 	 * @param $filter
 	 * @param $select
 	 * @param $params
+	 * @param bool $checkTaskAccess Pass false only when access to every selected task is already verified
 	 *
-	 * @return array
+	 * @return array [items, navigation data]; navigation data is null when the total count was not requested
 	 * @throws \Bitrix\Main\ObjectPropertyException
 	 */
-	public static function getList($order = [], $filter = [], $select = [], $params = []): array
+	public static function getList(
+		$order = [],
+		$filter = [],
+		$select = [],
+		$params = [],
+		bool $checkTaskAccess = true
+	): array
 	{
 		$parameters = [
 			'order' => (is_array($order) && !empty($order) ? $order : ['ID' => 'ASC']),
 			'filter' => (is_array($filter) ? $filter : []),
 			'select' => (is_array($select) && !empty($select) ? $select : ['*']),
+			'count_total' => true,
 		];
 
 		if (is_array($params))
@@ -219,15 +232,22 @@ final class CTaskElapsedItem extends CTaskSubItemAbstract
 					$parameters['offset'] = (int)$params['NAV_PARAMS']['iNumPage'];
 				}
 			}
-			$parameters['count_total'] = (isset($params['count_total']) ? (bool)$params['count_total'] : true);
+			$parameters['count_total'] = self::isCountTotalRequested($params);
 		}
 
 		$dbResult = ElapsedTimeTable::getList($parameters, [
 			'USER_ID' => User::getId(),
 			'ROW_LIMIT' => $parameters['limit'] ?? null,
+			'CHECK_TASK_ACCESS' => $checkTaskAccess,
 		]);
 
 		$result = $dbResult->fetchAll();
+
+		if (!$parameters['count_total'])
+		{
+			return [$result, null];
+		}
+
 		$count = $dbResult->getCount();
 
 		$navData = [
@@ -236,6 +256,24 @@ final class CTaskElapsedItem extends CTaskSubItemAbstract
 		];
 
 		return [$result, $navData];
+	}
+
+	private static function isCountTotalRequested(array $params): bool
+	{
+		if (!isset($params['count_total']))
+		{
+			return true;
+		}
+
+		$value = $params['count_total'];
+
+		// REST passes scalars as strings, so (bool)'false' and (bool)'N' would silently mean "on"
+		if (is_string($value) && in_array(mb_strtolower(trim($value)), ['n', 'no', 'false', 'off'], true))
+		{
+			return false;
+		}
+
+		return (bool)$value;
 	}
 
 	private static function __resetSystemWideTasksCacheByTag($arData)
@@ -324,6 +362,7 @@ final class CTaskElapsedItem extends CTaskSubItemAbstract
 				$filter = ($argsParsed[2] ?? []);
 				$select = ($argsParsed[3] ?? []);
 				$navParams = is_array($argsParsed[4]['NAV_PARAMS'] ?? null) ? $argsParsed[4]['NAV_PARAMS'] : null;
+				$countTotal = self::isCountTotalRequested(is_array($argsParsed[4] ?? null) ? $argsParsed[4] : []);
 
 				$byTaskId = false;
 				if (count($argsParsed) > 0 && $taskId !== 0)
@@ -340,7 +379,8 @@ final class CTaskElapsedItem extends CTaskSubItemAbstract
 				{
 					if (isset($navParams['nPageSize']))
 					{
-						$navParams['nPageSize'] = min(CTaskRestService::TASKS_LIMIT_PAGE_SIZE, (int)$navParams['nPageSize']);
+						// a page size of zero or below would drop the LIMIT clause and read the whole selection
+						$navParams['nPageSize'] = max(1, min(CTaskRestService::TASKS_LIMIT_PAGE_SIZE, (int)$navParams['nPageSize']));
 					}
 					else
 					{
@@ -369,9 +409,10 @@ final class CTaskElapsedItem extends CTaskSubItemAbstract
 
 				$params = array(
 					'NAV_PARAMS' => $navParams,
-					'count_total' => true
+					'count_total' => $countTotal
 				);
-				[$elapsedItems, $navData] = self::getList($order, $filter, $select, $params);
+				// with a task id the access is already checked by loading the task above
+				[$elapsedItems, $navData] = self::getList($order, $filter, $select, $params, !$byTaskId);
 
 				$returnValue = $elapsedItems;
 			}
@@ -499,7 +540,7 @@ final class CTaskElapsedItem extends CTaskSubItemAbstract
 						array(
 							'description' => 'params',
 							'type' => 'array',
-							'allowedKeys' => array('NAV_PARAMS')
+							'allowedKeys' => array('NAV_PARAMS', 'count_total')
 						),
 					),
 					'allowedKeysInReturnValue' => $readableKeys,

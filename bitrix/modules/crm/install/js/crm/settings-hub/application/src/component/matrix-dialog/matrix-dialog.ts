@@ -46,11 +46,12 @@ export const CrmSettingsHubMatrixDialog = defineComponent({
 			ButtonSize,
 		};
 	},
-	data(): { initialSelectedIds: string[], selectedIds: string[] }
+	data(): { initialSelectedIds: string[], selectedIds: string[], draftId: SettingId | null }
 	{
 		return {
 			initialSelectedIds: [] as string[],
 			selectedIds: [] as string[],
+			draftId: null,
 		};
 	},
 	computed: {
@@ -65,7 +66,7 @@ export const CrmSettingsHubMatrixDialog = defineComponent({
 		{
 			return (
 				this.settingId === null
-				|| this.settingsStateContext.get(this.settingId).canEdit !== true
+				|| this.settingsStateContext.get(this.settingId).editable !== true
 				|| this.pending
 			);
 		},
@@ -126,7 +127,25 @@ export const CrmSettingsHubMatrixDialog = defineComponent({
 				{
 					this.syncSelection();
 				}
+				else
+				{
+					this.releaseDraft();
+				}
 			},
+		},
+		settingId(id: SettingId | null): void
+		{
+			if (this.draftId !== null && this.draftId !== id)
+			{
+				this.releaseDraft();
+			}
+		},
+		matrix(): void
+		{
+			if (this.open && this.draftId === null)
+			{
+				this.syncSelection();
+			}
 		},
 	},
 	mounted(): void
@@ -137,7 +156,19 @@ export const CrmSettingsHubMatrixDialog = defineComponent({
 	{
 		this.markPopupTestIds();
 	},
+	beforeUnmount(): void
+	{
+		this.releaseDraft();
+	},
 	methods: {
+		releaseDraft(): void
+		{
+			if (this.draftId !== null)
+			{
+				this.settingsStateContext.endDraft?.(this.draftId);
+				this.draftId = null;
+			}
+		},
 		normalizeSelectedIds(selectedIds: string[]): string[]
 		{
 			const selectedIdsSet = new Set(selectedIds);
@@ -175,6 +206,21 @@ export const CrmSettingsHubMatrixDialog = defineComponent({
 					? [...new Set([...this.selectedIds, id])]
 					: this.selectedIds.filter((selectedId) => selectedId !== id),
 			);
+			if (this.settingId !== null)
+			{
+				if (this.isDirty)
+				{
+					if (this.draftId === null)
+					{
+						this.settingsStateContext.beginDraft?.(this.settingId);
+						this.draftId = this.settingId;
+					}
+				}
+				else
+				{
+					this.releaseDraft();
+				}
+			}
 		},
 		async handleSave(): Promise<void>
 		{
@@ -191,12 +237,14 @@ export const CrmSettingsHubMatrixDialog = defineComponent({
 				return;
 			}
 
+			const save = this.settingsStateContext.update(
+				settingId,
+				this.normalizeSelectedIds(this.selectedIds),
+			);
+			this.releaseDraft();
 			try
 			{
-				await this.settingsStateContext.update(
-					settingId,
-					this.normalizeSelectedIds(this.selectedIds),
-				);
+				await save;
 			}
 			finally
 			{
@@ -205,6 +253,7 @@ export const CrmSettingsHubMatrixDialog = defineComponent({
 		},
 		handleCancel(): void
 		{
+			this.releaseDraft();
 			this.$emit('close');
 		},
 		markPopupTestIds(): void

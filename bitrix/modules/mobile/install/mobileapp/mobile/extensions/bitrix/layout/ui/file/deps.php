@@ -2,11 +2,19 @@
 
 return [
 	'extensions' => [
+		'alert',
+		'apptheme',
 		'assets/icons',
-		'utils/object',
-		'utils/file',
-		'utils/skeleton',
+		'assets/icons/disk',
+		'layout/ui/safe-image',
+		'loc',
+		'require-lazy',
 		'tokens',
+		'ui-system/blocks/icon',
+		'utils/file',
+		'utils/function',
+		'utils/object',
+		'utils/skeleton',
 		'alert',
 		'loc',
 		'layout/ui/file/viewer',

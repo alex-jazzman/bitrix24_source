@@ -1,32 +1,33 @@
 import { Type } from 'main.core';
-import { type App as VueApp, BitrixVue, reactive } from 'ui.vue3';
-import { createPinia, setActivePinia } from 'ui.vue3.pinia';
 
-import { type EditorAdapter, type PresentationAdapter, type SaveStatus } from '../const/adapter';
-import { HeaderElement } from '../const/element';
 import {
-	EditorAdapterInjectionKey,
-	EditUrlInjectionKey,
-	NameAsPageHeadingInjectionKey,
-	PresentationAdapterInjectionKey,
-	SaveStatusInjectionKey,
-	ShowPromoImmediatelyInjectionKey,
-} from '../const/injection';
+	type EditModeAdapter,
+	type EditorAdapter,
+	type FileChatAdapter,
+	type PresentationAdapter,
+} from '../const/adapter';
+import { RenameRefusal, type RenameResult } from '../const/rename';
+import { type SessionBoostContext } from '../feature/show-boost/show-boost';
+import { mapCompositionDtoToModel } from '../infrastructure/service/document-header/mappers';
 import {
-	applyComposition,
-	loadComposition,
-	requiresDocumentSession,
-} from '../feature/load-composition/load-composition';
-import { RenameRefusal, renameObject, type RenameResult } from '../feature/rename-object/rename-object';
-import { type SessionBoostContext, showBoost } from '../feature/show-boost/show-boost';
-import { loadInitialPresence } from '../feature/sync-presence/sync-presence';
-import { reportTimeToActions } from '../lib/timing/timing';
-import { useCompositionStore } from '../model/composition/composition';
-import { App } from './app';
+	type HeaderApplicationInstance,
+	type HeaderExtension,
+	HeaderExtensionName,
+	loadHeaderExtension,
+} from '../lib/deferred-header/deferred-header';
+import { toEditableName } from '../lib/editable-name/editable-name';
+import { renderHeaderShell } from '../lib/header-shell/header-shell';
+import { requiresDocumentSession } from '../lib/mount-context/mount-context';
 
 export type MountContext = {
 	// the opening as the controller knows it; an opening which is not a session of a document has none
 	documentSessionHash?: string,
+	// the proof of holding the unified link, as the page printed it; an opening reached in any other
+	// way carries none, and the header never looks inside the value
+	unifiedLinkSignature?: string,
+	// the code of the short public address the opening stays on, so the description asked again names
+	// that very address to copy; an opening of any other kind carries none
+	shortLinkCode?: string,
 	adapter: EditorAdapter,
 	// the container the existing boost package renders its own button into
 	boostContainerId: string,
@@ -34,8 +35,14 @@ export type MountContext = {
 	logoUrl: string,
 	// the address of the switch to editing the same opening; computed by the server
 	editUrl: string,
+	// the fields the switch is posted with to that address; an opening by a short public address keeps
+	// the mode out of its address, any other opening gives none and is navigated to the address
+	editForm?: Record<string, string>,
 	// the shell which owns the presentation mode; a shell which has no such mode gives none
 	presentationAdapter?: PresentationAdapter,
+	// the page which edits the object in place; a page which leads away to an editor gives none
+	editModeAdapter?: EditModeAdapter,
+	fileChatAdapter?: FileChatAdapter,
 	// the scenario of showing the boost widget automatically; `null` when the server assigned none
 	sessionBoost: SessionBoostContext | null,
 	shouldShowPromoImmediately: boolean,
@@ -52,22 +59,25 @@ export type MountContext = {
  */
 const FailureEvent = Object.freeze({
 	Mount: 'mount',
-	Composition: 'composition',
+	Load: 'load',
 } as const);
 
 /**
  * The header of an opened document or board. The shell of the page gives it a container and the
  * context of the opening; everything specific to the editor arrives through the adapter, and nothing
  * outside the composition is ever drawn.
+ *
+ * The application of the header arrives with an extension of its own after the page has started, so
+ * the editor of the page is initialized without waiting for Vue; the facade checks the context at
+ * once and hands it over to the application as soon as the extension is there.
  */
 export class DocumentHeader
 {
 	#container: HTMLElement;
 	#context: MountContext;
-	#pinia: ReturnType<typeof createPinia> | null = null;
-	#app: VueApp | null = null;
-	#unsubscribeFromAdapter: (() => void) | null = null;
-	#saveStatus: SaveStatus = reactive({ state: 'neutral' });
+	#application: HeaderApplicationInstance | null = null;
+	#removeShell: (() => void) | null = null;
+	#loading: Promise<void> = Promise.resolve();
 	#isUnmounted: boolean = false;
 
 	constructor(container: HTMLElement, context: MountContext)
@@ -75,39 +85,7 @@ export class DocumentHeader
 		this.#container = container;
 		this.#context = context;
 
-		void this.#start();
-	}
-
-	unmount(): void
-	{
-		this.#isUnmounted = true;
-		this.#unsubscribeFromAdapter?.();
-		this.#unsubscribeFromAdapter = null;
-		this.#app?.unmount();
-		this.#app = null;
-		this.#pinia = null;
-	}
-
-	/**
-	 * Renaming of the object from outside the header - the editor of the object may rename it on its
-	 * own side, and the object follows. The header owns its own store, so the store is addressed here
-	 * rather than through whichever one happens to be active on the page.
-	 */
-	async rename(newName: string): Promise<RenameResult>
-	{
-		if (this.#pinia === null)
-		{
-			return { success: false, refusal: RenameRefusal.Refused, message: '' };
-		}
-
-		setActivePinia(this.#pinia);
-
-		return renameObject(this.#context.documentSessionHash, newName);
-	}
-
-	async #start(): Promise<void>
-	{
-		const problems = validateMountContext(this.#container, this.#context);
+		const problems = validateMountContext(container, context);
 		if (problems.length > 0)
 		{
 			reportFailure(FailureEvent.Mount, `the mount context is not usable: ${problems.join(', ')}`);
@@ -115,96 +93,72 @@ export class DocumentHeader
 			return;
 		}
 
-		const pinia = createPinia();
-		// the composition is put into the store outside any component, so the store is made active first
-		setActivePinia(pinia);
-		this.#pinia = pinia;
-
-		// The page hands the description of the opening over together with itself, and the header is
-		// drawn without waiting for anything. The request stays the way back for a page which carried
-		// no description, and the way the header refreshes the description afterwards.
-		if (!applyComposition(this.#context.composition))
-		{
-			const loaded = await loadComposition(this.#context.documentSessionHash);
-			if (!loaded.success)
-			{
-				reportFailure(FailureEvent.Composition, `${loaded.error.code} ${loaded.error.message}`.trim());
-
-				return;
-			}
-
-			if (this.#isUnmounted)
-			{
-				return;
-			}
-		}
-
-		const store = useCompositionStore();
-		if (store.composition?.objectType === 'document')
-		{
-			// a document at rest reads as saved; a board states its own mode through its adapter instead
-			this.#saveStatus.state = 'saved';
-		}
-
-		this.#subscribeToAdapter();
-		this.#mount(pinia);
-
-		reportTimeToActions(store.composition?.objectType ?? '');
-
-		if (store.hasElement(HeaderElement.Presence))
-		{
-			// the roster arrives after the header is drawn: the block appears once it is confirmed
-			void loadInitialPresence(this.#context.documentSessionHash);
-		}
-
-		if (store.hasElement(HeaderElement.Boost))
-		{
-			void showBoost({
-				containerId: this.#context.boostContainerId,
-				sessionBoost: this.#context.sessionBoost,
-				isCancelled: () => this.#isUnmounted,
-			});
-		}
+		this.#drawShell();
+		this.#loading = this.#load();
 	}
 
-	#mount(pinia: ReturnType<typeof createPinia>): void
+	unmount(): void
 	{
-		const app = BitrixVue.createApp(App, {
-			documentSessionHash: this.#context.documentSessionHash,
-			boostContainerId: this.#context.boostContainerId,
-			logoUrl: this.#context.logoUrl,
-		});
-
-		app.use(pinia);
-		app.provide(SaveStatusInjectionKey, this.#saveStatus);
-		app.provide(EditorAdapterInjectionKey, this.#context.adapter);
-		app.provide(EditUrlInjectionKey, this.#context.editUrl);
-		app.provide(PresentationAdapterInjectionKey, this.#context.presentationAdapter ?? null);
-		app.provide(ShowPromoImmediatelyInjectionKey, this.#context.shouldShowPromoImmediately);
-		app.provide(NameAsPageHeadingInjectionKey, this.#context.shouldRenderNameAsPageHeading === true);
-		app.mount(this.#container);
-
-		this.#app = app;
+		this.#isUnmounted = true;
+		this.#removeShell?.();
+		this.#removeShell = null;
+		this.#application?.unmount();
+		this.#application = null;
 	}
 
 	/**
-	 * What the editor reports is passed on as it is, with one rule of the header on top: a document
-	 * is never shown as neutral. Neutral means the editor claims nothing - the document is at rest -
-	 * and a document at rest reads as saved. Everything the editor does claim, the saving of a change
-	 * among it, reaches the indicator unchanged.
+	 * Renaming of the object from outside the header - the editor of the object may rename it on its
+	 * own side, and the object follows. A rename asked before the application arrived waits for it.
 	 */
-	#subscribeToAdapter(): void
+	async rename(newName: string): Promise<RenameResult>
 	{
-		const unsubscribe = this.#context.adapter.subscribeToSaveStatus((status: SaveStatus) => {
-			const objectType = useCompositionStore().composition?.objectType;
-			this.#saveStatus.state = status.state === 'neutral' && objectType === 'document'
-				? 'saved'
-				: status.state
-			;
-			this.#saveStatus.errorMessage = status.errorMessage;
-		});
+		await this.#loading;
 
-		this.#unsubscribeFromAdapter = Type.isFunction(unsubscribe) ? unsubscribe : null;
+		if (this.#application === null)
+		{
+			return { success: false, refusal: RenameRefusal.Refused, message: '' };
+		}
+
+		return this.#application.rename(newName);
+	}
+
+	async #load(): Promise<void>
+	{
+		const extension: HeaderExtension | null = await loadHeaderExtension();
+		if (extension === null)
+		{
+			reportFailure(FailureEvent.Load, `the extension ${HeaderExtensionName} is not available`);
+
+			return;
+		}
+
+		if (this.#isUnmounted)
+		{
+			return;
+		}
+
+		// the application replaces the strip with the ready header once it mounts into the container
+		this.#application = new extension.HeaderApplication(this.#container, this.#context);
+	}
+
+	/**
+	 * The strip with the logo and the name is drawn at once, so the place of the header is never empty
+	 * while its application is on its way. An opening the page did not describe has no name to show yet,
+	 * and its header appears once the description is asked for.
+	 */
+	#drawShell(): void
+	{
+		const composition = mapCompositionDtoToModel(this.#context.composition);
+		if (composition === null)
+		{
+			return;
+		}
+
+		this.#removeShell = renderHeaderShell(this.#container, {
+			logoUrl: this.#context.logoUrl,
+			objectName: toEditableName(composition.object.name, composition.object.extension),
+			shouldRenderNameAsPageHeading: this.#context.shouldRenderNameAsPageHeading === true,
+		});
 	}
 }
 
@@ -279,6 +233,26 @@ export function validateMountContext(container: HTMLElement, context: MountConte
 		problems.push('presentationAdapter');
 	}
 
+	// only a page which edits the object in place gives one, and an absent adapter is normal
+	if (context.editModeAdapter !== undefined && !isEditModeAdapter(context.editModeAdapter))
+	{
+		problems.push('editModeAdapter');
+	}
+
+	// only an opening reached by the unified link is given the signature, and carrying none is normal
+	if (context.unifiedLinkSignature !== undefined && !Type.isString(context.unifiedLinkSignature))
+	{
+		problems.push('unifiedLinkSignature');
+	}
+
+	if (
+		context.fileChatAdapter !== undefined
+		&& (!Type.isObject(context.fileChatAdapter) || !Type.isFunction(context.fileChatAdapter.run))
+	)
+	{
+		problems.push('fileChatAdapter');
+	}
+
 	return problems;
 }
 
@@ -309,6 +283,16 @@ function isPresentationAdapter(adapter: PresentationAdapter): boolean
 		&& Type.isFunction(adapter.exit)
 		&& Type.isFunction(adapter.subscribeToState)
 		&& Type.isFunction(adapter.isActive)
+	;
+}
+
+function isEditModeAdapter(adapter: EditModeAdapter): boolean
+{
+	return Type.isObject(adapter)
+		&& Type.isFunction(adapter.enter)
+		&& Type.isFunction(adapter.exit)
+		&& Type.isFunction(adapter.getState)
+		&& Type.isFunction(adapter.subscribeToState)
 	;
 }
 

@@ -202,11 +202,43 @@ if (isset($_REQUEST['filter_preset_id']) && is_string($_REQUEST['filter_preset_i
 if (!$readOnly && $adminList->EditAction())
 {
 	$conn = Application::getConnection();
+	$editableFieldTitles = [
+		'NAME' => 'BT_SALE_DISCOUNT_ADM_TITLE_NAME',
+		'XML_ID' => 'SDSN_XML_ID',
+		'SORT' => 'PERS_TYPE_SORT',
+		'PRIORITY' => 'SDSN_PRIORITY',
+		'ACTIVE' => 'PERS_TYPE_ACTIVE',
+		'LAST_DISCOUNT' => 'SDSN_LAST_DISCOUNT_NEW',
+		'LAST_LEVEL_DISCOUNT' => 'SDSN_LAST_LEVEL_DISCOUNT_NEW',
+		'ACTIVE_FROM' => 'SDSN_ACTIVE_FROM',
+		'ACTIVE_TO' => 'SDSN_ACTIVE_TO',
+	];
 	foreach ($adminList->GetEditFields() as $ID => $fields)
 	{
 		$ID = (int)$ID;
-		if ($ID <= 0)
+		if ($ID <= 0 || !is_array($fields))
 		{
+			continue;
+		}
+
+		$fieldErrors = [];
+		foreach ($fields as $fieldName => $fieldValue)
+		{
+			if ($fieldValue !== null && !is_scalar($fieldValue))
+			{
+				$fieldTitle = isset($editableFieldTitles[$fieldName])
+					? (string)Loc::getMessage($editableFieldTitles[$fieldName])
+					: '';
+				$fieldErrors[] = Loc::getMessage(
+					'BT_SALE_DISCOUNT_LIST_ERR_BAD_FIELD_VALUE',
+					['#FIELD#' => htmlspecialcharsbx($fieldTitle !== '' ? $fieldTitle : (string)$fieldName)]
+				);
+			}
+		}
+		if (!empty($fieldErrors))
+		{
+			$adminList->AddUpdateError(implode('<br>', $fieldErrors), $ID);
+
 			continue;
 		}
 

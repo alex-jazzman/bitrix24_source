@@ -10,7 +10,7 @@ import { Utils } from 'im.v2.lib.utils';
 import { DraftManager } from 'im.v2.lib.draft';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { SendingService } from 'im.v2.provider.service.sending';
-import { Color, EventType, PopupType, StickerPackType, TextareaPanelType } from 'im.v2.const';
+import { Color, EventType, HotkeyCombination, PopupType, StickerPackType, TextareaPanelType } from 'im.v2.const';
 
 import 'im.v2.css.classes';
 import '../css/pack.css';
@@ -158,7 +158,7 @@ export const Pack = {
 		// contextmenu (chromium), stops the menu from opening twice.
 		onStickerKeydown({ event, sticker }: { event: KeyboardEvent, sticker: ImModelSticker })
 		{
-			if (!Utils.key.isCombination(event, ['Shift+F10', 'ContextMenu']))
+			if (!Utils.key.isCombination(event, HotkeyCombination.list.contextMenu))
 			{
 				return;
 			}

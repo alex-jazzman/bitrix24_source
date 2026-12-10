@@ -15,7 +15,6 @@ export async function tryLoad<T>(extensions: Array<string>, callback: () => Prom
 		{
 			if (navigator.onLine === false)
 			{
-				// eslint-disable-next-line no-console
 				console.warn(`Wait online for load ${extensions.join(', ')}`);
 
 				// eslint-disable-next-line no-await-in-loop
@@ -34,7 +33,6 @@ export async function tryLoad<T>(extensions: Array<string>, callback: () => Prom
 			const delay = TIMEOUTS[i];
 			const displayRetryCount = i + 1;
 
-			// eslint-disable-next-line no-console
 			console.warn(`Retry load #${displayRetryCount}: ${extensions.join(', ')}`);
 
 			// eslint-disable-next-line no-await-in-loop

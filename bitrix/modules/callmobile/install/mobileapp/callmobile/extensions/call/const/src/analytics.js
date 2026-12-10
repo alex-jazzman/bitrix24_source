@@ -43,6 +43,20 @@ jn.define('call/const/analytics', (require, exports, module) => {
 		clickOpenSlots: 'click_open_slots',
 		openSection: 'open_section',
 		openSyncTab: 'open_sync_tab',
+		// Moderation (call management, web parity with call.lib.analytics). Mute a single
+		// participant / everyone, revoke a room-wide right, and opening the "Manage" tab.
+		userMicOff: 'user_mic_off',
+		userCameraOff: 'user_camera_off',
+		userScreenshareOff: 'user_screenshare_off',
+		allMicOff: 'all_mic_off',
+		allCamerasOff: 'all_cameras_off',
+		allScreenshareOff: 'all_screenshare_off',
+		// restrict_* — a room-rights toggle taking a media right away from participants. Reported
+		// ONLY when the setting is switched OFF (see getRestrictAnalyticsEvent), as on the web.
+		restrictMic: 'restrict_mic',
+		restrictCamera: 'restrict_camera',
+		restrictScreenshare: 'restrict_screenshare',
+		openSettings: 'open_settings',
 	});
 
 	const AnalyticsTool = Object.freeze({
@@ -148,6 +162,34 @@ jn.define('call/const/analytics', (require, exports, module) => {
 		vpnOff: 'vpn_off',
 	});
 
+	// Media type -> restrict_* analytics event. Keys mirror the moderation media-type vocabulary
+	// (mic / cam / screenshare); values are the web-canon `event` strings.
+	const RESTRICT_ANALYTICS_EVENT_BY_MEDIA_TYPE = Object.freeze({
+		mic: AnalyticsEvent.restrictMic,
+		cam: AnalyticsEvent.restrictCamera,
+		screenshare: AnalyticsEvent.restrictScreenshare,
+	});
+
+	/**
+	 * Resolves the restrict_* analytics event for a room-rights toggle. Web parity
+	 * (`call.lib.analytics`): the event is reported ONLY when the right is being taken away, i.e.
+	 * when the toggle is switched OFF (`settingEnabled === false`). `settingEnabled` is the DTO-01
+	 * "allowed" target of `changeSettings` (the payload inverts it to `muted = !settingEnabled`),
+	 * so `!settingEnabled` is exactly the "restrict" action.
+	 *
+	 * @param {string} mediaType one of mic | cam | screenshare
+	 * @param {boolean} settingEnabled target "allowed" state of the toggle
+	 * @return {?string} restrict_* AnalyticsEvent value, or null when enabling / unknown media type
+	 */
+	const getRestrictAnalyticsEvent = (mediaType, settingEnabled) => {
+		if (settingEnabled)
+		{
+			return null;
+		}
+
+		return RESTRICT_ANALYTICS_EVENT_BY_MEDIA_TYPE[mediaType] || null;
+	};
+
 	const Analytics = Object.freeze({
 		AnalyticsEvent,
 		AnalyticsTool,
@@ -162,5 +204,5 @@ jn.define('call/const/analytics', (require, exports, module) => {
 		AnalyticsVpnStatus,
 	});
 
-	module.exports = { Analytics };
+	module.exports = { Analytics, getRestrictAnalyticsEvent };
 });

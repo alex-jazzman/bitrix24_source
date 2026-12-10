@@ -10,6 +10,7 @@ jn.define('im/messenger/lib/promotion/src/promotion', (require, exports, module)
 	const { CopilotPromotion } = require('im/messenger/lib/promotion/src/entities/copilot');
 	const { FolderAllPromotion } = require('im/messenger/lib/promotion/src/entities/folder-all');
 	const { TasksPromotion } = require('im/messenger/lib/promotion/src/entities/tasks');
+	const { ScheduledMessagePromotion } = require('im/messenger/lib/promotion/src/entities/scheduled-message');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const logger = getLoggerWithContext('promotion', 'Promotion');
 
@@ -276,6 +277,10 @@ jn.define('im/messenger/lib/promotion/src/promotion', (require, exports, module)
 
 		showTasksRecentPromotion = () => {
 			TasksPromotion.showRecentAvailable(this.onShowPromoCallback);
+		};
+
+		showScheduledMessageInputButtonPromotion = () => {
+			ScheduledMessagePromotion.showInputButton(this.onShowPromoCallback);
 		};
 
 		// the onboarding takes several steps, and moving between them is not a refusal: the read mark and

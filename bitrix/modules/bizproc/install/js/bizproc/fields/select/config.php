@@ -13,6 +13,7 @@ return [
 		'ui.design-tokens',
 		'ui.forms',
 		'ui.icon-set.outline',
+		'ui.system.tooltip',
 	],
 	'skip_core' => false,
 ];

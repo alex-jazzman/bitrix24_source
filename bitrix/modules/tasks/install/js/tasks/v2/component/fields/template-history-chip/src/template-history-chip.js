@@ -19,6 +19,7 @@ export const TemplateHistoryChip = {
 	},
 	directives: { hint },
 	inject: {
+		task: { default: null },
 		taskId: {},
 	},
 	props: {
@@ -82,7 +83,10 @@ export const TemplateHistoryChip = {
 				return;
 			}
 
-			EventEmitter.emit(EventName.OpenTemplateHistory, { templateId: this.templateId });
+			EventEmitter.emit(EventName.OpenTemplateHistory, {
+				templateId: this.templateId,
+				templateName: this.task?.title ?? '',
+			});
 		},
 		handleKeydown(event: KeyboardEvent): void
 		{

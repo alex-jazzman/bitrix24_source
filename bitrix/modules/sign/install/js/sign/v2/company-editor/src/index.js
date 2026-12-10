@@ -1,6 +1,10 @@
 import { CompanyEditor } from './company-editor';
-import type { CompanyEditorOptions } from './types';
-import { CompanyEditorMode, DocumentEntityTypeId, EditorTypeGuid } from './types';
+import {
+	CompanyEditorMode,
+	DocumentEntityTypeId,
+	EditorTypeGuid,
+	type CompanyEditorOptions,
+} from './types';
 
 export type {
 	CompanyEditorOptions,

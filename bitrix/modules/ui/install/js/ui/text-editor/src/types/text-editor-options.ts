@@ -5,11 +5,13 @@ import { type UploaderFileInfo } from 'ui.uploader.core';
 import { type CopilotOptions } from 'ai.copilot';
 
 import { type PluginConstructor } from '../plugins/base-plugin';
+import { type MarkdownOptions } from '../plugins/markdown/types';
 import { type InitialEditorStateType } from './initial-editor-state-type';
 import { type NewLineModeType } from './new-line-mode-type';
 
 export type TextEditorOptions = {
 	content?: string;
+	markdown?: MarkdownOptions;
 	editorState?: InitialEditorStateType;
 
 	plugins?: Array<string | PluginConstructor>;
@@ -69,5 +71,10 @@ export type TextEditorOptions = {
 
 	list?: {
 		maxIndent?: number;
+	};
+
+	heading?: {
+		/** The deepest level the editor creates. Loaded content keeps deeper levels. */
+		maxLevel?: 1 | 2 | 3 | 4 | 5 | 6;
 	};
 };

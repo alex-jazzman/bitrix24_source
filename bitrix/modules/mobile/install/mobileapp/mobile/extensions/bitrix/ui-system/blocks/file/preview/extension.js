@@ -3,7 +3,8 @@
  */
 jn.define('ui-system/blocks/file/preview', (require, exports, module) => {
 	const { IconView } = require('ui-system/blocks/icon');
-	const { DiskIcon, FileType } = require('assets/icons');
+	const { DiskIcon } = require('assets/icons/disk');
+	const { FileType } = require('assets/icons');
 	const { Color, Component } = require('tokens');
 	const { withCurrentDomain } = require('utils/url');
 	const { SafeImage } = require('layout/ui/safe-image');

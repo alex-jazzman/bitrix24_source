@@ -6,7 +6,7 @@ import { type BitrixVueComponentProps } from 'ui.vue3';
 import { Messenger } from 'im.public';
 import { ChatType, Layout, UserRole, ErrorCode, PromoId } from 'im.v2.const';
 import { Analytics } from 'im.v2.lib.analytics';
-import { ChannelManager } from 'im.v2.lib.channel';
+import { ChannelManager, ThreadManager } from 'im.v2.lib.channel';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { FolderManager } from 'im.v2.lib.folder';
 import { LayoutManager } from 'im.v2.lib.layout';
@@ -15,6 +15,7 @@ import { PromoManager } from 'im.v2.lib.promo';
 import { Utils } from 'im.v2.lib.utils';
 import { type ImModelChat, type ImModelLayout } from 'im.v2.model';
 import { ChatService } from 'im.v2.provider.service.chat';
+import { PinService } from 'im.v2.provider.service.message';
 import { BaseChatContent, BaseEmptyState as EmptyState } from 'im.v2.component.content.elements';
 
 import { AiAssistantBotContent } from '../../content/ai-assistant-bot/ai-assistant-bot';
@@ -69,6 +70,12 @@ export const ChatOpener = {
 		isChannel(): boolean
 		{
 			return ChannelManager.isChannel(this.dialogId);
+		},
+		// plates under the messages live on comment metadata, and a chat opened a second time keeps the
+		// messages it already has - without this refresh they would stay empty
+		hasDiscussions(): boolean
+		{
+			return ThreadManager.hasDiscussions(this.dialogId);
 		},
 		isCollab(): boolean
 		{
@@ -240,14 +247,15 @@ export const ChatOpener = {
 			if (this.dialog.inited)
 			{
 				Logger.warn(`ChatContent: chat ${this.dialogId} is already loaded`);
+				this.resumeReadingPins();
 				if (this.isUser)
 				{
 					const userId = parseInt(this.dialog.dialogId, 10);
 					this.getUserService().updateLastActivityDate(userId);
 				}
-				else if (this.isChannel && !this.isGuest)
+				else if (this.hasDiscussions && !this.isGuest)
 				{
-					Logger.warn(`ChatContent: channel ${this.dialogId} is loaded, loading comments metadata`);
+					Logger.warn(`ChatContent: chat ${this.dialogId} is loaded, loading comments metadata`);
 					void this.getChatService().loadCommentInfo(this.dialogId);
 				}
 				Analytics.getInstance().onOpenChat(this.dialog);
@@ -295,6 +303,25 @@ export const ChatOpener = {
 				});
 
 			Logger.warn(`ChatContent: chat ${this.dialogId} is loaded`);
+		},
+		/**
+		 * A chat loaded while another one was on screen keeps its first block of pins and no more: the
+		 * reading of the rest belongs to the chat the user is looking at. A chat that is loaded is never
+		 * loaded again, so this is where the rest of its set is read - how far the reading got and
+		 * whether one is already running is decided by the reading itself.
+		 */
+		resumeReadingPins(): void
+		{
+			void this.getPinService().resumePinsTail(this.dialog.chatId, this.dialogId);
+		},
+		getPinService(): PinService
+		{
+			if (!this.pinService)
+			{
+				this.pinService = new PinService();
+			}
+
+			return this.pinService;
 		},
 		sendAnalytics(error: Error)
 		{

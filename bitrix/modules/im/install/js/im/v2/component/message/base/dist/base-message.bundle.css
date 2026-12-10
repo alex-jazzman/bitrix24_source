@@ -62,7 +62,7 @@
 	transition: all 1.5s;
 }
 
-.bx-im-message-base__wrap.bx-im-dialog-chat__highlighted-message .bx-im-message-base__container::before {
+.bx-im-message-base__wrap.bx-im-dialog-chat__highlighted .bx-im-message-base__container::before {
 	background-color: var(--im-message-base__background-color_message-highlight);
 	opacity: 1;
 	transition: none;
@@ -176,7 +176,9 @@
 }
 
 /* bigger top radius for first in batch */
-.bx-im-message-base__wrap:first-child .bx-im-message-base__body {
+.bx-im-message-base__wrap:first-child .bx-im-message-base__body,
+.bx-im-message-list-select-button__container:first-child
+	+ .bx-im-message-base__wrap.--is-bulk-actions-mode .bx-im-message-base__body {
 	border-top-left-radius: 10px;
 	border-top-right-radius: 10px;
 }

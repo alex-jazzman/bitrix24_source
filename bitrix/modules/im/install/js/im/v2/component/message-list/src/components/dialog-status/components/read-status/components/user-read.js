@@ -1,4 +1,4 @@
-import { DateFormatter, DateTemplate } from 'im.v2.lib.date-formatter';
+import { DateFormatter } from 'im.v2.lib.date-formatter';
 
 import type { ImModelChat } from 'im.v2.model';
 
@@ -23,7 +23,7 @@ export const UserRead = {
 			const { date } = this.dialog.lastMessageViews.firstViewer;
 
 			return this.loc('IM_MESSAGE_LIST_STATUS_READ_USER_MSGVER_1', {
-				'#DATE#': DateFormatter.formatByTemplate(date, DateTemplate.messageReadStatus),
+				'#DATE#': DateFormatter.formatReadDate(date),
 			});
 		},
 	},

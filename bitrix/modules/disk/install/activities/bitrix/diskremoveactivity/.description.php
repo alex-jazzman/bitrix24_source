@@ -12,6 +12,7 @@ use Bitrix\Ui\Public\Enum\IconSet\Outline;
 $arActivityDescription = [
 	'NAME' => Loc::getMessage('BPDRMV_DESCR_NAME2'),
 	'DESCRIPTION' => Loc::getMessage('BPDRMV_DESCR_DESCR2'),
+	'NODE_DESCRIPTION' => Loc::getMessage('BPDRMV_NODE_DESCRIPTION') ?? '',
 	'TYPE' => ['activity', 'node'],
 	'CLASS' => 'DiskRemoveActivity',
 	'JSCLASS' => 'BizProcActivity',
@@ -32,3 +33,9 @@ if (class_exists(ActivityColorIndex::class) && class_exists(Outline::class))
 		'NODE_ICON' => Outline::TRASHCAN->name,
 	];
 }
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

@@ -22,6 +22,7 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 		createDialogByModel,
 	} = require('im/messenger/application/lib/dialog-manager/src/resolver');
 	const { NestedNavigationStrategy } = require('im/messenger/application/lib/dialog-manager/src/nested-strategy/nested-navigation');
+	const { ChannelCommentsNestedStrategy } = require('im/messenger/application/lib/dialog-manager/src/nested-strategy/channel-comments');
 	const { DialogOpenContext } = require('im/messenger/application/lib/dialog-manager/src/open-context');
 	const {
 		ProjectsTariffRestrictionFilter,
@@ -30,6 +31,18 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { PerfPoint } = require('debug/prism');
 	const { openPlanLimitsWidgetByError } = require('im/messenger/lib/plan-limit');
+
+	/**
+	 * The open context loads a model only to derive the facts of the open, and the only model it
+	 * loads is the parent of the chat being opened. A parent that refuses is no refusal of what
+	 * the user asked for: the chat opens and only the chain above it degrades, so the standard
+	 * presentation has nothing to say over it.
+	 *
+	 * @return {boolean}
+	 */
+	const keepParentRefusalSilent = () => true;
+
+	const NESTED_STRATEGY_POINT_KEY = 'nested-strategy';
 
 	/**
 	 * @class DialogManager
@@ -49,9 +62,14 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 		 * @type {Set<string>}
 		 */
 		#openingDialogIds = new Set();
-		/** @type {BaseNestedStrategy[]} */
+		/**
+		 * Conditions of the strategies are mutually exclusive over the facts of the open context,
+		 * so the order here carries no meaning.
+		 * @type {BaseNestedStrategy[]}
+		 */
 		#nestedStrategies = [
 			new NestedNavigationStrategy(),
+			new ChannelCommentsNestedStrategy(),
 		];
 		/** @type {BaseOpenDialogFilter[]} */
 		#openFilters = [
@@ -85,6 +103,66 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 		getOpenDialogByIndex(index)
 		{
 			return (Type.isArrayFilled(this.#dialogList) && this.#dialogList[index]) ? this.#dialogList[index] : null;
+		}
+
+		/**
+		 * Answers whether the chat already has a screen in the chain, which the visibility
+		 * check does not: it only tells whether the chat is on top. The first match is
+		 * returned, not the last - activating the earliest screen is what collapses a chain
+		 * of duplicates instead of adding to it.
+		 *
+		 * @param {DialogId} dialogId
+		 * @return {Dialog|null}
+		 */
+		getOpenDialogByDialogId(dialogId)
+		{
+			return this.#findOpenDialogsByDialogId(dialogId)[0] ?? null;
+		}
+
+		/**
+		 * The screen of the chat the user actually sees when several copies of it lie in the
+		 * chain: the last one opened is the one on top. Callers that navigate inside a visible
+		 * chat need this one, not the earliest.
+		 *
+		 * @param {DialogId} dialogId
+		 * @return {Dialog|null}
+		 */
+		getLastOpenDialogByDialogId(dialogId)
+		{
+			return this.#findOpenDialogsByDialogId(dialogId).at(-1) ?? null;
+		}
+
+		/**
+		 * Every screen of the chat at once, for callers that have to try them in turn:
+		 * activation by widget code works inside one navigation context, so a chat opened
+		 * from another section is in the registry but cannot be popped to.
+		 *
+		 * @param {DialogId} dialogId
+		 * @return {Array<Dialog>} in the order of the registry, the earliest screen first
+		 */
+		getOpenDialogsByDialogId(dialogId)
+		{
+			return this.#findOpenDialogsByDialogId(dialogId);
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 * @return {Array<Dialog>} in the order of the registry, the earliest screen first
+		 */
+		#findOpenDialogsByDialogId(dialogId)
+		{
+			if (!Type.isStringFilled(dialogId))
+			{
+				return [];
+			}
+
+			// A dialog opened optimistically reaches the registry before it has an id of its
+			// own, so an entry without one is skipped rather than compared.
+			return this.#dialogList.filter((dialog) => {
+				const openDialogId = dialog?.getDialogId();
+
+				return openDialogId && String(openDialogId) === String(dialogId);
+			});
 		}
 
 		/**
@@ -139,6 +217,13 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 		{
 			const openPerfPoint = new PerfPoint('open-dialog', `dialog ${dialogId}`).start();
 
+			if (this.#isOpenCanceled(normalizedOptions, dialogId))
+			{
+				openPerfPoint.end();
+
+				return false;
+			}
+
 			if (normalizedOptions.makeTabActive)
 			{
 				PageManager.getNavigator().makeTabActive();
@@ -156,11 +241,22 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 			// eslint-disable-next-line no-param-reassign
 			normalizedOptions = resolveResult.options;
 
+			// The refusal of the model reaches the caller through onOpenError, and a caller that turns
+			// it into a cancellation is answered here and not three steps later: a chat whose type came
+			// with the options is resolved without a model of its own, so the open would otherwise raise
+			// the nested chain and build the screen over a chat the user may not read.
+			if (this.#isOpenCanceled(normalizedOptions, dialogId))
+			{
+				openPerfPoint.end();
+
+				return false;
+			}
+
 			const context = new DialogOpenContext({
 				dialogModel,
 				options: normalizedOptions,
 				parentWidget,
-				loadDialogModel: (id) => this.#loadDialogModel(id),
+				loadDialogModel: (id) => this.#loadDialogModel(id, keepParentRefusalSilent),
 			});
 
 			if (!await this.#applyOpenFilters(context))
@@ -172,9 +268,22 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 
 			const dialogHelper = dialogModel ? DialogHelper.createByModel(dialogModel) : null;
 
-			if (await this.#shouldApplyNestedStrategy(normalizedOptions, context))
+			openPerfPoint.startPoint(NESTED_STRATEGY_POINT_KEY);
+			const shouldApplyNestedStrategy = await this.#shouldApplyNestedStrategy(normalizedOptions, context);
+			if (shouldApplyNestedStrategy)
 			{
-				await this.#applyNestedStrategy(dialogHelper);
+				await this.#applyNestedStrategy(dialogHelper, await this.#collectNestedStrategyFacts(context));
+			}
+			openPerfPoint.endPoint(NESTED_STRATEGY_POINT_KEY, { applied: shouldApplyNestedStrategy });
+
+			// The last point before the open reaches the screen. A caller that has stopped waiting
+			// for it - the nested strategy past its timeout - cancels here, so an open asked for
+			// long ago never lands over whatever the user is looking at by now.
+			if (this.#isOpenCanceled(normalizedOptions, dialogId))
+			{
+				openPerfPoint.end();
+
+				return false;
 			}
 
 			if (this.#isOpenline(dialogHelper))
@@ -190,6 +299,28 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 			this.logger.log('openDialog: options: ', trackedOptions);
 
 			await dialog.open(trackedOptions, parentWidget, openPerfPoint);
+
+			return true;
+		}
+
+		/**
+		 * A caller may stop waiting for an open it started: the parent chat the nested strategy
+		 * gave up on past its timeout is the case the option exists for. The answer is asked for
+		 * only where the open would become visible, so a cancelled open costs nothing but the
+		 * work already done.
+		 *
+		 * @param {DialogOpenOptions} normalizedOptions
+		 * @param {string} dialogId
+		 * @return {boolean}
+		 */
+		#isOpenCanceled(normalizedOptions, dialogId)
+		{
+			if (!Type.isFunction(normalizedOptions.shouldCancelOpen) || normalizedOptions.shouldCancelOpen() !== true)
+			{
+				return false;
+			}
+
+			this.logger.log('openDialog: cancelled by the caller before the dialog was shown', dialogId);
 
 			return true;
 		}
@@ -214,7 +345,7 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 		async #resolveDialog(normalizedOptions, originalOptions)
 		{
 			const dialogId = normalizedOptions.dialogId;
-			const dialogModel = await this.#loadDialogModel(dialogId);
+			const dialogModel = await this.#loadDialogModel(dialogId, normalizedOptions.onOpenError);
 
 			let dialog = await createDialogByChatType(normalizedOptions.chatType);
 			this.logger.log('resolveDialog: dialog by chatType', dialog);
@@ -270,7 +401,29 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 				return false;
 			}
 
-			return context.isProjectOrChildOfProject();
+			if (await context.isProjectOrChildOfProject())
+			{
+				return true;
+			}
+
+			return context.isChannelComment();
+		}
+
+		/**
+		 * The facts are read once here and handed to the strategies, so that a strategy asked
+		 * about a case that is not its own never reaches for the context on its own.
+		 *
+		 * @param {DialogOpenContext} context
+		 * @return {Promise<NestedStrategyFacts>}
+		 */
+		async #collectNestedStrategyFacts(context)
+		{
+			return {
+				isProjectOrChildOfProject: await context.isProjectOrChildOfProject(),
+				isChannelComment: await context.isChannelComment(),
+				parentChatIdFromOptions: context.parentChatIdFromOptions(),
+				parentDialogId: context.parentDialogId(),
+			};
 		}
 
 		/**
@@ -308,9 +461,12 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 
 		/**
 		 * @param {string} dialogId
+		 * @param {function(DialogOpenError): boolean} [onOpenError] - answering true means the
+		 *        refusal is presented by the caller or deliberately not presented at all, so the
+		 *        standard toast is skipped
 		 * @return {Promise<DialoguesModelState|null>}
 		 */
-		async #loadDialogModel(dialogId)
+		async #loadDialogModel(dialogId, onOpenError)
 		{
 			try
 			{
@@ -318,7 +474,11 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 			}
 			catch (error)
 			{
-				DialogManager.showToastByOpenDialogError(error);
+				if (!(Type.isFunction(onOpenError) && onOpenError(error) === true))
+				{
+					DialogManager.showToastByOpenDialogError(error);
+				}
+
 				this.logger.error('loadDialogModel: failed to load dialog', dialogId, error);
 				await openPlanLimitsWidgetByError(error?.[0] ?? error ?? {});
 
@@ -327,12 +487,13 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 		}
 
 		/**
-		 * @param {DialogHelper} dialogHelper
+		 * @param {DialogHelper|null} dialogHelper
+		 * @param {NestedStrategyFacts} facts
 		 * @return {Promise<void>}
 		 */
-		async #applyNestedStrategy(dialogHelper)
+		async #applyNestedStrategy(dialogHelper, facts)
 		{
-			const strategy = this.#nestedStrategies.find((s) => s.shouldApply(dialogHelper));
+			const strategy = this.#nestedStrategies.find((s) => s.shouldApply(dialogHelper, facts));
 			if (!strategy)
 			{
 				return;
@@ -340,7 +501,7 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 
 			try
 			{
-				await strategy.execute(dialogHelper);
+				await strategy.execute(dialogHelper, facts);
 			}
 			catch (error)
 			{

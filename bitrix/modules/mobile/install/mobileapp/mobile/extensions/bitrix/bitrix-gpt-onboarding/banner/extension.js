@@ -71,7 +71,7 @@ jn.define('bitrix-gpt-onboarding/banner', (require, exports, module) => {
 		 *
 		 * @param {object} [props]
 		 * @param {function} [props.onClose] called once when the banner is dismissed
-		 * @returns {Promise<BitrixGptOnboardingBanner>}
+		 * @returns {Promise<BitrixGptOnboardingBanner|null>}
 		 */
 		static async show(props = {})
 		{
@@ -89,6 +89,8 @@ jn.define('bitrix-gpt-onboarding/banner', (require, exports, module) => {
 			catch (error)
 			{
 				console.error('BitrixGptOnboardingBanner.show:', error);
+
+				return null;
 			}
 
 			return banner;

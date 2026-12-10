@@ -4,178 +4,309 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Internal\Service\Sidebar;
 
+use Bitrix\Main\Application;
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\ORM\Query\Query;
+use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Internal\Access\PortalAdmin;
 use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
 use Bitrix\Note\Internal\Access\Service\DocumentAccessService;
-use Bitrix\Note\Internal\Model\CollectionTable;
-use Bitrix\Note\Internal\Model\DocumentAccessTable;
+use Bitrix\Note\Internal\Config\Feature\DocumentNotifications;
 use Bitrix\Note\Internal\Model\DocumentTable;
 use Bitrix\Note\Internal\Model\FavoriteTable;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Repository\FavoriteRepository;
-use Bitrix\Note\Internal\Service\RecycleBin\RecycleBinFilter;
+use Bitrix\Note\Internal\Repository\SharedSectionGrantRepository;
+use Bitrix\Note\Internal\Service\Document\BranchCardBuilder;
+use Bitrix\Note\Internal\Service\Subscription\CoverageResolver;
+use Bitrix\Note\Internal\Service\User\AuthorResolver;
 
 /**
- * Server-side read of the pruned tree of documents a user can reach WITHOUT any
- * collection-VIEW grant (document-level access only). Nodes carry just enough to rebuild the
- * hierarchy on the client (id, parentId, title, hasChildren), grouped by their container
- * collection. Access is decided through the shared source-aware DocumentAccessService formula
- * (batchGetEffectiveLevels) — never a separate raw-SQL reimplementation — so listing visibility
- * stays identical to the point/search/shared/archive locuses.
+ * Documents a user reaches WITHOUT collection VIEW (document-level grants only); the top level is the
+ * grants themselves, newest first. Inaccessible ancestor documents are never surfaced.
  *
- * Privacy: inaccessible intermediate ancestor documents are never surfaced; the nearest
- * accessible descendant becomes a branch root (parentId=null). Only the container collection is
- * exposed as a grouping.
+ * Every read decides rights inside its query ({@see SharedSectionVisibility}), so a page is empty only
+ * at the end of the section and a chevron promises exactly what the branch opens.
  */
 final class AccessibleTreeService
 {
 	private const MAX_LIMIT = 200;
-	private const HAS_CHILDREN_PROBE_BATCH = 200;
-	// Backstop for the hasChildren walk: normally every parent is answered by its first candidate,
-	// so one page is enough. The bound keeps a pathological branch (or a broken cursor) from turning
-	// a listing request into an unbounded scan — hasChildren is a hint, so degrading to false is
-	// preferable to hanging.
-	private const HAS_CHILDREN_MAX_PAGES = 50;
-	// A candidate page can be emptied entirely by the access filter or by the branch-root rule (a
-	// materialised subtree longer than the window yields nothing but non-roots). Returning that empty
-	// page would make the section look empty while the cursor says otherwise, so the walk continues
-	// server-side until something is showable. Bounded: past the cap the empty page plus its cursor
-	// goes back to the client, which keeps walking.
-	private const ROOT_SCAN_MAX_PAGES = 20;
+	// Parents asked in one statement of the hasChildren probe, a UNION ALL branch each.
+	private const PROBE_CHUNK = 100;
+	private const BRANCH_PAGE = 50;
+	private const COUNT_CHUNK = 1000;
+	// Rows one answer of listBranches() carries, as in the collection tree.
+	private const BRANCHES_ROW_BUDGET = 2000;
+	// Grants the summary of every page load reads at most to tell whether the section is empty; past it the
+	// answer is "unknown" and the section tells it when opened. The first portion holds the usual reader.
+	private const SUMMARY_READ_LIMIT = 1000;
+	private const SUMMARY_FIRST_PORTION = 50;
 
 	public function __construct(
+		private readonly SharedSectionGrantService $grantService = new SharedSectionGrantService(),
+		private readonly CoverageResolver $coverageResolver = new CoverageResolver(),
 		private readonly DocumentRepository $documentRepository = new DocumentRepository(),
-		// Page size of the hasChildren probe; injectable so the multi-page path is testable without
-		// creating a batch worth of documents.
-		private readonly int $probePageSize = self::HAS_CHILDREN_PROBE_BATCH,
+		private readonly AuthorResolver $authorResolver = new AuthorResolver(),
+		private readonly BranchCardBuilder $cardBuilder = new BranchCardBuilder(),
+		private readonly SharedUnreadService $unreadService = new SharedUnreadService(),
+		private readonly SharedSectionGrantRepository $grantRepository = new SharedSectionGrantRepository(),
 	) {}
 
 	/**
-	 * Returns one page of branch roots. A candidate window can be emptied by the access filter or by
-	 * the branch-root rule, so the cursor is walked internally until the page has roots to show or
-	 * the set runs out — an empty page with a live cursor is only returned at the scan cap.
+	 * One page of the section's top level: grants handed to this reader, newest first. While notifications
+	 * are on, every document also carries `notify`, its bell state ({@see CoverageResolver::resolve()}).
+	 * A row says whether it is new to the reader and who shared it ({@see SharedUnreadService}); the first
+	 * page also counts the new rows of the whole section.
 	 *
 	 * @param array<int, string> $accessCodes
-	 * @param array{collectionId: int, id: int}|null $afterCursor
+	 * @param array{sharedAt: int, id: int}|null $afterCursor
 	 * @return array{
-	 *   containers: array<int, array{collectionId: int, title: string, nodes: array<int, array{id: int, parentId: int|null, title: string, position: int, hasChildren: bool}>}>,
-	 *   nextCursor: array{collectionId: int, id: int}|null
+	 *   documents: array<int, array{id: int, collectionId: int, parentId: null, title: string, position: int,
+	 *     hasChildren: bool, isFavorite: bool, sharedAt: int, isUnread: bool, sharedBy: ?string, canEdit: bool}>,
+	 *   nextCursor: array{sharedAt: int, id: int}|null,
+	 *   unread?: array{count: int, cap: int},
 	 * }
 	 */
 	public function list(int $userId, array $accessCodes, int $limit, ?array $afterCursor = null): array
 	{
-		$empty = ['containers' => [], 'nextCursor' => null];
+		$empty = ['documents' => [], 'nextCursor' => null];
+		if (empty($afterCursor))
+		{
+			$empty['unread'] = ['count' => 0, 'cap' => SharedUnreadService::COUNT_CAP];
+		}
 
-		if ($userId <= 0)
+		// A portal admin sees every collection in full, so nothing is reachable "without
+		// collection access" - mirrors listSharedWithMeIds.
+		if ($userId <= 0 || PortalAdmin::isAdmin($userId))
 		{
 			return $empty;
 		}
 
-		// A portal admin sees every collection in full, so nothing is reachable "without
-		// collection access" — mirrors listSharedWithMeIds.
-		if (PortalAdmin::isCurrentUserAdmin())
+		$after = null;
+		if (!empty($afterCursor))
 		{
-			return $empty;
+			$after = self::readSharedCursor($afterCursor);
+			if ($after === null)
+			{
+				// Not a cursor this section hands out; the first page instead would repeat it.
+				return $empty;
+			}
 		}
 
 		$limit = max(1, min(self::MAX_LIMIT, $limit));
 
-		$codesPersonal = array_values(array_unique(array_filter(
-			$accessCodes,
-			static fn($code) => is_string($code) && $code !== '' && $code !== '*',
-		)));
+		$codesPersonal = DocumentAccessService::personalCodes($accessCodes);
 		if (empty($codesPersonal))
 		{
 			return $empty;
 		}
 
+		// Written before the section is first found empty: a later grant that comes without a push (to a
+		// department, a group) must find the mark behind it, not one written at the next load after it.
+		$seenAt = $this->unreadService->seenAt($userId);
 		$accessibleCollectionIds = $this->resolveAccessibleCollectionIds($accessCodes);
 
-		$cursor = $afterCursor;
+		// +1 lookahead tells "there is another page" without a second query.
+		$grants = $this->grantService->getPage($codesPersonal, $after, $limit + 1, $accessibleCollectionIds);
+		if (empty($grants))
+		{
+			return $empty;
+		}
+
 		$nextCursor = null;
-		$rootNodes = [];
-		$parentInSet = [];
-
-		for ($page = 0; $page < self::ROOT_SCAN_MAX_PAGES; $page++)
+		if (count($grants) > $limit)
 		{
-			$candidates = $this->fetchCandidatePage($codesPersonal, $accessibleCollectionIds, $limit, $cursor);
-
-			// nextCursor advances by the last CANDIDATE (not the last kept row), so rows dropped by
-			// the post-fetch access filter are never skipped; a full window means there may be more.
-			$pageCursor = null;
-			if (count($candidates) >= $limit)
-			{
-				$last = end($candidates);
-				$pageCursor = ['collectionId' => (int)$last['collectionId'], 'id' => (int)$last['id']];
-			}
-			$nextCursor = $pageCursor;
-
-			if (empty($candidates))
-			{
-				break;
-			}
-
-			$keptIds = $this->filterAccessible($candidates, $accessCodes, $userId);
-			if (!empty($keptIds))
-			{
-				$keptSet = array_flip($keptIds);
-				$keptNodes = array_values(array_filter(
-					$candidates,
-					static fn(array $row): bool => isset($keptSet[(int)$row['id']]),
-				));
-
-				$pageParents = $this->resolveParentsInSet($keptNodes, $accessibleCollectionIds, $accessCodes, $userId);
-
-				// The section page carries BRANCH ROOTS only; deeper levels are fetched per parent by
-				// listChildren, exactly as the collection tree fetches them via listByParent. Root-ness
-				// is a global property (parents are resolved against the whole table, not the current
-				// page), so a node dropped here can never turn out to be a root on a later page.
-				$pageRoots = array_values(array_filter(
-					$keptNodes,
-					static fn(array $row): bool => (int)$row['parentId'] <= 0 || !isset($pageParents[(int)$row['parentId']]),
-				));
-
-				if (!empty($pageRoots))
-				{
-					$rootNodes = $pageRoots;
-					$parentInSet = $pageParents;
-
-					break;
-				}
-			}
-
-			if ($pageCursor === null)
-			{
-				break;
-			}
-
-			$cursor = $pageCursor;
+			$grants = array_slice($grants, 0, $limit);
+			$last = end($grants);
+			$nextCursor = ['sharedAt' => $last['sharedAt'], 'id' => $last['documentId']];
 		}
 
-		if (empty($rootNodes))
+		$ids = array_column($grants, 'documentId');
+		$byId = [];
+		$result = DocumentTable::query()
+			->setSelect(['ID', 'COLLECTION_ID', 'TITLE', 'EMOJI', 'POSITION'])
+			->whereIn('ID', $ids)
+			->exec()
+		;
+		while ($row = $result->fetch())
 		{
-			return ['containers' => [], 'nextCursor' => $nextCursor];
+			$byId[(int)$row['ID']] = $row;
 		}
 
-		$rootIds = array_map(static fn(array $row): int => (int)$row['id'], $rootNodes);
-		$hasChildrenMap = $this->resolveHasChildren(
-			$rootIds,
+		$hasChildrenMap = $this->resolveHasChildren($ids, $codesPersonal, $accessibleCollectionIds);
+		$favoriteIds = $this->resolveFavoriteIds($userId, $ids);
+		$collectionOf = array_map(static fn(array $row): int => (int)$row['COLLECTION_ID'], $byId);
+		$notifyStates = $this->resolveNotifyStates($userId, $collectionOf);
+		$editable = $this->resolveEditableIds($userId, $accessCodes, $collectionOf);
+		$unreadIds = $this->unreadService->unreadAmong($userId, $grants, $seenAt);
+		$ownGrants = $this->grantRepository->getLatestOwnGrants($ids, $codesPersonal);
+		$sharers = $this->authorResolver->resolve(array_column($ownGrants, 'sharedBy'));
+
+		// Membership and order come from the grants; the read above only adds row data.
+		$documents = [];
+		foreach ($grants as $grant)
+		{
+			$id = $grant['documentId'];
+			$row = $byId[$id] ?? null;
+			if ($row === null)
+			{
+				continue;
+			}
+
+			$documents[] = $this->withRowState([
+				'id' => $id,
+				'collectionId' => (int)$row['COLLECTION_ID'],
+				// Anything above is either out of reach or a grant of its own, so never a parent here.
+				'parentId' => null,
+				'title' => (string)($row['TITLE'] ?? ''),
+				'emoji' => $row['EMOJI'] ?? null,
+				// Not used for ordering here; the row is drawn by the same code as a collection tree row.
+				'position' => (int)($row['POSITION'] ?? 0),
+				'hasChildren' => isset($hasChildrenMap[$id]),
+				'isFavorite' => isset($favoriteIds[$id]),
+				'sharedAt' => $grant['sharedAt'],
+				'isUnread' => isset($unreadIds[$id]),
+				'sharedBy' => $sharers[$ownGrants[$id]['sharedBy'] ?? 0]['name'] ?? null,
+			], $notifyStates, $editable);
+		}
+
+		$page = ['documents' => $documents, 'nextCursor' => $nextCursor];
+		if ($after === null)
+		{
+			$page['unread'] = [
+				'count' => $this->unreadService->count($userId, $codesPersonal, $accessibleCollectionIds, $seenAt),
+				'cap' => SharedUnreadService::COUNT_CAP,
+			];
+		}
+
+		return $page;
+	}
+
+	/**
+	 * What the sidebar draws of the section before it is opened: how many rows are new and whether there is
+	 * anything at all. Null when the reader has no such section.
+	 *
+	 * @param array<int, string> $accessCodes
+	 * @return array{unreadCount: int, unreadCountCap: int, sharedCount: ?int, sharedCountCap: int}|null
+	 * sharedCount is null when the reading stopped before telling whether the section is empty
+	 */
+	public function summarize(int $userId, array $accessCodes): ?array
+	{
+		if ($userId <= 0 || PortalAdmin::isAdmin($userId))
+		{
+			return null;
+		}
+
+		$summary = [
+			'unreadCount' => 0,
+			'unreadCountCap' => SharedUnreadService::COUNT_CAP,
+			'sharedCount' => 0,
+			// Only emptiness is told: one row is enough for it.
+			'sharedCountCap' => 1,
+		];
+		$codesPersonal = DocumentAccessService::personalCodes($accessCodes);
+		if (empty($codesPersonal))
+		{
+			return $summary;
+		}
+
+		// Before the emptiness check, for the same reason as in list().
+		$seenAt = $this->unreadService->seenAt($userId);
+		$accessibleCollectionIds = $this->resolveAccessibleCollectionIds($accessCodes);
+		// Read once for the emptiness check and every portion of the count.
+		$subtreeRoots = $this->grantService->readSubtreeRoots(
+			$codesPersonal,
+			SharedUnreadService::SCAN_LIMIT,
+			$accessibleCollectionIds,
+		);
+		$first = $this->grantService->getPageWithin(
+			$codesPersonal,
+			null,
+			1,
+			$accessibleCollectionIds,
+			self::SUMMARY_READ_LIMIT,
+			self::SUMMARY_FIRST_PORTION,
+			$subtreeRoots,
+		);
+		if ($first['rows'] === [])
+		{
+			if ($first['cut'])
+			{
+				$summary['sharedCount'] = null;
+			}
+
+			return $summary;
+		}
+
+		$summary['sharedCount'] = 1;
+		$summary['unreadCount'] = $this->unreadService->count(
+			$userId,
 			$codesPersonal,
 			$accessibleCollectionIds,
-			$accessCodes,
-			$userId,
+			$seenAt,
+			$subtreeRoots,
 		);
 
-		return [
-			'containers' => $this->groupIntoContainers(
-				$rootNodes,
-				$parentInSet,
-				$hasChildrenMap,
-				$this->resolveFavoriteIds($userId, $rootIds),
-			),
-			'nextCursor' => $nextCursor,
-		];
+		return $summary;
+	}
+
+	/**
+	 * New rows of the section, at most {@see SharedUnreadService::COUNT_CAP}. $firstMark is the mark a user
+	 * without one gets instead of now.
+	 *
+	 * @param array<int, string> $accessCodes
+	 */
+	public function countUnread(int $userId, array $accessCodes, ?DateTime $firstMark = null): int
+	{
+		$codesPersonal = DocumentAccessService::personalCodes($accessCodes);
+		if ($userId <= 0 || empty($codesPersonal) || PortalAdmin::isAdmin($userId))
+		{
+			return 0;
+		}
+
+		return $this->unreadService->count(
+			$userId,
+			$codesPersonal,
+			$this->resolveAccessibleCollectionIds($accessCodes),
+			$this->unreadService->seenAt($userId, $firstMark),
+		);
+	}
+
+	/**
+	 * Whether the document is a new row of the reader's section right now. Asked before an opening is
+	 * recorded, so that only an opening which takes a row out of the new ones is announced.
+	 *
+	 * @param array<int, string> $accessCodes
+	 */
+	public function isUnreadRow(int $userId, array $accessCodes, int $documentId): bool
+	{
+		$codesPersonal = DocumentAccessService::personalCodes($accessCodes);
+		if ($userId <= 0 || $documentId <= 0 || empty($codesPersonal) || PortalAdmin::isAdmin($userId))
+		{
+			return false;
+		}
+
+		// Most documents a reader opens have no grant of the reader's own, and then nothing else is read.
+		$grant = $this->grantRepository->getLatestOwnGrants([$documentId], $codesPersonal)[$documentId] ?? null;
+		if ($grant === null)
+		{
+			return false;
+		}
+
+		$seenAt = $this->unreadService->seenAt($userId);
+		$grants = [['documentId' => $documentId, 'sharedAt' => $grant['sharedAt']]];
+		if ($this->unreadService->unreadAmong($userId, $grants, $seenAt) === [])
+		{
+			return false;
+		}
+
+		$visible = $this->grantRepository->listVisibleDocumentIds(
+			[$documentId],
+			$codesPersonal,
+			$this->resolveAccessibleCollectionIds($accessCodes),
+		);
+
+		return isset($visible[$documentId]);
 	}
 
 	/**
@@ -183,12 +314,15 @@ final class AccessibleTreeService
 	 * endpoint cannot serve this section: it requires collection VIEW, which a document-grant
 	 * recipient by definition lacks. Ordering and cursor shape match the collection tree
 	 * (POSITION DESC, ID DESC / {position, id}) so both trees paginate identically, and access is
-	 * decided by the same batchGetEffectiveLevels formula as everywhere else.
+	 * decided inside the query, so a page is empty only at the end of the branch. Documents are the
+	 * branch cards of the collection tree ({@see BranchCardBuilder}) and carry `notify` as on the top level.
 	 *
 	 * @param array<int, string> $accessCodes
 	 * @param array{position: int, id: int}|null $afterCursor
 	 * @return array{
-	 *   documents: array<int, array{id: int, collectionId: int, parentId: int, title: string, position: int, hasChildren: bool}>,
+	 *   documents: array<int, array{id: int, collectionId: int, parentId: int, title: string, position: int,
+	 *     hasChildren: bool, childCount: int, changedAt: string, excerpt: string, author: ?array,
+	 *     isFavorite: bool, isArchived: bool, canEdit: bool}>,
 	 *   nextCursor: array{position: int, id: int}|null
 	 * }
 	 */
@@ -208,17 +342,14 @@ final class AccessibleTreeService
 			return $empty;
 		}
 
-		if (PortalAdmin::isCurrentUserAdmin())
+		if (PortalAdmin::isAdmin($userId))
 		{
 			return $empty;
 		}
 
 		$limit = max(1, min(self::MAX_LIMIT, $limit));
 
-		$codesPersonal = array_values(array_unique(array_filter(
-			$accessCodes,
-			static fn($code) => is_string($code) && $code !== '' && $code !== '*',
-		)));
+		$codesPersonal = DocumentAccessService::personalCodes($accessCodes);
 		if (empty($codesPersonal))
 		{
 			return $empty;
@@ -231,7 +362,7 @@ final class AccessibleTreeService
 			return $empty;
 		}
 
-		if (!$this->isNodeAccessible($parentId, $collectionId, $accessCodes, $userId))
+		if (!$this->isNodeAccessible($parentId, $collectionId, $codesPersonal, $accessibleCollectionIds))
 		{
 			return $empty;
 		}
@@ -244,65 +375,46 @@ final class AccessibleTreeService
 			$afterId = null;
 		}
 
-		$nextCursor = null;
-		$kept = [];
-
-		// A window can be emptied by the access filter, and an empty page would make the branch look
-		// childless while its cursor says otherwise. Same walk as list(), same bound.
-		for ($page = 0; $page < self::ROOT_SCAN_MAX_PAGES; $page++)
-		{
+		// Not via DocumentRepository::getDocumentMetaByParent(): it is ORM-cached, and a per-user rights
+		// condition would make its cache key personal. Its exclusions and order are mirrored here.
+		$query = $this->childrenQuery($collectionId, $parentId, $codesPersonal, $accessibleCollectionIds)
+			->setSelect([
+				'ID', 'COLLECTION_ID', 'PARENT_ID', 'TITLE', 'EMOJI', 'POSITION',
+				'CREATED_BY', 'UPDATED_AT', 'CONTENT_UPDATED_AT', 'IS_ARCHIVED',
+			])
+			->addOrder('POSITION', 'DESC')
+			->addOrder('ID', 'DESC')
 			// +1 lookahead tells "there is another page" without a second COUNT query.
-			$rows = $this->documentRepository->getDocumentMetaByParent(
-				$collectionId,
-				$parentId,
-				$limit + 1,
-				$afterPosition,
-				$afterId,
+			->setLimit($limit + 1)
+		;
+
+		if ($afterPosition !== null && $afterId !== null)
+		{
+			$query->where(
+				Query::filter()->logic('or')
+					->where('POSITION', '<', $afterPosition)
+					->where(
+						Query::filter()
+							->where('POSITION', $afterPosition)
+							->where('ID', '<', $afterId)
+					)
 			);
-			if (empty($rows))
-			{
-				$nextCursor = null;
+		}
 
-				break;
-			}
+		$rows = $query->fetchAll();
+		$pageRows = array_slice($rows, 0, $limit);
 
-			$candidates = array_slice($rows, 0, $limit);
-			$nextCursor = null;
-			if (count($rows) > $limit)
-			{
-				// The cursor advances by the last CANDIDATE (not the last kept row), so rows dropped
-				// by the access filter below are never skipped on the next page.
-				$last = end($candidates);
-				$nextCursor = ['position' => (int)$last->getPosition(), 'id' => (int)$last->getId()];
-			}
+		$nextCursor = null;
+		if (count($rows) > $limit)
+		{
+			$last = end($pageRows);
+			$nextCursor = ['position' => (int)$last['POSITION'], 'id' => (int)$last['ID']];
+		}
 
-			$docs = array_map(
-				static fn($document): array => [
-					'id' => (int)$document->getId(),
-					'collectionId' => $collectionId,
-				],
-				$candidates,
-			);
-			$levels = DocumentAccessService::batchGetEffectiveLevels($docs, $accessCodes, $userId);
-
-			foreach ($candidates as $document)
-			{
-				$id = (int)$document->getId();
-				if (($levels[$id] ?? DocumentAccessService::LEVEL_NONE) < DocumentAccessService::LEVEL_VIEW)
-				{
-					continue;
-				}
-
-				$kept[$id] = $document;
-			}
-
-			if (!empty($kept) || $nextCursor === null)
-			{
-				break;
-			}
-
-			$afterPosition = $nextCursor['position'];
-			$afterId = $nextCursor['id'];
+		$kept = [];
+		foreach ($pageRows as $row)
+		{
+			$kept[(int)$row['ID']] = $row;
 		}
 
 		if (empty($kept))
@@ -310,31 +422,240 @@ final class AccessibleTreeService
 			return ['documents' => [], 'nextCursor' => $nextCursor];
 		}
 
-		$hasChildrenMap = $this->resolveHasChildren(
-			array_keys($kept),
-			$codesPersonal,
-			$accessibleCollectionIds,
-			$accessCodes,
-			$userId,
+		$ids = array_keys($kept);
+		// Counted under the same rights the page itself was read with, as the counter of the open
+		// document is (NodeContextResolver): a child the reader may not open is not announced.
+		$childCountMap = $this->documentRepository->getLiveChildCountMap(
+			[$collectionId],
+			$ids,
+			DocumentAccessService::buildListVisibilityFilter(
+				'ID',
+				'COLLECTION_ID',
+				$codesPersonal,
+				$accessibleCollectionIds,
+			),
+		);
+		$authors = $this->authorResolver->resolve(array_column($kept, 'CREATED_BY'));
+		$cards = $this->cardBuilder->build(
+			array_values($kept),
+			$authors,
+			$childCountMap,
+			array_keys($this->resolveFavoriteIds($userId, $ids)),
 		);
 
-		$favoriteIds = $this->resolveFavoriteIds($userId, array_keys($kept));
-
+		$collectionOf = array_fill_keys($ids, $collectionId);
+		$notifyStates = $this->resolveNotifyStates($userId, $collectionOf);
+		$editable = $this->resolveEditableIds($userId, $accessCodes, $collectionOf);
 		$documents = [];
-		foreach ($kept as $id => $document)
+		foreach ($cards as $card)
 		{
-			$documents[] = [
-				'id' => $id,
-				'collectionId' => $collectionId,
-				'parentId' => $parentId,
-				'title' => (string)$document->getTitle(),
-				'position' => (int)$document->getPosition(),
-				'hasChildren' => isset($hasChildrenMap[$id]),
-				'isFavorite' => isset($favoriteIds[$id]),
-			];
+			$documents[] = $this->withRowState($card, $notifyStates, $editable);
 		}
 
 		return ['documents' => $documents, 'nextCursor' => $nextCursor];
+	}
+
+	/**
+	 * The remembered open branches of the section restored in one call: the first page of each, read
+	 * under the rights of the section ({@see listChildren()}). Whether a branch hangs under a row on screen
+	 * is the client's to tell - it holds the rows.
+	 *
+	 * A document the reader no longer reaches through the section is gone: deleted, archived, in the bin,
+	 * no grant left, or a base the reader now holds as a whole. Branches that do not fit into the budget of
+	 * the answer are put off in the order asked, to be read by the next call.
+	 *
+	 * @param array<int, string> $accessCodes
+	 * @param int[] $documentIds
+	 * @return array{
+	 *   branches: array<string, array{documents: array, nextCursor: array{position: int, id: int}|null}>,
+	 *   gone: int[],
+	 *   deferred: array<int, array{collectionId: int, parentId: int}>,
+	 * } branches by the key of the section namespace, "shared:<collectionId>:<parentId>"
+	 */
+	public function listBranches(int $userId, array $accessCodes, array $documentIds): array
+	{
+		$empty = ['branches' => [], 'gone' => [], 'deferred' => []];
+		$ids = [];
+		foreach ($documentIds as $documentId)
+		{
+			$documentId = (int)$documentId;
+			if ($documentId > 0)
+			{
+				$ids[$documentId] = true;
+			}
+		}
+		if ($userId <= 0 || $ids === [] || PortalAdmin::isAdmin($userId))
+		{
+			return $empty;
+		}
+		$ids = array_keys($ids);
+
+		$codesPersonal = DocumentAccessService::personalCodes($accessCodes);
+		if (empty($codesPersonal))
+		{
+			return ['branches' => [], 'gone' => $ids, 'deferred' => []];
+		}
+
+		$accessibleCollectionIds = $this->resolveAccessibleCollectionIds($accessCodes);
+		$anchorQuery = DocumentTable::query()
+			->setSelect(['ID', 'COLLECTION_ID'])
+			->whereIn('ID', $ids)
+		;
+		SharedSectionVisibility::apply(
+			$anchorQuery,
+			$anchorQuery->getInitAlias(),
+			$codesPersonal,
+			$accessibleCollectionIds,
+		);
+		$collectionOf = [];
+		foreach ($anchorQuery->fetchAll() as $row)
+		{
+			$collectionOf[(int)$row['ID']] = (int)$row['COLLECTION_ID'];
+		}
+
+		$parents = [];
+		$gone = [];
+		foreach ($ids as $id)
+		{
+			if (isset($collectionOf[$id]))
+			{
+				$parents[] = [$collectionOf[$id], $id];
+			}
+			else
+			{
+				$gone[] = $id;
+			}
+		}
+		if ($parents === [])
+		{
+			return ['branches' => [], 'gone' => $gone, 'deferred' => []];
+		}
+
+		// Every base read here is one an anchor above passed the whole predicate in: alive and not held as a
+		// whole. Only the rights are left to check row by row.
+		$read = $this->documentRepository->getFirstPagesByParents(
+			$parents,
+			self::BRANCH_PAGE + 1,
+			DocumentRepository::BRANCH_SCAN_CAP,
+			SharedSectionVisibility::grants(DocumentTable::query()->getInitAlias(), $codesPersonal),
+		);
+
+		$pages = [];
+		$deferred = [];
+		$budget = self::BRANCHES_ROW_BUDGET;
+		foreach ($parents as [$collectionId, $parentId])
+		{
+			$rows = $read['rows'][DocumentRepository::branchKey($collectionId, $parentId)] ?? [];
+			$size = min(count($rows), self::BRANCH_PAGE);
+			// Once one branch is put off, so is everything after it: the answer keeps the order asked.
+			if ($deferred !== [] || ($size > $budget && $pages !== []))
+			{
+				$deferred[] = ['collectionId' => $collectionId, 'parentId' => $parentId];
+
+				continue;
+			}
+			$pages[] = [$collectionId, $parentId, $rows];
+			$budget -= $size;
+		}
+
+		return [
+			'branches' => $this->buildBranchPages(
+				$userId,
+				$accessCodes,
+				$codesPersonal,
+				$accessibleCollectionIds,
+				$pages,
+			),
+			'gone' => $gone,
+			'deferred' => $deferred,
+		];
+	}
+
+	/**
+	 * Cards of several branches at once, as listChildren() draws one: the nested count under the rights the
+	 * branch was read with, a count per base, and one read for the authors, the stars, the bells and the
+	 * right to edit.
+	 *
+	 * @param array<int, string> $accessCodes
+	 * @param string[] $codesPersonal
+	 * @param int[] $accessibleCollectionIds
+	 * @param array<int, array{0: int, 1: int, 2: list<array<string, mixed>>}> $pages rows with the lookahead one
+	 * @return array<string, array{documents: array, nextCursor: array{position: int, id: int}|null}>
+	 */
+	private function buildBranchPages(
+		int $userId,
+		array $accessCodes,
+		array $codesPersonal,
+		array $accessibleCollectionIds,
+		array $pages,
+	): array
+	{
+		$shown = [];
+		$idsByBase = [];
+		$collectionOf = [];
+		foreach ($pages as [$collectionId, $parentId, $rows])
+		{
+			$pageRows = array_slice($rows, 0, self::BRANCH_PAGE);
+			$shown[] = [$collectionId, $parentId, $pageRows, count($rows) > self::BRANCH_PAGE];
+			foreach ($pageRows as $row)
+			{
+				$idsByBase[$collectionId][] = (int)$row['ID'];
+				$collectionOf[(int)$row['ID']] = $collectionId;
+			}
+		}
+
+		$childCountMap = [];
+		$visibility = DocumentAccessService::buildListVisibilityFilter(
+			'ID',
+			'COLLECTION_ID',
+			$codesPersonal,
+			$accessibleCollectionIds,
+		);
+		foreach ($idsByBase as $collectionId => $baseIds)
+		{
+			foreach (array_chunk($baseIds, self::COUNT_CHUNK) as $chunk)
+			{
+				$childCountMap += $this->documentRepository->getLiveChildCountMap(
+					[$collectionId],
+					$chunk,
+					clone $visibility,
+				);
+			}
+		}
+
+		$allRows = $shown === [] ? [] : array_merge(...array_map(static fn(array $page): array => $page[2], $shown));
+		$ids = array_keys($collectionOf);
+		$authors = $this->authorResolver->resolve(array_column($allRows, 'CREATED_BY'));
+		$favoriteIds = array_keys($this->resolveFavoriteIds($userId, $ids));
+		$notifyStates = $this->resolveNotifyStates($userId, $collectionOf);
+		$editable = $this->resolveEditableIds($userId, $accessCodes, $collectionOf);
+
+		$branches = [];
+		foreach ($shown as [$collectionId, $parentId, $pageRows, $hasNext])
+		{
+			$documents = [];
+			foreach ($this->cardBuilder->build($pageRows, $authors, $childCountMap, $favoriteIds) as $card)
+			{
+				$documents[] = $this->withRowState($card, $notifyStates, $editable);
+			}
+			$last = end($pageRows);
+			$branches[self::branchKey($collectionId, $parentId)] = [
+				'documents' => $documents,
+				'nextCursor' => ($hasNext && $last !== false)
+					? ['position' => (int)$last['POSITION'], 'id' => (int)$last['ID']]
+					: null,
+			];
+		}
+
+		return $branches;
+	}
+
+	/**
+	 * The key of a branch in the section namespace of the sidebar store.
+	 */
+	public static function branchKey(int $collectionId, int $parentId): string
+	{
+		return 'shared:' . $collectionId . ':' . $parentId;
 	}
 
 	/**
@@ -352,15 +673,12 @@ final class AccessibleTreeService
 	 */
 	public function hasAccessibleChildren(array $documentIds, array $accessCodes, int $userId): array
 	{
-		if ($userId <= 0 || empty($documentIds))
+		if ($userId <= 0 || empty($documentIds) || PortalAdmin::isAdmin($userId))
 		{
 			return [];
 		}
 
-		$codesPersonal = array_values(array_unique(array_filter(
-			$accessCodes,
-			static fn($code) => is_string($code) && $code !== '' && $code !== '*',
-		)));
+		$codesPersonal = DocumentAccessService::personalCodes($accessCodes);
 		if (empty($codesPersonal))
 		{
 			return [];
@@ -370,8 +688,6 @@ final class AccessibleTreeService
 			$documentIds,
 			$codesPersonal,
 			$this->resolveAccessibleCollectionIds($accessCodes),
-			$accessCodes,
-			$userId,
 		);
 	}
 
@@ -379,24 +695,25 @@ final class AccessibleTreeService
 	 * Is this document reachable in the accessible-tree sense: alive, in the given collection and
 	 * granted VIEW+ through the shared document-access formula.
 	 *
-	 * @param array<int, string> $accessCodes
+	 * @param string[] $codesPersonal
+	 * @param int[] $accessibleCollectionIds
 	 */
-	private function isNodeAccessible(int $documentId, int $collectionId, array $accessCodes, int $userId): bool
+	private function isNodeAccessible(
+		int $documentId,
+		int $collectionId,
+		array $codesPersonal,
+		array $accessibleCollectionIds,
+	): bool
 	{
-		$rows = $this->documentRepository->getByIds([$documentId], ['ID', 'COLLECTION_ID', 'IS_ARCHIVED']);
-		$row = $rows[$documentId] ?? null;
-		if ($row === null || ($row['IS_ARCHIVED'] ?? 'N') === 'Y' || (int)$row['COLLECTION_ID'] !== $collectionId)
-		{
-			return false;
-		}
+		$query = DocumentTable::query()
+			->setSelect(['ID'])
+			->where('ID', $documentId)
+			->where('COLLECTION_ID', $collectionId)
+			->setLimit(1)
+		;
+		SharedSectionVisibility::apply($query, $query->getInitAlias(), $codesPersonal, $accessibleCollectionIds);
 
-		$levels = DocumentAccessService::batchGetEffectiveLevels(
-			[['id' => $documentId, 'collectionId' => $collectionId]],
-			$accessCodes,
-			$userId,
-		);
-
-		return ($levels[$documentId] ?? DocumentAccessService::LEVEL_NONE) >= DocumentAccessService::LEVEL_VIEW;
+		return $query->fetch() !== false;
 	}
 
 	/**
@@ -419,238 +736,108 @@ final class AccessibleTreeService
 	}
 
 	/**
-	 * Candidate page: documents the user holds SOME ACL row on, living in a collection they
-	 * cannot VIEW, non-archived, not in the recycle bin. Keyset over (COLLECTION_ID ASC, ID DESC).
-	 * This narrows the set only — the effective grant level is decided by batchGetEffectiveLevels
-	 * afterwards, so the bare "has a row" membership test here is intentional, not the ALG-01/02
-	 * formula.
+	 * Cursor of the section page as it comes back from the client: a date in seconds and a document id.
 	 *
-	 * The grant test is an uncorrelated IN-subquery over IX_NOTE_DOC_ACCESS_SUBJECT
-	 * (SUBJECT_CODE, DOCUMENT_ID, LEVEL): the engine materialises it once, and unlike a JOIN it
-	 * cannot multiply a document that carries several matching grants.
+	 * @return array{sharedAt: int, id: int}|null null when it is not one
+	 */
+	public static function readSharedCursor(array $cursor): ?array
+	{
+		// No grant is dated past what both engines store, so a later date was not handed out here.
+		$sharedAt = filter_var($cursor['sharedAt'] ?? null, FILTER_VALIDATE_INT, ['options' => [
+			'min_range' => 0,
+			'max_range' => SharedSectionGrantRepository::MAX_CURSOR_TIMESTAMP,
+		]]);
+		$id = filter_var($cursor['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		if ($sharedAt === false || $id === false)
+		{
+			return null;
+		}
+
+		return ['sharedAt' => $sharedAt, 'id' => $id];
+	}
+
+	/**
+	 * Visible children of one parent: the head of IX_NOTE_DOC_BRANCH (COLLECTION_ID, PARENT_ID,
+	 * IS_ARCHIVED, POSITION, ID), rights checked per row inside the query.
 	 *
 	 * @param string[] $codesPersonal
 	 * @param int[] $accessibleCollectionIds
-	 * @param array{collectionId: int, id: int}|null $afterCursor
-	 * @return array<int, array{id: int, collectionId: int, parentId: int, title: string, position: int}>
 	 */
-	private function fetchCandidatePage(
+	private function childrenQuery(
+		int $collectionId,
+		int $parentId,
 		array $codesPersonal,
 		array $accessibleCollectionIds,
-		int $limit,
-		?array $afterCursor,
-	): array
+	): Query
 	{
-		$grantedDocuments = DocumentAccessTable::query()
-			->setSelect(['DOCUMENT_ID'])
-			->whereIn('SUBJECT_CODE', $codesPersonal)
-		;
-
 		$query = DocumentTable::query()
-			->setSelect(['ID', 'COLLECTION_ID', 'PARENT_ID', 'TITLE', 'POSITION'])
-			->where('IS_ARCHIVED', 'N')
-			->whereIn('ID', $grantedDocuments)
-			->addOrder('COLLECTION_ID', 'ASC')
-			->addOrder('ID', 'DESC')
-			->setLimit($limit)
+			->where('COLLECTION_ID', $collectionId)
+			->where('PARENT_ID', $parentId)
 		;
-		(new RecycleBinFilter())->applyExclusion($query);
+		SharedSectionVisibility::apply($query, $query->getInitAlias(), $codesPersonal, $accessibleCollectionIds);
 
-		if (!empty($accessibleCollectionIds))
-		{
-			$query->whereNotIn('COLLECTION_ID', $accessibleCollectionIds);
-		}
-
-		$afterCollectionId = isset($afterCursor['collectionId']) ? (int)$afterCursor['collectionId'] : 0;
-		$afterId = isset($afterCursor['id']) ? (int)$afterCursor['id'] : 0;
-		if ($afterCollectionId > 0 && $afterId > 0)
-		{
-			$query->where(
-				Query::filter()->logic('or')
-					->where('COLLECTION_ID', '>', $afterCollectionId)
-					->where(
-						Query::filter()
-							->where('COLLECTION_ID', $afterCollectionId)
-							->where('ID', '<', $afterId)
-					)
-			);
-		}
-
-		$rows = [];
-		$result = $query->exec();
-		while ($row = $result->fetch())
-		{
-			$rows[] = [
-				'id' => (int)$row['ID'],
-				'collectionId' => (int)$row['COLLECTION_ID'],
-				'parentId' => isset($row['PARENT_ID']) ? (int)$row['PARENT_ID'] : 0,
-				'title' => (string)($row['TITLE'] ?? ''),
-				'position' => (int)($row['POSITION'] ?? 0),
-			];
-		}
-
-		return $rows;
+		return $query;
 	}
 
 	/**
-	 * @param array<int, array{id: int, collectionId: int}> $candidates
-	 * @param array<int, string> $accessCodes
-	 * @return int[]
-	 */
-	private function filterAccessible(array $candidates, array $accessCodes, int $userId): array
-	{
-		$docs = array_map(
-			static fn(array $row): array => ['id' => (int)$row['id'], 'collectionId' => (int)$row['collectionId']],
-			$candidates,
-		);
-		$levels = DocumentAccessService::batchGetEffectiveLevels($docs, $accessCodes, $userId);
-
-		$kept = [];
-		foreach ($candidates as $row)
-		{
-			$id = (int)$row['id'];
-			if (($levels[$id] ?? DocumentAccessService::LEVEL_NONE) >= DocumentAccessService::LEVEL_VIEW)
-			{
-				$kept[] = $id;
-			}
-		}
-
-		return $kept;
-	}
-
-	/**
-	 * Which of the kept nodes' parents are themselves in the accessible-without-collection set.
-	 * A parent qualifies only under the same rule as its children (non-archived, collection not
-	 * viewable, doc-grant VIEW+); otherwise the child's branch is truncated (parentId=null) so an
-	 * inaccessible ancestor is never revealed.
+	 * Marks the nodes that own at least one visible direct child: the children query of each parent
+	 * with LIMIT 1, all parents in one UNION ALL. Exact, as the query admits only visible children - the
+	 * chevron promises what listChildren() opens, archived and trashed children excluded.
 	 *
-	 * @param array<int, array{parentId: int}> $keptNodes
-	 * @param int[] $accessibleCollectionIds
-	 * @param array<int, string> $accessCodes
-	 * @return array<int, true> set of parent ids that are in the accessible set
-	 */
-	private function resolveParentsInSet(
-		array $keptNodes,
-		array $accessibleCollectionIds,
-		array $accessCodes,
-		int $userId,
-	): array
-	{
-		$parentIds = [];
-		foreach ($keptNodes as $node)
-		{
-			$pid = (int)$node['parentId'];
-			if ($pid > 0)
-			{
-				$parentIds[$pid] = true;
-			}
-		}
-		if (empty($parentIds))
-		{
-			return [];
-		}
-
-		$rows = $this->documentRepository->getByIds(
-			array_keys($parentIds),
-			['ID', 'COLLECTION_ID', 'IS_ARCHIVED'],
-		);
-
-		$accessibleSet = array_flip($accessibleCollectionIds);
-		$docs = [];
-		foreach ($rows as $id => $row)
-		{
-			if (($row['IS_ARCHIVED'] ?? 'N') === 'Y')
-			{
-				continue;
-			}
-			$cid = (int)$row['COLLECTION_ID'];
-			if (isset($accessibleSet[$cid]))
-			{
-				continue;
-			}
-			$docs[] = ['id' => (int)$id, 'collectionId' => $cid];
-		}
-		if (empty($docs))
-		{
-			return [];
-		}
-
-		$levels = DocumentAccessService::batchGetEffectiveLevels($docs, $accessCodes, $userId);
-		$inSet = [];
-		foreach ($docs as $doc)
-		{
-			if (($levels[$doc['id']] ?? DocumentAccessService::LEVEL_NONE) >= DocumentAccessService::LEVEL_VIEW)
-			{
-				$inSet[$doc['id']] = true;
-			}
-		}
-
-		return $inSet;
-	}
-
-	/**
-	 * Marks kept nodes that own at least one accessible direct child (something to expand). The
-	 * child may only surface on a later page, so this is a hint, not the child payload itself.
-	 *
-	 * @param int[] $keptIds
+	 * @param int[] $documentIds
 	 * @param string[] $codesPersonal
 	 * @param int[] $accessibleCollectionIds
-	 * @param array<int, string> $accessCodes
 	 * @return array<int, true> set of parent ids that have an accessible child
 	 */
 	private function resolveHasChildren(
-		array $keptIds,
+		array $documentIds,
 		array $codesPersonal,
 		array $accessibleCollectionIds,
-		array $accessCodes,
-		int $userId,
 	): array
 	{
-		$remaining = array_flip(array_map(static fn($id): int => (int)$id, $keptIds));
-		if (empty($remaining) || empty($codesPersonal))
+		$documentIds = array_values(array_unique(array_filter(
+			array_map('intval', $documentIds),
+			static fn(int $id): bool => $id > 0,
+		)));
+		if (empty($documentIds) || empty($codesPersonal))
 		{
 			return [];
 		}
 
-		// One visible child answers a parent for good, so the walk proceeds in bounded pages over
-		// (PARENT_ID ASC, ID DESC) and re-issues the query against the parents still unanswered.
-		// A wide granted branch therefore costs one page, not one row per child: as soon as its
-		// first visible child is found, the parent leaves the filter and the rest is never read.
-		$hasChildren = [];
-		$afterParentId = 0;
-		$afterId = 0;
-		$pages = 0;
-		while (!empty($remaining) && $pages < self::HAS_CHILDREN_MAX_PAGES)
+		// The base of every parent, so each branch runs on the head of the branch index.
+		$parents = DocumentTable::query()
+			->setSelect(['ID', 'COLLECTION_ID'])
+			->whereIn('ID', $documentIds)
+			->fetchAll()
+		;
+
+		$wholeCollections = array_flip($accessibleCollectionIds);
+		$branches = [];
+		foreach ($parents as $parent)
 		{
-			$pages++;
-			$page = $this->fetchChildProbePage(
-				array_keys($remaining),
-				$codesPersonal,
-				$accessibleCollectionIds,
-				$afterParentId,
-				$afterId,
-			);
-			if (empty($page))
+			$collectionId = (int)$parent['COLLECTION_ID'];
+			if (isset($wholeCollections[$collectionId]))
 			{
-				break;
+				continue;
 			}
 
-			$last = end($page);
-			$afterParentId = $last['parentId'];
-			$afterId = $last['id'];
+			$branches[] = $this
+				->childrenQuery($collectionId, (int)$parent['ID'], $codesPersonal, $accessibleCollectionIds)
+				->setSelect(['PARENT_ID'])
+				->setLimit(1)
+				->getQuery()
+			;
+		}
 
-			$batch = [];
-			$parentByChild = [];
-			foreach ($page as $row)
+		$hasChildren = [];
+		$connection = Application::getConnection();
+		foreach (array_chunk($branches, self::PROBE_CHUNK) as $chunk)
+		{
+			$sql = count($chunk) === 1 ? $chunk[0] : '(' . implode(') UNION ALL (', $chunk) . ')';
+			$result = $connection->query($sql);
+			while ($row = $result->fetch())
 			{
-				$batch[] = ['id' => $row['id'], 'collectionId' => $row['collectionId']];
-				$parentByChild[$row['id']] = $row['parentId'];
-			}
-
-			foreach ($this->probeVisibleParents($batch, $parentByChild, $accessCodes, $userId) as $answered => $unused)
-			{
-				$hasChildren[$answered] = true;
-				unset($remaining[$answered]);
+				$hasChildren[(int)array_change_key_case($row, CASE_UPPER)['PARENT_ID']] = true;
 			}
 		}
 
@@ -658,152 +845,71 @@ final class AccessibleTreeService
 	}
 
 	/**
-	 * One keyset page of candidate children for the hasChildren probe. Only documents carrying an
-	 * ACL row for this user's codes can ever be visible here (their collection is closed to them),
-	 * so the scan is narrowed by the same granted-ids subquery the candidate page uses. Archive and
-	 * recycle bin are excluded exactly as in the collection tree — a parent whose only children are
-	 * trashed must not offer a disclosure chevron.
+	 * Bell states of the page in one CoverageResolver call, so a row comes with its bell and the client
+	 * never asks for it on its own. Nothing while notifications are off on the portal.
 	 *
-	 * @param int[] $parentIds
-	 * @param string[] $codesPersonal
-	 * @param int[] $accessibleCollectionIds
-	 * @return array<int, array{id: int, parentId: int, collectionId: int}>
+	 * @param array<int, int> $items documentId => collectionId
+	 * @return array<int, array<string, mixed>>
 	 */
-	private function fetchChildProbePage(
-		array $parentIds,
-		array $codesPersonal,
-		array $accessibleCollectionIds,
-		int $afterParentId,
-		int $afterId,
-	): array
+	private function resolveNotifyStates(int $userId, array $items): array
 	{
-		$grantedDocuments = DocumentAccessTable::query()
-			->setSelect(['DOCUMENT_ID'])
-			->whereIn('SUBJECT_CODE', $codesPersonal)
-		;
-
-		$query = DocumentTable::query()
-			->setSelect(['ID', 'COLLECTION_ID', 'PARENT_ID'])
-			->whereIn('PARENT_ID', $parentIds)
-			->whereIn('ID', $grantedDocuments)
-			->where('IS_ARCHIVED', 'N')
-			->addOrder('PARENT_ID', 'ASC')
-			->addOrder('ID', 'DESC')
-			->setLimit(max(1, $this->probePageSize))
-		;
-		(new RecycleBinFilter())->applyExclusion($query);
-
-		if (!empty($accessibleCollectionIds))
-		{
-			$query->whereNotIn('COLLECTION_ID', $accessibleCollectionIds);
-		}
-
-		// Keyset over the same (PARENT_ID, ID) order, so a parent whose children span several pages
-		// is resumed instead of restarted.
-		if ($afterParentId > 0 && $afterId > 0)
-		{
-			$query->where(
-				Query::filter()->logic('or')
-					->where('PARENT_ID', '>', $afterParentId)
-					->where(
-						Query::filter()
-							->where('PARENT_ID', $afterParentId)
-							->where('ID', '<', $afterId)
-					)
-			);
-		}
-
-		$rows = [];
-		$result = $query->exec();
-		while ($row = $result->fetch())
-		{
-			$rows[] = [
-				'id' => (int)$row['ID'],
-				'parentId' => (int)$row['PARENT_ID'],
-				'collectionId' => (int)$row['COLLECTION_ID'],
-			];
-		}
-
-		return $rows;
-	}
-
-	/**
-	 * @param array<int, array{id: int, collectionId: int}> $batch
-	 * @param array<int, int> $parentByChild
-	 * @param array<int, string> $accessCodes
-	 * @return array<int, true> parent ids that own at least one visible child in this batch
-	 */
-	private function probeVisibleParents(array $batch, array $parentByChild, array $accessCodes, int $userId): array
-	{
-		if (empty($batch))
+		if (empty($items) || !Feature::isEnabled(DocumentNotifications::class))
 		{
 			return [];
 		}
 
-		$levels = DocumentAccessService::batchGetEffectiveLevels($batch, $accessCodes, $userId);
-		$answered = [];
-		foreach ($batch as $doc)
-		{
-			$childId = (int)$doc['id'];
-			if (($levels[$childId] ?? DocumentAccessService::LEVEL_NONE) >= DocumentAccessService::LEVEL_VIEW)
-			{
-				$answered[$parentByChild[$childId]] = true;
-			}
-		}
-
-		return $answered;
+		return $this->coverageResolver->resolve($userId, $items);
 	}
 
 	/**
-	 * @param array<int, array{id: int, collectionId: int, parentId: int, title: string, position: int}> $keptNodes
-	 * @param array<int, true> $parentInSet
-	 * @param array<int, true> $hasChildrenMap
-	 * @param array<int, true> $favoriteIds
-	 * @return array<int, array{collectionId: int, title: string, nodes: array<int, array{id: int, parentId: int|null, title: string, position: int, hasChildren: bool, isFavorite: bool}>}>
+	 * The bell of a row and whether the reader may edit it - the rename field of the row needs the second.
+	 *
+	 * @param array<string, mixed> $document
+	 * @param array<int, array<string, mixed>> $notifyStates
+	 * @param array<int, true> $editable
+	 * @return array<string, mixed>
 	 */
-	private function groupIntoContainers(
-		array $keptNodes,
-		array $parentInSet,
-		array $hasChildrenMap,
-		array $favoriteIds,
-	): array
+	private function withRowState(array $document, array $notifyStates, array $editable): array
 	{
-		$collectionIds = [];
-		foreach ($keptNodes as $node)
+		if (isset($notifyStates[$document['id']]))
 		{
-			$collectionIds[(int)$node['collectionId']] = true;
+			$document['notify'] = $notifyStates[$document['id']];
 		}
-		$titles = $this->resolveCollectionTitles(array_keys($collectionIds));
+		$document['canEdit'] = isset($editable[$document['id']]);
 
-		// Insertion order follows the (COLLECTION_ID ASC) page order, so container order is stable.
-		$byCollection = [];
-		foreach ($keptNodes as $node)
+		return $document;
+	}
+
+	/**
+	 * Rows the reader may edit, in one batch read of the effective levels.
+	 *
+	 * @param array<int, string> $accessCodes
+	 * @param array<int, int> $items documentId => collectionId
+	 * @return array<int, true>
+	 */
+	private function resolveEditableIds(int $userId, array $accessCodes, array $items): array
+	{
+		if ($items === [])
 		{
-			$cid = (int)$node['collectionId'];
-			$id = (int)$node['id'];
-			$parentId = (int)$node['parentId'];
-			$byCollection[$cid][] = [
-				'id' => $id,
-				'parentId' => ($parentId > 0 && isset($parentInSet[$parentId])) ? $parentId : null,
-				'title' => (string)$node['title'],
-				// Same POSITION the collection tree sorts by, so both trees order branches alike.
-				'position' => (int)($node['position'] ?? 0),
-				'hasChildren' => isset($hasChildrenMap[$id]),
-				'isFavorite' => isset($favoriteIds[$id]),
-			];
+			return [];
 		}
 
-		$containers = [];
-		foreach ($byCollection as $cid => $nodes)
+		$documents = [];
+		foreach ($items as $id => $collectionId)
 		{
-			$containers[] = [
-				'collectionId' => (int)$cid,
-				'title' => (string)($titles[$cid] ?? ''),
-				'nodes' => $nodes,
-			];
+			$documents[] = ['id' => (int)$id, 'collectionId' => (int)$collectionId];
 		}
 
-		return $containers;
+		$editable = [];
+		foreach (DocumentAccessService::batchGetEffectiveLevels($documents, $accessCodes, $userId) as $id => $level)
+		{
+			if ((int)$level >= DocumentAccessService::LEVEL_EDIT)
+			{
+				$editable[(int)$id] = true;
+			}
+		}
+
+		return $editable;
 	}
 
 	/**
@@ -819,33 +925,5 @@ final class AccessibleTreeService
 			FavoriteTable::ENTITY_TYPE_DOCUMENT,
 			$documentIds,
 		));
-	}
-
-	/**
-	 * @param int[] $ids
-	 * @return array<int, string>
-	 */
-	private function resolveCollectionTitles(array $ids): array
-	{
-		$ids = array_values(array_filter($ids, static fn(int $id): bool => $id > 0));
-		if ($ids === [])
-		{
-			return [];
-		}
-
-		$rows = CollectionTable::query()
-			->setSelect(['ID', 'NAME'])
-			->whereIn('ID', $ids)
-			->setCacheTtl(60)
-			->exec()
-		;
-
-		$out = [];
-		while ($row = $rows->fetch())
-		{
-			$out[(int)$row['ID']] = (string)($row['NAME'] ?? '');
-		}
-
-		return $out;
 	}
 }

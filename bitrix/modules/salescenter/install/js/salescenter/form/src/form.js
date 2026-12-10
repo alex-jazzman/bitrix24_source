@@ -1,6 +1,10 @@
-import {Tag, Text} from 'main.core';
+import {Tag, Text, Event} from 'main.core';
 import {Type} from 'main.core';
 import "ui.forms";
+import 'ui.design-tokens.air';
+import './form.css';
+
+let fieldTitleCounter = 0;
 
 export class Form
 {
@@ -134,7 +138,19 @@ export class Form
 		let title = '';
 		if (field.title)
 		{
-			title = Tag.render`<div class="${this.classes.get('controlTitle')} ${field.required ? this.classes.get('controlRequired') : ''}">${Text.encode(field.title)}</div>`;
+			const titleId = `${this.id}-field-title-${++fieldTitleCounter}`;
+			const requiredClass = field.required ? this.classes.get('controlRequired') : '';
+			const titleClass = `${this.classes.get('controlTitle')} ${requiredClass}`;
+			title = Tag.render`<div id="${titleId}" class="${titleClass}">${Text.encode(field.title)}</div>`;
+			if (
+				Type.isElementNode(field.input)
+				&& field.input.matches(
+					'input:not([type="checkbox"]):not([type="file"]):not([type="hidden"]), select, textarea'
+				)
+			)
+			{
+				field.input.setAttribute('aria-labelledby', titleId);
+			}
 		}
 
 		let subtextLink = '';
@@ -200,7 +216,31 @@ export class Form
 
 		result = Tag.render`<div class="${this.classes.get('controlContainer')}">${label}</div>`;
 
+		this.bindCheckboxInput(field, result);
+
 		return result;
+	}
+
+	bindCheckboxInput(field, container)
+	{
+		if (field.type !== 'boolean')
+		{
+			return;
+		}
+
+		const checkbox = container.querySelector('input[type="checkbox"]');
+		if (checkbox)
+		{
+			Event.bind(checkbox, 'keydown', this.onCheckboxKeydown);
+		}
+	}
+
+	onCheckboxKeydown(event)
+	{
+		if (event.key === 'Enter')
+		{
+			event.preventDefault();
+		}
 	}
 
 	/**
@@ -251,7 +291,7 @@ export class Form
 		{
 			value = 'Y';
 			result =`<input type="hidden" name="${Text.encode(field.name)}" value = "N"><input type="checkbox" name="${Text.encode(field.name)}"${this.data[field.name] === value ? ' checked="checked"' : ''}${field.disabled ? ' disabled="disabled"' : ''}${required}
-				value="${value}" class="${this.classes.get('controlInput')}">`;
+				value="${value}" class="${this.classes.get('controlInput')} salescenter-form-checkbox">`;
 		}
 		else if(type === 'list')
 		{

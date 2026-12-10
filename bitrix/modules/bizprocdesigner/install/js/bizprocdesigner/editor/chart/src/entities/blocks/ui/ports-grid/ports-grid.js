@@ -1,8 +1,13 @@
 import { Type } from 'main.core';
 import { PORT_TYPES } from '../../../../shared/constants';
+import { describePort } from '../../utils/port-accessible-name';
 import type { Port as TPort } from '../../../../shared/types';
 
 import './ports-grid.css';
+
+type PortsGridSetup = {
+	describePort: (port: TPort) => string,
+};
 
 export const PortsGrid = {
 	name: 'PortsGrid',
@@ -20,6 +25,12 @@ export const PortsGrid = {
 			type: [Array, String],
 			default: () => ([]),
 		},
+	},
+	setup(): PortsGridSetup
+	{
+		return {
+			describePort,
+		};
 	},
 	computed: {
 		portsMap(): Map<PORT_TYPES, TPort>
@@ -86,7 +97,10 @@ export const PortsGrid = {
 							name="portLeft"
 						/>
 					</div>
-					<p class="editor-chart-ports-grid__port-title --left">{{ port.title }}</p>
+					<p
+						class="editor-chart-ports-grid__port-title --left"
+						:aria-hidden="describePort(port) ? 'true' : null"
+					>{{ port.title }}</p>
 				</div>
 			</div>
 			<div class="editor-chart-ports-grid__column">
@@ -102,7 +116,10 @@ export const PortsGrid = {
 							name="portRight"
 						/>
 					</div>
-					<p class="editor-chart-ports-grid__port-title --right">{{ port.title }}</p>
+					<p
+						class="editor-chart-ports-grid__port-title --right"
+						:aria-hidden="describePort(port) ? 'true' : null"
+					>{{ port.title }}</p>
 				</div>
 			</div>
 		</div>

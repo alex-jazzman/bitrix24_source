@@ -1,7 +1,7 @@
 <?php
 
-$MESS['CRM_V2_DEAL_CATEGORY_BATCH_DELETE_INVALID_PROCESS_TOKEN'] = 'Could not determine the ID of the pipeline deletion operation.';
-$MESS['CRM_V2_DEAL_CATEGORY_BATCH_DELETE_INVALID_SCOPE'] = 'Could not determine which pipelines to delete.';
+$MESS['CRM_V2_DEAL_CATEGORY_BATCH_DELETE_INVALID_PROCESS_TOKEN'] = 'Invalid batch pipeline deletion process ID.';
+$MESS['CRM_V2_DEAL_CATEGORY_BATCH_DELETE_INVALID_SCOPE'] = 'Could not find pipelines to delete.';
 $MESS['CRM_V2_DEAL_CATEGORY_BATCH_DELETE_DEFAULT_CATEGORY'] = 'The default pipeline cannot be deleted.';
 $MESS['CRM_V2_DEAL_CATEGORY_BATCH_DELETE_SUMMARY'] = 'Deleted: #SUCCESS_COUNT#. Could not delete: #ERROR_COUNT#.';
 $MESS['CRM_V2_DEAL_CATEGORY_BATCH_DELETE_ERRORS'] = 'Could not delete: #ERROR_COUNT#.';

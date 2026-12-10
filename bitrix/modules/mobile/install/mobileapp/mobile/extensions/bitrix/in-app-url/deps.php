@@ -37,6 +37,8 @@ return [
 		'sign:in-app-url/routes', // @keep
 		'stafftrack:in-app-url/routes', // @keep
 		'tasks:in-app-url/routes', // @keep
+		'timeman:in-app-url/routes', // @keep
+		'syncconnector:in-app-url/routes', // @keep
 	],
 	'bundle' => [
 		'./src/in-app-extensions',

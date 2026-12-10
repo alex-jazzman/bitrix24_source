@@ -58,3 +58,4 @@ $MESS["LANDING_TPL_ONBOARDING_AI_ITEM_2_DESC_MSGVER_1"] = 'Попросите #C
 $MESS["LANDING_TPL_ONBOARDING_AI_ITEM_3_TITLE_MSGVER_1"] = 'Ваши сайты продолжат работать';
 $MESS["LANDING_TPL_ONBOARDING_AI_ITEM_3_DESC_MSGVER_1"] = 'Все сайты, которые вы создали раньше, останутся без изменений и будут доступны в привычном редакторе';
 $MESS["LANDING_TPL_ONBOARDING_AI_BUTTON"] = 'Создать сайт с AI';
+$MESS['LANDING_TPL_ONBOARDING_AI_ITEM_2_DESC_AGENT'] = 'Попросите Агента Коворк/Код добавить блок, изменить текст, обновить контакты или поправить дизайн';

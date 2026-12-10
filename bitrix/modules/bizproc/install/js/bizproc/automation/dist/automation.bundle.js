@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Bizproc = this.BX.Bizproc || {};
-(function (exports, main_core, main_core_events, bizproc_automation, ui_alerts, main_popup, ui_buttons, ui_hint, ui_notification, bizproc_condition, ui_entitySelector, bizproc_globals, ui_designTokens, ui_fonts_opensans, ui_tour) {
+(function (exports, main_core, main_core_events, bizproc_automation, ui_alerts, main_popup, ui_buttons, bizproc_a11y, ui_hint, ui_notification, bizproc_condition, ui_entitySelector, bizproc_globals, ui_designTokens, ui_fonts_opensans, ui_tour) {
 	'use strict';
 
 	class TemplateScope {
@@ -253,12 +253,110 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 	}
 
+	const CARD_CONTROL_SELECTOR = 'button[data-role]';
+	const savedTabIndexes = new WeakMap();
+
+	/**
+	 * TPL-01: a control of a robot, trigger or external template card is a native button that carries
+	 * a stable role and an accessible name built from a localization phrase.
+	 *
+	 * `content` is markup — pass a localization phrase or already encoded text.
+	 * `ariaLabel` and `title` are written as attributes, so they need no encoding.
+	 *
+	 * `isDisabled` marks a control the user has no rights for: it stays focusable and still answers
+	 * with a hint telling why, which `disabled` would take away together with the tab stop.
+	 */
+	function createCardControlButton(params) {
+		const button = main_core.Tag.render`
+		<button
+			type="button"
+			class="${params.className}"
+			data-role="${params.role}"
+		>${params.content ?? ''}</button>
+	`;
+		if (params.ariaLabel) {
+			main_core.Dom.attr(button, 'aria-label', params.ariaLabel);
+		}
+		if (params.title) {
+			main_core.Dom.attr(button, 'title', params.title);
+		}
+		if (params.isDisabled) {
+			main_core.Dom.attr(button, 'aria-disabled', 'true');
+		}
+		return button;
+	}
+
+	/**
+	 * The name of a card control always includes the card title, so it is never written
+	 * into the markup as text. Falls back to the bare title when the phrase is missing.
+	 */
+	function getCardControlAriaLabel(messageId, title, replacements) {
+		return main_core.Loc.getMessage(messageId, {
+			'#TITLE#': title,
+			...replacements
+		}) || title;
+	}
+
+	/**
+	 * In manage mode a card control gives its click up to the card, which toggles the selection,
+	 * so for the keyboard it is a stop that repeats what the selection checkbox already does.
+	 * The own tabindex of a control is saved to be given back exactly as it was.
+	 */
+	function removeCardControlsFromTabOrder(cardNode) {
+		getCardControls(cardNode).forEach(control => {
+			if (!savedTabIndexes.has(control)) {
+				savedTabIndexes.set(control, control.getAttribute('tabindex'));
+			}
+			main_core.Dom.attr(control, 'tabindex', '-1');
+		});
+	}
+	function restoreCardControlsTabOrder(cardNode) {
+		getCardControls(cardNode).forEach(control => {
+			if (savedTabIndexes.has(control)) {
+				main_core.Dom.attr(control, 'tabindex', savedTabIndexes.get(control));
+				savedTabIndexes.delete(control);
+			}
+		});
+	}
+	function getCardControls(cardNode) {
+		return cardNode ? [...cardNode.querySelectorAll(CARD_CONTROL_SELECTOR)] : [];
+	}
+
+	const ADD_CONTROL_ROLE = 'trigger-add-insertion';
+	const ADD_CONTROL_BUTTON_ROLE = 'trigger-add-insertion-button';
+	const CARD_ROLE = 'trigger-container';
+	const FOCUSABLE_SELECTOR = 'a[href], button, input, select, textarea, [tabindex]';
+
+	/**
+	 * Card controls: a stable role to find the control in the markup, and the phrase
+	 * its accessible name is built from.
+	 */
+	const CONTROLS$1 = {
+		SETTINGS: {
+			role: 'trigger-settings',
+			message: 'BIZPROC_AUTOMATION_TRIGGER_SETTINGS_BUTTON_ARIA'
+		},
+		COPY: {
+			role: 'trigger-copy',
+			message: 'BIZPROC_AUTOMATION_TRIGGER_COPY_BUTTON_ARIA'
+		},
+		// the delete role is older than TPL-01 and is looked up by the manage mode, so it is kept as is
+		DELETE: {
+			role: 'btn-delete-trigger',
+			message: 'BIZPROC_AUTOMATION_TRIGGER_DELETE_BUTTON_ARIA'
+		},
+		SELECT: {
+			role: 'trigger-select',
+			message: 'BIZPROC_AUTOMATION_TRIGGER_SELECT_CHECKBOX_ARIA'
+		}
+	};
 	class Trigger extends main_core_events.EventEmitter {
 		#data;
 		#deleted;
 		#viewMode;
 		#condition;
 		#node;
+		#searchMismatch = false;
 		#draggableItem;
 		#droppableItem;
 		#droppableColumn;
@@ -301,17 +399,15 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		reInit(data, viewMode) {
 			const node = this.#node;
 			this.#node = this.createNode();
+			this.#applySearchMismatch();
+			this.#applyManageMode();
 			if (node.parentNode) {
 				node.parentNode.replaceChild(this.#node, node);
 				this.#updateAddControlAriaLabel();
 			}
 		}
 		#updateAddControlAriaLabel() {
-			const control = this.#node.previousElementSibling;
-			if (control?.dataset.role !== 'trigger-add-insertion') {
-				return;
-			}
-			const button = control.querySelector('[data-role="trigger-add-insertion-button"]');
+			const button = Trigger.#getInsertionButton(this.#node.previousElementSibling);
 			if (!button) {
 				return;
 			}
@@ -385,29 +481,72 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 		enableManageMode(isActive) {
 			this.#viewMode = ViewMode.manage().setProperty('isActive', isActive);
+			this.#applyManageMode();
+		}
 
-			// const checkboxNode = Tag.render`<div class="bizproc-automation-trigger-checkbox"></div>`
-			const checkboxNode = main_core.Tag.render`<div class="ui-ctl ui-ctl-inline bizproc-automation-trigger-checkbox">
-			<input class="ui-ctl-checkbox" type="checkbox" name="name">
-		</div>`;
-			const deleteButton = this.#node.querySelector('[data-role="btn-delete-trigger"]');
-			main_core.Dom.hide(deleteButton);
-			if (isActive && deleteButton) {
-				main_core.Dom.append(checkboxNode, this.#node);
+		/**
+		 * The manage mode belongs to the trigger, not to the node: reInit builds a new node, which would
+		 * otherwise bring the card controls back into the tab order and lose both the selection checkbox
+		 * and the card handler that selects the trigger.
+		 */
+		#applyManageMode() {
+			if (!this.#node || !this.#viewMode.isManage()) {
+				return;
+			}
+			main_core.Dom.hide(this.#node.querySelector(`[data-role="${CONTROLS$1.DELETE.role}"]`));
+			removeCardControlsFromTabOrder(this.#node);
+			if (this.#isSelectionAvailable()) {
+				if (!this.#node.querySelector('.bizproc-automation-trigger-checkbox')) {
+					main_core.Dom.append(this.#createCheckbox(), this.#node);
+				}
 			} else {
 				main_core.Dom.addClass(this.#node, '--locked-node');
 			}
+			this.#node.onclick = () => {
+				if (!this.#isSelectionAvailable()) {
+					return;
+				}
+				if (this.isSelected()) {
+					this.unselectNode();
+				} else {
+					this.selectNode();
+				}
+			};
+		}
+		#isSelectionAvailable() {
+			return this.#viewMode.isManage() && this.#viewMode.getProperty('isActive', false);
 		}
 		disableManageMode() {
 			this.#viewMode = ViewMode.edit();
 			const checkboxNode = this.#node.querySelector('.bizproc-automation-trigger-checkbox');
-			const deleteButton = this.#node.querySelector('[data-role="btn-delete-trigger"]');
+			const deleteButton = this.#node.querySelector(`[data-role="${CONTROLS$1.DELETE.role}"]`);
 			this.#node.onclick = undefined;
 			this.#viewMode = ViewMode.edit();
 			this.unselectNode();
 			main_core.Dom.removeClass(this.#node, '--locked-node');
 			main_core.Dom.remove(checkboxNode);
 			main_core.Dom.show(deleteButton);
+			restoreCardControlsTabOrder(this.#node);
+		}
+		#createCheckbox() {
+			const checkbox = main_core.Tag.render`
+			<div class="ui-ctl ui-ctl-inline bizproc-automation-trigger-checkbox">
+				<input class="ui-ctl-checkbox" type="checkbox" name="name" data-role="${CONTROLS$1.SELECT.role}"/>
+			</div>
+		`;
+			const input = checkbox.querySelector('input');
+			main_core.Dom.attr(input, 'aria-label', this.#getControlAriaLabel(CONTROLS$1.SELECT));
+
+			// without this the card handler would invert the selection a second time
+			main_core.Event.bind(input, 'click', event => event.stopPropagation());
+			main_core.Event.bind(input, 'change', () => {
+				if (input.checked) {
+					this.selectNode();
+				} else {
+					this.unselectNode();
+				}
+			});
+			return checkbox;
 		}
 		selectNode() {
 			if (this.#node) {
@@ -440,17 +579,23 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			let settingsBtn = null;
 			let copyBtn = null;
 			if (this.#viewMode.isEdit()) {
-				settingsBtn = main_core.Dom.create("div", {
-					attrs: {
-						className: "bizproc-automation-trigger-item-wrapper-edit"
-					},
-					text: main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_EDIT')
+				settingsBtn = this.#createControl(CONTROLS$1.SETTINGS, {
+					className: 'bizproc-automation-trigger-item-wrapper-edit',
+					content: main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_EDIT')
 				});
-				copyBtn = main_core.Dom.create('div', {
-					attrs: {
-						className: 'bizproc-automation-trigger-btn-copy'
-					},
-					text: main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_COPY') || 'copy'
+
+				// the card keeps its own handler for the non-interactive parts, and in manage mode
+				// the card click toggles the selection, so the event is let through there
+				main_core.Event.bind(settingsBtn, 'click', event => {
+					if (this.#viewMode.isManage()) {
+						return;
+					}
+					event.stopPropagation();
+					this.onSettingsButtonClick(settingsBtn);
+				});
+				copyBtn = this.#createControl(CONTROLS$1.COPY, {
+					className: 'bizproc-automation-trigger-btn-copy',
+					content: main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_COPY') || 'copy'
 				});
 				main_core.Event.bind(copyBtn, 'click', this.onCopyButtonClick.bind(this, copyBtn));
 			}
@@ -468,7 +613,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			}
 			const div = main_core.Dom.create('DIV', {
 				attrs: {
-					'data-role': 'trigger-container',
+					'data-role': CARD_ROLE,
 					'className': containerClass,
 					'data-type': 'item-trigger'
 				},
@@ -491,27 +636,27 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			if (this.canEdit()) {
 				this.registerItem(div);
 			}
-			const deleteBtn = main_core.Dom.create('SPAN', {
-				attrs: {
-					'data-role': 'btn-delete-trigger',
-					'className': 'bizproc-automation-trigger-btn-delete'
-				}
+			const deleteBtn = this.#createControl(CONTROLS$1.DELETE, {
+				className: 'bizproc-automation-trigger-btn-delete'
 			});
 			main_core.Event.bind(deleteBtn, 'click', this.onDeleteButtonClick.bind(this, deleteBtn));
 			div.appendChild(deleteBtn);
 			if (this.#viewMode.isEdit()) {
 				main_core.Event.bind(div, 'click', this.onSettingsButtonClick.bind(this, div));
 			}
-			main_core.Event.bind(div, 'click', () => {
-				if (this.#viewMode.isManage() && this.#viewMode.getProperty('isActive', false)) {
-					if (!this.isSelected()) {
-						this.selectNode();
-					} else {
-						this.unselectNode();
-					}
-				}
-			});
 			return div;
+		}
+		#createControl(control, params) {
+			return createCardControlButton({
+				role: control.role,
+				className: params.className,
+				ariaLabel: this.#getControlAriaLabel(control),
+				content: params.content,
+				isDisabled: !this.canEdit()
+			});
+		}
+		#getControlAriaLabel(control) {
+			return getCardControlAriaLabel(control.message, this.getName());
 		}
 		onSettingsButtonClick(button) {
 			if (!this.canEdit()) {
@@ -544,7 +689,21 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			}
 			const query = event.getData().queryString;
 			const match = !query || this.getName().toLowerCase().indexOf(query) >= 0;
-			main_core.Dom[match ? 'removeClass' : 'addClass'](this.#node, '--search-mismatch');
+			this.#searchMismatch = !match;
+			this.#applySearchMismatch();
+		}
+
+		/**
+		 * A card filtered out by the search is dimmed by a class and taken out of the tab order and of
+		 * the accessibility tree by `inert`. The state belongs to the trigger, not to the node: reInit
+		 * builds a new node and would otherwise bring the card back into both.
+		 */
+		#applySearchMismatch() {
+			if (!this.#node) {
+				return;
+			}
+			main_core.Dom[this.#searchMismatch ? 'addClass' : 'removeClass'](this.#node, '--search-mismatch');
+			main_core.Dom.attr(this.#node, 'inert', this.#searchMismatch ? true : null);
 		}
 		registerItem(object) {
 			if (main_core.Type.isNil(object["__bxddid"])) {
@@ -657,12 +816,100 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			event.stopPropagation();
 			if (!this.canEdit()) {
 				bizproc_automation.HelpHint.showNoPermissionsHint(button);
-			} else if (!this.#viewMode.isManage()) {
-				main_core.Dom.remove(button.parentNode);
-				this.emit('Trigger:deleted', {
-					trigger: this
-				});
+				return;
 			}
+			if (this.#viewMode.isManage()) {
+				return;
+			}
+			const listNode = this.#node.parentNode;
+			const nextCardNode = Trigger.#findNextCardNode(this.#node);
+			const nextPageStop = Trigger.#findNextPageStop(this.#node);
+
+			// ALG-01: focus leaves the card while the card is still in the document
+			this.#findRemovalFocusTarget()?.focus();
+			main_core.Dom.remove(this.#node);
+			this.emit('Trigger:deleted', {
+				trigger: this
+			});
+
+			// the manager rebuilds the insertion controls, so the button focused above no longer exists
+			const target = Trigger.#findFirstCardControl(nextCardNode) ?? Trigger.#findFirstCardControl(Trigger.#findLastCardNode(listNode)) ?? (Trigger.#isFocusable(nextPageStop) ? nextPageStop : null) ?? Trigger.#findInsertionButtonAt(listNode, nextCardNode) ?? Trigger.#asFocusableContainer(listNode);
+			target?.focus();
+		}
+
+		/**
+		 * An insertion control of a trigger list is invisible until something inside it is focused, so
+		 * the focus left on it after a deletion reads as lost. It goes to the next stop instead: the card
+		 * that took the place of the removed one, then the last card left, then out of the emptied list.
+		 */
+		static #findFirstCardControl(cardNode) {
+			if (!Trigger.#isFocusable(cardNode)) {
+				return null;
+			}
+			return cardNode.querySelector('button[data-role]');
+		}
+
+		/**
+		 * A card filtered out by the search stays in the list under `inert`, and `focus()` inside an
+		 * inert subtree does nothing, so such a node is no stop at all and the focus would fall to `body`.
+		 */
+		static #isFocusable(node) {
+			return Boolean(node?.isConnected) && node.closest('[inert]') === null;
+		}
+		static #findLastCardNode(listNode) {
+			const cards = listNode?.querySelectorAll(`[data-role="${CARD_ROLE}"]`) ?? [];
+			return cards[cards.length - 1] ?? null;
+		}
+		static #findNextPageStop(card) {
+			const root = card.closest('.automation-base-node') ?? card.ownerDocument.body;
+			const stops = [...root.querySelectorAll(FOCUSABLE_SELECTOR)].filter(node => !card.contains(node) && node.tabIndex >= 0 && node.offsetParent !== null && Trigger.#isFocusable(node));
+			return stops.find(node => (card.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) > 0) ?? null;
+		}
+		#findRemovalFocusTarget() {
+			return Trigger.#getInsertionButton(this.#node.previousElementSibling) ?? Trigger.#getInsertionButton(this.#node.nextElementSibling) ?? Trigger.#asFocusableContainer(this.#node.parentNode);
+		}
+		static #getInsertionButton(control) {
+			if (control?.dataset.role !== ADD_CONTROL_ROLE) {
+				return null;
+			}
+			return control.querySelector(`[data-role="${ADD_CONTROL_BUTTON_ROLE}"]`);
+		}
+		static #findNextCardNode(card) {
+			let node = card.nextElementSibling;
+			while (node && node.dataset.role !== CARD_ROLE) {
+				node = node.nextElementSibling;
+			}
+			return node;
+		}
+
+		/**
+		 * The insertion button left on the place of the removed card: the one before the trigger
+		 * that moved up, or the trailing one when the removed card was the last.
+		 */
+		static #findInsertionButtonAt(listNode, nextCardNode) {
+			if (!listNode) {
+				return null;
+			}
+			if (nextCardNode?.parentNode === listNode) {
+				return Trigger.#getInsertionButton(nextCardNode.previousElementSibling);
+			}
+			const controls = listNode.querySelectorAll(`[data-role="${ADD_CONTROL_ROLE}"]`);
+			return Trigger.#getInsertionButton(controls[controls.length - 1]);
+		}
+		static #asFocusableContainer(listNode) {
+			if (!listNode) {
+				return null;
+			}
+			if (listNode.hasAttribute('tabindex')) {
+				return listNode;
+			}
+
+			// last resort of ALG-01: the stage container takes focus from code, never from Tab
+			main_core.Dom.attr(listNode, 'tabindex', '-1');
+			main_core.Event.bindOnce(listNode, 'blur', () => {
+				main_core.Dom.attr(listNode, 'tabindex', null);
+			});
+			return listNode;
 		}
 		updateData(data) {
 			if (main_core.Type.isPlainObject(data)) {
@@ -761,6 +1008,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 	}
 
+	const CONTROL_GROUP_SELECTOR = ['[data-role="user-selector"]', '[data-role="file-selector"]', '[data-role="bp-entity-selector"]'].join(', ');
 	class TriggerManager extends main_core_events.EventEmitter {
 		#triggersContainerNode;
 		#userOptions;
@@ -778,6 +1026,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		#triggerAddControlListNode = null;
 		#activeTriggerAddControl = null;
 		#activeTriggerAddControlListNode = null;
+		#fieldBlockLabels = new WeakMap();
 		constructor(triggersContainerNode, params = {}) {
 			super();
 			this.setEventNamespace('BX.Bizproc.Automation');
@@ -1233,24 +1482,8 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 					return;
 				}
 			}
-			const formName = 'bizproc_automation_trigger_dialog';
 			const title = this.getTriggerName(trigger.getCode());
-			const form = main_core.Tag.render`
-			<form name="${formName}" style="min-width: 540px;">
-				${this.renderConditionSettings(trigger)}
-				<span class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-autocomplete">
-					${main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_TRIGGER_NAME')}:
-				</span>
-				<div class="bizproc-automation-popup-settings">
-					<input
-						class="bizproc-automation-popup-input"
-						type="text"
-						name="name"
-						value="${main_core.Text.encode(trigger.getName() || title)}"
-					/>
-				</div>
-			</form>
-		`;
+			const form = this.#renderSettingsForm(trigger, title);
 			const triggerData = this.getAvailableTrigger(trigger.getCode());
 			if (triggerData && triggerData.SETTINGS) {
 				this.#renderTriggerProperties(trigger, triggerData.SETTINGS.Properties, form);
@@ -1273,25 +1506,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				closeByEsc: true,
 				buttons: [new ui_buttons.SaveButton({
 					onclick: () => {
-						const formData = main_core.ajax.prepareForm(form);
-						trigger.setName(formData.data.name);
-						if (triggerData.SETTINGS) {
-							this.#setTriggerProperties(trigger, triggerData.SETTINGS.Properties, form);
-						}
-						main_core.onCustomEvent(`BX.Bizproc.Automation.TriggerManager:onSaveSettings-${trigger.getCode()}`, [trigger, formData]);
-						this.setConditionSettingsFromForm(formData.data, trigger);
-						trigger.setAllowBackwards(formData.data.allow_backwards === 'Y');
-						if (this.canSetExecuteBy()) {
-							trigger.setExecuteBy(formData.data.execute_by);
-						}
-
-						// analytics
-						main_core.ajax.runAction('bizproc.analytics.push', {
-							analyticsLabel: `automation_trigger${trigger.draft ? '_draft' : ''}_save_${trigger.getCode().toLowerCase()}`
-						});
-						delete trigger.draft;
-						trigger.reInit();
-						this.markModified();
+						this.#saveTriggerSettings(trigger, triggerData, form);
 						popup.close();
 					}
 				}), new ui_buttons.CancelButton({
@@ -1325,6 +1540,56 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				analyticsLabel: `automation_trigger${trigger.draft ? '_draft' : ''}_settings_${trigger.getCode().toLowerCase()}`
 			});
 		}
+		#renderSettingsForm(trigger, title) {
+			const nameBlock = main_core.Tag.render`
+			<div class="bizproc-automation-popup-settings">
+				<input
+					class="bizproc-automation-popup-input"
+					type="text"
+					name="name"
+					value="${main_core.Text.encode(trigger.getName() || title)}"
+				/>
+			</div>
+		`;
+			bizproc_a11y.labelControls(nameBlock, main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_TRIGGER_NAME'));
+			return main_core.Tag.render`
+			<form
+				name="bizproc_automation_trigger_dialog"
+				class="bizproc-automation-settings-form"
+				style="min-width: 540px;"
+			>
+				${this.renderConditionSettings(trigger)}
+				<span
+					class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-autocomplete"
+				>
+					${main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_TRIGGER_NAME')}:
+				</span>
+				${nameBlock}
+			</form>
+		`;
+		}
+		#saveTriggerSettings(trigger, triggerData, form) {
+			const formData = main_core.ajax.prepareForm(form);
+			trigger.setName(formData.data.name);
+			if (triggerData.SETTINGS) {
+				this.#setTriggerProperties(trigger, triggerData.SETTINGS.Properties, form);
+			}
+			main_core.onCustomEvent(`BX.Bizproc.Automation.TriggerManager:onSaveSettings-${trigger.getCode()}`, [trigger, formData]);
+			this.setConditionSettingsFromForm(formData.data, trigger);
+			trigger.setAllowBackwards(formData.data.allow_backwards === 'Y');
+			if (this.canSetExecuteBy()) {
+				trigger.setExecuteBy(formData.data.execute_by);
+			}
+
+			// analytics
+			const draftSuffix = trigger.draft ? '_draft' : '';
+			main_core.ajax.runAction('bizproc.analytics.push', {
+				analyticsLabel: `automation_trigger${draftSuffix}_save_${trigger.getCode().toLowerCase()}`
+			});
+			delete trigger.draft;
+			trigger.reInit();
+			this.markModified();
+		}
 		#renderTriggerProperties(trigger, properties, form) {
 			properties.forEach(property => {
 				const value = trigger.getApplyRules()[property.Id];
@@ -1352,11 +1617,13 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 						class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-top bizproc-automation-popup-settings-title-autocomplete"
 					>${main_core.Text.encode(property.Name)}:</span>
 				`, form);
-				main_core.Dom.append(main_core.Tag.render`
-					<div class="bizproc-automation-popup-settings">
-						${BX.Bizproc.FieldType.renderControl([...bizproc_automation.getGlobalContext().document.getRawType(), bizproc_automation.getGlobalContext().document.getCategoryId()], toRenderProperty, property.Id, value || '')}
-					</div>
-				`, form);
+				const block = main_core.Tag.render`
+				<div class="bizproc-automation-popup-settings">
+					${BX.Bizproc.FieldType.renderControl([...bizproc_automation.getGlobalContext().document.getRawType(), bizproc_automation.getGlobalContext().document.getCategoryId()], toRenderProperty, property.Id, value || '')}
+				</div>
+			`;
+				this.#labelFieldBlock(block, property.Name);
+				main_core.Dom.append(block, form);
 			});
 		}
 		#prepareRobotSelectProperty(property) {
@@ -1447,9 +1714,16 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			main_core.Event.bind(hookLinkTextarea, 'click', () => {
 				this.select();
 			});
-			main_core.Dom.append(main_core.Tag.render`<div class="bizproc-automation-popup-settings">${hookLinkTextarea}</div>`, form);
+			const hookLinkBlock = main_core.Tag.render`<div class="bizproc-automation-popup-settings">${hookLinkTextarea}</div>`;
+			bizproc_a11y.labelControls(hookLinkBlock, property.Name);
+			main_core.Dom.append(hookLinkBlock, form);
+			const hookIdHintId = Helper.generateUniqueId();
+			main_core.Dom.attr(hookLinkTextarea, 'aria-describedby', hookIdHintId);
 			main_core.Dom.append(main_core.Tag.render`
-				<span class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-autocomplete">
+				<span
+					id="${hookIdHintId}"
+					class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-autocomplete"
+				>
 					${main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_WEBHOOK_ID')}
 				</span>
 			`, form);
@@ -1461,60 +1735,57 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				url = url.replace('{{DOCUMENT_TYPE}}', bizproc_automation.getGlobalContext().document.getRawType()[2]);
 				url = url.replace('{{USER_ID}}', main_core.Loc.getMessage('USER_ID'));
 				if (property.Settings.Password) {
-					url = url.replace('{{PASSWORD}}', property.Settings.Password);
+					url = url.replace('{{PASSWORD}}', () => property.Settings.Password);
 				}
 				hookLinkTextarea.value = url;
 			}
 			if (!property.Settings.Password && property.Settings.PasswordLoader) {
-				const myAlertText = main_core.Loc.getMessage('BIZPROC_AUTOMATION_WEBHOOK_PASSWORD_ALERT').replace('#A1#', '<a class="bizproc-automation-popup-settings-link ' + 'bizproc-automation-popup-settings-link-light" data-role="token-gen">').replace('#A2#', '</a>');
-				const passwordAlert = new ui_alerts.Alert({
-					color: ui_alerts.AlertColor.WARNING,
-					icon: ui_alerts.AlertIcon.WARNING,
-					text: myAlertText
-				});
-				main_core.Event.bind(passwordAlert.getTextContainer().querySelector('[data-role="token-gen"]'), 'click', () => {
-					const loaderConfig = property.Settings.PasswordLoader;
-					main_core.ajax.runComponentAction(loaderConfig.component, loaderConfig.action, {
-						mode: loaderConfig.mode || undefined,
-						data: {
-							documentType: [...bizproc_automation.getGlobalContext().document.getRawType(), bizproc_automation.getGlobalContext().document.getCategoryId()]
-						}
-					}).then(response => {
-						if (response.data.error) {
-							window.alert(response.data.error);
-						} else if (response.data.password) {
-							property.Settings.Password = response.data.password;
-							hookLinkTextarea.value = hookLinkTextarea.value.replace('{{PASSWORD}}', property.Settings.Password);
-							passwordAlert.handleCloseBtnClick();
-						}
-					});
-				});
-				main_core.Dom.append(passwordAlert.getContainer(), form);
+				const onPasswordLoaded = (password, shouldTakeFocus) => {
+					hookLinkTextarea.value = hookLinkTextarea.value.replace('{{PASSWORD}}', () => password);
+					if (shouldTakeFocus) {
+						hookLinkTextarea.focus();
+					}
+				};
+				main_core.Dom.append(this.#renderWebhookPasswordAlert(property, onPasswordLoaded), form);
 			}
+		}
+		#renderWebhookPasswordAlert(property, onPasswordLoaded) {
+			const myAlertText = main_core.Loc.getMessage('BIZPROC_AUTOMATION_WEBHOOK_PASSWORD_ALERT').replace('#A1#', '<button type="button" class="bizproc-automation-popup-settings-link ' + 'bizproc-automation-popup-settings-link-light" data-role="token-gen" ' + 'data-testid="bizproc-automation-trigger-token-gen">').replace('#A2#', '</button>');
+			const passwordAlert = new ui_alerts.Alert({
+				color: ui_alerts.AlertColor.WARNING,
+				icon: ui_alerts.AlertIcon.WARNING,
+				text: myAlertText
+			});
+			main_core.Event.bind(passwordAlert.getTextContainer().querySelector('[data-role="token-gen"]'), 'click', () => {
+				const loaderConfig = property.Settings.PasswordLoader;
+				main_core.ajax.runComponentAction(loaderConfig.component, loaderConfig.action, {
+					mode: loaderConfig.mode || undefined,
+					data: {
+						documentType: [...bizproc_automation.getGlobalContext().document.getRawType(), bizproc_automation.getGlobalContext().document.getCategoryId()]
+					}
+				}).then(response => {
+					if (response.data.error) {
+						window.alert(response.data.error);
+					} else if (response.data.password) {
+						property.Settings.Password = response.data.password;
+						// The alert goes away with the pressed button: a focus left in it, or already
+						// dropped to the page, goes to the URL that now holds the password.
+						const alertNode = passwordAlert.getContainer();
+						const activeElement = document.activeElement;
+						const shouldTakeFocus = !activeElement || activeElement === document.body || alertNode.contains(activeElement);
+						main_core.Dom.remove(alertNode);
+						onPasswordLoaded(property.Settings.Password, shouldTakeFocus);
+					}
+				});
+			});
+			return passwordAlert.getContainer();
 		}
 		#renderFieldSelectorProperty(property, value, form) {
 			const menuId = `@field-selector${Math.random()}`;
 			const fieldName = `${property.Id}[]`;
 			const fieldsList = property.Settings.Fields;
-			const renderFieldCheckbox = function (field, listNode) {
-				const exists = listNode.querySelector(`[data-field="${field.Id}"]`);
-				if (exists) {
-					return;
-				}
-				main_core.Dom.append(main_core.Tag.render`
-					<div class="bizproc-automation-popup-checkbox-item" data-field="${main_core.Text.encode(field.Id)}">
-						<label class="bizproc-automation-popup-chk-label">
-							<input
-								class="bizproc-automation-popup-chk"
-								type="checkbox"
-								name="${main_core.Text.encode(fieldName)}"
-								value="${main_core.Text.encode(field.Id)}"
-								checked
-							/>
-							${main_core.Text.encode(field.Name)}
-						</label>
-					</div>
-				`, listNode);
+			const renderFieldCheckbox = (field, listNode) => {
+				this.#renderFieldCheckbox(field, fieldName, listNode);
 			};
 			const fieldSelectorHandler = function (targetNode, listNode) {
 				if (BX.Main.MenuManager.getMenuById(menuId)) {
@@ -1552,10 +1823,16 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 					${main_core.Text.encode(property.Name)}:
 				</span>
 			`, form);
-			const fieldListNode = main_core.Tag.render`<div class="bizproc-automation-popup-checkbox"></div>`;
+			const fieldListNode = main_core.Tag.render`<div class="bizproc-automation-popup-checkbox" role="group"></div>`;
+			main_core.Dom.attr(fieldListNode, 'aria-label', property.Name);
 			main_core.Dom.append(fieldListNode, form);
 			const fieldSelectorNode = main_core.Tag.render`
-			<span class="bizproc-automation-popup-settings-link">${main_core.Text.encode(property.Settings.ChooseFieldLabel)}</span>
+			<button
+				type="button"
+				class="bizproc-automation-popup-settings-link --inset-ring"
+				aria-haspopup="menu"
+				data-testid="bizproc-automation-trigger-field-selector"
+			>${main_core.Text.encode(property.Settings.ChooseFieldLabel)}</button>
 		`;
 			main_core.Event.bind(fieldSelectorNode, 'click', function () {
 				fieldSelectorHandler(this, fieldListNode);
@@ -1574,6 +1851,26 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				});
 			}
 		}
+		#renderFieldCheckbox(field, fieldName, listNode) {
+			const exists = listNode.querySelector(`[data-field="${field.Id}"]`);
+			if (exists) {
+				return;
+			}
+			main_core.Dom.append(main_core.Tag.render`
+				<div class="bizproc-automation-popup-checkbox-item" data-field="${main_core.Text.encode(field.Id)}">
+					<label class="bizproc-automation-popup-chk-label">
+						<input
+							class="bizproc-automation-popup-chk"
+							type="checkbox"
+							name="${main_core.Text.encode(fieldName)}"
+							value="${main_core.Text.encode(field.Id)}"
+							checked
+						/>
+						${main_core.Text.encode(field.Name)}
+					</label>
+				</div>
+			`, listNode);
+		}
 		renderExecuteByControl(trigger, form) {
 			main_core.Dom.append(main_core.Tag.render`
 				<span class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-top bizproc-automation-popup-settings-title-autocomplete">
@@ -1585,11 +1882,13 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				Type: 'user'
 			};
 			const value = trigger.draft ? Helper.getResponsibleUserExpression(bizproc_automation.getGlobalContext().document.getFields()) : trigger.getExecuteBy();
-			main_core.Dom.append(main_core.Tag.render`
-				<div class="bizproc-automation-popup-settings">
-					${BX.Bizproc.FieldType.renderControl(documentType, property, 'execute_by', value)}
-				</div>
-			`, form);
+			const block = main_core.Tag.render`
+			<div class="bizproc-automation-popup-settings">
+				${BX.Bizproc.FieldType.renderControl(documentType, property, 'execute_by', value)}
+			</div>
+		`;
+			this.#labelFieldBlock(block, main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_TRIGGER_EXECUTE_BY'));
+			main_core.Dom.append(block, form);
 		}
 		renderAllowBackwardsControl(trigger, form) {
 			main_core.Dom.append(main_core.Tag.render`
@@ -1655,6 +1954,30 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				if (control) {
 					this.settingsDialogControls.push(control);
 				}
+			}
+			this.#labelRenderedFieldBlock(node);
+		}
+
+		/**
+		 * Names the controls of a field block by its title. A field type without a client renderer
+		 * gets its controls from the server after the block is in the form, so the title is kept for them.
+		 */
+		#labelFieldBlock(block, label) {
+			if (!main_core.Type.isStringFilled(label)) {
+				return;
+			}
+			this.#fieldBlockLabels.set(block, label);
+			bizproc_a11y.labelControls(block, label, {
+				groupSelector: CONTROL_GROUP_SELECTOR
+			});
+		}
+		#labelRenderedFieldBlock(node) {
+			const block = main_core.Type.isElementNode(node) ? node.closest('.bizproc-automation-popup-settings') : null;
+			const label = block ? this.#fieldBlockLabels.get(block) : null;
+			if (label) {
+				bizproc_a11y.labelControls(block, label, {
+					groupSelector: CONTROL_GROUP_SELECTOR
+				});
 			}
 		}
 		destroySettingsDialogControls() {
@@ -1776,16 +2099,8 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			}
 			this.popupHint = BX.UI.Hint.createInstance({
 				popupParameters: {
-					width: 334,
-					height: 104,
 					closeByEsc: true,
-					autoHide: true,
-					angle: {
-						offset: main_core.Dom.getPosition(node).width / 2
-					},
-					bindOptions: {
-						position: 'top'
-					}
+					autoHide: true
 				}
 			});
 			this.popupHint.close = function () {
@@ -2080,6 +2395,41 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 	}
 
+	/**
+	 * Card controls: a stable role to find the control again after the card is redrawn,
+	 * and the phrase its accessible name is built from.
+	 */
+	const CONTROLS = {
+		DELAY: {
+			role: 'robot-delay',
+			message: 'BIZPROC_AUTOMATION_ROBOT_DELAY_BUTTON_ARIA'
+		},
+		TITLE: {
+			role: 'robot-title',
+			message: 'BIZPROC_AUTOMATION_ROBOT_TITLE_BUTTON_ARIA'
+		},
+		DELETE: {
+			role: 'robot-delete',
+			message: 'BIZPROC_AUTOMATION_ROBOT_DELETE_BUTTON_ARIA'
+		},
+		DELETE_INVALID: {
+			role: 'robot-delete-invalid',
+			message: 'BIZPROC_AUTOMATION_ROBOT_DELETE_BUTTON_ARIA'
+		},
+		ACTIONS: {
+			role: 'robot-actions',
+			message: 'BIZPROC_AUTOMATION_ROBOT_ACTIONS_BUTTON_ARIA'
+		},
+		SETTINGS: {
+			role: 'robot-settings',
+			message: 'BIZPROC_AUTOMATION_ROBOT_SETTINGS_BUTTON_ARIA'
+		},
+		SELECT: {
+			role: 'robot-select',
+			message: 'BIZPROC_AUTOMATION_ROBOT_SELECT_CHECKBOX_ARIA'
+		}
+	};
+	const CHECKBOX_CLASS = 'bizproc-automation-robot-container-checkbox';
 	class Robot extends main_core_events.EventEmitter {
 		static ADD_CONTROL_ROLE = 'robot-add-insertion';
 		static ADD_CONTROL_BUTTON_ROLE = 'robot-add-insertion-button';
@@ -2092,6 +2442,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		#node;
 		#condition;
 		#isDraft;
+		#searchMismatch = false;
 		#isFrameMode;
 		#viewMode;
 		#customOnBeforeSaveRobotSettings = () => {};
@@ -2185,13 +2536,22 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				return;
 			}
 			const node = this.#node;
+			const focusedRole = Robot.#getFocusedControlRole(node);
 			this.#node = this.createNode();
+			this.#applySearchMismatch();
+			this.#applyManageMode();
 			if (node.parentNode) {
 				main_core.Dom.replace(node, this.#node);
-				this.#updateAddControlAriaLabel();
+				this.#updateTitleDependentAriaLabels();
+				this.#focusControl(focusedRole);
 			}
 		}
-		#updateAddControlAriaLabel() {
+
+		/**
+		 * Names that depend on the robot title. The card rebuilds its own controls in createNode,
+		 * so only the neighbouring insertion button survives the redraw and has to be updated here.
+		 */
+		#updateTitleDependentAriaLabels() {
 			const control = this.#node.previousElementSibling;
 			if (control?.dataset.role !== Robot.ADD_CONTROL_ROLE) {
 				return;
@@ -2205,6 +2565,16 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				'#TITLE#': this.getTitle()
 			});
 			main_core.Dom.attr(button, 'aria-label', ariaLabel || addTitle);
+		}
+		static #getFocusedControlRole(card) {
+			const activeElement = card.ownerDocument.activeElement;
+			return activeElement && card.contains(activeElement) ? activeElement.dataset.role ?? null : null;
+		}
+		#focusControl(role) {
+			if (!role || !this.#node) {
+				return;
+			}
+			this.#node.querySelector(`[data-role="${role}"]`)?.focus();
 		}
 		destroy() {
 			main_core.Dom.remove(this.#node);
@@ -2301,11 +2671,26 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 		enableManageMode(isActive) {
 			this.#viewMode = ViewMode.manage().setProperty('isActive', isActive);
-			if (!isActive) {
+			this.#applyManageMode();
+		}
+
+		/**
+		 * The manage mode belongs to the robot, not to the node: reInit builds a new node, which would
+		 * otherwise lose the selection handler of the card and the locked state of the template.
+		 */
+		#applyManageMode() {
+			if (!this.#node || !this.#viewMode.isManage()) {
+				return;
+			}
+			if (!this.#viewMode.getProperty('isActive', false)) {
 				main_core.Dom.addClass(this.#node, '--locked-node');
+			}
+			if (this.#isSelectionAvailable() && !this.#node.querySelector(`.${CHECKBOX_CLASS}`)) {
+				main_core.Dom.prepend(this.#createCheckbox(), this.#node);
 			}
 			const deleteButton = this.#node.querySelector('.bizproc-automation-robot-btn-delete');
 			main_core.Dom.hide(deleteButton);
+			removeCardControlsFromTabOrder(this.#node);
 			this.#node.onclick = () => {
 				if (!this.#viewMode.isManage() || !this.#viewMode.getProperty('isActive', false)) {
 					return;
@@ -2321,8 +2706,10 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			this.#viewMode = ViewMode.edit();
 			this.unselectNode();
 			main_core.Dom.removeClass(this.#node, '--locked-node');
+			main_core.Dom.remove(this.#node.querySelector(`.${CHECKBOX_CLASS}`));
 			const deleteButton = this.#node.querySelector('.bizproc-automation-robot-btn-delete');
 			main_core.Dom.show(deleteButton);
+			restoreCardControlsTabOrder(this.#node);
 			this.#node.onclick = undefined;
 		}
 		createNode() {
@@ -2381,6 +2768,12 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 					targetNode.href = this.#data.viewData.responsibleUrl;
 					if (this.#isFrameMode) {
 						targetNode.setAttribute('target', '_blank');
+
+						// the link leaves the current tab, and its name says so; without the phrase
+						// the name stays the plain link text
+						main_core.Dom.attr(targetNode, 'aria-label', main_core.Loc.getMessage('BIZPROC_AUTOMATION_OPENS_IN_NEW_TAB_ARIA', {
+							'#NAME#': labelText
+						}));
 					}
 				}
 				if (this.#viewMode.isEdit() && parseInt(this.#data.viewData.responsibleId, 10) > 0) {
@@ -2395,13 +2788,28 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			if (this.getCondition().items.length > 0) {
 				delayLabel += `, ${main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_BY_CONDITION')}`;
 			}
-			const delayNode = main_core.Dom.create(this.#canEditRobot() ? 'a' : 'span', {
+			const isDelayEditable = this.#canEditRobot();
+			const delayNode = isDelayEditable ? createCardControlButton({
+				role: CONTROLS.DELAY.role,
+				className: 'bizproc-automation-robot-link',
+				ariaLabel: this.#getControlAriaLabel(CONTROLS.DELAY, {
+					'#DELAY#': delayLabel
+				}),
+				content: main_core.Text.encode(delayLabel),
+				title: delayLabel,
+				isDisabled: !this.canEdit()
+			}) : main_core.Dom.create('span', {
 				attrs: {
-					className: this.#canEditRobot() ? 'bizproc-automation-robot-link' : 'bizproc-automation-robot-text',
+					className: 'bizproc-automation-robot-text',
 					title: delayLabel
 				},
 				text: delayLabel
 			});
+			if (isDelayEditable) {
+				main_core.Event.bind(delayNode, 'click', event => {
+					this.#handleControlClick(event, () => this.onSettingsButtonClick(delayNode));
+				});
+			}
 			const statusNode = main_core.Tag.render`<div class="bizproc-automation-robot-information"></div>`;
 			this.subscribeOnce('Robot:destroyed', () => {
 				if (HelpHint.isBindedToNode(statusNode)) {
@@ -2441,30 +2849,39 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				statusNode.setAttribute('data-text', errors.join('\n'));
 				HelpHint.bindToNode(statusNode);
 			}
+			const isTitleEditable = this.#canEditRobot() && this.canEdit();
 			let titleClassName = 'bizproc-automation-robot-title-text';
-			if (this.#canEditRobot() && this.canEdit()) {
+			if (isTitleEditable) {
 				titleClassName += ' bizproc-automation-robot-title-text-editable';
 			}
+			const titleNode = isTitleEditable ? createCardControlButton({
+				role: CONTROLS.TITLE.role,
+				className: titleClassName,
+				ariaLabel: this.#getControlAriaLabel(CONTROLS.TITLE),
+				content: this.clipTitle(this.getTitle()),
+				title: this.getTitle()
+			}) : main_core.Tag.render`
+				<div class="${titleClassName}" title="${main_core.Text.encode(this.getTitle())}">
+					${this.clipTitle(this.getTitle())}
+				</div>
+			`;
 			const {
 				root: div,
-				titleNode
+				deadlineNode
 			} = main_core.Tag.render`
 			<div
 				class="${containerClass}"
 				data-role="robot-container"
 				data-type="item-robot"
 				data-id="${main_core.Text.encode(this.getId())}"
+				data-activated="${this.isActivated() ? 'true' : 'false'}"
 			>
 				${this.#renderCheckbox()}
 				${this.#renderDeactivatedInfoBlock()}
 				${this.#renderInvalidInfoBlock()}
 				<div class="${wrapperClass}">
-					<div class="bizproc-automation-robot-deadline">${delayNode}</div>
-					<div class="bizproc-automation-robot-title">
-						<div ref="titleNode" class="${titleClassName}" title="${main_core.Text.encode(this.getTitle())}">
-							${this.clipTitle(this.getTitle())}
-						</div>
-					</div>
+					<div ref="deadlineNode" class="bizproc-automation-robot-deadline">${delayNode}</div>
+					<div class="bizproc-automation-robot-title">${titleNode}</div>
 					<div class="bizproc-automation-robot-settings">
 						<div class="bizproc-automation-robot-settings-title">${targetLabel}:</div>
 						${targetNode}
@@ -2473,54 +2890,111 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				</div>
 			</div>
 		`;
-			main_core.Event.bind(titleNode, 'click', event => {
-				if (this.#canEditRobot() && this.canEdit() && !this.#viewMode.isManage()) {
-					this.onTitleEditClick(event);
-				}
-			});
+			if (isTitleEditable) {
+				main_core.Event.bind(titleNode, 'click', event => {
+					this.#handleControlClick(event, () => this.onTitleEditClick(event));
+				});
+			}
 			if (this.canEdit() && this.#canEditRobot()) {
 				this.registerItem(div);
 			}
 			if (this.#viewMode.isEdit()) {
-				const deleteBtn = main_core.Tag.render`<span class="bizproc-automation-robot-btn-delete"></span>`;
+				// the delete control sits in the top right corner, so it follows the deadline in the tab order
+				const deleteBtn = createCardControlButton({
+					role: CONTROLS.DELETE.role,
+					className: 'bizproc-automation-robot-btn-delete',
+					ariaLabel: this.#getControlAriaLabel(CONTROLS.DELETE),
+					isDisabled: !this.canEdit()
+				});
 				main_core.Event.bind(deleteBtn, 'click', this.onDeleteButtonClick.bind(this, deleteBtn));
-				main_core.Dom.append(deleteBtn, div.lastChild);
+				main_core.Dom.insertAfter(deleteBtn, deadlineNode);
 				if (this.isInvalid()) {
-					const deleteBottomButton = main_core.Tag.render`
-					<div class="bizproc-automation-robot-btn-settings">
-						${main_core.Loc.getMessage('BIZPROC_AUTOMATION_DELETE_BUTTON_TITLE')}
-					</div>
-				`;
+					const deleteBottomButton = createCardControlButton({
+						role: CONTROLS.DELETE_INVALID.role,
+						className: 'bizproc-automation-robot-btn-settings',
+						ariaLabel: this.#getControlAriaLabel(CONTROLS.DELETE_INVALID),
+						content: main_core.Loc.getMessage('BIZPROC_AUTOMATION_DELETE_BUTTON_TITLE'),
+						isDisabled: !this.canEdit()
+					});
 					main_core.Event.bind(deleteBottomButton, 'click', this.onDeleteButtonClick.bind(this, deleteBottomButton));
 					main_core.Dom.append(deleteBottomButton, div);
 				} else {
-					const actionsButton = main_core.Tag.render`
-					<div class="bizproc-automation-robot-btn-copy">
-						${main_core.Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_BUTTON_TEXT')}
-					</div>
-				`;
+					const actionsButton = createCardControlButton({
+						role: CONTROLS.ACTIONS.role,
+						className: 'bizproc-automation-robot-btn-copy',
+						ariaLabel: this.#getControlAriaLabel(CONTROLS.ACTIONS),
+						content: main_core.Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_BUTTON_TEXT'),
+						isDisabled: !this.canEdit()
+					});
+					// the menu itself writes the state back on every open and close
+					main_core.Dom.attr(actionsButton, {
+						'aria-haspopup': 'true',
+						'aria-expanded': 'false'
+					});
 					main_core.Event.bind(actionsButton, 'click', this.#onActionsButtonClick.bind(this, actionsButton));
 					main_core.Dom.append(actionsButton, div);
-					const settingsBtn = main_core.Tag.render`
-					<div class="bizproc-automation-robot-btn-settings">
-						${main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_EDIT')}
-					</div>
-				`;
+					const settingsBtn = createCardControlButton({
+						role: CONTROLS.SETTINGS.role,
+						className: 'bizproc-automation-robot-btn-settings',
+						ariaLabel: this.#getControlAriaLabel(CONTROLS.SETTINGS),
+						content: main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_EDIT'),
+						isDisabled: !this.canEdit()
+					});
+					main_core.Event.bind(settingsBtn, 'click', event => {
+						this.#handleControlClick(event, () => this.onSettingsButtonClick(settingsBtn));
+					});
 					main_core.Event.bind(div, 'click', this.onSettingsButtonClick.bind(this, div));
 					main_core.Dom.append(settingsBtn, div);
 				}
 			}
 			return div;
 		}
-		#renderCheckbox() {
-			if (this.isInvalid()) {
-				return '';
+		#getControlAriaLabel(control, replacements) {
+			return getCardControlAriaLabel(control.message, this.getTitle(), replacements);
+		}
+
+		/**
+		 * The card keeps its own click handler for the non-interactive parts, so a control stops
+		 * the event from reaching it. In manage mode the card click toggles the selection instead,
+		 * and the control has to let the event through.
+		 */
+		#handleControlClick(event, action) {
+			if (this.#viewMode.isManage()) {
+				return;
 			}
-			return main_core.Tag.render`
-			<div class="ui-ctl ui-ctl-inline bizproc-automation-robot-container-checkbox">
-				<input class="ui-ctl-checkbox" type="checkbox" name="name"/>
+			event.stopPropagation();
+			action();
+		}
+		#renderCheckbox() {
+			return this.#isSelectionAvailable() ? this.#createCheckbox() : '';
+		}
+		#isSelectionAvailable() {
+			return this.#viewMode.isManage() && this.#viewMode.getProperty('isActive', false) && !this.isInvalid();
+		}
+		#createCheckbox() {
+			const checkbox = main_core.Tag.render`
+			<div class="ui-ctl ui-ctl-inline ${CHECKBOX_CLASS}">
+				<input
+					class="ui-ctl-checkbox"
+					type="checkbox"
+					name="name"
+					data-role="${CONTROLS.SELECT.role}"
+					aria-label="${main_core.Text.encode(this.#getControlAriaLabel(CONTROLS.SELECT))}"
+				/>
 			</div>
 		`;
+			const input = checkbox.querySelector('input');
+
+			// without this the card handler would invert the selection a second time
+			main_core.Event.bind(input, 'click', event => event.stopPropagation());
+			main_core.Event.bind(input, 'change', () => {
+				if (input.checked) {
+					this.selectNode();
+				} else {
+					this.unselectNode();
+				}
+			});
+			return checkbox;
 		}
 		#canEditRobot() {
 			return this.#viewMode.isEdit() && !this.isInvalid();
@@ -2549,10 +3023,55 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			event.stopPropagation();
 			if (!this.canEdit()) {
 				HelpHint.showNoPermissionsHint(button);
-			} else if (!this.#viewMode.isManage()) {
-				main_core.Dom.remove(this.#node);
-				this.#template.deleteRobot(this);
+				return;
 			}
+			if (this.#viewMode.isManage()) {
+				return;
+			}
+			const listNode = this.#node.parentNode;
+			const stageNode = this.#node.closest('[data-role="automation-template"]');
+			const nextRobot = this.#template.getNextRobot(this);
+
+			// ALG-01: focus leaves the card while the card is still in the document
+			this.#findRemovalFocusTarget(stageNode)?.focus();
+			main_core.Dom.remove(this.#node);
+			this.#template.deleteRobot(this);
+
+			// deleteRobot rebuilds the insertion controls, so the button focused above no longer exists
+			(Robot.#findInsertionButtonAt(listNode, nextRobot) ?? Robot.#findStageAddButton(stageNode))?.focus();
+		}
+		#findRemovalFocusTarget(stageNode) {
+			return Robot.#getInsertionButton(this.#node.previousElementSibling) ?? Robot.#getInsertionButton(this.#node.nextElementSibling) ?? Robot.#findStageAddButton(stageNode);
+		}
+		static #getInsertionButton(control) {
+			if (control?.dataset.role !== Robot.ADD_CONTROL_ROLE) {
+				return null;
+			}
+			return control.querySelector(`[data-role="${Robot.ADD_CONTROL_BUTTON_ROLE}"]`);
+		}
+
+		/**
+		 * The insertion button left on the place of the removed card: the one before the robot
+		 * that moved up, or the trailing one when the removed card was the last.
+		 */
+		static #findInsertionButtonAt(listNode, nextRobot) {
+			if (!listNode) {
+				return null;
+			}
+			if (nextRobot?.node?.parentNode === listNode) {
+				return Robot.#getInsertionButton(nextRobot.node.previousElementSibling);
+			}
+			const controls = listNode.querySelectorAll(`[data-role="${Robot.ADD_CONTROL_ROLE}"]`);
+			return Robot.#getInsertionButton(controls[controls.length - 1]);
+		}
+		static #findStageAddButton(stageNode) {
+			const statusId = stageNode?.dataset.statusId;
+			if (!statusId) {
+				return null;
+			}
+			const root = stageNode.closest('.automation-base-node') ?? stageNode.ownerDocument;
+			const containers = [...root.querySelectorAll('[data-role="add-button-container"]')];
+			return containers.find(container => container.dataset.statusId === statusId)?.querySelector('.bizproc-automation-robot-btn-add') ?? null;
 		}
 		onSettingsButtonClick(button) {
 			if (!this.canEdit()) {
@@ -2567,33 +3086,111 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				HelpHint.showNoPermissionsHint(button);
 				return;
 			}
-			if (!this.#viewMode.isManage()) {
-				event.stopPropagation();
-				const buttonText = this.#data.Activated ? main_core.Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_DEACTIVATE_BUTTON_TEXT') : main_core.Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_ACTIVATE_BUTTON_TEXT');
-				const menu = new main_popup.Menu({
-					bindElement: button,
-					autoHide: true,
-					angle: {
-						offset: main_core.Dom.getPosition(button).width / 2 + 23
-					},
-					items: [{
-						text: main_core.Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_COPY_BUTTON_TEXT'),
-						title: main_core.Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_COPY_BUTTON_TEXT'),
-						onclick: (e, menuItem) => {
-							this.onCopyButtonClick(menuItem, e);
-							menu.destroy();
-						}
-					}, {
-						text: buttonText,
-						title: buttonText,
-						onclick: () => {
-							this.#onDeactivateButtonClick();
-							menu.destroy();
-						}
-					}]
-				});
-				menu.show();
+			if (this.#viewMode.isManage()) {
+				return;
 			}
+			event.stopPropagation();
+			const buttonText = this.#data.Activated ? main_core.Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_DEACTIVATE_BUTTON_TEXT') : main_core.Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_ACTIVATE_BUTTON_TEXT');
+			const items = [{
+				text: main_core.Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_COPY_BUTTON_TEXT'),
+				title: main_core.Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_COPY_BUTTON_TEXT'),
+				dataset: {
+					testid: 'bizproc-automation-robot-actions-copy'
+				},
+				onclick: (e, menuItem) => {
+					this.onCopyButtonClick(menuItem, e);
+					menu.destroy();
+					// the menu item the action was taken from is gone, and the card may have been
+					// redrawn, so focus goes back to the button the menu was opened from
+					this.#focusControl(CONTROLS.ACTIONS.role);
+				}
+			}, {
+				text: buttonText,
+				title: buttonText,
+				dataset: {
+					testid: 'bizproc-automation-robot-actions-toggle-active'
+				},
+				onclick: () => {
+					this.#onDeactivateButtonClick();
+					menu.destroy();
+					this.#focusControl(CONTROLS.ACTIONS.role);
+				}
+			}];
+			const moveItem = this.#createMoveToStageItem(() => menu.destroy());
+			if (moveItem) {
+				items.push(moveItem);
+			}
+			const menu = new main_popup.Menu({
+				bindElement: button,
+				autoHide: true,
+				angle: {
+					offset: main_core.Dom.getPosition(button).width / 2 + 23
+				},
+				items,
+				events: {
+					onShow: () => main_core.Dom.attr(button, 'aria-expanded', 'true'),
+					onClose: () => main_core.Dom.attr(button, 'aria-expanded', 'false'),
+					onDestroy: () => main_core.Dom.attr(button, 'aria-expanded', 'false')
+				}
+			});
+			menu.show();
+		}
+
+		/**
+		 * A submenu of the stages the robot can be moved to. The move itself is done by the page
+		 * shell through EVENT-01, exactly as a finished drag does.
+		 */
+		#createMoveToStageItem(closeMenu) {
+			if (!this.#canEditRobot() || this.#template.isExternalModified()) {
+				return null;
+			}
+			const stages = this.#getTargetStages();
+			if (stages.length === 0) {
+				return null;
+			}
+			const text = main_core.Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_MOVE_BUTTON_TEXT');
+			return {
+				text,
+				title: text,
+				items: stages.map(stage => ({
+					text: stage.name,
+					title: stage.name,
+					dataset: {
+						testid: 'bizproc-automation-robot-actions-move-to-stage'
+					},
+					onclick: () => {
+						closeMenu();
+						this.#moveToStage(stage.listNode);
+					}
+				}))
+			};
+		}
+		#getTargetStages() {
+			const statusList = this.#document.statusList;
+			if (!main_core.Type.isArrayFilled(statusList)) {
+				return [];
+			}
+			const currentStatusId = this.#template.getStatusId();
+			return statusList.filter(status => String(status.STATUS_ID) !== currentStatusId).map(status => ({
+				name: status.NAME || status.TITLE || String(status.STATUS_ID),
+				listNode: this.#findStageListNode(String(status.STATUS_ID))
+			})).filter(stage => !main_core.Type.isNil(stage.listNode));
+		}
+		#findStageListNode(statusId) {
+			const root = this.#node.closest('.automation-base-node') ?? this.#node.ownerDocument;
+			// TARGET-01: a stage a drag may not drop into is no target of the keyboard move either
+			const lists = [...root.querySelectorAll('[data-role="automation-template"][data-accepts-robots="Y"] [data-role="robot-list"]')];
+			return lists.find(list => list.dataset.statusId === statusId) ?? null;
+		}
+		#moveToStage(templateNode) {
+			// EVENT-01: the page shell owns the move, the card never calls moveTo itself
+			this.emit('Robot:manage', {
+				templateNode,
+				isCopy: false,
+				droppableItem: null,
+				robot: this
+			});
+			this.#focusControl(CONTROLS.ACTIONS.role);
 		}
 		onCopyButtonClick(button, event) {
 			event.stopPropagation();
@@ -2626,22 +3223,26 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 					"min-width": '540px'
 				}
 			});
-			form.appendChild(main_core.Dom.create("span", {
+			const nameInputId = bizproc_automation.Helper.generateUniqueId();
+			main_core.Dom.append(main_core.Dom.create('label', {
 				attrs: {
-					className: "bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-autocomplete"
+					className: 'bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-autocomplete',
+					for: nameInputId
 				},
 				text: main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_ROBOT_NAME') + ':'
-			}));
+			}), form);
 			form.appendChild(main_core.Dom.create("div", {
 				attrs: {
 					className: "bizproc-automation-popup-settings"
 				},
 				children: [BX.create("input", {
 					attrs: {
+						id: nameInputId,
 						className: 'bizproc-automation-popup-input',
 						type: "text",
 						name: "name",
-						value: this.getTitle()
+						value: this.getTitle(),
+						'data-testid': 'bizproc-automation-robot-rename-input'
 					}
 				})]
 			}));
@@ -2662,6 +3263,8 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 					onPopupClose(popup) {
 						popup.destroy();
 						self.emit('Robot:title:editCompleted');
+						// the card is redrawn on save, so the control is looked up anew
+						self.#focusControl(CONTROLS.TITLE.role);
 					}
 				},
 				buttons: [new BX.PopupWindowButton({
@@ -2687,6 +3290,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				})]
 			});
 			popup.show();
+			form.elements.name.focus();
 		}
 		onSearch(event) {
 			if (!this.#node) {
@@ -2694,11 +3298,21 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			}
 			const query = event.getData().queryString;
 			const match = !query || this.getTitle().toLowerCase().indexOf(query) >= 0;
-			if (match) {
-				main_core.Dom.removeClass(this.#node, '--search-mismatch');
-			} else {
-				main_core.Dom.addClass(this.#node, '--search-mismatch');
+			this.#searchMismatch = !match;
+			this.#applySearchMismatch();
+		}
+
+		/**
+		 * A card filtered out by the search is dimmed by a class and taken out of the tab order and of
+		 * the accessibility tree by `inert`. The state belongs to the robot, not to the node: reInit
+		 * builds a new node and would otherwise bring the card back into both.
+		 */
+		#applySearchMismatch() {
+			if (!this.#node) {
+				return;
 			}
+			main_core.Dom[this.#searchMismatch ? 'addClass' : 'removeClass'](this.#node, '--search-mismatch');
+			main_core.Dom.attr(this.#node, 'inert', this.#searchMismatch ? true : null);
 		}
 		clipTitle(fullTitle) {
 			let title = main_core.Text.encode(fullTitle);
@@ -3354,6 +3968,12 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 		return root;
 	};
+	// The focus left inside the closing popup, or dropped to the page with it, goes back to the opener.
+	// A focus already moved elsewhere - by the user or by a focus trap - stays where it is.
+	const isFocusLeftInside = popupContainer => {
+		const activeElement = document.activeElement;
+		return !activeElement || activeElement === document.body || popupContainer.contains(activeElement);
+	};
 	const showExecutionQueuePopup = settings => {
 		const afterPreviousContent = {
 			title: main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_EXECUTION_QUEUE_AFTER_PREVIOUS_TITLE'),
@@ -3367,13 +3987,16 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			imageRenderFunction: renderParallelImageBlock,
 			value: 'parallel'
 		};
+		const title = main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_EXECUTION_QUEUE_TITLE');
 		const content = main_core.Tag.render`
-		<form class="bizproc-automation-popup-select-block">
-			<div class="bizproc-automation-popup-select-item">
-				${renderRow(settings.currentValue === '1', 'bizproc-automation-cmp1', afterPreviousContent)}
-			</div>
-			<div class="bizproc-automation-popup-select-item">
-				${renderRow(settings.currentValue !== '1', 'bizproc-automation-cmp2', parallelContent)}
+		<form class="bizproc-automation-popup-select-block bizproc-automation-settings-form">
+			<div role="radiogroup" aria-label="${main_core.Text.encode(title)}">
+				<div class="bizproc-automation-popup-select-item">
+					${renderRow(settings.currentValue === '1', 'bizproc-automation-cmp1', afterPreviousContent)}
+				</div>
+				<div class="bizproc-automation-popup-select-item">
+					${renderRow(settings.currentValue !== '1', 'bizproc-automation-cmp2', parallelContent)}
+				</div>
 			</div>
 		</form>
 	`;
@@ -3382,6 +4005,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			bindElement: settings.bindElement,
 			content,
 			closeByEsc: true,
+			ariaLabel: title,
 			buttons: [new ui_buttons.Button({
 				color: ui_buttons.Button.Color.PRIMARY,
 				text: main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_CHOOSE_BUTTON_CAPS'),
@@ -3410,13 +4034,54 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				backgroundColor: 'transparent'
 			},
 			events: {
+				onAfterShow: () => {
+					content.querySelector('input[name="execution"]:checked')?.focus();
+				},
 				onClose: () => {
+					const shouldReturnFocus = isFocusLeftInside(popup.getPopupContainer());
 					popup.destroy();
+					if (shouldReturnFocus) {
+						settings.bindElement.focus();
+					}
 				}
 			}
 		});
 		popup.show();
+		return popup;
 	};
+
+	const BLOCK_SELECTOR = '.bizproc-automation-popup-settings';
+	const LABEL_OPTIONS = {
+		blockSelector: BLOCK_SELECTOR,
+		labelSelector: ':scope > .bizproc-automation-popup-settings-title',
+		groupSelector: '[data-role="user-selector"], [data-role="file-selector"], [data-role="bp-entity-selector"]'
+	};
+	const labelFromClosestBlock = node => {
+		bizproc_a11y.labelFormControls(node.closest(BLOCK_SELECTOR) ?? node, LABEL_OPTIONS);
+	};
+
+	/**
+	 * Names the unnamed controls of the robot settings by the visible title of their block.
+	 *
+	 * Field types and templates initialise their controls before inserting them, so a detached node
+	 * gets the titles of its own blocks at once and the title of the outer block once it is inserted.
+	 * A caller that labels the node again after inserting it turns the second pass off.
+	 */
+	function labelSettingsFields(node, {
+		relabelOnInsert = true
+	} = {}) {
+		if (!main_core.Type.isElementNode(node)) {
+			return;
+		}
+		labelFromClosestBlock(node);
+		if (relabelOnInsert && !node.isConnected) {
+			requestAnimationFrame(() => {
+				if (node.isConnected) {
+					labelFromClosestBlock(node);
+				}
+			});
+		}
+	}
 
 	class Template extends main_core_events.EventEmitter {
 		#context;
@@ -3427,6 +4092,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		#viewMode;
 		#templateContainerNode;
 		#templateNode;
+		#searchMismatch = false;
 		#listNode;
 		#buttonsNode;
 		#robotAddControlMouseMoveHandler;
@@ -3477,9 +4143,16 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				this.#templateNode = this.#templateContainerNode.querySelector(`[data-role="automation-template"][data-status-id="${this.#data.DOCUMENT_STATUS}"]`);
 				this.#listNode = this.#templateNode.querySelector('[data-role="robot-list"]');
 				this.#buttonsNode = this.#templateNode.querySelector('[data-role="buttons"]');
+
+				// initButtons replaces the template node of an external modified template with its locker card
+				const stageNode = this.#templateNode;
 				this.initRobots();
 				this.initButtons();
-				if (!this.isExternalModified() && this.canEdit()) {
+				const acceptsRobots = this.#acceptsRobots();
+
+				// TARGET-01: the stage announces on its node whether it takes a robot from another stage
+				main_core.Dom.attr(stageNode, 'data-accepts-robots', acceptsRobots ? 'Y' : null);
+				if (acceptsRobots) {
 					// register DD
 					jsDD.registerDest(this.#templateNode, 10);
 				} else {
@@ -3505,6 +4178,15 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 		canEdit() {
 			return this.#context.canEdit;
+		}
+
+		/**
+		 * TARGET-01: the single criterion of a stage taking a robot from another stage. A drag
+		 * registers its drop zone by it, and the move item of the robot actions menu offers a stage
+		 * by the mark this criterion leaves on the stage node.
+		 */
+		#acceptsRobots() {
+			return !this.isExternalModified() && this.canEdit();
 		}
 		initRobots() {
 			this.#robots = [];
@@ -3599,6 +4281,8 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				}
 				if (this.isExternalModified()) {
 					main_core.Dom.addClass(this.#listNode, '--locked-node');
+					// the template node of an external modified template is the locker card itself
+					removeCardControlsFromTabOrder(this.#templateNode);
 				} else {
 					this.#robots.forEach(robot => {
 						if (robot.isInvalid()) {
@@ -3616,6 +4300,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				main_core.Dom.removeClass(this.#listNode, '--multiselect-mode');
 				if (this.isExternalModified()) {
 					main_core.Dom.removeClass(this.#listNode, '--locked-node');
+					restoreCardControlsTabOrder(this.#templateNode);
 				} else {
 					this.#robots.forEach(robot => {
 						robot.disableManageMode();
@@ -3830,13 +4515,14 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			if (!this.#context.canManage) {
 				return;
 			}
-			const manageButton = main_core.Tag.render`
-			<a class="bizproc-automation-robot-btn-set" target="_top" style="cursor: pointer">
-				${main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_MANAGE_ROBOTS_1')}
-			</a>
-		`;
-			main_core.Event.bind(manageButton, 'click', event => {
-				event.preventDefault();
+			const manageButton = createCardControlButton({
+				role: 'automation-manage-mode-button',
+				className: 'bizproc-automation-robot-btn-set',
+				ariaLabel: null,
+				content: main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_MANAGE_ROBOTS_1'),
+				isDisabled: !this.canEdit()
+			});
+			main_core.Event.bind(manageButton, 'click', () => {
 				this.onManageModeButtonClick(manageButton);
 			});
 			main_core.Dom.append(manageButton, this.#buttonsNode);
@@ -3952,11 +4638,19 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				main_core.Dom.addClass(iconBlock, '--loader');
 			}
 			if (this.#viewMode.isEdit()) {
-				const settingsBtn = main_core.Tag.render`
-				<div class="bizproc-automation-robot-btn-settings">
-					${main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_EDIT')}
-				</div>
-			`;
+				const settingsBtn = createCardControlButton({
+					role: 'external-locker-edit',
+					className: 'bizproc-automation-robot-btn-settings',
+					ariaLabel: main_core.Loc.getMessage('BIZPROC_AUTOMATION_EXTERNAL_LOCKER_EDIT_BUTTON_ARIA'),
+					content: main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_EDIT'),
+					isDisabled: !this.canEdit()
+				});
+				main_core.Event.bind(settingsBtn, 'click', event => {
+					event.stopPropagation();
+					if (!this.#viewMode.isManage()) {
+						this.onExternalEditTemplateButtonClick(settingsBtn);
+					}
+				});
 				main_core.Event.bind(root, 'click', event => {
 					event.stopPropagation();
 					if (!this.#viewMode.isManage()) {
@@ -3964,17 +4658,25 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 					}
 				});
 				main_core.Dom.append(settingsBtn, root);
-				const deleteBtn = main_core.Tag.render`<span class="bizproc-automation-robot-btn-delete"></span>`;
+				const deleteBtn = createCardControlButton({
+					role: 'external-locker-reset',
+					className: 'bizproc-automation-robot-btn-delete',
+					ariaLabel: main_core.Loc.getMessage('BIZPROC_AUTOMATION_EXTERNAL_LOCKER_RESET_BUTTON_ARIA'),
+					isDisabled: !this.canEdit()
+				});
 				main_core.Event.bind(deleteBtn, 'click', event => {
 					event.stopPropagation();
 					if (!this.#viewMode.isManage()) {
 						this.onUnsetExternalModifiedClick(deleteBtn);
 					}
 				});
-				main_core.Dom.append(deleteBtn, root.lastChild);
+				// not into `root.lastChild`: that is the edit control, and a button inside a button is
+				// invalid. The delete control is positioned against the card either way.
+				main_core.Dom.append(deleteBtn, root);
 			}
 			main_core.Dom.append(root, this.#listNode);
 			this.#templateNode = root;
+			this.#applySearchMismatch();
 		}
 		onSearch(event) {
 			if (this.isExternalModified()) {
@@ -3984,10 +4686,21 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			}
 		}
 		onExternalModifiedSearch(event) {
-			if (this.#templateNode) {
-				const query = event.getData().queryString;
-				main_core.Dom[query ? 'addClass' : 'removeClass'](this.#templateNode, '--search-mismatch');
+			this.#searchMismatch = main_core.Type.isStringFilled(event.getData().queryString);
+			this.#applySearchMismatch();
+		}
+
+		/**
+		 * A card filtered out by the search is dimmed by a class and taken out of the tab order and of
+		 * the accessibility tree by `inert`. The state belongs to the template, not to the node:
+		 * createExternalLocker builds a new card and would otherwise bring it back into both.
+		 */
+		#applySearchMismatch() {
+			if (!this.#templateNode) {
+				return;
 			}
+			main_core.Dom[this.#searchMismatch ? 'addClass' : 'removeClass'](this.#templateNode, '--search-mismatch');
+			main_core.Dom.attr(this.#templateNode, 'inert', this.#searchMismatch ? true : null);
 		}
 		onExternalEditTemplateButtonClick(button) {
 			if (!this.canEdit()) {
@@ -4016,7 +4729,11 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			this.reInit(null, this.#viewMode.intoRaw());
 		}
 		openBizprocEditor(templateId) {
-			top.window.location.href = this.#context.bizprocEditorUrl.replace('#ID#', templateId);
+			top.window.location.href = this.getBizprocEditorUrl(templateId);
+		}
+		getBizprocEditorUrl(templateId) {
+			const url = this.#context.bizprocEditorUrl.replace('#ID#', templateId);
+			return `${url}${url.includes('?') ? '&' : '?'}from=robots`;
 		}
 		addRobot(robotData, callback) {
 			this.#addRobot(robotData, null, callback);
@@ -4131,7 +4848,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			const robotBrokenLinks = robot.getBrokenLinks();
 			const formName = 'bizproc_automation_robot_dialog';
 			const form = main_core.Tag.render`
-			<form name="${formName}">
+			<form name="${formName}" class="bizproc-automation-settings-form">
 				${this.#renderExecutionQueue(robot)}
 				${this.renderDelaySettings(robot)}
 				${this.renderConditionSettings(robot)}
@@ -4197,29 +4914,16 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 					popupWidth = popupMinWidth;
 				}
 			}
-			let robotTitle = main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SETTINGS_TITLE');
-			let descriptionTitle = main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SETTINGS_TITLE');
-			if (robot.hasTitle()) {
-				robotTitle = robot.getTitle();
-				descriptionTitle = robot.getDescriptionTitle();
-				if (descriptionTitle === 'untitled') {
-					descriptionTitle = robotTitle;
-				}
-			}
-			const titleBarContent = main_core.Tag.render`
-			<div class="popup-window-titlebar-text bizproc-automation-robot-settings-popup-titlebar">
-				<span class="bizproc-automation-robot-settings-popup-titlebar-text">${main_core.Text.encode(robotTitle)}</span>
-				<div class="ui-hint">
-					<span class="ui-hint-icon" data-text="${main_core.Text.encode(descriptionTitle)}"></span>
-				</div>
-			</div>
-		`;
-			HelpHint.bindAll(titleBarContent);
+			const {
+				titleBarTextId,
+				titleBarContent
+			} = this.#renderRobotSettingsTitleBar(robot);
 			const popup = new main_popup.Popup({
 				id: Helper.generateUniqueId(),
 				bindElement: null,
 				content: form,
 				closeByEsc: true,
+				ariaLabelledBy: titleBarTextId,
 				buttons: [new ui_buttons.SaveButton({
 					onclick: button => {
 						const isNewRobot = robot.draft;
@@ -4249,6 +4953,9 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				resizable: true,
 				closeIcon: true,
 				events: {
+					onAfterPopupShow: () => {
+						labelSettingsFields(form);
+					},
 					onPopupClose: () => {
 						bizproc_automation.Designer.getInstance().setRobotSettingsDialog(null);
 						this.destroyRobotSettingsControls();
@@ -4274,6 +4981,34 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			bizproc_automation.Designer.getInstance().getRobotSettingsDialog().popup = popup;
 			popup.show();
 		}
+		#renderRobotSettingsTitleBar(robot) {
+			let robotTitle = main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SETTINGS_TITLE');
+			let descriptionTitle = main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SETTINGS_TITLE');
+			if (robot.hasTitle()) {
+				robotTitle = robot.getTitle();
+				descriptionTitle = robot.getDescriptionTitle();
+				if (descriptionTitle === 'untitled') {
+					descriptionTitle = robotTitle;
+				}
+			}
+			const titleBarTextId = `${Helper.generateUniqueId()}-robot-settings-title`;
+			const titleBarContent = main_core.Tag.render`
+			<div class="popup-window-titlebar-text bizproc-automation-robot-settings-popup-titlebar">
+				<span
+					id="${titleBarTextId}"
+					class="bizproc-automation-robot-settings-popup-titlebar-text"
+				>${main_core.Text.encode(robotTitle)}</span>
+				<div class="ui-hint">
+					<span class="ui-hint-icon" data-text="${main_core.Text.encode(descriptionTitle)}"></span>
+				</div>
+			</div>
+		`;
+			HelpHint.bindAll(titleBarContent);
+			return {
+				titleBarTextId,
+				titleBarContent
+			};
+		}
 		initRobotSettingsControls(robot, node) {
 			if (!main_core.Type.isArray(this.robotSettingsControls)) {
 				this.robotSettingsControls = [];
@@ -4282,6 +5017,15 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			for (const controlNode of controlNodes) {
 				this.initRobotSettingsControl(robot, controlNode);
 			}
+			labelSettingsFields(node, {
+				relabelOnInsert: !this.#isLabelledOnPopupShow(node)
+			});
+		}
+
+		// The settings popup labels its whole form once it is shown.
+		#isLabelledOnPopupShow(node) {
+			const dialog = bizproc_automation.Designer.getInstance().getRobotSettingsDialog();
+			return Boolean(dialog?.form?.contains(node)) && !dialog.popup?.isShown();
 		}
 		initRobotSettingsControl(robot, controlNode) {
 			if (!main_core.Type.isArray(this.robotSettingsControls)) {
@@ -4536,6 +5280,8 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		#renderExecutionQueue(robot) {
 			const title = robot.isExecuteAfterPrevious() ? main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_EXECUTION_QUEUE_AFTER_PREVIOUS_TITLE') : main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_EXECUTION_QUEUE_PARALLEL_TITLE');
 			const value = robot.isExecuteAfterPrevious() ? '1' : '0';
+			const titleId = Helper.generateUniqueId();
+			const buttonId = Helper.generateUniqueId();
 			const {
 				root,
 				executionQueueLink,
@@ -4543,11 +5289,19 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			} = main_core.Tag.render`
 			<div class="bizproc-automation-popup-settings">
 				<div class="bizproc-automation-popup-settings-block">
-					<span class="bizproc-automation-popup-settings-title">
+					<span id="${titleId}" class="bizproc-automation-popup-settings-title">
 						${main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_EXECUTION_QUEUE_TITLE')}
 					</span>
 					<span class="bizproc-automation-popup-settings-link-wrapper">
-						<a ref="executionQueueLink" class="bizproc-automation-popup-settings-link">${title}</a>
+						<button
+							ref="executionQueueLink"
+							type="button"
+							id="${buttonId}"
+							class="bizproc-automation-popup-settings-link --padded-inset-ring"
+							aria-haspopup="dialog"
+							aria-labelledby="${titleId} ${buttonId}"
+							data-testid="bizproc-automation-execution-queue"
+						>${title}</button>
 					</span>
 					<input ref="input" type="hidden" value="${value}" name="execute_after_previous"/>
 				</div>
@@ -5747,7 +6501,14 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			this.menuButton = main_core.Tag.render`
 			<span
 				onclick="${this.openMenu.bind(this)}"
+				onkeydown="${this.#onMenuButtonKeyDown.bind(this)}"
 				class="bizproc-automation-popup-select-dotted"
+				role="button"
+				tabindex="0"
+				aria-haspopup="dialog"
+				aria-expanded="false"
+				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_INLINE_SELECTOR_INSERT_VALUE') ?? '')}"
+				data-testid="bizproc-automation-inline-time-selector-dotted"
 			></span>
 		`;
 			return main_core.Tag.render`
@@ -5756,6 +6517,15 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				${this.menuButton}
 			</div>
 		`;
+		}
+		#onMenuButtonKeyDown(event) {
+			if (event.key !== 'Enter' && event.key !== ' ') {
+				return;
+			}
+
+			// The handle is a span with role="button": Space still scrolls the page unless stopped here.
+			event.preventDefault();
+			this.openMenu(event);
 		}
 	}
 
@@ -5854,13 +6624,29 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			this.menuButton = main_core.Tag.render`
 			<span
 				onclick="${this.openMenu.bind(this)}"
+				onkeydown="${this.#onMenuButtonKeyDown.bind(this)}"
 				class="bizproc-automation-popup-select-dotted"
+				role="button"
+				tabindex="0"
+				aria-haspopup="dialog"
+				aria-expanded="false"
+				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_INLINE_SELECTOR_INSERT_VALUE') ?? '')}"
+				data-testid="bizproc-automation-inline-selector-html-dotted"
 			></span>
 		`;
 			this.parseTargetProperties();
 			this.bindTargetEvents();
 			targetInput.firstElementChild.appendChild(this.menuButton);
 			this.#bindEvents();
+		}
+		#onMenuButtonKeyDown(event) {
+			if (event.key !== 'Enter' && event.key !== ' ') {
+				return;
+			}
+
+			// The handle is a span with role="button": Space still scrolls the page unless stopped here.
+			event.preventDefault();
+			this.openMenu(event);
 		}
 		#bindEvents() {
 			for (const [name, handler] of Object.entries(this.#eventHandlers)) {
@@ -6142,10 +6928,12 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		#label = '';
 		#labelFile = '';
 		#labelDisk = '';
+		#allowDiskExpressions = false;
 		#diskUploader = null;
 		#diskControllerNode = null;
 		#fileItemsNode = null;
 		#fileControllerNode = null;
+		#diskExpressionItemsNode = null;
 		#inputWrapper;
 		#menu;
 		constructor(props) {
@@ -6156,6 +6944,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			if (this.#menu) {
 				this.#menu.close();
 			}
+			super.destroy();
 		}
 		renderTo(targetInput) {
 			this.targetInput = targetInput;
@@ -6181,6 +6970,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			this.#label = config.label || 'Attachment';
 			this.#labelFile = config.labelFile || 'File';
 			this.#labelDisk = config.labelDisk || 'Disk';
+			this.#allowDiskExpressions = config.allowDiskExpressions === true;
 			if (config.selected && config.selected.length > 0) {
 				return main_core.Runtime.clone(config.selected);
 			}
@@ -6266,10 +7056,90 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				const diskUploader = this.#getDiskUploader();
 				diskUploader.layout(this.#diskControllerNode);
 				diskUploader.show(true);
+				if (this.#allowDiskExpressions) {
+					main_core.Dom.append(this.#createDiskExpressionNode(), this.#diskControllerNode);
+				}
 				if (selected) {
 					this.addItems(selected);
 				}
 			}
+		}
+		#createDiskExpressionNode() {
+			this.#diskExpressionItemsNode = main_core.Tag.render`
+			<span class="bizproc-automation-popup-settings-tab-item-box"></span>
+		`;
+			const openMenu = event => {
+				event.preventDefault();
+				this.openMenu(event, true);
+			};
+			this.menuButton = main_core.Tag.render`
+			<a
+				class="bizproc-automation-popup-settings-link bizproc-automation-popup-settings-link-thin"
+				data-role="disk-expression-insert"
+				role="button"
+				tabindex="0"
+				aria-haspopup="dialog"
+				aria-expanded="false"
+			>${main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_DISK_INSERT_EXPRESSION') ?? '')}</a>
+		`;
+			main_core.Event.bind(this.menuButton, 'click', openMenu);
+			main_core.Event.bind(this.menuButton, 'keydown', event => {
+				if (event.key === 'Enter' || event.key === ' ') {
+					openMenu(event);
+				}
+			});
+			return main_core.Tag.render`
+			<div class="bizproc-automation-popup-settings-tab-inner">
+				${this.#diskExpressionItemsNode}
+				${this.menuButton}
+			</div>
+		`;
+		}
+		#addDiskExpressionItem(expression, name = null) {
+			if (!main_core.Type.isStringFilled(expression) || this.#getDiskExpressions().includes(expression)) {
+				return false;
+			}
+			const label = name || this.getFields().find(field => field.Expression === expression)?.Name || expression;
+			const itemNode = main_core.Tag.render`
+			<span class="bizproc-automation-popup-autocomplete-item">
+				<span class="bizproc-automation-popup-autocomplete-name"></span>
+				<span
+					class="bizproc-automation-popup-autocomplete-delete"
+					role="button"
+					tabindex="0"
+				></span>
+			</span>
+		`;
+			main_core.Dom.attr(itemNode, 'data-disk-expression', expression);
+			itemNode.firstElementChild.textContent = label;
+			const removeNode = itemNode.lastElementChild;
+			main_core.Dom.attr(removeNode, 'aria-label', main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_DISK_EXPRESSION_REMOVE_ARIA', {
+				'#NAME#': label
+			}));
+			main_core.Event.bind(removeNode, 'click', () => this.#removeDiskExpressionItem(itemNode));
+			main_core.Event.bind(removeNode, 'keydown', event => {
+				if (event.key === 'Enter' || event.key === ' ') {
+					event.preventDefault();
+					this.#removeDiskExpressionItem(itemNode);
+				}
+			});
+			main_core.Dom.append(itemNode, this.#diskExpressionItemsNode);
+			return true;
+		}
+		#removeDiskExpressionItem(itemNode) {
+			// Keep keyboard focus inside the dialog: the focused remove button disappears with its item.
+			const focusTarget = itemNode.nextElementSibling?.querySelector('[role="button"]') || itemNode.previousElementSibling?.querySelector('[role="button"]') || this.menuButton;
+			focusTarget?.focus();
+			main_core.Dom.remove(itemNode);
+		}
+		#getDiskExpressions() {
+			if (!this.#diskExpressionItemsNode) {
+				return [];
+			}
+			return [...this.#diskExpressionItemsNode.querySelectorAll('[data-disk-expression]')].map(node => node.getAttribute('data-disk-expression'));
+		}
+		#isDiskExpressionMode() {
+			return this.#allowDiskExpressions && this.#type === FileSelector.TYPE.Disk;
 		}
 		#hideDiskControllerLayout() {
 			if (this.#diskControllerNode) {
@@ -6357,6 +7227,16 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				for (const fileItem of items) {
 					this.#addFileItem(fileItem);
 				}
+			} else if (this.#isDiskExpressionMode()) {
+				const diskItems = [];
+				for (const item of items) {
+					if (item.type === 'expression') {
+						this.#addDiskExpressionItem(item.expression);
+					} else {
+						diskItems.push(item);
+					}
+				}
+				this.#getDiskUploader().setValues(FileSelector.#convertToDiskItems(diskItems));
 			} else {
 				this.#getDiskUploader().setValues(FileSelector.#convertToDiskItems(items));
 			}
@@ -6398,6 +7278,15 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			event.preventDefault();
 		}
 		onFieldSelect(field) {
+			if (this.#isDiskExpressionMode()) {
+				if (field) {
+					this.#addDiskExpressionItem(field.Expression, field.Name);
+					this.emit('Field:Selected', {
+						field
+					});
+				}
+				return;
+			}
 			this.#addFileItem({
 				id: field.Id,
 				expression: field.Expression,
@@ -6426,6 +7315,9 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			let ids = [];
 			if (this.#type === FileSelector.TYPE.Disk) {
 				ids = this.#getDiskUploader().getValues();
+				if (this.#allowDiskExpressions) {
+					ids = [...ids, ...this.#getDiskExpressions()];
+				}
 			} else if (this.#type === FileSelector.TYPE.File) {
 				ids = [...this.#fileItemsNode.childNodes].map(node => node.getAttribute('data-file-expression')).filter(id => id !== '');
 			}
@@ -7350,5 +8242,5 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 	exports.setGlobalContext = setGlobalContext;
 	exports.tryGetGlobalContext = tryGetGlobalContext;
 
-})(this.BX.Bizproc.Automation = this.BX.Bizproc.Automation || {}, BX, BX.Event, BX.Bizproc.Automation, BX.UI, BX.Main, BX.UI, BX.UI, BX.UI.Notification, BX.Bizproc, BX.UI.EntitySelector, BX.Bizproc, window, BX, BX.UI.Tour);
+})(this.BX.Bizproc.Automation = this.BX.Bizproc.Automation || {}, BX, BX.Event, BX.Bizproc.Automation, BX.UI, BX.Main, BX.UI, BX.Bizproc.A11y, BX.UI, BX.UI.Notification, BX.Bizproc, BX.UI.EntitySelector, BX.Bizproc, window, BX, BX.UI.Tour);
 //# sourceMappingURL=automation.bundle.js.map

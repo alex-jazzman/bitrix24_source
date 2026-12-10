@@ -20,6 +20,8 @@ jn.define('call/calls/layout/call-top-panel', (require, exports, module) => {
 					</svg>
 		`,
 	};
+	const ANDROID_GESTURE_NAVIGATION_INSET = 18;
+	const ANDROID_BUTTON_NAVIGATION_INSET = 48;
 
 	const styles = {
 		topRow: {
@@ -50,6 +52,16 @@ jn.define('call/calls/layout/call-top-panel', (require, exports, module) => {
 				paddingRight: device.screen.safeArea.right / 4,
 				paddingTop: device.screen.safeArea.top + 14,
 				paddingBottom: 14,
+			};
+		},
+		getAndroidLandscapeStyles() {
+			const { right } = device.screen.safeArea;
+			const navigationInset = device.isGestureNavigation
+				? ANDROID_GESTURE_NAVIGATION_INSET
+				: ANDROID_BUTTON_NAVIGATION_INSET;
+
+			return {
+				paddingRight: right || navigationInset,
 			};
 		},
 	};
@@ -104,6 +116,7 @@ jn.define('call/calls/layout/call-top-panel', (require, exports, module) => {
 						display: 'flex',
 						...customStyles,
 						...(isLandscape && Utils.getIsIos() && styles.getHeaderLandscapeStyles()),
+						...(isLandscape && !Utils.getIsIos() && styles.getAndroidLandscapeStyles()),
 					},
 				},
 				View(
@@ -241,12 +254,20 @@ jn.define('call/calls/layout/call-top-panel', (require, exports, module) => {
 		{
 			return View(
 				{
-					style: { justifyContent: 'center', marginLeft: 12 },
+					testId: 'call-button-copilot',
+					style: {
+						width: 48,
+						height: 48,
+						alignItems: 'center',
+						justifyContent: 'center',
+						marginLeft: 12,
+					},
+					onClick,
 				},
 				Image({
+					testId: 'call-button-copilot-icon',
 					style: { width: 32, height: 32 },
 					svg: { content: copilotEnabled ? Icons.buttonCopilotOn : Icons.buttonCopilotOff },
-					onClick,
 				}),
 			);
 		}

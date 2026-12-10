@@ -10,6 +10,7 @@ jn.define('im/messenger/provider/rest', (require, exports, module) => {
 	const { UserRest } = require('im/messenger/provider/rest/user');
 	const { OpenLinesRest } = require('im/messenger/provider/rest/openlines');
 	const { CopilotRest } = require('im/messenger/provider/rest/copilot');
+	const { CommentRest } = require('im/messenger/provider/rest/comment');
 	const { OnboardingRest } = require('im/messenger/provider/rest/src/onboarding');
 	const { AiTaskRest } = require('im/messenger/provider/rest/src/ai-task');
 
@@ -22,6 +23,7 @@ jn.define('im/messenger/provider/rest', (require, exports, module) => {
 		UserRest: new UserRest(),
 		OpenLinesRest: new OpenLinesRest(),
 		CopilotRest: new CopilotRest(),
+		CommentRest: new CommentRest(),
 		OnboardingRest: new OnboardingRest(),
 		AiTaskRest: new AiTaskRest(),
 	};

@@ -1,5 +1,6 @@
 (() => {
 	const require = (ext) => jn.require(ext);
+	require('bitrix-gpt/button').startButtonBroker();
 	const { isModuleInstalled } = require('module');
 
 	const { AvaMenu } = require('ava-menu');
@@ -7,6 +8,9 @@
 	void registerPushNotificationHandlers();
 
 	AvaMenu.init();
+
+	const { initAssignmentNotification } = require('tab-presets/assignment-notification');
+	initAssignmentNotification().catch((e) => console.error(e));
 
 	try
 	{

@@ -14,6 +14,8 @@ export const PopupType = Object.freeze({
 	createChatManageUiMenu: 'im-content-create-chat-manage-ui',
 	createChatManageMessagesMenu: 'im-content-create-chat-can-post',
 	createChatManageGuestInvitesMenu: 'im-content-create-chat-manage-guest-invites',
+	createChatManageThreadCreateMenu: 'im-content-create-chat-manage-thread-create',
+	createChatManageThreadPostMenu: 'im-content-create-chat-manage-thread-post',
 	messageBaseFileMenu: 'im-message-base-file-context-menu',
 	desktopItemMenu: 'im-navigation-desktop-item-context-menu',
 	messageHistoryLimit: 'im-message-history-limit-popup',
@@ -26,4 +28,6 @@ export const PopupType = Object.freeze({
 	collabCardPromo: 'im-collab-card-promo-popup',
 	collabCreateChatPromo: 'im-collab-create-chat-promo-popup',
 	taskSideCardPromo: 'im-task-side-card-promo-popup',
+	sendButtonMenu: 'im-send-button-menu',
+	checkInPromo: 'im-check-in-promo-popup',
 });

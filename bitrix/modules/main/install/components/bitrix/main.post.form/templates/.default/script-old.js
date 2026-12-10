@@ -1294,6 +1294,13 @@ window.BXfpdOnDialogClose = function (params)
 			this.messages = params.messages;
 		}
 
+		const invitationPopup = BX.Type.isPlainObject(params.invitationPopup)
+			&& params.invitationPopup.source === 'feed'
+			&& params.invitationPopup.variant === 'link'
+			? { invitationPopup: { source: 'feed', variant: 'link' } }
+			: {}
+		;
+
 		this.selector = new BX.UI.EntitySelector.TagSelector({
 
 			id: params.id,
@@ -1332,6 +1339,7 @@ window.BXfpdOnDialogClose = function (params)
 							inviteGuestLink: (BX.type.isBoolean(params.allowSearchEmailUsers) ? params.allowSearchEmailUsers : false),
 							myEmailUsers: true,
 							footerInviteIntranetOnly: true,
+							...invitationPopup,
 						}
 					},
 					{

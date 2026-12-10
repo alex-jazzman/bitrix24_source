@@ -11,6 +11,7 @@ import { SettingsContent } from 'im.v2.component.content.settings';
 import { ChannelListContainer } from 'im.v2.component.list.container.channel';
 import { CollabListContainer } from 'im.v2.component.list.container.collab';
 import { AiAssistantListContainer } from 'im.v2.component.list.container.ai-assistant';
+import { MeetingListContainer } from 'im.v2.component.list.container.meeting';
 import { OpenlineListContainer } from 'im.v2.component.list.container.openline';
 import { RecentListContainer } from 'im.v2.component.list.container.recent';
 import { TaskListContainer } from 'im.v2.component.list.container.task';
@@ -84,6 +85,10 @@ export const LayoutComponentMap: ComponentMap = {
 	},
 	[Layout.taskComments]: {
 		list: TaskListContainer,
+		content: ChatContent,
+	},
+	[Layout.meeting]: {
+		list: MeetingListContainer,
 		content: ChatContent,
 	},
 	[Layout.folder]: {

@@ -29,7 +29,7 @@ export class Header extends EventEmitter
 			<div class="tasks-scrum__content-header">
 
 				<div class="tasks-scrum__name-container">
-					<div class="tasks-scrum__title">
+					<div class="tasks-scrum__title" role="heading" aria-level="2">
 						${Loc.getMessage('TASKS_SCRUM_BACKLOG_TITLE')}
 					</div>
 					${this.renderTaskCounterLabel(this.backlog.getNumberTasks())}
@@ -78,6 +78,7 @@ export class Header extends EventEmitter
 		this.epicButtonLocked = false;
 
 		Dom.removeClass(this.epicButton, 'ui-btn-wait');
+		Dom.attr(this.epicButton, 'aria-disabled', null);
 	}
 
 	lockEpicButton()
@@ -85,6 +86,7 @@ export class Header extends EventEmitter
 		this.epicButtonLocked = true;
 
 		Dom.addClass(this.epicButton, 'ui-btn-wait');
+		Dom.attr(this.epicButton, 'aria-disabled', 'true');
 	}
 
 	unLockTaskButton()
@@ -92,6 +94,7 @@ export class Header extends EventEmitter
 		this.taskButtonLocked = false;
 
 		Dom.removeClass(this.taskButton, 'ui-btn-wait');
+		Dom.attr(this.taskButton, 'aria-disabled', null);
 	}
 
 	lockTaskButton()
@@ -99,6 +102,7 @@ export class Header extends EventEmitter
 		this.taskButtonLocked = true;
 
 		Dom.addClass(this.taskButton, 'ui-btn-wait');
+		Dom.attr(this.taskButton, 'aria-disabled', 'true');
 	}
 
 	onEpicClick()

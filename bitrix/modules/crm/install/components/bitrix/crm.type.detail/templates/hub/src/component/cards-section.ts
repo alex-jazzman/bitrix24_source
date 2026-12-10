@@ -113,6 +113,18 @@ export const CrmTypeHubCardsSection = defineComponent({
 
 			return (raw === null || raw === undefined) ? '' : String(raw);
 		},
+		// Records the layout claims without giving them a tile of their own: they belong to the card,
+		// right under the grid, and are drawn by the same renderer the fallback card uses. That is how a
+		// row that is not a switch (the form the catalog of processes opens) stays inside its section
+		// instead of falling into the grey card below it.
+		extraRecords(): SettingsRecord[]
+		{
+			const tileIds = new Set(this.layout.cards.map((card) => card.recordId));
+
+			return this.records.filter((record) => (
+				this.layout.layoutRecordIds.includes(record.id) && !tileIds.has(record.id)
+			));
+		},
 		// Records the layout does not draw itself: kept so raising SUPPLY_STEP cannot silently drop a
 		// new record off the screen — the guarantee every hand-written section carried and this frame
 		// inherits (D-17).
@@ -236,6 +248,16 @@ export const CrmTypeHubCardsSection = defineComponent({
 						</template>
 					</CrmHubFeatureCard>
 				</div>
+				<CrmHubControlRenderer
+					v-for="record in extraRecords"
+					:key="record.id"
+					:descriptor="record"
+					:snapshot="snapshot"
+					:read-only="readOnly"
+					:controls="controls"
+					@update="$emit('update', $event)"
+					@action="$emit('action', $event)"
+				/>
 			</CrmHubCard>
 
 			<CrmHubCard v-if="restRecords.length" :card-id="layout.cardId + '-rest'">

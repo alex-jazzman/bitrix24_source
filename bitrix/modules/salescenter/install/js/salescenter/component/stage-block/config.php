@@ -8,8 +8,10 @@ return [
 	'css' => 'dist/stage-block.bundle.css',
 	'js' => 'dist/stage-block.bundle.js',
 	'rel' => [
-		'main.polyfill.core',
+		'main.core',
+		'salescenter.a11y',
 		'salescenter.marketplace',
+		'ui.a11y',
 	],
-	'skip_core' => true,
+	'skip_core' => false,
 ];

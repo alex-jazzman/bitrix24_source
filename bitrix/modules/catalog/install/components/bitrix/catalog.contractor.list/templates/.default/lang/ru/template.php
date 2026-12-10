@@ -1,2 +1,4 @@
 <?php
 $MESS['CATALOG_CONTRACTOR_LIST_TITLE'] = 'Поставщики';
+$MESS['CATALOG_CONTRACTOR_LIST_CREATE_SLIDER_ARIA'] = 'Новый поставщик';
+$MESS['CATALOG_CONTRACTOR_LIST_EDIT_SLIDER_ARIA'] = 'Карточка поставщика';

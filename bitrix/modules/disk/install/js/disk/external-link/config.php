@@ -18,6 +18,7 @@ return [
 		'ui.design-tokens.air',
 		'ui.fonts.opensans',
 		'ui.layout-form',
+		'ui.notification',
 		'ui.switcher',
 	],
 	'skip_core' => false,

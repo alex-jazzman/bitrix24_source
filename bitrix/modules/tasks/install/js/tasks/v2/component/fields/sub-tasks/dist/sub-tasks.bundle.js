@@ -47,9 +47,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			RelationTasks: tasks_v2_component_fields_relationTasks.RelationTasks
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			taskId: {},
-			isTemplate: {},
-			analytics: {}
+			isTemplate: {}
 		},
 		setup() {
 			return {
@@ -70,7 +74,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				tasks_v2_lib_relationTasksDialog.subTasksDialog.show({
 					targetNode,
 					taskId: this.taskId,
-					analytics: this.analytics,
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
+					},
 					onClose: () => {
 						main_core.Dom.attr(targetNode, 'aria-expanded', 'false');
 						tasks_v2_lib_entitySelectorDialog.restoreOpenerFocus(targetNode);
@@ -97,11 +105,15 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			hint: ui_vue3_directives_hint.hint
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			taskId: {},
 			isEdit: {},
-			isTemplate: {},
-			analytics: {}
+			isTemplate: {}
 		},
 		setup() {
 			return {
@@ -141,7 +153,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						this.highlightField();
 						onClose?.();
 					},
-					analytics: this.analytics
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
+					}
 				});
 			},
 			highlightField() {

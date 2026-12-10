@@ -129,7 +129,10 @@ jn.define('more-menu/block/company/tariff-plate/subscription/plate', (require, e
 						text: cta.getText(),
 						// the subscription is sold as part of a plan, so its call leads to the same table
 						// the tariff card opens
-						onClick: () => openTariffPlanTable({ parentWidget: this.props.layout }),
+						onClick: () => {
+							this.props.onCtaClick?.();
+							openTariffPlanTable({ parentWidget: this.props.layout });
+						},
 					}),
 				),
 				// The line of the state stands under the row, lined up with the name of the product: on the
@@ -153,6 +156,7 @@ jn.define('more-menu/block/company/tariff-plate/subscription/plate', (require, e
 		layout: PropTypes.object.isRequired,
 		subscription: PropTypes.object,
 		testId: PropTypes.string,
+		onCtaClick: PropTypes.func,
 	};
 
 	module.exports = {

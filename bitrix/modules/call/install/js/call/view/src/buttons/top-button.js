@@ -9,6 +9,7 @@ export class TopButton
 	{
 		this.iconClass = config.iconClass ?? '';
 		this.text = config.text ?? '';
+		this.testId = config.testId ?? '';
 		this.elements = {
 			root: null,
 			icon: null,
@@ -39,6 +40,7 @@ export class TopButton
 			},
 			attrs: {
 				style: tooltipStyle,
+				...(this.testId ? { 'data-testid': this.testId } : {}),
 			},
 			children: [
 				this.elements.icon = Dom.create('div', {

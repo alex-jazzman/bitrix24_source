@@ -1,6 +1,8 @@
 <?
 
+use Bitrix\Main\Context;
 use Bitrix\Main\Loader;
+use Bitrix\AI\ShareRole\RoleTextPolicy;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
@@ -8,10 +10,18 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 $currentUserId = -1;
+$culture = Context::getCurrent()->getCulture();
+$settings = [
+	'roleTextNumberFormat' => [
+		'decimalSeparator' => $culture->getNumberDecimalSeparator(),
+		'thousandsSeparator' => $culture->getNumberThousandsSeparator(),
+	],
+];
 
 if (Loader::includeModule('ai'))
 {
 	$currentUserId = Bitrix\AI\Facade\User::getCurrentUserId();
+	$settings['maxRoleTextLength'] = RoleTextPolicy::MAX_LENGTH;
 }
 
 return [
@@ -36,7 +46,7 @@ return [
 		'ui.vue3.components.hint',
 	],
 	'skip_core' => false,
-	'settings' => [
+	'settings' => array_merge($settings, [
 		'currentUserId' => $currentUserId,
-	],
+	]),
 ];

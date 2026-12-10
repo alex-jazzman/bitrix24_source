@@ -1,7 +1,8 @@
 import { Dom, Event as DomEvent, Loc } from 'main.core';
 import { defineComponent } from 'ui.vue3';
 
-import { ObjectTypeFilter } from '../const/picker';
+import { CLOUD_STAGE, ObjectTypeFilter } from '../const/picker';
+import { CloudBrowser } from '../component/cloud-browser/cloud-browser';
 import { LoadingSkeleton } from '../component/loading-skeleton/loading-skeleton';
 import { PickerLayout } from '../component/picker-layout/picker-layout';
 import { SourceSidebar } from '../component/source-sidebar/source-sidebar';
@@ -10,6 +11,17 @@ import { ItemBrowser } from '../component/item-browser/item-browser';
 import { PreviewPanel } from '../component/preview-panel/preview-panel';
 import { SelectionFooter } from '../component/selection-footer/selection-footer';
 import { listFocusableControls } from '../lib/composite-navigation/composite-navigation';
+import { findFilterPopup } from '../lib/filter-popup-detector/filter-popup-detector';
+import {
+	isAtSearchEdge,
+	isNativeFilterClearButton,
+	listSearchTabStops,
+	syncNativeFilterClearButton,
+} from '../lib/filter-search-dom/filter-search-dom';
+import {
+	closeFilterPopupOnSearchExit,
+	isEscapeOwnedByLayerAboveFilterPopup,
+} from '../feature/filter-popup-keyboard/filter-popup-keyboard';
 import { releasePreviewLayer } from '../feature/open-preview/open-preview';
 import { preventWheelScrollChaining } from '../lib/scroll-boundary/scroll-boundary';
 import { useSessionStore } from '../model/session/session';
@@ -28,7 +40,6 @@ type GroupOwner = { focusEntry?: () => boolean };
 const RELATED_POPUP_SELECTOR = '.menu-popup.popup-window-show, .main-ui-select-inner.--open';
 const FILTER_PRESET_SELECTOR = '.main-ui-filter-sidebar-item';
 const OPEN_POPUP_SELECTOR = '.popup-window.--open';
-const FILTER_SEARCH_CONTAINER_SUFFIX = '_search_container';
 
 // Focus target inside the relocated standard filter: its FIND text input.
 const FILTER_FIND_SELECTOR = [
@@ -47,22 +58,27 @@ const FILTER_CLEAR_SELECTOR = '.main-ui-item-icon-block .main-ui-delete';
 const FILTER_CLEAR_CONTAINER_SELECTOR = '.main-ui-item-icon-block';
 const FILTER_CLEAR_VISIBLE_CLASS = 'main-ui-show';
 
+// The search button names the filter host in aria-controls: one id per mounted window.
+const FILTER_HOST_ID_PREFIX = 'disk-picker-filter-host-';
+let filterHostCounter = 0;
+
+// An external drive has no search: while one is shown the open search of Disk is put aside,
+// not closed, and comes back on the way back to Disk.
+function isCloudFeed(): boolean
+{
+	return useSessionStore().stageType === CLOUD_STAGE;
+}
+
 function getFilterSettingsPopup(filterHost: HTMLElement | null): HTMLElement | null
 {
-	if (!filterHost)
-	{
-		return null;
-	}
+	return findFilterPopup(filterHost).popup;
+}
 
-	const searchContainer = filterHost.querySelector<HTMLElement>(`[id$="${FILTER_SEARCH_CONTAINER_SUFFIX}"]`);
-	if (!searchContainer?.id)
-	{
-		return null;
-	}
-
-	return [...document.querySelectorAll<HTMLElement>(OPEN_POPUP_SELECTOR)]
-		.find((popup) => popup.id === searchContainer.id && !filterHost.contains(popup))
-		?? null;
+// A layer that closes without moving the focus back leaves it on its own hidden node: such a
+// target is no longer rendered, so the press belongs to whatever is still open, not to the page.
+function isUnrenderedTarget(target: Element): boolean
+{
+	return !target.isConnected || target.getClientRects().length === 0;
 }
 
 function isRelatedFilterTarget(target: Element, filterHost: HTMLElement | null): boolean
@@ -89,6 +105,7 @@ export const App = defineComponent({
 		SourceSidebar,
 		PickerToolbar,
 		ItemBrowser,
+		CloudBrowser,
 		PreviewPanel,
 		SelectionFooter,
 	},
@@ -106,8 +123,11 @@ export const App = defineComponent({
 		resizeObserver: ResizeObserver | null,
 		observedBreadcrumbs: HTMLElement | null,
 		initialFocusHandled: boolean,
+		filterHostId: string,
 		}
 	{
+		filterHostCounter += 1;
+
 		return {
 			trapHandler: null,
 			escapeHandler: null,
@@ -122,6 +142,7 @@ export const App = defineComponent({
 			resizeObserver: null,
 			observedBreadcrumbs: null,
 			initialFocusHandled: false,
+			filterHostId: `${FILTER_HOST_ID_PREFIX}${filterHostCounter}`,
 		};
 	},
 	computed: {
@@ -129,9 +150,17 @@ export const App = defineComponent({
 		{
 			return useSessionStore().initialized;
 		},
+		cloudFeed(): boolean
+		{
+			return isCloudFeed();
+		},
 		searchOpen(): boolean
 		{
 			return useSessionStore().searchOpen;
+		},
+		searchShown(): boolean
+		{
+			return this.searchOpen && !isCloudFeed();
 		},
 		filtersActive(): boolean
 		{
@@ -145,11 +174,17 @@ export const App = defineComponent({
 		{
 			if (open)
 			{
+				// Size the host first: the standard filter hides its FIND input through a container
+				// query while its box is narrow, and a hidden input cannot take the focus.
 				this.$nextTick(() => {
-					this.focusFilterFind();
 					this.syncFilterHost();
+					this.focusFilterFind();
 				});
 			}
+		},
+		cloudFeed(): void
+		{
+			this.$nextTick(() => this.syncFilterHost());
 		},
 		filtersActive(active: boolean): void
 		{
@@ -296,7 +331,7 @@ export const App = defineComponent({
 
 			const root = this.$el as HTMLElement;
 			const slot = root.querySelector<HTMLElement>('[data-disk-picker-search-slot]');
-			if (!useSessionStore().searchOpen || !slot)
+			if (!useSessionStore().searchOpen || isCloudFeed() || !slot)
 			{
 				return;
 			}
@@ -388,6 +423,13 @@ export const App = defineComponent({
 		// visibility (`main-ui-show` on its container), not just be set once.
 		enhanceFilterClearButton(host: HTMLElement): void
 		{
+			// The modern search renders a native button that main names itself: only its
+			// tabindex has to follow `main-ui-show`.
+			if (syncNativeFilterClearButton(host))
+			{
+				return;
+			}
+
 			const button = host.querySelector<HTMLElement>(FILTER_CLEAR_SELECTOR);
 			if (!button)
 			{
@@ -422,7 +464,11 @@ export const App = defineComponent({
 			}
 
 			const target = event.target;
-			if (!(target instanceof HTMLElement) || !target.matches(FILTER_CLEAR_SELECTOR))
+			if (
+				!(target instanceof HTMLElement)
+				|| !target.matches(FILTER_CLEAR_SELECTOR)
+				|| isNativeFilterClearButton(target)
+			)
 			{
 				return;
 			}
@@ -461,7 +507,9 @@ export const App = defineComponent({
 		// popup mounts outside the host, closes itself on the Escape keydown and on
 		// desktop usually moves the focus into FIND before this keyup runs. A target
 		// still inside it (mobile, or a FIND above the viewport top, where the standard
-		// filter skips the refocus) counts as inside the search and gets the FIND focus.
+		// filter skips the refocus) counts as inside the search and gets the FIND focus,
+		// and so does a target the focus was lost on: the hidden node of a filter layer that
+		// closed without returning the focus (its settings, when no portal trap restores it).
 		handleDocumentEscape(event: KeyboardEvent): void
 		{
 			if (event.key !== 'Escape')
@@ -480,7 +528,7 @@ export const App = defineComponent({
 				return;
 			}
 
-			if (!useSessionStore().searchOpen)
+			if (!useSessionStore().searchOpen || isCloudFeed())
 			{
 				return;
 			}
@@ -492,8 +540,15 @@ export const App = defineComponent({
 				return;
 			}
 
+			// A layer above the modern settings popup (a calendar, a dialog, a menu) closes on
+			// this press itself; the popup, the search and the window stay as they are.
+			if (isEscapeOwnedByLayerAboveFilterPopup(host))
+			{
+				return;
+			}
+
 			const insideHost = host.contains(target);
-			if (!insideHost && !isRelatedFilterTarget(target, host))
+			if (!insideHost && !isUnrenderedTarget(target) && !isRelatedFilterTarget(target, host))
 			{
 				return;
 			}
@@ -565,13 +620,17 @@ export const App = defineComponent({
 				return;
 			}
 
-			// An open related filter popup owns its focus; let native focus flow.
-			if (getFilterSettingsPopup(this.getFilterHost()) || document.querySelector(RELATED_POPUP_SELECTOR))
+			// An open related filter popup owns its focus; let native focus flow. The modern
+			// settings popup does not hold the focus of the search: Tab inside the host stays ours.
+			const host = this.getFilterHost();
+			const active = document.activeElement;
+			const filterPopup = findFilterPopup(host);
+			const modernSearchFocused = filterPopup.version === 'modern' && host?.contains(active) === true;
+			if ((filterPopup.popup && !modernSearchFocused) || document.querySelector(RELATED_POPUP_SELECTOR))
 			{
 				return;
 			}
 
-			const active = document.activeElement;
 			if (
 				this.isInsideSearchAwayFromEdge(active, event.shiftKey)
 				|| this.isInsideActionsAwayFromEdge(active, event.shiftKey)
@@ -580,6 +639,9 @@ export const App = defineComponent({
 				return;
 			}
 
+			// The modern popup stays open behind a focus that leaves the search. Closing it moves
+			// the focus into FIND synchronously, so the group change below runs after it.
+			closeFilterPopupOnSearchExit(host, active);
 			event.preventDefault();
 			this.focusAdjacentGroup(this.groupOf(active), event.shiftKey ? -1 : 1);
 		},
@@ -593,12 +655,25 @@ export const App = defineComponent({
 		isInsideSearchAwayFromEdge(active: Element | null, backwards: boolean): boolean
 		{
 			const host = this.getFilterHost();
-			if (!host || !this.searchOpen || !(active instanceof HTMLElement) || !host.contains(active))
+			if (
+				!host
+				|| !this.searchOpen
+				|| isCloudFeed()
+				|| !(active instanceof HTMLElement)
+				|| !host.contains(active)
+			)
 			{
 				return false;
 			}
 
 			const controls = listFocusableControls(host);
+			// The modern search: chips are roving stops behind their crosses and the clear button is
+			// a Tab stop only while shown, so the edge is read from the real Tab stops.
+			if (syncNativeFilterClearButton(host))
+			{
+				return !isAtSearchEdge(listSearchTabStops(host, controls), active, backwards);
+			}
+
 			const edge = backwards ? controls[0] : controls[controls.length - 1];
 
 			return active !== edge;
@@ -641,7 +716,7 @@ export const App = defineComponent({
 		// reachable control (the clear button, or Cancel).
 		focusGroup(id: GroupId, direction: 1 | -1): boolean
 		{
-			if (id === 'header' && this.searchOpen)
+			if (id === 'header' && this.searchOpen && !isCloudFeed())
 			{
 				return direction > 0 ? this.focusFilterFind() : this.focusFilterLastControl();
 			}
@@ -661,7 +736,12 @@ export const App = defineComponent({
 		focusFilterLastControl(): boolean
 		{
 			const host = this.getFilterHost();
-			const controls = host ? listFocusableControls(host) : [];
+			let controls = host ? listFocusableControls(host) : [];
+			if (host && syncNativeFilterClearButton(host))
+			{
+				controls = listSearchTabStops(host, controls);
+			}
+
 			const last = controls[controls.length - 1] ?? null;
 			try
 			{
@@ -718,11 +798,12 @@ export const App = defineComponent({
 	template: `
 		<div class="disk-picker__root" @wheel="handleBoundaryWheel">
 			<div
+				:id="filterHostId"
 				data-disk-picker-filter-host
 				data-disk-picker-group="header"
 				data-testid="universal-disk-picker-search-filter"
 				class="disk-picker__filter-host --ui-context-edge-dark"
-				:class="{ '--open': searchOpen }"
+				:class="{ '--open': searchShown }"
 			></div>
 			<LoadingSkeleton v-if="!initialized"/>
 			<PickerLayout v-else>
@@ -733,7 +814,8 @@ export const App = defineComponent({
 					<PickerToolbar ref="header"/>
 				</template>
 				<template #list>
-					<ItemBrowser ref="files"/>
+					<CloudBrowser v-if="cloudFeed" ref="files"/>
+					<ItemBrowser v-else ref="files"/>
 				</template>
 				<template #preview>
 					<PreviewPanel/>

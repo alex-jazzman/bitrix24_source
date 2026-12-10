@@ -3,14 +3,23 @@ this.BX = this.BX || {};
 this.BX.OpenLines = this.BX.OpenLines || {};
 this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
-(function (exports, imopenlines_v2_css_tokens, im_v2_lib_logger, im_public, imopenlines_v2_provider_service, im_v2_application_core, im_v2_component_content_elements, im_v2_component_dialog_chat, im_v2_const, im_v2_lib_menu, imopenlines_v2_const, imopenlines_v2_lib_queue, main_core, ui_iconSet_api_core, im_v2_component_elements_popup, ui_entitySelector, im_v2_component_elements_button, im_v2_component_search, ui_iconSet_api_vue, ui_system_menu, imopenlines_v2_lib_quickReply, ui_vue3_components_button, im_v2_lib_layout, im_v2_component_textarea, imopenlines_v2_lib_toolbarButtons, imopenlines_v2_lib_utils, im_v2_component_elements_loader, ui_system_input_vue, im_v2_lib_utils, ui_vue3_directives_hint, imopenlines_v2_lib_quickCommand, im_v2_component_elements_scrollWithGradient, main_popup, ui_system_chip_vue, im_v2_lib_directives, main_core_events, im_v2_lib_theme) {
+(function (exports, imopenlines_v2_css_tokens, im_v2_lib_logger, im_public, imopenlines_v2_provider_service, im_v2_application_core, im_v2_component_content_elements, im_v2_component_dialog_chat, im_v2_lib_menu, im_v2_lib_sidebar, imopenlines_v2_const, imopenlines_v2_lib_queue, main_core, ui_iconSet_api_core, im_v2_const, im_v2_lib_notifier, imopenlines_v2_lib_utils, imopenlines_v2_lib_quickReply, ui_notification, ui_dialogs_messagebox, ui_iconSet_api_vue, im_v2_component_elements_popup, ui_entitySelector, ui_vue3_components_button, im_v2_component_search, im_v2_component_elements_searchItemLayout, im_v2_component_elements_button, im_v2_component_sidebar, ui_system_menu, im_v2_lib_layout, im_v2_component_textarea, imopenlines_v2_lib_toolbarButtons, im_v2_component_elements_loader, ui_system_input_vue, im_v2_lib_utils, ui_vue3_directives_hint, imopenlines_v2_lib_quickCommand, im_v2_component_elements_scrollWithGradient, main_popup, ui_system_chip_vue, im_v2_lib_directives, main_core_events, im_v2_lib_theme) {
 	'use strict';
 
+	const isLinesMessageContext = context => {
+		const chat = im_v2_application_core.Core.getStore().getters['chats/get'](context.dialogId, true);
+		return chat?.type === im_v2_const.ChatType.lines;
+	};
 	const MenuSectionCode$1 = {
-		};
+		first: 'first',
+		second: 'second'};
+	const NestedMenuSectionCode = {
+		first: 'first',
+		second: 'second'
+	};
 	class OpenLinesMessageMenu extends im_v2_lib_menu.MessageMenu {
 		getMenuItems() {
-			const firstGroupItems = [this.getReplyItem(), this.getCopyItem(), this.getCopyFileItem(), this.getMarkItem(), this.getForwardItem(), this.getFavoriteItem(), this.getDownloadFileItem(), this.getPinItem(), this.getEditItem(), this.getSaveAsQuickReplyItem(), this.getMultiDialogItem()];
+			const firstGroupItems = [this.getReplyItem(), this.getCopyItem(), this.getCopyFileItem(), this.getCopyImageLinkItem(), this.getForwardItem(), this.getDownloadFileItem(), this.getEditItem(), this.isRealMessage() ? this.getCreateTaskItem() : null, this.isRealMessage() ? this.getCreateMeetingItem() : null, this.getStartSessionItem(), this.getMultiDialogItem(), this.getMoreItem()];
 			const secondGroupItems = [this.getDeleteItem(), this.getSelectItem()];
 			return [...this.groupItems(firstGroupItems, MenuSectionCode$1.first), ...this.groupItems(secondGroupItems, MenuSectionCode$1.second)];
 		}
@@ -21,6 +30,26 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 				code: MenuSectionCode$1.second
 			}];
 		}
+		getMoreItem() {
+			if (this.isDeletedMessage() || !this.isRealMessage()) {
+				return null;
+			}
+			const nestedActions = [this.getMarkItem(), this.getFavoriteItem(), ...this.getPinItems(), this.getSaveAsQuickReplyItem()];
+			const items = [...this.groupItems(nestedActions, NestedMenuSectionCode.first), ...this.groupItems(this.getMarketItems(), NestedMenuSectionCode.second)];
+			if (items.length === 0) {
+				return null;
+			}
+			return {
+				title: main_core.Loc.getMessage('IM_DIALOG_CHAT_MENU_MORE'),
+				dataset: {
+					testid: 'openlines-message-menu-more-item'
+				},
+				subMenu: {
+					items,
+					sections: this.getNestedMenuGroups()
+				}
+			};
+		}
 		getSaveAsQuickReplyItem() {
 			if (this.isDeletedMessage() || this.context.text.trim().length === 0) {
 				return null;
@@ -28,19 +57,64 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 			return {
 				icon: ui_iconSet_api_core.Outline.STRESS,
 				title: main_core.Loc.getMessage('IMOL_DIALOG_CHAT_MENU_SAVE_QUICK_REPLY'),
+				dataset: {
+					testid: 'openlines-message-menu-quick-reply-item'
+				},
 				onClick: () => {
-					const quickReplyService = new imopenlines_v2_provider_service.QuickReplyService();
-					void quickReplyService.saveFromMessage({
-						dialogId: this.context.dialogId,
-						messageId: this.context.id
-					}).then(reply => {
-						if (!reply) {
+					void imopenlines_v2_lib_quickReply.QuickReplyManager.getInstance().saveFromMessage(this.context.dialogId, this.context.id).then(id => {
+						if (!id) {
 							return;
 						}
+						void im_v2_application_core.Core.getStore().dispatch('openLines/quickReply/update', {
+							id,
+							text: this.context.text,
+							name: this.context.text,
+							canEdit: true
+						});
 						BX.UI.Notification.Center.notify({
 							content: main_core.Loc.getMessage('IMOL_DIALOG_CHAT_MENU_SAVE_QUICK_REPLY_SUCCESS')
 						});
 					});
+				}
+			};
+		}
+		getCopyImageLinkItem() {
+			const links = this.#getImageLinksToSend();
+			if (links.length === 0) {
+				return null;
+			}
+			return {
+				dataset: {
+					testid: 'imopenlines-message-menu-copy-image-link'
+				},
+				icon: ui_iconSet_api_core.Outline.LINK,
+				title: main_core.Loc.getMessage('IMOL_DIALOG_CHAT_MENU_COPY_IMAGE_LINK'),
+				onClick: () => {
+					if (BX.clipboard?.copy(links.join('\n'))) {
+						im_v2_lib_notifier.Notifier.message.onCopyLinkComplete();
+					}
+				}
+			};
+		}
+
+		// Images of the network channel live only in the attach: there is no file on the disk to copy.
+		#getImageLinksToSend() {
+			if (this.isDeletedMessage() || !this.#isNetworkConnector(this.context.dialogId)) {
+				return [];
+			}
+			const attachList = this.context.attach ?? [];
+			return attachList.flatMap(config => config.blocks ?? []).flatMap(block => block[im_v2_const.AttachType.Image] ?? []).map(image => imopenlines_v2_lib_utils.buildSendableImageLink(image.link, image.name)).filter(link => main_core.Type.isStringFilled(link));
+		}
+		getStartSessionItem() {
+			if (!this.#canShowStartSessionMenu()) {
+				return null;
+			}
+			return {
+				icon: ui_iconSet_api_core.Outline.CLOSE_CHAT,
+				title: main_core.Loc.getMessage('IMOL_DIALOG_CHAT_MENU_START_SESSION'),
+				onClick: () => {
+					const messageService = new imopenlines_v2_provider_service.MessageService();
+					void messageService.startSession(this.context.dialogId, this.context.id);
 				}
 			};
 		}
@@ -52,6 +126,9 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 			return {
 				icon: ui_iconSet_api_core.Outline.MESSAGES_MULTI,
 				title: main_core.Loc.getMessage('IMOL_DIALOG_CHAT_MENU_MULTI_DIALOG'),
+				dataset: {
+					testid: 'openlines-message-menu-multi-dialog-item'
+				},
 				onClick: () => {
 					const messageService = new imopenlines_v2_provider_service.MessageService();
 					void messageService.addSession(this.context.dialogId, this.context.id);
@@ -73,7 +150,489 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 		#canShowMultiDialogMenu(dialogId) {
 			return !this.isDeletedMessage() && this.#isMultiDialog(dialogId) && this.#isNetworkConnector(dialogId) && this.#isMessageFromClient();
 		}
+		#isCurrentUserExternal() {
+			const currentUserId = this.getCurrentUserId();
+			if (im_v2_application_core.Core.getStore().getters['users/isGuest'](currentUserId)) {
+				return true;
+			}
+			const currentUser = im_v2_application_core.Core.getStore().getters['users/get'](currentUserId);
+			return currentUser?.type === im_v2_const.UserType.extranet;
+		}
+		#isSystemMessage() {
+			return this.context.authorId === 0;
+		}
+		#canShowStartSessionMenu() {
+			return !this.isDeletedMessage() && this.isRealMessage() && !this.#isSystemMessage() && this.#isMessageFromClient() && !this.#isCurrentUserExternal();
+		}
 	}
+
+	// both confirmations answer with the same word, exactly as the legacy chat did
+	const CONFIRM_OK_CODE = 'IMOL_CONTENT_CLOSE_CONFIRM_OK';
+	const ConfirmType = {
+		finish: {
+			textCode: 'IMOL_CONTENT_CLOSE_CONFIRM_FINISH_TEXT'
+		},
+		spam: {
+			textCode: 'IMOL_CONTENT_CLOSE_CONFIRM_SPAM_TEXT'
+		}
+	};
+
+	/**
+	 * The single place that decides whether a closing action needs the operator to confirm it.
+	 * Asking happens before the finish service is called: the service optimistically drops
+	 * the dialog from the local state and from the recent list.
+	 *
+	 * Resolves to `true` when the action has been performed and to `false` when the operator
+	 * cancelled it. A transport error is rethrown, so showing it stays with the caller.
+	 */
+	class SessionCloseGuard {
+		#finishService = new imopenlines_v2_provider_service.SessionFinishService();
+		finishChat(dialogId, initiator = null) {
+			return this.#run(dialogId, ConfirmType.finish, () => this.#finishService.finishChat(dialogId), initiator);
+		}
+		markSpamChat(dialogId, initiator = null) {
+			return this.#run(dialogId, ConfirmType.spam, () => this.#finishService.markSpamChat(dialogId), initiator);
+		}
+		async #run(dialogId, type, closeChat, initiator) {
+			if (this.#needsCloseConfirm(dialogId)) {
+				const isConfirmed = await this.#ask(type, initiator);
+				if (!isConfirmed) {
+					return false;
+				}
+			}
+			await closeChat();
+			return true;
+		}
+		#needsCloseConfirm(dialogId) {
+			const lineId = imopenlines_v2_lib_utils.resolveLineId(dialogId);
+			return im_v2_application_core.Core.getStore().getters['openLines/lineSettings/needsCloseConfirm'](lineId);
+		}
+		#ask(type, initiator) {
+			const question = main_core.Loc.getMessage(type.textCode);
+			return new Promise(resolve => {
+				let isConfirmed = false;
+				const confirmBox = ui_dialogs_messagebox.MessageBox.create({
+					message: question,
+					modal: true,
+					buttons: ui_dialogs_messagebox.MessageBoxButtons.OK_CANCEL,
+					okCaption: main_core.Loc.getMessage(CONFIRM_OK_CODE),
+					popupOptions: {
+						className: 'ui-message-box bx-imol-close-confirm-popup',
+						// the confirmation has no visible title, so the question itself names the dialog
+						ariaLabel: question,
+						closeByEsc: true,
+						// an initiator that does not survive until the popup opens (a menu item) has to be
+						// named explicitly, otherwise there is nothing to return the focus to
+						focusTrap: initiator ? {
+							restoreFocus: initiator
+						} : true,
+						// every way out of the popup goes through onClose, so the answer resolves exactly once
+						events: {
+							onClose: () => resolve(isConfirmed)
+						}
+					},
+					onOk: messageBox => {
+						isConfirmed = true;
+						messageBox.close();
+					},
+					onCancel: messageBox => {
+						messageBox.close();
+					}
+				});
+
+				// create() instead of the static show(): the buttons are only reachable through the instance,
+				// and they have to be named before the popup renders them
+				confirmBox.getOkButton().setDataSet({
+					testid: 'openlines-close-confirm-popup-ok-btn'
+				});
+				confirmBox.getCancelButton().setDataSet({
+					testid: 'openlines-close-confirm-popup-cancel-btn'
+				});
+				confirmBox.show();
+			});
+		}
+	}
+
+	// search runs over the whole structure, only the rendered list is capped
+	const DEPARTMENT_LIST_LIMIT = 50;
+
+	// @vue/component
+	const DepartmentSearch = {
+		name: 'DepartmentSearch',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			SearchItemLayout: im_v2_component_elements_searchItemLayout.SearchItemLayout
+		},
+		props: {
+			query: {
+				type: String,
+				default: ''
+			},
+			selectedItems: {
+				type: Array,
+				default: () => []
+			}
+		},
+		emits: ['clickItem'],
+		computed: {
+			OutlineIcons: () => ui_iconSet_api_vue.Outline,
+			departments() {
+				return this.$store.getters['openLines/department/getList']();
+			},
+			filteredDepartments() {
+				if (this.query.length === 0) {
+					return this.departments.slice(0, DEPARTMENT_LIST_LIMIT);
+				}
+				const processedQuery = this.query.toLowerCase();
+				return this.departments.filter(department => department.name.toLowerCase().includes(processedQuery)).slice(0, DEPARTMENT_LIST_LIMIT);
+			},
+			hasDepartments() {
+				return this.filteredDepartments.length > 0;
+			}
+		},
+		created() {
+			void new imopenlines_v2_provider_service.DepartmentService().loadList();
+		},
+		methods: {
+			isSelected(departmentId) {
+				return this.selectedItems.includes(departmentId);
+			},
+			selectDepartment(department, nativeEvent) {
+				this.$emit('clickItem', {
+					departmentId: department.id,
+					name: department.name,
+					nativeEvent
+				});
+			},
+			loc(key) {
+				return this.$Bitrix.Loc.getMessage(key);
+			}
+		},
+		template: `
+		<div v-if="hasDepartments" class="bx-imol-add-to-chat-entity-selector__department-list">
+			<div class="bx-imol-add-to-chat-entity-selector__department-list-title">
+				{{ loc('IMOL_ENTITY_SELECTOR_ADD_TO_CHAT_DEPARTMENT_SECTION') }}
+			</div>
+			<SearchItemLayout
+				v-for="department in filteredDepartments"
+				:key="department.id"
+				:selected="isSelected(department.id)"
+				@click="selectDepartment(department, $event)"
+			>
+				<template #avatar>
+					<div class="bx-imol-add-to-chat-entity-selector__department-avatar">
+						<BIcon :name="OutlineIcons.DEPARTMENT" />
+					</div>
+				</template>
+				<template #header>
+					<div class="bx-imol-add-to-chat-entity-selector__department-title">{{ department.name }}</div>
+				</template>
+				<template #subtitle>
+					{{ loc('IMOL_ENTITY_SELECTOR_ADD_TO_CHAT_DEPARTMENT_ITEM_SUBTITLE') }}
+				</template>
+			</SearchItemLayout>
+		</div>
+	`
+	};
+
+	const DEPARTMENT_ID_PREFIX = 'department';
+	const SEARCH_ENTITY_USER$1 = 'user';
+	const SEARCH_ENTITY_DEPARTMENT = 'department';
+
+	// @vue/component
+	const AddToChatContent = {
+		name: 'AddToChatContent',
+		components: {
+			AddToChatSearch: im_v2_component_search.AddToChatSearch,
+			DepartmentSearch,
+			UiButton: ui_vue3_components_button.Button
+		},
+		props: {
+			dialogId: {
+				type: String,
+				required: true
+			}
+		},
+		emits: ['close'],
+		data() {
+			return {
+				isLoading: false,
+				searchQuery: '',
+				selectedUserIds: new Set(),
+				selectedDepartmentIds: new Set()
+			};
+		},
+		computed: {
+			ButtonSize: () => ui_vue3_components_button.ButtonSize,
+			ButtonColor: () => ui_vue3_components_button.ButtonColor,
+			ButtonStyle: () => ui_vue3_components_button.AirButtonStyle,
+			dialog() {
+				return this.$store.getters['chats/get'](this.dialogId, true);
+			},
+			chatId() {
+				return this.dialog.chatId;
+			},
+			selectedUserTagIds() {
+				return [...this.selectedUserIds];
+			},
+			selectedDepartmentTagIds() {
+				return [...this.selectedDepartmentIds];
+			},
+			isInviteButtonDisabled() {
+				return this.selectedUserIds.size === 0 && this.selectedDepartmentIds.size === 0;
+			}
+		},
+		created() {
+			this.chatService = new imopenlines_v2_provider_service.ChatServiceOl();
+			this.membersSelector = this.getTagSelector();
+		},
+		mounted() {
+			this.membersSelector.renderTo(this.$refs['tag-selector']);
+			this.membersSelector.focusTextBox();
+		},
+		methods: {
+			getTagSelector() {
+				let timeoutId = null;
+				return new ui_entitySelector.TagSelector({
+					maxHeight: 111,
+					showAddButton: false,
+					showTextBox: true,
+					addButtonCaption: this.loc('IMOL_ENTITY_SELECTOR_ADD_TO_CHAT_ADD'),
+					addButtonCaptionMore: this.loc('IMOL_ENTITY_SELECTOR_ADD_TO_CHAT_ADD_MORE'),
+					showCreateButton: false,
+					events: {
+						onBeforeTagAdd: () => {
+							clearTimeout(timeoutId);
+						},
+						onAfterTagAdd: event => {
+							const {
+								tag
+							} = event.getData();
+							this.addToSelection(tag);
+							this.focusSelector();
+						},
+						onKeyUp: event => {
+							const {
+								event: keyboardEvent
+							} = event.getData();
+							this.getEmitter().emit(im_v2_const.EventType.search.keyPressed, {
+								keyboardEvent
+							});
+						},
+						onBeforeTagRemove: () => {
+							clearTimeout(timeoutId);
+						},
+						onAfterTagRemove: event => {
+							const {
+								tag
+							} = event.getData();
+							this.removeFromSelection(tag);
+							this.focusSelector();
+						},
+						onInput: () => {
+							this.searchQuery = this.membersSelector.getTextBoxValue().trim().toLowerCase();
+						},
+						onBlur: () => {
+							const inputText = this.membersSelector.getTextBoxValue();
+							if (inputText.length > 0) {
+								return;
+							}
+							timeoutId = setTimeout(() => {
+								this.membersSelector.hideTextBox();
+								this.membersSelector.showAddButton();
+							}, 200);
+						},
+						onContainerClick: () => {
+							this.focusSelector();
+						}
+					}
+				});
+			},
+			focusSelector() {
+				this.membersSelector.hideAddButton();
+				this.membersSelector.showTextBox();
+				this.membersSelector.focusTextBox();
+			},
+			addToSelection(tag) {
+				if (tag.entityId === SEARCH_ENTITY_DEPARTMENT) {
+					this.selectedDepartmentIds.add(this.getDepartmentIdFromTagId(tag.id));
+				} else {
+					this.selectedUserIds.add(tag.id);
+				}
+			},
+			removeFromSelection(tag) {
+				if (tag.entityId === SEARCH_ENTITY_DEPARTMENT) {
+					this.selectedDepartmentIds.delete(this.getDepartmentIdFromTagId(tag.id));
+				} else {
+					this.selectedUserIds.delete(tag.id);
+				}
+			},
+			getDepartmentIdFromTagId(tagId) {
+				return Number(tagId.slice(DEPARTMENT_ID_PREFIX.length));
+			},
+			onSelectUser(event) {
+				const {
+					dialogId,
+					nativeEvent
+				} = event;
+				if (this.selectedUserIds.has(dialogId)) {
+					this.membersSelector.removeTag({
+						id: dialogId,
+						entityId: SEARCH_ENTITY_USER$1
+					});
+				} else {
+					this.membersSelector.addTag(this.getUserTag(dialogId));
+				}
+				this.clearSearch(nativeEvent);
+			},
+			onSelectDepartment(event) {
+				const {
+					departmentId,
+					name,
+					nativeEvent
+				} = event;
+				const tagId = `${DEPARTMENT_ID_PREFIX}${departmentId}`;
+				if (this.selectedDepartmentIds.has(departmentId)) {
+					this.membersSelector.removeTag({
+						id: tagId,
+						entityId: SEARCH_ENTITY_DEPARTMENT
+					});
+				} else {
+					this.membersSelector.addTag({
+						id: tagId,
+						entityId: SEARCH_ENTITY_DEPARTMENT,
+						title: name
+					});
+				}
+				this.clearSearch(nativeEvent);
+			},
+			clearSearch(nativeEvent) {
+				this.membersSelector.clearTextBox();
+				if (!nativeEvent.altKey) {
+					this.searchQuery = '';
+				}
+			},
+			getUserTag(dialogId) {
+				const user = this.$store.getters['users/get'](dialogId, true);
+				const isExtranet = user.type === im_v2_const.UserType.extranet;
+				const entityType = isExtranet ? 'extranet' : 'employee';
+				return {
+					id: dialogId,
+					entityId: SEARCH_ENTITY_USER$1,
+					entityType,
+					title: user.name,
+					avatar: user.avatar.length > 0 ? user.avatar : null
+				};
+			},
+			onInviteClick() {
+				if (this.isInviteButtonDisabled || this.isLoading) {
+					return;
+				}
+				this.isLoading = true;
+				this.chatService.addMembers(this.chatId, [...this.selectedUserIds], [...this.selectedDepartmentIds]).then(() => {
+					this.$emit('close');
+				}).catch(() => {
+					BX.UI.Notification.Center.notify({
+						content: this.loc('IMOL_ENTITY_SELECTOR_ADD_TO_CHAT_ERROR')
+					});
+				}).finally(() => {
+					this.isLoading = false;
+				});
+			},
+			getEmitter() {
+				return this.$Bitrix.eventEmitter;
+			},
+			loc(key) {
+				return this.$Bitrix.Loc.getMessage(key);
+			}
+		},
+		template: `
+		<div class="bx-imol-add-to-chat-entity-selector__container">
+			<div class="bx-imol-add-to-chat-entity-selector__input" ref="tag-selector"></div>
+			<div class="bx-imol-add-to-chat-entity-selector__search-result-container">
+				<DepartmentSearch
+					:query="searchQuery"
+					:selectedItems="selectedDepartmentTagIds"
+					@clickItem="onSelectDepartment"
+				/>
+				<AddToChatSearch
+					:query="searchQuery"
+					:dialogId="dialogId"
+					:selectedItems="selectedUserTagIds"
+					@clickItem="onSelectUser"
+				/>
+			</div>
+			<div class="bx-imol-add-to-chat-entity-selector__buttons">
+				<UiButton
+					:size="ButtonSize.LARGE"
+					:text="loc('IMOL_ENTITY_SELECTOR_ADD_TO_CHAT_INVITE_BUTTON')"
+					:loading="isLoading"
+					:disabled="isInviteButtonDisabled"
+					:style="ButtonStyle.FILLED"
+					@click="onInviteClick"
+				/>
+				<UiButton
+					:size="ButtonSize.LARGE"
+					:text="loc('IMOL_ENTITY_SELECTOR_ADD_TO_CHAT_CANCEL_BUTTON')"
+					:style="ButtonStyle.PLAIN"
+					@click="$emit('close')"
+				/>
+			</div>
+		</div>
+	`
+	};
+
+	const POPUP_ID$6 = 'imol-add-to-chat-popup';
+
+	// @vue/component
+	const AddToChat = {
+		name: 'AddToChat',
+		components: {
+			MessengerPopup: im_v2_component_elements_popup.MessengerPopup,
+			AddToChatContent
+		},
+		props: {
+			showPopup: {
+				type: Boolean,
+				required: true
+			},
+			bindElement: {
+				type: Object,
+				required: true
+			},
+			dialogId: {
+				type: String,
+				required: true
+			}
+		},
+		emits: ['close'],
+		computed: {
+			POPUP_ID: () => POPUP_ID$6,
+			config() {
+				return {
+					titleBar: this.$Bitrix.Loc.getMessage('IMOL_ENTITY_SELECTOR_ADD_TO_CHAT_TITLE'),
+					closeIcon: true,
+					bindElement: this.bindElement,
+					offsetTop: 15,
+					offsetLeft: -300,
+					padding: 0,
+					contentPadding: 0,
+					contentBackground: 'var(--ui-color-bg-content-primary)',
+					className: 'bx-imol-add-to-chat-entity-selector__popup'
+				};
+			}
+		},
+		template: `
+		<MessengerPopup
+			v-if="showPopup"
+			:config="config"
+			@close="$emit('close')"
+			:id="POPUP_ID"
+		>
+			<AddToChatContent :dialogId="dialogId" @close="$emit('close')"/>
+		</MessengerPopup>
+	`
+	};
 
 	const QUEUE_ID_PREFIX = 'queue';
 
@@ -81,7 +640,8 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 	const QueueSearch = {
 		name: 'QueueSearch',
 		components: {
-			BIcon: ui_iconSet_api_vue.BIcon
+			BIcon: ui_iconSet_api_vue.BIcon,
+			SearchItemLayout: im_v2_component_elements_searchItemLayout.SearchItemLayout
 		},
 		props: {
 			query: {
@@ -136,31 +696,27 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 			<div class="bx-imol-chat-transfer-entity-selector__queue-list-title">
 				{{ loc('IMOL_ENTITY_SELECTOR_CHAT_TRANSFER_QUEUE_SECTION') }}
 			</div>
-			<div
-				class="bx-im-search-item__container bx-im-search-item__scope"
+			<SearchItemLayout
 				v-for="queue in filteredQueues"
 				:key="queue.id"
-				:class="{ '--selected': isSelected(queue.id) }"
+				:selected="isSelected(queue.id)"
 				@click="selectQueue(queue, $event)"
 			>
-				<div class="bx-im-search-item__avatar-container">
+				<template #avatar>
 					<div
 						class="bx-imol-chat-transfer-entity-selector__queue-avatar"
 						:style="{ backgroundColor: queue.color }"
 					>
 						<BIcon :name="OutlineIcons.OPEN_CHANNELS" />
 					</div>
-				</div>
-				<div class="bx-im-search-item__content-container">
-					<div class="bx-im-search-item__content_header">
-						<div class="bx-imol-chat-transfer-entity-selector__queue-title">{{ queue.lineName }}</div>
-					</div>
-					<div class="bx-im-search-item__item-text">
-						{{ loc('IMOL_ENTITY_SELECTOR_CHAT_TRANSFER_QUEUE_ITEM_SUBTITLE') }}
-					</div>
-				</div>
-				<div v-if="isSelected(queue.id)" class="bx-im-chat-search-item__selected"></div>
-			</div>
+				</template>
+				<template #header>
+					<div class="bx-imol-chat-transfer-entity-selector__queue-title">{{ queue.lineName }}</div>
+				</template>
+				<template #subtitle>
+					{{ loc('IMOL_ENTITY_SELECTOR_CHAT_TRANSFER_QUEUE_ITEM_SUBTITLE') }}
+				</template>
+			</SearchItemLayout>
 		</div>
 	`
 	};
@@ -383,240 +939,30 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 	`
 	};
 
-	const MenuSectionCode = {
-		spam: 'spam'
-	};
-	class OpenLinesHeaderMenu {
-		#context;
-		openMenu(context, bindElement) {
-			this.#context = context;
-			if (this.menu) {
-				this.menu.destroy();
-				this.menu = null;
-			}
-			this.menu = new ui_system_menu.Menu({
-				id: 'imol-header-menu',
-				className: 'openlines-header-menu',
-				items: this.#getMenuItems(),
-				sections: this.#getMenuSections(),
-				closeOnItemClick: true,
-				autoHide: true
-			});
-			this.menu.show(bindElement);
-		}
-		destroy() {
-			if (this.menu) {
-				this.menu.destroy();
-				this.menu = null;
-			}
-		}
-		#getMenuItems() {
-			return [this.#getPinItem(), this.#getInterceptItem(), this.#getSaveToCrmItem(), this.#getOpenLeadItem(), this.#getOpenContactItem(), this.#getOpenCompanyItem(), this.#getOpenDealItem(), this.#getHistoryItem(), this.#getMarkSpamItem()];
-		}
-		#getMenuSections() {
-			return [{
-				code: MenuSectionCode.spam
-			}];
-		}
-		#getPinItem() {
-			const session = this.#getSession();
-			if (!session || session.isClosed) {
-				return null;
-			}
-			if (!this.#isOwner()) {
-				return null;
-			}
-			const isPinned = session.pinned;
-			return {
-				title: isPinned ? main_core.Loc.getMessage('IMOL_CONTENT_HEADER_BUTTON_UNPIN') : main_core.Loc.getMessage('IMOL_CONTENT_HEADER_BUTTON_PIN'),
-				icon: isPinned ? ui_iconSet_api_core.Outline.UNPIN : ui_iconSet_api_core.Outline.PIN,
-				onClick: () => {
-					const pinService = new imopenlines_v2_provider_service.PinService();
-					if (isPinned) {
-						void pinService.unpinChat(this.#context.dialogId);
-					} else {
-						void pinService.pinChat(this.#context.dialogId);
-					}
-				}
-			};
-		}
-		#getInterceptItem() {
-			const session = this.#getSession();
-			if (!session || session.isClosed) {
-				return null;
-			}
-			if (!this.#hasAnotherOwner()) {
-				return null;
-			}
-			return {
-				title: main_core.Loc.getMessage('IMOL_CONTENT_HEADER_BUTTON_INTERCEPT'),
-				icon: ui_iconSet_api_core.Outline.ADD_PERSON,
-				onClick: () => {
-					void new imopenlines_v2_provider_service.InterceptService().interceptDialog(this.#context.dialogId).then(() => {
-						imopenlines_v2_lib_quickReply.QuickReplyManager.getInstance().resetCache(this.#context.dialogId);
-					});
-				}
-			};
-		}
-		#getSaveToCrmItem() {
-			if (!this.#isOwner()) {
-				return null;
-			}
-			const crm = this.#getCrm();
-			if (!crm || crm.crmEnabled) {
-				return null;
-			}
-			return {
-				title: main_core.Loc.getMessage('IMOL_CONTENT_HEADER_BUTTON_SAVE_CRM'),
-				icon: ui_iconSet_api_core.Outline.CRM,
-				onClick: () => {
-					void new imopenlines_v2_provider_service.CrmService().saveToCrm(this.#context.dialogId);
-				}
-			};
-		}
-		#getOpenLeadItem() {
-			const crm = this.#getCrm();
-			if (!crm || !crm.leadId) {
-				return null;
-			}
-			return {
-				title: main_core.Loc.getMessage('IMOL_CONTENT_HEADER_BUTTON_OPEN_LEAD'),
-				icon: ui_iconSet_api_core.Outline.LEAD,
-				onClick: () => {
-					BX.SidePanel.Instance.open(`/crm/lead/details/${crm.leadId}/`);
-				}
-			};
-		}
-		#getOpenContactItem() {
-			const crm = this.#getCrm();
-			if (!crm || !crm.contactId) {
-				return null;
-			}
-			return {
-				title: main_core.Loc.getMessage('IMOL_CONTENT_HEADER_BUTTON_OPEN_CONTACT'),
-				icon: ui_iconSet_api_core.Outline.PERSON,
-				onClick: () => {
-					BX.SidePanel.Instance.open(`/crm/contact/details/${crm.contactId}/`);
-				}
-			};
-		}
-		#getOpenCompanyItem() {
-			const crm = this.#getCrm();
-			if (!crm || !crm.companyId) {
-				return null;
-			}
-			return {
-				title: main_core.Loc.getMessage('IMOL_CONTENT_HEADER_BUTTON_OPEN_COMPANY'),
-				icon: ui_iconSet_api_core.Outline.COMPANY,
-				onClick: () => {
-					BX.SidePanel.Instance.open(`/crm/company/details/${crm.companyId}/`);
-				}
-			};
-		}
-		#getOpenDealItem() {
-			const crm = this.#getCrm();
-			if (!crm || !crm.dealId) {
-				return null;
-			}
-			return {
-				title: main_core.Loc.getMessage('IMOL_CONTENT_HEADER_BUTTON_OPEN_DEAL'),
-				icon: ui_iconSet_api_core.Outline.HANDSHAKE,
-				onClick: () => {
-					BX.SidePanel.Instance.open(`/crm/deal/details/${crm.dealId}/`);
-				}
-			};
-		}
-		#getHistoryItem() {
-			const session = this.#getSession();
-			if (!session || !session.id) {
-				return null;
-			}
-			return {
-				title: main_core.Loc.getMessage('IMOL_CONTENT_HEADER_BUTTON_HISTORY'),
-				icon: ui_iconSet_api_core.Outline.CLOCK_BACK,
-				onClick: () => {
-					void im_public.Messenger.openLinesHistory(`imol|${session.id}`);
-				}
-			};
-		}
-		#getMarkSpamItem() {
-			const session = this.#getSession();
-			if (!session || session.isClosed) {
-				return null;
-			}
-			const isOperator = im_v2_application_core.Core.getUserId() === session.operatorId;
-			const isNewSession = session.status === imopenlines_v2_const.StatusGroup.new;
-			if (!isOperator && !isNewSession) {
-				return null;
-			}
-			if (!isOperator && !this.#context.isQueueTypeAll) {
-				return null;
-			}
-			return {
-				title: main_core.Loc.getMessage('IMOL_CONTENT_HEADER_BUTTON_SPAM'),
-				icon: ui_iconSet_api_core.Outline.STOP_HAND,
-				sectionCode: MenuSectionCode.spam,
-				onClick: () => {
-					void new imopenlines_v2_provider_service.FinishService().markSpamChat(this.#context.dialogId);
-				}
-			};
-		}
-		#getDialog() {
-			return im_v2_application_core.Core.getStore().getters['chats/get'](this.#context.dialogId, true);
-		}
-		#getSession() {
-			const dialog = this.#getDialog();
-			if (!dialog) {
-				return null;
-			}
-			return im_v2_application_core.Core.getStore().getters['openLines/sessions/getByChatId'](dialog.chatId, true);
-		}
-		#getCrm() {
-			return im_v2_application_core.Core.getStore().getters['openLines/crm/getByDialogId'](this.#context.dialogId, true);
-		}
-		#isOwner() {
-			const userId = im_v2_application_core.Core.getUserId();
-			if (this.#getDialog()?.ownerId === userId) {
-				return true;
-			}
-			return this.#getSession()?.operatorId === userId;
-		}
-		#hasAnotherOwner() {
-			const userId = im_v2_application_core.Core.getUserId();
-			const ownerId = this.#getDialog()?.ownerId ?? 0;
-			if (ownerId > 0 && ownerId !== userId) {
-				return true;
-			}
-
-			// The dialog is held by a chat-bot (no human owner) — allow taking it over from the bot.
-			const session = this.#getSession();
-			return Boolean(session?.operatorIsBot) && session.operatorId > 0 && session.operatorId !== userId;
-		}
-	}
-
 	// @vue/component
 	const OpenLinesHeader = {
 		name: 'OpenLinesHeader',
 		components: {
 			ChatHeader: im_v2_component_content_elements.ChatHeader,
-			ChatTransfer
+			ChatTransfer,
+			AddToChat,
+			BIcon: ui_iconSet_api_vue.BIcon
 		},
 		props: {
 			dialogId: {
 				type: String,
 				required: true
-			},
-			isQueueTypeAll: {
-				type: Boolean,
-				required: true
 			}
 		},
 		data() {
 			return {
-				showChatTransferPopup: false
+				showChatTransferPopup: false,
+				showAddToChatPopup: false
 			};
 		},
 		computed: {
+			OutlineIcons: () => ui_iconSet_api_vue.Outline,
+			MainIcons: () => ui_iconSet_api_vue.Main,
 			dialog() {
 				return this.$store.getters['chats/get'](this.dialogId, true);
 			},
@@ -627,37 +973,79 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 				return this.session ? this.session.isClosed : false;
 			},
 			isOwner() {
-				const userId = im_v2_application_core.Core.getUserId();
-				if (this.dialog?.ownerId === userId) {
-					return true;
-				}
-				return this.session?.operatorId === userId;
+				return this.$store.getters['openLines/sessions/isOwner'](this.dialogId);
+			},
+			isCurrentOperatorBot() {
+				return this.$store.getters['openLines/sessions/isCurrentOperatorBot'](this.dialogId);
+			},
+			hasAnotherOperator() {
+				return this.$store.getters['openLines/sessions/hasAnotherOperator'](this.dialogId);
+			},
+			canFinishChat() {
+				return this.isOwner || this.hasAnotherOperator;
 			}
-		},
-		mounted() {
-			this.headerMenu = new OpenLinesHeaderMenu();
-		},
-		beforeUnmount() {
-			this.headerMenu?.destroy();
 		},
 		methods: {
 			onFinish() {
-				return this.getFinishService().finishChat(this.dialogId);
+				if (this.isOwner) {
+					this.finishOwnChat();
+					return;
+				}
+				this.showFinishAnotherChatConfirm();
 			},
-			onClickHeaderMenu(event) {
-				this.headerMenu.openMenu({
-					dialogId: this.dialogId,
-					isQueueTypeAll: this.isQueueTypeAll
-				}, event.currentTarget);
+			finishOwnChat() {
+				void this.getSessionCloseGuard().finishChat(this.dialogId).then(isFinished => {
+					if (isFinished) {
+						this.notifyChatClosed();
+					}
+				}).catch(() => im_v2_lib_notifier.Notifier.onDefaultError());
+			},
+			finishAnotherChat() {
+				void this.getSessionFinishService().finishAnotherChat(this.dialogId).then(() => this.notifyChatClosed()).catch(() => im_v2_lib_notifier.Notifier.onDefaultError());
+			},
+			showFinishAnotherChatConfirm() {
+				const message = this.isCurrentOperatorBot ? this.loc('IMOL_CONTENT_HEADER_FINISH_CONFIRM_TEXT') : this.loc('IMOL_CONTENT_HEADER_FINISH_CONFIRM_TEXT_OPERATOR');
+				ui_dialogs_messagebox.MessageBox.show({
+					title: this.loc('IMOL_CONTENT_HEADER_FINISH_CONFIRM_TITLE'),
+					message,
+					modal: true,
+					buttons: ui_dialogs_messagebox.MessageBoxButtons.OK_CANCEL,
+					okCaption: this.loc('IMOL_CONTENT_HEADER_FINISH_CONFIRM_OK'),
+					cancelCaption: this.loc('IMOL_CONTENT_HEADER_FINISH_CONFIRM_CANCEL'),
+					onOk: messageBox => {
+						this.finishAnotherChat();
+						messageBox.close();
+					},
+					onCancel: messageBox => {
+						messageBox.close();
+					}
+				});
+			},
+			notifyChatClosed() {
+				BX.UI.Notification.Center.notify({
+					content: this.loc('IMOL_CONTENT_HEADER_FINISH_NOTIFICATION')
+				});
 			},
 			openChatTransferPopup() {
 				this.showChatTransferPopup = true;
 			},
-			getFinishService() {
-				if (!this.finishService) {
-					this.finishService = new imopenlines_v2_provider_service.FinishService();
+			openAddToChatPopup() {
+				this.showAddToChatPopup = true;
+			},
+			closeAddToChatPopup() {
+				this.showAddToChatPopup = false;
+			},
+			getSessionFinishService() {
+				if (!this.sessionFinishService) {
+					this.sessionFinishService = new imopenlines_v2_provider_service.SessionFinishService();
 				}
-				return this.finishService;
+				return this.sessionFinishService;
+			},
+			getSessionCloseGuard() {
+				if (!this.sessionCloseGuard) {
+					this.sessionCloseGuard = new SessionCloseGuard();
+				}
+				return this.sessionCloseGuard;
 			},
 			loc(phraseCode) {
 				return this.$Bitrix.Loc.getMessage(phraseCode);
@@ -670,39 +1058,46 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 				:withCallButton="false"
 				:withSearchButton="true"
 			>
+				<template #add-to-chat-button>
+					<button
+						:title="loc('IMOL_CONTENT_HEADER_BUTTON_ADD_TO_CHAT')"
+						:class="{'--active': showAddToChatPopup}"
+						class="bx-imol-header-button_container-item bx-imol-header-button__icon-container"
+						@click="openAddToChatPopup"
+						ref="add-to-chat"
+					>
+						<BIcon :name="MainIcons.PERSON_PLUS" />
+					</button>
+					<AddToChat
+						:bindElement="$refs['add-to-chat'] || {}"
+						:dialogId="dialogId"
+						:showPopup="showAddToChatPopup"
+						@close="closeAddToChatPopup"
+					/>
+				</template>
 				<template v-if="!isClosed" #before-actions>
 					<ul class="bx-imol-header-button_container-list">
-						<li class="bx-imol-header-button_container-item">
+						<li v-if="canFinishChat" class="bx-imol-header-button_container-item">
 							<button
-								:title="loc('IMOL_CONTENT_HEADER_BUTTON_MORE')"
+								:title="loc('IMOL_CONTENT_HEADER_BUTTON_FINISH')"
 								class="bx-imol-header-button__icon-container"
-								@click="onClickHeaderMenu"
+								data-testid="openlines-header-finish-btn"
+								@click="onFinish"
 							>
-								<i class="bx-imol-header-button__icon fa-solid fa-ellipsis fa-lg"></i>
+								<BIcon :name="OutlineIcons.CIRCLE_CHECK" class="bx-imol-header-button__icon" />
 							</button>
 						</li>
-						<template v-if="isOwner">
-							<li class="bx-imol-header-button_container-item">
-								<button
-									:title="loc('IMOL_CONTENT_HEADER_BUTTON_FINISH')"
-									class="bx-imol-header-button__icon-container"
-									@click="onFinish"
-								>
-									<i class="bx-imol-header-button__icon fa-regular fa-circle-check fa-lg"></i>
-								</button>
-							</li>
-							<li class="bx-imol-header-button_container-item">
-								<button
-									:title="loc('IMOL_CONTENT_BUTTON_TRANSFER')"
-									:class="{'--active': showChatTransferPopup}"
-									class="bx-imol-header-button__icon-container"
-									@click="openChatTransferPopup"
-									ref="transfer-chat"
-								>
-									<i class="bx-imol-header-button__icon fa-solid fa-arrows-turn-right fa-lg"></i>
-								</button>
-							</li>
-						</template>
+						<li v-if="isOwner" class="bx-imol-header-button_container-item">
+							<button
+								:title="loc('IMOL_CONTENT_BUTTON_TRANSFER')"
+								:class="{'--active': showChatTransferPopup}"
+								class="bx-imol-header-button__icon-container"
+								@click="openChatTransferPopup"
+								ref="transfer-chat"
+							>
+								<BIcon :name="OutlineIcons.FORWARD" class="bx-imol-header-button__icon" />
+							</button>
+						</li>
 					</ul>
 				</template>
 			</ChatHeader>
@@ -716,6 +1111,230 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 		</div>
 	`
 	};
+
+	const MenuSectionCode = {
+		spam: 'spam'
+	};
+	class OpenLinesMainMenu extends im_v2_component_sidebar.MainMenu {
+		getMenuItems() {
+			return [this.getPinItem(), this.getInterceptItem(), this.getSaveToCrmItem(), this.getOpenLeadItem(), this.getOpenContactItem(), this.getOpenCompanyItem(), this.getOpenDealItem(), this.getHistoryItem(), ...this.groupItems([this.getMarkSpamItem()], MenuSectionCode.spam)];
+		}
+		getMenuGroups() {
+			return [{
+				code: MenuSectionCode.spam
+			}];
+		}
+		getMenuClassName() {
+			return 'openlines-sidebar-menu';
+		}
+		getPinItem() {
+			const session = this.#getSession();
+			if (!session || session.isClosed || session.status === imopenlines_v2_const.StatusGroup.new) {
+				return null;
+			}
+			if (!this.#isOwner()) {
+				return null;
+			}
+			const isPinned = session.pinned;
+			return {
+				title: isPinned ? main_core.Loc.getMessage('IMOL_SIDEBAR_MENU_UNPIN') : main_core.Loc.getMessage('IMOL_SIDEBAR_MENU_PIN'),
+				icon: isPinned ? ui_iconSet_api_core.Outline.UNPIN : ui_iconSet_api_core.Outline.PIN,
+				onClick: () => {
+					const pinService = new imopenlines_v2_provider_service.PinService();
+					if (isPinned) {
+						void pinService.unpinChat(this.context.dialogId);
+					} else {
+						void pinService.pinChat(this.context.dialogId);
+					}
+				}
+			};
+		}
+		getInterceptItem() {
+			const session = this.#getSession();
+			if (!session || session.isClosed) {
+				return null;
+			}
+			if (!this.#hasAnotherOwner()) {
+				return null;
+			}
+			return {
+				title: main_core.Loc.getMessage('IMOL_SIDEBAR_MENU_INTERCEPT'),
+				icon: ui_iconSet_api_core.Outline.ADD_PERSON,
+				onClick: () => {
+					void new imopenlines_v2_provider_service.InterceptService().interceptDialog(this.context.dialogId).then(() => {
+						imopenlines_v2_lib_quickReply.QuickReplyManager.getInstance().resetCache(this.context.dialogId);
+					});
+				}
+			};
+		}
+		getSaveToCrmItem() {
+			if (!this.#isOwner()) {
+				return null;
+			}
+			const crm = this.#getCrm();
+			if (!crm || crm.crmEnabled) {
+				return null;
+			}
+			return {
+				title: main_core.Loc.getMessage('IMOL_SIDEBAR_MENU_SAVE_CRM'),
+				icon: ui_iconSet_api_core.Outline.CRM,
+				onClick: () => {
+					void new imopenlines_v2_provider_service.CrmService().saveToCrm(this.context.dialogId);
+				}
+			};
+		}
+		getOpenLeadItem() {
+			const leadId = this.#getCrm()?.leadId;
+			if (!leadId) {
+				return null;
+			}
+			return {
+				title: main_core.Loc.getMessage('IMOL_SIDEBAR_MENU_OPEN_LEAD'),
+				icon: ui_iconSet_api_core.Outline.LEAD,
+				onClick: () => {
+					BX.SidePanel.Instance.open(`/crm/lead/details/${leadId}/`);
+				}
+			};
+		}
+		getOpenContactItem() {
+			const contactId = this.#getCrm()?.contactId;
+			if (!contactId) {
+				return null;
+			}
+			return {
+				title: main_core.Loc.getMessage('IMOL_SIDEBAR_MENU_OPEN_CONTACT'),
+				icon: ui_iconSet_api_core.Outline.PERSON,
+				onClick: () => {
+					BX.SidePanel.Instance.open(`/crm/contact/details/${contactId}/`);
+				}
+			};
+		}
+		getOpenCompanyItem() {
+			const companyId = this.#getCrm()?.companyId;
+			if (!companyId) {
+				return null;
+			}
+			return {
+				title: main_core.Loc.getMessage('IMOL_SIDEBAR_MENU_OPEN_COMPANY'),
+				icon: ui_iconSet_api_core.Outline.COMPANY,
+				onClick: () => {
+					BX.SidePanel.Instance.open(`/crm/company/details/${companyId}/`);
+				}
+			};
+		}
+		getOpenDealItem() {
+			const dealId = this.#getCrm()?.dealId;
+			if (!dealId) {
+				return null;
+			}
+			return {
+				title: main_core.Loc.getMessage('IMOL_SIDEBAR_MENU_OPEN_DEAL'),
+				icon: ui_iconSet_api_core.Outline.HANDSHAKE,
+				onClick: () => {
+					BX.SidePanel.Instance.open(`/crm/deal/details/${dealId}/`);
+				}
+			};
+		}
+		getHistoryItem() {
+			const session = this.#getSession();
+			if (!session || !session.id) {
+				return null;
+			}
+			return {
+				title: main_core.Loc.getMessage('IMOL_SIDEBAR_MENU_HISTORY'),
+				icon: ui_iconSet_api_core.Outline.CLOCK_BACK,
+				onClick: () => {
+					void im_public.Messenger.openLinesHistory(`imol|${session.id}`);
+				}
+			};
+		}
+		getMarkSpamItem() {
+			const session = this.#getSession();
+			if (!session || session.isClosed) {
+				return null;
+			}
+			const isOperator = im_v2_application_core.Core.getUserId() === session.operatorId;
+			const isNewSession = session.status === imopenlines_v2_const.StatusGroup.new;
+			const isQueueOpenToAll = this.#getQueueType(session.queueId) === imopenlines_v2_lib_queue.QueueType.all;
+			const isOperatorOrSessionIsNew = isOperator || isNewSession;
+			if (!isOperatorOrSessionIsNew) {
+				return null;
+			}
+			const isOperatorOrQueueOpenToAll = isOperator || isQueueOpenToAll;
+			if (!isOperatorOrQueueOpenToAll) {
+				return null;
+			}
+			return {
+				title: main_core.Loc.getMessage('IMOL_SIDEBAR_MENU_SPAM'),
+				icon: ui_iconSet_api_core.Outline.ALERT_ACCENT,
+				onClick: () => {
+					// the menu closes right after this handler, so the confirmation is raised afterwards
+					// and gets the menu bind element as the focus target: the clicked item is gone by then
+					const initiator = this.target;
+					queueMicrotask(() => {
+						void new SessionCloseGuard().markSpamChat(this.context.dialogId, initiator).catch(() => im_v2_lib_notifier.Notifier.onDefaultError());
+					});
+				}
+			};
+		}
+		#isOwner() {
+			return im_v2_application_core.Core.getStore().getters['openLines/sessions/isOwner'](this.context.dialogId);
+		}
+		#hasAnotherOwner() {
+			const userId = im_v2_application_core.Core.getUserId();
+			const dialog = im_v2_application_core.Core.getStore().getters['chats/get'](this.context.dialogId, true);
+			const ownerId = dialog?.ownerId ?? 0;
+			if (ownerId > 0 && ownerId !== userId) {
+				return true;
+			}
+
+			// The dialog is held by a chat-bot (no human owner) — allow taking it over from the bot.
+			const session = this.#getSession();
+			return Boolean(session?.operatorIsBot) && session.operatorId > 0 && session.operatorId !== userId;
+		}
+		#getCrm() {
+			return im_v2_application_core.Core.getStore().getters['openLines/crm/getByDialogId'](this.context.dialogId, true);
+		}
+		#getSession() {
+			const dialog = im_v2_application_core.Core.getStore().getters['chats/get'](this.context.dialogId, true);
+			return im_v2_application_core.Core.getStore().getters['openLines/sessions/getByChatId'](dialog.chatId, true);
+		}
+		#getQueueType(queueId) {
+			return im_v2_application_core.Core.getStore().getters['openLines/queue/getById'](queueId, true)?.type ?? null;
+		}
+	}
+
+	class OpenLinesMembersMenu extends im_v2_component_sidebar.MembersMenu {
+		getMenuItems() {
+			if (this.#isTargetUserLinesClient()) {
+				if (this.#isSessionNew()) {
+					return [{
+						...this.getMentionItem(),
+						design: ui_system_menu.MenuItemDesign.Disabled,
+						onClick: () => {}
+					}];
+				}
+				return [this.getMentionItem()];
+			}
+			return super.getMenuItems();
+		}
+		#isTargetUserLinesClient() {
+			const connector = im_v2_application_core.Core.getStore().getters['openLines/connector/getByDialogId'](this.context.dialog.dialogId);
+			return this.context.user.id === connector?.connectorUserId;
+		}
+		#isSessionNew() {
+			const session = im_v2_application_core.Core.getStore().getters['openLines/sessions/getByChatId'](this.context.dialog.chatId);
+			return session?.status === imopenlines_v2_const.StatusGroup.new;
+		}
+	}
+
+	const isLinesChat = chat => chat.type === im_v2_const.ChatType.lines;
+	const openLinesSidebarPreset = new im_v2_lib_sidebar.SidebarPreset({
+		blocks: [im_v2_const.SidebarMainPanelBlock.chat, im_v2_const.SidebarMainPanelBlock.info, im_v2_const.SidebarMainPanelBlock.fileList, im_v2_const.SidebarMainPanelBlock.taskList, im_v2_const.SidebarMainPanelBlock.meetingList, im_v2_const.SidebarMainPanelBlock.marketAppList],
+		isHeaderMenuEnabled: () => true,
+		getHeaderMenu: () => OpenLinesMainMenu,
+		getMembersMenu: () => OpenLinesMembersMenu
+	});
 
 	// @vue/component
 	const BlockedPanel = {
@@ -747,20 +1366,20 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 		},
 		methods: {
 			markSpam() {
-				return this.getFinishService().markSpamChat(this.dialogId);
+				return this.getSessionCloseGuard().markSpamChat(this.dialogId).catch(() => im_v2_lib_notifier.Notifier.onDefaultError());
 			},
-			getFinishService() {
-				if (!this.finishService) {
-					this.finishService = new imopenlines_v2_provider_service.FinishService();
+			getSessionCloseGuard() {
+				if (!this.sessionCloseGuard) {
+					this.sessionCloseGuard = new SessionCloseGuard();
 				}
-				return this.finishService;
+				return this.sessionCloseGuard;
 			},
 			loc(phraseCode) {
 				return this.$Bitrix.Loc.getMessage(phraseCode);
 			}
 		},
 		template: `
-		<div class="bx-imol-textarea_blocked-panel">
+		<div class="bx-imol-textarea_blocked-panel" data-testid="openlines-blocked-panel">
 			<p class="bx-imol-textarea_blocked-text">{{ blockReasonText }}</p>
 			<ul class="bx-imol-textarea_join-panel-list-button">
 				<li class="bx-imol-textarea_join-panel-item-button">
@@ -768,6 +1387,7 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 						:size="ButtonSize.LARGE"
 						:style="AirButtonStyle.FILLED_ALERT"
 						:text="loc('IMOL_CONTENT_TEXTAREA_JOIN_PANEL_CLOSE')"
+						:dataset="{ testid: 'openlines-blocked-panel-spam-btn' }"
 						@click="markSpam"
 					/>
 				</li>
@@ -829,12 +1449,13 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 			}
 		},
 		template: `
-		<ul class="bx-imol-textarea_join-panel-list-button">
+		<ul class="bx-imol-textarea_join-panel-list-button" data-testid="openlines-chat-control-panel">
 			<li class="bx-imol-textarea_join-panel-item-button">
 				<UiButton
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.FILLED"
 					:text="loc('IMOL_CONTENT_TEXTAREA_JOIN_PANEL_ANSWER')"
+					:dataset="{ testid: 'openlines-chat-control-panel-answer-btn' }"
 					@click="replyDialog"
 				/>
 			</li>
@@ -843,6 +1464,7 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.FILLED_ALERT"
 					:text="loc('IMOL_CONTENT_TEXTAREA_JOIN_PANEL_SKIP')"
+					:dataset="{ testid: 'openlines-chat-control-panel-skip-btn' }"
 					@click="skipDialog"
 				/>
 			</li>
@@ -851,6 +1473,7 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.OUTLINE"
 					:text="loc('IMOL_CONTENT_BUTTON_TRANSFER')"
+					:dataset="{ testid: 'openlines-chat-control-panel-transfer-btn' }"
 					@click="openChatTransferPopup"
 				/>
 			</li>
@@ -947,12 +1570,13 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 			}
 		},
 		template: `
-		<ul class="bx-imol-textarea_join-panel-list-button">
+		<ul class="bx-imol-textarea_join-panel-list-button" data-testid="openlines-join-panel">
 			<li v-if="isNewSession && !isClosed" class="bx-imol-textarea_join-panel-item-button">
 				<UiButton
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.FILLED"
 					:text="loc('IMOL_CONTENT_TEXTAREA_JOIN_PANEL_ANSWER')"
+					:dataset="{ testid: 'openlines-join-panel-answer-btn' }"
 					@click="answerDialog"
 				/>
 			</li>
@@ -961,6 +1585,7 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.FILLED"
 					:text=textStartJoinButtons
+					:dataset="{ testid: 'openlines-join-panel-join-btn' }"
 					@click="handleDialogAccess"
 				/>
 			</li>
@@ -969,6 +1594,7 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.OUTLINE"
 					:text="loc('IMOL_CONTENT_BUTTON_TRANSFER')"
+					:dataset="{ testid: 'openlines-join-panel-transfer-btn' }"
 					@click="openChatTransferPopup"
 				/>
 			</li>
@@ -977,6 +1603,7 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.FILLED_ALERT"
 					:text="loc('IMOL_CONTENT_TEXTAREA_JOIN_PANEL_CLOSE')"
+					:dataset="{ testid: 'openlines-join-panel-close-btn' }"
 					@click="closeDialog"
 				/>
 			</li>
@@ -1032,7 +1659,7 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 			}
 		},
 		template: `
-		<div class="bx-imol-textarea_join-panel-container">
+		<div class="bx-imol-textarea_join-panel-container" data-testid="openlines-join-panel-container">
 			<ChatControlPanel
 				v-if="(isNewSession && isOperator) || isQueueTypeAll"
 				:dialogId="dialogId"
@@ -2775,18 +3402,8 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 				default: ''
 			}
 		},
-		methods: {
-			loc(phraseCode) {
-				return this.$Bitrix.Loc.getMessage(phraseCode);
-			}
-		},
 		template: `
-		<ChatTextarea
-			:dialogId="dialogId"
-			:key="dialogId"
-			:placeholder="this.loc('IMOL_CONTENT_TEXTAREA_PLACEHOLDER')"
-			:withCopilot="false"
-		>
+		<ChatTextarea :dialogId="dialogId" :key="dialogId">
 			<template #bottom-panel-buttons>
 				<ToolbarButtons :dialogId="dialogId" />
 			</template>
@@ -2856,13 +3473,14 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 		},
 		created() {
 			this.registerMessageMenu();
+			this.registerSidebarPreset();
 		},
 		methods: {
 			registerMessageMenu() {
-				im_v2_lib_menu.MessageMenuManager.getInstance().registerMenuByCallback(context => {
-					const chat = this.$store.getters['chats/get'](context.dialogId);
-					return chat.type === im_v2_const.ChatType.lines;
-				}, OpenLinesMessageMenu);
+				im_v2_lib_menu.MessageMenuManager.getInstance().registerMenuByCallback(isLinesMessageContext, OpenLinesMessageMenu);
+			},
+			registerSidebarPreset() {
+				im_v2_lib_sidebar.SidebarManager.getInstance().registerConfig(isLinesChat, openLinesSidebarPreset);
 			},
 			getSessionByDialogId(dialogId) {
 				return this.$store.getters['openLines/recent/getSession'](dialogId, true);
@@ -2871,10 +3489,14 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 		template: `
 		<BaseChatContent :dialogId="dialogId">
 			<template #header>
-				<OpenLinesHeader :dialogId="dialogId" :key="dialogId" :isQueueTypeAll="isQueueTypeAll" />
+				<OpenLinesHeader :dialogId="dialogId" :key="dialogId" />
 			</template>
 			<template #textarea="{ onTextareaMount }">
-				<div v-if="shouldShowBlockedPanel || shouldShowControlPanel" class="bx-imol-textarea_action-buttons-panel">
+				<div
+					v-if="shouldShowBlockedPanel || shouldShowControlPanel"
+					class="bx-imol-textarea_action-buttons-panel"
+					data-testid="openlines-action-buttons-panel"
+				>
 					<BlockedPanel v-if="shouldShowBlockedPanel" :dialogId="dialogId"/>
 					<ChatControlPanel v-else :dialogId="dialogId" :isQueueTypeAll="isQueueTypeAll"/>
 				</div>
@@ -3016,5 +3638,5 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 
 	exports.OpenLinesContent = OpenLinesContent;
 
-})(this.BX.OpenLines.v2.Component.Content = this.BX.OpenLines.v2.Component.Content || {}, BX.OpenLines.v2.Css, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.OpenLines.v2.Provider.Service, BX.Messenger.v2.Application, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Dialog, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.OpenLines.v2.Const, BX.OpenLines.v2.Lib, BX, BX.UI.IconSet, BX.Messenger.v2.Component.Elements, BX.UI.EntitySelector, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component, BX.UI.IconSet, BX.UI.System, BX.OpenLines.v2.Lib, BX.Vue3.Components, BX.Messenger.v2.Lib, BX.Messenger.v2.Component, BX.OpenLines.v2.Lib, BX.OpenLines.v2.Lib, BX.Messenger.v2.Component.Elements, BX.UI.System.Input.Vue, BX.Messenger.v2.Lib, BX.Vue3.Directives, BX.OpenLines.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Main, BX.UI.System.Chip.Vue, BX.Messenger.v2.Lib, BX.Event, BX.Messenger.v2.Lib);
+})(this.BX.OpenLines.v2.Component.Content = this.BX.OpenLines.v2.Component.Content || {}, BX.OpenLines.v2.Css, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.OpenLines.v2.Provider.Service, BX.Messenger.v2.Application, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Dialog, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.OpenLines.v2.Const, BX.OpenLines.v2.Lib, BX, BX.UI.IconSet, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.OpenLines.v2.Lib, BX.OpenLines.v2.Lib, BX.UI.Notification, BX.UI.Dialogs, BX.UI.IconSet, BX.Messenger.v2.Component.Elements, BX.UI.EntitySelector, BX.Vue3.Components, BX.Messenger.v2.Component, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component, BX.UI.System, BX.Messenger.v2.Lib, BX.Messenger.v2.Component, BX.OpenLines.v2.Lib, BX.Messenger.v2.Component.Elements, BX.UI.System.Input.Vue, BX.Messenger.v2.Lib, BX.Vue3.Directives, BX.OpenLines.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Main, BX.UI.System.Chip.Vue, BX.Messenger.v2.Lib, BX.Event, BX.Messenger.v2.Lib);
 //# sourceMappingURL=openlines.bundle.js.map

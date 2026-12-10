@@ -30,12 +30,12 @@ export default class ReservationMode extends BaseField
 		return Tag.render`
 			<div id="${this.getId()}" class="ui-section__field-selector --field-separator">
 				<div class="ui-section__field-container">
-					<div class="ui-section__field-inline-box">
-						<label class="ui-section__field-label" for="${this.#mode.fieldName}">${this.#mode.setting.name}</label> 
+					<div class="ui-section__field-inline-box catalog-settings-reservation-inline-box">
+						<label class="ui-section__field-label catalog-settings-reservation-label" for="${this.#mode.fieldName}">${this.#mode.setting.name}</label> 
 						<div class="ui-section__field-inline-label-separator"></div>
-						<label class="ui-section__field-label" for="${this.#period.fieldName}">${this.#period.setting.name}</label>
+						<label class="ui-section__field-label catalog-settings-reservation-label" for="${this.#period.fieldName}">${this.#period.setting.name}</label>
 					</div>
-					<div class="ui-section__field-inline-box">
+					<div class="ui-section__field-inline-box catalog-settings-reservation-inline-box">
 						<div class="ui-section__field">
 							<div class="${this.#getModeSelectorClasses()}">
 								<div class="ui-ctl-after ui-ctl-icon-angle"></div>
@@ -86,6 +86,7 @@ export default class ReservationMode extends BaseField
 		});
 
 		selector.name = this.#mode.fieldName;
+		selector.id = this.#mode.fieldName;
 
 		return selector;
 	}
@@ -108,6 +109,7 @@ export default class ReservationMode extends BaseField
 			<input
 				value="${Text.encode(this.#period.value)}"
 				name="${this.#period.fieldName}"
+				id="${this.#period.fieldName}"
 				type="text"
 				class="ui-ctl-element"
 			>

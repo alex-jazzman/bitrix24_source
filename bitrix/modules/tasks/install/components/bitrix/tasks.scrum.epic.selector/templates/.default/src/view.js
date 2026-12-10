@@ -54,7 +54,7 @@ export class ViewSelector
 		this.node = Tag.render`
 			<div>
 				${this.renderName()}
-				${this.renderSelector()}
+				${this.canEdit ? this.renderSelector() : ''}
 			</div>
 		`;
 
@@ -198,7 +198,10 @@ export class ViewSelector
 	{
 		this.epic = epic;
 
-		this.selectorNode.firstElementChild.textContent = this.getButtonText();
+		if (this.canEdit)
+		{
+			this.selectorNode.firstElementChild.textContent = this.getButtonText();
+		}
 
 		if (Type.isNull(epic))
 		{

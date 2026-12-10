@@ -18,9 +18,13 @@
 	background-color: var(--ui-color-bg-content-primary);
 	border-right: 1px solid var(--ui-color-base-7);
 	overflow: hidden;
+	/* the blend of the hover veil stops here, on the box that paints the white it has to leave alone */
+	isolation: isolate;
 }
 
 .bx-im-messenger-folder-panel__list {
+	/* the step of a slot: the card takes its height from here, the run of cards its gap, the plate counts by both */
+	--im-folder-panel__item-height: 68px;
 	--im-folder-panel__item-gap: 2px;
 
 	display: flex;
@@ -35,19 +39,48 @@
 
 /* onboarding highlight of the first step: the frame of the design system is drawn over the run of tiles */
 .bx-im-messenger-folder-panel__items {
-      display: flex;
-      position: relative;
-      flex-direction: column;
-      gap: var(--im-folder-panel__item-gap);
+	display: flex;
+	position: relative;
+	flex-direction: column;
+	gap: var(--im-folder-panel__item-gap);
 }
 
 .bx-im-messenger-folder-panel__items.ui-highlighter {
-      --ui-highlighter-radius: var(--ui-border-radius-md);
+	--ui-highlighter-radius: var(--ui-border-radius-md);
 }
 
 .bx-im-messenger-folder-panel__items.ui-highlighter::after {
-      inset: 0;
-      pointer-events: none;
+	inset: 0;
+	pointer-events: none;
+}
+
+/* the background of the active folder: a box of its own under the cards, so the selection can travel
+   between folders and scrolls along with them */
+.bx-im-messenger-folder-panel__selection {
+	--im-folder-panel__travel-easing: cubic-bezier(0.34, 1.25, 0.5, 1);
+
+	position: absolute;
+	top: calc(var(--im-folder-panel__slot) * (var(--im-folder-panel__item-height) + var(--im-folder-panel__item-gap)));
+	right: 0;
+	left: 0;
+	height: var(--im-folder-panel__item-height);
+	background-color: var(--ui-color-accent-soft-blue-2);
+	border-radius: var(--ui-border-radius-md);
+	transition: top var(--im-folder-panel__travel-duration, 0s) var(--im-folder-panel__travel-easing);
+	/* the gesture looks a card up by its own class and the tests click it by its test id */
+	pointer-events: none;
+}
+
+/* the slot also changes under a selection that stayed - a neighbour added, removed or swapped by the
+   gesture - and there the plate must take its new place at once, or it parts from its own card */
+.bx-im-messenger-folder-panel__selection.--travelling {
+	--im-folder-panel__travel-duration: 240ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-messenger-folder-panel__selection.--travelling {
+		--im-folder-panel__travel-duration: 0s;
+	}
 }
 
 .bx-im-messenger-folder-panel__footer {

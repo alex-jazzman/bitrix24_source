@@ -1,0 +1,194 @@
+/*
+ * Gestures fall through to the pool underneath: it is the block that moves and resizes. A lane draws
+ * no frame of its own - neighbours are told apart by the divider below, which belongs to the area.
+ */
+.editor-chart-pool-lane {
+	display: flex;
+	position: relative;
+	width: 100%;
+	min-height: 0;
+	box-sizing: border-box;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+/*
+ * The card of the lane is drawn inside its box: the model gives the lanes their heights edge to
+ * edge, so a gap between the boxes would move every boundary off the number it is counted by. Half
+ * the gap on each side of a card leaves the whole gap between two neighbours.
+ */
+.editor-chart-pool-lane::before {
+	content: '';
+	position: absolute;
+	inset: calc(var(--ui-space-stack-2xs2) / 2) 0;
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-tertiary);
+}
+
+.ui-block-diagram:focus-visible:not(.--pointer-modality) .editor-chart-pool-lane.--selected::after {
+	content: '';
+	position: absolute;
+	inset: calc(var(--ui-focus-outline-offset) / var(--editor-chart-lane-zoom, 1));
+	z-index: 1;
+	border: calc(var(--ui-focus-outline-width) / var(--editor-chart-lane-zoom, 1)) solid
+		var(--ui-color-focus-outline);
+	border-radius: var(--ui-border-radius-sm);
+	pointer-events: none;
+}
+
+.editor-chart-pool-lane > * {
+	position: relative;
+}
+
+/*
+ * The caption with its pencil sits in the top left corner of the card, the insert and the cross in
+ * the top right one. They are the only parts of a lane the pointer reaches, so the free area stays
+ * transparent and leaves the right click to the pool. The caption keeps clear of both buttons on the
+ * right.
+ */
+.editor-chart-pool-lane {
+	--editor-chart-pool-lane-actions-width: calc(2 * var(--ui-size-lg) + var(--ui-space-inline-sm));
+}
+
+.editor-chart-pool-lane__header,
+.editor-chart-pool-lane__actions {
+	display: flex;
+	align-items: center;
+	position: absolute;
+	top: calc(var(--ui-space-stack-2xs2) / 2 + var(--ui-space-inset-2xs));
+	pointer-events: auto;
+}
+
+.editor-chart-pool-lane__header {
+	gap: var(--ui-space-inline-2xs);
+	left: var(--ui-space-inline-xs);
+	max-width: calc(
+		100% - 3 * var(--ui-space-inline-xs) - var(--editor-chart-pool-lane-actions-width)
+	);
+}
+
+.editor-chart-pool-lane__actions {
+	gap: var(--ui-space-inline-sm);
+	right: var(--ui-space-inline-xs);
+}
+
+.editor-chart-pool-lane__title {
+	min-width: 0;
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-size-lg);
+	color: var(--ui-color-base-2);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	transition: color 200ms ease;
+}
+
+/*
+ * The buttons stay hidden until the container that holds the lane shows them (the pool does on
+ * hover), the pointer reaches their corner, or the keyboard reaches a button itself.
+ */
+.editor-chart-pool-lane__action {
+	flex: 0 0 auto;
+	opacity: 0;
+	transition: opacity 150ms ease;
+}
+
+.editor-chart-pool-lane__header:hover .editor-chart-pool-lane__action,
+.editor-chart-pool-lane__actions:hover .editor-chart-pool-lane__action,
+.editor-chart-pool-lane__action:focus-visible {
+	opacity: 1;
+}
+
+.editor-chart-pool-lane__action:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 1px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/*
+ * The ring is drawn inwards: the caption cuts anything outside its box with overflow: hidden, and
+ * the accent of the text marks a caption the pointer or the keyboard has reached.
+ */
+.editor-chart-pool-lane__title:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -1px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/*
+ * Leaving the edit mode moves the focus from the closing inline field back to the caption, and the
+ * cross of a deleted lane hands its focus to the caption of a neighbour. The browser keeps calling
+ * such a focus keyboard one, so :focus-visible would draw the ring around a caption nobody navigated to.
+ */
+.editor-chart-pool-lane__title.--focus-restored:focus-visible {
+	outline: none;
+}
+
+.editor-chart-pool-lane__title:not(.--editing):hover,
+.editor-chart-pool-lane__title:not(.--editing):focus-visible {
+	color: var(--ui-color-accent-main-primary);
+}
+
+/* A lane that can be carried to another place in its pool is taken by the caption. */
+.editor-chart-pool-lane__title.--reorderable {
+	cursor: grab;
+}
+
+/*
+ * The edit keeps the look of the caption: the field has no frame and no fill of its own, only the
+ * caret and the selection tell it from the text.
+ */
+.editor-chart-pool-lane__title.--editing {
+	max-width: 100%;
+	height: var(--ui-size-lg);
+	margin: 0;
+	padding: 0;
+	border: 0;
+	outline: none;
+	background: transparent;
+	font-family: inherit;
+	cursor: text;
+}
+
+.editor-chart-pool-lane__area {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/*
+ * The duration comes from the feature that sets and drops the mark (block-pool writes it into the
+ * property below), so the timer and the animation are the same number. The fallback keeps the
+ * declaration valid for a lane drawn by anything else: without a value it would be dropped whole.
+ */
+.editor-chart-pool-lane.--highlighted::before {
+	animation: editor-chart-pool-lane-highlight var(--editor-chart-pool-lane-highlight-duration, 1200ms) ease-out;
+}
+
+@keyframes editor-chart-pool-lane-highlight {
+	from {
+		background: var(--ui-color-accent-soft-blue-3);
+	}
+
+	to {
+		background: var(--ui-color-bg-content-tertiary);
+	}
+}
+
+/* The mark is still set and still dropped: only the motion goes, the lane stays tinted meanwhile. */
+@media (prefers-reduced-motion: reduce) {
+	.editor-chart-pool-lane.--highlighted::before {
+		animation: none;
+		background: var(--ui-color-accent-soft-blue-3);
+	}
+}
+
+/*
+ * The lane a drag aims at keeps an even tint for as long as the drag does. The tint goes on the card,
+ * the ::before, as the insert mark does. Animated values outrank plain declarations in the cascade,
+ * so a fading mark of an insert would wash the tint out.
+ */
+.editor-chart-pool-lane.--drop-target::before {
+	animation: none;
+	background: var(--ui-color-accent-soft-blue-3);
+}

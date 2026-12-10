@@ -52,6 +52,12 @@ Toolbar::addButton($runButton);
 
 ?>
 
+<script>
+BX.message({
+	DISK_FILE_VIEW_ACTION_DENIED: <?= Main\Web\Json::encode(Loc::getMessage('DISK_FILE_VIEW_ACTION_DENIED')) ?>
+});
+</script>
+
 <div>
 	<?php if($arParams['STATUS_BIZPROC']) {
 	$bizProcIndex = 0;
@@ -275,7 +281,7 @@ Toolbar::addButton($runButton);
 
 <script>
 	BX(function () {
-		const location = "<?= $arResult['PATH_TO_FILE_VIEW'] ?>";
+		const location = "<?= CUtil::JSEscape($arResult['PATH_TO_FILE_VIEW']) ?>";
 		BX.Disk['FileViewClass_<?= $component->getComponentId() ?>'] = new BX.Disk.FileViewClass({
 			withoutEventBinding: true,
 			object: {

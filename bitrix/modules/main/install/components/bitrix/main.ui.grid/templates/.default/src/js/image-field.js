@@ -38,12 +38,21 @@
 					},
 					events: {
 						change: function(event) {
+							const file = event.target.files[0];
+
+							// Dismissing the OS file dialog fires change with an empty list: there is
+							// nothing to preview, and the field has to stay as the user left it.
+							if (!file)
+							{
+								return;
+							}
+
 							const reader = new FileReader();
 							reader.onload = function(event) {
 								this.getPreview().src = event.currentTarget.result;
 							}.bind(this);
 
-							reader.readAsDataURL(event.target.files[0]);
+							reader.readAsDataURL(file);
 
 							BX.Dom.remove(this.getFakeField());
 							BX.Dom.append(this.getFileInput(), this.getLayout());

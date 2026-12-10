@@ -14,8 +14,14 @@ type GuestsTabControllerProps = {
 	store: MessengerCoreStore,
 };
 
+type GuestsTabGraphics = {
+	rasterUri: string,
+	deferRaster: boolean,
+};
+
 type GuestsTabViewProps = {
 	getTestId: (suffix?: string) => string,
+	graphics: GuestsTabGraphics,
 	onInviteByLink: () => Promise<void>,
 	onRegenerateLink: () => void,
 	onOpenCasesMenu: (targetRef: any) => Promise<void>,

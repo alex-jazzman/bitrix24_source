@@ -1,4 +1,4 @@
-import { ajax, Http, Loc, addCustomEvent, type AjaxResponse } from 'main.core';
+import { ajax, Http, Loc, Type, addCustomEvent, type AjaxResponse } from 'main.core';
 
 import { Base as PayloadBase } from './payload/basepayload';
 import { Text as PayloadText } from './payload/textpayload';
@@ -28,6 +28,7 @@ export class Engine
 
 	#moduleId: string;
 	#contextId: string;
+	#featureCode: string = '';
 	#contextParameters: any;
 	#payload: PayloadBase;
 	#historyState: boolean = false;
@@ -84,7 +85,7 @@ export class Engine
 	}
 
 	/**
-	 * Sets current module id. Its should be Bitrix's module.
+	 * Sets current module id. It should be a Bitrix module id.
 	 *
 	 * @param {string} moduleId
 	 * @return {Engine}
@@ -102,7 +103,7 @@ export class Engine
 	}
 
 	/**
-	 * Sets current context id. Its may be just a string unique within the moduleId.
+	 * Sets current context id. It may be any string unique within the moduleId.
 	 *
 	 * @param {string} contextId
 	 * @return {Engine}
@@ -119,6 +120,24 @@ export class Engine
 		return this.#contextId;
 	}
 
+	/**
+	 * Sets feature code. It is sent beside the context id; an empty or non-string value means no code.
+	 *
+	 * @param {?string} featureCode
+	 * @return {Engine}
+	 */
+	setFeatureCode(featureCode: ?string): this
+	{
+		this.#featureCode = Type.isStringFilled(featureCode) ? featureCode : '';
+
+		return this;
+	}
+
+	getFeatureCode(): string
+	{
+		return this.#featureCode;
+	}
+
 	setContextParameters(contextParameters: any): this
 	{
 		this.#contextParameters = contextParameters;
@@ -127,7 +146,7 @@ export class Engine
 	}
 
 	/**
-	 * Write or not history, in depend on $state.
+	 * Enables or disables saving the request to history.
 	 *
 	 * @param {boolean} state
 	 * @return {Engine}
@@ -142,7 +161,7 @@ export class Engine
 	/**
 	 * Set group ID for save history.
 	 * -1 - no grouped, 0 - first item of group
-	 * @param id
+	 * @param {?number} id
 	 * @return {Engine}
 	 */
 	setHistoryGroupId(id: ?number): this
@@ -183,8 +202,10 @@ export class Engine
 
 	/**
 	 * Makes request for text completions.
+	 * If the controller queues the job, resolves with { data } from the onQueueJobExecute pull event
+	 * and rejects with { errors } from onQueueJobFail.
 	 *
-	 * @return {Promise}
+	 * @return {Promise<CompletionsResponse>}
 	 */
 	textCompletions(): Promise<CompletionsResponse>
 	{
@@ -201,8 +222,9 @@ export class Engine
 
 	/**
 	 * Makes request for image completions.
+	 * Queued jobs are resolved via pull the same way as in textCompletions().
 	 *
-	 * @return {Promise}
+	 * @return {Promise<CompletionsResponse>}
 	 */
 	imageCompletions(): Promise<CompletionsResponse>
 	{
@@ -216,6 +238,12 @@ export class Engine
 		});
 	}
 
+	/**
+	 * Loads prompts, engines and the last used role for the current user.
+	 *
+	 * @param {string} category Not used: the category is taken from the promptCategory engine parameter.
+	 * @return {Promise<GetToolingResponse>}
+	 */
 	getTooling(category: string): Promise<GetToolingResponse>
 	{
 		this.#addSystemParameters();
@@ -423,9 +451,10 @@ export class Engine
 	}
 
 	/**
-	 * Send user's acceptation of agreement.
+	 * Sends user's acceptance of the image engine agreement.
 	 *
-	 * @return {Promise<string>}
+	 * @param {string} engineCode
+	 * @return {Promise<EngineRequestResponse<boolean>>}
 	 */
 	acceptImageAgreement(engineCode: string): Promise<EngineRequestResponse<boolean>>
 	{
@@ -528,6 +557,15 @@ export class Engine
 	{
 		this.#parameters.bx_module = this.#moduleId;
 		this.#parameters.bx_context = this.#contextId;
+		if (this.#featureCode === '')
+		{
+			// Removed rather than emptied: the form data would send '' or undefined as a string.
+			delete this.#parameters.bx_feature;
+		}
+		else
+		{
+			this.#parameters.bx_feature = this.#featureCode;
+		}
 		this.#parameters.bx_context_parameters = this.#contextParameters;
 		this.#parameters.bx_history = this.#historyState;
 		this.#parameters.bx_history_group_id = this.#historyGroupId;

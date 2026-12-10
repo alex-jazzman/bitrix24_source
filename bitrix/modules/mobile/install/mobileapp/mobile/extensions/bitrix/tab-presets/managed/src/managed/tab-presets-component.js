@@ -172,6 +172,11 @@ jn.define('tab-presets/managed/src/managed/tab-presets-component', (require, exp
 			{
 				this.createManagedPresetButton = new FloatingActionButton({
 					testId: `${this.testId}-fab-create-menu`,
+					getVoiceContext: () => ({
+						module: 'mobile',
+						screen: 'mobile.tab-presets',
+						presetId: this.state.presets.current,
+					}),
 					layout: this.props.parentWidget || PageManager,
 					onClick: () => this.#handleCreateManagedPresetButtonClick(),
 				});
@@ -321,6 +326,7 @@ jn.define('tab-presets/managed/src/managed/tab-presets-component', (require, exp
 			await openManagedPresetEditor({
 				parentWidget: this.props.parentWidget,
 				preset,
+				currentPresetId: this.state.presets?.current ?? null,
 				getEditorContext: () => ({
 					tabs: this.state.tabs,
 					capabilities: this.state.capabilities,
@@ -579,6 +585,7 @@ jn.define('tab-presets/managed/src/managed/tab-presets-component', (require, exp
 		 */
 		setPreset(presetId, tabs = null, options = {})
 		{
+			BX.postComponentEvent('onManagedPresetSelectionStarted', []);
 			const { throwOnError = false, sendAnalytics = true, showFeedback = true } = options;
 			if (showFeedback)
 			{

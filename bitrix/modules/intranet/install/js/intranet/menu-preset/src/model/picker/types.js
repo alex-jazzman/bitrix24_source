@@ -4,6 +4,7 @@ export type MainToolPreset = {
 };
 
 export type MainToolPickerState = {
+	copilotName: string,
 	availablePresets: Array<MainToolPreset>,
 	currentPresetId: string | null,
 	hasPersonalChoice: boolean,
@@ -11,10 +12,6 @@ export type MainToolPickerState = {
 	canManageAll: boolean,
 	forced: boolean,
 	forcedPresetId: string | null,
-	renderRevision?: string,
-	url: string | null,
-	startUrl: string,
-	autoEligible: boolean,
 };
 
 export type MainToolOpeningReason = 'manual' | 'auto';

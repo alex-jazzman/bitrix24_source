@@ -15,8 +15,11 @@ jn.define('tasks/ui/avatars/project-avatar/src/providers/redux', (require, expor
 
 		let { entityType, shape } = props;
 
+		// the groups slice keeps the preview as resizedImage100, and a group taken from the entity
+		// selector has image only: the users slice name avatarSize100 does not exist here
 		const {
-			avatarSize100,
+			resizedImage100,
+			image,
 			isCollab = false,
 			isExtranet = false,
 			name,
@@ -44,7 +47,7 @@ jn.define('tasks/ui/avatars/project-avatar/src/providers/redux', (require, expor
 			...props,
 			shape,
 			entityType,
-			uri: avatarSize100 || projectUri,
+			uri: resizedImage100 || image || projectUri,
 			name: name || projectName,
 		};
 	};

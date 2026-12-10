@@ -3,10 +3,14 @@ import { EventEmitter } from 'main.core.events';
 import type { Store } from 'ui.vue3.vuex';
 import { getServerErrorHtml, isNetworkError } from 'biconnector.error-message';
 import type { FieldSettings, RootState } from '../types/state';
+import { captureOpener, isFocusTarget } from '../lib/focus-return';
 import { showErrorPopup } from './error-popup';
 
 const LOAD_EVENT = 'biconnector:dataset-import-v2:connection-load';
 const SYNC_EVENT = 'biconnector:dataset-import-v2:connection-sync';
+const FIELD_CARD_SELECTOR = '.biconnector-dataset-import-v2-field-card[tabindex]';
+const SYNC_BUTTON_SELECTOR = '.biconnector-dataset-import-v2-card[data-card-id="columns"]'
+	+ ' .biconnector-dataset-import-v2-card__header-link';
 
 type ViewResponseHeader = {
 	id?: number,
@@ -83,6 +87,7 @@ export class ConnectionController
 			return;
 		}
 
+		const opener = captureOpener();
 		this.isLoading = true;
 		this.store.commit('setValidationLoading', true);
 		const previousConnectionLoad = this.store.state.ui.connectionLoad;
@@ -114,6 +119,7 @@ export class ConnectionController
 				error,
 				Loc.getMessage('DATASET_IMPORT_V2_ERROR_POPUP_TITLE_SYNC'),
 				this.resolveLoadErrorHtml(error),
+				{ opener, fallback: () => this.resolveSyncFallback() },
 			);
 		}
 		finally
@@ -177,6 +183,17 @@ export class ConnectionController
 			this.isLoading = false;
 			this.store.commit('setValidationLoading', false);
 		}
+	}
+
+	private resolveSyncFallback(): HTMLElement | null
+	{
+		const firstCard = document.querySelector<HTMLElement>(FIELD_CARD_SELECTOR);
+		if (isFocusTarget(firstCard))
+		{
+			return firstCard;
+		}
+
+		return document.querySelector<HTMLElement>(SYNC_BUTTON_SELECTOR);
 	}
 
 	private resolveLoadErrorHtml(error: unknown): string

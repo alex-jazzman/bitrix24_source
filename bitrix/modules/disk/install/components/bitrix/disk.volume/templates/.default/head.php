@@ -26,6 +26,7 @@ use Bitrix\UI\Toolbar\Facade\Toolbar;
 \Bitrix\Main\Loader::includeModule('ui');
 
 CJSCore::Init(array('disk', 'ui.viewer', 'disk.viewer.document-item', 'disk.viewer.board-item', 'ui.design-tokens', 'ui.design-tokens.air'));
+\Bitrix\Main\UI\Extension::load('ui.hint');
 
 Loc::loadMessages(__FILE__);
 
@@ -139,6 +140,7 @@ if ($isBitrix24Template)
 					'items' => $items
 				],
 			]);
+			$menuButton->addAttribute('aria-label', Loc::getMessage('DISK_VOLUME_SETTINGS_ARIA_LABEL'));
 
 			Toolbar::addButton($menuButton);
 		}
@@ -288,6 +290,7 @@ if ($isBitrix24Template)
 </script>
 
 
+<div id="bx-disk-volume-stepper-live" role="status" aria-atomic="false">
 <div id="bx-disk-volume-stepper" class="disk-volume-stepper disk-volume-stepper-<?=$arResult['ACTION']?>" <? if ($isQueueRunning || !$arResult["HAS_WORKER_IN_PROCESS"]): ?>style="display:none"<? endif; ?>>
 	<?
 	if (!$isQueueRunning)
@@ -296,9 +299,10 @@ if ($isBitrix24Template)
 	}
 	?>
 	<div id="bx-disk-volume-stepper-alert" class="disk-volume-stepper-alert">
-		<span class="disk-volume-stepper-alert-icon"></span>
+		<span class="disk-volume-stepper-alert-icon" aria-hidden="true"></span>
 		<span class="disk-volume-stepper-alert-text"><?= Loc::getMessage('DISK_VOLUME_CLOSE_WARNING'); ?></span>
 	</div>
+</div>
 </div>
 <?
 
@@ -306,10 +310,12 @@ if ($isBitrix24Template)
 if (!$arResult['DISK_EMPTY'])
 {
 	?>
+	<div id="bx-disk-volume-reload-warning-live" role="status">
 	<div id="bx-disk-volume-reload-warning" class="disk-volume-info-control-panel" <? if ($arResult["NEED_RELOAD"] !== true || $isQueueRunning): ?>style="display: none" <? endif; ?> >
 		<div
 			class="disk-volume-info-control-panel-warning"><?= Loc::getMessage('DISK_VOLUME_NEED_RELOAD_COMMENT'); ?></div>
 		<a href="<?= $component->getActionUrl(array('action' => $component::ACTION_DEFAULT, 'reload' => 'Y')); ?>" class="disk-volume-info-control-panel-link disk-volume-reload-link"><?= Loc::getMessage('DISK_VOLUME_MEASURE_DATA_REPEAT'); ?></a>
+	</div>
 	</div>
 	<?
 }
@@ -318,7 +324,7 @@ if (!$arResult['DISK_EMPTY'])
 if (!empty($arResult['ERROR_MESSAGE']))
 {
 	?>
-	<div class="bx-disk-volume-errors">
+	<div class="bx-disk-volume-errors" role="alert">
 		<div class="bx-disk-volume-error-text">
 			<?= $arResult['ERROR_MESSAGE'] ?>
 		</div>
@@ -338,7 +344,7 @@ if (
 {
 
 	?>
-	<div class="disk-volume-wrap">
+	<div id="bx-disk-volume-head-block" class="disk-volume-wrap">
 		<?
 
 		if ($component::ACTION_DISKS === $arResult['ACTION'] && $arResult["ADMIN_MODE"])
@@ -454,6 +460,8 @@ if (
 						->addAttribute('id', 'bx-disk-volume-popupMenuStorage')
 						->addAttribute('type', 'button')
 						->addAttribute('aria-haspopup', 'menu')
+						->addAttribute('aria-label', Loc::getMessage('DISK_VOLUME_STORAGE_MENU_ARIA_LABEL'))
+						->addAttribute('aria-expanded', 'false')
 						->render(false)
 				?>
 				<script>
@@ -472,13 +480,29 @@ if (
 						});
 						<? endforeach; ?>
 
+						var menuButton = BX("bx-disk-volume-popupMenuStorage");
 						var menu = BX.PopupMenu.create(
 							"popupMenuStorage",
-							BX("bx-disk-volume-popupMenuStorage"),
+							menuButton,
 							menuItemsOptions,
 							{
 								closeByEsc: true,
-								offsetLeft: -120
+								offsetLeft: -120,
+								events: {
+									onPopupShow: function()
+									{
+										menuButton.setAttribute('aria-expanded', 'true');
+									},
+									onPopupClose: function()
+									{
+										var focusInside = menu.popupWindow.getPopupContainer().contains(document.activeElement);
+										menuButton.setAttribute('aria-expanded', 'false');
+										if (focusInside)
+										{
+											menuButton.focus();
+										}
+									}
+								}
 							}
 						);
 
@@ -499,7 +523,11 @@ if (
 			if (count($arResult[$plotIndicatorId]['LIST']) > 0)
 			{
 				?>
-				<div class="bx-disk-interface-percent-diagram">
+				<div
+					class="bx-disk-interface-percent-diagram"
+					role="img"
+					aria-labelledby="bx-disk-volume-head-usage-legend-title"
+				>
 					<?
 					$pp = 0;
 					$tt = 0;
@@ -519,7 +547,12 @@ if (
 							'alt' => $alt,
 						);
 						?>
-						<div class="bx-disk-interface-percent-part --c<?= $step ?>" style="flex:<?= $width ?>;" title="<?= $title ?>"></div>
+						<div
+							class="bx-disk-interface-percent-part --c<?= $step ?>"
+							style="flex:<?= $width ?>;"
+							title="<?= $title ?>"
+							aria-hidden="true"
+						></div>
 						<?
 					}
 					if (isset($arResult[$plotIndicatorId]['OTHER']))
@@ -538,7 +571,12 @@ if (
 							'alt' => $alt,
 						);
 						?>
-						<div class="bx-disk-interface-percent-part --c<?= $step ?>" style="flex:<?= $width ?>;" title="<?= $title ?>"></div>
+						<div
+							class="bx-disk-interface-percent-part --c<?= $step ?>"
+							style="flex:<?= $width ?>;"
+							title="<?= $title ?>"
+							aria-hidden="true"
+						></div>
 						<?
 					}
 					?>
@@ -549,18 +587,30 @@ if (
 					echo "\n".\Cfile::FormatSize($tt);
 				?>-->
 				<div class="bx-disk-interface-percent-legend">
-					<div class="bx-disk-interface-percent-legend-title"><?= Loc::getMessage('DISK_VOLUME_DISK_USAGE'); ?></div>
+					<div id="bx-disk-volume-head-usage-legend-title" class="bx-disk-interface-percent-legend-title">
+						<?= Loc::getMessage('DISK_VOLUME_DISK_USAGE'); ?>
+					</div>
+					<ul
+						class="bx-disk-interface-percent-legend-list"
+						role="list"
+						aria-labelledby="bx-disk-volume-head-usage-legend-title"
+					>
 					<?
 					foreach ($legend as $row)
 					{
 						?>
-						<div class="bx-disk-interface-percent-legend-part">
-							<span class="bx-disk-interface-percent-legend-part-circle --c<?= $row['step'] ?>"></span>
-							<span class="bx-disk-interface-percent-legend-part-text" title="<?= $row['alt'] ?>"><?= $row['title'] ?></span>
-						</div>
+						<li class="bx-disk-interface-percent-legend-part">
+							<span
+								class="bx-disk-interface-percent-legend-part-circle --c<?= $row['step'] ?>"
+								aria-hidden="true"
+							></span>
+							<span class="bx-disk-interface-percent-legend-part-text"><?= $row['title'] ?></span>
+							<span class="disk-volume-visually-hidden"><?= ' ' . $row['alt'] ?></span>
+						</li>
 						<?
 					}
 					?>
+					</ul>
 				</div>
 				<?
 			}

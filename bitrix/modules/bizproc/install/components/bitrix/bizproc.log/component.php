@@ -128,7 +128,34 @@ if (array_key_exists("COMPONENT_VERSION", $arParams) && $arParams["COMPONENT_VER
 		$arResult["AdminMode"] = false;
 
 		$arFilter = array("WORKFLOW_ID" => $arWorkflowState["ID"]);
-		$gridFilter = $gridOptions->GetFilter($arResult["FILTER"]);
+		$isValidTrackingType = static fn(mixed $value): bool =>
+			is_int($value) || (is_string($value) && ($value === '' || preg_match('/^[0-9]+$/D', $value) === 1))
+		;
+		$requestType = $_REQUEST['TYPE'] ?? null;
+		$hasInvalidRequestType = isset($_REQUEST['TYPE']) && !$isValidTrackingType($requestType);
+		if ($hasInvalidRequestType)
+		{
+			unset($_REQUEST['TYPE']);
+		}
+
+		try
+		{
+			$gridFilter = $gridOptions->GetFilter($arResult["FILTER"]);
+		}
+		finally
+		{
+			if ($hasInvalidRequestType)
+			{
+				$_REQUEST['TYPE'] = $requestType;
+			}
+		}
+
+		if (isset($gridFilter['TYPE']) && !$isValidTrackingType($gridFilter['TYPE']))
+		{
+			unset($gridFilter['TYPE']);
+			$session = \Bitrix\Main\Application::getInstance()->getSession();
+			unset($session['main.interface.grid'][$arResult['GRID_ID']]['filter']['TYPE']);
+		}
 		foreach ($gridFilter as $key => $value)
 		{
 			if ($key == "ADMIN_MODE")
@@ -276,8 +303,7 @@ if (array_key_exists("COMPONENT_VERSION", $arParams) && $arParams["COMPONENT_VER
 					$result = GetMessage("BPABL_RES_6");
 			}
 
-			$note = $arTrack["ACTION_NOTE"];
-			$note = CBPTrackingService::parseStringParameter($note, $documentType);
+			$note = CBPTrackingService::formatActionNoteHtml($arTrack["~ACTION_NOTE"], $documentType);
 
 			$modified_by = "";
 			if (intval($arTrack["MODIFIED_BY"]) > 0)

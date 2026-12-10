@@ -78,6 +78,7 @@ if (is_string($path))
 }
 else
 {
+	/** @var \Bitrix\Main\DB\Connection $connection */
 	$connection = \Bitrix\Main\Application::getConnection();
 	$helper = $connection->getSqlHelper();
 	$connection->query(

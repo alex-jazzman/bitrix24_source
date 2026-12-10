@@ -77,6 +77,10 @@ export default class Column extends Kanban.Column
 	renderSubTitle(): HTMLElement
 	{
 		const subTitleNode = this.getSubTitleNode();
+		if (this.hasSettings())
+		{
+			Dom.append(this.renderSubTitleSettingsButton(), subTitleNode);
+		}
 		if(this.isEditable())
 		{
 			const tasks = this.getTasks();
@@ -373,6 +377,11 @@ export default class Column extends Kanban.Column
 	//endregion
 
 	//region settings
+	hasSettings(): boolean
+	{
+		return this.isEditable() && Type.isStringFilled(this.getData().settingsUrl);
+	}
+
 	renderSubTitleSettingsButton()
 	{
 		if(!this.layout.subTitleSettingsButton)
@@ -391,7 +400,7 @@ export default class Column extends Kanban.Column
 		const url = this.data.settingsUrl;
 		if(url)
 		{
-			Manager.openSlider(url).then((slider) =>
+			Manager.openSlider(url, { width: 702 }).then((slider) =>
 			{
 				const response = slider.getData().get('response');
 				if(response)

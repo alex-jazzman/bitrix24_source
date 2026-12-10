@@ -1,0 +1,7 @@
+/* The sections of a direction one under another; the column of the window scrolls them. */
+.bizprocdesigner-template-block-contract-pane
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}

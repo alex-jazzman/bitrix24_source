@@ -22,7 +22,8 @@ this.BX = this.BX || {};
 				moduleId: options.moduleId,
 				category: options.category,
 				contextId: options.contextId,
-				contextParameters: options.contextParameters
+				contextParameters: options.contextParameters,
+				feature: options.feature
 			});
 		}
 		async init() {
@@ -196,6 +197,11 @@ this.BX = this.BX || {};
 			this.#engine.setModuleId(initEngineOptions.moduleId).setContextId(initEngineOptions.contextId).setContextParameters(initEngineOptions.contextParameters).setParameters({
 				promptCategory: initEngineOptions.category
 			});
+
+			// ai.engine loaded before the feature code was introduced has no setter
+			if (main_core.Type.isFunction(this.#engine.setFeatureCode)) {
+				this.#engine.setFeatureCode(initEngineOptions.feature);
+			}
 		}
 		#excludeZeroPromptFromPrompts() {
 			const zeroPromptIndex = CopilotTextControllerEngine.#toolingDataByCategory[this.#category].data.promptsSystem.findIndex(prompt => {
@@ -259,7 +265,6 @@ this.BX = this.BX || {};
 			}
 			this.copilotTextController.clearResultField();
 			main_core.Dom.removeClass(this.#copilotContainer, '--error');
-			// this.#selectedCommand = null;
 			this.copilotTextController.emit('cancel');
 			this.#inputField.focus();
 			this.copilotTextController.getAnalytics().sendEventCancel();
@@ -279,11 +284,9 @@ this.BX = this.BX || {};
 			this.#inputField.enable();
 			this.#inputField.clearErrors();
 			main_core.Dom.removeClass(this.#copilotContainer, '--error');
-			// this.#resultField.clearResult();
 			this.copilotTextController.openGeneralMenu();
 			this.#inputField.focus();
 			this.copilotTextController.getAnalytics().sendEventEditResult();
-			// this.#selectedCommand = null;
 		}
 	}
 
@@ -1685,22 +1688,16 @@ this.BX = this.BX || {};
 			try {
 				this.#engine.addParameter('response_format', this.#responseFormat);
 				const res = await this.#engine.textCompletions();
-				const result = res.data.result || res.data.last.data;
+				const result = this.#responseFormat === 'html' ? main_core.Type.isString(res.data.result) ? res.data.result : '' : res.data.result || res.data.last.data;
 				if (this.#currentGenerateRequestId !== id) {
 					return;
 				}
 				this.#inputField.finishGenerating();
 				this.#inputField.disable();
-				this.#generationResultText = res.data.result;
+				this.#generationResultText = this.#responseFormat === 'html' ? result : res.data.result;
 				if (this.#showResultInCopilot === true || this.#showResultInCopilot === undefined && this.#selectedText || this.#readonly) {
 					this.#resultField?.clearResult();
-					if (this.#responseFormat === 'plaintext') {
-						this.#resultField?.addResult(this.#generationResultText.replaceAll('\n', '<br/>'));
-					} else if (this.#responseFormat === 'default') {
-						this.#resultField?.addResult(this.#generationResultText, this.#generationResultText.replaceAll(/(\r\n|\r|\n)/g, '<br>'));
-					} else {
-						this.#resultField?.addResult(this.#generationResultText);
-					}
+					this.#resultField?.addResult(this.#generationResultText, null, this.#responseFormat);
 				} else {
 					this.emit('aiResult', {
 						result

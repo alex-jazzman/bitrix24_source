@@ -2,7 +2,6 @@
 
 return [
 	'extensions' => [
-		'analytics',
 		'animation',
 		'asset-manager',
 		'debug/prism',
@@ -24,6 +23,7 @@ return [
 		'more-menu/block/company/users',
 		'more-menu/block/company/whats-new',
 		'more-menu/utils',
+		'my-company/analytics',
 		'rest/run-action-executor',
 		'statemanager/redux/slices/users',
 		'statemanager/redux/store',
@@ -43,10 +43,10 @@ return [
 		'utils/validation',
 	],
 	'bundle' => [
-		'./src/analytics',
 		'./src/api',
 		'./src/card-registry',
 		'./src/screen',
+		'./src/section-analytics',
 		'./src/section/portal',
 	],
 ];

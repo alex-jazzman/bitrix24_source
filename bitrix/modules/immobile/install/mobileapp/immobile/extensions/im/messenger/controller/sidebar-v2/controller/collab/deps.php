@@ -16,6 +16,7 @@ return [
 		'im:messenger/controller/sidebar-v2/tabs/links',
 		'im:messenger/controller/sidebar-v2/tabs/media',
 		'im:messenger/controller/sidebar-v2/tabs/participants',
+		'im:messenger/controller/sidebar-v2/tabs/thread',
 		'im:messenger/controller/sidebar-v2/ui/primary-button/factory',
 		'im:messenger/controller/sidebar-v2/user-actions/chat',
 		'im:messenger/controller/sidebar-v2/user-actions/participants',

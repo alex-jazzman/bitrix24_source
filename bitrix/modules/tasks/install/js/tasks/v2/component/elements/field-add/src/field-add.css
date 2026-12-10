@@ -2,7 +2,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--ui-space-inline-2xs2);
-	color: var(--ui-color-accent-main-primary);
+	color: var(--ui-color-accent-main-link);
 	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
 	--ui-icon-set__icon-size: 24px;
 }

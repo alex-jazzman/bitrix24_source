@@ -8,7 +8,7 @@
 
 .disk-user-field-control:not(.--embedded) {
 	padding: 24px;
-	background-color: #f8f9fa;
+	background-color: var(--ui-color-raw-bg-fff, #f8f9fa);
 	box-shadow: inset 0 1px 1px 0 rgba(0,0,0,.07);
 }
 

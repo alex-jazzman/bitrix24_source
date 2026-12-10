@@ -2,10 +2,17 @@ import { MenuManager } from 'main.popup';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { mapActions, mapState } from 'ui.vue3.pinia';
 
+import { diagramStore as useDiagramStore } from '../../../../entities/blocks';
 import { useNodeSettingsStore } from '../../../../entities/node-settings';
 import { useLoc } from '../../../../shared/composables';
-import { PORT_TYPES, PORTLESS_RULE_TYPE, isPortRulesAllowedBlockType } from '../../../../shared/constants';
+import {
+	COMPLEX_NODE_PORT_LABELS,
+	PORT_TYPES,
+	PORTLESS_RULE_TYPE,
+	isPortRulesAllowedBlockType,
+} from '../../../../shared/constants';
 import { type Port } from '../../../../shared/types';
+import { addInputRule } from '../../lib/add-input-rule';
 
 import './style.css';
 
@@ -30,6 +37,10 @@ let captionIdCounter = 0;
  *
  * On the relations surface of the tab the switcher works the way it does for the rules: the item
  * leading back to the whole list names the relations, and picking one shows that relation alone.
+ *
+ * In the rules context the list ends with an item creating the next input ("+ G<N>"), the way the
+ * button of the main tab does (addInputRule), and the panel then shows the created input. It is what
+ * keeps the switcher of a node left without inputs on screen: its list is that single item.
  *
  * Switching only calls the existing setCurrentRule() store action —
  * the domain model, payload and save flow stay untouched.
@@ -62,7 +73,8 @@ export const SelectRulePort = {
 	},
 	computed:
 	{
-		...mapState(useNodeSettingsStore, ['block', 'ports', 'currentRule', 'isRelationsSurfaceShown']),
+		...mapState(useNodeSettingsStore, ['block', 'ports', 'currentRule', 'isRelationsSurfaceShown', 'isSaving']),
+		...mapState(useDiagramStore, ['isViewMode', 'isWriteLocked']),
 		/**
 		 * Whether the node owns the set of input ports its rules belong to. Only such a node has
 		 * anything to switch between: the set of rules of every other node the unified panel serves is
@@ -122,9 +134,40 @@ export const SelectRulePort = {
 		isSwitchAvailable(): boolean
 		{
 			return this.isAllRulesAvailable
-				? this.selectablePorts.length > 0
+				? this.selectablePorts.length > 0 || this.isAddInputAvailable
 				: this.selectablePorts.length > 1
 			;
+		},
+		/**
+		 * The list of the inputs of a node owning its ports ends with the creation of the next one. Only
+		 * the inputs have it: the relations are a list of their own and the view mode changes nothing.
+		 */
+		isAddInputAvailable(): boolean
+		{
+			return this.supportsPortRules
+				&& !this.isViewMode
+				&& !this.isRelationsSurfaceShown
+				&& (this.currentRule === null || this.currentRule.type === PORT_TYPES.input)
+			;
+		},
+		/** A write in flight or a locked template leaves the item in the list but creates nothing. */
+		isAddInputDisabled(): boolean
+		{
+			return this.isSaving || this.isWriteLocked;
+		},
+		/**
+		 * Title the created input gets, computed by the very store rule that names it (createPort): the
+		 * number of the last input plus one, so G1, G3 are followed by G4.
+		 */
+		nextInputTitle(): string
+		{
+			const inputPorts = (this.ports ?? []).filter((port) => port.type === PORT_TYPES.input);
+
+			return this.createPort(inputPorts, {
+				portId: '',
+				type: PORT_TYPES.input,
+				label: COMPLEX_NODE_PORT_LABELS.inputRule,
+			}).title;
 		},
 		/** The item leading back to the whole list names the surface it leads to. */
 		currentPortTitleForAll(): string
@@ -155,7 +198,7 @@ export const SelectRulePort = {
 	},
 	methods:
 	{
-		...mapActions(useNodeSettingsStore, ['setCurrentRule']),
+		...mapActions(useNodeSettingsStore, ['setCurrentRule', 'createPort']),
 		onShowMenu({ currentTarget }: PointerEvent): void
 		{
 			// toggle: a second click on the trigger closes the open menu
@@ -180,6 +223,7 @@ export const SelectRulePort = {
 							this.closeMenu();
 						},
 					})),
+					...(this.isAddInputAvailable ? [this.buildAddInputItem()] : []),
 				],
 				maxHeight: 200,
 				closeByEsc: true,
@@ -209,6 +253,40 @@ export const SelectRulePort = {
 					this.closeMenu();
 				},
 			};
+		},
+		/**
+		 * The item creating the next input. The menu is rebuilt on every opening, so its number always
+		 * follows the inputs the node has now.
+		 */
+		buildAddInputItem(): Object
+		{
+			const title = this.nextInputTitle;
+
+			return {
+				id: 'add-input',
+				text: `+ ${title}`,
+				title: this.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_RULE_PORT_SELECT_ADD_INPUT', {
+					'#TITLE#': title,
+				}),
+				disabled: this.isAddInputDisabled,
+				dataset: { testId: 'complexNodeRuleSettingsPortSelectItem-add' },
+				onclick: () => this.onAddInput(),
+			};
+		},
+		onAddInput(): void
+		{
+			// Checked at the click as well: the lock may have come while the menu stayed open.
+			if (this.isAddInputDisabled)
+			{
+				return;
+			}
+
+			this.closeMenu();
+			const port = addInputRule(useNodeSettingsStore());
+			if (port)
+			{
+				this.setCurrentRule(port);
+			}
 		},
 		handleMenuClose(): void
 		{

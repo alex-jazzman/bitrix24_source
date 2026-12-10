@@ -160,9 +160,11 @@ class ImportFileService
 	 * using a synthetic external_id so a stepper retry will not allocate a duplicate
 	 * b_file row when this method is invoked a second time inside the same import.
 	 *
+	 * @param string|null $fileName name of the copy; empty keeps the name of the source row - a file of
+	 *   Disk is stored in b_file under a name of its own, and its copy is to carry the name on Disk
 	 * @return int|null new b_file.ID on success, null on copy failure
 	 */
-	public function copyFromLanding(int $sourceFileId, int $documentId, int $userId): ?int
+	public function copyFromLanding(int $sourceFileId, int $documentId, int $userId, ?string $fileName = null): ?int
 	{
 		if ($sourceFileId <= 0 || $documentId <= 0)
 		{
@@ -182,7 +184,7 @@ class ImportFileService
 		// DocumentFileService::isNoteFileData would then refuse to serve the row.
 		// Going through MakeFileArray + SaveFile registers the duplicate as a regular
 		// note upload: MODULE_ID='note' and SUBDIR='note/editor/...' from the start.
-		$newFileId = $this->copyLandingFileAsNoteOwned($sourceFileId);
+		$newFileId = $this->copyLandingFileAsNoteOwned($sourceFileId, (string)$fileName);
 		if ($newFileId === null)
 		{
 			return null;
@@ -257,7 +259,7 @@ class ImportFileService
 		return $map[$ext] ?? null;
 	}
 
-	private function copyLandingFileAsNoteOwned(int $sourceFileId): ?int
+	private function copyLandingFileAsNoteOwned(int $sourceFileId, string $fileName): ?int
 	{
 		$fileArray = \CFile::MakeFileArray($sourceFileId);
 		if (!is_array($fileArray) || empty($fileArray['tmp_name']))
@@ -268,6 +270,10 @@ class ImportFileService
 		}
 
 		$fileArray['MODULE_ID'] = 'note';
+		if ($fileName !== '')
+		{
+			$fileArray['name'] = $fileName;
+		}
 
 		$newFileId = \CFile::SaveFile($fileArray, 'note/editor');
 		if (!is_int($newFileId))

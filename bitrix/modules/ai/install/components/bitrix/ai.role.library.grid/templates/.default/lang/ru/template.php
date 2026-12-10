@@ -16,3 +16,4 @@ $MESS['ROLE_LIBRARY_GRID_NOTIFICATION_MASS_ACTION_DEFAULT'] = 'Действие 
 $MESS['ROLE_LIBRARY_GRID_NOTIFICATION_ROLE_SAVE_SUCCESS'] = 'Роль #NAME# сохранена';
 $MESS['ROLE_LIBRARY_GRID_NOTIFICATION_ROLE_MASTER_OPEN_ERROR'] = 'Не удалось открыть редактор роли, попробуйте ещё раз';
 $MESS['ROLE_LIBRARY_GRID_NOTIFICATION_SHOW_ROLE_USERS_ERROR'] = 'Не удалось загрузить список пользователей, попробуйте ещё раз';
+$MESS['ROLE_LIBRARY_GRID_ACTIVITY_NOT_AUTHOR'] = 'Изменять активность может только автор роли. Выберите роли, которые вы создали';

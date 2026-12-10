@@ -76,6 +76,10 @@ export const ChatMembersSelector = {
 	{
 		this.membersSelector.renderTo(this.$refs.members);
 	},
+	beforeUnmount()
+	{
+		this.membersSelector.getDialog()?.destroy();
+	},
 	methods:
 	{
 		entitiesConfig(): EntityOptions[]

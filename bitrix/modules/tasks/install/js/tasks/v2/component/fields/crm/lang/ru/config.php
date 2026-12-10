@@ -11,3 +11,4 @@ $MESS['TASKS_V2_CRM_COLLAPSE'] = 'свернуть';
 $MESS['TASKS_V2_CRM_OPEN'] = 'Открыть элемент'; // TODO: Loc unused
 $MESS['TASKS_V2_CRM_EDIT'] = 'Изменить'; // TODO: Loc unused
 $MESS['TASKS_V2_CRM_UNLINK'] = 'Отвязать'; // TODO: Loc unused
+$MESS['TASKS_V2_CRM_HOVER_ADD_ARIA_LABEL'] = 'Добавить элемент CRM';

@@ -49,6 +49,23 @@ $arActivityDescription = (new ActivityDescription(
 			'TYPE' => FieldType::INT,
 			'MULTIPLE' => true,
 		],
+		'TASKS_INFO_ALL_IDS' => [
+			'NAME' => Loc::getMessage('TASKS_GET_INFO_RETURN_FIELD_ALL_IDS'),
+			'TYPE' => FieldType::INT,
+			'MULTIPLE' => true,
+		],
+		'TASKS_INFO_TOTAL_COUNT' => [
+			'NAME' => Loc::getMessage('TASKS_GET_INFO_RETURN_FIELD_TOTAL_COUNT'),
+			'TYPE' => FieldType::INT,
+		],
+		'TASKS_INFO_TOTAL_EXCEEDED' => [
+			'NAME' => Loc::getMessage('TASKS_GET_INFO_RETURN_FIELD_TOTAL_EXCEEDED'),
+			'TYPE' => FieldType::BOOL,
+		],
+		'TASKS_INFO_LIST_URL' => [
+			'NAME' => Loc::getMessage('TASKS_GET_INFO_RETURN_FIELD_LIST_URL'),
+			'TYPE' => FieldType::STRING,
+		],
 		'TASKS_INFO_HAS_MORE' => [
 			'NAME' => Loc::getMessage('TASKS_GET_INFO_RETURN_FIELD_HAS_MORE'),
 			'TYPE' => FieldType::BOOL,

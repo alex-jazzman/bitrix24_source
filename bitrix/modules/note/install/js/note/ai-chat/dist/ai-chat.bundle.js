@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_core_events, note_sidebar, note_ui_themeContext, ui_notification, note_ui_railGeometry) {
+(function (exports, main_core, note_client, main_core_events, note_sidebar, note_ui_themeContext, ui_notification, note_ui_railGeometry, note_ui_notify) {
 	'use strict';
 
 	// Copilot chat creation, pinned in one place so the parameter names are testable.
@@ -16,15 +16,11 @@ this.BX = this.BX || {};
 
 	// No `title`: CopilotChat::generateTitle() fills in a numbered name from im's own phrases.
 	// No `parentChatId`: the knowledge-base panel is not tied to a project chat.
-	function buildCreateDialogConfig() {
+	function buildCreateDialogFields() {
 		return {
-			// The fields must sit inside `data`: BX.ajax.runAction sends exactly config.data, which is
-			// also why im.v2.lib.rest rebuilds the config as { ...config, data: prepare(config.data) }.
-			data: {
-				fields: {
-					type: COPILOT_CHAT_TYPE,
-					copilotMainRole: COPILOT_MAIN_ROLE
-				}
+			fields: {
+				type: COPILOT_CHAT_TYPE,
+				copilotMainRole: COPILOT_MAIN_ROLE
 			}
 		};
 	}
@@ -36,8 +32,9 @@ this.BX = this.BX || {};
 	 * Creates a fresh copilot dialog and returns its dialogId.
 	 */
 	async function createCopilotDialog() {
-		const response = await main_core.ajax.runAction('im.v2.Chat.add', buildCreateDialogConfig());
-		const chatId = Number(response?.data?.chatId ?? 0);
+		// A foreign action of another module: the client takes the name whole and glues no prefix.
+		const response = await note_client.getNoteClient().run('im.v2.Chat.add', buildCreateDialogFields());
+		const chatId = Number(response?.chatId ?? 0);
 		if (!Number.isInteger(chatId) || chatId <= 0) {
 			throw new Error('note.ai-chat: im.v2.Chat.add returned no chatId');
 		}
@@ -69,7 +66,7 @@ this.BX = this.BX || {};
 	/**
 	 * The rail column that hosts the BitrixGPT widget. Owns the intranet wrapper, the four failure
 	 * paths and nothing else: whether the panel is open is the shell's state, and the panel asks the
-	 * shell to close through the same public event everyone else uses (EVENT-01).
+	 * shell to close through the same public event everyone else uses.
 	 */
 	const NoteAiChatPanelComponent = {
 		name: 'NoteAiChatPanel',
@@ -86,6 +83,12 @@ this.BX = this.BX || {};
 			// Region-aware product name, provided by the server. Used for the accessible name and
 			// substituted into the failure notification.
 			productName: {
+				type: String,
+				default: ''
+			},
+			// Chat to open the panel on (`chat<id>`). Empty means the panel orders a fresh copilot chat
+			// itself, as the header button has always done.
+			dialogId: {
 				type: String,
 				default: ''
 			}
@@ -307,29 +310,36 @@ this.BX = this.BX || {};
 			},
 			/**
 			 * Idempotent by a cached promise: a repeated open (or a double click) mounts the wrapper
-			 * that already exists instead of ordering a second dialog.
+			 * that already exists instead of ordering a second dialog. A given dialog either becomes the
+			 * one the wrapper is mounted on or, once the wrapper is up, the one it switches to.
 			 */
-			ensureMounted() {
+			ensureMounted(dialogId = this.dialogId) {
 				if (this.mountPromise !== null) {
-					return this.mountPromise;
+					if (!main_core.Type.isStringFilled(dialogId)) {
+						return this.mountPromise;
+					}
+
+					// Chained rather than called at once: a mount still in flight would take the switch
+					// before the widget exists, and the wrapper would then mount on its original dialog.
+					return this.mountPromise.then(() => this.switchDialog(dialogId));
 				}
 				this.failed = false;
 				this.mountPromise = (async () => {
 					// Every reversible step first — creating the dialog is the only irreversible one, so it
 					// goes last. Ordered the other way round, a wrapper that fails to load would leave an
 					// empty copilot chat in the user's history, and one more on every retry.
-					const [response, exports] = await Promise.all([main_core.ajax.runAction('note.infrastructure.AiChatController.getWidgetConfig'), main_core.Runtime.loadExtension(WRAPPER_EXTENSION)]);
-					const chatWidgetConfig = response?.data?.config ?? {};
+					const [response, exports] = await Promise.all([note_client.getNoteClient().run('note.infrastructure.AiChatController.getWidgetConfig'), main_core.Runtime.loadExtension(WRAPPER_EXTENSION)]);
+					const chatWidgetConfig = response?.config ?? {};
 					const AiChatPanel = exports?.AiChatPanel ?? BX.Intranet?.AiChatPanel;
 					if (!AiChatPanel) {
 						throw new Error(`note.ai-chat: ${WRAPPER_EXTENSION} is not available`);
 					}
-					const dialogId = await createCopilotDialog();
+					const targetDialogId = main_core.Type.isStringFilled(dialogId) ? dialogId : await createCopilotDialog();
 
 					// Held in a local as well as in the field: the widget can report an error while mount()
 					// is still awaiting, and the teardown that follows nulls the field.
 					const panel = new AiChatPanel({
-						dialogId,
+						dialogId: targetDialogId,
 						chatWidgetConfig,
 						events: {
 							// The collapse button lives inside im's own widget header; the wrapper only
@@ -365,6 +375,21 @@ this.BX = this.BX || {};
 				// shell indicator up.
 				.catch(error => this.failMount(error));
 				return this.mountPromise;
+			},
+			/**
+			 * The widget stays usable on its current chat when the switch is refused, so this is not a
+			 * mount failure: nothing is torn down and the user is not notified.
+			 */
+			async switchDialog(dialogId) {
+				const panel = this.panel;
+				if (!panel) {
+					return;
+				}
+				try {
+					await panel.changeDialog(dialogId);
+				} catch (error) {
+					console.error('note.ai-chat: dialog switch failed', error);
+				}
 			},
 			/**
 			 * The one failure path, shared by a rejected mount and the widget's own error event: tear the
@@ -407,7 +432,7 @@ this.BX = this.BX || {};
 				if (!content) {
 					return;
 				}
-				BX.UI.Notification.Center.notify({
+				note_ui_notify.notifyError({
 					content,
 					position: 'top-right',
 					autoHideDelay: 4000
@@ -445,9 +470,9 @@ this.BX = this.BX || {};
 	exports.COPILOT_CHAT_TYPE = COPILOT_CHAT_TYPE;
 	exports.COPILOT_MAIN_ROLE = COPILOT_MAIN_ROLE;
 	exports.NoteAiChatPanelComponent = NoteAiChatPanelComponent;
-	exports.buildCreateDialogConfig = buildCreateDialogConfig;
+	exports.buildCreateDialogFields = buildCreateDialogFields;
 	exports.buildDialogId = buildDialogId;
 	exports.createCopilotDialog = createCopilotDialog;
 
-})(this.BX.Note = this.BX.Note || {}, BX, BX.Event, BX.Note.Sidebar, BX.Note.Ui, BX.UI.Notification, BX.Note.Ui);
+})(this.BX.Note = this.BX.Note || {}, BX, BX.Note, BX.Event, BX.Note.Sidebar, BX.Note.Ui, BX.UI.Notification, BX.Note.Ui, BX.Note.Ui);
 //# sourceMappingURL=ai-chat.bundle.js.map

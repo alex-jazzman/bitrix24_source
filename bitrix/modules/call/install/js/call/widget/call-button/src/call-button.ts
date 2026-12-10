@@ -4,8 +4,7 @@ import { defineComponent, markRaw, type PropType } from 'ui.vue3';
 import { hint } from 'ui.vue3.directives.hint';
 
 import { Messenger } from 'im.public';
-import { LocalStorageKey, ChatType } from 'im.v2.const';
-import { LocalStorageManager } from 'im.v2.lib.local-storage';
+import { ChatType } from 'im.v2.const';
 import { PromoManager } from 'im.v2.lib.promo';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { type ImModelChat } from 'im.v2.model';
@@ -16,6 +15,7 @@ import { Analytics } from 'call.lib.analytics';
 import { CallManager } from 'call.lib.call-manager';
 
 import { CallMenu } from './classes/call-menu';
+import { SyncCall } from './classes/sync-call';
 import { CallButtonPromo } from './components/call-button-promo';
 import { CallButtonTitle } from './components/call-button-title';
 import { PulseAnimation } from './components/pulse-animation/pulse-animation';
@@ -52,7 +52,6 @@ export const CallButton = defineComponent({
 	data()
 	{
 		return {
-			lastCallType: '',
 			isMenuOpen: false,
 			copilotMinUserLimit: CallAI.recordingMinUsers,
 			isCopilotActive: CallAI.serviceEnabled,
@@ -82,9 +81,14 @@ export const CallButton = defineComponent({
 		{
 			return this.dialog.type === ChatType.videoconf;
 		},
+		isSyncPrimaryCall(): boolean
+		{
+			return SyncCall.isPrimary(this.dialog);
+		},
 		callButtonText(): string
 		{
-			let locCode = CallTypes[this.lastCallType as keyof typeof CallTypes].locCode;
+			// The menu offers no audio call, so the button always starts a video call
+			let locCode = CallTypes.video.locCode;
 
 			if (this.hasActiveCurrentCall)
 			{
@@ -126,6 +130,16 @@ export const CallButton = defineComponent({
 		shouldShowMenu(): boolean
 		{
 			return this.isActive;
+		},
+		hasMenuButton(): boolean
+		{
+			if (this.hasActiveCurrentCall)
+			{
+				return false;
+			}
+
+			// Without Sync, phones and Zoom the menu has nothing to offer, whichever call the button starts
+			return this.getCallMenu().hasMenuItems(this.dialog);
 		},
 		limitHintText(): string
 		{
@@ -181,6 +195,7 @@ export const CallButton = defineComponent({
 				...(this.isCopilotCall && !this.hasActiveCurrentCall ? ['--copilot'] : []),
 				...(this.isActive ? [] : ['--disabled']),
 				...(this.hasActiveCurrentCall ? ['--return'] : []),
+				...(this.hasActiveCurrentCall || this.hasMenuButton ? [] : ['--no-menu']),
 			];
 		},
 		canShowPromo(): boolean
@@ -212,7 +227,6 @@ export const CallButton = defineComponent({
 	},
 	created()
 	{
-		this.lastCallType = this.getLastCallChoice();
 		this.subscribeToMenuEvents();
 		EventEmitter.subscribe('BX.Call.View:onShow', this.onShowCallView);
 	},
@@ -241,10 +255,6 @@ export const CallButton = defineComponent({
 		subscribeToMenuEvents()
 		{
 			const menu = this.getCallMenu();
-			menu.subscribe(CallMenu.events.onMenuItemClick, (event) => {
-				const { id: callTypeId } = event.getData();
-				this.saveLastCallChoice(callTypeId);
-			});
 			// focus restore on close belongs to the platform menu; here we only reset the disclosure state
 			menu.subscribe(CallMenu.events.close, () => {
 				this.isMenuOpen = false;
@@ -266,12 +276,19 @@ export const CallButton = defineComponent({
 				this.onClosePromo();
 			}
 
+			if (this.isSyncPrimaryCall && !this.hasActiveCurrentCall)
+			{
+				SyncCall.start(this.dialog);
+
+				return;
+			}
+
 			Analytics.getInstance().onChatHeaderStartCallClick({
 				dialog: this.dialog,
-				callType: this.lastCallType,
+				callType: CallTypes.video.id,
 			});
 
-			CallTypes[this.lastCallType as keyof typeof CallTypes].start(this.dialogId);
+			CallTypes.video.start(this.dialogId);
 		},
 		onMenuClick()
 		{
@@ -297,15 +314,6 @@ export const CallButton = defineComponent({
 			Analytics.getInstance().onStartConferenceClick({ chatId: String(this.chatId) });
 
 			void Messenger.openConference({ code: this.dialog.public.code });
-		},
-		getLastCallChoice(): string
-		{
-			return LocalStorageManager.getInstance().get(LocalStorageKey.lastCallType, CallTypes.video.id);
-		},
-		saveLastCallChoice(callTypeId: string)
-		{
-			this.lastCallType = callTypeId;
-			LocalStorageManager.getInstance().set(LocalStorageKey.lastCallType, callTypeId);
 		},
 		getCallMenu(): CallMenu
 		{
@@ -381,9 +389,9 @@ export const CallButton = defineComponent({
 				>
 					<CallButtonTitle :showIcon="!hasActiveCurrentCall" :compactMode="compactMode" :copilotMode="isCopilotCall" :text="callButtonText" />
 				</button>
-				<div v-if="!hasActiveCurrentCall" class="bx-call-chat-header-call-button__separator"></div>
+				<div v-if="hasMenuButton" class="bx-call-chat-header-call-button__separator"></div>
 				<button
-					v-if="!hasActiveCurrentCall"
+					v-if="hasMenuButton"
 					type="button"
 					tabindex="0"
 					class="bx-call-chat-header-call-button__chevron_button"

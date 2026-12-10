@@ -9,6 +9,7 @@ export type UserFieldWidgetOptions = {
 	mainPostFormId?: string,
 	viewMode?: UserFieldWidgetViewMode,
 	files?: UploaderFileInfo[] | number[],
+	collabId?: ?number,
 	canCreateDocuments?: boolean,
 	disableLocalEdit?: boolean,
 	allowDocumentFieldName?: string,

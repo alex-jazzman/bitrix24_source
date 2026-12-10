@@ -52,6 +52,7 @@ class ApacheSupersetDashboardDetailComponent extends CBitrixComponent
 	private ?Dashboard $dashboard;
 	private int $dashboardId;
 	private bool $isMobile = false;
+	private array $urlParams = [];
 
 	public function onPrepareComponentParams($arParams)
 	{
@@ -169,8 +170,22 @@ class ApacheSupersetDashboardDetailComponent extends CBitrixComponent
 			LocalRedirect('/bi/dashboard/');
 		}
 
+		if (SupersetInitializer::isSupersetUpdating())
+		{
+			$this->leaveForSupersetUpdate();
+
+			return;
+		}
+
 		$superset = new SupersetController();
 		$superset->initializeOrCheckSupersetStatus();
+
+		if (SupersetInitializer::isSupersetUpdating())
+		{
+			$this->leaveForSupersetUpdate();
+
+			return;
+		}
 
 		if (SupersetInitializer::isSupersetLoading())
 		{
@@ -216,6 +231,15 @@ class ApacheSupersetDashboardDetailComponent extends CBitrixComponent
 			;
 
 			$this->arResult['ERROR_MESSAGES'][] = Loc::getMessage($errorCode);
+			$this->arResult['MOBILE_REASON'] = 'no_access';
+			$this->renderTemplate();
+
+			return;
+		}
+
+		if (!$this->prepareCheckedUrlParams())
+		{
+			$this->arResult['ERROR_MESSAGES'][] = Loc::getMessage('BICONNECTOR_SUPERSET_DASHBOARD_DETAIL_ACCESS_ERROR');
 			$this->arResult['MOBILE_REASON'] = 'no_access';
 			$this->renderTemplate();
 
@@ -270,6 +294,13 @@ class ApacheSupersetDashboardDetailComponent extends CBitrixComponent
 
 		$this->prepareResult();
 
+		if (SupersetInitializer::isSupersetUpdating())
+		{
+			$this->leaveForSupersetUpdate();
+
+			return;
+		}
+
 		// Status can become LOAD during initDashboard if instance was freezed. Then fetching embedded token will
 		// be blocked by ReadyGate and this will render "dashboard not found".
 		if (SupersetInitializer::isSupersetLoading())
@@ -296,7 +327,33 @@ class ApacheSupersetDashboardDetailComponent extends CBitrixComponent
 			return;
 		}
 
-		$this->dashboard->loadCredentials();
+		// The mobile app passes the gate in its state action before it opens this page. Refused here, an app
+		// without that gate would reopen the page over and over.
+		if (
+			!$this->isMobile
+			&& !MarketAccessManager::getInstance()->ensureExpirationDateDelivered($this->dashboard->getType())
+		)
+		{
+			// The loading screen reloads the page every 10 seconds, and every reload is a new attempt of the gate.
+			$dashboard = $this->dashboard->toArray();
+			$dashboard['STATUS'] = SupersetDashboardTable::DASHBOARD_STATUS_LOAD;
+			$this->arResult['PERIODIC_RELOAD'] = true;
+			$this->showStartupTemplate($dashboard);
+
+			return;
+		}
+
+		$this->dashboard->loadCredentials(
+			exportContext: $this->dashboard->getEmployeeExportContext(),
+			exportRights: $this->dashboard->getEmployeeExportRights(),
+		);
+		if (SupersetInitializer::isSupersetUpdating())
+		{
+			$this->leaveForSupersetUpdate();
+
+			return;
+		}
+
 		if (
 			(
 				$this->dashboard->isAvailableDashboard()
@@ -344,6 +401,14 @@ class ApacheSupersetDashboardDetailComponent extends CBitrixComponent
 			CurrentUser::get()->getId()
 		))->run();
 
+		// The requests made above may be the first to receive the update signal.
+		if (SupersetInitializer::isSupersetUpdating())
+		{
+			$this->leaveForSupersetUpdate();
+
+			return;
+		}
+
 		$this->renderTemplate();
 
 		Application::getInstance()
@@ -360,6 +425,23 @@ class ApacheSupersetDashboardDetailComponent extends CBitrixComponent
 		Application::getInstance()
 			->addBackgroundJob(fn() => BIConnector\Internal\Services\Dataset\DatasetLabelBackfill::run())
 		;
+	}
+
+	/**
+	 * The whole section is blocked while the instance is updating, and the stub is shown on the grid page.
+	 * The mobile shell has no such page: it is told the report is not ready yet and keeps polling the state.
+	 */
+	private function leaveForSupersetUpdate(): void
+	{
+		if ($this->isMobile)
+		{
+			$this->arResult['MOBILE_STATE'] = 'preparing';
+			$this->renderTemplate();
+
+			return;
+		}
+
+		LocalRedirect('/bi/dashboard/');
 	}
 
 	private function showStartupTemplate(array $dashboard, bool $firstStartup = false): void
@@ -385,6 +467,23 @@ class ApacheSupersetDashboardDetailComponent extends CBitrixComponent
 		return !empty($this->dashboard);
 	}
 
+	private function prepareCheckedUrlParams(): bool
+	{
+		$validator = new UrlParameter\ScopeValueValidator((int)CurrentUser::get()->getId());
+		$normalized = $validator->normalize(
+			(new UrlParameter\Service($this->dashboard->getOrmObject()))->getUrlParameters(),
+			$this->arParams['URL_PARAMS'] ?? [],
+		);
+		if (!$normalized->isSuccess())
+		{
+			return false;
+		}
+
+		$this->urlParams = $normalized->getData()['urlParams'];
+
+		return true;
+	}
+
 	private function prepareEmbeddedCredentials(): void
 	{
 		$this->arResult['DASHBOARD_TYPE'] = $this->dashboard->getType();
@@ -401,9 +500,9 @@ class ApacheSupersetDashboardDetailComponent extends CBitrixComponent
 	{
 		$nativeFilter = new EmbeddedFilter\NativeFilterBuilder($this->dashboard);
 
-		if ($this->arParams['URL_PARAMS'] && is_array($this->arParams['URL_PARAMS']))
+		if ($this->urlParams)
 		{
-			$nativeFilter->setValuesFromUrlParameters($this->arParams['URL_PARAMS']);
+			$nativeFilter->setValuesFromUrlParameters($this->urlParams);
 		}
 
 		$this->arResult['NATIVE_FILTERS'] = $nativeFilter->getFormattedFilter();
@@ -429,19 +528,23 @@ class ApacheSupersetDashboardDetailComponent extends CBitrixComponent
 
 		foreach ($existedCodes as $code => $id)
 		{
-			// A global parameter - `current_user` - is a value of the server and not of the address: it reaches
-			// the page only through a link Service::getEmbeddedUrl() built. A saved link, a page opened by id and
-			// the mobile frame page carry no parameters at all, and the dashboard would answer with the rows of
-			// everyone. loadGlobalValue() gives nothing for a parameter of a scope: that one has no value outside
-			// the place the report was opened from.
-			$parameter = UrlParameter\Parameter::tryFrom($code);
-			$value = $this->arParams['URL_PARAMS'][$code]
-				?? ($parameter ? UrlParameter\ScopeMap::loadGlobalValue($parameter) : null);
-
+			$value = $this->urlParams[$code] ?? null;
 			if ($value !== null)
 			{
 				$this->arResult['URL_PARAMS'][$code] = $value;
 			}
+		}
+
+		// The company structure filter may be added in Superset after the parameters were saved;
+		// a dashboard whose filters were not loaded may hold it as well.
+		$requiredParamList = UrlParameter\RequiredParameters::getList($this->dashboard)
+			?? UrlParameter\ScopeMap::getRequiredParamList()
+		;
+		foreach (array_keys($requiredParamList) as $code)
+		{
+			$this->arResult['URL_PARAMS'][$code] ??= UrlParameter\ScopeMap::loadGlobalValue(
+				UrlParameter\Parameter::from($code),
+			);
 		}
 	}
 

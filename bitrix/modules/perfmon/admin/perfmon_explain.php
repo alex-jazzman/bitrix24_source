@@ -26,6 +26,7 @@ $ID = (int) $request->get('ID');
 $sTableID = 'tbl_perfmon_explain';
 $lAdmin = new CAdminUiList($sTableID);
 
+/** @var \Bitrix\Main\DB\Connection $connection */
 $connection = \Bitrix\Main\Application::getConnection();
 if ($connection->getType() === 'mysql')
 {

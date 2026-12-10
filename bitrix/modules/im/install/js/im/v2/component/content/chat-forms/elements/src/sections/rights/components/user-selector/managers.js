@@ -59,6 +59,10 @@ export const ManagersSelector = {
 	{
 		this.membersSelector.renderTo(this.$refs.managers);
 	},
+	beforeUnmount()
+	{
+		this.membersSelector.getDialog()?.destroy();
+	},
 	methods:
 	{
 		loc(phraseCode: string): string

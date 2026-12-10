@@ -2,7 +2,7 @@
 
 return [
 	'value' => [
-		'task.add' => 'transaction',
+		'task.add' => 'task-add-transaction',
 		'task.update' => 'transaction',
 		'task.delete' => 'transaction',
 		'task.watch' => 'transaction',
@@ -13,6 +13,8 @@ return [
 		'task.time.start' => 'transaction',
 		'task.time.stop' => 'transaction',
 		'task.checklist.save' => 'transaction',
+		'checklist.link.create' => 'transaction',
+		'checklist.link.unlink' => 'transaction',
 		'task.parent.set' => 'transaction',
 		'task.related.delete' => 'transaction',
 		'task.parent.delete' => 'transaction',

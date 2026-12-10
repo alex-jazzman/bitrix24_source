@@ -27,21 +27,29 @@ const FieldAgreement = {
 				aria-haspopup="dialog"
 				@click="requestConsent"
 			>{{ linkParts.text }}</button>{{ linkParts.after }}</div>
-			<label v-else>
+			<label v-else
+				:data-testid="field.isLegalDocument() ? 'crm-legal-form-document-' + field.options.documentId : null">
 				<input type="checkbox" 
 					:id="fieldId"
 					:data-testid="'crm-agreement-checkbox-' + field.id"
+					:aria-label="legalAriaLabel"
 					:aria-required="ariaRequired"
 					:aria-invalid="ariaInvalid"
-					:aria-describedby="ariaDescribedby"
+					:aria-describedby="legalAriaDescribedby"
 					v-model="field.item().selected"
 					@blur="$emit('input-blur', this)"
 					@focus="$emit('input-focus', this)"
 					@change="field.resetAgreementNotice()"
-					@click.capture="requestConsent"
-					onclick="this.blur()"
+					@click.capture="handleCheckboxClick"
 				>
-				<span v-if="field.isLink()" class="b24-form-control-desc">{{ linkParts.before }}<a :data-testid="'crm-agreement-link-' + field.id" :href="linkUrl" target="_blank" rel="noopener noreferrer" class="b24-form-field-agreement-link">{{ linkParts.text }}</a>{{ linkParts.after }}</span>
+				<button v-if="field.isLegalDocument()"
+					type="button"
+					data-testid="crm-legal-form-open-text"
+					class="b24-form-field-agreement-submit-link"
+					aria-haspopup="dialog"
+					@click.stop.prevent="requestConsent"
+				>{{ String(field.label).replace(/%/g, '') }}</button>
+				<span v-else-if="field.isLink()" class="b24-form-control-desc">{{ linkParts.before }}<a :data-testid="'crm-agreement-link-' + field.id" :href="linkUrl" target="_blank" rel="noopener noreferrer" class="b24-form-field-agreement-link">{{ linkParts.text }}</a>{{ linkParts.after }}</span>
 				<span v-else class="b24-form-control-desc">
 					<span class="b24-form-field-agreement-link" :data-testid="'crm-agreement-label-' + field.id">{{ field.label }}</span>
 				</span>
@@ -54,10 +62,43 @@ const FieldAgreement = {
 				role="status"
 				aria-live="polite"
 			>{{ field.getAgreementNoticeText() }}</span>
+			<span v-if="field.isLegalDocument() && hasErrors" :id="legalContextId" class="b24-form-sr-only"
+			>{{ legalErrorContext }}</span>
 			<field-item-alert v-if="!field.isAcceptedBySubmit()" v-bind:field="field"></field-item-alert>
 		</div>
 	`,
 	computed: {
+		legalAriaLabel()
+		{
+			if (!this.field.isLegalDocument())
+			{
+				return null;
+			}
+
+			const template = this.field.messages.get('legalDocumentAria');
+			const label = String(this.field.label).replace(/%/g, '');
+
+			return template ? template.replace('#LABEL#', () => label) : null;
+		},
+		legalContextId()
+		{
+			return `${this.errorId}-legal-context`;
+		},
+		legalAriaDescribedby()
+		{
+			if (!this.field.isLegalDocument() || !this.hasErrors)
+			{
+				return this.ariaDescribedby;
+			}
+
+			return `${this.legalContextId} ${this.ariaDescribedby || ''}`.trim();
+		},
+		legalErrorContext()
+		{
+			return this.field.messages.get('legalErrorAria').replace(
+				'#DOCUMENT#', () => this.field.options.content.title,
+			);
+		},
 		agreementNoticePolicy()
 		{
 			return this.field.getAgreementNoticePolicy();
@@ -124,9 +165,17 @@ const FieldAgreement = {
 		this.field.resetAgreementNotice();
 	},
 	methods: {
+		handleCheckboxClick(event)
+		{
+			if (!this.field.isLegalDocument())
+			{
+				this.requestConsent(event);
+				event.target.blur();
+			}
+		},
 		requestConsent(e)
 		{
-			this.field.consentRequested = true;
+			this.field.consentRequested = !this.field.isLegalDocument();
 
 			if (this.field.isLink())
 			{

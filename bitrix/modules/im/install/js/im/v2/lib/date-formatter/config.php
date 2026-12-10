@@ -8,8 +8,8 @@ return [
 	'css' => 'dist/date-formatter.bundle.css',
 	'js' => 'dist/date-formatter.bundle.js',
 	'rel' => [
-		'main.polyfill.core',
+		'main.core',
 		'main.date',
 	],
-	'skip_core' => true,
+	'skip_core' => false,
 ];

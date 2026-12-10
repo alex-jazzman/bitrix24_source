@@ -1,14 +1,13 @@
 import { Loc } from 'main.core';
 import { mapActions, mapState } from 'ui.vue3.pinia';
-import { useHistory } from 'ui.block-diagram';
+import { useHistory } from 'bizprocdesigner.block-diagram';
+
 import {
 	NodeTitle,
 	diagramStore as useDiagramStore,
-	nodeTitleEditServices,
+	nodeTitleEditServices, type NodeTitleEditService,
 } from '../../../../entities/blocks';
-
-import type { NodeTitleEditService } from '../../../../entities/blocks';
-import type { Block } from '../../../../shared/types';
+import { type Block } from '../../../../shared/types';
 
 type EditNodeTitleProps = {
 	block: Block,
@@ -18,6 +17,19 @@ type EditNodeTitleSetup = {
 	makeSnapshot: () => void,
 	nodeTitleEditService: NodeTitleEditService,
 };
+
+const FRAME_TITLE_ARIA_LABEL_MESSAGE_ID = 'BIZPROCDESIGNER_EDITOR_FRAME_BLOCK_TITLE_ARIA_LABEL';
+
+// a phrase that failed to load comes back as null, and NodeTitle reads an empty name as "none"
+function getFrameTitleAriaLabel(): string
+{
+	return Loc.getMessage(FRAME_TITLE_ARIA_LABEL_MESSAGE_ID) ?? '';
+}
+
+function getInitialNodeTitleService(props: EditNodeTitleProps): NodeTitleEditService
+{
+	return nodeTitleEditServices.get(props.block.id);
+}
 
 // @vue/component
 export const EditNodeTitle = {
@@ -31,6 +43,11 @@ export const EditNodeTitle = {
 			type: Object,
 			required: true,
 		},
+		// only the consumer knows what kind of node it names; a frame keeps the phrase it always had
+		ariaLabel: {
+			type: String,
+			default: getFrameTitleAriaLabel,
+		},
 	},
 	setup(props: EditNodeTitleProps): EditNodeTitleSetup
 	{
@@ -38,7 +55,7 @@ export const EditNodeTitle = {
 
 		return {
 			makeSnapshot,
-			nodeTitleEditService: nodeTitleEditServices.get(props.block.id),
+			nodeTitleEditService: getInitialNodeTitleService(props),
 		};
 	},
 	computed: {
@@ -60,9 +77,11 @@ export const EditNodeTitle = {
 		{
 			return this.block.node?.title ?? '';
 		},
+		// the own phrase of the node may be missing too: then the title names itself, the way
+		// NodeTitle does it for an empty name, and never borrows the phrase of a frame
 		titleAriaLabel(): string
 		{
-			return Loc.getMessage('BIZPROCDESIGNER_EDITOR_FRAME_BLOCK_TITLE_ARIA_LABEL');
+			return this.ariaLabel ?? '';
 		},
 	},
 	beforeUnmount(): void

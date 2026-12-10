@@ -52,6 +52,7 @@ export type DocumentDetails = {
 	hcmLinkExternalIdSettingId: number | null,
 	hcmLinkDocumentTypeSettingId: number | null,
 	regionDocumentType: string | null,
+	hasPlaceholders: boolean,
 };
 
 export type ActionMode = 'create' | 'edit';

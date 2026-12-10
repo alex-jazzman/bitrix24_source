@@ -1,0 +1,130 @@
+.disk-audit-log__vue-state {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-height: 520px;
+	padding: var(--ui-space-inset-4xl);
+}
+
+.disk-audit-log-list-state {
+	width: min(100%, 560px);
+}
+
+.disk-audit-log-list-state__content {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-sm);
+}
+
+/* The notes are typography components: the state class outweighs their own colour. */
+.disk-audit-log-list-state .disk-audit-log-list-state__description {
+	max-width: 540px;
+	color: var(--ui-color-base-2);
+}
+
+.disk-audit-log-list-state .disk-audit-log-list-state__hint {
+	color: var(--ui-color-base-4);
+}
+
+/* The filtered state repeats the grid stub of other product lists: a 3D illustration, a larger
+   headline and a reset action. */
+/* Mascot pictures of the list states ship with the extension, the way the design system
+   library keeps its illustrations. */
+.disk-audit-log-list-state__picture {
+	width: 200px;
+	height: 200px;
+	margin-bottom: var(--ui-space-stack-2xs);
+	background: center / contain no-repeat;
+}
+
+.disk-audit-log-list-state__picture.--disabled {
+	background-image: url('/bitrix/js/disk/audit-log/images/audit-log-disabled.webp');
+}
+
+.disk-audit-log-list-state__picture.--license-unavailable {
+	background-image: url('/bitrix/js/disk/audit-log/images/audit-log-license-unavailable.webp');
+}
+
+/* The enabled journal without actions stands over the grid stub among library illustrations,
+   so its picture keeps their size. */
+.disk-audit-log-list-state__picture.--empty-history {
+	width: 112px;
+	height: 112px;
+	background-image: url('/bitrix/js/disk/audit-log/images/audit-log-enabled.webp');
+}
+
+.disk-audit-log-list-state__illustration {
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+.disk-audit-log-list-state[data-state="filtered_empty"] .disk-audit-log-list-state__description,
+.disk-audit-log-list-state[data-state="empty_history"] .disk-audit-log-list-state__description {
+	max-width: 440px;
+}
+
+.disk-audit-log-list-state__action {
+	margin-top: var(--ui-space-stack-2xs);
+}
+
+[data-audit-ui-state="filtered_empty"] .disk-audit-log__vue-state {
+	min-height: 420px;
+}
+
+/* An empty grid has only the header to scroll, so its scroll arrows and edge shadows stay hidden. */
+[data-audit-ui-state="filtered_empty"] .main-grid-ear,
+[data-audit-ui-state="filtered_empty"] .main-grid-fade-shadow-left,
+[data-audit-ui-state="filtered_empty"] .main-grid-fade-shadow-right,
+[data-audit-ui-state="empty_history"] .main-grid-ear,
+[data-audit-ui-state="empty_history"] .main-grid-fade-shadow-left,
+[data-audit-ui-state="empty_history"] .main-grid-fade-shadow-right {
+	display: none;
+}
+
+.disk-audit-log__notice {
+	margin-bottom: var(--ui-space-stack-md);
+}
+
+/* The notice is denser than a standalone alert: it stands between the page title and the table.
+   Its content takes the whole width, so the action sits at the right edge. */
+.disk-audit-log__notice .ui-system-alert-inner {
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-sm2);
+}
+
+.disk-audit-log__notice .ui-system-alert__content {
+	flex: 1;
+	min-width: 0;
+}
+
+.disk-audit-log__notice .ui-system-alert__content > .ui-text {
+	display: block;
+}
+
+/* The air message box keeps the 49px minimum height of a plain popup title on top of its own
+   padding, which leaves a gap under a one-line title. */
+.disk-audit-log-disable-confirmation.ui-message-box.--air .popup-window-titlebar {
+	min-height: 0;
+}
+
+.disk-audit-log__notice-content {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-md);
+	width: 100%;
+}
+
+.disk-audit-log__notice-picture {
+	flex: none;
+	width: 64px;
+	height: 64px;
+	background: url('/bitrix/js/disk/audit-log/images/audit-log-history-disabled.webp') center / contain no-repeat;
+}
+
+.disk-audit-log__notice-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+}

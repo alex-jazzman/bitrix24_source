@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.UI = this.BX.UI || {};
 this.BX.UI.System = this.BX.UI.System || {};
-(function (exports, ui_system_chip_vue, ui_iconSet_api_vue, ui_iconSet_outline, ui_hint, main_core, ui_iconSet_api_core, ui_system_chip) {
+(function (exports, ui_system_chip_vue, ui_iconSet_api_vue, ui_iconSet_outline, ui_hint, ui_system_chip, clipboard, main_core, ui_iconSet_api_core) {
 	'use strict';
 
 	const InputSize = Object.freeze({
@@ -17,8 +17,29 @@ this.BX.UI.System = this.BX.UI.System || {};
 		Disabled: 'disabled',
 		Naked: 'naked'
 	});
+	const CLICKABLE_KEYS = new Set(['Enter', ' ', 'ArrowDown']);
 
-	// @vue/component
+	const CHIP_SIZES = new Map([[InputSize.Lg, ui_system_chip.ChipSize.Md], [InputSize.Md, ui_system_chip.ChipSize.Md], [InputSize.Sm, ui_system_chip.ChipSize.Xs]]);
+	function getChipSize(size) {
+		return CHIP_SIZES.get(size) ?? ui_system_chip.ChipSize.Md;
+	}
+
+	async function writeText(text) {
+		if (navigator.clipboard && window.isSecureContext) {
+			try {
+				await navigator.clipboard.writeText(text);
+				return true;
+			} catch {
+			}
+		}
+		return Boolean(BX.clipboard?.copy(text));
+	}
+	async function copyText(text, onCopied) {
+		if (await writeText(text)) {
+			onCopied();
+		}
+	}
+
 	const BInput = {
 		name: 'BInput',
 		components: {
@@ -68,9 +89,6 @@ this.BX.UI.System = this.BX.UI.System || {};
 				type: String,
 				default: ''
 			},
-			/**
-			 * @type ChipProps[]
-			 */
 			chips: {
 				type: Array,
 				default: null
@@ -146,15 +164,14 @@ this.BX.UI.System = this.BX.UI.System || {};
 					this.$emit('update:modelValue', value);
 				}
 			},
+			isMultiline() {
+				return this.rowsQuantity > 1;
+			},
 			disabled() {
 				return this.design === InputDesign.Disabled;
 			},
 			chipSize() {
-				return {
-					[InputSize.Lg]: ui_system_chip_vue.ChipSize.Md,
-					[InputSize.Md]: ui_system_chip_vue.ChipSize.Md,
-					[InputSize.Sm]: ui_system_chip_vue.ChipSize.Xs
-				}[this.size];
+				return getChipSize(this.size);
 			},
 			currentInputType() {
 				if (this.type === 'password' && this.passwordVisible) {
@@ -165,6 +182,11 @@ this.BX.UI.System = this.BX.UI.System || {};
 			passwordToggleAriaLabel() {
 				const key = this.passwordVisible ? 'UI_SYSTEM_INPUT_HIDE_PASSWORD_ARIA' : 'UI_SYSTEM_INPUT_SHOW_PASSWORD_ARIA';
 				return this.$Bitrix.Loc.getMessage(key);
+			}
+		},
+		watch: {
+			type() {
+				this.passwordVisible = false;
 			}
 		},
 		mounted() {
@@ -184,9 +206,15 @@ this.BX.UI.System = this.BX.UI.System || {};
 				}
 				this.$emit('click', event);
 			},
+			handleKeydown(event) {
+				if (!this.clickable || this.disabled || !CLICKABLE_KEYS.has(event.key)) {
+					return;
+				}
+				event.preventDefault();
+				this.$emit('click', event);
+			},
 			handleFocus(event) {
 				if (this.clickable) {
-					event.target.blur();
 					return;
 				}
 				this.focused = true;
@@ -212,11 +240,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 						}, 1500);
 					}
 				};
-				if (navigator.clipboard && window.isSecureContext) {
-					navigator.clipboard.writeText(this.modelValue).then(() => showHint());
-				} else if (BX.clipboard?.copy(this.modelValue)) {
-					showHint();
-				}
+				copyText(this.modelValue, showHint);
 			}
 		},
 		template: `
@@ -228,7 +252,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 				{
 					'--center': center,
 					'--with-chips': chips?.length > 0,
-					'--multi': rowsQuantity > 1,
+					'--multi': isMultiline,
 					'--clickable': clickable,
 					'--dropdown': dropdown,
 					'--stretched': stretched,
@@ -252,7 +276,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 				</div>
 				<BIcon v-if="icon" class="ui-system-input-icon" :name="icon"/>
 				<textarea
-					v-if="rowsQuantity > 1"
+					v-if="isMultiline"
 					v-model="value"
 					class="ui-system-input-value --multi"
 					:style="{ resize }"
@@ -260,9 +284,10 @@ this.BX.UI.System = this.BX.UI.System || {};
 					:aria-label="ariaLabel || null"
 					:disabled
 					:rows="rowsQuantity"
-					:readonly
+					:readonly="readonly || clickable"
 					ref="input"
 					@focus="handleFocus"
+					@keydown="handleKeydown"
 					@blur="handleBlur"
 					@input="$emit('input', $event)"
 				/>
@@ -275,9 +300,10 @@ this.BX.UI.System = this.BX.UI.System || {};
 					:aria-label="ariaLabel || null"
 					:disabled
 					:type="currentInputType"
-					:readonly
+					:readonly="readonly || clickable"
 					ref="input"
 					@focus="handleFocus"
+					@keydown="handleKeydown"
 					@blur="handleBlur"
 					@input="$emit('input', $event)"
 				/>
@@ -294,7 +320,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 					<BIcon :name="Outline.COPY"/>
 				</button>
 				<button
-					v-if="type === 'password'"
+					v-if="type === 'password' && !isMultiline"
 					type="button"
 					tabindex="0"
 					class="ui-system-input-action-btn --ui-hoverable-overlay"
@@ -312,8 +338,6 @@ this.BX.UI.System = this.BX.UI.System || {};
 		</div>
 	`
 	};
-
-	// @vue/component
 	const PasswordField = {
 		name: 'PasswordField',
 		components: {
@@ -395,7 +419,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 	`
 	};
 
-	var vue = /*#__PURE__*/Object.freeze({
+	var vue = Object.freeze({
 		__proto__: null,
 		BInput: BInput,
 		InputDesign: InputDesign,
@@ -427,8 +451,12 @@ this.BX.UI.System = this.BX.UI.System || {};
 		#copyable = false;
 		#required = false;
 		#passwordVisible = false;
+		#passwordToggleIcon = ui_iconSet_api_core.Outline.OBSERVER;
 		#dataTestId = '';
+		#inputId;
+		#errorId;
 		#ariaLabel = '';
+		#ariaDescribedBy;
 		#onClick = null;
 		#onFocus = null;
 		#onBlur = null;
@@ -450,7 +478,6 @@ this.BX.UI.System = this.BX.UI.System || {};
 		#copyElement = null;
 		#requiredElement = null;
 		#chipsInstances = [];
-		#chipElements = [];
 		#chipsContainer = null;
 		#focused = false;
 		constructor(options = {}) {
@@ -468,7 +495,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 			this.#size = options.size ?? InputSize.Lg;
 			this.#design = options.design ?? InputDesign.Grey;
 			this.#icon = options.icon ?? null;
-			this.#chips = Array.isArray(options.chips) ? options.chips : [];
+			this.#chips = Array.isArray(options.chips) ? [...options.chips] : [];
 			this.#center = options.center === true;
 			this.#withSearch = options.withSearch === true;
 			this.#withClear = options.withClear === true;
@@ -480,7 +507,10 @@ this.BX.UI.System = this.BX.UI.System || {};
 			this.#copyable = options.copyable === true;
 			this.#required = options.required === true;
 			this.#dataTestId = options.dataTestId ?? '';
+			this.#inputId = options.inputId;
+			this.#errorId = options.errorId;
 			this.#ariaLabel = options.ariaLabel ?? '';
+			this.#ariaDescribedBy = options.ariaDescribedBy;
 			this.#onClick = options.onClick ?? null;
 			this.#onFocus = options.onFocus ?? null;
 			this.#onBlur = options.onBlur ?? null;
@@ -506,32 +536,33 @@ this.BX.UI.System = this.BX.UI.System || {};
 				${this.#renderDropdownIcon()}
 			</div>
 		`;
-			this.#wrapper = main_core.Tag.render`
+			const wrapper = main_core.Tag.render`
 			<div class="ui-system-input ${this.#getWrapperClasses()}">
 				${this.#renderLabel()}
 				${this.#containerElement}
 				${this.#renderError()}
 			</div>
 		`;
+			this.#wrapper = wrapper;
 			this.#bindEvents();
 			if (this.#active && !this.#clickable) {
 				this.focus();
 			}
-			return this.#wrapper;
+			return wrapper;
 		}
 		setValue(value) {
-			this.#value = value;
+			this.#value = value ?? '';
 			if (this.#inputElement) {
-				this.#inputElement.value = value;
+				this.#inputElement.value = this.#value;
 			}
 		}
 		getValue() {
 			return this.#value;
 		}
 		setLabel(value) {
-			this.#label = value;
+			this.#label = value ?? '';
 			if (this.#labelElement) {
-				this.#labelElement.textContent = value;
+				this.#labelElement.textContent = this.#label;
 				if (this.#requiredElement) {
 					main_core.Dom.append(this.#requiredElement, this.#labelElement);
 				}
@@ -556,9 +587,12 @@ this.BX.UI.System = this.BX.UI.System || {};
 			return this.#ariaLabel;
 		}
 		setPlaceholder(value) {
-			this.#placeholder = value;
+			this.#placeholder = value ?? '';
 			if (this.#inputElement) {
-				this.#inputElement.placeholder = value;
+				this.#inputElement.placeholder = this.#placeholder;
+			}
+			if (this.#inputElement instanceof HTMLInputElement) {
+				main_core.Dom.style(this.#inputElement, '--placeholder-length', `${this.#placeholder.length}ch`);
 			}
 		}
 		getPlaceholder() {
@@ -566,19 +600,23 @@ this.BX.UI.System = this.BX.UI.System || {};
 		}
 		setType(value) {
 			this.#type = value;
-			if (this.#inputElement) {
+			this.#passwordVisible = false;
+			if (this.#inputElement instanceof HTMLInputElement) {
 				this.#inputElement.type = value;
 			}
+			this.#updatePasswordToggle();
 		}
 		getType() {
 			return this.#type;
 		}
 		setError(value) {
-			this.#error = value;
+			this.#error = value ?? '';
 			if (this.#errorElement) {
-				this.#errorElement.textContent = value;
+				this.#errorElement.textContent = this.#error;
+				this.#errorElement.setAttribute('title', this.#error);
 			}
 			this.#updateClasses();
+			this.#updateAriaInvalid();
 		}
 		getError() {
 			return this.#error;
@@ -586,6 +624,8 @@ this.BX.UI.System = this.BX.UI.System || {};
 		setSize(value) {
 			this.#size = value;
 			this.#updateClasses();
+			const chipSize = this.#getChipSize();
+			this.#chipsInstances.forEach(chip => chip.setSize(chipSize));
 		}
 		getSize() {
 			return this.#size;
@@ -593,22 +633,12 @@ this.BX.UI.System = this.BX.UI.System || {};
 		setDesign(value) {
 			this.#design = value;
 			this.#updateClasses();
-			this.#updateChips();
-			if (this.#isDisabled()) {
-				main_core.Dom.attr(this.#inputElement, {
-					disabled: ''
-				});
-				main_core.Dom.attr(this.#errorElement, {
-					hidden: ''
-				});
-			} else {
-				if (this.#inputElement) {
-					this.#inputElement.removeAttribute('disabled');
-				}
-				if (this.#errorElement) {
-					this.#errorElement.removeAttribute('hidden');
-				}
-			}
+			this.#updateChipsDesign();
+			const disabled = this.#isDisabled();
+			[this.#inputElement, this.#copyElement, this.#passwordToggleElement].forEach(element => {
+				element?.toggleAttribute('disabled', disabled);
+			});
+			this.#setShown(this.#errorElement, !disabled);
 		}
 		getDesign() {
 			return this.#design;
@@ -647,15 +677,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 		}
 		setCopyable(value = true) {
 			this.#copyable = value === true;
-			if (this.#copyElement) {
-				if (this.#copyable) {
-					this.#copyElement.removeAttribute('hidden');
-				} else {
-					main_core.Dom.attr(this.#copyElement, {
-						hidden: ''
-					});
-				}
-			}
+			this.#setShown(this.#copyElement, this.#copyable);
 		}
 		isFocused() {
 			return this.#focused;
@@ -667,7 +689,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 			this.#readonly = value === true;
 			this.#updateClasses();
 			if (this.#inputElement) {
-				if (this.#readonly) {
+				if (this.#readonly || this.#clickable) {
 					main_core.Dom.attr(this.#inputElement, {
 						readonly: ''
 					});
@@ -696,27 +718,22 @@ this.BX.UI.System = this.BX.UI.System || {};
 		}
 		setRequired(value) {
 			this.#required = value === true;
-			if (this.#requiredElement) {
-				if (this.#required) {
-					this.#requiredElement.removeAttribute('hidden');
-				} else {
-					main_core.Dom.attr(this.#requiredElement, {
-						hidden: ''
-					});
-				}
-			}
+			this.#setShown(this.#requiredElement, this.#required);
 		}
 		addChip(chipOptions) {
 			this.#chips.push(chipOptions);
 			this.#updateChips();
+			this.#updateClasses();
 		}
 		removeChip(chipOptions) {
 			this.#chips = this.#chips.filter(item => item !== chipOptions);
 			this.#updateChips();
+			this.#updateClasses();
 		}
 		removeChips() {
 			this.#chips = [];
 			this.#updateChips();
+			this.#updateClasses();
 		}
 		getChips() {
 			return this.#chipsInstances;
@@ -731,174 +748,217 @@ this.BX.UI.System = this.BX.UI.System || {};
 			this.#requiredElement = main_core.Tag.render`
 			<span class="ui-system-input-label-required" ${this.#required ? '' : 'hidden'}>*</span>
 		`;
-			this.#labelElement = main_core.Tag.render`
-			<div class="ui-system-input-label ${this.#labelInline ? '--inline' : ''}">
-				${this.#label ?? ''}${this.#requiredElement}
-			</div>
+			const element = main_core.Tag.render`
+			<div class="ui-system-input-label ${this.#labelInline ? '--inline' : ''}"></div>
 		`;
-			return this.#labelElement;
+			element.textContent = this.#label ?? '';
+			main_core.Dom.append(this.#requiredElement, element);
+			this.#labelElement = element;
+			return element;
 		}
 		#renderChips() {
-			this.#chipsContainer = main_core.Tag.render`<div class="ui-system-input-chips"></div>`;
+			const element = main_core.Tag.render`<div class="ui-system-input-chips"></div>`;
+			this.#chipsContainer = element;
 			this.#updateChips();
-			return this.#chipsContainer;
+			return element;
 		}
 		#updateChips() {
-			this.#chipElements = [];
 			this.#chipsInstances = [];
-			main_core.Dom.clean(this.#chipsContainer);
+			if (this.#chipsContainer) {
+				main_core.Dom.clean(this.#chipsContainer);
+			}
 			if (this.#chips && this.#chips.length > 0) {
 				this.#chips.forEach(chipOptions => {
 					const chip = new ui_system_chip.Chip({
 						...chipOptions,
 						size: this.#getChipSize(),
-						design: this.#isDisabled() ? ui_system_chip.ChipDesign.Disabled : chipOptions.design ?? ui_system_chip.ChipDesign.Outline,
+						design: this.#getChipDesign(chipOptions),
 						onClick: event => {
+							chipOptions.onClick?.(event);
 							this.#onChipClick?.(chipOptions, event);
 						},
 						onClear: event => {
+							chipOptions.onClear?.(event);
 							this.#onChipClear?.(chipOptions, event);
 						}
 					});
-					const chipWrapper = main_core.Tag.render`<div class="ui-system-input-chip">${chip.render()}</div>`;
-					main_core.Dom.append(chipWrapper, this.#chipsContainer);
+					if (this.#chipsContainer) {
+						const chipWrapper = main_core.Tag.render`<div class="ui-system-input-chip">${chip.render()}</div>`;
+						main_core.Dom.append(chipWrapper, this.#chipsContainer);
+					}
 					this.#chipsInstances.push(chip);
-					this.#chipElements.push(chipWrapper);
 				});
 			}
 		}
+		#updateChipsDesign() {
+			if (this.#chipsInstances.length !== this.#chips.length) {
+				this.#updateChips();
+				return;
+			}
+			this.#chipsInstances.forEach((chip, index) => {
+				chip.setDesign(this.#getChipDesign(this.#chips[index]));
+			});
+		}
+		#getChipDesign(chipOptions) {
+			return this.#isDisabled() ? ui_system_chip.ChipDesign.Disabled : chipOptions.design ?? ui_system_chip.ChipDesign.Outline;
+		}
 		#renderIcon() {
-			this.#iconElement = main_core.Tag.render`<div class="ui-system-input-icon"></div>`;
+			const element = main_core.Tag.render`<div class="ui-system-input-icon"></div>`;
+			this.#iconElement = element;
 			this.#updateIcon();
-			return this.#iconElement;
+			return element;
 		}
 		#updateIcon() {
 			if (!this.#iconElement) {
 				return;
 			}
-			if (this.#icon) {
-				this.#iconElement.removeAttribute('hidden');
-				this.#iconElement.className = `ui-system-input-icon ui-icon-set --${this.#icon}`;
-			} else {
-				this.#iconElement.className = 'ui-system-input-icon';
-				main_core.Dom.attr(this.#iconElement, {
-					hidden: ''
-				});
-			}
+			this.#iconElement.className = this.#icon ? `ui-system-input-icon ui-icon-set --${this.#icon}` : 'ui-system-input-icon';
+			this.#setShown(this.#iconElement, Boolean(this.#icon));
 		}
 		#renderPasswordToggle() {
-			const isPassword = this.#type === 'password';
+			const isPassword = this.#hasPasswordToggle();
 			const icon = new ui_iconSet_api_core.Icon({
 				icon: ui_iconSet_api_core.Outline.OBSERVER
 			});
-			this.#passwordToggleElement = main_core.Tag.render`
+			this.#passwordToggleIcon = ui_iconSet_api_core.Outline.OBSERVER;
+			const element = main_core.Tag.render`
 			<button
 				type="button"
 				tabindex="0"
 				class="ui-system-input-action-btn"
 				aria-label="${main_core.Loc.getMessage('UI_SYSTEM_INPUT_SHOW_PASSWORD_ARIA')}"
 				${isPassword ? '' : 'hidden'}
+				${this.#isDisabled() ? 'disabled' : ''}
 			>
 				${icon.render()}
 			</button>
 		`;
-			return this.#passwordToggleElement;
+			this.#passwordToggleElement = element;
+			return element;
+		}
+		#updatePasswordToggle() {
+			if (!this.#passwordToggleElement) {
+				return;
+			}
+			this.#setShown(this.#passwordToggleElement, this.#hasPasswordToggle());
+			main_core.Dom.attr(this.#passwordToggleElement, {
+				'aria-label': this.#passwordVisible ? main_core.Loc.getMessage('UI_SYSTEM_INPUT_HIDE_PASSWORD_ARIA') : main_core.Loc.getMessage('UI_SYSTEM_INPUT_SHOW_PASSWORD_ARIA')
+			});
+			const nextIcon = this.#passwordVisible ? ui_iconSet_api_core.Outline.CROSSED_EYE : ui_iconSet_api_core.Outline.OBSERVER;
+			if (nextIcon !== this.#passwordToggleIcon) {
+				this.#passwordToggleIcon = nextIcon;
+				main_core.Dom.clean(this.#passwordToggleElement);
+				new ui_iconSet_api_core.Icon({
+					icon: nextIcon
+				}).renderTo(this.#passwordToggleElement);
+			}
 		}
 		#renderCopyButton() {
 			const icon = new ui_iconSet_api_core.Icon({
 				icon: ui_iconSet_api_core.Outline.COPY
 			});
-			this.#copyElement = main_core.Tag.render`
+			const element = main_core.Tag.render`
 			<button
 				type="button"
 				tabindex="0"
 				class="ui-system-input-action-btn"
 				aria-label="${main_core.Loc.getMessage('UI_SYSTEM_INPUT_COPY_TO_CLIPBOARD_ARIA')}"
 				${this.#copyable ? '' : 'hidden'}
+				${this.#isDisabled() ? 'disabled' : ''}
 			>
 				${icon.render()}
 			</button>
 		`;
-			return this.#copyElement;
+			this.#copyElement = element;
+			return element;
 		}
 		#renderSearchIcon() {
-			this.#searchElement = main_core.Tag.render`<div class="ui-system-input-cross --${ui_iconSet_api_core.Outline.SEARCH}"></div>`;
-			this.#updateRightIconElement(this.#searchElement, this.#withSearch);
-			return this.#searchElement;
+			const element = main_core.Tag.render`<div class="ui-system-input-cross --${ui_iconSet_api_core.Outline.SEARCH}"></div>`;
+			this.#searchElement = element;
+			this.#updateRightIconElement(element, this.#withSearch);
+			return element;
 		}
 		#renderClearIcon() {
 			const icon = new ui_iconSet_api_core.Icon({
 				icon: ui_iconSet_api_core.Outline.CROSS_L
 			});
-			this.#clearElement = main_core.Tag.render`<div class="ui-system-input-cross --clear">${icon.render()}</div>`;
-			this.#updateRightIconElement(this.#clearElement, this.#withClear);
-			return this.#clearElement;
+			const element = main_core.Tag.render`<div class="ui-system-input-cross --clear">${icon.render()}</div>`;
+			this.#clearElement = element;
+			this.#updateRightIconElement(element, this.#withClear);
+			return element;
 		}
 		#renderDropdownIcon() {
-			this.#dropdownElement = main_core.Tag.render`
+			const element = main_core.Tag.render`
 			<div class="ui-system-input-dropdown --${ui_iconSet_api_core.Outline.CHEVRON_DOWN_L}"></div>
 		`;
-			this.#updateRightIconElement(this.#dropdownElement, this.#dropdown);
-			return this.#dropdownElement;
+			this.#dropdownElement = element;
+			this.#updateRightIconElement(element, this.#dropdown);
+			return element;
 		}
 		#updateRightIconElement(iconElement, isShow) {
+			if (!iconElement) {
+				return;
+			}
 			if (isShow) {
-				iconElement.removeAttribute('hidden');
 				main_core.Dom.addClass(iconElement, 'ui-icon-set');
 			} else {
 				main_core.Dom.removeClass(iconElement, 'ui-icon-set');
-				main_core.Dom.attr(iconElement, {
-					hidden: ''
-				});
 			}
+			this.#setShown(iconElement, isShow);
+		}
+		#setShown(element, isShown) {
+			element?.toggleAttribute('hidden', !isShown);
 		}
 		#renderInput() {
-			const commonAttrs = {
-				className: 'ui-system-input-value',
-				placeholder: this.#placeholder,
-				disabled: this.#isDisabled(),
-				readonly: this.#readonly,
-				type: this.#type,
-				value: this.#value,
-				dataTestId: this.#dataTestId,
-				ariaLabel: this.#ariaLabel
-			};
-			if (this.#rows > 1) {
-				this.#inputElement = main_core.Tag.render`
+			const disabled = this.#isDisabled() ? 'disabled' : '';
+			const readonly = this.#readonly || this.#clickable ? 'readonly' : '';
+			const element = this.#isMultiline() ? main_core.Tag.render`
 				<textarea
-					class="${commonAttrs.className} --multi"
+					class="ui-system-input-value --multi"
 					style="resize: ${this.#resize};"
-					placeholder="${commonAttrs.placeholder}"
-					${commonAttrs.ariaLabel ? `aria-label="${commonAttrs.ariaLabel}"` : ''}
-					${commonAttrs.disabled ? 'disabled' : ''}
-					${commonAttrs.readonly ? 'readonly' : ''}
+					${disabled}
+					${readonly}
 					rows="${this.#rows}"
-				>${commonAttrs.value}</textarea>
-			`;
-			} else {
-				this.#inputElement = main_core.Tag.render`
+				></textarea>
+			` : main_core.Tag.render`
 				<input
-					class="${commonAttrs.className}"
+					class="ui-system-input-value"
 					style="--placeholder-length: ${this.#placeholder.length}ch;"
-					placeholder="${commonAttrs.placeholder}"
-					${commonAttrs.ariaLabel ? `aria-label="${commonAttrs.ariaLabel}"` : ''}
-					${commonAttrs.disabled ? 'disabled' : ''}
-					${commonAttrs.readonly ? 'readonly' : ''}
-					type="${commonAttrs.type}"
-					value="${commonAttrs.value}"
-					${commonAttrs.dataTestId ? `data-testid="${commonAttrs.dataTestId}"` : ''}
+					${disabled}
+					${readonly}
 				/>
 			`;
+			if (element instanceof HTMLInputElement) {
+				element.type = this.#type;
 			}
-			return this.#inputElement;
+			if (this.#dataTestId) {
+				element.setAttribute('data-testid', this.#dataTestId);
+			}
+			element.placeholder = this.#placeholder;
+			element.defaultValue = this.#value;
+			if (this.#ariaLabel) {
+				element.setAttribute('aria-label', this.#ariaLabel);
+			}
+			main_core.Dom.attr(element, {
+				id: this.#inputId || null,
+				'aria-describedby': this.#ariaDescribedBy || null
+			});
+			this.#inputElement = element;
+			this.#updateAriaInvalid();
+			return element;
 		}
 		#renderError() {
-			this.#errorElement = main_core.Tag.render`
-			<div ${this.#isDisabled() ? 'hidden' : ''} class="ui-system-input-label --error" title="${this.#error}">
-				${this.#error}
-			</div>
+			const element = main_core.Tag.render`
+			<div ${this.#isDisabled() ? 'hidden' : ''} class="ui-system-input-label --error"></div>
 		`;
-			return this.#errorElement;
+			element.textContent = this.#error;
+			element.setAttribute('title', this.#error);
+			main_core.Dom.attr(element, 'id', this.#errorId || null);
+			this.#errorElement = element;
+			return element;
+		}
+		#updateAriaInvalid() {
+			main_core.Dom.attr(this.#inputElement, 'aria-invalid', main_core.Type.isStringFilled(this.#error) ? 'true' : null);
 		}
 		#bindEvents() {
 			if (!this.#wrapper || !this.#containerElement) {
@@ -906,8 +966,9 @@ this.BX.UI.System = this.BX.UI.System || {};
 			}
 			main_core.Event.bind(this.#containerElement, 'click', this.#handleContainerClick.bind(this));
 			if (this.#inputElement) {
-				main_core.Event.bind(this.#inputElement, 'input', this.#handleInput.bind(this));
+				main_core.Event.bind(this.#inputElement, 'input', event => this.#handleInput(event));
 				main_core.Event.bind(this.#inputElement, 'focus', this.#handleFocus.bind(this));
+				main_core.Event.bind(this.#inputElement, 'keydown', this.#handleKeydown.bind(this));
 				main_core.Event.bind(this.#inputElement, 'blur', this.#handleBlur.bind(this));
 			}
 			if (this.#clearElement) {
@@ -933,9 +994,15 @@ this.BX.UI.System = this.BX.UI.System || {};
 			this.#value = this.#inputElement.value;
 			this.#onInput?.(event);
 		}
+		#handleKeydown(event) {
+			if (!this.#clickable || this.#isDisabled() || !CLICKABLE_KEYS.has(event.key)) {
+				return;
+			}
+			event.preventDefault();
+			this.#onClick?.(event);
+		}
 		#handleFocus(event) {
 			if (this.#clickable) {
-				event.target.blur();
 				return;
 			}
 			this.#focused = true;
@@ -957,19 +1024,10 @@ this.BX.UI.System = this.BX.UI.System || {};
 		#handlePasswordToggle(event) {
 			event.stopPropagation();
 			this.#passwordVisible = !this.#passwordVisible;
-			if (this.#inputElement) {
+			if (this.#inputElement instanceof HTMLInputElement) {
 				this.#inputElement.type = this.#passwordVisible ? 'text' : 'password';
 			}
-			if (this.#passwordToggleElement) {
-				main_core.Dom.attr(this.#passwordToggleElement, {
-					'aria-label': this.#passwordVisible ? main_core.Loc.getMessage('UI_SYSTEM_INPUT_HIDE_PASSWORD_ARIA') : main_core.Loc.getMessage('UI_SYSTEM_INPUT_SHOW_PASSWORD_ARIA')
-				});
-				const nextIcon = this.#passwordVisible ? ui_iconSet_api_core.Outline.CROSSED_EYE : ui_iconSet_api_core.Outline.OBSERVER;
-				main_core.Dom.clean(this.#passwordToggleElement);
-				new ui_iconSet_api_core.Icon({
-					icon: nextIcon
-				}).renderTo(this.#passwordToggleElement);
-			}
+			this.#updatePasswordToggle();
 		}
 		#handleCopy(event) {
 			event.stopPropagation();
@@ -977,30 +1035,29 @@ this.BX.UI.System = this.BX.UI.System || {};
 				this.#onCopy?.(event);
 				return;
 			}
+			const button = this.#copyElement;
 			const showHint = () => {
-				if (this.#copyElement) {
-					BX.UI.Hint.show(this.#copyElement, main_core.Loc.getMessage('UI_SYSTEM_INPUT_COPIED'));
+				if (this.#copyElement === button) {
+					BX.UI.Hint.show(button, main_core.Loc.getMessage('UI_SYSTEM_INPUT_COPIED'));
 					setTimeout(() => {
-						BX.UI.Hint.hide(this.#copyElement);
+						BX.UI.Hint.hide(button);
 					}, 1500);
 				}
 			};
-			if (navigator.clipboard && window.isSecureContext) {
-				navigator.clipboard.writeText(this.#value).then(() => showHint());
-			} else if (BX.clipboard?.copy(this.#value)) {
-				showHint();
-			}
+			copyText(this.#value, showHint);
 			this.#onCopy?.(event);
 		}
 		#getWrapperClasses() {
-			return [`--${this.#design}`, `--${this.#size}`, this.#center ? '--center' : '', this.#chips.length > 0 ? '--with-chips' : '', this.#rows > 1 ? '--multi' : '', this.#clickable ? '--clickable' : '', this.#dropdown ? '--dropdown' : '', this.#stretched ? '--stretched' : '', this.#active || this.#focused ? '--active' : '', this.#readonly ? '--readonly' : '', this.#error && !this.#isDisabled() ? '--error' : ''].filter(Boolean).join(' ');
+			return [`--${this.#design}`, `--${this.#size}`, this.#center ? '--center' : '', this.#chips.length > 0 ? '--with-chips' : '', this.#isMultiline() ? '--multi' : '', this.#clickable ? '--clickable' : '', this.#dropdown ? '--dropdown' : '', this.#stretched ? '--stretched' : '', this.#active || this.#focused ? '--active' : '', this.#readonly ? '--readonly' : '', this.#error && !this.#isDisabled() ? '--error' : ''].filter(Boolean).join(' ');
 		}
 		#getChipSize() {
-			return {
-				[InputSize.Lg]: ui_system_chip.ChipSize.Md,
-				[InputSize.Md]: ui_system_chip.ChipSize.Md,
-				[InputSize.Sm]: ui_system_chip.ChipSize.Xs
-			}[this.#size] ?? ui_system_chip.ChipSize.Md;
+			return getChipSize(this.#size);
+		}
+		#isMultiline() {
+			return this.#rows > 1;
+		}
+		#hasPasswordToggle() {
+			return this.#type === 'password' && !this.#isMultiline();
 		}
 		#isDisabled() {
 			return this.#design === InputDesign.Disabled;
@@ -1010,10 +1067,10 @@ this.BX.UI.System = this.BX.UI.System || {};
 				this.#inputElement.focus({
 					preventScroll: true
 				});
-				if (!main_core.Type.isFunction(this.#inputElement.setSelectionRange)) {
+				if (!main_core.Type.isFunction(this.#inputElement.setSelectionRange) || this.#inputElement.selectionStart === null) {
 					return;
 				}
-				const length = this.#value.length;
+				const length = this.#inputElement.value.length;
 				this.#inputElement.setSelectionRange(length, length);
 			}
 		}
@@ -1025,6 +1082,9 @@ this.BX.UI.System = this.BX.UI.System || {};
 				return;
 			}
 			main_core.Event.unbindAll(this.#wrapper);
+			if (this.#containerElement) {
+				main_core.Event.unbindAll(this.#containerElement);
+			}
 			if (this.#inputElement) {
 				main_core.Event.unbindAll(this.#inputElement);
 			}
@@ -1039,11 +1099,13 @@ this.BX.UI.System = this.BX.UI.System || {};
 			}
 			this.#chipsInstances.forEach(chip => chip.destroy());
 			this.#chipsInstances = [];
-			this.#chipElements = [];
+			this.#passwordVisible = false;
+			this.#focused = false;
 			main_core.Dom.remove(this.#wrapper);
 			this.#wrapper = null;
 			this.#labelElement = null;
 			this.#containerElement = null;
+			this.#chipsContainer = null;
 			this.#inputElement = null;
 			this.#errorElement = null;
 			this.#iconElement = null;
@@ -1112,8 +1174,20 @@ this.BX.UI.System = this.BX.UI.System || {};
 		isCopyable() {
 			return this.#input.isCopyable();
 		}
-		setCopyable(value) {
+		setCopyable(value = true) {
 			this.#input.setCopyable(value);
+		}
+		isRequired() {
+			return this.#input.isRequired();
+		}
+		setRequired(value) {
+			this.#input.setRequired(value);
+		}
+		isReadonly() {
+			return this.#input.isReadonly();
+		}
+		setReadonly(value) {
+			this.#input.setReadonly(value);
 		}
 		isFocused() {
 			return this.#input.isFocused();
@@ -1135,5 +1209,5 @@ this.BX.UI.System = this.BX.UI.System || {};
 	exports.PasswordInput = PasswordInput;
 	exports.Vue = vue;
 
-})(this.BX.UI.System.Input = this.BX.UI.System.Input || {}, BX.UI.System.Chip.Vue, BX.UI.IconSet, window, BX.UI, BX, BX.UI.IconSet, BX.UI.System.Chip);
+})(this.BX.UI.System.Input = this.BX.UI.System.Input || {}, BX.UI.System.Chip.Vue, BX.UI.IconSet, window, BX.UI, BX.UI.System.Chip, BX, BX, BX.UI.IconSet);
 //# sourceMappingURL=input.bundle.js.map

@@ -16,12 +16,16 @@ import * as Copilot from './plugins/copilot';
 import * as File from './plugins/file';
 import * as FloatingToolbar from './plugins/floating-toolbar';
 import * as Hashtag from './plugins/hashtag';
+import * as Heading from './plugins/heading';
 import * as History from './plugins/history';
+import * as HorizontalRule from './plugins/horizontal-rule';
 import * as Image from './plugins/image';
+import * as InlineCode from './plugins/inline-code';
 import * as Italic from './plugins/italic';
 import * as Link from './plugins/link';
 import * as List from './plugins/list';
 import * as Mention from './plugins/mention';
+import * as Markdown from './plugins/markdown';
 import * as Paragraph from './plugins/paragraph';
 import * as Quote from './plugins/quote';
 import * as Smiley from './plugins/smiley';
@@ -46,6 +50,14 @@ import { type SchemeValidationOptions } from './types/scheme-validation-options'
 import { type TextEditorOptions } from './types/text-editor-options';
 import { type ToolbarItem, type ToolbarOptions } from './types/toolbar-options';
 
+export type {
+	MarkdownOptions,
+	MarkdownConversionInput,
+	MarkdownConversionResult,
+	MarkdownConversionDiagnostic,
+	MarkdownConversionProvider,
+} from './plugins/markdown/types';
+
 /**
  * @namespace BX.UI.TextEditor.Plugins
  */
@@ -57,11 +69,14 @@ const Plugins = {
 	Code,
 	FloatingToolbar,
 	History,
+	HorizontalRule,
 	Image,
+	InlineCode,
 	Italic,
 	Link,
 	List,
 	Mention,
+	Markdown,
 	Quote,
 	Strikethrough,
 	TabIndent,
@@ -72,6 +87,7 @@ const Plugins = {
 	Smiley,
 	Table,
 	Hashtag,
+	Heading,
 	File,
 	Copilot,
 };

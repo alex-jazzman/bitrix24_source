@@ -125,7 +125,7 @@
 	border: 2px solid #fff;
 	border-radius: 50%;
 	overflow: hidden;
-	background: #ccc url("data:image/svg+xml;charset=utf-8,%3Csvg width='40' height='40' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M31.83 30.994a.591.591 0 00.358-.664l-.694-3.536c0-1.119-1.49-2.397-4.426-3.142a10.06 10.06 0 01-2.802-1.252c-.189-.106-.16-1.083-.16-1.083l-.945-.141c0-.08-.081-1.252-.081-1.252 1.13-.373 1.015-2.574 1.015-2.574.718.391 1.186-1.35 1.186-1.35.85-2.42-.423-2.273-.423-2.273a14.94 14.94 0 000-4.456c-.566-4.9-9.085-3.57-8.075-1.97-2.49-.45-1.922 5.111-1.922 5.111l.54 1.44c-.748.477-.601 1.024-.437 1.634.069.255.14.521.15.798.053 1.387.918 1.1.918 1.1.053 2.29 1.204 2.588 1.204 2.588.216 1.438.081 1.194.081 1.194l-1.024.121c.014.327-.013.655-.08.975-.595.26-.96.468-1.32.673-.37.21-.735.417-1.34.678-2.311.994-4.823 2.287-5.27 4.028-.18.701-.355 1.735-.5 2.72a.59.59 0 00.363.633c3.29 1.312 7.067 2.093 11.094 2.18h1.497c4.026-.087 7.803-.868 11.093-2.18z' fill='%23fff'/%3E%3C/svg%3E") no-repeat center;
+	background: #ccc url("data:image/svg+xml;charset=utf-8,%3Csvg width='40' height='40' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M31.83 30.994a.591.591 0 00.358-.664l-.694-3.536c0-1.119-1.49-2.397-4.426-3.142a10.06 10.06 0 01-2.802-1.252c-.189-.106-.16-1.083-.16-1.083l-.945-.141c0-.08-.081-1.252-.081-1.252 1.13-.373 1.015-2.574 1.015-2.574.718.391 1.186-1.35 1.186-1.35.85-2.42-.423-2.273-.423-2.273a14.94 14.94 0 000-4.456c-.566-4.9-9.085-3.57-8.075-1.97-2.49-.45-1.922 5.111-1.922 5.111l.54 1.44c-.748.477-.601 1.024-.437 1.634.069.255.14.521.15.798.053 1.387.918 1.1.918 1.1.053 2.29 1.204 2.588 1.204 2.588.216 1.438.081 1.194.081 1.194l-1.024.121c.014.327-.013.655-.08.975-.595.26-.96.468-1.32.673-.37.21-.735.417-1.34.678-2.311.994-4.823 2.287-5.27 4.028-.18.701-.355 1.735-.5 2.72-.039.27.11.532.363.633 3.29 1.312 7.067 2.093 11.094 2.18h1.497c4.026-.087 7.803-.868 11.093-2.18z' fill='%23fff'/%3E%3C/svg%3E") no-repeat center;
 	background-size: 90%;
 }
 
@@ -152,7 +152,7 @@
 	display: inline-block;
 	width: 20px;
 	height: 20px;
-	background: url("data:image/svg+xml;charset=utf-8,%3Csvg width='12' height='7' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M1.414.92a.583.583 0 00-.825.826l5 5a.583.583 0 00.825 0l5-5a.583.583 0 10-.825-.825L6 5.508 1.414.921z' fill='%23909090'/%3E%3C/svg%3E") center center no-repeat;
+	background: url("data:image/svg+xml,%3Csvg width='12' height='7' viewBox='0 0 12 7' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M1.41378 0.920854C1.18598 0.693049 0.816629 0.693049 0.588823 0.920854C0.361017 1.14866 0.361017 1.51801 0.588823 1.74581L5.58882 6.74581C5.81663 6.97362 6.18598 6.97362 6.41378 6.74581L11.4138 1.74581C11.6416 1.51801 11.6416 1.14866 11.4138 0.920854C11.186 0.693049 10.8166 0.693049 10.5888 0.920854L6.0013 5.50838L1.41378 0.920854Z' fill='%23909090'/%3E%3C/svg%3E") center center no-repeat;
 }
 
 .vote-result__users-more.--disable {
@@ -192,4 +192,106 @@
 	display: inline-block;
 	width: 100%;
 	height: 100%;
+}
+.vote-result-own-answers {
+	margin-top: var(--ui-space-stack-xs);
+	margin-left: 9px;
+}
+
+.vote-result-own-answers__button {
+	padding: 0;
+	border: none;
+	border-bottom: 1px dashed currentColor;
+	background: none;
+	cursor: pointer;
+	color: var(--ui-color-accent-main-link);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+.vote-result-own-answers__button:focus-visible,
+.vote-result-own-answers__popup:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.vote-result-own-answers__popup {
+	width: 320px;
+	max-width: 100%;
+	max-height: 240px;
+	overflow-y: auto;
+	padding-right: var(--ui-space-inset-xs);
+}
+
+.vote-result-own-answers__list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.vote-result-own-answers__item {
+	padding: var(--ui-space-inset-xs) 0 var(--ui-space-inset-xs) 10px;
+}
+
+.vote-result-own-answers__item + .vote-result-own-answers__item {
+	border-top: 1px solid var(--ui-color-divider-less);
+}
+
+.vote-result-own-answers__author {
+	display: flex;
+	align-items: center;
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+.vote-result-own-answers__avatar {
+	display: inline-block;
+	flex-shrink: 0;
+	width: 20px;
+	height: 20px;
+	border-radius: var(--ui-border-radius-circle);
+	overflow: hidden;
+	margin-right: 6px;
+}
+
+.vote-result-own-answers__name {
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-2xs);
+	word-break: break-word;
+}
+
+.vote-result-own-answers__text {
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-sm);
+	word-break: break-word;
+}
+
+.vote-result-own-answers__error {
+	padding: var(--ui-space-inset-xs) 0 var(--ui-space-inset-xs) 10px;
+	color: var(--ui-color-accent-main-alert);
+	font-size: var(--ui-font-size-sm);
+}
+
+.vote-result-own-answers__retry {
+	margin-left: 10px;
+}
+
+/* The live region stays in the document while the popup is closed, so the loading phrase is announced
+   on the first request too. */
+.vote-result-own-answers__status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.vote-result-own-answers__loader {
+	margin: var(--ui-space-stack-2xs) auto;
 }

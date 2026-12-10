@@ -28,6 +28,9 @@ jn.define('im/messenger/lib/chat-search', (require, exports, module) => {
 	const {
 		DefaultServerSearchStrategy,
 	} = require('im/messenger/lib/chat-search/src/strategy/server/default-server-search-strategy');
+	const {
+		MessageServerSearchStrategy,
+	} = require('im/messenger/lib/chat-search/src/strategy/server/message-server-search-strategy');
 
 	module.exports = {
 		ChatSearchSelector,
@@ -42,5 +45,6 @@ jn.define('im/messenger/lib/chat-search', (require, exports, module) => {
 		CompositeLocalSearchStrategy,
 		VuexLocalSearchStrategy,
 		DefaultServerSearchStrategy,
+		MessageServerSearchStrategy,
 	};
 });

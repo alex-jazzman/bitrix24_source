@@ -12,6 +12,7 @@ use Bitrix\Bizproc\Internal\Grid\StorageList\StorageListGrid;
 use Bitrix\Bizproc\Public\Provider\Params\StorageType\StorageTypeFilter;
 use Bitrix\Bizproc\Public\Provider\Params\StorageType\StorageTypeSort;
 use Bitrix\Bizproc\Public\Provider\StorageTypeProvider;
+use Bitrix\Bizproc\Public\Service\TemplateAccessService;
 use Bitrix\Main\Grid\Component\ComponentParams;
 use Bitrix\Main\Grid\Panel\Actions;
 use Bitrix\Main\Grid\Panel\Snippet;
@@ -68,7 +69,7 @@ class BizprocStorageListComponent extends CBitrixComponent
 			return;
 		}
 
-		if (!(new CBPWorkflowTemplateUser(\CBPWorkflowTemplateUser::CurrentUser))->isAdmin())
+		if (!(new TemplateAccessService())->canAccessTemplates())
 		{
 			$this->errorCollection->setError(ErrorMessage::ACCESS_DENIED->getError());
 			$this->arResult['errors'] = $this->getErrorMessages();
@@ -86,7 +87,14 @@ class BizprocStorageListComponent extends CBitrixComponent
 
 		$storageListFilter = new StorageListFilter(self::GRID_ID);
 		$filterOptions = new Options($storageListFilter->getId());
-		$filter = new StorageTypeFilter($filterOptions->getFilter($storageListFilter->getFields()));
+		$gridFilter = $filterOptions->getFilter($storageListFilter->getFields());
+		$closedIds = (new TemplateAccessService())->getClosedStorageTypeIds();
+		if ($closedIds !== [])
+		{
+			$gridFilter['!ID'] = $closedIds;
+		}
+
+		$filter = new StorageTypeFilter($gridFilter);
 
 		$provider = new StorageTypeProvider();
 

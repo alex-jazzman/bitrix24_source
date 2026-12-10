@@ -34,11 +34,11 @@ include_once(str_replace(array("\\", "//"), "/", __DIR__."/messages.php"));
 		$jsIds = "";
 
 		?><div class="feed-com-files">
-			<div class="feed-com-files-title"><?=GetMessage("WDUF_PHOTO")?></div>
-			<div class="feed-com-files-cont"><?
+			<div class="feed-com-files-title" id="disk-uf-comments-photo-title-<?=$arResult['UID']?>"><?=GetMessage("WDUF_PHOTO")?></div>
+			<div class="feed-com-files-cont" role="list" aria-labelledby="disk-uf-comments-photo-title-<?=$arResult['UID']?>"><?
 				foreach($arResult['IMAGES'] as $id => $file)
 				{
-					?><span class="feed-com-files-photo feed-com-files-photo-load" id="disk-attach-<?=$file['ID']?>"<?
+					?><span class="feed-com-files-photo feed-com-files-photo-load" id="disk-attach-<?=$file['ID']?>" role="listitem"<?
 						?> style="width:<?=$file["THUMB"]["width"]?>px;height:<?=$file["THUMB"]["height"]?>px;"><?
 
 						$id = "disk-attach-image-".$file['ID'];
@@ -93,13 +93,13 @@ include_once(str_replace(array("\\", "//"), "/", __DIR__."/messages.php"));
 	if (!empty($arResult['FILES']))
 	{
 		?><div class="feed-com-docs">
-		<div class="feed-com-files-title"><?=GetMessage('WDUF_FILES')?></div>
-		<div class="feed-com-files-cont"><?
+		<div class="feed-com-files-title" id="disk-uf-comments-files-title-<?=$arResult['UID']?>"><?=GetMessage('WDUF_FILES')?></div>
+		<div class="feed-com-files-cont" role="list" aria-labelledby="disk-uf-comments-files-title-<?=$arResult['UID']?>"><?
 
 		foreach($arResult['FILES'] as $file)
 		{
 			$fileHref = $file['CAN_DOWNLOAD'] ? $file['DOWNLOAD_URL'] : 'javascript:void(0);';
-			?><div class="feed-com-file-wrap">
+			?><div class="feed-com-file-wrap" role="listitem">
 				<span class="feed-con-file-icon feed-file-icon-<?=htmlspecialcharsbx($file['EXTENSION'])?>"></span>
 				<span class="feed-com-file-name-wrap">
 					<a <?= ($file['FROM_EXTERNAL_SYSTEM'] && $file['CAN_UPDATE'])? 'style="color:#d9930a;"' : '' ?> target="_blank" href="<?=htmlspecialcharsbx($fileHref)?>"<?
@@ -165,7 +165,16 @@ include_once(str_replace(array("\\", "//"), "/", __DIR__."/messages.php"));
 							modalWindow: BX.Disk.openBlankDocumentPopup()
 						}); return false;"><?= GetMessage('WDUF_FILE_EDIT') ?></a><?
 					}
-					?><span bx-attach-id="<?= $file['ID'] ?>" class="feed-con-file-changes-link feed-con-file-changes-link-more"><?= GetMessage('WDUF_MORE_ACTIONS') ?></span>
+					?><button
+						type="button"
+						bx-attach-id="<?= $file['ID'] ?>"
+						class="feed-con-file-changes-link feed-con-file-changes-link-more"
+						aria-haspopup="menu"
+						aria-expanded="false"
+						aria-label="<?= htmlspecialcharsbx(Loc::getMessage(
+							'DISK_UF_COMMENTS_ATTACHED_MORE_ACTIONS_LABEL',
+							['#FILE_NAME#' => $file['NAME']],
+						)) ?>"><?= GetMessage('WDUF_MORE_ACTIONS') ?></button>
 				</span>
 			</div><?      
 		} 
@@ -192,7 +201,7 @@ include_once(str_replace(array("\\", "//"), "/", __DIR__."/messages.php"));
 			menuButtonsByFile: BX.Disk.Files,
 			selectorToFindMoreLinks: {
 				className: 'feed-con-file-changes-link-more',
-				tagName: 'span'
+				tagName: 'button'
 			}
 		});
 	});

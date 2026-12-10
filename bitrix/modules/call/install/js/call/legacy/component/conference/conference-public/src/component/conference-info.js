@@ -133,14 +133,10 @@ const ConferenceInfo = {
 			const currentDate = new Date();
 
 			let durationInSeconds = Math.floor((currentDate - startDate) / 1000);
-			let minutes = 0;
-			if (durationInSeconds > 60)
+			let minutes = Math.floor(durationInSeconds / 60);
+			if (minutes < 10)
 			{
-				minutes = Math.floor(durationInSeconds / 60);
-				if (minutes < 10)
-				{
-					minutes = '0' + minutes;
-				}
+				minutes = '0' + minutes;
 			}
 			let seconds = durationInSeconds - (minutes * 60);
 			if (seconds < 10)

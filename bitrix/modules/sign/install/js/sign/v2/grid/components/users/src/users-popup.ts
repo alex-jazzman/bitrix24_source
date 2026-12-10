@@ -4,6 +4,7 @@ import { Popup } from 'main.popup';
 
 import { openUserProfile } from './open-user-profile';
 import { type UserData } from './role-avatar-stack';
+import { renderUserAvatar } from './user-avatar';
 
 export type UsersPage = {
 	users: UserData[];
@@ -44,8 +45,8 @@ export class UsersPopup
 		this.#users = Array.isArray(options.users) ? options.users : [];
 		this.#title = options.title ?? '';
 		this.#bindElement = options.bindElement ?? null;
-		this.#totalCount = Type.isNumber(options.totalCount) ? Number(options.totalCount) : this.#users.length;
-		this.#loadUsers = Type.isFunction(options.loadUsers) ? options.loadUsers as LoadUsers : null;
+		this.#totalCount = Type.isNumber(options.totalCount) ? options.totalCount : this.#users.length;
+		this.#loadUsers = Type.isFunction(options.loadUsers) ? options.loadUsers : null;
 		this.#hasMoreRemoteUsers = this.#loadUsers !== null;
 	}
 
@@ -128,7 +129,7 @@ export class UsersPopup
 				const page = await this.#loadUsers(RENDER_BATCH_SIZE, this.#nextCursor);
 				const loadedUsers = Array.isArray(page?.users) ? page.users : [];
 				this.#users.push(...loadedUsers);
-				this.#totalCount = Type.isNumber(page?.total) ? Number(page.total) : this.#totalCount;
+				this.#totalCount = Type.isNumber(page?.total) ? page.total : this.#totalCount;
 				this.#nextCursor = Type.isNumber(page?.nextCursor) ? page.nextCursor : null;
 				this.#hasMoreRemoteUsers = this.#nextCursor !== null;
 				if (!this.#hasMoreRemoteUsers)
@@ -201,23 +202,15 @@ export class UsersPopup
 		`;
 	}
 
-	#encodeCssUrl(url: string): string
-	{
-		return encodeURI(url)
-			.replaceAll("'", '%27')
-			.replaceAll('(', '%28')
-			.replaceAll(')', '%29')
-		;
-	}
-
 	#renderItem(user: UserData): HTMLElement
 	{
-		const photo = Type.isStringFilled(user?.photo) ? user.photo : '';
-		const modifier = photo === '' ? ' sign-users-popup__avatar--empty' : '';
-		const style = photo === '' ? '' : `background-image: url('${this.#encodeCssUrl(photo)}')`;
 		const item = Tag.render`
 			<div class="sign-users-popup__item" data-test-id="sign-users-popup-item">
-				<span class="sign-users-popup__avatar${modifier}" style="${style}"></span>
+				${renderUserAvatar({
+					name: user?.name ?? '',
+					photo: user?.photo ?? '',
+					className: 'sign-users-popup__avatar',
+				})}
 				<span class="sign-users-popup__name">${Text.encode(user?.name ?? '')}</span>
 			</div>
 		`;

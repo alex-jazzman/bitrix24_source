@@ -1,20 +1,27 @@
 import { type JsonObject } from 'main.core';
-import { type BaseEvent, type EventEmitter } from 'main.core.events';
+import { type EventEmitter } from 'main.core.events';
 
 import { BaseRecentList } from 'im.v2.component.list.items.base';
+import { ActiveCallList } from 'im.v2.component.list.items.elements.active-call-list';
 import { RecentEmptyState } from 'im.v2.component.list.items.elements.empty-state';
-import { EventType, ParentChatScope, RecentType } from 'im.v2.const';
+import { ParentChatScope } from 'im.v2.const';
 import { DraftManager } from 'im.v2.lib.draft';
-import { UnreadModeManager } from 'im.v2.lib.unread-mode';
-import { type ImModelRecentItem } from 'im.v2.model';
+import { RecentManager } from 'im.v2.lib.recent';
+import { type ImModelCallItem, type ImModelRecentItem } from 'im.v2.model';
 
 import { VibecodeAppRecentMenu } from '../../classes/context-menu';
-import { VibecodeAppUnreadService } from '../../classes/vibecode-app-unread-service';
+import { VibecodeAppRecentService } from '../../classes/vibecode-app-recent-service';
 
 // @vue/component
 export const VibecodeAppUnreadList = {
 	name: 'VibecodeAppUnreadList',
-	components: { BaseRecentList, RecentEmptyState },
+	components: { ActiveCallList, BaseRecentList, RecentEmptyState },
+	props: {
+		folderId: {
+			type: Number,
+			required: true,
+		},
+	},
 	emits: ['selectChat'],
 	data(): JsonObject
 	{
@@ -22,44 +29,31 @@ export const VibecodeAppUnreadList = {
 			isLoading: false,
 			isLoadingNextPage: false,
 			firstPageLoaded: false,
+			listIsScrolled: false,
 		};
 	},
 	computed: {
 		collection(): ImModelRecentItem[]
 		{
-			return this.$store.getters['recent/getSortedUnreadCollection']({ type: RecentType.vibecodeApp });
+			return this.getUnreadService().getCollection();
+		},
+		pinnedIds(): Set<string>
+		{
+			return RecentManager.getPinnedIds(this.collection, this.folderId);
 		},
 	},
 	async created()
 	{
 		this.contextMenuManager = new VibecodeAppRecentMenu({ emitter: this.getEmitter() });
 
-		this.clearCollection();
 		await this.loadInitialItems();
 		void DraftManager.getInstance().initDraftHistory();
-
-		this.getEmitter().subscribe(EventType.dialog.onCloseChat, this.onCloseChat);
 	},
 	beforeUnmount()
 	{
 		this.contextMenuManager.destroy();
-
-		this.getEmitter().unsubscribe(EventType.dialog.onCloseChat, this.onCloseChat);
 	},
 	methods: {
-		clearCollection()
-		{
-			this.$store.dispatch('recent/clearUnreadCollection', { type: RecentType.vibecodeApp });
-		},
-		onCloseChat(event: BaseEvent<{ dialogId: string }>)
-		{
-			const { dialogId } = event.getData();
-
-			UnreadModeManager.removeItemFromList({
-				recentSections: [RecentType.vibecodeApp],
-				dialogId,
-			});
-		},
 		async loadInitialItems()
 		{
 			if (this.firstPageLoaded || this.isLoading)
@@ -77,6 +71,10 @@ export const VibecodeAppUnreadList = {
 			{
 				this.isLoading = false;
 			}
+		},
+		onListScroll(isScrolled: boolean)
+		{
+			this.listIsScrolled = isScrolled;
 		},
 		async onLoadNextPage()
 		{
@@ -99,6 +97,10 @@ export const VibecodeAppUnreadList = {
 		{
 			this.$emit('selectChat', dialogId);
 		},
+		onCallClick({ item }: { item: ImModelCallItem })
+		{
+			this.onSelectChat(item.dialogId);
+		},
 		onItemRightClick(payload: { item: ImModelRecentItem, event: PointerEvent })
 		{
 			const { item, event } = payload;
@@ -107,6 +109,7 @@ export const VibecodeAppUnreadList = {
 			const context = {
 				dialogId: item.dialogId,
 				recentItem: item,
+				folderId: this.folderId,
 			};
 
 			this.contextMenuManager.openMenu(context, {
@@ -118,11 +121,12 @@ export const VibecodeAppUnreadList = {
 		{
 			this.contextMenuManager.close();
 		},
-		getUnreadService(): VibecodeAppUnreadService
+		getUnreadService(): VibecodeAppRecentService
 		{
 			if (!this.service)
 			{
-				this.service = new VibecodeAppUnreadService({
+				this.service = new VibecodeAppRecentService({
+					folderId: this.folderId,
 					unreadMode: true,
 					parentChatId: ParentChatScope.all,
 				});
@@ -142,15 +146,21 @@ export const VibecodeAppUnreadList = {
 	template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"
 			data-testid="vibecode-app-unread-chat-list"
+			@listScroll="onListScroll"
 			@selectChat="onSelectChat"
 			@itemRightClick="onItemRightClick"
 			@closeMenu="onCloseMenu"
 			@loadNextPage="onLoadNextPage"
 		>
+			<template #before-scroll>
+				<ActiveCallList :listIsScrolled="listIsScrolled" @onCallClick="onCallClick" />
+			</template>
 			<template #empty-state>
 				<RecentEmptyState
 					:title="loc('IM_LIST_VIBECODE_APP_UNREAD_EMPTY_STATE_TITLE')"

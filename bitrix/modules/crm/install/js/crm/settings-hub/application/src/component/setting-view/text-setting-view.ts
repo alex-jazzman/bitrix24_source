@@ -50,11 +50,11 @@ export const CrmSettingsHubTextSettingView = defineComponent({
 		},
 		displayTitle(): string
 		{
-			return this.title === '' ? (this.state.title ?? '') : this.title;
+			return this.state.title ?? '';
 		},
 		displayDescription(): string
 		{
-			return this.description === '' ? (this.state.hint ?? '') : this.description;
+			return this.state.description || this.state.note || this.state.optionKey || '';
 		},
 		displayValue(): string
 		{
@@ -72,9 +72,20 @@ export const CrmSettingsHubTextSettingView = defineComponent({
 		{
 			return `crm-settings-hub-application-setting-${this.settingId}-error`;
 		},
+		ariaDescribedBy(): string | null
+		{
+			const ids = [
+				this.validationError ? this.errorId : null,
+				this.state.editable === false && this.state.disabledReason?.trim()
+					? `${this.titleId}-disabled-reason`
+					: null,
+			].filter(Boolean);
+
+			return ids.length > 0 ? ids.join(' ') : null;
+		},
 		isDisabled(): boolean
 		{
-			return this.state.canEdit !== true || this.settingsStateContext.isPending(this.settingId);
+			return this.state.editable !== true || this.settingsStateContext.isPending(this.settingId);
 		},
 		inputType(): string
 		{
@@ -93,6 +104,13 @@ export const CrmSettingsHubTextSettingView = defineComponent({
 			return this.state.schema?.type === 'integer' ? this.state.schema.step : undefined;
 		},
 	},
+	beforeUnmount(): void
+	{
+		if (this.draftActive)
+		{
+			this.settingsStateContext.endDraft?.(this.settingId);
+		}
+	},
 	methods: {
 		updateDraft(value: string): void
 		{
@@ -101,6 +119,10 @@ export const CrmSettingsHubTextSettingView = defineComponent({
 				return;
 			}
 
+			if (!this.draftActive)
+			{
+				this.settingsStateContext.beginDraft?.(this.settingId);
+			}
 			this.draft = value;
 			this.draftActive = true;
 			this.validationError = false;
@@ -153,9 +175,11 @@ export const CrmSettingsHubTextSettingView = defineComponent({
 		},
 		saveValue(value: string | number): void
 		{
+			const save = this.settingsStateContext.update(this.settingId, value);
 			this.draftActive = false;
 			this.validationError = false;
-			void this.settingsStateContext.update(this.settingId, value);
+			this.settingsStateContext.endDraft?.(this.settingId);
+			void save;
 		},
 	},
 	template: `
@@ -164,7 +188,8 @@ export const CrmSettingsHubTextSettingView = defineComponent({
 				:title="displayTitle"
 				:title-id="titleId"
 				:description="displayDescription"
-				:unavailable="state.canEdit === false"
+				:unavailable="state.editable === false"
+				:disabled-reason="state.disabledReason ?? null"
 			>
 				<template #value>
 					<div
@@ -182,7 +207,7 @@ export const CrmSettingsHubTextSettingView = defineComponent({
 									:placeholder="placeholder"
 									:aria-label="displayTitle"
 									:aria-invalid="validationError ? 'true' : null"
-									:aria-describedby="validationError ? errorId : null"
+									:aria-describedby="ariaDescribedBy"
 									:disabled="isDisabled"
 									:type="inputType"
 									:min="integerMin"

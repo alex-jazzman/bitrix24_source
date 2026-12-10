@@ -6,6 +6,9 @@
 export type DocumentSession = {
 	id: number,
 	hash: string,
+	isStableView?: boolean,
+	contentVersionSnapshot?: ?number,
+	isHistoricalVersion?: ?boolean,
 };
 
 export type BaseObject = {
@@ -18,6 +21,12 @@ export type BaseObject = {
 
 export type AttachedObject = {
 	id: ?number,
+};
+
+export type ShortLink = {
+	url: string,
+	code: string,
+	sessid: string,
 };
 
 export type CurrentUser = {
@@ -48,8 +57,15 @@ export type OpenConfig = {
 
 export type EditorOptions = {
 	openConfig: OpenConfig,
+	diagnosticContext?: ?{
+		report_attempt_id: string,
+		attempt_id_source: 'platform' | 'portal',
+		load_attempt_id: ?string,
+	},
 	restartTarget: ?string,
+	earlyTransportReconciliation?: boolean,
 	openingBudget: ?{ version: number, totalMs: number, remainingMs: number },
+	openingOperation: ?{ version: number, totalMs: number, ageMs: number },
 	// `element` is the id of the placeholder div (api.js contract). The template passes a
 	// node here; the wrapper resolves it to an id string for the helper.
 	element: HTMLElement | string,
@@ -66,6 +82,8 @@ export type EditorOptions = {
 	linkToDownload: ?string,
 	// absent when the opening carries no transition to editing
 	linkToEdit: ?string,
+	// the short public address the opening stays on; absent for any other opening
+	shortLink?: ?ShortLink,
 	historyEnabled: ?boolean,
 	externalLinkMode: ?boolean,
 	initialNotice: ?boolean,
@@ -80,8 +98,10 @@ export type EditorOptions = {
 export type ContentUpdatedMessage = {
 	object: {
 		id: number,
+		parentId?: ?number,
 		name: ?string,
 		updatedBy: ?number,
+		globalContentVersion?: ?number,
 	},
 	updatedBy: ?{
 		infoToken: ?string,
@@ -108,12 +128,37 @@ export type NativeEditorInstance = {
 	setUsers?: (options: { c: 'info', users: Array<EditorUser & { image: string }> }) => void,
 };
 
+export type SessionEventsStatus = 'connecting' | 'retrying' | 'checking' | 'connected' | 'stopped' | 'closed';
+
+export type SessionEventsReason = 'transport-failure' | 'connect-timeout' | 'probe-unconfirmed'
+	| 'budget-exhausted' | 'attempts-exhausted' | 'endpoint-rejected' | 'first-load-recovery'
+	| 'authorization-denied' | 'session-closed' | 'destroyed' | 'cancelled';
+
+export type SessionEventsState = $ReadOnly<{
+	revision: number,
+	status: SessionEventsStatus,
+	reason: ?SessionEventsReason,
+	attempts: number,
+	remainingMs: number,
+}>;
+
+export type SessionEventsRetryResult = $ReadOnly<{
+	outcome: 'connected' | 'stopped' | 'closed' | 'cancelled',
+	state: SessionEventsState,
+}>;
+
+export type SessionEventsControl = $ReadOnly<{
+	retry: () => Promise<SessionEventsRetryResult>,
+}>;
+
 // Public facade returned by `@vibeoffice/helper createEditor`. Kept structural so the
 // vendored UMD and any future ESM build both satisfy it.
 export type VibeOfficeEditor = {
 	state: string,
 	editorKey: string,
 	instance: ?NativeEditorInstance,
+	sessionEvents?: SessionEventsState,
+	retrySessionEvents?: () => Promise<SessionEventsRetryResult>,
 	on: (event: string, fn: Function) => () => void,
 	destroy: () => void,
 };
@@ -122,8 +167,29 @@ export type CreateEditor = (opts: {
 	element: string,
 	openConfig: OpenConfig,
 	documentServerEvents?: Object,
-	onFirstLoadProgress?: (progress: { waitCode?: string, stage?: string, attempt?: number }) => void,
+	onFirstLoadProgress?: (progress: {
+		waitCode?: string, stage?: string, attempt?: number, lastEngineCode?: number, userActionRequired?: boolean,
+	}) => void,
+	onDiagnosticSummary?: (summary: Object) => void,
+	onSessionEventsState?: (state: SessionEventsState, control: SessionEventsControl) => void,
 	signal?: AbortSignal,
 	firstLoadContext?: { version: number, remainingMs: number, helperRemainingMs: number },
 	timeouts?: Object,
 }) => Promise<VibeOfficeEditor>;
+
+// A committed Pull version confirms freshness without metadata. Older payloads still
+// use the server; pending events retain only the highest confirmed version.
+export type ViewFreshnessCheck = {
+	id: number,
+	hash: string,
+	objectId: number,
+	lifecycleToken: number,
+	snapshotVersion: ?number,
+	isHistoricalVersion: ?boolean,
+	pending: boolean,
+	requested: boolean,
+	authorHint: ?ContentUpdatedMessage,
+	notifiedVersion: number,
+	pendingEventVersion: number,
+	pendingEventAuthorHint: ?ContentUpdatedMessage,
+};

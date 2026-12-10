@@ -51,20 +51,17 @@ jn.define('im/messenger/lib/element/chat-title', (require, exports, module) => {
 
 		/**
 		 * @param {number|string} dialogId
-		 * @param {{parentChannelName?: string}} options
+		 * @param {{parentChatName?: string, parentChatId?: ?number}} options
 		 * @returns {ChatTitle}
 		 */
-		static createForComment(dialogId, { parentChannelName = '' } = {})
+		static createForComment(dialogId, { parentChatName = '', parentChatId = null } = {})
 		{
 			const instance = ChatTitle.createFromDialogId(dialogId);
 
 			if (!instance.name)
 			{
-				instance.name = Loc.getMessage('IMMOBILE_ELEMENT_CHAT_TITLE_COMMENT');
 				instance.dialogType = DialogType.comment;
-				instance.description = Loc.getMessage(
-					'IMMOBILE_ELEMENT_CHAT_TITLE_COMMENT_DETAIL_TEXT',
-				).replace('#CHANNEL_TITLE#', parentChannelName);
+				instance.#applyDiscussionTitle(parentChatName, parentChatId);
 			}
 
 			return instance;
@@ -132,13 +129,7 @@ jn.define('im/messenger/lib/element/chat-title', (require, exports, module) => {
 			{
 				const parentDialog = this.store.getters['dialoguesModel/getByChatId'](dialog.parentChatId);
 
-				const parentDialogName = parentDialog?.name ?? '';
-
-				this.description = Loc.getMessage('IMMOBILE_ELEMENT_CHAT_TITLE_COMMENT_DETAIL_TEXT')
-					.replace('#CHANNEL_TITLE#', parentDialogName)
-				;
-
-				this.name = Loc.getMessage('IMMOBILE_ELEMENT_CHAT_TITLE_COMMENT');
+				this.#applyDiscussionTitle(parentDialog?.name ?? '', dialog.parentChatId);
 			}
 			else if (dialog.type && dialog.type === DialogType.copilot)
 			{
@@ -146,6 +137,33 @@ jn.define('im/messenger/lib/element/chat-title', (require, exports, module) => {
 			}
 
 			this.createDialogNameColor(dialog);
+		}
+
+		/**
+		 * A thread and the comments of a channel live on the same screen, so the title is what tells
+		 * them apart: a thread is named by the term of the product and signed by the name of its
+		 * parent chat (AC-012), the comments of a channel keep the wording of today (AC-006).
+		 *
+		 * @private
+		 * @param {string} parentChatName
+		 * @param {?number} parentChatId
+		 */
+		#applyDiscussionTitle(parentChatName, parentChatId)
+		{
+			const parentChat = Type.isNumber(parentChatId) ? DialogHelper.createByChatId(parentChatId) : null;
+
+			if (parentChat?.hostsThreads)
+			{
+				this.name = Loc.getMessage('IMMOBILE_ELEMENT_CHAT_TITLE_THREAD');
+				this.description = parentChatName;
+
+				return;
+			}
+
+			this.name = Loc.getMessage('IMMOBILE_ELEMENT_CHAT_TITLE_COMMENT');
+			this.description = Loc.getMessage('IMMOBILE_ELEMENT_CHAT_TITLE_COMMENT_DETAIL_TEXT')
+				.replace('#CHANNEL_TITLE#', parentChatName)
+			;
 		}
 
 		/**

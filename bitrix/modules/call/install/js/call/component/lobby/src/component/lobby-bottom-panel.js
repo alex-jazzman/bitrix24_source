@@ -29,6 +29,9 @@ export const LobbyBottomPanel = {
 		return {
 			deviceSelector: null,
 			isUnmounted: false,
+			// the background dialog opens itself as a standalone popup, so the panel keeps the
+			// loaded extension to be able to close it when the lobby goes away
+			backgroundDialog: null,
 		};
 	},
 	computed: {
@@ -122,6 +125,10 @@ export const LobbyBottomPanel = {
 				this.deviceSelector.destroy();
 				this.deviceSelector = null;
 			}
+
+			// the dialog lives outside the selector: left alone it would hang over the next
+			// screen and keep its camera and worker pipeline running
+			this.backgroundDialog?.closeWeb();
 		},
 		async showDeviceSelector(arrowElement)
 		{
@@ -129,7 +136,10 @@ export const LobbyBottomPanel = {
 
 			const viewElement = this.$el.closest('.call-lobby-overlay');
 
-			const { DeviceSelector } = await Runtime.loadExtension('call.view');
+			const { DeviceSelector, BackgroundDialog } = await Runtime.loadExtension([
+				'call.view',
+				'call.lib.background-dialog',
+			]);
 
 			// The lobby could have been left while the extension was loading: a popup built now
 			// would belong to a dead component, and nobody would be left to release it
@@ -142,6 +152,8 @@ export const LobbyBottomPanel = {
 			// was loading, so the field is re-checked after the wait, not only before it
 			this.destroyDeviceSelector();
 
+			this.backgroundDialog = BackgroundDialog;
+
 			const selector = new DeviceSelector({
 				parentElement: arrowElement,
 				viewElement,
@@ -151,6 +163,16 @@ export const LobbyBottomPanel = {
 				cameraId: BX.Call.Hardware.defaultCamera,
 				switchMicrophoneBlocked: this.micBlocked,
 				switchCameraBlocked: this.cameraBlocked,
+				// The lobby shows the item on the same condition as the call window, and with the same
+				// user context: it is only ever shown to a guest (Controller#isGuestUser), whom the
+				// portal never counts as intranet or extranet. Deciding it here on its own is how the
+				// item used to appear in the lobby and disappear on entering the call.
+				// The desktop application composes before the browser ever sees the camera, so its dialog
+				// works here as it always did - a guest could pick a native background before entering and
+				// keep it in the call, and this task has no business taking that away. What is new is the
+				// web effect, and it is offered where it can actually run.
+				allowBackground: BackgroundDialog.isWebAvailable() || BackgroundDialog.isAvailable(),
+				allowMask: BackgroundDialog.isMaskAvailable(),
 				callbacks: {
 					onMicrophoneSelect: (deviceId) => {
 						this.$emit('micSelected', deviceId);

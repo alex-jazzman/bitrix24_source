@@ -10,6 +10,7 @@ jn.define('layout/ui/entity-editor/control/section', (require, exports, module) 
 	const { EntityEditorBaseControl } = require('layout/ui/entity-editor/control/base');
 	const { EntityEditorField } = require('layout/ui/entity-editor/control/field');
 	const { EntityEditorMode } = require('layout/ui/entity-editor/editor-enum/mode');
+	const { Typography } = require('tokens');
 
 	const VIEW_MODE_SECTION_BACKGROUND_COLOR = AppTheme.colors.bgContentPrimary;
 	const EDIT_MODE_SECTION_BACKGROUND_COLOR = AppTheme.colors.bgContentSecondary;
@@ -434,7 +435,7 @@ jn.define('layout/ui/entity-editor/control/section', (require, exports, module) 
 		},
 		titleText: {
 			color: AppTheme.colors.base2,
-			fontSize: 11,
+			fontSize: Typography.text6.getValue().fontSize,
 			fontWeight: '600',
 		},
 		titleIconContainer: {
@@ -471,7 +472,7 @@ jn.define('layout/ui/entity-editor/control/section', (require, exports, module) 
 		},
 		sectionManagingText: {
 			color: AppTheme.colors.base4,
-			fontSize: 13,
+			...Typography.text5.getValue(),
 		},
 		fieldDefaultWrapper: (visible, showBorder) => ({
 			display: visible ? 'flex' : 'none',

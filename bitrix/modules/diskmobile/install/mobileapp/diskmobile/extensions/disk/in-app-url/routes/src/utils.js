@@ -5,6 +5,7 @@ jn.define('disk/in-app-url/routes/src/utils', (require, exports, module) => {
 	const { showToast } = require('toast');
 	const { URL, withCurrentDomain } = require('utils/url');
 	const { Loc } = require('loc');
+	const { Type } = require('type');
 	const { RunActionExecutor } = require('rest');
 	const { WidgetOpener } = require('widget-opener');
 	const { openFolder } = require('disk/opener/folder');
@@ -20,6 +21,8 @@ jn.define('disk/in-app-url/routes/src/utils', (require, exports, module) => {
 		getExtension,
 		getMimeType,
 	} = require('utils/file');
+
+	const FOLDER_PATH_MARKER = '/path/';
 
 	async function openObject(diskObjectId)
 	{
@@ -48,6 +51,11 @@ jn.define('disk/in-app-url/routes/src/utils', (require, exports, module) => {
 	{
 		try
 		{
+			if (!Type.isString(path))
+			{
+				throw new TypeError('Invalid folder path');
+			}
+
 			const response = await BX.ajax.runAction('diskmobile.Common.getFolderByPath', {
 				data: {
 					path,
@@ -143,7 +151,31 @@ jn.define('disk/in-app-url/routes/src/utils', (require, exports, module) => {
 
 	function getDecodedEntityPath(url)
 	{
-		return decodeURI(URL(url).pathname).split('/path')[1];
+		const pathname = URL(url)?.pathname;
+		// a legacy link is "<storage base>/path/<folder path>": the route has already picked the storage,
+		// so the folder path starts after the first "/path/" whatever the base is
+		const pathStart = pathname?.indexOf(FOLDER_PATH_MARKER) ?? -1;
+		if (pathStart === -1)
+		{
+			return null;
+		}
+
+		try
+		{
+			return pathname.slice(pathStart + FOLDER_PATH_MARKER.length - 1).split('/').map((segment) => {
+				const decodedSegment = decodeURIComponent(segment);
+				if (decodedSegment.includes('/') || decodedSegment.includes('\\'))
+				{
+					throw new Error('Folder path segment contains a separator');
+				}
+
+				return decodedSegment;
+			}).join('/');
+		}
+		catch
+		{
+			return null;
+		}
 	}
 
 	function openFile(file)

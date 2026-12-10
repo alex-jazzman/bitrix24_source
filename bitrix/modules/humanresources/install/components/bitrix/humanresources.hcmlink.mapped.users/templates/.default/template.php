@@ -22,32 +22,37 @@ global $APPLICATION;
 \Bitrix\Main\UI\Extension::load([
 	'humanresources.hcmlink.mapped-person',
 	'humanresources.hcmlink.data-mapper',
+	'humanresources.hcmlink.exclusions',
+	'ui.alerts',
 	'ui.tour',
 ]);
 
+$exclusionButtonClass = 'humanresources_hcmlink_exclusion_add';
+$exclusionHintMoreClass = 'humanresources_hcmlink_exclusion_hint__more';
+$exclusionAlertClass = 'humanresources_hcmlink_exclusion_alert';
+
 $APPLICATION->SetTitle($arResult['PAGE_TITLE']);
 
-$rows = [];
-/** @var \Bitrix\HumanResources\Item\HcmLink\Person $person */
-foreach ($arResult['MAPPED_PERSONS'] as $person)
-{
-	$user = $arResult['USERS'][$person->userId] ?? null;
-	$rows[] = [
-		'data' => [
-			'ID' => $person->id,
-			'PERSON' => $person->title,
-			'LOCAL' => ($user)
-				? $user->getName() . ' ' . $user->getLastName()
-				: '',
-		],
-	];
-}
+$rows = $arResult['ROWS'];
+
+// Which of the two lists the grid shows: the filter chooses it, and the whole template is executed
+// again on the ajax reload the filter makes - so both the stub and the panel below are built for the
+// list actually being shown.
+$isExclusionList = (bool)$arResult['IS_EXCLUSION_LIST'];
 
 //stub
-$stubTitle = Loc::getMessage('HUMANRESOURCES_HCMLINK_MAPPED_USERS_STUB_TITLE');
-$stubDescription = Loc::getMessage('HUMANRESOURCES_HCMLINK_MAPPED_USERS_STUB_DESCRIPTION');
+// An empty list of exclusions says nothing about synchronising employees - it is the list of those
+// deliberately left out of it.
+$stubTitle = Loc::getMessage($isExclusionList
+	? 'HUMANRESOURCES_HCMLINK_MAPPED_USERS_EXCLUSION_STUB_TITLE'
+	: 'HUMANRESOURCES_HCMLINK_MAPPED_USERS_STUB_TITLE'
+);
+$stubDescription = Loc::getMessage($isExclusionList
+	? 'HUMANRESOURCES_HCMLINK_MAPPED_USERS_EXCLUSION_STUB_DESCRIPTION'
+	: 'HUMANRESOURCES_HCMLINK_MAPPED_USERS_STUB_DESCRIPTION'
+);
 $stub = <<<HTML
-	<div class="humanresources_hcmlink_mapped_stub_wrapper">
+	<div class="humanresources_hcmlink_mapped_stub_wrapper" data-testid="hr-hcmlink-mapped-stub">
 		<div class="humanresources_hcmlink_mapped_stub_content">
 			<div class="humanresources_hcmlink_mapped_stub_content__icon"></div>
 			<div
@@ -60,6 +65,8 @@ HTML;
 $stub = count($rows) > 0 ? null : $stub;
 //endstub
 
+$deleteConfig = \Bitrix\Main\Web\Json::encode(['companyId' => (int)$arResult['COMPANY_ID']]);
+
 $snippet = new \Bitrix\Main\Grid\Panel\Snippet();
 $deleteBtn = $snippet->getRemoveButton();
 $snippet->setButtonActions($deleteBtn, [
@@ -67,7 +74,7 @@ $snippet->setButtonActions($deleteBtn, [
 		'ACTION' => Bitrix\Main\Grid\Panel\Actions::CALLBACK,
 		'DATA' => [
 			[
-				'JS' => 'BX.Humanresources.Hcmlink.MappedPerson.deleteLinkMappedPerson()',
+				'JS' => "BX.Humanresources.Hcmlink.MappedPerson.deleteLinkMappedPerson({$deleteConfig})",
 			],
 		],
 	],
@@ -100,10 +107,11 @@ Toolbar::addButton(
 
 $arResult['FILTER_PRESETS'] = [];
 $gridId = 'hcmlink_mapped_users';
+$filterId = 'HCMLINK_FILTER_ID_MAPPED';
 
 Toolbar::addFilter([
 	'GRID_ID' => $gridId,
-	'FILTER_ID' => 'HCMLINK_FILTER_ID_MAPPED',
+	'FILTER_ID' => $filterId,
 	'FILTER' => $arResult['FILTER'],
 	'FILTER_PRESETS' => $arResult['FILTER_PRESETS'],
 	'DISABLE_SEARCH' => false,
@@ -113,6 +121,41 @@ Toolbar::addFilter([
 ]);
 
 Toolbar::deleteFavoriteStar();
+
+// The explanation and the button that acts on it are one block above the grid, shown over the list
+// of exclusions alone. Above the matched employees the explanation reads as a caption of a list
+// that is its opposite, and the button has nothing to do there either: the way into the exclusions
+// is the filter, and every addition switches it on. The toolbar has no room for the button - the row
+// there already carries the company name, the sync button and the filter, and inside a slider
+// ui.buttons collapses the sync button to its counter as soon as a second button joins the row.
+//
+// The filter switches the grid over ajax, so the block is always rendered and the extension shows
+// and hides it.
+if ($arResult['CAN_MANAGE_EXCLUSIONS'])
+{
+	$exclusionButtonHtml = (new \Bitrix\UI\Buttons\Button([
+		'color' => \Bitrix\UI\Buttons\Color::PRIMARY,
+		'size' => \Bitrix\UI\Buttons\Size::SMALL,
+		'text' => Loc::getMessage('HCMLINK_GRID_ADD_EXCLUSION_BUTTON'),
+		// The panel speaks in sentences, and a button shouting over its own explanation reads as a
+		// control borrowed from the toolbar rather than as the action of the panel.
+		'noCaps' => true,
+		'className' => $exclusionButtonClass,
+		'dataset' => ['testid' => 'hr-hcmlink-exclusion-add'],
+	]))->render();
+	$exclusionHint = htmlspecialcharsbx(Loc::getMessage('HCMLINK_GRID_EXCLUSION_HINT'));
+	$exclusionHintMore = htmlspecialcharsbx(Loc::getMessage('HCMLINK_GRID_EXCLUSION_HINT_MORE'));
+	$exclusionPanelHidden = $isExclusionList ? '' : ' hidden';
+	echo <<<HTML
+		<div class="ui-alert ui-alert-primary ui-alert-icon-info ui-alert-xs {$exclusionAlertClass}"{$exclusionPanelHidden}>
+			<span class="ui-alert-message humanresources_hcmlink_exclusion_hint" data-testid="hr-hcmlink-exclusion-hint">
+				{$exclusionHint}
+				<a class="{$exclusionHintMoreClass}" data-testid="hr-hcmlink-exclusion-hint-more" href="#">{$exclusionHintMore}</a>
+			</span>
+			<span class="humanresources_hcmlink_exclusion_alert__action">{$exclusionButtonHtml}</span>
+		</div>
+	HTML;
+}
 
 $APPLICATION->IncludeComponent(
 	'bitrix:main.ui.grid',
@@ -168,6 +211,14 @@ $APPLICATION->IncludeComponent(
 				});
 			});
 		}
+
+		BX.Humanresources.Hcmlink.Exclusions.init({
+			companyId: <?= (int)$arResult['COMPANY_ID'] ?>,
+			filterId: '<?= \CUtil::JSEscape($filterId) ?>',
+			buttonSelector: '.<?= \CUtil::JSEscape($exclusionButtonClass) ?>',
+			hintLinkSelector: '.<?= \CUtil::JSEscape($exclusionHintMoreClass) ?>',
+			panelSelector: '.<?= \CUtil::JSEscape($exclusionAlertClass) ?>',
+		});
 
 		BX.Humanresources.Hcmlink.MappedPerson.showGuide({
 			title: "<?= Loc::getMessage('HUMANRESOURCES_HCMLINK_MAPPED_USERS_TOUR_TITLE') ?>",

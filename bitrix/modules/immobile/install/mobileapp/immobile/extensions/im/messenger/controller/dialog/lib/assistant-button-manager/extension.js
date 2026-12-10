@@ -5,6 +5,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 	const { Feature } = require('im/messenger/lib/feature');
 	const {
 		ReasoningButton,
+		ResearchButton,
 		ModeMenuButton,
 		MCPButton,
 		SearchModeButton,
@@ -25,6 +26,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 		module.exports = {
 			AssistantButtonManager: LegacyAssistantButtonManager,
 			ReasoningButton,
+			ResearchButton,
 			MCPButton,
 		};
 
@@ -38,6 +40,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 	const { SearchModeManager } = require('im/messenger/controller/dialog/lib/assistant-button-manager/src/button-managers/search-mode');
 	const { AgentManager } = require('im/messenger/controller/dialog/lib/assistant-button-manager/src/button-managers/agent');
 	const { MarketManager } = require('im/messenger/controller/dialog/lib/assistant-button-manager/src/button-managers/market');
+	const { RequestTemplateManager } = require('im/messenger/controller/dialog/lib/assistant-button-manager/src/button-managers/request-template');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 
 	const { getLogger } = require('im/messenger/lib/logger');
@@ -45,7 +48,6 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 
 	// AssistantButtonType -> on/off ChatMode labels for the mode_change analytics event
 	const MODE_LABELS_BY_BUTTON_TYPE = {
-		[AssistantButtonType.reasoning]: { on: Analytics.ChatMode.reasoningOn, off: Analytics.ChatMode.reasoningOff },
 		[AssistantButtonType.search]: { on: Analytics.ChatMode.webSearchOn, off: Analytics.ChatMode.webSearchOff },
 		[AssistantButtonType.agent]: { on: Analytics.ChatMode.agentModeOn, off: Analytics.ChatMode.agentModeOff },
 		[AssistantButtonType.mcp]: { on: Analytics.ChatMode.mcpOn, off: Analytics.ChatMode.mcpOff },
@@ -70,6 +72,9 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 
 		/** @type {MarketManager} */
 		#marketManager;
+
+		/** @type {RequestTemplateManager} */
+		#requestTemplateManager;
 
 		/** @type {Set<object>} */
 		#visibleManagers = new Set();
@@ -104,11 +109,12 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 			this.#searchModeManager = new SearchModeManager(subManagerParams);
 			this.#agentManager = new AgentManager(subManagerParams);
 			this.#marketManager = new MarketManager(subManagerParams);
+			this.#requestTemplateManager = new RequestTemplateManager(subManagerParams);
 		}
 
-		get isReasoningActive()
+		get isResearchActive()
 		{
-			return this.#modeMenuManager.isReasoningActive;
+			return this.#modeMenuManager.isResearchActive;
 		}
 
 		/**
@@ -149,9 +155,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 			return {
 				mcp: mcpActive,
 				mcpServerName: mcpActive ? this.#mcpManager.selectedAuthName : null,
-				reasoning: this.#visibleManagers.has(this.#modeMenuManager) && Feature.isCopilotReasoningAvailable
-					? this.#modeMenuManager.isReasoningActive
-					: null,
+				reasoning: null,
 				webSearch: this.#visibleManagers.has(this.#searchModeManager)
 					? this.#searchModeManager.isActive
 					: null,
@@ -198,9 +202,8 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 
 		subscribeStoreEvents()
 		{
+			BX.addCustomEvent(EventType.messenger.imFeaturesUpdated, this.#handleImFeaturesUpdated);
 			serviceLocator.get('core').getStoreManager()
-				.on('dialoguesModel/copilotModel/update', this.#modeMenuManager.handleAssistantButtonUpdate)
-				.on('dialoguesModel/copilotModel/updateCollection', this.#modeMenuManager.handleAssistantButtonUpdate)
 				.on('dialoguesModel/copilotModel/update', this.#handleCopilotRoleUpdate)
 				.on('dialoguesModel/copilotModel/updateCollection', this.#handleCopilotRoleUpdate)
 			;
@@ -208,9 +211,8 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 
 		unsubscribeStoreEvents()
 		{
+			BX.removeCustomEvent(EventType.messenger.imFeaturesUpdated, this.#handleImFeaturesUpdated);
 			serviceLocator.get('core').getStoreManager()
-				.off('dialoguesModel/copilotModel/update', this.#modeMenuManager.handleAssistantButtonUpdate)
-				.off('dialoguesModel/copilotModel/updateCollection', this.#modeMenuManager.handleAssistantButtonUpdate)
 				.off('dialoguesModel/copilotModel/update', this.#handleCopilotRoleUpdate)
 				.off('dialoguesModel/copilotModel/updateCollection', this.#handleCopilotRoleUpdate)
 			;
@@ -320,6 +322,13 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 			}
 		};
 
+		#handleImFeaturesUpdated = ({ name, value } = {}) => {
+			if (name === 'isAiRequestTemplatesAvailable' && value === false)
+			{
+				this.buildInitialButtons();
+			}
+		};
+
 		#assistantButtonTapHandler = (buttonId) => {
 			switch (buttonId)
 			{
@@ -338,6 +347,9 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 				case AssistantButtonType.market:
 					void this.#marketManager.menuButtonTapHandler();
 					break;
+				case AssistantButtonType.requestTemplate:
+					this.#requestTemplateManager.menuButtonTapHandler();
+					break;
 				default:
 			}
 		};
@@ -352,6 +364,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 				this.#mcpManager,
 				this.#searchModeManager,
 				this.#agentManager,
+				this.#requestTemplateManager,
 				this.#marketManager,
 			];
 		}
@@ -359,6 +372,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 
 	module.exports = {
 		AssistantButtonManager,
+		ResearchButton,
 		ModeMenuButton,
 		MCPButton,
 		SearchModeButton,

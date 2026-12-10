@@ -85,10 +85,36 @@
 }
 .catalog-product-search-dialog .expand-sku,
 .catalog-product-search-dialog .collapse-sku,
-.catalog-product-search-dialog .select-sku
+.catalog-product-search-dialog .select-sku,
+.catalog-product-search-dialog .select-parent
 {
 	color: #1A90FF !important;
 	border-bottom: 1px dotted;
+}
+.catalog-product-search-dialog .catalog-product-search-sku-toggle,
+.catalog-product-search-dialog .select-sku,
+.catalog-product-search-dialog .select-parent
+{
+	margin: 0;
+	padding: 0;
+	border-top: 0;
+	border-right: 0;
+	border-left: 0;
+	background: transparent;
+	font: inherit;
+	cursor: pointer;
+}
+.catalog-product-search-dialog .catalog-product-search-sku-toggle
+{
+	border-bottom: 0;
+}
+.catalog-product-search-dialog .catalog-product-search-sku-toggle:focus-visible,
+.catalog-product-search-dialog .select-sku:focus-visible,
+.catalog-product-search-dialog .select-parent:focus-visible,
+.catalog-product-search-dialog a.adm-list-table-link:focus-visible
+{
+	outline: 2px solid #2fc6f6;
+	outline-offset: 2px;
 }
 .catalog-product-search-dialog .is-expand .expand-sku,
 .catalog-product-search-dialog .collapse-sku
@@ -244,6 +270,8 @@
 	vertical-align: middle;
 	opacity: .7;
 	margin-left: 5px;
+	padding: 0;
+	border: 0;
 	cursor: pointer;
 }
 .catalog-product-search-dialog .adm-s-search-tag-del:hover
@@ -343,9 +371,23 @@
 	max-width: 216px;
 	overflow: hidden;
 }
+.catalog-product-search-dialog .root-submenu .adm-submenu-item-name
+{
+	position: relative;
+}
 .catalog-product-search-dialog .root-submenu .adm-s-arrow-cont
 {
-	margin-left: -20px !important;
+	position: absolute;
+	top: 1px;
+	left: 18px;
+	z-index: 1;
+	height: 33px;
+	margin: 0 !important;
+}
+.catalog-product-search-dialog .root-submenu .adm-s-arrow-cont:focus-visible
+{
+	outline: 2px solid #2fc6f6;
+	outline-offset: -2px;
 }
 .catalog-product-search-dialog .adm-s-search-query-settings-container
 {
@@ -354,4 +396,156 @@
 .catalog-product-search-dialog .adm-s-search-query-settings-container .adm-s-search-query-settings
 {
 	margin: 5px 10px 0 20px;
+}
+.catalog-product-search-dialog .catalog-product-search-tree-toggle
+{
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+}
+.catalog-product-search-dialog .catalog-product-search-tree-toggle:focus-visible
+{
+	outline: 2px solid #2fc6f6;
+	outline-offset: -2px;
+}
+
+/* Narrow viewport: the section tree and the product table go one under the other,
+	only the table scrolls horizontally. The inline widths of the columns are overridden. */
+@media (max-width: 767px)
+{
+	.catalog-product-search-dialog .adm-s-search-sidebar-container-left,
+	.catalog-product-search-dialog .adm-s-search-content-container-right
+	{
+		position: static;
+		width: auto !important;
+		overflow: visible;
+	}
+	.catalog-product-search-dialog .adm-s-search-sidebar-container-left
+	{
+		padding-bottom: 0 !important;
+	}
+	.catalog-product-search-dialog .adm-main-wrap,
+	.catalog-product-search-dialog .adm-main-wrap > tbody,
+	.catalog-product-search-dialog .adm-main-wrap > tbody > tr,
+	.catalog-product-search-dialog .adm-main-wrap .adm-left-side-wrap
+	{
+		display: block;
+		width: auto;
+	}
+	.catalog-product-search-dialog .adm-main-wrap .adm-workarea-wrap
+	{
+		display: none;
+	}
+	.catalog-product-search-dialog .adm-left-side,
+	.catalog-product-search-dialog .root-submenu
+	{
+		width: auto !important;
+		min-width: 0 !important;
+	}
+	.catalog-product-search-dialog .adm-submenu-items-stretch
+	{
+		width: 100%;
+		table-layout: fixed;
+	}
+	.catalog-product-search-dialog .adm-submenu-item-name-link
+	{
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.catalog-product-search-dialog .adm-s-content
+	{
+		padding: 10px;
+	}
+	.catalog-product-search-dialog .adm-s-search-container
+	{
+		height: auto;
+		min-height: 42px;
+	}
+	.catalog-product-search-dialog .adm-s-search-box
+	{
+		position: static;
+		margin-right: 80px;
+	}
+	.catalog-product-search-dialog .adm-s-search-box table,
+	.catalog-product-search-dialog .adm-s-search-box tbody,
+	.catalog-product-search-dialog .adm-s-search-box tr,
+	.catalog-product-search-dialog .adm-s-search-box td
+	{
+		display: block;
+		width: auto;
+	}
+	.catalog-product-search-dialog .adm-s-search-tag-cell
+	{
+		white-space: normal;
+	}
+	.catalog-product-search-dialog .adm-s-search-tag
+	{
+		height: auto;
+		max-width: 100%;
+		box-sizing: border-box;
+		line-height: 20px;
+		padding: 4px 8px;
+		white-space: normal !important;
+		overflow-wrap: anywhere;
+	}
+	.catalog-product-search-dialog .adm-s-search-tag-del
+	{
+		height: 20px;
+	}
+	.catalog-product-search-dialog .adm-filter-main-table
+	{
+		width: 100% !important;
+		min-width: 0;
+	}
+	.catalog-product-search-dialog .adm-filter-tabs-block
+	{
+		padding-right: 30px;
+		white-space: normal;
+	}
+	.catalog-product-search-dialog .adm-filter-content-table-wrap,
+	.catalog-product-search-dialog .adm-filter-bottom
+	{
+		padding: 0 10px;
+	}
+	.catalog-product-search-dialog .adm-filter-bottom
+	{
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+	}
+	.catalog-product-search-dialog .adm-filter-bottom .adm-filter-setting-block
+	{
+		margin-left: auto;
+	}
+	.catalog-product-search-dialog .adm-filter-bottom .adm-btn
+	{
+		margin: 0 8px 8px 0;
+	}
+	/* The cells of a filter row share one anonymous cell, so the label goes above the field. */
+	.catalog-product-search-dialog .adm-filter-content-table .adm-filter-item-left,
+	.catalog-product-search-dialog .adm-filter-content-table .delimiter
+	{
+		display: block;
+		min-width: 0;
+		height: auto;
+	}
+	.catalog-product-search-dialog .adm-filter-content-table .adm-filter-item-center,
+	.catalog-product-search-dialog .adm-filter-content-table .adm-filter-item-right
+	{
+		display: inline-block;
+	}
+	.catalog-product-search-dialog .adm-filter-content-table .adm-filter-item-center
+	{
+		width: calc(100% - 42px);
+	}
+	.catalog-product-search-dialog .adm-filter-content-table .adm-input
+	{
+		width: 100%;
+		box-sizing: border-box;
+	}
+	.catalog-product-search-dialog .adm-list-table-wrap
+	{
+		overflow-x: auto;
+	}
 }

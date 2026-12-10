@@ -8,6 +8,21 @@ type QueueItem = {
 	politeness: AriaLivePoliteness;
 };
 
+type AnnouncementPolicy = {
+	features?: () => string[];
+	allowsFeature?: (feature: string) => boolean;
+};
+
+type AnnouncementDocument = Document & {
+	ariaNotify?: (message: string, options: { priority: 'normal' | 'high' }) => void;
+	permissionsPolicy?: AnnouncementPolicy;
+	featurePolicy?: AnnouncementPolicy;
+};
+
+export type LiveAnnouncerAnnounceOptions = {
+	preserveDuplicates?: boolean;
+};
+
 export type LiveAnnouncerOptions = {
 	politeness?: AriaLivePoliteness;
 	container?: HTMLElement;
@@ -26,8 +41,8 @@ export class LiveAnnouncer
 
 	readonly #el: HTMLElement;
 	#queue: Array<QueueItem> = [];
-	#isSpeaking: boolean = false;
-	#frameId: number | null = null;
+	#currentAnnouncement: QueueItem | null = null;
+	#insertTimerId: ReturnType<typeof setTimeout> | null = null;
 	#timerId: ReturnType<typeof setTimeout> | null = null;
 	#ready: boolean = false;
 	#readyFrameId: number | null = null;
@@ -46,14 +61,18 @@ export class LiveAnnouncer
 		AccessibilityLogger.disable('live-announcer');
 	}
 
-	static announce(message: string, politeness: AriaLivePoliteness = 'polite'): void
+	static announce(
+		message: string,
+		politeness: AriaLivePoliteness = 'polite',
+		options?: LiveAnnouncerAnnounceOptions,
+	): void
 	{
 		if (!LiveAnnouncer.#instance)
 		{
 			LiveAnnouncer.#instance = new LiveAnnouncer();
 		}
 
-		LiveAnnouncer.#instance.announce(message, politeness);
+		LiveAnnouncer.#instance.announce(message, politeness, options);
 	}
 
 	static destroy(): void
@@ -106,7 +125,11 @@ export class LiveAnnouncer
 		});
 	}
 
-	announce(message: string, politeness: AriaLivePoliteness = 'polite'): void
+	announce(
+		message: string,
+		politeness: AriaLivePoliteness = 'polite',
+		options?: LiveAnnouncerAnnounceOptions,
+	): void
 	{
 		const normalized = this.#normalizeMessage(message);
 		if (!normalized)
@@ -117,14 +140,30 @@ export class LiveAnnouncer
 		AccessibilityLogger.log('live-announcer', `[${politeness}] ${normalized}`);
 
 		const last = this.#queue[this.#queue.length - 1];
-		if (last && last.message === normalized && last.politeness === politeness)
+		const shouldSkipDuplicate = (
+			options?.preserveDuplicates !== true
+			&& last
+			&& last.message === normalized
+			&& last.politeness === politeness
+		);
+
+		if (shouldSkipDuplicate)
 		{
 			return;
 		}
 
 		if (politeness === 'assertive')
 		{
-			this.#clearPendingAnnouncement();
+			const preserveCurrent = (
+				options?.preserveDuplicates === true
+				&& this.#currentAnnouncement?.message === normalized
+				&& this.#currentAnnouncement.politeness === politeness
+			);
+			if (!preserveCurrent)
+			{
+				this.#clearPendingAnnouncement();
+			}
+
 			this.#queue.unshift({ message: normalized, politeness });
 		}
 		else
@@ -151,7 +190,7 @@ export class LiveAnnouncer
 
 	#process(): void
 	{
-		if (!this.#ready || this.#isSpeaking || this.#queue.length === 0)
+		if (!this.#ready || this.#currentAnnouncement !== null || this.#queue.length === 0)
 		{
 			return;
 		}
@@ -162,20 +201,23 @@ export class LiveAnnouncer
 			return;
 		}
 
-		this.#isSpeaking = true;
+		this.#currentAnnouncement = item;
 		const { message, politeness } = item;
 		const delay = this.#getDelay(message);
 
 		this.#el.setAttribute('aria-live', politeness);
 		this.#el.textContent = '';
 
-		this.#frameId = requestAnimationFrame(() => {
-			this.#frameId = null;
-			this.#el.textContent = message;
+		this.#insertTimerId = setTimeout(() => {
+			this.#insertTimerId = null;
+			if (!this.#announceNative(message, politeness))
+			{
+				this.#el.textContent = message;
+			}
 
 			this.#timerId = setTimeout(() => {
 				this.#timerId = null;
-				this.#isSpeaking = false;
+				this.#currentAnnouncement = null;
 
 				if (this.#queue.length === 0)
 				{
@@ -184,17 +226,59 @@ export class LiveAnnouncer
 
 				this.#process();
 			}, delay);
-		});
+		}, 100);
+	}
+
+	#announceNative(message: string, politeness: AriaLivePoliteness): boolean
+	{
+		const ownerDocument = this.#el.ownerDocument as AnnouncementDocument;
+		try
+		{
+			if (!Type.isFunction(ownerDocument.ariaNotify) || !this.#isNativeAllowed(ownerDocument))
+			{
+				return false;
+			}
+
+			ownerDocument.ariaNotify(message, { priority: politeness === 'assertive' ? 'high' : 'normal' });
+
+			return true;
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
+	#isNativeAllowed(ownerDocument: AnnouncementDocument): boolean
+	{
+		try
+		{
+			const policy = ownerDocument.permissionsPolicy ?? ownerDocument.featurePolicy;
+			if (Type.isFunction(policy?.features) && Type.isFunction(policy?.allowsFeature))
+			{
+				const features = policy.features();
+				if (Type.isArray(features) && features.includes('aria-notify'))
+				{
+					return policy.allowsFeature('aria-notify') !== false;
+				}
+			}
+		}
+		catch
+		{
+			// Unknown policy introspection must not disable a working native API.
+		}
+
+		return true;
 	}
 
 	#clearPendingAnnouncement(): void
 	{
-		this.#isSpeaking = false;
+		this.#currentAnnouncement = null;
 
-		if (this.#frameId !== null)
+		if (this.#insertTimerId !== null)
 		{
-			cancelAnimationFrame(this.#frameId);
-			this.#frameId = null;
+			clearTimeout(this.#insertTimerId);
+			this.#insertTimerId = null;
 		}
 
 		if (this.#timerId !== null)

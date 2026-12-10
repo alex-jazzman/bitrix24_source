@@ -46,6 +46,7 @@ $MESS["CAT_DOC_PRODUCT_XML_ID"] = "External ID";
 $MESS["CAT_DOC_RESPONSIBLE_ID"] = "Responsible person";
 $MESS["CAT_DOC_RESPONSIBLE_ID_BTN_TITLE"] = "Select";
 $MESS["CAT_DOC_RESPONSIBLE_ID_BTN_VALUE"] = "...";
+$MESS['CAT_DOC_ROW_ACCESS_DENIED'] = 'Insufficient permissions';
 $MESS["CAT_DOC_SAVE"] = "Save";
 $MESS["CAT_DOC_SITE_ID"] = "Website";
 $MESS["CAT_DOC_STATUS"] = "Status";

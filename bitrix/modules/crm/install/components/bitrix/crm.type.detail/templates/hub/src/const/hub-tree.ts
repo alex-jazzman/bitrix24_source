@@ -8,6 +8,7 @@ export const HubTreeSectionId = Object.freeze({
 	// above every section, including the two the recomposition does not touch.
 	Passport: 'passport',
 	Card: 'card',
+	StartCatalog: 'start-catalog',
 	Process: 'process',
 	Automation: 'automation',
 	Products: 'products',
@@ -51,6 +52,13 @@ export const HUB_TREE_SECTION_BY_RECORD: Record<string, string> = {
 	'sp-set-open-permissions': HubTreeSectionId.Process,
 	'sp-recyclebin': HubTreeSectionId.Process,
 
+	// The CRM form of the smart process is a menu item of its own, the same one the settings of
+	// .default carry: both switches read the single binding under them, so they only make sense
+	// together and no longer belong to the movement of the process.
+	'sp-start-catalog': HubTreeSectionId.StartCatalog,
+	'sp-start-catalog-form': HubTreeSectionId.StartCatalog,
+	'sp-create-by-form': HubTreeSectionId.StartCatalog,
+
 	'sp-automation': HubTreeSectionId.Automation,
 	'sp-biz-proc': HubTreeSectionId.Automation,
 	// Not a field of the card: the process creates copies of an item on a schedule. That is a robot,
@@ -58,12 +66,14 @@ export const HUB_TREE_SECTION_BY_RECORD: Record<string, string> = {
 	'sp-recurring': HubTreeSectionId.Automation,
 };
 
-// Menu of the recomposed tree: four sections in scope plus the two left alone. Order and labels come
-// from the Figma of the wizard, mirrored in template.php — "Связи" sit third and "Автоматизация"
-// fifth, which is NOT the order D-26 shipped. "Связи по порталу" carries its own phrase code so the
-// legacy tree keeps saying "Связи".
+// Menu of the recomposed tree: five sections in scope plus the two left alone. Order and labels come
+// from the Figma of the wizard, mirrored in template.php — "Связи" come after "Товары и документы"
+// and "Автоматизация" last of the five, which is NOT the order D-26 shipped. "CRM-форма" sits right
+// after the card, where the settings of .default put its menu item. "Связи по порталу" carries its
+// own phrase code so the legacy tree keeps saying "Связи".
 export const HUB_TREE_SECTIONS: HubSectionDescriptor[] = [
 	{ id: HubTreeSectionId.Card, title: 'CRM_TYPE_DETAIL_HUB_SECTION_CARD', hideTitle: true },
+	{ id: HubTreeSectionId.StartCatalog, title: 'CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG', hideTitle: true },
 	{ id: HubTreeSectionId.Process, title: 'CRM_TYPE_DETAIL_HUB_SECTION_PROCESS', hideTitle: true },
 	{ id: HubTreeSectionId.Relations, title: 'CRM_TYPE_DETAIL_HUB_SECTION_RELATIONS_V2', hideTitle: true },
 	{ id: HubTreeSectionId.Products, title: 'CRM_TYPE_DETAIL_HUB_SECTION_PRODUCTS', hideTitle: true },
@@ -80,6 +90,9 @@ export const HUB_TREE_SECTION_BY_TAB: Record<string, string> = {
 	'custom-section': HubTreeSectionId.Card,
 	relation: HubTreeSectionId.Relations,
 	'user-fields': HubTreeSectionId.Relations,
+	// The tab .default opens for the same settings; without it the address ?activeTabId=start-catalog
+	// would fall back to the first section of the menu.
+	'start-catalog': HubTreeSectionId.StartCatalog,
 };
 
 export const HUB_TREE_DEFAULT_SECTION_ID: string = HubTreeSectionId.Card;

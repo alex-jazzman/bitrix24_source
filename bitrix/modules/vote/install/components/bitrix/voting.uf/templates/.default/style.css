@@ -543,12 +543,12 @@ input.bx-vote-checkbox[type=checkbox]:checked ~ .bx-vote-body {
 	max-height: none;
 }
 @-webkit-keyframes expand-vote {
-	0%   { max-height: 288px; }
+	from { max-height: 288px; }
 	99%   { max-height: 700px; }
 	100% { max-height: none; }
 }
 @keyframes expand-vote {
-	0%   { max-height: 288px; }
+	from { max-height: 288px; }
 	99%   { max-height: 700px; }
 	100% { max-height: none; }
 }

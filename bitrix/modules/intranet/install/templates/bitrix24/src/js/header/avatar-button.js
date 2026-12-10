@@ -15,6 +15,7 @@ type AvatarButtonOptions = {
 	signDocumentsCounter: number,
 	signDocumentsPullEventName: string,
 	verifyPhoneCounter: boolean,
+	hasLostDevice: boolean,
 	verifyPhonePullEventName: string,
 	workTimeAvailable: boolean,
 	workTimeState: string,
@@ -152,6 +153,12 @@ export class AvatarButton
 			if (this.#cache.has('counter'))
 			{
 				this.#getCounter().update(this.#calculateCounterValue());
+				Dom.attr(
+					this.#getCounter().render(),
+					'data-testid',
+					this.#options.verifyPhoneCounter || this.#options.hasLostDevice
+						? 'avatar-button-security-warning' : null,
+				);
 			}
 			else
 			{
@@ -282,19 +289,27 @@ export class AvatarButton
 	static #getCounter(): Counter
 	{
 		return this.#cache.remember('counter', () => {
-			return new Counter({
+			const counter = new Counter({
 				color: Counter.Color.DANGER,
 				size: Counter.Size.MEDIUM,
 				value: this.#calculateCounterValue(),
 				useAirDesign: true,
 				style: CounterStyle.FILLED_ALERT,
 			});
+			if (this.#options.verifyPhoneCounter || this.#options.hasLostDevice)
+			{
+				Dom.attr(counter.render(), 'data-testid', 'avatar-button-security-warning');
+			}
+
+			return counter;
 		});
 	}
 
 	static #calculateCounterValue(): number
 	{
-		return this.#options.signDocumentsCounter + (this.#options.verifyPhoneCounter ? 1 : 0);
+		const hasSecurityWarning = this.#options.verifyPhoneCounter || this.#options.hasLostDevice;
+
+		return this.#options.signDocumentsCounter + (hasSecurityWarning ? 1 : 0);
 	}
 
 	static #getWorkTimeState(): WorkTimeStateIcon

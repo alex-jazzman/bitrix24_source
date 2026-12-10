@@ -1,8 +1,12 @@
-import { Dom } from 'main.core';
+import { Dom, Event, Tag, Text } from 'main.core';
+import { Hint } from 'ui.hint';
 import { Text as TypographyText } from 'ui.system.typography';
 
 import { type AgentInfoFieldType } from '../types';
+import { createAgentNameNode } from './agent-name-control';
 import { BaseField } from './base-field';
+
+const descriptionHint = Hint.createInstance();
 
 export class AgentInfoField extends BaseField
 {
@@ -11,30 +15,44 @@ export class AgentInfoField extends BaseField
 		const agentName = params.name ?? '';
 		const agentDescription = params.description ?? '';
 
-		const nameNode = this.createAgentNameNode(agentName);
+		const nameNode = createAgentNameNode(agentName);
+		const nameContainer = Tag.render`<div class="bizproc-ai-agents-grid-agent-name-container"></div>`;
+		Dom.append(nameNode, nameContainer);
 
-		Dom.attr(nameNode, 'data-test-id', 'bizproc-ai-agents-grid-agent-title');
-		Dom.attr(nameNode, 'title', agentName);
+		if (agentDescription !== '')
+		{
+			this.appendDescriptionHint(nameContainer, agentDescription);
+		}
 
 		const descriptionNode = this.createAgentDescriptionNode(agentDescription);
 
 		Dom.attr(descriptionNode, 'title', agentDescription);
 
-		this.appendToFieldNode(nameNode);
+		this.appendToFieldNode(nameContainer);
 		this.appendToFieldNode(descriptionNode);
 	}
 
-	createAgentNameNode(agentName: string): HTMLElement
+	appendDescriptionHint(nameContainer: HTMLElement, description: string): void
 	{
-		return TypographyText.render(
-			agentName,
+		const hintNode = Tag.render`<button type="button" class="bizproc-ai-agents-grid-agent-description-hint" data-hint-outline></button>`;
+		const encodedDescription = Text.encode(description).replaceAll(/\r?\n/g, '<br>');
+
+		Dom.attr(hintNode, 'aria-label', description);
+		Dom.attr(hintNode, 'data-hint', description);
+		Dom.attr(hintNode, 'data-test-id', 'bizproc-ai-agents-grid-agent-description-hint');
+
+		descriptionHint.initNode(hintNode);
+
+		Event.bind(hintNode, 'focus', () => descriptionHint.show(hintNode, encodedDescription, false, true));
+		Event.bind(hintNode, 'blur', () => descriptionHint.hide());
+		Event.bind(hintNode, 'keydown', (event) => {
+			if (event.key === 'Escape')
 			{
-				size: 'md',
-				accent: true,
-				tag: 'div',
-				className: 'bizproc-ai-agents-grid-agent-name bizproc-ai-agents-one-line-height',
-			},
-		);
+				descriptionHint.hide();
+			}
+		});
+
+		Dom.append(hintNode, nameContainer);
 	}
 
 	createAgentDescriptionNode(agentDescription: string): HTMLElement

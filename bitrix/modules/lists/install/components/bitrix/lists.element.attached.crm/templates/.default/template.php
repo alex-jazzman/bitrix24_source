@@ -25,17 +25,17 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 <script>
 	BX.ready(function() {
-		BX.Lists['<?=$arResult['JS_OBJECT']?>'] = new BX.Lists.ListsElementAttachedCrm({
-			randomString: '<?=$arResult['RAND_STRING']?>',
-			jsObject: '<?=$arResult['JS_OBJECT']?>',
-			entityId: '<?=$arResult['ENTITY_ID']?>',
-			entityType: '<?=$arResult['ENTITY_TYPE']?>',
-			singleMode: '<?=$arResult['SINGLE_MODE']?>',
-			iblockId: '<?=$arResult['IBLOCK_ID']?>',
-			gridPrefixId: '<?=$arResult['GRID_PREFIX_ID']?>',
+		BX.Lists['<?=CUtil::JSEscape((string)$arResult['JS_OBJECT'])?>'] = new BX.Lists.ListsElementAttachedCrm({
+			randomString: '<?=CUtil::JSEscape((string)$arResult['RAND_STRING'])?>',
+			jsObject: '<?=CUtil::JSEscape((string)$arResult['JS_OBJECT'])?>',
+			entityId: '<?=(int)$arResult['ENTITY_ID']?>',
+			entityType: '<?=(int)$arResult['ENTITY_TYPE']?>',
+			singleMode: '<?=CUtil::JSEscape((string)$arResult['SINGLE_MODE'])?>',
+			iblockId: '<?=(int)$arResult['IBLOCK_ID']?>',
+			gridPrefixId: '<?=CUtil::JSEscape((string)$arResult['GRID_PREFIX_ID'])?>',
 			listElementTemplateUrl: <?=\Bitrix\Main\Web\Json::encode($arResult['LIST_ELEMENT_TEMPLATE_URL'])?>,
 			fieldsForSetValue: <?=\Bitrix\Main\Web\Json::encode($arResult['FIELDS_FOR_SET_VALUE'])?>,
-			backEndUrl: '<?=$componentPath.'/lazyload.ajax.php?&site='.SITE_ID.'&'.bitrix_sessid_get().''?>'
+			backEndUrl: '<?=CUtil::JSEscape($componentPath.'/lazyload.ajax.php?&site='.SITE_ID.'&'.bitrix_sessid_get())?>'
 		});
 		BX.message({
 			LEACT_DELETE_POPUP_TITLE: '<?=GetMessageJS("LEACT_DELETE_POPUP_TITLE")?>',

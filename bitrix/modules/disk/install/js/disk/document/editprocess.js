@@ -166,7 +166,10 @@
 			var data = this.getSliderData();
 			data.documentEditor = true;
 
-			var success = BX.SidePanel.Instance.open(BX.util.add_url_param('/bitrix/services/main/ajax.php', this.getSliderQueryParameters()), {
+			const { sessid, ...queryParameters } = this.getSliderQueryParameters();
+			const url = BX.util.add_url_param('/bitrix/services/main/ajax.php', queryParameters);
+			var success = BX.SidePanel.Instance.open(url, {
+				...(this.isCreate ? { requestMethod: 'post', requestParams: { sessid } } : {}),
 				width: '100%',
 				customLeftBoundary: 30,
 				cacheable: false,

@@ -1,4 +1,5 @@
 <?
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Uri;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
@@ -6,6 +7,12 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 \Bitrix\Main\UI\Extension::load("ui.icons.b24");
+
+$displayName = $data['FORMATTED_NAME'] ?? '';
+if (mb_strlen($displayName, 'UTF-8') > 30)
+{
+	$displayName = mb_substr($displayName, 0, 30, 'UTF-8') . '…';
+}
 ?>
 
 <div class="timeman-grid-user">
@@ -23,19 +30,24 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	<div class="timeman-grid-user-info">
 		<a href="<?= $data['USER_PROFILE_PATH'] ?>"
 				target="_blank"
+				title="<?= htmlspecialcharsbx($data['FORMATTED_NAME']) ?>"
 				class="timeman-grid-user-name">
-			<?= htmlspecialcharsbx($data['FORMATTED_NAME']) ?: '' ?>
+			<?= htmlspecialcharsbx($displayName) ?: '' ?>
 		</a>
 		<span class="timeman-grid-user-company">
 			<?= htmlspecialcharsbx($data['WORK_POSITION']) ?: '' ?>
 		</span>
 	</div>
 	<? if ($arResult['canReadSettings'] && $arResult['showUserWorktimeSettings']): ?>
-		<span class="timeman-grid-settings-icon timeman-grid-settings-icon-time"
+		<button type="button" class="timeman-grid-settings-icon timeman-grid-settings-icon-time"
+				aria-label="<?= htmlspecialcharsbx(Loc::getMessage(
+					'TM_WORKTIME_GRID_EMPLOYEE_SETTINGS_OPEN_ARIA',
+					['#USER_NAME#' => $data['FORMATTED_NAME']]
+				)) ?>"
 				data-role="timeman-settings-toggle"
 				data-entity-code="<?php echo \Bitrix\Timeman\Helper\EntityCodesHelper::buildUserCode($data['USER_ID']); ?>"
 				data-id="<?php echo htmlspecialcharsbx($data['USER_ID']); ?>"
-				data-type="user"></span>
+				data-type="user"></button>
 	<? endif; ?>
 	<? if ($data['SHOW_DELETE_USER_BTN']): ?>
 		<span class="timeman-grid-user-delete"

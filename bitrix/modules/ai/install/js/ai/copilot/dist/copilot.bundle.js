@@ -1203,15 +1203,32 @@ this.BX = this.BX || {};
 			this.#rawResult = '';
 			return this.#container;
 		}
-		addResult(result, resultPreview) {
+		addResult(result, resultPreview, responseFormat = 'default') {
 			this.#rawResult = result;
-			this.#contentContainer.innerHTML += resultPreview ?? result;
-			this.#container.classList.toggle('--has-content', this.#contentContainer.hasChildNodes());
+			const preview = resultPreview ?? result;
+			if (responseFormat === 'html') {
+				this.#contentContainer.insertAdjacentHTML('beforeend', preview);
+			} else {
+				const lines = String(preview).split(/\r\n|\r|\n/);
+				lines.forEach((line, index) => {
+					if (index > 0) {
+						this.#contentContainer.append(this.#contentContainer.ownerDocument.createElement('br'));
+					}
+					if (line !== '') {
+						this.#contentContainer.append(this.#contentContainer.ownerDocument.createTextNode(line));
+					}
+				});
+			}
+			if (this.#contentContainer.hasChildNodes()) {
+				main_core.Dom.addClass(this.#container, '--has-content');
+			} else {
+				main_core.Dom.removeClass(this.#container, '--has-content');
+			}
 		}
 		clearResult() {
 			this.#rawResult = '';
 			this.#contentContainer.innerHTML = '';
-			this.#container.classList.remove('--has-content');
+			main_core.Dom.removeClass(this.#container, '--has-content');
 		}
 		getResult() {
 			return this.#rawResult;
@@ -8282,6 +8299,7 @@ this.BX = this.BX || {};
 			return this.#container?.root;
 		}
 		clear() {
+			this.#isLoading = false;
 			this.#setTextareaValue('', false);
 			this.#voiceButton?.enable();
 		}
@@ -8771,10 +8789,21 @@ this.BX = this.BX || {};
 		IMAGE: 'image',
 		TEXT_AND_IMAGE: 'text-and-image'
 	});
+	/**
+	 * Events of Copilot (namespace AI.Copilot). Event data:
+	 * - TEXT_SAVE, TEXT_PLACE_BELOW: { result: string, code: string } (result text and the last command code);
+	 * - TEXT_COMPLETION_RESULT: { result: string }, only when the result is not shown inside Copilot:
+	 *   Copilot is not readonly and showResultInCopilot is not true (if it is undefined, only without selectedText);
+	 *   the legacy 'aiResult' event is emitted along with it;
+	 * - IMAGE_SAVE, IMAGE_COMPLETION_RESULT: { imageUrl: ?string };
+	 * - SHOW: emitted right after the popup is shown, before the text or image controller starts;
+	 * - the rest carry no data.
+	 */
 	const CopilotEvents = {
 		START_INIT: 'start-init',
 		FINISH_INIT: 'finish-init',
 		FAILED_INIT: 'failed-init',
+		SHOW: 'show',
 		HIDE: 'hide',
 		IMAGE_SAVE: 'save-image',
 		TEXT_SAVE: 'save',
@@ -8866,7 +8895,8 @@ this.BX = this.BX || {};
 				contextId: options.contextId,
 				moduleId: options.moduleId,
 				contextParameters: options.contextParameters,
-				extraMarkers: options.extraMarkers
+				extraMarkers: options.extraMarkers,
+				feature: options.feature
 			});
 			this.#inputField = new CopilotInput({
 				readonly: options.readonly === true
@@ -8940,6 +8970,7 @@ this.BX = this.BX || {};
 				bindElement: options.bindElement
 			});
 			this.#copilotPopup.show();
+			this.emit(CopilotEvents.SHOW);
 			if (this.#useText) {
 				this.#copilotTextController?.setCopilotContainer(this.#container);
 				this.#copilotTextController?.start();
@@ -9055,6 +9086,7 @@ this.BX = this.BX || {};
 						this.#copilotTextController?.finish();
 						this.#copilotImageController?.finish();
 						this.#inputField.stopRecording();
+						this.#inputField.clear();
 						this.#getBaasPopup()?.close();
 						this.emit(CopilotEvents.HIDE);
 						main_core.Event.unbind(window, 'resize', this.#windowResizeHandler);
@@ -9072,6 +9104,11 @@ this.BX = this.BX || {};
 			this.#engine.setModuleId(initEngineOptions.moduleId).setContextId(initEngineOptions.contextId).setContextParameters(initEngineOptions.contextParameters).setParameters({
 				promptCategory: initEngineOptions.category
 			});
+
+			// ai.engine loaded before the feature code was introduced has no setter
+			if (main_core.Type.isFunction(this.#engine.setFeatureCode)) {
+				this.#engine.setFeatureCode(initEngineOptions.feature);
+			}
 			this.setExtraMarkers(initEngineOptions.extraMarkers);
 		}
 		async #initCopilotImageController() {
@@ -9820,7 +9857,8 @@ this.BX = this.BX || {};
 				moduleId: options.moduleId,
 				contextId: options.contextId,
 				category: options.category,
-				contextParameters: options.contextParameters
+				contextParameters: options.contextParameters,
+				feature: options.feature
 			};
 		}
 		async init() {
@@ -9999,7 +10037,8 @@ this.BX = this.BX || {};
 				moduleId: initEngineOptions.moduleId,
 				contextParameters: initEngineOptions.contextParameters,
 				contextId: initEngineOptions.contextId,
-				category: initEngineOptions.category
+				category: initEngineOptions.category,
+				feature: initEngineOptions.feature
 			});
 			this.#copilotTextControllerEngine.setContext(this.#selectedText || this.#context);
 			await this.#copilotTextControllerEngine.init();

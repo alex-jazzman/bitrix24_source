@@ -82,6 +82,7 @@ jn.define('im/messenger/const/message', (require, exports, module) => {
 		convertToCollab: 'ConvertToCollabMessage',
 		aiAssistant: 'AiAssistantMessage',
 		planLimits: 'PlanLimitsMessage',
+		uploadLimitError: 'UploadLimitErrorMessage',
 		aiBizprocMessage: 'AiBizprocMessage',
 		blockMessage: 'BlockMessage',
 	});

@@ -1,0 +1,419 @@
+{
+	"FORMAT": 1,
+	"SORT": 400,
+	"NAME": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_NAME###",
+	"DESCRIPTION": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_DESCRIPTION###",
+	"NODES": [
+		{
+			"Name": "A1404_1001_1001_1001",
+			"Type": "ImBotNewMessageTrigger",
+			"Activated": "Y",
+			"Properties": {
+				"BotId": null,
+				"BotCode": "{=Workflow:TemplateId}",
+				"SenderIds": [
+					"{=Constant:SetupTemplateActivity_StkBotUser}"
+				],
+				"Title": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_TITLE_NEW_MESSAGE###"
+			},
+			"Document": null,
+			"Node": {
+				"id": "A1404_1001_1001_1001",
+				"type": "trigger",
+				"position": {
+					"x": 100,
+					"y": 200
+				},
+				"dimensions": {
+					"width": 200,
+					"height": 48
+				},
+				"ports": [
+					{
+						"id": "o0",
+						"type": "output"
+					}
+				],
+				"node": {
+					"type": "trigger",
+					"title": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_TITLE_NEW_MESSAGE###",
+					"colorIndex": 2,
+					"frameColorName": null,
+					"frameTextAlign": null,
+					"frameSeparatorPosition": null,
+					"icon": "MESSAGE"
+				}
+			}
+		},
+		{
+			"Name": "A1404_1001_1001_1002",
+			"Type": "AiAssistantAgentComplexActivity",
+			"Activated": "Y",
+			"Properties": {
+				"EditorComment": "",
+				"Rules": {
+					"i0": {
+						"portId": "i0",
+						"ruleCards": [
+							{
+								"id": "A1404_1001_1001_8001",
+								"constructions": [
+									{
+										"id": "A1404_1001_1001_8002",
+										"type": "action",
+										"expression": {
+											"actionId": "AiAssistantAgentActivity",
+											"rawActivityData": null,
+											"activityData": {
+												"Name": "A1404_1001_1001_1003",
+												"Type": "AiAssistantAgentActivity",
+												"Activated": "Y",
+												"Properties": {
+													"mcpUser": "{=A1404_1001_1001_1001:SenderId}",
+													"query": "{=A1404_1001_1001_1001:Message}",
+													"systemPrompt": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_SYSTEM_PROMPT###",
+													"returnType": "json",
+													"jsonSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"chatAnswer\": {\n      \"type\": \"string\",\n      \"description\": \"Human readable answer\"\n    }\n  },\n  \"required\": [\n    \"chatAnswer\"\n  ]\n}",
+													"jsonPath": {
+														"chatAnswer": {
+															"Id": "chatAnswer",
+															"Type": "json",
+															"BaseType": "string",
+															"Name": "JSON:chatAnswer",
+															"Description": null,
+															"Multiple": false,
+															"Required": false,
+															"Options": null,
+															"Settings": null,
+															"Default": null
+														}
+													},
+													"usePseudonymizer": "Y",
+													"Title": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_TITLE_AGENT###",
+													"EditorComment": "",
+													"auxPort": "a0"
+												},
+												"ReturnProperties": [
+													{
+														"Id": "aiResult",
+														"Type": "string",
+														"BaseType": null,
+														"Name": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_RETURN_AI_RESULT###",
+														"Description": null,
+														"Multiple": false,
+														"Required": false,
+														"Options": null,
+														"Settings": null,
+														"Default": null
+													},
+													{
+														"Id": "errorMessage",
+														"Type": "string",
+														"BaseType": null,
+														"Name": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_RETURN_ERROR_MESSAGE###",
+														"Description": null,
+														"Multiple": false,
+														"Required": false,
+														"Options": null,
+														"Settings": null,
+														"Default": null
+													},
+													{
+														"Id": "toolsUsed",
+														"Type": "bool",
+														"BaseType": null,
+														"Name": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_RETURN_TOOLS_USED###",
+														"Description": null,
+														"Multiple": false,
+														"Required": false,
+														"Options": null,
+														"Settings": null,
+														"Default": null
+													},
+													{
+														"Id": "sources",
+														"Type": "string",
+														"BaseType": null,
+														"Name": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_RETURN_SOURCES###",
+														"Description": null,
+														"Multiple": false,
+														"Required": false,
+														"Options": null,
+														"Settings": null,
+														"Default": null
+													}
+												],
+												"Document": null
+											},
+											"document": null,
+											"auxPortId": "a0",
+											"auxPortTitle": "T1"
+										}
+									},
+									{
+										"id": "A1404_1001_1001_8003",
+										"type": "output",
+										"expression": {
+											"portId": "o1",
+											"title": "E1"
+										}
+									}
+								],
+								"isFilled": true
+							}
+						]
+					}
+				},
+				"InputNames": [
+					"A1404_1001_1001_1003:i0"
+				],
+				"OutputNames": {
+					"A1404_1001_1001_1003:o0": 1
+				},
+				"Links": [],
+				"Title": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_TITLE_AGENT###"
+			},
+			"Document": null,
+			"Node": {
+				"id": "A1404_1001_1001_1002",
+				"type": "complex",
+				"position": {
+					"x": 500,
+					"y": 200
+				},
+				"dimensions": {
+					"width": 260,
+					"height": 291
+				},
+				"ports": [
+					{
+						"id": "i0",
+						"title": "G1",
+						"type": "input",
+						"isActive": true
+					},
+					{
+						"id": "o1",
+						"title": "E1",
+						"type": "output",
+						"isActive": true
+					},
+					{
+						"id": "a0",
+						"title": "T1",
+						"type": "aux",
+						"isActive": true
+					}
+				],
+				"node": {
+					"type": "complex",
+					"title": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_TITLE_AGENT###",
+					"colorIndex": 0,
+					"frameColorName": null,
+					"frameTextAlign": null,
+					"frameSeparatorPosition": null,
+					"icon": "AI_ROBOT"
+				}
+			},
+			"Children": [
+				{
+					"Name": "A1404_1001_1001_1003",
+					"Type": "AiAssistantAgentActivity",
+					"Activated": "Y",
+					"Properties": {
+						"mcpUser": "{=A1404_1001_1001_1001:SenderId}",
+						"query": "{=A1404_1001_1001_1001:Message}",
+						"systemPrompt": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_SYSTEM_PROMPT###",
+						"returnType": "json",
+						"jsonSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"chatAnswer\": {\n      \"type\": \"string\",\n      \"description\": \"Human readable answer\"\n    }\n  },\n  \"required\": [\n    \"chatAnswer\"\n  ]\n}",
+						"jsonPath": {
+							"chatAnswer": {
+								"Id": "chatAnswer",
+								"Type": "json",
+								"BaseType": "string",
+								"Name": "JSON:chatAnswer",
+								"Description": null,
+								"Multiple": false,
+								"Required": false,
+								"Options": null,
+								"Settings": null,
+								"Default": null
+							}
+						},
+						"usePseudonymizer": "Y",
+						"Title": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_TITLE_AGENT###",
+						"EditorComment": "",
+						"auxPort": "a0"
+					},
+					"ReturnProperties": [
+						{
+							"Id": "aiResult",
+							"Type": "string",
+							"BaseType": null,
+							"Name": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_RETURN_AI_RESULT###",
+							"Description": null,
+							"Multiple": false,
+							"Required": false,
+							"Options": null,
+							"Settings": null,
+							"Default": null
+						},
+						{
+							"Id": "errorMessage",
+							"Type": "string",
+							"BaseType": null,
+							"Name": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_RETURN_ERROR_MESSAGE###",
+							"Description": null,
+							"Multiple": false,
+							"Required": false,
+							"Options": null,
+							"Settings": null,
+							"Default": null
+						},
+						{
+							"Id": "toolsUsed",
+							"Type": "bool",
+							"BaseType": null,
+							"Name": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_RETURN_TOOLS_USED###",
+							"Description": null,
+							"Multiple": false,
+							"Required": false,
+							"Options": null,
+							"Settings": null,
+							"Default": null
+						},
+						{
+							"Id": "sources",
+							"Type": "string",
+							"BaseType": null,
+							"Name": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_RETURN_SOURCES###",
+							"Description": null,
+							"Multiple": false,
+							"Required": false,
+							"Options": null,
+							"Settings": null,
+							"Default": null
+						}
+					],
+					"Document": null
+				}
+			]
+		},
+		{
+			"Name": "A1404_1001_1001_1004",
+			"Type": "ImBotMessageActivity",
+			"Activated": "Y",
+			"Properties": {
+				"botId": "{=A1404_1001_1001_1001:ActualBotId}",
+				"botCode": "",
+				"recipient": [
+					"{=A1404_1001_1001_1001:SenderId}"
+				],
+				"chatId": "{=A1404_1001_1001_1001:chatId}",
+				"message": "{{=if(strlen({=A1404_1001_1001_1003:chatAnswer}) > 0, {=A1404_1001_1001_1003:chatAnswer}, {=A1404_1001_1001_1003:errorMessage})}}",
+				"asError": "{{=if(strlen({=A1404_1001_1001_1003:aiResult}) > 0, 'N', 'Y')}}",
+				"aiWarning": "Y",
+				"Title": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_TITLE_MESSAGE###"
+			},
+			"Document": null,
+			"Node": {
+				"id": "A1404_1001_1001_1004",
+				"type": "simple",
+				"position": {
+					"x": 900,
+					"y": 200
+				},
+				"dimensions": {
+					"width": 200,
+					"height": 48
+				},
+				"ports": [
+					{
+						"id": "i0",
+						"type": "input"
+					},
+					{
+						"id": "o0",
+						"type": "output"
+					}
+				],
+				"node": {
+					"type": "simple",
+					"title": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_TITLE_MESSAGE###",
+					"colorIndex": 2,
+					"frameColorName": null,
+					"frameTextAlign": null,
+					"frameSeparatorPosition": null,
+					"icon": "GO_TO_MESSAGE"
+				}
+			}
+		},
+		{
+			"Name": "A1404_1001_1001_1005",
+			"Type": "RagKnowledgeBaseNode",
+			"Activated": "Y",
+			"Properties": {
+				"Rag": "",
+				"Title": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_TITLE_RAG###"
+			},
+			"Document": null,
+			"Node": {
+				"id": "A1404_1001_1001_1005",
+				"type": "tool",
+				"position": {
+					"x": 500,
+					"y": 600
+				},
+				"dimensions": {
+					"width": null,
+					"height": null
+				},
+				"ports": [
+					{
+						"id": "t0",
+						"title": "",
+						"type": "topAux",
+						"isActive": true
+					}
+				],
+				"node": {
+					"type": "tool",
+					"title": "###BIZPROC_STOCK_FRAGMENT_KNOWLEDGE_REPLY_TITLE_RAG###",
+					"colorIndex": 0,
+					"frameColorName": null,
+					"frameTextAlign": null,
+					"frameSeparatorPosition": null,
+					"icon": "DATABASE"
+				}
+			}
+		}
+	],
+	"LINKS": [
+		[
+			"A1404_1001_1001_1001:o0",
+			"A1404_1001_1001_1002:i0"
+		],
+		[
+			"A1404_1001_1001_1002:o1",
+			"A1404_1001_1001_1004:i0"
+		],
+		[
+			"A1404_1001_1001_1002:a0",
+			"A1404_1001_1001_1005:t0"
+		]
+	],
+	"REVIEW": [
+		{
+			"NODE": "A1404_1001_1001_1001",
+			"HINT": "bot_not_configured",
+			"WHEN": "scheme_lacks_node",
+			"NODE_TYPE": "ImBotCreateBotActivity"
+		},
+		{
+			"NODE": "A1404_1001_1001_1005",
+			"HINT": "knowledge_base_not_selected",
+			"WHEN": "property_empty",
+			"PROPERTY": "Rag"
+		}
+	]
+}

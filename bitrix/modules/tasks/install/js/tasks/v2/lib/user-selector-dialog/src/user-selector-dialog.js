@@ -161,14 +161,20 @@ export const usersDialog = new class
 					},
 					onClose: (): void => {
 						this.#fillStore();
+
 						const items = dialog.getSelectedItems();
 						const ids = items.map((item: Item) => item.getId());
 
-						this.#onClose?.(ids, items);
+						this.#onClose?.(dialog.isLoaded() ? ids : this.#keepParticipantsNeverShown(ids), items);
 					},
 				},
 			},
 		});
+	}
+
+	#keepParticipantsNeverShown(selectedIds: number[]): number[]
+	{
+		return [...new Set([...this.#ids, ...selectedIds])];
 	}
 
 	#fillDialog(ids: number[]): void

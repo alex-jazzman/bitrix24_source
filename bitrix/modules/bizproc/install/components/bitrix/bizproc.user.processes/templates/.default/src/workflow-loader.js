@@ -53,9 +53,24 @@ export type WorkflowData = {
 
 export class WorkflowLoader
 {
-	loadWorkflows(ids: WorkflowId[]): Promise<LoadWorkflowsResponseData, Array<{ message: string }>>
+	/**
+	 * @param taskIds The tasks the rows of those processes stand for. A list opened for a set of tasks
+	 *   draws a row around the task of the set, and the parameters it was opened with do not reach an
+	 *   action - so a row redrawn after a push says for itself which task it stands for, instead of
+	 *   falling back to the one its list leads with.
+	 */
+	loadWorkflows(
+		ids: WorkflowId[],
+		taskIds: Array<number> = [],
+	): Promise<LoadWorkflowsResponseData, Array<{ message: string }>>
 	{
-		return this.#runComponentAction('loadWorkflows', { ids });
+		return this.#runComponentAction('loadWorkflows', { ids, taskIds });
+	}
+
+	/** The counters of the person as a whole: what waits for them across every process they have. */
+	loadCounters(): Promise<Object, Array<{ message: string }>>
+	{
+		return this.#runComponentAction('loadCounters');
 	}
 
 	#runComponentAction(action: string, data: Object = {}): Promise

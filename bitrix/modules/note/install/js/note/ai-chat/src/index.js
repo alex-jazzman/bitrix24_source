@@ -2,7 +2,7 @@ import './style.css';
 
 export { NoteAiChatPanelComponent } from './ai-chat-panel';
 export {
-	buildCreateDialogConfig,
+	buildCreateDialogFields,
 	buildDialogId,
 	createCopilotDialog,
 	COPILOT_CHAT_TYPE,

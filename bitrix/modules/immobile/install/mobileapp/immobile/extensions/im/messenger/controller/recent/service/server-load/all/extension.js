@@ -4,9 +4,10 @@
 jn.define('im/messenger/controller/recent/service/server-load/all', (require, exports, module) => {
 	const { Type } = require('type');
 	const { PerfPoint } = require('debug/prism');
-	const { ROOT_PARENT_CHAT_ID } = require('im/messenger/const');
+	const { RecentTab, ROOT_PARENT_CHAT_ID } = require('im/messenger/const');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const FolderServerLoadService = require('im/messenger/controller/recent/service/server-load/folder');
+	const { ServerLoadUtils } = require('im/messenger/controller/recent/service/server-load/lib/utils');
 
 	/**
 	 * @implements {IServerLoadService}
@@ -89,6 +90,148 @@ jn.define('im/messenger/controller/recent/service/server-load/all', (require, ex
 		}
 
 		/**
+		 * The list of the tab is the union of the buckets of the sections the folder is built from.
+		 *
+		 * @protected
+		 * @override
+		 * @return {string[]}
+		 */
+		getVisibleRowIds()
+		{
+			const sections = this.store.getters['folderModel/getSourceSections'](this.folderId);
+
+			return [...this.store.getters['recentModel/getRootUnionIdCollection']([...sections])];
+		}
+
+		/**
+		 * The short form of the page is read by the row and not by the fragment. A row with a chat of
+		 * its own is a row the client already has, and only its identifier is taken: the short row
+		 * carries no message, and writing it would wipe the preview of the last message. A row
+		 * without a chat is an acquaintance and is applied whole, the way the chats tab applies its
+		 * acquaintance section.
+		 *
+		 * The membership of every row of the page is written the way the full path writes it, into
+		 * the buckets and into the local base: the list of the tab is the union of the buckets, and a
+		 * row that lost its binding is repaired here or nowhere. No set is replaced - the buckets are
+		 * shared with the member tabs, which the page of this folder does not represent.
+		 *
+		 * The window moves last: it renders the rows it reaches through the union, and before the
+		 * membership is written the row is not in the union yet. The general pin flag of the known rows
+		 * is written before this, by the base loader, the same way for every folder.
+		 *
+		 * @override
+		 * @param {object} shapeData
+		 * @param {FilterId} requestedMode
+		 * @return {Promise<void>}
+		 */
+		async applyShapePage(shapeData, requestedMode)
+		{
+			const rows = Type.isArray(shapeData?.items) ? shapeData.items : [];
+			if (!Type.isArrayFilled(rows))
+			{
+				return;
+			}
+
+			const acquaintanceRows = rows.filter((recentItem) => ServerLoadUtils.isRowWithoutChat(recentItem));
+			await this.#applyAcquaintanceRows(acquaintanceRows, shapeData.users);
+
+			const items = this.#buildMembershipItems(rows, shapeData);
+			if (Type.isArrayFilled(items))
+			{
+				await this.store.dispatch('recentModel/setSectionMembership', { items });
+
+				const recentRepository = serviceLocator.get('core').getRepository().recent;
+				await Promise.all(items.map((item) => recentRepository.setSections(item.dialogId, item.sections)));
+			}
+
+			this.recentLocator.get('vuex')?.addLoadedPage(
+				rows.map((recentItem) => this.#getRowId(recentItem)),
+				requestedMode,
+			);
+		}
+
+		/**
+		 * Only the profiles of the acquaintances are written: the profiles of the short form are short,
+		 * and a profile the client already holds in full must not be cut down to them.
+		 *
+		 * @param {Array<object>} rows
+		 * @param {?Array<object>} users
+		 * @return {Promise<void>}
+		 */
+		async #applyAcquaintanceRows(rows, users)
+		{
+			if (!Type.isArrayFilled(rows))
+			{
+				return;
+			}
+
+			const userIds = new Set(rows.map((recentItem) => Number(recentItem.dialogId)));
+			const modelData = this.prepareDataForModels({
+				recentItems: rows,
+				users: (Type.isArray(users) ? users : []).filter((user) => userIds.has(Number(user.id))),
+			});
+
+			await Promise.all([
+				this.store.dispatch('usersModel/set', modelData.users),
+				this.store.dispatch('dialoguesModel/setCollection', modelData.dialoguesWithoutChat),
+			]);
+
+			await this.store.dispatch('recentModel/setChat', {
+				itemList: modelData.recent,
+				parentChatId: ROOT_PARENT_CHAT_ID,
+			});
+
+			// the acquaintance stream exists only while the folder holds the chats section
+			await serviceLocator.get('core').getRepository().recent.ensureSectionForDialogIds(
+				rows.map((recentItem) => this.#getRowId(recentItem)),
+				RecentTab.chat,
+			);
+		}
+
+		/**
+		 * The short form carries no chats, so the parent of a row is read from the dialogue the client
+		 * already holds for it.
+		 *
+		 * @param {Array<object>} rows
+		 * @param {object} shapeData
+		 * @return {Array<{ dialogId: string, sections: Array<string>, parentChatId: number }>}
+		 */
+		#buildMembershipItems(rows, shapeData)
+		{
+			if (!Type.isArrayFilled(shapeData.recentConfigs))
+			{
+				const errorMsg = 'applyShapePage: recentConfigs are missing';
+				this.logger.error(errorMsg, ServerLoadUtils.describeFragment(shapeData));
+
+				return [];
+			}
+
+			const sectionsByChatId = new Map(
+				shapeData.recentConfigs.map((config) => [Number(config.chatId), config.sections]),
+			);
+
+			return rows
+				.map((recentItem) => {
+					const sections = sectionsByChatId.get(Number(recentItem.chatId) || 0);
+					if (!Type.isArrayFilled(sections))
+					{
+						return null;
+					}
+
+					const dialogId = this.#getRowId(recentItem);
+					const parentChatId = Number(this.store.getters['dialoguesModel/getById'](dialogId)?.parentChatId);
+
+					return {
+						dialogId,
+						sections,
+						parentChatId: parentChatId > 0 ? parentChatId : ROOT_PARENT_CHAT_ID,
+					};
+				})
+				.filter(Boolean)
+			;
+		}
+
+		/**
 		 * Groups the tail items by the sections of their chat. Every section of a chat is seeded,
 		 * not only the ones the "All" folder is built from: the model stays consistent and the
 		 * union getter reads the sections it needs itself.
@@ -156,6 +299,15 @@ jn.define('im/messenger/controller/recent/service/server-load/all', (require, ex
 		#getItemId(item)
 		{
 			return String(item.itemList.id || item.itemList.dialogId);
+		}
+
+		/**
+		 * @param {object} recentItem
+		 * @return {string}
+		 */
+		#getRowId(recentItem)
+		{
+			return String(recentItem.dialogId ?? recentItem.id);
 		}
 	}
 

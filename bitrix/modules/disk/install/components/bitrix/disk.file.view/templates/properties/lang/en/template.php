@@ -98,3 +98,4 @@ $MESS["DISK_FILE_VIEW_VERSION_LABEL_GRID_TOTAL"] = "Total";
 $MESS["DISK_FILE_VIEW_VERSION_RESTORE_BUTTON"] = "Restore";
 $MESS["DISK_FILE_VIEW_VERSION_RESTORE_CONFIRM"] = "Do you want to restore this document version?";
 $MESS["DISK_FILE_VIEW_VERSION_RESTORE_TITLE"] = "Restore version";
+$MESS['DISK_FILE_VIEW_ACTION_DENIED'] = 'Could not perform this action on the file. Make sure you have access to it and try again.';

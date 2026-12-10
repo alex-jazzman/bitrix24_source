@@ -1,3 +1,4 @@
+import { Type } from 'main.core';
 import { post } from '../request';
 
 /**
@@ -10,14 +11,26 @@ export type PlaceholderPersonalSettings = {
 
 export class PlaceholderApi
 {
-	list(clearCache: boolean = false): Promise
+	list(clearCache: boolean = false, uid: string | null = null): Promise
 	{
-		return post('sign.api_v1.b2e.document.placeholder.list', { clearCache });
+		const data: { clearCache: boolean, uid?: string } = { clearCache };
+		if (Type.isStringFilled(uid))
+		{
+			data.uid = uid;
+		}
+
+		return post('sign.api_v1.b2e.document.placeholder.list', data);
 	}
 
-	listByHcmLinkCompanyId(hcmLinkCompanyId: number): Promise<Object>
+	listByHcmLinkCompanyId(hcmLinkCompanyId: number, uid: string | null = null): Promise<Object>
 	{
-		return post('sign.api_v1.b2e.document.placeholder.listByHcmLinkId', { hcmLinkCompanyId });
+		const data: { hcmLinkCompanyId: number, uid?: string } = { hcmLinkCompanyId };
+		if (Type.isStringFilled(uid))
+		{
+			data.uid = uid;
+		}
+
+		return post('sign.api_v1.b2e.document.placeholder.listByHcmLinkId', data);
 	}
 
 	saveLastSelectionBySelectorType(selectorType: string, value: number): Promise<void>

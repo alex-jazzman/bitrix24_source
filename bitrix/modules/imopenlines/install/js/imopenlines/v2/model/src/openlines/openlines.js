@@ -8,6 +8,8 @@ import { CrmModel } from '../crm/crm';
 import { CrmFormModel } from '../crm-form/crm-form';
 import { CurrentSessionModel } from '../current-session/current-session';
 import { QuickReplyModel } from '../quick-reply/quick-reply';
+import { DepartmentModel } from '../department/department';
+import { LineSettingsModel } from '../line-settings/line-settings';
 
 export class OpenLinesModel extends BuilderModel
 {
@@ -27,6 +29,8 @@ export class OpenLinesModel extends BuilderModel
 			crmForm: CrmFormModel,
 			currentSession: CurrentSessionModel,
 			quickReply: QuickReplyModel,
+			department: DepartmentModel,
+			lineSettings: LineSettingsModel,
 		};
 	}
 }

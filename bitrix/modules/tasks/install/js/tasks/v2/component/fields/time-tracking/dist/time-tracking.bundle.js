@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_core_events, main_core, ui_vue3_vuex, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_const, tasks_v2_core, tasks_v2_component_elements_hoverPill, tasks_v2_component_elements_settingsLabel, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_showLimit, ui_system_input_vue, ui_switcher, ui_vue3_components_switcher, ui_vue3_components_popup, ui_dialogs_messagebox, tasks_v2_provider_service_stateService, tasks_v2_provider_service_statusService, tasks_v2_provider_service_taskService, ui_system_skeleton_vue, ui_vue3_components_button, tasks_v2_component_elements_bottomSheet, tasks_v2_component_elements_userAvatarList, tasks_v2_provider_service_timeTrackingService, tasks_v2_component_elements_hint, tasks_v2_lib_analytics, tasks_v2_lib_highlighter, main_date, ui_datePicker, tasks_v2_lib_calendar, tasks_v2_lib_timezone, ui_vue3_directives_hint, tasks_v2_component_elements_userLabel, ui_tooltip, tasks_v2_component_elements_userAvatar, ui_system_chip_vue) {
+(function (exports, main_core_events, main_core, ui_vue3_vuex, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_const, tasks_v2_core, tasks_v2_component_elements_hoverPill, tasks_v2_component_elements_settingsLabel, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_showLimit, ui_system_input_vue, ui_switcher, ui_vue3_components_switcher, ui_vue3_components_popup, ui_dialogs_messagebox, tasks_v2_lib_analytics, tasks_v2_provider_service_stateService, tasks_v2_provider_service_statusService, tasks_v2_provider_service_taskService, ui_system_skeleton_vue, ui_vue3_components_button, tasks_v2_component_elements_bottomSheet, tasks_v2_component_elements_userAvatarList, tasks_v2_provider_service_timeTrackingService, tasks_v2_component_elements_hint, tasks_v2_lib_highlighter, main_date, ui_datePicker, tasks_v2_lib_calendar, tasks_v2_lib_timezone, ui_vue3_directives_hint, tasks_v2_component_elements_userLabel, ui_tooltip, tasks_v2_component_elements_userAvatar, ui_system_chip_vue) {
 	'use strict';
 
 	// @vue/component
@@ -20,6 +20,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			Text2Xl: ui_system_typography_vue.Text2Xl
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			taskId: {},
 			isEdit: {},
@@ -161,6 +166,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.localAllowsTimeTracking = localAllowsTimeTracking;
 			},
 			async save() {
+				// Only switching time tracking on is an event: switching it off is not reported.
+				const isEnabling = !this.task.allowsTimeTracking && this.localAllowsTimeTracking;
 				if (this.task.allowsTimeTracking !== this.localAllowsTimeTracking) {
 					this.$bitrix.eventEmitter.emit(tasks_v2_const.EventName.TimeTrackingChange);
 				}
@@ -177,13 +184,32 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						void tasks_v2_provider_service_stateService.stateService.set(this.stateFlags);
 					}
 				}
-				void tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
+				const updatePromise = tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
 					allowsTimeTracking: this.localAllowsTimeTracking,
 					estimatedTime: this.localEstimatedTime
 				});
+				if (isEnabling) {
+					void updatePromise.then(result => {
+						this.sendAnalytics(tasks_v2_provider_service_taskService.taskService.isUpdateConfirmed(this.taskId, result, tasks_v2_const.Endpoint.TaskUpdate));
+					}).catch(() => {
+						this.sendAnalytics(false);
+					});
+				}
 				if (!this.localAllowsTimeTracking && this.timer) {
 					void tasks_v2_provider_service_statusService.statusService.pauseTimer(this.taskId);
 				}
+			},
+			sendAnalytics(isSuccess) {
+				const group = this.$store.getters[`${tasks_v2_const.Model.Groups}/getById`](this.task.groupId);
+				tasks_v2_lib_analytics.analytics.sendTimeTrackingEnable(this.analytics, {
+					cardType: this.cardType,
+					embedded: this.embedded,
+					isSuccess,
+					taskId: this.taskId,
+					viewersCount: this.task.auditorsIds?.length ?? 0,
+					coexecutorsCount: this.task.accomplicesIds?.length ?? 0,
+					collabId: group?.type === tasks_v2_const.GroupType.Collab ? group.id : null
+				});
 			},
 			handleSwitcherKeydown(event) {
 				if (event.key !== 'Enter' && event.key !== ' ') {
@@ -405,6 +431,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					:style="AirButtonStyle.OUTLINE_ACCENT_2"
 					:size="ButtonSize.SMALL"
 					:disabled="addBtnDisabled"
+					:dataset="{ testid: 'tasks-time-tracking-add-btn' }"
 					@click="$emit('add')"
 				/>
 			</div>
@@ -615,6 +642,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					},
 					selectedDates: [selectedDateTs],
 					enableTime: true,
+					minuteStep: 1,
 					events: {
 						[ui_datePicker.DatePickerEvent.SELECT]: event => {
 							const {
@@ -1677,6 +1705,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		>
 			<HoverPill
 				:readonly
+				:withTabStop="!readonly"
 				:ariaLabel="readonly ? '' : loc('TASKS_V2_TIME_TRACKING_ARIA_LABEL')"
 				:ariaHaspopup="readonly ? '' : 'dialog'"
 				:ariaExpanded="readonly ? null : isSheetShown"
@@ -1904,5 +1933,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.TimeTrackingTimer = TimeTrackingTimer;
 	exports.timeTrackingMeta = timeTrackingMeta;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX.Event, BX, BX.Vue3.Vuex, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.Tasks.V2.Const, BX.Tasks.V2, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.System.Input.Vue, BX.UI, BX.UI.Vue3.Components, BX.UI.Vue3.Components, BX.UI.Dialogs, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.UI.System.Skeleton.Vue, BX.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Main, BX.UI.DatePicker, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Vue3.Directives, BX.Tasks.V2.Component.Elements, BX.UI, BX.Tasks.V2.Component.Elements, BX.UI.System.Chip.Vue);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX.Event, BX, BX.Vue3.Vuex, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.Tasks.V2.Const, BX.Tasks.V2, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.System.Input.Vue, BX.UI, BX.UI.Vue3.Components, BX.UI.Vue3.Components, BX.UI.Dialogs, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.UI.System.Skeleton.Vue, BX.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Main, BX.UI.DatePicker, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Vue3.Directives, BX.Tasks.V2.Component.Elements, BX.UI, BX.Tasks.V2.Component.Elements, BX.UI.System.Chip.Vue);
 //# sourceMappingURL=time-tracking.bundle.js.map

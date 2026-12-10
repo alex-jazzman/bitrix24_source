@@ -1,5 +1,7 @@
 import {Vue} from 'ui.vue';
 import {Manager} from 'salescenter.manager';
+import 'salescenter.a11y';
+import './mycompany-requisite-settings.css';
 
 const RequisiteBlock = {
 	props: ['companyId','isNewCompany'],
@@ -31,7 +33,12 @@ const RequisiteBlock = {
 	template: `   
 			<div>
 				<div class="salescenter-company-contacts-text">{{loc.SC_MYCOMPANY_SETTINGS_COMPANY_REQUISITE_INFO_V2}}</div>
-				<div class="salescenter-company-contacts-text salescenter-company-contacts-text--link" @click="openSlider">{{loc.SC_MYCOMPANY_SETTINGS_COMPANY_REQUISITE_EDIT}}</div>
+				<button
+					type="button"
+					class="salescenter-company-contacts-text salescenter-company-contacts-text--link
+						salescenter-requisite-edit-button salescenter-a11y-focusable"
+					@click="openSlider"
+				>{{loc.SC_MYCOMPANY_SETTINGS_COMPANY_REQUISITE_EDIT}}</button>
 			</div>`
 };
 export {

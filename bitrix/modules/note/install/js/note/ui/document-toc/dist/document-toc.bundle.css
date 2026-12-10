@@ -1,0 +1,689 @@
+/* Every visual number of the table of contents is a token here, so the look is tuned by changing values only.
+   The component fills the band its parent gives it; the rail sticks to the visible part of the scroll area
+   below its sticky top. The bottom inset keeps the ticks clear of the hotkeys button of the document page. */
+.note-document-toc {
+	--note-toc-inset-top: 16px;
+	--note-toc-inset-bottom: 84px;
+	--note-toc-layer: 10;
+	--note-toc-tick-row: 11px;
+	--note-toc-tick-thickness: var(--ui-border-width-thick);
+	--note-toc-tick-radius: var(--ui-border-radius-3xs);
+	/* The shape of a stretched tick: its line with round ends, stretched with it. */
+	--note-toc-tick-mask: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 13 2'%3E%3Crect width='13' height='2' rx='1'/%3E%3C/svg%3E");
+	/* From the right edge of the band to the right end of the ticks. */
+	--note-toc-tick-inset: 12px;
+	--note-toc-tick-width: 13px;
+	--note-toc-ticks-padding: 8px;
+	/* Three steps apart in either theme: unread the faintest, read in between, the hot tick the strongest of all,
+	   so it stands out over the read part as well as over the unread one. */
+	--note-toc-tick-color: var(--ui-color-base-5);
+	--note-toc-tick-color-read: var(--ui-color-base-3);
+	--note-toc-tick-color-hot: var(--ui-color-base-0);
+	--note-toc-tick-color-current: var(--ui-color-accent-main-primary);
+	--note-toc-popup-bg: var(--ui-color-bg-content-primary);
+	--note-toc-popup-border: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	--note-toc-popup-radius: var(--ui-border-radius-lg);
+	--note-toc-popup-shadow: 0 8px 17px rgba(0, 0, 0, 0.105);
+	--note-toc-motion-popup: 180ms;
+	--note-toc-motion-color: 200ms;
+	--note-toc-motion-easing: ease-out;
+	--note-toc-motion-wave: 120ms;
+	--note-toc-rail-height: calc(
+		var(--note-toc-viewport-height, 0px) - var(--note-toc-viewport-top, 0px)
+		- var(--note-toc-inset-top) - var(--note-toc-inset-bottom)
+	);
+	/* A tick row shrinks from its height to its floor to fit every tick in the rail. */
+	--note-toc-tick-step: clamp(
+		calc(var(--note-toc-tick-thickness) + 2px),
+		calc((var(--note-toc-rail-height) - 2 * var(--note-toc-ticks-padding)) / var(--note-toc-count, 1)),
+		var(--note-toc-tick-row)
+	);
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.note-document-toc__rail {
+	position: sticky;
+	top: calc(var(--note-toc-viewport-top, 0px) + var(--note-toc-inset-top));
+	z-index: var(--note-toc-layer);
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	height: var(--note-toc-rail-height);
+}
+
+.note-document-toc__column {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	max-height: 100%;
+}
+
+.note-document-toc__ticks {
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	min-height: 0;
+	max-height: 100%;
+	margin: 0;
+	padding: var(--note-toc-ticks-padding) 0;
+	list-style: none;
+	overflow: hidden;
+	color: var(--note-toc-tick-color);
+	cursor: pointer;
+	pointer-events: auto;
+	/* A finger drags along the ticks rather than scrolls the page. */
+	touch-action: none;
+}
+
+/* A tick is a row as high as its step, the line drawn across its middle from the right. */
+.note-document-toc__tick {
+	position: relative;
+	flex: 0 1 var(--note-toc-tick-step);
+	min-height: 0;
+	color: var(--note-toc-tick-color);
+}
+
+.note-document-toc__tick::before {
+	content: '';
+	position: absolute;
+	top: calc(50% - var(--note-toc-tick-thickness) / 2);
+	right: var(--note-toc-tick-inset);
+	width: var(--note-toc-tick-width);
+	height: var(--note-toc-tick-thickness);
+	border-radius: var(--note-toc-tick-radius);
+	background: currentColor;
+	/* Ink overflow of a pixel around the tick: with GPU raster Chrome repaints a stretched tick on its fractional
+	   position short of its top row of pixels, and that row stayed on screen after the wave. */
+	box-shadow: 0 0 0 1px transparent;
+	transform: scaleX(var(--note-toc-tick-scale, 1));
+	transform-origin: right center;
+}
+
+/* A tick of the wave, stretched by its inline scale, is rounded by a mask rather than by its corners: on a screen of
+   fractional scale Chrome draws the corners of a stretched box with stray pixels above and below its ends. */
+.note-document-toc__tick[style]::before {
+	border-radius: 0;
+	-webkit-mask: var(--note-toc-tick-mask) center / 100% 100% no-repeat;
+	mask: var(--note-toc-tick-mask) center / 100% 100% no-repeat;
+}
+
+/* The link to the section is the whole row; its name, the label, is for assistive technology, the eye sees
+   the tick. */
+.note-document-toc__link {
+	position: absolute;
+	inset: 0;
+	outline: none;
+	-webkit-touch-callout: none;
+	-webkit-user-drag: none;
+}
+
+.note-document-toc__tick.--read {
+	color: var(--note-toc-tick-color-read);
+}
+
+.note-document-toc__tick.--hot {
+	color: var(--note-toc-tick-color-hot);
+}
+
+/* The section being read keeps its colour under the pointer too. */
+.note-document-toc__tick.--current {
+	color: var(--note-toc-tick-color-current);
+}
+
+.note-document-toc__ticks.--keyboard {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+	border-radius: var(--ui-border-radius-sm);
+}
+
+/* The wave is played by the script over --note-toc-motion-wave, linearly: a transition of each tick restarted every
+   frame costs a long document more than the move itself. */
+@media (prefers-reduced-motion: no-preference) {
+	.note-document-toc__tick::before {
+		transition: background-color var(--note-toc-motion-color) var(--note-toc-motion-easing);
+	}
+}
+
+@media print {
+	.note-document-toc {
+		display: none;
+	}
+}
+
+/* The card beside the hot tick, a few lines tall: the name of the section on a line of its own, under it the
+   beginning of its text with its picture on the side. Sits in the rail's coordinates with its title on the tick.
+   Every section gets a card of the same height: what it holds is fitted into its lines, it does not stretch them. */
+.note-document-toc-preview {
+	--note-toc-preview-width: 320px;
+	--note-toc-preview-right: 62px;
+	--note-toc-preview-padding-block: var(--ui-space-stack-sm);
+	--note-toc-preview-padding-inline: var(--ui-space-inline-sm);
+	--note-toc-preview-text-size: 12.5px;
+	--note-toc-preview-text-lines: 4;
+	--note-toc-preview-text-line-height: 18px;
+	--note-toc-preview-title-line-height: 18px;
+	--note-toc-preview-row-gap: var(--ui-space-stack-2xs2);
+	--note-toc-preview-body-height: calc(var(--note-toc-preview-text-lines) * var(--note-toc-preview-text-line-height));
+	/* The picture beside the lines is as tall as all of them at most and leaves the text 150px at least; a side
+	   shorter than the least one is cut rather than drawn as a strip. */
+	--note-toc-preview-thumb-max-width: 128px;
+	--note-toc-preview-thumb-max-height: var(--note-toc-preview-body-height);
+	--note-toc-preview-thumb-min-side: 40px;
+	--note-toc-preview-play-size: 22px;
+	--note-toc-preview-play-plate: 30px;
+	--note-toc-preview-diagram-padding: 4px;
+	--note-toc-preview-badge-size: 10.5px;
+	--note-toc-preview-badge-line-height: 14px;
+	--note-toc-preview-mark-size: 13px;
+	--note-toc-preview-check-size: 11px;
+	/* A list in a list steps in by the document's indent, in the card's size. */
+	--note-toc-preview-indent: 1.25em;
+	--note-toc-preview-code-size: 11px;
+	--note-toc-preview-code-line-height: 14px;
+	--note-toc-preview-code-padding-block: 1px;
+	--note-toc-preview-code-radius: 6px;
+	--note-toc-preview-table-size: 12px;
+	--note-toc-preview-table-line-height: 14px;
+	--note-toc-preview-table-cell-padding: 1px;
+	--note-toc-preview-table-column: 64px;
+	--note-toc-preview-table-more: 24px;
+	/* A file is a line two lines of the text tall: its icon on a plate, its name over its size. */
+	--note-toc-preview-file-height: calc(2 * var(--note-toc-preview-text-line-height));
+	--note-toc-preview-file-icon-plate: 32px;
+	--note-toc-preview-file-icon-size: 18px;
+	--note-toc-preview-file-icon-radius: 8px;
+	--note-toc-preview-file-size-size: 11px;
+	/* From tick to tick: quick enough to keep up with the pointer. */
+	--note-toc-preview-move: 100ms;
+	/* The text of the section and what stands for it read at the size of the card; the marks beside the text, that
+	   are not read, are fainter. */
+	--note-toc-preview-muted: var(--ui-color-base-2);
+	--note-toc-preview-hint: var(--ui-color-base-2);
+	--note-toc-preview-faint: var(--ui-color-base-3);
+	--note-toc-preview-thumb-bg: var(--ui-color-bg-state-hover-default);
+	--note-toc-preview-badge-bg: var(--ui-color-base-black-fixed);
+	--note-toc-preview-badge-opacity: 0.64;
+	--note-toc-preview-badge-text: var(--ui-color-base-white-fixed);
+	position: absolute;
+	top: 0;
+	right: var(--note-toc-preview-right);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	row-gap: var(--note-toc-preview-row-gap);
+	box-sizing: border-box;
+	width: var(--note-toc-preview-width);
+	padding: var(--note-toc-preview-padding-block) var(--note-toc-preview-padding-inline);
+	overflow: hidden;
+	border: var(--note-toc-popup-border);
+	border-radius: var(--note-toc-popup-radius);
+	background: var(--note-toc-popup-bg);
+	box-shadow: var(--note-toc-popup-shadow);
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+	overflow-wrap: anywhere;
+	visibility: hidden;
+	opacity: 0;
+	transform: translateY(var(--note-toc-preview-top, 0px));
+	pointer-events: none;
+	/* What the card holds is laid out within it: a new section or a growing picture leaves the page as it is. */
+	contain: layout paint;
+}
+
+.note-document-toc-preview.--shown {
+	visibility: visible;
+	opacity: 1;
+}
+
+/* Left by a tap, the card is tapped to go to its section. */
+.note-document-toc-preview.--shown.--touch {
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+/* The name across the card in one line, cut with an ellipsis: the whole of it is the name of the link to the
+   section. */
+.note-document-toc-preview__title {
+	grid-column: 1 / -1;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	height: var(--note-toc-preview-title-line-height);
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: var(--note-toc-preview-title-line-height);
+}
+
+/* The lines of the text, whatever the section begins with. */
+.note-document-toc-preview__body {
+	grid-column: 1;
+	height: var(--note-toc-preview-body-height);
+	overflow: hidden;
+}
+
+.note-document-toc-preview__text {
+	display: -webkit-box;
+	overflow: hidden;
+	color: var(--note-toc-preview-muted);
+	font-size: var(--note-toc-preview-text-size);
+	line-height: var(--note-toc-preview-text-line-height);
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--note-toc-preview-text-lines);
+	line-clamp: var(--note-toc-preview-text-lines);
+}
+
+.note-document-toc-preview__text.--hint {
+	color: var(--note-toc-preview-hint);
+	font-style: italic;
+}
+
+/* Beside the lines under the name, in the middle of them: the picture whole, in its own proportions, as large as
+   the room beside the lines allows. Until its proportions are known its place is kept empty, a square: the picture
+   comes in once loaded, at its size at once. */
+.note-document-toc-preview__thumb {
+	--note-toc-preview-thumb-width: max(
+		var(--note-toc-preview-thumb-min-side),
+		min(
+			var(--note-toc-preview-thumb-max-width),
+			var(--note-toc-preview-thumb-max-height) * var(--note-toc-preview-thumb-ratio, 1)
+		)
+	);
+	--note-toc-preview-thumb-height: max(
+		var(--note-toc-preview-thumb-min-side),
+		min(
+			var(--note-toc-preview-thumb-max-height),
+			var(--note-toc-preview-thumb-max-width) / var(--note-toc-preview-thumb-ratio, 1)
+		)
+	);
+	display: flex;
+	grid-row: 2;
+	grid-column: 2;
+	align-self: center;
+	align-items: center;
+	justify-content: flex-end;
+	width: var(--note-toc-preview-thumb-width);
+	height: var(--note-toc-preview-thumb-height);
+	margin-inline-start: var(--ui-space-inline-sm);
+}
+
+.note-document-toc-preview__frame {
+	position: relative;
+	flex: none;
+	box-sizing: border-box;
+	width: var(--note-toc-preview-thumb-width);
+	height: var(--note-toc-preview-thumb-height);
+	overflow: hidden;
+	border: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--note-toc-preview-thumb-bg);
+}
+
+.note-document-toc-preview__thumb.--unknown > .note-document-toc-preview__frame {
+	visibility: hidden;
+}
+
+/* A diagram is shown whole on the card's own surface. */
+.note-document-toc-preview__thumb.--diagram > .note-document-toc-preview__frame {
+	padding: var(--note-toc-preview-diagram-padding);
+	background: var(--note-toc-popup-bg);
+}
+
+.note-document-toc-preview__image {
+	display: block;
+	pointer-events: none;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center;
+}
+
+.note-document-toc-preview__thumb.--diagram .note-document-toc-preview__image {
+	object-fit: contain;
+}
+
+/* The sign is drawn as a mask of its own element, so the translucent plate under it is the element around it. */
+.note-document-toc-preview__play {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	isolation: isolate;
+	width: var(--note-toc-preview-play-plate);
+	height: var(--note-toc-preview-play-plate);
+	margin: auto;
+}
+
+.note-document-toc-preview__play::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: 50%;
+	background: var(--note-toc-preview-badge-bg);
+	opacity: var(--note-toc-preview-badge-opacity);
+}
+
+.note-document-toc-preview__play > .ui-icon-set {
+	--ui-icon-set__icon-size: var(--note-toc-preview-play-size);
+	--ui-icon-set__icon-color: var(--note-toc-preview-badge-text);
+}
+
+.note-document-toc-preview__badge {
+	position: absolute;
+	isolation: isolate;
+	padding: 0 var(--ui-space-inline-2xs);
+	color: var(--note-toc-preview-badge-text);
+	font-size: var(--note-toc-preview-badge-size);
+	line-height: var(--note-toc-preview-badge-line-height);
+}
+
+/* Only the plate is translucent, the figures on it are not. */
+.note-document-toc-preview__badge::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: var(--ui-border-radius-2xs);
+	background: var(--note-toc-preview-badge-bg);
+	opacity: var(--note-toc-preview-badge-opacity);
+}
+
+.note-document-toc-preview__badge.--duration {
+	right: var(--ui-space-inline-2xs);
+	bottom: var(--ui-space-stack-3xs);
+}
+
+.note-document-toc-preview__badge.--more {
+	top: var(--ui-space-stack-3xs);
+	left: var(--ui-space-inline-2xs);
+}
+
+/* The beginning of the text drawn by the editor: its marks, mentions and dates keep the document's styles, the
+   text keeps the card's size, colour and lines (fit-preview.ts). */
+.note-document-toc-preview__text.--doc {
+	display: block;
+	-webkit-line-clamp: none;
+	line-clamp: none;
+}
+
+.note-document-toc-preview__text.--doc > .note-document-toc-preview__lead.ProseMirror.note-editor-prose {
+	display: block;
+	min-height: 0;
+	padding: 0;
+	overflow: hidden;
+	color: inherit;
+	font-size: inherit;
+	line-height: inherit;
+	white-space: normal;
+}
+
+/* A superscript or a subscript stays within its line: a taller line takes the room the card fits its lines and
+   blocks into, and a line or a file under it is left out. */
+.note-document-toc-preview__text.--doc :is(sup, sub) {
+	line-height: 0;
+}
+
+/* The date keeps the document's dotted line, drawn under the text instead of as a border: on the last line of the
+   card a border falls on the edge the text is cut at. */
+.note-document-toc-preview__lead.ProseMirror.note-editor-prose [data-note-date] {
+	border-bottom: 0;
+	-webkit-text-decoration: underline dotted var(--note-toc-preview-faint);
+	        text-decoration: underline dotted var(--note-toc-preview-faint);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.18em;
+	text-decoration-skip-ink: none;
+}
+
+/* A table as the document draws it, small: its cells a line each, as many rows and columns as the lines of the card
+   have room for (fit-preview.ts), all of the text column wide. */
+.note-document-toc-preview__text.--doc .note-document-toc-preview__table.ProseMirror.note-editor-prose {
+	display: block;
+	min-height: 0;
+	padding: 0;
+	color: inherit;
+	font-size: var(--note-toc-preview-table-size);
+	line-height: var(--note-toc-preview-table-line-height);
+	white-space: normal;
+}
+
+.note-document-toc-preview__table.ProseMirror.note-editor-prose table td,
+.note-document-toc-preview__table.ProseMirror.note-editor-prose table th {
+	min-width: 0;
+	padding: var(--note-toc-preview-table-cell-padding) var(--ui-space-inline-2xs2);
+	overflow: hidden;
+	text-align: start;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.note-document-toc-preview__table.ProseMirror.note-editor-prose table th {
+	color: var(--ui-color-base-2);
+	font-weight: var(--ui-font-weight-semi-bold);
+}
+
+.note-document-toc-preview__table.ProseMirror.note-editor-prose table .--more {
+	width: var(--note-toc-preview-table-more);
+	padding-inline: 0;
+	color: var(--note-toc-preview-faint);
+	text-align: center;
+	text-overflow: clip;
+}
+
+/* On the shade of the header row the faint colour is too pale even for a mark. */
+.note-document-toc-preview__table.ProseMirror.note-editor-prose table th.--more {
+	color: var(--note-toc-preview-muted);
+}
+
+/* The table goes on below. */
+.note-document-toc-preview__table.ProseMirror.note-editor-prose table tr.--more > td {
+	width: auto;
+	padding: 0 var(--ui-space-inline-2xs2);
+	border: 0;
+	line-height: var(--note-toc-preview-table-size);
+	text-align: start;
+}
+
+/* A code block as the document draws it, small and without its line numbers: as many whole lines as the lines of
+   the card have room for (fit-preview.ts), long ones cut at the edge. */
+.note-document-toc-preview__text.--doc .note-document-toc-preview__code.ProseMirror.note-editor-prose {
+	display: block;
+	min-height: 0;
+	padding: 0;
+	white-space: normal;
+}
+
+.note-document-toc-preview__code.ProseMirror.note-editor-prose > pre {
+	box-sizing: border-box;
+	margin: 0;
+	padding: var(--note-toc-preview-code-padding-block) var(--ui-space-inline-2xs2);
+	overflow: hidden;
+	border: var(--ui-border-width-thin) solid var(--ui-color-divider-accent);
+	border-radius: var(--note-toc-preview-code-radius);
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	font-size: var(--note-toc-preview-code-size);
+	line-height: var(--note-toc-preview-code-line-height);
+	white-space: pre;
+}
+
+.note-document-toc-preview__code.ProseMirror.note-editor-prose > pre > code {
+	display: block;
+	overflow: hidden;
+	font-size: inherit;
+	line-height: inherit;
+}
+
+/* A file as the document draws it, small: a line across the text column with its icon, its name cut with an
+   ellipsis and its size under the name. */
+.note-document-toc-preview__file {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	box-sizing: border-box;
+	height: var(--note-toc-preview-file-height);
+	min-width: 0;
+}
+
+.note-document-toc-preview__file-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--note-toc-preview-file-icon-plate);
+	height: var(--note-toc-preview-file-icon-plate);
+	border-radius: var(--note-toc-preview-file-icon-radius);
+	background: var(--ui-color-bg-content-tertiary);
+}
+
+.note-document-toc-preview__file-icon > .ui-icon-set {
+	--ui-icon-set__icon-size: var(--note-toc-preview-file-icon-size);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.note-document-toc-preview__file-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.note-document-toc-preview__file-name,
+.note-document-toc-preview__file-size {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.note-document-toc-preview__file-size {
+	color: var(--note-toc-preview-faint);
+	font-size: var(--note-toc-preview-file-size-size);
+}
+
+/* Each block and list item from a line of its own, as in the document, marked as small as the line allows: a
+   quote by its bar along all of its lines, a callout by its icon, a list item by its marker or checkbox and by its
+   depth. A table, code or file is in the frame of the quote or list it is in, as its text would be. */
+.note-document-toc-preview__part {
+	display: block;
+	padding-inline-start: calc(var(--note-toc-preview-depth, 0) * var(--note-toc-preview-indent));
+}
+
+/* The block the last line of the card ends in: its lines up to there, with an ellipsis when its text goes on. */
+.note-document-toc-preview__part.--cut {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--note-toc-preview-part-lines);
+	line-clamp: var(--note-toc-preview-part-lines);
+}
+
+/* A marked block keeps its mark in a column of its own: its text wraps under the text, as in the document. */
+.note-document-toc-preview__part.--marked,
+.note-document-toc-preview__part.--marked.--cut {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+}
+
+.note-document-toc-preview__part.--marked > .note-document-toc-preview__words {
+	display: block;
+}
+
+.note-document-toc-preview__part.--marked.--cut > .note-document-toc-preview__words {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--note-toc-preview-part-lines);
+	line-clamp: var(--note-toc-preview-part-lines);
+}
+
+.note-document-toc-preview__part.--quote {
+	padding-inline-start: calc(
+		var(--ui-space-inline-2xs) + var(--note-toc-preview-depth, 0) * var(--note-toc-preview-indent)
+	);
+	border-inline-start: var(--ui-border-width-thick) solid var(--ui-color-divider-default);
+}
+
+.note-document-toc-preview__callout,
+.note-document-toc-preview__check {
+	display: inline-block;
+	margin-inline-end: var(--ui-space-inline-2xs);
+	vertical-align: -0.15em;
+}
+
+.note-document-toc-preview__callout {
+	--ui-icon-set__icon-size: var(--note-toc-preview-mark-size);
+	--ui-icon-set__icon-color: var(--ui-color-design-tinted-content-icon);
+}
+
+.note-document-toc-preview__callout[data-callout-type="success"] {
+	--ui-icon-set__icon-color: var(--ui-color-design-tinted-success-content-icon);
+}
+
+.note-document-toc-preview__callout[data-callout-type="warning"] {
+	--ui-icon-set__icon-color: var(--ui-color-design-tinted-alert-content-icon);
+}
+
+.note-document-toc-preview__callout[data-callout-type="tip"] {
+	--ui-icon-set__icon-color: var(--ui-color-design-tinted-warning-content-icon);
+}
+
+.note-document-toc-preview__marker {
+	margin-inline-end: var(--ui-space-inline-2xs);
+	color: var(--note-toc-preview-faint);
+}
+
+.note-document-toc-preview__check {
+	position: relative;
+	margin-inline-end: var(--ui-space-inline-2xs2);
+	box-sizing: border-box;
+	width: var(--note-toc-preview-check-size);
+	height: var(--note-toc-preview-check-size);
+	border: var(--ui-border-width-thin) solid var(--note-toc-preview-faint);
+	border-radius: var(--ui-border-radius-3xs);
+	vertical-align: -0.1em;
+}
+
+.note-document-toc-preview__check.--checked {
+	border-color: var(--ui-color-accent-main-primary);
+	background: var(--ui-color-accent-main-primary);
+}
+
+.note-document-toc-preview__check.--checked::after {
+	content: '';
+	position: absolute;
+	inset: 1px 2px 2px;
+	border: solid var(--ui-color-base-white-fixed);
+	border-width: 0 1.5px 1.5px 0;
+	transform: rotate(45deg) scale(0.8);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.note-document-toc-preview {
+		transition:
+			opacity var(--note-toc-motion-popup) var(--note-toc-motion-easing),
+			visibility 0s linear var(--note-toc-motion-popup)
+		;
+	}
+
+	.note-document-toc-preview__frame.--appear {
+		animation: note-document-toc-preview-appear var(--note-toc-motion-popup) var(--note-toc-motion-easing);
+	}
+
+	/* The card coming into view is at its tick at once and only fades in; it moves only from tick to tick. */
+	.note-document-toc-preview.--shown {
+		transition: opacity var(--note-toc-motion-popup) var(--note-toc-motion-easing);
+	}
+
+	.note-document-toc-preview.--shown.--moving {
+		transition:
+			opacity var(--note-toc-motion-popup) var(--note-toc-motion-easing),
+			transform var(--note-toc-preview-move) var(--note-toc-motion-easing)
+		;
+	}
+}
+
+@keyframes note-document-toc-preview-appear {
+	from {
+		opacity: 0;
+	}
+}

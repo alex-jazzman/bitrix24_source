@@ -2,7 +2,7 @@ import Type from '../type';
 import EventEmitter from '../event/event-emitter';
 
 import type ZIndexStack from './z-index-stack';
-import type { ZIndexComponentOptions } from './z-index-component-options';
+import { type ZIndexComponentOptions } from './z-index-component-options';
 
 export default class ZIndexComponent extends EventEmitter
 {

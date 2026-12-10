@@ -362,7 +362,7 @@ BX.Tasks.Util.DragAndDrop = BX.Tasks.Util.Base.extend({
 
 						if(relocated)
 						{
-							if(this.ctrls.insertNodeScope.before === null) // insert at the end
+							if(nodeScope.before === null) // insert at the end
 							{
 								BX.append(ghostNode, zoneNode);
 							}

@@ -3,6 +3,7 @@
 namespace Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service;
 
 use Bitrix\Bizproc\Activity\ActivityDescription;
+use Bitrix\Bizproc\Activity\Dto\NodeSettings;
 use Bitrix\Bizproc\Activity\Enum\ActivityNodeType;
 use Bitrix\Bizproc\FieldType;
 use Bitrix\Bizproc\Internal\AI\Agent\Generator\TemplateBuilder\ActivityRegistry;
@@ -11,16 +12,20 @@ use Bitrix\Bizproc\Internal\Service\Container as BizprocContainer;
 use Bitrix\Bizproc\Public\Service\Activity\ActivityNameGeneratorService;
 use Bitrix\Bizproc\Runtime\ActivitySearcher\Searcher;
 use Bitrix\Bizproc\Workflow\Template\Entity\WorkflowTemplateTable;
+use Bitrix\Bizproc\Workflow\Template\WorkflowTemplateDraftTable;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\PortRuleDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\ActionExpressionDto;
+use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\BaseSettingsExpressionDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\ConditionExpression\FieldDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\ConditionExpressionDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\ConstructionDto;
+use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\LoopExpressionDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\OutputExpressionDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\RuleDto;
 use Bitrix\BizprocDesigner\Infrastructure\Enum\ConstructionType;
 use Bitrix\BizprocDesigner\Internal\Command\Activity\Complex\ConvertRuleCommand;
 use Bitrix\BizprocDesigner\Internal\Command\Activity\Complex\ConvertRuleCommandResult;
+use Bitrix\BizprocDesigner\Internal\Config\Feature;
 use Bitrix\BizprocDesigner\Internal\Exception\CommandValidateException;
 use Bitrix\BizprocDesigner\Internal\Entity\ActivityData;
 use Bitrix\BizprocDesigner\Internal\Entity\AgentPortDefault;
@@ -44,11 +49,19 @@ use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Enum\RequestSource;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Entity\AgentSettingCollection;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Entity\AgentTemplate;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Entity\Draft;
-use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Layout\AgentBlockGeometry;
+use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Entity\NewPoolTemplate;
+use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Entity\PoolSnapshot;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Layout\FrameGeometry;
-use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Layout\TopologyLayoutEngine;
+use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Layout\PoolAwareLayout;
+use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Validator\BlockIdentity;
+use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Validator\BlockIdGrammar;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Validator\FrameBlockMatcher;
+use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Validator\PoolBlockMatcher;
+use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Validator\ValidationProfile;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\BaseSettingsPayload;
 use Bitrix\BizprocDesigner\Internal\Service\Container;
+use Bitrix\BizprocDesigner\Internal\Service\NodeFilter\FilterSettingsBuilder;
+use Bitrix\BizprocDesigner\Internal\Trait\NodeActionResolver;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Diag\LoggerFactory;
 use Bitrix\Main\Error;
@@ -60,9 +73,8 @@ use Psr\Log\NullLogger;
 final class AiAssistantDraftConverterService
 {
 	use AgentBlockNamingTrait;
+	use NodeActionResolver;
 
-	private const BLOCK_WIDTH = 200;
-	private const BLOCK_HEIGHT = 50;
 	private const PORT_POSITION = 1;
 	/**
 	 * Titles the complex node's dynamic ports the same way the manual editor does (shared frontend
@@ -83,10 +95,14 @@ final class AiAssistantDraftConverterService
 
 	private string $uniqueBlockSalt;
 	private ?ActivityRegistry $activityRegistry = null;
+	private ?NodeTopologyResolver $nodeTopologyResolver = null;
 	private readonly AgentBlockMetadataResolver $metadataResolver;
+	/** Shape of a pool the agent adds, shared with the layout that places it; read only when a graph has one. */
+	private ?NewPoolTemplate $newPoolTemplate;
 	private ?ComplexActivityService $complexActivityService = null;
 	private ?ActivityNameGeneratorService $nameGeneratorService = null;
 	private ?Searcher $searcher = null;
+	private ?BlockIdentity $blockIdentity = null;
 	private ?LoggerInterface $logger = null;
 	/** @var array<string, array<string, ActivityDescription>> preset-applied node actions per block type */
 	private array $nodeActionDescriptionCache = [];
@@ -96,22 +112,60 @@ final class AiAssistantDraftConverterService
 	private array $passthroughSettingNamesCache = [];
 	/** @var array<string, array<string, mixed>> enforced setting values per (normalized code, document type) */
 	private array $enforcedSettingValuesCache = [];
+	/** @var array<string, array<string, mixed>> node capabilities per (block type, preset, feature gate) */
+	private array $nodeCapabilitiesCache = [];
+	/** @var array<string, list<string>> service properties of the unified panel per normalized activity code */
+	private array $panelServicePropertyNamesCache = [];
+	/**
+	 * Whether the identifiers of the graph being converted were judged by the grammar on the way in
+	 * ({@see self::makeActivityId}). Read from the profile of the entry rather than from the source itself, so
+	 * the converter asks the very question the check asks ({@see ValidationProfile::enforcesBlockIdGrammar()}).
+	 */
+	private bool $idsHeldToGrammar = false;
 	/** Bound template of the graph being converted; 0 when the caller has none ({@see self::getBaselineActivities}). */
 	private int $baselineTemplateId = 0;
+	/** Draft the graph being converted was read from; 0 when the caller names none ({@see self::carriesSourceName}). */
+	private int $sourceDraftId = 0;
+	/**
+	 * @var array<string, array{Type: string, Properties: array}>|null names of the source graph, read at most once
+	 *      per conversion ({@see self::readSourceNames})
+	 */
+	private ?array $sourceNames = null;
+	/**
+	 * @var array<string, array{Type: string, Properties: array, Children?: array|null}>|null nodes of the source
+	 *      draft by name, read at most once per conversion ({@see self::getSourceDraftActivities})
+	 */
+	private ?array $sourceDraftActivities = null;
 	/** @var array<int, array|null> published TEMPLATE per id, read lazily and at most once per id */
 	private array $baselineTemplateById = [];
-	/** @var array<int, array<string, array{Type: string, Properties: array}>> published nodes by name, per id */
+	/**
+	 * @var array<int, array<string, array{Type: string, Properties: array, Children?: array|null}>> published
+	 *      nodes by name, per id
+	 */
 	private array $baselineActivitiesById = [];
 
-	public function __construct(?AgentBlockMetadataResolver $metadataResolver = null)
+	public function __construct(
+		?AgentBlockMetadataResolver $metadataResolver = null,
+		?NewPoolTemplate $newPoolTemplate = null,
+	)
 	{
 		$this->metadataResolver = $metadataResolver ?? new AgentBlockMetadataResolver();
+		$this->newPoolTemplate = $newPoolTemplate;
 		$this->uniqueBlockSalt = Random::getStringByAlphabet(
 			8,
 			Random::ALPHABET_ALPHALOWER | Random::ALPHABET_ALPHAUPPER,
 		);
 	}
 
+	/**
+	 * @param array<string, array{
+	 *     type: string,
+	 *     presetId: string|null,
+	 *     dimensions: array{width: int|null, height: int|null}
+	 * }> $boundBlocks
+	 * @param array<string, PoolSnapshot> $boundPools pools of the bound graph keyed by the pool id: a pool block the
+	 *        agent sent under such an id is carried over from its snapshot rather than built from the agent input
+	 */
 	public function covertFromAgentInput(
 		int $draftId,
 		int $templateId,
@@ -120,17 +174,27 @@ final class AiAssistantDraftConverterService
 		AgentConnectionCollection $connections,
 		array $documentType = [],
 		RequestSource $source = RequestSource::Marta,
+		array $boundBlocks = [],
+		array $boundPools = [],
 	): Draft
 	{
 		// The bound template is the baseline a derived value is restored from when its dialog refuses to answer
-		// ({@see self::applyAdditionalResult}); it is read only in that case, never on the ordinary path.
+		// ({@see self::applyAdditionalResult}), and one of the two source graphs a name is judged against
+		// ({@see self::carriesSourceName}); nothing else on the ordinary path reads it.
 		$this->baselineTemplateId = $templateId;
+		$this->idsHeldToGrammar = ValidationProfile::fromSource($source)->enforcesBlockIdGrammar();
+
+		// The graph the caller was given, which a name is judged against when the grammar was not asked for one
+		// ({@see self::carriesSourceName}). Dropped per call: one instance of this service converts many graphs.
+		$this->sourceDraftId = $draftId;
+		$this->sourceNames = null;
+		$this->sourceDraftActivities = null;
 
 		return new Draft(
 			draftId: $draftId,
 			templateId: $templateId,
 			userId: $userId,
-			blocks: $this->makeBlocks($blocks, $connections, $documentType, $source),
+			blocks: $this->makeBlocks($blocks, $connections, $documentType, $source, $boundBlocks, $boundPools),
 			connections: $this->makeConnections($connections),
 		);
 	}
@@ -140,15 +204,39 @@ final class AiAssistantDraftConverterService
 		AgentConnectionCollection $connections,
 		array $documentType = [],
 		RequestSource $source = RequestSource::Marta,
+		array $boundBlocks = [],
+		array $boundPools = [],
 	): BlockCollection
 	{
 		$iconMap = $this->metadataResolver->getIconMap();
-		$positions = (new TopologyLayoutEngine())->compute($blocks, $connections);
+		// Read once for the whole graph and passed by value, as the normal load takes it
+		// ({@see \Bitrix\Bizproc\Workflow\Template\Converter\TemplateToNodes::__construct()}).
+		$featureAvailable = Feature::instance()->areComplexNodeConnectionsAvailable();
+		$newPoolTemplate = $this->resolveNewPoolTemplate($blocks);
+		$layout = new PoolAwareLayout(registry: $this->getActivityRegistry(), newPoolTemplate: $newPoolTemplate);
+		$positions = $layout->compute($blocks, $connections, $boundPools);
+		$pools = $this->dressNewPools(
+			$layout->placedPools($blocks, $positions, $boundPools),
+			$layout->prunedPools($blocks, $boundPools),
+			$blocks,
+			$iconMap,
+			$newPoolTemplate,
+		);
 		$blocksById = $this->indexById($blocks);
 		$collection = new BlockCollection();
 
 		foreach ($blocks as $block)
 		{
+			// The pool block of the agent only keeps the pool: the node, its geometry and the activity are carried
+			// over from the bound graph, so nothing the agent sent in it is read. A pool the agent adds is built
+			// the same way from the snapshot of a palette pool at the place the layout gives it.
+			if (isset($pools[$block->id]) && PoolBlockMatcher::matches($block->type))
+			{
+				$collection->add($this->makePoolBlock($pools[$block->id]));
+
+				continue;
+			}
+
 			$pos = $positions[$block->id] ?? ['x' => self::START_POSITION_X, 'y' => self::START_POSITION_Y];
 
 			// Multi-preset activities carry their name/icon/color on the preset (key type_presetId), so a
@@ -170,16 +258,38 @@ final class AiAssistantDraftConverterService
 
 			// A frame overlay carries no ports/dialog; its geometry is the bounding box of the members it
 			// groups (server-computed), so it is assembled by a dedicated branch rather than the activity path.
+			// Its capabilities are resolved without the preset: the saved activity of a frame carries no
+			// PresetId, so a read of the template answers them by the class alone.
 			if ($nodeType === NodeType::Frame)
 			{
 				$collection->add(
-					$this->makeFrameBlock($block, $activityId, (string)$activityType, $systemName, $iconEntry, $positions, $blocksById),
+					$this->makeFrameBlock(
+						block: $block,
+						activityId: $activityId,
+						activityType: (string)$activityType,
+						systemName: $systemName,
+						iconEntry: $iconEntry,
+						memberRects: $layout->memberRects($block->memberBlockIds, $positions, $blocksById, $pools),
+						capabilities: $this->resolveNodeCapabilities(
+							$block->type,
+							(string)$activityType,
+							null,
+							$featureAvailable,
+						),
+					),
 				);
 
 				continue;
 			}
 
 			$isComplex = $nodeType === NodeType::Complex && $block->rules !== null;
+			$dimensions = $this->resolveBlockDimensions($block, $activityId, $boundBlocks);
+			$capabilities = $this->resolveNodeCapabilities(
+				$block->type,
+				(string)$activityType,
+				$presetId,
+				$featureAvailable,
+			);
 
 			$collection->add(
 				new Block(
@@ -187,8 +297,8 @@ final class AiAssistantDraftConverterService
 					type: $nodeType,
 					x: $pos['x'],
 					y: $pos['y'],
-					width: self::BLOCK_WIDTH,
-					height: self::BLOCK_HEIGHT,
+					width: $dimensions['width'],
+					height: $dimensions['height'],
 					title: $systemName,
 					icon: $iconEntry['icon'] ?? '',
 					ports: $isComplex ? $this->makeComplexPorts($block) : $this->makePortsByBlock($block),
@@ -198,6 +308,7 @@ final class AiAssistantDraftConverterService
 							name: $activityId,
 							type: $activityType,
 							properties: $this->makeActivityProperties($block, $systemName, $activityId, $activityType, $documentType),
+							children: $this->restorePanelChildren($activityId, (string)$activityType),
 							// The preset is a first-class field of a saved activity (the manual editor stamps it
 							// when a node is created from the catalog), so it is persisted rather than left to be
 							// guessed back from Document: presets that apply no Document (DYNAMIC,
@@ -206,6 +317,10 @@ final class AiAssistantDraftConverterService
 						),
 					colorIndex: isset($iconEntry['colorIndex']) ? (int)$iconEntry['colorIndex'] : null,
 					contentBlockColor: isset($iconEntry['contentBlockColor']) ? (int)$iconEntry['contentBlockColor'] : null,
+					servedByUnifiedPanel: $capabilities['servedByUnifiedPanel'],
+					shouldShowAuxPorts: $capabilities['shouldShowAuxPorts'],
+					relationsAvailable: $capabilities['relationsAvailable'],
+					defaultTitle: $capabilities['defaultTitle'],
 				),
 			);
 		}
@@ -213,12 +328,91 @@ final class AiAssistantDraftConverterService
 		return $collection;
 	}
 
+	private function makePoolBlock(PoolSnapshot $pool): Block
+	{
+		return Block::createFromArray($pool->toBlockArray());
+	}
+
+	private function resolveNewPoolTemplate(AgentBlockCollection $blocks): ?NewPoolTemplate
+	{
+		foreach ($blocks as $block)
+		{
+			if ($block->authoredPool && PoolBlockMatcher::matches($block->type))
+			{
+				return $this->newPoolTemplate ??= NewPoolTemplate::resolve();
+			}
+		}
+
+		return $this->newPoolTemplate;
+	}
+
+	/**
+	 * Gives each pool the agent adds - a placed pool not restored from the bound graph - the visuals of the catalog
+	 * entry and the title the agent sent, the activity name standing in for an empty one. The geometry and the lanes
+	 * stay those of the layout ({@see PoolAwareLayout::placedPools()}); the activity class is the exact PoolNode.
+	 *
+	 * @param array<string, PoolSnapshot> $placedPools {@see PoolAwareLayout::placedPools()}
+	 * @param array<string, PoolSnapshot> $restoredPools {@see PoolAwareLayout::prunedPools()}
+	 * @param array<string, array<string, mixed>> $iconMap {@see AgentBlockMetadataResolver::getIconMap()}
+	 * @return array<string, PoolSnapshot>
+	 */
+	private function dressNewPools(
+		array $placedPools,
+		array $restoredPools,
+		AgentBlockCollection $blocks,
+		array $iconMap,
+		?NewPoolTemplate $template,
+	): array
+	{
+		if ($template === null)
+		{
+			return $placedPools;
+		}
+
+		$iconEntry = $iconMap[mb_strtolower(PoolBlockMatcher::POOL_CLASS)] ?? [];
+		$nodeFields = [
+			'title' => (string)($iconEntry['name'] ?? ''),
+			'icon' => (string)($iconEntry['icon'] ?? ''),
+			'colorIndex' => isset($iconEntry['colorIndex']) ? (int)$iconEntry['colorIndex'] : null,
+		];
+
+		foreach ($placedPools as $poolId => $pool)
+		{
+			$block = $blocks->getById((string)$poolId);
+			if (isset($restoredPools[$poolId]) || $block === null)
+			{
+				continue;
+			}
+
+			$rect = $pool->rect();
+			$placedPools[$poolId] = PoolSnapshot::forNewPool(
+				(string)$poolId,
+				['x' => $rect['x'], 'y' => $rect['y']],
+				$template,
+				$nodeFields,
+				[self::TITLE_PROPERTY_NAME => $block->title !== '' ? $block->title : $template->name],
+			);
+		}
+
+		return $placedPools;
+	}
+
 	/**
 	 * Builds a frame overlay block (NodeType::Frame). Its geometry is the bounding box of the members it
 	 * groups plus a fixed padding (ALG-02, {@see FrameGeometry}); it carries no ports (an explicit empty
 	 * collection, so the port fallback never synthesises i0/o0), keeps the top-level frame type the frontend
 	 * needs for z-order, and its node.frame* styling layers the agent overrides over the shared defaults
-	 * ({@see FrameData}). The membership itself is a validated logical set - only the geometry is derived here.
+	 * ({@see FrameData}). The folded state and the stacking position are the agent's optional fields too: absent,
+	 * the frame is built expanded below the nodes, as before they existed. The membership itself is a validated
+	 * logical set - only the geometry is derived here.
+	 *
+	 * @param list<array{x: int, y: int, width: int, height: int}> $memberRects {@see PoolAwareLayout::memberRects()}
+	 * @param array{
+	 *     servedByUnifiedPanel: bool,
+	 *     shouldShowAuxPorts: bool,
+	 *     relationsAvailable: bool,
+	 *     defaultTitle: string|null
+	 * } $capabilities {@see self::resolveNodeCapabilities()}
 	 */
 	private function makeFrameBlock(
 		AgentBlock $block,
@@ -226,20 +420,34 @@ final class AiAssistantDraftConverterService
 		string $activityType,
 		string $systemName,
 		array $iconEntry,
-		array $positions,
-		array $blocksById,
+		array $memberRects,
+		array $capabilities,
 	): Block
 	{
-		$rect = FrameGeometry::boundingBox($this->collectMemberRects($block->memberBlockIds, $positions, $blocksById));
+		$rect = FrameGeometry::boundingBox($memberRects);
 		$title = $block->title !== '' ? $block->title : $systemName;
+		$zOrder = $block->frameZOrder ?? FrameData::DEFAULT_Z_ORDER;
+		$isCollapsed = $block->frameCollapsed === true;
+		// A folded frame is stored as the editor folds it: the plate at the top left of the expanded rectangle, the
+		// expanded size kept to unfold to, and the members it hides. A frame raised above the nodes holds nothing,
+		// so it folds with no members, as on the canvas.
+		$size = $isCollapsed
+			? FrameGeometry::plateSize($title, $rect['width'])
+			: ['width' => $rect['width'], 'height' => $rect['height']];
+		$collapsedMembers = $isCollapsed && $zOrder < 0
+			? array_values(array_unique(array_map(
+				fn (string $memberId): string => $this->makeActivityId($memberId),
+				$block->memberBlockIds,
+			)))
+			: null;
 
 		return new Block(
 			id: $activityId,
 			type: NodeType::Frame,
 			x: $rect['x'],
 			y: $rect['y'],
-			width: $rect['width'],
-			height: $rect['height'],
+			width: $size['width'],
+			height: $size['height'],
 			title: $title,
 			icon: (string)($iconEntry['icon'] ?? ''),
 			ports: new PortCollection(),
@@ -253,42 +461,16 @@ final class AiAssistantDraftConverterService
 			frameData: new FrameData(
 				colorName: $block->frameColorName,
 				content: $block->frameContent,
+				collapsed: $block->frameCollapsed,
+				zOrder: $block->frameZOrder,
+				expandedSize: $isCollapsed ? ['width' => $rect['width'], 'height' => $rect['height']] : null,
+				collapsedMembers: $collapsedMembers,
 			),
+			servedByUnifiedPanel: $capabilities['servedByUnifiedPanel'],
+			shouldShowAuxPorts: $capabilities['shouldShowAuxPorts'],
+			relationsAvailable: $capabilities['relationsAvailable'],
+			defaultTitle: $capabilities['defaultTitle'],
 		);
-	}
-
-	/**
-	 * Member rectangles in TopologyLayoutEngine space: each member's top-left position sized by its real
-	 * widget type ({@see AgentBlockGeometry::measure}), so the frame bounding box matches the on-canvas render.
-	 * The layout is keyed by the raw agent block id (the same key the members reference), NOT by the converted
-	 * activity id, so member ids must not be passed through makeActivityId() here. Members with an unknown
-	 * position or block are skipped.
-	 *
-	 * @param list<string> $memberBlockIds
-	 * @param array<string, array{x: int, y: int}> $positions
-	 * @param array<string, AgentBlock> $blocksById
-	 * @return list<array{x: int, y: int, width: int, height: int}>
-	 */
-	private function collectMemberRects(array $memberBlockIds, array $positions, array $blocksById): array
-	{
-		$memberRects = [];
-		foreach ($memberBlockIds as $memberId)
-		{
-			if (!isset($positions[$memberId], $blocksById[$memberId]))
-			{
-				continue;
-			}
-
-			$size = AgentBlockGeometry::measure($blocksById[$memberId], $this->getActivityRegistry());
-			$memberRects[] = [
-				'x' => $positions[$memberId]['x'],
-				'y' => $positions[$memberId]['y'],
-				'width' => $size['width'],
-				'height' => $size['height'],
-			];
-		}
-
-		return $memberRects;
 	}
 
 	/**
@@ -342,16 +524,12 @@ final class AiAssistantDraftConverterService
 		return $collection;
 	}
 
-	/**
-	 * Builds the block ports from the activity description (NODE_SETTINGS.ports via ActivityRegistry),
-	 * so the draft carries the same N-port topology as the node editor. Triggers keep output ports only.
-	 */
 	private function makePortsByBlock(AgentBlock $block): PortCollection
 	{
 		$ports = new PortCollection();
-		$isTrigger = $this->makeNodeType($block->type) === NodeType::Trigger;
+		$isTrigger = $this->makeNodeType($block->type, $block->presetId) === NodeType::Trigger;
 
-		foreach ($this->getActivityRegistry()->getDefaultPorts($block->type) as $port)
+		foreach ($this->getNodeTopology($block)->ports?->toArray() ?? [] as $port)
 		{
 			$direction = PortDirection::tryFrom((string)($port['type'] ?? ''));
 			if ($direction === null)
@@ -364,16 +542,128 @@ final class AiAssistantDraftConverterService
 				continue;
 			}
 
+			$title = (string)($port['title'] ?? '');
 			$ports->add(
 				new Port(
 					id: (string)($port['id'] ?? ''),
 					direction: $direction,
 					position: self::PORT_POSITION,
+					title: $title !== '' ? $title : null,
 				),
 			);
 		}
 
 		return $ports;
+	}
+
+	/**
+	 * @param array<string, array{
+	 *     type: string,
+	 *     presetId: string|null,
+	 *     dimensions: array{width: int|null, height: int|null}
+	 * }> $boundBlocks
+	 * @return array{width: int|null, height: int|null}
+	 */
+	private function resolveBlockDimensions(AgentBlock $block, string $activityId, array $boundBlocks): array
+	{
+		$prev = $boundBlocks[$activityId] ?? null;
+		if (
+			$prev !== null
+			&& $this->getBlockIdentity()->same(
+				(string)$prev['type'],
+				$prev['presetId'] ?? null,
+				$block->type,
+				$block->presetId,
+			)
+		)
+		{
+			return $prev['dimensions'];
+		}
+
+		$topology = $this->getNodeTopology($block);
+
+		return ['width' => $topology->width, 'height' => $topology->height];
+	}
+
+	private function getNodeTopology(AgentBlock $block): NodeSettings
+	{
+		return $this->getNodeTopologyResolver()->resolveNodeSettings(
+			$this->describeActivity($block->type, $block->presetId),
+		);
+	}
+
+	private function describeActivity(string $activityType, ?string $presetId): ?ActivityDescription
+	{
+		return $this->getNodeTopologyResolver()->describe($activityType, $presetId);
+	}
+
+	/**
+	 * Capabilities of the node the editor reads off the block itself: the settings surface serving it, its aux
+	 * ports, its relations block and the title of its palette card. They are resolved from the same descriptors
+	 * and behind the same rollout gate as on the normal load of a template
+	 * ({@see \Bitrix\Bizproc\Workflow\Template\Converter\TemplateToNodes}) - this is the one place answering
+	 * both transports of the agent, because the draft of Marta is never saved and cannot be re-read.
+	 *
+	 * Keyed as the maps there are: the surface by the class of the activity (a preset never changes the panel
+	 * serving a node), everything else by the preset-applied description. An activity the portal does not know
+	 * keeps the neutral default, as it does on that load.
+	 *
+	 * The answer is fully decided by the arguments, so it is memoised per graph the way the descriptions
+	 * themselves are ({@see NodeTopologyResolver}): a graph of 256 blocks of one type resolves once. Every
+	 * argument enters the key, the activity class included - a preset carrying a class of its own would
+	 * otherwise be served the surface of the class resolved before it. The gate belongs to the key rather than
+	 * to the instance - the service lives in the container and outlives a single conversion.
+	 *
+	 * @return array{
+	 *     servedByUnifiedPanel: bool,
+	 *     shouldShowAuxPorts: bool,
+	 *     relationsAvailable: bool,
+	 *     defaultTitle: string|null
+	 * }
+	 */
+	private function resolveNodeCapabilities(
+		string $blockType,
+		string $activityCode,
+		?string $presetId,
+		bool $featureAvailable,
+	): array
+	{
+		$cacheKey = $blockType
+			. '#' . ($presetId ?? '')
+			. '#' . $activityCode
+			. '#' . ($featureAvailable ? '1' : '0')
+		;
+		if (isset($this->nodeCapabilitiesCache[$cacheKey]))
+		{
+			return $this->nodeCapabilitiesCache[$cacheKey];
+		}
+
+		$baseDescription = $this->describeActivity($blockType, null);
+		$description = $presetId === null ? $baseDescription : $this->describeActivity($blockType, $presetId);
+
+		return $this->nodeCapabilitiesCache[$cacheKey] = [
+			// The provider is asked with the gate of this conversion rather than through
+			// Internal\Service\Activity\UnifiedPanelSurfaceAvailability, which reads the flag itself: one graph
+			// must be answered by one gate, and that is also how the normal load asks the same question.
+			'servedByUnifiedPanel' => $baseDescription !== null
+				&& BizprocContainer::instance()->getUnifiedPanelDescriptorProvider()->isSurfaceAvailableForNode(
+					$activityCode,
+					$baseDescription,
+					$featureAvailable,
+				),
+			'shouldShowAuxPorts' => $description?->getNodeSettings()?->ports?->aux !== null,
+			'relationsAvailable' => $description !== null
+				&& BizprocContainer::instance()->getCapabilityCatalogService()->getRelationsAvailabilityForNode(
+					$description,
+					$featureAvailable,
+				),
+			'defaultTitle' => $description?->getName(),
+		];
+	}
+
+	private function getNodeTopologyResolver(): NodeTopologyResolver
+	{
+		return $this->nodeTopologyResolver ??= new NodeTopologyResolver();
 	}
 
 	private function getActivityRegistry(): ActivityRegistry
@@ -389,6 +679,11 @@ final class AiAssistantDraftConverterService
 	private function getSearcher(): Searcher
 	{
 		return $this->searcher ??= BizprocContainer::instance()->getActivitySearcherService();
+	}
+
+	private function getBlockIdentity(): BlockIdentity
+	{
+		return $this->blockIdentity ??= new BlockIdentity($this->getSearcher());
 	}
 
 	private function getNameGeneratorService(): ActivityNameGeneratorService
@@ -459,9 +754,10 @@ final class AiAssistantDraftConverterService
 			$this->resolveSubActionDocumentType($activityType, $documentType),
 		);
 
+		$rulePropertyName = $this->resolveRulePropertyName($activityType);
 		$properties = $this->applyNodeNaming(
 			[
-				$this->resolveRulePropertyName($activityType) => $this->serializePortRuleDictionary($portRuleDtoDictionary),
+				$rulePropertyName => $this->serializePortRuleDictionary($portRuleDtoDictionary),
 			],
 			$block->title,
 			$block->description,
@@ -494,7 +790,11 @@ final class AiAssistantDraftConverterService
 					self::COMPLEX_OUTCOME_MATERIALIZED,
 				);
 
-				return $result->activityData;
+				return $this->withRulesProperty(
+					$result->activityData,
+					$rulePropertyName,
+					$this->serializePortRuleDictionary($portRuleDtoDictionary),
+				);
 			}
 
 			$this->logComplexSubGraphMaterialization(
@@ -533,6 +833,26 @@ final class AiAssistantDraftConverterService
 		// dropping the whole draft (failure isolation, as in the catalog listing) - the diagnostic marker
 		// above never changes this outcome.
 		return $hostActivity;
+	}
+
+	/**
+	 * The rules are written again after the rule-engine run: it names a new loop and stamps its return properties
+	 * into the loop construction ({@see \Bitrix\BizprocDesigner\Internal\Service\Activity\LoopActivityData}),
+	 * and the canonical copy has to carry the name the loop child got, or the next read would lose it.
+	 */
+	private function withRulesProperty(ActivityData $activityData, string $rulePropertyName, array $rules): ActivityData
+	{
+		return new ActivityData(
+			name: $activityData->name,
+			type: $activityData->type,
+			activated: $activityData->activated,
+			properties: [...$activityData->properties, $rulePropertyName => $rules],
+			children: $activityData->children,
+			returnProperties: $activityData->returnProperties,
+			document: $activityData->document,
+			presetId: $activityData->presetId,
+			contentBlock: $activityData->contentBlock,
+		);
 	}
 
 	/**
@@ -716,6 +1036,11 @@ final class AiAssistantDraftConverterService
 					ConstructionType::OUTPUT,
 					$this->mapOutputExpression($expression),
 				),
+				AgentComplexConstruction::TYPE_LOOP => new ConstructionDto(
+					$this->generateConstructionId(),
+					ConstructionType::LOOP,
+					$this->mapLoopExpression($expression),
+				),
 				default => null,
 			};
 
@@ -753,6 +1078,43 @@ final class AiAssistantDraftConverterService
 			operator: isset($expression['operator']) ? (string)$expression['operator'] : null,
 			value: $expression['value'] ?? null,
 		);
+	}
+
+	/**
+	 * The loop `name` the reverse projection carries becomes the `Name` of the loop activity, so references
+	 * `{=<name>:Iteration}` keep resolving; a new loop comes without one and {@see ConvertRuleCommand} names it.
+	 * Limit and interval are passed as sent: the rule-engine validation refuses what is not acceptable.
+	 */
+	private function mapLoopExpression(array $expression): LoopExpressionDto
+	{
+		$name = $expression['name'] ?? null;
+
+		$conditions = [];
+		$previousWasCondition = false;
+		foreach (is_array($expression['conditions'] ?? null) ? $expression['conditions'] : [] as $condition)
+		{
+			if (!is_array($condition))
+			{
+				continue;
+			}
+
+			$conditions[] = new ConstructionDto(
+				$this->generateConstructionId(),
+				$this->resolveConditionConstructionType($condition, $previousWasCondition),
+				$this->mapConditionExpression($condition),
+			);
+			$previousWasCondition = true;
+		}
+
+		$loopExpression = LoopExpressionDto::fromArray([
+			'activityData' => is_string($name) && $name !== '' ? ['Name' => $name] : null,
+			'limit' => $expression['limit'] ?? null,
+			'interval' => $expression['interval'] ?? null,
+			'endAt' => $expression['endAt'] ?? null,
+		]);
+		$loopExpression->conditions = $conditions;
+
+		return $loopExpression;
 	}
 
 	private function mapOutputExpression(array $expression): OutputExpressionDto
@@ -866,7 +1228,7 @@ final class AiAssistantDraftConverterService
 	 * rule-engine serialises it into the host FilterSettings/FilterReturnPropertiesMap rather than into a
 	 * child (see {@see ConvertRuleCommand}); the AI pipeline only carries the backing data through.
 	 *
-	 * The backing activity `Name` is the filter's stable identity: {@see ConvertRuleCommand::extractFilterSettings}
+	 * The backing activity `Name` is the filter's stable identity: {@see FilterSettingsBuilder::build}
 	 * derives `filterId` from it and consumers reference the filter as `{=<filterId>:Document}`
 	 * (`TargetFilterId`). A `filterId` supplied by the reverse projection is reused verbatim so the identity
 	 * survives a round-trip and those references keep resolving; a genuinely new filter (no id) still gets a
@@ -1018,9 +1380,248 @@ final class AiAssistantDraftConverterService
 		}
 
 		$map = $this->applyEnforcedSettingValues($map, $activityType, $documentType);
+		$map = $this->applyServerOwnedProperties($map, $activityId, $activityType);
 		$map = $this->applyNodeNaming($map, $block->title, $block->description, $systemName);
+		$map = $this->applyAdditionalResult($map, $activityId, $activityType, $documentType);
 
-		return $this->applyAdditionalResult($map, $activityId, $activityType, $documentType);
+		return $this->syncGeneralSettingsIntoRules($map, $activityType);
+	}
+
+	/**
+	 * The editor's own state that the reverse projection never hands the agent
+	 * ({@see AiAssistantWorkflowTemplateConverterService::EDITOR_SERVICE_PROPERTY_NAMES}). Not being handed it,
+	 * the agent cannot send it back, so a name dropped on the read side and left alone here is a value lost on
+	 * the first agent write: a loop a person folded on the canvas would come back unfolded.
+	 *
+	 * Dropped from the input first and restored from the published template only, never from what arrived: the
+	 * value is the server's whether or not a published one exists, so a forged one stays out either way and a
+	 * newly authored block simply has none. The derived descriptors an activity declares through its
+	 * `ADDITIONAL_RESULT` marker are not handled here - they reach the agent and come back, and what happens to
+	 * them is {@see self::applyAdditionalResult()}.
+	 *
+	 * The service properties of the unified panel (rules, condition, child graph, filter, `NotFilled`) are the
+	 * same kind of value on a node the panel serves: the reverse projection withholds them by the very same
+	 * verdict ({@see AiAssistantWorkflowTemplateConverterService::convertPropertiesToAgentSettings()}), so they are
+	 * dropped the same way, and the children they address travel with them ({@see self::restorePanelChildren()}).
+	 * They are restored from the source draft first, though: a person sets rules up in the draft, and the published
+	 * version would bring back the rules of before or none at all for a node only the draft holds
+	 * ({@see self::getPanelSourceActivity()}).
+	 */
+	private function applyServerOwnedProperties(array $properties, string $activityId, string $activityType): array
+	{
+		$editorNames = AiAssistantWorkflowTemplateConverterService::EDITOR_SERVICE_PROPERTY_NAMES;
+		$panelNames = $this->getPanelServicePropertyNames($activityType);
+
+		foreach ([...$editorNames, ...$panelNames] as $name)
+		{
+			unset($properties[$name]);
+		}
+
+		$properties = $this->restoreBaselineSettingValues($properties, $activityId, $activityType, $editorNames);
+		if ($panelNames === [])
+		{
+			return $properties;
+		}
+
+		$source = $this->getPanelSourceActivity($activityId, $activityType)['Properties'] ?? [];
+		foreach ($panelNames as $name)
+		{
+			if (array_key_exists($name, $source))
+			{
+				$properties[$name] = $source[$name];
+			}
+		}
+
+		return $properties;
+	}
+
+	/**
+	 * The rules restored onto a node keep a copy of its general settings: the base-settings block of the panel is
+	 * saved with the form it was filled in with, and the panel opens that form from the copy. The agent writes
+	 * those settings on the node itself, so a copy left as it was would bring the old values back onto the node
+	 * on the next save of the panel ({@see ConvertRuleCommand}). The copy is brought in line with the node.
+	 *
+	 * Only a block merged into the host is touched, decided by the same predicates the conversion routes it by,
+	 * and only the keys that conversion merges ({@see BaseSettingsPayload::extractHostMergedProperties()}): a
+	 * block bound to a node action is the form of another activity, and the service properties of the panel and
+	 * the host metadata are none of the form. A key the node no longer carries leaves the copy as well, or the
+	 * next save would put it back.
+	 */
+	private function syncGeneralSettingsIntoRules(array $properties, string $activityType): array
+	{
+		$rules = $properties[ComplexActivityService::RULES_PARAM] ?? null;
+		if (!is_array($rules) || $this->getPanelServicePropertyNames($activityType) === [])
+		{
+			return $properties;
+		}
+
+		foreach ($rules as $containerKey => $container)
+		{
+			if (!is_array($container) || !is_array($container['ruleCards'] ?? null))
+			{
+				continue;
+			}
+
+			foreach ($container['ruleCards'] as $cardKey => $card)
+			{
+				if (!is_array($card) || !is_array($card['constructions'] ?? null))
+				{
+					continue;
+				}
+
+				foreach ($card['constructions'] as $constructionKey => $construction)
+				{
+					if (
+						!is_array($construction)
+						|| ($construction['type'] ?? null) !== ConstructionType::BASE_SETTINGS->value
+						|| !is_array($construction['expression'] ?? null)
+					)
+					{
+						continue;
+					}
+
+					$rules[$containerKey]['ruleCards'][$cardKey]['constructions'][$constructionKey]['expression']
+						= $this->syncGeneralSettingsCopy($construction['expression'], $properties, $activityType);
+				}
+			}
+		}
+
+		$properties[ComplexActivityService::RULES_PARAM] = $rules;
+
+		return $properties;
+	}
+
+	/**
+	 * @param array<string, mixed> $expression a base-settings expression as the rules store it
+	 * @param array<string, mixed> $nodeProperties
+	 * @return array<string, mixed>
+	 */
+	private function syncGeneralSettingsCopy(array $expression, array $nodeProperties, string $hostType): array
+	{
+		if (!is_array($expression['activityData']['Properties'] ?? null))
+		{
+			return $expression;
+		}
+
+		try
+		{
+			$dto = BaseSettingsExpressionDto::fromArray($expression);
+		}
+		catch (\TypeError)
+		{
+			return $expression;
+		}
+
+		$backingType = is_string($dto->activityData['Type'] ?? null) ? $dto->activityData['Type'] : '';
+		$isHostMerged = $this->isHostOwnBaseSettings($dto, $backingType, $hostType)
+			|| !$this->isNodeActionBaseSettings($dto, $backingType)
+		;
+		if (!$isHostMerged)
+		{
+			return $expression;
+		}
+
+		foreach (array_keys(BaseSettingsPayload::extractHostMergedProperties($dto)) as $name)
+		{
+			if (array_key_exists($name, $nodeProperties))
+			{
+				$expression['activityData']['Properties'][$name] = $nodeProperties[$name];
+			}
+			else
+			{
+				unset($expression['activityData']['Properties'][$name]);
+			}
+		}
+
+		return $expression;
+	}
+
+	/**
+	 * The child activities the panel saved the rules of a node into, taken from the same source node as the routing
+	 * properties that name them ({@see self::applyServerOwnedProperties()}): the agent is never shown them, and a
+	 * node keeping `InputNames`/`Links` without the children they address would start a chain that is not there.
+	 * Null - no children at all - for a node the panel does not serve and for one neither the source draft nor the
+	 * published template holds.
+	 */
+	private function restorePanelChildren(string $activityId, string $activityType): ?array
+	{
+		if ($this->getPanelServicePropertyNames($activityType) === [])
+		{
+			return null;
+		}
+
+		$children = $this->getPanelSourceActivity($activityId, $activityType)['Children'] ?? null;
+
+		return is_array($children) ? $children : null;
+	}
+
+	/**
+	 * The node the service properties of the panel and its children are restored from: the node of this name AND
+	 * this type in the source draft, else the published one ({@see self::getBaselineActivity()}). The agent never
+	 * authors these values, so the draft holds what a person or an earlier restore put there, and it is newer than
+	 * the published version.
+	 *
+	 * @return array{Type: string, Properties: array, Children?: array|null}|null
+	 */
+	private function getPanelSourceActivity(string $activityId, string $activityType): ?array
+	{
+		$type = $this->getSearcher()->normalizeActivityCode($activityType);
+		if ($type === '')
+		{
+			return null;
+		}
+
+		$drafted = $this->getSourceDraftActivities()[$activityId] ?? null;
+		if ($drafted !== null && $drafted['Type'] === $type)
+		{
+			return $drafted;
+		}
+
+		return $this->getBaselineActivity($activityId, $activityType);
+	}
+
+	/**
+	 * The source draft flattened the way the published template is ({@see self::indexBaselineActivities()}).
+	 *
+	 * @return array<string, array{Type: string, Properties: array, Children?: array|null}>
+	 */
+	private function getSourceDraftActivities(): array
+	{
+		if ($this->sourceDraftActivities === null)
+		{
+			$activities = [];
+			$this->indexBaselineActivities($this->loadDraftTemplate($this->sourceDraftId) ?? [], $activities);
+			$this->sourceDraftActivities = $activities;
+		}
+
+		return $this->sourceDraftActivities;
+	}
+
+	/**
+	 * Names of the service properties of the unified panel for a node it serves, an empty list otherwise: the
+	 * verdict the reverse projection withholds them by, asked of the same provider and remembered per code, as the
+	 * provider expects of a caller asking for every node of a graph.
+	 *
+	 * @return list<string>
+	 */
+	private function getPanelServicePropertyNames(string $activityType): array
+	{
+		$code = $this->getSearcher()->normalizeActivityCode($activityType);
+		if ($code === '')
+		{
+			return [];
+		}
+
+		if (!array_key_exists($code, $this->panelServicePropertyNamesCache))
+		{
+			$provider = BizprocContainer::instance()->getUnifiedPanelDescriptorProvider();
+			$this->panelServicePropertyNamesCache[$code] = $provider->getServicePropertiesForActivity($code) === []
+				? []
+				: $provider->getServicePropertyNames()
+			;
+		}
+
+		return $this->panelServicePropertyNamesCache[$code];
 	}
 
 	/**
@@ -1283,26 +1884,37 @@ final class AiAssistantDraftConverterService
 	 */
 	private function getBaselineProperties(string $activityId, string $activityType): array
 	{
+		return $this->getBaselineActivity($activityId, $activityType)['Properties'] ?? [];
+	}
+
+	/**
+	 * The published node of this name AND this type ({@see self::getBaselineProperties()}), or null.
+	 *
+	 * @return array{Type: string, Properties: array, Children?: array|null}|null
+	 */
+	private function getBaselineActivity(string $activityId, string $activityType): ?array
+	{
 		$type = $this->getSearcher()->normalizeActivityCode($activityType);
 		if ($type === '')
 		{
-			return [];
+			return null;
 		}
 
 		$activity = $this->getBaselineActivities()[$activityId] ?? null;
 
-		return $activity !== null && $activity['Type'] === $type ? $activity['Properties'] : [];
+		return $activity !== null && $activity['Type'] === $type ? $activity : null;
 	}
 
 	/**
-	 * The published template flattened to `name => {normalized type, properties}`, built at most once per id. Walks
-	 * the tree by the same rule as the by-name lookup of the dialog entry
+	 * The published template flattened to `name => {normalized type, properties}`, built at most once per id and
+	 * read by the value restore and by {@see self::readSourceNames}. Walks the tree by the same rule as the
+	 * by-name lookup of the dialog entry
 	 * ({@see \CBPWorkflowTemplateLoader::findActivityByName}): depth-first, a node before its children, the first
 	 * node of a name winning - so a nested node is found exactly as a top-level one. Flattening it once is what
 	 * spares that lookup, which takes the template by reference, a copy of the tree per node: a dialog refuses for
 	 * environmental reasons (an engine that left the portal) for every node of that kind at once.
 	 *
-	 * @return array<string, array{Type: string, Properties: array}>
+	 * @return array<string, array{Type: string, Properties: array, Children?: array|null}>
 	 */
 	private function getBaselineActivities(): array
 	{
@@ -1322,7 +1934,7 @@ final class AiAssistantDraftConverterService
 	}
 
 	/**
-	 * @param array<string, array{Type: string, Properties: array}> $activities
+	 * @param array<string, array{Type: string, Properties: array, Children?: array|null}> $activities
 	 */
 	private function indexBaselineActivities(array $template, array &$activities): void
 	{
@@ -1341,6 +1953,7 @@ final class AiAssistantDraftConverterService
 				$activities[$name] = [
 					'Type' => $this->getSearcher()->normalizeActivityCode($type),
 					'Properties' => is_array($activity['Properties'] ?? null) ? $activity['Properties'] : [],
+					'Children' => is_array($activity['Children'] ?? null) ? $activity['Children'] : null,
 				];
 			}
 
@@ -1352,8 +1965,10 @@ final class AiAssistantDraftConverterService
 	}
 
 	/**
-	 * The published TEMPLATE of the bound template, read at most once per id and only from a refused dialog - the
-	 * ordinary path never touches the database here.
+	 * The published TEMPLATE of the bound template, read at most once per id and only by the two readers that
+	 * cannot answer without it: a refused dialog restoring a derived value, and a name outside the grammar being
+	 * told apart from one the source graph carries ({@see self::carriesSourceName}). The second never arises on
+	 * the entry held to the grammar, so the external contour still reaches no database here.
 	 */
 	private function getBaselineTemplate(): ?array
 	{
@@ -1525,17 +2140,6 @@ final class AiAssistantDraftConverterService
 		return is_array($activity['Properties'] ?? null) ? $activity['Properties'] : null;
 	}
 
-	/**
-	 * Resolves the node type from the activity description (NODE_TYPE / complex-wrapper class), not from
-	 * the class-name suffix: complex nodes (NODE_TYPE=COMPLEX, a BaseComplexActivity subclass) become
-	 * {@see NodeType::Complex}; triggers and everything else keep their previous Trigger/Simple mapping.
-	 *
-	 * A frame overlay is recognised first, but only for the REST agent ($source) and by the shared
-	 * {@see FrameBlockMatcher} predicate (EmptyBlockActivity + preset FRAME) - the exact identity the input
-	 * validator uses, so the converter and the validator never disagree on what a frame is. Matching by that
-	 * predicate rather than by the raw NODE_TYPE is deliberate: EmptyBlockActivity's NODE_TYPE=frame is
-	 * collapsed to SIMPLE by ActivityRegistry::getNodeType, and only the FRAME-preset variant is a real frame.
-	 */
 	private function makeNodeType(
 		string $agentBlockType,
 		?string $presetId = null,
@@ -1547,23 +2151,128 @@ final class AiAssistantDraftConverterService
 			return NodeType::Frame;
 		}
 
-		$registry = $this->getActivityRegistry();
-
-		if ($registry->isComplexWrapper($agentBlockType))
+		if ($this->getActivityRegistry()->isComplexWrapper($agentBlockType))
 		{
 			return NodeType::Complex;
 		}
 
-		return match ($registry->getNodeType($agentBlockType))
+		$nodeType = $this->getNodeTopologyResolver()->resolveNodeType(
+			$this->describeActivity($agentBlockType, $presetId),
+		);
+
+		return match (ActivityNodeType::tryFrom($nodeType ?? ''))
 		{
 			ActivityNodeType::TRIGGER => NodeType::Trigger,
+			ActivityNodeType::COMPLEX => NodeType::Complex,
+			ActivityNodeType::OPERATORS => NodeType::Operators,
+			ActivityNodeType::SERVICE => NodeType::Services,
+			ActivityNodeType::TOOL => NodeType::Tool,
 			default => NodeType::Simple,
 		};
 	}
 
+	/**
+	 * The system name the block is saved under, which is what a connection addresses and what a `{=id:Output}`
+	 * substitution written in another block resolves by (BRIEF § 4.3).
+	 *
+	 * The rename belongs to the one entry that is NOT held to the grammar, and there it reaches what the assistant
+	 * AUTHORS. A numeric identifier is the one shape an array of activities keyed by name loses, so a name outside
+	 * the grammar it composed itself is composed anew here (the block shape of the external contour is
+	 * {@see \Bitrix\BizprocDesigner\Infrastructure\Rest\Dto\AgentBlockDto}).
+	 * The composed name is itself within the grammar, so a block Marta wrote can be sent back by the external
+	 * agent that reads the same draft.
+	 *
+	 * A name the SOURCE graph already carries is kept even there ({@see self::carriesSourceName}): the assistant is
+	 * handed the template as it stands ({@see \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service\AgentWorkflowResolverService::getAgentTemplate()}),
+	 * and a name it merely sent back is not one it authored. Those are the names this very converter wrote before
+	 * the grammar existed - `MartaGeneratedId-{salt}-{n}`, composed with a separator - and renaming them costs the
+	 * template the same round trip a rename costs on the external contour, with no check on this entry to notice.
+	 *
+	 * On the entry that IS held to it, every identifier reaching this point has already been judged by the very
+	 * same grammar ({@see \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Validator\AgentBlockValidator})
+	 * and is written as it arrived: it either fits the grammar, or it is one the published version - or the graph
+	 * the agent was handed - already carries at this very point, which the check accepts as it stands (ALG-02).
+	 * Renaming that second kind is what this rule exists against: the expressions addressing such a name live in
+	 * the settings of other blocks and are rewritten nowhere, so the graph would be saved addressing a node that
+	 * no longer carries the name, and silently (AC-35).
+	 */
 	private function makeActivityId(string $agentBlockId): string
 	{
-		return is_numeric($agentBlockId) ? "MartaGeneratedId-{$this->uniqueBlockSalt}-{$agentBlockId}" : $agentBlockId;
+		$keptAsItArrived = $this->idsHeldToGrammar
+			|| BlockIdGrammar::isAccepted($agentBlockId)
+			|| $this->carriesSourceName($agentBlockId)
+		;
+
+		return $keptAsItArrived
+			? $agentBlockId
+			: "MartaGeneratedId_{$this->uniqueBlockSalt}_{$agentBlockId}"
+		;
+	}
+
+	/**
+	 * Whether the graph the caller was handed already carries this very name - the published version of the bound
+	 * template, or the draft the caller read it from, whichever the assistant was given
+	 * ({@see \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service\AgentWorkflowResolverService::getAgentTemplate()}
+	 * answers with the newer of the two, so both are read here and neither is assumed).
+	 *
+	 * The name alone, without the type the check pairs it with on the external contour (ALG-02): there the
+	 * exemption lifts a REFUSAL, and pairing it with the type is what keeps an old name off a new block. Here
+	 * nothing is refused - the entry is not held to the grammar at all - and a pair would buy no strictness: a
+	 * block sent back under the name it arrived with is the very node the source graph carries, and the check has
+	 * already judged its type ({@see \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Validator\AgentBlockValidator::validateId()}
+	 * refuses another type under a taken identifier, on both entries alike).
+	 *
+	 * What the name alone covers, and a pair would not, is everything outside the projection: the children of a
+	 * complex node's sub-actions and the degenerate frames, whose names no projection carries and whose identity
+	 * the rule above therefore never judges. They are kept as they arrived.
+	 */
+	private function carriesSourceName(string $agentBlockId): bool
+	{
+		$this->sourceNames ??= $this->readSourceNames();
+
+		return array_key_exists($agentBlockId, $this->sourceNames);
+	}
+
+	/**
+	 * The names of the source graph, flattened by {@see self::indexBaselineActivities} exactly as the baseline is,
+	 * so a nested node counts the same as a top-level one: an expression resolves a name at any depth.
+	 *
+	 * Read at most once per conversion and only once a name outside the grammar has to be judged, which on the
+	 * entry held to the grammar never happens at all.
+	 *
+	 * @return array<string, array{Type: string, Properties: array}>
+	 */
+	private function readSourceNames(): array
+	{
+		return $this->getBaselineActivities() + $this->getSourceDraftActivities();
+	}
+
+	/** The TEMPLATE of a draft as stored, read the same failure-tolerant way the published one is. */
+	private function loadDraftTemplate(int $draftId): ?array
+	{
+		if ($draftId <= 0)
+		{
+			return null;
+		}
+
+		try
+		{
+			$templateData = WorkflowTemplateDraftTable::query()
+				->where('ID', $draftId)
+				->setSelect(['TEMPLATE_DATA'])
+				->setLimit(1)
+				->fetchObject()
+				?->getTemplateData()
+			;
+		}
+		catch (\Throwable)
+		{
+			return null;
+		}
+
+		$template = is_array($templateData) ? ($templateData['TEMPLATE'] ?? null) : null;
+
+		return is_array($template) ? $template : null;
 	}
 
 	public function convertDraftToAgentTemplate(Draft $draft): AgentTemplate
@@ -1591,10 +2300,9 @@ final class AiAssistantDraftConverterService
 
 		return new AgentBlock(
 			type: $block->activityData->type,
-			// Пользовательское имя — из Properties.Title (не из системного node.title). Механика та же, что
-			// в прод-обратном пути (AiAssistantWorkflowTemplateConverterService), но нормализация против
-			// системного имени тут не нужна: прямой путь пишет Properties.Title только как настоящий
-			// override. Ручной шаблон кладёт туда и системное имя, поэтому прод-reverse его нормализует.
+			// Read the custom name from Properties.Title, as in AiAssistantWorkflowTemplateConverterService.
+			// Draft conversion writes Title only for overrides, so no normalization against node.title is needed.
+			// Manually edited templates also store the system caption there and require normalization.
 			title: (string)($properties[self::TITLE_PROPERTY_NAME] ?? ''),
 			id: $block->id,
 			settings: $this->convertToAgentSettings($block),
@@ -1616,8 +2324,7 @@ final class AiAssistantDraftConverterService
 
 		foreach ($block->activityData->properties as $name => $value)
 		{
-			// Title и EditorComment уходят агенту отдельными полями (title/description),
-			// поэтому не дублируются в общей куче настроек блока.
+			// Title and EditorComment are sent as title/description and are excluded from block settings.
 			if ($name === self::TITLE_PROPERTY_NAME || $name === self::COMMENT_PROPERTY_NAME)
 			{
 				continue;

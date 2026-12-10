@@ -68,7 +68,7 @@ $MESS['CRM_TYPE_DETAIL_HUB_FEATURE_DATES_TITLE'] = 'Сроки';
 // правдиво и конкретно; переписан только зачин.
 $MESS['CRM_TYPE_DETAIL_HUB_FEATURE_DATES_DESCRIPTION'] = 'Укажите срок в днях — даты начала и завершения рассчитаются автоматически';
 $MESS['CRM_TYPE_DETAIL_HUB_FEATURE_DATES_NOTE'] = 'Срок в днях';
-$MESS['CRM_TYPE_DETAIL_HUB_FEATURE_OBSERVERS_DESCRIPTION'] = 'Наблюдатели получают уведомления и следят за работой над элементом, но не отвечают за неё';
+$MESS['CRM_TYPE_DETAIL_HUB_FEATURE_OBSERVERS_DESCRIPTION'] = 'Добавляйте коллег в наблюдатели: так они смогут получать уведомления и обсуждать работу в чате элемента';
 $MESS['CRM_TYPE_DETAIL_HUB_FEATURE_SOURCE_DESCRIPTION'] = 'Показывает источник элемента: звонок, сайт, реклама или рекомендация';
 $MESS['CRM_TYPE_DETAIL_HUB_FEATURE_RECURRING_DESCRIPTION'] = 'Новые копии элемента создаются по расписанию автоматически';
 
@@ -303,12 +303,19 @@ $MESS['CRM_TYPE_DETAIL_HUB_CARD_AUTOMATION_INTRO'] = 'Включите робо�
 $MESS['CRM_TYPE_DETAIL_HUB_CARD_CARD_OPTIONS_INTRO'] = 'Выберите возможности, которые нужны при работе с элементами';
 $MESS['CRM_TYPE_DETAIL_HUB_CARD_PROCESS_MOVEMENT_INTRO'] = 'Настройте стадии и воронки, чтобы видеть, как элементы движутся к результату';
 $MESS['CRM_TYPE_DETAIL_HUB_DELETE'] = 'Удалить смарт-процесс';
+$MESS['CRM_TYPE_DETAIL_HUB_DESCRIPTION_FIELD_PLACEHOLDER'] = 'Для чего этот процесс и кто в нём работает';
 $MESS['CRM_TYPE_DETAIL_HUB_FEATURES_BIN_ACTION'] = 'Открыть корзину';
 
 // The "Клиент" row came over from "Связи" (?-04) with no description at all: card-layout.ts expected the
 // descriptor to supply one, and sp-client there has none. Lives in the layout, the descriptor stays as is.
 $MESS['CRM_TYPE_DETAIL_HUB_FEATURE_CLIENT_DESCRIPTION'] = 'Добавляйте компанию и контакты клиента в элемент, чтобы связываться с ним';
+$MESS['CRM_TYPE_DETAIL_HUB_FEATURE_CREATE_BY_FORM_DESCRIPTION'] = 'При создании элемента вместо карточки открывается выбранная CRM-форма';
+$MESS['CRM_TYPE_DETAIL_HUB_FEATURE_CREATE_BY_FORM_TITLE'] = 'Создание элементов через CRM-форму';
+$MESS['CRM_TYPE_DETAIL_HUB_FEATURE_START_CATALOG_DESCRIPTION'] = 'Сотрудники запускают смарт-процесс из каталога запуска процессов через CRM-форму';
+$MESS['CRM_TYPE_DETAIL_HUB_FEATURE_START_CATALOG_TITLE'] = 'Каталог запуска процессов';
 
+$MESS['CRM_TYPE_DETAIL_HUB_FEATURE_OBSERVERS_TITLE'] = 'Наблюдатели и чат';
+$MESS['CRM_TYPE_DETAIL_HUB_NEW_TITLE'] = 'Новый смарт-процесс';
 $MESS['CRM_TYPE_DETAIL_HUB_RELATIONS_CRM_INTRO'] = 'Свяжите смарт-процесс с CRM, чтобы видеть связанные лиды, сделки и счета в элементах смарт-процесса, а элементы смарт-процесса — в карточках CRM';
 $MESS['CRM_TYPE_DETAIL_HUB_RELATIONS_PORTAL_INTRO'] = 'Разрешите связывать задачи, события календаря и элементы CRM с элементами смарт-процесса';
 $MESS['CRM_TYPE_DETAIL_HUB_RELATIONS_SP_INTRO'] = 'Свяжите смарт-процессы, если работа в одном смарт-процессе продолжается в другом';
@@ -316,75 +323,73 @@ $MESS['CRM_TYPE_DETAIL_HUB_RELATIONS_SP_INTRO'] = 'Свяжите смарт-п�
 // Строка-конструктор раздела «Связи» (D-61, спека 2026-09-17). Связь объясняет себя ПРЕДЛОЖЕНИЕМ в
 // своей строке — это буквально ответ созвона N460476 (27:06): «сама подчинённость лучше всего
 // покажется предложением». Схема с экрана снята, поэтому фразы колонок, карточек и сводки ушли.
-//
-// Предложение собирается из половин: имя процесса не склоняется (оно пользовательское), падеж
-// падает на слово «элемент», имя стоит в кавычках и в именительном. Имя сущности CRM, наоборот,
-// склоняется — и каждая его форма написана руками, потому что из имени в рантайме её не получить.
 // «Это позволит…»: та же связь, пересказанная пользой. Заказано PM 17.09 вместо заголовка-направления.
 $MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_BOTH'] = 'Связанные элементы будут видны списком в обеих карточках. Главным может быть любой из них';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD'] = 'С одним элементом «#PROCESS#» можно связать #MANY#';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT'] = 'Элементы «#PROCESS#» можно создавать прямо #IN# и видеть там списком';
-
-// Предложный с предлогом: предлог — часть склонения, поэтому живёт во фразе, а не в рамке.
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_IN_COMPANY'] = 'в компании';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_IN_CONTACT'] = 'в контакте';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_IN_DEAL'] = 'в сделке';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_IN_INVOICE'] = 'в счёте';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_IN_LEAD'] = 'в лиде';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_IN_NAMED'] = 'в элементе «#TITLE#»';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_IN_ORDER'] = 'в заказе';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_IN_QUOTE'] = 'в предложении';
-
-// Родительный множественного.
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_MANY_COMPANY'] = 'несколько компаний';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_MANY_CONTACT'] = 'несколько контактов';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_MANY_DEAL'] = 'несколько сделок';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_MANY_INVOICE'] = 'несколько счетов';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_MANY_LEAD'] = 'несколько лидов';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_MANY_NAMED'] = 'несколько элементов «#TITLE#»';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_MANY_ORDER'] = 'несколько заказов';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_MANY_QUOTE'] = 'несколько предложений';
-
-// Родительный единственного вместе с числительным: числительное согласуется по роду, поэтому стоит
-// внутри фразы, а не в рамке.
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_ONE_COMPANY'] = 'одной компании';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_ONE_CONTACT'] = 'одного контакта';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_ONE_DEAL'] = 'одной сделки';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_ONE_INVOICE'] = 'одного счёта';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_ONE_LEAD'] = 'одного лида';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_ONE_NAMED'] = 'одного элемента «#TITLE#»';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_ONE_ORDER'] = 'одного заказа';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_ONE_QUOTE'] = 'одного предложения';
-
-// Именительный множественного с заглавной — им начинается подпись чипсы «Лиды в процессе».
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_COMPANY'] = 'Компании';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_CONTACT'] = 'Контакты';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_DEAL'] = 'Сделки';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_INVOICE'] = 'Счета';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_LEAD'] = 'Лиды';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_NAMED'] = 'Элементы «#TITLE#»';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_ORDER'] = 'Заказы';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_PLURAL_QUOTE'] = 'Предложения';
 
 // Миниатюра карточки: «что появится» показано, а не перечислено (D-63, вечер 17.09). Подписи мест
 // на ней уже есть — их считает resolveRelationOptionTitle, — а имена карточек приходят из данных.
 // Своя фраза миниатюре нужна одна, и говорит она её только читалке: ряд табов без имени немой.
 // Красная точка «есть изменения» на табе снята (правка PM 29.09) вместе со своей фразой.
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_COMPANY'] = 'С одним элементом «#PROCESS#» можно связать несколько компаний';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_CONTACT'] = 'С одним элементом «#PROCESS#» можно связать несколько контактов';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_DEAL'] = 'С одним элементом «#PROCESS#» можно связать несколько сделок';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_INVOICE'] = 'С одним элементом «#PROCESS#» можно связать несколько счетов';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_LEAD'] = 'С одним элементом «#PROCESS#» можно связать несколько лидов';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_NAMED'] = 'С одним элементом «#PROCESS#» можно связать несколько элементов «#TITLE#»';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_CHILD_QUOTE'] = 'С одним элементом «#PROCESS#» можно связать несколько предложений';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_DEAL'] = 'Элементы «#PROCESS#» можно создавать прямо в сделке и видеть там списком';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_INVOICE'] = 'Элементы «#PROCESS#» можно создавать прямо в счёте и видеть там списком';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_LEAD'] = 'Элементы «#PROCESS#» можно создавать прямо в лиде и видеть там списком';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_NAMED'] = 'Элементы «#PROCESS#» можно создавать прямо в элементе «#TITLE#» и видеть там списком';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_ORDER'] = 'Элементы «#PROCESS#» можно создавать прямо в заказе и видеть там списком';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_CONSEQUENCE_PARENT_QUOTE'] = 'Элементы «#PROCESS#» можно создавать прямо в предложении и видеть там списком';
 $MESS['CRM_TYPE_DETAIL_HUB_RELATION_PREVIEW_TITLE'] = 'Предпросмотр карточек';
 
 $MESS['CRM_TYPE_DETAIL_HUB_RELATION_ROW_COMPANY'] = 'Свяжите процесс с компанией, если работа касается организации: например, обслуживания по договору или проверки контрагента';
 $MESS['CRM_TYPE_DETAIL_HUB_RELATION_ROW_CONTACT'] = 'Свяжите процесс с контактом, если работа касается человека: например, обращения в поддержку или записи на приём';
 
-// Переключатель сценария. Подписи говорят, ГДЕ появится список (PM, 25.09): «Процесс в лиде» —
-// элементы процесса списком в лиде, «Лиды в процессе» — лиды списком в элементе процесса. Сущность
-// склоняется готовыми формами (#IN#, #PLURAL#), строка другого смарт-процесса — через «элемент».
-// Заголовка над переключателем на экране нет: подписи говорят сами за себя, а фраза осталась
-// доступным именем группы — для читалки «три чипсы подряд» без имени немы. Подробности каждого
-// сценария человек получает подсказкой при наведении, она собирается из тех же половин.
 $MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_BOTH'] = 'В обе стороны';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD'] = '#PLURAL# в смарт-процессе';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT'] = 'Смарт-процесс #IN#';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_DEAL'] = 'Сделки в смарт-процессе';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_INVOICE'] = 'Счета в смарт-процессе';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_LEAD'] = 'Лиды в смарт-процессе';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_NAMED'] = 'Элементы «#TITLE#» в смарт-процессе';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_CHILD_QUOTE'] = 'Предложения в смарт-процессе';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_DEAL'] = 'Смарт-процесс в сделке';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_INVOICE'] = 'Смарт-процесс в счёте';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_LEAD'] = 'Смарт-процесс в лиде';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_NAMED'] = 'Смарт-процесс в элементе «#TITLE#»';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_PARENT_QUOTE'] = 'Смарт-процесс в предложении';
 $MESS['CRM_TYPE_DETAIL_HUB_RELATION_SCENARIO_TITLE'] = 'Направление связи';
 
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH'] = 'У #ONE# может быть #MANY#, и наоборот';
-$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_ONE_TO_MANY'] = 'У #ONE# может быть #MANY#';
+// Menu item and card header of the section, worded exactly as the tab of the settings of .default
+// (CRM_TYPE_DETAIL_TAB_START_CATALOG): one setting, one name, whichever interface draws it.
+$MESS['CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG'] = 'CRM-форма';
+
+$MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_CREATE'] = 'Создать форму';
+$MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_CREATED_NAME'] = 'Запуск процесса «#TITLE#»';
+$MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_CREATE_ERROR'] = 'Не удалось создать CRM-форму, попробуйте ещё раз';
+$MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_CREATE_HINT'] = 'CRM-форма будет настроена для этого смарт-процесса. После создания откроется редактор формы';
+$MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_FORM_EMPTY'] = 'Выберите форму';
+$MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_FORM_UNAVAILABLE'] = 'Форма недоступна';
+$MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_NEW_TYPE_HINT'] = 'Форму можно будет выбрать после создания смарт-процесса';
+$MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_WARNING_DELETED'] = 'CRM-форма удалена, выберите другую. До выбора другой CRM-формы элементы создаются в карточке, а кнопка «Запустить» в каталоге запуска процессов открывает раздел смарт-процесса';
+$MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_WARNING_INACTIVE'] = 'CRM-форма выключена, выберите другую. До выбора другой CRM-формы элементы создаются в карточке, а кнопка «Запустить» в каталоге запуска процессов открывает раздел смарт-процесса';
+$MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_WARNING_UNSUITABLE'] = 'Выбранная CRM-форма больше не подходит для смарт-процесса, выберите другую. До выбора другой CRM-формы элементы создаются в карточке, а кнопка «Запустить» в каталоге запуска процессов открывает раздел смарт-процесса';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_DEAL'] = 'У [b]одной сделки[/b] может быть [b]несколько элементов «#PROCESS#»[/b], и наоборот';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_INVOICE'] = 'У [b]одного счёта[/b] может быть [b]несколько элементов «#PROCESS#»[/b], и наоборот';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_LEAD'] = 'У [b]одного лида[/b] может быть [b]несколько элементов «#PROCESS#»[/b], и наоборот';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_NAMED'] = 'У [b]одного элемента «#TITLE#»[/b] может быть [b]несколько элементов «#PROCESS#»[/b], и наоборот';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_QUOTE'] = 'У [b]одного предложения[/b] может быть [b]несколько элементов «#PROCESS#»[/b], и наоборот';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_COMPANY'] = 'У [b]одного элемента «#PROCESS#»[/b] может быть [b]несколько компаний[/b]';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_CONTACT'] = 'У [b]одного элемента «#PROCESS#»[/b] может быть [b]несколько контактов[/b]';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_DEAL'] = 'У [b]одного элемента «#PROCESS#»[/b] может быть [b]несколько сделок[/b]';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_INVOICE'] = 'У [b]одного элемента «#PROCESS#»[/b] может быть [b]несколько счетов[/b]';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_LEAD'] = 'У [b]одного элемента «#PROCESS#»[/b] может быть [b]несколько лидов[/b]';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_NAMED'] = 'У [b]одного элемента «#PROCESS#»[/b] может быть [b]несколько элементов «#TITLE#»[/b]';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_CHILD_QUOTE'] = 'У [b]одного элемента «#PROCESS#»[/b] может быть [b]несколько предложений[/b]';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_DEAL'] = 'У [b]одной сделки[/b] может быть [b]несколько элементов «#PROCESS#»[/b]';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_INVOICE'] = 'У [b]одного счёта[/b] может быть [b]несколько элементов «#PROCESS#»[/b]';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_LEAD'] = 'У [b]одного лида[/b] может быть [b]несколько элементов «#PROCESS#»[/b]';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_NAMED'] = 'У [b]одного элемента «#TITLE#»[/b] может быть [b]несколько элементов «#PROCESS#»[/b]';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_ORDER'] = 'У [b]одного заказа[/b] может быть [b]несколько элементов «#PROCESS#»[/b]';
+$MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_QUOTE'] = 'У [b]одного предложения[/b] может быть [b]несколько элементов «#PROCESS#»[/b]';

@@ -75,6 +75,12 @@ jn.define('im/messenger/db/table/dialog', (require, exports, module) => {
 				{ name: 'parentChatId', type: FieldType.integer, defaultValue: FieldDefaultValue.zeroInteger },
 				{ name: 'parentMessageId', type: FieldType.integer, defaultValue: FieldDefaultValue.zeroInteger },
 				{ name: 'guestCount', type: FieldType.integer, defaultValue: FieldDefaultValue.zeroInteger },
+				{ name: 'canHaveThreads', type: FieldType.boolean, defaultValue: false },
+				// a raw literal and not FieldDefaultValue.trueBoolean: the constant is already
+				// serialized ('1'), and the boolean handler of this API answers an empty string to
+				// anything but a real boolean. The default is a true, as it is in the model: the
+				// switch is only ever off where the owner of the chat turned it off
+				{ name: 'threadsEnabled', type: FieldType.boolean, defaultValue: true },
 			];
 		}
 

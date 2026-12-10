@@ -1,18 +1,27 @@
-import { Loc } from 'main.core';
+import { Loc, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { Process, ProcessCallback, ProcessResultStatus, ProcessState } from 'ui.stepprocessing';
+
+export type InteractiveExecution = (context: { isStopped: () => boolean }) => Promise<void> | void;
 
 type Params = {
 	action: string,
 	data: Action,
 	step?: number,
+	selectedIdsChunkSize?: number,
+	execution?: InteractiveExecution,
+	requestStartFunction?: Function,
 	requestStopFunction: Function,
+	dialogClosedFunction?: Function,
+	stepCompletedFunction?: Function,
 };
 
-type Action = {
+export type Action = {
+	[parameter: string]: mixed,
 	forAll: string,
-	groupId: string,
-	selectedIds: arrow,
+	groupId: number | string,
+	ownerId?: number | string,
+	selectedIds?: Array<number | string>,
 	setDeadline?: string,
 	num?: number,
 	type?: string,
@@ -29,7 +38,6 @@ export class GroupActionsStepper extends EventEmitter
 	static ACTION_CONTROLLER = 'tasks.task.action.group';
 	static ACTION_CONTROLLER_COUNT_TASKS = 'getTotalCountTasks';
 
-	// eslint-disable-next-line no-unused-private-class-members
 	#params: Params;
 	#action: string;
 	#data: Action;
@@ -37,6 +45,9 @@ export class GroupActionsStepper extends EventEmitter
 	#forAll: ?boolean = false;
 	#step: number;
 	#requestStopFunction: Function;
+	#dialogClosedFunction: Function;
+	#requestStartFunction: Function;
+	#stepCompletedFunction: Function;
 
 	#process: ?Process = null;
 
@@ -50,6 +61,9 @@ export class GroupActionsStepper extends EventEmitter
 		this.#data = params.data;
 		this.#step = params.step ?? 20;
 		this.#requestStopFunction = params.requestStopFunction;
+		this.#dialogClosedFunction = params.dialogClosedFunction ?? (() => {});
+		this.#requestStartFunction = params.requestStartFunction ?? (() => {});
+		this.#stepCompletedFunction = params.stepCompletedFunction ?? (() => {});
 		this.#forAll = this.#data.forAll === 'Y';
 		this.#title = this.#getTitle(this.#action);
 		this.#process = this.#getProcess();
@@ -95,17 +109,98 @@ export class GroupActionsStepper extends EventEmitter
 					draggable: false,
 					disableScroll: true,
 				},
+				handlers: {
+					dialogClosed: this.#dialogClosedFunction,
+				},
 			});
 
-			if (this.#forAll)
+			if (Type.isFunction(this.#params.execution))
 			{
-				this.#getTotalElements();
+				this.#setInteractiveExecution();
 			}
+			else
+			{
+				if (this.#forAll)
+				{
+					this.#getTotalElements();
+				}
 
-			this.#allSteps();
+				this.#allSteps();
+			}
 		}
 
 		return this.#process;
+	}
+
+	#setInteractiveExecution(): void
+	{
+		const dialog = this.#process.getDialog();
+		let executionPromise = null;
+		let stopRequested = false;
+		let closed = false;
+
+		dialog.setHandler('start', () => {
+			if (closed || executionPromise)
+			{
+				return;
+			}
+
+			let failure = null;
+			executionPromise = Promise.resolve()
+				.then(() => {
+					this.#requestStartFunction();
+
+					return this.#params.execution({ isStopped: () => stopRequested });
+				})
+				.catch((error) => {
+					failure = error;
+				})
+				.then(() => this.#requestStopFunction())
+				.catch((error) => {
+					failure = error;
+				})
+				.then(() => {
+					if (closed)
+					{
+						return;
+					}
+
+					if (failure)
+					{
+						dialog.setErrors([failure.message || String(failure)]);
+						this.#process.setState(ProcessState.error);
+					}
+					else
+					{
+						this.#process.setState(ProcessState.completed);
+						this.#process.closeDialog();
+					}
+				})
+			;
+			this.#process.setState(ProcessState.running);
+		});
+		dialog.setHandler('stop', () => {
+			if (executionPromise && !closed && !stopRequested)
+			{
+				stopRequested = true;
+				this.#process.setState(ProcessState.canceling);
+			}
+		});
+		dialog.setHandler('dialogClosed', () => {
+			if (closed)
+			{
+				return;
+			}
+
+			closed = true;
+			stopRequested = true;
+			Promise.resolve(executionPromise)
+				.then(() => this.#dialogClosedFunction())
+				.catch((error) => {
+					console.error('Tasks group action: failed to close the operation', error);
+				})
+			;
+		});
 	}
 
 	#getTotalElements(): void
@@ -141,6 +236,10 @@ export class GroupActionsStepper extends EventEmitter
 	#allSteps(): void
 	{
 		const requestStopFunction = this.#requestStopFunction;
+		const stepCompletedFunction = this.#stepCompletedFunction;
+		const carriesStageDeletionProgress = this.#action === 'moveanddeletestage';
+		const warnings = [];
+		this.#process.setHandler(ProcessCallback.RequestStart, this.#requestStartFunction);
 		// on finish
 		this.#process.setHandler(
 			ProcessCallback.StateChanged,
@@ -149,8 +248,11 @@ export class GroupActionsStepper extends EventEmitter
 				if (state === ProcessResultStatus.completed)
 				{
 					requestStopFunction();
-					// eslint-disable-next-line no-invalid-this
-					this.closeDialog();
+					if (warnings.length === 0)
+					{
+						// eslint-disable-next-line no-invalid-this
+						this.closeDialog();
+					}
 				}
 			},
 		)
@@ -174,40 +276,111 @@ export class GroupActionsStepper extends EventEmitter
 						2000,
 					);
 				},
-			)
-			// payload action step
-			.addQueueAction({
-				title: this.#title,
-				action: this.#action,
-				handlers: {
-					// keep total and processed in request
-					StepCompleted(state, result)
+			);
+
+		const chunkSize = this.#params.selectedIdsChunkSize;
+		if (!this.#forAll && Number.isInteger(chunkSize) && chunkSize > 0)
+		{
+			this.#addSelectedTasksSteps(chunkSize, warnings);
+
+			return;
+		}
+
+		this.#process.addQueueAction({
+			title: this.#title,
+			action: this.#action,
+			handlers: {
+				// keep total and processed in request
+				StepCompleted(state, result)
+				{
+					if (carriesStageDeletionProgress && Type.isStringFilled(result.WARNING_TEXT))
 					{
-						if (state === ProcessResultStatus.progress)
+						warnings.push(result.WARNING_TEXT);
+						this.getDialog().setWarning(warnings.join('<br>'), true);
+					}
+
+					if (state === ProcessResultStatus.progress)
+					{
+						const data = this.getParam('data') || [];
+
+						if (carriesStageDeletionProgress)
 						{
-							const data = this.getParam('data') || [];
-
-							if (result.PROCESSED_ITEMS)
-							{
-								data.processedItems = parseInt(result.PROCESSED_ITEMS, 10);
-								data.lastProcessedId = parseInt(result.LAST_PROCESSED_ID, 10);
-							}
-
-							this.setParam('data', data);
+							const fields = {
+								TOTAL_ITEMS: 'totalItems',
+								PROCESSED_ITEMS: 'processedItems',
+								LAST_PROCESSED_ID: 'lastProcessedId',
+								hiddenTaskCount: 'hiddenTaskCount',
+							};
+							Object.entries(fields).forEach(([responseField, requestField]) => {
+								if (result[responseField] !== undefined)
+								{
+									data[requestField] = parseInt(result[responseField], 10);
+								}
+							});
+						}
+						else if (result.PROCESSED_ITEMS)
+						{
+							data.processedItems = parseInt(result.PROCESSED_ITEMS, 10);
+							data.lastProcessedId = parseInt(result.LAST_PROCESSED_ID, 10);
 						}
 
+						this.setParam('data', data);
+					}
+
+					if (state === ProcessState.error)
+					{
+						requestStopFunction();
+						this.setMessage('RequestError', result.ERRORS);
+						this.getDialog().setWarning(result.WARNING_TEXT, true);
+					}
+
+					stepCompletedFunction(state, result);
+				},
+			},
+		})
+			// params
+			.setParam('data', this.#data)
+		;
+	}
+
+	#addSelectedTasksSteps(chunkSize: number, warnings: Array<string>): void
+	{
+		const requestStopFunction = this.#requestStopFunction;
+		const stepCompletedFunction = this.#stepCompletedFunction;
+		const selectedIds = this.#data.selectedIds ?? [];
+		const data = { ...this.#data };
+		delete data.selectedIds;
+		if (this.#action === 'setstage')
+		{
+			data.continueWithWarnings = 'Y';
+		}
+		this.#process.setParam('data', data);
+		for (let offset = 0; offset < selectedIds.length; offset += chunkSize)
+		{
+			const chunk = selectedIds.slice(offset, offset + chunkSize);
+			this.#process.addQueueAction({
+				title: `${this.#title} (${offset + 1}–${offset + chunk.length}/${selectedIds.length})`,
+				action: this.#action,
+				params: { data: { selectedIds: chunk } },
+				handlers: {
+					StepCompleted(state, result)
+					{
+						if (Type.isStringFilled(result.WARNING_TEXT))
+						{
+							warnings.push(result.WARNING_TEXT);
+						}
+						this.getDialog().setWarning(warnings.join('<br>'), true);
 						if (state === ProcessState.error)
 						{
 							requestStopFunction();
 							this.setMessage('RequestError', result.ERRORS);
-							this.getDialog().setWarning(result.WARNING_TEXT, true);
 						}
+
+						stepCompletedFunction(state, result);
 					},
 				},
-			})
-			// params
-			.setParam('data', this.#data)
-		;
+			});
+		}
 	}
 
 	#getTitle(action: string): string
@@ -234,6 +407,9 @@ export class GroupActionsStepper extends EventEmitter
 			case 'adjustdeadline':
 			case 'substractdeadline':
 				title = Loc.getMessage('TASKS_GRID_GROUP_ACTION_NAME_ADJUSTDEADLINE');
+				break;
+			case 'removedeadline':
+				title = Loc.getMessage('TASKS_GRID_GROUP_ACTION_NAME_REMOVEDEADLINE');
 				break;
 			case 'settaskcontrol':
 				if (this.#data.taskControlState === 'Y')
@@ -277,6 +453,9 @@ export class GroupActionsStepper extends EventEmitter
 				break;
 			case 'delete':
 				title = Loc.getMessage('TASKS_GRID_GROUP_ACTION_NAME_DELETE');
+				break;
+			case 'setstage':
+				title = Loc.getMessage('TASKS_GRID_GROUP_ACTION_NAME_SETSTAGE');
 				break;
 			default:
 				title = Loc.getMessage('TASKS_GRID_GROUP_ACTION_NONE');

@@ -1,4 +1,4 @@
-import { Tag } from 'main.core';
+import { Dom, Tag } from 'main.core';
 import {
 	NodeFormatter,
 	type NodeFormatterOptions,
@@ -26,7 +26,7 @@ export class RootNodeFormatter extends NodeFormatter
 				if (mode === 'void' || mode === 'collapsed')
 				{
 					const container = Tag.render`<div class="ui-typography-container --${mode}"></div>`;
-					container.appendChild(element);
+					Dom.append(element, container);
 
 					return container;
 				}

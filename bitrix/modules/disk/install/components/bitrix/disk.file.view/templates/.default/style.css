@@ -43,11 +43,33 @@ td.bx-disk-filepage-fileinfo-value{
 	right: 0;
 	cursor: pointer;
 }
+/* The uploader replaces the action with a label wrapping a file input, and hides the form around
+   that input with an inline style. The input is the only native keyboard entry the action has, and
+   a hidden box takes it off the tab order, so the form is shown; !important is what an inline style
+   yields to. The input keeps lying over the label fully transparent, so nothing changes for the eye
+   and a click still lands on the same action. */
 #bx-disk-file-upload-btn form {
-	display: none;
-}
-.bx-opera #bx-disk-file-upload-btn form {
 	display: block !important;
+}
+/* The stop is the transparent input, so its own ring would be drawn invisible: the ring is put on
+   the label, the visible part of the action, with the declaration the other actions carry. The
+   input is the only focusable node the label holds, so :focus-within answers about the same focus
+   and is the path for a browser of the target without :has() - Firefox 115 of .browserslistrc has
+   none. Where :has() is there, the ring follows :focus-visible the way the other actions do and a
+   focus brought by the mouse draws none. */
+#bx-disk-file-upload-btn:focus-within {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+@supports selector(:has(*)) {
+	#bx-disk-file-upload-btn:focus-within {
+		outline: none;
+	}
+
+	#bx-disk-file-upload-btn:has(input:focus-visible) {
+		outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+		outline-offset: var(--ui-focus-outline-offset);
+	}
 }
 .bx-disk-form-bizproc-start-table {width:100%;}
 .bx-disk-form-bizproc-start-div {padding:10px;width: 550px;}
@@ -278,8 +300,9 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 }
 
 .disk-detail-sidebar-section {
-	display: block;
-	overflow: hidden;
+	/* flow-root, not overflow: hidden - the section holds the floated rows below without clipping
+	   away the focus ring of the controls standing at its edges */
+	display: flow-root;
 	padding-bottom: var(--ui-space-inset-lg);
 	margin-bottom: var(--ui-space-stack-md);
 	border-bottom: 1px solid var(--ui-color-divider-default);
@@ -301,7 +324,11 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 }
 
 .disk-detail-file-name {
+	margin-top: var(--ui-space-stack-none);
+	font-weight: inherit;
 	font-size: var(--ui-font-size-3xl);
+	text-align: left;
+	unicode-bidi: plaintext;
 }
 
 .disk-detail-sidebar-owner-title-double {
@@ -346,6 +373,12 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 	background: var(--ui-color-divider-default);
 }
 
+.disk-detail-table-param {
+	/* th reset: the cell is a row header now, its look is the one it had as a td */
+	font-weight: inherit;
+	text-align: left;
+}
+
 .disk-detail-table-value {
 	overflow: hidden;
 	white-space: nowrap;
@@ -388,7 +421,9 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 .disk-detail-sidebar-user-access-name {
 	display: flex;
 	flex: 1;
-	overflow: hidden;
+	/* min-width, not overflow: hidden - the column has to shrink below its text for the ellipsis of
+	   the rows inside, and each row clips itself, so nothing here has to cut the focus ring */
+	min-width: 0;
 	flex-flow: row wrap;
 	align-items: flex-start;
 	align-content: flex-start;
@@ -423,6 +458,10 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 	max-width: 100%;
 	position: relative;
 	overflow: hidden;
+	/* `overflow: hidden` zeroes the automatic minimum size of a flex item, and the column then
+	   squeezes the block below the line it holds: the focus ring of the name and its underline on
+	   hover both ended up under the clip. */
+	min-height: min-content;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 	box-sizing: border-box;
@@ -434,8 +473,16 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 	right: 0;
 	top: 50%;
 	transform: translate(3px, -50%);
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	width: 20px;
 	height: 20px;
+	padding: var(--ui-space-inset-none);
+	border: none;
+	background: none;
+	appearance: none;
+	font: inherit;
 	opacity: 0;
 	cursor: pointer;
 	transition: .2s;
@@ -445,14 +492,11 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 	content: '';
 	width: 10px;
 	height: 10px;
-	position: absolute;
-	top: 7px;
-	left: 50%;
-	transform: translateY(-50%);
 	background: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTAiIGhlaWdodD0iMTAiIHZpZXdCb3g9IjAgMCAxMCAxMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNNy43ODcgMUw1IDMuNzg3IDIuMjEzIDEgMSAyLjIxMyAzLjc4NyA1IDEgNy43ODcgMi4yMTMgOSA1IDYuMjEzIDcuNzg3IDkgOSA3Ljc4NyA2LjIxMyA1IDkgMi4yMTMiIGZpbGw9IiM5OTkiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjwvc3ZnPg==) center center no-repeat;
 }
 
-.disk-detail-sidebar-user-access:hover .disk-detail-sidebar-user-access-remove {
+.disk-detail-sidebar-user-access:hover .disk-detail-sidebar-user-access-remove,
+.disk-detail-sidebar-user-access:focus-within .disk-detail-sidebar-user-access-remove {
 	transform: translateY(-50%);
 	opacity: .5;
 }
@@ -461,7 +505,12 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 	opacity: 1;
 }
 
-.disk-detail-sidebar-user-access:hover .disk-detail-sidebar-user-access-name-block {
+.disk-detail-sidebar-user-access .disk-detail-sidebar-user-access-remove:focus-visible {
+	opacity: 1;
+}
+
+.disk-detail-sidebar-user-access:hover .disk-detail-sidebar-user-access-name-block,
+.disk-detail-sidebar-user-access:focus-within .disk-detail-sidebar-user-access-name-block {
 	padding-right: var(--ui-space-inset-lg);
 }
 
@@ -488,8 +537,9 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 }
 
 .disk-detail-sidebar-editor {
-	display: block;
-	overflow: hidden;
+	/* flow-root keeps the block formatting context overflow: hidden gave it, and lets the focus
+	   ring of the actions inside reach the eye whole */
+	display: flow-root;
 	margin: var(--ui-space-stack-2xs-neg) var(--ui-space-inline-none);
 }
 
@@ -498,8 +548,17 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 	display: block;
 	overflow: hidden;
 	position: relative;
+	/* button reset: the item is a button now, its font and padding are the ones below */
+	width: fit-content;
+	/* fit-content with nowrap takes the whole text width, these two keep the ellipsis inside the sidebar */
+	max-width: 100%;
+	box-sizing: border-box;
 	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-none) var(--ui-space-inset-2xs) var(--ui-space-inset-2xl);
+	background: none;
+	border: 0;
+	appearance: none;
 	color: var(--ui-color-base-2);
+	text-align: left;
 	font-family: var(--ui-font-family-system);
 	font-weight: var(--ui-font-weight-bold);
 	text-decoration: none;
@@ -519,6 +578,18 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 }
 
 .disk-detail-sidebar-editor:hover .disk-detail-sidebar-editor-item:hover {
+	opacity: 1;
+}
+
+/* opacity dims the focus ring together with the item, so the keyboard stop keeps its full one */
+.disk-detail-sidebar-editor:hover .disk-detail-sidebar-editor-item:focus-visible {
+	opacity: 1;
+}
+
+/* the stop of the upload action is the input inside the label, so the label is asked about the
+   focus of its subtree and not about a focus of its own; it is asked in a rule apart, because a
+   selector a browser does not understand takes down the whole group it stands in */
+.disk-detail-sidebar-editor:hover #bx-disk-file-upload-btn:focus-within {
 	opacity: 1;
 }
 
@@ -550,6 +621,19 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 	cursor: pointer;
 	--ui-icon-set__icon-size: 16px;
 	--ui-icon-set__icon-color: var(--ui-color-accent-main-link);
+}
+
+.disk-detail-sidebar-link-settings {
+	/* button reset: the control is a button now, and of the native look only the dashed underline
+	   of the rule above is kept - the font is the inherited one the row had as a div */
+	padding: var(--ui-space-inset-none) var(--ui-space-inset-none) var(--ui-space-inset-3xs);
+	background: none;
+	border: 0;
+	border-bottom: 1px dashed var(--ui-color-accent-main-link-underline);
+	appearance: none;
+	text-align: left;
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
 }
 
 .disk-detail-sidebar-public-link-copy-link:hover,
@@ -603,9 +687,16 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 .disk-detail-sidebar-link-more {
 	clear: both;
 	float: left;
-	padding-bottom: var(--ui-space-inset-3xs);
+	/* button reset: only the dashed underline below is left of the native look, and the font
+	   is the inherited one the row had before it became a button */
+	padding: var(--ui-space-inset-none) var(--ui-space-inset-none) var(--ui-space-inset-3xs);
 	margin: var(--ui-space-stack-xs2) var(--ui-space-inline-none) var(--ui-space-stack-2xs2) var(--ui-space-inline-none);
+	background: none;
+	border: 0;
 	border-bottom: 1px dashed var(--ui-color-accent-main-link-underline);
+	appearance: none;
+	text-align: left;
+	font: inherit;
 	font-size: var(--ui-font-size-sm);
 	color: var(--ui-color-accent-main-link);
 	transition: .1s;
@@ -663,11 +754,112 @@ table tr.bizproc-item-row-last td{padding-bottom: 25px;}
 .disk-file-info-item-link:focus-visible,
 .disk-detail-sidebar-owner-link:focus-visible,
 .disk-detail-sidebar-user-access-link:focus-visible,
+.disk-detail-sidebar-user-access-remove:focus-visible,
 .disk-detail-sidebar-user-access-title-add:focus-visible,
 .disk-detail-sidebar-user-access-type:focus-visible,
 .disk-detail-sidebar-editor-item:focus-visible,
 .disk-detail-sidebar-public-link-copy-link:focus-visible,
+.disk-detail-sidebar-link-settings:focus-visible,
 .disk-detail-sidebar-link-more:focus-visible {
 	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
 	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* the ring goes inside the box: every block of the row clips whatever leaves it, and the trigger of
+   the right sits flush with the left and the bottom edge of the one around it */
+.disk-detail-sidebar-user-access-remove:focus-visible,
+.disk-detail-sidebar-user-access-link:focus-visible,
+.disk-detail-sidebar-user-access-type:focus-visible {
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+/* the ring goes inside the box here too: the section around the control clips whatever leaves it.
+   The ancestor holds the rule to the add control of the access block - the edit control of the
+   user fields carries the same class and keeps the default offset */
+.disk-detail-sidebar-owner-title-double .disk-detail-sidebar-user-access-title-add:focus-visible {
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.disk-file-uf-edit__errors {
+	padding-bottom: 10px;
+	color: var(--ui-color-accent-main-alert);
+}
+
+.disk-file-uf-edit__required {
+	margin-left: var(--ui-space-inline-3xs);
+	color: var(--ui-color-accent-main-alert);
+}
+
+@media (max-width: 767px) {
+	.disk-detail,
+	.disk-detail .disk-detail-file {
+		flex-direction: column;
+	}
+
+	.disk-detail .disk-detail-content,
+	.disk-detail .disk-detail-sidebar {
+		flex: none;
+		width: 100%;
+		max-width: none;
+		box-sizing: border-box;
+		padding: var(--ui-space-inset-md);
+	}
+
+	.disk-detail .disk-detail-sidebar {
+		margin: var(--ui-space-stack-md) 0 0;
+	}
+
+	.disk-detail .disk-detail-preview,
+	.disk-detail .disk-detail-file-info {
+		flex: none;
+		width: 100%;
+		max-width: none;
+	}
+
+	.disk-detail .disk-detail-preview {
+		padding-bottom: var(--ui-space-stack-xl);
+		border-right: 0;
+	}
+
+	.disk-detail .disk-detail-file-info {
+		padding: 0;
+	}
+
+	.disk-detail .disk-detail-preview .bx-file-icon-container-big {
+		width: 81px;
+		height: 90px;
+		margin: 0 auto;
+	}
+
+	.disk-detail .bx-file-icon-container-big .bx-file-icon-corner {
+		width: 20px;
+		height: 20px;
+	}
+
+	.disk-detail .disk-file-info-item-not-used {
+		padding: var(--ui-space-inset-md) 0;
+		line-height: var(--ui-font-line-height-md);
+	}
+
+	.disk-detail .disk-detail-file + .disk-file-info {
+		margin-top: var(--ui-space-stack-xl);
+	}
+
+	.disk-detail .disk-detail-table {
+		width: 100%;
+		table-layout: fixed;
+	}
+
+	.disk-detail .disk-detail-table-value {
+		overflow-wrap: anywhere;
+	}
+
+	.disk-detail .disk-detail-sidebar-editor-item,
+	.disk-detail .disk-detail-sidebar-editor-item:hover {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		width: 100%;
+		white-space: normal;
+	}
 }

@@ -5,7 +5,7 @@ import { Core } from 'im.v2.application.core';
 import { ChatType, OwnMessageStatus, UserType, AnchorType } from 'im.v2.const';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { RecentManager } from 'im.v2.lib.recent';
-import { type ImModelChat, type ImModelRecentItem, type ImModelUser, type ImModelMessage } from 'im.v2.model';
+import { type ImModelChat, type ImModelRecentItem, type ImModelUser } from 'im.v2.model';
 
 import '../css/message-status.css';
 
@@ -32,6 +32,11 @@ export const MessageStatus = {
 			type: Object,
 			required: true,
 		},
+		message: {
+			/** @type ?ImModelMessage */
+			type: Object,
+			default: null,
+		},
 		isSelected: {
 			type: Boolean,
 			default: false,
@@ -54,10 +59,6 @@ export const MessageStatus = {
 		dialog(): ImModelChat
 		{
 			return this.$store.getters['chats/get'](this.recentItem.dialogId, true);
-		},
-		message(): ImModelMessage
-		{
-			return this.$store.getters['recent/getMessage'](this.recentItem.dialogId);
 		},
 		isChatWithReactions(): boolean
 		{

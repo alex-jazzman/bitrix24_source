@@ -24,6 +24,20 @@
 	border-radius: var(--call-message__border-radius);
 }
 
+/*
+ * A system message (no author, e.g. in the chat of a task) gets no bubble from `im`: its body is a 30% white haze
+ * with no shadow, so the plate is drawn here, as the bubble `im` gives an authored message.
+ * The background is the token `im` takes for that bubble (`--im-message-base__background-color` resolves to it).
+ * The shadow is the literal `--im-message-base__box-shadow`: the nearest design token, `--ui-shadow-bottom-2xs`,
+ * is 6% where the bubble is 7%.
+ * The radius is the one `im` gives the body of a system message, so the haze never shows at the corners.
+ */
+.bx-call-message__container.--system {
+	border-radius: var(--ui-border-radius-md, 10px);
+	background-color: var(--ui-color-palette-white-base, #fff);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);
+}
+
 .bx-call-message__content-wrapper {
 	display: flex;
 	flex-direction: column;

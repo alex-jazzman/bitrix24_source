@@ -12,6 +12,7 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 	} = require('im/messenger/const');
 	const { MessengerEmitter } = require('im/messenger/lib/emitter');
 	const { CounterHelper } = require('im/messenger/lib/helper');
+	const { MuteManager } = require('im/messenger/lib/mute');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { SetCounterMapAction } = require('im/messenger/lib/counters/update-system/action/counter-map');
@@ -76,9 +77,13 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 				collab: 0,
 				tasksTask: 0,
 				vibecodeApp: 0,
+				calendar: 0,
 			};
 
 			const counterList = this.store.getters['counterModel/getList']();
+			// Once per recalculation and never per row: the pass walks the whole counter collection,
+			// and the rules of the person do not change inside one pass.
+			const muteRuleSet = this.store.getters['folderModel/getMuteRuleSet']();
 
 			/**
 			 * @type {Record<string, (CounterModelState, CounterHelper) => number>}
@@ -89,6 +94,7 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 					helper,
 					RecentTab.chat,
 					helper.tabCounter,
+					muteRuleSet,
 				),
 				openlines: (counterState, helper) => this.#calculateTopLevelTabCounter(helper, RecentTab.openlines),
 				copilot: (counterState, helper) => this.#calculateTopLevelTabCounter(helper, RecentTab.copilot),
@@ -97,14 +103,19 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 					helper,
 					RecentTab.collab,
 					counterState.counter,
+					muteRuleSet,
 				),
 				tasksTask: (counterState, helper) => this.#calculateDirectTabCounter(helper, RecentTab.tasksTask),
 				vibecodeApp: (counterState, helper) => this.#calculateDirectTabCounter(helper, RecentTab.vibecodeApp),
+				// The folder of this tab flattens nested chats into the root list, so the meeting chat
+				// of a project belongs to the badge as well - hence the direct counter, with no check
+				// of the parent.
+				calendar: (counterState, helper) => this.#calculateDirectTabCounter(helper, RecentTab.calendar),
 			};
 
 			for (const counterState of counterList)
 			{
-				if (counterState.isMuted)
+				if (this.#isMutedRow(counterState, muteRuleSet))
 				{
 					continue;
 				}
@@ -122,10 +133,14 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 				counters.openlines += calculateUnmutedTabCounters.openlines(counterState, helper);
 				counters.tasksTask += calculateUnmutedTabCounters.tasksTask(counterState, helper);
 				counters.vibecodeApp += calculateUnmutedTabCounters.vibecodeApp(counterState, helper);
+				counters.calendar += calculateUnmutedTabCounters.calendar(counterState, helper);
 			}
 
 			const externalCounters = { ...counters };
-			Object.assign(counters, this.#calculateFolderCounters(counterList, affectedChatIds, affectedFolderIds));
+			Object.assign(
+				counters,
+				this.#calculateFolderCounters(counterList, affectedChatIds, affectedFolderIds, muteRuleSet),
+			);
 
 			logger.log('update', counters);
 
@@ -323,13 +338,14 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 		 * @param {CounterHelper} helper
 		 * @param {string} tabName
 		 * @param {number} childCounter
+		 * @param {?MuteRuleSet} ruleSet
 		 * @return {number}
 		 */
-		#calculateInheritableTabCounter(counterState, helper, tabName, childCounter)
+		#calculateInheritableTabCounter(counterState, helper, tabName, childCounter, ruleSet)
 		{
 			// Backend puts the inherited section into recentSections of every nested chat,
 			// so hasTab alone cannot see that the chat lives under a muted parent chain.
-			if (helper.isChildCounter && this.#hasMutedAncestor(counterState.chatId))
+			if (helper.isChildCounter && this.#hasMutedAncestor(counterState.chatId, ruleSet))
 			{
 				return 0;
 			}
@@ -352,7 +368,7 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 				return 0;
 			}
 
-			if (parentHelper.isMuted)
+			if (this.#isMutedByChatId(counterState.parentChatId, ruleSet))
 			{
 				return 0;
 			}
@@ -364,9 +380,10 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 		 * @param {Array<CounterModelState>} counterList
 		 * @param {Set<number>|null} affectedChatIds
 		 * @param {Set<number>|null} affectedFolderIds
+		 * @param {?MuteRuleSet} ruleSet
 		 * @return {Record<string, number>}
 		 */
-		#calculateFolderCounters(counterList, affectedChatIds, affectedFolderIds)
+		#calculateFolderCounters(counterList, affectedChatIds, affectedFolderIds, ruleSet)
 		{
 			const folders = this.store.getters['folderModel/getList']();
 			if (!Type.isArrayFilled(folders))
@@ -377,7 +394,7 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 			const countersByChatId = new Map();
 			for (const counterState of counterList)
 			{
-				countersByChatId.set(counterState.chatId, this.#getCounterValue(counterState));
+				countersByChatId.set(counterState.chatId, this.#getCounterValue(counterState, ruleSet));
 			}
 
 			const folderCounters = {};
@@ -389,7 +406,7 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 				}
 
 				folderCounters[this.#getFolderCounterKey(folder)] = folder.type === 'system'
-					? this.#calculateSystemFolderCounter(folder)
+					? this.#calculateSystemFolderCounter(folder, ruleSet)
 					: this.#calculatePersonalFolderCounter(folder, countersByChatId)
 				;
 			}
@@ -433,45 +450,30 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 		}
 
 		/**
-		 * @param {FolderModelState} folder
-		 * @return {number}
-		 */
-		#calculateSystemFolderCounter(folder)
-		{
-			if (this.#isCompositeFolder(folder))
-			{
-				return this.#calculateCompositeFolderCounter(folder);
-			}
-
-			if (!Type.isStringFilled(folder.recentSection))
-			{
-				return 0;
-			}
-
-			const counters = this.store.getters['counterModel/getByRecentSection'](folder.recentSection);
-
-			return counters.reduce((sum, counterState) => {
-				return sum + this.#getCounterValue(counterState);
-			}, 0);
-		}
-
-		/**
-		 * A folder built from other folders (the "All" folder) has no section of its own: the badge
-		 * is the sum over every counter in its member sections, including nested chats. A chat that
-		 * belongs to two of those sections is counted once, and section membership follows the
-		 * counter model's ancestor inheritance rules.
+		 * The badge of a system folder: the sum over the chats the folder holds. The folder is
+		 * described by pairs "name of the recent list plus frame of nesting" - one pair for a plain
+		 * folder, the pairs of every member for the composite one - and the badge is counted by
+		 * unfolding them and collecting the rows that fall inside. A chat two pairs both hold is
+		 * counted once.
+		 *
+		 * Both halves of the pair are load-bearing. Without the frame a root folder would gather the
+		 * chats of its kind from every level, including those nested in projects it does not hold.
+		 * Without the branch a project would bring no unread of its own chats, and a discussion under
+		 * a post of a channel, which carries no list name at all, would be counted nowhere.
 		 *
 		 * @param {FolderModelState} folder
+		 * @param {?MuteRuleSet} ruleSet
 		 * @return {number}
 		 */
-		#calculateCompositeFolderCounter(folder)
+		#calculateSystemFolderCounter(folder, ruleSet)
 		{
-			const sections = this.#getSystemFolderSections(folder);
-			if (sections.size === 0)
+			const definitions = this.store.getters['folderModel/getFolderDefinitions'](folder.id);
+			if (!Type.isArrayFilled(definitions))
 			{
 				return 0;
 			}
 
+			const belongsToAnyDefinition = this.store.getters['counterModel/belongsToAnyDefinition'];
 			const countedChatIds = new Set();
 
 			return this.store.getters['counterModel/getList']().reduce((sum, counterState) => {
@@ -480,14 +482,14 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 					return sum;
 				}
 
-				if (!this.#belongsToSections(counterState, sections))
+				if (!belongsToAnyDefinition(counterState, definitions))
 				{
 					return sum;
 				}
 
 				countedChatIds.add(counterState.chatId);
 
-				return sum + this.#getCounterValue(counterState);
+				return sum + this.#getCounterValue(counterState, ruleSet);
 			}, 0);
 		}
 
@@ -501,57 +503,53 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 		}
 
 		/**
-		 * Sections a system folder collects its badge from: the composition of a composite folder
-		 * or the single section of a plain one.
-		 *
-		 * @param {FolderModelState} folder
-		 * @return {Set<string>}
+		 * @param {number} chatId
+		 * @param {?MuteRuleSet} ruleSet
+		 * @return {boolean}
 		 */
-		#getSystemFolderSections(folder)
+		#hasMutedAncestor(chatId, ruleSet)
 		{
-			if (this.#isCompositeFolder(folder))
-			{
-				return this.store.getters['folderModel/getSourceSections'](folder.id);
-			}
-
-			return Type.isStringFilled(folder.recentSection) ? new Set([folder.recentSection]) : new Set();
+			return this.store.getters['counterModel/hasMutedAncestor'](chatId, ruleSet);
 		}
 
 		/**
+		 * Whether the row of the counter is muted: the field of the row carries the own mute of the
+		 * chat, the rule set brings the folder half.
+		 *
 		 * @param {CounterModelState} counterState
-		 * @param {Set<string>} sections
+		 * @param {?MuteRuleSet} ruleSet
 		 * @return {boolean}
 		 */
-		#belongsToSections(counterState, sections)
+		#isMutedRow(counterState, ruleSet)
 		{
-			const belongsToRecentSection = this.store.getters['counterModel/belongsToRecentSection'];
-			for (const section of sections)
-			{
-				if (belongsToRecentSection(counterState, section))
-				{
-					return true;
-				}
-			}
-
-			return false;
+			return MuteManager.isMutedInRuleSet(ruleSet, {
+				chatId: counterState.chatId,
+				recentSections: counterState.recentSections,
+				parentChatId: counterState.parentChatId,
+				hasOwnMute: counterState.isMuted,
+			});
 		}
 
 		/**
 		 * @param {number} chatId
+		 * @param {?MuteRuleSet} ruleSet
 		 * @return {boolean}
 		 */
-		#hasMutedAncestor(chatId)
+		#isMutedByChatId(chatId, ruleSet)
 		{
-			return this.store.getters['counterModel/hasMutedAncestor'](chatId);
+			const counterState = this.store.getters['counterModel/getByChatId'](chatId);
+
+			return counterState ? this.#isMutedRow(counterState, ruleSet) : false;
 		}
 
 		/**
 		 * @param {CounterModelState} counterState
+		 * @param {?MuteRuleSet} ruleSet
 		 * @return {number}
 		 */
-		#getCounterValue(counterState)
+		#getCounterValue(counterState, ruleSet)
 		{
-			if (counterState.isMuted || this.#hasMutedAncestor(counterState.chatId))
+			if (this.#isMutedRow(counterState, ruleSet) || this.#hasMutedAncestor(counterState.chatId, ruleSet))
 			{
 				return 0;
 			}
@@ -588,11 +586,20 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 				return folder.chatIds.some((chatId) => affectedChatIds.has(chatId));
 			}
 
-			const sections = this.#getSystemFolderSections(folder);
+			// Asked by the very predicate the badge is counted with: a folder is recalculated when a
+			// chat it holds moved, and "holds" must mean one thing in both places - otherwise either
+			// a badge goes stale or every folder is recounted on every event.
+			const definitions = this.store.getters['folderModel/getFolderDefinitions'](folder.id);
+			if (!Type.isArrayFilled(definitions))
+			{
+				return false;
+			}
+
+			const belongsToAnyDefinition = this.store.getters['counterModel/belongsToAnyDefinition'];
 
 			return counterList.some((counterState) => {
 				return affectedChatIds.has(counterState.chatId)
-					&& this.#belongsToSections(counterState, sections)
+					&& belongsToAnyDefinition(counterState, definitions)
 				;
 			});
 		}

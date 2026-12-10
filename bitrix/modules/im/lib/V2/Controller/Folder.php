@@ -11,12 +11,17 @@ use Bitrix\Im\V2\Folder\Detail\Enricher;
 use Bitrix\Im\V2\Folder\Error\FolderError;
 use Bitrix\Im\V2\Folder\Error\IneligibleChatsException;
 use Bitrix\Im\V2\Folder\FolderChatService;
+use Bitrix\Im\V2\Folder\FolderCollection;
 use Bitrix\Im\V2\Folder\FolderLimits;
 use Bitrix\Im\V2\Folder\FolderProvider;
 use Bitrix\Im\V2\Folder\FolderService;
+use Bitrix\Im\V2\Folder\Mute\MuteService;
 use Bitrix\Im\V2\Folder\Sort\FolderSortService;
+use Bitrix\Im\V2\Folder\Sort\SaveListFields;
 use Bitrix\Im\V2\Folder\Source\FolderSourceService;
 use Bitrix\Im\V2\Folder\Update\UpdateFields;
+use Bitrix\Im\V2\Folder\Visibility\FolderVisibilityService;
+use Bitrix\Im\V2\Rest\RestAdapter;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Engine\AutoWire\BinderArgumentException;
 use Bitrix\Main\Engine\CurrentUser;
@@ -180,6 +185,31 @@ class Folder extends BaseController
 	}
 
 	/**
+	 * @restMethod im.v2.Folder.readAll
+	 */
+	public function readAllAction(
+		\Bitrix\Im\V2\Folder\Folder $folder,
+		FolderService $folderService,
+		CurrentUser $user,
+	): ?array
+	{
+		$result = $folderService->readAll($folder, (int)$user->getId());
+		if (!$result->isSuccess())
+		{
+			$this->addErrors($result->getErrors());
+
+			return null;
+		}
+
+		return ['result' => true];
+	}
+
+	/**
+	 * Reordering alone, and a thin layer over the save of the whole screen: it normalizes the order
+	 * and calls the same implementation with both sets empty, so no second way to store the order
+	 * exists. The answer stays what it was - the released versions of the applications wait for
+	 * `{"result": true}` and for nothing else.
+	 *
 	 * @restMethod im.v2.Folder.sort
 	 */
 	public function sortAction(CurrentUser $user, FolderSortService $folderSortService, array $folderIds): ?array
@@ -195,6 +225,108 @@ class Folder extends BaseController
 		}
 
 		return ['result' => true];
+	}
+
+	/**
+	 * The order, the folders coming back to the navigation and the folders leaving it, applied as one
+	 * step (API-02): they are one screen, and a save that stored the order and refused the hiding
+	 * would leave the client showing a list nobody asked for.
+	 *
+	 * The answer is the whole folder list and not the folders the save touched: the clients apply it
+	 * as a snapshot of their collection, so a folder missing from it leaves the screen (DTO-03). The
+	 * new composition of the general list arrives inside the ordinary object of "All".
+	 *
+	 * The defaults of the two sets are load bearing, as they are in {@see updateSourcesAction}: the
+	 * form transport of the clients does not tell an empty array from a missing key, so a save that
+	 * only reorders reaches us without the parameters at all.
+	 *
+	 * @restMethod im.v2.Folder.saveList
+	 */
+	public function saveListAction(
+		CurrentUser $user,
+		FolderSortService $folderSortService,
+		array $folderIds,
+		array $showFolderIds = [],
+		array $hideFolderIds = [],
+	): ?array
+	{
+		$result = $folderSortService->saveFolderList(
+			(int)$user->getId(),
+			SaveListFields::fromArray([
+				'folderIds' => $folderIds,
+				'showFolderIds' => $showFolderIds,
+				'hideFolderIds' => $hideFolderIds,
+			]),
+		);
+		if (!$result->isSuccess())
+		{
+			$this->addErrors($result->getErrors());
+
+			return null;
+		}
+
+		return $this->toFolderListRestFormat($result->getFolders(), $result->getDialogIdMap());
+	}
+
+	/**
+	 * The answer is the whole folder list and not the folders the hide touched: the clients apply
+	 * it as a snapshot of their collection, so a folder missing from it leaves the screen (DTO-03).
+	 * The new composition of the general list arrives inside the ordinary object of "All".
+	 *
+	 * @restMethod im.v2.Folder.hide
+	 */
+	public function hideAction(
+		\Bitrix\Im\V2\Folder\Folder $folder,
+		FolderVisibilityService $folderVisibilityService,
+	): ?array
+	{
+		$result = $folderVisibilityService->hide($folder);
+		if (!$result->isSuccess())
+		{
+			$this->addErrors($result->getErrors());
+
+			return null;
+		}
+
+		return $this->toFolderListRestFormat($result->getFolders(), $result->getDialogIdMap());
+	}
+
+	/**
+	 * The rule of the folder, and the same answer as an ordinary update: the folder as it is stored
+	 * now (DTO-01). A repeat on a folder already muted writes nothing and sends nothing.
+	 *
+	 * @restMethod im.v2.Folder.mute
+	 */
+	public function muteAction(\Bitrix\Im\V2\Folder\Folder $folder, MuteService $muteService): ?array
+	{
+		return $this->setFolderMuted($folder, $muteService, true);
+	}
+
+	/**
+	 * @restMethod im.v2.Folder.unmute
+	 */
+	public function unmuteAction(\Bitrix\Im\V2\Folder\Folder $folder, MuteService $muteService): ?array
+	{
+		return $this->setFolderMuted($folder, $muteService, false);
+	}
+
+	private function setFolderMuted(
+		\Bitrix\Im\V2\Folder\Folder $folder,
+		MuteService $muteService,
+		bool $isMuted,
+	): ?array
+	{
+		$result = $muteService->setMuted($folder, $isMuted);
+		if (!$result->isSuccess())
+		{
+			$this->addErrors($result->getErrors());
+
+			return null;
+		}
+
+		$muted = $result->getFolder();
+
+		return $muted !== null ? $this->toRestFormat($muted) : null;
 	}
 
 	/**
@@ -367,5 +499,18 @@ class Folder extends BaseController
 		}
 
 		return array_values($normalized);
+	}
+
+	/**
+	 * @param array<int, string>|null $dialogIdMap the resolution the operation built its pushes with
+	 */
+	private function toFolderListRestFormat(?FolderCollection $folders, ?array $dialogIdMap): ?array
+	{
+		if ($folders === null)
+		{
+			return null;
+		}
+
+		return (new RestAdapter($folders))->toRestFormat(['dialogIdMap' => $dialogIdMap]);
 	}
 }

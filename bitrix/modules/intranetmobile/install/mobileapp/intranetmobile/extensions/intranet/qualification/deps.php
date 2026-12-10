@@ -5,7 +5,6 @@ return [
 		'intranet:qualification',
 	],
 	'extensions' => [
-		'asset-manager',
 		'analytics',
 		'apptheme',
 		'background/ui-manager',

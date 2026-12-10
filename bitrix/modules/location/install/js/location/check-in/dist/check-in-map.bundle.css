@@ -1,23 +1,47 @@
+/* One marker palette, not two. The markers used to carry a second, older set (--accent-color,
+   --accent-bg-color, --success-color, --primary-bg-color) alongside the --ci-* set, and
+   marker-icon-factory renders classes from both generations - so two blues and two greens could
+   land on the same map. The old four are folded into the --ci-* names.
+
+   EVERY value here is a light-theme FALLBACK, not the palette. The page is a WebView and has no
+   AppTheme, so the host hands it the resolved design tokens on init and the map service writes them
+   over these names (osm check-in-map-service #applyThemeColors, and its maplibre twin). Editing a
+   literal here changes only the frame before those arrive - change the token mapping in
+   layout/ui/map instead. The two greys are separate roles (body text and a hairline), not
+   duplicates of anything in the --ci- set. */
 :root {
-	--accent-color: #55A3FF;
-	--accent-bg-color: #0075FF;
-	--primary-bg-color: #FFFFFF;
 	--base3-color: #909090;
 	--base7-color: #EDEEF0;
-	--success-color: #9DCF00;
+	/* accentMainPrimary */
 	--ci-blue: #0075FF;
-	--ci-green: #34C759;
+	/* accentMainSuccess */
+	--ci-green: #1BCE7B;
+	/* baseWhiteFixed. Still the fill of markers the design has not covered yet; everything it
+	   specified moved to --ci-kant / --ci-surface below. */
 	--ci-white: #fff;
-	/* Staleness grey. Mirror of location/checkin CI_GREY in checkin-tokens.js (a JS const and a CSS var
-	   cannot share one literal — keep in sync). Consumed by the .--stale marker rules below. */
-	--ci-grey: #97a2b2;
-	--ci-amber: #F0A020;
-	--ci-office-fill: #d9f2ea;
-	--ci-office-icon: #17a67f;
-	--ci-office-bubble-size: 40px;
-	--ci-office-tail-height: 9px;
-	--ci-office-tail-overlap: 1px;
-	--ci-office-ring: rgba(47, 168, 232, 0.3);
+	/* base8 - kant around a marker. Themed on purpose: white over a light map, near-black over a
+	   darkened one. */
+	--ci-kant: #fff;
+	/* baseWhiteFixed - the DIGITS in a disc (dot cluster, avatar badge) and the endpoint glyphs.
+	   They used to share --ci-kant, but the design split them: on the dark map the kant stays
+	   near-black while these stay white, so the numbers and the start/finish read with more accent
+	   than the rings around them. In light the two coincide (both white), so nothing moved there. */
+	--ci-glyph: #fff;
+	/* Surface of an avatar pin and of a cluster disc: white in the light theme, the lens blue in
+	   the dark one. No single token spans both, so the host resolves the pair by theme. */
+	--ci-surface: #fff;
+	/* accentSoftBlue1 / accentSoftBlue2 - the two fills of the photo-less employee placeholder. Its
+	   third colour is the accent blue above, so the whole drawing is themed. */
+	--ci-soft-blue-1: #C4E6FF;
+	--ci-soft-blue-2: #E6F4FF;
+	/* base3. Staleness grey, mirror of CI_GREY in checkin-tokens.js (a JS const and a CSS var cannot
+	   share one literal - keep in sync). Consumed by the .--stale marker rules below. */
+	--ci-grey: #909090;
+	/* accentMainWarning */
+	--ci-amber: #FAA72C;
+	--ci-office-pin-disc: 56px;
+	--ci-office-pin-kant: 4px;
+	--ci-office-pin-photo: 48px;
 	--ci-office-plate-bg: #fff;
 	--ci-office-plate-title-color: #0f1115;
 	--ci-office-plate-count-color: #525c69;
@@ -30,10 +54,48 @@
 	--ci-avatar-stack-outline-color: #fff;
 	--ci-avatar-stack-rest-bg: #edeef0;
 	--ci-avatar-stack-rest-color: #525c69;
+
+	/* The two halves of the volume every round marker with a photo in it gets, declared once because
+	   three surfaces have to state the same light: the pin's ring, the cluster's disc and, through
+	   .ci-photo, every aperture cut into them. NOT host tokens - the host sends colours, and these are
+	   decorations derived from whatever colour arrives.
+
+	   Radial, from a light standing off the top-left corner: the falloff is round, so the ring is brightest
+	   where the light meets it and darkens away from that point in every direction rather than along one
+	   axis. A linear ramp was tried first and reads as a sheet of light laid across the marker; this reads
+	   as one lamp above it, which is what the design draws. */
+	--ci-lit-ring: radial-gradient(
+		circle at 30% 22%,
+		rgba(255, 255, 255, 0.85) 0%,
+		rgba(255, 255, 255, 0.15) 38%,
+		rgba(0, 0, 0, 0.05) 52%,
+		rgba(0, 0, 0, 0.34) 100%
+	);
+	/* And the socket the photo sits in - the shadow the ring's own thickness casts into its aperture.
+	   This half carries the light theme on its own: there the pin, its ring and its kant are all white,
+	   so no highlight can be seen on any of them and the depth is the shadow alone. */
+	--ci-photo-socket: inset 0 0 5px rgba(0, 0, 0, 0.4);
+	/* The hairline round a photo is a DARK-THEME-ONLY affair. There it earns its keep: the aperture is
+	   cut into a saturated blue ring, and a photo with a bright edge of its own runs into that blue
+	   without a boundary. On a light map the ring is white and the photo already separates from it - the
+	   same line there reads as an outline drawn round the picture, which is not what the design has. */
+	--ci-photo-edge: inset 0 0 0 1px rgba(0, 0, 0, 0.32);
 }
 
 #check-in-map.theme-dark {
 	background-color: #1C1C1E;
+	/* The same light, softer. On a darkened map the ring it falls on is a saturated blue, and the
+	   highlight of the light theme washes that blue out towards white - the pin keeps its shape but
+	   loses the colour it is recognised by. The light theme cannot afford the same reduction: there the
+	   pin wears no kant and no colour, so the highlight and its shade are the whole of its volume.
+	   Only the lit half is eased - the shade stays, it is what the dark ring reads its depth from. */
+	--ci-lit-ring: radial-gradient(
+		circle at 30% 22%,
+		rgba(255, 255, 255, 0.6) 0%,
+		rgba(255, 255, 255, 0.1) 38%,
+		rgba(0, 0, 0, 0.05) 52%,
+		rgba(0, 0, 0, 0.34) 100%
+	);
 }
 
 #check-in-map.theme-dark .leaflet-tile-pane {
@@ -44,6 +106,11 @@
 	width: 100%;
 	height: 100vh;
 	background-color: #DDDDDD;
+}
+
+#check-in-map .maplibregl-canvas:focus-visible {
+	outline: 2px solid var(--ci-blue);
+	outline-offset: -2px;
 }
 
 /* The map stands on the stand-in centre it was built with (check-in-map.js init): the engine keeps
@@ -76,14 +143,14 @@
 .marker-point-circle {
 	width: 10px;
 	height: 10px;
-	background-color: var(--primary-bg-color);
-	border: 1px solid var(--accent-color);
+	background-color: var(--ci-white);
+	border: 1px solid var(--ci-blue);
 	border-radius: 50%;
 }
 
 .marker-drop-time {
 	margin-top: 4px;
-	background-color: var(--primary-bg-color);
+	background-color: var(--ci-white);
 	border-radius: 16px;
 	padding: 3px 8px;
 	box-shadow: 0 2px 6px rgba(0,0,0,0.2);
@@ -92,7 +159,7 @@
 	white-space: nowrap;
 	position: relative;
 	font-weight: 400;
-	border: 1px solid var(--accent-color);
+	border: 1px solid var(--ci-blue);
 }
 
 .marker-drop-time::after {
@@ -105,7 +172,7 @@
 	height: 0;
 	border-left: 6px solid transparent;
 	border-right: 6px solid transparent;
-	border-bottom: 6px solid var(--accent-color);
+	border-bottom: 6px solid var(--ci-blue);
 	z-index: 1;
 }
 
@@ -119,84 +186,84 @@
 	height: 0;
 	border-left: 5px solid transparent;
 	border-right: 5px solid transparent;
-	border-bottom: 5px solid var(--primary-bg-color);
+	border-bottom: 5px solid var(--ci-white);
 	z-index: 2;
 }
 
 .check-in-marker-container .marker-point-circle,
 .last-check-in-marker-container .marker-point-circle {
-	background-color: var(--accent-color);
-	border-color: var(--primary-bg-color);
+	background-color: var(--ci-blue);
+	border-color: var(--ci-white);
 }
 
 .last-check-in-marker-container.day-closed .marker-point-circle {
-	background-color: var(--success-color);
+	background-color: var(--ci-green);
 }
 
 
 .check-in-marker-container .marker-drop-time,
 .last-check-in-marker-container .marker-drop-time {
-	background-color: var(--accent-color);
-	color: var(--primary-bg-color);
-	border-color: var(--primary-bg-color);
+	background-color: var(--ci-blue);
+	color: var(--ci-white);
+	border-color: var(--ci-white);
 }
 
 .last-check-in-marker-container.day-closed .marker-drop-time {
-	background-color: var(--success-color);
+	background-color: var(--ci-green);
 }
 
 .check-in-marker-container .marker-drop-time::after,
 .last-check-in-marker-container .marker-drop-time::after {
-	border-bottom-color: var(--primary-bg-color);
+	border-bottom-color: var(--ci-white);
 }
 
 .check-in-marker-container .marker-drop-time::before,
 .last-check-in-marker-container .marker-drop-time::before {
-	border-bottom-color: var(--accent-color);
+	border-bottom-color: var(--ci-blue);
 }
 
 .last-check-in-marker-container.day-closed .marker-drop-time::before {
-	border-bottom-color: var(--success-color);
+	border-bottom-color: var(--ci-green);
 }
 
 .last-auto-check-in-marker-container.day-closed .marker-drop-time {
-	border-color: var(--success-color);
-	color: var(--success-color);
+	border-color: var(--ci-green);
+	color: var(--ci-green);
 }
 
 .last-auto-check-in-marker-container.day-closed .marker-drop-time::after {
-	border-bottom-color: var(--success-color);
+	border-bottom-color: var(--ci-green);
 }
 
 .last-auto-check-in-marker-container.day-closed .marker-drop-time::before {
-	border-bottom-color: var(--primary-bg-color);
+	border-bottom-color: var(--ci-white);
 }
 
 .first-check-in-marker-container .marker-drop-time {
-	background-color: var(--success-color);
-	color: var(--primary-bg-color);
-	border-color: var(--primary-bg-color);
+	background-color: var(--ci-green);
+	color: var(--ci-white);
+	border-color: var(--ci-white);
 }
 
 .first-check-in-marker-container .marker-drop-time::after {
-	border-bottom-color: var(--primary-bg-color);
+	border-bottom-color: var(--ci-white);
 }
 
 .first-check-in-marker-container .marker-drop-time::before {
-	border-bottom-color: var(--success-color);
+	border-bottom-color: var(--ci-green);
 }
 
 .first-auto-check-in-marker-container .marker-drop-time {
-	border-color: var(--success-color);
-	color: var(--success-color);
+	border-color: var(--ci-green);
+	color: var(--ci-green);
 }
 
 .first-auto-check-in-marker-container .marker-drop-time::after {
-	border-bottom-color: var(--success-color);
+	border-bottom-color: var(--ci-green);
 }
 
 .first-auto-check-in-marker-container .marker-drop-time::before {
-	border-bottom-color: var(--primary-bg-color);
+	border-bottom-color: var(--ci-white);
 }
 
 /* Employee marker style */
@@ -210,7 +277,7 @@
 }
 
 .employee-drop {
-	background-color: var(--primary-bg-color);
+	background-color: var(--ci-white);
 	border-radius: 50% 50% 50% 0;
 	width: 56px;
 	height: 56px;
@@ -225,12 +292,12 @@
 .last-check-in-marker-container .employee-drop,
 .last-auto-check-in-marker-container .employee-drop,
 .current-location-marker-container .employee-drop {
-	background-color: var(--accent-color);
+	background-color: var(--ci-blue);
 }
 
 .last-check-in-marker-container.day-closed .employee-drop,
 .last-auto-check-in-marker-container.day-closed .employee-drop {
-	background-color: var(--success-color);
+	background-color: var(--ci-green);
 }
 
 .employee-drop:hover {
@@ -247,6 +314,42 @@
 	align-items: center;
 }
 
+/* An employee's picture: a photo when there is one, the placeholder when there is not - the rule the
+   app follows for people, letters included nowhere. Both cases fill the round aperture they sit in, so
+   the aperture owns the size and the clipping and this owns nothing but the fit. */
+/* Every photo sits in a socket rather than on top of its marker - see --ci-photo-socket. On this
+   element rather than on each aperture because this is the one thing all of them share: the pin, the
+   cluster's slots, the finish group's slots and the live drop all cut their aperture and put this in it,
+   so one rule gives the whole family the same edge. */
+.ci-photo {
+	box-shadow: var(--ci-photo-socket);
+	display: block;
+	/* Size comes from the width/height attributes the renderer writes, NOT from 100% of the parent: the
+	   apertures of the pin, the cluster slot and the finish-group slot are all exactly the size passed in,
+	   but the live drop is a 56 teardrop holding a 48 picture, and 100% there would blow the picture up to
+	   fill the drop. */
+	object-fit: cover;
+	border-radius: 50%;
+	flex: none;
+}
+
+/* See --ci-photo-edge: the boundary is needed against the blue ring of a darkened map and nowhere else. */
+.theme-dark .ci-photo {
+	box-shadow: var(--ci-photo-edge), var(--ci-photo-socket);
+}
+
+.ci-photo-card {
+	fill: var(--ci-soft-blue-2);
+}
+
+.ci-photo-figure {
+	fill: var(--ci-soft-blue-1);
+}
+
+.ci-photo-outline {
+	fill: var(--ci-blue);
+}
+
 .employee-drop-content .ui-avatar {
 	position: relative;
 	flex-shrink: 0;
@@ -261,14 +364,14 @@
 	display: inline-flex;
 	top: -6px;
 	right: -6px;
-	background-color: var(--accent-bg-color);
-	color: var(--primary-bg-color);
+	background-color: var(--ci-blue);
+	color: var(--ci-white);
 	border-radius: 16px;
 	min-width: 20px;
 	height: 20px;
 	align-items: center;
 	justify-content: center;
-	border: 2px solid var(--primary-bg-color);
+	border: 2px solid var(--ci-white);
 	font-size: 13px;
 	font-style: normal;
 	font-weight: 500;
@@ -300,14 +403,35 @@
 	}
 }
 
+/* One disc, three users: the check-in cluster and the finish group (both override the size inline with
+   the design's 81) and the engines' count-only fallback cluster, which still stands on the 85 here
+   because the design has not redrawn it. Shadow and diameter come from the export: dy 4, blur 12, 12%
+   black. */
 .map-cluster-icon {
 	position: relative;
 	width: 85px;
 	height: 85px;
-	background: var(--primary-bg-color);
+	background: var(--ci-surface);
 	border-radius: 50%;
 	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 	overflow: hidden;
+	box-sizing: border-box;
+}
+
+/* Over a darkened map a soft shadow reads as nothing at all, so the design separates the disc from
+   the map with a hairline in the marker kant colour instead. Inset, not `border`: a border would
+   shrink the box the avatar slots are measured against and shift the whole layout inwards by 1px. */
+.theme-dark .map-cluster-icon {
+	box-shadow: inset 0 0 0 1px var(--ci-kant);
+}
+
+/* The cluster is a sphere of faces, so its disc is lit the way a pin's ring is. Last of the three rules
+   that paint this disc on purpose: both of the others set `background` as a shorthand, which resets
+   background-image, so an earlier declaration would be wiped by the dark theme's own. Under the faces,
+   never over them - what stays visible is the disc showing between and around them, which is this
+   marker's ring. */
+.map-cluster-icon {
+	background-image: var(--ci-lit-ring);
 }
 
 .map-cluster-icon.map-cluster-animate {
@@ -317,34 +441,129 @@
 .map-cluster-avatar {
 	position: absolute;
 	border-radius: 512px;
-	border: 2px solid var(--primary-bg-color);
+	/* The ring is the disc showing through between overlapping photos, so it wears the disc's colour
+	   rather than a fixed white - over a darkened map the disc is the lens blue, and a white ring
+	   there would read as a second, brighter outline the design does not have. */
+	border: 2px solid var(--ci-surface);
 	overflow: hidden;
 	box-sizing: border-box;
 }
 
-.map-cluster-avatar .ui-avatar {
-	display: flex;
+/* The showcase (cluster-showcase.js). The controller moves faces by writing their box and opacity
+   inline; these are the transitions it moves them WITH. One custom property carries the speed so a
+   hand-over (350ms) and the return of everyone to their places (600ms) can differ without two rules:
+   the controller sets it before each step. left/top/width/height rather than transform on purpose -
+   scaling the box would scale its 2px ring with it, and a 5px ring round the featured face is not what
+   the design draws. A disc has sixteen of these at most, slots and stowed together
+   (cluster-icon-factory.js); the layout cost is nothing.
+   Transitions are scoped to the showcase class so the finish group and the engines' count clusters,
+   which share .map-cluster-avatar, keep standing still. */
+.map-cluster-icon--showcase .map-cluster-avatar,
+.map-cluster-icon--showcase .map-cluster-stowed {
+	transition:
+		left var(--ci-showcase-t, 350ms) cubic-bezier(0.4, 0, 0.2, 1),
+		top var(--ci-showcase-t, 350ms) cubic-bezier(0.4, 0, 0.2, 1),
+		width var(--ci-showcase-t, 350ms) cubic-bezier(0.4, 0, 0.2, 1),
+		height var(--ci-showcase-t, 350ms) cubic-bezier(0.4, 0, 0.2, 1),
+		opacity var(--ci-showcase-t, 350ms) ease,
+		transform var(--ci-showcase-t, 350ms) cubic-bezier(0.4, 0, 0.2, 1);
+	transform-origin: center;
+}
+
+/* A featured face fills its box whatever the box becomes; the width/height attributes the renderer
+   wrote are the slot's, and would pin the photo to slot size inside a disc-sized box. */
+.map-cluster-icon--showcase .ci-photo {
 	width: 100%;
 	height: 100%;
-	align-items: center;
-	justify-content: center;
 }
 
-/* Keep the fixed-size svg centered on the aperture; flex:none stops the disk from squishing into an ellipse. */
-.map-cluster-avatar .ui-avatar svg {
-	flex: none;
+/* Members without a slot. The same ring and clipping as a slot so they look like one the moment they
+   grow; invisible and drawn in until then, so the +N scrim they stand under is all that shows. */
+.map-cluster-stowed {
+	position: absolute;
+	border-radius: 512px;
+	border: 2px solid var(--ci-surface);
+	overflow: hidden;
+	box-sizing: border-box;
+	opacity: 0;
+	transform: scale(0.3);
 }
 
-.map-cluster-avatar--counter {
+/* While faces are cycling the scrim steps aside: it sits inside the last slot's box, and left alone it
+   would be blown up along with that face and hang its count over a portrait. */
+.map-cluster-icon--showcase .map-cluster-overflow {
+	transition: opacity var(--ci-showcase-t, 350ms) ease;
+}
+
+.map-cluster-icon--showcasing .map-cluster-overflow {
+	opacity: 0;
+}
+
+/* The disc's shiver at the end of a cycle - the pins' own (ci-avatar-tremble: -6, 5, -3, 1.5 and
+   still), compressed into one half-second pass, because here it is a beat in a sequence and not a
+   round-robin. The pivot sits a little below centre so the disc rocks like a thing standing on the map
+   rather than spinning about its middle. The controller puts the class on for the duration and takes
+   it off, so the next cycle can put it on again.
+
+   Two rules, and the second is the one that matters on the map. Every cluster the engine builds also
+   carries .map-cluster-animate, whose appear animation is declared on TWO classes and so outranks a
+   one-class tremble rule: the shiver was measured absent on the device for exactly that reason. The
+   compound rule below wins, and it lists the appear animation FIRST rather than replacing it - the
+   name list is what keeps a finished animation finished, and dropping it while trembling would replay
+   the appear pop the moment the class comes off. */
+@keyframes ci-cluster-tremble {
+	0%, 100% {
+		transform: rotate(0deg);
+	}
+
+	12.5% {
+		transform: rotate(-6deg);
+	}
+
+	37.5% {
+		transform: rotate(5deg);
+	}
+
+	62.5% {
+		transform: rotate(-3deg);
+	}
+
+	87.5% {
+		transform: rotate(1.5deg);
+	}
+}
+
+.map-cluster-icon.map-cluster-icon--tremble {
+	animation: ci-cluster-tremble 500ms ease-in-out 1;
+	transform-origin: 50% 60%;
+}
+
+.map-cluster-icon.map-cluster-animate.map-cluster-icon--tremble {
+	animation:
+		map-cluster-appear 250ms ease-out both,
+		ci-cluster-tremble 500ms ease-in-out 1;
+}
+
+/* Overflow count of a check-in cluster: 9+ members keep the whole ring of eight and the last photo
+   takes a scrim with everyone who did not fit - the number is what is MISSING from the disc, not the
+   total. inset:0 lands on the avatar's aperture, which is the circle the design darkens. */
+.map-cluster-overflow {
+	position: absolute;
+	inset: 0;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	background: rgba(0, 0, 0, 0.65);
+	border-radius: 50%;
+	background: rgba(0, 0, 0, 0.6);
 	font-family: Inter, sans-serif;
+	/* Measured, not guessed: the digits of the export stand 7.47px tall, and on device this rule renders
+	   them 6.67px at 10px, 7.34px at 11px. Inter is not in the WebView, so the fallback's own cap height
+	   is what decides - re-measure rather than re-derive if the family here ever changes. */
 	font-size: 11px;
 	font-weight: 400;
 	line-height: 14px;
-	color: #fff;
+	/* Reads against its own black scrim, not against the disc, so it is white in both themes. */
+	color: var(--ci-white);
 }
 
 /* Route cluster marker style */
@@ -368,7 +587,7 @@
 .map-route-cluster-icon {
 	width: 40px;
 	height: 40px;
-	background-color: var(--primary-bg-color);
+	background-color: var(--ci-white);
 	border-radius: 50%;
 	border: 1px solid var(--base7-color);
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
@@ -466,12 +685,12 @@
 /* First check-in marker style */
 
 .first-check-in-marker-icon {
-	background-color: var(--success-color);
-	color: var(--primary-bg-color);
+	background-color: var(--ci-green);
+	color: var(--ci-white);
 	width: 20px;
 	height: 20px;
 	border-radius: 50%;
-	border: 1px solid var(--primary-bg-color);
+	border: 1px solid var(--ci-white);
 	padding: 7px;
 }
 
@@ -480,82 +699,114 @@
 	height: 100%;
 }
 
+/* The check-in dot - one check-in on the path. 14 of fill with the marker ring 4px OUTSIDE it, so the element
+   measures 22 and the fill keeps the size the design gives it: content-box, not border-box, is what puts
+   the ring outside instead of eating into the fill. Both numbers are measured off the design file. The
+   ring is what separates a blue dot from the blue line it sits on, so there is no drop shadow under it
+   any more - the shadow was doing that job less well. */
 .ci-line-dot {
-	width: 18px;
-	height: 18px;
+	width: 14px;
+	height: 14px;
 	border-radius: 50%;
-	box-sizing: border-box;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+	box-sizing: content-box;
+	border: 4px solid var(--ci-kant);
+	background: var(--ci-dot-color, var(--ci-blue));
 }
 
+/* A check-in the employee made: the dot is filled. */
 .ci-line-dot--manual {
-	background: var(--ci-blue);
-	border: 3px solid var(--ci-white);
+	background: var(--ci-dot-color, var(--ci-blue));
 }
 
+/* One the app recorded by itself: the same dot with its middle punched out - same 14 of box, same ring,
+   same blue, and that hole is the whole of the difference (CI_DOT_AUTO_HOLE). The blue is left as a ring
+   3 wide around a hole in the marker kant colour, which is what makes it read as a hole and not as a
+   second fill. It used to be the other way
+   round - white fill, blue ring - which read as a different KIND of place rather than as the same place
+   recorded differently. */
 .ci-line-dot--auto {
-	background: var(--ci-white);
-	border: 3.5px solid var(--ci-blue);
+	background: var(--ci-dot-color, var(--ci-blue));
+	position: relative;
 }
 
-.ci-line-dot--auto.ci-line-dot--stale {
-	border-color: var(--ci-grey);
+/* The hole itself. A pseudo-element rather than an inset shadow, because box-shadow is what the selected
+   state spends on its glow and the two would fight. Offsets are measured from the padding edge, i.e.
+   from inside the ring, so 3 is the width of the blue that is left. */
+.ci-line-dot--auto::after {
+	content: '';
+	position: absolute;
+	left: 3px;
+	top: 3px;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--ci-kant);
 }
 
-.ci-num-marker--stale .ci-num-bubble,
-.ci-num-marker--stale .ci-line-dot--manual {
+/* Past the freshness threshold, or a day already closed: the blue goes grey and everything else stays,
+   so the dot keeps its place in the family and only loses its colour. On an automatic dot that greys the
+   ring and leaves the hole alone, which is what it should do - the hole is not a colour, it is a hole. */
+.ci-line-dot--stale {
 	background: var(--ci-grey);
 }
 
-.ci-line-dot--start {
+/* Route endpoints: one shape, told apart only by the glyph inside. The glyph is --ci-glyph - white in
+   both themes, where the kant flips - so the start and finish keep their accent on the dark map (they
+   shared --ci-kant before the design split the two). 24 of fill with the same 4px ring outside as everything
+   else on the route - measured off the design file; they were the last markers still ringed with 2px
+   drawn inside their disc. Size mirrors CI_MARKER_SIZE.START_POINT: the icon config is what the map
+   engine reserves for the marker, this is what actually gets drawn, and a disc wider than its
+   reservation would be clipped. */
+.ci-line-dot--start,
+.ci-line-dot--finish {
+	width: 24px;
+	height: 24px;
 	background: var(--ci-green);
-	border: 3px solid var(--ci-white);
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	/* What the finish disc's count badge is placed against. The badge is out of the flex flow, so the
+	   glyph stays centred in the disc whether the day put a number on it or not. */
+	position: relative;
 }
 
-/* block strips the inline-svg baseline gap (down-shift); flex:none keeps the fixed 9px svg from being shrunk by the flex row. */
-.ci-start-play {
-	color: var(--ci-white);
+.ci-endpoint-glyph {
+	width: 100%;
+	height: 100%;
+	color: var(--ci-glyph);
 	display: block;
 	flex: none;
 }
 
-.ci-line-dot--finish,
-.ci-stack-disc--checker {
-	background-color: var(--ci-white);
-	background-image:
-		linear-gradient(45deg, #1b1b1b 25%, transparent 25%, transparent 75%, #1b1b1b 75%),
-		linear-gradient(45deg, #1b1b1b 25%, transparent 25%, transparent 75%, #1b1b1b 75%);
-	background-size: 6px 6px;
-	background-position: 0 0, 3px 3px;
-}
-
-.ci-line-dot--finish {
-	border: 3px solid var(--ci-white);
-}
-
 /* Prevent flex from shrinking marker children, otherwise the dot squishes. */
 .ci-line-dot,
-.ci-num-bubble,
-.ci-num-tail,
 .ci-avatar-body,
-.ci-avatar-tail,
-.ci-office-bubble,
-.ci-office-circle,
-.ci-office-tail {
+.ci-office-body {
 	flex-shrink: 0;
 }
 
-/* Outer marker container: content anchored to the bottom, the dot is the anchor point. */
+/* Outer marker container: the pin's content is anchored to the bottom, which is the disc's lowest point
+   when nothing is selected and the tip of its point when it is - both boxes anchor on their plain
+   bottom, see CI_MARKER_SIZE.EMPLOYEE_AVATAR / EMPLOYEE_AVATAR_SELECTED. Overflow stays visible for
+   what hangs outside it: the count badge to the right, the ring, and the drop shadow.
+
+   The pin also has to paint OVER the check-in dot standing on the same coordinate - the dot is the place,
+   the pin is who is there - and marker elements are siblings the engine appends in the order it receives
+   them, so the order alone cannot be relied on.
+
+   The finish disc is in the list for the badge alone: a closed day hangs its count off the disc's
+   top-right corner, and the reserved box does not reach it. */
 .ci-num-pin-marker,
 .ci-avatar-marker,
+.ci-finish-marker,
 .ci-office-marker {
 	overflow: visible;
 }
 
-.ci-num-marker,
+.ci-avatar-marker {
+	z-index: 10;
+}
+
 .ci-avatar,
 .ci-office {
 	height: 100%;
@@ -565,139 +816,475 @@
 	justify-content: flex-end;
 }
 
-.ci-num-bubble {
-	width: 30px;
-	height: 30px;
-	border-radius: 50%;
-	background: var(--ci-blue);
-	color: var(--ci-white);
-	border: 2.5px solid var(--ci-white);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	font: 600 14px sans-serif;
-	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+/* A selected pin hovers a dot radius above its coordinate so the check-in's own dot stays visible under
+   the point: the anchor is the bottom of the box, and this padding is what holds the shape off it. The
+   number is PIN_LIFT (checkin-tokens) - 7 of the dot's fill plus its 4 of ring. The ground shadow is
+   inside .ci-avatar and absolute, so it has to be pulled up by the same amount to stay under the pin
+   rather than under the empty part of the box. */
+.ci-avatar-marker--active .ci-avatar {
+	padding-bottom: 11px;
 	box-sizing: border-box;
 }
 
-/* Overlap the tail tip into the dot's white border so the drop reads as connected. */
-.ci-num-tail {
-	width: 0;
-	height: 0;
-	border-left: 5px solid transparent;
-	border-right: 5px solid transparent;
-	border-top: 6px solid var(--ci-white);
-	margin-bottom: -2px;
+.ci-avatar-marker--active .ci-avatar-ground {
+	bottom: 6px;
 }
 
+/* The employee pin stands on the ground rather than floating over it: a soft flat ellipse under its
+   lowest point. This is the ONLY shadow the pin has - measured off the design file, where the pin itself
+   casts nothing and the whole effect is this ellipse on the ground. 44 wide and 6 tall, centred on the
+   box's bottom edge, which is the pin's own bottom in both states: the disc's lowest point unselected,
+   the tip of the point when selected. First in the DOM so the body paints over it. */
+.ci-avatar {
+	position: relative;
+}
+
+/* Activity: a soft blue halo breathing behind a live employee's pin - the day is running and the
+   person is out there. Centred on the pin's disc (the disc occupies the top 56 of the box in both
+   states, so its centre sits 28 from the top) and bigger than the pin, so the light shows as an aura
+   around the silhouette rather than a tint under it. First in the DOM: everything of the pin paints
+   over it. The pulse is transform+opacity only - cheap for the compositor, and `transform` here never
+   collides with the engine's own marker transform, which lives on the marker root, not on this child. */
+.ci-avatar-glow {
+	position: absolute;
+	left: 50%;
+	top: 28px;
+	width: 88px;
+	height: 88px;
+	margin: -44px 0 0 -44px;
+	border-radius: 50%;
+	background: radial-gradient(circle, var(--ci-blue) 0%, transparent 68%);
+	animation: ci-avatar-glow-pulse 2200ms ease-in-out infinite;
+	pointer-events: none;
+}
+
+@keyframes ci-avatar-glow-pulse {
+	0%, 100% {
+		transform: scale(0.85);
+		opacity: 0.4;
+	}
+
+	50% {
+		transform: scale(1.1);
+		opacity: 0.7;
+	}
+}
+
+/* The same breath, quieter, for a light map. The opacities above were tuned against a darkened map,
+   where a blue halo is the brightest thing in its neighbourhood and has to be to register. On a light
+   map it has the opposite problem: the halo sits on near-white, every pixel of it darkens rather than
+   lights, and at the dark theme's strength it reads as a smudge under the pin instead of a glow behind
+   it. Slightly under half the intensity is where it goes back to being an aura. A whole second
+   keyframes rather than a custom property in the first: an animated `opacity: var(...)` resolves at
+   animation start and does not re-resolve, which makes it a trap for whoever re-times this next. */
+@keyframes ci-avatar-glow-pulse-soft {
+	0%, 100% {
+		transform: scale(0.85);
+		opacity: 0.18;
+	}
+
+	50% {
+		transform: scale(1.1);
+		opacity: 0.32;
+	}
+}
+
+#check-in-map:not(.theme-dark) .ci-avatar-glow {
+	animation-name: ci-avatar-glow-pulse-soft;
+}
+
+/* Tremble - the command view's pins take turns giving a little shiver, the way the bottom bar's
+   icons do on a tab switch: attention without three halos pulsing at once. One shake per pin per
+   6 second cycle, and the pins divide that cycle between them - three pins land 2 seconds apart,
+   which is what this was specified as, and a bigger team simply shares the same cycle more finely.
+   Dividing rather than standing a fixed 2s apart is not a refinement: a fixed interval runs off the
+   end of the cycle at the fourth pin and wraps onto zero, so the fourth shakes together with the
+   first and the queue stops being a queue. The 6 here is mirrored by checkin-tokens.CI_TREMBLE_CYCLE_S.
+   The shake itself lives in the first half second of the cycle; the rest is stillness. Pivot at the
+   pin's base, so it rocks like a standing thing. */
+.ci-avatar--tremble .ci-avatar-body {
+	animation: ci-avatar-tremble 6s ease-in-out infinite;
+	/* The pin's own place in the queue times the width of one turn. The place is stamped on the pin by
+	   the marker factory; the width is set on the container by check-in-map (applyTrembleSlots), which
+	   is the only party that knows how many pins ended up standing - the host draws them one at a time
+	   and does not know the total while it is drawing. The 2s fallback is the three-pin case. */
+	animation-delay: calc(var(--ci-tremble-slot, 2s) * var(--ci-tremble-order, 0));
+	transform-origin: 50% 90%;
+}
+
+@keyframes ci-avatar-tremble {
+	0%, 8%, 100% {
+		transform: rotate(0deg);
+	}
+
+	1% {
+		transform: rotate(-6deg);
+	}
+
+	3% {
+		transform: rotate(5deg);
+	}
+
+	5% {
+		transform: rotate(-3deg);
+	}
+
+	7% {
+		transform: rotate(1.5deg);
+	}
+}
+
+.ci-avatar-ground {
+	position: absolute;
+	left: 10px;
+	bottom: -5px;
+	width: 44px;
+	height: 6px;
+	border-radius: 50%;
+	background: #333;
+	opacity: 0.3;
+	/* The designer's number. Figma's layer blur and css `filter: blur()` do not read the same for the same
+	   value - css is the softer of the two and spreads further - so this is the number from the design with
+	   the rendered extent checked against the design's on device, not a value derived from either alone. */
+	filter: blur(4px);
+}
+
+/* Over a darkened map the export switches the ellipse to pure black - a grey smudge there reads as a
+   light leak rather than a shadow. */
+.theme-dark .ci-avatar-ground {
+	background: #000;
+}
+
+/* Height is inline: it is the silhouette's own height (56 plain, 64 with the point) and belongs next to
+   the shape it wraps, in marker-icon-factory. */
 .ci-avatar-body {
 	position: relative;
-	width: 48px;
-	height: 48px;
+	width: 56px;
 }
 
+/* The pin body is an svg because the selected silhouette is a teardrop - a disc drawn out to a point -
+   which no combination of a round div and a css triangle reproduces: the design's sides leave the disc
+   tangentially, so a triangle would show a corner at the seam. Painting it here rather than in the
+   markup is what lets it follow the theme.
+
+   No shadow of its own. There used to be a `drop-shadow(0 4px 11px rgba(0,0,0,0.32))` here, invented
+   after the source files were lost and carried for weeks on the strength of looking about right. The
+   design file has nothing of the kind: the pin's whole shadow is the ground ellipse above it, and a
+   silhouette shadow on top of that was making the pin look like it hovered twice. */
+.ci-avatar-shape {
+	display: block;
+	/* The ring is centred on the outline and its outer half falls outside the viewBox. */
+	overflow: visible;
+}
+
+/* One shadow the pin DOES cast, and only on a light map. The note above is still right about the dark
+   one: there the ground ellipse is the whole effect and a silhouette shadow on top made the pin hover
+   twice. On a light map the situation is different in kind - the pin, its ring and its kant are all
+   white on near-white ground, so without this the disc has no edge at all and the design's own reference
+   for the light pin shows it lifted off the map. drop-shadow, not box-shadow: it follows the silhouette,
+   and the silhouette is a teardrop when the pin is selected.
+
+   TWO shadows, and the first one is the whole point. A single offset shadow serves the disc and fails
+   the tail: an offset of 3 with a blur of 6 throws its penumbra a few pixels down and out, which clears
+   a 56-wide disc and shows as a halo, but a tail that narrows to a point is WIDER than the offset all
+   the way down, so its own white covers every pixel of its own shadow. The selected pin then reads as a
+   shaded disc with a flat paper triangle stuck under it. The zero-offset pass is what gives the tail an
+   edge - it lays an even penumbra around the whole outline, thin parts included - and the offset pass
+   that follows keeps the weight underneath, which is what says the pin stands on the map rather than
+   glowing on it. Cheaper alternatives do not exist here: box-shadow cannot follow a path, and CSS
+   drop-shadow has no spread. */
+#check-in-map:not(.theme-dark) .ci-avatar-shape {
+	filter:
+		drop-shadow(0 0 3px rgba(0, 0, 0, 0.16))
+		drop-shadow(0 3px 7px rgba(0, 0, 0, 0.16));
+}
+
+/* The pin carries the same 4px ring as everything else on the route: near-black around a blue pin on a
+   darkened map (a light map takes it off, see the next rule). The silhouette is drawn twice, stroked
+   then filled (see marker-icon-factory), because an svg stroke is centred on its outline: at width 8
+   the fill painted over it leaves exactly the outer 4 showing. */
+.ci-avatar-ring {
+	fill: none;
+	stroke: var(--ci-kant);
+	stroke-width: 8;
+}
+
+/* And the exception the design asks for: on a LIGHT map the person pin wears no kant at all. The host
+   sends base8 for it, which on near-white ground reads as a grey outline drawn AROUND the pin rather
+   than as a separator, and there is nothing here for it to separate: the pin is white on white and
+   takes its edge from its own shadow and from the shade on its ring. In the dark theme it stays,
+   because there it is the whole reason a blue pin does not dissolve into a blue route line. */
+#check-in-map:not(.theme-dark) .ci-avatar-ring {
+	stroke: none;
+}
+
+.ci-avatar-fill {
+	fill: var(--ci-surface);
+}
+
+/* Sits on the body's disc, which occupies the top 56 of the box in BOTH states - so the photo does not
+   move when the pin is selected and only the point appears below it. 4 = (56 - 48) / 2; the ring that
+   inset leaves is the pin body showing through, so it has no colour of its own. */
 .ci-avatar-circle {
+	position: absolute;
+	top: 4px;
+	left: 4px;
 	width: 48px;
 	height: 48px;
 	border-radius: 50%;
-	border: 3px solid var(--ci-white);
-	box-shadow: 0 4px 11px rgba(0, 0, 0, 0.32), 0 0 0 2px var(--ci-blue);
 	overflow: hidden;
 	box-sizing: border-box;
 }
 
-.ci-avatar-circle .ui-avatar {
-	display: flex;
-	width: 100%;
-	height: 100%;
-	align-items: center;
-	justify-content: center;
-}
-
-/* Keep the fixed 48px svg centered on the aperture; flex:none stops the disk from squishing into an ellipse. */
-.ci-avatar-circle .ui-avatar svg {
-	flex: none;
-}
-
-.ci-avatar-tail {
-	width: 0;
-	height: 0;
-	border-left: 6px solid transparent;
-	border-right: 6px solid transparent;
-	/* Blue tail continues the avatar's colored ring instead of leaving a white notch. */
-	border-top: 8px solid var(--ci-blue);
-	margin-bottom: 1px;
-	filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.2));
-}
-
-/* Selection: the same static halo the other marker types draw it with (.ci-num-marker--active,
-   .ci-line-dot--active). Written as an outline so it composes with the ring the circle already
-   carries in its box-shadow instead of overwriting it. */
-.ci-avatar--active .ci-avatar-circle {
-	outline: 4px solid rgba(0, 117, 255, 0.28);
-	outline-offset: 2px;
-}
-
-/* Later rule on the same property, so it wins over the selection halo when a marker carries both.
-   Animating a separate node inside the marker makes Android WebView stop painting the rest of it;
-   the ring is an outline on the circle itself, which needs no node of its own. */
-.ci-avatar--pulse .ci-avatar-circle {
-	outline: 2px solid rgba(0, 117, 255, 0.7);
-	outline-offset: -2px;
-	animation: ci-pulse 2.4s ease-out infinite;
-}
-
-@keyframes ci-pulse {
-	0% { outline-offset: -2px; outline-color: rgba(0, 117, 255, 0.7); }
-	70% { outline-offset: 16px; outline-color: rgba(0, 117, 255, 0); }
-	100% { outline-offset: 16px; outline-color: rgba(0, 117, 255, 0); }
-}
-
-.ci-office-bubble {
-	width: var(--ci-office-bubble-size);
-	height: var(--ci-office-bubble-size);
+/* The light on the pin's ring - the 4px band of the pin's own surface that .ci-avatar-circle's inset
+   leaves showing. It is a layer of its own, between the silhouette and the photo, and that order is the
+   whole trick: the photo paints over the middle of it, so what remains visible is exactly the ring.
+   The 56 circle here is the UNSELECTED pin's shape. A selected one is a teardrop, and its tail needs
+   the same light or it reads as a flat cut-out stuck under a moulded disc - so the marker factory
+   overrides this box inline with a clip to the teardrop path (see the sheen in
+   createEmployeeAvatarIconHtml). The path is not repeated here on purpose: it has one home, in the
+   factory's constant.
+   Stronger than the discs of the route (0.55 against their 0.34), because it has 4px to say it in and
+   they have a whole 14px disc. The shade opposite is what the white pin of the light theme reads as
+   volume, so it is not merely decorative there. */
+.ci-avatar-sheen {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 56px;
+	height: 56px;
 	border-radius: 50%;
-	background: var(--ci-white);
+	pointer-events: none;
+	background-image: var(--ci-lit-ring);
+}
+
+/* Where the line stops there is a check-in like any other, so it is drawn as one (.ci-line-dot) rather
+   than getting a shape of its own. */
+
+/* Zoomed out far enough and the route's points stop being points: a numbered pin, an auto dot and a
+   stack all land on top of each other and read as one smear. Take them off and leave who and how many.
+   Two markers are deliberately not in this list, because they are what the day is left standing on: the
+   employee's pin, which an open day ends on - the employee is still the one being filtered on, whatever
+   the zoom, so the selection's own tail stays too - and the green finish disc, which a closed day ends on
+   instead. A closed day draws no pin at all, and the designer's answer for it is the marker it does draw:
+   the disc, wearing the day's count (.ci-finish-badge). Because one of the two is all that is left, the
+   map refuses the whole collapse when a day puts up neither (check-in-map.js applyZoomState). */
+/* The line is not in this list either, but for the opposite reason to the pin: it is a style layer, not a
+   dom node, so no selector reaches it - it comes off WITH the points, through the engine
+   (check-in-map.js applyZoomState -> setRouteLinesCollapsed). The heading arrows are the same kind of
+   thing: a symbol layer, so all three cases that take them down - the whole route on screen, the zoom
+   taking the points off, a delivery still in flight - are spent through the engine as well
+   (applyHeadingState -> setHeadingLayerVisible). Everything else on the route comes off with the zoom. */
+.ci-zoom-collapsed .ci-num-pin-marker,
+.ci-zoom-collapsed .ci-auto-dot-marker,
+.ci-zoom-collapsed .ci-stack-marker,
+.ci-zoom-collapsed .ci-start-dot-marker,
+.ci-zoom-collapsed .ci-route-end-marker {
+	display: none;
+}
+
+/* The trade above needs a marker on the other side of it, and one shape of day has none to spare: a day
+   that comes home has its end folded into a group, and the group's disc is in the hide list like every
+   other point. So the host sends a finish disc of its own for that day (marker data `collapsedOnly`), and
+   it waits here, out of sight, for the trade - expanded, the day is the design's, one disc on the group
+   and no second one over it. Written the other way round from the rule above - hidden UNLESS collapsed -
+   so that being shown is the marker's own default and the collapsed state needs no display value of its
+   own to restore: these are the engine's positioned elements, and what display they carry is its
+   business, not this stylesheet's. Named for no marker in particular, because the key says when a marker
+   is drawn and nothing about what it is. */
+#check-in-map:not(.ci-zoom-collapsed) .ci-marker--collapsed-only {
+	display: none;
+}
+
+/* A selected pin drops its count: its route is open and every check-in the number stood for is drawn
+   beside it. */
+.ci-avatar--active .ci-avatar-badge {
+	display: none;
+}
+
+/* Unless those check-ins have just been collapsed away - then the number is the only thing left saying
+   how full the day was, and it comes back. */
+.ci-zoom-collapsed .ci-avatar--active .ci-avatar-badge {
 	display: flex;
-	align-items: center;
-	justify-content: center;
-	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* The "you are here" avatar of an open day is not selected, so the two rules above miss it, yet its route
+   is drawn beside it all the same. The host marks such a count (marker data `countCollapsedOnly`) and it
+   waits for the collapse like the held-back disc does. */
+#check-in-map:not(.ci-zoom-collapsed) .ci-avatar-marker--count-collapsed-only .ci-avatar-badge {
+	display: none;
+}
+
+/* How many check-ins this employee has for the day, worn by whichever marker the day is left standing on:
+   the pin while the day is open, the finish disc once it is closed. The LOOK is one and lives here; where
+   it hangs is each marker's own rule below, because the two hang it off discs of different sizes.
+   The box is 22 with a 2px ring because the export strokes a 20 circle down the middle of its outline, so
+   the visible fill is 18 and the ring adds 2 to each side. The ring wears the marker kant colour and
+   flips with the theme, the digits are --ci-glyph like the endpoint glyphs; the fill is the same blue
+   as every other accent on the map. */
+.ci-count-badge {
+	position: absolute;
+	width: 22px;
+	height: 22px;
 	box-sizing: border-box;
-}
-
-.ci-office-circle {
-	width: 32px;
-	height: 32px;
-	border-radius: 50%;
-	background: var(--ci-office-fill);
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	border-radius: 50%;
+	background: var(--ci-blue);
+	border: 2px solid var(--ci-kant);
+	/* The count, not the ring: --ci-glyph keeps it white on the dark map for accent. */
+	color: var(--ci-glyph);
+	font-family: Inter, sans-serif;
+	/* Measured against the export, not derived: its digits stand 9.45px tall. Inter is absent from this
+	   WebView, so the fallback family's metrics decide and a cap-height calculation cannot be trusted. */
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 16px;
 }
 
-.ci-office-building {
-	color: var(--ci-office-icon);
-	display: block;
-	flex: none;
+/* On the pin: centre +21 / -17 from the disc's centre, which pushes it 4px past the box on the right -
+   the marker container keeps overflow visible for that. */
+.ci-avatar-badge {
+	left: 38px;
+	top: 0;
 }
 
-.ci-office-tail {
-	width: 0;
-	height: 0;
-	border-left: 7px solid transparent;
-	border-right: 7px solid transparent;
-	border-top: var(--ci-office-tail-height) solid var(--ci-white);
-	margin-top: calc(-1 * var(--ci-office-tail-overlap));
-	filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.3));
+/* On the finish disc of a closed day. Measured against the DISC rather than against the marker box: the
+   box the engine reserves is 40 and the disc drawn in it is 32, and a badge placed off the box would move
+   the day those two are finally squared up (CI_ENDPOINT_FILL against the width below). 100%/0 is the
+   top-right corner of the disc's fill, and the badge is centred on it - which puts its centre just
+   outside the ring on the diagonal, where the pin wears its own.
+
+   Then two more pixels out along that same diagonal, which is the whole of what the translate says
+   beyond the centring. Sitting ON the corner, the badge's ring reached back over the tick: the tick's
+   upper arm ends at 17.2/8.1 of the glyph's 24 box, which measures 0.35 INSIDE the badge's 11 of radius,
+   and on a device that reads as a clipped tick rather than as a badge in front of one. Two pixels on each
+   axis (~2.8 along the diagonal) leave daylight between the two and still hook the badge well over the
+   disc: its near edge stays ~7 inside the disc's own edge, so it is plainly worn by the disc rather than
+   floating beside it. */
+.ci-finish-badge {
+	left: 100%;
+	top: 0;
+	transform: translate(calc(-50% + 2px), calc(-50% - 2px));
+	/* Only once the day's own points have gone. Expanded, every check-in the number stands for is drawn
+	   along the route beside it and the count would say nothing the day does not - the same rule the pin's
+	   badge follows, and the reason this one is written as hidden by default. */
+	display: none;
+}
+
+.ci-zoom-collapsed .ci-finish-badge {
+	display: flex;
 }
 
 .ci-office {
 	position: relative;
 }
 
-.ci-office--active .ci-office-bubble {
-	outline: 6px solid var(--ci-office-ring);
-	outline-offset: 2px;
+.ci-office-glow {
+	position: absolute;
+	left: 50%;
+	top: calc(var(--ci-office-pin-kant) + var(--ci-office-pin-disc) / 2);
+	width: 88px;
+	height: 88px;
+	margin: -44px 0 0 -44px;
+	border-radius: 50%;
+	background: radial-gradient(circle, var(--ci-office-live, #1BCE7B) 0%, transparent 68%);
+	animation: ci-office-glow-pulse 2200ms ease-in-out infinite;
+	pointer-events: none;
+}
+
+@keyframes ci-office-glow-pulse {
+	0%, 100% {
+		transform: scale(0.85);
+		opacity: 0.35;
+	}
+
+	50% {
+		transform: scale(1.1);
+		opacity: 0.6;
+	}
+}
+
+.ci-office--tremble .ci-office-body {
+	animation: ci-avatar-tremble 6s ease-in-out infinite;
+	animation-delay: calc(var(--ci-tremble-slot, 2s) * var(--ci-tremble-order, 0));
+	transform-origin: 50% 90%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ci-office-glow,
+	.ci-office--tremble .ci-office-body {
+		animation: none;
+	}
+}
+
+.ci-office-ground {
+	position: absolute;
+	left: 10px;
+	bottom: -5px;
+	width: 44px;
+	height: 6px;
+	border-radius: 50%;
+	background: #333;
+	opacity: 0.3;
+	filter: blur(4px);
+}
+
+.theme-dark .ci-office-ground {
+	background: #000;
+}
+
+.ci-office-body {
+	position: relative;
+	width: var(--ci-office-pin-disc);
+}
+
+.ci-office-shape {
+	display: block;
+	overflow: visible;
+}
+
+#check-in-map:not(.theme-dark) .ci-office-shape {
+	filter:
+		drop-shadow(0 0 3px rgba(0, 0, 0, 0.16))
+		drop-shadow(0 3px 7px rgba(0, 0, 0, 0.16));
+}
+
+.ci-office-ring {
+	fill: none;
+	stroke: var(--ci-kant);
+	stroke-width: calc(2 * var(--ci-office-pin-kant));
+}
+
+#check-in-map:not(.theme-dark) .ci-office-ring {
+	stroke: none;
+}
+
+.ci-office-fill {
+	fill: var(--ci-surface);
+}
+
+.ci-office-sheen {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: var(--ci-office-pin-disc);
+	height: var(--ci-office-pin-disc);
+	border-radius: 50%;
+	pointer-events: none;
+	background-image: var(--ci-lit-ring);
+}
+
+.ci-office-socket {
+	position: absolute;
+	top: calc((var(--ci-office-pin-disc) - var(--ci-office-pin-photo)) / 2);
+	left: calc((var(--ci-office-pin-disc) - var(--ci-office-pin-photo)) / 2);
+	width: var(--ci-office-pin-photo);
+	height: var(--ci-office-pin-photo);
+	border-radius: 50%;
+	overflow: hidden;
+	box-sizing: border-box;
 }
 
 .ci-office-plate {
@@ -774,10 +1361,6 @@
 	display: none;
 }
 
-.ci-num-marker--active .ci-num-bubble {
-	box-shadow: 0 0 0 4px rgba(0, 117, 255, 0.28), 0 2px 6px rgba(0, 0, 0, 0.3);
-}
-
 .ci-line-dot--active {
 	box-shadow: 0 0 0 4px rgba(0, 117, 255, 0.28), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
@@ -786,72 +1369,188 @@
 	overflow: visible;
 }
 
-.ci-stack {
-	position: relative;
-	width: 18px;
-}
-
-.ci-stack-disc {
-	position: absolute;
-	left: 0;
-	width: 18px;
-	height: 18px;
+/* The dot cluster - the check-ins this zoom cannot keep apart, as one dot with their count in it. Same
+   ring as a single check-in and a wider fill (24 against 14), so the two read as one family and the
+   bigger one reads as "more of them". It replaces a fanned pile of little discs that tried to spell out
+   what was inside the group at a size where none of it could be read. */
+.ci-dot-cluster {
+	width: 24px;
+	height: 24px;
+	box-sizing: content-box;
 	border-radius: 50%;
-	box-sizing: border-box;
-	border: 2px solid var(--ci-white);
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+	border: 4px solid var(--ci-kant);
+	background: var(--ci-dot-color, var(--ci-blue));
+	/* The count, not the ring: --ci-glyph keeps it white on the dark map for accent. */
+	color: var(--ci-glyph);
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	font: 600 10px sans-serif;
-	color: var(--ci-white);
+	font-family: Inter, sans-serif;
+	/* Measured, not derived: the design file's digits stand ~13px tall, and 17px rendered 12.3 on device.
+	   Inter is absent from this WebView, so the fallback family's own metrics decide and no cap-height
+	   ratio predicts this - the value is the one that measured right. */
+	font-size: 18px;
+	font-weight: 600;
+	line-height: 24px;
 }
 
-.ci-stack-disc--manual {
-	background: var(--ci-blue);
-}
-
-.ci-stack-disc--auto {
-	background: var(--ci-white);
-	border-color: var(--ci-blue);
-}
-
-.ci-stack-disc--green {
-	background: var(--ci-green);
-}
-
-.ci-stack--stale .ci-stack-disc--manual {
+.ci-dot-cluster--stale {
 	background: var(--ci-grey);
 }
 
-.ci-stack--stale .ci-stack-disc--auto {
-	border-color: var(--ci-grey);
+.ci-dot-cluster--active {
+	box-shadow: 0 0 0 4px rgba(0, 117, 255, 0.28);
 }
 
-.ci-stack--active .ci-stack-disc:first-child {
-	box-shadow: 0 0 0 4px rgba(0, 117, 255, 0.28), 0 1px 3px rgba(0, 0, 0, 0.3);
+/* Volume on the flat discs of the route - a check-in, a stack, the two endpoints. A highlight up in
+   the top-left as if one light stood there, and a much fainter shade opposite it, which is what turns
+   a lit circle into a sphere; without the second one the highlight reads as a smudge on a flat disc.
+   Deliberately last in the sheet: every state above sets `background` as a shorthand, which resets
+   background-image, so an earlier declaration would be wiped by --stale and by the endpoints' green.
+   Colour is untouched - the fill still comes from --ci-dot-color and the states still own it.
+   The hole of an automatic check-in is a pseudo-element and stays flat, as a hole should. */
+.ci-line-dot,
+.ci-dot-cluster {
+	background-image:
+		radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0) 62%),
+		radial-gradient(circle at 76% 82%, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0) 58%);
 }
 
-.ci-xn-badge {
+/* Nothing hangs off the dot cluster any more - the count is inside it - so `ci-zoom-far` has no marker
+   part left to hide. The class is still set (check-in-map.js), but no rule reads it any more. */
+/* The intro cover is the HOST's: it plays the clip natively over the whole map area (this WebView
+   forbids script-started video). While the cover runs the routes load and draw behind it; the
+   markers are on the map but not yet delivered. Visibility rather than display: their boxes keep
+   measuring for the zoom and heading rules that run during the load. */
+.ci-intro-hold .maplibregl-marker {
+	visibility: hidden;
+}
+
+/* The hand-over: each marker falls onto the map from a little above its place, accelerating into
+   the landing. The `translate` property, not `transform` - the engine owns the marker's transform
+   for positioning, and some icons carry rotations of their own; `translate` composes with both.
+   The distance and timing mirror INTRO_DROP_OFFSET_PX / INTRO_DROP_DURATION_MS in intro-overlay.js
+   (a stylesheet cannot read them; intro-overlay.test.js pins the values). */
+.ci-intro-reveal .maplibregl-marker {
+	animation: ci-intro-drop 140ms ease-in backwards;
+}
+
+@keyframes ci-intro-drop {
+	from {
+		translate: 0 -30px;
+	}
+
+	to {
+		translate: 0 0;
+	}
+}
+
+/* The other hand-over, the one the section opens with: every marker starts in the middle of the map
+   and flies out to its place. Its own start vector is measured per marker and written onto it as
+   --ci-scatter-x/y (intro-overlay applyScatterVectors), so the keyframes below are the same for all of
+   them and each still travels its own way; --ci-scatter-delay staggers the burst by distance, nearest
+   out first. The easing decelerates hard into the landing - the markers arrive rather than stop.
+   A marker whose data lands after the reveal has no vector of its own: it falls back to 0 0 and simply
+   fades up in place, which is the right thing for one that was never part of the burst.
+   Timings mirror INTRO_SCATTER_DURATION_MS / INTRO_SCATTER_STAGGER_MS in intro-overlay.js. */
+.ci-intro-scatter .maplibregl-marker {
+	animation: ci-intro-scatter 900ms cubic-bezier(0.16, 1, 0.3, 1) var(--ci-scatter-delay, 0ms) backwards;
+}
+
+@keyframes ci-intro-scatter {
+	from {
+		translate: var(--ci-scatter-x, 0) var(--ci-scatter-y, 0);
+	}
+
+	to {
+		translate: 0 0;
+	}
+}
+
+/* The flight's second half, on the icon inside the marker rather than on the marker itself: the
+   engine owns the marker's `transform` for positioning, and `scale` composes with that transform in an
+   order that would drag the marker off its coordinate. The icon root has no transform of anyone
+   else's, so it can be scaled freely - and no direct child of a marker carries an animation of its
+   own, so nothing is being overridden here. */
+.ci-intro-scatter .maplibregl-marker > * {
+	animation: ci-intro-scatter-pop 900ms cubic-bezier(0.16, 1, 0.3, 1) var(--ci-scatter-delay, 0ms) backwards;
+}
+
+@keyframes ci-intro-scatter-pop {
+	from {
+		opacity: 0;
+		scale: 0.4;
+	}
+
+	45% {
+		opacity: 1;
+	}
+
+	to {
+		opacity: 1;
+		scale: 1;
+	}
+}
+
+/* Dot cluster accent: a soft halo of the cluster's own path colour breathing under the disc, and
+   a glance of light sweeping across it - the group invites the tap that opens it. The halo lives on a
+   wrapper OUTSIDE the disc (the disc clips its glance and would clip the halo too); both are absent
+   on a stale cluster, which has nothing to invite to. */
+.ci-dot-cluster-wrap {
+	position: relative;
+}
+
+.ci-dot-cluster-glow {
 	position: absolute;
-	top: -12px;
-	right: -12px;
-	min-width: 18px;
-	height: 18px;
-	padding: 0 4px;
-	border-radius: 512px;
-	background: var(--ci-amber);
-	border: 2px solid var(--ci-white);
-	color: var(--ci-white);
-	font: 600 11px sans-serif;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
-	box-sizing: border-box;
-	z-index: 10;
+	left: 50%;
+	top: 50%;
+	width: 56px;
+	height: 56px;
+	margin: -28px 0 0 -28px;
+	border-radius: 50%;
+	background: radial-gradient(circle, var(--ci-dot-color, var(--ci-blue)) 0%, transparent 68%);
+	animation: ci-cluster-glow-pulse 2200ms ease-in-out infinite;
+	pointer-events: none;
 }
 
-.ci-zoom-far .ci-xn-badge {
-	display: none;
+@keyframes ci-cluster-glow-pulse {
+	0%, 100% {
+		transform: scale(0.85);
+		opacity: 0.35;
+	}
+
+	50% {
+		transform: scale(1.1);
+		opacity: 0.6;
+	}
+}
+
+.ci-dot-cluster {
+	position: relative;
+	overflow: hidden;
+}
+
+.ci-dot-cluster-glance {
+	position: absolute;
+	top: -4px;
+	bottom: -4px;
+	left: -14px;
+	width: 12px;
+	background: linear-gradient(105deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.55) 50%, rgba(255, 255, 255, 0) 100%);
+	animation: ci-cluster-glance 6s linear infinite;
+	pointer-events: none;
+}
+
+@keyframes ci-cluster-glance {
+	0% {
+		left: -14px;
+	}
+
+	12% {
+		left: 40px;
+	}
+
+	100% {
+		left: 40px;
+	}
 }

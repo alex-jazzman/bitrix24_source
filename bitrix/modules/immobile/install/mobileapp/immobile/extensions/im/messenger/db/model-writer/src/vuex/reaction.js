@@ -48,8 +48,10 @@ jn.define('im/messenger/db/model-writer/vuex/reaction', (require, exports, modul
 
 			const actionName = mutation?.payload?.actionName;
 			const data = mutation?.payload?.data || {};
+			// a silent set skips the redraw, not the base: the native view has already drawn it
 			const saveActions = [
 				'setReaction',
+				'setReactionSilent',
 			];
 			if (!saveActions.includes(actionName))
 			{

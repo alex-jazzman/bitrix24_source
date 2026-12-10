@@ -7,6 +7,8 @@ use Bitrix\Disk\AttachedObject;
 use Bitrix\Disk\Document\Models\DocumentService;
 use Bitrix\Disk\ExternalLink;
 use Bitrix\Disk\File;
+use Bitrix\Disk\Internal\Service\UnifiedLink\ShortLinkOpening;
+use Bitrix\Main\Error;
 
 /**
  * A concrete opening of an object, described the way the header of that opening asks about it (ALG-01).
@@ -22,10 +24,15 @@ final class OpeningContext
 	public const ACCESS_TYPE_EXTERNAL = 'external';
 
 	private ?bool $resolvedCanEdit = null;
+	private bool $isEditRefusalResolved = false;
+	private ?Error $resolvedEditRefusal = null;
 
 	/**
 	 * @param string $accessType one of self::ACCESS_TYPE_*
 	 * @param bool|\Closure(): bool $canEdit an answer, or the way to reach it on the first question
+	 * @param \Closure(): ?Error $editRefusal the way to learn why the portal itself keeps the opening
+	 *        from editing - a restricted format, an exhausted personal quota; null for a surface no
+	 *        editing engine serves, which is refused nothing of the kind
 	 */
 	public function __construct(
 		private readonly ?File $file,
@@ -45,8 +52,22 @@ final class OpeningContext
 		private readonly ?ExternalLink $externalLink = null,
 		private readonly ?string $name = null,
 		private readonly string $downloadUrl = '',
+		private readonly ?\Closure $editRefusal = null,
+		private readonly bool $hasPublicLinkAccess = false,
+		private readonly ?ShortLinkOpening $shortLinkOpening = null,
+		private readonly bool $offersRevisionLink = false,
+		private readonly bool $editsInPlace = false,
 	)
 	{
+	}
+
+	/**
+	 * The short opening the page stays on: its address is the one to copy and to keep in the history, for a
+	 * guest and an employee alike, whatever the issue of new short addresses says.
+	 */
+	public function shortLinkOpening(): ?ShortLinkOpening
+	{
+		return $this->shortLinkOpening;
 	}
 
 	/** Null when the opening names no object any more: an orphaned revision is still served as a page. */
@@ -88,6 +109,12 @@ final class OpeningContext
 		return $this->externalLink;
 	}
 
+	/** Whether the concrete public link of this opening grants reading on its own. */
+	public function hasPublicLinkAccess(): bool
+	{
+		return $this->hasPublicLinkAccess;
+	}
+
 	public function accessType(): string
 	{
 		return $this->accessType;
@@ -122,6 +149,23 @@ final class OpeningContext
 		;
 	}
 
+	/**
+	 * Why the portal keeps this opening from turning into editing, or null while nothing does. Asked
+	 * apart from the rights: a visitor may hold every right and still be left to viewing by the
+	 * format of the document or by the disk it would be written into. Reached at most once - the
+	 * quota part of the answer costs a read of the counter of the owner of the disk.
+	 */
+	public function editRefusal(): ?Error
+	{
+		if (!$this->isEditRefusalResolved)
+		{
+			$this->resolvedEditRefusal = $this->editRefusal === null ? null : ($this->editRefusal)();
+			$this->isEditRefusalResolved = true;
+		}
+
+		return $this->resolvedEditRefusal;
+	}
+
 	/** The right on the object itself, which the rename of the header asks for (API-03). */
 	public function canRename(): bool
 	{
@@ -149,6 +193,15 @@ final class OpeningContext
 	}
 
 	/**
+	 * Whether the surface offers the address of the revision it was opened on: the page of a Markdown
+	 * revision copies the unified link of that very revision while still offering nothing of the object.
+	 */
+	public function offersRevisionLink(): bool
+	{
+		return $this->offersRevisionLink;
+	}
+
+	/**
 	 * Whether the surface draws the content itself, as the viewer does and the shells of the editors do
 	 * not. Asked of the surface and not of the engine: a session naming an engine the module no longer
 	 * knows is still drawn by the shell of an editor.
@@ -156,5 +209,14 @@ final class OpeningContext
 	public function servesContentItself(): bool
 	{
 		return $this->servesContentItself;
+	}
+
+	/**
+	 * Whether the page drawing the content itself turns into the editor of it, with no shell of an engine
+	 * to hand the page over to: the page of a Markdown file offered to a visitor who may edit it (TPL-04).
+	 */
+	public function editsInPlace(): bool
+	{
+		return $this->editsInPlace;
 	}
 }

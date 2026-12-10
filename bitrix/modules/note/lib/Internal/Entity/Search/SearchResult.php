@@ -15,8 +15,6 @@ final class SearchResult implements EntityInterface, \JsonSerializable
 		private readonly float $score,
 		private readonly string $snippet = '',
 		private readonly bool $sharedAccess = false,
-		private readonly string $collectionTitle = '',
-		private readonly ?array $author = null,
 	) {}
 
 	public function getId(): int
@@ -54,35 +52,7 @@ final class SearchResult implements EntityInterface, \JsonSerializable
 		return $this->sharedAccess;
 	}
 
-	public function getCollectionTitle(): string
-	{
-		return $this->collectionTitle;
-	}
 
-	/**
-	 * @return array{id: int, name: string, photoUrl: ?string, color?: string}|null
-	 */
-	public function getAuthor(): ?array
-	{
-		return $this->author;
-	}
-
-	/**
-	 * @param array{id: int, name: string, photoUrl: ?string, color?: string}|null $author
-	 */
-	public function withMeta(string $collectionTitle, ?array $author): self
-	{
-		return new self(
-			$this->documentId,
-			$this->collectionId,
-			$this->title,
-			$this->score,
-			$this->snippet,
-			$this->sharedAccess,
-			$collectionTitle,
-			$author,
-		);
-	}
 
 	public function jsonSerialize(): array
 	{
@@ -92,13 +62,11 @@ final class SearchResult implements EntityInterface, \JsonSerializable
 			'score' => $this->score,
 			'snippet' => $this->snippet,
 			'sharedAccess' => $this->sharedAccess,
-			'author' => $this->author,
 		];
 
 		if (!$this->sharedAccess)
 		{
 			$payload['collectionId'] = $this->collectionId;
-			$payload['collectionTitle'] = $this->collectionTitle;
 		}
 
 		return $payload;

@@ -23,6 +23,7 @@ $MESS["VI_PHONE_CODE_FI"] = "Финляндия";
 $MESS["VI_PHONE_CODE_GR"] = "Греция";
 $MESS["VI_PHONE_CODE_HK"] = "Гонконг";
 $MESS["VI_PHONE_CODE_IL"] = "Израиль";
+$MESS["VI_PHONE_CODE_IN"] = "Индия";
 $MESS["VI_PHONE_CODE_IT"] = "Италия";
 $MESS["VI_PHONE_CODE_JP"] = "Япония";
 $MESS["VI_PHONE_CODE_LV"] = "Латвия";

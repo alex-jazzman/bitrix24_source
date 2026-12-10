@@ -4,12 +4,14 @@
 jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (require, exports, module) => {
 	const { isOnline } = require('device/connection');
 	const { requireLazy } = require('require-lazy');
+	const { syncEntryLoader } = require('syncconnector-loader');
 
 	const { Type } = require('type');
 	const { PerfPoint } = require('debug/prism');
 
 	const {
 		Analytics,
+		CommentSubscriptionSource,
 		UserRole,
 		DialogType,
 	} = require('im/messenger/const');
@@ -27,13 +29,17 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 	const { Logger } = require('im/messenger/lib/logger');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
 
+	const { Feature } = require('im/messenger/lib/feature');
 	const {
 		CallAudioButton,
 		CallVideoButton,
 		UnsubscribedFromCommentsButton,
 		SubscribedToCommentsButton,
+		ThreadMenuButton,
 		AddUsersButton,
 	} = require('im/messenger/controller/dialog/lib/header/buttons/buttons/button-configuration');
+	const { ThreadHeaderMenu } = require('im/messenger/controller/dialog/lib/header/buttons/buttons/thread-menu');
+	const { DialogHeaderCallMenu } = require('im/messenger/controller/dialog/lib/header/buttons/buttons/call-menu');
 
 	/**
 	 * @class HeaderButtons
@@ -105,6 +111,18 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 		 */
 		tapHandler(buttonId)
 		{
+			// the menu opens without the network as well: copying a link or an identifier needs none,
+			// and every item of it that does guards itself
+			if (buttonId === ThreadMenuButton.id)
+			{
+				ThreadHeaderMenu
+					.create({ dialogId: this.dialogId, dialogLocator: this.dialogLocator })
+					.open()
+				;
+
+				return;
+			}
+
 			if (!isOnline())
 			{
 				Notification.showOfflineToast();
@@ -114,28 +132,28 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 
 			switch (buttonId)
 			{
-				case CallVideoButton.id: {
-					CallManager.getInstance().sendAnalyticsEvent(this.dialogId, Analytics.Element.videocall, Analytics.Section.chatWindow);
-					void CallManager.getInstance().createVideoCall(this.dialogId);
-					break;
-				}
-
+				case CallVideoButton.id:
 				case CallAudioButton.id: {
-					CallManager.getInstance().sendAnalyticsEvent(this.dialogId, Analytics.Element.audiocall, Analytics.Section.chatWindow);
-					void CallManager.getInstance().createAudioCall(this.dialogId);
+					this.handleCallButtonTap(buttonId);
 					break;
 				}
 
 				case SubscribedToCommentsButton.id: {
 					Notification.showToast(ToastType.unsubscribeFromComments, this.dialogLocator?.get('view').ui);
-					this.dialogLocator?.get('chat-service').unsubscribeFromComments(this.dialogId);
+					this.dialogLocator?.get('chat-service').unsubscribeFromComments(
+						this.dialogId,
+						CommentSubscriptionSource.threadHeader,
+					);
 
 					break;
 				}
 
 				case UnsubscribedFromCommentsButton.id: {
 					Notification.showToast(ToastType.subscribeToComments, this.dialogLocator?.get('view').ui);
-					this.dialogLocator?.get('chat-service').subscribeToComments(this.dialogId);
+					this.dialogLocator?.get('chat-service').subscribeToComments(
+						this.dialogId,
+						CommentSubscriptionSource.threadHeader,
+					);
 
 					break;
 				}
@@ -149,6 +167,108 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 					break;
 				}
 			}
+		}
+
+		/**
+		 * The chat offers a call of Sync beside the call of the button while Sync is available at the
+		 * moment of the tap; otherwise the button calls as before. A group chat calls all its members by
+		 * Sync, so a chat with nobody else in it has no menu: there is nobody to call.
+		 *
+		 * @private
+		 * @param {string} buttonId
+		 * @return void
+		 */
+		handleCallButtonTap(buttonId)
+		{
+			if (!DialogHelper.isDialogId(this.dialogId))
+			{
+				if (syncEntryLoader.isCallAvailable())
+				{
+					this.openCallMenu(buttonId, () => syncEntryLoader.startCall(Number(this.dialogId)));
+
+					return;
+				}
+
+				this.startPreviousCall(buttonId);
+
+				return;
+			}
+
+			const dialog = this.store.getters['dialoguesModel/getById'](this.dialogId);
+			const verdict = dialog ? ChatPermission.canCall(dialog, true) : false;
+			if (verdict?.canCall === true && dialog.userCounter > 1 && this.isSyncChatCallAvailable())
+			{
+				this.openCallMenu(buttonId, () => syncEntryLoader.startChatCall(Number(dialog.chatId)));
+
+				return;
+			}
+
+			this.startPreviousCall(buttonId);
+		}
+
+		/**
+		 * The loader of an older `mobile` has no such method, and the two modules update separately: its Sync
+		 * counts as unavailable, the button calls as before.
+		 *
+		 * @private
+		 * @return {boolean}
+		 */
+		isSyncChatCallAvailable()
+		{
+			try
+			{
+				return syncEntryLoader.isChatCallAvailable() === true;
+			}
+			catch
+			{
+				return false;
+			}
+		}
+
+		/**
+		 * @private
+		 * @param {string} buttonId
+		 * @param {function(): void} onSyncCall
+		 * @return void
+		 */
+		openCallMenu(buttonId, onSyncCall)
+		{
+			DialogHeaderCallMenu
+				.create({
+					isVideo: buttonId === CallVideoButton.id,
+					onPreviousCall: () => this.startPreviousCall(buttonId),
+					onSyncCall,
+				})
+				.open()
+			;
+		}
+
+		/**
+		 * @private
+		 * @param {string} buttonId
+		 * @return void
+		 */
+		startPreviousCall(buttonId)
+		{
+			const callManager = CallManager.getInstance();
+			if (buttonId === CallVideoButton.id)
+			{
+				callManager.sendAnalyticsEvent(
+					this.dialogId,
+					Analytics.Element.videocall,
+					Analytics.Section.chatWindow,
+				);
+				void callManager.createVideoCall(this.dialogId);
+
+				return;
+			}
+
+			callManager.sendAnalyticsEvent(
+				this.dialogId,
+				Analytics.Element.audiocall,
+				Analytics.Section.chatWindow,
+			);
+			void callManager.createAudioCall(this.dialogId);
 		}
 
 		/**
@@ -234,6 +354,11 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 				return [];
 			}
 
+			if (this.isThread() && Feature.isDialogHeaderButtonIconSupported)
+			{
+				return [ThreadMenuButton];
+			}
+
 			const commentInfo = this.store.getters['commentModel/getByDialogId'](this.dialogId);
 			if (Type.isPlainObject(commentInfo))
 			{
@@ -254,6 +379,18 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 				? [SubscribedToCommentsButton]
 				: [UnsubscribedFromCommentsButton]
 			;
+		}
+
+		/**
+		 * A thread is told from the comments of a channel by its parent: the channel family keeps the
+		 * follow toggle it has today, a thread gets the menu of its own (AC-006).
+		 *
+		 * @private
+		 * @return {boolean}
+		 */
+		isThread()
+		{
+			return Boolean(DialogHelper.createByDialogId(this.dialogId)?.threadSettingsOwner);
 		}
 
 		/**

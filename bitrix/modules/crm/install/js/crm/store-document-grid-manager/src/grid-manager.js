@@ -1,4 +1,4 @@
-import { ajax, Dom, Event, Extension, Loc, Tag } from 'main.core';
+import { ajax, Dom, Event, Extension, Loc, Tag, Text } from 'main.core';
 import { Popup } from 'main.popup';
 import { Button, ButtonColor } from 'ui.buttons';
 import { BaseEvent, EventEmitter } from 'main.core.events';
@@ -153,9 +153,10 @@ export class GridManager
 							inventoryManagementSource: this.inventoryManagementSource,
 						},
 					},
-				).then(() => {
+				).then((response) => {
 					messageBox.close();
 					this.reloadGrid();
+					this.notifyWarnings(response);
 				}).catch((response) => {
 					if (response.errors)
 					{
@@ -170,6 +171,24 @@ export class GridManager
 			(messageBox) => messageBox.close(),
 			Loc.getMessage('DOCUMENT_GRID_BUTTON_BACK'),
 		);
+	}
+
+	notifyWarnings(response): void
+	{
+		const warnings = response?.data?.warnings;
+		if (!Array.isArray(warnings))
+		{
+			return;
+		}
+
+		warnings.forEach((warning) => {
+			if (warning)
+			{
+				BX.UI.Notification.Center.notify({
+					content: Text.encode(warning),
+				});
+			}
+		});
 	}
 
 	deleteSelectedDocuments()

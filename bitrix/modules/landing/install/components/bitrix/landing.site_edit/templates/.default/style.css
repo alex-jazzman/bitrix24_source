@@ -757,6 +757,14 @@ a {
 	height: 218px;
 }
 
+/* Let custom code textareas grow vertically: the wrapper follows the textarea instead of capping it */
+.landing-form .ui-ctl-textarea.ui-ctl-resize-y {
+	height: auto;
+}
+.landing-form .ui-ctl-textarea.ui-ctl-resize-y textarea.ui-ctl-element {
+	max-height: none;
+}
+
 .landing-form-row-speed .ui-checkbox-hidden-input-hook-help {
 	padding-left: 23px;
 	margin-top: 10px;

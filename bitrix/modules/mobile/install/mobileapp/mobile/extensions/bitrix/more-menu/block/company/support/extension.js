@@ -9,7 +9,7 @@ jn.define('more-menu/block/company/support', (require, exports, module) => {
 	const { PropTypes } = require('utils/validation');
 	const { Card, CardCorner, CardDesign } = require('ui-system/layout/card');
 	const { IconView, Icon } = require('ui-system/blocks/icon');
-	const { Text2, Text3 } = require('ui-system/typography/text');
+	const { Text3 } = require('ui-system/typography/text');
 	const { getCardBorderColor } = require('more-menu/block/company/card-border');
 
 	const MENU_ICON_SIZE = 26;
@@ -180,7 +180,7 @@ jn.define('more-menu/block/company/support', (require, exports, module) => {
 							marginRight: Indent.S.toNumber(),
 						},
 					}),
-					Text2({
+					Text3({
 						testId: `${testId}-text`,
 						color: Color.base1,
 						text: Loc.getMessage('MORE_MENU_COMPANY_SUPPORT'),

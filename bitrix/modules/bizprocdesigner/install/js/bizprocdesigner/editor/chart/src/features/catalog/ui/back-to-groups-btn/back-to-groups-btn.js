@@ -1,12 +1,10 @@
-import {
-	CatalogGroupBackBtn,
-	useCatalogStore,
-} from '../../../../entities/catalog';
+import { CatalogGroupBackBtn } from '../../../../entities/catalog';
 
-type BackToGroupsBtnSetup = {
-	onResetCurrentGroup: () => void,
-};
-
+/**
+ * The back button of an open group. It only asks to leave: leaving is one path for the button,
+ * Escape and ArrowLeft alike, and that path is the widget's - it knows where the keyboard goes once
+ * the group is gone.
+ */
 // @vue/component
 export const BackToGroupsBtn = {
 	name: 'back-to-groups-btn',
@@ -23,26 +21,12 @@ export const BackToGroupsBtn = {
 			default: false,
 		},
 	},
-	setup(): BackToGroupsBtnSetup
-	{
-		const catalogStore = useCatalogStore();
-
-		function onResetCurrentGroup(): void
-		{
-			catalogStore.resetCurrentGroup();
-			catalogStore.resetHighlightedItem();
-			catalogStore.hideFoundedGroupItems();
-		}
-
-		return {
-			onResetCurrentGroup,
-		};
-	},
+	emits: ['back'],
 	template: `
 		<CatalogGroupBackBtn
 			:groupTitle="groupTitle"
 			:collapsed="collapsed"
-			@click="onResetCurrentGroup"
+			@click="$emit('back')"
 		>
 			<template #icon>
 				<slot name="icon"/>

@@ -14,6 +14,7 @@ export const MessageComponent = Object.freeze({
 	unsupported: 'UnsupportedMessage',
 	deleted: 'DeletedMessage',
 	error: 'ErrorMessage',
+	uploadLimitError: 'UploadLimitErrorMessage',
 	callInvite: 'CallInviteMessage',
 	zoomInvite: 'ZoomInviteMessage',
 	chatCreation: 'ChatCreationMessage',

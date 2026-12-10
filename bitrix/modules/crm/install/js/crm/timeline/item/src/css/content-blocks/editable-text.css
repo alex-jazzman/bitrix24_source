@@ -225,6 +225,11 @@
 	word-break: break-word;
 }
 
+/* [code] of a comment: <pre> does not inherit pre-wrap, so a long line would stretch the block */
+.crm-timeline__editable-text_text pre {
+	white-space: pre-wrap;
+}
+
 .crm-timeline__editable-text_text.--hidden {
 	display: none;
 }

@@ -1,9 +1,10 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_analytics, ui_notification, vibecodeconnector_openApp, vibecodeconnector_embedCreate) {
+(function (exports, main_core, ui_analytics, ui_notification, vibecodeconnector_openApp) {
 	'use strict';
 
 	const CREATE_HUB_VIEW = 'create';
+	const EMBED_CREATE_EXTENSION = 'vibecodeconnector.embed-create';
 	const ANALYTICS_EVENT = {
 		create: 'click_create',
 		fallback: 'click_vibecode'
@@ -15,7 +16,8 @@ this.BX = this.BX || {};
 			available: settings.get('available', false) === true,
 			createInIframe: settings.get('createInIframe', false) === true,
 			vibecodeUrl: settings.get('vibecodeUrl', ''),
-			fallbackUrl: settings.get('fallbackUrl', '')
+			fallbackUrl: settings.get('fallbackUrl', ''),
+			cabinetUrl: settings.get('cabinetUrl', '')
 		};
 	}
 	function sendAnalytics(mode, options) {
@@ -32,6 +34,9 @@ this.BX = this.BX || {};
 		return getSettings().available;
 	}
 	function openAppCreation(options = {}) {
+		return openAppCreationInternal(options, () => true);
+	}
+	async function openAppCreationInternal(options, isCurrent) {
 		const settings = getSettings();
 		if (!settings.available) {
 			return;
@@ -44,13 +49,36 @@ this.BX = this.BX || {};
 		}
 		sendAnalytics('create', options);
 		options.onOpen?.('create');
-		const opened = vibecodeconnector_embedCreate.openVibecodeCreate(CREATE_HUB_VIEW, {
-			vibecodeUrl: settings.vibecodeUrl,
-			onClose: () => options.onClose?.()
-		});
-		if (!opened) {
-			fallBack(settings.fallbackUrl);
+		try {
+			const extension = await main_core.Runtime.loadExtension(EMBED_CREATE_EXTENSION);
+			if (!isCurrent()) {
+				return;
+			}
+			const opened = extension.openVibecodeCreate?.(CREATE_HUB_VIEW, {
+				vibecodeUrl: settings.vibecodeUrl,
+				initialPrompt: options.getInitialPrompt?.(),
+				onClose: () => options.onClose?.()
+			});
+			if (!opened) {
+				fallBack(settings.fallbackUrl);
+			}
+		} catch {
+			if (isCurrent()) {
+				fallBack(settings.fallbackUrl);
+			}
 		}
+	}
+	function openVibecodeCabinet() {
+		const cabinetUrl = getSettings().cabinetUrl;
+		if (!main_core.Type.isStringFilled(cabinetUrl)) {
+			return false;
+		}
+		const cabinetWindow = window.open(cabinetUrl, '_blank');
+		if (!cabinetWindow) {
+			return false;
+		}
+		cabinetWindow.opener = null;
+		return true;
 	}
 	function fallBack(fallbackUrl) {
 		ui_notification.Center.notify({
@@ -67,20 +95,20 @@ this.BX = this.BX || {};
 			return bound;
 		}
 		let pending = false;
+		let active = true;
 		const handler = event => {
 			event.preventDefault();
 			if (pending) {
 				return;
 			}
 			pending = true;
-			try {
-				openAppCreation(options);
-			} finally {
+			void openAppCreationInternal(options, () => active && node.isConnected).finally(() => {
 				pending = false;
-			}
+			});
 		};
 		main_core.Event.bind(node, 'click', handler);
 		const unbind = () => {
+			active = false;
 			main_core.Event.unbind(node, 'click', handler);
 			boundNodes.delete(node);
 		};
@@ -91,6 +119,7 @@ this.BX = this.BX || {};
 	exports.bindAppCreation = bindAppCreation;
 	exports.isAppCreationAvailable = isAppCreationAvailable;
 	exports.openAppCreation = openAppCreation;
+	exports.openVibecodeCabinet = openVibecodeCabinet;
 
-})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.UI.Analytics, BX.UI.Notification, BX.Vibecodeconnector.OpenApp, BX.Vibecodeconnector.EmbedCreate);
+})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.UI.Analytics, BX.UI.Notification, BX.Vibecodeconnector.OpenApp);
 //# sourceMappingURL=app-creation.bundle.js.map

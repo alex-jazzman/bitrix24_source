@@ -1,0 +1,9 @@
+/*
+ * The focus ring of the editor regions, on the tokens of the design system and on nothing else. A
+ * region takes the focus from the move between regions and never from a pointer, and
+ * `:focus-visible` is what tells the two apart.
+ */
+.editor-chart-a11y-focus-ring:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}

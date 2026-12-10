@@ -61,3 +61,16 @@ if (class_exists(ActivityColorIndex::class))
 		'NODE_ICON' => 'PHONE_OUT',
 	];
 }
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'callee_number',
+			'path' => ['Number'],
+			'field' => 'Number',
+			'emptyValue' => '',
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

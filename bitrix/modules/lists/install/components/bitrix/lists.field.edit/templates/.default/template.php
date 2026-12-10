@@ -569,7 +569,7 @@ if(is_array($arResult["LIST"]))
 	if(preg_match("/^(L|L:)/", $arResult["FORM_DATA"]["TYPE"]))
 	{
 		$sort = 10;
-		$html = '<div id="divTable"><table id="tblLIST" width="100%" class="tableList">';
+		$html = '<div id="divTable"><table id="tblLIST" data-testid="lists-field-values" width="100%" class="tableList">';
 		foreach($arResult["LIST"] as $arEnum)
 		{
 			$html .= '
@@ -578,9 +578,11 @@ if(is_array($arResult["LIST"]))
 				<td align="center" class="sort-td" title="'.GetMessage("CT_BLFE_SORT_TITLE").'"></td>
 				<td class="tdInput">
 					<input type="hidden" name="LIST['.htmlspecialcharsbx($arEnum["ID"]).'][SORT]" value="'.$sort.'" class="sort-input">
-					<input type="text" size="35" name="LIST['.htmlspecialcharsbx($arEnum["ID"]).'][VALUE]" value="'.htmlspecialcharsbx($arEnum["~VALUE"] ?? '').'" class="value-input">
+					<input type="text" size="35" name="LIST['.htmlspecialcharsbx($arEnum["ID"]).'][VALUE]"
+						value="'.htmlspecialcharsbx($arEnum["~VALUE"] ?? '').'"
+						class="value-input" data-testid="lists-field-value">
 				</td>
-				<td align="center" class="delete-action"><div class="delete-action"
+				<td align="center" class="delete-action"><div class="delete-action" data-testid="lists-field-value-delete"
 					onclick="BX.Lists[\''.$jsClass.'\'].deleteListItem(this);" title="'.GetMessage("CT_BLFE_DELETE_TITLE").'"></div></td>
 				</tr>
 			';
@@ -588,7 +590,7 @@ if(is_array($arResult["LIST"]))
 		}
 
 		$html .= '</table></div>';
-		$html .= '<input type="button" value="'.GetMessage("CT_BLFE_LIST_ITEM_ADD").'"
+		$html .= '<input type="button" data-testid="lists-field-value-add" value="'.GetMessage("CT_BLFE_LIST_ITEM_ADD").'"
 			onclick="javascript:BX.Lists[\''.$jsClass.'\'].addNewTableRow(\'tblLIST\', /LIST\[(n)([0-9]*)\]/g, 2)">';
 
 		$html .= '
@@ -608,9 +610,9 @@ if(is_array($arResult["LIST"]))
 		';
 
 		if($arResult["FORM_DATA"]["MULTIPLE"] == "Y")
-			$html .= '<select multiple name="LIST_DEF[]" id="LIST_DEF" size="10">';
+			$html .= '<select multiple name="LIST_DEF[]" id="LIST_DEF" data-testid="lists-field-defaults" size="10">';
 		else
-			$html .= '<select name="LIST_DEF[]" id="LIST_DEF" size="1">';
+			$html .= '<select name="LIST_DEF[]" id="LIST_DEF" data-testid="lists-field-defaults" size="1">';
 
 		if (!isset($arResult["FORM_DATA"]["IS_REQIRED"]) || $arResult["FORM_DATA"]["IS_REQIRED"] != "Y")
 			$html .= '<option value=""'.(count($arResult["LIST_DEF"])==0? ' selected': '').'>'.GetMessage("CT_BLFE_ENUM_NO_DEFAULT").'</option>';

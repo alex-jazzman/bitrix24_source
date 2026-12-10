@@ -139,10 +139,13 @@ export class FieldLayout
 			return null;
 		}
 
+		// data-hint-outline: the outline question mark of the new design (Outline.QUESTION, the glyph of
+		// ui.system.hint) instead of the filled legacy one.
 		return Tag.render`
 			<span
 				class="ui-hint"
 				data-hint="${Text.encode(String(description))}"
+				data-hint-outline
 				data-testid="bizproc-field-hint"
 			></span>
 		`;

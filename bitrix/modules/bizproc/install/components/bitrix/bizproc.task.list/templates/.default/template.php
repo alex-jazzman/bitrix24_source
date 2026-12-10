@@ -26,7 +26,32 @@ if (IsModuleInstalled('crm'))
 	\Bitrix\Main\Page\Asset::getInstance()->addJs('/bitrix/js/crm/common.js');
 }
 
-if ($arResult["FatalErrorMessage"] <> '')
+$useAirDesign = (bool)($arResult['viewData']['useAirDesign'] ?? false);
+if ($useAirDesign)
+{
+	\Bitrix\Main\UI\Extension::load(['ui.system.typography', 'ui.system.label', 'ui.icon-set.outline', 'bizproc.task']);
+	$this->addExternalCss($templateFolder . '/air.css');
+	$renderAirTaskCell = include __DIR__ . '/air/task-cell.php';
+	$airRowCells = include __DIR__ . '/air/row-cells.php';
+
+	echo '<div class="bp-task-list --air">';
+}
+
+// the script of the template mounts ui.system.alert with the text of the error, so the text goes without tags
+$renderAirAlert = static function (string $message): string {
+	$text = trim(html_entity_decode(strip_tags($message), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+	return '<div class="bp-errortext --air" data-role="bp-air-alert" data-message="'
+		. htmlspecialcharsbx($text)
+		. '"></div>'
+	;
+};
+
+if ($arResult["FatalErrorMessage"] <> '' && $useAirDesign)
+{
+	echo $renderAirAlert($arResult["FatalErrorMessage"]);
+}
+elseif ($arResult["FatalErrorMessage"] <> '')
 {
 	?>
 	<div class="bp-errortext">
@@ -36,7 +61,11 @@ if ($arResult["FatalErrorMessage"] <> '')
 }
 else
 {
-	if ($arResult["ErrorMessage"] <> '')
+	if ($arResult["ErrorMessage"] <> '' && $useAirDesign)
+	{
+		echo $renderAirAlert($arResult["ErrorMessage"]);
+	}
+	elseif ($arResult["ErrorMessage"] <> '')
 	{
 		?>
 		<div class="bp-errortext">
@@ -77,9 +106,21 @@ else
 			$arResult["RECORDS"][$key]['data']['COMMENTS'] = '<div class="bp-comments"><a '.$attrs.' aria-label="'.$commentsLabel.'"><span class="bp-comments-icon" aria-hidden="true"></span>'
 				.$commentsCount
 				.'</a></div>';
+			if ($useAirDesign)
+			{
+				$arResult["RECORDS"][$key]['data']['COMMENTS'] = $airRowCells['comments'](
+					$attrs,
+					$commentsCount,
+					(string)GetMessage('BPATL_A11Y_COMMENTS_LABEL', ['#COUNT#' => $commentsCount]),
+				);
+			}
 
 			$arResult["RECORDS"][$key]['data']["NAME"] = '<span class="bp-task"><a '.$attrs.' title="'.$record['data']["NAME"].'">'.$record['data']["NAME"].'</a></span>';
-			if ($record['data']['IS_MY'])
+			if ($useAirDesign)
+			{
+				$arResult["RECORDS"][$key]['data']["NAME"] = $renderAirTaskCell($record, $attrs, $arResult);
+			}
+			elseif ($record['data']['IS_MY'])
 			{
 				if ($record['data']['USER_STATUS'] > CBPTaskUserStatus::Waiting)
 				{
@@ -102,12 +143,6 @@ else
 					$controls = CBPDocument::getTaskControls($record['data']);
 					foreach ($controls['BUTTONS'] as $control)
 					{
-						$isDecline =
-							$control['TARGET_USER_STATUS'] == CBPTaskUserStatus::No
-							|| $control['TARGET_USER_STATUS'] == CBPTaskUserStatus::Cancel
-						;
-						$class = $isDecline ? 'danger' : 'success';
-						$icon = $isDecline ? 'cancel' : 'done';
 						$props = CUtil::PhpToJSObject(array(
 							'TASK_ID' => $record['data']['ID'],
 							$control['NAME'] => $control['VALUE']
@@ -118,9 +153,9 @@ else
 							. $props
 							. ', function(){'
 							. "BX.Main.gridManager.reload('{$safeGridId}');"
-							. '}, this)" class="ui-btn ui-btn-' . $class . ' ui-btn-icon-' . $icon
+							. '}, this)" class="' . \Bitrix\Bizproc\UI\Helpers\TaskButtonAppearance::classes($control)
 							. '">'
-							. $control['TEXT']
+							. \Bitrix\Bizproc\UI\Helpers\TaskTextDecoder::toHtml($control['TEXT'])
 							. '</a>';
 					}
 					$arResult["RECORDS"][$key]['data']["NAME"] .= '</div>';
@@ -155,7 +190,7 @@ else
 					array(
 						"WORKFLOW_ID"    => $record['data']["WORKFLOW_ID"],
 						'TARGET_TASK_ID' => $record['data']['ID']
-					),
+					) + ($useAirDesign ? ['AIR_DESIGN' => 'Y'] : []),
 					$component
 				);
 				$arResult["RECORDS"][$key]['data']['WORKFLOW_PROGRESS'] = ob_get_clean();
@@ -166,6 +201,12 @@ else
 				$arResult["RECORDS"][$key]['data']["DESCRIPTION"] = \CBPViewHelper::prepareTaskDescription(
 					$arResult["RECORDS"][$key]['data']["DESCRIPTION"]
 				);
+				if ($useAirDesign)
+				{
+					$arResult["RECORDS"][$key]['data']["DESCRIPTION"] = $airRowCells['description'](
+						$arResult["RECORDS"][$key]['data']["DESCRIPTION"]
+					);
+				}
 			}
 		}
 	}
@@ -373,9 +414,15 @@ else
 
 		BX.Bizproc.Component.TaskList.Instance = new BX.Bizproc.Component.TaskList({
 			gridId: gridId,
+<?php if ($useAirDesign): ?>
+			useAirDesign: true,
+<?php endif; ?>
 		});
 
 		BX.Bizproc.Component.TaskList.Instance.init();
 		BX.addCustomEvent('Grid::updated', () => BX.Bizproc.Component.TaskList.Instance.init());
 	});
 </script>
+<?php if ($useAirDesign): ?>
+</div>
+<?php endif; ?>

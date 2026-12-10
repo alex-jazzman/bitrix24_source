@@ -32,6 +32,7 @@ export class Copilot
 {
 	#isBitrixGptV2Available = FeatureManager.isFeatureAvailable(Feature.isBitrixGptV2Available);
 	#shownSuggestsMessageIds: Set<number> = new Set();
+	#shownRegenerateMessageIds: Set<number | string> = new Set();
 
 	onCreateChat(dialogId: string): void
 	{
@@ -343,6 +344,45 @@ export class Copilot
 			c_section: AnalyticsSection.chatTextarea,
 			p1: `chatType_${getChatType(chat)}`,
 			p2: getUserType(),
+		});
+	}
+
+	// Fired once per message for the lifetime of the application instance: reopening the chat
+	// re-renders the panel, and a second event for the same answer would inflate the show count.
+	onShowRegenerate(dialogId: string, messageId: number | string): void
+	{
+		if (this.#shownRegenerateMessageIds.has(messageId))
+		{
+			return;
+		}
+		this.#shownRegenerateMessageIds.add(messageId);
+
+		this.#sendRegenerateData(AnalyticsEvent.regenerateShow, dialogId, messageId);
+	}
+
+	onClickRegenerate(dialogId: string, messageId: number | string): void
+	{
+		this.#sendRegenerateData(AnalyticsEvent.clickRegenerate, dialogId, messageId);
+	}
+
+	// The answer text never leaves the client: the event carries identifiers only.
+	#sendRegenerateData(event: string, dialogId: string, messageId: number | string): void
+	{
+		const chat = Core.getStore().getters['chats/get'](dialogId);
+		if (!chat)
+		{
+			return;
+		}
+
+		sendData({
+			tool: AnalyticsTool.im,
+			category: getCategoryByChatType(chat.type),
+			event,
+			c_section: AnalyticsSection.chat,
+			p1: `chatType_${getChatType(chat)}`,
+			p2: getUserType(),
+			p4: `messageId_${messageId}`,
+			p5: `chatId_${chat.chatId}`,
 		});
 	}
 

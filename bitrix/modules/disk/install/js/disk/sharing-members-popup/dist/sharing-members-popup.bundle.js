@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_system_dialog, ui_vue3, ui_vue3_pinia, ui_a11y, ui_iconSet_api_core, ui_notificationPanel, ui_iconSet_main, ui_system_typography_vue, ui_vue3_components_avatar, ui_vue3_components_button, ui_entitySelector, ui_system_menu_vue) {
+(function (exports, main_core, ui_system_dialog, ui_vue3, ui_vue3_pinia, ui_a11y, ui_iconSet_api_core, ui_notificationPanel, ui_iconSet_main, ui_system_typography_vue, ui_vue3_components_avatar, ui_vue3_components_button, disk_sharingEvents, ui_entitySelector, ui_system_menu_vue) {
 	'use strict';
 
 	const StubAvatarPath = new Set(['/bitrix/images/disk/default_avatar.png', '/bitrix/images/disk/default_groupe.png']);
@@ -431,6 +431,7 @@ this.BX = this.BX || {};
 		const result = await sharingService.save(mode, store.objectId, entityToNewShared);
 		store.setSaving(false);
 		if (result.status === 'success') {
+			disk_sharingEvents.emitPrivateSharingChanged(store.objectId);
 			return {
 				status: 'saved',
 				successMessage: getSuccessMessage(mode, store.objectName)
@@ -1166,5 +1167,5 @@ this.BX = this.BX || {};
 	exports.SharingControlType = SharingControlType;
 	exports.SharingMembersPopup = SharingMembersPopup;
 
-})(this.BX.Disk = this.BX.Disk || {}, BX, BX.UI.System, BX.Vue3, BX.Vue3.Pinia, BX.UI.Accessibility, BX.UI.IconSet, BX.UI, window, BX.UI.System.Typography.Vue, BX.UI.Vue3.Components, BX.Vue3.Components, BX.UI.EntitySelector, BX.UI.System.Menu);
+})(this.BX.Disk = this.BX.Disk || {}, BX, BX.UI.System, BX.Vue3, BX.Vue3.Pinia, BX.UI.Accessibility, BX.UI.IconSet, BX.UI, window, BX.UI.System.Typography.Vue, BX.UI.Vue3.Components, BX.Vue3.Components, BX.Disk.SharingEvents, BX.UI.EntitySelector, BX.UI.System.Menu);
 //# sourceMappingURL=sharing-members-popup.bundle.js.map

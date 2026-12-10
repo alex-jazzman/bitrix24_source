@@ -187,4 +187,25 @@ $MESS["IM_MESSAGE_SIGN_DOCUMENT_PREPARATION_FAILED_TITLE"] = "Не удалос�
 $MESS["IM_MESSAGE_SIGN_DOCUMENT_PREPARATION_FAILED_DESCRIPTION"] = "Документ #DOCUMENT_NAME# больше недоступен для подписания";
 $MESS["IM_MESSAGE_SIGN_DOCUMENT_PREPARATION_FAILED_BUTTON_TEXT"] = "К процессу подписания";
 
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_ACCEPTED_EMPLOYEE_TITLE"] = "Документ принят";
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_ACCEPTED_EMPLOYEE_DESCRIPTION"] = "Документ #DOCUMENT_NAME# подписан и доступен в вашем профиле в разделе Мои документы#BR##USER_LINK# получил(а) подписанный документ";
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_ACCEPTED_EMPLOYEE_DESCRIPTION_WITHOUT_RESPONSIBLE"] = "Документ #DOCUMENT_NAME# подписан и доступен в вашем профиле в разделе Мои документы";
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_ACCEPTED_EMPLOYEE_BUTTON_TEXT"] = "Открыть документ";
+
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_APPROVED_EMPLOYEE_TITLE"] = "Документ одобрен";
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_APPROVED_EMPLOYEE_DESCRIPTION"] = "Документ #DOCUMENT_NAME# одобрен компанией и доступен в вашем профиле в разделе Мои документы";
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_APPROVED_EMPLOYEE_BUTTON_TEXT"] = "Открыть документ";
+
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_CANCELLED_EMPLOYEE_TITLE"] = "Документ отменён";
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_CANCELLED_EMPLOYEE_DESCRIPTION"] = "Документ #DOCUMENT_NAME# отменён компанией#BR#Причина: #REASON##BR#Документ остался в вашем профиле в разделе Мои документы";
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_CANCELLED_EMPLOYEE_BUTTON_TEXT"] = "Открыть документ";
+
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_INVITE_REVIEW_TITLE"] = "Рассмотрите документ";
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_INVITE_REVIEW_DESCRIPTION"] = "Одобрите или отмените документ #DOCUMENT_NAME#. После вашего решения работа с документом будет завершена";
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_INVITE_REVIEW_BUTTON_TEXT"] = "Перейти к рассмотрению";
+
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_PROCESSING_TASK_FAILED_TITLE"] = "Обработайте документ";
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_PROCESSING_TASK_FAILED_DESCRIPTION"] = "Обработайте документ #DOCUMENT_NAME#. Не удалось создать задачу на обработку, напоминаний не будет";
+$MESS["IM_MESSAGE_SIGN_BY_EMPLOYEE_PROCESSING_TASK_FAILED_BUTTON_TEXT"] = "Открыть документ";
+
 $MESS["IM_MESSAGE_SIGN_SIDEPANEL_BTN_SIGN"] = "Подпись";

@@ -80,8 +80,11 @@
 	 * @param {string} [action]
 	 * @param {function} [then]
 	 * @param {function} [error]
+	 * @param {?object} [urlParams] Query parameters added to the base url after Grid::beforeRequest,
+	 * so that its handlers still see the url of the caller. A handler that puts an url
+	 * of its own owns the navigation of the request, and its url is left as it is
 	 */
-	BX.Grid.Data.prototype.request = function(url, method, data, action, then, error)
+	BX.Grid.Data.prototype.request = function(url, method, data, action, then, error, urlParams)
 	{
 		if (!BX.type.isString(url))
 		{
@@ -122,6 +125,11 @@
 		if (!BX.type.isNotEmptyString(url))
 		{
 			url = this.parent.baseUrl;
+
+			if (BX.type.isPlainObject(urlParams))
+			{
+				url = BX.Grid.Utils.addUrlParams(url, urlParams);
+			}
 		}
 
 		url = BX.Grid.Utils.addUrlParams(url, { sessid: BX.bitrix_sessid(), internal: 'true', grid_id: this.parent.getId() });

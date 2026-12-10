@@ -13,4 +13,4 @@ $MESS["TASKS_V2_ONBOARDING_BANNERS_DEADLINE_CLOSE"] = "Close";
 $MESS["TASKS_V2_ONBOARDING_BANNERS_DEADLINE_TITLE"] = "[link]Set the deadline[/link] to make sure the task is not abandoned.";
 $MESS["TASKS_V2_ONBOARDING_BANNERS_RESPONSIBLE_CLOSE"] = "Close";
 $MESS["TASKS_V2_ONBOARDING_BANNERS_RESPONSIBLE_SUBTITLE"] = "Your Bitrix24 will keep you updated.";
-$MESS["TASKS_V2_ONBOARDING_BANNERS_RESPONSIBLE_TITLE"] = "Delegate task to someone else";
+$MESS["TASKS_V2_ONBOARDING_BANNERS_RESPONSIBLE_TITLE"] = "Assign this task to someone else";

@@ -1,7 +1,7 @@
 import { type JsonObject } from 'main.core';
 
 import { type InputActionType } from 'im.v2.lib.input-action';
-import { type RecentTypeItem, type ParentChatIdType } from 'im.v2.const';
+import { type RecentTypeItem, type Relation, type ParentChatIdType } from 'im.v2.const';
 
 import { type RawChat, type RawFile, type RawMessage, type RawUser } from './common';
 
@@ -72,7 +72,9 @@ export type ChatUnreadParams = {
 	counter: number,
 	markedId: number | "0",
 	lines: boolean,
+	isNonAnswered?: boolean,
 	parentChatId: number,
+	lastActivityDate: ?string,
 	recentConfig: {
 		chatId: number,
 		sections: RecentTypeItem[],
@@ -91,6 +93,7 @@ export type ChatMuteNotifyParams = {
 	counter: number,
 	lines: boolean,
 	unread: boolean,
+	parentChatId: number,
 	recentConfig: {
 		chatId: number,
 		sections: RecentTypeItem[],
@@ -138,4 +141,15 @@ export type MessagesAutoDeleteDelayParams = {
 export type ChatReadAllParams = {
 	recentSection: RecentTypeItem,
 	parentChatId: ParentChatIdType,
+};
+
+// chatHistoryDeletedForSelf and chatHistoryDeletedForAll differ by their recipients, not by their
+// payload: lastId is the border the history was cleared up to in both of them. counter is what the
+// recipient has left unread after the cleanup; a recipient with no counter row of their own - a
+// reader of an open chat - gets no such field.
+export type ChatHistoryDeletedParams = {
+	chatId: number,
+	dialogId: string,
+	lastId: number,
+	counter?: number,
 };

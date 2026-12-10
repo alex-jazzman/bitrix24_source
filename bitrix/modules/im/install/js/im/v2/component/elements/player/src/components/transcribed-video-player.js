@@ -40,6 +40,12 @@ export const TranscribedVideoPlayer = {
 		{
 			return this.item;
 		},
+		// Watching a note is not what the download policy takes away, and a restricted one comes
+		// without urlDownload, so the source of the playback is the address to show the file.
+		videoSource(): string
+		{
+			return this.file.urlShow || this.file.urlDownload;
+		},
 		playButtonStyles(): JsonObject
 		{
 			return {
@@ -98,8 +104,9 @@ export const TranscribedVideoPlayer = {
 					</div>
 				</div>
 				<video
-					:src="file.urlDownload"
+					:src="videoSource"
 					class="bx-im-transcribed-video-player__video-source"
+					data-testid="im-transcribed-video-player-video"
 					ref="videoElement"
 					preload="metadata"
 					@loadedmetadata="handleLoadedMetaData"

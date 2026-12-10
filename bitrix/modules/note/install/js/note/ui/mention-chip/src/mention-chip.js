@@ -106,6 +106,14 @@ export const MentionChip = {
 			type: Boolean,
 			default: false,
 		},
+		// True when the chip is drawn in the public circuit. There a caption of an unavailable mention
+		// is not shown at all - see displayLabel. Passed as a prop like everything else this chip
+		// knows: it is mounted in an application of its own (see MentionNodeView), so an injection of
+		// the surrounding app would not reach it.
+		isPublicMode: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: ['click', 'auxclick'],
 
@@ -200,6 +208,15 @@ export const MentionChip = {
 		{
 			if (this.unavailable)
 			{
+				// The label of an unavailable chip is a title someone wrote earlier, and in the public
+				// circuit nobody has checked whether this reader may see it - so there it is refused
+				// here, in the chip, and not left to the discipline of the callers. Inside the portal
+				// the last known title of a deleted document stays what it always was.
+				if (this.isPublicMode)
+				{
+					return Loc.getMessage('NOTE_MENTION_UNAVAILABLE');
+				}
+
 				return this.type === 'document' && this.label
 					? this.label
 					: Loc.getMessage('NOTE_MENTION_UNAVAILABLE')

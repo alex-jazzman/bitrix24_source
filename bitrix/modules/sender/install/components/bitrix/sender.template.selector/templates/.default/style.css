@@ -350,6 +350,13 @@
 	transition: .4s;
 }
 
+/* .sender-tpl-items zeroes the font size, and webform button styles are not loaded on every page with the selector */
+.sender-tpl-item-show-more-button {
+	font-size: var(--ui-font-size-xs, 12px);
+	line-height: 39px;
+	cursor: pointer;
+}
+
 .sender-tpl-item-show-hide {
 	height: 0;
 	opacity: 0;

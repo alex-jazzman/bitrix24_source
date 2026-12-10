@@ -19,7 +19,6 @@ return [
 		'ui.icons.generator',
 		'ui.progressround',
 		'ui.uploader.core',
-		'ui.uploader.tile-widget',
 		'ui.uploader.vue',
 	],
 	'skip_core' => false,

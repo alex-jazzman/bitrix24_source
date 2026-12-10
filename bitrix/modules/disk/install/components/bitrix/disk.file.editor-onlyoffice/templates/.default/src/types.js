@@ -7,6 +7,8 @@ export type WaitingOptions = {
 	documentSession: DocumentSession,
 	object: BaseObject,
 	unifiedLinkMode: boolean,
+	// the continuation of a short opening posted to its address; absent for any other opening
+	shortLinkContinuation?: ?{ url: string, fields: { [string]: string } },
 };
 
 export type CommonWarningOptions = {
@@ -16,7 +18,9 @@ export type CommonWarningOptions = {
 	fileName: string,
 	description: string,
 	linkToDownload: string,
-	downloadSizeValue: string;
+	downloadSizeValue: string,
+	// the warning is shown over the opened editor as a modal dialog which can be closed
+	overlay?: boolean,
 };
 
 export type EditorOptions = {
@@ -29,6 +33,8 @@ export type EditorOptions = {
 	editorWrapper: HTMLElement,
 	documentSession: DocumentSession,
 	linkToEdit: string,
+	// the short public address the opening stays on; absent for any other opening
+	shortLink?: ?{ url: string, code: string, editOperation?: 'modeTransition' | 'continue', sessid: string },
 	linkToView: string,
 	linkToDownload: string,
 	object: BaseObject,

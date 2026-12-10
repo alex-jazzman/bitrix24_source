@@ -15,14 +15,48 @@ html.note-mobile .note-editor-input {
 	font-size: 16px;
 }
 
-/* ===== Editor content: typography ===== */
+/* ===== Editor content: typography =====
+ * One field on both sides of the article: the heading controls trail the text on a phone, so the
+ * column keeps no gutter for them. */
+html.note-mobile .note-editor-document-page {
+	--note-mobile-text-inset: 18px;
+}
+
 html.note-mobile .note-editor-title-block {
-	padding: 1rem 12px 0 var(--note-heading-gutter, 40px);
+	padding: 1rem var(--note-mobile-text-inset) 0;
+}
+
+html.note-mobile .note-activity-line + .note-editor-title-block {
+	padding-top: 2px;
 }
 
 html.note-mobile .note-editor-title {
 	font-size: 28px;
 	line-height: 34px;
+	letter-spacing: -0.5px;
+}
+
+html.note-mobile .note-editor-title-block .note-emoji-slot {
+	--note-emoji-slot-size: 28px;
+	--note-emoji-slot-font: 24px;
+}
+
+html.note-mobile .note-editor-title-block .note-emoji-slot.--readonly {
+	min-height: 34px;
+}
+
+/* The 44px square tap target overhangs the 34px line evenly, so the emoji stays on the first line; the side
+   fields are pulled into the gutter, so the emoji keeps the edge of the text and its gap to the title. */
+html.note-mobile .note-editor-title-block .note-emoji-slot.--editable {
+	min-height: 44px;
+	padding: 4px 8px;
+	margin: -5px 0 -5px -8px;
+}
+
+/* The closed state ends on the read-only mark, so the wider left field is taken back the same way. */
+html.note-mobile .note-editor-title-block .note-emoji-slot.is-mode-animating.is-collapsed:not(.--empty) {
+	max-width: calc(var(--note-emoji-slot-size) + 8px);
+	margin-left: -8px;
 }
 
 /* ===== Editor content: ProseMirror =====
@@ -31,17 +65,45 @@ html.note-mobile .note-editor-title {
  * - media: contained to 100% width.
  */
 html.note-mobile .ProseMirror.note-editor-prose {
-	padding: 12px 12px 12px var(--note-heading-gutter, 40px);
+	padding: 12px var(--note-mobile-text-inset);
+	font-size: 17px;
+	line-height: 1.55;
 	overflow-wrap: anywhere;
 	word-break: break-word;
 	/* Readable per-column floor for narrow-screen tables (see the table rule). */
 	--note-table-col-min-width: 8em;
 }
 
+html.note-mobile .ProseMirror.note-editor-prose p {
+	line-height: inherit;
+}
+
+/* The checkbox of a task stands in the middle of the first line, and the line of the phone is taller than the
+   22px of the web its box is sized by: the text of the item went lower than its checkbox. */
+html.note-mobile .ProseMirror.note-editor-prose ul[data-type="taskList"] > li > label {
+	height: 1.55em;
+}
+
+html.note-mobile .ProseMirror.note-editor-prose ul[data-type="taskList"] > li > div {
+	min-height: 1.55em;
+}
+
 html.note-mobile .ProseMirror.note-editor-prose img,
 html.note-mobile .ProseMirror.note-editor-prose video {
 	max-width: 100%;
 	height: auto;
+}
+
+/* The block of nested documents keeps the fields of the text above it. It lives outside the
+   editor, so the gutter does not reach it by inheritance — the mobile width is repeated here. */
+html.note-mobile .note-editor-children-block {
+	padding: 0 var(--note-mobile-text-inset) 48px;
+}
+
+/* Same story for the warning of a deleted node: outside the editor, so the mobile fields
+   are repeated here. */
+html.note-mobile .note-editor-document-notice {
+	margin: 12px var(--note-mobile-text-inset);
 }
 
 /* Wide code blocks scroll horizontally within their box with touch inertia.
@@ -73,13 +135,8 @@ html.note-mobile .ProseMirror.note-editor-prose table th {
 	min-width: var(--note-table-col-min-width);
 }
 
-/* The left field holds only the collapse chevron (reduced width); the link
- * icon trails the heading text in the content flow. */
-html.note-mobile .note-editor-root {
-	--note-heading-gutter: 40px;
-}
-
-/* Heading row flows inline so the link icon can sit right after the title. */
+/* As on the web, the chevron of a heading stands left of its text, in the field of the column. The heading
+ * itself takes the whole row: an empty one keeps a width for the caret. */
 html.note-mobile .note-heading {
 	display: flex;
 	align-items: baseline;
@@ -87,22 +144,21 @@ html.note-mobile .note-heading {
 }
 
 html.note-mobile .note-heading__text {
-	flex: 0 1 auto;
+	flex: 1 1 auto;
 	min-width: 0;
 }
 
-/* Left gutter: just the chevron, kept under the burger icon. The 22px menu
- * glyph is centered in the 48px header button, i.e. (48 - 22) / 2 = 13px. */
 html.note-mobile .note-heading__gutter {
-	width: var(--note-heading-gutter, 40px);
-	justify-content: flex-start;
-	padding-left: 13px;
+	width: var(--note-mobile-text-inset, 18px);
+	justify-content: center;
+	gap: 0;
 	padding-right: 0;
 }
 
+/* Square: the chevron of an open section is the same button turned by 90 degrees. */
 html.note-mobile .note-heading__toggle {
-	width: 24px;
-	height: 24px;
+	width: var(--note-mobile-text-inset, 18px);
+	height: var(--note-mobile-text-inset, 18px);
 }
 
 /* Chevron is revealed by a tap, in addition to the shared rule that shows it
@@ -111,18 +167,26 @@ html.note-mobile .note-heading.is-revealed .note-heading__toggle {
 	opacity: 1;
 }
 
-/* Link icon: hidden until the heading is revealed by a tap, then shown trailing
- * the heading text (collapsed headings included). */
+/* Link icon: hidden until the heading is revealed by a tap - or, in the edit, while the caret is in it -
+ * then shown at the end of the row of the heading (collapsed headings included). */
 html.note-mobile .note-heading__hash {
 	display: none;
 	width: 20px;
 	height: 20px;
 }
 
-html.note-mobile .note-heading.is-revealed .note-heading__hash {
+html.note-mobile .note-heading.is-revealed .note-heading__hash,
+html.note-mobile .ProseMirror.note-editor-prose[contenteditable="true"]
+	.note-heading.is-caret-inside .note-heading__hash {
 	display: inline-flex;
 	opacity: 1;
 	color: var(--ui-color-base-2);
+}
+
+/* A page takes the whole column on a phone whatever width the author left it on a wide screen: the
+   inline width % set by the node-view would leave it a sliver. The height stays the author's. */
+html.note-mobile .ProseMirror.note-editor-prose .note-editor-file-attachment--frame {
+	width: 100% !important;
 }
 
 /* Wider hit zone for resize handles on mobile — visual strip (::after) unchanged. */
@@ -131,27 +195,23 @@ html.note-mobile .ProseMirror.note-editor-prose .note-editor-media-resize-handle
 }
 
 /* ===== Document header on mobile =====
- * The teleported header shrinks to just the action row (edit + more), pinned to
- * the right of the fixed 48px header. Breadcrumb, collaboration status and the
- * members stack are dropped — there isn't room, and they duplicate what the
- * content area / sidebar already show.
+ * The article gives its buttons to the header of the shell and draws no header of its own on the
+ * phone. These rules shape the headers the archive, the recycle bin, the knowledge base and
+ * "Shared" pages teleport into the same slot: just the action row, pinned to the right of the
+ * fixed 48px header.
  */
 html.note-mobile .note-page-document-header {
 	justify-content: flex-end;
 	gap: 0;
 }
 
-/* On the document page the slot is shown for the action icons; its breadcrumb and
- * collaboration status are dropped (no room, and duplicated by the content area).
- * The members stack stays but collapses to a single counter puck (see document-header
- * isMobile branch). Non-document pages hide the whole slot (see note.app). */
+/* Breadcrumb and collaboration status are dropped: there is no room for them. */
 html.note-mobile .note-page-document-titles,
 html.note-mobile .note-editor-collaboration-status {
 	display: none;
 }
 
-/* Compact presence on mobile: only the counter puck. Drop the desktop 20px gap between the
- * puck and the action icons so spacing around the puck matches the 4px action rhythm. */
+/* The 4px action rhythm instead of the desktop 20px gap. */
 html.note-mobile .note-page-document-header-right {
 	gap: 4px;
 }
@@ -160,7 +220,7 @@ html.note-mobile .note-page-document-actions {
 	gap: 4px;
 }
 
-/* Icon-only edit / more: enlarge the tap target to fill the header height. */
+/* Icon-only actions: enlarge the tap target to fill the header height. */
 html.note-mobile .note-page-document-actions .note-page-document-action-icon {
 	width: 40px;
 	height: 40px;
@@ -168,12 +228,4 @@ html.note-mobile .note-page-document-actions .note-page-document-action-icon {
 
 html.note-mobile .note-page-document-actions .note-page-document-action-icon .ui-icon-set {
 	--ui-icon-set__icon-size: 24px;
-}
-
-/* Toolbar scroll thumb: always visible on mobile, no hover animation. */
-html.note-mobile .note-editor-toolbar-wrap .note-editor-toolbar-thumb {
-	opacity: 0.85;
-	transform: translate3d(var(--thumb-offset, 0), 0, 0) scaleY(1);
-	pointer-events: auto;
-	transition: none;
 }

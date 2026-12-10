@@ -1,0 +1,19 @@
+.tasks-check-list-link-hint {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	color: var(--ui-color-base-white-fixed);
+}
+
+.tasks-check-list-link-hint-text {
+	color: var(--ui-color-base-white-fixed);
+	white-space: normal;
+}
+
+.tasks-check-list-link-hint-action {
+	display: inline;
+	width: max-content;
+	color: var(--ui-color-base-6);
+	cursor: pointer;
+	border-bottom: 1px dashed currentColor;
+}

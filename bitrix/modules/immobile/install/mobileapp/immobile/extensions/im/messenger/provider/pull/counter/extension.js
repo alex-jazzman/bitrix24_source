@@ -116,7 +116,22 @@ jn.define('im/messenger/provider/pull/counter', (require, exports, module) => {
 				recentConfig,
 			} = params;
 
-			const chat = params.chat[chatId];
+			// The server guarantees the chat block for this event (EVENT-01), but the parent link
+			// comes from there alone: without it a child counter would be written as a root one and
+			// would show up in recent as a standalone chat. So the event is skipped, not guessed.
+			const chat = params.chat?.[chatId];
+			if (!chat)
+			{
+				// identifiers only: the payload of the event carries the text of the message, its
+				// author and the list of users, and the error level is enabled by default
+				logger.error(`${this.constructor.name}.handleMessageChat: no chat data for chatId`, {
+					chatId,
+					dialogId: params.dialogId,
+					chatKeys: Object.keys(params.chat ?? {}),
+				});
+
+				return;
+			}
 
 			/** @type {CounterModelState} */
 			const counterState = {
@@ -405,7 +420,7 @@ jn.define('im/messenger/provider/pull/counter', (require, exports, module) => {
 
 		handleReadChildren(params, extra, command)
 		{
-			logger.log(`${this.constructor.name}.handleReadAllChannelComments`, params, extra, command);
+			logger.log(`${this.constructor.name}.handleReadChildren`, params, extra, command);
 
 			if (this.interceptEvent(extra))
 			{
@@ -417,8 +432,11 @@ jn.define('im/messenger/provider/pull/counter', (require, exports, module) => {
 				return;
 			}
 
-			const { chatId } = params;
-			serviceLocator.get('counters-update-system').readChildren(chatId)
+			// chatTypes names the types the backend limited the clearing to and comes only when the
+			// scope was narrowed: reading the threads of a chat leaves its nested task chats and
+			// channels unread. An event without the key clears the whole subtree, as it always did.
+			const { chatId, chatTypes = null } = params;
+			serviceLocator.get('counters-update-system').readChildren(chatId, chatTypes)
 				.catch((error) => {
 					logger.error('handleReadChildren error', error);
 				})

@@ -167,16 +167,23 @@ foreach ($arResult['ROWS'] as $index => $data)
 	if ($data['STATE'])
 	{
 		ob_start();
+		$hasSendingMoment =
+			($data['LIMITATION']['DAY'] ?? '') !== ''
+			&& ($data['LIMITATION']['TIME'] ?? '') !== ''
+		;
+		$sendingLimitTitle =
+			$data['STATE']['isSendingLimitWaiting'] && $hasSendingMoment
+				? Loc::getMessage('SENDER_LETTER_LIST_SPEED_WAITING_SEND_TITLE', [
+					'%day%' => $data['LIMITATION']['DAY'],
+					'%time%' => $data['LIMITATION']['TIME'],
+				])
+				: Loc::getMessage('SENDER_LETTER_LIST_SPEED_TITLE')
+		;
 		?>
 		<div class="sender-letter-list-desc-normal-black">
 			<span class="sender-letter-list-desc-normal-text"><?=htmlspecialcharsbx($data['STATE_NAME'])?></span>
 			<?if ($data['STATE']['isSendingLimitExceeded'] && !$data['STATE']['isSendingLimitTemporary']):?>
-				<span class="sender-letter-list-icon-speedo" title="<?=$data['STATE']['isSendingLimitWaiting']
-					? Loc::getMessage('SENDER_LETTER_LIST_SPEED_WAITING_SEND_TITLE', [
-						'%day%' => $data['LIMITATION']['DAY'],
-						'%time%' => $data['LIMITATION']['TIME'],
-					])
-					: Loc::getMessage('SENDER_LETTER_LIST_SPEED_TITLE')?>"></span>
+				<span class="sender-letter-list-icon-speedo" title="<?=$sendingLimitTitle?>"></span>
 			<?endif;?>
 		</div>
 		<div class="sender-letter-list-desc-normal-grey">
@@ -247,7 +254,7 @@ foreach ($arResult['ROWS'] as $index => $data)
 				?>
 				<span title="<?=Loc::getMessage('SENDER_LETTER_LIST_RECIPIENTS_ALL')?>">
 					<span class="sender-letter-list-icon-subject"></span>
-					<?=$count?>
+					<?=(!empty($data['COUNT']['isEstimated']) ? '~' : '')?><?=$count?>
 				</span>
 				<span title="<?=Loc::getMessage('SENDER_LETTER_LIST_DURATION')?>">
 					<span class="sender-letter-list-icon-time"></span>

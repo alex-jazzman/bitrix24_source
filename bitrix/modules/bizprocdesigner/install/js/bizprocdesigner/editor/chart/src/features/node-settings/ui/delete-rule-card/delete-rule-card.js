@@ -1,7 +1,8 @@
 import { BIcon } from 'ui.icon-set.api.vue';
-import { mapActions } from 'ui.vue3.pinia';
+import { mapActions, mapState } from 'ui.vue3.pinia';
 
 import { useNodeSettingsStore } from '../../../../entities/node-settings';
+import { diagramStore } from '../../../../entities/blocks/stores/diagram';
 import { useLoc, type GetMessage } from '../../../../shared/composables';
 
 import './style.css';
@@ -37,6 +38,7 @@ export const DeleteRuleCard = {
 	},
 	computed:
 	{
+		...mapState(diagramStore, ['isViewMode']),
 		/** Names the group being deleted: every card carries a delete button of its own. */
 		ariaLabel(): string
 		{
@@ -55,6 +57,7 @@ export const DeleteRuleCard = {
 	},
 	template: `
 		<button
+			v-if="!isViewMode"
 			type="button"
 			class="editor-chart-node-settings-delete-rule-card"
 			:data-test-id="$testId('complexNodeRuleSettingsDeleteRuleCard', ruleCard.id)"

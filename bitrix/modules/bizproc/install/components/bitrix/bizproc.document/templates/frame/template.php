@@ -13,6 +13,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	'ui.dialogs.messagebox',
 	'ui.design-tokens',
 	'ui.fonts.opensans',
+	'sidepanel',
 	'bizproc.workflow.starter',
 ]);
 
@@ -171,7 +172,7 @@ foreach ($arDocumentStates as $arDocumentState)
 			'entity' => $arParams["DOCUMENT_ID"][1],
 			'documentId' => $arParams["DOCUMENT_ID"][2],
 			'documentType' => $arParams["DOCUMENT_TYPE"][2],
-			'canTerminate' => $arParams["StartWorkflowPermission"] == "Y",
+			'canTerminate' => $arParams['StopWorkflowPermission'] === 'Y',
 			'canKill' => $arParams["DropWorkflowPermission"] == "Y",
 			'signedDocumentType' => CBPDocument::signDocumentType($arParams['DOCUMENT_TYPE']),
 			'signedDocumentId' => CBPDocument::signDocumentType($arParams['DOCUMENT_ID']),

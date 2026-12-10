@@ -26,7 +26,7 @@ export default class DocumentController extends DefaultController
 
 	createDocument(documentType)
 	{
-		if (!BX.Disk.getDocumentService() && BX.Disk.isAvailableOnlyOffice())
+		if (!BX.Disk.getDocumentService() && BX.Disk.isAvailableOfficeEditor())
 		{
 			BX.Disk.saveDocumentService('onlyoffice');
 		}

@@ -7,11 +7,22 @@ import type { UploaderFileInfo } from 'ui.uploader.core';
 import { FileStatus } from 'ui.uploader.core';
 
 import 'ui.icon-set.outline';
+
+import { FORMAT_ERROR_CODE, QUOTA_ERROR_CODE } from '../const';
+
 import './css/file-list.css';
 
 const MAX_FILENAME_LENGTH = 60;
 const CROP_FILENAME_END_LENGTH = 5;
 const FILE_ICON_SIZE = 24;
+
+// The row shows the reason of any refusal, but a mark names the refusals this feature is about:
+// a network failure carries a reason too, and a smoke counting the marks must not take it for one
+// of these. A reason the company itself put in the way of the upload gets a mark of its own.
+const REFUSAL_NOTE_TEST_IDS = Object.freeze({
+	[FORMAT_ERROR_CODE]: 'disk-uploader-format-file-note',
+	[QUOTA_ERROR_CODE]: 'disk-uploader-quota-file-note',
+});
 
 // @vue/component
 export const FileListItem: BitrixVueComponentProps = {
@@ -85,6 +96,23 @@ export const FileListItem: BitrixVueComponentProps = {
 		sizeFormatted(): string
 		{
 			return this.file.sizeFormatted || '';
+		},
+		// The refusal of a single file arrives as the error of that file: ui.uploader.core puts it
+		// into the state before the failed status, so the row reads it from the item it already has.
+		// The text is the server's own - the module tells the user why the file was refused.
+		errorText(): string
+		{
+			const { error } = this.file;
+			if (!error)
+			{
+				return '';
+			}
+
+			return [error.message, error.description].filter(Boolean).join('. ');
+		},
+		refusalTestId(): ?string
+		{
+			return REFUSAL_NOTE_TEST_IDS[this.file.error?.code] ?? null;
 		},
 		isComplete(): boolean
 		{
@@ -170,6 +198,7 @@ export const FileListItem: BitrixVueComponentProps = {
 				v-bind="canOpen ? viewerAttrs : {}"
 				:role="canOpen ? 'button' : null"
 				:tabindex="canOpen ? 0 : null"
+				:data-testid="canOpen ? 'disk-file-list-item-open-btn' : null"
 				@keydown.enter.prevent="handleOpenClick"
 				@keydown.space.prevent="handleOpenClick"
 			>
@@ -190,6 +219,12 @@ export const FileListItem: BitrixVueComponentProps = {
 						<span class="disk-user-field-file-list-item-extension">{{ formattedExtension }}</span>
 					</div>
 					<span v-if="sizeFormatted" class="disk-user-field-file-list-item-size">{{ sizeFormatted }}</span>
+					<span
+						v-if="errorText"
+						class="disk-user-field-file-list-item-error"
+						:data-testid="refusalTestId"
+						:title="errorText"
+					>{{ errorText }}</span>
 				</div>
 			</div>
 			<BIcon

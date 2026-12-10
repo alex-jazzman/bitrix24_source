@@ -3,6 +3,7 @@ import { PopupManager } from 'main.popup';
 import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 import 'ui.switcher';
 import {PhoneVerify} from 'bitrix24.phoneverify';
+import {confirmFormsDelete, normalizeFormIds, removeSelectedForms} from './src/delete-warning';
 
 const PHONE_VERIFY_FORM_ENTITY = 'crm_webform';
 
@@ -19,6 +20,7 @@ class WebFormList
 	{
 		this.reloadGridTimeoutId = 0;
 		this.gridId = params.gridId;
+		this.isSmartProcessStartFormsEnabled = params.isSmartProcessStartFormsEnabled === true;
 		this.gridNode = document.getElementById(this.gridId);
 
 		this.#renderGridRows();
@@ -297,13 +299,16 @@ class WebFormList
 		}
 	}
 
-	showConfirm(code = 'delete')
+	showConfirm(code = 'delete', message: ?string = null)
 	{
 		code = code.toUpperCase();
 		return new Promise((resolve, reject) => {
 			MessageBox.show({
-				message: Loc.getMessage('CRM_WEBFORM_LIST_' + code + '_CONFIRM'),
+				message: message ?? Loc.getMessage('CRM_WEBFORM_LIST_' + code + '_CONFIRM'),
 				modal: true,
+				popupOptions: {
+					closeByEsc: true,
+				},
 				title: Loc.getMessage('CRM_WEBFORM_LIST_' + code + '_CONFIRM_TITLE'),
 				buttons: MessageBoxButtons.OK_CANCEL,
 				onOk: messageBox => {
@@ -368,7 +373,12 @@ class WebFormList
 
 	remove(id)
 	{
-		this.showConfirm('delete').then(() => {
+		confirmFormsDelete(
+			normalizeFormIds([id]),
+			'CRM_WEBFORM_LIST_DELETE_BOUND_CONFIRM',
+			message => this.showConfirm('delete', message),
+			this.isSmartProcessStartFormsEnabled,
+		).then(() => {
 			this.showGridLoader();
 			Ajax.runAction('crm.form.delete', {
 				json: {id},
@@ -391,13 +401,11 @@ class WebFormList
 
 	removeList()
 	{
-		this.showConfirm('delete').then(() => {
-			const grid = this.#getGrid();
-			if (grid)
-			{
-				this.#getGrid().removeSelected();
-			}
-		});
+		removeSelectedForms(
+			this.#getGrid(),
+			message => this.showConfirm('delete', message),
+			this.isSmartProcessStartFormsEnabled,
+		);
 	}
 
 	resetCounters(id)

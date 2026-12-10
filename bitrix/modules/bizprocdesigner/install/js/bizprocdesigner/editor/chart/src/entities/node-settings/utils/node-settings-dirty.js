@@ -1,10 +1,12 @@
 import { type Port } from '../../../shared/types';
 import { type NodeSettings } from '../types';
+import { getPortsSignature } from './port-ids';
 
 type NodeSettingsFormState = {
 	nodeSettings: NodeSettings | null,
 	prevSavedNodeSettings: NodeSettings | null,
 	ports: Array<Port> | null,
+	prevSavedPorts: Array<Port> | null,
 	blockPorts: Array<Port> | null,
 };
 
@@ -54,6 +56,7 @@ export const areNodeSettingsDirty = ({
 	nodeSettings,
 	prevSavedNodeSettings,
 	ports,
+	prevSavedPorts,
 	blockPorts,
 }: NodeSettingsFormState): boolean => {
 	if (!nodeSettings || !prevSavedNodeSettings)
@@ -61,7 +64,9 @@ export const areNodeSettingsDirty = ({
 		return false;
 	}
 
-	return (ports ?? []).length !== (blockPorts ?? []).length
+	const savedPorts = prevSavedPorts ?? blockPorts;
+
+	return getPortsSignature(ports) !== getPortsSignature(savedPorts)
 		|| isTextChanged(nodeSettings.title, prevSavedNodeSettings.title)
 		|| isTextChanged(nodeSettings.description, prevSavedNodeSettings.description)
 		|| areConstructionsChanged(nodeSettings.rules, prevSavedNodeSettings.rules)

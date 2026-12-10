@@ -1,5 +1,9 @@
-import { ajax, Dom, Extension, Loc, Page, Type, type AjaxResponse } from 'main.core';
+import { ajax, Dom, Extension, Loc, Page, Text, Type, type AjaxResponse } from 'main.core';
 import { Label, type Slider, type SliderEvent, type SliderManager } from 'main.sidepanel';
+
+import { startCatalogLaunch, finishCatalogLaunch, type CatalogSource, type CatalogLaunch } from 'vibecodeconnector.catalog-analytics';
+
+import 'vibecodeconnector.open-app-access-denied';
 
 import { OpenAppView, type LoaderBrand } from './open-app-view';
 import './style.css';
@@ -7,8 +11,12 @@ import './style.css';
 const SLIDER_ID_PREFIX = 'vibecodeconnector-open-app-';
 const APP_PAGE_PATH_PREFIX = '/vibecode/app/';
 const ERROR_EXTERNAL_ID_MISSING = 'EXTERNAL_ID_MISSING';
+const ERROR_NOT_IN_CATALOG = 'NOT_IN_CATALOG';
+const DENIED_ERROR_CODES = ['ACCESS_DENIED', 'ITEM_NOT_FOUND', ERROR_NOT_IN_CATALOG];
 const LAUNCH_ACTION = 'vibecodeconnector.Catalog.launch';
 const LAUNCH_KIND_APP = 'app';
+const pendingLaunches = new Map<number, Promise<boolean>>();
+const resolvedAppLinks = new Map<string, number>();
 const LOADER_BRAND_ALAIO = 'alaio';
 
 export type OpenAppTarget = {
@@ -91,7 +99,12 @@ export function hasCatalogAppOpenTarget(
 	return Type.isStringFilled(viewUrl);
 }
 
-export function openCatalogApp(target: OpenAppTarget, openFallback: OpenUrl = openUrl): boolean
+export function openCatalogApp(
+	target: OpenAppTarget,
+	openFallback: OpenUrl = openUrl,
+	source?: CatalogSource,
+	launch?: CatalogLaunch,
+): boolean
 {
 	const appPageUrl = buildAppPageUrl(target.id);
 	if (appPageUrl === null)
@@ -103,7 +116,33 @@ export function openCatalogApp(target: OpenAppTarget, openFallback: OpenUrl = op
 	{
 		if (Type.isStringFilled(target.viewUrl))
 		{
-			openFallback(appPageUrl);
+			const currentLaunch = launch ?? startCatalogLaunch(target.id, source);
+			let authorized: Promise<AjaxResponse<LaunchResponse>> | null = null;
+			try
+			{
+				if (!launch)
+				{
+					authorized = ajax.runAction(LAUNCH_ACTION, { data: { catalogItemId: target.id } });
+				}
+				openFallback(appPageUrl);
+				if (launch)
+				{
+					finishCatalogLaunch(currentLaunch, 'success');
+				}
+				else if (authorized !== null)
+				{
+					void authorized
+						.then((response: AjaxResponse<LaunchResponse>) => {
+							finishCatalogLaunch(currentLaunch, response?.data?.kind === LAUNCH_KIND_APP ? 'success' : 'error');
+						})
+						.catch(() => finishCatalogLaunch(currentLaunch, 'error'));
+				}
+			}
+			catch
+			{
+				void authorized?.catch(() => {});
+				finishCatalogLaunch(currentLaunch, 'error');
+			}
 		}
 
 		return false;
@@ -116,7 +155,7 @@ export function openCatalogApp(target: OpenAppTarget, openFallback: OpenUrl = op
 		isMine: target.isMine,
 		iconUrl: target.iconUrl,
 		color: target.color,
-	});
+	}, source, launch);
 }
 
 /**
@@ -124,7 +163,12 @@ export function openCatalogApp(target: OpenAppTarget, openFallback: OpenUrl = op
  * from the caller. The layout carries the authoritative title and, when the app
  * has no external id yet, sends the viewer to the app page instead.
  */
-export function openAppSlider(itemId: number, presentation: OpenAppPresentation = {}): boolean
+export function openAppSlider(
+	itemId: number,
+	presentation: OpenAppPresentation = {},
+	source?: CatalogSource,
+	launch?: CatalogLaunch,
+): boolean
 {
 	const appPageUrl = buildAppPageUrl(itemId);
 	if (appPageUrl === null)
@@ -132,9 +176,54 @@ export function openAppSlider(itemId: number, presentation: OpenAppPresentation 
 		return false;
 	}
 
+	return openLayoutSlider(`${SLIDER_ID_PREFIX}${itemId}`, appPageUrl, presentation, (onItem) => {
+		onItem(itemId);
+
+		return loadOpenAppLayout(itemId);
+	}, source, launch);
+}
+
+export function openAppSliderByUrl(url: string): boolean
+{
+	return openLayoutSlider(`${SLIDER_ID_PREFIX}url-${url}`, url, {}, (onItem) => (resolvedAppLinks.has(url)
+		? Promise.resolve(resolvedAppLinks.get(url))
+		: ajax
+			.runAction('vibecodeconnector.Catalog.resolveAppLink', { data: { url } })
+			.then((response: AjaxResponse<{ catalogItemId?: unknown }>) => {
+				return Text.toInteger(response?.data?.catalogItemId);
+			}))
+		.then((itemId: number) => {
+			if (itemId <= 0)
+			{
+				return notInCatalogLayout(url);
+			}
+
+			resolvedAppLinks.set(url, itemId);
+			onItem(itemId);
+
+			return loadOpenAppLayout(itemId);
+		})
+		.then((layout: OpenAppLayout) => {
+			if (DENIED_ERROR_CODES.includes(layout.errorCode))
+			{
+				resolvedAppLinks.delete(url);
+			}
+
+			return layout;
+		}), { section: 'link', subSection: 'direct' });
+}
+
+function openLayoutSlider(
+	sliderId: string,
+	newWindowUrl: string,
+	presentation: OpenAppPresentation,
+	loadLayout: (onItem: (itemId: number) => void) => Promise<OpenAppLayout>,
+	source?: CatalogSource,
+	launch?: CatalogLaunch,
+): boolean
+{
 	const title = resolveInitialTitle(presentation.title);
 
-	const sliderId = `${SLIDER_ID_PREFIX}${itemId}`;
 	const sidePanel = getSidePanel();
 	if (sidePanel.Instance.getSlider(sliderId) !== null)
 	{
@@ -143,15 +232,26 @@ export function openAppSlider(itemId: number, presentation: OpenAppPresentation 
 		return true;
 	}
 
+	let itemId = 0;
+	let activeLaunch: CatalogLaunch | null = launch ?? null;
 	let slider: Slider | null = null;
 	let layoutPromise: Promise<OpenAppLayout> | null = null;
 	let latestRequestId = 0;
 	let layoutRequestId = 0;
 	let sliderClosed = false;
+	let closingForRedirect = false;
+	let layoutState = { accessDenied: false, title };
 	let view: OpenAppView | null = null;
 
 	const isRequestCurrent = (requestId: number): boolean => {
 		return requestId === latestRequestId && !sliderClosed;
+	};
+
+	const finishLaunch = (status: 'success' | 'error'): void => {
+		if (activeLaunch !== null)
+		{
+			finishCatalogLaunch(activeLaunch, status);
+		}
 	};
 
 	const applyLayout = (promise: Promise<OpenAppLayout>, requestId: number): void => {
@@ -164,28 +264,59 @@ export function openAppSlider(itemId: number, presentation: OpenAppPresentation 
 
 				if (layout.errorCode === ERROR_EXTERNAL_ID_MISSING)
 				{
-					openAppPage(slider, appPageUrl);
+					closingForRedirect = true;
+					openAppPage(slider, buildAppPageUrl(itemId) ?? newWindowUrl);
+					finishLaunch('success');
 
 					return;
 				}
 
-				applyAppTitle(slider, view, layout.title);
+				layoutState = applyLayoutPresentation(slider, view, layout, layoutState);
 				view.setIconColor(layout.color);
 				view.setIconUrl(layout.iconUrl);
 
+				if (layout.html === '')
+				{
+					throw new Error('App transition was not authorized');
+				}
+
 				await view.mountLayout(layout.html);
+				if (isRequestCurrent(requestId))
+				{
+					finishLaunch(layout.errorCode !== '' ? 'error' : 'success');
+					if (layoutState.accessDenied)
+					{
+						applyDeniedDialogTitle(slider, view);
+					}
+				}
 			})
 			.catch(() => {
 				if (isRequestCurrent(requestId) && view !== null)
 				{
-					view.showLoadError();
+					closingForRedirect = false;
+					finishLaunch('error');
+					resetDeniedPresentation(slider, view, layoutState);
+					layoutState = { ...layoutState, accessDenied: false };
 				}
 			});
 	};
 
-	const requestAndMountLayout = (): void => {
-		layoutRequestId = ++latestRequestId;
-		layoutPromise = loadOpenAppLayout(itemId);
+	const requestAndMountLayout = (isRestart: boolean = false): void => {
+		if (isRestart)
+		{
+			finishLaunch('error');
+			activeLaunch = null;
+		}
+
+		const requestId = ++latestRequestId;
+		layoutRequestId = requestId;
+		layoutPromise = loadLayout((id: number) => {
+			if (isRequestCurrent(requestId))
+			{
+				itemId = id;
+				activeLaunch ??= startCatalogLaunch(id, source);
+			}
+		});
 		layoutPromise.catch(() => {});
 		if (slider !== null)
 		{
@@ -198,13 +329,12 @@ export function openAppSlider(itemId: number, presentation: OpenAppPresentation 
 		ownerId: presentation.ownerId ?? 0,
 		ownerName: presentation.ownerName ?? null,
 		isMine: presentation.isMine === true,
-		onRestart: requestAndMountLayout,
+		onRestart: () => requestAndMountLayout(true),
 		loaderBrand: getLoaderBrand(),
 		iconColor: presentation.color,
 	});
 	view.setIconUrl(presentation.iconUrl ?? null);
 	requestAndMountLayout();
-	let fullscreenLabel: Label | null = null;
 
 	sidePanel.Instance.open(sliderId, {
 		// the slider container is a role="dialog": the title becomes its accessible name
@@ -212,10 +342,14 @@ export function openAppSlider(itemId: number, presentation: OpenAppPresentation 
 		cacheable: false,
 		allowChangeHistory: false,
 		copyLinkLabel: true,
-		newWindowUrl: appPageUrl,
+		newWindowUrl,
 		contentCallback: () => view.getContainer(),
 		events: {
 			onCloseStart: () => {
+				if (!closingForRedirect)
+				{
+					finishLaunch('error');
+				}
 				sliderClosed = true;
 				latestRequestId += 1;
 			},
@@ -229,13 +363,7 @@ export function openAppSlider(itemId: number, presentation: OpenAppPresentation 
 					applyLayout(layoutPromise, layoutRequestId);
 				}
 			},
-			onOpenComplete: (event: SliderEvent) => {
-				const openedSlider = event.getSlider();
-				if (openedSlider !== null && view !== null)
-				{
-					fullscreenLabel ??= addFullscreenLabel(openedSlider, view);
-				}
-			},
+			onOpenComplete: createFullscreenControlsHandler(view),
 		},
 	});
 
@@ -246,7 +374,11 @@ export function openAppSlider(itemId: number, presentation: OpenAppPresentation 
  * Opens a catalog item known only by its id: the launch action resolves what the
  * card actually is, and anything that is not an app falls back to the app page.
  */
-export function openCatalogAppById(catalogItemId: number, openFallback: OpenUrl = openUrl): Promise<boolean>
+export function openCatalogAppById(
+	catalogItemId: number,
+	openFallback: OpenUrl = openUrl,
+	source?: CatalogSource,
+): Promise<boolean>
 {
 	const appPageUrl = buildAppPageUrl(catalogItemId);
 	if (appPageUrl === null)
@@ -254,12 +386,31 @@ export function openCatalogAppById(catalogItemId: number, openFallback: OpenUrl 
 		return Promise.resolve(false);
 	}
 
-	return ajax.runAction(LAUNCH_ACTION, { data: { catalogItemId } })
+	const pending = pendingLaunches.get(catalogItemId);
+	if (pending)
+	{
+		return pending;
+	}
+
+	if (getSidePanel().Instance.getSlider(`${SLIDER_ID_PREFIX}${catalogItemId}`) !== null)
+	{
+		return Promise.resolve(true);
+	}
+
+	const launch = startCatalogLaunch(catalogItemId, source);
+	let fallbackAttempted = false;
+	const openFallbackOnce = (url: string | null): void => {
+		fallbackAttempted = true;
+		openFallback(url);
+	};
+
+	const request = ajax.runAction(LAUNCH_ACTION, { data: { catalogItemId } })
 		.then((response: AjaxResponse<LaunchResponse>) => {
 			const data = response?.data ?? {};
 			if (data.kind !== LAUNCH_KIND_APP)
 			{
-				openFallback(appPageUrl);
+				finishCatalogLaunch(launch, 'error');
+				openFallbackOnce(appPageUrl);
 
 				return false;
 			}
@@ -275,19 +426,83 @@ export function openCatalogAppById(catalogItemId: number, openFallback: OpenUrl 
 				isMine: data.isMine === true,
 			};
 
-			const opened = openCatalogApp(target, openFallback);
+			const opened = openCatalogApp(target, openFallbackOnce, source, launch);
 			if (!opened && !Type.isStringFilled(target.viewUrl))
 			{
-				openFallback(appPageUrl);
+				finishCatalogLaunch(launch, 'error');
+				openFallbackOnce(appPageUrl);
 			}
 
 			return opened;
 		})
 		.catch(() => {
-			openFallback(appPageUrl);
+			finishCatalogLaunch(launch, 'error');
+			if (!fallbackAttempted)
+			{
+				try
+				{
+					openFallbackOnce(appPageUrl);
+				}
+				catch
+				{
+					return false;
+				}
+			}
 
 			return false;
-		});
+		})
+		.finally(() => pendingLaunches.delete(catalogItemId));
+	pendingLaunches.set(catalogItemId, request);
+
+	return request;
+}
+
+type LayoutPresentationState = {
+	accessDenied: boolean,
+	title: string,
+};
+
+function applyLayoutPresentation(
+	slider: Slider | null,
+	view: OpenAppView,
+	layout: OpenAppLayout,
+	state: LayoutPresentationState,
+): LayoutPresentationState
+{
+	const denied = DENIED_ERROR_CODES.includes(layout.errorCode);
+	view.setAccessDenied(denied);
+	if (!denied)
+	{
+		applyAppTitle(slider, view, state.accessDenied ? (layout.title || state.title) : layout.title);
+	}
+
+	return {
+		accessDenied: denied,
+		title: !denied && Type.isStringFilled(layout.title) ? layout.title : state.title,
+	};
+}
+
+function resetDeniedPresentation(slider: Slider | null, view: OpenAppView, state: LayoutPresentationState): void
+{
+	view.setAccessDenied(false);
+	if (state.accessDenied)
+	{
+		applyAppTitle(slider, view, state.title);
+	}
+	view.showLoadError();
+}
+
+function applyDeniedDialogTitle(slider: Slider | null, view: OpenAppView): void
+{
+	const heading = view.getContainer().querySelector(
+		DENIED_ERROR_CODES
+			.map((code) => `[data-error-code="${code}"] .vibecodeconnector-open-app-error__title`)
+			.join(', '),
+	)?.textContent?.trim();
+	if (slider !== null && Type.isStringFilled(heading))
+	{
+		Dom.attr(slider.getContainer(), 'aria-label', heading);
+	}
 }
 
 function resolveInitialTitle(title: string | null | void): string
@@ -322,6 +537,19 @@ function openAppPage(slider: Slider | null, appPageUrl: string): void
 {
 	slider?.close();
 	Page.redirect(appPageUrl);
+}
+
+function createFullscreenControlsHandler(view: OpenAppView): (event: SliderEvent) => void
+{
+	let fullscreenLabel: Label | null = null;
+
+	return (event: SliderEvent) => {
+		const slider = event.getSlider();
+		if (slider !== null)
+		{
+			fullscreenLabel ??= addFullscreenLabel(slider, view);
+		}
+	};
 }
 
 function addFullscreenLabel(slider: Slider, view: OpenAppView): Label
@@ -396,4 +624,32 @@ function loadOpenAppLayout(catalogItemId: number): Promise<OpenAppLayout>
 				color: Type.isStringFilled(color) ? color : null,
 			};
 		});
+}
+
+function notInCatalogLayout(url: string): OpenAppLayout
+{
+	const isAlaio = getLoaderBrand() === LOADER_BRAND_ALAIO;
+	const link = Text.encode(url);
+
+	return {
+		html: `<div class="vibecodeconnector-open-app-error" data-error-code="${ERROR_NOT_IN_CATALOG}">`
+			+ '<div class="vibecodeconnector-open-app-error__composition">'
+			+ '<img class="vibecodeconnector-open-app-error__logo"'
+			+ ` src="/bitrix/js/vibecodeconnector/open-app-loader/images/${isAlaio ? 'logo-alaio.svg' : 'logo.svg'}"`
+			+ ' alt="" aria-hidden="true" width="120" height="32">'
+			+ '<img class="vibecodeconnector-open-app-error__illustration"'
+			+ ' src="/bitrix/js/vibecodeconnector/open-app-access-denied/images/error-state-alert-access-denied'
+			+ `${isAlaio ? '-intl' : ''}.webp" alt="" aria-hidden="true" width="120" height="120">`
+			+ '<h3 class="vibecodeconnector-open-app-error__title">'
+			+ `${Text.encode(Loc.getMessage('VIBECODECONNECTOR_CATALOG_OPEN_APP_NOT_IN_CATALOG_TITLE') ?? '')}</h3>`
+			+ '<p class="vibecodeconnector-open-app-error__message">'
+			+ `${Text.encode(Loc.getMessage('VIBECODECONNECTOR_CATALOG_OPEN_APP_NOT_IN_CATALOG_TEXT') ?? '')}</p>`
+			+ `<a class="vibecodeconnector-open-app-error__link" href="${link}" target="_blank"`
+			+ ` rel="noopener noreferrer" data-slider-ignore-autobinding="true">${link}</a>`
+			+ '</div></div>',
+		title: '',
+		errorCode: ERROR_NOT_IN_CATALOG,
+		iconUrl: null,
+		color: null,
+	};
 }

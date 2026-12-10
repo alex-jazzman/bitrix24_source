@@ -27,6 +27,37 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 		}
 	}
 
+	function renderUserAvatar(options) {
+		const avatar = main_core.Tag.render`
+		<span class="sign-user-avatar ui-icon ui-icon-common-user">
+			<i></i>
+		</span>
+	`;
+		const placeholder = avatar.querySelector('i');
+		if (!(placeholder instanceof HTMLElement)) {
+			throw new TypeError('User avatar placeholder was not rendered');
+		}
+		main_core.Dom.addClass(avatar, options.className);
+		avatar.title = options.name;
+		if (!main_core.Type.isStringFilled(options.photo)) {
+			return avatar;
+		}
+		const image = document.createElement('img');
+		image.className = 'sign-user-avatar__image';
+		image.alt = '';
+		main_core.Event.bind(image, 'load', () => {
+			main_core.Dom.style(image, 'display', 'block');
+			main_core.Dom.style(placeholder, 'display', 'none');
+		});
+		main_core.Event.bind(image, 'error', () => {
+			main_core.Dom.style(image, 'display', 'none');
+			main_core.Dom.style(placeholder, 'display', '');
+		});
+		image.src = options.photo;
+		main_core.Dom.append(image, avatar);
+		return avatar;
+	}
+
 	const RENDER_BATCH_SIZE = 50;
 	class UsersPopup {
 		#users;
@@ -158,16 +189,14 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 			<div class="sign-users-popup__title">${main_core.Text.encode(this.#title)}</div>
 		`;
 		}
-		#encodeCssUrl(url) {
-			return encodeURI(url).replaceAll("'", '%27').replaceAll('(', '%28').replaceAll(')', '%29');
-		}
 		#renderItem(user) {
-			const photo = main_core.Type.isStringFilled(user?.photo) ? user.photo : '';
-			const modifier = photo === '' ? ' sign-users-popup__avatar--empty' : '';
-			const style = photo === '' ? '' : `background-image: url('${this.#encodeCssUrl(photo)}')`;
 			const item = main_core.Tag.render`
 			<div class="sign-users-popup__item" data-test-id="sign-users-popup-item">
-				<span class="sign-users-popup__avatar${modifier}" style="${style}"></span>
+				${renderUserAvatar({
+			name: user?.name ?? '',
+			photo: user?.photo ?? '',
+			className: 'sign-users-popup__avatar'
+		})}
 				<span class="sign-users-popup__name">${main_core.Text.encode(user?.name ?? '')}</span>
 			</div>
 		`;
@@ -197,6 +226,9 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 			this.#loadUsers = main_core.Type.isFunction(options.loadUsers) ? options.loadUsers : null;
 		}
 		render() {
+			if (this.#totalCount <= 0) {
+				return main_core.Tag.render`<span></span>`;
+			}
 			if (this.#totalCount === 1 && this.#users.length > 0) {
 				return this.#renderSingleUser(this.#users[0]);
 			}
@@ -236,27 +268,11 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 			return container;
 		}
 		#renderAvatar(user) {
-			const photo = main_core.Type.isStringFilled(user?.photo) ? user.photo : '';
-			if (photo === '') {
-				return main_core.Tag.render`
-				<span
-					class="sign-role-avatar-stack__item ui-icon ui-icon-common-user"
-					title="${main_core.Text.encode(user?.name ?? '')}"
-				>
-					<i></i>
-				</span>
-			`;
-			}
-			return main_core.Tag.render`
-			<span
-				class="sign-role-avatar-stack__item"
-				title="${main_core.Text.encode(user?.name ?? '')}"
-				style="background-image: url('${this.#encodeCssUrl(photo)}')"
-			></span>
-		`;
-		}
-		#encodeCssUrl(url) {
-			return encodeURI(url).replaceAll("'", '%27').replaceAll('(', '%28').replaceAll(')', '%29');
+			return renderUserAvatar({
+				name: user?.name ?? '',
+				photo: user?.photo ?? '',
+				className: 'sign-role-avatar-stack__item'
+			});
 		}
 		#openPopup(bindElement) {
 			new UsersPopup({

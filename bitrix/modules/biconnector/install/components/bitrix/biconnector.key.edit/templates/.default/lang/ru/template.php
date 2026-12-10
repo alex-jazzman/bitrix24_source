@@ -9,3 +9,5 @@ $MESS['CT_BBKE_KEY_HIDE'] = 'Скрыть';
 $MESS['CT_BBKE_USERS'] = 'Пользователи';
 $MESS['CT_BBKE_ONBOARDING'] = 'Скопируйте ключ и укажите его в BI-системе, которую хотите связать с вашим Битрикс24';
 $MESS['CT_BBKE_ONBOARDING_MORE'] = 'Подробнее';
+$MESS['CT_BBKE_KEY_COPY_ERROR'] = 'Не удалось скопировать ключ';
+$MESS['CT_BBKE_USERS_SEARCH_ARIA'] = 'Поиск пользователей';

@@ -1,5 +1,49 @@
 /* Dialog process */
 
+.bx-stepprocessing-dialog-process
+{
+	--ui-stepprocessing-dialog-padding: 25px;
+}
+
+.bx-stepprocessing-dialog-process .popup-window-titlebar
+{
+	height: auto;
+	padding: 15px 35px 5px var(--ui-stepprocessing-dialog-padding);
+}
+
+.bx-stepprocessing-dialog-process .popup-window-titlebar-text
+{
+	padding: 0;
+	font-size: 19px;
+	line-height: 26px;
+	white-space: normal;
+	color: var(--ui-color-base-1);
+}
+
+.bx-stepprocessing-dialog-process .popup-window-content
+{
+	padding: 0 var(--ui-stepprocessing-dialog-padding);
+	text-align: left;
+	line-height: var(--ui-font-line-height-md);
+	font-size: var(--ui-font-size-md);
+	color: var(--ui-color-base-2);
+}
+
+.bx-stepprocessing-dialog-process .popup-window-content:first-child
+{
+	padding-top: var(--ui-stepprocessing-dialog-padding);
+}
+
+.bx-stepprocessing-dialog-process .popup-window-buttons
+{
+	display: flex;
+	justify-content: center;
+	gap: 12px;
+	margin: 0;
+	border: none;
+	padding: var(--ui-stepprocessing-dialog-padding);
+}
+
 .bx-stepprocessing-dialog-process .bx-stepprocessing-dialog-process-popup
 {
 	overflow: hidden;
@@ -16,7 +60,7 @@
 
 .bx-stepprocessing-dialog-process .bx-stepprocessing-dialog-process-popup .bx-stepprocessing-dialog-process-summary
 {
-	color: #525c69;
+	color: var(--ui-color-base-2);
 	padding-bottom: var(--ui-stepprocessing-dialog-vert-padding);
 }
 

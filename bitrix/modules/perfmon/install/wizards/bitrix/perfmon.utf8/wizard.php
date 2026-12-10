@@ -80,6 +80,7 @@ abstract class CBaseUtf8WizardStep extends CWizardStep
 
 	public static function getDatabaseDefaultEncoding()
 	{
+		/** @var \Bitrix\Main\DB\Connection $connection */
 		$connection = \Bitrix\Main\Application::getConnection();
 		$helper = $connection->getSqlHelper();
 
@@ -90,6 +91,7 @@ abstract class CBaseUtf8WizardStep extends CWizardStep
 
 	public static function getDatabaseAlter()
 	{
+		/** @var \Bitrix\Main\DB\Connection $connection */
 		$connection = \Bitrix\Main\Application::getConnection();
 		$helper = $connection->getSqlHelper();
 
@@ -98,6 +100,7 @@ abstract class CBaseUtf8WizardStep extends CWizardStep
 
 	public static function getTables()
 	{
+		/** @var \Bitrix\Main\DB\Connection $connection */
 		$connection = \Bitrix\Main\Application::getConnection();
 		$helper = $connection->getSqlHelper();
 		$result = [];
@@ -113,6 +116,7 @@ abstract class CBaseUtf8WizardStep extends CWizardStep
 
 	public static function getTableAlter($tableName)
 	{
+		/** @var \Bitrix\Main\DB\Connection $connection */
 		$connection = \Bitrix\Main\Application::getConnection();
 		$helper = $connection->getSqlHelper();
 
@@ -144,6 +148,7 @@ class CUtf8BackupWarningStep extends CBaseUtf8WizardStep
 {
 	public function InitStep()
 	{
+		/** @var \Bitrix\Main\DB\Connection $connection */
 		$connection = \Bitrix\Main\Application::getConnection();
 
 		$this->SetTitle(GetMessage('UTFWIZ_STEP1_TITLE'));
@@ -425,6 +430,7 @@ class CUtf8DatabaseConnectionStep extends CBaseUtf8WizardStep
 
 	public function MakeCheckList()
 	{
+		/** @var \Bitrix\Main\DB\Connection $connection */
 		$connection = \Bitrix\Main\Application::getConnection();
 		$arList = [];
 

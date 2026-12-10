@@ -1936,12 +1936,15 @@
 
 		onFileRemoved: function(data)
 		{
-			if (data.data.fileId && data.data.fileId > 0)
+			// the action answers inside the envelope of BX.ajax.runComponentAction
+			var result = data && data.data ? data.data : {};
+
+			if (result.fileId && result.fileId > 0)
 			{
-				var node = this.getUserAvatarNodeByFileId(data.data.fileId);
+				var node = this.getUserAvatarNodeByFileId(result.fileId);
 			}
 
-			if (data.error)
+			if (result.error)
 			{
 				//this.caller.showErrorPopup(data);
 				if (node)

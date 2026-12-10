@@ -74,7 +74,7 @@ const appearanceByKey = Object.freeze({
 		imageKey: MemberImageKey.Group,
 	},
 	department: {
-		labelKey: 'DISK_SHARING_ACCESS_POPUP_MEMBER_TYPE_DEPARTMENT',
+		labelKey: 'DISK_SHARING_ACCESS_POPUP_MEMBER_TYPE_DEPARTMENT_MSGVER_1',
 		labelColor: '--ui-color-base-4',
 		nameColor: '--ui-color-base-1',
 		imageKey: MemberImageKey.Department,

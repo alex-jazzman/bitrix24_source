@@ -1,0 +1,46 @@
+.bx-im-chat-forms-threads__toggle {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bx-im-chat-forms-threads__switcher {
+	display: inline-flex;
+	align-items: center;
+	height: var(--ui-size-lg);
+	border-radius: var(--ui-border-radius-pill);
+}
+
+.bx-im-chat-forms-threads__switcher:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+/* The caption fills the row so that the whole line stays clickable, as it is in the legacy form. */
+.bx-im-chat-forms-threads__caption {
+	flex-grow: 1;
+	cursor: pointer;
+}
+
+.bx-im-chat-forms-threads__legacy-toggle {
+	--im-chat-forms-threads__font_toggle-label: var(--im-font-size-md)/var(--im-font-line-height-3xs) var(--im-font-family-system);
+	--im-chat-forms-threads__font-color_toggle-label: var(--im-color-palette-gray-80);
+
+	display: flex;
+	align-items: center;
+}
+
+/* The whole row is the switch, as it was for the pointer, so the ring is drawn inside it instead of
+   around the block that holds it. */
+.bx-im-chat-forms-threads__legacy-toggle:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+	border-radius: var(--ui-border-radius-sm);
+}
+
+.bx-im-chat-forms-threads__legacy-caption {
+	margin-left: 10px;
+	font: var(--im-chat-forms-threads__font_toggle-label);
+	color: var(--im-chat-forms-threads__font-color_toggle-label);
+	cursor: pointer;
+}

@@ -34,9 +34,13 @@ import {
 // заголовке читается как уже введённое имя. На экране настройки titleLabel остаётся подписью поля.
 const CREATE_TITLE_PLACEHOLDER_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_CREATE_TITLE_PLACEHOLDER';
 
-// Prompt of an empty description on the settings screen. The creation screen has none: its edit mode is pinned
-// and the empty field is on screen anyway.
+// Prompt of an empty description on the settings screen: the hero draws it as the "add a description" link.
 const DESCRIPTION_PLACEHOLDER_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_DESCRIPTION_PLACEHOLDER';
+
+// The hero puts the same prop into the open field's placeholder: on creation, where the edit mode is pinned, and
+// on settings once the pencil opens the field. A link's text would be wrong inside a field; it gets its own
+// phrase that says what to write, as the smart process passport does (PM, 12.10).
+const DESCRIPTION_FIELD_PLACEHOLDER_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_DESCRIPTION_FIELD_PLACEHOLDER';
 
 export const CrmHubCrmPassport = defineComponent({
 	name: 'CrmHubCrmPassport',
@@ -74,6 +78,13 @@ export const CrmHubCrmPassport = defineComponent({
 	{
 		return { AirButtonStyle, ButtonSize };
 	},
+	data(): { isHeroEditing: boolean }
+	{
+		return {
+			// Mirror of the hero's own edit mode, see mirrorHeroEditing().
+			isHeroEditing: false,
+		};
+	},
 	computed: {
 		heroReadOnly(): boolean
 		{
@@ -95,7 +106,9 @@ export const CrmHubCrmPassport = defineComponent({
 		},
 		descriptionPlaceholder(): string
 		{
-			return this.isCreateMode ? '' : DESCRIPTION_PLACEHOLDER_PHRASE;
+			return this.isCreateMode || this.isHeroEditing
+				? DESCRIPTION_FIELD_PLACEHOLDER_PHRASE
+				: DESCRIPTION_PLACEHOLDER_PHRASE;
 		},
 		// На настройке — подпись поля из дескриптора, как было. На создании — приглашение ввести имя:
 		// герой подставляет titleLabel и в заголовок показа, и в data-placeholder режима правки.
@@ -158,10 +171,29 @@ export const CrmHubCrmPassport = defineComponent({
 	},
 	mounted(): void
 	{
+		this.mirrorHeroEditing();
 		this.pinEditMode();
 		this.focusTitle();
 	},
 	methods: {
+		// Keeps isHeroEditing equal to the hero's own edit mode, which descriptionPlaceholder reads. The kit emits
+		// nothing when the mode opens or closes, so the field is watched on the instance — the same tie to its
+		// internal isEditing as in pinEditMode below, paid for the same way: should the field be renamed, the field
+		// opened by the pencil silently shows the link's text instead of its placeholder, and the live check
+		// catches that. The smart process passport does the same.
+		mirrorHeroEditing(): void
+		{
+			const hero = this.$refs.hero as {
+				$watch?: (
+					source: string,
+					callback: (value: boolean) => void,
+					options?: { immediate?: boolean },
+				) => void,
+			} | null;
+			hero?.$watch?.('isEditing', (editing: boolean) => {
+				this.isHeroEditing = editing;
+			}, { immediate: true });
+		},
 		// Закрепка режима правки на СОЗДАНИИ. По эталону пустое имя там остаётся серым плейсхолдером,
 		// а поле описания — на экране. Кит же закрывает режим сам: Enter в имени, уход фокуса из колонки
 		// (Tab на «Отменить», клик мимо героя) зовут stopEdit(), и пустое имя рисуется чёрным

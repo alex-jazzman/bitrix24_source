@@ -9,20 +9,18 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
  * @var StoreCatalogDetailBlockStoreV3 $classBlock
  * @global \CMain $APPLICATION
  */
-
-$elementCode = $classBlock->get('ELEMENT_CODE');
 ?>
 
 <section class="landing-block container-fluid">
 	<div class="landing-component">
-		<?php $elementId = (int)$APPLICATION->IncludeComponent(
+		<?php $APPLICATION->IncludeComponent(
 			'bitrix:catalog.element',
 			'store_v3',
 			[
 				'IBLOCK_TYPE' => '',
 				'IBLOCK_ID' => $classBlock->get('IBLOCK_ID'),
 				'ELEMENT_ID' => '',
-				'ELEMENT_CODE' => $elementCode,
+				'ELEMENT_CODE' => '={$classBlock->get("ELEMENT_CODE")}',
 				'SECTION_ID' => '',
 				'SECTION_CODE' => '',
 				'PROPERTY_CODE' => [
@@ -211,8 +209,6 @@ $elementCode = $classBlock->get('ELEMENT_CODE');
 				'ADDITIONAL_FILTER_NAME' => $classBlock->get('ADDITIONAL_FILTER_NAME'),
 			],
 			false
-		); ?><?php
-		$classBlock->setCurrentElement($elementId);
-		?>
+		); ?>
 	</div>
 </section>

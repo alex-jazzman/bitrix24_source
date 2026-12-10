@@ -36,6 +36,7 @@
 }
 
 .bizproc-setuptemplateactivity-block__items {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	justify-content: space-between;
@@ -71,10 +72,20 @@
 }
 
 .bizproc-setuptemplateactivity-drop-placeholder {
-	height: 40px;
+	position: absolute;
+	top: -8px;
+	left: 6px;
+	right: 6px;
+	height: 4px;
+	pointer-events: none;
+	z-index: 1;
 	background-color: var(--ui-color-base-8);
 	border-radius: 8px;
 	border: 1px dashed var(--ui-color-base-4);
 	background: var(--ui-color-accent-soft-grey-2);
-	margin: 0 6px;
+}
+
+.bizproc-setuptemplateactivity-block__items > .bizproc-setuptemplateactivity-drop-placeholder {
+	top: auto;
+	bottom: 6px;
 }

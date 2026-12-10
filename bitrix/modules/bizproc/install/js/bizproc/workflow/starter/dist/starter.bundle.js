@@ -401,7 +401,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		static singleStart(config, callback) {
 			const templateId = main_core.Text.toInteger(config?.templateId);
 			if (templateId <= 0) {
-				return;
+				return Promise.resolve();
 			}
 			let starter = null;
 			try {
@@ -419,12 +419,12 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				});
 			} catch (e) {
 				console.error(e);
-				return;
+				return Promise.resolve();
 			}
 			if (main_core.Type.isFunction(callback)) {
 				main_core_events.EventEmitter.subscribe(starter, 'onAfterStartWorkflow', callback);
 			}
-			starter.beginStartWorkflow(templateId).then(() => {
+			return starter.beginStartWorkflow(templateId).then(() => {
 				managerInstance.remove(starter);
 			}).catch(() => {});
 		}

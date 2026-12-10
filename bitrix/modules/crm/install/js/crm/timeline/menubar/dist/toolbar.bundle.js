@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, main_core, main_core_events, ui_notification, ui_vue3, crm_integration_ui_bannerDispatcher, crm_tourManager, ui_tour, ui_analytics, ui_sidepanel, crm_clientSelector, crm_integration_analytics, crm_messagesender, main_loader, main_popup, ui_buttons, ui_entitySelector, ui_system_dialog, ui_iconSet_actions, ui_iconSet_main, ui_iconSet_social, ui_iconSet_api_core, calendar_sharing_interface, calendar_sharing_analytics, crm_activity_todoEditorV2, ui_designTokens, crm_timeline_dialog, crm_zoom) {
+(function (exports, main_core, crm_tourManager, main_core_events, ui_notification, ui_buttons, ui_uploader_core, ui_iconSet_api_core, ui_system_chip, main_popup, ui_system_skeleton, ui_vue3, ui_sidepanel, crm_clientSelector, crm_integration_analytics, crm_messagesender, main_loader, ui_analytics, ui_entitySelector, ui_system_dialog, ui_iconSet_actions, ui_iconSet_main, ui_iconSet_social, ui_tour, calendar_sharing_interface, calendar_sharing_analytics, crm_activity_todoEditorV2, ui_designTokens, crm_timeline_dialog, crm_zoom) {
 	'use strict';
 
 	class Context {
@@ -41,11 +41,16 @@ this.BX.Crm = this.BX.Crm || {};
 
 	class Item {
 		static ON_FINISH_EDIT_EVENT = 'onFinishEdit';
+		static ON_FORM_STATE_CHANGE_EVENT = 'onFormStateChange';
+		static ON_LOAD_FAILED_EVENT = 'onLoadFailed';
 		#context = null;
 		#settings = {};
 		#eventEmitter = null;
 		#isVisible = false;
 		#container = null;
+		#isFocused = false;
+		#isUserSelected = false;
+		#lastFormOpen = false;
 		initialize(context, settings) {
 			this.#context = context;
 			this.#settings = settings;
@@ -114,6 +119,13 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		setVisible(visible) {
 			visible = !!visible;
+			this.#toggleVisibility(visible);
+			if (!visible) {
+				this.#isUserSelected = false;
+			}
+			this.#emitFormStateIfChanged();
+		}
+		#toggleVisibility(visible) {
 			if (this.#isVisible === visible) {
 				return;
 			}
@@ -134,15 +146,46 @@ this.BX.Crm = this.BX.Crm || {};
 			return this.#isVisible;
 		}
 		setFocused(isFocused) {
+			this.#isFocused = Boolean(isFocused);
 			const container = this.getContainer();
-			if (!container) {
+			if (container) {
+				if (this.#isFocused) {
+					main_core.Dom.addClass(container, '--focus');
+				} else {
+					main_core.Dom.removeClass(container, '--focus');
+				}
+			}
+			this.#emitFormStateIfChanged();
+		}
+		hasCollapsedState() {
+			return false;
+		}
+		isFormOpen() {
+			if (!this.getContainer() || !this.isVisible()) {
+				return false;
+			}
+			return this.hasCollapsedState() ? this.#isFocused : this.#isUserSelected;
+		}
+		markUserSelected() {
+			this.#isUserSelected = true;
+			this.#emitFormStateIfChanged();
+		}
+		resetUserSelected() {
+			this.#isUserSelected = false;
+			this.#emitFormStateIfChanged();
+		}
+		addFormStateChangeListener(callback) {
+			this.#eventEmitter.subscribe(Item.ON_FORM_STATE_CHANGE_EVENT, callback);
+		}
+		#emitFormStateIfChanged() {
+			const isFormOpen = this.isFormOpen();
+			if (isFormOpen === this.#lastFormOpen) {
 				return;
 			}
-			if (isFocused) {
-				main_core.Dom.addClass(container, '--focus');
-			} else {
-				main_core.Dom.removeClass(container, '--focus');
-			}
+			this.#lastFormOpen = isFormOpen;
+			this.#eventEmitter?.emit(Item.ON_FORM_STATE_CHANGE_EVENT, {
+				isFormOpen
+			});
 		}
 		setLocked(isLocked) {
 			const container = this.getContainer();
@@ -168,6 +211,12 @@ this.BX.Crm = this.BX.Crm || {};
 		emitFinishEditEvent() {
 			this.#eventEmitter.emit(Item.ON_FINISH_EDIT_EVENT);
 		}
+		addLoadFailedListener(callback) {
+			this.#eventEmitter.subscribe(Item.ON_LOAD_FAILED_EVENT, callback);
+		}
+		emitLoadFailedEvent() {
+			this.#eventEmitter.emit(Item.ON_LOAD_FAILED_EVENT);
+		}
 		createLayout() {
 			throw new Error('Method createLayout() must be overridden');
 		}
@@ -183,214 +232,7 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 	}
 
-	const SPOTLIGHT_ID_PREFIX$1 = 'spotlight-crm-timeline-menubar';
-	const SPOTLIGHT_TARGET_VERTEX = 'middle-center';
-	const SPOTLIGHT_Z_INDEX = 200;
-	const GUIDE_LINK_CLASS_NAME = 'crm-entity-stream-content-new-detail-guide-link';
-	const GUIDE_POPUP_WIDTH = 400;
-	const GUIDE_POPUP_POSITION = 'bottom';
-	class BaseTour {
-		#params = {};
-		#spotlight = null;
-		#guide = null;
-		#guideBindElement = null;
-		#targetElementRect = null;
-		#observerTimeoutId = null;
-		constructor(params) {
-			if (!this.#assertValidParams(params)) {
-				throw new TypeError('Invalid menu bar tour params');
-			}
-			this.#params = params;
-			this.onWindowResize = main_core.Runtime.debounce(this.onWindowResize.bind(this), 100);
-			main_core.Event.bind(window, 'resize', this.onWindowResize);
-		}
-		onWindowResize() {
-			const target = this.#getGuideBindElement(true);
-			this.#guide.getCurrentStep().setTarget(target);
-			this.#guide.showNextStep();
-			this.#spotlight.setTargetElement(target);
-		}
-		canShow() {
-			return true;
-		}
-		show() {
-			this.#spotlight = this.#getSpotlight();
-			this.#spotlight.show();
-			this.getGuide().showNextStep();
-		}
-		getGuide() {
-			if (!this.#guide) {
-				const guideCfg = {
-					onEvents: true,
-					steps: [{
-						target: this.#getGuideBindElement(),
-						title: this.#params.title,
-						text: this.#params.text,
-						position: GUIDE_POPUP_POSITION,
-						rounded: true,
-						events: {
-							onClose: () => {
-								this.saveUserOption(this.#params.userOptionName);
-								this.#spotlight.close();
-								if (this.#observerTimeoutId) {
-									clearInterval(this.#observerTimeoutId);
-									this.#observerTimeoutId = null;
-								}
-								main_core.Event.unbind(window, 'resize', this.onWindowResize);
-							}
-						}
-					}]
-				};
-				if (this.#params.articleCode > 0) {
-					guideCfg.steps[0].article = this.#params.articleCode;
-					guideCfg.steps[0].linkTitle = this.#params.linkTitle ?? main_core.Loc.getMessage('CRM_TIMELINE_DETAILS');
-				}
-				const guide = new ui_tour.Guide(guideCfg);
-				const guidePopup = guide.getPopup();
-				guidePopup.setWidth(this.#params.guidePopupWidth ?? GUIDE_POPUP_WIDTH);
-				const link = guidePopup.contentContainer.querySelector('.ui-tour-popup-link');
-				main_core.Dom.addClass(link, GUIDE_LINK_CLASS_NAME);
-				this.#targetElementRect = main_core.Dom.getPosition(this.#getGuideBindElement());
-				this.#observerTimeoutId = setInterval(this.#handleTargetElementResize.bind(this), 1000);
-				this.#guide = guide;
-			}
-			return this.#guide;
-		}
-		saveUserOption(optionName = null) {
-			// eslint-disable-next-line no-console
-			console.warn('Method save is not implemented');
-		}
-		#getSpotlight() {
-			const spotlight = new BX.SpotLight({
-				id: `${SPOTLIGHT_ID_PREFIX$1}-${this.#params.itemCode}-guide`,
-				targetElement: this.#getGuideBindElement(),
-				targetVertex: SPOTLIGHT_TARGET_VERTEX,
-				zIndex: SPOTLIGHT_Z_INDEX,
-				autoSave: 'no'
-			});
-			spotlight.bindEvents({
-				onTargetEnter: () => {
-					if (this.#params.stayShowedSpotlight !== true) {
-						spotlight.close();
-					}
-				}
-			});
-			return spotlight;
-		}
-		#getGuideBindElement(force = false) {
-			if (main_core.Type.isDomNode(this.#params.guideBindElement)) {
-				this.#guideBindElement = this.#params.guideBindElement;
-				return this.#guideBindElement;
-			}
-			if (!this.#guideBindElement || force) {
-				this.#guideBindElement = document.querySelector(`[data-id="${this.#params.itemCode}"]`);
-				const isVisible = Boolean(this.#guideBindElement.offsetWidth || this.#guideBindElement.offsetHeight || this.#guideBindElement.getClientRects().length > 0);
-				if (!isVisible) {
-					this.#guideBindElement = this.#guideBindElement.parentElement.nextElementSibling;
-				}
-			}
-			return this.#guideBindElement;
-		}
-		#handleTargetElementResize() {
-			const currentRect = main_core.Dom.getPosition(this.#getGuideBindElement());
-			if (currentRect.left !== this.#targetElementRect.left || currentRect.right !== this.#targetElementRect.right || currentRect.top !== this.#targetElementRect.top || currentRect.bottom !== this.#targetElementRect.bottom) {
-				this.#targetElementRect = main_core.Dom.getPosition(this.#guideBindElement);
-				const targetElement = this.#guideBindElement;
-				const isVisible = Boolean(targetElement.offsetWidth || targetElement.offsetHeight || targetElement.getClientRects().length > 0);
-				const guidePopup = this.#guide.getPopup();
-				if (isVisible) {
-					main_core.Dom.removeClass(guidePopup.popupContainer, '--hidden');
-					guidePopup.adjustPosition();
-				} else {
-					main_core.Dom.addClass(guidePopup.popupContainer, '--hidden');
-				}
-			}
-		}
-		#assertValidParams(params) {
-			if (!main_core.Type.isPlainObject(params)) {
-				console.error('"params" must be specified');
-				return false;
-			}
-			if (!main_core.Type.isStringFilled(params.title)) {
-				console.error('"title" must be specified');
-				return false;
-			}
-			if (!main_core.Type.isStringFilled(params.text)) {
-				console.error('"text" must be specified');
-				return false;
-			}
-			return true;
-		}
-		getParams() {
-			return this.#params;
-		}
-	}
-
-	const UserOptions$1 = main_core.Reflection.namespace('BX.userOptions');
-	class Options {
-		static BOOKING_ADS_OPTION = 'booking_ads';
-		static START_BANNER = 'start_banner';
-		static BEFORE_FIRST_RESOURCE_AHA_OPTION_NAME = 'before_first_resource';
-		static AFTER_FIRST_RESOURCE_AHA_OPTION_NAME = 'after_first_resource';
-		saveUserOption(optionName) {
-			this.#checkOption(optionName);
-			UserOptions$1.save('crm', Options.BOOKING_ADS_OPTION, optionName, 1);
-		}
-		#checkOption(optionName) {
-			if (![Options.START_BANNER, Options.BEFORE_FIRST_RESOURCE_AHA_OPTION_NAME, Options.AFTER_FIRST_RESOURCE_AHA_OPTION_NAME].includes(optionName)) {
-				throw new Error(`User option with name: ${optionName} unsupported`);
-			}
-		}
-	}
-
-	let Tour$2 = class Tour extends BaseTour {
-		/**
-		 * @override
-		 * */
-		saveUserOption(optionName = null) {
-			new Options().saveUserOption(optionName);
-		}
-	};
-
-	function Resolvable() {
-		let resolve;
-		const promise = new Promise(res => {
-			resolve = res;
-		});
-		promise.resolve = resolve;
-		return promise;
-	}
-
-	class BannerAnalytics {
-		static ANALYTICS_TOOL_BOOKING = 'booking';
-		static ANALYTICS_CATEGORY_BOOKING = 'booking';
-		static ANALYTICS_SECTION_CRM = 'crm';
-		static sendShowPopup() {
-			const options = {
-				tool: BannerAnalytics.ANALYTICS_TOOL_BOOKING,
-				category: BannerAnalytics.ANALYTICS_CATEGORY_BOOKING,
-				event: 'show_popup',
-				c_section: BannerAnalytics.ANALYTICS_SECTION_CRM
-			};
-			ui_analytics.sendData(options);
-		}
-		static sendClickEnable() {
-			const options = {
-				tool: BannerAnalytics.ANALYTICS_TOOL_BOOKING,
-				category: BannerAnalytics.ANALYTICS_CATEGORY_BOOKING,
-				event: 'click_enable',
-				c_section: BannerAnalytics.ANALYTICS_SECTION_CRM
-			};
-			ui_analytics.sendData(options);
-		}
-	}
-
 	class Booking extends Item {
-		#bannerDispatcher;
-		constructor() {
-			super();
-			this.#bannerDispatcher = new crm_integration_ui_bannerDispatcher.BannerDispatcher();
-		}
 		showSlider() {
 			if (!this.#isFeatureEnabled()) {
 				this.#showFeaturePromoter();
@@ -409,118 +251,6 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		supportsLayout() {
 			return false;
-		}
-		showTour() {
-			this.#showBanner();
-			this.#showAha();
-		}
-		#showBanner() {
-			if (!this.#shouldShowBanner()) {
-				return;
-			}
-			this.#bannerDispatcher.toQueue(async onDone => {
-				const bannerClosed = this.#renderBannerComponent();
-				this.#setBannerShown();
-				await bannerClosed;
-				onDone();
-			}, crm_integration_ui_bannerDispatcher.Priority.CRITICAL);
-		}
-		async #renderBannerComponent() {
-			const bannerClosed = new Resolvable();
-			const app = await this.#createBannerComponent(bannerClosed.resolve);
-			const content = main_core.Dom.create('div');
-			main_core.Dom.append(content, document.body);
-			app.mount(content);
-			return bannerClosed;
-		}
-		async #createBannerComponent(onBannerClose) {
-			const {
-				PromoBanner
-			} = await main_core.Runtime.loadExtension('booking.component.promo-banner');
-			const app = ui_vue3.BitrixVue.createApp({
-				components: {
-					PromoBanner
-				},
-				data() {
-					return {
-						isBannerShown: true
-					};
-				},
-				methods: {
-					onClose() {
-						this.isBannerShown = false;
-						onBannerClose();
-					},
-					buttonClick() {
-						BannerAnalytics.sendClickEnable();
-					}
-				},
-				template: '<PromoBanner v-if="isBannerShown" type="crm" @buttonClick="buttonClick" @close="onClose" />'
-			});
-			app.mixin({
-				methods: {
-					loc(name, replacements) {
-						return main_core.Loc.getMessage(name, replacements);
-					}
-				}
-			});
-			return app;
-		}
-		#shouldShowBanner() {
-			return this.getSettings()?.shouldShowBanner || false;
-		}
-		#setBannerShown() {
-			new Options().saveUserOption(Options.START_BANNER);
-			BannerAnalytics.sendShowPopup();
-		}
-		#showAha() {
-			if (!this.#shouldShowAha()) {
-				return;
-			}
-			const ahaParams = this.#getAhaParams();
-			if (!ahaParams) {
-				return;
-			}
-			const guideBindElement = document.querySelector('.main-buttons-inner-container .main-buttons-item[data-id="booking"]');
-			if (!guideBindElement) {
-				return;
-			}
-			const tour = new Tour$2({
-				...ahaParams,
-				guideBindElement
-			});
-			tour.getGuide().getPopup().setAutoHide(true);
-			crm_tourManager.TourManager.getInstance().registerWithLaunch(tour);
-		}
-		#shouldShowAha() {
-			return Boolean(this.getSettings()?.ahaMoments.length);
-		}
-		#getAhaParams() {
-			switch (this.getSettings()?.ahaMoments[0]) {
-				case Options.BEFORE_FIRST_RESOURCE_AHA_OPTION_NAME:
-					return this.#getBeforeFirstResourceAhaParams();
-				case Options.AFTER_FIRST_RESOURCE_AHA_OPTION_NAME:
-					return this.#getAfterFirstResourceAhaParams();
-				default:
-					return null;
-			}
-		}
-		#getBeforeFirstResourceAhaParams() {
-			return {
-				itemCode: 'booking_before_first_resource',
-				title: main_core.Loc.getMessage('CRM_TIMELINE_BOOKING_AHA_BEFORE_RESOURCE_TITLE'),
-				text: main_core.Loc.getMessage('CRM_TIMELINE_BOOKING_AHA_BEFORE_RESOURCE_TEXT'),
-				userOptionName: Options.BEFORE_FIRST_RESOURCE_AHA_OPTION_NAME,
-				articleCode: 23712054
-			};
-		}
-		#getAfterFirstResourceAhaParams() {
-			return {
-				itemCode: 'booking_after_first_resource',
-				title: main_core.Loc.getMessage('CRM_TIMELINE_BOOKING_AHA_AFTER_RESOURCE_TITLE'),
-				text: main_core.Loc.getMessage('CRM_TIMELINE_BOOKING_AHA_AFTER_RESOURCE_TEXT'),
-				userOptionName: Options.AFTER_FIRST_RESOURCE_AHA_OPTION_NAME
-			};
 		}
 		#getFeature() {
 			return this.getSetting('feature') || null;
@@ -555,6 +285,511 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		supportsLayout() {
 			return false;
+		}
+	}
+
+	const PINNED_ITEMS_COUNT_CHANGE_EVENT = 'BX.Crm.Timeline:onPinnedItemsCountChange';
+	class PinChip {
+		#ownerTypeId;
+		#ownerId;
+		#limit;
+		#pinnedCount;
+		#isActive = false;
+		#isSending = false;
+		#isUploading = false;
+		#isServerLimitReached = false;
+		#onLimitSwitchOff;
+		#chip;
+		#node = null;
+		#hintInitialized = false;
+		constructor({
+			ownerTypeId,
+			ownerId,
+			limit,
+			onLimitSwitchOff
+		}) {
+			this.#ownerTypeId = ownerTypeId;
+			this.#ownerId = ownerId;
+			this.#limit = main_core.Type.isNumber(limit) ? limit : null;
+			this.#pinnedCount = this.#getInitialPinnedCount();
+			this.#onLimitSwitchOff = onLimitSwitchOff;
+			this.#chip = new ui_system_chip.Chip({
+				size: ui_system_chip.ChipSize.Sm,
+				rounded: true,
+				icon: ui_iconSet_api_core.Outline.PIN,
+				text: main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_PIN_CHIP'),
+				design: ui_system_chip.ChipDesign.OutlineNoAccent,
+				onClick: () => this.#toggle()
+			});
+			main_core_events.EventEmitter.subscribe(PINNED_ITEMS_COUNT_CHANGE_EVENT, this.#handlePinnedItemsCountChange);
+		}
+		render() {
+			if (!this.#node) {
+				this.#node = this.#chip.render();
+				main_core.Dom.attr(this.#node, {
+					role: 'button',
+					tabindex: '0',
+					'data-testid': 'crm-timeline-comment-pin-chip',
+					'data-hint-no-icon': 'true'
+				});
+				main_core.Event.bind(this.#node, 'keydown', this.#handleSpaceKeydown);
+			}
+			this.#updateView();
+			return this.#node;
+		}
+		isActive() {
+			return this.#isActive;
+		}
+		reset() {
+			this.#isActive = false;
+			this.#updateView();
+		}
+		setSending(sending) {
+			this.#isSending = sending === true;
+			this.#evaluateLimit();
+			this.#updateView();
+		}
+		setUploading(uploading) {
+			this.#isUploading = uploading === true;
+			this.#evaluateLimit();
+			this.#updateView();
+		}
+		markLimitReached() {
+			this.#isServerLimitReached = true;
+			this.#pinnedCount = Math.max(this.#pinnedCount ?? 0, this.#limit ?? 0);
+			this.#isActive = false;
+			this.#updateView();
+		}
+		#getInitialPinnedCount() {
+			const timelineManager = globalThis.BX?.CrmTimelineManager?.getDefault?.();
+			if (!timelineManager || !main_core.Type.isFunction(timelineManager.getOwnerTypeId) || !main_core.Type.isFunction(timelineManager.getOwnerId) || !main_core.Type.isFunction(timelineManager.getPinnedItemsCount) || timelineManager.getOwnerTypeId() !== this.#ownerTypeId || timelineManager.getOwnerId() !== this.#ownerId) {
+				return null;
+			}
+			const count = timelineManager.getPinnedItemsCount();
+			return main_core.Type.isNumber(count) ? count : null;
+		}
+		#handlePinnedItemsCountChange = event => {
+			const data = event.getData();
+			if (!main_core.Type.isPlainObject(data) || data.ownerTypeId !== this.#ownerTypeId || data.ownerId !== this.#ownerId || !main_core.Type.isNumber(data.count)) {
+				return;
+			}
+			this.#isServerLimitReached = false;
+			this.#pinnedCount = data.count;
+			this.#evaluateLimit();
+			this.#updateView();
+		};
+		#handleSpaceKeydown = event => {
+			if (event.key === ' ' || event.code === 'Space') {
+				event.preventDefault();
+				this.#toggle();
+			}
+		};
+		#toggle() {
+			if (this.#isDisabled()) {
+				return;
+			}
+			this.#isActive = !this.#isActive;
+			this.#updateView();
+		}
+		#evaluateLimit() {
+			if (this.#isSending || !this.#hasReachedLimit()) {
+				return;
+			}
+			const wasActive = this.#isActive;
+			this.#isActive = false;
+			if (wasActive && main_core.Type.isFunction(this.#onLimitSwitchOff)) {
+				this.#onLimitSwitchOff();
+			}
+		}
+		#hasReachedLimit() {
+			return this.#isServerLimitReached || this.#limit > 0 && this.#pinnedCount !== null && this.#pinnedCount >= this.#limit;
+		}
+		#isDisabled() {
+			return this.#isSending || this.#isUploading || this.#hasReachedLimit();
+		}
+		#updateView() {
+			if (!this.#node) {
+				return;
+			}
+			const limitReached = this.#hasReachedLimit();
+			const disabled = this.#isDisabled();
+			const design = disabled ? ui_system_chip.ChipDesign.Disabled : this.#isActive ? ui_system_chip.ChipDesign.ShadowOutlineAccent2 : ui_system_chip.ChipDesign.OutlineNoAccent;
+			this.#chip.setDesign(design);
+			main_core.Dom.attr(this.#node, {
+				'aria-pressed': String(this.#isActive),
+				'aria-disabled': String(disabled)
+			});
+			if (limitReached) {
+				const hint = main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_PIN_LIMIT_HINT', {
+					'#LIMIT#': this.#limit
+				});
+				main_core.Dom.attr(this.#node, 'data-hint', hint);
+				if (!this.#hintInitialized) {
+					BX.UI.Hint.initNode(this.#node);
+					this.#hintInitialized = true;
+				}
+			} else {
+				this.#node.removeAttribute('data-hint');
+			}
+		}
+	}
+
+	function createCommentFormApp(CommentTextArea, params) {
+		const config = ui_vue3.markRaw(params.config);
+		const editorEvents = ui_vue3.markRaw(params.editorEvents);
+		const app = ui_vue3.BitrixVue.createApp({
+			name: 'CrmTimelineMenuBarCommentForm',
+			components: {
+				CommentTextArea
+			},
+			data() {
+				return {
+					config,
+					editorEvents,
+					disabled: false,
+					instanceKey: 1
+				};
+			},
+			methods: {
+				// the new key mounts a fresh text area, it is created enabled because both changes are rendered at once
+				recreate() {
+					this.disabled = false;
+					this.instanceKey++;
+				},
+				setDisabled(value) {
+					this.disabled = value;
+				},
+				onUploadStateChange(isUploading) {
+					params.onUploadStateChange(isUploading);
+				}
+			},
+			// language=Vue
+			template: `
+			<CommentTextArea
+				:key="instanceKey"
+				ref="textArea"
+				:config="config"
+				:disabled="disabled"
+				:editor-events="editorEvents"
+				@upload-state-change="onUploadStateChange"
+			/>
+		`
+		});
+		const root = app.mount(params.host);
+		return {
+			app,
+			root
+		};
+	}
+
+	const TEXT_EDITOR_EXTENSION = 'crm.timeline.editors.comment-text-editor';
+	const NEW_COMMENT_ID = 0;
+	const ADD_ACTION = 'crm.timeline.comment.add';
+	const COMMENT_SAVED_EVENT = 'BX.Crm.Timeline.Comment:onSaved';
+	const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
+	const SKELETON_LINE_RADIUS = 8;
+	// the same delay as WithEditor.onBlur, so that a click on the buttons is not lost
+	const BLUR_DELAY = 200;
+	/** @memberof BX.Crm.Timeline.MenuBar */
+	class CommentTextEditorForm {
+		#ownerTypeId;
+		#ownerId;
+		#callbacks;
+		#pinChip;
+		#container = null;
+		#host = null;
+		#saveButton = null;
+		#cancelButton = null;
+		#preparePromise = null;
+		#config = null;
+		#allowEditField = null;
+		#app = null;
+		#root = null;
+		#editorEvents;
+		#isSubmitting = false;
+		#emptyCommentPopup = null;
+		constructor(params) {
+			this.#ownerTypeId = params.ownerTypeId;
+			this.#ownerId = params.ownerId;
+			this.#callbacks = params.callbacks;
+			this.#pinChip = new PinChip({
+				ownerTypeId: this.#ownerTypeId,
+				ownerId: this.#ownerId,
+				limit: params.pinnedItemsLimit,
+				onLimitSwitchOff: () => {
+					const message = main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_PIN_LIMIT_SWITCHED_OFF', {
+						'#LIMIT#': params.pinnedItemsLimit
+					});
+					this.#callbacks.notify(main_core.Text.encode(message));
+				}
+			});
+			this.#pinChip.setUploading(true);
+			this.#editorEvents = {
+				onFocus: () => {
+					this.#callbacks.onFocusChange(true);
+				},
+				onBlur: () => {
+					setTimeout(() => {
+						// the balloon of an empty comment points to the send button, the form stays expanded under it
+						if (this.#isEmpty() && !this.#emptyCommentPopup?.isShown()) {
+							this.#callbacks.onFocusChange(false);
+						}
+					}, BLUR_DELAY);
+				},
+				onMetaEnter: () => {
+					void this.submit();
+				}
+			};
+		}
+		render() {
+			if (this.#container) {
+				return this.#container;
+			}
+			this.#host = main_core.Tag.render`
+			<div class="crm-entity-stream-content-new-comment-text-editor-host">
+				${this.#renderSkeleton()}
+			</div>
+		`;
+			this.#saveButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('CRM_TIMELINE_SEND'),
+				size: ui_buttons.ButtonSize.MEDIUM,
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.FILLED,
+				props: {
+					'data-testid': 'crm-timeline-comment-text-editor-send'
+				},
+				onclick: () => this.submit()
+			});
+			this.#cancelButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('CRM_TIMELINE_CANCEL_BTN'),
+				size: ui_buttons.ButtonSize.MEDIUM,
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.PLAIN,
+				props: {
+					'data-testid': 'crm-timeline-comment-text-editor-cancel'
+				},
+				onclick: () => this.cancel()
+			});
+			this.#container = main_core.Tag.render`
+			<div
+				class="crm-entity-stream-content-new-detail crm-entity-stream-content-new-comment-text-editor --hidden"
+				data-testid="crm-timeline-comment-text-editor-form"
+				onkeydown="${event => this.#onKeyDown(event)}"
+			>
+				${this.#host}
+				<div class="crm-entity-stream-content-new-comment-btn-container crm-timeline-menubar-comment__footer">
+					${this.#saveButton.render()}
+					${this.#cancelButton.render()}
+					<div class="crm-timeline-menubar-comment__pin">
+						${this.#pinChip.render()}
+					</div>
+				</div>
+			</div>
+		`;
+			return this.#container;
+		}
+		prepare() {
+			if (this.#root) {
+				return Promise.resolve(true);
+			}
+			this.#preparePromise ??= this.#load();
+			return this.#preparePromise;
+		}
+		getTextArea() {
+			return this.#root?.$refs.textArea ?? null;
+		}
+		submit() {
+			const textArea = this.getTextArea();
+			if (this.#isSubmitting || !textArea || textArea.isUploading()) {
+				return Promise.resolve(null);
+			}
+			const text = textArea.getText();
+			if (text.trim() === '') {
+				this.#showEmptyCommentMessage();
+				return Promise.resolve(null);
+			}
+			const attachmentIds = textArea.getAttachmentIds();
+			const allowEditOptions = textArea.getAllowEditOptions();
+			const json = {
+				fields: {
+					ENTITY_ID: this.#ownerId,
+					ENTITY_TYPE_ID: this.#ownerTypeId,
+					COMMENT: text,
+					ATTACHMENTS: attachmentIds
+				}
+			};
+			if (this.#pinChip.isActive()) {
+				json.pin = 1;
+			}
+			if (Object.keys(allowEditOptions).length > 0) {
+				json[this.#allowEditField] = allowEditOptions;
+			}
+			this.#isSubmitting = true;
+			this.#pinChip.setSending(true);
+			this.#root.setDisabled(true);
+			this.#callbacks.onLockChange(true);
+			return main_core.ajax.runAction(ADD_ACTION, {
+				json
+			}).then(response => this.#onAddSuccess(response), response => this.#onAddFailure(response));
+		}
+		cancel() {
+			if (this.#isSubmitting) {
+				return;
+			}
+			this.getTextArea()?.discardUploads();
+			this.#reset();
+			this.#callbacks.onFocusChange(false);
+			this.#callbacks.onFinish();
+		}
+		destroy() {
+			this.#app?.unmount();
+			this.#app = null;
+			this.#root = null;
+			this.#emptyCommentPopup?.destroy();
+			this.#emptyCommentPopup = null;
+		}
+		async #onAddSuccess(response) {
+			this.#reset();
+			// listeners of the event get the new text area already rendered and enabled
+			await this.#root?.$nextTick();
+			main_core_events.EventEmitter.emit(COMMENT_SAVED_EVENT, {
+				ownerTypeId: this.#ownerTypeId,
+				ownerId: this.#ownerId,
+				commentId: NEW_COMMENT_ID,
+				savedCommentId: Number(response?.data)
+			});
+			this.#callbacks.onFocusChange(false);
+			this.#callbacks.onFinish();
+			return response;
+		}
+		#onAddFailure(response) {
+			this.#isSubmitting = false;
+			this.#root?.setDisabled(false);
+			this.#callbacks.onLockChange(false);
+			const error = main_core.Type.isArrayFilled(response?.errors) ? response.errors[0] : null;
+			const message = main_core.Type.isStringFilled(error?.message) && error.code !== NETWORK_ERROR_CODE ? main_core.Text.encode(error.message) : main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_SEND_ERROR');
+			this.#callbacks.notify(message);
+			if (main_core.Type.isArrayFilled(response?.errors) && response.errors.some(item => item?.code === 'PINNED_LIMIT_EXCEEDED')) {
+				this.#pinChip.markLimitReached();
+			}
+			this.#pinChip.setSending(false);
+			return null;
+		}
+		#reset() {
+			this.#isSubmitting = false;
+			this.#pinChip.reset();
+			this.#pinChip.setSending(false);
+			this.#pinChip.setUploading(false);
+			this.#root?.recreate();
+			this.#callbacks.onLockChange(false);
+			this.#setSaveButtonWaiting(false);
+		}
+		#showEmptyCommentMessage() {
+			this.#emptyCommentPopup ??= new main_popup.Popup({
+				id: `timeline_empty_new_comment_${this.#ownerId}`,
+				bindElement: this.#saveButton.render(),
+				content: main_core.Loc.getMessage('CRM_TIMELINE_EMPTY_COMMENT_MESSAGE'),
+				darkMode: true,
+				autoHide: true,
+				zIndex: 990,
+				angle: {
+					position: 'top',
+					offset: 77
+				},
+				closeByEsc: true,
+				bindOptions: {
+					forceBindPosition: true
+				}
+			});
+			this.#emptyCommentPopup.show();
+			this.getTextArea()?.focusEnd();
+		}
+		#onKeyDown(event) {
+			// Esc does not reset the draft and does not reach the card, which listens to it on document
+			if (event.key === 'Escape') {
+				event.stopPropagation();
+			}
+		}
+		async #load() {
+			const textEditorModule = await this.#loadTextEditorModule();
+			if (!textEditorModule) {
+				this.#failLoading(main_core.Loc.getMessage('CRM_TIMELINE_MENUBAR_COMMENT_EDITOR_LOAD_ERROR'));
+				return false;
+			}
+			try {
+				this.#config ??= await textEditorModule.fetchCommentEditorConfig({
+					ownerTypeId: this.#ownerTypeId,
+					ownerId: this.#ownerId,
+					commentId: NEW_COMMENT_ID
+				});
+			} catch (error) {
+				this.#failLoading(main_core.Type.isStringFilled(error?.message) ? main_core.Text.encode(error.message) : main_core.Loc.getMessage('CRM_TIMELINE_MENUBAR_COMMENT_EDITOR_LOAD_ERROR'));
+				return false;
+			}
+			this.#allowEditField = textEditorModule.ALLOW_EDIT_FIELD;
+			this.#mount(textEditorModule.CommentTextArea);
+			this.#pinChip.setUploading(false);
+			return true;
+		}
+		async #loadTextEditorModule() {
+			try {
+				const textEditorModule = await main_core.Runtime.loadExtension(TEXT_EDITOR_EXTENSION);
+				return main_core.Type.isFunction(textEditorModule?.fetchCommentEditorConfig) ? textEditorModule : null;
+			} catch {
+				return null;
+			}
+		}
+		#failLoading(message) {
+			// the next activation loads again
+			this.#preparePromise = null;
+			this.#callbacks.notify(message);
+			this.#callbacks.onLoadFailed();
+		}
+		#mount(CommentTextArea) {
+			main_core.Dom.clean(this.#host);
+			const {
+				app,
+				root
+			} = createCommentFormApp(CommentTextArea, {
+				host: this.#host,
+				config: this.#config,
+				editorEvents: this.#editorEvents,
+				onUploadStateChange: isUploading => {
+					this.#setSaveButtonWaiting(isUploading);
+					this.#pinChip.setUploading(isUploading);
+				}
+			});
+			this.#app = app;
+			this.#root = root;
+		}
+		#isEmpty() {
+			const textArea = this.getTextArea();
+			if (!textArea) {
+				return true;
+			}
+			return textArea.getText().trim() === '' && textArea.getAttachmentIds().length === 0;
+		}
+		#setSaveButtonWaiting(isWaiting) {
+			this.#saveButton?.setClocking(isWaiting);
+		}
+
+		// the layout of the editor with its toolbar and footer, it stands in the host until the lazy editor is mounted
+		#renderSkeleton() {
+			return main_core.Tag.render`
+			<div class="crm-timeline-menubar-comment__skeleton" data-testid="crm-timeline-comment-text-editor-skeleton">
+				<div class="crm-timeline-menubar-comment__skeleton-toolbar">
+					${ui_system_skeleton.Line(126, 16, SKELETON_LINE_RADIUS)}
+					${ui_system_skeleton.Line(58, 16, SKELETON_LINE_RADIUS)}
+					${ui_system_skeleton.Line(24, 16, SKELETON_LINE_RADIUS)}
+				</div>
+				<div class="crm-timeline-menubar-comment__skeleton-body"></div>
+				<div class="crm-timeline-menubar-comment__skeleton-footer">
+					${ui_system_skeleton.Line(56, 10, SKELETON_LINE_RADIUS)}
+					${ui_system_skeleton.Line(126, 10, SKELETON_LINE_RADIUS)}
+					${ui_system_skeleton.Line(84, 10, SKELETON_LINE_RADIUS)}
+				</div>
+			</div>
+		`;
 		}
 	}
 
@@ -643,25 +878,113 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 	}
 
+	const MODERN_UPLOADER_EVENTS = [ui_uploader_core.UploaderEvent.FILE_ADD_START, ui_uploader_core.UploaderEvent.FILE_LOAD_COMPLETE, ui_uploader_core.UploaderEvent.FILE_UPLOAD_COMPLETE, ui_uploader_core.UploaderEvent.FILE_COMPLETE, ui_uploader_core.UploaderEvent.FILE_ERROR, ui_uploader_core.UploaderEvent.FILE_REMOVE, ui_uploader_core.UploaderEvent.FILE_STATUS_CHANGE];
+
 	/** @memberof BX.Crm.Timeline.MenuBar */
 	class Comment extends WithEditor {
+		#isTextEditorEnabled = false;
+		#textEditorForm = null;
+		#pinChip;
+		#modernUploader = null;
+		#legacyUploadEventsTarget = null;
+		#isLegacyUploadPending = false;
+		#onModernUploaderChange = () => this.#syncUploadState();
+		#onLegacyFileIsAppended = () => {
+			this.#isLegacyUploadPending = true;
+			this.#syncUploadState();
+		};
+		#onLegacyFileIsAdded = () => {
+			this.#isLegacyUploadPending = false;
+			this.#syncUploadState();
+		};
+		initializeSettings() {
+			this.#isTextEditorEnabled = this.getSetting('isTextEditorEnabled', false) === true;
+		}
 		createLayout() {
-			this._saveButton = main_core.Tag.render`<button onclick="${this.onSaveButtonClick.bind(this)}" class="ui-btn ui-btn-xs ui-btn-primary ui-btn-round" >${main_core.Loc.getMessage('CRM_TIMELINE_SEND')}</button>`;
-			this._cancelButton = main_core.Tag.render`<span onclick="${this.onCancelButtonClick.bind(this)}"  class="ui-btn ui-btn-xs ui-btn-link">${main_core.Loc.getMessage('CRM_TIMELINE_CANCEL_BTN')}</span>`;
+			if (this.#isTextEditorEnabled) {
+				return this.#createTextEditorLayout();
+			}
+			const limit = this.getSetting('pinnedItemsLimit');
+			this.#pinChip = new PinChip({
+				ownerTypeId: this.getEntityTypeId(),
+				ownerId: this.getEntityId(),
+				limit,
+				onLimitSwitchOff: () => {
+					const message = main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_PIN_LIMIT_SWITCHED_OFF', {
+						'#LIMIT#': limit
+					});
+					this.showNotify(main_core.Text.encode(message));
+				}
+			});
+			const pinChipContainer = main_core.Tag.render`
+			<div class="crm-timeline-menubar-comment__pin">
+				${this.#pinChip.render()}
+			</div>
+		`;
+			this.sendButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('CRM_TIMELINE_SEND'),
+				size: ui_buttons.ButtonSize.MEDIUM,
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.FILLED,
+				onclick: () => this.onSaveButtonClick()
+			});
+			this._saveButton = this.sendButton.render();
+			this._cancelButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('CRM_TIMELINE_CANCEL_BTN'),
+				size: ui_buttons.ButtonSize.MEDIUM,
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.OUTLINE,
+				onclick: () => this.onCancelButtonClick()
+			});
 			this._input = main_core.Tag.render`<textarea  rows="1" class="crm-entity-stream-content-new-comment-textarea" placeholder="${main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_PLACEHOLDER')}"></textarea>`;
 			return main_core.Tag.render`<div class="crm-entity-stream-content-new-detail --hidden">
 					${this._input}
-					<div class="crm-entity-stream-content-new-comment-btn-container">
+					<div class="crm-entity-stream-content-new-comment-btn-container crm-timeline-menubar-comment__footer">
 						${this._saveButton}
-						${this._cancelButton}
+						${this._cancelButton.render()}
+						${pinChipContainer}
 					</div>
 				</div>`;
 		}
+		hasCollapsedState() {
+			return true;
+		}
+		initializeLayout() {
+			if (this.#isTextEditorEnabled) {
+				return;
+			}
+			super.initializeLayout();
+		}
+		onShow() {
+			if (this.#isTextEditorEnabled) {
+				void this.#textEditorForm?.prepare();
+				return;
+			}
+			super.onShow();
+		}
+		#createTextEditorLayout() {
+			this.#textEditorForm = new CommentTextEditorForm({
+				ownerTypeId: this.getEntityTypeId(),
+				ownerId: this.getEntityId(),
+				pinnedItemsLimit: this.getSetting('pinnedItemsLimit'),
+				callbacks: {
+					onFocusChange: isFocused => this.setFocused(isFocused),
+					onLockChange: isLocked => this.setLocked(isLocked),
+					onLoadFailed: () => this.emitLoadFailedEvent(),
+					onFinish: () => this.emitFinishEditEvent(),
+					notify: message => this.showNotify(message)
+				}
+			});
+			return this.#textEditorForm.render();
+		}
 		doInitialize() {
+			this.#unbindModernUploader();
+			this.#unbindLegacyUploadEvents();
 			this._postForm = null;
 			this._editor = null;
 			this._isRequestRunning = false;
 			this._isLocked = false;
+			this.#isLegacyUploadPending = false;
 			BX.unbind(this._input, "blur", this._blurHandler);
 			BX.unbind(this._input, "keyup", this._keyupHandler);
 		}
@@ -679,16 +1002,65 @@ this.BX.Crm = this.BX.Crm || {};
 			BX.html(this._editorContainer, html).then(BX.delegate(this.showEditor, this)).then(BX.delegate(this.addEvents, this));
 		}
 		addEvents() {
-			BX.addCustomEvent(this._editorContainer.firstElementChild, 'onFileIsAppended', BX.delegate(function (id, item) {
-				BX.addClass(this._saveButton, 'ui-btn-disabled');
-				BX.addClass(this._saveButton, 'ui-btn-clock');
-				this._saveButton.removeEventListener("click", this._saveButtonHandler);
-			}, this));
-			BX.addCustomEvent(this._editorContainer.firstElementChild, 'onFileIsAdded', BX.delegate(function (file, controller, obj, blob) {
-				BX.removeClass(this._saveButton, 'ui-btn-clock');
-				BX.removeClass(this._saveButton, 'ui-btn-disabled');
-				this._saveButton.addEventListener("click", this._saveButtonHandler);
-			}, this));
+			this.#bindLegacyUploadEvents(this._editorContainer.firstElementChild);
+			this.#bindModernUploader();
+			this.#syncUploadState();
+		}
+		#bindLegacyUploadEvents(target) {
+			if (target === this.#legacyUploadEventsTarget) {
+				return;
+			}
+			this.#unbindLegacyUploadEvents();
+			if (!main_core.Type.isDomNode(target)) {
+				return;
+			}
+			this.#legacyUploadEventsTarget = target;
+			BX.addCustomEvent(target, 'onFileIsAppended', this.#onLegacyFileIsAppended);
+			BX.addCustomEvent(target, 'onFileIsAdded', this.#onLegacyFileIsAdded);
+		}
+		#unbindLegacyUploadEvents() {
+			if (!this.#legacyUploadEventsTarget) {
+				return;
+			}
+			BX.removeCustomEvent(this.#legacyUploadEventsTarget, 'onFileIsAppended', this.#onLegacyFileIsAppended);
+			BX.removeCustomEvent(this.#legacyUploadEventsTarget, 'onFileIsAdded', this.#onLegacyFileIsAdded);
+			this.#legacyUploadEventsTarget = null;
+		}
+		#bindModernUploader() {
+			const editorContainer = this._editorContainer;
+			const uploader = ui_uploader_core.Uploader.getInstances().find(candidate => {
+				const fieldName = this.#normalizeUploaderFieldName(candidate.getHiddenFieldName());
+				const hiddenFieldsContainer = candidate.getHiddenFieldsContainer();
+				return fieldName === 'UF_CRM_COMMENT_FILES' && main_core.Type.isDomNode(hiddenFieldsContainer) && editorContainer.contains(hiddenFieldsContainer);
+			}) ?? null;
+			if (uploader === this.#modernUploader) {
+				return;
+			}
+			this.#unbindModernUploader();
+			this.#modernUploader = uploader;
+			if (this.#modernUploader) {
+				MODERN_UPLOADER_EVENTS.forEach(eventName => {
+					this.#modernUploader.subscribe(eventName, this.#onModernUploaderChange);
+				});
+			}
+		}
+		#unbindModernUploader() {
+			if (!this.#modernUploader) {
+				return;
+			}
+			MODERN_UPLOADER_EVENTS.forEach(eventName => {
+				this.#modernUploader.unsubscribe(eventName, this.#onModernUploaderChange);
+			});
+			this.#modernUploader = null;
+		}
+		#normalizeUploaderFieldName(fieldName) {
+			return fieldName.trim().replace(/\[]$/, '');
+		}
+		#syncUploadState() {
+			const hasModernPendingFiles = this.#modernUploader?.getFiles().some(file => file.isInProgress()) ?? false;
+			const isUploading = this.#isLegacyUploadPending || hasModernPendingFiles;
+			this.sendButton.setClocking(isUploading);
+			this.#pinChip.setUploading(isUploading);
 		}
 		showEditor() {
 			if (LHEPostForm) {
@@ -725,6 +1097,9 @@ this.BX.Crm = this.BX.Crm || {};
 			this.setFocused(true);
 		}
 		save() {
+			if (this.#isTextEditorEnabled) {
+				return this.#textEditorForm?.submit() ?? Promise.resolve(null);
+			}
 			let text = '';
 			const attachmentList = [];
 			const attachmentAllowEditOptions = {};
@@ -761,10 +1136,10 @@ this.BX.Crm = this.BX.Crm || {};
 					});
 				}
 				this.emptyCommentMessage.show();
-				return;
+				return null;
 			}
 			if (this._isRequestRunning || this._isLocked) {
-				return;
+				return null;
 			}
 			this._isRequestRunning = this._isLocked = true;
 			const addedData = {
@@ -775,20 +1150,48 @@ this.BX.Crm = this.BX.Crm || {};
 					ATTACHMENTS: attachmentList
 				}
 			};
+			if (this.#pinChip.isActive()) {
+				addedData.pin = 1;
+			}
 			if (Object.keys(attachmentAllowEditOptions).length > 0) {
 				addedData.CRM_TIMELINE_DISK_ATTACHED_OBJECT_ALLOW_EDIT = attachmentAllowEditOptions;
 			}
+			this.#pinChip.setSending(true);
 			return main_core.ajax.runAction('crm.timeline.comment.add', {
 				data: addedData
 			}).then(result => {
+				this.#pinChip.reset();
+				this.#pinChip.setSending(false);
 				this.onSaveSuccess();
 				return result;
 			}).catch(result => {
+				this.showNotify(this.#buildSendErrorContent(result));
+				const isPinnedLimitError = Array.isArray(result?.errors) && result.errors.some(error => error?.code === 'PINNED_LIMIT_EXCEEDED');
+				if (isPinnedLimitError) {
+					this.#pinChip.markLimitReached();
+				}
+				this.#pinChip.setSending(false);
 				this.onSaveFailure();
 				return result;
 			});
 		}
+		#buildSendErrorContent(response) {
+			const errors = Array.isArray(response?.errors) ? response.errors : [];
+			if (errors.some(error => error?.code === 'NETWORK_ERROR')) {
+				return main_core.Text.encode(main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_SEND_ERROR'));
+			}
+			const messages = errors.map(error => error?.message).filter(message => main_core.Type.isStringFilled(message));
+			if (messages.length === 0) {
+				return main_core.Text.encode(main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_SEND_ERROR'));
+			}
+			return messages.map(message => main_core.Text.encode(message)).join('<br>');
+		}
 		cancel() {
+			if (this.#isTextEditorEnabled) {
+				this.#textEditorForm?.cancel();
+				return;
+			}
+			this.#pinChip.reset();
 			this._input.value = '';
 			this._input.style.minHeight = '';
 			if (BX.type.isDomNode(this._editorContainer)) this._postForm.eventNode.style.display = 'none';
@@ -3107,7 +3510,7 @@ this.BX.Crm = this.BX.Crm || {};
 		</component>`
 	};
 
-	const SPOTLIGHT_ID_PREFIX = 'rest_placement_spotlight';
+	const SPOTLIGHT_ID_PREFIX$1 = 'rest_placement_spotlight';
 	const MODULE_ID = 'crm';
 	const USER_SEEN_OPTION = 'rest_placement_tour_viewed';
 	const REST_PLACEMENT_SLIDER_WIDTH = 800;
@@ -3119,6 +3522,8 @@ this.BX.Crm = this.BX.Crm || {};
 		#isCanShowTour;
 		#appContext;
 		#isHidden = false;
+		#isShown = false;
+		#suppressSave = false;
 		#currentTarget = null;
 		#guide = null;
 		#spotlight = null;
@@ -3130,11 +3535,29 @@ this.BX.Crm = this.BX.Crm || {};
 			this.#isCanShowTour = main_core.Type.isBoolean(data.isCanShowTour) ? data.isCanShowTour : false;
 			this.#appContext = main_core.Type.isPlainObject(data.appContext) ? data.appContext : {};
 		}
+		getId() {
+			return `rest-placement:${this.#id}`;
+		}
+		isShown() {
+			return this.#isShown;
+		}
 		show() {
 			this.#getSpotlight().show();
 			this.getGuide().showNextStep();
+			if (!this.#isShown) {
+				this.#reset();
+				return;
+			}
 			this.#prepareMoreDetailsLink();
 			this.#bindEvents();
+		}
+		closeWithoutSave() {
+			if (!this.#isShown) {
+				this.#reset();
+				return;
+			}
+			this.#suppressSave = true;
+			this.#guide.close();
 		}
 		canShow() {
 			let isValidStringFields = true;
@@ -3170,24 +3593,41 @@ this.BX.Crm = this.BX.Crm || {};
 									airClassList += ' --with-icon';
 								}
 								main_core.Dom.addClass(data.guide.getPopup().getPopupContainer(), airClassList);
+								this.#isShown = true;
 							},
-							onClose: () => {
-								BX.userOptions.save(MODULE_ID, USER_SEEN_OPTION, this.#id, true);
-								this.#getSpotlight().close();
-								this.#unbindEvents();
-							}
+							onClose: () => this.#onGuideClosed()
 						}
 					}]
 				});
 			}
 			return this.#guide;
 		}
+		#onGuideClosed() {
+			if (!this.#suppressSave) {
+				BX.userOptions.save(MODULE_ID, USER_SEEN_OPTION, this.#id, true);
+			}
+			this.#suppressSave = false;
+			this.#reset();
+		}
+		#reset() {
+			this.#spotlight?.close();
+			this.#unbindEvents();
+			if (!this.#isShown) {
+				this.#guide?.getPopup().destroy();
+			}
+			this.#guide = null;
+			this.#spotlight = null;
+			this.#currentTarget = null;
+			this.#isHidden = false;
+			this.#isShown = false;
+		}
 		#bindEvents() {
-			this.currentTarget = this.#getTarget();
+			this.#currentTarget = this.#getTarget();
 			this.#checkTargetChangeIntervalID = setInterval(this.#onTargetChange.bind(this), CHECK_TARGET_CHANGE_INTERVAL);
 		}
 		#unbindEvents() {
 			clearInterval(this.#checkTargetChangeIntervalID);
+			this.#checkTargetChangeIntervalID = null;
 		}
 		#onTargetChange() {
 			const possibleNewTarget = this.#getTarget();
@@ -3231,7 +3671,7 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		#getSpotlight() {
 			if (!this.#spotlight) {
-				const id = `${SPOTLIGHT_ID_PREFIX}_${this.#id}`;
+				const id = `${SPOTLIGHT_ID_PREFIX$1}_${this.#id}`;
 				this.#spotlight = new BX.SpotLight({
 					id,
 					targetElement: this.#getTarget(),
@@ -4484,6 +4924,189 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 	}
 
+	const SPOTLIGHT_ID_PREFIX = 'spotlight-crm-timeline-menubar';
+	const SPOTLIGHT_TARGET_VERTEX = 'middle-center';
+	const SPOTLIGHT_Z_INDEX = 200;
+	const GUIDE_LINK_CLASS_NAME = 'crm-entity-stream-content-new-detail-guide-link';
+	const GUIDE_POPUP_WIDTH = 400;
+	const GUIDE_POPUP_POSITION = 'bottom';
+	class BaseTour {
+		#params = {};
+		#spotlight = null;
+		#guide = null;
+		#guideBindElement = null;
+		#targetElementRect = null;
+		#observerTimeoutId = null;
+		#isShown = false;
+		#suppressSave = false;
+		constructor(params) {
+			if (!this.#assertValidParams(params)) {
+				throw new TypeError('Invalid menu bar tour params');
+			}
+			this.#params = params;
+			this.onWindowResize = main_core.Runtime.debounce(this.onWindowResize.bind(this), 100);
+		}
+		onWindowResize() {
+			if (!this.#isShown) {
+				return;
+			}
+			const target = this.#getGuideBindElement(true);
+			this.#guide.getCurrentStep().setTarget(target);
+			this.#guide.showNextStep();
+			this.#spotlight.setTargetElement(target);
+		}
+		getId() {
+			return this.#params.itemCode;
+		}
+		canShow() {
+			return true;
+		}
+		isShown() {
+			return this.#isShown;
+		}
+		show() {
+			this.#spotlight = this.#getSpotlight();
+			this.#spotlight.show();
+			this.getGuide().showNextStep();
+			if (!this.#isShown) {
+				this.#reset();
+				return;
+			}
+			main_core.Event.bind(window, 'resize', this.onWindowResize);
+			this.#targetElementRect = main_core.Dom.getPosition(this.#getGuideBindElement());
+			this.#observerTimeoutId = setInterval(this.#handleTargetElementResize.bind(this), 1000);
+		}
+		closeWithoutSave() {
+			if (!this.#isShown) {
+				this.#reset();
+				return;
+			}
+			this.#suppressSave = true;
+			this.#guide.close();
+		}
+		getGuide() {
+			if (!this.#guide) {
+				const guideCfg = {
+					onEvents: true,
+					canShowWithoutTarget: false,
+					steps: [{
+						target: this.#getGuideBindElement(),
+						title: this.#params.title,
+						text: this.#params.text,
+						position: GUIDE_POPUP_POSITION,
+						rounded: true,
+						events: {
+							onShow: () => {
+								this.#isShown = true;
+							},
+							onClose: () => this.#onGuideClosed()
+						}
+					}]
+				};
+				if (this.#params.articleCode > 0) {
+					guideCfg.steps[0].article = this.#params.articleCode;
+					guideCfg.steps[0].linkTitle = this.#params.linkTitle ?? main_core.Loc.getMessage('CRM_TIMELINE_DETAILS');
+				}
+				const guide = new ui_tour.Guide(guideCfg);
+				const guidePopup = guide.getPopup();
+				guidePopup.setWidth(this.#params.guidePopupWidth ?? GUIDE_POPUP_WIDTH);
+				const link = guidePopup.contentContainer.querySelector('.ui-tour-popup-link');
+				main_core.Dom.addClass(link, GUIDE_LINK_CLASS_NAME);
+				this.#guide = guide;
+			}
+			return this.#guide;
+		}
+		#onGuideClosed() {
+			if (!this.#suppressSave) {
+				this.saveUserOption(this.#params.userOptionName);
+			}
+			this.#suppressSave = false;
+			this.#reset();
+		}
+		#reset() {
+			this.#spotlight?.close();
+			if (this.#observerTimeoutId) {
+				clearInterval(this.#observerTimeoutId);
+				this.#observerTimeoutId = null;
+			}
+			main_core.Event.unbind(window, 'resize', this.onWindowResize);
+			if (!this.#isShown) {
+				this.#guide?.getPopup().destroy();
+			}
+			this.#guide = null;
+			this.#spotlight = null;
+			this.#isShown = false;
+		}
+		saveUserOption(optionName = null) {
+			// eslint-disable-next-line no-console
+			console.warn('Method save is not implemented');
+		}
+		#getSpotlight() {
+			const spotlight = new BX.SpotLight({
+				id: `${SPOTLIGHT_ID_PREFIX}-${this.#params.itemCode}-guide`,
+				targetElement: this.#getGuideBindElement(),
+				targetVertex: SPOTLIGHT_TARGET_VERTEX,
+				zIndex: SPOTLIGHT_Z_INDEX,
+				autoSave: 'no'
+			});
+			spotlight.bindEvents({
+				onTargetEnter: () => {
+					if (this.#params.stayShowedSpotlight !== true) {
+						spotlight.close();
+					}
+				}
+			});
+			return spotlight;
+		}
+		#getGuideBindElement(force = false) {
+			if (main_core.Type.isDomNode(this.#params.guideBindElement)) {
+				this.#guideBindElement = this.#params.guideBindElement;
+				return this.#guideBindElement;
+			}
+			if (!this.#guideBindElement || force) {
+				this.#guideBindElement = document.querySelector(`[data-id="${this.#params.itemCode}"]`);
+				const isVisible = Boolean(this.#guideBindElement.offsetWidth || this.#guideBindElement.offsetHeight || this.#guideBindElement.getClientRects().length > 0);
+				if (!isVisible) {
+					this.#guideBindElement = this.#guideBindElement.parentElement.nextElementSibling;
+				}
+			}
+			return this.#guideBindElement;
+		}
+		#handleTargetElementResize() {
+			const currentRect = main_core.Dom.getPosition(this.#getGuideBindElement());
+			if (currentRect.left !== this.#targetElementRect.left || currentRect.right !== this.#targetElementRect.right || currentRect.top !== this.#targetElementRect.top || currentRect.bottom !== this.#targetElementRect.bottom) {
+				this.#targetElementRect = main_core.Dom.getPosition(this.#guideBindElement);
+				const targetElement = this.#guideBindElement;
+				const isVisible = Boolean(targetElement.offsetWidth || targetElement.offsetHeight || targetElement.getClientRects().length > 0);
+				const guidePopup = this.#guide.getPopup();
+				if (isVisible) {
+					main_core.Dom.removeClass(guidePopup.popupContainer, '--hidden');
+					guidePopup.adjustPosition();
+				} else {
+					main_core.Dom.addClass(guidePopup.popupContainer, '--hidden');
+				}
+			}
+		}
+		#assertValidParams(params) {
+			if (!main_core.Type.isPlainObject(params)) {
+				console.error('"params" must be specified');
+				return false;
+			}
+			if (!main_core.Type.isStringFilled(params.title)) {
+				console.error('"title" must be specified');
+				return false;
+			}
+			if (!main_core.Type.isStringFilled(params.text)) {
+				console.error('"text" must be specified');
+				return false;
+			}
+			return true;
+		}
+		getParams() {
+			return this.#params;
+		}
+	}
+
 	const UserOptions = main_core.Reflection.namespace('BX.userOptions');
 
 	/** @memberof BX.Crm.Timeline.MenuBar.ToDo */
@@ -4613,6 +5236,9 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		focus() {
 			this.#toDoEditor.setFocused();
+		}
+		hasCollapsedState() {
+			return true;
 		}
 		setVisible(visible) {
 			super.setVisible(visible);
@@ -5401,7 +6027,11 @@ this.BX.Crm = this.BX.Crm || {};
 		#extras = {};
 		#selectedItemId = null;
 		#menu = null;
+		#pauseSourceId = '';
+		#isAnyFormOpen = false;
+		#loadFailedItemIds = new Set();
 		constructor(id, params) {
+			this.#pauseSourceId = `crm.timeline.menubar:${id}`;
 			this.#entityTypeId = params.entityTypeId;
 			this.#entityId = params.entityId;
 			this.#entityCategoryId = params.entityCategoryId;
@@ -5422,11 +6052,18 @@ this.BX.Crm = this.BX.Crm || {};
 				const id = itemData.id;
 				const item = Factory.createItem(id, context, itemData.settings ?? null);
 				if (item) {
-					item.addFinishEditListener(this.#onItemFinishEdit.bind(this));
 					this.#items[id] = item;
+					item.addFinishEditListener(() => this.#onItemFinishEdit(item));
+					item.addLoadFailedListener(() => this.#onItemLoadFailed(id));
+					item.addFormStateChangeListener(() => this.#syncTourPause());
 				}
 			});
-			this.setActiveItemById(this.getFirstItemIdWithLayout());
+			this.setActiveItemById(this.getFirstItemIdWithLayout({
+				exclude: this.#loadFailedItemIds
+			}), {
+				byUser: false
+			});
+			this.#syncTourPause();
 		}
 		getItemById(id) {
 			return this.#items[id] ?? null;
@@ -5438,14 +6075,25 @@ this.BX.Crm = this.BX.Crm || {};
 			if (this.#isReadonly) {
 				return;
 			}
+			this.#loadFailedItemIds.delete(selectedItemId);
 			this.setActiveItemById(selectedItemId);
 		}
-		setActiveItemById(selectedItemId) {
+		setActiveItemById(selectedItemId, options = {}) {
 			if (!selectedItemId) {
 				return false;
 			}
 			const menuBarItem = this.#items[selectedItemId];
-			if (!menuBarItem || this.#selectedItemId === selectedItemId && menuBarItem.isVisible()) {
+			if (!menuBarItem) {
+				return false;
+			}
+			const {
+				byUser = true
+			} = options;
+			if (byUser && menuBarItem.supportsLayout()) {
+				// mark before the same-item check: re-selecting the current item still opens its form
+				menuBarItem.markUserSelected();
+			}
+			if (this.#selectedItemId === selectedItemId && menuBarItem.isVisible()) {
 				return false;
 			}
 			menuBarItem.activate();
@@ -5468,19 +6116,45 @@ this.BX.Crm = this.BX.Crm || {};
 				inline: 'nearest'
 			});
 		}
-		#onItemFinishEdit() {
-			this.setActiveItemById(this.getFirstItemIdWithLayout());
+		#onItemFinishEdit(item) {
+			item.resetUserSelected();
+			this.setActiveItemById(this.getFirstItemIdWithLayout({
+				exclude: this.#loadFailedItemIds
+			}), {
+				byUser: false
+			});
 		}
-		getFirstItemIdWithLayout() {
+		#onItemLoadFailed(itemId) {
+			this.#loadFailedItemIds.add(itemId);
+			if (this.#selectedItemId !== itemId) {
+				return;
+			}
+			this.#items[itemId].setVisible(false);
+			this.setActiveItemById(this.getFirstItemIdWithLayout({
+				exclude: this.#loadFailedItemIds
+			}), {
+				byUser: false
+			});
+		}
+		#syncTourPause() {
+			const isAnyFormOpen = Object.values(this.#items).some(item => item.isFormOpen());
+			if (isAnyFormOpen === this.#isAnyFormOpen) {
+				return;
+			}
+			this.#isAnyFormOpen = isAnyFormOpen;
+			crm_tourManager.TourManager.getInstance().setPaused(this.#pauseSourceId, isAnyFormOpen);
+		}
+		getFirstItemIdWithLayout(options = {}) {
 			if (this.#isReadonly || !this.#menu) {
 				return null;
 			}
+			const excludedIds = new Set(options.exclude ?? []);
 			let firstId = null;
 			this.#menu.getAllItems().forEach(function (itemElement) {
 				if (firstId === null) {
 					const id = itemElement.dataset.id;
 					const item = this.#items[id];
-					if (item && item.supportsLayout()) {
+					if (item && item.supportsLayout() && !excludedIds.has(id)) {
 						firstId = id;
 					}
 				}
@@ -5549,5 +6223,5 @@ this.BX.Crm = this.BX.Crm || {};
 	exports.Item = Item;
 	exports.MenuBar = MenuBar;
 
-})(this.BX.Crm.Timeline = this.BX.Crm.Timeline || {}, BX, BX.Event, BX.UI.Notification, BX.Vue3, BX.Crm.Integration.UI, BX.Crm, BX.UI.Tour, BX.UI.Analytics, BX, BX.Crm, BX.Crm.Integration.Analytics, BX.Crm.MessageSender, BX, BX.Main, BX.UI, BX.UI.EntitySelector, BX.UI.System, window, window, window, BX.UI.IconSet, BX.Calendar.Sharing, BX.Calendar.Sharing, BX.Crm.Activity, window, BX.Crm.Timeline, BX.Crm);
+})(this.BX.Crm.Timeline = this.BX.Crm.Timeline || {}, BX, BX.Crm, BX.Event, BX.UI.Notification, BX.UI, BX.UI.Uploader, BX.UI.IconSet, BX.UI.System.Chip, BX.Main, BX.UI.System, BX.Vue3, BX, BX.Crm, BX.Crm.Integration.Analytics, BX.Crm.MessageSender, BX, BX.UI.Analytics, BX.UI.EntitySelector, BX.UI.System, window, window, window, BX.UI.Tour, BX.Calendar.Sharing, BX.Calendar.Sharing, BX.Crm.Activity, window, BX.Crm.Timeline, BX.Crm);
 //# sourceMappingURL=toolbar.bundle.js.map

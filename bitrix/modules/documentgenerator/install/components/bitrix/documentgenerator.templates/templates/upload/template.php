@@ -24,6 +24,7 @@ $this->IncludeLangFile();
 $extensions = [
 	'core',
 	'ui.design-tokens',
+	'ui.design-tokens.air',
 	'sidepanel',
 	'uploader',
 	'popup',
@@ -31,7 +32,10 @@ $extensions = [
 	'documentpreview',
 	'ui.buttons',
 	'ui.buttons.icons',
+	'ui.dialogs.messagebox',
 	'ui.entity-selector',
+	'ui.icon-set.outline',
+	'ui.system.checkbox',
 ];
 if (!empty($arResult['TITLE_PATTERN_ENABLED']))
 {
@@ -50,27 +54,48 @@ if (Loader::includeModule('ui'))
 	);
 }
 
-?>
-<div class='docs-template-load-wrap docs-template-load-wrap-slider'><?php
+$wrapClassList = [
+	'docs-template-load-wrap',
+	'docs-template-load-wrap-slider',
+	'--ui-context-content-light',
+	'ui-icon-set__scope',
+];
+if (isset($arResult['TEMPLATE']['ID']))
+{
+	$wrapClassList[] = '--edit-mode';
+}
 
-	if (isset($arResult['TEMPLATE']['ID']))
-	{
-		?><style>
-			.docs-template-load-crm,
-			.docs-template-load-buttons,
-			.docs-template-load-user,
-			.docs-template-load-numerator,
-			.docs-template-load-result,
-			.docs-template__template-user-control {
-				display: block;
-			}
+$checkboxes = [
+	[
+		'containerId' => 'add-template-active-checkbox',
+		'checked' => ($arResult['TEMPLATE']['ACTIVE'] ?? null) !== 'N',
+		'attributes' => ['id' => 'add-template-active-input', 'name' => 'ACTIVE', 'value' => 'Y'],
+	],
+	[
+		'containerId' => 'add-template-stamps-checkbox',
+		'checked' => ($arResult['TEMPLATE']['WITH_STAMPS'] ?? null) !== 'N',
+		'attributes' => ['id' => 'add-template-stamps-input', 'name' => 'WITH_STAMPS', 'value' => 'Y'],
+	],
+];
 
-			.docs-template-load-drag {
-				display: none;
-			}
-		</style><?php
-	}
+// script.js binds to the wrapper id and shows or hides it, so the button lives inside a block node.
+$renderActionButton = static function (string $id, string $wrapClass, ?string $text, ?string $testId = null): void {
 	?>
+	<div class="<?= $wrapClass ?>" id="<?= $id ?>">
+		<button
+			type="button"
+			class="ui-btn --air ui-btn-sm ui-btn-no-caps --style-plain-accent"<?php
+			if ($testId !== null)
+			{
+				?> data-testid="<?= $testId ?>"<?php
+			}
+		?>><span class="ui-btn-text"><?= $text ?></span></button>
+	</div>
+	<?php
+};
+
+?>
+<div class="<?= implode(' ', $wrapClassList) ?>">
 	<div class="docs-template-error-message" id="upload-template-error-message"<?php
 
 	if (!empty($arResult['ERROR']))
@@ -97,7 +122,7 @@ if (Loader::includeModule('ui'))
 							'DOCGEN_TEMPLATE_ADD_SUCCESS'
 						); ?></div>
 				</div>
-				<div style="position: relative;">
+				<div class="docs-template-load-drag-zone-wrap">
 					<div class="docs-template-load-drag-zone" id="upload-template-dragndrop-zone">
 						<div class="docs-template-load-drag-inner">
 							<span class="docs-template-load-drag-text"><?= Loc::getMessage(
@@ -113,39 +138,39 @@ if (Loader::includeModule('ui'))
 						); ?></span>
 				</div>
 			</div>
-			<div class="docs-template-load-result" id="upload-template-file-block">
+			<div class="docs-template-load-result" id="upload-template-file-block" data-testid="documentgenerator-template-file-card">
 				<div class="docs-template-load-result-inner">
 					<div class="docs-template-load-result-preview">
-						<div class="docs-template-load-result-img"></div>
-						<span class="docs-template-load-result-name" id="upload-template-file-name"><?= $arResult['TEMPLATE']['fileName']
+						<span class="docs-template-load-result-img"></span>
+						<span class="docs-template-load-result-name" id="upload-template-file-name" data-testid="documentgenerator-template-file-name"><?= $arResult['TEMPLATE']['fileName']
 								? htmlspecialcharsbx($arResult['TEMPLATE']['fileName']) : ''; ?></span>
 					</div>
 					<div class="docs-template-load-result-size" id="upload-template-file-size"><?= $arResult['TEMPLATE']['fileSize']
-							? CFile::FormatSize($arResult['TEMPLATE']['fileSize']) : '' ?></div><?php
-					if (!empty($arResult['params']['defaultCode']))
-					{
-						?>
-						<div class="docs-template-load-result-default">
-						<span class="docs-template-load-result-default-text" id="upload-template-reinstall"><?= Loc::getMessage(
-								'DOCGEN_TEMPLATE_ADD_REINSTALL'
-							); ?></span>
-						</div><?php
-					}
-					if (isset($arResult['TEMPLATE']['FILE_ID']) && $arResult['TEMPLATE']['FILE_ID'] > 0)
-					{
-						?>
-						<div class="docs-template-download-file">
-						<span class="docs-template-load-result-default-text" id="upload-template-download-file"><?= Loc::getMessage(
-								'DOCGEN_TEMPLATE_ADD_DOWNLOAD'
-							); ?></span>
-						</div><?php
-					}
-					?>
-					<div class="docs-template-download-file" id="upload-template-delete-file">
-						<span class="docs-template-load-result-default-text"><?= Loc::getMessage(
-								'DOCGEN_TEMPLATE_ADD_UPLOAD_NEW'
-							); ?></span>
-					</div>
+							? CFile::FormatSize($arResult['TEMPLATE']['fileSize']) : '' ?></div>
+					<div class="docs-template-load-result-actions"><?php
+						if (!empty($arResult['params']['defaultCode']))
+						{
+							$renderActionButton(
+								'upload-template-reinstall',
+								'docs-template-load-result-action',
+								Loc::getMessage('DOCGEN_TEMPLATE_ADD_REINSTALL'),
+							);
+						}
+						if (isset($arResult['TEMPLATE']['FILE_ID']) && $arResult['TEMPLATE']['FILE_ID'] > 0)
+						{
+							$renderActionButton(
+								'upload-template-download-file',
+								'docs-template-load-result-action',
+								Loc::getMessage('DOCGEN_TEMPLATE_ADD_DOWNLOAD'),
+							);
+						}
+						$renderActionButton(
+							'upload-template-delete-file',
+							'docs-template-load-result-action',
+							Loc::getMessage('DOCGEN_TEMPLATE_ADD_UPLOAD_NEW'),
+							'documentgenerator-template-file-upload-new-btn',
+						);
+					?></div>
 				</div>
 			</div>
 			<div class="docs-template-load-crm" id="add-template-name-block">
@@ -156,24 +181,20 @@ if (Loader::includeModule('ui'))
 							); ?></label>
 						<input class="docs-template-load-input" name="NAME" value="<?= htmlspecialcharsbx(
 							$arResult['TEMPLATE']['NAME']
-						); ?>" id="add-template-name-input"/>
+						); ?>" id="add-template-name-input" data-testid="documentgenerator-template-name-input"/>
 					</div>
 				</div>
 			</div>
 			<div class="docs-template-load-crm" id="add-template-active-block">
 				<div class="docs-template-load-block-wrap">
 					<div class="docs-template-load-check-container">
-						<input class="docs-template-load-input" type="checkbox" name="ACTIVE" value="Y" id="add-template-active-input" <?=
-							$arResult['TEMPLATE']['ACTIVE'] !== 'N' ? ' checked' : ''
-						?>>
+						<span class="docs-template-load-checkbox" id="add-template-active-checkbox"></span>
 						<label class="docs-template-load-title" for="add-template-active-input"><?= Loc::getMessage(
 								'DOCGEN_TEMPLATE_ADD_ACTIVE'
 							); ?></label>
 					</div>
 					<div class="docs-template-load-check-container">
-						<input class="docs-template-load-input" type="checkbox" name="WITH_STAMPS" value="Y" id="add-template-stamps-input" <?=
-							$arResult['TEMPLATE']['WITH_STAMPS'] !== 'N' ? ' checked' : ''
-						?>>
+						<span class="docs-template-load-checkbox" id="add-template-stamps-checkbox"></span>
 						<label class="docs-template-load-title" for="add-template-stamps-input"><?= Loc::getMessage(
 								'DOCGEN_TEMPLATE_ADD_WITH_STAMPS'
 							); ?></label>
@@ -209,7 +230,7 @@ if (Loader::includeModule('ui'))
 								'DOCGEN_TEMPLATE_ADD_MAIN_PROVIDER'
 							); ?></span>
 					</div>
-					<div class="docs-template-load-block-section" id="container-add-template-providers">
+					<div class="docs-template-load-block-section" id="container-add-template-providers" data-testid="documentgenerator-template-providers">
 						<span class="docs-template-load-block-arrow" id="container-add-template-providers-show">
 							<span class="docs-template-load-block-arrow-icon"></span>
 						</span>
@@ -307,17 +328,19 @@ if (Loader::includeModule('ui'))
 								<?php
 							} ?>
 						</select>
-						<div class="docs-template-load-num-btn-block">
-							<div
-								class="docs-template-load-num-btn<?= !is_numeric($arResult['TEMPLATE']['REGION']) ? ' template-edit-hidden' : ''; ?>"
-								id="docs-template-region-edit-btn"
-							><?= Loc::getMessage(
-									'DOCGEN_TEMPLATE_ADD_TEMPLATE_NUMERATOR_EDIT'
-								); ?></div>
-							<div class="docs-template-load-num-btn" id="docs-template-region-create-btn"><?= Loc::getMessage(
-									'DOCGEN_TEMPLATE_ADD_TEMPLATE_NUMERATOR_CREATE'
-								); ?></div>
-						</div>
+						<div class="docs-template-load-num-btn-block"><?php
+							$renderActionButton(
+								'docs-template-region-edit-btn',
+								'docs-template-load-num-btn'
+									. (!is_numeric($arResult['TEMPLATE']['REGION']) ? ' template-edit-hidden' : ''),
+								Loc::getMessage('DOCGEN_TEMPLATE_ADD_TEMPLATE_NUMERATOR_EDIT'),
+							);
+							$renderActionButton(
+								'docs-template-region-create-btn',
+								'docs-template-load-num-btn',
+								Loc::getMessage('DOCGEN_TEMPLATE_ADD_TEMPLATE_NUMERATOR_CREATE'),
+							);
+						?></div>
 					</div>
 				</div>
 			</div>
@@ -368,14 +391,18 @@ if (Loader::includeModule('ui'))
 							<?php
 							endforeach; ?>
 						</select>
-						<div class="docs-template-load-num-btn-block">
-							<div class="docs-template-load-num-btn" id="docs-template-numerator-edit-btn"><?= Loc::getMessage(
-									'DOCGEN_TEMPLATE_ADD_TEMPLATE_NUMERATOR_EDIT'
-								); ?></div>
-							<div class="docs-template-load-num-btn" id="docs-template-numerator-create-btn"><?= Loc::getMessage(
-									'DOCGEN_TEMPLATE_ADD_TEMPLATE_NUMERATOR_CREATE'
-								); ?></div>
-						</div>
+						<div class="docs-template-load-num-btn-block"><?php
+							$renderActionButton(
+								'docs-template-numerator-edit-btn',
+								'docs-template-load-num-btn',
+								Loc::getMessage('DOCGEN_TEMPLATE_ADD_TEMPLATE_NUMERATOR_EDIT'),
+							);
+							$renderActionButton(
+								'docs-template-numerator-create-btn',
+								'docs-template-load-num-btn',
+								Loc::getMessage('DOCGEN_TEMPLATE_ADD_TEMPLATE_NUMERATOR_CREATE'),
+							);
+						?></div>
 					</div>
 				</div>
 			</div>
@@ -392,14 +419,20 @@ if (Loader::includeModule('ui'))
 				}
 			?>
 			</div>
-			<div class="docs-template-load-buttons docs-template-load-buttons-slider" id="add-template-buttons-block">
+			<div class="docs-template-load-buttons docs-template-load-buttons-slider" id="add-template-buttons-block" data-testid="documentgenerator-template-footer">
 				<div class="docs-template-load-buttons-inner">
-					<button class="ui-btn ui-btn-md ui-btn-success" id="add-template-save-button"><?= Loc::getMessage(
-							'DOCGEN_TEMPLATE_ADD_SAVE'
-						); ?></button>
-					<button class="ui-btn ui-btn-md ui-btn-link" id="add-template-cancel-button"><?= Loc::getMessage(
-							'DOCGEN_TEMPLATE_ADD_CANCEL'
-						); ?></button>
+					<button
+						type="submit"
+						class="ui-btn --air ui-btn-lg ui-btn-no-caps --style-filled"
+						id="add-template-save-button"
+						data-testid="documentgenerator-template-save-btn"
+					><span class="ui-btn-text"><?= Loc::getMessage('DOCGEN_TEMPLATE_ADD_SAVE') ?></span></button>
+					<button
+						type="button"
+						class="ui-btn --air ui-btn-lg ui-btn-no-caps --style-plain"
+						id="add-template-cancel-button"
+						data-testid="documentgenerator-template-cancel-btn"
+					><span class="ui-btn-text"><?= Loc::getMessage('DOCGEN_TEMPLATE_ADD_CANCEL') ?></span></button>
 				</div>
 			</div>
 		</form>
@@ -427,6 +460,28 @@ if (Loader::includeModule('ui'))
 					Converter::toJson()->process($arResult['REGIONS'])
 				); ?>;
 				BX.message(<?= Json::encode(Loc::loadLanguageFile(__FILE__)) ?>);
+
+				<?= Json::encode($checkboxes) ?>.forEach(function(options)
+				{
+					var container = BX(options.containerId);
+					try
+					{
+						var checkbox = new BX.UI.System.Checkbox.Checkbox({
+							checked: options.checked,
+							attributes: options.attributes,
+						});
+						BX.append(checkbox.render(), container);
+					}
+					catch (error)
+					{
+						// Fallback keeps the form usable when ui.system.checkbox is unavailable.
+						BX.cleanNode(container);
+						BX.append(BX.create('input', {
+							attrs: Object.assign({ type: 'checkbox' }, options.attributes),
+							props: { checked: options.checked },
+						}), container);
+					}
+				});
 			});
 
 			<?php

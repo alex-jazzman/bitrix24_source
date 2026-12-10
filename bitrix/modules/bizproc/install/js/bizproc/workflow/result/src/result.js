@@ -1,10 +1,12 @@
 import { Type, Dom, Tag, Loc, Text } from 'main.core';
+import { Text as TypographyText } from 'ui.system.typography';
 import { WorkflowResultStatus } from 'bizproc.types';
-import type { ResultData } from './types';
+import { type ResultData, type ResultOptions } from './types';
 
 import 'ui.hint';
 
 import './css/style.css';
+import './css/air.css';
 
 export class WorkflowResult
 {
@@ -12,11 +14,13 @@ export class WorkflowResult
 	#status: string;
 	#text: string;
 	#node: ?HTMLElement = null;
+	#useAirDesign: boolean;
 
-	constructor(data: ResultData)
+	constructor(data: ResultData, options: ResultOptions = {})
 	{
 		this.#status = data.status;
 		this.#text = Type.isStringFilled(data.text) ? data.text : '';
+		this.#useAirDesign = options?.useAirDesign === true;
 	}
 
 	render(): HTMLElement
@@ -41,14 +45,21 @@ export class WorkflowResult
 
 		const cleanedResult = this.#replaceNewLine(this.#clearTags(this.#replaceBrTag(result)));
 
-		this.#node = Tag.render`
-			<div class="bp-workflow-result">
-				${this.#isNeedCollapse(cleanedResult) ? this.#renderCollapsedResult(cleanedResult) : null}
-				<span class="bp-workflow-result-full">
-					${result}
-				</span>
-			</div>
-		`;
+		if (this.#useAirDesign)
+		{
+			this.#node = this.#renderAir(result, cleanedResult);
+		}
+		else
+		{
+			this.#node = Tag.render`
+				<div class="bp-workflow-result">
+					${this.#isNeedCollapse(cleanedResult) ? this.#renderCollapsedResult(cleanedResult) : null}
+					<span class="bp-workflow-result-full">
+						${result}
+					</span>
+				</div>
+			`;
+		}
 
 		if (this.#isNoRightResult())
 		{
@@ -99,6 +110,50 @@ export class WorkflowResult
 				</a>
 			</span>
 		`;
+	}
+
+	#renderAir(result: string, cleanedResult: string): HTMLElement
+	{
+		const node = Tag.render`<div class="bp-workflow-result --air"></div>`;
+		if (this.#isNeedCollapse(cleanedResult))
+		{
+			Dom.append(this.#renderAirCollapsedResult(cleanedResult), node);
+		}
+
+		// the result comes as markup: a link to the document, line breaks, the hint of no rights
+		const fullResult = TypographyText.render('', {
+			size: 'sm',
+			wrap: 'break-words',
+			className: 'bp-workflow-result__full',
+		});
+		Dom.append(Tag.render`<span>${result}</span>`, fullResult);
+		Dom.append(fullResult, node);
+
+		return node;
+	}
+
+	#renderAirCollapsedResult(result: string): HTMLElement
+	{
+		const collapsedResult = TypographyText.render(
+			result.slice(0, this.constructor.#LENGTH_LIMIT),
+			{
+				size: 'sm',
+				wrap: 'break-words',
+				className: 'bp-workflow-result__collapsed',
+			},
+		);
+		// the ellipsis is a node of its own, as in the legacy view: the text and its nodes stay the same
+		collapsedResult.append('...');
+		Dom.append(
+			Tag.render`
+				<a href="#" class="bp-workflow-result__more" onclick="${this.#handleExpandResult.bind(this)}">
+					${Text.encode(Loc.getMessage('BP_JS_WF_RESULT_MORE'))}
+				</a>
+			`,
+			collapsedResult,
+		);
+
+		return collapsedResult;
 	}
 
 	#replaceBrTag(text: string): string

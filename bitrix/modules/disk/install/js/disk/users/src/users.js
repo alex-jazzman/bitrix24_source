@@ -67,6 +67,7 @@ export default class Users {
 	items: Map = new Map();
 	options = {};
 	observationReleases: Set<Function> = new Set();
+	lastPageRows: HTMLElement[] = [];
 
 	constructor(data: UserType[], paginationCallback: ?Function, options: {})
 	{
@@ -76,7 +77,8 @@ export default class Users {
 		this.renderFirst();
 
 		this.pagination = new Pagination(paginationCallback);
-		this.pagination.subscribe('onGetPage', this.onGetPage.bind(this));
+		// the emitter wraps the page into an event, and onGetPage() expects the page itself
+		this.pagination.subscribe('onGetPage', (event) => this.onGetPage(event.getData()));
 		this.pagination.subscribe('onEndPage', this.onEndPage.bind(this));
 		repo.push(this);
 	}
@@ -350,12 +352,16 @@ export default class Users {
 				return res;
 			}
 
+			const button = document.createElement('button');
 			const onclick = this.getNextPage.bind(this);
-			res.className = 'disk-active-user-popup-box-pagination-loader';
-			res.innerHTML = Loc.getMessage('JS_DISK_USERS_PAGINATION');
-			res.addEventListener('click', onclick);
-			this.observeOnce(res, onclick);
-			return res;
+			button.type = 'button';
+			button.className = 'disk-active-user-popup-box-pagination-loader';
+			button.dataset.testid = 'disk-active-user-popup-more';
+			button.textContent = Loc.getMessage('JS_DISK_USERS_PAGINATION');
+			button.addEventListener('click', onclick);
+			this.observeOnce(button, onclick);
+
+			return button;
 		});
 	}
 	/**
@@ -372,12 +378,14 @@ export default class Users {
 	 */
 	onGetPage({data})
 	{
+		this.lastPageRows = [];
 		if (Type.isArray(data))
 		{
 			data.forEach((item: UserType) => {
 				const user = this.addItem(item);
-				this.getPopupUsersContainer()
-					.appendChild(this.renderPopupUser(user))
+				const row = this.renderPopupUser(user);
+				this.lastPageRows.push(row);
+				this.getPopupUsersContainer().appendChild(row);
 			});
 		}
 	}
@@ -390,7 +398,32 @@ export default class Users {
 		{
 			this.loader.hide();
 		}
-		this.getPopupUsersEndBlock().style.display = 'none';
+
+		const endBlock = this.getPopupUsersEndBlock();
+		if (endBlock.contains(document.activeElement))
+		{
+			this.focusLastPage();
+		}
+		endBlock.style.display = 'none';
+	}
+	/**
+	 * The "more" button hides itself after the last page, so the focus it holds would fall to the body.
+	 *
+	 * @private
+	 */
+	focusLastPage()
+	{
+		const firstLink = this.lastPageRows.find((row) => row.tagName === 'A');
+		if (firstLink)
+		{
+			firstLink.focus();
+
+			return;
+		}
+
+		const container = this.getPopupUsersContainer();
+		container.setAttribute('tabindex', '-1');
+		container.focus();
 	}
 	/**
 	 * @public

@@ -99,18 +99,21 @@ export const ReplicationSettingsYearRelativeDate = {
 				v-model="weekDayNum"
 				:weekDay
 				:disabled
+				:ariaLabel="loc('TASKS_V2_REPLICATION_WEEK_NUMBER_ARIA')"
 				data-testid="tasks-replication-yearly-week-day-number-select"
 				style="max-width: 9em"
 			/>
 			<WeekDaySelect
 				v-model="weekDay"
 				:disabled
+				:ariaLabel="loc('TASKS_V2_REPLICATION_WEEK_DAY_ARIA')"
 				data-testid="tasks-replication-yearly-week-day-select"
 				style="max-width: 11em"
 			/>
 			<MonthSelect
 				v-model="month"
 				:disabled
+				:ariaLabel="loc('TASKS_V2_REPLICATION_MONTH_ARIA')"
 				data-testid="tasks-replication-yearly-relative-month-select"
 				style="max-width: 11em"
 			/>

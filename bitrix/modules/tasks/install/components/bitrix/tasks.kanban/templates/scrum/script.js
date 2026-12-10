@@ -18,15 +18,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		getMap() {
 			return {
-				itemAdded: this.onStructureChanged.bind(this),
-				itemRemoved: this.onStructureChanged.bind(this),
-				itemMoved: this.onStructureChanged.bind(this),
-				itemPlacementChanged: this.onStructureChanged.bind(this),
 				itemUpdated: this.onItemUpdated.bind(this)
 			};
-		}
-		onStructureChanged(params) {
-			this.emit('structureChanged', params);
 		}
 		onItemUpdated(params) {
 			this.emit('itemUpdated', params);
@@ -106,11 +99,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const context = this.moveContexts.get(taskId);
 			this.moveContexts.delete(taskId);
 			const error = await moveAction();
-			if (error) {
-				if (context) {
-					grid.moveItem(item, context.sourceColumn, context.sourceNextItem);
-				}
-				await this.resyncBoard(grid);
+			if (error && context) {
+				grid.moveItem(item, context.sourceColumn, context.sourceNextItem);
 			}
 		}
 		handleBeforeItemMoved(grid, event, onItemMoved) {
@@ -145,21 +135,59 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return movePromise;
 		}
 		async handleFinishMove(grid, context, onItemMoved) {
-			const taskId = Number(context.item.getId());
+			const heldFocus = context.item.holdsFocus();
+			let moveRequestStarted = false;
+			const onMoveRequestStarted = () => {
+				moveRequestStarted = true;
+			};
+			await this.runTaskCompletionFlow(grid, context.item, (completeWithChecklist = true) => this.moveItem(grid, context, onItemMoved, completeWithChecklist, onMoveRequestStarted), null, {
+				heldFocus,
+				announceRejectedCompletion: true,
+				shouldAnnounceError: () => !moveRequestStarted
+			});
+		}
+
+		/**
+		 * Reads checklist states of several tasks at once so a bulk completion does not pay
+		 * a separate sequential request per task before its first dialog.
+		 */
+		async loadCompletionSnapshots(taskIds) {
+			const snapshots = new Map();
+			try {
+				const {
+					checkListSnapshotService,
+					buildCompletionSnapshot
+				} = await this.loadExtension('tasks.v2.lib.check-list-completion-prompt');
+				const itemsByTaskId = await checkListSnapshotService.getItemsBatch(taskIds);
+				taskIds.forEach(taskId => {
+					snapshots.set(Number(taskId), buildCompletionSnapshot(itemsByTaskId.get(Number(taskId)) ?? []));
+				});
+			} catch (error) {
+				// A failed prefetch is not an error of its own: every task falls back to its own request.
+				return new Map();
+			}
+			return snapshots;
+		}
+		async runTaskCompletionFlow(grid, item, completeAction, snapshot = null, context = {}) {
+			const taskId = Number(item.getId());
+			const heldFocus = context.heldFocus === true;
 			try {
 				const {
 					checkListCompletionPromptRunner,
 					CompletionStates
 				} = await this.loadExtension('tasks.v2.lib.check-list-completion-prompt');
-				const result = await checkListCompletionPromptRunner.runForTask(taskId, {
-					complete: () => this.moveItem(grid, context, onItemMoved, true),
-					completeWithChecklist: () => this.moveItem(grid, context, onItemMoved, true)
-				}, {
+				const actions = {
+					complete: () => completeAction(true),
+					completeWithChecklist: () => completeAction(true),
+					completeAsIs: () => completeAction(false)
+				};
+				const options = {
 					presentation: {
 						returnButtonText: main_core.Loc.getMessage('KANBAN_CHECKLIST_COMPLETE_RETURN_BUTTON')
 					},
-					beforeComplete: () => this.showDod(grid, context.item)
-				});
+					beforeComplete: () => this.showDod(grid, item, heldFocus)
+				};
+				const result = snapshot ? await checkListCompletionPromptRunner.run(snapshot, actions, options) : await checkListCompletionPromptRunner.runForTask(taskId, actions, options);
 				if (result.state === CompletionStates.Returned) {
 					const {
 						TaskCard
@@ -169,14 +197,25 @@ this.BX.Tasks = this.BX.Tasks || {};
 					});
 				} else if (result.state === CompletionStates.Failed) {
 					throw result.error;
+				} else if (context.announceRejectedCompletion === true && result.state === CompletionStates.Cancelled && result.snapshot?.groups?.length > 0) {
+					grid.announceRejectedCompletion(item, heldFocus);
 				}
+				return result;
 			} catch (error) {
+				const normalizedError = normalizeError(error);
 				BX.UI.Notification.Center.notify({
-					content: normalizeError(error).message
+					content: normalizedError.message
 				});
+				if (context.shouldAnnounceError?.() === true) {
+					grid.announce(normalizedError.message, 'assertive');
+				}
+				return {
+					state: 'failed',
+					error: normalizedError
+				};
 			}
 		}
-		async showDod(grid, item) {
+		async showDod(grid, item, heldFocus) {
 			const taskId = Number(item.getId());
 			const itemData = item.getData() ?? {};
 			const parentTaskId = Number(itemData.parentId || grid.getParentTaskId?.() || 0);
@@ -188,14 +227,17 @@ this.BX.Tasks = this.BX.Tasks || {};
 				taskId,
 				parentTaskId,
 				groupId,
-				action: 'complete'
+				action: 'complete',
+				// a keyboard operation hands the card over as the external initiator, a mouse drop
+				// delegates the external return to the board and blocks a second snapshot
+				initiator: heldFocus ? item.getContainer() : null
 			});
 			if (parentTaskId > 0 && (await taskStatus.isParentScrumTask())) {
 				return true;
 			}
 			return taskStatus.showDodConfirmation(taskId);
 		}
-		async moveItem(grid, context, onItemMoved, completeWithChecklist) {
+		async moveItem(grid, context, onItemMoved, completeWithChecklist, onRequestStarted) {
 			const moved = grid.moveItem(context.item, context.targetColumn, context.beforeItem);
 			if (!moved) {
 				return new Error('The Scrum item was not moved');
@@ -204,30 +246,19 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.confirmedFinishMoves.add(taskId);
 			let error = null;
 			try {
-				error = await this.runExistingMove(grid, onItemMoved, completeWithChecklist);
+				error = await this.runExistingMove(grid, onItemMoved, completeWithChecklist, onRequestStarted);
 			} finally {
 				this.confirmedFinishMoves.delete(taskId);
 			}
 			if (error) {
 				grid.moveItem(context.item, context.sourceColumn, context.sourceNextItem);
-				await this.resyncBoard(grid);
 			}
 			return error;
-		}
-		async resyncBoard(grid) {
-			const promises = [];
-			main_core_events.EventEmitter.emit('tasks:kanban:resyncRequest', {
-				grid,
-				groupId: this.groupId,
-				allowStaleChild: true,
-				promises
-			});
-			await Promise.all(promises);
 		}
 
 		// Invariant: patching grid.ajax only works while the base onItemMoved
 		// calls this.ajax('moveTask') synchronously inside the callback.
-		async runExistingMove(grid, callback, completeWithChecklist = false) {
+		async runExistingMove(grid, callback, completeWithChecklist = false, onRequestStarted) {
 			const originalAjax = grid.ajax;
 			let resolveRequest = () => {};
 			let requestStarted = false;
@@ -244,6 +275,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				const request = originalAjax.call(this, action, requestData);
 				if (action === 'moveTask') {
 					requestStarted = true;
+					onRequestStarted?.();
 					Promise.resolve(request).then(response => {
 						const hasErrors = (response?.errors ?? []).length > 0;
 						resolveRequest(hasErrors ? normalizeError(response) : null);
@@ -284,6 +316,19 @@ this.BX.Tasks = this.BX.Tasks || {};
 		ScrumKanbanGrid.prototype.hasExternalMoveRollback = function () {
 			return true;
 		};
+		ScrumKanbanGrid.prototype.loadCompletionSnapshots = function (taskIds) {
+			return finishMoveController.loadCompletionSnapshots(taskIds);
+		};
+		ScrumKanbanGrid.prototype.runTaskCompletionFlow = function (taskId, completeAction, snapshot = null) {
+			const item = this.getItem(taskId);
+			if (!item) {
+				return Promise.resolve({
+					state: 'failed',
+					error: new Error('The Scrum item was not found')
+				});
+			}
+			return finishMoveController.runTaskCompletionFlow(this, item, completeAction, snapshot);
+		};
 		ScrumKanbanGrid.prototype.onItemMoved = function (item, targetColumn, beforeItem) {
 			if (finishMoveController.consumeConfirmedFinishMove(item)) {
 				ParentGrid.prototype.onItemMoved.call(this, item, targetColumn, beforeItem);
@@ -300,7 +345,6 @@ this.BX.Tasks = this.BX.Tasks || {};
 		return new Error(error?.errors?.[0]?.message ?? String(error));
 	}
 
-	const STRUCTURAL_RESYNC_DELAY = 250;
 	class KanbanManager {
 		constructor(params) {
 			this.groupId = parseInt(params.groupId, 10);
@@ -317,7 +361,6 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.boardGeneration = 0;
 			this.resyncPromise = null;
 			this.resyncRequested = false;
-			this.structuralResyncTimer = null;
 			this.parentTasks = params.parentTasks;
 			this.kanbanComponent = new KanbanComponent({
 				filterId: params.filterId,
@@ -332,8 +375,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 				groupId: this.groupId
 			});
 			this.pullItem.subscribe('itemUpdated', this.onItemUpdated.bind(this));
-			this.pullItem.subscribe('structureChanged', this.onStructuralItemChanged.bind(this));
-			main_core_events.EventEmitter.subscribe('BX.Main.Filter:apply', () => this.requestResync());
+			main_core_events.EventEmitter.subscribe('BX.Main.Filter:apply', event => {
+				this.requestResync();
+			});
 			main_core_events.EventEmitter.subscribe('tasks:kanban:resyncRequest', this.onResyncRequest.bind(this));
 			main_core_events.EventEmitter.subscribe('onTasksGroupSelectorChange', this.onChangeSprint.bind(this));
 			main_core_events.EventEmitter.subscribe('tasks-kanban-settings-fields-view', () => this.kanban.showFieldsSelectPopup());
@@ -350,6 +394,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.drawKanbanWithoutGrouping(renderTo, params);
 			this.drawKanbanInGroupingMode(renderTo, params);
 			this.fillNeighborKanbans();
+			this.updateHeaderColumns();
 			this.adjustGroupHeadersWidth();
 			main_core_events.EventEmitter.subscribe(this.kanbanHeader, 'Kanban.Grid:onColumnAddedAsync', () => {
 				this.adjustGroupHeadersWidth();
@@ -404,6 +449,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		drawKanbanWithoutGrouping(renderTo, params) {
 			this.kanban = createScrumKanbanGrid(this.finishMoveController, this.getKanbanParams(renderTo, params));
+			this.bindSelectionCoordination(this.kanban);
 			main_core_events.EventEmitter.subscribe(this.kanban, 'Kanban.Grid:onAddParentTask', baseEvent => {
 				const parentTask = baseEvent.getData();
 				this.createParentTaskKanban(parentTask);
@@ -422,6 +468,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			headerParams.parentTaskName = parentTask.name;
 			headerParams.parentTaskCompleted = parentTask.completed === 'Y';
 			const kanban = createScrumKanbanGrid(this.finishMoveController, this.getKanbanParams(renderTo, headerParams));
+			this.bindSelectionCoordination(kanban);
 			kanban.draw();
 			if (headerParams.parentTaskCompleted && !kanban.hasItemInProgress()) {
 				const container = kanban.getRenderToContainer().closest('.tasks-scrum-parent-task-kanban');
@@ -442,13 +489,37 @@ this.BX.Tasks = this.BX.Tasks || {};
 			});
 			this.kanbanGroupedByParentTasks.set(parentTaskId, kanban);
 		}
+
+		/**
+		 * Grouped sprint draws a separate grid per parent task, and each grid owns its selection and its
+		 * action panel. Without coordination several panels stay visible at once while an action applies
+		 * only to the grid the pressed panel belongs to.
+		 */
+		bindSelectionCoordination(kanban) {
+			main_core_events.EventEmitter.subscribe(kanban, 'Kanban.Item:select', () => {
+				this.keepSelectionInSingleKanban(kanban);
+			});
+		}
+		keepSelectionInSingleKanban(activeKanban) {
+			this.getSelectableKanbans().forEach(kanban => {
+				if (kanban === activeKanban) {
+					return;
+				}
+				if (kanban.getSelectedItems().length > 0) {
+					kanban.clearSelection();
+				}
+				kanban.destroyActionPanel();
+			});
+		}
+		getSelectableKanbans() {
+			return [this.kanban, ...this.kanbanGroupedByParentTasks.values()].filter(Boolean);
+		}
 		fillNeighborKanbans() {
 			this.addNeighborKanban(this.kanbanHeader);
 			this.addNeighborKanban(this.kanban);
 			this.kanbanGroupedByParentTasks.forEach(parentTaskKanban => {
 				this.addNeighborKanban(parentTaskKanban);
 			});
-			this.updateHeaderColumns();
 		}
 		cleanNeighborKanbans() {
 			this.kanbanHeader.cleanNeighborGrids();
@@ -473,6 +544,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return {
 				isGroupingMode: true,
 				gridHeader: params.kanbanHeader,
+				multiSelect: this.isActiveSprint && params.bulkActions.enabled === true,
 				parentTaskId: params.parentTaskId ? params.parentTaskId : 0,
 				parentTaskName: params.parentTaskName ? params.parentTaskName : '',
 				parentTaskCompleted: params.parentTaskCompleted ? params.parentTaskCompleted : false,
@@ -493,6 +565,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				data: {
 					kanbanType: 'K',
 					ajaxHandlerPath: this.ajaxComponentPath,
+					bulkActions: params.bulkActions,
 					pathToTask: params.pathToTask,
 					pathToTaskCreate: params.pathToTaskCreate,
 					pathToUser: params.pathToUser,
@@ -519,6 +592,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 					COLUMN_TITLE_PLACEHOLDER: main_core.Loc.getMessage('KANBAN_COLUMN_TITLE_PLACEHOLDER')
 				},
 				ownerId: params.ownerId,
+				currentUserId: params.currentUserId,
 				groupId: params.groupId,
 				isSprintView: 'Y'
 			};
@@ -549,8 +623,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return resyncPromise;
 		}
 		requestResync() {
+			this.boardGeneration += 1;
 			if (!this.resyncPromise) {
-				this.boardGeneration += 1;
 				const runResync = () => {
 					this.resyncRequested = false;
 					return Promise.resolve(this.onApplyFilter()).catch(() => false).then(result => this.resyncRequested ? runResync() : result);
@@ -567,16 +641,18 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}
 			return this.resyncPromise;
 		}
+		getAppliedPresetId() {
+			const filter = BX.Main?.filterManager?.getById(this.filterId);
+			const presetId = filter?.getPreset?.()?.getCurrentPresetId();
+			return main_core.Type.isStringFilled(presetId) ? presetId : null;
+		}
 		onApplyFilter(filterId, values, filterInstance, promise, params) {
-			const kanban = this.kanban;
-			const kanbanHeader = this.kanbanHeader;
-			const groupId = this.groupId;
-			const sprintId = kanban.getData().params.SPRINT_ID;
-			const generation = ++this.boardGeneration;
-			return kanban.ajax('applyFilter', {}).then(response => {
-				if (this.boardGeneration !== generation || this.groupId !== groupId || this.kanban !== kanban || this.kanbanHeader !== kanbanHeader || kanban.getData().params.SPRINT_ID !== sprintId) {
-					return false;
-				}
+			this.boardGeneration += 1;
+			const presetId = this.getAppliedPresetId();
+			const requestData = presetId === null ? {} : {
+				presetId
+			};
+			return this.kanban.ajax('applyFilter', requestData).then(response => {
 				const data = response.data;
 				this.fadeOutKanbans();
 				if (this.kanban.differentColumnCount(data)) {
@@ -599,19 +675,12 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}, () => false);
 		}
 		onChangeSprint(baseEvent) {
-			const generation = ++this.boardGeneration;
+			this.boardGeneration += 1;
 			const [currentGroup] = baseEvent.getCompatData();
-			const kanban = this.kanban;
-			const kanbanHeader = this.kanbanHeader;
-			const groupId = this.groupId;
-			const sprintId = currentGroup.sprintId;
-			const gridData = kanban.getData();
-			gridData.params.SPRINT_ID = sprintId;
-			kanban.setData(gridData);
-			kanban.ajax('changeSprint', {}).then(response => {
-				if (this.boardGeneration !== generation || this.groupId !== groupId || this.kanban !== kanban || this.kanbanHeader !== kanbanHeader || kanban.getData().params.SPRINT_ID !== sprintId) {
-					return;
-				}
+			const gridData = this.kanban.getData();
+			gridData.params.SPRINT_ID = currentGroup.sprintId;
+			this.kanban.setData(gridData);
+			this.kanban.ajax('changeSprint', {}).then(response => {
 				const data = response.data;
 				this.cleanNeighborKanbans();
 				this.kanbanHeader.getColumns().forEach(column => this.kanbanHeader.removeColumn(column));
@@ -628,104 +697,52 @@ this.BX.Tasks = this.BX.Tasks || {};
 				this.adjustGroupHeadersWidth();
 			}, error => {});
 		}
-		onStructuralItemChanged(baseEvent) {
-			const data = baseEvent.getData();
-			if (Number(data.groupId) !== this.groupId || !this.sprintSelected || !this.kanban) {
-				return;
-			}
-			const kanban = this.kanban;
-			const sprintId = kanban.getData().params.SPRINT_ID;
-			if (Array.isArray(data.entityIds) && !data.entityIds.includes(Number(sprintId))) {
-				return;
-			}
-			if (Number.isInteger(data.sprintId) && data.sprintId >= 0 && data.sprintId !== Number(sprintId)) {
-				return;
-			}
-			this.scheduleStructuralResync();
-		}
-		scheduleStructuralResync() {
-			const kanban = this.kanban;
-			const groupId = this.groupId;
-			const sprintId = kanban.getData().params.SPRINT_ID;
-			const pending = this.structuralResyncTimer;
-			if (pending) {
-				if (pending.kanban === kanban && pending.groupId === groupId && pending.sprintId === sprintId) {
-					return;
-				}
-				clearTimeout(pending.id);
-			}
-			const timer = {
-				kanban,
-				groupId,
-				sprintId,
-				id: null
-			};
-			timer.id = setTimeout(() => {
-				if (this.structuralResyncTimer !== timer) {
-					return;
-				}
-				this.structuralResyncTimer = null;
-				if (this.groupId !== groupId || this.kanban !== kanban || kanban.getData().params.SPRINT_ID !== sprintId) {
-					return;
-				}
-				void this.requestResync();
-			}, STRUCTURAL_RESYNC_DELAY);
-			this.structuralResyncTimer = timer;
-		}
 		onItemUpdated(baseEvent) {
 			const data = baseEvent.getData();
 			if (this.groupId !== data.groupId) {
 				return;
 			}
 			const taskId = data.sourceId;
-			const isParentTask = this.kanbanGroupedByParentTasks.has(Number(taskId));
-			const isTopLevelTask = this.kanban.hasItem(taskId);
-			const childKanbans = [];
-			if (!isParentTask && !isTopLevelTask) {
-				this.kanbanGroupedByParentTasks.forEach(parentTaskKanban => {
-					if (parentTaskKanban.hasItem(taskId)) {
-						childKanbans.push(parentTaskKanban);
-					}
-				});
+			const updates = [];
+			if (this.kanbanGroupedByParentTasks.has(Number(taskId))) {
+				updates.push(this.refreshParentTaskHeader(Number(taskId)));
 			}
-			const isVisible = isParentTask || isTopLevelTask || childKanbans.length > 0;
-			if (Number.isInteger(data.sprintId) && data.sprintId >= 0) {
-				const isInSelectedSprint = data.sprintId === Number(this.kanban.getData().params.SPRINT_ID);
-				if (isVisible !== isInSelectedSprint) {
-					this.scheduleStructuralResync();
-					return;
-				}
-				if (!isVisible) {
-					return;
-				}
-			}
-			if (isParentTask) {
-				return this.refreshParentTaskHeader(Number(taskId));
-			}
-			if (isTopLevelTask) {
-				this.kanban.refreshTask(taskId).then(response => {
+			if (this.kanban.hasItem(taskId)) {
+				updates.push(this.kanban.refreshTask(taskId).then(response => {
 					if (response && main_core.Type.isArray(response.data) && response.data.length === 0 && response.errors.length === 0) {
 						this.requestResync();
 					}
-				});
+				}));
 			} else {
-				childKanbans.forEach(parentTaskKanban => parentTaskKanban.refreshTask(taskId));
+				this.kanbanGroupedByParentTasks.forEach(parentTaskKanban => {
+					if (parentTaskKanban.hasItem(taskId)) {
+						updates.push(parentTaskKanban.refreshTask(taskId));
+					}
+				});
 			}
+			return Promise.allSettled(updates);
 		}
 		async refreshParentTaskHeader(parentTaskId) {
-			if (this.resyncPromise) {
-				return this.requestResync();
-			}
 			const kanban = this.kanban;
-			const parentTaskKanban = this.kanbanGroupedByParentTasks.get(parentTaskId);
-			const boardGeneration = this.boardGeneration;
 			const groupId = this.groupId;
 			const sprintId = kanban.getData().params.SPRINT_ID;
 			const requestId = (this.parentHeaderRequestIds.get(parentTaskId) ?? 0) + 1;
 			this.parentHeaderRequestIds.set(parentTaskId, requestId);
+			if (this.resyncPromise) {
+				try {
+					await this.resyncPromise;
+				} catch (error) {
+					return false;
+				}
+			}
+			if (this.groupId !== groupId || this.kanban !== kanban || kanban.getData().params.SPRINT_ID !== sprintId || this.parentHeaderRequestIds.get(parentTaskId) !== requestId || !this.kanbanGroupedByParentTasks.has(parentTaskId)) {
+				return false;
+			}
+			const parentTaskKanban = this.kanbanGroupedByParentTasks.get(parentTaskId);
+			const boardGeneration = this.boardGeneration;
 			let response;
 			try {
-				response = await kanban.ajax('newTask', {
+				response = await kanban.ajax('parentTaskHeader', {
 					taskId: parentTaskId
 				});
 			} catch (error) {
@@ -735,27 +752,26 @@ this.BX.Tasks = this.BX.Tasks || {};
 				return false;
 			}
 			const parentTask = response?.data;
-			const taskData = parentTask?.data;
 			const cachedParentTask = this.parentTasks[parentTaskId];
 			const container = parentTaskKanban.getInnerContainer()?.closest('.tasks-scrum-parent-task-kanban');
 			const nameNode = container?.querySelector('.tasks-scrum-kanban-group-header-name a');
 			const storyPointsNode = container?.querySelector('.tasks-scrum-kanban-group-header-story-points');
-			if (Array.isArray(parentTask) || Number(parentTask?.id) !== parentTaskId || Number(taskData?.id) !== parentTaskId || Number(taskData?.groupId) !== groupId || Number(taskData?.parentId ?? 0) !== 0 || parentTask?.isVisibilitySubtasks !== 'Y' || typeof taskData?.name !== 'string' || !cachedParentTask || !nameNode || !storyPointsNode) {
+			if (Array.isArray(parentTask) || Number(parentTask?.id) !== parentTaskId || parentTask?.isVisibilitySubtasks !== 'Y' || typeof parentTask?.name !== 'string' || !Object.hasOwn(parentTask, 'storyPoints') || !Object.hasOwn(parentTask, 'completed') || !cachedParentTask || !nameNode || !storyPointsNode) {
 				return this.requestResync();
 			}
-			const completed = taskData.completed === true || taskData.completed === 'Y';
-			const storyPoints = taskData.storyPoints ?? '';
-			nameNode.textContent = taskData.name;
+			const completed = parentTask.completed === true || parentTask.completed === 'Y';
+			const storyPoints = parentTask.storyPoints ?? '';
+			nameNode.textContent = parentTask.name;
 			storyPointsNode.textContent = storyPoints;
 			if (completed) {
 				this.setTextDecorationToParentTaskName(container);
 			} else {
 				this.unsetTextDecorationToParentTaskName(container);
 			}
-			cachedParentTask.name = taskData.name;
+			cachedParentTask.name = parentTask.name;
 			cachedParentTask.storyPoints = storyPoints;
 			cachedParentTask.completed = completed ? 'Y' : 'N';
-			parentTaskKanban.parentTaskName = taskData.name;
+			parentTaskKanban.parentTaskName = parentTask.name;
 			parentTaskKanban.parentTaskCompleted = completed;
 			return true;
 		}
@@ -826,8 +842,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.hideElement(container);
 		}
 		removeParentTaskKanban(kanban) {
-			kanban.deactivateFocusZone();
-			main_core.Dom.remove(kanban.getInnerContainer().closest('.tasks-scrum-parent-task-kanban'));
+			const container = kanban.getInnerContainer().closest('.tasks-scrum-parent-task-kanban');
+			kanban.destroy();
+			main_core.Dom.remove(container);
 		}
 		fadeOutKanbans() {
 			this.kanban.fadeOut();

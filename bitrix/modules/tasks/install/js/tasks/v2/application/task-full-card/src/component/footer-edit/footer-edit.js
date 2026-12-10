@@ -106,7 +106,15 @@ export const FooterEdit = {
 		},
 		isCreator(): boolean
 		{
-			return this.currentUserId === this.task.creatorId;
+			const creatorId = this.task.creator?.id;
+
+			return (
+				creatorId !== null
+				&& creatorId !== undefined
+				&& this.currentUserId !== null
+				&& this.currentUserId !== undefined
+				&& this.currentUserId === creatorId
+			);
 		},
 		primaryButton(): ButtonOptions | null
 		{

@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, ui_designTokens_air, main_core, main_core_events, ui_designTokens, ui_fonts_opensans, clipboard, ui_switcher, ui_layoutForm, main_date, ui_buttons, main_popup) {
+(function (exports, ui_designTokens_air, main_core, main_core_events, ui_notification, ui_designTokens, ui_fonts_opensans, clipboard, ui_switcher, ui_layoutForm, main_date, ui_buttons, main_popup) {
 	'use strict';
 
 	class Backend {
@@ -160,6 +160,8 @@ this.BX = this.BX || {};
 		cache = new main_core.Cache.MemoryCache();
 		data = {};
 		options = {};
+		// the answer of an older click must not overwrite what a newer one has shown
+		toggleRequestId = 0;
 		constructor(objectId, data, options) {
 			this.options = main_core.Type.isPlainObject(options) ? options : {};
 			this.bindEvents();
@@ -350,6 +352,8 @@ this.BX = this.BX || {};
 			target
 		}) {
 			this.syncSwitcherState();
+			this.toggleRequestId += 1;
+			const requestId = this.toggleRequestId;
 			if (target.isChecked()) {
 				this.showLoader();
 				void this.getBackend().generateExternalLink(this.objectId).then(({
@@ -357,12 +361,64 @@ this.BX = this.BX || {};
 						externalLink
 					}
 				}) => {
+					if (requestId !== this.toggleRequestId) {
+						return;
+					}
 					this.setData(externalLink);
 					this.hideLoader();
+				}).catch(response => {
+					if (requestId !== this.toggleRequestId) {
+						return;
+					}
+					if (this.isRefusal(response)) {
+						// the server refused the link (rights, tariff, portal option): the switcher returns to off
+						this.hideLoader();
+						this.setData(null, false);
+						this.notifyError(response);
+						return;
+					}
+
+					// the answer is lost, the link may exist: the state is read from the server again
+					this.rereadAfterLostAnswer(requestId);
 				});
 			} else {
 				this.getBackend().disableExternalLink(this.objectId);
+				this.hideLoader();
 				this.setData(null);
+			}
+		}
+		rereadAfterLostAnswer(requestId) {
+			void this.getBackend().getExternalLink(this.objectId).then(({
+				data
+			}) => {
+				if (requestId !== this.toggleRequestId) {
+					return;
+				}
+				this.setData(data?.externalLink ?? null);
+				this.hideLoader();
+			}).catch(() => {
+				if (requestId !== this.toggleRequestId) {
+					return;
+				}
+
+				// the link may exist or not: the last known state is shown and the user is told it is unverified
+				this.hideLoader();
+				this.adjustData();
+				ui_notification.Center.notify({
+					content: main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_STATE_UNKNOWN')
+				});
+			});
+		}
+		isRefusal(response) {
+			const errors = response?.errors;
+			return main_core.Type.isArrayFilled(errors) && !errors.some(error => error?.code === 'NETWORK_ERROR');
+		}
+		notifyError(response) {
+			const message = response?.errors?.[0]?.message;
+			if (main_core.Type.isStringFilled(message)) {
+				ui_notification.Center.notify({
+					content: main_core.Text.encode(message)
+				});
 			}
 		}
 		showChecked() {
@@ -392,48 +448,54 @@ this.BX = this.BX || {};
 		}
 	}
 
+	const FOCUSABLE_SELECTOR = 'input, select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])';
 	class InputExtended extends Input {
-		constructor(objectId, data) {
-			super(objectId, data);
+		constructor(objectId, data, options) {
+			// the switcher is named by the title of the window, and the base class reads the option
+			// while it builds the switcher — long before the window exists. Hence the id of the window
+			// belongs to the control and stays the same across every reopening of the window
+			const popupId = `disk-external-link-${main_core.Text.getRandom().toLowerCase()}`;
+			super(objectId, data, {
+				...options,
+				// the window is opened by showPopup(), which builds the control without options, so the
+				// names of its nodes are the ones the control gives them itself
+				testId: {
+					container: 'disk-external-link-settings',
+					switcher: 'disk-external-link-settings-switcher',
+					link: 'disk-external-link-settings-link',
+					copy: 'disk-external-link-settings-copy',
+					...options?.testId
+				},
+				switcherLabelId: `popup-window-titlebar-text-${popupId}`
+			});
+			this.popupId = popupId;
 		}
 		adjustData() {
-			if (this.data.id === null) {
-				this.getSwitcher().check(false, false);
-				this.showUnchecked();
-				if (this.cache.get('popup')) {
-					this.cache.get('popup').getPopupContainer().setAttribute('externalLinkIsSet', 'N');
-				}
-			} else {
-				this.getSwitcher().check(true, false);
-				this.showChecked();
-				this.getLinkContainer().innerHTML = main_core.Text.encode(this.data.link);
-				this.getLinkContainer().href = main_core.Text.encode(this.data.link);
-				this.getPasswordContainer().innerHTML = this.data.hasPassword ? main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_WITH_PASSWORD') : main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_WITHOUT_PASSWORD');
-				this.getDeathTimeContainer().innerHTML = this.data.hasDeathTime ? main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_BEFORE').replace('#deathTime#', BX.Main.Date.format(BX.Main.Date.convertBitrixFormat(main_core.Loc.getMessage('FORMAT_DATETIME').replace(':SS', '')), new Date(this.data.deathTimeTimestamp * 1000))) : main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_FOREVER');
-				if (this.data.availableEdit === true) {
-					this.getRightsContainer().innerHTML = ', ' + (this.data.canEditDocument ? main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_RIGHTS_CAN_EDIT') : main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_RIGHTS_CAN_READ'));
-					this.getRightsContainer().style.display = '';
-				} else {
-					this.getRightsContainer().style.display = 'none';
-				}
-				if (this.cache.get('popup')) {
-					this.cache.get('popup').getPopupContainer().setAttribute('externalLinkIsSet', 'Y');
-				}
-				if (this.data.isBoard) {
-					this.getCanEditTextContainer().innerHTML = main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_ALLOW_EDITING_BOARD');
-				}
+			// the base method is the one that keeps aria-checked of the switch with the data;
+			// the window only adds the state of its own on top
+			super.adjustData();
+			if (this.data.id !== null && this.data.isBoard) {
+				this.getCanEditTextContainer().innerHTML = main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_ALLOW_EDITING_BOARD');
+			}
+			if (this.cache.get('popup')) {
+				this.cache.get('popup').getPopupContainer().setAttribute('externalLinkIsSet', this.data.id === null ? 'N' : 'Y');
 			}
 		}
 		getContainer() {
 			return this.cache.remember('main', () => {
-				const copyButton = main_core.Tag.render`<div class="disk-control-external-link-link-icon"></div>`;
+				const copyButton = main_core.Tag.render`<button type="button" class="disk-control-external-link-link-icon" aria-label="${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_COPY')}"></button>`;
+				setTestId(copyButton, this.options.testId?.copy);
 				BX.clipboard.bindCopyClick(copyButton, {
 					text: () => {
 						return this.data.link;
+					},
+					// the confirmation balloon hides itself in a moment: it must not pull the focus off the button
+					popup: {
+						focusTrap: false
 					}
 				});
 				this.showSettings = this.showSettings.bind(this);
-				return main_core.Tag.render`
+				const container = main_core.Tag.render`
 				<div class="disk-control-external-link-block${this.data.id !== null ? ' disk-control-external-link-block--active' : ''} disk-control-external-link-block--tunable">
 					<div class="disk-control-external-link">
 						<div class="disk-control-external-link-btn">
@@ -444,19 +506,21 @@ this.BX = this.BX || {};
 								${this.getLinkContainer()}
 								${copyButton}
 							</div>
-							<div class="disk-control-external-link-subtitle" onclick="${this.showSettings}">${this.getDeathTimeContainer()}<span>, </span>${this.getPasswordContainer()}${this.getRightsContainer()}</div>
+							<div class="disk-control-external-link-subtitle">${this.getDeathTimeContainer()}${this.getPasswordSeparator()}${this.getPasswordContainer()}${this.getRightsSeparator()}${this.getRightsContainer()}</div>
 							<div class="disk-control-external-link-text">${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_IS_NOT_PUBLISHED')}</div>
 							<div class="disk-control-external-link-skeleton"></div>
 						</div>
-						<div class="disk-public-link-config" onclick="${this.showSettings}"></div>
+						<button type="button" class="disk-public-link-config" data-testid="disk-external-link-settings-tune" aria-label="${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_TUNE_LABEL')}" onclick="${this.showSettings}"></button>
 					</div>
-					<div class="disk-control-external-link-settings">
+					<div class="disk-control-external-link-settings" data-testid="disk-external-link-settings-panel">
 						${this.getDeathTimeSettingsContainer()}
 						${this.getPasswordSettingsContainer()}
 						${this.getEditSettingsContainer()}
 					</div>
 				</div>
 			`;
+				setTestId(container, this.options.testId?.container);
+				return container;
 			});
 		}
 		showSettings() {
@@ -466,6 +530,34 @@ this.BX = this.BX || {};
 			this.cache.set('settingsAreShown', 'Y');
 			if (this.cache.get('popup')) {
 				this.cache.get('popup').getPopupContainer().setAttribute('settingsAreShown', 'Y');
+				// the window is already up, so the panel is unfolded by the gear — and the gear goes
+				// out of the layout under the focus the moment the attribute above is set. The panel
+				// it opened takes the focus over, or it would fall to the body.
+				// The other caller unfolds the settings before the window is built, and there the
+				// focus belongs to the trap of the window: the branch is left alone by that path.
+				this.focusSettingsPanel();
+			}
+		}
+
+		/**
+		 * Puts the focus on the first control the unfolded panel offers.
+		 *
+		 * The entry point is looked for and not named: the halves of the panel replace each other with
+		 * the state of the link, and a control named here would sooner or later be the hidden one — the
+		 * focus would then stay on the gear that has just left the layout and fall to the body.
+		 */
+		focusSettingsPanel() {
+			const panel = this.getContainer().querySelector('.disk-control-external-link-settings');
+			if (!panel) {
+				return;
+			}
+			for (const control of panel.querySelectorAll(FOCUSABLE_SELECTOR)) {
+				// the state of the panel is carried by checkboxes hidden with `display: none`, and the
+				// halves it hides go the same way: offsetParent tells all of them apart from the rest
+				if (!control.disabled && control.offsetParent !== null) {
+					control.focus();
+					return;
+				}
 			}
 		}
 		hideSettings() {
@@ -481,18 +573,18 @@ this.BX = this.BX || {};
 				<input type="checkbox" name="hasDeathTime">
 				<div class="ui-form-row">
 					<label class="ui-ctl ui-ctl-checkbox">
-						<input type="checkbox" class="ui-ctl-element" name="enableDeathTime">
+						<input type="checkbox" class="ui-ctl-element" name="enableDeathTime" data-testid="disk-external-link-settings-deathtime-checkbox">
 						<div class="ui-ctl-label-text">${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_DEATHTIME_LIMIT_CHECKBOX')}</div>
 					</label>
 				</div>
 				<div class="ui-form-row-inline" name="deathTimeIsNotSaved">
 					<div class="ui-form-content">
 						<div class="ui-ctl ui-ctl-textbox ui-ctl-w25 ui-ctl-inline">
-							<input type="number" min="1" name="deathTimeValue" class="ui-ctl-element" value="10" size="4">
+							<input type="number" min="1" name="deathTimeValue" class="ui-ctl-element" value="10" size="4" data-testid="disk-external-link-settings-deathtime-value" aria-label="${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_DEATHTIME_VALUE_LABEL')}">
 						</div>
 						<div class="ui-ctl ui-ctl-after-icon ui-ctl-dropdown ui-ctl-inline ui-ctl-w50">
 							<div class="ui-ctl-after ui-ctl-icon-angle"></div>
-							<select class="ui-ctl-element" name="deathTimeMeasure">
+							<select class="ui-ctl-element" name="deathTimeMeasure" data-testid="disk-external-link-settings-deathtime-measure" aria-label="${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_DEATHTIME_MEASURE_LABEL')}">
 								<option value="60" selected>${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_MINUTES')}</option>
 								<option value="3600">${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_HOURS')}</option>
 								<option value="86400">${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_DAYS')}</option>
@@ -506,8 +598,8 @@ this.BX = this.BX || {};
 					</div>
 					<div class="ui-form-content">
 						<div class="ui-ctl ui-ctl-after-icon ui-ctl-no-border">
-							<div class="ui-ctl-element" name="deathTimeParsed">14.10.2014 16:33</div>
-							<button name="deathTimeButtonUnset" class="ui-ctl-after ui-ctl-icon-clear"></button>
+							<div class="ui-ctl-element" name="deathTimeParsed" data-testid="disk-external-link-settings-deathtime-parsed">14.10.2014 16:33</div>
+							<button type="button" name="deathTimeButtonUnset" class="ui-ctl-after ui-ctl-icon-clear" data-testid="disk-external-link-settings-deathtime-unset" aria-label="${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_DEATHTIME_UNSET_LABEL')}"></button>
 						</div>
 					</div>
 				</div>
@@ -571,23 +663,23 @@ this.BX = this.BX || {};
 				<input type="checkbox" name="hasPassword">
 				<div class="ui-form-row">
 					<label class="ui-ctl ui-ctl-checkbox">
-						<input type="checkbox" class="ui-ctl-element" name="enablePassword">
+						<input type="checkbox" class="ui-ctl-element" name="enablePassword" data-testid="disk-external-link-settings-password-checkbox">
 						<div class="ui-ctl-label-text">${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_PASSWORD_CHECKBOX')}</div>
 					</label>
 				</div>
 				<div class="ui-form-row-inline" name="passwordIsNotSaved">
 					<div class="ui-form-content">
 						<div class="ui-ctl ui-ctl-textbox ui-ctl-after-icon">
-							<input type="password" name="passwordValue" class="ui-ctl-element" placeholder="${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_PASSWORD_PLACEHOLDER')}" autocomplete="nope">
-							<button class="ui-ctl-after ui-ctl-icon-angle disk-external-link-setting-popup-password-show" name="passwordTypeSwitcher"></button>
+							<input type="password" name="passwordValue" class="ui-ctl-element" placeholder="${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_PASSWORD_PLACEHOLDER')}" autocomplete="new-password" data-testid="disk-external-link-settings-password-value" aria-label="${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_PASSWORD_LABEL')}">
+							<button type="button" class="ui-ctl-after ui-ctl-icon-angle disk-external-link-setting-popup-password-show" name="passwordTypeSwitcher" data-testid="disk-external-link-settings-password-show" aria-label="${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_PASSWORD_SHOW_LABEL')}" aria-pressed="false"></button>
 						</div>
 					</div>
 				</div>
 				<div class="ui-form-row-inline" name="passwordIsSaved">
 					<div class="ui-form-content">
 						<div class="ui-ctl ui-ctl-disabled ui-ctl-after-icon">
-							<input type="password" class="ui-ctl-element" readonly value="some password">
-							<button name="passwordButtonUnset" class="ui-ctl-after ui-ctl-icon-clear"></button>
+							<input type="password" class="ui-ctl-element" disabled value="********" data-testid="disk-external-link-settings-password-saved" aria-label="${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_PASSWORD_SAVED_LABEL')}">
+							<button type="button" name="passwordButtonUnset" class="ui-ctl-after ui-ctl-icon-clear" data-testid="disk-external-link-settings-password-unset" aria-label="${main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_PASSWORD_UNSET_LABEL')}"></button>
 						</div>
 					</div>
 				</div>
@@ -596,6 +688,12 @@ this.BX = this.BX || {};
 
 				/*region bind settings form */
 				const passwordValue = passwordSettings.querySelector('input[name=passwordValue]');
+				const passwordTypeSwitcher = passwordSettings.querySelector('button[name=passwordTypeSwitcher]');
+
+				// the field type is the only source of truth for the switcher state
+				const syncPasswordTypeSwitcher = () => {
+					passwordTypeSwitcher.setAttribute('aria-pressed', String(passwordValue.type === 'text'));
+				};
 				const onPasswordHasChanged = () => {
 					if (!(this.data['id'] > 0)) {
 						return;
@@ -606,7 +704,11 @@ this.BX = this.BX || {};
 						passwordValue.disabled = true;
 						passwordValue.value = '';
 						passwordValue.type = 'password';
+						syncPasswordTypeSwitcher();
 					}
+
+					// the switcher has nothing to show while the field it belongs to is out of use
+					passwordTypeSwitcher.disabled = passwordValue.disabled;
 				};
 				passwordSettings.querySelector('input[name=enablePassword]').addEventListener('click', () => {
 					onPasswordHasChanged();
@@ -620,12 +722,14 @@ this.BX = this.BX || {};
 					passwordSettings.querySelector('input[name=enablePassword]').dataset.changed = 'Y';
 					passwordValue.value = '';
 					passwordValue.type = 'password';
+					syncPasswordTypeSwitcher();
 					main_core_events.EventEmitter.emit(this, 'Disk:ExternalLink:Settings:Change', {
 						field: 'password'
 					});
 				});
-				passwordSettings.querySelector('button[name=passwordTypeSwitcher]').addEventListener('click', () => {
+				passwordTypeSwitcher.addEventListener('click', () => {
 					passwordValue.type = passwordValue.type === 'text' ? 'password' : 'text';
+					syncPasswordTypeSwitcher();
 				});
 				const adjustSettings = () => {
 					if (!(this.data['id'] > 0)) {
@@ -649,7 +753,7 @@ this.BX = this.BX || {};
 			<div class="ui-form-line">
 				<div class="ui-form-row">
 					<label class="ui-ctl ui-ctl-checkbox">
-						<input type="checkbox" class="ui-ctl-element" name="canEditDocument">
+						<input type="checkbox" class="ui-ctl-element" name="canEditDocument" data-testid="disk-external-link-settings-edit-checkbox">
 						${this.getCanEditTextContainer()}
 					</label>
 				</div>
@@ -778,11 +882,17 @@ this.BX = this.BX || {};
 		getPopup() {
 			return this.cache.remember('popup', () => {
 				const popupSave = new ui_buttons.SaveButton({
-					state: ui_buttons.ButtonState.DISABLED,
+					dataset: {
+						testid: 'disk-external-link-settings-save'
+					},
 					onclick: () => {
 						this.saveSettings();
 					}
 				});
+				// the window opens with nothing to save: the button says so to the screen reader too.
+				// The option of the constructor cannot: ui.buttons resets the state of the button after
+				// the base class has applied it, and the button never finds its way back to the enabled look
+				popupSave.setDisabled(true);
 				popupSave.saveCounter = 0;
 				main_core_events.EventEmitter.subscribe(this, 'Disk:ExternalLink:Settings:Save', () => {
 					this.cache.get('popup').getPopupContainer().setAttribute('externalLinkIsWaiting', 'Y');
@@ -803,7 +913,7 @@ this.BX = this.BX || {};
 					popupSave.setDisabled(true);
 				});
 				const popup = new main_popup.Popup({
-					uniquePopupId: 'disk-external-link',
+					id: this.popupId,
 					className: 'disk-external-link-popup',
 					titleBar: main_core.Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_TITLE'),
 					content: this.getContainer(),
@@ -811,6 +921,7 @@ this.BX = this.BX || {};
 					closeIcon: true,
 					closeByEsc: true,
 					overlay: true,
+					focusTrap: true,
 					cacheable: false,
 					minWidth: 410,
 					events: {
@@ -819,6 +930,9 @@ this.BX = this.BX || {};
 						}
 					},
 					buttons: [popupSave, new ui_buttons.CloseButton({
+						dataset: {
+							testid: 'disk-external-link-settings-close'
+						},
 						events: {
 							click: function () {
 								popup.close();
@@ -826,6 +940,7 @@ this.BX = this.BX || {};
 						}
 					})]
 				});
+				popup.getPopupContainer().setAttribute('data-testid', 'disk-external-link-settings-window');
 				popup.getPopupContainer().setAttribute('externalLinkIsSet', this.data.id > 0 ? 'Y' : 'N');
 				popup.getPopupContainer().setAttribute('settingsAreShown', this.cache.get('settingsAreShown') === 'Y' ? 'Y' : 'N');
 				return popup;
@@ -916,8 +1031,8 @@ this.BX = this.BX || {};
 	}
 
 	class InputExtendedForUnifiedLink extends InputExtended {
-		constructor(objectId, data) {
-			super(objectId, data);
+		constructor(objectId, data, options) {
+			super(objectId, data, options);
 			this.objectId = objectId; // override for unified link, since here objectId is unique code represented as a string
 		}
 		getBackend() {
@@ -942,5 +1057,5 @@ this.BX = this.BX || {};
 	exports.ExternalLinkForTrackedObject = InputSimpleForTrackedObject;
 	exports.ExternalLinkForUnifiedLink = InputSimpleForUnifiedLink;
 
-})(this.BX.Disk = this.BX.Disk || {}, window, BX, BX.Event, window, BX, BX, BX.UI, BX.UI, BX.Main, BX.UI, BX.Main);
+})(this.BX.Disk = this.BX.Disk || {}, window, BX, BX.Event, BX.UI.Notification, window, BX, BX, BX.UI, BX.UI, BX.Main, BX.UI, BX.Main);
 //# sourceMappingURL=external-link.bundle.js.map

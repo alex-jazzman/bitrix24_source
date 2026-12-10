@@ -4,6 +4,7 @@ import { UI } from 'ui.notification';
 import { hint } from 'ui.vue3.directives.hint';
 
 import { InspectorValueCell } from '../../../inspector-value-cell/inspector-value-cell';
+import { OutputSelectionCheckbox } from '../../../output-selection-checkbox/output-selection-checkbox.ts';
 
 import './style.css';
 
@@ -15,10 +16,12 @@ export const InspectorSchemeDataItemView = {
 	components: {
 		BIcon,
 		InspectorValueCell,
+		OutputSelectionCheckbox,
 	},
 	directives: {
 		hint,
 	},
+	inject: { inspectorFieldActions: { default: null } },
 	props: {
 		item: {
 			/** @type InspectorViewItemData */
@@ -93,9 +96,17 @@ export const InspectorSchemeDataItemView = {
 							:name="Outline.DRAG_L"
 							:size="16"
 						/>
-						<span class="inspector-scheme-view__data-item-title-text">{{ itemTitle }}</span>
+						<span
+							class="inspector-scheme-view__data-item-title-text"
+							data-testid="bizprocdesigner-node-data-inspector-scheme-item-title"
+						>{{ itemTitle }}</span>
 					</div>
 				</div>
+				<component
+					v-if="inspectorFieldActions?.props(item)"
+					:is="inspectorFieldActions.component"
+					v-bind="inspectorFieldActions.props(item)"
+				/>
 				<div v-if="isClipboardCopyAvailable"
 					 class="inspector-scheme-view__data-item-copy-button"
 					 @click="onCopyClick"
@@ -118,6 +129,11 @@ export const InspectorSchemeDataItemView = {
 			>
 				{{ dataType }}
 			</span>
+			<OutputSelectionCheckbox
+				v-if="item.outputSelection"
+				:selection="item.outputSelection"
+				:label="itemTitle"
+			/>
 		</div>
 	`,
 };

@@ -28,6 +28,7 @@ use Bitrix\Main\Type\DateTime;
  * <li> UPDATED_AT datetime mandatory
  * <li> POLICY_LEVEL int optional
  * <li> IS_ARCHIVED bool mandatory
+ * <li> EMOJI string(128) optional
  * </ul>
  *
  * DO NOT WRITE ANYTHING BELOW THIS
@@ -46,6 +47,7 @@ use Bitrix\Main\Type\DateTime;
 class CollectionTable extends DataManager
 {
 	const MAX_NAME_LENGTH = 255;
+	public const MAX_EMOJI_LENGTH = 128;
 
 	public static function getTableName()
 	{
@@ -129,6 +131,20 @@ class CollectionTable extends DataManager
 					'default_value' => 'N',
 				],
 			),
+			// A knowledge base in the recycle bin: the row stays, TRASHED_AT tells it apart from a live
+			// one. Null on every base that was never deleted, so no data migration is needed.
+			new DatetimeField('TRASHED_AT'),
+			new IntegerField('TRASHED_BY'),
+			// Destruction for good has begun on this base: written before the first chunk of documents
+			// is destroyed and never cleared - the row itself goes away when the purge finishes. Such
+			// a base stays in the bin but is not restorable: part of its documents is already gone.
+			new DatetimeField('PURGE_STARTED_AT'),
+			// One emoji, emoji-safe like the name; the modifiers keep NULL, which the plain encode/decode
+			// pair would turn into an empty string.
+			(new StringField('EMOJI'))
+				->configureNullable()
+				->addSaveDataModifier(static fn($value) => $value === null ? null : Emoji::encode($value))
+				->addFetchDataModifier(static fn($value) => $value === null ? null : Emoji::decode($value)),
 			new Reference(
 				'CREATED_BY_USER',
 				\Bitrix\Main\UserTable::class,
@@ -139,6 +155,12 @@ class CollectionTable extends DataManager
 				'UPDATED_BY_USER',
 				\Bitrix\Main\UserTable::class,
 				['=this.UPDATED_BY' => 'ref.ID'],
+				['join_type' => 'LEFT'],
+			),
+			new Reference(
+				'TRASHED_BY_USER',
+				\Bitrix\Main\UserTable::class,
+				['=this.TRASHED_BY' => 'ref.ID'],
 				['join_type' => 'LEFT'],
 			),
 		];

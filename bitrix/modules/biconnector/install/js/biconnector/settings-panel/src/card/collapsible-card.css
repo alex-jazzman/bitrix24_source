@@ -27,11 +27,34 @@
 
 .biconnector-settings-card__title {
 	flex: 1;
+	margin: 0;
+	padding: 0;
+	font-family: inherit;
 	font-weight: var(--ui-font-weight-medium);
 	font-size: var(--ui-font-size-2xl);
 	line-height: var(--ui-font-line-height-sm);
 	letter-spacing: -0.1px;
 	color: var(--ui-color-base-0);
+}
+
+.biconnector-settings-card__toggle {
+	display: block;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	font: inherit;
+	letter-spacing: inherit;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.biconnector-settings-card__toggle:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .biconnector-settings-card__chevron-wrapper {
@@ -45,7 +68,7 @@
 	width: 24px;
 	height: 24px;
 	--ui-icon-set__icon-size: 24px;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
 }
 
 .biconnector-settings-card.--collapsed .biconnector-settings-card__chevron-wrapper {
@@ -71,4 +94,17 @@
 	padding-bottom: 0;
 	opacity: 0;
 	pointer-events: none;
+}
+
+.biconnector-settings-card .biconnector-settings-card-hint__link:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+@media (forced-colors: active) {
+	.biconnector-settings-card__toggle:focus-visible,
+	.biconnector-settings-card .biconnector-settings-card-hint__link:focus-visible {
+		outline-color: Highlight;
+	}
 }

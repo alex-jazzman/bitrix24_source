@@ -478,6 +478,8 @@
 .timeman-grid-user-info {
 	display: flex;
 	flex-direction: column;
+	flex-shrink: 0;
+	min-width: 0;
 	margin-right: 5px;
 }
 
@@ -509,9 +511,6 @@
 	color: #2066b0;
 	font-size: 14px;
 	white-space: nowrap;
-	overflow: hidden;
-	max-width: 200px;
-	text-overflow: ellipsis;
 }
 
 .timeman-grid-worktime-name {
@@ -666,6 +665,14 @@
 	margin-right: 10px;
 }
 
+button.timeman-grid-settings-icon {
+	box-sizing: border-box;
+	border: 0;
+	padding: 0;
+	background-color: transparent;
+	opacity: .2;
+}
+
 .timeman-grid-settings-icon-time {
 	background-image: url(data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2215%22%20height%3D%2215%22%20viewBox%3D%220%200%2015%2015%22%20fill%3D%22none%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%0A%3Cpath%20fill-rule%3D%22evenodd%22%20clip-rule%3D%22evenodd%22%20d%3D%22M7.15723%200C3.20459%200%200%203.20459%200%207.15698C0%2011.1096%203.20459%2014.3142%207.15723%2014.3142C11.1099%2014.3142%2014.314%2011.1096%2014.314%207.15698C14.314%203.20459%2011.1099%200%207.15723%200ZM6.23975%203.64502H7.83594V6.74854H10.23V8.30029H6.23975V3.64502ZM1.78906%207.15723C1.78906%2010.1211%204.19287%2012.5249%207.15674%2012.5249C10.1211%2012.5249%2012.5249%2010.1211%2012.5249%207.15723C12.5249%204.19312%2010.1211%201.78931%207.15674%201.78931C4.19287%201.78931%201.78906%204.19312%201.78906%207.15723Z%22%20transform%3D%22translate%280.290527%200.293701%29%22%20fill%3D%22%23525C69%22/%3E%0A%3C/svg%3E%0A);
 }
@@ -680,6 +687,11 @@
 
 .timeman-report-container .main-grid-cell:first-child:hover .timeman-grid-settings-icon:hover {
 	opacity: 1;
+}
+
+.timeman-report-container .main-grid-cell:first-child button.timeman-grid-settings-icon:focus-visible {
+	opacity: 1;
+	outline: auto;
 }
 
 .timeman-grid-settings-icon-head {

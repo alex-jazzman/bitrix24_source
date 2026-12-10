@@ -1,0 +1,351 @@
+/* The contexts of the design tokens give no color-scheme: the nearest one passes it to the grid,
+   so what the browser draws itself (scrollbars, fields) follows the surface the grid stands on. */
+.--ui-context-content-light,
+.--ui-context-edge-light {
+	--ui-data-grid-color-scheme: light;
+}
+
+.--ui-context-content-dark,
+.--ui-context-edge-dark {
+	--ui-data-grid-color-scheme: dark;
+}
+
+/* No plate of its own: the page shows through the translucent header, and the body paints the
+   surface under the rows. The focus ring of the design system stands 2 off its control and is 2 wide:
+   the boxes that clip the controls in them keep this room around them. */
+.ui-data-grid {
+	--ui-data-grid-focus-room: calc(var(--ui-focus-outline-width) + var(--ui-focus-outline-offset));
+
+	position: relative;
+	border-radius: var(--ui-border-radius-md);
+	color: var(--ui-color-base-1);
+	color-scheme: var(--ui-data-grid-color-scheme, normal);
+	overflow: clip;
+}
+
+/* The icon buttons of the grid are squares: ui.buttons draws the collapsed s and xs ones wider than
+   tall. Their icon takes the colour the design system gives the plain style without accent. */
+.ui-data-grid__icon-button .ui-btn.--air.ui-btn-collapsed {
+	--ui--btn-width-with-only-icon: var(--ui-btn-height);
+}
+
+.ui-data-grid__icon-button .ui-btn.--air.--style-plain-no-accent.ui-btn-collapsed .ui-icon-set {
+	--ui-icon-set__icon-color: var(--ui-color-design-plain-na-content-icon);
+}
+
+.ui-data-grid.--layout-viewport {
+	display: flex;
+	flex-direction: column;
+}
+
+.ui-data-grid__body {
+	position: relative;
+	min-height: 0;
+	background:
+		linear-gradient(var(--ui-color-bg-content-primary), var(--ui-color-bg-content-primary))
+		0 var(--ui-data-grid-header-height, 0px) / 100% 100% no-repeat;
+}
+
+.ui-data-grid.--layout-viewport .ui-data-grid__body {
+	display: flex;
+	flex: 1 1 auto;
+}
+
+.ui-data-grid__viewport {
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+}
+
+.ui-data-grid.--layout-viewport .ui-data-grid__viewport {
+	flex: 1 1 auto;
+	overflow-y: auto;
+}
+
+/* A window of rows keeps the rows seen in their place itself, the browser anchoring the scroll as well
+   would move them twice. */
+.ui-data-grid.--windowed .ui-data-grid__viewport,
+.ui-data-grid.--windowed .ui-data-grid-table {
+	overflow-anchor: none;
+}
+
+/* Thin scrollbars without a track, as ui draws them elsewhere. */
+.ui-data-grid__viewport::-webkit-scrollbar {
+	width: var(--ui-size-2xs2);
+	height: var(--ui-size-2xs2);
+	background: transparent;
+}
+
+.ui-data-grid__viewport::-webkit-scrollbar-track,
+.ui-data-grid__viewport::-webkit-scrollbar-corner {
+	background: transparent;
+}
+
+.ui-data-grid__viewport::-webkit-scrollbar-thumb {
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-base-5);
+}
+
+/* Only the rows scroll: the vertical track starts under the header, and the header plate goes on
+   over it to the edge of the grid. */
+.ui-data-grid__viewport::-webkit-scrollbar:vertical {
+	background:
+		linear-gradient(var(--ui-color-bg-vibrant-default), var(--ui-color-bg-vibrant-default))
+		0 0 / 100% var(--ui-data-grid-header-height, 0px) no-repeat;
+}
+
+.ui-data-grid__viewport::-webkit-scrollbar-track:vertical {
+	margin-top: var(--ui-data-grid-header-height, 0px);
+}
+
+/* Firefox only: Chrome reads scrollbar-color too and then drops the ::-webkit-scrollbar rules. */
+@supports (-moz-appearance: none) {
+	.ui-data-grid__viewport {
+		scrollbar-width: thin;
+		scrollbar-color: var(--ui-color-base-5) transparent;
+	}
+}
+
+/* One blur for the whole translucent header instead of one per cell: a backdrop filter is a pass of
+   its own every frame the rows scroll under it. The layer lies under the header cells and over the
+   rows, the pinned ones included; the cells standing over scrolled ones blur by themselves. */
+.ui-data-grid__header-plate {
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: 0;
+	z-index: 2;
+	height: var(--ui-data-grid-header-height, 0px);
+	backdrop-filter: var(--ui-bg-blur-default);
+	pointer-events: none;
+}
+
+/* An inline grid not following the window keeps its header in the flow, which the layer would cover. */
+.ui-data-grid.--layout-inline:not(.--pin-script, .--pin-timeline) .ui-data-grid__header-plate {
+	display: none;
+}
+
+/* One shadow per edge of the scrolled area instead of a shadow per cell: shadows of
+   neighbouring cells overlap and band at every row, and the clip keeps only the side
+   the content goes under. */
+.ui-data-grid__edge-shadow {
+	position: absolute;
+	z-index: 4;
+	pointer-events: none;
+}
+
+.ui-data-grid__edge-shadow.--pinned {
+	top: 0;
+	bottom: var(--ui-data-grid-scrollbar-height, 0px);
+	left: calc(var(--ui-data-grid-pinned-width, 0px) - var(--ui-border-width-thin));
+	width: var(--ui-border-width-thin);
+	box-shadow: var(--ui-shadow-right-s);
+	clip-path: inset(0 var(--ui-space-inline-sm-neg) 0 0);
+}
+
+.ui-data-grid__edge-shadow.--end {
+	top: 0;
+	right: 0;
+	bottom: var(--ui-data-grid-scrollbar-height, 0px);
+	width: var(--ui-border-width-thin);
+	box-shadow: var(--ui-shadow-left-s);
+	clip-path: inset(0 0 0 var(--ui-space-inline-sm-neg));
+}
+
+.ui-data-grid__edge-shadow.--header {
+	top: calc(var(--ui-data-grid-header-height, 0px) - var(--ui-border-width-thin));
+	right: 0;
+	left: 0;
+	height: var(--ui-border-width-thin);
+	box-shadow: var(--ui-shadow-bottom-xs);
+	clip-path: inset(0 0 var(--ui-space-stack-sm-neg) 0);
+}
+
+/* The shadow of a header that follows the window: it goes down with the header and shows up
+   over the first px of the way, so a header in its own place has none. */
+.ui-data-grid__edge-shadow.--follow {
+	--ui-data-grid-pin-shadow-way: var(--ui-space-stack-xs);
+
+	opacity: var(--ui-opacity-none);
+}
+
+/* The slot of the bulk panel opens under the rows as the panel comes out (lib/panel-motion), and the footer
+   goes over the panel: it uncovers the panel as the slot opens, with nothing left between the panel and the rows. */
+.ui-data-grid__panel-slot {
+	flex: none;
+}
+
+.ui-data-grid__action-panel {
+	position: relative;
+	z-index: 5;
+}
+
+.ui-data-grid > .ui-data-grid-footer {
+	position: relative;
+	z-index: 6;
+}
+
+/* The bulk panel over the header covers the titles of the columns, the checkbox of the page left out:
+   it follows the window with the header. It comes in over the titles, which are hidden once it is in whole,
+   out of the reach of the keyboard; the checkbox takes the plate of the panel as the panel comes. */
+.ui-data-grid__top-panel {
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: var(--ui-data-grid-top-panel-left, 0px);
+	z-index: 5;
+	height: var(--ui-data-grid-header-height, 0px);
+}
+
+.ui-data-grid.--header-covered .ui-data-grid-table > thead .ui-data-grid-table__header-cell:not(.--checkbox) {
+	visibility: hidden;
+}
+
+/* The plate comes as a layer of its own: a transition of the background of the cell itself kept Chrome from
+   painting the header row under it while a column was dragged, and the page showed through the cell. */
+.ui-data-grid-table > thead .ui-data-grid-table__header-cell.--checkbox::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: var(--ui-color-bg-content-primary);
+	opacity: var(--ui-opacity-none);
+	transition: opacity 150ms ease;
+	pointer-events: none;
+}
+
+.ui-data-grid.--top-panel-shown .ui-data-grid-table > thead .ui-data-grid-table__header-cell.--checkbox::before {
+	opacity: var(--ui-opacity-full);
+}
+
+.ui-data-grid-top-panel-enter-active,
+.ui-data-grid-top-panel-leave-active {
+	transition: opacity 150ms ease;
+}
+
+.ui-data-grid-top-panel-enter-from,
+.ui-data-grid-top-panel-leave-to {
+	opacity: var(--ui-opacity-none);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-data-grid-top-panel-enter-active,
+	.ui-data-grid-top-panel-leave-active,
+	.ui-data-grid-table > thead .ui-data-grid-table__header-cell.--checkbox::before {
+		transition: none;
+	}
+}
+
+/* A grid laid out by its content keeps its header, its panel and its ears in the window while the
+   page scrolls: WindowPin moves them by translate, which the slide of the panel and of an ear leave
+   to transform. Under the scroll of the document the scroll drives them. */
+.ui-data-grid.--pin-timeline .ui-data-grid-table > thead,
+.ui-data-grid.--pin-script .ui-data-grid-table > thead {
+	position: relative;
+	z-index: 3;
+}
+
+/* The script writes the shifts on the parts it moves (lib/window-pin) on every frame of a scroll: not inherited,
+   they restyle those parts alone, not the cells of the header under them. */
+@property --ui-data-grid-pin-header {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --ui-data-grid-pin-panel {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --ui-data-grid-pin-ear {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --ui-data-grid-pin-header-shadow {
+	syntax: '<number>';
+	inherits: false;
+	initial-value: 0;
+}
+
+.ui-data-grid.--pin-script .ui-data-grid-table > thead {
+	translate: 0 var(--ui-data-grid-pin-header, 0px);
+}
+
+.ui-data-grid.--pin-script .ui-data-grid__header-plate,
+.ui-data-grid.--pin-script .ui-data-grid__top-panel {
+	translate: 0 var(--ui-data-grid-pin-header, 0px);
+}
+
+.ui-data-grid.--pin-script .ui-data-grid__edge-shadow.--follow {
+	translate: 0 var(--ui-data-grid-pin-header, 0px);
+	opacity: var(--ui-data-grid-pin-header-shadow, var(--ui-opacity-none));
+}
+
+.ui-data-grid.--pin-script .ui-data-grid__action-panel {
+	translate: 0 var(--ui-data-grid-pin-panel, 0px);
+}
+
+.ui-data-grid.--pin-script .ui-data-grid-scroll-ear.--follow-window .ui-data-grid-scroll-ear__tab {
+	translate: 0 var(--ui-data-grid-pin-ear, 0px);
+}
+
+.ui-data-grid.--pin-timeline .ui-data-grid-table > thead {
+	animation: ui-data-grid-pin-header linear both;
+	animation-timeline: scroll(root block);
+	animation-range: var(--ui-data-grid-pin-header-start) var(--ui-data-grid-pin-header-end);
+}
+
+.ui-data-grid.--pin-timeline .ui-data-grid__header-plate,
+.ui-data-grid.--pin-timeline .ui-data-grid__top-panel {
+	animation: ui-data-grid-pin-header linear both;
+	animation-timeline: scroll(root block);
+	animation-range: var(--ui-data-grid-pin-header-start) var(--ui-data-grid-pin-header-end);
+}
+
+.ui-data-grid.--pin-timeline .ui-data-grid__edge-shadow.--follow {
+	animation: ui-data-grid-pin-header linear both, ui-data-grid-pin-shadow linear both;
+	animation-timeline: scroll(root block), scroll(root block);
+	animation-range:
+		var(--ui-data-grid-pin-header-start) var(--ui-data-grid-pin-header-end),
+		var(--ui-data-grid-pin-header-start) calc(var(--ui-data-grid-pin-header-start) + var(--ui-data-grid-pin-shadow-way));
+}
+
+.ui-data-grid.--pin-timeline .ui-data-grid__action-panel {
+	animation: ui-data-grid-pin-panel linear both;
+	animation-timeline: scroll(root block);
+	animation-range: var(--ui-data-grid-pin-panel-start) var(--ui-data-grid-pin-panel-end);
+}
+
+.ui-data-grid.--pin-timeline .ui-data-grid-scroll-ear.--follow-window .ui-data-grid-scroll-ear__tab {
+	animation: ui-data-grid-pin-ear linear both;
+	animation-timeline: scroll(root block);
+	animation-range: var(--ui-data-grid-pin-ear-start) var(--ui-data-grid-pin-ear-end);
+}
+
+@keyframes ui-data-grid-pin-header {
+	from { translate: 0 var(--ui-data-grid-pin-header-from); }
+	to { translate: 0 var(--ui-data-grid-pin-header-to); }
+}
+
+@keyframes ui-data-grid-pin-shadow {
+	from { opacity: var(--ui-opacity-none); }
+	to { opacity: var(--ui-opacity-full); }
+}
+
+@keyframes ui-data-grid-pin-panel {
+	from { translate: 0 var(--ui-data-grid-pin-panel-from); }
+	to { translate: 0 var(--ui-data-grid-pin-panel-to); }
+}
+
+@keyframes ui-data-grid-pin-ear {
+	from { translate: 0 var(--ui-data-grid-pin-ear-from); }
+	to { translate: 0 var(--ui-data-grid-pin-ear-to); }
+}
+
+/* A person hovered waits for the profile balloon to load (lib/user-balloon). */
+.ui-data-grid.--balloon-pending [bx-tooltip-user-id] {
+	cursor: progress;
+}

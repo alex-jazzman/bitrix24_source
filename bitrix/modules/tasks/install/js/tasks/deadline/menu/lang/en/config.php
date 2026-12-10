@@ -6,6 +6,7 @@ $MESS["TASKS_DEADLINE_MENU_DEFAULT_ITEM_3_DAYS"] = "3 days";
 $MESS["TASKS_DEADLINE_MENU_DEFAULT_ITEM_CUSTOM"] = "Custom";
 $MESS["TASKS_DEADLINE_MENU_DEFAULT_ITEM_EMPTY"] = "No deadline";
 $MESS["TASKS_DEADLINE_MENU_DEFAULT_ITEM_HINT"] = "This deadline will be set as default for all new tasks you create. You can change it whenever you want.";
+$MESS['TASKS_DEADLINE_MENU_DEFAULT_ITEM_HINT_MSGVER_1'] = 'The default deadline will be set for this task and all new tasks. You can change it at any time.';
 $MESS["TASKS_DEADLINE_MENU_DEFAULT_ITEM_TITLE"] = "Default deadline";
 $MESS["TASKS_DEADLINE_MENU_ERROR_DESCRIPTION"] = "Please reload the page and try again.";
 $MESS["TASKS_DEADLINE_MENU_ERROR_TITLE"] = "Error";

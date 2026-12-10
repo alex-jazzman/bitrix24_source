@@ -1,3 +1,5 @@
+import { Type } from 'main.core';
+
 export type CompositeNavigationKey =
 	| 'ArrowDown'
 	| 'ArrowUp'
@@ -14,6 +16,15 @@ export type DeferredFocus = {
 	id: CompositeItemId,
 	version: string,
 };
+
+// The sortable column headers of the folder table share the roving point of the files group
+// under string ids `sort:<field>`; they are not a part of the vertical axis of rows.
+export const SORT_HEADER_PREFIX = 'sort:';
+
+export function isSortHeaderId(id: CompositeItemId | null): boolean
+{
+	return Type.isString(id) && id.startsWith(SORT_HEADER_PREFIX);
+}
 
 // Each clause is a separate `:not([disabled])`, not just the tag-specific ones: the
 // catch-all `[tabindex]` clause must not re-admit a disabled control through the back

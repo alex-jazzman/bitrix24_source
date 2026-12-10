@@ -1,0 +1,43 @@
+/* Two lines: the bar in the middle of the first one and the name of the stage under it, in the text
+   of the buttons s of the row, so the name stands on the line of the company of a client next to it. */
+.ui-data-grid-stage-cell {
+	--ui-data-grid-stage-color: var(--ui-color-accent-main-primary);
+
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	min-width: 0;
+}
+
+.ui-data-grid-stage-cell.--success {
+	--ui-data-grid-stage-color: var(--ui-color-accent-main-success);
+}
+
+.ui-data-grid-stage-cell.--failure {
+	--ui-data-grid-stage-color: var(--ui-color-accent-main-alert);
+}
+
+.ui-data-grid-stage-cell__title {
+	display: block;
+	min-width: 0;
+	color: inherit;
+}
+
+.ui-data-grid-stage-cell__bar {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	height: var(--ui-data-grid-text-line-height);
+	max-width: 180px;
+}
+
+.ui-data-grid-stage-cell__segment {
+	flex: 1 1 0;
+	height: var(--ui-size-2xs);
+	border-radius: var(--ui-border-radius-3xs);
+	background: var(--ui-color-base-7);
+}
+
+.ui-data-grid-stage-cell__segment.--filled {
+	background: var(--ui-data-grid-stage-color);
+}

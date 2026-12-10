@@ -1,6 +1,7 @@
 import { BX } from './internal/global';
 import { util } from './util';
 import { DoNothing } from './events';
+import { LOADED_ASSETS_TYPE, parseLoadedAssets } from '../lib/assets/loaded-assets';
 
 /**
  * Resource loading and the public script/style lists (MOD-01).
@@ -35,8 +36,12 @@ let jsInit = false;
 
 const LOADING = 3;
 const LOADED = 4;
+const FAILED = 5;
 const assets: Record<string, any> = {};
-const loadingAssetCallbacks: Record<string, any[]> = {};
+const loadingAssetCallbacks: Record<string, Array<{ callback: any, reject: any }>> = {};
+
+const readBlocks: WeakSet<Element> = new WeakSet();
+let documentRead = false;
 
 export function setJSList(scripts: any): void
 {
@@ -52,6 +57,7 @@ export function setJSList(scripts: any): void
 
 export function getJSList(): any[]
 {
+	readListsFromDocument();
 	initJsList();
 
 	return jsList;
@@ -71,6 +77,7 @@ export function setCSSList(cssFiles: any): void
 
 export function getCSSList(): any[]
 {
+	readListsFromDocument();
 	initCssList();
 
 	return cssList;
@@ -151,8 +158,14 @@ function loadAsync(items: any, callback: any, doc: any, reject: any): void
 		return;
 	}
 
-	function onLoad(): void
+	function onLoad(failedAsset?: any): void
 	{
+		if (failedAsset)
+		{
+			// a failure reported as a success: the asset is no longer waited for
+			delete assetMap[failedAsset.name];
+		}
+
 		const nextAsset = queue.shift();
 		if (nextAsset)
 		{
@@ -181,7 +194,8 @@ function loadAsync(items: any, callback: any, doc: any, reject: any): void
 	const assetMap: Record<string, any> = {};
 	items.forEach((item: any) => {
 		const asset = getAsset(item);
-		if (asset && asset.state !== LOADED)
+		// an asset listed twice is waited for once: every call hears one outcome per asset
+		if (asset && asset.state !== LOADED && !queue.includes(asset))
 		{
 			queue.push(asset);
 			assetMap[asset.name] = asset;
@@ -216,6 +230,22 @@ function loadSingleAsset(asset: any, callback: any, doc: any, reject: any): void
 		return;
 	}
 
+	if (asset.state === FAILED)
+	{
+		// a load that reaches the asset only after it has failed hears about it like the ones
+		// that were waiting for it
+		if (BX.Type.isFunction(reject))
+		{
+			reject();
+		}
+		else
+		{
+			callback(asset);
+		}
+
+		return;
+	}
+
 	if (asset.state === LOADING)
 	{
 		if (!BX.Type.isArray(loadingAssetCallbacks[asset.name]))
@@ -223,7 +253,7 @@ function loadSingleAsset(asset: any, callback: any, doc: any, reject: any): void
 			loadingAssetCallbacks[asset.name] = [];
 		}
 
-		loadingAssetCallbacks[asset.name].push(callback);
+		loadingAssetCallbacks[asset.name].push({ callback, reject });
 
 		return;
 	}
@@ -231,9 +261,25 @@ function loadSingleAsset(asset: any, callback: any, doc: any, reject: any): void
 	asset.state = LOADING;
 
 	const onReject = () => {
+		const waiters = loadingAssetCallbacks[asset.name] || [];
+		asset.state = FAILED;
 		delete assets[asset.name];
 		delete loadingAssetCallbacks[asset.name];
 		reject();
+
+		// the loads that joined this one hear about the failure the way they would have heard
+		// about their own: through their reject handler or, without one, as a success
+		for (const waiter of waiters)
+		{
+			if (!BX.Type.isFunction(waiter.reject))
+			{
+				waiter.callback(asset);
+			}
+			else
+			{
+				waiter.reject();
+			}
+		}
 	};
 
 	loadAsset(
@@ -243,9 +289,9 @@ function loadSingleAsset(asset: any, callback: any, doc: any, reject: any): void
 			callback();
 			if (BX.Type.isArrayFilled(loadingAssetCallbacks[asset.name]))
 			{
-				for (const cb of loadingAssetCallbacks[asset.name])
+				for (const waiter of loadingAssetCallbacks[asset.name])
 				{
-					cb();
+					waiter.callback();
 				}
 			}
 
@@ -264,7 +310,7 @@ function loadAsset(asset: any, callback: any, doc: any, reject: any): void
 	{
 		window.clearTimeout(asset.errorTimeout);
 		window.clearTimeout(asset.cssTimeout);
-		ele.onload = ele.onreadystatechange = ele.onerror = null;
+		ele.onload = ele.onerror = null;
 		if (BX.Type.isFunction(reject))
 		{
 			reject();
@@ -288,11 +334,11 @@ function loadAsset(asset: any, callback: any, doc: any, reject: any): void
 		}
 
 		event = event || (window as any).event;
-		if (event.type === 'load' || (/loaded|complete/.test(ele.readyState) && (!doc.documentMode || doc.documentMode < 9)))
+		if (event.type === 'load')
 		{
 			window.clearTimeout(asset.errorTimeout);
 			window.clearTimeout(asset.cssTimeout);
-			ele.onload = ele.onreadystatechange = ele.onerror = null;
+			ele.onload = ele.onerror = null;
 			callback();
 		}
 	}
@@ -342,7 +388,7 @@ function loadAsset(asset: any, callback: any, doc: any, reject: any): void
 		ele.src = asset.url;
 	}
 
-	ele.onload = ele.onreadystatechange = process;
+	ele.onload = process;
 	ele.onerror = error;
 
 	ele.async = asset.async === true;
@@ -372,6 +418,11 @@ function getAsset(item: any): any
 	{
 		asset = item;
 		asset.name = asset.name ? asset.name : util.hashCode(item.url);
+		if (asset.state === FAILED)
+		{
+			// a descriptor passed again after its load failed is loaded anew, as a string would be
+			delete asset.state;
+		}
 	}
 	else
 	{
@@ -395,7 +446,7 @@ function getAsset(item: any): any
 	return asset;
 }
 
-function normalizeUrl(url: any): string
+export function normalizeUrl(url: any): string
 {
 	if (!BX.type.isNotEmptyString(url))
 	{
@@ -409,7 +460,7 @@ function normalizeUrl(url: any): string
 	return url;
 }
 
-function normalizeMinUrl(url: any): string
+export function normalizeMinUrl(url: any): string
 {
 	if (!BX.type.isNotEmptyString(url))
 	{
@@ -427,6 +478,7 @@ function normalizeMinUrl(url: any): string
  */
 function isCssLoaded(fileSrc: any): boolean
 {
+	readListsFromDocument();
 	initCssList();
 
 	fileSrc = normalizeUrl(fileSrc);
@@ -484,6 +536,7 @@ function getTemplateLink(head: any): any
 
 function isScriptLoaded(fileSrc: any): boolean
 {
+	readListsFromDocument();
 	initJsList();
 
 	fileSrc = normalizeUrl(fileSrc);
@@ -513,6 +566,60 @@ function initJsList(): void
 		}
 		jsInit = true;
 	}
+}
+
+/**
+ * The server marks the files of a page as loaded with inert `assets/loaded` blocks instead of the inline
+ * `BX.setJSList` and `BX.setCSSList` calls. The blocks of the page markup are read lazily, right before the lists
+ * are consulted, and for the last time once the document is parsed; every core on the page reads them into its
+ * own lists. A block that does not parse yet is left for the next read while the page is parsed: the parser may
+ * still be appending its text. A block that appears later is not trusted: inserted as plain markup, its scripts
+ * may never have run, and the inline call it replaces never ran there either. Fragments apply their lists
+ * through their own pipelines instead, after their scripts.
+ */
+function readListsFromDocument(): void
+{
+	if (documentRead)
+	{
+		return;
+	}
+
+	documentRead = document.readyState !== 'loading';
+
+	document.querySelectorAll(`script[type="${LOADED_ASSETS_TYPE}"]`).forEach((block: Element) => {
+		if (readBlocks.has(block))
+		{
+			return;
+		}
+
+		const lists = parseLoadedAssets(block.textContent ?? '');
+		if (lists === null && !documentRead)
+		{
+			return;
+		}
+
+		readBlocks.add(block);
+		if (lists !== null && lists.js.length > 0)
+		{
+			setJSList([...lists.js]);
+		}
+
+		if (lists !== null && lists.css.length > 0)
+		{
+			setCSSList([...lists.css]);
+		}
+	});
+}
+
+// Test-only: opens the parsed page for one more read; the blocks read before stay read.
+export function resetDocumentListsForTests(): void
+{
+	documentRead = false;
+}
+
+if (typeof document !== 'undefined' && document.readyState === 'loading')
+{
+	document.addEventListener('DOMContentLoaded', () => readListsFromDocument(), { once: true });
 }
 
 function reloadInternal(back_url: any, bAddClearCache?: any): void

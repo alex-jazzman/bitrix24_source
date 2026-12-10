@@ -2,19 +2,59 @@ import { markRaw } from 'ui.vue3';
 import { RouterView } from 'ui.vue3.router';
 import { Dom, Loc, Runtime, Type } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
-import { BIcon } from 'ui.icon-set.api.vue';
+import { BIcon, Outline } from 'ui.icon-set.api.vue';
+
 import { NoteEvent, NoteRailOwner, SidebarRootComponent } from 'note.sidebar';
 import { AssetUrl } from 'note.ui.assets';
 import { Loader } from 'note.ui.loader';
+import { NoteShellFeatures, NoteShellHeader } from 'note.ui.mobile-bridge';
+import { notifyError } from 'note.ui.notify';
 import { resolveRailGeometry } from 'note.ui.rail-geometry';
+
+import { ShellHeaderRow } from './shell-header-row';
+import { cancelSearchScreen } from '../pages/search-screen-page';
+import { resolvePageBack } from '../app/reading-back';
+import { PUBLIC_MODE_INJECT_KEY } from '../public/public-mode';
+import {
+	ROUTE_NAME_ARCHIVE,
+	ROUTE_NAME_DOCUMENT,
+	ROUTE_NAME_RECYCLE_BIN,
+	ROUTE_NAME_SEARCH,
+	ROUTE_NAME_SHARED,
+	ROUTE_NAME_TREE,
+	ROUTE_NAME_WORKSPACE,
+} from '../router/route-names';
+import type { HeaderCollapseInput, HeaderCollapseState } from '../type';
+
+// Movement that hides the header, and movement that brings it back. The two are deliberately
+// asymmetric: a flick on a touch screen ends in a momentum tail that reverses by a few dozen
+// pixels, and with an equal threshold in both directions every such tail flipped the header back.
+const HEADER_COLLAPSE_DELTA = 24;
+const HEADER_EXPAND_DELTA = 72;
+// Within this distance from the top the header always stands - the reader is at the head of the page.
+const HEADER_TOP_GUARD = 48;
+// Hiding the header buys screen space; on a page with almost nothing to scroll it buys nothing and
+// the whole travel fits inside a single rubber-band stretch.
+const HEADER_MIN_SCROLLABLE = 240;
+// On the root, like `note-mobile`: the page header is a fixed box outside the layout.
+const TREE_SCREEN_CLASS = 'note-tree-screen';
+// Pages whose title and buttons stand in the header of the shell once the shell confirms it draws one.
+const LIST_ROUTE_NAMES = new Set([
+	ROUTE_NAME_SEARCH,
+	ROUTE_NAME_ARCHIVE,
+	ROUTE_NAME_RECYCLE_BIN,
+	ROUTE_NAME_SHARED,
+	ROUTE_NAME_WORKSPACE,
+]);
 
 export const NoteLayout = {
 	name: 'NoteLayout',
 	components: {
-		RouterView,
 		BIcon,
+		RouterView,
 		Loader,
 		SidebarRootComponent,
+		ShellHeaderRow,
 	},
 	props: {
 		state: { type: Object, required: true },
@@ -24,11 +64,13 @@ export const NoteLayout = {
 		routeDocumentContext: { type: Object, required: true },
 		documentActions: { type: Object, required: true },
 		themeActions: { type: Object, default: null },
+		documentWidthActions: { type: Object, default: null },
 	},
 	inject: {
 		// DTO-01, provided by the app shell. Defaults keep the header renderable in isolation.
 		aiChatEnabled: { default: false },
 		aiChatName: { default: '' },
+		isPublicMode: { from: PUBLIC_MODE_INJECT_KEY, default: false },
 	},
 	provide()
 	{
@@ -38,6 +80,9 @@ export const NoteLayout = {
 			noteSidebarActions: this.actions,
 			noteSidebarState: this.state,
 			noteSidebarStore: this.store,
+			// Personal "documents at full width" preference: state plus toggle, injected by whichever
+			// menu owns the switch instead of threaded as a prop through the levels in between.
+			noteDocumentWidthActions: this.documentWidthActions,
 		};
 	},
 	data()
@@ -47,12 +92,11 @@ export const NoteLayout = {
 			viewportMeasureRaf: 0,
 			brandWidth: 0,
 			onWindowResize: null,
-			mobileSidebarOpen: false,
-			lockedScrollY: 0,
 			headerCompact: false,
 			scrollAnchorY: 0,
 			scrollRaf: 0,
 			onWindowScroll: null,
+			onVisualViewportChange: null,
 			// Panel component, resolved after the lazy load of note.ai-chat. Null until the
 			// first intent to open, which is what keeps the extension (and the whole widget stack)
 			// off an untouched page.
@@ -65,23 +109,47 @@ export const NoteLayout = {
 			// answers the same question itself (`railGeometry`), because the rail has to be reserved in
 			// flow from the first frame of opening, long before the panel extension is loaded.
 			aiChatGeometry: null,
+			// Chat the last open request asked for (`chat<id>`); empty for the header button, which
+			// lets the panel order a fresh copilot chat as before.
+			aiChatDialogId: '',
 			// Live input of that own computation. clientWidth, not innerWidth: the latter
 			// counts the scrollbar and would move the overlay threshold by its width.
 			viewportWidth: document.documentElement.clientWidth,
 			onAiChatToggleRequested: null,
 			onRailOccupancyChanged: null,
+			shellRowVisible: NoteShellHeader.isRowVisible(),
+			shellFeatures: NoteShellFeatures.get(),
 		};
 	},
 	watch: {
+		// The assistant open beside an article goes away when a template takes its place.
+		isTemplateOpen(isTemplate)
+		{
+			if (isTemplate && this.aiChatOpen)
+			{
+				this.collapseAiChat(true);
+			}
+		},
 		$route()
 		{
-			this.mobileSidebarOpen = false;
 			this.headerCompact = false;
-			this.scrollAnchorY = (window.scrollY || document.documentElement.scrollTop || 0);
+			this.scrollAnchorY = this.readPageScroll().top;
 		},
-		mobileSidebarOpen(isOpen)
+		// The visual viewport is followed by the box that stands at the top: the header of the page, or the
+		// row of the article's header that replaces it.
+		isReadingScreen(): void
 		{
-			this.applyScrollLock(isOpen && this.state.isMobile);
+			if (this.onVisualViewportChange)
+			{
+				this.followVisualViewport();
+			}
+		},
+		isTreeScreen: {
+			immediate: true,
+			handler(isTreeScreen: boolean)
+			{
+				document.documentElement.classList.toggle(TREE_SCREEN_CLASS, isTreeScreen);
+			},
 		},
 		'state.isMobile': {
 			immediate: false,
@@ -94,11 +162,28 @@ export const NoteLayout = {
 				else
 				{
 					this.detachScrollTracker();
-					this.applyScrollLock(false);
 					this.headerCompact = false;
 				}
 			},
 		},
+	},
+	// Before mounted on purpose: Vue mounts the children first, and the toolbar of the editor follows the visual
+	// viewport by the header that this tracker moves. Listening first, the header is in place by the time the
+	// toolbar measures it within the same event.
+	created()
+	{
+		// The row shows by the header set and by what the shell confirmed, as the row itself decides.
+		this.unsubscribeShellRow = [
+			NoteShellHeader.subscribe(() => this.refreshShellRowVisible()),
+			NoteShellFeatures.subscribe(() => {
+				this.shellFeatures = NoteShellFeatures.get();
+				this.refreshShellRowVisible();
+			}),
+		];
+		if (this.state.isMobile)
+		{
+			this.attachScrollTracker();
+		}
 	},
 	mounted()
 	{
@@ -118,6 +203,7 @@ export const NoteLayout = {
 		if (this.state.isMobile)
 		{
 			this.attachScrollTracker();
+			this.followVisualViewport();
 		}
 
 		// Once per page load, matching the BI dashboard. The header is never remounted on route
@@ -137,7 +223,9 @@ export const NoteLayout = {
 			this.onWindowResize = null;
 		}
 		this.detachScrollTracker();
-		this.applyScrollLock(false);
+		this.unsubscribeShellRow?.forEach((unsubscribe) => unsubscribe());
+		this.unsubscribeShellRow = null;
+		document.documentElement.classList.remove(TREE_SCREEN_CLASS);
 		if (this.brandMeasureRaf !== 0)
 		{
 			cancelAnimationFrame(this.brandMeasureRaf);
@@ -160,6 +248,59 @@ export const NoteLayout = {
 		}
 	},
 	computed: {
+		// On the phone the tree is a screen of its own. Away from it the panel stays mounted - the
+		// branches and the scroll survive a trip to an article - and is only taken out of reach.
+		isTreeScreen(): boolean
+		{
+			return this.state.isMobile === true && this.$route?.name === ROUTE_NAME_TREE;
+		},
+		// On the phone the article has no page header: its buttons stand in the header of the shell, or in
+		// the row in a browser. The slot stays in the DOM for the list pages teleporting into it.
+		isReadingScreen(): boolean
+		{
+			return this.state.isMobile === true && this.$route?.name === ROUTE_NAME_DOCUMENT;
+		},
+		// A list page inside the app has its title and buttons in the header of the shell, so the page header would
+		// be a second bar under it. Hidden while the shell has not answered yet, back once an older one stays silent.
+		isShellListScreen(): boolean
+		{
+			return this.state.isMobile === true
+				&& LIST_ROUTE_NAMES.has(this.$route?.name)
+				&& (!this.shellFeatures.settled || this.shellFeatures.header);
+		},
+		// On the phone the panel is a screen of its own, so every other page of the browser needs its own way
+		// back to it - the article has one in the row, the tree is the panel itself.
+		hasPageBack(): boolean
+		{
+			return this.state.isMobile === true && !this.isTreeScreen && !this.isReadingScreen;
+		},
+		pageBackIcon(): string
+		{
+			return Outline.CHEVRON_LEFT_L;
+		},
+		pageBackLabel(): string
+		{
+			return String(Loc.getMessage('NOTE_APP_SHELL_HEADER_ARIA_BACK') ?? '');
+		},
+		hasShellRow(): boolean
+		{
+			return this.state.isMobile === true && this.shellRowVisible;
+		},
+		sidebarInert(): boolean
+		{
+			return this.state.isMobile === true && !this.isTreeScreen;
+		},
+		// The bare tree covers the content area: nothing under it is to be reached by a key either.
+		contentInert(): boolean
+		{
+			return this.isTreeScreen;
+		},
+		// WCAG 2.4.1. Every page of the module puts the knowledge base panel between the top of the
+		// document and the text, so the first stop of the walk is a way past it.
+		skipLinkLabel(): string
+		{
+			return String(Loc.getMessage('NOTE_APP_PUBLIC_SKIP_TO_CONTENT') ?? '');
+		},
 		// The short version of the logo is the first letter of the wordmark with the 24 and the clock -
 		// "Б24" here, "B24" wherever the wordmark is written in Latin. Taken from the wordmark itself, so
 		// the letter follows the language rather than being spelled out a second time.
@@ -169,8 +310,13 @@ export const NoteLayout = {
 		},
 		aiChatVisible()
 		{
-			// No panel on mobile, so a button there would lead nowhere.
-			return this.aiChatEnabled === true && this.state.isMobile !== true;
+			// No panel on mobile, so a button there would lead nowhere; a template is not talked about
+			// with the assistant (AC-028).
+			return this.aiChatEnabled === true && this.state.isMobile !== true && !this.isTemplateOpen;
+		},
+		isTemplateOpen(): boolean
+		{
+			return this.routeDocumentContext?.document?.isTemplate === true;
 		},
 		aiChatLabel()
 		{
@@ -191,8 +337,8 @@ export const NoteLayout = {
 		 * Width the current rail resident takes up **in flow** - what a neighbour has to
 		 * step around, not the panel's width as such.
 		 *
-		 * `null` on purpose when the rail belongs to someone else: consumers read the variable with a
-		 * `340px` fallback, so leaving it unset is how a timeline or hotkeys panel is described,
+		 * `null` on purpose when the rail belongs to someone else: consumers read the variable with the
+		 * timeline's width as a fallback, so leaving it unset is how a timeline or hotkeys panel is described,
 		 * without this shell keeping a third copy of that number. An overlay chat is `0` — it is out
 		 * of flow, and the floating button on layer 90 is under the panel on layer 140 anyway.
 		 */
@@ -234,11 +380,30 @@ export const NoteLayout = {
 		},
 	},
 	methods: {
+		goPageBack(): void
+		{
+			if (this.$route?.name === ROUTE_NAME_SEARCH)
+			{
+				cancelSearchScreen(this.$router);
+
+				return;
+			}
+
+			const back = resolvePageBack({ historyState: window.history.state });
+			if (back.kind === 'back')
+			{
+				this.$router.back();
+			}
+			else if (back.kind === 'push')
+			{
+				this.$router.push(back.to);
+			}
+		},
 		handleBrandClick()
 		{
 			window.open('/', '_blank', 'noopener');
 		},
-		// EVENT-01. The button never touches the panel state itself: a single public entry point
+		// The button never touches the panel state itself: a single public entry point
 		// keeps every consumer (button, hotkey, rail neighbour) on the same path.
 		requestAiChatToggle()
 		{
@@ -272,8 +437,11 @@ export const NoteLayout = {
 		// itself asks to close through this same public entry point.
 		async handleAiChatToggleRequested(event)
 		{
-			const desired = event?.getData()?.desired ?? null;
-			const wantsClose = desired === 'close' || (desired === null && this.aiChatOpen);
+			const data = event?.getData() ?? {};
+			const desired = data.desired ?? null;
+			const dialogId = Type.isStringFilled(data.dialogId) ? data.dialogId : '';
+			// A request for a particular chat is never a toggle: it means "show me that chat".
+			const wantsClose = desired === 'close' || (desired === null && this.aiChatOpen && dialogId === '');
 
 			if (wantsClose)
 			{
@@ -287,11 +455,19 @@ export const NoteLayout = {
 
 			// aiChatVisible, not aiChatEnabled: on mobile the panel must not rise at all, and the rail
 			// there is a full-screen overlay owned by the timeline.
-			if (this.aiChatOpen || !this.aiChatVisible)
+			if (!this.aiChatVisible)
 			{
 				return;
 			}
 
+			if (this.aiChatOpen)
+			{
+				await this.showAiChatDialog(dialogId);
+
+				return;
+			}
+
+			this.aiChatDialogId = dialogId;
 			this.emitRailOccupancy(NoteRailOwner.AI_CHAT);
 			this.actions.setAiChatOpen(true);
 
@@ -312,7 +488,7 @@ export const NoteLayout = {
 				}
 
 				// The panel swallows its own failures — it notifies and asks to close itself.
-				await this.$refs.aiChatPanel?.ensureMounted();
+				await this.$refs.aiChatPanel?.ensureMounted(this.aiChatDialogId);
 			}
 			catch (error)
 			{
@@ -320,6 +496,19 @@ export const NoteLayout = {
 				this.collapseAiChat(true);
 				console.error('note.app: ai chat panel extension failed to load', error);
 			}
+		},
+		// The panel is already open: only a request for a particular chat changes anything.
+		async showAiChatDialog(dialogId)
+		{
+			if (dialogId === '')
+			{
+				return;
+			}
+
+			// Kept even while the panel extension is still loading: the open in flight reads the field
+			// after its awaits and mounts on the latest request.
+			this.aiChatDialogId = dialogId;
+			await this.$refs.aiChatPanel?.ensureMounted(dialogId);
 		},
 		collapseAiChat(announce)
 		{
@@ -356,45 +545,12 @@ export const NoteLayout = {
 				return;
 			}
 
-			BX.UI.Notification.Center.notify({ content, position: 'top-right', autoHideDelay: 4000 });
+			notifyError({ content, position: 'top-right', autoHideDelay: 4000 });
 		},
-		toggleMobileSidebar()
+		// Moving the focus by hand keeps the router hash untouched: a href jump would be a navigation.
+		skipToContent()
 		{
-			this.mobileSidebarOpen = !this.mobileSidebarOpen;
-		},
-		closeMobileSidebar()
-		{
-			this.mobileSidebarOpen = false;
-		},
-		// The drawer is a layer over the page, and the page has to stand still under it. Nothing in the
-		// panel scrolls the document, but the window is what scrolls it here - so a drag anywhere the
-		// panel does not scroll itself (the backdrop, the panel chrome, a list already at its end) was
-		// handed on to the window and the document ran past behind the open panel.
-		// The body is taken out of the flow at the offset it was read at, rather than the document
-		// scroller simply being told not to scroll: a scroller with nothing left to scroll clamps its
-		// offset to zero, so the page jumped to its top as the panel opened and stayed there after it
-		// closed. Pinned at `-scrollY` it stands exactly where the reader left it, and the offset is
-		// handed back to the window when the lock comes off.
-		applyScrollLock(locked: boolean)
-		{
-			const root = document.documentElement;
-			if (locked === root.classList.contains('note-mobile-scroll-locked'))
-			{
-				return;
-			}
-
-			if (locked)
-			{
-				this.lockedScrollY = window.scrollY || root.scrollTop || 0;
-				document.body.style.top = `-${this.lockedScrollY}px`;
-				root.classList.add('note-mobile-scroll-locked');
-
-				return;
-			}
-
-			root.classList.remove('note-mobile-scroll-locked');
-			document.body.style.top = '';
-			window.scrollTo(0, this.lockedScrollY);
+			document.getElementById('note-public-content')?.focus();
 		},
 		scheduleBrandMeasure()
 		{
@@ -426,16 +582,37 @@ export const NoteLayout = {
 			{
 				return;
 			}
-			this.scrollAnchorY = (window.scrollY || document.documentElement.scrollTop || 0);
+			this.scrollAnchorY = this.readPageScroll().top;
 			this.onWindowScroll = this.handleWindowScroll.bind(this);
-			window.addEventListener('scroll', this.onWindowScroll, { passive: true });
+			// Captured: inside the app the page scrolls in `.content`, and the scroll of an element does not
+			// bubble up to the window.
+			document.addEventListener('scroll', this.onWindowScroll, { passive: true, capture: true });
+			if (window.visualViewport)
+			{
+				this.onVisualViewportChange = () => this.followVisualViewport();
+				window.visualViewport.addEventListener('scroll', this.onVisualViewportChange, { passive: true });
+				window.visualViewport.addEventListener('resize', this.onVisualViewportChange, { passive: true });
+				this.followVisualViewport();
+			}
 		},
 		detachScrollTracker()
 		{
 			if (this.onWindowScroll)
 			{
-				window.removeEventListener('scroll', this.onWindowScroll);
+				document.removeEventListener('scroll', this.onWindowScroll, { capture: true });
 				this.onWindowScroll = null;
+			}
+			if (this.onVisualViewportChange)
+			{
+				window.visualViewport?.removeEventListener('scroll', this.onVisualViewportChange);
+				window.visualViewport?.removeEventListener('resize', this.onVisualViewportChange);
+				this.onVisualViewportChange = null;
+				[this.$refs.pageHeader, this.$refs.shellRow].forEach((box) => {
+					if (box instanceof HTMLElement)
+					{
+						Dom.style(box, 'top', '');
+					}
+				});
 			}
 			if (this.scrollRaf !== 0)
 			{
@@ -443,49 +620,132 @@ export const NoteLayout = {
 				this.scrollRaf = 0;
 			}
 		},
-		handleWindowScroll()
+		// With the on-screen keyboard up, iOS scrolls what is seen inside the page rather than the page itself:
+		// the visual viewport moves down the layout one, and whatever is fixed stays pinned to the layout
+		// viewport - the header left the screen with the first lines scrolled. Android shrinks the layout
+		// viewport for the keyboard instead, and its offset stays at zero. Written straight away, not on the
+		// next frame: the toolbar of the editor measures the header within the same event to stand under it.
+		followVisualViewport()
 		{
-			if (this.scrollRaf !== 0)
+			const header = this.isReadingScreen ? this.$refs.shellRow : this.$refs.pageHeader;
+			const other = this.isReadingScreen ? this.$refs.pageHeader : this.$refs.shellRow;
+			if (other instanceof HTMLElement)
+			{
+				Dom.style(other, 'top', '');
+			}
+
+			if (!(header instanceof HTMLElement))
 			{
 				return;
 			}
+
+			const visualViewport = window.visualViewport;
+			const offset = this.resolveVisualViewportTop({
+				offsetTop: visualViewport?.offsetTop ?? 0,
+				height: visualViewport?.height ?? document.documentElement.clientHeight,
+				layoutHeight: document.documentElement.clientHeight,
+			});
+			header.style.top = offset > 0 ? `${offset}px` : '';
+		},
+		resolveVisualViewportTop(input: { offsetTop: number, height: number, layoutHeight: number }): number
+		{
+			const maxOffset = Math.max(0, Math.round(input.layoutHeight - input.height));
+			const offset = Math.max(0, Math.round(input.offsetTop));
+
+			return Math.min(offset, maxOffset);
+		},
+		refreshShellRowVisible(): void
+		{
+			this.shellRowVisible = NoteShellHeader.isRowVisible();
+		},
+		handleWindowScroll(event: Event)
+		{
+			// The article has no page header to fold away, nor does a list page in the header of the shell.
+			if (this.isReadingScreen || this.isShellListScreen)
+			{
+				return;
+			}
+
+			if (this.scrollRaf !== 0 || (event.target !== document && event.target !== this.getPageScroller()))
+			{
+				return;
+			}
+
 			this.scrollRaf = requestAnimationFrame(() => {
 				this.scrollRaf = 0;
 
-				const y = window.scrollY || document.documentElement.scrollTop || 0;
-				const flipThreshold = 24;
-				const topGuard = 48;
+				const scroll = this.readPageScroll();
+				const next = this.resolveHeaderCompact({
+					scrollY: scroll.top,
+					maxScroll: scroll.max,
+					anchorY: this.scrollAnchorY,
+					compact: this.headerCompact,
+				});
 
-				if (y <= topGuard)
+				this.scrollAnchorY = next.anchorY;
+				if (this.headerCompact !== next.compact)
 				{
-					if (this.headerCompact)
-					{
-						this.headerCompact = false;
-					}
-					this.scrollAnchorY = y;
-
-					return;
-				}
-
-				const delta = y - this.scrollAnchorY;
-				if (delta > flipThreshold && !this.headerCompact)
-				{
-					this.headerCompact = true;
-					this.scrollAnchorY = y;
-				}
-				else if (delta < -flipThreshold && this.headerCompact)
-				{
-					this.headerCompact = false;
-					this.scrollAnchorY = y;
-				}
-				else if (
-					(delta > 0 && this.headerCompact)
-					|| (delta < 0 && !this.headerCompact)
-				)
-				{
-					this.scrollAnchorY = y;
+					this.headerCompact = next.compact;
 				}
 			});
+		},
+		// The window scrolls in a browser, `.content` does inside the app - see `note-mobile-shell` in mobile.css.
+		getPageScroller(): HTMLElement | null
+		{
+			if (!document.documentElement.classList.contains('note-mobile-shell'))
+			{
+				return null;
+			}
+
+			const content = document.querySelector('.note-page .main-layout > .content');
+
+			return content instanceof HTMLElement ? content : null;
+		},
+		readPageScroll(): { top: number, max: number }
+		{
+			const scroller = this.getPageScroller();
+			if (scroller)
+			{
+				return { top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight };
+			}
+
+			return {
+				top: window.scrollY || document.documentElement.scrollTop || 0,
+				max: document.documentElement.scrollHeight - window.innerHeight,
+			};
+		},
+		resolveHeaderCompact(input: HeaderCollapseInput): HeaderCollapseState
+		{
+			// A stretched rubber band reports a position outside the document, and the snap back from
+			// there reads as a scroll in the opposite direction - which is how merely reaching the end of
+			// the page used to bring the header back.
+			const maxScroll = Math.max(input.maxScroll, 0);
+			const y = Math.min(Math.max(input.scrollY, 0), maxScroll);
+
+			if (maxScroll < HEADER_MIN_SCROLLABLE || y <= HEADER_TOP_GUARD)
+			{
+				return { compact: false, anchorY: y };
+			}
+
+			const delta = y - input.anchorY;
+			if (!input.compact && delta >= HEADER_COLLAPSE_DELTA)
+			{
+				return { compact: true, anchorY: y };
+			}
+
+			if (input.compact && delta <= -HEADER_EXPAND_DELTA)
+			{
+				return { compact: false, anchorY: y };
+			}
+
+			// While the reader holds a direction the anchor travels with them, so the thresholds measure
+			// the last turn rather than the distance from wherever the last flip happened.
+			const holdsDirection = (delta > 0 && input.compact) || (delta < 0 && !input.compact);
+
+			return {
+				compact: input.compact,
+				anchorY: holdsDirection ? y : input.anchorY,
+			};
 		},
 		measureBrandMinWidth()
 		{
@@ -514,29 +774,32 @@ export const NoteLayout = {
 	template: `
 		<div
 				class="note-page"
+				data-testid="note-page-root"
 				:class="{ 'is-rail-resizing': railResizing }"
-				:style="{ '--note-sidebar-width': \`\${state.sidebarWidth}px\`, '--note-brand-width': brandWidth ? \`\${brandWidth}px\` : null, '--note-rail-width': railWidth }"
+				:style="{ '--note-brand-width': brandWidth ? \`\${brandWidth}px\` : null, '--note-rail-width': railWidth }"
 			>
+			<a
+				class="note-page-skip-link"
+				href="#note-public-content"
+				data-testid="note-public-skip-link"
+				@click.prevent="skipToContent"
+			>{{ skipLinkLabel }}</a>
 			<!-- Everything the rail squeezes: the header shrinks with the working area rather than
 			     running above the panel, so the chat column reads as full window height. -->
 			<div class="note-page-main">
 				<header
+					v-show="!isReadingScreen && !isShellListScreen"
+					ref="pageHeader"
 					class="note-page-header"
 					:class="{ 'is-compact': state.isMobile && headerCompact }"
 				>
 					<button
-						v-if="state.isMobile"
-						type="button"
-						class="note-page-mobile-burger"
-						@click="toggleMobileSidebar"
-					>
-						<BIcon name="menu" :size="22" />
-					</button>
-					<button
 						ref="brand"
 						type="button"
 						class="note-page-brand"
+						data-testid="note-page-brand"
 						:class="{ 'is-collapsed': state.sidebarCollapsed }"
+						:style="{ '--note-sidebar-width': \`\${state.sidebarWidth}px\` }"
 						:aria-label="\`\${messages.brandName}\${messages.brandSuffix} \${messages.knowledgeBase}\`"
 						@click="handleBrandClick"
 					>
@@ -551,7 +814,20 @@ export const NoteLayout = {
 						</span>
 						<span class="note-page-brand-subtitle">{{ messages.knowledgeBase }}</span>
 					</button>
-					<div id="note-page-header-slot" class="note-page-header-slot"></div>
+					<button
+						v-if="hasPageBack"
+						type="button"
+						class="note-page-back"
+						data-testid="note-page-back"
+						:aria-label="pageBackLabel"
+						@click="goPageBack"
+					>
+						<BIcon :name="pageBackIcon" :size="24" />
+					</button>
+					<div
+						id="note-page-header-slot"
+						class="note-page-header-slot"
+					></div>
 					<button
 						v-if="aiChatVisible"
 						type="button"
@@ -569,23 +845,46 @@ export const NoteLayout = {
 					</button>
 				</header>
 				<div
+					v-if="state.isMobile"
+					ref="shellRow"
+					class="note-shell-header-row-wrap"
+					:class="{ 'is-reading-screen': isReadingScreen }"
+				>
+					<ShellHeaderRow />
+				</div>
+				<div
 					class="main-layout"
-					:class="{ 'is-mobile-sidebar-open': state.isMobile && mobileSidebarOpen }"
+					:class="{
+						'is-tree-screen': isTreeScreen,
+						'is-reading-screen': isReadingScreen,
+						'is-shell-list-screen': isShellListScreen,
+						'has-shell-row': hasShellRow,
+					}"
 				>
 					<SidebarRootComponent
 						:state="state"
 						:actions="actions"
 						:messages="messages"
 						:theme-actions="themeActions"
+						:inert="sidebarInert"
 					/>
-					<main class="content">
+					<main
+						class="content"
+						data-testid="note-page-content"
+						id="note-public-content"
+						tabindex="-1"
+						:inert="contentInert"
+					>
 						<RouterView />
 					</main>
 					<!-- Right rail slot: the document history timeline teleports here so it sits as a
 					     true sibling of \`.content\` (like \`.sidebar\` on the left), not inside the
 					     scrolling content. \`display: contents\` keeps the teleported panel itself the
 					     flex child. -->
-					<div id="note-page-history-slot" class="note-page-history-slot"></div>
+					<div
+						id="note-page-history-slot"
+						class="note-page-history-slot"
+					></div>
 				</div>
 			</div>
 			<!-- Rail placeholder: visible from the very first frame of opening, i.e. before the panel
@@ -608,15 +907,10 @@ export const NoteLayout = {
 				:open="aiChatOpen"
 				:sidebar-width="state.sidebarEffectiveWidth"
 				:product-name="aiChatName"
+				:dialog-id="aiChatDialogId"
 				@mounted="aiChatMounted = true"
 				@geometry="aiChatGeometry = $event"
 			/>
-			<button
-				v-if="state.isMobile && mobileSidebarOpen"
-				type="button"
-				class="note-page-mobile-backdrop"
-				@click="closeMobileSidebar"
-			></button>
 		</div>
 	`,
 };

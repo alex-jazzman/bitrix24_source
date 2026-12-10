@@ -32,6 +32,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			chipText() {
 				return this.loc('TASKS_V2_APPLICATION_TASK_RESULT_BUTTON_TEXT');
 			},
+			// The chip changes what the next sent message becomes, which its short text does not say.
+			chipHint() {
+				return main_core.Loc.getMessage('TASKS_V2_APPLICATION_TASK_RESULT_BUTTON_HINT');
+			},
 			chipIcon() {
 				return this.isSaving ? ui_iconSet_api_core.Outline.HOURGLASS : ui_iconSet_api_core.Outline.WINDOW_FLAG;
 			},
@@ -137,6 +141,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			data-testid="task-result-button"
 			role="button"
 			:aria-label="chipText"
+			:title="chipHint"
 			:aria-pressed="isActive ? 'true' : 'false'"
 			:aria-disabled="isSaving ? 'true' : 'false'"
 			rounded

@@ -120,7 +120,10 @@ export const DetailTabs = {
 		},
 	},
 	template: `
-		<div class="bx-im-sidebar-detail-tabs__container bx-im-sidebar-detail-tabs__scope">
+		<div
+			class="bx-im-sidebar-detail-tabs__container bx-im-sidebar-detail-tabs__scope"
+			data-testid="im-sidebar-detail-tabs"
+		>
 			<div v-if="hasLeftControl" @click.stop="onLeftClick" class="bx-im-sidebar-ears__control --left">
 				<div class="bx-im-sidebar__forward-icon"></div>
 			</div>
@@ -134,6 +137,7 @@ export const DetailTabs = {
 					:key="tab"
 					class="bx-im-sidebar-detail-tabs__item"
 					:class="[isSelectedTab(index) ? '--selected' : '']"
+					:data-testid="'im-sidebar-detail-tab-' + tab"
 					@click="onTabClick({index: index})"
 				>
 					<div class="bx-im-sidebar-detail-tabs__item-title">{{ getTabTitle(tab) }}</div>

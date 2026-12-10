@@ -138,6 +138,10 @@ foreach($arResult['QUOTE'] as $sKey =>  $arQuote)
 			'TEXT' => GetMessage('CRM_QUOTE_EDIT'),
 			'ONCLICK' => "BX.Crm.Page.open('".CUtil::JSEscape($arQuote['PATH_TO_QUOTE_EDIT'])."')",
 		);
+	}
+
+	if ($arQuote['COPY'])
+	{
 		$arActions[] = array(
 			'TITLE' => GetMessage('CRM_QUOTE_COPY_TITLE'),
 			'TEXT' => GetMessage('CRM_QUOTE_COPY'),

@@ -26,6 +26,9 @@ this.BX = this.BX || {};
 		static isKedoRunProcessEnabled() {
 			return settings.get('isKedoRunProcessEnabled', false);
 		}
+		static isHandOutWizardEnabled() {
+			return settings.get('isHandOutWizardEnabled', false);
+		}
 	}
 
 	exports.FeatureStorage = FeatureStorage;

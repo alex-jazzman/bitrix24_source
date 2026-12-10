@@ -10,6 +10,8 @@ return [
 	'rel' => [
 		'main.core',
 		'main.core.events',
+		'main.date',
+		'ui.a11y',
 		'ui.confetti',
 		'ui.design-tokens',
 		'ui.dialogs.messagebox',

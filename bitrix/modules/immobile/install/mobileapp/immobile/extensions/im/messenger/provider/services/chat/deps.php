@@ -4,6 +4,7 @@ return [
 	'extensions' => [
 		'runtime',
 		'type',
+		'utils/array',
 		'utils/object',
 		'im:messenger/const',
 		'im:messenger/const/rest',
@@ -18,6 +19,7 @@ return [
 		'im:messenger/lib/params',
 		'im:messenger/lib/rest',
 		'im:messenger/lib/rest-manager',
+		'im:messenger/lib/thread-local-mark',
 		'im:messenger/lib/uuid-manager',
 		'im:messenger/provider/data',
 		'im:messenger/provider/services/lib/chat-data-extractor',
@@ -34,6 +36,7 @@ return [
 		'./src/input-action-notify',
 		'./src/load',
 		'./src/mute',
+		'./src/pin-tail',
 		'./src/read',
 		'./src/service',
 		'./src/update',

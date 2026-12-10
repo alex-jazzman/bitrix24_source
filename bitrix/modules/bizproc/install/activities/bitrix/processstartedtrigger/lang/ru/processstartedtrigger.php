@@ -1,0 +1,12 @@
+<?php
+
+$MESS['BIZPROC_PROCESS_STARTED_TRIGGER_PROPERTY_RUN_START_TYPES'] = 'Тип запуска';
+$MESS['BIZPROC_PROCESS_STARTED_TRIGGER_PROPERTY_STARTED_BY_USERS'] = 'Кто запустил';
+$MESS['BIZPROC_PROCESS_STARTED_TRIGGER_RUN_START_TYPE_MANUAL'] = 'Вручную';
+$MESS['BIZPROC_PROCESS_STARTED_TRIGGER_RUN_START_TYPE_EVENT'] = 'По событию или расписанию';
+$MESS['BIZPROC_PROCESS_STARTED_TRIGGER_RUN_START_TYPE_CHILD'] = 'Дочерний процесс';
+$MESS['BIZPROC_PROCESS_STARTED_TRIGGER_FIELD_RUN_START_TYPE'] = 'Тип запуска';
+$MESS['BIZPROC_PROCESS_STARTED_TRIGGER_FIELD_PARENT_WORKFLOW_ID'] = 'ID родительского запуска';
+$MESS['BIZPROC_PROCESS_STARTED_TRIGGER_ERROR_TYPES_EMPTY'] = 'Выберите хотя бы один тип запуска';
+$MESS['BIZPROC_PROCESS_STARTED_TRIGGER_ERROR_TYPE_UNKNOWN'] = 'Неизвестный тип запуска. Выберите значение из списка';
+$MESS['BIZPROC_PROCESS_STARTED_TRIGGER_ERROR_STARTER_NOT_USER'] = 'В поле «Кто запустил» можно выбрать только пользователей, а не отделы, группы или значения других полей';

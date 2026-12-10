@@ -404,3 +404,35 @@ $migration->table('b_ai_bitrix_engine')->create(function (\Bitrix\Main\UpdateSys
 	$columns->tinyInt('IS_ACTIVE')->default('1');
 	$table->addIndex('IX_B_AI_BITRIX_ENGINE_CLASS', ['CLASS']);
 });
+
+$migration->table('b_ai_monthly_pool_total')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->varchar('PERIOD', 50)->notNull();
+	$columns->bigInt('TOTAL')->notNull()->default('0');
+	$columns->char('READY', 1)->notNull()->default('N');
+	$table->addPrimaryKey('PERIOD');
+});
+
+$migration->table('b_ai_monthly_pool_receipt')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->varchar('ID', 36)->notNull();
+	$columns->int('USER_ID')->notNull();
+	$columns->int('USAGE_ROW_ID')->notNull();
+	$columns->varchar('PERIOD', 50)->notNull();
+	$columns->bigInt('COST')->notNull();
+	$columns->varchar('STATE', 16)->notNull();
+	$columns->datetime('DATE_CREATE')->notNull();
+	$table->addPrimaryKey('ID');
+	$table->addIndex('IX_B_AI_MONTHLY_POOL_RECEIPT_PERIOD', ['PERIOD']);
+	$table->addIndex('IX_B_AI_MONTHLY_POOL_RECEIPT_CLEANUP', ['STATE', 'PERIOD', 'ID']);
+	$table->addIndex('IX_B_AI_MONTHLY_POOL_RECEIPT_USAGE', ['USAGE_ROW_ID']);
+});
+
+$migration->table('b_ai_monthly_pool_state')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull();
+	$columns->varchar('MODE', 16)->notNull()->default('legacy');
+	$columns->bigInt('EPOCH')->notNull()->default('0');
+	$columns->varchar('CUTOVER_REF', 255);
+	$table->addPrimaryKey('ID');
+});

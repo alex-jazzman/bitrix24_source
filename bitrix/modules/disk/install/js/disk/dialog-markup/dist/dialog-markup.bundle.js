@@ -121,12 +121,55 @@ this.BX.Disk = this.BX.Disk || {};
 		return node;
 	}
 
+	const NAME_ID_PREFIX = 'bx-disk-tree-item-name-';
+	let nameCounter = 0;
+	function renderTreeItem(object, state) {
+		nameCounter++;
+		const nameId = `${NAME_ID_PREFIX}${nameCounter}`;
+		const node = main_core.Tag.render`
+		<li class="bx-disk-folder-container bx-disk-parent bx-disk-close" role="treeitem">
+			<div class="bx-disk-folder-container">
+				<table role="presentation">
+					<tr role="presentation">
+						<td class="bx-disk-wf-arrow" role="presentation"></td>
+						<td class="bx-disk-wf-folder-icon" role="presentation"><span aria-hidden="true"></span></td>
+						<td class="bx-disk-wf-folder-name disk-unselectable" role="presentation"><span></span></td>
+					</tr>
+				</table>
+			</div>
+		</li>
+	`;
+		main_core.Dom.addClass(node, object.canAdd ? 'bx-disk-can-select' : 'bx-disk-only-view');
+		node.dataset.objectId = String(object.id);
+		node.dataset.hasSubFolders = object.hasSubFolders ? '1' : '';
+		node.dataset.canAdd = object.canAdd ? '1' : '';
+		main_core.Dom.attr(node, {
+			'aria-level': String(state.level),
+			'aria-labelledby': nameId,
+			'aria-selected': state.selected ? 'true' : 'false',
+			tabindex: state.tabbable ? '0' : '-1'
+		});
+		if (object.hasSubFolders) {
+			main_core.Dom.attr(node, 'aria-expanded', 'false');
+			const arrow = node.querySelector('.bx-disk-wf-arrow');
+			main_core.Dom.append(main_core.Tag.render`<span aria-hidden="true"></span>`, arrow);
+		}
+		if (state.tabbable) {
+			main_core.Dom.attr(node, 'data-autofocus', '');
+		}
+		const name = node.querySelector('.bx-disk-wf-folder-name > span');
+		name.id = nameId;
+		name.textContent = object.name;
+		return node;
+	}
+
 	exports.LOCKED_DOCUMENT_WARNING_TITLE_ID = LOCKED_DOCUMENT_WARNING_TITLE_ID;
 	exports.SAVE_AS_FIELD_ID = SAVE_AS_FIELD_ID;
 	exports.SERVICE_CARD_HIDDEN_ATTRIBUTE = SERVICE_CARD_HIDDEN_ATTRIBUTE;
 	exports.renderLockedDocumentWarning = renderLockedDocumentWarning;
 	exports.renderSaveAsField = renderSaveAsField;
 	exports.renderServiceCard = renderServiceCard;
+	exports.renderTreeItem = renderTreeItem;
 	exports.safeLink = safeLink;
 
 })(this.BX.Disk.DialogMarkup = this.BX.Disk.DialogMarkup || {}, BX);

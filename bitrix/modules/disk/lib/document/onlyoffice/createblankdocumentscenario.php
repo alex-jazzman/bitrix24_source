@@ -6,14 +6,19 @@ use Bitrix\Disk\Analytics\Enum\DocumentTypeEnum;
 use Bitrix\Disk\Document\Flipchart\BoardService;
 use Bitrix\Disk\Driver;
 use Bitrix\Disk\Folder;
+use Bitrix\Disk\Integration\Collab\CollabDocumentCreationService;
 use Bitrix\Disk\User;
 use Bitrix\Main\Analytics\AnalyticsEvent;
 use Bitrix\Main\Application;
+use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Error;
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Result;
 
 final class CreateBlankDocumentScenario
 {
+	public const ERROR_ACCESS_DENIED = 'disk_document_create_access_denied';
+
 	/**
 	 * @var int
 	 */
@@ -46,11 +51,32 @@ final class CreateBlankDocumentScenario
 		$result = new Result();
 
 		$storage = $targetFolder->getStorage();
+		// TODO: remove if (false) when frontend sends $collabId for Bitrix\Disk\Controller\DocumentService->goToCreateAction
+		if (false)
+		{
+			$isCollaber = User::loadById($this->userId)?->isCollaber() ?? false;
+			$collabDocumentCreationService = ServiceLocator::getInstance()->get(CollabDocumentCreationService::class);
+			if ($isCollaber && !$collabDocumentCreationService->isFolderInCollabStorage($targetFolder))
+			{
+				$result->addError(new Error('Wrong target folder for collab user'));
+
+				return $result;
+			}
+		}
+
 		if (!$targetFolder->canAdd($storage->getSecurityContext($this->userId, $shouldCheckUnifiedLink)))
 		{
-			$result->addError(new Error('Bad rights. Could not add file to the folder.'));
+			if ($typeFile === 'board')
+			{
+				return $result->addError(new Error('Bad rights. Could not add file to the folder.'));
+			}
 
-			return $result;
+			Loc::loadMessages(__FILE__);
+
+			return $result->addError(new Error(
+				Loc::getMessage('DISK_DOCUMENT_CREATE_ACCESS_DENIED', language: $this->language),
+				self::ERROR_ACCESS_DENIED,
+			));
 		}
 
 		if ($typeFile === 'board')
@@ -60,6 +86,9 @@ final class CreateBlankDocumentScenario
 
 		$fileData = new BlankFileData($typeFile, $this->language);
 
+		// The document is added to the Disk by the user, so it is written like anything else they
+		// add: a format the portal restricts is refused here, in the "Add" menu, and the refusal
+		// travels back to the interface through the errors of the folder.
 		$newFile = $targetFolder->uploadFile(
 			\CFile::makeFileArray($fileData->getSrc()),
 			[
@@ -67,7 +96,7 @@ final class CreateBlankDocumentScenario
 				'CREATED_BY' => $this->userId,
 			],
 			[],
-true
+			true,
 		);
 
 		if (!$newFile)

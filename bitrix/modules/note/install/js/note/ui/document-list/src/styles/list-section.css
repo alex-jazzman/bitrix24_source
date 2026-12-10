@@ -1,0 +1,122 @@
+/* Section of a list — one knowledge base. The header is a control, not a heading: it wears the
+   plaque of the design system, the same one the block of documents nested in a document wears —
+   the look of the plaque lives in nesting-strip.css, only what belongs to a section of a list
+   lives here. */
+.note-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
+}
+
+.note-section__header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
+}
+
+.note-section__strip {
+	/* The plaque shares the row with the actions of the section, so how much of it it takes is
+	   decided here and not in the shared look. */
+	flex: 1 1 auto;
+}
+
+/* Same glyph the sidebar and the card chip use for a knowledge base, drawn as a mask so it
+   follows the tinted content colour of the strip. */
+.note-section__icon {
+	flex: 0 0 auto;
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	background-color: currentColor;
+	-webkit-mask: url(/bitrix/js/note/ui/assets/images/collection.svg) center / 16px 16px no-repeat;
+	        mask: url(/bitrix/js/note/ui/assets/images/collection.svg) center / 16px 16px no-repeat;
+}
+
+/* The emoji of a base stands where the book stands, in the same 16px box. */
+.note-section__emoji {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	font-size: 14px;
+	line-height: 16px;
+	overflow: hidden;
+}
+
+/* Icon-set glyph in place of the base mask: the state of a base in the header of a section. */
+.note-section__glyph {
+	display: inline-flex;
+	flex: 0 0 auto;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+/* The name of a base that has a page of its own leads into it. Like the arrow beside it, the name
+   has to sit above the toggle layer that covers the whole strip, or the click collapses the list
+   instead of travelling. The plaque hands the caption its colour, so what marks the name as a link
+   is the underline it takes on approach. */
+.note-section__title--link {
+	position: relative;
+	z-index: 1;
+	text-decoration: none;
+}
+
+.note-section__title--link:hover,
+.note-section__title--link:focus-visible {
+	text-decoration: underline;
+}
+
+.note-section__title--link:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-xs, 4px);
+}
+
+/* "Everything in this section". Like the way out to the base, it stands above the toggle layer that
+   covers the whole strip, or a tick would collapse the list instead of picking anything. */
+.note-section__select {
+	position: relative;
+	z-index: 1;
+	flex: 0 0 auto;
+	margin-right: 4px;
+}
+
+/* The way out to the page of the base. It sits above the toggle layer that covers the strip, so a
+   click here travels to the base instead of collapsing the list. */
+.note-section__open {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--ui-border-radius-xs, 4px);
+	color: inherit;
+	opacity: 0.7;
+	transition: opacity 0.12s ease;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.note-section__open:hover,
+.note-section__open:focus-visible {
+	opacity: 1;
+}
+
+.note-section__open:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.note-section__body {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	min-width: 0;
+}

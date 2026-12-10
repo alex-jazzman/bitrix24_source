@@ -13,12 +13,21 @@ export const permissionBuilder = new class
 	{
 		const currentUserId = Core.getParams().currentUser.id;
 		const permissions = (task.permissions ?? []).map((p) => ({ ...p }));
+		const creatorId = task.creator?.id;
 
-		this.#grantUser(currentUserId, permissions);
-
-		if (!idUtils.isReal(task.id) && task.creatorId !== currentUserId)
+		if (!idUtils.isReal(task.id))
 		{
-			this.#grantUser(task.creatorId, permissions);
+			this.#grantUser(currentUserId, permissions);
+
+			if (
+				creatorId !== null
+				&& creatorId !== undefined
+				&& creatorId !== currentUserId
+				&& task.creator?.isDeleted !== true
+			)
+			{
+				this.#grantUser(creatorId, permissions);
+			}
 		}
 
 		return permissions;

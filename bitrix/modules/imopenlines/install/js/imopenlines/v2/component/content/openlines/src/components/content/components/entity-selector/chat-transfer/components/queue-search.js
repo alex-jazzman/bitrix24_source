@@ -1,5 +1,7 @@
 import { BIcon, Outline as OutlineIcons } from 'ui.icon-set.api.vue';
 
+import { SearchItemLayout } from 'im.v2.component.elements.search-item-layout';
+
 import { type ImolModelQueue } from 'imopenlines.v2.model';
 
 import { QUEUE_ID_PREFIX } from '../const/const';
@@ -9,7 +11,7 @@ import './css/queue-search.css';
 // @vue/component
 export const QueueSearch = {
 	name: 'QueueSearch',
-	components: { BIcon },
+	components: { BIcon, SearchItemLayout },
 	props: {
 		query: {
 			type: String,
@@ -75,31 +77,27 @@ export const QueueSearch = {
 			<div class="bx-imol-chat-transfer-entity-selector__queue-list-title">
 				{{ loc('IMOL_ENTITY_SELECTOR_CHAT_TRANSFER_QUEUE_SECTION') }}
 			</div>
-			<div
-				class="bx-im-search-item__container bx-im-search-item__scope"
+			<SearchItemLayout
 				v-for="queue in filteredQueues"
 				:key="queue.id"
-				:class="{ '--selected': isSelected(queue.id) }"
+				:selected="isSelected(queue.id)"
 				@click="selectQueue(queue, $event)"
 			>
-				<div class="bx-im-search-item__avatar-container">
+				<template #avatar>
 					<div
 						class="bx-imol-chat-transfer-entity-selector__queue-avatar"
 						:style="{ backgroundColor: queue.color }"
 					>
 						<BIcon :name="OutlineIcons.OPEN_CHANNELS" />
 					</div>
-				</div>
-				<div class="bx-im-search-item__content-container">
-					<div class="bx-im-search-item__content_header">
-						<div class="bx-imol-chat-transfer-entity-selector__queue-title">{{ queue.lineName }}</div>
-					</div>
-					<div class="bx-im-search-item__item-text">
-						{{ loc('IMOL_ENTITY_SELECTOR_CHAT_TRANSFER_QUEUE_ITEM_SUBTITLE') }}
-					</div>
-				</div>
-				<div v-if="isSelected(queue.id)" class="bx-im-chat-search-item__selected"></div>
-			</div>
+				</template>
+				<template #header>
+					<div class="bx-imol-chat-transfer-entity-selector__queue-title">{{ queue.lineName }}</div>
+				</template>
+				<template #subtitle>
+					{{ loc('IMOL_ENTITY_SELECTOR_CHAT_TRANSFER_QUEUE_ITEM_SUBTITLE') }}
+				</template>
+			</SearchItemLayout>
 		</div>
 	`,
 };

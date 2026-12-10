@@ -12,6 +12,7 @@ $MESS["MARKET_POPUP_INSTALL_JS_APP_WILL_OPEN_AUTO_AFTER"] = "The app will open i
 $MESS["MARKET_POPUP_INSTALL_JS_APP_WORKS_AUTOMATICALLY"] = "This app has no user interface. You can uninstall it on the \"Installed apps\" tab.";
 $MESS["MARKET_POPUP_INSTALL_JS_AVAILABLE_IN_SUBSCRIPTION"] = "Requires subscription";
 $MESS["MARKET_POPUP_INSTALL_JS_CANCEL"] = "Cancel";
+$MESS['MARKET_POPUP_INSTALL_JS_CREATE_SYSTEM_USER'] = 'Create system user';
 $MESS["MARKET_POPUP_INSTALL_JS_IMAGE_ESTABLISHED"] = "/bitrix/js/market/images/market-app-established-img_en.jpg";
 $MESS["MARKET_POPUP_INSTALL_JS_IMAGE_ESTABLISHED_INTERFACE"] = "/bitrix/js/market/images/market-app-established-interface-img_en.jpg";
 $MESS["MARKET_POPUP_INSTALL_JS_INSTALLED_APP_LOCATED_APP_TAB"] = "You can find your installed apps on the \"Applications\" tab in your Bitrix24's main menu.";

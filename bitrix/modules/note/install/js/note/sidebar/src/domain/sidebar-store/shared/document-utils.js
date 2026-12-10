@@ -14,6 +14,46 @@ export function sortDocuments(docs: SidebarDocument[]): SidebarDocument[]
 	});
 }
 
+// Rows of a branch merged into the rows a branch already holds - the open context, a batch of remembered
+// branches. Whatever was loaded wins field by field (it may carry what only listByParent brings, the size of
+// the level for one), keeps its order and the branch keeps its cursor; a row it lacks goes where its position
+// puts it.
+export function mergeIntoLoaded(loaded: SidebarDocument[], incoming: SidebarDocument[]): SidebarDocument[]
+{
+	const result = [...loaded];
+	const indexById = new Map(result.map((doc, index) => [Number(doc.id), index]));
+	for (const doc of incoming)
+	{
+		const index = indexById.get(Number(doc.id));
+		if (index !== undefined)
+		{
+			result[index] = { ...doc, ...result[index] };
+
+			continue;
+		}
+
+		const before = result.findIndex((row) => comesBefore(doc, row));
+		result.splice(before < 0 ? result.length : before, 0, doc);
+		indexById.clear();
+		result.forEach((row, rowIndex) => indexById.set(Number(row.id), rowIndex));
+	}
+
+	return result;
+}
+
+// The order of listByParent: position descending, then id descending.
+function comesBefore(left: SidebarDocument, right: SidebarDocument): boolean
+{
+	const leftPosition = Number(left.position || 0);
+	const rightPosition = Number(right.position || 0);
+	if (leftPosition !== rightPosition)
+	{
+		return leftPosition > rightPosition;
+	}
+
+	return Number(left.id || 0) > Number(right.id || 0);
+}
+
 export function normalizeDocumentForStore(
 	doc: mixed,
 	normalizeParentId: (value: mixed) => number | null,
@@ -39,6 +79,10 @@ export function normalizeDocumentForStore(
 			? Number(doc.position)
 			: (Number.isFinite(Number(fallback.position)) ? Number(fallback.position) : 0),
 		hasChildren: Boolean(doc?.hasChildren ?? fallback.hasChildren ?? false),
+		// How many documents lie inside. The sidebar row itself only needs to know whether there are
+		// any, but the same node is drawn as a card in the block of nested documents, and the sole of
+		// a card says the number. Kept explicitly so a merge of a partial update does not drop it.
+		childCount: Number(doc?.childCount ?? fallback.childCount ?? 0) || 0,
 		isArchived: Boolean(doc?.isArchived ?? fallback.isArchived ?? false),
 	};
 }

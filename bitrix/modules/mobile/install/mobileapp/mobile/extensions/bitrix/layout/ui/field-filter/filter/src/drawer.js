@@ -7,6 +7,7 @@ jn.define('layout/ui/field-filter/filter/src/drawer', (require, exports, module)
 	const { openFilterSheet } = require('layout/ui/field-filter/filter/src/layout/sheet');
 	const { Color } = require('tokens');
 	const { PureComponent } = require('layout/pure-component');
+	const { FilterAnalyticsStatus } = require('layout/ui/field-filter/analytics');
 	const { createTestIdGenerator } = require('utils/test');
 	const { AreaList } = require('ui-system/layout/area-list');
 	const { Box } = require('ui-system/layout/box');
@@ -53,6 +54,7 @@ jn.define('layout/ui/field-filter/filter/src/drawer', (require, exports, module)
 		componentDidMount()
 		{
 			this.setResetButton();
+			void this.props.filter.getAnalytics?.()?.sendView();
 		}
 
 		/**
@@ -108,7 +110,15 @@ jn.define('layout/ui/field-filter/filter/src/drawer', (require, exports, module)
 
 			await sorted;
 
-			this.props.filter.apply();
+			// the tap comes from the navigation bar, where nothing catches a rejection
+			try
+			{
+				await this.props.filter.apply();
+			}
+			catch (error)
+			{
+				console.error('FieldFilterDrawer: the reset is not applied to the list', error);
+			}
 		}
 
 		/**
@@ -130,15 +140,34 @@ jn.define('layout/ui/field-filter/filter/src/drawer', (require, exports, module)
 		}
 
 		/**
+		 * The event describes what the tap applied, so the type of the filter and the order are read
+		 * before the waits: the reload of the list may bring a state of its own.
+		 *
 		 * @return {Promise<void>}
 		 */
 		async applyWhenSorted()
 		{
 			const { filter, onApply, sorting } = this.props;
+			const analytics = filter.getAnalytics?.() ?? null;
+			const filterType = filter.getAppliedFilterType?.() ?? null;
+			const sortType = sorting?.getType?.() ?? null;
 
-			await sorting?.whenSaved?.();
+			try
+			{
+				await sorting?.whenSaved?.();
+				await filter.apply();
+			}
+			catch (error)
+			{
+				void analytics?.sendApply({ filterType, sortType, status: FilterAnalyticsStatus.ERROR });
+				// the tap comes from the footer button, where nothing catches a rejection; the sheet
+				// stays open for another try
+				console.error('FieldFilterDrawer: the filter is not applied to the list', error);
 
-			filter.apply();
+				return;
+			}
+
+			void analytics?.sendApply({ filterType, sortType, status: FilterAnalyticsStatus.SUCCESS });
 			onApply?.();
 		}
 

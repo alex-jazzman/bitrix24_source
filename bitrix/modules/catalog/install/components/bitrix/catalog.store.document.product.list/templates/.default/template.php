@@ -23,6 +23,8 @@ $productListConfig['hiddenFields'] = $arResult['HIDDEN_FIELDS'];
 	'ui.design-tokens',
 	'ui.fonts.opensans',
 	'ui.hint',
+	'ui.a11y',
+	'catalog.store-a11y',
 ]);
 
 ?>
@@ -46,13 +48,12 @@ $productListConfig['hiddenFields'] = $arResult['HIDDEN_FIELDS'];
 		$buttonTopPanelClasses = implode(' ', $buttonTopPanelClasses);
 		?>
 		<div class="<?=$buttonTopPanelClasses?>">
-			<div>
-				<a class="ui-btn ui-btn-primary"
+			<div class="catalog-document-product-list-add-block-buttons">
+				<button type="button" class="ui-btn ui-btn-primary"
 						data-role="product-list-add-button"
-						title="<?=Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_ADD_PRODUCT_TITLE')?>"
-						tabindex="-1">
+						title="<?=Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_ADD_PRODUCT_TITLE')?>">
 					<?=Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_ADD_PRODUCT')?>
-				</a>
+				</button>
 				<?php
 				if (!$component->isAllowedProductCreation())
 				{
@@ -75,7 +76,6 @@ $productListConfig['hiddenFields'] = $arResult['HIDDEN_FIELDS'];
 						href="<?=htmlspecialcharsbx($createUrl)?>"
 						data-role="product-list-create-button"
 						title="<?=Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_CREATE_PRODUCT_TITLE')?>"
-						tabindex="-1"
 					>
 						<?=Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_CREATE_PRODUCT')?>
 					</a>
@@ -90,8 +90,11 @@ $productListConfig['hiddenFields'] = $arResult['HIDDEN_FIELDS'];
 <!--				   tabindex="-1">-->
 <!--					--><?//=Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_BARCODE_SETTING_PRODUCT')?>
 <!--				</a>-->
-				<button class="ui-btn ui-btn-light-border ui-btn-icon-setting"
-						data-role="product-list-settings-button"></button>
+				<button type="button" class="ui-btn ui-btn-light-border ui-btn-icon-setting"
+						data-role="product-list-settings-button"
+						aria-label="<?=htmlspecialcharsbx(Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_SETTINGS_ARIA'))?>"
+						aria-haspopup="true"
+						aria-expanded="false"></button>
 			</div>
 		</div>
 		<?php
@@ -116,13 +119,12 @@ $productListConfig['hiddenFields'] = $arResult['HIDDEN_FIELDS'];
 		$buttonBottomPanelClasses = implode(' ', $buttonBottomPanelClasses);
 		?>
 		<div class="<?=$buttonBottomPanelClasses?>">
-			<div>
-				<a class="ui-btn ui-btn-primary"
+			<div class="catalog-document-product-list-add-block-buttons">
+				<button type="button" class="ui-btn ui-btn-primary"
 					data-role="product-list-add-button"
-					title="<?=Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_ADD_PRODUCT_TITLE')?>"
-					tabindex="-1">
+					title="<?=Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_ADD_PRODUCT_TITLE')?>">
 					<?=Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_ADD_PRODUCT')?>
-				</a>
+				</button>
 				<?php
 				if (!$component->isAllowedProductCreation())
 				{
@@ -145,7 +147,6 @@ $productListConfig['hiddenFields'] = $arResult['HIDDEN_FIELDS'];
 						href="<?=htmlspecialcharsbx($createUrl)?>"
 						data-role="product-list-create-button"
 						title="<?=Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_CREATE_PRODUCT_TITLE')?>"
-						tabindex="-1"
 					>
 						<?=Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_CREATE_PRODUCT')?>
 					</a>
@@ -160,8 +161,11 @@ $productListConfig['hiddenFields'] = $arResult['HIDDEN_FIELDS'];
 <!--				   tabindex="-1">-->
 <!--					--><?//=Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_BARCODE_SETTING_PRODUCT')?>
 <!--				</a>-->
-				<button class="ui-btn ui-btn-light-border ui-btn-icon-setting"
-						data-role="product-list-settings-button"></button>
+				<button type="button" class="ui-btn ui-btn-light-border ui-btn-icon-setting"
+						data-role="product-list-settings-button"
+						aria-label="<?=htmlspecialcharsbx(Loc::getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_SETTINGS_ARIA'))?>"
+						aria-haspopup="true"
+						aria-expanded="false"></button>
 			</div>
 		</div>
 		<?php

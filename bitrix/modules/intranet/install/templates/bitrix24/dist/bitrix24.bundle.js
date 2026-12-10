@@ -210,6 +210,8 @@ this.BX.Intranet = this.BX.Intranet || {};
 	class ChatMenu {
 		#counters = {};
 		#counterMenu = null;
+		#sliderState = null;
+		#layout = null;
 		constructor() {
 			main_core_events.EventEmitter.subscribe('IM.Layout:onLayoutChange', this.#handleImLayoutChange.bind(this));
 			main_core_events.EventEmitter.subscribe('IM.Counters:onUpdate', this.#handleCounterUpdate.bind(this));
@@ -218,36 +220,128 @@ this.BX.Intranet = this.BX.Intranet || {};
 			main_core.Event.ready(() => queueMicrotask(() => this.#restoreCounters()));
 		}
 		getChatMenu() {
+			return this.#getMenu('chat-menu');
+		}
+		#getMenu(menuId) {
 			/**
 			 *
 			 * @type {BX.Main.interfaceButtonsManager}
 			 */
 			const menuManager = main_core.Reflection.getClass('BX.Main.interfaceButtonsManager');
-			if (menuManager) {
-				return menuManager.getById('chat-menu') || null;
+			if (main_core.Type.isFunction(menuManager?.getById)) {
+				const menu = menuManager.getById(menuId);
+				return menu?.itemsContainer && !menu.itemsContainer.isConnected ? null : menu || null;
 			}
 			return null;
 		}
 		getCollaborationMenu() {
-			/**
-			 *
-			 * @type {BX.Main.interfaceButtonsManager}
-			 */
-			const menuManager = main_core.Reflection.getClass('BX.Main.interfaceButtonsManager');
-			if (menuManager) {
-				const menuId = this.#getConfiguredMenuId() || 'top_menu_id_collaboration';
-				return menuManager.getById(menuId) || null;
+			return this.#getMenu(this.#getConfiguredMenuId() || 'top_menu_id_collaboration');
+		}
+		prepareForSlider(menuId, isCollaboration) {
+			if (!main_core.Type.isStringFilled(menuId) || !main_core.Type.isBoolean(isCollaboration)) {
+				return;
 			}
-			return null;
+			const menu = this.#getMenu(menuId);
+			if (!menu) {
+				this.finishSlider();
+				return;
+			}
+			if (this.#sliderState?.menu !== menu) {
+				this.finishSlider();
+				this.#sliderState = {
+					menuId,
+					menu,
+					isCollaboration,
+					active: this.#getActiveIds(menu),
+					action: null
+				};
+				if (isCollaboration) {
+					const node = menu.getItemById?.('menu_im_messenger');
+					const data = menu.getItemData?.(node);
+					const link = node?.querySelector?.('.main-buttons-item-link');
+					const Public = main_core.Reflection.getClass('BX.Messenger.Public');
+					if (link && data && !main_core.Type.isStringFilled(data.ON_CLICK) && main_core.Type.isFunction(Public?.openNavigationItem)) {
+						const handler = event => {
+							if (!main_core.Type.isElementNode(event.target)) {
+								return;
+							}
+							const moreItem = menu.getMoreMenu?.()?.getMenuItem?.('menu_im_messenger')?.getContainer?.();
+							if (!link.contains(event.target) && !moreItem?.contains(event.target)) {
+								return;
+							}
+							if (event.target.closest('.main-buttons-item-edit-button, .main-buttons-item-drag-button')) {
+								return;
+							}
+							event.preventDefault();
+							event.stopPropagation();
+							main_core_events.EventEmitter.emit('BX.Intranet.Bitrix24.ChatMenu:onSelect', {
+								id: 'messenger',
+								event
+							});
+						};
+						this.#sliderState.action = {
+							handler
+						};
+						main_core.Event.bind(window, 'click', handler, true);
+					}
+				}
+				menu.reset?.();
+			}
+			this.#updateCounters(menu, this.#counters);
+			if (menu === this.getCollaborationMenu()) {
+				this.#counterMenu = menu;
+			}
+			const layout = this.#layout;
+			if (this.#isLayout(layout)) {
+				for (const id of this.#getActiveIds(menu)) {
+					menu.unsetActive?.(id);
+				}
+				menu.setActive?.(this.#getCollaborationItemId(menu, this.#getNavigationItemId(layout), isCollaboration));
+			}
+		}
+		finishSlider() {
+			const state = this.#sliderState;
+			this.#sliderState = null;
+			if (!state) {
+				return;
+			}
+			if (state.action) {
+				main_core.Event.unbind(window, 'click', state.action.handler, true);
+			}
+			if (this.#getMenu(state.menuId) === state.menu) {
+				state.menu.reset?.();
+				for (const id of this.#getActiveIds(state.menu)) {
+					state.menu.unsetActive?.(id);
+				}
+				for (const id of state.active) {
+					state.menu.setActive?.(id);
+				}
+			}
+		}
+		#getActiveIds(menu) {
+			const active = [];
+			const items = [...(menu.getAllItemsData?.() || [])];
+			for (const item of items) {
+				if (item.IS_ACTIVE && main_core.Type.isStringFilled(item.DATA_ID)) {
+					active.push(item.DATA_ID);
+				}
+				if (main_core.Type.isArray(item.ITEMS)) {
+					items.push(...item.ITEMS);
+				}
+			}
+			return active;
 		}
 		#handleChatMenuSelect(event) {
 			const data = event.getData();
+			if (!main_core.Type.isPlainObject(data) || !main_core.Type.isStringFilled(data.id) || !main_core.Type.isNil(data.entityId) && !main_core.Type.isString(data.entityId) && !main_core.Type.isNumber(data.entityId)) {
+				return;
+			}
 			const {
 				id,
 				entityId
 			} = data;
 			let target = data.event?.target;
-			if (target) {
+			if (main_core.Type.isElementNode(target)) {
 				target = target.closest('.main-buttons-item-link, .menu-popup-item');
 			}
 			const Public = main_core.Reflection.getClass('BX.Messenger.Public');
@@ -257,11 +351,13 @@ this.BX.Intranet = this.BX.Intranet || {};
 				});
 				return;
 			}
-			Public?.openNavigationItem?.({
-				id,
-				entityId,
-				target
-			});
+			if (main_core.Type.isFunction(Public?.openNavigationItem)) {
+				Public.openNavigationItem({
+					id,
+					entityId,
+					target
+				});
+			}
 		}
 
 		/**
@@ -301,10 +397,11 @@ this.BX.Intranet = this.BX.Intranet || {};
 		 */
 		#resolveNavigationItemId(layoutName) {
 			const Public = main_core.Reflection.getClass('BX.Messenger.Public');
-			if (!Public?.getNavigationItemId) {
+			if (!main_core.Type.isFunction(Public?.getNavigationItemId)) {
 				return layoutName;
 			}
-			return Public.getNavigationItemId(layoutName) || layoutName;
+			const id = Public.getNavigationItemId(layoutName);
+			return main_core.Type.isStringFilled(id) ? id : layoutName;
 		}
 		#getNavigationItemId(layout) {
 			const itemId = this.#resolveNavigationItemId(layout.name).toLowerCase();
@@ -315,18 +412,34 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 		#handleImLayoutChange(event) {
 			const data = event.getData();
+			if (!main_core.Type.isPlainObject(data) || !this.#isLayout(data.from) || !this.#isLayout(data.to)) {
+				return;
+			}
+			this.#layout = data.to;
 			const fromItemId = this.#getNavigationItemId(data.from);
 			const toItemId = this.#getNavigationItemId(data.to);
 			const chatMenu = this.getChatMenu();
-			if (chatMenu !== null) {
+			const sliderMenu = this.#sliderState ? this.#getMenu(this.#sliderState.menuId) : null;
+			const menus = new Set();
+			if (chatMenu && chatMenu !== sliderMenu) {
 				chatMenu.unsetActive(fromItemId);
 				chatMenu.setActive(toItemId);
 				chatMenu.reset();
+				menus.add(chatMenu);
+			}
+			if (sliderMenu && sliderMenu === this.#sliderState.menu) {
+				const mode = this.#sliderState.isCollaboration;
+				for (const id of this.#getActiveIds(sliderMenu)) {
+					sliderMenu.unsetActive?.(id);
+				}
+				sliderMenu.setActive?.(this.#getCollaborationItemId(sliderMenu, toItemId, mode));
+				sliderMenu.reset?.();
+				menus.add(sliderMenu);
 			}
 			const collaborationMenu = this.getCollaborationMenu();
 			const siteDir = main_core.Loc.getMessage('SITE_DIR') || '/';
 			const isMessengerEmbedded = window.location.pathname.toString().startsWith(`${siteDir}online/`);
-			if (collaborationMenu !== null) {
+			if (collaborationMenu && !menus.has(collaborationMenu)) {
 				if (isMessengerEmbedded) {
 					collaborationMenu.unsetActive(this.#getCollaborationItemId(collaborationMenu, fromItemId));
 					collaborationMenu.setActive(this.#getCollaborationItemId(collaborationMenu, toItemId));
@@ -334,20 +447,26 @@ this.BX.Intranet = this.BX.Intranet || {};
 				collaborationMenu.reset();
 			}
 		}
-		#getCollaborationItemId(menu, itemId) {
-			if (!main_core.Type.isStringFilled(this.#getConfiguredMenuId())) {
+		#isLayout(layout) {
+			return main_core.Type.isPlainObject(layout) && main_core.Type.isStringFilled(layout.name) && (main_core.Type.isNil(layout.entityId) || main_core.Type.isString(layout.entityId) || main_core.Type.isNumber(layout.entityId));
+		}
+		#getCollaborationItemId(menu, itemId, isCollaboration = main_core.Type.isStringFilled(this.#getConfiguredMenuId())) {
+			if (!isCollaboration) {
 				return itemId;
 			}
 			const menuItemId = {
 				messenger: 'menu_im_messenger',
 				notification: 'menu_notifications'
 			}[itemId];
-			return menuItemId && menu.getItemById(menuItemId) ? menuItemId : itemId;
+			return menuItemId && menu.getItemById?.(menuItemId) ? menuItemId : itemId;
 		}
 		#getConfiguredMenuId() {
 			return main_core.Loc.hasMessage('INTRANET_COLLABORATION_MENU_ID') ? main_core.Loc.getMessage('INTRANET_COLLABORATION_MENU_ID') : null;
 		}
 		#restoreCounters() {
+			if (this.#sliderState) {
+				this.prepareForSlider(this.#sliderState.menuId, this.#sliderState.isCollaboration);
+			}
 			if (main_core.Type.isStringFilled(this.#getConfiguredMenuId())) {
 				const menu = this.getCollaborationMenu();
 				if (menu && menu !== this.#counterMenu) {
@@ -359,18 +478,27 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#updateCounters(menu, counters) {
 			if (menu) {
 				for (const [counterId, counterValue] of Object.entries(counters)) {
-					menu.updateCounter(counterId, counterValue);
+					menu.updateCounter?.(counterId, counterValue);
 				}
 			}
 		}
 		#handleCounterUpdate(event) {
-			const counters = event.getData();
+			const data = event.getData();
+			if (!main_core.Type.isPlainObject(data)) {
+				return;
+			}
+			const counters = {};
+			for (const [id, value] of Object.entries(data)) {
+				if (main_core.Type.isNumber(value) && Number.isFinite(value) && value >= 0) {
+					counters[id] = value;
+				}
+			}
 			this.#counters = {
 				...this.#counters,
 				...counters
 			};
 			this.#counterMenu = this.getCollaborationMenu();
-			const menus = [this.getChatMenu(), this.#counterMenu];
+			const menus = new Set([this.getChatMenu(), this.#counterMenu, this.#sliderState ? this.#getMenu(this.#sliderState.menuId) : null]);
 			for (const menu of menus) {
 				this.#updateCounters(menu, counters);
 			}
@@ -1231,7 +1359,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			main_core.Dom.adjust(clone, {
 				attrs: {
 					'data-role': 'header-marta-clone',
-					'aria-label': 'Marta AI'
+					'aria-label': button.getAttribute('aria-label') || button.title || 'Marta AI'
 				},
 				events: {
 					click: event => {
@@ -1462,7 +1590,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			}
 			const menuManager = main_core.Reflection.getClass('BX.Main.interfaceButtonsManager');
 			const menu = menuManager?.getById(menuId);
-			if (!menu) {
+			if (!menu || menu.itemsContainer?.closest('#im-chat-menu')) {
 				if (this.#entryRequested) {
 					return false;
 				}
@@ -2379,6 +2507,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			if (this.#calculateCounterValue() > 0) {
 				if (this.#cache.has('counter')) {
 					this.#getCounter().update(this.#calculateCounterValue());
+					main_core.Dom.attr(this.#getCounter().render(), 'data-testid', this.#options.verifyPhoneCounter || this.#options.hasLostDevice ? 'avatar-button-security-warning' : null);
 				} else {
 					this.#showCounter();
 				}
@@ -2463,17 +2592,22 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 		static #getCounter() {
 			return this.#cache.remember('counter', () => {
-				return new ui_cnt.Counter({
+				const counter = new ui_cnt.Counter({
 					color: ui_cnt.Counter.Color.DANGER,
 					size: ui_cnt.Counter.Size.MEDIUM,
 					value: this.#calculateCounterValue(),
 					useAirDesign: true,
 					style: ui_cnt.CounterStyle.FILLED_ALERT
 				});
+				if (this.#options.verifyPhoneCounter || this.#options.hasLostDevice) {
+					main_core.Dom.attr(counter.render(), 'data-testid', 'avatar-button-security-warning');
+				}
+				return counter;
 			});
 		}
 		static #calculateCounterValue() {
-			return this.#options.signDocumentsCounter + (this.#options.verifyPhoneCounter ? 1 : 0);
+			const hasSecurityWarning = this.#options.verifyPhoneCounter || this.#options.hasLostDevice;
+			return this.#options.signDocumentsCounter + (hasSecurityWarning ? 1 : 0);
 		}
 		static #getWorkTimeState() {
 			return this.#cache.remember('workTimeState', () => {
@@ -2527,7 +2661,14 @@ this.BX.Intranet = this.BX.Intranet || {};
 		static #button;
 		static #ordersCount = null;
 		static #cache = new main_core_cache.MemoryCache();
+		static #isOpening = false;
+		static #hasWidgetContent = false;
 		static init(options) {
+			this.#cache.delete('widget');
+			this.#cache.delete('widgetLoader');
+			this.#cache.delete('extension');
+			this.#isOpening = false;
+			this.#hasWidgetContent = false;
 			main_core.Loc.setMessage(options.messages);
 			this.#options = options;
 			this.#buttonWrapper = document.querySelector('[data-id="licenseWidgetWrapper"]');
@@ -2555,59 +2696,73 @@ this.BX.Intranet = this.BX.Intranet || {};
 			}
 			return 'intranet.license-widget';
 		}
-		static #openWidget() {
-			main_core.Event.unbindAll(this.#button);
+		static async #openWidget() {
+			if (this.#isOpening) {
+				return;
+			}
+			if (this.#hasWidgetContent) {
+				this.#getWidget().show();
+				return;
+			}
+			this.#isOpening = true;
 			this.#setAriaExpanded(true);
 			this.#getWidgetLoader().createSkeletonFromConfig(this.#options.skeleton).show();
-			main_core.Runtime.loadExtension([this.#getExtensionWidgetName()]).then(() => {
-				this.#showWidget();
-			}).catch(() => {});
+			try {
+				const [, response] = await Promise.all([this.#getExtension(), this.#getContent()]);
+				this.#showWidget(response);
+			} catch {
+				this.#handleLoadError();
+			} finally {
+				this.#isOpening = false;
+			}
 		}
-		static #showWidget() {
-			this.#getContent().then(response => {
-				this.#getWidgetLoader().clearBeforeInsertContent();
-				let licenseData = null;
-				if (this.#options.isCloud) {
-					licenseData = {
-						...response.data
-					};
-					licenseData.loader = this.#getWidgetLoader().getPopup();
-					licenseData.wrapper = this.#buttonWrapper;
-				} else {
-					licenseData = {
-						loader: this.#getWidgetLoader().getPopup(),
-						buttonWrapper: this.#buttonWrapper,
-						data: response.data
-					};
-				}
-				this.#getWidget().setOptions(licenseData).show();
-				this.#getWidgetLoader().getPopup().adjustPosition();
-				main_core.Event.bind(this.#button, 'click', () => {
-					this.#getWidget().show();
-					if (this.#options.isCloud) {
-						LicenseButton.#sendAnalytics({
-							tool: 'intranet',
-							category: 'header_popup',
-							event: 'show',
-							c_section: 'top_menu'
-						});
-					}
-				});
+		static #getExtension() {
+			return this.#cache.remember('extension', () => {
+				return main_core.Runtime.loadExtension([this.#getExtensionWidgetName()]);
+			});
+		}
+		static #showWidget(response) {
+			this.#getWidgetLoader().clearBeforeInsertContent();
+			let licenseData = null;
+			if (this.#options.isCloud) {
+				licenseData = {
+					...response.data
+				};
+				licenseData.loader = this.#getWidgetLoader().getPopup();
+				licenseData.wrapper = this.#buttonWrapper;
+			} else {
+				licenseData = {
+					loader: this.#getWidgetLoader().getPopup(),
+					buttonWrapper: this.#buttonWrapper,
+					data: response.data
+				};
+			}
+			const isFirstShow = !this.#hasWidgetContent;
+			this.#getWidget().setOptions(licenseData).show();
+			this.#hasWidgetContent = true;
+			this.#getWidgetLoader().getPopup().adjustPosition();
+			if (isFirstShow) {
 				main_core_events.EventEmitter.emit(main_core_events.EventEmitter.GLOBAL_TARGET, 'BX.Bitrix24.LicenseWidget:firstShow');
-			}).catch(() => {});
+			}
+		}
+		static #handleLoadError() {
+			BX.UI.Accessibility.LiveAnnouncer.announce(main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_REFRESH_ERROR'), 'assertive');
+			this.#getWidgetLoader().getPopup().close();
+			this.#setAriaExpanded(false);
 		}
 		static #getWidget() {
 			return this.#cache.remember('widget', () => {
 				if (this.#options.isCloud) {
-					return bitrix24_licenseWidget.LicenseWidget.getInstance();
+					return BX.Bitrix24.LicenseWidget.getInstance();
 				}
-				return intranet_licenseWidget.LicenseWidget.getInstance();
+				return BX.Intranet.LicenseWidget.getInstance();
 			});
 		}
 		static #getWidgetLoader() {
 			return this.#cache.remember('widgetLoader', () => {
-				const loader = new intranet_widgetLoader.WidgetLoader({
+				const loader = new BX.Intranet.WidgetLoader({
 					bindElement: this.#buttonWrapper,
+					bindOnClick: false,
 					width: 385,
 					id: 'bx-license-header-popup',
 					ariaLabel: main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_DIALOG_LABEL'),
@@ -2630,24 +2785,19 @@ this.BX.Intranet = this.BX.Intranet || {};
 			this.#button.setAttribute('aria-expanded', String(expanded));
 		}
 		static #getContent() {
-			return this.#cache.remember('content', () => {
-				return new Promise((resolve, reject) => {
-					if (this.#options.isCloud) {
-						main_core.ajax.runComponentAction('bitrix:bitrix24.license.widget', 'getData', {
-							mode: 'class'
-						}).then(response => resolve(response)).catch(response => reject(response));
-					} else {
-						main_core.ajax.runAction('intranet.license.widget.getContent').then(response => resolve(response)).catch(response => reject(response));
-					}
+			if (this.#options.isCloud) {
+				return main_core.ajax.runComponentAction('bitrix:bitrix24.license.widget', 'getData', {
+					mode: 'class'
 				});
-			});
+			}
+			return main_core.ajax.runAction('intranet.license.widget.getContent');
 		}
 		static #getCounter() {
 			return this.#cache.remember('counter', () => {
-				return new ui_cnt.Counter({
-					color: ui_cnt.CounterColor.DANGER,
+				return new BX.UI.Counter({
+					color: BX.UI.CounterColor.DANGER,
 					useAirDesign: true,
-					style: ui_cnt.CounterStyle.FILLED_ALERT
+					style: BX.UI.CounterStyle.FILLED_ALERT
 				});
 			});
 		}
@@ -2663,7 +2813,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			this.#ordersCount = ordersCount;
 			this.#updateAccessibleName(ordersCount, highlightIntegrator);
 			if (!main_core.Type.isNil(previousOrdersCount) && previousOrdersCount !== ordersCount) {
-				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_ORDERS_COUNT', {
+				BX.UI.Accessibility.LiveAnnouncer.announce(main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_ORDERS_COUNT', {
 					'#COUNT#': ordersCount
 				}), 'polite');
 			}

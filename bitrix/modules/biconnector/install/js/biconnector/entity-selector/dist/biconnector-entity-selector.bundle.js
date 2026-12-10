@@ -8,16 +8,23 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 		getContent() {
 			return this.cache.remember('tag-footer-content', () => {
 				const createButton = main_core.Tag.render`
-				<a class="ui-selector-footer-link ui-selector-footer-link-add"  
-					id="tags-widget-custom-footer-add-new" hidden>
+				<button
+					type="button"
+					class="ui-selector-footer-link ui-selector-footer-link-add"
+					id="tags-widget-custom-footer-add-new"
+					hidden
+				>
 						${main_core.Loc.getMessage('BICONNECTOR_ENTITY_SELECTOR_TAG_FOOTER_CREATE')}
-				</a>
+				</button>
 			`;
 				main_core.Event.bind(createButton, 'click', () => this.createItem());
 				const openTagListButton = main_core.Tag.render`
-				<a class="ui-selector-footer-link">
+				<button
+					type="button"
+					class="ui-selector-footer-link"
+				>
 					${main_core.Loc.getMessage('BICONNECTOR_ENTITY_SELECTOR_TAG_FOOTER_GET_TAG_SLIDER')}
-				</a>
+				</button>
 			`;
 				main_core.Event.bind(openTagListButton, 'click', () => {
 					const sliderLink = new main_core.Uri('/bitrix/components/bitrix/biconnector.apachesuperset.dashboard.tag.list/slider.php');
@@ -28,7 +35,7 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 					});
 				});
 				return main_core.Tag.render`
-				<div class="tags-widget-custom-footer">
+				<div class="tags-widget-custom-footer biconnector-tag-footer">
 					${createButton}
 					<span class="ui-selector-footer-conjunction" 
 						id="tags-widget-custom-footer-conjunction" hidden>

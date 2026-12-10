@@ -4,6 +4,7 @@
 jn.define('layout/ui/copilot-role-selector', (require, exports, module) => {
 	const { PureComponent } = require('layout/pure-component');
 	const { Loc } = require('loc');
+	const { Uuid } = require('utils/uuid');
 	const { Icon } = require('ui-system/blocks/icon');
 	const { loadRoles, addRoleToFavorite, removeRoleFromFavorite } = require('layout/ui/copilot-role-selector/src/api');
 	const { showToast } = require('toast');
@@ -106,6 +107,7 @@ jn.define('layout/ui/copilot-role-selector', (require, exports, module) => {
 		{
 			return new Promise((resolve) => {
 				const config = {
+					code: `copilot-role-selector-${Uuid.getV4()}`,
 					enableNavigationBarBorder: false,
 					titleParams: {
 						text: Loc.getMessage('COPILOT_CONTEXT_STEPPER_CHOOSE_ROLE_TITLE'),
@@ -115,6 +117,7 @@ jn.define('layout/ui/copilot-role-selector', (require, exports, module) => {
 						readyLayout.enableNavigationBarBorder(config.enableNavigationBarBorder);
 						const selectorInstance = new CopilotRoleSelector({
 							layout: readyLayout,
+							widgetCode: config.code,
 							contextSelectedHandler: (selectedContext) => {
 								resolve(selectedContext);
 								if (isControlRoot && closeLayoutAfterContextSelection)
@@ -173,6 +176,7 @@ jn.define('layout/ui/copilot-role-selector', (require, exports, module) => {
 			} = this.state;
 
 			return new CopilotRoleList({
+				getVoiceContext: this.getVoiceContext,
 				ref: this.bindJnListRef,
 				layout,
 				selectedScopeId,
@@ -198,6 +202,13 @@ jn.define('layout/ui/copilot-role-selector', (require, exports, module) => {
 				},
 			});
 		}
+
+		getVoiceContext = () => ({
+			module: 'ai',
+			screen: 'ai.role.list',
+			widgetCode: this.props.widgetCode,
+			scopeId: this.state.selectedScopeId,
+		});
 
 		#shouldDisplayFloatingButton = () => {
 			const { selectedScopeId } = this.state;

@@ -1,10 +1,12 @@
-import { Loc } from 'main.core';
+import { Event, Loc } from 'main.core';
 import { Popup } from 'main.popup';
 import { marketInstallState } from 'market.install-store';
 import { MarketLinks } from 'market.market-links';
 import { FocusNavigator, LiveAnnouncer } from 'ui.a11y';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
+import { Checkbox } from 'ui.system.checkbox.vue';
+import 'ui.system.checkbox';
 import { Chip } from 'ui.system.chip.vue';
 import { LabelIcon, LabelStyle } from 'ui.system.label';
 import { Label } from 'ui.system.label.vue';
@@ -18,6 +20,7 @@ import './popup-install.css';
 export const PopupInstall = {
 	components: {
 		BIcon,
+		Checkbox,
 		Chip,
 		HeadlineXs,
 		Label,
@@ -34,6 +37,7 @@ export const PopupInstall = {
 			AirButtonStyle,
 			ButtonSize,
 			isLoadForm: false,
+			isSystemUserPopoverFocusVisible: false,
 			isSystemUserPopoverOpen: false,
 			LabelIcon,
 			LabelStyle,
@@ -51,6 +55,20 @@ export const PopupInstall = {
 		},
 		isUpdate: function () {
 			return this.appInfo.BUTTONS.hasOwnProperty('UPDATE') && this.appInfo.BUTTONS.UPDATE === 'Y'
+		},
+		isSystemUserToggleVisible() {
+			return this.isInstall && this.appInfo.INSTALL_INFO?.SYSTEM_USER_TOGGLE_AVAILABLE === true;
+		},
+		isSystemUserFooterVisible() {
+			return this.isSystemUserToggleVisible && this.shouldCreateSystemUser;
+		},
+		isSystemUserToggleChecked: {
+			get() {
+				return this.shouldCreateSystemUser;
+			},
+			set(value) {
+				this.setShouldCreateSystemUser(value);
+			},
 		},
 		installAgreementLinks() {
 			const agreementConfigs = [
@@ -134,6 +152,9 @@ export const PopupInstall = {
 						<button
 							type="button"
 							class="market-popup__footer-system-user-trigger"
+							aria-haspopup="dialog"
+							aria-expanded="false"
+							aria-controls="${this.systemUserPopoverId}"
 							data-testid="market-popup-install-system-user-button"
 						>
 							<span class="market-popup__footer-system-user">
@@ -153,16 +174,29 @@ export const PopupInstall = {
 		hasMultipleVersions() {
 			return (this.appInfo.VERSIONS_FORMAT?.length ?? 0) > 1;
 		},
+		appCodeForId() {
+			return String(this.appInfo?.CODE ?? 'app').replaceAll(/[^\w-]/g, '-');
+		},
 		systemUserPopoverId() {
-			const appCode = String(this.appInfo?.CODE ?? 'app').replaceAll(/[^\w-]/g, '-');
-
-			return `market-system-user-popover-${appCode}`;
+			return `market-system-user-popover-${this.appCodeForId}`;
+		},
+		systemUserCheckboxId() {
+			return `market-popup-install-system-user-checkbox-${this.appCodeForId}`;
+		},
+		systemUserCheckboxLabelId() {
+			return `${this.systemUserCheckboxId}-label`;
 		},
 		...mapState(marketInstallState, [
-			'installPopup', 'installStep', 'slider', 'versionSlider',
+			'installPopup', 'installStep', 'slider', 'versionSlider', 'isOpeningApplication', 'shouldCreateSystemUser',
 		]),
 	},
 	watch: {
+		isSystemUserFooterVisible(isVisible) {
+			if (!isVisible)
+			{
+				this.destroySystemUserPopover();
+			}
+		},
 		installStep(currentStep) {
 			const popupContainer = this.installPopup?.getPopupContainer();
 			if (
@@ -212,6 +246,7 @@ export const PopupInstall = {
 			'cleanLicenseError', 'willOpenAppAfterInstall', 'openSliderWithContent', 'reloadSlider', 'isSubscriptionApp',
 			'isHiddenBuy', 'prevVersion', 'nextVersion', 'setPopupNode', 'openApplication', 'buildAppForm',
 			'canShowAppForm', 'closeInstallPopup', 'setLicenseInfo', 'setLicenseAgreement', 'submitInstallStep',
+			'setShouldCreateSystemUser',
 		]),
 		acceptAgreementsAndSubmit() {
 			this.installAgreementLinks.forEach(({ key }) => {
@@ -257,6 +292,9 @@ export const PopupInstall = {
 			this.nextVersion();
 			this.announceCurrentVersion();
 		},
+		showSystemUserHelp() {
+			top.BX.Helper.show('redirect=detail&HD_ID=28659338');
+		},
 		handleSystemUserFooterClick(event) {
 			const bindElement = event.target.closest(
 				'[data-testid="market-popup-install-system-user-button"]',
@@ -266,6 +304,7 @@ export const PopupInstall = {
 				return;
 			}
 
+			this.isSystemUserPopoverFocusVisible = event.detail === 0;
 			this.toggleSystemUserPopover(bindElement);
 		},
 		toggleSystemUserPopover(bindElement) {
@@ -287,6 +326,13 @@ export const PopupInstall = {
 			const content = contentTemplate.cloneNode(true);
 			content.id = this.systemUserPopoverId;
 			content.dataset.testid = 'market-popup-install-system-user-popover';
+			const helpLink = content.querySelector(
+				'[data-testid="market-popup-install-system-user-help-link"]',
+			);
+			Event.bind(helpLink, 'click', (event) => {
+				event.preventDefault();
+				this.showSystemUserHelp();
+			});
 
 			this.systemUserPopover = markRaw(new Popup({
 				bindElement,
@@ -308,20 +354,29 @@ export const PopupInstall = {
 				},
 				autoHide: true,
 				closeByEsc: true,
-				focusTrap: false,
-				role: 'tooltip',
+				ariaLabel: Loc.getMessage('MARKET_POPUP_INSTALL_JS_SYSTEM_USER_TOOLTIP'),
+				focusTrap: {
+					initialFocus: helpLink,
+					restoreFocus: bindElement,
+				},
 				events: {
 					onShow: () => {
 						this.isSystemUserPopoverOpen = true;
-						bindElement.setAttribute('aria-describedby', this.systemUserPopoverId);
+						bindElement.setAttribute('aria-expanded', 'true');
+					},
+					onAfterShow: () => {
+						FocusNavigator.focusTarget(helpLink, {
+							preventScroll: true,
+							focusVisible: this.isSystemUserPopoverFocusVisible,
+						});
 					},
 					onClose: () => {
 						this.isSystemUserPopoverOpen = false;
-						bindElement.removeAttribute('aria-describedby');
+						bindElement.setAttribute('aria-expanded', 'false');
 					},
 					onDestroy: () => {
 						this.isSystemUserPopoverOpen = false;
-						bindElement.removeAttribute('aria-describedby');
+						bindElement.setAttribute('aria-expanded', 'false');
 						this.systemUserPopover = null;
 					},
 				},
@@ -448,6 +503,23 @@ export const PopupInstall = {
 									v-html="installAgreementText"
 								/>
 							</div>
+							<div v-if="isSystemUserToggleVisible" class="market-popup__system-user-toggle">
+								<Checkbox
+									:id="systemUserCheckboxId"
+									v-model="isSystemUserToggleChecked"
+									:aria-labelledby="systemUserCheckboxLabelId"
+									data-testid="market-popup-install-system-user-checkbox"
+								/>
+								<label
+									class="market-popup__system-user-toggle-label"
+									:id="systemUserCheckboxLabelId"
+									:for="systemUserCheckboxId"
+								>
+									<TextSm>
+										{{ $Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_CREATE_SYSTEM_USER') }}
+									</TextSm>
+								</label>
+							</div>
 						</div>
 					</div>
 					<div class="market-popup__actions">
@@ -470,7 +542,7 @@ export const PopupInstall = {
 							@click="closeInstallPopup"
 						/>
 					</div>
-					<div class="market-popup__footer">
+					<div v-if="isSystemUserFooterVisible" class="market-popup__footer">
 						<TextSm
 							tag="div"
 							className="market-popup__footer-text"
@@ -483,6 +555,15 @@ export const PopupInstall = {
 						>
 							<TextSm tag="div" className="market-popup__system-user-popover-text">
 								{{ $Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_SYSTEM_USER_TOOLTIP') }}
+							</TextSm>
+							<TextSm
+								tag="a"
+								className="market-popup__system-user-popover-link"
+								href="https://helpdesk.bitrix24.ru/open/28659338/"
+								data-testid="market-popup-install-system-user-help-link"
+								@click.prevent="showSystemUserHelp"
+							>
+								{{ $Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_MORE') }}
 							</TextSm>
 						</div>
 					</div>
@@ -686,7 +767,8 @@ export const PopupInstall = {
 						:size="ButtonSize.EXTRA_LARGE"
 						:style="AirButtonStyle.FILLED"
 						:text="$Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_SUCCESS_OPEN')"
-						:loading="isLoadForm"
+						:loading="isOpeningApplication"
+						:disabled="isOpeningApplication"
 						wide
 						@click="openApplication"
 					/>

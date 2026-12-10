@@ -17,7 +17,7 @@
 
 	position: relative;
 	display: flex;
-	max-width: max-content;
+	max-width: 100%;
 	font-weight: var(--ui-font-weight-medium);
 	font-size: var(--ui-font-size-xs);
 	cursor: pointer;

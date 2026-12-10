@@ -16,6 +16,7 @@ jn.define('ai/mcp-selector', (require, exports, module) => {
 	const { showToast } = require('toast');
 	const { Icon } = require('assets/icons');
 	const { PlanRestriction } = require('layout/ui/plan-restriction');
+	const { getPlanRestrictionTextId } = require('ai/mcp-selector/src/plan-restriction-text');
 	const { Loc } = require('loc');
 	const { Type } = require('type');
 	const { mergeImmutable } = require('utils/object');
@@ -31,6 +32,8 @@ jn.define('ai/mcp-selector', (require, exports, module) => {
 
 			this.layoutWidget = null;
 			this.config = null;
+			this.lockReason = null;
+			this.sliderFeatureId = null;
 			this.getTestId = createTestIdGenerator({
 				prefix: 'mcp-selector',
 				context: this,
@@ -76,14 +79,16 @@ jn.define('ai/mcp-selector', (require, exports, module) => {
 		}
 
 		onLoad = async (data) => {
-			const { items, disabledByTariff, disabledBySubscription } = data;
+			const { items, disabledByTariff, disabledBySubscription, lockReason, sliderFeatureId } = data;
+
+			this.items = items;
+			this.lockReason = lockReason;
+			this.sliderFeatureId = sliderFeatureId;
 
 			if (disabledByTariff || disabledBySubscription)
 			{
 				this.showPlanRestriction();
 			}
-
-			this.items = items;
 
 			this.setState({ isLoading: false, disabledByTariff, disabledBySubscription });
 		};
@@ -133,9 +138,23 @@ jn.define('ai/mcp-selector', (require, exports, module) => {
 
 		showPlanRestriction()
 		{
+			const analyticsData = {
+				c_section: 'chat',
+				c_sub_section: 'mcp_selector',
+			};
+
+			// The type of the event is the feature promoter, and the west reason comes without one,
+			// so the reason itself travels as a parameter of the event.
+			if (this.lockReason)
+			{
+				analyticsData.p1 = `reason_${this.lockReason}`;
+			}
+
 			PlanRestriction.open({
 				title: Loc.getMessage('MCP_SELECTOR_PLAN_RESTRICTION_TITLE'),
-				text: Loc.getMessage('MCP_SELECTOR_PLAN_RESTRICTION_DESCRIPTION'),
+				text: Loc.getMessage(getPlanRestrictionTextId(this.lockReason)),
+				featureId: this.sliderFeatureId ?? '',
+				analyticsData,
 			}, this.layoutWidget);
 		}
 

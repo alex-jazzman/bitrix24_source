@@ -1,11 +1,21 @@
-import { Loc } from 'main.core';
+import { Loc, Type } from 'main.core';
 import { DateTimeFormat } from 'main.date';
 import { Hint } from 'ui.hint';
+import { BIcon, Set } from 'ui.icon-set.api.vue';
+import { CounterSize, CounterStyle } from 'ui.cnt';
+import { Counter } from 'ui.vue3.components.counter';
+import { Checkbox } from 'ui.system.checkbox.vue';
 import { NoteAvatarStack, avatarFallbackColor } from 'note.ui.avatar-stack';
+import { DocumentPath } from './document-path';
+import { findScrollRoot, ONE_SCREEN_AHEAD } from '../scroll-root';
 
 export const DocumentListItem = {
 	name: 'NoteDocumentListItem',
 	components: {
+		BIcon,
+		Checkbox,
+		Counter,
+		DocumentPath,
 		NoteAvatarStack,
 	},
 	props: {
@@ -14,7 +24,7 @@ export const DocumentListItem = {
 			type: String,
 			default: 'cards',
 			validator: (value: string): boolean =>
-				value === 'cards' || value === 'compact' || value === 'detailed' || value === 'search',
+				value === 'cards' || value === 'detailed',
 		},
 		selectionEnabled: {
 			type: Boolean,
@@ -34,8 +44,48 @@ export const DocumentListItem = {
 			type: Boolean,
 			default: false,
 		},
+		// The knowledge base this card lies in was picked whole. A base in the bin goes back whole
+		// and by itself, so the card is not part of the selection and never travels in the request -
+		// it is shown ticked because it IS going back, and the tick is not the reader's to undo
+		// here: the base is.
+		coveredByBase: {
+			type: Boolean,
+			default: false,
+		},
+		// Record ids of the whole selection: a nested card is drawn by this component itself, so the
+		// deeper levels look their own state up here instead of waiting for it from the list.
+		// Typed loosely on purpose: `Set` in this file is the icon set, not the global one.
+		selectedIds: {
+			type: [Object, Array],
+			default: () => [],
+		},
+		// Without a level loader, the card has no chevron or nested list.
+		tree: {
+			type: Object,
+			default: null,
+		},
+		showEmoji: {
+			type: Boolean,
+			default: false,
+		},
+		// Depth in the tree. A card below the top level carries no menu of its own - its actions are
+		// the group ones, from the toolbar - but it is picked like any other: a document taken out of
+		// the middle of a branch whose parent stays deleted comes back to the root of its base.
+		level: {
+			type: Number,
+			default: 0,
+		},
 	},
+	emits: ['open', 'open-collection', 'open-path-segment', 'select'],
 	emits: ['open', 'open-collection', 'select'],
+	inject: {
+		// The base of the addresses of the circuit the shell runs in; the combat one by
+		// default, so nothing changes where no base is provided.
+		noteRouterBase: { default: '/note/' },
+		// The circuit the row belongs to. Combat by default, so a mount without the provide
+		// is unchanged.
+		isPublicMode: { default: false },
+	},
 	data(): Object
 	{
 		return {
@@ -50,32 +100,26 @@ export const DocumentListItem = {
 		{
 			return String(this.item?.title ?? '');
 		},
+		// Identity for tests: a card is otherwise reachable only by its BEM class or its title, and a
+		// list of cards is exactly the place where one of many has to be named.
+		cardId(): number
+		{
+			return Number(this.item?.id ?? 0);
+		},
+		emoji(): string
+		{
+			return this.showEmoji && Type.isString(this.item?.emoji) ? this.item.emoji : '';
+		},
 		selectAriaLabel(): string
 		{
 			// The checkbox is visually labelled only by an aria-hidden box, so give screen
 			// readers the document title as the accessible name.
 			return Loc.getMessage('NOTE_DOCUMENT_LIST_SELECT_ITEM_ARIA', { '#TITLE#': this.title }) || '';
 		},
-		snippetHtml(): string
-		{
-			return typeof this.item?.snippet === 'string' ? this.item.snippet : '';
-		},
-		excerpt(): string
-		{
-			return typeof this.item?.excerpt === 'string' ? this.item.excerpt : '';
-		},
-		hasExcerpt(): boolean
-		{
-			return this.snippetHtml !== '' || this.excerpt !== '';
-		},
 		showAuthor(): boolean
 		{
 			const author = this.item?.author;
 			if (!author)
-			{
-				return false;
-			}
-			if (this.mode !== 'cards' && this.mode !== 'detailed' && this.mode !== 'search')
 			{
 				return false;
 			}
@@ -88,7 +132,7 @@ export const DocumentListItem = {
 		},
 		showCollection(): boolean
 		{
-			return (this.mode === 'detailed' || this.mode === 'search')
+			return this.mode === 'detailed'
 				&& typeof this.item?.collectionTitle === 'string'
 				&& this.item.collectionTitle !== '';
 		},
@@ -100,72 +144,176 @@ export const DocumentListItem = {
 		{
 			return this.showCollection && Number(this.item?.collectionId) > 0;
 		},
-		hasTrashedDate(): boolean
+		// A card carries one date - the date of the operation - and says by the state what kind of
+		// operation it was. The flat lists that predate the sections still send their own field.
+		trashedAtValue(): ?string
 		{
-			return this.mode === 'detailed' && Boolean(this.item?.trashedAt);
+			return this.item?.trashedAt || (this.item?.state === 'trashed' ? this.item?.changedAt : null);
 		},
-		trashedAtLabel(): string
+		archivedAtValue(): ?string
 		{
-			return this.hasTrashedDate ? this.formatRelativeDate(this.item?.trashedAt) : '';
+			return this.item?.archivedAt || (this.item?.state === 'archived' ? this.item?.changedAt : null);
 		},
-		trashedAtFullLabel(): string
+		// Every card has one meaningful time in the title row. Archive and recycle-bin cards use the
+		// time of that operation; a live card uses the last change. This keeps dates in one column
+		// without repeating them next to the author in the footer.
+		displayedDateValue(): ?string
 		{
-			return this.hasTrashedDate ? this.formatFullDate(this.item?.trashedAt) : '';
+			if (this.item?.state === 'trashed')
+			{
+				return this.trashedAtValue;
+			}
+
+			if (this.item?.state === 'archived')
+			{
+				return this.archivedAtValue;
+			}
+
+			return this.item?.changedAt || null;
 		},
-		hasArchivedDate(): boolean
+		hasDisplayedDate(): boolean
 		{
-			return this.mode === 'detailed' && Boolean(this.item?.archivedAt);
+			return Boolean(this.displayedDateValue);
 		},
-		archivedAtLabel(): string
+		displayedDateLabel(): string
 		{
-			return this.hasArchivedDate ? this.formatRelativeDate(this.item?.archivedAt) : '';
+			return this.hasDisplayedDate ? this.formatRelativeDate(this.displayedDateValue) : '';
 		},
-		archivedAtFullLabel(): string
+		displayedDateFullLabel(): string
 		{
-			return this.hasArchivedDate ? this.formatFullDate(this.item?.archivedAt) : '';
+			return this.hasDisplayedDate ? this.formatFullDate(this.displayedDateValue) : '';
 		},
 		hasAuthor(): boolean
 		{
 			return this.author !== null;
 		},
-		hasAttribution(): boolean
-		{
-			return this.hasTrashedDate || this.hasArchivedDate;
-		},
 		hasMeta(): boolean
 		{
-			return this.showCollection || this.hasAuthor || this.hasAttribution;
+			return this.showCollection || this.hasAuthor;
 		},
-		hasContent(): boolean
+		isRoot(): boolean
 		{
-			return this.hasExcerpt || this.hasMeta;
+			return this.level === 0;
+		},
+		// The path is filled in by the screen inside a node; in the
+		// recycle bin and the archive it is empty - there the base is named by the section header.
+		// A nested card never carries one: its place in the structure is read from the shift.
+		pathSegments(): Array
+		{
+			return this.isRoot && Array.isArray(this.item?.path) ? this.item.path : [];
+		},
+		// {collectionId, documentId} - the identity of a node both in the level loader and in the
+		// selection: a document id alone is not enough, the technical section has no base at all.
+		node(): Object
+		{
+			return {
+				collectionId: Number(this.item?.collectionId) || null,
+				documentId: Number(this.item?.documentId ?? this.item?.id) || 0,
+			};
+		},
+		// Drawn from `hasChildren`, not from a non-zero counter: the counter shows direct children
+		// while nested ones may sit deeper.
+		expandable(): boolean
+		{
+			return this.tree !== null && this.item?.hasChildren === true;
+		},
+		childCount(): number
+		{
+			return Number(this.item?.childCount) || 0;
+		},
+		childLevel(): ?Object
+		{
+			return this.expandable ? this.tree.level(this.node.collectionId, this.node.documentId) : null;
+		},
+		expanded(): boolean
+		{
+			return this.childLevel?.expanded === true;
+		},
+		children(): Array
+		{
+			return this.childLevel?.items || [];
+		},
+		childrenLoading(): boolean
+		{
+			return this.childLevel?.loading === true;
+		},
+		childrenHasMore(): boolean
+		{
+			return Boolean(this.childLevel?.cursor);
+		},
+		nestedLabel(): string
+		{
+			return Loc.getMessage('NOTE_DOCUMENT_LIST_NESTED_LABEL') || '';
+		},
+		nestedToggleClass(): Array<string>
+		{
+			return [
+				'note-document-card__nested',
+				this.expanded ? 'note-document-card__nested--open' : '',
+			];
+		},
+		chevronIcon(): string
+		{
+			return Set.CHEVRON_RIGHT;
+		},
+		counterStyle(): string
+		{
+			return CounterStyle.TINTED_NO_ACCENT;
+		},
+		counterSize(): string
+		{
+			return CounterSize.SMALL;
+		},
+		// A trashed card the surface can do nothing with takes no checkbox: neither restoring nor
+		// deleting for good is offered to this reader.
+		operable(): boolean
+		{
+			return this.item?.state !== 'trashed'
+				|| this.item?.canRestore === true
+				|| this.item?.canHardDelete === true;
+		},
+		// What the box shows. A card covered by its base is drawn ticked without being in the
+		// selection - that is the whole point of picking a base: one unit, all of its content.
+		selectionShown(): boolean
+		{
+			return this.coveredByBase || this.selected;
+		},
+		selectedSet(): Object
+		{
+			const ids = this.selectedIds;
+
+			return typeof ids?.has === 'function'
+				? ids
+				: new globalThis.Set(Array.isArray(ids) ? ids : [])
+			;
 		},
 		// Desktop-only: render a checkbox that stays hidden until the card is hovered; clicking
 		// it enters selection mode. Once mode is active the checkbox is shown unconditionally.
 		showHoverSelect(): boolean
 		{
-			return this.selectable && !this.isMobile && !this.selectionEnabled;
+			return this.selectable && this.operable && !this.isMobile && !this.selectionEnabled;
 		},
 		// Mobile: in management sections the checkbox is shown permanently, so entering
 		// selection mode does not require a separate toolbar button. The first tap toggles
 		// selection just like the desktop hover checkbox.
 		showMobileSelect(): boolean
 		{
-			return this.selectable && this.isMobile;
+			return this.selectable && this.operable && this.isMobile;
 		},
 		showSelectBox(): boolean
 		{
-			return this.selectionEnabled || this.showHoverSelect || this.showMobileSelect;
+			return (this.selectionEnabled && (this.operable || this.coveredByBase))
+				|| this.showHoverSelect
+				|| this.showMobileSelect;
 		},
 		rootClass(): Array<string>
 		{
 			return [
 				'note-document-card',
-				this.mode === 'compact' ? 'note-document-card--compact' : '',
 				this.mode === 'detailed' ? 'note-document-card--detailed' : '',
-				this.mode === 'search' ? 'note-document-card--search' : '',
 				this.showHoverSelect ? 'note-document-card--hover-select' : '',
 				this.selectionEnabled ? 'note-document-card--selecting' : '',
+				this.selectionEnabled && this.selectionShown ? 'note-document-card--picked' : '',
 			];
 		},
 		// The card avatar is note.ui.avatar-stack in row mode (one participant), so an author looks
@@ -192,7 +340,7 @@ export const DocumentListItem = {
 			const raw = this.item?.documentId ?? this.item?.id;
 			const id = Number(raw);
 
-			return Number.isFinite(id) && id > 0 ? `/note/document/${id}/` : '';
+			return Number.isFinite(id) && id > 0 ? `${this.noteRouterBase}document/${id}/` : '';
 		},
 		collectionHref(): string
 		{
@@ -202,33 +350,58 @@ export const DocumentListItem = {
 			}
 			const id = Number(this.item?.collectionId);
 
-			return Number.isFinite(id) && id > 0 ? `/note/workspace/${id}/` : '';
+			return Number.isFinite(id) && id > 0 ? `${this.noteRouterBase}workspace/${id}/` : '';
 		},
 	},
 	mounted()
 	{
+		this.childrenObserver = null;
 		this.refreshHints();
+		this.setupChildrenObserver();
 	},
 	updated()
 	{
 		this.refreshHints();
+		this.setupChildrenObserver();
+	},
+	beforeUnmount()
+	{
+		this.destroyChildrenObserver();
 	},
 	methods: {
 		emitSelectToggle(): void
 		{
 			// `activate` tells the page to switch into selection mode first — set when the click
 			// arrives from the hover checkbox (mode not yet on).
+			// The node travels along with the record id: the unit of selection is a branch, and a
+			// branch is identified by the knowledge base plus the document.
 			this.$emit('select', {
 				id: Number(this.item?.id) || 0,
+				collectionId: this.node.collectionId,
+				documentId: this.node.documentId,
+				// Whether anything lies inside: the operation asks about the nested ones only when
+				// the selection actually holds a branch.
+				hasChildren: this.item?.hasChildren === true,
 				selected: !this.selected,
 				activate: !this.selectionEnabled,
 			});
+		},
+		isChildSelected(child: Object): boolean
+		{
+			return this.selectedSet.has(Number(child?.id));
+		},
+		// A pick made deeper in the branch is the page's business all the same: the card only passes
+		// it up, so the selection stays in one place however deep the click happened.
+		onChildSelect(payload: Object): void
+		{
+			this.$emit('select', payload);
 		},
 		onCardClick(event: MouseEvent): void
 		{
 			// In selection mode a click anywhere on the card toggles it (fallback for cards
 			// without a title-link overlay); interactive children stop propagation themselves.
-			if (!this.selectionEnabled)
+			// A card covered by its base is not the reader's to untick here - the base is.
+			if (!this.selectionEnabled || this.coveredByBase)
 			{
 				return;
 			}
@@ -255,11 +428,81 @@ export const DocumentListItem = {
 			event.preventDefault();
 			this.$emit('open', this.item);
 		},
+		// Only this card's own subtree: nested cards are separate components and initialise their
+		// own hints, so walking the whole node would bind them twice.
 		refreshHints(): void
 		{
-			if (this.$el instanceof HTMLElement)
+			const card = this.$refs.card;
+			if (card instanceof HTMLElement)
 			{
-				Hint.init(this.$el);
+				Hint.init(card);
+			}
+		},
+		// Nested cards are the same component, so their intents travel up through the parent card.
+		onOpen(item: Object): void
+		{
+			this.$emit('open', item);
+		},
+		onOpenCollection(payload: Object): void
+		{
+			this.$emit('open-collection', payload);
+		},
+		onPathSegment(segment: Object): void
+		{
+			this.$emit('open-path-segment', segment);
+		},
+		onToggleChildren(event: MouseEvent): void
+		{
+			// The card itself is a navigation; opening the level is not.
+			const button = event?.currentTarget;
+			event?.stopPropagation?.();
+			this.tree?.toggle(this.node);
+
+			// A mouse click leaves focus on the sole of the card, and focus anywhere inside the card
+			// holds the hover checkbox open (:focus-within) long after the pointer has gone. Keyboard
+			// focus stays where it is - that is how the level is operated (WCAG 2.4.3); `detail` is
+			// zero only for the click a keyboard produced.
+			if (event?.detail > 0 && button instanceof HTMLElement)
+			{
+				button.blur();
+			}
+		},
+		// The level below the card continues by itself as the reader scrolls into it, the same way the
+		// list around the card does. The observer lives on the card that owns the level: a card draws
+		// the cards under it, so nobody above knows which of them is the one still reading.
+		setupChildrenObserver(): void
+		{
+			this.destroyChildrenObserver();
+
+			const sentinel = this.$refs.childrenSentinel;
+			if (!(sentinel instanceof HTMLElement))
+			{
+				return;
+			}
+
+			this.childrenObserver = new IntersectionObserver((entries) => {
+				const entry = entries[0];
+				if (entry?.isIntersecting && this.childrenHasMore && !this.childrenLoading)
+				{
+					this.tree?.loadMore(this.node.collectionId, this.node.documentId);
+				}
+			}, {
+				// The panel the list scrolls in, and a screen of it - see the same pair in the list
+				// itself. The sentinel is rendered only for an open level, so nothing is asked for until
+				// the level is actually open. That is right:
+				// a level the reader is closing has no next page to want.
+				root: findScrollRoot(sentinel),
+				rootMargin: ONE_SCREEN_AHEAD,
+			});
+
+			this.childrenObserver.observe(sentinel);
+		},
+		destroyChildrenObserver(): void
+		{
+			if (this.childrenObserver)
+			{
+				this.childrenObserver.disconnect();
+				this.childrenObserver = null;
 			}
 		},
 		onActionsClick(event: MouseEvent): void
@@ -364,113 +607,156 @@ export const DocumentListItem = {
 			return DateTimeFormat.format(phpFormat, ts);
 		},
 	},
-	// The card root is out of the tab order but focusable: DocumentList parks the focus here when the
+	// The card is out of the tab order but focusable: DocumentList parks the focus here when the
 	// paging retry unmounts the button it was pressed on, and a click on a child with nothing
 	// focusable of its own lands here too - which is why the hover-select rule asks for
 	// `:focus-visible` and not `:focus-within` (see document-list.css).
 	// language=Vue
 	template: `
-		<div :class="rootClass" tabindex="-1" @click="onCardClick">
-			<div class="note-document-card__header">
-				<label
-					v-if="showSelectBox"
-					class="ui-checkbox --size-md note-document-card__select"
-					:class="{ '--checked': selected }"
-					@click.stop="onSelectClick"
-					@pointerdown="onSelectPointerDown"
-				>
-					<input
-						type="checkbox"
-						class="ui-checkbox__input"
-						:checked="selected"
-						:aria-label="selectAriaLabel"
-						@keydown="onSelectKeyDown"
-						@change="onSelectChange"
-					/>
-					<span class="ui-checkbox__box" aria-hidden="true">
-						<span v-if="selected" class="ui-checkbox__icon">
-							<span class="ui-icon-set --check-m"></span>
-						</span>
-					</span>
-				</label>
-				<div class="note-document-card__title-cluster">
-					<a
-						v-if="docHref"
-						class="note-document-card__title note-document-card__title-link"
-						:href="docHref"
-						@click="onTitleClick"
-					>{{ title }}</a>
-					<span v-else class="note-document-card__title">{{ title }}</span>
-				</div>
-				<div
-					v-if="$slots.actions"
-					class="note-document-card__header-action"
-					@click="onActionsClick"
-				>
-					<slot name="actions" :item="item" />
-				</div>
-			</div>
-			<div v-if="hasContent" class="note-document-card__content">
-				<div v-if="showCollection" class="note-document-card__collection">
-					<a
-						v-if="hasCollectionLink"
-						:href="collectionHref"
-						class="note-document-card__collection-link"
-						@click="onCollectionClick"
+		<div class="note-document-node">
+			<div
+				ref="card"
+				:class="rootClass"
+				:data-testid="'note-document-card-' + cardId"
+				tabindex="-1"
+				@click="onCardClick"
+			>
+				<DocumentPath
+					v-if="pathSegments.length > 0"
+					class="note-document-card__path"
+					:segments="pathSegments"
+					@open-segment="onPathSegment"
+				/>
+				<div class="note-document-card__header">
+					<!-- The design-system checkbox hands every attribute and listener to its input, so the
+					     card's own class and pointer handlers live on this wrapper. The page owns the
+					     selection: the box only mirrors selectionShown and reports the native change. -->
+					<span
+						v-if="showSelectBox"
+						class="note-document-card__select"
+						@click.stop="onSelectClick"
+						@pointerdown="onSelectPointerDown"
 					>
-						<span class="note-document-card__collection-icon" aria-hidden="true"></span>
-						<span class="note-document-card__collection-name">{{ collectionTitle }}</span>
-					</a>
-					<span v-else class="note-document-card__collection-link">
-						<span class="note-document-card__collection-icon" aria-hidden="true"></span>
-						<span class="note-document-card__collection-name">{{ collectionTitle }}</span>
-					</span>
-				</div>
-				<p
-					v-if="snippetHtml"
-					class="note-document-card__excerpt"
-					v-html="snippetHtml"
-				></p>
-				<p
-					v-else-if="excerpt"
-					class="note-document-card__excerpt"
-				>{{ excerpt }}</p>
-				<div v-if="hasAuthor || hasAttribution" class="note-document-card__footer">
-					<div v-if="author" class="note-document-card__author">
-						<NoteAvatarStack
-							class="note-document-card__avatar"
-							:participants="authorParticipants"
-							:inline="true"
-							:show-hints="false"
+						<Checkbox
+							:model-value="selectionShown"
+							:disabled="coveredByBase"
+							:aria-label="selectAriaLabel"
+							:data-testid="'note-document-card-select-' + cardId"
+							@keydown="onSelectKeyDown"
+							@change="onSelectChange"
 						/>
-						<span class="note-document-card__author-name">{{ author.name }}</span>
-					</div>
-					<span v-else class="note-document-card__footer-spacer" aria-hidden="true"></span>
-					<div
-						v-if="hasTrashedDate"
-						class="note-document-card__attribution note-document-card__attribution--trashed"
-					>
+					</span>
+					<div class="note-document-card__title-cluster">
 						<span
-							class="note-document-card__attribution-date"
-							:data-hint="trashedAtFullLabel"
-							data-hint-no-icon
-							data-hint-interactivity
-							data-hint-center
-						>{{ trashedAtLabel }}</span>
+							v-if="emoji"
+							class="note-document-card__emoji"
+							aria-hidden="true"
+						>{{ emoji }}</span>
+						<a
+							v-if="docHref"
+							class="note-document-card__title note-document-card__title-link ui-headline --md"
+							:href="docHref"
+							:data-testid="'note-document-card-title-' + cardId"
+							@click="onTitleClick"
+						>{{ title }}</a>
+						<span v-else class="note-document-card__title ui-headline --md">{{ title }}</span>
 					</div>
+					<span
+						v-if="hasDisplayedDate"
+						class="note-document-card__date"
+						:data-hint="displayedDateFullLabel"
+						data-hint-no-icon
+						data-hint-interactivity
+						data-hint-center
+					>{{ displayedDateLabel }}</span>
 					<div
-						v-else-if="hasArchivedDate"
-						class="note-document-card__attribution note-document-card__attribution--archived"
+						v-if="$slots.actions && isRoot"
+						class="note-document-card__header-action"
+						@click="onActionsClick"
 					>
-						<span
-							class="note-document-card__attribution-date"
-							:data-hint="archivedAtFullLabel"
-							data-hint-no-icon
-							data-hint-interactivity
-							data-hint-center
-						>{{ archivedAtLabel }}</span>
+						<slot name="actions" :item="item" />
 					</div>
 				</div>
+				<div v-if="hasMeta" class="note-document-card__content">
+					<div v-if="showCollection" class="note-document-card__collection">
+						<a
+							v-if="hasCollectionLink"
+							:href="collectionHref"
+							class="note-document-card__collection-link"
+							@click="onCollectionClick"
+						>
+							<span class="note-document-card__collection-icon" aria-hidden="true"></span>
+							<span class="note-document-card__collection-name">{{ collectionTitle }}</span>
+						</a>
+						<span v-else class="note-document-card__collection-link">
+							<span class="note-document-card__collection-icon" aria-hidden="true"></span>
+							<span class="note-document-card__collection-name">{{ collectionTitle }}</span>
+						</span>
+					</div>
+					<div v-if="hasAuthor" class="note-document-card__footer">
+						<div v-if="author" class="note-document-card__author">
+							<NoteAvatarStack
+								class="note-document-card__avatar"
+								:participants="authorParticipants"
+								:inline="true"
+								:show-hints="false"
+							/>
+							<span class="note-document-card__author-name">{{ author.name }}</span>
+						</div>
+					</div>
+				</div>
+				<!-- Sole of the card: the strip that opens the next level of nesting. It reaches the
+					 very edges of the card, so the click zone is the width of the card and not the
+					 length of the label. -->
+				<button
+					v-if="expandable"
+					type="button"
+					:class="nestedToggleClass"
+					:aria-expanded="expanded ? 'true' : 'false'"
+					:data-testid="'note-document-card-nested-' + cardId"
+					@click="onToggleChildren"
+				>
+					<span class="note-document-card__nested-chevron" aria-hidden="true">
+						<BIcon :name="chevronIcon" :size="16" />
+					</span>
+					<span class="note-document-card__nested-label">{{ nestedLabel }}</span>
+					<Counter
+						class="note-document-card__nested-counter"
+						:value="childCount"
+						:style="counterStyle"
+						:size="counterSize"
+					/>
+				</button>
+			</div>
+			<!-- Nested documents are cards UNDER the parent, shifted right and held by a guide line -
+				 the same way the sidebar shows a level, only the unit here is a card. The level below
+				 is drawn by this very component: Vue resolves the name of the component inside its own
+				 template. -->
+			<div v-if="expandable && expanded" class="note-document-card__children">
+				<NoteDocumentListItem
+					v-for="child in children"
+					:key="child.id"
+					:item="child"
+					:mode="mode"
+					:tree="tree"
+					:level="level + 1"
+					:is-mobile="isMobile"
+					:selection-enabled="selectionEnabled"
+					:selectable="selectable"
+					:covered-by-base="coveredByBase"
+					:show-emoji="showEmoji"
+					:selected-ids="selectedIds"
+					:selected="isChildSelected(child)"
+					@open="onOpen"
+					@open-collection="onOpenCollection"
+					@open-path-segment="onPathSegment"
+					@select="onChildSelect"
+				/>
+				<div
+					v-if="childrenHasMore && !childrenLoading"
+					ref="childrenSentinel"
+					class="note-document-cards__sentinel"
+				></div>
 			</div>
 		</div>
 	`,

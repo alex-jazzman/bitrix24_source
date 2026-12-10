@@ -10,7 +10,7 @@ import 'ui.icon-set.main';
 import 'ui.icon-set.crm';
 import 'ui.icon-set.actions';
 
-import { Type } from 'main.core';
+import { Type, Loc } from 'main.core';
 
 export const InventoryCardBox = {
 	created()
@@ -196,6 +196,53 @@ export const InventoryCardBox = {
 		{
 			this.hoveredMode = null;
 		},
+		getModesAccessibleName(): string
+		{
+			return Loc.getMessage('CATALOG_STORE_ENABLE_WIZARD_MODES_ARIA');
+		},
+		isModeTabStop(mode: string): boolean
+		{
+			if (mode === this.onecMode)
+			{
+				return this.isActive(this.onecMode);
+			}
+
+			return !this.isActive(this.onecMode);
+		},
+		/**
+		 * The mode cards form a radio group: arrows and Home/End move focus between the modes with a roving
+		 * tab stop, Space or Enter picks the focused mode.
+		 */
+		onModeGroupKeydown(event: KeyboardEvent): void
+		{
+			const radios = [...this.$refs.modeGroup.querySelectorAll('[role="radio"]')];
+			const index = radios.indexOf(document.activeElement);
+			if (index < 0 || event.altKey || event.ctrlKey || event.metaKey)
+			{
+				return;
+			}
+
+			const last = radios.length - 1;
+			const targets = {
+				ArrowRight: index === last ? 0 : index + 1,
+				ArrowDown: index === last ? 0 : index + 1,
+				ArrowLeft: index === 0 ? last : index - 1,
+				ArrowUp: index === 0 ? last : index - 1,
+				Home: 0,
+				End: last,
+			};
+			const target = targets[event.key];
+			if (Type.isUndefined(target))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			radios.forEach((radio, radioIndex) => {
+				radio.setAttribute('tabindex', radioIndex === target ? '0' : '-1');
+			});
+			radios[target].focus();
+		},
 	},
 	template: `
 		<title-box :options="titleBoxOptions"></title-box>
@@ -216,11 +263,16 @@ export const InventoryCardBox = {
 		<template v-else>
 			<div
 				v-if="isAvailable(onecMode)"
+				ref="modeGroup"
 				class="inventory-management__card-box"
+				role="radiogroup"
+				:aria-label="getModesAccessibleName()"
+				@keydown="onModeGroupKeydown"
 			>
 				<card-box-b24
 					:isActive="isActive(b24Mode)"
 					:isHovered="isHovered(b24Mode)"
+					:isTabStop="isModeTabStop(b24Mode)"
 					@pick="enableB24"
 					@enter="onCardBoxEnter(b24Mode)"
 					@leave="onCardBoxLeave()"
@@ -229,6 +281,7 @@ export const InventoryCardBox = {
 				<card-box-onec
 					:isActive="isActive(onecMode)"
 					:isHovered="isHovered(onecMode)"
+					:isTabStop="isModeTabStop(onecMode)"
 					@pick="enableOnec"
 					@enter="onCardBoxEnter(onecMode)"
 					@leave="onCardBoxLeave()"

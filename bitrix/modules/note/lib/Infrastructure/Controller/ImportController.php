@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Infrastructure\Controller;
 
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Error;
 use Bitrix\Main\Engine\Controller;
@@ -15,6 +16,7 @@ use Bitrix\Note\Internal\Access\AccessController;
 use Bitrix\Note\Internal\Access\ActionDictionary;
 use Bitrix\Note\Internal\Access\PortalAdmin;
 use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
+use Bitrix\Note\Internal\Config\Feature\OutlineImport;
 use Bitrix\Note\Internal\Integration\Landing\SiteReader;
 use Bitrix\Note\Internal\Repository\CollectionRepository;
 use Bitrix\Note\Internal\Repository\ImportMapRepository;
@@ -761,16 +763,18 @@ class ImportController extends Controller
 	/**
 	 * Whether the source $sourceType is turned on for this portal.
 	 *
-	 * A source that converts bases of this very portal is released behind an option of its own, and the
-	 * picker of the dialog only offers it once the option is set. The same answer is given here, so that
-	 * a source type spelled out by hand does not reach the conversion around the picker.
+	 * A source that converts bases of this very portal needs the module those bases live in, and the
+	 * picker of the dialog only offers it where that module is installed. The same answer is given here,
+	 * so that a source type spelled out by hand does not reach the conversion around the picker.
+	 * Protected for the tests: they turn a source off on a portal where its module is installed.
 	 */
-	private function isSourceAvailable(string $sourceType): bool
+	protected function isSourceAvailable(string $sourceType): bool
 	{
 		return match ($sourceType)
 		{
 			'wiki' => (new WikiImportAvailability())->isEnabled(),
 			'landing' => (new LandingImportAvailability())->isEnabled(),
+			'outline' => Feature::isEnabled(OutlineImport::class),
 			default => true,
 		};
 	}

@@ -10,6 +10,7 @@ type CopilotTextControllerEngineOptions = {
 	moduleId: string;
 	contextId: string;
 	contextParameters: any;
+	feature?: string;
 }
 
 export class CopilotTextControllerEngine
@@ -36,6 +37,7 @@ export class CopilotTextControllerEngine
 			category: options.category,
 			contextId: options.contextId,
 			contextParameters: options.contextParameters,
+			feature: options.feature,
 		});
 	}
 
@@ -312,6 +314,12 @@ export class CopilotTextControllerEngine
 			.setParameters({
 				promptCategory: initEngineOptions.category,
 			});
+
+		// ai.engine loaded before the feature code was introduced has no setter
+		if (Type.isFunction(this.#engine.setFeatureCode))
+		{
+			this.#engine.setFeatureCode(initEngineOptions.feature);
+		}
 	}
 
 	#excludeZeroPromptFromPrompts(): void
@@ -333,6 +341,7 @@ type InitEngineOptions = {
 	contextId: string;
 	contextParameters: any;
 	category: string;
+	feature?: string;
 }
 
 function getBaseErrorFromResponse(res: AjaxResponse<any>): BaseError | null

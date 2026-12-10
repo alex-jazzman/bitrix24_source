@@ -11,6 +11,7 @@ import { userFieldSettings } from './user-field-settings';
 
 type Params = {
 	dialogId: string,
+	collabId?: ?number,
 	uploader: Uploader,
 	menuOptions: MenuOptions,
 	compact?: boolean,
@@ -33,7 +34,7 @@ export class UserFieldMenu
 
 		if (!BX.Disk.getDocumentService())
 		{
-			const service = BX.Disk.isAvailableOnlyOffice() ? DocumentService.OnlyOffice : DocumentService.Local;
+			const service = BX.Disk.isAvailableOfficeEditor() ? DocumentService.OnlyOffice : DocumentService.Local;
 			BX.Disk.saveDocumentService(service);
 		}
 	}
@@ -181,6 +182,7 @@ export class UserFieldMenu
 
 				createDocumentDialog({
 					uploader: this.#params.uploader,
+					collabId: this.#params.collabId,
 					documentType,
 					documentHandlers: Object.values(userFieldSettings.getDocumentServices()),
 					node: targetNode,

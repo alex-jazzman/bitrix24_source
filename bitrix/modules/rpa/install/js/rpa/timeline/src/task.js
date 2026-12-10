@@ -143,6 +143,7 @@ export class Task extends Timeline.Item
 		let users = taskUsers.map(({id, status}, i) => {
 
 			let user = this.users.get(id);
+			const safePhoto = user.photo ? Text.encode(encodeURI(user.photo)) : '';
 			let sep = (taskUsers.length -1 !== i)
 				? Tag.render`<span class="ui-item-detail-popup-item-separator">
 					${Loc.getMessage(this.data.participantJoint === 'and'
@@ -156,7 +157,7 @@ export class Task extends Timeline.Item
 					   ${user.link? `href="${user.link}"`:''}
 					   target="_blank"
 					   title="${Text.encode(user.fullName)}"
-					   ${user.photo? `style="background-image: url('${user.photo}'); background-size: 100%;"`:''}></a>
+					   ${safePhoto ? `style="background-image: url('${safePhoto}'); background-size: 100%;"` : ''}></a>
 					<div class="ui-item-detail-popup-item-inner">
 						<span class="ui-item-detail-popup-item-name">${Text.encode(user.fullName)}</span>
 						<span class="ui-item-detail-popup-item-position">${user.workPosition}</span>
@@ -309,7 +310,11 @@ export class Task extends Timeline.Item
 		}
 
 		const safeFullName = Text.encode(userData.fullName);
-		return Tag.render`<span class="ui-item-detail-stream-content-employee" title="${safeFullName}" ${userData.photo ? `style="background-image: url('${userData.photo}'); background-size: 100%;"` : ''}></span>`;
+		const safePhoto = userData.photo ? Text.encode(encodeURI(userData.photo)) : '';
+		return Tag.render`
+			<span class="ui-item-detail-stream-content-employee" title="${safeFullName}"
+				${safePhoto ? `style="background-image: url('${safePhoto}'); background-size: 100%;"` : ''}></span>
+		`;
 	}
 
 	doTaskHandler(button)

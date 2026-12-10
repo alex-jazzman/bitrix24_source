@@ -11,9 +11,6 @@ this.BX.Call.Lib = this.BX.Call.Lib || {};
 		Conference: 'conference'
 	});
 
-	const CallViewName = 'CallView';
-
-	exports.CallViewName = CallViewName;
 	exports.CallWindowNameType = CallWindowNameType;
 
 })(this.BX.Call.Lib.ViewContract = this.BX.Call.Lib.ViewContract || {});

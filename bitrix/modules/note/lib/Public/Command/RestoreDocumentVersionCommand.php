@@ -45,6 +45,8 @@ class RestoreDocumentVersionCommand extends AbstractCommand
 			overwrite: true,
 			title: $version->getTitle(),
 			operationId: $this->operationId,
+			restoredFromVersionId: $this->versionId,
+			restoredFromCreatedAt: $version->getCreatedAt(),
 		))->run();
 	}
 }

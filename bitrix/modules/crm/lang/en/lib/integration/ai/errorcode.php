@@ -9,3 +9,5 @@ $MESS["CRM_INTEGRATION_AI_ERROR_NOT_AVAILABLE"] = "The AI Integration module is 
 $MESS["CRM_INTEGRATION_AI_ERROR_NOT_ENOUGH_MESSAGES"] = "Insufficient chat messages to complete fields.";
 $MESS["CRM_INTEGRATION_AI_ERROR_SCENARIO_DISABLED"] = "This feature is disabled in your Bitrix24 settings.";
 $MESS["CRM_INTEGRATION_AI_ERROR_WRONG_REPEAT_SALE_PAYLOAD_MARKERS"] = "Insufficient customer information.";
+$MESS["CRM_INTEGRATION_AI_ERROR_WRONG_SCORE_CALL_V2_PAYLOAD_MARKERS"] = 'Insufficient data to assess conversation quality.';
+$MESS["CRM_INTEGRATION_AI_ERROR_WRONG_SELECT_CALL_SCORE_PAYLOAD_MARKERS"] = 'Insufficient data to select a script.';

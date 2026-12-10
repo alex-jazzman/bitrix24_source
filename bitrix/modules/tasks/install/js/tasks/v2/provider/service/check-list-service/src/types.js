@@ -1,4 +1,5 @@
 import { type UserDto } from 'tasks.v2.provider.service.user-service';
+import { type CheckListItemLink } from 'tasks.v2.model.check-list';
 
 export type CheckListDto = {
 	id: number | string,
@@ -20,6 +21,7 @@ export type CheckListDto = {
 		remove: boolean,
 		toggle: boolean
 	},
+	link: ?CheckListItemLink,
 	panelIsShown: boolean,
 	myFilterActive: boolean,
 	collapsed: boolean,

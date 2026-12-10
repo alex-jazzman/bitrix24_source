@@ -31,6 +31,7 @@ if ($RIGHT <= 'D')
 }
 
 $connectionName = $request['connection'] ?: 'default';
+/** @var \Bitrix\Main\DB\Connection $connection */
 $connection = \Bitrix\Main\Application::getConnection($connectionName);
 $sqlHelper = $connection->getSqlHelper();
 

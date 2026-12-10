@@ -1,4 +1,4 @@
-import type { BaseAjaxError } from '../../types';
+import { type BaseAjaxError } from '../../types';
 
 export interface HandlerInterface
 {

@@ -122,9 +122,10 @@ jn.define('im/messenger/controller/recent/manager', (require, exports, module) =
 		 * @param {object} widget       — tabs widget returned by PageManager.openWidget
 		 * @param {number} parentChatId — chatId of the parent collab chat
 		 * @param {string} sessionId    — UUID that identifies this particular open session
+		 * @param {string} widgetCode
 		 * @returns {RecentController}
 		 */
-		initControllerForWidget(recentId, widget, parentChatId, sessionId)
+		initControllerForWidget(recentId, widget, parentChatId, sessionId, widgetCode)
 		{
 			logger.warn(`initControllerForWidget: ${recentId} session: ${sessionId}`);
 
@@ -145,7 +146,10 @@ jn.define('im/messenger/controller/recent/manager', (require, exports, module) =
 			}
 
 			const uiPromise = Promise.resolve(widget.nestedWidgets?.()?.[recentId] ?? null);
-			const controller = this.#createNestedController(recentId, uiPromise, parentChatId);
+			const getVoiceContext = () => ({
+				widgetCode: widget.getCurrentItem()?.id === recentId ? widgetCode : undefined,
+			});
+			const controller = this.#createNestedController(recentId, uiPromise, parentChatId, getVoiceContext);
 
 			this.#nestedControllersMap.get(sessionId).set(recentId, controller);
 
@@ -390,7 +394,7 @@ jn.define('im/messenger/controller/recent/manager', (require, exports, module) =
 		 * @param {number}          parentChatId
 		 * @returns {RecentController}
 		 */
-		#createNestedController(recentId, uiPromise, parentChatId)
+		#createNestedController(recentId, uiPromise, parentChatId, getVoiceContext)
 		{
 			const config = NestedRecentConfig[recentId];
 			if (!Type.isPlainObject(config))
@@ -399,6 +403,7 @@ jn.define('im/messenger/controller/recent/manager', (require, exports, module) =
 			}
 
 			const locator = createLocator(recentId, uiPromise, parentChatId);
+			locator.add('getVoiceContext', getVoiceContext);
 
 			return RecentConfigurator.createRecentController(config, locator);
 		}

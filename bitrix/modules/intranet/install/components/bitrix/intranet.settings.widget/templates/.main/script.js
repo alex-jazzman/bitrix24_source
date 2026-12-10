@@ -45,7 +45,9 @@ this.BX = this.BX || {};
 		#updateElement(forceFocusRestore = false) {
 			const currentElement = this.getElement();
 			const activeElement = ui_a11y.FocusNavigator.getActiveElement(currentElement);
-			const shouldMoveFocus = forceFocusRestore || activeElement !== null && currentElement.contains(activeElement);
+			const menuContainer = this.#requisitesPopup?.isShown() ? this.#requisitesPopup.getMenuContainer() : null;
+			const activeMenuElement = menuContainer ? ui_a11y.FocusNavigator.getActiveElement(menuContainer) : null;
+			const shouldMoveFocus = forceFocusRestore || activeElement !== null && currentElement.contains(activeElement) || activeMenuElement !== null && menuContainer?.contains(activeMenuElement);
 			if (this.#requisitesPopup) {
 				this.#requisitesPopup.destroy();
 				this.#requisitesPopup = null;
@@ -63,8 +65,8 @@ this.BX = this.BX || {};
 		}
 		getElement() {
 			if (!this.#requisiteElement) {
-				const onclickHelp = () => {
-					this.#closeSettingsWidget();
+				const onclickHelp = event => {
+					this.#keepSettingsWidgetOpenForSlider(event.currentTarget);
 					BX.Helper.show('redirect=detail&code=18213326');
 				};
 				this.#requisiteElement = main_core.Tag.render`
@@ -76,7 +78,11 @@ this.BX = this.BX || {};
 						<div class="intranet-settings-widget_icon-box --gray">
 							<div class="ui-icon-set --customer-card-1" aria-hidden="true"></div>
 						</div>
-						<div class="intranet-settings-widget__title" data-role="requisite-widget-title">
+						<div
+							id="settings-widget-requisite-title"
+							class="intranet-settings-widget__title"
+							data-role="requisite-widget-title"
+						>
 							${this.#isConnected ? main_core.Loc.getMessage('INTRANET_SETTINGS_WIDGET_SECTION_REQUISITE_SITE_TITLE') : main_core.Loc.getMessage('INTRANET_SETTINGS_WIDGET_SECTION_REQUISITE_TITLE')}
 						</div>
 						<button
@@ -99,6 +105,20 @@ this.BX = this.BX || {};
 			}
 			return this.#requisiteElement;
 		}
+		#keepSettingsWidgetOpenForSlider(restoreFocus) {
+			const popup = this.#getSettingsPopup();
+			popup.setAutoHide(false);
+			popup.setClosingByEsc(false);
+			main_core_events.EventEmitter.subscribeOnce(main_core_events.EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onCloseComplete', () => {
+				popup.setAutoHide(true);
+				popup.setClosingByEsc(true);
+				if (popup.isShown() && restoreFocus.isConnected && ui_a11y.FocusMonitor.Instance.getLastInputModality() === 'keyboard') {
+					ui_a11y.FocusNavigator.focusTarget(restoreFocus, {
+						focusVisible: true
+					});
+				}
+			});
+		}
 		#getRequisiteSettingsButton() {
 			const onclickRequisitesSettings = event => {
 				this.#getRequisitesPopup(event.currentTarget).show();
@@ -120,6 +140,8 @@ this.BX = this.BX || {};
 		#getRequisitesPopupEvents(bindElement) {
 			return {
 				onShow: () => {
+					const menuStack = this.#requisitesPopup.getPopupWindow().getZIndexComponent().getStack();
+					menuStack.setBaseIndex(this.#getSettingsPopup().getZindex() + 1);
 					main_core.Dom.attr(bindElement, 'aria-expanded', 'true');
 					setTimeout(() => {
 						if (!this.#requisitesPopup?.isShown()) {
@@ -135,7 +157,7 @@ this.BX = this.BX || {};
 				onClose: () => {
 					this.#unbindSettingsPopupClick();
 					main_core.Dom.attr(bindElement, 'aria-expanded', 'false');
-					if (ui_a11y.FocusMonitor.Instance.getLastInputModality() === 'keyboard') {
+					if (this.#getSettingsPopup()?.isShown() && bindElement.isConnected && ui_a11y.FocusMonitor.Instance.getLastInputModality() === 'keyboard') {
 						ui_a11y.FocusNavigator.focusTarget(bindElement, {
 							focusVisible: true
 						});
@@ -166,11 +188,12 @@ this.BX = this.BX || {};
 						});
 						ui_a11y.LiveAnnouncer.announce(message, 'polite');
 					}
+					this.#requisitesPopup?.close();
 				};
 				const onclickConfigureSite = () => {
-					window.open(this.#editUrl, '_blank');
-					this.#requisitesPopup.close();
+					this.#requisitesPopup?.close();
 					this.#closeSettingsWidget();
+					window.open(this.#editUrl, '_blank');
 				};
 				let copyLinkButton = null;
 				if (this.#publicUrl) {
@@ -229,6 +252,7 @@ this.BX = this.BX || {};
 				};
 				const popupWidth = 240;
 				this.#requisitesPopup = main_popup.MenuManager.create('requisites-settings', bindElement, [copyLinkButton, configureRequisiteButton, configureSiteButton], {
+					targetContainer: this.#getSettingsPopup().getPopupContainer(),
 					ariaLabel: main_core.Loc.getMessage('INTRANET_SETTINGS_WIDGET_REQUISITE_MORE_ARIA'),
 					closeByEsc: true,
 					autoHide: true,
@@ -260,17 +284,28 @@ this.BX = this.BX || {};
 				this.#requisiteButton = new BX.UI.Button({
 					id: 'requisite-btn',
 					text: this.#getButtonText(),
+					link: this.#isConnected ? this.#publicUrl : null,
+					props: this.#isConnected ? {
+						target: '_blank',
+						rel: 'noopener',
+						'aria-labelledby': 'settings-widget-requisite-action settings-widget-requisite-title'
+					} : null,
 					noCaps: true,
 					onclick: this.#handleButtonOnclick.bind(this),
 					className: 'ui-btn ui-btn-light-border ui-btn-round ui-btn-xs ui-btn-no-caps intranet-setting__btn-light'
 				});
+				if (this.#isConnected) {
+					main_core.Dom.attr(this.#requisiteButton.getTextContainer(), 'id', 'settings-widget-requisite-action');
+				}
 				main_core.Dom.attr(this.#requisiteButton.getContainer(), 'data-testid', 'settings-widget-requisite-primary');
 			}
 			return this.#requisiteButton;
 		}
-		#handleButtonOnclick() {
+		#handleButtonOnclick(button, event) {
 			if (this.#isConnected) {
-				this.#handleOpenRequisite();
+				if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+					setTimeout(() => this.#closeSettingsWidget(), 0);
+				}
 			} else if (this.#companyId > 0) {
 				if (this.#requisiteId > 0) {
 					this.#handleCreateLanding();
@@ -280,10 +315,6 @@ this.BX = this.BX || {};
 			} else {
 				this.#handleCreateCompany();
 			}
-		}
-		#handleOpenRequisite() {
-			this.#closeSettingsWidget();
-			window.open(this.#publicUrl, '_blank');
 		}
 		#handleCreateLanding() {
 			const requisiteButton = this.#getRequisiteButton();
@@ -375,6 +406,7 @@ this.BX = this.BX || {};
 		#holding = null;
 		#holdingWidget;
 		#isBitrix24 = false;
+		#region;
 		#isFreeLicense = false;
 		#isAdmin;
 		#requisite;
@@ -387,6 +419,7 @@ this.BX = this.BX || {};
 			this.setEventNamespace('BX.Intranet.SettingsWidget');
 			this.#marketUrl = options.marketUrl;
 			this.#isBitrix24 = options.isBitrix24;
+			this.#region = options.region;
 			this.#isFreeLicense = options.isFreeLicense;
 			this.#isAdmin = options.isAdmin;
 			this.#requisite = options.requisite;
@@ -561,11 +594,14 @@ this.BX = this.BX || {};
 		}
 		#getEditHeaderIcon() {
 			const settingsUrl = `${this.#settingsUrl}?analyticContext=widget_settings_settings&page=portal&option=subDomainName`;
-			const onclickEditLink = this.#openSidePanel.bind(this, settingsUrl);
+			const onclickEditLink = event => {
+				this.#openSidePanel(settingsUrl, event, true);
+			};
 			return main_core.Tag.render`
 			<a
 				class="intranet-settings-widget__header-btn"
 				href="${settingsUrl}"
+				aria-haspopup="dialog"
 				aria-label="${main_core.Loc.getMessage('INTRANET_SETTINGS_WIDGET_RENAME_PORTAL_ARIA')}"
 				data-autofocus
 				data-testid="settings-widget-rename"
@@ -607,8 +643,18 @@ this.BX = this.BX || {};
 			main_core.Dom.addClass(container, themeClass);
 		}
 		#getFooter() {
-			const onclickOpenPartnerOrder = () => {
-				this.getWidget().close();
+			const onclickOpenPartnerOrder = async () => {
+				this.#preserveWidgetDuringSlider();
+				if (this.#region === 'md') {
+					const {
+						PartnerForm
+					} = await main_core.Runtime.loadExtension('ui.feedback.partnerform');
+					PartnerForm.show({
+						id: 'settings-widget-partner-order',
+						source: 'intranet.settings-widget'
+					});
+					return;
+				}
 				BX.UI.InfoHelper.show('info_implementation_request');
 			};
 			const partnerOrder = main_core.Tag.render`
@@ -667,13 +713,31 @@ this.BX = this.BX || {};
 			main_core.Dom.addClass(node, '--widget-item');
 			return node;
 		}
-		#openSidePanel(url, event) {
+		#openSidePanel(url, event, keepWidgetOpen = false) {
 			if (event.ctrlKey || event.metaKey) {
 				return;
 			}
 			event.preventDefault();
-			this.getWidget().close();
-			BX.SidePanel.Instance.open(url);
+			const restoreFocus = keepWidgetOpen ? event.currentTarget : this.#target;
+			if (keepWidgetOpen) {
+				this.#preserveWidgetDuringSlider();
+			} else {
+				this.getWidget().close();
+			}
+			BX.SidePanel.Instance.open(url, {
+				focusTrap: {
+					restoreFocus
+				}
+			});
+		}
+		#preserveWidgetDuringSlider() {
+			const popup = this.getWidget().getPopup();
+			popup.setAutoHide(false);
+			popup.setClosingByEsc(false);
+			main_core_events.EventEmitter.subscribeOnce(main_core_events.EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onCloseComplete', () => {
+				popup.setAutoHide(true);
+				popup.setClosingByEsc(true);
+			});
 		}
 		#getMainPageElement() {
 			const onclick = this.#openSidePanel.bind(this, this.#mainPage.settingsPath);
@@ -681,6 +745,7 @@ this.BX = this.BX || {};
 			<a
 				class="intranet-settings-widget_box --clickable"
 				href="${this.#mainPage.settingsPath}"
+				aria-haspopup="dialog"
 				data-testid="settings-widget-main-page"
 				onclick="${onclick}"
 			>
@@ -770,10 +835,11 @@ this.BX = this.BX || {};
 			const title = this.#isAdmin ? main_core.Loc.getMessage('INTRANET_SETTINGS_WIDGET_FILIAL_NETWORK') : main_core.Loc.getMessage('INTRANET_SETTINGS_WIDGET_FILIAL_NETWORK_UNAVAILABLE');
 			const buttonText = this.#isAdmin ? main_core.Loc.getMessage('INTRANET_SETTINGS_WIDGET_FILIAL_SETTINGS') : main_core.Loc.getMessage('INTRANET_SETTINGS_WIDGET_FILIAL_ABOUT');
 			const onclickOpen = () => {
-				this.getWidget().close();
 				if (this.#holding.canBeHolding) {
+					this.getWidget().close();
 					this.#getHoldingWidget().show(this.#target);
 				} else {
+					this.#preserveWidgetDuringSlider();
 					BX.UI.InfoHelper.show('limit_office_multiple_branches');
 				}
 			};
@@ -822,6 +888,7 @@ this.BX = this.BX || {};
 			<a
 				class="intranet-settings-widget_box --clickable"
 				href="${settingsUrl}"
+				aria-haspopup="dialog"
 				data-testid="settings-widget-security"
 				onclick="${onclick}"
 			>
@@ -840,11 +907,14 @@ this.BX = this.BX || {};
 		}
 		#getGeneralSettingsElement() {
 			const settingsUrl = `${this.#settingsUrl}?analyticContext=widget_settings_settings`;
-			const onclick = this.#openSidePanel.bind(this, settingsUrl);
+			const onclick = event => {
+				this.#openSidePanel(settingsUrl, event, true);
+			};
 			const element = main_core.Tag.render`
 			<a
 				class="intranet-settings-widget_box --clickable"
 				href="${settingsUrl}"
+				aria-haspopup="dialog"
 				data-testid="settings-widget-general"
 				onclick="${onclick}"
 			>
@@ -863,11 +933,14 @@ this.BX = this.BX || {};
 		}
 		#getMigrateElement() {
 			const marketUrl = `${this.#marketUrl}category/migration/`;
-			const onclick = this.#openSidePanel.bind(this, marketUrl);
+			const onclick = event => {
+				this.#openSidePanel(marketUrl, event, true);
+			};
 			const element = main_core.Tag.render`
 			<a
 				class="intranet-settings-widget_box --clickable"
 				href="${marketUrl}"
+				aria-haspopup="dialog"
 				data-testid="settings-widget-migrate"
 				onclick="${onclick}"
 			>

@@ -224,13 +224,10 @@ declare namespace BX.Call.Component.View {
 			onClick?: ((...args: any[]) => any) | undefined;
 			"onCorner-click"?: ((...args: any[]) => any) | undefined;
 		}>, {
-			size: number;
-			label: string;
 			testId: string;
 			testState: string;
 			testMeta: string;
-			corner: boolean;
-			color: string;
+			label: string;
 			labelPosition: string;
 			disabled: boolean;
 			cornerDisabled: boolean;
@@ -238,10 +235,13 @@ declare namespace BX.Call.Component.View {
 			cornerReadonly: boolean;
 			square: boolean;
 			hug: boolean;
+			size: number;
 			width: number;
+			corner: boolean;
 			circle: boolean;
 			animated: boolean;
 			border: boolean;
+			color: string;
 			variant: string;
 			collapsed: boolean;
 		}, {}, {}, {}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
@@ -281,8 +281,8 @@ declare namespace BX.Call.Component.View {
 				validator: (value: number) => boolean;
 			};
 		}>> & Readonly<{}>, {
-			size: number;
 			color: string;
+			size: number;
 		}, {}, {}, {}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
 		CallAvatar: BX.Vue3.DefineComponent<BX.Vue3.ExtractPropTypes<{
 			testId: {
@@ -381,12 +381,12 @@ declare namespace BX.Call.Component.View {
 				default: null;
 			};
 		}>> & Readonly<{}>, {
-			size: number | null;
-			label: string;
 			testId: string;
 			testState: string;
 			testMeta: string;
+			label: string;
 			image: string;
+			size: number | null;
 			corner: boolean;
 			caller: boolean;
 			speaker: boolean;

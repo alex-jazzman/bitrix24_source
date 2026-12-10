@@ -1,0 +1,86 @@
+.editor-chart-pilot-audience-summary {
+	display: flex;
+	min-width: 0;
+}
+
+/*
+ * The whole stack is one control: it opens the list of the composition and nothing in it is clicked
+ * on its own. The reset below is the reset of the native button - the stack must look like the row of
+ * elements it stands for and not like a button.
+ */
+.editor-chart-pilot-audience-summary__stack {
+	display: flex;
+	align-items: center;
+	gap: 0;
+	max-width: 100%;
+	min-width: 0;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-pill);
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.editor-chart-pilot-audience-summary__stack:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.editor-chart-pilot-audience-summary__user {
+	display: flex;
+	flex: 0 0 auto;
+	border-radius: var(--ui-border-radius-circle);
+}
+
+/*
+ * The group stands in the stack as a circle of the same size an employee does: the stack is faces and
+ * nothing else, and the name of the group is told by the accessible name and the tooltip of the circle.
+ * The whole list, names included, is one click away.
+ */
+.editor-chart-pilot-audience-summary__group {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-bg-content-secondary);
+	box-sizing: border-box;
+}
+
+/* Everything in the stack is a circle of one size, so every circle but the first lies over its
+   neighbour and cuts itself out of it with the colour of the panel behind. */
+.editor-chart-pilot-audience-summary__user + .editor-chart-pilot-audience-summary__user,
+.editor-chart-pilot-audience-summary__group + .editor-chart-pilot-audience-summary__user,
+.editor-chart-pilot-audience-summary__user + .editor-chart-pilot-audience-summary__group,
+.editor-chart-pilot-audience-summary__group + .editor-chart-pilot-audience-summary__group {
+	margin-left: var(--ui-space-inline-2xs-neg);
+	box-shadow: 0 0 0 var(--ui-border-width-medium) var(--ui-color-bg-popup-primary);
+}
+
+/* An element the portal no longer resolves stays in the composition and is told apart by the eye. */
+.editor-chart-pilot-audience-summary__user.--unavailable,
+.editor-chart-pilot-audience-summary__group.--unavailable {
+	opacity: var(--ui-opacity-50);
+}
+
+.editor-chart-pilot-audience-summary__counter {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	min-width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	margin-left: var(--ui-space-inline-2xs);
+	padding: 0 var(--ui-space-inset-2xs);
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-bg-content-secondary);
+	color: var(--ui-color-base-4);
+	font-size: var(--ui-font-size-3xs);
+	box-sizing: border-box;
+}

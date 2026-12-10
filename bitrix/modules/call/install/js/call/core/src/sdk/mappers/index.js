@@ -1,12 +1,14 @@
 export type RawMessage = {
 	message: string,
 	senderSid: string,
+	userId: string,
 };
 
 export type Message = {
 	content: any,
 	error: any,
 	from: string,
+	senderUserId: string,
 	timestamp: number,
 };
 
@@ -27,6 +29,7 @@ export const createMessage = (rawMessage: RawMessage): Message => {
 		content,
 		error,
 		from: rawMessage.senderSid,
+		senderUserId: rawMessage.userId,
 		timestamp: Math.floor(Date.now() / 1000),
 	};
 };

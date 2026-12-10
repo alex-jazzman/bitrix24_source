@@ -10,6 +10,7 @@ declare class DialogTextField {
 	setSendButton(model: SendButtonModel): void;
 	setSendButtonState(stateId: SendButtonStateId): void;
 	setSendButtonToForcedState(flag: boolean): void;
+	showActionButtonPopupMenu(items: Array<TextFieldMenuItem>, sections: Array<TextFieldMenuSection>): void;
 }
 
 declare interface JNChatTextField extends JNChatBaseClassInterface<DialogTextFieldEvents>
@@ -25,7 +26,7 @@ declare interface JNChatTextField extends JNChatBaseClassInterface<DialogTextFie
 	setPlaceholder(text: string): void;
 	show(params: { animated: boolean }): void;
 	showActionButton(params: { id: string, icon: { name: string, tintColor: string } }): void;
-	showActionButtonPopupMenu(items: Array<object>, sections: Array<object>): void;
+	showActionButtonPopupMenu(items: Array<TextFieldMenuItem>, sections: Array<TextFieldMenuSection>): void;
 	hideActionButton(): void;
 	hide(params: { animated: boolean }): void;
 	setQuote(message: object, params: QuoteParams): void;
@@ -48,11 +49,26 @@ declare interface JNChatTextField extends JNChatBaseClassInterface<DialogTextFie
 
 declare type SendButtonStateId = 'disabled' | 'filled' | 'edit' | 'stop';
 
+/** One item of the popup menu of the input bar; `iconName` is an asset of the native side. */
+declare type TextFieldMenuItem = {
+	id: string,
+	title: string,
+	sectionCode: string,
+	iconName?: string,
+};
+
+declare type TextFieldMenuSection = {
+	id: string,
+	title: string,
+};
+
 declare type SendButtonModel = {
 	id: SendButtonStateId,
 	iconName: string,
 	height: string,
 	design: string,
+	testId?: string,
+	disabled?: boolean,
 };
 
 declare type DialogTextFieldEvents = {

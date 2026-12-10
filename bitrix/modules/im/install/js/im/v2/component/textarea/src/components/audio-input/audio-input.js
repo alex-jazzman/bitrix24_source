@@ -42,9 +42,12 @@ export const AudioInput = {
 	computed:
 	{
 		ICON_SIZE: () => ICON_SIZE,
+		// the icon set keeps a glyph of its own for the dictation: the canonical microphone belongs to
+		// the voice recorder standing next to it. A running dictation is stopped by this very button,
+		// so the glyph names that action
 		iconName(): string
 		{
-			return this.audioMode ? OutlineIcons.STOP_M : OutlineIcons.MICROPHONE_ON;
+			return this.audioMode ? OutlineIcons.STOP_M : OutlineIcons.VOICE_TO_MESSAGE;
 		},
 		audioButtonLabel(): string
 		{

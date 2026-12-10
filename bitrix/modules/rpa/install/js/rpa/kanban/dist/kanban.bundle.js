@@ -94,7 +94,7 @@ this.BX = this.BX || {};
 			const item = this.grid.getItem(params.item.id);
 			if (item) {
 				item.setData(params.item);
-				this.grid.insertItem(item);
+				this.grid.insertItem(item, params.previousItemId);
 			} else {
 				const column = this.grid.getColumn(params.item.stageId);
 				if (column && (column.isCanMoveFrom() || column.canAddItems())) {
@@ -233,6 +233,9 @@ this.BX = this.BX || {};
 		}
 		renderSubTitle() {
 			const subTitleNode = this.getSubTitleNode();
+			if (this.hasSettings()) {
+				main_core.Dom.append(this.renderSubTitleSettingsButton(), subTitleNode);
+			}
 			if (this.isEditable()) {
 				const tasks = this.getTasks();
 				const robotsCnt = this.getData()['robotsCount'];
@@ -430,6 +433,9 @@ this.BX = this.BX || {};
 		//endregion
 
 		//region settings
+		hasSettings() {
+			return this.isEditable() && main_core.Type.isStringFilled(this.getData().settingsUrl);
+		}
 		renderSubTitleSettingsButton() {
 			if (!this.layout.subTitleSettingsButton) {
 				this.layout.subTitleSettingsButton = main_core.Tag.render`
@@ -442,7 +448,9 @@ this.BX = this.BX || {};
 		openSettings() {
 			const url = this.data.settingsUrl;
 			if (url) {
-				rpa_manager.Manager.openSlider(url).then(slider => {
+				rpa_manager.Manager.openSlider(url, {
+					width: 702
+				}).then(slider => {
 					const response = slider.getData().get('response');
 					if (response) {
 						this.update(response.data);
@@ -1048,7 +1056,7 @@ this.BX = this.BX || {};
 				typeId: this.getTypeId(),
 				fields: {
 					stageId: this.getStageId(),
-					previousItemId: this.currentState.previousItemId || null
+					previousItemId: this.currentState.previousItemId
 				},
 				eventId: this.getGrid().pullManager.registerRandomEventId()
 			};
@@ -1249,10 +1257,11 @@ this.BX = this.BX || {};
 			photo,
 			fullName
 		}, isMore) {
+			const style = photo ? `background-image: url('${main_core.Text.encode(encodeURI(photo))}')` : 'background-size: 60%;';
 			return main_core.Tag.render`
 			<a class="rpa-kanban-column-task-responsible-item ${isMore ? 'rpa-kanban-column-task-responsible-item-more' : ''}" 
 			 href="${main_core.Text.encode(link)}" title="${main_core.Text.encode(fullName)}">
-				<span class="rpa-kanban-column-task-responsible-img" ${photo ? 'style="background-image: url(\'' + main_core.Text.encode(encodeURI(photo)) + '\')"' : ''}>	
+				<span class="rpa-kanban-column-task-responsible-img" style="${style}">
 				</span>
 			</a>
 		`;
@@ -1297,6 +1306,10 @@ this.BX = this.BX || {};
 			this.setPermissionProperties();
 			this.processDraggingOptions();
 			return this;
+		}
+		isCanModify() {
+			const permissions = this.getData().permissions;
+			return main_core.Type.isPlainObject(permissions) && permissions.canModify === true;
 		}
 		setPermissionProperties() {
 			const data = this.getData();
@@ -1486,7 +1499,7 @@ this.BX = this.BX || {};
 		moveItemToStage(item, targetColumnId, previousColumn) {
 			const itemPreviousState = item.getCurrentState();
 			if (item.hasEmptyMandatoryFields(previousColumn)) {
-				if (!previousColumn.canAddItems()) {
+				if (!item.isCanModify()) {
 					this.moveItem(item, item.getStageId(), item.getCurrentState().nextItemId);
 					main_kanban.Kanban.Utils.showErrorDialog(main_core.Loc.getMessage('RPA_KANBAN_MOVE_EMPTY_MANDATORY_FIELDS_ERROR'), false);
 					return;
@@ -1518,7 +1531,7 @@ this.BX = this.BX || {};
 						}
 					});
 					if (isShowEditor) {
-						if (!previousColumn.canAddItems()) {
+						if (!item.isCanModify()) {
 							BX.UI.Notification.Center.notify({
 								content: main_core.Loc.getMessage('RPA_KANBAN_MOVE_ITEM_PERMISSION_NOTIFY').replace('#ITEM#', main_core.Text.encode(item.getName())).replace('#STAGE#', main_core.Text.encode(previousColumn.getName()))
 							});
@@ -1743,7 +1756,7 @@ this.BX = this.BX || {};
 			});
 			return promise;
 		}
-		insertItem(item) {
+		insertItem(item, previousItemId = null) {
 			if (!(item instanceof Item)) {
 				return;
 			}
@@ -1751,6 +1764,15 @@ this.BX = this.BX || {};
 			const newColumn = this.getColumn(item.getStageId());
 			if (newColumn) {
 				beforeItem = newColumn.getFirstItem();
+				if (main_core.Type.isNumber(previousItemId) && previousItemId > 0) {
+					const previousItem = this.getItem(previousItemId);
+					if (previousItem && previousItem.getStageId() === item.getStageId()) {
+						beforeItem = newColumn.getNextItemSibling(previousItem);
+					}
+				}
+				if (beforeItem === item) {
+					beforeItem = newColumn.getNextItemSibling(item);
+				}
 				this.moveItem(item, item.getStageId(), beforeItem);
 				item.processPermissions();
 			} else {

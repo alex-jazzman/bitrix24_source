@@ -188,6 +188,18 @@ class forum extends CModule
 			}
 		}
 
+		if (
+			$DB->TableExists('b_forum_message')
+			&& $connection->getIndexName('b_forum_message', ['AUTHOR_ID', 'ID'], true) === null
+		)
+		{
+			$connection->createIndex(
+				'b_forum_message',
+				'IX_FORUM_MESSAGE_AUTHOR_ID',
+				['AUTHOR_ID', 'ID'],
+			);
+		}
+
 		RegisterModule("forum");
 		
 		CAgent::AddAgent("CForumStat::CleanUp();","forum");

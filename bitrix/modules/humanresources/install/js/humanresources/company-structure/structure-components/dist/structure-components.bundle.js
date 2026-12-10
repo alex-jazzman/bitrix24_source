@@ -1202,6 +1202,36 @@ this.BX.Humanresources = this.BX.Humanresources || {};
 		}
 	}
 
+	class CompactSearchStub extends ui_entitySelector.BaseStub {
+		getContainer() {
+			return this.cache.remember('container', () => {
+				// Tag.render interpolates through innerHTML, so both phrases are encoded before insertion
+				const title = main_core.Type.isStringFilled(this.getOption('title')) ? main_core.Text.encode(this.getOption('title')) : '';
+				const subtitle = main_core.Type.isStringFilled(this.getOption('subtitle')) ? main_core.Text.encode(this.getOption('subtitle')) : '';
+				return main_core.Tag.render`
+				<div
+					class="hr-selector-compact-stub"
+					data-test-id="hr-company-structure_compact-search-stub__container"
+				>
+					<div
+						class="hr-selector-compact-stub__title"
+						data-test-id="hr-company-structure_compact-search-stub__title"
+					>${title}</div>
+					${subtitle ? main_core.Tag.render`
+						<div
+							class="hr-selector-compact-stub__subtitle"
+							data-test-id="hr-company-structure_compact-search-stub__subtitle"
+						>${subtitle}</div>
+					` : ''}
+				</div>
+			`;
+			});
+		}
+		render() {
+			return this.getContainer();
+		}
+	}
+
 	const getChatDialogEntity = function () {
 		return {
 			id: 'im-chat-only',
@@ -1324,6 +1354,15 @@ this.BX.Humanresources = this.BX.Humanresources || {};
 				title,
 				subtitle
 			}
+		};
+	};
+
+	// the default search stub is sized for a full dialog and overflows a dropdown selector.
+	// Only the markup is replaced: the texts stay the ones SearchTab puts in stubOptions by
+	// default (UI_SELECTOR_SEARCH_STUB_*), so they arrive translated in every locale.
+	const getCompactSearchTabOptions = function () {
+		return {
+			stub: CompactSearchStub
 		};
 	};
 
@@ -1772,6 +1811,7 @@ this.BX.Humanresources = this.BX.Humanresources || {};
 	exports.getChatDialogEntity = getChatDialogEntity;
 	exports.getCollabDialogEntity = getCollabDialogEntity;
 	exports.getCommunicationsRecentTabOptions = getCommunicationsRecentTabOptions;
+	exports.getCompactSearchTabOptions = getCompactSearchTabOptions;
 
 })(this.BX.Humanresources.CompanyStructure = this.BX.Humanresources.CompanyStructure || {}, BX.Main, BX, BX.UI.IconSet, BX.Humanresources.CompanyStructure, BX.Humanresources.CompanyStructure, BX.UI, BX.UI.EntitySelector, window, BX.UI.Notification, BX.Vue3.Pinia, BX.UI.IconSet, BX.Humanresources.CompanyStructure, BX.Humanresources.CompanyStructure);
 //# sourceMappingURL=structure-components.bundle.js.map

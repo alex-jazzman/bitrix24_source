@@ -1,4 +1,5 @@
-import { ajax, Type } from 'main.core';
+import { Type } from 'main.core';
+import { getNoteClient } from 'note.client';
 
 // Server rejects restoreVersion with 409 when the patch window is non-empty (SDD P1.T2):
 // the client is expected to compact() and retry once — see VersionTimelineComponent.
@@ -6,9 +7,7 @@ export const RESTORE_DIRTY_WINDOW_ERROR_CODE = 'NOTE_RESTORE_DIRTY_WINDOW';
 
 export function isRestoreDirtyWindowError(error: mixed): boolean
 {
-	const errors = Array.isArray(error?.errors) ? error.errors : [];
-
-	return errors.some((item) => String(item?.code || '') === RESTORE_DIRTY_WINDOW_ERROR_CODE);
+	return (error?.codes ?? []).includes(RESTORE_DIRTY_WINDOW_ERROR_CODE);
 }
 
 export class HistoryApi
@@ -18,11 +17,26 @@ export class HistoryApi
 		{ documentId, versionId }: { documentId: number, versionId: number },
 	): Promise<Object>
 	{
-		return ajax.runAction('note.infrastructure.DocumentController.getVersion', {
-			data: {
-				documentId: Number(documentId),
-				versionId: Number(versionId),
-			},
+		return getNoteClient().run('note.infrastructure.DocumentController.getVersion', {
+			documentId: Number(documentId),
+			versionId: Number(versionId),
+		});
+	}
+
+	// Both snapshots of a comparison in one read. The order asked for is the order returned:
+	// `left` is the base of the comparison, `right` its target — the server does not reorder them.
+	static async compareVersions(
+		{ documentId, leftVersionId, rightVersionId }: {
+			documentId: number,
+			leftVersionId: number,
+			rightVersionId: number,
+		},
+	): Promise<Object>
+	{
+		return getNoteClient().run('note.infrastructure.DocumentController.compareVersions', {
+			documentId: Number(documentId),
+			leftVersionId: Number(leftVersionId),
+			rightVersionId: Number(rightVersionId),
 		});
 	}
 
@@ -51,7 +65,7 @@ export class HistoryApi
 			data.operationId = operationId;
 		}
 
-		return ajax.runAction('note.infrastructure.DocumentController.restoreVersion', { data });
+		return getNoteClient().run('note.infrastructure.DocumentController.restoreVersion', data);
 	}
 
 	// Keyset feed page - role visibility is applied server-side before the
@@ -80,13 +94,13 @@ export class HistoryApi
 			data.afterCursor = afterCursor;
 		}
 
-		return ajax.runAction('note.infrastructure.DocumentController.listFeed', { data });
+		return getNoteClient().run('note.infrastructure.DocumentController.listFeed', data);
 	}
 
 	// Server snapshot of "who viewed the document" - the views widget uses
 	// this as its base and overlays live awareness join/heartbeat events on top (see
 	// views-widget.js). No separate track call exists here on purpose: a view is recorded
-	// server-side as a side effect of the awareness `join` message (P3.T2), not by this read.
+	// server-side as a side effect of the awareness `join` message, not by this read.
 	static async getViews(
 		{ documentId, limit = 50, afterCursor = null }: {
 			documentId: number,
@@ -108,6 +122,6 @@ export class HistoryApi
 			};
 		}
 
-		return ajax.runAction('note.infrastructure.DocumentController.getViews', { data });
+		return getNoteClient().run('note.infrastructure.DocumentController.getViews', data);
 	}
 }

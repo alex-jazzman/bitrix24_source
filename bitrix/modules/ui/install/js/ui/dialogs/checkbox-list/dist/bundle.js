@@ -780,7 +780,15 @@ this.BX = this.BX || {};
 				return this.optionsByTitle;
 			},
 			getCheckedOptionsId() {
-				return this.getCheckedOptions().map(option => option.getId());
+				const checkedOptionIds = [];
+				for (const [id, option] of this.dataOptions) {
+					const optionRef = this.optionsRef.get(id);
+					const value = optionRef ? optionRef.getValue() : option.value;
+					if (value === true) {
+						checkedOptionIds.push(id);
+					}
+				}
+				return checkedOptionIds;
 			},
 			getCheckedOptions() {
 				return this.getOptionRefs().filter(option => option.getValue());
@@ -944,9 +952,9 @@ this.BX = this.BX || {};
 			},
 			getOptionTitles() {
 				const titles = {};
-				this.getOptionRefs().forEach(option => {
-					titles[option.getId()] = option.getTitle();
-				});
+				for (const [id, option] of this.dataOptions) {
+					titles[id] = this.optionsRef.get(id)?.getTitle() ?? option.title ?? id;
+				}
 				return titles;
 			},
 			adjustOptions(checkedFieldIds = []) {
@@ -1063,8 +1071,10 @@ this.BX = this.BX || {};
 				return false;
 			},
 			isCheckedCheckboxes() {
-				for (const option of this.optionsRef.values()) {
-					if (option.getValue() === true && option.locked !== true) {
+				for (const [id, option] of this.dataOptions) {
+					const optionRef = this.optionsRef.get(id);
+					const value = optionRef ? optionRef.getValue() : option.value;
+					if (value === true && option.locked !== true) {
 						return false;
 					}
 				}
@@ -1306,7 +1316,7 @@ this.BX = this.BX || {};
 						@onToggleOption="onToggleOption"
 						@onEditModeChange="handleOptionEditModeChange"
 					/>
-	
+
 					<checkbox-list-category
 						v-else
 						:context="context"
@@ -1333,7 +1343,7 @@ this.BX = this.BX || {};
 					<div class="ui-checkbox-list__empty-description">
 						{{ emptyStateDescriptionText }}
 					</div>
-	
+
 					<div
 						class="ui-checkbox-list__options"
 						:style="{ 'column-count': columnCount, opacity: 0 }"
@@ -1371,7 +1381,7 @@ this.BX = this.BX || {};
 							{{ selectAllBtnText }}
 						</label>
 					</div>
-	
+
 					<div
 						v-if="customFooterElements"
 						v-for="customElement in customFooterElements"

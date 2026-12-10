@@ -15,7 +15,7 @@ export const ChatMultipleRead = {
 			type: String,
 		},
 	},
-	data(): Record
+	data(): { showAdditionalUsers: boolean }
 	{
 		return {
 			showAdditionalUsers: false,

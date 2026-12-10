@@ -11,6 +11,7 @@ import {
 	$createTextNode,
 	$createParagraphNode,
 	$isRootOrShadowRoot,
+	$hasUpdateTag,
 	COMMAND_PRIORITY_EDITOR,
 	COMMAND_PRIORITY_LOW,
 	type BaseSelection,
@@ -29,6 +30,7 @@ import { Button } from '../../toolbar/button';
 import { type SchemeValidationOptions } from '../../types/scheme-validation-options';
 import { $isInsideUnformatted } from '../../helpers/is-unformatted';
 import { BasePlugin } from '../base-plugin';
+import { MARKDOWN_PASTE_SOURCE_TAG } from '../markdown/update-tags';
 import { SmileyDialog } from './smiley-dialog';
 import { $createSmileyNode, SmileyNode } from './smiley-node';
 
@@ -107,12 +109,14 @@ export class SmileyPlugin extends BasePlugin
 
 		this.cleanUpRegister(
 			this.getEditor().registerNodeTransform(TextNode, (node: TextNode) => {
-				if (!node.isSimpleText() || handledTextNodes.has(node.getKey()))
+				// the source is replaced by its conversion, which a decorator inside it would refuse
+				if (!node.isSimpleText() || handledTextNodes.has(node.getKey()) || $hasUpdateTag(MARKDOWN_PASTE_SOURCE_TAG))
 				{
 					return;
 				}
 
-				if ($isInsideUnformatted(node))
+				// inline code, like a code block, shows its text as typed
+				if ($isInsideUnformatted(node) || node.hasFormat('code'))
 				{
 					return;
 				}

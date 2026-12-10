@@ -21,6 +21,7 @@
 	\Bitrix\Sign\Controllers\V1\B2e\Member\Link::class => 'lib/Controllers/V1/B2e/Member/Link.php',
 	\Bitrix\Sign\Controllers\V1\B2e\Member\Reminder::class => 'lib/Controllers/V1/B2e/Member/Reminder.php',
 	\Bitrix\Sign\Controllers\V1\B2e\Document\Template::class => 'lib/Controllers/V1/B2e/Document/Template.php',
+	\Bitrix\Sign\Controllers\V1\B2e\Document\Template\Blank::class => 'lib/Controllers/V1/B2e/Document/Template/Blank.php',
 	\Bitrix\Sign\Controllers\V1\B2e\Document\Member::class => 'lib/Controllers/V1/B2e/Document/Member.php',
 	\Bitrix\Sign\Controllers\V1\Integration\Im\GroupChat::class => 'lib/Controllers/V1/Integration/Im/GroupChat.php',
 	\Bitrix\Sign\Controllers\V1\B2e\Document\Group::class => 'lib/Controllers/V1/B2e/Document/Group.php',
@@ -30,4 +31,8 @@
 	\Bitrix\Sign\Controllers\V1\B2e\Signers::class => 'lib/Controllers/V1/B2e/Signers.php',
 	\Bitrix\Sign\Controllers\V1\B2e\Onboarding::class => 'lib/Controllers/V1/B2e/Onboarding.php',
 	\Bitrix\Sign\Controllers\V1\B2e\Document\Placeholder::class => 'lib/Controllers/V1/B2e/Document/Placeholder.php',
+	\Bitrix\Sign\Controllers\V1\B2e\Document\Processing::class => 'lib/Controllers/V1/B2e/Document/Processing.php',
+	\Bitrix\Sign\Controllers\V1\B2e\Document\Protocol::class => 'lib/Controllers/V1/B2e/Document/Protocol.php',
+	\Bitrix\Sign\Controllers\V1\B2e\HandOut::class => 'lib/Controllers/V1/B2e/HandOut.php',
+	\Bitrix\Sign\Controllers\V1\B2e\HcmLinkMonitoring::class => 'lib/Controllers/V1/B2e/HcmLinkMonitoring.php',
 ]);

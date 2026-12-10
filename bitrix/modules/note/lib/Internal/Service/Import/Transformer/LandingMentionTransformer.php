@@ -52,28 +52,33 @@ class LandingMentionTransformer extends MentionTransformer
 	 * source itself emits may reach the lookup ({@see \Bitrix\Note\Internal\Service\Import\Source\Wiki\WikiMarkupConverter}
 	 * does the same for its own schemes). The text stays readable but is no longer a marker.
 	 *
-	 * The pass over already converted markdown, hence the link scheme alone: the attachment markers in
-	 * it are the ones the converters have just emitted, and they are meant to be followed. What a page
-	 * itself was written with is answered before the conversion, by {@see neutralizeSourceMarkers}.
+	 * The pass over already converted markdown, hence the link schemes alone: the file attachment markers
+	 * in it are the ones the converters have just emitted, and they are meant to be followed. A marker of
+	 * a file of Disk is emitted later, out of the links of the rendered page, so any one found here was
+	 * written by an author - in a shape the pass over the authored text did not recognise, an entity
+	 * in place of a character, say. What a page itself was written with is answered before the
+	 * conversion, by {@see neutralizeSourceMarkers}.
 	 */
 	public static function neutralizeLinkMarkers(string $markdown): string
 	{
-		return preg_replace('~landing-link://~i', 'landing-link-//', $markdown) ?? $markdown;
+		return preg_replace('~landing-(link|disk)://~i', 'landing-$1-//', $markdown) ?? $markdown;
 	}
 
 	/**
 	 * Renders every marker of the landing source inert: the link markers of this class and the
-	 * attachment schemes of {@see \Bitrix\Note\Internal\Service\Import\Source\LandingSource}.
+	 * attachment schemes of {@see \Bitrix\Note\Internal\Service\Import\Source\LandingSource} and
+	 * {@see LandingMdTransformer}.
 	 *
 	 * The pass over the authored side of a base, where a marker can be nothing but hand-written - none
 	 * of the schemes exists in landing, they are all note's own way of naming what a converted link
 	 * points at. So each of them is neutralised, and not only the one naming an element of the base: a
 	 * page written with `landing-file://<id>` names a file of the portal by a number of its own choosing,
-	 * and the download step would follow that number as readily as one a converter put there.
+	 * and the download step would follow that number as readily as one a converter put there. The same
+	 * goes for `landing-disk://<object>/<block>` and a file of Disk.
 	 */
 	public static function neutralizeSourceMarkers(string $text): string
 	{
-		return preg_replace('~landing-(link|file|ext)://~i', 'landing-$1-//', $text) ?? $text;
+		return preg_replace('~landing-(link|file|ext|disk)://~i', 'landing-$1-//', $text) ?? $text;
 	}
 
 	protected function getPattern(): string

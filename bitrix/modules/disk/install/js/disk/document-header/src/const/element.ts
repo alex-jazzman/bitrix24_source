@@ -11,6 +11,7 @@ export const HeaderElement = Object.freeze({
 	Boost: 'boost',
 	Edit: 'edit',
 	Presence: 'presence',
+	BitrixGpt: 'bitrixGpt',
 	Access: 'access',
 	CopyLink: 'copyLink',
 	Download: 'download',

@@ -100,12 +100,17 @@ $MESS['INTRANET_INVITE_SHARING_MESSAGE'] = 'Теперь мы работаем �
 $MESS['INTRANET_INVITE_NAME_CHECKER_INVITED_USERS_LABEL_TEXT'] = 'Не будут приглашены: #users#';
 
 $MESS['INVITE_BY_EMAIL_SWITCHER_BOX_TOP_TITLE'] = 'Пригласить по e-mail';
-$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_INVITE_BUTTON_TEXT'] = 'Пригласить';
-$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_INVITE_BY_BITRIX24_BUTTON_TEXT'] = 'У меня не настроена почта на телефоне';
-$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_NUM_LIST_STEP_1'] = 'Нажмите кнопку «Пригласить»';
-$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_NUM_LIST_STEP_2'] = 'Откроется ваша почта с готовым шаблоном приглашения, который вы можете изменить перед отправкой';
-$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_NUM_LIST_STEP_3'] = 'Введите адреса сотрудников, которых хотите пригласить в Битрикс24';
-$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_NUM_LIST_STEP_4'] = 'Отправьте приглашения';
+$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_DESCRIPTION'] = 'Отправьте приглашение на e-mail сотрудника, чтобы он присоединился к вашему Битрикс24';
+$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_FOOTER_TITLE'] = 'Другие способы';
+$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_DESCRIPTION_GET_AVAILABLE_MAILBOXES_ERROR_TOAST'] = 'Не удалось получить данные';
+$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_DESCRIPTION_GET_AVAILABLE_MAILBOXES_ERROR_BUTTON_TEXT'] = 'Повторить';
+$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_CONNECT_BITRIX24_MAIL_BUTTON_TITLE'] = 'Подключить почту Битрикс24';
+$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_CONNECT_BITRIX24_MAIL_BUTTON_DESCRIPTION'] = 'Для быстрой отправки приглашений';
+$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_INVITE_BY_BITRIX24_MAIL_BUTTON_TITLE'] = 'Отправить из почты Битрикс24';
+$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_INVITE_BY_BITRIX24_BUTTON_TITLE'] = 'Отправить на e-mail';
+$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_INVITE_BY_BITRIX24_BUTTON_DESCRIPTION'] = 'Битрикс24 сам отправит приглашение';
+$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_INVITE_BY_MAIL_BUTTON_TITLE'] = 'Отправить из своей почты';
+$MESS['INVITE_BY_EMAIL_SWITCHER_BOX_INVITE_BY_MAIL_BUTTON_DESCRIPTION'] = 'Откроется приложение на телефоне';
 
 $MESS['INTRANET_INVITE_SHARING_MESSAGE_MSGVER_1'] = 'Мы работаем и общаемся в Битрикс24  Присоединяйтесь к команде #link#';
 $MESS['INTRANET_INVITE_SHARING_MESSAGE_FOR_LOCAL_EMAIL_CLIENT'] = 'Мы работаем и общаемся в Битрикс24. Перейдите по ссылке, чтобы принять приглашение #link#';

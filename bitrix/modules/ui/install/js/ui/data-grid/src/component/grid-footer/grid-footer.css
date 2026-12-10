@@ -1,0 +1,228 @@
+/* As high as the header with its line; the first label stands where the text of the cells does. */
+.ui-data-grid-footer {
+	--ui-data-grid-footer-height: calc(var(--ui-size-5xl) + var(--ui-size-2xs));
+	--ui-data-grid-footer-padding-left: var(--ui-table-inner-padding-lr);
+	/* An icon button keeps air around its icon: the last arrow ends about as far from the edge as the first label. */
+	--ui-data-grid-footer-padding-right: var(--ui-space-inset-xs);
+
+	container-type: inline-size;
+	box-sizing: content-box;
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-xl);
+	height: var(--ui-data-grid-footer-height);
+	padding: 0 var(--ui-data-grid-footer-padding-right) 0 var(--ui-data-grid-footer-padding-left);
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.ui-data-grid-footer.--density-m {
+	--ui-data-grid-footer-height: var(--ui-size-4xl);
+	--ui-data-grid-footer-padding-left: var(--ui-table-inner-padding-lr-m);
+	--ui-data-grid-footer-padding-right: var(--ui-space-inset-2xs);
+}
+
+.ui-data-grid-footer__pages {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	margin-inline-start: auto;
+}
+
+/* A label and the field of its value. */
+.ui-data-grid-footer__part {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	white-space: nowrap;
+}
+
+.ui-data-grid-footer__part.--range {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+/* The page size is the quiet part of the strip: a label and a plain value next to the rows shown. */
+.ui-data-grid-footer__part.--page-size {
+	gap: var(--ui-space-inline-none);
+	margin-inline-end: auto;
+}
+
+.ui-data-grid-footer__control {
+	display: inline-flex;
+}
+
+/* Deviation from the design system, agreed with the design: ui.buttons has no field of an s value.
+   The page size and its chevron stand on the line of the labels, in their quiet colour, with the chevron of an
+   xs button. */
+.ui-data-grid-footer__control .ui-btn.--air.ui-btn-dropdown {
+	--ui-btn-color: var(--ui-color-base-3);
+	--ui-btn-color-chevron: var(--ui-color-base-3);
+	--ui-btn-dropdown-icon-size: var(--ui-size-sm);
+	--ui-btn-title-comensation: var(--ui-size-none);
+}
+
+/* End of the deviation. */
+
+/* The rows shown of a grouped list open the list of the groups: a value of the look of the page size, its text
+   where the text of the cells starts, the air of the button out to the left. */
+.ui-data-grid-footer__control.--groups .ui-btn.--air {
+	margin-inline-start: calc(-1 * var(--ui-btn-padding-left));
+}
+
+/* The picture of a group in the list of the groups: round, filled by the image. */
+.ui-data-grid-footer__group-image {
+	display: block;
+	flex: none;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	overflow: hidden;
+	border-radius: var(--ui-border-radius-circle);
+}
+
+.ui-data-grid-footer .ui-data-grid-footer__label {
+	color: var(--ui-color-base-3);
+}
+
+/* Deviation from the design system, by the design of the footer: ui.buttons has no button of a bare number. The
+   pages and the steps are plain, with no plate: the numbers and the arrows in the primary blue, a step that
+   leads nowhere in a quiet grey; the current page is a field of the height of the numbers. */
+.ui-data-grid-footer__page-number,
+.ui-data-grid-footer__step {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	height: var(--ui-size-2xl);
+	margin: 0;
+	padding: 0 var(--ui-space-inline-2xs2);
+	border: 0;
+	border-radius: var(--ui-border-radius-xs);
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+
+.ui-data-grid-footer__step {
+	padding: 0 var(--ui-space-inline-3xs);
+}
+
+.ui-data-grid-footer__page-number:hover {
+	color: var(--ui-color-accent-main-primary-alt);
+	text-decoration: underline;
+}
+
+.ui-data-grid-footer__step:hover:not(:disabled) {
+	color: var(--ui-color-accent-main-primary-alt);
+}
+
+.ui-data-grid-footer__step:disabled {
+	color: var(--ui-color-base-5);
+	cursor: default;
+}
+
+.ui-data-grid-footer__page-number:focus-visible,
+.ui-data-grid-footer__step:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: 0;
+}
+
+/* The pages on a side of the current one stand in slots as wide as the last page, and the side keeps the room of
+   the most slots it may hold (the count comes from the footer): the side before ends at the field, the side after
+   starts at it, and the field stands still while paging. */
+.ui-data-grid-footer__side {
+	--ui-data-grid-footer-slot: calc(var(--ui-data-grid-footer-page-chars, 1) * 1ch + 2 * var(--ui-space-inline-2xs2));
+
+	display: grid;
+	grid-auto-columns: var(--ui-data-grid-footer-slot);
+	grid-auto-flow: column;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	width: calc(
+		var(--ui-data-grid-footer-side-slots, 3) * var(--ui-data-grid-footer-slot)
+		+ (var(--ui-data-grid-footer-side-slots, 3) - 1) * var(--ui-space-inline-3xs)
+	);
+	font-size: var(--ui-font-size-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.ui-data-grid-footer__side.--before {
+	justify-content: end;
+}
+
+.ui-data-grid-footer__side.--after {
+	justify-content: start;
+}
+
+.ui-data-grid-footer .ui-data-grid-footer__gap {
+	color: var(--ui-color-base-3);
+	text-align: center;
+}
+
+/* The current page: a field of the height of the numbers, as wide as the longest number it may take (the
+   count of its characters comes from the footer); its number typed over goes on Enter. */
+.ui-data-grid-footer__page-field {
+	box-sizing: border-box;
+	width: calc(
+		var(--ui-data-grid-footer-field-chars, 2) * 1ch
+		+ 2 * (var(--ui-space-inline-2xs2) + var(--ui-border-width-medium))
+	);
+	min-width: var(--ui-size-3xl);
+	height: var(--ui-size-2xl);
+	margin: 0 var(--ui-space-inline-3xs);
+	padding: 0 var(--ui-space-inline-2xs2);
+	border: var(--ui-border-width-medium) solid var(--ui-color-base-6);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	font-weight: var(--ui-font-weight-medium);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+	outline: none;
+	transition: border-color 150ms ease;
+}
+
+.ui-data-grid-footer__page-field:hover {
+	border-color: var(--ui-color-base-5);
+}
+
+.ui-data-grid-footer__page-field:focus {
+	border-color: var(--ui-color-design-outline-stroke-alt2);
+}
+
+/* End of the deviation. */
+
+.ui-data-grid-footer .ui-data-grid-footer__range {
+	overflow: hidden;
+	color: var(--ui-color-base-2);
+	text-overflow: ellipsis;
+}
+
+/* A narrow grid keeps what moves through the pages and gives up the rows shown first. */
+@container (max-width: 560px) {
+	.ui-data-grid-footer.--paged .ui-data-grid-footer__range {
+		display: none;
+	}
+}
+
+/* Then the numbers around the current page: the field and the steps still go anywhere. */
+@container (max-width: 440px) {
+	.ui-data-grid-footer__side {
+		display: none;
+	}
+}
+
+/* Then the label of the page size: the field still names it to a screen reader. */
+@container (max-width: 400px) {
+	.ui-data-grid-footer .ui-data-grid-footer__label.--page-size {
+		display: none;
+	}
+}

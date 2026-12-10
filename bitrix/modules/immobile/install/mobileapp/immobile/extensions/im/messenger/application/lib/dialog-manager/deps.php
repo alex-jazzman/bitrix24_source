@@ -16,6 +16,7 @@ return [
 		'im:messenger/lib/logger',
 		'im:messenger/lib/plan-limit',
 		'im:messenger/lib/ui/notification',
+		'im:messenger/lib/utils',
 		'im:messenger/lib/visibility-manager',
 		'im:messenger/provider/data',
 		'im:messenger/provider/services/chat',
@@ -23,6 +24,7 @@ return [
 	'bundle' => [
 		'./src/manager',
 		'./src/nested-strategy/base',
+		'./src/nested-strategy/channel-comments',
 		'./src/nested-strategy/nested-navigation',
 		'./src/normalizer',
 		'./src/open-context',

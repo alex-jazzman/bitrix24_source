@@ -18,6 +18,7 @@ export class CatalogPopupPositioner
 	#onReposition: ?() => void;
 	#dialogContainer: HTMLElement | null = null;
 	#repositionHandler: ?() => void = null;
+	#scrollHandler: ?() => void = null;
 
 	constructor(options: CatalogPopupPositionerOptions)
 	{
@@ -37,9 +38,10 @@ export class CatalogPopupPositioner
 			this.#onReposition?.();
 			this.position();
 		};
+		this.#scrollHandler = () => this.position();
 
 		Event.bind(window, 'resize', this.#repositionHandler, { passive: true });
-		Event.bind(window, 'scroll', this.#repositionHandler, { passive: true, capture: true });
+		Event.bind(window, 'scroll', this.#scrollHandler, { passive: true, capture: true });
 	}
 
 	unbind(): void
@@ -50,8 +52,9 @@ export class CatalogPopupPositioner
 		}
 
 		Event.unbind(window, 'resize', this.#repositionHandler);
-		Event.unbind(window, 'scroll', this.#repositionHandler, true);
+		Event.unbind(window, 'scroll', this.#scrollHandler, true);
 		this.#repositionHandler = null;
+		this.#scrollHandler = null;
 	}
 
 	reset(): void

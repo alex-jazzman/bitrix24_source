@@ -5,6 +5,7 @@
  */
 jn.define('im/messenger/provider/services/lib/chat-data-extractor', (require, exports, module) => {
 	const { Type } = require('type');
+	const { last } = require('utils/array');
 
 	const { UserManager } = require('im/messenger/lib/user-manager');
 	const { DialogType } = require('im/messenger/const');
@@ -142,8 +143,96 @@ jn.define('im/messenger/provider/services/lib/chat-data-extractor', (require, ex
 
 		getPinnedMessages()
 		{
+			return this.collectPinnedMessages(this.getPins());
+		}
+
+		/**
+		 * A server older than the client brings no block of personal marks at all, and an answer
+		 * without the block says nothing about the marks of the chat. An empty block, on the contrary,
+		 * is an answer: the chat has none of them left. Mirror of hasPersonalPinsBlock() of the web.
+		 *
+		 * @return {boolean}
+		 */
+		hasPersonalPinsBlock()
+		{
+			return Type.isArray(this.restResult.personalPins);
+		}
+
+		/**
+		 * The personal marks of the current user in this chat (CONTRACT-DTO-02). An answer without
+		 * the key (a server older than the client) is a regular case: the set stays empty.
+		 *
+		 * @return {Array<RawPin>}
+		 */
+		getPersonalPins()
+		{
+			return this.restResult.personalPins ?? [];
+		}
+
+		/**
+		 * The texts of the personally marked messages. The contract brings no separate key for them:
+		 * both kinds of marks take their texts from additionalMessages.
+		 *
+		 * @return {Array<RawMessage>}
+		 */
+		getPersonalPinnedMessages()
+		{
+			return this.collectPinnedMessages(this.getPersonalPins());
+		}
+
+		/**
+		 * Both blocks of the answer are capped by the controller limit, not by the pin ceiling, so in
+		 * a chat that went over the ceiling a block arrives truncated. Until the rest is read, the set
+		 * must not be numbered, searched or sequenced (CONTRACT-ALG-01, rule 6).
+		 *
+		 * @return {boolean}
+		 */
+		hasNextPinsPage()
+		{
+			return this.restResult.pinsHasNextPage ?? false;
+		}
+
+		/**
+		 * Meaningful only next to a block that came: an answer without the block says nothing about
+		 * the completeness of the set either, so the caller asks this behind hasPersonalPinsBlock().
+		 *
+		 * @return {boolean}
+		 */
+		hasNextPersonalPinsPage()
+		{
+			return this.restResult.personalPinsHasNextPage ?? false;
+		}
+
+		/**
+		 * @return {number | null}
+		 */
+		getLastPinnedMessageId()
+		{
+			return this.getPagingCursor(this.getPins());
+		}
+
+		/**
+		 * The shared block comes ordered by the pinned message descending, so the paging cursor of the
+		 * block is the message of its last record and not the identifier of the pin row
+		 * (CONTRACT-API-03). A personal set gets no cursor of its own: it is never truncated, because
+		 * its ceiling of twenty marks per chat is lower than the fifty records of the block.
+		 *
+		 * @param {Array<RawPin>} pins
+		 * @return {number | null}
+		 */
+		getPagingCursor(pins)
+		{
+			return last(pins)?.messageId ?? null;
+		}
+
+		/**
+		 * @param {Array<RawPin>} pins
+		 * @return {Array<RawMessage>}
+		 */
+		collectPinnedMessages(pins)
+		{
 			const result = [];
-			this.getPins().forEach((pin) => {
+			pins.forEach((pin) => {
 				const pinnedMessage = this.getMessagesToStore()
 					.find((message) => message.id === pin.messageId)
 				;

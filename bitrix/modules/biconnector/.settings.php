@@ -14,6 +14,9 @@ use Bitrix\BIConnector\Integration\UI\EntitySelector\SupersetDashboardTagProvide
 use Bitrix\BIConnector\Integration\UI\EntitySelector\UnlinkedSupersetDashboardProvider;
 use Bitrix\BIConnector\Integration\UI\EntitySelector\SupersetGroupProvider;
 use Bitrix\BIConnector\Integration\UI\EntitySelector\TableGroupProvider;
+use Bitrix\BIConnector\Integration\UI\EntitySelector\TableFieldProvider;
+use Bitrix\BIConnector\Integration\UI\EntitySelector\RowRuleProvider;
+use Bitrix\BIConnector\Integration\UI\EntitySelector\TableProvider;
 use Bitrix\BIConnector\Integration\UI\EntitySelector\DigestPeriodProvider;
 use Bitrix\BIConnector\Integration\UI\EntitySelector\SupersetScopeProvider;
 use Bitrix\BIConnector\Integration\UI\EntitySelector\UsageStatChartProvider;
@@ -29,6 +32,9 @@ use Bitrix\BIConnector\Internal\Repository\Mapper\SupersetDashboardShareMapper;
 use Bitrix\BIConnector\Internal\Repository\SupersetDashboardShareBanRepository;
 use Bitrix\BIConnector\Internal\Repository\SupersetDashboardShareRepository;
 use Bitrix\BIConnector\Internal\Services\Share\AuthorShareStateService;
+use Bitrix\BIConnector\Internal\Services\Share\GuestCredentialsService;
+use Bitrix\BIConnector\Internal\Services\Share\GuestInstanceWakeupService;
+use Bitrix\BIConnector\Internal\Services\Share\ShareAuthorAccessService;
 use Bitrix\BIConnector\Internal\Services\Share\SharePasswordService;
 use Bitrix\BIConnector\Public\Provider\AgentOperationsProvider;
 use Bitrix\BIConnector\Public\Provider\ShareProvider;
@@ -87,6 +93,91 @@ return [
 	'rest' => [
 		'value' => [
 			'defaultNamespace' => '\\Bitrix\\BIConnector\\Infrastructure\\Rest\\Controller',
+			'documentation' => [
+				'methods' => [
+					'biconnector.builder.dashboard.list' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardListMethodProvider',
+					'biconnector.builder.dashboard.get' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardGetMethodProvider',
+					'biconnector.builder.dashboard.add' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardAddMethodProvider',
+					'biconnector.builder.dashboard.update' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardUpdateMethodProvider',
+					'biconnector.builder.dashboard.content.set' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardContentSetMethodProvider',
+					'biconnector.builder.dashboard.delete' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardDeleteMethodProvider',
+					'biconnector.builder.dashboard.copy' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardCopyMethodProvider',
+					'biconnector.builder.dashboard.filter.values' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardFilterValuesMethodProvider',
+					'biconnector.builder.dashboard.parameters.search' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardParametersSearchMethodProvider',
+					'biconnector.builder.chart.list' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'ChartListMethodProvider',
+					'biconnector.builder.chart.get' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'ChartGetMethodProvider',
+					'biconnector.builder.chart.add' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'ChartAddMethodProvider',
+					'biconnector.builder.chart.update' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'ChartUpdateMethodProvider',
+					'biconnector.builder.chart.config.set' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'ChartConfigSetMethodProvider',
+					'biconnector.builder.chart.delete' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'ChartDeleteMethodProvider',
+					'biconnector.builder.chart.data.get' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'ChartDataGetMethodProvider',
+					'biconnector.builder.dataset.list' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DatasetListMethodProvider',
+					'biconnector.builder.dataset.get' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DatasetGetMethodProvider',
+					'biconnector.builder.dataset.add' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DatasetAddMethodProvider',
+					'biconnector.builder.dataset.addfromtable' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DatasetAddFromTableMethodProvider',
+					'biconnector.builder.dataset.update' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DatasetUpdateMethodProvider',
+					'biconnector.builder.dataset.delete' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DatasetDeleteMethodProvider',
+					'biconnector.builder.table.list' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'TableListMethodProvider',
+					'biconnector.builder.table.schema.get' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'TableSchemaGetMethodProvider',
+					'biconnector.builder.dashboard.placement.get' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardPlacementGetMethodProvider',
+					'biconnector.builder.dashboard.placement.options' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardPlacementOptionsMethodProvider',
+					'biconnector.builder.dashboard.placement.update' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardPlacementUpdateMethodProvider',
+				],
+			],
 		],
 		'readonly' => true,
 	],
@@ -139,6 +230,15 @@ return [
 				'constructorParams' => static fn() => [
 					'repository' => \Bitrix\Main\DI\ServiceLocator::getInstance()->get('biconnector.repository.share'),
 				],
+			],
+			'biconnector.service.shareGuestCredentials' => [
+				'className' => GuestCredentialsService::class,
+			],
+			'biconnector.service.shareInstanceWakeup' => [
+				'className' => GuestInstanceWakeupService::class,
+			],
+			'biconnector.service.shareAuthorAccess' => [
+				'className' => ShareAuthorAccessService::class,
 			],
 			'biconnector.service.authorShareState' => [
 				'className' => AuthorShareStateService::class,
@@ -314,6 +414,27 @@ return [
 					'provider' => [
 						'moduleId' => 'biconnector',
 						'className' => TableGroupProvider::class,
+					],
+				],
+				[
+					'entityId' => 'biconnector-table',
+					'provider' => [
+						'moduleId' => 'biconnector',
+						'className' => TableProvider::class,
+					],
+				],
+				[
+					'entityId' => 'biconnector-table-field',
+					'provider' => [
+						'moduleId' => 'biconnector',
+						'className' => TableFieldProvider::class,
+					],
+				],
+				[
+					'entityId' => 'biconnector-row-rule',
+					'provider' => [
+						'moduleId' => 'biconnector',
+						'className' => RowRuleProvider::class,
 					],
 				],
 				[

@@ -4,7 +4,12 @@ import { FocusNavigator, RESTORE_FOCUS_EVENT, type FocusNavigatorOptions } from 
 import { InputModalityTracker, type InputModality } from './focus-monitor/input-modality-tracker';
 import { FocusTrapDirective } from './focus-trap/focus-trap-directive';
 import { InteractivityChecker } from './interactivity-checker/interactivity-checker';
-import { LiveAnnouncer, type LiveAnnouncerOptions, type AriaLivePoliteness } from './live-announcer/live-announcer';
+import {
+	LiveAnnouncer,
+	type LiveAnnouncerAnnounceOptions,
+	type LiveAnnouncerOptions,
+	type AriaLivePoliteness,
+} from './live-announcer/live-announcer';
 import { AccessibilityLogger, type LogCategory } from './accessibility-logger/accessibility-logger';
 import { FocusZone, ActiveDescendant } from './focus-zone/focus-zone';
 import { AccessibilitySettings } from './accessibility-settings/accessibility-settings';
@@ -47,6 +52,7 @@ export type {
 	FocusNavigatorOptions,
 	FocusZoneOptions,
 	FocusZoneDirection,
+	LiveAnnouncerAnnounceOptions,
 	LiveAnnouncerOptions,
 	AriaLivePoliteness,
 	InputModality,

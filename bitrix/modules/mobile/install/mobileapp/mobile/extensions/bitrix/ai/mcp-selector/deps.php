@@ -19,4 +19,7 @@ return [
 		'ai/mcp-selector/data-provider',
 		'utils/object',
 	],
+	'bundle' => [
+		'./src/plan-restriction-text',
+	],
 ];

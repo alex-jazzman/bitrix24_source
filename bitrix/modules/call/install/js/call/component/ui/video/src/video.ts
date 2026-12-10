@@ -1,1 +1,0 @@
-export { CallVideo } from './component';

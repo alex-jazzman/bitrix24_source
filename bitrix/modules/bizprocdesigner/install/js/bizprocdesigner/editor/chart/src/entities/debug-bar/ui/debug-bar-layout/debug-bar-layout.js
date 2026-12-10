@@ -1,5 +1,3 @@
-import './style.css';
-
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { Loc } from 'main.core';
 import { DEBUG_BAR_LABELS } from '../../constants';
@@ -8,10 +6,6 @@ export const DebugBarLayout = {
 	name: 'debug-bar-layout',
 	components: { BIcon },
 	props: {
-		isLoading: {
-			type: Boolean,
-			default: false,
-		},
 		isMaximized: {
 			type: Boolean,
 			default: false,
@@ -43,7 +37,11 @@ export const DebugBarLayout = {
 		},
 	},
 	template: `
-		<div class="debug-bar-panel" :class="{ 'debug-bar-panel--maximized': isMaximized }">
+		<div
+			class="debug-bar-panel"
+			:class="{ 'debug-bar-panel--maximized': isMaximized }"
+			data-testid="bizprocdesigner-editor-debug-bar"
+		>
 			<div class="debug-bar-header">
 				<div class="debug-bar-header-left">
 					<div class="debug-bar-title-wrapper">
@@ -54,24 +52,29 @@ export const DebugBarLayout = {
 					<button
 						class="debug-bar-action"
 						:title="maximizeTitle"
+						data-testid="bizprocdesigner-editor-debug-bar-maximize"
 						@click="$emit('maximize')"
 					>
 						<BIcon :name="isMaximized ? iconSet.MINIMIZE : iconSet.MAXIMIZE" :size="20" color="#A8ADB4"/>
 					</button>
-					<button class="debug-bar-action" :title="clearTitle" @click="$emit('clear')">
+					<button
+						class="debug-bar-action"
+						:title="clearTitle"
+						data-testid="bizprocdesigner-editor-debug-bar-clear"
+						@click="$emit('clear')"
+					>
 						<BIcon :name="iconSet.TRASHCAN" :size="20" color="#A8ADB4"/>
 					</button>
-					<button class="debug-bar-action" :title="closeTitle" @click="$emit('close')">
+					<button
+						class="debug-bar-action"
+						:title="closeTitle"
+						data-testid="bizprocdesigner-editor-debug-bar-close"
+						@click="$emit('close')"
+					>
 						<BIcon :name="iconSet.CROSS_L" :size="20" color="#A8ADB4"/>
 					</button>
 				</div>
 			</div>
-
-			<Transition name="loading-fade" mode="out-in">
-				<div v-if="isLoading" class="debug-bar-loading-indicator" key="loading">
-					<div class="debug-bar-loading-progress"></div>
-				</div>
-			</Transition>
 
 			<div class="debug-bar-content">
 				<slot/>

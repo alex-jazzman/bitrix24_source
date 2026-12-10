@@ -1,0 +1,43 @@
+.crm-legal-document-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-lg);
+	padding: var(--ui-space-stack-lg) var(--ui-space-inline-lg);
+}
+
+.crm-legal-document-fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: var(--ui-space-stack-md) var(--ui-space-inline-md);
+}
+
+.crm-legal-document-fields__field {
+	min-width: 0;
+}
+
+.crm-legal-document-fields__select {
+	display: block;
+	width: 100%;
+	margin-top: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-sm);
+	border: 1px solid var(--ui-color-base-5);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.crm-legal-document-fields__select:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.crm-legal-document-fields__error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.crm-legal-document-version-actions,
+.crm-legal-document-card__footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}

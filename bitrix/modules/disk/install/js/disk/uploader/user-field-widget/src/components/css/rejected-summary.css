@@ -1,0 +1,30 @@
+.disk-user-field-rejected-summary {
+	margin-bottom: var(--ui-space-stack-sm, 12px);
+}
+
+.disk-user-field-rejected-summary.ui-system-alert.--tinted-alert {
+	--ui-system-alert-bg: var(--ui-color-palette-red-20, #FFE8E8);
+	--ui-system-alert-stroke: var(--ui-color-palette-red-30, #FFCDCC);
+}
+
+.disk-user-field-rejected-summary__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs, 2px);
+}
+
+.disk-user-field-rejected-summary__body + .disk-user-field-rejected-summary__body {
+	margin-top: var(--ui-space-stack-xs, 8px);
+}
+
+.disk-user-field-rejected-summary__title {
+	color: var(--ui-color-base-90, #525c69);
+}
+
+.disk-user-field-rejected-summary__description {
+	color: var(--ui-color-base-70, #828b95);
+}
+
+.disk-user-field-rejected-summary__count {
+	color: var(--ui-color-accent-main-alert, #f76a67);
+}

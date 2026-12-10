@@ -20,12 +20,14 @@ export class FileSelector extends InlineSelector
 	#label: string = '';
 	#labelFile: string = '';
 	#labelDisk: string = '';
+	#allowDiskExpressions: boolean = false;
 
 	#diskUploader: ?BX.Bizproc.Automation.DiskUploader = null;
 
 	#diskControllerNode: ?HTMLDivElement = null;
 	#fileItemsNode: ?HTMLSpanElement = null;
 	#fileControllerNode: ?HTMLDivElement = null;
+	#diskExpressionItemsNode: ?HTMLSpanElement = null;
 
 	#inputWrapper: HTMLElement;
 	#menu: ?Menu;
@@ -46,6 +48,8 @@ export class FileSelector extends InlineSelector
 		{
 			this.#menu.close();
 		}
+
+		super.destroy();
 	}
 
 	renderTo(targetInput: Element)
@@ -83,6 +87,7 @@ export class FileSelector extends InlineSelector
 		this.#label = config.label || 'Attachment';
 		this.#labelFile = config.labelFile || 'File';
 		this.#labelDisk = config.labelDisk || 'Disk';
+		this.#allowDiskExpressions = config.allowDiskExpressions === true;
 
 		if (config.selected && config.selected.length > 0)
 		{
@@ -194,11 +199,130 @@ export class FileSelector extends InlineSelector
 			diskUploader.layout(this.#diskControllerNode);
 			diskUploader.show(true);
 
+			if (this.#allowDiskExpressions)
+			{
+				Dom.append(this.#createDiskExpressionNode(), this.#diskControllerNode);
+			}
+
 			if (selected)
 			{
 				this.addItems(selected);
 			}
 		}
+	}
+
+	#createDiskExpressionNode(): HTMLDivElement
+	{
+		this.#diskExpressionItemsNode = Tag.render`
+			<span class="bizproc-automation-popup-settings-tab-item-box"></span>
+		`;
+
+		const openMenu = (event: MouseEvent | KeyboardEvent): void => {
+			event.preventDefault();
+			this.openMenu(event, true);
+		};
+
+		this.menuButton = Tag.render`
+			<a
+				class="bizproc-automation-popup-settings-link bizproc-automation-popup-settings-link-thin"
+				data-role="disk-expression-insert"
+				role="button"
+				tabindex="0"
+				aria-haspopup="dialog"
+				aria-expanded="false"
+			>${Text.encode(Loc.getMessage('BIZPROC_AUTOMATION_CMP_DISK_INSERT_EXPRESSION') ?? '')}</a>
+		`;
+		Event.bind(this.menuButton, 'click', openMenu);
+		Event.bind(this.menuButton, 'keydown', (event: KeyboardEvent) => {
+			if (event.key === 'Enter' || event.key === ' ')
+			{
+				openMenu(event);
+			}
+		});
+
+		return Tag.render`
+			<div class="bizproc-automation-popup-settings-tab-inner">
+				${this.#diskExpressionItemsNode}
+				${this.menuButton}
+			</div>
+		`;
+	}
+
+	#addDiskExpressionItem(expression: string, name: ?string = null): boolean
+	{
+		if (!Type.isStringFilled(expression) || this.#getDiskExpressions().includes(expression))
+		{
+			return false;
+		}
+
+		const label = (
+			name
+			|| this.getFields().find((field) => field.Expression === expression)?.Name
+			|| expression
+		);
+
+		const itemNode = Tag.render`
+			<span class="bizproc-automation-popup-autocomplete-item">
+				<span class="bizproc-automation-popup-autocomplete-name"></span>
+				<span
+					class="bizproc-automation-popup-autocomplete-delete"
+					role="button"
+					tabindex="0"
+				></span>
+			</span>
+		`;
+		Dom.attr(itemNode, 'data-disk-expression', expression);
+		itemNode.firstElementChild.textContent = label;
+
+		const removeNode = itemNode.lastElementChild;
+		Dom.attr(
+			removeNode,
+			'aria-label',
+			Loc.getMessage('BIZPROC_AUTOMATION_CMP_DISK_EXPRESSION_REMOVE_ARIA', { '#NAME#': label }),
+		);
+		Event.bind(removeNode, 'click', () => this.#removeDiskExpressionItem(itemNode));
+		Event.bind(removeNode, 'keydown', (event: KeyboardEvent) => {
+			if (event.key === 'Enter' || event.key === ' ')
+			{
+				event.preventDefault();
+				this.#removeDiskExpressionItem(itemNode);
+			}
+		});
+
+		Dom.append(itemNode, this.#diskExpressionItemsNode);
+
+		return true;
+	}
+
+	#removeDiskExpressionItem(itemNode: HTMLElement): void
+	{
+		// Keep keyboard focus inside the dialog: the focused remove button disappears with its item.
+		const focusTarget = (
+			itemNode.nextElementSibling?.querySelector('[role="button"]')
+			|| itemNode.previousElementSibling?.querySelector('[role="button"]')
+			|| this.menuButton
+		);
+		focusTarget?.focus();
+
+		Dom.remove(itemNode);
+	}
+
+	#getDiskExpressions(): Array<string>
+	{
+		if (!this.#diskExpressionItemsNode)
+		{
+			return [];
+		}
+
+		return (
+			[...this.#diskExpressionItemsNode.querySelectorAll('[data-disk-expression]')]
+				.map((node) => node.getAttribute('data-disk-expression'))
+		);
+	}
+
+	#isDiskExpressionMode(): boolean
+	{
+		return this.#allowDiskExpressions && this.#type === FileSelector.TYPE.Disk;
 	}
 
 	#hideDiskControllerLayout(): void
@@ -325,6 +449,23 @@ export class FileSelector extends InlineSelector
 				this.#addFileItem(fileItem);
 			}
 		}
+		else if (this.#isDiskExpressionMode())
+		{
+			const diskItems = [];
+			for (const item of items)
+			{
+				if (item.type === 'expression')
+				{
+					this.#addDiskExpressionItem(item.expression);
+				}
+				else
+				{
+					diskItems.push(item);
+				}
+			}
+
+			this.#getDiskUploader().setValues(FileSelector.#convertToDiskItems(diskItems));
+		}
 		else
 		{
 			this
@@ -388,6 +529,17 @@ export class FileSelector extends InlineSelector
 
 	onFieldSelect(field)
 	{
+		if (this.#isDiskExpressionMode())
+		{
+			if (field)
+			{
+				this.#addDiskExpressionItem(field.Expression, field.Name);
+				this.emit('Field:Selected', { field });
+			}
+
+			return;
+		}
+
 		this.#addFileItem({
 			id: field.Id,
 			expression: field.Expression,
@@ -422,6 +574,10 @@ export class FileSelector extends InlineSelector
 		if (this.#type === FileSelector.TYPE.Disk)
 		{
 			ids = this.#getDiskUploader().getValues();
+			if (this.#allowDiskExpressions)
+			{
+				ids = [...ids, ...this.#getDiskExpressions()];
+			}
 		}
 		else if (this.#type === FileSelector.TYPE.File)
 		{

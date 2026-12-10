@@ -4,6 +4,7 @@ import type { VueUploaderAdapter } from 'ui.uploader.vue';
 import type { TextEditor } from 'ui.text-editor';
 
 import { Endpoint, EventName } from 'tasks.v2.const';
+import { analytics } from 'tasks.v2.lib.analytics';
 import { fileService } from 'tasks.v2.provider.service.file-service';
 import { taskService } from 'tasks.v2.provider.service.task-service';
 import { entityTextEditor, type EntityTextEditor } from 'tasks.v2.component.entity-text';
@@ -28,6 +29,9 @@ export const DescriptionField = {
 		DescriptionSheet,
 	},
 	inject: {
+		analytics: {},
+		cardType: {},
+		embedded: { default: false },
 		task: {},
 		isEdit: {},
 	},
@@ -309,11 +313,39 @@ export const DescriptionField = {
 		},
 		async save(forceUpdateDescription = false): Promise
 		{
-			return taskService.update(this.taskId, {
+			const result = await taskService.update(this.taskId, {
 				forceUpdateDescription,
 				description: this.editor.getText(),
 				descriptionChecksum: this.checksum,
 			});
+
+			this.sendAnalytics(result);
+
+			return result;
+		},
+		sendAnalytics(result: ?Object): void
+		{
+			// A description typed in the create form belongs to the task creation event, not to an edit.
+			if (!this.isEdit)
+			{
+				return;
+			}
+
+			analytics.sendDescriptionEdit(this.analytics, {
+				taskId: this.taskId,
+				cardType: this.cardType,
+				embedded: this.embedded,
+				isSuccess: !this.hasSaveErrors(result),
+			});
+		},
+		// Resolving a checksum conflict saves through the force endpoint, so its errors
+		// arrive under another key than the ones of a regular save.
+		hasSaveErrors(result: ?Object): boolean
+		{
+			return !taskService.isUpdateConfirmed(this.taskId, result, [
+				Endpoint.TaskDescriptionUpdate,
+				Endpoint.TaskDescriptionForceUpdate,
+			]);
 		},
 		hasChanges(): boolean
 		{
@@ -391,10 +423,12 @@ export const DescriptionField = {
 			class="tasks-card-description-field"
 			:data-task-id="taskId"
 			:data-task-field-id="'description'"
+			data-testid="tasks-description-field"
 		>
 			<MiniFormButton
 				v-if="shouldShowMiniFormButton"
 				:filesCount="taskFilesCount"
+				data-testid="tasks-description-mini-form-btn"
 				@click="openEditMode"
 			/>
 			<MiniForm

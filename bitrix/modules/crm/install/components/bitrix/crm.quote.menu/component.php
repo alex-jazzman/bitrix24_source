@@ -253,7 +253,8 @@ if ($arParams['TYPE'] === 'list')
 			$arResult['BUTTONS'][] = [
 				'TEXT' => Loc::getMessage('CRM_TYPE_TYPE_FIELDS_SETTINGS'),
 				'TITLE' => Loc::getMessage('CRM_TYPE_TYPE_FIELDS_SETTINGS'),
-				'ONCLICK' => 'BX.SidePanel.Instance.open("' . $userFieldListUrl . '")',
+				'ONCLICK' => 'BX.Crm.Router.Instance.closeToolbarSettingsMenuRecursively(...arguments);'
+					. 'BX.SidePanel.Instance.open("' . $userFieldListUrl . '")',
 			];
 		}
 	}

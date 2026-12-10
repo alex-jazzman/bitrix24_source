@@ -1,0 +1,23 @@
+<?php
+$MESS['BPGSDN_DESCR_DESCR'] = 'Returns departments and teams from the company structure with their heads, deputies and employees, including the role of each employee in the department or team.';
+$MESS['BPGSDN_DESCR_NAME'] = 'Get department and team data';
+$MESS['BPGSDN_DESCR_RESULT_DEPUTY_USERS'] = 'Deputy heads';
+$MESS['BPGSDN_DESCR_RESULT_EMPLOYEE_USERS'] = 'Department employees and team members';
+$MESS['BPGSDN_DESCR_RESULT_HEAD_USERS'] = 'Heads of departments and teams';
+$MESS['BPGSDN_DESCR_RESULT_MEMBERS_COUNT'] = 'Number of employee records';
+$MESS['BPGSDN_DESCR_RESULT_MEMBERS_JSON'] = 'Employees, departments, teams and roles in JSON';
+$MESS['BPGSDN_DESCR_RESULT_MEMBER_NODE_IDS'] = 'Department and team IDs of the employees';
+$MESS['BPGSDN_DESCR_RESULT_MEMBER_ROLE_CODES'] = 'Employee roles';
+$MESS['BPGSDN_DESCR_RESULT_MEMBER_USERS'] = 'Employees in departments and teams';
+$MESS['BPGSDN_DESCR_RESULT_NODES_COUNT'] = 'Number of departments and teams';
+$MESS['BPGSDN_DESCR_RESULT_NODES_JSON'] = 'Departments and teams in JSON';
+$MESS['BPGSDN_DESCR_RESULT_NODE_ACTIVE_FLAGS'] = 'Department and team active status';
+$MESS['BPGSDN_DESCR_RESULT_NODE_IDS'] = 'Department and team IDs';
+$MESS['BPGSDN_DESCR_RESULT_NODE_LEVELS'] = 'Nesting levels';
+$MESS['BPGSDN_DESCR_RESULT_NODE_NAMES'] = 'Department and team names';
+$MESS['BPGSDN_DESCR_RESULT_NODE_PARENT_IDS'] = 'Parent department and team IDs';
+$MESS['BPGSDN_DESCR_RESULT_NODE_PATHS'] = 'Paths in the company structure';
+$MESS['BPGSDN_DESCR_RESULT_NODE_TYPES'] = 'Types: department or team';
+$MESS['BPGSDN_DESCR_RESULT_SUCCEEDED'] = 'Departments and teams found';
+$MESS['BPGSDN_DESCR_RESULT_TRUNCATED'] = 'Result limited by size';
+$MESS['BPGSDN_DESCR_RESULT_USERS'] = 'Employees without duplicates';

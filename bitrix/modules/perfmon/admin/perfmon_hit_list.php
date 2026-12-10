@@ -106,6 +106,7 @@ class CPerfmonListColumnRequestUri extends CAdminListColumn
 class CPerfmonListColumnTemplate extends CAdminListColumnNumber
 {
 	public $template = '';
+	public $arRes = false;
 
 	public function __construct($id, $info, $precision, $template)
 	{

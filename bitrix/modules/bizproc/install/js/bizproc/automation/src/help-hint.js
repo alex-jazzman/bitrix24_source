@@ -77,12 +77,8 @@ export class HelpHint
 
 		this.popupHint = BX.UI.Hint.createInstance({
 			popupParameters: {
-				width: 334,
-				height: 104,
 				closeByEsc: true,
 				autoHide: true,
-				angle: {offset: Dom.getPosition(node).width / 2},
-				bindOptions: {position: 'top'},
 			}
 		});
 

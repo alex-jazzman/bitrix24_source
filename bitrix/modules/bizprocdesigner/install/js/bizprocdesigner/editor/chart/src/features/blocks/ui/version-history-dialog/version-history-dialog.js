@@ -4,7 +4,7 @@ import { Dialog } from 'ui.system.dialog';
 import { markRaw } from 'ui.vue3';
 
 import { EditorChartTabs } from '../../../../shared/ui';
-import { makeDialogDraggable } from '../../../../shared/utils';
+import { captureDialogOpener, holdDialogFocus, makeDialogDraggable } from '../../../../shared/utils';
 import { ChangeHistoryPanel } from './change-history-panel';
 import { VersionHistoryPanel } from './version-history-panel';
 import './style.css';
@@ -33,6 +33,14 @@ export const VersionHistoryDialog = {
 		ChangeHistoryPanel,
 		EditorChartTabs,
 		VersionHistoryPanel,
+	},
+	props: {
+		// The button the focus goes back to when the element the window was opened from can no longer
+		// take it: an item of a menu closed along with the opening, or nothing at all.
+		openerFallbackSelector: {
+			type: [String, null],
+			default: null,
+		},
 	},
 	emits: ['close', 'view', 'restore'],
 	setup(): Object
@@ -71,15 +79,22 @@ export const VersionHistoryDialog = {
 			return this.activeTabId === HISTORY_TABS.versions;
 		},
 	},
+	created(): void
+	{
+		// Taken before the window is shown: from then on the focus belongs to the window.
+		this.returnFocusTo = captureDialogOpener(this.openerFallbackSelector);
+	},
 	mounted(): void
 	{
 		this.getDialog().setContent(this.$refs.content);
 		this.getDialog().show();
 		makeDialogDraggable(this.$refs.content);
+		this.focusHold = holdDialogFocus(this.$refs.content, this.returnFocusTo);
 	},
 	unmounted(): void
 	{
 		this.instance?.hide();
+		this.focusHold?.release();
 	},
 	methods: {
 		loc(phraseCode: string): string

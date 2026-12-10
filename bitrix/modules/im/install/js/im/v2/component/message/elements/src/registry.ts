@@ -17,7 +17,7 @@ export { AuthorTitle } from './author-title/author-title';
 export { ContextMenu } from './context-menu/context-menu';
 export { RetryButton } from './retry-button/retry-button';
 export { MessageHeader } from './message-header/message-header';
-export { MessageFooter } from './message-footer/message-footer';
+export { MessageFooter, shouldShowCommentsPanel } from './message-footer/message-footer';
 export { DefaultMessageContent } from './default-message-content/default-message-content';
 export { CompactCommentsPanel } from './comments-panel/compact-comments-panel';
 export { BuilderTextContent } from './message-builder/builder-text-content/builder-text-content';

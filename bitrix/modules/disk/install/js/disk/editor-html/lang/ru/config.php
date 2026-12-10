@@ -1,0 +1,26 @@
+<?php
+$MESS['DISK_HTML_EDITOR_ACTION_CLOSE'] = 'Закрыть';
+$MESS['DISK_HTML_EDITOR_ACTION_OPENFRESH'] = 'Открыть';
+$MESS['DISK_HTML_EDITOR_ACTION_RELOADVIEWER'] = 'Вернуться к просмотру';
+$MESS['DISK_HTML_EDITOR_ACTION_RETRY'] = 'Повторить';
+$MESS['DISK_HTML_EDITOR_AI_LOCK_ERROR'] = 'HTML-файл редактируется AI. Ручное редактирование будет доступно после завершения работы AI';
+$MESS['DISK_HTML_EDITOR_AI_SAVE_ERROR'] = 'Сообщение могло не отправиться. Проверьте, появилось ли оно в чате, прежде чем повторить отправку';
+$MESS['DISK_HTML_EDITOR_AI_UNAVAILABLE'] = 'Не удалось проверить статус AI. Ручное редактирование HTML-файла пока недоступно';
+$MESS['DISK_HTML_EDITOR_CHAT_OPEN_ERROR'] = 'Не удалось открыть чат. Попробуйте ещё раз';
+$MESS['DISK_HTML_EDITOR_CHAT_TRANSITION_ERROR'] = 'Не удалось открыть редактор. Попробуйте ещё раз';
+$MESS['DISK_HTML_EDITOR_ERROR_ACCESS_DENIED'] = 'Недостаточно прав для редактирования файла';
+$MESS['DISK_HTML_EDITOR_ERROR_CONTENT_TOO_LARGE'] = 'Файл слишком большой. Уменьшите его и попробуйте снова';
+$MESS['DISK_HTML_EDITOR_ERROR_CONTENT_VERSION_CONFLICT'] = 'Файл был изменён. Откройте его ещё раз, чтобы увидеть последние изменения';
+$MESS['DISK_HTML_EDITOR_ERROR_DIALOG_TITLE'] = 'Ошибка редактирования';
+$MESS['DISK_HTML_EDITOR_ERROR_DOCUMENT_RECOVERY'] = 'Редактирование приостановлено. Нажмите «Повторить», чтобы продолжить работу с файлом';
+$MESS['DISK_HTML_EDITOR_ERROR_FILE_LOCKED'] = 'Редактирование файла заблокировано. Попробуйте позже';
+$MESS['DISK_HTML_EDITOR_ERROR_FORMAT_RESTRICTED'] = 'Файлы такого формата запрещено редактировать';
+$MESS['DISK_HTML_EDITOR_ERROR_HISTORICAL_VERSION_NOT_EDITABLE'] = 'Предыдущую версию файла нельзя редактировать';
+$MESS['DISK_HTML_EDITOR_ERROR_INLINE_IMAGE_TOO_LARGE'] = 'Изображение слишком большое. Уменьшите его и попробуйте сохранить файл снова';
+$MESS['DISK_HTML_EDITOR_ERROR_PERSONAL_QUOTA_EXCEEDED'] = 'Недостаточно места для сохранения файла';
+$MESS['DISK_HTML_EDITOR_ERROR_SDK_FAILURE'] = 'Не удалось запустить редактор. Попробуйте позже';
+$MESS['DISK_HTML_EDITOR_ERROR_SESSION_BUSY'] = 'Файл сейчас редактирует другой сотрудник. Попробуйте позже';
+$MESS['DISK_HTML_EDITOR_ERROR_SESSION_EXPIRED'] = 'Сессия редактирования завершилась. Откройте файл снова';
+$MESS['DISK_HTML_EDITOR_ERROR_UNEXPECTED'] = 'Не удалось продолжить редактирование';
+$MESS['DISK_HTML_EDITOR_ERROR_UNSUPPORTED_FORMAT'] = 'Файлы такого формата нельзя редактировать';
+$MESS['DISK_HTML_EDITOR_PRESENTATION_EXIT_ARIA'] = 'Выйти из полноэкранного режима';

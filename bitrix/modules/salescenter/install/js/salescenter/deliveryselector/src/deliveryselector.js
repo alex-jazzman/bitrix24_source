@@ -6,14 +6,21 @@ import StringControl from './properties/string';
 import AddressControl from './properties/address';
 import CheckboxService from './services/checkbox';
 import DropdownService from './services/dropdown';
+import { revealCarouselItem } from './carousel-focus';
 import { Popup } from 'salescenter.component.stage-block.hint';
 import {Tag, Text} from 'main.core';
 import {Loc} from 'main.core';
 import 'currency';
+import { announceError, announceValue } from 'salescenter.a11y';
 
 import 'ui.design-tokens';
 import 'ui.fonts.opensans';
 import './css/deliveryselector.css';
+
+// An option chosen by a click or a key is applied at once; the price is calculated after the choices stop.
+const CHOICE_CALCULATION_DELAY = 500;
+
+let instanceCounter = 0;
 
 const DeliverySelector = {
 	components: {
@@ -73,6 +80,7 @@ const DeliverySelector = {
 			 */
 			estimatedDeliveryPrice: null,
 			enteredDeliveryPrice: null,
+			loadErrors: [],
 			/**
 			 * Responsible User
 			 */
@@ -85,6 +93,8 @@ const DeliverySelector = {
 			isCalculating: false,
 
 			calculateErrors: [],
+			announcedDeliveryPrice: null,
+			isChoiceCalculationPending: false,
 
 			restrictionsHintPopup: null,
 		};
@@ -224,6 +234,9 @@ const DeliverySelector = {
 
 				this.emitChange();
 				this.recalculateRelatedServiceAvailabilities();
+			}).catch((result) => {
+				this.loadErrors = (result?.errors ?? []).map((item) => item.message).filter(Boolean);
+				announceError(this.loadErrors.join(' '));
 			});
 		},
 		calculate()
@@ -231,6 +244,13 @@ const DeliverySelector = {
 			if (!this.isCalculatingAllowed)
 			{
 				return;
+			}
+
+			const calculateButton = this.$refs?.calculateButton;
+			if (calculateButton && document.activeElement === calculateButton)
+			{
+				// the button is hidden while the price is calculated, so the focus is returned to it afterwards
+				this.shouldRestoreCalculateButtonFocus = true;
 			}
 
 			this.isCalculating = true;
@@ -254,6 +274,15 @@ const DeliverySelector = {
 			);
 
 			ajax.runAction(this.action, {data: actionData}).then((result) => {
+				if (this.isChoiceCalculationPending)
+				{
+					// a newer choice is waiting: the price of the previous option must not be shown or announced
+					this.isCalculating = false;
+					this.runPendingChoiceCalculation();
+
+					return;
+				}
+
 				let deliveryPrice = result.data.deliveryPrice;
 
 				this.estimatedDeliveryPrice = deliveryPrice;
@@ -261,16 +290,82 @@ const DeliverySelector = {
 
 				this.calculateErrors = [];
 				calculationFinallyCallback();
+				this.announceDeliveryPrice(deliveryPrice);
 			}).catch((result) => {
+				if (this.isChoiceCalculationPending)
+				{
+					this.isCalculating = false;
+					this.runPendingChoiceCalculation();
+
+					return;
+				}
+
 				this.estimatedDeliveryPrice = null;
 				this.enteredDeliveryPrice = 0.00;
 
 				this.calculateErrors = result.errors.map((item) => item.message);
 				calculationFinallyCallback();
+				this.announcedDeliveryPrice = null;
+				announceError(this.calculateErrors.join(' '));
 			});
+		},
+		scheduleChoiceCalculation()
+		{
+			clearTimeout(this.choiceCalculationTimer);
+			this.isChoiceCalculationPending = true;
+			this.choiceCalculationTimer = setTimeout(() => {
+				this.choiceCalculationTimer = null;
+				if (!this.isCalculating)
+				{
+					this.runPendingChoiceCalculation();
+				}
+			}, CHOICE_CALCULATION_DELAY);
+		},
+		runPendingChoiceCalculation()
+		{
+			if (this.choiceCalculationTimer)
+			{
+				return;
+			}
+
+			this.isChoiceCalculationPending = false;
+			this.calculate();
+		},
+		onEnteredDeliveryPriceCommitted()
+		{
+			this.announceDeliveryPrice(this.deliveryPrice);
+		},
+		announceDeliveryPrice(price)
+		{
+			if (price === null || price === undefined || price === '')
+			{
+				return;
+			}
+
+			const priceValue = Number(price);
+			if (Number.isNaN(priceValue) || priceValue === this.announcedDeliveryPrice)
+			{
+				return;
+			}
+
+			this.announcedDeliveryPrice = priceValue;
+			const formattedPrice = this.toPlainText(`${this.formatMoney(priceValue)} ${this.currencySymbol}`);
+			announceValue(Loc.getMessage('SALESCENTER_A11Y_DELIVERY_PRICE_ARIA', { '#PRICE#': formattedPrice }));
+		},
+		toPlainText(html)
+		{
+			// the money format and the currency symbol may contain entities and markup
+			const text = new DOMParser().parseFromString(html, 'text/html').body.textContent;
+
+			return text.replaceAll(/\s+/g, ' ').trim();
 		},
 		openChangeResponsibleDialog(event)
 		{
+			if (this.isSelectorDisabled())
+			{
+				return;
+			}
+
 			let self = this;
 
 			if (typeof(this._userEditor) === 'undefined')
@@ -299,7 +394,7 @@ const DeliverySelector = {
 		},
 		onDeliveryServiceChanged(deliveryService, selfCall = false)
 		{
-			if (!this.isServiceAvailable(deliveryService) && !selfCall)
+			if (!selfCall && !this.isServiceSelectable(deliveryService))
 			{
 				return;
 			}
@@ -332,6 +427,15 @@ const DeliverySelector = {
 				this.emitServiceChanged();
 			}
 		},
+		onOptionChosen(option)
+		{
+			const previous = this.selectedDeliveryService;
+			this.onDeliveryServiceChanged(option);
+			if (this.selectedDeliveryService !== previous)
+			{
+				this.scheduleChoiceCalculation();
+			}
+		},
 		isNoDeliveryService(service)
 		{
 			return service['code'] === 'NO_DELIVERY';
@@ -339,6 +443,76 @@ const DeliverySelector = {
 		isServiceAvailable(service)
 		{
 			return this.availableServices.hasOwnProperty(service.id);
+		},
+		isServiceSelectable(service)
+		{
+			return !this.isSelectorDisabled() && this.isServiceAvailable(service);
+		},
+		getRovingTabStop(options, isChecked)
+		{
+			const selectable = options.filter((option) => this.isServiceSelectable(option));
+
+			return selectable.find((option) => isChecked(option)) ?? selectable[0] ?? null;
+		},
+		getMethodTabIndex(deliveryService)
+		{
+			const tabStop = this.getRovingTabStop(
+				this.deliveryServices,
+				(service) => this.isParentDeliveryServiceSelected(service),
+			);
+
+			return tabStop === deliveryService ? 0 : -1;
+		},
+		getProfileTabStop()
+		{
+			return this.getRovingTabStop(this.selectedParentServiceProfiles, (item) => this.isProfileSelected(item));
+		},
+		getProfileTabIndex(profile)
+		{
+			return this.getProfileTabStop() === profile ? 0 : -1;
+		},
+		getCarouselTabIndex(hasTabStop)
+		{
+			// Chrome turns a scroll container without keyboard-focusable content into a Tab stop
+			return hasTabStop ? null : -1;
+		},
+		onOptionKeydown(event, options, option)
+		{
+			const steps = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+			const step = steps[event.key];
+			// Leave browser and system shortcuts such as Alt+ArrowLeft ("back") alone
+			if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+			{
+				return;
+			}
+
+			event.preventDefault();
+			if (this.isSelectorDisabled())
+			{
+				return;
+			}
+
+			const start = options.indexOf(option);
+			let next = null;
+			for (let shift = 1; shift <= options.length; shift++)
+			{
+				const position = (start + step * shift) % options.length;
+				const candidate = options[position < 0 ? position + options.length : position];
+				if (this.isServiceSelectable(candidate))
+				{
+					next = candidate;
+					break;
+				}
+			}
+
+			if (!next || next === option)
+			{
+				return;
+			}
+
+			this.onDeliveryServiceChanged(next);
+			this.scheduleChoiceCalculation();
+			event.currentTarget.parentElement.children[options.indexOf(next)]?.focus();
 		},
 		isServiceProfitable(service)
 		{
@@ -365,6 +539,11 @@ const DeliverySelector = {
 		},
 		responsibleUserClicked()
 		{
+			if (this.isSelectorDisabled())
+			{
+				return;
+			}
+
 			Manager.openSlider(this.responsibleUserLink);
 		},
 		emitChange()
@@ -433,6 +612,11 @@ const DeliverySelector = {
 		},
 		onAddMoreClicked()
 		{
+			if (this.isSelectorDisabled())
+			{
+				return;
+			}
+
 			Manager.openSlider(this._deliverySettingsUrl).then(() => {
 				this.initialize();
 				this.$emit('settings-changed');
@@ -461,9 +645,47 @@ const DeliverySelector = {
 		},
 		onRestrictionsHintShow(e, profile)
 		{
+			this.onRestrictionsHintHide();
 			this.restrictionsHintPopup = new Popup();
 			this.restrictionsHintPopup.show(e.target, this.buildRestrictionsNode(profile));
+		},
+		onCarouselItemFocus(e)
+		{
+			const container = e.currentTarget;
+			let item = e.target;
+			// the cards may sit in an inline radio group wrapper inside the carousel
+			while (
+				item
+				&& item.parentElement !== container
+				&& item.parentElement?.getAttribute('role') !== 'radiogroup'
+			)
+			{
+				item = item.parentElement;
+			}
 
+			if (item)
+			{
+				revealCarouselItem(container, item);
+			}
+		},
+		onProfileFocus(e, profile)
+		{
+			const profileNode = e.currentTarget;
+			if (!this.isVisibleProfileRestriction(profile) || !profileNode.matches(':focus-visible'))
+			{
+				return;
+			}
+
+			const anchor = profileNode.querySelector('.salescenter-delivery-car-title-info') ?? profileNode;
+			this.onRestrictionsHintShow({target: anchor}, profile);
+		},
+		getRestrictionsHintId(profile)
+		{
+			return `salescenter-delivery-restrictions-${profile.id}`;
+		},
+		getRestrictionsText(profile)
+		{
+			return this.isVisibleProfileRestriction(profile) ? profile.restrictions.join('. ') : '';
 		},
 		isVisibleProfileRestriction(profile)
 		{
@@ -566,7 +788,30 @@ const DeliverySelector = {
 	},
 	created()
 	{
+		this.choiceCalculationTimer = null;
+		this.shouldRestoreCalculateButtonFocus = false;
+		instanceCounter++;
+		this.groupIdPrefix = `salescenter-delivery-selector-${instanceCounter}`;
 		this.initialize();
+	},
+	updated()
+	{
+		if (!this.shouldRestoreCalculateButtonFocus || this.isCalculating)
+		{
+			return;
+		}
+
+		this.shouldRestoreCalculateButtonFocus = false;
+		const calculateButton = this.$refs.calculateButton;
+		const active = document.activeElement;
+		if (calculateButton && (!active || active === document.body || active === document.documentElement))
+		{
+			calculateButton.focus();
+		}
+	},
+	beforeDestroy()
+	{
+		clearTimeout(this.choiceCalculationTimer);
 	},
 	watch: {
 		enteredDeliveryPrice(value)
@@ -805,6 +1050,7 @@ const DeliverySelector = {
 				'ui-btn-light-border': true,
 				'salescenter-delivery-bottom-update-icon': true,
 				'ui-btn-disabled': !this.isCalculatingAllowed,
+				'salescenter-a11y-focusable': true,
 			};
 		},
 		localize()
@@ -888,31 +1134,67 @@ const DeliverySelector = {
 			data-testid="salescenter-delivery-selector"
 		>
 			<div class="salescenter-delivery-header">
-				<div class="salescenter-delivery-car-title--sm">{{localize.SALE_DELIVERY_SERVICE_SELECTOR_DELIVERY_METHOD}}</div>
-				<div class="salescenter-delivery-method" ref="delivery-methods">
+				<div
+					class="salescenter-delivery-car-title--sm"
+					:id="groupIdPrefix + '-methods-title'"
+				>{{localize.SALE_DELIVERY_SERVICE_SELECTOR_DELIVERY_METHOD}}</div>
+				<div
+					class="salescenter-delivery-method"
+					ref="delivery-methods"
+					:tabindex="getCarouselTabIndex(!isSelectorDisabled())"
+					@focus.capture="onCarouselItemFocus"
+				>
 					<div
-						v-for="deliveryService in deliveryServices"
-						@click="onDeliveryServiceChanged(deliveryService)"
-						:class="{
-							'salescenter-delivery-method-item': true,
-							'salescenter-delivery-method-item--selected': isParentDeliveryServiceSelected(deliveryService)
-						}"
-						:data-role="isParentDeliveryServiceSelected(deliveryService) ? 'ui-ears-active' : ''"
-						:data-testid="'salescenter-delivery-selector-method-' + deliveryService.id"
+						class="salescenter-delivery-method-group"
+						role="radiogroup"
+						:aria-labelledby="groupIdPrefix + '-methods-title'"
+						:aria-disabled="isSelectorDisabled() ? 'true' : null"
 					>
-						<div class="salescenter-delivery-method-image">
-							<img v-if="deliveryService.logo" :src="deliveryService.logo.src">
-							<div v-else-if="!isNoDeliveryService(deliveryService)" class="salescenter-delivery-method-image-blank"></div>
-						</div>
-						<div class="salescenter-delivery-method-info">
-							<div v-if="deliveryService.title" class="salescenter-delivery-method-title">{{deliveryService.title}}</div>
-							<div v-else="deliveryService.title" class="salescenter-delivery-method-title"></div>
-							<div class="salescenter-delivery-method-name">{{deliveryService.name}}</div>
+						<div
+							v-for="deliveryService in deliveryServices"
+							@click="onOptionChosen(deliveryService)"
+							@keydown.enter.prevent="onOptionChosen(deliveryService)"
+							@keydown.space.prevent="onOptionChosen(deliveryService)"
+							@keydown="onOptionKeydown($event, deliveryServices, deliveryService)"
+							:class="{
+								'salescenter-delivery-method-item': true,
+								'salescenter-delivery-method-item--selected':
+									isParentDeliveryServiceSelected(deliveryService),
+								'salescenter-a11y-focusable': true,
+							}"
+							role="radio"
+							:tabindex="getMethodTabIndex(deliveryService)"
+							:aria-checked="String(isParentDeliveryServiceSelected(deliveryService))"
+							:aria-disabled="isServiceSelectable(deliveryService) ? null : 'true'"
+							:data-role="isParentDeliveryServiceSelected(deliveryService) ? 'ui-ears-active' : ''"
+							:data-testid="'salescenter-delivery-selector-method-' + deliveryService.id"
+						>
+							<div class="salescenter-delivery-method-image">
+								<img v-if="deliveryService.logo" :src="deliveryService.logo.src" alt="">
+								<div
+									v-else-if="!isNoDeliveryService(deliveryService)"
+									class="salescenter-delivery-method-image-blank"
+								></div>
+							</div>
+							<div class="salescenter-delivery-method-info">
+								<div
+									v-if="deliveryService.title"
+									class="salescenter-delivery-method-title"
+								>{{deliveryService.title}}</div>
+								<div v-else="deliveryService.title" class="salescenter-delivery-method-title"></div>
+								<div class="salescenter-delivery-method-name">{{deliveryService.name}}</div>
+							</div>
 						</div>
 					</div>
 					<div
 						@click="onAddMoreClicked"
-						class="salescenter-delivery-method-item salescenter-delivery-method-item--add"
+						@keydown.enter.prevent="onAddMoreClicked"
+						@keydown.space.prevent="onAddMoreClicked"
+						class="salescenter-delivery-method-item salescenter-delivery-method-item--add
+							salescenter-a11y-focusable"
+						role="button"
+						:tabindex="isSelectorDisabled() ? -1 : 0"
+						:aria-disabled="isSelectorDisabled() ? 'true' : null"
 						data-testid="salescenter-delivery-selector-add-more"
 					>
 						<div class="salescenter-delivery-method-image-more"></div>
@@ -925,14 +1207,40 @@ const DeliverySelector = {
 				</div>
 			</div>
 			<div v-show="areProfilesVisible">
-				<div class="salescenter-delivery-car-title--sm">{{selectedParentServiceName}}: {{localize.SALE_DELIVERY_SERVICE_SELECTOR_SHIPPING_SERVICES}}</div>
-				<div ref="delivery-profiles" class="salescenter-delivery-car salescenter-delivery-car--ya-delivery">
+				<div
+					class="salescenter-delivery-car-title--sm"
+					:id="groupIdPrefix + '-profiles-title'"
+				>{{selectedParentServiceName}}: {{localize.SALE_DELIVERY_SERVICE_SELECTOR_SHIPPING_SERVICES}}</div>
+				<div
+					ref="delivery-profiles"
+					class="salescenter-delivery-car salescenter-delivery-car--ya-delivery"
+					role="radiogroup"
+					:aria-labelledby="groupIdPrefix + '-profiles-title'"
+					:aria-disabled="isSelectorDisabled() ? 'true' : null"
+					:tabindex="getCarouselTabIndex(getProfileTabStop() !== null)"
+					@focus.capture="onCarouselItemFocus"
+				>
 					<div
 						v-for="(profile, index) in selectedParentServiceProfiles"
-						@click="onDeliveryServiceChanged(profile)"
-						:class="getProfileClass(profile)"
+						@click="onOptionChosen(profile)"
+						@keydown.enter.prevent="onOptionChosen(profile)"
+						@keydown.space.prevent="onOptionChosen(profile)"
+						@keydown="onOptionKeydown($event, selectedParentServiceProfiles, profile)"
+						@focus="onProfileFocus($event, profile)"
+						@blur="onRestrictionsHintHide($event)"
+						:class="[getProfileClass(profile), 'salescenter-a11y-focusable']"
+						role="radio"
+						:aria-describedby="isVisibleProfileRestriction(profile) ? getRestrictionsHintId(profile) : null"
+						:tabindex="getProfileTabIndex(profile)"
+						:aria-checked="String(isProfileSelected(profile))"
+						:aria-disabled="isServiceSelectable(profile) ? null : 'true'"
 						:data-role="selectedDeliveryService.id == profile.id ? 'ui-ears-active' : ''"
 					>
+						<span
+							v-if="isVisibleProfileRestriction(profile)"
+							:id="getRestrictionsHintId(profile)"
+							hidden
+						>{{getRestrictionsText(profile)}}</span>
 						<div v-show="isServiceProfitable(profile)" class="salescenter-delivery-car-lable">
 							{{localize.SALE_DELIVERY_SERVICE_SELECTOR_PROFITABLE}}
 						</div>
@@ -967,6 +1275,7 @@ const DeliverySelector = {
 						:name="relatedService.name"
 						:initValue="getServiceValue(relatedService)"						
 						:options="relatedService.options"
+						:disabled="isSelectorDisabled() || !isRelatedServiceAvailable(relatedService)"
 						:style="getRelatedServiceStyle(relatedService)"
 						@change="onServiceValueChanged($event, relatedService)"
 					>
@@ -990,6 +1299,7 @@ const DeliverySelector = {
 						:initValue="getPropValue(relatedProp)"
 						:options="getPropOptions(relatedProp)"
 						:isStartMarker="relatedProp.isAddressFrom"
+						:disabled="isSelectorDisabled()"
 						@change="onPropValueChanged($event, relatedProp)"
 					></component>
 				</div>
@@ -1010,19 +1320,48 @@ const DeliverySelector = {
 							:initValue="getPropValue(relatedProp)"
 							:settings="relatedProp.settings"
 							:options="getPropOptions(relatedProp)"
+							:disabled="isSelectorDisabled()"
 							@change="onPropValueChanged($event, relatedProp)"
 						></component>
 					</div>
 				</div>
 			</div>
+			<div
+				v-for="(error, index) in loadErrors"
+				:key="index"
+				class="ui-alert ui-alert-danger ui-alert-icon-danger salescenter-delivery-errors-container-alert"
+			>
+				<span class="ui-alert-message">{{error}}</span>
+			</div>
 			<div v-if="isResponsibleUserSectionVisible" class="salescenter-delivery-manager-wrapper">
-				<div class="ui-ctl-label-text">{{localize.SALE_DELIVERY_SERVICE_SELECTOR_RESPONSIBLE_MANAGER}}</div>
+				<div
+					class="ui-ctl-label-text salescenter-delivery-manager-label"
+				>{{localize.SALE_DELIVERY_SERVICE_SELECTOR_RESPONSIBLE_MANAGER}}</div>
 				<div class="salescenter-delivery-manager">
 					<div class="salescenter-delivery-manager-avatar" :style="responsibleUser.photo ? {'background-image': 'url(' + responsibleUser.photo + ')'} : {}"></div>
+					<!--
+						the change control is placed on the top border of the card,
+						so it goes first in the Tab order
+					-->
+					<div
+						@click="openChangeResponsibleDialog"
+						@keydown.enter.prevent="openChangeResponsibleDialog"
+						@keydown.space.prevent="openChangeResponsibleDialog"
+						class="salescenter-delivery-manager-edit salescenter-a11y-focusable"
+						role="button"
+						:tabindex="isSelectorDisabled() ? -1 : 0"
+						:aria-disabled="isSelectorDisabled() ? 'true' : null"
+					>{{localize.SALE_DELIVERY_SERVICE_SELECTOR_CHANGE_RESPONSIBLE}}</div>
 					<div class="salescenter-delivery-manager-content">
-						<div @click="responsibleUserClicked" class="salescenter-delivery-manager-name">{{responsibleUser.name}}</div>
+						<div
+							@click="responsibleUserClicked"
+							@keydown.enter.prevent="responsibleUserClicked"
+							class="salescenter-delivery-manager-name salescenter-a11y-focusable"
+							role="link"
+							:tabindex="isSelectorDisabled() ? -1 : 0"
+							:aria-disabled="isSelectorDisabled() ? 'true' : null"
+						>{{responsibleUser.name}}</div>
 					</div>
-					<div @click="openChangeResponsibleDialog" class="salescenter-delivery-manager-edit">{{localize.SALE_DELIVERY_SERVICE_SELECTOR_CHANGE_RESPONSIBLE}}</div>
 				</div>
 			</div>
 					
@@ -1035,7 +1374,22 @@ const DeliverySelector = {
 				<div class="salescenter-delivery-bottom">
 					<div class="salescenter-delivery-bottom-row">					
 						<div class="salescenter-delivery-bottom-col">
-							<span v-show="!isCalculating" @click="calculate" :class="calculateDeliveryPriceButtonClass">{{isCalculated ? localize.SALE_DELIVERY_SERVICE_SELECTOR_CALCULATE_UPDATE : localize.SALE_DELIVERY_SERVICE_SELECTOR_CALCULATE}}</span>
+							<span
+								v-show="!isCalculating"
+								ref="calculateButton"
+								@click="calculate"
+								@keydown.enter.prevent="calculate"
+								@keydown.space.prevent="calculate"
+								:class="calculateDeliveryPriceButtonClass"
+								role="button"
+								:tabindex="isSelectorDisabled() ? -1 : 0"
+								:aria-disabled="isSelectorDisabled() || !isCalculatingAllowed ? 'true' : null"
+								data-testid="salescenter-delivery-selector-calculate"
+							>{{
+								isCalculated
+									? localize.SALE_DELIVERY_SERVICE_SELECTOR_CALCULATE_UPDATE
+									: localize.SALE_DELIVERY_SERVICE_SELECTOR_CALCULATE
+							}}</span>
 							
 							<span v-show="isCalculating" class="salescenter-delivery-waiter">
 								<span class="salescenter-delivery-waiter-alert">{{localize.SALE_DELIVERY_SERVICE_SELECTOR_CALCULATING_LABEL}}</span>
@@ -1057,7 +1411,14 @@ const DeliverySelector = {
 									<td>{{localize.SALE_DELIVERY_SERVICE_SELECTOR_CLIENT_DELIVERY_PRICE}}:</td>
 									<td>
 										<div class="ui-ctl ui-ctl-md ui-ctl-wa salescenter-delivery-bottom-input-symbol">
-											<input v-model="enteredDeliveryPrice" @keypress="isNumber($event)" type="text" class="ui-ctl-element ui-ctl-textbox">
+											<input
+												v-model="enteredDeliveryPrice"
+												@keypress="isNumber($event)"
+												@change="onEnteredDeliveryPriceCommitted"
+												:disabled="isSelectorDisabled()"
+												type="text"
+												class="ui-ctl-element ui-ctl-textbox"
+											>
 											<span v-html="currencySymbol"></span>
 										</div>
 									</td>

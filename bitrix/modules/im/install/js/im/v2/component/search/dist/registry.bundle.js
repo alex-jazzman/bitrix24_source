@@ -7,12 +7,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	const NavigationSection = Object.freeze({
 		carousel: 'carousel',
-		list: 'list'
+		list: 'list',
+		// Rows of the message search block: they stand below the rows of the chats and are walked the same way,
+		// so for the cursor the section differs from `list` in nothing but the owner of the rows.
+		message: 'message'
 	});
 
 	/**
 	 * Identity of an item of the traversal order is the pair (section, dialogId) and never the dialogId
-	 * alone: the same interlocutor may be present in the carousel and in the list at once.
+	 * alone: the same interlocutor may be present in the carousel and in the list at once. In the `message`
+	 * section the same field carries the messageId of the row cast to a string - the section stands first in
+	 * the pair, so equal values of two different sections never collide.
 	 */
 
 	function sameDescriptor(first, second) {
@@ -154,20 +159,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 		#getIndexBelow(index) {
 			if (this.#isInCarousel(index)) {
-				// The carousel is a single row: down leaves it for the list, and stays put when there is none.
-				return this.#getListFirstIndex() ?? index;
+				// The carousel is a single row: down leaves it for the column, and stays put when there is none.
+				return this.#getColumnFirstIndex() ?? index;
 			}
 			return Math.min(index + 1, this.#getLastIndex());
 		}
 		#getIndexAbove(index) {
-			const listFirstIndex = this.#getListFirstIndex();
-			if (index === listFirstIndex && this.#hasCarousel()) {
+			const columnFirstIndex = this.#getColumnFirstIndex();
+			if (index === columnFirstIndex && this.#hasCarousel()) {
 				return this.#carouselReturnIndex;
 			}
 			if (this.#isInCarousel(index)) {
 				return index;
 			}
-			return Math.max(index - 1, listFirstIndex ?? 0);
+			return Math.max(index - 1, columnFirstIndex ?? 0);
 		}
 		#moveAlongCarousel(step) {
 			if (this.#activeIndex === null || !this.#isInCarousel(this.#activeIndex)) {
@@ -183,16 +188,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 
 		/**
-		 * Where a cursor with no item of its own stands: on the first row of the list, and on the head of the order
-		 * only when the results hold no list at all. The mark is drawn on this item and Enter opens this item, so
-		 * both answers are taken from here and cannot part ways. The carousel is left one step up: its tiles are
-		 * reached by ArrowUp from the row the cursor starts on.
+		 * Where a cursor with no item of its own stands: on the first row of the vertical column, and on the head
+		 * of the order only when the results hold no column at all. The mark is drawn on this item and Enter opens
+		 * this item, so both answers are taken from here and cannot part ways. The carousel is left one step up:
+		 * its tiles are reached by ArrowUp from the row the cursor starts on.
 		 */
 		#getAnchorIndex() {
 			if (this.#order.length === 0) {
 				return null;
 			}
-			return this.#getListFirstIndex() ?? 0;
+			return this.#getColumnFirstIndex() ?? 0;
 		}
 		#indexOfOwnItem(descriptor) {
 			if (!descriptor) {
@@ -212,13 +217,58 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const tilesCount = this.#order.filter(item => item.section === NavigationSection.carousel).length;
 			return tilesCount === 0 ? null : tilesCount - 1;
 		}
-		#getListFirstIndex() {
-			const index = this.#order.findIndex(item => item.section === NavigationSection.list);
+
+		/**
+		 * Head of the vertical column: everything below the carousel is walked as one column of rows, no matter
+		 * which block owns them - the rows of the chats and the rows of the messages stand in it one after another.
+		 */
+		#getColumnFirstIndex() {
+			const index = this.#order.findIndex(item => {
+				return item.section !== NavigationSection.carousel;
+			});
 			return index === -1 ? null : index;
 		}
 		#getLastIndex() {
 			return this.#order.length - 1;
 		}
+	}
+
+	/**
+	 * A row opened from the search results takes the keyboard focus with it: the chat behind the row mounts
+	 * its own message input, and that input autofocuses. The loss of the focus that follows is the doing of
+	 * the opening and not a move of the user's, so the walk it interrupts is resumed instead of started over
+	 * -- the cursor keeps the row it stood on, and a user coming back to the field carries on from there.
+	 *
+	 * Held per search area: several searches are mounted at once (the left column and the collab drawer over
+	 * it), and each answers for the field of its own area alone.
+	 *
+	 * Kept outside the components on purpose: the block that opens the row and the one that answers for the
+	 * lost focus are the same component only outside the composite results. There the rows of the chats are
+	 * opened by the chat search while the blur is answered by the layer above it, so the fact has to outlive
+	 * either of them.
+	 */
+	const areasHoldingCursor = new Set();
+
+	/** Called by the block that opened the row, and only while the search stays open behind it. */
+	function armCursorHoldOnOpen(searchAreaId) {
+		// Fail closed on an unaddressed area, the way the channels of the search do: a hold with no area of its
+		// own would answer for every field on the screen.
+		if (!main_core.Type.isStringFilled(searchAreaId)) {
+			return;
+		}
+		areasHoldingCursor.add(searchAreaId);
+	}
+
+	/**
+	 * Whether a row opened by the results themselves is what is taking the focus away.
+	 *
+	 * Spends the hold, and every reader spends it: the loss of the focus it was made for, or a keystroke
+	 * arriving from the field -- one such keystroke is proof that the field still holds the focus, so no
+	 * opening of ours is waiting to take it away. That is what keeps a row whose chat was already on the
+	 * screen, and which therefore stole no focus at all, from swallowing the reset of an ordinary blur later.
+	 */
+	function consumeCursorHoldOnOpen(searchAreaId) {
+		return main_core.Type.isStringFilled(searchAreaId) && areasHoldingCursor.delete(searchAreaId);
 	}
 
 	// The carousel holds six tiles at most: the notes chat plus up to five interlocutors.
@@ -260,6 +310,70 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	 */
 	function isOwnSearchArea(searchAreaId, ownSearchAreaId) {
 		return main_core.Type.isStringFilled(searchAreaId) && searchAreaId === ownSearchAreaId;
+	}
+
+	// Key code -> cursor intent: the controller knows nothing about keys, and this is the whole mapping.
+	// Split by what the move is counted from: a relative one steps away from the item the cursor stands on,
+	// an absolute one lands on the same item wherever it stood. Only the first kind needs the user to have
+	// been shown that item -- see isCursorShownByKey.
+	const RelativeCursorMoveByKey = Object.freeze({
+		ArrowDown: cursor => cursor.moveDown(),
+		ArrowUp: cursor => cursor.moveUp()
+	});
+	const AbsoluteCursorMoveByKey = Object.freeze({
+		Home: cursor => cursor.moveToStart(),
+		End: cursor => cursor.moveToEnd()
+	});
+	const CursorMoveByKey = Object.freeze({
+		...RelativeCursorMoveByKey,
+		...AbsoluteCursorMoveByKey
+	});
+
+	// Horizontal moves belong to the carousel row alone: in the lists the arrows keep moving the caret
+	// through the query text. Relative as well: the step is counted from the tile the cursor stands on.
+	const CarouselCursorMoveByKey = Object.freeze({
+		ArrowLeft: cursor => cursor.moveLeft(),
+		ArrowRight: cursor => cursor.moveRight()
+	});
+
+	/**
+	 * What the key asks of the cursor, or null while the key belongs to the input.
+	 *
+	 * Shared by every list walked with one cursor - the search results of the chat search and the composite
+	 * results of the layer above it - so that a key means the same thing in all of them. The horizontal moves
+	 * are asked for by `withCarousel`: only a cursor standing on a tile may take them.
+	 */
+	function findCursorMove(keyboardEvent, withCarousel = false) {
+		const availableMoves = withCarousel ? {
+			...CursorMoveByKey,
+			...CarouselCursorMoveByKey
+		} : CursorMoveByKey;
+
+		// Only the pure form of a key navigates: Shift+Arrow selects text and Ctrl/Cmd+Home jumps
+		// through the document, so combinations with modifiers must reach the input untouched.
+		const keyCode = Object.keys(availableMoves).find(code => {
+			return im_v2_lib_utils.Utils.key.isExactCombination(keyboardEvent, code);
+		});
+		return keyCode === undefined ? null : availableMoves[keyCode];
+	}
+
+	/**
+	 * Whether this is the key a hidden mark is shown by instead of walked with.
+	 *
+	 * A relative move steps away from the item the cursor stands on, and while the mark is hidden the user has
+	 * never been shown that item: counted from it right away, the first arrow of a search entered with the
+	 * mouse lit the mark on the item next to the one it was pressed for. So that key shows the mark where the
+	 * cursor already stands, and the walk starts with the next one. The absolute jumps land on the same item
+	 * wherever the cursor stood, so they are walked with at once; the arrows the caret keeps are no move here
+	 * either.
+	 */
+	function isCursorShownByKey(keyboardEvent, isCursorVisible, withCarousel = false) {
+		if (isCursorVisible || !findCursorMove(keyboardEvent, withCarousel)) {
+			return false;
+		}
+		return !Object.keys(AbsoluteCursorMoveByKey).some(code => {
+			return im_v2_lib_utils.Utils.key.isExactCombination(keyboardEvent, code);
+		});
 	}
 
 	const ID_PREFIX = 'bx-im-search';
@@ -386,6 +500,45 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
+	// One pace of the server requests for every search block of the messenger: the chat search debounces its
+	// own request by it, the message search block of the composite results reads it from here.
+	const SEARCH_DEBOUNCE_MS = 400;
+
+	// Mark of a floating layer the search opened itself - the context menu of a row and the sort menu of the
+	// results. Both are `main.popup` windows rendered into the body, so a press over one lands outside the
+	// column and would end the search under the pointer; every other layer of the portal still ends it.
+	const SEARCH_OWN_POPUP_CLASS = 'bx-im-search-own-popup';
+
+	// Mark of a surface laid over the column from outside its DOM, like the nested list of a collab.
+	const SEARCH_COLUMN_PART_CLASS = 'bx-im-search-column-part';
+	const EntitySearchType = {
+		addToChat: 'addToChat',
+		messageForward: 'messageForward'
+	};
+
+	// pseudo-section of the forward picker: search runs across all recent sections at once
+	const ForwardAllSection = 'all';
+	const EntitySearchConfig = {
+		[EntitySearchType.addToChat]: {
+			exclude: [im_v2_lib_search.EntitySearch.chats],
+			excludeGuests: true
+		},
+		[EntitySearchType.messageForward]: {
+			exclude: [],
+			onlyWithManageMessagesRight: true,
+			fillDialogByRecent: true,
+			// entityConfig holds fields of the ui.EntitySelector entity itself, not provider options;
+			// getSearchConfig lifts them onto the entity, while everything else goes to entity.options.
+			entityConfig: {
+				// The forward picker shows "Recent" strictly by chat activity, not by the EntitySelector
+				// usage history (the IM_CHAT_SEARCH context is shared with the regular messenger search).
+				// Otherwise items previously picked in search float up as pseudo-pinned and push active
+				// task chats past the recent limit. Read on the server in ui/lib/entityselector/entity.php.
+				fillRecentItems: false
+			}
+		}
+	};
+
 	class SearchContextMenu extends im_v2_lib_menu.RecentMenu {
 		static events = {
 			...im_v2_lib_menu.BaseMenu.events,
@@ -395,6 +548,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			super(applicationContext);
 			this.id = 'im-chat-search-context-menu';
 			this.chatService = new im_v2_provider_service_chat.ChatService();
+		}
+
+		// The popup of this menu stands outside the column of the list, and a press over it must not be read as
+		// a press that ends the search: the mark is what tells it from the floating layers of the rest of the
+		// portal (see `isSearchClosingClick`).
+		getMenuClassName() {
+			return [super.getMenuClassName(), SEARCH_OWN_POPUP_CLASS].filter(Boolean).join(' ');
 		}
 		getMenuItems() {
 			return [this.getOpenItem(), this.getOpenProfileItem(), this.getChatsWithUserItem(), this.getPinMessageItem(), this.getJoinItem()];
@@ -409,6 +569,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					this.menuInstance.close();
 				}
 			};
+		}
+
+		// The search of a personal folder is not bound by that folder: its container asks for
+		// `searchFolderEligible` - the chat types a folder accepts - and not for `searchFolderId`, the
+		// composition of the folder itself (list/container/folder/src/personal/folder-container.js). Results
+		// therefore hold chats the folder does not contain, and one gesture would mean "pin here" for one
+		// result and "pin in the main list" for the next. The folder type is how that scope is recognized,
+		// not the reason.
+		getPinMessageItem() {
+			const folder = this.store.getters['recent/folders/getById'](this.context.folderId);
+			if (folder?.type === im_v2_const.FolderType.personal) {
+				return null;
+			}
+			return super.getPinMessageItem();
 		}
 		getJoinItem() {
 			const {
@@ -699,14 +873,30 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
-	const ItemTextByChatType = {
+	const SubtitleByChatType = {
 		[im_v2_const.ChatType.openChannel]: () => main_core.Loc.getMessage('IM_SEARCH_ITEM_OPEN_CHANNEL_TYPE_GROUP'),
 		[im_v2_const.ChatType.generalChannel]: () => main_core.Loc.getMessage('IM_SEARCH_ITEM_OPEN_CHANNEL_TYPE_GROUP'),
 		[im_v2_const.ChatType.channel]: () => main_core.Loc.getMessage('IM_SEARCH_ITEM_PRIVATE_CHANNEL_TYPE_GROUP'),
 		[im_v2_const.ChatType.collab]: () => im_v2_lib_collab.CollabManager.getSearchItemSubtitleText(),
+		[im_v2_const.ChatType.tasks]: () => main_core.Loc.getMessage('IM_SEARCH_ITEM_TASK_COMMENTS_TYPE'),
 		[im_v2_const.ChatType.taskComments]: () => main_core.Loc.getMessage('IM_SEARCH_ITEM_TASK_COMMENTS_TYPE'),
-		default: () => main_core.Loc.getMessage('IM_SEARCH_ITEM_CHAT_TYPE_GROUP_V2')
+		[im_v2_const.ChatType.comment]: () => main_core.Loc.getMessage('IM_SEARCH_ITEM_COMMENT_TYPE'),
+		[im_v2_const.ChatType.lines]: () => main_core.Loc.getMessage('IM_SEARCH_ITEM_OPENLINE_TYPE'),
+		[im_v2_const.ChatType.calendar]: () => main_core.Loc.getMessage('IM_SEARCH_ITEM_CALENDAR_TYPE')
 	};
+
+	/**
+	 * Subtitle of the chat type shared by both search blocks: the type of a chat is signed the same way in the
+	 * rows of the chats and in the rows of the messages.
+	 *
+	 * The set of the types is open - the server names a chat by any entity it knows - so an unrecognized code
+	 * gets no subtitle at all, and neither does a plain group chat. Unfolding that default belongs to the
+	 * caller: the row of the chat search signs a group chat the way it always has, and the row of a message
+	 * leaves it unsigned.
+	 */
+	function getChatTypeSubtitle(chatType) {
+		return SubtitleByChatType[chatType]?.() ?? null;
+	}
 
 	// @vue/component
 	const SearchItem = {
@@ -797,8 +987,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return im_v2_lib_textHighlighter.highlightText(main_core.Text.encode(this.position), this.query);
 			},
 			chatItemText() {
-				const handler = ItemTextByChatType[this.dialog.type] ?? ItemTextByChatType.default;
-				return handler();
+				// The unsigned types of the shared dictionary are signed here: on this surface a plain group chat
+				// and a chat of a type nobody knows have always been named a group chat.
+				return getChatTypeSubtitle(this.dialog.type) ?? this.loc('IM_SEARCH_ITEM_CHAT_TYPE_GROUP_V2');
 			},
 			itemText() {
 				if (this.needToReplaceSelfChat) {
@@ -886,35 +1077,21 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
-	// Key code -> cursor intent: the controller knows nothing about keys, and this is the whole mapping.
-	// Split by what the move is counted from: a relative one steps away from the item the cursor stands on,
-	// an absolute one lands on the same item wherever it stood. Only the first kind needs the user to have
-	// been shown that item -- see isCursorShownByKey.
-	const RelativeCursorMoveByKey = Object.freeze({
-		ArrowDown: cursor => cursor.moveDown(),
-		ArrowUp: cursor => cursor.moveUp()
-	});
-	const AbsoluteCursorMoveByKey = Object.freeze({
-		Home: cursor => cursor.moveToStart(),
-		End: cursor => cursor.moveToEnd()
-	});
-	const CursorMoveByKey = Object.freeze({
-		...RelativeCursorMoveByKey,
-		...AbsoluteCursorMoveByKey
-	});
-
-	// Horizontal moves belong to the carousel row alone: in the lists the arrows keep moving the caret
-	// through the query text. Relative as well: the step is counted from the tile the cursor stands on.
-	const CarouselCursorMoveByKey = Object.freeze({
-		ArrowLeft: cursor => cursor.moveLeft(),
-		ArrowRight: cursor => cursor.moveRight()
-	});
+	// Stands in for the scroll wrapper while the parent owns the scroll: renders the results container as it is
+	// and adds no node of its own. The `scroll` event is declared so the listener of the wrapper has an owner
+	// instead of falling through onto a fragment root.
+	const NoScrollWrapper = {
+		name: 'NoScrollWrapper',
+		emits: ['scroll'],
+		template: '<slot />'
+	};
 
 	// @vue/component
 	const RecentSearchView = {
 		name: 'ChatSearch',
 		components: {
 			ScrollWithGradient: im_v2_component_elements_scrollWithGradient.ScrollWithGradient,
+			NoScrollWrapper,
 			SearchItem,
 			SearchEmptyState,
 			RecentEmptyState,
@@ -960,18 +1137,64 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			parentChatId: {
 				type: Number,
 				default: 0
+			},
+			// Optional display parameters of the composite results below. Every default reproduces the behaviour
+			// of the search screen as it is today, and only the SearchResults layer turns any of them on.
+			visibleItemsLimit: {
+				type: Number,
+				default: null
+			},
+			withOwnScroll: {
+				type: Boolean,
+				default: true
+			},
+			withOwnEmptyState: {
+				type: Boolean,
+				default: true
+			},
+			withOwnListbox: {
+				type: Boolean,
+				default: true
+			},
+			// Whether the cursor over these results is this component's own. Turned off by the layer of the
+			// composite results: there the rows of the chats are one section of a longer order, and a cursor of
+			// this component would be a second subscriber of the key channel - one keystroke, two actions.
+			withOwnNavigation: {
+				type: Boolean,
+				default: true
+			},
+			// Position of the cursor and visibility of its mark while the layer owns them. Traversal indexes of
+			// the whole composite results, so they are compared with the published index of a row as they are.
+			activeNavIndex: {
+				type: Number,
+				default: null
+			},
+			isCursorVisible: {
+				type: Boolean,
+				default: false
+			},
+			navIndexBase: {
+				type: Number,
+				default: 0
+			},
+			// Id of the title of the group, rendered by the layer: the component never renders a section title of
+			// the query branch itself, so its group is named by the node the user actually sees.
+			groupTitleId: {
+				type: String,
+				default: null
 			}
 		},
-		emits: ['openItem', 'closeSearch', 'clickItem', 'openContextMenu', 'closeContextMenu'],
+		emits: ['openItem', 'closeSearch', 'clickItem', 'openContextMenu', 'closeContextMenu', 'activeNavIndexChanged', 'navigationOrder'],
 		data() {
 			return {
-				// Mirror of the cursor position: the controller itself must stay out of the reactive state, so
-				// the template reads the active traversal index from here.
-				activeNavIndex: null,
+				// Mirror of the position of the own cursor: the controller itself must stay out of the reactive
+				// state, so the template reads the active traversal index from here. Named apart from the
+				// parameter of the same fact: while the layer owns the cursor this component holds none.
+				ownActiveNavIndex: null,
 				// Kept apart from the position on purpose: the cursor stands on an item from the very first
 				// moment, but its mark is only shown once the user is known to be on the keyboard -- the same
 				// rule the browsers apply to :focus-visible.
-				isCursorVisible: false
+				isOwnCursorVisible: false
 			};
 		},
 		computed: {
@@ -995,6 +1218,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			isCarouselVisible() {
 				return this.showLatestSearchResult && this.showUsersCarousel;
+			},
+			visibleSearchResult() {
+				// The traversal order is built from this very list, so a cut off row is never walked onto: the
+				// order and the markup keep telling the same story.
+				if (this.visibleItemsLimit === null) {
+					return this.searchResult;
+				}
+				return this.searchResult.slice(0, this.visibleItemsLimit);
 			},
 			isEmptyState() {
 				return this.searchResult.length === 0;
@@ -1020,12 +1251,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					// for a carousel nobody sees.
 					carouselItems: this.isCarouselVisible ? this.carouselItems : [],
 					recentItems: this.recentItems,
-					searchResult: this.searchResult
+					searchResult: this.visibleSearchResult
 				});
 			},
 			carouselNavIndexBase() {
-				// The carousel heads the traversal order, so its first tile is the very first index.
-				return this.withKeyboardNavigation ? 0 : null;
+				// The carousel heads the traversal order, so its first tile stands on the base of the block.
+				return this.withKeyboardNavigation ? this.navIndexBase : null;
 			},
 			listNavIndexBase() {
 				return this.isCarouselVisible ? this.carouselItems.length : 0;
@@ -1042,18 +1273,48 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return this.carouselItems.map((dialogId, tileIndex) => this.carouselNavIndexBase + tileIndex).join(' ');
 			},
 			listSectionHeadNavIndex() {
-				return this.withKeyboardNavigation ? this.listNavIndexBase : null;
+				return this.withKeyboardNavigation ? this.toPublishedNavIndex(this.listNavIndexBase) : null;
 			},
 			highlightedNavIndex() {
 				// The single lever of the keyboard mode: the traversal order, the cursor and the anchors do not
-				// depend on it, only the mark that goes into the items of the results does.
-				return this.isCursorVisible ? this.activeNavIndex : null;
+				// depend on it, only the mark that goes into the items of the results does. Both modes end here,
+				// so the mark is drawn from one value however the position was arrived at.
+				if (!this.withOwnNavigation) {
+					return this.isCursorVisible ? this.activeNavIndex : null;
+				}
+				return this.isOwnCursorVisible ? this.toPublishedNavIndex(this.ownActiveNavIndex) : null;
 			},
 			withAriaNavigation() {
 				return this.withKeyboardNavigation && main_core.Type.isStringFilled(this.searchAreaId);
 			},
-			listboxId() {
-				return this.withAriaNavigation ? getSearchListboxId(this.searchAreaId) : null;
+			resultsContainerRole() {
+				if (!this.withAriaNavigation) {
+					return null;
+				}
+
+				// In the composite results the listbox belongs to the layer, and the rows of the chats are one
+				// named group inside it.
+				return this.withOwnListbox ? 'listbox' : 'group';
+			},
+			resultsContainerId() {
+				if (!this.withAriaNavigation) {
+					return null;
+				}
+				return this.withOwnListbox ? getSearchListboxId(this.searchAreaId) : getSearchGroupId(this.searchAreaId, 'chats');
+			},
+			resultsContainerLabel() {
+				return this.withAriaNavigation && this.withOwnListbox ? this.loc('IM_SEARCH_RESULTS_ARIA') : null;
+			},
+			resultsContainerLabelledBy() {
+				return this.withAriaNavigation && !this.withOwnListbox ? this.groupTitleId : null;
+			},
+			resultsTestId() {
+				// The mark means the root of the results: in the composite mode that root is the node of the
+				// layer, and two nodes carrying one mark would leave the specs addressing either of them.
+				return this.withOwnScroll ? 'im-search-results' : null;
+			},
+			scrollWrapper() {
+				return this.withOwnScroll ? 'ScrollWithGradient' : 'NoScrollWrapper';
 			},
 			recentGroupId() {
 				return this.withAriaNavigation ? getSearchGroupId(this.searchAreaId, 'recent') : null;
@@ -1062,14 +1323,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return this.withAriaNavigation ? getSearchGroupTitleId(this.searchAreaId, 'recent') : null;
 			},
 			activeDescendantId() {
-				if (!this.withAriaNavigation || !this.searchMode || !this.isCursorVisible || this.activeNavIndex === null) {
+				if (!this.withAriaNavigation || !this.withOwnNavigation || !this.searchMode || !this.isOwnCursorVisible || this.ownActiveNavIndex === null) {
 					return null;
 				}
-				const activeDescriptor = this.navigationOrder[this.activeNavIndex];
+				const activeDescriptor = this.navigationOrder[this.ownActiveNavIndex];
 				if (!activeDescriptor) {
 					return null;
 				}
-				return getSearchOptionId(this.searchAreaId, this.activeNavIndex, activeDescriptor.dialogId);
+				const optionNavIndex = this.toPublishedNavIndex(this.ownActiveNavIndex);
+				return getSearchOptionId(this.searchAreaId, optionNavIndex, activeDescriptor.dialogId);
 			}
 		},
 		watch: {
@@ -1081,7 +1343,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				// starts it over regardless. The mark is dropped exactly here and nowhere else: the next
 				// entry may well be a mouse one, and it must not find the mark left on from this visit.
 				if (!newValue) {
-					this.isCursorVisible = false;
+					this.isOwnCursorVisible = false;
 					this.publishActiveDescendant(null);
 					return;
 				}
@@ -1091,6 +1353,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				// Same query, new data (server results merged in, recent list or carousel reloaded): the cursor
 				// holds on to its own item instead of jumping back to the top.
 				this.updateNavigationOrder();
+				this.publishNavigationOrder();
+			},
+			// The ownership is not fixed for the lifetime of the component: the composite results turn on with
+			// the first character of the query and go transparent again when it is cleared, and the cursor moves
+			// between this component and the layer with them.
+			withOwnNavigation() {
+				this.applyNavigationOwnership();
 			},
 			activeDescendantId(activeDescendantId) {
 				this.publishActiveDescendant(activeDescendantId);
@@ -1103,27 +1372,68 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			// Not a data() field on purpose: Vue would wrap the instance in a Proxy and break its private fields.
 			this.navigationCursor = null;
 			this.lastPublishedActiveDescendantId = null;
+			this.isSubscribedToKeyChannel = false;
 			this.getEmitter().subscribe(im_v2_const.EventType.search.keyPressed, this.onKeyPressed);
 			if (!this.withKeyboardNavigation) {
 				return;
 			}
-			this.navigationCursor = new SearchNavigationController();
-			this.getEmitter().subscribe(im_v2_const.EventType.search.keyDown, this.onSearchKeyDown);
-			this.getEmitter().subscribe(im_v2_const.EventType.search.inputBlur, this.onSearchInputBlur);
-			this.resetNavigationCursor();
+			this.applyNavigationOwnership();
 		},
 		beforeUnmount() {
 			this.getEmitter().unsubscribe(im_v2_const.EventType.search.keyPressed, this.onKeyPressed);
-			if (this.withKeyboardNavigation) {
-				this.getEmitter().unsubscribe(im_v2_const.EventType.search.keyDown, this.onSearchKeyDown);
-				this.getEmitter().unsubscribe(im_v2_const.EventType.search.inputBlur, this.onSearchInputBlur);
-			}
+			this.unsubscribeFromKeyChannel();
 			this.publishActiveDescendant(null);
 
 			// Nobody is left to watch the layout for this area, so a handoff of ours would never be settled.
 			im_v2_lib_a11y.clearKeyboardFocusHandoff(this.searchAreaId);
 		},
 		methods: {
+			// Takes the cursor and the key channel, or gives them up to the layer. Called on creation and on
+			// every change of the ownership, so a component that changed hands is never left subscribed.
+			applyNavigationOwnership() {
+				if (!this.withKeyboardNavigation) {
+					return;
+				}
+				if (!this.withOwnNavigation) {
+					this.unsubscribeFromKeyChannel();
+					this.publishActiveDescendant(null);
+					this.navigationCursor = null;
+					this.ownActiveNavIndex = null;
+					this.isOwnCursorVisible = false;
+					this.publishNavigationOrder();
+					return;
+				}
+				this.navigationCursor ??= new SearchNavigationController();
+				this.subscribeToKeyChannel();
+				this.resetNavigationCursor();
+			},
+			subscribeToKeyChannel() {
+				if (this.isSubscribedToKeyChannel) {
+					return;
+				}
+				this.isSubscribedToKeyChannel = true;
+				this.getEmitter().subscribe(im_v2_const.EventType.search.keyDown, this.onSearchKeyDown);
+				this.getEmitter().subscribe(im_v2_const.EventType.search.inputBlur, this.onSearchInputBlur);
+			},
+			unsubscribeFromKeyChannel() {
+				if (!this.isSubscribedToKeyChannel) {
+					return;
+				}
+				this.isSubscribedToKeyChannel = false;
+				// A component that no longer answers for the keys of this area answers for its holds no more
+				// either: the walk one of them was made for has nobody left to resume it.
+				consumeCursorHoldOnOpen(this.searchAreaId);
+				this.getEmitter().unsubscribe(im_v2_const.EventType.search.keyDown, this.onSearchKeyDown);
+				this.getEmitter().unsubscribe(im_v2_const.EventType.search.inputBlur, this.onSearchInputBlur);
+			},
+			// The contribution of this block to the traversal order of the composite results. The layer joins it
+			// with the order of the messages block and hands each of them the base of its indexes back.
+			publishNavigationOrder() {
+				if (!this.withKeyboardNavigation || this.withOwnNavigation) {
+					return;
+				}
+				this.$emit('navigationOrder', this.navigationOrder);
+			},
 			onOpenContextMenu(event) {
 				const {
 					dialogId,
@@ -1224,11 +1534,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					return;
 				}
 
+				// A key arriving from the field is proof that the field still holds the focus: whatever row was
+				// opened before it took no focus away, and the next loss of it is the user's own move.
+				consumeCursorHoldOnOpen(this.searchAreaId);
+
 				// A keystroke of this area that arrives before the search is open can only be the one that is
 				// opening it: while collapsed the field is a button, and a mouse click on it produces no keydown.
 				// Nothing is navigated here -- entering from the keyboard is only what shows the cursor.
 				if (!this.searchMode) {
-					this.isCursorVisible = true;
+					this.isOwnCursorVisible = true;
 					return;
 				}
 
@@ -1252,10 +1566,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				// what opened the search. The key that only shows the mark scrolls too: the results may have been
 				// scrolled away with the mouse, and the item the mark lights up has to be on the screen.
 				if (isCursorShown || isCursorMoved) {
-					this.isCursorVisible = true;
+					this.isOwnCursorVisible = true;
 					// A keystroke leaves the markup as it was -- only the mark moves between two nodes that are
 					// already there -- so the geometry of the item is read right away.
-					this.scrollActiveItemIntoView();
+					this.bringActiveItemIntoView();
 				}
 			},
 			// The keys of the walk reach the results through the input, so a cursor whose input no longer holds the
@@ -1266,8 +1580,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (!isOwnSearchArea(event.getData().searchAreaId, this.searchAreaId)) {
 					return;
 				}
-				this.isCursorVisible = false;
+				this.isOwnCursorVisible = false;
 				this.publishActiveDescendant(null);
+
+				// Unless the focus was sent away by a row these results opened themselves. That is not the user
+				// leaving the field, and the walk it interrupted is resumed rather than started over: the mark
+				// still goes, but the position waits on the row it stood on for the focus to come back.
+				if (consumeCursorHoldOnOpen(this.searchAreaId)) {
+					return;
+				}
 				this.resetNavigationCursor();
 			},
 			publishActiveDescendant(activeDescendantId) {
@@ -1280,41 +1601,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					activeDescendantId
 				});
 			},
-			// The key a hidden mark is shown by instead of walked with. A relative move steps away from the item
-			// the cursor stands on, and while the mark is hidden the user has never been shown that item: counted
-			// from it right away, the first arrow of a search entered with the mouse lit the mark on the item next
-			// to the one it was pressed for. So that key shows the mark where the cursor already stands, and the
-			// walk starts with the next one. The absolute jumps land on the same item wherever the cursor stood,
-			// so they are walked with at once; the arrows the caret keeps are no move here either.
 			isCursorShownByKey(keyboardEvent) {
-				if (this.isCursorVisible || !this.findCursorMove(keyboardEvent)) {
-					return false;
-				}
-				return !Object.keys(AbsoluteCursorMoveByKey).some(code => {
-					return im_v2_lib_utils.Utils.key.isExactCombination(keyboardEvent, code);
-				});
+				return isCursorShownByKey(keyboardEvent, this.isOwnCursorVisible, this.isCursorInCarousel());
 			},
 			moveCursorByKey(keyboardEvent) {
-				const moveCursor = this.findCursorMove(keyboardEvent);
+				const moveCursor = findCursorMove(keyboardEvent, this.isCursorInCarousel());
 				if (!moveCursor) {
 					return false;
 				}
 				moveCursor(this.navigationCursor);
 				this.syncActiveNavIndex();
 				return true;
-			},
-			findCursorMove(keyboardEvent) {
-				const availableMoves = this.isCursorInCarousel() ? {
-					...CursorMoveByKey,
-					...CarouselCursorMoveByKey
-				} : CursorMoveByKey;
-
-				// Only the pure form of a key navigates: Shift+Arrow selects text and Ctrl/Cmd+Home jumps
-				// through the document, so combinations with modifiers must reach the input untouched.
-				const keyCode = Object.keys(availableMoves).find(code => {
-					return im_v2_lib_utils.Utils.key.isExactCombination(keyboardEvent, code);
-				});
-				return keyCode === undefined ? null : availableMoves[keyCode];
 			},
 			openActiveItemByKey(keyboardEvent) {
 				// Enter is matched loosely on purpose: Alt+Enter is the existing "open the item, keep the search
@@ -1326,7 +1623,24 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				// The item under the cursor and nothing else: the mark of the results is drawn on this very item, so
 				// what is highlighted and what Enter opens can never be two different chats. An untouched cursor
 				// stands on the anchor of the order - the first row of the results, the row Enter has always opened.
-				const itemToOpen = this.navigationCursor.getActive();
+				return this.openItemAtNavIndex(this.navigationCursor.getActiveIndex(), keyboardEvent);
+			},
+			/**
+			 * Public: in the composite results the cursor belongs to the layer, so the row of this block is opened
+			 * from outside. The whole keyboard branch runs here and not just the handler of the section - the focus
+			 * owed back to the search is armed by this component alone, and routing the call through the section
+			 * handler would lose it together with the request for the input of an already open chat.
+			 *
+			 * The index is the published one, counted over the whole composite results; an index of another block
+			 * finds no row of this one and opens nothing.
+			 */
+			openItemByNavIndex(navIndex, keyboardEvent) {
+				this.openItemAtNavIndex(navIndex - this.navIndexBase, keyboardEvent);
+			},
+			// One keyboard branch of opening a row for both owners of the cursor. The index is this block's own,
+			// counted from zero the way the traversal order is.
+			openItemAtNavIndex(navIndex, keyboardEvent) {
+				const itemToOpen = main_core.Type.isNumber(navIndex) ? this.navigationOrder[navIndex] ?? null : null;
 				if (!itemToOpen) {
 					return false;
 				}
@@ -1334,7 +1648,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				// Read before the chat is opened: it lands in the layout synchronously, and from then on the chat
 				// that was already there is indistinguishable from the one this keystroke has just opened.
 				const wasItemChatOpened = this.chatEntityId === itemToOpen.dialogId;
-				const isSearchClosed = this.openItemBySection(itemToOpen, keyboardEvent);
+				const isSearchClosed = this.openItemBySection(itemToOpen, keyboardEvent, navIndex);
 
 				// A promise of the focus is only worth making by the branch that closes the search: the focus goes
 				// back onto the collapsed pill, and Alt+Enter leaves no collapsed pill to put it on.
@@ -1357,13 +1671,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 							dialogId: itemToOpen.dialogId
 						});
 					}
+				} else {
+					// Alt+Enter leaves the results on the screen, and the chat it opened takes the focus with its
+					// own message input. That loss of the focus is this opening's doing, so the walk survives it.
+					armCursorHoldOnOpen(this.searchAreaId);
 				}
 				return true;
 			},
 			// The keyboard opens the item through the handler of the section it stands in -- the very one its
 			// mouse path goes through. Each of them reports the pick of its own section, and opening the item
 			// past them would leave the whole keyboard walk unreported.
-			openItemBySection(itemToOpen, keyboardEvent) {
+			openItemBySection(itemToOpen, keyboardEvent, navIndex) {
 				const clickEvent = {
 					dialogId: itemToOpen.dialogId,
 					nativeEvent: keyboardEvent
@@ -1381,8 +1699,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 				// The position inside the output, counted the way the rows are numbered: the traversal index runs
 				// over the whole results, and the rows of the output start at `listNavIndexBase`.
-				const itemIndex = this.navigationCursor.getActiveIndex() - this.listNavIndexBase;
-				return this.onClickSearchResultItem(clickEvent, itemIndex);
+				return this.onClickSearchResultItem(clickEvent, navIndex - this.listNavIndexBase);
 			},
 			isCursorInCarousel() {
 				return this.navigationCursor.getActive()?.section === NavigationSection.carousel;
@@ -1446,23 +1763,36 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (!this.navigationCursor) {
 					return;
 				}
-				const previousNavIndex = this.activeNavIndex;
+				const previousNavIndex = this.ownActiveNavIndex;
 				moveCursor();
 				this.syncActiveNavIndex();
-				if (this.isCursorVisible && this.activeNavIndex !== previousNavIndex) {
+				if (this.isOwnCursorVisible && this.ownActiveNavIndex !== previousNavIndex) {
 					// This runs in a pre-flush watcher, i.e. on the markup the new order is about to replace: the
 					// item and the head of its section are only there to be measured once that order is rendered.
-					this.$nextTick(() => this.scrollActiveItemIntoView());
+					this.$nextTick(() => this.bringActiveItemIntoView());
 				}
 			},
 			syncActiveNavIndex() {
-				this.activeNavIndex = this.navigationCursor?.getActiveIndex() ?? null;
+				this.ownActiveNavIndex = this.navigationCursor?.getActiveIndex() ?? null;
 			},
-			scrollActiveItemIntoView() {
-				scrollToActiveItem(this.$refs['scroll-gradient']?.getContainer(), this.activeNavIndex);
+			// The active row has to be visible wherever the scroll lives. While the scroll is the component's own,
+			// the component scrolls; once the parent owns it, the ref of the scroll area is gone with the wrapper
+			// and all the component can still do is name the position it wants brought into view.
+			bringActiveItemIntoView() {
+				const activeNavIndex = this.toPublishedNavIndex(this.ownActiveNavIndex);
+				if (!this.withOwnScroll) {
+					this.$emit('activeNavIndexChanged', activeNavIndex);
+					return;
+				}
+				scrollToActiveItem(this.$refs['scroll-gradient']?.getContainer(), activeNavIndex);
+			},
+			// Inside the cursor the traversal indexes always start at zero; outside they are shifted by the base
+			// of the block, so the rows of the two blocks of the composite results never share an index.
+			toPublishedNavIndex(navIndex) {
+				return main_core.Type.isNumber(navIndex) ? this.navIndexBase + navIndex : null;
 			},
 			getListNavIndex(itemIndex) {
-				return this.withKeyboardNavigation ? this.listNavIndexBase + itemIndex : null;
+				return this.withKeyboardNavigation ? this.toPublishedNavIndex(this.listNavIndexBase + itemIndex) : null;
 			},
 			isListItemActive(itemIndex) {
 				const navIndex = this.getListNavIndex(itemIndex);
@@ -1486,13 +1816,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 		},
 		template: `
-		<ScrollWithGradient v-if="searchMode" ref="scroll-gradient" @scroll="onScroll">
+		<component :is="scrollWrapper" v-if="searchMode" ref="scroll-gradient" @scroll="onScroll">
 			<div
-				:id="listboxId"
-				:role="withAriaNavigation ? 'listbox' : null"
-				:aria-label="withAriaNavigation ? loc('IM_SEARCH_RESULTS_ARIA') : null"
+				:id="resultsContainerId"
+				:role="resultsContainerRole"
+				:aria-label="resultsContainerLabel"
+				:aria-labelledby="resultsContainerLabelledBy"
 				class="bx-im-chat-search__container"
-				data-testid="im-search-results"
+				:data-testid="resultsTestId"
 			>
 				<template v-if="showLatestSearchResult">
 					<RecentUsersCarousel
@@ -1538,7 +1869,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				</template>
 				<template v-else>
 					<SearchItem
-						v-for="(item, index) in searchResult"
+						v-for="(item, index) in visibleSearchResult"
 						:key="item.dialogId"
 						:dialogId="item.dialogId"
 						:dateMessage="item.dateMessage"
@@ -1553,10 +1884,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						@clickItem="onClickSearchResultItem($event, index)"
 						@openContextMenu="onOpenContextMenu"
 					/>
-					<SearchEmptyState v-if="isEmptyState" />
+					<SearchEmptyState v-if="withOwnEmptyState && isEmptyState" />
 				</template>
 			</div>
-		</ScrollWithGradient>
+		</component>
 	`
 	};
 
@@ -1565,8 +1896,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		const settings = main_core.Extension.getSettings('im.v2.component.search');
 		return settings.get('minTokenSize', DEFAULT_MIN_TOKEN_SIZE);
 	};
-
-	const SEARCH_DEBOUNCE_MS = 400;
 
 	// @vue/component
 	const RecentSearch = {
@@ -1603,12 +1932,54 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				type: Number || null,
 				default: 0
 			},
+			folderId: {
+				type: Number,
+				default: null
+			},
 			additionalSearchParams: {
 				type: Object,
 				default: () => ({})
+			},
+			// Optional display parameters of the composite results: the wrapper carries them down to the view
+			// as they are, with no logic of its own.
+			visibleItemsLimit: {
+				type: Number,
+				default: null
+			},
+			withOwnScroll: {
+				type: Boolean,
+				default: true
+			},
+			withOwnEmptyState: {
+				type: Boolean,
+				default: true
+			},
+			withOwnListbox: {
+				type: Boolean,
+				default: true
+			},
+			withOwnNavigation: {
+				type: Boolean,
+				default: true
+			},
+			activeNavIndex: {
+				type: Number,
+				default: null
+			},
+			isCursorVisible: {
+				type: Boolean,
+				default: false
+			},
+			navIndexBase: {
+				type: Number,
+				default: 0
+			},
+			groupTitleId: {
+				type: String,
+				default: null
 			}
 		},
-		emits: ['loading', 'openItem', 'closeSearch'],
+		emits: ['loading', 'openItem', 'closeSearch', 'resultCount', 'activeNavIndexChanged', 'navigationOrder'],
 		data() {
 			return {
 				isRecentLoading: false,
@@ -1668,6 +2039,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.isRecentLoading = false;
 			},
 			startSearch(query) {
+				// A new query starts with "not decided yet": a count left from the previous one must never pass
+				// for an answer to this one.
+				this.$emit('resultCount', null);
 				const result = this.searchService.searchLocal(query);
 				const isUserTyping = query !== this.preparedQuery;
 				if (isUserTyping) {
@@ -1677,6 +2051,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (query.length >= getMinTokenSize()) {
 					this.isServerLoading = true;
 					this.runServerSearch(query);
+				} else {
+					// No answer will ever arrive below the threshold, so the local step is the whole output of
+					// the query. Above it the count waits for the answer: a local zero would take the block off
+					// the screen for the time of the debounce and the request.
+					this.$emit('resultCount', this.searchResult.length);
 				}
 				this.sendSearchResultAnalytics();
 				im_v2_lib_analytics.Analytics.getInstance().recentSearch.onStart(this.layoutName, this.parentChatId);
@@ -1695,6 +2074,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 				const mergedItems = im_v2_lib_search.mergeSearchItems(this.searchResult, serverResult);
 				this.searchResult = im_v2_lib_search.sortByDate(mergedItems);
+				this.$emit('resultCount', this.searchResult.length);
 				this.stopLoader();
 			},
 			sendSearchResultAnalytics() {
@@ -1721,11 +2101,25 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			onOpenContextMenu(event) {
 				this.contextMenuManager.openMenu({
-					dialogId: event.dialogId
+					dialogId: event.dialogId,
+					folderId: this.folderId
 				}, event.target);
 			},
-			onCloseContextMenu() {
+			// Public: the layer of the composite results calls it through a ref. Once the layer owns the scroll
+			// (`withOwnScroll: false`), the own scroll handler of the view never fires, and the menu of a row
+			// would hang over the moving list.
+			closeContextMenu() {
+				// Asked for on every event of that scroll, so a menu nobody opened is left alone: `destroy()`
+				// announces a close to everyone subscribed even when there is nothing to close.
+				if (!this.contextMenuManager?.menuInstance) {
+					return;
+				}
 				this.contextMenuManager.destroy();
+			},
+			// Public: the layer of the composite results owns the cursor there, so the row of this block is
+			// opened by its Enter. The whole keyboard branch of the opening lives in the view (TPL-05).
+			openItemByNavIndex(navIndex, keyboardEvent) {
+				this.$refs.view?.openItemByNavIndex(navIndex, keyboardEvent);
 			},
 			onClickItem(event) {
 				this.searchService.saveItemToRecentSearch(event.dialogId);
@@ -1736,12 +2130,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			onCloseSearch() {
 				this.$emit('closeSearch');
 			},
+			onActiveNavIndexChanged(navIndex) {
+				this.$emit('activeNavIndexChanged', navIndex);
+			},
 			getEmitter() {
 				return this.$Bitrix.eventEmitter;
 			}
 		},
 		template: `
 		<RecentSearchView
+			ref="view"
 			:searchMode="searchMode"
 			:searchResult="searchResult"
 			:recentItems="recentItems"
@@ -1751,11 +2149,22 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			:withKeyboardNavigation="withKeyboardNavigation"
 			:searchAreaId="searchAreaId"
 			:parentChatId="parentChatId"
+			:visibleItemsLimit="visibleItemsLimit"
+			:withOwnScroll="withOwnScroll"
+			:withOwnEmptyState="withOwnEmptyState"
+			:withOwnListbox="withOwnListbox"
+			:withOwnNavigation="withOwnNavigation"
+			:activeNavIndex="activeNavIndex"
+			:isCursorVisible="isCursorVisible"
+			:navIndexBase="navIndexBase"
+			:groupTitleId="groupTitleId"
 			@clickItem="onClickItem"
 			@openItem="onOpenItem"
 			@closeSearch="onCloseSearch"
 			@openContextMenu="onOpenContextMenu"
-			@closeContextMenu="onCloseContextMenu"
+			@closeContextMenu="closeContextMenu"
+			@activeNavIndexChanged="onActiveNavIndexChanged"
+			@navigationOrder="$emit('navigationOrder', $event)"
 		/>
 	`
 	};
@@ -1974,34 +2383,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			@closeByEsc="onClose"
 		/>
 	`
-	};
-
-	const EntitySearchType = {
-		addToChat: 'addToChat',
-		messageForward: 'messageForward'
-	};
-
-	// pseudo-section of the forward picker: search runs across all recent sections at once
-	const ForwardAllSection = 'all';
-	const EntitySearchConfig = {
-		[EntitySearchType.addToChat]: {
-			exclude: [im_v2_lib_search.EntitySearch.chats],
-			excludeGuests: true
-		},
-		[EntitySearchType.messageForward]: {
-			exclude: [],
-			onlyWithManageMessagesRight: true,
-			fillDialogByRecent: true,
-			// entityConfig holds fields of the ui.EntitySelector entity itself, not provider options;
-			// getSearchConfig lifts them onto the entity, while everything else goes to entity.options.
-			entityConfig: {
-				// The forward picker shows "Recent" strictly by chat activity, not by the EntitySelector
-				// usage history (the IM_CHAT_SEARCH context is shared with the regular messenger search).
-				// Otherwise items previously picked in search float up as pseudo-pinned and push active
-				// task chats past the recent limit. Read on the server in ui/lib/entityselector/entity.php.
-				fillRecentItems: false
-			}
-		}
 	};
 
 	const mergeSearchItems = (originalItems, newItems) => {
@@ -2878,12 +3259,53 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
+	const NON_CLOSING_AREA_SELECTOR = `.${SEARCH_OWN_POPUP_CLASS}, .${SEARCH_COLUMN_PART_CLASS}`;
+
+	/**
+	 * Does this pointer press close the search of a list column? Everything outside the column does, except the
+	 * marked nodes that stand outside the column's DOM and still count as its part: a menu the search opened in
+	 * `document.body` (`SEARCH_OWN_POPUP_CLASS`) and a surface laid over the column (`SEARCH_COLUMN_PART_CLASS`).
+	 *
+	 * A column off the document is parked in the cache of the navigator, so no press closes its search. A null
+	 * column is gone for good, and the press closes the search as before.
+	 */
+	function isSearchClosingClick(event, container) {
+		if (container && !container.isConnected) {
+			return false;
+		}
+		return !event.composedPath().some(node => {
+			if (container && node === container) {
+				return true;
+			}
+			return main_core.Type.isElementNode(node) && node.matches(NON_CLOSING_AREA_SELECTOR);
+		});
+	}
+
 	exports.AddToChatSearch = AddToChatSearch;
+	exports.BaseEmptyState = BaseEmptyState;
 	exports.ChatSearchInput = ChatSearchInput;
 	exports.ForwardAllSection = ForwardAllSection;
 	exports.ForwardSearch = ForwardSearch;
+	exports.NavigationSection = NavigationSection;
 	exports.RecentSearch = RecentSearch;
 	exports.RecentSearchView = RecentSearchView;
+	exports.SEARCH_COLUMN_PART_CLASS = SEARCH_COLUMN_PART_CLASS;
+	exports.SEARCH_DEBOUNCE_MS = SEARCH_DEBOUNCE_MS;
+	exports.SEARCH_OWN_POPUP_CLASS = SEARCH_OWN_POPUP_CLASS;
+	exports.SearchNavigationController = SearchNavigationController;
+	exports.armCursorHoldOnOpen = armCursorHoldOnOpen;
+	exports.consumeCursorHoldOnOpen = consumeCursorHoldOnOpen;
+	exports.findCursorMove = findCursorMove;
+	exports.getChatTypeSubtitle = getChatTypeSubtitle;
+	exports.getMinTokenSize = getMinTokenSize;
+	exports.getSearchGroupId = getSearchGroupId;
+	exports.getSearchGroupTitleId = getSearchGroupTitleId;
+	exports.getSearchListboxId = getSearchListboxId;
+	exports.getSearchOptionId = getSearchOptionId;
+	exports.isCursorShownByKey = isCursorShownByKey;
+	exports.isOwnSearchArea = isOwnSearchArea;
+	exports.isSearchClosingClick = isSearchClosingClick;
+	exports.scrollToActiveItem = scrollToActiveItem;
 
 })(this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {}, BX, window, BX, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Component.Elements);
 //# sourceMappingURL=registry.bundle.js.map

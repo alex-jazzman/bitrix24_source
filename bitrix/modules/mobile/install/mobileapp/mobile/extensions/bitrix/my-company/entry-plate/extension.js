@@ -5,6 +5,7 @@ jn.define('my-company/entry-plate', (require, exports, module) => {
 	const { Loc } = require('loc');
 	const { Color, Indent } = require('tokens');
 	const { MyCompany } = require('my-company');
+	const { resolveMenuEntry } = require('my-company/analytics');
 	const { makeLibraryImagePath } = require('asset-manager');
 
 	const { Card, CardCorner } = require('ui-system/layout/card');
@@ -33,6 +34,15 @@ jn.define('my-company/entry-plate', (require, exports, module) => {
 	const GRADIENT_END_OPACITY = 0.6;
 
 	const BORDER_OPACITY = 0.5;
+
+	/**
+	 * A tap on the plate under the spotlight of an aha-moment is credited to the moment.
+	 *
+	 * @param {object} layout
+	 */
+	const openFromMenu = (layout) => {
+		MyCompany.open({ context: { parentWidget: layout }, entry: resolveMenuEntry() }).catch(console.error);
+	};
 
 	/**
 	 * @class MyCompanyEntryPlate
@@ -249,9 +259,7 @@ jn.define('my-company/entry-plate', (require, exports, module) => {
 		};
 
 		#handleClick = () => {
-			const { layout } = this.props;
-
-			MyCompany.open({ context: { parentWidget: layout } }).catch(console.error);
+			openFromMenu(this.props.layout);
 		};
 	}
 
@@ -262,5 +270,5 @@ jn.define('my-company/entry-plate', (require, exports, module) => {
 		counter: PropTypes.number,
 	};
 
-	module.exports = { MyCompanyEntryPlate };
+	module.exports = { MyCompanyEntryPlate, openFromMenu };
 });

@@ -172,6 +172,7 @@ class CopyTaskService
 			config: new AddConfig(
 				userId: $config->userId,
 				useConsistency: $config->useConsistency,
+				allowDeletedCreator: true,
 			),
 		);
 
@@ -236,7 +237,11 @@ class CopyTaskService
 
 		try
 		{
-			$this->replicationService->createTemplate($taskForTemplate, $config->userId);
+			$this->replicationService->createTemplate(
+				$taskForTemplate,
+				$config->userId,
+				validateReplicationParams: false,
+			);
 		}
 		catch (Throwable $e)
 		{

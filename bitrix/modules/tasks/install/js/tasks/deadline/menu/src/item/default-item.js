@@ -39,7 +39,11 @@ export class DefaultItem extends Item
 
 		const subItems = [
 			new MenuItem({
-				dataset: { id: `${this.MENU_ID}-day`, analytics: 'one_day_button' },
+				dataset: {
+					id: `${this.MENU_ID}-day`,
+					analytics: 'one_day_button',
+					testid: `${this.TEST_ID}-day`,
+				},
 				text: Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_1_DAY'),
 				value: this.#SECONDS_IN_DAY,
 				isExactTime: false,
@@ -47,7 +51,11 @@ export class DefaultItem extends Item
 				onclick,
 			}),
 			new MenuItem({
-				dataset: { id: `${this.MENU_ID}-three-days`, analytics: 'three_days_button' },
+				dataset: {
+					id: `${this.MENU_ID}-three-days`,
+					analytics: 'three_days_button',
+					testid: `${this.TEST_ID}-three-days`,
+				},
 				text: Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_3_DAYS'),
 				value: 3 * this.#SECONDS_IN_DAY,
 				isExactTime: false,
@@ -55,7 +63,11 @@ export class DefaultItem extends Item
 				onclick,
 			}),
 			new MenuItem({
-				dataset: { id: `${this.MENU_ID}-week`, analytics: 'one_week_button' },
+				dataset: {
+					id: `${this.MENU_ID}-week`,
+					analytics: 'one_week_button',
+					testid: `${this.TEST_ID}-week`,
+				},
 				text: Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_1_WEEK'),
 				value: this.#SECONDS_IN_WEEK,
 				isExactTime: false,
@@ -63,7 +75,11 @@ export class DefaultItem extends Item
 				onclick,
 			}),
 			new MenuItem({
-				dataset: { id: `${this.MENU_ID}-two-weeks`, analytics: 'two_weeks_button' },
+				dataset: {
+					id: `${this.MENU_ID}-two-weeks`,
+					analytics: 'two_weeks_button',
+					testid: `${this.TEST_ID}-two-weeks`,
+				},
 				text: Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_2_WEEKS'),
 				value: 2 * this.#SECONDS_IN_WEEK,
 				isExactTime: false,
@@ -71,7 +87,11 @@ export class DefaultItem extends Item
 				onclick,
 			}),
 			new MenuItem({
-				dataset: { id: `${this.MENU_ID}-empty`, analytics: 'no_deadline' },
+				dataset: {
+					id: `${this.MENU_ID}-empty`,
+					analytics: 'no_deadline',
+					testid: `${this.TEST_ID}-empty`,
+				},
 				text: Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_EMPTY'),
 				value: 0,
 				isExactTime: false,
@@ -83,13 +103,18 @@ export class DefaultItem extends Item
 		if (this.#isDeadlineNotificationAvailable)
 		{
 			subItems.push(new MenuItem({
-				dataset: { id: `${this.MENU_ID}-custom` },
+				dataset: { id: `${this.MENU_ID}-custom`, testid: `${this.TEST_ID}-custom` },
 				text: Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_CUSTOM'),
 				className: this.#SUBITEMS_CLASS_NAME,
 			}));
 		}
 
 		return subItems;
+	}
+
+	getHintText(): string
+	{
+		return Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_HINT_MSGVER_1');
 	}
 
 	refreshIcons(subItems: MenuItem[], subMenu: Menu): void
@@ -156,7 +181,7 @@ export class DefaultItem extends Item
 		}
 
 		customItem = new MenuItem({
-			dataset: { id: `${this.MENU_ID}-custom` },
+			dataset: { id: `${this.MENU_ID}-custom`, testid: `${this.TEST_ID}-custom` },
 			text: Loc.getMessage('TASKS_DEADLINE_MENU_DEFAULT_ITEM_CUSTOM'),
 			className: `${this.#SUBITEMS_CLASS_NAME} ${this.ACCEPTED_ITEM_CLASS}`,
 		});

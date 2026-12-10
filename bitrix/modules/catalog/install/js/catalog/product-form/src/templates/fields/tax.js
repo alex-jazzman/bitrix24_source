@@ -40,8 +40,22 @@ Vue.component(config.templateFieldTax,
 			default: '',
 		},
 	},
+	data()
+	{
+		return {
+			isMenuOpened: false,
+		};
+	},
+	beforeDestroy()
+	{
+		this.popupMenu?.destroy();
+	},
 	computed:
 	{
+		isRateSelectable(): boolean
+		{
+			return this.editable && Type.isArrayFilled(this.options?.taxRateList);
+		},
 		taxValue(): number
 		{
 			return Text.toNumber(this.taxRateItem ? this.taxRateItem.value : this.taxRate);
@@ -49,6 +63,17 @@ Vue.component(config.templateFieldTax,
 		taxLabel(): string
 		{
 			return this.formatTaxRate(this.taxRateItem ? this.taxRateItem.value : this.taxRate);
+		},
+		taxAriaLabel(): ?string
+		{
+			if (!this.isRateSelectable)
+			{
+				return null;
+			}
+
+			return Loc.getMessage('CATALOG_FORM_TAX_RATE_ARIA', {
+				'#VALUE#': this.taxLabel,
+			});
 		},
 		taxRateItem()
 		{
@@ -126,7 +151,7 @@ Vue.component(config.templateFieldTax,
 
 			return Text.toNumber(value) + '%';
 		},
-		showPopupMenu(target)
+		showPopupMenu(target, isKeyboard = false)
 		{
 			if (!this.editable || !Type.isArray(this.options.taxRateList))
 			{
@@ -145,12 +170,32 @@ Vue.component(config.templateFieldTax,
 				})
 			});
 
+			const selectedIndex = this.options.taxRateList.indexOf(this.taxRateItem);
 
 			if (menuItems.length > 0)
 			{
+				this.popupMenu?.destroy();
 				this.popupMenu = new Menu({
 					bindElement: target,
-					items: menuItems
+					items: menuItems,
+					// Destroy the menu after it closes, otherwise every opening leaves its DOM nodes behind.
+					cacheable: false,
+					// Menu navigation moves focus into the menu only when it has a focus trap,
+					// which is disabled by default unless the dialog focus trap setting is on.
+					focusTrap: isKeyboard ? { initialFocus: 'container' } : undefined,
+					events: {
+						onShow: () => {
+							this.isMenuOpened = true;
+							if (isKeyboard)
+							{
+								// The menu focuses its first item; move focus to the current value.
+								this.popupMenu?.getMenuItems()[selectedIndex]?.focus(true);
+							}
+						},
+						onClose: () => {
+							this.isMenuOpened = false;
+						},
+					},
 				});
 
 				this.popupMenu.show();
@@ -164,7 +209,13 @@ Vue.component(config.templateFieldTax,
 				class="catalog-pf-product-input-wrapper catalog-pf-product-input-wrapper--right"
 				:class="{ 'catalog-pf-product-input-wrapper--disabled': !editable }"
 				data-testid="catalog-product-form-tax-rate-trigger"
+				:role="isRateSelectable ? 'button' : null"
+				:tabindex="isRateSelectable ? 0 : null"
+				:aria-label="taxAriaLabel"
+				:aria-haspopup="isRateSelectable ? 'menu' : null"
+				:aria-expanded="isRateSelectable ? String(isMenuOpened) : null"
 				@click="showPopupMenu"
+				@keydown.enter.space.down.prevent="showPopupMenu($event.currentTarget, true)"
 			>
 				<div
 					class="catalog-pf-product-input"

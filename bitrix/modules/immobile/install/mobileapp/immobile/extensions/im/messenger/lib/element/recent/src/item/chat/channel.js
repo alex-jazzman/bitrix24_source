@@ -104,7 +104,7 @@ jn.define('im/messenger/lib/element/recent/item/chat/channel', (require, exports
 				return this;
 			}
 
-			if (this.isMute)
+			if (this.isMuted)
 			{
 				this.styles.counter.backgroundColor = Theme.colors.base5;
 
@@ -154,7 +154,7 @@ jn.define('im/messenger/lib/element/recent/item/chat/channel', (require, exports
 			const value = dialogCounters > 0 || childrenCounter > 0 ? dialogCounters || childrenCounter : CounterValue.unread;
 
 			let postfix = '';
-			if (this.isMute)
+			if (this.isMuted)
 			{
 				postfix = CounterPostfix.muted;
 			}

@@ -263,7 +263,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					scheme.push(this.#buildSchemeEntry(fieldContainer, fieldKey));
 				}
 				let value = null;
-				if (input.type === 'checkbox') {
+				if (input.type === 'checkbox' || input.type === 'radio') {
+					if (input.type === 'checkbox' && isMultiple && !this.#currentIsTemplate) {
+						result[fieldKey] = (result[fieldKey] ?? []).filter(item => item !== '');
+					}
 					if (input.checked) {
 						value = input.value;
 					} else {
@@ -280,9 +283,32 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 			});
 			return {
-				scheme,
+				scheme: this.#mergeSchemeWithHiddenFields(container, scheme),
 				userFields: this.#convertToArray(result)
 			};
+		}
+
+		/**
+		 * Fields hidden before the panel was opened are rendered without inputs, so they cannot be
+		 * collected from the form. Their entries come from the store to keep field types available
+		 * for the card. Mandatory fields stay visible: the card has to offer a way to fill them.
+		 */
+		#mergeSchemeWithHiddenFields(container, collectedScheme) {
+			const getter = this.#currentIsTemplate ? 'templateUserFieldScheme' : 'taskUserFieldScheme';
+			const storedScheme = this.$store.getters[`${tasks_v2_const.Model.Interface}/${getter}`] ?? [];
+			const rows = container.querySelectorAll('.js-id-item-set-item[data-item-value]');
+			const result = [];
+			rows.forEach(row => {
+				const id = Number(row.getAttribute('data-item-value'));
+				const entry = collectedScheme.find(item => item.id === id) ?? storedScheme.find(item => item.id === id);
+				if (entry) {
+					result.push({
+						...entry,
+						hidden: main_core.Dom.hasClass(row, 'invisible') && entry.mandatory !== true
+					});
+				}
+			});
+			return result;
 		}
 		#buildSchemeEntry(fieldContainer, fieldName) {
 			const id = Number(fieldContainer.getAttribute('data-item-value'));
@@ -308,7 +334,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			if (value === '') {
 				return null;
 			}
-			if (main_core.Type.isArray(value) && value.every(item => item === '')) {
+			if (main_core.Type.isArray(value) && value.length > 0 && value.every(item => item === '')) {
 				return [''];
 			}
 			return value;

@@ -85,3 +85,8 @@ $arActivityDescription = (new ActivityDescription(
 	->toArray()
 ;
 
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

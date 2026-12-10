@@ -1,659 +1,1093 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Bizproc = this.BX.Bizproc || {};
-(function (exports,ui_vue3,main_core_events,ui_vue3_components_button,ui_alerts,ui_forms,ui_layoutForm,main_core,ui_uploader_tileWidget,ui_uploader_core,ui_iconSet_api_core,ui_iconSet_api_vue,ui_dialogs_messagebox) {
+(function (exports, ui_vue3, main_core, main_core_events, ui_vue3_components_button, ui_alerts, ui_forms, ui_layoutForm, ui_dialogs_messagebox, ui_iconSet_api_core, ui_iconSet_api_vue, ui_system_radiobutton, ui_uploader_core, ui_uploader_tileWidget) {
 	'use strict';
 
-	function _regeneratorRuntime() { /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/facebook/regenerator/blob/main/LICENSE */ _regeneratorRuntime = function _regeneratorRuntime() { return exports; }; var exports = {}, Op = Object.prototype, hasOwn = Op.hasOwnProperty, defineProperty = Object.defineProperty || function (obj, key, desc) { obj[key] = desc.value; }, $Symbol = "function" == typeof Symbol ? Symbol : {}, iteratorSymbol = $Symbol.iterator || "@@iterator", asyncIteratorSymbol = $Symbol.asyncIterator || "@@asyncIterator", toStringTagSymbol = $Symbol.toStringTag || "@@toStringTag"; function define(obj, key, value) { return Object.defineProperty(obj, key, { value: value, enumerable: !0, configurable: !0, writable: !0 }), obj[key]; } try { define({}, ""); } catch (err) { define = function define(obj, key, value) { return obj[key] = value; }; } function wrap(innerFn, outerFn, self, tryLocsList) { var protoGenerator = outerFn && outerFn.prototype instanceof Generator ? outerFn : Generator, generator = Object.create(protoGenerator.prototype), context = new Context(tryLocsList || []); return defineProperty(generator, "_invoke", { value: makeInvokeMethod(innerFn, self, context) }), generator; } function tryCatch(fn, obj, arg) { try { return { type: "normal", arg: fn.call(obj, arg) }; } catch (err) { return { type: "throw", arg: err }; } } exports.wrap = wrap; var ContinueSentinel = {}; function Generator() {} function GeneratorFunction() {} function GeneratorFunctionPrototype() {} var IteratorPrototype = {}; define(IteratorPrototype, iteratorSymbol, function () { return this; }); var getProto = Object.getPrototypeOf, NativeIteratorPrototype = getProto && getProto(getProto(values([]))); NativeIteratorPrototype && NativeIteratorPrototype !== Op && hasOwn.call(NativeIteratorPrototype, iteratorSymbol) && (IteratorPrototype = NativeIteratorPrototype); var Gp = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(IteratorPrototype); function defineIteratorMethods(prototype) { ["next", "throw", "return"].forEach(function (method) { define(prototype, method, function (arg) { return this._invoke(method, arg); }); }); } function AsyncIterator(generator, PromiseImpl) { function invoke(method, arg, resolve, reject) { var record = tryCatch(generator[method], generator, arg); if ("throw" !== record.type) { var result = record.arg, value = result.value; return value && "object" == babelHelpers["typeof"](value) && hasOwn.call(value, "__await") ? PromiseImpl.resolve(value.__await).then(function (value) { invoke("next", value, resolve, reject); }, function (err) { invoke("throw", err, resolve, reject); }) : PromiseImpl.resolve(value).then(function (unwrapped) { result.value = unwrapped, resolve(result); }, function (error) { return invoke("throw", error, resolve, reject); }); } reject(record.arg); } var previousPromise; defineProperty(this, "_invoke", { value: function value(method, arg) { function callInvokeWithMethodAndArg() { return new PromiseImpl(function (resolve, reject) { invoke(method, arg, resolve, reject); }); } return previousPromise = previousPromise ? previousPromise.then(callInvokeWithMethodAndArg, callInvokeWithMethodAndArg) : callInvokeWithMethodAndArg(); } }); } function makeInvokeMethod(innerFn, self, context) { var state = "suspendedStart"; return function (method, arg) { if ("executing" === state) throw new Error("Generator is already running"); if ("completed" === state) { if ("throw" === method) throw arg; return doneResult(); } for (context.method = method, context.arg = arg;;) { var delegate = context.delegate; if (delegate) { var delegateResult = maybeInvokeDelegate(delegate, context); if (delegateResult) { if (delegateResult === ContinueSentinel) continue; return delegateResult; } } if ("next" === context.method) context.sent = context._sent = context.arg;else if ("throw" === context.method) { if ("suspendedStart" === state) throw state = "completed", context.arg; context.dispatchException(context.arg); } else "return" === context.method && context.abrupt("return", context.arg); state = "executing"; var record = tryCatch(innerFn, self, context); if ("normal" === record.type) { if (state = context.done ? "completed" : "suspendedYield", record.arg === ContinueSentinel) continue; return { value: record.arg, done: context.done }; } "throw" === record.type && (state = "completed", context.method = "throw", context.arg = record.arg); } }; } function maybeInvokeDelegate(delegate, context) { var methodName = context.method, method = delegate.iterator[methodName]; if (undefined === method) return context.delegate = null, "throw" === methodName && delegate.iterator["return"] && (context.method = "return", context.arg = undefined, maybeInvokeDelegate(delegate, context), "throw" === context.method) || "return" !== methodName && (context.method = "throw", context.arg = new TypeError("The iterator does not provide a '" + methodName + "' method")), ContinueSentinel; var record = tryCatch(method, delegate.iterator, context.arg); if ("throw" === record.type) return context.method = "throw", context.arg = record.arg, context.delegate = null, ContinueSentinel; var info = record.arg; return info ? info.done ? (context[delegate.resultName] = info.value, context.next = delegate.nextLoc, "return" !== context.method && (context.method = "next", context.arg = undefined), context.delegate = null, ContinueSentinel) : info : (context.method = "throw", context.arg = new TypeError("iterator result is not an object"), context.delegate = null, ContinueSentinel); } function pushTryEntry(locs) { var entry = { tryLoc: locs[0] }; 1 in locs && (entry.catchLoc = locs[1]), 2 in locs && (entry.finallyLoc = locs[2], entry.afterLoc = locs[3]), this.tryEntries.push(entry); } function resetTryEntry(entry) { var record = entry.completion || {}; record.type = "normal", delete record.arg, entry.completion = record; } function Context(tryLocsList) { this.tryEntries = [{ tryLoc: "root" }], tryLocsList.forEach(pushTryEntry, this), this.reset(!0); } function values(iterable) { if (iterable) { var iteratorMethod = iterable[iteratorSymbol]; if (iteratorMethod) return iteratorMethod.call(iterable); if ("function" == typeof iterable.next) return iterable; if (!isNaN(iterable.length)) { var i = -1, next = function next() { for (; ++i < iterable.length;) if (hasOwn.call(iterable, i)) return next.value = iterable[i], next.done = !1, next; return next.value = undefined, next.done = !0, next; }; return next.next = next; } } return { next: doneResult }; } function doneResult() { return { value: undefined, done: !0 }; } return GeneratorFunction.prototype = GeneratorFunctionPrototype, defineProperty(Gp, "constructor", { value: GeneratorFunctionPrototype, configurable: !0 }), defineProperty(GeneratorFunctionPrototype, "constructor", { value: GeneratorFunction, configurable: !0 }), GeneratorFunction.displayName = define(GeneratorFunctionPrototype, toStringTagSymbol, "GeneratorFunction"), exports.isGeneratorFunction = function (genFun) { var ctor = "function" == typeof genFun && genFun.constructor; return !!ctor && (ctor === GeneratorFunction || "GeneratorFunction" === (ctor.displayName || ctor.name)); }, exports.mark = function (genFun) { return Object.setPrototypeOf ? Object.setPrototypeOf(genFun, GeneratorFunctionPrototype) : (genFun.__proto__ = GeneratorFunctionPrototype, define(genFun, toStringTagSymbol, "GeneratorFunction")), genFun.prototype = Object.create(Gp), genFun; }, exports.awrap = function (arg) { return { __await: arg }; }, defineIteratorMethods(AsyncIterator.prototype), define(AsyncIterator.prototype, asyncIteratorSymbol, function () { return this; }), exports.AsyncIterator = AsyncIterator, exports.async = function (innerFn, outerFn, self, tryLocsList, PromiseImpl) { void 0 === PromiseImpl && (PromiseImpl = Promise); var iter = new AsyncIterator(wrap(innerFn, outerFn, self, tryLocsList), PromiseImpl); return exports.isGeneratorFunction(outerFn) ? iter : iter.next().then(function (result) { return result.done ? result.value : iter.next(); }); }, defineIteratorMethods(Gp), define(Gp, toStringTagSymbol, "Generator"), define(Gp, iteratorSymbol, function () { return this; }), define(Gp, "toString", function () { return "[object Generator]"; }), exports.keys = function (val) { var object = Object(val), keys = []; for (var key in object) keys.push(key); return keys.reverse(), function next() { for (; keys.length;) { var key = keys.pop(); if (key in object) return next.value = key, next.done = !1, next; } return next.done = !0, next; }; }, exports.values = values, Context.prototype = { constructor: Context, reset: function reset(skipTempReset) { if (this.prev = 0, this.next = 0, this.sent = this._sent = undefined, this.done = !1, this.delegate = null, this.method = "next", this.arg = undefined, this.tryEntries.forEach(resetTryEntry), !skipTempReset) for (var name in this) "t" === name.charAt(0) && hasOwn.call(this, name) && !isNaN(+name.slice(1)) && (this[name] = undefined); }, stop: function stop() { this.done = !0; var rootRecord = this.tryEntries[0].completion; if ("throw" === rootRecord.type) throw rootRecord.arg; return this.rval; }, dispatchException: function dispatchException(exception) { if (this.done) throw exception; var context = this; function handle(loc, caught) { return record.type = "throw", record.arg = exception, context.next = loc, caught && (context.method = "next", context.arg = undefined), !!caught; } for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i], record = entry.completion; if ("root" === entry.tryLoc) return handle("end"); if (entry.tryLoc <= this.prev) { var hasCatch = hasOwn.call(entry, "catchLoc"), hasFinally = hasOwn.call(entry, "finallyLoc"); if (hasCatch && hasFinally) { if (this.prev < entry.catchLoc) return handle(entry.catchLoc, !0); if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc); } else if (hasCatch) { if (this.prev < entry.catchLoc) return handle(entry.catchLoc, !0); } else { if (!hasFinally) throw new Error("try statement without catch or finally"); if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc); } } } }, abrupt: function abrupt(type, arg) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.tryLoc <= this.prev && hasOwn.call(entry, "finallyLoc") && this.prev < entry.finallyLoc) { var finallyEntry = entry; break; } } finallyEntry && ("break" === type || "continue" === type) && finallyEntry.tryLoc <= arg && arg <= finallyEntry.finallyLoc && (finallyEntry = null); var record = finallyEntry ? finallyEntry.completion : {}; return record.type = type, record.arg = arg, finallyEntry ? (this.method = "next", this.next = finallyEntry.finallyLoc, ContinueSentinel) : this.complete(record); }, complete: function complete(record, afterLoc) { if ("throw" === record.type) throw record.arg; return "break" === record.type || "continue" === record.type ? this.next = record.arg : "return" === record.type ? (this.rval = this.arg = record.arg, this.method = "return", this.next = "end") : "normal" === record.type && afterLoc && (this.next = afterLoc), ContinueSentinel; }, finish: function finish(finallyLoc) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.finallyLoc === finallyLoc) return this.complete(entry.completion, entry.afterLoc), resetTryEntry(entry), ContinueSentinel; } }, "catch": function _catch(tryLoc) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.tryLoc === tryLoc) { var record = entry.completion; if ("throw" === record.type) { var thrown = record.arg; resetTryEntry(entry); } return thrown; } } throw new Error("illegal catch attempt"); }, delegateYield: function delegateYield(iterable, resultName, nextLoc) { return this.delegate = { iterator: values(iterable), resultName: resultName, nextLoc: nextLoc }, "next" === this.method && (this.arg = undefined), ContinueSentinel; } }, exports; }
-	var post = /*#__PURE__*/function () {
-	  var _ref = babelHelpers.asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee(action, data) {
-	    var response;
-	    return _regeneratorRuntime().wrap(function _callee$(_context) {
-	      while (1) switch (_context.prev = _context.next) {
-	        case 0:
-	          _context.next = 2;
-	          return main_core.ajax.runAction("bizproc.v2.Integration.Rag.".concat(action), {
-	            method: 'POST',
-	            json: data || {}
-	          });
-	        case 2:
-	          response = _context.sent;
-	          if (!(response.status === 'success')) {
-	            _context.next = 5;
-	            break;
-	          }
-	          return _context.abrupt("return", response.data);
-	        case 5:
-	          return _context.abrupt("return", null);
-	        case 6:
-	        case "end":
-	          return _context.stop();
-	      }
-	    }, _callee);
-	  }));
-	  return function post(_x, _x2) {
-	    return _ref.apply(this, arguments);
-	  };
-	}();
-	var KnowledgeBaseApi = /*#__PURE__*/function () {
-	  function KnowledgeBaseApi() {
-	    babelHelpers.classCallCheck(this, KnowledgeBaseApi);
-	  }
-	  babelHelpers.createClass(KnowledgeBaseApi, null, [{
-	    key: "create",
-	    value: function create(name, description, fileIds) {
-	      return post('KnowledgeBase.create', {
-	        name: name,
-	        description: description,
-	        fileIds: fileIds
-	      });
-	    }
-	  }, {
-	    key: "update",
-	    value: function update(uid, name, description, fileIds) {
-	      return post('KnowledgeBase.update', {
-	        uid: uid,
-	        name: name,
-	        description: description,
-	        fileIds: fileIds
-	      });
-	    }
-	  }, {
-	    key: "get",
-	    value: function get(uid) {
-	      return post('KnowledgeBase.get', {
-	        uid: uid
-	      });
-	    }
-	  }]);
-	  return KnowledgeBaseApi;
-	}();
+	const post = async (action, data) => {
+		const response = await main_core.ajax.runAction(`bizproc.v2.Integration.Rag.${action}`, {
+			method: 'POST',
+			json: data || {}
+		});
+		if (response.status === 'success') {
+			return response.data;
+		}
+		return null;
+	};
+
+	/**
+	 * Every action names the agent the base belongs to: a uid alone answers for nothing on the server,
+	 * the right to a base is the right to its agent.
+	 */
+	class KnowledgeBaseApi {
+		static create(templateId, name, description, fileIds) {
+			return post('KnowledgeBase.create', {
+				templateId,
+				name,
+				description,
+				fileIds
+			});
+		}
+		static update(uid, templateId, name, description, fileIds) {
+			return post('KnowledgeBase.update', {
+				uid,
+				templateId,
+				name,
+				description,
+				fileIds
+			});
+		}
+		static get(uid, templateId) {
+			return post('KnowledgeBase.get', {
+				uid,
+				templateId
+			});
+		}
+		static createFromNote(collectionId, templateId) {
+			return post('KnowledgeBase.createFromNote', {
+				collectionId,
+				templateId
+			});
+		}
+	}
 
 	function deepEqual(a, b) {
-	  if (a === b) {
-	    return true;
-	  }
+		if (a === b) {
+			return true;
+		}
 
-	  // eslint-disable-next-line @bitrix24/bitrix24-rules/no-typeof
-	  if (babelHelpers["typeof"](a) !== babelHelpers["typeof"](b)) {
-	    return false;
-	  }
+		// eslint-disable-next-line @bitrix24/bitrix24-rules/no-typeof
+		if (typeof a !== typeof b) {
+			return false;
+		}
 
-	  // eslint-disable-next-line @bitrix24/bitrix24-rules/no-typeof
-	  if (babelHelpers["typeof"](a) !== 'object' || a === null || b === null) {
-	    return false;
-	  }
-	  var keysA = Object.keys(a);
-	  var keysB = Object.keys(b);
-	  if (keysA.length !== keysB.length) {
-	    return false;
-	  }
-	  for (var _i = 0, _keysA = keysA; _i < _keysA.length; _i++) {
-	    var key = _keysA[_i];
-	    if (!deepEqual(a[key], b[key])) {
-	      return false;
-	    }
-	  }
-	  return true;
+		// eslint-disable-next-line @bitrix24/bitrix24-rules/no-typeof
+		if (typeof a !== 'object' || a === null || b === null) {
+			return false;
+		}
+		const keysA = Object.keys(a);
+		const keysB = Object.keys(b);
+		if (keysA.length !== keysB.length) {
+			return false;
+		}
+		for (const key of keysA) {
+			if (!deepEqual(a[key], b[key])) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	// @vue/component
-	var RagFileUploader = {
-	  name: 'RagFileUploader',
-	  components: {
-	    TileWidgetComponent: ui_uploader_tileWidget.TileWidgetComponent
-	  },
-	  props: {
-	    knowledgeBaseUid: {
-	      type: String,
-	      "default": ''
-	    },
-	    fileIds: {
-	      type: Array,
-	      "default": function _default() {
-	        return [];
-	      }
-	    },
-	    readonly: {
-	      type: Boolean,
-	      "default": false
-	    },
-	    fileIdsReplaces: {
-	      type: [Object, null],
-	      "default": null
-	    }
-	  },
-	  emits: ['filesChanged'],
-	  computed: {
-	    uploaderOptions: function uploaderOptions() {
-	      var _this = this,
-	        _events;
-	      var settings = main_core.Extension.getSettings('bizproc.rag-selector');
-	      return {
-	        controller: 'bizproc.fileUploader.KnowledgeBaseUploaderController',
-	        controllerOptions: {
-	          knowledgeBaseUid: this.knowledgeBaseUid
-	        },
-	        files: this.fileIds,
-	        multiple: true,
-	        maxFileCount: settings.get('maxFilesCount', 0),
-	        maxFileSize: settings.get('maxFileSize', 0),
-	        autoUpload: true,
-	        hiddenFieldsContainer: this.$refs.ragUploaderHiddenFields,
-	        acceptedFileTypes: settings.get('acceptedFileTypes', []),
-	        events: (_events = {}, babelHelpers.defineProperty(_events, ui_uploader_core.UploaderEvent.FILE_COMPLETE, function () {
-	          _this.emitFilesChanged();
-	        }), babelHelpers.defineProperty(_events, ui_uploader_core.UploaderEvent.FILE_REMOVE, function () {
-	          _this.emitFilesChanged();
-	        }), _events)
-	      };
-	    },
-	    widgetOptions: function widgetOptions() {
-	      return {
-	        readonly: this.readonly,
-	        hideDropArea: this.readonly
-	      };
-	    }
-	  },
-	  watch: {
-	    fileIdsReplaces: function fileIdsReplaces(newValue) {
-	      var _this$$refs, _this$$refs$tileWidge;
-	      if (!main_core.Type.isObject(newValue)) {
-	        return;
-	      }
-	      var uploader = (_this$$refs = this.$refs) === null || _this$$refs === void 0 ? void 0 : (_this$$refs$tileWidge = _this$$refs.tileWidget) === null || _this$$refs$tileWidge === void 0 ? void 0 : _this$$refs$tileWidge.uploader;
-	      if (!uploader) {
-	        return;
-	      }
-	      var _loop = function _loop() {
-	        var _Object$entries$_i = babelHelpers.slicedToArray(_Object$entries[_i], 2),
-	          tempFileId = _Object$entries$_i[0],
-	          persistentFileId = _Object$entries$_i[1];
-	        uploader.getFiles().forEach(function (file) {
-	          if (file.getServerFileId() === tempFileId) {
-	            file.setServerFileId(persistentFileId);
-	          }
-	        });
-	      };
-	      for (var _i = 0, _Object$entries = Object.entries(newValue); _i < _Object$entries.length; _i++) {
-	        _loop();
-	      }
-	    }
-	  },
-	  methods: {
-	    emitFilesChanged: function emitFilesChanged() {
-	      var _this$$refs2, _this$$refs2$tileWidg;
-	      var uploader = (_this$$refs2 = this.$refs) === null || _this$$refs2 === void 0 ? void 0 : (_this$$refs2$tileWidg = _this$$refs2.tileWidget) === null || _this$$refs2$tileWidg === void 0 ? void 0 : _this$$refs2$tileWidg.uploader;
-	      if (!uploader) {
-	        return;
-	      }
-	      var fileIds = uploader.getFiles().map(function (value) {
-	        return value.getServerFileId();
-	      });
-	      this.$emit('filesChanged', fileIds);
-	    }
-	  },
-	  template: "\n\t\t<div ref=\"ragUploaderHiddenFields\"></div>\n\t\t<TileWidgetComponent :uploaderOptions=\"uploaderOptions\" :widgetOptions=\"widgetOptions\" ref=\"tileWidget\"/>\n\t"
+	const RagFileUploader = {
+		name: 'RagFileUploader',
+		components: {
+			TileWidgetComponent: ui_uploader_tileWidget.TileWidgetComponent
+		},
+		inject: ['templateId'],
+		props: {
+			knowledgeBaseUid: {
+				type: String,
+				default: ''
+			},
+			fileIds: {
+				type: Array,
+				default: () => []
+			},
+			readonly: {
+				type: Boolean,
+				default: false
+			},
+			fileIdsReplaces: {
+				type: [Object, null],
+				default: null
+			}
+		},
+		emits: ['filesChanged'],
+		computed: {
+			uploaderOptions() {
+				const settings = main_core.Extension.getSettings('bizproc.rag-selector');
+				return {
+					controller: 'bizproc.fileUploader.KnowledgeBaseUploaderController',
+					// The option set is the salt of the signature of an upload token, so the save of the base asks
+					// the server for the uploaded files with this very pair.
+					controllerOptions: {
+						knowledgeBaseUid: this.knowledgeBaseUid,
+						templateId: this.templateId
+					},
+					files: this.fileIds,
+					multiple: true,
+					maxFileCount: settings.get('maxFilesCount', 0),
+					maxFileSize: settings.get('maxFileSize', 0),
+					autoUpload: true,
+					hiddenFieldsContainer: this.$refs.ragUploaderHiddenFields,
+					acceptedFileTypes: settings.get('acceptedFileTypes', []),
+					events: {
+						[ui_uploader_core.UploaderEvent.FILE_COMPLETE]: () => {
+							this.emitFilesChanged();
+						},
+						[ui_uploader_core.UploaderEvent.FILE_REMOVE]: () => {
+							this.emitFilesChanged();
+						}
+					}
+				};
+			},
+			widgetOptions() {
+				return {
+					readonly: this.readonly,
+					hideDropArea: this.readonly
+				};
+			}
+		},
+		watch: {
+			fileIdsReplaces(newValue) {
+				if (!main_core.Type.isObject(newValue)) {
+					return;
+				}
+				const uploader = this.$refs?.tileWidget?.uploader;
+				if (!uploader) {
+					return;
+				}
+				for (const [tempFileId, persistentFileId] of Object.entries(newValue)) {
+					uploader.getFiles().forEach(file => {
+						if (file.getServerFileId() === tempFileId) {
+							file.setServerFileId(persistentFileId);
+						}
+					});
+				}
+			}
+		},
+		methods: {
+			emitFilesChanged() {
+				const uploader = this.$refs?.tileWidget?.uploader;
+				if (!uploader) {
+					return;
+				}
+				const fileIds = uploader.getFiles().map(value => value.getServerFileId());
+				this.$emit('filesChanged', fileIds);
+			}
+		},
+		template: `
+		<div ref="ragUploaderHiddenFields"></div>
+		<TileWidgetComponent :uploaderOptions="uploaderOptions" :widgetOptions="widgetOptions" ref="tileWidget"/>
+	`
 	};
 
-	var MAX_DESCRIPTION_LENGTH = 500;
+	const MAX_DESCRIPTION_LENGTH = 500;
+	const collectionSelectors = new WeakMap();
+	const collectionSelectorLoads = new WeakSet();
+	const collectionSelectorFailures = new WeakSet();
 	// @vue/component
-	var KnowledgeBaseComponent = {
-	  name: 'KnowledgeBaseComponent',
-	  components: {
-	    RagFileUploader: RagFileUploader,
-	    BIcon: ui_iconSet_api_vue.BIcon
-	  },
-	  props: {
-	    /** @type KnowledgeBase */
-	    base: {
-	      type: Object,
-	      required: true
-	    },
-	    saving: {
-	      type: Boolean,
-	      "default": false
-	    },
-	    error: {
-	      type: String,
-	      "default": ''
-	    }
-	  },
-	  emits: ['updated', 'remove'],
-	  data: function data() {
-	    return {
-	      isEditing: false
-	    };
-	  },
-	  computed: {
-	    OutlineIcons: function OutlineIcons() {
-	      return ui_iconSet_api_core.Outline;
-	    },
-	    getCounterValue: function getCounterValue() {
-	      var length = (this.base.description || '').length;
-	      return "".concat(length, "/").concat(MAX_DESCRIPTION_LENGTH);
-	    }
-	  },
-	  created: function created() {
-	    if (!this.base.uid) {
-	      this.isEditing = true;
-	    }
-	  },
-	  methods: {
-	    onNameInput: function onNameInput(event) {
-	      this.emitUpdate('name', event.target.value);
-	    },
-	    onDescriptionInput: function onDescriptionInput(event) {
-	      var currentValue = event.target.value;
-	      if (currentValue.length > MAX_DESCRIPTION_LENGTH) {
-	        currentValue = currentValue.slice(0, MAX_DESCRIPTION_LENGTH);
-	        event.target.value = currentValue;
-	      }
-	      this.emitUpdate('description', currentValue);
-	    },
-	    onFilesChanged: function onFilesChanged(fileIds) {
-	      this.emitUpdate('fileIds', fileIds);
-	    },
-	    emitUpdate: function emitUpdate(name, value) {
-	      this.$emit('updated', {
-	        name: name,
-	        value: value
-	      });
-	    },
-	    switchToEditMode: function switchToEditMode() {
-	      if (!this.saving) {
-	        this.isEditing = true;
-	      }
-	    },
-	    showConfirmPopup: function showConfirmPopup() {
-	      var _this = this;
-	      var popup = new ui_dialogs_messagebox.MessageBox({
-	        message: this.$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_DELETE_CONFIRM'),
-	        modal: true,
-	        buttons: BX.UI.Dialogs.MessageBoxButtons.OK_CANCEL,
-	        onOk: function onOk(messageBox) {
-	          _this.$emit('remove');
-	          messageBox.close();
-	        },
-	        okCaption: this.$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_DELETE_OK'),
-	        onCancel: function onCancel(messageBox) {
-	          messageBox.close();
-	        },
-	        useAirDesign: true,
-	        maxWidth: 300
-	      });
-	      popup.show();
-	    }
-	  },
-	  template: "\n\t\t<div class=\"bizproc-rag-selector__base\" :class=\"{'--view': !isEditing}\">\n\t\t\t<BIcon\n\t\t\t\t:name=\"OutlineIcons.CROSS_L\"\n\t\t\t\t:size=\"20\"\n\t\t\t\tcolor=\"#a8adb4\"\n\t\t\t\t@click=\"showConfirmPopup\"\n\t\t\t\tdata-test-id=\"bizproc-rag-selector__knowledge-delete-btn\"\n\t\t\t\tclass=\"bizproc-rag-selector__base-remove-icon\"\n\t\t\t/>\n\t\t\t<BIcon\n\t\t\t\tv-if=\"!isEditing\"\n\t\t\t\t:name=\"OutlineIcons.EDIT_L\"\n\t\t\t\t:size=\"20\"\n\t\t\t\t@click=\"switchToEditMode\"\n\t\t\t\tcolor=\"#a8adb4\"\n\t\t\t\tdata-test-id=\"bizproc-rag-selector__knowledge-edit-btn\"\n\t\t\t\tclass=\"bizproc-rag-selector__base-edit-icon\"\n\t\t\t/>\n\t\t\t<template v-if=\"isEditing\">\n\t\t\t\t<div v-if=\"error\" class=\"bizproc-rag-selector__base-error\">\n\t\t\t\t\t<span class=\"ui-alert-message\">{{ error }}</span>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"ui-form-row\">\n\t\t\t\t\t<div class=\"ui-form-label --required\">\n\t\t\t\t\t\t<div class=\"ui-ctl-label-text bizproc-setup-template__label-text\">\n\t\t\t\t\t\t\t{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_NAME_LABEL') }}\n\t\t\t\t\t\t</div>\n\t\t\t\t\t</div>\n\t\t\t\t\t<div class=\"ui-form-content\">\n\t\t\t\t\t\t<div class=\"ui-ctl ui-ctl-w100\">\n\t\t\t\t\t\t\t<input \n\t\t\t\t\t\t\t\ttype=\"text\" \n\t\t\t\t\t\t\t\tclass=\"ui-ctl-element\"\n\t\t\t\t\t\t\t\t:value=\"base.name\"\n\t\t\t\t\t\t\t\t:disabled=\"saving\"\n\t\t\t\t\t\t\t\t:placeholder=\"$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_NAME_PLACEHOLDER')\"\n\t\t\t\t\t\t\t\t@input=\"onNameInput\"\n\t\t\t\t\t\t\t\tdata-test-id=\"bizproc-rag-selector__name-field\"\n\t\t\t\t\t\t\t/>\n\t\t\t\t\t\t</div>\n\t\t\t\t\t</div>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"ui-form-row\">\n\t\t\t\t\t<div class=\"ui-form-label --required\">\n\t\t\t\t\t\t<div class=\"ui-ctl-label-text\">\n\t\t\t\t\t\t\t{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_DESCRIPTION_LABEL') }}\n\t\t\t\t\t\t</div>\n\t\t\t\t\t</div>\n\t\t\t\t\t<div class=\"ui-form-content\">\n\t\t\t\t\t\t<div class=\"bizproc-setup-template__textarea-wrapper\">\n\t\t\t\t\t\t\t<div class=\"ui-ctl ui-ctl-textarea ui-ctl-w100\">\n\t\t\t\t\t\t\t\t<textarea\n\t\t\t\t\t\t\t\t\tclass=\"ui-ctl-element\"\n\t\t\t\t\t\t\t\t\t:value=\"base.description\"\n\t\t\t\t\t\t\t\t\t:disabled=\"saving\"\n\t\t\t\t\t\t\t\t\t:placeholder=\"$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_DESCRIPTION_PLACEHOLDER')\"\n\t\t\t\t\t\t\t\t\t@input=\"onDescriptionInput\"\n\t\t\t\t\t\t\t\t\tdata-test-id=\"bizproc-rag-selector__description-field\"\n\t\t\t\t\t\t\t\t></textarea>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t<div class=\"bizproc-rag-selector__char-counter\">\n\t\t\t\t\t\t\t\t{{ getCounterValue }}\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t</div>\n\t\t\t\t\t</div>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"ui-form-row --uploader\">\n\t\t\t\t\t<div class=\"ui-form-label --required\">\n\t\t\t\t\t\t<div class=\"ui-ctl-label-text\">\n\t\t\t\t\t\t\t{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_FILE_LABEL') }}\n\t\t\t\t\t\t</div>\n\t\t\t\t\t</div>\n\t\t\t\t\t<div class=\"bizproc-rag-selector__base-text\">\n\t\t\t\t\t\t{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_FILE_DESC') }}\n\t\t\t\t\t</div>\n\t\t\t\t\t<RagFileUploader\n\t\t\t\t\t\t:key=\"base.uid\"\n\t\t\t\t\t\t:readonly=\"saving\"\n\t\t\t\t\t\t:knowledgeBaseUid=\"base.uid\"\n\t\t\t\t\t\t:fileIds=\"base.fileIds\"\n\t\t\t\t\t\t:fileIdsReplaces=\"base.fileIdsReplaces\"\n\t\t\t\t\t\t@filesChanged=\"onFilesChanged\"\n\t\t\t\t\t/>\n\t\t\t\t</div>\n\t\t\t</template>\n\t\t\t<template v-else>\n\t\t\t\t<div v-if=\"error\" class=\"bizproc-rag-selector__base-error\">\n\t\t\t\t\t<span class=\"ui-alert-message\">{{ error }}</span>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"ui-ctl-label-text\">\n\t\t\t\t\t{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_NAME_VIEW') }}\n\t\t\t\t</div>\n\t\t\t\t<span class=\"bizproc-rag-selector__base-view-title\" @click=\"switchToEditMode\">{{ base.name }}</span>\n\t\t\t\t<div class=\"bizproc-rag-selector__base-view-desc\">{{ base.description }}</div>\n\t\t\t</template>\n\t\t</div>\n\t"
+	const KnowledgeBaseComponent = {
+		name: 'KnowledgeBaseComponent',
+		components: {
+			RagFileUploader,
+			BIcon: ui_iconSet_api_vue.BIcon,
+			RadioButton: ui_system_radiobutton.Vue.RadioButton
+		},
+		props: {
+			/** @type KnowledgeBase */
+			base: {
+				type: Object,
+				required: true
+			},
+			saving: {
+				type: Boolean,
+				default: false
+			},
+			error: {
+				type: String,
+				default: ''
+			},
+			isNoteAvailable: {
+				type: Boolean,
+				default: false
+			},
+			sourceGroup: {
+				type: String,
+				default: 'rag-source'
+			}
+		},
+		emits: ['updated', 'remove', 'sourceChanged'],
+		data() {
+			return {
+				isEditing: false
+			};
+		},
+		computed: {
+			OutlineIcons: () => ui_iconSet_api_core.Outline,
+			isAvailable() {
+				return this.base.isAvailable !== false;
+			},
+			getCounterValue() {
+				const length = (this.base.description || '').length;
+				return `${length}/${MAX_DESCRIPTION_LENGTH}`;
+			}
+		},
+		created() {
+			if (!this.base.uid) {
+				this.isEditing = true;
+			}
+		},
+		mounted() {
+			this.ensureCollectionSelector();
+		},
+		updated() {
+			this.ensureCollectionSelector();
+		},
+		beforeUnmount() {
+			this.destroyCollectionSelector();
+		},
+		methods: {
+			onNameInput(event) {
+				this.emitUpdate('name', event.target.value);
+			},
+			onDescriptionInput(event) {
+				const target = event.target;
+				let currentValue = target.value;
+				if (currentValue.length > MAX_DESCRIPTION_LENGTH) {
+					currentValue = currentValue.slice(0, MAX_DESCRIPTION_LENGTH);
+					target.value = currentValue;
+				}
+				this.emitUpdate('description', currentValue);
+			},
+			onFilesChanged(fileIds) {
+				this.emitUpdate('fileIds', fileIds);
+			},
+			onSourceChanged(sourceType) {
+				const currentSourceType = this.base.sourceType === 'note' ? 'note' : 'files';
+				if (this.saving || currentSourceType === sourceType) {
+					return;
+				}
+				if (sourceType !== 'note') {
+					this.destroyCollectionSelector();
+				}
+				this.$emit('sourceChanged', sourceType);
+			},
+			async ensureCollectionSelector() {
+				if (this.base.sourceType !== 'note' || !this.$refs.collectionSelector || collectionSelectors.has(this) || collectionSelectorLoads.has(this) || collectionSelectorFailures.has(this)) {
+					return;
+				}
+				collectionSelectorLoads.add(this);
+				try {
+					const [entitySelectorExtension, themeExtension] = await Promise.all([main_core.Runtime.loadExtension('ui.entity-selector'), main_core.Runtime.loadExtension('note.ui.theme-context')]);
+					if (this.base.sourceType !== 'note' || !this.$refs.collectionSelector || collectionSelectors.has(this)) {
+						return;
+					}
+					const {
+						TagSelector
+					} = entitySelectorExtension;
+					const {
+						NoteThemeContext
+					} = themeExtension;
+					const collection = this.base.collection;
+					let selector = null;
+					const onSelectionChange = () => {
+						const [tag] = selector.getTags();
+						const id = Number(tag?.getId());
+						this.emitUpdate('collection', Number.isInteger(id) && id > 0 ? {
+							id,
+							title: tag.getTitle()
+						} : null);
+					};
+					const node = this.$refs.collectionSelector;
+					const isMobile = main_core.Dom.hasClass(document.documentElement, 'note-mobile');
+					selector = new TagSelector({
+						multiple: false,
+						items: collection?.id ? [{
+							id: Number(collection.id),
+							entityId: 'note-collection',
+							title: collection.title,
+							animate: false
+						}] : [],
+						dialogOptions: {
+							width: node.offsetWidth || 432,
+							height: isMobile ? 280 : 340,
+							popupOptions: {
+								className: `${NoteThemeContext.getDesignSystemContext()} note-collection-picker-dropdown`
+							},
+							entities: [{
+								id: 'note-collection',
+								dynamicLoad: true,
+								dynamicSearch: true,
+								options: {
+									accessLevel: 'view'
+								}
+							}],
+							recentTabOptions: {
+								stubOptions: {
+									title: main_core.Loc.getMessage('UI_SELECTOR_SEARCH_STUB_TITLE') || ''
+								}
+							}
+						},
+						events: {
+							onAfterTagAdd: onSelectionChange,
+							onAfterTagRemove: onSelectionChange,
+							onAfterTagsClear: onSelectionChange
+						}
+					});
+					NoteThemeContext.applyToTagSelectorOnce(selector);
+					const unsubscribeTheme = NoteThemeContext.subscribe(({
+						data
+					}) => {
+						const outer = selector.getOuterContainer();
+						if (!outer) {
+							return;
+						}
+						main_core.Dom.removeClass(outer, NoteThemeContext.resolveDesignSystemContext('light'));
+						main_core.Dom.removeClass(outer, NoteThemeContext.resolveDesignSystemContext('dark'));
+						main_core.Dom.addClass(outer, NoteThemeContext.resolveDesignSystemContext(data?.theme));
+					});
+					selector.renderTo(node);
+					NoteThemeContext.themeEntitySelector(selector.getDialog());
+					collectionSelectors.set(this, {
+						destroy: () => {
+							unsubscribeTheme();
+							selector.getDialog()?.destroy?.();
+							selector.getOuterContainer()?.remove();
+						}
+					});
+				} catch {
+					collectionSelectorFailures.add(this);
+					this.emitUpdate('pickerError', main_core.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_NOTE_PICKER_ERROR'));
+				} finally {
+					collectionSelectorLoads.delete(this);
+				}
+			},
+			destroyCollectionSelector() {
+				const selector = collectionSelectors.get(this);
+				selector?.destroy();
+				collectionSelectors.delete(this);
+				collectionSelectorFailures.delete(this);
+			},
+			emitUpdate(name, value) {
+				this.$emit('updated', {
+					name,
+					value
+				});
+			},
+			switchToEditMode() {
+				if (!this.saving && this.isAvailable) {
+					this.isEditing = true;
+				}
+			},
+			showConfirmPopup() {
+				const popup = new ui_dialogs_messagebox.MessageBox({
+					message: this.$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_DELETE_CONFIRM'),
+					modal: true,
+					buttons: BX.UI.Dialogs.MessageBoxButtons.OK_CANCEL,
+					onOk: messageBox => {
+						this.$emit('remove');
+						messageBox.close();
+					},
+					okCaption: this.$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_DELETE_OK'),
+					onCancel: messageBox => {
+						messageBox.close();
+					},
+					useAirDesign: true,
+					maxWidth: 300
+				});
+				popup.show();
+			}
+		},
+		template: `
+		<div class="bizproc-rag-selector__base" :class="{'--view': !isEditing, '--note': base.sourceType === 'note'}">
+			<BIcon
+				:name="OutlineIcons.CROSS_L"
+				:size="20"
+				color="#a8adb4"
+				@click="showConfirmPopup"
+				data-testid="bizproc-rag-selector-knowledge-delete-btn"
+				class="bizproc-rag-selector__base-remove-icon"
+			/>
+			<BIcon
+				v-if="isAvailable && !isEditing"
+				:name="OutlineIcons.EDIT_L"
+				:size="20"
+				@click="switchToEditMode"
+				color="#a8adb4"
+				data-testid="bizproc-rag-selector-knowledge-edit-btn"
+				class="bizproc-rag-selector__base-edit-icon"
+			/>
+			<div v-if="!isAvailable" class="ui-alert ui-alert-warning" data-testid="bizproc-rag-selector-base-unavailable">
+				<span class="ui-alert-message">{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_UNAVAILABLE') }}</span>
+			</div>
+			<div v-if="error" class="bizproc-rag-selector__base-error">
+				<span class="ui-alert-message">{{ error }}</span>
+			</div>
+			<div v-if="isEditing && isNoteAvailable" class="ui-form-row" data-testid="bizproc-rag-selector-source">
+				<div class="ui-form-label">
+					<div class="ui-ctl-label-text">
+						{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_SOURCE_LABEL') }}
+					</div>
+				</div>
+				<div class="bizproc-rag-selector__source-options" role="radiogroup">
+					<div class="bizproc-rag-selector__source-option" data-testid="bizproc-rag-selector-source-files">
+						<RadioButton
+							:group="sourceGroup"
+							:modelValue="base.sourceType !== 'note'"
+							:disabled="saving"
+							@update:modelValue="onSourceChanged('files')"
+						/>
+						<span @click="onSourceChanged('files')">
+							{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_SOURCE_FILES') }}
+						</span>
+					</div>
+					<div class="bizproc-rag-selector__source-option" data-testid="bizproc-rag-selector-source-note">
+						<RadioButton
+							:group="sourceGroup"
+							:modelValue="base.sourceType === 'note'"
+							:disabled="saving"
+							@update:modelValue="onSourceChanged('note')"
+						/>
+						<span @click="onSourceChanged('note')">
+							{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_SOURCE_NOTE') }}
+						</span>
+					</div>
+				</div>
+			</div>
+			<template v-if="base.sourceType === 'note'">
+				<div class="ui-form-row" data-testid="bizproc-rag-selector-collection-row">
+					<div class="ui-form-label --required">
+						<div class="ui-ctl-label-text">
+							{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_NOTE_COLLECTION_LABEL') }}
+						</div>
+					</div>
+					<div class="bizproc-rag-selector__collection-picker" :class="{'--disabled': !isEditing || saving}">
+						<span v-if="!isEditing" class="bizproc-rag-selector__base-view-title" data-testid="bizproc-rag-selector-collection-view">
+							{{ base.collection?.title || base.name }}
+						</span>
+						<div v-else
+							ref="collectionSelector"
+							data-testid="bizproc-rag-selector-collection-picker"
+						></div>
+					</div>
+				</div>
+			</template>
+			<template v-else-if="isEditing">
+				<div class="ui-form-row">
+					<div class="ui-form-label --required">
+						<div class="ui-ctl-label-text bizproc-setup-template__label-text">
+							{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_NAME_LABEL') }}
+						</div>
+					</div>
+					<div class="ui-form-content">
+						<div class="ui-ctl ui-ctl-w100">
+							<input 
+								type="text" 
+								class="ui-ctl-element"
+								:value="base.name"
+								:disabled="saving"
+								:placeholder="$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_NAME_PLACEHOLDER')"
+								@input="onNameInput"
+								data-testid="bizproc-rag-selector-name-field"
+							/>
+						</div>
+					</div>
+				</div>
+				<div class="ui-form-row">
+					<div class="ui-form-label --required">
+						<div class="ui-ctl-label-text">
+							{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_DESCRIPTION_LABEL') }}
+						</div>
+					</div>
+					<div class="ui-form-content">
+						<div class="bizproc-setup-template__textarea-wrapper">
+							<div class="ui-ctl ui-ctl-textarea ui-ctl-w100">
+								<textarea
+									class="ui-ctl-element"
+									:value="base.description"
+									:disabled="saving"
+									:placeholder="$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_DESCRIPTION_PLACEHOLDER')"
+									@input="onDescriptionInput"
+									data-testid="bizproc-rag-selector-description-field"
+								></textarea>
+							</div>
+							<div class="bizproc-rag-selector__char-counter">
+								{{ getCounterValue }}
+							</div>
+						</div>
+					</div>
+				</div>
+				<div class="ui-form-row --uploader">
+					<div class="ui-form-label --required">
+						<div class="ui-ctl-label-text">
+							{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_FILE_LABEL') }}
+						</div>
+					</div>
+					<div class="bizproc-rag-selector__base-text">
+						{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_FILE_DESC') }}
+					</div>
+					<RagFileUploader
+						:key="base.uid"
+						:readonly="saving"
+						:knowledgeBaseUid="base.uid"
+						:fileIds="base.fileIds"
+						:fileIdsReplaces="base.fileIdsReplaces"
+						@filesChanged="onFilesChanged"
+						data-testid="bizproc-rag-selector-file-uploader"
+					/>
+				</div>
+			</template>
+			<template v-else>
+				<div class="ui-ctl-label-text">
+					{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_BASE_NAME_VIEW') }}
+				</div>
+				<span class="bizproc-rag-selector__base-view-title" @click="switchToEditMode">{{ base.name }}</span>
+				<div class="bizproc-rag-selector__base-view-desc">{{ base.description }}</div>
+			</template>
+		</div>
+	`
 	};
 
-	function ownKeys(object, enumerableOnly) { var keys = Object.keys(object); if (Object.getOwnPropertySymbols) { var symbols = Object.getOwnPropertySymbols(object); enumerableOnly && (symbols = symbols.filter(function (sym) { return Object.getOwnPropertyDescriptor(object, sym).enumerable; })), keys.push.apply(keys, symbols); } return keys; }
-	function _objectSpread(target) { for (var i = 1; i < arguments.length; i++) { var source = null != arguments[i] ? arguments[i] : {}; i % 2 ? ownKeys(Object(source), !0).forEach(function (key) { babelHelpers.defineProperty(target, key, source[key]); }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(target, Object.getOwnPropertyDescriptors(source)) : ownKeys(Object(source)).forEach(function (key) { Object.defineProperty(target, key, Object.getOwnPropertyDescriptor(source, key)); }); } return target; }
-	function _regeneratorRuntime$1() { /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/facebook/regenerator/blob/main/LICENSE */ _regeneratorRuntime$1 = function _regeneratorRuntime() { return exports; }; var exports = {}, Op = Object.prototype, hasOwn = Op.hasOwnProperty, defineProperty = Object.defineProperty || function (obj, key, desc) { obj[key] = desc.value; }, $Symbol = "function" == typeof Symbol ? Symbol : {}, iteratorSymbol = $Symbol.iterator || "@@iterator", asyncIteratorSymbol = $Symbol.asyncIterator || "@@asyncIterator", toStringTagSymbol = $Symbol.toStringTag || "@@toStringTag"; function define(obj, key, value) { return Object.defineProperty(obj, key, { value: value, enumerable: !0, configurable: !0, writable: !0 }), obj[key]; } try { define({}, ""); } catch (err) { define = function define(obj, key, value) { return obj[key] = value; }; } function wrap(innerFn, outerFn, self, tryLocsList) { var protoGenerator = outerFn && outerFn.prototype instanceof Generator ? outerFn : Generator, generator = Object.create(protoGenerator.prototype), context = new Context(tryLocsList || []); return defineProperty(generator, "_invoke", { value: makeInvokeMethod(innerFn, self, context) }), generator; } function tryCatch(fn, obj, arg) { try { return { type: "normal", arg: fn.call(obj, arg) }; } catch (err) { return { type: "throw", arg: err }; } } exports.wrap = wrap; var ContinueSentinel = {}; function Generator() {} function GeneratorFunction() {} function GeneratorFunctionPrototype() {} var IteratorPrototype = {}; define(IteratorPrototype, iteratorSymbol, function () { return this; }); var getProto = Object.getPrototypeOf, NativeIteratorPrototype = getProto && getProto(getProto(values([]))); NativeIteratorPrototype && NativeIteratorPrototype !== Op && hasOwn.call(NativeIteratorPrototype, iteratorSymbol) && (IteratorPrototype = NativeIteratorPrototype); var Gp = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(IteratorPrototype); function defineIteratorMethods(prototype) { ["next", "throw", "return"].forEach(function (method) { define(prototype, method, function (arg) { return this._invoke(method, arg); }); }); } function AsyncIterator(generator, PromiseImpl) { function invoke(method, arg, resolve, reject) { var record = tryCatch(generator[method], generator, arg); if ("throw" !== record.type) { var result = record.arg, value = result.value; return value && "object" == babelHelpers["typeof"](value) && hasOwn.call(value, "__await") ? PromiseImpl.resolve(value.__await).then(function (value) { invoke("next", value, resolve, reject); }, function (err) { invoke("throw", err, resolve, reject); }) : PromiseImpl.resolve(value).then(function (unwrapped) { result.value = unwrapped, resolve(result); }, function (error) { return invoke("throw", error, resolve, reject); }); } reject(record.arg); } var previousPromise; defineProperty(this, "_invoke", { value: function value(method, arg) { function callInvokeWithMethodAndArg() { return new PromiseImpl(function (resolve, reject) { invoke(method, arg, resolve, reject); }); } return previousPromise = previousPromise ? previousPromise.then(callInvokeWithMethodAndArg, callInvokeWithMethodAndArg) : callInvokeWithMethodAndArg(); } }); } function makeInvokeMethod(innerFn, self, context) { var state = "suspendedStart"; return function (method, arg) { if ("executing" === state) throw new Error("Generator is already running"); if ("completed" === state) { if ("throw" === method) throw arg; return doneResult(); } for (context.method = method, context.arg = arg;;) { var delegate = context.delegate; if (delegate) { var delegateResult = maybeInvokeDelegate(delegate, context); if (delegateResult) { if (delegateResult === ContinueSentinel) continue; return delegateResult; } } if ("next" === context.method) context.sent = context._sent = context.arg;else if ("throw" === context.method) { if ("suspendedStart" === state) throw state = "completed", context.arg; context.dispatchException(context.arg); } else "return" === context.method && context.abrupt("return", context.arg); state = "executing"; var record = tryCatch(innerFn, self, context); if ("normal" === record.type) { if (state = context.done ? "completed" : "suspendedYield", record.arg === ContinueSentinel) continue; return { value: record.arg, done: context.done }; } "throw" === record.type && (state = "completed", context.method = "throw", context.arg = record.arg); } }; } function maybeInvokeDelegate(delegate, context) { var methodName = context.method, method = delegate.iterator[methodName]; if (undefined === method) return context.delegate = null, "throw" === methodName && delegate.iterator["return"] && (context.method = "return", context.arg = undefined, maybeInvokeDelegate(delegate, context), "throw" === context.method) || "return" !== methodName && (context.method = "throw", context.arg = new TypeError("The iterator does not provide a '" + methodName + "' method")), ContinueSentinel; var record = tryCatch(method, delegate.iterator, context.arg); if ("throw" === record.type) return context.method = "throw", context.arg = record.arg, context.delegate = null, ContinueSentinel; var info = record.arg; return info ? info.done ? (context[delegate.resultName] = info.value, context.next = delegate.nextLoc, "return" !== context.method && (context.method = "next", context.arg = undefined), context.delegate = null, ContinueSentinel) : info : (context.method = "throw", context.arg = new TypeError("iterator result is not an object"), context.delegate = null, ContinueSentinel); } function pushTryEntry(locs) { var entry = { tryLoc: locs[0] }; 1 in locs && (entry.catchLoc = locs[1]), 2 in locs && (entry.finallyLoc = locs[2], entry.afterLoc = locs[3]), this.tryEntries.push(entry); } function resetTryEntry(entry) { var record = entry.completion || {}; record.type = "normal", delete record.arg, entry.completion = record; } function Context(tryLocsList) { this.tryEntries = [{ tryLoc: "root" }], tryLocsList.forEach(pushTryEntry, this), this.reset(!0); } function values(iterable) { if (iterable) { var iteratorMethod = iterable[iteratorSymbol]; if (iteratorMethod) return iteratorMethod.call(iterable); if ("function" == typeof iterable.next) return iterable; if (!isNaN(iterable.length)) { var i = -1, next = function next() { for (; ++i < iterable.length;) if (hasOwn.call(iterable, i)) return next.value = iterable[i], next.done = !1, next; return next.value = undefined, next.done = !0, next; }; return next.next = next; } } return { next: doneResult }; } function doneResult() { return { value: undefined, done: !0 }; } return GeneratorFunction.prototype = GeneratorFunctionPrototype, defineProperty(Gp, "constructor", { value: GeneratorFunctionPrototype, configurable: !0 }), defineProperty(GeneratorFunctionPrototype, "constructor", { value: GeneratorFunction, configurable: !0 }), GeneratorFunction.displayName = define(GeneratorFunctionPrototype, toStringTagSymbol, "GeneratorFunction"), exports.isGeneratorFunction = function (genFun) { var ctor = "function" == typeof genFun && genFun.constructor; return !!ctor && (ctor === GeneratorFunction || "GeneratorFunction" === (ctor.displayName || ctor.name)); }, exports.mark = function (genFun) { return Object.setPrototypeOf ? Object.setPrototypeOf(genFun, GeneratorFunctionPrototype) : (genFun.__proto__ = GeneratorFunctionPrototype, define(genFun, toStringTagSymbol, "GeneratorFunction")), genFun.prototype = Object.create(Gp), genFun; }, exports.awrap = function (arg) { return { __await: arg }; }, defineIteratorMethods(AsyncIterator.prototype), define(AsyncIterator.prototype, asyncIteratorSymbol, function () { return this; }), exports.AsyncIterator = AsyncIterator, exports.async = function (innerFn, outerFn, self, tryLocsList, PromiseImpl) { void 0 === PromiseImpl && (PromiseImpl = Promise); var iter = new AsyncIterator(wrap(innerFn, outerFn, self, tryLocsList), PromiseImpl); return exports.isGeneratorFunction(outerFn) ? iter : iter.next().then(function (result) { return result.done ? result.value : iter.next(); }); }, defineIteratorMethods(Gp), define(Gp, toStringTagSymbol, "Generator"), define(Gp, iteratorSymbol, function () { return this; }), define(Gp, "toString", function () { return "[object Generator]"; }), exports.keys = function (val) { var object = Object(val), keys = []; for (var key in object) keys.push(key); return keys.reverse(), function next() { for (; keys.length;) { var key = keys.pop(); if (key in object) return next.value = key, next.done = !1, next; } return next.done = !0, next; }; }, exports.values = values, Context.prototype = { constructor: Context, reset: function reset(skipTempReset) { if (this.prev = 0, this.next = 0, this.sent = this._sent = undefined, this.done = !1, this.delegate = null, this.method = "next", this.arg = undefined, this.tryEntries.forEach(resetTryEntry), !skipTempReset) for (var name in this) "t" === name.charAt(0) && hasOwn.call(this, name) && !isNaN(+name.slice(1)) && (this[name] = undefined); }, stop: function stop() { this.done = !0; var rootRecord = this.tryEntries[0].completion; if ("throw" === rootRecord.type) throw rootRecord.arg; return this.rval; }, dispatchException: function dispatchException(exception) { if (this.done) throw exception; var context = this; function handle(loc, caught) { return record.type = "throw", record.arg = exception, context.next = loc, caught && (context.method = "next", context.arg = undefined), !!caught; } for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i], record = entry.completion; if ("root" === entry.tryLoc) return handle("end"); if (entry.tryLoc <= this.prev) { var hasCatch = hasOwn.call(entry, "catchLoc"), hasFinally = hasOwn.call(entry, "finallyLoc"); if (hasCatch && hasFinally) { if (this.prev < entry.catchLoc) return handle(entry.catchLoc, !0); if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc); } else if (hasCatch) { if (this.prev < entry.catchLoc) return handle(entry.catchLoc, !0); } else { if (!hasFinally) throw new Error("try statement without catch or finally"); if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc); } } } }, abrupt: function abrupt(type, arg) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.tryLoc <= this.prev && hasOwn.call(entry, "finallyLoc") && this.prev < entry.finallyLoc) { var finallyEntry = entry; break; } } finallyEntry && ("break" === type || "continue" === type) && finallyEntry.tryLoc <= arg && arg <= finallyEntry.finallyLoc && (finallyEntry = null); var record = finallyEntry ? finallyEntry.completion : {}; return record.type = type, record.arg = arg, finallyEntry ? (this.method = "next", this.next = finallyEntry.finallyLoc, ContinueSentinel) : this.complete(record); }, complete: function complete(record, afterLoc) { if ("throw" === record.type) throw record.arg; return "break" === record.type || "continue" === record.type ? this.next = record.arg : "return" === record.type ? (this.rval = this.arg = record.arg, this.method = "return", this.next = "end") : "normal" === record.type && afterLoc && (this.next = afterLoc), ContinueSentinel; }, finish: function finish(finallyLoc) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.finallyLoc === finallyLoc) return this.complete(entry.completion, entry.afterLoc), resetTryEntry(entry), ContinueSentinel; } }, "catch": function _catch(tryLoc) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.tryLoc === tryLoc) { var record = entry.completion; if ("throw" === record.type) { var thrown = record.arg; resetTryEntry(entry); } return thrown; } } throw new Error("illegal catch attempt"); }, delegateYield: function delegateYield(iterable, resultName, nextLoc) { return this.delegate = { iterator: values(iterable), resultName: resultName, nextLoc: nextLoc }, "next" === this.method && (this.arg = undefined), ContinueSentinel; } }, exports; }
-	var BEFORE_SUBMIT_EVENT = 'Bizproc:SetupTemplate:beforeSubmit';
-	var ErrorTypes = Object.freeze({
-	  REQUIRED: 'required',
-	  LOADING: 'loading'
+	const BEFORE_SUBMIT_EVENT = 'Bizproc:SetupTemplate:beforeSubmit';
+	const FOCUSABLE_SELECTOR = 'input:not([type="hidden"]), textarea, select, button, [role="button"], [tabindex]:not([tabindex="-1"])';
+	const COMFORTABLE_VISIBLE_ZONE_TOP = 1 / 3;
+	const COMFORTABLE_VISIBLE_ZONE_BOTTOM = 2 / 3;
+	const ACCESS_DENIED_ERROR_CODE = 'ACCESS_DENIED';
+	const ErrorTypes = Object.freeze({
+		REQUIRED: 'required',
+		LOADING: 'loading'
 	});
 
-	// @vue/component
-	var RagAppComponent = {
-	  name: 'RagAppComponent',
-	  components: {
-	    KnowledgeBaseComponent: KnowledgeBaseComponent,
-	    UiButton: ui_vue3_components_button.Button
-	  },
-	  props: {
-	    /** @type Array<KnowledgeBase> */
-	    existedKnowledgeBases: {
-	      type: Array,
-	      "default": function _default() {
-	        return [];
-	      }
-	    },
-	    modelValue: {
-	      type: [Array, String],
-	      "default": function _default() {
-	        return [];
-	      }
-	    },
-	    isMultiple: {
-	      type: Boolean,
-	      "default": false
-	    },
-	    isRequired: {
-	      type: Boolean,
-	      "default": false
-	    }
-	  },
-	  emits: ['update:modelValue'],
-	  data: function data() {
-	    var _this$existedKnowledg;
-	    return {
-	      bases: (_this$existedKnowledg = this.existedKnowledgeBases) !== null && _this$existedKnowledg !== void 0 ? _this$existedKnowledg : [],
-	      isSaving: false,
-	      isLoading: false,
-	      errorType: null,
-	      errorMessage: '',
-	      baseErrors: []
-	    };
-	  },
-	  computed: {
-	    AirButtonStyle: function AirButtonStyle() {
-	      return ui_vue3_components_button.AirButtonStyle;
-	    },
-	    ButtonSize: function ButtonSize() {
-	      return ui_vue3_components_button.ButtonSize;
-	    },
-	    buttonAddBaseText: function buttonAddBaseText() {
-	      return this.$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_ADD_KNOWLEDGE_BASE_BUTTON_TEXT');
-	    },
-	    isRagAvailable: function isRagAvailable() {
-	      var settings = main_core.Extension.getSettings('bizproc.rag-selector');
-	      return settings.get('isAvailable', false);
-	    },
-	    basesCount: function basesCount() {
-	      return this.bases.length;
-	    },
-	    maxBasesCount: function maxBasesCount() {
-	      if (this.isMultiple) {
-	        var settings = main_core.Extension.getSettings('bizproc.rag-selector');
-	        return settings.get('maxBasesCountPerField', 1);
-	      }
-	      return 1;
-	    },
-	    showAddButton: function showAddButton() {
-	      return this.basesCount < this.maxBasesCount;
-	    },
-	    loadingErrorText: function loadingErrorText() {
-	      if (this.errorType === ErrorTypes.LOADING) {
-	        return this.errorMessage;
-	      }
-	      return '';
-	    },
-	    isRequiredError: function isRequiredError() {
-	      return this.errorType === ErrorTypes.REQUIRED;
-	    }
-	  },
-	  watch: {
-	    modelValue: function modelValue(newIds, oldIds) {
-	      if (!deepEqual(newIds, oldIds)) {
-	        this.loadInitialBases();
-	      }
-	    },
-	    bases: {
-	      handler: function handler() {
-	        this.clearError();
-	      },
-	      deep: true
-	    }
-	  },
-	  mounted: function mounted() {
-	    var _this = this;
-	    return babelHelpers.asyncToGenerator( /*#__PURE__*/_regeneratorRuntime$1().mark(function _callee() {
-	      var slider;
-	      return _regeneratorRuntime$1().wrap(function _callee$(_context) {
-	        while (1) switch (_context.prev = _context.next) {
-	          case 0:
-	            main_core_events.EventEmitter.subscribe(BEFORE_SUBMIT_EVENT, _this.onSendAll);
-	            slider = BX.SidePanel.Instance.getTopSlider();
-	            if (slider) {
-	              main_core_events.EventEmitter.subscribe(slider, 'SidePanel.Slider:onClose', _this.cleanupSubscriptions);
-	            }
-	            _context.next = 5;
-	            return _this.loadInitialBases();
-	          case 5:
-	          case "end":
-	            return _context.stop();
-	        }
-	      }, _callee);
-	    }))();
-	  },
-	  beforeUnmount: function beforeUnmount() {
-	    this.cleanupSubscriptions();
-	  },
-	  methods: {
-	    loadInitialBases: function loadInitialBases() {
-	      var _this2 = this;
-	      return babelHelpers.asyncToGenerator( /*#__PURE__*/_regeneratorRuntime$1().mark(function _callee2() {
-	        var initialValues, idsToLoad, promises;
-	        return _regeneratorRuntime$1().wrap(function _callee2$(_context2) {
-	          while (1) switch (_context2.prev = _context2.next) {
-	            case 0:
-	              initialValues = main_core.Type.isArray(_this2.modelValue) ? _this2.modelValue : [_this2.modelValue];
-	              idsToLoad = initialValues.filter(Boolean);
-	              if (!(idsToLoad.length === 0)) {
-	                _context2.next = 4;
-	                break;
-	              }
-	              return _context2.abrupt("return");
-	            case 4:
-	              _this2.isLoading = true;
-	              _context2.prev = 5;
-	              promises = idsToLoad.map(function (uid) {
-	                return KnowledgeBaseApi.get(uid);
-	              });
-	              _context2.next = 9;
-	              return Promise.all(promises);
-	            case 9:
-	              _this2.bases = _context2.sent;
-	              _context2.next = 16;
-	              break;
-	            case 12:
-	              _context2.prev = 12;
-	              _context2.t0 = _context2["catch"](5);
-	              _this2.errorMessage = _this2.getErrorFromResponse(_context2.t0);
-	              _this2.errorType = ErrorTypes.LOADING;
-	            case 16:
-	              _context2.prev = 16;
-	              _this2.isLoading = false;
-	              return _context2.finish(16);
-	            case 19:
-	            case "end":
-	              return _context2.stop();
-	          }
-	        }, _callee2, null, [[5, 12, 16, 19]]);
-	      }))();
-	    },
-	    getErrorFromResponse: function getErrorFromResponse(response) {
-	      if (!response.errors) {
-	        return '';
-	      }
-	      if (!main_core.Type.isArrayFilled(response.errors)) {
-	        return this.$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_LOAD_BASES_ERROR');
-	      }
-	      var _response$errors = babelHelpers.slicedToArray(response.errors, 1),
-	        firstError = _response$errors[0];
-	      return firstError.message;
-	    },
-	    onAddBase: function onAddBase() {
-	      this.bases.push(this.makeEmptyKnowledgeBase());
-	    },
-	    makeEmptyKnowledgeBase: function makeEmptyKnowledgeBase() {
-	      return {
-	        uid: '',
-	        name: '',
-	        description: '',
-	        fileIds: [],
-	        fileIdsReplaces: null
-	      };
-	    },
-	    onBasePropertyUpdated: function onBasePropertyUpdated(index, changed) {
-	      if (!this.bases[index]) {
-	        return;
-	      }
-	      var baseToUpdate = this.bases[index];
-	      var currentValue = baseToUpdate[changed.name];
-	      if (deepEqual(currentValue, changed.value)) {
-	        return;
-	      }
-	      var newErrors = babelHelpers.toConsumableArray(this.baseErrors);
-	      if (newErrors[index]) {
-	        newErrors[index] = '';
-	      }
-	      this.baseErrors = newErrors;
-	      baseToUpdate[changed.name] = changed.value;
-	    },
-	    onBaseRemove: function onBaseRemove(index) {
-	      this.bases.splice(index, 1);
-	      this.clearError();
-	    },
-	    emitIds: function emitIds() {
-	      var savedUids = this.bases.map(function (base) {
-	        return base.uid;
-	      }).filter(Boolean);
-	      this.$emit('update:modelValue', savedUids);
-	    },
-	    validate: function validate() {
-	      var _this3 = this;
-	      this.clearError();
-	      var errors = [];
-	      var isAllValid = true;
-	      if (this.isRequired && this.bases.length === 0) {
-	        this.errorMessage = this.$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_VALIDATION_REQUIRED');
-	        this.errorType = ErrorTypes.REQUIRED;
-	        return false;
-	      }
-	      this.bases.forEach(function (base, index) {
-	        if (_this3.isBaseIncomplete(base)) {
-	          errors[index] = _this3.$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_VALIDATION_INCOMPLETE');
-	          isAllValid = false;
-	        } else {
-	          errors[index] = '';
-	        }
-	      });
-	      this.baseErrors = errors;
-	      return isAllValid;
-	    },
-	    isBaseIncomplete: function isBaseIncomplete(base) {
-	      return !main_core.Type.isString(base.name) || base.name.trim() === '' || !main_core.Type.isString(base.description) || base.description.trim() === '' || !main_core.Type.isArrayFilled(base.fileIds);
-	    },
-	    onSendAll: function onSendAll() {
-	      var _this4 = this;
-	      return babelHelpers.asyncToGenerator( /*#__PURE__*/_regeneratorRuntime$1().mark(function _callee3() {
-	        var i, baseToSave, savedBase, currentBases;
-	        return _regeneratorRuntime$1().wrap(function _callee3$(_context3) {
-	          while (1) switch (_context3.prev = _context3.next) {
-	            case 0:
-	              if (_this4.validate()) {
-	                _context3.next = 2;
-	                break;
-	              }
-	              return _context3.abrupt("return", false);
-	            case 2:
-	              _this4.isSaving = true;
-	              _context3.prev = 3;
-	              i = 0;
-	            case 5:
-	              if (!(i < _this4.bases.length)) {
-	                _context3.next = 16;
-	                break;
-	              }
-	              baseToSave = _this4.bases[i]; // eslint-disable-next-line no-await-in-loop
-	              _context3.next = 9;
-	              return _this4.saveBase(baseToSave);
-	            case 9:
-	              savedBase = _context3.sent;
-	              currentBases = babelHelpers.toConsumableArray(_this4.bases);
-	              currentBases[i] = savedBase;
-	              _this4.bases = currentBases;
-	            case 13:
-	              i++;
-	              _context3.next = 5;
-	              break;
-	            case 16:
-	              _this4.emitIds();
-	            case 17:
-	              _context3.prev = 17;
-	              _this4.isSaving = false;
-	              return _context3.finish(17);
-	            case 20:
-	              return _context3.abrupt("return", true);
-	            case 21:
-	            case "end":
-	              return _context3.stop();
-	          }
-	        }, _callee3, null, [[3,, 17, 20]]);
-	      }))();
-	    },
-	    saveBase: function saveBase(base) {
-	      if (base.uid) {
-	        return this.updateBase(base);
-	      }
-	      return this.createBase(base);
-	    },
-	    createBase: function createBase(base) {
-	      return babelHelpers.asyncToGenerator( /*#__PURE__*/_regeneratorRuntime$1().mark(function _callee4() {
-	        var modifyResult;
-	        return _regeneratorRuntime$1().wrap(function _callee4$(_context4) {
-	          while (1) switch (_context4.prev = _context4.next) {
-	            case 0:
-	              _context4.next = 2;
-	              return KnowledgeBaseApi.create(base.name, base.description, base.fileIds);
-	            case 2:
-	              modifyResult = _context4.sent;
-	              return _context4.abrupt("return", _objectSpread(_objectSpread({}, base), {}, {
-	                fileIds: modifyResult.fileIds,
-	                uid: modifyResult.uid,
-	                fileIdsReplaces: modifyResult.fileIdsReplaces
-	              }));
-	            case 4:
-	            case "end":
-	              return _context4.stop();
-	          }
-	        }, _callee4);
-	      }))();
-	    },
-	    updateBase: function updateBase(base) {
-	      return babelHelpers.asyncToGenerator( /*#__PURE__*/_regeneratorRuntime$1().mark(function _callee5() {
-	        var modifyResult;
-	        return _regeneratorRuntime$1().wrap(function _callee5$(_context5) {
-	          while (1) switch (_context5.prev = _context5.next) {
-	            case 0:
-	              _context5.next = 2;
-	              return KnowledgeBaseApi.update(base.uid, base.name, base.description, base.fileIds);
-	            case 2:
-	              modifyResult = _context5.sent;
-	              return _context5.abrupt("return", _objectSpread(_objectSpread({}, base), {}, {
-	                fileIds: modifyResult.fileIds,
-	                fileIdsReplaces: modifyResult.fileIdsReplaces
-	              }));
-	            case 4:
-	            case "end":
-	              return _context5.stop();
-	          }
-	        }, _callee5);
-	      }))();
-	    },
-	    clearError: function clearError() {
-	      this.errorType = null;
-	      this.errorMessage = '';
-	      this.baseErrors = [];
-	    },
-	    cleanupSubscriptions: function cleanupSubscriptions() {
-	      main_core_events.EventEmitter.unsubscribe(BEFORE_SUBMIT_EVENT, this.onSendAll);
-	      var slider = BX.SidePanel.Instance.getTopSlider();
-	      if (slider) {
-	        main_core_events.EventEmitter.unsubscribe(slider, 'SidePanel.Slider:onClose', this.cleanupSubscriptions);
-	      }
-	    }
-	  },
-	  template: "\n\t\t<div v-if=\"!isRagAvailable\" class=\"ui-alert ui-alert-danger\">\n\t\t\t<span class=\"ui-alert-message\">{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_NOT_AVAILABLE_ERROR') }}</span>\n\t\t</div>\n\t\t<template v-else>\n\t\t\t<div v-if=\"loadingErrorText\" class=\"ui-alert ui-alert-danger\">\n\t\t\t\t<span class=\"ui-alert-message\">{{ loadingErrorText }}</span>\n\t\t\t</div>\n\t\t\t<KnowledgeBaseComponent\n\t\t\t\tv-for=\"(base, index) in bases\"\n\t\t\t\t:key=\"base.uid\"\n\t\t\t\t:base=\"base\"\n\t\t\t\t:saving=\"isSaving\"\n\t\t\t\t:error=\"baseErrors[index] ?? ''\"\n\t\t\t\t@updated=\"onBasePropertyUpdated(index, $event)\"\n\t\t\t\t@remove=\"onBaseRemove(index)\"\n\t\t\t/>\n\t\t\t<UiButton\n\t\t\t\tv-if=\"showAddButton\"\n\t\t\t\t:text=\"buttonAddBaseText\" \n\t\t\t\t:disabled=\"isSaving\"\n\t\t\t\t:style=\"AirButtonStyle.OUTLINE_ACCENT_2\"\n\t\t\t\t:size=\"ButtonSize.SMALL\"\n\t\t\t\t@click=\"onAddBase\"\n\t\t\t\ttype=\"button\"\n\t\t\t/>\n\t\t\t<div v-if=\"isRequiredError\" class=\"bizproc-setup-template__error-text\">\n\t\t\t\t<div class=\"ui-icon-set --warning\"></div>\n\t\t\t\t{{ errorMessage }}\n\t\t\t</div>\n\t\t</template>\n\t"
-	};
-
-	function initRagDevApp(container) {
-	  var isMultiple = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : false;
-	  var existedKnowledgeBases = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : [];
-	  var app = ui_vue3.BitrixVue.createApp(RagAppComponent, {
-	    isMultiple: isMultiple,
-	    existedKnowledgeBases: existedKnowledgeBases
-	  });
-	  app.mount(container);
+	// The state of a base the server last confirmed. Switching the source away and back returns to it,
+	// because the saved files are persistent ids that only the saved base may send back.
+	const savedBases = new WeakMap();
+	function getSourceType(base) {
+		return base.sourceType === 'note' ? 'note' : 'files';
+	}
+	function getSavedBase(base) {
+		return savedBases.get(ui_vue3.toRaw(base)) ?? null;
+	}
+	function rememberSavedBase(base) {
+		savedBases.set(ui_vue3.toRaw(base), {
+			uid: base.uid,
+			name: base.name,
+			description: base.description,
+			fileIds: [...(base.fileIds ?? [])],
+			fileIdsReplaces: base.fileIdsReplaces ?? null,
+			sourceType: base.sourceType,
+			collection: base.collection ? {
+				...base.collection
+			} : null
+		});
+	}
+	function restoreSavedBase(base, savedBase) {
+		Object.assign(base, {
+			...savedBase,
+			fileIds: [...savedBase.fileIds],
+			collection: savedBase.collection ? {
+				...savedBase.collection
+			} : null
+		});
 	}
 
-	exports.initRagDevApp = initRagDevApp;
-	exports.RagAppComponent = RagAppComponent;
+	// @vue/component
+	const RagAppComponent = {
+		name: 'RagAppComponent',
+		components: {
+			KnowledgeBaseComponent,
+			UiButton: ui_vue3_components_button.Button
+		},
+		inject: ['templateId'],
+		props: {
+			/** @type Array<KnowledgeBase> */
+			existedKnowledgeBases: {
+				type: Array,
+				default: () => []
+			},
+			modelValue: {
+				type: [Array, String],
+				default: () => []
+			},
+			isMultiple: {
+				type: Boolean,
+				default: false
+			},
+			isRequired: {
+				type: Boolean,
+				default: false
+			}
+		},
+		emits: ['update:modelValue'],
+		data() {
+			return {
+				bases: this.existedKnowledgeBases ?? [],
+				isSaving: false,
+				isLoading: false,
+				errorType: null,
+				errorMessage: '',
+				baseErrors: []
+			};
+		},
+		computed: {
+			AirButtonStyle: () => ui_vue3_components_button.AirButtonStyle,
+			ButtonSize: () => ui_vue3_components_button.ButtonSize,
+			buttonAddBaseText() {
+				return this.$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_ADD_KNOWLEDGE_BASE_BUTTON_TEXT');
+			},
+			isRagAvailable() {
+				const settings = main_core.Extension.getSettings('bizproc.rag-selector');
+				return settings.get('isAvailable', false);
+			},
+			isNoteAvailable() {
+				const settings = main_core.Extension.getSettings('bizproc.rag-selector');
+				return settings.get('isNoteAvailable', false);
+			},
+			basesCount() {
+				return this.bases.length;
+			},
+			maxBasesCount() {
+				if (this.isMultiple) {
+					const settings = main_core.Extension.getSettings('bizproc.rag-selector');
+					return settings.get('maxBasesCountPerField', 1);
+				}
+				return 1;
+			},
+			showAddButton() {
+				return this.basesCount < this.maxBasesCount;
+			},
+			loadingErrorText() {
+				if (this.errorType === ErrorTypes.LOADING) {
+					return this.errorMessage;
+				}
+				return '';
+			},
+			isRequiredError() {
+				return this.errorType === ErrorTypes.REQUIRED;
+			}
+		},
+		watch: {
+			modelValue(newIds, oldIds) {
+				if (!deepEqual(newIds, oldIds)) {
+					this.loadInitialBases();
+				}
+			},
+			bases: {
+				handler() {
+					this.clearError();
+				},
+				deep: true
+			}
+		},
+		created() {
+			this.baseComponents = new Map();
+			this.baseRenderKeys = new WeakMap();
+			this.nextBaseRenderKey = 0;
+			this.bases.filter(base => base.uid).forEach(base => rememberSavedBase(base));
+		},
+		async mounted() {
+			main_core_events.EventEmitter.subscribe(BEFORE_SUBMIT_EVENT, this.onSendAll);
+			const slider = BX.SidePanel.Instance.getTopSlider();
+			if (slider) {
+				main_core_events.EventEmitter.subscribe(slider, 'SidePanel.Slider:onClose', this.cleanupSubscriptions);
+			}
+			await this.loadInitialBases();
+		},
+		beforeUnmount() {
+			this.cleanupSubscriptions();
+		},
+		methods: {
+			async loadInitialBases() {
+				const initialValues = main_core.Type.isArray(this.modelValue) ? this.modelValue : [this.modelValue];
+				const idsToLoad = initialValues.filter(Boolean);
+				if (idsToLoad.length === 0) {
+					return;
+				}
+				this.isLoading = true;
+				try {
+					const answers = await Promise.allSettled(idsToLoad.map(uid => KnowledgeBaseApi.get(uid, this.templateId)));
 
-}((this.BX.Bizproc.RagSelector = this.BX.Bizproc.RagSelector || {}),BX.Vue3,BX.Event,BX.Vue3.Components,BX.UI,BX,BX.UI,BX,BX.UI.Uploader,BX.UI.Uploader,BX.UI.IconSet,BX.UI.IconSet,BX.UI.Dialogs));
+					// A refusal of access drops its own base and leaves the neighbours alone: an agent copied
+					// before the binding existed carries a uid of somebody else, and its owner has to be able to
+					// make a base of their own and save. Every other failure stays blocking and keeps the whole
+					// list, because a save over a dropped base would overwrite the uid of a base that is still there.
+					const blocked = answers.find(answer => answer.status === 'rejected' && !this.isAccessDeniedError(answer.reason));
+					if (blocked) {
+						this.errorMessage = this.getErrorFromResponse(blocked.reason);
+						this.errorType = ErrorTypes.LOADING;
+						return;
+					}
+					this.bases = answers.filter(answer => answer.status === 'fulfilled').map(answer => answer.value);
+					this.bases.forEach(base => rememberSavedBase(base));
+				} finally {
+					this.isLoading = false;
+				}
+			},
+			isAccessDeniedError(response) {
+				return main_core.Type.isArrayFilled(response?.errors) && response.errors.some(error => error.code === ACCESS_DENIED_ERROR_CODE);
+			},
+			getErrorFromResponse(response) {
+				if (!response.errors) {
+					return '';
+				}
+				if (!main_core.Type.isArrayFilled(response.errors)) {
+					return this.$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_LOAD_BASES_ERROR');
+				}
+				const [firstError] = response.errors;
+				return firstError.message;
+			},
+			onAddBase() {
+				this.bases.push(this.makeEmptyKnowledgeBase());
+			},
+			makeEmptyKnowledgeBase() {
+				return {
+					uid: '',
+					name: '',
+					description: '',
+					fileIds: [],
+					fileIdsReplaces: null,
+					sourceType: 'files',
+					collection: null
+				};
+			},
+			onBaseSourceChanged(index, sourceType) {
+				const base = this.bases[index];
+				if (!base || getSourceType(base) === sourceType) {
+					return;
+				}
+				const savedBase = getSavedBase(base);
+				if (savedBase && getSourceType(savedBase) === sourceType) {
+					restoreSavedBase(base, savedBase);
+					return;
+				}
+				base.sourceType = sourceType;
+				base.uid = '';
+				if (sourceType === 'files') {
+					base.collection = null;
+				}
+			},
+			onBasePropertyUpdated(index, changed) {
+				if (!this.bases[index]) {
+					return;
+				}
+				const baseToUpdate = this.bases[index];
+				const currentValue = baseToUpdate[changed.name];
+				if (changed.name === 'pickerError') {
+					const newErrors = [...this.baseErrors];
+					newErrors[index] = changed.value;
+					this.baseErrors = newErrors;
+					return;
+				}
+				if (deepEqual(currentValue, changed.value)) {
+					return;
+				}
+				if (changed.name === 'collection' && baseToUpdate.sourceType === 'note') {
+					const savedBase = getSavedBase(baseToUpdate);
+					const isSavedCollection = savedBase?.sourceType === 'note' && Boolean(changed.value?.id) && Number(savedBase.collection?.id) === Number(changed.value.id);
+					baseToUpdate.uid = isSavedCollection ? savedBase.uid : '';
+				}
+				const newErrors = [...this.baseErrors];
+				if (newErrors[index]) {
+					newErrors[index] = '';
+				}
+				this.baseErrors = newErrors;
+				baseToUpdate[changed.name] = changed.value;
+			},
+			onBaseRemove(index) {
+				this.bases.splice(index, 1);
+				this.clearError();
+			},
+			emitIds() {
+				const savedUids = this.bases.map(base => base.uid).filter(Boolean);
+				this.$emit('update:modelValue', savedUids);
+			},
+			validate() {
+				this.clearError();
+				const errors = [];
+				let isAllValid = true;
+				if (this.isRequired && this.bases.length === 0) {
+					this.errorMessage = this.$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_VALIDATION_REQUIRED');
+					this.errorType = ErrorTypes.REQUIRED;
+					return false;
+				}
+				this.bases.forEach((base, index) => {
+					if (this.isBaseIncomplete(base)) {
+						errors[index] = this.$Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_VALIDATION_INCOMPLETE');
+						isAllValid = false;
+					} else {
+						errors[index] = '';
+					}
+				});
+				this.baseErrors = errors;
+				return isAllValid;
+			},
+			isBaseIncomplete(base) {
+				if (base.uid && base.isAvailable === false) {
+					return false;
+				}
+				if (base.sourceType === 'note') {
+					return !Number.isInteger(base.collection?.id);
+				}
+				return !main_core.Type.isString(base.name) || base.name.trim() === '' || !main_core.Type.isString(base.description) || base.description.trim() === '' || !main_core.Type.isArrayFilled(base.fileIds);
+			},
+			async onSendAll() {
+				if (!this.validate()) {
+					await this.focusFirstInvalidTarget();
+					return false;
+				}
+				this.isSaving = true;
+				let failedBaseIndex = -1;
+				try {
+					for (let i = 0; i < this.bases.length; i++) {
+						failedBaseIndex = i;
+						const baseToSave = this.bases[i];
+						// eslint-disable-next-line no-await-in-loop
+						const savedBase = await this.saveBase(baseToSave);
+						const currentBases = [...this.bases];
+						currentBases[i] = savedBase;
+						this.bases = currentBases;
+						rememberSavedBase(this.bases[i]);
+					}
+					this.emitIds();
+				} catch (error) {
+					this.baseErrors = this.bases.map((base, index) => index === failedBaseIndex ? this.getErrorFromResponse(error) : '');
+					return false;
+				} finally {
+					this.isSaving = false;
+				}
+				return true;
+			},
+			saveBase(base) {
+				if (base.sourceType === 'note' && base.uid) {
+					return Promise.resolve(base);
+				}
+				if (base.uid) {
+					return this.updateBase(base);
+				}
+				if (base.sourceType === 'note') {
+					return this.createFromNote(base);
+				}
+				return this.createBase(base);
+			},
+			async createBase(base) {
+				const modifyResult = await KnowledgeBaseApi.create(this.templateId, base.name, base.description, base.fileIds);
+				return {
+					...base,
+					fileIds: modifyResult.fileIds,
+					uid: modifyResult.uid,
+					fileIdsReplaces: modifyResult.fileIdsReplaces
+				};
+			},
+			async createFromNote(base) {
+				const modifyResult = await KnowledgeBaseApi.createFromNote(base.collection.id, this.templateId);
+				return {
+					...base,
+					uid: modifyResult.uid
+				};
+			},
+			async updateBase(base) {
+				const modifyResult = await KnowledgeBaseApi.update(base.uid, this.templateId, base.name, base.description, base.fileIds);
+				return {
+					...base,
+					fileIds: modifyResult.fileIds,
+					fileIdsReplaces: modifyResult.fileIdsReplaces
+				};
+			},
+			clearError() {
+				this.clearErrorAnchors();
+				this.errorType = null;
+				this.errorMessage = '';
+				this.baseErrors = [];
+			},
+			async focusFirstInvalidTarget() {
+				await this.$nextTick();
+				const target = this.findFirstInvalidTarget();
+				if (!target) {
+					return;
+				}
+				this.ensureTargetCanReceiveFocus(target);
+				try {
+					target.focus({
+						preventScroll: true
+					});
+				} catch {
+					target.focus();
+				}
+				this.scrollInvalidTargetIntoView(target);
+			},
+			findFirstInvalidTarget() {
+				const baseIndex = this.baseErrors.findIndex(error => main_core.Type.isStringFilled(error));
+				if (baseIndex >= 0) {
+					const base = this.bases[baseIndex];
+					if (base) {
+						const baseNode = this.getBaseNode(base);
+						if (baseNode) {
+							return this.findFirstInvalidBaseTarget(base, baseNode);
+						}
+					}
+				}
+				return this.$refs.addButton?.$el ?? null;
+			},
+			findFirstInvalidBaseTarget(base, baseNode) {
+				const fallbackTarget = baseNode.querySelector('.bizproc-rag-selector__base-error') ?? baseNode;
+				if (base.sourceType === 'note') {
+					const collectionRow = baseNode.querySelector('[data-testid="bizproc-rag-selector-collection-row"]');
+					return collectionRow?.querySelector(FOCUSABLE_SELECTOR) ?? collectionRow ?? fallbackTarget;
+				}
+				if (!main_core.Type.isString(base.name) || base.name.trim() === '') {
+					return baseNode.querySelector('[data-testid="bizproc-rag-selector-name-field"]') ?? fallbackTarget;
+				}
+				if (!main_core.Type.isString(base.description) || base.description.trim() === '') {
+					return baseNode.querySelector('[data-testid="bizproc-rag-selector-description-field"]') ?? fallbackTarget;
+				}
+				if (!main_core.Type.isArrayFilled(base.fileIds)) {
+					const uploaderRow = baseNode.querySelector('.ui-form-row.--uploader');
+					return uploaderRow?.querySelector(FOCUSABLE_SELECTOR) ?? uploaderRow ?? fallbackTarget;
+				}
+				return fallbackTarget;
+			},
+			setBaseComponent(base, component) {
+				if (component) {
+					this.baseComponents.set(base, component);
+					return;
+				}
+				this.baseComponents.delete(base);
+			},
+			getBaseNode(base) {
+				return this.baseComponents.get(base)?.$el ?? null;
+			},
+			getBaseRenderKey(base) {
+				if (main_core.Type.isStringFilled(base.uid)) {
+					return base.uid;
+				}
+				if (!this.baseRenderKeys.has(base)) {
+					this.nextBaseRenderKey++;
+					this.baseRenderKeys.set(base, `new-${this.nextBaseRenderKey}`);
+				}
+				return this.baseRenderKeys.get(base);
+			},
+			ensureTargetCanReceiveFocus(target) {
+				if (target.matches(FOCUSABLE_SELECTOR)) {
+					return;
+				}
+				target.setAttribute('tabindex', '0');
+				target.setAttribute('data-rag-selector-error-anchor', 'true');
+			},
+			clearErrorAnchors() {
+				this.baseComponents.forEach(component => {
+					component?.$el?.querySelectorAll('[data-rag-selector-error-anchor="true"]').forEach(node => {
+						node.removeAttribute('tabindex');
+						node.removeAttribute('data-rag-selector-error-anchor');
+					});
+				});
+			},
+			scrollInvalidTargetIntoView(target) {
+				const row = target.closest('.ui-form-row') ?? target.closest('.bizproc-rag-selector__base');
+				if (!row) {
+					return;
+				}
+				const container = this.findScrollableContainer(row);
+				if (!container || !this.isScrollableContainer(container)) {
+					if (!this.isInvalidTargetComfortablyVisibleInViewport(row)) {
+						row.scrollIntoView({
+							block: 'center',
+							inline: 'nearest'
+						});
+					}
+					return;
+				}
+				if (this.isInvalidTargetComfortablyVisible(row, container)) {
+					return;
+				}
+				const rowBox = row.getBoundingClientRect();
+				const containerBox = container.getBoundingClientRect();
+				container.scrollTop += rowBox.top + rowBox.height / 2 - (containerBox.top + containerBox.height / 2);
+			},
+			findScrollableContainer(row) {
+				let container = row.parentElement;
+				while (container && container !== document.body) {
+					if (this.isScrollableContainer(container)) {
+						return container;
+					}
+					container = container.parentElement;
+				}
+				return null;
+			},
+			isScrollableContainer(container) {
+				if (container.scrollHeight <= container.clientHeight) {
+					return false;
+				}
+				const overflowY = getComputedStyle(container).overflowY;
+				return ['auto', 'scroll', 'overlay'].includes(overflowY);
+			},
+			isInvalidTargetComfortablyVisible(row, container) {
+				const rowBox = row.getBoundingClientRect();
+				const containerBox = container.getBoundingClientRect();
+				const comfortableTop = containerBox.top + containerBox.height * COMFORTABLE_VISIBLE_ZONE_TOP;
+				const comfortableBottom = containerBox.top + containerBox.height * COMFORTABLE_VISIBLE_ZONE_BOTTOM;
+				const rowCenter = rowBox.top + rowBox.height / 2;
+				return rowCenter >= comfortableTop && rowCenter <= comfortableBottom;
+			},
+			isInvalidTargetComfortablyVisibleInViewport(row) {
+				const rowBox = row.getBoundingClientRect();
+				const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+				const comfortableTop = viewportHeight * COMFORTABLE_VISIBLE_ZONE_TOP;
+				const comfortableBottom = viewportHeight * COMFORTABLE_VISIBLE_ZONE_BOTTOM;
+				const rowCenter = rowBox.top + rowBox.height / 2;
+				return rowCenter >= comfortableTop && rowCenter <= comfortableBottom;
+			},
+			cleanupSubscriptions() {
+				main_core_events.EventEmitter.unsubscribe(BEFORE_SUBMIT_EVENT, this.onSendAll);
+				const slider = BX.SidePanel.Instance.getTopSlider();
+				if (slider) {
+					main_core_events.EventEmitter.unsubscribe(slider, 'SidePanel.Slider:onClose', this.cleanupSubscriptions);
+				}
+			}
+		},
+		template: `
+		<div data-testid="bizproc-rag-selector">
+		<div v-if="!isRagAvailable" class="ui-alert ui-alert-danger">
+			<span class="ui-alert-message">{{ $Bitrix.Loc.getMessage('BIZPROC_JS_RAG_SELECTOR_NOT_AVAILABLE_ERROR') }}</span>
+		</div>
+		<template v-else>
+			<div v-if="loadingErrorText" class="ui-alert ui-alert-danger">
+				<span class="ui-alert-message">{{ loadingErrorText }}</span>
+			</div>
+			<KnowledgeBaseComponent
+				v-for="(base, index) in bases"
+				:key="getBaseRenderKey(base)"
+				:ref="(component) => setBaseComponent(base, component)"
+				:base="base"
+				:saving="isSaving"
+				:error="baseErrors[index] ?? ''"
+				:isNoteAvailable="isNoteAvailable"
+				:sourceGroup="'rag-source-' + index"
+				@updated="onBasePropertyUpdated(index, $event)"
+				@sourceChanged="onBaseSourceChanged(index, $event)"
+				@remove="onBaseRemove(index)"
+			/>
+			<UiButton
+				v-if="showAddButton"
+				ref="addButton"
+				:text="buttonAddBaseText" 
+				:disabled="isSaving"
+				:style="AirButtonStyle.OUTLINE_ACCENT_2"
+				:size="ButtonSize.SMALL"
+				@click="onAddBase"
+				type="button"
+			/>
+			<div v-if="isRequiredError" class="bizproc-setup-template__error-text">
+				<div class="ui-icon-set --warning"></div>
+				{{ errorMessage }}
+			</div>
+		</template>
+		</div>
+	`
+	};
+
+	function initRagDevApp(container, isMultiple = false, existedKnowledgeBases = [], templateId = 0) {
+		const app = ui_vue3.BitrixVue.createApp(RagAppComponent, {
+			isMultiple,
+			existedKnowledgeBases
+		});
+		// the panel of an agent gets it from the setup form; here it stands in for that form
+		app.provide('templateId', templateId);
+		app.mount(container);
+	}
+
+	exports.RagAppComponent = RagAppComponent;
+	exports.initRagDevApp = initRagDevApp;
+
+})(this.BX.Bizproc.RagSelector = this.BX.Bizproc.RagSelector || {}, BX.Vue3, BX, BX.Event, BX.Vue3.Components, BX.UI, BX, BX.UI, BX.UI.Dialogs, BX.UI.IconSet, BX.UI.IconSet, BX.UI.System.RadioButton, BX.UI.Uploader, BX.UI.Uploader);
 //# sourceMappingURL=rag-selector.bundle.js.map

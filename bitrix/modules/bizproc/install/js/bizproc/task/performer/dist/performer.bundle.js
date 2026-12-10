@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_buttons, ui_system_dialog, ui_system_illustration, ui_system_typography, main_popup, bizproc_a11y, ui_system_checkbox, ui_notification, main_core_events) {
+(function (exports, main_core, ui_buttons, ui_system_dialog, ui_system_illustration, ui_system_typography, ui_iconSet_api_core, ui_iconSet_outline, main_popup, bizproc_a11y, ui_notification, main_core_events) {
 	'use strict';
 
 	/**
@@ -132,6 +132,7 @@ this.BX = this.BX || {};
 		ApplyToAll: 'applyToAll',
 		OneByOne: 'oneByOne',
 		ShowList: 'showList',
+		Refuse: 'refuse',
 		Cancel: 'cancel'
 	});
 
@@ -181,6 +182,14 @@ this.BX = this.BX || {};
 				return this.#runByList(group, decision);
 			}
 
+			// The person asked not to be offered groups of this kind. Nothing of the group is performed and
+			// nothing is reported about it, while the rest of the pass goes on: the answer is about the
+			// offers and not about the queue. What the answer means beyond this group belongs to whoever
+			// asked the question - the rule knows nothing of refusals and never goes to the server.
+			if (choice === SimilarChoice.Refuse) {
+				return emptyRuleResult();
+			}
+
 			// The person walked out of the pass. An answer that names no known choice ends up here as
 			// well: a decision is never repeated for a group on a guess.
 			return {
@@ -190,6 +199,11 @@ this.BX = this.BX || {};
 			};
 		}
 		async #runByList(group, decision) {
+			// asked to look at the group where there is nothing to look at it on: the tasks are then walked
+			// one by one rather than dropped - the person asked to see them, not to skip them
+			if (!main_core.Type.isFunction(this.#informer.askList)) {
+				return this.#oneByOneRule.run(group);
+			}
 			const {
 				selected,
 				rest
@@ -230,6 +244,39 @@ this.BX = this.BX || {};
 		};
 	}
 
+	const MESSAGE_CLOSE = 'UI_BUTTONS_CLOSE_BTN_TEXT';
+
+	/**
+	 * The cross of a surface of this layer, drawn by the surface itself.
+	 *
+	 * The dialog of the design system draws its own cross inside its header, and a header shows only with
+	 * a title in it - the surfaces here name their subject in the content instead, so the header stays
+	 * hidden and the cross comes from here. The icon is the very one the dialog uses, so the two look
+	 * alike wherever both are shown.
+	 *
+	 * @param options.testId The test marker of the cross.
+	 * @param options.className The class of the layout the cross is placed by.
+	 */
+	function renderCloseButton(onClose, options) {
+		const icon = new ui_iconSet_api_core.Icon({
+			icon: ui_iconSet_api_core.Outline.CROSS_L,
+			size: 24,
+			color: 'var(--ui-color-base-4)',
+			hoverMode: ui_iconSet_api_core.IconHoverMode.DEFAULT
+		});
+		return main_core.Tag.render`
+		<button
+			type="button"
+			class="${options.className} bizproc-a11y-focusable"
+			aria-label="${main_core.Loc.getMessage(MESSAGE_CLOSE)}"
+			data-testid="${options.testId}"
+			onclick="${onClose}"
+		>
+			${icon.render()}
+		</button>
+	`;
+	}
+
 	/**
 	 * The cross of the layout inside the popup of the dialog. There is no accessor for it either, so it is
 	 * reached by the region it lives in: a heading region a dialog has to have, and not a class name of
@@ -246,7 +293,6 @@ this.BX = this.BX || {};
 	 * the content we built, so a test reaches them by the whole popup and not by the content.
 	 *
 	 * @param options.testId The test marker for the surface as a whole.
-	 * @param options.closeTestId The test marker for the cross of the layout, when the dialog has one.
 	 */
 	function setupDialogA11y(content, options) {
 		const container = findPopupContainer(content);
@@ -259,7 +305,7 @@ this.BX = this.BX || {};
 		if (main_core.Type.isStringFilled(options.testId)) {
 			main_core.Dom.attr(container, 'data-testid', options.testId);
 		}
-		prepareCloseButton(container, options.closeTestId);
+		prepareCloseButton(container);
 		return bizproc_a11y.setupDialog(container, {
 			label: options.label
 		});
@@ -283,33 +329,22 @@ this.BX = this.BX || {};
 	 * The dialog renders its cross as an icon-only button and leaves it unnamed, while the title makes
 	 * that cross a stop of the Tab order. An existing name is left alone: naming the cross belongs to the
 	 * component, and once it does so its own label wins.
-	 *
-	 * The cross comes from the component too, so its test marker is set from here as well - it is the
-	 * only control of the layout that leaves the question unanswered.
 	 */
-	function prepareCloseButton(container, testId) {
+	function prepareCloseButton(container) {
 		const closeButton = container.querySelector(DIALOG_CLOSE_BUTTON_SELECTOR);
 		if (!closeButton) {
-			// a marker is asked for only by a surface whose layout has a cross, so a cross asked for and not
-			// found is the markup of the dialog having changed under us
-			if (main_core.Type.isStringFilled(testId)) {
-				console.error('bizproc.task.performer: the close button of the dialog was not found, it stays unnamed', container);
-			}
 			return;
-		}
-		if (main_core.Type.isStringFilled(testId)) {
-			main_core.Dom.attr(closeButton, 'data-testid', testId);
 		}
 		if (!main_core.Type.isStringFilled(main_core.Dom.attr(closeButton, 'aria-label'))) {
 			main_core.Dom.attr(closeButton, 'aria-label', main_core.Loc.getMessage('UI_BUTTONS_CLOSE_BTN_TEXT'));
 		}
 	}
 
-	const MESSAGE_TITLE$2 = 'BIZPROC_JS_TASK_PERFORMER_EXIT_CONFIRM_TITLE';
+	const MESSAGE_TITLE$1 = 'BIZPROC_JS_TASK_PERFORMER_EXIT_CONFIRM_TITLE';
 	const MESSAGE_TEXT = 'BIZPROC_JS_TASK_PERFORMER_EXIT_CONFIRM_TEXT';
 	const MESSAGE_EXIT = 'BIZPROC_JS_TASK_PERFORMER_EXIT_CONFIRM_EXIT';
 	const MESSAGE_STAY = 'BIZPROC_JS_TASK_PERFORMER_EXIT_CONFIRM_STAY';
-	const DIALOG_WIDTH$2 = 470;
+	const DIALOG_WIDTH$1 = 470;
 	const TEST_ID$2 = {
 		dialog: 'bizproc-performer-exit-confirm',
 		exit: 'bizproc-performer-exit-confirm-exit',
@@ -327,7 +362,7 @@ this.BX = this.BX || {};
 	 */
 	function confirmExit() {
 		return new Promise(resolve => {
-			const title = main_core.Loc.getMessage(MESSAGE_TITLE$2);
+			const title = main_core.Loc.getMessage(MESSAGE_TITLE$1);
 			const content = ui_system_typography.Text.render(main_core.Loc.getMessage(MESSAGE_TEXT), {
 				size: 'md',
 				tag: 'div'
@@ -337,7 +372,7 @@ this.BX = this.BX || {};
 			const dialog = new ui_system_dialog.Dialog({
 				title,
 				content,
-				width: DIALOG_WIDTH$2,
+				width: DIALOG_WIDTH$1,
 				hasOverlay: true,
 				// the question has exactly two answers, and one of them already is "stay": a cross next to
 				// them would be a third way of saying the same thing
@@ -387,260 +422,41 @@ this.BX = this.BX || {};
 		});
 	}
 
-	const MESSAGE_TITLE$1 = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_LIST_TITLE';
-	const MESSAGE_APPLY = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_LIST_APPLY';
-	const MESSAGE_ONE_BY_ONE$1 = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_LIST_ONE_BY_ONE';
-	const MESSAGE_TASK = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_LIST_TASK';
-	const DIALOG_WIDTH$1 = 560;
-	const TEST_ID$1 = {
-		dialog: 'bizproc-performer-similar-list',
-		row: 'bizproc-performer-similar-list-row',
-		name: 'bizproc-performer-similar-list-name',
-		mark: 'bizproc-performer-similar-list-mark',
-		apply: 'bizproc-performer-similar-list-apply',
-		oneByOne: 'bizproc-performer-similar-list-one-by-one',
-		close: 'bizproc-performer-similar-list-close'
-	};
+	const MESSAGE_TASK = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_TASK';
 
-	/**
-	 * A task of the group as the surfaces of the informer layer read it: everything a rule tells the
-	 * tasks apart by, plus the fields the person is shown. The mechanics hands the surfaces the whole row
-	 * description (DTO-02), so a surface reads more of a task than a rule does - but never more than the
-	 * row really has, hence the display fields are optional here.
-	 */
+	/** A task as the surfaces of a group show it: what the mechanics walks, plus what the person reads. */
 
-	/**
-	 * The tasks of the group with a mark on each: the person leaves marked the tasks the decision repeats
-	 * for and sends the rest to be opened one by one. Answers with the group split in two - the surface
-	 * adds no task to the pass and loses none of the ones it was given.
-	 *
-	 * Closing the list without choosing is not a decision about the group: it goes on task by task, so
-	 * nothing is performed on the strength of marks the person never confirmed.
-	 */
-	class SimilarList {
-		#tasks;
-		#markedTasks;
-		#dialog = null;
-		#applyButton = null;
-		#a11yDialog = null;
-		#split = null;
-		#resolve = null;
-
-		/**
-		 * @param group The tasks of the group, in the order of the rows of the list.
-		 */
-		static ask(group) {
-			return new SimilarList(group).#ask();
-		}
-		constructor(group) {
-			this.#tasks = main_core.Type.isArray(group) ? group.filter(task => main_core.Type.isPlainObject(task)) : [];
-			// one decision for the whole group is the frequent case, so the group starts fully marked
-			this.#markedTasks = new Set(this.#tasks);
-		}
-		#ask() {
-			if (this.#tasks.length === 0) {
-				return Promise.resolve({
-					selected: [],
-					rest: []
-				});
-			}
-			return new Promise(resolve => {
-				this.#resolve = resolve;
-				this.#dialog = this.#createDialog();
-				this.#dialog.show();
-			});
-		}
-		#createDialog() {
-			const title = main_core.Loc.getMessage(MESSAGE_TITLE$1);
-			this.#applyButton = new ui_buttons.Button({
-				text: main_core.Loc.getMessage(MESSAGE_APPLY),
-				useAirDesign: true,
-				size: ui_buttons.ButtonSize.LARGE,
-				style: ui_buttons.AirButtonStyle.FILLED,
-				dataset: {
-					testid: TEST_ID$1.apply,
-					autofocus: ''
-				},
-				onclick: () => {
-					this.#close(this.#splitByMarks());
-				}
-			});
-			const content = this.#renderList();
-			return new ui_system_dialog.Dialog({
-				title,
-				content,
-				width: DIALOG_WIDTH$1,
-				hasOverlay: true,
-				leftButtons: [this.#applyButton, new ui_buttons.Button({
-					text: main_core.Loc.getMessage(MESSAGE_ONE_BY_ONE$1),
-					useAirDesign: true,
-					size: ui_buttons.ButtonSize.LARGE,
-					style: ui_buttons.AirButtonStyle.PLAIN,
-					dataset: {
-						testid: TEST_ID$1.oneByOne
-					},
-					onclick: () => {
-						this.#close(this.#oneByOneSplit());
-					}
-				})],
-				events: {
-					onAfterShow: () => {
-						this.#a11yDialog = setupDialogA11y(content, {
-							label: title,
-							testId: TEST_ID$1.dialog,
-							closeTestId: TEST_ID$1.close
-						});
-					},
-					onHide: () => {
-						// the answer goes out first: a throw while tearing the trap down would otherwise
-						// leave the pass waiting for an answer that never comes
-						this.#resolve?.(this.#split ?? this.#oneByOneSplit());
-						this.#a11yDialog?.destroy();
-					}
-				}
-			});
-		}
-
-		/**
-		 * The tasks of the group are a list, and saying so is what gives the person the place of a row in
-		 * it: with the rows of one group named alike, the position is what tells them apart by ear.
-		 */
-		#renderList() {
-			const list = main_core.Tag.render`<div class="bizproc-task-performer-similar-list" role="list"></div>`;
-			this.#tasks.forEach(task => {
-				main_core.Dom.append(this.#renderRow(task), list);
-			});
-			return list;
-		}
-		#renderRow(task) {
-			const mark = new ui_system_checkbox.Checkbox({
-				size: ui_system_checkbox.CheckboxSize.Md,
-				checked: this.#markedTasks.has(task),
-				attributes: {
-					'aria-label': markLabel(task),
-					'data-testid': TEST_ID$1.mark
-				},
-				onChange: ({
-					checked
-				}) => {
-					this.#markTask(task, checked);
-				}
-			});
-			const row = main_core.Tag.render`
-			<div class="bizproc-task-performer-similar-list__row" role="listitem" data-testid="${TEST_ID$1.row}">
-				${mark.render()}
-				<div class="bizproc-task-performer-similar-list__text">
-					${renderName(task)}
-					${renderDescription(task)}
-				</div>
-			</div>
-		`;
-
-			// the type of a task is the name of its activity - technical, so it stays a mark of the row
-			// for whoever reads the DOM instead of becoming text in front of the person
-			if (main_core.Type.isStringFilled(task.activity)) {
-				main_core.Dom.attr(row, 'data-activity', task.activity);
-			}
-			return row;
-		}
-		#markTask(task, isMarked) {
-			if (isMarked) {
-				this.#markedTasks.add(task);
-			} else {
-				this.#markedTasks.delete(task);
-			}
-
-			// with nothing marked the decision has nothing to repeat for, and the group goes task by task
-			this.#applyButton?.setDisabled(this.#markedTasks.size === 0);
-		}
-		#splitByMarks() {
-			return {
-				selected: this.#tasks.filter(task => this.#markedTasks.has(task)),
-				rest: this.#tasks.filter(task => !this.#markedTasks.has(task))
-			};
-		}
-		#oneByOneSplit() {
-			return {
-				selected: [],
-				rest: [...this.#tasks]
-			};
-		}
-		#close(split) {
-			this.#split = split;
-			this.#dialog?.hide();
-		}
-	}
-
-	/**
-	 * The name of the task as the surfaces of this layer give it: decoded (DTO-02) and put into the DOM
-	 * as text, never as markup. A task the list left without a name is still a task of the group, so it
-	 * keeps a name to be marked by and to be named by in front of the person.
-	 */
+	/** The name of a task, or the word for one: a task with no name of its own still has to be named. */
 	function taskName(task) {
 		return main_core.Type.isStringFilled(task.name) ? task.name : main_core.Loc.getMessage(MESSAGE_TASK);
 	}
 
-	/**
-	 * The name the mark of a row is read by. The tasks of one group carry one and the same name - that is
-	 * what makes them a group - so the name alone tells no row from another: the mark is named by
-	 * everything the row shows the person.
-	 */
-	function markLabel(task) {
-		const name = taskName(task);
-		return main_core.Type.isStringFilled(task.description) ? `${name}. ${task.description}` : name;
-	}
-	function renderName(task) {
-		const name = ui_system_typography.Text.render(taskName(task), {
-			tag: 'div',
-			size: 'md',
-			accent: true,
-			wrap: 'truncate',
-			className: 'bizproc-task-performer-similar-list__name'
-		});
-		main_core.Dom.attr(name, 'data-testid', TEST_ID$1.name);
-		return name;
-	}
-
-	/**
-	 * The description of the task comes raw from the row (`~DESCRIPTION`), unlike the description of the
-	 * process, which the server already hands over as safe markup. `Text.render` puts the value into
-	 * `textContent`, and that is where the encoding of both fields happens: the row never interpolates
-	 * them into markup.
-	 */
-	function renderDescription(task) {
-		if (!main_core.Type.isStringFilled(task.description)) {
-			return '';
-		}
-		return ui_system_typography.Text.render(task.description, {
-			tag: 'div',
-			size: 'sm',
-			wrap: 'truncate',
-			className: 'bizproc-task-performer-similar-list__description'
-		});
-	}
-
 	const MESSAGE_TITLE = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_TITLE';
-	const MESSAGE_COUNT = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_COUNT';
+	const MESSAGE_NAME_WITH_COUNT = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_NAME_WITH_COUNT';
 	const MESSAGE_HINT = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_HINT';
 	const MESSAGE_APPLY_TO_ALL = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_APPLY_TO_ALL';
 	const MESSAGE_ONE_BY_ONE = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_ONE_BY_ONE';
 	const MESSAGE_SHOW_LIST = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_SHOW_LIST';
-	const TEST_ID = {
+	const MESSAGE_REFUSE = 'BIZPROC_JS_TASK_PERFORMER_SIMILAR_REFUSE';
+	const TEST_ID$1 = {
 		dialog: 'bizproc-performer-similar-informer',
+		title: 'bizproc-performer-similar-title',
 		name: 'bizproc-performer-similar-name',
-		count: 'bizproc-performer-similar-count',
+		hint: 'bizproc-performer-similar-hint',
 		applyToAll: 'bizproc-performer-similar-apply-to-all',
 		oneByOne: 'bizproc-performer-similar-one-by-one',
 		showList: 'bizproc-performer-similar-show-list',
-		close: 'bizproc-performer-similar-close'
+		refuse: 'bizproc-performer-similar-refuse',
+		close: 'bizproc-performer-similar-close',
+		note: 'bizproc-performer-similar-note'
 	};
-	const DIALOG_WIDTH = 480;
+	const DIALOG_WIDTH = 700;
 	const ILLUSTRATION_SIZE = 128;
 
 	/**
 	 * Tells the person that the task just performed is not the only one of its kind and asks what to do
-	 * with the rest: repeat the decision for the whole group, go through the group task by task, or look
-	 * at the group first and split it by hand.
+	 * with the rest: repeat the decision for the whole group, go through the group task by task, look at
+	 * the group first and split it by hand, or ask not to be offered groups of this kind at all.
 	 *
 	 * Closing the dialog is a request to leave the pass rather than an answer about the group: it is
 	 * confirmed apart, and a confirmed one comes back as {@see SimilarChoice.Cancel} for the rule to end
@@ -648,22 +464,42 @@ this.BX = this.BX || {};
 	 * person's back.
 	 *
 	 * @param group The tasks similar to the performed one, the performed one excluded.
+	 * @param options.canShowList Whether there is anywhere to show the group as a list. Looking at the
+	 *   group is an answer only when the caller has a surface for it; without one the question is asked
+	 *   with two answers, never with a button leading nowhere.
+	 * @param options.canOneByOne Whether walking the group task by task is an answer here at all. A
+	 *   caller that cannot open the tasks of the group one after another says so, and the question is
+	 *   asked without that answer.
+	 * @param options.note A line of the caller under the name of the group - what the person has to know
+	 *   about the group while they are deciding about it, and not only while a balloon is on the screen.
+	 *   The text comes ready: what there is to say about a group belongs to whoever offered it.
+	 * @param options.canRefuse Whether refusing the offers of this kind is an answer here at all. A pass
+	 *   the person started themselves offers nothing, so there is nothing to refuse in it; the answer is
+	 *   drawn only where the question came unasked for.
 	 */
-	async function askSimilar(group) {
+	async function askSimilar(group, options) {
 		const tasks = main_core.Type.isArray(group) ? group.filter(task => main_core.Type.isPlainObject(task)) : [];
+		const answers = {
+			canShowList: options?.canShowList !== false,
+			canRefuse: options?.canRefuse === true,
+			canOneByOne: options?.canOneByOne !== false
+		};
+		const note = main_core.Type.isStringFilled(options?.note) ? options.note : null;
 
 		// nothing to repeat a decision for, so there is nothing to ask about either
-		return tasks.length > 0 ? askUntilAnswered(tasks) : SimilarChoice.OneByOne;
+		return tasks.length > 0 ? askUntilAnswered(tasks, answers, note) : SimilarChoice.OneByOne;
 	}
+
+	/** Which of the answers about a group this very question is asked with. */
 
 	/**
 	 * The dialog of the design system builds its popup as a single show, so staying in the pass brings the
 	 * question back as a new dialog instead of reopening the closed one.
 	 */
-	async function askUntilAnswered(tasks) {
+	async function askUntilAnswered(tasks, answers, note) {
 		for (;;) {
 			// eslint-disable-next-line no-await-in-loop
-			const choice = await showPrompt(tasks);
+			const choice = await showPrompt(tasks, answers, note);
 			if (choice) {
 				return choice;
 			}
@@ -680,10 +516,15 @@ this.BX = this.BX || {};
 	/**
 	 * Shows the question once and answers with the choice of the person, or with nothing at all when the
 	 * dialog was closed - by the cross, by Esc or by a click outside.
+	 *
+	 * The whole layout is built here and handed over as the content of the dialog: the surface carries no
+	 * title of its own (the group is named inside the content, in the accent of the name), and the three
+	 * answers share one row of equal buttons. Neither shape is what the layout of the dialog gives -
+	 * without a title it hides its header, the cross of the layout with it, and the buttons of its footer
+	 * do not stretch - so the cross and the buttons live in the content and the dialog stays the frame.
 	 */
-	function showPrompt(tasks) {
+	function showPrompt(tasks, answers, note) {
 		return new Promise(resolve => {
-			const title = main_core.Loc.getMessage(MESSAGE_TITLE);
 			let choice = null;
 			let a11yDialog = null;
 			let dialog = null;
@@ -691,31 +532,27 @@ this.BX = this.BX || {};
 				choice = chosen;
 				dialog?.hide();
 			};
-			const content = renderContent(tasks, () => chooseAndClose(SimilarChoice.ShowList));
+			const content = renderContent(tasks, {
+				onApplyToAll: () => chooseAndClose(SimilarChoice.ApplyToAll),
+				onOneByOne: answers.canOneByOne ? () => chooseAndClose(SimilarChoice.OneByOne) : null,
+				onShowList: answers.canShowList ? () => chooseAndClose(SimilarChoice.ShowList) : null,
+				onRefuse: answers.canRefuse ? () => chooseAndClose(SimilarChoice.Refuse) : null,
+				onClose: () => dialog?.hide()
+			}, note);
 			dialog = new ui_system_dialog.Dialog({
-				title,
 				content,
 				width: DIALOG_WIDTH,
 				hasOverlay: true,
-				leftButtons: [createChoiceButton({
-					message: MESSAGE_APPLY_TO_ALL,
-					style: ui_buttons.AirButtonStyle.FILLED,
-					testId: TEST_ID.applyToAll,
-					// the person came here from a decision, so the keyboard starts on repeating it
-					isDefault: true,
-					onclick: () => chooseAndClose(SimilarChoice.ApplyToAll)
-				}), createChoiceButton({
-					message: MESSAGE_ONE_BY_ONE,
-					style: ui_buttons.AirButtonStyle.PLAIN,
-					testId: TEST_ID.oneByOne,
-					onclick: () => chooseAndClose(SimilarChoice.OneByOne)
-				})],
+				// the layout of the dialog gives no title to hang it on, and the cross is drawn in the content
+				hasCloseButton: false,
+				// the content sets its own insets: the row of the layout is wider than the padding of the dialog
+				hasHorizontalPadding: false,
+				hasVerticalPadding: false,
 				events: {
 					onAfterShow: () => {
 						a11yDialog = setupDialogA11y(content, {
-							label: title,
-							testId: TEST_ID.dialog,
-							closeTestId: TEST_ID.close
+							label: main_core.Loc.getMessage(MESSAGE_TITLE),
+							testId: TEST_ID$1.dialog
 						});
 					},
 					onHide: () => {
@@ -729,78 +566,147 @@ this.BX = this.BX || {};
 			dialog.show();
 		});
 	}
-
-	/**
-	 * The two decisions about the group stay in the footer, and looking at the group first lives in the
-	 * content: three buttons of the layout in one row do not fit the width of the dialog - the row scrolls
-	 * sideways and the last of them is cut off. Where it stands also says what it is: an answer about the
-	 * group is a decision, looking at it first is not.
-	 */
-	function renderContent(tasks, onShowList) {
+	function renderContent(tasks, handlers, note) {
 		const illustration = new ui_system_illustration.Illustration({
 			name: ui_system_illustration.IllustrationName.DOCUMENTS_STACK,
 			size: ILLUSTRATION_SIZE
 		});
 		return main_core.Tag.render`
-		<div class="bizproc-task-performer-similar-informer">
-			${illustration.render()}
-			${renderGroupName(tasks)}
-			${renderGroupCount(tasks.length)}
-			${renderHint()}
-			${renderShowList(onShowList)}
+		<div class="bizproc-task-performer-similar-informer --ui-context-content-light">
+			${renderCloseButton(handlers.onClose, {
+		testId: TEST_ID$1.close,
+		className: 'bizproc-task-performer-similar-informer__close'
+	})}
+			<div class="bizproc-task-performer-similar-informer__body">
+				${illustration.render()}
+				<div class="bizproc-task-performer-similar-informer__text">
+					${renderTitle()}
+					${renderGroupName(tasks)}
+					${note === null ? '' : renderNote(note)}
+					${renderHint()}
+				</div>
+			</div>
+			${renderActions(handlers)}
 		</div>
 	`;
 	}
-	function renderShowList(onShowList) {
-		const button = createChoiceButton({
-			message: MESSAGE_SHOW_LIST,
-			style: ui_buttons.AirButtonStyle.PLAIN_ACCENT,
-			testId: TEST_ID.showList,
-			onclick: onShowList
+	function renderTitle() {
+		const title = ui_system_typography.Headline.render(main_core.Loc.getMessage(MESSAGE_TITLE), {
+			tag: 'div',
+			size: 'md',
+			className: 'bizproc-task-performer-similar-informer__title'
 		});
-		return main_core.Tag.render`
-		<div class="bizproc-task-performer-similar-informer__show-list">${button.render()}</div>
-	`;
+		main_core.Dom.attr(title, 'data-testid', TEST_ID$1.title);
+		return title;
 	}
 
 	/**
-	 * The group is named by the name of its tasks: the tasks of one group share a hash, and with it the
-	 * name the person reads. The technical name of the activity names no group in front of anyone, so it
-	 * stays out of the text.
+	 * The group is named by the name of its tasks, and the number of them stands with that name: the tasks
+	 * of one group share a hash, and with it the name the person reads, so the name alone says nothing
+	 * about how much the decision would cover. The technical name of the activity names no group in front
+	 * of anyone, so it stays out of the text.
 	 *
 	 * The name comes from the row of the list (DTO-02) and lands in `textContent`, which is where it gets
 	 * encoded - it is never interpolated into markup.
 	 */
 	function renderGroupName(tasks) {
-		const name = ui_system_typography.Text.render(taskName(tasks[0]), {
-			tag: 'div',
-			size: 'lg',
-			accent: true,
-			align: 'center',
-			className: 'bizproc-task-performer-similar-informer__name'
-		});
-		main_core.Dom.attr(name, 'data-testid', TEST_ID.name);
-		return name;
-	}
-	function renderGroupCount(count) {
-		const counter = ui_system_typography.Text.render(main_core.Loc.getMessagePlural(MESSAGE_COUNT, count, {
-			'#COUNT#': count
+		const name = ui_system_typography.Headline.render(main_core.Loc.getMessage(MESSAGE_NAME_WITH_COUNT, {
+			'#NAME#': taskName(tasks[0]),
+			'#COUNT#': tasks.length
 		}), {
 			tag: 'div',
 			size: 'md',
-			align: 'center',
-			className: 'bizproc-task-performer-similar-informer__count'
+			className: 'bizproc-task-performer-similar-informer__name'
 		});
-		main_core.Dom.attr(counter, 'data-testid', TEST_ID.count);
-		return counter;
+		main_core.Dom.attr(name, {
+			'data-testid': TEST_ID$1.name,
+			'data-count': tasks.length
+		});
+		return name;
 	}
-	function renderHint() {
-		return ui_system_typography.Text.render(main_core.Loc.getMessage(MESSAGE_HINT), {
+
+	/**
+	 * The line of the caller under the name of the group. It stays on the screen for as long as the
+	 * question does - what the person has to weigh the answer against must not be something that was said
+	 * once and went away.
+	 *
+	 * The text lands in `textContent`, which is where it gets encoded: it is never interpolated into markup.
+	 */
+	function renderNote(note) {
+		const element = ui_system_typography.Text.render(note, {
 			tag: 'div',
 			size: 'sm',
-			align: 'center',
+			className: 'bizproc-task-performer-similar-informer__note'
+		});
+		main_core.Dom.attr(element, 'data-testid', TEST_ID$1.note);
+		return element;
+	}
+	function renderHint() {
+		const hint = ui_system_typography.Text.render(main_core.Loc.getMessage(MESSAGE_HINT), {
+			tag: 'div',
+			size: 'sm',
 			className: 'bizproc-task-performer-similar-informer__hint'
 		});
+		main_core.Dom.attr(hint, 'data-testid', TEST_ID$1.hint);
+		return hint;
+	}
+
+	/**
+	 * The answers about the group in one row, all of the same width. The footer of the dialog is not where
+	 * they live: its buttons keep the width of their text, and a row of them reads as one strong answer and
+	 * a few afterthoughts - while going task by task, looking at the group first and refusing the offers
+	 * are answers of their own.
+	 */
+	function renderActions(handlers) {
+		const buttons = [createChoiceButton({
+			message: MESSAGE_APPLY_TO_ALL,
+			style: ui_buttons.AirButtonStyle.FILLED,
+			testId: TEST_ID$1.applyToAll,
+			// the person came here from a decision, so the keyboard starts on repeating it
+			isDefault: true,
+			onclick: handlers.onApplyToAll
+		})];
+
+		// going through the group task by task is an answer only where the tasks of it can be opened one
+		// after another: a caller holding the group by its tasks alone has no way to walk them
+		if (main_core.Type.isFunction(handlers.onOneByOne)) {
+			buttons.push(createChoiceButton({
+				message: MESSAGE_ONE_BY_ONE,
+				style: ui_buttons.AirButtonStyle.OUTLINE,
+				testId: TEST_ID$1.oneByOne,
+				onclick: handlers.onOneByOne
+			}));
+		}
+
+		// looking at the group is an answer only where there is a surface to show it on
+		if (main_core.Type.isFunction(handlers.onShowList)) {
+			buttons.push(createChoiceButton({
+				message: MESSAGE_SHOW_LIST,
+				style: ui_buttons.AirButtonStyle.OUTLINE,
+				testId: TEST_ID$1.showList,
+				onclick: handlers.onShowList
+			}));
+		}
+
+		// the answer about the offers themselves closes the row: it is the quietest of them by the accent
+		// it carries, because it is the only one that decides nothing about the tasks at hand
+		if (main_core.Type.isFunction(handlers.onRefuse)) {
+			buttons.push(createChoiceButton({
+				message: MESSAGE_REFUSE,
+				style: ui_buttons.AirButtonStyle.OUTLINE_NO_ACCENT,
+				testId: TEST_ID$1.refuse,
+				onclick: handlers.onRefuse
+			}));
+		}
+		const actions = main_core.Tag.render`<div class="bizproc-task-performer-similar-informer__actions"></div>`;
+		buttons.forEach(button => {
+			// the button fills a cell of its own: the row is laid out by the cells, and the width of a button
+			// is its own affair (`wide`) - the classes of the design system are none of ours to style
+			const cell = main_core.Tag.render`<div class="bizproc-task-performer-similar-informer__action"></div>`;
+			button.renderTo(cell);
+			main_core.Dom.append(cell, actions);
+		});
+		return actions;
 	}
 	function createChoiceButton(options) {
 		const dataset = {
@@ -814,6 +720,7 @@ this.BX = this.BX || {};
 			useAirDesign: true,
 			size: ui_buttons.ButtonSize.LARGE,
 			style: options.style,
+			wide: true,
 			dataset,
 			onclick: options.onclick
 		});
@@ -826,7 +733,16 @@ this.BX = this.BX || {};
 	const MESSAGE_SUMMARY_NONE = 'BIZPROC_JS_TASK_PERFORMER_NOTIFIER_SUMMARY_NONE';
 	const MESSAGE_SUMMARY_INTERRUPTED = 'BIZPROC_JS_TASK_PERFORMER_NOTIFIER_SUMMARY_INTERRUPTED';
 	const MESSAGE_SUMMARY_INTERRUPTED_NONE = 'BIZPROC_JS_TASK_PERFORMER_NOTIFIER_SUMMARY_INTERRUPTED_NONE';
+	const MESSAGE_SUMMARY_DETAILED = 'BIZPROC_JS_TASK_PERFORMER_NOTIFIER_SUMMARY_DETAILED';
+	const MESSAGE_SUMMARY_DETAILED_INTERRUPTED = 'BIZPROC_JS_TASK_PERFORMER_NOTIFIER_SUMMARY_DETAILED_INTERRUPTED';
 	const MESSAGE_REQUEST_ERROR = 'BIZPROC_JS_TASK_PERFORMER_REQUEST_ERROR';
+
+	/**
+	 * The marker of the balloon this channel speaks through. One for the channel and not one per message:
+	 * which message a balloon carries is its text, while the marker says whose balloon it is - the pass
+	 * and not any of the other things the notification centre of the portal shows.
+	 */
+	const TEST_ID = 'bizproc-performer-notification';
 
 	/** The outcomes that stand for a task the server refused to perform. */
 	const FAILED_STATUSES = new Set([TaskOutcomeStatus.Error, TaskOutcomeStatus.AccessDenied]);
@@ -838,19 +754,23 @@ this.BX = this.BX || {};
 	class Notifier {
 		#total;
 		#doneCount = 0;
+		#skippedCount = 0;
+		#failedCount = 0;
 		#processedCount = 0;
+		#hasDetailedSummary;
 		#notify;
-		#speak;
 
 		/**
 		 * @param options.total How many tasks the pass started with.
+		 * @param options.hasDetailedSummary Whether the result of the pass is reported as three numbers -
+		 *   performed, left undecided and refused. A pass started by a person over the rows they marked
+		 *   themselves reports it the way it always has.
 		 * @param options.notify Replaces the notification center in tests.
-		 * @param options.speak Replaces the live region of the accessibility layer in tests.
 		 */
 		constructor(options) {
 			this.#total = toCount(options?.total);
+			this.#hasDetailedSummary = options?.hasDetailedSummary === true;
 			this.#notify = main_core.Type.isFunction(options?.notify) ? options.notify : defaultNotify;
-			this.#speak = main_core.Type.isFunction(options?.speak) ? options.speak : bizproc_a11y.announce;
 		}
 
 		/** Tasks the server reported as done. Never an optimistic guess. */
@@ -875,6 +795,13 @@ this.BX = this.BX || {};
 			const records = main_core.Type.isArrayFilled(outcomes) ? outcomes : [];
 			const doneCount = records.filter(record => record?.status === TaskOutcomeStatus.Done).length;
 			this.#doneCount += doneCount;
+			// counted here and not where a refusal is reported: one message is enough for a whole request,
+			// while the result of the pass names every task the server refused
+			this.#failedCount += records.filter(record => FAILED_STATUSES.has(record?.status)).length;
+			// a task the server no longer finds is one the person is left without an answer about, and the
+			// result of the pass has to hold it somewhere: the set of a group is a snapshot of the queue,
+			// so a task leaving it between the offer and the call is the ordinary course of things
+			this.#skippedCount += records.filter(record => record?.status === TaskOutcomeStatus.NotFound).length;
 			this.#processedCount += records.length;
 			if (doneCount > 0 && isAnnounced) {
 				this.#notifyPlural(MESSAGE_DONE, doneCount);
@@ -903,8 +830,9 @@ this.BX = this.BX || {};
 		}
 
 		/**
-		 * Tasks the person left undecided - closed the form, walked away from the task. Server outcomes
-		 * `not_found` add up here too, through {@see notifyDone}.
+		 * Tasks the person left undecided - closed the form, walked away from the task. A task the server
+		 * no longer finds is counted as left undecided too, but by {@see notifyDone} and without a message
+		 * of its own: nobody walked away from it, it simply left the queue.
 		 */
 		notifySkipped(count = 1) {
 			const skippedCount = toCount(count);
@@ -912,6 +840,7 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.#processedCount += skippedCount;
+			this.#skippedCount += skippedCount;
 			this.#notifyPlural(MESSAGE_SKIPPED, skippedCount);
 		}
 
@@ -932,6 +861,10 @@ this.BX = this.BX || {};
 		 * @param isInterrupted The person left the pass before it reached the end of the queue.
 		 */
 		notifySummary(isInterrupted = false) {
+			if (this.#hasDetailedSummary) {
+				this.#notifyDetailedSummary(isInterrupted);
+				return;
+			}
 			if (this.#doneCount === 0) {
 				this.#report(main_core.Loc.getMessage(isInterrupted ? MESSAGE_SUMMARY_INTERRUPTED_NONE : MESSAGE_SUMMARY_NONE));
 				return;
@@ -940,6 +873,20 @@ this.BX = this.BX || {};
 				'#TOTAL#': this.#total
 			});
 		}
+
+		/**
+		 * The three numbers of the pass, apart from one another: what went through, what was left undecided
+		 * and what the server refused. Every task of the operation is in one of the three - a task the
+		 * server no longer finds among them, as one left undecided - so the three add up to what the person
+		 * was told the operation covers.
+		 */
+		#notifyDetailedSummary(isInterrupted) {
+			this.#report(main_core.Loc.getMessage(isInterrupted ? MESSAGE_SUMMARY_DETAILED_INTERRUPTED : MESSAGE_SUMMARY_DETAILED, {
+				'#DONE#': this.#doneCount,
+				'#SKIPPED#': this.#skippedCount,
+				'#FAILED#': this.#failedCount
+			}));
+		}
 		#notifyPlural(messageCode, count, replacements = {}) {
 			this.#report(main_core.Loc.getMessagePlural(messageCode, count, {
 				...replacements,
@@ -947,14 +894,9 @@ this.BX = this.BX || {};
 			}));
 		}
 
-		/**
-		 * Says the message both ways. The balloon of the notification center carries no live region, so how
-		 * the pass goes and how it ended would otherwise reach the screen only - and every one of these
-		 * messages is the whole answer of the operation to the person who started it.
-		 */
+		/** Says the message. One channel and one only - the reason is with `defaultNotify` below. */
 		#report(content) {
 			this.#notify(content);
-			this.#speak(content);
 		}
 	}
 
@@ -968,10 +910,17 @@ this.BX = this.BX || {};
 		}
 		return null;
 	}
+
+	/**
+	 * The one channel every message of the pass takes. Nothing is announced beside it: the balloon
+	 * announces itself - `show()` ends in `announceBalloon()` - so a word said a second time from here
+	 * would reach a screen reader as two live regions with one and the same text in them.
+	 */
 	function defaultNotify(content) {
 		// the balloon renders a string as HTML, and the reason of a refusal is text the server gave
 		ui_notification.UI.Notification.Center.notify({
-			content: main_core.Text.encode(content)
+			content: main_core.Text.encode(content),
+			testId: TEST_ID
 		});
 	}
 	function toCount(value) {
@@ -1572,11 +1521,21 @@ this.BX = this.BX || {};
 	 * The surfaces a group of similar tasks is asked about when the caller names none of its own. The
 	 * option stays the point of substitution - tests and outside code put their own surfaces in - but the
 	 * mechanics is complete without it: the list of processes starts a pass, not a set of surfaces.
+	 *
+	 * Showing the group belongs to the caller entirely (`openGroupList`): a group of processes is shown as
+	 * a list of processes, which is the affair of that list and none of the mechanics. A caller with
+	 * nowhere to show it is asked with two answers instead of three - the question never offers to open
+	 * what nobody can open.
 	 */
-	const defaultInformer = {
-		askSimilar,
-		askList: group => SimilarList.ask(group)
-	};
+	function buildDefaultInformer(openGroupList) {
+		const canShowList = main_core.Type.isFunction(openGroupList);
+		return {
+			askSimilar: group => askSimilar(group, {
+				canShowList
+			}),
+			askList: canShowList ? openGroupList : null
+		};
+	}
 
 	/**
 	 * The mechanics of performing a selection of tasks: it assembles the counters of the pass, the
@@ -1591,23 +1550,29 @@ this.BX = this.BX || {};
 		#decision;
 		#openTask;
 		#informer;
+		#hasDetailedSummary;
 
 		/**
 		 * @param options.decision The task request the pass starts with - what a homogeneous selection is
 		 *   performed by and what a group of similar tasks repeats.
 		 * @param options.openTask The surface that takes the person through one task (P3).
 		 * @param options.informer Replaces the surfaces that ask about a group of similar tasks (P2).
+		 * @param options.openGroupList Shows the group as a list of processes and answers how it was split.
+		 *   Replaces the built-in list surface without touching the rest of P2.
+		 * @param options.hasDetailedSummary Whether the pass reports its result as three numbers.
 		 */
 		constructor(options) {
 			this.#tasks = main_core.Type.isArray(options?.tasks) ? [...options.tasks] : [];
 			this.#onFinish = main_core.Type.isFunction(options?.onFinish) ? options.onFinish : null;
 			this.#decision = main_core.Type.isPlainObject(options?.decision) ? options.decision : null;
 			this.#openTask = main_core.Type.isFunction(options?.openTask) ? options.openTask : null;
-			this.#informer = main_core.Type.isPlainObject(options?.informer) ? options.informer : defaultInformer;
+			this.#informer = main_core.Type.isPlainObject(options?.informer) ? options.informer : buildDefaultInformer(options?.openGroupList);
+			this.#hasDetailedSummary = options?.hasDetailedSummary === true;
 		}
 		async start() {
 			const notifier = new Notifier({
-				total: this.#tasks.length
+				total: this.#tasks.length,
+				hasDetailedSummary: this.#hasDetailedSummary
 			});
 			const queue = new TaskQueue(this.#tasks);
 			const rulesChain = new RulesChain({
@@ -1661,9 +1626,11 @@ this.BX = this.BX || {};
 	}
 
 	exports.PerformerOutcome = PerformerOutcome;
+	exports.SimilarChoice = SimilarChoice;
 	exports.TaskOutcomeStatus = TaskOutcomeStatus;
 	exports.TaskPassStatus = TaskPassStatus;
 	exports.TasksPerformer = TasksPerformer;
+	exports.askSimilar = askSimilar;
 
-})(this.BX.Bizproc = this.BX.Bizproc || {}, BX, BX.UI, BX.UI.System, BX.UI.System.Illustration, BX.UI.System.Typography, BX.Main, BX.Bizproc.A11y, BX.UI.System.Checkbox, BX.UI.Notification, BX.Event);
+})(this.BX.Bizproc = this.BX.Bizproc || {}, BX, BX.UI, BX.UI.System, BX.UI.System.Illustration, BX.UI.System.Typography, BX.UI.IconSet, window, BX.Main, BX.Bizproc.A11y, BX.UI.Notification, BX.Event);
 //# sourceMappingURL=performer.bundle.js.map

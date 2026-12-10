@@ -112,6 +112,8 @@ export function useWatchProps(props): UseWatchProps
 		snapSize,
 		canvasGridSize,
 		isDisabled,
+		isHandMode,
+		resetHoveredBlock,
 		connectionOffset,
 		connectionBendOffset,
 		connectionBorderRadius,
@@ -130,6 +132,7 @@ export function useWatchProps(props): UseWatchProps
 		highlitedBlockIds,
 		blockIdsInModel,
 		groupableBlockIds,
+		groupableMembersResolvers,
 		connectionRouteHitTestEnabled,
 	} = useBlockDiagram();
 	const scope = effectScope(true);
@@ -174,7 +177,7 @@ export function useWatchProps(props): UseWatchProps
 				setUnmountedBlocks(newBlocks, oldBlocks);
 				blocks.value = newBlocks;
 				pruneSelection(highlitedBlockIds, blockIdsInModel);
-				pruneGroupableBlocks(groupableBlockIds, blockIdsInModel);
+				pruneGroupableBlocks(groupableBlockIds, blockIdsInModel, groupableMembersResolvers);
 
 				const optimizationEnabled = toValue(isRenderOptimizationAvailable);
 				const newBlockModel = optimizationEnabled ? buildBlockModel(newBlocks) : null;
@@ -281,6 +284,17 @@ export function useWatchProps(props): UseWatchProps
 			if (disabled)
 			{
 				clearCurrentConnectionPreview();
+			}
+		}, { immediate: true });
+
+		// The pointer stops reaching the nodes in the mode, so a hover raised before it would stick.
+		// The selection stays: the mode only moves the view.
+		watch(() => props.handMode, (handMode: boolean) => {
+			isHandMode.value = handMode === true;
+
+			if (handMode === true)
+			{
+				resetHoveredBlock();
 			}
 		}, { immediate: true });
 	});

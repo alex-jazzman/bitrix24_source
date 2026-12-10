@@ -1,5 +1,7 @@
+import { Loc } from 'main.core';
 import { InputSize } from 'ui.system.input.vue';
 import { TextMd } from 'ui.system.typography.vue';
+import { RichLoc } from 'ui.vue3.components.rich-loc';
 
 import { UiSelect } from 'tasks.v2.component.elements.select';
 import type { Item as SelectItem, MenuOptions } from 'tasks.v2.component.elements.select';
@@ -30,9 +32,16 @@ export const ReplicationSettings = {
 		ReplicationSettingsMonth,
 		ReplicationSettingsWeek,
 		ReplicationSettingsYear,
+		RichLoc,
 	},
 	inject: {
 		replicateParams: {},
+	},
+	props: {
+		titleBaseKey: {
+			type: String,
+			default: 'TASKS_V2_REPLICATION_SETTINGS_EVERY',
+		},
 	},
 	emits: ['update'],
 	setup(): { InputSize: typeof InputSize }
@@ -117,31 +126,46 @@ export const ReplicationSettings = {
 		},
 		title(): string
 		{
-			return this.period === ReplicationPeriod.Weekly
-				? this.loc('TASKS_V2_REPLICATION_SETTINGS_TITLE_ALT')
-				: this.loc('TASKS_V2_REPLICATION_SETTINGS_TITLE');
+			return this.loc(this.titleMessageKey);
+		},
+		titleMessageKey(): string
+		{
+			if (this.period === ReplicationPeriod.Yearly)
+			{
+				return `${this.titleBaseKey}_YEAR`;
+			}
+
+			const pluralForm = Loc.getPluralForm(this.interval);
+			if (pluralForm === 0)
+			{
+				const gender = this.period === ReplicationPeriod.Weekly ? 'FEM' : 'MASC';
+
+				return `${this.titleBaseKey}_${gender}_PLURAL_0`;
+			}
+
+			return `${this.titleBaseKey}_PLURAL_${pluralForm}`;
 		},
 		items(): PeriodSelectItem[]
 		{
 			return [
 				{
 					id: ReplicationPeriod.Daily,
-					title: this.loc('TASKS_V2_REPLICATION_SETTINGS_TAB_DAY'),
+					title: this.unitTitle(ReplicationPeriod.Daily),
 					component: null,
 				},
 				{
 					id: ReplicationPeriod.Weekly,
-					title: this.loc('TASKS_V2_REPLICATION_SETTINGS_TAB_WEEK'),
+					title: this.unitTitle(ReplicationPeriod.Weekly),
 					component: ReplicationSettingsWeek,
 				},
 				{
 					id: ReplicationPeriod.Monthly,
-					title: this.loc('TASKS_V2_REPLICATION_SETTINGS_TAB_MONTH'),
+					title: this.unitTitle(ReplicationPeriod.Monthly),
 					component: ReplicationSettingsMonth,
 				},
 				{
 					id: ReplicationPeriod.Yearly,
-					title: this.loc('TASKS_V2_REPLICATION_SETTINGS_TAB_YEAR'),
+					title: this.unitTitle(ReplicationPeriod.Yearly),
 					component: ReplicationSettingsYear,
 				},
 			];
@@ -161,6 +185,17 @@ export const ReplicationSettings = {
 		update(params: Partial<TaskReplicateParams>): void
 		{
 			this.$emit('update', params);
+		},
+		unitTitle(period: Period): string
+		{
+			const unit = {
+				[ReplicationPeriod.Daily]: 'DAY',
+				[ReplicationPeriod.Weekly]: 'WEEK',
+				[ReplicationPeriod.Monthly]: 'MONTH',
+				[ReplicationPeriod.Yearly]: 'YEAR',
+			}[period];
+
+			return Loc.getMessagePlural(`TASKS_V2_REPLICATION_SETTINGS_UNIT_${unit}`, this.interval);
 		},
 		onSelectItem(selectedItem: PeriodSelectItem): void
 		{
@@ -236,25 +271,35 @@ export const ReplicationSettings = {
 	template: `
 		<div class="tasks-field-replication-settings">
 			<div class="tasks-field-replication-repeat-select">
-				<TextMd tag="div" className="tasks-field-replication-secondary">
-					{{ title }}
+				<TextMd tag="div">
+					<RichLoc
+						class="tasks-field-replication-repeat-phrase"
+						:text="title"
+						:placeholder="['[interval/]', '[unit/]']"
+					>
+						<template #interval>
+							<ReplicationInterval
+								v-if="showInterval"
+								v-model:interval="interval"
+								:period="period"
+							/>
+						</template>
+						<template #unit>
+							<div class="tasks-field-replication-period-select">
+								<UiSelect
+									:item="item"
+									:items="items"
+									:ariaLabel="loc('TASKS_V2_REPLICATION_PERIOD_ARIA')"
+									:size="InputSize.Md"
+									:style="{ width: selectWidth }"
+									:menuOptions="menuOptions"
+									data-testid="tasks-replication-period-select"
+									@update:item="onSelectItem"
+								/>
+							</div>
+						</template>
+					</RichLoc>
 				</TextMd>
-				<ReplicationInterval
-					v-if="showInterval"
-					v-model:interval="interval"
-					:period="period"
-				/>
-				<div class="tasks-field-replication-period-select">
-					<UiSelect
-						:item="item"
-						:items="items"
-						:size="InputSize.Lg"
-						:ariaLabel="title"
-						:menuOptions="menuOptions"
-						data-testid="tasks-replication-period-select"
-						@update:item="onSelectItem"
-					/>
-				</div>
 			</div>
 			<component
 				:is="item.component"

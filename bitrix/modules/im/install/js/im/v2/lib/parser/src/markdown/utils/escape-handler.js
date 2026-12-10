@@ -1,4 +1,5 @@
 import { MARKDOWN_ESCAPE_PREFIX, MARKDOWN_PLACEHOLDER_SUFFIX } from '../const.js';
+import { codePointEndingAt, codePointStartingAt, isLetterOrDigit } from './letter-or-digit.js';
 
 const ESCAPE_PATTERN = /\\([!#()*+.>[\\\]_`{|}~\-])/g;
 
@@ -16,45 +17,6 @@ const ESCAPE_PLACEHOLDER_PATTERN = new RegExp(
 // forms. A word- or space-adjacent \_ / \* / \~ (and any other escape) stays an
 // ordinary text escape — backslash dropped, as CommonMark.
 const EMPHASIS_ESCAPES = new Set(['_', '*', '~']);
-
-// A non-ASCII word char = a Unicode letter or digit. The web runtime supports Unicode property
-// escapes, so we use \p{L}/\p{N} directly (no bundle-heavy range table). The mobile copy of this
-// file bakes the equivalent \p{L}∪\p{N} ranges instead, because the Android runtime has no property
-// escapes (see inline-rules.js) — that table belongs to the mobile bundle only, not this web one.
-const NON_ASCII_WORD_CHAR = /[\p{L}\p{N}]/u;
-
-// A neighbour glyph may be an astral character (a UTF-16 surrogate pair), so classify the whole code
-// point rather than a lone surrogate half — otherwise a math-bold letter like 𝐀 (a letter) would be
-// read as a lone surrogate and mistaken for a symbol. These return the full code point at a boundary.
-function codePointEndingAt(source: string, index: number): string
-{
-	const low = source.charCodeAt(index);
-	if (low >= 0xDC00 && low <= 0xDFFF && index - 1 >= 0)
-	{
-		const high = source.charCodeAt(index - 1);
-		if (high >= 0xD800 && high <= 0xDBFF)
-		{
-			return source.slice(index - 1, index + 1);
-		}
-	}
-
-	return source[index] ?? '';
-}
-
-function codePointStartingAt(source: string, index: number): string
-{
-	const high = source.charCodeAt(index);
-	if (high >= 0xD800 && high <= 0xDBFF)
-	{
-		const low = source.charCodeAt(index + 1);
-		if (low >= 0xDC00 && low <= 0xDFFF)
-		{
-			return source.slice(index, index + 2);
-		}
-	}
-
-	return source[index] ?? '';
-}
 
 // "Art" = a visible glyph that is neither a word character (\p{L}/\p{N}) nor whitespace: ASCII
 // punctuation/symbols, the shrug's ¯, and every Unicode symbol/punctuation glyph. ASCII is decided
@@ -76,7 +38,7 @@ function isArtChar(char: string): boolean
 	}
 
 	// Non-ASCII: Unicode whitespace is content; otherwise art iff it is not a \p{L}/\p{N} word char.
-	return !(/\s/.test(char) || NON_ASCII_WORD_CHAR.test(char));
+	return !(/\s/.test(char) || isLetterOrDigit(char));
 }
 
 export class EscapeHandler

@@ -1,7 +1,5 @@
 import { Loc, Type } from 'main.core';
-import { FeatureCode } from 'bizprocdesigner.feature';
 
-import { useFeature } from '../../../shared/composables/feature';
 import { PROPERTY_TYPES } from '../../../shared/constants';
 import { type ActivityData, type ActivityProperty, type Block, type DocumentField } from '../../../shared/types';
 import {
@@ -15,7 +13,9 @@ import {
 import { FILTER_RETURN_PROPERTIES_MAP } from '../../../shared/utils/template-data-provider';
 import { diagramStore } from '../../blocks/stores/diagram';
 import { useCommonNodeSettingsStore } from '../../common-node-settings/stores/common-node-settings';
+import { useTemplateBlocksStore } from '../../template-blocks/stores/template-blocks.ts';
 import { useNodeSettingsStore } from '../stores/node-settings-store';
+import { getActivitySourceTitle } from './activity-source-title';
 import { collectSyntheticFilterReturnProperties } from './filter-return-properties';
 import { getFixedDocumentType } from './property-dialog-document-type';
 
@@ -34,6 +34,10 @@ export type ExpressionRefToken = {
 	fieldTitle: string,
 	path: Array<string>,
 	valueType: string | null,
+	// The bizproc base type behind `valueType`, filled only where the source declares one of its own:
+	// a field of a user type parts the two (`S:DateTime` is `datetime` at the base). Left null the
+	// concrete type answers for both, the way the server fills `BaseType` from `Type`.
+	baseType: string | null,
 	example: string | null,
 	sourceBlockId: string | null,
 	isFilterValue: boolean,
@@ -47,6 +51,13 @@ export type ExpressionToken = ExpressionTextToken | ExpressionRefToken;
 type ActivityReturnProperties = {
 	properties: Map<string, ActivityProperty>,
 	filterPropertyIds: Set<string>,
+};
+
+type ActivityReturnPropertyMatch = {
+	property: ?ActivityProperty,
+	propertyId: string,
+	tailParts: Array<string>,
+	isFilterValue: boolean,
 };
 
 export type ExpressionTokens = {
@@ -66,6 +77,7 @@ type TokenData = {
 	fieldTitle?: string,
 	path?: Array<string>,
 	valueType?: string | null,
+	baseType?: string | null,
 	example?: string | null,
 	sourceBlockId?: string | null,
 	isFilterValue?: boolean,
@@ -180,6 +192,7 @@ export const OBJECT_NAMES = Object.freeze({
 	globalconst: 'GlobalConst',
 	globalvar: 'GlobalVar',
 	input: 'Input',
+	templateblockinput: 'TemplateBlockInput',
 });
 
 /**
@@ -290,9 +303,17 @@ export function expressionTokenLabel(token: ExpressionRefToken): string
 	return [token.sourceTitle, token.fieldTitle].filter(Boolean).join(TOKEN_PATH_SEPARATOR) || token.raw;
 }
 
-export function isReadableExpressionsAvailable(): boolean
+/**
+ * Name of the token alone, without the source it comes from: inside the field the value reads the
+ * way a formula reads it - by the name of the parameter. Where the parameter is taken from stays
+ * one click away, in the popover of the token, which has a row of its own for that path.
+ * The fallbacks of the full caption hold here too: a token without a name of its own is named by
+ * its source and then by its code, because an empty caption would leave the token - a control of
+ * its own - without an accessible name.
+ */
+export function expressionTokenShortLabel(token: ExpressionRefToken): string
 {
-	return useFeature().isFeatureAvailable(FeatureCode.readableExpressions);
+	return token.fieldTitle || token.sourceTitle || token.raw;
 }
 
 export function resolveFormulaFunctionLabel(name: string): string | null
@@ -314,11 +335,6 @@ export function resolveExpressionReference(
 	documentType: ?Array<string> = null,
 ): ExpressionRefToken | null
 {
-	if (!isReadableExpressionsAvailable())
-	{
-		return null;
-	}
-
 	return resolveReference(reference, blocks ?? diagramStore().blocks, documentType).token;
 }
 
@@ -333,11 +349,6 @@ export function resolveExpressionReferenceWithPending(
 	documentType: ?Array<string> = null,
 ): ResolvedReference | null
 {
-	if (!isReadableExpressionsAvailable())
-	{
-		return null;
-	}
-
 	return resolveReference(reference, blocks ?? diagramStore().blocks, documentType);
 }
 
@@ -358,17 +369,17 @@ export function isSourceBlockOnDiagram(blockId: ?string): boolean
 	return Type.isStringFilled(blockId) && diagramStore().blocks.some((block: Block) => block.id === blockId);
 }
 
-export function buildExpressionTokens(value: string, contextBlocks: ?Array<Block> = null): ExpressionTokens
+/**
+ * `documentType` is named by the surface that reads its `Document` against a type of its own - the block
+ * of conditions and its preview do, against the document the condition is decided on. Left out, the
+ * references resolve against the document the node itself addresses, as everywhere else in the panel.
+ */
+export function buildExpressionTokens(
+	value: string,
+	contextBlocks: ?Array<Block> = null,
+	documentType: ?Array<string> = null,
+): ExpressionTokens
 {
-	if (!isReadableExpressionsAvailable())
-	{
-		return {
-			tokens: Type.isStringFilled(value) ? [{ kind: 'text', text: value }] : [],
-			hasReference: false,
-			pending: null,
-		};
-	}
-
 	const segments = parseSegments(value);
 	if (segments.every((segment) => segment.kind === 'text'))
 	{
@@ -384,7 +395,7 @@ export function buildExpressionTokens(value: string, contextBlocks: ?Array<Block
 
 		if (segment.kind === 'formula')
 		{
-			const { token, pending } = createFormulaToken(segment.text, sourceBlocks);
+			const { token, pending } = createFormulaToken(segment.text, sourceBlocks, documentType);
 			if (pending)
 			{
 				pendings.push(pending);
@@ -400,7 +411,7 @@ export function buildExpressionTokens(value: string, contextBlocks: ?Array<Block
 
 		const { token, pending } = segment.kind === 'name'
 			? resolveNamedField(segment)
-			: resolveReference(segment, sourceBlocks)
+			: resolveReference(segment, sourceBlocks, documentType)
 		;
 
 		if (pending)
@@ -417,7 +428,7 @@ export function buildExpressionTokens(value: string, contextBlocks: ?Array<Block
 	return {
 		tokens,
 		hasReference: tokens.some((token: ExpressionToken) => token.kind === 'ref'),
-		pending: pendings.length > 0 ? Promise.all(pendings).then(() => undefined) : null,
+		pending: pendings.length > 0 ? Promise.all(pendings).then(() => {}) : null,
 	};
 }
 
@@ -496,6 +507,7 @@ function resolveNamedDocumentField(segment: { raw: string, name: string }): Name
 		sourceTitle: getSourceTitle(DOCUMENT_OBJECT),
 		fieldTitle: field.name,
 		valueType: field.type ?? null,
+		baseType: documentFieldBaseType(field),
 	});
 
 	return { token, pending: null };
@@ -640,7 +652,8 @@ function resolveKnownReference(
 {
 	const objectName = String(reference.object ?? '');
 	const objectKey = objectName.toLowerCase();
-	const systemValue = systemValuesCache.find(objectName, reference.field);
+	const { find: findSystemValue } = systemValuesCache;
+	const systemValue = findSystemValue(objectName, reference.field);
 	const runtimeName = systemValue?.object ?? (Object.hasOwn(OBJECT_NAMES, objectKey) ? OBJECT_NAMES[objectKey] : null);
 	const knownObject = (resolvedReference: ResolvedReference): ResolvedReference => {
 		return withObjectCase(resolvedReference, runtimeName, objectName);
@@ -653,6 +666,11 @@ function resolveKnownReference(
 			fieldTitle: systemValue.label,
 			valueType: systemValue.type,
 		})));
+	}
+
+	if (objectKey === 'templateblockinput')
+	{
+		return knownObject(resolveTemplateBlockInput(reference));
 	}
 
 	if (runtimeName === null)
@@ -690,6 +708,55 @@ function resolveKnownReference(
 	}
 
 	return resolveActivityProperty(reference, blocks);
+}
+
+function resolveTemplateBlockInput(reference: ExpressionReference): ResolvedReference
+{
+	const scope = diagramStore().templateBlockScope;
+	const definition = scope ? useTemplateBlocksStore().getDefinition(scope.definitionId) : null;
+	const inputs = definition?.contract.Inputs ?? {};
+	// The engine reads In_1.FIELD through the input In_1, as it reads a dotted field of an activity property.
+	const [inputId, ...tailParts] = Object.hasOwn(inputs, reference.field)
+		? [reference.field]
+		: String(reference.field).split('.');
+	const input = Object.hasOwn(inputs, inputId) ? inputs[inputId] : null;
+	if (input && tailParts.length > 0)
+	{
+		return resolveTemplateBlockInputField(reference, definition.title, input.Name ?? inputId, input, tailParts);
+	}
+
+	return resolved(createToken(reference, {
+		sourceTitle: input ? definition.title : '',
+		fieldTitle: input ? input.Name ?? inputId : '',
+		valueType: input?.Type ?? null,
+		baseType: input?.BaseType ?? null,
+		unresolved: input ? null : UNRESOLVED_REASONS.PROPERTY,
+	}));
+}
+
+function resolveTemplateBlockInputField(
+	reference: ExpressionReference,
+	sourceTitle: string,
+	inputTitle: string,
+	input: ActivityProperty,
+	tailParts: Array<string>,
+): ResolvedReference
+{
+	if (input.Type === PROPERTY_TYPES.DOCUMENT && Type.isArrayFilled(input.Default))
+	{
+		return resolveDocumentField(reference, {
+			sourceTitle,
+			documentType: input.Default,
+			fieldKey: tailParts.join('.'),
+			pathPrefix: [inputTitle],
+		});
+	}
+
+	return resolved(createToken(reference, {
+		sourceTitle,
+		fieldTitle: tailParts.join('.'),
+		path: [sourceTitle, inputTitle, ...tailParts],
+	}));
 }
 
 /**
@@ -801,12 +868,10 @@ function resolveActivityProperty(reference: ExpressionReference, blocks: ?Array<
 	}
 
 	const { block, activity } = found;
-	const sourceTitle = activity.Properties?.Title ?? block.node?.title ?? '';
+	const sourceTitle = getActivitySourceTitle(activity) ?? block.node?.title ?? '';
 	const sourceBlockId = block.id ?? null;
 
-	const [propertyId, ...tailParts] = reference.field.split('.');
-	const { properties, filterPropertyIds } = collectActivityReturnProperties(activity);
-	const property = properties.get(propertyId);
+	const { property, propertyId, tailParts, isFilterValue } = resolveActivityReturnProperty(activity, reference.field);
 	if (!property)
 	{
 		return resolved(createToken(reference, {
@@ -816,7 +881,6 @@ function resolveActivityProperty(reference: ExpressionReference, blocks: ?Array<
 		}));
 	}
 
-	const isFilterValue = filterPropertyIds.has(propertyId);
 	const propertyTitle = Type.isStringFilled(property.Name) ? property.Name : propertyId;
 	if (tailParts.length === 0)
 	{
@@ -826,6 +890,7 @@ function resolveActivityProperty(reference: ExpressionReference, blocks: ?Array<
 			isFilterValue,
 			fieldTitle: propertyTitle,
 			valueType: property.Type ?? null,
+			baseType: Type.isStringFilled(property.BaseType) ? property.BaseType : null,
 			example: toExample(property.Default),
 		}));
 	}
@@ -854,9 +919,13 @@ function resolveActivityProperty(reference: ExpressionReference, blocks: ?Array<
 /**
  * The properties a reference of an activity is resolved against, and the ids of those among them the node
  * published as results of its filters ({@see getNodeFilterProperties}) - collected in one pass, because
- * the two answers come off the very same walk and a reader needs both at once.
+ * the two answers come off the very same walk and a reader needs both at once. Without `withLiveFilters`
+ * only the data saved in the activity is read, and the store is not.
  */
-function collectActivityReturnProperties(activity: ?ActivityData): ActivityReturnProperties
+function collectActivityReturnProperties(
+	activity: ?ActivityData,
+	{ withLiveFilters = true }: { withLiveFilters?: boolean } = {},
+): ActivityReturnProperties
 {
 	const properties: Map<string, ActivityProperty> = new Map();
 	const filterPropertyIds: Set<string> = new Set();
@@ -886,18 +955,80 @@ function collectActivityReturnProperties(activity: ?ActivityData): ActivityRetur
 		}
 	}
 
+	const collected = { properties, filterPropertyIds };
+	if (withLiveFilters)
+	{
+		addLiveFilterReturnProperties(activity, collected);
+	}
+
+	return collected;
+}
+
+function addLiveFilterReturnProperties(
+	activity: ?ActivityData,
+	{ properties, filterPropertyIds }: ActivityReturnProperties,
+): void
+{
 	for (const property of getLiveFilterReturnProperties(activity))
 	{
 		properties.set(property.Id, { ...properties.get(property.Id), ...property });
 		filterPropertyIds.add(property.Id);
 	}
-
-	return { properties, filterPropertyIds };
 }
 
 export function getActivityReturnProperties(activity: ?ActivityData): ActivityProperty[]
 {
 	return [...collectActivityReturnProperties(activity).properties.values()];
+}
+
+/**
+ * The property a field of an activity reference points to, read the way the runtime reads it: the whole
+ * field as a property id first, then only its first dotted segment with the rest as a tail; a longer dotted
+ * prefix is never tried, as the runtime does not try it either. When nothing is found, the first segment
+ * stays the id.
+ */
+export function resolveActivityReturnProperty(activity: ?ActivityData, field: string): ActivityReturnPropertyMatch
+{
+	return matchActivityReturnProperty(collectActivityReturnProperties(activity), field);
+}
+
+/**
+ * The property a field of an activity reference points to, read as {@see resolveActivityReturnProperty} reads
+ * it, but only off the data saved in the activity: the unsaved filters of the node open in the panel are not
+ * seen, and the store is not read.
+ */
+export function resolveSavedActivityReturnProperty(
+	activity: ?ActivityData,
+	field: string,
+): ActivityReturnPropertyMatch
+{
+	return matchActivityReturnProperty(collectActivityReturnProperties(activity, { withLiveFilters: false }), field);
+}
+
+function matchActivityReturnProperty(
+	{ properties, filterPropertyIds }: ActivityReturnProperties,
+	field: string,
+): ActivityReturnPropertyMatch
+{
+	const wholeProperty = properties.get(field);
+	if (wholeProperty)
+	{
+		return {
+			property: wholeProperty,
+			propertyId: field,
+			tailParts: [],
+			isFilterValue: filterPropertyIds.has(field),
+		};
+	}
+
+	const [propertyId, ...tailParts] = field.split('.');
+
+	return {
+		property: properties.get(propertyId) ?? null,
+		propertyId,
+		tailParts,
+		isFilterValue: filterPropertyIds.has(propertyId),
+	};
 }
 
 /**
@@ -972,6 +1103,7 @@ function resolveDocumentField(
 		fieldTitle: leaf.join(TOKEN_PATH_SEPARATOR),
 		path: makePath(leaf),
 		valueType: found.tail.length === 0 ? found.field.type ?? null : null,
+		baseType: found.tail.length === 0 ? documentFieldBaseType(found.field) : null,
 		unresolved: found.step === FIELD_LOOKUP_STEPS.NOCASE ? UNRESOLVED_REASONS.DOCUMENT_FIELD : null,
 		fixedRaw: found.step === FIELD_LOOKUP_STEPS.NOCASE
 			? fixReferencePart(referenceRaw(reference), 'field', fieldKey, foundKey)
@@ -1050,6 +1182,53 @@ function findFieldByPrefix(
 	return null;
 }
 
+/**
+ * The activities of the blocks by their names: the blocks in their order, the tree of Children of each in
+ * pre-order, as {@see findBlockAndActivity} looks an activity up - so a name already indexed keeps its first
+ * activity.
+ */
+export function indexActivitiesByName(blocks: ?Array<Block>): Map<string, ActivityData>
+{
+	const index: Map<string, ActivityData> = new Map();
+	const visited: WeakSet<ActivityData> = new WeakSet();
+
+	for (const block: Block of (blocks ?? []))
+	{
+		indexActivityTree(block?.activity, index, visited);
+	}
+
+	return index;
+}
+
+function indexActivityTree(
+	root: ?ActivityData,
+	index: Map<string, ActivityData>,
+	visited: WeakSet<ActivityData>,
+): void
+{
+	const stack: Array<mixed> = [root];
+	while (stack.length > 0)
+	{
+		const activity = stack.pop();
+		if (!Type.isPlainObject(activity) || visited.has(activity))
+		{
+			continue;
+		}
+
+		visited.add(activity);
+		if (Type.isString(activity.Name) && !index.has(activity.Name))
+		{
+			index.set(activity.Name, activity);
+		}
+
+		const children = Type.isArray(activity.Children) ? activity.Children : [];
+		for (let position = children.length - 1; position >= 0; position--)
+		{
+			stack.push(children[position]);
+		}
+	}
+}
+
 function findBlockAndActivity(blocks: ?Array<Block>, name: string): ?{ block: Block, activity: ActivityData }
 {
 	for (const block: Block of (blocks ?? []))
@@ -1126,6 +1305,18 @@ function replaceFirst(text: string, from: string, to: string): string
 	return at === -1 ? text : text.slice(0, at) + to + text.slice(at + from.length);
 }
 
+/**
+ * The base type of a field of a document, where the server puts it
+ * ({@see \Bitrix\Bizproc\Automation\Helper::getDocumentFields}). A field that declares none leaves
+ * the concrete type to answer for both, so nothing is invented here.
+ */
+function documentFieldBaseType(field: DocumentField): string | null
+{
+	const baseType = field.property?.BaseType;
+
+	return Type.isStringFilled(baseType) ? baseType : null;
+}
+
 function createToken(reference: ExpressionReference, data: TokenData): ExpressionRefToken
 {
 	const sourceTitle = data.sourceTitle ?? '';
@@ -1141,6 +1332,7 @@ function createToken(reference: ExpressionReference, data: TokenData): Expressio
 		fieldTitle,
 		path: data.path ?? [sourceTitle, fieldTitle].filter(Boolean),
 		valueType: data.valueType ?? null,
+		baseType: data.baseType ?? null,
 		example: data.example ?? null,
 		sourceBlockId: data.sourceBlockId ?? null,
 		isFilterValue: data.isFilterValue === true,
@@ -1155,13 +1347,17 @@ function createUnknownToken(reference: ExpressionReference): ExpressionRefToken
 	return createToken(reference, { sourceTitle: reference.object, unresolved: UNRESOLVED_REASONS.SOURCE });
 }
 
-function createFormulaToken(text: string, blocks: Array<Block>): ResolvedReference
+function createFormulaToken(
+	text: string,
+	blocks: Array<Block>,
+	documentType: ?Array<string> = null,
+): ResolvedReference
 {
 	const presentation = presentFormula(text, {
 		fallbackLabel: Loc.getMessage('BIZPROCDESIGNER_EDITOR_READABLE_EXPRESSIONS_FORMULA') ?? '',
 		decimalSeparator: formulaDecimalSeparator(),
 		resolveReference: (reference) => {
-			const { token, pending } = resolveReference(reference, blocks);
+			const { token, pending } = resolveReference(reference, blocks, documentType);
 
 			return {
 				label: token.fieldTitle || token.raw,
@@ -1171,7 +1367,7 @@ function createFormulaToken(text: string, blocks: Array<Block>): ResolvedReferen
 		},
 		resolveName: (segment) => {
 			const { token, pending } = segment.kind === 'ref'
-				? resolveReference(segment, blocks)
+				? resolveReference(segment, blocks, documentType)
 				: resolveNamedField(segment)
 			;
 
@@ -1189,7 +1385,7 @@ function createFormulaToken(text: string, blocks: Array<Block>): ResolvedReferen
 			unresolved: presentation.unresolved,
 		}),
 		pending: presentation.pendings.length > 0
-			? Promise.all(presentation.pendings).then(() => undefined)
+			? Promise.all(presentation.pendings).then(() => {})
 			: null,
 	};
 }

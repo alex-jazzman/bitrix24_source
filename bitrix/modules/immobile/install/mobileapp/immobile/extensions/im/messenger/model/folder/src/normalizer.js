@@ -46,9 +46,26 @@ jn.define('im/messenger/model/folder/src/normalizer', (require, exports, module)
 			result.sort = folder.sort;
 		}
 
-		if (Type.isBoolean(folder.visible))
+		if (Type.isBoolean(folder.hiddenBySystem))
 		{
-			result.visible = folder.visible;
+			result.hiddenBySystem = folder.hiddenBySystem;
+		}
+
+		if (Type.isBoolean(folder.hiddenByUser))
+		{
+			result.hiddenByUser = folder.hiddenByUser;
+		}
+
+		if (Type.isBoolean(folder.canHide))
+		{
+			result.canHide = folder.canHide;
+		}
+
+		// The rule of the folder rides on the top level of both shapes: the REST payload puts it
+		// beside the visibility flags, and the local database column carries the same name.
+		if (Type.isBoolean(folder.isMuted))
+		{
+			result.isMuted = folder.isMuted;
 		}
 
 		// REST: parentChatId / chats / sourceFolders / recentSection live under definition -> flat

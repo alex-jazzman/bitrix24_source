@@ -1,5 +1,5 @@
 import { Text } from 'ui.system.typography.vue';
-import { useBlockDiagram } from 'ui.block-diagram';
+import { useBlockDiagram } from 'bizprocdesigner.block-diagram';
 import { useLoc } from '../../../../shared/composables';
 import { PORT_TYPES, COMPLEX_NODE_PORT_LABELS, MAX_AUX_COUNT } from '../../../../shared/constants';
 import { createUniqueId, parsePortTitle } from '../../../../shared/utils';
@@ -10,6 +10,7 @@ import {
 	getComplexNodeMinRuleItemsCount,
 	normalyzeAuxConnection,
 } from '../../utils';
+import { describePort } from '../../utils/port-accessible-name';
 import { useNodeSettingsStore } from '../../../node-settings/stores/node-settings-store';
 
 import './style.css';
@@ -21,6 +22,7 @@ type BlockComplexSetup = {
 	updatePortRect: () => void;
 	updatePortSegmentSizes: () => void;
 	getMessage: () => string;
+	describePort: (port: TPort) => string;
 };
 
 type Placeholder = {
@@ -99,6 +101,7 @@ export const BlockComplexContent = {
 			addConnection,
 			getMessage,
 			nodeSettingsStore,
+			describePort,
 		};
 	},
 	computed:
@@ -494,6 +497,7 @@ export const BlockComplexContent = {
 							<BxText
 								size='sm'
 								class="block-complex__aux-port-title"
+								:aria-hidden="describePort(item) ? 'true' : null"
 							>
 								{{ item.title }}
 							</BxText>

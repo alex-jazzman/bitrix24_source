@@ -28,10 +28,8 @@ export class EditResultCommand extends BaseCommand
 		this.#inputField.enable();
 		this.#inputField.clearErrors();
 		Dom.removeClass(this.#copilotContainer, '--error');
-		// this.#resultField.clearResult();
 		this.copilotTextController.openGeneralMenu();
 		this.#inputField.focus();
 		this.copilotTextController.getAnalytics().sendEventEditResult();
-		// this.#selectedCommand = null;
 	}
 }

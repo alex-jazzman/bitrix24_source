@@ -62,6 +62,7 @@ type BlockDiagramSetup = {
 	openContextMenu: (event: MouseEvent) => void;
 	canvasLabel: string;
 	onCanvasMouseDown: (event: MouseEvent) => void;
+	onHandModeExitRequest: () => void;
 	keyShortcuts: ComputedRef<string>;
 };
 
@@ -112,6 +113,7 @@ type Props = {
 	snapshotHandler: () => void,
 	revertHandler: () => void,
 	disabled: boolean,
+	handMode: boolean,
 	connectionRouteHitTestEnabled: boolean,
 	contextMenuItems: Array<MenuItemOptions>,
 };
@@ -219,6 +221,12 @@ export const BlockDiagram = {
 			type: Boolean,
 			default: false,
 		},
+		// The hand mode is owned by the consumer: while it is on, the left button only moves the view.
+		// The canvas never turns it on and asks to turn it off by `update:handMode(false)` on Escape.
+		handMode: {
+			type: Boolean,
+			default: false,
+		},
 		connectionRouteHitTestEnabled: {
 			type: Boolean,
 			default: false,
@@ -236,6 +244,7 @@ export const BlockDiagram = {
 	emits: [
 		'update:blocks',
 		'update:connections',
+		'update:handMode',
 		HOOK_NAMES.CHANGED_BLOCKS,
 		HOOK_NAMES.CHANGED_CONNECTIONS,
 		HOOK_NAMES.START_DRAG_BLOCK,
@@ -278,6 +287,7 @@ export const BlockDiagram = {
 		});
 
 		const blockDiagramRef = useTemplateRef('blockDiagram');
+		const canvasTransformRef = useTemplateRef('canvasTransform');
 		const initAppElements = useInitAppElements({ blockDiagramRef });
 		const { focusCanvas } = useCanvasFocus();
 		const loc = useLoc();
@@ -459,6 +469,11 @@ export const BlockDiagram = {
 			onDrop(event);
 		}
 
+		function onHandModeExitRequest(): void
+		{
+			emit('update:handMode', false);
+		}
+
 		// Arrows belong to the canvas only while the focus stands inside it, so a click has to hand the
 		// focus over - otherwise panning would be reachable by Tab alone. A press that lands on
 		// something able to take the focus itself - a field, or a link or a button a consumer put
@@ -480,6 +495,12 @@ export const BlockDiagram = {
 
 		function openContextMenu(event: MouseEvent): void
 		{
+			// The hand mode answers no click of the canvas, the right one included.
+			if (toValue(canvasTransformRef)?.isHandInert === true)
+			{
+				return;
+			}
+
 			if (props.contextMenuItems.length > 0)
 			{
 				showMenu(
@@ -502,6 +523,7 @@ export const BlockDiagram = {
 			onDragLeave,
 			onDragStart,
 			openContextMenu,
+			onHandModeExitRequest,
 			canvasLabel,
 			onCanvasMouseDown,
 			keyShortcuts,
@@ -511,7 +533,7 @@ export const BlockDiagram = {
 		<div
 			:class="blockDiagramClassNames"
 			:style="canvasRootStyle"
-			:data-test-id="$blockDiagramTestId('blockDiagram')"
+			:data-testid="$blockDiagramTestId('blockDiagram')"
 			ref="blockDiagram"
 			role="region"
 			:tabindex="disabled ? -1 : 0"
@@ -525,11 +547,13 @@ export const BlockDiagram = {
 			@drop="onDragDrop"
 		>
 			<CanvasTransform
+				ref="canvasTransform"
 				:canvasStyle="canvasStyle"
 				:zoomSensitivity="zoomSensitivity"
 				:zoomSensitivityMouse="zoomSensitivityMouse"
 				:selectionEnabled="enableGrouping"
 				@contextmenu.prevent="openContextMenu"
+				@requestHandModeExit="onHandModeExitRequest"
 			>
 				<slot name="group-selection-box"/>
 				<ContextMenuLayout>

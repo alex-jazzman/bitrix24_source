@@ -100,6 +100,16 @@
 	color: var(--ui-color-base-4, #a8adb4);
 }
 
+.disk-user-field-file-list-item-error {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-xs, 12px);
+	color: var(--ui-color-accent-main-alert, #f76a67);
+}
+
 .disk-user-field-file-list-item-menu {
 	flex: 0 0 auto;
 	cursor: pointer;

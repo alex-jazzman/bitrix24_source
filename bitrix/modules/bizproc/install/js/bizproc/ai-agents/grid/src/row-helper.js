@@ -1,5 +1,5 @@
 import { Dom, Type } from 'main.core';
-import type { GridColumns, GridRowAction, AddRowOptions } from './types';
+import { type GridColumns, type GridRowAction, type AddRowOptions } from './types';
 
 export class RowHelper
 {

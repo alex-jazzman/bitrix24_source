@@ -1,5 +1,5 @@
 import { computed, toValue, useSlots } from 'ui.vue3';
-import { useBlockDiagram } from 'ui.block-diagram';
+import { useBlockDiagram } from 'bizprocdesigner.block-diagram';
 import { Outline } from 'ui.icon-set.api.vue';
 import { IconButton } from '../../../../shared/ui';
 
@@ -15,6 +15,7 @@ type BlockLayoutProps = {
 	disabled: boolean,
 	isActivationVisible: boolean,
 	hoverable: boolean,
+	movableByTitle: boolean,
 };
 
 type BlockLayoutSetup = {
@@ -24,6 +25,7 @@ type BlockLayoutSetup = {
 	topMenuClass: { [string]: boolean };
 	onOpenMoreMenu: (event: MouseEvent) => void;
 	onCloseMoreMenu: () => void;
+	onTopMenuMouseDown: (event: MouseEvent) => void;
 };
 
 const BLOCK_LAYOUT_CLASS_NAMES = {
@@ -36,10 +38,19 @@ const TOP_MENU_CLASS_NAMES = {
 	base: 'editor-chart-block-layout__top-menu',
 	show: '--show',
 	hide: '--hide',
+	hideContent: '--hide-content',
 };
+
+const TOP_MENU_TITLE_SELECTOR = '.editor-chart-block-layout__top-menu-title';
+const TEXT_INPUT_SELECTOR = 'input, textarea, [contenteditable="true"]';
 
 const STATUS_CLASS_NAMES = {
 	base: 'editor-chart-block-layout__status',
+	hide: '--hide',
+};
+
+const MARK_CLASS_NAMES = {
+	base: 'editor-chart-block-layout__mark',
 	hide: '--hide',
 };
 
@@ -55,6 +66,7 @@ export const BLOCK_LAYOUT_SLOT_NAMES = {
 	DEFAULT: 'default',
 	LEFT: 'left',
 	STATUS: 'status',
+	MARK: 'mark',
 };
 
 // @vue/component
@@ -93,6 +105,11 @@ export const BlockLayout = {
 			type: Boolean,
 			default: true,
 		},
+		// The press on the title reaches the block and moves it; the buttons and an edited title keep it.
+		movableByTitle: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	setup(props: BlockLayoutProps, ctx: {...}): BlockLayoutSetup
 	{
@@ -113,7 +130,10 @@ export const BlockLayout = {
 		});
 
 		const topMenuClassNames = computed((): { [string]: boolean } => {
-			const isMenuHidden = props.dragged
+			// The move of a block held by its title opens with the press, so the title stays under the
+			// pointer: hidden, it would take the release and the double click that renames the block.
+			const isTitleHeld = props.dragged && props.movableByTitle;
+			const isMenuHidden = (props.dragged && !isTitleHeld)
 				|| props.resized
 				|| toValue(isSelectionActive)
 				|| toValue(isGroupSelected);
@@ -122,12 +142,18 @@ export const BlockLayout = {
 				[TOP_MENU_CLASS_NAMES.base]: true,
 				[TOP_MENU_CLASS_NAMES.show]: props.showTopMenu,
 				[TOP_MENU_CLASS_NAMES.hide]: isMenuHidden,
+				[TOP_MENU_CLASS_NAMES.hideContent]: isTitleHeld,
 			};
 		});
 
 		const statusClassNames = computed((): { [string]: boolean } => ({
 			[STATUS_CLASS_NAMES.base]: true,
 			[STATUS_CLASS_NAMES.hide]: props.dragged || props.resized || !slots.status,
+		}));
+
+		const markClassNames = computed((): { [string]: boolean } => ({
+			[MARK_CLASS_NAMES.base]: true,
+			[MARK_CLASS_NAMES.hide]: props.dragged || props.resized,
 		}));
 
 		const contentClassNames = computed((): { [string]: boolean } => {
@@ -137,13 +163,26 @@ export const BlockLayout = {
 			};
 		});
 
+		const onTopMenuMouseDown = (event: MouseEvent): void => {
+			const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+			const isTitlePress = Boolean(target?.closest(TOP_MENU_TITLE_SELECTOR))
+				&& !target.closest(TEXT_INPUT_SELECTOR);
+
+			if (!props.movableByTitle || !isTitlePress)
+			{
+				event.stopPropagation();
+			}
+		};
+
 		return {
 			iconSet: Outline,
 			slotNames: BLOCK_LAYOUT_SLOT_NAMES,
 			blockLayoutClassNames,
 			topMenuClassNames,
 			statusClassNames,
+			markClassNames,
 			contentClassNames,
+			onTopMenuMouseDown,
 		};
 	},
 	template: `
@@ -153,7 +192,7 @@ export const BlockLayout = {
 		>
 			<div
 				:class="topMenuClassNames"
-				@mousedown.stop
+				@mousedown="onTopMenuMouseDown"
 				@dblclick.stop
 			>
 				<div
@@ -190,6 +229,12 @@ export const BlockLayout = {
 			</div>
 			<div :class="statusClassNames">
 				<slot name="status"/>
+			</div>
+			<div
+				v-if="$slots.mark"
+				:class="markClassNames"
+			>
+				<slot name="mark"/>
 			</div>
 		</div>
 	`,

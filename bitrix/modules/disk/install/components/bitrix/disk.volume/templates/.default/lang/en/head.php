@@ -53,4 +53,6 @@ $MESS["DISK_VOLUME_MEASURE_ACCEPT"] = "Yes, scan it again";
 $MESS["DISK_VOLUME_EMPTY_ROOT_CONFIRM"] = "Are you sure you want to delete the contents of the root folder of the drive?";
 $MESS["DISK_VOLUME_DELETE_ROOT_UNNECESSARY_VERSION_CONFIRM"] = "Are you sure you want to delete unused file versions in the root folder of the drive?";
 $MESS["DISK_VOLUME_CLOSE_WARNING"] = "The portal page has to remain open to complete drive cleanup.";
+$MESS['DISK_VOLUME_SETTINGS_ARIA_LABEL'] = 'Show space cleanup settings';
+$MESS['DISK_VOLUME_STORAGE_MENU_ARIA_LABEL'] = 'Show drive actions';
 ?>

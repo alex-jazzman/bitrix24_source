@@ -17,7 +17,6 @@ $MESS['NOTE_DOCUMENT_LIST_BULK_RESTORE'] = 'Восстановить';
 $MESS['NOTE_DOCUMENT_LIST_BULK_DELETE'] = 'Удалить';
 $MESS['NOTE_DOCUMENT_LIST_BULK_HARD_DELETE'] = 'Удалить навсегда';
 $MESS['NOTE_DOCUMENT_LIST_BULK_TOOLBAR_ARIA'] = 'Групповые действия со статьями';
-$MESS['NOTE_DOCUMENT_LIST_BULK_CLEAR_ARIA'] = 'Выйти из режима выбора';
 
 // Shared bulk-action feedback (result toasts, confirm counts, errors) reused by the
 // workspace / archive / recyclebin pages so identical wording lives in one place.
@@ -54,3 +53,19 @@ $MESS['NOTE_DOCUMENT_LIST_BULK_NO_ACCESS_ALL'] = 'Недостаточно пр�
 $MESS['NOTE_DOCUMENT_LIST_BULK_NOTHING'] = 'Ничего не изменилось';
 $MESS['NOTE_DOCUMENT_LIST_BULK_LIMIT'] = 'Слишком много статей за один раз. Выберите меньше статей и попробуйте снова';
 $MESS['NOTE_DOCUMENT_LIST_BULK_ERROR'] = 'Не удалось выполнить действие, попробуйте ещё раз немного позже';
+$MESS['NOTE_DOCUMENT_LIST_BULK_RESTORE_COUNT_PLURAL_0'] = '#COUNT# статья будет восстановлена из архива';
+$MESS['NOTE_DOCUMENT_LIST_BULK_RESTORE_COUNT_PLURAL_1'] = '#COUNT# статьи будут восстановлены из архива';
+$MESS['NOTE_DOCUMENT_LIST_BULK_RESTORE_COUNT_PLURAL_2'] = '#COUNT# статей будут восстановлены из архива';
+$MESS['NOTE_DOCUMENT_LIST_BULK_SELECTED_BASES'] = 'Выбрано баз знаний: #COUNT#';
+$MESS['NOTE_DOCUMENT_LIST_BULK_SELECTED_MIXED'] = 'Выбрано: #COUNT#, из них баз знаний: #BASES#';
+$MESS['NOTE_DOCUMENT_LIST_NESTED_LABEL'] = 'Статьи внутри';
+$MESS['NOTE_DOCUMENT_LIST_PATH_FULL'] = 'Часть пути скрыта';
+$MESS['NOTE_DOCUMENT_LIST_SECTION_COLLAPSE'] = 'Свернуть';
+$MESS['NOTE_DOCUMENT_LIST_SECTION_EXPAND'] = 'Развернуть';
+$MESS['NOTE_DOCUMENT_LIST_SECTION_OPEN'] = 'Перейти в базу знаний';
+$MESS['NOTE_DOCUMENT_LIST_SECTION_ORPHAN'] = 'Без базы знаний';
+$MESS['NOTE_DOCUMENT_LIST_SECTION_TEMPLATES'] = 'Шаблоны';
+$MESS['NOTE_DOCUMENT_LIST_SECTION_SELECT'] = 'Выбрать всё в этом разделе';
+$MESS['NOTE_DOCUMENT_LIST_SECTION_SELECT_ARIA'] = 'Выбрать всё в разделе «#TITLE#»';
+$MESS['NOTE_DOCUMENT_LIST_SECTION_EXPAND_ARIA'] = 'Развернуть «#TITLE#»';
+$MESS['NOTE_DOCUMENT_LIST_SECTION_COLLAPSE_ARIA'] = 'Свернуть «#TITLE#»';

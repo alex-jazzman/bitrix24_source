@@ -1,4 +1,9 @@
 <?php
+$MESS['HCMLINK_EXCLUSION_CONFIRM_TITLE'] = 'Exclude employee';
+$MESS['HCMLINK_MAPPER_EXCLUDED_NO_DATA'] = 'Data not filled in';
+$MESS['HCMLINK_MAPPER_EXCLUDED_STATUS'] = 'Excluded';
+$MESS['HCMLINK_MAPPER_EXCLUDE_ACTION'] = 'Exclude from matching';
+$MESS['HCMLINK_MAPPER_EXCLUDE_WARNING'] = 'The employee will be excluded from matching with 1C in all company documents, not just this one. You will need to fill in their details manually when signing.';
 $MESS["HUMANRESOURCES_HCMLINK_MAPPER_ADD_BUTTON_TITLE"] = "Add";
 $MESS["HUMANRESOURCES_HCMLINK_MAPPER_ALERT_INFO"] = "1C employee data will be used to fill out documents. This will not change user information in 1C or Bitrix24.";
 $MESS["HUMANRESOURCES_HCMLINK_MAPPER_BUTTON_SAVE_AND_CLOSE"] = "Save and close";

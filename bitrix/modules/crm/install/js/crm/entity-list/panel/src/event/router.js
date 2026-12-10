@@ -1,16 +1,21 @@
 import { ProgressBarRepository } from 'crm.autorun';
-import { Reflection, Type } from 'main.core';
+import { Loc, Reflection, Type } from 'main.core';
 import { SettingsCollection } from 'main.core.collections';
 import { type BaseEvent, EventEmitter } from 'main.core.events';
+import { UI } from 'ui.notification';
+import { NOTIFICATION_AUTO_HIDE_DELAY } from '../utils';
 import { BaseHandler } from './handlers/base-handler';
 
 type BaseHandlerConstructor = typeof BaseHandler;
 type SubscriptionHandler = (event: BaseEvent) => void;
 type PanelCommandData = { gridId: string };
+export type SelectedIdsFilter = (eventName: string, ids: number[]) => number[];
 
 export class Router
 {
 	static #handlers: Set<BaseHandlerConstructor> = new Set([]);
+	// by grid id: a filter outlives the routers, a panel is initialized again every time its tab is redrawn
+	static #selectedIdsFilters: Map<string, SelectedIdsFilter> = new Map();
 
 	#gridId: string;
 	#progressBarRepo: ProgressBarRepository;
@@ -49,6 +54,23 @@ export class Router
 		this.#handlers.delete(handler);
 	}
 
+	static setSelectedIdsFilter(gridId: string, filter: ?SelectedIdsFilter): void
+	{
+		if (!Type.isStringFilled(gridId))
+		{
+			throw new TypeError('expected gridId to be a non empty string');
+		}
+
+		if (Type.isFunction(filter))
+		{
+			this.#selectedIdsFilters.set(gridId, filter);
+		}
+		else
+		{
+			this.#selectedIdsFilters.delete(gridId);
+		}
+	}
+
 	startListening(): void
 	{
 		for (const HandlerClass of this.constructor.#handlers)
@@ -83,16 +105,46 @@ export class Router
 				return;
 			}
 
+			const forAll = grid.getActionsPanel()?.getForAllCheckbox()?.checked ?? false;
+			const selectedIds = this.#filterSelectedIds(HandlerClass.getEventName(), grid.getRows().getSelectedIds());
+			if (selectedIds === null)
+			{
+				return;
+			}
+
 			const eventHandler: BaseHandler = new HandlerClass(eventData);
 
 			eventHandler.injectDependencies(this.#progressBarRepo, this.#extensionSettings);
 
-			eventHandler.execute(
-				grid,
-				grid.getRows().getSelectedIds(),
-				grid.getActionsPanel()?.getForAllCheckbox()?.checked ?? false,
-			);
+			eventHandler.execute(grid, selectedIds, forAll);
 		};
+	}
+
+	/**
+	 * Returns null when the filter left nothing of a non-empty selection: the action is not executed then.
+	 */
+	#filterSelectedIds(eventName: string, selectedIds: number[]): ?number[]
+	{
+		const filter = Router.#selectedIdsFilters.get(this.#gridId);
+		if (!filter)
+		{
+			return selectedIds;
+		}
+
+		const filteredIds = filter(eventName, [...selectedIds]);
+		const result = Type.isArray(filteredIds) ? filteredIds : [];
+		if (selectedIds.length > 0 && result.length === 0)
+		{
+			UI.Notification.Center.notify({
+				content: Loc.getMessage('CRM_ENTITY_LIST_PANEL_HIDDEN_ITEMS_SKIPPED'),
+				autoHide: true,
+				autoHideDelay: NOTIFICATION_AUTO_HIDE_DELAY,
+			});
+
+			return null;
+		}
+
+		return result;
 	}
 
 	#getGrid(): ?BX.Main.grid

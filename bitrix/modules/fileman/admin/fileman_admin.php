@@ -371,7 +371,6 @@ if (($arID = $lAdmin->GroupAction()) && ($USER->CanDoOperation('fileman_admin_fi
 	}
 }
 
-InitSorting();
 if (!$bSearch) // Display files and folders list
 {
 	$arDirs = array();

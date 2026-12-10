@@ -1,7 +1,7 @@
-import type { BaseEvent } from 'main.core.events';
+import { type BaseEvent } from 'main.core.events';
 import { gridApi } from '../api';
 import { RowHelper } from '../row-helper';
-import type { FetchAiAgentRowResponse } from '../types';
+import { type FetchAiAgentRowResponse } from '../types';
 
 export class TemplateSetupHandler
 {

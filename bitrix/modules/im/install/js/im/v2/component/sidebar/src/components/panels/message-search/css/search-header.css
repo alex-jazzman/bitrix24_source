@@ -46,10 +46,14 @@
 	max-width: 246px;
 }
 
+/* One box for all three buttons of the row, sized by the row and not by the icon inside it: the
+   icons differ in size, the space a button takes and the area it answers to do not. */
 .bx-im-sidebar-search-header__ds-icon {
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
 	cursor: pointer;
 	border: none;
 	background: none;

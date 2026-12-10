@@ -12,6 +12,7 @@ $messageSuffix = ($isNewProjectsOn ? '_V2' : '');
 $arActivityDescription = array(
 	"NAME" => GetMessage("BPCWG_DESCR_NAME2" . $messageSuffix),
 	"DESCRIPTION" => GetMessage("BPCWG_DESCR_DESCR2" . $messageSuffix),
+	"NODE_DESCRIPTION" => GetMessage("BPCWG_NODE_DESCRIPTION" . $messageSuffix) ?? '',
 	"TYPE" => ["activity", "node"],
 	"CLASS" => "CreateWorkGroup",
 	"JSCLASS" => "BizProcActivity",
@@ -36,3 +37,23 @@ if (class_exists(Outline::class) && class_exists(ActivityColorIndex::class))
 		'NODE_ICON' => Outline::GROUP->name,
 	];
 }
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'group_owner',
+			'path' => ['OwnerId'],
+			'field' => 'OwnerId',
+			'emptyValue' => [],
+			'source' => 'owner',
+		],
+		[
+			'id' => 'members',
+			'path' => ['Users'],
+			'field' => 'Users',
+			'emptyValue' => [],
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

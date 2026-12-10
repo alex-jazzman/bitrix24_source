@@ -1,16 +1,19 @@
-import { Event, Tag } from 'main.core';
+import { Event, Loc, Tag } from 'main.core';
 import { EventEmitter, type BaseEvent } from 'main.core.events';
 
 import { TaskCard } from 'tasks.v2.application.task-card';
 import { Core } from 'tasks.v2.core';
-import { Model, EntitySelectorEntity, EventName, Analytics } from 'tasks.v2.const';
+import { Model, EntitySelectorEntity, EventName, Analytics, GroupType, RelationKind } from 'tasks.v2.const';
+import { type AnalyticsContext } from 'tasks.v2.lib.analytics';
 import { EntitySelectorDialog, type Item, type ItemId } from 'tasks.v2.lib.entity-selector-dialog';
 import { relationError } from 'tasks.v2.lib.relation-error';
 import { idUtils, type TaskId } from 'tasks.v2.lib.id-utils';
 import { taskService } from 'tasks.v2.provider.service.task-service';
 import type { TaskModel } from 'tasks.v2.model.tasks';
 
-import type { RelationDialogMeta } from './types';
+import { type RelationDialogMeta } from './types';
+
+import emptyStateImageUrl from './images/empty-state.webp';
 
 type Params = {
 	targetNode: HTMLElement,
@@ -19,7 +22,7 @@ type Params = {
 	ids: number[],
 	onClose: Function,
 	onUpdate: Function,
-	analytics: Object,
+	analyticsContext?: AnalyticsContext,
 };
 
 export class RelationTasksDialog
@@ -31,7 +34,7 @@ export class RelationTasksDialog
 	#ids: number[];
 	#onClose: Function | null;
 	#onUpdate: Function | null;
-	#analytics: Object | null;
+	#analyticsContext: AnalyticsContext | null;
 
 	constructor(meta: RelationDialogMeta)
 	{
@@ -56,7 +59,7 @@ export class RelationTasksDialog
 		this.#taskId = params.taskId;
 		this.#onClose = params.onClose;
 		this.#onUpdate = params.onUpdate;
-		this.#analytics = params.analytics;
+		this.#analyticsContext = params.analyticsContext ?? null;
 
 		if (!this.#ids && !this.#meta.service.areIdsLoaded(this.#taskId))
 		{
@@ -95,6 +98,14 @@ export class RelationTasksDialog
 				},
 			],
 			preselectedItems: this.#items,
+			recentTabOptions: {
+				stubOptions: {
+					title: Loc.getMessage('TASKS_V2_RELATION_TASKS_DIALOG_EMPTY_TITLE'),
+					subtitle: Loc.getMessage('TASKS_V2_RELATION_TASKS_DIALOG_EMPTY_SUBTITLE'),
+					icon: emptyStateImageUrl,
+					iconOpacity: 100,
+				},
+			},
 			events: {
 				onLoad: (): void => {
 					const titles = this.dialog.getItems().map((item: Item): TaskModel => ({
@@ -138,7 +149,7 @@ export class RelationTasksDialog
 			groupId: this.#task.groupId,
 			[this.#meta.relationToField]: this.#taskId,
 			analytics: {
-				context: this.#analytics?.context ?? Analytics.Section.Tasks,
+				context: this.#analyticsContext?.params?.context ?? Analytics.Section.Tasks,
 				additionalContext: Analytics.SubSection.TaskCard,
 				element: Analytics.Element.CreateButton,
 			},
@@ -205,16 +216,22 @@ export class RelationTasksDialog
 
 		if (idsToDelete.length > 0 || idsToAdd.length > 0)
 		{
-			await Promise.all([
+			const [, addError] = await Promise.all([
 				this.#meta.service.delete(this.#taskId, idsToDelete),
 				this.#add(idsToAdd),
 			]);
 
 			this.#onUpdate?.();
+
+			// Only linking is an event: dropping a relation is not reported.
+			if (idsToAdd.length > 0)
+			{
+				this.#sendAnalytics(!addError);
+			}
 		}
 	}
 
-	async #add(ids: number[]): Promise<void>
+	async #add(ids: number[]): Promise<?Object>
 	{
 		const error = await this.#meta.service.add(this.#taskId, ids);
 
@@ -222,6 +239,31 @@ export class RelationTasksDialog
 		{
 			void relationError.setTaskId(this.#taskId).showError(error, this.#meta.id);
 		}
+
+		return error;
+	}
+
+	#sendAnalytics(isSuccess: boolean): void
+	{
+		const context = this.#analyticsContext;
+
+		if (!context || !this.#meta.sendAnalytics)
+		{
+			return;
+		}
+
+		const task = this.#task;
+		const group = Core.getStore().getters[`${Model.Groups}/getById`](task?.groupId);
+
+		this.#meta.sendAnalytics(context.params, {
+			cardType: context.cardType,
+			embedded: context.embedded,
+			isSuccess,
+			taskId: this.#taskId,
+			viewersCount: task?.auditorsIds?.length ?? 0,
+			coexecutorsCount: task?.accomplicesIds?.length ?? 0,
+			collabId: group?.type === GroupType.Collab ? group.id : null,
+		});
 	}
 
 	get #selectableItems(): { selectable: ItemId[], unselectable: ItemId[] }
@@ -264,7 +306,14 @@ export class RelationTasksDialog
 
 	get #entityOptions(): Object
 	{
-		const options = { withFooter: false };
+		const options = {
+			withFooter: false,
+			...(this.#isTemplate ? {} : {
+				groupId: this.#task?.groupId,
+				excludeIds: [...(this.#task?.[this.#meta.idsField] ?? []), this.#taskId],
+				selectorKind: this.#meta.selectorKind,
+			}),
+		};
 
 		if (this.#meta.isSubTasks && !this.#isTemplate)
 		{
@@ -275,6 +324,10 @@ export class RelationTasksDialog
 				options.parentId = this.#taskId;
 				options.excludeIds = [this.#taskId];
 			}
+		}
+		else if (this.#meta.selectorKind === RelationKind.Related && !this.#isTemplate)
+		{
+			options.editableOnly = true;
 		}
 
 		return options;

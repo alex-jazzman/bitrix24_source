@@ -66,7 +66,8 @@ export const BxLinkProcessor = {
 		}
 		else if (command === DesktopBxLink.lines)
 		{
-			void Messenger.openLines(params.dialogId);
+			const messageId = params.messageId ?? 0;
+			void Messenger.openLines(params.dialogId, messageId);
 		}
 		else if (command === DesktopBxLink.conference)
 		{

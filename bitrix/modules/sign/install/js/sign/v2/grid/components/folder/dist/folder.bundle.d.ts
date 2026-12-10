@@ -14,6 +14,33 @@ type DeleteConfirmationPopupOptions = {
 	confirmButtonText: string;
 	cancelButtonText: string;
 	onConfirm: () => Promise<void>;
+	usages?: () => Promise<UsagesData>;
+	onUsagesFolderClick?: (folderId: number) => void;
+};
+
+type UsagesData = {
+	folder: UsagesFolder | null;
+	places: UsagesPlace[];
+	placesComplete: boolean;
+	placesChecked: boolean;
+	/** True while the places search is still running inside the open popup. */
+	placesPending?: boolean;
+	/**
+	 * True when the popup asked for usages and the check finished (success or failure).
+	 * Absent when usages were never requested (kit / bulk / safe-folder delete).
+	 */
+	placesAttempted?: boolean;
+};
+
+type UsagesFolder = {
+	id: number;
+	title: string;
+};
+
+type UsagesPlace = {
+	processTitle: string;
+	stageTitle: string;
+	url: string | null;
 };
 
 type FolderSelectionPopupOptions = {

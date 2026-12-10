@@ -9,6 +9,7 @@ return [
 		'menu/spotlight',
 		'qrauth/utils',
 		'utils/function',
+		'invitation-counter',
 
 		'navigator/more-tab',
 		'tokens',

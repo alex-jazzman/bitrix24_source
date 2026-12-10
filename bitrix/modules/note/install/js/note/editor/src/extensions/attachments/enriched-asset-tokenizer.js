@@ -3,6 +3,7 @@ import {
 	parseEnrichedAssetSyntax,
 	findEnrichedAssetStart,
 	parseAttrs,
+	rememberEnrichedAssetRun,
 	ASSET_TYPE_TO_NODE,
 } from './enriched-asset-parser';
 
@@ -49,9 +50,10 @@ export const EnrichedAssetTokenizer: Object = Node.create({
 
 			return start === 0 ? -1 : start;
 		},
-		tokenize(src: string): MarkdownToken | null
+		tokenize(src: string, tokens: Object[]): MarkdownToken | null
 		{
-			const result = parseEnrichedAssetSyntax(src, 0, 'block');
+			rememberEnrichedAssetRun(src, tokens);
+			const result = parseEnrichedAssetSyntax(src, 0, 'block', tokens);
 			if (!result)
 			{
 				return null;

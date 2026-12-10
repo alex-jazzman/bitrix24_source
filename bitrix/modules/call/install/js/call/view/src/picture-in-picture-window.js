@@ -89,6 +89,9 @@ export class PictureInPictureWindow
 	#liveRegion = null;
 	#announcementQueue = [];
 	#announcementTimeoutId = null;
+	// the buttons of the current panel a device state or a blocking reaches, by the name the view
+	// blocks them under; they are switched in place while the panel stays
+	#switchableButtons = new Map();
 
 	constructor(config)
 	{
@@ -242,7 +245,9 @@ export class PictureInPictureWindow
 			this.#announceBlockedButtonsChange(previousList, buttonsList);
 		}
 
-		this.updateButtons();
+		// the controller blocks the camera for the time it is being published, so a rebuild here
+		// would throw the focused button away on every switch of the camera
+		this.#switchableButtons.forEach((button, name) => button.setBlocked(this.isButtonBlocked(name)));
 	}
 
 	// what has just changed is spoken, not what the state is: the whole list arrives on every update,
@@ -330,6 +335,26 @@ export class PictureInPictureWindow
 		return this.pictureWindow?.document?.activeElement === node;
 	}
 
+	// A device state is not a reason to rebuild the panel: the button switches its icon and
+	// aria-checked on its own, and the focus stays where it was
+	setDeviceEnabled(buttonName, isEnabled)
+	{
+		const button = this.#switchableButtons.get(buttonName);
+		if (!button)
+		{
+			return;
+		}
+
+		if (isEnabled)
+		{
+			button.enable();
+		}
+		else
+		{
+			button.disable();
+		}
+	}
+
 	updateButtons()
 	{
 		this.captureFocusedButton();
@@ -365,6 +390,8 @@ export class PictureInPictureWindow
 
 	renderButtons()
 	{
+		this.#switchableButtons.clear();
+
 		if (!this.actionsPanel && this.buttonNames.length > 0)
 		{
 			// The buttons repeat the panel of the call screen down to their classes, so the
@@ -382,7 +409,7 @@ export class PictureInPictureWindow
 			switch (buttonName)
 			{
 				case 'microphone':
-					this.#mountButton(this.uiDeps.Buttons.DeviceButton, {
+					this.#switchableButtons.set('microphone', this.#mountButton(this.uiDeps.Buttons.DeviceButton, {
 						class: 'microphone',
 						backgroundClass: 'bx-call-picture-in-picture-window__button-background',
 						...this.getButtonLabels(Loc.getMessage('IM_M_CALL_BTN_MIC')),
@@ -395,11 +422,11 @@ export class PictureInPictureWindow
 							event.stopPropagation();
 							this.callbacks.onButtonClick({ buttonName: 'microphone', event });
 						},
-					});
+					}));
 
 					break;
 				case 'camera':
-					this.#mountButton(this.uiDeps.Buttons.DeviceButton, {
+					this.#switchableButtons.set('camera', this.#mountButton(this.uiDeps.Buttons.DeviceButton, {
 						class: 'camera',
 						backgroundClass: 'bx-call-picture-in-picture-window__button-background',
 						...this.getButtonLabels(Loc.getMessage('IM_M_CALL_BTN_CAMERA')),
@@ -410,7 +437,7 @@ export class PictureInPictureWindow
 							event.stopPropagation();
 							this.callbacks.onButtonClick({ buttonName: 'camera', event });
 						},
-					});
+					}));
 
 					break;
 				case 'returnToCall':
@@ -427,17 +454,18 @@ export class PictureInPictureWindow
 
 					break;
 				case 'stop-screen':
-					this.#mountButton(this.uiDeps.Buttons.SimpleButton, {
+					this.#switchableButtons.set('screen', this.#mountButton(this.uiDeps.Buttons.SimpleButton, {
 						class: 'stop-screen',
 						backgroundClass: 'bx-call-picture-in-picture-window__button-background',
 						...this.getButtonLabels(Loc.getMessage('CALL_BUTTON_STOP_SCREEN')),
 						blocked: this.isButtonBlocked('screen'),
+						releasesPointerFocus: true,
 						onClick: (event) => {
 							event.stopPropagation();
 							this.callbacks.onButtonClick({ buttonName: 'stop-screen', event });
 							window.focus();
 						},
-					});
+					}));
 
 					break;
 				default:

@@ -3,7 +3,7 @@
 return [
 	'extensions' => [
 		'call:callList/utils',
-		'call:calls/settings-manager',
+		'call:sync-only',
 		'im:messenger/lib/ui/notification',
 	],
 ];

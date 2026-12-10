@@ -11,13 +11,17 @@
 			var images = document.querySelectorAll('img[data-lazy-img]');
 			images.forEach(function (img)
 			{
-				img.src = img.dataset.src;
-				img.removeAttribute('data-src');
 				if (img.dataset.srcset !== undefined)
 				{
+					img.addEventListener('load', function () {
+						// Refresh intrinsic density after Chromium caches the selected resource.
+						img.srcset = img.srcset;
+					}, { once: true });
 					img.srcset = img.dataset.srcset;
 					img.removeAttribute('data-srcset');
 				}
+				img.src = img.dataset.src;
+				img.removeAttribute('data-src');
 			});
 		}
 	});

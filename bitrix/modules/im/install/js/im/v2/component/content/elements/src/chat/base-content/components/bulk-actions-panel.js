@@ -1,5 +1,7 @@
 import { Extension } from 'main.core';
 import { type EventEmitter } from 'main.core.events';
+import { Outline } from 'ui.icon-set.api.core';
+import 'ui.icon-set.outline';
 import { Button as UiButton, ButtonSize as UiButtonSize, AirButtonStyle } from 'ui.vue3.components.button';
 import { hint } from 'ui.vue3.directives.hint';
 
@@ -28,6 +30,10 @@ export const BulkActionsPanel = {
 			type: String,
 			default: '',
 		},
+		compactMode: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	data(): Object
 	{
@@ -44,6 +50,7 @@ export const BulkActionsPanel = {
 		ButtonColor: () => ButtonColor,
 		UiButtonSize: () => UiButtonSize,
 		AirButtonStyle: () => AirButtonStyle,
+		Outline: () => Outline,
 		dialog(): ImModelChat
 		{
 			return this.$store.getters['chats/get'](this.dialogId, true);
@@ -270,8 +277,76 @@ export const BulkActionsPanel = {
 		},
 	},
 	template: `
-		<div class="bx-im-content-bulk-actions-panel">
-			<div class="bx-im-content-bulk-actions-panel__container">
+		<div
+			class="bx-im-content-bulk-actions-panel"
+			:class="{ '--compact': compactMode }"
+		>
+			<div v-if="compactMode" class="bx-im-content-bulk-actions-panel__container">
+				<div class="bx-im-content-bulk-actions-panel__left-section">
+					<UiButton
+						class="bx-im-content-bulk-actions-panel__cancel-button"
+						:size="UiButtonSize.MEDIUM"
+						:style="AirButtonStyle.PLAIN_NO_ACCENT"
+						:text="loc('UI_BUTTONS_CANCEL_BTN_TEXT')"
+						:leftIcon="Outline.CROSS_M"
+						collapsed
+						@click="closeBulkActionsMode"
+					/>
+					<div class="bx-im-content-bulk-actions-panel__counter-container">
+						<span class="bx-im-content-bulk-actions-panel__counter-name">{{ messageCounterText }}</span>
+						<span class="bx-im-content-bulk-actions-panel__counter-number">{{ formattedMessagesCounter }}</span>
+					</div>
+				</div>
+				<div class="bx-im-content-bulk-actions-panel__right-section">
+					<div v-if="!isCopilotChat" class="bx-im-content-bulk-actions-panel__delete-button">
+						<div
+							v-if="isBlockedDeletion"
+							v-hint="tooltipSettings"
+							class="bx-im-content-bulk-actions-panel__tooltip"
+						>
+						</div>
+						<UiButton
+							class="bx-im-content-bulk-actions-panel__delete-action"
+							:size="UiButtonSize.MEDIUM"
+							:style="AirButtonStyle.TINTED_ALERT"
+							:disabled="!selectedMessagesSize || isBlockedDeletion"
+							:text="loc('IM_CONTENT_BULK_ACTIONS_PANEL_DELETE')"
+							:leftIcon="Outline.TRASHCAN"
+							collapsed
+							@click="onDeleteButtonClick"
+						/>
+					</div>
+					<UiButton
+						v-if="canCreateAiTask"
+						class="bx-im-content-bulk-actions-panel__ai-task-button"
+						:size="UiButtonSize.MEDIUM"
+						:style="AirButtonStyle.TINTED_BITRIX_GPT"
+						:disabled="isAiTaskDisabled"
+						:loading="isAiTaskStarting"
+						:text="aiTaskButtonLabel"
+						:leftIcon="Outline.AI_STARS"
+						collapsed
+						@click="onCreateAiTaskButtonClick"
+					/>
+					<UiButton
+						class="bx-im-content-bulk-actions-panel__forward-button"
+						:size="UiButtonSize.MEDIUM"
+						:style="AirButtonStyle.FILLED"
+						:disabled="!selectedMessagesSize"
+						:text="loc('IM_CONTENT_BULK_ACTIONS_PANEL_FORWARD')"
+						:leftIcon="Outline.FORWARD"
+						collapsed
+						@click="onForwardButtonClick"
+					/>
+				</div>
+				<ForwardPopup
+					v-if="showForwardPopup"
+					:messagesIds="messagesIds"
+					:dialogId="dialogId"
+					@close="closeForwardPopup"
+				/>
+			</div>
+			<div v-else class="bx-im-content-bulk-actions-panel__container">
 				<div class="bx-im-content-bulk-actions-panel__left-section">
 					<div @click="closeBulkActionsMode" class="bx-im-content-bulk-actions-panel__cancel"></div>
 					<div class="bx-im-content-bulk-actions-panel__counter-container">
@@ -300,6 +375,7 @@ export const BulkActionsPanel = {
 					</div>
 					<UiButton
 						v-if="canCreateAiTask"
+						class="bx-im-content-bulk-actions-panel__ai-task-button"
 						:size="UiButtonSize.MEDIUM"
 						:style="AirButtonStyle.TINTED_BITRIX_GPT"
 						:disabled="isAiTaskDisabled"
@@ -312,6 +388,7 @@ export const BulkActionsPanel = {
 						@click="onCreateAiTaskButtonClick"
 					/>
 					<ChatButton
+						class="bx-im-content-bulk-actions-panel__forward-button"
 						:size="ButtonSize.L"
 						:icon="ButtonIcon.Forward"
 						:color="ButtonColor.Forward"

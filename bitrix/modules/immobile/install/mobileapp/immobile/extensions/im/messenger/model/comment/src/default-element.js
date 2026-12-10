@@ -8,6 +8,9 @@ jn.define('im/messenger/model/comment/default-element', (require, exports, modul
 		dialogId: 0,
 		lastUserIds: [],
 		messageCount: 0,
+		// null is "no data of the plate yet" and differs from a discussion of zero replies: a zero
+		// written over the saved number would lose it, so only a number that really came is stored
+		replyCount: null,
 		messageId: 0,
 		isUserSubscribed: false,
 		showLoader: false,

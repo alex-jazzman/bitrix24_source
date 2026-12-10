@@ -1,4 +1,5 @@
 import { Tag, Type, Dom, Text } from 'main.core';
+import { Outline } from 'ui.icon-set.api.core';
 import { effect, type ReadonlySignal } from 'ui.lexical.extension';
 import { ToolbarItem } from './toolbar-item';
 
@@ -16,6 +17,7 @@ export class Button extends ToolbarItem
 	#container: HTMLButtonElement | null = null;
 	#disabledSource: ReadonlySignal<boolean> | null = null;
 	#disposers: Array<() => void> = [];
+	#chevron: HTMLElement | null = null;
 
 	setContent(content: string | HTMLElement)
 	{
@@ -27,6 +29,8 @@ export class Button extends ToolbarItem
 		{
 			this.getContainer().append(content);
 		}
+
+		this.#syncChevron();
 	}
 
 	setIcon(icon: string): void
@@ -78,10 +82,20 @@ export class Button extends ToolbarItem
 	/**
 	 * The kind of surface the button opens: 'dialog', 'menu', 'listbox' and so on. No aria-expanded
 	 * goes with it — an open dialog is not an expanded state of the button itself.
+	 * A menu button has no pressed state (APG), so 'menu' drops aria-pressed; the --active look stays.
 	 */
 	setHasPopup(type: string | null): void
 	{
 		Dom.attr(this.getContainer(), 'aria-haspopup', type);
+		this.#syncChevron();
+		if (this.#isMenuButton())
+		{
+			Dom.attr(this.getContainer(), 'aria-pressed', null);
+		}
+		else if (this.#isToggle())
+		{
+			this.#markAsToggle();
+		}
 	}
 
 	// for a button that expands something in place; a button that opens a popup takes setHasPopup
@@ -254,11 +268,54 @@ export class Button extends ToolbarItem
 	 */
 	#isToggle(): boolean
 	{
-		return this.#format !== null || this.#blockType !== null;
+		return (this.#format !== null || this.#blockType !== null) && !this.#isMenuButton();
+	}
+
+	#isMenuButton(): boolean
+	{
+		return this.getContainer().getAttribute('aria-haspopup') === 'menu';
+	}
+
+	/**
+	 * A menu button shows a chevron after its content. The chevron is decoration only: the button
+	 * takes its name from the tooltip, and the content may be replaced at any time, so the chevron
+	 * is put back at the end whatever comes first, the content or the popup type.
+	 */
+	#syncChevron(): void
+	{
+		if (!this.#isMenuButton())
+		{
+			if (this.#chevron !== null)
+			{
+				Dom.remove(this.#chevron);
+			}
+
+			return;
+		}
+
+		if (this.#chevron === null)
+		{
+			this.#chevron = Tag.render`
+				<span
+					class="ui-icon-set --${Outline.CHEVRON_DOWN_S} ui-text-editor-toolbar-button-chevron"
+					aria-hidden="true"
+				></span>
+			`;
+		}
+
+		if (this.getContainer().lastElementChild !== this.#chevron)
+		{
+			Dom.append(this.#chevron, this.getContainer());
+		}
 	}
 
 	#markAsToggle(): void
 	{
+		if (this.#isMenuButton())
+		{
+			return;
+		}
+
 		Dom.attr(this.getContainer(), 'aria-pressed', this.#active ? 'true' : 'false');
 	}
 }

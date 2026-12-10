@@ -9,6 +9,7 @@ use Bitrix\Bizproc\Activity\Enum\ActivityColorIndex;
 use Bitrix\Bizproc\Activity\Enum\ActivityGroup;
 use Bitrix\Bizproc\Activity\Enum\ActivityType;
 use Bitrix\Bizproc\FieldType;
+use Bitrix\Crm\Integration\BizProc\Trigger\TestRunDocument;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Ui\Public\Enum\IconSet\Outline;
@@ -51,5 +52,6 @@ $arActivityDescription =
 			],
 		])
 		->setAdditionalResult(['Return'])
+		->set('TEST_RUN_DOCUMENT', TestRunDocument::getDeclaration(\CCrmOwnerType::Quote))
 		->toArray()
 ;

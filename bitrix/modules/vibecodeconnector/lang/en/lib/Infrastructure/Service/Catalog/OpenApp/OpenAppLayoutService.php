@@ -1,5 +1,7 @@
 <?php
 $MESS["VIBECODECONNECTOR_OPEN_APP_ERROR_ACCESS_DENIED"] = "You do not have access to this application.";
+$MESS['VIBECODECONNECTOR_OPEN_APP_ERROR_ACCESS_DENIED_HINT'] = 'Contact the app owner to request access.';
+$MESS['VIBECODECONNECTOR_OPEN_APP_ERROR_ACCESS_DENIED_TITLE'] = 'Access to the app was denied';
 $MESS["VIBECODECONNECTOR_OPEN_APP_ERROR_CATALOG_NOT_AVAILABLE"] = "App catalog is not available.";
 $MESS["VIBECODECONNECTOR_OPEN_APP_ERROR_DEFAULT"] = "Try opening the application later.";
 $MESS["VIBECODECONNECTOR_OPEN_APP_ERROR_ENDPOINT_UNAVAILABLE"] = "Could not determine the Alaio Vibecode server for opening the application.";

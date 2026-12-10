@@ -30,6 +30,20 @@ jn.define('timeman/work-reports/api', (require, exports, module) => {
 	class WorkReportsApi
 	{
 		/**
+		 * @param {object} response
+		 * @returns {boolean}
+		 */
+		static isAccessDeniedError(response)
+		{
+			if (!Array.isArray(response?.errors) || response.errors.length === 0)
+			{
+				return false;
+			}
+
+			return response.errors.some((error) => error?.code === 'ACCESS_DENIED');
+		}
+
+		/**
 		 * @param {RawReportPayload} data
 		 * @param {{ settings?: ReportSettings }} [options]
 		 * @returns {NormalizedReport}
@@ -60,14 +74,20 @@ jn.define('timeman/work-reports/api', (require, exports, module) => {
 		/**
 		 * @param {string} action
 		 * @param {object} options
-		 * @param {boolean} useCache
+		 * @param {{ useCache?: boolean, useJson?: boolean }} [transport]
 		 * @return {Promise}
 		 */
-		#runAction(action, options = {}, useCache = false)
+		#runAction(action, options = {}, { useCache = false, useJson = true } = {})
 		{
 			return new Promise((resolve, reject) => {
-				(new RunActionExecutor(action, options))
-					.enableJson()
+				const executor = new RunActionExecutor(action, options);
+
+				if (useJson)
+				{
+					executor.enableJson();
+				}
+
+				executor
 					.setHandler((response) => {
 						if (response?.errors?.length > 0)
 						{
@@ -201,6 +221,42 @@ jn.define('timeman/work-reports/api', (require, exports, module) => {
 		}
 
 		/**
+		 * A report addressed by its id, the way a notification and a link address one. The owner is a hint
+		 * the server checks against the stored row and restores from it when the caller names none, so the
+		 * screen may ask for a report knowing nothing but its id.
+		 *
+		 * A refusal of the server reaches the caller instead of an empty report: there is nothing to show
+		 * for a report the reader may not read, and the caller reports it.
+		 *
+		 * @param {GetReportOptions} options
+		 * @returns {Promise<FullReportWithSettings>}
+		 */
+		async getReport({ reportId, userId } = {})
+		{
+			const options = { reportId };
+
+			if (userId > 0)
+			{
+				options.userId = userId;
+			}
+
+			const response = await this.#runAction('timemanmobile.FullReport.getReport', options);
+
+			const report = response?.data?.report;
+			if (!report)
+			{
+				throw new Error('Report is not available');
+			}
+
+			const settings = response?.data?.settings;
+
+			return {
+				item: WorkReportsApi.normalizeReportPayload(report, { settings }),
+				settings,
+			};
+		}
+
+		/**
 		 * @returns {Promise<ReportSettings|null>}
 		 */
 		async getReportSettings()
@@ -221,14 +277,41 @@ jn.define('timeman/work-reports/api', (require, exports, module) => {
 		}
 
 		/**
+		 * The count belongs next to a report, so it is asked for the employee and the day of that report.
+		 * Neither is named when the caller asks about their own current day, and the server then counts the
+		 * viewer of today, the way it did before the pair could be named at all.
+		 *
+		 * A refusal of the server answers no count, and the caller is told: a zero would be shown as a day
+		 * the employee never checked in on.
+		 *
+		 * @param {GetManualCheckInCountOptions} [options]
 		 * @returns {Promise<number>}
 		 */
-		async getManualCheckInCount()
+		async getManualCheckInCount({ userId, timestamp } = {})
 		{
-			const response = await this.#runAction('stafftrackmobile.v2.CheckIn.getManualCheckInCount');
+			const options = {};
+
+			if (userId > 0)
+			{
+				options.userId = userId;
+			}
+
+			if (timestamp > 0)
+			{
+				options.timestamp = timestamp;
+			}
+
+			// The controller of this action belongs to another module and reads a form body, not json.
+			const response = await this.#runAction(
+				'stafftrackmobile.v2.CheckIn.getManualCheckInCount',
+				options,
+				{ useJson: false },
+			);
+
 			const count = response?.data?.count;
 
-			if (count === null)
+			// a refused day answers no count at all, and a missing count is not a day without check-ins
+			if (count === null || count === undefined)
 			{
 				throw new Error('No check-in count data');
 			}

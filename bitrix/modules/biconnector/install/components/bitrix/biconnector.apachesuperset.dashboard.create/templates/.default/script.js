@@ -2,6 +2,7 @@
 (function (main_core, main_core_events, biconnector_dashboardParametersSelector, biconnector_apacheSupersetAnalytics, biconnector_errorMessage, ui_buttons) {
 	'use strict';
 
+	const SAVE_REASON_ID = 'dashboard-create-save-reason';
 	/**
 	 * @namespace BX.BIConnector
 	 */
@@ -10,12 +11,16 @@
 		#node;
 		#paramsSelector;
 		#saveButton;
+		#isSaveUnavailable = false;
+		#saveReasonNode = null;
 		constructor(props) {
 			this.#props = props;
 			this.#node = document.querySelector(`#${this.#props.nodeId}`);
 			this.#render();
 			this.#saveButton = ui_buttons.ButtonManager.createFromNode(document.querySelector('#dashboard-button-save'));
-			this.#saveButton.setDisabled(true);
+			this.#bindUnavailableSave();
+			this.#setSaveUnavailable(true);
+			this.#describeSaveReason(true);
 			main_core_events.EventEmitter.subscribe('BIConnector.DashboardParamsSelector:initCompleted', this.#onParamSelectorInit.bind(this));
 			main_core_events.EventEmitter.subscribe('BIConnector.DashboardParamsSelector:onChange', this.#onSelectorChange.bind(this));
 		}
@@ -39,7 +44,7 @@
 			<div>
 				<div class="dashboard-params-title-container">
 					<div class="dashboard-params-title">
-						${main_core.Loc.getMessage('DASHBOARD_CREATE_NAME')}
+						<label for="dashboard-title-field">${main_core.Loc.getMessage('DASHBOARD_CREATE_NAME')}</label>
 					</div>
 				</div>
 				<div class="ui-ctl ui-ctl-textbox ui-ctl-w100 dashboard-title-wrapper">
@@ -61,16 +66,76 @@
 		#onParamSelectorInit() {
 			this.#paramsSelector.selectGroups(this.#props.groupIds);
 			const isDisabled = this.#props.groupIds.length <= 0;
-			this.#saveButton.setDisabled(isDisabled);
+			this.#setSaveUnavailable(isDisabled);
+			this.#describeSaveReason(isDisabled);
 		}
 		#onSelectorChange() {
 			const selectorData = this.#paramsSelector.getValues();
 			const isDisabled = (selectorData?.groups?.size ?? 0) <= 0;
-			this.#saveButton.setDisabled(isDisabled);
+			this.#setSaveUnavailable(isDisabled);
+			this.#describeSaveReason(isDisabled);
+		}
+
+		/**
+		 * The unavailable save keeps the look of a disabled button but stays in Tab, so its reason can be heard:
+		 * `aria-disabled` instead of the native disabled.
+		 */
+		#setSaveUnavailable(isUnavailable) {
+			const saveButtonNode = this.#saveButton?.getContainer();
+			if (!main_core.Type.isDomNode(saveButtonNode)) {
+				return;
+			}
+			this.#isSaveUnavailable = isUnavailable;
+			this.#saveButton.setState(isUnavailable ? ui_buttons.ButtonState.DISABLED : null);
+			main_core.Dom.attr(saveButtonNode, 'aria-disabled', isUnavailable ? 'true' : null);
+		}
+
+		/**
+		 * A click on the unavailable save (a mouse, Enter or Space) reaches neither the save of the form
+		 * nor the button panel, which would put the button into waiting.
+		 */
+		#bindUnavailableSave() {
+			const saveButtonNode = this.#saveButton?.getContainer();
+			if (!main_core.Type.isDomNode(saveButtonNode)) {
+				return;
+			}
+			main_core.Event.bind(saveButtonNode, 'click', event => {
+				if (this.#isSaveUnavailable) {
+					event.preventDefault();
+					event.stopImmediatePropagation();
+				}
+			}, {
+				capture: true
+			});
+		}
+
+		/**
+		 * Why the save is unavailable is the description of the button and of the groups.
+		 */
+		#describeSaveReason(isGroupMissing) {
+			const saveButtonNode = this.#saveButton?.getContainer();
+			if (!main_core.Type.isDomNode(saveButtonNode)) {
+				return;
+			}
+			if (!isGroupMissing) {
+				saveButtonNode.removeAttribute('aria-describedby');
+				this.#paramsSelector?.setGroupsDescription(null);
+				return;
+			}
+			if (!this.#saveReasonNode) {
+				const reason = main_core.Loc.getMessage('DASHBOARD_CREATE_SAVE_NEED_GROUP_ARIA') ?? '';
+				this.#saveReasonNode = main_core.Tag.render`<span id="${SAVE_REASON_ID}" hidden>${main_core.Text.encode(reason)}</span>`;
+				main_core.Dom.insertAfter(this.#saveReasonNode, saveButtonNode);
+			}
+			main_core.Dom.attr(saveButtonNode, 'aria-describedby', SAVE_REASON_ID);
+			this.#paramsSelector?.setGroupsDescription(SAVE_REASON_ID);
 		}
 
 		// noinspection JSUnusedGlobalSymbols
 		onClickSave() {
+			if (this.#isSaveUnavailable) {
+				return;
+			}
 			const titleField = document.querySelector('#dashboard-title-field');
 			const saveData = {
 				title: titleField.value

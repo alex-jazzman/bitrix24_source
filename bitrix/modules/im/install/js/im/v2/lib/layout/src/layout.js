@@ -4,7 +4,7 @@ import { EventEmitter, type BaseEvent } from 'main.core.events';
 import { nextTick } from 'ui.vue3';
 
 import { Core } from 'im.v2.application.core';
-import { ChatType, EventType, Layout, LocalStorageKey, ErrorCode, type ApplicationContext, type LayoutType, type ChatTypeItem } from 'im.v2.const';
+import { ChatType, EventType, Layout, LocalStorageKey, ErrorCode, SystemFolderCode, type ApplicationContext, type LayoutType, type ChatTypeItem } from 'im.v2.const';
 import { MessageAccessManager } from 'im.v2.lib.access';
 import { Analytics } from 'im.v2.lib.analytics';
 import { BulkActionsManager } from 'im.v2.lib.bulk-actions';
@@ -19,7 +19,6 @@ import { MessageService } from 'im.v2.provider.service.message';
 
 type EntityId = string;
 
-const TypesWithoutContext: Set<string> = new Set([ChatType.comment]);
 const LayoutsWithoutLastOpenedElement: Set<LayoutType> = new Set([Layout.channel, Layout.market, Layout.taskComments]);
 
 export class LayoutManager
@@ -78,6 +77,14 @@ export class LayoutManager
 		this.#sendAnalytics(config);
 
 		return Core.getStore().dispatch('application/setLayout', config);
+	}
+
+	// Hands the panel of comments the post to load and the reply to scroll to. The panel is force-closed
+	// by every change of the layout, so the caller writes the layout of the channel first and only then
+	// asks for the context -- see `Opener.openChannelComments`.
+	openChannelComments(postId: number, contextId: number): void
+	{
+		this.#emitter.emit(EventType.dialog.openComments, { messageId: postId, contextId });
 	}
 
 	restoreOriginLayout(newEntityId?: string): Promise
@@ -172,16 +179,15 @@ export class LayoutManager
 		this.deleteLastOpenedElementById(dialogId);
 	}
 
+	// The context of a layout belongs to the chat that layout opened, and a feed of a discussion - a
+	// thread or the comments of a channel - is mounted over that same layout with a chat of its own.
+	// Asking for the type of the chat is not enough: it is the ownership of the message that decides,
+	// and a feed of a discussion takes the context of its own through a prop.
 	isChatContextAvailable(dialogId: string): boolean
 	{
-		if (!this.getLayout().contextId)
-		{
-			return false;
-		}
+		const { entityId, contextId } = this.getLayout();
 
-		const { type }: ImModelChat = this.#getChat(dialogId);
-
-		return !TypesWithoutContext.has(type);
+		return Boolean(contextId) && entityId === dialogId.toString();
 	}
 
 	destroy(): void
@@ -237,6 +243,7 @@ export class LayoutManager
 			Layout.openlinesV2,
 			Layout.collab,
 			Layout.taskComments,
+			Layout.meeting,
 			Layout.vibecodeApp,
 			Layout.folder,
 			Layout.folderAll,
@@ -275,7 +282,9 @@ export class LayoutManager
 	async #onGoToMessageContext(event: BaseEvent<{dialogId: string, messageId: number}>): void
 	{
 		const { dialogId, messageId } = event.getData();
-		if (this.getLayout().entityId === dialogId)
+		this.#uncoverFeedOfMessageContext(dialogId);
+
+		if (this.#isChatOpen(dialogId))
 		{
 			return;
 		}
@@ -289,6 +298,26 @@ export class LayoutManager
 		}
 
 		void this.#loadChatAndOpenMessageContext(dialogId, messageId);
+	}
+
+	/**
+	 * The panel of a thread has a second width, and at it the panel lies over the feed of its own
+	 * parent: a jump into that feed would land behind the panel and read as nothing happening. The
+	 * width is given back before the scrolling starts, and the thread stays open - the message and the
+	 * discussion it was reached from are meant to be seen side by side.
+	 *
+	 * Only the feed the panel covers is freed. A jump inside the thread itself - a quote of one reply
+	 * to another - is shown by the panel and keeps the width it is read at.
+	 */
+	#uncoverFeedOfMessageContext(dialogId: string): void
+	{
+		const store = Core.getStore();
+		if (!store.getters['messages/comments/isThreadPanelExpandedForParent'](dialogId))
+		{
+			return;
+		}
+
+		void store.dispatch('messages/comments/setThreadPanelExpanded', false);
 	}
 
 	async #loadChatAndOpenMessageContext(dialogId: string, messageId: number): Promise<void>
@@ -315,9 +344,12 @@ export class LayoutManager
 			return;
 		}
 
-		const ContextLayoutByChatType: { [ChatTypeItem]: LayoutType } = {
+		const ContextLayoutByChatType: { [ChatTypeItem]: ?LayoutType } = {
 			[ChatType.taskComments]: Layout.taskComments,
 			[ChatType.lines]: FeatureManager.isFeatureAvailable(Feature.openLinesV2) ? Layout.openlinesV2 : Layout.openlines,
+			// A meeting chat has a section of its own only while the meetings folder stands in the strip;
+			// with it gated off the answer is null and the chat goes where every plain chat goes.
+			[ChatType.calendar]: FolderManager.getVisibleSystemFolderLayout(SystemFolderCode.meeting),
 		};
 
 		// A chat of a special type opens in its own section; everything else opens where regular chats
@@ -374,6 +406,26 @@ export class LayoutManager
 
 				return 0;
 			});
+	}
+
+	// the chat of the layout, or the comments open over its channel
+	#isChatOpen(dialogId: string): boolean
+	{
+		if (this.getLayout().entityId === dialogId)
+		{
+			return true;
+		}
+
+		const { getters } = Core.getStore();
+		const chat: ?ImModelChat = getters['chats/get'](dialogId);
+		if (chat?.type !== ChatType.comment)
+		{
+			return false;
+		}
+
+		const postId: ?number = getters['messages/comments/getMessageIdByChatId'](chat.chatId);
+
+		return getters['messages/comments/areOpenedForChannelPost'](postId);
 	}
 
 	#onDesktopReload()
@@ -452,7 +504,7 @@ export class LayoutManager
 
 	#handleLayoutChange()
 	{
-		this.#closeChannelComments();
+		this.#closeOpenedComments();
 		this.#handleChatChange();
 	}
 
@@ -469,7 +521,7 @@ export class LayoutManager
 	{
 		const { entityId: dialogId, contextId } = config;
 
-		this.#closeChannelComments();
+		this.#closeOpenedComments();
 
 		if (contextId)
 		{
@@ -485,14 +537,18 @@ export class LayoutManager
 		BulkActionsManager.getInstance().clearCollection();
 	}
 
-	#closeChannelComments()
+	#closeOpenedComments()
 	{
 		const { entityId: dialogId = '' } = this.getLayout();
 		const isChannelOpened = ChannelManager.isChannel(dialogId);
 		if (isChannelOpened)
 		{
 			this.#emitter.emit(EventType.dialog.closeComments);
+
+			return;
 		}
+
+		void Core.getStore().dispatch('messages/comments/setThreadPanelClosed');
 	}
 
 	async #handleContextAccess(config: ImModelLayout): Promise<boolean>

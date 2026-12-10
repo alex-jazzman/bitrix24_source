@@ -447,3 +447,27 @@
 .tasks-interface-toolbar__steps:empty {
 	display: none;
 }
+
+/* task list grid: the right action group reflows to its own line when the width runs out */
+
+.task-interface-toolbar--tasks-grid {
+	flex-wrap: wrap;
+}
+
+/* max-content keeps the group atomic: flex line breaking counts its natural width, not the zero basis */
+.task-interface-toolbar--tasks-grid .task-interface-toolbar__buttons {
+	min-width: max-content;
+}
+
+/*
+ * Below the threshold the group is bound to a line of its own, and min-width is released so that the line
+ * really holds it: min-width applies last and would otherwise win over the basis. The viewport query does
+ * not reach the same screen inside a slider, where the container is narrower than the window.
+ */
+@media screen and (max-width: 480px) {
+	.task-interface-toolbar--tasks-grid .task-interface-toolbar__buttons {
+		flex-basis: 100%;
+		min-width: 0;
+		flex-wrap: wrap;
+	}
+}

@@ -14,6 +14,7 @@ return [
 		'im.v2.component.elements.avatar',
 		'im.v2.const',
 		'im.v2.lib.analytics',
+		'im.v2.lib.channel',
 		'im.v2.lib.confirm',
 		'im.v2.lib.create-chat',
 		'im.v2.lib.feature',

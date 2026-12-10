@@ -6,9 +6,11 @@ jn.define('im/messenger/controller/recent/service/floating-button/common', (requ
 	const { Color } = require('tokens');
 	const { isEqual } = require('utils/object');
 	const { Icon } = require('ui-system/blocks/icon');
+	const { EventType } = require('im/messenger/const');
 	const { RecentEventType } = require('im/messenger/controller/recent/const');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { BaseUiRecentService } = require('im/messenger/controller/recent/service/base');
+	const { requireLazy } = require('require-lazy');
 
 	/**
 	 * @implements {IFloatingButtonService}
@@ -60,6 +62,14 @@ jn.define('im/messenger/controller/recent/service/floating-button/common', (requ
 
 			this.renderedButton = {};
 			this.itemCollectionSize = null;
+			this.voiceButtonRevision = 0;
+			// iOS may drop or leave stale the voice button of a tab that has left the screen.
+			this.recheckVoiceButton = () => {
+				if (this.ui)
+				{
+					this.registerVoiceButton(this.ui);
+				}
+			};
 		}
 
 		async onUiReady(ui)
@@ -67,12 +77,41 @@ jn.define('im/messenger/controller/recent/service/floating-button/common', (requ
 			this.logger.log('onUiReady');
 			/** @type {BaseList} */
 			this.ui = ui;
+			ui.on('onViewRemoved', () => this.voiceButtonRevision++);
+			this.registerVoiceButton(ui);
+		}
+
+		/**
+		 * @private
+		 * @param {BaseList} ui
+		 */
+		registerVoiceButton(ui)
+		{
+			const revision = ++this.voiceButtonRevision;
+			void requireLazy('bitrix-gpt/button', false).then((voiceButton) => {
+				if (revision !== this.voiceButtonRevision || this.ui !== ui || !this.recentLocator.has('ui'))
+				{
+					return;
+				}
+
+				voiceButton?.setVoiceButton(ui, true, () => ({
+					module: 'im',
+					screen: 'im.recent',
+					tabId: this.recentLocator.get('id'),
+					recentSection: this.recentLocator.get('recentSection'),
+					filter: { id: this.recentLocator.get('filter')?.getCurrentFilterId() },
+				}));
+			}).catch((error) => this.logger.error('voice button load failed', error));
 		}
 
 		// region public interface
 
 		subscribeEvents()
 		{
+			this.unsubscribeRecentActivation();
+			const emitter = serviceLocator.get('emitter');
+			emitter.on(EventType.recentManager.initController, this.recheckVoiceButton);
+			emitter.on(EventType.recentManager.resumeController, this.recheckVoiceButton);
 			this.recentLocator.get('emitter')
 				.on(
 					RecentEventType.render.itemCollectionSizeChanged,
@@ -83,12 +122,23 @@ jn.define('im/messenger/controller/recent/service/floating-button/common', (requ
 
 		unsubscribeEvents()
 		{
+			this.unsubscribeRecentActivation();
 			this.recentLocator.get('emitter')
 				.off(
 					RecentEventType.render.itemCollectionSizeChanged,
 					this.itemCollectionSizeChangedHandler,
 				)
 			;
+		}
+
+		/**
+		 * @private
+		 */
+		unsubscribeRecentActivation()
+		{
+			const emitter = serviceLocator.get('emitter');
+			emitter.off(EventType.recentManager.initController, this.recheckVoiceButton);
+			emitter.off(EventType.recentManager.resumeController, this.recheckVoiceButton);
 		}
 
 		redraw()

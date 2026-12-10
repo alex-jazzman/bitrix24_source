@@ -23,7 +23,7 @@ export const SharingAccessLoader = {
 		this.loader = null;
 	},
 	template: `
-		<div class="disk-sharing-access-popup__loader">
+		<div class="disk-sharing-access-popup__loader" aria-hidden="true">
 			<span ref="container"></span>
 		</div>
 	`,

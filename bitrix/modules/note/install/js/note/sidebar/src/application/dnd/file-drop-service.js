@@ -1,16 +1,15 @@
 import 'ui.notification';
+import {
+	selectMarkdownFiles,
+	notifySelection,
+	notifyImportSummary,
+	createDocumentsFromMarkdownFiles,
+	type MarkdownFileEntry,
+} from 'note.core';
 
 import type { Collection, SidebarDocument } from '../../type';
 
-const MAX_FILE_SIZE_BYTES = 1048576;
-const MARKDOWN_EXTENSION = '.md';
-// One OS drop can carry an unbounded number of files, and each valid one becomes its own sequential
-// create request; cap how many a single drop turns into documents. Bulk migration goes through the
-// import flow, not drag-and-drop. Overflow is reported through the same "skipped" notice.
-const MAX_DROP_FILES = 50;
-
 type FileDropTarget = { collectionId: number, parentId: number | null };
-type ExtractedFile = { file: File, title: string };
 
 // Isolated from DocumentDndService/CollectionDndService: this drag originates outside the
 // browser (OS file drag), so there is no startDrag on our side and the target shape differs
@@ -21,15 +20,13 @@ export class FileDropService
 	#store: Object;
 	#documentUseCases: Object;
 	#onFail: (error: mixed) => void;
-	#messages: Object;
 
-	constructor({ dragState, store, documentUseCases, onFail, messages }: Object)
+	constructor({ dragState, store, documentUseCases, onFail }: Object)
 	{
 		this.#dragState = dragState;
 		this.#store = store;
 		this.#documentUseCases = documentUseCases;
 		this.#onFail = onFail;
-		this.#messages = messages;
 	}
 
 	resolveCollectionTarget(collection: Collection | null): void
@@ -106,34 +103,6 @@ export class FileDropService
 		this.#dragState.fileDropTarget = null;
 	}
 
-	extractMarkdownFiles(fileList: FileList): { valid: ExtractedFile[], skipped: number }
-	{
-		const valid = [];
-		let skipped = 0;
-
-		for (const file of Array.from(fileList || []))
-		{
-			const title = this.#extractMarkdownTitle(file.name);
-			if (title === null || file.size > MAX_FILE_SIZE_BYTES)
-			{
-				skipped += 1;
-				continue;
-			}
-
-			// Beyond the per-drop cap: count as skipped so the user gets the "N skipped" notice rather
-			// than silently spawning an unbounded number of sequential create requests.
-			if (valid.length >= MAX_DROP_FILES)
-			{
-				skipped += 1;
-				continue;
-			}
-
-			valid.push({ file, title });
-		}
-
-		return { valid, skipped };
-	}
-
 	async handleCollectionDrop(collection: Collection | null, fileList: FileList): Promise<void>
 	{
 		if (!Boolean(collection?.canEditCollection))
@@ -162,16 +131,10 @@ export class FileDropService
 	{
 		try
 		{
-			const { valid, skipped } = this.extractMarkdownFiles(fileList);
-			if (skipped > 0)
-			{
-				this.#notify(this.#messages.fileDropWarningSkipped.replace('#COUNT#', String(skipped)));
-			}
-
+			const { valid, skipped, overflow } = selectMarkdownFiles(fileList);
+			notifySelection({ skipped, overflow, validCount: valid.length });
 			if (valid.length === 0)
 			{
-				this.#notify(this.#messages.fileDropWarningNoMarkdown);
-
 				return;
 			}
 
@@ -190,7 +153,7 @@ export class FileDropService
 		}
 	}
 
-	async #handleSingleFile(target: FileDropTarget, entry: ExtractedFile): Promise<void>
+	async #handleSingleFile(target: FileDropTarget, entry: MarkdownFileEntry): Promise<void>
 	{
 		try
 		{
@@ -209,38 +172,19 @@ export class FileDropService
 		}
 	}
 
-	async #handleMultipleFiles(target: FileDropTarget, entries: ExtractedFile[]): Promise<void>
+	async #handleMultipleFiles(target: FileDropTarget, entries: MarkdownFileEntry[]): Promise<void>
 	{
-		let created = 0;
-		for (const entry of entries)
-		{
-			try
-			{
-				const text = await entry.file.text();
-				await this.#documentUseCases.createDocumentFromMarkdownFile(
-					target.collectionId,
-					target.parentId,
-					entry.title,
-					text,
-					{ open: false },
-				);
-				created += 1;
-			}
-			catch
-			{
-				// A single file failure must not roll back documents already created — keep going.
-			}
-		}
-
-		// Full success shows a clean count; the "N of M" form is kept only when some files failed,
-		// where the discrepancy is the useful signal.
-		this.#notify(
-			created === entries.length
-				? this.#messages.fileDropSummary.replace('#COUNT#', String(created))
-				: this.#messages.fileDropSummaryPartial
-					.replace('#CREATED#', String(created))
-					.replace('#TOTAL#', String(entries.length)),
-		);
+		const summary = await createDocumentsFromMarkdownFiles({
+			collectionId: target.collectionId,
+			parentId: target.parentId,
+			entries,
+			onCreated: (dto, entry) => this.#documentUseCases.insertCreatedDocument(dto, {
+				collectionId: target.collectionId,
+				parentId: target.parentId,
+				title: entry.title,
+			}),
+		});
+		notifyImportSummary(summary);
 	}
 
 	#canDropOnDocument(doc: SidebarDocument): boolean
@@ -249,19 +193,6 @@ export class FileDropService
 			Boolean(this.#store.queries.findCollection(Number(doc.collectionId))?.canEditCollection)
 			|| Boolean(doc?.canEditCollection)
 		);
-	}
-
-	#extractMarkdownTitle(fileName: string): string | null
-	{
-		const name = String(fileName || '');
-		if (name.length <= MARKDOWN_EXTENSION.length || !name.toLowerCase().endsWith(MARKDOWN_EXTENSION))
-		{
-			return null;
-		}
-
-		const title = name.slice(0, -MARKDOWN_EXTENSION.length);
-
-		return title === '' ? null : title;
 	}
 
 	#trackFileDragIfPresent(event: DragEvent): void
@@ -273,10 +204,5 @@ export class FileDropService
 
 		event.preventDefault();
 		this.#dragState.fileDragItem = true;
-	}
-
-	#notify(content: string): void
-	{
-		BX.UI.Notification.Center.notify({ content, position: 'top-right' });
 	}
 }

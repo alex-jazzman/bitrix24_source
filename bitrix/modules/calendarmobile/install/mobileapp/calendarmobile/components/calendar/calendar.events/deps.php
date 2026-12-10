@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
+		'require-lazy',
 		'apptheme',
 		'layout/ui/plan-restriction',
 		'loc',

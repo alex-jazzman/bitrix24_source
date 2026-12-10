@@ -1,0 +1,22 @@
+<?php
+$MESS['CRM_CLIENT_TAB_FIELD_LOCK_HINT'] = 'Поле недоступно, пока обновляются связи с контактами';
+$MESS['CRM_CLIENT_TAB_FIELD_LOCK_HINT_COMPANIES'] = 'Поле недоступно, пока обновляются связи с компаниями';
+$MESS['CRM_CLIENT_TAB_FIELD_CHANGES_RESET'] = 'Несохранённые изменения в поле сброшены';
+$MESS['CRM_CLIENT_TAB_FIELD_REFRESH_FAILED'] = 'Не удалось обновить поле';
+$MESS['CRM_CLIENT_TAB_FIELD_REFRESH_RETRY'] = 'Обновить';
+$MESS['CRM_CLIENT_TAB_CONFIRM_DISCARD_TITLE'] = 'Сбросить изменения в поле «#FIELD#»?';
+$MESS['CRM_CLIENT_TAB_CONFIRM_DISCARD_TITLE_NO_FIELD'] = 'Сбросить изменения в поле?';
+$MESS['CRM_CLIENT_TAB_CONFIRM_DISCARD_TEXT'] = 'Несохранённые изменения в поле «#FIELD#» удалятся';
+$MESS['CRM_CLIENT_TAB_CONFIRM_DISCARD_TEXT_NO_FIELD'] = 'Несохранённые изменения в поле удалятся';
+$MESS['CRM_CLIENT_TAB_CONFIRM_DISCARD_OK'] = 'Да, сбросить';
+$MESS['CRM_CLIENT_TAB_CONFIRM_DISCARD_CANCEL'] = 'Отмена';
+$MESS['CRM_CLIENT_TAB_CONFIRM_UNBIND_TITLE'] = 'Отвязать выбранные контакты?';
+$MESS['CRM_CLIENT_TAB_CONFIRM_UNBIND_TITLE_COMPANIES'] = 'Отвязать выбранные компании?';
+$MESS['CRM_CLIENT_TAB_CONFIRM_UNBIND_TEXT'] = 'Контакты останутся в CRM. Удалятся только их связи с этой карточкой';
+$MESS['CRM_CLIENT_TAB_CONFIRM_UNBIND_TEXT_COMPANIES'] = 'Компании останутся в CRM. Удалятся только их связи с этой карточкой';
+$MESS['CRM_CLIENT_TAB_CONFIRM_UNBIND_OK'] = 'Отвязать';
+$MESS['CRM_CLIENT_TAB_CONFIRM_UNBIND_CANCEL'] = 'Отмена';
+$MESS['CRM_CLIENT_TAB_BIND_DIALOG_APPLY'] = 'Связать';
+$MESS['CRM_CLIENT_TAB_BIND_AFTER_CREATE_FAILED'] = 'Контакт создан, но не связан с карточкой. Свяжите его кнопкой «Связать контакт» или #LINK_START#откройте контакт#LINK_END#';
+$MESS['CRM_CLIENT_TAB_BIND_AFTER_CREATE_FAILED_COMPANIES'] = 'Компания создана, но не связана с карточкой. Свяжите её кнопкой «Связать компанию» или #LINK_START#откройте компанию#LINK_END#';
+$MESS['CRM_CLIENT_TAB_ACTION_ERROR'] = 'Не удалось выполнить действие. Попробуйте ещё раз';

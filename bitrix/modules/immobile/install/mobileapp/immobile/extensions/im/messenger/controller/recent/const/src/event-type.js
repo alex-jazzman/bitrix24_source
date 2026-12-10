@@ -12,6 +12,9 @@ jn.define('im/messenger/controller/recent/const/src/event-type', (require, expor
 		pagination: {},
 		render: {
 			itemCollectionSizeChanged: 'itemCollectionSizeChanged',
+			itemCollectionSizeWithoutCallRowsChanged: 'itemCollectionSizeWithoutCallRowsChanged',
+			callRowCountChanged: 'callRowCountChanged',
+			fullReplaceCompleted: 'fullReplaceCompleted',
 		},
 	};
 

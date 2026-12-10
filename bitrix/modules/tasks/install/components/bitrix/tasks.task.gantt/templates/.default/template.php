@@ -733,7 +733,7 @@ $navigationHtml = ob_get_contents();
 ob_end_clean();
 //endregion
 
-$componentName = 'bitrix:tasks.task.list';
+$componentName = 'bitrix:tasks.task.gantt';
 $componentParams = [
 	'NAME_TEMPLATE' => $arParams['NAME_TEMPLATE'] ?? '',
 	'GROUP_ID' => (int)$arParams['GROUP_ID'],
@@ -756,10 +756,9 @@ $arResult['EXPORT_EXCEL_PARAMS'] = [
 		'EXPORT_AS' => 'EXCEL',
 		'EXPORT_STEP' => '100',
 		'COMPONENT_NAME' => $componentName,
-		'signedParameters' => \Bitrix\Main\Component\ParameterSigner::signParameters(
-			$componentName,
-			$componentParams
-		),
+		'signedParameters' => method_exists(\Bitrix\Tasks\Rest\Controllers\Export::class, 'signExportParameters')
+			? \Bitrix\Tasks\Rest\Controllers\Export::signExportParameters($componentName, $componentParams)
+			: \Bitrix\Main\Component\ParameterSigner::signParameters($componentName, $componentParams),
 	],
 	'optionsFields' => [
 		'EXPORT_ALL_FIELDS' => [

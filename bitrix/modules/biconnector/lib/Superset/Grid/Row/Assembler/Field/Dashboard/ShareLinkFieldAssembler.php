@@ -171,11 +171,23 @@ class ShareLinkFieldAssembler extends FieldAssembler
 	{
 		$text = Loc::getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_SHARE_LINK_BANNED');
 		$hint = htmlspecialcharsbx(Loc::getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_SHARE_LINK_BANNED_HINT') ?? '');
+		$descriptionId = "bic-share-banned-{$dashboardId}";
 
+		// The hint is shown on hover only, so keyboard and screen reader users get the reason as a description.
 		return <<<HTML
-		<span class="dashboard-share-link dashboard-share-link--banned" data-dashboard-id="{$dashboardId}" data-banned="Y" data-hint="{$hint}" data-hint-no-icon>
+		<span
+			class="dashboard-share-link dashboard-share-link--banned"
+			data-dashboard-id="{$dashboardId}"
+			data-banned="Y"
+			data-hint="{$hint}"
+			data-hint-no-icon
+			tabindex="0"
+			data-bic-focus-role="banned-reason"
+			aria-describedby="{$descriptionId}"
+		>
 			{$text}
 		</span>
+		<span id="{$descriptionId}" class="biconnector-grid-sr-only">{$hint}</span>
 		HTML;
 	}
 
@@ -184,11 +196,13 @@ class ShareLinkFieldAssembler extends FieldAssembler
 		if ($isActive)
 		{
 			$text = Loc::getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_SHARE_LINK_ACTIVE');
+			$name = Loc::getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_SHARE_LINK_CELL_ACTIVE_ARIA');
 			$cssClass = 'dashboard-share-link--active';
 		}
 		else
 		{
 			$text = Loc::getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_SHARE_LINK_INACTIVE');
+			$name = Loc::getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_SHARE_LINK_CELL_INACTIVE_ARIA');
 			$cssClass = 'dashboard-share-link--inactive';
 		}
 
@@ -199,11 +213,25 @@ class ShareLinkFieldAssembler extends FieldAssembler
 			$onclick = "BX.BIConnector.SupersetDashboardGridManager.Instance.showSharePopup(this)";
 			$typeEncoded = htmlspecialcharsbx(mb_strtolower($type));
 			$titleEncoded = htmlspecialcharsbx($title);
+			$nameEncoded = htmlspecialcharsbx((string)$name);
 
+			// The state alone says nothing out of the column header, so the button is named by a whole phrase
+			// that starts with the visible text.
 			return <<<HTML
-			<span class="dashboard-share-link {$cssClass}" data-dashboard-id="{$dashboardId}" data-share="{$shareDataEncoded}" data-type="{$typeEncoded}" data-title="{$titleEncoded}" onclick="{$onclick}">
-				{$text}
-			</span>
+			<button
+				type="button"
+				class="dashboard-share-link {$cssClass}"
+				data-bic-focus-role="share"
+				data-dashboard-id="{$dashboardId}"
+				data-share="{$shareDataEncoded}"
+				data-type="{$typeEncoded}"
+				data-title="{$titleEncoded}"
+				aria-haspopup="dialog"
+				onclick="{$onclick}"
+			>
+				<span aria-hidden="true">{$text}</span>
+				<span class="biconnector-grid-sr-only">{$nameEncoded}</span>
+			</button>
 			HTML;
 		}
 

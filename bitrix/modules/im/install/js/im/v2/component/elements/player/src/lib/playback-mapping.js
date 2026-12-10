@@ -1,6 +1,7 @@
 import { AudioPlaybackRate, PlaybackTrackState } from 'im.v2.const';
-import { type PlaybackService, type PlaybackTrack } from 'im.v2.lib.playback';
-import { type ImModelFile } from 'im.v2.model';
+import { type PlaybackService } from 'im.v2.lib.playback';
+
+export { buildPlaybackTrack } from 'im.v2.lib.playback';
 
 export type PlaybackView = {
 	isPlaying: boolean,
@@ -11,24 +12,14 @@ export type PlaybackView = {
 	rate: $Values<typeof AudioPlaybackRate>,
 };
 
-type TrackSource = {
-	file: ImModelFile,
-	src: string,
-	messageId: string | number,
-	scope: string,
-	dialogId: string,
-	authorId: number,
-	waveformIndex: number,
-};
-
 export const buildPlaybackView = (
 	service: PlaybackService,
-	fileId: string,
+	isCurrent: boolean,
 	fallbackDuration: number,
 ): PlaybackView => {
 	const state = service.getState();
 
-	if (!service.isCurrentFile(fileId))
+	if (!isCurrent)
 	{
 		return {
 			isPlaying: false,
@@ -49,24 +40,5 @@ export const buildPlaybackView = (
 		timeCurrent: state.position,
 		timeTotal,
 		rate: state.rate,
-	};
-};
-
-export const buildPlaybackTrack = (source: TrackSource): PlaybackTrack => {
-	const { file, src, messageId, scope, dialogId, authorId, waveformIndex } = source;
-
-	return {
-		fileId: file.id,
-		src,
-		messageId,
-		scope,
-		dialogId,
-		chatId: file.chatId,
-		authorId,
-		authorName: file.authorName,
-		fileName: file.name,
-		isVideoNote: file.isVideoNote,
-		status: file.status,
-		waveformIndex,
 	};
 };

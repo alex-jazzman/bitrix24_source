@@ -14,6 +14,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		[im_v2_const.SystemFolderCode.default]: ui_iconSet_api_core.Solid.HOME,
 		[im_v2_const.SystemFolderCode.tasksTask]: ui_iconSet_api_core.Solid.TASK,
 		[im_v2_const.SystemFolderCode.tasksTaskRoot]: ui_iconSet_api_core.Solid.TASK,
+		[im_v2_const.SystemFolderCode.meeting]: ui_iconSet_api_core.Solid.CALENDAR,
+		[im_v2_const.SystemFolderCode.meetingRoot]: ui_iconSet_api_core.Solid.CALENDAR,
 		[im_v2_const.SystemFolderCode.copilot]: ui_iconSet_api_core.Solid.BITRIX_GPT,
 		[im_v2_const.SystemFolderCode.channel]: ui_iconSet_api_core.Solid.SPEAKER,
 		[im_v2_const.SystemFolderCode.openChannel]: ui_iconSet_api_core.Solid.SPEAKER,
@@ -38,6 +40,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const LayoutBySystemFolderCode = {
 		[im_v2_const.SystemFolderCode.default]: im_v2_const.Layout.chat,
 		[im_v2_const.SystemFolderCode.tasksTask]: im_v2_const.Layout.taskComments,
+		[im_v2_const.SystemFolderCode.meeting]: im_v2_const.Layout.meeting,
 		[im_v2_const.SystemFolderCode.copilot]: im_v2_const.Layout.copilot,
 		[im_v2_const.SystemFolderCode.openChannel]: im_v2_const.Layout.channel,
 		[im_v2_const.SystemFolderCode.collab]: im_v2_const.Layout.collab,
@@ -57,6 +60,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		getMaxTitleLength() {
 			return getFolderLimits().maxTitleLength;
+		},
+		getMaxPinnedChats() {
+			return getFolderLimits().maxPinnedChats;
 		},
 		// Snapshot of the server rule, already in web chat type values: the client neither copies nor
 		// extends it. An empty snapshot closes everything instead of opening everything - the check here is
@@ -90,26 +96,53 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				name: im_v2_const.Layout.createFolder
 			});
 		},
+		// One entry for a folder about to leave the navigation, deleted or hidden alike, called while the
+		// folder is still in the registry: its layout is resolved from the folder itself, so a system folder
+		// and the composite one are recognized the same way a personal folder is. A folder with no layout of
+		// its own cannot be open, and a folder already gone from the registry has nothing left to resolve.
 		handleOpenedFolder(folderId) {
+			const folder = im_v2_application_core.Core.getStore().getters['recent/folders/getById'](folderId);
+			const folderLayout = folder ? this.getFolderLayout(folder) : null;
+			if (!folderLayout) {
+				return;
+			}
 			const layoutManager = im_v2_lib_layout.LayoutManager.getInstance();
 			const {
 				name: layoutName,
 				params: layoutParams
 			} = layoutManager.getLayout();
-			const isFolderOpened = layoutName === im_v2_const.Layout.folder && layoutParams.folderId === folderId;
-			if (isFolderOpened) {
-				void layoutManager.setLayout(this.getDefaultLayout() ?? {
-					name: im_v2_const.Layout.chat
-				});
+
+			// The folder id tells personal folders apart and no other folder carries one, so everywhere else
+			// the pair matches on the name alone - undefined stands on both sides.
+			const isFolderOpened = layoutName === folderLayout.name && layoutParams.folderId === folderLayout.params?.folderId;
+			if (!isFolderOpened) {
+				return;
 			}
+			void layoutManager.setLayout(this.getRegularChatsLayout());
 		},
 		// Codes left without a layout on purpose: `all` leaves earlier through the composite branch, and
-		// `chat` / `channel` / `tasksTaskRoot` are member folders the server marks invisible.
+		// `chat` / `channel` / `tasksTaskRoot` / `meetingRoot` are member folders the server marks invisible.
 		getLayoutByFolderCode(folderCode) {
 			if (folderCode === im_v2_const.SystemFolderCode.openlines) {
 				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.openLinesV2) ? im_v2_const.Layout.openlinesV2 : im_v2_const.Layout.openlines;
 			}
 			return LayoutBySystemFolderCode[folderCode] ?? null;
+		},
+		// The layout of a system folder that the strip actually shows, asked by the entries that route a
+		// chat by its type instead of by a click on a folder. Unlike `getLayoutByFolderCode`, which names
+		// the layout a code stands for, this one first asks whether that folder exists here: the portal
+		// switch of a system folder reaches the client only as the presence of the folder in the registry
+		// - no feature option carries it - and a layout named for a folder outside the strip would open a
+		// tab with no tile behind it. A folder absent or hidden - by the system or by the person - means null,
+		// and the caller falls back to its own rule.
+		getVisibleSystemFolderLayout(folderCode) {
+			const isInStrip = im_v2_application_core.Core.getStore().getters['recent/folders/getVisibleList'].some(folder => {
+				return folder.code === folderCode;
+			});
+			if (!isInStrip) {
+				return null;
+			}
+			return this.getLayoutByFolderCode(folderCode);
 		},
 		getPersonalFolderLayout(folderId) {
 			return {

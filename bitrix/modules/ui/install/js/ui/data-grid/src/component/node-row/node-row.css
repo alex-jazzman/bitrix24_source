@@ -1,0 +1,43 @@
+/* The rest of a group or of the children of a row: a quiet button at the level of the rows it brings. */
+.ui-data-grid-node-row__cell {
+	padding: 0;
+}
+
+/* The button stays in sight as the table scrolls sideways: it stands at the start of the frame. */
+.ui-data-grid-node-row__content {
+	position: sticky;
+	left: 0;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	width: max-content;
+	min-height: var(--ui-size-4xl);
+	/* The plain button keeps a padding of its own before its text. */
+	padding-inline-start: calc(
+		var(--ui-data-grid-node-offset, 0px) + var(--ui-data-grid-cell-padding-lr) - var(--ui-space-inline-sm)
+	);
+	padding-inline-end: var(--ui-data-grid-cell-padding-lr);
+	box-sizing: border-box;
+}
+
+.ui-data-grid-node-row__error {
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm);
+}
+
+/* The note under a row added that the filter leaves out: the row is shown till the rows are loaded anew. */
+.ui-data-grid-node-row.--notice {
+	--ui-data-grid-row-background: var(--ui-color-bg-content-secondary);
+}
+
+.ui-data-grid-node-row__icon {
+	--ui-icon-set__icon-size: var(--ui-size-lg);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+
+	flex: none;
+}
+
+.ui-data-grid-node-row__text {
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-sm);
+}

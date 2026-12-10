@@ -15,6 +15,7 @@ export { CreateChatSection } from './sections/section/section';
 export { CreateChatExternalSection } from './sections/section/external-section';
 export { SettingsSection } from './sections/settings/settings-section';
 export { RightsSection } from './sections/rights/rights-section';
+export { ThreadsSection } from './sections/threads/threads-section';
 export { PrivacySection } from './sections/privacy/privacy-section';
 export { ConferenceSection } from './sections/conference/conference-section';
 export { AppearanceSection } from './sections/appearance/appearance-section';

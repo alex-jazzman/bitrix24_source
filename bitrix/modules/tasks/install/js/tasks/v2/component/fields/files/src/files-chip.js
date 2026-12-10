@@ -25,6 +25,7 @@ export const FilesChip = {
 	inject: {
 		analytics: {},
 		cardType: {},
+		embedded: { default: false },
 		task: {},
 	},
 	props: {
@@ -57,6 +58,10 @@ export const FilesChip = {
 		group(): ?GroupModel
 		{
 			return this.$store.getters[`${Model.Groups}/getById`](this.task.groupId);
+		},
+		collabId(): ?number
+		{
+			return this.group?.type === GroupType.Collab ? this.group.id : null;
 		},
 		filesCount(): number
 		{
@@ -169,11 +174,13 @@ export const FilesChip = {
 
 		this.fileService.subscribe('onFileAdd', this.handleFileAdd);
 		this.fileService.subscribe('onFileAttach', this.handleFileAttach);
+		this.fileService.subscribe('onFileAttachComplete', this.handleFileAttachComplete);
 	},
 	beforeUnmount(): void
 	{
 		this.fileService.unsubscribe('onFileAdd', this.handleFileAdd);
 		this.fileService.unsubscribe('onFileAttach', this.handleFileAttach);
+		this.fileService.unsubscribe('onFileAttachComplete', this.handleFileAttachComplete);
 	},
 	methods: {
 		handleFileAdd(): void
@@ -185,17 +192,37 @@ export const FilesChip = {
 		},
 		handleFileAttach(event): void
 		{
-			this.sendAnalytics(event.getData());
+			this.sendAttachFile(event.getData());
 		},
-		sendAnalytics(file: UploaderFileInfo): void
+		handleFileAttachComplete(event): void
+		{
+			const { isSuccess } = event.getData();
+
+			this.sendAttachFileAnalytics(isSuccess);
+		},
+		sendAttachFile(file: UploaderFileInfo): void
 		{
 			analytics.sendAttachFile(this.analytics, {
 				cardType: this.cardType,
-				collabId: this.group?.type === GroupType.Collab ? this.group.id : null,
+				collabId: this.collabId,
 				fileOrigin: file.origin,
 				fileSize: file.size,
 				fileExtension: file.extension,
 				filesCount: this.filesCount,
+			});
+		},
+		// A separate event: attach_file has no room left for the task id among its file parameters,
+		// and it reports the queueing while this one waits for the link to be stored.
+		sendAttachFileAnalytics(isSuccess: boolean): void
+		{
+			analytics.sendAttachFileAnalytics(this.analytics, {
+				cardType: this.cardType,
+				embedded: this.embedded,
+				isSuccess,
+				taskId: this.taskId,
+				viewersCount: this.task.auditorsIds?.length ?? 0,
+				coexecutorsCount: this.task.accomplicesIds?.length ?? 0,
+				collabId: this.collabId,
 			});
 		},
 		handleClick(): void

@@ -53,3 +53,21 @@
 	margin: 0;
 	padding: 0;
 }
+
+/* ui.forms removes the outline of its controls on focus; the checkboxes of the agreement block get the ring back. */
+#salescenter_agreement_message_block .ui-ctl-checkbox .ui-ctl-element:focus-visible {
+	outline: var(--salescenter-a11y-focus-ring-width) solid var(--salescenter-a11y-focus-ring-color);
+	outline-offset: var(--salescenter-a11y-focus-ring-offset);
+}
+
+/* main removes the outline of the agreement list; the list gets the ring back inside the agreement block. */
+#salescenter_agreement_message_block .main-user-consent-selector-block-input-item:focus-visible {
+	outline: var(--salescenter-a11y-focus-ring-width) solid var(--salescenter-a11y-focus-ring-color);
+	outline-offset: var(--salescenter-a11y-focus-ring-offset);
+}
+
+/* The links of the form, with or without href, show the same ring as the controls, not the one of the browser. */
+#salescenter-userconsent-form a:focus-visible {
+	outline: var(--salescenter-a11y-focus-ring-width) solid var(--salescenter-a11y-focus-ring-color);
+	outline-offset: var(--salescenter-a11y-focus-ring-offset);
+}

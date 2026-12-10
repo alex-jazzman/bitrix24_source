@@ -7,6 +7,7 @@ export const RoleMasterTextStep = {
 		maxTextLength: Number,
 		minTextLength: Number,
 		warningText: String,
+		errorText: String,
 	},
 	components: {
 		RoleMasterStep,
@@ -30,6 +31,9 @@ export const RoleMasterTextStep = {
 					@update:text="handleRoleTextUpdate"
 					:max-text-length="maxTextLength"
 					:min-text-length="minTextLength"
+					:unicode-length="true"
+					:error-text="errorText"
+					:aria-label="$Bitrix.Loc.getMessage('ROLE_MASTER_ROLE_TEXT_FIELD_ARIA')"
 					:placeholder="$Bitrix.Loc.getMessage('ROLE_MASTER_ROLE_TEXT_FIELD_PLACEHOLDER')"
 				></RoleMasterEditor>
 			</slot>

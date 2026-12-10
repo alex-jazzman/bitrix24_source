@@ -17,6 +17,8 @@
 	max-width: 900px;
 	height: 100%;
 	background: var(--tasks-color-bg-drawer);
+	container-type: inline-size;
+	container-name: tasks-card;
 }
 
 .tasks-full-card-main.--embedded {
@@ -182,6 +184,17 @@
 }
 
 @media print {
+	.tasks-full-card {
+		flex-direction: column;
+		overflow: visible;
+	}
+
+	.tasks-full-card .tasks-full-card-main {
+		width: auto !important;
+		min-width: 0;
+		max-width: none;
+	}
+
 	.tasks-full-card .print-background-white,
 	.tasks-full-card.print-background-white {
 		background-color: #fff !important;

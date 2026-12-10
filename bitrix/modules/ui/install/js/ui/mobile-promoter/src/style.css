@@ -32,7 +32,7 @@
 	left: -202px;
 	top: 50%;
 	transform: translateY(-50%);
-	background: url(../images/phone.png);
+	background: image-set(url(../images/phone.webp?no-inline) 1x, url(../images/phone-2x.webp?no-inline) 2x);
 	background-size: cover;
 }
 

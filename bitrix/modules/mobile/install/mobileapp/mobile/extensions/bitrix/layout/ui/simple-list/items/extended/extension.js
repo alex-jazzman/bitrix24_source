@@ -9,6 +9,7 @@ jn.define('layout/ui/simple-list/items/extended', (require, exports, module) => 
 	const { mergeImmutable } = require('utils/object');
 	const { Moment } = require('utils/date');
 	const { WarnLogger } = require('utils/logger/warn-logger');
+	const { Typography } = require('tokens');
 
 	/**
 	 * @class Extended
@@ -61,7 +62,7 @@ jn.define('layout/ui/simple-list/items/extended', (require, exports, module) => 
 				title: {
 					color: this.colors.base0,
 					fontWeight: 'bold',
-					fontSize: 18,
+					fontSize: Typography.text1.getValue().fontSize,
 				},
 				subTitle: {
 					flexWrap: 'no-wrap',
@@ -69,7 +70,7 @@ jn.define('layout/ui/simple-list/items/extended', (require, exports, module) => 
 				},
 				date: {
 					flexShrink: 2,
-					fontSize: 13,
+					fontSize: Typography.text5.getValue().fontSize,
 					color: this.colors.base3,
 					paddingTop: 4,
 				},

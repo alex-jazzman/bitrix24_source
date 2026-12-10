@@ -41,11 +41,13 @@ jn.define('im/messenger/controller/recent/service/vuex/openlines', (require, exp
 
 		subscribeEvents()
 		{
+			super.subscribeEvents();
 			this.#subscribeStoreMutation();
 		}
 
 		unsubscribeEvents()
 		{
+			super.unsubscribeEvents();
 			this.#unsubscribeStoreMutation();
 		}
 

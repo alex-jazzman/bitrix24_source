@@ -8010,6 +8010,36 @@ a.crm-client-contacts-block-text-mail:hover{
 	text-decoration: none;
 }
 
+.main-grid-cell a.crm-client-contacts-block-text-web,
+.bx-crm-grid-multi-field-viewer a.crm-client-contacts-block-text-web {
+	box-sizing: border-box;
+	display: inline-block;
+	max-width: 100%;
+	/* the ellipsis clips the overflow: room for descenders below the 17px line, the layout keeps its height */
+	margin: -2px 0;
+	padding: 2px 0;
+	line-height: 17px;
+	overflow: hidden;
+	vertical-align: middle;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bx-crm-grid-multi-field-viewer a.crm-client-contacts-block-text-web {
+	max-width: 300px;
+}
+
+/* Grid columns are sized by their content: the link fills the cell but does not claim its length as the column width. */
+.main-grid-cell .crm-client-contacts-block-text:has(> a.crm-client-contacts-block-text-web) {
+	display: flow-root;
+}
+
+.main-grid-cell a.crm-client-contacts-block-text-web {
+	display: block;
+	width: 0;
+	min-width: 100%;
+}
+
 .crm-tooltip-info .bx-ui-tooltip-field-value {
 	position: relative;
 }

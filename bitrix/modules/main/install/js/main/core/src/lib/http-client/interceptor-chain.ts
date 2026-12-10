@@ -1,7 +1,7 @@
-import type {
-	InterceptorChain as InterceptorChainContract,
-	InterceptorErrorHandler,
-	InterceptorHandler,
+import {
+	type InterceptorChain as InterceptorChainContract,
+	type InterceptorErrorHandler,
+	type InterceptorHandler,
 } from './types';
 
 type InterceptorRecord<T> = {

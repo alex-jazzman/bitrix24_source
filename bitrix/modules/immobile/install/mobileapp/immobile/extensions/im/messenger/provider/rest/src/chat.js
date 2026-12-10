@@ -7,6 +7,7 @@ jn.define('im/messenger/provider/rest/chat', (require, exports, module) => {
 	const { Type } = require('type');
 	const { DialogHelper } = require('im/messenger/lib/helper');
 	const { RestMethod } = require('im/messenger/const');
+	const { callMethod } = require('im/messenger/lib/rest');
 
 	/**
 	 * @class ChatRest
@@ -36,7 +37,7 @@ jn.define('im/messenger/provider/rest/chat', (require, exports, module) => {
 
 			methodParams.MUTE = options.shouldMute ? 'Y' : 'N';
 
-			return BX.rest.callMethod(RestMethod.imChatMute, methodParams);
+			return callMethod(RestMethod.imChatMute, methodParams);
 		}
 
 		leave(options = {})
@@ -55,7 +56,7 @@ jn.define('im/messenger/provider/rest/chat', (require, exports, module) => {
 
 			methodParams.DIALOG_ID = options.dialogId;
 
-			return BX.rest.callMethod(RestMethod.imChatLeave, methodParams);
+			return callMethod(RestMethod.imChatLeave, methodParams);
 		}
 	}
 

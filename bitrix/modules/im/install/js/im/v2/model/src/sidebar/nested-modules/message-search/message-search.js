@@ -42,6 +42,12 @@ export class MessageSearchModel extends BuilderModel
 				const { chatId, isHistoryLimitExceeded = false } = payload;
 				store.commit('setHistoryLimitExceeded', { chatId, isHistoryLimitExceeded });
 			},
+			/** @function sidebar/messageSearch/clear */
+			clear: (store, payload: {chatId: number}) => {
+				const { chatId } = payload;
+
+				store.commit('clear', { chatId });
+			},
 		};
 	}
 
@@ -56,6 +62,11 @@ export class MessageSearchModel extends BuilderModel
 				}
 
 				state.historyLimitExceededCollection[chatId] = isHistoryLimitExceeded;
+			},
+			clear: (state, payload: {chatId: number}) => {
+				const { chatId } = payload;
+
+				delete state.historyLimitExceededCollection[chatId];
 			},
 		};
 	}

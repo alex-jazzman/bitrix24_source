@@ -34,6 +34,13 @@ const SWITCH_CLASS: string = 'bizproc-fields-bool__switch';
  */
 const NATIVE_CHECKBOX_SELECTOR: string = 'input[type="checkbox"]';
 
+const ROW_CAPTION_CLASS: string = 'bizproc-fields-bool__caption';
+const NAMED_ROW_MODIFIER: string = 'bizproc-fields-bool-row--named';
+// Worn by the <legend> of a multiple field whose rows name themselves (see render()).
+const GROUP_NAME_HIDDEN_CLASS: string = 'bizproc-fields-bool__group-name--hidden';
+// Worn by the rows wrapper the core builds for a multiple field (see render()).
+const ROWS_CLASS: string = 'bizproc-fields-bool__rows';
+
 /**
  * The visible control of one row, whichever view drew it - a toggle or a flag. Both are objects
  * of a design-system extension with a lifetime of their own, so the type keeps them behind one
@@ -67,16 +74,16 @@ type CheckboxChange = {
  * toggle the user actually operates.
  *
  * A toggle shows no expression, so where the field may hold one the type puts the shared
- * expression row below it and declares its companion input at once as the expression node
- * and as the insert anchor - the `...` button belongs to that row, not beside the toggle.
+ * expression row below it and declares its companion input as the expression node - the `...`
+ * button belongs to that row, not beside the toggle.
  *
  * The two then stand side by side as the two ways of filling the field, and the core puts its
- * tabs above them: the toggle carries the value in the one mode, the companion in the other, and
+ * checkbox in front of the companion: the toggle carries the value in the one mode, the companion in the other, and
  * the node of the mode standing quiet is emptied rather than kept - see applyValue().
  *
  * The property may ask for the other view of the field instead (see readBoolView): a flag with
  * its name beside it. There the control is the checkbox of the design system, the field is filled
- * that one way alone, and neither the tabs nor the expression row are drawn.
+ * that one way alone, and neither the checkbox of the mode nor the expression row are drawn.
  */
 class BoolField extends BaseField
 {
@@ -98,15 +105,14 @@ class BoolField extends BaseField
 	/**
 	 * A toggle is on or off and shows nothing else, so an expression cannot live inside the control
 	 * itself: the field is filled either by the toggle or by the companion beside it, and the two
-	 * are what the tabs of the core switch between. The labels are the base ones - they name this
-	 * very toggle.
+	 * are what the checkbox of the core switches between.
 	 *
 	 * The checkbox view offers no such pair: the mockup draws a flag with a caption and nothing
-	 * else, and one answer here takes away both the tabs and the expression row (see
+	 * else, and one answer here takes away both the checkbox of the mode and the expression row (see
 	 * BaseField.renderExpressionControl).
 	 *
 	 * Neither does the live document, whatever AllowSelection says there: this is the form a person
-	 * fills in rather than the designer, and a tab offering to type an expression into it means
+	 * fills in rather than the designer, and a checkbox offering to type an expression into it means
 	 * nothing to them. The same rule the backend keeps for this very type, unconditionally
 	 * (BoolType::renderControlSingle switches $allowSelection off in the public render mode), and
 	 * the same one select keeps on this side.
@@ -120,40 +126,6 @@ class BoolField extends BaseField
 	supportsExpressionMode(): boolean
 	{
 		return !this.#showsCheckbox() && this.getRenderMode() !== RenderMode.Public;
-	}
-
-	/**
-	 * Insertion has nowhere to go here but the companion of the expression row, so the permission
-	 * follows the declaration of the modes. Without this the decorator falls back to wrapping the
-	 * value node (see applySelectionDecorator), and that node holds strictly Y/N: the field would get
-	 * an insert button the mockup does not draw, an inserted expression would land in the node that
-	 * travels under the plain field name, and BoolType::extractValue would answer with
-	 * BPDT_BOOL_INVALID over a control showing a perfectly valid state.
-	 *
-	 * Asked inside renderExpressionControl() under a true supportsExpressionMode(), so the rule
-	 * "the field draws no button of its own where the provider brought one" is unchanged.
-	 *
-	 * A field whose companion is the shared one answers no for the same reason: its rows have no
-	 * companion to anchor at, so the decorator would fall back to the value node of every row -
-	 * one `...` button per row over nodes holding strictly Y/N. That leaves the row itself out of
-	 * this answer, not out of insertion: it is asked about on its own below.
-	 */
-	decoratesSelection(): boolean
-	{
-		return this.supportsExpressionMode()
-			&& !this.hasSharedExpressionRow()
-			&& super.decoratesSelection();
-	}
-
-	/**
-	 * The one companion of a multiple is the same text input a single field carries, so the
-	 * provider takes insertion over there by the same rule. The clause above that keeps it off
-	 * the Y/N rows is what is deliberately missing here: this row is the field's only carrier of
-	 * an expression, and the rows it stands beside are untouched either way.
-	 */
-	protected decoratesSharedExpressionRow(): boolean
-	{
-		return this.supportsExpressionMode() && super.decoratesSelection();
 	}
 
 	/**
@@ -197,13 +169,102 @@ class BoolField extends BaseField
 		this.#controls = this.#controls.filter((item) => item !== control);
 	}
 
+	/**
+	 * A row of a multiple field looks like the single field: the name stands beside each toggle (see
+	 * renderControl), so the <legend> above the group would repeat it. The legend stays the name of
+	 * the <fieldset> for assistive technologies and leaves the screen only - and only while it holds
+	 * the name alone: a required mark or a hint is not repeated in the rows and keeps it visible.
+	 *
+	 * The rows of a multiple field stand without the gap the core puts between rows: the wrapper is
+	 * the core's, so it is marked here for the stylesheet of this type.
+	 */
+	render(): HTMLElement
+	{
+		const root = super.render();
+
+		if (!this.isMultiple())
+		{
+			return root;
+		}
+
+		const rowsWrap = root.querySelector<HTMLElement>('.bizproc-fields-multiple');
+		if (!Type.isNull(rowsWrap))
+		{
+			Dom.addClass(rowsWrap, ROWS_CLASS);
+		}
+
+		if (!this.#namesRows())
+		{
+			return root;
+		}
+
+		const legend = root.querySelector<HTMLElement>(':scope > legend');
+		if (
+			!Type.isNull(legend)
+			&& Type.isNull(legend.querySelector('.bizproc-fields-label__required, .ui-hint'))
+		)
+		{
+			Dom.addClass(legend, GROUP_NAME_HIDDEN_CLASS);
+		}
+
+		return root;
+	}
+
 	renderControl(value: string | string[] | null): RenderedControl
 	{
 		const rawValue = Type.isArray<string>(value) ? (value[0] ?? '') : (value ?? '');
 
-		return this.#showsCheckbox()
+		const control = this.#showsCheckbox()
 			? this.#renderCheckboxControl(rawValue)
 			: this.#renderSwitcherControl(rawValue);
+
+		if (this.#namesRows())
+		{
+			this.#appendRowCaption(control);
+		}
+
+		return control;
+	}
+
+	/** Whether the rows of the field carry the name beside their control, as the single field does. */
+	#namesRows(): boolean
+	{
+		return this.isMultiple() && this.showsLabels() && Type.isStringFilled(this.#getPropertyName());
+	}
+
+	/**
+	 * The name beside the control of a row, after the control as in the single field. Hidden from
+	 * assistive technologies: the control of a row is named by the core already ("name, row N"), and
+	 * the caption would read the name a second time. In the checkbox view the caption is a
+	 * `<label for>` of the flag, so a click on it toggles the flag as the caption of a single one does;
+	 * the switch is a <span> no label may name, and its caption is text, as it is in a single field.
+	 */
+	#appendRowCaption(control: RenderedControl): void
+	{
+		const name = Text.encode(this.#getPropertyName());
+		const namedNode = control.namedNode;
+		const flag = namedNode instanceof HTMLInputElement ? namedNode : null;
+
+		if (!Type.isNull(flag) && !Type.isStringFilled(flag.id))
+		{
+			flag.id = `bizproc-field-bool-${Text.getRandom(8)}`;
+		}
+
+		const caption: HTMLElement = Type.isNull(flag)
+			? Tag.render`<span class="${ROW_CAPTION_CLASS}" aria-hidden="true">${name}</span>`
+			: Tag.render`<label class="${ROW_CAPTION_CLASS}" for="${flag.id}" aria-hidden="true">${name}</label>`;
+
+		Dom.addClass(control.root, NAMED_ROW_MODIFIER);
+
+		const valueNode = control.valueNode;
+		if (!Type.isNil(valueNode) && valueNode.parentNode === control.root)
+		{
+			Dom.insertBefore(caption, valueNode);
+		}
+		else
+		{
+			Dom.append(caption, control.root);
+		}
 	}
 
 	#renderSwitcherControl(rawValue: string): RenderedControl
@@ -282,10 +343,6 @@ class BoolField extends BaseField
 			valueNode: hiddenInput,
 			namedNode: switcherNode,
 			expressionNode: expression.input,
-			// Insertion attaches to the companion, which is also where the `...` button of the row
-			// comes from: anchored at the hidden input it would put the button back beside the
-			// toggle and write inserted values into the node that holds strictly Y/N.
-			insertAnchor: expression.input,
 		};
 	}
 
@@ -506,7 +563,7 @@ class BoolField extends BaseField
 	 * field there moved the toggle alone - and the base, reading the snapshot off the node, would
 	 * take the emptiness instead. Carried back through setValue() that emptiness puts the toggle
 	 * out, and the redraw of the very next applyProperty() loses the last write the field received:
-	 * the user returns to the toggle tab and saves 'N' over a programmatic 'Y'.
+	 * the user returns to the toggle and saves 'N' over a programmatic 'Y'.
 	 *
 	 * A toggle is never empty - it stands on or off whatever the mode did - so where the node holds
 	 * nothing by construction, what the control shows is what the snapshot takes. The value node

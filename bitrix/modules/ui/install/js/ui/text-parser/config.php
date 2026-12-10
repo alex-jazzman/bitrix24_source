@@ -7,4 +7,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 return [
 	'js' => 'dist/text-parser.bundle.js',
+	'rel' => [
+		'main.core',
+	],
+	'skip_core' => false,
 ];

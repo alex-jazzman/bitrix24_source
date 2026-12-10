@@ -1,0 +1,2 @@
+<?php
+$MESS['CRM_SETTINGS_HUB_CRMMARKETPLACE_MARKETPLACE_UNAVAILABLE'] = 'Маркетплейс недоступен.';

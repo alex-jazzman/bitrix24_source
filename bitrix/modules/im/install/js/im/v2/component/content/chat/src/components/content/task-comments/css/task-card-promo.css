@@ -10,7 +10,7 @@
 .bx-im-task-card-promo-popup__image {
 	width: 167px;
 	height: 113px;
-	background-image: url('./images/promo.png');
+	background-image: url('./images/promo.webp?no-inline');
 	background-size: contain;
 	background-repeat: no-repeat;
 	background-position: left bottom;

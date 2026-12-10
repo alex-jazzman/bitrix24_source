@@ -8,6 +8,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 use Bitrix\Disk\Internal\Enum\DocumentHeaderElement;
+use Bitrix\Disk\Internal\Integration\Im\MessengerPageLauncher;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\UI\Extension;
 use Bitrix\Main\Web\Json;
@@ -18,7 +19,12 @@ use Bitrix\Main\Web\Json;
 $name = (string)$arResult['NAME'];
 $contentUrl = (string)$arResult['CONTENT_URL'];
 $portalUrl = (string)$arResult['PORTAL_URL'];
+$editUrl = (string)($arParams['EDIT_URL'] ?? '');
 $composition = $arResult['HEADER_COMPOSITION'];
+$hasFileChat = in_array(DocumentHeaderElement::BitrixGpt->value, (array)($composition['elements'] ?? []), true)
+	&& is_int($composition['fileChat']['fileId'] ?? null)
+	&& $composition['fileChat']['fileId'] > 0
+;
 // The header is drawn from the description and from nothing else, so an opening the server described
 // none for gets no header at all - and none of what only the header and its script would use.
 $hasHeader = $composition !== null;
@@ -37,6 +43,20 @@ if ($hasHeader)
 		'ui.a11y',
 		'ui.buttons',
 	];
+}
+
+if ($hasFileChat)
+{
+	$extensions[] = 'disk.editor-html';
+	$extensions[] = 'aiassistant.marta';
+}
+
+// The page stands on its own, so a chat opened from the access popup needs a messenger of the page.
+$messengerLauncher = new MessengerPageLauncher();
+$shouldLaunchMessenger = $messengerLauncher->shouldLaunch($composition);
+if ($shouldLaunchMessenger)
+{
+	$extensions = [...$extensions, ...$messengerLauncher->getExtensions()];
 }
 
 Extension::load($extensions);
@@ -244,7 +264,7 @@ if (!$hasHeader)
 			},
 			boostContainerId: '<?= $boostContainerId ?>',
 			logoUrl: <?= Json::encode($portalUrl) ?>,
-			editUrl: '',
+			editUrl: <?= Json::encode($editUrl) ?>,
 			sessionBoost: null,
 			shouldShowPromoImmediately: false,
 			// The header stands on a page of its own here, so the name of the document is the heading of
@@ -252,6 +272,24 @@ if (!$hasHeader)
 			shouldRenderNameAsPageHeading: true,
 			composition: <?= Json::encode($composition) ?>,
 		};
+
+		var fileChatEntry = null;
+		<?php if ($hasFileChat): ?>
+		fileChatEntry = BX.Disk.createHtmlFileChatEntry({
+			mode: 'viewer',
+			fileId: <?= Json::encode($composition['fileChat']['fileId']) ?>,
+			editUrl: <?= Json::encode($editUrl) ?>,
+			startEdit: function(url, isStillWanted) {
+				return BX.Disk.startEdit({
+					editorCode: '',
+					editUrl: url,
+					composition: BX.Disk.mapCompositionDtoToModel(context.composition),
+					trigger: null,
+					isStillWanted: isStillWanted,
+				});
+			},
+		});
+		<?php endif ?>
 
 		// An opening with nothing to show offers no mode either, and the header then draws no button.
 		if (presentation !== null)
@@ -263,12 +301,18 @@ if (!$hasHeader)
 		// which may still end without a header, and `:has()` on an element of the header answers for that
 		// element rather than for the header, and is missing from browsers the product supports.
 		var markHeaderMounted = function() {
-			if (headerContainer.firstElementChild === null)
+			var header = headerContainer.querySelector('[data-testid="disk-document-header"]');
+			if (header === null)
 			{
 				return false;
 			}
 
 			page.classList.add('disk-html-viewer-page--header-mounted');
+
+			if (fileChatEntry !== null)
+			{
+				BX.Disk.mountFileChatHeaderButton(header, fileChatEntry.run);
+			}
 
 			return true;
 		};
@@ -282,12 +326,17 @@ if (!$hasHeader)
 				}
 			});
 
-			headerObserver.observe(headerContainer, { childList: true });
+			headerObserver.observe(headerContainer, { childList: true, subtree: true });
 		}
 
 		// Nothing is taken apart on the way out on purpose: an unload handler would keep the page out of the
 		// cache of the back button, and the document goes away with its subscriptions and timers anyway.
 		new BX.Disk.DocumentHeader(headerContainer, context);
 	});
+</script>
+<?php endif ?>
+<?php if ($shouldLaunchMessenger): ?>
+<script>
+	<?= $messengerLauncher->getScript() ?>
 </script>
 <?php endif ?>

@@ -37,6 +37,8 @@ Extension::load([
 
 $containerId = 'templates'.$this->randString();
 
+$APPLICATION->SetTitle(Loc::getMessage('DISK_FILE_EDITOR_TEMPLATES_TITLE'));
+
 $bodyClass = $APPLICATION->GetPageProperty("BodyClass");
 $APPLICATION->SetPageProperty("BodyClass", ($bodyClass ? $bodyClass." " : "") . "no-hidden no-background disk-file-editor-workarea");
 
@@ -44,19 +46,30 @@ $APPLICATION->SetPageProperty("BodyClass", ($bodyClass ? $bodyClass." " : "") . 
 
 <div class="disk-file-editor-templates" data-id="<?= $containerId ?>">
 	<div class="disk-file-editor-templates-title">
-		<div class="disk-file-editor-templates-title-name"><?= Loc::getMessage('DISK_FILE_EDITOR_TEMPLATES_TITLE') ?></div>
-		<div class="disk-file-editor-templates-title-desc"><?= Loc::getMessage('DISK_FILE_EDITOR_TEMPLATES_SUBTITLE') ?></div>
+		<h1 class="disk-file-editor-templates-title-name"><?= Loc::getMessage('DISK_FILE_EDITOR_TEMPLATES_TITLE') ?></h1>
+		<p class="disk-file-editor-templates-title-desc"><?= Loc::getMessage('DISK_FILE_EDITOR_TEMPLATES_SUBTITLE') ?></p>
 	</div>
 	<div class="disk-file-editor-templates-content">
 		<? foreach ($arResult['TEMPLATES'] as $template):?>
-			<div class="disk-file-editor-templates-item disk-file-editor-templates-item--template-<?= $template['ID'] ?>">
-				<div class="disk-file-editor-templates-card-box" data-template-id="<?= $template['ID'] ?>">
-					<div class="disk-file-editor-templates-item-card">
-						<div class="disk-file-editor-templates-item-preview"></div>
-						<div class="disk-file-editor-templates-item-icon"></div>
-					</div>
+			<?php
+			$templateId = (int)$template['ID'];
+			$nameId = $containerId . '-name-' . $templateId;
+			?>
+			<div class="disk-file-editor-templates-item disk-file-editor-templates-item--template-<?= $templateId ?>">
+				<button
+					type="button"
+					class="disk-file-editor-templates-card-box"
+					data-template-id="<?= $templateId ?>"
+					aria-labelledby="<?= $nameId ?>"
+				>
+					<span class="disk-file-editor-templates-item-card">
+						<span class="disk-file-editor-templates-item-preview" aria-hidden="true"></span>
+						<span class="disk-file-editor-templates-item-icon" aria-hidden="true"></span>
+					</span>
+				</button>
+				<div class="disk-file-editor-templates-item-name" id="<?= $nameId ?>">
+					<?= htmlspecialcharsbx($template['NAME']) ?>
 				</div>
-				<div class="disk-file-editor-templates-item-name"><?= $template['NAME'] ?></div>
 			</div>
 		<? endforeach; ?>
 	</div>

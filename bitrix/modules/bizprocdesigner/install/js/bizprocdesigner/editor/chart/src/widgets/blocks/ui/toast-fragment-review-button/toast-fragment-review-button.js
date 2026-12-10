@@ -3,7 +3,7 @@ import { Outline } from 'ui.icon-set.api.core';
 import { BIcon } from 'ui.icon-set.api.vue';
 import { mapState } from 'ui.vue3.pinia';
 
-import { useCanvas, useHighlightedBlocks, type UseHighlightedBlocks } from 'ui.block-diagram';
+import { useCanvas, useHighlightedBlocks, type UseHighlightedBlocks } from 'bizprocdesigner.block-diagram';
 
 import { diagramStore as useDiagramStore } from '../../../../entities/blocks';
 import { useLoc } from '../../../../shared/composables';

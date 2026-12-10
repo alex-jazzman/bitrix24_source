@@ -19,6 +19,7 @@ use Bitrix\Tasks\CheckList\Internals\CheckList;
 use Bitrix\Tasks\Comments\Task\CommentPoster;
 use Bitrix\Tasks\Helper\Analytics;
 use Bitrix\Tasks\Internals\Log\Logger;
+use Bitrix\Tasks\Internals\Log\LogFacade;
 use \Bitrix\Tasks\Internals\Task\FavoriteTable;
 use Bitrix\Tasks\Internals\Task\MetaStatus;
 use Bitrix\Tasks\Internals\Task\ProjectDependenceTable;
@@ -36,6 +37,7 @@ use \Bitrix\Tasks\ActionRestrictedException;
 use \Bitrix\Tasks\Access\ActionDictionary;
 use Bitrix\Tasks\V2\FormV2Feature;
 use Bitrix\Tasks\V2\Internal\DI\Container;
+use Bitrix\Tasks\V2\Internal\Integration\Disk\Service\Task\CopyFileService;
 use Bitrix\Tasks\V2\Internal\Repository\Mapper\Task\Gantt\LinkTypeMapper;
 use Bitrix\Tasks\V2\Internal\Service\Task\Action\Update\Config\UpdateConfig;
 use Bitrix\Tasks\V2\Internal\Entity\Task\Gantt\LinkType;
@@ -600,7 +602,7 @@ final class CTaskItem implements CTaskItemInterface, ArrayAccess
 					$item['TASK_ID'] = $taskDupId;
 					$item['USER_ID'] = $this->getExecutiveUserId();
 
-					$oReminder = new CTaskReminders();
+					$oReminder = new CTaskReminders(['USER_ID' => $this->getExecutiveUserId()]);
 					$oReminder->Add($item);
 				}
 			}
@@ -762,6 +764,7 @@ final class CTaskItem implements CTaskItemInterface, ArrayAccess
 	 * 		<li> CREATE_CHILD_TASKS boolean 	if false, sub-tasks wont be created
 	 * 		<li> CREATE_MULTITASK boolean		if false, discards template rule of "copying task to several responsibles"
 	 * 		<li> BEFORE_ADD_CALLBACK callable 		callback called before each task added, allows to modify data passed to CTaskItem::add()
+	 * 		<li> COPY_FILE_ATTACHMENTS_WITH_DESCRIPTION boolean clones files and replaces their ids in DESCRIPTION
 	 *
 	 * @throws TasksException - on access denied, task not found
 	 * @throws CTaskAssertException
@@ -777,11 +780,9 @@ final class CTaskItem implements CTaskItemInterface, ArrayAccess
 
 		'BEFORE_ADD_CALLBACK' => null,
 		'SPAWNED_BY_AGENT' => false,
+		'COPY_FILE_ATTACHMENTS_WITH_DESCRIPTION' => false,
 	))
 	{
-		CTaskAssert::assertLaxIntegers($executiveUserId);
-		CTaskAssert::assert($executiveUserId > 0);
-
 		$templateId = (int) $templateId;
 		if ( ! $templateId )
 		{
@@ -801,24 +802,53 @@ final class CTaskItem implements CTaskItemInterface, ArrayAccess
 			$parameters['BEFORE_ADD_CALLBACK'] = null;
 		if(!isset($parameters['SPAWNED_BY_AGENT']))
 			$parameters['SPAWNED_BY_AGENT'] = false;
+		if(!isset($parameters['COPY_FILE_ATTACHMENTS_WITH_DESCRIPTION']))
+			$parameters['COPY_FILE_ATTACHMENTS_WITH_DESCRIPTION'] = false;
 
 		// read template data
 
-		if(is_array($parameters['TEMPLATE_DATA'] ?? null) && !empty($parameters['TEMPLATE_DATA'] ?? null))
+		try
 		{
-			$arTemplate = $parameters['TEMPLATE_DATA'];
-		}
-		else
-		{
-			$arFilter   = array('ID' => $templateId);
-			$rsTemplate = CTaskTemplates::GetList(array(), $arFilter, array(), array(), array('*', 'UF_*'));
-			$arTemplate = $rsTemplate->Fetch();
-
-			if ( ! $arTemplate )
+			if(is_array($parameters['TEMPLATE_DATA'] ?? null) && !empty($parameters['TEMPLATE_DATA'] ?? null))
 			{
-				return array();	// nothing to do
+				$arTemplate = $parameters['TEMPLATE_DATA'];
+			}
+			else
+			{
+				$arFilter = array('ID' => $templateId);
+				$rsTemplate = CTaskTemplates::GetList(array(), $arFilter, array(), array(), array('*', 'UF_*'));
+				$arTemplate = $rsTemplate->Fetch();
 			}
 		}
+		catch (\Throwable $exception)
+		{
+			self::logTemplateExecutionFailure($templateId, 'Template read failed', $exception);
+			return array();
+		}
+
+		if (!is_array($arTemplate) || !$arTemplate)
+		{
+			self::logTemplateExecutionFailure($templateId, 'Template is unreadable');
+			return array();
+		}
+
+		if ((int)($arTemplate['TPARAM_TYPE'] ?? 0) === CTaskTemplates::TYPE_FOR_NEW_USER)
+		{
+			if ((int)($arTemplate['CREATED_BY'] ?? 0) <= 0)
+			{
+				self::logTemplateExecutionFailure($templateId, 'Invalid template creator');
+				return array();
+			}
+
+			if ((int)$executiveUserId <= 0)
+			{
+				self::logTemplateExecutionFailure($templateId, 'Invalid executive user');
+				return array();
+			}
+		}
+
+		CTaskAssert::assertLaxIntegers($executiveUserId);
+		CTaskAssert::assert($executiveUserId > 0);
 
 		$arTemplate = array_merge($arTemplate, $overrideTaskData);
 
@@ -969,17 +999,44 @@ final class CTaskItem implements CTaskItemInterface, ArrayAccess
 
 			if($add)
 			{
+				$cloneDiskFileAttachment = true;
+				if (
+					$parameters['COPY_FILE_ATTACHMENTS_WITH_DESCRIPTION']
+					&& Loader::includeModule('disk')
+				)
+				{
+					try
+					{
+						[$fileIds, $description] = Container::getInstance()
+							->get(CopyFileService::class)
+							->copyAttachments(
+								(string)($arFields['DESCRIPTION'] ?? ''),
+								(int)$executiveUserId,
+								(array)($arFields['UF_TASK_WEBDAV_FILES'] ?? []),
+							)
+						;
+						$arFields['UF_TASK_WEBDAV_FILES'] = $fileIds;
+						$arFields['DESCRIPTION'] = $description;
+						$cloneDiskFileAttachment = false;
+					}
+					catch(\Throwable $e)
+					{
+						self::logTemplateExecutionFailure($templateId, 'Attachment copy failed', $e);
+					}
+				}
+
 				$taskId = 0;
 				try
 				{
 					$task = static::add($arFields, $executiveUserId, array(
 						'SPAWNED_BY_AGENT' => !!$parameters['SPAWNED_BY_AGENT'],
-						'CLONE_DISK_FILE_ATTACHMENT' => true,
+						'CLONE_DISK_FILE_ATTACHMENT' => $cloneDiskFileAttachment,
 					));
 					$taskId = $task->getId();
 				}
 				catch(Exception $e)
 				{
+					self::logTemplateExecutionFailure($templateId, 'Creation failed', $e);
 				}
 
 				if ($taskId)
@@ -1027,6 +1084,8 @@ final class CTaskItem implements CTaskItemInterface, ArrayAccess
 							// transfer some parameters
 							'BEFORE_ADD_CALLBACK' =>	$parameters['BEFORE_ADD_CALLBACK'],
 							'SPAWNED_BY_AGENT' =>		$parameters['SPAWNED_BY_AGENT'],
+							'COPY_FILE_ATTACHMENTS_WITH_DESCRIPTION' =>
+								$parameters['COPY_FILE_ATTACHMENTS_WITH_DESCRIPTION'],
 						));
 
 						if($notifADWasDisabled)
@@ -1049,6 +1108,27 @@ final class CTaskItem implements CTaskItemInterface, ArrayAccess
 		}
 
 		return $created;
+	}
+
+	private static function logTemplateExecutionFailure(
+		int $templateId,
+		string $reason,
+		?\Throwable $exception = null,
+	): void
+	{
+		try
+		{
+			LogFacade::log(
+				[
+					'templateId' => $templateId,
+					'reason' => $reason . ($exception ? ': ' . $exception->getMessage() : ''),
+				],
+				'TASKS_TEMPLATE_EXECUTION',
+			);
+		}
+		catch (\Throwable)
+		{
+		}
 	}
 
 	/**
@@ -1074,6 +1154,7 @@ final class CTaskItem implements CTaskItemInterface, ArrayAccess
 
 		'BEFORE_ADD_CALLBACK' =>	null,
 		'SPAWNED_BY_AGENT' =>		false,
+		'COPY_FILE_ATTACHMENTS_WITH_DESCRIPTION' => false,
 	))
 	{
 		$templateId = (int) $templateId;
@@ -1102,6 +1183,8 @@ final class CTaskItem implements CTaskItemInterface, ArrayAccess
 				$parameters['BEFORE_ADD_CALLBACK'] = null;
 			if(!isset($parameters['SPAWNED_BY_AGENT']))
 				$parameters['SPAWNED_BY_AGENT'] = false;
+			if(!isset($parameters['COPY_FILE_ATTACHMENTS_WITH_DESCRIPTION']))
+				$parameters['COPY_FILE_ATTACHMENTS_WITH_DESCRIPTION'] = false;
 
 			// CHILD_TEMPLATE_DATA is used to pass pre-cached data to a function to avoid unnecessary db quires
 			if(!is_array($parameters['CHILD_TEMPLATE_DATA']) || empty($parameters['CHILD_TEMPLATE_DATA']))
@@ -1152,6 +1235,8 @@ final class CTaskItem implements CTaskItemInterface, ArrayAccess
 
 						'BEFORE_ADD_CALLBACK' =>	$parameters['BEFORE_ADD_CALLBACK'],
 						'SPAWNED_BY_AGENT' =>		$parameters['SPAWNED_BY_AGENT'],
+						'COPY_FILE_ATTACHMENTS_WITH_DESCRIPTION' =>
+							$parameters['COPY_FILE_ATTACHMENTS_WITH_DESCRIPTION'],
 					));
 
 					if(is_array($createdTasks) && !empty($createdTasks))
@@ -3872,6 +3957,38 @@ final class CTaskItem implements CTaskItemInterface, ArrayAccess
 	 */
 	public function deleteFile($attachmentId)
 	{
+		$attachmentId = (int)$attachmentId;
+		$container = Container::getInstance();
+		$currentAttachmentIds = array_map(
+			'intval',
+			$container->getTaskReadRepository()->getAttachmentIds($this->getId())
+		);
+
+		if (!in_array($attachmentId, $currentAttachmentIds, true))
+		{
+			throw new TasksException('Access denied', TasksException::TE_ACTION_NOT_ALLOWED);
+		}
+
+		$diskFileRepository = $container->getDiskFileRepository();
+		$attachments = $diskFileRepository->getByIds([$attachmentId]);
+		$attachmentsCreatedByMap = $diskFileRepository->getOwnerIdsByFileIds(
+			[$attachmentId],
+			$this->getId()
+		);
+
+		if (
+			!$this->checkAccess(
+				ActionDictionary::ACTION_TASK_DETACH_FILE,
+				[
+					'attachments' => $attachments->toArray(),
+					'attachmentsCreatedByMap' => $attachmentsCreatedByMap,
+				]
+			)
+		)
+		{
+			throw new TasksException('Access denied', TasksException::TE_ACTION_NOT_ALLOWED);
+		}
+
 		Attachment::delete($this->getId(), $attachmentId, array(
 			'USER_ID' => $GLOBALS['USER']->GetId(),
 			'ENTITY_ID' => UserField::getTargetEntityId(),

@@ -7,6 +7,7 @@ import {
 	Loc,
 } from 'main.core';
 import { EventEmitter } from 'main.core.events';
+import { Center as NotificationCenter } from 'ui.notification';
 import 'ui.design-tokens';
 import 'ui.fonts.opensans';
 import 'clipboard';
@@ -67,7 +68,7 @@ const renderSeparator = (): HTMLElement => {
 	return Tag.render`<span class="disk-control-external-link-separator">, </span>`;
 };
 
-const setTestId = (node: HTMLElement, testId: ?string): void => {
+export const setTestId = (node: HTMLElement, testId: ?string): void => {
 	if (Type.isStringFilled(testId))
 	{
 		Dom.attr(node, 'data-testid', testId);
@@ -80,6 +81,8 @@ export default class Input
 	objectId: Number;
 	data: exportLinkType = {};
 	options: InputOptions = {};
+	// the answer of an older click must not overwrite what a newer one has shown
+	toggleRequestId: number = 0;
 
 	constructor(objectId, data: ?exportLinkType, options: ?InputOptions)
 	{
@@ -342,20 +345,90 @@ export default class Input
 	toggle({ target }: BaseEvent): void
 	{
 		this.syncSwitcherState();
+		this.toggleRequestId += 1;
+		const requestId = this.toggleRequestId;
 
 		if (target.isChecked())
 		{
 			this.showLoader();
 			void this.getBackend().generateExternalLink(this.objectId)
 				.then(({ data: { externalLink } }) => {
+					if (requestId !== this.toggleRequestId)
+					{
+						return;
+					}
+
 					this.setData(externalLink);
 					this.hideLoader();
+				})
+				.catch((response) => {
+					if (requestId !== this.toggleRequestId)
+					{
+						return;
+					}
+
+					if (this.isRefusal(response))
+					{
+						// the server refused the link (rights, tariff, portal option): the switcher returns to off
+						this.hideLoader();
+						this.setData(null, false);
+						this.notifyError(response);
+
+						return;
+					}
+
+					// the answer is lost, the link may exist: the state is read from the server again
+					this.rereadAfterLostAnswer(requestId);
 				});
 		}
 		else
 		{
 			this.getBackend().disableExternalLink(this.objectId);
+			this.hideLoader();
 			this.setData(null);
+		}
+	}
+
+	rereadAfterLostAnswer(requestId: number): void
+	{
+		void this.getBackend().getExternalLink(this.objectId)
+			.then(({ data }) => {
+				if (requestId !== this.toggleRequestId)
+				{
+					return;
+				}
+
+				this.setData(data?.externalLink ?? null);
+				this.hideLoader();
+			})
+			.catch(() => {
+				if (requestId !== this.toggleRequestId)
+				{
+					return;
+				}
+
+				// the link may exist or not: the last known state is shown and the user is told it is unverified
+				this.hideLoader();
+				this.adjustData();
+				NotificationCenter.notify({
+					content: Loc.getMessage('DISK_EXTENSION_EXTERNAL_LINK_STATE_UNKNOWN'),
+				});
+			});
+	}
+
+	isRefusal(response: Object): boolean
+	{
+		const errors = response?.errors;
+
+		return Type.isArrayFilled(errors) && !errors.some((error) => error?.code === 'NETWORK_ERROR');
+	}
+
+	notifyError(response: Object): void
+	{
+		const message = response?.errors?.[0]?.message;
+		if (Type.isStringFilled(message))
+		{
+			NotificationCenter.notify({ content: Text.encode(message) });
 		}
 	}
 

@@ -2,6 +2,9 @@ import {Dom, Loc, Reflection, Type} from "main.core";
 import {TagSelector} from 'ui.entity-selector';
 import {announce, enhanceGrid, makeActivatable, subscribeGridUpdated} from 'bizproc.a11y';
 
+import { mountAirAlerts } from './air-alert';
+import { mountAirTaskButtons } from './air-task-buttons';
+
 const namespace = Reflection.namespace('BX.Bizproc.Component');
 
 class TaskList
@@ -9,10 +12,12 @@ class TaskList
 	#gridId: string;
 	#delegateToSelector: TagSelector;
 	#delegateToUserId: number = 0;
+	#useAirDesign: boolean = false;
 
-	constructor(options: {gridId: string})
+	constructor(options: {gridId: string, useAirDesign?: boolean})
 	{
 		this.#gridId = options.gridId;
+		this.#useAirDesign = options.useAirDesign === true;
 
 		this.#initSelectors();
 	}
@@ -58,16 +63,44 @@ class TaskList
 		const delegateToWrapper = document.getElementById('ACTION_DELEGATE_TO_WRAPPER');
 		if (delegateToWrapper)
 		{
-			this.#delegateToSelector.renderTo(delegateToWrapper);
+			if (this.#delegateToSelector.isRendered())
+			{
+				Dom.append(this.#delegateToSelector.getOuterContainer(), delegateToWrapper);
+			}
+			else
+			{
+				this.#delegateToSelector.renderTo(delegateToWrapper);
+			}
 			Dom.attr(delegateToWrapper, {
 				role: 'group',
 				'aria-label': Loc.getMessage('BPATL_A11Y_DELEGATE_TO_LABEL'),
 			});
 		}
 
+		if (this.#useAirDesign)
+		{
+			this.#mountAirView();
+		}
+
 		this.#enhanceRows();
 
 		this.subscribeGridEvents();
+	}
+
+	// the containers of the Air view are drawn by the server, a mounted one is marked and passed by
+	#mountAirView(): void
+	{
+		const root = document.querySelector('.bp-task-list.--air');
+		if (!Type.isDomNode(root))
+		{
+			return;
+		}
+
+		mountAirAlerts(root);
+		mountAirTaskButtons(root, {
+			gridId: this.#gridId,
+			reloadGrid: () => this.reloadGrid(),
+		});
 	}
 
 	// init() runs on every Grid::updated and from the reloadTable() callback, so

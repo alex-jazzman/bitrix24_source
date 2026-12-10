@@ -21,7 +21,17 @@ declare type DialogOpenOptions = {
 	 */
 	context: string,
 	integrationSettings: ChatIntegrationSettings,
-	actionsAfterOpen: DialogOptionActionsAfterOpen
+	actionsAfterOpen: DialogOptionActionsAfterOpen,
+	/** labels of the screen that opens the dialog for the open_chat event, e.g. the voice widget */
+	analytics?: DialogOpenAnalytics,
+}
+
+declare type DialogOpenAnalytics = {
+	origin: 'voiceWidget',
+	openSource: 'drawer',
+	state: string,
+	section?: string,
+	subSection?: string,
 }
 
 type DialogOptionActionsAfterOpen = [

@@ -8,8 +8,8 @@ return [
 	'css' => 'dist/banner-dispatcher.bundle.css',
 	'js' => 'dist/banner-dispatcher.bundle.js',
 	'rel' => [
-		'ui.auto-launch',
 		'main.core',
+		'ui.auto-launch',
 	],
 	'skip_core' => false,
 ];

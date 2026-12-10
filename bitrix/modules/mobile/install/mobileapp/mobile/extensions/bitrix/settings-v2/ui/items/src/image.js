@@ -31,14 +31,20 @@ jn.define('settings-v2/ui/items/src/image', (require, exports, module) => {
 					style: {
 						width: '100%',
 						backgroundColor: Color.accentSoftBlue3.toHex(),
-					}
+						...externalStyle,
+					},
 				},
 				SafeImage({
 					testId: this.getTestId(id),
 					uri: `${IMAGE_ASSET_PATH}/${name}.png`,
 					resizeMode: 'contain',
+					wrapperStyle: {
+						width: '100%',
+						height: '100%',
+					},
 					style: {
-						...externalStyle,
+						width: '100%',
+						height: '100%',
 					},
 				}),
 			);

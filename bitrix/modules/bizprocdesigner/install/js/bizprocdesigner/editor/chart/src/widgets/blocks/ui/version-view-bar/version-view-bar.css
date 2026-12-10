@@ -1,0 +1,44 @@
+.bizprocdesigner-editor-version-view-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+.bizprocdesigner-editor-version-view-bar__legend-toggle {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-2xs);
+	color: var(--ui-color-base-2);
+	background: none;
+	border: none;
+	border-radius: var(--ui-border-radius-xs);
+	cursor: pointer;
+	transition: background-color 200ms ease;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-editor-version-view-bar__legend-toggle:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizprocdesigner-editor-version-view-bar__legend-toggle:focus-visible {
+	outline: var(--ui-border-width-thick) solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.bizprocdesigner-editor-version-view-bar__legend {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-stack-2xs) var(--ui-space-inline-md);
+	margin-top: var(--ui-space-stack-xs);
+}
+
+.bizprocdesigner-editor-version-view-bar__legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}

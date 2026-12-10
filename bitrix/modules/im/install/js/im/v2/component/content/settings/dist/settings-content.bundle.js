@@ -3,13 +3,17 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, im_v2_lib_logger, im_v2_const, im_public, im_v2_lib_desktopApi, im_v2_lib_helpdesk, im_v2_lib_feedback, main_core, im_v2_component_dialog_chat, im_v2_lib_theme, im_v2_provider_service_settings, im_v2_component_message_elements, ui_iconSet_api_vue, ui_reaction_item, ui_reaction_item_vue, ui_reaction_picker, im_v2_application_core, im_v2_lib_demo, im_v2_lib_confirm, ui_forms, im_v2_component_elements_hint, im_v2_lib_analytics, im_v2_lib_utils, im_v2_lib_feature) {
+(function (exports, im_v2_lib_logger, im_v2_const, im_public, im_v2_lib_desktopApi, im_v2_lib_helpdesk, im_v2_lib_feedback, main_core, im_v2_component_dialog_chat, im_v2_lib_theme, im_v2_provider_service_settings, im_v2_component_message_elements, ui_iconSet_api_vue, ui_reaction_item, ui_reaction_item_vue, ui_reaction_picker, im_v2_application_core, im_v2_lib_demo, ui_iconSet_outline, ui_system_typography_vue, im_v2_lib_soundNotification, im_v2_lib_confirm, ui_forms, im_v2_component_elements_hint, im_v2_lib_analytics, im_v2_lib_utils, im_v2_lib_feature) {
 	'use strict';
 
 	const SectionMetaData = {
 		appearance: {
 			name: main_core.Loc.getMessage('IM_CONTENT_SETTINGS_SECTION_LIST_APPEARANCE_MSGVER_1'),
 			icon: 'fa-solid fa-brush'
+		},
+		sound: {
+			name: main_core.Loc.getMessage('IM_CONTENT_SETTINGS_SECTION_LIST_SOUND'),
+			icon: 'fa-solid fa-volume-high'
 		},
 		notification: {
 			name: main_core.Loc.getMessage('IM_CONTENT_SETTINGS_SECTION_LIST_NOTIFICATION'),
@@ -493,6 +497,303 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	`
 	};
 
+	const MIN_VOLUME = 0;
+	const MAX_VOLUME = 100;
+	const VOLUME_STEP = 5;
+	const KeyStep = {
+		ArrowRight: VOLUME_STEP,
+		ArrowUp: VOLUME_STEP,
+		ArrowLeft: -VOLUME_STEP,
+		ArrowDown: -VOLUME_STEP
+	};
+	const KeyValue = {
+		Home: MIN_VOLUME,
+		End: MAX_VOLUME
+	};
+
+	// @vue/component
+	const VolumeSlider = {
+		name: 'VolumeSlider',
+		components: {
+			TextSm: ui_system_typography_vue.TextSm
+		},
+		props: {
+			name: {
+				type: String,
+				required: true
+			},
+			value: {
+				type: Number,
+				required: true
+			},
+			label: {
+				type: String,
+				required: false,
+				default: ''
+			}
+		},
+		emits: ['change'],
+		computed: {
+			minVolume: () => MIN_VOLUME,
+			maxVolume: () => MAX_VOLUME,
+			volumeStep: () => VOLUME_STEP,
+			currentValue() {
+				return this.clampVolume(this.value);
+			},
+			valueText() {
+				return `${this.currentValue}%`;
+			},
+			testId() {
+				return `im-settings-volume-slider-${this.name}`;
+			}
+		},
+		methods: {
+			onInput(event) {
+				this.emitChange(Number(event.target.value));
+				// The hand has already moved the element, so a change the parent does not apply leaves
+				// the handle where the hand left it: an unchanged prop gives Vue nothing to patch.
+				void this.$nextTick(() => this.restoreControl());
+			},
+			// The arrows are handled here instead of natively: the emitted value stays the single
+			// source of the change, so the level never moves without the change reaching the server.
+			onKeydown(event) {
+				const nextValue = this.getValueForKey(event.key);
+				if (nextValue === null) {
+					return;
+				}
+				event.preventDefault();
+				this.emitChange(nextValue);
+			},
+			getValueForKey(key) {
+				if (Object.hasOwn(KeyStep, key)) {
+					return this.currentValue + KeyStep[key];
+				}
+				return Object.hasOwn(KeyValue, key) ? KeyValue[key] : null;
+			},
+			emitChange(value) {
+				const nextValue = this.clampVolume(value);
+				if (nextValue === this.currentValue) {
+					return;
+				}
+				this.$emit('change', nextValue);
+			},
+			restoreControl() {
+				const control = this.$refs.control;
+				if (control && Number(control.value) !== this.currentValue) {
+					control.value = String(this.currentValue);
+				}
+			},
+			clampVolume(value) {
+				if (!Number.isFinite(value)) {
+					return MIN_VOLUME;
+				}
+				return Math.min(Math.max(Math.round(value), MIN_VOLUME), MAX_VOLUME);
+			}
+		},
+		template: `
+		<div class="bx-im-settings-volume-slider__container">
+			<div v-if="label" class="bx-im-settings-volume-slider__label">
+				<TextSm>{{ label }}</TextSm>
+			</div>
+			<input
+				ref="control"
+				type="range"
+				class="bx-im-settings-volume-slider__control"
+				:min="minVolume"
+				:max="maxVolume"
+				:step="volumeStep"
+				:value="currentValue"
+				:aria-label="label"
+				:aria-valuetext="valueText"
+				:data-testid="testId"
+				@input="onInput"
+				@keydown="onKeydown"
+			>
+			<TextSm class="bx-im-settings-volume-slider__value">{{ valueText }}</TextSm>
+		</div>
+	`
+	};
+
+	const GENERAL_LEVEL_NAME = 'general';
+	const CategoryPhrase = {
+		[im_v2_const.SoundCategory.messages]: 'IM_CONTENT_SETTINGS_OPTION_SOUND_CATEGORY_MESSAGES',
+		[im_v2_const.SoundCategory.notifications]: 'IM_CONTENT_SETTINGS_OPTION_SOUND_CATEGORY_NOTIFICATIONS',
+		[im_v2_const.SoundCategory.calls]: 'IM_CONTENT_SETTINGS_OPTION_SOUND_CATEGORY_CALLS',
+		[im_v2_const.SoundCategory.service]: 'IM_CONTENT_SETTINGS_OPTION_SOUND_CATEGORY_SERVICE'
+	};
+	// @vue/component
+	const SoundSection = {
+		name: 'SoundSection',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			TextSm: ui_system_typography_vue.TextSm,
+			VolumeSlider
+		},
+		data() {
+			return {
+				refusedChange: null
+			};
+		},
+		computed: {
+			generalLevelName: () => GENERAL_LEVEL_NAME,
+			// The zero is shown, not stored: the muted section draws a zero over the level it keeps, and
+			// gives it back the moment the mute goes off.
+			generalLevel() {
+				return this.isMuted ? 0 : this.getLevel(im_v2_const.Settings.sound.general);
+			},
+			categoryLevels() {
+				return Object.values(im_v2_const.SoundCategory).map(category => {
+					return {
+						category,
+						setting: im_v2_const.Settings.sound[category],
+						label: this.loc(CategoryPhrase[category]),
+						level: this.getLevel(im_v2_const.Settings.sound[category])
+					};
+				});
+			},
+			isMuted() {
+				return this.$store.getters['application/settings/get'](im_v2_const.Settings.sound.muted) === true;
+			},
+			muteIcon() {
+				return this.isMuted ? ui_iconSet_api_vue.Outline.SOUND_OFF : ui_iconSet_api_vue.Outline.SOUND_ON;
+			},
+			muteTitle() {
+				return this.loc(this.isMuted ? 'IM_CONTENT_SETTINGS_OPTION_SOUND_UNMUTE' : 'IM_CONTENT_SETTINGS_OPTION_SOUND_MUTE');
+			},
+			previewIcon: () => ui_iconSet_api_vue.Outline.PLAY_M,
+			hasRefusedChange() {
+				return this.refusedChange !== null;
+			}
+		},
+		methods: {
+			onGeneralLevelChange(level) {
+				this.changeLevel(im_v2_const.Settings.sound.general, level);
+			},
+			onCategoryLevelChange(setting, level) {
+				this.changeLevel(setting, level);
+			},
+			onMuteClick() {
+				this.changeSetting(im_v2_const.Settings.sound.muted, !this.isMuted);
+			},
+			onPreviewClick(category) {
+				im_v2_lib_soundNotification.SoundNotificationManager.getInstance().previewCategory(category);
+			},
+			onRetryClick() {
+				const {
+					settingName,
+					value
+				} = this.refusedChange;
+				this.changeSetting(settingName, value);
+			},
+			// The level follows the control at once, while the server hears the value it settles on:
+			// written on every value the control passes through, the level would jump under the hand.
+			changeLevel(settingName, level) {
+				// The general level shows a zero while the sound is off, so moving it is asking for
+				// sound: the mute goes off and the level applies as any other one does.
+				if (this.isMuted && settingName === im_v2_const.Settings.sound.general) {
+					this.changeSetting(im_v2_const.Settings.sound.muted, false);
+				}
+				this.trackChange(settingName, level, this.getSettingsService().changeSettingWhenSettled(settingName, level));
+			},
+			changeSetting(settingName, value) {
+				this.trackChange(settingName, value, this.getSettingsService().changeSetting(settingName, value));
+			},
+			trackChange(settingName, value, writing) {
+				this.refusedChange = null;
+				writing.catch(() => {
+					this.refusedChange = {
+						settingName,
+						value
+					};
+				});
+			},
+			getLevel(settingName) {
+				return Number(this.$store.getters['application/settings/get'](settingName));
+			},
+			getSettingsService() {
+				if (!this.settingsService) {
+					this.settingsService = new im_v2_provider_service_settings.SettingsService();
+				}
+				return this.settingsService;
+			},
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
+		template: `
+		<div class="bx-im-settings-section-content__body">
+			<div class="bx-im-settings-section-content__block">
+				<div class="bx-im-settings-section-content__block_title">
+					{{ loc('IM_CONTENT_SETTINGS_OPTION_SOUND_GENERAL') }}
+				</div>
+				<div class="bx-im-settings-sound__general">
+					<button
+						type="button"
+						class="bx-im-settings-sound__mute"
+						:class="{ '--muted': isMuted }"
+						:title="muteTitle"
+						:aria-label="muteTitle"
+						:aria-pressed="isMuted"
+						data-testid="im-settings-sound-mute"
+						@click="onMuteClick"
+					>
+						<BIcon :name="muteIcon" :size="24" />
+					</button>
+					<VolumeSlider
+						:name="generalLevelName"
+						:value="generalLevel"
+						:label="loc('IM_CONTENT_SETTINGS_OPTION_SOUND_GENERAL')"
+						@change="onGeneralLevelChange"
+					/>
+				</div>
+				<TextSm class="bx-im-settings-sound__description">
+					{{ loc('IM_CONTENT_SETTINGS_OPTION_SOUND_GENERAL_DESCRIPTION') }}
+				</TextSm>
+			</div>
+		</div>
+		<div class="bx-im-settings-section-content__body">
+			<div class="bx-im-settings-section-content__block">
+				<div class="bx-im-settings-section-content__block_title">
+					{{ loc('IM_CONTENT_SETTINGS_OPTION_SOUND_CATEGORIES') }}
+				</div>
+				<div
+					v-for="categoryLevel in categoryLevels"
+					:key="categoryLevel.category"
+					class="bx-im-settings-sound__category"
+				>
+					<VolumeSlider
+						:name="categoryLevel.category"
+						:value="categoryLevel.level"
+						:label="categoryLevel.label"
+						@change="onCategoryLevelChange(categoryLevel.setting, $event)"
+					/>
+					<button
+						type="button"
+						class="bx-im-settings-sound__preview"
+						:title="loc('IM_CONTENT_SETTINGS_OPTION_SOUND_PREVIEW')"
+						:aria-label="loc('IM_CONTENT_SETTINGS_OPTION_SOUND_PREVIEW')"
+						:data-testid="'im-settings-sound-preview-' + categoryLevel.category"
+						@click="onPreviewClick(categoryLevel.category)"
+					>
+						<BIcon :name="previewIcon" :size="20" />
+					</button>
+				</div>
+			</div>
+		</div>
+		<div v-if="hasRefusedChange" class="bx-im-settings-sound__error" role="alert">
+			<TextSm>{{ loc('IM_CONTENT_SETTINGS_OPTION_SOUND_SAVE_ERROR') }}</TextSm>
+			<button
+				type="button"
+				class="bx-im-settings-sound__retry"
+				data-testid="im-settings-sound-retry"
+				@click="onRetryClick"
+			>
+				<TextSm>{{ loc('IM_CONTENT_SETTINGS_OPTION_SOUND_SAVE_RETRY') }}</TextSm>
+			</button>
+		</div>
+	`
+	};
+
 	// @vue/component
 	const CheckboxOption = {
 		name: 'CheckboxOption',
@@ -817,9 +1118,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			ExpertNotificationList
 		},
 		computed: {
-			enableSound() {
-				return this.$store.getters['application/settings/get'](im_v2_const.Settings.notification.enableSound);
-			},
 			enableAutoRead() {
 				return this.$store.getters['application/settings/get'](im_v2_const.Settings.notification.enableAutoRead);
 			},
@@ -845,9 +1143,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			}
 		},
 		methods: {
-			onEnableSoundChange(newValue) {
-				this.getSettingsService().changeSetting(im_v2_const.Settings.notification.enableSound, newValue);
-			},
 			onEnableAutoReadChange(newValue) {
 				this.getSettingsService().changeSetting(im_v2_const.Settings.notification.enableAutoRead, newValue);
 			},
@@ -888,11 +1183,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				<div class="bx-im-settings-section-content__block_title">
 					{{ loc('IM_CONTENT_SETTINGS_OPTION_NOTIFICATION_BLOCK_FOCUS_MSGVER_1') }}
 				</div>
-				<CheckboxOption
-					:value="enableSound"
-					:text="loc('IM_CONTENT_SETTINGS_OPTION_NOTIFICATION_ENABLE_SOUND_MSGVER_1')"
-					@change="onEnableSoundChange"
-				/>
 				<CheckboxOption
 					:value="enableAutoRead"
 					:text="loc('IM_CONTENT_SETTINGS_OPTION_NOTIFICATION_AUTO_READ_MSGVER_1')"
@@ -1358,6 +1648,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		name: 'SectionContent',
 		components: {
 			AppearanceSection,
+			SoundSection,
 			NotificationSection,
 			HotkeySection,
 			RecentSection,
@@ -1454,5 +1745,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 
 	exports.SettingsContent = SettingsContent;
 
-})(this.BX.Messenger.v2.Component.Content = this.BX.Messenger.v2.Component.Content || {}, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.Messenger.v2.Component.Dialog, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Component.Message, BX.UI.IconSet, BX.UI.Reaction.Item, BX.UI.Reaction.Item.Vue, BX.UI.Reaction.Picker, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component.Content = this.BX.Messenger.v2.Component.Content || {}, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.Messenger.v2.Component.Dialog, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Component.Message, BX.UI.IconSet, BX.UI.Reaction.Item, BX.UI.Reaction.Item.Vue, BX.UI.Reaction.Picker, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, window, BX.UI.System.Typography.Vue, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=settings-content.bundle.js.map

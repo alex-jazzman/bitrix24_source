@@ -1,0 +1,10 @@
+.bizproc-task-node-duration {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-task-node-duration__value {
+	flex-grow: 1;
+	min-width: 0;
+}

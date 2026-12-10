@@ -12,10 +12,10 @@ return [
 	'rel' => [
 		'landing.backend',
 		'landing.env',
+		'landing.loc',
 		'landing.metrika',
 		'landing.ui.a11y',
 		'landing.ui.highlight',
-		'landing.loc',
 		'landing.ui.panel.content',
 		'main.core',
 		'ui.fonts.opensans',

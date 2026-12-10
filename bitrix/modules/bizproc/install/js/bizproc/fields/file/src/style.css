@@ -8,3 +8,245 @@
 .bizproc-fields-file {
 	min-width: 0;
 }
+
+/*
+ * The node the uploader was handed is the carrier of the right edge of this type: the expression
+ * row under it holds the pair of insert buttons and ends on the boundary of the reserve by itself
+ * (see fields/src/style.css), so the dropzone has to be brought to the same line by its margin.
+ */
+.bizproc-fields-file__control {
+	margin-right: var(--bizproc-fields-insert-reserve);
+}
+
+/*
+ * The dropzone of the widget takes the look of the bordered box of the other field types: its frame
+ * and radius, and the text of a placeholder - with the frame dashed, which is what tells a place to
+ * drop a file into apart from a place to type in. Scoped to
+ * the node the field hands to the uploader, so other tile widgets on the page keep their look.
+ */
+.bizproc-fields-file__control .ui-tile-uploader-drop-box {
+	/* 38px: the height of the dropzone in the mockup, taller than the 34px of a field to type in;
+	   DS has no control-height size token. */
+	height: 38px;
+}
+
+.bizproc-fields-file__control .ui-tile-uploader-drop-label {
+	height: 38px;
+	padding: 0 var(--ui-space-inset-xs2);
+	border: 1px dashed var(--ui-color-base-5);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-primary);
+	font-family: inherit;
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-normal);
+	color: var(--ui-color-base-4);
+	transition: border-color .15s ease;
+}
+
+/* The frame does not answer a hover, as the frame of ui.system.input does not. */
+.bizproc-fields-file__control .ui-tile-uploader-drop-label:hover {
+	border: 1px dashed var(--ui-color-base-5);
+}
+
+/* Focus as on ui.system.input: the frame alone, in the active colour of the input. The input is
+   invisible, so the widget draws its focus on the label. */
+.bizproc-fields-file__control .ui-tile-uploader-drop-input:focus-visible + .ui-tile-uploader-drop-label {
+	outline: none;
+	border-color: var(--ui-color-accent-main-link);
+}
+
+/* A file dragged over the field lights the frame up in the same active colour, keeping its size. */
+.bizproc-fields-file__control .ui-tile-uploader.--drag-over .ui-tile-uploader-drop-label {
+	border: 1px dashed var(--ui-color-accent-main-link);
+	background: var(--ui-color-bg-content-primary);
+	font-size: var(--ui-font-size-md);
+}
+
+/*
+ * The error and the disabled state of the other field types (see fields/src/style.css), carried by
+ * the node the field hands to the uploader: the frame of the dropzone is drawn inside it. The frame
+ * stays red under focus and under a dragged file - the error is what it has to say first.
+ */
+.bizproc-fields-file__control.--error .ui-tile-uploader-drop-label,
+.bizproc-fields-file__control.--error .ui-tile-uploader-drop-label:hover,
+.bizproc-fields-file__control.--error .ui-tile-uploader-drop-input:focus-visible + .ui-tile-uploader-drop-label,
+.bizproc-fields-file__control.--error .ui-tile-uploader.--drag-over .ui-tile-uploader-drop-label {
+	border-color: var(--ui-color-accent-main-alert);
+}
+
+.bizproc-fields-file__control.--disabled {
+	pointer-events: none;
+}
+
+.bizproc-fields-file__control.--disabled .ui-tile-uploader-drop-label {
+	border-color: var(--ui-color-base-6);
+	background: var(--ui-color-accent-soft-grey-2);
+	color: var(--ui-color-base-5);
+	cursor: default;
+}
+
+/*
+ * The files are a list rather than tiles, the list of the files of a task (disk.uploader.user-field-widget,
+ * the list view): a 24px row of the icon, the name in the link colour with a paler extension, the size
+ * in grey and the cross that removes the file. The rows are the tiles of the widget laid out again -
+ * the widget keeps the upload, the viewer and the removal - so every rule here undoes a part of a tile.
+ * `.--compact` is in each selector to outrank the compact rules of the widget (see #getWidgetOptions).
+ */
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-items {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item,
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item:hover,
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item.--selected {
+	max-width: none;
+	height: var(--ui-size-xl);
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-xs);
+	background: none;
+	overflow: visible;
+	cursor: default;
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-content {
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	background: none;
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-preview-content {
+	flex: 0 1 auto;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	min-width: 0;
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-preview {
+	flex: 0 0 auto;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+}
+
+/* The icon draws itself wider than the size it is given; clamped to the row, as the list of a task does. */
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-preview svg {
+	max-width: var(--ui-size-xl);
+	max-height: var(--ui-size-xl);
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-image {
+	border-radius: var(--ui-border-radius-xs);
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-name-box {
+	min-width: 0;
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-name {
+	display: flex;
+	max-height: none;
+	padding: 0;
+	font-size: var(--ui-font-size-md);
+	line-height: 19px;
+	color: var(--ui-color-accent-main-link);
+	white-space: nowrap;
+	word-break: normal;
+	text-align: left;
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-name-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-name-extension {
+	flex: 0 0 auto;
+	color: inherit;
+	opacity: var(--ui-opacity-50);
+}
+
+/* The size: the slot of a finished file, in the row after the name. */
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-actions,
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item:hover .ui-tile-uploader-item-actions {
+	position: static;
+	order: 1;
+	flex: 0 0 auto;
+	width: auto;
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-actions-pad,
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item:hover .ui-tile-uploader-item-actions-pad {
+	padding: 0;
+	box-shadow: none;
+	overflow: visible;
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-actions-pad::before {
+	display: none;
+}
+
+.bizproc-fields-file__size {
+	font-size: var(--ui-font-size-xs);
+	line-height: 19px;
+	white-space: nowrap;
+	color: var(--ui-color-base-4);
+}
+
+/* The cross that removes the file closes the row, in the place the item menu of a task stands, and
+   shows on the hover of the row as that menu does. Faded rather than hidden, so it stays in the tab order. */
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-remove,
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item:hover .ui-tile-uploader-item-remove {
+	--icon-size: 18px;
+	position: static;
+	order: 2;
+	flex: 0 0 auto;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border-radius: var(--ui-border-radius-xs);
+	background: none;
+	box-shadow: none;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-remove .ui-icon-set {
+	opacity: 0;
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item:hover .ui-tile-uploader-item-remove .ui-icon-set,
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-remove:focus-visible .ui-icon-set {
+	opacity: 1;
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-remove:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-remove:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 0;
+}
+
+/* A file on its way - waiting, uploading or refused - keeps the bar of the widget over its row. */
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-state {
+	height: 100%;
+	border-radius: var(--ui-border-radius-xs);
+}
+
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-state-icon,
+.bizproc-fields-file__control .ui-tile-uploader.--compact .ui-tile-uploader-item-loader {
+	top: 3px;
+}
+
+/* The list stands apart from the dropzone under it by the gap of the rows, not the 24px of the tiles. */
+.bizproc-fields-file__control .ui-tile-uploader-items ~ .ui-tile-uploader-drop-area {
+	margin-top: var(--ui-space-stack-sm);
+}

@@ -1,6 +1,7 @@
 <?php
 $MESS["M_TASKS_ACTIONS_MENU_APPROVE"] = "Approve";
 $MESS["M_TASKS_ACTIONS_MENU_APPROVE_SUCCESS"] = "Task completed";
+$MESS["M_TASKS_ACTIONS_MENU_CHECKLIST_PREFLIGHT_ERROR"] = "Could not verify the checklist. Please try again.";
 $MESS["M_TASKS_ACTIONS_MENU_COMPLETE"] = "Complete";
 $MESS["M_TASKS_ACTIONS_MENU_COMPLETE_RESULT_REQUIRED"] = "To mark the task as completed, leave a comment and set it as task status summary";
 $MESS["M_TASKS_ACTIONS_MENU_COMPLETE_SUCCESS"] = "Task completed";

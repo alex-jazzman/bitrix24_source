@@ -21,6 +21,11 @@ import {
 import {
 	registration as enableSimpleTimeFormatRegistration,
 } from '../../setting/interface/enable-simple-time-format';
+import {
+	registration as activityDefaultListViewRegistration,
+} from '../../setting/interface/activity-default-list-view';
+import { registration as filePreviewerRegistration } from '../../setting/interface/file-previewer';
+import { registration as livefeedMergeRegistration } from '../../setting/interface/livefeed-merge';
 import { type SettingsSectionRegistration } from '../../model/types';
 
 function getMessage(key: string): string
@@ -38,6 +43,7 @@ export const interfaceSection: SettingsSectionRegistration = {
 			title: getMessage('CRM_SETTINGS_HUB_BLOCK_LIST_VIEWS_TITLE'),
 			icon: 'o-list-viewer',
 			settings: [
+				activityDefaultListViewRegistration,
 				leadDefaultListViewRegistration,
 				contactDefaultListViewRegistration,
 				companyDefaultListViewRegistration,
@@ -50,6 +56,8 @@ export const interfaceSection: SettingsSectionRegistration = {
 			title: getMessage('CRM_SETTINGS_HUB_BLOCK_DISPLAY_TITLE'),
 			icon: 'o-screen',
 			settings: [
+				filePreviewerRegistration,
+				livefeedMergeRegistration,
 				enableUserNameSortingRegistration,
 				enableSimpleTimeFormatRegistration,
 			],

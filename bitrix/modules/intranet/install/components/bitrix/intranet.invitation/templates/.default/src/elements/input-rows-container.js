@@ -130,7 +130,7 @@ export class InputRowsContainer
 		return handled;
 	}
 
-	setInvitationError(invitationIndex: number, error: string): boolean
+	setInvitationError(invitationIndex: number, error: string, link: ?HTMLElement = null): boolean
 	{
 		const inputRow = this.#submittedInputRows[invitationIndex];
 		if (!inputRow)
@@ -138,7 +138,7 @@ export class InputRowsContainer
 			return false;
 		}
 
-		inputRow.setInvitationError(error);
+		inputRow.setInvitationError(error, link);
 
 		return true;
 	}

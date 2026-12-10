@@ -1,4 +1,5 @@
-import { sendData } from 'ui.analytics';
+import { Type } from 'main.core';
+import { sendData, type AnalyticsOptions } from 'ui.analytics';
 
 export type ReactionType = 'like' | 'dislike';
 export type ReactionContext = 'extract_fields' | 'call_scoring' | 'summary' | 'transcription';
@@ -11,7 +12,7 @@ type CrmEntityType = {
 
 function getEntitySection(ownerTypeId: number): string | null
 {
-	if (!Number.isInteger(ownerTypeId))
+	if (!Type.isInteger(ownerTypeId))
 	{
 		return null;
 	}
@@ -31,17 +32,34 @@ function getEntitySection(ownerTypeId: number): string | null
 	return section;
 }
 
-export function sendReaction(type: ReactionType, context: ReactionContext, ownerTypeId: number): void
+export function sendReaction(
+	type: ReactionType,
+	context: ReactionContext,
+	ownerTypeId: number,
+	jobId?: number | null,
+): void
 {
 	const section = getEntitySection(ownerTypeId);
-	sendData({
+	const hasValidJobId: boolean = Type.isInteger(jobId) && jobId > 0 && jobId <= Number.MAX_SAFE_INTEGER;
+	const data: AnalyticsOptions = {
 		tool: 'ai',
 		category: 'crm_operations',
 		event: 'add_reaction',
 		type,
-		...(section === null ? {} : { c_section: section }),
 		c_sub_section: 'details',
 		status: 'success',
 		p1: context,
-	});
+	};
+
+	if (section !== null)
+	{
+		data.c_section = section;
+	}
+
+	if (hasValidJobId)
+	{
+		data.p3 = `jobId_${jobId}`;
+	}
+
+	sendData(data);
 }

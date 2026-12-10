@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
+		'require-lazy',
 		'rest',
 		'layout/ui/jn-list',
 		'layout/ui/loading-screen',

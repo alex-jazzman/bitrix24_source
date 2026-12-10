@@ -100,35 +100,48 @@ export class CallRestClient
 
 		}).catch(result => {
 
-			let error = result.error();
-			if (error.ex.error == 'LIVECHAT_AUTH_WIDGET_USER')
+			try
 			{
-				this.setAuthId(error.ex.hash);
-
-				if (method === RestMethod.widgetUserRegister)
+				const error = result?.error?.();
+				if (error?.ex?.error === 'LIVECHAT_AUTH_WIDGET_USER')
 				{
-					console.warn(`BX.LiveChatRestClient: ${error.ex.error_description} (${error.ex.error})`);
+					this.setAuthId(error.ex.hash);
 
-					this.queryAuthRestore = false;
-					promise.reject(result);
-					return false;
-				}
+					if (method === RestMethod.widgetUserRegister)
+					{
+						console.warn(`BX.LiveChatRestClient: ${error.ex.error_description} (${error.ex.error})`);
 
-				if (!this.queryAuthRestore)
-				{
-					console.warn('BX.LiveChatRestClient: your auth-token has expired, send query with a new token');
-
-					this.queryAuthRestore = true;
-					this.restClient.callMethod(method, params, null, sendCallback, logTag).then(result => {
-						this.queryAuthRestore = false;
-						promise.fulfill(result);
-					}).catch(result => {
 						this.queryAuthRestore = false;
 						promise.reject(result);
-					});
+						return false;
+					}
 
-					return false;
+					if (!this.queryAuthRestore)
+					{
+						console.warn('BX.LiveChatRestClient: your auth-token has expired, send query with a new token');
+
+						this.queryAuthRestore = true;
+						this.restClient.callMethod(method, params, null, sendCallback, logTag).then(result => {
+							this.queryAuthRestore = false;
+							promise.fulfill(result);
+						}).catch(result => {
+							this.queryAuthRestore = false;
+							promise.reject(result);
+						});
+
+						return false;
+					}
 				}
+			}
+			catch (inspectionError)
+			{
+				// This branch is not exotic: `RestMethod` below is neither imported nor declared in
+				// this file, so reading the refusal throws on every LiveChat auth failure. The
+				// caller waits on this promise without a timeout of its own, so the failure must
+				// still end as a rejection rather than a promise that never settles. The undeclared
+				// identifier itself belongs to a separate ticket — it makes the auth-recovery
+				// branch dead, and catching it here only keeps the caller from hanging.
+				console.error('CallRestClient.callMethod: the rejection could not be inspected', inspectionError);
 			}
 
 			this.queryAuthRestore = false;

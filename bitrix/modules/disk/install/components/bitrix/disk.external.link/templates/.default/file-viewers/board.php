@@ -21,7 +21,7 @@ $APPLICATION->includeComponent(
 		'POPUP_COMPONENT_NAME' => 'bitrix:disk.flipchart.editor',
 		'POPUP_COMPONENT_PARAMS' => [
 			'DOCUMENT_SESSION' => $arResult['DOCUMENT_SESSION'],
-			'DOCUMENT_URL' => $arResult['LINK_TO_DOWNLOAD'],
+			'DOCUMENT_URL' => $arResult['BOARD_DOCUMENT_URL'],
 			'STORAGE_ID' => $arResult['STORAGE_ID'],
 			'USER_ID' => $arResult['USER_ID'],
 			'USERNAME' => $arResult['USER_NAME'],
@@ -30,6 +30,8 @@ $APPLICATION->includeComponent(
 			'CAN_EDIT_BOARD' => true,
 			'SHOW_TEMPLATES_MODAL' => false,
 			'EXTERNAL_LINK_MODE' => true,
+			'EXPORT_AS_FILE' => (bool)($arResult['CAN_DOWNLOAD'] ?? false),
+			'SHORT_LINK_OPENING' => $arResult['SHORT_LINK_OPENING'] ?? null,
 		],
 		'PLAIN_VIEW' => true,
 		'IFRAME_MODE' => true,

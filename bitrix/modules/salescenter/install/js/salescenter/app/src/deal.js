@@ -9,8 +9,12 @@ import { Loc, Runtime } from 'main.core';
 import { MixinTemplatesType } from './components/templates-type-mixin';
 import Start from './start';
 import { ModeDictionary } from './const/mode-dictionary';
+import { getSubmitButtonAttrs, notifySubmitBlocked } from './components/stage-blocks/submit-button-attrs';
 
 import { SenderConfig } from 'salescenter.lib';
+
+// Ids come from different sources (string from the store, number from options), so compare them as strings.
+export const isSameId = (first: string | number, second: string | number): boolean => String(first) === String(second);
 
 export default {
 	mixins: [MixinTemplatesType, ComponentMixin],
@@ -72,6 +76,8 @@ export default {
 		{
 			if (!this.isAllowedPaymentDeliverySubmitButton)
 			{
+				this.notifySubmitBlocked(this.getPaymentDeliveryBlockReasons());
+
 				return;
 			}
 
@@ -96,10 +102,51 @@ export default {
 				this.$root.$app.resendPayment(event.target);
 			}
 		},
+		getSubmitButtonAttrs(isAllowed: boolean): Object
+		{
+			return getSubmitButtonAttrs(isAllowed);
+		},
+		getPaymentDeliveryBlockReasons(): string[]
+		{
+			const app = this.$root.$app;
+			if (app.options.messageSenderData)
+			{
+				return [];
+			}
+
+			const reasons = [];
+			if (!app.hasClientContactInfo())
+			{
+				reasons.push(Loc.getMessage('SALESCENTER_SUBMIT_BLOCKED_NO_CONTACT_ARIA'));
+			}
+			if (!this.$store.getters['orderCreation/isSenderSelected'])
+			{
+				reasons.push(Loc.getMessage('SALESCENTER_SUBMIT_BLOCKED_NO_SENDER_ARIA'));
+			}
+
+			return reasons;
+		},
+		getDeliveryBlockReasons(): string[]
+		{
+			const deliveryId = this.$store.getters['orderCreation/getDeliveryId'];
+			if (!deliveryId || isSameId(deliveryId, this.$root.$app.options.emptyDeliveryServiceId))
+			{
+				return [Loc.getMessage('SALESCENTER_SUBMIT_BLOCKED_NO_DELIVERY_ARIA')];
+			}
+
+			return [];
+		},
+		notifySubmitBlocked(reasons: string[] = []): void
+		{
+			// Product errors are announced by the product block, which adds the reasons to its message.
+			notifySubmitBlocked(this.$root.$app, reasons);
+		},
 		sendDeliveryForm(event)
 		{
 			if (!this.isAllowedDeliverySubmitButton)
 			{
+				this.notifySubmitBlocked(this.getDeliveryBlockReasons());
+
 				return;
 			}
 
@@ -109,6 +156,8 @@ export default {
 		{
 			if (!this.isAllowedTerminalPaymentSubmitButton)
 			{
+				this.notifySubmitBlocked();
+
 				return;
 			}
 
@@ -122,6 +171,16 @@ export default {
 			this.$root.$app.sendTerminalPayment(event.target);
 		},
 		// region menu item handlers
+		onMenuLinkKeydown(event)
+		{
+			if (event.key !== 'Enter' && event.key !== ' ')
+			{
+				return;
+			}
+
+			event.preventDefault();
+			event.currentTarget.click();
+		},
 		specifyCompanyContacts()
 		{
 			BX.Salescenter.Manager.openSlider(this.$root.$app.options.urlSettingsCompanyContacts, {width: 1200} );
@@ -287,7 +346,7 @@ export default {
 				return false;
 			}
 
-			return (deliveryId != this.$root.$app.options.emptyDeliveryServiceId);
+			return !isSameId(deliveryId, this.$root.$app.options.emptyDeliveryServiceId);
 		},
 		isSuggestScenarioMenuItemVisible()
 		{
@@ -372,7 +431,12 @@ export default {
 					<ul class="ui-sidepanel-menu">
 						<template v-if="templateMode === 'view'">
 							<li class="ui-sidepanel-menu-item salescenter-app-sidebar-menu-active">
-								<a class="ui-sidepanel-menu-link">
+								<a
+									class="ui-sidepanel-menu-link salescenter-a11y-focusable
+										salescenter-app-sidebar-menu-link--static"
+									tabindex="0"
+									aria-current="page"
+								>
 									<div class="ui-sidepanel-menu-link-text">{{title}}</div>
 								</a>
 							</li>
@@ -383,7 +447,12 @@ export default {
 									:class="deliveryMenuItemClass"
 									class="ui-sidepanel-menu-item"
 								>
-									<a class="ui-sidepanel-menu-link">
+									<a
+										class="ui-sidepanel-menu-link salescenter-a11y-focusable
+											salescenter-app-sidebar-menu-link--static"
+										:tabindex="activeMenuItem === ModeDictionary.delivery ? '0' : null"
+										:aria-current="activeMenuItem === ModeDictionary.delivery ? 'page' : null"
+									>
 										<div class="ui-sidepanel-menu-link-text">
 											${Loc.getMessage('SALESCENTER_LEFT_CREATE_SHIPMENT_MSGVER_1')}
 										</div>
@@ -397,7 +466,13 @@ export default {
 									:class="paymentMenuItemClass"
 									class="ui-sidepanel-menu-item"
 								>
-									<a class="ui-sidepanel-menu-link">
+									<a
+										class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+										role="button"
+										tabindex="0"
+										:aria-current="activeMenuItem === ModeDictionary.payment ? 'page' : null"
+										@keydown="onMenuLinkKeydown"
+									>
 										<div class="ui-sidepanel-menu-link-text">
 											${Loc.getMessage('SALESCENTER_LEFT_TAKE_PAYMENT')}
 										</div>
@@ -410,7 +485,16 @@ export default {
 									:class="paymentTerminalMenuItemClass"
 									class="ui-sidepanel-menu-item"
 								>
-									<a class="ui-sidepanel-menu-link salescenter-menu-terminal-payment">
+									<a
+										class="ui-sidepanel-menu-link salescenter-menu-terminal-payment
+											salescenter-a11y-focusable"
+										role="button"
+										tabindex="0"
+										:aria-current="activeMenuItem === ModeDictionary.terminalPayment
+											? 'page'
+											: null"
+										@keydown="onMenuLinkKeydown"
+									>
 										<div class="ui-sidepanel-menu-link-text">
 											${Loc.getMessage('SALESCENTER_LEFT_TERMINAL_PAYMENT')}
 										</div>
@@ -423,7 +507,15 @@ export default {
 									:class="paymentDeliveryMenuItemClass"
 									class="ui-sidepanel-menu-item"
 								>
-									<a class="ui-sidepanel-menu-link">
+									<a
+										class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+										role="button"
+										tabindex="0"
+										:aria-current="activeMenuItem === ModeDictionary.paymentDelivery
+											? 'page'
+											: null"
+										@keydown="onMenuLinkKeydown"
+									>
 										<div class="ui-sidepanel-menu-link-text">
 											${Loc.getMessage('SALESCENTER_LEFT_TAKE_PAYMENT_AND_CREATE_SHIPMENT')}
 										</div>
@@ -435,7 +527,10 @@ export default {
 						<li class="ui-sidepanel-menu-item ui-sidepanel-menu-item-sm ui-sidepanel-menu-item-separate">
 							<a
 								@click="specifyCompanyContacts"
-								class="ui-sidepanel-menu-link"
+								@keydown="onMenuLinkKeydown"
+								class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+								role="button"
+								tabindex="0"
 							>
 								<div class="ui-sidepanel-menu-link-text">
 									${Loc.getMessage('SALESCENTER_LEFT_PAYMENT_COMPANY_CONTACTS')}
@@ -448,7 +543,10 @@ export default {
 						>
 							<a
 								@click="suggestScenario($event)"
-								class="ui-sidepanel-menu-link"
+								@keydown="onMenuLinkKeydown"
+								class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+								role="button"
+								tabindex="0"
 							>
 								<div class="ui-sidepanel-menu-link-text">
 									${Loc.getMessage('SALESCENTER_LEFT_PAYMENT_OFFER_SCRIPT')}
@@ -458,7 +556,10 @@ export default {
 						<li class="ui-sidepanel-menu-item ui-sidepanel-menu-item-sm">
 							<a
 								@click="howItWorks($event)"
-								class="ui-sidepanel-menu-link"
+								@keydown="onMenuLinkKeydown"
+								class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+								role="button"
+								tabindex="0"
 							>
 								<div class="ui-sidepanel-menu-link-text">
 									${Loc.getMessage('SALESCENTER_LEFT_PAYMENT_HOW_WORKS')}
@@ -471,7 +572,10 @@ export default {
 						>
 							<a
 								@click="freeMessages($event)"
-								class="ui-sidepanel-menu-link"
+								@keydown="onMenuLinkKeydown"
+								class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+								role="button"
+								tabindex="0"
 							>
 								<div class="ui-sidepanel-menu-link-text">
 									${Loc.getMessage('SALESCENTER_LEFT_PAYMENT_FREE_MESSAGES')}
@@ -483,7 +587,11 @@ export default {
 							class="ui-sidepanel-menu-item ui-sidepanel-menu-item-sm">
 							<a
 								@click="openIntegrationWindow($event)"
-								class="ui-sidepanel-menu-link"
+								@keydown="onMenuLinkKeydown"
+								class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+								role="button"
+								tabindex="0"
+								data-manager-openIntegrationRequestForm-params="sender_page:deal"
 							>
 								<div class="ui-sidepanel-menu-link-text"
 									 data-manager-openIntegrationRequestForm-params="sender_page:deal"
@@ -532,6 +640,7 @@ export default {
 								<button
 									@click="sendPaymentDeliveryForm($event)"
 									:class="paymentDeliveryFormSubmitButtonClass"
+									v-bind="getSubmitButtonAttrs(isAllowedPaymentDeliverySubmitButton)"
 									class="ui-btn ui-btn-md ui-btn-success"
 								>
 									{{sendPaymentDeliveryFormButtonText}}
@@ -548,6 +657,7 @@ export default {
 									v-if="editable"
 									@click="sendTerminalPaymentForm($event)"
 									:class="terminalPaymentFormSubmitButtonClass"
+									v-bind="getSubmitButtonAttrs(isAllowedTerminalPaymentSubmitButton)"
 									class="ui-btn ui-btn-md ui-btn-success"
 								>
 									${Loc.getMessage('SALESCENTER_CREATE_TERMINAL_PAYMENT')}
@@ -556,6 +666,7 @@ export default {
 									v-if="isTerminalViewModeSaveAllowed"
 									@click="sendTerminalPaymentForm($event)"
 									:class="terminalPaymentFormSubmitButtonClass"
+									v-bind="getSubmitButtonAttrs(isAllowedTerminalPaymentSubmitButton)"
 									class="ui-btn ui-btn-md ui-btn-success"
 								>
 									${Loc.getMessage('SALESCENTER_SAVE')}
@@ -572,6 +683,7 @@ export default {
 									<button
 										@click="sendDeliveryForm($event)"
 										:class="deliveryFormSubmitButtonClass"
+										v-bind="getSubmitButtonAttrs(isAllowedDeliverySubmitButton)"
 										class="ui-btn ui-btn-md ui-btn-success"
 									>
 										${Loc.getMessage('SALESCENTER_CREATE_SHIPMENT')}

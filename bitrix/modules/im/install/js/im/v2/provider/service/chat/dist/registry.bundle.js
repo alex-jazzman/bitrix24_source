@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, im_v2_lib_logger, im_v2_const, im_v2_lib_rest, im_v2_lib_notifier, im_v2_lib_playback, im_v2_application_core, main_core, call_lib_callTokenManager, im_public, im_v2_lib_copilot, im_v2_lib_feature, im_v2_lib_layout, im_v2_lib_user, im_v2_lib_utils, im_v2_provider_service_message, im_v2_lib_analytics, im_v2_lib_roleManager, ui_uploader_core, im_v2_lib_uuid, im_v2_lib_counter, im_v2_lib_unreadMode) {
+(function (exports, im_v2_lib_logger, im_v2_const, im_v2_lib_rest, im_v2_lib_notifier, im_v2_lib_playback, im_v2_application_core, main_core, call_lib_callTokenManager, im_public, im_v2_lib_copilot, im_v2_lib_feature, im_v2_lib_layout, im_v2_lib_user, im_v2_lib_utils, im_v2_provider_service_message, im_v2_lib_analytics, im_v2_lib_roleManager, ui_uploader_core, im_v2_lib_uuid, im_v2_lib_channel, im_v2_lib_counter, main_core_events) {
 	'use strict';
 
 	class DeleteService {
@@ -55,6 +55,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				chatId: chat.chatId
 			});
 			im_v2_lib_playback.PlaybackService.getInstanceIfCreated()?.handleChatAccessLost(dialogId);
+			im_v2_lib_playback.PlaybackQueue.getInstanceIfCreated()?.handleChatAccessLost(dialogId);
 		}
 	}
 
@@ -156,6 +157,30 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			});
 			return pinnedMessageIds;
 		}
+
+		// No block at all - a shallow load or an older server - says nothing about the marks of the chat;
+		// an empty block is an answer, the chat has none left.
+		hasPersonalPinsBlock() {
+			return Array.isArray(this.#restResult.personalPins);
+		}
+
+		// Feature gate of the data entry: with the feature down the collection stays empty, so no surface
+		// over it needs a check of its own.
+		getPersonalPins() {
+			if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isPersonalPinAvailable)) {
+				return [];
+			}
+			return this.#restResult.personalPins ?? [];
+		}
+		hasNextPinsPage() {
+			return this.#restResult.pinsHasNextPage ?? false;
+		}
+
+		// The block arrives ordered by the pinned message descending, so the cursor is its last record.
+		getLastPinnedMessageId() {
+			const pins = this.#restResult.pins ?? [];
+			return pins[pins.length - 1]?.messageId ?? null;
+		}
 		getReactions() {
 			return this.#restResult.reactions ?? [];
 		}
@@ -175,14 +200,18 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	} = main_core.Extension.getSettings('im.v2.lib.call');
 	class LoadService {
 		#store;
+
+		// static: every component creates its own service instance, but the memory of the asked posts
+		// must be app-wide
+		static #requestedCommentInfoIds = new Set();
 		constructor() {
 			this.#store = im_v2_application_core.Core.getStore();
 		}
-		loadChat(dialogId) {
+		loadChat(dialogId, options = {}) {
 			const params = {
 				dialogId
 			};
-			return this.#requestChat(im_v2_const.RestMethod.imV2ChatShallowLoad, params);
+			return this.#requestChat(im_v2_const.RestMethod.imV2ChatShallowLoad, params, options);
 		}
 		loadChatByChatId(chatId) {
 			const params = {
@@ -243,18 +272,28 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 		async loadCommentInfo(channelDialogId) {
 			const dialog = this.#store.getters['chats/get'](channelDialogId, true);
-			const messages = this.#store.getters['messages/getByChatId'](dialog.chatId);
-			const messageIds = messages.map(message => message.id);
+			const messageIds = this.#getMessageIdsToRefresh(dialog);
+			if (messageIds.length === 0) {
+				return;
+			}
+			messageIds.forEach(messageId => LoadService.#requestedCommentInfoIds.add(messageId));
+			let result;
+			try {
+				result = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageCommentInfoList, {
+					data: {
+						messageIds
+					}
+				});
+			} catch (error) {
+				// the ids return to the pool: without a second attempt the plates of these posts would stay empty
+				messageIds.forEach(messageId => LoadService.#requestedCommentInfoIds.delete(messageId));
+				console.error('ChatService: Load: error loading comment info', error);
+				return;
+			}
 			const {
 				commentInfo,
 				usersShort
-			} = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageCommentInfoList, {
-				data: {
-					messageIds
-				}
-			}).catch(error => {
-				console.error('ChatService: Load: error loading comment info', error);
-			});
+			} = result;
 			const userManager = new im_v2_lib_user.UserManager();
 			void this.#store.dispatch('messages/comments/set', commentInfo);
 			void userManager.addUsersToModel(usersShort);
@@ -277,11 +316,69 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		updateChatCustomModels(restResult) {
 			return [];
 		}
-		async #requestChat(actionName, params) {
+
+		// The server answers with a cell only for a post that really has a discussion, so in the model a
+		// post without one looks exactly like a post never asked about. That is why the asked ids are
+		// remembered: otherwise every reopening would ask about the same discussion-less posts again.
+		//
+		// The memory does not cover what the user has in front of them right after the chat opens: the tail
+		// of the feed and the surroundings of the message the feed is positioned at. Their metadata is
+		// exactly what changes while the chat is left: the tag of the comments is dropped on leaving
+		// (PullWatchManager.unsubscribe), so no thread event reaches this chat, and a first reply or a new
+		// count of replies would otherwise never show up on the return.
+		#getMessageIdsToRefresh(dialog) {
+			const messages = this.#store.getters['messages/getByChatId'](dialog.chatId);
+			const pageSize = im_v2_provider_service_message.MessageService.getMessageRequestLimit();
+			// the feed is ordered oldest first, so its last page is the tail - one page of messages is what
+			// the chat itself is loaded with
+			const tailFrom = Math.max(messages.length - pageSize, 0);
+			// one page around the open position as well: split in halves, because the feed opens with that
+			// message at the top of the viewport and is read downwards, but the posts above it are seen too
+			const openPositionIndex = this.#getOpenPositionIndex(messages, dialog);
+			const halfPage = Math.floor(pageSize / 2);
+			return messages.filter((message, index) => {
+				if (index >= tailFrom) {
+					return true;
+				}
+				if (openPositionIndex >= 0 && Math.abs(index - openPositionIndex) <= halfPage) {
+					return true;
+				}
+				if (LoadService.#requestedCommentInfoIds.has(message.id)) {
+					return false;
+				}
+				const commentInfo = this.#store.getters['messages/comments/getByMessageId'](message.id);
+				return commentInfo.chatId === 0;
+			}).map(message => message.id);
+		}
+		#getOpenPositionIndex(messages, dialog) {
+			const openPositionMessageId = this.#getOpenPositionMessageId(dialog);
+			if (openPositionMessageId === 0) {
+				return -1;
+			}
+			return messages.findIndex(message => message.id === openPositionMessageId);
+		}
+
+		// Where the feed stands right after a loaded chat is reopened, resolved in the order the chat itself
+		// resolves it (ChatDialog.scrollOnStart, MessageService.reloadMessageList): a mark set by the user,
+		// then the position saved on leaving, then the last read message. chats/getInitialMessageId answers
+		// for the first and the last of them - for a marked chat it is min(lastReadId, markedId) - so only
+		// the saved position is left to ask about. Its zero means the chat was left at the bottom, and that
+		// is what the tail window already covers.
+		#getOpenPositionMessageId(dialog) {
+			const initialMessageId = this.#store.getters['chats/getInitialMessageId'](dialog.dialogId);
+			if (dialog.markedId > 0) {
+				return initialMessageId;
+			}
+			return dialog.savedPositionMessageId || initialMessageId;
+		}
+		async #requestChat(actionName, params, options = {}) {
 			const {
 				dialogId,
 				messageId
 			} = params;
+			const {
+				silent = false
+			} = options;
 			const copilotLoadStateSnapshot = this.#getCopilotLoadStateSnapshot(dialogId, params.chatId);
 			if (this.#affectsDialogLoadingState(actionName)) {
 				this.#markDialogAsLoading(dialogId);
@@ -293,8 +390,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (this.#isTariffError(error)) {
 					return error;
 				}
-				this.#markDialogAsNotLoaded(dialogId);
-				im_v2_lib_notifier.Notifier.chat.handleLoadError(error);
+				if (!silent) {
+					this.#markDialogAsNotLoaded(dialogId);
+					im_v2_lib_notifier.Notifier.chat.handleLoadError(error);
+				}
 				throw error;
 			});
 			if (this.#checkFeatureDisabled(actionResult)) {
@@ -379,7 +478,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}), this.#store.dispatch('messages/store', extractor.getMessagesToStore()), this.#store.dispatch('messages/pin/setPinned', {
 				chatId: extractor.getChatId(),
 				pinnedMessages: extractor.getPinnedMessageIds()
-			}), this.#store.dispatch('messages/reactions/set', extractor.getReactions()), this.#store.dispatch('messages/comments/set', extractor.getCommentInfo())]);
+			}),
+			// An empty block empties the set of the chat, so an answer that carries no block at all
+			// - a shallow load, a server older than the client - must not reach the set.
+			extractor.hasPersonalPinsBlock() ? this.#store.dispatch('messages/pin/setPersonalPinned', {
+				chatId: extractor.getChatId(),
+				personalPins: extractor.getPersonalPins()
+			}) : null, this.#store.dispatch('messages/reactions/set', extractor.getReactions()), this.#store.dispatch('messages/comments/set', extractor.getCommentInfo())]);
 			const copilotManager = new im_v2_lib_copilot.CopilotManager();
 			const dialogId = extractor.getDialogId();
 			const copilotGenerationState = extractor.getCopilotGenerationState();
@@ -402,6 +507,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (extractor.isCopilotChat() && isCopilotLoadStateActual && copilotGenerationState?.status !== im_v2_const.CopilotGenerationStatus.generating) {
 				copilotManager.stopCopilotTyping(dialogId, copilotLoadStateSnapshot.inputActions);
 			}
+			this.#readIncompletePinBlock(extractor);
 			return {
 				dialogId: extractor.getDialogId(),
 				chatId: extractor.getChatId()
@@ -412,6 +518,27 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return true;
 			}
 			return snapshot.dialogId === dialogId && this.#store.getters['copilot/chats/getGenerationState'](dialogId) === snapshot.generationState;
+		}
+
+		/**
+		 * The pin block is capped by the controller limit, so the rest is read beside the chat load and
+		 * does not hold it back. The truncation reaches the model before the reading starts: until the
+		 * set is whole the surfaces over it show the pins but count nothing. Only the common block needs
+		 * a tail - a personal set stays under its ceiling of twenty marks per chat.
+		 */
+		#readIncompletePinBlock(extractor) {
+			const chatId = extractor.getChatId();
+			const hasNextPage = extractor.hasNextPinsPage();
+
+			// Written for a whole block too: a set that shrank below the cap must stop counting as truncated.
+			void this.#store.dispatch('messages/pin/setPinsPaging', {
+				chatId,
+				hasNextPage
+			});
+			if (!hasNextPage) {
+				return;
+			}
+			void new im_v2_provider_service_message.PinService().loadPinsTail(chatId, extractor.getDialogId(), extractor.getLastPinnedMessageId());
 		}
 		#needLayoutRedirect(actionResult) {
 			return this.#needRedirectToOpenLinesLayout(actionResult);
@@ -807,43 +934,63 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		constructor() {
 			this.#store = im_v2_application_core.Core.getStore();
 		}
-		pinChat(dialogId) {
-			im_v2_lib_logger.Logger.warn('PinService: pinChat', dialogId);
-			void this.#store.dispatch('recent/pin', {
-				dialogId,
-				action: true
-			});
+		pinChat(dialogId, folderId = null) {
+			im_v2_lib_logger.Logger.warn('PinService: pinChat', dialogId, folderId);
+			this.#writePinnedState(dialogId, folderId, true);
 			im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2RecentPin, {
-				data: {
-					dialogId
-				}
+				data: this.#getRequestData(dialogId, folderId)
 			}).catch(([error]) => {
 				console.error('PinService: error pinning chat', error);
 				im_v2_lib_notifier.Notifier.recent.handlePinError(error);
-				void this.#store.dispatch('recent/pin', {
-					dialogId,
-					action: false
-				});
+				this.#writePinnedState(dialogId, folderId, false);
 			});
 		}
-		unpinChat(dialogId) {
-			im_v2_lib_logger.Logger.warn('PinService: unpinChat', dialogId);
-			void this.#store.dispatch('recent/pin', {
-				dialogId,
-				action: false
-			});
+		unpinChat(dialogId, folderId = null) {
+			im_v2_lib_logger.Logger.warn('PinService: unpinChat', dialogId, folderId);
+			this.#writePinnedState(dialogId, folderId, false);
 			im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2RecentUnpin, {
-				data: {
-					dialogId
-				}
+				data: this.#getRequestData(dialogId, folderId)
 			}).catch(([error]) => {
 				console.error('PinService: error unpinning chat', error);
 				im_v2_lib_notifier.Notifier.recent.onUnpinError();
-				void this.#store.dispatch('recent/pin', {
-					dialogId,
-					action: true
-				});
+				this.#writePinnedState(dialogId, folderId, true);
 			});
+		}
+
+		// The same rule the reading side follows (see RecentManager.getPinnedIds): the set of a folder is
+		// touched only while the server writes pins per folder. The scope of the gesture bounds both the
+		// optimistic write and its rollback, so a pin made inside a folder is taken back from the set of
+		// that folder and never from the flag of the row. With the feature off the folder named by the
+		// gesture is ignored by the server, which fans the pin out instead - the flag of the row is then
+		// the only state worth writing.
+		#writePinnedState(dialogId, folderId, pinned) {
+			const useFolderSet = main_core.Type.isNumber(folderId) && im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isFolderScopedPinsAvailable);
+			if (useFolderSet) {
+				this.#store.commit('recent/pinned/toggleInFolder', {
+					folderId,
+					dialogId: String(dialogId),
+					pinned
+				});
+				return;
+			}
+			void this.#store.dispatch('recent/pin', {
+				dialogId,
+				action: pinned
+			});
+		}
+
+		// The folder rides the request only when the caller named one. Without it the server resolves the
+		// scope by the chat itself - that is what the sidebar header menu relies on.
+		#getRequestData(dialogId, folderId) {
+			if (main_core.Type.isNumber(folderId)) {
+				return {
+					dialogId,
+					folderId
+				};
+			}
+			return {
+				dialogId
+			};
 		}
 	}
 
@@ -857,8 +1004,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.#restClient = im_v2_application_core.Core.getRestClient();
 		}
 		readAllByRecentType(recentType, parentChatId) {
-			im_v2_lib_counter.CounterManager.clearCountersByRecentType(recentType, parentChatId);
-			im_v2_lib_unreadMode.UnreadModeManager.removeClosedChats(recentType, parentChatId);
+			this.#clearSectionOnClient(recentType, parentChatId);
 			im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatReadByRecentType, {
 				data: {
 					recentSection: recentType,
@@ -866,6 +1012,24 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 			}).catch(([error]) => {
 				console.error('ReadService: readAllByRecentType error', error);
+			});
+		}
+		readAllByFolder(folderId, definitions) {
+			im_v2_lib_logger.Logger.warn('ReadService: readAllByFolder', folderId);
+			return im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2FolderReadAll, {
+				data: {
+					folderId
+				}
+			}).then(() => {
+				definitions.forEach(({
+					recentSection,
+					parentChatId
+				}) => {
+					this.#clearSectionOnClient(recentSection, parentChatId);
+				});
+			}, ([error]) => {
+				console.error('ReadService: readAllByFolder error', error);
+				im_v2_lib_notifier.Notifier.folder.onReadAllError();
 			});
 		}
 		readAll() {
@@ -881,7 +1045,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				chatId
 			} = this.#store.getters['chats/get'](dialogId);
 			void this.#store.dispatch('counters/clearById', {
-				chatId
+				chatId,
+				keepNonAnswered: true
 			});
 			this.#restClient.callMethod(im_v2_const.RestMethod.imV2ChatRead, {
 				dialogId
@@ -943,6 +1108,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				console.error('ReadService: error clearing dialog mark', result.error());
 			});
 		}
+		#clearSectionOnClient(recentType, parentChatId) {
+			im_v2_lib_counter.CounterManager.clearCountersByRecentType(recentType, parentChatId);
+		}
 		async #readMessagesForChat(rawChatId, messageIds) {
 			const queueChatId = Number.parseInt(rawChatId, 10);
 			im_v2_lib_logger.Logger.warn('ReadService: readMessages', messageIds);
@@ -963,12 +1131,21 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		#readMessageOnClient(chatId, messageIds) {
 			const maxMessageId = Math.max(...messageIds);
 			const dialog = this.#getDialogByChatId(chatId);
+			const fields = {};
 			if (maxMessageId > dialog.lastReadId) {
+				fields.lastId = maxMessageId;
+			}
+
+			// the local mark stands for the unread the server created for it, so it ends where that unread
+			// does - on the marked message being read out (CONTRACT-UNREAD-01)
+			if (dialog.localMarkedId > 0 && maxMessageId >= dialog.localMarkedId) {
+				fields.localMarkedId = 0;
+				im_v2_lib_channel.ThreadManager.forgetLocalMark(dialog.dialogId);
+			}
+			if (Object.keys(fields).length > 0) {
 				void this.#store.dispatch('chats/update', {
 					dialogId: this.#getDialogIdByChatId(chatId),
-					fields: {
-						lastId: maxMessageId
-					}
+					fields
 				});
 			}
 			return this.#store.dispatch('messages/readMessages', {
@@ -1030,8 +1207,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	}
 
-	// join чата комментариев каскадно подписывает и на родительский канал — уведомления канальные
-	const CHANNEL_TYPES = new Set([im_v2_const.ChatType.channel, im_v2_const.ChatType.openChannel, im_v2_const.ChatType.generalChannel, im_v2_const.ChatType.comment]);
 	const UNREPORTED_CALL_ERROR = {
 		code: '',
 		customData: null,
@@ -1146,7 +1321,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				role: previousRole,
 				type
 			} = this.#store.getters['chats/get'](dialogId, true);
-			const isChannel = CHANNEL_TYPES.has(type);
+			const isChannelSubscription = this.#isChannelSubscription(dialogId, type);
+			const isThreadSubscription = type === im_v2_const.ChatType.comment && !isChannelSubscription;
 			void this.#store.dispatch('chats/update', {
 				dialogId,
 				fields: {
@@ -1157,8 +1333,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				await this.#restClient.callMethod(im_v2_const.RestMethod.imV2ChatJoin, {
 					dialogId
 				});
-				if (isChannel) {
+				if (isChannelSubscription) {
 					im_v2_lib_notifier.Notifier.chat.onChannelSubscribeComplete();
+				} else if (isThreadSubscription) {
+					im_v2_lib_notifier.Notifier.chat.onThreadSubscribeComplete();
 				}
 				return true;
 			} catch (result) {
@@ -1169,7 +1347,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						role: previousRole
 					}
 				});
-				im_v2_lib_notifier.Notifier.chat.handleJoinError(isChannel);
+				im_v2_lib_notifier.Notifier.chat.handleJoinError(isChannelSubscription);
 				return false;
 			} finally {
 				UserService.#joiningChats.delete(dialogId);
@@ -1225,6 +1403,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				console.error('UserService: remove manager error', error);
 			});
 		}
+
+		// Joining the comments of a post cascades into the channel itself, so the subscription is announced
+		// as a channel one. A thread of any other parent gives no such cascade (LBS 96) and is announced as
+		// a subscription to the discussion: the parent decides, never the type of the discussion chat.
+		#isChannelSubscription(dialogId, type) {
+			if (type !== im_v2_const.ChatType.comment) {
+				return im_v2_lib_channel.ChannelManager.isChannel(dialogId);
+			}
+			const parentChat = this.#store.getters['chats/getParent'](dialogId);
+			return Boolean(parentChat) && im_v2_lib_channel.ChannelManager.isChannel(parentChat.dialogId);
+		}
 		async #addUsers(chatId, userIds, showHistory) {
 			if (userIds.length === 0) {
 				return null;
@@ -1275,6 +1464,314 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (!isOpenChannel) {
 				im_v2_lib_layout.LayoutManager.getInstance().clearCurrentChat(dialogId);
 			}
+		}
+	}
+
+	const RECENT_SERVICE_EXTENSION = 'im.v2.provider.service.recent';
+
+	// What the server managed to report while the request was in flight: anything that makes the snapshot
+	// of the counter outdated - the read of the chat, a new message - and the cleanup it did apply.
+
+	class ClearChatHistoryService {
+		#store;
+		constructor() {
+			this.#store = im_v2_application_core.Core.getStore();
+		}
+		clearHistoryForSelf(dialogId) {
+			return this.#clearHistory(dialogId, im_v2_const.RestMethod.imV2ChatClearHistory);
+		}
+		clearHistoryForAll(dialogId) {
+			return this.#clearHistory(dialogId, im_v2_const.RestMethod.imV2ChatClearHistoryForAll);
+		}
+		#clearHistory(dialogId, method) {
+			im_v2_lib_logger.Logger.warn(`ClearChatHistoryService: clearHistory, dialogId: ${dialogId}, method: ${method}`);
+			const chat = this.#store.getters['chats/get'](dialogId, true);
+			const {
+				chatId
+			} = chat;
+			if (!chatId) {
+				return Promise.resolve();
+			}
+			const lastId = this.#getKnownLastMessageId(chat);
+			const snapshot = this.#getChatSnapshot(chatId, dialogId, lastId);
+			this.#clearChatStores(chatId, dialogId, lastId);
+			main_core_events.EventEmitter.emit(im_v2_const.EventType.dialog.onHistoryCleared, {
+				chatId,
+				lastId
+			});
+
+			// the optimistic writes are committed by now, so the watch only sees what comes after them
+			const serverWatch = this.#watchServerUpdates(chatId);
+			return im_v2_lib_rest.runAction(method, {
+				data: {
+					dialogId
+				}
+			}).then(() => {
+				serverWatch.stop();
+			}).catch(([error]) => {
+				im_v2_lib_logger.Logger.error('ClearChatHistoryService: clearHistory error:', error);
+				const restore = () => {
+					const serverUpdates = serverWatch.getUpdates();
+					serverWatch.stop();
+					this.#restoreChatState(chatId, dialogId, snapshot, serverUpdates);
+				};
+				im_v2_lib_notifier.Notifier.chat.onClearError(restore, serverWatch.stop);
+			});
+		}
+
+		/**
+		 * The optimistic clear is kept as it is; the recovery re-requests what the client dropped, so
+		 * the messenger opened as a slider does not take the page under it down with a reload. A cleanup
+		 * the server did apply and reported by pull meanwhile is the state of the server itself, so what
+		 * that event has written is left alone and only the rest is put back.
+		 */
+		#restoreChatState(chatId, dialogId, snapshot, serverUpdates) {
+			const {
+				counterChanged,
+				historyCleared
+			} = serverUpdates;
+
+			// the borders have to be gone before the requests go out: the responses are written through
+			// messages/setChatCollection, recent/set and the panels, each of which drops what its border covers
+			this.#restoreHistoryBorder(chatId, dialogId, snapshot, historyCleared);
+			new im_v2_provider_service_message.MessageService({
+				chatId
+			}).reloadMessageList();
+			this.#restoreLastMessageId(dialogId, snapshot, historyCleared);
+			this.#restoreCounterState(chatId, snapshot, counterChanged);
+			void this.#reloadRecentList();
+
+			// the emptied panels ask the server for their data only while the chat is off the inited list
+			void this.#store.dispatch('sidebar/resetInited', chatId);
+		}
+
+		/**
+		 * The clear wrote the border through Math.max, so the value it left is the higher of the two, and
+		 * expectedLastId keeps the restore off a border somebody has moved since. The value alone tells a
+		 * confirmed cleanup apart no more though - the pull event of the server takes the newest message
+		 * of the chat just as the optimistic clear did - so that one is recognised by the mutation it
+		 * commits, and its border stays: the messages behind it are gone for good.
+		 *
+		 * The sidebar panels are taken back by the border of the messages: the two are written by the same
+		 * callers with the same value - this clear and the pull event of a cleanup - so a panel holds no
+		 * border of its own to snapshot. The recent list is keyed by dialog and keeps a border of its own.
+		 */
+		#restoreHistoryBorder(chatId, dialogId, snapshot, historyCleared) {
+			if (historyCleared) {
+				return;
+			}
+			const expectedLastId = Math.max(snapshot.historyBorder, snapshot.lastMessageId);
+			void this.#store.dispatch('messages/revertHistoryBorder', {
+				chatId,
+				expectedLastId,
+				lastId: snapshot.historyBorder
+			});
+			void this.#store.dispatch('sidebar/revertHistoryBorder', {
+				chatId,
+				expectedLastId,
+				lastId: snapshot.historyBorder
+			});
+			void this.#store.dispatch('recent/revertHistoryBorder', {
+				dialogId,
+				expectedLastId: Math.max(snapshot.recentHistoryBorder, snapshot.lastMessageId),
+				lastId: snapshot.recentHistoryBorder
+			});
+		}
+
+		/**
+		 * Neither the message list nor the recent list is asked for this field - the first one requests
+		 * messages, the second one reaches the chat only while it is on the first page - so the recovery
+		 * puts it back itself. The field only grows, so a message that arrived while the request was in
+		 * flight already raised it above the snapshot and stays untouched. A confirmed cleanup is the one
+		 * case the snapshot is wrong: it names a message the server has deleted, while the pull event has
+		 * already written the id of what is left of the chat.
+		 */
+		#restoreLastMessageId(dialogId, snapshot, historyCleared) {
+			if (historyCleared) {
+				return;
+			}
+			const chat = this.#store.getters['chats/get'](dialogId, true);
+			const restoredId = Math.max(chat.lastMessageId, snapshot.lastMessageId);
+			if (restoredId === chat.lastMessageId) {
+				return;
+			}
+			void this.#store.dispatch('chats/update', {
+				dialogId,
+				fields: {
+					lastMessageId: restoredId
+				}
+			});
+		}
+
+		/**
+		 * The counter has no request of its own - it comes with the init data and the pull event - so the
+		 * recovery puts back the value the clear found instead of reading it from the server. Anything
+		 * that has written the counter meanwhile is newer than the snapshot and is left as it is: a zero
+		 * of its own is indistinguishable from the zero of the optimistic clear.
+		 */
+		#restoreCounterState(chatId, snapshot, counterChanged) {
+			if (counterChanged) {
+				return;
+			}
+			const {
+				counter,
+				isMarkedAsUnread
+			} = this.#getCounterState(chatId);
+			if (counter !== 0 || isMarkedAsUnread) {
+				return;
+			}
+			void this.#store.dispatch('counters/setCounter', {
+				chatId,
+				counter: snapshot.counter
+			});
+			void this.#store.dispatch('counters/setUnreadStatus', {
+				chatId,
+				status: snapshot.isMarkedAsUnread
+			});
+		}
+
+		/**
+		 * The watch ends with the operation, and every way out of it stops the watch: the answer of the
+		 * server, the restore, the notification of the refusal closing - nothing can ask for the updates
+		 * after that - and both of its bits being set, they are all the restore reads. Any of them can
+		 * come first, so stopping again does nothing.
+		 */
+		#watchServerUpdates(chatId) {
+			const updates = {
+				counterChanged: false,
+				historyCleared: false
+			};
+			let unsubscribe = null;
+			const stop = () => {
+				unsubscribe?.();
+				unsubscribe = null;
+			};
+			unsubscribe = this.#store.subscribe(mutation => {
+				if (this.#updatesChatCounter(mutation, chatId)) {
+					updates.counterChanged = true;
+				}
+				if (this.#clearsChatHistory(mutation, chatId)) {
+					updates.historyCleared = true;
+				}
+				if (updates.counterChanged && updates.historyCleared) {
+					stop();
+				}
+			});
+			return {
+				getUpdates: () => ({
+					...updates
+				}),
+				stop
+			};
+		}
+
+		/**
+		 * The border of a cleanup is written by messages/clearChatCollection alone, and only by the calls
+		 * that carry one: leaving a chat, deleting it and loading it empty the same collection without the
+		 * server removing anything. So a border committed after the optimistic clear can only come from
+		 * the pull event of a cleanup the server did apply.
+		 */
+		#clearsChatHistory(mutation, chatId) {
+			return mutation.type === 'messages/setHistoryBorder' && mutation.payload.chatId === chatId;
+		}
+		#updatesChatCounter(mutation, chatId) {
+			const {
+				type,
+				payload
+			} = mutation;
+			switch (type) {
+				case 'counters/clearCollection':
+					return true;
+				case 'counters/delete':
+				case 'counters/resetToIndicator':
+					return payload === chatId;
+				case 'counters/setCounters':
+					return payload.some(counterItem => counterItem.chatId === chatId);
+				case 'counters/setCounter':
+				case 'counters/setUnreadStatus':
+					return payload.chatId === chatId;
+				default:
+					return false;
+			}
+		}
+		#getChatSnapshot(chatId, dialogId, lastId) {
+			return {
+				...this.#getCounterState(chatId),
+				lastMessageId: lastId,
+				historyBorder: this.#store.getters['messages/getHistoryBorder'](chatId),
+				recentHistoryBorder: this.#store.getters['recent/getHistoryBorder'](dialogId)
+			};
+		}
+		#getCounterState(chatId) {
+			return {
+				counter: this.#store.getters['counters/getCounterByChatId'](chatId),
+				isMarkedAsUnread: this.#store.getters['counters/getUnreadStatus'](chatId)
+			};
+		}
+
+		// the recent service is needed on this failure branch alone, so the bundle does not depend on it
+		async #reloadRecentList() {
+			try {
+				const {
+					BaseRecentService
+				} = await main_core.Runtime.loadExtension(RECENT_SERVICE_EXTENSION);
+				await new BaseRecentService().loadFirstPage();
+			} catch (error) {
+				im_v2_lib_logger.Logger.error('ClearChatHistoryService: recent restore error:', error);
+			}
+		}
+
+		/**
+		 * The border of the cleanup comes with the pull event, which is not here yet, so the optimistic
+		 * clear takes the newest message this client knows about. A message that arrives later gets a
+		 * bigger id and is left alone; the pull event then repeats the clear with the border of the server.
+		 */
+		#getKnownLastMessageId(chat) {
+			const lastLoadedMessageId = this.#store.getters['messages/getLastId'](chat.chatId);
+			return Math.max(chat.lastMessageId, lastLoadedMessageId);
+		}
+
+		/**
+		 * Cleared optimistically is only what {@link #restoreChatState} can put back: the request may be
+		 * refused, and a store emptied with nothing to refill it stays empty until the page is reloaded.
+		 * Pins and anchors have no such request, so they wait for the pull event, which reaches the
+		 * initiator of the cleanup as well.
+		 *
+		 * The border goes to every collection the clear empties, not to the messages alone: a request of a
+		 * panel or of the recent list that went out before the clear answers after it, and a collection
+		 * without the border would take the cleared items back from that answer.
+		 */
+		#clearChatStores(chatId, dialogId, lastId) {
+			// the border is the newest message this client knows, so nothing of the chat is left above it
+			void this.#store.dispatch('chats/update', {
+				dialogId,
+				fields: {
+					lastMessageId: 0
+				}
+			});
+			void this.#store.dispatch('counters/setCounter', {
+				chatId,
+				counter: 0
+			});
+			void this.#store.dispatch('counters/setUnreadStatus', {
+				chatId,
+				status: false
+			});
+			void this.#store.dispatch('messages/clearChatCollection', {
+				chatId,
+				lastId
+			});
+			void this.#store.dispatch('sidebar/clear', {
+				chatId,
+				lastId
+			});
+			void this.#store.dispatch('recent/setHistoryBorder', {
+				dialogId,
+				lastId
+			});
+			void this.#store.dispatch('recent/delete', {
+				dialogId
+			});
 		}
 	}
 
@@ -1352,6 +1849,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		#userService;
 		#deleteService;
 		#messagesAutoDeleteService;
+		#clearChatHistoryService;
 		constructor() {
 			this.#initServices();
 		}
@@ -1360,8 +1858,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 
 		// region 'load'
-		loadChat(dialogId) {
-			return this.#loadService.loadChat(dialogId);
+		loadChat(dialogId, options = {}) {
+			return this.#loadService.loadChat(dialogId, options);
 		}
 		loadChatByChatId(chatId) {
 			return this.#loadService.loadChatByChatId(chatId);
@@ -1455,11 +1953,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		// endregion 'mute'
 
 		// region 'pin'
-		pinChat(dialogId) {
-			this.#pinService.pinChat(dialogId);
+		pinChat(dialogId, folderId = null) {
+			this.#pinService.pinChat(dialogId, folderId);
 		}
-		unpinChat(dialogId) {
-			this.#pinService.unpinChat(dialogId);
+		unpinChat(dialogId, folderId = null) {
+			this.#pinService.unpinChat(dialogId, folderId);
 		}
 		// endregion 'pin'
 
@@ -1469,6 +1967,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 		readAllByRecentType(recentType, parentChatId) {
 			this.#readService.readAllByRecentType(recentType, parentChatId);
+		}
+		readAllByFolder(folderId, definitions) {
+			return this.#readService.readAllByFolder(folderId, definitions);
 		}
 		readDialog(dialogId) {
 			this.#readService.readDialog(dialogId);
@@ -1523,6 +2024,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 		// endregion 'messages auto delete'
 
+		clearChatHistoryForSelf(dialogId) {
+			return this.#clearChatHistoryService.clearHistoryForSelf(dialogId);
+		}
+		clearChatHistoryForAll(dialogId) {
+			return this.#clearChatHistoryService.clearHistoryForAll(dialogId);
+		}
 		#initServices() {
 			this.#loadService = this.createLoadService();
 			this.#createService = new CreateService();
@@ -1533,6 +2040,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.#readService = new ReadService();
 			this.#userService = new UserService();
 			this.#deleteService = new DeleteService();
+			this.#clearChatHistoryService = new ClearChatHistoryService();
 			this.#messagesAutoDeleteService = new MessagesAutoDeleteService();
 		}
 	}
@@ -1540,5 +2048,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.ChatDataExtractor = ChatDataExtractor;
 	exports.ChatService = ChatService;
 	exports.LoadService = LoadService;
-})(this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Const??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Application??{}, BX??{}, BX?.Call?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.Uploader??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{});;
+})(this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Const??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Application??{}, BX??{}, BX?.Call?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.Uploader??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Event??{});;
 //# sourceMappingURL=registry.bundle.js.map

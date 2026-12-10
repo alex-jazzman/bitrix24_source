@@ -8,7 +8,15 @@
 .bx-im-bitrix-gpt-agent-promo__image {
 	flex: 0 0 122px;
 	min-height: 122px;
-	background: url("images/bitrix-gpt-icon.png") center / 78px 78px no-repeat;
+	background: center / 78px 78px no-repeat;
+	background-image: -webkit-image-set(
+		url("images/bitrix-gpt-icon.webp") 1x,
+		url("images/bitrix-gpt-icon-2x.webp") 2x
+	);
+	background-image: image-set(
+		url("images/bitrix-gpt-icon.webp") 1x,
+		url("images/bitrix-gpt-icon-2x.webp") 2x
+	);
 }
 
 .bx-im-bitrix-gpt-agent-promo__content {

@@ -53,6 +53,7 @@ class StoreSaleChartManager
 	openDetailSlider()
 	{
 		BX.SidePanel.Instance.open(this.detailSliderUrl, {
+			title: BX.message('CATALOG_REPORT_STORE_SALE_CHART_STORES_SLIDER_ARIA'),
 			cacheable: false,
 			allowChangeTitle: false,
 			allowChangeHistory: false,

@@ -11,10 +11,10 @@ this.BX.UI = this.BX.UI || {};
 	class RichTextArea extends main_core_events.EventEmitter {
 		#textEditor = null;
 		#uploaderAdapter = null;
-		#uploader = null;
 		#allowDropFiles = true;
 		#syncHighlightsDebounced = main_core.Runtime.debounce(this.#syncHighlights, 500);
 		#lastInserted = new Set();
+		#destroyed = false;
 		constructor(richTextAreaOptions) {
 			super();
 			this.setEventNamespace('BX.UI.RichTextArea');
@@ -37,26 +37,24 @@ this.BX.UI = this.BX.UI || {};
 				} : {};
 				this.#textEditor = new ui_textEditor.TextEditor(options);
 			}
-			this.#textEditor.subscribeFromOptions({
-				onChange: event => {
-					const {
-						tags,
-						isInitialChange
-					} = event.getData();
-					if (tags.has('historic')) {
-						// Undo/Redo case uses setEditorState that's why we need a new update circle
-						this.getEditor().update(() => {
-							this.#syncHighlights();
-						});
-					} else if (isInitialChange) {
-						this.#syncHighlights(true);
-					} else {
-						this.#syncHighlightsDebounced();
-					}
-				}
-			});
+			this.#textEditor.subscribe('onChange', this.#handleEditorChange);
 			return this.#textEditor;
 		}
+		#handleEditorChange = event => {
+			const {
+				tags,
+				isInitialChange
+			} = event.getData();
+			if (tags.has('historic')) {
+				this.getEditor().update(() => {
+					this.#syncHighlights();
+				});
+			} else if (isInitialChange) {
+				this.#syncHighlights(true);
+			} else {
+				this.#syncHighlightsDebounced();
+			}
+		};
 		#createUploaderAdapter(uploaderOptions, uploader, files) {
 			if (uploader instanceof ui_uploader_core.Uploader) {
 				this.#uploaderAdapter = new ui_uploader_vue.VueUploaderAdapter(uploader);
@@ -64,7 +62,6 @@ this.BX.UI = this.BX.UI || {};
 				const options = main_core.Type.isPlainObject(uploaderOptions) ? uploaderOptions : {};
 				const defaultOptions = {
 					imagePreviewHeight: 1200,
-					// double size (see DiskUploaderController)
 					imagePreviewWidth: 1200,
 					imagePreviewQuality: 0.85,
 					treatOversizeImageAsFile: true,
@@ -76,36 +73,37 @@ this.BX.UI = this.BX.UI || {};
 					...options
 				});
 			}
-			this.#uploaderAdapter.subscribeFromOptions({
-				'Item:onAdd': event => {
-					const item = event.getData().item;
-					const fileCount = this.getFileCount();
-					this.emit('Item:onAdd', {
-						item,
-						fileCount
-					});
-				},
-				'Item:onComplete': event => {
-					const item = event.getData().item;
-					const fileCount = this.getFileCount();
-					this.getEditor().dispatchCommand(ui_textEditor.Plugins.File.ADD_FILE_COMMAND, item);
-					this.emit('Item:onComplete', {
-						item,
-						fileCount
-					});
-				},
-				'Item:onRemove': event => {
-					const item = event.getData().item;
-					this.removeFile(event.getData().item.serverFileId);
-					const fileCount = this.getFileCount();
-					this.emit('Item:onRemove', {
-						item,
-						fileCount
-					});
-				}
-			});
+			this.#uploaderAdapter.subscribe('Item:onAdd', this.#handleItemAdd);
+			this.#uploaderAdapter.subscribe('Item:onComplete', this.#handleItemComplete);
+			this.#uploaderAdapter.subscribe('Item:onRemove', this.#handleItemRemove);
 			this.#uploaderAdapter.getUploader().addFiles(files);
 		}
+		#handleItemAdd = event => {
+			const item = event.getData().item;
+			const fileCount = this.getFileCount();
+			this.emit('Item:onAdd', {
+				item,
+				fileCount
+			});
+		};
+		#handleItemComplete = event => {
+			const item = event.getData().item;
+			const fileCount = this.getFileCount();
+			this.getEditor().dispatchCommand(ui_textEditor.Plugins.File.ADD_FILE_COMMAND, item);
+			this.emit('Item:onComplete', {
+				item,
+				fileCount
+			});
+		};
+		#handleItemRemove = event => {
+			const item = event.getData().item;
+			this.removeFile(event.getData().item.serverFileId);
+			const fileCount = this.getFileCount();
+			this.emit('Item:onRemove', {
+				item,
+				fileCount
+			});
+		};
 		getUploaderAdapter() {
 			return this.#uploaderAdapter;
 		}
@@ -126,21 +124,25 @@ this.BX.UI = this.BX.UI || {};
 			return this.#allowDropFiles;
 		}
 		insertFile(fileInfo) {
+			if (this.#destroyed) {
+				return;
+			}
 			this.getEditor().dispatchCommand(ui_textEditor.Plugins.File.INSERT_FILE_COMMAND, {
 				serverFileId: fileInfo.serverFileId,
 				width: 600,
-				// half size of imagePreviewWidth
 				height: 600,
-				// half size of imagePreviewHeight
 				info: fileInfo
 			});
 		}
 		removeFile(serverFileId) {
+			if (this.#destroyed) {
+				return;
+			}
 			this.getEditor().dispatchCommand(ui_textEditor.Plugins.File.REMOVE_FILE_COMMAND, {
-				serverFileId,
+				serverFileId: serverFileId,
 				skipHistoryStack: true
 			});
-			this.#syncHighlights(); // onChange doesn't emit due to history-merge
+			this.#syncHighlights();
 		}
 		#registerCommands() {
 			this.getEditor().registerCommand(ui_lexical_core.PASTE_COMMAND, clipboardEvent => {
@@ -153,6 +155,9 @@ this.BX.UI = this.BX.UI || {};
 				}
 				clipboardEvent.preventDefault();
 				ui_uploader_core.getFilesFromDataTransfer(clipboardData).then(files => {
+					if (this.#destroyed) {
+						return;
+					}
 					if (files.length > 0) {
 						this.emit('onBeforeFilePaste');
 					}
@@ -162,6 +167,9 @@ this.BX.UI = this.BX.UI || {};
 								[ui_uploader_core.FileEvent.LOAD_ERROR]: () => {},
 								[ui_uploader_core.FileEvent.UPLOAD_ERROR]: () => {},
 								[ui_uploader_core.FileEvent.UPLOAD_COMPLETE]: event => {
+									if (this.#destroyed) {
+										return;
+									}
 									const uploaderFile = event.getTarget();
 									this.emit('onFilePaste', {
 										file: uploaderFile
@@ -184,6 +192,9 @@ this.BX.UI = this.BX.UI || {};
 			}, ui_lexical_core.COMMAND_PRIORITY_LOW);
 		}
 		#syncHighlights(initialSync = false) {
+			if (this.#destroyed) {
+				return;
+			}
 			this.getEditor().dispatchCommand(ui_textEditor.Plugins.File.GET_INSERTED_FILES_COMMAND, nodes => {
 				const inserted = new Set();
 				for (const node of nodes) {
@@ -206,10 +217,12 @@ this.BX.UI = this.BX.UI || {};
 						file.setCustomData('tileSelected', false);
 					}
 				});
-
-				// Redo/Undo history can have files that were removed from uploader
-				for (const serverFileId of inserted) {
-					this.richTextArea.removeFile(serverFileId);
+				const staleNodes = nodes.filter(node => inserted.has(node.getInfo().serverFileId));
+				if (staleNodes.length > 0) {
+					ui_lexical_core.$addUpdateTag(ui_lexical_core.HISTORY_MERGE_TAG);
+					for (const node of staleNodes) {
+						node.remove();
+					}
 				}
 				if (!initialSync && isInsertedChanged) {
 					this.emit('Item:onInsertChange', {
@@ -229,15 +242,31 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return false;
 		}
+		isDestroyed() {
+			return this.#destroyed;
+		}
 		destroy() {
-			this.#textEditor.destroy();
-			this.#uploader.destroy();
+			if (this.#destroyed) {
+				return;
+			}
+			this.#destroyed = true;
+			this.#uploaderAdapter.unsubscribe('Item:onAdd', this.#handleItemAdd);
+			this.#uploaderAdapter.unsubscribe('Item:onComplete', this.#handleItemComplete);
+			this.#uploaderAdapter.unsubscribe('Item:onRemove', this.#handleItemRemove);
+			const isEditorAlive = main_core.Type.isFunction(this.#textEditor.destroy);
+			if (isEditorAlive) {
+				this.#textEditor.unsubscribe('onChange', this.#handleEditorChange);
+			}
+			this.#uploaderAdapter.destroy();
+			if (isEditorAlive) {
+				this.#textEditor.destroy();
+			}
 			this.#textEditor = null;
-			this.#uploader = null;
+			this.#uploaderAdapter = null;
+			this.unsubscribeAll();
 		}
 	}
 
-	// @vue/component
 	const DropArea = {
 		name: 'DropArea',
 		props: {
@@ -280,7 +309,6 @@ this.BX.UI = this.BX.UI || {};
 				default: null
 			}
 		},
-		// language=Vue
 		template: `
 		<button class="ui-rich-text-area-action" :class="{ '--selected': selected }" :ref="buttonRef">
 			<span class="ui-rich-text-area-action-icon"><span
@@ -301,7 +329,6 @@ this.BX.UI = this.BX.UI || {};
 		components: {
 			ActionButton
 		},
-		// language=Vue
 		template: `
 		<ActionButton icon="--attach" :title="$Bitrix.Loc.getMessage('UI_RICH_TEXT_AREA_UPLOAD_FILE')" />
 	`
@@ -312,7 +339,6 @@ this.BX.UI = this.BX.UI || {};
 		components: {
 			ActionButton
 		},
-		// language=Vue
 		template: `
 		<ActionButton icon="--file" :title="$Bitrix.Loc.getMessage('UI_RICH_TEXT_AREA_CREATE_DOCUMENT')" />
 	`
@@ -323,15 +349,11 @@ this.BX.UI = this.BX.UI || {};
 		components: {
 			ActionButton
 		},
-		// language=Vue
 		template: `
 		<ActionButton icon="--video-3" :title="$Bitrix.Loc.getMessage('UI_RICH_TEXT_AREA_RECORD_VIDEO')" />
 	`
 	};
 
-	/**
-	 * @memberof BX.UI.RichTextArea
-	 */
 	const RichTextAreaComponent = {
 		name: 'RichTextAreaComponent',
 		components: {
@@ -358,7 +380,7 @@ this.BX.UI = this.BX.UI || {};
 			},
 			widgetOptions: {
 				type: Object,
-				default: {}
+				default: () => ({})
 			},
 			files: {
 				type: Array
@@ -412,7 +434,7 @@ this.BX.UI = this.BX.UI || {};
 				event.preventDefault();
 				event.stopPropagation();
 				void ui_uploader_core.hasDataTransferOnlyFiles(event.dataTransfer, false).then(success => {
-					if (!success) {
+					if (!success || this.richTextArea === null) {
 						return;
 					}
 					this.lastDropAreaEnterTarget = event.target;
@@ -435,6 +457,9 @@ this.BX.UI = this.BX.UI || {};
 				}
 				event.preventDefault();
 				void ui_uploader_core.getFilesFromDataTransfer(event.dataTransfer).then(files => {
+					if (this.richTextArea === null) {
+						return;
+					}
 					this.getUploader().addFiles(files);
 					this.getEditor().expand();
 				});
@@ -470,7 +495,6 @@ this.BX.UI = this.BX.UI || {};
 			this.richTextArea.destroy();
 			this.richTextArea = null;
 		},
-		// language=Vue
 		template: `
 		<div 
 			class="ui-rich-text-area"

@@ -49,6 +49,35 @@
 		return property.Options ? property.Options : {};
 	};
 
+	const printableLabelCache = new Map();
+
+	const getPrintableValueFallback = function(value)
+	{
+		return BX.Type.isArray(value) ? value.join(', ') : String(value);
+	};
+
+	const getPrintableCacheKey = function(property, value, documentType)
+	{
+		return JSON.stringify({
+			documentType: documentType || null,
+			type: property.Type,
+			options: property.Options || null,
+			settings: property.Settings || null,
+			value,
+		});
+	};
+
+	const canLoadPrintableLabel = function(property, value, documentType)
+	{
+		return (
+			(property.Type === 'UF:iblock_element' || property.Type === 'E:EList')
+			&& !BX.Type.isNil(value)
+			&& value !== ''
+			&& (!BX.Type.isArray(value) || BX.Type.isArrayFilled(value))
+			&& BX.Type.isArrayFilled(documentType)
+		);
+	};
+
 	var getPlaceholder = function (property)
 	{
 		let placeholder = '';
@@ -125,7 +154,7 @@
 						BX.ajax.runAction(
 							'bizproc.fieldtype.renderControlCollection',
 							{
-								json: {
+								json: BX.Bizproc.EditorTemplateContext.appendTo({
 									context,
 									documentType,
 									controlsData: controls.toLoad.map((toLoad) => ({
@@ -139,7 +168,7 @@
 											RenderMode: renderMode === 'designer' ? 'designer' : 'public',
 										},
 									})),
-								},
+								}),
 							},
 						)
 							.then(this.renderControlForCollection.bind(this, controls, isPublicMode))
@@ -169,7 +198,11 @@
 				Promise.all(promises)
 					.catch(() => {})
 					.finally(() => {
-						BX.Event.EventEmitter.emit('BX.Bizproc.FieldType.onCollectionRenderControlFinished');
+						// The event is global: the map returned below tells a caller its own collection.
+						BX.Event.EventEmitter.emit(
+							'BX.Bizproc.FieldType.onCollectionRenderControlFinished',
+							{ controls: renderedControls },
+						);
 					})
 				;
 			}
@@ -333,7 +366,7 @@
 				BX.ajax.runAction(
 					'bizproc.fieldtype.renderControl',
 					{
-						data: {
+						data: BX.Bizproc.EditorTemplateContext.appendTo({
 							documentType,
 							property,
 							params: {
@@ -342,7 +375,7 @@
 								Als: 0,
 								RenderMode: 'public',
 							}
-						}
+						}),
 					}
 				).then(
 					(response) => {
@@ -371,7 +404,7 @@
 			BX.ajax.runAction(
 				'bizproc.fieldtype.renderControl',
 				{
-					data: {
+					data: BX.Bizproc.EditorTemplateContext.appendTo({
 						documentType,
 						property,
 						params: {
@@ -380,7 +413,7 @@
 							Als: (property?.AllowSelection === false) ? 0 : 1,
 							RenderMode: 'designer',
 						}
-					}
+					}),
 				}
 			).then(
 				(response) => {
@@ -398,7 +431,7 @@
 
 			return node;
 		},
-		formatValuePrintable: function(property, value, labelNode = null)
+		formatValuePrintable: function(property, value, labelNode = null, options = {})
 		{
 			let result;
 			switch (property['Type'])
@@ -531,7 +564,20 @@
 					result = normalizeTimeValue(value, property);
 					break;
 				default:
-					if (BX.type.isString(value))
+					if (canLoadPrintableLabel(property, value, options.documentType))
+					{
+						const cacheKey = getPrintableCacheKey(property, value, options.documentType);
+						if (printableLabelCache.has(cacheKey))
+						{
+							result = printableLabelCache.get(cacheKey);
+						}
+						else
+						{
+							this.loadPrintableLabel(property, value, { ...options, cacheKey });
+							result = getPrintableValueFallback(value);
+						}
+					}
+					else if (BX.type.isString(value))
 					{
 						result = value;
 					}
@@ -544,6 +590,37 @@
 			}
 
 			return result;
+		},
+
+		loadPrintableLabel: function(property, value, options)
+		{
+			BX.ajax.runAction(
+				'bizproc.fieldtype.formatValuePrintable',
+				{
+					data: BX.Bizproc.EditorTemplateContext.appendTo({
+						documentType: options.documentType,
+						property,
+						value,
+					}),
+				},
+			).then((response) => {
+				const label = BX.Type.isString(response.data?.label) ? response.data.label : '';
+				const result = label || getPrintableValueFallback(value);
+				printableLabelCache.set(options.cacheKey, result);
+
+				if (BX.Type.isFunction(options.onLabelLoaded))
+				{
+					options.onLabelLoaded(result);
+				}
+			}).catch(() => {
+				const result = getPrintableValueFallback(value);
+				printableLabelCache.set(options.cacheKey, result);
+
+				if (BX.Type.isFunction(options.onLabelLoaded))
+				{
+					options.onLabelLoaded(result);
+				}
+			});
 		},
 
 		loadEntitySelectorLabel: function(property, value, labelNode)
@@ -1040,7 +1117,7 @@
 		{
 			var isEqual = function(needle, haystack)
 			{
-				if (!needle || !haystack)
+				if (BX.Type.isNil(needle) || needle === '')
 				{
 					return false;
 				}
@@ -1048,6 +1125,11 @@
 				if (BX.type.isArray(haystack))
 				{
 					return BX.util.in_array(needle, haystack);
+				}
+
+				if (BX.Type.isNil(haystack) || haystack === '')
+				{
+					return false;
 				}
 
 				return (needle.toString() === haystack.toString());
@@ -1076,12 +1158,22 @@
 				node.setAttribute('multiple', 'multiple');
 				node.setAttribute('size', '5');
 			}
-			option = getDefaultOption();
-			if (BX.Type.isNil(value) || value.length === 0)
+
+			const emptyValueSetting = property.Settings?.ShowEmptyValue;
+			const showEmptyValue = BX.Type.isNil(emptyValueSetting)
+				? !isMultiple(property)
+				: Boolean(emptyValueSetting)
+					&& !['0', 'false', 'N', 'n'].includes(emptyValueSetting)
+					&& !(BX.Type.isArray(emptyValueSetting) && emptyValueSetting.length === 0);
+			if (showEmptyValue)
 			{
-				option.setAttribute('selected', 'selected');
+				option = getDefaultOption();
+				if (BX.Type.isNil(value) || value.length === 0)
+				{
+					option.setAttribute('selected', 'selected');
+				}
+				node.appendChild(option);
 			}
-			node.appendChild(option);
 
 			const renderOptions = (options) =>
 			{
@@ -1295,6 +1387,29 @@
 		}
 	};
 
+
+	let editorTemplateId = 0;
+
+	// Template of the Nodes editor on the page: the server grants the requests of the fields by the right on it.
+	BX.Bizproc.EditorTemplateContext = {
+		set(templateId)
+		{
+			editorTemplateId = BX.Text.toInteger(templateId);
+		},
+		get()
+		{
+			return editorTemplateId;
+		},
+		appendTo(data)
+		{
+			if (editorTemplateId > 0)
+			{
+				data.editorTemplateId = editorTemplateId;
+			}
+
+			return data;
+		},
+	};
 
 	BX.Bizproc.FieldType = FieldType;
 })(window.BX || window.top.BX);

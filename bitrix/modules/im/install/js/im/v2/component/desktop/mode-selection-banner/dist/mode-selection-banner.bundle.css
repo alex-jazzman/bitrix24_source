@@ -138,14 +138,14 @@
 .bx-im-desktop-mode-selection-banner__mode-option.--two-window .bx-im-desktop-mode-selection-banner__image {
 	width: 257px;
 	height: 173px;
-	background-image: url("images/css/images/two-window.png");
+	background-image: url("images/css/images/two-window.webp");
 }
 
 .bx-im-desktop-mode-selection-banner__mode-option.--one-window .bx-im-desktop-mode-selection-banner__image {
 	margin-bottom: 29px;
 	width: 165px;
 	height: 128px;
-	background-image: url("images/css/images/one-window.png");
+	background-image: url("images/css/images/one-window.webp");
 }
 
 .bx-im-desktop-mode-selection-banner__description_container {

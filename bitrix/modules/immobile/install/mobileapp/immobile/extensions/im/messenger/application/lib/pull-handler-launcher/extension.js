@@ -20,6 +20,7 @@ jn.define('im/messenger/application/lib/pull-handler-launcher', (require, export
 	const { SharingLinkPullHandler } = require('im/messenger/provider/pull/sharing-link');
 	const { FolderPullHandler } = require('im/messenger/provider/pull/folder');
 	const { SettingsPullHandler } = require('im/messenger/provider/pull/settings');
+	const { ScheduledMessagePullHandler } = require('im/messenger/provider/pull/scheduled-message');
 
 	/**
 	 * @implements {Unsubscribable}
@@ -48,6 +49,7 @@ jn.define('im/messenger/application/lib/pull-handler-launcher', (require, export
 			StickerPackPullHandler,
 			FolderPullHandler,
 			SettingsPullHandler,
+			ScheduledMessagePullHandler,
 		];
 
 		#unsubscribeCallbackList = [];

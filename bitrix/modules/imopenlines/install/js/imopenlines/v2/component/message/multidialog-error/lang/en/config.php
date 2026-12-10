@@ -1,0 +1,2 @@
+<?php
+$MESS["IMOL_MESSAGE_MULTIDIALOG_ERROR_START_SESSION"] = "Move to a new chat";

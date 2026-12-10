@@ -1,0 +1,1 @@
+#biconnector_row_rule_grid td[data-column-id=DESCRIPTION] .main-grid-cell-content,#biconnector_row_rule_grid td[data-column-id=VALUES] .main-grid-cell-content{width:0;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

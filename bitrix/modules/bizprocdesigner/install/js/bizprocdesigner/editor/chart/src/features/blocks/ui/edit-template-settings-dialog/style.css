@@ -39,3 +39,65 @@
 {
 	border-radius: var(--ui-border-radius-sm);
 }
+
+.bizproc-template-settings-tracking
+{
+	padding-top: 16px;
+}
+
+.bizproc-template-settings-tracking-option
+{
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-md);
+}
+
+.bizproc-template-settings-tracking-text
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+/* The caption toggles the switcher, so it answers the pointer the way the switcher does. */
+.bizproc-template-settings-tracking-caption.--toggleable
+{
+	cursor: pointer;
+}
+
+.bizproc-template-settings-tracking-till
+{
+	color: var(--ui-color-text-subtle);
+}
+
+.bizproc-template-settings-tracking-switcher
+{
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+}
+
+.bizproc-template-settings-journal
+{
+	padding-top: var(--ui-space-stack-xs);
+}
+
+/* A button and not an anchor: the slider manager catches clicks on anchors before the window does, and
+   an address matching one of its rules would open the journal by GET, without the entry flag. */
+.bizproc-template-settings-journal-link
+{
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	color: var(--ui-color-link-primary-base);
+	cursor: pointer;
+}
+
+.bizproc-template-settings-journal-link:hover
+{
+	text-decoration: underline;
+}

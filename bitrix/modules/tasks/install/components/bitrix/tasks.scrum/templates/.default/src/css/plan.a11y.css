@@ -1,0 +1,38 @@
+.tasks-scrum__visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.tasks-scrum__screen {
+	container-type: inline-size;
+	container-name: tasks-scrum-screen;
+}
+
+@container tasks-scrum-screen (max-width: 1080px) {
+	.tasks-scrum__scope.tasks-scrum__container {
+		flex-wrap: wrap;
+		max-height: none;
+	}
+
+	.tasks-scrum__scope.tasks-scrum__container .tasks-scrum__backlog,
+	.tasks-scrum__scope.tasks-scrum__container.--width-priority-backlog .tasks-scrum__backlog {
+		width: 100%;
+		margin-right: 0;
+		margin-bottom: var(--ui-space-stack-lg, 20px);
+	}
+
+	.tasks-scrum__scope.tasks-scrum__container .tasks-scrum__sprints {
+		width: 100%;
+	}
+
+	.tasks-scrum__scope.tasks-scrum__container .tasks-scrum__content-header {
+		flex-wrap: wrap;
+	}
+}

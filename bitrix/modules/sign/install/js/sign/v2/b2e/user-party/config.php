@@ -12,6 +12,7 @@ return [
 		'sign.feature-storage',
 		'sign.type',
 		'sign.v2.api',
+		'sign.v2.b2e.hand-out-recipients',
 		'sign.v2.b2e.user-party-counters',
 		'sign.v2.b2e.user-party-popup',
 		'sign.v2.b2e.user-party-refused',

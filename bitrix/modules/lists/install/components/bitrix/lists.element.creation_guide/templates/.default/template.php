@@ -1,5 +1,10 @@
 <?php
 
+use Bitrix\Bizproc\FieldType;
+use Bitrix\Lists\Infrastructure\FileUploader\WorkflowFileUploaderController;
+use Bitrix\Lists\Internal\Integration\UI\FileUploader\FileFieldEditability;
+use Bitrix\Lists\Internal\Integration\UI\FileUploader\FileTileMetadata;
+use Bitrix\Lists\Internal\Integration\UI\FileUploader\FileTileRenderer;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Json;
 
@@ -42,6 +47,34 @@ $data = $arResult['elementData'];
 
 $isBpEnabled = \Bitrix\Main\Loader::includeModule('bizproc');
 
+/** @var array $arParams */
+$iBlockId = (int)$arResult['iBlockId'];
+// the start form belongs to a process outside of a group, the only place where the tile replaces the file inputs
+$isFileTileContext = FileFieldEditability::isTileContext((string)($arParams['IBLOCK_TYPE_ID'] ?? ''), 0);
+
+$renderWorkflowFileTile = static function(
+	int $templateId,
+	string $code,
+	array $property,
+	string $kind,
+	array $files,
+) use ($iBlockId): string {
+	return FileTileRenderer::render(
+		'bizproc' . $templateId . '_' . $code,
+		new WorkflowFileUploaderController([
+			'iBlockId' => $iBlockId,
+			'templateId' => $templateId,
+			'fieldId' => $code,
+			'kind' => $kind,
+		]),
+		CBPHelper::getBool($property['Multiple'] ?? false),
+		CBPHelper::getBool($property['Required'] ?? false),
+		false,
+		$files,
+		is_string($property['Name'] ?? null) ? $property['Name'] : null,
+	);
+};
+
 $statesOnStartUp = $isBpEnabled ? $arResult['bizproc']['statesOnStartUp'] : [];
 $statesToTuning = $isBpEnabled ? $arResult['bizproc']['statesToTuning'] : [];
 $canUserTuningStates = $isBpEnabled ? $arResult['bizproc']['canUserTuningStates'] : true;
@@ -83,6 +116,18 @@ if ($canShowFields)
 		$property['VALUE'] = $data[$field->getId()];
 		$property['LIST_ELEMENT_URL'] = ''; // todo
 		$property['COPY_ID'] = 0;
+		if ($isFileTileContext && FileFieldEditability::isFileField($field->getId(), $property))
+		{
+			$property['FILE_TILE'] = [
+				'controllerOptions' => [
+					'iBlockId' => $iBlockId,
+					'elementId' => 0,
+					'fieldId' => $field->getId(),
+				],
+				'readonly' => !FileFieldEditability::isEditableInForm($property, 0),
+				'files' => [],
+			];
+		}
 		$preparedData = \Bitrix\Lists\Field::prepareFieldDataForEditForm($property);
 		if ($preparedData)
 		{
@@ -116,14 +161,24 @@ if ($canShowFields)
 					'name' => $property['Name'],
 					'required' => CBPHelper::getBool($property['Required']) === true,
 					'type' => 'custom',
-					'value' => $documentService->getFieldInputControl(
-						$arResult['bizproc']['parameterDocumentType'],
-						$property,
-						['Field' => $parameterKey],
-						$property['Default'] ?? null,
-						false,
-						true
-					),
+					// the default file of a parameter belongs to the template author and is not offered to the starter
+					'value' => ($isFileTileContext && $property['Type'] === FieldType::FILE)
+						? $renderWorkflowFileTile(
+							$state['templateId'],
+							(string)$parameterId,
+							$property,
+							WorkflowFileUploaderController::KIND_PARAMETER,
+							[],
+						)
+						: $documentService->getFieldInputControl(
+							$arResult['bizproc']['parameterDocumentType'],
+							$property,
+							['Field' => $parameterKey],
+							$property['Default'] ?? null,
+							false,
+							true
+						)
+					,
 					'show' => 'Y',
 				];
 			}
@@ -157,14 +212,29 @@ if ($statesToTuning && $canUserTuningStates)
 				'name' => $property['Name'],
 				'required' => CBPHelper::getBool($property['Required']) === true,
 				'type' => 'custom',
-				'value' => $documentService->getFieldInputControl(
-					$arResult['bizproc']['parameterDocumentType'],
-					$property,
-					['Field' => $constantKey],
-					$property['Default'] ?? null,
-					false,
-					true
-				),
+				'value' => ($isFileTileContext && $property['Type'] === FieldType::FILE)
+					? $renderWorkflowFileTile(
+						$templateId,
+						(string)$constantId,
+						$property,
+						WorkflowFileUploaderController::KIND_CONSTANT,
+						array_map(
+							static fn($fileId): array => FileTileMetadata::forBizprocFile((int)$fileId),
+							array_filter(
+								(array)($property['Default'] ?? null),
+								static fn($fileId): bool => is_numeric($fileId) && (int)$fileId > 0,
+							),
+						),
+					)
+					: $documentService->getFieldInputControl(
+						$arResult['bizproc']['parameterDocumentType'],
+						$property,
+						['Field' => $constantKey],
+						$property['Default'] ?? null,
+						false,
+						true
+					)
+				,
 				'show' => 'Y',
 			];
 		}

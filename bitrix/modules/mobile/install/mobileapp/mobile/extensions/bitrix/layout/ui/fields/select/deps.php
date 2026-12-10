@@ -8,6 +8,7 @@ return [
 		'layout/ui/empty-screen',
 		'layout/ui/fields/base-select',
 		'layout/ui/menu',
+		'tokens',
 		'utils/object',
 		'utils/search',
 		'utils/string',

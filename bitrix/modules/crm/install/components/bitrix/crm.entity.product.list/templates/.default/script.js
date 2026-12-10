@@ -710,6 +710,8 @@ this.BX.Crm.Entity = this.BX.Crm.Entity || {};
 	const MODE_EDIT = 'EDIT';
 	const MODE_SET = 'SET';
 	const enableImageInputCache = new Map();
+	const STORE_STATE_MISSING = 'missing';
+	const STORE_STATE_INACTIVE = 'inactive';
 	class Row extends SettingsHolder {
 		static CATALOG_PRICE_CHANGING_DISABLED = 'CATALOG_PRICE_CHANGING_DISABLED';
 		id = null;
@@ -761,6 +763,9 @@ this.BX.Crm.Entity = this.BX.Crm.Entity || {};
 		handleStoreFieldClear = main_core.Runtime.debounce(() => {
 			this.initHandlersForSelectors();
 		}, 500, this);
+		handleStoreSelectorClearLayout = () => {
+			this.applyMissingStorePlaceholder();
+		};
 		cache = new main_core.Cache.MemoryCache();
 		get externalActions() {
 			return this.externalActionsQueue.pending;
@@ -916,6 +921,7 @@ this.BX.Crm.Entity = this.BX.Crm.Entity || {};
 				this.storeSelector.unsubscribeEvents();
 				main_core_events.EventEmitter.unsubscribe(this.storeSelector, 'onChange', this.handleStoreFieldChange);
 				main_core_events.EventEmitter.unsubscribe(this.storeSelector, 'onClear', this.handleStoreFieldClear);
+				main_core_events.EventEmitter.unsubscribe(this.storeSelector, 'onClear', this.handleStoreSelectorClearLayout);
 			}
 			main_core_events.EventEmitter.unsubscribe(this.model, 'onChangeStoreData', this.handleChangeStoreData);
 			main_core_events.EventEmitter.unsubscribe(this.model, 'onErrorsChange', this.handleProductErrorsChange);
@@ -1065,6 +1071,7 @@ this.BX.Crm.Entity = this.BX.Crm.Entity || {};
 			});
 			main_core_events.EventEmitter.subscribe(this.storeSelector, 'onChange', this.handleStoreFieldChange);
 			main_core_events.EventEmitter.subscribe(this.storeSelector, 'onClear', this.handleStoreFieldClear);
+			main_core_events.EventEmitter.subscribe(this.storeSelector, 'onClear', this.handleStoreSelectorClearLayout);
 			if (this.isRestrictedStoreInfo() && this.storeSelector.searchInput) {
 				this.storeSelector.searchInput.disable(main_core.Loc.getMessage('CRM_ENTITY_PL_ROW_UPDATE_STORE_RESTRICTED_BY_STORE') ?? '');
 			}
@@ -1076,6 +1083,7 @@ this.BX.Crm.Entity = this.BX.Crm.Entity || {};
 				storeWrapper.innerHTML = '';
 				if (this.needStoreSelectorInput()) {
 					this.storeSelector.renderTo(storeWrapper);
+					this.applyMissingStorePlaceholder();
 					if (this.isReserveBlocked()) {
 						this.applyStoreSelectorTweaks(() => this.editor.openIntegrationLimitSlider());
 					} else if (!this.isInventoryManagementToolEnabled()) {
@@ -1095,6 +1103,15 @@ this.BX.Crm.Entity = this.BX.Crm.Entity || {};
 				node: storeAvaiableNode,
 				inventoryManagementMode: this.getInventoryManagementMode()
 			});
+		}
+		applyMissingStorePlaceholder() {
+			const nameInput = this.storeSelector.searchInput?.getNameInput();
+			if (!this.isMissingStore() || !main_core.Type.isElementNode(nameInput)) {
+				return;
+			}
+			const missingStoreText = main_core.Loc.getMessage('CRM_ENTITY_PL_STORE_NOT_EXISTS_PLACEHOLDER') ?? '';
+			nameInput.placeholder = missingStoreText;
+			nameInput.title = missingStoreText;
 		}
 		applyStoreSelectorTweaks(onWrapperClick) {
 			const storeSearchInput = this.storeSelector.searchInput;
@@ -1523,7 +1540,7 @@ this.BX.Crm.Entity = this.BX.Crm.Entity || {};
 				return;
 			}
 			const storeId = this.getField('STORE_ID');
-			const canShowAmount = Boolean(storeId) && this.getModel().isCatalogExisted() && !this.isRestrictedStoreInfo() && !this.getModel().isService();
+			const canShowAmount = Boolean(storeId) && this.getModel().isCatalogExisted() && !this.isRestrictedStoreInfo() && !this.isMissingStore() && !this.getModel().isService();
 			if (!canShowAmount) {
 				availableWrapper.innerHTML = '';
 				this.setStoreAvailableInteractive(availableWrapper, false);
@@ -1928,10 +1945,25 @@ this.BX.Crm.Entity = this.BX.Crm.Entity || {};
 			const storeId = this.getField('STORE_ID')?.toString();
 			if (main_core.Type.isNil(storeId) || storeId === '0') {
 				return false;
-			} else if (this.getModel().isSimple() || this.getModel().isService()) {
+			} else if (this.getModel().isSimple() || this.getModel().isService() || this.getStoreState() !== null) {
 				return false;
 			}
 			return !this.getAllowedStores().includes(storeId);
+		}
+		getStoreState() {
+			const storeId = this.getField('STORE_ID')?.toString();
+			if (!main_core.Type.isStringFilled(storeId)) {
+				return null;
+			}
+			const storeStates = this.editor.getSettingValue('storeStates', {});
+			if (!main_core.Type.isPlainObject(storeStates)) {
+				return null;
+			}
+			const state = storeStates[storeId];
+			return state === STORE_STATE_MISSING || state === STORE_STATE_INACTIVE ? state : null;
+		}
+		isMissingStore() {
+			return this.getStoreState() === STORE_STATE_MISSING;
 		}
 		getAllowedStores() {
 			return this.editor.getSettingValue('allowedStores', []);

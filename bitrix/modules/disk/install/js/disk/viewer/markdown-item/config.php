@@ -10,6 +10,7 @@ return [
 	'rel' => [
 		'main.core',
 		'disk',
+		'disk.viewer.markdown-document',
 		'ui.viewer',
 	],
 	'skip_core' => false,

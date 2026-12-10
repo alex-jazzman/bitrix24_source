@@ -1,0 +1,55 @@
+/* Event-type filter of the history panel. The popup is fixed-positioned and coordinates are
+ * computed by the panel (see note.ui.popover-position): the panel itself clips its overflow, so an
+ * absolutely positioned popup would be cut off by its own container. */
+.note-event-filter-popup {
+	position: fixed;
+	z-index: 200;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-inset-xs);
+	box-sizing: border-box;
+	width: 420px;
+	max-width: calc(100vw - var(--ui-space-inset-xl));
+	padding: var(--ui-space-inset-xs2) 0;
+	border-radius: var(--ui-border-radius-3xl);
+	background: var(--ui-color-bg-content-primary);
+	/* The popup's own shadow of the design system, composed by hand: the family stores its blur as a
+	   filter function (`blur(17px)`), which box-shadow cannot take. */
+	box-shadow:
+		var(--ui-box-shadow-popup-default-x)
+		var(--ui-box-shadow-popup-default-y)
+		17px
+		var(--ui-box-shadow-popup-default-spread)
+		var(--ui-box-shadow-popup-default-color);
+}
+
+/* On a dark surface the shadow is not seen and the popup has the panel's own background: without an
+ * edge the two run into one. The outline is the one note's other menus draw (note.ui.action-menu). */
+.--ui-context-content-dark .note-event-filter-popup {
+	border: 1px solid var(--ui-color-divider-default);
+}
+
+.note-event-filter-popup__reset {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-xs2);
+	cursor: pointer;
+}
+
+
+.note-event-filter-popup__divider {
+	height: 1px;
+	background: var(--ui-color-divider-less);
+}
+
+.note-event-filter-popup__chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-2xs2);
+	padding: 0 var(--ui-space-inset-xs2);
+}
+
+.note-event-filter-popup__chip {
+	cursor: pointer;
+}

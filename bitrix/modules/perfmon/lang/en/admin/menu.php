@@ -1,4 +1,6 @@
 <?php
+$MESS['PERFMON_MNU_AGENT_LIST'] = "Agents";
+$MESS['PERFMON_MNU_AGENT_LIST_ALT'] = "Agent execution report";
 $MESS['PERFMON_MNU_CACHE_HITRATE'] = "Cache performance";
 $MESS['PERFMON_MNU_CACHE_HITRATE_ALT'] = "View cache performance";
 $MESS['PERFMON_MNU_CACHE_LIST'] = "Caching";

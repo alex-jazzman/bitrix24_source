@@ -4,6 +4,7 @@
 jn.define('im/messenger/db/update/updater', (require, exports, module) => {
 	const { Type } = require('type');
 	const { OptionTable } = require('im/messenger/db/table');
+	const { Feature } = require('im/messenger/lib/feature');
 
 	const { updaterQueryBuilder } = require('im/messenger/db/update/update-query-builder');
 
@@ -234,16 +235,19 @@ jn.define('im/messenger/db/update/updater', (require, exports, module) => {
 
 		/**
 		 * @param {string} tableName
-		 * @param {string} columnName
+		 * @param {string|Array<string>} columnName one column, or the columns of a composite index in
+		 * the order they are filtered by
 		 * @param {boolean} unique
 		 * @return {Promise<*>}
 		 */
 		async createIndex(tableName, columnName, unique)
 		{
+			const columnList = Array.isArray(columnName) ? columnName : [columnName];
 			const indexType = (Type.isBoolean(unique) && unique === true) ? 'UNIQUE' : '';
+			const indexName = `${columnList.join('_')}_${tableName}_idx`;
 
 			return this.executeSql({
-				query: `CREATE ${indexType} INDEX IF NOT EXISTS ${columnName}_${tableName}_idx ON ${tableName}(${columnName})`,
+				query: `CREATE ${indexType} INDEX IF NOT EXISTS ${indexName} ON ${tableName}(${columnList.join(', ')})`,
 			});
 		}
 
@@ -313,6 +317,25 @@ jn.define('im/messenger/db/update/updater', (require, exports, module) => {
 			return this.executeSql({
 				query: 'COMMIT TRANSACTION',
 			});
+		}
+
+		/**
+		 * @desc Creates the table by the schema of its own class. The native DatabaseTable emits the
+		 * DDL, so the columns and indexes come from getFields() and cannot drift away from the class.
+		 * @param {typeof Table} TableClass
+		 * @return {Promise<void>}
+		 */
+		async createTable(TableClass)
+		{
+			const table = new TableClass();
+
+			// the native call goes around executeSql, which every other statement here is guarded by
+			if (!table.isSupported || !Feature.isLocalStorageEnabled)
+			{
+				return;
+			}
+
+			table.createDatabaseTableInstance();
 		}
 
 		/**

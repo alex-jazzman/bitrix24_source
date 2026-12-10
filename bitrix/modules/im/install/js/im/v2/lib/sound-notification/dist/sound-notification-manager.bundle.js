@@ -5,6 +5,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 (function (exports, im_v2_application_core, im_v2_const, im_v2_lib_desktop, im_v2_lib_call, main_core_events) {
 	'use strict';
 
+	/* global $Keys */
+	const MAX_VOLUME$1 = 1;
 	const SoundFile = {
 		[im_v2_const.SoundType.reminder]: '/bitrix/js/im/audio/reminder.mp3',
 		[im_v2_const.SoundType.newMessage1]: '/bitrix/js/im/audio/new-message-1.mp3',
@@ -19,7 +21,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	};
 	class SoundPlayer {
 		static syncEvent = 'im-sound-stop';
-		#isPlayingLoop = false;
 		#currentPlayingSound;
 		#loopTimers = {};
 		constructor() {
@@ -31,25 +32,24 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.stop(changedLocalStorageData.value.soundType, true);
 			});
 		}
-		playSingle(type) {
+		playSingle(type, volume = MAX_VOLUME$1) {
 			if (this.#currentPlayingSound) {
 				this.stop(type);
 			}
 			this.#notifyOtherTabs(type);
 			this.#currentPlayingSound = new Audio(SoundFile[type]);
+			this.#currentPlayingSound.volume = volume;
 			this.#currentPlayingSound.play().catch(() => {
 				this.#currentPlayingSound = null;
 			});
 		}
-		playLoop(type, timeout = 5000) {
+		playLoop(type, timeout = 5000, volume = MAX_VOLUME$1) {
 			if (this.#currentPlayingSound) {
 				this.stop(type);
 			}
-			this.#isPlayingLoop = false;
-			this.playSingle(type);
-			this.#isPlayingLoop = true;
+			this.playSingle(type, volume);
 			this.#loopTimers[type] = setTimeout(() => {
-				this.playLoop(type, timeout);
+				this.playLoop(type, timeout, volume);
 			}, timeout);
 		}
 		stop(type, skip = false) {
@@ -57,7 +57,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.#notifyOtherTabs(type);
 			}
 			if (this.#loopTimers[type]) {
-				this.#isPlayingLoop = false;
 				clearTimeout(this.#loopTimers[type]);
 			}
 			if (!this.#currentPlayingSound) {
@@ -78,6 +77,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	}
 
+	/* global $Keys */
+
+	const MAX_LEVEL = 100;
+	const SILENT_VOLUME = 0;
+	const MAX_VOLUME = 1;
 	class SoundNotificationManager {
 		static instance = null;
 		static getInstance() {
@@ -100,19 +104,24 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (this.#hasActiveCall() || !this.#canPlayInContext()) {
 				return;
 			}
-			if (!this.#isSoundEnabled() || this.#isUserDnd()) {
+			if (this.#isUserDnd()) {
 				return;
 			}
-			this.soundPlayer.playSingle(type);
+			const volume = this.#getVolume(type);
+			if (volume === SILENT_VOLUME) {
+				return;
+			}
+			this.soundPlayer.playSingle(type, volume);
 		}
 		forcePlayOnce(type) {
 			if (!this.#canPlayInContext()) {
 				return;
 			}
-			if (!this.#isSoundEnabled()) {
+			const volume = this.#getVolume(type);
+			if (volume === SILENT_VOLUME) {
 				return;
 			}
-			this.soundPlayer.playSingle(type);
+			this.soundPlayer.playSingle(type, volume);
 		}
 		playLoop(type, timeout = 5000, force = false) {
 			if (this.#hasActiveCall() && !force) {
@@ -121,17 +130,28 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (!this.#canPlayInContext()) {
 				return;
 			}
-			if (force) {
-				this.soundPlayer.playLoop(type, timeout);
+			if (this.#isUserDnd() && !force) {
 				return;
 			}
-			if (this.#isUserDnd() || !this.#isSoundEnabled()) {
+			const volume = this.#getVolume(type);
+			if (volume === SILENT_VOLUME) {
 				return;
 			}
-			this.soundPlayer.playLoop(type, timeout);
+			this.soundPlayer.playLoop(type, timeout, volume);
 		}
-		stop(type) {
-			this.soundPlayer.stop(type);
+
+		// A preview is a check the user asked for, not a notification: the context gates guard the
+		// notifications, so the preview passes them and keeps only the volume of its levels.
+		previewCategory(category) {
+			const type = im_v2_const.SoundCategoryPreview[category];
+			const volume = this.#getVolume(type);
+			if (volume === SILENT_VOLUME) {
+				return;
+			}
+			this.soundPlayer.playSingle(type, volume);
+		}
+		stop(type, skipBroadcast = false) {
+			this.soundPlayer.stop(type, skipBroadcast);
 		}
 		#canPlayInContext() {
 			return im_v2_lib_desktop.DesktopManager.isDesktop() || !this.desktopManager.isDesktopActive();
@@ -143,8 +163,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		#hasActiveCall() {
 			return this.callManager.hasCurrentCall();
 		}
-		#isSoundEnabled() {
-			return this.store.getters['application/settings/get'](im_v2_const.Settings.notification.enableSound);
+		#getVolume(type) {
+			if (this.#isSoundMuted()) {
+				return SILENT_VOLUME;
+			}
+			const generalLevel = this.#getLevel(im_v2_const.Settings.sound.general);
+			const categoryLevel = this.#getLevel(im_v2_const.Settings.sound[im_v2_const.SoundTypeCategory[type]]);
+			const volume = (generalLevel / MAX_LEVEL * (categoryLevel / MAX_LEVEL)) ** 2;
+			return Math.min(Math.max(volume, SILENT_VOLUME), MAX_VOLUME);
+		}
+		#isSoundMuted() {
+			return this.store.getters['application/settings/get'](im_v2_const.Settings.sound.muted) === true;
+		}
+		#getLevel(settingName) {
+			return this.store.getters['application/settings/get'](settingName);
 		}
 	}
 

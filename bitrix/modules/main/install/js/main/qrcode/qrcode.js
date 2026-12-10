@@ -465,32 +465,23 @@ var QRCode;
 	 * @return {Number} type
 	 */
 	function _getTypeNumber(sText, nCorrectLevel) {
-		var nType;
-		var length = _getUTF8Length(sText);
-		for (nType = 1; nType < 40; nType++) {
+		var dataBits = new QR8bitByte(sText).getLength() * 8;
+		for (var nType = 1; nType <= 40; nType++) {
 			var rsBlocks = QRRSBlock.getRSBlocks(nType, nCorrectLevel);
 			var totalDataCount = 0;
 			for (var i = 0; i < rsBlocks.length; i++) {
 				totalDataCount += rsBlocks[i].dataCount;
 			}
 
-			if (length <= totalDataCount) {
-				break;
+			var headerBits = 4 + QRUtil.getLengthInBits(QRMode.MODE_8BIT_BYTE, nType);
+			if (headerBits + dataBits <= totalDataCount * 8) {
+				return nType;
 			}
 		}
 
-		if (nType == 39) {
-			throw new Error("Too long data");
-		}
-
-		return nType;
+		throw new Error("Too long data");
 	}
 
-	function _getUTF8Length(sText) {
-		var replacedText = encodeURI(sText).toString().replace(/\%[0-9a-fA-F]{2}/g, 'a');
-		return replacedText.length + (replacedText.length != sText ? 3 : 0);
-	}
-	
 	/**
 	 * @class QRCode
 	 * @constructor

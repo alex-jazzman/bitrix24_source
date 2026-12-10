@@ -10,3 +10,5 @@ $MESS['NOTE_NOTIFY_SCHEMA_ARCHIVE_RESTORED'] = 'Статья восстанов�
 $MESS['NOTE_NOTIFY_SCHEMA_TRASHED'] = 'Статья перемещена в корзину';
 $MESS['NOTE_NOTIFY_SCHEMA_TRASH_RESTORED'] = 'Статья восстановлена из корзины';
 $MESS['NOTE_NOTIFY_SCHEMA_ACCESS_CHANGED'] = 'Права доступа изменены';
+$MESS['NOTE_NOTIFY_SCHEMA_ACCESS_REQUEST'] = 'Запрошен доступ к статье';
+$MESS['NOTE_NOTIFY_SCHEMA_ACCESS_REQUEST_RESULT'] = 'Результат запроса доступа';

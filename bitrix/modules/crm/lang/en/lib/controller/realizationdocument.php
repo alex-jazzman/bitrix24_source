@@ -1,5 +1,6 @@
 <?php
 $MESS["CRM_CONTROLLER_REALIZATION_DOCUMENT_ACCESS_DENIED"] = "Insufficient permissions to perform the operation.";
+$MESS['CRM_CONTROLLER_REALIZATION_DOCUMENT_DELETED_STORE_ACCESS_DENIED'] = 'The warehouse of sales order ##ID# has been deleted. Only employees with access to all warehouses can process, cancel or delete this sales order.';
 $MESS["CRM_CONTROLLER_REALIZATION_DOCUMENT_DELETE_DEDUCTED_ERROR"] = "\"Sales order ##ID#\" cannot be deleted because it has already been processed.";
 $MESS["CRM_CONTROLLER_REALIZATION_DOCUMENT_DELETE_ERROR"] = "Insufficient permissions to delete \"Sales order ##ID#\".";
 $MESS["CRM_CONTROLLER_REALIZATION_DOCUMENT_NOT_USED_INVENTORY_MANAGEMENT"] = "You have to enable inventory management to process the inventory object.";

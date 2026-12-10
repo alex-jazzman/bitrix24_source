@@ -61,4 +61,3 @@ $MESS ['EC_P_VIDEO_MEETING_IBLOCK'] = "Инфоблок бронирования
 $MESS ['EC_P_PATH_TO_VIDEO_MEETING'] = "Шаблон пути видеопереговорной";
 $MESS ['EC_P_VIDEO_MEETING_USERGROUPS'] = "Группы пользователей, которым разрешено использовать видеопереговорные при создании событий";
 $MESS ['EC_P_RESERVE_MEETING_READONLY_MODE'] = "Режим бронирования переговорных";
-?>

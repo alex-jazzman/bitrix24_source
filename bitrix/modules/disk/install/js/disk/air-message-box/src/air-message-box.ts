@@ -1,4 +1,5 @@
 import { Dom, Text, Type } from 'main.core';
+import { type Button } from 'ui.buttons';
 import { MessageBox } from 'ui.dialogs.messagebox';
 
 import './style.css';
@@ -9,7 +10,7 @@ export type AirMessageBoxOptions = {
 	maxWidth?: number,
 	className?: string | null,
 	popupOptions?: Object,
-	buttonsFactory?: (messageBox: MessageBox) => Array<Object> | null,
+	buttonsFactory?: (messageBox: MessageBox) => Array<Button> | null,
 };
 
 const DEFAULT_MAX_WIDTH = 650;
@@ -50,6 +51,29 @@ export function showAirMessageBox(options: AirMessageBoxOptions): MessageBox | n
 	return messageBox;
 }
 
+export type FileNameParts = {
+	head: string,
+	tail: string,
+};
+
+/**
+ * Splits a file or folder name for a middle ellipsis: the head is the part allowed to shrink,
+ * the tail - the end of the name with the extension - always stays visible. Plain text, not
+ * encoded: the caller decides how it is rendered.
+ */
+export function splitFileName(name: string): FileNameParts
+{
+	const chars = [...name];
+	const dotIndex = chars.lastIndexOf('.');
+	const extLength = dotIndex > 0 ? chars.length - dotIndex : 0;
+	const tailLength = Math.min(chars.length, Math.max(MIN_TAIL_LENGTH, Math.min(extLength + 2, MAX_TAIL_LENGTH)));
+
+	return {
+		head: chars.slice(0, chars.length - tailLength).join(''),
+		tail: chars.slice(chars.length - tailLength).join(''),
+	};
+}
+
 /**
  * Replaces the #NAME# placeholder with an overflow-safe file name: the head shrinks with an
  * ellipsis while the tail with the extension stays visible. Screen readers get the whole name.
@@ -57,12 +81,9 @@ export function showAirMessageBox(options: AirMessageBoxOptions): MessageBox | n
 export function formatFileName(message: string, name: string): string
 {
 	const safeName = Text.encode(name);
-	const chars = [...name];
-	const dotIndex = chars.lastIndexOf('.');
-	const extLength = dotIndex > 0 ? chars.length - dotIndex : 0;
-	const tailLength = Math.min(chars.length, Math.max(MIN_TAIL_LENGTH, Math.min(extLength + 2, MAX_TAIL_LENGTH)));
-	const head = Text.encode(chars.slice(0, chars.length - tailLength).join(''));
-	const tail = Text.encode(chars.slice(chars.length - tailLength).join(''));
+	const parts = splitFileName(name);
+	const head = Text.encode(parts.head);
+	const tail = Text.encode(parts.tail);
 
 	const fileName = `<span class="disk-air-message-box-file-name-sr-only">${safeName}</span>`
 		+ `<span class="disk-air-message-box-file-name" aria-hidden="true">${head}</span>`

@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.BIConnector = this.BX.BIConnector || {};
-(function (exports, ui_vue3, main_core, main_core_events, ui_sidepanel) {
+(function (exports, ui_vue3, main_core, main_core_events, ui_sidepanel, ui_a11y) {
 	'use strict';
 
 	const FIELD_KEYS = ['date', 'datetime', 'money', 'double', 'timezone'];
@@ -13,6 +13,9 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 	const RESULT_EVENT = 'BIConnector.DatasetImportV2.DataFormats:onSave';
 	const SAVE_BUTTON_ID = 'biconnector-dataset-import-v2-formats-save';
 	const BUTTON_WAIT_CLASS = 'ui-btn-wait';
+	const SLIDER_CLOSE_COMPLETE_EVENT = 'SidePanel.Slider:onCloseComplete';
+	const CUSTOM_INPUT_SELECTOR = '.biconnector-dataset-import-v2-formats__custom-input';
+	let dialogCounter = 0;
 	const DataFormatsDialog = {
 		props: {
 			initial: {
@@ -38,7 +41,8 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 				datetimePlaceholder: main_core.Loc.getMessage('DATASET_IMPORT_V2_DATA_FORMATS_CUSTOM_DATETIME_PLACEHOLDER'),
 				draft: this.makeDraft(),
 				customDraft: this.makeCustomDraft(),
-				invalidCustomKeys: []
+				invalidCustomKeys: [],
+				errorIdPrefix: `biconnector-dataset-import-v2-formats-${++dialogCounter}`
 			};
 		},
 		computed: {
@@ -76,8 +80,55 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 			main_core_events.EventEmitter.unsubscribe(SAVE_EVENT, this.onSaveClick);
 		},
 		methods: {
-			showHelpArticle() {
-				main_core.Reflection.getClass('top.BX.Helper')?.show(`redirect=detail&code=${DATA_FORMATS_HELP_ARTICLE}`);
+			showHelpArticle(event) {
+				const helper = main_core.Reflection.getClass('top.BX.Helper');
+				if (!helper) {
+					return;
+				}
+				this.focusLinkAfterHelper(event?.currentTarget);
+				helper.show(`redirect=detail&code=${DATA_FORMATS_HELP_ARTICLE}`);
+			},
+			focusLinkAfterHelper(link) {
+				const emitter = main_core.Reflection.getClass('top.BX.Event.EventEmitter');
+				if (!link || !emitter) {
+					return;
+				}
+				this.helperCloseUnsubscribe?.();
+				const onCloseComplete = () => {
+					this.helperCloseUnsubscribe?.();
+					const active = document.activeElement;
+					const isFocusLost = active === null || active === document.body || active === document.documentElement;
+					if (isFocusLost && link.isConnected) {
+						link.focus();
+					}
+				};
+				emitter.subscribe(emitter.GLOBAL_TARGET, SLIDER_CLOSE_COMPLETE_EVENT, onCloseComplete);
+				this.helperCloseUnsubscribe = () => {
+					emitter.unsubscribe(emitter.GLOBAL_TARGET, SLIDER_CLOSE_COMPLETE_EVENT, onCloseComplete);
+					this.helperCloseUnsubscribe = null;
+				};
+			},
+			getCustomFormatAriaLabel(listLabel) {
+				return main_core.Loc.getMessage('DATASET_IMPORT_V2_DATA_FORMATS_CUSTOM_FORMAT_ARIA', {
+					'#LABEL#': listLabel
+				});
+			},
+			getLabelId(key) {
+				return `${this.errorIdPrefix}-${key}-label`;
+			},
+			getHintId(key) {
+				return `${this.errorIdPrefix}-${key}-hint`;
+			},
+			getErrorId(key) {
+				return `${this.errorIdPrefix}-${key}-error`;
+			},
+			isCustomInvalid(key) {
+				return this.invalidCustomKeys.includes(key);
+			},
+			focusFirstInvalidField() {
+				void ui_vue3.nextTick(() => {
+					this.$el?.querySelector?.(`${CUSTOM_INPUT_SELECTOR}[aria-invalid="true"]`)?.focus();
+				});
 			},
 			makeDraft() {
 				const current = this.initial?.current ?? {};
@@ -136,6 +187,8 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 			onSave() {
 				if (!this.validateCustomFormats()) {
 					this.releaseSaveButton();
+					ui_a11y.LiveAnnouncer.announce(this.customFormatError, 'polite');
+					this.focusFirstInvalidField();
 					return;
 				}
 				ui_sidepanel.SidePanel.Instance.postMessage(window, RESULT_EVENT, this.buildPayload());
@@ -156,9 +209,20 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 				</div>
 
 				<label class="biconnector-dataset-import-v2-formats__field">
-					<span class="biconnector-dataset-import-v2-formats__field-label">{{ timezoneLabel }}</span>
-					<span class="biconnector-dataset-import-v2-formats__field-sublabel">{{ timezoneHint }}</span>
-					<select v-model="draft.timezone" class="biconnector-dataset-import-v2-formats__select">
+					<span
+						:id="getLabelId('timezone')"
+						class="biconnector-dataset-import-v2-formats__field-label"
+					>{{ timezoneLabel }}</span>
+					<span
+						:id="getHintId('timezone')"
+						class="biconnector-dataset-import-v2-formats__field-sublabel"
+					>{{ timezoneHint }}</span>
+					<select
+						v-model="draft.timezone"
+						class="biconnector-dataset-import-v2-formats__select"
+						:aria-labelledby="getLabelId('timezone')"
+						:aria-describedby="getHintId('timezone')"
+					>
 						<option
 							v-for="opt in timezoneOptions"
 							:key="opt.value"
@@ -168,9 +232,20 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 				</label>
 
 				<label class="biconnector-dataset-import-v2-formats__field">
-					<span class="biconnector-dataset-import-v2-formats__field-label">{{ dateLabel }}</span>
-					<span class="biconnector-dataset-import-v2-formats__field-sublabel">{{ dateHint }}</span>
-					<select v-model="draft.date" class="biconnector-dataset-import-v2-formats__select">
+					<span
+						:id="getLabelId('date')"
+						class="biconnector-dataset-import-v2-formats__field-label"
+					>{{ dateLabel }}</span>
+					<span
+						:id="getHintId('date')"
+						class="biconnector-dataset-import-v2-formats__field-sublabel"
+					>{{ dateHint }}</span>
+					<select
+						v-model="draft.date"
+						class="biconnector-dataset-import-v2-formats__select"
+						:aria-labelledby="getLabelId('date')"
+						:aria-describedby="getHintId('date')"
+					>
 						<option
 							v-for="opt in dateOptions"
 							:key="opt.value"
@@ -182,20 +257,35 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 						v-model="customDraft.date"
 						type="text"
 						class="biconnector-dataset-import-v2-formats__custom-input"
-						:class="{ '--error': invalidCustomKeys.includes('date') }"
+						:class="{ '--error': isCustomInvalid('date') }"
+						:aria-label="getCustomFormatAriaLabel(dateLabel)"
+						:aria-invalid="isCustomInvalid('date') ? 'true' : null"
+						:aria-describedby="isCustomInvalid('date') ? getErrorId('date') : null"
 						:placeholder="datePlaceholder"
 						@input="onCustomInput('date')"
 					>
 					<span
-						v-if="invalidCustomKeys.includes('date')"
+						v-if="isCustomInvalid('date')"
+						:id="getErrorId('date')"
 						class="biconnector-dataset-import-v2-formats__error"
 					>{{ customFormatError }}</span>
 				</label>
 
 				<label class="biconnector-dataset-import-v2-formats__field">
-					<span class="biconnector-dataset-import-v2-formats__field-label">{{ datetimeLabel }}</span>
-					<span class="biconnector-dataset-import-v2-formats__field-sublabel">{{ datetimeHint }}</span>
-					<select v-model="draft.datetime" class="biconnector-dataset-import-v2-formats__select">
+					<span
+						:id="getLabelId('datetime')"
+						class="biconnector-dataset-import-v2-formats__field-label"
+					>{{ datetimeLabel }}</span>
+					<span
+						:id="getHintId('datetime')"
+						class="biconnector-dataset-import-v2-formats__field-sublabel"
+					>{{ datetimeHint }}</span>
+					<select
+						v-model="draft.datetime"
+						class="biconnector-dataset-import-v2-formats__select"
+						:aria-labelledby="getLabelId('datetime')"
+						:aria-describedby="getHintId('datetime')"
+					>
 						<option
 							v-for="opt in datetimeOptions"
 							:key="opt.value"
@@ -207,20 +297,35 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 						v-model="customDraft.datetime"
 						type="text"
 						class="biconnector-dataset-import-v2-formats__custom-input"
-						:class="{ '--error': invalidCustomKeys.includes('datetime') }"
+						:class="{ '--error': isCustomInvalid('datetime') }"
+						:aria-label="getCustomFormatAriaLabel(datetimeLabel)"
+						:aria-invalid="isCustomInvalid('datetime') ? 'true' : null"
+						:aria-describedby="isCustomInvalid('datetime') ? getErrorId('datetime') : null"
 						:placeholder="datetimePlaceholder"
 						@input="onCustomInput('datetime')"
 					>
 					<span
-						v-if="invalidCustomKeys.includes('datetime')"
+						v-if="isCustomInvalid('datetime')"
+						:id="getErrorId('datetime')"
 						class="biconnector-dataset-import-v2-formats__error"
 					>{{ customFormatError }}</span>
 				</label>
 
 				<label class="biconnector-dataset-import-v2-formats__field">
-					<span class="biconnector-dataset-import-v2-formats__field-label">{{ moneyLabel }}</span>
-					<span class="biconnector-dataset-import-v2-formats__field-sublabel">{{ moneyHint }}</span>
-					<select v-model="draft.money" class="biconnector-dataset-import-v2-formats__select">
+					<span
+						:id="getLabelId('money')"
+						class="biconnector-dataset-import-v2-formats__field-label"
+					>{{ moneyLabel }}</span>
+					<span
+						:id="getHintId('money')"
+						class="biconnector-dataset-import-v2-formats__field-sublabel"
+					>{{ moneyHint }}</span>
+					<select
+						v-model="draft.money"
+						class="biconnector-dataset-import-v2-formats__select"
+						:aria-labelledby="getLabelId('money')"
+						:aria-describedby="getHintId('money')"
+					>
 						<option
 							v-for="opt in moneyOptions"
 							:key="opt.value"
@@ -230,9 +335,20 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 				</label>
 
 				<label class="biconnector-dataset-import-v2-formats__field">
-					<span class="biconnector-dataset-import-v2-formats__field-label">{{ doubleLabel }}</span>
-					<span class="biconnector-dataset-import-v2-formats__field-sublabel">{{ doubleHint }}</span>
-					<select v-model="draft.double" class="biconnector-dataset-import-v2-formats__select">
+					<span
+						:id="getLabelId('double')"
+						class="biconnector-dataset-import-v2-formats__field-label"
+					>{{ doubleLabel }}</span>
+					<span
+						:id="getHintId('double')"
+						class="biconnector-dataset-import-v2-formats__field-sublabel"
+					>{{ doubleHint }}</span>
+					<select
+						v-model="draft.double"
+						class="biconnector-dataset-import-v2-formats__select"
+						:aria-labelledby="getLabelId('double')"
+						:aria-describedby="getHintId('double')"
+					>
 						<option
 							v-for="opt in doubleOptions"
 							:key="opt.value"
@@ -264,5 +380,5 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 
 	exports.DataFormatsAppFactory = DataFormatsAppFactory;
 
-})(this.BX.BIConnector.DatasetImportV2 = this.BX.BIConnector.DatasetImportV2 || {}, BX.Vue3, BX, BX.Event, BX);
+})(this.BX.BIConnector.DatasetImportV2 = this.BX.BIConnector.DatasetImportV2 || {}, BX.Vue3, BX, BX.Event, BX, BX.UI.Accessibility);
 //# sourceMappingURL=data-formats.bundle.js.map

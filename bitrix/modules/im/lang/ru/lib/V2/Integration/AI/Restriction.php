@@ -11,3 +11,5 @@ $MESS['IM_RESTRICTION_TRANSCRIPTION_EMOTIONS_HEADER_MSGVER_1'] = '#COPILOT_NAME#
 $MESS['IM_RESTRICTION_TRANSCRIPTION_PROVIDER_TITLE'] = 'Выберите модель AI для расшифровки';
 $MESS['IM_RESTRICTION_AUTO_TASK_CREATION_TITLE'] = 'Автоматическая постановка задач из аудио и видеосообщений';
 $MESS['IM_RESTRICTION_AUTO_TASK_CREATION_HEADER_MSGVER_1'] = '#COPILOT_NAME# расшифрует речь в сообщении и поставит задачу';
+$MESS['IM_RESTRICTION_BITRIXGPT_VOICE_WIDGET_HEADER'] = 'Вопросы #COPILOT_NAME# можно задавать голосом в мобильном приложении, не открывая чат';
+$MESS['IM_RESTRICTION_BITRIXGPT_VOICE_WIDGET_TITLE'] = 'Голосовой виджет';

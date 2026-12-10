@@ -3,7 +3,7 @@ import { EventEmitter } from 'main.core.events';
 import { TaskCard } from 'tasks.v2.application.task-card';
 import type { Store } from 'ui.vue3.vuex';
 
-import { EventName, Model } from 'tasks.v2.const';
+import { EventName, GroupType, Model } from 'tasks.v2.const';
 import { Core } from 'tasks.v2.core';
 import { idUtils } from 'tasks.v2.lib.id-utils';
 import { taskService } from 'tasks.v2.provider.service.task-service';
@@ -18,7 +18,7 @@ import type { StageModel } from 'tasks.v2.model.stages';
 
 import { BasePullHandler } from '../handler/base-pull-handler';
 import { mapInstantFields, mapPushToModel } from './mappers';
-import type { PushData, StartTimerPush, StopTimerPush, TaskAddPush, UserOptionPush } from './types';
+import type { PushData, SprintPush, StartTimerPush, StopTimerPush, TaskAddPush, UserOptionPush } from './types';
 
 const MutedOption = 1;
 
@@ -36,6 +36,7 @@ export class TaskPullHandler extends BasePullHandler
 			task_timer_start: this.#handleStartOfTimer,
 			task_timer_stop: this.#handleStopOfTimer,
 			user_option_changed: this.#handleUserOptionChanged,
+			sprintUpdated: this.#handleSprintUpdated,
 		};
 	}
 
@@ -97,6 +98,26 @@ export class TaskPullHandler extends BasePullHandler
 			this.#tasksWithChangedGroup.add(task.id);
 		}
 
+		this.#applyPartialTaskSideEffects(data, task, taskBefore);
+
+		const { id, ...fields } = mapInstantFields(task);
+
+		if (!Type.isUndefined(fields.stageId))
+		{
+			taskService.noteStagePulled?.(id);
+		}
+		taskService.updateStoreTask(id, fields);
+
+		this.#refreshScrumPlacement(data);
+
+		if (task.auditorsIds && taskService.hasStoreTask(task.id))
+		{
+			void userService.list(task.auditorsIds);
+		}
+	};
+
+	#applyPartialTaskSideEffects(data: PushData, task: TaskModel, taskBefore: TaskModel): void
+	{
 		this.#upsertStage(data.AFTER.STAGE_INFO);
 
 		if (taskBefore.parentId)
@@ -115,16 +136,83 @@ export class TaskPullHandler extends BasePullHandler
 
 			fileService.get(task.id).remove(removedFiles);
 		}
+	}
 
-		const { id, ...fields } = mapInstantFields(task);
-
-		taskService.updateStoreTask(id, fields, 'server');
-
-		if (task.auditorsIds && taskService.hasStoreTask(task.id))
+	// A stage that arrives from the scrum board can be a change of PLACE as well: a drag from the
+	// backlog into the active sprint writes the initial stage of the sprint, and the push carries
+	// the stage alone (SendPush puts AFTER.STAGE_INFO there, TaskLogService turns STAGE_ID into that
+	// change). The place is what decides whether the row of the stage exists in the open card and
+	// which action it offers, so without this an open card keeps offering "add to sprint" for a task
+	// that is already in the sprint, and the server refuses the press with TASK_ALREADY_PLACED. The
+	// place is re-read from its own source instead of being mapped from the push, and only the pair of
+	// the place is applied: getScrumPlacement asks the same endpoint as the full fetch and writes
+	// nothing else, because this push arrives for every card whose scrum info the client holds, the
+	// card the user is editing right now included, and the full fetch would overwrite an edit of the
+	// story points or of the epic in flight with an answer snapshotted before it (group-service
+	// getScrumPlacement, whose guard is the #scrumInfoGen of that full fetch). Only a task whose place
+	// the client already holds is refreshed: hasScrumInfo() is false for every task nobody asked the
+	// scrum info about, so a board-wide reordering costs no request per task of the list. And the card
+	// that is moving the task itself is skipped: its own request is the authoritative one and writes
+	// the pair under the guard of the move (task-service #movePlacement), so a re-read racing it could
+	// answer with the place the server still held before the move committed.
+	#refreshScrumPlacement(data: PushData): void
+	{
+		if (Type.isUndefined(data.AFTER?.STAGE_INFO))
 		{
-			void userService.list(task.auditorsIds);
+			return;
 		}
+
+		this.#refreshPlacementOfTask(Number(data.TASK_ID) || 0);
+	}
+
+	// The sprint lifecycle moves the place of a task without touching the task itself, so no task
+	// push accompanies it: starting the first sprint of a project leaves a backlog task exactly where
+	// it is, yet its card must start offering "add to the active sprint", and completing a sprint
+	// takes the chip and the return action away from the tasks that stayed in it. Both are a change
+	// of the sprint status, which PushService reports as sprintUpdated. Without this an open card
+	// keeps the frame of the previous state of the sprint until it is reopened. The push names a
+	// group, never a task, so the cards it concerns are looked up among the tasks whose scrum info
+	// the client already holds - the whole group is never fetched.
+	#handleSprintUpdated = (data: SprintPush): void => {
+		const groupId = Number(data?.groupId) || 0;
+		if (!groupId)
+		{
+			return;
+		}
+
+		const groupService = BX.Tasks?.V2?.Provider?.Service?.groupService;
+		if (!groupService)
+		{
+			return;
+		}
+
+		groupService.getScrumInfoTaskIds()
+			.filter((taskId: number): boolean => taskService.getStoreTask(taskId)?.groupId === groupId)
+			.forEach((taskId: number): void => this.#refreshPlacementOfTask(taskId))
+		;
 	};
+
+	#refreshPlacementOfTask(taskId: number): void
+	{
+		const groupService = BX.Tasks?.V2?.Provider?.Service?.groupService;
+		if (!taskId || !taskService.hasStoreTask(taskId) || !groupService?.hasScrumInfo(taskId))
+		{
+			return;
+		}
+
+		const groupId = taskService.getStoreTask(taskId)?.groupId ?? 0;
+		if (this.$store.getters[`${Model.Groups}/getById`](groupId)?.type !== GroupType.Scrum)
+		{
+			return;
+		}
+
+		if (taskService.hasPlacementMoveInFlight(taskId))
+		{
+			return;
+		}
+
+		void groupService.getScrumPlacement(taskId);
+	}
 
 	#pushedTasks: { [taskId: number]: TaskModel } = {};
 	#taskUpdateDebouncers: Map<number, (data: PushData) => void> = new Map();
@@ -228,7 +316,11 @@ export class TaskPullHandler extends BasePullHandler
 				return;
 			}
 
-			taskService.updateStoreTask(id, fields, 'server');
+			if (!Type.isUndefined(fields.stageId))
+			{
+				taskService.noteStagePulled?.(id);
+			}
+			taskService.updateStoreTask(id, fields);
 		}
 
 		if (this.#taskUpdateVersions.get(task.id) !== updateVersion)
@@ -250,6 +342,7 @@ export class TaskPullHandler extends BasePullHandler
 
 	#handleTaskDeleted = (data: PushData): void => {
 		const taskId = data.TASK_ID;
+		taskService.noteStagePulled?.(taskId);
 		void taskService.deleteStore(taskId);
 		EventEmitter.emit(EventName.CloseFullCard, { taskId });
 		EventEmitter.emit(EventName.TaskDeleted, { id: taskId });
@@ -414,7 +507,7 @@ export class TaskPullHandler extends BasePullHandler
 	#getUsersIds(task: TaskModel): number[]
 	{
 		return [
-			task.creatorId,
+			task.creator?.id,
 			...(task.responsibleIds ?? []),
 			...(task.accomplicesIds ?? []),
 			...(task.auditorsIds ?? []),

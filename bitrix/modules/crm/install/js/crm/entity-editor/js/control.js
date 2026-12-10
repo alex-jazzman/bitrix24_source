@@ -6436,6 +6436,10 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		this._requisiteChangeHandler = BX.delegate(this.onRequisiteChange, this);
 		this._multifieldChangeHandler = BX.delegate(this.onMultifieldChange, this);
 		this._changeRequisiteControlData = {};
+
+		this._isExternallyLocked = false;
+		this._externalLockHint = "";
+		this._externalLockNode = null;
 	};
 	BX.extend(BX.Crm.EntityEditorClientLight, BX.Crm.EntityEditorField);
 	BX.Crm.EntityEditorClientLight.prototype.onAddButtonKeyDown = function(event)
@@ -6516,6 +6520,23 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		{
 			this._wrapper.appendChild(input);
 		}
+	};
+	BX.Crm.EntityEditorClientLight.prototype.removeDataElements = function()
+	{
+		if (!this._dataElements)
+		{
+			return;
+		}
+
+		for (var key in this._dataElements)
+		{
+			if (this._dataElements.hasOwnProperty(key))
+			{
+				BX.remove(this._dataElements[key]);
+			}
+		}
+
+		this._dataElements = null;
 	};
 	BX.Crm.EntityEditorClientLight.prototype.getMessage = function(name)
 	{
@@ -6614,6 +6635,138 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 			this.initializeFromModel();
 		}
 	};
+	//region External Lock
+	// The lock is set from outside the editor (e.g. the client tab of the card) while the links
+	// of the entity are being changed by another channel: the field must not be edited and must not
+	// send its data, otherwise the save of the section would overwrite those links.
+	BX.Crm.EntityEditorClientLight.prototype.setExternalLock = function(locked, hint)
+	{
+		locked = !!locked;
+
+		if (!locked)
+		{
+			if (!this._isExternallyLocked)
+			{
+				return false;
+			}
+
+			this._isExternallyLocked = false;
+			this._externalLockHint = "";
+			this.refreshLayout();
+
+			return false;
+		}
+
+		var wasLocked = this._isExternallyLocked;
+		var previousHint = this._externalLockHint;
+
+		this._isExternallyLocked = true;
+		this._externalLockHint = BX.type.isNotEmptyString(hint) ? hint : "";
+
+		if (this._singleEditTimeoutHandle > 0)
+		{
+			window.clearTimeout(this._singleEditTimeoutHandle);
+			this._singleEditTimeoutHandle = 0;
+		}
+
+		if (this.isInEditMode())
+		{
+			return this.discardChanges();
+		}
+
+		if (!wasLocked || previousHint !== this._externalLockHint)
+		{
+			this.refreshLayout();
+		}
+
+		return false;
+	};
+	BX.Crm.EntityEditorClientLight.prototype.isExternallyLocked = function()
+	{
+		return this._isExternallyLocked;
+	};
+	BX.Crm.EntityEditorClientLight.prototype.hasUnsavedChanges = function()
+	{
+		return this.isInEditMode() && this.isChanged();
+	};
+	BX.Crm.EntityEditorClientLight.prototype.discardChanges = function()
+	{
+		var hadChanges = this.hasUnsavedChanges();
+
+		if (this.isInEditMode())
+		{
+			this.setMode(BX.UI.EntityEditorMode.view, { notify: true });
+		}
+
+		this.initializeFromModel();
+		this.refreshLayout();
+
+		return hadChanges;
+	};
+	BX.Crm.EntityEditorClientLight.prototype.isEditable = function()
+	{
+		if (this._isExternallyLocked)
+		{
+			return false;
+		}
+
+		return BX.Crm.EntityEditorClientLight.superclass.isEditable.apply(this, arguments);
+	};
+	BX.Crm.EntityEditorClientLight.prototype.isContextMenuEnabled = function()
+	{
+		if (this._isExternallyLocked)
+		{
+			return false;
+		}
+
+		return BX.Crm.EntityEditorClientLight.superclass.isContextMenuEnabled.apply(this, arguments);
+	};
+	BX.Crm.EntityEditorClientLight.prototype.createTitleLock = function()
+	{
+		if (!this._isExternallyLocked)
+		{
+			return BX.Crm.EntityEditorClientLight.superclass.createTitleLock.apply(this, arguments);
+		}
+
+		// The lock icon is reserved for the tariff restrictions, so the external lock is shown
+		// as a wait loader: the field becomes available again when the links are updated.
+		var lock = BX.Tag.render`
+			<span
+				class="ui-icon-set --loader-wait crm-entity-editor-client-external-lock"
+				data-role="crm-entity-editor-client-external-lock"
+			></span>
+		`;
+
+		if (this._externalLockHint !== "")
+		{
+			lock.setAttribute("data-hint", this._externalLockHint);
+			lock.setAttribute("data-hint-no-icon", "true");
+		}
+
+		this.hideExternalLockHint();
+		this._externalLockNode = lock;
+
+		return lock;
+	};
+	// The hint popup is shared and lives outside the field: removing the loader does not trigger
+	// mouseleave, so the hint opened on it has to be closed explicitly, and only if it belongs to it.
+	BX.Crm.EntityEditorClientLight.prototype.hideExternalLockHint = function()
+	{
+		var lock = this._externalLockNode;
+		this._externalLockNode = null;
+
+		if (!lock || !BX.UI || !BX.UI.Hint || !BX.Main || !BX.Main.PopupManager)
+		{
+			return;
+		}
+
+		var popup = BX.Main.PopupManager.getPopupById(BX.UI.Hint.id);
+		if (popup && popup.bindElement === lock && popup.isShown())
+		{
+			BX.UI.Hint.hide(lock);
+		}
+	};
+	//endregion
 	BX.Crm.EntityEditorClientLight.prototype.getEntityCreateUrl = function(entityTypeName)
 	{
 		return this._editor.getEntityCreateUrl(entityTypeName);
@@ -7308,7 +7461,7 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 			this._contactTitleWrapper.appendChild(innerTitleWrapper);
 
 
-			if(!this.isReadOnly())
+			if(!this.isReadOnly() && !this.isExternallyLocked())
 			{
 				innerTitleWrapper.appendChild(
 					BX.create("span",
@@ -7496,7 +7649,7 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 				}
 			);
 			this._companyTitleWrapper.appendChild(innerTitleWrapper);
-			if(!this.isReadOnly())
+			if(!this.isReadOnly() && !this.isExternallyLocked())
 			{
 				innerTitleWrapper.appendChild(
 					BX.create("span",
@@ -8070,6 +8223,7 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 	};
 	BX.Crm.EntityEditorClientLight.prototype.doClearLayout = function()
 	{
+		this.hideExternalLockHint();
 		this.releaseSearchBoxes(this._contactSearchBoxes);
 		this.releasePanels(this._contactPanels);
 		this.releaseSearchBoxes(this._companySearchBoxes);
@@ -8077,6 +8231,7 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 	};
 	BX.Crm.EntityEditorClientLight.prototype.release = function()
 	{
+		this.hideExternalLockHint();
 		this.releaseSearchBoxes(this._contactSearchBoxes);
 		this.releasePanels(this._contactPanels);
 		this.releaseSearchBoxes(this._companySearchBoxes);
@@ -8387,6 +8542,13 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 	};
 	BX.Crm.EntityEditorClientLight.prototype.onBeforeSubmit = function()
 	{
+		if (this._isExternallyLocked)
+		{
+			this.removeDataElements();
+
+			return;
+		}
+
 		if (this.getMode() === BX.UI.EntityEditorMode.view)
 		{
 			return;

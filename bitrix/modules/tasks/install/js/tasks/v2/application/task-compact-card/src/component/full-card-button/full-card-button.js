@@ -23,6 +23,9 @@ export const FullCardButton = {
 		analytics: {},
 		task: {},
 		taskId: {},
+		checkListItemId: {
+			default: 0,
+		},
 	},
 	props: {
 		isOpening: {
@@ -69,6 +72,31 @@ export const FullCardButton = {
 		{
 			return Array.isArray(this.task?.auditorsIds) && this.task.auditorsIds.length > 0;
 		},
+		hasAccomplices(): boolean
+		{
+			return Array.isArray(this.task?.accomplicesIds) && this.task.accomplicesIds.length > 0;
+		},
+		isCreatedFromCheckListItem(): boolean
+		{
+			return Number(this.checkListItemId) > 0;
+		},
+		// A checklist item hands its accomplice over as well, and it may have no auditor at all.
+		hasTransferredParticipants(): boolean
+		{
+			if (this.isCreatedFromCheckListItem)
+			{
+				return this.hasAuditors || this.hasAccomplices;
+			}
+
+			return this.hasAuditors;
+		},
+		participantsHintTitle(): string
+		{
+			return this.isCreatedFromCheckListItem
+				? this.loc('TASKS_V2_TCC_CHECK_LIST_ITEM_HINT_TITLE')
+				: this.loc('TASKS_V2_TCC_AUDITORS_HINT_TITLE')
+			;
+		},
 		auditorsHintOptions(): Object
 		{
 			return {
@@ -98,8 +126,8 @@ export const FullCardButton = {
 	{
 		this.syncAria();
 
-		// Show auditors hint if auditorsIds is not empty
-		if (this.hasAuditors && ahaMoments.shouldShow(Option.AhaAuditorsInCompactFormPopup))
+		// Show the hint if the source of the task handed its participants over
+		if (this.hasTransferredParticipants && ahaMoments.shouldShow(Option.AhaAuditorsInCompactFormPopup))
 		{
 			ahaMoments.setActive(Option.AhaAuditorsInCompactFormPopup);
 			this.$nextTick(() => {
@@ -260,7 +288,7 @@ export const FullCardButton = {
 			>
 				<div class="tasks-compact-card-full-button-auditors-hint --ui-context-edge-dark">
 					<div class="tasks-compact-card-full-button-auditors-hint-title">
-						{{ loc('TASKS_V2_TCC_AUDITORS_HINT_TITLE') }}
+						{{ participantsHintTitle }}
 					</div>
 					<div class="tasks-compact-card-full-button-auditors-hint-content">
 						{{ loc('TASKS_V2_TCC_AUDITORS_HINT_CONTENT') }}

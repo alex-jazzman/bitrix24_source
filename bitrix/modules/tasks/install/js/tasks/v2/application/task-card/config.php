@@ -24,6 +24,7 @@ return [
 		'main.core',
 		'main.popup',
 		'tasks.v2.lib.id-utils',
+		'ui.a11y',
 		'ui.system.skeleton',
 	],
 	'settings' => $configService->getTaskCardSettings($userId),

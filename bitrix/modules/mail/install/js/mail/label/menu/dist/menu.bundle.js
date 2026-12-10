@@ -55,7 +55,7 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 				<li tabindex="0" class="ui-sidepanel-menu-item ui-sidepanel-menu-counter-white">
 					<a
 						class="ui-sidepanel-menu-link mail-menu-directory-link"
-						data-testid="mail_label-menu__item"
+						data-testid="mail-user-label-menu-item-${this.#id}"
 						data-label-id="${this.#id}"
 					>
 						<div class="ui-sidepanel-menu-link-text">

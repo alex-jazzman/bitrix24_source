@@ -1,28 +1,29 @@
+/* The slider window gets the surface of the smart-process hub (crm.type.detail hub template, style.css:18-21). */
 .crm-copilot-wrapper.crm-ai-settings-slider-surface {
-	--crm-copilot-slider-bg: var(--ui-color-bg-content-secondary);
+	--crm-copilot-slider-bg: var(--ui-color-drawer-bg-default);
 }
 
 .crm-ai-settings-slider {
-	--crm-ai-settings-slider-bg: var(--ui-color-bg-content-secondary);
 	--crm-ai-settings-slider-border: var(--ui-color-base-6);
 	--crm-ai-settings-slider-text: var(--ui-color-base-1);
-	--crm-ai-settings-slider-danger: var(--ui-color-accent-main-alert);
 	--crm-ai-settings-slider-accent: var(--ui-color-accent-main-primary);
+	/* not in DS: AIR button M height (ui.buttons ui.air-buttons.css:26), the row of the save panel */
+	--crm-ai-settings-slider-panel-row-height: 34px;
 	min-height: 100%;
-	padding: 8px 12px 0;
+	padding: var(--ui-space-stack-xs) var(--ui-space-inline-sm) 0;
 	box-sizing: border-box;
 	overflow-x: hidden;
 	color: var(--crm-ai-settings-slider-text);
 }
 
 .crm-ai-settings-slider__loader {
-	margin-bottom: 18px;
+	margin-bottom: var(--ui-space-stack-md2);
 }
 
 .crm-ai-settings-slider__loader-bar {
 	position: relative;
 	overflow: hidden;
-	height: 4px;
+	height: var(--ui-size-2xs);
 	border-radius: var(--ui-border-radius-3xs);
 	background: var(--crm-ai-settings-slider-border);
 }
@@ -31,7 +32,9 @@
 	content: '';
 	position: absolute;
 	inset: 0;
+	/* not in DS: the pre-existing loader animation of this slider, the DS has no duration or motion tokens */
 	width: 42%;
+	/* not in DS: the pre-existing loader animation of this slider, the DS has no duration or motion tokens */
 	animation: crm-ai-settings-slider-loader 1.2s ease-in-out infinite;
 	background: var(--crm-ai-settings-slider-accent);
 }
@@ -40,338 +43,358 @@
 	display: flex;
 	align-items: flex-start;
 	justify-content: space-between;
-	gap: 16px;
-	margin-bottom: 24px;
+	gap: var(--ui-space-stack-md) var(--ui-space-inline-md);
+	margin-bottom: var(--ui-space-stack-xl);
 }
 
 .crm-ai-settings-slider__heading {
 	min-width: 0;
 }
 
+/* The category sits on the baseline of the title, not in the middle of the row. */
 .crm-ai-settings-slider__title-row {
 	display: flex;
-	align-items: center;
-	gap: 8px;
+	align-items: baseline;
+	gap: var(--ui-space-inline-xs);
 	min-width: 0;
 }
 
-.crm-ai-settings-slider__title {
+/*
+	The type is HeadlineLg (21/29 and its letter-spacing token). The colour overrides the .ui-headline one by a more
+	specific selector, so it does not depend on the order the stylesheets are loaded in.
+*/
+.crm-ai-settings-slider__title-row .crm-ai-settings-slider__title {
 	flex-shrink: 0;
-	line-height: 29px;
-	letter-spacing: -0.35px;
 	color: var(--ui-color-base-0);
-	font-size: var(--ui-font-size-3xl);
-	font-weight: var(--ui-font-weight-medium);
+}
+
+/* The copilot name is painted like the text of the kit's tinted BitrixGPT button: content gradient tokens. */
+.crm-ai-settings-slider__title-name {
+	/* not in DS: angle and stops of the tinted BitrixGPT button text, ui/buttons/src/ui.air-buttons.css:532-545 */
+	background: linear-gradient(
+		263.02deg,
+		var(--ui-color-design-tinted-bitrix-gpt-content-gradient-5) 2.92%,
+		var(--ui-color-design-tinted-bitrix-gpt-content-gradient-4) 25.99%,
+		var(--ui-color-design-tinted-bitrix-gpt-content-gradient-3) 49.07%,
+		var(--ui-color-design-tinted-bitrix-gpt-content-gradient-2) 76.77%,
+		var(--ui-color-design-tinted-bitrix-gpt-content-gradient-1) 86%
+	);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	-webkit-text-fill-color: transparent;
 }
 
 .crm-ai-settings-slider__category {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--ui-space-inline-3xs);
 	min-width: 0;
-	letter-spacing: -0.05px;
-	font-size: var(--ui-font-size-md);
-	color: var(--ui-color-palette-gray-90);
 }
 
+/* An icon-set glyph is painted by its own variables, `color` does not reach it. */
 .crm-ai-settings-slider__category-icon {
-	flex-shrink: 0;
-	width: 20px;
-	height: 20px;
-	color: var(--ui-color-palette-gray-90);
+	--ui-icon-set__icon-size: var(--ui-size-lg);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }
 
-.crm-ai-settings-slider__category-name {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+/*
+	TextSm paints .ui-text in base-1, so the grey goes on the name by a more specific selector. The name, not the icon,
+	gives the category its baseline.
+*/
+.crm-ai-settings-slider__category .crm-ai-settings-slider__category-name {
+	align-self: baseline;
+	color: var(--ui-color-base-2);
 }
 
-.crm-ai-settings-slider__subtitle {
-	margin-top: 2px;
-	line-height: 19px;
-	letter-spacing: -0.05px;
-	font-size: var(--ui-font-size-md);
-	color: var(--ui-color-palette-gray-90);
-}
-
-.crm-ai-settings-slider__language-control {
+.crm-ai-settings-slider__header-actions {
 	display: flex;
 	align-items: center;
 	flex-shrink: 0;
-	gap: 8px;
-	padding-left: 30px;
+	gap: var(--ui-space-inline-xs);
+	padding-left: var(--ui-space-inline-3xl);
+}
+
+.crm-ai-settings-slider__help {
+	flex-shrink: 0;
 }
 
 .crm-ai-settings-slider__language {
 	flex-shrink: 0;
 }
 
-.crm-ai-settings-slider__error {
-	margin-bottom: 16px;
-	padding: 12px 14px;
-	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) var(--crm-ai-settings-slider-danger);
-	border-radius: var(--ui-border-radius-sm);
-	background: var(--crm-ai-settings-slider-bg);
-	color: var(--crm-ai-settings-slider-danger);
-	font-size: var(--ui-font-size-md);
-	line-height: var(--ui-font-line-height-md);
+.crm-ai-settings-slider__load-alert {
+	margin-bottom: var(--ui-space-stack-md);
 }
 
 .crm-ai-settings-slider__scenarios {
 	display: flex;
 	flex-direction: column;
-	margin-bottom: 96px;
+	margin-bottom: var(--ui-space-stack-3xl);
+}
+
+/* The save panel is out of flow, so while it is shown the card keeps room for the panel below itself. */
+.crm-ai-settings-slider.--panel-shown .crm-ai-settings-slider__scenarios {
+	margin-bottom: calc(
+		var(--ui-space-stack-3xl)
+		+ var(--ui-border-width-thin)
+		+ 2 * var(--ui-space-inset-sm)
+		+ var(--crm-ai-settings-slider-panel-row-height)
+	);
 }
 
 .crm-ai-settings-slider__card {
 	display: flex;
 	flex-direction: column;
-	padding: 18px 20px 20px;
-	box-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.02), 0 5px 16px 0 rgba(0, 0, 0, 0.03);
-	border-radius: var(--ui-border-radius-2xl);
-	background: var(--ui-color-palette-white-base);
+	padding: var(--ui-space-inset-xl);
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04); /* not in DS: crm.settings-hub hub-card.css:7 */
+	border-radius: var(--ui-border-radius-3xl);
+	background: var(--ui-color-bg-content-primary);
 }
 
+/* Under the head 12px, as in the open card of the smart-process hub (crm.settings-hub hub-card.css:43-46). */
 .crm-ai-settings-slider__card-head {
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	padding-bottom: 10px;
-	border-bottom: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) var(--ui-color-base-7);
+	gap: var(--ui-space-inline-2xs);
+	padding-bottom: var(--ui-space-stack-sm);
 }
 
+/* The BitrixGPT glyph is painted with the gradient the menu kit gives to BitrixGPT icons. */
 .crm-ai-settings-slider__card-icon {
-	flex-shrink: 0;
-	width: 28px;
-	height: 28px;
-	background: url('../images/bitrixgpt-small.png') no-repeat center / contain;
+	--ui-icon-set__icon-size: var(--ui-size-xl);
+	/* not in DS: angle and stops of the BitrixGPT menu item icon, ui/system/menu/src/menu-item.css:139-148 */
+	--ui-icon-set__icon-color: linear-gradient(
+		264.09deg,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-5) 1.67%,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-4) 21.82%,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-3) 52.44%,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-2) 76.41%,
+		var(--ui-color-design-outline-bitrix-gpt-content-gradient-1) 97.21%
+	);
 }
 
-.crm-ai-settings-slider__card-title {
+/*
+	The type is HeadlineSm. The title takes the free space of the head, so the language button stays on its right edge;
+	the selector is more specific than .ui-headline, whose margin reset would otherwise win by stylesheet order.
+*/
+.crm-ai-settings-slider__card-head .crm-ai-settings-slider__card-title {
 	margin-right: auto;
-	line-height: 23px;
-	letter-spacing: -0.1px;
-	font-size: var(--ui-font-size-xl);
-	font-weight: var(--ui-font-weight-medium);
-	color: var(--ui-color-palette-black-base);
-}
-
-.crm-ai-settings-slider__card-help {
-	flex-shrink: 0;
 }
 
 .crm-ai-settings-slider__card-body {
 	display: flex;
 	flex-direction: column;
+	gap: var(--ui-space-stack-md);
 }
 
-.crm-ai-settings-slider__scenario-card {
+/* The intro of a hub section card (crm.type.detail hub template, .crm-type-hub-card-intro): TextSm in base-3. */
+.crm-ai-settings-slider__card-body .crm-ai-settings-slider__card-intro {
+	color: var(--ui-color-base-3);
+}
+
+/*
+	The rows panel of the smart-process hub (crm.type.detail hub template, style.css:347-354) on the background of the
+	tinted BitrixGPT label instead of the hub's soft blue.
+*/
+.crm-ai-settings-slider__rows {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
-	padding: 14px 0;
-	border-bottom: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) var(--ui-color-palette-gray-10);
+	gap: var(--ui-space-stack-lg);
+	padding: var(--ui-space-inset-xl) var(--ui-space-inset-lg);
+	border-radius: var(--ui-border-radius-3xl);
+	/* not in DS: angle and stops of the tinted BitrixGPT label background, ui/system/label/src/style.css:173-179 */
+	background: linear-gradient(
+		269.5deg,
+		var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-1) 1.77%,
+		var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-2) 16.39%,
+		var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-3) 50.5%,
+		var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-4) 99.23%
+	);
 }
 
-.crm-ai-settings-slider__scenario-card:last-child {
-	border-bottom: none;
-	padding-bottom: 0;
-}
-
-.crm-ai-settings-slider__scenario-card-copy {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	min-width: 0;
-}
-
-.crm-ai-settings-slider__scenario-card-copy.--muted {
-	opacity: var(--ui-opacity-50);
-}
-
-.crm-ai-settings-slider__scenario-card-title {
-	letter-spacing: -0.1px;
-	font-size: var(--ui-font-size-xl);
-	font-weight: var(--ui-font-weight-medium);
-	line-height: var(--ui-font-line-height-xl);
-	color: var(--ui-color-palette-black-base);
-}
-
-.crm-ai-settings-slider__scenario-card-description {
-	line-height: 19px;
-	letter-spacing: -0.05px;
-	font-size: var(--ui-font-size-md);
-	color: var(--ui-color-palette-gray-90);
-}
-
-.crm-ai-settings-slider__scenario-card-meta {
-	display: flex;
-	flex-wrap: wrap;
+/*
+	A scenario row is laid out as the feature row of the settings hub kit (crm.settings-hub feature-card.css:7-15): the
+	icon, the title and the status share the first line, the description, the reason and the channel fields take the
+	full width under it, in the order of the markup.
+*/
+.crm-ai-settings-slider__row {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
 	align-items: center;
-	gap: 5px;
-	line-height: 17px;
-	letter-spacing: -0.05px;
-	font-size: var(--ui-font-size-sm);
+	gap: var(--ui-space-stack-sm) var(--ui-space-inset-xs);
+	padding: var(--ui-space-inset-xl) var(--ui-space-inset-lg) var(--ui-space-inset-lg);
+	border-radius: var(--ui-border-radius-3xl);
+	background: var(--ui-color-bg-content-primary);
 }
 
-.crm-ai-settings-slider__scenario-card-summary,
-.crm-ai-settings-slider__scenario-card-reason {
-	color: var(--ui-color-palette-black-base);
+/* An icon-set glyph is painted by its own variables, `color` does not reach it. */
+.crm-ai-settings-slider__row-icon {
+	--ui-icon-set__icon-size: 27px; /* not in DS: crm.settings-hub feature-card.ts:173, the size scale has 26 and 28 */
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+	grid-row: 1;
+	grid-column: 1;
 }
 
-.crm-ai-settings-slider__scenario-card-action {
-	color: var(--ui-color-accent-main-link);
-	text-decoration: none;
+/*
+	The type is HeadlineSm accent. The colour overrides the .ui-headline one by a more specific selector, so it does not
+	depend on the order the stylesheets are loaded in.
+*/
+.crm-ai-settings-slider__row .crm-ai-settings-slider__row-title {
+	grid-row: 1;
+	grid-column: 2;
+	color: var(--ui-color-base-0);
+}
+
+/* A flex cell: no line box around the status label, so the label keeps its own height on the centre of the title. */
+.crm-ai-settings-slider__row-status {
+	display: flex;
+	grid-row: 1;
+	grid-column: 3;
+	justify-self: end;
+}
+
+/*
+	The BitrixGPT glyph in front of the value of a working status: the DS label has no "icon + text" mode, its
+	--icon-mode hides the value (ui/system/label/src/style.css:46-59). The glyph box goes 2px into the padding of the
+	label and keeps 2px to the text; the glyph has its own field inside the box, so the visible gaps are 8px and 4px.
+*/
+.crm-ai-settings-slider__status-icon {
+	/* not in DS: the icon size formula of the DS label, ui/system/label/src/style.css:55 */
+	--ui-icon-set__icon-size: calc(var(--ui-system-label-size) - 2px);
+	--ui-icon-set__icon-color: var(--ui-color-design-tinted-bitrix-gpt-content-icon);
+
+	margin-inline: var(--ui-space-inline-3xs-neg) var(--ui-space-inline-3xs);
+}
+
+.crm-ai-settings-slider__row-description,
+.crm-ai-settings-slider__row-warning,
+.crm-ai-settings-slider__row-fields {
+	grid-column: 1 / -1;
+}
+
+/*
+	The description and the channel fields end 80px short of the right edge of the row content; the yellow block keeps
+	the full width. The selectors are more specific than .ui-text, whose margin reset would otherwise win by the order
+	of the stylesheets.
+*/
+.crm-ai-settings-slider__row .crm-ai-settings-slider__row-description,
+.crm-ai-settings-slider__row .crm-ai-settings-slider__row-fields {
+	margin-inline-end: calc(var(--ui-space-inline-8xl) + var(--ui-space-inline-xs));
+}
+
+.crm-ai-settings-slider__row .crm-ai-settings-slider__row-description {
+	color: var(--ui-color-design-outline-content);
+}
+
+.crm-ai-settings-slider__row-fields {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	padding-top: var(--ui-space-stack-2xs);
+}
+
+/*
+	The channel field is a button over a picture of the DS input: the pointer goes through the input to the button, so a
+	click on any part of the field lands on it.
+*/
+.crm-ai-settings-slider__channel {
 	cursor: pointer;
 }
 
-.crm-ai-settings-slider__scenario-card-action:hover {
-	text-decoration: var(--ui-text-decoration-line-underline);
-}
-
-.crm-ai-settings-slider__scenario-card-channels {
-	display: flex;
-	flex-direction: column;
-	padding-bottom: 8px;
-}
-
-.crm-ai-settings-slider__channel-mode {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 11px;
-	padding-top: 11px;
-}
-
-.crm-ai-settings-slider__channel-mode-title {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	flex-shrink: 0;
-	width: 137px;
-	min-height: 34px;
-	letter-spacing: -0.05px;
-	font-size: var(--ui-font-size-md);
-	font-weight: var(--ui-font-weight-regular);
-	line-height: var(--ui-font-line-height-md);
-	color: var(--ui-color-palette-gray-90);
-}
-
-.crm-ai-settings-slider__channel-mode-icon {
-	flex-shrink: 0;
-	width: 20px;
-	height: 20px;
-	color: var(--ui-color-palette-gray-90);
-}
-
-.crm-ai-settings-slider__mode-button {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	flex: 1 1 220px;
-	min-width: 0;
-	max-width: 320px;
-	height: 34px;
-	padding: 0 0 0 12px;
-	letter-spacing: -0.05px;
-	text-align: left;
-	cursor: pointer;
-	transition: border-color 0.15s ease;
-	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) var(--ui-color-palette-gray-10);
-	border-radius: var(--ui-border-radius-sm);
-	background: var(--ui-color-palette-white-base);
-	color: var(--ui-color-palette-gray-90);
-	font-size: var(--ui-font-size-md);
-	line-height: var(--ui-font-line-height-md);
-}
-
-.crm-ai-settings-slider__mode-button:hover {
-	border-color: var(--ui-color-base-5);
-}
-
-.crm-ai-settings-slider__mode-button.--open {
-	border-color: var(--crm-ai-settings-slider-accent);
-}
-
-.crm-ai-settings-slider__mode-button:disabled {
-	background: var(--ui-color-bg-content-secondary);
+.crm-ai-settings-slider__channel[aria-disabled="true"] {
 	cursor: default;
-	color: var(--ui-color-palette-gray-50);
 }
 
-.crm-ai-settings-slider__mode-button-label {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.crm-ai-settings-slider__mode-button-right {
-	display: inline-flex;
-	align-items: center;
-	flex-shrink: 0;
-	gap: 10px;
-	height: 100%;
-	padding-right: 10px;
-}
-
-.crm-ai-settings-slider__mode-button-divider {
-	width: 1px;
-	height: 20px;
-	background: var(--ui-color-palette-gray-10);
-}
-
-.crm-ai-settings-slider__mode-button-chevron {
-	width: 7px;
-	height: 7px;
-	transform: rotate(45deg) translate(-1px, -1px);
-	transition: transform 0.15s ease;
-	border-right: var(--ui-border-width-thick) var(--ui-text-decoration-style-solid) var(--ui-color-palette-gray-90);;
-	border-bottom: var(--ui-border-width-thick) var(--ui-text-decoration-style-solid) var(--ui-color-palette-gray-90);;
-}
-
-.crm-ai-settings-slider__mode-button.--open .crm-ai-settings-slider__mode-button-chevron {
-	transform: rotate(-135deg) translate(-1px, -1px);
-}
-
-.crm-ai-settings-slider__channel-blocked {
-	width: 100%;
-	margin-top: 4px;
-	padding-left: 148px;
-}
-
-.crm-ai-settings-slider__footer.ui-button-panel-wrapper {
-	width: 100%;
-	background: var(--crm-ai-settings-slider-bg);
-	opacity: var(--ui-opacity-full);
-	margin-top: 24px;
-}
-
-.crm-ai-settings-slider__footer.ui-button-panel-wrapper.ui-button-panel-wrapper-hide {
-	opacity: 0;
+.crm-ai-settings-slider__channel .ui-system-input {
 	pointer-events: none;
 }
 
-.crm-ai-settings-slider__footer .ui-button-panel {
-	gap: var(--ui-size-xs2);
+/* The focus ring of the DS on the frame of the field, for the keyboard only: the button itself draws none. */
+.crm-ai-settings-slider__channel:focus-visible {
+	outline: none;
+}
+
+.crm-ai-settings-slider__channel:focus-visible .ui-system-input-container {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/*
+	The caption under a call field the transcription locks: the colour and the gap of the DS input label above the
+	field (ui/system/input/src/input.css, --label-color and --label-margin), TextXs for its 13px. The selector is more
+	specific than .ui-text, whose colour and margin reset would otherwise win by the order of the stylesheets.
+*/
+.crm-ai-settings-slider__channel .crm-ai-settings-slider__channel-caption {
+	margin-top: var(--ui-space-stack-2xs2);
+	color: var(--ui-color-base-3);
+}
+
+/*
+	The yellow block: the warning tone of the hub banner (crm.settings-hub banner.css), centred on its line as in the
+	prototype, with a button at the right edge.
+*/
+.crm-ai-settings-slider__warning {
 	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inset-xs);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-sm2);
+	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) var(--ui-color-accent-soft-orange-1);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-accent-soft-orange-3);
+}
+
+/* An icon-set glyph is painted by its own variables, `color` does not reach it. */
+.crm-ai-settings-slider__warning-icon {
+	--ui-icon-set__icon-size: var(--ui-size-md2);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-warning);
+
+	flex-shrink: 0;
+}
+
+.crm-ai-settings-slider__warning-text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.crm-ai-settings-slider__warning-action {
+	flex-shrink: 0;
+}
+
+/*
+	The slider is self-contained (contentCallback, no iframe), and its .side-panel-container keeps an inline transform
+	after the opening animation. That makes the container the containing block of fixed descendants: the panel spans
+	the slider window, not the browser viewport, and the scrolling content container neither moves nor clips it.
+*/
+.crm-ai-settings-slider__save-panel {
+	position: fixed;
+	inset-inline: 0;
+	bottom: 0;
+	z-index: 1; /* not in DS: crm.settings-hub hub-shell.css:55 */
+	display: flex;
+	align-items: center;
 	justify-content: center;
-	padding: 13px 0;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	border-top: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) var(--ui-color-divider-default);
+	background: var(--ui-color-bg-content-primary);
 }
 
 @keyframes crm-ai-settings-slider-loader {
 	0% {
+		/* not in DS: the pre-existing loader animation of this slider, the DS has no duration or motion tokens */
 		transform: translateX(-120%);
 	}
 
 	100% {
+		/* not in DS: the pre-existing loader animation of this slider, the DS has no duration or motion tokens */
 		transform: translateX(260%);
 	}
 }
 
 @media (max-width: 720px) {
 	.crm-ai-settings-slider {
-		padding: 20px 18px 0;
+		padding: var(--ui-space-stack-lg) var(--ui-space-inline-md2) 0;
 	}
 
 	.crm-ai-settings-slider__header {
@@ -379,30 +402,27 @@
 		align-items: stretch;
 	}
 
-	.crm-ai-settings-slider__language {
-		align-self: flex-start;
-	}
-
-	.crm-ai-settings-slider__title {
-		font-size: var(--ui-font-size-4xl);
-	}
-
-	.crm-ai-settings-slider__channel-mode-title {
-		width: auto;
-		min-height: 0;
-	}
-
-	.crm-ai-settings-slider__mode-button {
-		flex-basis: 100%;
-		max-width: none;
-	}
-
-	.crm-ai-settings-slider__channel-blocked {
+	.crm-ai-settings-slider__header-actions {
 		padding-left: 0;
 	}
 
-	.crm-ai-settings-slider__footer {
-		flex-direction: column-reverse;
-		align-items: stretch;
+	.crm-ai-settings-slider__card-head {
+		flex-wrap: wrap;
+	}
+
+	/*
+		The yellow block (the subscription banner and the reason of a row) puts its button on a line of its own under
+		the text: the button keeps its size and the left edge of the text, the icon keeps to the top of the text.
+	*/
+	.crm-ai-settings-slider__warning {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: start;
+		gap: var(--ui-space-stack-xs) var(--ui-space-inset-xs);
+	}
+
+	.crm-ai-settings-slider__warning-action {
+		grid-column: 2;
+		justify-self: start;
 	}
 }

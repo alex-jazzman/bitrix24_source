@@ -153,6 +153,7 @@ type Options = {
 	design: ?string;
 	fields: Array<Field.Options>;
 	agreements: Array<Field.AgreementField.Options>;
+	legalDocuments: ?Object;
 	properties: Object;
 	date: ?DateOptions;
 	currency: ?Currency;

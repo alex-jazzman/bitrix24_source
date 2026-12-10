@@ -197,6 +197,7 @@ jn.define('layout/ui/editable-text-block', (require, exports, module) => {
 						title,
 						value,
 						readOnly: strategy.readOnly,
+						offline: strategy.offline,
 						parentWidget,
 						allowFiles: nativeTextEditorParams.allowFiles ?? bbCodeEditorParams.allowFiles,
 						closeOnSave: nativeTextEditorParams.closeOnSave ?? bbCodeEditorParams.closeOnSave,
@@ -231,6 +232,9 @@ jn.define('layout/ui/editable-text-block', (require, exports, module) => {
 					title,
 					value,
 					textInput: {
+						style: {
+							...editorProps.textAreaStyle,
+						},
 						...bbCodeEditorParams.textInput,
 						placeholder,
 					},

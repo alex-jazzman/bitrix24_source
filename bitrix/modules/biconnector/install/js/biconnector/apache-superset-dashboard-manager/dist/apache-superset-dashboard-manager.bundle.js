@@ -1,8 +1,48 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_core_events, sidepanel, biconnector_dashboardExportMaster, biconnector_errorMessage, ui_notification, biconnector_dashboardRelatedItemsList, biconnector_dashboardGroup, ui_buttons, ui_system_dialog) {
+(function (exports, main_core, main_core_events, sidepanel, biconnector_dashboardExportMaster, biconnector_errorMessage, ui_notification, biconnector_dashboardRelatedItemsList, biconnector_dashboardGroup, ui_buttons, ui_system_dialog, ui_a11y, biconnector_dialogA11y) {
 	'use strict';
 
+	const MENU_LINK_SELECTOR = '.main-buttons-item-link';
+	const MENU_MORE_LINK_SELECTOR = '.main-buttons-item-more > .main-buttons-item-link';
+	const GENERAL_SETTINGS_HANDLER = 'openSettingsSlider()';
+	const isShown = node => {
+		return main_core.Type.isDomNode(node) && node.isConnected && node.getClientRects().length > 0;
+	};
+
+	/**
+	 * The item of the top menu whose submenu is open: «Settings» of the panel, or «More» when «Settings» sits in it.
+	 * «More» may close its popup before the item runs, so the item of the menu that holds the general settings
+	 * stands for the opener then.
+	 */
+	function findShownMenuOpener() {
+		const expanded = [...document.querySelectorAll(`${MENU_LINK_SELECTOR}[aria-expanded="true"]`)].find(node => isShown(node));
+		if (expanded) {
+			return expanded;
+		}
+		return document.querySelector(`.main-buttons-item[data-item*="${GENERAL_SETTINGS_HANDLER}"] > ${MENU_LINK_SELECTOR}`);
+	}
+
+	/**
+	 * A focus the page still holds stays; a lost one goes to the item, or to «More» of the same menu once the item
+	 * has moved into it. A focus left in the closed slider or in a menu counts as lost. The mouse keeps the page as is.
+	 */
+	function restoreFocusToMenuOpener(opener, closedNode = null) {
+		// A screen reader in its browse mode leaves the input unknown: only the mouse keeps the page as is.
+		if (ui_a11y.FocusMonitor.Instance.getLastInputModality() === 'pointer') {
+			return;
+		}
+		const active = document.activeElement;
+		const isInClosed = main_core.Type.isDomNode(closedNode) && closedNode.contains(active);
+		// The slider gives the focus back to the item of the submenu, and the menu closes right after.
+		const isInMenu = Boolean(active?.closest?.('.popup-window'));
+		if (active && active !== document.body && active.isConnected && !isInClosed && !isInMenu) {
+			return;
+		}
+		const more = opener.closest('.main-buttons')?.querySelector(MENU_MORE_LINK_SELECTOR) ?? null;
+		const target = [opener, more].find(node => isShown(node));
+		target?.focus();
+	}
 	class DashboardManager {
 		static DASHBOARD_STATUS_LOAD = 'L';
 		static DASHBOARD_STATUS_READY = 'R';
@@ -90,40 +130,41 @@ this.BX = this.BX || {};
 					});
 				}
 			});
+			const cancelBtn = this.#createCopyCancelButton(() => popup.hide());
 			const popup = new ui_system_dialog.Dialog({
 				content: confirmContent,
 				overlay: true,
 				width: 400,
 				hasOverlay: true,
 				title: main_core.Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_LOGIN_POPUP_TITLE'),
-				centerButtons: [continueBtn, new ui_buttons.Button({
-					text: main_core.Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_LOGIN_POPUP_CANCEL_BTN'),
-					size: ui_buttons.ButtonSize.LARGE,
-					style: ui_buttons.AirButtonStyle.PLAIN,
-					useAirDesign: true,
-					onclick: () => {
-						popup.hide();
-					}
-				})],
+				centerButtons: [continueBtn, cancelBtn],
 				events: {
 					onHide: () => {
 						onCloseProcessing('popup_copy');
 					}
 				}
 			});
+
+			// The copy is not undone in one step either, so the window opens on the way out.
+			biconnector_dialogA11y.DialogA11y.bind(popup, confirmContent, {
+				initialFocus: () => cancelBtn.getContainer(),
+				restoreTarget: dashboardInfo.restoreTarget,
+				narrow: true
+			});
 			popup.show();
+		}
+		#createCopyCancelButton(onClick) {
+			return new ui_buttons.Button({
+				text: main_core.Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_LOGIN_POPUP_CANCEL_BTN'),
+				size: ui_buttons.ButtonSize.LARGE,
+				style: ui_buttons.AirButtonStyle.PLAIN,
+				useAirDesign: true,
+				onclick: onClick
+			});
 		}
 		processLoginDashboard(dashboardInfo, onCloseProcessing = () => {}, onCompleteProcessing = () => {}, onFailProcessing = () => {}) {
 			const popupType = 'popup_login';
-			this.getEditUrl(dashboardInfo).then(response => {
-				onCompleteProcessing(popupType);
-				if (response) {
-					window.open(response, '_blank').focus();
-				}
-			}).catch(() => {
-				onFailProcessing(popupType);
-				window.open(dashboardInfo.editLink, '_blank').focus();
-			}).finally(() => {
+			this.openDashboardInConstructor(dashboardInfo).then(() => onCompleteProcessing(popupType), () => onFailProcessing(popupType)).finally(() => {
 				onCloseProcessing();
 			});
 		}
@@ -189,10 +230,12 @@ this.BX = this.BX || {};
 				}
 			});
 		}
-		exportDashboard(dashboardId, openedFrom) {
+		exportDashboard(dashboardId, openedFrom, options = {}) {
 			const exportMaster = new biconnector_dashboardExportMaster.DashboardExportMaster({
 				dashboardId,
-				openedFrom
+				openedFrom,
+				opener: options?.opener ?? null,
+				restoreTarget: options?.restoreTarget ?? null
 			});
 
 			/** @see BX.BIConnector.DashboardExportMaster.showPopup() */
@@ -208,22 +251,26 @@ this.BX = this.BX || {};
 		showDeleteDashboardDialog(options) {
 			const dashboardId = options?.dashboardId;
 			const dashboardType = options?.dashboardType ?? '';
+			const opener = options?.opener ?? null;
+			const restoreTarget = options?.restoreTarget ?? null;
 			if (dashboardType !== 'MARKET') {
-				return this.showDeleteConfirmationPopup(dashboardId, dashboardType);
+				return this.showDeleteConfirmationPopup(dashboardId, dashboardType, opener, restoreTarget);
 			}
 			let isPopupClosedByUser = false;
 			let isPopupClosingBySystem = false;
-			const loadingPopup = new ui_system_dialog.Dialog({
-				content: main_core.Tag.render`
-				<div class="dashboard-delete-loading-popup">
-					<div class="dashboard-delete-loading-popup-spinner-wrapper">
-						<div class="dashboard-delete-loading-popup-spinner"></div>
-					</div>
-					<div class="dashboard-delete-loading-popup-text">
-						${main_core.Text.encode(main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_LOAD'))}
-					</div>
+			const waitingText = main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_LOAD');
+			const loadingContent = main_core.Tag.render`
+			<div class="dashboard-delete-loading-popup">
+				<div class="dashboard-delete-loading-popup-spinner-wrapper">
+					<div class="dashboard-delete-loading-popup-spinner"></div>
 				</div>
-			`,
+				<div class="dashboard-delete-loading-popup-text">
+					${main_core.Text.encode(waitingText)}
+				</div>
+			</div>
+		`;
+			const loadingPopup = new ui_system_dialog.Dialog({
+				content: loadingContent,
 				width: 400,
 				height: 176,
 				title: ' ',
@@ -241,6 +288,16 @@ this.BX = this.BX || {};
 					}
 				}
 			});
+			const loadingA11yOptions = {
+				label: waitingText,
+				announce: waitingText,
+				narrow: true,
+				restoreTarget
+			};
+			if (opener) {
+				loadingA11yOptions.opener = opener;
+			}
+			const loadingA11y = biconnector_dialogA11y.DialogA11y.bind(loadingPopup, loadingContent, loadingA11yOptions);
 			const hideLoadingPopup = () => {
 				isPopupClosingBySystem = true;
 				loadingPopup.hide();
@@ -252,11 +309,15 @@ this.BX = this.BX || {};
 						status: 'cancelled'
 					};
 				}
+
+				// The waiting is closed for the next window: the focus goes there, the opener is passed along.
+				const nextOpener = loadingA11y.getOpener();
+				loadingA11y.skipRestore();
 				hideLoadingPopup();
 				if (result.data && result.data.length > 0) {
-					return this.showRelatedEntitiesToDelete(result.data);
+					return this.showRelatedEntitiesToDelete(result.data, nextOpener, restoreTarget);
 				}
-				return this.showDeleteConfirmationPopup(dashboardId, dashboardType);
+				return this.showDeleteConfirmationPopup(dashboardId, dashboardType, nextOpener, restoreTarget);
 			}).catch(response => {
 				if (isPopupClosedByUser) {
 					return {
@@ -268,7 +329,7 @@ this.BX = this.BX || {};
 				return Promise.reject(response);
 			});
 		}
-		showDeleteConfirmationPopup(dashboardId, dashboardType) {
+		showDeleteConfirmationPopup(dashboardId, dashboardType, opener = null, restoreTarget = null) {
 			const message = dashboardType === 'CUSTOM' ? main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_MESSAGE_CUSTOM') : main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_MESSAGE_MARKET');
 			return new Promise((resolve, reject) => {
 				let isResolved = false;
@@ -287,6 +348,19 @@ this.BX = this.BX || {};
 					isResolved = true;
 					reject(response);
 				};
+				const focusSource = opener ?? (document.activeElement === document.body ? null : document.activeElement);
+
+				// The deletion cannot be undone, so the dialog opens with the focus on the safe answer.
+				const cancelButton = new ui_buttons.Button({
+					text: main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_CAPTION_NO'),
+					size: ui_buttons.ButtonSize.LARGE,
+					useAirDesign: true,
+					style: ui_buttons.AirButtonStyle.FILLED,
+					dataset: {
+						autofocus: ''
+					},
+					onclick: () => deletePopup.hide()
+				});
 				const deletePopup = new ui_system_dialog.Dialog({
 					title: main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_TITLE'),
 					content: message,
@@ -295,13 +369,7 @@ this.BX = this.BX || {};
 					hasOverlay: true,
 					closeByEsc: true,
 					disableScrolling: true,
-					centerButtons: [new ui_buttons.Button({
-						text: main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_CAPTION_NO'),
-						size: ui_buttons.ButtonSize.LARGE,
-						useAirDesign: true,
-						style: ui_buttons.AirButtonStyle.FILLED,
-						onclick: () => deletePopup.hide()
-					}), new ui_buttons.Button({
+					centerButtons: [cancelButton, new ui_buttons.Button({
 						text: main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_CAPTION_YES'),
 						useAirDesign: true,
 						size: ui_buttons.ButtonSize.LARGE,
@@ -332,10 +400,18 @@ this.BX = this.BX || {};
 						}
 					}
 				});
+
+				// The message is a text, not a node: any node inside the window binds it.
+				biconnector_dialogA11y.DialogA11y.bind(deletePopup, cancelButton.getContainer(), {
+					opener: focusSource,
+					initialFocus: () => cancelButton.getContainer(),
+					restoreTarget,
+					narrow: true
+				});
 				deletePopup.show();
 			});
 		}
-		showRelatedEntitiesToDelete(entities) {
+		showRelatedEntitiesToDelete(entities, opener = null, restoreTarget = null) {
 			const list = new biconnector_dashboardRelatedItemsList.DashboardRelatedEntitiesList(entities, {
 				onOpen: (url, onDone) => {
 					this.openRelatedEntity(url, onDone);
@@ -343,32 +419,34 @@ this.BX = this.BX || {};
 			});
 			return new Promise(resolve => {
 				let isResolved = false;
-				const popup = new ui_system_dialog.Dialog({
-					content: main_core.Tag.render`
-					<div class="market-dashboard-delete-popup">
-						<div class="market-dashboard-delete-popup-text">
-							${main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_RELATED_OBJECTS_TEXT', {
-					'[link]': '<a class="biconnector-grid-scope-hint-more" onclick="top.BX.Helper.show(`redirect=detail&code=26703788`)">',
-					'[/link]': '</a>'
-				})}
-						</div>
-						${list.render()}
+				const content = main_core.Tag.render`
+				<div class="market-dashboard-delete-popup">
+					<div class="market-dashboard-delete-popup-text">
+						${main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_RELATED_OBJECTS_TEXT', {
+				'[link]': '<a class="biconnector-grid-scope-hint-more"' + ' onclick="top.BX.Helper.show(`redirect=detail&code=26703788`)">',
+				'[/link]': '</a>'
+			})}
 					</div>
-				`,
+					${list.render()}
+				</div>
+			`;
+				const okButton = new ui_buttons.Button({
+					text: main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_RELATED_OBJECTS_OK_BTN'),
+					onclick: () => {
+						popup.hide();
+					},
+					useAirDesign: true,
+					size: ui_buttons.ButtonSize.LARGE,
+					style: ui_buttons.AirButtonStyle.FILLED
+				});
+				const popup = new ui_system_dialog.Dialog({
+					content,
 					width: 540,
 					closeByEsc: true,
 					hasOverlay: true,
 					disableScrolling: true,
 					title: main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_RELATED_OBJECTS_TITLE'),
-					centerButtons: [new ui_buttons.Button({
-						text: main_core.Loc.getMessage('SUPERSET_DASHBOARD_DELETE_RELATED_OBJECTS_OK_BTN'),
-						onclick: () => {
-							popup.hide();
-						},
-						useAirDesign: true,
-						size: ui_buttons.ButtonSize.LARGE,
-						style: ui_buttons.AirButtonStyle.FILLED
-					})],
+					centerButtons: [okButton],
 					events: {
 						onHide: () => {
 							if (!isResolved) {
@@ -380,25 +458,23 @@ this.BX = this.BX || {};
 						}
 					}
 				});
+				const a11yOptions = {
+					initialFocus: () => okButton.getContainer(),
+					restoreTarget,
+					narrow: true
+				};
+				if (opener) {
+					a11yOptions.opener = opener;
+				}
+				biconnector_dialogA11y.DialogA11y.bind(popup, content, a11yOptions);
 				popup.show();
 			});
 		}
 		openRelatedEntity(url, onDone = null) {
-			const tab = window.open('about:blank', '_blank');
-			const openUrl = targetUrl => {
-				if (tab) {
-					tab.location.href = targetUrl;
-				} else {
-					window.open(targetUrl, '_blank');
-				}
+			this.#openUrlInNewTab(() => this.getSupersetEntityLoginUrl(url).then(result => result.data), main_core.Loc.getMessage('SUPERSET_DASHBOARD_CONSTRUCTOR_OPEN_ERROR')).catch(() => {}).finally(() => {
 				if (onDone) {
 					onDone();
 				}
-			};
-			this.getSupersetEntityLoginUrl(url).then(result => {
-				openUrl(result.data);
-			}).catch(() => {
-				openUrl(url);
 			});
 		}
 		notifyDeleteError(response) {
@@ -452,7 +528,7 @@ this.BX = this.BX || {};
 			}).then(response => {
 				const dashboardIds = response?.data?.restartedDashboardIds;
 				if (!dashboardIds) {
-					return;
+					return response;
 				}
 				const dashboardList = [];
 				for (const restartedDashboardId of dashboardIds) {
@@ -464,6 +540,7 @@ this.BX = this.BX || {};
 				main_core_events.EventEmitter.emit(window, 'BIConnector.Superset.DashboardManager:onDashboardBatchStatusUpdate', {
 					dashboardList
 				});
+				return response;
 			});
 		}
 		setDashboardTags(dashboardId, tags) {
@@ -496,10 +573,22 @@ this.BX = this.BX || {};
 					sliderLink.setQueryParam('DASHBOARD_ID', main_core.Text.toNumber(dashboardId));
 				}
 			}
+
+			// The general settings open from the submenu of «Settings» of the panel, which is gone once the slider closes.
+			const returnTarget = isDashboardSettings ? null : findShownMenuOpener();
 			BX.SidePanel.Instance.open(sliderLink.toString(), {
 				width: dashboardId === null ? 600 : 790,
 				allowChangeHistory: false,
-				cacheable: false
+				cacheable: false,
+				...(returnTarget ? {
+					events: {
+						onCloseComplete: event => {
+							// The closed slider still holds the focus until it is destroyed right after this event.
+							const closedNode = event?.getSlider?.()?.getOverlay?.() ?? null;
+							setTimeout(() => restoreFocusToMenuOpener(returnTarget, closedNode));
+						}
+					}
+				} : {})
 			});
 		}
 		static openDatasetListSlider() {
@@ -545,6 +634,8 @@ this.BX = this.BX || {};
 					const data = response.data;
 					if (data) {
 						resolve(data);
+					} else {
+						reject(response);
 					}
 				}).catch(e => {
 					reject(e);
@@ -610,4 +701,4 @@ this.BX = this.BX || {};
 
 	exports.DashboardManager = DashboardManager;
 
-})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Event, BX, BX.BIConnector, BX.BIConnector, BX.UI.Notification, BX.BIConnector, BX.BIConnector, BX.UI, BX.UI.System);
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Event, BX, BX.BIConnector, BX.BIConnector, BX.UI.Notification, BX.BIConnector, BX.BIConnector, BX.UI, BX.UI.System, BX.UI.Accessibility, BX.BIConnector);

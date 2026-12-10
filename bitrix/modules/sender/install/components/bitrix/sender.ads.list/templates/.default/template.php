@@ -169,7 +169,7 @@ foreach ($arResult['ROWS'] as $index => $data)
 				<span class="sender-letter-list-icon-speedo" title="<?=Loc::getMessage('SENDER_LETTER_LIST_SPEED_TITLE')?>"></span>
 			<?endif;?>
 			<?if ($data['STATE']['isError']):?>
-				<span data-hint="<?=$data['ERROR_MESSAGE']?>" class="ui-hint"></span>
+				<span data-hint="<?=htmlspecialcharsbx($data['ERROR_MESSAGE'])?>" class="ui-hint"></span>
 			<?endif?>
 		</div>
 		<div class="sender-letter-list-desc-normal-grey">

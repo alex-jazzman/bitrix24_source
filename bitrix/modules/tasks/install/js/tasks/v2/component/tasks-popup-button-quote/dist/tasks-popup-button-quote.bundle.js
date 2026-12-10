@@ -150,7 +150,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			actionDefaultMessage() {
 				return {
 					type: TYPES_DEFAULT_QUOTE_ACTIONS.MESSAGE,
-					icon: ui_iconSet_api_vue.Outline.QUOTE
+					icon: ui_iconSet_api_vue.Outline.QUOTE,
+					label: main_core.Loc.getMessage('TASKS_V2_POPUP_BUTTON_QUOTE_MESSAGE')
 				};
 			},
 			actionsDefault() {
@@ -320,6 +321,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				>
 					<button
 						class="tasks-popup-button-quote__action"
+						:title="action.label"
+						:aria-label="action.label"
+						:data-testid="action.testId"
 						@click="handleClickButton(action)"
 					>
 						<div class="tasks-popup-button-quote__action-bg"></div>

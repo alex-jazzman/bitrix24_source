@@ -3,12 +3,12 @@ this.BX = this.BX || {};
 (function (exports, main_core, main_core_events, landing_env, landing_loc, landing_ui_a11y, landing_ui_panel_content, landing_ui_panel_saveblock, landing_ui_panel_floatingnodepanel, landing_sliderhacks, landing_pageobject, landing_backend) {
 	'use strict';
 
-	function _classPrivateMethodInitSpec(e, a) { _checkPrivateRedeclaration(e, a), a.add(e); }
-	function _classPrivateFieldInitSpec(e, t, a) { _checkPrivateRedeclaration(e, t), t.set(e, a); }
-	function _checkPrivateRedeclaration(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
-	function _classPrivateFieldGet(s, a) { return s.get(_assertClassBrand(s, a)); }
-	function _classPrivateFieldSet(s, a, r) { return s.set(_assertClassBrand(s, a), r), r; }
-	function _assertClassBrand(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
+	function _classPrivateMethodInitSpec$1(e, a) { _checkPrivateRedeclaration$1(e, a), a.add(e); }
+	function _classPrivateFieldInitSpec$1(e, t, a) { _checkPrivateRedeclaration$1(e, t), t.set(e, a); }
+	function _checkPrivateRedeclaration$1(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _classPrivateFieldGet$1(s, a) { return s.get(_assertClassBrand$1(s, a)); }
+	function _classPrivateFieldSet$1(s, a, r) { return s.set(_assertClassBrand$1(s, a), r), r; }
+	function _assertClassBrand$1(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
 	var _postMessages = /*#__PURE__*/new WeakMap();
 	var _currentMobileTop = /*#__PURE__*/new WeakMap();
 	var _mouseEntered = /*#__PURE__*/new WeakMap();
@@ -22,8 +22,8 @@ this.BX = this.BX || {};
 			/**
 			 * Registers all required listeners.
 			 */
-			_classPrivateMethodInitSpec(this, _ExternalControls_brand);
-			_classPrivateFieldInitSpec(this, _postMessages, {
+			_classPrivateMethodInitSpec$1(this, _ExternalControls_brand);
+			_classPrivateFieldInitSpec$1(this, _postMessages, {
 				mode: 'mode',
 				register: 'register',
 				changeState: 'changestate',
@@ -33,13 +33,13 @@ this.BX = this.BX || {};
 				hideAll: 'hideall',
 				backendAction: 'backendaction'
 			});
-			_classPrivateFieldInitSpec(this, _currentMobileTop, -1);
-			_classPrivateFieldInitSpec(this, _mouseEntered, false);
-			_classPrivateFieldInitSpec(this, _disableControls, false);
-			_classPrivateFieldInitSpec(this, _currentMousePosition, 0);
-			_classPrivateFieldInitSpec(this, _blocksMobileTops, []);
+			_classPrivateFieldInitSpec$1(this, _currentMobileTop, -1);
+			_classPrivateFieldInitSpec$1(this, _mouseEntered, false);
+			_classPrivateFieldInitSpec$1(this, _disableControls, false);
+			_classPrivateFieldInitSpec$1(this, _currentMousePosition, 0);
+			_classPrivateFieldInitSpec$1(this, _blocksMobileTops, []);
 			if (Main.isExternalControlsEnabled() && landing_env.Env.getInstance().isBlockControlsEnabled()) {
-				_assertClassBrand(_ExternalControls_brand, this, _registerListeners).call(this);
+				_assertClassBrand$1(_ExternalControls_brand, this, _registerListeners).call(this);
 			}
 		}
 		return babelHelpers.createClass(ExternalControls, [{
@@ -49,8 +49,8 @@ this.BX = this.BX || {};
 			 * Invokes when backend action occurred.
 			 */
 			function onBackendAction(action, data) {
-				_classPrivateFieldSet(_disableControls, this, false);
-				this.postExternalCommand(_classPrivateFieldGet(_postMessages, this).backendAction, {
+				_classPrivateFieldSet$1(_disableControls, this, false);
+				this.postExternalCommand(_classPrivateFieldGet$1(_postMessages, this).backendAction, {
 					action,
 					data
 				});
@@ -82,23 +82,23 @@ this.BX = this.BX || {};
 		}, {
 			key: "recalculateTops",
 			value: function recalculateTops(resetMobileTop) {
-				_classPrivateFieldSet(_blocksMobileTops, this, []);
+				_classPrivateFieldSet$1(_blocksMobileTops, this, []);
 				if (resetMobileTop) {
-					_classPrivateFieldSet(_currentMobileTop, this, -1);
+					_classPrivateFieldSet$1(_currentMobileTop, this, -1);
 				}
 				[...document.body.querySelectorAll('.block-wrapper')].map(block => {
 					const blockRect = block.getBoundingClientRect();
 					if (blockRect.height > 1)
 						// hidden on mobile blocks
 						{
-							_classPrivateFieldGet(_blocksMobileTops, this).push({
+							_classPrivateFieldGet$1(_blocksMobileTops, this).push({
 								blockId: parseInt(block.getAttribute('data-id')),
 								top: blockRect.top,
 								height: blockRect.height
 							});
 						}
 				});
-				this.onMobileMouseMove(_classPrivateFieldGet(_currentMousePosition, this));
+				this.onMobileMouseMove(_classPrivateFieldGet$1(_currentMousePosition, this));
 			}
 
 			/**
@@ -122,22 +122,22 @@ this.BX = this.BX || {};
 		}, {
 			key: "onMobileMouseMove",
 			value: function onMobileMouseMove(top) {
-				if (_classPrivateFieldGet(_disableControls, this) || !this.isControlsExternal()) {
+				if (_classPrivateFieldGet$1(_disableControls, this) || !this.isControlsExternal()) {
 					return;
 				}
 				if (top <= 0) {
-					_classPrivateFieldSet(_currentMobileTop, this, -1);
+					_classPrivateFieldSet$1(_currentMobileTop, this, -1);
 					return;
 				}
-				_classPrivateFieldSet(_currentMousePosition, this, top);
-				for (let i = 0, c = _classPrivateFieldGet(_blocksMobileTops, this).length; i < c; i++) {
-					if (top >= _classPrivateFieldGet(_blocksMobileTops, this)[i]['top'] && (!_classPrivateFieldGet(_blocksMobileTops, this)[i + 1] || top < _classPrivateFieldGet(_blocksMobileTops, this)[i + 1]['top'])) {
-						if (_classPrivateFieldGet(_blocksMobileTops, this)[i]['top'] !== _classPrivateFieldGet(_currentMobileTop, this)) {
-							_classPrivateFieldSet(_currentMobileTop, this, _classPrivateFieldGet(_blocksMobileTops, this)[i]['top']);
-							this.postExternalCommand(_classPrivateFieldGet(_postMessages, this).showControls, {
-								blockId: _classPrivateFieldGet(_blocksMobileTops, this)[i]['blockId'],
-								top: _classPrivateFieldGet(_blocksMobileTops, this)[i]['top'],
-								height: _classPrivateFieldGet(_blocksMobileTops, this)[i]['height']
+				_classPrivateFieldSet$1(_currentMousePosition, this, top);
+				for (let i = 0, c = _classPrivateFieldGet$1(_blocksMobileTops, this).length; i < c; i++) {
+					if (top >= _classPrivateFieldGet$1(_blocksMobileTops, this)[i]['top'] && (!_classPrivateFieldGet$1(_blocksMobileTops, this)[i + 1] || top < _classPrivateFieldGet$1(_blocksMobileTops, this)[i + 1]['top'])) {
+						if (_classPrivateFieldGet$1(_blocksMobileTops, this)[i]['top'] !== _classPrivateFieldGet$1(_currentMobileTop, this)) {
+							_classPrivateFieldSet$1(_currentMobileTop, this, _classPrivateFieldGet$1(_blocksMobileTops, this)[i]['top']);
+							this.postExternalCommand(_classPrivateFieldGet$1(_postMessages, this).showControls, {
+								blockId: _classPrivateFieldGet$1(_blocksMobileTops, this)[i]['blockId'],
+								top: _classPrivateFieldGet$1(_blocksMobileTops, this)[i]['top'],
+								height: _classPrivateFieldGet$1(_blocksMobileTops, this)[i]['height']
 							});
 						}
 						break;
@@ -177,7 +177,7 @@ this.BX = this.BX || {};
 				}
 				const successCallback = () => {
 					setTimeout(() => {
-						_classPrivateFieldSet(_currentMousePosition, this, 0);
+						_classPrivateFieldSet$1(_currentMousePosition, this, 0);
 						this.recalculateTops();
 					}, 300);
 				};
@@ -233,7 +233,7 @@ this.BX = this.BX || {};
 						{
 							Main.getInstance().onPasteBlock.bind(Main.getInstance(), block, blockId => {
 								setTimeout(() => {
-									_assertClassBrand(_ExternalControls_brand, this, _registerNewBlock).call(this, blockId);
+									_assertClassBrand$1(_ExternalControls_brand, this, _registerNewBlock).call(this, blockId);
 								}, 300);
 							})();
 							break;
@@ -259,7 +259,7 @@ this.BX = this.BX || {};
 	}();
 	function _registerListeners() {
 		setTimeout(() => {
-			_assertClassBrand(_ExternalControls_brand, this, _registerBlocks).call(this);
+			_assertClassBrand$1(_ExternalControls_brand, this, _registerBlocks).call(this);
 		}, 0);
 
 		// listening commands from outer frame
@@ -271,16 +271,16 @@ this.BX = this.BX || {};
 
 		// catching the mouse and scrolling
 		document.addEventListener('mouseenter', event => {
-			_classPrivateFieldSet(_mouseEntered, this, true);
+			_classPrivateFieldSet$1(_mouseEntered, this, true);
 		});
 		document.addEventListener('mouseleave', event => {
-			_classPrivateFieldSet(_mouseEntered, this, false);
+			_classPrivateFieldSet$1(_mouseEntered, this, false);
 		});
 		document.addEventListener('mousemove', event => {
 			this.onMobileMouseMove(event.y);
 		});
 		document.addEventListener('scroll', () => {
-			if (_classPrivateFieldGet(_mouseEntered, this)) {
+			if (_classPrivateFieldGet$1(_mouseEntered, this)) {
 				this.recalculateTopsIfExternals();
 			}
 		});
@@ -288,7 +288,7 @@ this.BX = this.BX || {};
 		// checking when external commands become enabled
 		BX.addCustomEvent('BX.Landing.Main:changeControls', (type, topInPercent) => {
 			if (type === 'internal') {
-				this.postExternalCommand(_classPrivateFieldGet(_postMessages, this).hideAll, {});
+				this.postExternalCommand(_classPrivateFieldGet$1(_postMessages, this).hideAll, {});
 			} else {
 				// mode switching some time
 				setTimeout(() => {
@@ -299,13 +299,13 @@ this.BX = this.BX || {};
 
 		// checking inline editor — enabled or disabled
 		BX.addCustomEvent('BX.Landing.Editor:enable', () => {
-			_classPrivateFieldSet(_disableControls, this, true);
+			_classPrivateFieldSet$1(_disableControls, this, true);
 			if (this.isControlsExternal()) {
-				this.postExternalCommand(_classPrivateFieldGet(_postMessages, this).hideAll, {});
+				this.postExternalCommand(_classPrivateFieldGet$1(_postMessages, this).hideAll, {});
 			}
 		});
 		BX.addCustomEvent('BX.Landing.Editor:disable', () => {
-			_classPrivateFieldSet(_disableControls, this, false);
+			_classPrivateFieldSet$1(_disableControls, this, false);
 			this.recalculateTopsIfExternals(true);
 		});
 
@@ -313,11 +313,11 @@ this.BX = this.BX || {};
 		BX.addCustomEvent('BX.Landing.Block:onAfterAdd', event => {
 			setTimeout(() => {
 				const blockData = event.getData();
-				_assertClassBrand(_ExternalControls_brand, this, _registerNewBlock).call(this, blockData.id);
+				_assertClassBrand$1(_ExternalControls_brand, this, _registerNewBlock).call(this, blockData.id);
 			}, 500);
 		});
 		BX.addCustomEvent('BX.Landing.Block:changeState', (blockId, state) => {
-			this.postExternalCommand(_classPrivateFieldGet(_postMessages, this).changeState, {
+			this.postExternalCommand(_classPrivateFieldGet$1(_postMessages, this).changeState, {
 				blockId,
 				state
 			});
@@ -326,21 +326,21 @@ this.BX = this.BX || {};
 		// form's settings were opened and then closed
 		BX.addCustomEvent('BX.Landing.Block:onFormSettingsOpen', () => {
 			if (this.isControlsExternal()) {
-				this.postExternalCommand(_classPrivateFieldGet(_postMessages, this).hideAll, {});
+				this.postExternalCommand(_classPrivateFieldGet$1(_postMessages, this).hideAll, {});
 			}
-			_classPrivateFieldSet(_disableControls, this, true);
+			_classPrivateFieldSet$1(_disableControls, this, true);
 		});
 		BX.addCustomEvent('BX.Landing.Block:onFormSettingsClose', blockId => {
 			// after form completely closed
 			setTimeout(() => {
-				_classPrivateFieldSet(_disableControls, this, false);
+				_classPrivateFieldSet$1(_disableControls, this, false);
 				this.recalculateTopsIfExternals(true);
 			}, 400);
-			this.postExternalCommand(_classPrivateFieldGet(_postMessages, this).hideAll, {});
+			this.postExternalCommand(_classPrivateFieldGet$1(_postMessages, this).hideAll, {});
 		});
 		BX.addCustomEvent('BX.Landing.Block:onAfterFormSave', blockId => {
 			setTimeout(() => {
-				this.postExternalCommand(_classPrivateFieldGet(_postMessages, this).backendAction, {
+				this.postExternalCommand(_classPrivateFieldGet$1(_postMessages, this).backendAction, {
 					action: 'Landing\\Block::saveForm',
 					data: {
 						block: blockId
@@ -349,7 +349,7 @@ this.BX = this.BX || {};
 			}, 1000);
 		});
 		BX.addCustomEvent('BX.Landing.Block:onBlockEditClose', () => {
-			_classPrivateFieldSet(_disableControls, this, false);
+			_classPrivateFieldSet$1(_disableControls, this, false);
 			this.recalculateTopsIfExternals(true);
 		});
 		BX.addCustomEvent('BX.Landing.Block:onContentSave', this.recalculateTopsIfExternals.bind(this));
@@ -382,8 +382,8 @@ this.BX = this.BX || {};
 	function _registerBlocks() {
 		const blocksCollection = BX.Landing.PageObject.getBlocks();
 		const data = [];
-		[...blocksCollection].map(block => data.push(_assertClassBrand(_ExternalControls_brand, this, _createBlockObject).call(this, block)));
-		this.postExternalCommand(_classPrivateFieldGet(_postMessages, this).register, {
+		[...blocksCollection].map(block => data.push(_assertClassBrand$1(_ExternalControls_brand, this, _createBlockObject).call(this, block)));
+		this.postExternalCommand(_classPrivateFieldGet$1(_postMessages, this).register, {
 			blocks: data
 		});
 	}
@@ -395,14 +395,14 @@ this.BX = this.BX || {};
 	function _registerNewBlock(blockId) {
 		const block = BX.Landing.PageObject.getBlocks().get(blockId);
 		if (block) {
-			this.postExternalCommand(_classPrivateFieldGet(_postMessages, this).register, {
-				blocks: [_assertClassBrand(_ExternalControls_brand, this, _createBlockObject).call(this, block)]
+			this.postExternalCommand(_classPrivateFieldGet$1(_postMessages, this).register, {
+				blocks: [_assertClassBrand$1(_ExternalControls_brand, this, _createBlockObject).call(this, block)]
 			});
 			// because new block adding some time
 			if (this.isControlsExternal()) {
 				this.recalculateTops();
 			} else {
-				this.postExternalCommand(_classPrivateFieldGet(_postMessages, this).hideAll, {});
+				this.postExternalCommand(_classPrivateFieldGet$1(_postMessages, this).hideAll, {});
 			}
 		}
 	}
@@ -450,8 +450,33 @@ this.BX = this.BX || {};
 		return true;
 	}
 
-	function _callSuper(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct() ? Reflect.construct(o, [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
+	// the mark of a mount landing.markup-editor gave up: the preview is reloaded without the retouch then
+	const STATE_ATTRIBUTE = 'data-landing-markup-editor';
+	const STATE_FAILED = 'failed';
+
+	/**
+	 * The retouch editor of visualeditor owns the page: the backend asked for it by the markupEditor option
+	 * and the mount was not given up. The class of the mode is not read: Main and the empty areas
+	 * are set up before the editor mounts.
+	 */
+	function isMarkupEditorMode(env = null, doc = null) {
+		const currentEnv = env || landing_env.Env.getInstance();
+		const currentDocument = doc || document;
+		if (!currentEnv?.getOptions?.()?.markupEditor) {
+			return false;
+		}
+		return currentDocument.documentElement?.getAttribute(STATE_ATTRIBUTE) !== STATE_FAILED;
+	}
+
+	function _callSuper(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct = function () { return !!t; })(); }
+	function _superPropGet(t, o, e, r) { var p = babelHelpers.get(babelHelpers.getPrototypeOf(t.prototype ), o, e); return 2 & r && "function" == typeof p ? function (t) { return p.apply(e, t); } : p; }
+	function _classPrivateMethodInitSpec(e, a) { _checkPrivateRedeclaration(e, a), a.add(e); }
+	function _classPrivateFieldInitSpec(e, t, a) { _checkPrivateRedeclaration(e, t), t.set(e, a); }
+	function _checkPrivateRedeclaration(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _classPrivateFieldGet(s, a) { return s.get(_assertClassBrand(s, a)); }
+	function _classPrivateFieldSet(s, a, r) { return s.set(_assertClassBrand(s, a), r), r; }
+	function _assertClassBrand(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
 	BX.Landing.getMode = () => 'edit';
 
 	// Semantics of the "Add block" panel: the cards container is a list of block
@@ -459,6 +484,13 @@ this.BX = this.BX || {};
 	// outline selector in landing.ui.card.basecard must all agree on these values.
 	const BLOCKS_LIST_ROLE = 'list';
 	const BLOCK_CARD_ROLE = 'listitem';
+	const MARKUP_PAGE_LOCKED_ERROR = 'LANDING_MARKUP_PAGE_LOCKED';
+	const MARKUP_PAGE_HINT_ROLE = 'markup-page-hint';
+	// Not localized on purpose: AI sites and ordinary sites are kept apart, the hint is a fallback only.
+	const MARKUP_PAGE_HINT_TEXT = 'Edit this page in chat.';
+	// BX.Landing.ErrorManager collects errors for 100 ms before it shows its generic message,
+	// the explanation of the server must replace that message, not be replaced by it.
+	const ERROR_MANAGER_SHOW_DELAY = 150;
 
 	// The list is laid out in several columns, and the rows it is cut into here are
 	// the visual ones - the reading order of the list itself stays linear.
@@ -522,31 +554,113 @@ this.BX = this.BX || {};
 			return targetRow[Math.min(columnIndex, targetRow.length - 1)] || null;
 		};
 	}
+	var _opener = /*#__PURE__*/new WeakMap();
+	var _cancelled = /*#__PURE__*/new WeakMap();
+	var _hiding = /*#__PURE__*/new WeakMap();
+	var _BlocksPanel_brand = /*#__PURE__*/new WeakSet();
+	let BlocksPanel = /*#__PURE__*/function (_Content) {
+		function BlocksPanel(id, data) {
+			var _this;
+			babelHelpers.classCallCheck(this, BlocksPanel);
+			_this = _callSuper(this, BlocksPanel, [id, data]);
+			_classPrivateMethodInitSpec(_this, _BlocksPanel_brand);
+			_classPrivateFieldInitSpec(_this, _opener, null);
+			_classPrivateFieldInitSpec(_this, _cancelled, false);
+			_classPrivateFieldInitSpec(_this, _hiding, null);
+			_this.subscribe('onCancel', () => {
+				_classPrivateFieldSet(_cancelled, _this, true);
+			});
+			return _this;
+		}
+		babelHelpers.inherits(BlocksPanel, _Content);
+		return babelHelpers.createClass(BlocksPanel, [{
+			key: "show",
+			value: function show({
+				opener
+			} = {}) {
+				if (!this.isShown() && !main_core.Dom.hasClass(this.layout, this.classShow)) {
+					_classPrivateFieldSet(_opener, this, opener ?? null);
+					_classPrivateFieldSet(_cancelled, this, false);
+				}
+				return _superPropGet(BlocksPanel, "show", this, 3)([]);
+			}
+		}, {
+			key: "hide",
+			value: function hide() {
+				if (_classPrivateFieldGet(_hiding, this) === null && this.isShown()) {
+					_classPrivateFieldSet(_hiding, this, _superPropGet(BlocksPanel, "hide", this, 3)([]).finally(() => {
+						_classPrivateFieldSet(_hiding, this, null);
+					}));
+				}
+				return _classPrivateFieldGet(_hiding, this) ?? _superPropGet(BlocksPanel, "hide", this, 3)([]);
+			}
+		}, {
+			key: "deactivateDialogA11y",
+			value: function deactivateDialogA11y() {
+				const focusWasInside = this.hasFocusInside();
 
+				// The close button emits onCancel after hide() starts, but before the trap deactivates.
+				void this.getFocusTrap().then(async trap => {
+					const opener = _classPrivateFieldGet(_opener, this);
+					_classPrivateFieldSet(_opener, this, null);
+					if (!_classPrivateFieldGet(_cancelled, this)) {
+						trap?.deactivate();
+						return;
+					}
+					_classPrivateFieldSet(_cancelled, this, false);
+					trap?.setRestoreFocus(false);
+					trap?.deactivate();
+					trap?.setRestoreFocus(true);
+
+					// Until hide() completes, Content.show() still considers this panel open.
+					await _classPrivateFieldGet(_hiding, this);
+					if (focusWasInside && this.layout.hidden && (this.hasFocusInside() || this.isFocusLost())) {
+						_assertClassBrand(_BlocksPanel_brand, this, _restoreFocus).call(this, opener);
+					}
+				}).catch(() => {});
+			}
+		}]);
+	}(landing_ui_panel_content.Content);
 	/**
 	 * @memberOf BX.Landing
 	 */
+	function _restoreFocus(opener) {
+		const {
+			FocusNavigator,
+			InteractivityChecker
+		} = landing_ui_a11y.A11y.getLoaded();
+		const openerWindow = opener?.ownerDocument.defaultView;
+		// The add button may be transparent until :focus-within reveals its toolbar.
+		if (opener?.isConnected && openerWindow && !opener.matches(':disabled, [aria-disabled="true"]') && !opener.closest('[inert], [hidden], [aria-hidden="true"]') && opener.getClientRects().length > 0 && openerWindow.getComputedStyle(opener).visibility === 'visible' && this.focusOpener(opener, FocusNavigator)) {
+			return;
+		}
+		const controls = this.layout.ownerDocument.querySelectorAll('.landing-ui-panel-top button');
+		const fallback = [...controls].find(control => InteractivityChecker.isFocusable(control) && !InteractivityChecker.isDisabled(control));
+		if (fallback) {
+			this.focusOpener(fallback, FocusNavigator);
+		}
+	}
 	let Main = /*#__PURE__*/function (_EventEmitter) {
 		function Main(id) {
-			var _this;
+			var _this2;
 			babelHelpers.classCallCheck(this, Main);
-			_this = _callSuper(this, Main);
-			_this.setEventNamespace('BX.Landing.Main');
+			_this2 = _callSuper(this, Main);
+			_this2.setEventNamespace('BX.Landing.Main');
 			const options = landing_env.Env.getInstance().getOptions();
-			_this.id = id;
-			_this.options = Object.freeze(options);
-			_this.blocks = _this.options.blocks;
-			_this.currentBlock = null;
-			_this.isDesignBlockModeFlag = _this.options["design_block"] === true;
-			_this.loadedDeps = {};
-			_this.cache = new main_core.Cache.MemoryCache();
-			_this.externalControls = new ExternalControls();
-			_this.onSliderFormLoaded = _this.onSliderFormLoaded.bind(_this);
-			_this.onBlockDelete = _this.onBlockDelete.bind(_this);
-			BX.addCustomEvent('Landing.Block:onAfterDelete', _this.onBlockDelete);
-			_this.adjustEmptyAreas();
+			_this2.id = id;
+			_this2.options = Object.freeze(options);
+			_this2.blocks = _this2.options.blocks;
+			_this2.currentBlock = null;
+			_this2.isDesignBlockModeFlag = _this2.options["design_block"] === true;
+			_this2.loadedDeps = {};
+			_this2.cache = new main_core.Cache.MemoryCache();
+			_this2.externalControls = new ExternalControls();
+			_this2.onSliderFormLoaded = _this2.onSliderFormLoaded.bind(_this2);
+			_this2.onBlockDelete = _this2.onBlockDelete.bind(_this2);
+			BX.addCustomEvent('Landing.Block:onAfterDelete', _this2.onBlockDelete);
+			_this2.adjustEmptyAreas();
 			BX.Landing.UI.Panel.StatusPanel.setLastModified(options.lastModified);
-			if (!_this.isDesignBlockModeFlag) {
+			if (!_this2.isDesignBlockModeFlag) {
 				BX.Landing.UI.Panel.StatusPanel.getInstance().show();
 			}
 			const pageType = landing_env.Env.getInstance().getType();
@@ -556,7 +670,7 @@ this.BX = this.BX || {};
 					main_core.Dom.addClass(mainArea, 'landing-ui-collapse');
 				}
 			}
-			return _this;
+			return _this2;
 		}
 		babelHelpers.inherits(Main, _EventEmitter);
 		return babelHelpers.createClass(Main, [{
@@ -689,9 +803,84 @@ this.BX = this.BX || {};
 			value: function initEmptyArea(area) {
 				if (area) {
 					area.innerHTML = '';
-					main_core.Dom.append(this.createInsertBlockButton(area).layout, area);
+
+					// the retouch edits the page in place: an empty area gets neither the add button nor the hint about the chat
+					if (!this.isBlockAddingAllowed() && isMarkupEditorMode()) {
+						main_core.Dom.removeClass(area, 'landing-empty');
+						return;
+					}
+					const control = this.isBlockAddingAllowed() ? this.createInsertBlockButton(area).layout : this.createMarkupPageHint();
+					main_core.Dom.append(control, area);
 					main_core.Dom.addClass(area, 'landing-empty');
 				}
+			}
+		}, {
+			key: "isBlockAddingAllowed",
+			value: function isBlockAddingAllowed() {
+				return landing_env.Env.getInstance().isBlockAddingAllowed();
+			}
+		}, {
+			key: "createMarkupPageHint",
+			value: function createMarkupPageHint() {
+				return main_core.Tag.render`
+			<div class="landing-markup-page-hint" data-role="${MARKUP_PAGE_HINT_ROLE}">
+				${MARKUP_PAGE_HINT_TEXT}
+			</div>
+		`;
+			}
+		}, {
+			key: "hasEmptyAreaControl",
+			value: function hasEmptyAreaControl(area) {
+				return hasCreateButton(area) || main_core.Type.isDomNode(area) && area.querySelector(`[data-role="${MARKUP_PAGE_HINT_ROLE}"]`) !== null;
+			}
+		}, {
+			key: "showMarkupPageHintMessage",
+			value: function showMarkupPageHintMessage() {
+				// the page is edited in place in the retouch mode, the texts about the chat do not fit it
+				if (isMarkupEditorMode()) {
+					return;
+				}
+				const alert = BX.Landing.UI.Panel.Alert?.getInstance();
+				if (alert) {
+					void alert.show('alert', MARKUP_PAGE_HINT_TEXT, true);
+				}
+			}
+		}, {
+			key: "getMarkupPageLockedErrorText",
+			value: function getMarkupPageLockedErrorText(error) {
+				const errors = main_core.Type.isArray(error?.result) ? error.result : [];
+				const lockedError = errors.find(item => item?.error === MARKUP_PAGE_LOCKED_ERROR);
+				if (!lockedError) {
+					return null;
+				}
+				return main_core.Type.isStringFilled(lockedError.error_description) ? lockedError.error_description : MARKUP_PAGE_HINT_TEXT;
+			}
+		}, {
+			key: "showMarkupPageLockedError",
+			value: function showMarkupPageLockedError(text) {
+				// the text of the server sends the user to the chat, the retouch is the editor here
+				if (isMarkupEditorMode()) {
+					return;
+				}
+				setTimeout(() => {
+					const alert = BX.Landing.UI.Panel.Alert?.getInstance();
+					if (alert) {
+						void alert.show('error', main_core.Text.encode(text), true);
+					}
+				}, ERROR_MANAGER_SHOW_DELAY);
+			}
+
+			/**
+			 * The page became custom after the editor was opened: the stale option is corrected
+			 * and the add block buttons of empty areas give way to the hint.
+			 */
+		}, {
+			key: "lockBlockAdding",
+			value: function lockBlockAdding() {
+				landing_env.Env.getInstance().setOptions({
+					markupPage: true
+				});
+				this.getLayoutAreas().filter(area => !hasBlock(area)).forEach(area => this.initEmptyArea(area));
 			}
 
 			// eslint-disable-next-line class-methods-use-this
@@ -702,6 +891,10 @@ this.BX = this.BX || {};
 					const button = area.querySelector('button[data-id="insert_first_block"]');
 					if (button) {
 						main_core.Dom.remove(button);
+					}
+					const hint = area.querySelector(`[data-role="${MARKUP_PAGE_HINT_ROLE}"]`);
+					if (hint) {
+						main_core.Dom.remove(hint);
 					}
 					main_core.Dom.removeClass(area, 'landing-empty');
 				}
@@ -714,10 +907,10 @@ this.BX = this.BX || {};
 			key: "adjustEmptyAreas",
 			value: function adjustEmptyAreas() {
 				this.getLayoutAreas().filter(area => {
-					return hasBlock(area) && hasCreateButton(area);
+					return hasBlock(area) && this.hasEmptyAreaControl(area);
 				}).forEach(this.destroyEmptyArea, this);
 				this.getLayoutAreas().filter(area => {
-					return !hasBlock(area) && !hasCreateButton(area);
+					return !hasBlock(area) && !this.hasEmptyAreaControl(area);
 				}).forEach(this.initEmptyArea, this);
 				const main = document.body.querySelector('main.landing-edit-mode');
 				const isAllEmpty = !this.getLayoutAreas().some(hasBlock);
@@ -779,6 +972,10 @@ this.BX = this.BX || {};
 		}, {
 			key: "makeControlsExternal",
 			value: function makeControlsExternal() {
+				// the retouch editor draws its own frame of the device width, the block controls stay off it
+				if (isMarkupEditorMode()) {
+					return;
+				}
 				BX.onCustomEvent('BX.Landing.Main:changeControls', ['external', Main.topInPercent()]);
 				main_core.Dom.addClass(document.body, 'landing-ui-external-controls');
 			}
@@ -820,6 +1017,10 @@ this.BX = this.BX || {};
 		}, {
 			key: "setTouchDevice",
 			value: function setTouchDevice() {
+				// the touch markup of landing would restyle the page under the frame of the retouch editor
+				if (isMarkupEditorMode()) {
+					return;
+				}
 				main_core.Dom.removeClass(document.documentElement, 'bx-no-touch');
 				main_core.Dom.addClass(document.documentElement, 'bx-touch');
 			}
@@ -889,6 +1090,10 @@ this.BX = this.BX || {};
 		}, {
 			key: "showBlocksPanel",
 			value: function showBlocksPanel(block, area, button, insertBefore) {
+				if (!this.isBlockAddingAllowed()) {
+					this.showMarkupPageHintMessage();
+					return;
+				}
 				BX.UI.Analytics.sendData({
 					tool: BX.Landing.Main.getAnalyticsCategoryByType(),
 					category: 'widget_list',
@@ -903,7 +1108,9 @@ this.BX = this.BX || {};
 					main_core.Dom.append(this.getBlocksPanel().layout, rootWindow.document.body);
 					main_core.Dom.append(this.getBlocksPanel().overlay, rootWindow.document.body);
 				}
-				this.getBlocksPanel().show();
+				this.getBlocksPanel().show({
+					opener: button?.layout
+				});
 				this.disableAddBlockButtons();
 				if (!!area && !!button) {
 					this.onCreateButtonMouseout(area, button);
@@ -953,9 +1160,10 @@ this.BX = this.BX || {};
 					blocks
 				} = this.options;
 				const categories = Object.keys(blocks);
-				const panel = new landing_ui_panel_content.Content('blocks_panel', {
+				const panel = new BlocksPanel('blocks_panel', {
 					title: landing_loc.Loc.getMessage('LANDING_CONTENT_BLOCKS_TITLE'),
 					className: 'landing-ui-panel-block-list',
+					hideAnimationName: 'hideContentPanel',
 					scrollAnimation: true
 				});
 				panel.getFocusTrapOptions = () => ({
@@ -1361,6 +1569,15 @@ this.BX = this.BX || {};
 				BX.Landing.PageObject.getBlocks().remove(block);
 				main_core.Dom.remove(block.node);
 				BX.onCustomEvent('Landing.Block:onAfterDelete', [block]);
+
+				// The block stays stored until it is pasted: the cut only makes its history step,
+				// so the undo brings the block back to the editor. A failure is shown by the backend.
+				landing_backend.Backend.getInstance().action('Landing::cutBlock', {
+					lid: block.lid,
+					block: block.id
+				}, {
+					code: block.manifest.code
+				}).then(() => BX.Landing.History.getInstance().push()).catch(() => {});
 			}
 
 			/**
@@ -1371,6 +1588,10 @@ this.BX = this.BX || {};
 		}, {
 			key: "onPasteBlock",
 			value: function onPasteBlock(block, callback) {
+				if (!this.isBlockAddingAllowed()) {
+					this.showMarkupPageHintMessage();
+					return;
+				}
 				if (window.localStorage.landingBlockId) {
 					let action = 'Landing::copyBlock';
 					if (window.localStorage.landingBlockAction === 'cut') {
@@ -1391,8 +1612,28 @@ this.BX = this.BX || {};
 					landing_backend.Backend.getInstance().batch(action, requestBody, {
 						action
 					}).then(res => {
+						const answer = res[action];
+						if (answer?.type === 'error') {
+							return Promise.reject(answer);
+						}
 						this.currentBlock = block;
-						return this.addBlock(res[action].result.content, false, false, callback);
+						return this.addBlock(answer.result.content, false, false, callback);
+					}).then(() => {
+						// only the paste of a cut block makes a history step
+						return action === 'Landing::moveBlock' ? BX.Landing.History.getInstance().reload() : null;
+					}).catch(error => {
+						const response = error?.[action] ?? error;
+						if (main_core.Type.isArray(response?.result) && response.result.length > 0 && response.result.every(item => item?.error === 'BLOCK_INCOMPATIBLE_SITE_TYPE')) {
+							return;
+						}
+
+						// a custom page as the source is refused too, so the current page stays unlocked;
+						// the refusal of a batch arrives keyed by the action
+						const lockedErrorText = this.getMarkupPageLockedErrorText(response);
+						if (lockedErrorText === null) {
+							throw error;
+						}
+						this.showMarkupPageLockedError(lockedErrorText);
 					});
 				}
 			}
@@ -1464,6 +1705,13 @@ this.BX = this.BX || {};
 			value: function onAddBlock(blockCode, restoreId, preventHistory = false) {
 				const id = main_core.Text.toNumber(restoreId);
 				this.hideBlocksPanel();
+
+				// restoring a removed block is left to the server: a page without its carrier is not custom
+				if (!id && !this.isBlockAddingAllowed()) {
+					this.insertBefore = false;
+					this.showMarkupPageHintMessage();
+					return Promise.resolve(null);
+				}
 				return this.showBlockLoader().then(this.loadBlock(blockCode, id, preventHistory)).then(res => {
 					return new Promise(resolve => {
 						setTimeout(() => {
@@ -1479,6 +1727,17 @@ this.BX = this.BX || {};
 					this.enableAddBlockButtons();
 					BX.onCustomEvent('BX.Landing.Block:onAfterAdd', res);
 					return p;
+				}).catch(error => {
+					const lockedErrorText = this.getMarkupPageLockedErrorText(error);
+					if (lockedErrorText === null) {
+						throw error;
+					}
+					this.insertBefore = false;
+					void this.hideBlockLoader();
+					this.enableAddBlockButtons();
+					this.lockBlockAdding();
+					this.showMarkupPageLockedError(lockedErrorText);
+					return null;
 				});
 			}
 

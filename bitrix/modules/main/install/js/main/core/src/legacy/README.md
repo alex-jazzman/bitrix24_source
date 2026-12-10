@@ -373,3 +373,101 @@
 Отдельное требование к подсказке: `defaultSettings` обязан остаться **свойством прототипа**, а
 не полем экземпляра. При переписывании `CHint` на синтаксис `class` он легко становится полем
 экземпляра, и проверка состава падает.
+
+## Сборка ядра без `concat`
+
+Секции `concat` нет ни в `bundle.config.ts`, ни в `minimal/bundle.config.ts`: весь `core.js`
+собирается одним графом модулей. Порядок исполнения задают импорты, а не позиция файла в списке:
+
+- точка сборки — `src/core.ts`, как на мастере. После ядра, `internal/bx` и этого слоя он берёт
+  код соседних экстеншнов из их собственных файлов, без копий в ядре: `LazyLoad` из
+  `lazyload/src/lazyload.js`, `ParamBag` из `parambag/src/parambag.js` и импорт
+  `fixfontsize/dist/fixfontsize.bundle.js` ради побочного эффекта. Исходника у `main.fixfontsize`
+  нет, dist рукописный: он сам присваивает `BX.FixFontSize`, поэтому импортируется после ядра
+  (`BX` к этому моменту — функция `internal/bx`), экспорта и объявления в `core.d.ts` у него нет.
+  Файлы соседей не меняются, их экстеншны отдают свои dist страницам, которые просят их по имени.
+  Алиас `main.core` ведёт на `src/core.ts`: `chef aliases` берёт `input` из `bundle.config.ts`,
+  поэтому TS-резолв и сборки unit-тестов — и ядра, и потребителей, импортирующих `src/core.ts`, —
+  включают и исходники соседей. `main.core.minimal` на `src/core.ts` не смотрит: у него своя
+  точка входа из модулей `src/lib`;
+- первый импорт `src/core.ts` — `internal/polyfill`: три файла `polyfill/core/lib/*`, babel-хелперы,
+  регенератор и флаг повторной загрузки. Файлы `polyfill.core` не правятся: регенератор получает
+  глобаль через `window` от плагина сборки `regeneratorGlobal()` (ниже). Без него строгий режим
+  бандла уводит регенератор в `Function("return this")()`, и под CSP без `unsafe-eval` ядро не
+  поднимается;
+- дальше `internal/bx`, затем `legacy/promise/promise` (`BX.Promise`), ядро, этот слой и
+  `legacy/ajax/index` (`BX.ajax`, `BX.userOptions`).
+
+### Плагины `build/plugins.ts`
+
+- `reloadGuard()` — хук `intro`, первым оператором внутри IIFE ставит
+  `if (typeof window.BX === 'function') { return; }`. Это единственный текст, который сборка
+  дописывает в бандл сама (`regeneratorGlobal()` и `paramBagFlowStrip()` ниже ничего не дописывают,
+  а меняют по одному фрагменту файла из графа): в ES-модуле нет верхнеуровневого `return`, а
+  `throw` печатал бы ошибку на каждой повторной загрузке. Guard стоит внутри IIFE, поэтому вместе с
+  ядром пропускается и полифил.
+  Подключён в обеих конфигурациях;
+- `regeneratorGlobal()` — хук `load`: при чтении `polyfill/core/lib/babel-regenerator-runtime.js`
+  заменяет одно выражение `(function() { return this })() || Function("return this")()` на
+  `typeof window === "undefined" ? <то же выражение> : window`. Хук `load`, а не `transform`:
+  пользовательские `transform` идут после babel, который уже переписал текст файла. Сборка падает,
+  если выражение не найдено ровно один раз или файл ни разу не прошёл через плагин, — обновлённый
+  регенератор не попадёт в бандл без правки молча. Подключён в обеих конфигурациях;
+- `paramBagFlowStrip()` — хук `load`, тот же механизм, что у `regeneratorGlobal()`: при чтении
+  `parambag/src/parambag.js` снимает единственную Flow-аннотацию `getParam(key: string, …)`.
+  TS-экстеншн собирается без Flow-пресета, и babel падает на ней с `CF1002`; сам пресет есть только
+  в зависимостях chef и из конфигурации сборки не резолвится. Проверки те же: фрагмент ровно один
+  раз, файл прошёл через плагин. Подключён только в корневой конфигурации;
+- `selfImport('src/internal/self-import.ts')` — хук `resolveId`: `'main.core'` из `lazyload`
+  резолвится в модуль ядра `src/internal/self-import.ts`, который реэкспортирует ровно то, что
+  соседи берут из `'main.core'`, — `Type` из `lib/type`, ту же копию, что у ядра. Иначе chef делает
+  импорт внешним, и `main_core` указывает на объект `BX`, который `internal/bx` уже заменил: `Type`
+  там `undefined`. На `src/core.ts` резолвить нельзя: он сам импортирует `lazyload`, и сборка
+  предупреждает `CF1006 Circular import: src/core.ts → lazyload.js → src/core.ts`. Понадобится
+  соседу другое имя из `'main.core'` — его добавляют в `self-import.ts`; без этого сборка падает
+  на отсутствующем экспорте.
+
+### Предикат `moduleSideEffects`
+
+Модули, которые работают ради побочного эффекта, в корневом `bundle.config.ts` перечислены явно:
+`/internal/bx`, `/legacy/`, `/internal/polyfill`, `/polyfill/core/lib/`,
+`/fixfontsize/dist/fixfontsize.bundle.js`. Без предиката rollup выбрасывает их молча: сборка
+зелёная, а бандл теряет полифил, `internal/bx` и `BX.FixFontSize`. Сам `src/core.ts` в списке не
+нужен: входной модуль rollup сохраняет целиком. Потерю ловят e2e состава
+`test/e2e/bundle/bundle-composition.spec.ts` и `test/e2e/bundle/bundle-integrity.spec.ts` (размер,
+счётчики babel-хелперов и маркеры ядра).
+
+### Исключения PUB-01: `BX.Promise` и `BX.userOptions`
+
+Оба публикуются присваиванием, а не экспортом. Экспорт добавил бы в сгенерированный `core.d.ts`
+объявления, которые перекрывают `@type/legacy-promise.d.ts` и `@type/legacy-ajax.d.ts`.
+TypeScript-потребители собраны против этих деклараций. Сгенерированная `function Promise` рядом с
+глобальным `BXPromise` даёт TS7009 на `new BX.Promise()`, а `userOptions` — TS2554 на
+`userOptions.save(a, b)`. `BX.ajax` экспортируется с типом `any`: в `core.d.ts` остаётся прежняя
+строка `const ajax: any`.
+
+### Файлы по старым путям
+
+- `core_promise.js` — артефакт сборки того же `legacy/promise/promise.ts` (подпакет
+  `promise/bundle.config.ts`, `main.core.promise`, без `config.php`). Его грузят `skip_core`-
+  экстеншны на страницах без ядра;
+- `core_ajax.js` — артефакт сборки тех же модулей `legacy/ajax/*` через отдельную точку входа
+  `legacy/ajax/standalone.ts` (подпакет `ajax/bundle.config.ts`, `main.core.ajax`, без
+  `config.php`; пересобирается из `rebuild` корневой конфигурации). Путь зарегистрирован в
+  `jscore.php`, его вырезает `bitrix24` proxy и склеивает мобильный designer — все они грузят файл
+  после `core.js`, и там он ничего не делает: `BX.ajax` уже есть. Без ядра (так его берут
+  unit-сборки других экстеншнов) он, как прежний файл, публикует `BX.ajax`, `BX.userOptions` и
+  подписывает `BX.debug` на `onAjaxFailure`, читая `addCustomEvent` и `debug` с глобали. Ядра в
+  нём нет: точка входа не импортирует `core-compatibility` и `index.ts`, модули `ajax` берут
+  соседей только через `legacy/internal/global`;
+- снимок `ajax` из `core-compatibility.ts` перенесён в `minimal/src/main.core.minimal.ts`: полное
+  ядро строит свой `BX.ajax`, а состав `main.core.minimal` не меняется.
+
+| Проверка | Инструмент |
+|---|---|
+| Состав `BX.*`, подсвойств и прототипов, полифил, повторная загрузка, загрузка под CSP | `test/e2e/bundle/bundle-composition.spec.ts` против `composition*.expected.json` |
+| Отдельная загрузка `core_promise.js`, dist `lazyload`, `parambag`, `fixfontsize`; `core_ajax.js` после ядра (no-op) и без него (`BX.ajax`, `BX.userOptions`, подписка, состав как в `core.js`; уже имеющийся `BX.ajax` не трогается); `ParamBag` и `FixFontSize` из `core.js` без dist | `test/e2e/bundle/standalone-load.spec.ts` |
+| Стенд отдаёт `core.js` и соседние файлы `main` из рабочего дерева, а не из другого checkout | `test/e2e/bundle/internal/sandbox.ts`: sha256 каждого скрипта песочницы против файла на диске |
+| Сборка из графа модулей: нет `concat`, размер в бюджете, одна копия ядра, babel-хелперы, `includes` в `config.php`; соседи из своих файлов, копий в `src/` нет, у dist `fixfontsize` свободный `BX`; `Function("return this")` в `core.js` и `main.core.minimal` только за `typeof window`; в `core_ajax.js` нет ядра | `test/e2e/bundle/bundle-integrity.spec.ts` по `core.js`, `core_ajax.js`, dist `main.core.minimal` и `config.php` рабочего дерева |
+| Поведение `BX.Promise` и `BX.ajax` | `test/old/core/{promise,ajax-transport,ajax-actions}.test.ts` |
+| Формы, `BX.ajax.history` и вставка страниц, `BX.userOptions` | `test/old/core/{ajax-forms,ajax-page,ajax-user-options}.test.ts` |

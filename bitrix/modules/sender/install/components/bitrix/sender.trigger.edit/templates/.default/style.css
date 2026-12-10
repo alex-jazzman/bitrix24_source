@@ -173,13 +173,13 @@
 	top: 0px;
 	bottom: 0px;
 	margin: auto;
-	background: url("/bitrix/themes/.default/images/sender/bx-admin-sprite-small-2.png") no-repeat 0 -4642px!important;
+	background: url("/bitrix/themes/.default/images/sender/bx-admin-sprite-small-2.webp") no-repeat 0 -4642px!important;
 }
 .sender-mailing-group-container.sender-mailing-group-del .sender-mailing-group-container-title:before {
-	background: url("/bitrix/themes/.default/images/sender/bx-admin-sprite-small-2.png") no-repeat 0 -4672px!important;
+	background: url("/bitrix/themes/.default/images/sender/bx-admin-sprite-small-2.webp") no-repeat 0 -4672px!important;
 }
 .sender-mailing-group-container.sender-mailing-group-ok .sender-mailing-group-container-title:before {
-	background: url("/bitrix/themes/.default/images/sender/bx-admin-sprite-small-2.png") no-repeat 0 -4702px!important;
+	background: url("/bitrix/themes/.default/images/sender/bx-admin-sprite-small-2.webp") no-repeat 0 -4702px!important;
 }
 
 .sender-mailing-group-container .adm-white-container-p {

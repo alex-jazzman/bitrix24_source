@@ -193,6 +193,8 @@ this.BX = this.BX || {};
 				locationFeatureEnabled: this.#data.locationFeatureEnabled || false,
 				locationList: this.#data.locationList || [],
 				plannerFeatureEnabled: this.#data.plannerFeatureEnabled || false,
+				guestLinkAvailable: this.#data.guestLinkAvailable || false,
+				guestLinkUrl: this.#data.guestLinkUrl ?? null,
 				...params
 			};
 			const formMode = main_core.Type.isString(mode) && mode === 'view' ? calendar_compacteventform.CompactEventForm.VIEW_MODE : calendar_compacteventform.CompactEventForm.EDIT_MODE;

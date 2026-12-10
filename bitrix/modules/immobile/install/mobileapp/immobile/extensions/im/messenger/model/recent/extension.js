@@ -5,6 +5,7 @@ jn.define('im/messenger/model/recent', (require, exports, module) => {
 	const {
 		recentModel,
 		sortByAggregatedActivityDateWithPinned,
+		sortByAggregatedActivityDateWithFolderPin,
 		getLastActivityDate,
 	} = require('im/messenger/model/recent/model');
 	const { recentDefaultElement } = require('im/messenger/model/recent/default-element');
@@ -13,6 +14,7 @@ jn.define('im/messenger/model/recent', (require, exports, module) => {
 		recentModel,
 		recentDefaultElement,
 		sortByAggregatedActivityDateWithPinned,
+		sortByAggregatedActivityDateWithFolderPin,
 		getLastActivityDate,
 	};
 });

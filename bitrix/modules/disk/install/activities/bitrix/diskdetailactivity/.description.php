@@ -66,6 +66,7 @@ if (
 			->setIcon(Outline::FOLDER_WITH_CARD->name)
 			->setColorIndex(ActivityColorIndex::BLUE->value)
 			->setGroups([\Bitrix\Bizproc\Activity\Enum\ActivityGroup::OTHER_OPERATIONS->value])
+			->set('NODE_DESCRIPTION', Loc::getMessage('BPDD_NODE_DESCRIPTION') ?? '')
 	;
 
 	$arActivityDescription = $description->toArray();

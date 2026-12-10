@@ -8,10 +8,13 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 use Bitrix\BIConnector\Access\AccessController;
 use Bitrix\BIConnector\Access\ActionDictionary;
 use Bitrix\BIConnector\Access\Component\PermissionConfig;
-use Bitrix\BIConnector\Access\Permission\PermissionDictionary;
-use Bitrix\BIConnector\Access\Service\TableGroupService;
+use Bitrix\BIConnector\Access\Component\PermissionSection\SectionSet;
+use Bitrix\BIConnector\Access\Component\RoleManagementGuard;
+use Bitrix\BIConnector\Access\Component\SectionPayload;
+use Bitrix\BIConnector\Access\Service\RolePermissionService;
+use Bitrix\BIConnector\Access\Service\SourceAccessService;
 use Bitrix\BIConnector\Configuration\Feature;
-use Bitrix\BIConnector\Integration\Superset\Model\SupersetDashboardGroupTable;
+use Bitrix\BIConnector\Public\Provider\RowRule\RowRuleAccessProvider;
 use Bitrix\BIConnector\Superset\Selfhost\License\SelfHostedLicenseLock;
 use Bitrix\Main;
 use Bitrix\Main\Error;
@@ -26,6 +29,14 @@ class ApacheSupersetConfigPermissionsComponent
 	implements Main\Errorable
 {
 	use Main\ErrorableImplementation;
+
+	/**
+	 * Sections the person may edit; resolved by the access check.
+	 *
+	 * The screen draws every section of the portal and saves these ones: a section outside the set is
+	 * drawn read only.
+	 */
+	private ?SectionSet $sections = null;
 
 	/**
 	 * @inheritDoc
@@ -80,108 +91,85 @@ class ApacheSupersetConfigPermissionsComponent
 	 */
 	private function initResult(): void
 	{
+		$sections = $this->sections;
+		if ($sections === null || $sections->isEmpty())
+		{
+			return;
+		}
+
 		$this->arResult['ERRORS'] = [];
 		$this->arResult['ACTION_URI'] = $this->getPath() . '/ajax.php';
 		$this->arResult['NAME'] = Loc::getMessage('BICONNECTOR_APACHESUPERSET_CONFIG_PERMISSIONS_ROLE_EDIT_COMP_TEMPLATE_NAME');
 
-		$configPermissions = new PermissionConfig();
+		// the first use of the switched-on axis completes the migration, so it comes before any reading
+		$isSourceAxisEnabled = SourceAccessService::getInstance()->isEnabled();
+
+		$shownSections = SectionSet::forPortal();
+		$configPermissions = new PermissionConfig($shownSections, $sections);
 
 		$this->arResult['USER_GROUPS'] = $configPermissions->getUserGroups();
 		$this->arResult['ACCESS_RIGHTS'] = $configPermissions->getAccessRights();
-		$this->arResult['NEW_GROUP_PERMISSIONS'] = PermissionDictionary::getNewGroupPermissions();
-		$this->arResult['NEW_TABLE_GROUP_PERMISSIONS'] = PermissionDictionary::getNewTableGroupPermissions();
-		$this->initDashboardGroups();
-		$this->initTableGroups();
+		$this->arResult['CAN_MANAGE_ROLES'] = (new RoleManagementGuard())->canManageRoles();
+		$this->arResult['SOURCE_RIGHTS_TOKEN'] = $isSourceAxisEnabled
+			? RolePermissionService::storeSourceRightsSnapshot()
+			: ''
+		;
+
+		$this->initLeftMenu($shownSections, $sections);
+		$this->initSectionData($sections);
 	}
 
-	private function initTableGroups(): void
+	/**
+	 * Table of contents of the screen: every section of the matrix, in its order, the ones the person
+	 * may not set up marked read only.
+	 *
+	 * A portal with a single section gets no column: there is nothing to scroll to.
+	 */
+	private function initLeftMenu(SectionSet $shown, SectionSet $editable): void
 	{
-		// Without the axis the matrix has no table group section, and the catalog is expensive to build.
-		if (!Feature::isTablePermissionsEnabled())
+		$items = [];
+		foreach ($shown->getSections() as $section)
 		{
-			$this->arResult['TABLE_GROUPS'] = [];
-			$this->arResult['TABLES'] = [];
-
-			return;
-		}
-
-		$this->arResult['TABLE_GROUPS'] = TableGroupService::getGroups();
-		$this->arResult['TABLES'] = TableGroupService::getTables();
-	}
-
-	private function initDashboardGroups(): void
-	{
-		$resultGroups = [];
-		$resultDashboards = [];
-		$accessibleGroupIds = [];
-
-		$allowedGroups = array_flip(
-			AccessController::getCurrent()->getAllowedGroupValue(ActionDictionary::ACTION_BIC_DASHBOARD_VIEW),
-		);
-
-		$groups = SupersetDashboardGroupTable::getList([
-			'select' => ['ID', 'NAME', 'TYPE', 'DASHBOARDS', 'SCOPE', 'DASHBOARD_SCOPES' => 'DASHBOARDS.SCOPE'],
-			'cache' => ['ttl' => 3600],
-		]);
-		while ($group = $groups->fetchObject())
-		{
-			$groupScopes = [];
-			foreach ($group->getScope() as $scope)
-			{
-				$groupScopes[] = [
-					'code' => $scope->getScopeCode(),
-					'name' => $scope->getName(),
-				];
-			}
-
-			foreach ($group->getDashboards() as $dashboard)
-			{
-				$dashboardId = $dashboard->getId();
-				if (isset($resultDashboards[$dashboardId]))
-				{
-					continue;
-				}
-
-				$resultDashboards[$dashboardId] = [
-					'id' => $dashboardId,
-					'name' => $dashboard->getTitle(),
-					'type' => $dashboard->getType(),
-					'createdById' => $dashboard->getCreatedById(),
-					'scopes' => [],
-				];
-				foreach ($dashboard->getScope() as $scope)
-				{
-					$resultDashboards[$dashboardId]['scopes'][] = [
-						'code' => $scope->getScopeCode(),
-						'name' => $scope->getName(),
-					];
-				}
-			}
-
-			$groupId = PermissionDictionary::getDashboardGroupPermissionId($group->getId());
-
-			if (isset($allowedGroups[$group->getId()]))
-			{
-				$accessibleGroupIds[] = $groupId;
-			}
-
-			$resultGroups[] = [
-				'id' => $groupId,
-				'name' => $group->getName(),
-				'type' => $group->getType(),
-				'dashboardIds' => $group->getDashboards()->getIdList(),
-				'scopes' => $groupScopes,
+			$items[] = [
+				'CODE' => $section->getCode(),
+				'NAME' => $section->getTitle(),
+				'IS_READ_ONLY' => !$editable->hasSection($section->getCode()),
 			];
 		}
 
-		$this->arResult['DASHBOARD_GROUPS'] = $resultGroups;
-		$this->arResult['DASHBOARDS'] = $resultDashboards;
+		$this->arResult['LEFT_MENU'] = $items;
+		$this->arResult['SHOW_LEFT_MENU'] = count($items) > 1;
+	}
+
+	/**
+	 * Data of the groups of the sections this person may set up, and of no other ones.
+	 *
+	 * The popup of a group and the list of its dashboards or tables are the payload of one axis, and
+	 * a section drawn read only opens no popup, so its catalog is not read.
+	 */
+	private function initSectionData(SectionSet $sections): void
+	{
+		$payload = (new SectionPayload($sections))->getData();
+
+		$this->arResult['NEW_GROUP_PERMISSIONS'] = $payload['NEW_GROUP_PERMISSIONS'];
+		$this->arResult['DASHBOARD_GROUPS'] = $payload['DASHBOARD_GROUPS'];
+		$this->arResult['DASHBOARDS'] = $payload['DASHBOARDS'];
+		$this->arResult['NEW_TABLE_GROUP_PERMISSIONS'] = $payload['NEW_TABLE_GROUP_PERMISSIONS'];
+		$this->arResult['NEW_TABLE_ROW_PERMISSION'] = $payload['NEW_TABLE_ROW_PERMISSION'];
+		$this->arResult['TABLE_GROUPS'] = $payload['TABLE_GROUPS'];
+		$this->arResult['TABLES'] = $payload['TABLES'];
 		$this->arResult['USER_DATA'] = [
 			'id' => AccessController::getCurrent()->getUser()->getUserId(),
 			'isAdmin' => AccessController::getCurrent()->getUser()->isAdmin(),
-			'hasAccessToPermission' => AccessController::getCurrent()->check(ActionDictionary::ACTION_BIC_SETTINGS_EDIT_RIGHTS),
-			'accessibleGroupIds' => $accessibleGroupIds,
+			// The warning of the group popup asks about the rights of the dashboard axis and nothing
+			// wider, the same question lib/controller/group.php answers.
+			'hasAccessToPermission' => $sections->hasSection(PermissionConfig::SECTION_DASHBOARD_GROUP_RIGHTS),
+			'accessibleGroupIds' => $payload['ACCESSIBLE_GROUP_IDS'],
 		];
+		$this->arResult['ROW_RULES_SHOWN'] = Feature::isRowRulesEnabled();
+		$this->arResult['CAN_MANAGE_ROW_RULES'] = (new RowRuleAccessProvider())->canManage(
+			(int)AccessController::getCurrent()->getUser()->getUserId(),
+		);
 	}
 
 	/**
@@ -191,9 +179,17 @@ class ApacheSupersetConfigPermissionsComponent
 	 */
 	private function checkAccessPermissions(): bool
 	{
-		return AccessController::getCurrent()->check(ActionDictionary::ACTION_BIC_ACCESS)
-			&& AccessController::getCurrent()->check(ActionDictionary::ACTION_BIC_SETTINGS_EDIT_RIGHTS)
-		;
+		if (!AccessController::getCurrent()->check(ActionDictionary::ACTION_BIC_ACCESS))
+		{
+			return false;
+		}
+
+		// The screen is opened by the right of any of its sections and no longer by the right of the
+		// module rights alone: the right of the table groups and the right of the dashboard groups
+		// are rights of their own, and the person holding one of them has a section to work with.
+		$this->sections = SectionSet::forCurrentUser();
+
+		return !$this->sections->isEmpty();
 	}
 
 	/**

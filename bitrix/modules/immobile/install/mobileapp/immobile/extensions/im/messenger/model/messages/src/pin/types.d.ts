@@ -16,6 +16,7 @@ declare type Pin = Omit<PinModelState, 'message'>
 declare type PinModelCollection = {
 	collection: Record<number, Array<Pin>>
 	messageCollection: Record<number, MessagesModelState>
+	hasNextPage: Record<number, boolean>
 }
 
 export type PinMessengerModel = MessengerModel<PinModelCollection>;
@@ -25,10 +26,17 @@ declare type PinSetChatCollectionPayload = {
 	messages?: Array<SyncRawMessage>
 }
 
+declare type PinSetHasNextPagePayload = {
+	chatId: number,
+	hasNextPage: boolean,
+}
+
 declare type PinSetPayload = {
 	pin: SyncRawPin,
 	messages: Array<SyncRawMessage>,
 	actionName?: string,
+	// set by setList alone: a page of the server keeps the order it came in
+	isServerPage?: boolean,
 }
 
 declare type PinSetListPayload = {
@@ -45,6 +53,7 @@ declare type PinDeletePayload = {
 export type PinModelActions =
 	'messagesModel/pinModel/setChatCollection'
 	| 'messagesModel/pinModel/setFromLocalDatabase'
+	| 'messagesModel/pinModel/setHasNextPage'
 	| 'messagesModel/pinModel/set'
 	| 'messagesModel/pinModel/setList'
 	| 'messagesModel/pinModel/setListFromSync'
@@ -54,15 +63,19 @@ export type PinModelActions =
 	| 'messagesModel/pinModel/updateMessage'
 	| 'messagesModel/pinModel/updateMessages'
 	| 'messagesModel/pinModel/deleteMessagesByChatId'
+	| 'messagesModel/pinModel/deleteMessagesByChatIdUpTo'
 	| 'messagesModel/pinModel/deleteMessagesByIdList'
 	| 'messagesModel/pinModel/deleteMessage'
 
 export type PinModelMutation =
 	'messagesModel/pinModel/setChatCollection'
+	| 'messagesModel/pinModel/setHasNextPage'
 	| 'messagesModel/pinModel/add'
+	| 'messagesModel/pinModel/addInOrder'
 	| 'messagesModel/pinModel/updatePin'
 	| 'messagesModel/pinModel/delete'
 	| 'messagesModel/pinModel/deleteByChatId'
+	| 'messagesModel/pinModel/deleteByChatIdUpTo'
 	| 'messagesModel/pinModel/deleteByIdList'
 	| 'messagesModel/pinModel/deleteMessagesByIdList'
 	| 'messagesModel/pinModel/updateMessages'
@@ -73,6 +86,13 @@ export interface PinSetChatCollectionData extends PayloadData
 	pins: Array<Pin>;
 	messages: Array<MessagesModelState>;
 	chatId: number;
+}
+
+export type PinSetHasNextPageActions = 'setHasNextPage';
+export interface PinSetHasNextPageData extends PayloadData
+{
+	chatId: number;
+	hasNextPage: boolean;
 }
 
 export type PinAddActions = 'add';
@@ -107,6 +127,13 @@ export type PinDeleteByChatIdActions = 'deleteByChatId';
 export interface PinDeleteByChatIdData extends PayloadData
 {
 	chatId: number,
+}
+
+export type PinDeleteByChatIdUpToActions = 'deleteMessagesByChatIdUpTo';
+export interface PinDeleteByChatIdUpToData extends PayloadData
+{
+	chatId: number,
+	border: ?number,
 }
 
 export type PinDeleteMessagesByIdListActions = 'deleteMessage' | 'deleteMessagesByIdList' | 'updateMessage';

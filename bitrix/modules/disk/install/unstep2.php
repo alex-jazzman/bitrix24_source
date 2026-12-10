@@ -22,7 +22,7 @@ if($ex = $APPLICATION->GetException())
 		"DETAILS" => $ex->GetString(),
 		"HTML" => true,
 	));
-else
+elseif (empty($disk_installer_errors))
 	CAdminMessage::ShowNote(GetMessage("MOD_UNINST_OK"));
 ?>
 <form action="<?echo $APPLICATION->GetCurPage()?>">

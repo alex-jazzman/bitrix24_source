@@ -1,0 +1,13 @@
+.ui-data-grid-user-avatar {
+	display: inline-flex;
+	flex: none;
+	border-radius: var(--ui-border-radius-circle);
+	/* The drawing of ui.avatar has a z-index: kept inside, it never rises above the pinned columns. */
+	isolation: isolate;
+}
+
+/* The profile balloon answers to the element under the pointer only, so the drawing of the
+   avatar lets the pointer through to the frame that carries the user id. */
+.ui-data-grid-user-avatar > * {
+	pointer-events: none;
+}

@@ -32,6 +32,34 @@ function sectionEnd(entries: HeadingEntry[], i: number): number
 	return entry.containerEnd;
 }
 
+// End of the hidden section of the collapsed heading at `headingPos`; null when
+// the heading is expanded, plain or hides nothing. A caller asking for many
+// headings of one doc passes its `entries` once instead of a walk per call.
+export function collapsedSectionEnd(
+	doc: Object,
+	headingPos: number,
+	entries: HeadingEntry[] = computeHeadingEntries(doc),
+): number | null
+{
+	const index = entries.findIndex((entry) => entry.pos === headingPos);
+
+	return index === -1 ? null : collapsedEntryEnd(entries, index);
+}
+
+// collapsedSectionEnd for entries[index].
+export function collapsedEntryEnd(entries: HeadingEntry[], index: number): number | null
+{
+	const entry = entries[index];
+	if (!entry.collapsed || entry.plain)
+	{
+		return null;
+	}
+
+	const end = sectionEnd(entries, index);
+
+	return end > entry.endPos ? end : null;
+}
+
 // For every collapsed heading, returns the [start, end) document range whose
 // blocks must be hidden: everything after the heading up to the section end
 // (see sectionEnd). `revealed` holds heading positions force-expanded locally
@@ -61,9 +89,12 @@ function collectCollapsedRanges(
 	return ranges;
 }
 
-export function buildHeadingDecorationSet(doc: Object, revealed: Set<number> | null = null): Object
+export function buildHeadingDecorationSet(
+	doc: Object,
+	revealed: Set<number> | null = null,
+	entries: HeadingEntry[] = computeHeadingEntries(doc),
+): Object
 {
-	const entries = computeHeadingEntries(doc);
 	if (entries.length === 0)
 	{
 		return DecorationSet.empty;
@@ -143,26 +174,45 @@ function expandSelectionAncestors(transactions, newState): Object | null
 	return tr;
 }
 
+// One shared empty list, so that a state without the plugin keeps reporting the same reference.
+const NO_HEADING_ENTRIES: HeadingEntry[] = Object.freeze([]);
+
+// Headings of the document in document order; empty when the plugin is not installed.
+export function getHeadingEntries(state: Object): HeadingEntry[]
+{
+	return headingAnchorPluginKey.getState(state)?.entries ?? NO_HEADING_ENTRIES;
+}
+
 export function headingAnchorPlugin(): Object
 {
 	return new Plugin({
 		key: headingAnchorPluginKey,
 		state: {
-			// Plugin state = { revealed: Set<pos>, decorations }. `revealed` are
+			// Plugin state = { revealed: Set<pos>, decorations, entries }. `revealed` are
 			// heading positions force-expanded locally (anchor navigation in view
 			// mode) — a non-persisted override of the collapse mask. It is fed via
 			// a meta transaction that carries no document steps, so nothing syncs.
+			// `entries` is replaced only when the document changes: subscribers tell
+			// a new heading list from an old one by the array reference.
 			init(_config, state)
 			{
-				return { revealed: new Set(), decorations: buildHeadingDecorationSet(state.doc) };
+				const entries = computeHeadingEntries(state.doc);
+
+				return {
+					revealed: new Set(),
+					decorations: buildHeadingDecorationSet(state.doc, null, entries),
+					entries,
+				};
 			},
 			apply(tr, prev, _oldState, newState)
 			{
 				let revealed = prev.revealed;
+				let entries = prev.entries;
 				let changed = false;
 
 				if (tr.docChanged)
 				{
+					entries = computeHeadingEntries(newState.doc);
 					const mapped = new Set();
 					prev.revealed.forEach((pos) => {
 						const result = tr.mapping.mapResult(pos);
@@ -190,7 +240,8 @@ export function headingAnchorPlugin(): Object
 
 				return {
 					revealed,
-					decorations: buildHeadingDecorationSet(newState.doc, revealed),
+					decorations: buildHeadingDecorationSet(newState.doc, revealed, entries),
+					entries,
 				};
 			},
 		},

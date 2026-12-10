@@ -1,6 +1,4 @@
 import { Dom, Type } from 'main.core';
-import { CheckListBbCode, ChecklistFormattingAction } from 'tasks.v2.lib.check-list-bb-code';
-import { BasicEditor, Constants } from 'ui.text-editor';
 import {
 	$createRangeSelection,
 	$getRoot,
@@ -24,6 +22,9 @@ import {
 import { $isLinkNode, TOGGLE_LINK_COMMAND } from 'ui.lexical.link';
 import { $isAtNodeEnd } from 'ui.lexical.selection';
 import { $findMatchingParent } from 'ui.lexical.utils';
+import { BasicEditor, Constants } from 'ui.text-editor';
+
+import { CheckListBbCode, ChecklistFormattingAction } from 'tasks.v2.lib.check-list-bb-code';
 
 import { CheckListLinkPlugin } from './check-list-link-plugin';
 
@@ -141,6 +142,7 @@ export class CheckListEditorAdapter
 			: (editorOptions) => new BasicEditor(editorOptions)
 		;
 		this.#onChange = Type.isFunction(options.onChange) ? options.onChange : () => {};
+
 		this.#onSelectionChange = Type.isFunction(options.onSelectionChange)
 			? options.onSelectionChange
 			: () => {}
@@ -217,6 +219,7 @@ export class CheckListEditorAdapter
 		{
 			return { status: 'inactive' };
 		}
+
 		if (source === this.#activeSession.currentSource)
 		{
 			return { status: 'current' };
@@ -390,6 +393,7 @@ export class CheckListEditorAdapter
 				remaining -= available;
 				startOffset = 0;
 			}
+
 			if (remaining > 0)
 			{
 				return null;

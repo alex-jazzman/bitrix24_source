@@ -25,8 +25,8 @@ $MESS["CT_SPGB_CATALOG_SHOW_MAX_QUANTITY"] = "Stock";
 $MESS["CT_SPGB_CATALOG_RELATIVE_QUANTITY_MANY"] = "in stock";
 $MESS["CT_SPGB_CATALOG_RELATIVE_QUANTITY_FEW"] = "only a few left";
 $MESS['CT_SPGB_TPL_BTN_CHOOSE_ARIA_MSGVER_1'] = '#BUTTON#: #NAME#';
-$MESS['CT_SPGB_TPL_GIFTS_EMPTY_ARIA'] = 'No more gifts to choose from';
-$MESS['CT_SPGB_TPL_GIFTS_LIST_ARIA'] = 'Gifts to choose from: #COUNT#';
-$MESS['CT_SPGB_TPL_GIFTS_UPDATED_ARIA'] = 'Gift list updated. Gifts to choose from: #COUNT#';
+$MESS['CT_SPGB_TPL_GIFTS_EMPTY_ARIA'] = 'There are no more gift options';
+$MESS['CT_SPGB_TPL_GIFTS_LIST_ARIA'] = 'Gift options: #COUNT#';
+$MESS['CT_SPGB_TPL_GIFTS_UPDATED_ARIA'] = 'Gift list updated. Gift options now: #COUNT#';
 $MESS["CT_SPGB_TPL_TEXT_LABEL_GIFT_DEFAULT"] = "Gift";
 ?>

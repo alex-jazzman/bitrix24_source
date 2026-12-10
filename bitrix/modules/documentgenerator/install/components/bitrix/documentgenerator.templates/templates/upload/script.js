@@ -122,34 +122,24 @@ BX.DocumentGenerator.UploadTemplate.init = function(params)
 		{
 			if(this.popupConfirm)
 			{
-				this.popupConfirm.destroy();
+				this.popupConfirm.getPopupWindow().destroy();
 			}
-			this.popupConfirm = new BX.PopupWindow('crm-document-reinstall-template-popup', null, {
-				zIndex: 200,
-				autoHide: true,
-				closeByEsc: true,
-				buttons: [
-					new BX.PopupWindowButton({
-						text : BX.message('DOCGEN_TEMPLATE_ADD_INSTALL'),
-						className : "popup-window-button-accept",
-						events :
-						{
-							click: BX.proxy(this.reinstallTemplate, this)
-						}
-					}),
-					new BX.PopupWindowButtonLink({
-						text : BX.message('DOCGEN_TEMPLATE_ADD_CANCEL'),
-						className : "popup-window-button-decline",
-						events : { click : function() { this.popupWindow.close(); } }
-					})
-				],
-				overlay : true,
-				events : { onPopupClose : function() { this.destroy() }, onPopupDestroy : BX.delegate(function() { this.popupConfirm = null }, this)},
-				content : BX.message('DOCGEN_TEMPLATE_ADD_REINSTALL_CONFIRM'),
-				titleBar: BX.message('DOCGEN_TEMPLATE_ADD_REINSTALL_CONFIRM_TITLE'),
-				contentColor: 'white'
-			});
-			this.popupConfirm.show();
+			this.popupConfirm = BX.UI.Dialogs.MessageBox.confirm(
+				BX.Loc.getMessage('DOCGEN_TEMPLATE_ADD_REINSTALL_CONFIRM'),
+				BX.Loc.getMessage('DOCGEN_TEMPLATE_ADD_REINSTALL_CONFIRM_TITLE'),
+				BX.proxy(this.reinstallTemplate, this),
+				BX.Loc.getMessage('DOCGEN_TEMPLATE_ADD_INSTALL'),
+				null,
+				BX.Loc.getMessage('DOCGEN_TEMPLATE_ADD_CANCEL'),
+				true,
+			);
+			const confirmPopup = this.popupConfirm.getPopupWindow();
+			confirmPopup.setClosingByEsc(true);
+			confirmPopup.setAutoHide(true);
+			confirmPopup.subscribe('onDestroy', BX.proxy(function()
+			{
+				this.popupConfirm = null;
+			}, this));
 		}
 	}, this));
 
@@ -802,7 +792,10 @@ BX.DocumentGenerator.UploadTemplate.setTemplateData = function(data)
 
 BX.DocumentGenerator.UploadTemplate.reinstallTemplate = function()
 {
-	this.popupConfirm.destroy();
+	if (this.popupConfirm)
+	{
+		this.popupConfirm.getPopupWindow().destroy();
+	}
 	this.startProgress();
 	BX.ajax.runAction('documentgenerator.api.template.installDefault', {
 		data: {
@@ -814,17 +807,15 @@ BX.DocumentGenerator.UploadTemplate.reinstallTemplate = function()
 		BX.DocumentGenerator.UploadTemplate.updateTitlePatternContext();
 		BX.DocumentGenerator.UploadTemplate.stopProgress();
 		BX.hide(BX(BX.DocumentGenerator.UploadTemplate.errorMessageNode));
-		var popup = new BX.PopupWindow('crm-document-reinstall-template-popup-success', null, {
-			zIndex: 200,
-			closeIcon: false,
-			autoHide: true,
-			closeByEsc: true,
-			overlay : true,
-			events : { onPopupClose : function() { this.destroy() }},
-			titleBar : BX.message('DOCGEN_TEMPLATE_ADD_REINSTALL_SUCCESS'),
-			contentColor: 'white',
+		BX.UI.Dialogs.MessageBox.show({
+			message: BX.Loc.getMessage('DOCGEN_TEMPLATE_ADD_REINSTALL_SUCCESS'),
+			buttons: BX.UI.Dialogs.MessageBoxButtons.OK,
+			useAirDesign: true,
+			popupOptions: {
+				closeByEsc: true,
+				autoHide: true,
+			},
 		});
-		popup.show();
 	}, function(response)
 	{
 		BX.DocumentGenerator.UploadTemplate.stopProgress();

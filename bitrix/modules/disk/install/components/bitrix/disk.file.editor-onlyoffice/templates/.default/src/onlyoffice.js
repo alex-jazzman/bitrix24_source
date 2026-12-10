@@ -13,6 +13,9 @@ import { ExternalLink, ExternalLinkForUnifiedLink } from 'disk.external-link';
 import CustomErrorControl from './custom-error-controls';
 import SaveAdapter from './save-adapter';
 import SaveFailureWatch from './save-failure-watch';
+import { readUnifiedLinkSignature } from './unified-link-signature';
+import { readShortLinkEditForm } from './short-link-edit-form';
+import { shortLinkContinuationOf, submitShortLinkContinuation } from './short-link-continuation';
 import { BeforeStartEditEvent, DocumentHeader, PresenceChannel } from 'disk.document-header';
 import type { PresenceConfig, SessionBoostContext } from 'disk.document-header';
 import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
@@ -39,6 +42,7 @@ export default class OnlyOffice
 	linkToEdit: string = null;
 	linkToView: string = null;
 	linkToDownload: string = null;
+	shortLink: ?{ url: string, code: string } = null;
 	downloadSizeValue: string = null;
 	pullConfig: any = null;
 	pullUserConfig: any = null;
@@ -70,6 +74,7 @@ export default class OnlyOffice
 		this.linkToEdit = options.linkToEdit;
 		this.linkToView = options.linkToView;
 		this.linkToDownload = options.linkToDownload;
+		this.shortLink = options.shortLink ?? null;
 		this.downloadSizeValue = options.downloadSizeValue;
 		this.targetNode = options.targetNode;
 		this.editorNode = options.editorNode;
@@ -123,10 +128,13 @@ export default class OnlyOffice
 
 		this.documentHeader = new DocumentHeader(options.headerContainerNode, {
 			documentSessionHash: this.documentSession.hash,
+			unifiedLinkSignature: readUnifiedLinkSignature(this.linkToDownload),
 			adapter: this.getSaveAdapter(),
 			boostContainerId: BOOST_BUTTON_CONTAINER_ID,
 			logoUrl: Type.isString(options.logoUrl) ? options.logoUrl : '',
 			editUrl: Type.isString(this.linkToEdit) ? this.linkToEdit : '',
+			editForm: readShortLinkEditForm(options.shortLink),
+			shortLinkCode: readShortLinkEditForm(options.shortLink)?.shortLinkCode,
 			sessionBoost: mapSessionBoost(options.sessionBoostOptions),
 			shouldShowPromoImmediately: options.promoShowImmediately === true,
 			composition: options.headerComposition ?? null,
@@ -446,6 +454,12 @@ export default class OnlyOffice
 	{
 		if (this.isViewMode())
 		{
+			// A GET of a short address chooses the mode of the source again, so viewing is posted to it.
+			if (submitShortLinkContinuation(shortLinkContinuationOf(this.shortLink, 'view')))
+			{
+				return;
+			}
+
 			document.location = this.linkToView;
 		}
 	}
@@ -483,6 +497,7 @@ export default class OnlyOffice
 					this.getContainer(),
 					this.linkToDownload,
 					this.downloadSizeValue,
+					true,
 				);
 			}, 100);
 		}
@@ -530,7 +545,8 @@ export default class OnlyOffice
 			return;
 		}
 
-		const key = `oo_broken_doc_${this.context.documentSession.id}`;
+		// the recovery opens a new session of the same document, so the attempt belongs to the document
+		const key = `oo_broken_object_${this.context.object.id}`;
 		const lastTime = cache.get(key);
 		if (lastTime && Date.now() - lastTime < 1000 * 60)
 		{
@@ -547,6 +563,13 @@ export default class OnlyOffice
 		}).then((response) => {
 			if (response.status === 'success')
 			{
+				// A short opening is recovered at its own address, in the mode it had.
+				const continuation = shortLinkContinuationOf(this.shortLink, this.isEditMode() ? 'edit' : 'view');
+				if (submitShortLinkContinuation(continuation))
+				{
+					return;
+				}
+
 				document.location.href = response.data.link;
 			}
 		});
@@ -581,7 +604,9 @@ export default class OnlyOffice
 	 * the header is already answered by then and a live event never overtakes it. An opening the server
 	 * gave no presence configuration to - a public external link among them - simply keeps no channel.
 	 * The roster comes to the private channel of the user, which this page already listens to, so the
-	 * header is given that client instead of opening a second connection to the same channel.
+	 * header is given that client instead of opening a second connection to the same channel. The
+	 * confirmations travel a channel of their own, which no page listens to, and the header connects to
+	 * that one itself.
 	 */
 	startPresence(): void
 	{

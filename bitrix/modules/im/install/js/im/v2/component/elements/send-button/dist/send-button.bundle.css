@@ -25,21 +25,28 @@
 	flex-shrink: 0;
 }
 
+/* the chat types set the variable and not the property itself: the idle state below is a shade of it,
+   and it has nothing to read the colour of the chat from otherwise */
 .bx-im-elements-send-button.--channel,
 .bx-im-elements-send-button.--openChannel,
 .bx-im-elements-send-button.--generalChannel {
-	background-color: var(--im-textarea__background-color_send-button-channel);
+	--im-textarea__background-color_send-button: var(--im-textarea__background-color_send-button-channel);
 }
 
 .bx-im-elements-send-button.--copilot {
-	background-color: var(--im-textarea__background-color_send-button-copilot);
+	--im-textarea__background-color_send-button: var(--im-textarea__background-color_send-button-copilot);
 }
 
-/* stands after the colours of the chat types so that a button nobody can press looks the same in every
-   chat. The icons are white, and the disabled background of the design system is a light grey that would
-   swallow them: the inactive colour of the palette is the one they stay visible on */
+/* An empty field keeps the colour of its chat, one step softer: the circle stays a send button and the
+   state is told by the plane alone - faded while there is nothing to send. A grey circle read as a
+   switched-off control instead. The share is the one that turns the blue of a chat into the `-alt` step
+   of the palette, so ordinary chats keep the colour the design system names for it. */
 .bx-im-elements-send-button.--disabled {
-	background-color: var(--ui-color-base-4);
+	background-color: color-mix(
+		in srgb,
+		var(--im-textarea__background-color_send-button) 88%,
+		var(--ui-color-bg-content-primary)
+	);
 	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' fill='none' viewBox='0 0 32 32'%3E%3Cg fill='%23fff' opacity='.6'%3E%3Cpath d='m7.785 8.156 1.852 7.867a1 1 0 0 1-.003.469l-1.823 7.393c-.305 1.236.97 2.266 2.114 1.707l16.422-8.017c1.11-.543 1.125-2.12.025-2.684L9.929 6.477c-1.138-.583-2.436.434-2.144 1.679' opacity='.79'/%3E%3Cpath d='m9.926 25.593 16.42-8.018c.557-.272.838-.803.843-1.336H9.663a1 1 0 0 1-.029.253l-1.823 7.393c-.305 1.236.97 2.266 2.114 1.707'/%3E%3C/g%3E%3C/svg%3E");
 }
 

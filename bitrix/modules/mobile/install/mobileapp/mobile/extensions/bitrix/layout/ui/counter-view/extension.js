@@ -2,7 +2,7 @@
  * @module layout/ui/counter-view
  */
 jn.define('layout/ui/counter-view', (require, exports, module) => {
-	const { Color } = require('tokens');
+	const { Color, Typography } = require('tokens');
 
 	const CounterView = (value, props = {}) => {
 		const {
@@ -79,7 +79,7 @@ jn.define('layout/ui/counter-view', (require, exports, module) => {
 					testId: `counter-view-first-${firstColor}`,
 					style: {
 						color: Color.baseWhiteFixed.toHex(),
-						fontSize: 12,
+						...Typography.text6.getStyle(),
 						textAlign: 'center',
 					},
 					text: String(value),

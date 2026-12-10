@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bitrix\Landing\Integration\AiAssistant\UseCase;
 
 use Bitrix\Landing\Integration\AiAssistant\Dto\UpdateCrmFormFieldsDto;
+use Bitrix\Landing\Integration\AiAssistant\Service\MarkupEditorReloadNotifier;
 use Bitrix\Landing\Manager;
 use Bitrix\Landing\Realtime\Event;
 use Bitrix\Landing\Realtime\EventAction;
@@ -15,6 +16,12 @@ class UpdateCrmFormFieldsHandler extends AbstractCrmFormFieldsHandler
 {
 	public function handle(UpdateCrmFormFieldsDto $dto, ?int $initiatorUserId = null): array
 	{
+		$markupFormIds = $this->findMarkupFormIds($dto->pageId, $dto->blockId);
+		if ($markupFormIds !== null)
+		{
+			self::resolveMarkupFormId($markupFormIds, $dto->formId);
+		}
+
 		$options = $this->loadOptions((int)$dto->formId);
 		$currentFields = $this->getOptionsFields($options);
 		$currentHash = $this->buildFieldsHash($currentFields);
@@ -50,22 +57,19 @@ class UpdateCrmFormFieldsHandler extends AbstractCrmFormFieldsHandler
 
 		if ($dto->pageId !== null && $dto->blockId !== null)
 		{
-			Manager::clearCacheForLanding($dto->pageId);
-
-			EventDispatcher::dispatch(
-				Event::blockChanged(
-					entityId: $dto->blockId,
-					action: EventAction::Update,
-					source: EventSource::AiTool,
-					initiatorUserId: $this->resolveInitiatorUserId($initiatorUserId),
-					scope: [
-						'landingId' => $dto->pageId,
-					],
-					meta: [
-						'reason' => 'crm_form_fields_update',
-					],
-				)
-			);
+			if ($markupFormIds === null)
+			{
+				$this->notifyBlockChanged($dto, $initiatorUserId);
+			}
+			else
+			{
+				$this->notifyMarkupPageChanged(
+					$dto->pageId,
+					$dto->blockId,
+					$initiatorUserId,
+					MarkupEditorReloadNotifier::REASON_CRM_FORM_FIELDS_UPDATE,
+				);
+			}
 		}
 
 		return [
@@ -74,6 +78,26 @@ class UpdateCrmFormFieldsHandler extends AbstractCrmFormFieldsHandler
 			'message' => 'CRM form fields have been updated.',
 			...$response,
 		];
+	}
+
+	protected function notifyBlockChanged(UpdateCrmFormFieldsDto $dto, ?int $initiatorUserId): void
+	{
+		Manager::clearCacheForLanding($dto->pageId);
+
+		EventDispatcher::dispatch(
+			Event::blockChanged(
+				entityId: $dto->blockId,
+				action: EventAction::Update,
+				source: EventSource::AiTool,
+				initiatorUserId: $this->resolveInitiatorUserId($initiatorUserId),
+				scope: [
+					'landingId' => $dto->pageId,
+				],
+				meta: [
+					'reason' => 'crm_form_fields_update',
+				],
+			),
+		);
 	}
 
 	private function resolveInitiatorUserId(?int $initiatorUserId): int

@@ -28,7 +28,6 @@ jn.define('more-menu/block/company/whats-new/src/whats-new-button', (require, ex
 			CardDesign,
 			IconView,
 			Icon,
-			Text2,
 			Text3,
 			BadgeCounter,
 			BadgeCounterSize,
@@ -39,11 +38,14 @@ jn.define('more-menu/block/company/whats-new/src/whats-new-button', (require, ex
 			SwipeSlider,
 			SliderNavigationMode,
 			SafeImage,
+			// left out, the carousel of one launch of the app is not kept for the next one
+			snapshotCache = null,
 		} = dependencies;
 		const {
 			createCardActionController,
+			getInitialSnapshot,
+			isArticleLoaded,
 			isReadConfirmed,
-			project,
 			reduceSnapshot,
 			resolvePageIndex,
 			shouldShowLoadingSkeleton,
@@ -66,8 +68,15 @@ jn.define('more-menu/block/company/whats-new/src/whats-new-button', (require, ex
 				this.initialRequestPending = false;
 				this.mounted = false;
 				this.pageIndex = 0;
+				// only the hub draws the carousel
+				this.snapshotCache = props.hubDesign ? snapshotCache : null;
 				this.state = {
-					snapshot: project(props.articles, props.categories),
+					snapshot: getInitialSnapshot(
+						props.articles,
+						props.categories,
+						this.snapshotCache,
+						props.isSucceeded,
+					),
 					width: null,
 				};
 				this.cardActionController = createCardActionController({
@@ -134,14 +143,20 @@ jn.define('more-menu/block/company/whats-new/src/whats-new-button', (require, ex
 
 			updateSnapshot(props, initialResult = this.initialResult)
 			{
+				const status = this.getStatus(props);
 				const snapshot = reduceSnapshot(
 					this.state.snapshot,
-					this.getStatus(props),
+					status,
 					props.articles,
 					props.categories,
 					initialResult,
 				);
 				this.initialResult = null;
+
+				if (status === 'success')
+				{
+					this.snapshotCache?.write(snapshot);
+				}
 
 				if (snapshot !== this.state.snapshot)
 				{
@@ -156,12 +171,17 @@ jn.define('more-menu/block/company/whats-new/src/whats-new-button', (require, ex
 
 				try
 				{
+					// the answer of the articles moves the time of the check in the store, and the daily check of
+					// the news keeps its own schedule: the carousel saves the time that was saved before it
+					let savedCheckTime = this.props.lastNewsCheckTime;
+
 					if (!this.props.urlParams?.url)
 					{
 						point.startPoint('Fetch URL Params');
 						try
 						{
-							await this.props.fetchUrlParamsThunk().unwrap();
+							const urlParams = await this.props.fetchUrlParamsThunk().unwrap();
+							savedCheckTime = urlParams?.lastNewsCheckTime ?? savedCheckTime;
 						}
 						finally
 						{
@@ -179,6 +199,12 @@ jn.define('more-menu/block/company/whats-new/src/whats-new-button', (require, ex
 						point.endPoint('Fetch Articles');
 					}
 					this.initialLoadFailed = false;
+
+					// the next launch starts from the counter the server has just told, not from the saved one
+					if (typeof this.initialResult?.data?.new === 'number')
+					{
+						this.syncLocalParams({ lastChecked: savedCheckTime });
+					}
 				}
 				catch
 				{
@@ -243,6 +269,7 @@ jn.define('more-menu/block/company/whats-new/src/whats-new-button', (require, ex
 							{
 								style: {
 									flexDirection: 'row',
+									alignItems: 'center',
 								},
 							},
 							IconView({
@@ -259,20 +286,18 @@ jn.define('more-menu/block/company/whats-new/src/whats-new-button', (require, ex
 								color: Color.base1,
 								text: Loc.getMessage('MORE_MENU_COMPANY_WHATS_NEW'),
 							}),
+							counter && BadgeCounter({
+								testId: `${testId}-counter`,
+								value: counter,
+								size: BadgeCounterSize.M,
+								showRawValue: true,
+								design: BadgeCounterDesign.ALERT,
+								style: {
+									marginLeft: Indent.M.toNumber(),
+								},
+							}),
 						),
 					),
-					counter && BadgeCounter({
-						testId: `${testId}-counter`,
-						value: counter,
-						size: BadgeCounterSize.M,
-						showRawValue: true,
-						design: BadgeCounterDesign.ALERT,
-						style: {
-							position: 'absolute',
-							top: 0,
-							right: 0,
-						},
-					}),
 				);
 			}
 
@@ -328,7 +353,7 @@ jn.define('more-menu/block/company/whats-new/src/whats-new-button', (require, ex
 							alignItems: 'center',
 						},
 					},
-					Text2({
+					Text3({
 						testId: `${testId}-hub-title`,
 						text: Loc.getMessage('MORE_MENU_COMPANY_WHATS_NEW'),
 						color: Color.base1,
@@ -506,12 +531,21 @@ jn.define('more-menu/block/company/whats-new/src/whats-new-button', (require, ex
 
 			/**
 			 * A tap on a row of the carousel: it is the very same tap on the card as far as the screen
-			 * that drew it is concerned, and where it leads is the business of the controller.
+			 * that drew it is concerned, and where it leads is the business of the controller. A row read back
+			 * from the record opens the list until the slice holds its article: the list loads the news itself,
+			 * while the article and its read mark need the slice.
 			 *
 			 * @param {WhatsNewCarouselArticle} article
 			 */
 			handleArticleClick(article)
 			{
+				if (!isArticleLoaded(article, this.props.articles))
+				{
+					this.handleCardClick();
+
+					return;
+				}
+
 				this.props.onCardClick?.();
 
 				this.cardActionController.onCardTap(article);
@@ -531,9 +565,9 @@ jn.define('more-menu/block/company/whats-new/src/whats-new-button', (require, ex
 				});
 			};
 
-			syncLocalParams()
+			syncLocalParams(params = {})
 			{
-				const action = this.props.updateLocalWhatsNewsParamsThunk({});
+				const action = this.props.updateLocalWhatsNewsParamsThunk(params);
 				const request = action.unwrap ? action.unwrap() : action;
 
 				Promise.resolve(request).catch(() => {});
@@ -562,6 +596,8 @@ jn.define('more-menu/block/company/whats-new/src/whats-new-button', (require, ex
 		WhatsNewButton.propTypes = {
 			testId: PropTypes.string,
 			counter: PropTypes.number,
+			// the time of the last check of the news, in milliseconds
+			lastNewsCheckTime: PropTypes.number,
 			onCounterChange: PropTypes.func,
 			hubDesign: PropTypes.bool,
 			// listened to by the section; nobody else mounting the card hands it over

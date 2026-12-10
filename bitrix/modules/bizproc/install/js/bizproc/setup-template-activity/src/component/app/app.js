@@ -16,8 +16,8 @@ import { TitleIconField } from '../title-icon-field/title-icon-field';
 import { EditConstantPopupForm } from '../edit-constant-popup-form/edit-constant-popup-form';
 
 import { PreviewApp } from '../preview-app/preview-app';
-import { makeEmptyBlock, convertConstants } from '../../utils';
-import { ITEM_TYPES, EDITING_MODES } from '../../constants';
+import { makeEmptyBlock, convertConstants, revealElementInScrollParent } from '../../utils';
+import { ITEM_TYPES, EDITING_MODES, PREVIEW_PANEL_EVENT, PREVIEW_PANEL_ID } from '../../constants';
 
 import './app.css';
 
@@ -68,6 +68,10 @@ export const BlocksAppComponent = {
 			type: Object,
 			required: false,
 			default: () => ({}),
+		},
+		onValueChange: {
+			type: Function,
+			required: false,
 		},
 	},
 	data(): { blocks: Block[] }
@@ -136,10 +140,22 @@ export const BlocksAppComponent = {
 
 			return new Set([...globalIds, ...localIds]);
 		},
+		previewTarget(): string
+		{
+			return `#${PREVIEW_PANEL_ID}`;
+		},
+	},
+	watch:
+	{
+		formValue(value: string): void
+		{
+			this.onValueChange?.(value);
+		},
 	},
 	mounted(): void
 	{
 		this.initialConstantIds = new Set(this.localConstantIds);
+		this.onValueChange?.(this.formValue);
 
 		EventEmitter.subscribe(
 			'Bizproc.NodeSettings:nodeSettingsSaving',
@@ -149,7 +165,13 @@ export const BlocksAppComponent = {
 	},
 	beforeUnmount(): void
 	{
-		this.isShowPreview = false;
+		if (this.isShowPreview)
+		{
+			this.isShowPreview = false;
+			// the panel belongs to the editor: a form that leaves gives it back closed
+			EventEmitter.emit(PREVIEW_PANEL_EVENT, false);
+		}
+
 		EventEmitter.unsubscribe('Bizproc.SetupTemplate:Draggable:drop', this.onItemDrop);
 	},
 	unmounted()
@@ -168,6 +190,16 @@ export const BlocksAppComponent = {
 		onAddItem(blockIndex: number, item: Item): void
 		{
 			this.blocks[blockIndex].items.push(item);
+			this.revealAddElementButton(blockIndex);
+		},
+		revealAddElementButton(blockIndex: number): void
+		{
+			void this.$nextTick(() => {
+				const button = this.$refs.setuptemplateactivity?.querySelectorAll(
+					'.bizproc-setuptemplateactivity-add-element-btn',
+				)[blockIndex];
+				revealElementInScrollParent(button);
+			});
 		},
 		canSwitchEditingForm(): Promise<boolean>
 		{
@@ -192,6 +224,7 @@ export const BlocksAppComponent = {
 				item: { ...item },
 				mode: EDITING_MODES.CREATE,
 			};
+			this.revealAddElementButton(blockIndex);
 		},
 		async onEditConstant(blockIndex: number, itemIndex: number): Promise<void>
 		{
@@ -261,6 +294,10 @@ export const BlocksAppComponent = {
 			}
 
 			this.editingConstant = null;
+			if (mode === EDITING_MODES.CREATE)
+			{
+				this.revealAddElementButton(blockIndex);
+			}
 		},
 		onCancelEditingConstant(): void
 		{
@@ -333,16 +370,37 @@ export const BlocksAppComponent = {
 		{
 			return ELEMENT_COMPONENTS[type];
 		},
-		onToggleShowPreview(): void
+		/**
+		 * The panel the preview lives in belongs to the editor and is drawn only while the preview is
+		 * asked for, while a Teleport resolves its target once, when it mounts. So the editor is asked
+		 * first and the preview is mounted a tick later, into a panel already in the DOM; a form opened
+		 * where there is no such panel leaves the preview closed instead of mounting it nowhere.
+		 */
+		async onToggleShowPreview(): Promise<void>
 		{
-			this.isShowPreview = !this.isShowPreview;
-			EventEmitter.emit('BX.Bizproc:setuptemplateactivity:preview', this.isShowPreview);
+			if (this.isShowPreview)
+			{
+				this.isShowPreview = false;
+				EventEmitter.emit(PREVIEW_PANEL_EVENT, false);
+
+				return;
+			}
+
+			EventEmitter.emit(PREVIEW_PANEL_EVENT, true);
+			await this.$nextTick();
+
+			this.isShowPreview = document.getElementById(PREVIEW_PANEL_ID) !== null;
+			if (!this.isShowPreview)
+			{
+				// nothing to mount into: the ask goes back, or the editor keeps an empty panel open
+				EventEmitter.emit(PREVIEW_PANEL_EVENT, false);
+			}
 		},
 		onNodeSettingsSave(event): void
 		{
 			const { formData } = event.getData();
 
-			if (formData.activity !== ACTIVITY_NAME)
+			if (formData.activity !== ACTIVITY_NAME && formData.activityType !== ACTIVITY_NAME)
 			{
 				return;
 			}
@@ -484,13 +542,10 @@ export const BlocksAppComponent = {
 		</div>
 
 		<Teleport
-			to="#preview-panel"
-			:disabled="!isShowPreview"
+			v-if="isShowPreview"
+			:to="previewTarget"
 		>
-			<PreviewApp
-				v-if="isShowPreview"
-				:blocks="preparedBlocks"
-			/>
+			<PreviewApp :blocks="preparedBlocks"/>
 		</Teleport>
 	`,
 };

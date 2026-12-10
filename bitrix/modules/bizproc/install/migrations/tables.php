@@ -32,7 +32,13 @@ $migration->table('b_bp_workflow_template')->create(function (\Bitrix\Main\Updat
 	$columns->int('ACTIVATED_BY');
 	$columns->datetime('ACTIVATED_AT');
 	$columns->varchar('CREATE_SOURCE', 32)->default('USER');
+	$columns->datetime('FIRST_PUBLISHED_AT');
 	$table->addIndex('ix_bp_wf_template_mo', ['MODULE_ID', 'ENTITY', 'DOCUMENT_TYPE']);
+	// The area of the automation health metrics: the automations of the new editor that belong to nobody
+	// but the portal. Without it the pair is covered by no index at all, so the page pays a full scan of
+	// the templates to learn that it has nothing to show, and the area cannot be materialized to lead the
+	// readings of the metrics.
+	$table->addIndex('IX_BP_WORKFLOW_TEMPLATE_TYPE_SYSTEM_CODE', ['TYPE', 'SYSTEM_CODE']);
 });
 
 $migration->table('b_bp_workflow_state')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -394,6 +400,18 @@ $migration->table('b_bp_workflow_user')->create(function (\Bitrix\Main\UpdateSys
 	$table->addIndex('ix_bp_wu_wf', ['WORKFLOW_ID']);
 });
 
+$migration->table('b_bp_workflow_observer')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$columns = $table->addColumn();
+		$columns->varchar('WORKFLOW_ID', 32)->notNull();
+		$columns->int('USER_ID')->notNull();
+		$columns->int('ADDED_BY')->notNull()->default('0');
+		$columns->datetime('ADDED_AT')->notNull();
+		$table->addPrimaryKeys(['USER_ID', 'WORKFLOW_ID']);
+		$table->addIndex('IX_BP_WORKFLOW_OBSERVER_WORKFLOW', ['WORKFLOW_ID']);
+	}
+);
+
 $migration->table('b_bp_workflow_meta')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
 	$columns = $table->addColumn();
 	$columns->bigInt('ID')->unsigned()->notNull()->autoincrement();
@@ -441,6 +459,14 @@ $migration->table('b_bp_workflow_user_comment')->create(function (\Bitrix\Main\U
 	$table->addIndex('ix_bp_wuc_ltm', ['LAST_TYPE', 'MODIFIED']);
 });
 
+$migration->table('b_bp_workflow_chat')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->varchar('WORKFLOW_ID', 32)->notNull();
+	$columns->int('CHAT_ID')->notNull();
+	$table->addPrimaryKey('WORKFLOW_ID');
+	$table->addIndex('IX_BP_WORKFLOW_CHAT_CHAT_ID', ['CHAT_ID']);
+});
+
 $migration->table('b_bp_workflow_result')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
 	$table->addId();
 	$columns = $table->addColumn();
@@ -458,7 +484,7 @@ $migration->table('b_bp_workflow_template_settings')->create(function (\Bitrix\M
 	$columns->int('TEMPLATE_ID')->notNull();
 	$columns->varchar('NAME', 255)->notNull();
 	$columns->text('VALUE');
-	$table->addIndex('ix_bp_wf_template_settings_tpl_id', ['TEMPLATE_ID']);
+	$table->addIndex('IX_BP_WORKFLOW_TEMPLATE_SETTINGS_TPL_NAME', ['TEMPLATE_ID', 'NAME']);
 	// Covers lookups by setting value, e.g. finding the launched copies of a system AI-agent
 	// template by ORIGIN_SYSTEM_CODE. VALUE is TEXT on MySQL, so the prefix length is mandatory.
 	$table->addIndex('ix_bp_wf_template_settings_name_value', ['NAME', 'VALUE(50)']);
@@ -638,9 +664,21 @@ $migration->table('b_bp_workflow_template_trigger')->create(function (\Bitrix\Ma
 	$columns->varchar('MODULE_ID', 32)->notNull();
 	$columns->varchar('ENTITY', 64)->notNull();
 	$columns->varchar('DOCUMENT_TYPE', 128)->notNull();
+	// the user who wrote the graph of the template, 0 - unknown
+	$columns->int('AUTHOR_ID')->notNull()->default('0');
 	$table->addPrimaryKeys(['TEMPLATE_ID', 'TRIGGER_NAME']);
 	$table->addIndex('ix_bp_wtt_tt', ['TRIGGER_TYPE']);
 	$table->addIndex('ix_bp_wtt_med', ['MODULE_ID', 'ENTITY', 'DOCUMENT_TYPE']);
+});
+
+$migration->table('b_bp_workflow_template_trigger_key')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('TEMPLATE_ID')->notNull();
+	$columns->varchar('TRIGGER_NAME', 128)->notNull();
+	$columns->varchar('TRIGGER_TYPE', 128)->notNull();
+	$columns->varchar('SELECTION_KEY', 128)->notNull();
+	$table->addPrimaryKeys(['TEMPLATE_ID', 'TRIGGER_NAME']);
+	$table->addIndex('IX_BP_WORKFLOW_TEMPLATE_TRIGGER_KEY_SELECTION', ['TRIGGER_TYPE', 'SELECTION_KEY(100)']);
 });
 
 $migration->table('b_bp_workflow_trigger_schedule')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -757,6 +795,7 @@ $migration->table('b_bp_messenger_workflow_resume_message')->create(function (\B
 	$table->addPrimaryKey('ID');
 	$table->addIndex('IX_QUEUE_ID_AVAILABLE_AT', ['QUEUE_ID', 'AVAILABLE_AT']);
 	$table->addIndex('IX_QUEUE_ID_ITEM_ID', ['QUEUE_ID', 'ITEM_ID']);
+	$table->addIndex('IX_BP_MESSENGER_WORKFLOW_RESUME_MESSAGE_STATUS_UPDATED', ['STATUS', 'UPDATED_AT']);
 });
 
 $migration->table('b_bp_workflow_template_user_data')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -806,6 +845,8 @@ $migration->table('b_bp_debug_session')->create(function (\Bitrix\Main\UpdateSys
 	$columns->datetime('CREATED_AT')->notNull();
 	$columns->datetime('UPDATED_AT')->notNull();
 	$table->addPrimaryKey('ID');
+	$table->addIndex('IX_BP_DEBUG_SESSION_USER_TEMPLATE_END', ['USER_ID', 'TEMPLATE_ID', 'END_TIME', 'START_TIME']);
+	$table->addIndex('IX_BP_DEBUG_SESSION_END_START', ['END_TIME', 'START_TIME']);
 });
 
 $migration->table('b_bp_debug_trace')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -858,19 +899,44 @@ $migration->table('b_bp_storage_data_view')->create(function (\Bitrix\Main\Updat
 });
 
 $migration->table('b_bp_workflow_last_values')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
 	$columns = $table->addColumn();
 	$columns->int('TEMPLATE_ID')->notNull();
 	$columns->datetime('VERSION_KEY')->notNull();
+	$columns->varchar('BLOCK_ID', 255)->notNull()->default('');
+	$columns->char('VERSION_HASH', 64);
+	$columns->varchar('CAPTURE_KIND', 16)->notNull()->default('terminal');
+	$columns->varchar('CAPTURE_STATE', 16)->notNull()->default('ready');
+	$columns->datetime('TRIGGERED_AT');
 	$columns->varchar('WORKFLOW_ID', 32);
 	$columns->varchar('MODULE_ID', 32);
 	$columns->varchar('ENTITY', 64);
 	$columns->varchar('DOCUMENT_ID', 128);
 	$columns->int('STATUS')->notNull()->default('0');
-	$columns->datetime('COMPLETED_AT')->notNull();
+	$columns->datetime('COMPLETED_AT');
 	$columns->datetime('UPDATED_AT')->notNull();
 	$columns->text('VALUES_DATA')->notNull();
-	$table->addPrimaryKey('TEMPLATE_ID');
+	$columns->text('TRIGGER_VALUES_DATA');
+	$columns->text('DOCUMENT_DATA');
+	$columns->text('SCHEMA_DATA');
+	$columns->text('OMITTED_DATA');
+	$table->addIndex('IX_BP_WORKFLOW_LAST_VALUES_NODE', ['TEMPLATE_ID', 'VERSION_HASH', 'BLOCK_ID', 'ID']);
+	$table->addIndex('IX_BP_WORKFLOW_LAST_VALUES_TEMPLATE', ['TEMPLATE_ID', 'ID']);
+	$table->addIndex('IX_BP_WORKFLOW_LAST_VALUES_TIME', ['TRIGGERED_AT', 'ID']);
+	$table->addIndex('IX_BP_WORKFLOW_LAST_VALUES_STATE', ['CAPTURE_STATE', 'TRIGGERED_AT', 'ID']);
 	$table->addIndex('IX_BP_WF_LAST_VALUES_COMPLETED', ['COMPLETED_AT']);
+});
+
+$migration->table('b_bp_test_run_saved')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('TEMPLATE_ID')->notNull();
+	$columns->int('USER_ID')->notNull();
+	$columns->text('DATA')->notNull();
+	$columns->datetime('UPDATED_AT')->notNull();
+	$columns->text('NODE_SETTINGS');
+	$table->addPrimaryKeys(['TEMPLATE_ID', 'USER_ID']);
+	$table->addIndex('IX_BP_TEST_RUN_SAVED_UPDATED_KEY', ['UPDATED_AT', 'TEMPLATE_ID', 'USER_ID']);
+	$table->addIndex('IX_BP_TEST_RUN_SAVED_USER', ['USER_ID']);
 });
 
 $migration->table('b_bp_access_role')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -962,6 +1028,84 @@ $migration->table('b_bp_workflow_template_fragment')->create(function (\Bitrix\M
 	$table->addIndex('IX_BP_WORKFLOW_TEMPLATE_FRAGMENT_AUTHOR_CREATED', ['AUTHOR_ID', 'CREATED']);
 });
 
+// Daily buckets of successfully completed manual starts, one row per template and portal day. The cleanup
+// walks the buckets by date alone, hence the index on STAT_DATE beside the composite key.
+$migration->table('b_bp_workflow_start_stat')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('TEMPLATE_ID')->notNull();
+	$columns->date('STAT_DATE')->notNull();
+	$columns->int('CNT')->notNull()->default('0');
+	$table->addPrimaryKeys(['TEMPLATE_ID', 'STAT_DATE']);
+	$table->addIndex('IX_BP_WORKFLOW_START_STAT_DATE', ['STAT_DATE']);
+});
+
+// Daily buckets of automation runs, one row per template and portal day. FAILED_CNT is reserved for the
+// error rate and is not written yet. The cleanup walks the buckets by date alone, hence the index on
+// STAT_DATE beside the composite key.
+$migration->table('b_bp_workflow_automation_stat')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table
+) {
+	$columns = $table->addColumn();
+	$columns->int('TEMPLATE_ID')->notNull();
+	$columns->date('STAT_DATE')->notNull();
+	$columns->int('STARTED_CNT')->notNull()->default('0');
+	$columns->int('FAILED_CNT')->notNull()->default('0');
+	$table->addPrimaryKeys(['TEMPLATE_ID', 'STAT_DATE']);
+	$table->addIndex('IX_BP_WORKFLOW_AUTOMATION_STAT_DATE', ['STAT_DATE']);
+});
+
+// Why the version choice ended up on a started instance: one row per workflow, a companion of
+// b_bp_workflow_state instead of columns on it. STARTED_AT is the moment of the start of the instance and
+// the range the reader of a period walks, hence the index leading with it; WORKFLOW_ID follows so the join
+// to the primary key of the state is carried by the same index. No index over PILOT_AUDIENCE_MATCH,
+// IS_PILOT_SCHEME or SURFACE: each would cost every start of the portal an extra write without changing the
+// plan of the read.
+$migration->table('b_bp_workflow_pilot_state')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->varchar('WORKFLOW_ID', 32)->notNull();
+	// null belongs to the rows of a stand that carried the table before the column existed
+	$columns->datetime('STARTED_AT');
+	$columns->char('IS_PILOT_SCHEME', 1)->notNull()->default('N');
+	$columns->varchar('PILOT_AUDIENCE_MATCH', 20)->notNull()->default('');
+	// the width of the fingerprint of a scheme; an empty revision is a legal answer and is stored as it is
+	$columns->varchar('SCHEME_REVISION', 64)->notNull()->default('');
+	$columns->varchar('SURFACE', 50);
+	// at most one row per instance, held by the database itself
+	$table->addPrimaryKey('WORKFLOW_ID');
+	$table->addIndex('IX_BP_WORKFLOW_PILOT_STATE_STARTED', ['STARTED_AT', 'WORKFLOW_ID']);
+});
+
+// Calendar days of the portal whose diagnostics is known to be incomplete: one row means at least one start
+// of that day failed to leave its marks. The day is the key - a day is either incomplete or it is not.
+$migration->table('b_bp_workflow_pilot_gap')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->date('FAILURE_DAY')->notNull();
+	$columns->datetime('RECORDED_AT')->notNull();
+	$table->addPrimaryKey('FAILURE_DAY');
+});
+
+// The marks of a refused offer of the similar tasks: one row per user and type of task. The unique pair is
+// what the refusal is written by, so a second refusal of the same type raises the counter of an existing row
+// instead of adding a row per refusal. The state of the offer has no column of its own - the pause is read
+// from LAST_REFUSED_AT and the disabled state from REFUSAL_COUNT - so returning the offers is the deletion of
+// the row. The cleanup asks for the counter and the moment of the last refusal at once, hence the second
+// index and the order of its columns: an index of the moment alone made every mark in the disabled state be
+// read by the primary key only to be dropped, and those marks are never deleted and lie at the head of the
+// range, so the cost of a pass grew as they piled up.
+$migration->table('b_bp_task_suggestion_refusal')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table
+) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('USER_ID')->notNull();
+	// the width of the similarity hash the offer groups the tasks by
+	$columns->char('TYPE_KEY', 32)->notNull();
+	$columns->int('REFUSAL_COUNT')->notNull()->default('0');
+	$columns->datetime('LAST_REFUSED_AT')->notNull();
+	$table->addUniqueIndex('UX_BP_TASK_SUGGESTION_REFUSAL_USER_TYPE', ['USER_ID', 'TYPE_KEY']);
+	$table->addIndex('IX_BP_TASK_SUGGESTION_REFUSAL_CLEANUP', ['REFUSAL_COUNT', 'LAST_REFUSED_AT']);
+});
+
 // The registry is asked about on the creation and on the completion path of every workflow of the portal, so
 // the presence of its two tables is stated here instead of being probed by the first request that needs it.
 // Written only after both tables are really there: a create that failed must not be remembered as a schema.
@@ -972,3 +1116,399 @@ if (
 {
 	$migration->option()->set('bizproc', 'ai_agent_registry_schema_ready', 'Y');
 }
+
+// The portal day the automation statistics starts being counted from. The metric of runs stays empty
+// until its whole window lies inside the observation, so the mark is written once in the life of a
+// portal: option()->set() is unconditional and has no "set if absent", and a mark rewritten by a later
+// update would keep pushing its own boundary forward, leaving the window uncovered forever.
+//
+// The mark is written only after the table of the buckets is really there: a create that failed must not
+// start a clock nothing rewinds - seven days later the window would close over an empty table and its sum
+// would be shown as a fact.
+//
+// The day is calculated here and not taken from Internal\Service\StartStat\PortalDate: migrations do
+// not load classes of the module. The offset comes from the same place the helper takes it from, and
+// getTimezoneOffset() itself returns zero while time zones are off; the server day without the offset
+// would stand a day apart from the days the counter writes its buckets by.
+if (
+	$migration->context()->tableExists('b_bp_workflow_automation_stat')
+	&& $migration->option()->get('bizproc', 'automation_stat_observation_start', '') === ''
+)
+{
+	$migration->option()->set(
+		'bizproc',
+		'automation_stat_observation_start',
+		date('Y-m-d', time() + \CTimeZone::getTimezoneOffset('')),
+	);
+}
+
+// The beginning of the period the reader of the divergences may trust: before it the marks were not written
+// at all, so a period reaching back further is reported incomplete instead of being counted. Written only
+// after both tables and the range index are really there, and only while the option is empty - the beginning
+// of a portal that already collects the diagnostics must not move forward.
+if (
+	$migration->option()->get('bizproc', 'pilot_diagnostics_since', '') === ''
+	&& $migration->context()->tableExists('b_bp_workflow_pilot_state')
+	&& $migration->context()->tableExists('b_bp_workflow_pilot_gap')
+	&& $migration->context()->getIndexName('b_bp_workflow_pilot_state', ['STARTED_AT', 'WORKFLOW_ID']) !== null
+)
+{
+	$migration->option()->set(
+		'bizproc',
+		'pilot_diagnostics_since',
+		(new \Bitrix\Main\Type\DateTime())->format('Y-m-d H:i:s'),
+	);
+}
+
+// Personal rules that dispose of the approval tasks of an employee. A set belongs to one employee and is
+// read by them alone, hence the index over OWNER_ID.
+//
+// The index is unique, because one employee has one set of their own and the reads are written for one:
+// the editor and the chain take the row of the smaller id and never look for a second. Two first saves at
+// once - two tabs, a repeated request - would otherwise leave their owner a row they cannot see and cannot
+// edit, while the hand-out reaches it by the identifier the save gave back and the rules of it decide the
+// tasks of their subordinates.
+$migration->table('b_bp_approval_rule_set')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('OWNER_ID')->notNull();
+	$columns->varchar('NAME', 255)->notNull();
+	$columns->char('IS_ACTIVE', 1)->notNull()->default('Y');
+	$columns->datetime('CREATED_DATE')->notNull();
+	$columns->datetime('MODIFIED')->notNull();
+	$table->addUniqueIndex('UX_BP_APPROVAL_RULE_SET_OWNER', ['OWNER_ID']);
+});
+
+// One rule of a set: the outcome, the logic over its groups of conditions and an optional document type,
+// empty for a rule applying to a document of any type. The groups live in GROUPS as JSON - a group belongs
+// to exactly one rule and is never read without it, so a table of its own would only add a join to every
+// read of a set. The rules of a set are always read in their order, hence the index leading with SET_ID.
+//
+// GROUPS holds a medium text and not a plain one: the ceiling the server keeps is ten groups of twenty
+// conditions with a thousand characters in each, and the encoder of the field escapes a cyrillic letter
+// into six bytes, so eleven full conditions already outgrow the 65 535 bytes of TEXT. MySQL outside the
+// strict mode cuts such a value silently, and a cut JSON is a set nobody can read any more.
+$migration->table('b_bp_approval_rule')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('SET_ID')->notNull();
+	$columns->int('SORT')->notNull()->default('10');
+	$columns->varchar('LOGIC', 3)->notNull()->default('AND');
+	$columns->varchar('OUTCOME', 10)->notNull();
+	$columns->varchar('DOCUMENT_TYPE', 128);
+	$columns->mediumText('GROUPS');
+	$table->addIndex('IX_BP_APPROVAL_RULE_SET_SORT', ['SET_ID', 'SORT']);
+});
+
+// A set handed by a head to a subordinate. The pair is the key: a set is handed to an employee once, and
+// the second index answers the other question of the dispatch - which sets were handed to this employee.
+$migration->table('b_bp_approval_rule_set_user')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('SET_ID')->notNull();
+	$columns->int('USER_ID')->notNull();
+	$columns->int('ASSIGNED_BY')->notNull();
+	$columns->datetime('ASSIGNED_DATE')->notNull();
+	$table->addPrimaryKeys(['SET_ID', 'USER_ID']);
+	$table->addIndex('IX_BP_APPROVAL_RULE_SET_USER_USER', ['USER_ID']);
+});
+
+// The queue of approval tasks awaiting the automation. The shape is the one of the other queues of the
+// module; the reads are always "the messages of this queue that are due", hence the leading pair of the
+// index, and ITEM_ID keeps the second one - the task a message was written for.
+$migration->table('b_bp_messenger_approval_task_message')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->bigInt('ID')->notNull()->autoincrement();
+	$columns->varchar('QUEUE_ID', 255)->notNull();
+	$columns->varchar('ITEM_ID', 255);
+	$columns->varchar('CLASS', 255)->notNull();
+	$columns->text('PAYLOAD')->notNull();
+	$columns->datetime('CREATED_AT')->notNull();
+	$columns->datetime('UPDATED_AT')->notNull();
+	$columns->int('TTL')->notNull();
+	$columns->datetime('AVAILABLE_AT')->notNull();
+	$columns->varchar('STATUS', 255)->notNull();
+	$table->addPrimaryKey('ID');
+	$table->addIndex('IX_BP_MESSENGER_APPROVAL_TASK_MESSAGE_QUEUE_AVAILABLE_AT', ['QUEUE_ID', 'AVAILABLE_AT']);
+	$table->addIndex('IX_BP_MESSENGER_APPROVAL_TASK_MESSAGE_QUEUE_ITEM', ['QUEUE_ID', 'ITEM_ID']);
+});
+
+// The state of a run of the approval rules interrupted on an AI condition. One row per task and not per
+// performer: the budget of the calls to the model belongs to the task and is shared by its performers,
+// and the row appears on the first question asked, so a run without AI conditions costs no row at all.
+// The callback of the queue of the module ai arrives with the hash the run gave it and with nothing
+// else, hence the index over EXPECTED_HASH.
+$migration->table('b_bp_approval_task_state')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->bigInt('TASK_ID')->notNull();
+	$columns->varchar('WORKFLOW_ID', 32)->notNull();
+	$columns->text('PERFORMERS');
+	$columns->int('PENDING_USER_ID')->notNull();
+	$columns->text('ANSWERS');
+	$columns->int('AI_CALLS')->notNull()->default('0');
+	// the hash of a job of the queue of the module ai is 32 characters long (QueueTable::HASH_LENGTH);
+	// the column keeps room above that, so a longer hash is stored whole instead of being cut into a
+	// value no callback would ever find
+	$columns->varchar('EXPECTED_HASH', 64);
+	// the print of the question the row waits for: the callback of the queue arrives with a hash and
+	// nothing else, and the answer it brings belongs to the question and not to the job that carried it
+	$columns->varchar('PENDING_FINGERPRINT', 64);
+	$columns->datetime('WAIT_UNTIL');
+	$columns->datetime('MODIFIED')->notNull();
+	$table->addPrimaryKey('TASK_ID');
+	$table->addIndex('IX_BP_APPROVAL_TASK_STATE_EXPECTED_HASH', ['EXPECTED_HASH']);
+});
+
+// Membership of a launched AI agent copy. The pair template + user is the key: a person takes part in a
+// copy once, and the second index answers the other question of the feature - which copies this person
+// takes part in. Mirror of dev/updates/current/updater.php, definition for definition.
+$migration->table('b_bp_ai_agent_member')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('TEMPLATE_ID')->notNull();
+	$columns->int('USER_ID')->notNull();
+	// active or pending_revoke: the row waits for the value to be taken out of the audience of the agent
+	// and only then disappears, so for the person the membership is already over while the row still lives
+	$columns->varchar('STATE', 16)->notNull()->default('active');
+	// the value this membership wrote into the constants of the copy; a user listed by the owner by hand
+	// carries no mark and is never taken out
+	$columns->char('IS_AUDIENCE_APPLIED', 1)->notNull()->default('N');
+	$columns->text('AUDIENCE_CONSTANT_IDS');
+	$columns->datetime('CREATED_AT')->notNull()->defaultCurrentTimestamp();
+	$columns->int('CREATED_BY')->notNull();
+	$columns->datetime('REVOKE_REQUESTED_AT');
+	$table->addUniqueIndex('UX_B_BP_AI_AGENT_MEMBER_PAIR', ['TEMPLATE_ID', 'USER_ID']);
+	$table->addIndex('IX_B_BP_AI_AGENT_MEMBER_USER', ['USER_ID', 'TEMPLATE_ID']);
+});
+
+// A request for access to a launched AI agent copy: one row per pair, the status lives in it. The key is
+// the pair and not the pair with the status: a second cycle "request - refusal" would hit a key holding
+// the status, and a partial index over pending alone does not exist in MySQL.
+$migration->table('b_bp_ai_agent_access_request')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('TEMPLATE_ID')->notNull();
+	$columns->int('USER_ID')->notNull();
+	// pending, accepted, declined or closed; only the first two hold the pair
+	$columns->varchar('STATUS', 16)->notNull();
+	// a diagnostic and not a barrier: no rule limits a request by the number of refusals
+	$columns->int('DECLINE_COUNT')->notNull()->default('0');
+	$columns->datetime('CREATED_AT')->notNull()->defaultCurrentTimestamp();
+	$columns->datetime('DECIDED_AT');
+	$columns->int('DECIDED_BY');
+	$columns->char('IS_OUTCOME_NOTIFIED', 1)->notNull()->default('Y');
+	$table->addUniqueIndex('UX_B_BP_AI_AGENT_ACCESS_REQUEST_PAIR', ['TEMPLATE_ID', 'USER_ID']);
+	$table->addIndex('IX_B_BP_AI_AGENT_ACCESS_REQUEST_STATUS', ['TEMPLATE_ID', 'STATUS']);
+	$table->addIndex('IX_B_BP_AI_AGENT_ACCESS_REQUEST_USER', ['USER_ID', 'STATUS']);
+});
+
+// The decisions the approval automation took for a performer of a task: one row per task and performer, and
+// only for a decision of the automation, so a manual decision costs no row at all. b_bp_task_user itself is
+// left alone - it grows with every task of the portal. The rows are dropped together with their workflow,
+// hence the index over WORKFLOW_ID.
+$migration->table('b_bp_approval_auto_decision')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->bigInt('TASK_ID')->notNull();
+	$columns->int('USER_ID')->notNull();
+	$columns->varchar('WORKFLOW_ID', 32)->notNull();
+	// CBPTaskUserStatus::Yes or CBPTaskUserStatus::No
+	$columns->int('STATUS')->notNull();
+	$columns->datetime('CREATED')->notNull();
+	$table->addPrimaryKeys(['TASK_ID', 'USER_ID']);
+	$table->addIndex('IX_BP_APPROVAL_AUTO_DECISION_WORKFLOW', ['WORKFLOW_ID']);
+});
+
+// The jobs of the bulk actions over the forgotten workflows of a template: one row per job, the outcome of
+// every workflow of it in ITEMS as JSON. A second job of the same initiator is refused while the first one
+// runs, hence the pair of USER_ID and STATUS; the cleanup drops the rows by MODIFIED in any status.
+$migration->table('b_bp_forgotten_bulk_job')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table
+) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('USER_ID')->notNull();
+	$columns->int('TEMPLATE_ID')->notNull();
+	$columns->varchar('OPERATION', 16)->notNull();
+	$columns->int('TO_USER_ID');
+	$columns->text('ITEMS')->notNull();
+	$columns->varchar('STATUS', 16)->notNull();
+	$columns->datetime('CREATED')->notNull();
+	$columns->datetime('MODIFIED')->notNull();
+	$table->addIndex('IX_BP_FORGOTTEN_BULK_JOB_USER_STATUS', ['USER_ID', 'STATUS']);
+	$table->addIndex('IX_BP_FORGOTTEN_BULK_JOB_MODIFIED', ['MODIFIED']);
+});
+
+// The marker against loops of a stored run of a process control handler or of a run it started: one row per
+// marked run, dropped together with its instance. A run without the marker has no row.
+$migration->table('b_bp_process_control_guard')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table
+) {
+	$columns = $table->addColumn();
+	$columns->varchar('WORKFLOW_ID', 32)->notNull();
+	$columns->varchar('ORIGIN_WORKFLOW_ID', 32)->notNull();
+	$columns->datetime('CREATED_AT');
+	$table->addPrimaryKeys(['WORKFLOW_ID']);
+});
+
+// The pause of a pair (handler, source) of the node «Шаблон опубликован»: a start of the handler by a publication of
+// the source pauses the pair until PAUSED_UNTIL. One row per pair, overwritten by the next start.
+$migration->table('b_bp_process_control_pause')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table
+) {
+	$columns = $table->addColumn();
+	$columns->int('HANDLER_TEMPLATE_ID')->notNull();
+	$columns->int('SOURCE_TEMPLATE_ID')->notNull();
+	$columns->datetime('PAUSED_UNTIL')->notNull();
+	$table->addPrimaryKeys(['HANDLER_TEMPLATE_ID', 'SOURCE_TEMPLATE_ID']);
+});
+
+// The limit of a handler of the node «Шаблон опубликован»: the starts of the handler by publications through REST
+// within the window begun at WINDOW_STARTED_AT. One row per handler, overwritten by the next window.
+$migration->table('b_bp_process_control_handler_limit')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table
+) {
+	$columns = $table->addColumn();
+	$columns->int('HANDLER_TEMPLATE_ID')->notNull();
+	$columns->datetime('WINDOW_STARTED_AT')->notNull();
+	$columns->int('STARTS')->notNull()->default('0');
+	$table->addPrimaryKeys(['HANDLER_TEMPLATE_ID']);
+});
+
+// The marks of the event «создан запуск» already handed to the handlers: one row per run of a source, written before
+// the dispatch so a message the queue delivers again starts no handler twice; removed after a few days by
+// ProcessControlRunStartedDoneCleanupAgent. Mirror of dev/updates/current/updater.php.
+$migration->table('b_bp_process_control_run_started_done')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$columns = $table->addColumn();
+		$columns->varchar('WORKFLOW_ID', 32)->notNull();
+		$columns->datetime('CREATED_AT')->notNull();
+		$table->addPrimaryKeys(['WORKFLOW_ID']);
+		$table->addIndex('IX_BP_PROCESS_CONTROL_RUN_STARTED_DONE_CREATED', ['CREATED_AT']);
+	},
+);
+
+// The run scanner: a published scanner node of a handler template, one row per node. The scanner reads the
+// whole table each pass, so the pair of the node is its only key.
+$migration->table('b_bp_run_scan_subscription')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table
+) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('HANDLER_TEMPLATE_ID')->notNull();
+	$columns->varchar('TRIGGER_NAME', 128)->notNull();
+	$columns->varchar('TRIGGER_TYPE', 128)->notNull();
+	$columns->int('THRESHOLD_SECONDS')->notNull();
+	$columns->text('PARAMS');
+	$columns->datetime('COUNTED_FROM')->notNull();
+	$columns->datetime('SERVED_AT');
+	// the hash of the decision on the access the open refusals of the subscription were brought in line with
+	$columns->char('DENIED_HASH', 32);
+	$table->addUniqueIndex('UX_BP_RUN_SCAN_SUBSCRIPTION_NODE', ['HANDLER_TEMPLATE_ID', 'TRIGGER_NAME']);
+});
+
+// The state of a source of the run scanner, one row per type of a scanner node: the cursor of the queue the
+// subscriptions of the type share, the circle of the queue and the length of the last one, the positions of the bands
+// of the thresholds, the moment of the last pass and the cost of a window.
+$migration->table('b_bp_run_scan_source')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table
+) {
+	$columns = $table->addColumn();
+	$columns->varchar('TRIGGER_TYPE', 128)->notNull();
+	// the last candidate the passes got past, none - the head of the queue
+	$columns->datetime('CURSOR_REFERENCE_AT');
+	$columns->varchar('CURSOR_WORKFLOW_ID', 32);
+	$columns->varchar('CURSOR_EPISODE_KEY', 64);
+	$columns->datetime('CIRCLE_STARTED_AT');
+	$columns->char('CIRCLE_DUE', 1)->notNull()->default('N');
+	$columns->datetime('LAST_PASS_AT');
+	$columns->int('WINDOW_COST_MS')->notNull()->default('0');
+	$columns->int('CIRCLE_SECONDS')->notNull()->default('0');
+	// JSON: the threshold in seconds => the position its band is read up to
+	$columns->text('BAND_POSITIONS');
+	$table->addPrimaryKey('TRIGGER_TYPE');
+});
+
+// The marks of the run scanner. The unique key keeps one mark per episode and kind; MARK_KEY is the hash of the
+// type of the node and the key of the episode, so the key stays within the index limit of MySQL 5.6 and the episodes
+// of two sources never share a mark. Subscription 0 is a mark of the run: an exclusion or a deferral shared by the
+// subscriptions of a source. The index over WORKFLOW_ID, KIND, SUBSCRIPTION_ID, STATE, MARK_KEY and CREATED_AT covers
+// the closing marks of a portion of runs (and its prefix the marks of the runs that are gone), the one over KIND and
+// CREATED_AT serves the expiry of the deferrals, the one over TRIGGER_TYPE, KIND and ID the cleanup of the marks
+// a source calls obsolete, the one over SUBSCRIPTION_ID, KIND, STATE and CREATED_AT the list of retries and the
+// deferrals that expired within a circle.
+$migration->table('b_bp_run_scan_mark')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table
+) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('SUBSCRIPTION_ID')->notNull()->default('0');
+	$columns->varchar('TRIGGER_TYPE', 128)->notNull()->default('');
+	$columns->varchar('WORKFLOW_ID', 32)->notNull();
+	$columns->varchar('EPISODE_KEY', 64)->notNull()->default('');
+	$columns->char('MARK_KEY', 32)->notNull();
+	$columns->datetime('REFERENCE_AT');
+	$columns->datetime('CREATED_AT')->notNull();
+	$columns->varchar('KIND', 16)->notNull();
+	$columns->varchar('STATE', 16)->notNull()->default('');
+	$columns->int('ATTEMPTS')->notNull()->default('0');
+	$columns->varchar('EXCLUSION_CODE', 32);
+	$table->addUniqueIndex(
+		'UX_BP_RUN_SCAN_MARK_EPISODE',
+		['SUBSCRIPTION_ID', 'WORKFLOW_ID', 'MARK_KEY', 'KIND'],
+	);
+	$table->addIndex(
+		'IX_BP_RUN_SCAN_MARK_CLOSING',
+		['WORKFLOW_ID', 'KIND', 'SUBSCRIPTION_ID', 'STATE', 'MARK_KEY', 'CREATED_AT'],
+	);
+	$table->addIndex('IX_BP_RUN_SCAN_MARK_KIND_CREATED', ['KIND', 'CREATED_AT']);
+	$table->addIndex('IX_BP_RUN_SCAN_MARK_TYPE_KIND_ID', ['TRIGGER_TYPE', 'KIND', 'ID']);
+	$table->addIndex(
+		'IX_BP_RUN_SCAN_MARK_SUBSCRIPTION_KIND_STATE',
+		['SUBSCRIPTION_ID', 'KIND', 'STATE', 'CREATED_AT'],
+	);
+});
+
+// The access refusals of the run scanner, one row per pair "subscription - source template" and period of
+// the refusal; source 0 is the refusal of the whole subscription. A row with CATCHUP_STARTED is a refusal that
+// is over: the runs of the template of the pair are read again from the position CATCHUP_*.
+$migration->table('b_bp_run_scan_refusal')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table
+) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('SUBSCRIPTION_ID')->notNull();
+	$columns->int('SOURCE_TEMPLATE_ID')->notNull()->default('0');
+	$columns->varchar('CODE', 64)->notNull();
+	$columns->datetime('REFUSED_AT')->notNull();
+	$columns->datetime('CATCHUP_STARTED');
+	$columns->varchar('CATCHUP_WORKFLOW_ID', 32);
+	$table->addUniqueIndex('UX_BP_RUN_SCAN_REFUSAL_PAIR', ['SUBSCRIPTION_ID', 'SOURCE_TEMPLATE_ID']);
+	// the queue of catch-ups, few, among the open refusals, many after a right is taken away
+	$table->addIndex('IX_BP_RUN_SCAN_REFUSAL_CATCHUP', ['CATCHUP_STARTED', 'SUBSCRIPTION_ID']);
+});
+
+$migration->table('b_bp_test_run_node_snapshot')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$columns = $table->addColumn();
+		$columns->bigInt('DEBUG_SESSION_ID')->notNull();
+		$columns->mediumBlob('SNAPSHOT')->notNull();
+		$table->addPrimaryKey('DEBUG_SESSION_ID');
+	},
+);
+
+// The data the grid of AI agents derives from the body of a template of type nodes, one row per template: the raw
+// bot codes, the revision and the active setup constant codes, with the MODIFIED of the template they were derived
+// at. Mirror of dev/updates/current/updater.php, definition for definition.
+$migration->table('b_bp_workflow_template_digest')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$columns = $table->addColumn();
+		$columns->int('TEMPLATE_ID')->notNull();
+		$columns->int('PARSER_VERSION')->notNull();
+		$columns->datetime('TEMPLATE_MODIFIED');
+		$columns->varchar('REVISION', 64);
+		$columns->text('BOT_CODES');
+		// skip or codes
+		$columns->varchar('SETUP_STATE', 8)->notNull();
+		$columns->text('SETUP_CODES');
+		$table->addPrimaryKeys(['TEMPLATE_ID']);
+	},
+);

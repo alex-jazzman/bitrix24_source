@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.OpenLines = this.BX.OpenLines || {};
 this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
-(function (exports, main_core, ui_vue3_vuex, im_v2_model, im_v2_application_core) {
+(function (exports, main_core, ui_vue3_vuex, im_v2_application_core, im_v2_model) {
 	'use strict';
 
 	const sessionsFieldsConfig = [{
@@ -87,6 +87,29 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 						return null;
 					}
 					return session;
+				},
+				/** @function openLines/sessions/isOwner */
+				isOwner: (state, getters, rootState, rootGetters) => dialogId => {
+					const userId = im_v2_application_core.Core.getUserId();
+					const dialog = rootGetters['chats/get'](dialogId, true);
+					if (dialog?.ownerId === userId) {
+						return true;
+					}
+					const session = getters.getByChatId(dialog?.chatId);
+					return session?.operatorId === userId;
+				},
+				/** @function openLines/sessions/isCurrentOperatorBot */
+				isCurrentOperatorBot: (state, getters, rootState, rootGetters) => dialogId => {
+					const dialog = rootGetters['chats/get'](dialogId, true);
+					const session = getters.getByChatId(dialog?.chatId);
+					return Boolean(session?.operatorIsBot);
+				},
+				/** @function openLines/sessions/hasAnotherOperator */
+				hasAnotherOperator: (state, getters, rootState, rootGetters) => dialogId => {
+					const userId = im_v2_application_core.Core.getUserId();
+					const dialog = rootGetters['chats/get'](dialogId, true);
+					const session = getters.getByChatId(dialog?.chatId);
+					return Boolean(session?.operatorId) && session.operatorId !== userId;
 				}
 			};
 		}
@@ -821,6 +844,110 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 		}
 	}
 
+	/* eslint-disable no-param-reassign */
+	class DepartmentModel extends ui_vue3_vuex.BuilderModel {
+		getName() {
+			return 'department';
+		}
+		getState() {
+			return {
+				collection: {}
+			};
+		}
+		getElementState() {
+			return {
+				id: 0,
+				name: ''
+			};
+		}
+		getGetters() {
+			return {
+				/** @function openLines/department/getList */
+				getList: state => () => {
+					return Object.values(state.collection);
+				}
+			};
+		}
+		getActions() {
+			return {
+				/** @function openLines/department/set */
+				set: (store, payload) => {
+					store.commit('set', payload);
+				}
+			};
+		}
+		getMutations() {
+			return {
+				set: (state, payload) => {
+					const collection = {};
+					payload.forEach(item => {
+						collection[item.id] = {
+							...this.getElementState(),
+							...item
+						};
+					});
+					state.collection = collection;
+				}
+			};
+		}
+	}
+
+	/* eslint-disable no-param-reassign */
+	class LineSettingsModel extends ui_vue3_vuex.BuilderModel {
+		getName() {
+			return 'lineSettings';
+		}
+		getState() {
+			return {
+				collection: {}
+			};
+		}
+		getElementState() {
+			return {
+				lineId: 0,
+				confirmClose: false
+			};
+		}
+		getGetters() {
+			return {
+				/** @function openLines/lineSettings/getByLineId */
+				getByLineId: state => lineId => {
+					return state.collection[lineId] ?? null;
+				},
+				/** @function openLines/lineSettings/needsCloseConfirm */
+				needsCloseConfirm: (state, getters) => lineId => {
+					if (lineId <= 0) {
+						return false;
+					}
+					return getters.getByLineId(lineId)?.confirmClose === true;
+				}
+			};
+		}
+		getActions() {
+			return {
+				/** @function openLines/lineSettings/set */
+				set: (store, payload) => {
+					// the settings are self-describing: an unknown line means there is nothing to apply them to
+					if (!payload?.lineId || payload.lineId <= 0) {
+						return;
+					}
+					store.commit('set', payload);
+				}
+			};
+		}
+		getMutations() {
+			return {
+				set: (state, payload) => {
+					const currentElement = state.collection[payload.lineId] ?? this.getElementState();
+					state.collection[payload.lineId] = {
+						...currentElement,
+						...payload
+					};
+				}
+			};
+		}
+	}
+
 	class OpenLinesModel extends ui_vue3_vuex.BuilderModel {
 		getName() {
 			return 'openLines';
@@ -834,7 +961,9 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 				crm: CrmModel,
 				crmForm: CrmFormModel,
 				currentSession: CurrentSessionModel,
-				quickReply: QuickReplyModel
+				quickReply: QuickReplyModel,
+				department: DepartmentModel,
+				lineSettings: LineSettingsModel
 			};
 		}
 	}
@@ -843,11 +972,13 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 	exports.CrmFormModel = CrmFormModel;
 	exports.CrmModel = CrmModel;
 	exports.CurrentSessionModel = CurrentSessionModel;
+	exports.DepartmentModel = DepartmentModel;
+	exports.LineSettingsModel = LineSettingsModel;
 	exports.OpenLinesModel = OpenLinesModel;
 	exports.QueueModel = QueueModel;
 	exports.QuickReplyModel = QuickReplyModel;
 	exports.RecentModel = RecentModel;
 	exports.SessionsModel = SessionsModel;
 
-})(this.BX.OpenLines.v2.Model = this.BX.OpenLines.v2.Model || {}, BX, BX.Vue3.Vuex, BX.Messenger.v2.Model, BX.Messenger.v2.Application);
+})(this.BX.OpenLines.v2.Model = this.BX.OpenLines.v2.Model || {}, BX, BX.Vue3.Vuex, BX.Messenger.v2.Application, BX.Messenger.v2.Model);
 //# sourceMappingURL=registry.bundle.js.map

@@ -1,6 +1,8 @@
 import { Loc, Type } from 'main.core';
 import { SidePanel } from 'main.sidepanel';
 import { App as PermissionsApp } from 'note.permissions';
+import { NoteMobileBridgeContext } from 'note.ui.mobile-bridge';
+import { notifyError } from 'note.ui.notify';
 import { BIcon } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
 import 'ui.notification';
@@ -23,7 +25,21 @@ export const SidebarFooter = {
 			// Fetching the extension takes a moment during which the button looks unanswered, and a
 			// second click there would stack a second dialog with a polling loop of its own.
 			importOpening: false,
+			// The bridge is announced after the first frame, so the switch is hidden by the
+			// subscription below rather than by the value read at the start.
+			insideMobileShell: NoteMobileBridgeContext.get(),
 		};
+	},
+	created(): void
+	{
+		this.unsubscribeBridge = NoteMobileBridgeContext.subscribe((event: Object): void => {
+			this.insideMobileShell = event?.data?.declared === true;
+		});
+	},
+	beforeUnmount(): void
+	{
+		this.unsubscribeBridge?.();
+		this.unsubscribeBridge = null;
 	},
 	computed: {
 		canEditGlobalPermissions(): boolean
@@ -37,6 +53,40 @@ export const SidebarFooter = {
 		canImport(): boolean
 		{
 			return Boolean(this.state?.permissions?.canImport);
+		},
+		importDialogOptions(): Object
+		{
+			const permissions = this.state?.permissions;
+
+			return {
+				outlineImportEnabled: Boolean(permissions?.canImportOutline),
+				wikiImportEnabled: Boolean(permissions?.canImportWiki),
+				landingImportEnabled: Boolean(permissions?.canImportLanding),
+				migrator: {
+					canOffer: Boolean(permissions?.canOfferMigrator),
+					canInstall: Boolean(permissions?.canInstallMarketApps),
+					url: Type.isString(permissions?.migratorUrl) ? permissions.migratorUrl : '',
+				},
+			};
+		},
+		// An unfinished Outline run keeps the entry even while Outline is hidden: the wizard is where
+		// its progress and result are shown.
+		showImportEntry(): boolean
+		{
+			if (!this.canImport || this.isMobile)
+			{
+				return false;
+			}
+
+			const options = this.importDialogOptions;
+
+			return (
+				options.outlineImportEnabled
+				|| options.wikiImportEnabled
+				|| options.landingImportEnabled
+				|| Boolean(this.state?.permissions?.hasUnfinishedOutlineImport)
+				|| options.migrator.canOffer
+			);
 		},
 		isCollapsed(): boolean
 		{
@@ -62,6 +112,13 @@ export const SidebarFooter = {
 		},
 		hasThemeToggle(): boolean
 		{
+			// Inside the shell of the app the theme belongs to the app: a switch of ours there would
+			// argue with it and write down a preference the reader never asked to change.
+			if (this.insideMobileShell)
+			{
+				return false;
+			}
+
 			return Type.isPlainObject(this.themeActions) && Type.isFunction(this.themeActions.toggle);
 		},
 		isDarkTheme(): boolean
@@ -72,13 +129,16 @@ export const SidebarFooter = {
 		{
 			return this.isDarkTheme ? 'o-sun' : 'o-moon';
 		},
-		archiveLabel(): string
+		// The tree screen keeps only the theme switch here, and inside the app not even that: an empty
+		// footer would still draw its strip and its border.
+		hasButtons(): boolean
 		{
-			return Loc.getMessage('NOTE_SIDEBAR_ARCHIVE') || '';
-		},
-		recycleBinLabel(): string
-		{
-			return Loc.getMessage('NOTE_SIDEBAR_RECYCLE_BIN') || '';
+			if (!this.isMobile)
+			{
+				return true;
+			}
+
+			return this.hasThemeToggle;
 		},
 		themeLabel(): string
 		{
@@ -100,8 +160,7 @@ export const SidebarFooter = {
 			{
 				const ImportDialog = await ensureImportDialog();
 				const dialog = new ImportDialog({
-					wikiImportEnabled: Boolean(this.state?.permissions?.canImportWiki),
-					landingImportEnabled: Boolean(this.state?.permissions?.canImportLanding),
+					...this.importDialogOptions,
 					onComplete: async (collectionId) => {
 						if (Type.isFunction(this.actions?.refreshCollections))
 						{
@@ -133,7 +192,7 @@ export const SidebarFooter = {
 				return;
 			}
 
-			BX.UI.Notification.Center.notify({ content, position: 'top-right' });
+			notifyError({ content, position: 'top-right' });
 		},
 		onToggleCollapsed(): void
 		{
@@ -170,33 +229,7 @@ export const SidebarFooter = {
 		},
 	},
 	template: `
-		<footer class="sidebar-footer" :class="{ 'is-collapsed': isCollapsed }">
-			<!-- On a phone these two are icons down here instead of full-width rows above: two rows of the
-			     panel is a lot of a screen that short, and the footer strip carries nothing else there. -->
-			<button
-				v-if="isMobile"
-				type="button"
-				class="sidebar-footer__btn"
-				:class="{ 'is-active': state.selectedArchiveView }"
-				:title="archiveLabel"
-				:aria-label="archiveLabel"
-				data-testid="note-sidebar-archive"
-				@click="actions.navigateToArchive()"
-			>
-				<BIcon class="sidebar-footer__icon" name="o-box-with-lid" :size="24" />
-			</button>
-			<button
-				v-if="isMobile"
-				type="button"
-				class="sidebar-footer__btn"
-				:class="{ 'is-active': state.selectedRecycleBinView }"
-				:title="recycleBinLabel"
-				:aria-label="recycleBinLabel"
-				data-testid="note-sidebar-recyclebin"
-				@click="actions.navigateToRecycleBin()"
-			>
-				<BIcon class="sidebar-footer__icon" name="o-trashcan" :size="24" />
-			</button>
+		<footer v-if="hasButtons" class="sidebar-footer" :class="{ 'is-collapsed': isCollapsed }">
 			<button
 				v-if="canEditGlobalPermissions && !isMobile"
 				type="button"
@@ -209,7 +242,7 @@ export const SidebarFooter = {
 				<BIcon class="sidebar-footer__icon" name="o-settings" :size="24" />
 			</button>
 			<button
-				v-if="canImport && !isMobile"
+				v-if="showImportEntry"
 				type="button"
 				class="sidebar-footer__btn"
 				:title="importLabel"

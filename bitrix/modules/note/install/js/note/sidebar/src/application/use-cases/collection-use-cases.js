@@ -1,5 +1,7 @@
+import { Loc } from 'main.core';
 import { EventEmitter, BaseEvent } from 'main.core.events';
 import { App as PermissionsApp } from 'note.permissions';
+import { notifyError } from 'note.ui.notify';
 import { NoteEvent } from '../../services/note-events';
 import type { Collection } from '../../type';
 import type { SidebarApi } from '../../services/sidebar-api';
@@ -12,6 +14,7 @@ export class CollectionUseCases
 	#uiState: Object;
 	#messages: Object;
 	#onFail: (error: mixed) => void;
+	#notifyError: (content: string) => void;
 	#emitAction: (action: string, data: Object) => void;
 	#isDragging: () => boolean;
 	#router: Object | null;
@@ -21,7 +24,9 @@ export class CollectionUseCases
 	#getRouteDocumentContext: () => Object | null;
 	#saveSidebarState: () => void;
 	#prefetchTimer: ?TimeoutID = null;
+	#emojiSeries: Map<number, Object> = new Map();
 	#handleExternalCollectionRenamed: Function | null = null;
+	#treeExpansion: Object | null;
 
 	constructor({
 		api,
@@ -30,20 +35,25 @@ export class CollectionUseCases
 		uiState,
 		messages,
 		onFail,
+		notify = (content) => notifyError({ content, position: 'top-right' }),
 		emitAction,
 		isDragging = () => false,
 		router = null,
 		routeNames = {},
 		getRouteDocumentContext,
 		saveSidebarState = () => {},
+		// The record of the open branches; absent with the feature off.
+		treeExpansion = null,
 	}: Object)
 	{
+		this.#treeExpansion = treeExpansion;
 		this.#api = api;
 		this.#dialog = dialog;
 		this.#store = store;
 		this.#uiState = uiState;
 		this.#messages = messages;
 		this.#onFail = onFail;
+		this.#notifyError = notify;
 		this.#emitAction = emitAction;
 		this.#isDragging = isDragging;
 		this.#router = router;
@@ -97,9 +107,9 @@ export class CollectionUseCases
 		return Boolean(collection?.canManagePermissions);
 	}
 
-	async openCollection(collection: Collection): Promise<void>
+	async openCollection(collection: Collection, origin: string = 'collections'): Promise<void>
 	{
-		await this.#store.actions.selectCollection(collection.id);
+		await this.#store.actions.selectCollection(collection.id, { origin });
 
 		this.#emitAction('onOpenCollection', { collectionId: Number(collection.id) });
 	}
@@ -119,19 +129,37 @@ export class CollectionUseCases
 		}, 300);
 	}
 
-	async toggleCollectionExpanded(collection: Collection): Promise<void>
+	// `deep` - Shift with the arrow: the base opens or closes with everything inside it.
+	async toggleCollectionExpanded(collection: Collection, { deep = false }: { deep?: boolean } = {}): Promise<void>
 	{
 		const id = Number(collection.id);
 		const nextValue = !this.isCollectionExpanded(id);
+		if (deep && this.#treeExpansion)
+		{
+			this.#treeExpansion.recordCollection(id, nextValue);
+			if (nextValue)
+			{
+				await this.#treeExpansion.expandDeep(id, null);
+			}
+			else
+			{
+				this.#treeExpansion.collapseDeep(id, null);
+			}
+
+			return;
+		}
+
 		this.#uiState.expandedCollections[id] = nextValue;
-		if (nextValue)
+		this.#treeExpansion?.recordCollection(id, nextValue);
+		if (nextValue && this.#treeExpansion)
+		{
+			await this.#treeExpansion.ensureOpenBranches(id, null);
+		}
+		else if (nextValue)
 		{
 			await this.#store.actions.ensureChildrenLoaded(id, null);
 		}
-		else
-		{
-			this.#store.actions.clearCollectionExpandedDocs(id);
-		}
+		// Closing a base keeps the expanded state inside it, see toggleDocExpanded.
 	}
 
 	toggleCollectionsSection(): void
@@ -250,6 +278,102 @@ export class CollectionUseCases
 
 			this.#onFail(error);
 		}
+	}
+
+	// The choice shows at once; one request per base is in flight, a choice made meanwhile waits as the next one.
+	setCollectionEmoji(collectionId: number, emoji: ?string): Promise<boolean>
+	{
+		const id = Number(collectionId);
+		if (!Number.isInteger(id) || id <= 0)
+		{
+			return Promise.resolve(false);
+		}
+
+		const shown = emoji ?? null;
+		const series = this.#emojiSeries.get(id);
+		const before = this.#store.queries.findCollection(id)?.emoji ?? null;
+		this.#store.actions.updateCollectionLocal(id, { emoji: shown });
+		if (series)
+		{
+			// The store moves away from our last guess only by a push; that is the value to go back to.
+			if (before !== series.shown)
+			{
+				series.confirmed = before;
+			}
+
+			series.shown = shown;
+			series.next?.resolve(true);
+
+			return new Promise((resolve) => {
+				series.next = { emoji: shown, resolve };
+			});
+		}
+
+		const opened = {
+			confirmed: before,
+			shown,
+			next: null,
+		};
+		this.#emojiSeries.set(id, opened);
+
+		return this.#runCollectionEmojiSeries(id, shown);
+	}
+
+	async #runCollectionEmojiSeries(id: number, first: ?string): Promise<boolean>
+	{
+		const series = this.#emojiSeries.get(id);
+		let request = first;
+		let ok = true;
+		let superseded = false;
+		let resolveCurrent = null;
+		for (;;)
+		{
+			try
+			{
+				// Requests of a base go one by one, so the server applies them in the order of the choices.
+				// eslint-disable-next-line no-await-in-loop
+				const answer = await this.#api.setCollectionEmoji(id, request);
+				series.confirmed = answer?.emoji ?? null;
+				ok = true;
+			}
+			catch
+			{
+				ok = false;
+			}
+
+			const next = series.next;
+			if (!next)
+			{
+				break;
+			}
+
+			series.next = null;
+			resolveCurrent?.(true);
+			resolveCurrent = next.resolve;
+			superseded = true;
+			request = next.emoji;
+		}
+
+		this.#emojiSeries.delete(id);
+		if (ok)
+		{
+			this.#store.actions.updateCollectionLocal(id, { emoji: series.confirmed });
+		}
+		else
+		{
+			// The picker phrase is loaded with the picker; the generic one covers a page without it.
+			this.#notifyError(Loc.getMessage('NOTE_EMOJI_SAVE_ERROR') || this.#messages?.errorGeneric || '');
+
+			// A push that landed during the series is newer than our guess: it stays.
+			if ((this.#store.queries.findCollection(id)?.emoji ?? null) === series.shown)
+			{
+				this.#store.actions.updateCollectionLocal(id, { emoji: series.confirmed });
+			}
+		}
+
+		resolveCurrent?.(ok);
+
+		return superseded ? true : ok;
 	}
 
 	cancelRenameCollection(): void
@@ -380,27 +504,48 @@ export class CollectionUseCases
 		}));
 	}
 
+	// The page of the base, or an article of it, is what an archive or a deletion takes away from under
+	// the reader: any other page stays where it is.
+	#isRouteInCollection(collectionId: number): boolean
+	{
+		const route = this.#router?.currentRoute?.value;
+		if (route?.name === this.#workspaceRouteName && Number(route.params?.id) === collectionId)
+		{
+			return true;
+		}
+
+		return this.#isRouteDocumentInCollection(collectionId);
+	}
+
+	// What may be done to the base and to the articles of it is no longer what the favorites rows say.
+	#forgetCollectionRights(collectionId: number): void
+	{
+		this.#store.actions.suspendRowRights?.([collectionId]);
+		this.#store.actions.invalidateFavorites?.();
+	}
+
 	async deleteCollection(collection: Collection): Promise<boolean>
 	{
 		if (!this.canManageCollectionPermissions(collection))
 		{
-			return;
+			return false;
 		}
 
 		const confirmed = await this.#dialog.confirm(
 			this.#messages.confirmDeleteCollection,
 			this.#messages.confirmDeleteCollectionTitle,
 			this.#messages.delete,
+			{ destructive: true },
 		);
 		if (!confirmed)
 		{
-			return;
+			return false;
 		}
 
 		const collectionId = Number(collection.id);
 		if (!Number.isInteger(collectionId) || collectionId <= 0)
 		{
-			return;
+			return false;
 		}
 
 		this.#emitCollectionDeletionStatus(collectionId, 'started');
@@ -413,14 +558,21 @@ export class CollectionUseCases
 			this.#emitCollectionDeletionStatus(collectionId, 'cancelled');
 			this.#onFail(error);
 
-			return;
+			return false;
+		}
+
+		this.#forgetCollectionRights(collectionId);
+		if (!this.#isRouteInCollection(collectionId))
+		{
+			this.#removeCollection(collectionId);
+
+			return true;
 		}
 
 		const { collectionId: nextCollectionId, loadFailed } = await this.#resolveNextCollectionId(collectionId);
 		if (loadFailed)
 		{
-			this.#store.actions.removeCollectionLocal(collectionId);
-			delete this.#uiState.expandedCollections[collectionId];
+			this.#removeCollection(collectionId);
 			this.#onFail(new Error('Collections loading failed'));
 
 			return true;
@@ -438,48 +590,62 @@ export class CollectionUseCases
 			await this.#router?.replace({ name: this.#homeRouteName });
 		}
 
-		this.#store.actions.removeCollectionLocal(collectionId);
-		delete this.#uiState.expandedCollections[collectionId];
+		this.#removeCollection(collectionId);
 
 		return true;
 	}
 
-	async archiveCollection(collection: Collection): Promise<void>
+	async archiveCollection(collection: Collection): Promise<boolean>
 	{
 		if (!this.canManageCollectionPermissions(collection))
 		{
-			return;
+			return false;
 		}
 
 		const confirmed = await this.#dialog.confirm(
-			this.#messages.confirmDeleteCollection,
-			this.#messages.confirmDeleteCollectionTitle,
-			this.#messages.delete,
+			this.#messages.confirmArchiveCollection,
+			this.#messages.confirmArchiveCollectionTitle,
+			this.#messages.archiveConfirm,
 		);
 		if (!confirmed)
 		{
-			return;
+			return false;
 		}
 
+		const collectionId = Number(collection.id);
+		if (!Number.isInteger(collectionId) || collectionId <= 0)
+		{
+			return false;
+		}
+
+		// The page of the base takes the base leaving the list for its own archive, not for a lost base.
+		this.#emitCollectionDeletionStatus(collectionId, 'started');
 		try
 		{
-			const collectionId = Number(collection.id);
 			await this.#api.archiveCollection(collectionId);
-			const shouldLeaveDocumentPage = this.#isRouteDocumentInCollection(collectionId);
-			this.#store.actions.removeCollectionLocal(collectionId);
-			delete this.#uiState.expandedCollections[collectionId];
-			if (collectionId === this.#store.state.selectedCollectionId.value)
-			{
-				this.#store.actions.clearSelection();
-			}
-			if (shouldLeaveDocumentPage)
-			{
-				await this.#router?.replace({ name: this.#homeRouteName });
-			}
 		}
 		catch (error)
 		{
+			this.#emitCollectionDeletionStatus(collectionId, 'cancelled');
 			this.#onFail(error);
+
+			return false;
 		}
+
+		this.#forgetCollectionRights(collectionId);
+		const shouldLeavePage = this.#isRouteInCollection(collectionId);
+		this.#removeCollection(collectionId);
+		if (shouldLeavePage)
+		{
+			await this.#router?.replace({ name: this.#homeRouteName });
+		}
+
+		return true;
+	}
+
+	#removeCollection(collectionId: number): void
+	{
+		this.#store.actions.removeCollectionLocal(collectionId);
+		delete this.#uiState.expandedCollections[collectionId];
 	}
 }

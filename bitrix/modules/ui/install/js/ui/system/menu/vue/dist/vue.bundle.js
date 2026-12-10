@@ -2,10 +2,16 @@
 this.BX = this.BX || {};
 this.BX.UI = this.BX.UI || {};
 this.BX.UI.System = this.BX.UI.System || {};
-(function (exports, main_core, ui_system_menu) {
+(function (exports, main_core, ui_vue3, ui_system_menu) {
 	'use strict';
 
-	const BMenu = {
+	const toEventSets = events => {
+		if (!events) {
+			return [];
+		}
+		return main_core.Type.isArray(events) ? events : [events];
+	};
+	const BMenu = ui_vue3.defineComponent({
 		name: 'BMenu',
 		props: {
 			id: {
@@ -13,28 +19,31 @@ this.BX.UI.System = this.BX.UI.System || {};
 				default: () => `ui-vue3-menu-${main_core.Text.getRandom()}`
 			},
 			options: {
-				/** @type MenuOptions */
 				type: Object,
 				required: true
 			}
 		},
 		emits: ['close'],
+		setup() {
+			return {
+				menu: null,
+				closeReported: false
+			};
+		},
 		computed: {
 			menuOptions() {
-				return {
-					...this.defaultOptions,
-					...this.options
-				};
-			},
-			defaultOptions() {
 				return {
 					id: this.id,
 					cacheable: false,
 					animation: 'fading',
-					events: {
+					...this.options,
+					events: [{
+						onShow: () => {
+							this.closeReported = false;
+						},
 						onClose: this.handleClose,
 						onDestroy: this.handleClose
-					}
+					}, ...toEventSets(this.options.events)]
 				};
 			}
 		},
@@ -42,10 +51,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 			'options.items': {
 				deep: true,
 				handler(items) {
-					// The rest of the options belongs to the instance and is read once, but the
-					// items are the menu's content: a consumer keeps them in its own state, so
-					// they follow it — in place, with the open submenu and the focus preserved.
-					this.menu?.updateItems(items);
+					this.menu?.updateItems(items ?? []);
 				}
 			}
 		},
@@ -54,17 +60,29 @@ this.BX.UI.System = this.BX.UI.System || {};
 			this.menu.show();
 		},
 		unmounted() {
-			this.menu?.close();
+			const popup = this.menu?.getPopup();
+			if (popup?.isShown()) {
+				popup.setCacheable(false);
+				if (!this.closeReported) {
+					this.menu?.close();
+				}
+			} else {
+				this.menu?.destroy();
+			}
 		},
 		methods: {
 			handleClose() {
+				if (this.closeReported) {
+					return;
+				}
+				this.closeReported = true;
 				this.$emit('close');
 			}
 		},
 		template: `
 		<div v-if="false"></div>
 	`
-	};
+	});
 
 	exports.Menu = ui_system_menu.Menu;
 	exports.MenuItemDesign = ui_system_menu.MenuItemDesign;
@@ -72,5 +90,5 @@ this.BX.UI.System = this.BX.UI.System || {};
 	exports.MenuSectionDesign = ui_system_menu.MenuSectionDesign;
 	exports.BMenu = BMenu;
 
-})(this.BX.UI.System.Menu = this.BX.UI.System.Menu || {}, BX, BX.UI.System);
+})(this.BX.UI.System.Menu = this.BX.UI.System.Menu || {}, BX, BX.Vue3, BX.UI.System);
 //# sourceMappingURL=vue.bundle.js.map

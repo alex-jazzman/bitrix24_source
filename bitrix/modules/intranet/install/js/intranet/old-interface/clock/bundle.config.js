@@ -4,6 +4,8 @@ module.exports = {
 	namespace: 'BX.Intranet.Bitrix24',
 	browserslist: true,
 	cssImages: {
-		type: 'copy',
+		exclude: [
+			'src/images/clock-sprite.webp',
+		],
 	},
 };

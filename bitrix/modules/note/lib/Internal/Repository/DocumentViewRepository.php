@@ -9,10 +9,11 @@ use Bitrix\Main\ORM\Fields\ExpressionField;
 use Bitrix\Main\ORM\Query\Query;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Internal\Model\DocumentViewTable;
+use Bitrix\Note\Internal\Util\CursorDate;
 
 /**
  * b_note_document_view access: upsert on awareness join, keyset read
- * for the widget, and hard-delete cascade.
+ * for the widget, a user's recent documents, and hard-delete cascade.
  */
 class DocumentViewRepository
 {
@@ -61,21 +62,8 @@ class DocumentViewRepository
 		;
 
 		$cursorUserId = isset($afterCursor['userId']) ? (int)$afterCursor['userId'] : 0;
-		$cursorViewedAtRaw = is_string($afterCursor['viewedAt'] ?? null) ? $afterCursor['viewedAt'] : '';
-		// A malformed client cursor must degrade to "first page", not throw a 500
-		// (mirrors FeedProvider::parseCursor); an unparseable date leaves the cursor unset.
-		$cursorViewedAt = null;
-		if ($cursorViewedAtRaw !== '')
-		{
-			try
-			{
-				$cursorViewedAt = DateTime::createFromPhp(new \DateTime($cursorViewedAtRaw));
-			}
-			catch (\Throwable)
-			{
-				$cursorViewedAt = null;
-			}
-		}
+		// A malformed client cursor degrades to "first page" instead of throwing - see CursorDate.
+		$cursorViewedAt = CursorDate::parse($afterCursor['viewedAt'] ?? null);
 		if ($cursorUserId > 0 && $cursorViewedAt !== null)
 		{
 			$query->where(
@@ -112,6 +100,66 @@ class DocumentViewRepository
 		}
 
 		return ['rows' => $rows, 'hasNextPage' => $hasNextPage];
+	}
+
+	/**
+	 * Documents the user opened lately, newest first. Reads via IX_NOTE_DOCUMENT_VIEW_USER
+	 * (USER_ID, VIEWED_AT, DOCUMENT_ID); DOCUMENT_ID DESC orders views of the same second.
+	 *
+	 * @return int[]
+	 */
+	public function listRecentDocumentIdsOfUser(int $userId, int $limit): array
+	{
+		if ($userId <= 0 || $limit <= 0)
+		{
+			return [];
+		}
+
+		$rows = DocumentViewTable::query()
+			->setSelect(['DOCUMENT_ID'])
+			->where('USER_ID', $userId)
+			->addOrder('VIEWED_AT', 'DESC')
+			->addOrder('DOCUMENT_ID', 'DESC')
+			->setLimit($limit)
+			->fetchAll()
+		;
+
+		return array_map(static fn(array $row): int => (int)$row['DOCUMENT_ID'], $rows);
+	}
+
+	/**
+	 * When the user last viewed each of these documents, read by the primary key.
+	 *
+	 * @param int[] $documentIds
+	 * @return array<int, int> documentId => timestamp; a document never viewed is absent
+	 */
+	public function getViewedAtMap(int $userId, array $documentIds): array
+	{
+		$documentIds = array_values(array_unique(array_filter(
+			array_map(static fn($id): int => (int)$id, $documentIds),
+			static fn(int $id): bool => $id > 0,
+		)));
+		if ($userId <= 0 || empty($documentIds))
+		{
+			return [];
+		}
+
+		$map = [];
+		$rows = DocumentViewTable::query()
+			->setSelect(['DOCUMENT_ID', 'VIEWED_AT'])
+			->whereIn('DOCUMENT_ID', $documentIds)
+			->where('USER_ID', $userId)
+			->fetchAll()
+		;
+		foreach ($rows as $row)
+		{
+			if ($row['VIEWED_AT'] instanceof DateTime)
+			{
+				$map[(int)$row['DOCUMENT_ID']] = $row['VIEWED_AT']->getTimestamp();
+			}
+		}
+
+		return $map;
 	}
 
 	/**

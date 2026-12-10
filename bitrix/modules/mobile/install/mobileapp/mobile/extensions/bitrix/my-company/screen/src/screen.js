@@ -15,7 +15,7 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 		SubscriptionFloatingBannerReserve,
 	} = require('more-menu/block/company/tariff-plate/subscription/floating-banner');
 	const { SubscriptionState } = require('more-menu/block/company/tariff-plate/subscription/plate');
-	const { getMenuCounters } = require('more-menu/utils');
+	const { getCountersFromStorage, getMenuCounters } = require('more-menu/utils');
 	const store = require('statemanager/redux/store');
 	const { usersUpserted } = require('statemanager/redux/slices/users');
 	const { StatusBlock } = require('ui-system/blocks/status-block');
@@ -28,7 +28,8 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 	} = require('user/theme');
 	const { PropTypes } = require('utils/validation');
 	const { createTestIdGenerator } = require('utils/test');
-	const { MyCompanyAnalytics, MY_COMPANY_SECTION } = require('my-company/screen/src/analytics');
+	const { Section, sendMyCompanyEvent } = require('my-company/analytics');
+	const { SectionAnalytics } = require('my-company/screen/src/section-analytics');
 	const { MyCompanyApi } = require('my-company/screen/src/api');
 	const { PortalSection } = require('my-company/screen/src/section/portal');
 	const {
@@ -71,14 +72,10 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 		alignItems: 'stretch',
 	};
 	const SIDE_BY_SIDE_GAP = Indent.M.toNumber();
-	const EMPLOYEES_HIGHLIGHT = 'employees';
-	// What the section makes of a run of a flow of the personnel data a card reports. A state the
-	// section knows nothing of leaves no event behind.
-	const FLOW_ANALYTICS = {
-		pending: (code, type) => MyCompanyAnalytics.sendFlowStart(code, type),
-		success: (code, type) => MyCompanyAnalytics.sendFlowSuccess(code, type),
-		failed: (code, type) => MyCompanyAnalytics.sendFlowError(code, type),
-	};
+	// The cards that know the highlight of a hint. The step of a campaign names the card it points at,
+	// and a step naming anything else - a card of another version of the client, one that draws no ring -
+	// opens the section and highlights nothing.
+	const HIGHLIGHTED_BLOCK_IDS = new Set([EMPLOYEES_BLOCK_ID, IMPLEMENTATION_SPECIALISTS_BLOCK_ID]);
 
 	/**
 	 * @extends {LayoutComponent<MyCompanyScreenProps, MyCompanyScreenState>}
@@ -98,12 +95,18 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 			this.openPoint = new PerfPoint('My Company Section Open', 'cold open').start();
 
 			this.api = new MyCompanyApi();
+			this.analytics = new SectionAnalytics({ send: sendMyCompanyEvent });
 			this.isComponentMounted = false;
-			this.isEmployeesHighlightPending = props.highlight === EMPLOYEES_HIGHLIGHT;
+			// the card the step of the hint points at, for as long as its highlight has not been played
+			// out; `null` for a section that was opened by no step at all
+			this.pendingHighlightCode = HIGHLIGHTED_BLOCK_IDS.has(props.highlight)
+				? props.highlight
+				: null;
 			this.unsubscribeFromAppearanceTextColorModeChange = null;
 			this.cardClickHandlers = new Map();
 			// the codes of the composition no card can draw are told of once, see #reportUnknownBlocks
 			this.areUnknownBlocksReported = false;
+			this.counterSnapshot = null;
 
 			// kept out of state: the stub follows the floating layer by ref, without re-rendering the section
 			this.floatingStubRef = null;
@@ -126,22 +129,14 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 				// the color the texts of the portal are readable in over the wallpaper of the chosen bundle of
 				// the appearance; empty until the answer lands, and empty for good while the bundles are off
 				appearanceTextColorMode: null,
-				// nothing of the drawing reads this number: a bump of it is the whole news that the counters
-				// changed and the cards are to be built anew off the storage they are read from
+				// A bump rebuilds the cards when the counters change.
 				countersRevision: 0,
 			};
 		}
 
 		componentDidMount()
 		{
-			MyCompanyAnalytics.sendSectionOpen();
-
-			// the step of the hint the section was opened by: the card decides whether it really draws
-			// the highlight, and the section tells of the step it was asked for
-			if (this.isEmployeesHighlightPending)
-			{
-				MyCompanyAnalytics.sendHintShow(EMPLOYEES_BLOCK_ID);
-			}
+			this.analytics.sendOpen(this.props);
 
 			this.isComponentMounted = true;
 
@@ -168,6 +163,7 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 		componentWillUnmount()
 		{
 			this.isComponentMounted = false;
+			this.counterSnapshot = null;
 			// the instance outlives its unmount, and the promo of the next mount is built expanded anew:
 			// the stub goes back with it, or it would hold the collapsed room under an expanded card
 			this.floatingPromoCollapsed = false;
@@ -276,16 +272,8 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 			}
 		}
 
-		#handleEmployeesHighlightComplete = () => {
-			// the card reports the end of the step once, and the pair of the events of the hint stays
-			// symmetric even if it ever reported it twice
-			if (!this.isEmployeesHighlightPending)
-			{
-				return;
-			}
-
-			this.isEmployeesHighlightPending = false;
-			MyCompanyAnalytics.sendHintClose(EMPLOYEES_BLOCK_ID);
+		#handleHighlightComplete = () => {
+			this.pendingHighlightCode = null;
 		};
 
 		/**
@@ -342,11 +330,20 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 		};
 
 		/**
-		 * The counters travel past the answer of the section: the layer that receives them writes the storage
-		 * the app shares and announces it. There is nothing to ask the server for - the cards read that
-		 * storage while they are built, so a bump of the revision is the whole redraw the news calls for.
+		 * Communication announces the merged counters before its debounced shared-storage write. Keep the
+		 * event snapshot for the open section so a zero update does not redraw from the previous value.
 		 */
-		#handleCountersUpdate = () => {
+		#handleCountersUpdate = (countersBySite) => {
+			const siteCounters = countersBySite?.[env.siteId];
+			if (!siteCounters || typeof siteCounters !== 'object')
+			{
+				return;
+			}
+
+			this.counterSnapshot = {
+				...(this.counterSnapshot ?? getCountersFromStorage()),
+				...siteCounters,
+			};
 			this.setState({ countersRevision: this.state.countersRevision + 1 });
 		};
 
@@ -505,6 +502,7 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 				// the banner opens
 				layout: this.props.layout,
 				onCollapseStarted: this.#handleFloatingBannerCollapseStarted,
+				onOpen: this.#handleSubscriptionPromoOpen,
 				subscription,
 			});
 		}
@@ -762,15 +760,14 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 				layout: this.props.layout,
 				// the section is the hub itself: every card of it wears the look of the hub
 				hubDesign: true,
-				// the tap on a card as an event of the section: the code of the block is bound here, where
-				// it is known for certain, and a card holding several rows names the one that was tapped.
-				// The very same card drawn by the menu hears nothing of this - it is not the section of the
-				// menu that a tap in the hub belongs to.
+				// the code of the block is bound here, where it is known for certain; a card holding
+				// several rows names the one that was tapped
 				onCardClick: this.#getCardClickHandler(code),
 				// a card owned by the menu sends events of its own, and they belong to the screen the card
 				// was drawn in rather than to the one that owns it
-				analyticsSection: MY_COMPANY_SECTION,
+				analyticsSection: Section.MY_COMPANY,
 				...this.#getCardDataProps(code, entry),
+				...this.#getHighlightProps(code),
 			};
 
 			switch (code)
@@ -782,11 +779,7 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 						// storage the app shares, and above them the hint of the first invitation, which is no
 						// number of the storage but a rule over the right to invite. The card of the section
 						// and the one of the menu thus never count differently
-						counters: getMenuCounters(commonProps.canInvite),
-						// the intention of the highlight as it is: whether it has already been played out is
-						// the business of the card, and a redraw of the section is none of that business
-						highlighted: this.isEmployeesHighlightPending,
-						onHighlightComplete: this.#handleEmployeesHighlightComplete,
+						counters: getMenuCounters(commonProps.canInvite, this.counterSnapshot),
 					};
 
 				case PERSONAL_ACCOUNT_BLOCK_ID:
@@ -795,7 +788,7 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 						// the flows of the personnel data run inside the card, and only their run reaches
 						// the section: neither the document, nor the one-time code, nor the employee travels
 						// with the report
-						onFlowStateChange: this.#handlePersonalAccountFlowStateChange,
+						onFlowStep: this.#handleHrFlowStep,
 					};
 
 				case INTEGRATOR_BLOCK_ID:
@@ -825,16 +818,41 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 			{
 				this.cardClickHandlers.set(
 					code,
-					(item) => MyCompanyAnalytics.sendCardClick(code, item),
+					(item) => this.analytics.handleCardClick(code, item),
 				);
 			}
 
 			return this.cardClickHandlers.get(code);
 		}
 
-		#handlePersonalAccountFlowStateChange = (type, state) => {
-			FLOW_ANALYTICS[state]?.(PERSONAL_ACCOUNT_BLOCK_ID, type);
+		#handleHrFlowStep = (type, step, status) => {
+			this.analytics.handleHrFlowStep(type, step, status);
 		};
+
+		#handleSubscriptionPromoOpen = () => {
+			this.analytics.handleSubscriptionPromoOpen();
+		};
+
+		/**
+		 * The intention of the highlight as it is, told to every card that knows one: whether the step
+		 * has already been played out is the business of the card, and a redraw of the section is none of
+		 * that business. A card that draws no ring hears nothing of the step at all.
+		 *
+		 * @param {MyCompanyCardId} code
+		 * @return {object}
+		 */
+		#getHighlightProps(code)
+		{
+			if (!HIGHLIGHTED_BLOCK_IDS.has(code))
+			{
+				return {};
+			}
+
+			return {
+				highlighted: code === this.pendingHighlightCode,
+				onHighlightComplete: this.#handleHighlightComplete,
+			};
+		}
 
 		/**
 		 * The data of the block turned into the props of its card. A block with no record in the answer
@@ -894,6 +912,8 @@ jn.define('my-company/screen/src/screen', (require, exports, module) => {
 		layout: PropTypes.object.isRequired,
 		testId: PropTypes.string,
 		highlight: PropTypes.string,
+		entryPoint: PropTypes.string,
+		ahaType: PropTypes.string,
 	};
 
 	module.exports = { MyCompanyScreen };

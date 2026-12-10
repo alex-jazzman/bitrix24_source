@@ -94,6 +94,10 @@
 	opacity: 0.7;
 }
 
+.tasks-scrum__sprints--completed-btn.ui-btn:focus-visible {
+	opacity: 1;
+}
+
 .tasks-scrum__sprints--completed .tasks-scrum__content {
 	border-top: none;
 	border-radius: var(--ui-border-radius-xs, 2px);
@@ -296,5 +300,4 @@
 		margin-bottom: 5px;
 	}
 }
-
 

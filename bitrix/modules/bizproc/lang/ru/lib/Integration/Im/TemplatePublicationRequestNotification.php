@@ -1,0 +1,4 @@
+<?php
+
+$MESS['BIZPROC_TEMPLATE_PUBLICATION_REQUEST_MESSAGE'] = '#AUTHOR# просит проверить и опубликовать бизнес-процесс #TEMPLATE#';
+$MESS['BIZPROC_TEMPLATE_PUBLICATION_REQUEST_COMMENT'] = 'Комментарий: #COMMENT#';

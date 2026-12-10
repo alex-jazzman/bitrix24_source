@@ -54,17 +54,17 @@ if($arParams["CAN_EDIT"])
 	$listAction[] = array(
 		"text" => $arParams["IBLOCK_TYPE_ID"] == Option::get("lists", "livefeed_iblock_type_id") ?
 			Loc::getMessage("CT_BLL_TOOLBAR_PROCESS_TITLE") : Loc::getMessage("CT_BLL_TOOLBAR_LIST_TITLE"),
-		"href" => $arResult["LIST_EDIT_URL"],
+		"href" => $arResult["~LIST_EDIT_URL"],
 	);
 	$listAction[] = array(
 		"text" => Loc::getMessage("CT_BLL_TOOLBAR_FIELDS"),
-		"href" => $arResult["LIST_FIELDS_URL"],
+		"href" => $arResult["~LIST_FIELDS_URL"],
 	);
 	if($arResult["IBLOCK"]["BIZPROC"] == "Y" && $arParams["CAN_EDIT_BIZPROC"])
 	{
 		$listAction[] = array(
 			"text" => Loc::getMessage("CT_BLL_TOOLBAR_BIZPROC_SETTINGS"),
-			"href" => $arResult["BIZPROC_WORKFLOW_ADMIN_URL"],
+			"href" => $arResult["~BIZPROC_WORKFLOW_ADMIN_URL"],
 		);
 	}
 }
@@ -190,7 +190,7 @@ if ($arResult["CAN_ADD_ELEMENT"] || $arResult["CAN_EDIT_SECTIONS"])
 if($arResult["SECTION_ID"])
 {
 	\Bitrix\UI\Toolbar\Facade\Toolbar::addButton([
-			'link' => $arResult["LIST_PARENT_URL"],
+			'link' => $arResult["~LIST_PARENT_URL"],
 			'color' => \Bitrix\UI\Buttons\Color::LINK,
 			'text' => GetMessage("CT_BLL_SECTION_RETURN"),
 			'icon' => \Bitrix\UI\Buttons\Icon::BACK,
@@ -221,7 +221,9 @@ $exportComponentParams = [
 	'CACHE_TYPE' => $arParams['CACHE_TYPE'],
 	'CACHE_TIME' => $arParams['CACHE_TIME'],
 ];
-$exportSignedParameters = ParameterSigner::signParameters('bitrix:lists.export.excel', $exportComponentParams);
+$exportSignedParameters = method_exists(\Bitrix\Lists\Controller\Export::class, 'signExportParameters')
+	? \Bitrix\Lists\Controller\Export::signExportParameters('bitrix:lists.export.excel', $exportComponentParams)
+	: ParameterSigner::signParameters('bitrix:lists.export.excel', $exportComponentParams);
 $rebuildedData = Option::get("lists", "rebuild_seachable_content");
 $rebuildedData = unserialize($rebuildedData, ['allowed_classes' => false]);
 $shouldStartRebuildSeachableContent = isset($rebuildedData[$arResult["IBLOCK_ID"]]);

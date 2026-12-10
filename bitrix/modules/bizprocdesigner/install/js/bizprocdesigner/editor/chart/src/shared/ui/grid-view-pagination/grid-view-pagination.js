@@ -48,8 +48,10 @@ export const GridViewPagination = {
 	},
 	data(): { pageSizeInputId: string }
 	{
+		pageSizeControlUid += 1;
+
 		return {
-			pageSizeInputId: `bp-grid-view-page-size-${pageSizeControlUid += 1}`,
+			pageSizeInputId: `bp-grid-view-page-size-${pageSizeControlUid}`,
 		};
 	},
 	computed:

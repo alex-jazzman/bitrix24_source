@@ -90,12 +90,12 @@ declare namespace BX.Crm.Entity.ProductList {
 		readonly gridLifecycle: EditorGridLifecycle;
 		readonly productCollection: EditorProductCollection;
 		readonly actions: {
-			readonly disableSaveButton: "disableSaveButton";
-			readonly productChange: "productChange";
-			readonly productListChanged: "productListChanged";
-			readonly updateListField: "listField";
-			readonly stateChanged: "stateChange";
-			readonly updateTotal: "total";
+			readonly disableSaveButton: 'disableSaveButton';
+			readonly productChange: 'productChange';
+			readonly productListChanged: 'productListChanged';
+			readonly updateListField: 'listField';
+			readonly stateChanged: 'stateChange';
+			readonly updateTotal: 'total';
 		};
 		private readonly stateChange;
 		private updateFieldForList;
@@ -358,6 +358,7 @@ declare namespace BX.Crm.Entity.ProductList {
 		private readonly handleMainSelectorClear;
 		private readonly handleStoreFieldChange;
 		private readonly handleStoreFieldClear;
+		private readonly handleStoreSelectorClearLayout;
 		private readonly cache;
 		get externalActions(): CrmEntityProductListAction[];
 		set externalActions(value: CrmEntityProductListAction[]);
@@ -385,6 +386,7 @@ declare namespace BX.Crm.Entity.ProductList {
 		private initStoreSelector;
 		layoutStoreSelector(): void;
 		private initStoreAvailablePopup;
+		private applyMissingStorePlaceholder;
 		private applyStoreSelectorTweaks;
 		private initReservedControl;
 		layoutReserveControl(): void;
@@ -490,6 +492,11 @@ declare namespace BX.Crm.Entity.ProductList {
 		isInventoryManagementToolEnabled(): boolean;
 		getInventoryManagementMode(): string | null;
 		isRestrictedStoreInfo(): boolean;
+		/**
+		 * State of a row store that is not offered for selection: 'missing' or 'inactive'; null otherwise.
+		 */
+		private getStoreState;
+		private isMissingStore;
 		private getAllowedStores;
 		private isReserveEqualProductQuantity;
 		getMeasureName(): string;

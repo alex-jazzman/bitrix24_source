@@ -10,8 +10,6 @@ import { useDelay } from 'imopenlines.v2.lib.utils';
 
 import { SilentModePopup } from './silent-mode-popup';
 
-type OpenLinesComponentId = $Values<typeof OpenLinesMessageComponent>;
-
 const POPUP_SHOW_DELAY = 600;
 
 // @vue/component
@@ -86,7 +84,7 @@ export const SilentMode = {
 			this.delayedPopup.stop();
 			this.showPopup = false;
 		},
-		onBeforeAddMessageToModel(event: BaseEvent): ?{ componentId: OpenLinesComponentId }
+		onBeforeAddMessageToModel(event: BaseEvent): ?{ componentId: string }
 		{
 			const { dialogId } = event.getData();
 			if (dialogId !== this.dialogId)
@@ -116,6 +114,7 @@ export const SilentMode = {
 			<BIcon
 				v-else
 				:name="OutlineIcons.CROSSED_EYE"
+				:title="loc('IMOL_CONTENT_TEXTAREA_HIDDEN_MODE_POPUP_TITLE')"
 				class="bx-imol-textarea-icon"
 				:class="{ '--active': isActive }"
 				@click="onToggle"

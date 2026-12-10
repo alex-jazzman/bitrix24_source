@@ -18,3 +18,12 @@ $MESS['SIGN_CALLBACK_BY_EMPLOYEE_CHAT_EXPIRED_TO_EMPLOYEE'] = '[b]Истёк с�
 $MESS['SIGN_CALLBACK_BY_EMPLOYEE_CHAT_STOPPED_TO_EMPLOYEE'] = '[b]Документ отклонён[/b][br][br]#INITIATOR_NAME# отклонил(а) документ #DOC_NAME#. Уточните причины и отправьте документ заново';
 $MESS['SIGN_CALLBACK_BY_EMPLOYEE_CHAT_STOPPED_TO_EMPLOYEEM'] = '[b]Документ отклонён[/b][br][br]#INITIATOR_NAME# отклонил документ #DOC_NAME#. Уточните причины и отправьте документ заново';
 $MESS['SIGN_CALLBACK_BY_EMPLOYEE_CHAT_STOPPED_TO_EMPLOYEEF'] = '[b]Документ отклонён[/b][br][br]#INITIATOR_NAME# отклонила документ #DOC_NAME#. Уточните причины и отправьте документ заново';
+
+$MESS['SIGN_CALLBACK_CHAT_BY_EMPLOYEE_INVITE_REVIEW'] = '[b]Рассмотрите документ[/b][br][br]Одобрите или отмените документ #DOC_NAME#. После вашего решения работа с документом будет завершена[br][br][url=#SIGN_URL#]Перейти к рассмотрению[/url]';
+
+$MESS['SIGN_CALLBACK_CHAT_BY_EMPLOYEE_ACCEPTED_EMPLOYEE'] = '[b]Документ принят[/b][br][br]Документ #DOC_NAME# подписан и доступен в вашем профиле в разделе Мои документы[br]#RECIPIENT_NAME# получил(а) подписанный документ[br][br][url=#SIGN_URL#]Открыть документ[/url]';
+$MESS['SIGN_CALLBACK_CHAT_BY_EMPLOYEE_ACCEPTED_EMPLOYEE_WITHOUT_RECIPIENT'] = '[b]Документ принят[/b][br][br]Документ #DOC_NAME# подписан и доступен в вашем профиле в разделе Мои документы[br][br][url=#SIGN_URL#]Открыть документ[/url]';
+$MESS['SIGN_CALLBACK_CHAT_BY_EMPLOYEE_APPROVED_EMPLOYEE'] = '[b]Документ одобрен[/b][br][br]Документ #DOC_NAME# одобрен компанией и доступен в вашем профиле в разделе Мои документы[br][br][url=#SIGN_URL#]Открыть документ[/url]';
+$MESS['SIGN_CALLBACK_CHAT_BY_EMPLOYEE_CANCELLED_EMPLOYEE'] = '[b]Документ отменён[/b][br][br]Документ #DOC_NAME# отменён компанией[br]Причина: #REASON#[br]Документ остался в вашем профиле в разделе Мои документы[br][br][url=#SIGN_URL#]Открыть документ[/url]';
+
+$MESS['SIGN_CALLBACK_CHAT_BY_EMPLOYEE_PROCESSING_TASK_FAILED'] = '[b]Обработайте документ[/b][br][br]Обработайте документ #DOC_NAME#. Не удалось создать задачу на обработку, напоминаний не будет[br][br][url=#SIGN_URL#]Открыть документ[/url]';

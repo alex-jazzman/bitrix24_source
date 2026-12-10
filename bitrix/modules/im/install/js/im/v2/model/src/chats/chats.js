@@ -14,6 +14,7 @@ import { InputActionsModel } from './nested-modules/input-actions';
 
 type ChatState = {
 	collection: {[dialogId: string]: ImModelChat},
+	dialogIdByChatId: Map<number, string>,
 };
 
 type ClearMarkedPayload = {
@@ -42,6 +43,7 @@ export class ChatsModel extends BuilderModel
 	{
 		return {
 			collection: {},
+			dialogIdByChatId: new Map(),
 		};
 	}
 
@@ -61,6 +63,7 @@ export class ChatsModel extends BuilderModel
 			guestCount: 0,
 			lastReadId: 0,
 			markedId: 0,
+			localMarkedId: 0,
 			lastMessageId: 0,
 			lastMessageViews: {
 				countOfViewers: 0,
@@ -93,6 +96,11 @@ export class ChatsModel extends BuilderModel
 				manageMessages: UserRole.member,
 				manageGuestInvites: UserRole.none,
 				manageDelete: UserRole.none,
+				// the thread rules repeat the server defaults instead of `none`: a blank chat is what
+				// the store answers until the chat is loaded, and `none` would refuse the entry to a
+				// thread the server allows - the plate would appear only after the load (LBS-90)
+				manageThreadCreate: UserRole.member,
+				manageThreadPost: UserRole.member,
 			},
 			// Phase 0 (task 718250): superadmin project chat access
 			hasManageCapability: false,
@@ -102,6 +110,10 @@ export class ChatsModel extends BuilderModel
 			parentChatId: 0,
 			backgroundId: '',
 			isTextareaEnabled: true,
+			canHaveThreads: false,
+			// the switch is on by default, as it is on the server: only a chat that owns thread settings
+			// sends the field at all, and the ones that do not keep the default untouched
+			threadsEnabled: true,
 		};
 	}
 
@@ -126,11 +138,7 @@ export class ChatsModel extends BuilderModel
 			},
 			/** @function chats/getByChatId */
 			getByChatId: (state: ChatState) => (chatId: number | string, getBlank: boolean = false) => {
-				const preparedChatId = Number.parseInt(chatId, 10);
-
-				const chat = Object.values(state.collection).find((item) => {
-					return item.chatId === preparedChatId;
-				});
+				const chat = this.#findByChatId(state, Number.parseInt(chatId, 10));
 
 				if (!chat && getBlank)
 				{
@@ -427,6 +435,7 @@ export class ChatsModel extends BuilderModel
 		return {
 			add: (state: ChatState, payload) => {
 				state.collection[payload.dialogId] = payload.fields;
+				this.#addToChatIdIndex(state, payload.dialogId, payload.fields.chatId);
 			},
 			update: (state: ChatState, payload) => {
 				const existingItem = state.collection[payload.dialogId];
@@ -438,8 +447,16 @@ export class ChatsModel extends BuilderModel
 					updatedItem.permissions = { ...existingItem.permissions, ...payload.fields.permissions };
 				}
 				state.collection[payload.dialogId] = updatedItem;
+
+				// a blank chat is added before its id is known, so an update is what brings the id in
+				if (updatedItem.chatId !== existingItem?.chatId)
+				{
+					this.#removeFromChatIdIndex(state, payload.dialogId, existingItem?.chatId);
+					this.#addToChatIdIndex(state, payload.dialogId, updatedItem.chatId);
+				}
 			},
 			delete: (state: ChatState, payload) => {
+				this.#removeFromChatIdIndex(state, payload.dialogId, state.collection[payload.dialogId]?.chatId);
 				delete state.collection[payload.dialogId];
 			},
 			clearMarkedChatsByRecentType: (state: ChatState, payload: ClearMarkedPayload) => {
@@ -462,9 +479,44 @@ export class ChatsModel extends BuilderModel
 					const { dialogId } = chat;
 
 					state.collection[dialogId].markedId = 0;
+					state.collection[dialogId].localMarkedId = 0;
 				});
 			},
 		};
+	}
+
+	// The collection is keyed by dialogId, so a lookup by chatId used to walk it whole - and that walk
+	// stood inside loops over the counters of the children. Only a real chat id is indexed: a user
+	// reaches the collection without one (UserManager.getDialogForUser), so the collection keeps many
+	// items with chatId 0 and a query for it still gets the first of them, as the walk answered.
+	#findByChatId(state: ChatState, chatId: number): ?ImModelChat
+	{
+		if (chatId > 0)
+		{
+			const dialogId = state.dialogIdByChatId.get(chatId);
+
+			return dialogId === undefined ? undefined : state.collection[dialogId];
+		}
+
+		return Object.values(state.collection).find((item: ImModelChat) => {
+			return item.chatId === chatId;
+		});
+	}
+
+	#addToChatIdIndex(state: ChatState, dialogId: string, chatId: ?number): void
+	{
+		if (chatId > 0)
+		{
+			state.dialogIdByChatId.set(chatId, dialogId);
+		}
+	}
+
+	#removeFromChatIdIndex(state: ChatState, dialogId: string, chatId: ?number): void
+	{
+		if (chatId > 0 && state.dialogIdByChatId.get(chatId) === dialogId)
+		{
+			state.dialogIdByChatId.delete(chatId);
+		}
 	}
 
 	formatFields(rawFields: JsonObject): JsonObject

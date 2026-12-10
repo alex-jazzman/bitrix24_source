@@ -3,10 +3,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
 	die();
 }
-
-$settings = \Bitrix\Landing\Hook\Page\Settings::getDataForSite(
-	isset($landing) ? $landing->getSiteId() : null
-);
 ?>
 
 <header class="landing-block g-bg-white g-pt-20 g-pb-20 g-brd-bottom g-brd-gray-light-v4 text-center text-lg-left">
@@ -68,13 +64,6 @@ $settings = \Bitrix\Landing\Hook\Page\Settings::getDataForSite(
 					<!--				search-->
 					<div class="landing-block-search-container col-sm-4 col-md-3 g-mb-10 g-mb-0--md align-self-center">
 						<?php
-							$canUseSearch =
-								\Bitrix\Main\Loader::includeModule('search')
-								|| \Bitrix\Landing\Block::checkComponentExists('bitrix:search.title')
-							;
-						?>
-						<?php if ($canUseSearch) : ?>
-						<?php
 							$APPLICATION->IncludeComponent(
 								"bitrix:search.title",
 								"bootstrap_v4",
@@ -88,7 +77,7 @@ $settings = \Bitrix\Landing\Hook\Page\Settings::getDataForSite(
 										0 => "iblock_CRM_PRODUCT_CATALOG",
 									],
 									"CATEGORY_0_iblock_CRM_PRODUCT_CATALOG" => [
-										0 => $settings['IBLOCK_ID'],
+										0 => '={$classBlock->get("IBLOCK_ID")}',
 									],
 									"SHOW_INPUT" => "Y",
 									"INPUT_ID" => "title-search-input",
@@ -104,7 +93,6 @@ $settings = \Bitrix\Landing\Hook\Page\Settings::getDataForSite(
 								false
 							);
 						?>
-						<?php endif; ?>
 					</div>
 				</div>
 			</div>

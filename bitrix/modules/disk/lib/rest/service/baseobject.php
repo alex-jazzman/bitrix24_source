@@ -3,8 +3,10 @@
 namespace Bitrix\Disk\Rest\Service;
 
 use Bitrix\Disk\Driver;
+use Bitrix\Disk\Internal\Service\ExternalLink\ExternalLinkAccessService;
 use Bitrix\Disk\Internals\ExternalLinkTable;
 use Bitrix\Disk\Public\Provider\ExternalLinkProvider;
+use Bitrix\Disk\Public\Provider\ExternalLinkTariffProvider;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Rest\AccessException;
 use Bitrix\Rest\RestException;
@@ -13,12 +15,16 @@ use Bitrix\Disk;
 abstract class BaseObject extends Base
 {
 	protected ExternalLinkProvider $externalLinkProvider;
+	protected ExternalLinkAccessService $externalLinkAccessService;
+	protected ?ExternalLinkTariffProvider $externalLinkTariffProvider = null;
 
 	public function __construct($methodName, array $params, $start, \CRestServer $restServer)
 	{
 		parent::__construct($methodName, $params, $start, $restServer);
 
 		$this->externalLinkProvider = ServiceLocator::getInstance()->get(ExternalLinkProvider::class);
+		$this->externalLinkAccessService = ServiceLocator::getInstance()->get(ExternalLinkAccessService::class);
+		$this->externalLinkTariffProvider = ServiceLocator::getInstance()->get(ExternalLinkTariffProvider::class);
 	}
 
 	/**
@@ -36,14 +42,34 @@ abstract class BaseObject extends Base
 	 */
 	protected function get($id)
 	{
+		return $this->getByStorageRights($id);
+	}
+
+	/**
+	 * Returns object by id, readable by the rights of its storage only.
+	 *
+	 * Methods giving more than the metadata and the content of an object stay on this check.
+	 *
+	 * @param int $id Id of object.
+	 * @return Disk\File|Disk\Folder
+	 * @throws AccessException
+	 */
+	protected function getByStorageRights($id)
+	{
 		$object = $this->getWorkObjectById($id);
-		$securityContext = $object->getStorage()->getCurrentUserSecurityContext();
-		if(!$object->canRead($securityContext))
+		if (!$this->canReadByStorageRights($object))
 		{
 			throw new AccessException;
 		}
 
 		return $object;
+	}
+
+	protected function canReadByStorageRights(Disk\BaseObject $object): bool
+	{
+		$securityContext = $object->getStorage()->getCurrentUserSecurityContext();
+
+		return $object->canRead($securityContext);
 	}
 
 	/**
@@ -85,7 +111,11 @@ abstract class BaseObject extends Base
 
 		$securityContext = $object->getStorage()->getCurrentUserSecurityContext();
 		$targetSecurityContext = $targetFolder->getStorage()->getCurrentUserSecurityContext();
-		if(!$object->canRead($securityContext) || !$targetFolder->canAdd($targetSecurityContext))
+		if(
+			!$object->canRead($securityContext)
+			|| !$object->canDownload($securityContext)
+			|| !$targetFolder->canAdd($targetSecurityContext)
+		)
 		{
 			throw new AccessException;
 		}
@@ -184,6 +214,14 @@ abstract class BaseObject extends Base
 			$this->errorCollection->add($object->getErrors());
 			return null;
 		}
+		// REST has no place for a warning beside the answer: the files the format policy kept in the
+		// trash can make it an error, while the folder stays restored
+		if ($object->getErrors())
+		{
+			$this->errorCollection->add($object->getErrors());
+
+			return null;
+		}
 
 		return $object;
 	}
@@ -210,11 +248,24 @@ abstract class BaseObject extends Base
 	 */
 	protected function getExternalLink($id)
 	{
-		$object = $this->get($id);
+		$object = $this->getByStorageRights($id);
+		if (
+			!$this->externalLinkAccessService->isExternalLinkEnabledOnPortal()
+			|| !$this->externalLinkAccessService->canManageExternalLink($object)
+		)
+		{
+			throw new AccessException;
+		}
+
 		$extModel = $this->externalLinkProvider->getForUse($object->getRealObjectId());
 
 		if(!$extModel)
 		{
+			if (!$this->getExternalLinkTariffProvider()->isManualLinkCreationAllowed($object))
+			{
+				throw new AccessException;
+			}
+
 			$extModel = $object->getRealObject()->addExternalLink(array(
 				'CREATED_BY' => $this->userId,
 				'TYPE' => ExternalLinkTable::TYPE_MANUAL,
@@ -227,10 +278,21 @@ abstract class BaseObject extends Base
 			return null;
 		}
 
-		return Driver::getInstance()->getUrlManager()->getPublicExternalLink(
-			object: $object,
-			hash: $extModel->getHash(),
+		return Driver::getInstance()->getUrlManager()->getCopyablePublicExternalLinkForConsumer(
+			$extModel,
+			Disk\UrlManager::PUBLIC_LINK_CONSUMER_UNMARKED_COPY,
+			$object,
 		);
+	}
+
+	private function getExternalLinkTariffProvider(): ExternalLinkTariffProvider
+	{
+		// Descendants may be built without the parent constructor.
+		$this->externalLinkTariffProvider ??= ServiceLocator::getInstance()
+			->get(ExternalLinkTariffProvider::class)
+		;
+
+		return $this->externalLinkTariffProvider;
 	}
 
 	/**

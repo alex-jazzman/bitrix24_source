@@ -4,6 +4,7 @@
 jn.define('bizproc/workflow/required-parameters', (require, exports, module) => {
 	const AppTheme = require('apptheme');
 	const { BottomSheet } = require('bottom-sheet');
+	const { ajaxPublicErrorHandler } = require('error');
 	const { Loc } = require('loc');
 	const { NotifyManager } = require('notify-manager');
 	const { Type } = require('type');
@@ -151,8 +152,8 @@ jn.define('bizproc/workflow/required-parameters', (require, exports, module) => 
 						this.headerButtons.refresh();
 					}
 				})
-				.catch(({ errors }) => {
-					this.showErrorsAndClose(errors);
+				.catch(async ({ errors }) => {
+					await this.showErrorsAndClose(errors);
 				})
 			;
 		}
@@ -183,32 +184,19 @@ jn.define('bizproc/workflow/required-parameters', (require, exports, module) => 
 			return this.state.editorConfig !== null;
 		}
 
-		showErrorsAndClose(errors)
+		async showErrorsAndClose(errors)
 		{
-			console.error(errors);
-
-			if (handleNetworkError(errors, this.props.parentLayout))
+			const isNetworkErrorHandled = handleNetworkError(errors, this.props.parentLayout);
+			if (!isNetworkErrorHandled && Array.isArray(errors))
 			{
-				this.close();
-
-				return;
-			}
-
-			const firstError = Array.isArray(errors) ? errors[0] : {};
-			if (firstError.message)
-			{
-				// eslint-disable-next-line no-undef
-				Notify.alert(
-					firstError.message,
-					Loc.getMessage('M_BP_WORKFLOW_REQUIRED_PARAMETERS_WIDGET_ALERT_TITLE'),
-					Loc.getMessage('M_BP_WORKFLOW_REQUIRED_PARAMETERS_WIDGET_ALERT_BUTTON_LABEL'),
-					this.close.bind(this),
-				);
+				await ajaxPublicErrorHandler({ errors });
 			}
 			else
 			{
-				this.close();
+				console.error(errors);
 			}
+
+			this.close();
 		}
 
 		closeSuccess(fields)

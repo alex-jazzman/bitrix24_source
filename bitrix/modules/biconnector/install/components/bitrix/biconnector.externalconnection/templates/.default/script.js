@@ -1,37 +1,81 @@
 /* eslint-disable */
-(function (main_core, main_core_events, main_popup, ui_buttons, ui_entitySelector, biconnector_datasetImportV2, biconnector_errorMessage) {
+(function (main_core, main_popup, ui_a11y, ui_buttons, ui_entitySelector, biconnector_datasetImportV2, biconnector_errorMessage) {
 	'use strict';
 
+	const SOURCE_CONNECT_LIST_URL = 'biconnector.apachesuperset.source.connect.list';
+	const CHECK_STATUS_ID = 'connection-check-status';
+	const SAVE_ERROR_ID = 'connection-save-error';
 	class ExternalConnectionForm {
 		#node;
 		#props;
 		#checkConnectButton;
 		#connectionStatusNode;
+		#checkPromise = null;
+		#checkedValues = null;
+		#announceCheckSuccess = false;
+		#isSaving = false;
+		#isCheckFailed = false;
+		#saveErrorNode;
 		constructor(props) {
 			this.#props = props;
 			this.#initForm();
 		}
+		#isReadOnly() {
+			return Boolean(this.#props.sourceFields?.id) && !this.#props.canManage;
+		}
 		#initForm() {
 			this.#node = document.querySelector('#connection-form');
-			const hintNode = main_core.Tag.render`
-			<div class="hint-wrapper"></div>
-		`;
-			main_core.Dom.append(hintNode, this.#node);
-			this.#initHint();
+			if (!this.#isReadOnly()) {
+				const hintNode = main_core.Tag.render`
+				<div class="hint-wrapper"></div>
+			`;
+				main_core.Dom.append(hintNode, this.#node);
+				this.#initHint();
+			}
+			const creatorRolesNotice = this.#renderCreatorRolesNotice();
+			if (creatorRolesNotice) {
+				main_core.Dom.append(creatorRolesNotice, this.#node);
+			}
 			const fieldsNode = main_core.Tag.render`
 			<div class="fields-wrapper"></div>
 		`;
 			main_core.Dom.append(fieldsNode, this.#node);
 			this.#initFields();
+			if (this.#isReadOnly()) {
+				return;
+			}
 			const buttonBlock = main_core.Tag.render`
 			<div class="db-connection-button-block">
 				<div class="db-connection-button"></div>
-				<div class="db-connection-status"></div>
+				<div class="db-connection-status" id="${CHECK_STATUS_ID}"></div>
 			</div>
 		`;
 			main_core.Dom.append(buttonBlock, this.#node);
+			this.#saveErrorNode = new ui_a11y.VisuallyHidden();
+			this.#saveErrorNode.id = SAVE_ERROR_ID;
+			main_core.Dom.append(this.#saveErrorNode, this.#node);
 			this.#initCheckConnectButton();
 			this.#initConnectionStatusBlock();
+		}
+
+		/**
+		 * Names the roles that will manage the new connection; no notice without them.
+		 */
+		#renderCreatorRolesNotice() {
+			const roles = this.#props.creatorRoles;
+			if (this.#props.sourceFields?.id || !main_core.Type.isArrayFilled(roles)) {
+				return null;
+			}
+			const roleNames = roles.map(name => main_core.Loc.getMessage('EXTERNAL_CONNECTION_CREATOR_ROLES_NOTICE_ROLE_NAME', {
+				'#ROLE_NAME#': name
+			})).join(', ');
+			const code = roles.length > 1 ? 'EXTERNAL_CONNECTION_CREATOR_ROLES_NOTICE_MANY' : 'EXTERNAL_CONNECTION_CREATOR_ROLES_NOTICE_ONE';
+			const text = main_core.Loc.getMessage(code, {
+				'#ROLES#': roleNames
+			});
+			return main_core.Tag.render`
+			<div class="db-connection-hint">${main_core.Text.encode(text)}</div>
+		`;
 		}
 		#initHint() {
 			const node = this.#node.querySelector('.hint-wrapper');
@@ -40,31 +84,44 @@
 				rest: '24486426'
 			};
 			const articleCode = articleCodes[this.#props.sourceFields?.type] ?? articleCodes['1c'];
-			const link = `redirect=detail&code=${articleCode}`;
 			const hint = main_core.Tag.render`
 			<div class="db-connection-hint">
 				${main_core.Loc.getMessage('EXTERNAL_CONNECTION_HINT', {
-			'[link]': `<a class="ui-link" onclick="top.BX.Helper.show(\`${link}\`)">`,
+			'[link]': `<a class="ui-link" href="#" data-help-code="${articleCode}">`,
 			'[/link]': '</a>'
 		})}
 			</div>
 		`;
+			hint.querySelectorAll('[data-help-code]').forEach(link => {
+				main_core.Event.bind(link, 'click', event => {
+					event.preventDefault();
+					top.BX.Helper.show(`redirect=detail&code=${link.dataset.helpCode}`);
+				});
+			});
 			main_core.Dom.append(hint, node);
 		}
 		#initFields() {
 			const fieldsNode = this.#node.querySelector('.fields-wrapper');
 			const sourceFields = this.#props.sourceFields ?? {};
+			const typeName = sourceFields.code ? this.#props.supportedDatabases.find(db => db.code === sourceFields.code)?.name : this.#props.supportedDatabases[0]?.name;
 			const fields = main_core.Tag.render`
 			<div class="form-fields">
 				<div class="ui-form-row">
 					<div class="ui-form-label">
-						<div class="ui-ctl-label-text">${main_core.Loc.getMessage('EXTERNAL_CONNECTION_FIELD_TYPE')}</div>
+						<div class="ui-ctl-label-text" id="connection-type-label">
+							${main_core.Loc.getMessage('EXTERNAL_CONNECTION_FIELD_TYPE')}
+						</div>
 					</div>
 					<div class="ui-ctl ui-ctl-after-icon ui-ctl-dropdown ui-ctl-w100">
-						<div class="ui-ctl-after ui-ctl-icon-angle"></div>
-						<div class="ui-ctl-element"  id="connection-type-button">
-							${sourceFields.code ? main_core.Text.encode(this.#props.supportedDatabases.find(db => db.code === sourceFields.code)?.name) : main_core.Text.encode(this.#props.supportedDatabases[0]?.name)}
-						</div>
+						<div class="ui-ctl-after ui-ctl-icon-angle" aria-hidden="true"></div>
+						<button
+							type="button"
+							class="ui-ctl-element"
+							id="connection-type-button"
+							aria-haspopup="dialog"
+							aria-expanded="false"
+							aria-labelledby="connection-type-label connection-type-button"
+						>${main_core.Text.encode(typeName)}</button>
 						<input 
 							type="hidden" 
 							id="connection-type-code"
@@ -74,16 +131,20 @@
 				</div>
 				<div class="ui-form-row">
 					<div class="ui-form-label">
-						<div class="ui-ctl-label-text">${main_core.Loc.getMessage('EXTERNAL_CONNECTION_FIELD_NAME')}</div>
+						<div class="ui-ctl-label-text" id="connection-field-title-label">
+							${main_core.Loc.getMessage('EXTERNAL_CONNECTION_FIELD_NAME')}
+						</div>
 					</div>
 					<div class="ui-form-content">
 						<div class="ui-ctl ui-ctl-textbox ui-ctl-w100">
 							<input 
 								type="text" 
 								class="ui-ctl-element" 
+								aria-labelledby="connection-field-title-label"
 								placeholder="${main_core.Loc.getMessage('EXTERNAL_CONNECTION_FIELD_NAME_PLACEHOLDER')}" 
 								data-code="title"
 								value="${sourceFields.title ?? ''}"
+								${this.#isReadOnly() ? 'disabled' : ''}
 							>
 						</div>
 					</div>
@@ -124,6 +185,18 @@
 								isSupportMapping
 							}
 						});
+						// The form is redrawn together with the button, so the dialog cannot return the focus to it.
+						this.#focusTypeButton();
+					},
+					onShow: () => {
+						main_core.Dom.attr(button, 'aria-expanded', 'true');
+					},
+					onHide: () => {
+						main_core.Dom.attr(button, 'aria-expanded', 'false');
+						const activeElement = document.activeElement;
+						if (!activeElement || activeElement === document.body || dialog.getPopup().getPopupContainer().contains(activeElement)) {
+							this.#focusTypeButton();
+						}
 					}
 				},
 				entities: [{
@@ -135,11 +208,21 @@
 				}]
 			});
 			if (sourceFields.id) {
-				main_core.Dom.attr(button, 'disabled', true);
+				// The type of a stored connection opens no list: a collapsed state would promise one
+				main_core.Dom.attr(button, {
+					'aria-disabled': 'true',
+					'aria-haspopup': null,
+					'aria-expanded': null
+				});
 			} else {
 				main_core.Event.bind(button, 'click', () => {
 					dialog.show();
 				});
+			}
+
+			// the parameters of the connection are not sent to a user of the source
+			if (this.#isReadOnly()) {
+				return;
 			}
 			const fieldConfig = this.#props.fieldsConfig;
 			const connectionType = sourceFields.code ?? this.#props.supportedDatabases[0].code;
@@ -148,16 +231,19 @@
 				if (field.code === 'password') {
 					fieldType = 'password';
 				}
+				const labelId = `connection-field-${String(field.code).replaceAll(/[^\w-]/g, '_')}-label`;
 				const fieldNode = main_core.Tag.render`
 				<div class="ui-form-row">
 					<div class="ui-form-label">
-						<div class="ui-ctl-label-text">${main_core.Text.encode(field.name)}</div>
+						<div class="ui-ctl-label-text" id="${labelId}">${main_core.Text.encode(field.name)}</div>
 					</div>
 					<div class="ui-form-content">
 						<div class="ui-ctl ui-ctl-textbox ui-ctl-w100">
 							<input 
 								type="${fieldType}" 
 								class="ui-ctl-element" 
+								aria-labelledby="${labelId}"
+								aria-required="true"
 								data-code="${field.code}"
 								placeholder="${field.placeholder}" 
 								value="${sourceFields[field.code] ?? ''}"
@@ -183,13 +269,20 @@
 			this.#initFields();
 			this.#clearConnectionStatus();
 		}
+		#focusTypeButton() {
+			this.#node.querySelector('#connection-type-button')?.focus({
+				preventScroll: true
+			});
+		}
 		#initCheckConnectButton() {
 			const connectButton = new ui_buttons.Button({
 				text: main_core.Loc.getMessage('EXTERNAL_CONNECTION_CHECK_BUTTON'),
 				color: ui_buttons.ButtonColor.PRIMARY,
 				onclick: (button, event) => {
 					event.preventDefault();
-					this.#onCheckConnectClick().catch(() => {});
+					this.#onCheckConnectClick({
+						announceSuccess: true
+					}).catch(() => {});
 				},
 				noCaps: true
 			});
@@ -201,6 +294,57 @@
 		}
 		#clearConnectionStatus() {
 			main_core.Dom.clean(this.#connectionStatusNode);
+			this.#clearCheckFailed();
+			this.#clearSaveError();
+		}
+		#getConfigFields() {
+			return [...this.#node.querySelectorAll('input[data-code][aria-required="true"]')];
+		}
+		#getSaveButtonNode() {
+			return document.querySelector('#connection-button-save');
+		}
+		#markCheckFailed() {
+			this.#isCheckFailed = true;
+			this.#getConfigFields().forEach(field => {
+				if (field.value.trim() === '') {
+					main_core.Dom.attr(field, {
+						'aria-invalid': 'true',
+						'aria-describedby': CHECK_STATUS_ID
+					});
+				}
+			});
+			main_core.Dom.attr(this.#checkConnectButton.getContainer(), 'aria-describedby', CHECK_STATUS_ID);
+			this.#describeSaveButton();
+		}
+		#clearCheckFailed() {
+			this.#isCheckFailed = false;
+			this.#getConfigFields().forEach(field => {
+				main_core.Dom.attr(field, {
+					'aria-invalid': null,
+					'aria-describedby': null
+				});
+			});
+			main_core.Dom.attr(this.#checkConnectButton?.getContainer(), 'aria-describedby', null);
+			this.#describeSaveButton();
+		}
+		#showSaveError(errorHtml) {
+			const text = main_core.Tag.render`<div>${errorHtml}</div>`.textContent.replaceAll(/\s+/g, ' ').trim();
+			this.#saveErrorNode.textContent = text;
+			this.#describeSaveButton();
+		}
+		#clearSaveError() {
+			this.#saveErrorNode.textContent = '';
+			this.#describeSaveButton();
+		}
+		#describeSaveButton() {
+			const ids = [];
+			if (this.#isCheckFailed) {
+				ids.push(CHECK_STATUS_ID);
+			}
+			if (this.#saveErrorNode.textContent !== '') {
+				ids.push(SAVE_ERROR_ID);
+			}
+			main_core.Dom.attr(this.#getSaveButtonNode(), 'aria-describedby', ids.length > 0 ? ids.join(' ') : null);
 		}
 		#updateConnectionStatus(succedeed, errorHtml) {
 			main_core.Dom.clean(this.#connectionStatusNode);
@@ -208,19 +352,24 @@
 			if (succedeed) {
 				status = main_core.Tag.render`
 				<div class="db-connection-success">
-					<div class="ui-icon-set --check" style="--ui-icon-set__icon-size: 18px; --ui-icon-set__icon-color: var(--ui-color-palette-green-50);"></div>
+					<div class="ui-icon-set --check" aria-hidden="true" style="--ui-icon-set__icon-size: 18px; --ui-icon-set__icon-color: var(--ui-color-palette-green-50);"></div>
 					${main_core.Loc.getMessage('EXTERNAL_CONNECTION_CHECK_SUCCESS')}
 				</div>
 			`;
 			} else {
 				status = main_core.Tag.render`
 				<div class="db-connection-error">
-					<div class="ui-icon-set --warning" style="--ui-icon-set__icon-size: 18px; --ui-icon-set__icon-color: var(--ui-color-palette-red-60);"></div>
+					<div class="ui-icon-set --warning" aria-hidden="true" style="--ui-icon-set__icon-size: 18px; --ui-icon-set__icon-color: var(--ui-color-palette-red-60);"></div>
 					${errorHtml.replaceAll(/\s+/g, ' ')}
 				</div>
 			`;
 			}
 			main_core.Dom.append(status, this.#connectionStatusNode);
+			return status;
+		}
+		#setButtonWaiting(button, waiting) {
+			button.setState(waiting ? ui_buttons.ButtonState.WAITING : null);
+			main_core.Dom.attr(button.getContainer(), 'aria-disabled', waiting ? 'true' : null);
 		}
 		#getConnectionValues() {
 			const result = {};
@@ -233,36 +382,84 @@
 			}
 			return result;
 		}
-		#onCheckConnectClick() {
-			this.#checkConnectButton.setState(ui_buttons.ButtonState.WAITING);
-			return new Promise((resolve, reject) => {
+		#onCheckConnectClick({
+			announceSuccess,
+			values = this.#getConnectionValues()
+		}) {
+			const serializedValues = JSON.stringify(values);
+			if (this.#checkPromise) {
+				if (this.#checkedValues === serializedValues) {
+					// Saving joins the running check: only its error is announced.
+					this.#announceCheckSuccess = this.#announceCheckSuccess && announceSuccess;
+					return this.#checkPromise;
+				}
+
+				// The fields were changed during the running check: the current values are checked again after it.
+				return this.#checkPromise.catch(() => {}).then(() => this.#onCheckConnectClick({
+					announceSuccess,
+					values
+				}));
+			}
+			this.#setButtonWaiting(this.#checkConnectButton, true);
+			this.#checkedValues = serializedValues;
+			this.#announceCheckSuccess = announceSuccess;
+			const requestValues = {
+				...values
+			};
+			if (this.#props.sourceFields?.id) {
+				requestValues.id = this.#props.sourceFields.id;
+			}
+			this.#checkPromise = new Promise((resolve, reject) => {
 				main_core.ajax.runAction('biconnector.externalsource.source.checkConnectionByData', {
 					data: {
-						data: this.#getConnectionValues()
+						data: requestValues
 					}
 				}).then(response => {
 					this.#updateConnectionStatus(true);
-					this.#checkConnectButton.setState(null);
+					this.#clearCheckFailed();
+					this.#setButtonWaiting(this.#checkConnectButton, false);
+					this.#checkPromise = null;
+					this.#checkedValues = null;
+					if (this.#announceCheckSuccess) {
+						ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('EXTERNAL_CONNECTION_CHECK_SUCCESS'));
+					}
 					resolve(response);
 				}).catch(response => {
-					this.#updateConnectionStatus(false, biconnector_errorMessage.resolveErrorHtml(response, main_core.Loc.getMessage('EXTERNAL_CONNECTION_CHECK_FAILED_MSGVER_1')));
-					this.#checkConnectButton.setState(null);
+					const status = this.#updateConnectionStatus(false, biconnector_errorMessage.resolveErrorHtml(response, main_core.Loc.getMessage('EXTERNAL_CONNECTION_CHECK_FAILED_MSGVER_1')));
+					this.#markCheckFailed();
+					this.#setButtonWaiting(this.#checkConnectButton, false);
+					this.#checkPromise = null;
+					this.#checkedValues = null;
+					ui_a11y.LiveAnnouncer.announce(status.textContent.replaceAll(/\s+/g, ' ').trim());
 					reject();
 				});
 			});
+			return this.#checkPromise;
 		}
 		onClickSave() {
+			if (this.#isSaving) {
+				return;
+			}
+			this.#isSaving = true;
+			this.#clearSaveError();
 			const saveButton = ui_buttons.ButtonManager.createFromNode(document.querySelector('#connection-button-save'));
-			saveButton.setWaiting(true);
-			const connectionValues = this.#getConnectionValues();
+			this.#setButtonWaiting(saveButton, true);
+			const checkValues = this.#getConnectionValues();
+			const connectionValues = {
+				...checkValues
+			};
 			if (this.#props.sourceFields.id) {
 				connectionValues.id = this.#props.sourceFields.id;
 			}
 			const onSaveFailed = () => {
-				saveButton.setWaiting(false);
+				this.#setButtonWaiting(saveButton, false);
+				this.#isSaving = false;
 				BX.SidePanel.Instance.postMessage(window, 'BIConnector:ExternalConnection:onConnectionCreationError');
 			};
-			this.#onCheckConnectClick().then(() => {
+			this.#onCheckConnectClick({
+				announceSuccess: false,
+				values: checkValues
+			}).then(() => {
 				return main_core.ajax.runAction('biconnector.externalsource.source.save', {
 					data: {
 						data: connectionValues
@@ -271,64 +468,120 @@
 					BX.SidePanel.Instance.postMessage(window, 'BIConnector:ExternalConnection:onConnectionSave', {
 						connection: response.data.connection
 					});
+					const isVisibleToAdminsOnly = main_core.Type.isArray(response.data.grantedRoles) && response.data.grantedRoles.length === 0;
 					if (this.#props.closeAfterCreate) {
+						if (isVisibleToAdminsOnly) {
+							this.#notifyVisibleToAdminsOnly();
+						}
 						this.#closeSlider();
 					} else {
-						this.#showSaveSuccessPopup(response.data.connection);
-						saveButton.setWaiting(false);
+						this.#showSaveSuccessPopup(response.data.connection, isVisibleToAdminsOnly);
+						this.#setButtonWaiting(saveButton, false);
+						this.#isSaving = false;
 					}
 				}).catch(response => {
+					const errorHtml = biconnector_errorMessage.resolveErrorHtml(response, main_core.Loc.getMessage('EXTERNAL_CONNECTION_SAVE_ERROR'));
 					BX.UI.Notification.Center.notify({
-						content: biconnector_errorMessage.resolveErrorHtml(response, main_core.Loc.getMessage('EXTERNAL_CONNECTION_SAVE_ERROR'))
+						content: errorHtml
 					});
+					this.#showSaveError(errorHtml);
 					onSaveFailed();
 				});
 			}, onSaveFailed);
 		}
-		#showSaveSuccessPopup(connection) {
+
+		/**
+		 * Shown once, when the connection is created with no role to manage it: only the administrators see it.
+		 * The slider of the form closes right after, so the notice goes to the top window.
+		 */
+		#notifyVisibleToAdminsOnly() {
+			const topBX = window.top.BX ?? BX;
+			topBX.UI.Notification.Center.notify({
+				content: main_core.Text.encode(main_core.Loc.getMessage('EXTERNAL_CONNECTION_VISIBLE_TO_ADMINS_ONLY')),
+				autoHideDelay: 15000,
+				actions: [{
+					title: main_core.Loc.getMessage('EXTERNAL_CONNECTION_ACCESS_CONFIGURE'),
+					events: {
+						click: (event, balloon) => {
+							balloon.close();
+							topBX.SidePanel.Instance.open(this.#props.permissionsUrl, {
+								cacheable: false
+							});
+						}
+					}
+				}]
+			});
+		}
+		#showSaveSuccessPopup(connection, isVisibleToAdminsOnly = false) {
 			let popup = null;
 
 			// show for new or active sources
 			const showCreateDatasetButton = !Object.hasOwn(this.#props.sourceFields, 'id') || this.#props.sourceFields.active;
 			const createDatasetButton = showCreateDatasetButton ? main_core.Tag.render`
-			<a class="ui-btn ui-btn-md ui-btn-primary">
+			<button type="button" class="ui-btn ui-btn-md ui-btn-primary">
 				${main_core.Loc.getMessage('EXTERNAL_CONNECTION_CREATE_DATASET_MSGVER_1')}
-			</a>
+			</button>
 		` : false;
 			const closeButton = main_core.Tag.render`
-			<a class="ui-btn ui-btn-md ui-btn-light-border">
+			<button type="button" class="ui-btn ui-btn-md ui-btn-light-border">
 				${main_core.Loc.getMessage('EXTERNAL_CONNECTION_CLOSE')}
-			</a>
+			</button>
 		`;
+			main_core.Dom.attr(createDatasetButton || closeButton, 'data-autofocus', true);
 			const onPopupClose = () => {
 				this.#closeSlider();
 			};
 			const sourceType = this.#props.sourceFields.type ?? this.#props.supportedDatabases[0].code;
 			main_core.Event.bind(createDatasetButton, 'click', () => {
-				onPopupClose();
+				// The window, the form and the list of the sources close before the import opens: its opener is gone.
+				const returnTarget = this.#findReturnTarget();
+				popup?.close();
 				biconnector_datasetImportV2.Slider.open(sourceType, 0, {
 					connectionId: connection.id,
 					connectionType: connection.type,
 					connectionIsSupportMapping: connection.isSupportMapping ?? false
+				}, {}, {
+					onCloseComplete: () => returnTarget
 				});
 			});
 			main_core.Event.bind(closeButton, 'click', () => {
-				onPopupClose();
+				popup?.close();
 			});
 			const isEditMode = Boolean(this.#props.sourceFields.id);
 			const popupMessageCode = isEditMode ? 'EXTERNAL_CONNECTION_EDIT_SUCCESS' : 'EXTERNAL_CONNECTION_SAVE_SUCCESS';
 			const popupText = main_core.Loc.getMessage(popupMessageCode, {
 				'#CONNECTION_TITLE#': main_core.Text.encode(this.#getConnectionValues().title)
 			});
+			const adminsOnlyNotice = isVisibleToAdminsOnly ? main_core.Tag.render`
+			<div class="biconnector-save-progress-popup__description">
+				${main_core.Text.encode(main_core.Loc.getMessage('EXTERNAL_CONNECTION_VISIBLE_TO_ADMINS_ONLY'))}
+			</div>
+		` : '';
+			const configureAccessButton = isVisibleToAdminsOnly ? main_core.Tag.render`
+			<button type="button" class="ui-btn ui-btn-md ui-btn-light-border">
+				${main_core.Loc.getMessage('EXTERNAL_CONNECTION_ACCESS_CONFIGURE')}
+			</button>
+		` : false;
+			main_core.Event.bind(configureAccessButton, 'click', () => {
+				onPopupClose();
+				BX.SidePanel.Instance.open(this.#props.permissionsUrl, {
+					cacheable: false
+				});
+			});
 			const popupContent = main_core.Tag.render`
 			<div class="biconnector-popup--full-height">
 				<div class="biconnector-save-progress-popup">
 					<div class="biconnector-save-progress-popup__content">
-						<div class="biconnector-save-progress-popup__success-logo"></div>
+						<div class="biconnector-save-progress-popup__success-logo" aria-hidden="true"></div>
 						<div class="biconnector-save-progress-popup__texts">
-							<h3 class="biconnector-save-progress-popup__header">${popupText}</h3>
+							<h3
+								id="biconnector-connection-saved-title"
+								class="biconnector-save-progress-popup__header"
+							>${popupText}</h3>
+							${adminsOnlyNotice}
 						</div>
 						<div class="biconnector-save-progress-popup__buttons">
+							${configureAccessButton}
 							${createDatasetButton}
 							${closeButton}
 						</div>
@@ -338,6 +591,13 @@
 		`;
 			popup = new main_popup.Popup({
 				content: popupContent,
+				className: 'biconnector-connection-saved-popup',
+				ariaLabelledBy: 'biconnector-connection-saved-title',
+				closeByEsc: true,
+				focusTrap: {
+					initialFocus: '[data-autofocus]',
+					isolateOutside: true
+				},
 				autoHide: true,
 				events: {
 					onPopupClose,
@@ -350,7 +610,34 @@
 				noAllPaddings: true,
 				overlay: true
 			});
+
+			// Esc belongs to the window while it is open: the slider must not close by itself.
+			main_core.Event.bind(popup.getPopupContainer(), 'keydown', event => {
+				if (event.key === 'Escape') {
+					event.stopPropagation();
+				}
+			});
 			popup.show();
+		}
+
+		/**
+		 * The element focused in the page that stays once the form and the list of the sources it was opened from
+		 * have closed, as «Create» of the list of connections.
+		 */
+		#findReturnTarget() {
+			try {
+				const manager = BX.SidePanel.Instance;
+				let slider = manager.getPreviousSlider(manager.getSliderByWindow(window));
+				while (slider && slider.getUrl().includes(SOURCE_CONNECT_LIST_URL)) {
+					slider = manager.getPreviousSlider(slider);
+				}
+				const remainingWindow = slider ? slider.getFrameWindow() : window.top;
+				const active = remainingWindow?.document.activeElement;
+				const isOwnElement = main_core.Type.isDomNode(active) && active !== remainingWindow.document.body && active.tagName !== 'IFRAME';
+				return isOwnElement ? active : null;
+			} catch {
+				return null;
+			}
 		}
 		#closeSlider() {
 			BX.SidePanel.Instance.postMessage(window, 'BIConnector:ExternalConnection:onConnectionSliderClose');
@@ -359,5 +646,5 @@
 	}
 	main_core.Reflection.namespace('BX.BIConnector').ExternalConnectionForm = ExternalConnectionForm;
 
-})(BX, BX.Event, BX.Main, BX.UI, BX.UI.EntitySelector, BX.BIConnector.DatasetImportV2, BX.BIConnector);
+})(BX, BX.Main, BX.UI.Accessibility, BX.UI, BX.UI.EntitySelector, BX.BIConnector.DatasetImportV2, BX.BIConnector);
 //# sourceMappingURL=script.js.map

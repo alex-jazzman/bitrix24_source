@@ -321,7 +321,7 @@ export default class Item extends Kanban.Item
 			typeId: this.getTypeId(),
 			fields: {
 				stageId: this.getStageId(),
-				previousItemId: this.currentState.previousItemId || null,
+				previousItemId: this.currentState.previousItemId,
 			},
 			eventId: this.getGrid().pullManager.registerRandomEventId(),
 		};
@@ -598,10 +598,15 @@ export default class Item extends Kanban.Item
 
 	renderTaskParticipant({link, photo, fullName}, isMore): Element
 	{
+		const style = photo
+			? `background-image: url('${Text.encode(encodeURI(photo))}')`
+			: 'background-size: 60%;'
+		;
+
 		return Tag.render`
 			<a class="rpa-kanban-column-task-responsible-item ${isMore? 'rpa-kanban-column-task-responsible-item-more':''}" 
 			 href="${Text.encode(link)}" title="${Text.encode(fullName)}">
-				<span class="rpa-kanban-column-task-responsible-img" ${photo ? 'style="background-image: url(\'' + Text.encode(encodeURI(photo)) + '\')"' : ''}>	
+				<span class="rpa-kanban-column-task-responsible-img" style="${style}">
 				</span>
 			</a>
 		`;
@@ -674,6 +679,13 @@ export default class Item extends Kanban.Item
 		this.processDraggingOptions();
 
 		return this;
+	}
+
+	isCanModify(): boolean
+	{
+		const permissions = this.getData().permissions;
+
+		return (Type.isPlainObject(permissions) && permissions.canModify === true);
 	}
 
 	setPermissionProperties(): Item

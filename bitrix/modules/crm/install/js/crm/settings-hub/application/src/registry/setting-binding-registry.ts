@@ -3,14 +3,14 @@ import { type SettingBinding, type SettingId, type SettingValuePath } from '../m
 const navigation: SettingBinding = { kind: 'navigation' };
 const aiTuningMutationGroup = 'ai:tuning';
 
-function v2(code: string, valuePath?: SettingValuePath): SettingBinding
+function v2(id: string, valuePath?: SettingValuePath): SettingBinding
 {
-	return { kind: 'v2', code, valuePath };
+	return { kind: 'v2', id, valuePath };
 }
 
-function aiTuning(code: string): SettingBinding
+function aiTuning(id: string): SettingBinding
 {
-	return { kind: 'v2', code, mutationGroup: aiTuningMutationGroup };
+	return { kind: 'v2', id, mutationGroup: aiTuningMutationGroup };
 }
 
 export const settingBindingRegistry: ReadonlyMap<SettingId, SettingBinding> = new Map([
@@ -18,6 +18,9 @@ export const settingBindingRegistry: ReadonlyMap<SettingId, SettingBinding> = ne
 	['enable_user_name_sorting', v2('crm.layout.user_name_sorting.enabled')],
 	['lead_opened_flag', v2('crm.lead.opened')],
 	['lead_default_list_view', v2('crm.lead.default_list_view')],
+	['file_previewer', v2('crm.layout.file_previewer.enabled')],
+	['livefeed_merge', v2('crm.livefeed.merge.enabled')],
+	['activity_default_list_view', v2('crm.activity.default_list_view')],
 	['enable_auto_gen_rc', v2('crm.lead.return_customer_auto_generation.enabled')],
 	['enable_auto_using_finished_lead', v2('crm.lead.finished_for_return_customer.enabled')],
 	['contact_opened_flag', v2('crm.contact.opened')],
@@ -27,7 +30,12 @@ export const settingBindingRegistry: ReadonlyMap<SettingId, SettingBinding> = ne
 	['deal_opened_flag', v2('crm.deal.opened')],
 	['deal_default_list_view', v2('crm.deal.default_list_view')],
 	['enable_close_date_sync', v2('crm.deal.close_date_sync.enabled')],
+	['deal_days_before_close', v2('crm.deal.days_before_close')],
 	['invoice_default_list_view', v2('crm.invoice.default_list_view')],
+	['quote_days_before_close', v2('crm.quote.days_before_close')],
+	['smart_invoice_days_before_close', v2('crm.smart_invoice.days_before_close')],
+	['legacy_invoice', v2('crm.invoice.legacy.enabled')],
+	['public_invoice_signature', v2('crm.invoice.public_bitrix24_signature.enabled')],
 	['quote_opened_flag', v2('crm.quote.opened')],
 	['conversion_enable_autocreate', v2('crm.conversion.autocreation.enabled')],
 	['crm_sender', v2('crm.notifications.sender')],
@@ -39,6 +47,7 @@ export const settingBindingRegistry: ReadonlyMap<SettingId, SettingBinding> = ne
 	['act_cal_keep_reassign_meeting', v2('crm.activity.calendar.reassigned_meetings.kept')],
 	['act_task_keep_unbound', v2('crm.activity.unbound_tasks.kept')],
 	['is_counters_use_activity_responsible', v2('crm.counter.activity_responsible.used')],
+	['activityless_items_counter', v2('crm.counter.activityless_items.included')],
 	['lead_act_completion_cfg', v2('crm.lead.conversion.completed_activity_provider_codes')],
 	['activity_remove_entity_badges_interval_days', v2('crm.activity.entity_badge_removal_days')],
 	['act_mark_fwd_emai_outgoing', v2('crm.activity.forwarded_email_as_outgoing.enabled')],
@@ -70,6 +79,10 @@ export const settingBindingRegistry: ReadonlyMap<SettingId, SettingBinding> = ne
 	['enable_company_recycle_bin', v2('crm.recycle_bin.company.enabled')],
 	['enable_deal_recycle_bin', v2('crm.recycle_bin.deal.enabled')],
 	['recyclebin_ttl', v2('crm.recycle_bin.ttl_days')],
+	['full_catalog', v2('crm.layout.full_catalog.enabled')],
+	['commodity_item_creation', v2('crm.product.entity_commodity_item_creation.enabled')],
+	['lead_product_rows_export', v2('crm.lead.product_rows_export.enabled')],
+	['deal_product_rows_export', v2('crm.deal.product_rows_export.enabled')],
 
 	['permissions', navigation],
 	['bizproc', navigation],
@@ -113,6 +126,10 @@ export const settingBindingRegistry: ReadonlyMap<SettingId, SettingBinding> = ne
 	['copilot_call_assessment', aiTuning('crm.copilot.call_assessment.enabled')],
 	['copilot_fill_crm_text', aiTuning('crm.copilot.fill_crm_text.enabled')],
 	['copilot_fill_item_from_call', aiTuning('crm.copilot.fill_item_from_call.enabled')],
+	['copilot_fill_fields_lead', v2('crm.copilot.fill_fields.lead.enabled')],
+	['copilot_fill_fields_contact', v2('crm.copilot.fill_fields.contact.enabled')],
+	['copilot_fill_fields_company', v2('crm.copilot.fill_fields.company.enabled')],
+	['copilot_fill_fields_deal', v2('crm.copilot.fill_fields.deal.enabled')],
 	['copilot_message_sender_editor', aiTuning('crm.copilot.message_sender_editor.enabled')],
 	['copilot_repeat_sale', aiTuning('crm.copilot.repeat_sale.enabled')],
 	['copilot_summarize', aiTuning('crm.copilot.summarize.enabled')],

@@ -121,7 +121,8 @@ jn.define('layout/ui/fields/crm-element', (require, exports, module) => {
 
 		renderEntity(entity = {}, showPadding = false)
 		{
-			const { imageUrl, type } = entity;
+			const { id, imageUrl, type } = entity;
+			const testId = `${this.testId}_CRM_ELEMENT_${id}`;
 			const onClick = this.openEntity.bind(this, entity);
 			const subtitle = get(entity, ['customData', 'entityInfo', 'typeNameTitle'], null) || entity.subtitle;
 
@@ -140,6 +141,7 @@ jn.define('layout/ui/fields/crm-element', (require, exports, module) => {
 				}),
 				View(
 					{
+						testId,
 						style: {
 							flexDirection: 'column',
 							flexShrink: 2,
@@ -147,12 +149,14 @@ jn.define('layout/ui/fields/crm-element', (require, exports, module) => {
 						onClick,
 					},
 					Text({
+						testId: `${testId}_TITLE`,
 						style: this.styles.entityTitle(this.canOpenEntity(entity)),
 						numberOfLines: 1,
 						ellipsize: 'end',
 						text: this.getEntityTitle(entity),
 					}),
 					subtitle && Text({
+						testId: `${testId}_SUBTITLE`,
 						style: this.styles.entitySubtitle,
 						numberOfLines: 1,
 						ellipsize: 'end',
@@ -160,6 +164,13 @@ jn.define('layout/ui/fields/crm-element', (require, exports, module) => {
 					}),
 				),
 			);
+		}
+
+		renderShowAllButton(hiddenFieldsCount = null)
+		{
+			const button = super.renderShowAllButton(hiddenFieldsCount);
+
+			return button ? View({ testId: `${this.testId}_SHOW_ALL` }, button) : null;
 		}
 
 		getEntityTitle(entity)
@@ -220,11 +231,6 @@ jn.define('layout/ui/fields/crm-element', (require, exports, module) => {
 			}
 
 			openCrmEntityInAppUrl({ entityTypeId, entityId });
-		}
-
-		isEmpty()
-		{
-			return this.state.entityList.every((entity) => entity.hidden);
 		}
 
 		canOpenEntity(entity)

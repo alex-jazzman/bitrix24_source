@@ -1217,11 +1217,6 @@ export class SliderManager
 		Event.bind(document, 'keydown', this.#handleDocumentKeyDown);
 		Event.bind(window, 'resize', this.#handleWindowResize);
 		Event.bind(window, 'scroll', this.#handleWindowScroll); // Live Comments can change scrollTop
-
-		if (Browser.isMobile())
-		{
-			Event.bind(document.body, 'touchmove', this.#handleTouchMove);
-		}
 	}
 
 	/**
@@ -1232,11 +1227,6 @@ export class SliderManager
 		Event.unbind(document, 'keydown', this.#handleDocumentKeyDown);
 		Event.unbind(window, 'resize', this.#handleWindowResize);
 		Event.unbind(window, 'scroll', this.#handleWindowScroll);
-
-		if (Browser.isMobile())
-		{
-			Event.unbind(document.body, 'touchmove', this.#handleTouchMove);
-		}
 	}
 
 	/**
@@ -1290,10 +1280,6 @@ export class SliderManager
 	#handleWindowScroll = () => {
 		window.scrollTo(0, this.pageScrollTop);
 		this.adjustLayout();
-	};
-
-	#handleTouchMove = (event: TouchEvent) => {
-		event.preventDefault();
 	};
 
 	/**

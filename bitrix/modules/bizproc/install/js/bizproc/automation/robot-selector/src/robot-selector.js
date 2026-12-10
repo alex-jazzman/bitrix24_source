@@ -5,6 +5,7 @@ import { Context } from 'bizproc.automation';
 import { Settings } from 'bizproc.local-settings';
 
 import 'main.polyfill.intersectionobserver';
+import 'ui.design-tokens.air';
 
 import './css/robot-selector.css';
 import GroupIcon from './groups/group-icon';
@@ -38,6 +39,8 @@ export class RobotSelector extends EventEmitter
 	static PENDING_VIEWED_NEW_ROBOT_IDS_CACHE_KEY = 'pendingViewedNewRobotIds';
 
 	static MAX_SIZE_OF_RECENT_GROUP = 10;
+
+	static #STAGE_MENU_ID = 'bizproc-automation-robot-selector-menu-stages';
 
 	#context: Context;
 	#stageId: string;
@@ -411,10 +414,7 @@ export class RobotSelector extends EventEmitter
 			const isRestRobot = robot['CATEGORY'] && robot['CATEGORY']['ID'] && robot['CATEGORY']['ID'] === 'rest';
 
 			const robotItem = this.#getRobotItemData(robot);
-			robotItem.button = {
-				action: getButtonHandler(robot),
-				locked: !!robot.LOCKED,
-			};
+			robotItem.button = this.#getItemButtonData(getButtonHandler(robot), !!robot.LOCKED);
 
 			const isNewRobot = newRobotIds.includes(String(robotItem.id).toLowerCase());
 			if (isNewRobot)
@@ -579,6 +579,18 @@ export class RobotSelector extends EventEmitter
 		return ['trigger_category'];
 	}
 
+	#getItemButtonData(action: Function, locked: boolean): Object
+	{
+		const button = { action, locked };
+
+		if (locked)
+		{
+			button.text = Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_ITEM_BUTTON_TEXT_LOCKED');
+		}
+
+		return button;
+	}
+
 	#getRobotItemData(robot): ItemData
 	{
 		const settings = Type.isPlainObject(robot['ROBOT_SETTINGS']) ? robot['ROBOT_SETTINGS'] : {};
@@ -709,10 +721,7 @@ export class RobotSelector extends EventEmitter
 						owner: 'bitrix24',
 						sort: null,
 					},
-					button: {
-						action: getButtonHandler(trigger),
-						locked: !!trigger.LOCKED,
-					}
+					button: this.#getItemButtonData(getButtonHandler(trigger), !!trigger.LOCKED),
 				};
 
 				continue;
@@ -811,13 +820,21 @@ export class RobotSelector extends EventEmitter
 		};
 	}
 
+	// the hint icon carries no text, so assistive technologies get the role and the name explicitly
+	#getHeaderHint(text: string): string
+	{
+		const encodedText = Text.encode(text);
+
+		return `<Hint text="${encodedText}" role="img" aria-label="${encodedText}"/>`;
+	}
+
 	#getGroupsHeader(): string
 	{
 		return `
 			<div class="bizproc-creating-robot__head">
 				<div class="bizproc-creating-robot__head_title">
 					<div class="bizproc-creating-robot__head_name">${Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_GROUPS_HEADER_TITLE')}</div>
-					<Hint text="${Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_GROUPS_HEADER_TITLE_HINT')}"/>
+					${this.#getHeaderHint(Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_GROUPS_HEADER_TITLE_HINT'))}
 				</div>
 			</div>
 		`;
@@ -837,10 +854,14 @@ export class RobotSelector extends EventEmitter
 		return `
 			<div class="bizproc-creating-robot__head_title">
 				<div class="bizproc-creating-robot__head_name">${Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_ITEMS_HEADER_TITLE_1')}</div>
-				<Hint text="${Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_ITEMS_HEADER_TITLE_HINT_1')}"/>
-				<a class="bizproc-creating-robot__help-link" v-feedback="${Text.encode(JSON.stringify(helpFeedbackParams))}" href="javascipt:none">
+				${this.#getHeaderHint(Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_ITEMS_HEADER_TITLE_HINT_1'))}
+				<button
+					type="button"
+					class="bizproc-creating-robot__help-link"
+					v-feedback="${Text.encode(JSON.stringify(helpFeedbackParams))}"
+				>
 					${Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_HELP_SET_UP_AUTOMATION')}
-				</a>
+				</button>
 			</div>
 		`;
 	}
@@ -880,9 +901,13 @@ export class RobotSelector extends EventEmitter
 		msg = msg
 			.replace(
 				'#A1#',
-				`<a v-feedback="${Text.encode(JSON.stringify(feedbackParams))}" href="#feedback">`
+				`<button
+					type="button"
+					class="bizproc-creating-robot__search-feedback-link"
+					v-feedback="${Text.encode(JSON.stringify(feedbackParams))}"
+				>`
 			)
-			.replace('#A2#', '</a>')
+			.replace('#A2#', '</button>')
 		;
 
 		return `<b>${title}</b><br/>${msg}`;
@@ -904,7 +929,7 @@ export class RobotSelector extends EventEmitter
 		return `
 			<a class="bizproc-creating-robot__menu-market" href="${url}">
 				<div class='bizproc-creating-robot__menu_item-market'>
-					<span class="bizproc-creating-robot__menu_item-icon-market">
+					<span class="bizproc-creating-robot__menu_item-icon-market" aria-hidden="true">
 						${GroupIcon.COMMERCE}
 					</span>
 					<span class="bizproc-creating-robot__menu_item-text-market">${Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_GROUP_MARKETPLACE_MSGVER_1')}</span>
@@ -947,22 +972,29 @@ export class RobotSelector extends EventEmitter
 				const currentStageName = statusList[key]['NAME'] ?? statusList[key]['TITLE'];
 
 				const stageBlock = Tag.render`
-					<div class="bizproc-creating-robot__stage-block" data-role="bp-robot-selector-stage-block">
-						<div class="bizproc-creating-robot__stage-block_title">
+					<button
+						type="button"
+						class="bizproc-creating-robot__stage-block"
+						data-role="bp-robot-selector-stage-block"
+						aria-haspopup="true"
+						aria-expanded="false"
+						aria-label="${Text.encode(this.#getStageSwitcherLabel(currentStageName))}"
+					>
+						<span class="bizproc-creating-robot__stage-block_title">
 							${this.#createTitleBarStageBlockColor(currentStageColor, {width: 13, height: 12})}
-							<div class="bizproc-creating-robot__stage-block_title-block">
+							<span class="bizproc-creating-robot__stage-block_title-block">
 								<span
 									class="bizproc-creating-robot__stage-block_title-text"
 									data-role="bp-robot-selector-stage-block-title"
 								>
 									${Text.encode(currentStageName)}
 								</span>
-							</div>
-						</div>
-						<div class="bizproc-creating-robot__stage-block_bg">
+							</span>
+						</span>
+						<span class="bizproc-creating-robot__stage-block_bg">
 							<span class="bizproc-creating-robot__stage-block_bg-arrow"></span>
-						</div>
-					</div>
+						</span>
+					</button>
 				`;
 
 				Event.bind(stageBlock, 'click', this.#onTitleBarStageBlockClick.bind(this));
@@ -974,8 +1006,18 @@ export class RobotSelector extends EventEmitter
 		return null;
 	}
 
+	#getStageSwitcherLabel(stageName: string): string
+	{
+		return Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_STAGE_SWITCHER_ARIA_LABEL', {
+			'#STAGE#': stageName,
+		});
+	}
+
 	#onTitleBarStageBlockClick(event)
 	{
+		// captured before the menu is created: inside onShow and onClose the event is
+		// already over and currentTarget reads null
+		const stageBlock = event.currentTarget;
 		const statusList = this.#context.document.statusList;
 
 		const stageMenuItems = [];
@@ -1005,14 +1047,18 @@ export class RobotSelector extends EventEmitter
 		}
 
 		MenuManager.create({
-			id: 'bizproc-automation-robot-selector-menu-stages',
-			bindElement: event.target,
+			id: RobotSelector.#STAGE_MENU_ID,
+			bindElement: stageBlock,
 			items: stageMenuItems,
 			minWidth: 228,
 			autoHide: true,
 			contentColor: 'white',
 			draggable: false,
 			cacheable: false,
+			events: {
+				onShow: () => stageBlock.setAttribute('aria-expanded', 'true'),
+				onClose: () => stageBlock.setAttribute('aria-expanded', 'false'),
+			},
 		}).show();
 	}
 
@@ -1043,11 +1089,15 @@ export class RobotSelector extends EventEmitter
 			);
 		}
 
+		const stageName = status['NAME'] ?? status['TITLE'];
+
 		const stageBlockTitle = stageBlock.querySelector('[data-role="bp-robot-selector-stage-block-title"]');
 		if (stageBlockTitle)
 		{
-			stageBlockTitle.innerText = status['NAME'] ?? status['TITLE'];
+			stageBlockTitle.innerText = stageName;
 		}
+
+		stageBlock.setAttribute('aria-label', this.#getStageSwitcherLabel(stageName));
 	}
 
 	#createTitleBarStageBlockColor(color: ?string, size={width: 13, height: 12}): string
@@ -1061,6 +1111,7 @@ export class RobotSelector extends EventEmitter
 				height="${size.height}"
 				viewBox="0 0 13 12"
 				fill="none"
+				aria-hidden="true"
 				xmlns="http://www.w3.org/2000/svg"
 				data-role="bp-robot-selector-stage-block-color-block"
 			>
@@ -1088,11 +1139,17 @@ export class RobotSelector extends EventEmitter
 	#getPopupOptions(): PopupOptions
 	{
 		return {
+			ariaLabel: Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_POPUP_ARIA_LABEL'),
 			overlay: { backgroundColor: 'transparent' },
 			events: {
 				onPopupAfterClose: () => {
+					// the stage menu is a separate popup and does not close together with the catalog;
+					// these options are reapplied to every popup the catalog creates, while a subscription
+					// would only ever reach the first one
+					MenuManager.getMenuById(RobotSelector.#STAGE_MENU_ID)?.close();
+
 					this.emit('onAfterClose');
-				}
+				},
 			},
 			zIndexOptions: {
 				alwaysOnTop: false,

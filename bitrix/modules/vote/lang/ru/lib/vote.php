@@ -1,4 +1,4 @@
-<?
+<?php
 $MESS["VOTE_ERROR"] = "Ошибка:";
 $MESS["VOTE_ERROR_BY_SESSION"] = "В этой сессии уже голосовали [session].";
 $MESS["VOTE_ERROR_BY_USER_AUTH"] = "Надо авторизоваться [user_auth].";
@@ -10,6 +10,7 @@ $MESS["VOTE_ERROR_DATE_START_LATER_THAN_END"] = "Дата окончания а�
 $MESS["VOTE_ERROR_SAME_DATE_VOTE_IS_ALREADY_EXISTS"] = "Даты опроса пересекаются с опросом #VOTE#.";
 $MESS["VOTE_ERROR_DATE_VOTE_IS_WRONG"] = "Дата активности опроса некорректна.";
 $MESS["VOTE_ERROR_DATE_VOTE_IS_EMPTY"] = "Дата активности опроса не может быть пустой.";
+$MESS["VOTE_ERROR_EVENT_CANCELED"] = "Не удалось сохранить опрос";
 $MESS["VOTE_IS_NOT_ACTIVE"] = "Опрос неактивен.";
 $MESS["VOTE_IS_OCCUPIED"] = "Опрос в процессе голосования. Повторите попытку позже. ";
 $MESS["VOTE_ERROR_BY_USER_DATE_REGISTER"] = "Вы зарегистрировались после начала опроса, поэтому не можете принимать в нем участие.";

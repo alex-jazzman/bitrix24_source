@@ -3,6 +3,7 @@ import {
 	AppLayout as AppLayoutEntity,
 	useAppStore,
 } from '../../../../entities/app';
+import { diagramStore as useDiagramStore } from '../../../../entities/blocks';
 import { useCatalogStore } from '../../../../entities/catalog';
 import { useDataViewDefinitionStore } from '../../../../features/data-view-editor';
 import { useProcessDataStore } from '../../../../features/process-data';
@@ -29,6 +30,9 @@ export const AppLayout = {
 		...mapState(useCatalogStore, [
 			'isExpandedCatalog',
 		]),
+		...mapState(useDiagramStore, [
+			'isViewMode',
+		]),
 		...mapState(useDataViewDefinitionStore, {
 			isTableSettingsPanelShown: 'isOpen',
 		}),
@@ -42,6 +46,7 @@ export const AppLayout = {
 			:showPreviewPanel="!hideWorkspacePanels && isShownPreviewPanel"
 			:showDebugBar="!hideWorkspacePanels && isShownDebugBar"
 			:catalogExpanded="!hideWorkspacePanels && isExpandedCatalog"
+			:showCatalog="!isViewMode"
 			:isDataInspectorPanelShown="!hideWorkspacePanels && isDataInspectorPanelShown"
 			:isTableSettingsPanelShown="!hideWorkspacePanels && isTableSettingsPanelShown"
 			:isProcessDataPanelShown="!hideWorkspacePanels && isProcessDataPanelShown"

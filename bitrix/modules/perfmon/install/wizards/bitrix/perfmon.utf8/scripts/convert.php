@@ -25,6 +25,7 @@ $wizard = new CWizard('bitrix:perfmon.utf8');
 $wizard->IncludeWizardLang('scripts/convert.php', $lang);
 require_once $_SERVER['DOCUMENT_ROOT'] . $wizard->path . '/wizard.php';
 
+/** @var \Bitrix\Main\DB\Connection $connection */
 $connection = \Bitrix\Main\Application::getConnection();
 
 $error = '';

@@ -14,6 +14,7 @@ jn.define('calendar/ajax/event', (require, exports, module) => {
 		GET_VIEW_FORM_CONFIG: 'getViewFormConfig',
 		GET_EDIT_FORM_CONFIG: 'getEditFormConfig',
 		GET_EVENT_CHAT_ID: 'getEventChatId',
+		GET_EVENT_GUEST_LINK: 'getEventGuestLink',
 		GET_ICS_LINK: 'getIcsLink',
 		GET_FILES_FOR_VIEW_FORM: 'getFilesForViewForm',
 		SAVE_HIDDEN_SECTIONS: 'saveHiddenSections',
@@ -161,6 +162,16 @@ jn.define('calendar/ajax/event', (require, exports, module) => {
 
 		/**
 		 * @param eventId {number}
+		 * @returns {Promise<Object, void>}
+		 */
+		getEventGuestLink(eventId)
+		{
+			return this.fetch(EventActions.GET_EVENT_GUEST_LINK, { eventId });
+		}
+
+		/**
+		 * @param params {object}
+		 * @param params.eventId {number}
 		 * @returns {Promise<Object, void>}
 		 */
 		getIcsLink({ eventId })

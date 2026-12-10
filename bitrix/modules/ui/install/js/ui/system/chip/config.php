@@ -8,10 +8,10 @@ return [
 	'css' => 'dist/chip.bundle.css',
 	'js' => 'dist/chip.bundle.js',
 	'rel' => [
-		'ui.icon-set.api.vue',
-		'ui.icon-set.outline',
 		'main.core',
 		'ui.icon-set.api.core',
+		'ui.icon-set.api.vue',
+		'ui.icon-set.outline',
 	],
 	'skip_core' => false,
 ];

@@ -12,6 +12,7 @@
 		this.exportAllowed = params.exportAllowed;
 		this.exportType = params.exportType;
 		this.componentName = params.exportParams.componentName;
+		this.exportSignedParameters = params.exportParams.signedParameters;
 
 		/** @type {BX.UI.StepProcessing.Process} */
 		this.exporter = null;
@@ -194,6 +195,11 @@
 				action: 'dispatcher'
 			})
 		;
+
+		if (this.exportSignedParameters)
+		{
+			this.exporter.setParam("signedParameters", this.exportSignedParameters);
+		}
 	};
 
 	BX.VoximplantStatisticDetail.prototype.showExporter = function()

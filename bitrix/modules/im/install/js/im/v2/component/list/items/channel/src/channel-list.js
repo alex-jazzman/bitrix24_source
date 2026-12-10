@@ -5,6 +5,7 @@ import { markRaw } from 'ui.vue3';
 import { BaseRecentList } from 'im.v2.component.list.items.base';
 import { ActiveCallList } from 'im.v2.component.list.items.elements.active-call-list';
 import { RecentType } from 'im.v2.const';
+import { RecentManager } from 'im.v2.lib.recent';
 import { type ImModelRecentItem } from 'im.v2.model';
 
 import { ChannelService } from './classes/channel-service';
@@ -31,6 +32,10 @@ export const ChannelList = {
 		collection(): ImModelRecentItem[]
 		{
 			return this.$store.getters['recent/getSortedCollection']({ type: RecentType.openChannel });
+		},
+		pinnedIds(): Set<string>
+		{
+			return RecentManager.getPinnedIds(this.collection);
 		},
 	},
 	created()
@@ -135,6 +140,7 @@ export const ChannelList = {
 	template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"
@@ -150,9 +156,10 @@ export const ChannelList = {
 			<template #empty-state>
 				<EmptyState />
 			</template>
-			<template #item="{ item, onClick, onRightClick }">
+			<template #item="{ item, isPinned, onClick, onRightClick }">
 				<ChannelItem
 					:item="item"
+					:isPinned="isPinned"
 					@click="onClick(item)"
 					@click.right="onRightClick(item, $event)"
 				/>

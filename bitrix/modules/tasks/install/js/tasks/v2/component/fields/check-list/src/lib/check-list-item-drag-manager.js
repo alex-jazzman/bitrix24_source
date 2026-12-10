@@ -130,6 +130,15 @@ export class CheckListItemDragManager extends CheckListDragManager
 			const draggedItemId = this.#checkListManager.prepareItemId(dataset.id);
 			const draggedItem = this.#checkListManager.getItem(draggedItemId);
 			this.#draggedItem.item = draggedItem;
+			if (
+				overedItem.parentId === draggedItem.id
+				|| this.#draggedItem.childrenIds.includes(overedItem.parentId)
+			)
+			{
+				event.preventDefault();
+
+				return;
+			}
 
 			const overedRootParent = this.#checkListManager.getRootParentByChildId(overedItem.id);
 			const draggedRootParent = this.#checkListManager.getRootParentByChildId(draggedItem.id);

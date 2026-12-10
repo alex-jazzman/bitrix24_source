@@ -6,6 +6,7 @@ namespace Bitrix\Note\Public\Provider;
 
 use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
 use Bitrix\Note\Internal\Service\Favorite\FavoriteListService;
+use Bitrix\Note\Internal\Service\Sidebar\SidebarPullWatchService;
 
 /**
  * Read side of the favorites block: one page of the caller's own list.
@@ -18,6 +19,7 @@ final class FavoriteProvider
 {
 	public function __construct(
 		private readonly FavoriteListService $listService = new FavoriteListService(),
+		private readonly SidebarPullWatchService $pullWatchService = new SidebarPullWatchService(),
 	) {}
 
 	/**
@@ -28,7 +30,6 @@ final class FavoriteProvider
 		int $userId,
 		int $limit = FavoriteListService::DEFAULT_LIMIT,
 		?array $afterCursor = null,
-		bool $onlyNotified = false,
 	): array
 	{
 		if ($userId <= 0)
@@ -36,19 +37,31 @@ final class FavoriteProvider
 			return ['items' => [], 'nextCursor' => null];
 		}
 
-		// The refill budget does NOT bound the first window - it is checked on entering an iteration,
-		// when nothing has been read yet - so the page size needs its own cap.
-		$normalizedLimit = min(
-			FavoriteListService::MAX_LIMIT,
-			$limit > 0 ? $limit : FavoriteListService::DEFAULT_LIMIT,
-		);
-
 		return $this->listService->listPage(
 			$userId,
 			CollectionAccessService::buildUserAccessCodes($userId),
-			$normalizedLimit,
+			min(
+				FavoriteListService::MAX_LIMIT,
+				$limit > 0 ? $limit : FavoriteListService::DEFAULT_LIMIT,
+			),
 			$afterCursor,
-			$onlyNotified,
+		);
+	}
+
+	/**
+	 * Visible rows of the caller's list, at most $cap.
+	 */
+	public function count(int $userId, int $cap = FavoriteListService::COUNT_CAP): int
+	{
+		if ($userId <= 0)
+		{
+			return 0;
+		}
+
+		return $this->listService->countVisible(
+			$userId,
+			CollectionAccessService::buildUserAccessCodes($userId),
+			$cap,
 		);
 	}
 
@@ -71,5 +84,17 @@ final class FavoriteProvider
 			$entityType,
 			$entityId,
 		);
+	}
+
+	/**
+	 * Side effect: writes pull watches. Subscribes the user to the knowledge bases behind the given rows
+	 * of their list, so a move inside such a base reaches all of their tabs. Rows are the `items` of
+	 * `getPage()` or a `getRow()` answer; the rights verdict is the one the list already put into them.
+	 *
+	 * @param array<int, array<string, mixed>> $items
+	 */
+	public function registerPullWatches(int $userId, array $items): void
+	{
+		$this->pullWatchService->register($userId, $items);
 	}
 }

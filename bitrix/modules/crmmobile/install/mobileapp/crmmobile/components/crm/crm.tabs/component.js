@@ -30,6 +30,9 @@
 	const { Money } = require('money');
 	const { RunActionExecutor } = require('rest');
 	const { AnalyticsEvent } = require('analytics');
+	const { loadBannerPrefetch } = require('crm/mobile-core-fallback');
+
+	const createBannerPreparation = loadBannerPrefetch(require)?.createBannerPreparation ?? null;
 
 	SkeletonFactory.alias('Kanban', ListItemType.CRM_ENTITY);
 
@@ -82,6 +85,7 @@
 
 			this.prepareTabs(props, tabs);
 			const activeTab = tabs.find((tab) => tab.active);
+			this.prefetchTabBanner(activeTab);
 
 			this.onPanBySearch = this.onPanBySearchHandler.bind(this);
 
@@ -202,6 +206,7 @@
 
 		componentWillUnmount()
 		{
+			this.bannerPreparation = null;
 			if (this.pullUnsubscribe)
 			{
 				this.pullUnsubscribe();
@@ -587,6 +592,25 @@
 			}
 		}
 
+		/**
+		 * @param {{ type?: string, typeName?: string }|undefined} tab the tab about to open; none while no tab is active
+		 */
+		prefetchTabBanner(tab)
+		{
+			if (createBannerPreparation && tab && !this.isExternalTab(tab))
+			{
+				const entityType = Type.getCamelizedEntityTypeName(tab.typeName);
+				if (entityType)
+				{
+					const placement = `crm.${entityType}.list`;
+					if (this.bannerPreparation?.placement !== placement)
+					{
+						this.bannerPreparation = { placement, prepare: createBannerPreparation(placement) };
+					}
+				}
+			}
+		}
+
 		handleTabSelected(tab, changed)
 		{
 			BX.postComponentEvent('crm.tabs:onTabSelected', [{ tabId: tab.id, changed }]);
@@ -595,6 +619,10 @@
 			{
 				this.closeUnifiedSearch();
 				featureCounter = 0;
+				if (this.state.activeTabTypeName !== tab.id)
+				{
+					this.bannerPreparation = null;
+				}
 
 				this.rightButtonsIsSet = false;
 
@@ -612,6 +640,7 @@
 				}
 
 				const typeId = this.getTabByTypeName(tab.id).id;
+				this.prefetchTabBanner(this.getTabByTypeName(tab.id));
 
 				let promise;
 				let cancelReload = false;
@@ -765,6 +794,7 @@
 			{
 				this.prepareTabs(this.props, data.tabs);
 				const tab = data.tabs.find((item) => item.active);
+				this.prefetchTabBanner(tab);
 
 				this.setState({
 					tabs: data.tabs,
@@ -1052,10 +1082,15 @@
 			const activeTab = this.getActiveTab() || {};
 
 			const categoryId = get(activeTab, 'data.currentCategoryId', null);
+			const bannerPlacement = `crm.${Type.getCamelizedEntityTypeName(activeTabTypeName)}.list`;
+			const bannerPreparation = this.bannerPreparation;
 
 			return {
 				entityTypeName: activeTabTypeName,
 				entityTypeId: activeTabId,
+				prepareBanner: bannerPreparation?.placement === bannerPlacement
+					? bannerPreparation.prepare
+					: undefined,
 				entityTypes: this.getEntityTypes(),
 				crmMode: this.state.crmMode,
 				updateEntityTypeData: this.updateEntityTypeData,

@@ -1,0 +1,35 @@
+.editor-chart-run-diagnostics-node {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	max-width: 360px;
+	max-height: 400px;
+	overflow: auto;
+	font-size: var(--ui-font-size-sm);
+}
+
+.editor-chart-run-diagnostics-node__state {
+	font-weight: var(--ui-font-weight-semi-bold);
+}
+
+.editor-chart-run-diagnostics-node__reason,
+.editor-chart-run-diagnostics-node__entry,
+.editor-chart-run-diagnostics-node__attempts {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.editor-chart-run-diagnostics-node__label,
+.editor-chart-run-diagnostics-node__time {
+	color: var(--ui-color-base-3);
+}
+
+.editor-chart-run-diagnostics-node__text {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.editor-chart-run-diagnostics-node__action {
+	display: flex;
+}

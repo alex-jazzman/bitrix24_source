@@ -30,9 +30,36 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 global $APPLICATION;
 /** @var \Bitrix\Main\UI\PageNavigation $pageNavigation */
 $pageNavigation = $arResult['pageNavigation'];
+$useAirDesign = (bool)($arResult['viewData']['useAirDesign'] ?? false);
+
+if ($useAirDesign)
+{
+	// the script of the list and the widget load the components of the Air cells on demand:
+	// loaded here, they answer at once
+	\Bitrix\Main\UI\Extension::load([
+		'ui.avatar',
+		'ui.icon-set.api.core',
+		'ui.icon-set.outline',
+		'ui.system.typography',
+		'ui.tooltip',
+	]);
+}
+
+// the grid settings window takes the label from the name, the header hides it with showname
+$gridColumns = $arResult['gridColumns'];
+foreach ($gridColumns as &$gridColumn)
+{
+	if ($gridColumn['id'] === 'PIN')
+	{
+		$gridColumn['name'] = (string)\Bitrix\Main\Localization\Loc::getMessage(
+			'BIZPROC_USER_PROCESSES_START_PIN_COLUMN_LABEL',
+		);
+	}
+}
+unset($gridColumn);
 
 ?>
-<section class="--ui-context-content-light" aria-label="<?= htmlspecialcharsbx(\Bitrix\Main\Localization\Loc::getMessage('BIZPROC_USER_PROCESSES_START_GRID_ARIA_LABEL')) ?>">
+<section class="--ui-context-content-light<?= $useAirDesign ? ' bp-user-processes-start --air' : '' ?>" aria-label="<?= htmlspecialcharsbx(\Bitrix\Main\Localization\Loc::getMessage('BIZPROC_USER_PROCESSES_START_GRID_ARIA_LABEL')) ?>">
 <div id="bp-user-processes-errors-container"></div>
 <?php
 $APPLICATION->IncludeComponent(
@@ -40,7 +67,7 @@ $APPLICATION->IncludeComponent(
 	'',
 	[
 		'GRID_ID' => $arResult['gridId'],
-		'COLUMNS' => $arResult['gridColumns'],
+		'COLUMNS' => $gridColumns,
 		'ROWS' => $arResult['gridData'],
 		'SHOW_ROW_CHECKBOXES' => false,
 		'NAV_OBJECT' => $arResult['pageNavigation'],
@@ -48,7 +75,7 @@ $APPLICATION->IncludeComponent(
 		'AJAX_ID' => \CAjax::getComponentID('bitrix:bizproc.user.processes.start', '.default', ''),
 		'AJAX_OPTION_JUMP' => 'N',
 		'SHOW_ROW_ACTIONS_MENU' => true,
-		'SHOW_GRID_SETTINGS_MENU' => false,
+		'SHOW_GRID_SETTINGS_MENU' => true,
 		'SHOW_NAVIGATION_PANEL' => true,
 		'SHOW_PAGINATION' => false,
 		'SHOW_SELECTED_COUNTER' => false,
@@ -82,6 +109,7 @@ $messages = \Bitrix\Main\Localization\Loc::loadLanguageFile(__FILE__);
 		BX.Bizproc.Component.UserProcessesStart.Instance = new BX.Bizproc.Component.UserProcessesStart({
 			gridId,
 			errors: [],
+			useAirDesign: <?= $useAirDesign ? 'true' : 'false' ?>,
 		});
 		BX.Event.EventEmitter.subscribe('Grid::updated', () => BX.Bizproc.Component.UserProcessesStart.Instance.init());
 	})

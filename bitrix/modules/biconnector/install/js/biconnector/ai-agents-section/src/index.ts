@@ -1,6 +1,10 @@
 export { AiAgentsSection } from './ai-agents-section';
 export type { AiAgentsSectionParams } from './ai-agents-section';
-export { PanelOutcome, RightPanel } from './infrastructure/right-panel/right-panel';
+export { AiAgentsHero } from './feature/hero-motion/hero-motion';
+export type { AiAgentsHeroParams } from './feature/hero-motion/hero-motion';
+export { AiAgentsSliderFrame } from './infrastructure/slider-frame/slider-frame';
+export type { AiAgentsSliderFrameParams } from './infrastructure/slider-frame/slider-frame';
+export { PanelOutcome, RightPanel, resolveSurface } from './infrastructure/right-panel/right-panel';
 export type { RightPanelSurface } from './infrastructure/right-panel/right-panel';
 export { Availability, LaunchState, StatusAction } from './model/launch-state';
 export { CardIcon } from './const/card-icon';

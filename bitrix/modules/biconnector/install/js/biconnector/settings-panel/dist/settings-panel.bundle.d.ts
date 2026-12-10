@@ -65,6 +65,7 @@ declare namespace BX.BIConnector {
 		constructor(options: CardOptions);
 		getLayout(): HTMLElement;
 		getContentContainer(): HTMLElement;
+		getTitleId(): string;
 		isCollapsed(): boolean;
 	}
 

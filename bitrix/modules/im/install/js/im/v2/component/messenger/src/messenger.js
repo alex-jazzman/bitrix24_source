@@ -25,6 +25,8 @@ import { InitManager } from 'im.v2.lib.init';
 import { LayoutManager } from 'im.v2.lib.layout';
 import { Logger } from 'im.v2.lib.logger';
 import { ChatPageContextManager } from 'im.v2.lib.page-context';
+import { PlaybackService } from 'im.v2.lib.playback';
+import { Router } from 'im.v2.lib.router';
 import { ThemeManager } from 'im.v2.lib.theme';
 import { type ImModelLayout } from 'im.v2.model';
 
@@ -100,9 +102,21 @@ export const Messenger = {
 		{
 			return FeatureManager.isFeatureAvailable(Feature.isChatFoldersWebAvailable);
 		},
-		isPlayerBarVisible(): boolean
+		isPlayerBarShown(): boolean
 		{
-			return FeatureManager.isFeatureAvailable(Feature.isBackgroundAudioPlaybackAvailable) && !this.isOpenline;
+			if (!FeatureManager.isFeatureAvailable(Feature.isBackgroundAudioPlaybackAvailable))
+			{
+				return false;
+			}
+
+			return PlaybackService.getInstance().getSnapshot() !== null;
+		},
+		layoutContentClasses(): { [className: string]: boolean }
+		{
+			return {
+				'--with-player-bar': this.isPlayerBarShown,
+				'--with-folder-panel': this.isFolderAvailable,
+			};
 		},
 		containerClasses(): string[]
 		{
@@ -132,6 +146,10 @@ export const Messenger = {
 	},
 	created()
 	{
+		// before the init: the address of the page is read there, and a thread named by it asks for a
+		// panel of the sidebar through this very emitter
+		Router.bindEvents({ emitter: this.getEmitter() });
+
 		InitManager.init();
 		// emit again because external code expects to receive it after the messenger is opened (not via quick-access).
 		CounterManager.getInstance().emitCounters();
@@ -184,13 +202,13 @@ export const Messenger = {
 	template: `
 		<div class="bx-im-messenger__scope bx-im-messenger__container --ui-context-content-light" :class="containerClasses" ref="container" data-testid="im-messenger">
 			<div class="bx-im-messenger__layout_container">
-				<div class="bx-im-messenger__layout_content">
+				<div class="bx-im-messenger__layout_content" :class="layoutContentClasses">
 					<FolderPanel v-if="isFolderAvailable" />
 					<div v-if="hasListComponent" class="bx-im-messenger__list_container">
 						<ListNavigator :listComponent="listComponent" @selectChat="onSelectChat" />
 					</div>
+					<PlayerBar v-if="isPlayerBarShown" />
 					<div class="bx-im-messenger__content_container" :class="{'--with-list': hasListComponent}">
-						<PlayerBar v-if="isPlayerBarVisible" />
 						<div class="bx-im-messenger__content_layout">
 							<div v-if="openlinesContentOpened" class="bx-im-messenger__openlines_container" :class="{'--hidden': !isOpenline}">
 								<OpenlinesContent v-show="isOpenline" :entityId="entityId" />

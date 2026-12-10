@@ -8,7 +8,12 @@ import { DEBUG_BAR_ERROR_MESSAGES } from '../../entities/debug-bar/constants';
 import { validateTemplateId } from '../../entities/debug-bar/utils';
 import { useToastStore } from '../stores/toast-store';
 
-export function useDebugStatus()
+function warnToggleError(): void
+{
+	useToastStore().addWarning(Loc.getMessage(DEBUG_BAR_ERROR_MESSAGES.TOGGLE_ERROR));
+}
+
+export function useDebugStatus(isTestRunActive: () => boolean)
 {
 	const isDebugEnabled = ref(false);
 	const isLoading = ref(false);
@@ -49,6 +54,13 @@ export function useDebugStatus()
 			return;
 		}
 
+		if (isTestRunActive() && !isDebugEnabled.value)
+		{
+			appStore.toggleDebugBar();
+
+			return;
+		}
+
 		isLoading.value = true;
 		const templateId = store.templateId;
 
@@ -77,9 +89,7 @@ export function useDebugStatus()
 				}
 				else
 				{
-					toastStore.addWarning(
-						Loc.getMessage(DEBUG_BAR_ERROR_MESSAGES.TOGGLE_ERROR),
-					);
+					warnToggleError();
 				}
 			}
 			else
@@ -93,17 +103,13 @@ export function useDebugStatus()
 				}
 				else
 				{
-					toastStore.addWarning(
-						Loc.getMessage(DEBUG_BAR_ERROR_MESSAGES.TOGGLE_ERROR),
-					);
+					warnToggleError();
 				}
 			}
 		}
 		catch
 		{
-			toastStore.addWarning(
-				Loc.getMessage(DEBUG_BAR_ERROR_MESSAGES.TOGGLE_ERROR),
-			);
+			warnToggleError();
 		}
 		finally
 		{

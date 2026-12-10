@@ -45,12 +45,16 @@ jn.define('im/messenger/application/messenger', (require, exports, module) => {
 	const { RecentManager } = require('im/messenger/controller/recent/manager');
 	const { DialogCreator } = require('im/messenger/controller/dialog-creator');
 	const { TabCounters } = require('im/messenger/lib/counters/tab-counters');
+	const { backgroundCache, ImageCacheStatus } = require('im/messenger/lib/background-cache');
 	const { MessengerIconLoader } = require('im/messenger/assets/icon');
+	const { PromotionAsset } = require('im/messenger/assets/promotion');
 	const { MessageQueueRequestManager } = require('im/messenger/application/lib/message-queue-request-manager');
 	const { showUpdateAppScreenIfNeeded } = require('im/messenger/application/lib/update-notifier');
 	const { PerfPoint } = require('debug/prism');
 
-	const mobileRevision = 29; // sync with im/lib/revision.php. TODO: move value to some config?
+	const { initAfterViewLoaded, preloadAssets } = require('im/messenger/application/messenger/src/startup');
+
+	const mobileRevision = 30; // sync with im/lib/revision.php. TODO: move value to some config?
 
 	/**
 	 * @class Messenger
@@ -213,28 +217,9 @@ jn.define('im/messenger/application/messenger', (require, exports, module) => {
 			this.logger.log('initBeforeViewLoaded complete');
 		}
 
-		async initAfterViewLoaded()
+		initAfterViewLoaded()
 		{
-			this.logger.log('initAfterViewLoaded');
-
-			try
-			{
-				await this.initComponents();
-				this.subscribeEvents();
-				this.initPullHandlers();
-				this.connectionService.updateStatus();
-				void this.pushManager.executeStoredPullEvents();
-				this.initManagers();
-				this.preloadAssets();
-				showUpdateAppScreenIfNeeded();
-				this.showPromo();
-			}
-			catch (error)
-			{
-				this.logger.error('initAfterViewLoaded error:', error);
-			}
-
-			this.logger.log('initAfterViewLoaded complete');
+			return initAfterViewLoaded(this, showUpdateAppScreenIfNeeded);
 		}
 
 		async initCore()
@@ -432,9 +417,15 @@ jn.define('im/messenger/application/messenger', (require, exports, module) => {
 
 		preloadAssets()
 		{
-			(new ChatAssets()).preloadAssets();
-			SidebarLazyFactory.preload();
-			MessengerIconLoader.preload();
+			preloadAssets({
+				chatAssets: new ChatAssets(),
+				sidebarFactory: SidebarLazyFactory,
+				backgroundCache,
+				iconLoader: MessengerIconLoader,
+				promotionAsset: PromotionAsset,
+				logger: this.logger,
+				failedStatus: ImageCacheStatus.failed,
+			});
 		}
 
 		async initComponents()

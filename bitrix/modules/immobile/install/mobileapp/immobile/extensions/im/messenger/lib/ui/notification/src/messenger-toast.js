@@ -2,6 +2,7 @@
  * @module im/messenger/lib/ui/notification/messenger-toast
  */
 jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports, module) => {
+	const { Type } = require('type');
 	const { Theme } = require('im/lib/theme');
 	const { Loc } = require('im/messenger/loc');
 	const { Icon } = require('assets/icons');
@@ -42,8 +43,11 @@ jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports,
 		folderDeleted: 'folderDeleted',
 		folderSorted: 'folderSorted',
 		folderSetChat: 'folderSetChat',
+		folderHidden: 'folderHidden',
 		marketAppsEmpty: 'marketAppsEmpty',
 		aiTaskNotFound: 'aiTaskNotFound',
+		personalPinAdded: 'personalPinAdded',
+		personalPinRemoved: 'personalPinRemoved',
 	};
 
 	const ToastIconName = {
@@ -60,7 +64,10 @@ jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports,
 		[ToastType.folderDeleted]: Icon.CIRCLE_CHECK.getIconName(),
 		[ToastType.folderSorted]: Icon.CIRCLE_CHECK.getIconName(),
 		[ToastType.folderSetChat]: Icon.CIRCLE_CHECK.getIconName(),
+		[ToastType.folderHidden]: Icon.CIRCLE_CHECK.getIconName(),
 		[ToastType.marketAppsEmpty]: Icon.APPS.getIconName(),
+		[ToastType.personalPinAdded]: Icon.CHECK.getIconName(),
+		[ToastType.personalPinRemoved]: Icon.CHECK.getIconName(),
 	};
 
 	const ToastPhrase = {
@@ -176,6 +183,13 @@ jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports,
 		{
 			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_FOLDER_SET_CHAT');
 		},
+		// One phrase for every hide, whatever it cost: the chats of a hidden section stay reachable
+		// in "All", and that is told by the standing captions of the folder list and of the composition
+		// screen. A message that fades cannot answer a question asked a week later.
+		get folderHidden()
+		{
+			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_FOLDER_HIDDEN');
+		},
 		get marketAppsEmpty()
 		{
 			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_MARKET_APPS_EMPTY');
@@ -183,6 +197,14 @@ jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports,
 		get aiTaskNotFound()
 		{
 			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_AI_TASK_NOT_FOUND');
+		},
+		get personalPinAdded()
+		{
+			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_PERSONAL_PIN_ADDED');
+		},
+		get personalPinRemoved()
+		{
+			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_PERSONAL_PIN_REMOVED');
 		},
 	};
 
@@ -197,17 +219,25 @@ jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports,
 		},
 	};
 
+	const ErrorToastType = {
+		forwardMessage: 'forwardMessage',
+		forwardMessages: 'forwardMessages',
+	};
+
+	const ErrorToastPhrase = {
+		get forwardMessage()
+		{
+			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_FORWARD_MESSAGE_ERROR');
+		},
+		get forwardMessages()
+		{
+			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_FORWARD_MESSAGES_ERROR');
+		},
+	};
+
 	const DEFAULT_MESSENGER_TOAST_OFFSET = 75;
 
 	const customToastStyles = {
-		unsubscribeFromComments: {
-			backgroundColor: Theme.colors.chatOverallFixedBlack,
-			backgroundOpacity: 0.5,
-		},
-		subscribeToComments: {
-			backgroundColor: Theme.colors.chatOverallFixedBlack,
-			backgroundOpacity: 0.5,
-		},
 		chatAccessDenied: {
 			iconName: Icon.BAN.getIconName(),
 		},
@@ -365,11 +395,17 @@ jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports,
 
 		/**
 		 *
-		 * @param {ShowToastParams} params
+		 * @param {ShowToastParams|ErrorToastType} paramsOrType
 		 * @param layoutWidget
 		 */
-		static showErrorToast(params = {}, layoutWidget = null)
+		static showErrorToast(paramsOrType = {}, layoutWidget = null)
 		{
+			let params = paramsOrType;
+			if (Type.isStringFilled(paramsOrType) && paramsOrType in ErrorToastType)
+			{
+				params = { message: ErrorToastPhrase[paramsOrType] };
+			}
+
 			const toastParams = mergeImmutable(
 				{
 					message: Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_ERROR'),
@@ -383,5 +419,5 @@ jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports,
 		}
 	}
 
-	module.exports = { MessengerToast, ToastType };
+	module.exports = { MessengerToast, ToastType, ErrorToastType };
 });

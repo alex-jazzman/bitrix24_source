@@ -14,6 +14,11 @@ namespace Bitrix\Note\Internal\Service\User;
  */
 final class IdentityColor
 {
+	public static function forAuthor(int $userId): string
+	{
+		return self::forUser(SystemUser::isSystem($userId) ? SystemUser::ID : $userId);
+	}
+
 	public static function forUser(int $userId): string
 	{
 		return '#' . substr(md5((string)$userId), 0, 6);

@@ -1,4 +1,7 @@
 import Type from '../type';
+import { MESSAGES_BLOCK_TYPE, parseMessagesBlock } from './messages-block';
+import { REGISTERED_EXTENSIONS_TYPE, parseRegisteredExtensions } from './registered-extensions';
+import { LOADED_ASSETS_TYPE, parseLoadedAssets } from './loaded-assets';
 import {
 	type ExtractedAssets,
 	type AssetScript,
@@ -29,6 +32,9 @@ const EMPTY_RESULT: ExtractedAssets = Object.freeze({
 	html: '',
 	scripts: Object.freeze([]),
 	styles: Object.freeze([]),
+	registrations: Object.freeze({}),
+	messages: Object.freeze({}),
+	loadedAssets: Object.freeze({ js: Object.freeze([]), css: Object.freeze([]) }),
 });
 
 /**
@@ -84,6 +90,10 @@ export default function extractAssets(data: unknown, options: ExtractAssetsOptio
 	const scriptEnd = /<\/script(?=[\s/>])[^>]*>/gi;
 
 	const scripts: Array<AssetScript> = [];
+	const registrations: Record<string, string> = {};
+	const messages: Record<string, unknown> = {};
+	const loadedAssets: { js: Array<string>, css: Array<string> } = { js: [], css: [] };
+	const collections = { registrations, messages, loadedAssets };
 	// Slices of markup to keep; joined once at the end rather than concatenated in the loop.
 	const kept: Array<string> = [];
 	let copiedTo = 0;
@@ -114,6 +124,13 @@ export default function extractAssets(data: unknown, options: ExtractAssetsOptio
 
 		kept.push(data.slice(copiedTo, match.index));
 
+		if (readDataBlock(type, data.slice(scriptTag.lastIndex, end.index), collections))
+		{
+			copiedTo = scriptEnd.lastIndex;
+			scriptTag.lastIndex = scriptEnd.lastIndex;
+			continue;
+		}
+
 		const src = parsed.get('src') ?? null;
 		const runFirst = runFirstForAll || parsed.has(RUN_FIRST_ATTRIBUTE);
 
@@ -135,7 +152,50 @@ export default function extractAssets(data: unknown, options: ExtractAssetsOptio
 
 	const { html, styles } = collectStyles(kept.join(''));
 
-	return { html, scripts, styles };
+	return { html, scripts, styles, registrations, messages, loadedAssets };
+}
+
+/**
+ * Reads a block of data the server prints in place of an inline call into its collection, `false` for any
+ * other script.
+ */
+function readDataBlock(
+	type: string | null,
+	body: string,
+	{ registrations, messages, loadedAssets }: {
+		registrations: Record<string, string>,
+		messages: Record<string, unknown>,
+		loadedAssets: { js: Array<string>, css: Array<string> },
+	},
+): boolean
+{
+	if (type === REGISTERED_EXTENSIONS_TYPE)
+	{
+		Object.assign(registrations, parseRegisteredExtensions(body));
+
+		return true;
+	}
+
+	if (type === MESSAGES_BLOCK_TYPE)
+	{
+		Object.assign(messages, parseMessagesBlock(body));
+
+		return true;
+	}
+
+	if (type === LOADED_ASSETS_TYPE)
+	{
+		const lists = parseLoadedAssets(body);
+		if (lists !== null)
+		{
+			loadedAssets.js.push(...lists.js);
+			loadedAssets.css.push(...lists.css);
+		}
+
+		return true;
+	}
+
+	return false;
 }
 
 /**
@@ -197,14 +257,61 @@ function readAttributes(attributes: string): Map<string, string>
 	return result;
 }
 
-function isStylesheetLink(attributes: Map<string, string>): boolean
+const SCREEN_MEDIA_TYPES: ReadonlySet<string> = new Set(['all', 'screen']);
+
+/**
+ * Tells whether a collected stylesheet can apply to the screen. The loaders behind `BX.loadCSS` and
+ * `Runtime.html` inject the link without its media, so the answer decides all or nothing: a print
+ * stylesheet handed to them would be applied to the screen, and a screen one kept from them would
+ * be lost. The conditions of a query that can match the screen are not kept, as they were not
+ * before media was read at all.
+ */
+export function appliesToScreen(style: AssetStyle): boolean
 {
-	if (attributes.get('type') === 'text/css')
+	if (style.media === null)
 	{
 		return true;
 	}
 
-	const rel = attributes.get('rel');
+	const queries = style.media.toLowerCase().split(',')
+		.map((query) => query.trim())
+		.filter((query) => query !== '');
 
-	return Type.isStringFilled(rel) && rel.toLowerCase().split(/\s+/).includes('stylesheet');
+	// an empty media list stands for all media
+	return queries.length === 0 || queries.some((query) => queryAppliesToScreen(query));
+}
+
+function queryAppliesToScreen(query: string): boolean
+{
+	const words = query.split(/\s+/);
+	const negated = words[0] === 'not';
+	if (negated || words[0] === 'only')
+	{
+		words.shift();
+	}
+
+	// a query that starts with a condition names no type and so stands for all media
+	const isTypeNamed = Boolean(words[0]) && !words[0].startsWith('(');
+	const isScreenType = SCREEN_MEDIA_TYPES.has(isTypeNamed ? words[0] : 'all');
+	if (!negated)
+	{
+		return isScreenType;
+	}
+
+	// `not screen` and `not all` never match the screen; with conditions they may
+	return !isScreenType || words.length > (isTypeNamed ? 1 : 0);
+}
+
+function isStylesheetLink(attributes: Map<string, string>): boolean
+{
+	const rel = (attributes.get('rel') ?? '').toLowerCase().split(/\s+/);
+
+	// An alternate stylesheet is off until the user picks it, which no loader can express:
+	// collected, it would be applied as the main one. Left in the markup, the browser keeps it off.
+	if (rel.includes('alternate'))
+	{
+		return false;
+	}
+
+	return attributes.get('type') === 'text/css' || rel.includes('stylesheet');
 }

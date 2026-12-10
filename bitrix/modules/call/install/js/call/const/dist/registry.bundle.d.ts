@@ -82,4 +82,38 @@ declare namespace BX.Call.Const {
 		Connected: "Connected";
 		Failed: "Failed";
 	}>;
+
+	/**
+	 * A guest rename has three outcomes, not two. Folding them into a boolean is what made the callers
+	 * roll a name back over what pull had just applied, and leave the tile spinning forever:
+	 *
+	 *   accepted — the server answered and holds the new name;
+	 *   refused  — the server answered and turned the rename down;
+	 *   unknown  — no answer in time, or the transport failed. The request is NOT cancelled, so the
+	 *              server may hold the new name already; claiming either outcome would be a guess.
+	 */
+	const RenameOutcome: Readonly<{
+		accepted: "accepted";
+		refused: "refused";
+		unknown: "unknown";
+	}>;
+
+	/**
+	 * `rest.client` rejects with an `ajaxResult`, and the code is not where it looks: `error` there is a
+	 * prototype method, while the code sits under `answer.ex`. Reading `ex.error` off the rejection
+	 * itself picked up the method as the code, so every failure — a broken transport included — was
+	 * reported as a refusal and `unknown` was unreachable from this path.
+	 *
+	 * The decoder lives next to the contract it decodes into: both callers kept their own copy, and
+	 * both copies carried the same defect. `answer` is read rather than the `error()` accessor because
+	 * this extension is built without `main.core`, so `Type` is not available for the callable check.
+	 */
+	const classifyRenameFailure: (error: any) => string;
+
+	const EventType: {
+		callEvents: {
+			guestIdentified: string;
+			guestInitialChatOpen: string;
+		};
+	};
 }

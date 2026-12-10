@@ -26,6 +26,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		byEmployeeInviteEmployee: 'byEmployeeInviteEmployee',
 		byEmployeeSignedByEmployee: 'byEmployeeSignedByEmployee',
 		byEmployeeReceivedByCompany: 'byEmployeeReceivedByCompany',
+		byEmployeeInviteReview: 'byEmployeeInviteReview',
+		byEmployeeProcessingTaskFailed: 'byEmployeeProcessingTaskFailed',
 		// KEDO annulment (STAGE-01): the annulment mark is cleared, signing is valid again
 		annulmentCanceledToEmployee: 'annulmentCanceledToEmployee',
 		annulmentCanceledToInitiator: 'annulmentCanceledToInitiator'
@@ -44,6 +46,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		byEmployeeDoneEmployeeM: 'byEmployeeDoneEmployeeM',
 		byEmployeeDoneEmployeeF: 'byEmployeeDoneEmployeeF',
 		byEmployeeDoneCompany: 'byEmployeeDoneCompany',
+		byEmployeeAcceptedEmployee: 'byEmployeeAcceptedEmployee',
+		byEmployeeApprovedEmployee: 'byEmployeeApprovedEmployee',
 		doneB2bDocumentSigning: 'doneB2bDocumentSigning'
 	});
 	const Failure = Object.freeze({
@@ -84,7 +88,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		byEmployeeStoppedToEmployee: 'byEmployeeStoppedToEmployee',
 		byEmployeeStoppedToEmployeeM: 'byEmployeeStoppedToEmployeeM',
 		byEmployeeStoppedToEmployeeF: 'byEmployeeStoppedToEmployeeF',
-		byEmployeeExpiredToEmployee: 'byEmployeeExpiredToEmployee'
+		byEmployeeExpiredToEmployee: 'byEmployeeExpiredToEmployee',
+		byEmployeeCancelledEmployee: 'byEmployeeCancelledEmployee'
 	});
 
 	const metaData = {
@@ -781,6 +786,79 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				},
 				color: im_v2_component_elements_button.ButtonColor.Primary
 			}
+		},
+		[Success.byEmployeeAcceptedEmployee]: {
+			title: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_ACCEPTED_EMPLOYEE_TITLE'),
+			// The server sends the responsible only when there is one to name.
+			description: (annulledCount, {
+				user
+			}) => main_core.Loc.getMessage(user?.id > 0 ? 'IM_MESSAGE_SIGN_BY_EMPLOYEE_ACCEPTED_EMPLOYEE_DESCRIPTION' : 'IM_MESSAGE_SIGN_BY_EMPLOYEE_ACCEPTED_EMPLOYEE_DESCRIPTION_WITHOUT_RESPONSIBLE'),
+			button: {
+				text: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_ACCEPTED_EMPLOYEE_BUTTON_TEXT'),
+				callback: ({
+					user,
+					document
+				}) => {
+					goToPrimaryLink(document, true);
+				},
+				color: im_v2_component_elements_button.ButtonColor.PrimaryBorder
+			}
+		},
+		[Success.byEmployeeApprovedEmployee]: {
+			title: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_APPROVED_EMPLOYEE_TITLE'),
+			description: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_APPROVED_EMPLOYEE_DESCRIPTION'),
+			button: {
+				text: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_APPROVED_EMPLOYEE_BUTTON_TEXT'),
+				callback: ({
+					user,
+					document
+				}) => {
+					goToPrimaryLink(document, true);
+				},
+				color: im_v2_component_elements_button.ButtonColor.PrimaryBorder
+			}
+		},
+		[Failure.byEmployeeCancelledEmployee]: {
+			title: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_CANCELLED_EMPLOYEE_TITLE'),
+			description: () => main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_CANCELLED_EMPLOYEE_DESCRIPTION'),
+			button: {
+				text: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_CANCELLED_EMPLOYEE_BUTTON_TEXT'),
+				callback: ({
+					user,
+					document
+				}) => {
+					goToPrimaryLink(document, true);
+				},
+				color: im_v2_component_elements_button.ButtonColor.LightBorder
+			}
+		},
+		[Await.byEmployeeInviteReview]: {
+			title: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_INVITE_REVIEW_TITLE'),
+			description: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_INVITE_REVIEW_DESCRIPTION'),
+			button: {
+				text: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_INVITE_REVIEW_BUTTON_TEXT'),
+				callback: ({
+					user,
+					document
+				}) => {
+					goToPrimaryLink(document, true);
+				},
+				color: im_v2_component_elements_button.ButtonColor.Primary
+			}
+		},
+		[Await.byEmployeeProcessingTaskFailed]: {
+			title: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_PROCESSING_TASK_FAILED_TITLE'),
+			description: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_PROCESSING_TASK_FAILED_DESCRIPTION'),
+			button: {
+				text: main_core.Loc.getMessage('IM_MESSAGE_SIGN_BY_EMPLOYEE_PROCESSING_TASK_FAILED_BUTTON_TEXT'),
+				callback: ({
+					user,
+					document
+				}) => {
+					goToPrimaryLink(document, true);
+				},
+				color: im_v2_component_elements_button.ButtonColor.PrimaryBorder
+			}
 		}
 	};
 	function goToPrimaryLink(document, openInSlider = false) {
@@ -837,7 +915,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		HELP_ARTICLE: 'helpArticle',
 		USER_MESSAGE: 'userMessage',
 		ANNULLED_COUNT: 'annulledCount',
-		ACTION_COMPLETED: 'actionCompleted'
+		ACTION_COMPLETED: 'actionCompleted',
+		REASON: 'reason'
 	};
 
 	// @vue/component
@@ -892,6 +971,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			formattedUserMessage() {
 				return im_v2_lib_parser.Parser.decode({
 					text: this.userMessage,
+					showImageFromLink: false
+				});
+			},
+			// Arrives as safe BB-code, same as the sender's own text.
+			formattedReason() {
+				const reason = this.componentParams[PARAMS_KEY.REASON] ?? '';
+				return im_v2_lib_parser.Parser.decode({
+					text: reason,
 					showImageFromLink: false
 				});
 			},
@@ -960,7 +1047,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			// carries none, and such an action affected a single signing.
 			resolvePhrase(phrase) {
 				if (main_core.Type.isFunction(phrase)) {
-					return phrase(this.annulledCount ?? 1) ?? '';
+					return phrase(this.annulledCount ?? 1, {
+						user: this.user
+					}) ?? '';
 				}
 				return phrase ?? '';
 			},
@@ -976,10 +1065,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					'#USER_LINK#': `<a href="${userLink}" class="${LINK_CLASS}">${main_core.Text.encode(this.user?.name)}</a>`,
 					'#INITIATOR_LINK#': `<a href="${initiatorLink}" class="${LINK_CLASS}">${main_core.Text.encode(this.initiator?.name)}</a>`,
 					'[helpdesklink]': `<a onclick="${articleLink}" class="${LINK_CLASS}">`,
-					'[/helpdesklink]': '</a>'
+					'[/helpdesklink]': '</a>',
+					'#REASON#': this.formattedReason,
+					'#BR#': '<br>'
 				};
 				Object.keys(phrases).forEach(code => {
-					text = text.replaceAll(code, phrases[code]);
+					text = text.replaceAll(code, () => phrases[code]);
 				});
 				return text;
 			}
@@ -1038,7 +1129,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					</div>
 				</div>
 				<div class="bx-im-message-sign__status_container">
-					<MessageStatus :item="message" />
+					<MessageStatus :item="message" :dialogId="dialogId" />
 				</div>
 			</div>
 		</BaseMessage>

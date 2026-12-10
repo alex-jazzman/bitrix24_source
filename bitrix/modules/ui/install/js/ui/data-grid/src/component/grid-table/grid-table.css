@@ -1,0 +1,243 @@
+.ui-data-grid-table {
+	--ui-data-grid-cell-padding-tb: var(--ui-table-cell-l-padding-tb);
+	--ui-data-grid-cell-padding-lr: var(--ui-table-inner-padding-lr);
+	--ui-data-grid-cell-padding-tb-special: var(--ui-table-cell-l-padding-tb-special);
+	--ui-data-grid-header-padding-tb: var(--ui-table-cell-title-l-padding-tb);
+	/* The header row is 44 and its line: taller than its paddings and a line of the title give. */
+	--ui-data-grid-header-cell-height: calc(var(--ui-size-5xl) + var(--ui-size-2xs) + var(--ui-border-width-thin));
+	/* The line of TextSm: ui.system.typography keeps --ui-text-sm-line-height on .ui-text only. */
+	--ui-data-grid-text-line-height: 19px;
+	/* A name of three lines: two lines of text and the note, a chip s, with the gaps between them. Every row
+	   keeps it, with a note or not, and so do its editor and its placeholder (title-cell.css). */
+	--ui-data-grid-title-three-lines-height: calc(
+		2 * var(--ui-data-grid-text-line-height) + var(--ui-size-xl) + 2 * var(--ui-space-stack-3xs)
+	);
+	/* The field of an editor stands inside the paddings of its cell, as high as ui.system.input m in both
+	   densities; the paddings shrink by its overhang over a line of text, so the row keeps its height. */
+	--ui-data-grid-editor-height: calc(var(--ui-size-3xl) + var(--ui-size-3xs));
+	--ui-data-grid-editor-padding-tb: calc(
+		var(--ui-data-grid-cell-padding-tb) - (var(--ui-data-grid-editor-height) - var(--ui-data-grid-text-line-height)) / 2
+	);
+
+	table-layout: fixed;
+	border-collapse: separate;
+	border-spacing: 0;
+}
+
+.ui-data-grid-table.--density-m {
+	--ui-data-grid-cell-padding-tb: var(--ui-table-cell-m-padding-tb);
+	--ui-data-grid-cell-padding-lr: var(--ui-table-inner-padding-lr-m);
+	--ui-data-grid-cell-padding-tb-special: var(--ui-table-cell-m-padding-tb-special);
+	--ui-data-grid-header-padding-tb: var(--ui-table-cell-title-m-padding-tb);
+	--ui-data-grid-header-cell-height: auto;
+}
+
+/* Rows paint their cells through two variables, so a sticky cell stays opaque
+   while the hover veil is laid over whatever background the row has. */
+.ui-data-grid-table__row {
+	--ui-data-grid-row-background: var(--ui-color-bg-content-primary);
+	--ui-data-grid-row-overlay: transparent;
+}
+
+.ui-data-grid-table__cell {
+	box-sizing: border-box;
+	padding: var(--ui-data-grid-cell-padding-tb) var(--ui-data-grid-cell-padding-lr);
+	border-bottom: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	background:
+		linear-gradient(var(--ui-data-grid-row-overlay), var(--ui-data-grid-row-overlay)),
+		var(--ui-data-grid-row-background);
+	vertical-align: middle;
+}
+
+/* Room at the edge of a cell for the tools that stay on screen, a square button s each: they stand sm from
+   the edge, and the value keeps xs2 from them whatever the side padding of the density. A column aligned to
+   the right keeps the room in every cell, its header and its placeholders (body-row.ts). */
+.ui-data-grid-table__cell {
+	--ui-data-grid-tool-width: var(--ui-size-2xl);
+	--ui-data-grid-tools-space: calc(
+		var(--ui-space-inline-sm)
+		+ var(--ui-data-grid-tools, 1) * (var(--ui-data-grid-tool-width) + var(--ui-space-inline-3xs)) - var(--ui-space-inline-3xs)
+		+ var(--ui-space-inline-xs2)
+	);
+}
+
+.ui-data-grid-table__cell.--with-tools {
+	padding-right: var(--ui-data-grid-tools-space);
+}
+
+.ui-data-grid-table__cell.--special {
+	padding-top: var(--ui-data-grid-cell-padding-tb-special);
+	padding-bottom: var(--ui-data-grid-cell-padding-tb-special);
+}
+
+/* Every extra line of a cell comes out of its padding, so two lines of text keep the
+   height a row of one line has; a third one grows the row. The padding goes down to that of a
+   compact header for two lines and to xs for three and more, which need more air around them. */
+.ui-data-grid-table__cell.--multiline {
+	--ui-data-grid-cell-padding-tb-least: calc(
+		var(--ui-table-cell-title-m-padding-tb)
+		+ (var(--ui-space-stack-xs) - var(--ui-table-cell-title-m-padding-tb)) * clamp(0, var(--ui-data-grid-lines, 2) - 2, 1)
+	);
+	--ui-data-grid-cell-padding-tb-multiline: max(
+		var(--ui-data-grid-cell-padding-tb-least),
+		calc(var(--ui-data-grid-cell-padding-tb) - (var(--ui-data-grid-lines, 2) - 1) * var(--ui-data-grid-text-line-height) / 2)
+	);
+
+	padding-top: var(--ui-data-grid-cell-padding-tb-multiline);
+	padding-bottom: var(--ui-data-grid-cell-padding-tb-multiline);
+}
+
+/* The header is a translucent plate: the page in its own place and the rows going under
+   a pinned header show through it, blurred by one layer under the whole header (app.css). */
+.ui-data-grid-table > thead > .ui-data-grid-table__row {
+	--ui-data-grid-row-background: var(--ui-color-bg-vibrant-default);
+}
+
+.ui-data-grid-table__header-cell {
+	position: relative;
+	height: var(--ui-data-grid-header-cell-height);
+	padding-top: var(--ui-data-grid-header-padding-tb);
+	padding-bottom: var(--ui-data-grid-header-padding-tb);
+	font-weight: var(--ui-font-weight-normal);
+}
+
+.ui-data-grid-table.--sticky-header .ui-data-grid-table__header-cell {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+}
+
+/* The cells standing over the scrolled ones blur them by themselves: the layer under the header
+   lies below all of its cells. */
+.ui-data-grid-table__header-cell:is(.--service, .--pinned) {
+	backdrop-filter: var(--ui-bg-blur-default);
+}
+
+/* The header of the compact density is as high as its buttons, which leaves no room around them for their
+   focus ring: it goes inside them, as the design system draws it where there is no room. */
+.ui-data-grid-table.--density-m .ui-data-grid-table__header-cell .ui-btn:focus {
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+/* What the columns leave of the width of the grid goes to a cell of the header alone, so the
+   plate reaches the edge; the rows end with their columns. */
+.ui-data-grid-table__header-cell.--filler {
+	padding: 0;
+}
+
+/* Service cells hold controls taller than a line of text; without vertical padding
+   they never raise the row above the height the data cells give it. */
+.ui-data-grid-table__cell.--service {
+	position: sticky;
+	z-index: 1;
+	padding: 0;
+	text-align: center;
+}
+
+.ui-data-grid-table__cell.--service.--drag {
+	left: 0;
+}
+
+.ui-data-grid-table__cell.--service.--checkbox {
+	left: var(--ui-data-grid-drag-column-width, 0px);
+}
+
+.ui-data-grid-table__cell.--service.--actions {
+	left: calc(var(--ui-data-grid-drag-column-width, 0px) + var(--ui-data-grid-checkbox-column-width));
+}
+
+.ui-data-grid-table__cell.--pinned {
+	position: sticky;
+	left: var(--ui-data-grid-sticky-offset);
+	z-index: 1;
+}
+
+.ui-data-grid-table .ui-data-grid-table__header-cell.--service,
+.ui-data-grid-table .ui-data-grid-table__header-cell.--pinned {
+	z-index: 3;
+}
+
+/* A column dragged by its title (lib/column-drag): the cells of its part go by the shift the drag gives each
+   column, the taken one straight to the place it lands in, the others aside as in the old grid; the cells of a
+   column the drag has not moved keep no transform. The taken one is marked by --ui-data-grid-column-taken: 1,
+   which gives its pale blue tint its size, over the tint of any state of a row or a cell and through the full
+   height; its values stay as they are, its title wears the plate of a hovered one without the line
+   (header-cell.css): the copy of its title goes with the pointer. The others get none. */
+.ui-data-grid-table.--column-dragging .ui-data-grid-table__cell[data-column-id] {
+	transform: var(--ui-data-grid-column-move, none);
+	transition: transform 300ms;
+	background:
+		linear-gradient(var(--ui-color-accent-soft-blue-3), var(--ui-color-accent-soft-blue-3))
+		0 0 / calc(var(--ui-data-grid-column-taken, 0) * 100%) 100% no-repeat,
+		linear-gradient(var(--ui-data-grid-row-overlay), var(--ui-data-grid-row-overlay)),
+		var(--ui-data-grid-row-background);
+}
+
+/* The columns on their way leave no holes to the page: the rows paint the room between them by their own
+   background. The titles leave theirs to the row of the header, so the room and they have one; scrolled
+   sideways, the pinned ones and the service one keep theirs, as the titles under them would show through. */
+.ui-data-grid-table.--column-dragging .ui-data-grid-table__row {
+	background: var(--ui-data-grid-row-background);
+}
+
+.ui-data-grid-table.--column-dragging thead .ui-data-grid-table__cell[data-column-id]:not(.--pinned),
+.ui-data-grid__body:not(.--can-scroll-left) .ui-data-grid-table.--column-dragging
+	thead :is(.ui-data-grid-table__cell[data-column-id], .ui-data-grid-table__header-cell.--service) {
+	background: linear-gradient(var(--ui-data-grid-row-overlay), var(--ui-data-grid-row-overlay));
+}
+
+.ui-data-grid-table__spacer > td {
+	padding: 0;
+	border: 0;
+}
+
+/* The width of a value is measured without the room of the focus rings around it (grid-cell.css). */
+.ui-data-grid-table.--measuring {
+	--ui-data-grid-focus-room: 0px;
+}
+
+.ui-data-grid-table.--measuring [data-autofit] {
+	flex: none;
+	width: max-content;
+	max-width: none;
+}
+
+/*
+	The rows of a group the user has just expanded come in as a cascade, a step later each (the store gives a row its
+	step as it is created: getCascadeStep): the rows of values, the note under a row and the button that brings the
+	rest of a group. The row fades in as a whole, so that a pinned or a service cell does not let through a cell
+	scrolled under it; its cells come down to their place, not the row itself: the window of the rows measures the
+	box of the row and would take a moved one for a scroll. The first frame holds through the delay (backwards), so
+	a row waiting for its step is not seen in its place.
+*/
+.ui-data-grid-table__row.--cascade {
+	--ui-data-grid-cascade-delay: calc(var(--ui-data-grid-cascade-step, 0) * 25ms);
+
+	animation: ui-data-grid-row-cascade-fade 180ms ease var(--ui-data-grid-cascade-delay) backwards;
+}
+
+.ui-data-grid-table__row.--cascade > td {
+	animation:
+		ui-data-grid-row-cascade-shift 220ms cubic-bezier(0, 0, 0, 1) var(--ui-data-grid-cascade-delay) backwards;
+}
+
+@keyframes ui-data-grid-row-cascade-fade {
+	from {
+		opacity: var(--ui-opacity-none);
+	}
+}
+
+@keyframes ui-data-grid-row-cascade-shift {
+	from {
+		transform: translateY(calc(-1 * var(--ui-space-stack-2xs)));
+	}
+}
+
+/* No cascade with reduced motion: the rows are there at once. The class of a row stays then, with no animation to
+   end it, and does nothing. */
+@media (prefers-reduced-motion: reduce) {
+	.ui-data-grid-table__row.--cascade,
+	.ui-data-grid-table__row.--cascade > td {
+		animation: none;
+	}
+}

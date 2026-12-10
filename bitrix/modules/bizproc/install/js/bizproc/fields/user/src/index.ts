@@ -1,22 +1,53 @@
+import { Dom, Extension, Loc, Tag, Text, Type } from 'main.core';
+import { EventEmitter, type BaseEvent } from 'main.core.events';
 import 'ui.design-tokens';
 import 'ui.icon-set.outline';
 
-import './style.css';
-
-import { Dom, Extension, Loc, Tag, Text, Type } from 'main.core';
-import { EventEmitter } from 'main.core.events';
-import { BaseField, FieldRegistry, splitTopLevelValues, type RenderedControl } from 'bizproc.fields';
+import {
+	BaseField,
+	FieldRegistry,
+	RenderMode,
+	isExpressionValue,
+	splitTopLevelValues,
+	type RenderedControl,
+} from 'bizproc.fields';
 
 import {
 	decorateNode,
 	type LegacySelector,
+	type LegacyTag,
 	type LegacySelectorConfig,
+	type LegacySelectorItem,
 } from './legacy-selector';
+
+import './style.css';
 
 const EXTENSION_ID: string = 'bizproc.fields.user';
 
+/**
+ * The entity an inserted expression is added under: the shape legacy gives an expression tag
+ * (user_selector.js:396-401), which is also the one entity the widget dialog paints
+ * (user_selector.js:123-131).
+ */
+const EXPRESSION_ENTITY_ID: string = 'bpuserroles';
+
 /** Emitted synchronously, unlike the onAfter* pair - see #handleTagChange. */
 const TAG_EVENTS: string[] = ['onTagAdd', 'onTagRemove'];
+
+/**
+ * The design of ui.system.chip a tag is drawn in where its entity is not the plain one (see the
+ * chips in fields/src/style.css): the colour that set apart an outsider, a collab guest, a dismissed
+ * user or a role in the old tags, carried over to the Outline designs of the chip. Keyed by the
+ * entity type of a user tag; a role or an expression is told by its entity alone.
+ */
+const USER_TAG_DESIGNS: Readonly<Record<string, string>> = Object.freeze({
+	extranet: 'outline-warning',
+	email: 'outline-warning',
+	collaber: 'outline-success',
+	inactive: 'outline-no-accent',
+});
+
+const EXPRESSION_TAG_DESIGN: string = 'outline-accent-2';
 
 /**
  * The keys of the widget configuration this type owns rather than the property. Six of them the
@@ -35,7 +66,7 @@ const TAG_EVENTS: string[] = ['onTagAdd', 'onTagRemove'];
  * render of every other field of the collection. `callbacks` is read in that mode alone and
  * belongs to a caller opening a dialog of its own, not to a field of a form.
  */
-const SERVICE_CONFIG_KEYS: string[] = [
+const SERVICE_CONFIG_KEYS: Set<string> = new Set([
 	'valueInputName',
 	'value',
 	'items',
@@ -45,7 +76,7 @@ const SERVICE_CONFIG_KEYS: string[] = [
 	'groups',
 	'isOnlyDialogMode',
 	'callbacks',
-];
+]);
 
 /**
  * The longest value the widget is asked to parse. Its parsing regular expression is quadratic in
@@ -81,14 +112,14 @@ class UserField extends BaseField
 	}
 
 	/**
-	 * The type declines the insertion decorator instead of leaving it to the caller: the
-	 * decorator would replace the value node with a copy of it, while the widget keeps a
-	 * direct reference to the node it created (user_selector.js:166) and would go on
-	 * writing into the detached one.
+	 * Whether the field draws the pair of insert buttons. Everything insertion stands on is the
+	 * core's to answer, and the live document is this type's own rule on top: legacy printed no
+	 * button there under any AllowSelection - the branch that draws one is cut off by `!$isPublic`
+	 * (basetype/user.php:211) and the public branch returns markup without it.
 	 */
-	decoratesSelection(): boolean
+	protected showsInsertButtons(): boolean
 	{
-		return false;
+		return this.getRenderMode() !== RenderMode.Public && super.showsInsertButtons();
 	}
 
 	/**
@@ -104,7 +135,7 @@ class UserField extends BaseField
 
 	renderControl(value: string | string[] | null): RenderedControl
 	{
-		const valueString = this.#toValueString(value);
+		const valueString = this.#toValueString(this.#printableValueOf(value));
 
 		// `bizproc-field-control-{name}` marks the control a person operates, and every other type
 		// has that be its value node (base-field.ts:92, text-control.ts:100,113, bool/src:55). Here
@@ -126,25 +157,23 @@ class UserField extends BaseField
 		const widgetContainer: HTMLElement = Tag.render`<div></div>`;
 		Dom.append(widgetContainer, root);
 
-		// No anchor is declared and the decorator is declined unconditionally (decoratesSelection
-		// above), so where the field allows insertion at all, this button is the only one there
-		// can be - nothing left to ask the base about.
-		if (this.isSelectable() && !this.isReadOnly())
-		{
-			Dom.append(this.renderInsertButton(), root);
-		}
-
 		const selector = decorateNode(widgetContainer, this.#buildConfig(valueString));
 
 		if (Type.isNull(selector))
 		{
 			const fallbackNode = this.#renderFallbackValueNode(widgetContainer, valueString);
+			// Behind the widget container and nowhere else: the buttons of the core stand after the
+			// control of the field, and here the widget owns everything before them.
+			this.renderInsertButtons(fallbackNode).forEach((button) => Dom.append(button, root));
 			this.#applyAccessibility(widgetContainer);
 
-			return {root, valueNode: fallbackNode, namedNode: widgetContainer};
+			return { root, valueNode: fallbackNode, namedNode: widgetContainer };
 		}
 
 		this.#attachWidget(widgetContainer, selector);
+		selector.tagSelector.setAddButtonCaptionMore(Loc.getMessage(
+			this.isMultiple() ? 'BIZPROC_JS_USER_SELECTOR_CHOOSE' : 'BIZPROC_JS_USER_SELECTOR_EDIT',
+		) ?? undefined);
 
 		if (this.isReadOnly())
 		{
@@ -165,11 +194,101 @@ class UserField extends BaseField
 		// the string it was given.
 		selector.valueNode.value = valueString;
 
+		this.renderInsertButtons(selector.valueNode).forEach((button) => Dom.append(button, root));
+
 		// After the widget: setReadonly repaints the container it was handed, so the ARIA of the
 		// field is written once the widget is done with that node.
 		this.#applyAccessibility(widgetContainer);
 
-		return {root, valueNode: selector.valueNode, namedNode: widgetContainer};
+		return { root, valueNode: selector.valueNode, namedNode: widgetContainer };
+	}
+
+	/**
+	 * The value the window opens on: one expression already in the field, and nothing otherwise.
+	 * Read off what the field answers with - narrowed to the multiplicity of the field on the way
+	 * in already (#toOwnMultiplicity) - rather than off the node the core would read, which here is
+	 * the hidden input of the widget. A multiple field holds a list the window has no way to open
+	 * on, so it opens blank.
+	 */
+	protected insertionInitialValue(_target: HTMLElement): string
+	{
+		if (this.isMultiple())
+		{
+			return '';
+		}
+
+		const value = this.getValue();
+
+		return isExpressionValue(value) ? value : '';
+	}
+
+	/**
+	 * The expression the person applied, put into the widget as one tag. The type writes nothing
+	 * into the value node itself - which is why it answers this instead of letting the core write:
+	 * the value gets there through the widget, and that is what keeps the competition rules its own
+	 * - a single selection is replaced (tag-selector.ts:297-300), a multiple one appended to.
+	 */
+	protected applyInsertedValue(_target: HTMLElement, expression: string): void
+	{
+		const selector = this.#selector;
+
+		if (Type.isNull(selector))
+		{
+			return;
+		}
+
+		const options = this.#tagOptionsForExpression(expression);
+
+		this.#suppressChange = true;
+
+		let added: unknown = null;
+
+		try
+		{
+			// In single mode addTag() takes the tags off before adding one, and the widget - which
+			// subscribed before the field did - empties the value node in between: without the flag
+			// one insertion would announce two changes, the first of them with an empty value.
+			added = selector.tagSelector.addTag(options);
+		}
+		finally
+		{
+			// A throw from the widget must not leave the flag raised - see applyValue.
+			this.#suppressChange = false;
+		}
+
+		// A tag already there, or an addition a listener vetoed: the widget answers both with null
+		// before anything is fired (tag-selector.ts:275-295), and both mean it changed nothing.
+		if (Type.isNull(added))
+		{
+			return;
+		}
+
+		this.emitChange();
+	}
+
+	/**
+	 * The options an inserted expression becomes a tag with (see #tagOptions for the rest). The id
+	 * is the whole expression and never a piece of the parse: the widget cuts a value on every
+	 * comma of its own (user_selector.js:321), so an expression written with one would reach the
+	 * form cut short. The caption is the parse's to give, the way it is for a restored tag.
+	 *
+	 * The parse is capped like every other one here (see #parsableValue): the legacy widget reads a
+	 * value with a quadratic expression, and this way in is fed by the selection window rather than
+	 * by the server.
+	 */
+	#tagOptionsForExpression(expression: string): LegacySelectorItem
+	{
+		const parsable = this.#parsableValue(expression);
+		// Nothing is asked of an empty string, here as in #syncTags: parseValue('') answers with one
+		// nameless tag, and a caption taken off it would be blank where the whole expression is meant.
+		const parsed = Type.isStringFilled(parsable) ? this.#selector?.parseValue(parsable) : null;
+		const [first] = parsed ?? [];
+
+		return this.#tagOptions({
+			id: expression,
+			entityId: EXPRESSION_ENTITY_ID,
+			title: first?.title ?? expression,
+		});
 	}
 
 	/**
@@ -216,7 +335,7 @@ class UserField extends BaseField
 
 		// A phrase that was never loaded comes back as an empty string, not as null (core.js:4167-4172),
 		// so `??` would leave the only carrier of the requirement empty.
-		const requiredName = Loc.getMessage('BIZPROC_FIELDS_USER_REQUIRED_LABEL', {'#NAME#': name});
+		const requiredName = Loc.getMessage('BIZPROC_FIELDS_USER_REQUIRED_LABEL', { '#NAME#': name });
 
 		return Type.isStringFilled(requiredName) ? requiredName : name;
 	}
@@ -294,6 +413,7 @@ class UserField extends BaseField
 			TAG_EVENTS.forEach((event) => {
 				EventEmitter.unsubscribe(tagSelector, event, this.#handleTagChange);
 			});
+			EventEmitter.unsubscribe(tagSelector, 'onTagAdd', this.#handleTagAdd);
 
 			// The dialog the widget built writes itself into a plain module Map of
 			// ui.entity-selector and leaves it in destroy() alone (dialog.ts:266,292): a strong
@@ -321,6 +441,41 @@ class UserField extends BaseField
 		TAG_EVENTS.forEach((event) => {
 			EventEmitter.subscribe(selector.tagSelector, event, this.#handleTagChange);
 		});
+
+		// The widget parsed its tags before the field took it over (user_selector.js:89-90).
+		if (Type.isFunction(selector.tagSelector.getTags))
+		{
+			selector.tagSelector.getTags().forEach((tag) => this.#markTagDesign(tag));
+		}
+		EventEmitter.subscribe(selector.tagSelector, 'onTagAdd', this.#handleTagAdd);
+	}
+
+	#handleTagAdd = (event: BaseEvent): void => {
+		const { tag } = event.getData() as { tag: LegacyTag };
+		this.#markTagDesign(tag);
+	};
+
+	/**
+	 * Puts the design of its chip on a tag as a modifier of its node. Done on `onTagAdd`, ahead of
+	 * the render: the node is made once and kept (tag-item.ts:466), and the render only adds to its
+	 * classes, so the chip never shows in the plain design first.
+	 */
+	#markTagDesign(tag: LegacyTag): void
+	{
+		// The look is all this is about: a tag the facade cannot read keeps the plain design.
+		if (![tag?.getEntityId, tag?.getEntityType, tag?.getContainer].every((method) => Type.isFunction(method)))
+		{
+			return;
+		}
+
+		const design = tag.getEntityId() === EXPRESSION_ENTITY_ID
+			? EXPRESSION_TAG_DESIGN
+			: (tag.getEntityId() === 'user' ? USER_TAG_DESIGNS[tag.getEntityType()] : undefined);
+
+		if (Type.isStringFilled(design))
+		{
+			Dom.addClass(tag.getContainer(), `--${design}`);
+		}
 	}
 
 	/**
@@ -369,11 +524,40 @@ class UserField extends BaseField
 				// A value written from code is not an entity the user just picked, and the appearance
 				// animation is not only cosmetic here: with it addTag reads and writes the geometry of
 				// the container once the animation is over (tag-selector.ts:308-312).
-				selector.tagSelector.addTag({...item, animate: false});
+				selector.tagSelector.addTag({ ...this.#tagOptions(item), animate: false });
 			});
 		}
 
 		this.#restoreFocus(container, focusBefore);
+	}
+
+	/**
+	 * The options a tag is added with. Both ways into the widget go through here - the insertion of
+	 * an expression and the restore above - or the same expression would look one way when the user
+	 * has just inserted it and another after the form was reopened.
+	 *
+	 * The colours are not the type's to name: they are read off the entity of the dialog the widget
+	 * built (user_selector.js:123-131), so a repainted legacy palette moves the inserted tag along
+	 * with the one picked in that dialog. Read by the entity of the item itself rather than for
+	 * expressions alone: an entity the dialog gave no tag options answers `null`
+	 * (entity.ts:208-227), and `null` is what leaves the colour to the widget.
+	 */
+	#tagOptions(item: LegacySelectorItem): LegacySelectorItem
+	{
+		// The widget hands over its dialog options in the constructor, but the facade admits a
+		// tag selector without a dialog: there the tag is added the way it was until now.
+		const entity = this.#selector?.tagSelector.getDialog()?.getEntity(item.entityId) ?? null;
+
+		if (Type.isNull(entity))
+		{
+			return item;
+		}
+
+		return {
+			...item,
+			textColor: entity.getTagOption('textColor'),
+			bgColor: entity.getTagOption('bgColor'),
+		};
 	}
 
 	/**
@@ -451,10 +635,12 @@ class UserField extends BaseField
 	#buildConfig(value: string): LegacySelectorConfig
 	{
 		const settings = this.getProperty().Settings ?? {};
-		const gapFillers: Record<string, unknown> = {};
+		// Keyed by whatever the server named a setting: a bag with no prototype cannot be reached
+		// through one of its own.
+		const gapFillers: Record<string, unknown> = Object.create(null);
 
 		Object.keys(settings).forEach((key) => {
-			if (!SERVICE_CONFIG_KEYS.includes(key))
+			if (!SERVICE_CONFIG_KEYS.has(key))
 			{
 				gapFillers[key] = settings[key];
 			}
@@ -486,7 +672,7 @@ class UserField extends BaseField
 			return value;
 		}
 
-		console.warn(
+		console.error(
 			`[bizproc.fields.user] value of "${this.getFieldName()}" is ${value.length} characters long, over the `
 			+ `${MAX_PARSED_VALUE_LENGTH} the legacy widget is asked to parse; the value is kept, its tags are not shown`,
 		);
@@ -504,6 +690,45 @@ class UserField extends BaseField
 		Dom.append(node, container);
 
 		return node;
+	}
+
+	/**
+	 * The value the widget is given: the string the server printed for it where the property carries one
+	 * (`Printable: { source, text }`, ActivityControlsBuilder), so the field shows names rather than the
+	 * stored `user_N`. The text belongs to `source` alone - a value taken from the snapshot of a form is
+	 * already printable and differs from it, so it goes as it is. On save the server turns the printable
+	 * string back into the stored form (User::extractValue), the way it does for the legacy control.
+	 */
+	#printableValueOf(value: string | string[] | null): string | string[] | null
+	{
+		const property: Record<string, unknown> = this.getProperty();
+		const printable: unknown = property.Printable;
+
+		if (!Type.isPlainObject(printable))
+		{
+			return value;
+		}
+
+		const { source, text } = printable;
+		const isPrintedForValue = Type.isArray(source) && Type.isArray(value)
+			? source.length === value.length && source.every((item, index) => item === value[index])
+			: source === value;
+
+		if (!isPrintedForValue)
+		{
+			return value;
+		}
+
+		if (Type.isString(text))
+		{
+			return text;
+		}
+
+		console.error(
+			`[bizproc.fields.user] no printable value for "${this.getFieldName()}", the stored value is shown as is`,
+		);
+
+		return value;
 	}
 
 	/** The whole selection travels as one comma-separated string, never as the core's list. */

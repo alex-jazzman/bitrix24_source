@@ -25,7 +25,7 @@ $arActivityDescription = (new ActivityDescription(
 	->setCategory(['ID' => 'other'])
 	->setGroups([ActivityGroup::WORKFLOW->value])
 	->setColorIndex(ActivityColorIndex::GREY->value)
-	->setIcon(Outline::BOTTLENECK->name)
+	->setIcon(Outline::TEXT->name)
 	->setSort(100)
 	->setNodeType(ActivityNodeType::FRAME->value)
 	->setNodeSettings(
@@ -44,6 +44,7 @@ $arActivityDescription = (new ActivityDescription(
 		[
 			'ID' => 'FRAME',
 			'NAME' => Loc::GetMessage('BPWA_DESCR_PRESET_FRAME_NAME'),
+			'DESCRIPTION' => Loc::getMessage('BPWA_DESCR_PRESET_FRAME_DESCR') ?? '',
 			'TYPE' => [ActivityType::NODE->value],
 		],
 	])

@@ -6,4 +6,7 @@ return [
 		'loc',
 		'tariff-plan-checkout',
 	],
+	'bundle' => [
+		'./src/scenario',
+	],
 ];

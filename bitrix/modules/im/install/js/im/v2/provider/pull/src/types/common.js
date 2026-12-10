@@ -40,6 +40,8 @@ export type RawChat = {
 	id: string,
 	manager_list: number[],
 	message_count: number,
+	// only a discussion chat names it (EVENT-01)
+	replyCount?: number,
 	message_type: string,
 	mute_list: {[userId: string]: boolean},
 	name: string,

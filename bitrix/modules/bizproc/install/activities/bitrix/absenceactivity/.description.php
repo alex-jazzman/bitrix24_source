@@ -27,5 +27,6 @@ $arActivityDescription = (new ActivityDescription(
 	->setColorIndex(ActivityColorIndex::BLUE->value)
 	->setGroups([ActivityGroup::OTHER_OPERATIONS->value])
 	->setIcon(Outline::DELETE_EVENT->name)
+	->set('NODE_DESCRIPTION', Loc::getMessage('BPAA2_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;

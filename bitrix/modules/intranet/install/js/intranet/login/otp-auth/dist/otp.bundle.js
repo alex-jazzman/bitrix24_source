@@ -1,8 +1,87 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Intranet = this.BX.Intranet || {};
-(function (exports, ui_vue3, main_core, ui_vue3_pinia, pull_client, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_outline, ui_analytics, ui_vue3_components_button, ui_iconSet_api_core) {
+(function (exports, ui_vue3, main_core, ui_vue3_pinia, pull_client, intranet_phoneConfirmation, ui_analytics, intranet_login_otpAuth_messengerConfirm, ui_system_typography_vue, ui_vue3_components_button, ui_iconSet_api_vue, ui_iconSet_outline, ui_iconSet_api_core, main_loader, ui_system_alert, ui_system_alert_vue) {
 	'use strict';
+
+	class Ajax {
+		static sendAuthSms() {
+			return main_core.ajax.runAction('intranet.v2.Otp.sendAuthSms', {});
+		}
+		static sendAuthEmail() {
+			return main_core.ajax.runAction('intranet.v2.Otp.sendAuthEmail', {});
+		}
+		static sendMobilePush(channelTag) {
+			return main_core.ajax.runAction('intranet.v2.Otp.sendMobilePush', {
+				data: {
+					channelTag
+				}
+			});
+		}
+		static sendRequestRecoverAccess() {
+			return main_core.ajax.runAction('intranet.v2.Otp.sendRequestRecoverAccess', {});
+		}
+		static getRequestRecoverAccessStatus() {
+			return main_core.ajax.runAction('intranet.v2.Otp.getRequestRecoverAccessStatus', {});
+		}
+		static resetOtpSession() {
+			return main_core.ajax.runAction('intranet.v2.Otp.resetOtpSession', {});
+		}
+		static createConfirmationCallApi() {
+			return new intranet_phoneConfirmation.PhoneConfirmationApi(intranet_phoneConfirmation.ConfirmationScenario.Login);
+		}
+	}
+
+	const OtpCallAnalyticsEvent = Object.freeze({
+		Show: 'show_call_confirmation',
+		Success: 'call_confirmation_success',
+		Expired: 'call_confirmation_expired',
+		Unavailable: 'call_confirmation_unavailable',
+		SwitchToSms: 'switch_call_to_sms'
+	});
+	let userId = null;
+	function configureOtpAnalytics(options = {}) {
+		const normalizedUserId = Number(options.userId);
+		userId = Number.isFinite(normalizedUserId) && normalizedUserId > 0 ? normalizedUserId : null;
+	}
+	function prepareOtpAnalyticsData(data) {
+		const preparedData = {
+			tool: 'security',
+			category: 'fa_auth_form',
+			...data
+		};
+		if (userId !== null) {
+			preparedData.p5 = String(userId);
+		}
+		return preparedData;
+	}
+	function sendOtpAnalytics(data) {
+		ui_analytics.sendData(prepareOtpAnalyticsData(data));
+	}
+
+	/**
+	 * Confirmation call of the deferred login. The lifecycle of the attempt belongs to the shared
+	 * runtime, the login screen brings the api of its own scenario and the analytics of the auth form.
+	 */
+	class ConfirmationCallRuntime extends intranet_phoneConfirmation.CallRuntime {
+		constructor(options = {}) {
+			super({
+				...options,
+				api: options.api ?? Ajax.createConfirmationCallApi(),
+				analytics: {
+					switchToSms: () => sendOtpAnalytics({
+						event: OtpCallAnalyticsEvent.SwitchToSms
+					}),
+					success: () => sendOtpAnalytics({
+						event: OtpCallAnalyticsEvent.Success
+					}),
+					failure: status => sendOtpAnalytics({
+						event: status === intranet_phoneConfirmation.CallStatus.Expired ? OtpCallAnalyticsEvent.Expired : OtpCallAnalyticsEvent.Unavailable
+					})
+				}
+			});
+		}
+	}
 
 	function useOtpCaptchaFlow(options = {}) {
 		const {
@@ -67,8 +146,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 				this.isWaiting = true;
 			}
 		},
+		// The key drops the spent picture together with the word typed for it: a sid replaced in place
+		// would leave the answered image and the answer itself on the screen.
 		template: `
-		<div class="intranet-island-otp-captcha__wrapper">
+		<div :key="captchaCode" class="intranet-island-otp-captcha__wrapper">
 			<Headline size='md' class="intranet-form-add-block__headline --margin">
 				{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_CAPTCHA_PROMT') }}
 			</Headline>
@@ -105,7 +186,8 @@ this.BX.Intranet = this.BX.Intranet || {};
 	const LegacyOtp = {
 		components: {
 			Headline: ui_system_typography_vue.Headline,
-			Captcha
+			Captcha,
+			UiButton: ui_vue3_components_button.Button
 		},
 		props: {
 			authUrl: {
@@ -117,6 +199,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 				default: ''
 			},
 			accountChangeUrl: {
+				type: String,
+				default: ''
+			},
+			backButtonLabel: {
 				type: String,
 				default: ''
 			},
@@ -135,7 +221,17 @@ this.BX.Intranet = this.BX.Intranet || {};
 			errorMessage: {
 				type: String,
 				default: null
+			},
+			canUseMessengerConfirm: {
+				type: Boolean,
+				default: false
 			}
+		},
+		setup() {
+			return {
+				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
+				ButtonSize: ui_vue3_components_button.ButtonSize
+			};
 		},
 		data() {
 			return {
@@ -161,6 +257,16 @@ this.BX.Intranet = this.BX.Intranet || {};
 			}),
 			onSubmitForm() {
 				this.handleFormSubmit(event);
+			},
+			showMessengerConfirm() {
+				this.$emit('show-messenger-confirm');
+				sendOtpAnalytics({
+					event: 'choose_auth_type',
+					type: 'messenger'
+				});
+			},
+			focusMessengerConfirmEntry() {
+				this.$refs.messengerConfirmEntry?.querySelector('button')?.focus();
 			}
 		},
 		template: `
@@ -171,8 +277,13 @@ this.BX.Intranet = this.BX.Intranet || {};
 			<input type="hidden" name="sessid" :value="this.$Bitrix.Loc.getMessage('bitrix_sessid')" />
 
 			<div v-show="isOtpBlockVisible">
-				<a v-if="accountChangeUrl" :href="accountChangeUrl" class="intranet-back-button">
-					<i class="ui-icon-set --arrow-left-l intranet-back-button__arrow"></i>
+				<a
+					v-if="accountChangeUrl"
+					:href="accountChangeUrl"
+					:aria-label="backButtonLabel"
+					class="intranet-back-button"
+				>
+					<i aria-hidden="true" class="ui-icon-set --arrow-left-l intranet-back-button__arrow"></i>
 				</a>
 				<div class="intranet-island-otp-push-legacy-otp__wrapper">
 					<Headline size='lg' class="intranet-form-title">
@@ -180,7 +291,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 					</Headline>
 					<div class="intranet-login-enter-form intranet-logging-in__login-form">
 						<div v-if="errorMessage" class="intranet-login-error-block" v-html="errorMessage"></div>
-						
+
 						<div v-if="userData" class="intranet-account-card">
 							<div class="intranet-account-card__user-wrapper">
 								<div class="intranet-account-card__user">
@@ -194,11 +305,11 @@ this.BX.Intranet = this.BX.Intranet || {};
 								</div>
 							</div>
 						</div>
-	
+
 						<h4 class="intranet-form-add-block__title --margin">
 							{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_PLACEHOLDER') }}
 						</h4>
-						
+
 						<div class="intranet-login-enter-form__login-wrapper">
 							<div class="intranet-text-input intranet-login-enter-form__login">
 								<input
@@ -228,10 +339,23 @@ this.BX.Intranet = this.BX.Intranet || {};
 								{{ this.$Bitrix.Loc.getMessage("INTRANET_AUTH_OTP_REMEMBER_ME") }}
 							</label>
 						</div>
+						<div
+							v-if="canUseMessengerConfirm"
+							ref="messengerConfirmEntry"
+							class="intranet-island-otp-legacy-otp__messenger-confirm"
+						>
+							<UiButton
+								:text="this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_MESSENGER_CONFIRM_ENTRY')"
+								:style="AirButtonStyle.PLAIN_ACCENT"
+								:size="ButtonSize.MEDIUM"
+								:dataset="{ testid: 'bx-intranet-2fa-legacy-otp-messenger-confirm' }"
+								@click="showMessengerConfirm"
+							/>
+						</div>
 					</div>
 				</div>
 			</div>	
-			
+
 			<template v-if="captchaCode">
 				<captcha
 					v-show="isCaptchaBlockVisible"
@@ -249,51 +373,6 @@ this.BX.Intranet = this.BX.Intranet || {};
 		</Teleport>
 	`
 	};
-
-	class Ajax {
-		static sendAuthSms() {
-			return main_core.ajax.runAction('intranet.v2.Otp.sendAuthSms', {});
-		}
-		static sendAuthEmail() {
-			return main_core.ajax.runAction('intranet.v2.Otp.sendAuthEmail', {});
-		}
-		static sendMobilePush(channelTag) {
-			return main_core.ajax.runAction('intranet.v2.Otp.sendMobilePush', {
-				data: {
-					channelTag
-				}
-			});
-		}
-		static sendRequestRecoverAccess() {
-			return main_core.ajax.runAction('intranet.v2.Otp.sendRequestRecoverAccess', {});
-		}
-		static getRequestRecoverAccessStatus() {
-			return main_core.ajax.runAction('intranet.v2.Otp.getRequestRecoverAccessStatus', {});
-		}
-		static resetOtpSession() {
-			return main_core.ajax.runAction('intranet.v2.Otp.resetOtpSession', {});
-		}
-	}
-
-	let userId = null;
-	function configureOtpAnalytics(options = {}) {
-		const normalizedUserId = Number(options.userId);
-		userId = Number.isFinite(normalizedUserId) && normalizedUserId > 0 ? normalizedUserId : null;
-	}
-	function prepareOtpAnalyticsData(data) {
-		const preparedData = {
-			tool: 'security',
-			category: 'fa_auth_form',
-			...data
-		};
-		if (userId !== null) {
-			preparedData.p5 = String(userId);
-		}
-		return preparedData;
-	}
-	function sendOtpAnalytics(data) {
-		ui_analytics.sendData(prepareOtpAnalyticsData(data));
-	}
 
 	const usePushOtpStore = ui_vue3_pinia.defineStore('pushOtp', {
 		state: () => ({
@@ -373,6 +452,14 @@ this.BX.Intranet = this.BX.Intranet || {};
 			authUrl: {
 				type: String,
 				required: true
+			},
+			accountChangeUrl: {
+				type: String,
+				default: ''
+			},
+			backButtonLabel: {
+				type: String,
+				default: ''
 			},
 			rememberOtp: {
 				type: Boolean,
@@ -582,6 +669,15 @@ this.BX.Intranet = this.BX.Intranet || {};
 			<input type="hidden" name="USER_OTP" />
 			<input type="hidden" name="sessid" :value="this.$Bitrix.Loc.getMessage('bitrix_sessid')"/>
 
+			<a
+				v-if="isPushBlockVisible && accountChangeUrl"
+				:href="accountChangeUrl"
+				:aria-label="backButtonLabel"
+				class="intranet-back-button --push"
+				data-testid="bx-intranet-2fa-push-back-button"
+			>
+				<i aria-hidden="true" class="ui-icon-set --arrow-left-l intranet-back-button__arrow"></i>
+			</a>
 			<div v-show="isPushBlockVisible" class="intranet-island-otp-push__wrapper">
 				<Headline size='lg' class="intranet-form-title">
 					{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_CONFIRM_AUTH') }}
@@ -741,10 +837,15 @@ this.BX.Intranet = this.BX.Intranet || {};
 	// @vue/component
 	const AlternativeMethods = {
 		components: {
-			Headline: ui_system_typography_vue.Headline
+			Headline: ui_system_typography_vue.Headline,
+			BIcon: ui_iconSet_api_vue.BIcon
 		},
 		props: {
 			canLoginBySms: {
+				type: Boolean,
+				default: false
+			},
+			canLoginByCall: {
 				type: Boolean,
 				default: false
 			},
@@ -759,6 +860,20 @@ this.BX.Intranet = this.BX.Intranet || {};
 			isDeviceConnectSkipped: {
 				type: Boolean,
 				default: false
+			},
+			canUseMessengerConfirm: {
+				type: Boolean,
+				default: false
+			}
+		},
+		setup() {
+			return {
+				Outline: ui_iconSet_api_vue.Outline
+			};
+		},
+		computed: {
+			isPhoneChannelAvailable() {
+				return this.canLoginBySms || this.canLoginByCall;
 			}
 		},
 		mounted() {
@@ -785,9 +900,16 @@ this.BX.Intranet = this.BX.Intranet || {};
 				this.$emit('show-recover-access');
 				this.sendAnalytics('choose_auth_type', 'restore_access');
 			},
+			showMessengerConfirm() {
+				this.$emit('show-messenger-confirm');
+				this.sendAnalytics('choose_auth_type', 'messenger');
+			},
 			showApplicationOfflineCode() {
 				this.$emit('application-offline-code');
 				this.sendAnalytics('choose_auth_type', 'offline_code');
+			},
+			focusMessengerConfirmEntry() {
+				this.$refs.messengerConfirmEntry?.focus();
 			},
 			sendAnalytics(event, type = null) {
 				const options = {
@@ -810,19 +932,30 @@ this.BX.Intranet = this.BX.Intranet || {};
 		</div>
 
 		<div class="intranet-island-otp-push-alternative__wrapper">
-			
+
 			<Headline size='lg' class="intranet-form-title --padding">
 				{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_ALTERNATIVE_WAY_TITLE') }}
 			</Headline>
 
 			<div class="intranet-island-otp-push-alternative-items__wrapper">
+				<button
+					v-if="canUseMessengerConfirm"
+					ref="messengerConfirmEntry"
+					type="button"
+					data-testid="bx-intranet-2fa-alternative-methods-messenger-confirm"
+					class="intranet-island-otp-push-alternative__item --button"
+					@click="showMessengerConfirm"
+				>
+					<BIcon :name="Outline.CHATS_WITH_CHECK" class="intranet-island-otp-push-alternative-item__icon"/>
+					<span>{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_MESSENGER_CONFIRM') }}</span>
+				</button>
 				<div data-testid="bx-intranet-2fa-alternative-methods-email" v-if="canLoginByEmail" class="intranet-island-otp-push-alternative__item" @click="showEmail">
 					<i class="ui-icon-set --o-mail intranet-island-otp-push-alternative-item__icon"></i>
 					<span>{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_EMAIL') }}</span>
 				</div>
-				<div data-testid="bx-intranet-2fa-alternative-methods-sms" v-if="canLoginBySms" class="intranet-island-otp-push-alternative__item" @click="showSms">
-					<i class="ui-icon-set --o-sms intranet-island-otp-push-alternative-item__icon"></i>
-					<span>{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_SMS') }}</span>
+				<div data-testid="bx-intranet-2fa-alternative-methods-sms" v-if="isPhoneChannelAvailable" class="intranet-island-otp-push-alternative__item" @click="showSms">
+					<i class="ui-icon-set --o-phone-up intranet-island-otp-push-alternative-item__icon"></i>
+					<span>{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_PHONE_NUMBER') }}</span>
 				</div>
 				<div data-testid="bx-intranet-2fa-alternative-methods-recovery-codes" v-if="isRecoveryCodesEnabled" class="intranet-island-otp-push-alternative__item" @click="showRecoveryCodes">
 					<i class="ui-icon-set --o-key intranet-island-otp-push-alternative-item__icon"></i>
@@ -1131,6 +1264,18 @@ this.BX.Intranet = this.BX.Intranet || {};
 			errorMessage: {
 				type: String,
 				default: null
+			},
+			confirmationState: {
+				type: Object,
+				default: null
+			},
+			canLoginByCall: {
+				type: Boolean,
+				default: false
+			},
+			smsSender: {
+				type: Function,
+				default: null
 			}
 		},
 		data() {
@@ -1150,15 +1295,25 @@ this.BX.Intranet = this.BX.Intranet || {};
 				});
 			},
 			isResendSmsAvailable() {
-				return this.countdown && this.countdown <= 0;
+				return main_core.Type.isNumber(this.countdown) && this.countdown <= 0;
 			},
 			isCountdownVisible() {
 				return this.countdown && this.countdown > 0;
+			},
+			isCallSwitchAvailable() {
+				return this.canLoginByCall && this.confirmationState?.isCompleted() !== true;
 			}
 		},
 		mounted() {
-			this.sendSmsCode();
+			if (this.confirmationState?.wasSmsSent()) {
+				this.restoreResendDeadline();
+			} else {
+				this.sendSmsCode();
+			}
 			this.sendAnalytics('sms_show');
+		},
+		beforeUnmount() {
+			clearInterval(this.countdownInterval);
 		},
 		methods: {
 			...useOtpCaptchaFlow({
@@ -1168,13 +1323,34 @@ this.BX.Intranet = this.BX.Intranet || {};
 				this.handleFormSubmit(event);
 			},
 			async sendSmsCode() {
-				await Ajax.sendAuthSms().then(response => {
-					this.countdown = main_core.Type.isNumber(response.data?.timeLeft) ? response.data?.timeLeft : 0;
-					this.startCountdownTimer();
+				const sendSms = this.smsSender ?? (() => Ajax.sendAuthSms());
+				await sendSms().then(response => {
+					this.applyResendDeadline(response.data);
 				}, response => {
-					this.countdown = main_core.Type.isNumber(response.data?.timeLeft) ? response.data?.timeLeft : 0;
-					this.startCountdownTimer();
+					this.applyResendDeadline(response.data);
 				}).catch(error => console.error(error));
+			},
+			applyResendDeadline(data) {
+				if (this.confirmationState === null) {
+					this.countdown = main_core.Type.isNumber(data?.timeLeft) ? data.timeLeft : 0;
+					this.startCountdownTimer();
+					return;
+				}
+				const resendAt = intranet_phoneConfirmation.resolveResendAt(data?.smsResendAt, data?.timeLeft);
+				this.confirmationState.markSmsSent(resendAt);
+				this.countdown = resendAt === null ? 0 : intranet_phoneConfirmation.getRemainingSecondsFromNow(resendAt);
+				this.startCountdownTimer();
+			},
+			/**
+			 * Continues the deadline of a code sent before this view was mounted, so a return from the
+			 * call channel neither sends a new code nor restarts the server side interval.
+			 */
+			restoreResendDeadline() {
+				const resendAt = this.confirmationState.getSmsResendAt();
+				this.countdown = main_core.Type.isNumber(resendAt) ? intranet_phoneConfirmation.getRemainingSecondsFromNow(resendAt) : 0;
+				if (this.countdown > 0) {
+					this.startCountdownTimer();
+				}
 			},
 			async resendSendSmsCode() {
 				this.sendAnalytics('sms_repeat_click');
@@ -1200,6 +1376,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 				this.$emit('clear-errors');
 				this.$emit('show-alternatives');
 			},
+			switchToCall() {
+				this.$emit('switch-to-call');
+			},
 			sendAnalytics(event) {
 				sendOtpAnalytics({
 					event
@@ -1207,7 +1386,14 @@ this.BX.Intranet = this.BX.Intranet || {};
 			}
 		},
 		template: `
-		<form ref="authForm" name="form_auth" method="post" target="_top" :action="authUrl">
+		<form
+			ref="authForm"
+			name="form_auth"
+			method="post"
+			target="_top"
+			data-testid="bx-intranet-2fa-sms"
+			:action="authUrl"
+		>
 			<input type="hidden" name="AUTH_FORM" value="Y"/>
 			<input type="hidden" name="TYPE" value="OTP"/>
 			<input type="hidden" name="OTP_AUTHENTICATION_METHOD" value="sms"/>
@@ -1216,7 +1402,11 @@ this.BX.Intranet = this.BX.Intranet || {};
 			<input type="hidden" name="sessid" :value="this.$Bitrix.Loc.getMessage('bitrix_sessid')"/>
 
 			<div v-show="isSmsBlockVisible">
-				<div @click="showAlternativeMethods" class="intranet-back-button">
+				<div
+					class="intranet-back-button"
+					data-testid="bx-intranet-2fa-sms-back"
+					@click="showAlternativeMethods"
+				>
 					<i class="ui-icon-set --arrow-left-l intranet-back-button__arrow"></i>
 				</div>
 				<div class="intranet-island-otp-push-sms__wrapper">
@@ -1227,6 +1417,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 						<div v-html="phoneMessage"></div>
 					</span>
 					<VerificationCode
+						data-testid="bx-intranet-2fa-sms-code"
 						:code="code"
 						:isPhoneCode=true
 						:error="errorMessage"
@@ -1235,10 +1426,19 @@ this.BX.Intranet = this.BX.Intranet || {};
 					></VerificationCode>
 	
 					<div class="intranet-island-otp-push-sms__resend">
-						<span v-if="isResendSmsAvailable" class="intranet-island-otp-push__link" @click="resendSendSmsCode">
+						<span
+							v-if="isResendSmsAvailable"
+							class="intranet-island-otp-push__link"
+							data-testid="bx-intranet-2fa-sms-resend"
+							@click="resendSendSmsCode"
+						>
 							{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_SMS_RESEND') }}
 						</span>
-						<span v-if="isCountdownVisible" class="intranet-island-otp-push-sms__countdown">
+						<span
+							v-if="isCountdownVisible"
+							class="intranet-island-otp-push-sms__countdown"
+							data-testid="bx-intranet-2fa-sms-countdown"
+						>
 							{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_SMS_COUNTDOWN', {'#SEC#': this.countdown}) }}
 						</span>
 					</div>
@@ -1246,6 +1446,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 					<button
 						class="intranet-text-btn intranet-text-btn__reg ui-btn ui-btn-lg ui-btn-success --wide"
 						type="submit"
+						data-testid="bx-intranet-2fa-sms-submit"
 						@click="onSubmitForm($event)"
 					>
 							<span class="intranet-text-btn__content-wrapper">
@@ -1253,6 +1454,19 @@ this.BX.Intranet = this.BX.Intranet || {};
 							</span>
 						<span class="intranet-text-btn__spinner" v-show="isWaiting"></span>
 					</button>
+
+					<span
+						v-if="isCallSwitchAvailable"
+						role="button"
+						tabindex="0"
+						class="intranet-island-otp-push__link"
+						data-testid="bx-intranet-2fa-sms-call"
+						@click="switchToCall"
+						@keydown.enter="switchToCall"
+						@keydown.space.prevent="switchToCall"
+					>
+						{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_SMS_CALL') }}
+					</span>
 				</div>
 			</div>	
 
@@ -1362,9 +1576,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 				this.$emit('show-alternatives');
 			},
 			sendAnalytics(event) {
-				ui_analytics.sendData({
-					tool: 'security',
-					category: 'fa_auth_form',
+				sendOtpAnalytics({
 					event
 				});
 			}
@@ -1755,7 +1967,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 						@code-complete="onRecoveryCodeComplete"
 					></RecoveryCodeInput>
 					<div class="intranet-otp-error-block" v-html="errorMessage"></div>
-	
+
 					<button
 						class="intranet-text-btn intranet-text-btn__reg ui-btn ui-btn-lg ui-btn-success --wide"
 						type="submit"
@@ -1768,7 +1980,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 					</button>
 				</div>
 			</div>	
-			
+
 			<template v-if="captchaCode">
 				<captcha
 					v-show="isCaptchaBlockVisible"
@@ -2077,6 +2289,462 @@ this.BX.Intranet = this.BX.Intranet || {};
 	`
 	};
 
+	/**
+	 * The extension of the call screen never arrived. The page of the second factor comes by POST, so a
+	 * reload asks the user to resend the form: the step itself has to carry every way out of the channel.
+	 * Its phrases belong to the otp-auth extension, because the lang of the call screen is exactly what
+	 * failed to load.
+	 */
+	// @vue/component
+	const PhoneCallUnavailable = {
+		props: {
+			canLoginBySms: {
+				type: Boolean,
+				default: false
+			},
+			isScreenRetryWaiting: {
+				type: Boolean,
+				default: false
+			}
+		},
+		emits: ['retry-screen', 'switch-to-sms', 'show-alternatives'],
+		methods: {
+			retryScreen() {
+				this.$emit('retry-screen');
+			},
+			switchToSms() {
+				this.$emit('switch-to-sms');
+			},
+			showAlternatives() {
+				this.$emit('show-alternatives');
+			}
+		},
+		template: `
+		<div class="intranet-otp-phone-call-fallback" data-testid="bx-intranet-2fa-phone-call-unavailable">
+			<div class="intranet-island-otp-push-sms__wrapper">
+				<span role="alert" class="intranet-island-otp-push-sms__description">
+					{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_CALL_ERROR') }}
+				</span>
+				<button
+					type="button"
+					class="intranet-text-btn ui-btn ui-btn-lg ui-btn-success --wide"
+					data-testid="bx-intranet-2fa-phone-call-unavailable-retry"
+					:disabled="isScreenRetryWaiting"
+					@click="retryScreen"
+				>
+					<span class="intranet-text-btn__content-wrapper">
+						{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_SCREEN_RETRY') }}
+					</span>
+					<span class="intranet-text-btn__spinner" v-show="isScreenRetryWaiting"></span>
+				</button>
+				<span
+					v-if="canLoginBySms"
+					role="button"
+					tabindex="0"
+					class="intranet-island-otp-push__link"
+					data-testid="bx-intranet-2fa-phone-call-unavailable-sms"
+					@click="switchToSms"
+					@keydown.enter="switchToSms"
+					@keydown.space.prevent="switchToSms"
+				>
+					{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_CALL_SMS') }}
+				</span>
+				<span
+					role="button"
+					tabindex="0"
+					class="intranet-island-otp-push__link"
+					data-testid="bx-intranet-2fa-phone-call-unavailable-alternative"
+					@click="showAlternatives"
+					@keydown.enter="showAlternatives"
+					@keydown.space.prevent="showAlternatives"
+				>
+					{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_ALTERNATIVE_WAY') }}
+				</span>
+			</div>
+		</div>
+	`
+	};
+
+	const Screen = Object.freeze({
+		Starting: 'starting',
+		Waiting: 'waiting',
+		Confirmed: 'confirmed',
+		Declined: 'declined',
+		Expired: 'expired',
+		Restored: 'restored',
+		RateLimited: 'rateLimited',
+		Unavailable: 'unavailable',
+		DeliveryFailed: 'deliveryFailed',
+		Failed: 'failed'
+	});
+	const screenByFailureCode = Object.freeze({
+		rate_limited: Screen.RateLimited,
+		unavailable: Screen.Unavailable,
+		delivery_failed: Screen.DeliveryFailed,
+		not_found: Screen.Expired,
+		forbidden: Screen.Expired,
+		unknown: Screen.Failed
+	});
+	const failureCodesShownOverAttempt = new Set(['rate_limited', 'unavailable', 'delivery_failed', 'unknown']);
+	const screenByAttemptStatus = Object.freeze({
+		confirmed: Screen.Confirmed,
+		declined: Screen.Declined,
+		expired: Screen.Expired,
+		cancelled: Screen.Expired
+	});
+	const statusMessageByScreen = Object.freeze({
+		[Screen.Starting]: 'INTRANET_AUTH_OTP_MESSENGER_CONFIRM_STATUS_STARTING',
+		[Screen.Waiting]: 'INTRANET_AUTH_OTP_MESSENGER_CONFIRM_STATUS_WAITING',
+		[Screen.Confirmed]: 'INTRANET_AUTH_OTP_MESSENGER_CONFIRM_STATUS_CONFIRMED',
+		[Screen.Declined]: 'INTRANET_AUTH_OTP_MESSENGER_CONFIRM_STATUS_DECLINED',
+		[Screen.Expired]: 'INTRANET_AUTH_OTP_MESSENGER_CONFIRM_STATUS_EXPIRED',
+		[Screen.Restored]: 'INTRANET_AUTH_OTP_MESSENGER_CONFIRM_STATUS_RESTORED'
+	});
+	const resendableScreens = new Set([Screen.Waiting, Screen.Declined, Screen.Expired, Screen.Restored, Screen.RateLimited, Screen.DeliveryFailed, Screen.Failed]);
+	const getCurrentUnixSeconds = () => Math.floor(Date.now() / 1000);
+	const formatRemainingTime = seconds => {
+		const minutes = Math.floor(seconds / 60);
+		const restSeconds = String(seconds % 60).padStart(2, '0');
+		return `${minutes}:${restSeconds}`;
+	};
+
+	// @vue/component
+	const MessengerConfirm = {
+		name: 'IntranetLoginOtpAuthMessengerConfirm',
+		components: {
+			Alert: ui_system_alert_vue.Alert,
+			BIcon: ui_iconSet_api_vue.BIcon,
+			Captcha,
+			Headline: ui_system_typography_vue.Headline,
+			TextMd: ui_system_typography_vue.TextMd,
+			TextSm: ui_system_typography_vue.TextSm
+		},
+		props: {
+			errorMessage: {
+				type: String,
+				default: ''
+			},
+			authUrl: {
+				type: String,
+				default: ''
+			},
+			captchaCode: {
+				type: String,
+				default: ''
+			},
+			messengerConfirmState: {
+				/** @type MessengerConfirmState */
+				type: Object,
+				required: true
+			},
+			pushOtpConfig: {
+				type: Object,
+				default: null
+			}
+		},
+		emits: ['resend-messenger-confirm', 'show-alternatives'],
+		setup() {
+			return {
+				AlertDesign: ui_system_alert.AlertDesign,
+				Outline: ui_iconSet_api_vue.Outline,
+				Screen
+			};
+		},
+		data() {
+			return {
+				nowSeconds: getCurrentUnixSeconds(),
+				isMainBlockVisible: true,
+				isCaptchaBlockVisible: false
+			};
+		},
+		computed: {
+			attempt() {
+				return this.messengerConfirmState.attempt ?? null;
+			},
+			failure() {
+				return this.messengerConfirmState.failure ?? null;
+			},
+			isFailureOverAttempt() {
+				return Boolean(this.failure?.isAttemptKept) && failureCodesShownOverAttempt.has(this.failure.code);
+			},
+			screen() {
+				if (this.failure && !this.isFailureOverAttempt) {
+					return screenByFailureCode[this.failure.code] ?? Screen.Expired;
+				}
+				if (!this.attempt) {
+					return this.messengerConfirmState.isRestored ? Screen.Restored : Screen.Starting;
+				}
+				if (this.attempt.status === 'pending') {
+					return this.nowSeconds < this.attempt.expiresAt ? Screen.Waiting : Screen.Expired;
+				}
+				return screenByAttemptStatus[this.attempt.status] ?? Screen.Expired;
+			},
+			isPending() {
+				return this.screen === Screen.Starting || this.screen === Screen.Waiting;
+			},
+			resendAvailableAt() {
+				return this.failure?.resendAvailableAt ?? this.attempt?.resendAvailableAt ?? 0;
+			},
+			isResendVisible() {
+				return resendableScreens.has(this.screen) && this.nowSeconds >= this.resendAvailableAt;
+			},
+			timerMessage() {
+				if (this.screen === Screen.Waiting) {
+					return this.formatTimer('INTRANET_AUTH_OTP_MESSENGER_CONFIRM_TIMER', this.attempt.expiresAt);
+				}
+				return '';
+			},
+			resendTimerMessage() {
+				if (this.screen === Screen.Waiting || !resendableScreens.has(this.screen) || this.isResendVisible) {
+					return '';
+				}
+				return this.formatTimer('INTRANET_AUTH_OTP_MESSENGER_CONFIRM_RESEND_TIMER', this.resendAvailableAt);
+			},
+			statusMessage() {
+				const messageId = statusMessageByScreen[this.screen];
+				return messageId ? this.$Bitrix.Loc.getMessage(messageId) : '';
+			},
+			resendAnnouncement() {
+				if (this.screen === Screen.Waiting || !this.isResendVisible) {
+					return '';
+				}
+				return this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_MESSENGER_CONFIRM_RESEND');
+			},
+			failureMessage() {
+				if (!this.failure || this.isFailureOverAttempt && this.screen !== Screen.Waiting) {
+					return '';
+				}
+				if (this.failure.code === 'unavailable') {
+					return this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_MESSENGER_CONFIRM_UNAVAILABLE');
+				}
+				if (this.failure.code === 'unknown') {
+					return this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_MESSENGER_CONFIRM_ERROR');
+				}
+				if (this.failure.code === 'rate_limited' || this.failure.code === 'delivery_failed') {
+					return this.failure.message ?? '';
+				}
+				return '';
+			},
+			addressMessage() {
+				return this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_MESSENGER_CONFIRM_ADDRESS', {
+					'#ADDRESS#': window.location.host
+				});
+			},
+			backButtonLabel() {
+				return this.$Bitrix.Loc.getMessage(this.pushOtpConfig ? 'INTRANET_AUTH_OTP_MESSENGER_CONFIRM_BACK' : 'INTRANET_AUTH_OTP_MESSENGER_CONFIRM_BACK_TO_CODE');
+			}
+		},
+		created() {
+			this.clockIntervalId = setInterval(() => {
+				this.nowSeconds = getCurrentUnixSeconds();
+			}, 1000);
+		},
+		mounted() {
+			this.loader = new main_loader.Loader({
+				target: this.$refs.loader,
+				size: 48,
+				mode: 'inline'
+			});
+			this.loader.show();
+		},
+		beforeUnmount() {
+			clearInterval(this.clockIntervalId);
+			this.loader.destroy();
+		},
+		methods: {
+			...useOtpCaptchaFlow(),
+			formatTimer(messageId, deadline) {
+				const remainingSeconds = Math.max(0, deadline - this.nowSeconds);
+				return this.$Bitrix.Loc.getMessage(messageId, {
+					'#TIME#': formatRemainingTime(remainingSeconds)
+				});
+			},
+			resend() {
+				if (this.$refs.resendBlock?.contains(document.activeElement)) {
+					this.focusTitle();
+				}
+				this.$emit('resend-messenger-confirm');
+			},
+			showAlternatives() {
+				this.$emit('show-alternatives');
+			},
+			focusTitle() {
+				this.$refs.title.$el.focus();
+			}
+		},
+		template: `
+		<form
+			ref="authForm"
+			name="form_auth"
+			method="post"
+			target="_top"
+			:action="authUrl"
+		>
+			<input type="hidden" name="AUTH_FORM" value="Y"/>
+			<input type="hidden" name="TYPE" value="OTP"/>
+			<input type="hidden" name="USER_OTP"/>
+			<input type="hidden" name="CURRENT_STEP" value="messengerConfirm"/>
+			<input type="hidden" name="sessid" :value="this.$Bitrix.Loc.getMessage('bitrix_sessid')"/>
+
+			<div
+				v-show="isMainBlockVisible"
+				class="intranet-otp-messenger-confirm"
+				data-testid="bx-intranet-2fa-messenger-confirm"
+			>
+				<button
+					v-if="screen !== Screen.Confirmed"
+					type="button"
+					class="intranet-otp-messenger-confirm__back"
+					data-testid="bx-intranet-2fa-messenger-confirm-back"
+					:aria-label="backButtonLabel"
+					@click="showAlternatives"
+				>
+					<BIcon :name="Outline.ARROW_LEFT_L" :size="28"/>
+				</button>
+
+				<Headline
+					ref="title"
+					size="lg"
+					tag="h2"
+					align="center"
+					className="intranet-otp-messenger-confirm__title"
+					tabindex="-1"
+					data-testid="bx-intranet-2fa-messenger-confirm-title"
+				>
+					{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_MESSENGER_CONFIRM_TITLE') }}
+				</Headline>
+
+				<TextSm
+					tag="p"
+					align="center"
+					className="intranet-otp-messenger-confirm__secondary"
+					data-testid="bx-intranet-2fa-messenger-confirm-address"
+				>
+					{{ addressMessage }}
+				</TextSm>
+
+				<div
+					v-show="isPending"
+					ref="loader"
+					class="intranet-otp-messenger-confirm__loader"
+					aria-hidden="true"
+					data-testid="bx-intranet-2fa-messenger-confirm-loader"
+				></div>
+
+				<div
+					role="status"
+					aria-live="polite"
+					class="intranet-otp-messenger-confirm__status"
+					data-testid="bx-intranet-2fa-messenger-confirm-status"
+				>
+					<TextMd align="center">{{ statusMessage }}</TextMd>
+					<div
+						v-if="resendAnnouncement"
+						class="intranet-otp-messenger-confirm__announcement"
+						data-testid="bx-intranet-2fa-messenger-confirm-resend-announcement"
+					>
+						{{ resendAnnouncement }}
+					</div>
+				</div>
+
+				<div
+					v-if="timerMessage"
+					role="timer"
+					class="intranet-otp-messenger-confirm__secondary"
+					data-testid="bx-intranet-2fa-messenger-confirm-timer"
+				>
+					<TextSm align="center">{{ timerMessage }}</TextSm>
+				</div>
+
+				<TextSm
+					v-if="isPending"
+					tag="p"
+					align="center"
+					className="intranet-otp-messenger-confirm__secondary"
+					data-testid="bx-intranet-2fa-messenger-confirm-hint"
+				>
+					{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_MESSENGER_CONFIRM_HINT') }}
+				</TextSm>
+
+				<div
+					v-if="errorMessage"
+					role="alert"
+					class="intranet-otp-messenger-confirm__block"
+					data-testid="bx-intranet-2fa-messenger-confirm-auth-error"
+				>
+					<Alert :design="AlertDesign.tintedAlert"><span v-html="errorMessage"></span></Alert>
+				</div>
+
+				<div
+					v-if="failureMessage"
+					role="alert"
+					class="intranet-otp-messenger-confirm__block"
+					data-testid="bx-intranet-2fa-messenger-confirm-error"
+				>
+					<Alert :design="AlertDesign.tintedAlert">{{ failureMessage }}</Alert>
+				</div>
+
+				<div
+					v-if="isResendVisible || resendTimerMessage"
+					ref="resendBlock"
+					class="intranet-otp-messenger-confirm__resend"
+				>
+					<button
+						v-if="isResendVisible"
+						type="button"
+						class="intranet-island-otp-push__link intranet-otp-messenger-confirm__resend-link"
+						data-testid="bx-intranet-2fa-messenger-confirm-resend"
+						:disabled="messengerConfirmState.isSending"
+						@click="resend"
+					>
+						{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_MESSENGER_CONFIRM_RESEND') }}
+					</button>
+					<div
+						v-else
+						role="timer"
+						class="intranet-otp-messenger-confirm__secondary"
+						data-testid="bx-intranet-2fa-messenger-confirm-timer"
+					>
+						<TextSm align="center">{{ resendTimerMessage }}</TextSm>
+					</div>
+				</div>
+			</div>
+
+			<template v-if="captchaCode">
+				<captcha
+					v-show="isCaptchaBlockVisible"
+					:captchaCode="captchaCode"
+				></captcha>
+			</template>
+		</form>
+	`
+	};
+
+	const PHONE_CALL_EXTENSION = 'intranet.login.otp-auth.phone-call';
+
+	/**
+	 * The call screen carries the QR generator and its own design system dependencies, and it is
+	 * reachable only after the user asks for the phone channel, so the login page never loads it upfront.
+	 * The loader of the platform deduplicates a request by the extension name, so nothing is cached here.
+	 */
+	const loadPhoneCallScreen = () => main_core.Runtime.loadExtension(PHONE_CALL_EXTENSION);
+
+	// Holds the place of the call screen while its extension travels, so the card is never blank.
+	const createPhoneCallScreenFallback = (messageId, role) => ({
+		computed: {
+			message() {
+				return this.$Bitrix.Loc.getMessage(messageId);
+			}
+		},
+		template: `
+		<div
+			class="intranet-otp-phone-call-fallback"
+			role="${role}"
+			data-testid="bx-intranet-2fa-phone-call-fallback"
+		>{{ message }}</div>
+	`
+	});
+
 	// @vue/component
 	const Main = {
 		components: {
@@ -2085,10 +2753,17 @@ this.BX.Intranet = this.BX.Intranet || {};
 			AlternativeMethods,
 			ApplicationOfflineCode,
 			Sms,
+			PhoneCall: ui_vue3.defineAsyncComponent({
+				loader: async () => (await loadPhoneCallScreen()).PhoneCall,
+				loadingComponent: createPhoneCallScreenFallback('INTRANET_AUTH_OTP_CALL_STATUS_STARTING', 'status'),
+				errorComponent: createPhoneCallScreenFallback('INTRANET_AUTH_OTP_CALL_ERROR', 'alert')
+			}),
+			PhoneCallUnavailable,
 			Email,
 			RecoveryCodes,
 			RecoverAccess,
-			Captcha
+			Captcha,
+			MessengerConfirm
 		},
 		props: {
 			rootNode: {
@@ -2115,6 +2790,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 				type: String,
 				default: ''
 			},
+			backButtonLabel: {
+				type: String,
+				default: ''
+			},
 			rememberOtp: {
 				type: Boolean,
 				default: false
@@ -2132,6 +2811,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 				default: false
 			},
 			canLoginByEmail: {
+				type: Boolean,
+				default: false
+			},
+			canLoginByCall: {
 				type: Boolean,
 				default: false
 			},
@@ -2175,6 +2858,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 				type: Boolean,
 				default: false
 			},
+			canUseMessengerConfirm: {
+				type: Boolean,
+				default: false
+			},
 			errorMessageText: {
 				type: String,
 				default: null
@@ -2186,6 +2873,18 @@ this.BX.Intranet = this.BX.Intranet || {};
 			userId: {
 				type: Number,
 				default: 0
+			},
+			callApi: {
+				type: Object,
+				default: null
+			},
+			createCallCoordinator: {
+				type: Function,
+				default: null
+			},
+			loginFinisher: {
+				type: Function,
+				default: null
 			}
 		},
 		setup() {
@@ -2195,31 +2894,71 @@ this.BX.Intranet = this.BX.Intranet || {};
 			};
 		},
 		data() {
-			let currentStep = 'legacy';
-			if (this.pushOtpConfig) {
-				currentStep = this.currentStep ?? 'push';
-			}
+			const currentStep = this.resolveInitialStep();
 			return {
 				isWaiting: false,
 				errorMessage: this.errorMessageText,
 				currentAuthStep: currentStep,
-				isAlternativeMethodsAvailable: this.canLoginBySms || this.canLoginByEmail || this.isRecoveryCodesEnabled,
-				pullClient: null
+				pullClient: null,
+				// A raw instance: reactivity would break the private fields of the state class.
+				confirmationState: this.canLoginByCall ? ui_vue3.markRaw(new intranet_phoneConfirmation.PhoneConfirmationState()) : null,
+				callRuntime: null,
+				callAttempt: null,
+				hasCallAttemptStarted: false,
+				isCallChannelUnavailable: false,
+				callErrorMessage: '',
+				captchaSid: this.captchaCode,
+				// The call scenario spends its own sid on every answer the server rejects, so the page keeps its one.
+				callCaptchaSid: this.captchaCode,
+				callCaptchaWord: '',
+				isCallRetryWaiting: false,
+				isCallExpired: false,
+				isCallCaptchaVisible: false,
+				isPhoneCallScreenBroken: false,
+				isPhoneCallScreenLoading: false,
+				messengerConfirmState: {
+					attempt: null,
+					failure: null,
+					isRestored: currentStep === 'messengerConfirm',
+					isSending: false
+				}
 			};
 		},
 		computed: {
 			currentComponent() {
+				if (this.currentAuthStep === 'phoneCall' && this.isPhoneCallScreenBroken) {
+					return 'PhoneCallUnavailable';
+				}
 				const components = {
 					legacy: 'LegacyOtp',
 					push: 'PushOtp',
 					alternative: 'AlternativeMethods',
 					sms: 'Sms',
+					phoneCall: 'PhoneCall',
 					email: 'Email',
 					recoveryCodes: 'RecoveryCodes',
 					recoverAccess: 'RecoverAccess',
-					applicationOfflineCode: 'ApplicationOfflineCode'
+					applicationOfflineCode: 'ApplicationOfflineCode',
+					messengerConfirm: 'MessengerConfirm'
 				};
 				return components[this.currentAuthStep] || 'LegacyOtp';
+			},
+			currentErrorMessage() {
+				return this.currentAuthStep === 'phoneCall' ? this.callErrorMessage : this.errorMessage;
+			},
+			// The call screen answers the captcha of its own scenario, every other step answers the page one.
+			currentCaptchaCode() {
+				return this.currentAuthStep === 'phoneCall' ? this.callCaptchaSid : this.captchaSid;
+			},
+			// A channel that has already reported itself unavailable is no longer offered as a way in.
+			isCallChannelAvailable() {
+				return this.canLoginByCall && !this.isCallChannelUnavailable;
+			},
+			isAlternativeMethodsAvailable() {
+				return this.canLoginBySms || this.isCallChannelAvailable || this.canLoginByEmail || this.isRecoveryCodesEnabled || this.canUseMessengerConfirm;
+			},
+			isMobileDevice() {
+				return main_core.Browser.isMobile();
 			},
 			currentHelpButtonConfig() {
 				const helpButtonConfig = this.helpButtonConfigByStep?.[this.currentAuthStep];
@@ -2231,14 +2970,30 @@ this.BX.Intranet = this.BX.Intranet || {};
 				}
 				return null;
 			},
+			backToLoginUrl() {
+				return this.accountChangeUrl || this.authLoginUrl;
+			},
 			isBackToLoginVisible() {
-				return !this.notShowLinks && main_core.Type.isStringFilled(this.authLoginUrl);
+				return !this.notShowLinks && main_core.Type.isStringFilled(this.backToLoginUrl);
+			}
+		},
+		watch: {
+			currentAuthStep(step, previousStep) {
+				if (step === 'phoneCall') {
+					this.pullClient?.stop();
+				} else if (previousStep === 'phoneCall') {
+					this.startPushOtpPull();
+				}
 			}
 		},
 		created() {
 			configureOtpAnalytics({
 				userId: this.userId
 			});
+			this.initConfirmationCall();
+			this.messengerConfirmRuntime = null;
+			this.messengerConfirmStart = null;
+			this.messengerConfirmOpenedFrom = null;
 		},
 		mounted() {
 			if (this.pushOtpConfig) {
@@ -2249,37 +3004,334 @@ this.BX.Intranet = this.BX.Intranet || {};
 		},
 		beforeUnmount() {
 			this.pushOtpStore.stopCooldown();
+			this.callRuntime?.release();
+			this.messengerConfirmRuntime?.cancel();
 		},
 		methods: {
+			resolveInitialStep() {
+				const isMessengerConfirmRestored = this.currentStep === 'messengerConfirm';
+				if (isMessengerConfirmRestored && this.canUseMessengerConfirm) {
+					return 'messengerConfirm';
+				}
+				if (!this.pushOtpConfig) {
+					return 'legacy';
+				}
+				return this.currentStep && !isMessengerConfirmRestored ? this.currentStep : 'push';
+			},
 			onSubmitForm() {
 				this.isWaiting = true;
+				if (this.currentAuthStep === 'sms') {
+					this.callRuntime?.confirmBySms();
+				}
 			},
 			onShowAlternatives() {
-				this.currentAuthStep = 'alternative';
+				const isLeavingMessengerConfirm = this.currentAuthStep === 'messengerConfirm';
+				if (isLeavingMessengerConfirm) {
+					this.messengerConfirmRuntime?.cancel();
+				}
+				this.showFactorOutsidePhoneChannel(this.pushOtpConfig ? 'alternative' : 'legacy');
+				if (isLeavingMessengerConfirm) {
+					this.returnFocusFromMessengerConfirm(this.currentAuthStep);
+				}
 			},
+			onShowMessengerConfirm() {
+				this.messengerConfirmOpenedFrom = this.currentAuthStep;
+				Object.assign(this.messengerConfirmState, {
+					attempt: null,
+					failure: null,
+					isRestored: false
+				});
+				this.showFactorOutsidePhoneChannel('messengerConfirm');
+				this.startMessengerConfirm();
+				this.$nextTick(() => this.$refs.authComponent?.focusTitle?.());
+			},
+			returnFocusFromMessengerConfirm(targetStep) {
+				this.$nextTick(() => {
+					const isFocusLost = !document.activeElement || document.activeElement === document.body;
+					if (this.messengerConfirmOpenedFrom === targetStep || isFocusLost) {
+						this.$refs.authComponent?.focusMessengerConfirmEntry?.();
+					}
+				});
+			},
+			onResendMessengerConfirm() {
+				this.startMessengerConfirm();
+			},
+			async startMessengerConfirm() {
+				const start = this.getMessengerConfirmRuntime().start();
+				this.messengerConfirmStart = start;
+				this.messengerConfirmState.isSending = true;
+				try {
+					await start;
+				} finally {
+					if (this.messengerConfirmStart === start) {
+						this.messengerConfirmState.isSending = false;
+					}
+				}
+			},
+			getMessengerConfirmRuntime() {
+				if (this.messengerConfirmRuntime === null) {
+					this.messengerConfirmRuntime = new intranet_login_otpAuth_messengerConfirm.MessengerConfirmRuntime({
+						events: {
+							onAttempt: attempt => {
+								this.messengerConfirmState.attempt = attempt;
+								this.messengerConfirmState.failure = null;
+							},
+							onFailure: status => {
+								this.messengerConfirmState.attempt = {
+									...this.messengerConfirmState.attempt,
+									status
+								};
+							},
+							onError: error => {
+								this.messengerConfirmState.failure = error;
+							},
+							onConfirmed: code => this.completeMessengerConfirm(code)
+						}
+					});
+				}
+				return this.messengerConfirmRuntime;
+			},
+			completeMessengerConfirm(code) {
+				this.messengerConfirmState.attempt = {
+					...this.messengerConfirmState.attempt,
+					status: 'confirmed'
+				};
+				this.messengerConfirmState.failure = null;
+				if (this.currentAuthStep === 'messengerConfirm') {
+					this.submitMessengerConfirmCode(code);
+					return;
+				}
+				this.showFactorOutsidePhoneChannel('messengerConfirm');
+				this.$nextTick(() => this.submitMessengerConfirmCode(code));
+			},
+			submitMessengerConfirmCode(code) {
+				const component = this.$refs.authComponent;
+				const form = component?.$refs?.authForm;
+				if (!form?.USER_OTP) {
+					return;
+				}
+				form.USER_OTP.value = code;
+				if (this.captchaCode && component?.showCaptcha) {
+					component.showCaptcha();
+					return;
+				}
+				form.submit();
+			},
+			/**
+			 * The phone channel chosen from the factor list is a new decision of the user: an attempt that
+			 * has ended no longer holds the call screen on its retry, so the screen asks for a new one.
+			 */
 			onShowSms() {
+				if (!this.canLoginByCall) {
+					this.currentAuthStep = 'sms';
+					return;
+				}
+				this.requestPhoneCallScreen();
+				if (this.callRuntime?.chooseCall() === false) {
+					this.awaitNewCallAttempt();
+				}
+				this.currentAuthStep = 'phoneCall';
+			},
+			onRetryPhoneCallScreen() {
+				this.requestPhoneCallScreen();
+			},
+			/**
+			 * A failed load reaches the step as a state of its own with the ways out of the phone
+			 * channel, instead of a text the user cannot act on.
+			 */
+			requestPhoneCallScreen(load = loadPhoneCallScreen) {
+				if (this.isPhoneCallScreenLoading) {
+					return Promise.resolve();
+				}
+				this.isPhoneCallScreenLoading = true;
+				return load().then(() => {
+					this.isPhoneCallScreenBroken = false;
+				}, () => {
+					this.isPhoneCallScreenBroken = true;
+				}).finally(() => {
+					this.isPhoneCallScreenLoading = false;
+				});
+			},
+			onSwitchToSms() {
 				this.currentAuthStep = 'sms';
+				this.callRuntime?.switchToSms();
+			},
+			/**
+			 * The call screen asks the runtime for its attempt as soon as it is shown: a live attempt goes on
+			 * with its number and countdown, an ended one keeps its retry, so the switch never pays for a call.
+			 */
+			onSwitchToCall() {
+				this.requestPhoneCallScreen();
+				this.currentAuthStep = 'phoneCall';
+				this.callRuntime?.switchToCall();
 			},
 			onShowEmail() {
-				this.currentAuthStep = 'email';
+				this.showFactorOutsidePhoneChannel('email');
 			},
 			onShowRecoveryCodes() {
-				this.currentAuthStep = 'recoveryCodes';
+				this.showFactorOutsidePhoneChannel('recoveryCodes');
 			},
 			onShowRecoverAccess() {
-				this.currentAuthStep = 'recoverAccess';
+				this.showFactorOutsidePhoneChannel('recoverAccess');
+			},
+			/**
+			 * Every step outside the phone channel gives the call resources back, the screen of choice
+			 * included: a return to the call screen resumes the same attempt instead of asking for a new
+			 * service number. The captcha of the released attempt goes with it, so a later return to the
+			 * call screen never shows a picture whose sid is already spent. The sms step is the only
+			 * exception and keeps both the attempt and its captcha alive.
+			 */
+			showFactorOutsidePhoneChannel(step) {
+				this.currentAuthStep = step;
+				this.callCaptchaWord = '';
+				this.isCallCaptchaVisible = false;
+				this.callRuntime?.release();
 			},
 			onApplicationOfflineCode() {
-				this.currentAuthStep = 'applicationOfflineCode';
+				this.showFactorOutsidePhoneChannel('applicationOfflineCode');
 			},
 			onBackToPush() {
-				this.currentAuthStep = 'push';
+				this.showFactorOutsidePhoneChannel('push');
 			},
 			onBackToLegacy() {
-				this.currentAuthStep = 'legacy';
+				this.showFactorOutsidePhoneChannel('legacy');
 			},
 			onClearErrors() {
 				this.errorMessage = '';
+			},
+			initConfirmationCall() {
+				if (this.confirmationState === null) {
+					return;
+				}
+
+				// A raw instance: reactivity would break the private fields of the runtime.
+				this.callRuntime = ui_vue3.markRaw(new ConfirmationCallRuntime({
+					state: this.confirmationState,
+					api: this.callApi,
+					createCoordinator: this.createCallCoordinator,
+					resolveCompletion: () => this.resolveCallCompletion()
+				}));
+				this.callRuntime.setEvents({
+					onAttempt: attempt => this.onCallAttempt(attempt),
+					onFailure: status => this.onCallFailure(status),
+					onRenewal: () => this.awaitNewCallAttempt(),
+					onCompletionPending: () => this.onCallCompletionPending(),
+					onCaptchaDemand: captchaSid => this.onCallCaptchaDemand(captchaSid),
+					onConfirmed: () => this.finishLogin()
+				});
+			},
+			onRequestCall() {
+				this.callRuntime?.ensureStarted();
+			},
+			onRetryCall() {
+				if (this.callRuntime === null || this.isCallRetryWaiting) {
+					return Promise.resolve();
+				}
+				this.isCallRetryWaiting = true;
+				this.awaitNewCallAttempt();
+				return this.callRuntime.start().finally(() => {
+					this.isCallRetryWaiting = false;
+				});
+			},
+			onCallAttempt(attempt) {
+				this.callAttempt = attempt;
+				this.hasCallAttemptStarted = true;
+				this.callErrorMessage = '';
+				this.isCallExpired = false;
+			},
+			/**
+			 * The dead attempt leaves the screen at once: its number, its qr code and its countdown would
+			 * otherwise stay usable while the new one is on its way.
+			 */
+			awaitNewCallAttempt() {
+				this.callErrorMessage = '';
+				this.isCallExpired = false;
+				this.callAttempt = null;
+			},
+			/**
+			 * While the runtime renews the expired window on its own, the screen waits for the new number
+			 * instead of showing the expiry for a moment.
+			 */
+			onCallExpired() {
+				if (this.callRuntime?.reachDeadline() === true) {
+					this.awaitNewCallAttempt();
+					return;
+				}
+				this.isCallExpired = true;
+			},
+			/**
+			 * An expired attempt puts the call view into its own expired state, which offers the retry
+			 * instead of a message. A channel that has never given a number out and has no sms beside it
+			 * is marked unavailable, so the factor list stops offering the way the user has just left.
+			 * The answer the server rejected has spent the call sid, so the next demand brings a fresh one.
+			 */
+			onCallFailure(status) {
+				this.callCaptchaWord = '';
+				this.callCaptchaSid = '';
+				this.isCallCaptchaVisible = false;
+				if (!this.hasCallAttemptStarted && !this.canLoginBySms) {
+					this.isCallChannelUnavailable = true;
+					this.currentAuthStep = this.isAlternativeMethodsAvailable ? 'alternative' : 'push';
+					return;
+				}
+				if (status === intranet_phoneConfirmation.CallStatus.Expired) {
+					this.isCallExpired = true;
+					return;
+				}
+				this.callErrorMessage = this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_CALL_ERROR');
+			},
+			/**
+			 * A confirmed call finishes the login from the call screen, so the captcha it still needs is
+			 * shown there even when the user has already moved to the sms channel.
+			 */
+			onCallCompletionPending() {
+				this.isCallCaptchaVisible = true;
+				this.currentAuthStep = 'phoneCall';
+			},
+			/**
+			 * The rejected answer has spent the sid, while the call behind it stays confirmed: the fresh
+			 * sid brings a new picture to the same call, so the login needs no second outgoing call.
+			 */
+			onCallCaptchaDemand(captchaSid) {
+				this.callCaptchaSid = captchaSid;
+				this.callCaptchaWord = '';
+				this.callErrorMessage = '';
+				this.isCallCaptchaVisible = true;
+				this.currentAuthStep = 'phoneCall';
+			},
+			onCallCaptchaSubmit(captchaWord) {
+				this.callCaptchaWord = captchaWord;
+				this.isCallCaptchaVisible = false;
+				this.callRuntime?.resumeCompletion();
+			},
+			/**
+			 * The completion waits while a required captcha has no answer yet: the server rejects a login
+			 * without it, and the client never receives the one time code to submit instead.
+			 */
+			resolveCallCompletion() {
+				if (this.callCaptchaSid !== '' && this.callCaptchaWord === '') {
+					return null;
+				}
+				return {
+					rememberDevice: this.rememberOtp && localStorage.getItem('OTP_REMEMBER_CHECKED') === 'Y',
+					captchaWord: this.callCaptchaWord,
+					captchaSid: this.callCaptchaSid
+				};
+			},
+			/**
+			 * The server has already authorized the session, so the page only has to be reopened as the
+			 * authorized one.
+			 */
+			finishLogin() {
+				if (this.loginFinisher !== null) {
+					this.loginFinisher();
+					return;
+				}
+				if (this.authUrl === '') {
+					location.reload();
+					return;
+				}
+				location.assign(this.authUrl);
 			},
 			onHelpButtonClick() {
 				const articleId = this.currentHelpButtonConfig?.articleId;
@@ -2304,6 +3356,17 @@ this.BX.Intranet = this.BX.Intranet || {};
 						});
 					}
 				});
+				this.startPushOtpPull();
+			},
+			/**
+			 * The call screen keeps a pull connection of its own to another server, so the push factor
+			 * gives its connection back while it is not the one the user is answering. The sms step is
+			 * the exception: the call attempt stays alive there and can still confirm the login.
+			 */
+			startPushOtpPull() {
+				if (this.pullClient === null) {
+					return;
+				}
 				try {
 					this.pullClient.start(this.pushOtpConfig.pullConfig);
 				} catch (error) {
@@ -2326,20 +3389,21 @@ this.BX.Intranet = this.BX.Intranet || {};
 					return false;
 				}
 				const {
-					USER_OTP: otpInput
+					USER_OTP: otpInput,
+					OTP_SOURCE: existingOtpSourceInput
 				} = formRef;
 				otpInput.value = code;
-				const otpSourceInput = formRef.OTP_SOURCE ?? main_core.Dom.create('input', {
+				const otpSourceInput = existingOtpSourceInput ?? main_core.Dom.create('input', {
 					attrs: {
 						type: 'hidden',
 						name: 'OTP_SOURCE'
 					}
 				});
-				if (!formRef.OTP_SOURCE) {
+				if (!existingOtpSourceInput) {
 					main_core.Dom.append(otpSourceInput, formRef);
 				}
 				otpSourceInput.value = 'push';
-				const hasCaptcha = Boolean(this.captchaCode);
+				const hasCaptcha = Boolean(this.captchaSid);
 				if (hasCaptcha && componentRef?.showCaptcha) {
 					componentRef.showCaptcha();
 					return true;
@@ -2355,9 +3419,12 @@ this.BX.Intranet = this.BX.Intranet || {};
 		 :authUrl="authUrl"
 		 :authOtpHelpLink="authOtpHelpLink"
 		 :rememberOtp="rememberOtp"
-		 :captchaCode="captchaCode"
+		 :captchaCode="currentCaptchaCode"
 		 :canLoginBySms="canLoginBySms"
+		 :canLoginByCall="isCallChannelAvailable"
 		 :canLoginByEmail="canLoginByEmail"
+		 :confirmationState="confirmationState"
+		 :isMobile="isMobileDevice"
 		 :isRecoveryCodesEnabled="isRecoveryCodesEnabled"
 		 :isDeviceConnectSkipped="isDeviceConnectSkipped"
 		 :maskedUserAuthPhoneNumber="maskedUserAuthPhoneNumber"
@@ -2365,27 +3432,44 @@ this.BX.Intranet = this.BX.Intranet || {};
 		 :userDevice="userDevice"
 		 :userData="userData"
 		 :accountChangeUrl="accountChangeUrl"
+		 :backButtonLabel="backButtonLabel"
 		 :pushOtpConfig="pushOtpConfig"
 		 :recoveryCodesHelpLink="recoveryCodesHelpLink"
-		 :errorMessage="errorMessage"
+		 :errorMessage="currentErrorMessage"
 		 :showPushOtpFailureDetails="showPushOtpFailureDetails"
+		 :callAttempt="callAttempt"
+		 :isRetryWaiting="isCallRetryWaiting"
+		 :isExpired="isCallExpired"
+		 :isScreenRetryWaiting="isPhoneCallScreenLoading"
+		 :isCaptchaVisible="isCallCaptchaVisible"
 		 :isAlternativeMethodsAvailable="isAlternativeMethodsAvailable"
 		 :canSendRequestRecoverAccess="canSendRequestRecoverAccess"
+		 :canUseMessengerConfirm="canUseMessengerConfirm"
+		 :messengerConfirmState="messengerConfirmState"
 		 @form-submit="onSubmitForm"
 		 @show-alternatives="onShowAlternatives"
 		 @back-to-push="onBackToPush"
 		 @back-to-legacy="onBackToLegacy"
 		 @show-sms="onShowSms"
+		 @switch-to-sms="onSwitchToSms"
+		 @switch-to-call="onSwitchToCall"
+		 @request-call="onRequestCall"
+		 @retry-call="onRetryCall"
+		 @call-expired="onCallExpired"
+		 @retry-screen="onRetryPhoneCallScreen"
+		 @submit-captcha="onCallCaptchaSubmit"
 		 @show-email="onShowEmail"
 		 @show-recovery-codes="onShowRecoveryCodes"
 		 @show-recover-access="onShowRecoverAccess"
 		 @application-offline-code="onApplicationOfflineCode"
+		 @show-messenger-confirm="onShowMessengerConfirm"
+		 @resend-messenger-confirm="onResendMessengerConfirm"
 		 @clear-errors="onClearErrors"
 		/>
 		<Teleport to=".intranet-body__header-right" v-if="isBackToLoginVisible">
 			<a
 				class="intranet-text-btn intranet-text-btn--auth"
-				:href="authLoginUrl"
+				:href="backToLoginUrl"
 				rel="nofollow"
 				data-testid="bx-intranet-2fa-back-to-login"
 			>
@@ -2393,7 +3477,12 @@ this.BX.Intranet = this.BX.Intranet || {};
 			</a>
 		</Teleport>
 		<Teleport to=".intranet-body__footer-right" v-if="currentHelpButtonConfig">
-			<button type="button" class="intranet-help-widget intranet-page-base__help" @click="onHelpButtonClick">
+			<button
+				type="button"
+				class="intranet-help-widget intranet-page-base__help"
+				data-testid="bx-intranet-2fa-help"
+				@click="onHelpButtonClick"
+			>
 				<i class="ui-icon-set intranet-help-widget__icon"></i>
 				<span class="intranet-help-widget__text">
 					{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_HELP') }}
@@ -2418,11 +3507,13 @@ this.BX.Intranet = this.BX.Intranet || {};
 				authOtpHelpLink: params.authOtpHelpLink,
 				helpButtonConfigByStep: params.helpButtonConfigByStep,
 				authLoginUrl: params.authLoginUrl,
+				backButtonLabel: params.backButtonLabel,
 				rememberOtp: params.rememberOtp,
 				captchaCode: params.captchaCode,
 				notShowLinks: params.notShowLinks,
 				canLoginBySms: params.canLoginBySms,
 				canLoginByEmail: params.canLoginByEmail,
+				canLoginByCall: params.canLoginByCall,
 				isRecoveryCodesEnabled: params.isRecoveryCodesEnabled,
 				isDeviceConnectSkipped: params.isDeviceConnectSkipped,
 				maskedUserAuthPhoneNumber: params.maskedUserAuthPhoneNumber,
@@ -2433,6 +3524,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 				accountChangeUrl: params.accountChangeUrl,
 				currentStep: params.currentStep,
 				showPushOtpFailureDetails: params.showPushOtpFailureDetails,
+				canUseMessengerConfirm: params.canUseMessengerConfirm,
 				errorMessageText: params.errorMessage,
 				canSendRequestRecoverAccess: params.canSendRequestRecoverAccess,
 				userId: params.userId
@@ -2443,7 +3535,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 	}
 
+	exports.Captcha = Captcha;
 	exports.OtpAuth = OtpAuth;
+	exports.OtpCallAnalyticsEvent = OtpCallAnalyticsEvent;
+	exports.sendOtpAnalytics = sendOtpAnalytics;
 
-})(this.BX.Intranet.Login = this.BX.Intranet.Login || {}, BX.Vue3, BX, BX.Vue3.Pinia, BX, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.UI.Analytics, BX.Vue3.Components, BX.UI.IconSet);
+})(this.BX.Intranet.Login = this.BX.Intranet.Login || {}, BX.Vue3, BX, BX.Vue3.Pinia, BX, BX.Intranet.PhoneConfirmation, BX.UI.Analytics, BX.Intranet.Login.MessengerConfirm, BX.UI.System.Typography.Vue, BX.Vue3.Components, BX.UI.IconSet, window, BX.UI.IconSet, BX, BX.UI.System.Alert, BX.UI.System.Alert.Vue);
 //# sourceMappingURL=otp.bundle.js.map

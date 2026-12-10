@@ -12,21 +12,41 @@ type EmptySettingsControls = {
 // selected source stands in the document of that source, not in the document of the template.
 const emptyByKey: Map<string, boolean> = new Map();
 
-function buildKey(activityType: ?string, documentType: ?Array<string>): ?string
+type TemplateContext = {
+	templateId?: number,
+	draftId?: number,
+	authoringDocumentType?: Array<string>,
+};
+
+function buildKey(activityType: ?string, documentType: ?Array<string>, context: TemplateContext): ?string
 {
 	if (!activityType || !Array.isArray(documentType) || documentType.length === 0)
 	{
 		return null;
 	}
 
-	return [activityType, ...documentType].join('@');
+	return JSON.stringify([
+		activityType,
+		documentType,
+		context.templateId,
+		context.draftId,
+		context.authoringDocumentType,
+	]);
 }
 
 export const settingsControlsMemory = {
-	remember(activityType: ?string, documentType: ?Array<string>, response: ?Object): void
+	remember(
+		activityType: ?string,
+		documentType: ?Array<string>,
+		response: ?Object,
+		context: TemplateContext = {},
+	): void
 	{
-		const key = buildKey(activityType, documentType);
-		if (!key || response?.controls !== null)
+		const key = buildKey(activityType, documentType, context);
+		// SetupTemplateActivity changes from the legacy dialog to the new form when an AI trigger is connected.
+		// Its empty response must not survive that change: the template id and draft id stay the same while the
+		// in-memory scheme changes, so the next open has to ask the server again.
+		if (!key || response?.controls !== null || activityType === 'SetupTemplateActivity')
 		{
 			return;
 		}
@@ -34,9 +54,13 @@ export const settingsControlsMemory = {
 		emptyByKey.set(key, Boolean(response.useDocumentContext));
 	},
 
-	get(activityType: ?string, documentType: ?Array<string>): EmptySettingsControls | null
+	get(
+		activityType: ?string,
+		documentType: ?Array<string>,
+		context: TemplateContext = {},
+	): EmptySettingsControls | null
 	{
-		const key = buildKey(activityType, documentType);
+		const key = buildKey(activityType, documentType, context);
 		if (!key || !emptyByKey.has(key))
 		{
 			return null;

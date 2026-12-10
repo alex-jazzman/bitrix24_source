@@ -17,12 +17,31 @@ $this->IncludeLangFile("show.php");
 /** @var string $componentPath */
 /** @var \Bitrix\Disk\Internals\BaseComponent $component */
 
+use Bitrix\Main\Localization\Loc;
+
+$this->setFrameMode(true);
+$this->addExternalCss(
+	'/bitrix/js/disk/css/legacy_uf_common.css'
+);
+
+
+if (($arParams['IS_FILE_UNAVAILABLE'] ?? 'N') === 'Y')
+{
+	?><script>BX.load(['/bitrix/js/disk/css/legacy_uf_common.css']);</script><?php
+
+	?><span class="feed-com-file-inline feed-com-file-wrap diskuf-files-entity"><?php
+		?><span class="feed-com-file-inline feed-com-file-icon"></span><?php
+		?><span class="feed-com-file-inline feed-com-file-deleted-name"><?php
+		?><?= Loc::getMessage('DISK_UF_FILE_IS_UNAVAILABLE')?></span><?php
+	?></span><?php
+
+	return;
+}
+
 if (count($arResult['FILES']) <= 0)
 {
 	return;
 }
-
-$this->setFrameMode(true);
 
 $jsIds = "";
 

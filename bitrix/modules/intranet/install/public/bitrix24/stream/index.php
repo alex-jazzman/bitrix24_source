@@ -271,4 +271,12 @@ $APPLICATION->IncludeComponent(
 	array("HIDE_ICONS" => "N")
 );
 
+$APPLICATION->IncludeComponent(
+	"bitrix:intranet.marketplace.banner",
+	"",
+	[],
+	null,
+	["HIDE_ICONS" => "N"],
+);
+
 require($_SERVER["DOCUMENT_ROOT"]."/bitrix/footer.php");

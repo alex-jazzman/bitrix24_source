@@ -1,5 +1,13 @@
+import { computed } from 'ui.vue3';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
+import { useLoc } from '../../../../shared/composables';
 import './catalog-group-back-btn.css';
+import '../catalog-focus-ring.css';
+
+type CatalogGroupBackBtnSetup = {
+	iconSet: { [string]: string },
+	ariaLabel: string,
+};
 
 const GROUP_BACK_BTN_CLASS_NAMES = {
 	base: 'editor-chart-group-back-btn',
@@ -27,9 +35,19 @@ export const CatalogGroupBackBtn = {
 			default: false,
 		},
 	},
-	setup(): { iconSet: { [string]: string } }
+	setup(props): CatalogGroupBackBtnSetup
 	{
-		return { iconSet: Outline };
+		const { getMessage } = useLoc();
+		const ariaLabel = computed((): string => {
+			return getMessage('BIZPROCDESIGNER_EDITOR_CATALOG_BACK_TO_GROUPS_ARIA', {
+				'#TITLE#': props.groupTitle,
+			});
+		});
+
+		return {
+			iconSet: Outline,
+			ariaLabel,
+		};
 	},
 	computed: {
 		groupBackBtnCalssNames(): { [string]: boolean }
@@ -49,7 +67,9 @@ export const CatalogGroupBackBtn = {
 	},
 	template: `
 		<button
+			type="button"
 			:class="groupBackBtnCalssNames"
+			:aria-label="ariaLabel"
 			:data-test-id="$testId('catalogGroupBackBtn')"
 		>
 			<div

@@ -13,8 +13,10 @@ use Bitrix\Tasks\Onboarding\Event\OnboardingCounterListener;
 use Bitrix\Tasks\Onboarding\Event\ExpiredSoonEventListener;
 use Bitrix\Tasks\Onboarding\Event\UpdateTaskEventListener;
 use Bitrix\Tasks\Onboarding\Event\ViewTaskEventListener;
+use Bitrix\Tasks\Replication\EventHandler\OnTaskCompleted\AfterCompletionReplicationHandler;
 use Bitrix\Tasks\V2\Internal\EventHandler\AccessRequest;
 use Bitrix\Tasks\V2\Internal\EventHandler\Reminder;
+use Bitrix\Tasks\V2\Internal\Integration\Bizproc\EventHandler\ExpiredSoonTriggerScheduleListener;
 
 $eventManager = EventManager::getInstance();
 
@@ -103,8 +105,23 @@ $eventManager->addEventHandler(
 	{
 		$before = $event->getParameter('before');
 		$after = $event->getParameter('after');
+		$changedAt = $event->getParameter('changedAt');
 
-		Reminder::onTaskUpdate($before, $after);
+		Reminder::onTaskUpdate($before, $after, $changedAt);
+	},
+);
+// endregion
+
+// region regular after_completion
+$eventManager->addEventHandler(
+	'tasks',
+	'onTaskUpdateInternal',
+	static function (Event $event): void
+	{
+		$before = $event->getParameter('before');
+		$after = $event->getParameter('after');
+
+		AfterCompletionReplicationHandler::onTaskUpdate($before, $after);
 	}
 );
 // endregion
@@ -116,4 +133,18 @@ $eventManager->addEventHandler(
 	static fn (int $taskId): EventResult => AccessRequest::OnTaskDelete($taskId)
 );
 
+// endregion
+
+// region expired soon trigger schedule
+$eventManager->addEventHandler(
+	'tasks',
+	'onTaskUpdateInternal',
+	static function (Event $event): void
+	{
+		$before = $event->getParameter('before');
+		$after = $event->getParameter('after');
+
+		ExpiredSoonTriggerScheduleListener::onTaskUpdateInternal($before, $after);
+	}
+);
 // endregion

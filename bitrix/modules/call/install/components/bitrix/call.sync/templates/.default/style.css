@@ -5,3 +5,11 @@
 	min-height: 100%;
 	box-sizing: border-box;
 }
+
+/* The layout root inside is positioned absolutely, so the height has to be in place before the bundle
+   runs. Percentage and not flex: 1: .page__workarea-content above is a grid item. */
+.call-sync-calls-page {
+	position: relative;
+	height: 100%;
+	overflow: hidden;
+}

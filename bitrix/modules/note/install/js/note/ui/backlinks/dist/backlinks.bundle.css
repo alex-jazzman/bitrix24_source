@@ -75,7 +75,7 @@
 	padding: 0;
 	border: 0;
 	background: none;
-	color: var(--ui-color-link);
+	color: var(--ui-color-accent-main-link);
 	font-size: 13.5px;
 	cursor: pointer;
 }

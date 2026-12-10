@@ -59,6 +59,12 @@ export type ExpressionSegment =
 	| ExpressionFormulaSegment
 	| ExpressionNameSegment;
 
+type ScannedSegment = {
+	segment: ExpressionSegment,
+	index: number,
+	length: number,
+};
+
 /**
  * Split a field value into plain text, calc formulas and bizproc reference segments.
  * Does not resolve references: an unmatched `{=` stays text by construction, and a reference
@@ -92,9 +98,33 @@ export function parseSegments(value: string): Array<ExpressionSegment>
 	return segments;
 }
 
-function pushReferences(segments: Array<ExpressionSegment>, text: string)
+/**
+ * Every reference written in the text, formulas included: the scan `parseSegments()` splits the text around
+ * formulas with, run over the text as a whole. The entry of a formula `{{= ... }}` is not a reference.
+ */
+export function scanReferences(text: string): Array<ExpressionRefSegment>
 {
-	let textStart = 0;
+	if (!Type.isStringFilled(text) || text.length > MAX_SCAN_LENGTH)
+	{
+		return [];
+	}
+
+	const references = [];
+
+	for (const { segment } of scanSegments(text))
+	{
+		if (segment.kind === 'ref')
+		{
+			references.push(segment);
+		}
+	}
+
+	return references;
+}
+
+function scanSegments(text: string): Array<ScannedSegment>
+{
+	const scanned = [];
 
 	for (const match of text.matchAll(new RegExp(SEGMENT_SOURCE, 'gi')))
 	{
@@ -103,14 +133,24 @@ function pushReferences(segments: Array<ExpressionSegment>, text: string)
 			: createReferenceSegment(match)
 		;
 
-		if (!segment)
+		if (segment)
 		{
-			continue;
+			scanned.push({ segment, index: match.index, length: match[0].length });
 		}
+	}
 
-		pushText(segments, text.slice(textStart, match.index));
+	return scanned;
+}
+
+function pushReferences(segments: Array<ExpressionSegment>, text: string)
+{
+	let textStart = 0;
+
+	for (const { segment, index, length } of scanSegments(text))
+	{
+		pushText(segments, text.slice(textStart, index));
 		segments.push(segment);
-		textStart = match.index + match[0].length;
+		textStart = index + length;
 	}
 
 	pushText(segments, text.slice(textStart));

@@ -2,8 +2,12 @@
  * @module tasks/in-app-url/routes
  */
 jn.define('tasks/in-app-url/routes', (require, exports, module) => {
+	const { Loc } = require('loc');
 	const { registerProjectRoutes } = require('tasks/in-app-url/routes/src/project-routes');
+	const { openRouteComponent } = require('tasks/in-app-url/routes/src/open-route-component');
 	const { requireLazy } = require('require-lazy');
+
+	const FLOW_LIST_COMPONENT = 'tasks:tasks.flow.list';
 
 	/**
 	 * @param {InAppUrl} inAppUrl
@@ -82,6 +86,11 @@ jn.define('tasks/in-app-url/routes', (require, exports, module) => {
 			},
 		).name('tasks:task:openForGroup');
 
+		/**
+		 * @deprecated task comments moved to chat, so the screen behind this link is read-only.
+		 * The web opens the same screen, so the route keeps its target and is removed together
+		 * with the rest of the legacy comments stack (task 726159).
+		 */
 		inAppUrl.register(
 			'/task/comments/:taskId/',
 			async ({ taskId }) => {
@@ -108,12 +117,11 @@ jn.define('tasks/in-app-url/routes', (require, exports, module) => {
 		registerProjectRoutes(inAppUrl);
 
 		inAppUrl.register('/flow/', (params, { context }) => {
-			const { title } = context;
+			const title = context?.title || Loc.getMessage('TASKSMOBILE_IN_APP_URL_FLOW_LIST_TITLE');
 
-			PageManager.openComponent('JSStackComponent', {
-				componentCode: 'tasks:tasks.flow.list',
-				// eslint-disable-next-line no-undef
-				scriptPath: availableComponents['tasks:tasks.flow.list'].publicUrl,
+			openRouteComponent({
+				componentCode: FLOW_LIST_COMPONENT,
+				context,
 				params: {
 					NAVIGATION_TITLE: title,
 				},

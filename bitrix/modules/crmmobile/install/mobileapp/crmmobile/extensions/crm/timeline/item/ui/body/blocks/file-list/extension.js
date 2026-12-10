@@ -16,9 +16,11 @@ jn.define('crm/timeline/item/ui/body/blocks/file-list', (require, exports, modul
 	const { withCurrentDomain } = require('utils/url');
 	const { Loc } = require('loc');
 	const { AudioPlayer } = require('layout/ui/audio-player');
-	const { resolveFileIcon } = require('assets/icons');
 	const { SafeImage } = require('layout/ui/safe-image');
 	const { IconView } = require('ui-system/blocks/icon');
+	const { loadFileIconResolver } = require('crm/mobile-core-fallback');
+
+	const resolveFileIcon = loadFileIconResolver(require);
 
 	const EditableItemTypes = {
 		Comment: 'Comment',

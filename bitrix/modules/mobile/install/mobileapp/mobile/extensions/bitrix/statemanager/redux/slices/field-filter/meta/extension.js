@@ -53,6 +53,7 @@ jn.define('statemanager/redux/slices/field-filter/meta', (require, exports, modu
 		values: {},
 		search: '',
 		currentFilterId: null,
+		presetSnapshot: null,
 		// rows of the current filter: which fields the form shows before "show all". Empty means
 		// "no opinion" - the form then falls back to the fields the provider marks as default
 		rows: [],

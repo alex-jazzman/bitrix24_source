@@ -62,3 +62,5 @@ $MESS["DISK_VOLUME_MEASURE_CONFIRM"] = "Повторное сканирован�
 $MESS["DISK_VOLUME_MEASURE_CONFIRM_QUESTION"] = "Вы уверены что хотите остановить очистку и повторить сканирование?";
 $MESS["DISK_VOLUME_MEASURE_ACCEPT"] = "Да, сканировать";
 $MESS["DISK_VOLUME_CLOSE_WARNING"] = "Для завершения процесса очистки страница портала должна оставаться открытой.";
+$MESS['DISK_VOLUME_SETTINGS_ARIA_LABEL'] = 'Показать настройки очистки места';
+$MESS['DISK_VOLUME_STORAGE_MENU_ARIA_LABEL'] = 'Показать действия с диском';

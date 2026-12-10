@@ -1,7 +1,9 @@
-import { ajax as Ajax, Dom, Event, Loc, Reflection, Tag, Type } from 'main.core';
+import { ajax as Ajax, Dom, Event, Extension, Loc, Reflection, Tag, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
+import { Popup } from 'main.popup';
+import { FocusTrap, InteractivityChecker } from 'ui.a11y';
 import { AutoLauncher, LaunchPriority } from 'ui.auto-launch';
-import { AirButtonStyle, Button, ButtonSize, type ButtonOptions } from 'ui.buttons';
+import { AirButtonStyle, Button, ButtonSize, type AirButtonStyleValue, type ButtonOptions } from 'ui.buttons';
 import 'ui.design-tokens.air';
 import { Icon, IconHoverMode, Outline } from 'ui.icon-set.api.core';
 import 'ui.icon-set.outline';
@@ -34,13 +36,22 @@ const LAUNCH_ITEM_ID = 'biconnector-bitrixgpt-bi-announce';
 const LAUNCHER_CLASS_NAME = 'BX.BIConnector.BitrixGptLauncher';
 const BLOCK_CLASS = 'biconnector-bitrixgpt-bi-announce';
 const TITLE_ID = 'biconnector-bitrixgpt-bi-announce-title';
+const LAUNCHER_PANEL_SELECTOR = '#app__right-panel';
+const LAUNCHER_TRIGGER_SELECTOR = '[data-bitrixgpt-trigger]';
 
 // Painting order of the illustration, bottom-up. The designer ships the art cut into layers
 // along one common frame, so the composition needs no per-layer coordinates.
 const ART_LAYERS = ['back', 'icon-0', 'icon-1', 'icon-2', 'icon-3', 'logo', 'mascot'];
 
-// The headline paints this word with the product gradient; the rest stays plain.
-const BRAND_WORD = 'BitrixGPT';
+const EXTENSION_NAME = 'biconnector.bitrixgpt-bi-announce';
+const AGENT_NAME_PLACEHOLDER = '#AGENT_NAME#';
+
+// The agent name belongs to the ui module: the extension config hands it over, the script keeps no name of its own.
+const getAgentName = (): string => {
+	const name = Extension.getSettings(EXTENSION_NAME).get('agentName');
+
+	return Type.isStringFilled(name) ? name : '';
+};
 
 // The water backdrop reads its raster from the card itself, so the asset stays declared in one
 // place - the css background - instead of being repeated as a path in the script.
@@ -87,11 +98,13 @@ type LaunchOptions = Parameters<typeof AutoLauncher.register>[1];
  * given the new wording yet keeps serving the translation ordered for the original. Same shape
  * Loc.getMessagePlural uses for its plural suffixes.
  */
-const getMessage = (key: string): string =>
-{
+const getMessage = (key: string): string => {
 	const versioned = `${key}_MSGVER_1`;
 
-	return Loc.getMessage(Loc.hasMessage(versioned) ? versioned : key) ?? '';
+	return Loc.getMessage(
+		Loc.hasMessage(versioned) ? versioned : key,
+		{ [AGENT_NAME_PLACEHOLDER]: getAgentName() },
+	) ?? '';
 };
 
 export class BitrixGptBiAnnounce
@@ -107,6 +120,11 @@ export class BitrixGptBiAnnounce
 	#done: Function | null = null;
 	#closeEvent: string | null = null;
 	#isCloseEventSent: boolean = false;
+
+	#formerFocus: HTMLElement | null = null;
+	#hasPlatformTrap: boolean = false;
+	#focusTrap: FocusTrap | null = null;
+	#returnTarget: HTMLElement | null = null;
 
 	#water: WaterBackdrop | null = null;
 	#artNode: HTMLElement | null = null;
@@ -154,6 +172,8 @@ export class BitrixGptBiAnnounce
 		this.#unbindParallax();
 		this.#unmountWater();
 		this.#release();
+		this.#focusTrap?.destroy();
+		this.#focusTrap = null;
 		this.#dialog = null;
 
 		if (BitrixGptBiAnnounce.#instance === this)
@@ -350,6 +370,16 @@ export class BitrixGptBiAnnounce
 		this.#dialog.subscribe('onShow', this.#handleDialogShow);
 		this.#dialog.subscribe('onHide', this.#handleDialogHide);
 
+		// The frame of the report counts too: document.activeElement is the iframe itself then.
+		const { activeElement, body } = document;
+		this.#formerFocus = activeElement instanceof HTMLElement && activeElement !== body
+			? activeElement
+			: null;
+
+		// Dialog creates its Popup inside show(), and the Popup takes the same decision on the trap
+		// of the platform; its trap nodes appear only after the opening animation, too late to look at.
+		this.#hasPlatformTrap = Popup.shouldUseFocusTrapByDefault();
+
 		this.#dialog.show();
 		this.#sendAnalytics(AnalyticsEvent.Shown);
 	}
@@ -363,6 +393,11 @@ export class BitrixGptBiAnnounce
 			Dom.attr(dialogContainer, 'aria-labelledby', TITLE_ID);
 		}
 
+		if (!this.#hasPlatformTrap)
+		{
+			this.#activateFocusTrap(dialogContainer ?? this.#contentNode);
+		}
+
 		this.#bindParallax();
 		this.#mountWater();
 	};
@@ -374,10 +409,11 @@ export class BitrixGptBiAnnounce
 			this.#sendAnalytics(this.#closeEvent ?? AnalyticsEvent.Close);
 		}
 
-		if (this.#closeEvent === AnalyticsEvent.Try)
-		{
-			this.#openLauncher();
-		}
+		this.#returnTarget = this.#closeEvent === AnalyticsEvent.Try
+			? this.#openLauncher()
+			: this.#resolveReturnTarget();
+
+		this.#restoreFocus();
 
 		this.#unbindParallax();
 		this.#unmountWater();
@@ -513,9 +549,94 @@ export class BitrixGptBiAnnounce
 		return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	}
 
-	#openLauncher(): void
+	// The launcher open() puts the focus on the container of the panel, which then stays the return target.
+	#openLauncher(): HTMLElement
 	{
 		this.#getLauncher()?.getInstance()?.open();
+
+		return document.querySelector<HTMLElement>(LAUNCHER_PANEL_SELECTOR) ?? this.#resolveReturnTarget();
+	}
+
+	#activateFocusTrap(container: HTMLElement | null): void
+	{
+		if (container === null)
+		{
+			return;
+		}
+
+		this.#focusTrap = new FocusTrap(container, {
+			initialFocus: 'container',
+			restoreFocus: (): HTMLElement | null => this.#returnTarget,
+		});
+		this.#focusTrap.activate();
+	}
+
+	#restoreFocus(): void
+	{
+		if (this.#focusTrap !== null)
+		{
+			// Own trap hands the focus to the return target on its way out.
+			this.#focusTrap.destroy();
+			this.#focusTrap = null;
+
+			return;
+		}
+
+		const target = this.#returnTarget;
+		if (target === null)
+		{
+			return;
+		}
+
+		// The trap of the platform is released right after onHide: until then the page is inert and
+		// cannot take the focus, and the release brings it back to the element taken before the show.
+		// The target is applied once the closing call is over.
+		queueMicrotask(() => {
+			if (target.isConnected)
+			{
+				target.focus({ preventScroll: true });
+			}
+		});
+	}
+
+	/**
+	 * The element focused before the show, while it is still on the page; otherwise the AI button
+	 * on the report, and the start of the page on the list - the next Tab goes to its first stop.
+	 */
+	#resolveReturnTarget(): HTMLElement
+	{
+		const former = this.#formerFocus;
+		this.#formerFocus = null;
+		if (former !== null && former.isConnected && InteractivityChecker.isVisible(former))
+		{
+			return former;
+		}
+
+		if (this.#surface === AnnounceSurface.Detail)
+		{
+			const triggers = [...document.querySelectorAll<HTMLElement>(LAUNCHER_TRIGGER_SELECTOR)];
+			const trigger = triggers.find((node: HTMLElement): boolean => InteractivityChecker.isVisible(node));
+			if (trigger !== undefined)
+			{
+				return trigger;
+			}
+		}
+
+		return BitrixGptBiAnnounce.#prepareStartOfPage();
+	}
+
+	static #prepareStartOfPage(): HTMLElement
+	{
+		const { body } = document;
+		if (!body.hasAttribute('tabindex'))
+		{
+			Dom.attr(body, 'tabindex', '-1');
+			Event.bindOnce(body, 'blur', () => {
+				Dom.attr(body, 'tabindex', null);
+			});
+		}
+
+		return body;
 	}
 
 	#createButtons(): Button[]
@@ -547,7 +668,7 @@ export class BitrixGptBiAnnounce
 		];
 	}
 
-	#createButton(text: string, style: string, closeEvent: string): Button
+	#createButton(text: string, style: AirButtonStyleValue, closeEvent: string): Button
 	{
 		const options: Partial<ButtonOptions> = {
 			text,
@@ -615,9 +736,9 @@ export class BitrixGptBiAnnounce
 	}
 
 	/**
-	 * Splits the headline around the brand word so only it carries the gradient. The phrase stays
-	 * the single source of the text: the word is looked up in it, not substituted into markup, so
-	 * editing or translating the phrase cannot break the headline. No brand word - plain headline.
+	 * Splits the headline around the agent name so only it carries the gradient. The phrase stays
+	 * the single source of the text: the name is looked up in it, not substituted into markup, so
+	 * editing or translating the phrase cannot break the headline. No agent name - plain headline.
 	 */
 	#renderTitle(): HTMLElement
 	{
@@ -629,18 +750,19 @@ export class BitrixGptBiAnnounce
 			className: `${BLOCK_CLASS}__title`,
 		});
 
-		const brandAt = text.indexOf(BRAND_WORD);
+		const brandWord = getAgentName();
+		const brandAt = brandWord === '' ? -1 : text.indexOf(brandWord);
 		if (brandAt < 0)
 		{
 			return title;
 		}
 
-		const brand: HTMLElement = Tag.render`<span class="${BLOCK_CLASS}__brand">${BRAND_WORD}</span>`;
+		const brand: HTMLElement = Tag.render`<span class="${BLOCK_CLASS}__brand">${brandWord}</span>`;
 		Dom.clean(title);
 		title.append(
 			text.slice(0, brandAt),
 			brand,
-			text.slice(brandAt + BRAND_WORD.length),
+			text.slice(brandAt + brandWord.length),
 		);
 
 		return title;

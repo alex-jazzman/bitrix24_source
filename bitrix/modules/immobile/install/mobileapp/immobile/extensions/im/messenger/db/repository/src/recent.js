@@ -18,7 +18,7 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 	} = require('im/messenger/db/table');
 	const { validateRestItem } = require('im/messenger/db/repository/validators/recent');
 	const { Query } = require('im/messenger/db/query-builder/builder');
-	const { equalField, or, isNull } = require('im/messenger/db/query-builder/condition');
+	const { and, equalField, or, isNull } = require('im/messenger/db/query-builder/condition');
 	const { expressionField } = require('im/messenger/db/schema/field');
 	const { getStartWordsSearchCondition } = require('im/messenger/db/helper/start-words');
 	const {
@@ -27,6 +27,7 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 		DialogSchema,
 		DraftSchema,
 		UserSchema,
+		FolderPinSchema,
 	} = require('im/messenger/db/table-schema');
 
 	/**
@@ -100,6 +101,41 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 
 		/**
 		 * @param {DialogId} dialogId
+		 * @param {object} ownMessage
+		 * @param {string|Date} lastActivityDate
+		 * @return {Promise<UpdateResult|null>}
+		 */
+		async updateOwnMessageIfExists(dialogId, ownMessage, lastActivityDate)
+		{
+			if (!Feature.isLocalStorageEnabled)
+			{
+				return null;
+			}
+
+			if (
+				!Type.isStringFilled(dialogId)
+				|| !Type.isPlainObject(ownMessage)
+				|| (!Type.isStringFilled(lastActivityDate) && !Type.isDate(lastActivityDate))
+			)
+			{
+				return null;
+			}
+
+			const preparedOwnMessage = this.prepareRecentMessage({ message: ownMessage });
+
+			return Query.update()
+				.from(RecentSchema)
+				.set({
+					ownMessage: preparedOwnMessage,
+					lastActivityDate: DateHelper.cast(lastActivityDate),
+				})
+				.where(RecentSchema.id.equal(dialogId))
+				.execute()
+			;
+		}
+
+		/**
+		 * @param {DialogId} dialogId
 		 */
 		async deleteById(dialogId)
 		{
@@ -135,6 +171,7 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 		 * @param {number|null} [filter.parentChatId]
 		 * @param {string|null} [filter.lastActivityDate]
 		 * @param {number} [filter.limit]
+		 * @param {number|null} [filter.folderId] orders the page by the pins of this folder
 		 * @return {Promise<RecentPage>}
 		 */
 		async getListBySectionFilter({
@@ -142,6 +179,7 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 			parentChatId = null,
 			lastActivityDate = null,
 			limit = 50,
+			folderId = null,
 		})
 		{
 			if (!Feature.isLocalStorageEnabled)
@@ -149,7 +187,7 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 				return this.#emptyPage();
 			}
 
-			const result = await Query.select()
+			const query = Query.select()
 				.from(RecentSchema)
 				.innerJoin(DialogSchema, equalField(RecentSchema.id, DialogSchema.dialogId))
 				.innerJoin(RecentSectionSchema, equalField(RecentSchema.id, RecentSectionSchema.dialogId))
@@ -161,11 +199,11 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 					lastActivityDate && RecentSchema.lastActivityDate.lessThan(lastActivityDate),
 					or(isNull(UserSchema.id), UserSchema.active.equal(true)),
 				)
-				.orderBy(
-					RecentSchema.pinned.desc(),
-					DraftSchema.lastActivityDate.desc().nullsLast(),
-					RecentSchema.lastActivityDate.desc(),
-				)
+			;
+
+			this.#applyPageOrder(query, folderId);
+
+			const result = await query
 				.limit(limit)
 				.execute()
 			;
@@ -197,6 +235,7 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 		 * @param {number|null} [filter.parentChatId]
 		 * @param {string|null} [filter.lastActivityDate]
 		 * @param {number} [filter.limit]
+		 * @param {number|null} [filter.folderId] orders the page by the pins of this folder
 		 * @return {Promise<RecentPage>}
 		 */
 		async getListBySectionsFilter({
@@ -204,6 +243,7 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 			parentChatId = null,
 			lastActivityDate = null,
 			limit = 50,
+			folderId = null,
 		})
 		{
 			const sectionList = this.#toSectionList(sections);
@@ -212,7 +252,7 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 				return this.#emptyPage();
 			}
 
-			const result = await Query.select()
+			const query = Query.select()
 				.from(RecentSchema)
 				.innerJoin(DialogSchema, equalField(RecentSchema.id, DialogSchema.dialogId))
 				.innerJoin(RecentSectionSchema, equalField(RecentSchema.id, RecentSectionSchema.dialogId))
@@ -226,11 +266,11 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 				)
 				// the section join multiplies a chat by its sections: collapse back to one row per dialog
 				.groupBy(RecentSchema.id)
-				.orderBy(
-					RecentSchema.pinned.desc(),
-					DraftSchema.lastActivityDate.desc().nullsLast(),
-					RecentSchema.lastActivityDate.desc(),
-				)
+			;
+
+			this.#applyPageOrder(query, folderId);
+
+			const result = await query
 				.limit(limit)
 				.execute()
 			;
@@ -535,6 +575,40 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 			const sectionList = Type.isSet(sections) ? [...sections] : sections;
 
 			return Type.isArrayFilled(sectionList) ? sectionList : [];
+		}
+
+		/**
+		 * Order of a page: the pin first, then the draft, then the activity. Both pages share it, so
+		 * neither of them spells the pin out on its own.
+		 *
+		 * Inside a folder the pin is a row of the pin set of that folder. A recent row carries no
+		 * chatId to address the set by, so the set is reached through the dialog the page is already
+		 * joined with. Without a folder the order is the one every non-folder caller runs: the general
+		 * pin flag of the row.
+		 *
+		 * @param {SelectQueryBuilder} query
+		 * @param {number|null} folderId
+		 */
+		#applyPageOrder(query, folderId)
+		{
+			const isFolderScoped = Type.isNumber(folderId);
+			if (isFolderScoped)
+			{
+				// left: a colleague row with no chat of its own keeps chatId 0 and matches no pin,
+				// and an inner join would drop it from the list of the folder
+				query.leftJoin(FolderPinSchema, and(
+					equalField(DialogSchema.chatId, FolderPinSchema.chatId),
+					FolderPinSchema.folderId.equal(folderId),
+				));
+			}
+
+			query.orderBy(
+				// every joined row carries the same folderId, so the clause orders by the presence of
+				// the pin row; NULLS LAST states where a row without a pin goes
+				isFolderScoped ? FolderPinSchema.folderId.desc().nullsLast() : RecentSchema.pinned.desc(),
+				DraftSchema.lastActivityDate.desc().nullsLast(),
+				RecentSchema.lastActivityDate.desc(),
+			);
 		}
 
 		/**

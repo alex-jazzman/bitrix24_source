@@ -101,6 +101,24 @@ jn.define('im/messenger/controller/sidebar-v2/ui/primary-button/factory', (requi
 		};
 	};
 
+	/**
+	 * @param {object} props
+	 * @param {Function} props.onClick
+	 * @param {number|string} [props.counter]
+	 * @return {SidebarPrimaryActionButton}
+	 */
+	const createScheduledMessagesButton = ({ onClick, counter, ...rest }) => ({
+		id: SidebarPrimaryActionButtonId.SCHEDULED_MESSAGES,
+		icon: Icon.PLANNING_2,
+		title: Loc.getMessage('IMMOBILE_SIDEBAR_V2_COMMON_BUTTON_SCHEDULED_MESSAGES'),
+		counter,
+		// the overflow counter comes as a ready string and has to reach the badge as it is:
+		// on its own BadgeCounter folds everything above 99 into '99+'
+		showRawValue: Type.isString(counter),
+		onClick,
+		...rest,
+	});
+
 	const createCopilotRoleButton = ({
 		onClick, disabled, selected, dialogId, copilotBotId, chatId, ahaMoment, ...rest
 	}) => {
@@ -212,6 +230,7 @@ jn.define('im/messenger/controller/sidebar-v2/ui/primary-button/factory', (requi
 		createVideoCallButton,
 		createAudioCallButton,
 		createAutoDeleteButton,
+		createScheduledMessagesButton,
 		createCopilotRoleButton,
 		createCopilotModelButton,
 		createCopilotChangeModelStateButton,

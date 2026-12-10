@@ -117,8 +117,8 @@ export default class Form extends EventEmitter
 		});
 
 		EventEmitter.subscribe(SHOW_FIELD_ERROR_EVENT, (event: BaseEvent) => {
-			const { id, message, announce } = event.getData();
-			this.messageBar.showFieldError(id, message, announce);
+			const { id, message, announce, link } = event.getData();
+			this.messageBar.showFieldError(id, message, announce, link);
 		});
 
 		EventEmitter.subscribe(HIDE_FIELD_ERROR_EVENT, (event: BaseEvent) => {

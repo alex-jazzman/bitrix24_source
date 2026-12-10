@@ -1,0 +1,30 @@
+.bizproc-task-node-preview-switch {
+	display: flex;
+	justify-content: flex-end;
+	padding: var(--ui-space-inset-2xs) 0;
+}
+
+.bizproc-task-node-preview-switch__button {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--ui-color-accent-main-primary);
+	font-family: var(--ui-font-family-primary, var(--ui-font-family-system));
+	font-size: var(--ui-font-size-md);
+	cursor: pointer;
+}
+
+/*
+ * A settings form opened outside the chart editor has no panel of the editor to give the preview, so the
+ * preview stays inside the form: a bounded area of its own, right under the switch.
+ */
+.bizproc-task-node-preview-inline {
+	height: 480px;
+	margin: var(--ui-space-stack-xs) 0;
+	border: 1px solid var(--ui-color-divider-accent);
+	border-radius: var(--ui-border-radius-md);
+	overflow: hidden;
+}

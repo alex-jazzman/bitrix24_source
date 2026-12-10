@@ -30,6 +30,7 @@ $MESS["CVP_PAGE_ELEMENT_COUNT"] = "Items per page";
 $MESS["CVP_PRODUCT_QUANTITY_VARIABLE"] = "Variable containing the product quantity";
 $MESS["CVP_PRODUCT_PROPS_VARIABLE"] = "Variable containing the product properties";
 $MESS["CVP_CONVERT_CURRENCY"] = "Use only one currency to show prices";
+$MESS["CVP_CURRENCY_ID"] = "Convert all prices to currency";
 $MESS["CVP_HIDE_NOT_AVAILABLE"] = "Hide items not in stock";
 $MESS["CVP_SHOW_NAME"] = "Show name";
 $MESS["CVP_SHOW_IMAGE"] = "Show image";

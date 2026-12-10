@@ -1,4 +1,5 @@
 <?php
+
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
 	die();
@@ -11,6 +12,11 @@ use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Uri;
 use Bitrix\Recyclebin\Internals\User;
+
+function getSafeRecyclebinUrl(string $url): string
+{
+	return preg_match('#^(?:/(?!/)|https?://)#i', $url) === 1 ? $url : '';
+}
 
 function getUserName($row)
 {
@@ -40,25 +46,29 @@ function getUserName($row)
 	}
 
 	$userAvatar = 'recyclebin-grid-avatar-empty';
-	if ($row['USER_AVATAR'])
+	$avatarUrl = getSafeRecyclebinUrl((string)($row['USER_AVATAR'] ?? ''));
+	if ($avatarUrl !== '')
 	{
 		$userAvatar = '';
 	}
 
-	$userName = '<span class="recyclebin-grid-avatar  '.$userAvatar.' '.$userIcon.'" 
-			'.($row['USER_AVATAR'] ? 'style="background-image: url(\''.Uri::urnEncode($row['USER_AVATAR']).'\')"' : '').'></span>';
+	$avatarStyle = $avatarUrl !== ''
+		? 'style="background-image: url(\'' . htmlspecialcharsbx(Uri::urnEncode($avatarUrl)) . '\')"'
+		: '';
+	$userName = '<span class="recyclebin-grid-avatar  ' . $userAvatar . ' ' . $userIcon . '" '
+		. $avatarStyle . '></span>';
 
-	$userName .= '<span class="recyclebin-grid-username-inner '.
-				 $userIcon.
-				 '">'.
-				 htmlspecialcharsbx($row['USER_DISPLAY_NAME']).
-				 '</span>';
+	$userName .= '<span class="recyclebin-grid-username-inner '
+		. $userIcon
+		. '">'
+		. htmlspecialcharsbx($row['USER_DISPLAY_NAME'])
+		. '</span>';
 
-	$cache[$row['USER_ID'] ?? null] = '<div class="recyclebin-grid-username-wrapper"><a href="'.
-							  htmlspecialcharsbx($row['USER_PROFILE_URL']).
-							  '" class="recyclebin-grid-username">'.
-							  $userName.
-							  '</a></div>';
+	$cache[$row['USER_ID'] ?? null] = '<div class="recyclebin-grid-username-wrapper"><a href="'
+		. htmlspecialcharsbx(getSafeRecyclebinUrl((string)($row['USER_PROFILE_URL'] ?? '')) ?: '#')
+		. '" class="recyclebin-grid-username">'
+		. $userName
+		. '</a></div>';
 
 	return $cache[$row['USER_ID'] ?? null];
 }
@@ -71,7 +81,8 @@ function getLicensePopupShowAction()
 	$popupTitle = Loc::getMessage('RECYCLEBIN_LICENSE_POPUP_TITLE');
 	$popupText = GetMessageJS('RECYCLEBIN_LICENSE_POPUP_TEXT');
 
-	return "BX.Bitrix24.LicenseInfoPopup.show('recyclebin', '{$popupTitle}', '{$popupText}');";
+	return "BX.Bitrix24.LicenseInfoPopup.show('recyclebin', '"
+		. CUtil::JSEscape((string)$popupTitle) . "', '{$popupText}');";
 }
 
 /**
@@ -83,6 +94,8 @@ function getLicensePopupShowAction()
  */
 function getColumnRestoreAction($entityId, $entityType, $restoreDisablingOptions)
 {
+	$entityId = (int)$entityId;
+	$entityType = CUtil::JSEscape((string)$entityType);
 	if (!Loader::includeModule('bitrix24'))
 	{
 		return "BX.Recyclebin.List.restore({$entityId}, '{$entityType}')";
@@ -96,13 +109,18 @@ function getColumnRestoreAction($entityId, $entityType, $restoreDisablingOptions
 			{
 				if ($restoreDisablingOptions['FEATURE_ID'])
 				{
-					return "BX.Recyclebin.List.showLimit('{$restoreDisablingOptions['FEATURE_ID']}');";
+					return "BX.Recyclebin.List.showLimit('" . CUtil::JSEscape((string)$restoreDisablingOptions['FEATURE_ID']) . "');";
 				}
 				else
 				{
-					return "BX.UI.InfoHelper.show('{$restoreDisablingOptions['SLIDER_CODE']}', {isLimit: true, limitAnalyticsLabels: {module: 'recyclebin', source: '{$restoreDisablingOptions['MODULE']}'}});";
+					$sliderCode = CUtil::JSEscape((string)$restoreDisablingOptions['SLIDER_CODE']);
+					$source = CUtil::JSEscape((string)$restoreDisablingOptions['MODULE']);
+
+					return "BX.UI.InfoHelper.show('{$sliderCode}', {isLimit: true, "
+						. "limitAnalyticsLabels: {module: 'recyclebin', source: '{$source}'}});";
 				}
 			}
+
 			return "BX.Recyclebin.List.restore({$entityId}, '{$entityType}')";
 		}
 
@@ -119,6 +137,9 @@ function getColumnRestoreAction($entityId, $entityType, $restoreDisablingOptions
  */
 function getColumnRemoveAction($entityId, $entityType)
 {
+	$entityId = (int)$entityId;
+	$entityType = CUtil::JSEscape((string)$entityType);
+
 	return "BX.Recyclebin.List.remove({$entityId}, '{$entityType}')";
 }
 
@@ -135,10 +156,14 @@ function prepareActionsColumn($row, $restoreDisablingOptions)
 	$entityId = (int)$row['ID'];
 	$entityType = $row['ENTITY_TYPE'] ?? null;
 
+	// The grid hands this array straight to BX.PopupMenu, so `dataset` here is the menu item's own
+	// option and lands on its root element: the items carry no ids of their own, and their captions
+	// are phrases of the portal language.
 	$list[] = [
 		"text" => GetMessageJS('RECYCLEBIN_CONTEXT_MENU_TITLE_RESTORE'),
 		'onclick' => getColumnRestoreAction($entityId, $entityType, $restoreDisablingOptions),
 		'className' => ($restoreDisablingOptions['IS_ON'] ? 'recyclebin-list-menu-popup-item-lock' : ''),
+		'dataset' => ['testid' => 'recyclebin-list-row-action-restore'],
 	];
 
 	if (User::isSuper())
@@ -146,6 +171,7 @@ function prepareActionsColumn($row, $restoreDisablingOptions)
 		$list[] = [
 			"text" => GetMessageJS('RECYCLEBIN_CONTEXT_MENU_TITLE_REMOVE'),
 			'onclick' => getColumnRemoveAction($entityId, $entityType, $restoreDisablingOptions),
+			'dataset' => ['testid' => 'recyclebin-list-row-action-remove'],
 		];
 	}
 
@@ -215,9 +241,9 @@ function getGroupRestoreAction(array $restoreDisablingOptions = [], bool $useDel
 	{
 		if ($restoreDisablingOptions['IS_ON'])
 		{
-			$featureId = (string)$restoreDisablingOptions['FEATURE_ID'];
-			$code = $restoreDisablingOptions['SLIDER_CODE'];
-			$source = $restoreDisablingOptions['MODULE'];
+			$featureId = CUtil::JSEscape((string)$restoreDisablingOptions['FEATURE_ID']);
+			$code = CUtil::JSEscape((string)$restoreDisablingOptions['SLIDER_CODE']);
+			$source = CUtil::JSEscape((string)$restoreDisablingOptions['MODULE']);
 			$params = "{isLimit: true, limitAnalyticsLabels: {module: 'recyclebin', source: '{$source}'}}";
 
 			if ($featureId)
@@ -251,7 +277,7 @@ function prepareGroupActions($restoreDisablingOptions, $arResult = [])
 		"TYPE"     => \Bitrix\Main\Grid\Panel\Types::BUTTON,
 		"TEXT"     => GetMessage("RECYCLEBIN_GROUP_ACTIONS_RESTORE"),
 		"VALUE"    => "restore",
-		"CLASS" => 'ui-btn ui-btn-light-border ui-btn-medium'.$iconLock, // Added a new button with a lock icon
+		"CLASS" => 'ui-btn ui-btn-light-border ui-btn-medium' . $iconLock, // Added a new button with a lock icon
 		"ONCHANGE" => [
 			[
 				"ACTION" => Bitrix\Main\Grid\Panel\Actions::CALLBACK,
@@ -305,24 +331,29 @@ function formatDateRecycle($date): string
 
 $restoreDisablingOptions = getRestoreDisablingOptions($arResult['ENTITY_TYPES'], $arResult['ENTITY_ADDITIONAL_DATA']);
 
-$arResult['ROWS'] = [];
-if (!empty($arResult['GRID']['DATA']))
+function prepareRecyclebinRows(array $result, array $restoreDisablingOptions): array
 {
-	foreach ($arResult['GRID']['DATA'] as $row)
+	$rows = [];
+	foreach ($result['GRID']['DATA'] ?? [] as $row)
 	{
-		$arResult['ROWS'][] = [
+		$rows[] = [
 			'id' => $row['ID'],
 			'actions' => prepareActionsColumn($row, $restoreDisablingOptions),
 			'columns' => [
 				'ID' => $row['ID'],
-				'ENTITY_ID' => $row['ENTITY_ID'],
-				'ENTITY_TYPE' => htmlspecialcharsbx($arResult['ENTITY_TYPES'][$row['ENTITY_TYPE']] ?? null),
+				'ENTITY_ID' => htmlspecialcharsbx($row['ENTITY_ID']),
+				'ENTITY_TYPE' => htmlspecialcharsbx($result['ENTITY_TYPES'][$row['ENTITY_TYPE']] ?? null),
 				'NAME' => htmlspecialcharsbx($row['NAME']),
-				'MODULE_ID' => isset($row['MODULE_ID']) ? $arResult['MODULES_LIST'][$row['MODULE_ID']] : null,
+				'MODULE_ID' => isset($row['MODULE_ID'])
+					? htmlspecialcharsbx($result['MODULES_LIST'][$row['MODULE_ID']] ?? '')
+					: null,
 				'TIMESTAMP' => formatDateRecycle($row['TIMESTAMP']),
 				'USER_ID' => getUserName($row),
 			],
 		];
 	}
+
+	return $rows;
 }
+$arResult['ROWS'] = prepareRecyclebinRows($arResult, $restoreDisablingOptions);
 $arResult['GROUP_ACTIONS'] = prepareGroupActions($restoreDisablingOptions, $arResult);

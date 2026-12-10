@@ -15,11 +15,19 @@ Extension::load(['intranet.widget-loader', 'ui.a11y']);
 
 $mainButton = new License\Widget\Content\MainButton();
 $mainButtonText = $mainButton->getText();
+$classes = '';
+if (
+	($arResult['vibeBalance']['isAvailable'] ?? false) === true
+	&& ($arResult['vibeBalance']['balanceAlert'] ?? null) === 'negative'
+)
+{
+	$classes = ' --color-alert --with-backlight';
+}
 ?>
 
 <div class="air-header__button" data-id="licenseWidgetWrapper">
 	<button
-		class="air-header-button"
+		class="air-header-button<?=$classes?>"
 		type="button"
 		aria-label="<?= htmlspecialcharsbx(Loc::getMessage('INTRANET_LICENSE_WIDGET_TRIGGER_LABEL', [
 			'#TARIFF#' => $mainButtonText,

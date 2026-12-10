@@ -73,6 +73,7 @@ export type StackOptions = {
 
 export type NotifyOptions = BalloonOptions & {
 	position?: PositionValue | string;
-	type?: string;
+	// The balloon class or the name of a global one, as Stack.getBalloonType() accepts.
+	type?: string | (new (options: BalloonOptions) => Balloon);
 	blinkOnUpdate?: boolean;
 };

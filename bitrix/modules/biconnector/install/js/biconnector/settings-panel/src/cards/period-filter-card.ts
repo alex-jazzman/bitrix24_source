@@ -1,6 +1,9 @@
-import { Dom, Tag, Event, Text, Loc } from 'main.core';
+import { Dom, Tag, Event, Text, Loc, Type } from 'main.core';
+import { type BaseEvent } from 'main.core.events';
 import { Menu, MenuManager, type MenuItemOptions } from 'main.popup';
+import { LiveAnnouncer, RESTORE_FOCUS_EVENT } from 'ui.a11y';
 import { DatePicker, DatePickerEvent } from 'ui.date-picker';
+
 import { CollapsibleCard } from '../card/collapsible-card';
 import { CardHint } from '../card/card-hint';
 import { SettingsApi } from '../api/settings-api';
@@ -11,6 +14,11 @@ declare const BX: any;
 
 const RANGE_VALUE = 'range';
 const SAVE_DEBOUNCE_MS = 500;
+const LISTBOX_ID = 'biconnector-settings-period-listbox';
+const START_INPUT_ID = 'biconnector-settings-period-date-from-input';
+const END_INPUT_ID = 'biconnector-settings-period-date-to-input';
+const START_ERROR_ID = 'biconnector-settings-period-date-from-error';
+const END_ERROR_ID = 'biconnector-settings-period-date-to-error';
 
 export class PeriodFilterCard
 {
@@ -21,14 +29,21 @@ export class PeriodFilterCard
 
 	#fieldElement: HTMLElement | null = null;
 	#fieldValueElement: HTMLElement | null = null;
+	#selectElement: HTMLElement | null = null;
 	#menu: Menu | null = null;
 	#rangeBlock: HTMLElement | null = null;
 	#startInput: HTMLInputElement | null = null;
 	#endInput: HTMLInputElement | null = null;
+	#startError: HTMLElement | null = null;
+	#endError: HTMLElement | null = null;
+	#calendarInput: HTMLInputElement | null = null;
+	#savedStart: string;
+	#savedEnd: string;
 	#contentContainer: HTMLElement | null = null;
 	#currentPeriod: string;
 	#datePicker: DatePicker | null = null;
 	#saveTimerId: number | null = null;
+	#focusLeaveTarget: HTMLElement | null = null;
 
 	constructor(
 		data: PeriodFilterData,
@@ -39,6 +54,8 @@ export class PeriodFilterCard
 	{
 		this.#data = data;
 		this.#currentPeriod = data.currentPeriod;
+		this.#savedStart = data.dateStart;
+		this.#savedEnd = data.dateEnd;
 		this.#componentName = componentName;
 		this.#signedParameters = signedParameters;
 
@@ -81,10 +98,18 @@ export class PeriodFilterCard
 		this.#updateFieldLabel();
 
 		const control: HTMLElement = Tag.render`
-			<div class="biconnector-settings-period__select" tabindex="0">
+			<div
+				class="biconnector-settings-period__select"
+				tabindex="0"
+				role="combobox"
+				aria-haspopup="listbox"
+				aria-expanded="false"
+				aria-labelledby="${this.#card.getTitleId()}"
+			>
 				${this.#fieldValueElement}
 			</div>
 		`;
+		this.#selectElement = control;
 
 		this.#fieldElement = Tag.render`
 			<div
@@ -92,7 +117,10 @@ export class PeriodFilterCard
 				data-testid="biconnector-settings-period-field"
 			>
 				${control}
-				<div class="ui-icon-set --chevron-down-s biconnector-settings-period__select-arrow"></div>
+				<div
+					class="ui-icon-set --chevron-down-s biconnector-settings-period__select-arrow"
+					aria-hidden="true"
+				></div>
 			</div>
 		`;
 
@@ -105,6 +133,11 @@ export class PeriodFilterCard
 			{
 				event.preventDefault();
 				this.#toggleMenu();
+			}
+			else if (event.key === 'ArrowDown')
+			{
+				event.preventDefault();
+				this.#openMenuOrFocusList();
 			}
 		});
 
@@ -141,6 +174,24 @@ export class PeriodFilterCard
 		if (this.#menu && this.#menu.getPopupWindow().isShown())
 		{
 			this.#menu.close();
+
+			return;
+		}
+
+		this.#openMenu();
+	}
+
+	#isMenuShown(): boolean
+	{
+		return Boolean(this.#menu?.getPopupWindow().isShown());
+	}
+
+	// The menu listens to the arrows only inside itself, and without a focus trap it does not take the focus.
+	#openMenuOrFocusList(): void
+	{
+		if (this.#isMenuShown())
+		{
+			this.#menu!.getNavigation().focusFirst();
 
 			return;
 		}
@@ -194,10 +245,73 @@ export class PeriodFilterCard
 			angle: false,
 			cacheable: false,
 			navigationOptions: { initialFocusPosition: 'first' },
+			events: {
+				onPopupShow: () => {
+					this.#markMenuAsListbox(menu);
+				},
+				onPopupClose: () => {
+					this.#handleMenuClose(menu);
+				},
+			},
+		});
+
+		// Without a focus trap the menu only marks the item it walks to: the focus is moved there by hand.
+		menu.subscribe('Item:onFocus', (event: BaseEvent) => {
+			const node: HTMLElement = event.getData().item.getContainer();
+			if (node.ownerDocument.activeElement !== node)
+			{
+				node.focus({ preventScroll: true });
+			}
 		});
 
 		this.#menu = menu;
 		menu.show();
+	}
+
+	#markMenuAsListbox(menu: Menu): void
+	{
+		const listbox = menu.getPopupWindow().getPopupContainer();
+		Dom.attr(listbox, {
+			role: 'listbox',
+			id: LISTBOX_ID,
+			'aria-labelledby': this.#card.getTitleId(),
+		});
+		listbox.removeAttribute('aria-modal');
+
+		menu.getMenuItems().forEach((item) => {
+			const node: HTMLElement = item.getLayout().item;
+			Dom.attr(node, {
+				role: 'option',
+				'aria-selected': node.dataset.periodValue === this.#currentPeriod ? 'true' : 'false',
+			});
+		});
+
+		if (this.#selectElement)
+		{
+			Dom.attr(this.#selectElement, {
+				'aria-expanded': 'true',
+				'aria-controls': LISTBOX_ID,
+			});
+		}
+	}
+
+	#handleMenuClose(menu: Menu): void
+	{
+		const select = this.#selectElement;
+		if (!select)
+		{
+			return;
+		}
+
+		Dom.attr(select, 'aria-expanded', 'false');
+		select.removeAttribute('aria-controls');
+
+		const active = select.ownerDocument.activeElement;
+		const focusLost = !active || active === select.ownerDocument.body;
+		if (focusLost || menu.getPopupWindow().getPopupContainer().contains(active))
+		{
+			select.focus({ preventScroll: true });
+		}
 	}
 
 	#selectPeriod(value: string): void
@@ -218,6 +332,7 @@ export class PeriodFilterCard
 		this.#startInput = Tag.render`
 			<input
 				type="text"
+				id="${START_INPUT_ID}"
 				class="biconnector-settings-period__date-input"
 				data-testid="biconnector-settings-period-date-from"
 				value="${Text.encode(this.#data.dateStart)}"
@@ -226,6 +341,7 @@ export class PeriodFilterCard
 		this.#endInput = Tag.render`
 			<input
 				type="text"
+				id="${END_INPUT_ID}"
 				class="biconnector-settings-period__date-input"
 				data-testid="biconnector-settings-period-date-to"
 				value="${Text.encode(this.#data.dateEnd)}"
@@ -237,6 +353,7 @@ export class PeriodFilterCard
 		{
 			initialDates.push(this.#data.dateStart);
 		}
+
 		if (this.#data.dateEnd)
 		{
 			initialDates.push(this.#data.dateEnd);
@@ -248,16 +365,17 @@ export class PeriodFilterCard
 			rangeStartInput: this.#startInput!,
 			rangeEndInput: this.#endInput!,
 			selectedDates: initialDates,
+			events: {
+				onShow: () => {
+					this.#bindCalendarEscape();
+				},
+				onHide: () => {
+					this.#handleCalendarHide();
+				},
+			},
 		});
 
-		Event.bind(this.#startInput!, 'click', () => {
-			this.#datePicker!.setTargetNode(this.#startInput!);
-			this.#datePicker!.show();
-		});
-		Event.bind(this.#endInput!, 'click', () => {
-			this.#datePicker!.setTargetNode(this.#endInput!);
-			this.#datePicker!.show();
-		});
+		this.#bindDateInputs();
 
 		this.#datePicker.subscribe(DatePickerEvent.BEFORE_DAY_SELECT, (event: any) => {
 			const picker = this.#datePicker;
@@ -277,40 +395,271 @@ export class PeriodFilterCard
 		this.#datePicker.subscribe(DatePickerEvent.SELECT_CHANGE, () => {
 			if (this.#datePicker!.getSelectedDates().length === 2)
 			{
+				this.#clearDateErrors();
+				this.#rememberSavedDates();
 				this.#datePicker!.hide();
 				this.#scheduleSave();
 			}
 		});
+
+		const startError: HTMLElement = Tag.render`<visually-hidden id="${START_ERROR_ID}"></visually-hidden>`;
+		const endError: HTMLElement = Tag.render`<visually-hidden id="${END_ERROR_ID}"></visually-hidden>`;
+		this.#startError = startError;
+		this.#endError = endError;
+
+		const startField = this.#renderRangeField(
+			'BICONNECTOR_SETTINGS_PANEL_PERIOD_FROM',
+			this.#startInput!,
+			startError,
+		);
+		const endField = this.#renderRangeField('BICONNECTOR_SETTINGS_PANEL_PERIOD_TO', this.#endInput!, endError);
 
 		this.#rangeBlock = Tag.render`
 			<div
 				class="biconnector-settings-period__range"
 				data-testid="biconnector-settings-period-range"
 			>
-				<div class="biconnector-settings-period__range-field">
-					<div class="biconnector-settings-period__range-label">
-						${Loc.getMessage('BICONNECTOR_SETTINGS_PANEL_PERIOD_FROM') ?? ''}
-					</div>
-					<div class="biconnector-settings-period__date-wrapper">
-						<div class="ui-icon-set --o-calendar-empty biconnector-settings-period__date-icon"></div>
-						${this.#startInput}
-					</div>
-				</div>
+				${startField}
 				<div class="biconnector-settings-period__range-divider"></div>
-				<div class="biconnector-settings-period__range-field">
-					<div class="biconnector-settings-period__range-label">
-						${Loc.getMessage('BICONNECTOR_SETTINGS_PANEL_PERIOD_TO') ?? ''}
-					</div>
-					<div class="biconnector-settings-period__date-wrapper">
-						<div class="ui-icon-set --o-calendar-empty biconnector-settings-period__date-icon"></div>
-						${this.#endInput}
-					</div>
-				</div>
+				${endField}
 			</div>
 		`;
 
+		this.#keepFocusLeavingDates(this.#rangeBlock!);
+
 		Dom.append(this.#rangeBlock, this.#contentContainer);
 		this.#toggleRange();
+	}
+
+	// The calendar closes when the user moves the focus from a date field to another control, and its focus trap
+	// would put the focus back into the field: the trap is told to leave it where the user moved it.
+	#keepFocusLeavingDates(root: HTMLElement): void
+	{
+		Event.bind(root, 'focusout', (event: FocusEvent) => {
+			this.#rememberFocusLeaveTarget(event.relatedTarget);
+		}, { capture: true });
+
+		Event.bind(root, RESTORE_FOCUS_EVENT, (event: globalThis.Event) => {
+			if (this.#focusLeaveTarget !== null)
+			{
+				event.preventDefault();
+			}
+		});
+	}
+
+	// The calendar closes and gives the focus back within the focusout itself, so the target lives one task.
+	#rememberFocusLeaveTarget(target: EventTarget | null): void
+	{
+		const picker = this.#datePicker;
+		if (
+			!Type.isElementNode(target)
+			|| !picker?.isOpen()
+			|| picker.getPopup().getPopupContainer().contains(target as Node)
+		)
+		{
+			return;
+		}
+
+		this.#focusLeaveTarget = target as HTMLElement;
+		window.setTimeout(() => {
+			this.#focusLeaveTarget = null;
+		}, 0);
+	}
+
+	#renderRangeField(labelCode: string, input: HTMLInputElement, errorNode: HTMLElement): HTMLElement
+	{
+		return Tag.render`
+			<div class="biconnector-settings-period__range-field">
+				<label class="biconnector-settings-period__range-label" for="${input.id}">
+					${Loc.getMessage(labelCode) ?? ''}
+				</label>
+				<div class="biconnector-settings-period__date-wrapper">
+					<div
+						class="ui-icon-set --o-calendar-empty biconnector-settings-period__date-icon"
+						aria-hidden="true"
+					></div>
+					${input}
+				</div>
+				${errorNode}
+			</div>
+		`;
+	}
+
+	#bindDateInputs(): void
+	{
+		[this.#startInput!, this.#endInput!].forEach((input: HTMLInputElement) => {
+			Event.bind(input, 'click', () => {
+				this.#calendarInput = input;
+				this.#datePicker!.setTargetNode(input);
+				this.#datePicker!.show();
+			});
+			Event.bind(input, 'keydown', (event: KeyboardEvent) => {
+				this.#handleDateKeyDown(event, input);
+			});
+			Event.bind(input, 'change', () => {
+				this.#handleDateChange(input);
+			});
+			Event.bind(input, 'input', () => {
+				this.#clearDateError(input);
+			});
+		});
+	}
+
+	#handleDateKeyDown(event: KeyboardEvent, input: HTMLInputElement): void
+	{
+		if (event.key === 'Escape' && this.#datePicker?.isOpen())
+		{
+			event.stopPropagation();
+
+			return;
+		}
+
+		if (event.key === 'Enter' || (event.key === 'ArrowDown' && event.altKey))
+		{
+			event.preventDefault();
+			this.#openCalendar(input);
+		}
+	}
+
+	#openCalendar(input: HTMLInputElement): void
+	{
+		const picker = this.#datePicker!;
+		this.#calendarInput = input;
+		picker.setTargetNode(input);
+		picker.show();
+		picker.focus();
+
+		const selected = input === this.#startInput ? picker.getRangeStart() : picker.getRangeEnd();
+		picker.setFocusDate(selected ?? picker.getInitialFocusDate(), { inputModality: 'keyboard' });
+	}
+
+	#bindCalendarEscape(): void
+	{
+		const container = this.#datePicker!.getPopup().getPopupContainer();
+		if (container.dataset.periodEscapeBound === 'Y')
+		{
+			return;
+		}
+
+		container.dataset.periodEscapeBound = 'Y';
+		Event.bind(container, 'keydown', (event: KeyboardEvent) => {
+			// The calendar closes by Esc itself; the key must not reach the slider and close it too.
+			if (event.key === 'Escape' && this.#datePicker?.isOpen())
+			{
+				event.stopPropagation();
+			}
+		});
+	}
+
+	#handleCalendarHide(): void
+	{
+		const input = this.#calendarInput;
+		if (!input || this.#focusLeaveTarget !== null)
+		{
+			return;
+		}
+
+		const doc = input.ownerDocument;
+		const active = doc.activeElement;
+		const otherInput = input === this.#startInput ? this.#endInput : this.#startInput;
+		const focusLost = (
+			!active
+			|| active === doc.body
+			|| active === otherInput
+			|| this.#datePicker!.getPopup().getPopupContainer().contains(active)
+		);
+
+		if (focusLost)
+		{
+			input.focus({ preventScroll: true });
+			// Leaving the other field for this one is not a move of the user.
+			this.#focusLeaveTarget = null;
+		}
+	}
+
+	#handleDateChange(input: HTMLInputElement): void
+	{
+		const picker = this.#datePicker!;
+		const start = picker.createDate(this.#startInput!.value.trim());
+		const end = picker.createDate(this.#endInput!.value.trim());
+
+		if (start !== null && end !== null && start.getTime() <= end.getTime())
+		{
+			picker.selectRange(start, end, { emitEvents: false });
+			if (
+				picker.getRangeStart()?.getTime() === start.getTime()
+				&& picker.getRangeEnd()?.getTime() === end.getTime()
+			)
+			{
+				picker.updateInputFields();
+				this.#clearDateErrors();
+				this.#rememberSavedDates();
+				this.#scheduleSave();
+
+				return;
+			}
+		}
+
+		this.#rejectDate(input);
+	}
+
+	#rejectDate(input: HTMLInputElement): void
+	{
+		const isStart = input === this.#startInput;
+		const field = isStart ? this.#startInput! : this.#endInput!;
+		const errorNode = isStart ? this.#startError! : this.#endError!;
+		const message = Loc.getMessage('BICONNECTOR_SETTINGS_PANEL_PERIOD_DATE_INVALID_ARIA') ?? '';
+
+		field.value = isStart ? this.#savedStart : this.#savedEnd;
+		this.#restoreSavedSelection();
+		errorNode.textContent = message;
+		Dom.attr(field, {
+			'aria-invalid': 'true',
+			'aria-describedby': errorNode.id,
+		});
+		LiveAnnouncer.announce(message);
+	}
+
+	// The calendar may have taken the rejected text already: its selection goes back to the saved range.
+	#restoreSavedSelection(): void
+	{
+		const picker = this.#datePicker!;
+		const start = this.#savedStart ? picker.createDate(this.#savedStart) : null;
+		const end = this.#savedEnd ? picker.createDate(this.#savedEnd) : null;
+		const options = { emitEvents: false, updateInputs: false };
+
+		if (start === null)
+		{
+			picker.deselectAll(options);
+
+			return;
+		}
+
+		picker.selectRange(start, end, options);
+	}
+
+	#clearDateErrors(): void
+	{
+		this.#clearDateError(this.#startInput);
+		this.#clearDateError(this.#endInput);
+	}
+
+	#clearDateError(input: HTMLInputElement | null): void
+	{
+		if (!input)
+		{
+			return;
+		}
+
+		input.removeAttribute('aria-invalid');
+		input.removeAttribute('aria-describedby');
+		Dom.clean(input === this.#startInput ? this.#startError : this.#endError);
+	}
+
+	#rememberSavedDates(): void
+	{
+		this.#savedStart = this.#startInput?.value ?? '';
+		this.#savedEnd = this.#endInput?.value ?? '';
 	}
 
 	#toggleRange(): void

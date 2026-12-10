@@ -80,7 +80,7 @@ export const ReplicationSettingsMonthlyByDayOfMonth = {
 					<template #day>
 						<BInput
 							:modelValue="String(dayNumber)"
-							:size="InputSize.Sm"
+							:size="InputSize.Md"
 							:design="!disabled ? InputDesign.Grey : InputDesign.Disabled"
 							:disabled
 							stretched

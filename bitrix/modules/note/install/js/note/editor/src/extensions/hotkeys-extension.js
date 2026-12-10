@@ -1,4 +1,4 @@
-import { Extension } from '@tiptap/core';
+import { Extension, isMacOS } from '@tiptap/core';
 import { getHotkeyDescriptor, getEditorHotkeys } from '../../../ui/hotkeys/src/descriptor';
 import { buildHotkeyShortcuts } from './hotkeys-bindings';
 
@@ -29,6 +29,7 @@ export const NoteHotkeys = Extension.create({
 			editorHotkeys: getEditorHotkeys(),
 			descriptor: getHotkeyDescriptor(),
 			features: Array.isArray(this.options.features) ? this.options.features : [],
+			isMac: isMacOS(),
 		});
 	},
 });

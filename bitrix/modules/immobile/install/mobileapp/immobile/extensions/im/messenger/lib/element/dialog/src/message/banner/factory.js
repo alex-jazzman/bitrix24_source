@@ -17,6 +17,7 @@ jn.define('im/messenger/lib/element/dialog/message/banner/factory', (require, ex
 	const { CreateGeneralChannelBanner } = require('im/messenger/lib/element/dialog/message/banner/banners/create-general-channel');
 	const { CreateChatConferenceBanner } = require('im/messenger/lib/element/dialog/message/banner/banners/create-conference');
 	const { PlanLimitsBanner } = require('im/messenger/lib/element/dialog/message/banner/banners/plan-limits');
+	const { UploadLimitBanner } = require('im/messenger/lib/element/dialog/message/banner/banners/upload-limit');
 	const { SignMessage } = require('im/messenger/lib/element/dialog/message/banner/banners/sign/banner');
 	const { AdminMessage } = require('im/messenger/lib/element/dialog/src/message/banner/banners/admin/banner');
 
@@ -64,6 +65,8 @@ jn.define('im/messenger/lib/element/dialog/message/banner/factory', (require, ex
 						return new InviteUsersCopilotBanner(modelMessage, optionsBanner);
 					case MessageComponent.planLimits:
 						return new PlanLimitsBanner(modelMessage, optionsBanner);
+					case MessageComponent.uploadLimitError:
+						return new UploadLimitBanner(modelMessage, optionsBanner);
 					case MessageComponent.sign:
 						return new SignMessage(modelMessage, optionsBanner);
 					case MessageComponent.admin:
@@ -91,6 +94,7 @@ jn.define('im/messenger/lib/element/dialog/message/banner/factory', (require, ex
 				MessageComponent.conferenceCreation,
 				MessageComponent.copilotAddedUsers,
 				MessageComponent.planLimits,
+				MessageComponent.uploadLimitError,
 				MessageComponent.sign,
 				MessageComponent.admin,
 			];

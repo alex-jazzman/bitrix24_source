@@ -15,7 +15,7 @@
 .call-cloud-record-info-popup__icon {
 	width: 100%;
 	height: 110px;
-	background: url('../../../images/cloud-record-icon.png') center / contain no-repeat;
+	background: url('../../../images/cloud-record-icon.webp') center / contain no-repeat;
 }
 
 .call-cloud-record-info-popup__text {

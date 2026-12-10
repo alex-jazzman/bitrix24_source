@@ -3,5 +3,5 @@
 	overflow: hidden;
 	padding-left: 1px;
 	font-size: 12px;
-	color: #a3a8ab;
+	color: var(--ui-color-raw-text-aaa, #a3a8ab);
 }

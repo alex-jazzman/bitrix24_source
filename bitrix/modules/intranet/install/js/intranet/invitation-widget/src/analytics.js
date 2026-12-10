@@ -29,7 +29,7 @@ export class Analytics
 	{
 		sendData({
 			tool: 'im',
-			category: 'collab',
+			category: 'project',
 			event: 'click_create_new',
 			c_section: Analytics.SECTION_POPUP,
 			p2: 'user_intranet', // widget is available only for intranet users

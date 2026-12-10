@@ -77,9 +77,12 @@ export class FormConstructor extends EventEmitter
 
 		if (stepConfig.description)
 		{
-			const description = Tag.render`
-				<div class="bitrix-einvoice-settings-step__description">${stepConfig.description}</div>
-			`;
+			const description = Dom.create('div', {
+				attrs: {
+					className: 'bitrix-einvoice-settings-step__description',
+				},
+				text: stepConfig.description,
+			});
 			Dom.append(description, wrapper);
 		}
 

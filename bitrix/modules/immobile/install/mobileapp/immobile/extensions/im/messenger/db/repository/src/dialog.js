@@ -435,6 +435,19 @@ jn.define('im/messenger/db/repository/dialog', (require, exports, module) => {
 				result.parentMessageId = dialog.parent_message_id ?? dialog.parentMessageId;
 			}
 
+			if (Type.isBoolean(dialog.canHaveThreads) || Type.isBoolean(dialog.can_have_threads))
+			{
+				result.canHaveThreads = dialog.can_have_threads ?? dialog.canHaveThreads;
+			}
+
+			// the server sends the switch only for a chat that keeps thread settings of its own, and
+			// its absence is no value: the stored one stays, and a chat without settings is answered
+			// by the default
+			if (Type.isBoolean(dialog.threadsEnabled) || Type.isBoolean(dialog.threads_enabled))
+			{
+				result.threadsEnabled = dialog.threads_enabled ?? dialog.threadsEnabled;
+			}
+
 			result.permissions = {};
 			if (Type.isObject(dialog.permissions))
 			{
@@ -487,6 +500,18 @@ jn.define('im/messenger/db/repository/dialog', (require, exports, module) => {
 			if (Type.isStringFilled(fields.manage_delete) || Type.isStringFilled(fields.manageDelete))
 			{
 				result.manageDelete = fields.manage_delete || fields.manageDelete;
+			}
+
+			// without the thread rules here the stored chat loses them, and a cold start would answer
+			// the chat type defaults instead of the rules the chat actually keeps
+			if (Type.isStringFilled(fields.manageThreadCreate))
+			{
+				result.manageThreadCreate = fields.manageThreadCreate;
+			}
+
+			if (Type.isStringFilled(fields.manageThreadPost))
+			{
+				result.manageThreadPost = fields.manageThreadPost;
 			}
 
 			return result;

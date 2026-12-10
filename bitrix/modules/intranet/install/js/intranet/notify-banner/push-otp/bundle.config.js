@@ -4,6 +4,9 @@ module.exports = {
 	namespace: 'BX.Intranet.NotifyBanner',
 	browserslist: true,
 	cssImages: {
-		type: 'copy',
+		exclude: [
+			'images/person-key.webp',
+			'images/person-key2x.webp',
+		],
 	},
 };

@@ -33,6 +33,14 @@ export const privateMap: WeakMap<PrivateMapKey, PrivateStorage> = new WeakMap();
 export const nameSymbol: Symbol = Symbol('name');
 
 /**
+ * The model passes a list of children between its own methods through these, as an array. The public
+ * methods take children as rest arguments, and a list spread back into arguments throws a RangeError
+ * once it grows into the hundreds of thousands -- a single tag with that many children in a saved text.
+ */
+export const appendChildrenSymbol: Symbol = Symbol('appendChildren');
+export const propagateChildrenSymbol: Symbol = Symbol('propagateChildren');
+
+/**
  * Detaches one child of a node and returns the children it keeps. The list is returned rather than
  * assigned here so that the node whose list it is stays the one that replaces it -- and a new list
  * is built rather than the current one filtered in place, because replaceChild holds a reference to
@@ -161,6 +169,23 @@ function positionInList(children: Array<BBCodeContentNode>, node: BBCodeNode): n
 	const index: number = children.indexOf(node);
 
 	return index === -1 ? children.length : index;
+}
+
+/**
+ * Puts the nodes among the siblings of the given node, before it or after it. The list is built
+ * rather than spliced: splice takes the nodes as arguments, an array literal does not.
+ */
+function insertSiblings(node: BBCodeNode, nodes: Array<BBCodeContentNode>, after: boolean)
+{
+	if (node.hasParent() && Type.isArrayFilled(nodes))
+	{
+		const parent: BBCodeContentNode = node.getParent();
+		const parentChildren: Array<BBCodeContentNode> = parent.getChildren();
+		const currentNodeIndex: number = positionInList(parentChildren, node);
+		const index: number = after ? Math.min(currentNodeIndex + 1, parentChildren.length) : currentNodeIndex;
+
+		parent.setChildren([...parentChildren.slice(0, index), ...nodes, ...parentChildren.slice(index)]);
+	}
 }
 
 export class BBCodeNode
@@ -334,7 +359,7 @@ export class BBCodeNode
 			});
 
 			this.children = [];
-			this.appendChild(...children);
+			this[appendChildrenSymbol](children);
 		}
 	}
 
@@ -492,6 +517,11 @@ export class BBCodeNode
 
 	appendChild(...children: Array<BBCodeContentNode | BBCodeFragmentNode>)
 	{
+		this[appendChildrenSymbol](children);
+	}
+
+	[appendChildrenSymbol](children: Array<BBCodeContentNode | BBCodeFragmentNode>)
+	{
 		const flattenedChildren: Array<BBCodeContentNode> = BBCodeNode.flattenChildren(children);
 
 		detachFromParents(flattenedChildren);
@@ -518,43 +548,29 @@ export class BBCodeNode
 
 	insertBefore(...nodes: Array<BBCodeContentNode>)
 	{
-		if (this.hasParent() && Type.isArrayFilled(nodes))
-		{
-			const parent: BBCodeContentNode = this.getParent();
-			const parentChildren: Array<BBCodeContentNode> = parent.getChildren();
-			const currentNodeIndex: number = positionInList(parentChildren, this);
-
-			const deleteCount: number = 0;
-			parentChildren.splice(currentNodeIndex, deleteCount, ...nodes);
-
-			parent.setChildren(parentChildren);
-		}
+		insertSiblings(this, nodes, false);
 	}
 
 	insertAfter(...nodes: Array<BBCodeContentNode>)
 	{
-		if (this.hasParent() && Type.isArrayFilled(nodes))
-		{
-			const parent: BBCodeContentNode = this.getParent();
-			const parentChildren: Array<BBCodeContentNode> = parent.getChildren();
-			const currentNodeIndex: number = positionInList(parentChildren, this);
-
-			const startIndex: number = Math.min(currentNodeIndex + 1, parentChildren.length);
-			const deleteCount: number = 0;
-			parentChildren.splice(startIndex, deleteCount, ...nodes);
-
-			parent.setChildren(parentChildren);
-		}
+		insertSiblings(this, nodes, true);
 	}
 
 	propagateChild(...children: Array<BBCodeContentNode>)
 	{
+		this[propagateChildrenSymbol](children);
+	}
+
+	[propagateChildrenSymbol](children: Array<BBCodeContentNode>)
+	{
 		if (this.hasParent())
 		{
-			this.insertBefore(
-				...children.filter((child: BBCodeContentNode) => {
+			insertSiblings(
+				this,
+				children.filter((child: BBCodeContentNode) => {
 					return !['#linebreak', '#tab'].includes(child.getName());
 				}),
+				false,
 			);
 		}
 		else
@@ -568,7 +584,7 @@ export class BBCodeNode
 		const delayedChildren = this.getDelayedChildren();
 		if (Type.isArrayFilled(delayedChildren))
 		{
-			this.propagateChild(...delayedChildren);
+			this[propagateChildrenSymbol](delayedChildren);
 			this.setDelayedChildren([]);
 		}
 	}

@@ -1,0 +1,5 @@
+<?php
+
+$MESS['NOTE_INTERACTIVE_BLOCK_PRODUCT_NAME'] = 'База знаний 2.0';
+$MESS['NOTE_INTERACTIVE_BLOCK_CHAT_TITLE'] = 'Интерактивный блок: #TITLE#';
+$MESS['NOTE_INTERACTIVE_BLOCK_CHAT_TITLE_UNTITLED'] = 'Интерактивный блок';

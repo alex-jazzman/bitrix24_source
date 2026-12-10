@@ -1,5 +1,6 @@
 import { Runtime, Type } from 'main.core';
 import { PopupWindowManager, type PopupOptions } from 'main.popup';
+import { Notifier } from 'ui.notification-manager';
 import { defineAsyncComponent } from 'ui.vue3';
 import { TextXs } from 'ui.system.typography.vue';
 
@@ -7,7 +8,7 @@ import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
 
 import { Core } from 'tasks.v2.core';
-import { Option, Model, Analytics } from 'tasks.v2.const';
+import { Option, Model, Analytics, Endpoint } from 'tasks.v2.const';
 import { AbsencePopup } from 'tasks.v2.component.absence-popup';
 import { Participants } from 'tasks.v2.component.elements.participants';
 import { Hint } from 'tasks.v2.component.elements.hint';
@@ -82,6 +83,10 @@ export const Responsible = {
 			type: Boolean,
 			default: false,
 		},
+		isTemplate: {
+			type: Boolean,
+			default: false,
+		},
 		avatarOnly: {
 			type: Boolean,
 			default: false,
@@ -124,6 +129,18 @@ export const Responsible = {
 		{
 			return Core.getParams().currentUser.id;
 		},
+		isCreator(): boolean
+		{
+			const creatorId = this.task?.creator?.id;
+
+			return (
+				creatorId !== null
+				&& creatorId !== undefined
+				&& this.currentUserId !== null
+				&& this.currentUserId !== undefined
+				&& creatorId === this.currentUserId
+			);
+		},
 		task(): TaskModel
 		{
 			return taskService.getStoreTask(this.taskId);
@@ -132,12 +149,13 @@ export const Responsible = {
 		{
 			return idUtils.isReal(this.taskId);
 		},
-		isTemplate(): boolean
-		{
-			return idUtils.isTemplate(this.taskId);
-		},
 		canEdit(): boolean
 		{
+			if (this.isTemplate)
+			{
+				return Boolean(this.task.rights.edit);
+			}
+
 			return Boolean(this.task.rights.delegate || this.task.rights.changeResponsible);
 		},
 		isFlowFilledOnAdd(): boolean
@@ -295,7 +313,21 @@ export const Responsible = {
 
 			const currentIds = new Set(this.task.responsibleIds);
 
-			void taskService.update(this.taskId, { responsibleIds });
+			void taskService.update(this.taskId, { responsibleIds })
+				.then((result) => {
+					const errors = result?.[Endpoint.TaskStakeholderResponsibleDelegate];
+
+					if (errors?.length > 0)
+					{
+						Notifier.notifyViaBrowserProvider({
+							id: 'task-notify-add-error',
+							text: errors[0].message,
+						});
+					}
+				})
+				.catch((error) => {
+					console.error(Endpoint.TaskStakeholderResponsibleDelegate, error);
+				});
 
 			this.normalizeShownAbsencePopupUserIds(responsibleIds);
 
@@ -316,7 +348,7 @@ export const Responsible = {
 		},
 		handleHintClick(): void
 		{
-			void taskService.update(this.taskId, { creatorId: this.currentUserId });
+			void taskService.update(this.taskId, { creator: { id: this.currentUserId } });
 		},
 		executeIfNoAbsences(fn: Function): void
 		{
@@ -454,8 +486,8 @@ export const Responsible = {
 				:clearAriaLabel="loc('TASKS_V2_RESPONSIBLE_CLEAR_ARIA_LABEL')"
 				:canAdd="canEdit"
 				:canRemove="canEdit"
-				:forceEdit="!isEdit"
-				:withHint="!isAdmin && !isEdit && task.creatorId !== currentUserId"
+				:forceEdit="isTemplate ? canEdit : !isEdit"
+				:withHint="!isAdmin && !isEdit && !isCreator"
 				:hintText="loc('TASKS_V2_RESPONSIBLE_CANT_CHANGE')"
 				:single
 				:multipleOnPlus="!single && task.responsibleIds.length === 1"

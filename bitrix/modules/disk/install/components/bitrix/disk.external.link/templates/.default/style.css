@@ -18,7 +18,7 @@ table{
     height:64px;
     margin-bottom:33px;
     padding:20px 0;
-    background:#535c69;
+    background:var(--ui-color-raw-bg-556, #535c69);
 }
 .bx-shared-logo {
     font-family:var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
@@ -27,16 +27,16 @@ table{
     line-height:24px;
     text-align:center;
     vertical-align:middle;
-    color:#fff;
+    color:var(--ui-color-raw-text-fff, #fff);
 }
 .bx-shared-logo span{
-    color:#2fc6f7;
+    color:var(--ui-color-raw-text-2cf, #2fc6f7);
 }
 
 /* preview images */
 .bx-shared-preview-images{
     max-width:60vw;
-    border:1px solid #c6cdd3;
+    border:1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
     border-radius:2px;
 }
 .bx-shared-preview-images img{
@@ -60,14 +60,14 @@ table{
     vertical-align:middle;
     text-decoration:none;
     text-transform:uppercase;
-    color:#535c69;
-    border:1px solid #b9bfc5;
+    color:var(--ui-color-raw-text-556, #535c69);
+    border:1px solid var(--ui-color-raw-border-bbc, #b9bfc5);
     border-radius:2px;
     background:rgba(0, 0, 0, 0);
 }
 .bx-disk-dc-button-gray:hover{
-    color:#000;
-    border:1px solid #555;
+    color:var(--ui-color-raw-text-000, #000);
+    border:1px solid var(--ui-color-raw-border-555, #555);
 }
 .bx-disk-dc-button-darkgray{
     font-weight:var(--ui-font-weight-bold);
@@ -83,23 +83,23 @@ table{
     vertical-align:middle;
     text-decoration:none;
     text-transform:uppercase;
-    color:#fff;
+    color:var(--ui-color-raw-text-fff, #fff);
     border:none;
     border-radius:2px;
-    background:#868d96;
+    background:var(--ui-color-raw-bg-889, #868d96);
 }
 .bx-disk-dc-button-darkgray:hover{
-    color:#fff;
-    background:#696d72;
+    color:var(--ui-color-raw-text-fff, #fff);
+    background:var(--ui-color-raw-bg-667, #696d72);
 }
 
 .bx-disk-mp-link-addhdd{
     text-decoration:none;
-    color:#0090bd;
+    color:var(--ui-color-raw-text-09b, #0090bd);
 }
 .bx-disk-mp-link-addhdd span{
     text-decoration:underline;
-    color:#0090bd !important;
+    color:var(--ui-color-raw-text-09b, #0090bd) !important;
 }
 
 .m0a{margin: 0 auto;}
@@ -107,23 +107,23 @@ table{
 
 
 .dbg1{
-    background-color:rgba(255,255,0,.5);
+    background-color:var(--ui-color-raw-bg-ff0-a8, rgba(255,255,0,.5));
 }
 .dbg2{
-    background-color:rgba(255,0,0,.5);
+    background-color:var(--ui-color-raw-bg-f00-a8, rgba(255,0,0,.5));
 }
 
 span.req{
     font-family:var(--ui-font-family-primary, var(--ui-font-family-helvetica));
     font-size:14px;
     opacity:.6;
-    color:#ab2424;
+    color:var(--ui-color-raw-text-a22, #ab2424);
 }
 .bx-disk-popup-label{
     font-family:var(--ui-font-family-primary, var(--ui-font-family-helvetica));
     font-size:14px;
     opacity:.6;
-    color:#000;
+    color:var(--ui-color-raw-text-000, #000);
 }
 .bx-disk-popup-input{
     display:block;
@@ -133,9 +133,9 @@ span.req{
     width:100%;
     height:36px;
     vertical-align:middle;
-    border:1px solid #c5cdd3;
+    border:1px solid var(--ui-color-raw-border-ccd, #c5cdd3);
     border-radius: var(--ui-field-border-radius, 2px);
-    background-color:#fff;
+    background-color:var(--ui-color-raw-bg-fff, #fff);
 }
 .bx-disk-popup-buttons{
     padding:20px 10px 10px;
@@ -147,7 +147,7 @@ span.req{
 /* General */
 .bx-disk-popup-container{
     /*padding:10px;*/
-    background:#F8FAFB;
+    background:var(--ui-color-raw-bg-fff, #F8FAFB);
 }
 .bx-disk-popup-title{
     font-family:var(--ui-font-family-primary, var(--ui-font-family-helvetica));
@@ -157,7 +157,7 @@ span.req{
     height:30px;
     margin-bottom:10px;
     vertical-align:top;
-    color:#7f858d;
+    color:var(--ui-color-raw-text-788, #7f858d);
 }
 .bx-disk-popup-content,
 .bx-disk-popup-content-small{
@@ -165,9 +165,9 @@ span.req{
     font-size:16px;
     min-width:500px;
     padding:20px;
-    color:#000;
+    color:var(--ui-color-raw-text-000, #000);
     border-radius:2px;
-    background-color:#edf1f3;
+    background-color:var(--ui-color-raw-bg-eff, #edf1f3);
 }
 .bx-disk-popup-content-small{
 	margin-bottom: 10px;
@@ -176,16 +176,16 @@ span.req{
 .bx-disk-popup-content .bx-disk-popup-content{
     font-size:14px;
     padding:15px;
-    color:#535c69;
-    background-color:#f8fafa;
+    color:var(--ui-color-raw-text-556, #535c69);
+    background-color:var(--ui-color-raw-bg-fff, #f8fafa);
 }
 .bx-disk-popup-content-title{
     font-family:var(--ui-font-family-primary, var(--ui-font-family-helvetica));
     font-size:15px;
     font-weight:var(--ui-font-weight-bold);
     padding-bottom:20px;
-    color:#535b69;
-    border-bottom:1px solid #cfd4d8;
+    color:var(--ui-color-raw-text-556, #535b69);
+    border-bottom:1px solid var(--ui-color-raw-border-cdd, #cfd4d8);
 }
 .bx-disk-popup-content-title.noborder{
     border:none;
@@ -193,11 +193,11 @@ span.req{
 hr.bx-disk-popup-delimiter{
     height:0;
     border:none;
-    border-bottom:1px solid #cfd4d8;
+    border-bottom:1px solid var(--ui-color-raw-border-cdd, #cfd4d8);
 }
 
 .bx-disk-pass-popup-wrap {
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	box-shadow: 0 4px 21px rgba(83, 92, 105, 0.15);
 	border-radius: 2px;
 	margin: 0 auto;
@@ -219,20 +219,20 @@ hr.bx-disk-popup-delimiter{
 }
 
 .bx-disk-pass-popup-title {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	font-size: 19px;
 	font-weight: var(--ui-font-weight-bold);
 	padding-top: 9px;
 }
 
 .bx-disk-pass-popup-title-descript {
-	color: #535b69;
+	color: var(--ui-color-raw-text-556, #535b69);
 	font-size: 14px;
 }
 
 .bx-disk-pass-popup-wrap .bx-disk-popup-label {
 	display: block;
-	color: #535b69;
+	color: var(--ui-color-raw-text-556, #535b69);
 	margin: 21px 0 4px;
 	text-align: left;
 	font-size: 14px;

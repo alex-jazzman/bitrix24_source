@@ -3,7 +3,12 @@ declare(strict_types=1);
 
 namespace Bitrix\Landing\Copilot\Generation\Step\Base;
 
+use Bitrix\Landing\Copilot\Connector\AI\BaseConnector;
+use Bitrix\Landing\Copilot\Connector\AI\CreateAiSiteText;
 use Bitrix\Landing\Copilot\Connector\AI\IConnector;
+use Bitrix\Landing\Copilot\Connector\AI\QuotaAwareConnectorInterface;
+use Bitrix\Landing\Copilot\Connector\AI\UserAwareConnectorInterface;
+use Bitrix\Landing\Copilot\Generation;
 
 abstract class AIStep extends BaseStep
 {
@@ -30,8 +35,38 @@ abstract class AIStep extends BaseStep
 		}
 	}
 
+	/**
+	 * @inheritdoc
+	 */
+	public function init(Generation $generation, int $stepId): static
+	{
+		parent::init($generation, $stepId);
+
+		// a generation goes on in queue and agent hits without a session: requests belong to its author
+		if (($this->connector ?? null) instanceof UserAwareConnectorInterface)
+		{
+			$this->connector->setUserId(max(0, $this->generation->getAuthorId()));
+			if (
+				$generation->isFromAgentHandoff()
+				&& ($this->connector instanceof BaseConnector || $this->connector instanceof CreateAiSiteText)
+			)
+			{
+				$this->connector->markLandingAgentRequest();
+			}
+		}
+
+		return $this;
+	}
+
 	public function execute(): bool
 	{
 		return parent::execute() && isset($this->connector);
+	}
+
+	public function usesExternalQuota(): bool
+	{
+		return ($this->connector ?? null) instanceof QuotaAwareConnectorInterface
+			&& $this->connector->usesExternalQuota()
+		;
 	}
 }

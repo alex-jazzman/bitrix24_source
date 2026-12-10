@@ -23,6 +23,7 @@
 
 .tasks-field-epic.--readonly {
 	padding-right: 10px;
+	cursor: default;
 }
 
 .tasks-field-epic:focus-visible {

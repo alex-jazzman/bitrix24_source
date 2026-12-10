@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.OpenLines = this.BX.OpenLines || {};
 this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
-(function (exports, im_v2_application_core, imopenlines_v2_provider_service) {
+(function (exports, im_v2_application_core, imopenlines_v2_provider_service, imopenlines_v2_lib_utils) {
 	'use strict';
 
 	const ALL_SECTIONS_ID = 0;
@@ -29,10 +29,7 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 			this.#store = store;
 		}
 		#getLineId(dialogId) {
-			const chatId = this.#store.getters['chats/get'](dialogId, true).chatId;
-			const session = this.#store.getters['openLines/sessions/getByChatId'](chatId);
-			const connector = this.#store.getters['openLines/connector/getByDialogId'](dialogId);
-			return session?.queueId ?? connector?.lineId ?? 0;
+			return imopenlines_v2_lib_utils.resolveLineId(dialogId, this.#store);
 		}
 		hasStaleCache(dialogId) {
 			return this.#loadedDialogId !== dialogId || this.#loadedLineId !== this.#getLineId(dialogId);
@@ -109,6 +106,14 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 			}
 			return savedReply;
 		}
+		saveFromMessage(dialogId, messageId) {
+			const lineId = this.#getLineId(dialogId);
+			return this.#quickReplyService.saveFromMessage({
+				dialogId,
+				messageId,
+				lineId
+			});
+		}
 		resetCache(dialogId) {
 			if (this.#loadedDialogId === dialogId) {
 				this.#loadedDialogId = null;
@@ -157,5 +162,5 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 	exports.PAGE_SIZE = PAGE_SIZE;
 	exports.QuickReplyManager = QuickReplyManager;
 
-})(this.BX.OpenLines.v2.Lib = this.BX.OpenLines.v2.Lib || {}, BX.Messenger.v2.Application, BX.OpenLines.v2.Provider.Service);
+})(this.BX.OpenLines.v2.Lib = this.BX.OpenLines.v2.Lib || {}, BX.Messenger.v2.Application, BX.OpenLines.v2.Provider.Service, BX.OpenLines.v2.Lib);
 //# sourceMappingURL=quick-reply.bundle.js.map

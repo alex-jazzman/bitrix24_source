@@ -9,7 +9,7 @@ jn.define('im/messenger/lib/ui/notification', (require, exports, module) => {
 	const { transparent } = require('utils/color');
 
 	const { Theme } = require('im/lib/theme');
-	const { MessengerToast, ToastType } = require('im/messenger/lib/ui/notification/messenger-toast');
+	const { MessengerToast, ToastType, ErrorToastType } = require('im/messenger/lib/ui/notification/messenger-toast');
 	const { MessengerNotifier } = require('im/messenger/lib/ui/notification/messenger-notifier');
 
 	/**
@@ -63,14 +63,14 @@ jn.define('im/messenger/lib/ui/notification', (require, exports, module) => {
 		}
 
 		/**
-		 * @param {?ShowToastParams} params
+		 * @param {?ShowToastParams|ErrorToastType} paramsOrType
 		 * @param [layoutWidget]
 		 */
-		static showErrorToast(params = {}, layoutWidget = null)
+		static showErrorToast(paramsOrType = {}, layoutWidget = null)
 		{
-			MessengerToast.showErrorToast(params, layoutWidget);
+			MessengerToast.showErrorToast(paramsOrType, layoutWidget);
 		}
 	}
 
-	module.exports = { Notification, ToastType };
+	module.exports = { Notification, ToastType, ErrorToastType };
 });

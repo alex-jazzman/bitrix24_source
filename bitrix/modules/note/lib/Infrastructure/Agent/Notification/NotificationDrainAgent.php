@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Bitrix\Note\Infrastructure\Agent\Notification;
 
 use Bitrix\Main\Application;
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Internal\Configuration;
+use Bitrix\Note\Internal\Config\Feature\DocumentNotifications;
 use Bitrix\Note\Internal\Entity\History\Event;
 use Bitrix\Note\Internal\Integration\Im\ImNotificationGateway;
 use Bitrix\Note\Internal\Model\EventTable;
+use Bitrix\Note\Internal\Repository\CollectionRepository;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Repository\EventRepository;
 use Bitrix\Note\Internal\Service\Notification\CompactedEventGroup;
@@ -89,12 +92,11 @@ final class NotificationDrainAgent
 	/**
 	 * [PRD §6.2] Closed set of nine notifiable event types — the full universe of
 	 * the activity feed. Views (Block 3) and autosave never write an event, so they
-	 * never reach here naturally; this list is the SQL-side filter (not a
-	 * post-filter in memory) and must stay in sync with EventVisibilityPolicy's
+	 * never reach here naturally; this list must stay in sync with EventVisibilityPolicy's
 	 * three role buckets if a new type is ever added to the feed.
 	 *
-	 * What is actually delivered is narrower than this universe, and that narrowing happens in
-	 * memory (see foldIntoGroups()) — the universe itself is never narrowed here.
+	 * Applied in memory like everything else that narrows delivery (see foldUntilBarrier()): the
+	 * journal is read by primary key alone.
 	 */
 	private const NOTIFIABLE_EVENT_TYPES = [
 		'created',
@@ -110,6 +112,7 @@ final class NotificationDrainAgent
 
 	private readonly EventRepository $eventRepository;
 	private readonly DocumentRepository $documentRepository;
+	private readonly CollectionRepository $collectionRepository;
 	private readonly EventAuthorResolver $authorResolver;
 	private readonly NotificationRecipientService $recipientService;
 	private readonly ImNotificationGateway $gateway;
@@ -133,6 +136,7 @@ final class NotificationDrainAgent
 	{
 		$this->eventRepository = new EventRepository();
 		$this->documentRepository = new DocumentRepository();
+		$this->collectionRepository = new CollectionRepository();
 		// One author set per event for the whole tick: who is kept out of the recipients and who
 		// faces the notification are the same answer, read once from the same resolver.
 		$this->authorResolver = new EventAuthorResolver();
@@ -161,10 +165,10 @@ final class NotificationDrainAgent
 			return self::RESCHEDULE_EXPRESSION;
 		}
 
-		// Skipped before the cursor moves, so switching the option back on resumes the drain where it
-		// stopped instead of replaying the gap: what accumulated meanwhile is dropped by the freshness
-		// floor of drainProfile(), and the cursor jumps past it on the first fresh event.
-		if (!Configuration::isNotificationsEnabled())
+		// Skipped before the cursor moves, so switching the feature back on resumes the drain where it
+		// stopped instead of replaying the gap: what accumulated meanwhile is walked over without
+		// delivery by the freshness floor of foldUntilBarrier(), batch by batch, once.
+		if (!Feature::isEnabled(DocumentNotifications::class))
 		{
 			return self::RESCHEDULE_EXPRESSION;
 		}
@@ -299,10 +303,9 @@ final class NotificationDrainAgent
 		// [Block-history] Freshness floor: never notify on an event older than a day.
 		// The lazy 'created' backfill inserts events with a historical CREATED_AT but a
 		// fresh (large) ID; without this floor the drainer would spam subscribers with
-		// "created" pings for old documents. Trade-off: the cursor still advances past a stale
-		// row (it is simply never re-visited), while any genuinely new row with a larger ID keeps
-		// moving the cursor past it — nothing stalls. Real events are drained within minutes,
-		// well inside the window.
+		// "created" pings for old documents. A stale row is still read and the cursor walks over
+		// it, so it is never re-visited. Real events are drained within minutes, well inside the
+		// window.
 		$freshnessFloor = (new DateTime())->add('-1 day');
 
 		/** @var array<string, CompactedEventGroup> $groups */
@@ -312,12 +315,7 @@ final class NotificationDrainAgent
 
 		while (true)
 		{
-			$events = $this->eventRepository->listAfterId(
-				$readId,
-				self::NOTIFIABLE_EVENT_TYPES,
-				$batchSize,
-				$freshnessFloor,
-			);
+			$events = $this->eventRepository->listAfterIdByPk($readId, $batchSize);
 			if (empty($events))
 			{
 				break;
@@ -325,7 +323,13 @@ final class NotificationDrainAgent
 
 			// Read position of the raw batch up to its barrier (events are ID ASC), NOT of the
 			// kinds this profile delivers and not of the compacted groups.
-			[$safeId, $barrier] = self::foldUntilBarrier($events, $profile['kinds'], $groups, $watermark);
+			[$safeId, $barrier] = self::foldUntilBarrier(
+				$events,
+				$profile['kinds'],
+				$groups,
+				$watermark,
+				$freshnessFloor,
+			);
 			if ($safeId > 0)
 			{
 				$readId = $safeId;
@@ -356,10 +360,8 @@ final class NotificationDrainAgent
 
 		if ($readId === $cursorId)
 		{
-			// An empty selection leaves the cursor exactly where it is — it is deliberately NOT
-			// moved on to the journal head. Nothing stalls in exchange: rows the freshness floor or
-			// the watermark keep out of the selection are stepped over by the ID of the next row
-			// that does qualify.
+			// Nothing past the cursor, or a barrier on its very first row: the cursor stays exactly
+			// where it is and the retry counter is left alone.
 			return false;
 		}
 
@@ -378,9 +380,11 @@ final class NotificationDrainAgent
 	 * representative points at the newest compact, e.g. for VERSION_ID) while the group still
 	 * carries the rename that arrived with it — authorship is read over all of it.
 	 *
-	 * The shipping filter is applied here, in memory, and never as a narrower EVENT_TYPE
-	 * list in the SQL above: no index on b_note_event covers that query, so with a narrow
-	 * filter LIMIT stops bounding how many rows the database has to read to fill a batch.
+	 * What is delivered is decided here, in memory — the notifiable type, the profile's kind and
+	 * the freshness floor — and never in the read: no index on b_note_event covers a filtered
+	 * query, so with a filter LIMIT stops bounding how many rows the database has to read to fill
+	 * a batch, and rows the filter keeps out would be read again by every pass. A row that is not
+	 * delivered still moves the cursor, so it is read exactly once.
 	 *
 	 * The walk stops at the first row younger than the commit-lag watermark — the BARRIER — and
 	 * everything from there on is left for a later pass. The bound has to be a barrier and not a
@@ -395,6 +399,7 @@ final class NotificationDrainAgent
 	 * @param Event[] $events
 	 * @param string[] $profileKinds notification kinds this profile delivers
 	 * @param array<string, CompactedEventGroup> $groups pass-wide map this batch is folded into
+	 * @param DateTime $freshnessFloor rows dated before it are walked over without delivery
 	 * @return array{0: int, 1: Event|null} last ID of this batch the cursor may be parked on (0
 	 *         when the batch opens with the barrier), and the barrier row itself, null when the
 	 *         whole batch was walked
@@ -404,6 +409,7 @@ final class NotificationDrainAgent
 		array $profileKinds,
 		array &$groups,
 		DateTime $watermark,
+		DateTime $freshnessFloor,
 	): array
 	{
 		$safeId = 0;
@@ -415,6 +421,14 @@ final class NotificationDrainAgent
 			}
 
 			$safeId = $event->getId();
+
+			if (
+				!in_array($event->getEventType(), self::NOTIFIABLE_EVENT_TYPES, true)
+				|| $event->getCreatedAt()->getTimestamp() < $freshnessFloor->getTimestamp()
+			)
+			{
+				continue;
+			}
 
 			$kind = NotificationShippingPolicy::kindOf($event->getEventType());
 			if ($kind === null || !in_array($kind, $profileKinds, true))
@@ -488,6 +502,13 @@ final class NotificationDrainAgent
 		// whole compacted set of this pass in one query, no N+1 across the plan.
 		$collectionIdMap = $this->documentRepository->getCollectionIds(array_keys($documentIds));
 
+		// A base that went to the recycle bin delivers nothing. Counted as delivered rather than as
+		// unsettled: it may sit in the bin for the whole retention period, and holding the cursor
+		// behind it would stop the delivery of everything else.
+		$trashedCollectionIds = array_flip(
+			$this->collectionRepository->filterTrashedIds(array_values($collectionIdMap)),
+		);
+
 		// plan key "recipientId|kind|collectionId" -> bucket; collectionId in
 		// the key means two unrelated operations of the same kind in different
 		// collections never get glued together into one aggregate.
@@ -503,6 +524,11 @@ final class NotificationDrainAgent
 			}
 
 			$collectionId = $collectionIdMap[$group->getEntityId()] ?? 0;
+			if (isset($trashedCollectionIds[$collectionId]))
+			{
+				continue;
+			}
+
 			try
 			{
 				$recipients = $this->recipientService->resolve($group);

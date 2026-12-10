@@ -3,6 +3,7 @@ if (!BX.Disk.pathToUser)
 {
 	(function() {
 		let firstButtonInModalWindow = null;
+		let modalWindowContainer = null;
 		const entityToNewShared = {};
 		let moduleTasks = {};
 
@@ -10,6 +11,35 @@ if (!BX.Disk.pathToUser)
 
 		// The rights window of disk.folder.list builds its recipient selector under this id.
 		const rightsSelectorDialogId = 'disk-folder-list-rights-selector';
+
+		// The controls of a window that own Enter themselves: Enter on them does not press the first button.
+		const modalWindowOwnControlSelector = [
+			'button',
+			'a[href]',
+			'summary',
+			'textarea',
+			'select',
+			'[contenteditable]:not([contenteditable="false"])',
+			'input[type=checkbox]',
+			'input[type=radio]',
+			'input[type=button]',
+			'input[type=submit]',
+			'input[type=reset]',
+			'input[type=file]',
+			'input[type=color]',
+			'input[type=range]',
+			'input[type=image]',
+			'[role=button]',
+			'[role=menuitem]',
+			'[role=link]',
+			'[role=checkbox]',
+			'[role=radio]',
+			'[role=switch]',
+			'[role=tab]',
+			'[role=option]',
+			'[role=treeitem]',
+			'[role=combobox]',
+		].join(', ');
 
 		const insertInTooltipLockedInfo = function(tooltip) {
 			if (!tooltip.RealAnchor || !BX.hasClass(tooltip.RealAnchor, 'js-disk-locked-document-tooltip'))
@@ -208,12 +238,12 @@ if (!BX.Disk.pathToUser)
 			rightsSelectorDialogId,
 			endEditSession(session)
 			{
-				return BX.ajax.runAction('disk.api.onlyoffice.endSession', {
+				const closing = Promise.resolve(BX.ajax.runAction('disk.api.onlyoffice.endSession', {
 					json: {
 						sessionId: session.id,
 						documentSessionHash: session.hash,
 					},
-				}).then((response) => {
+				})).then((response) => {
 					if (!response || response.data.mode !== 'edit')
 					{
 						return;
@@ -234,6 +264,11 @@ if (!BX.Disk.pathToUser)
 						return;
 					}
 
+					if (!response.data.file || !response.data.file.name)
+					{
+						return;
+					}
+
 					BX.UI.Notification.Center.notify({
 						id: `session-${session.hash}`,
 						autoHide: false,
@@ -243,6 +278,14 @@ if (!BX.Disk.pathToUser)
 						},
 					});
 				});
+
+				// The editors end their session fire-and-forget (a closed tab, a page leaving, a
+				// session already finished): nothing awaits the result there, and a refusal of the
+				// action would be reported as an unhandled rejection. This handler keeps the quiet
+				// of the previous `BX.Promise` while whoever does await still gets the refusal.
+				closing.catch(() => {});
+
+				return closing;
 			},
 			hideLoader()
 			{
@@ -384,10 +427,120 @@ if (!BX.Disk.pathToUser)
 				// enter; an opened recipient selector owns it and must not press the first button of the window
 				if (key == 13 && firstButtonInModalWindow && !destDialog && !this._isRightsSelectorOpened())
 				{
+					if (!this._isEnterForFirstButton(e || window.event))
+					{
+						return;
+					}
+
+					// a held key presses the button once; prevented, so a focused native button gives no click either
+					if ((e || window.event).repeat)
+					{
+						return BX.PreventDefault(e);
+					}
+
 					BX.fireEvent(firstButtonInModalWindow.buttonNode, 'click');
 
 					return BX.PreventDefault(e);
 				}
+			},
+			_isEnterForFirstButton(e)
+			{
+				if (e.defaultPrevented)
+				{
+					return false;
+				}
+
+				const target = e.target;
+				if (!target || !target.closest)
+				{
+					return true;
+				}
+
+				// Enter inside another popup (a menu, a selector over the window) belongs to that popup;
+				// a target outside any popup (document.body) still presses the button.
+				const popup = target.closest('.popup-window');
+				if (popup && popup !== modalWindowContainer)
+				{
+					return false;
+				}
+
+				const control = target.closest(modalWindowOwnControlSelector);
+
+				return !control || control === firstButtonInModalWindow.buttonNode;
+			},
+			// The window takes the focus only where Enter does what it did before: it presses the first button.
+			_getModalWindowFocusTrap(contentDialog, buttons)
+			{
+				return {
+					initialFocus: [
+						'[data-autofocus]',
+						() => this._findModalWindowTextField(contentDialog),
+						() => this._findModalWindowFirstButton(buttons),
+						'container',
+					],
+					// A slider the window opens while it is being shown must stay reachable.
+					outsideExceptionSelectors: ['.side-panel-overlay'],
+				};
+			},
+			_findModalWindowTextField(contentDialog)
+			{
+				const checker = BX.UI && BX.UI.Accessibility && BX.UI.Accessibility.InteractivityChecker;
+				if (!checker)
+				{
+					return null;
+				}
+
+				const fields = contentDialog.querySelectorAll('input, textarea');
+
+				return [...fields].find((field) => checker.isTextInput(field) && checker.isFocusable(field)) || null;
+			},
+			_findModalWindowFirstButton(buttons)
+			{
+				const node = BX.type.isArray(buttons) && buttons[0] ? buttons[0].buttonNode : null;
+
+				return BX.type.isElementNode(node) && node.tagName === 'BUTTON' ? node : null;
+			},
+			// Callers build buttons of the window as a span, a label or a link without href: Tab passes them by.
+			_makeModalWindowButtonsOperable(nodes)
+			{
+				nodes.forEach((node) => {
+					if (!BX.type.isElementNode(node) || node.hasAttribute('data-disk-modal-button'))
+					{
+						return;
+					}
+
+					const isNative = ['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA'].includes(node.tagName)
+						|| (node.tagName === 'A' && node.hasAttribute('href'));
+					if (isNative)
+					{
+						return;
+					}
+
+					node.setAttribute('data-disk-modal-button', 'Y');
+					if (!node.hasAttribute('tabindex'))
+					{
+						node.setAttribute('tabindex', '0');
+					}
+
+					// a label allows no role: it is named by its text and activates its control anyway
+					if (!node.hasAttribute('role') && node.tagName !== 'LABEL')
+					{
+						node.setAttribute('role', 'button');
+					}
+
+					BX.bind(node, 'keydown', (event) => {
+						const isActivationKey = event.key === 'Enter' || event.key === ' ';
+						const hasModifier = event.ctrlKey || event.altKey || event.metaKey || event.shiftKey;
+						if (!isActivationKey || hasModifier || event.repeat)
+						{
+							return;
+						}
+
+						// prevented, so that _keyPress does not press the first button of the window a second time
+						event.preventDefault();
+						node.click();
+					});
+				});
 			},
 			modalWindow(params)
 			{
@@ -452,6 +605,13 @@ if (!BX.Disk.pathToUser)
 						},
 						children: htmlButtons,
 					}));
+
+					this._makeModalWindowButtonsOperable(Object.values(params.htmlButtons));
+				}
+
+				if (BX.type.isArray(buttons))
+				{
+					this._makeModalWindowButtonsOperable(buttons.map((button) => button && button.buttonNode));
 				}
 
 				const contentDialog = BX.create('div', {
@@ -466,6 +626,7 @@ if (!BX.Disk.pathToUser)
 					if (buttons.length > 0)
 					{
 						firstButtonInModalWindow = buttons[0];
+						modalWindowContainer = BX.proxy_context.getPopupContainer();
 						BX.bind(document, 'keydown', BX.proxy(this._keyPress, this));
 					}
 
@@ -475,15 +636,15 @@ if (!BX.Disk.pathToUser)
 					}
 				}, this);
 
+				const releaseEnterKey = () => {
+					firstButtonInModalWindow = null;
+					modalWindowContainer = null;
+					BX.unbind(document, 'keydown', BX.proxy(this._keyPress, this));
+				};
+
 				const closePopup = params.events.onPopupClose;
 				params.events.onPopupClose = BX.delegate(function() {
-					firstButtonInModalWindow = null;
-					try
-					{
-						BX.unbind(document, 'keydown', BX.proxy(this._keypress, this));
-					}
-					catch
-					{}
+					releaseEnterKey();
 
 					if (closePopup)
 					{
@@ -500,18 +661,18 @@ if (!BX.Disk.pathToUser)
 
 				const destroyPopup = params.events.onPopupDestroy;
 				params.events.onPopupDestroy = BX.delegate(function() {
-					try
-					{
-						BX.unbind(document, 'keydown', BX.proxy(this._keypress, this));
-					}
-					catch
-					{}
+					releaseEnterKey();
 
 					if (destroyPopup)
 					{
 						BX.delegate(destroyPopup, BX.proxy_context)();
 					}
 				}, this);
+
+				const focusTrap = this._getModalWindowFocusTrap(contentDialog, buttons);
+				const ariaLabelledBy = BX.type.isNotEmptyString(params.title)
+					? `popup-window-titlebar-text-${params.modalId}`
+					: undefined;
 
 				let modalWindow;
 				if (params.withoutWindowManager)
@@ -533,6 +694,8 @@ if (!BX.Disk.pathToUser)
 						events: params.events,
 						buttons: params.buttons,
 						zIndex: isNaN(params.zIndex) ? 0 : params.zIndex,
+						focusTrap,
+						ariaLabelledBy,
 					});
 					windowsWithoutManager[params.modalId] = modalWindow;
 				}
@@ -551,6 +714,8 @@ if (!BX.Disk.pathToUser)
 						events: params.events,
 						buttons: params.buttons,
 						zIndex: isNaN(params.zIndex) ? 0 : params.zIndex,
+						focusTrap,
+						ariaLabelledBy,
 					});
 				}
 
@@ -752,9 +917,8 @@ if (!BX.Disk.pathToUser)
 			{
 				reponse = reponse || {};
 				if (!reponse.errors)
-
-				
-      { return '';
+				{
+					return '';
 				}
 
 				return reponse.errors.shift().message;
@@ -811,6 +975,7 @@ if (!BX.Disk.pathToUser)
 								iconSrc ? BX.create('img', {
 									props: {
 										src: iconSrc,
+										alt: '',
 									},
 								}) : null,
 							],
@@ -866,8 +1031,17 @@ if (!BX.Disk.pathToUser)
 					autoHide,
 					zIndex: 999_999 + 1,
 					className: 'bx-disk-alert-popup',
+					focusTrap: false,
+					role: 'presentation',
 				});
 				popupConfirm.show();
+
+				const announcer = BX.UI && BX.UI.Accessibility && BX.UI.Accessibility.LiveAnnouncer;
+				const announcement = messageBox.querySelector('.bx-disk-alert-text').textContent.trim();
+				if (announcement && BX.type.isFunction(announcer && announcer.announce))
+				{
+					announcer.announce(announcement, params.isError ? 'assertive' : 'polite');
+				}
 
 				BX('bx-disk-status-action').onmouseover = function(e)
 				{
@@ -928,6 +1102,26 @@ if (!BX.Disk.pathToUser)
 				return BX.message('disk_onlyoffice_available');
 			},
 
+			isAvailableOfficeEditor()
+			{
+				// Read as a property: BX.message() leaves an empty string under a missing key.
+				const available = BX.message.disk_office_editor_available;
+				if (available === undefined || available === null || available === '')
+				{
+					// A page rendered without the flag keeps the previous meaning of the OnlyOffice flag.
+					return Boolean(BX.Disk.isAvailableOnlyOffice());
+				}
+
+				return available === true;
+			},
+
+			isOfficeEditorCode(code)
+			{
+				const codes = BX.message('disk_office_editor_codes');
+
+				return (BX.type.isArray(codes) ? codes : ['onlyoffice']).includes(code);
+			},
+
 			getDocumentService()
 			{
 				return BX.message('disk_document_service');
@@ -935,7 +1129,8 @@ if (!BX.Disk.pathToUser)
 
 			openBlankDocumentPopup()
 			{
-				if ((!BX.Disk.getDocumentService() || (BX.Disk.getDocumentService() === 'l' || BX.Disk.getDocumentService() === 'onlyoffice')))
+				const service = BX.Disk.getDocumentService();
+				if (!service || service === 'l' || BX.Disk.isOfficeEditorCode(service))
 				{
 					return null;
 				}
@@ -946,7 +1141,7 @@ if (!BX.Disk.pathToUser)
 			saveDocumentService(serviceCode)
 			{
 				const changed = serviceCode !== BX.Disk.getDocumentService();
-				if (BX.Disk.isAvailableOnlyOffice())
+				if (BX.Disk.isAvailableOfficeEditor())
 				{
 					BX.userOptions.save('disk', 'doc_service', 'primary', serviceCode);
 				}
@@ -1106,6 +1301,9 @@ if (!BX.Disk.pathToUser)
 										props: {
 											className: 'bx-disk-filepage-used-people-link',
 										},
+										attrs: {
+											title: entityName,
+										},
 										children: [
 											BX.create('span', {
 												props: {
@@ -1115,7 +1313,8 @@ if (!BX.Disk.pathToUser)
 													backgroundImage: entityAvatar ? `url("${encodeURI(entityAvatar)}")` : null,
 												},
 											}),
-											BX.util.htmlspecialchars(entityName),
+											// the log destination selector hands the name already escaped
+											document.createTextNode(BX.util.htmlspecialcharsback(entityName)),
 										],
 									}),
 								],
@@ -1361,6 +1560,9 @@ if (!BX.Disk.pathToUser)
 										props: {
 											className: 'bx-disk-filepage-used-people-link',
 										},
+										attrs: {
+											title: entityName,
+										},
 										children: [
 											BX.create('span', {
 												props: {
@@ -1478,6 +1680,9 @@ if (!BX.Disk.pathToUser)
 									BX.create('a', {
 										props: {
 											className: 'bx-disk-filepage-used-people-link',
+										},
+										attrs: {
+											title: entityName,
 										},
 										children: [
 											BX.create('span', {

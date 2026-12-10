@@ -120,11 +120,14 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 							this.#fillStore();
 							const items = dialog.getSelectedItems();
 							const ids = items.map(item => item.getId());
-							this.#onClose?.(ids, items);
+							this.#onClose?.(dialog.isLoaded() ? ids : this.#keepParticipantsNeverShown(ids), items);
 						}
 					}
 				}
 			});
+		}
+		#keepParticipantsNeverShown(selectedIds) {
+			return [...new Set([...this.#ids, ...selectedIds])];
 		}
 		#fillDialog(ids) {
 			if (!dialog || !dialog.isLoaded()) {

@@ -4,6 +4,8 @@ export type TChartProps = {
 	isCommonChart: boolean, // if its true - we summarize all the information by series and make a single column
 	seriesList: Array<TSeries>,
 	columns: Array<TColumn>,
+	accessibleName?: string,
+	formatValue?: ((value: number) => string),
 }
 
 /**

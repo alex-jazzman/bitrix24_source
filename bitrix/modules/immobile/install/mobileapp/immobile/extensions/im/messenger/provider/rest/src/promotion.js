@@ -3,6 +3,7 @@
  */
 jn.define('im/messenger/provider/rest/promotion', (require, exports, module) => {
 	const { RestMethod } = require('im/messenger/const');
+	const { callMethod } = require('im/messenger/lib/rest');
 
 	/**
 	 * @class PromotionRest
@@ -11,7 +12,7 @@ jn.define('im/messenger/provider/rest/promotion', (require, exports, module) => 
 	{
 		read(id)
 		{
-			return BX.rest.callMethod(RestMethod.imPromotionRead, { id });
+			return callMethod(RestMethod.imPromotionRead, { id });
 		}
 	}
 

@@ -22,18 +22,22 @@
 	min-width: 0;
 	padding: 0;
 	border: 0;
-	border-bottom: 1px solid var(--ui-color-divider-default);
+	border-bottom: 1px solid var(--ui-color-base-3);
 	background: transparent;
 	color: var(--ui-color-base-1);
 	font-family: var(--ui-font-family-system);
 	font-size: var(--ui-font-size-3xl);
 	font-weight: var(--ui-font-weight-semi-bold);
 	line-height: var(--ui-font-line-height-md);
-	outline: none;
+}
+
+.biconnector-table-group-title-editor__input:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .biconnector-table-group-title-editor__input::placeholder {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-table-group-title-editor__input:focus {
@@ -41,5 +45,24 @@
 }
 
 .biconnector-table-group-title-editor__edit-icon {
+	display: flex;
+	flex-shrink: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
 	cursor: pointer;
+}
+
+.biconnector-table-group-title-editor__edit-icon:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+@media (forced-colors: active) {
+	.biconnector-table-group-title-editor__input:focus-visible,
+	.biconnector-table-group-title-editor__edit-icon:focus-visible {
+		outline-color: Highlight;
+	}
 }

@@ -16,6 +16,7 @@ import { isSupport, supportPreset } from './configs/support';
 import { isTaskComments, taskCommentsPreset } from './configs/task-comments';
 import { isUser, userPreset } from './configs/user';
 import { isGuest, guestPreset } from './configs/guest';
+import { isVibecodeApp, vibecodeAppPreset } from './configs/vibecode-app';
 
 export { SidebarConfig } from './classes/config';
 export { SidebarPreset } from './classes/preset';
@@ -93,6 +94,7 @@ export class SidebarManager
 		this.#defaultConfigMap.set(isCollab, collabPreset);
 		this.#defaultConfigMap.set(isGuest, guestPreset);
 		this.#defaultConfigMap.set(isUser, userPreset);
+		this.#defaultConfigMap.set(isVibecodeApp, vibecodeAppPreset);
 		this.#defaultConfigMap.set(isChat, chatPreset);
 	}
 }

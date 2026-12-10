@@ -1,0 +1,4 @@
+<?php
+$MESS['VIBECODECONNECTOR_APP_EVENT_TRIGGER_DESCRIPTION'] = 'Triggered after a Vibecode solution sends an event.';
+$MESS['VIBECODECONNECTOR_APP_EVENT_TRIGGER_NAME'] = 'Vibecode solution event';
+$MESS['VIBECODECONNECTOR_APP_EVENT_TRIGGER_RETURN_DATA'] = 'Event data';

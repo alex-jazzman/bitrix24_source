@@ -4,7 +4,7 @@ import './style.css';
 export const NodeDataInspectorLayout = {
 	name: 'NodeDataInspectorLayout',
 	template: `
-		<div class="node-data-inspector-layout">
+		<div class="node-data-inspector-layout" data-testid="bizprocdesigner-node-data-inspector">
 			<div class="node-data-inspector-layout__header">
 				<div class="node-data-inspector-layout__header-title">
 					<slot name="title"/>

@@ -12,6 +12,8 @@ jn.define('im/messenger/controller/folder/sources-settings/source-icon', (requir
 		channel: Icon.SOLID_SPEAKER,
 		collab: Icon.SOLID_COLLAB,
 		lines: Icon.SOLID_OPEN_CHANNELS,
+		meetingRoot: Icon.SOLID_CALENDAR,
+		vibecodeApp: Icon.SOLID_VIBECODE,
 	});
 
 	// An unknown code is not an error: the showcase registry of the server may grow earlier

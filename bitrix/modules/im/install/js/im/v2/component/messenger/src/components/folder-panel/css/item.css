@@ -1,32 +1,94 @@
 .bx-im-messenger-folder-panel__item {
-	/* the ring of `.--focus-visible` is drawn inwards here: the tile fills the width of the strip, and
+	/* the ring of `.--focus-visible` is drawn inwards here: the item fills the width of the strip, and
 	   an outline outside of it would be cut off by the scrolling area */
 	--ui-focus-outline-offset: var(--ui-focus-outline-offset-inset);
 
 	position: relative;
+	width: 100%;
+	height: var(--im-folder-panel__item-height);
+	border-radius: var(--ui-border-radius-md);
+}
+
+/* the button that opens the folder fills the item, which keeps the height the plate counts by;
+   it stays unpositioned, so the counter and the mark inside it are placed against the item */
+.bx-im-messenger-folder-panel-item__button {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	width: 100%;
-	height: 68px;
+	height: 100%;
 	padding: 12px 6px;
 	gap: 4px;
 	font: inherit;
 	background: none;
 	border: none;
-	border-radius: var(--ui-border-radius-md);
+	border-radius: inherit;
 	cursor: pointer;
 	appearance: none;
 }
 
+/* the corner opposite the counter and the mark, so the button covers neither of them */
+.bx-im-messenger-folder-panel-item__menu-button {
+	--ui-icon-set__icon-size: 18px;
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary-alt-2);
+
+	display: flex;
+	position: absolute;
+	top: 0;
+	left: 0;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	background: none;
+	border: none;
+	border-radius: var(--ui-border-radius-xs);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 100ms;
+	appearance: none;
+}
+
+/* the button stays a Tab stop at all times, so the keyboard focus shows it: on the folder next to it and
+   on the button itself. A focus left by a click of the mouse keeps it hidden */
+.bx-im-messenger-folder-panel-item__button:focus-visible ~ .bx-im-messenger-folder-panel-item__menu-button,
+.bx-im-messenger-folder-panel-item__menu-button:focus-visible {
+	opacity: 1;
+}
+
+@media (hover: hover) {
+	.bx-im-messenger-folder-panel__item:hover .bx-im-messenger-folder-panel-item__menu-button {
+		opacity: 1;
+	}
+}
+
+/* a screen with no pointer to hover has no button: a tap on the corner opens the folder */
+@media (hover: none) {
+	.bx-im-messenger-folder-panel-item__menu-button {
+		display: none;
+	}
+}
+
 .bx-im-messenger-folder-panel-item__counter {
-	/* the ring belongs to the counter itself: the filled preset carries a zero stroke, so the tile
+	/* the ring belongs to the counter itself: the filled preset carries a zero stroke, so the item
 	   hands the component the weight and the colour of the mock-up through its own variables */
 	--ui-design-filled-stroke-weight: 1px;
 	--ui-color-design-filled-stroke: var(--ui-color-base-8);
 
 	/* a flex line keeps the box the height of the badge: a block stands taller and drops it lower */
 	display: flex;
+	position: absolute;
+	top: 6px;
+	right: 6px;
+}
+
+/* the mark of a muted folder takes the place of the counter: a folder under the rule counts nothing,
+   so the corner is free exactly when the mark is needed, and the template draws one or the other */
+.bx-im-messenger-folder-panel-item__mute-mark {
+	--ui-icon-set__icon-size: 18px;
+	--ui-icon-set__icon-color: var(--ui-color-base-5);
+
 	position: absolute;
 	top: 6px;
 	right: 6px;
@@ -43,14 +105,32 @@
 }
 
 /* hover/active */
+/* the veil of the hover: `overlay` leaves the white of the strip alone and darkens only what is drawn
+   over it, so no grey plate appears in the empty places. `::before` because `::after` holds the outline
+   of the onboarding tour; always laid out, or leaving the card would have nothing left to fade out */
+.bx-im-messenger-folder-panel__item::before {
+	content: '';
+	position: absolute;
+	/* over the badge of unread messages too: the counter of the design system raises its own box to 1 */
+	z-index: 2;
+	inset: 0;
+	border-radius: inherit;
+	background-color: var(--ui-color-bg-state-hover-default-overlay);
+	opacity: var(--im-folder-panel__veil-opacity, 0);
+	mix-blend-mode: overlay;
+	transition: opacity var(--im-folder-panel__veil-duration, 100ms);
+	pointer-events: none;
+}
+
+.bx-im-messenger-folder-panel__item:hover {
+	--im-folder-panel__veil-opacity: 1;
+}
+
 .bx-im-messenger-folder-panel__item:hover .bx-im-messenger-folder-panel-item__title {
 	color: var(--ui-color-base-1);
 }
 
-.bx-im-messenger-folder-panel__item.--selected {
-	background-color: var(--ui-color-accent-soft-blue-2);
-}
-
+/* no background of the selection here: it is a plate of its own, so that it can travel between folders */
 .bx-im-messenger-folder-panel__item.--selected .bx-im-messenger-folder-panel-item__glyph {
 	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
 }
@@ -59,8 +139,30 @@
 	color: var(--ui-color-base-1);
 }
 
+/* the folder in hand: lifted off the panel, and its stacking context leaves the veil no white to blend
+   with - so the veil goes out in the same frame, before a single one of it can show flat grey */
+.bx-im-messenger-folder-panel__item.--dragged {
+	--im-folder-panel__veil-opacity: 0;
+	--im-folder-panel__veil-duration: 0s;
+
+	z-index: 1;
+	box-shadow: var(--ui-shadow-bottom-s);
+}
+
+/* the plate cannot leave its slot, so the active folder in hand carries the background itself */
+.bx-im-messenger-folder-panel__item.--selected.--dragged {
+	background-color: var(--ui-color-accent-soft-blue-2);
+}
+
+/* the folder the gesture has moved: out of the way of the pointer, so that the release of the hand
+   lands in the list under it and the click the browser then sends goes to their common ancestor
+   instead of this item - the panel has no click of its own there, and the folder stays unopened */
+.bx-im-messenger-folder-panel__item.--reordered {
+	pointer-events: none;
+}
+
 /* onboarding highlight: the frame of the design system needs a positioned host, and it is drawn
-   flush inside the item because the rail clips everything outside its own padding box */
+   flush inside the item because the panel clips everything outside its own padding box */
 .bx-im-messenger-folder-panel__item.ui-highlighter {
 	--ui-highlighter-radius: var(--ui-border-radius-md);
 

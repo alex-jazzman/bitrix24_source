@@ -83,7 +83,7 @@ export class ShareSettingBlock
 
 		this.#switcher.setLoading(true);
 		const isBanned = isBanning
-			? await ShareBanDialog.ban(this.#dashboardId)
+			? await ShareBanDialog.ban(this.#dashboardId, { opener: this.#switcherNode })
 			: await ShareBanDialog.unban(this.#dashboardId)
 		;
 		this.#switcher.setLoading(false);

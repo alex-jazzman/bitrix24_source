@@ -3,6 +3,7 @@ type CompletionRunOptions = {
 	taskId: number;
 	complete: () => Promise<unknown | null>;
 	completeWithChecklist: () => Promise<unknown | null>;
+	completeAsIs?: () => Promise<unknown | null>;
 	beforeComplete?: () => Promise<boolean>;
 };
 

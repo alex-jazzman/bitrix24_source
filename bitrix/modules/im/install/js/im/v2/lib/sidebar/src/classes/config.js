@@ -68,7 +68,7 @@ export class SidebarConfig
 
 	isHeaderMenuEnabled(): boolean
 	{
-		return this.#isHeaderMenuEnabled();
+		return this.#isHeaderMenuEnabled(this.#dialogId);
 	}
 
 	isAutoDeleteEnabled(): boolean

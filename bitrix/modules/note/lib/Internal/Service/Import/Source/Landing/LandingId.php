@@ -20,6 +20,7 @@ namespace Bitrix\Note\Internal\Service\Import\Source\Landing;
  *   - page key:        "<siteCode>:<folderCode>/<pageCode>" (b_landing.CODE; numeric ID fallback)
  *                      "<siteCode>:<pageCode>"              for a page outside any folder
  *   - folder key:      "<siteCode>:folder-<folderCode>"
+ *   - menu section key: "<siteCode>:#menu-<hash of the menu path>" (an item of the main menu without a page)
  *   - collection anchor: "s<siteId>"                        (b_landing_site.ID)
  *   - page anchor:       "p<pageId>"                        (b_landing.ID)
  *   - section anchor:    "f<folderId>"                      (b_landing_folder.ID)
@@ -53,6 +54,7 @@ namespace Bitrix\Note\Internal\Service\Import\Source\Landing;
 final class LandingId
 {
 	public const FOLDER_EXTERNAL_ID_PREFIX = 'folder-';
+	public const MENU_SECTION_EXTERNAL_ID_PREFIX = '#menu-';
 	public const COLLECTION_ANCHOR_PREFIX = 's';
 	public const PAGE_ANCHOR_PREFIX = 'p';
 	public const SECTION_ANCHOR_PREFIX = 'f';
@@ -119,6 +121,29 @@ final class LandingId
 		$siteCode = self::normalizeSiteCode($siteCode);
 
 		return self::fitExternalIdColumn($siteCode . ':' . self::FOLDER_EXTERNAL_ID_PREFIX . $folderCode);
+	}
+
+	/**
+	 * Key of a section the main menu gives the base: an item that names no page but has articles below.
+	 * Such an item has no code of its own, so the key is a hash of its path from the root of the menu -
+	 * the text of every item on the way and its number among the siblings of the same text. Inserting
+	 * or moving other items leaves it as it is. `#` never occurs in a landing CODE, so no page or folder
+	 * key can take its form.
+	 *
+	 * @param list<array{string, int}> $path item text and its number among siblings of the same text
+	 */
+	public static function menuSectionExternalId(string $siteCode, array $path): string
+	{
+		$fingerprint = '';
+		foreach ($path as [$text, $number])
+		{
+			$text = (string)$text;
+			$fingerprint .= strlen($text) . ':' . $text . '#' . (int)$number . '/';
+		}
+
+		return self::fitExternalIdColumn(
+			self::normalizeSiteCode($siteCode) . ':' . self::MENU_SECTION_EXTERNAL_ID_PREFIX . md5($fingerprint),
+		);
 	}
 
 	/**

@@ -65,10 +65,13 @@ export const RecentSearch = {
 		},
 		searchMode(newValue: boolean)
 		{
-			if (!newValue)
+			if (newValue)
+			{
+				void this.loadLatestSearchResults();
+			}
+			else
 			{
 				this.searchService.clearSessionResult();
-				void this.loadLatestSearchResults();
 			}
 		},
 	},

@@ -1,4 +1,6 @@
 <?php
+$MESS["TASKS_V2_PARENT_TASK_DIALOG_EMPTY_SUBTITLE"] = "Create a task.";
+$MESS["TASKS_V2_PARENT_TASK_DIALOG_EMPTY_TITLE"] = "No recent tasks here yet";
 $MESS["TASKS_V2_PARENT_TASK_SELECT"] = "Select parent task";
 $MESS["TASKS_V2_PARENT_TASK_TITLE"] = "Parent task";
 $MESS["TASKS_V2_PARENT_TASK_TITLE_CHIP"] = "Parent task";

@@ -14,6 +14,14 @@ type OtpAnalyticsEventOptions = {
 	status?: 'success' | 'error' | 'attempt' | 'cancel',
 };
 
+export const OtpCallAnalyticsEvent = Object.freeze({
+	Show: 'show_call_confirmation',
+	Success: 'call_confirmation_success',
+	Expired: 'call_confirmation_expired',
+	Unavailable: 'call_confirmation_unavailable',
+	SwitchToSms: 'switch_call_to_sms',
+});
+
 let userId: ?number = null;
 
 export function configureOtpAnalytics(options: { userId?: number } = {}): void

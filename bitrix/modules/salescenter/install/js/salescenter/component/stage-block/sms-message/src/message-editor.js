@@ -1,11 +1,38 @@
-import {Popup} from 'main.popup';
-import {Loc} from 'main.core';
+import { Popup } from 'main.popup';
+import { Dom, Loc, Type } from 'main.core';
+import { announceError } from 'salescenter.a11y';
 import {MessageEdit} from "./message-edit";
 import {MessageView} from "./message-view";
 import {MessageControl} from "./message-control";
 
 const MODE_VIEW = 'view';
 const MODE_EDIT = 'edit';
+const ERROR_HINT_TIMEOUT = 2000;
+
+function getDescribedByIds(element: HTMLElement): string[]
+{
+	const value = Dom.attr(element, 'aria-describedby');
+
+	return Type.isStringFilled(value) ? value.split(/\s+/).filter((id) => id !== '') : [];
+}
+
+function addDescribedBy(element: HTMLElement, id: string): void
+{
+	const ids = getDescribedByIds(element);
+	if (!ids.includes(id))
+	{
+		ids.push(id);
+	}
+
+	Dom.attr(element, 'aria-describedby', ids.join(' '));
+}
+
+function removeDescribedBy(element: HTMLElement, id: string): void
+{
+	const ids = getDescribedByIds(element).filter((describedById) => describedById !== id);
+
+	Dom.attr(element, 'aria-describedby', ids.length > 0 ? ids.join(' ') : null);
+}
 
 const MessageEditor = {
 	props: {
@@ -31,6 +58,10 @@ const MessageEditor = {
 			orderPublicUrl: this.editor.url,
 			smsEditMessageMode: false
 		}
+	},
+	beforeDestroy()
+	{
+		this.closePopupHint();
 	},
 	components:
 	{
@@ -70,38 +101,62 @@ const MessageEditor = {
 		},
 		showPopupHint(target, message, timer)
 		{
-			if(this.popup)
-			{
-				this.popup.destroy();
-				this.popup = null;
-			}
+			this.closePopupHint();
 
-			if(!target && !message)
+			if (!target || !message)
 			{
 				return;
 			}
 
-			this.popup = new Popup(null, target, {
+			const popup = new Popup(null, target, {
 				events: {
 					onPopupClose: () => {
-						this.popup.destroy();
-						this.popup = null;
-					}
+						this.closePopupHint(popup);
+					},
 				},
 				darkMode: true,
 				content: message,
 				offsetLeft: target.offsetWidth,
+				role: 'tooltip',
+				focusTrap: false,
+				closeByEsc: true,
 			});
 
-			if(timer)
+			this.popup = popup;
+			this.popupTarget = target;
+			addDescribedBy(target, popup.getId());
+
+			if (timer)
 			{
 				setTimeout(() => {
-					this.popup.destroy();
-					this.popup = null;
+					this.closePopupHint(popup);
 				}, timer);
 			}
 
-			this.popup.show();
+			popup.show();
+		},
+		closePopupHint(popup = this.popup)
+		{
+			if (!popup || popup !== this.popup)
+			{
+				return;
+			}
+
+			if (this.popupTarget)
+			{
+				removeDescribedBy(this.popupTarget, popup.getId());
+			}
+
+			this.popup = null;
+			this.popupTarget = null;
+			popup.destroy();
+		},
+		showErrorHint(target)
+		{
+			const message = Loc.getMessage('SALESCENTER_SEND_ORDER_BY_SMS_SENDER_TEMPLATE_ERROR');
+
+			this.showPopupHint(target, message, ERROR_HINT_TIMEOUT);
+			announceError(message);
 		},
 		afterPressKey(e)
 		{
@@ -121,11 +176,7 @@ const MessageEditor = {
 
 			if(this.hasError)
 			{
-				this.showPopupHint(
-					e.target,
-					Loc.getMessage('SALESCENTER_SEND_ORDER_BY_SMS_SENDER_TEMPLATE_ERROR'),
-					2000
-				);
+				this.showErrorHint(e.target);
 			}
 
 			this.resetError();
@@ -140,10 +191,7 @@ const MessageEditor = {
 
 		hidePopupHint()
 		{
-			if(this.popup)
-			{
-				this.popup.destroy();
-			}
+			this.closePopupHint();
 		},
 		//endregion
 
@@ -163,11 +211,7 @@ const MessageEditor = {
 			}
 			else
 			{
-				this.showPopupHint(
-					e.target,
-					Loc.getMessage('SALESCENTER_SEND_ORDER_BY_SMS_SENDER_TEMPLATE_ERROR'),
-					2000
-				);
+				this.showErrorHint(e.target);
 			}
 		},
 		//endregion
@@ -189,8 +233,11 @@ const MessageEditor = {
 					<sms-message-view-block
 						:text="editor.template"
 						:orderPublicUrl="orderPublicUrl"
+						tabindex="0"
 						v-on:view-on-mouseenter="showSmsMessagePopupHint"
 						v-on:view-on-mouseleave="hidePopupHint"
+						v-on:focus.native="showSmsMessagePopupHint"
+						v-on:blur.native="hidePopupHint"
 					/>
 				</template>
 				<sms-message-control-block v-if="!isReadOnly"

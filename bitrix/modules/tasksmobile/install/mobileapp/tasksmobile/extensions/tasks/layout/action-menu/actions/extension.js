@@ -5,10 +5,10 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 	const { confirmDestructiveAction } = require('alert');
 	const { Icon } = require('ui-system/blocks/icon');
 	const { Haptics } = require('haptics');
+	const { requireLazy } = require('require-lazy');
 	const { Loc } = require('tasks/loc');
-	const { Dod } = require('tasks/layout/dod');
 
-	const { showSafeToast } = require('toast');
+	const { showErrorToast, showSafeToast } = require('toast');
 	const { SocialNetworkUserSelector } = require('selector/widget/entity/socialnetwork/user');
 	const { ActionMenuError } = require('tasks/layout/action-menu/actions/src/error');
 	const { ExtraSettings } = require('tasks/layout/task/view-new/ui/extra-settings');
@@ -16,9 +16,6 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 	const { FeatureId } = require('tasks/enum');
 	const { Alert } = require('alert');
 	const { AnalyticsEvent } = require('analytics');
-	const { DialogOpener } = require('im/messenger/api/dialog-opener');
-	const { NotifyManager } = require('notify-manager');
-	const { ajaxPublicErrorHandler } = require('error');
 
 	const store = require('statemanager/redux/store');
 	const { dispatch } = store;
@@ -30,7 +27,6 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 	const { truncate } = require('utils/string');
 	const { throttle } = require('utils/function');
 	const { copyToClipboard } = require('utils/copy');
-	const { AppRatingClient } = require('tasks/app-rating-client');
 	const throttledShowSafeToast = throttle(showSafeToast, 4000);
 
 	const {
@@ -39,7 +35,6 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 		start,
 		take,
 		pause,
-		complete,
 		renew,
 		defer,
 		delegate,
@@ -55,7 +50,6 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 		read,
 		selectByTaskIdOrGuid,
 		selectRunningTask,
-		selectIsCreator,
 		tasksUpserted,
 	} = require('tasks/statemanager/redux/slices/tasks');
 
@@ -84,7 +78,6 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 		COPY: 'copy',
 		COPY_ID: 'copyId',
 		EXTRA_SETTINGS: 'extraSettings',
-		OPEN_CHAT: 'openChat',
 	};
 
 	const Section = {
@@ -121,7 +114,6 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 		[Section.COMMON_ACTIONS]: [
 			ActionId.COPY_ID,
 			ActionId.COPY,
-			ActionId.OPEN_CHAT,
 			ActionId.SHARE,
 		],
 		[Section.REMOVE_ACTIONS]: [
@@ -230,96 +222,35 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 		[ActionId.COMPLETE]: {
 			id: ActionId.COMPLETE,
 			title: () => Loc.getMessage('M_TASKS_ACTIONS_MENU_COMPLETE'),
-			successToastPhrase: () => Loc.getMessage('M_TASKS_ACTIONS_MENU_COMPLETE_SUCCESS'),
-			useSuccessHaptic: true,
-			handleAction: (task, layoutWidget, options, analyticsLabel = {}) => executeIfOnline(
-				() => {
-					const completeAction = () => {
-						if (
-							task.isResultRequired
-							&& !task.isOpenResultExists
-							&& !selectIsCreator(task)
-							&& !env.isAdmin
-						)
-						{
-							// todo show button to attach instant result
-							showSafeToast(
-								{
-									code: ActionId.COMPLETE,
-									message: Loc.getMessage('M_TASKS_ACTIONS_MENU_COMPLETE_RESULT_REQUIRED'),
-								},
-								layoutWidget,
-							);
+			useHaptic: false,
+			handleAction: async (task, layoutWidget, { callbacks } = {}, analyticsLabel = {}) => {
+				try
+				{
+					const taskCompletionCoordinator = await getTaskCompletionCoordinator();
 
-							throw new ActionMenuError('Result required');
-						}
+					return taskCompletionCoordinator.complete({
+						task,
+						layoutWidget,
+						callbacks,
+						analyticsLabel,
+					});
+				}
+				catch (error)
+				{
+					console.error(error);
 
-						dispatch(
-							complete({
-								taskId: task.id,
-								analyticsLabel: {
-									tool: 'tasks',
-									category: 'task_operations',
-									event: 'task_complete',
-									type: 'task',
-									p1: `taskId_${task.id}`,
-									...analyticsLabel,
-								},
-							}),
-						)
-							.then((response) => {
-								const {
-									data,
-									status,
-								} = response.payload;
-
-								if (
-									status === 'success'
-									&& data?.isSuccess
-									&& data.areAllSubtasksCompleted
-									&& data.parentTask
-								)
-								{
-									tasksUpserted([data.parentTask]);
-									showCompleteParentTaskAlert(data.task, data.parentTask);
-								}
-							})
-							.catch(console.error);
-
-						AppRatingClient.increaseTaskCompletedCounter()
-							.then(() => {
-								AppRatingClient.tryOpenAppRatingAfterTaskCompleted({
-									parentWidget: layoutWidget,
-								});
-							})
-							.catch(console.error);
-
-						return Promise.resolve({});
-					};
-
-					if (task.isDodNecessary)
+					try
 					{
-						return new Promise((resolve) => {
-							Dod.show({
-								userId: Number(env.userId),
-								taskId: task.id,
-								groupId: task.groupId,
-								parentWidget: layoutWidget,
-								dodTypes: task.dodTypes,
-								activeTypeId: task.activeDodTypeId,
-								onComplete: async () => {
-									await completeAction();
-
-									resolve();
-								},
-							});
-						});
+						showErrorToast({}, layoutWidget);
+					}
+					catch (toastError)
+					{
+						console.error(toastError);
 					}
 
-					return completeAction();
-				},
-				layoutWidget,
-			),
+					return { action: 'failed', error };
+				}
+			},
 		},
 		[ActionId.RENEW]: {
 			id: ActionId.RENEW,
@@ -345,7 +276,7 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 							)
 							{
 								tasksUpserted([data.parentTask]);
-								showRenewParentTaskAlert(data.task, data.parentTask);
+								showRenewParentTaskAlert(data.parentTask);
 							}
 						})
 						.catch(console.error);
@@ -577,16 +508,6 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 				layoutWidget,
 			),
 		},
-		[ActionId.OPEN_CHAT]: {
-			id: ActionId.OPEN_CHAT,
-			title: () => Loc.getMessage('M_TASKS_ACTIONS_MENU_OPEN_CHAT'),
-			handleAction: (task, layoutWidget) => executeIfOnline(
-				async () => {
-					await openTaskChat(task.id);
-				},
-				layoutWidget,
-			),
-		},
 		[ActionId.MUTE]: {
 			id: ActionId.MUTE,
 			title: () => Loc.getMessage('M_TASKS_ACTIONS_MENU_MUTE'),
@@ -740,7 +661,6 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 		[ActionId.UNMUTE]: Icon.SOUND_ON,
 		[ActionId.COPY]: Icon.DUPLICATE,
 		[ActionId.SHARE]: Icon.SHARE,
-		[ActionId.OPEN_CHAT]: Icon.EMPTY_MESSAGE,
 	};
 
 	Object.keys(ActionMeta).forEach((actionId) => {
@@ -767,11 +687,12 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 			 * @param {object} [task]
 			 * @param {string|number} [taskId]
 			 * @param {object} [layout]
+			 * @param {string|number} [ownerId]
 			 * @param {object} [options]
 			 * @param {object} [analyticsLabel]
-			 * @return {Promise<void>}
+			 * @return {Promise<TaskCompletionOutcome|void>}
 			 */
-			handleAction: async ({ task, taskId, layout, options = {}, analyticsLabel }) => {
+			handleAction: async ({ task, taskId, layout, ownerId, options = {}, analyticsLabel }) => {
 				try
 				{
 					if (isRestricted?.())
@@ -781,9 +702,9 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 						return;
 					}
 
-					const taskRedux = task ?? selectByTaskIdOrGuid(store.getState(), taskId, options.ownerId);
+					const taskRedux = task ?? selectByTaskIdOrGuid(store.getState(), taskId, ownerId);
 					const executeAction = async () => {
-						await currentAction.handleAction(taskRedux, layout, options, analyticsLabel);
+						const result = await currentAction.handleAction(taskRedux, layout, options, analyticsLabel);
 
 						if (useSuccessHaptic)
 						{
@@ -803,6 +724,11 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 								layout,
 							});
 						}
+
+						if (actionId === ActionId.COMPLETE)
+						{
+							return result;
+						}
 					};
 
 					if (confirmAction)
@@ -811,7 +737,11 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 					}
 					else
 					{
-						await executeAction();
+						const result = await executeAction();
+						if (actionId === ActionId.COMPLETE)
+						{
+							return result;
+						}
 					}
 				}
 				catch (error)
@@ -823,6 +753,11 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 					else
 					{
 						console.error(error);
+					}
+
+					if (actionId === ActionId.COMPLETE)
+					{
+						return { action: 'failed', error };
 					}
 				}
 			},
@@ -905,7 +840,7 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 		throttledShowSafeToast(params, layout);
 	};
 
-	const showCompleteParentTaskAlert = (subTask, parentTask) => {
+	const showCompleteParentTaskAlert = (parentTask) => {
 		Alert.confirm(
 			Loc.getMessage('M_TASKS_ACTIONS_MENU_PARENT_SCRUM_TASK_COMPLETE_TITLE'),
 			Loc.getMessage('M_TASKS_ACTIONS_MENU_PARENT_SCRUM_TASK_COMPLETE_DESCRIPTION', {
@@ -925,7 +860,7 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 		);
 	};
 
-	const showRenewParentTaskAlert = (subTask, parentTask) => {
+	const showRenewParentTaskAlert = (parentTask) => {
 		Alert.confirm(
 			Loc.getMessage('M_TASKS_ACTIONS_MENU_PARENT_SCRUM_TASK_RENEW_TITLE'),
 			Loc.getMessage('M_TASKS_ACTIONS_MENU_PARENT_SCRUM_TASK_RENEW_DESCRIPTION', {
@@ -945,19 +880,41 @@ jn.define('tasks/layout/action-menu/actions', (require, exports, module) => {
 		);
 	};
 
-	const openTaskChat = async (taskId) => {
-		await NotifyManager.showLoadingIndicator();
-		const response = await BX.ajax.runAction('intranet.controlbutton.getChat', {
-			data: {
-				entityType: 'task',
-				entityId: taskId,
-			},
-		}).catch(ajaxPublicErrorHandler);
-		NotifyManager.hideLoadingIndicatorWithoutFallback();
-		if (response?.status === 'success' && response.data && DialogOpener)
+	let taskCompletionCoordinatorPromise = null;
+	const getTaskCompletionCoordinator = () => {
+		if (taskCompletionCoordinatorPromise === null)
 		{
-			await DialogOpener.open({ dialogId: `chat${response.data}` });
+			taskCompletionCoordinatorPromise = requireLazy('tasks:layout/task-completion', false)
+				.then((extension) => {
+					const { TaskCompletionCoordinator } = extension ?? {};
+					if (typeof TaskCompletionCoordinator !== 'function')
+					{
+						throw new TypeError('Task completion coordinator is unavailable');
+					}
+
+					return new TaskCompletionCoordinator({
+						actionId: ActionId.COMPLETE,
+						showCompletionFeedback: (layout) => {
+							Haptics.notifySuccess();
+							showSuccessToast({
+								actionId: ActionId.COMPLETE,
+								message: Loc.getMessage('M_TASKS_ACTIONS_MENU_COMPLETE_SUCCESS'),
+								icon: Icon.FLAG,
+								layout,
+							});
+						},
+						showParentTaskAlert: showCompleteParentTaskAlert,
+					});
+				})
+				.catch((error) => {
+					taskCompletionCoordinatorPromise = null;
+
+					throw error;
+				})
+			;
 		}
+
+		return taskCompletionCoordinatorPromise;
 	};
 
 	module.exports = { ActionId, ActionMeta, ActionMenuError };

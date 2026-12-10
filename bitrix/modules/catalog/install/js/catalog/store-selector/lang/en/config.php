@@ -1,9 +1,13 @@
 <?php
 $MESS["CATALOG_STORE_SELECTOR_BEFORE_SEARCH_TITLE"] = "Find or create warehouse";
+$MESS['CATALOG_STORE_SELECTOR_CLEAR_ARIA'] = 'Clear warehouse field';
 $MESS["CATALOG_STORE_SELECTOR_EMPTY_STORE_TITLE"] = "Untitled";
 $MESS["CATALOG_STORE_SELECTOR_HAS_PERMISSION_VIEW_STORES_HINT"] = "Insufficient permission to view or select warehouses.";
 $MESS["CATALOG_STORE_SELECTOR_HAS_PERMISSION_VIEW_STORES_TITLE"] = "Insufficient permissions.";
+$MESS['CATALOG_STORE_SELECTOR_INPUT_ARIA'] = 'Warehouse';
 $MESS["CATALOG_STORE_SELECTOR_IS_EMPTY_SUBTITLE"] = "Create a new warehouse?";
 $MESS["CATALOG_STORE_SELECTOR_IS_EMPTY_TITLE"] = "Warehouse was not found";
+$MESS['CATALOG_STORE_SELECTOR_OPEN_ARIA'] = 'Open warehouse details';
+$MESS['CATALOG_STORE_SELECTOR_SEARCH_ARIA'] = 'Open warehouses';
 $MESS["CATALOG_STORE_SELECTOR_UNSELECTED"] = "Select or create warehouse";
 $MESS["CATALOG_STORE_SELECTOR_VIEW_NAME_TITLE"] = "Warehouse";

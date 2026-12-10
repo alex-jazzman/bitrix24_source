@@ -14,6 +14,7 @@ use Bitrix\Main\LoaderException;
 use Bitrix\Main\ORM\Entity;
 use Bitrix\Main\ORM\Fields\ExpressionField;
 use Bitrix\Main\ORM\Query\Join;
+use Bitrix\Main\ORM\Query\Filter\ConditionTree;
 use Bitrix\Main\ORM\Query\Query;
 use Bitrix\Main\SystemException;
 use Bitrix\Main\UserTable;
@@ -33,6 +34,7 @@ use Bitrix\Tasks\Internals\Task\FavoriteTable;
 use Bitrix\Tasks\Internals\Task\LabelTable;
 use Bitrix\Tasks\Internals\Task\MetaStatus;
 use Bitrix\Tasks\Internals\Task\RegularParametersTable;
+use Bitrix\Tasks\Internals\Task\TemplateTable;
 use Bitrix\Tasks\Internals\Task\ScenarioTable;
 use Bitrix\Tasks\Internals\Task\SortingTable;
 use Bitrix\Tasks\Internals\Task\Status;
@@ -50,6 +52,7 @@ use Bitrix\Tasks\Scrum\Form\EntityForm;
 use Bitrix\Tasks\Scrum\Internal\EntityTable;
 use Bitrix\Tasks\Scrum\Internal\ItemTable;
 use Bitrix\Tasks\V2\Internal\Model\TaskChatTable;
+use Bitrix\Socialnetwork\UserToGroupTable;
 use CUserTypeEntity;
 
 class TaskQueryBuilder implements QueryBuilderInterface
@@ -64,7 +67,9 @@ class TaskQueryBuilder implements QueryBuilderInterface
 	public const ALIAS_TASK_MEMBER = 'TM';
 	public const ALIAS_TASK_MEMBER_AUDITOR = 'TMU';
 	public const ALIAS_TASK_MEMBER_ACCOMPLICE = 'TMA';
+	public const ALIAS_TASK_MEMBER_SORT = 'TMS';
 	public const ALIAS_TASK_ACCESS = 'TMACCESS';
+	private const ALIAS_TASK_USER_GROUP = 'TUG';
 	public const ALIAS_TASK_COUNTERS = 'TSC';
 	public const ALIAS_SEARCH_FULL = 'TSIF';
 	public const ALIAS_TASK_DEPENDS = 'TD';
@@ -79,6 +84,7 @@ class TaskQueryBuilder implements QueryBuilderInterface
 	public const ALIAS_TASK_OPTION = 'TUO';
 	public const ALIAS_TASK_ELAPSED_TIME = 'TE';
 	public const ALIAS_CHAT_TASK = 'CTT';
+	private const ALIAS_PERSONAL_KANBAN_STAGE = 'PKUN_STAGE';
 
 	// scrum tables can be joined several times
 	public const ALIAS_SCRUM_ITEM = 'TSI';
@@ -89,6 +95,14 @@ class TaskQueryBuilder implements QueryBuilderInterface
 	public const ALIAS_TASK_SCENARIO = 'SCR';
 	public const ALIAS_TASK_REGULAR = 'REG';
 	public const ALIAS_TASK_CHAT_ID = 'TCID';
+	private const FIELD_PERSONAL_KANBAN_LINKED = 'PERSONAL_KANBAN_LINKED';
+	private const FIELD_PERSONAL_KANBAN_NULL_SORTING = 'PERSONAL_KANBAN_NULL_SORTING';
+	private const FIELD_PERSONAL_KANBAN_SORTING = 'PERSONAL_KANBAN_SORTING';
+
+	// b_tasks_template joins for the regularity-type filter (ALG-03): the instance link
+	// (FORKED_BY_TEMPLATE_ID → template PK) and the source link (task → its regular template).
+	public const ALIAS_TASK_TEMPLATE_INST = 'TPLI';
+	public const ALIAS_TASK_TEMPLATE_SRC = 'TPLS';
 
 	/**
 	 * Column => "has value" field used to keep rows without a value at the end.
@@ -114,6 +128,10 @@ class TaskQueryBuilder implements QueryBuilderInterface
 	private array $scrumEntityItemJoins = [];
 	private ?array $roles;
 	private ?array $permissions = null;
+	private bool $memberLastNameCandidateSqlBuilt = false;
+	private bool $collaberGroupMembershipJoinAdded = false;
+	private ?string $memberLastNameCandidateSql = null;
+	private ?PersonalKanbanUnplannedFilter $personalKanbanUnplannedFilter = null;
 	private static string $lastBuiltSql;
 
 	/**
@@ -178,7 +196,9 @@ class TaskQueryBuilder implements QueryBuilderInterface
 			->buildGroupBy()
 			->buildLimit()
 			->addAccessCheck()
-			->getQuery();
+			->buildMemberUnionPage()
+			->getQuery()
+		;
 
 		self::$lastBuiltSql = $query->getQuery();
 
@@ -243,12 +263,23 @@ class TaskQueryBuilder implements QueryBuilderInterface
 		}
 
 		$permissions = $this->getPermissions();
+		$isCollaber = Loader::includeModule('socialnetwork')
+			&& \Bitrix\Socialnetwork\Integration\Extranet\User::isCollaber($this->taskQuery->getUserId());
 
 		$accessFilter = Query::filter()
 			->logic('or');
 
 		// user in tasks
-		$accessFilter->where(self::ALIAS_TASK_ACCESS . '.USER_ID', $this->taskQuery->getUserId());
+		if ($isCollaber)
+		{
+			$accessFilter->where($this->getTaskMemberExistsFilter(
+				Query::filter()->where('USER_ID', $this->taskQuery->getUserId()),
+			));
+		}
+		else
+		{
+			$accessFilter->where(self::ALIAS_TASK_ACCESS . '.USER_ID', $this->taskQuery->getUserId());
+		}
 
 		// user can view all non department tasks
 		if (in_array(PermissionDictionary::TASK_NON_DEPARTMENT_VIEW, $permissions))
@@ -256,17 +287,37 @@ class TaskQueryBuilder implements QueryBuilderInterface
 			$departmentMembers = $this->getDepartmentMembers();
 			if (empty($departmentMembers))
 			{
-				// view all tasks
-				return $this;
-			}
+				if (!$isCollaber)
+				{
+					// view all tasks
+					return $this;
+				}
 
-			$accessFilter->where(
-				Query::filter()
-					->whereIn(self::ALIAS_TASK_ACCESS . '.TYPE', [RoleDictionary::ROLE_RESPONSIBLE,
-						RoleDictionary::ROLE_DIRECTOR,
-						RoleDictionary::ROLE_ACCOMPLICE])
-					->whereNotIn(self::ALIAS_TASK_ACCESS . '.USER_ID', $departmentMembers)
-			);
+				$accessFilter->where($this->getCollaberTaskScopeFilter());
+			}
+			else
+			{
+				$nonDepartmentFilter = $isCollaber
+					? $this->getTaskMemberExistsFilter(
+						Query::filter()
+							->whereIn('TYPE', [RoleDictionary::ROLE_RESPONSIBLE,
+								RoleDictionary::ROLE_DIRECTOR,
+								RoleDictionary::ROLE_ACCOMPLICE])
+							->whereNotIn('USER_ID', $departmentMembers),
+					)
+					: Query::filter()
+						->whereIn(self::ALIAS_TASK_ACCESS . '.TYPE', [RoleDictionary::ROLE_RESPONSIBLE,
+							RoleDictionary::ROLE_DIRECTOR,
+							RoleDictionary::ROLE_ACCOMPLICE])
+						->whereNotIn(self::ALIAS_TASK_ACCESS . '.USER_ID', $departmentMembers)
+				;
+				if ($isCollaber)
+				{
+					$nonDepartmentFilter->where($this->getCollaberTaskScopeFilter());
+				}
+
+				$accessFilter->where($nonDepartmentFilter);
+			}
 
 		}
 
@@ -276,13 +327,26 @@ class TaskQueryBuilder implements QueryBuilderInterface
 			$departmentMembers = $this->getDepartmentMembers();
 			if (!empty($departmentMembers))
 			{
-				$accessFilter->where(
-					Query::filter()
+				$departmentFilter = $isCollaber
+					? $this->getTaskMemberExistsFilter(
+						Query::filter()
+							->whereIn('TYPE', [RoleDictionary::ROLE_RESPONSIBLE,
+								RoleDictionary::ROLE_DIRECTOR,
+								RoleDictionary::ROLE_ACCOMPLICE])
+							->whereIn('USER_ID', $departmentMembers),
+					)
+					: Query::filter()
 						->whereIn(self::ALIAS_TASK_ACCESS . '.TYPE', [RoleDictionary::ROLE_RESPONSIBLE,
 							RoleDictionary::ROLE_DIRECTOR,
 							RoleDictionary::ROLE_ACCOMPLICE])
 						->whereIn(self::ALIAS_TASK_ACCESS . '.USER_ID', $departmentMembers)
-				);
+				;
+				if ($isCollaber)
+				{
+					$departmentFilter->where($this->getCollaberTaskScopeFilter());
+				}
+
+				$accessFilter->where($departmentFilter);
 			}
 		}
 
@@ -290,7 +354,16 @@ class TaskQueryBuilder implements QueryBuilderInterface
 		// user can view subordinate tasks
 		if (!empty($subordinate))
 		{
-			$accessFilter->whereIn(self::ALIAS_TASK_ACCESS . '.USER_ID', $subordinate);
+			$subordinateFilter = $isCollaber
+				? $this->getTaskMemberExistsFilter(Query::filter()->whereIn('USER_ID', $subordinate))
+				: Query::filter()->whereIn(self::ALIAS_TASK_ACCESS . '.USER_ID', $subordinate)
+			;
+			if ($isCollaber)
+			{
+				$subordinateFilter->where($this->getCollaberTaskScopeFilter());
+			}
+
+			$accessFilter->where($subordinateFilter);
 		}
 
 		// user can view group tasks
@@ -300,15 +373,99 @@ class TaskQueryBuilder implements QueryBuilderInterface
 			$accessFilter->whereIn('GROUP_ID', $userGroups);
 		}
 
-		$this->query->registerRuntimeField(self::ALIAS_TASK_ACCESS,
-			(new ReferenceField(
-				self::ALIAS_TASK_ACCESS,
-				MemberTable::getEntity(),
-				Join::on('this.ID', 'ref.TASK_ID')
-			))->configureJoinType('inner')
-		);
+		if (
+			!$isCollaber
+			&&
+			count($accessFilter->getConditions()) === 1
+			&& ($this->taskQuery->getWhere()['::SUBFILTER-MEMBER_UNION']['::LOGIC'] ?? null) === 'OR'
+			&& $this->taskQuery->getDistinct()
+			&& $this->taskQuery->getLimit() > 0
+			&& $this->taskQuery->getGroupBy() === []
+			&& array_keys($this->query->getOrder()) === ['ID']
+			&& !in_array('COUNT', $this->taskQuery->getSelect(), true)
+			&& array_filter($this->taskQuery->getSelect(), static fn($field): bool => !is_string($field)) === []
+		)
+		{
+			// Disable LooseScan here to retain indexed access by task or user.
+			$accessQuery = self::createQuery(self::ALIAS_TASK_ACCESS, MemberTable::getEntity())
+				->setSelect([new ExpressionField('MEMBER_ACCESS_EXISTS', '/*+ NO_SEMIJOIN(LOOSESCAN) */ 1')])
+				->where('TASK_ID', new SqlExpression('%s'))
+				->where('USER_ID', $this->taskQuery->getUserId())
+			;
+			$this->query->whereExpr("EXISTS({$accessQuery->getQuery()})", ['ID']);
+
+			return $this;
+		}
+
+		if (!$isCollaber)
+		{
+			$this->query->registerRuntimeField(self::ALIAS_TASK_ACCESS,
+				(new ReferenceField(
+					self::ALIAS_TASK_ACCESS,
+					MemberTable::getEntity(),
+					Join::on('this.ID', 'ref.TASK_ID')
+				))->configureJoinType('inner')
+			);
+		}
 
 		$this->query->where($accessFilter);
+
+		return $this;
+	}
+
+	private function getCollaberTaskScopeFilter(): ConditionTree
+	{
+		if (!$this->collaberGroupMembershipJoinAdded)
+		{
+			$this->query->registerRuntimeField(
+				self::ALIAS_TASK_USER_GROUP,
+				(new ReferenceField(
+					self::ALIAS_TASK_USER_GROUP,
+					UserToGroupTable::getEntity(),
+					Join::on('this.GROUP_ID', 'ref.GROUP_ID')
+						->where('ref.USER_ID', $this->taskQuery->getUserId())
+						->whereIn('ref.ROLE', UserToGroupTable::getRolesMember())
+				))->configureJoinType('left'),
+			);
+			$this->collaberGroupMembershipJoinAdded = true;
+		}
+
+		return Query::filter()
+			->logic('or')
+			->whereNull('GROUP_ID')
+			->where('GROUP_ID', 0)
+			->whereNotNull(self::ALIAS_TASK_USER_GROUP . '.ID')
+		;
+	}
+
+	private function getTaskMemberExistsFilter(ConditionTree $memberFilter): ConditionTree
+	{
+		$accessQuery = self::createQuery(self::ALIAS_TASK_ACCESS, MemberTable::getEntity())
+			->setSelect([new ExpressionField('MEMBER_ACCESS_EXISTS', '/*+ NO_SEMIJOIN(LOOSESCAN) */ 1')])
+			->where('TASK_ID', new SqlExpression('%s'))
+			->where($memberFilter)
+		;
+
+		return Query::filter()->whereExpr("EXISTS({$accessQuery->getQuery()})", ['ID']);
+	}
+
+	private function buildMemberUnionPage(): self
+	{
+		if (
+			!$this->taskQuery->needAccessCheck()
+			&& $this->taskQuery->getDistinct()
+			&& $this->taskQuery->getLimit() > 0
+			&& $this->taskQuery->getGroupBy() === []
+			&& !in_array('COUNT', $this->taskQuery->getSelect(), true)
+			&& array_filter($this->taskQuery->getSelect(), static fn($field): bool => !is_string($field)) === []
+		)
+		{
+			$filter = $this->filterBuilder->buildMemberUnionPageFilter($this->query);
+			if ($filter !== null)
+			{
+				$this->query->where($filter);
+			}
+		}
 
 		return $this;
 	}
@@ -422,7 +579,10 @@ class TaskQueryBuilder implements QueryBuilderInterface
 	 */
 	private function buildOrder(): self
 	{
-		foreach ($this->taskQuery->getOrderBy() as $column => $order)
+		$orderBy = $this->taskQuery->getOrderBy();
+		$this->addPersonalKanbanLinkedOrder($orderBy);
+
+		foreach ($orderBy as $column => $order)
 		{
 			$this->addOrder($column, $order);
 		}
@@ -434,6 +594,80 @@ class TaskQueryBuilder implements QueryBuilderInterface
 		}
 
 		return $this;
+	}
+
+	private function addPersonalKanbanLinkedOrder(array $orderBy): void
+	{
+		$filter = $this->taskQuery->getWhere();
+		$personalFilter = $filter[TaskFilterBuilder::FILTER_PERSONAL_KANBAN_UNPLANNED] ?? null;
+		$orderFields = array_map(
+			static fn ($field): string => strtoupper((string)$field),
+			array_keys($orderBy)
+		);
+		if (
+			!in_array('SORTING_ORDER', $orderFields, true)
+			|| !$personalFilter instanceof PersonalKanbanUnplannedFilter
+		)
+		{
+			return;
+		}
+		$this->personalKanbanUnplannedFilter = $personalFilter;
+
+		$this->registerRuntimeField(
+			self::ALIAS_PERSONAL_KANBAN_STAGE,
+			(new ReferenceField(
+				self::ALIAS_PERSONAL_KANBAN_STAGE,
+				TaskStageTable::getEntity(),
+				Join::on('this.ID', 'ref.TASK_ID')
+					->where('ref.STAGE_ID', $personalFilter->newStageId)
+			))->configureJoinType(Join::TYPE_LEFT)
+		);
+
+		$this->taskQuery->addSelect([
+			new ExpressionField(
+				self::FIELD_PERSONAL_KANBAN_LINKED,
+				'CASE WHEN %s IS NULL THEN 1 ELSE 0 END',
+				[self::ALIAS_PERSONAL_KANBAN_STAGE . '.ID']
+			),
+		]);
+		$this->query->addOrder(
+			self::FIELD_PERSONAL_KANBAN_LINKED,
+			TaskQueryInterface::SORT_ASC
+		);
+	}
+
+	private function addPersonalKanbanSortingOrder(string $order): bool
+	{
+		if ($this->personalKanbanUnplannedFilter === null)
+		{
+			return false;
+		}
+
+		$this->taskQuery->addSelect([
+			new ExpressionField(
+				self::FIELD_PERSONAL_KANBAN_NULL_SORTING,
+				'CASE WHEN %s IS NOT NULL AND %s IS NULL THEN 1 ELSE 0 END',
+				[
+					self::ALIAS_PERSONAL_KANBAN_STAGE . '.ID',
+					self::ALIAS_TASK_SORT . '.SORT',
+				]
+			),
+		]);
+		$this->taskQuery->addSelect([
+			new ExpressionField(
+				self::FIELD_PERSONAL_KANBAN_SORTING,
+				'CASE WHEN %s IS NOT NULL THEN %s ELSE NULL END',
+				[
+					self::ALIAS_PERSONAL_KANBAN_STAGE . '.ID',
+					self::ALIAS_TASK_SORT . '.SORT',
+				]
+			),
+		]);
+		$this->query->addOrder(self::FIELD_PERSONAL_KANBAN_NULL_SORTING, $order);
+		$this->query->addOrder(self::FIELD_PERSONAL_KANBAN_SORTING, $order);
+		$this->registerRuntimeField(self::ALIAS_TASK_SORT);
+
+		return true;
 	}
 
 	/**
@@ -538,15 +772,27 @@ class TaskQueryBuilder implements QueryBuilderInterface
 			case 'ORIGINATOR_NAME':
 			case 'CREATED_BY':
 			case 'CREATED_BY_LAST_NAME':
+				$this->query->addOrder('CREATOR_NAME_NULL_SORTING', TaskQuery::SORT_ASC);
 				$this->query->addOrder(self::ALIAS_USER_CREATE . '.LAST_NAME', $order);
+				$this->taskQuery->addSelect('CREATOR_NAME_NULL_SORTING');
 				$this->taskQuery->addSelect('CREATED_BY_LAST_NAME');
 				break;
 
 			case 'RESPONSIBLE_NAME':
 			case 'RESPONSIBLE_ID':
 			case 'RESPONSIBLE_LAST_NAME':
+				$this->query->addOrder('RESPONSIBLE_NAME_NULL_SORTING', TaskQuery::SORT_ASC);
 				$this->query->addOrder(self::ALIAS_USER_RESPONSIBLE . '.LAST_NAME', $order);
+				$this->taskQuery->addSelect('RESPONSIBLE_NAME_NULL_SORTING');
 				$this->taskQuery->addSelect('RESPONSIBLE_LAST_NAME');
+				break;
+
+			case 'ACCOMPLICE_LAST_NAME':
+				$this->addMemberLastNameOrder(MemberTable::MEMBER_TYPE_ACCOMPLICE, $order);
+				break;
+
+			case 'AUDITOR_LAST_NAME':
+				$this->addMemberLastNameOrder(MemberTable::MEMBER_TYPE_AUDITOR, $order);
 				break;
 
 			case 'GROUP_ID':
@@ -583,6 +829,11 @@ class TaskQueryBuilder implements QueryBuilderInterface
 				break;
 
 			case 'SORTING_ORDER':
+				if ($this->addPersonalKanbanSortingOrder($order))
+				{
+					break;
+				}
+
 				$this->query->addOrder('NULL_SORTING', $order);
 				$this->query->addOrder(self::ALIAS_TASK_SORT . '.SORT', $order);
 				$this->taskQuery->addSelect('SORTING');
@@ -824,7 +1075,7 @@ class TaskQueryBuilder implements QueryBuilderInterface
 						$alias,
 						UserTable::getEntity(),
 						Join::on('this.CREATED_BY', 'ref.ID')
-					))->configureJoinType('inner')
+					))->configureJoinType('left')
 				);
 				break;
 
@@ -835,7 +1086,7 @@ class TaskQueryBuilder implements QueryBuilderInterface
 						$alias,
 						UserTable::getEntity(),
 						Join::on('this.RESPONSIBLE_ID', 'ref.ID')
-					))->configureJoinType('inner')
+					))->configureJoinType('left')
 				);
 				break;
 
@@ -1018,6 +1269,34 @@ class TaskQueryBuilder implements QueryBuilderInterface
 						$alias,
 						RegularParametersTable::getEntity(),
 						Join::on('this.ID', 'ref.TASK_ID')
+					))->configureJoinType('left')
+				);
+				break;
+
+			case self::ALIAS_TASK_TEMPLATE_INST:
+				// instance → its template: FORKED_BY_TEMPLATE_ID points at the template PK
+				$this->query->registerRuntimeField(
+					$alias,
+					(new ReferenceField(
+						$alias,
+						TemplateTable::getEntity(),
+						Join::on('this.FORKED_BY_TEMPLATE_ID', 'ref.ID')
+					))->configureJoinType('left')
+				);
+				break;
+
+			case self::ALIAS_TASK_TEMPLATE_SRC:
+				// source task → its regular template: a non-zombie template row keyed by TASK_ID,
+				// mirroring TemplateRepository::getByTaskId(). REPLICATE is the «активный повтор» axis
+				// (pause flips it to 'N' on both task and template), so it must NOT gate regularity —
+				// a paused source keeps its template and stays regular.
+				$this->query->registerRuntimeField(
+					$alias,
+					(new ReferenceField(
+						$alias,
+						TemplateTable::getEntity(),
+						Join::on('this.ID', 'ref.TASK_ID')
+							->where('ref.ZOMBIE', 'N')
 					))->configureJoinType('left')
 				);
 				break;
@@ -1383,6 +1662,16 @@ class TaskQueryBuilder implements QueryBuilderInterface
 				END',
 				[self::ALIAS_TASK_SORT . ".SORT"]
 			),
+			"CREATOR_NAME_NULL_SORTING" => new ExpressionField(
+				"CREATOR_NAME_NULL_SORTING",
+				'CASE WHEN %s IS NULL THEN 1 ELSE 0 END',
+				[self::ALIAS_USER_CREATE . ".ID"]
+			),
+			"RESPONSIBLE_NAME_NULL_SORTING" => new ExpressionField(
+				"RESPONSIBLE_NAME_NULL_SORTING",
+				'CASE WHEN %s IS NULL THEN 1 ELSE 0 END',
+				[self::ALIAS_USER_RESPONSIBLE . ".ID"]
+			),
 			"LENGTH_DEADLINE" => new ExpressionField(
 				'LENGTH_DEADLINE',
 				"CASE
@@ -1677,6 +1966,129 @@ class TaskQueryBuilder implements QueryBuilderInterface
 			"(" . $query->getQuery() . ")",
 			["ID"]
 		);
+	}
+
+	/**
+	 * Orders the list by the last name of the "first" task member of the given type.
+	 * The sort key is aggregated before it is joined to the task list.
+	 *
+	 * @throws ArgumentException
+	 * @throws SystemException
+	 */
+	private function addMemberLastNameOrder(string $memberType, string $order): void
+	{
+		$sortAlias = self::getMemberLastNameSortAlias($memberType);
+		$joinAlias = self::getMemberLastNameSortJoinAlias($memberType);
+
+		$this->addMemberLastNameSortJoin($memberType, $joinAlias);
+		$this->query->addSelect(
+			$this->getMemberLastNameSortField($memberType, $order, $joinAlias),
+			$sortAlias
+		);
+		$this->query->addOrder($sortAlias, $order);
+	}
+
+	private static function getMemberLastNameSortAlias(string $memberType): string
+	{
+		return $memberType === MemberTable::MEMBER_TYPE_ACCOMPLICE
+			? 'ACCOMPLICE_LAST_NAME_SORT'
+			: 'AUDITOR_LAST_NAME_SORT';
+	}
+
+	private static function getMemberLastNameSortJoinAlias(string $memberType): string
+	{
+		return $memberType === MemberTable::MEMBER_TYPE_ACCOMPLICE
+			? self::ALIAS_TASK_MEMBER_SORT . 'A'
+			: self::ALIAS_TASK_MEMBER_SORT . 'U';
+	}
+
+	private function getMemberLastNameSortField(
+		string $memberType,
+		string $order,
+		string $joinAlias
+	): ExpressionField
+	{
+		$helper = Application::getConnection()->getSqlHelper();
+
+		// Keep tasks without members at the end in both sort directions.
+		$hasMemberPrefix = $order === TaskQueryInterface::SORT_DESC ? '1' : '0';
+		$noMemberPrefix = $order === TaskQueryInterface::SORT_DESC ? '0' : '1';
+		$sortKey = $helper->getIsNullFunction(
+			$helper->getConcatFunction("'" . $hasMemberPrefix . "'", '%s'),
+			"'" . $noMemberPrefix . "'"
+		);
+
+		return new ExpressionField(
+			self::getMemberLastNameSortAlias($memberType),
+			$sortKey,
+			[$joinAlias . '.MIN_LAST_NAME']
+		);
+	}
+
+	/**
+	 * @throws ArgumentException
+	 * @throws SystemException
+	 */
+	private function addMemberLastNameSortJoin(string $memberType, string $joinAlias): void
+	{
+		$memberQuery = self::createQuery($joinAlias, MemberTable::getEntity());
+		$memberQuery->addSelect('TASK_ID');
+		$memberQuery->addSelect(
+			new ExpressionField(
+				'MIN_LAST_NAME',
+				'MIN(%s)',
+				['USER.LAST_NAME']
+			)
+		);
+		$memberQuery->where('TYPE', $memberType);
+		$candidateSql = $this->getMemberLastNameCandidateSql();
+		if ($candidateSql !== null)
+		{
+			$memberQuery->whereIn('TASK_ID', new SqlExpression($candidateSql));
+		}
+		$memberQuery->addGroup('TASK_ID');
+
+		$this->query->registerRuntimeField(
+			$joinAlias,
+			(new ReferenceField(
+				$joinAlias,
+				Entity::getInstanceByQuery($memberQuery),
+				Join::on('this.ID', 'ref.TASK_ID')
+			))->configureJoinType(Join::TYPE_LEFT)
+		);
+	}
+
+	/**
+	 * @throws ArgumentException
+	 * @throws SystemException
+	 */
+	private function getMemberLastNameCandidateSql(): ?string
+	{
+		if ($this->memberLastNameCandidateSqlBuilt)
+		{
+			return $this->memberLastNameCandidateSql;
+		}
+
+		$this->memberLastNameCandidateSqlBuilt = true;
+
+		$candidateTaskQuery = clone $this->taskQuery;
+		$candidateTaskQuery
+			->setSelect(['ID'])
+			->setOrder([])
+			->setGroupBy([])
+			->setLimit(0)
+			->setOffset(0)
+		;
+
+		$candidateQuery = self::build($candidateTaskQuery);
+		if ($candidateQuery->getWhereChains() === [])
+		{
+			return null;
+		}
+
+		$this->memberLastNameCandidateSql = $candidateQuery->getQuery();
+
+		return $this->memberLastNameCandidateSql;
 	}
 
 	/**

@@ -256,6 +256,7 @@ CREATE TABLE b_calendar_queue_handled_message(
 	DATE_CREATE datetime NULL,
 	PRIMARY KEY (ID),
 	INDEX ix_cal_queue_handled_id_hash (QUEUE_ID, HASH),
+	INDEX ix_b_calendar_queue_handled_message_date_id (QUEUE_ID, DATE_CREATE, ID),
 	INDEX ix_cal_queue_handled_message_id (MESSAGE_ID)
 );
 

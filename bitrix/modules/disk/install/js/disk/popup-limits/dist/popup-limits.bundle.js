@@ -35,7 +35,7 @@ this.BX = this.BX || {};
 						${this.getText()}
 					</div>
 					<div class="disk-popup-limits__content_icon-box">
-						<div class="disk-popup-limits__content_icon"></div>
+						<div class="disk-popup-limits__content_icon" aria-hidden="true"></div>
 					</div>
 				</div>
 				<div class="disk-popup-limits__content_footer">
@@ -47,9 +47,10 @@ this.BX = this.BX || {};
 		}
 		getText() {
 			if (this.isCloud) {
+				const partnerButtonClass = 'disk-popup-limits__partner-button';
 				const replacements = {
-					'[partner_link]': `<a href="#" id="${this.partnerButtonId}">`,
-					'[/partner_link]': '</a>'
+					'[partner_link]': `<button type="button" id="${this.partnerButtonId}" class="${partnerButtonClass}">`,
+					'[/partner_link]': '</button>'
 				};
 				if (this.isLimitEdit) {
 					return main_core.Loc.getMessage('DISK_POPUP_LIMITS_EDIT_CLOUD', replacements) ?? '';
@@ -72,6 +73,8 @@ this.BX = this.BX || {};
 				width: 664,
 				padding: 0,
 				autoHide: true,
+				closeByEsc: true,
+				focusTrap: true,
 				events: {
 					onAfterPopupShow: () => this.initPartnerButton(),
 					onPopupAfterClose: () => {

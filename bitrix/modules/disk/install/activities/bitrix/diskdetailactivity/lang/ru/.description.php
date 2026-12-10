@@ -8,4 +8,5 @@ $MESS ['BPDD_DESCR_SIZE_FORMATTED'] = "Размер (форматированн�
 $MESS ['BPDD_DESCR_DETAIL_URL'] = "URL для просмотра";
 $MESS ['BPDD_DESCR_DOWNLOAD_URL'] = "URL для загрузки";
 $MESS ['BPDD_DESCR_CATEGORY'] = "Диск";
+$MESS['BPDD_NODE_DESCRIPTION'] = 'Получает сведения о файле или папке на Диске';
 ?>

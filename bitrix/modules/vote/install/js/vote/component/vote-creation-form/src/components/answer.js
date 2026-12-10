@@ -14,6 +14,14 @@ export const Answer = {
 			type: Boolean,
 			required: true,
 		},
+		isInvalid: {
+			type: Boolean,
+			default: false,
+		},
+		errorId: {
+			type: String,
+			default: '',
+		},
 	},
 	emits: ['removeAnswer', 'changeAnswer', 'onKeyDownEnter'],
 	data(): { answerText: string; }
@@ -58,6 +66,8 @@ export const Answer = {
 					autocomplete="off"
 					class="ui-ctl-element"
 					:data-test-id="'vote_creation_form_' + id"
+					:aria-invalid="isInvalid ? 'true' : null"
+					:aria-describedby="isInvalid ? errorId : null"
 					v-resize
 					v-model.trim="answerText"
 					@input="changeAnswer"

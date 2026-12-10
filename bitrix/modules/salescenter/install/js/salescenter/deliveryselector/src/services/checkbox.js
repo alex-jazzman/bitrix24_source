@@ -2,6 +2,7 @@ export default {
 	props: {
 		name: {required: false},
 		initValue: {required: false},
+		disabled: { required: false, type: Boolean, default: false },
 	},
 	created()
 	{
@@ -22,7 +23,13 @@ export default {
 	},
 	template: `
 		<label class="salescenter-delivery-selector salescenter-delivery-selector--hover salescenter-delivery-selector--checkbox">
-			<input @change="onChange" :checked="value == 'Y' ? true : false" type="checkbox" value="Y" />
+			<input
+				@change="onChange"
+				:checked="value == 'Y' ? true : false"
+				:disabled="disabled"
+				type="checkbox"
+				value="Y"
+			/>
 			<span class="salescenter-delivery-selector-text">{{name}}</span>
 		</label>
 	`

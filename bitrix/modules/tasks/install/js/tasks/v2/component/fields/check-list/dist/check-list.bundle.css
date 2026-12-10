@@ -1,6 +1,13 @@
 .tasks-check-list-wrapper {
-	/* Shared by the row marker and the toolbar toggle, which live in different subtrees. */
-	--tasks-check-list-important-icon-color: radial-gradient(100.66% 100.66% at 50% 100.66%, var(--ui-color-accent-main-warning) 0%, var(--ui-color-accent-main-alert) 67.91%);
+	/* Colour roles of the checklist. Each own surface declares them again, so that they resolve in its context. */
+	--tasks-check-list-secondary-text-color: var(--ui-color-base-2);
+	--tasks-check-list-text-color: var(--ui-color-base-1);
+	--tasks-check-list-completed-text-color: var(--ui-color-base-2);
+	--tasks-check-list-link-color: var(--ui-color-accent-main-link);
+	--tasks-check-list-action-icon-color: var(--ui-color-base-2);
+	/* The former warm flame; its pale bottom stop is replaced by the darker orange, so every part of the shape
+	   keeps 3:1 on the white plate. */
+	--tasks-check-list-important-icon-color: radial-gradient(100.66% 100.66% at 50% 100.66%, var(--ui-color-accent-soft-element-orange) 0%, var(--ui-color-accent-main-alert) 67.91%);
 
 	position: relative;
 	width: 100%;
@@ -65,6 +72,13 @@
 	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
 }
 
+@container tasks-card (max-width: 520px) {
+	.tasks-check-list-footer {
+		flex-wrap: wrap;
+		row-gap: var(--ui-space-stack-xs);
+	}
+}
+
 .tasks-check-list-close-icon {
 	appearance: none;
 	-webkit-appearance: none;
@@ -93,12 +107,8 @@
 	right: 20px;
 }
 
-.tasks-check-list-close-icon .ui-icon-set {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
-}
-
-.tasks-check-list-close-icon:hover .ui-icon-set {
-	--ui-icon-set__icon-color: var(--ui-color-base-3);
+.tasks-check-list-close-icon:hover {
+	--tasks-check-list-action-icon-color: var(--ui-color-base-1);
 }
 
 .tasks-check-list-close-icon:focus-visible {
@@ -180,21 +190,6 @@
 	opacity: 0;
 	height: 0;
 	margin-bottom: 0 !important;
-}
-
-.tasks-check-list-close-icon {
-	appearance: none;
-	-webkit-appearance: none;
-	background: none;
-	border: none;
-	padding: 0;
-	color: inherit;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 24px;
-	height: 24px;
-	line-height: 0;
 }
 
 .tasks-check-list-popup {
@@ -370,12 +365,14 @@
 	padding-top: 8px;
 }
 
+/* The button «New checklist» reads as «Add item» of the window: the label keeps 4.5:1 and the plus 3:1 on the plate
+   of the preview. */
 .tasks-check-list-list-content-row.--footer .ui-icon-set {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
 }
 
 .tasks-check-list-list-content-btn-text {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 	font-size: var(--ui-font-size-sm);
 }
 
@@ -396,14 +393,19 @@
 .tasks-check-list-list-add.ui-icon-set {
 	margin-left: auto;
 	--ui-icon-set__icon-size: 20px;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
 	cursor: pointer;
 }
 
-.tasks-check-list-list-content-row.--stub:focus-visible,
-.tasks-check-list-list-content-row.--footer:focus-visible {
+.tasks-check-list-list-content-row.--stub:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);
 	outline-offset: 2px;
+}
+
+/* Flush against the card above: an outward ring would be painted over by its background. */
+.tasks-check-list-list-content-row.--footer:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
 }
 
 .check-list-widget-container {
@@ -448,6 +450,18 @@
 	min-height: 1px;
 }
 
+/* The roles of the wrapper, declared again on the own surfaces: a value inherited from an ancestor is already
+   resolved in the context of that ancestor. */
+.check-list-widget-item.--parent,
+.check-list-widget-parent-item {
+	--tasks-check-list-secondary-text-color: var(--ui-color-base-2);
+	--tasks-check-list-text-color: var(--ui-color-base-1);
+	--tasks-check-list-completed-text-color: var(--ui-color-base-2);
+	--tasks-check-list-link-color: var(--ui-color-accent-main-link);
+	--tasks-check-list-action-icon-color: var(--ui-color-base-2);
+	--tasks-check-list-important-icon-color: radial-gradient(100.66% 100.66% at 50% 100.66%, var(--ui-color-accent-soft-element-orange) 0%, var(--ui-color-accent-main-alert) 67.91%);
+}
+
 .check-list-widget-item.--parent.element-highlight {
 	--highlight-offset-y: 4px;
 	--highlight-offset-x: 4px;
@@ -484,26 +498,102 @@
 	cursor: pointer;
 }
 
+/* The meta of the item starts on the same vertical line as its text. The text of the first row is preceded by the
+   drag handle (16px), the checkbox (1px of margin, 16px of box, 6px of margin) and, for an important item, the fire
+   (24px) that takes that margin over — with the 4px gap of the row between every two of them. */
 .check-list-widget-item-attach {
+	--leading-drag: 20px;
+	--leading-mark: 27px;
 	display: flex;
 	flex-direction: column;
 	justify-content: flex-start;
 	align-items: center;
 	gap: 8px;
 	box-sizing: border-box;
-	padding: 0 30px;
+	padding-top: 0;
+	padding-right: 30px;
+	padding-bottom: 0;
+	padding-left: calc(var(--leading-drag) + var(--leading-mark));
 	cursor: default;
 	max-height: 540px;
+}
+
+/* A row nobody can reorder has no drag handle to make room for. */
+.check-list-widget-item-attach.--no-drag {
+	--leading-drag: 0px;
+}
+
+/* An important item spends the trailing margin of its checkbox on the fire that follows it. */
+.check-list-widget-item-attach.--important {
+	--leading-mark: 49px;
 }
 
 .check-list-widget-item-attach.--parent {
 	padding: 0;
 }
 
+/* The row of the check list itself holds no chip, so its participants take the whole width. */
+.check-list-widget-item-attach.--parent .check-list-widget-item-attach-users {
+	width: 100%;
+}
+
+/* Three lines of the item, always the same order: the text, the link of the item, its participants. The link and
+   the participants never share a line, so the row of the item keeps one shape whatever it carries. */
+.check-list-widget-item-attach-meta {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-xs);
+	width: 100%;
+}
+
+.check-list-widget-item-attach-link {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.check-list-widget-child-item-unlink {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	appearance: none;
+	-webkit-appearance: none;
+	background: none;
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-circle);
+	color: inherit;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.check-list-widget-child-item-unlink .ui-icon-set {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+/* The button of the release follows the actions of the row: it comes up with the pointer and with the focus. */
+.check-list-widget-child-item:hover .check-list-widget-child-item-unlink,
+.check-list-widget-child-item:focus-within .check-list-widget-child-item-unlink {
+	opacity: 1;
+}
+
+.check-list-widget-child-item-unlink:hover {
+	background: var(--ui-color-bg-state-hover-default);
+	border-color: var(--ui-color-divider-accent);
+}
+
+.check-list-widget-child-item-unlink:hover .ui-icon-set {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
 .check-list-widget-item-attach-users {
 	display: flex;
 	gap: 32px;
-	width: 100%;
 }
 
 .check-list-widget-item-attach-users .ui-icon-set {
@@ -564,6 +654,7 @@
 
 .check-list-widget-parent-item {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: space-between;
 	align-items: flex-start;
 	gap: 6px;
@@ -620,6 +711,34 @@
 	right: 6px;
 }
 
+/* Esc in the name of a list leaves the focus on its title row. In the preview the ring lies on the transparent border
+   of the row; the divider line under it is hidden, as in the item rows. */
+.check-list-widget-parent-item:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+}
+
+.check-list-widget-parent-item:focus-visible::before {
+	visibility: hidden;
+}
+
+/* In the window the title row spans the whole width of the window: its ring keeps the small indent from the sides
+   that the ring of an item row keeps. The box of the pseudo element starts inside the transparent border of the row,
+   hence the offsets by the width of that border. A highlighted row keeps the outline: the highlighter paints its own
+   plate with the same pseudo element. */
+.check-list-widget-parent-item:not(.--preview):not(.element-highlight):focus-visible {
+	outline: none;
+}
+
+.check-list-widget-parent-item:not(.--preview):not(.element-highlight):focus-visible::after {
+	content: '';
+	position: absolute;
+	inset: -2px calc(var(--ui-space-inline-2xs, 4px) - 2px);
+	border: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-link);
+	border-radius: inherit;
+	pointer-events: none;
+}
+
 .check-list-widget-parent-item-label-container {
 	display: flex;
 	justify-content: flex-start;
@@ -649,8 +768,9 @@
 .check-list-widget-parent-item-title-container {
 	display: flex;
 	flex-direction: column;
+	flex: 1 1 56px;
 	gap: 4px;
-	width: 100%;
+	min-width: 56px;
 }
 
 .check-list-widget-parent-item-title-container .check-list-widget-parent-item-title {
@@ -664,9 +784,10 @@
 
 .check-list-widget-parent-item-title-status {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 12px;
-	color: var(--ui-color-base-3);
+	color: var(--tasks-check-list-secondary-text-color);
 	font-size: var(--ui-font-size-sm);
 	min-height: 18px;
 }
@@ -677,9 +798,11 @@
 
 .check-list-widget-parent-item-action {
 	display: flex;
+	flex: 0 0 auto;
 	justify-content: space-between;
 	align-items: center;
 	gap: 12px;
+	margin-left: auto;
 }
 
 .check-list-widget-parent-item-main-action {
@@ -695,7 +818,6 @@
 }
 
 .check-list-widget-parent-item-main-action-actions .ui-icon-set {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
 	cursor: pointer;
 }
 
@@ -729,6 +851,35 @@
 	padding: 12px 0;
 }
 
+/* Esc in the title leaves the focus on the row. Without an own ring the browser drew its ring around the parts of
+   the row unevenly; this one follows the box of the row, inside it, so the edge of the list does not clip it (in the
+   window the ring is drawn by the pseudo element below). The colour is the one of the other rings of the checklist:
+   the focus-outline token is below 3:1 on white. */
+.check-list-widget-child-item:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+}
+
+/* The divider line is positioned, so it is painted over the outline and cut the bottom edge of the ring. */
+.check-list-widget-child-item:focus-visible:not(.element-highlight)::before {
+	border-bottom-color: transparent;
+}
+
+/* In the window a row spans the whole width of the window, and a ring along its box would lie on the sides of the
+   window. There the ring keeps a small indent from them; the positioned ring is painted over the content of the row.
+   A highlighted row keeps the outline: the highlighter paints its own plate with the same pseudo element. */
+.check-list-widget-child-item:not(.--preview):not(.element-highlight):focus-visible {
+	outline: none;
+}
+
+.check-list-widget-child-item:not(.--preview):not(.element-highlight):focus-visible::after {
+	content: '';
+	position: absolute;
+	inset: 0 var(--ui-space-inline-2xs, 4px);
+	border: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-link);
+	pointer-events: none;
+}
+
 .check-list-widget-child-item.--preview.--toggleable {
 	cursor: pointer;
 }
@@ -743,7 +894,13 @@
 	padding-right: 26px;
 }
 
-.check-list-widget-child-item::before {
+/* The ring of a focused row lies inside the row, so the positioned content of a preview row keeps clear of it too. */
+.check-list-widget-child-item.--preview {
+	padding-left: 2px;
+	padding-right: 2px;
+}
+
+.check-list-widget-child-item:not(.element-highlight)::before {
 	content: '';
 	position: absolute;
 	bottom: 0;
@@ -752,19 +909,33 @@
 	border-bottom: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
 }
 
-.check-list-widget-child-item.element-highlight::before {
-	inset: var(--highlight-offset-y) var(--highlight-offset-x);
-	background: var(--highlight-background);
-	border-radius: var(--border-radius);
-}
-
-.check-list-widget-child-item.--preview:not(.--collapsed)::before {
+.check-list-widget-child-item.--preview:not(.--collapsed):not(.element-highlight)::before {
 	left: 8px;
 	right: 8px;
 }
 
+/* The plate of the highlight takes the place of the divider line of the row: sharing one pseudo element with it
+   left the plate inset by the indents of that line, and the band of the highlight came out wider at the sides
+   than at the top. The plate is positioned and would paint over the static content of the row -- the chip of the
+   link among it, -- so in the 3d context of the highlight it goes one layer back. */
+.check-list-widget-child-item.element-highlight::before {
+	content: '';
+	position: absolute;
+	inset: var(--highlight-offset-y) var(--highlight-offset-x);
+	background: var(--highlight-background);
+	border-radius: var(--border-radius);
+	transform: translateZ(-1px);
+}
+
 .check-list-widget-child-item.--group-mode {
 	cursor: default;
+}
+
+/* On the tinted plates of a row selected in the group mode and of a dragged row the alert red at the top of the flame
+   keeps only 2.97:1 and 2.87:1, so the top takes the darker red there. */
+.check-list-widget-child-item.--group-mode-selected,
+.ui-draggable--draggable .check-list-widget-item .check-list-widget-child-item {
+	--tasks-check-list-important-icon-color: radial-gradient(100.66% 100.66% at 50% 100.66%, var(--ui-color-accent-soft-element-orange) 0%, var(--ui-color-accent-soft-element-red) 67.91%);
 }
 
 .check-list-widget-child-item.--group-mode-selected {
@@ -818,7 +989,6 @@
 
 .check-list-widget-child-item-important .ui-icon-set {
 	--ui-icon-set__icon-size: 24px;
-	--ui-icon-set__icon-color: var(--tasks-check-list-important-icon-color);
 }
 
 .check-list-widget-child-item-action {
@@ -846,6 +1016,11 @@
 .check-list-widget-child-item-action-stub {
 	width: 24px;
 	height: 24px;
+}
+
+/* A chip with no click of its own must not swallow the row click: the group mode selects the item by it. */
+.check-list-widget-child-item-link.--non-interactive {
+	pointer-events: none;
 }
 
 .check-list-widget-add-item {
@@ -888,7 +1063,7 @@
 }
 
 .check-list-widget-add-item-title {
-	color: var(--ui-color-base-3);
+	color: var(--tasks-check-list-secondary-text-color);
 	font-size: var(--ui-font-size-lg);
 	font-weight: 400;
 }
@@ -979,6 +1154,7 @@
 
 .ui-draggable--draggable .check-list-widget,
 .ui-draggable--draggable .check-list-widget-child-item-action,
+.ui-draggable--draggable .check-list-widget-child-item-link,
 .ui-draggable--draggable .check-list-widget-parent-item-empty,
 .ui-draggable--draggable .check-list-widget-parent-item-main-action-actions > :nth-child(2),
 .ui-draggable--draggable .check-list-widget-parent-item-action-btn.--close,
@@ -1020,6 +1196,7 @@
 }
 
 .check-list-widget-child-item-action:focus-visible,
+.check-list-widget-child-item-unlink:focus-visible,
 .check-list-widget-add-item:focus-visible,
 .check-list-widget-parent-item-action-btn:focus-visible,
 .check-list-widget-group-completed-list:focus-visible,
@@ -1131,12 +1308,47 @@
 	color: inherit;
 }
 
+.check-list-widget-item-attach-users-icon {
+	display: flex;
+	align-self: stretch;
+	padding: 0 3px 0 4px;
+	margin: 0 -3px 0 -4px;
+}
+
+.check-list-widget-item-attach-users-list.--interactive {
+	appearance: none;
+	-webkit-appearance: none;
+	background: none;
+	border: none;
+	padding: 0;
+	font: inherit;
+	color: inherit;
+	text-align: left;
+	align-items: stretch;
+	cursor: pointer;
+	border-radius: var(--ui-border-radius-pill);
+	transition: background-color 200ms ease;
+}
+
+.check-list-widget-item-attach-users-list.--interactive:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.check-list-widget-item-attach-users-list.--interactive:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
 .check-list-widget-checkbox {
 	margin-top: 6px;
 	margin-left: 1px;
 }
 
+/* The panel paints a fixed white plate, so its context is content-light under any theme of the page. The flame role
+   is declared again here, because a value inherited from the wrapper is resolved in the context of the wrapper. */
 .check-list-widget-item-panel {
+	--tasks-check-list-important-icon-color: radial-gradient(100.66% 100.66% at 50% 100.66%, var(--ui-color-accent-soft-element-orange) 0%, var(--ui-color-accent-main-alert) 67.91%);
+
 	display: flex;
 	position: absolute;
 	left: 10px;
@@ -1245,6 +1457,20 @@
 	opacity: 1;
 }
 
+/* The importance toggle is never pale: its contour flame (importance off) is drawn in the text colour, and the button
+   keeps full opacity unless it is disabled. */
+.check-list-widget-item-panel-section-item.--important {
+	--tasks-check-list-panel-icon-color: var(--ui-color-base-1);
+}
+
+.check-list-widget-item-panel-section-item.--important:not(.--disabled) {
+	opacity: 1;
+}
+
+.check-list-widget-item-panel-section-item.--important:hover {
+	--tasks-check-list-panel-icon-color: var(--ui-color-base-0);
+}
+
 /* The solid fire icon already reads as on, so it needs no plate under it. */
 .check-list-widget-item-panel-section-item.--important.--active {
 	background-color: transparent;
@@ -1305,4 +1531,24 @@
 	background-color: initial;
 	cursor: default;
 	pointer-events: none;
+}
+
+.tasks-check-list-link-hint {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	color: var(--ui-color-base-white-fixed);
+}
+
+.tasks-check-list-link-hint-text {
+	color: var(--ui-color-base-white-fixed);
+	white-space: normal;
+}
+
+.tasks-check-list-link-hint-action {
+	display: inline;
+	width: max-content;
+	color: var(--ui-color-base-6);
+	cursor: pointer;
+	border-bottom: 1px dashed currentColor;
 }

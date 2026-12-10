@@ -110,7 +110,7 @@ jn.define('im/messenger/controller/folder/sources-settings/settings', (require, 
 					logger.error('#buildItems: source has no title', source.code, source.folderId);
 				}
 
-				return {
+				const item = {
 					folderId: source.folderId,
 					code: source.code,
 					title: folder?.title ?? '',
@@ -118,6 +118,15 @@ jn.define('im/messenger/controller/folder/sources-settings/settings', (require, 
 					enabled: Boolean(source.enabled),
 					togglable: Boolean(source.togglable),
 				};
+
+				// the server publishes the reason next to a locked source alone, so the key stays
+				// absent instead of carrying a placeholder the contract does not describe
+				if (Type.isStringFilled(source.lockReason))
+				{
+					item.lockReason = source.lockReason;
+				}
+
+				return item;
 			});
 		}
 
@@ -172,7 +181,12 @@ jn.define('im/messenger/controller/folder/sources-settings/settings', (require, 
 
 								settingsList?.markSaved(appliedCodes);
 								FolderSourcesSettings.#reloadFolderSection(folder);
-								layoutWidget.close(() => showUpdateSuccessToast(opener));
+
+								// the screen is a page of the current navigation stack, and close() only
+								// takes a modal one down; back() takes this one down and carries no
+								// callback, so the toast is shown right after it
+								layoutWidget.back();
+								showUpdateSuccessToast(opener);
 							}
 							catch (error)
 							{

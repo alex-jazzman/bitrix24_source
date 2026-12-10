@@ -37,12 +37,46 @@ jn.define('timeman/statemanager/redux/slices/worktime/extra-reducer', (require, 
 		return Math.max(0, nowSec - record.startTime - (record.breakLength ?? 0));
 	};
 
+	// The server expires a record of a shift schedule an hour after its recommended close.
+	const EXPIRY_AFTER_CLOSE_SECONDS = 3600;
+	const SHIFT_SCHEDULE_TYPE = 'shift';
+
+	// Only a record of a shift with a known close expires locally, and only if answered before the boundary.
+	const prepareExpiryBoundary = (state, answeredAt) => {
+		const closeTimestamp = Number(state.recommendedCloseTimestamp);
+		const isShiftRecord = state.record && state.shift && state.schedule?.type === SHIFT_SCHEDULE_TYPE;
+		if (!isShiftRecord || !Number.isFinite(closeTimestamp) || closeTimestamp <= 0)
+		{
+			return null;
+		}
+
+		const timestamp = closeTimestamp + EXPIRY_AFTER_CLOSE_SECONDS;
+		if (answeredAt > timestamp * 1000)
+		{
+			return null;
+		}
+
+		return {
+			recordId: state.record.id,
+			startTime: Number(state.record.startTime),
+			timestamp,
+		};
+	};
+
 	const fetchCurrentRecordPending = (state) => {
 		state.fetchStatus = FetchStatus.LOADING;
 	};
 
 	const fetchCurrentRecordFulfilled = (state, { payload }) => {
-		const { record: data } = payload;
+		const { record: data, requestedAt } = payload;
+		// The server read the record before the update of pull applied since the request: the update is later.
+		if (Number.isFinite(requestedAt) && Number.isFinite(state.pullAppliedAt) && state.pullAppliedAt >= requestedAt)
+		{
+			state.fetchStatus = FetchStatus.LOADED;
+
+			return;
+		}
+
 		const { status, actions } = prepareState(data);
 
 		state.record = prepareRecord(data);
@@ -52,6 +86,8 @@ jn.define('timeman/statemanager/redux/slices/worktime/extra-reducer', (require, 
 		state.schedule = prepareSchedule(data);
 		state.fetchStatus = FetchStatus.LOADED;
 		state.recommendedCloseTimestamp = data?.state?.recommendedCloseTime ?? null;
+		state.answeredAt = Date.now();
+		state.expiryBoundary = prepareExpiryBoundary(state, state.answeredAt);
 	};
 
 	const fetchCurrentRecordRejected = (state) => {
@@ -79,6 +115,7 @@ jn.define('timeman/statemanager/redux/slices/worktime/extra-reducer', (require, 
 			breakLength: 0,
 			isApproved: false,
 		};
+		state.expiryBoundary = null;
 		state.status = RecordStatus.OPENED;
 		state.actions = {
 			canStart: false,

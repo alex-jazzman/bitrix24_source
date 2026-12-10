@@ -14,12 +14,15 @@ this.BX = this.BX || {};
 	const DEFAULT_MAX_ITEMS = 100;
 	const FILTER_HOST_SELECTOR = '[data-disk-picker-filter-host]';
 	const SESSION_LAYER_SELECTOR = '.popup-window, .main-ui-filter-popup, .menu-popup';
+	const FILTER_LAYER_ID_SUFFIXES = Object.freeze(['_search_container', '_fields_popup', '_filter_popup', '-confirm-dialog']);
+	const VIEWER_LAYER_SELECTOR = '.ui-viewer';
 	const INTERNAL_EXTENSION = 'disk.disk-picker.internal';
 	const NOTIFICATION_EXTENSION = 'ui.notification';
 	const FILE_TYPE_ALIASES = Object.freeze(['document', 'spreadsheet', 'presentation', 'board', 'image', 'audio', 'video', 'other']);
 	const SELECTION_MODES = Object.freeze(['single', 'multiple']);
 	const INITIAL_STAGE_TYPES = Object.freeze(['recent', 'folder', 'sources']);
 	const INITIAL_STAGE_KEYS = Object.freeze(['type', 'storageId', 'folderId']);
+	const CLOUD_SOURCES_KEYS = Object.freeze(['initialServiceId']);
 	let sharedState = 'idle';
 	let activeInstance = null;
 	let bootstrapPromise = null;
@@ -100,10 +103,19 @@ this.BX = this.BX || {};
 		}
 		return main_core.Type.isNil(value.storageId) && main_core.Type.isNil(value.folderId);
 	}
+	function isValidCloudSources(value) {
+		if (main_core.Type.isNil(value)) {
+			return true;
+		}
+		if (!main_core.Type.isPlainObject(value) || Object.keys(value).some(key => !CLOUD_SOURCES_KEYS.includes(key))) {
+			return false;
+		}
+		return main_core.Type.isNil(value.initialServiceId) || main_core.Type.isStringFilled(value.initialServiceId);
+	}
 	function isValidUnsignedParams(params) {
 		const selectionModeValid = main_core.Type.isUndefined(params.selectionMode) || main_core.Type.isString(params.selectionMode) && SELECTION_MODES.includes(params.selectionMode);
 		const maxItemsValid = main_core.Type.isNil(params.maxItems) || isPositiveInteger(params.maxItems) && params.maxItems <= DEFAULT_MAX_ITEMS;
-		return selectionModeValid && maxItemsValid && isValidAllowedFileTypes(params.allowedFileTypes) && isValidInitialStage(params.initialStage);
+		return selectionModeValid && maxItemsValid && isValidAllowedFileTypes(params.allowedFileTypes) && isValidInitialStage(params.initialStage) && isValidCloudSources(params.cloudSources);
 	}
 	function deepClone(value) {
 		if (main_core.Type.isArray(value)) {
@@ -139,6 +151,14 @@ this.BX = this.BX || {};
 			folderId: main_core.Type.isNil(stage.folderId) ? null : stage.folderId
 		});
 	}
+	function normalizeCloudSources(value) {
+		if (!main_core.Type.isPlainObject(value)) {
+			return null;
+		}
+		return Object.freeze({
+			initialServiceId: main_core.Type.isStringFilled(value.initialServiceId) ? value.initialServiceId : null
+		});
+	}
 	function copyAllowedFileTypes(value) {
 		return main_core.Type.isArray(value) ? [...value] : [];
 	}
@@ -162,7 +182,8 @@ this.BX = this.BX || {};
 				signed,
 				...selection,
 				allowedFileTypes: copyAllowedFileTypes(descriptor.allowedFileTypes),
-				initialStage: normalizeInitialStage(descriptor.initialStage)
+				initialStage: normalizeInitialStage(descriptor.initialStage),
+				cloudSources: null
 			};
 		}
 		const selection = normalizeSelection(params.selectionMode, params.maxItems);
@@ -170,7 +191,8 @@ this.BX = this.BX || {};
 			signed: null,
 			...selection,
 			allowedFileTypes: copyAllowedFileTypes(params.allowedFileTypes),
-			initialStage: normalizeInitialStage(params.initialStage)
+			initialStage: normalizeInitialStage(params.initialStage),
+			cloudSources: normalizeCloudSources(params.cloudSources)
 		};
 	}
 	function captureCallbacks(params) {
@@ -232,7 +254,7 @@ this.BX = this.BX || {};
 	}
 	class DiskPicker {
 		static isEnabled() {
-			return main_core.Extension.getSettings('disk.disk-picker').get('enabled', false) === true;
+			return true;
 		}
 		#constraints = null;
 		#restoredFilter = null;
@@ -353,6 +375,13 @@ this.BX = this.BX || {};
 					sourceTitle: item.sourceTitle,
 					parentFolderName: item.parentFolderName,
 					editorFileType: item.editorFileType
+				})),
+				cloudItems: (result.cloudItems ?? []).map(item => ({
+					serviceId: item.serviceId,
+					id: item.id,
+					name: item.name,
+					size: item.size,
+					extension: item.extension
 				}))
 			};
 			this.#runClose('select');
@@ -368,6 +397,9 @@ this.BX = this.BX || {};
 					storageId: stage.storageId ?? null,
 					folderId: stage.folderId ?? null
 				},
+				cloudSources: constraints?.cloudSources ? {
+					initialServiceId: constraints.cloudSources.initialServiceId
+				} : null,
 				selectionMode: constraints?.selectionMode ?? 'single',
 				maxItems: constraints?.effectiveMaxItems ?? 1
 			};
@@ -425,10 +457,20 @@ this.BX = this.BX || {};
 				},
 				cacheable: false,
 				angle: false,
+				focusTrap: {
+					initialFocus: ['[data-autofocus]', 'container'],
+					restoreFocus: false,
+					outsideExceptionSelectors: this.#outsideExceptionSelectors()
+				},
 				events: {
 					onPopupClose: () => this.#handlePopupClose()
 				}
 			});
+		}
+		#outsideExceptionSelectors() {
+			const filterId = this.#filterId;
+			const filterSelectors = main_core.Type.isStringFilled(filterId) ? FILTER_LAYER_ID_SUFFIXES.map(suffix => `#${CSS.escape(filterId + suffix)}`) : [];
+			return [...filterSelectors, VIEWER_LAYER_SELECTOR];
 		}
 		#resolveSize() {
 			const sidebarWidth = window.innerWidth < SIDEBAR_COLLAPSE_VIEWPORT ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_WIDTH;
@@ -522,6 +564,7 @@ this.BX = this.BX || {};
 				clearTimeout(this.#previewShownTimer);
 				this.#previewShownTimer = null;
 			}
+			this.#popup?.getFocusTrap()?.setLooped(!shown);
 			if (shown) {
 				this.#previewShown = true;
 				return;

@@ -1382,18 +1382,37 @@ this.BX = this.BX || {};
 				targetNode = this.globalErrorContainer;
 			}
 			const textAlert = new ui_alerts.Alert({
+				text,
 				color: ui_alerts.Alert.Color.DANGER,
 				animate: true
 			});
+			const alertContainer = textAlert.getContainer();
 			this.nodeAlerts.set(targetNode, textAlert);
 			setTimeout(() => {
-				targetNode.parentNode.insertBefore(textAlert.getContainer(), targetNode.nextSibling);
-				textAlert.setText(text);
+				if (this.nodeAlerts.get(targetNode) !== textAlert) {
+					return;
+				}
+				main_core.Dom.insertAfter(alertContainer, targetNode);
 				window.scrollTo({
 					top: main_core.Dom.getPosition(targetNode).top,
 					behavior: 'smooth'
 				});
 			}, 500);
+			return textAlert;
+		}
+		updateAlert(alert, text) {
+			this.nodeAlerts.forEach((textAlert, targetNode) => {
+				if (textAlert !== alert) {
+					return;
+				}
+				if (main_core.Type.isStringFilled(text)) {
+					textAlert.setText(text);
+					return;
+				}
+				main_core.Dom.remove(textAlert.getContainer());
+				main_core.Dom.removeClass(targetNode, 'ui-ctl-danger');
+				this.nodeAlerts.delete(targetNode);
+			});
 		}
 		hideAllAlerts() {
 			this.nodeAlerts.forEach((textAlert, targetNode) => {
@@ -6022,8 +6041,7 @@ this.BX = this.BX || {};
 					},
 					onsuccess: response => {
 						if (main_core.Type.isStringFilled(response.ERROR)) {
-							const warningText = main_core.Type.isStringFilled(response.WARNING) ? `${response.WARNING}<br>` : '';
-							this.alertManager.showAlert(`${warningText}${response.ERROR}`);
+							this.showSubmitError(response);
 							if (main_core.Type.isStringFilled(response.WIZARD_STEP_PROCESSED)) {
 								this.wizardManager.recalcAfterSubmit({
 									processedStep: response.WIZARD_STEP_PROCESSED.toLowerCase(),
@@ -6137,6 +6155,31 @@ this.BX = this.BX || {};
 				});
 			}
 			e.preventDefault();
+		}
+		showSubmitError(response) {
+			this.unsubscribeUsersError?.();
+			this.unsubscribeUsersError = null;
+			const warningText = main_core.Type.isStringFilled(response.WARNING) ? response.WARNING : '';
+			const textAlert = this.alertManager.showAlert([warningText, response.ERROR].filter(text => main_core.Type.isStringFilled(text)).join('<br>'));
+			const usersDialog = TeamManager.getInstance()?.usersSelector?.getDialog();
+			if (!usersDialog || !main_core.Type.isArray(response.ERROR_DATA)) {
+				return;
+			}
+			const usersErrors = response.ERROR_DATA.filter(error => main_core.Type.isPlainObject(error) && error.field === 'USERS').map(error => error.message).filter(message => main_core.Type.isStringFilled(message));
+			if (usersErrors.length === 0) {
+				return;
+			}
+			const remainingErrors = response.ERROR.split('<br />').filter(message => !usersErrors.includes(message)).join('<br />');
+			const clearUsersError = () => {
+				if (usersDialog.getSelectedItems().length === 0) {
+					return;
+				}
+				this.alertManager.updateAlert(textAlert, [warningText, remainingErrors].filter(text => main_core.Type.isStringFilled(text)).join('<br>'));
+				this.unsubscribeUsersError();
+				this.unsubscribeUsersError = null;
+			};
+			usersDialog.subscribe('Item:onSelect', clearUsersError);
+			this.unsubscribeUsersError = () => usersDialog.unsubscribe('Item:onSelect', clearUsersError);
 		}
 		saveScrumAnalyticData() {
 			const actionUrl = document.getElementById('sonet_group_create_popup_form').action;

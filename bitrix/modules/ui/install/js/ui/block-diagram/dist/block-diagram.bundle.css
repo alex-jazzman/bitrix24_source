@@ -60,6 +60,20 @@
 	cursor: grabbing;
 }
 
+/* The hand mode: the whole canvas is a single surface to drag. Nothing drawn on it takes the pointer
+   while the mode is on or a drag started in it is not yet released. */
+.ui-block-diagram-canvas-transform.--hand {
+	cursor: grab;
+}
+
+.ui-block-diagram-canvas-transform.--hand.--grabbing {
+	cursor: grabbing;
+}
+
+.ui-block-diagram-canvas-transform.--pointer-inert .ui-block-diagram-canvas-transform__transform {
+	pointer-events: none;
+}
+
 .ui-block-diagram-canvas-transform__canvas {
 	width: 100%;
 	height: 100%;
@@ -776,10 +790,15 @@
 	border-radius: var(--ui-border-radius-2xs);
 }
 
+/* The frame lies outside the content box, which keeps the size of the container: the drawing
+ * buffer and the geometry of the map stay in the same logical pixels. */
 .ui-block-diagram-canvas-map {
 	display: block;
+	box-sizing: content-box;
 	width: 100%;
 	height: 100%;
+	margin: -1px;
+	border: 1px solid var(--ui-color-palette-gray-30);
 	background-color: transparent;
 }
 
@@ -1207,4 +1226,8 @@
 .ui-block-diagram-group-box__layout {
 	width: 100%;
 	height: 100%;
+}
+
+.ui-block-diagram-group-box.--pass-through {
+	pointer-events: none;
 }

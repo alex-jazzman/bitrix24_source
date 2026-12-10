@@ -16,8 +16,18 @@ import { type ResultDto } from './types';
 
 const limit = Limit.Results;
 
+export const ResultLoadOutcome = Object.freeze({
+	Inserted: 'inserted',
+	Discarded: 'discarded',
+	Unavailable: 'unavailable',
+});
+
+type ResultLoadOutcomeValue = 'inserted' | 'discarded' | 'unavailable';
+
 class ResultService
 {
+	#loadMissingRequests: Map<number, Promise<ResultLoadOutcomeValue>> = new Map();
+
 	async get(id: number): Promise<void>
 	{
 		const data = await apiClient.post(Endpoint.TaskResultGet, { result: { id } });
@@ -68,6 +78,72 @@ class ResultService
 			// eslint-disable-next-line no-await-in-loop
 			await this.#addResultToStore(result);
 		}
+	}
+
+	loadMissing(id: number): Promise<ResultLoadOutcomeValue>
+	{
+		if (!this.#hasStore() || this.hasStoreResult(id))
+		{
+			return Promise.resolve(ResultLoadOutcome.Discarded);
+		}
+
+		const pendingRequest = this.#loadMissingRequests.get(id);
+		if (pendingRequest)
+		{
+			return pendingRequest;
+		}
+
+		const request = apiClient.post(Endpoint.TaskResultGet, { result: { id } })
+			.then((data: ?ResultDto) => this.#applyMissingResult(id, data))
+			.catch((error) => {
+				console.error('ResultService.loadMissing error', error);
+
+				return ResultLoadOutcome.Unavailable;
+			})
+			.finally(() => {
+				if (this.#loadMissingRequests.get(id) === request)
+				{
+					this.#loadMissingRequests.delete(id);
+				}
+			});
+
+		this.#loadMissingRequests.set(id, request);
+
+		return request;
+	}
+
+	// Synchronous on purpose: nothing may change the store between the checks and the editor setup
+	#applyMissingResult(id: number, data: ?ResultDto): ResultLoadOutcomeValue
+	{
+		if (!data)
+		{
+			return ResultLoadOutcome.Unavailable;
+		}
+
+		if (this.hasStoreResult(id) || !taskService.getStoreTask(data.taskId)?.results?.includes(id))
+		{
+			return ResultLoadOutcome.Discarded;
+		}
+
+		const result = mapDtoToModel(data);
+
+		void this.$store.dispatch(`${Model.Results}/insert`, result);
+
+		if (Type.isArrayFilled(result.files))
+		{
+			fileService.get(id, EntityTypes.Result).loadFilesFromData(result.files);
+		}
+
+		entityTextEditor.get(
+			id,
+			EntityTextTypes.Result,
+			{
+				content: result.text,
+				blockSpaceInline: 'var(--ui-space-stack-xl)',
+			},
+		);
+
+		return ResultLoadOutcome.Inserted;
 	}
 
 	async save(taskId: number, results: ResultModel[], skipNotification: boolean = false): Promise<void>
@@ -379,7 +455,14 @@ class ResultService
 
 		const mappedResult = mapDtoToModel(result);
 
-		await this.insertStoreResult(mappedResult);
+		if (this.hasStoreResult(mappedResult.id))
+		{
+			await this.updateStoreResult(mappedResult.id, { rights: mappedResult.rights });
+		}
+		else
+		{
+			await this.insertStoreResult(mappedResult);
+		}
 
 		if (Type.isArrayFilled(mappedResult.files))
 		{

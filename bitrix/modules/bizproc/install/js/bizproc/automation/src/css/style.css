@@ -58,7 +58,8 @@
 .bizproc-automation-status {
 	clear: both;
 	display: block;
-	width: 100%;
+	width: max-content;
+	min-width: 100%;
 	margin: -25px 0 15px 0;
 }
 
@@ -87,6 +88,10 @@
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
+}
+
+.bizproc-automation-status-list > .bizproc-automation-status-list-item {
+	width: 190px;
 }
 
 .bizproc-automation-status:last-child .bizproc-automation-status-list-item {
@@ -269,7 +274,7 @@
 	text-decoration: none !important;
 	color: #80868e !important;
 	text-align: center;
-	transition: .1s;
+	transition: background-color .1s, box-shadow .1s, color .1s;
 	cursor: pointer;
 	-webkit-appearance: none;
 	appearance: none;
@@ -296,7 +301,8 @@
 .bitrix24-default-theme .bizproc-automation-btn-add:hover,
 .bitrix24-default-theme .bizproc-automation-robot-btn-add:hover,
 .bizproc-automation-btn-add:hover,
-.bizproc-automation-robot-btn-add:hover {
+.bizproc-automation-robot-btn-add:hover,
+.bizproc-automation-robot-btn-add:focus-visible {
 	background-color: #fff;
 	box-shadow: 0 1px 1px rgba(0, 0, 0, .06);
 }
@@ -341,11 +347,13 @@
 }
 
 .bizproc-automation-btn-add:hover .bizproc-automation-btn-add-text,
-.bizproc-automation-robot-btn-add:hover .bizproc-automation-btn-add-text {
+.bizproc-automation-robot-btn-add:hover .bizproc-automation-btn-add-text,
+.bizproc-automation-robot-btn-add:focus-visible .bizproc-automation-btn-add-text {
 	max-width: 120px;
 }
 
-.bizproc-automation-robot-btn-add:focus-visible {
+.bizproc-automation-robot-btn-add:focus-visible,
+.bizproc-automation-robot-btn-set:focus-visible {
 	outline-width: var(--ui-focus-outline-width, 2px);
 	outline-style: solid;
 	outline-color: var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0));
@@ -367,6 +375,20 @@
 
 .bizproc-automation-robot-add-insertion.--last,
 .bizproc-automation-trigger-add-insertion.--last {
+	height: 31px;
+	margin: 0 0 6px 0;
+}
+
+.bizproc-automation-robot-add-insertion.--last {
+	height: 0;
+	margin: 0;
+	transition: height .2s ease, margin .2s ease;
+}
+
+.bizproc-automation-robot-add-insertion.--active.--last,
+.bizproc-automation-robot-add-insertion.--last:focus-within,
+.bizproc-automation-robot-add-insertion.--active:not(.--last) ~ .bizproc-automation-robot-add-insertion.--last,
+.bizproc-automation-robot-add-insertion:focus-within:not(.--last) ~ .bizproc-automation-robot-add-insertion.--last {
 	height: 31px;
 	margin: 0 0 6px 0;
 }
@@ -446,6 +468,10 @@
 
 .bizproc-automation-robot-btn-block:hover {
 	z-index: 99;
+}
+
+.bizproc-automation-robot-btn-block .bizproc-automation-robot-btn-add {
+	width: 100%;
 }
 
 .bizproc-automation-trigger-item {
@@ -582,7 +608,7 @@
 	cursor: pointer;
 	-webkit--transition: .2s;
 	-moz-transition: .2s;
-	transition: .2s;
+	transition: color .2s, opacity .2s;
 }
 
 .bizproc-automation-trigger-item-wrapper-edit {
@@ -724,7 +750,7 @@
 	transform: rotate(45deg);
 	-webkit-transition: .1s;
 	-moz-transition: .1s;
-	transition: .1s;
+	transition: opacity .1s;
 }
 
 .bizproc-automation-trigger-btn-delete:hover {
@@ -888,8 +914,6 @@
 	position: absolute;
 	top: 0;
 	right: 7px;
-	pointer-events: none;
-	opacity: 0;
 	transition: .15s;
 	z-index: 99;
 }
@@ -1120,7 +1144,7 @@
 	vertical-align: middle;
 	border-bottom: 1px dashed rgba(32,102,176,.4);
 	cursor: pointer;
-	transition: .2s;
+	transition: border-color .2s;
 }
 
 .bizproc-automation-robot-link:hover {
@@ -1162,7 +1186,8 @@
 	transition: .1s;
 }
 
-.bizproc-automation-robot-title-text-editable span:after:hover {
+.bizproc-automation-robot-title-text-editable:hover span:after,
+.bizproc-automation-robot-title-text-editable:focus-visible span:after {
 	opacity: .7;
 }
 
@@ -1205,6 +1230,116 @@
 	pointer-events: none;
 }
 
+/*
+	Card controls are native buttons on the existing visual classes. Those classes carry no reset
+	of their own, so the browser defaults are dropped here. Zero specificity keeps every class rule
+	above winning, so only what nobody sets is reset.
+*/
+:where(
+	button.bizproc-automation-robot-btn-add,
+	button.bizproc-automation-robot-link,
+	button.bizproc-automation-robot-title-text,
+	button.bizproc-automation-robot-btn-delete,
+	button.bizproc-automation-robot-btn-copy,
+	button.bizproc-automation-robot-btn-settings,
+	button.bizproc-automation-robot-btn-set,
+	button.bizproc-automation-trigger-item-wrapper-edit,
+	button.bizproc-automation-trigger-btn-copy,
+	button.bizproc-automation-trigger-btn-delete
+) {
+	display: block;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
+	cursor: pointer;
+	-webkit-appearance: none;
+	appearance: none;
+}
+
+/*
+	Focus ring of the card controls, on the same tokens as the page rule. Kept in one place so that
+	every stop of a card looks the same; the rules after it fix the controls whose own box is not
+	the shape the ring has to take.
+*/
+.bizproc-automation-robot-link:focus-visible,
+.bizproc-automation-robot-title-text:focus-visible,
+.bizproc-automation-robot-btn-copy:focus-visible,
+.bizproc-automation-robot-btn-settings:focus-visible,
+.bizproc-automation-trigger-item-wrapper-edit:focus-visible,
+.bizproc-automation-trigger-btn-copy:focus-visible,
+.bizproc-automation-robot-container-checkbox [data-role="robot-select"]:focus-visible,
+.bizproc-automation-trigger-checkbox [data-role="trigger-select"]:focus-visible {
+	outline-width: var(--ui-focus-outline-width, 2px);
+	outline-style: solid;
+	outline-color: var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+/*
+	These controls keep a click area much larger than their text, so the ring is pulled inside it
+	instead of drawn around the padding, and the same way on the robot and on the trigger card.
+	The inset token is -2px, too little for a padding of this size, hence the literal.
+*/
+.bizproc-automation-robot-btn-copy:focus-visible,
+.bizproc-automation-trigger-item-wrapper-edit:focus-visible,
+.bizproc-automation-trigger-btn-copy:focus-visible {
+	outline-offset: -6px;
+}
+
+/*
+	This one carries no padding on the left and aligns its text to the right, so an inset ring of the
+	same size would cut the first letter off. It gets a ring of its own, inset per side to the text.
+*/
+.bizproc-automation-robot-btn-settings:focus-visible {
+	position: relative;
+	outline: none;
+}
+
+.bizproc-automation-robot-btn-settings:focus-visible:after {
+	content: '';
+	position: absolute;
+	top: 6px;
+	right: 10px;
+	bottom: 6px;
+	left: -4px;
+	border: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0));
+	border-radius: var(--ui-border-radius-3xs, 2px);
+	pointer-events: none;
+}
+
+/* the ellipsis box of these blocks clips the ring of the control inside them */
+.bizproc-automation-robot-deadline:focus-within,
+.bizproc-automation-robot-title:focus-within {
+	overflow: visible;
+}
+
+/*
+	Both delete controls are rotated by 45 degrees to turn the plus icon into a cross, and an outline
+	would be rotated with them into a rhombus. The ring is drawn by a counter-rotated pseudo element.
+*/
+.bizproc-automation-robot-btn-delete:focus-visible,
+.bizproc-automation-trigger-btn-delete:focus-visible {
+	outline: none;
+}
+
+.bizproc-automation-robot-btn-delete:focus-visible:after,
+.bizproc-automation-trigger-btn-delete:focus-visible:after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 18px;
+	height: 18px;
+	transform: translate(-50%, -50%) rotate(-45deg);
+	border: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0));
+	border-radius: var(--ui-border-radius-3xs, 2px);
+	pointer-events: none;
+}
+
 .bizproc-automation-robot-btn-delete {
 	position: absolute;
 	top: 9px;
@@ -1222,7 +1357,7 @@
 	transform: rotate(45deg);
 	-webkit-transition: .1s;
 	-moz-transition: .1s;
-	transition: .1s;
+	transition: opacity .1s;
 }
 
 .bizproc-automation-robot-btn-delete:hover {
@@ -1235,7 +1370,7 @@
 	opacity: .4;
 	white-space: nowrap;
 	cursor: pointer;
-	transition: .1s;
+	transition: opacity .1s;
 	color: #b1b7c5;
 	font-size: 13px;
 }
@@ -1252,7 +1387,7 @@
 	color: #6a737f;
 	text-align: right;
 	cursor: pointer;
-	transition: .1s;
+	transition: opacity .1s;
 	opacity: 0.8;
 	margin-left: auto;
 }
@@ -1460,6 +1595,22 @@
 	margin-right: 7px;
 }
 
+/*
+	The settings row clips its overflow and leaves the queue button only 2px below it: an outer ring at a
+	fractional height loses its bottom edge, so the ring is drawn inside. While it is shown, the button
+	takes side padding out of its margin, which keeps the ring off the text and the button as wide as it was.
+*/
+.bizproc-automation-popup-settings-link.--padded-inset-ring:focus-visible {
+	margin: 0 2px;
+	padding: 0 4px 2px;
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+}
+
+/* The field selector of a trigger fills the line of a block that clips its overflow: the ring is drawn inside. */
+.bizproc-automation-popup-settings-link.--inset-ring:focus-visible {
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+}
+
 .bizproc-automation-popup-settings-title-top {
 	display: block;
 	margin: 0 0 5px 0;
@@ -1633,6 +1784,25 @@
 .bizproc-automation-popup-input:focus,
 .bizproc-automation-popup-textarea:focus {
 	outline: none;
+}
+
+/*
+	Focus ring of the fields of the robot settings forms, on the same tokens as the robot cards, over the outline
+	resets of the field type controls, the popup inputs and the ui.forms elements. The settings rows clip whatever
+	sticks out of them and the boxed fields span their whole width, so the ring is drawn inside the field box.
+	The transitions of the fields would grow the ring out of the default medium outline: it appears at once.
+*/
+.bizproc-automation-settings-form :is(input:not([type="hidden"]), select, textarea):focus-visible {
+	outline-width: var(--ui-focus-outline-width, 2px);
+	outline-style: solid;
+	outline-color: var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0));
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+	transition: none;
+}
+
+/* An inset ring would hide inside a checkbox or a radio; they sit in padded labels with room for the outer one. */
+.bizproc-automation-settings-form :is(input[type="checkbox"], input[type="radio"]):focus-visible {
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 .bizproc-automation-popup-input-calendar {
 	max-width: 180px;

@@ -3,6 +3,7 @@
 return [
 	'extensions' => [
 		'alert',
+		'device/connection',
 		'type',
 		'im:messenger/loc',
 		'im:messenger/const',

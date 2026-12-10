@@ -1,99 +1,43 @@
-/* Wrapping shrinks min-content width, so main.popup measures a collapsed popup and cannot shift it off the viewport edge. */
+/* The picker renders its own presets column, so both sizes cover calendar and presets together.
+   440px = 252px calendar (--ui-date-picker-min-width) + 160px preset (min-width) + 28px column
+   padding (12 + 16), all from ui/date-picker/src/css/date-picker.css:14,49,64 — a size change there
+   has to be repeated here. The presets column caps at max-width: 215px, so labels longer than
+   160px squeeze the calendar instead of widening the popup: watch this width when the phrases grow.
+   314px = 284px presets column (its height is fixed at --ui-date-picker-min-height, :15,52, and
+   exceeds the day grid, so with presets the column is what sets the body height) + 30px header
+   (--ui-date-picker-header-height, :17,131).
+   The picker is not scaled down. A scale shrinks the presets along with the calendar — the column
+   is inside the picker now — and the only way back to their designed size would be styling the
+   picker's own classes, where their metrics live. */
 .tasks-field-deadline-popup {
-	display: flex;
-	gap: var(--ui-space-inline-md2);
+	--picker-width: 440px;
+	--picker-height: 314px;
 }
 
+/* Below this breakpoint deadline-popup-content.js hands the picker no presets, so only the
+   calendar is left: 252px is --ui-date-picker-min-width from ui/date-picker/src/css/date-picker.css,
+   and the height is back to the day grid alone, which is shorter than the presets column.
+   The same breakpoint lives there as NARROW_VIEWPORT_QUERY — keep both in sync. */
 @media (max-width: 480px) {
 	.tasks-field-deadline-popup {
-		flex-wrap: wrap;
+		--picker-width: 252px;
+		--picker-height: 311px;
 	}
-
-	.tasks-field-deadline-preset {
-		min-width: min(160px, 100%);
-	}
-}
-
-.tasks-field-deadline-presets {
-	display: flex;
-	flex-direction: column;
-	gap: var(--ui-space-stack-xs);
-}
-
-/* deadline preset button reset */
-.tasks-field-deadline-preset {
-	appearance: none;
-	margin: 0;
-	font: inherit;
-	color: inherit;
-	text-align: left;
-	background-color: transparent;
-}
-/* deadline preset button reset end */
-
-.tasks-field-deadline-preset {
-	box-sizing: border-box;
-	min-width: 160px;
-	padding: var(--ui-space-stack-2xs2) var(--ui-space-inline-sm) var(--ui-space-stack-xs);
-	border-radius: var(--ui-border-radius-lg);
-	border: var(--ui-border-width-thin) solid var(--ui-color-design-outline-a2-content-divider);
-	cursor: pointer;
-}
-
-.tasks-field-deadline-preset:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
-}
-
-.tasks-field-deadline-preset-limit-reason {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	margin: -1px;
-	padding: 0;
-	border: 0;
-	overflow: hidden;
-	clip: rect(0 0 0 0);
-	white-space: nowrap;
-}
-
-.tasks-field-deadline-preset:hover:not(.--disabled) {
-	background: var(--ui-color-accent-soft-blue-3);
-	color: var(--ui-color-accent-main-primary);
-	border-color: var(--ui-color-accent-main-primary-alt-2);
-}
-
-.tasks-field-deadline-preset.--disabled {
-	cursor: default;
-	opacity: 0.5;
-}
-
-.tasks-field-deadline-preset-title {
-	font-size: var(--ui-font-size-sm);
-}
-
-.tasks-field-deadline-preset-date {
-	margin-top: var(--ui-space-stack-3xs);
-	color: var(--ui-color-base-4);
-	font-size: var(--ui-font-size-4xs);
 }
 
 .tasks-field-deadline-picker-container {
-	--picker-width: 252px;
-	--picker-height: 311px;
-	--picker-scale: 0.85;
-	width: calc(var(--picker-width) * var(--picker-scale));
-	height: calc(var(--picker-height) * var(--picker-scale));
-	margin-bottom: var(--ui-space-stack-xs-neg);
+	width: var(--picker-width);
+	height: var(--picker-height);
 }
 
 .tasks-field-deadline-picker {
 	margin-top: -5px;
-	transform: scale(var(--picker-scale));
-	transform-origin: 0 0;
 }
 
-.tasks-field-deadline-date-picker-hint {
-	padding-left: 12px;
-	padding-bottom: 4px;
+.tasks-field-deadline-limit-reason {
+	box-sizing: border-box;
+	width: var(--picker-width);
+	padding: 0 var(--ui-space-inline-sm) var(--ui-space-stack-xs);
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-4xs);
 }

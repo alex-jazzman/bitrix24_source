@@ -18,6 +18,18 @@ type BlockButtonsOptions = {
  */
 type ButtonPopupKind = 'menu' | 'dialog' | null;
 
+/**
+ * `senderId` is the author per transport and the only guaranteed field; `userId` is kept apart because
+ * our own echo is told apart by the sender alone. Name parts are escaped by the renderer.
+ */
+type CallReaction = {
+	reactionId: string;
+	senderId: number | string;
+	userId?: number | string;
+	firstName?: string;
+	lastName?: string;
+};
+
 interface CallView {
 	speakerId: string;
 	speakerMuted: boolean;
@@ -55,6 +67,11 @@ interface CallView {
 	setUserVideoPaused(userId: number, videoPaused: boolean): void;
 	setUserMedia(userId: number, kind: string, track: MediaStreamTrack | null | undefined): void;
 	setUserConnectionQuality(userId: number, connectionQuality: any): void;
+	setUserQosState(userId: number, qos: {
+		state: string;
+		reason: string;
+		source: string;
+	}): void;
 	setUserFloorRequestState(userId: number, userFloorRequestState: boolean): void;
 	setUserTalking(userId: number, talking: boolean): void;
 	setUserPermissionToSpeakState(userId: number, permissionToSpeakState: boolean): void;
@@ -126,6 +143,8 @@ interface CallView {
 		userId: number;
 		local?: boolean;
 	}, speaking: boolean): void;
+	/** The only way a reaction reaches the screen; implementations validate the id against the visible set. */
+	showReaction(reaction: CallReaction): void;
 	setLocalStream(streamData: {
 		mediaRenderer?: any;
 		stream?: MediaStream;
@@ -134,7 +153,7 @@ interface CallView {
 	setLocalStreamVideoTrack(videoTrack: MediaStreamTrack | null | undefined): void;
 	flipLocalVideo(flipVideo: boolean): void;
 	setMicrophoneId(microphoneId: string): void;
-	setSpeakerId(speakerId: string): void;
+	setSpeakerId(speakerId: string, options?: SetSpeakerIdOptions): void;
 	setCameraId(cameraId: string): void;
 	muteSpeaker(mute: boolean): void;
 	releaseLocalMedia(): void;
@@ -144,19 +163,20 @@ interface CallView {
 	setBadNetworkIndicator(userId: number, badNetworkIndicator: boolean): void;
 	setTrackSubscriptionFailed(data: any): void;
 	setMicrophoneLevel(level: number): void;
+	setMicrophoneMutedBySystem(muted: boolean): void;
 	confirmSpeakerSelection(deviceId: string): void;
 	setCommonRecordState(commonRecordState: any): void;
 	getDefaultCommonRecordState(): any;
 	showSelfTest(): void;
 	showSecurityKeyError(): void;
 	showFatalError(params: any): void;
-	showCloudRecordPromo(isCloudRecordFeaturesEnabled: boolean, callId: number): void;
-	showCloudRecordInfoPopup(isCloudRecordFeaturesEnabled: boolean, callId: number, options?: CloudRecordInfoPopupOptions): void;
+	showCloudRecordPromo(isCloudRecordFeaturesEnabled: boolean, callId: string | number): void;
+	showCloudRecordInfoPopup(isCloudRecordFeaturesEnabled: boolean, callId: string | number, options?: CloudRecordInfoPopupOptions): void;
 	showCommonRecordMenuPopup(isDesktopRecord?: boolean): void;
 	showCommonRecordStartModal(): void;
 	showCommonRecordStartNotify(userId: number, state?: string): void;
 	showCopilotErrorNotify(errorType: string): void;
-	showCopilotNotify(callId?: number, errorCode?: string, notifyText?: string | null): void;
+	showCopilotNotify(callId?: string | number, errorCode?: string, notifyText?: string | null): void;
 	showCopilotResultNotify(): void;
 	closeCopilotNotify(): void;
 	updateCopilotState(isActive: boolean): void;
@@ -170,6 +190,14 @@ interface CallView {
 }
 
 type CallWindowNameTypeValue = typeof BX.Call.Lib.ViewContract.CallWindowNameType[keyof typeof BX.Call.Lib.ViewContract.CallWindowNameType];
+
+/**
+ * `force` applies the output device again even when its id is the current one: a device that came
+ * back after a disconnect keeps its id, while the audio elements have already lost it.
+ */
+type SetSpeakerIdOptions = {
+	force?: boolean;
+};
 
 type CloudRecordInfoPopupOptions = {
 	onDone?: (() => void) | null;
@@ -187,8 +215,6 @@ type CloudRecordInfoPopupOptions = {
 type CloudRecordInfoPopupSource = 'user' | 'promo';
 
 declare namespace BX.Call.Lib.ViewContract {
-	const CallViewName = "CallView";
-
 	const CallWindowNameType: Readonly<{
 		Private: "private";
 		Group: "group";

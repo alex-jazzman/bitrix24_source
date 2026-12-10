@@ -17,9 +17,11 @@ use Bitrix\Note\Internal\Service\Analytics\AnalyticsService;
 use Bitrix\Note\Internal\Service\DocumentFileService;
 use Bitrix\Note\Internal\Service\License\LicenseService;
 use Bitrix\Note\Internal\Service\NoteFileUrlService;
+use Bitrix\UI\FileUploader\CanUploadResult;
 use Bitrix\UI\FileUploader\CommitOptions;
 use Bitrix\UI\FileUploader\Configuration;
 use Bitrix\UI\FileUploader\FileOwnershipCollection;
+use Bitrix\UI\FileUploader\UploadRequest;
 use Bitrix\UI\FileUploader\UploaderError;
 use Bitrix\UI\FileUploader\UploadResult;
 use Bitrix\UI\FileUploader\UploaderController;
@@ -74,7 +76,7 @@ class EditorUploaderController extends UploaderController
 		]);
 	}
 
-	public function canUpload()
+	public function canUpload(?UploadRequest $uploadRequest = null): CanUploadResult|bool
 	{
 		$snapshot = $this->resolveAccessSnapshot();
 
@@ -217,6 +219,7 @@ class EditorUploaderController extends UploaderController
 			return null;
 		}
 
+		// No allowance on purpose: an upload is a write, and an archived base does not accept one.
 		$this->accessSnapshot = DocumentAccessService::getCurrentUserSnapshot(
 			(int)$context['documentId'],
 			(int)$context['collectionId'],

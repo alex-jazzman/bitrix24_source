@@ -1,4 +1,5 @@
 import type { MemberRoleType, ProviderCodeType, ReminderType } from 'sign.type';
+import { type CssStyleKey } from './css-style-key';
 
 export type Provider = {
 	code: ProviderCodeType,
@@ -15,8 +16,22 @@ export type Provider = {
 
 export type SourceType = 'manual' | 'hcmlink';
 
+export type ValidatePlaceholdersReasons = {
+	broken?: string[],
+	scenario_forbidden?: string[],
+	region_unavailable?: string[],
+	type_unsupported?: string[],
+};
+
+export type ValidatePlaceholdersResult = {
+	hasUnsupported: boolean,
+	reasons: ValidatePlaceholdersReasons,
+};
+
 export type LoadedDocumentData = {
 	blankId: number;
+	hasPlaceholders: boolean;
+	sourceFileIsDocx: boolean | null;
 	entityId: number;
 	entityType: string;
 	entityTypeId: number;
@@ -38,6 +53,11 @@ export type LoadedDocumentData = {
 	externalIdSourceType: SourceType;
 	templateId: number | null;
 	hcmLinkCompanyId: number | null;
+	processingMethod?: string;
+	responsibleEntityType?: string | null;
+	responsibleEntityId?: number | null;
+	taskEnabled?: boolean;
+	taskDeadlineDays?: number | null;
 };
 
 export type Communication = {
@@ -63,7 +83,7 @@ type BlockSettings = {
 		height: string;
 		heightPx: number;
 	},
-	style: { [$Keys<CSSStyleDeclaration>]: string; }
+	style: { [property: CssStyleKey]: string; }
 };
 export type LoadedBlock = {
 	code: string;
@@ -79,7 +99,7 @@ export type SetupMember = {
 	entityType: string;
 	entityId: number;
 	party: number;
-	role?: Role;
+	role?: MemberRoleType;
 	signingMethod?: ?string;
 };
 
@@ -145,6 +165,11 @@ export type HcmLinkNotMappedUsersData = {
 	integrationId: number,
 	userIds: Array<number>,
 	allUserIds: Array<number>,
+	// The two below come from the single send only and feed the window of the preparation of the
+	// document: who of the excluded members already has his legal data filled, and in whose name the
+	// composition of the members is rewritten when the window asks to remove somebody.
+	representativeId?: number,
+	filledLegalDataUserIds?: Array<number>,
 };
 
 export type Restrictions = {
@@ -156,7 +181,7 @@ export type Restrictions = {
 };
 
 /**
- * Per-file outcome of the batch document creation.
+ * Per-file outcome; grouped images share document identifiers in automatic mode.
  */
 export type AddGroupDocumentsItem = {
 	fileId: string,
@@ -177,6 +202,14 @@ export type AddGroupDocumentsResponse = {
 export type ModifyInviteMessageRequest = {
 	uid: string;
 	message: string | null;
+};
+
+export type ProcessingSettingsRequest = {
+	processingMethod: string;
+	responsibleEntityType?: string | null;
+	responsibleEntityId?: number | null;
+	taskEnabled?: boolean;
+	taskDeadlineDays?: number | null;
 };
 
 export type ModifyDocumentsInviteMessageRequest = {

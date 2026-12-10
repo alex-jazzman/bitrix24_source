@@ -1,4 +1,8 @@
 <?php
+
+$MESS['VIBECODECONNECTOR_CATALOG_ERROR_INVALID_CURSOR'] = 'Could not load the next catalog page. Refresh the page and try again.';
+$MESS['VIBECODECONNECTOR_CATALOG_ERROR_INVALID_SELECTION'] = 'Could not open this catalog section. Refresh the page and try again.';
+$MESS['VIBECODECONNECTOR_CATALOG_ERROR_UNAVAILABLE'] = 'Catalog is currently unavailable.';
 $MESS["VIBECODECONNECTOR_CATALOG_UPDATE_ERROR_COMMON"] = "Could not save the changes. Try again later.";
 $MESS["VIBECODECONNECTOR_CATALOG_UPDATE_ERROR_DESCRIPTION_CONTROL"] = "App description contains invalid characters.";
 $MESS["VIBECODECONNECTOR_CATALOG_UPDATE_ERROR_DESCRIPTION_ENCODING"] = "App description contains invalid characters.";
@@ -15,7 +19,7 @@ $MESS["VIBECODECONNECTOR_CATALOG_UPDATE_ERROR_SYNC"] = "Could not save the chang
 $MESS["VIBECODECONNECTOR_CATALOG_UPDATE_ERROR_TITLE_CONTROL"] = "App name contains invalid characters.";
 $MESS["VIBECODECONNECTOR_CATALOG_UPDATE_ERROR_TITLE_ENCODING"] = "App name contains invalid characters.";
 $MESS["VIBECODECONNECTOR_CATALOG_UPDATE_ERROR_TITLE_MAX_PLURAL_0"] = "App name must not be longer than #MAX# character.";
-$MESS["VIBECODECONNECTOR_CATALOG_UPDATE_ERROR_TITLE_MAX_PLURAL_1"] = "App name must not be longer than #MAX#characters.";
+$MESS["VIBECODECONNECTOR_CATALOG_UPDATE_ERROR_TITLE_MAX_PLURAL_1"] = "App name must not be longer than #MAX# characters.";
 $MESS["VIBECODECONNECTOR_CATALOG_UPDATE_ERROR_TITLE_MAX_PLURAL_2"] = "App name must not be longer than #MAX# characters.";
 $MESS["VIBECODECONNECTOR_CATALOG_UPDATE_ERROR_TITLE_MIN_PLURAL_0"] = "App name has to include at least #MIN# character.";
 $MESS["VIBECODECONNECTOR_CATALOG_UPDATE_ERROR_TITLE_MIN_PLURAL_1"] = "App name has to include at least #MIN# characters.";

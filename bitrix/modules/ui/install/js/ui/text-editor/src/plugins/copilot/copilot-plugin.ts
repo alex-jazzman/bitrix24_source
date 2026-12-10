@@ -4,10 +4,10 @@ import { LiveAnnouncer } from 'ui.a11y';
 import { Outline } from 'ui.icon-set.api.core';
 import {
 	$getSelection,
+	$setSelection,
 	$isRangeSelection,
 	$isRootNode,
 	$isTextNode,
-	$insertNodes,
 	createCommand,
 	$getRoot,
 	$isParagraphNode,
@@ -21,7 +21,11 @@ import {
 	type ElementNode,
 	type RangeSelection,
 } from 'ui.lexical.core';
+import { $insertGeneratedNodes } from 'ui.lexical.clipboard';
 import { $generateNodesFromDOM } from 'ui.lexical.html';
+import { $isHeadingNode } from 'ui.lexical.rich-text';
+import { $findMatchingParent } from 'ui.lexical.utils';
+import type { MarkdownPasteConversionProvider } from 'ui.markdown.to-bbcode';
 
 import { type Copilot, type CopilotOptions } from 'ai.copilot';
 
@@ -36,6 +40,7 @@ import { Button } from '../../toolbar/button';
 import { type TextEditorOptions } from '../../types/text-editor-options';
 import { BasePlugin } from '../base-plugin';
 import { CustomParagraphNode } from '../paragraph/custom-paragraph-node';
+import { $prepareCopilotMarkdown, $insertCopilotMarkdown } from './copilot-markdown';
 
 import './copilot.css';
 
@@ -63,6 +68,8 @@ export class CopilotPlugin extends BasePlugin
 	#lastSelection: RememberedSelection = new RememberedSelection();
 	#onEditorScroll: EventListener = this.#handleEditorScroll.bind(this);
 	#triggerBySpace: boolean = false;
+	#markdownConverter: MarkdownPasteConversionProvider | null = null;
+	#markdownConverterPromise: Promise<void> | null = null;
 
 	constructor(editor: TextEditor)
 	{
@@ -265,6 +272,11 @@ export class CopilotPlugin extends BasePlugin
 			this.#setBusy(true);
 			this.#createCopilot()
 				.then(() => {
+					if (this.isDestroyed())
+					{
+						return;
+					}
+
 					this.#setBusy(false);
 					this.#show({ onShow });
 				})
@@ -279,7 +291,9 @@ export class CopilotPlugin extends BasePlugin
 
 					this.#setBusy(false);
 
-					const failureMessage: string | null = getAriaMessage('TEXT_EDITOR_COPILOT_ERROR');
+					const failureMessage: string | null = getAriaMessage('TEXT_EDITOR_COPILOT_ERROR_BITRIX_GPT', {
+						'#COPILOT_NAME#': this.getCopilotName(),
+					});
 					if (failureMessage !== null)
 					{
 						LiveAnnouncer.announce(failureMessage, 'assertive');
@@ -384,17 +398,22 @@ export class CopilotPlugin extends BasePlugin
 						...this.#copilotOptions,
 						autoHide: true,
 					});
+					const converterReady = this.#isHtmlResponseFormat()
+						? Promise.resolve()
+						: this.#loadMarkdownConverter();
 
 					this.#copilot!.subscribe(CopilotEvents.FINISH_INIT, () => {
-						if (this.isDestroyed())
-						{
-							reject(new Error('Copilot plugin was destroyed.'));
+						void converterReady.then(() => {
+							if (this.isDestroyed())
+							{
+								reject(new Error('Copilot plugin was destroyed.'));
 
-							return;
-						}
+								return;
+							}
 
-						this.#copilotStatus = CopilotStatus.LOADED;
-						resolve();
+							this.#copilotStatus = CopilotStatus.LOADED;
+							resolve();
+						});
 					});
 
 					this.#copilot!.subscribe(CopilotEvents.TEXT_SAVE, this.#handleCopilotSave.bind(this));
@@ -411,6 +430,44 @@ export class CopilotPlugin extends BasePlugin
 					reject();
 				});
 		});
+	}
+
+	#loadMarkdownConverter(): Promise<void>
+	{
+		if (!this.#markdownConverterPromise)
+		{
+			this.#markdownConverterPromise = (async () => {
+				try
+				{
+					const exports = await Runtime.loadExtension('ui.markdown.to-bbcode') as unknown as {
+						MarkdownPasteConversionProvider: typeof MarkdownPasteConversionProvider,
+					};
+					if (!this.isDestroyed() && Type.isFunction(exports?.MarkdownPasteConversionProvider))
+					{
+						this.#markdownConverter = new exports.MarkdownPasteConversionProvider();
+					}
+				}
+				catch
+				{
+					this.#markdownConverter = null;
+				}
+			})();
+		}
+
+		return this.#markdownConverterPromise;
+	}
+
+	#tryInsertMarkdown(result: string, selection: RangeSelection): boolean
+	{
+		const prepared = $prepareCopilotMarkdown(result, this.getEditor(), selection, this.#markdownConverter);
+		if (!prepared)
+		{
+			return false;
+		}
+
+		$insertCopilotMarkdown(this.getEditor(), selection, prepared);
+
+		return true;
 	}
 
 	#resetLoader(): void
@@ -485,10 +542,10 @@ export class CopilotPlugin extends BasePlugin
 				if (this.#isHtmlResponseFormat())
 				{
 					selection.removeText();
-					const nodes = this.#createNodesFromHtml(result);
-					$insertNodes(nodes);
+					// inserted the way a paste is, so the plugins that adjust pasted content apply to the answer
+					$insertGeneratedNodes(this.getLexicalEditor(), this.#createNodesFromHtml(result), selection);
 				}
-				else
+				else if (!this.#tryInsertMarkdown(result, selection))
 				{
 					selection.insertRawText(result);
 				}
@@ -514,40 +571,56 @@ export class CopilotPlugin extends BasePlugin
 					focusNode.selectEnd();
 				}
 
-				const parentNode = focusNode.getParent();
-				if ($isParagraphNode(parentNode))
-				{
-					if (this.#isHtmlResponseFormat())
-					{
-						const nodes = this.#createNodesFromHtml(result);
-						const wrapper = $createParagraphNode();
-						wrapper.append(...nodes);
-						parentNode.insertAfter(wrapper);
-					}
-					else
-					{
-						const paragraph = $createParagraphNode();
-						paragraph.append(...$createNodesFromText(result));
-						parentNode.insertAfter(paragraph);
-					}
-				}
-				else
+				// the answer goes below the paragraph or the heading of the caret; in a list item or a code
+				// block it goes on a new line inside them, as it always did -- below the whole list or code
+				// block it would land far from the caret
+				const block = $findMatchingParent(focusNode, (node: LexicalNode): boolean => {
+					return $isParagraphNode(node) || $isHeadingNode(node);
+				});
+				if (block === null)
 				{
 					selection.insertLineBreak();
 					if (this.#isHtmlResponseFormat())
 					{
-						const nodes = this.#createNodesFromHtml(result);
-						$insertNodes(nodes);
+						$insertGeneratedNodes(this.getLexicalEditor(), this.#createNodesFromHtml(result), selection);
 					}
 					else
 					{
-						selection.insertRawText(result);
+						const current = $getSelection();
+						if ($isRangeSelection(current) && !this.#tryInsertMarkdown(result, current))
+						{
+							current.insertRawText(result);
+						}
 					}
+				}
+				else
+				{
+					this.#insertBelow(block, result);
 				}
 			}
 
 			this.#hide();
 		});
+	}
+
+	#insertBelow(block: ElementNode | LexicalNode, result: string): void
+	{
+		const paragraph = $createParagraphNode();
+		block.insertAfter(paragraph);
+		if (this.#isHtmlResponseFormat())
+		{
+			// inserted the way a paste is: the blocks of the answer stay blocks of their own
+			$insertGeneratedNodes(this.getLexicalEditor(), this.#createNodesFromHtml(result), paragraph.select());
+		}
+		else
+		{
+			const selection = $getSelection()?.clone() ?? null;
+			if (!this.#tryInsertMarkdown(result, paragraph.select()))
+			{
+				$setSelection(selection);
+				paragraph.append(...$createNodesFromText(result));
+			}
+		}
 	}
 
 	#handleCopilotHide(): void

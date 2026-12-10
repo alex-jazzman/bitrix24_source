@@ -2,6 +2,7 @@
 	--im-list-container-recent__background-color_create-chat: rgba(var(--im-color-palette-blue-60-rgb), 0.12);
 	--im-list-container-recent__background-color_create-chat-hover: rgba(var(--im-color-palette-blue-60-rgb), 0.22);
 
+	flex-shrink: 0;
 	width: 44px;
 	height: 34px;
 	border-radius: 80px;
@@ -18,19 +19,15 @@
 }
 
 .bx-im-list-container-recent__create-chat_icon_status {
-	background-position: center;
-	background-repeat: no-repeat;
+	width: 24px;
+	height: 24px;
+	background-color: var(--im-color-accent-blue);
+	mask-image: url('./images/plus.svg');
+	mask-position: center;
+	mask-repeat: no-repeat;
 }
 
-.bx-im-list-container-recent__create-chat_icon_status.--default {
-	width: 22px;
-	height: 22px;
-	background-image: url(./images/create-chat.svg);
-}
-
-.bx-im-list-container-recent__create-chat_icon_status.--loading {
-	width: 34px;
-	height: 34px;
-	background-image: url('./images/spinner.svg');
-	animation: imRotate360 .8s linear infinite;
+.bx-im-list-container-recent__create-chat_icon-air {
+	--ui-icon-set__icon-size: 24px;
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
 }

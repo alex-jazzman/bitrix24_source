@@ -5,7 +5,7 @@ var NodeWorkflowActivity = function()
 
 	ob.Settings = function()
 	{
-		window.open(`/bizprocdesigner/editor/?ID=${window.BPTemplateId}`);
+		window.open(`/bizprocdesigner/editor/?from=legacy-editor&ID=${window.BPTemplateId}`);
 	};
 
 	ob.OnRemoveClick = () => {};

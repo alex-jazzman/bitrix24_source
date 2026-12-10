@@ -1,10 +1,11 @@
 import { apiClient } from 'tasks.v2.lib.api-client';
 import { Endpoint } from 'tasks.v2.const';
+import type { DeadlineUserOption } from 'tasks.v2.model.interface';
 import { type State, type StateFlags } from './types';
 
 export class StateService
 {
-	async set(state: State): Promise<any>
+	async set(state: State): Promise<DeadlineUserOption | true>
 	{
 		return apiClient.post(Endpoint.TaskStateSet, { state });
 	}

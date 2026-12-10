@@ -5,6 +5,8 @@ jn.define('im/messenger/controller/dialog/lib/message-sender/src/recent-message-
 	const { Type } = require('type');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { RecentDataConverter } = require('im/messenger/lib/converter/data/recent');
+	const { DialogHelper } = require('im/messenger/lib/helper');
+	const { Feature } = require('im/messenger/lib/feature');
 	const {
 		MessageStatus,
 		SubTitleIconType,
@@ -89,7 +91,25 @@ jn.define('im/messenger/controller/dialog/lib/message-sender/src/recent-message-
 				lastActivityDate: date,
 			});
 
-			if (isUploadingMessage)
+			if (this.#shouldPreserveCollabPreview())
+			{
+				const ownMessage = isUploadingMessage ? recentModel.ownMessage : recentItem.message;
+				const uploadingState = isUploadingMessage
+					? {
+						lastActivityDate: date,
+						message: recentItem.message,
+					}
+					: null
+				;
+
+				recentItem = {
+					...recentModel,
+					ownMessage,
+					uploadingState,
+					lastActivityDate: date,
+				};
+			}
+			else if (isUploadingMessage)
 			{
 				recentItem = {
 					...recentModel,
@@ -101,6 +121,25 @@ jn.define('im/messenger/controller/dialog/lib/message-sender/src/recent-message-
 			}
 
 			return this.store.dispatch('recentModel/set', [recentItem]);
+		}
+
+		#shouldPreserveCollabPreview()
+		{
+			const dialogHelper = DialogHelper.createByDialogId(this.dialogId);
+			if (
+				!Feature.isCollabPreviewSourceAvailable
+				|| !dialogHelper?.isCollab
+				|| dialogHelper.isNested
+				|| !dialogHelper.isMuted
+				|| !this.recentModel
+			)
+			{
+				return false;
+			}
+
+			const previewChatId = this.recentModel.message?.chatId;
+
+			return Type.isNumber(previewChatId) && previewChatId !== dialogHelper.chatId;
 		}
 	}
 

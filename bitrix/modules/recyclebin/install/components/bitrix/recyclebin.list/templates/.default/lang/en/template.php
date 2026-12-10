@@ -1,5 +1,5 @@
-<?
-$MESS["RECYCLEBIN_CONFIRM_REMOVE"] = "The selected items will be deleted permanently. Are you sure you want to proceed?";
+<?php
+$MESS["RECYCLEBIN_CONFIRM_REMOVE"] = "The selected items will be deleted and cannot be restored. Continue?";
 $MESS["RECYCLEBIN_CONFIRM_RESTORE"] = "Do you want to recover the selected items and move them back to the list?";
 $MESS["RECYCLEBIN_CONTEXT_MENU_TITLE_PREVIEW"] = "Preview";
 $MESS["RECYCLEBIN_CONTEXT_MENU_TITLE_REMOVE"] = "Delete";
@@ -12,4 +12,3 @@ $MESS["RECYCLEBIN_LICENSE_POPUP_TEXT"] = "Deleted items can be recovered from th
 $MESS["RECYCLEBIN_LICENSE_POPUP_TITLE"] = "Migrate to Extended Plan";
 $MESS["RECYCLEBIN_RESTORE_SUCCESS"] = "Item has been recovered successfully";
 $MESS["RECYCLEBIN_RESTORE_SUCCESS_MULTIPLE"] = "Items have been recovered successfully";
-?>

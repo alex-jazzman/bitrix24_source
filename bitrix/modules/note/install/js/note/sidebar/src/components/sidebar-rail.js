@@ -4,7 +4,7 @@ import 'ui.icon-set.outline';
 import { SidebarCreateButton } from './sidebar-create-button';
 
 // Collapsed state is a 66px rail of top-level entries instead of an empty strip. Every entry
-// expands the panel; sections that own a global expansion action are opened along the way,
+// but the desktop search expands the panel; sections that own a global expansion action are opened along the way,
 // the archive and the recycle bin navigate as usual.
 export const SidebarRail = {
 	name: 'SidebarRail',
@@ -17,17 +17,43 @@ export const SidebarRail = {
 		actions: { type: Object, required: true },
 		messages: { type: Object, required: true },
 	},
-	emits: ['expand'],
+	emits: ['expand', 'open-search'],
+	// The rail is the expanded panel with the labels taken off, so it is composed from the same
+	// circuit flag: what a visitor of a public link does not have there, he gets no entry to here.
+	inject: {
+		isPublicMode: { default: false },
+	},
 	computed: {
-		isSharedTreeEnabled(): boolean
+		// Mirrors SidebarRoot.personalSectionsVisible and the gate of its pinned rows.
+		personalSectionsVisible(): boolean
 		{
-			return Boolean(this.state?.sharedTreeEnabled);
+			return !this.isPublicMode;
 		},
-		// The entry follows the section it opens: with nothing starred the expanded panel has no
-		// favorites block, so the rail has nothing to lead to either.
-		hasFavorites(): boolean
+		// Mirrors SidebarRoot.sharedSectionVisible: no section, no entry for it.
+		showShared(): boolean
 		{
-			return this.state.favorites.items.length > 0;
+			return this.personalSectionsVisible && this.state?.sharedTreeEnabled === true;
+		},
+		// The same two gates SidebarSearchRow applies to the row this group stands for.
+		showSearch(): boolean
+		{
+			return !this.isPublicMode;
+		},
+		showCreateButton(): boolean
+		{
+			if (this.isPublicMode)
+			{
+				return false;
+			}
+
+			return Boolean(
+				this.state?.permissions?.canEditCollections
+				|| this.state?.permissions?.hasManageableCollection,
+			);
+		},
+		showTopGroup(): boolean
+		{
+			return this.showSearch || this.showCreateButton;
 		},
 	},
 	methods: {
@@ -37,6 +63,14 @@ export const SidebarRail = {
 		},
 		onSearch(): void
 		{
+			// The search window opens over the page: the collapsed panel stays as it is.
+			if (!this.state?.isMobile)
+			{
+				this.$emit('open-search');
+
+				return;
+			}
+
 			this.$emit('expand', { focusSearch: true });
 		},
 		onFavorites(): void
@@ -50,17 +84,10 @@ export const SidebarRail = {
 		onShared(): void
 		{
 			this.expand();
-			if (this.isSharedTreeEnabled)
+			if (!this.state.sharedSectionExpanded)
 			{
-				if (!this.state.sharedSectionExpanded)
-				{
-					void this.actions.toggleSharedSection();
-				}
-
-				return;
+				void this.actions.toggleSharedSection();
 			}
-
-			this.actions.navigateToShared();
 		},
 		onCollections(): void
 		{
@@ -81,21 +108,26 @@ export const SidebarRail = {
 	},
 	template: `
 		<div class="sidebar-rail">
-			<div class="sidebar-rail__group">
-				<button
-					type="button"
-					class="sidebar-rail__btn"
-					:title="messages.search"
-					:aria-label="messages.search"
-					@click="onSearch"
-				>
-					<BIcon name="o-search" :size="22" />
-				</button>
-				<SidebarCreateButton :state="state" :actions="actions" variant="rail" />
-			</div>
-			<div class="sidebar-rail__divider" aria-hidden="true"></div>
+			<template v-if="showTopGroup">
+				<div class="sidebar-rail__group">
+					<button
+						v-if="showSearch"
+						type="button"
+						class="sidebar-rail__btn"
+						:title="messages.search"
+						:aria-label="messages.search"
+						:aria-haspopup="state.isMobile ? null : 'dialog'"
+						@click="onSearch"
+					>
+						<BIcon name="o-search" :size="22" />
+					</button>
+					<SidebarCreateButton :state="state" :actions="actions" variant="rail" />
+				</div>
+				<div class="sidebar-rail__divider" aria-hidden="true"></div>
+			</template>
 			<div class="sidebar-rail__group sidebar-rail__group--sections">
-				<template v-if="hasFavorites">
+				<!-- Shown even with no favorites, like the sections they open; hidden in public mode. -->
+				<template v-if="personalSectionsVisible">
 					<button
 						type="button"
 						class="sidebar-rail__btn"
@@ -106,17 +138,19 @@ export const SidebarRail = {
 						<BIcon name="o-favorite" :size="22" />
 					</button>
 					<div class="sidebar-rail__divider" aria-hidden="true"></div>
+					<template v-if="showShared">
+						<button
+							type="button"
+							class="sidebar-rail__btn"
+							:title="messages.sharedWithMe"
+							:aria-label="messages.sharedWithMe"
+							@click="onShared"
+						>
+							<BIcon name="o-forward" :size="22" />
+						</button>
+						<div class="sidebar-rail__divider" aria-hidden="true"></div>
+					</template>
 				</template>
-				<button
-					type="button"
-					class="sidebar-rail__btn"
-					:title="messages.sharedWithMe"
-					:aria-label="messages.sharedWithMe"
-					@click="onShared"
-				>
-					<BIcon name="o-forward" :size="22" />
-				</button>
-				<div class="sidebar-rail__divider" aria-hidden="true"></div>
 				<button
 					type="button"
 					class="sidebar-rail__btn"
@@ -129,7 +163,7 @@ export const SidebarRail = {
 			</div>
 			<!-- The archive stands with the recycle bin at the foot of the rail, the pair the expanded
 				 panel keeps right above its footer. -->
-			<div class="sidebar-rail__pinned">
+			<div v-if="personalSectionsVisible" class="sidebar-rail__pinned">
 				<button
 					type="button"
 					class="sidebar-rail__btn"

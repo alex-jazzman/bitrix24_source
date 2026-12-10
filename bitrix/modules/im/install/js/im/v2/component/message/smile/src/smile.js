@@ -1,5 +1,6 @@
 import { BaseMessage } from 'im.v2.component.message.base';
 import {
+	CompactCommentsPanel,
 	MessageStatus,
 	ReactionList,
 	Reply,
@@ -15,6 +16,7 @@ export const SmileMessage = {
 	name: 'SmileMessage',
 	components: {
 		BaseMessage,
+		CompactCommentsPanel,
 		MessageStatus,
 		ReactionList,
 		Reply,
@@ -71,6 +73,7 @@ export const SmileMessage = {
 						<MessageStatus :item="message" :isOverlay="true" />
 					</div>
 				</div>
+				<CompactCommentsPanel :item="message" :dialogId="dialogId" />
 			</div>
 			<template #after-message>
 				<div class="bx-im-message-smile__reactions-container">

@@ -16,10 +16,12 @@ jn.define('im/messenger/db/repository', (require, exports, module) => {
 	const { QueueRepository } = require('im/messenger/db/repository/queue');
 	const { SmileRepository } = require('im/messenger/db/repository/smile');
 	const { PinMessageRepository } = require('im/messenger/db/repository/pin-message');
+	const { PersonalPinMessageRepository } = require('im/messenger/db/repository/personal-pin-message');
 	const { CopilotRepository } = require('im/messenger/db/repository/copilot');
 	const { SidebarFileRepository } = require('im/messenger/db/repository/sidebar/file');
 	const { DraftRepository } = require('im/messenger/db/repository/src/draft');
 	const { FolderRepository } = require('im/messenger/db/repository/folder');
+	const { FolderPinRepository } = require('im/messenger/db/repository/folder-pin');
 	const { ChatCommandRepository } = require('im/messenger/db/repository/chat-command');
 	const { VoteRepository } = require('im/messenger/db/repository/vote');
 	const { ReadMessageQueueRepository } = require('im/messenger/db/repository/read-message-queue');
@@ -41,10 +43,12 @@ jn.define('im/messenger/db/repository', (require, exports, module) => {
 		QueueRepository,
 		SmileRepository,
 		PinMessageRepository,
+		PersonalPinMessageRepository,
 		CopilotRepository,
 		SidebarFileRepository,
 		DraftRepository,
 		FolderRepository,
+		FolderPinRepository,
 		ChatCommandRepository,
 		VoteRepository,
 		ReadMessageQueueRepository,

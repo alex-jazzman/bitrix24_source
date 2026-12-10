@@ -58,6 +58,15 @@ declare namespace BX.Bizprocdesigner {
 		 */
 		decorateByRole(_role: string, controlNode: HTMLElement, property: BX.Bizproc.Fields.Property, context: BX.Bizproc.Fields.SelectionContext): HTMLElement;
 		/**
+		 * Opens the value constructor over an anchor the field drew itself, writing into no node of that
+		 * field: the value the window opens on is handed in, and the value applied travels back through
+		 * `options.onApply` alone (see `SelectionProvider.openSelection`).
+		 *
+		 * The window is the same one the decoration opens, and it lives by the same rules - one to an
+		 * adapter, down with the anchor it stands over.
+		 */
+		openSelection(anchor: HTMLElement, property: BX.Bizproc.Fields.Property, context: BX.Bizproc.Fields.SelectionContext, options: BX.Bizproc.Fields.OpenSelectionOptions): void;
+		/**
 		 * Takes the adapter down: the window is a Vue application of its own in `document.body`, and a
 		 * host destroyed with one open would leave it standing over whatever comes next. Idempotent, and
 		 * the adapter decorates again afterwards as it did before.

@@ -90,3 +90,15 @@
 	font: 15px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
 }
+
+.catalog-store-chart-summary {
+	position: absolute;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	width: 1px;
+	height: 1px;
+	white-space: nowrap;
+}

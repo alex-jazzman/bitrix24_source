@@ -1,6 +1,6 @@
 import {Dom, Tag, Cache} from 'main.core';
 import {Loc} from 'landing.loc';
-import {BasePanel} from 'landing.ui.panel.base';
+import {BasePanel, EscapeCoordinator} from 'landing.ui.panel.base';
 
 import './css/style.css';
 
@@ -99,6 +99,7 @@ export class Alert extends BasePanel
 		// add a mutation of its own to the region and hand focus back to the page while it stays up.
 		if (!this.isShown())
 		{
+			EscapeCoordinator.getInstance().register(this);
 			void super.show(this);
 		}
 
@@ -107,9 +108,27 @@ export class Alert extends BasePanel
 
 	hide(): Promise<any>
 	{
+		// `Utils.Hide` leaves the snackbar on screen until its enter animation ends, and it keeps the layer then.
+		if (this.isShown() && BX.Landing.Utils.isShown(this.layout))
+		{
+			EscapeCoordinator.peekInstance()?.unregister(this);
+		}
+
 		this.leaving = super.hide();
 
 		return this.leaving;
+	}
+
+	// Above the panels whatever the order of showing: closing a snackbar loses nothing, closing a panel does.
+	getEscapeLayerPriority(): number
+	{
+		return 1;
+	}
+
+	// Until the enter animation ends `Utils.Hide` does nothing, so the press goes to the layers below.
+	getEscapeLayerState(): 'active' | 'entering' | 'inactive'
+	{
+		return this.closeByEsc !== false && BX.Landing.Utils.isShown(this.layout) ? 'active' : 'inactive';
 	}
 
 	// The leave class lands on the layout when the animation starts, the mark of the enter animation

@@ -54,7 +54,13 @@ function requestButtonHandler(): void
 
 function linkButtonHandler(params: ButtonClickParams)
 {
-	const { url } = params.button as { url: string };
+	openUrl((params.button as { url: string }).url);
+}
+
+// The one way an address from a block is opened, shared with the block footer: an internal address
+// lands in the side panel and an external one follows the chat's link policy, both through the
+// bindings of a real link. No address policy of our own (AC-012).
+export const openUrl = (url: string): void => {
 	const isUrl = Utils.text.checkUrl(url);
 	if (!isUrl)
 	{
@@ -70,4 +76,4 @@ function linkButtonHandler(params: ButtonClickParams)
 	Dom.append(a, document.body);
 	a!.click();
 	Dom.remove(a);
-}
+};

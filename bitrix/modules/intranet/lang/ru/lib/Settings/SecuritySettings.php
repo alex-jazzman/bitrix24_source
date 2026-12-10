@@ -36,3 +36,4 @@ $MESS['INTRANET_SETTINGS_FIELD_LABEL_REST_PERSONAL_APP_CREATE'] = 'Кому ра
 $MESS['INTRANET_SETTINGS_SECTION_TITLE_VIBECODE_PERMISSION_SOURCE'] = 'Вайбкод-коннектор';
 $MESS['INTRANET_SETTINGS_FIELD_LABEL_VIBECODE_PERMISSION_SOURCE'] = 'Источник прав — Вайбкод-сервер';
 $MESS['INTRANET_SETTINGS_FIELD_HINT_VIBECODE_PERMISSION_SOURCE'] = 'Включено — права на создание ключей и приложений берутся у Вайбкод-сервера в обход ограничения на REST-вебхуки на этом Битрикс24. Предварительно настройте права на Вайбкод-сервере.';
+$MESS['INTRANET_SETTINGS_FIELD_LABEL_MESSENGER_CONFIRMATION'] = 'Разрешить подтверждение входа через чат в Битрикс24';

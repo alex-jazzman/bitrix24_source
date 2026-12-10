@@ -1,0 +1,21 @@
+/* The page takes the whole viewport: the header strip on top, the document under it. */
+.disk-md-viewer-page {
+	display: flex;
+	flex-direction: column;
+	min-height: 100vh;
+	min-height: 100dvh;
+}
+
+/* Raised, so the shadow of the header falls over the document and the editor instead of under them. */
+.disk-md-viewer-page > .disk-document-header-container {
+	position: relative;
+	z-index: 2;
+	flex: none;
+}
+
+.disk-md-viewer-page__content {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}

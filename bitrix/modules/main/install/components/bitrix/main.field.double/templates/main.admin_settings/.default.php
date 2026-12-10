@@ -31,7 +31,7 @@ $name = $arResult['additionalParameters']['NAME'];
 			name="<?= $name ?>[DEFAULT_VALUE]"
 			size="20"
 			maxlength="225"
-			value="<?= $arResult['value'] ?>"
+			value="<?= htmlspecialcharsbx((string)$arResult['value']) ?>"
 		>
 	</td>
 </tr>

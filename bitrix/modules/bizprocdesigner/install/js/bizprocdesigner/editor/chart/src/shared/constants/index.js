@@ -5,15 +5,38 @@ export const BLOCK_TYPES: { [string]: string } = Object.freeze({
 	SIMPLE: 'simple',
 	TRIGGER: 'trigger',
 	COMPLEX: 'complex',
+	TEMPLATE_BLOCK: 'templateBlock',
 	TOOL: 'tool',
 	FRAME: 'frame',
 	SERVICES: 'services',
 	OPERATORS: 'operators',
+	POOL: 'pool',
+	COMMENT: 'comment',
 });
 
 export const BLOCK_TYPES_WITHOUT_SETTINGS = [
 	BLOCK_TYPES.FRAME,
+	BLOCK_TYPES.POOL,
+	BLOCK_TYPES.COMMENT,
 ];
+
+/**
+ * The block types that are background containers of the canvas: they lie under the nodes they cover
+ * instead of pushing them away. The canvas map takes the list as is and draws these types first,
+ * with the fill of a frame.
+ */
+export const BACKDROP_BLOCK_TYPES: $ReadOnlyArray<BlockType> = Object.freeze([BLOCK_TYPES.FRAME, BLOCK_TYPES.POOL]);
+
+/**
+ * Whether a block of this type is a background container of the canvas. Asked wherever a container
+ * has to be told apart from an ordinary block outside the diagram itself - dropping one from the
+ * catalog, copying one into the clipboard, where the flag must be written while the original is still
+ * on the canvas, and the automatic layout, which makes a rigid group of each container.
+ */
+export function isBackdropBlockType(type: ?BlockType): boolean
+{
+	return BACKDROP_BLOCK_TYPES.includes(type);
+}
 
 export const DATA_VIEWS_ALLOWED_BLOCK_TYPES: Array<BlockType> = Object.freeze([
 	BLOCK_TYPES.COMPLEX,
@@ -83,7 +106,7 @@ export function isTemplateSourceAvailableForBlockType(
 	return TEMPLATE_SOURCES_BEFORE_WORKFLOW_START.has(sourceKey);
 }
 
-export const PORT_TYPES: Record<string, PortTypes> = Object.freeze({
+export const PORT_TYPES: { [string]: PortTypes } = Object.freeze({
 	input: 'input',
 	output: 'output',
 	aux: 'aux',
@@ -96,6 +119,34 @@ export const PORT_TYPES: Record<string, PortTypes> = Object.freeze({
 // ports (the transport keys that container by PORTLESS_RULES_KEY). Deliberately outside PORT_TYPES:
 // consumers branching on a port type must not take the container for a port of the node.
 export const PORTLESS_RULE_TYPE = 'portless';
+
+// Properties that belong to the unified panel and not to the settings form of the node it serves: the
+// panel keeps its own bookkeeping among the properties of that very activity and re-writes it after every
+// save (ConvertRuleCommand::execute), so a node saved through the panel carries all of them. None is a
+// state of the form: the form neither shows them nor may be built against them as the context of its
+// property map, and a state holding nothing but these is a state with nothing to inherit.
+// The list mirrors the whole server-side set (UnifiedPanelDescriptorProvider::getServicePropertyNames()),
+// which a client cannot ask for here, the NotFilled mark included: it is the verdict of the panel over its
+// own cards, written by the very save that left one unfinished (Complex::markActivityFilled), so a node
+// whose cards were never finished carries the mark and nothing of the form - and a form seeded from it
+// would be taken for a saved one, losing the defaults of its property map.
+export const NODE_SERVICE_PROPERTIES: $ReadOnlyArray<string> = Object.freeze([
+	'Rules',
+	'NodeCondition',
+	'FilterSettings',
+	'FilterReturnPropertiesMap',
+	'RelationReturnPropertiesMap',
+	'Links',
+	'InputNames',
+	'OutputNames',
+	'Relations',
+	'NotFilled',
+]);
+
+// Properties the server rebuilds on save from the rest of the node (an activity with ADDITIONAL_RESULT),
+// whatever a person entered. Only `Return` is such; the other ADDITIONAL_RESULT properties are either
+// service ones (NODE_SERVICE_PROPERTIES above) or chosen by a person and are not listed here.
+export const DERIVED_PROPERTIES: $ReadOnlyArray<string> = Object.freeze(['Return']);
 
 export const ACTIVATION_STATUS = Object.freeze({
 	ACTIVE: 'Y',
@@ -134,6 +185,14 @@ export const MAX_AUX_COUNT = 5;
 export const BX_FLAG_YES = 'Y';
 export const BX_FLAG_NO = 'N';
 
+/**
+ * Injection key of a boolean the canvas of the editor provides as `true`. A node on the canvas is a named
+ * group whose name already says its kind, title and publish state, so the texts of its card that only
+ * repeat them - the title, the top panel title, the publish labels - leave the accessibility tree.
+ * Outside the canvas (the settings panel, the catalog) nothing provides the key, and the texts are read.
+ */
+export const NODE_CARD_DUPLICATE_TEXT_HIDDEN = Symbol('nodeCardDuplicateTextHidden');
+
 export const TITLE_FIELD_NAME = 'title';
 
 export const TEMPLATE_DATA_TEMPLATE_SOURCE_TYPE = Object.freeze({
@@ -143,7 +202,7 @@ export const TEMPLATE_DATA_TEMPLATE_SOURCE_TYPE = Object.freeze({
 
 export const TEMPLATE_DEFAULT_DATA_TYPE = 'string';
 
-export const COMPUTE_VALUE_PREFIXES: Record<string, string> = Object.freeze({
+export const COMPUTE_VALUE_PREFIXES: { [string]: string } = Object.freeze({
 	CONSTANT: 'Constant',
 	VARIABLE: 'Variable',
 });
@@ -166,3 +225,69 @@ export const FRAGMENT_LIBRARY_EVENTS = Object.freeze({
 	// widget above it, so the two entry points meet at this event instead.
 	SAVE: 'BizprocDesigner.FragmentLibrary.Save',
 });
+
+/**
+ * The mark a row led to by a reference of the broken-links warning carries while the eye finds it.
+ * Both panels wear the same one: the rule of the accent is written once, next to the warning itself
+ * (`shared/ui/broken-links-notice/style.css`), and the row of a field is the same row on both sides.
+ */
+export const BROKEN_LINK_HIGHLIGHT_CLASS = '--broken-link-target';
+
+/**
+ * Same length as the `2.5s` of the `--broken-link-target` accent in the stylesheet: the class is taken
+ * off exactly when its animation ends. Changing one side alone leaves the accent either cut short or
+ * stuck on the row, so both records name each other.
+ */
+export const BROKEN_LINK_HIGHLIGHT_DURATION = 2500;
+
+/**
+ * How long the panel waits for the form of a construction to report itself before it settles for the
+ * card of that construction. The wait ends at one of three answers the panel already has - the form
+ * registered, the form left the screen, the loading failed - and this deadline is only for the fourth
+ * case, where none of them ever comes.
+ *
+ * Measured 2026-09-17 on the two forms the approach can reach, seven cold presses each, from the press
+ * to the row of the field being marked (`chart.bundle` on a local stand, one worker):
+ *  - `Task2Activity` inside `TasksComplexActivity`, 43 controls, the heaviest dialog that comes as
+ *    ready HTML - 1797 / 2100 / 3059 ms (min / median / max);
+ *  - the relation form of `CrmGetConversionDataActivity`, the branch the server describes by controls -
+ *    2283 / 2706 / 2765 ms.
+ * Three times the worst of those, rounded: a stand three times slower than the measured one still ends
+ * at the field. The previous 3000 ms sat inside that very spread, so the first press on a construction
+ * ended at the card as often as not.
+ *
+ * Not longer than that, and the reason is what the deadline costs. A press is answered for the eye at
+ * once - the card is scrolled to, focused and ringed before any waiting starts - so what the deadline
+ * holds back is the spoken outcome alone. On a machine loaded to saturation the same presses took up
+ * to 13,2 s, and covering that band would turn a form that never answers into thirteen seconds of
+ * silence for whoever listens rather than looks. Such a load belongs to a test run of several browsers
+ * at once and not to a portal, so it is deliberately left outside.
+ *
+ * Longer than the accent above either way, so an outcome never lands while a mark already set is still
+ * burning.
+ *
+ * The deadline is a regular path and not only the case of a form that never answered: a render that
+ * was cancelled, a property dialog that answered with nothing, a form that never reached its own
+ * point of readiness - all of them end here.
+ */
+export const BROKEN_LINK_FORM_WAIT_TIMEOUT = 10000;
+
+/**
+ * How long the row of a field an approach ended at may take its focus back from the form it stands
+ * in. A form that arrives after the press is still mounting when it registers itself
+ * (`setRenderedForm`), and the approach puts the focus on the row in the middle of that mounting -
+ * so the tail of the mounting overrides it. The legacy dialog does exactly that on a timer of its
+ * own: `setTimeout(() => table.querySelector('#bpastitle')?.focus(), 100)` in
+ * `bizprocdesigner/admin/bizproc_activity_settings.php`, the title control of the action.
+ *
+ * Measured 2026-09-17 on the cold path of `Task2Activity`: the row took the focus at 7530 ms and
+ * `textarea#bpastitle` took it away at 7586 - 56 ms later, the remainder of that 100 ms timer.
+ * Three times the timer of the dialog and five times the measured theft, which leaves room for a
+ * slower stand while staying far short of the accent above: the window is closed long before the
+ * mark itself comes off the row.
+ *
+ * A window and not a guard standing all the time: what is worth taking back is the focus of the
+ * very mounting the approach was waiting for, and nothing later. Whoever moves the focus themselves
+ * keeps it, whenever they do it.
+ */
+export const BROKEN_LINK_FOCUS_RECAPTURE_WINDOW = 300;

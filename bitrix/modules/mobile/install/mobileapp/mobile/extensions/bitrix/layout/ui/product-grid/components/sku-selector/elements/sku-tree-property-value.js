@@ -4,6 +4,7 @@
 jn.define('layout/ui/product-grid/components/sku-selector/elements/sku-tree-property-value', (require, exports, module) => {
 	const skip = () => {};
 	const AppTheme = require('apptheme');
+	const { Typography } = require('tokens');
 
 	function SkuTreePropertyValue(props)
 	{
@@ -32,7 +33,7 @@ jn.define('layout/ui/product-grid/components/sku-selector/elements/sku-tree-prop
 					text: props.name,
 					style: {
 						color: AppTheme.colors.base3,
-						fontSize: 15,
+						...Typography.text3.getValue(),
 					},
 				}),
 			),

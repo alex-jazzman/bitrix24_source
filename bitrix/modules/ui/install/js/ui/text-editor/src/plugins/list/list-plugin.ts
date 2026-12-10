@@ -9,6 +9,7 @@ import {
 	$getSelection,
 	$isRangeSelection,
 	$isElementNode,
+	$isLineBreakNode,
 	type RangeSelection,
 	type ElementNode,
 	type LexicalNode,
@@ -81,6 +82,9 @@ export class ListPlugin extends BasePlugin
 				conversion: (node: BBCodeNode): BBCodeConversionOutput | null => {
 					return {
 						node: (node as BBCodeElementNode).getValue() === '1' ? $createListNode('number', 1) : $createListNode('bullet'),
+						after: (childLexicalNodes: LexicalNode[]): LexicalNode[] => {
+							return childLexicalNodes.flatMap((child: LexicalNode) => $moveSublistToItemOfItsOwn(child));
+						},
 					};
 				},
 				priority: 0,
@@ -109,6 +113,11 @@ export class ListPlugin extends BasePlugin
 
 				return {
 					node,
+					after: (): null => {
+						moveSublistsBackIntoItems(node);
+
+						return null;
+					},
 				};
 			},
 			listitem: (lexicalNode: LexicalNode): BBCodeExportOutput => {
@@ -285,5 +294,67 @@ export class ListPlugin extends BasePlugin
 		}
 
 		return new Set(nodesInSelection.map((n) => ($isElementNode(n) ? n : $findMatchingParent(n, predicate))));
+	}
+}
+
+/**
+ * BBCode keeps a sublist inside the item it belongs to, lexical keeps it in the next item, which
+ * holds nothing else and is drawn without a marker. Left inside, the sublist makes lexical take the
+ * item for such a holder, and the item loses its number.
+ */
+function $moveSublistToItemOfItsOwn(node: LexicalNode): LexicalNode[]
+{
+	if (!$isListItemNode(node))
+	{
+		return [node];
+	}
+
+	const children = node.getChildren();
+	const sublistIndex = children.findIndex((child: LexicalNode): boolean => $isListNode(child));
+	if (sublistIndex === -1)
+	{
+		return [node];
+	}
+
+	// the line break that BBCode puts between the text of an item and its sublist
+	const lead = children.slice(0, sublistIndex);
+	while (lead.length > 0 && $isLineBreakNode(lead[lead.length - 1]))
+	{
+		lead.pop()!.remove();
+	}
+
+	if (lead.length === 0)
+	{
+		return [node];
+	}
+
+	return [node, $createListItemNode().append(...children.slice(sublistIndex))];
+}
+
+/**
+ * lexical keeps a sublist in an item of its own after the item it belongs to, BBCode keeps it inside
+ * that item: an item that starts with a sublist goes back into the item above it, otherwise BBCode
+ * gets an empty item before the sublist.
+ */
+function moveSublistsBackIntoItems(listNode: BBCodeNode): void
+{
+	let previous: BBCodeNode | null = null;
+	for (const child of listNode.getChildren())
+	{
+		if (child.getName() !== '*')
+		{
+			continue;
+		}
+
+		if (previous !== null && child.getFirstChild()?.getName() === 'list')
+		{
+			// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods -- a BBCode node, not a DOM one
+			previous.appendChild(...child.getChildren());
+			child.remove();
+		}
+		else
+		{
+			previous = child as BBCodeNode;
+		}
 	}
 }

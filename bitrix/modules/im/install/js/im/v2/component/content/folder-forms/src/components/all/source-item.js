@@ -16,6 +16,12 @@ import './css/source-item.css';
 // read as "on off". The state the row is really in comes from `aria-checked` below.
 const SWITCHER_OPTIONS = { size: 'small', useAirDesign: true, showStateTitle: false };
 
+const LockedNotePhrase = {
+	showcase: 'IM_FOLDER_ALL_SETTINGS_SOURCE_LOCKED_NOTE',
+	folder_hidden: 'IM_FOLDER_ALL_SETTINGS_SOURCE_LOCKED_FOLDER_HIDDEN_NOTE',
+	default: 'IM_FOLDER_ALL_SETTINGS_SOURCE_LOCKED_DEFAULT_NOTE',
+};
+
 // @vue/component
 export const SourceItem = {
 	name: 'SourceItem',
@@ -50,7 +56,14 @@ export const SourceItem = {
 		// readable straight from the row.
 		lockedNote(): string
 		{
-			return this.item.togglable ? '' : this.loc('IM_FOLDER_ALL_SETTINGS_SOURCE_LOCKED_NOTE');
+			if (this.item.togglable)
+			{
+				return '';
+			}
+
+			const phraseCode = LockedNotePhrase[this.item.lockReason];
+
+			return this.loc(Type.isStringFilled(phraseCode) ? phraseCode : LockedNotePhrase.default);
 		},
 		containerClasses(): Object
 		{

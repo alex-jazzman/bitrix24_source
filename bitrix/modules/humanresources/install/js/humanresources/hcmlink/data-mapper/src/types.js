@@ -13,3 +13,7 @@ export const Status = Object.freeze({
 	salaryDone: 'salaryDone',
 	searchNotFound: 'searchNotFound',
 });
+
+// EVENT-01: the only way the document preparation window asks to remove a participant from the
+// document. The window publishes it, the banner of sign that opened the window handles it.
+export const MEMBER_REMOVE_REQUESTED_EVENT = 'BX.Humanresources.HcmLink.DataMapper:onMemberRemoveRequested';

@@ -675,7 +675,7 @@ jn.define('tasks/layout/flow/list', (require, exports, module) => {
 
 		getFlowStatusBlockEmptyStateImage()
 		{
-			return makeLibraryImagePath('zefir-flow-search.png', 'empty-states', 'tasks');
+			return makeLibraryImagePath('marshmallow-flow-search.png', 'empty-states', 'tasks');
 		}
 
 		getFlowUnsupportedFeatureImage()

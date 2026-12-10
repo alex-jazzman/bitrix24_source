@@ -5,11 +5,12 @@ import {
 	type PerformerTask,
 	type TaskPass,
 } from 'bizproc.task.performer';
+import { requestGroupSelection } from './group-list-request';
 import { notifyPass } from './notify-pass';
 
 // EVENT-02: the decision the form of a task publishes once the server has accepted it. The identifier
 // belongs to the form of a task, and the public surface of the mechanics does not carry it.
-const TASK_DECISION_EVENT = 'bp-performer-task-decision';
+export const TASK_DECISION_EVENT = 'bp-performer-task-decision';
 
 // The two messages the form of a task frames a decision with: one when it goes to the server, one when
 // the server refused it. Together with EVENT-02 they say how a decision ended, whatever became of the
@@ -19,6 +20,10 @@ const TASK_DECISION_FAILED_EVENT = 'error-do-bp-task-event';
 
 /** The task the address of the form of a task names - `/company/personal/bizproc/<taskId>/`. */
 const TASK_URL_PATTERN = /\/bizproc\/(\d+)\//;
+
+// The message the list of a group answers with. It belongs to the request of a selection and is passed
+// on from here for the sake of the list itself, which both answers with it and starts passes.
+export { GROUP_SELECTION_EVENT } from './group-list-request';
 
 const SIDE_PANEL_MESSAGE_EVENT = 'SidePanel.Slider:onMessage';
 const SIDE_PANEL_OPEN_EVENT = 'SidePanel.Slider:onOpenComplete';
@@ -71,6 +76,18 @@ export class TaskPassSession
 	#handlers: { [string]: Function };
 	#formOpenTimeout: number;
 
+	// The action the pass was started by. The list of a group opens with it already chosen: the person
+	// picked it once, in the list they came from, and picking it again would be the same answer twice.
+	#groupAction: string = '';
+
+	// The largest group the list of processes is opened for; it comes from the list itself (the largest
+	// page its grid offers), so nothing here holds a ceiling of its own.
+	#maxGroupSize: number = 0;
+
+	// Whether the pass reports its result as three numbers of its own. The pass started by the panel of
+	// the list reports it the way it always has.
+	#hasDetailedSummary: boolean = false;
+
 	// Where the pass stands: the task last handed to the opener. It outlives one step of the pass,
 	// unlike #resolveStep, so a message about another task is not taken for a message about this one.
 	#currentTaskId: number = 0;
@@ -93,11 +110,24 @@ export class TaskPassSession
 	/**
 	 * @param tasks The selection, in the order of the rows of the list.
 	 * @param options.formOpenTimeout How long a step waits for the form of its task, in milliseconds.
+	 * @param options.maxGroupSize The largest group the list of processes is opened for.
+	 * @param options.hasDetailedSummary Whether the result of the pass is reported as three numbers.
 	 */
-	constructor(tasks: Array<PerformerTask>, options: { formOpenTimeout?: number } = {})
+	constructor(
+		tasks: Array<PerformerTask>,
+		options: {
+			formOpenTimeout?: number,
+			groupAction?: string,
+			maxGroupSize?: number,
+			hasDetailedSummary?: boolean,
+		} = {},
+	)
 	{
 		this.#tasks = [...tasks];
 		this.#formOpenTimeout = toFormOpenTimeout(options?.formOpenTimeout);
+		this.#groupAction = Type.isStringFilled(options?.groupAction) ? options.groupAction : '';
+		this.#maxGroupSize = Text.toInteger(options?.maxGroupSize);
+		this.#hasDetailedSummary = options?.hasDetailedSummary === true;
 		this.#handlers = {
 			[SIDE_PANEL_MESSAGE_EVENT]: this.#handleSliderMessage,
 			[SIDE_PANEL_OPEN_EVENT]: this.#handleSliderOpen,
@@ -119,6 +149,8 @@ export class TaskPassSession
 				tasks: this.#tasks,
 				decision,
 				openTask: this.#openTask,
+				openGroupList: this.#openGroupList,
+				hasDetailedSummary: this.#hasDetailedSummary,
 			})).start();
 		}
 		finally
@@ -126,6 +158,45 @@ export class TaskPassSession
 			this.#unsubscribe();
 		}
 	}
+
+	/**
+	 * Shows the group as the list of processes: the same list the person came from, limited to the group,
+	 * with the group actions already on and every row marked. The surface is a slider of its own, so the
+	 * pass hands the group over and waits - for the marked rows the list answers with, and for the slider
+	 * to close.
+	 *
+	 * What comes back are the processes the person applied the action to; the decision is then repeated
+	 * for all of them at once, and no form of a task is opened along the way. A list closed without
+	 * applying anything answers with nothing, and the group stays as it was.
+	 */
+	#openGroupList = async (group: Array<PerformerTask>): Promise<Object> => {
+		const workflowIds = [...new Set(
+			group
+				.map((task) => task.workflowId)
+				.filter((workflowId) => Type.isStringFilled(workflowId)),
+		)];
+
+		if (workflowIds.length === 0)
+		{
+			return { selected: [], rest: [...group] };
+		}
+
+		const chosenWorkflowIds = await requestGroupSelection({
+			workflowIds,
+			groupAction: this.#groupAction,
+			maxGroupSize: this.#maxGroupSize,
+			openTimeout: this.#formOpenTimeout,
+		});
+
+		// a list closed without applying anything chooses nothing out of the group, and the group then
+		// goes on task by task - the rest of it is counted by the rule that split it
+		const chosen = new Set(chosenWorkflowIds ?? []);
+
+		return {
+			selected: group.filter((task) => chosen.has(task.workflowId)),
+			rest: [],
+		};
+	};
 
 	#subscribe(): void
 	{

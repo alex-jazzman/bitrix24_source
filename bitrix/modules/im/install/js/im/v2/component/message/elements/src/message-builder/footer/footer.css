@@ -1,0 +1,45 @@
+/* The gap to the content of the block is named by the sender; the four steps below are the whole
+   set the contract knows. A block that names none is drawn by `--spacing-sm`, which the component
+   puts on by itself - the rule here holds no default of its own, so a footer that somehow lost its
+   step keeps a readable gap rather than sticking to the text. */
+.bx-im-message-block-footer {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	max-width: 100%;
+	padding-top: var(--ui-space-inset-xs);
+	gap: 8px;
+}
+
+.bx-im-message-block-footer.--spacing-none {
+	padding-top: var(--ui-space-inset-none);
+}
+
+.bx-im-message-block-footer.--spacing-sm {
+	padding-top: var(--ui-space-inset-xs);
+}
+
+.bx-im-message-block-footer.--spacing-md {
+	padding-top: var(--ui-space-inset-sm2);
+}
+
+.bx-im-message-block-footer.--spacing-lg {
+	padding-top: var(--ui-space-inset-lg);
+}
+
+.bx-im-message-block-footer__row {
+	display: flex;
+	flex-wrap: wrap;
+	max-width: 100%;
+	gap: 8px;
+}
+
+.bx-im-message-block-footer__element {
+	display: flex;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.bx-im-message-block-footer__element.--pending {
+	opacity: 0.7;
+}

@@ -10,7 +10,7 @@ jn.define('timeman/work-reports/review/list', (require, exports, module) => {
 	const { Icon } = require('ui-system/blocks/icon');
 	const { PopupMenu, PopupMenuType } = require('ui-system/popups/popup-menu');
 	const { StatusBlock } = require('ui-system/blocks/status-block');
-	const { showErrorToast } = require('toast');
+	const { showToast, showErrorToast } = require('toast');
 	const { PureComponent } = require('layout/pure-component');
 	const { makeLibraryImagePath } = require('asset-manager');
 	const { ReportBanner } = require('timeman/ui/report-banner');
@@ -612,7 +612,14 @@ jn.define('timeman/work-reports/review/list', (require, exports, module) => {
 			catch (error)
 			{
 				this.#applyMarkByReportId(reportId, prevMark);
-				showErrorToast();
+				if (WorkReportsApi.isAccessDeniedError(error))
+				{
+					showToast({ message: Loc.getMessage('M_TIMEMAN_WORK_REPORTS_APPROVE_SELF_TOAST') });
+				}
+				else
+				{
+					showErrorToast();
+				}
 				console.error(error);
 			}
 		};

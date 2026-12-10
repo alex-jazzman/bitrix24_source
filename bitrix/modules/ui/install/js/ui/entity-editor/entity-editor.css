@@ -27,20 +27,43 @@
 	bottom: 0;
 	left: 0;
 	z-index: 900;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: center;
+	column-gap: var(--ui-space-inline-xs2);
 	box-sizing: border-box;
-	padding: 10px 0 0;
-	background-color: #fff;
+	padding: var(--ui-space-inset-xs2) 0 0;
+	background-color: var(--ui-color-bg-content-primary);
 	box-shadow: 0 -2px 4px 0 rgba(0, 0, 0, .05);
-	text-align: center;
 	transition: all 300ms ease;
 	transform: translateY(130%);
+}
+
+.ui-entity-section-control-edit-mode,
+.ui-entity-section-control-view-mode {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	column-gap: var(--ui-space-inline-xs2);
+	flex-basis: 100%;
+}
+
+.ui-entity-section.ui-entity-section-control > .ui-btn,
+.ui-entity-section.ui-entity-section-control > .ui-btn-split,
+.ui-entity-section.ui-entity-section-control-edit-mode > .ui-btn,
+.ui-entity-section.ui-entity-section-control-edit-mode > .ui-btn-split,
+.ui-entity-section.ui-entity-section-control-view-mode > .ui-btn,
+.ui-entity-section.ui-entity-section-control-view-mode > .ui-btn-split {
+	margin-left: 0;
 }
 
 .ui-entity-wrap.crm-section-control-active .ui-entity-section.ui-entity-section-control { transform: translateY(0); }
 
 .ui-entity-section-control-error-block {
 	overflow: hidden;
-	margin-top: 10px;
+	flex-basis: 100%;
+	margin-top: var(--ui-space-stack-xs2);
 	max-height: 150px;
 	transition: all 300ms ease;
 }
@@ -48,9 +71,9 @@
 .ui-entity-section-control-error-text {
 	padding: 20px;
 	width: 100%;
-	background-color: #fae5e8;
+	background-color: var(--ui-color-accent-soft-red-2);
 	border-radius: var(--ui-border-radius-2xs);
-	color: #d0011b;
+	color: var(--ui-color-accent-soft-element-red);
 	box-sizing: border-box;
 	font: 400 14px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
@@ -415,8 +438,14 @@ input.ui-entity-editor-header-title-text {
 /*endregion*/
 
 /*region Context menu*/
+/*
+	The gear is the first child of the block so that it stands in its place in the focus order (#255182).
+	The block title is positioned and comes later in the DOM, so without a z-index it is painted over
+	the gear and takes its clicks: the money field's title spans the whole block (#258461).
+*/
 .ui-entity-editor-block-context-menu {
 	position: absolute;
+	z-index: 1;
 	right: -9px;
 	top: -4px;
 	box-sizing: border-box;
@@ -446,9 +475,12 @@ input.ui-entity-editor-header-title-text {
 	how it was reported. Keyboard focus makes it fully opaque; the mouse is untouched, so the icon
 	still appears only on hover. Same shape as the fix for the file input's ring in #255182.
 
-	Specificity ties with the .35 rule above (0,2,0), so this has to stay below it.
+	The bare selector ties with the edit-mode .35 rules above (0,2,0), so it has to stay below them.
+	It loses to the hovered block's .35 (0,3,0), hence the hover twin (0,4,0): without it a gear
+	focused from the keyboard under the mouse pointer kept the faded ring (#258461).
 */
-.ui-entity-editor-block-context-menu:focus-visible { opacity: 1; }
+.ui-entity-editor-block-context-menu:focus-visible,
+.ui-entity-editor-content-block:hover .ui-entity-editor-block-context-menu:focus-visible { opacity: 1; }
 
 .ui-entity-editor-section-edit .ui-entity-editor-content-block-field-radiobox .ui-entity-editor-block-context-menu,
 .ui-entity-editor-section-edit .ui-entity-editor-field-checkbox .ui-entity-editor-block-context-menu,

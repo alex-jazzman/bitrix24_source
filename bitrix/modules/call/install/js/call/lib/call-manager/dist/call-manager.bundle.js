@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Call = this.BX.Call || {};
-(function (exports, call_lib_syncTabBannerLauncher, im_call_compatible, main_core, main_core_events, im_v2_application_core, im_v2_const, im_v2_lib_logger, im_v2_provider_service_chat, call_application_conferenceChannel, call_const, call_mapping, call_engine_registry, call_lib_callSliderManager, im_public, im_v2_lib_promo, im_v2_lib_slider, im_v2_lib_soundNotification, ui_buttons, im_v2_lib_access, ui_notification, im_v2_lib_feature) {
+(function (exports, call_lib_syncTabBannerLauncher, im_call_compatible, main_core, main_core_events, im_v2_application_core, im_v2_const, im_v2_lib_guest, im_v2_lib_logger, im_v2_provider_service_chat, call_application_conferenceChannel, call_const, call_mapping, call_engine_registry, call_lib_callSliderManager, im_public, im_v2_lib_promo, im_v2_lib_slider, im_v2_lib_soundNotification, ui_buttons, im_v2_lib_access, ui_notification, im_v2_lib_feature) {
 	'use strict';
 
 	const createMessengerFacade = deps => {
@@ -43,7 +43,7 @@ this.BX.Call = this.BX.Call || {};
 			getCurrentDialogId: () => deps.getCurrentDialogId(),
 			isPromoRequired: code => ui.isPromoRequired(code),
 			repeatSound: (type, timeout, force) => ui.playSoundLoop(type, timeout, force),
-			stopRepeatSound: type => ui.stopSound(type),
+			stopRepeatSound: (type, skipBroadcast = false) => ui.stopSound(type, skipBroadcast),
 			showUserSelector: deps.showUserSelector,
 			getCurrentUser: () => deps.getCurrentUser(),
 			isCallJoinedOnDevice: callUuid => (deps.getRecentCalls() ?? []).some(item => item.call?.uuid === callUuid && item.state === im_v2_const.RecentCallStatus.joined)
@@ -87,8 +87,8 @@ this.BX.Call = this.BX.Call || {};
 		playSoundLoop(type, timeout, force) {
 			im_v2_lib_soundNotification.SoundNotificationManager.getInstance().playLoop(type, timeout, force);
 		},
-		stopSound(type) {
-			im_v2_lib_soundNotification.SoundNotificationManager.getInstance().stop(type);
+		stopSound(type, skipBroadcast = false) {
+			im_v2_lib_soundNotification.SoundNotificationManager.getInstance().stop(type, skipBroadcast);
 		}
 	};
 	const ImUiAdapter = new Proxy(methods$1, {
@@ -154,6 +154,21 @@ this.BX.Call = this.BX.Call || {};
 			throw new Error(`ImStore: method "${String(property)}" is not registered in the adapter.`);
 		}
 	});
+
+	function createGuestLinkCheck(guestManager) {
+		return {
+			isGuestLinkAvailable: dialogId => {
+				if (!main_core.Type.isFunction(guestManager?.getInstance)) {
+					return false;
+				}
+				try {
+					return guestManager.getInstance().isGuestLinkAvailable(dialogId) === true;
+				} catch {
+					return false;
+				}
+			}
+		};
+	}
 
 	function tryJoinCall(dialogId) {
 		return main_core.ajax.runAction('call.Call.tryJoinCall', {
@@ -330,11 +345,13 @@ this.BX.Call = this.BX.Call || {};
 		#conference;
 		#capabilities;
 		#userTypes;
-		constructor(store, conference, capabilities, userTypes) {
+		#soloStart;
+		constructor(store, conference, capabilities, userTypes, soloStart = null) {
 			this.#store = store;
 			this.#conference = conference;
 			this.#capabilities = capabilities;
 			this.#userTypes = userTypes;
+			this.#soloStart = soloStart;
 		}
 		getCallUserLimit() {
 			return this.#capabilities.getUserLimit();
@@ -380,7 +397,8 @@ this.BX.Call = this.BX.Call || {};
 		}
 		#checkChatCallSupport(dialogId) {
 			const userCounter = this.#getChatUserCounter(dialogId);
-			return (userCounter > 1 || this.#conference.isConference(dialogId)) && userCounter <= this.getCallUserLimit();
+			const canBeStarted = userCounter > 1 || this.#conference.isConference(dialogId) || userCounter === 1 && Boolean(this.#soloStart?.isAllowed(dialogId));
+			return canBeStarted && userCounter <= this.getCallUserLimit();
 		}
 	}
 
@@ -505,7 +523,8 @@ this.BX.Call = this.BX.Call || {};
 
 	class RecentReconcile {
 		#deps;
-		#pullOffline = true;
+		#pullOffline = false;
+		#wasOnline = false;
 		#inFlight = false;
 		#pending = false;
 		#lastRunAt = 0;
@@ -519,8 +538,10 @@ this.BX.Call = this.BX.Call || {};
 		}
 		#onPullStatusChange(data) {
 			if (data.status === this.#deps.pullStatus.online) {
-				if (this.#pullOffline) {
-					this.#pullOffline = false;
+				const isFront = this.#pullOffline || !this.#wasOnline && this.#isPreloadStale();
+				this.#pullOffline = false;
+				this.#wasOnline = true;
+				if (isFront) {
 					void this.reconcile();
 				}
 				return;
@@ -528,6 +549,10 @@ this.BX.Call = this.BX.Call || {};
 			if (data.status === this.#deps.pullStatus.offline) {
 				this.#pullOffline = true;
 			}
+		}
+		#isPreloadStale() {
+			const age = this.#deps.pageAge();
+			return !Number.isFinite(age) || age > this.#deps.freshPreloadMs;
 		}
 		async reconcile() {
 			if (this.#inFlight) {
@@ -750,7 +775,37 @@ this.BX.Call = this.BX.Call || {};
 		}
 	}
 
+	class SoloCallStart {
+		#store;
+		#guestLink;
+		#getSyncInvitePeriod;
+		#isClassicChatCall;
+		constructor(store, guestLink, getSyncInvitePeriod, isClassicChatCall) {
+			this.#store = store;
+			this.#guestLink = guestLink;
+			this.#getSyncInvitePeriod = getSyncInvitePeriod;
+			this.#isClassicChatCall = isClassicChatCall;
+		}
+		isAllowed(dialogId) {
+			return this.#isSoloStart(dialogId) && !this.#isClassicChatCall();
+		}
+		isRefusedByScheme(dialogId) {
+			return this.#isSoloStart(dialogId) && this.#isClassicChatCall();
+		}
+		getInvitePeriod(dialogId) {
+			return this.isAllowed(dialogId) ? this.#readPeriod() : null;
+		}
+		#isSoloStart(dialogId) {
+			return this.#store.getChat(dialogId, true).userCounter === 1 && this.#readPeriod() !== null && this.#guestLink.isGuestLinkAvailable(dialogId);
+		}
+		#readPeriod() {
+			const period = this.#getSyncInvitePeriod();
+			return period !== null && Number.isInteger(period) && period > 0 ? period : null;
+		}
+	}
+
 	const RECONCILE_MIN_INTERVAL_MS = 3000;
+	const RECONCILE_FRESH_PRELOAD_MS = 5000;
 	class CallManager {
 		static instance;
 		static viewContainerClass = 'bx-im-messenger__call_container';
@@ -762,6 +817,7 @@ this.BX.Call = this.BX.Call || {};
 		#recentReconcile;
 		#guestJoin;
 		#activeCallStateSync;
+		#soloStart;
 		#nextCallOptions = null;
 		static getInstance() {
 			if (!this.instance) {
@@ -781,9 +837,10 @@ this.BX.Call = this.BX.Call || {};
 				conference: im_v2_const.ChatType.videoconf,
 				user: im_v2_const.ChatType.user
 			}, error => im_v2_lib_logger.Logger.error('Open chat error', error));
+			this.#soloStart = new SoloCallStart(ImStoreAdapter, createGuestLinkCheck(im_v2_lib_guest.GuestManager), () => this.#getSyncInvitePeriod(), () => capabilities.isClassicChatCall());
 			this.#availability = new CallAvailability(ImStoreAdapter, this.#chatInfoProvider, capabilities, {
 				bot: im_v2_const.UserType.bot
-			});
+			}, this.#soloStart);
 			this.#recentSync = new RecentCallsSync(ImStoreAdapter, {
 				events: main_core_events.EventEmitter,
 				callEvent: recentSource.callEvent,
@@ -828,6 +885,8 @@ this.BX.Call = this.BX.Call || {};
 				hasMissingActiveCalls: calls => this.#recentSync.hasMissingActiveCalls(calls),
 				addMissingActiveCalls: calls => this.#recentSync.addMissingActiveCalls(calls),
 				now: () => Date.now(),
+				pageAge: () => performance.now(),
+				freshPreloadMs: RECONCILE_FRESH_PRELOAD_MS,
 				minIntervalMs: RECONCILE_MIN_INTERVAL_MS,
 				onWarn: (message, ...args) => im_v2_lib_logger.Logger.warn(message, ...args)
 			});
@@ -866,6 +925,10 @@ this.BX.Call = this.BX.Call || {};
 			}
 			return events.filter(([, event]) => Boolean(event)).map(([, event]) => event);
 		}
+		#getSyncInvitePeriod() {
+			const period = main_core.Extension.getSettings('call.lib.call-manager').get('syncCallInvitePeriod');
+			return Number.isInteger(period) && period > 0 ? period : null;
+		}
 		async sendBroadcastRequest(callUuid) {
 			const activeCalls = await this.#engine.sendBroadcastRequest(callUuid, {
 				silent: false
@@ -896,11 +959,22 @@ this.BX.Call = this.BX.Call || {};
 				...callOptions
 			};
 			this.#chatInfoProvider.getChatInfo(dialogId).then(chatInfo => {
-				const mergedOptions = {
+				const explicitOptions = {
 					...this.#nextCallOptions,
 					...startOptions
 				};
 				this.#nextCallOptions = null;
+				if (explicitOptions.invitePeriod === undefined && this.#soloStart.isRefusedByScheme(dialogId)) {
+					im_v2_lib_logger.Logger.warn('CallManager: solo start refused, a chat call goes to the classic scheme', dialogId);
+					return;
+				}
+				const soloPeriod = this.#soloStart.getInvitePeriod(dialogId);
+				const mergedOptions = {
+					...(soloPeriod ? {
+						invitePeriod: soloPeriod
+					} : {}),
+					...explicitOptions
+				};
 				this.#engine.startCall(dialogId, {
 					withVideo,
 					chatInfo,
@@ -1060,5 +1134,5 @@ this.BX.Call = this.BX.Call || {};
 
 	exports.CallManager = CallManager;
 
-})(this.BX.Call.Lib = this.BX.Call.Lib || {}, BX.Call.Lib, BX, BX, BX.Event, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.Application, BX.Call.Const, BX.Call.Mapping, BX.Call.EngineProviders.Registry, BX.Call.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI, BX.Messenger.v2.Lib, BX.UI.Notification, BX.Messenger.v2.Lib);
+})(this.BX.Call.Lib = this.BX.Call.Lib || {}, BX.Call.Lib, BX, BX, BX.Event, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.Application, BX.Call.Const, BX.Call.Mapping, BX.Call.EngineProviders.Registry, BX.Call.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI, BX.Messenger.v2.Lib, BX.UI.Notification, BX.Messenger.v2.Lib);
 //# sourceMappingURL=call-manager.bundle.js.map

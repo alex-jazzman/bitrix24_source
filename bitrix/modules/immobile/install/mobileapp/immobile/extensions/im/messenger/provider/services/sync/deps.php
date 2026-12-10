@@ -16,6 +16,7 @@ return [
 		'im:messenger/lib/emitter',
 		'im:messenger/lib/rest',
 		'im:messenger/lib/utils',
+		'im:messenger/lib/clear-history',
 		'im:messenger/provider/data',
 	],
 	'bundle' => [

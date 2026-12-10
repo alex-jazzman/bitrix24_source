@@ -11,7 +11,8 @@ import 'ui.icon-set.outline';
 import { Popup } from 'ui.vue3.components.popup';
 import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 
-import { EventName, Model } from 'tasks.v2.const';
+import { Endpoint, EventName, GroupType, Model } from 'tasks.v2.const';
+import { analytics } from 'tasks.v2.lib.analytics';
 import { stateService } from 'tasks.v2.provider.service.state-service';
 import { statusService } from 'tasks.v2.provider.service.status-service';
 import { taskService } from 'tasks.v2.provider.service.task-service';
@@ -33,6 +34,9 @@ export const TaskTrackingPopup = {
 		Text2Xl,
 	},
 	inject: {
+		analytics: {},
+		cardType: {},
+		embedded: { default: false },
 		task: {},
 		taskId: {},
 		isEdit: {},
@@ -214,6 +218,9 @@ export const TaskTrackingPopup = {
 		},
 		async save(): Promise<void>
 		{
+			// Only switching time tracking on is an event: switching it off is not reported.
+			const isEnabling = !this.task.allowsTimeTracking && this.localAllowsTimeTracking;
+
 			if (this.task.allowsTimeTracking !== this.localAllowsTimeTracking)
 			{
 				this.$bitrix.eventEmitter.emit(EventName.TimeTrackingChange);
@@ -241,15 +248,40 @@ export const TaskTrackingPopup = {
 				}
 			}
 
-			void taskService.update(this.taskId, {
+			const updatePromise = taskService.update(this.taskId, {
 				allowsTimeTracking: this.localAllowsTimeTracking,
 				estimatedTime: this.localEstimatedTime,
 			});
+
+			if (isEnabling)
+			{
+				void updatePromise
+					.then((result: Object) => {
+						this.sendAnalytics(taskService.isUpdateConfirmed(this.taskId, result, Endpoint.TaskUpdate));
+					})
+					.catch(() => {
+						this.sendAnalytics(false);
+					});
+			}
 
 			if (!this.localAllowsTimeTracking && this.timer)
 			{
 				void statusService.pauseTimer(this.taskId);
 			}
+		},
+		sendAnalytics(isSuccess: boolean): void
+		{
+			const group = this.$store.getters[`${Model.Groups}/getById`](this.task.groupId);
+
+			analytics.sendTimeTrackingEnable(this.analytics, {
+				cardType: this.cardType,
+				embedded: this.embedded,
+				isSuccess,
+				taskId: this.taskId,
+				viewersCount: this.task.auditorsIds?.length ?? 0,
+				coexecutorsCount: this.task.accomplicesIds?.length ?? 0,
+				collabId: group?.type === GroupType.Collab ? group.id : null,
+			});
 		},
 		handleSwitcherKeydown(event: KeyboardEvent): void
 		{

@@ -939,8 +939,24 @@ Vue.component(config.templateRowName,
 						<div v-else class="catalog-product-error">{{localize.CATALOG_FORM_ERROR_EMPTY_PRICE_FILL_IN_CARD}}</div>
 					</div>
 					<div v-if="showDiscountBlock" class="catalog-pf-product-item-section">
-						<div v-if="showDiscount" class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--hide" @click="toggleDiscount('N')">{{localize.CATALOG_FORM_DISCOUNT_TITLE}}</div>
-						<div v-else class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--show" @click="toggleDiscount('Y')">{{localize.CATALOG_FORM_DISCOUNT_TITLE}}</div>
+						<div
+							v-if="showDiscount"
+							class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--hide"
+							role="button"
+							tabindex="0"
+							aria-expanded="true"
+							@click="toggleDiscount('N')"
+							@keydown.enter.space.prevent="toggleDiscount('N')"
+						>{{localize.CATALOG_FORM_DISCOUNT_TITLE}}</div>
+						<div
+							v-else
+							class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--show"
+							role="button"
+							tabindex="0"
+							aria-expanded="false"
+							@click="toggleDiscount('Y')"
+							@keydown.enter.space.prevent="toggleDiscount('Y')"
+						>{{localize.CATALOG_FORM_DISCOUNT_TITLE}}</div>
 					</div>
 	
 					<div v-if="showDiscount" class="catalog-pf-product-item-section">
@@ -957,8 +973,26 @@ Vue.component(config.templateRowName,
 					</div>
 	
 					<div v-if="showTaxBlock" class="catalog-pf-product-item-section catalog-pf-product-item-section--dashed">
-						<div v-if="showTaxSelector" data-testid="catalog-product-form-tax-toggle" class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--hide" @click="toggleTax('N')">{{localize.CATALOG_FORM_TAX_TITLE}}</div>
-						<div v-else data-testid="catalog-product-form-tax-toggle" class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--show" @click="toggleTax('Y')">{{localize.CATALOG_FORM_TAX_TITLE}}</div>
+						<div
+							v-if="showTaxSelector"
+							data-testid="catalog-product-form-tax-toggle"
+							class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--hide"
+							role="button"
+							tabindex="0"
+							aria-expanded="true"
+							@click="toggleTax('N')"
+							@keydown.enter.space.prevent="toggleTax('N')"
+						>{{localize.CATALOG_FORM_TAX_TITLE}}</div>
+						<div
+							v-else
+							data-testid="catalog-product-form-tax-toggle"
+							class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--show"
+							role="button"
+							tabindex="0"
+							aria-expanded="false"
+							@click="toggleTax('Y')"
+							@keydown.enter.space.prevent="toggleTax('Y')"
+						>{{localize.CATALOG_FORM_TAX_TITLE}}</div>
 					</div>
 					<div v-if="showTaxSelector && showTaxBlock" class="catalog-pf-product-item-section">
 						<${config.templateFieldTax}

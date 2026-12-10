@@ -1,0 +1,37 @@
+<?php
+
+$MESS['SALE_REST_V3_BASKET_ITEM_BARCODE_MULTI'] = 'Unique barcode for each unit';
+$MESS['SALE_REST_V3_BASKET_ITEM_BASE_PRICE'] = 'Price before discount';
+$MESS['SALE_REST_V3_BASKET_ITEM_BASE_PRICE_WITH_VAT'] = 'Price before discount including VAT';
+$MESS['SALE_REST_V3_BASKET_ITEM_CAN_BUY'] = 'Product available for purchase';
+$MESS['SALE_REST_V3_BASKET_ITEM_CATALOG_XML_ID'] = 'Catalog external ID';
+$MESS['SALE_REST_V3_BASKET_ITEM_CURRENCY'] = 'Item currency';
+$MESS['SALE_REST_V3_BASKET_ITEM_CUSTOM_PRICE'] = 'Price set manually';
+$MESS['SALE_REST_V3_BASKET_ITEM_DATE_INSERT'] = 'Item added on';
+$MESS['SALE_REST_V3_BASKET_ITEM_DATE_UPDATE'] = 'Item changed on';
+$MESS['SALE_REST_V3_BASKET_ITEM_DELAY'] = 'Item deferred';
+$MESS['SALE_REST_V3_BASKET_ITEM_DIMENSIONS'] = 'Product dimensions';
+$MESS['SALE_REST_V3_BASKET_ITEM_DISCOUNT_PRICE'] = 'Item discount';
+$MESS['SALE_REST_V3_BASKET_ITEM_FINAL_PRICE'] = 'Item total including VAT';
+$MESS['SALE_REST_V3_BASKET_ITEM_ID'] = 'Shopping cart item ID';
+$MESS['SALE_REST_V3_BASKET_ITEM_INITIAL_PRICE'] = 'Item total excluding VAT';
+$MESS['SALE_REST_V3_BASKET_ITEM_MEASURE_CODE'] = 'Measurement unit code';
+$MESS['SALE_REST_V3_BASKET_ITEM_MEASURE_NAME'] = 'Measurement unit name';
+$MESS['SALE_REST_V3_BASKET_ITEM_NAME'] = 'Product name';
+$MESS['SALE_REST_V3_BASKET_ITEM_ORDER_ID'] = 'Order';
+$MESS['SALE_REST_V3_BASKET_ITEM_PRICE'] = 'Price per unit';
+$MESS['SALE_REST_V3_BASKET_ITEM_PRICE_WITH_VAT'] = 'Price per unit including VAT';
+$MESS['SALE_REST_V3_BASKET_ITEM_PRODUCT_ID'] = 'Product';
+$MESS['SALE_REST_V3_BASKET_ITEM_PRODUCT_XML_ID'] = 'Product external ID';
+$MESS['SALE_REST_V3_BASKET_ITEM_PROPERTIES'] = 'Shopping cart item properties';
+$MESS['SALE_REST_V3_BASKET_ITEM_QUANTITY'] = 'Quantity';
+$MESS['SALE_REST_V3_BASKET_ITEM_RESERVATIONS'] = 'Shopping cart item reservations';
+$MESS['SALE_REST_V3_BASKET_ITEM_RESERVED_QUANTITY'] = 'Reserved quantity';
+$MESS['SALE_REST_V3_BASKET_ITEM_SORT'] = 'Item sort index';
+$MESS['SALE_REST_V3_BASKET_ITEM_TYPE'] = 'Shopping cart item type';
+$MESS['SALE_REST_V3_BASKET_ITEM_VAT_AMOUNT'] = 'VAT amount for the item';
+$MESS['SALE_REST_V3_BASKET_ITEM_VAT_INCLUDED'] = 'VAT included in price';
+$MESS['SALE_REST_V3_BASKET_ITEM_VAT_RATE'] = 'VAT rate';
+$MESS['SALE_REST_V3_BASKET_ITEM_WEIGHT'] = 'Product unit weight';
+$MESS['SALE_REST_V3_BASKET_ITEM_WITHOUT_PRODUCT_PROVIDER'] = 'Item added manually';
+$MESS['SALE_REST_V3_BASKET_ITEM_XML_ID'] = 'Shopping cart item external ID';

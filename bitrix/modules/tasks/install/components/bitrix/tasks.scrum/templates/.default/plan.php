@@ -40,7 +40,9 @@ $pathToBurnDown = str_replace('#group_id#', $arParams['GROUP_ID'], $arParams['PA
 $tagsAreConverting = TagConverter::isProceed();
 ?>
 
-<div id="tasks-scrum-container" class="tasks-scrum__container tasks-scrum__scope"></div>
+<div class="tasks-scrum__screen">
+	<div id="tasks-scrum-container" class="tasks-scrum__container tasks-scrum__scope"></div>
+</div>
 
 <script>
 	BX.ready(function()

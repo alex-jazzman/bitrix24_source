@@ -28,6 +28,17 @@ export class ObserverManager
 	unobserveMessage(messageElement: HTMLElement)
 	{
 		this.#observer.unobserve(messageElement);
+
+		// the browser sends no last "not visible" for an element taken off the watch
+		// (im/.ai/knowledge-base/notes/chat-open-scroll-position.md)
+		// an entry queued before unobserve may still bring the message back as visible; not guarded until reproduced
+		const messageId = this.#getMessageIdFromElement(messageElement);
+		if (!messageId)
+		{
+			return;
+		}
+
+		this.#sendNotVisibleEvent(messageId);
 	}
 
 	#initObserver()

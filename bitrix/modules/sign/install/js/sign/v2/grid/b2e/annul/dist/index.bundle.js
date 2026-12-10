@@ -3,13 +3,12 @@ this.BX = this.BX || {};
 this.BX.Sign = this.BX.Sign || {};
 this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
-(function (exports, main_core, main_core_events, ui_buttons, ui_dialogs_messagebox, ui_notification, sign_v2_grid_components_actionPanel) {
+(function (exports, main_core, ui_buttons, ui_dialogs_messagebox, ui_notification, sign_v2_grid_b2e_base) {
 	'use strict';
 
 	const META_SELECTOR = '.sign-document-list__annul-meta';
 	const ANNUL_BUTTON_ID = 'sign-document-list-annul-button';
 	const UNANNUL_BUTTON_ID = 'sign-document-list-unannul-button';
-	const GRID_CHANGE_EVENTS = Object.freeze(['Grid::updated', 'Grid::allRowsSelected', 'Grid::allRowsUnselected', 'Grid::thereSelectedRows', 'Grid::noSelectedRows', 'Grid::selectRow', 'Grid::unselectRow']);
 
 	/**
 	 * Annulment controller for the sign.document.list company safe and per-document
@@ -20,70 +19,15 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 	 * rights (canAnnul) are honored on the client to avoid pointless calls, while the
 	 * endpoints stay authoritative (they re-check rights and the member role/status).
 	 */
-	class Annul {
-		#gridId;
+	class Annul extends sign_v2_grid_b2e_base.BaseGrid {
 		#api = null;
-		#actionPanel;
+		#refreshGrid;
 		// Guards against a second action being started while the confirm dialog is
 		// open or the batch request is still in flight (double-submit protection).
 		#running = false;
-		#subscribedOnGridEvents = false;
-		#onGridChanged = event => {
-			if (this.#isOwnGridEvent(event)) {
-				this.#seedEmptyActionsForRowsWithoutActions();
-				setTimeout(() => this.#syncActionPanel(), 0);
-			}
-		};
-		constructor(gridId, actionPanel = null) {
-			this.#gridId = gridId;
-			this.#actionPanel = actionPanel ?? new sign_v2_grid_components_actionPanel.ActionPanel();
-		}
-
-		/**
-		 * The grid re-creates its rows on every reload, so the action seeding below is
-		 * re-applied after each update.
-		 */
-		subscribeOnGridEvents() {
-			main_core.Event.ready(() => {
-				if (this.#subscribedOnGridEvents || !main_core.Type.isObject(this.#getGrid())) {
-					return;
-				}
-				this.#subscribedOnGridEvents = true;
-				for (const eventName of GRID_CHANGE_EVENTS) {
-					main_core_events.EventEmitter.subscribe(eventName, this.#onGridChanged);
-				}
-				this.#seedEmptyActionsForRowsWithoutActions();
-				this.#syncActionPanel();
-			});
-		}
-
-		/**
-		 * With exactly one row checked the shared action panel builds itself from that
-		 * row's own actions. A row the annulment cannot apply to offers no action, the
-		 * grid renders no actions button for it, and `Row.getActions()` then returns
-		 * null: the panel, unlike the row menu, does not guard against that and throws
-		 * instead of showing up. Seeding an empty action list keeps such rows selectable
-		 * and simply leaves the panel empty for them. The list is assigned directly
-		 * rather than through `Row.setActions()`, which would also render an (empty)
-		 * actions button into the row.
-		 */
-		#seedEmptyActionsForRowsWithoutActions() {
-			const grid = this.#getGrid();
-			if (!main_core.Type.isObject(grid)) {
-				return;
-			}
-			for (const row of grid.getRows().getBodyChild()) {
-				if (!main_core.Type.isArray(row.getActions())) {
-					row.actions = [];
-				}
-			}
-		}
-		#isOwnGridEvent(event) {
-			const [eventGrid] = event?.getCompatData?.() ?? [];
-			if (!main_core.Type.isObject(eventGrid)) {
-				return true;
-			}
-			return eventGrid === this.#getGrid() || main_core.Type.isFunction(eventGrid.getId) && eventGrid.getId() === this.#gridId;
+		constructor(gridId, actionPanel = null, refreshGrid = null) {
+			super(gridId, actionPanel);
+			this.#refreshGrid = main_core.Type.isFunction(refreshGrid) ? refreshGrid : () => this.reload();
 		}
 
 		/**
@@ -129,7 +73,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 				ui_notification.UI.Notification.Center.notify({
 					content: this.#buildOneResultMessage(annul, result)
 				});
-				this.#reload();
+				this.#refreshGrid();
 			} catch {
 				// A failed request is already reported by the API layer; a failed load of
 				// that layer leaves the grid as it was, which is the same outcome.
@@ -154,7 +98,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 				ui_notification.UI.Notification.Center.notify({
 					content: main_core.Loc.getMessage('SIGN_DOCUMENT_LIST_ANNUL_NOTHING_TO_DO')
 				});
-				this.#syncActionPanel();
+				this.syncWithGridState();
 				return;
 			}
 			this.#running = true;
@@ -171,7 +115,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 						unchanged: Number(result?.unchanged ?? 0) + unchangedCount
 					})
 				});
-				this.#reload();
+				this.#refreshGrid();
 			} catch {
 				// A failed request is already reported by the API layer; a failed load of
 				// that layer leaves the grid as it was, which is the same outcome.
@@ -179,11 +123,8 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 				this.#running = false;
 			}
 		}
-		#getGrid() {
-			return BX.Main.gridManager.getInstanceById(this.#gridId);
-		}
 		#getSelection() {
-			const grid = this.#getGrid();
+			const grid = this.getGrid();
 			if (!main_core.Type.isObject(grid)) {
 				return {
 					annulUids: [],
@@ -191,7 +132,6 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 				};
 			}
 			const uids = new Set();
-			const actionUids = [];
 			const annulUids = [];
 			const unannulUids = [];
 			grid.getRows().getRows().forEach(row => {
@@ -203,7 +143,6 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 					return;
 				}
 				uids.add(meta.uid);
-				actionUids.push(meta.uid);
 				if (meta.isAnnulled) {
 					unannulUids.push(meta.uid);
 				} else {
@@ -215,16 +154,13 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 				unannulUids
 			};
 		}
-		#syncActionPanel() {
+		syncWithGridState() {
 			const {
 				annulUids,
 				unannulUids
 			} = this.#getSelection();
-			this.#setActionButtonVisible(ANNUL_BUTTON_ID, annulUids.length > 0);
-			this.#setActionButtonVisible(UNANNUL_BUTTON_ID, unannulUids.length > 0);
-		}
-		#setActionButtonVisible(id, visible) {
-			this.#actionPanel.toggleActionButtonVisibility(id, visible);
+			this.setActionButtonVisible(ANNUL_BUTTON_ID, annulUids.length > 0);
+			this.setActionButtonVisible(UNANNUL_BUTTON_ID, unannulUids.length > 0);
 		}
 		#extractMeta(row) {
 			const element = [...row.getCells()].map(cell => cell.querySelector(META_SELECTOR)).find(node => node);
@@ -316,15 +252,9 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 				'#UNCHANGED#': unchanged
 			});
 		}
-		#reload() {
-			const grid = this.#getGrid();
-			if (main_core.Type.isObject(grid)) {
-				grid.reloadTable();
-			}
-		}
 	}
 
 	exports.Annul = Annul;
 
-})(this.BX.Sign.V2.Grid.B2e = this.BX.Sign.V2.Grid.B2e || {}, BX, BX.Event, BX.UI, BX.UI.Dialogs, BX.UI.Notification, BX.Sign.V2.Grid.Components);
+})(this.BX.Sign.V2.Grid.B2e = this.BX.Sign.V2.Grid.B2e || {}, BX, BX.UI, BX.UI.Dialogs, BX.UI.Notification, BX.Sign.V2.Grid.B2e);
 //# sourceMappingURL=index.bundle.js.map

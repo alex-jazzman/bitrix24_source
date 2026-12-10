@@ -34,12 +34,22 @@ jn.define('im/messenger/controller/sidebar-v2/controller/notes', (require, expor
 				createSearchButton({
 					onClick: () => this.handleSearchAction(),
 				}),
+				this.getScheduledMessagesButton(),
 			];
 		}
 
 		// endregion
 
-		// region tabs
+		// region tabs and initial data
+
+		/**
+		 * @protected
+		 * @return {SidebarDataProvider[]}
+		 */
+		getInitialDataProviders()
+		{
+			return [this.scheduledMessageService];
+		}
 
 		createTabs()
 		{

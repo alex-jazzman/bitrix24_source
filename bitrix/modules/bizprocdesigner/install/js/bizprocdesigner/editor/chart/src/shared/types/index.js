@@ -14,9 +14,12 @@ export type BlockPosition = {
 	y: number;
 };
 
+// A dimension an activity declares no value for stays empty all the way from the catalog: the widget
+// sizes such a node itself (block-complex falls back to its own width, block-simple is fixed), and only
+// a frame overlay is guaranteed both values. Consumers must not read an empty one as zero.
 export type BlockDimensions = {
-	width: number;
-	height: number;
+	width: ?number;
+	height: ?number;
 };
 
 export type PortId = string;
@@ -29,12 +32,55 @@ export type Port = {
 	type: PortTypes;
 	title?: string;
 	isActive?: boolean;
+	isDraft?: boolean;
 }
+
+export type OutputKey = {
+	outputPortId: string | null,
+	kind: 'activity' | 'filter' | 'relation',
+	ownerId: string | null,
+	publicationOwnerId: string | null,
+	propertyCode: string,
+};
+
+export type OutputVisibility = {
+	version: 1,
+	excluded: OutputKey[],
+};
+
+export type OutputEntry = {
+	sourceNodeId: BlockId,
+	key: OutputKey,
+	property: ActivityProperty,
+	expression: string,
+	relatedPortsIds: PortId[],
+	selected: boolean,
+};
+
+export type OutputGroup = {
+	kind: 'action' | 'output',
+	sourceNodeId: BlockId,
+	outputPortId: PortId | null,
+	ownerId: string | null,
+	keys: OutputKey[],
+};
+
+export type AncestorRecord = {
+	block: Block,
+	connections: { [PortId]: PortId[] },
+	distance: number,
+};
+
+export type SourceContext = {
+	ancestors: AncestorRecord[],
+	localBlocks: Block[],
+};
 
 export type BlockNode = {
 	title: string;
 	type: string;
 	icon: string;
+	outputVisibility?: OutputVisibility;
 	colorIndex: number;
 	contentBlockColor?: ?number;
 	shouldShowAuxPorts?: boolean;
@@ -49,7 +95,7 @@ export type BlockNode = {
 	autoFilledFields?: { [constructionId: string]: Array<string> };
 };
 
-export type BlockType = 'simple' | 'trigger' | 'complex' | 'frame' | 'tool' | 'services' | 'operators';
+export type BlockType = 'simple' | 'trigger' | 'complex' | 'frame' | 'tool' | 'services' | 'operators' | 'pool';
 
 export type ConnectionType = 'aux';
 
@@ -77,11 +123,15 @@ export type Connection = {
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
-// Read-model of the pilot version of the template. It comes with the diagram data and never goes
-// back to the server.
+// Read-model of the pilot version of the template. It comes with the diagram data, and the identity of
+// the pilot goes back to the server with the one operation that promotes that very scheme to everyone:
+// the publication of the common version over a live pilot. Everything else in it is read-only.
 export type PilotState = {
 	hasPilot: boolean,
 	pilotId: ?number,
+	// Fingerprint of the pilot scheme as the server calculated it. Told to the server back so a pilot
+	// replaced in another tab is refused instead of being taken away by a stale one.
+	revision: ?string,
 	isCanvasPilot: boolean,
 	publishedBy: ?number,
 	publishedByName: ?string,
@@ -89,6 +139,14 @@ export type PilotState = {
 	audienceCount: ?number,
 	hasCommonVersion: boolean,
 	settingsFrozen: boolean,
+};
+
+// Read-model of the journaling of the template. It comes with the diagram data and with the answer of
+// the template update that switched it; till is the unix time in seconds the journaling ends at, null
+// while it is off.
+export type TemplateTrackingState = {
+	isRestricted: boolean,
+	till: ?number,
 };
 
 // The scheme as it travels to the server - the draft save and both publications alike. It lists exactly
@@ -115,6 +173,7 @@ export type DiagramData = {
 // the right to publish, the mode of the publication and the read-model of the pilot. None of it is part
 // of a request.
 export type DiagramState = DiagramData & {
+	canvasBlockOffsetY: number,
 	canPublish?: boolean,
 	// CFG-01: settings of the AI assistant as the screen hands them over; the shape belongs
 	// to ai.copilot. null means the assistant is not offered.
@@ -127,10 +186,16 @@ export type DiagramState = DiagramData & {
 	// last publication for everyone, in the same base; null while nothing is published in this session
 	lastPublishedAt: ?number,
 	templatePublishStatus: TEMPLATE_PUBLISH_STATUSES,
+	isViewMode: boolean,
 	pilot?: PilotState,
 	isPilotFeatureAvailable?: boolean,
 	// one warning per disappearance of the pilot, so a repeated refusal stays silent
 	isPilotGoneReported?: boolean,
+	templateTracking?: TemplateTrackingState,
+	// the journal of the template, null when the person may not open it
+	journalUrl?: ?string,
+	// the time zone of PHP date() on the server from the load answer, null when it did not come
+	serverTimeZone: ?string,
 };
 
 export type DiagramTemplate = {
@@ -158,7 +223,10 @@ export type DiagramTemplateGeneralData = {
 
 export type UpdateTemplateData = {
 	templateId: number,
-	data: DiagramTemplate
+	data: DiagramTemplate & {
+		// sent only to switch the journaling of the template; without it the journaling stays as it is
+		TRACK_ON?: 'Y' | 'N',
+	},
 };
 
 export type ActivityData = {
@@ -184,12 +252,31 @@ export type ContentBlockItem = {
 	value: string;
 }
 
+/**
+ * An item of the server summary of the base settings: `label` is empty for an item that names itself
+ * (the type of the document), `state` says whether `value` is shown as is, partly lost or known only at run.
+ */
+export type BaseSettingsSummaryItem = {
+	label: string;
+	value: string;
+	state: 'value' | 'unresolved' | 'runtime';
+}
+
+export type BaseSettingsExpression = {
+	title: string;
+	value: string;
+	// A snapshot of the last server answer; absent when the server has nothing to say.
+	summary?: Array<BaseSettingsSummaryItem>;
+}
+
 export type BizprocExpression = string;
 
 export type ActivityProperty = {
 	Id: string;
 	Name: string;
 	Type: string;
+	/** The bizproc base type behind `Type`; a property of a plain type declares none. */
+	BaseType?: string;
 	Multiple: boolean;
 	Default: any;
 }
@@ -201,6 +288,7 @@ export type GetNodeSettingsControlsData = {
 	options?: {
 		templateId?: number;
 		draftId?: number;
+		authoringDocumentType?: Array<string>;
 	};
 };
 
@@ -215,10 +303,10 @@ export type ConstantItem = {
 	default: string;
 	description: string;
 	required: boolean;
-	options: Record<string, string>;
+	options: { [string]: string };
 };
 
-export type TimestampMap = Record<string, number>;
+export type TimestampMap = { [string]: number };
 
 export type DiagramGraphPublication = {
 	blocks: Array<Block>,
@@ -288,10 +376,16 @@ export type TemplateDataGeneralGroup = {
 	items: Array<TemplateDataItem>;
 }
 
+/** `name` is the node type title from the catalog, `userName` the title the user gave the node. */
 export type TemplateDataNodeGroup = TemplateDataGeneralGroup & {
 	nodeId: BlockId,
 	icon: ?string,
 	name: string,
+	userName: ?string,
+	/** Set on a group that names one output of a node: the node itself repeats `nodeId` next to it. */
+	outputPortId?: ?PortId,
+	/** Set on a group of one child activity of a complex node: several of them share `nodeId` and `name`. */
+	activityName?: ?string,
 };
 
 export type TemplateDataTemplateGroup = TemplateDataGeneralGroup & {

@@ -11,6 +11,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		name: 'SmileMessage',
 		components: {
 			BaseMessage: im_v2_component_message_base.BaseMessage,
+			CompactCommentsPanel: im_v2_component_message_elements.CompactCommentsPanel,
 			MessageStatus: im_v2_component_message_elements.MessageStatus,
 			ReactionList: im_v2_component_message_elements.ReactionList,
 			Reply: im_v2_component_message_elements.Reply
@@ -62,6 +63,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 						<MessageStatus :item="message" :isOverlay="true" />
 					</div>
 				</div>
+				<CompactCommentsPanel :item="message" :dialogId="dialogId" />
 			</div>
 			<template #after-message>
 				<div class="bx-im-message-smile__reactions-container">

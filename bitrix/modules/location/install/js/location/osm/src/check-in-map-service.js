@@ -4,6 +4,7 @@ import {
 } from 'location.core';
 import { Leaflet as L } from '../leaflet/src/leaflet';
 import { ClusteringManager } from './clustering-manager';
+import RouteLayerTestRegistry from './route-layer-test-registry';
 
 // Smooth move of a placed marker (`animate: true`; `animateDuration` overrides). Deliberately shorter
 // than the gap between position fixes: the marker walks and then waits rather than lagging behind reality.
@@ -57,6 +58,7 @@ export default class CheckInMapService extends CheckInMapServiceBase
 		this.mapInstance = null;
 		this.markers = new Map();
 		this.layers = new Map();
+		this.routeLayerTestRegistry = null;
 
 		// Accessed by ClusteringManager (convention-private: not part of the public API)
 		this.markerOriginalLatLngs = new Map();
@@ -81,40 +83,41 @@ export default class CheckInMapService extends CheckInMapServiceBase
 		}
 	}
 
+	/**
+	 * Pushes the host's resolved design tokens onto the page as CSS custom properties. This is the
+	 * only way the stylesheet can follow the app theme: a WebView has no AppTheme, so the literals
+	 * in check-in-map.css are light-theme fallbacks and these values are the real palette.
+	 */
 	#applyThemeColors(colors)
 	{
 		const root = document.documentElement;
-		const { primaryBg, accent, accentBg, base3, base7, success } = colors;
 
-		if (primaryBg)
-		{
-			root.style.setProperty('--primary-bg-color', primaryBg);
-		}
+		const cssVariablesByColorKey = {
+			primaryBg: '--primary-bg-color',
+			accent: '--accent-color',
+			accentBg: '--accent-bg-color',
+			base3: '--base3-color',
+			base7: '--base7-color',
+			success: '--success-color',
+			checkInBlue: '--ci-blue',
+			checkInGreen: '--ci-green',
+			checkInGrey: '--ci-grey',
+			checkInAmber: '--ci-amber',
+			checkInWhite: '--ci-white',
+			checkInKant: '--ci-kant',
+			checkInGlyph: '--ci-glyph',
+			checkInSurface: '--ci-surface',
+			checkInSoftBlue1: '--ci-soft-blue-1',
+			checkInSoftBlue2: '--ci-soft-blue-2',
+		};
 
-		if (accent)
-		{
-			root.style.setProperty('--accent-color', accent);
-		}
-
-		if (accentBg)
-		{
-			root.style.setProperty('--accent-bg-color', accentBg);
-		}
-
-		if (base3)
-		{
-			root.style.setProperty('--base3-color', base3);
-		}
-
-		if (base7)
-		{
-			root.style.setProperty('--base7-color', base7);
-		}
-
-		if (success)
-		{
-			root.style.setProperty('--success-color', success);
-		}
+		Object.entries(cssVariablesByColorKey).forEach(([colorKey, cssVariable]) => {
+			const value = colors[colorKey];
+			if (value)
+			{
+				root.style.setProperty(cssVariable, value);
+			}
+		});
 	}
 
 	init(props = {})
@@ -133,6 +136,8 @@ export default class CheckInMapService extends CheckInMapServiceBase
 		{
 			container.classList.add('theme-dark');
 		}
+
+		this.routeLayerTestRegistry = new RouteLayerTestRegistry(container);
 
 		this.mapInstance = L.map(container, {
 			center: this.mapCenter,
@@ -182,6 +187,8 @@ export default class CheckInMapService extends CheckInMapServiceBase
 		this.#cancelAllMarkerAnimations();
 		this.clearMarkers();
 		this.clearLayers();
+		this.routeLayerTestRegistry?.destroy();
+		this.routeLayerTestRegistry = null;
 
 		if (this.mapInstance)
 		{
@@ -338,6 +345,9 @@ export default class CheckInMapService extends CheckInMapServiceBase
 			// tail can never be drawn ahead of the marker it belongs to. The points kept here stay the ones
 			// the caller sent - the tip is substituted only while a walk is running.
 			const followMarker = type === 'polyline' ? (config.followMarker ?? null) : null;
+			const drawnPoints = followMarker
+				? this.#pathWithFollowedTip(points, this.#markerPosition(followMarker))
+				: points;
 			if (followMarker)
 			{
 				this.#layerFollowers.set(id, { markerId: followMarker, points });
@@ -351,18 +361,17 @@ export default class CheckInMapService extends CheckInMapServiceBase
 			// rebuilt from the vertices alone it would come back in the default stroke of the engine.
 			if (growth)
 			{
-				this.layers.get(id).setLatLngs(
-					followMarker ? this.#pathWithFollowedTip(points, this.#markerPosition(followMarker)) : points,
-				);
+				this.layers.get(id).setLatLngs(drawnPoints);
+				this.routeLayerTestRegistry?.upsert(id, type, drawnPoints);
 
 				return;
 			}
 
 			switch (type)
 			{
-				case 'polyline':
-					layer = L.polyline(
-						followMarker ? this.#pathWithFollowedTip(points, this.#markerPosition(followMarker)) : points,
+			case 'polyline':
+				layer = L.polyline(
+					drawnPoints,
 						options,
 					);
 					break;
@@ -389,6 +398,7 @@ export default class CheckInMapService extends CheckInMapServiceBase
 
 			layer.addTo(this.mapInstance);
 			this.layers.set(id, layer);
+			this.routeLayerTestRegistry?.upsert(id, type, drawnPoints);
 		});
 	}
 
@@ -457,6 +467,7 @@ export default class CheckInMapService extends CheckInMapServiceBase
 			}
 			this.layers.delete(id);
 			this.#layerFollowers.delete(id);
+			this.routeLayerTestRegistry?.remove(id);
 		});
 	}
 
@@ -470,6 +481,7 @@ export default class CheckInMapService extends CheckInMapServiceBase
 		});
 		this.layers.clear();
 		this.#layerFollowers.clear();
+		this.routeLayerTestRegistry?.clear();
 	}
 
 	fitBounds(bounds, options = {})
@@ -1013,7 +1025,9 @@ export default class CheckInMapService extends CheckInMapServiceBase
 			const layer = this.layers.get(layerId);
 			if (layer instanceof L.Polyline)
 			{
-				layer.setLatLngs(this.#pathWithFollowedTip(follower.points, position));
+				const drawnPoints = this.#pathWithFollowedTip(follower.points, position);
+				layer.setLatLngs(drawnPoints);
+				this.routeLayerTestRegistry?.upsert(layerId, 'polyline', drawnPoints);
 			}
 		});
 	}

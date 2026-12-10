@@ -219,7 +219,7 @@
 			outerLink.dataset[BX.Landing.CardGallery.DATA_FANCYBOX] =
 				image.dataset[BX.Landing.CardGallery.DATA_FANCYBOX] + '_' + this.uniqId;
 			outerLink.dataset[BX.Landing.CardGallery.DATA_FANCYBOX_TITLE] =
-				BX.Text.encode(image.getAttribute('alt')) || '';
+				image.getAttribute('alt') || '';
 
 			// remove data-attribute to disable gallery on <img>
 			delete image.dataset[BX.Landing.CardGallery.DATA_FANCYBOX];

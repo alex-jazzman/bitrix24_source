@@ -7,7 +7,7 @@ $MESS['M_TASKS_VIEW_ROUTER_MENU_TITLE_KANBAN'] = 'Канбан';
 $MESS['M_TASKS_VIEW_ROUTER_COMMENTS_READ'] = 'Комментарии прочитаны';
 
 $MESS['M_TASKS_VIEW_ROUTER_EMPTY_LIST_SEARCH_TITLE_MSGVER_1'] = 'Таких задач нет';
-$MESS['M_TASKS_VIEW_ROUTER_EMPTY_LIST_SEARCH_DESCRIPTION_MSGVER_1'] = 'Попробуйте выбрать другой фильтр или сформулировать иначе';
+$MESS['M_TASKS_VIEW_ROUTER_EMPTY_LIST_SEARCH_DESCRIPTION_MSGVER_2'] = 'Попробуйте изменить параметры поиска';
 
 $MESS['M_TASKS_VIEW_ROUTER_ALL_STAGES_TITLE_MSGVER_1'] = 'У вас нет задач';
 $MESS['M_TASKS_VIEW_ROUTER_ALL_STAGES_DESCRIPTION'] = 'Создавайте задачи и отслеживайте их выполнение, чтобы ничего не забыть';
@@ -22,8 +22,12 @@ $MESS['M_TASKS_VIEW_ROUTER_DEADLINE_STAGE_PERIOD4'] = 'Все ваши зада�
 $MESS['M_TASKS_VIEW_ROUTER_DEADLINE_STAGE_PERIOD5'] = 'Все ваши задачи без срока появятся здесь';
 $MESS['M_TASKS_VIEW_ROUTER_DEADLINE_STAGE_PERIOD6'] = 'Все ваши задачи со сроком больше двух недель появятся здесь';
 
-$MESS['M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS'] = 'У вас нет задач в работе';
-$MESS['M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_DESCRIPTION'] = 'Создавайте задачи и контролируйте выполнение, чтобы всё успевать вовремя';
+$MESS['M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_MSGVER_1'] = 'У вас нет задач';
+$MESS['M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_DESCRIPTION_MSGVER_1'] = 'Создавайте задачи и отслеживайте их выполнение, чтобы ничего не забыть';
+$MESS['M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_TITLE_ADMIN'] = 'Создайте первую задачу';
+$MESS['M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_DESCRIPTION_ADMIN_1'] = "Отправьте голосовое в\nчат — AI сам создаст задачу";
+$MESS['M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_DESCRIPTION_ADMIN_2'] = "Все обсуждения — в чате\nзадачи, и ничего не теряется";
+$MESS['M_TASKS_VIEW_ROUTER_EMPTY_IN_PROGRESS_DESCRIPTION_ADMIN_3'] = "В телефоне задачи всегда\nрядом в нужный момент";
 
 $MESS['M_TASKS_VIEW_ROUTER_SELECTED_FILTER_TITLE'] = "Нет задач по фильтру\n[b]#FILTER_NAME#[/b]";
 

@@ -27,7 +27,10 @@ export type BaseBlockElementType =
 	| CardBlockElementType
 	| InlineElementBlockType
 	| AiAssistantSearchBlockElementType
-	| FormBlockElementType;
+	| FormBlockElementType
+	| MarkdownTableBlockElementType
+	| MarkdownCodeBlockElementType
+	| MarkdownQuoteBlockElementType;
 
 export type TitleBlockElementType = {
 	id: string,
@@ -36,6 +39,7 @@ export type TitleBlockElementType = {
 	size?: TitleSizeType,
 	color?: BlockColorToken,
 	colorGradient?: BlockColorGradient,
+	footer?: BlockFooterType,
 }
 export type TitleSizeType = 1 | 2;
 
@@ -44,6 +48,7 @@ export type BaseTextBlockElementType = {
 	type: 'text',
 	text: string,
 	sources?: BlockSourcesType,
+	footer?: BlockFooterType,
 }
 
 export type LineDividerBlockElementType = {
@@ -64,6 +69,7 @@ export type MapBlockElementType = {
 	imageUrl: string,
 	text?: string | null,
 	status?: string | null,
+	footer?: BlockFooterType,
 }
 
 export type UnorderedListBlockElementType = {
@@ -75,6 +81,7 @@ export type UnorderedListBlockElementType = {
 	sources?: BlockSourcesType,
 	color?: BlockColorToken,
 	colorGradient?: BlockColorGradient,
+	footer?: BlockFooterType,
 }
 export type UnorderedListBlockIconType = { type: UnorderedListIconTypeValue, color?: BlockColorToken, colorGradient?: BlockColorGradient };
 export type UnorderedListIconTypeValue = 'bullet' | 'arrow' | 'search';
@@ -87,12 +94,14 @@ export type OrderedListBlockElementType = {
 	sources?: BlockSourcesType,
 	color?: BlockColorToken,
 	colorGradient?: BlockColorGradient,
+	footer?: BlockFooterType,
 }
 
 export type TableBlockElementType = {
 	id: string,
 	type: 'table',
 	rows: Array<Array<{ text: string }>>,
+	footer?: BlockFooterType,
 }
 
 export type ActionButtonBlockElementType = {
@@ -108,6 +117,7 @@ export type GalleryBlockElementType = {
 	id: string,
 	type: 'gallery',
 	fileIds: Array<number>,
+	footer?: BlockFooterType,
 }
 
 export type AudioBlockElementType = {
@@ -207,6 +217,7 @@ export type AiAssistantSearchBlockElementType = {
 	title: string,
 	text: string,
 	progress?: BlockProgressType,
+	footer?: BlockFooterType,
 }
 
 export type BlockProgressType = {
@@ -219,6 +230,32 @@ export type FormBlockElementType = {
 	type: 'form',
 	elements: Array<FormFieldType>,
 	buttons: Array<Array<RequestButtonType>>,
+}
+
+export type BlockFooterType = {
+	buttons?: Array<Array<BlockButtonTypeData>>,
+	chips?: Array<Array<object>>,
+}
+
+export type MarkdownTableCellType = { text: string };
+
+export type MarkdownTableBlockElementType = BlockFooterType & {
+	id: string,
+	type: 'markdownTable',
+	header: Array<MarkdownTableCellType>,
+	rows: Array<Array<MarkdownTableCellType>>,
+}
+
+export type MarkdownCodeBlockElementType = BlockFooterType & {
+	id: string,
+	type: 'markdownCode',
+	text: string,
+}
+
+export type MarkdownQuoteBlockElementType = BlockFooterType & {
+	id: string,
+	type: 'markdownQuote',
+	text: string,
 }
 
 export type FormFieldType = {
@@ -247,6 +284,61 @@ export type GeoMarkerType = {
 	iconDiskId?: number,
 }
 
+/** Footer of a block as the server sends it (DTO-01): rows of elements, at most 2 rows of 3. */
+export type BlockFooterType = Array<Array<BlockFooterElementType>>;
+
+export type BlockFooterElementType = {
+	id: string,
+	/** `button` when the server sends none */
+	kind?: BlockFooterKindType,
+	type: BlockFooterElementBehaviourType,
+	title: string,
+	design?: string,
+	/** only for `linkButton` */
+	url?: string,
+	/** only for `eventButton` */
+	actionId?: string,
+	actionParams?: object | null,
+	/** the element is drawn only to these users; no field means every user, an empty list means none */
+	forUsers?: Array<number>,
+	/** the title is drawn next to the icon; `false` leaves the icon alone */
+	showTitle?: boolean,
+	/** icon of the builder enum; a value the client has no icon for is drawn without one */
+	icon?: string,
+	/** size of a chip; no field draws the smaller of the two, the one chips have always been drawn in */
+	size?: 's' | 'm',
+}
+
+export type BlockFooterKindType = 'button' | 'chip';
+export type BlockFooterElementBehaviourType = 'linkButton' | 'eventButton';
+
+/** Footer of a block as the native widget takes it (TPL-01): one of the two keys, never both. */
+export type DialogWidgetFooterButtonType = {
+	id: string,
+	text: string,
+	design: string,
+	disabled: boolean,
+	hasLoader: boolean,
+	iconName?: string,
+	/** false asks the application to draw the icon alone; a build that does not know the key ignores it */
+	showTitle?: boolean,
+	/** name of a button drawn without its title; the application starts reading it in a later build */
+	accessibilityLabel?: string,
+}
+
+export type DialogWidgetFooterChipType = {
+	id: string,
+	text: string,
+	size: 's' | 'm',
+	design: string,
+	mode: string,
+	iconName?: string,
+	/** false asks the application to draw the icon alone; a build that does not know the key ignores it */
+	showTitle?: boolean,
+	/** name of a chip drawn without its title; the application starts reading it in a later build */
+	accessibilityLabel?: string,
+}
+
 export type BlockColorToken = 'base' | 'primary' | 'secondary' | 'alert' | 'success' | 'tertiary' | 'ai-assistant';
 
 export type BlockColorGradient = {
@@ -270,7 +362,10 @@ export type BlockFoldType = {
 	isOpened?: boolean,
 }
 
-export type DialogWidgetBlockItemBlockType = Omit<BaseBlockElementType, 'sources'>;
+export type DialogWidgetBlockItemBlockType = Omit<BaseBlockElementType, 'sources' | 'footer'> & {
+	buttons?: Array<Array<DialogWidgetFooterButtonType>>,
+	chips?: Array<Array<DialogWidgetFooterChipType>>,
+}
 
 export type DialogWidgetBlockItem = Omit<BlockConfig, 'elements'> & {
 	blocks: Array<DialogWidgetBlockItemBlockType>

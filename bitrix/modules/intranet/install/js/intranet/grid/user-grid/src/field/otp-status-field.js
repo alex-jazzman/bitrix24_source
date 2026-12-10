@@ -11,6 +11,7 @@ const StatusDesign = {
 	update_recommended: ChipDesign.Filled,
 	enable_required: ChipDesign.TintedAlert,
 	disabled: ChipDesign.TintedNoAccent,
+	mandatory_exempted: ChipDesign.TintedNoAccent,
 };
 
 const otpHint = Hint.createInstance({

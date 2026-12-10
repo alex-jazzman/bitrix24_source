@@ -32,8 +32,14 @@ export const CARD_SECTION_CARDS: FeatureCardLayout[] = [
 		description: 'CRM_TYPE_DETAIL_HUB_FEATURE_COUNTERS_DESCRIPTION',
 	},
 	{
+		// The switch turns on the item chat as well, not only the observers: for a smart process the
+		// chat is offered exactly when observers are on (Integration\Im\Chat::isEntitySupported), and
+		// the chat's members are the responsible person and the observers. So the tile is named after
+		// both (PM, 12.10); the descriptor's title is the production field name and stays as it is. The
+		// description is still the descriptor's (D-17), with the chat written into it.
 		recordId: 'sp-observers',
 		icon: 'o-observer',
+		title: 'CRM_TYPE_DETAIL_HUB_FEATURE_OBSERVERS_TITLE',
 	},
 	{
 		recordId: 'sp-begin-close-dates',

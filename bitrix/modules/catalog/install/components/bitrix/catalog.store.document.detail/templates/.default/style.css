@@ -492,6 +492,8 @@ input.pagetitle-item {
 	margin-top: 5px;
 	padding-right: 20px;
 	padding-bottom: 10px;
+	/* Room for the left side of the focus ring: the toolbar title box clips everything to the left of it. */
+	padding-left: 4px;
 }
 
 .catalog-document-type-selector-text {
@@ -514,6 +516,23 @@ input.pagetitle-item {
 	transform: rotate(45deg);
 	opacity: 0.7;
 	transition: .2s;
+}
+
+.catalog-document-type-selector:focus {
+	outline: none;
+}
+
+/* The ring encloses the dashed underline and the arrow instead of crossing them. */
+.catalog-document-type-selector:focus-visible .catalog-document-type-selector-text:before {
+	content: '';
+	position: absolute;
+	top: -4px;
+	right: -21px;
+	bottom: -5px;
+	left: -2px;
+	border-radius: var(--ui-border-radius-3xs, 2px);
+	outline: var(--catalog-store-a11y-focus-ring-width, 2px) solid var(--catalog-store-a11y-focus-ring-color, #2066b0);
+	pointer-events: none;
 }
 
 .catalog-title-buttons-wrapper {

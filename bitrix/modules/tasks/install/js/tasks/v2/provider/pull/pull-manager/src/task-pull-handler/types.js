@@ -8,6 +8,13 @@ export type PushData = {
 	BEFORE: TaskPush,
 };
 
+// The sprint lifecycle names a group, never a task: PushService::sendUpdateSprintEvent puts the
+// sprint and its group into the params, and the push travels on the CPullWatch tag of the group.
+export type SprintPush = {
+	id: number,
+	groupId: number,
+};
+
 export type UserOptionPush = {
 	TASK_ID: number,
 	USER_ID: number,
@@ -24,7 +31,8 @@ export type TaskAddPush = {
 export type TaskPush = {
 	TITLE: string,
 	PRIORITY: number,
-	CREATED_BY: number,
+	// Partial updates may omit the creator id.
+	CREATED_BY?: number,
 	RESPONSIBLE_ID: number,
 	DEADLINE: number,
 	START_DATE_PLAN: number,

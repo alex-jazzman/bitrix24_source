@@ -6,15 +6,14 @@ jn.define('im/messenger/controller/sidebar-v2/user-actions/alerts', (require, ex
 		showLeaveChatAlert,
 		showLeaveChannelAlert,
 		showLeaveCollabAlert,
+		showLeaveVibecodeAppAlert,
 
 		showDeleteChatAlert,
 		showDeleteChannelAlert,
 		showDeleteCollabAlert,
-
-		showClearHistoryChatAlert,
-		showClearHistoryCollabAlert,
 	} = require('im/messenger/lib/ui/alert');
 	const { ToastType } = require('im/messenger/lib/ui/notification');
+	const { DialogHelper } = require('im/messenger/lib/helper');
 
 	const { resolveSidebarType, SidebarType } = require('im/messenger/controller/sidebar-v2/factory');
 
@@ -24,6 +23,12 @@ jn.define('im/messenger/controller/sidebar-v2/user-actions/alerts', (require, ex
 	 */
 	function resolveLeaveDialogConfirmFn(dialogId)
 	{
+		// an app chat opens the group chat sidebar, so only the dialog type tells it apart
+		if (DialogHelper.createByDialogId(dialogId)?.isVibecodeApp)
+		{
+			return showLeaveVibecodeAppAlert;
+		}
+
 		const sidebarType = resolveSidebarType(dialogId);
 
 		switch (sidebarType)
@@ -61,25 +66,6 @@ jn.define('im/messenger/controller/sidebar-v2/user-actions/alerts', (require, ex
 	}
 
 	/**
-	 * @param {DialogId} dialogId
-	 * @return {function}
-	 */
-	function resolveClearHistoryDialogConfirmFn(dialogId)
-	{
-		const sidebarType = resolveSidebarType(dialogId);
-
-		// eslint-disable-next-line sonarjs/no-small-switch
-		switch (sidebarType)
-		{
-			case SidebarType.collab:
-				return showClearHistoryCollabAlert;
-
-			default:
-				return showClearHistoryChatAlert;
-		}
-	}
-
-	/**
 	 * @param {string} dialogId
 	 * @return {string}
 	 */
@@ -104,6 +90,5 @@ jn.define('im/messenger/controller/sidebar-v2/user-actions/alerts', (require, ex
 		resolveLeaveDialogConfirmFn,
 		resolveDeleteDialogConfirmFn,
 		resolveDeleteDialogToastType,
-		resolveClearHistoryDialogConfirmFn,
 	};
 });

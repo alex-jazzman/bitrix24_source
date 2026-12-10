@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
+		'assets/icons/disk',
 		'utils/string',
 		'selector/providers/base',
 		'utils/function',

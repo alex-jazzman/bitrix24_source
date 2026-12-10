@@ -1,5 +1,7 @@
+import { backgroundBlurService } from 'call.lib.background-blur';
 import { Hardware } from './call_hardware';
-import { removeUdpFromSdp } from './sdk/helpers/sdp';
+import { removeUdpFromSdp, addOpusInbandFec } from './sdk/helpers/sdp';
+import { clampAudioBitrate, AUDIO_MAX_BITRATE } from './sdk/helpers/rtp';
 import { MediaStreamsKinds, MONITORING_EVENTS_NAME_LIST, LOG_LEVEL } from './sdk/const';
 import { NetworkQualityEvaluator } from './network-quality-evaluator.js';
 
@@ -17,6 +19,17 @@ export class MediaServer
 		this.peerConnectionAbortController = null;
 		this.previousPeerConnections = [];
 		this.isWaitingAnswer = false;
+		this.answerTimeoutMs = config.answerTimeoutMs ?? 10000;
+		this.answerTimer = null;
+		// The answer-latch timeout only applies inside a P2P->MediaServer switch window; ordinary
+		// renegotiation on a group call must not force a reconnect. CallApi flips this for the switch.
+		this.duringMediaSwitch = config.duringMediaSwitch === true;
+		// A server created mid-switch must inherit the already computed expected set, not start empty: an empty
+		// set makes a connected subscriber look like a ready subscribe-only path and closes the window before
+		// the real sources publish.
+		this.expectedMediaSwitchSources = Array.isArray(config.expectedMediaSwitchSources)
+			? config.expectedMediaSwitchSources
+			: [];
 		this.offersStack = 0;
 		this.pendingOffer = null;
 		this.pendingCandidates = {
@@ -38,6 +51,8 @@ export class MediaServer
 
 		this.callStatsInterval = null;
 		this.statsTimeout = 3000;
+
+		this.audioLossResilienceEnabled = config.audioLossResilienceEnabled;
 
 		if (config.autoBalanceEnabled)
 		{
@@ -84,6 +99,7 @@ export class MediaServer
 
 	deactivate()
 	{
+		this.#clearAnswerTimer();
 		this.isConnected = false;
 		if (this.publisherPeerConnection)
 		{
@@ -195,8 +211,9 @@ export class MediaServer
 
 				if (mediaStreamKind === MediaStreamsKinds.Camera)
 				{
-					const width = mediaStreamTrack.getSettings().width;
-					const height = mediaStreamTrack.getSettings().height;
+					// not the track's own settings: a track carrying the background effect is a
+					// generator and reports no size, which sizes the layers off an undefined width
+					const { width, height } = backgroundBlurService.getTrackFrameSize(mediaStreamTrack);
 					addTrackSignal.type = 'VIDEO';
 					addTrackSignal.width = width;
 					addTrackSignal.height = height;
@@ -248,6 +265,10 @@ export class MediaServer
 
 				this.offersStack++;
 				await this.#sendOffer();
+				if (mediaStreamKind === MediaStreamsKinds.Microphone && this.audioLossResilienceEnabled)
+				{
+					await this.#setAudioSenderParams();
+				}
 				resolve(false);
 			}
 			catch (e)
@@ -301,6 +322,12 @@ export class MediaServer
 		const isSimulcast = mediaStreamKind === MediaStreamsKinds.Camera && this.publicationParams.videoSimulcast;
 		const sender = this.#getSender(mediaStreamKind);
 
+		// Keep the microphone soft ceiling durable: a video quality switch must not lift it.
+		if (mediaStreamKind === MediaStreamsKinds.Microphone && this.audioLossResilienceEnabled)
+		{
+			bitrate = clampAudioBitrate(bitrate);
+		}
+
 		if (sender)
 		{
 			const params = sender.getParameters();
@@ -328,6 +355,55 @@ export class MediaServer
 					this.#log(`Setting bitrate failed: ${e}`, LOG_LEVEL.WARNING);
 				}
 			}
+		}
+	}
+
+	// Best-effort audio priority/ceiling on the microphone sender. Routed through the serialized
+	// #updateSender pipeline so it can no longer race changeStreamQuality/setBitrate over the same
+	// sender's getParameters()/setParameters() snapshots. The try/catch is a silent back-off: a
+	// rejected or lost update never breaks or hangs microphone publication (this is awaited from
+	// addTrack). clampAudioBitrate keeps a stricter existing ceiling rather than raising it.
+	async #setAudioSenderParams()
+	{
+		const sender = this.#getSender(MediaStreamsKinds.Microphone);
+		if (!sender)
+		{
+			return;
+		}
+
+		let params;
+		try
+		{
+			params = sender.getParameters();
+		}
+		catch (e)
+		{
+			this.#log(`Setting audio sender params failed: ${e}`, LOG_LEVEL.WARNING);
+			return;
+		}
+
+		if (!params || !params.encodings || params.encodings.length === 0)
+		{
+			this.#log('Setting audio sender params failed: has no encodings in the sender parameters', LOG_LEVEL.WARNING);
+			return;
+		}
+
+		const encodings = {};
+		params.encodings.forEach((encoding) => {
+			encodings[encoding.rid] = {
+				networkPriority: 'high',
+				priority: 'high',
+				maxBitrate: clampAudioBitrate(encoding.maxBitrate, AUDIO_MAX_BITRATE),
+			};
+		});
+
+		try
+		{
+			await this.#updateSender(sender, encodings);
+		}
+		catch (e)
+		{
+			this.#log(`Setting audio sender params failed: ${e}`, LOG_LEVEL.WARNING);
 		}
 	}
 
@@ -661,7 +737,10 @@ export class MediaServer
 					const encodings = this.savedSenderEncodings[sender.track.id];
 					delete this.savedSenderEncodings[sender.track.id];
 
-					return this.#updateSender(sender, encodings);
+					// Adopt the recursive update: the outer promise settles with its result (resolve or reject)
+					// instead of hanging. Returning the promise from a new Promise executor never settles it.
+					resolve(this.#updateSender(sender, encodings));
+					return;
 				}
 			}
 
@@ -850,7 +929,9 @@ export class MediaServer
 			filteredLines[index] = this.#updateMLine(filteredLines[index], [audioCodecId]);
 		}
 
-		return filteredLines.join('\r\n');
+		const result = filteredLines.join('\r\n');
+
+		return this.audioLossResilienceEnabled ? addOpusInbandFec(result) : result;
 	}
 
 	#updateMLine(line: string, codecIds: number[]): string
@@ -863,7 +944,7 @@ export class MediaServer
 	async #updateVideoEncodings(sender, track)
 	{
 		const params = sender.getParameters();
-		const width = track?.getSettings().width || Hardware.maxLocalStreamQualityHeight;
+		const width = backgroundBlurService.getTrackFrameSize(track).width || Hardware.maxLocalStreamQualityHeight;
 		const encodingsFromVideoWidth = this.#getEncodingsFromVideoWidth(width);
 
 		if (params && params?.encodings?.length > 0)
@@ -938,25 +1019,7 @@ export class MediaServer
 		{
 			const logMessage = `State of ${subscriber ? 'subscriber' : 'publisher'} peer connection for media server #${this.id} changed to ${state}, reconnecting`;
 			this.#log(logMessage, LOG_LEVEL.WARNING);
-
-			if (this.peerConnectionFailed)
-			{
-				return;
-			}
-
-			const additionalData = {
-				reconnectionReason: 'ON_CONNECTION_STATE_CHANGED',
-				reconnectionReasonInfo: logMessage,
-			};
-			this.#triggerEvents('down', [this.id, additionalData]);
-
-			const issue = {
-				name: MONITORING_EVENTS_NAME_LIST.PEER_CONNECTION_REFUSED,
-				withCounter: true,
-			};
-			this.#triggerEvents('peerConnectionIssue', [this.id, issue]);
-			this.peerConnectionFailed = true;
-			clearInterval(this.callStatsInterval);
+			this.#escalateRecovery('ON_CONNECTION_STATE_CHANGED', logMessage);
 		}
 		else if (state === 'connected')
 		{
@@ -972,6 +1035,7 @@ export class MediaServer
 				}
 			}
 			this.#triggerEvents('up', [this.id, subscriber]);
+			this.#maybeCloseMediaSwitchWindow();
 		}
 	}
 
@@ -1093,6 +1157,7 @@ export class MediaServer
 
 	async #answerHandler(data)
 	{
+		this.#clearAnswerTimer();
 		this.#log('pcType: PUBLISHER; Start handling a remote answer');
 		let hasError = false;
 		const pendingCandidates = this.pendingCandidates.publisher.length;
@@ -1144,6 +1209,7 @@ export class MediaServer
 				this.#log('pcType: PUBLISHER; Handling a remote answer succeeded');
 				this.isWaitingAnswer = false;
 				await this.#sendOffer();
+				this.#maybeCloseMediaSwitchWindow();
 			}
 		}
 	}
@@ -1193,9 +1259,11 @@ export class MediaServer
 			this.isWaitingAnswer = true;
 			this.offersStack--;
 
+			const peerConnection = this.publisherPeerConnection;
+
 			try
 			{
-				let offer = await this.publisherPeerConnection.createOffer();
+				let offer = await peerConnection.createOffer();
 				let sdp = this.#filterCodecs(offer.sdp);
 
 				if (BX.message('call_use_tcp_sdp') === 'Y')
@@ -1208,22 +1276,174 @@ export class MediaServer
 					type: offer.type,
 				};
 
-				await this.publisherPeerConnection.setLocalDescription(offer);
+				// Recovery may have replaced or torn down the connection while createOffer() was pending.
+				// Drop this stale negotiation instead of applying it to the current connection.
+				if (this.peerConnectionFailed || this.publisherPeerConnection !== peerConnection)
+				{
+					this.#log('Dropping a stale offer: the connection was recovered while it was prepared');
+
+					return;
+				}
+
+				await peerConnection.setLocalDescription(offer);
 				this.#sendSignal({ offer });
 				this.#log('Sending an offer succeeded');
+
+				// Arm the answer-wait timeout only after the offer is actually on the wire: a slow local
+				// createOffer/setLocalDescription must not consume the answer budget and trip a reconnect
+				// before the server could even reply.
+				if (this.duringMediaSwitch)
+				{
+					this.#startAnswerTimer();
+				}
 			}
 			catch (e)
 			{
-				this.#log(`Sending an offer failed: ${e}`, LOG_LEVEL.ERROR);
+				const logMessage = `Sending an offer failed: ${e}`;
+				this.#log(logMessage, LOG_LEVEL.ERROR);
 				this.isWaitingAnswer = false;
-				await this.#sendOffer();
+				this.#clearAnswerTimer();
+
+				// Only a 1-1 media switch escalates a local offer failure to reconnect. Outside the switch
+				// (e.g. a large group room, where MediaServer recovery is server-driven via
+				// reconnectMediaServer) keep master's behaviour and resume the queued renegotiation:
+				// marking the connection failed here would drop later offers and stall ordinary
+				// (re)publication until an unrelated reconnect.
+				if (this.duringMediaSwitch)
+				{
+					this.#escalateRecovery('SENDING_OFFER', logMessage);
+				}
+				else
+				{
+					await this.#sendOffer();
+				}
+
+				return;
 			}
 		}
+	}
+
+	#startAnswerTimer()
+	{
+		this.#clearAnswerTimer();
+		this.answerTimer = setTimeout(() => this.#onAnswerTimeout(), this.answerTimeoutMs);
+	}
+
+	#clearAnswerTimer()
+	{
+		if (this.answerTimer)
+		{
+			clearTimeout(this.answerTimer);
+			this.answerTimer = null;
+		}
+	}
+
+	clearPendingAnswerTimer()
+	{
+		this.#clearAnswerTimer();
+	}
+
+	closeMediaSwitchWindowIfConnected()
+	{
+		// A subscribe-only path can already be connected when the switch window opens, with no further
+		// offer or connectionstatechange to trigger the window close; do it here so a later ordinary
+		// publication is not caught by the switch answer-timeout.
+		this.#maybeCloseMediaSwitchWindow();
+	}
+
+	#isMediaPathConnected()
+	{
+		// Complete only when the subscriber path is up AND every source the switch expected to publish is
+		// actually published with the publisher path up. Gating on the full expected set keeps the window
+		// open while a slower source (camera/screen still capturing) has not published yet, so its later
+		// offer stays inside the answer-timeout. With no expected sources the path is subscribe-only.
+		const subscriberUp = this.subscriberPeerConnection?.connectionState === 'connected';
+		if (!subscriberUp)
+		{
+			return false;
+		}
+
+		const expectedSources = this.expectedMediaSwitchSources;
+		if (!expectedSources || expectedSources.length === 0)
+		{
+			return true;
+		}
+
+		const publisherUp = this.publisherPeerConnection?.connectionState === 'connected';
+		if (!publisherUp)
+		{
+			return false;
+		}
+
+		const publishedSources = new Set(
+			(this.publisherPeerConnection?.getSenders?.() || [])
+				.map((sender) => sender.track?.source)
+				.filter((source) => source !== undefined && source !== null),
+		);
+
+		return expectedSources.every((source) => publishedSources.has(source));
+	}
+
+	#maybeCloseMediaSwitchWindow()
+	{
+		// The switch window (and its per-offer answer timeout) must cover the whole initial renegotiation
+		// series, but no longer: once the media path is connected and the offer queue has drained, close
+		// it so ordinary later renegotiation (camera/screen toggles on an established SFU call) is not
+		// subjected to the switch answer-timeout and a false reconnect.
+		if (!this.duringMediaSwitch || this.offersStack > 0 || this.isWaitingAnswer)
+		{
+			return;
+		}
+
+		if (!this.#isMediaPathConnected())
+		{
+			return;
+		}
+
+		this.duringMediaSwitch = false;
+		this.expectedMediaSwitchSources = [];
+		this.#clearAnswerTimer();
+		// Let the owning CallApi mirror the closed window on its aggregate switch state.
+		this.#triggerEvents('mediaSwitchWindowClosed', [this.id]);
+	}
+
+	#onAnswerTimeout()
+	{
+		this.#clearAnswerTimer();
+		this.isWaitingAnswer = false;
+
+		const logMessage = `Answer timeout on media switch after ${this.answerTimeoutMs}ms, reconnecting`;
+		this.#log(logMessage, LOG_LEVEL.WARNING);
+
+		this.#escalateRecovery('ANSWER_TIMEOUT', logMessage);
+	}
+
+	#escalateRecovery(reason, logMessage)
+	{
+		if (this.peerConnectionFailed)
+		{
+			return;
+		}
+
+		const additionalData = {
+			reconnectionReason: reason,
+			reconnectionReasonInfo: logMessage,
+		};
+		this.#triggerEvents('down', [this.id, additionalData]);
+
+		const issue = {
+			name: MONITORING_EVENTS_NAME_LIST.PEER_CONNECTION_REFUSED,
+			withCounter: true,
+		};
+		this.#triggerEvents('peerConnectionIssue', [this.id, issue]);
+		this.peerConnectionFailed = true;
+		clearInterval(this.callStatsInterval);
 	}
 
 	#beforeDisconnect()
 	{
 		clearInterval(this.callStatsInterval);
+		this.#clearAnswerTimer();
 		this.isConnected = false;
 		this.peerConnectionFailed = false;
 		this.isWaitingAnswer = false;

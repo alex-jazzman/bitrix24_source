@@ -8,6 +8,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 	// @vue/component
 	const DocumentPreview = {
 		name: 'DocumentPreview',
+		mixins: [sign_v2_b2e_vueUtil.LocMixin],
 		props: {
 			previewSrc: {
 				type: String,
@@ -31,10 +32,20 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				type: Boolean,
 				required: false,
 				default: false
+			},
+			isExternalPreview: {
+				type: Boolean,
+				required: false,
+				default: false
 			}
 		},
+		emits: ['preview'],
 		methods: {
 			previewDocument() {
+				if (this.isExternalPreview) {
+					this.$emit('preview');
+					return Promise.resolve();
+				}
 				if (this.documentId < 1) {
 					return Promise.resolve();
 				}
@@ -45,9 +56,23 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			}
 		},
 		template: `
-		<div class="sign-b2e_document_preview_container">
-			<div v-if="isIconVisible" @click="previewDocument()" class="sign-b2e_document_preview_icon"></div>
-			<img v-if="previewSrc" @click="previewDocument()" :class="previewImageClass" :src="previewSrc" :alt="title">
+		<div class="sign-b2e_document_preview_container" data-testid="sign-b2e-document-preview">
+			<button
+				v-if="isIconVisible"
+				type="button"
+				@click="previewDocument()"
+				class="sign-b2e_document_preview_icon"
+				:aria-label="loc('SIGN_V2_B2E_DOCUMENT_PREVIEW_OPEN_TITLE')"
+				data-testid="sign-b2e-document-preview-open-btn"
+			></button>
+			<img
+				v-if="previewSrc"
+				@click="previewDocument()"
+				:class="previewImageClass"
+				:src="previewSrc"
+				:alt="title"
+				data-testid="sign-b2e-document-preview-image"
+			>
 		</div>	
 	`
 	};
@@ -67,8 +92,14 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			maxPreviewCount: {
 				type: Number,
 				default: 7
+			},
+			isExternalPreview: {
+				type: Boolean,
+				required: false,
+				default: false
 			}
 		},
+		emits: ['preview'],
 		data() {
 			return {
 				isShowMoreButtonVisible: true,
@@ -107,6 +138,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			onShowLessClick() {
 				this.previewCount = this.maxPreviewCount;
 				this.isShowMoreButtonVisible = true;
+			},
+			previewDocument(uid) {
+				this.$emit('preview', uid);
 			}
 		},
 		template: `
@@ -117,6 +151,8 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 						:document-id="document?.documentId"
 						:preview-src="document?.previewUrl"
 						:is-icon-visible="true"
+						:is-external-preview="isExternalPreview"
+						@preview="previewDocument(document?.uid)"
 						preview-image-class="sign-b2e-regional-settings_apply_for_all_settings_preview">
 					</DocumentPreview>
 					<div class="sign-b2e-regional-settings_apply_for_all_settings_preview_title">

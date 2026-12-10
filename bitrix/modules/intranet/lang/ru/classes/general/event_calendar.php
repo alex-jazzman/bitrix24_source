@@ -468,4 +468,3 @@ $MESS["EC_BAN_EXCH_NO_SYNC"] = "Синхронизация не требуетс
 $MESS["EC_NONAME_EVENT"] = "Событие";
 $MESS["EC_RESERVE_NEW_ROOM_TITLE"] = "Бронирование переговорной в личном календаре";
 $MESS["EC_RESERVE_NEW_ROOM"] = "Забронировать переговорную";
-?>

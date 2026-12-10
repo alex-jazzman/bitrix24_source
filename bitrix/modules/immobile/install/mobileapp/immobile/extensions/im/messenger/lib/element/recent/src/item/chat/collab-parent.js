@@ -7,7 +7,7 @@ jn.define('im/messenger/lib/element/recent/item/chat/collab-parent', (require, e
 	const { Loc } = require('im/messenger/loc');
 	const { Theme } = require('im/lib/theme');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
-	const { RecentTab } = require('im/messenger/const');
+	const { MessageStatus, RecentTab } = require('im/messenger/const');
 
 	const { Feature } = require('im/messenger/lib/feature');
 	const { CollabItem } = require('im/messenger/lib/element/recent/item/chat/collab');
@@ -17,6 +17,24 @@ jn.define('im/messenger/lib/element/recent/item/chat/collab-parent', (require, e
 		CounterPostfix,
 		CounterSuffix,
 	} = require('im/messenger/lib/element/recent/const/test-id');
+
+	// Shaped like recentDefaultElement.message: ChatItem.createSubtitle() reads id === 0 as
+	// "no message" and shows the chat type description instead. The date stays null - an empty
+	// message has none, and every date branch checks the id before reading it.
+	const EMPTY_MESSAGE = Object.freeze({
+		id: 0,
+		chatId: 0,
+		senderId: 0,
+		date: null,
+		status: MessageStatus.received,
+		subTitleIcon: '',
+		sending: false,
+		text: '',
+		params: Object.freeze({
+			withFile: false,
+			withAttach: false,
+		}),
+	});
 
 	/**
 	 * @class CollabParentChatItem
@@ -48,20 +66,51 @@ jn.define('im/messenger/lib/element/recent/item/chat/collab-parent', (require, e
 
 			const item = this.getModelItem();
 
-			return Type.isPlainObject(item.ownMessage);
+			return Type.isPlainObject(item.uploadingState?.message) || Type.isPlainObject(item.ownMessage);
 		}
 
 		/**
+		 * The row shows a message of its own chat only. A message proven to belong to a
+		 * nested chat is dropped for an empty one, so the row falls back to the chat type
+		 * description instead of previewing the nested chat. A message being sent belongs to
+		 * this chat as well and outranks the stored own message, so the shown text and the
+		 * shown date keep coming from one message while the file is on its way.
 		 * @return {RecentMessage}
 		 */
 		getItemMessage()
 		{
+			const item = this.getModelItem();
 			if (this.isOwnMode())
 			{
-				return this.getModelItem().ownMessage;
+				return item.uploadingState?.message ?? item.ownMessage;
 			}
 
-			return super.getItemMessage();
+			const rowMessage = super.getItemMessage();
+			if (this.isMessageFromAnotherChat(rowMessage))
+			{
+				return EMPTY_MESSAGE;
+			}
+
+			return rowMessage;
+		}
+
+		/**
+		 * The row shows a message of its own chat, so the shown date follows that message.
+		 * Everything before this step - a draft, a file being sent - is the chain of the base
+		 * class, shared with the ordering date. A message that carries no date leaves the row
+		 * on its activity date instead of an empty date field.
+		 * @return {Date}
+		 */
+		getDisplayedMessageDate()
+		{
+			const rowActivityDate = super.getDisplayedMessageDate();
+			const message = this.getItemMessage();
+			if (!message?.id)
+			{
+				return rowActivityDate;
+			}
+
+			return message.date ?? rowActivityDate;
 		}
 
 		/**
@@ -105,7 +154,7 @@ jn.define('im/messenger/lib/element/recent/item/chat/collab-parent', (require, e
 		 */
 		createCounterStyle()
 		{
-			this.styles.counter.backgroundColor = this.isMute
+			this.styles.counter.backgroundColor = this.isMuted
 				? Theme.colors.base5
 				: Theme.colors.accentMainPrimaryalt;
 
@@ -129,7 +178,7 @@ jn.define('im/messenger/lib/element/recent/item/chat/collab-parent', (require, e
 			const dialogId = this.getModelItem().id;
 			const suffix = CounterSuffix.messages;
 			const value = this.messageCount > 0 ? this.messageCount : CounterValue.unread;
-			const postfix = this.isMute ? CounterPostfix.muted : CounterPostfix.unmuted;
+			const postfix = this.isMuted ? CounterPostfix.muted : CounterPostfix.unmuted;
 
 			this.counterTestId = `${prefix}-${dialogId}-${suffix}-${value}-${postfix}`;
 

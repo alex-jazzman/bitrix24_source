@@ -1,5 +1,6 @@
 import { Loc, Tag, Text } from 'main.core';
 import { Api } from 'sign.v2.api';
+import { UI } from 'ui.notification';
 import { Uploader } from 'ui.stamp.uploader';
 import Dummy from './dummy';
 import Block from './block';
@@ -16,13 +17,14 @@ export default class MyStamp extends Dummy
 	{
 		super(block);
 
+		const member = block.blocksManager.getMemberByPart(block.getMemberPart());
 		this.#uploader = new Uploader({
 			controller: {
 				upload: 'sign.upload.stampUploadController',
 			},
 			contact: {
 				id: 0,
-				label: 'Admin'
+				label: member?.name ?? '',
 			},
 		});
 		this.#uploader.subscribe('onSaveAsync', async (event) => {
@@ -107,11 +109,34 @@ export default class MyStamp extends Dummy
 	{
 		const memberPart = block.getMemberPart();
 		const member = block.blocksManager.getMemberByPart(memberPart);
-		await this.#api.saveStamp(member.uid, fileId);
+		// The answer is taken as it comes and shown here, so the notification of the api layer is turned
+		// off: the stamp of the company is refused whenever the caller may not change that company in
+		// CRM, and that is a reason the user has to read, not a silently closed dialog.
+		const response = await this.#api.saveStamp(member.uid, fileId, false);
+		const error = response?.errors?.[0];
+		if (response?.status === 'error' || error)
+		{
+			this.#notifyStampError(error?.message);
+			// Without this the block would keep the awaiting state it was put in before the upload and
+			// promise a stamp that was never stored.
+			block.await(false);
+
+			return;
+		}
+
 		block.assign();
 		const layout = MyStamp.currentBlock.getLayout();
 		const button = layout.querySelector('button[data-role="action"]');
 		button.textContent = Loc.getMessage('SIGN_EDITOR_BLOCK_CHANGE_STAMP');
+	}
+
+	#notifyStampError(message: ?string)
+	{
+		UI.Notification.Center.notify({
+			content: Text.encode(message || Loc.getMessage('SIGN_EDITOR_ERROR_STAMP_NOT_SAVED')),
+			autoHideDelay: 3000,
+			width: 480,
+		});
 	}
 
 	/**

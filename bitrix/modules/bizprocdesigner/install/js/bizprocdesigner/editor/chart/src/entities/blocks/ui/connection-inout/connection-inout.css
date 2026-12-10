@@ -1,0 +1,9 @@
+.ui-block-diagram:focus-visible:not(.--pointer-modality) .ui-block-diagram-connection.--current-branch {
+	z-index: calc(3 + var(--ui-block-diagram-elevation-offset, 0));
+}
+
+.ui-block-diagram:focus-visible:not(.--pointer-modality) .ui-block-diagram-connection.--current-branch
+.ui-block-diagram-connection__target {
+	stroke: var(--ui-color-focus-outline);
+	stroke-width: calc(var(--ui-focus-outline-width) / var(--editor-chart-connection-zoom, 1));
+}

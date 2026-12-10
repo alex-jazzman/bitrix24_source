@@ -72,6 +72,7 @@ jn.define('more-menu/block/company', (require, exports, module) => {
 		 * @param {string} props.helpdeskUrl
 		 * @param {object} props.counters
 		 * @param {function} props.onWhatsNewCounterChange
+		 * @param {function} [props.onTariffPromoClick]
 		 */
 		constructor(props)
 		{
@@ -207,7 +208,7 @@ jn.define('more-menu/block/company', (require, exports, module) => {
 		 */
 		#renderTariffDemoPlate()
 		{
-			const { tariffPlate, layout } = this.props;
+			const { tariffPlate, layout, onTariffPromoClick } = this.props;
 
 			if (!resolveCardSet(tariffPlate, SubscriptionState).demo)
 			{
@@ -218,6 +219,7 @@ jn.define('more-menu/block/company', (require, exports, module) => {
 				showPurchaseCta: Boolean(tariffPlate.tariff.cta),
 				isCtaForced: Boolean(tariffPlate.tariff.ctaForced),
 				layout,
+				onClick: onTariffPromoClick,
 				// DemoPlate already prefixes its own locators with `demo-`, and the root stays the one of
 				// the tariff block, so the locators of the plate do not depend on who mounts it
 				testId: this.getTestId('tariff-plate'),
@@ -284,6 +286,7 @@ jn.define('more-menu/block/company', (require, exports, module) => {
 		helpdeskUrl: PropTypes.string,
 		counters: PropTypes.object,
 		onWhatsNewCounterChange: PropTypes.func,
+		onTariffPromoClick: PropTypes.func,
 	};
 
 	module.exports = {

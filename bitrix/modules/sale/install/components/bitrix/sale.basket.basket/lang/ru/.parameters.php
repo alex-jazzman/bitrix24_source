@@ -42,6 +42,7 @@ $MESS["CVP_PAGE_ELEMENT_COUNT"] = "Количество элементов на 
 $MESS["CVP_PRODUCT_QUANTITY_VARIABLE"] = "Название переменной, в которой передается количество товара";
 $MESS["CVP_PRODUCT_PROPS_VARIABLE"] = "Название переменной, в которой передаются характеристики товара";
 $MESS["CVP_CONVERT_CURRENCY"] = "Показывать цены в одной валюте";
+$MESS["CVP_CURRENCY_ID"] = "Валюта, в которую будут сконвертированы цены";
 $MESS["CVP_HIDE_NOT_AVAILABLE"] = "Не отображать товары, которых нет на складах";
 $MESS["CVP_SHOW_NAME"] = "Показывать название";
 $MESS["CVP_SHOW_IMAGE"] = "Показывать изображение";

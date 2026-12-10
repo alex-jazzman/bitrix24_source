@@ -5,11 +5,19 @@ this.BX = this.BX || {};
 
 	const CONTROL_PANEL_BUTTONS = new Set(['transfer_mail', 'create_company_mail']);
 	const ENTRY_ACTION = 'mail.controlpanel.getEntryUrl';
+	const MIGRATION_ENTRY_ACTION = 'mail.MigrationNotice.transfer';
 	function leadsToControlPanel(buttonId) {
 		return CONTROL_PANEL_BUTTONS.has(buttonId);
 	}
 	async function openControlPanel() {
+		let panelWindow = null;
 		try {
+			panelWindow = window.open('about:blank', '_blank');
+			if (panelWindow === null) {
+				await announceRefusal();
+				return;
+			}
+			panelWindow.opener = null;
 			const {
 				data
 			} = await main_core.ajax.runAction(ENTRY_ACTION, {
@@ -17,13 +25,57 @@ this.BX = this.BX || {};
 			});
 			const url = main_core.Type.isStringFilled(data?.url) ? String(data.url) : '';
 			if (url === '') {
+				panelWindow.close();
 				await announceRefusal();
 				return;
 			}
-			window.location.href = url;
+			if (!panelWindow.closed) {
+				panelWindow.location.replace(url);
+			}
 		} catch (error) {
+			panelWindow?.close();
 			await announceRefusal(refusalOf(error));
 		}
+	}
+	async function openMigrationControlPanel(migrationToken) {
+		let panelWindow = null;
+		try {
+			panelWindow = window.open('about:blank', '_blank');
+			if (panelWindow === null) {
+				await announceRefusal();
+				return 'popup_blocked';
+			}
+			panelWindow.opener = null;
+			const {
+				data
+			} = await main_core.ajax.runAction(MIGRATION_ENTRY_ACTION, {
+				data: {
+					migrationToken
+				}
+			});
+			const url = main_core.Type.isStringFilled(data?.url) ? String(data.url) : '';
+			const consentGranted = data?.consentGranted === true;
+			if (url === '') {
+				panelWindow.close();
+				await announceRefusal();
+				return consentGranted ? 'sso_refused' : 'consent_refused';
+			}
+			if (!panelWindow.closed) {
+				panelWindow.location.replace(url);
+			}
+			return 'success';
+		} catch (error) {
+			panelWindow?.close();
+			await announceRefusal(refusalOf(error));
+			return consentWasGranted(error) ? 'sso_refused' : 'consent_refused';
+		}
+	}
+	function consentWasGranted(error) {
+		const errors = error?.errors;
+		if (!Array.isArray(errors)) {
+			return false;
+		}
+		return errors.some(item => item?.customData?.consentGranted === true);
 	}
 	function refusalOf(error) {
 		const errors = error?.errors;
@@ -62,7 +114,7 @@ this.BX = this.BX || {};
 		markPopupNode(popup, CLOSE_ICON_SELECTOR, testId);
 	}
 
-	function linkProps$2(url) {
+	function linkProps(url) {
 		if (!main_core.Type.isStringFilled(url)) {
 			return {};
 		}
@@ -70,13 +122,13 @@ this.BX = this.BX || {};
 			target: '_blank'
 		};
 	}
-	const ILLUSTRATION_SIZE$1 = 128;
-	const POPUP_ID$1 = 'mail-migration-notice-announcement';
-	const POPUP_CLOSE_TESTID$1 = 'mail-migration-notice-announcement-close';
-	let uiPromise$4 = null;
-	function loadUi$4() {
-		uiPromise$4 ??= main_core.Runtime.loadExtension('main.popup', 'ui.banner-dispatcher', 'ui.buttons', 'ui.system.illustration').then(exports => exports);
-		return uiPromise$4;
+	const ILLUSTRATION_SIZE = 128;
+	const POPUP_ID = 'mail-migration-notice-announcement';
+	const POPUP_CLOSE_TESTID = 'mail-migration-notice-announcement-close';
+	let uiPromise$1 = null;
+	function loadUi$1() {
+		uiPromise$1 ??= main_core.Runtime.loadExtension('main.popup', 'ui.banner-dispatcher', 'ui.buttons', 'ui.system.illustration').then(exports => exports);
+		return uiPromise$1;
 	}
 	function currentSliderId() {
 		return `${window.location.pathname}${window.location.search}`;
@@ -87,7 +139,7 @@ this.BX = this.BX || {};
 		#popup = null;
 		#release = null;
 		static async create(options) {
-			return new MigrationAnnouncement(options, await loadUi$4());
+			return new MigrationAnnouncement(options, await loadUi$1());
 		}
 		constructor(options, ui) {
 			this.#options = options;
@@ -118,9 +170,9 @@ this.BX = this.BX || {};
 			release?.();
 		}
 		#createPopup() {
-			const titleId = `${POPUP_ID$1}-title`;
+			const titleId = `${POPUP_ID}-title`;
 			const popup = this.#ui.PopupManager.create({
-				id: POPUP_ID$1,
+				id: POPUP_ID,
 				className: 'mail-migration-notice-announcement',
 				overlay: true,
 				fixed: true,
@@ -140,7 +192,7 @@ this.BX = this.BX || {};
 					}
 				}
 			});
-			markCloseIcon(popup, POPUP_CLOSE_TESTID$1);
+			markCloseIcon(popup, POPUP_CLOSE_TESTID);
 			return popup;
 		}
 		#renderContent(titleId) {
@@ -160,14 +212,14 @@ this.BX = this.BX || {};
 			}
 			return new this.#ui.Illustration({
 				name: this.#options.illustration,
-				size: ILLUSTRATION_SIZE$1
+				size: ILLUSTRATION_SIZE
 			}).render();
 		}
 		#renderButtons() {
 			return this.#options.actions.map((action, index) => new this.#ui.Button({
 				text: action.label,
 				link: leadsToControlPanel(action.id) ? '' : action.url,
-				props: leadsToControlPanel(action.id) ? {} : linkProps$2(action.url),
+				props: leadsToControlPanel(action.id) ? {} : linkProps(action.url),
 				dataset: {
 					testid: 'mail-migration-notice-announcement-btn'
 				},
@@ -193,328 +245,96 @@ this.BX = this.BX || {};
 		}
 	}
 
-	function linkProps$1(url) {
-		if (!main_core.Type.isStringFilled(url)) {
-			return {};
+	const pending = new WeakSet();
+	async function runMigrationAction(button, action) {
+		if (pending.has(button)) {
+			return null;
 		}
-		return url.startsWith('/') ? {} : {
-			target: '_blank'
-		};
+		pending.add(button);
+		button.setDisabled(true);
+		button.setWaiting(true);
+		try {
+			return await action();
+		} finally {
+			pending.delete(button);
+			button.setWaiting(false);
+			button.setDisabled(false);
+		}
 	}
-	let uiPromise$3 = null;
-	function loadUi$3() {
-		uiPromise$3 ??= main_core.Runtime.loadExtension('ui.alerts', 'ui.buttons').then(exports => exports);
-		return uiPromise$3;
-	}
-	class MigrationBanner {
-		#options;
-		#ui;
-		#alert = null;
-		#container = null;
+
+	const TRANSFER_MAIL = 'transfer_mail';
+	class MigrationConsentPanel {
+		options;
+		ui;
+		#panel = null;
 		static async create(options) {
-			return new MigrationBanner(options, await loadUi$3());
+			const ui = await main_core.Runtime.loadExtension('ui.buttons').then(exports => exports);
+			return new MigrationConsentPanel(options, ui);
 		}
 		constructor(options, ui) {
-			this.#options = options;
-			this.#ui = ui;
+			this.options = options;
+			this.ui = ui;
 		}
 		show() {
-			if (this.#alert !== null) {
+			if (this.#panel !== null) {
 				return;
 			}
-			this.#alert = new this.#ui.Alert({
-				text: main_core.Text.encode(this.#options.text),
-				color: this.#ui.Alert.Color.PRIMARY,
-				icon: this.#ui.Alert.Icon.INFO,
-				size: this.#ui.Alert.Size.MD,
-				closeBtn: true,
-				customClass: 'mail-migration-notice-banner --ui-context-content-light',
-				beforeMessageHtml: this.#renderTitle(),
-				afterMessageHtml: this.#renderActions()
-			});
-			const container = this.#alert.render();
-			this.#container = container;
-			main_core.Dom.attr(container, {
-				'data-testid': 'mail-migration-notice-banner',
-				role: 'status'
-			});
-			this.#adjustCloseBtn(container);
-			main_core.Dom.append(container, this.#options.container);
+			const titleId = 'mail-migration-consent-panel-title';
+			this.#panel = main_core.Tag.render`
+			<div
+				class="ui-alert ui-alert-primary ui-alert-md ui-alert-icon-info
+					mail-migration-consent-panel --ui-context-content-light"
+				data-testid="mail-migration-consent-panel"
+				role="region"
+				aria-labelledby="${titleId}"
+			>
+				<span class="ui-alert-message">
+				<span id="${titleId}" class="mail-migration-consent-panel__title">
+					${main_core.Text.encode(this.options.title)}
+				</span>
+				${main_core.Text.encode(this.options.text)}
+				${this.#renderActions()}
+				</span>
+			</div>
+		`;
+			main_core.Dom.append(this.#panel, this.options.container);
 		}
 		destroy() {
-			this.#releaseFocus();
-			this.#alert?.destroy();
-			this.#alert = null;
-			this.#container = null;
-		}
-		#adjustCloseBtn(container) {
-			const closeBtn = this.#alert?.getCloseBtn();
-			if (!main_core.Type.isDomNode(closeBtn)) {
-				return;
-			}
-			main_core.Dom.attr(closeBtn, {
-				role: 'button',
-				tabindex: '0',
-				'aria-label': main_core.Loc.getMessage('MAIL_MIGRATION_NOTICE_BANNER_CLOSE') ?? '',
-				'data-testid': 'mail-migration-notice-banner-close'
-			});
-			main_core.Event.bind(closeBtn, 'keydown', event => {
-				if (event.key === 'Enter' || event.key === ' ') {
-					event.preventDefault();
-					closeBtn.click();
-				}
-			});
-			main_core.Event.bind(container, 'click', event => {
-				if (closeBtn.contains(event.target)) {
-					this.#releaseFocus();
-				}
-			}, {
-				capture: true
-			});
-			main_core.Event.bind(closeBtn, 'click', () => this.#options.onDismiss());
-		}
-		#releaseFocus() {
-			if (this.#container?.contains(document.activeElement) !== true) {
-				return;
-			}
-			const host = this.#options.container;
-			if (!host.hasAttribute('tabindex')) {
-				main_core.Dom.attr(host, 'tabindex', '-1');
-			}
-			host.focus();
-		}
-		#renderTitle() {
-			return main_core.Tag.render`
-			<span class="mail-migration-notice-banner__title">${main_core.Text.encode(this.#options.title)}</span>
-		`;
+			main_core.Dom.remove(this.#panel);
+			this.#panel = null;
 		}
 		#renderActions() {
-			const actions = main_core.Tag.render`<div class="mail-migration-notice-banner__actions"></div>`;
-			this.#options.actions.forEach(action => {
-				new this.#ui.Button({
+			const actions = main_core.Tag.render`<div class="mail-migration-consent-panel__actions"></div>`;
+			this.options.actions.forEach(action => {
+				const isTransfer = action.id === TRANSFER_MAIL;
+				const button = new this.ui.Button({
 					text: action.label,
-					link: leadsToControlPanel(action.id) ? '' : action.url,
-					props: leadsToControlPanel(action.id) ? {} : linkProps$1(action.url),
+					link: isTransfer ? '' : action.url,
+					props: !isTransfer && main_core.Type.isStringFilled(action.url) ? {
+						target: '_blank'
+					} : {},
 					dataset: {
-						testid: 'mail-migration-notice-banner-btn'
+						testid: `mail-migration-consent-panel-${action.id}`
 					},
-					className: 'mail-migration-notice-banner__action',
-					size: this.#ui.ButtonSize.SMALL,
+					className: 'mail-migration-consent-panel__action',
+					size: this.ui.ButtonSize.SMALL,
 					useAirDesign: true,
-					style: this.#ui.AirButtonStyle.FILLED,
+					style: isTransfer ? this.ui.AirButtonStyle.FILLED : this.ui.AirButtonStyle.OUTLINE,
 					onclick: () => {
-						action.answer?.();
-						if (leadsToControlPanel(action.id)) {
-							void openControlPanel();
+						if (isTransfer && main_core.Type.isStringFilled(action.migrationToken)) {
+							void runMigrationAction(button, () => openMigrationControlPanel(action.migrationToken)).then(outcome => {
+								if (outcome === 'success' || outcome === 'sso_refused') {
+									this.destroy();
+									this.options.onConsentGranted?.();
+								}
+							});
 						}
 						return {};
 					}
-				}).renderTo(actions);
+				});
+				button.renderTo(actions);
 			});
 			return actions;
-		}
-	}
-
-	const HINT_BLOCK$1 = 'mail-migration-notice-dismiss-hint';
-	const HINT_CLOSE_TESTID$1 = 'mail-migration-notice-dismiss-hint-close';
-	let uiPromise$2 = null;
-	function loadUi$2() {
-		uiPromise$2 ??= main_core.Runtime.loadExtension('ui.notification').then(exports => exports);
-		return uiPromise$2;
-	}
-	function announce(message) {
-		void main_core.Runtime.loadExtension('ui.a11y').then(exports => {
-			exports.LiveAnnouncer?.announce(message);
-		})
-		.catch(() => {});
-	}
-	class MigrationDismissHint {
-		#hint;
-		#balloon = null;
-		#closed = false;
-		constructor(hint) {
-			this.#hint = hint;
-		}
-		show() {
-			void this.#draw();
-			announce(this.#hint);
-		}
-		close() {
-			this.#closed = true;
-			this.#balloon?.close();
-			this.#balloon = null;
-		}
-		async #draw() {
-			const ui = await loadUi$2().catch(() => null);
-			if (ui === null || this.#closed) {
-				return;
-			}
-			const balloon = ui.Center.notify({
-				content: main_core.Text.encode(this.#hint),
-				autoHide: false,
-				testId: HINT_BLOCK$1,
-				width: 'auto'
-			});
-			if (balloon !== undefined) {
-				this.#balloon = balloon;
-				main_core.Dom.addClass(balloon.getContainer(), HINT_BLOCK$1);
-				this.#adjustCloseBtn(balloon);
-			}
-		}
-		#adjustCloseBtn(balloon) {
-			const closeBtn = balloon.getCloseButton();
-			const label = main_core.Loc.getMessage('MAIL_MIGRATION_NOTICE_DISMISS_HINT_CLOSE');
-			main_core.Dom.attr(closeBtn, {
-				role: 'button',
-				tabindex: '0',
-				'aria-label': main_core.Type.isStringFilled(label) ? label : null,
-				'data-testid': HINT_CLOSE_TESTID$1
-			});
-			main_core.Event.bind(closeBtn, 'keydown', event => {
-				if (event.key === 'Enter' || event.key === ' ') {
-					event.preventDefault();
-					closeBtn.click();
-				}
-			});
-		}
-	}
-
-	function linkProps(url) {
-		if (!main_core.Type.isStringFilled(url)) {
-			return {};
-		}
-		return url.startsWith('/') ? {} : {
-			target: '_blank'
-		};
-	}
-	const ILLUSTRATION_SIZE = 96;
-	const DETAILS = 'details';
-	const POPUP_ID = 'mail-migration-notice-popup';
-	const POPUP_CLOSE_TESTID = 'mail-migration-notice-popup-close';
-	let uiPromise$1 = null;
-	function loadUi$1() {
-		uiPromise$1 ??= main_core.Runtime.loadExtension('main.popup', 'ui.banner-dispatcher', 'ui.buttons', 'ui.system.illustration').then(exports => exports);
-		return uiPromise$1;
-	}
-	class MigrationPopup {
-		#options;
-		#ui;
-		#popup = null;
-		#release = null;
-		#answered = false;
-		static async create(options) {
-			return new MigrationPopup(options, await loadUi$1());
-		}
-		constructor(options, ui) {
-			this.#options = options;
-			this.#ui = ui;
-		}
-		show() {
-			this.#ui.BannerDispatcher.normal.toQueue(onDone => {
-				this.#release = onDone;
-				this.#popup = this.#createPopup();
-				this.#popup.show();
-				this.#options.onShown();
-				return {};
-			});
-		}
-		destroy() {
-			this.#popup?.destroy();
-			this.#popup = null;
-			this.#releaseQueue();
-		}
-		#releaseQueue() {
-			const release = this.#release;
-			this.#release = null;
-			release?.();
-		}
-		#createPopup() {
-			const titleId = `${POPUP_ID}-title`;
-			const popup = this.#ui.PopupManager.create({
-				id: POPUP_ID,
-				className: 'mail-migration-notice-popup',
-				overlay: true,
-				closeIcon: true,
-				closeByEsc: true,
-				autoHide: false,
-				cacheable: false,
-				role: 'dialog',
-				ariaLabelledBy: titleId,
-				focusTrap: true,
-				content: this.#renderContent(titleId),
-				buttons: this.#renderButtons(),
-				events: {
-					onClose: () => {
-						this.#handleClose();
-						this.#releaseQueue();
-					}
-				}
-			});
-			markCloseIcon(popup, POPUP_CLOSE_TESTID);
-			return popup;
-		}
-		#handleClose() {
-			this.#popup = null;
-			if (this.#answered) {
-				return;
-			}
-			this.#answered = true;
-			this.#options.onDismiss();
-		}
-		#renderContent(titleId) {
-			return main_core.Tag.render`
-			<div class="mail-migration-notice-popup__content" data-testid="mail-migration-notice-popup">
-				${this.#renderIllustration()}
-				<div id="${titleId}" class="mail-migration-notice-popup__title">
-					${main_core.Text.encode(this.#options.title)}
-				</div>
-				<div class="mail-migration-notice-popup__text">${main_core.Text.encode(this.#options.text)}</div>
-			</div>
-		`;
-		}
-		#renderIllustration() {
-			if (!main_core.Type.isStringFilled(this.#options.illustration)) {
-				return '';
-			}
-			return new this.#ui.Illustration({
-				name: this.#options.illustration,
-				size: ILLUSTRATION_SIZE
-			}).render();
-		}
-		#renderButtons() {
-			return this.#options.actions.map((action, index) => new this.#ui.Button({
-				text: action.label,
-				link: leadsToControlPanel(action.id) ? '' : action.url,
-				props: leadsToControlPanel(action.id) ? {} : linkProps(action.url),
-				dataset: {
-					testid: 'mail-migration-notice-popup-btn'
-				},
-				className: 'mail-migration-notice-popup__action',
-				size: this.#ui.ButtonSize.MEDIUM,
-				useAirDesign: true,
-				style: this.#styleOf(action, index),
-				onclick: () => {
-					this.#answer(action);
-					if (leadsToControlPanel(action.id)) {
-						void openControlPanel();
-					}
-					return {};
-				}
-			}));
-		}
-		#styleOf(action, index) {
-			if (action.id === DETAILS) {
-				return this.#ui.AirButtonStyle.PLAIN_ACCENT;
-			}
-			return index === 0 ? this.#ui.AirButtonStyle.FILLED : this.#ui.AirButtonStyle.PLAIN;
-		}
-		#answer(action) {
-			if (action.answer === null) {
-				return;
-			}
-			this.#answered = true;
-			action.answer();
-			this.#popup?.close();
 		}
 	}
 
@@ -648,26 +468,14 @@ this.BX = this.BX || {};
 
 	const Code = Object.freeze({
 		Announcement: 'ann_1',
-		MigrationVariantA: 'mig_a',
-		MigrationVariantB: 'mig_b',
-		Banner: 'ban_1'
+		MigrationVariantA: 'mig_a'
 	});
-	const ILLUSTRATION = Object.freeze({
-		ann_1: 'announcement',
-		mig_a: 'email--warning',
-		mig_b: 'email--alert'
-	});
-	const Reaction = Object.freeze({
-		Shown: 'shown',
-		RemindLater: 'remind_later',
-		Dismissed: 'dismissed'
-	});
-	const REACTIONS = Object.values(Reaction);
 	const GET_ACTION = 'mail.MigrationNotice.get';
 	const REACT_ACTION = 'mail.MigrationNotice.react';
 	const PULL_EVENT = 'onPullEvent-mail';
 	const PULL_COMMAND = 'mailbox_migration_status_changed';
 	const PROBLEM_STATE_PULL_COMMAND = 'mailbox_grid_button_counter_refresh';
+	const CONSENT_GRANTED_EVENT = 'Mail.MigrationNotice:onConsentGranted';
 	const speakingSurfaces = new Set();
 	class MigrationNotice {
 		#surface;
@@ -675,7 +483,6 @@ this.BX = this.BX || {};
 		#mailboxId;
 		#decision;
 		#message = null;
-		#dismissHint = null;
 		#drawings = 0;
 		#watchedMailboxId = null;
 		#speaking = false;
@@ -704,7 +511,6 @@ this.BX = this.BX || {};
 		destroy() {
 			this.#drawings += 1;
 			this.#erase();
-			this.#closeDismissHint();
 			main_core_events.EventEmitter.unsubscribe(PULL_EVENT, this.#handlePull);
 			this.#watchedMailboxId = null;
 			this.#decision = null;
@@ -737,7 +543,6 @@ this.BX = this.BX || {};
 			}
 			const decision = await this.#request(GET_ACTION, data);
 			if (decision !== null) {
-				this.#closeDismissHint();
 				await this.#draw(decision);
 			}
 		}
@@ -757,38 +562,24 @@ this.BX = this.BX || {};
 		async #createMessage(decision) {
 			if (decision.code === Code.Announcement) {
 				return MigrationAnnouncement.create({
-					illustration: ILLUSTRATION[Code.Announcement],
+					illustration: 'announcement',
 					title: decision.title,
 					text: decision.text,
 					actions: this.#toActions(decision),
 					onShown: () => {
-						void this.#react(Reaction.Shown, false);
+						void this.#reportAnnouncementShown();
 					}
 				});
 			}
-			if (decision.code === Code.MigrationVariantA || decision.code === Code.MigrationVariantB) {
-				return MigrationPopup.create({
-					illustration: ILLUSTRATION[decision.code] ?? '',
-					title: decision.title,
-					text: decision.text,
-					actions: this.#toActions(decision),
-					onShown: () => {
-						void this.#react(Reaction.Shown, false);
-					},
-					onDismiss: () => {
-						this.#showDismissHint(decision.dismissHint);
-						void this.#react(Reaction.Dismissed, true);
-					}
-				});
-			}
-			if (decision.code === Code.Banner && this.#container !== null) {
-				return MigrationBanner.create({
+			if (this.#surface === 'mailbox_settings' && decision.code === Code.MigrationVariantA && this.#container !== null) {
+				return MigrationConsentPanel.create({
 					container: this.#container,
 					title: decision.title,
 					text: decision.text,
 					actions: this.#toActions(decision),
-					onDismiss: () => {
-						void this.#react(Reaction.Dismissed, true);
+					onConsentGranted: () => {
+						main_core_events.EventEmitter.emit(CONSENT_GRANTED_EVENT);
+						void this.#load();
 					}
 				});
 			}
@@ -798,50 +589,26 @@ this.BX = this.BX || {};
 			this.#message?.destroy();
 			this.#message = null;
 		}
-		#showDismissHint(hint) {
-			if (!main_core.Type.isStringFilled(hint)) {
-				return;
-			}
-			this.#closeDismissHint();
-			const dismissHint = new MigrationDismissHint(hint);
-			this.#dismissHint = dismissHint;
-			dismissHint.show();
-		}
-		#closeDismissHint() {
-			this.#dismissHint?.close();
-			this.#dismissHint = null;
-		}
-		async #react(reaction, draw) {
+		async #reportAnnouncementShown() {
 			const reactionToken = this.#decision?.reactionToken ?? '';
-			if (!main_core.Type.isStringFilled(reactionToken)) {
-				return;
-			}
-			const decision = await this.#request(REACT_ACTION, {
-				reactionToken,
-				reaction
-			});
-			if (draw && decision !== null) {
-				await this.#draw(decision);
+			if (main_core.Type.isStringFilled(reactionToken)) {
+				await this.#request(REACT_ACTION, {
+					reactionToken,
+					reaction: 'shown'
+				});
 			}
 		}
 		#toActions(decision) {
-			return decision.buttons.filter(button => this.#leadsSomewhere(button)).map(button => ({
+			return decision.buttons.filter(button => this.#leadsSomewhere(button, decision.migrationToken)).map(button => ({
 				id: button.id,
 				label: button.label,
 				url: main_core.Type.isStringFilled(button.url) ? button.url : '',
-				answer: this.#toAnswer(button)
+				answer: null,
+				migrationToken: button.id === 'transfer_mail' ? decision.migrationToken ?? '' : ''
 			}));
 		}
-		#leadsSomewhere(button) {
-			return main_core.Type.isStringFilled(button?.label) && (main_core.Type.isStringFilled(button?.url) || REACTIONS.includes(button?.id));
-		}
-		#toAnswer(button) {
-			if (main_core.Type.isStringFilled(button.url)) {
-				return null;
-			}
-			return () => {
-				void this.#react(button.id, true);
-			};
+		#leadsSomewhere(button, migrationToken = '') {
+			return main_core.Type.isStringFilled(button?.label) && (main_core.Type.isStringFilled(button?.url) || button?.id === 'transfer_mail' && main_core.Type.isStringFilled(migrationToken));
 		}
 		#watch(mailboxId) {
 			if (mailboxId === null || this.#watchedMailboxId === mailboxId) {
@@ -900,11 +667,13 @@ this.BX = this.BX || {};
 				text: main_core.Type.isString(value.text) ? value.text : '',
 				buttons: main_core.Type.isArray(value.buttons) ? value.buttons : [],
 				dismissHint: main_core.Type.isString(value.dismissHint) ? value.dismissHint : '',
-				reactionToken: main_core.Type.isString(value.reactionToken) ? value.reactionToken : ''
+				reactionToken: main_core.Type.isString(value.reactionToken) ? value.reactionToken : '',
+				migrationToken: main_core.Type.isString(value.migrationToken) ? value.migrationToken : ''
 			};
 		}
 	}
 
+	exports.MigrationConsentPanel = MigrationConsentPanel;
 	exports.MigrationControlPanel = MigrationControlPanel;
 	exports.MigrationNotice = MigrationNotice;
 	exports.MigrationPanelHint = MigrationPanelHint;

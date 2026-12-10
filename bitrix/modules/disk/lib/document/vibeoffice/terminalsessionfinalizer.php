@@ -7,50 +7,35 @@ namespace Bitrix\Disk\Document\Vibeoffice;
 use Bitrix\Disk\Document\Models\DocumentService;
 use Bitrix\Disk\Document\Models\DocumentSession;
 use Bitrix\Disk\Document\Models\DocumentSessionTable;
-use Bitrix\Disk\Document\Models\RestrictionLogTable;
-use Bitrix\Disk\Document\OnlyOffice\RestrictionManager;
+use Bitrix\Disk\Document\Vibeoffice\Logging\DatabaseFailureResult;
+use Bitrix\Disk\Document\Vibeoffice\Models\DocumentStateTable;
+use Bitrix\Disk\Document\Vibeoffice\Models\PlatformSessionTable;
 use Bitrix\Main\Application;
+use Bitrix\Disk\Document\Vibeoffice\Logging\LoggerProvider;
 use Bitrix\Main\Error;
 use Bitrix\Main\Result;
-use Closure;
+use Bitrix\Main\Type\DateTime;
 use Throwable;
 
 final class TerminalSessionFinalizer implements TerminalSessionFinalizerInterface
 {
-	private const OPERATION_FINALIZE_DOCUMENT = 'vibeoffice_finalize_document';
-	private const OPERATION_FINALIZE_DRAIN_SESSION = 'vibeoffice_finalize_drain_session';
-	private const OPERATION_FINALIZE_DRAIN_DOCUMENT = 'vibeoffice_finalize_drain_document';
-	private const NOTIFICATION_ERROR_CODE = 'restriction_notification_failed';
+	private const LOGGER_ID = 'disk.vibeoffice.finalizer';
 
-	private RestrictionManager $restrictionManager;
-	private Closure $publicationHandler;
-	private Closure $diagnosticHandler;
 	private DocumentStateRepository $repository;
 	private ?string $lockedHostDocKey = null;
-	private bool $restrictionLocked = false;
-	private int $deletedRestrictionCount = 0;
 
 	/**
-	 * @param callable(int): void|null $publicationHandler Internal after-commit seam for tests.
-	 * @param callable(string): void|null $diagnosticHandler Internal diagnostic seam for tests.
+	 * Whether the finalization running right now also takes the local row of the session with it.
+	 *
+	 * Internal state rather than a parameter of {@see self::finalizeSessions()}: the contract of
+	 * {@see TerminalSessionFinalizerInterface} is what the webhook and the drain call, and a
+	 * parameter none of them can pass would be silently dropped by any decorator of theirs.
 	 */
-	public function __construct(
-		?RestrictionManager $restrictionManager = null,
-		?callable $publicationHandler = null,
-		?callable $diagnosticHandler = null,
-		?DocumentStateRepository $repository = null,
-	)
+	private bool $removeFinalizedLocalSessions = false;
+
+	public function __construct(?DocumentStateRepository $repository = null)
 	{
-		$this->restrictionManager = $restrictionManager ?? new RestrictionManager();
 		$this->repository = $repository ?? new DocumentStateRepository();
-		$this->publicationHandler = Closure::fromCallable(
-			$publicationHandler
-			?? fn(int $availableCount) => $this->restrictionManager->notifyRestrictionLogChanged($availableCount)
-		);
-		$this->diagnosticHandler = Closure::fromCallable(
-			$diagnosticHandler
-			?? static fn(string $message) => \AddMessage2Log($message, 'disk')
-		);
 	}
 
 	public function withDocumentTransaction(string $hostDocKey, callable $mutation): Result
@@ -59,7 +44,6 @@ final class TerminalSessionFinalizer implements TerminalSessionFinalizerInterfac
 		{
 			return (new Result())->addError(new Error('Finalization is already running.', 'vibeoffice_finalize_nested'));
 		}
-		$this->deletedRestrictionCount = 0;
 		try
 		{
 			$result = $this->repository->withLockedDocument(
@@ -70,33 +54,12 @@ final class TerminalSessionFinalizer implements TerminalSessionFinalizerInterfac
 					return $mutation($state);
 				},
 			);
-			if ($result->isSuccess() && $this->deletedRestrictionCount > 0)
-			{
-				try
-				{
-					$availableCount = $this->restrictionManager->getAvailableDocumentSessionCount();
-				}
-				catch (Throwable)
-				{
-					$availableCount = null;
-				}
-				$this->publishAfterCommit((new Result())->setData([
-					'deletedCount' => $this->deletedRestrictionCount,
-					'availableCount' => $availableCount,
-				]), 'vibeoffice_finalize_sessions', $hostDocKey);
-			}
 
 			return $result;
 		}
 		finally
 		{
 			$this->lockedHostDocKey = null;
-			$this->deletedRestrictionCount = 0;
-			if ($this->restrictionLocked)
-			{
-				$this->restrictionManager->unlock();
-				$this->restrictionLocked = false;
-			}
 		}
 	}
 
@@ -109,28 +72,23 @@ final class TerminalSessionFinalizer implements TerminalSessionFinalizerInterfac
 		$sessionIds = array_values(array_unique(array_filter($sessionIds, static fn($id): bool => is_int($id) && $id > 0)));
 		if ($sessionIds === [])
 		{
-			return (new Result())->setData(['sessionIds' => [], 'deletedCount' => 0]);
+			return (new Result())->setData(['sessionIds' => []]);
 		}
-		if (!$this->restrictionLocked)
-		{
-			if (!$this->restrictionManager->lock())
-			{
-				return (new Result())->addError(new Error('Could not lock document restrictions.', 'lock_timeout'));
-			}
-			$this->restrictionLocked = true;
-		}
+
 		$registry = new SessionRegistry($this->repository);
-		$hashes = [];
 		$finalized = [];
 		foreach (array_chunk($sessionIds, 300) as $chunk)
 		{
 			$query = DocumentSessionTable::query()->setSelect(['*'])
-				->whereIn('ID', $chunk)->where('SERVICE', DocumentService::Vibeoffice->value);
+				->whereIn('ID', $chunk)->where('SERVICE', DocumentService::Vibeoffice->value)
+			;
 			foreach (DocumentStateRepository::fetchAllForUpdate($query) as $row)
 			{
 				$session = DocumentSession::buildFromArray($row);
 				$id = (int)$session->getId();
-				if (HostDocumentKey::resolve($session) !== $this->lockedHostDocKey || $registry->hasLiveSessions($id))
+				if (HostDocumentKey::resolve($session) !== $this->lockedHostDocKey
+					|| $registry->hasLiveSessions($id) || $registry->canContinueAddressedOpen($session)
+					|| OpenDebtCarrier::contextHasUnfinishedRecovery($row['CONTEXT'] ?? null))
 				{
 					continue;
 				}
@@ -143,44 +101,319 @@ final class TerminalSessionFinalizer implements TerminalSessionFinalizerInterfac
 					}
 					$finalized[] = $id;
 				}
-				$hashes[$session->getExternalHash()] = true;
-			}
-		}
-
-		$deleted = 0;
-		foreach (array_keys($hashes) as $hash)
-		{
-			if ($this->hasActiveSessions($hash) || $registry->hasLiveSessionsForHash($hash))
-			{
-				continue;
-			}
-			$rows = RestrictionLogTable::query()->setSelect(['ID'])->where('EXTERNAL_HASH', $hash)->exec();
-			while ($row = $rows->fetch())
-			{
-				$delete = RestrictionLogTable::delete((int)$row['ID']);
-				if (!$delete->isSuccess())
+				if ($this->removeFinalizedLocalSessions)
 				{
-					return (new Result())->addErrors($delete->getErrors());
+					$delete = DocumentSessionTable::delete($id);
+					if (!$delete->isSuccess())
+					{
+						return (new Result())->addErrors($delete->getErrors());
+					}
 				}
-				$deleted++;
 			}
 		}
-		$this->deletedRestrictionCount += $deleted;
 
-		return (new Result())->setData(['sessionIds' => $finalized, 'deletedCount' => $deleted]);
+		return (new Result())->setData(['sessionIds' => $finalized]);
+	}
+
+	/**
+	 * Internal receipt: snapshot fields, kind, selection, refused, nullable openToken and optional preserveLocalSession.
+	 * A VIEW receipt must come from this attempt's manager-owned row, after preparation/open failed.
+	 */
+	public function releaseRefusedCapacityAttempt(array $receipt): Result
+	{
+		$sessionId = is_int($receipt['sessionId'] ?? null) ? $receipt['sessionId'] : 0;
+		try
+		{
+			if (!$this->isValidCapacityReceipt($receipt))
+			{
+				$result = (new Result())->addError(new Error(
+					'Invalid refused Vibeoffice attempt.', 'vibeoffice_capacity_receipt_invalid',
+				));
+			}
+			elseif (!$receipt['refused'])
+			{
+				return $this->capacityReleaseStatus('preserved_live', $sessionId);
+			}
+			else
+			{
+				$result = $this->withDocumentTransaction($receipt['hostDocKey'],
+					fn(): Result => $this->releaseLockedCapacityAttempt($receipt),
+				);
+			}
+		}
+		catch (Throwable)
+		{
+			$result = (new Result())->addError(new Error(
+				'Could not release the refused Vibeoffice attempt.', 'vibeoffice_capacity_release_failed',
+			));
+		}
+
+		if (!$result->isSuccess())
+		{
+			$result->setData([
+				'status' => 'failed',
+				'sessionId' => $sessionId,
+			]);
+			LoggerProvider::get(self::LOGGER_ID)->error('vibeoffice finalizer', [
+				'operation' => 'finalize',
+				'code' => 'finalizer_failed',
+				'document_session_id' => $sessionId,
+			]);
+		}
+
+		return $result;
+	}
+
+	private function releaseLockedCapacityAttempt(array $receipt): Result
+	{
+		$sessionId = $receipt['sessionId'];
+		$row = DocumentStateRepository::fetchForUpdate(DocumentSessionTable::query()->setSelect(['*'])
+			->where('ID', $sessionId)->where('SERVICE', DocumentService::Vibeoffice->value));
+		if ($row)
+		{
+			$snapshot = DocumentSessionManager::snapshotSession(DocumentSession::buildFromArray($row));
+			foreach ($snapshot as $field => $value)
+			{
+				if ($receipt[$field] !== $value)
+				{
+					return (new Result())->addError(new Error(
+						'Refused Vibeoffice session changed.', 'vibeoffice_capacity_identity_mismatch',
+					));
+				}
+			}
+		}
+
+		$registry = new SessionRegistry($this->repository);
+		if ($receipt['openToken'] !== null)
+		{
+			$binding = DocumentStateRepository::fetchForUpdate(PlatformSessionTable::query()
+				->setSelect(SharedEditingSchema::sessionFields())
+				->where('OPEN_TOKEN', $receipt['openToken']));
+			if ($binding)
+			{
+				if ((int)$binding['DOCUMENT_SESSION_ID'] !== $sessionId
+					|| $binding['HOST_DOC_KEY'] !== $receipt['hostDocKey'])
+				{
+					return (new Result())->addError(new Error(
+						'Refused Vibeoffice open binding changed.', 'vibeoffice_capacity_binding_mismatch',
+					));
+				}
+				if ($binding['STATUS'] === PlatformSessionTable::STATUS_PENDING)
+				{
+					// The refusal proves the outcome only when no send of the token is left without its answer;
+					// an attempt still owing one stays pending and keeps its session as a live claim.
+					$cancel = $registry->cancelDefinitiveOpen($receipt['openToken']);
+					if (!$cancel->isSuccess() && !self::isUnresolvedOpen($cancel))
+					{
+						return (new Result())->addErrors($cancel->getErrors());
+					}
+				}
+			}
+		}
+
+		if (!$row)
+		{
+			return $this->capacityReleaseStatus('absent', $sessionId);
+		}
+		if ($receipt['kind'] === 'VIEW' && $receipt['selection'] !== 'new')
+		{
+			return $this->capacityReleaseStatus('preserved_reused', $sessionId);
+		}
+		// Cancellation can succeed without removing a lease completed by a concurrent open.
+		if ($registry->hasLiveSessions($sessionId) || OpenDebtCarrier::contextHasUnfinishedRecovery($row['CONTEXT'] ?? null))
+		{
+			return $this->capacityReleaseStatus('preserved_live', $sessionId);
+		}
+		if (($receipt['preserveLocalSession'] ?? false) === true)
+		{
+			return $this->capacityReleaseStatus('preserved_unowned', $sessionId);
+		}
+
+		$delete = DocumentSessionTable::delete($sessionId);
+
+		return $delete->isSuccess()
+			? $this->capacityReleaseStatus('released', $sessionId)
+			: (new Result())->addErrors($delete->getErrors());
+	}
+
+	private function isValidCapacityReceipt(array $receipt): bool
+	{
+		foreach (['sessionId', 'objectId', 'userId', 'type'] as $field)
+		{
+			if (!isset($receipt[$field]) || !is_int($receipt[$field]))
+			{
+				return false;
+			}
+		}
+		foreach (['versionId', 'attachedObjectId', 'externalLinkId'] as $field)
+		{
+			if (!array_key_exists($field, $receipt)
+				|| ($receipt[$field] !== null && (!is_int($receipt[$field]) || $receipt[$field] < 0)))
+			{
+				return false;
+			}
+		}
+		foreach (['externalHash', 'hostDocKey'] as $field)
+		{
+			if (!is_string($receipt[$field] ?? null) || $receipt[$field] === '')
+			{
+				return false;
+			}
+		}
+
+		return $receipt['sessionId'] > 0 && $receipt['objectId'] > 0
+			&& ($receipt['service'] ?? null) === DocumentService::Vibeoffice->value
+			&& in_array($receipt['kind'] ?? null, ['EDIT', 'VIEW'], true)
+			&& $receipt['type'] === ($receipt['kind'] === 'EDIT'
+				? DocumentSession::TYPE_EDIT : DocumentSession::TYPE_VIEW)
+			&& in_array($receipt['selection'] ?? null, ['new', 'reused'], true)
+			&& is_bool($receipt['refused'] ?? null)
+			&& (!array_key_exists('preserveLocalSession', $receipt) || is_bool($receipt['preserveLocalSession']))
+			&& array_key_exists('openToken', $receipt)
+			&& ($receipt['openToken'] === null || (is_string($receipt['openToken'])
+				&& preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/Di',
+					$receipt['openToken']) === 1));
+	}
+
+	private static function isUnresolvedOpen(Result $result): bool
+	{
+		foreach ($result->getErrors() as $error)
+		{
+			if ($error->getCode() !== SessionRegistry::ERROR_CODE_OPEN_UNRESOLVED)
+			{
+				return false;
+			}
+		}
+
+		return !$result->isSuccess();
+	}
+
+	private function capacityReleaseStatus(string $status, int $sessionId): Result
+	{
+		return (new Result())->setData([
+			'status' => $status,
+			'sessionId' => $sessionId,
+		]);
+	}
+
+	/** Release a refused attempt only when the platform has no live session for it. */
+	public function releaseRefusedEditSession(DocumentSession $session, bool $removeLocalSession = false): Result
+	{
+		if (!$session->isEdit()
+			|| $session->getService() !== DocumentService::Vibeoffice || !$session->getId())
+		{
+			return new Result();
+		}
+
+		$hostDocKey = HostDocumentKey::resolve($session);
+		if ($this->repository->getByKey($hostDocKey))
+		{
+			$this->removeFinalizedLocalSessions = $removeLocalSession;
+			try
+			{
+				$result = $this->withDocumentTransaction(
+					$hostDocKey,
+					function () use ($session): Result {
+						$cancel = (new SessionRegistry($this->repository))->cancelUnsentPendingOpens((int)$session->getId());
+
+						return $cancel->isSuccess() ? $this->finalizeSessions([(int)$session->getId()]) : $cancel;
+					},
+				);
+			}
+			finally
+			{
+				$this->removeFinalizedLocalSessions = false;
+			}
+		}
+		elseif ((new SessionRegistry($this->repository))->hasLiveSessions((int)$session->getId())
+			|| OpenDebtCarrier::hasUnfinishedRecovery((int)$session->getId()))
+		{
+			return new Result();
+		}
+		else
+		{
+			$result = $this->finalizeDrainSession($session);
+		}
+
+		if (!$result->isSuccess())
+		{
+			LoggerProvider::get(self::LOGGER_ID)->error('vibeoffice finalizer', [
+				'operation' => 'finalize',
+				'code' => 'finalizer_failed',
+				'document_session_id' => (int)$session->getId(),
+			]);
+		}
+
+		return $result;
+	}
+
+	public function deactivateIdleViewSession(DocumentSession $session): Result
+	{
+		if (!$session->isView()
+			|| $session->getService() !== DocumentService::Vibeoffice || !$session->getId())
+		{
+			return new Result();
+		}
+
+		$hostDocKey = HostDocumentKey::resolve($session);
+		if ($this->repository->getByKey($hostDocKey))
+		{
+			return $this->withDocumentTransaction(
+				$hostDocKey,
+				function () use ($session): Result {
+					$cancel = (new SessionRegistry($this->repository))->cancelUnsentPendingOpens((int)$session->getId());
+
+					return $cancel->isSuccess() ? $this->finalizeSessions([(int)$session->getId()]) : $cancel;
+				},
+			);
+		}
+
+		return $this->finalize(
+			function () use ($session): Result {
+				$sessionId = (int)$session->getId();
+				$row = DocumentStateRepository::fetchForUpdate(
+					DocumentSessionTable::query()
+						->setSelect(['ID', 'STATUS', 'CONTEXT'])
+						->where('ID', $sessionId)
+						->where('SERVICE', DocumentService::Vibeoffice->value),
+				);
+				if (!$row || (int)$row['STATUS'] !== DocumentSessionTable::STATUS_ACTIVE)
+				{
+					return new Result();
+				}
+				if ((new SessionRegistry($this->repository))->hasLiveSessions($sessionId)
+					|| OpenDebtCarrier::contextHasUnfinishedRecovery($row['CONTEXT'] ?? null))
+				{
+					return new Result();
+				}
+
+				$update = DocumentSessionTable::update($sessionId, [
+					'STATUS' => DocumentSessionTable::STATUS_NON_ACTIVE,
+				]);
+
+				return $update->isSuccess() ? new Result() : (new Result())->addErrors($update->getErrors());
+			},
+		);
 	}
 
 	public function finalizeDocument(string $externalHash): Result
 	{
+		if ($this->repository->getByKey($externalHash) !== null)
+		{
+			return $this->withDocumentTransaction($externalHash, function () use ($externalHash): Result {
+				$terminal = (new SessionRegistry($this->repository))->recordLegacyTerminal($externalHash);
+
+				return $terminal->isSuccess() ? $this->finalizeSessions($terminal->getData()['sessionIds']) : $terminal;
+			});
+		}
 		return $this->finalize(
-			$externalHash,
-			self::OPERATION_FINALIZE_DOCUMENT,
 			function () use ($externalHash): Result {
 				$rows = DocumentSessionTable::query()->setSelect(['*'])
 					->where('EXTERNAL_HASH', $externalHash)
 					->where('SERVICE', DocumentService::Vibeoffice->value)
 					->where('STATUS', DocumentSessionTable::STATUS_ACTIVE)
-					->exec();
+					->exec()
+				;
 				while ($row = $rows->fetch())
 				{
 					if (HostDocumentKey::resolve(DocumentSession::buildFromArray($row)) !== $externalHash)
@@ -193,50 +426,23 @@ final class TerminalSessionFinalizer implements TerminalSessionFinalizerInterfac
 						return (new Result())->addErrors($update->getErrors());
 					}
 				}
-				if ($this->hasActiveSessions($externalHash))
-				{
-					return (new Result())->setData(['deletedCount' => 0]);
-				}
 
-				return $this->restrictionManager->deleteByExternalHash($externalHash);
+				return new Result();
 			},
 		);
 	}
 
-	private function hasActiveSessions(string $externalHash): bool
-	{
-		return (bool)DocumentSessionTable::query()->setSelect(['ID'])
-			->where('EXTERNAL_HASH', $externalHash)->where('STATUS', DocumentSessionTable::STATUS_ACTIVE)
-			->setLimit(1)->fetch();
-	}
-
 	public function finalizeDrainSession(DocumentSession $session): Result
 	{
-		$externalHash = $session->getExternalHash();
-
 		return $this->finalize(
-			$externalHash,
-			self::OPERATION_FINALIZE_DRAIN_SESSION,
-			function () use ($session, $externalHash): Result {
+			function () use ($session): Result {
 				$deleteResult = DocumentSessionTable::delete((int)$session->getId());
 				if (!$deleteResult->isSuccess())
 				{
 					return (new Result())->addErrors($deleteResult->getErrors());
 				}
 
-				$activeSession = DocumentSessionTable::getRow([
-					'select' => ['ID'],
-					'filter' => [
-						'=EXTERNAL_HASH' => $externalHash,
-						'=STATUS' => DocumentSessionTable::STATUS_ACTIVE,
-					],
-				]);
-				if ($activeSession !== null)
-				{
-					return (new Result())->setData(['deletedCount' => 0]);
-				}
-
-				return $this->restrictionManager->deleteByExternalHash($externalHash);
+				return new Result();
 			},
 		);
 	}
@@ -244,8 +450,6 @@ final class TerminalSessionFinalizer implements TerminalSessionFinalizerInterfac
 	public function finalizeDrainDocument(string $externalHash): Result
 	{
 		return $this->finalize(
-			$externalHash,
-			self::OPERATION_FINALIZE_DRAIN_DOCUMENT,
 			function () use ($externalHash): Result {
 				$rows = DocumentSessionTable::query()
 					->setSelect(['ID'])
@@ -263,7 +467,90 @@ final class TerminalSessionFinalizer implements TerminalSessionFinalizerInterfac
 					}
 				}
 
-				return $this->restrictionManager->deleteByExternalHash($externalHash);
+				return new Result();
+			},
+		);
+	}
+
+	/**
+	 * Unlike {@see self::finalizeDocument()} it does not skip a session whose pinned key differs from
+	 * its hash: nobody is left to close such a document, so the platform rows stay for MaintenanceAgent.
+	 */
+	public function abandonDocument(string $externalHash): Result
+	{
+		return $this->finalize(
+			static function () use ($externalHash): Result {
+				$rows = DocumentStateRepository::fetchAllForUpdate(
+					DocumentSessionTable::query()
+						->setSelect(['*'])
+						->where('EXTERNAL_HASH', $externalHash)
+						->where('SERVICE', DocumentService::Vibeoffice->value)
+						->where('STATUS', DocumentSessionTable::STATUS_ACTIVE)
+						->setOrder(['ID' => 'ASC']),
+				);
+				$hasSharedColumns = SharedEditingSchema::hasColumns();
+				$registry = $hasSharedColumns ? new SessionRegistry() : null;
+				$states = [];
+				$sessionIds = [];
+				foreach ($rows as $row)
+				{
+					$id = (int)$row['ID'];
+					$session = DocumentSession::buildFromArray($row);
+					$hasSharedBinding = false;
+					if ($hasSharedColumns)
+					{
+						$bindings = DocumentStateRepository::fetchAllForUpdate(
+							PlatformSessionTable::query()
+								->setSelect(['*'])
+								->where('DOCUMENT_SESSION_ID', $id)
+								->setOrder(['ID' => 'ASC']),
+						);
+						foreach ($bindings as $binding)
+						{
+							$hostDocKey = (string)($binding['HOST_DOC_KEY'] ?? '');
+							if ($hostDocKey === '' || ($binding['STATUS'] ?? '') === PlatformSessionTable::STATUS_REFUSED)
+							{
+								continue;
+							}
+							$states[$hostDocKey] ??= DocumentStateTable::query()
+								->setSelect(['EDIT_SCOPE_VERSION'])
+								->where('HOST_DOC_KEY', $hostDocKey)
+								->fetch() ?: [];
+							if (SharedSessionScope::version($states[$hostDocKey]) === 1
+								&& SharedSessionScope::matchesBinding($session, $binding))
+							{
+								$hasSharedBinding = true;
+								SharedEditingUsage::markUsed();
+								$marked = $registry->markRevokeLocked($binding);
+								if (!$marked->isSuccess())
+								{
+									return (new Result())->addErrors($marked->getErrors());
+								}
+							}
+						}
+					}
+					$updateFields = ['STATUS' => DocumentSessionTable::STATUS_NON_ACTIVE];
+					if ($hasSharedBinding)
+					{
+						$updatedContext = DocumentSessionManager::withAbandonedSavePending(
+							is_string($row['CONTEXT'] ?? null) ? $row['CONTEXT'] : null,
+							true,
+						);
+						if ($updatedContext === null)
+						{
+							return (new Result())->addError(new Error('Could not persist abandoned save debt.'));
+						}
+						$updateFields['CONTEXT'] = $updatedContext;
+					}
+					$update = DocumentSessionTable::update($id, $updateFields);
+					if (!$update->isSuccess())
+					{
+						return (new Result())->addErrors($update->getErrors());
+					}
+					$sessionIds[] = $id;
+				}
+
+				return (new Result())->setData(['sessionIds' => $sessionIds]);
 			},
 		);
 	}
@@ -271,17 +558,8 @@ final class TerminalSessionFinalizer implements TerminalSessionFinalizerInterfac
 	/**
 	 * @param callable(): Result $mutation
 	 */
-	private function finalize(string $externalHash, string $operation, callable $mutation): Result
+	private function finalize(callable $mutation): Result
 	{
-		$result = new Result();
-		if (!$this->restrictionManager->lock())
-		{
-			return $result->addError(new Error(
-				'Could not acquire the document restriction lock.',
-				'lock_timeout',
-			));
-		}
-
 		$connection = Application::getConnection();
 		$transactionStarted = false;
 
@@ -302,8 +580,6 @@ final class TerminalSessionFinalizer implements TerminalSessionFinalizerInterfac
 			$connection->commitTransaction();
 			$transactionStarted = false;
 
-			$this->publishAfterCommit($mutationResult, $operation, $externalHash);
-
 			return $mutationResult;
 		}
 		catch (Throwable $exception)
@@ -313,52 +589,9 @@ final class TerminalSessionFinalizer implements TerminalSessionFinalizerInterfac
 				$connection->rollbackTransaction();
 			}
 
-			return $result->addError(new Error(
-				$exception->getMessage(),
-				'terminal_session_finalize_failed',
-			));
-		}
-		finally
-		{
-			$this->restrictionManager->unlock();
-		}
-	}
-
-	private function publishAfterCommit(Result $result, string $operation, string $externalHash): void
-	{
-		$data = $result->getData();
-		if ((int)($data['deletedCount'] ?? 0) <= 0)
-		{
-			return;
-		}
-
-		$availableCount = $data['availableCount'] ?? null;
-		if ($availableCount === null)
-		{
-			// The count is unknown (the limit source is temporarily unavailable). Publishing a
-			// made-up number would tell the portal the limit is exhausted, so the cleanup stays
-			// committed and the next successful publication refreshes the count.
-			return;
-		}
-
-		try
-		{
-			($this->publicationHandler)((int)$availableCount);
-		}
-		catch (Throwable $exception)
-		{
-			$message = self::NOTIFICATION_ERROR_CODE
-				. ": operation={$operation}; EXTERNAL_HASH={$externalHash}; {$exception->getMessage()}"
-			;
-
-			try
-			{
-				($this->diagnosticHandler)($message);
-			}
-			catch (Throwable)
-			{
-				// The committed cleanup must stay successful even when diagnostics are unavailable.
-			}
+			return DatabaseFailureResult::fromException(
+				$exception, new Error('Could not finalize the terminal session.', 'terminal_session_finalize_failed'),
+			);
 		}
 	}
 }

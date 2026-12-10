@@ -36,6 +36,7 @@ BX.Disk.FileViewClass = (function ()
 		// the recipients of this surface by their access code: the marks of the dialog are built
 		// from them, and the deselect of a recipient is addressed to its own model
 		this.sharingItems = {};
+		this.uploadFileInputHadFocus = false;
 		this.sharingAccessPopup = null;
 		this.sharingAccessPopupOpenGeneration = 0;
 		// both layers of this surface live in the body, outside the slider it was opened in, and
@@ -103,19 +104,23 @@ BX.Disk.FileViewClass = (function ()
 
 	FileViewClass.prototype.createExternalLinkPopupControl = function(className)
 	{
-		const link = BX.create('div', {
+		// a native button: the control opens the sharing access window, so it announces a dialog
+		// and serves Enter and Space by itself
+		const control = BX.create('button', {
 			props: {
-				className: className,
+				className,
+				type: 'button',
 			},
 			attrs: {
-				'data-testid': 'disk-detail-external-link',
+				'aria-haspopup': 'dialog',
+				'data-testid': 'disk-detail-access-by-link',
 			},
 			text: BX.message('DISK_FILE_VIEW_ACCESS_BY_LINK'),
 		});
 
-		BX.bind(link, 'click', this.openExternalLinkPopup.bind(this));
+		BX.bind(control, 'click', this.openExternalLinkPopup.bind(this));
 
-		return link;
+		return control;
 	};
 
 	FileViewClass.prototype.openExternalLinkPopup = function()
@@ -265,8 +270,6 @@ BX.Disk.FileViewClass = (function ()
 		this.bindKeyboardActivation(this.layout.copyInternalLinkButton);
 		this.bindKeyboardActivation(this.layout.addSharingButton);
 		this.bindKeyboardActivation(this.layout.editUf);
-		this.bindKeyboardActivation(this.layout.historyButton);
-		this.bindKeyboardActivation(this.layout.moreActionsButton);
 		if (this.layout.copyInternalLinkButton && this.layout.internalLinkInput)
 		{
 			var layout = this.layout;
@@ -287,6 +290,10 @@ BX.Disk.FileViewClass = (function ()
 		if (this.layout.deleteButton)
 		{
 			BX.bind(this.layout.deleteButton, 'click', this.openDeleteConfirm.bind(this));
+		}
+		if (this.layout.detachButton)
+		{
+			BX.bind(this.layout.detachButton, 'click', this.openDetachConfirm.bind(this));
 		}
 		if (this.layout.restoreButton)
 		{
@@ -316,6 +323,8 @@ BX.Disk.FileViewClass = (function ()
 		BX.addCustomEvent('SidePanel.Slider:onMessage', this.onSliderMessage.bind(this));
 		BX.addCustomEvent("onPopupFileUploadClose", this.onPopupFileUploadClose.bind(this));
 		BX.addCustomEvent(window, 'onDiskUploadAgentInitialized', this.onDiskUploadAgentInitialized.bind(this));
+		BX.addCustomEvent('onFileinputIsChanged', this.onUploadFileInputChanged.bind(this));
+		BX.addCustomEvent('onFileinputIsReinited', this.onUploadFileInputReinited.bind(this));
 
 		this.bindToCurrentSlider();
 		this.subscribeToSharingMembersChanged();
@@ -329,6 +338,33 @@ BX.Disk.FileViewClass = (function ()
 	FileViewClass.prototype.onDiskUploadAgentInitialized = function (fileUpload)
 	{
 		this.updateFileUploadUls(fileUpload);
+	};
+
+	// The field the uploader listens to is the keyboard stop of "upload a new version", and once a
+	// file is chosen the uploader replaces that field with a clone: the stop the user stands on
+	// leaves the document and the focus falls to the body. The node that took its place gets the
+	// focus back - but only if the field was the one holding it, so a focus of the user elsewhere
+	// is left where it is. The window of the upload progress opens later, after the file is
+	// attached, and takes the focus over by itself if it wants it.
+	FileViewClass.prototype.onUploadFileInputChanged = function (fileInput)
+	{
+		this.uploadFileInputHadFocus = !!fileInput && document.activeElement === fileInput;
+	};
+
+	FileViewClass.prototype.onUploadFileInputReinited = function (fileInput)
+	{
+		var hadFocus = this.uploadFileInputHadFocus;
+		this.uploadFileInputHadFocus = false;
+
+		// the id is the one the template gives the action, and the card is the only surface that
+		// prints it: the uploader keeps it on the label it mounts in place of the action
+		var uploadAction = BX('bx-disk-file-upload-btn');
+		if (!hadFocus || !fileInput || !uploadAction || !uploadAction.contains(fileInput))
+		{
+			return;
+		}
+
+		fileInput.focus();
 	};
 
 	FileViewClass.prototype.updateFileUploadUls = function (fileUpload)
@@ -712,6 +748,57 @@ BX.Disk.FileViewClass = (function ()
 		});
 	};
 
+	FileViewClass.prototype.openDetachConfirm = function ()
+	{
+		var name = this.object.name;
+		var objectId = this.object.id;
+		var airMessageBox = BX.Disk.AirMessageBox;
+
+		airMessageBox.showAirMessageBox({
+			title: BX.Loc.getMessage('DISK_FILE_VIEW_DETACH_FILE_TITLE'),
+			message: airMessageBox.formatFileName(BX.Loc.getMessage('DISK_FILE_VIEW_DETACH_FILE_CONFIRM'), name),
+			className: 'disk-air-message-box-equal-buttons',
+			buttonsFactory: function(messageBox) {
+				var cancelButton = messageBox.getCancelButton({
+					style: BX.UI.AirButtonStyle.PLAIN_NO_ACCENT
+				});
+				cancelButton.setText(BX.message('DISK_FILE_VIEW_TRASH_CANCEL_DELETE_BUTTON'));
+
+				var detachButton = new BX.UI.Button({
+					text: BX.Loc.getMessage('DISK_FILE_VIEW_DETACH'),
+					useAirDesign: true,
+					style: BX.UI.AirButtonStyle.FILLED,
+					onclick: function(button) {
+						button.setWaiting(true);
+
+						// A link is only taken off the drive of the user: the original stays with its owner.
+						BX.ajax.runAction('disk.api.file.markDeleted', {
+							analyticsLabel: 'file.view',
+							data: {
+								fileId: objectId
+							}
+						}).then(function() {
+							messageBox.close();
+
+							var sliderByWindow = BX.SidePanel.Instance.getSliderByWindow(window);
+							if (sliderByWindow)
+							{
+								sliderByWindow.close();
+								BX.SidePanel.Instance.postMessageAll(window, 'Disk.File:onMarkDeleted', {
+									objectId: objectId
+								});
+							}
+						}, function() {
+							button.setWaiting(false);
+						});
+					}
+				});
+
+				return [detachButton, cancelButton];
+			}
+		});
+	};
+
 	FileViewClass.prototype.openConfirmDeleteVersion = function (parameters)
 	{
 		var name = parameters.object.name;
@@ -785,7 +872,7 @@ BX.Disk.FileViewClass = (function ()
 				fileId: this.object.id
 			},
 			onsuccess: BX.delegate(function (response) {
-				if(response)
+				if(response && response.status == 'success')
 				{
 					BX.remove(BX(idBizProc));
 				}
@@ -804,7 +891,7 @@ BX.Disk.FileViewClass = (function ()
 				fileId: this.object.id
 			},
 			onsuccess: BX.delegate(function (response) {
-				if(response.status == 'success')
+				if(response && response.status === 'success')
 				{
 					var url = document.location.href.replace("#tab-bp", '');
 					url += "#tab-bp";
@@ -813,10 +900,14 @@ BX.Disk.FileViewClass = (function ()
 				}
 				else
 				{
-					response.errors = response.errors || [{}];
+					var message = BX.message('DISK_FILE_VIEW_ACTION_DENIED');
+					if (response && response.status === 'error' && response.errors && response.errors.length)
+					{
+						message = response.errors[response.errors.length - 1].message || message;
+					}
 					BX.Disk.showModalWithStatusAction({
 						status: 'error',
-						message: response.errors.pop().message
+						message: message
 					})
 				}
 			}, this)

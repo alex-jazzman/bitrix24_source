@@ -51,6 +51,20 @@ class EventData
 	public const TYPE_ON_CANCELED_BY_REVIEWER = 'TYPE_ON_CANCELED_BY_REVIEWER'; // log
 	public const TYPE_ON_CANCELED_BY_EDITOR = 'TYPE_ON_CANCELED_BY_EDITOR'; // log
 
+	/**
+	 * How the company finished an application of an employee without signing it. For the automation,
+	 * for the activity and for the handlers of the module event such a document ends exactly as a
+	 * signed one does; these types differ only in the record they leave in the history.
+	 *
+	 * @see \Bitrix\Sign\Service\Integration\Crm\B2eEventCreator::getOutcomeEventType()
+	 */
+	public const TYPE_ON_ACCEPTED_AUTOMATICALLY = 'TYPE_ON_ACCEPTED_AUTOMATICALLY'; // log
+	public const TYPE_ON_APPROVED_BY_REPRESENTATIVE = 'TYPE_ON_APPROVED_BY_REPRESENTATIVE'; // log
+	public const TYPE_ON_CANCELED_BY_REPRESENTATIVE = 'TYPE_ON_CANCELED_BY_REPRESENTATIVE'; // log
+
+	public const TYPE_ON_PROCESSING_TASK_CREATED = 'TYPE_ON_PROCESSING_TASK_CREATED'; // log
+	public const TYPE_ON_PROCESSING_TASK_FAILED = 'TYPE_ON_PROCESSING_TASK_FAILED'; // log
+
 	public const TYPE_ON_CONFIGURATION_ERROR = 'TYPE_ON_CONFIGURATION_ERROR';
 
 	public const TYPE_ON_DELIVERED = 'ON_DELIVERED';
@@ -62,6 +76,9 @@ class EventData
 	public const DATA_KEY_PROVIDER_NAME = 'provider.name';
 	public const DATA_KEY_INITIATOR = 'initiator';
 	public const DATA_KEY_ANNULLED_MEMBERS_COUNT = 'annul.membersCount';
+	public const DATA_KEY_MEMBER_STATUS_CHANGED = 'member.statusChanged';
+	public const DATA_KEY_PROCESSING_TASK_ID = 'processing.taskId';
+	public const DATA_KEY_PROCESSING_TASK_TITLE = 'processing.taskTitle';
 
 	public const TYPE_ON_ERROR_SIGNING_EXPIRED = 'ON_ERROR_SIGNING_EXPIRED';
 	public const TYPE_ON_ERROR_REQUEST_ERROR = 'ON_ERROR_REQUEST_ERROR';
@@ -161,6 +178,25 @@ class EventData
 		$initiatorUserId = (int)($this->data[self::DATA_KEY_INITIATOR] ?? 0);
 
 		return $initiatorUserId > 0 ? $initiatorUserId : null;
+	}
+
+	/**
+	 * Whether the event carries a status the member did not hold before it. The signing service
+	 * redelivers callbacks, and a redelivery repeats the event with the status already stored, so an
+	 * action that must happen once per run of the document tells the two apart by this.
+	 */
+	public function setMemberStatusChanged(bool $isChanged): EventData
+	{
+		return $this->addDataValue(self::DATA_KEY_MEMBER_STATUS_CHANGED, $isChanged);
+	}
+
+	/**
+	 * An event whose producer says nothing about it counts as a change: only the member status
+	 * callback knows the status the member held before.
+	 */
+	public function isMemberStatusChanged(): bool
+	{
+		return (bool)($this->data[self::DATA_KEY_MEMBER_STATUS_CHANGED] ?? true);
 	}
 
 	public function getDocumentItem(): \Bitrix\Sign\Item\Document

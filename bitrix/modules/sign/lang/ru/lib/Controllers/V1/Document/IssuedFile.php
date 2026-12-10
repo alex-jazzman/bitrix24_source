@@ -1,0 +1,4 @@
+<?php
+$MESS['SIGN_CONTROLLERS_V1_DOCUMENT_ISSUED_FILE_ERROR_ACCESS_DENIED'] = 'Этот файл выдан другому сотруднику';
+$MESS['SIGN_CONTROLLERS_V1_DOCUMENT_ISSUED_FILE_ERROR_NOT_FOUND'] = 'Файл недоступен — возможно, его удалили';
+$MESS['SIGN_CONTROLLERS_V1_DOCUMENT_ISSUED_FILE_ERROR_SUBJECT_UNAVAILABLE'] = 'Этот архив пока нельзя скачать';

@@ -1,9 +1,17 @@
 import { Form } from './form';
-import { Tag, Loc } from 'main.core';
+import { Tag, Type, Loc } from 'main.core';
 import 'phone_number';
 
 export class PhoneForm extends Form
 {
+	#onButtonStateChange: ?Function;
+
+	constructor(options)
+	{
+		super(options);
+		this.#onButtonStateChange = Type.isFunction(options.onButtonStateChange) ? options.onButtonStateChange : null;
+	}
+
 	getTitleRender(): HTMLElement
 	{
 		return Tag.render`<div class="intranet-reinvite-popup-title">
@@ -29,7 +37,12 @@ export class PhoneForm extends Form
 			defaultCountry: 'ru',
 			flagNode: form.querySelector('#intranet_reinvite_phone_flag'),
 			flagSize: 24,
-			onChange: function(e) {},
+			onChange: ({ value }) => {
+				if (this.#onButtonStateChange)
+				{
+					this.#onButtonStateChange(Type.isStringFilled(value));
+				}
+			},
 		});
 
 		return form;

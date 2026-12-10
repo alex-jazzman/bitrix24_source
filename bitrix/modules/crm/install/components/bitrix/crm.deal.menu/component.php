@@ -678,6 +678,8 @@ if($arParams['TYPE'] === 'list')
 			'TEXT' => GetMessage('DEAL_MIGRATION'),
 			'TITLE' => GetMessage('DEAL_MIGRATION_TITLE'),
 			'LINK' => $migrationUrl,
+			'HANDLER' => 'BX.Crm.Router.Instance.closeSettingsMenu',
+			'IS_SETTINGS_BUTTON' => true,
 			'ICON' => 'btn-migration'
 		);
 	}
@@ -819,7 +821,8 @@ if($arParams['TYPE'] === 'list')
 		$arResult['BUTTONS'][] = [
 			'TEXT' => $text,
 			'TITLE' => $text,
-			'ONCLICK' => 'BX.Crm.Page.openSlider("'.$link.'");'
+			'ONCLICK' => 'BX.Crm.Router.Instance.closeToolbarSettingsMenuRecursively(...arguments);'
+				. 'BX.Crm.Page.openSlider("'.$link.'");'
 		];
 	}
 
@@ -834,7 +837,8 @@ if($arParams['TYPE'] === 'list')
 		$arResult['BUTTONS'][] = [
 			'TEXT' => GetMessage('DEAL_VERTICAL_CRM'),
 			'TITLE' => GetMessage('DEAL_VERTICAL_CRM_TITLE'),
-			'ONCLICK' => 'BX.SidePanel.Instance.open(\''.$url.'\');'
+			'ONCLICK' => 'BX.Crm.Router.Instance.closeToolbarSettingsMenuRecursively(...arguments);'
+				. 'BX.SidePanel.Instance.open(\''.$url.'\');'
 		];
 	}
 
@@ -849,7 +853,8 @@ if($arParams['TYPE'] === 'list')
 			$arResult['BUTTONS'][] = [
 				'TEXT' => Loc::getMessage('DEAL_ORDER_SCENARIO'),
 				'TITLE' => Loc::getMessage('DEAL_ORDER_SCENARIO'),
-				'ONCLICK' => 'BX.SidePanel.Instance.open("' . $scenarioSelectionPath .'", {width: 900, cacheable: false});'
+				'ONCLICK' => 'BX.Crm.Router.Instance.closeToolbarSettingsMenuRecursively(...arguments);'
+					. 'BX.SidePanel.Instance.open("' . $scenarioSelectionPath .'", {width: 900, cacheable: false});'
 			];
 		}
 	}

@@ -2,7 +2,10 @@ import { Dom, Event, Extension, Loc, Page, Runtime, Type, ajax } from 'main.core
 import { EventEmitter, type BaseEvent } from 'main.core.events';
 import { InfoHelper } from 'ui.info-helper';
 import { Center as NotificationCenter } from 'ui.notification';
+
 import { CatalogLoadingPopup } from 'vibecodeconnector.catalog-popup';
+
+import { sendCatalogEvent, sourceFromAnchor } from 'vibecodeconnector.catalog-analytics';
 
 import './binder.css';
 
@@ -30,7 +33,6 @@ const OPEN_APP_ANCHOR_BOUND_PANELS = new WeakSet();
 const CatalogEvent = Object.freeze({
 	request: 'im:vibe-code-catalog:request',
 	stateChanged: 'im:vibe-code-catalog:state-changed',
-	opened: 'im:vibe-code-catalog:opened',
 });
 
 class ImButtonBinder
@@ -45,7 +47,7 @@ class ImButtonBinder
 	#loadingPopup: CatalogLoadingPopup | null = null;
 	#previewUserId: number | null = null;
 	#isCatalogAllowed: boolean = false;
-	#vibePlusPromoterCode: string | null = null;
+	#vibecodePromoterCode: string | null = null;
 	#isOpen: boolean = false;
 	#mustAutoShow: boolean = false;
 	#autoShownInSession: boolean = false;
@@ -62,34 +64,33 @@ class ImButtonBinder
 		const settings = Extension.getSettings(SELF_EXTENSION);
 		// Closed by default: without the key the stub is shown, not an empty catalog.
 		this.#isCatalogAllowed = settings.get('isCatalogAllowed', false) === true;
-		const rawVibePlusPromoterCode = settings.get('vibePlusPromoterCode', null);
-		this.#vibePlusPromoterCode = Type.isStringFilled(rawVibePlusPromoterCode)
-			? rawVibePlusPromoterCode
+		const rawVibecodePromoterCode = settings.get('vibecodePromoterCode', null);
+		this.#vibecodePromoterCode = Type.isStringFilled(rawVibecodePromoterCode)
+			? rawVibecodePromoterCode
 			: null;
 
 		// Without the allowance every catalog-bound value stays neutral: a leftover
-		// ?previewUserId= would otherwise make #detectIsEmpty() query the catalog.
+		// ?previewUserId= would otherwise make the badge recount query the catalog.
 		const rawPreview = settings.get('previewUserId', null);
-		this.#previewUserId = this.#isCatalogAllowed && typeof rawPreview === 'number' && rawPreview > 0
+		this.#previewUserId = this.#isCatalogAllowed && Type.isNumber(rawPreview) && rawPreview > 0
 			? rawPreview
 			: null;
 		this.#mustAutoShow = this.#isCatalogAllowed
-			&& this.#vibePlusPromoterCode === null
+			&& this.#vibecodePromoterCode === null
 			&& settings.get('catalog_must_be_shown', false) === true;
-		const rawNewAppsCount = settings.get('newAppsCount', 0);
-		this.#newAppsCount = this.#isCatalogAllowed && Type.isNumber(rawNewAppsCount) && rawNewAppsCount > 0
-			? Math.trunc(rawNewAppsCount)
-			: 0;
 		// Closed by default as well: the badge on the button is drawn only when the server says
-		// the app chats do not announce the novelties instead (see config.php). The count itself
-		// is kept either way — the catalog popup decides its starting slice by it.
+		// the app chats do not announce the novelties instead (see config.php). The count has no
+		// other reader, so without the badge it is neither kept nor recounted.
 		this.#isNewAppsBadgeAvailable = this.#isCatalogAllowed
 			&& settings.get('isNewAppsBadgeAvailable', false) === true;
+		const rawNewAppsCount = settings.get('newAppsCount', 0);
+		this.#newAppsCount = this.#isNewAppsBadgeAvailable && Type.isNumber(rawNewAppsCount) && rawNewAppsCount > 0
+			? Math.trunc(rawNewAppsCount)
+			: 0;
 
 		this.#bindOpenAppAnchors();
 
 		EventEmitter.subscribe(CatalogEvent.request, this.#handleRequest);
-		EventEmitter.subscribe(CatalogEvent.opened, this.#handleOpened);
 
 		this.#observer = new MutationObserver(() => this.#tryAttachInside(window.document));
 		this.#observeDocument();
@@ -120,7 +121,7 @@ class ImButtonBinder
 					}
 
 					event.preventDefault();
-					this.#openCatalogAppById(catalogItemId);
+					this.#openCatalogAppById(catalogItemId, event.target instanceof Element ? event.target : null);
 				},
 			}],
 		});
@@ -161,7 +162,7 @@ class ImButtonBinder
 		return !Type.isStringFilled(target) || ['_self', '_blank'].includes(target.toLowerCase());
 	}
 
-	#openCatalogAppById(catalogItemId: number): void
+	#openCatalogAppById(catalogItemId: number, anchor: Element | null): void
 	{
 		const suppressNavigationFallback = (): void => {};
 
@@ -172,7 +173,7 @@ class ImButtonBinder
 					throw new TypeError('vibecodeconnector.open-app has no openCatalogAppById');
 				}
 
-				return exports.openCatalogAppById(catalogItemId, suppressNavigationFallback);
+				return exports.openCatalogAppById(catalogItemId, suppressNavigationFallback, sourceFromAnchor(anchor));
 			})
 			.catch(() => false)
 			.then((opened) => {
@@ -182,11 +183,17 @@ class ImButtonBinder
 						content: Loc.getMessage('VIBECODECONNECTOR_IM_BUTTON_BINDER_OPEN_APP_ERROR'),
 					});
 				}
-			});
+			})
+			.catch(console.error);
 	}
 
 	#handleRequest = (event: BaseEvent): void => {
 		const { open, node } = event.getData();
+		if (node instanceof HTMLElement)
+		{
+			sendCatalogEvent('catalog_button_click', 'attempt', sourceFromAnchor(node));
+		}
+
 		if (open === true)
 		{
 			void this.#open(node instanceof HTMLElement ? node : null).catch(() => {});
@@ -197,11 +204,7 @@ class ImButtonBinder
 		}
 	};
 
-	#handleOpened = (): void => {
-		this.#scheduleRecalcNewAppsCount();
-	};
-
-	#tryAttachInside(root: ParentNode): void
+	#tryAttachInside(root: Document | HTMLElement): void
 	{
 		if (this.#boundElement !== null)
 		{
@@ -277,13 +280,15 @@ class ImButtonBinder
 						return;
 					}
 
-			this.#autoShowOnClose = onDone;
+					this.#autoShowOnClose = onDone;
 
 					// The deferred node may be detached (the Vue button re-rendered);
 					// open without an anchor instead of binding to a stale node.
 					const anchor = node.isConnected ? node : null;
 
-			this.#open(anchor).catch(() => { this.#finishAutoShow(false); });
+					this.#open(anchor).catch(() => {
+						this.#finishAutoShow(false);
+					});
 				});
 			})
 			.catch(() => {
@@ -298,13 +303,14 @@ class ImButtonBinder
 		{
 			void ajax.runAction(MARK_SHOWN_ACTION).catch(() => {});
 		}
-		catch (error)
+		catch
 		{
 			// The catalog view is recorded in the background: a network error must not break the UI.
 		}
 	}
 
 	#handleDomClick = (event: MouseEvent): void => {
+		sendCatalogEvent('catalog_button_click', 'attempt', sourceFromAnchor(event.currentTarget instanceof Element ? event.currentTarget : null));
 		const node = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
 
 		if (this.#isOpen)
@@ -319,9 +325,9 @@ class ImButtonBinder
 
 	async #open(node: HTMLElement | null): Promise<void>
 	{
-		if (this.#vibePlusPromoterCode !== null)
+		if (this.#vibecodePromoterCode !== null)
 		{
-			InfoHelper.show(this.#vibePlusPromoterCode);
+			InfoHelper.show(this.#vibecodePromoterCode);
 
 			return;
 		}
@@ -388,18 +394,18 @@ class ImButtonBinder
 		{
 			const previewUserId = this.#previewUserId;
 			const generation = ++this.#catalogLoadGeneration;
-			this.#catalogLoading = Promise
-				.all([this.#loadCatalogExtension(), this.#loadIsEmpty(previewUserId)])
-				.then(([exports, isEmpty]) => {
+			this.#catalogLoading = this.#loadCatalogExtension()
+				.then((exports) => {
 					if (generation !== this.#catalogLoadGeneration)
 					{
 						return null;
 					}
 
 					this.#catalog = new exports.Catalog({
-						...(Type.isBoolean(isEmpty) ? { isEmpty } : {}),
 						previewUserId,
-						onClose: () => { this.#closeCatalog(); },
+						onClose: () => {
+							this.#closeCatalog();
+						},
 					});
 
 					return this.#catalog;
@@ -451,18 +457,6 @@ class ImButtonBinder
 		}
 	}
 
-	#loadIsEmpty(previewUserId: number | null): Promise<boolean | null>
-	{
-		if (previewUserId === null)
-		{
-			return Promise.resolve(null);
-		}
-
-		return this.#detectIsEmpty(previewUserId)
-			.then(({ isEmpty }) => (Type.isBoolean(isEmpty) ? isEmpty : null))
-		;
-	}
-
 	#showLoadingPopup(node: HTMLElement | null): void
 	{
 		if (this.#loadingPopup !== null)
@@ -501,7 +495,6 @@ class ImButtonBinder
 	{
 		if (this.#isCatalogAllowed)
 		{
-			catalog.setNewAppsCount?.(this.#newAppsCount);
 			catalog.show(node, loadingPopup);
 
 			return;
@@ -548,31 +541,9 @@ class ImButtonBinder
 		}
 	}
 
-	#detectIsEmpty(previewUserId: number | null): Promise<any>
-	{
-		return new Promise((resolve) => {
-			try
-			{
-				ajax.runAction('vibecodeconnector.Catalog.isEmpty', {
-					data: previewUserId === null ? {} : { previewUserId },
-				})
-				.then((result) => {
-					const isEmpty = result?.data?.isEmpty;
-					resolve({ isEmpty });
-				}).catch(() => {
-					resolve({ isEmpty: null });
-				});
-			}
-			catch (error)
-			{
-				resolve({ isEmpty: null });
-			}
-		});
-	}
-
 	#renderBadge(node: HTMLElement): void
 	{
-		if (!this.#isNewAppsBadgeAvailable || this.#vibePlusPromoterCode !== null)
+		if (!this.#isNewAppsBadgeAvailable || this.#vibecodePromoterCode !== null)
 		{
 			return;
 		}
@@ -668,12 +639,12 @@ class ImButtonBinder
 
 		this.#newAppsCount = normalized;
 		this.#syncBadge();
-		this.#catalog?.setNewAppsCount?.(this.#newAppsCount);
 	}
 
 	#scheduleRecalcNewAppsCount(): void
 	{
-		if (!this.#isCatalogAllowed || this.#vibePlusPromoterCode !== null)
+		// the badge is the only reader of the count: where it is not drawn, there is nothing to recount
+		if (!this.#isNewAppsBadgeAvailable || this.#vibecodePromoterCode !== null)
 		{
 			return;
 		}
@@ -714,7 +685,7 @@ class ImButtonBinder
 						resolve();
 					});
 			}
-			catch (error)
+			catch
 			{
 				resolve();
 			}

@@ -1,7 +1,7 @@
 <?php
 
 use Bitrix\Disk;
-use Bitrix\Disk\Document;
+use Bitrix\Disk\Internal\Service\Document\OfficeEditorAvailability;
 use Bitrix\Call\Call;
 use Bitrix\Main\Engine\AutoWire\ExactParameter;
 use Bitrix\Main\HttpResponse;
@@ -60,9 +60,9 @@ class DiskFileEditorTemplatesController extends Engine\Controller
 
 	protected function processBeforeAction(Action $action)
 	{
-		if (!Document\OnlyOffice\OnlyOfficeHandler::isEnabled())
+		if (!OfficeEditorAvailability::isAvailable())
 		{
-			$this->addError(new Error('OnlyOffice handler is not configured.'));
+			$this->addError(new Error('Document editing service is not configured.'));
 
 			return false;
 		}

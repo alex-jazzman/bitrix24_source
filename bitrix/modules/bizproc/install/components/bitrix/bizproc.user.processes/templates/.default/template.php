@@ -43,7 +43,9 @@ use Bitrix\Main\Loader;
 	'ui.lottie',
 	'ui.qrauthorization',
 	'main.qrcode',
-	'ui.mobile-promoter'
+	'ui.mobile-promoter',
+	'ui.system.label',
+	'ui.system.typography',
 ]);
 \Bitrix\Main\Page\Asset::getInstance()->addJs('/bitrix/js/bizproc/tools.js');
 
@@ -56,6 +58,7 @@ if (IsModuleInstalled('crm'))
 $viewData = is_array($arResult['viewData'] ?? null) ? $arResult['viewData'] : [];
 $workflows = $viewData['workflows'] ?? [];
 $currentUserId = $viewData['userId'] ?? 0;
+$useAirDesign = (bool)($viewData['useAirDesign'] ?? false);
 $targetUserId = $viewData['targetUserId'] ?? $currentUserId;
 $component = $this->getComponent();
 $mobilePopupOption = CUserOptions::GetOption('bizproc.user.processes', 'mobile_promotion_popup');
@@ -251,6 +254,9 @@ global $APPLICATION;
 <section
 	aria-label="<?= htmlspecialcharsbx(\Bitrix\Main\Localization\Loc::getMessage('BIZPROC_USER_PROCESSES_TEMPLATE_GRID_ARIA_LABEL')) ?>"
 	data-testid="bizproc-user-processes-grid"
+<?php if ($useAirDesign): ?>
+	class="bp-user-processes-grid --air"
+<?php endif; ?>
 >
 <?php
 $APPLICATION->IncludeComponent(
@@ -277,7 +283,6 @@ $messages = \Bitrix\Main\Localization\Loc::loadLanguageFile(__FILE__);
 			filterId,
 			counters: <?= \Bitrix\Main\Web\Json::encode($arResult['counters']) ?>,
 			actionPanelUserWrapperId: '<?= CUtil::JSEscape($viewData['actionPanelUserWrapperId'] ?? null) ?>',
-			actionPanelDecisionWrapperId: '<?= CUtil::JSEscape($viewData['actionPanelDecisionWrapperId'] ?? '') ?>',
 			errors: [],
 			currentUserId: <?= (int)($viewData['userId'] ?? 0) ?>,
 			targetUserId: <?= $targetUserId ?>,
@@ -285,6 +290,13 @@ $messages = \Bitrix\Main\Localization\Loc::loadLanguageFile(__FILE__);
 			shownMobilePopup: <?= ($mobilePopupOption['shown_popup'] ?? false) ? 'true' : 'false' ?>,
 			appLink: '<?= CUtil::JSEscape($appLink) ?>',
 			taskFormOpenTimeout: <?= $taskFormOpenTimeout ?>,
+			maxGroupSize: <?= (int)($arResult['maxGroupSize'] ?? 0) ?>,
+			preselectAll: <?= ($viewData['preselectAll'] ?? false) ? 'true' : 'false' ?>,
+			returnsSelection: <?= ($viewData['returnsSelection'] ?? false) ? 'true' : 'false' ?>,
+			isSuggestionFeatureEnabled: <?= ($viewData['isSuggestionFeatureEnabled'] ?? false) ? 'true' : 'false' ?>,
+			hasDisabledSuggestionTypes: <?= ($viewData['hasDisabledSuggestionTypes'] ?? false) ? 'true' : 'false' ?>,
+			approvalRulesEnabled: <?= ($viewData['approvalRulesEnabled'] ?? false) ? 'true' : 'false' ?>,
+			useAirDesign: <?= $useAirDesign ? 'true' : 'false' ?>,
 		});
 		// a grid rebuilt from scratch reports itself with ready, not updated, and the cells of its rows
 		// come back empty: the drawing of cells has to answer both, or the list stays undrawn
@@ -315,7 +327,7 @@ $messages = \Bitrix\Main\Localization\Loc::loadLanguageFile(__FILE__);
 
 <?php
 $this->setViewTarget("below_pagetitle", 100); ?>
-	<div class="bp-user-processes-bizproc-counterpanel" data-role="bizproc-counterpanel">
+	<div class="bp-user-processes-bizproc-counterpanel<?= ($viewData['returnsSelection'] ?? false) ? ' --group' : '' ?>" data-role="bizproc-counterpanel" data-testid="bizproc-user-processes-counter-panel">
 
 	</div>
 <?php $this->endViewTarget();

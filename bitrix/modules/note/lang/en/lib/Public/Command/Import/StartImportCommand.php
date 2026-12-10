@@ -1,3 +1,3 @@
 <?php
-$MESS['NOTE_IMPORT_COLLECTION_FORBIDDEN'] = 'Only a moderator can update this knowledge base. Create a new one or ask a moderator to update the existing one.';
-$MESS['NOTE_IMPORT_SOURCE_FORBIDDEN'] = 'This knowledge base is not available. Refresh the list and try again.';
+$MESS['NOTE_IMPORT_COLLECTION_FORBIDDEN'] = 'Updating a space requires moderator permission. Create a new space, or refer to the moderator for assistance.';
+$MESS['NOTE_IMPORT_SOURCE_FORBIDDEN'] = 'The knowledge base you selected is not available. Update the knowledge base list and try again.';

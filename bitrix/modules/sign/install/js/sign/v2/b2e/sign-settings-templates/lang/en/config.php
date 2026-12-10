@@ -15,3 +15,4 @@ $MESS["SIGN_SETTINGS_TEMPLATES_STEP_DOCUMENT_TITLE"] = "Document";
 $MESS["SIGN_SETTINGS_TEMPLATES_STEP_EMPLOYEES_TITLE"] = "Employees";
 $MESS["SIGN_SETTINGS_COMPLETE_NOTIFICATION_TEXT"] = "Document has been sent for signing.";
 $MESS["SIGN_SETTINGS_COMPLETE_NOTIFICATION_TEXT_GROUP"] = "Documents have been sent for signing.";
+$MESS['SIGN_SETTINGS_TEMPLATES_HAND_OUT_FAILED_NOTIFICATION_TEXT'] = 'Documents have been sent, but could not be handed out to all employees.';

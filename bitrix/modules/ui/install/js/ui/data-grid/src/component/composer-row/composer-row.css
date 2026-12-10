@@ -1,0 +1,26 @@
+/* The composer of a new row: a row of fields where the row will stand, on the pale blue of a row at work. */
+.ui-data-grid-composer-row {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-3);
+}
+
+/* A field stands inside the paddings of its cell; they give it the room it takes over a line of text, so the
+   row keeps the height of a row of values. Only the top and the bottom: the start is the step of the tree. */
+.ui-data-grid-table .ui-data-grid-composer-row__cell.--field {
+	padding-top: var(--ui-data-grid-editor-padding-tb);
+	padding-bottom: var(--ui-data-grid-editor-padding-tb);
+}
+
+/* A tall value of 24 (a person, a label, a due date) takes taller paddings; its field, less its overhang over it. */
+.ui-data-grid-table .ui-data-grid-composer-row__cell.--field.--special {
+	--ui-data-grid-composer-padding-tb: calc(
+		var(--ui-data-grid-cell-padding-tb-special) - (var(--ui-data-grid-editor-height) - var(--ui-size-xl)) / 2
+	);
+
+	padding-top: var(--ui-data-grid-composer-padding-tb);
+	padding-bottom: var(--ui-data-grid-composer-padding-tb);
+}
+
+/* The cross in the place of the menu of a row. */
+.ui-data-grid-composer-row__cancel {
+	display: inline-flex;
+}

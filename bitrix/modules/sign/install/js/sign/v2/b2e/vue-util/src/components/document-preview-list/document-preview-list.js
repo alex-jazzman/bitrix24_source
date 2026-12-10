@@ -1,4 +1,4 @@
-import { DocumentPreview } from '../document-preview/document-preview';
+import { DocumentPreview, compactLoaderSize } from '../document-preview/document-preview';
 import { LocMixin } from 'sign.v2.b2e.vue-util';
 import './style.css';
 
@@ -18,12 +18,19 @@ export const DocumentPreviewList = {
 			type: Number,
 			default: 7,
 		},
+		isExternalPreview: {
+			type: Boolean,
+			required: false,
+			default: false,
+		},
 	},
+	emits: ['preview'],
 	data(): Object
 	{
 		return {
 			isShowMoreButtonVisible: true,
 			previewCount: 0,
+			compactLoaderSize,
 		};
 	},
 	computed: {
@@ -69,6 +76,10 @@ export const DocumentPreviewList = {
 			this.previewCount = this.maxPreviewCount;
 			this.isShowMoreButtonVisible = true;
 		},
+		previewDocument(uid: string): void
+		{
+			this.$emit('preview', uid);
+		},
 	},
 	template: `
 		<div class="sign-b2e-settings__item sign-b2e-regional-settings_apply_for_all_list">
@@ -78,6 +89,10 @@ export const DocumentPreviewList = {
 						:document-id="document?.documentId"
 						:preview-src="document?.previewUrl"
 						:is-icon-visible="true"
+						:is-external-preview="isExternalPreview"
+						:is-loading="Boolean(document?.isLoading)"
+						:loader-size="compactLoaderSize"
+						@preview="previewDocument(document?.uid)"
 						preview-image-class="sign-b2e-regional-settings_apply_for_all_settings_preview">
 					</DocumentPreview>
 					<div class="sign-b2e-regional-settings_apply_for_all_settings_preview_title">

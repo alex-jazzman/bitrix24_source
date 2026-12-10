@@ -1,4 +1,4 @@
-import { BlockDiagram as UiBlockDiagram } from 'ui.block-diagram';
+import { BlockDiagram as UiBlockDiagram } from 'bizprocdesigner.block-diagram';
 import type { MenuItemOptions } from 'ui.vue3.components.menu';
 import type { Block, Connection } from '../../../../shared/types';
 import { BLOCK_SLOT_NAMES, CONNECTION_SLOT_NAMES } from '../../constants';
@@ -13,6 +13,7 @@ type Props = {
 	connections: Array<Connection>,
 	disabled: boolean,
 	contextMenuItems: Array<MenuItemOptions>,
+	blockLayers: Map<string, number>,
 };
 
 // @vue/component
@@ -45,6 +46,21 @@ export const BlockDiagram = {
 			type: Array,
 			default: () => ([]),
 		},
+		navigationOrder: {
+			type: Function,
+			default: null,
+		},
+		additionalAriaKeyshortcuts: {
+			type: Array,
+			default: () => [],
+		},
+		// Block id → layer slot of the frame owning it; one map changed in place, so the canvas rereads
+		// only the blocks whose slot changed.
+		/** @type Map<string, number> */
+		blockLayers: {
+			type: Map,
+			default: () => new Map(),
+		},
 	},
 	emits: [
 		'update:blocks',
@@ -75,7 +91,11 @@ export const BlockDiagram = {
 			:disabled="disabled"
 			:enableGrouping="enableGrouping"
 			:contextMenuItems="contextMenuItems"
+			:navigationOrder="navigationOrder"
+			:additionalAriaKeyshortcuts="additionalAriaKeyshortcuts"
 			:snapToGrid="true"
+			:liftsDraggedNodes="true"
+			:blockLayers="blockLayers"
 			@update:blocks="$emit('update:blocks', $event)"
 			@update:connections="$emit('update:connections', $event)"
 			@blockTransitionEnd="$emit('blockTransitionEnd', $event)"

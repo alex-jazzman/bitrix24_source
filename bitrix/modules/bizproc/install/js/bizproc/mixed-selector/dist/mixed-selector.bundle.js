@@ -1,547 +1,465 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports,main_core,main_core_events,main_popup) {
+(function (exports, main_core, main_core_events, main_popup) {
 	'use strict';
 
-	var _templateObject, _templateObject2, _templateObject3;
-	function _wrapRegExp() { _wrapRegExp = function _wrapRegExp(re, groups) { return new BabelRegExp(re, void 0, groups); }; var _super = RegExp.prototype, _groups = new WeakMap(); function BabelRegExp(re, flags, groups) { var _this = new RegExp(re, flags); return _groups.set(_this, groups || _groups.get(re)), babelHelpers.setPrototypeOf(_this, BabelRegExp.prototype); } function buildGroups(result, re) { var g = _groups.get(re); return Object.keys(g).reduce(function (groups, name) { var i = g[name]; if ("number" == typeof i) groups[name] = result[i];else { for (var k = 0; void 0 === result[i[k]] && k + 1 < i.length;) k++; groups[name] = result[i[k]]; } return groups; }, Object.create(null)); } return babelHelpers.inherits(BabelRegExp, RegExp), BabelRegExp.prototype.exec = function (str) { var result = _super.exec.call(this, str); if (result) { result.groups = buildGroups(result, this); var indices = result.indices; indices && (indices.groups = buildGroups(indices, this)); } return result; }, BabelRegExp.prototype[Symbol.replace] = function (str, substitution) { if ("string" == typeof substitution) { var groups = _groups.get(this); return _super[Symbol.replace].call(this, str, substitution.replace(/\$<([^>]+)>/g, function (_, name) { var group = groups[name]; return "$" + (Array.isArray(group) ? group.join("$") : group); })); } if ("function" == typeof substitution) { var _this = this; return _super[Symbol.replace].call(this, str, function () { var args = arguments; return "object" != babelHelpers["typeof"](args[args.length - 1]) && (args = [].slice.call(args)).push(buildGroups(args, _this)), substitution.apply(this, args); }); } return _super[Symbol.replace].call(this, str, substitution); }, _wrapRegExp.apply(this, arguments); }
-	function _classPrivateMethodInitSpec(obj, privateSet) { _checkPrivateRedeclaration(obj, privateSet); privateSet.add(obj); }
-	function _checkPrivateRedeclaration(obj, privateCollection) { if (privateCollection.has(obj)) { throw new TypeError("Cannot initialize the same private elements twice on an object"); } }
-	function _classPrivateMethodGet(receiver, privateSet, fn) { if (!privateSet.has(receiver)) { throw new TypeError("attempted to get private field on non-instance"); } return fn; }
-	var _fillMenuItems = /*#__PURE__*/new WeakSet();
-	var _getTabsMap = /*#__PURE__*/new WeakSet();
-	var _extractMenuItem = /*#__PURE__*/new WeakSet();
-	var _getTemplateActivitiesItems = /*#__PURE__*/new WeakSet();
-	var _onChooseFieldClick = /*#__PURE__*/new WeakSet();
-	var _onChooseTargetClick = /*#__PURE__*/new WeakSet();
-	var BpMixedSelector = /*#__PURE__*/function (_EventEmitter) {
-	  babelHelpers.inherits(BpMixedSelector, _EventEmitter);
-	  function BpMixedSelector(selectorOptions) {
-	    var _this;
-	    babelHelpers.classCallCheck(this, BpMixedSelector);
-	    _this = babelHelpers.possibleConstructorReturn(this, babelHelpers.getPrototypeOf(BpMixedSelector).call(this));
-	    _classPrivateMethodInitSpec(babelHelpers.assertThisInitialized(_this), _onChooseTargetClick);
-	    _classPrivateMethodInitSpec(babelHelpers.assertThisInitialized(_this), _onChooseFieldClick);
-	    _classPrivateMethodInitSpec(babelHelpers.assertThisInitialized(_this), _getTemplateActivitiesItems);
-	    _classPrivateMethodInitSpec(babelHelpers.assertThisInitialized(_this), _extractMenuItem);
-	    _classPrivateMethodInitSpec(babelHelpers.assertThisInitialized(_this), _getTabsMap);
-	    _classPrivateMethodInitSpec(babelHelpers.assertThisInitialized(_this), _fillMenuItems);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "targetNode", null);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "tabs", null);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "template", []);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "activityName", '');
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "maxWidth", 300);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "maxHeight", 500);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "minWidth", 100);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "minHeight", 60);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "objectName", 'mixed_selector[object]');
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "fieldName", 'mixed_selector[field]');
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "checkActivityChildren", true);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "activityFilter", []);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "exceptErrorMessages", false);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "map", null);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "menuItems", null);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "menuTargetNode", null);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "menuId", null);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "objectInputNode", null);
-	    babelHelpers.defineProperty(babelHelpers.assertThisInitialized(_this), "fieldInputNode", null);
-	    _this.setEventNamespace('BX.Bizproc.MixedSelector.BpMixedSelector');
-	    var options = main_core.Type.isPlainObject(selectorOptions) ? selectorOptions : {};
-	    _this.setTargetNode(options.targetNode);
-	    _this.setObjectTabs(options.objectTabs);
-	    _this.setTemplate(options.template);
-	    _this.setActivityName(options.activityName);
-	    _this.setSize(options.size);
-	    _this.setInputNames(options.inputNames);
-	    _this.setTargetTitle(options.targetTitle);
-	    _this.setCheckActivityChildren(options.checkActivityChildren);
-	    _this.setActivityFilter(options.activityFilter);
-	    _this.setExceptErrorMessages(options.exceptErrorMessages);
-	    return _this;
-	  }
-	  babelHelpers.createClass(BpMixedSelector, [{
-	    key: "setTargetNode",
-	    /* region basic SET/GET */value: function setTargetNode(node) {
-	      if (main_core.Type.isDomNode(node)) {
-	        this.targetNode = node;
-	      }
-	    }
-	  }, {
-	    key: "getTargetNode",
-	    value: function getTargetNode() {
-	      return this.targetNode;
-	    }
-	  }, {
-	    key: "setObjectTabs",
-	    value: function setObjectTabs(tabs) {
-	      if (main_core.Type.isPlainObject(tabs)) {
-	        this.tabs = tabs;
-	      }
-	    }
-	  }, {
-	    key: "getObjectTabs",
-	    value: function getObjectTabs() {
-	      return this.tabs;
-	    }
-	  }, {
-	    key: "setTemplate",
-	    value: function setTemplate(template) {
-	      if (main_core.Type.isArrayFilled(template)) {
-	        this.template = template;
-	      }
-	    }
-	  }, {
-	    key: "getTemplate",
-	    value: function getTemplate() {
-	      return this.template;
-	    }
-	  }, {
-	    key: "setActivityName",
-	    value: function setActivityName(name) {
-	      if (main_core.Type.isStringFilled(name)) {
-	        this.activityName = name;
-	      }
-	    }
-	  }, {
-	    key: "getActivityName",
-	    value: function getActivityName() {
-	      return this.activityName;
-	    }
-	  }, {
-	    key: "setSize",
-	    value: function setSize(size) {
-	      if (!main_core.Type.isPlainObject(size)) {
-	        return;
-	      }
-	      if (main_core.Type.isNumber(size.maxWidth)) {
-	        this.maxWidth = size.maxWidth;
-	      }
-	      if (main_core.Type.isNumber(size.minWidth)) {
-	        this.minWidth = size.minWidth;
-	      }
-	      if (main_core.Type.isNumber(size.maxHeight)) {
-	        this.maxHeight = size.maxHeight;
-	      }
-	      if (main_core.Type.isNumber(size.minHeight)) {
-	        this.minHeight = size.minHeight;
-	      }
-	    }
-	  }, {
-	    key: "getSize",
-	    value: function getSize() {
-	      return {
-	        maxWidth: this.maxWidth,
-	        minWidth: this.minWidth,
-	        maxHeight: this.maxHeight,
-	        minHeight: this.minHeight
-	      };
-	    }
-	  }, {
-	    key: "setInputNames",
-	    value: function setInputNames(names) {
-	      if (!main_core.Type.isPlainObject(names)) {
-	        return;
-	      }
-	      if (main_core.Type.isStringFilled(names.object)) {
-	        this.objectName = names.object;
-	      }
-	      if (main_core.Type.isStringFilled(names.field)) {
-	        this.fieldName = names.field;
-	      }
-	    }
-	  }, {
-	    key: "getInputNames",
-	    value: function getInputNames() {
-	      return {
-	        object: this.objectName,
-	        field: this.fieldName
-	      };
-	    }
-	  }, {
-	    key: "setTargetTitle",
-	    value: function setTargetTitle(title) {
-	      if (main_core.Type.isStringFilled(title)) {
-	        this.targetTitle = title;
-	        return;
-	      }
-	      this.targetTitle = main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_CHOOSE_TARGET');
-	    }
-	  }, {
-	    key: "getTargetTitle",
-	    value: function getTargetTitle() {
-	      return this.targetTitle;
-	    }
-	  }, {
-	    key: "setCheckActivityChildren",
-	    value: function setCheckActivityChildren(check) {
-	      if (main_core.Type.isBoolean(check)) {
-	        this.checkActivityChildren = check;
-	      }
-	    }
-	  }, {
-	    key: "getCheckActivityChildren",
-	    value: function getCheckActivityChildren() {
-	      return this.checkActivityChildren;
-	    }
-	  }, {
-	    key: "setActivityFilter",
-	    value: function setActivityFilter(filter) {
-	      if (main_core.Type.isArray(filter)) {
-	        this.activityFilter = filter;
-	      }
-	    }
-	  }, {
-	    key: "getActivityFilter",
-	    value: function getActivityFilter() {
-	      return this.activityFilter;
-	    }
-	  }, {
-	    key: "setExceptErrorMessages",
-	    value: function setExceptErrorMessages(except) {
-	      if (main_core.Type.isBoolean(except)) {
-	        this.exceptErrorMessages = except;
-	      }
-	    }
-	  }, {
-	    key: "getExceptErrorMessages",
-	    value: function getExceptErrorMessages() {
-	      return this.exceptErrorMessages;
-	    } /* endregion */
-	  }, {
-	    key: "getMenu",
-	    value: function getMenu() {
-	      var me = this;
-	      if (this.menuId) {
-	        // todo: modify popup position.
-	        return main_popup.MenuManager.getMenuById(this.menuId);
-	      }
-	      this.menuId = BX.util.getRandomString();
-	      var size = this.getSize();
-	      return main_popup.MenuManager.create(me.menuId, me.getMenuTargetNode(), me.getMenuItems(), {
-	        zIndex: 200,
-	        autoHide: true,
-	        offsetLeft: main_core.Dom.getPosition(me.getMenuTargetNode()).width / 2,
-	        angle: {
-	          position: 'top',
-	          offset: 0
-	        },
-	        maxWidth: size.maxWidth,
-	        maxHeight: size.maxHeight,
-	        minWidth: size.minWidth,
-	        minHeight: size.minHeight
-	      });
-	    }
-	  }, {
-	    key: "getMenuTargetNode",
-	    value: function getMenuTargetNode() {
-	      return this.menuTargetNode;
-	    }
-	  }, {
-	    key: "getMenuItems",
-	    value: function getMenuItems() {
-	      if (this.menuItems) {
-	        return this.menuItems;
-	      }
-	      this.menuItems = [];
-	      _classPrivateMethodGet(this, _fillMenuItems, _fillMenuItems2).call(this);
-	      return this.menuItems;
-	    }
-	  }, {
-	    key: "getMenuItemsByTabName",
-	    value: function getMenuItemsByTabName(tabName) {
-	      var tabsItems = this.getMenuItems();
-	      for (var i in tabsItems) {
-	        if (tabsItems[i].tabName === tabName) {
-	          return tabsItems[i].items;
-	        }
-	      }
-	      return [];
-	    }
-	  }, {
-	    key: "renderMixedSelector",
-	    value: function renderMixedSelector() {
-	      var link = main_core.Tag.render(_templateObject || (_templateObject = babelHelpers.taggedTemplateLiteral(["<a href=\"#\">", "</a>"])), BX.util.htmlspecialchars(this.getTargetTitle()));
-	      this.menuTargetNode = link;
-	      main_core.Event.bind(link, 'click', _classPrivateMethodGet(this, _onChooseTargetClick, _onChooseTargetClick2).bind(this));
-	      var objectInput = main_core.Tag.render(_templateObject2 || (_templateObject2 = babelHelpers.taggedTemplateLiteral(["\n\t\t\t<input \n\t\t\t\ttype=\"hidden\" \n\t\t\t\tname=\"", "\" \n\t\t\t\tdata-role=\"mixed-selector-object\"\n\t\t\t\tvalue=\"\"\n\t\t\t>\n\t\t"])), this.objectName);
-	      this.objectInputNode = objectInput;
-	      var fieldInput = main_core.Tag.render(_templateObject3 || (_templateObject3 = babelHelpers.taggedTemplateLiteral(["\n\t\t\t<input \n\t\t\t\ttype=\"hidden\" \n\t\t\t\tname=\"", "\" \n\t\t\t\tdata-role=\"mixed-selector-field\"\n\t\t\t\tvalue=\"\"\n\t\t\t>\n\t\t"])), this.fieldName);
-	      this.fieldInputNode = fieldInput;
-	      main_core.Dom.append(link, this.targetNode);
-	      main_core.Dom.append(objectInput, this.targetNode);
-	      main_core.Dom.append(fieldInput, this.targetNode);
-	    }
-	  }, {
-	    key: "getSelectedObjectValue",
-	    value: function getSelectedObjectValue() {
-	      if (this.objectInputNode) {
-	        return this.objectInputNode.value;
-	      }
-	      return null;
-	    }
-	  }, {
-	    key: "parseExpression",
-	    value: function parseExpression(expression) {
-	      var _match$groups;
-	      var re = /*#__PURE__*/_wrapRegExp(/^\{=\s*([a-z0-9_]+)\s*:\s*([a-z0-9_.]+)(?:\s*>\s*([a-z0-9_:]+)(?:\s*,\s*([a-z0-9_]+))?)?\s*\}$/i, {
-	        object: 1,
-	        field: 2,
-	        mod1: 3,
-	        mod2: 4
-	      });
-	      var match = expression.match(re);
-	      var _ref = (_match$groups = match === null || match === void 0 ? void 0 : match.groups) !== null && _match$groups !== void 0 ? _match$groups : {},
-	        _ref$object = _ref.object,
-	        object = _ref$object === void 0 ? null : _ref$object,
-	        _ref$field = _ref.field,
-	        field = _ref$field === void 0 ? null : _ref$field,
-	        _ref$mod = _ref.mod1,
-	        _ref$mod2 = _ref.mod2;
-	      return {
-	        object: object,
-	        field: field
-	      };
-	    }
-	  }, {
-	    key: "getSelectedFieldValue",
-	    value: function getSelectedFieldValue() {
-	      if (this.fieldInputNode) {
-	        return this.fieldInputNode.value;
-	      }
-	      return null;
-	    }
-	  }, {
-	    key: "setSelectedObjectAndField",
-	    value: function setSelectedObjectAndField(object, field, fieldTitle) {
-	      var target = this.getMenuTargetNode();
-	      var tabsLocMessage = BpMixedSelector.getAvailableTabsLocMessages();
-	      if (!fieldTitle) {
-	        target.innerText = "".concat(object, ":").concat(field);
-	      } else if (BpMixedSelector.getAvailableTabsName().includes(object)) {
-	        target.innerText = "".concat(tabsLocMessage[object], ": ").concat(fieldTitle);
-	      } else {
-	        target.innerText = "".concat(tabsLocMessage.Activity, ": ").concat(fieldTitle);
-	      }
-	      if (main_core.Type.isStringFilled(object) && main_core.Type.isStringFilled(field)) {
-	        this.objectInputNode.value = object;
-	        this.fieldInputNode.value = field;
-	      }
-	    }
-	  }], [{
-	    key: "getAvailableTabsName",
-	    value: function getAvailableTabsName() {
-	      return ['Parameter', 'Variable', 'Constant', 'GlobalConst', 'GlobalVar', 'Document', 'Activity'];
-	    }
-	  }, {
-	    key: "getAvailableTabsLocMessages",
-	    value: function getAvailableTabsLocMessages() {
-	      return {
-	        Parameter: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_PARAMETER'),
-	        Variable: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_VARIABLE'),
-	        Constant: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_CONSTANT'),
-	        GlobalConst: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_GLOBAL_CONSTANT'),
-	        GlobalVar: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_GLOBAL_VARIABLE'),
-	        Document: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_DOCUMENT_FIELDS'),
-	        Activity: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_ADDITIONAL_RESULT')
-	      };
-	    }
-	  }]);
-	  return BpMixedSelector;
-	}(main_core_events.EventEmitter);
-	function _fillMenuItems2() {
-	  var _this2 = this;
-	  var me = this;
-	  var map = _classPrivateMethodGet(this, _getTabsMap, _getTabsMap2).call(this);
-	  var locMapNames = BpMixedSelector.getAvailableTabsLocMessages();
-	  var mapKeys = BX.util.object_keys(map);
-	  var _loop = function _loop() {
-	    if (mapKeys[i] === 'Activity') {
-	      var activitiesItems = _classPrivateMethodGet(_this2, _getTemplateActivitiesItems, _getTemplateActivitiesItems2).call(_this2, _this2.template, map[mapKeys[i]]);
-	      var groupByItemActivitiesItems = [];
-	      activitiesItems.forEach(function (activityItem) {
-	        if (!main_core.Type.isArrayFilled(activityItem)) {
-	          return;
-	        }
-	        var items = [];
-	        activityItem.forEach(function (item) {
-	          if (!main_core.Type.isStringFilled(item.description)) {
-	            return;
-	          }
-	          if ((item.field !== 'ErrorMessage' || _this2.getExceptErrorMessages() === false) && (_this2.getActivityFilter().length === 0 || _this2.getActivityFilter().includes(item.activity))) {
-	            items.push({
-	              text: main_core.Text.encode("".concat(item.text, " (").concat(item.description, ")")),
-	              object: item.object,
-	              field: item.field,
-	              onclick: _classPrivateMethodGet(me, _onChooseFieldClick, _onChooseFieldClick2).bind(me)
-	            });
-	          }
-	        });
-	        if (main_core.Type.isArrayFilled(items)) {
-	          groupByItemActivitiesItems.push({
-	            text: activityItem[0].description,
-	            object: activityItem[0].object,
-	            items: items
-	          });
-	        }
-	      });
-	      if (main_core.Type.isArrayFilled(groupByItemActivitiesItems)) {
-	        _this2.menuItems.push({
-	          text: locMapNames[mapKeys[i]],
-	          items: groupByItemActivitiesItems,
-	          tabName: 'Activity'
-	        });
-	      }
-	    } else {
-	      _this2.menuItems.push({
-	        text: locMapNames[mapKeys[i]],
-	        items: _classPrivateMethodGet(_this2, _extractMenuItem, _extractMenuItem2).call(_this2, map[mapKeys[i]], mapKeys[i]),
-	        tabName: mapKeys[i]
-	      });
-	    }
-	  };
-	  for (var i in mapKeys) {
-	    _loop();
-	  }
-	}
-	function _getTabsMap2() {
-	  if (this.map) {
-	    return this.map;
-	  }
-	  this.map = {};
-	  var availableTabs = BpMixedSelector.getAvailableTabsName();
-	  var keys = Object.keys(this.tabs);
-	  for (var i in keys) {
-	    if (availableTabs.includes(keys[i]) && Object.keys(this.tabs[keys[i]]).length > 0) {
-	      this.map[keys[i]] = this.tabs[keys[i]];
-	    }
-	  }
-	  if (this.template.length < 0 && this.map.Activity) {
-	    delete this.map.Activity;
-	  }
-	  return this.map;
-	}
-	function _extractMenuItem2(items, object) {
-	  var result = [];
-	  var itemsKeys = Object.keys(items);
-	  for (var i in itemsKeys) {
-	    result.push({
-	      text: BX.util.htmlspecialchars(items[itemsKeys[i]].Name),
-	      object: object,
-	      field: itemsKeys[i],
-	      property: items[itemsKeys[i]],
-	      onclick: _classPrivateMethodGet(this, _onChooseFieldClick, _onChooseFieldClick2).bind(this)
-	    });
-	  }
-	  return result;
-	}
-	function _getTemplateActivitiesItems2(template, activities) {
-	  var _this3 = this;
-	  var result = [];
-	  var _loop2 = function _loop2(i) {
-	    var _activities$activityT;
-	    if (template[i].Name === _this3.activityName && !_this3.checkActivityChildren) {
-	      return "continue";
-	    }
-	    var activityType = template[i].Type.toLowerCase();
-	    var activityData = (_activities$activityT = activities[activityType]) !== null && _activities$activityT !== void 0 ? _activities$activityT : {};
-	    var returnActivityData = activityData.RETURN;
-	    var additionalResult = activityData.ADDITIONAL_RESULT;
-	    var activityResult = [];
-	    if (returnActivityData) {
-	      var keys = Object.keys(returnActivityData);
-	      for (var j in keys) {
-	        activityResult.push({
-	          text: returnActivityData[keys[j]].NAME || returnActivityData[keys[j]].Name,
-	          description: template[i].Properties.Title || activityData.NAME,
-	          activity: activityType,
-	          value: "{=".concat(template[i].Name, ":").concat(keys[j], "}"),
-	          object: template[i].Name,
-	          field: keys[j],
-	          property: {
-	            Name: returnActivityData[keys[j]].NAME || returnActivityData[keys[j]].Name,
-	            Type: returnActivityData[keys[j]].TYPE || returnActivityData[keys[j]].Type
-	          }
-	        });
-	      }
-	    }
-	    if (main_core.Type.isArray(additionalResult)) {
-	      var properties = template[i].Properties;
-	      additionalResult.forEach(function (addProp) {
-	        if (properties[addProp]) {
-	          var _keys = Object.keys(properties[addProp]);
-	          for (var _j in _keys) {
-	            var field = properties[addProp][_keys[_j]];
-	            activityResult.push({
-	              text: field.Name,
-	              description: properties.Title || activityData.NAME,
-	              value: "{=".concat(template[i].Name, ":").concat(_keys[_j], "}"),
-	              object: template[i].Name,
-	              field: _keys[_j],
-	              property: field
-	            });
-	          }
-	        }
-	      });
-	    }
-	    if (activityResult.length > 0) {
-	      result.push(activityResult);
-	    }
-	    if (template[i].Children && template[i].Children.length > 0) {
-	      var subResult = _classPrivateMethodGet(_this3, _getTemplateActivitiesItems, _getTemplateActivitiesItems2).call(_this3, template[i].Children, activities);
-	      result = result.concat(subResult);
-	    }
-	  };
-	  for (var i = 0, s = template.length; i < s; ++i) {
-	    var _ret = _loop2(i);
-	    if (_ret === "continue") continue;
-	  }
-	  return result;
-	}
-	function _onChooseFieldClick2(event, item) {
-	  var menu = this.getMenu();
-	  menu.close();
+	class BpMixedSelector extends main_core_events.EventEmitter {
+		targetNode = null;
+		tabs = null;
+		template = [];
+		activityName = '';
+		maxWidth = 300;
+		maxHeight = 500;
+		minWidth = 100;
+		minHeight = 60;
+		objectName = 'mixed_selector[object]';
+		fieldName = 'mixed_selector[field]';
+		checkActivityChildren = true;
+		activityFilter = [];
+		exceptErrorMessages = false;
+		map = null;
+		menuItems = null;
+		menuTargetNode = null;
+		menuId = null;
+		objectInputNode = null;
+		fieldInputNode = null;
+		constructor(selectorOptions) {
+			super();
+			this.setEventNamespace('BX.Bizproc.MixedSelector.BpMixedSelector');
+			const options = main_core.Type.isPlainObject(selectorOptions) ? selectorOptions : {};
+			this.setTargetNode(options.targetNode);
+			this.setObjectTabs(options.objectTabs);
+			this.setTemplate(options.template);
+			this.setActivityName(options.activityName);
+			this.setSize(options.size);
+			this.setInputNames(options.inputNames);
+			this.setTargetTitle(options.targetTitle);
+			this.setCheckActivityChildren(options.checkActivityChildren);
+			this.setActivityFilter(options.activityFilter);
+			this.setExceptErrorMessages(options.exceptErrorMessages);
+		}
+		static getAvailableTabsName() {
+			return ['Parameter', 'Variable', 'Constant', 'GlobalConst', 'GlobalVar', 'Document', 'Activity'];
+		}
+		static getAvailableTabsLocMessages() {
+			return {
+				Parameter: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_PARAMETER'),
+				Variable: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_VARIABLE'),
+				Constant: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_CONSTANT'),
+				GlobalConst: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_GLOBAL_CONSTANT'),
+				GlobalVar: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_GLOBAL_VARIABLE'),
+				Document: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_DOCUMENT_FIELDS'),
+				Activity: main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_ACTIVITY_RESULTS')
+			};
+		}
 
-	  // todo: item.text htmlspecialchars applied twice
-	  this.setSelectedObjectAndField(item.object, item.field, item.text);
-	  main_core_events.EventEmitter.emit(this, 'onSelect', {
-	    item: item
-	  });
-	}
-	function _onChooseTargetClick2(event) {
-	  var _this4 = this;
-	  var listenersResult = main_core_events.EventEmitter.emit(this.getTargetNode(), 'Bizproc.NodeSettings:askShowValueSelector', {
-	    showOnlyRealProperties: true,
-	    onSelect: function onSelect(value, property) {
-	      var _this4$parseExpressio = _this4.parseExpression(value),
-	        object = _this4$parseExpressio.object,
-	        field = _this4$parseExpressio.field;
-	      if (!object || !field) {
-	        return;
-	      }
-	      _this4.setSelectedObjectAndField(object, field);
-	      main_core_events.EventEmitter.emit(_this4, 'onSelect', {
-	        item: {
-	          object: object,
-	          field: field,
-	          property: property
-	        }
-	      });
-	    }
-	  });
-	  if (listenersResult.length > 0) {
-	    return;
-	  }
-	  var menu = this.getMenu();
-	  menu.show();
-	  event.preventDefault();
+		/* region basic SET/GET */
+
+		setTargetNode(node) {
+			if (main_core.Type.isDomNode(node)) {
+				this.targetNode = node;
+			}
+		}
+		getTargetNode() {
+			return this.targetNode;
+		}
+		setObjectTabs(tabs) {
+			if (main_core.Type.isPlainObject(tabs)) {
+				this.tabs = tabs;
+			}
+		}
+		getObjectTabs() {
+			return this.tabs;
+		}
+		setTemplate(template) {
+			if (main_core.Type.isArrayFilled(template)) {
+				this.template = template;
+			}
+		}
+		getTemplate() {
+			return this.template;
+		}
+		setActivityName(name) {
+			if (main_core.Type.isStringFilled(name)) {
+				this.activityName = name;
+			}
+		}
+		getActivityName() {
+			return this.activityName;
+		}
+		setSize(size) {
+			if (!main_core.Type.isPlainObject(size)) {
+				return;
+			}
+			if (main_core.Type.isNumber(size.maxWidth)) {
+				this.maxWidth = size.maxWidth;
+			}
+			if (main_core.Type.isNumber(size.minWidth)) {
+				this.minWidth = size.minWidth;
+			}
+			if (main_core.Type.isNumber(size.maxHeight)) {
+				this.maxHeight = size.maxHeight;
+			}
+			if (main_core.Type.isNumber(size.minHeight)) {
+				this.minHeight = size.minHeight;
+			}
+		}
+		getSize() {
+			return {
+				maxWidth: this.maxWidth,
+				minWidth: this.minWidth,
+				maxHeight: this.maxHeight,
+				minHeight: this.minHeight
+			};
+		}
+		setInputNames(names) {
+			if (!main_core.Type.isPlainObject(names)) {
+				return;
+			}
+			if (main_core.Type.isStringFilled(names.object)) {
+				this.objectName = names.object;
+			}
+			if (main_core.Type.isStringFilled(names.field)) {
+				this.fieldName = names.field;
+			}
+		}
+		getInputNames() {
+			return {
+				object: this.objectName,
+				field: this.fieldName
+			};
+		}
+		setTargetTitle(title) {
+			if (main_core.Type.isStringFilled(title)) {
+				this.targetTitle = title;
+				return;
+			}
+			this.targetTitle = main_core.Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_CHOOSE_TARGET');
+		}
+		getTargetTitle() {
+			return this.targetTitle;
+		}
+		setCheckActivityChildren(check) {
+			if (main_core.Type.isBoolean(check)) {
+				this.checkActivityChildren = check;
+			}
+		}
+		getCheckActivityChildren() {
+			return this.checkActivityChildren;
+		}
+		setActivityFilter(filter) {
+			if (main_core.Type.isArray(filter)) {
+				this.activityFilter = filter;
+			}
+		}
+		getActivityFilter() {
+			return this.activityFilter;
+		}
+		setExceptErrorMessages(except) {
+			if (main_core.Type.isBoolean(except)) {
+				this.exceptErrorMessages = except;
+			}
+		}
+		getExceptErrorMessages() {
+			return this.exceptErrorMessages;
+		}
+
+		/* endregion */
+
+		getMenu() {
+			const me = this;
+			if (this.menuId) {
+				// todo: modify popup position.
+				return main_popup.MenuManager.getMenuById(this.menuId);
+			}
+			this.menuId = BX.util.getRandomString();
+			const size = this.getSize();
+			return main_popup.MenuManager.create(me.menuId, me.getMenuTargetNode(), me.getMenuItems(), {
+				zIndex: 200,
+				autoHide: true,
+				offsetLeft: main_core.Dom.getPosition(me.getMenuTargetNode()).width / 2,
+				angle: {
+					position: 'top',
+					offset: 0
+				},
+				maxWidth: size.maxWidth,
+				maxHeight: size.maxHeight,
+				minWidth: size.minWidth,
+				minHeight: size.minHeight
+			});
+		}
+		getMenuTargetNode() {
+			return this.menuTargetNode;
+		}
+		getMenuItems() {
+			if (this.menuItems) {
+				return this.menuItems;
+			}
+			this.menuItems = [];
+			this.#fillMenuItems();
+			return this.menuItems;
+		}
+		getMenuItemsByTabName(tabName) {
+			const tabsItems = this.getMenuItems();
+			for (const i in tabsItems) {
+				if (tabsItems[i].tabName === tabName) {
+					return tabsItems[i].items;
+				}
+			}
+			return [];
+		}
+		#fillMenuItems() {
+			const me = this;
+			const map = this.#getTabsMap();
+			const locMapNames = BpMixedSelector.getAvailableTabsLocMessages();
+			const mapKeys = BX.util.object_keys(map);
+			for (const i in mapKeys) {
+				if (mapKeys[i] === 'Activity') {
+					const activitiesItems = this.#getTemplateActivitiesItems(this.template, map[mapKeys[i]]);
+					const groupByItemActivitiesItems = [];
+					activitiesItems.forEach(activityItem => {
+						if (!main_core.Type.isArrayFilled(activityItem)) {
+							return;
+						}
+						const items = [];
+						activityItem.forEach(item => {
+							if (!main_core.Type.isStringFilled(item.description)) {
+								return;
+							}
+							if ((item.field !== 'ErrorMessage' || this.getExceptErrorMessages() === false) && (this.getActivityFilter().length === 0 || this.getActivityFilter().includes(item.activity))) {
+								items.push({
+									text: main_core.Text.encode(`${item.text} (${item.description})`),
+									object: item.object,
+									field: item.field,
+									onclick: me.#onChooseFieldClick.bind(me)
+								});
+							}
+						});
+						if (main_core.Type.isArrayFilled(items)) {
+							groupByItemActivitiesItems.push({
+								text: activityItem[0].description,
+								object: activityItem[0].object,
+								items
+							});
+						}
+					});
+					if (main_core.Type.isArrayFilled(groupByItemActivitiesItems)) {
+						this.menuItems.push({
+							text: locMapNames[mapKeys[i]],
+							items: groupByItemActivitiesItems,
+							tabName: 'Activity'
+						});
+					}
+				} else {
+					this.menuItems.push({
+						text: locMapNames[mapKeys[i]],
+						items: this.#extractMenuItem(map[mapKeys[i]], mapKeys[i]),
+						tabName: mapKeys[i]
+					});
+				}
+			}
+		}
+		#getTabsMap() {
+			if (this.map) {
+				return this.map;
+			}
+			this.map = {};
+			const availableTabs = BpMixedSelector.getAvailableTabsName();
+			const keys = Object.keys(this.tabs);
+			for (const i in keys) {
+				if (availableTabs.includes(keys[i]) && Object.keys(this.tabs[keys[i]]).length > 0) {
+					this.map[keys[i]] = this.tabs[keys[i]];
+				}
+			}
+			if (this.template.length < 0 && this.map.Activity) {
+				delete this.map.Activity;
+			}
+			return this.map;
+		}
+		#extractMenuItem(items, object) {
+			const result = [];
+			const itemsKeys = Object.keys(items);
+			for (const i in itemsKeys) {
+				result.push({
+					text: BX.util.htmlspecialchars(items[itemsKeys[i]].Name),
+					object,
+					field: itemsKeys[i],
+					property: items[itemsKeys[i]],
+					onclick: this.#onChooseFieldClick.bind(this)
+				});
+			}
+			return result;
+		}
+		#getTemplateActivitiesItems(template, activities) {
+			let result = [];
+			for (let i = 0, s = template.length; i < s; ++i) {
+				if (template[i].Name === this.activityName && !this.checkActivityChildren) {
+					continue;
+				}
+				const activityType = template[i].Type.toLowerCase();
+				const activityData = activities[activityType] ?? {};
+				const returnActivityData = activityData.RETURN;
+				const additionalResult = activityData.ADDITIONAL_RESULT;
+				const activityResult = [];
+				if (returnActivityData) {
+					const keys = Object.keys(returnActivityData);
+					for (const j in keys) {
+						activityResult.push({
+							text: returnActivityData[keys[j]].NAME || returnActivityData[keys[j]].Name,
+							description: template[i].Properties.Title || activityData.NAME,
+							activity: activityType,
+							value: `{=${template[i].Name}:${keys[j]}}`,
+							object: template[i].Name,
+							field: keys[j],
+							property: {
+								Name: returnActivityData[keys[j]].NAME || returnActivityData[keys[j]].Name,
+								Type: returnActivityData[keys[j]].TYPE || returnActivityData[keys[j]].Type
+							}
+						});
+					}
+				}
+				if (main_core.Type.isArray(additionalResult)) {
+					const properties = template[i].Properties;
+					additionalResult.forEach(addProp => {
+						if (properties[addProp]) {
+							const keys = Object.keys(properties[addProp]);
+							for (const j in keys) {
+								const field = properties[addProp][keys[j]];
+								activityResult.push({
+									text: field.Name,
+									description: properties.Title || activityData.NAME,
+									value: `{=${template[i].Name}:${keys[j]}}`,
+									object: template[i].Name,
+									field: keys[j],
+									property: field
+								});
+							}
+						}
+					});
+				}
+				if (activityResult.length > 0) {
+					result.push(activityResult);
+				}
+				if (template[i].Children && template[i].Children.length > 0) {
+					const subResult = this.#getTemplateActivitiesItems(template[i].Children, activities);
+					result = result.concat(subResult);
+				}
+			}
+			return result;
+		}
+		#onChooseFieldClick(event, item) {
+			const menu = this.getMenu();
+			menu.close();
+
+			// todo: item.text htmlspecialchars applied twice
+			this.setSelectedObjectAndField(item.object, item.field, item.text);
+			main_core_events.EventEmitter.emit(this, 'onSelect', {
+				item
+			});
+		}
+		renderMixedSelector() {
+			const link = main_core.Tag.render`<a href="#">${BX.util.htmlspecialchars(this.getTargetTitle())}</a>`;
+			this.menuTargetNode = link;
+			main_core.Event.bind(link, 'click', this.#onChooseTargetClick.bind(this));
+			const objectInput = main_core.Tag.render`
+			<input 
+				type="hidden" 
+				name="${this.objectName}" 
+				data-role="mixed-selector-object"
+				value=""
+			>
+		`;
+			this.objectInputNode = objectInput;
+			const fieldInput = main_core.Tag.render`
+			<input 
+				type="hidden" 
+				name="${this.fieldName}" 
+				data-role="mixed-selector-field"
+				value=""
+			>
+		`;
+			this.fieldInputNode = fieldInput;
+			main_core.Dom.append(link, this.targetNode);
+			main_core.Dom.append(objectInput, this.targetNode);
+			main_core.Dom.append(fieldInput, this.targetNode);
+		}
+		#onChooseTargetClick(event) {
+			const listenersResult = main_core_events.EventEmitter.emit(this.getTargetNode(), 'Bizproc.NodeSettings:askShowValueSelector', {
+				showOnlyRealProperties: true,
+				onSelect: (value, property) => {
+					const {
+						object,
+						field
+					} = this.parseExpression(value);
+					if (!object || !field) {
+						return;
+					}
+					this.setSelectedObjectAndField(object, field);
+					main_core_events.EventEmitter.emit(this, 'onSelect', {
+						item: {
+							object: object,
+							field: field,
+							property
+						}
+					});
+				}
+			});
+			if (listenersResult.length > 0) {
+				return;
+			}
+			const menu = this.getMenu();
+			menu.show();
+			event.preventDefault();
+		}
+		getSelectedObjectValue() {
+			if (this.objectInputNode) {
+				return this.objectInputNode.value;
+			}
+			return null;
+		}
+		parseExpression(expression) {
+			const re = /^\{=\s*(?<object>[a-z0-9_]+)\s*:\s*(?<field>[a-z0-9_.]+)(?:\s*>\s*(?<mod1>[a-z0-9_:]+)(?:\s*,\s*(?<mod2>[a-z0-9_]+))?)?\s*\}$/i;
+			const match = expression.match(re);
+			const {
+				object = null,
+				field = null,
+				mod1 = null,
+				mod2 = null
+			} = match?.groups ?? {};
+			return {
+				object,
+				field
+			};
+		}
+		getSelectedFieldValue() {
+			if (this.fieldInputNode) {
+				return this.fieldInputNode.value;
+			}
+			return null;
+		}
+		setSelectedObjectAndField(object, field, fieldTitle) {
+			const target = this.getMenuTargetNode();
+			const tabsLocMessage = BpMixedSelector.getAvailableTabsLocMessages();
+			if (!fieldTitle) {
+				target.innerText = `${object}:${field}`;
+			} else if (BpMixedSelector.getAvailableTabsName().includes(object)) {
+				target.innerText = `${tabsLocMessage[object]}: ${fieldTitle}`;
+			} else {
+				target.innerText = `${tabsLocMessage.Activity}: ${fieldTitle}`;
+			}
+			if (main_core.Type.isStringFilled(object) && main_core.Type.isStringFilled(field)) {
+				this.objectInputNode.value = object;
+				this.fieldInputNode.value = field;
+			}
+		}
 	}
 
-	var MixedSelector = {
-	  BpMixedSelector: BpMixedSelector
+	const MixedSelector = {
+		BpMixedSelector
 	};
 
-	exports.MixedSelector = MixedSelector;
 	exports.BpMixedSelector = BpMixedSelector;
+	exports.MixedSelector = MixedSelector;
 
-}((this.BX.Bizproc = this.BX.Bizproc || {}),BX,BX.Event,BX.Main));
+})(this.BX.Bizproc = this.BX.Bizproc || {}, BX, BX.Event, BX.Main);
 //# sourceMappingURL=mixed-selector.bundle.js.map

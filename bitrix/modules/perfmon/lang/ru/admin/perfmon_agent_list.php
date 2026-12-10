@@ -1,0 +1,16 @@
+<?php
+$MESS['PERFMON_AGENT_ID'] = "ID";
+$MESS['PERFMON_AGENT_HIT_ID'] = "Хит";
+$MESS['PERFMON_AGENT_MAIN_AGENT_ID'] = "ID агента";
+$MESS['PERFMON_AGENT_AGENT_NAME'] = "Агент";
+$MESS['PERFMON_AGENT_MODULE_ID'] = "Модуль";
+$MESS['PERFMON_AGENT_DURATION'] = "Время";
+$MESS['PERFMON_AGENT_QUERIES'] = "Запросы";
+$MESS['PERFMON_AGENT_QUERIES_TIME'] = "Запросы-время";
+$MESS['PERFMON_AGENT_SUCCESS'] = "Успешно";
+$MESS['PERFMON_AGENT_SUCCESS_YES'] = "Да";
+$MESS['PERFMON_AGENT_SUCCESS_NO'] = "Нет";
+$MESS['PERFMON_AGENT_DATE_LOG'] = "Дата";
+$MESS['PERFMON_AGENT_PAGE'] = "Агенты";
+$MESS['PERFMON_AGENT_TITLE'] = "Монитор производительности: агенты";
+$MESS['PERFMON_AGENT_FIND'] = "Найти";

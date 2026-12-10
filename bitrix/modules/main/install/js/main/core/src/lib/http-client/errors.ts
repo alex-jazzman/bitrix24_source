@@ -1,5 +1,12 @@
+/* eslint-disable max-classes-per-file -- one error hierarchy of the http-client contract */
 import Type from '../type';
-import type { AjaxEnvelope, AjaxEnvelopeError, AssetType, HttpResponse, HttpResponseType } from './types';
+import {
+	type AjaxEnvelope,
+	type AjaxEnvelopeError,
+	type AssetType,
+	type HttpResponse,
+	type HttpResponseType,
+} from './types';
 
 const sensitiveParams = [
 	'sessid',
@@ -30,7 +37,7 @@ const sensitiveParams = [
 // Both patterns are anchored alternations over linear character classes, so the
 // matching never backtracks catastrophically
 const nameSeparator = '(?:[_.\\-[\\]]|%5B|%5D)';
-const queryPairPattern = /([?&])([^=&#]*)=([^&#]*)/g;
+const queryPairPattern = /([&?])([^#&=]*)=([^#&]*)/g;
 const sensitiveNamePattern = new RegExp(
 	`(?:^|${nameSeparator})(?:${sensitiveParams.join('|')})(?:$|${nameSeparator})`,
 	'i',
@@ -60,7 +67,7 @@ export function maskUrl(url: string): string
 		// a relative url carries no authority credentials: only the query is masked
 	}
 
-	return masked.replace(queryPairPattern, (pair, delimiter: string, name: string) => {
+	return masked.replaceAll(queryPairPattern, (pair, delimiter: string, name: string) => {
 		return sensitiveNamePattern.test(name) ? `${delimiter}${name}=***` : pair;
 	});
 }

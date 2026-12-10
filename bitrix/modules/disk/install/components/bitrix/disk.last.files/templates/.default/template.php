@@ -20,20 +20,24 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 ?>
 <div class="news-list">
 <?
-foreach($arResult['FILES'] as $file)
+if (!empty($arResult['FILES']))
 {
 	?>
-		<p class="docs-item">
-
-		</p>
-
-		<div class="news-date-time intranet-date"><?= htmlspecialcharsbx($file['UPDATE_DATE']) ?></div>
-		<a href="<?= $file['VIEW_URL'] ?>"><?= htmlspecialcharsbx($file['NAME']) ?></a><br>
-
-		<p></p>
+	<ul class="disk-last-files-list">
+	<?
+	foreach($arResult['FILES'] as $file)
+	{
+		?>
+		<li class="disk-last-files-item">
+			<div class="news-date-time intranet-date"><?= htmlspecialcharsbx($file['UPDATE_DATE']) ?></div>
+			<a href="<?= htmlspecialcharsbx($file['VIEW_URL']) ?>"><?= htmlspecialcharsbx($file['NAME']) ?></a>
+		</li>
+		<?
+	}
+	unset($file);
+	?>
+	</ul>
 	<?
 }
-unset($file);
-
 ?>
 </div>

@@ -3,6 +3,30 @@ this.BX = this.BX || {};
 (function (exports, main_core, main_core_events, ui_vue3, ui_vue3_components_hint, ui_alerts, ui_buttons, ui_layoutForm, ui_uploader_core, ui_iconSet_api_vue, ui_notification, ui_iconSet_main, ui_iconSet_actions, main_popup, ui_entitySelector, main_loader, ui_iconSet_api_core) {
 	'use strict';
 
+	function normalizeRoleText(text = '')
+	{
+		return text.replaceAll('\r\n', '\n');
+	}
+
+	function countRoleText(text = '')
+	{
+		return [...normalizeRoleText(text)].length;
+	}
+
+	function formatRoleTextLimit(limit, numberFormat = null)
+	{
+		if (
+			main_core.Type.isPlainObject(numberFormat)
+			&& main_core.Type.isString(numberFormat.decimalSeparator)
+			&& main_core.Type.isString(numberFormat.thousandsSeparator)
+		)
+		{
+			return BX.util.number_format(limit, 0, numberFormat.decimalSeparator, numberFormat.thousandsSeparator);
+		}
+
+		return BX.util.number_format(limit, 0);
+	}
+
 	const RoleMasterEditor = {
 		props: {
 			text: String,
@@ -12,17 +36,35 @@ this.BX = this.BX || {};
 				required: false,
 				default: 5
 			},
-			placeholder: String
+			placeholder: String,
+			unicodeLength: {
+				type: Boolean,
+				default: false
+			},
+			errorText: String,
+			ariaLabel: String
 		},
 		emits: ['update:text'],
+		data() {
+			return {
+				errorId: `role-master-text-error-${main_core.Text.getRandom()}`
+			};
+		},
 		computed: {
 			textLength() {
+				if (this.unicodeLength) {
+					return countRoleText(this.text || '');
+				}
 				return this.text?.length || 0;
+			},
+			isTextLengthValid() {
+				return this.textLength >= this.minTextLength && this.textLength <= this.maxTextLength;
 			}
 		},
 		methods: {
 			handleInput(e) {
-				this.$emit('update:text', e.target.value);
+				const text = e.target.value;
+				this.$emit('update:text', this.unicodeLength ? normalizeRoleText(text) : text);
 			}
 		},
 		mounted() {
@@ -35,14 +77,20 @@ this.BX = this.BX || {};
 			<textarea
 				ref="textField"
 				:value="text"
-				:maxlength="maxTextLength"
-				:minlength="minTextLength"
+				:maxlength="unicodeLength ? null : maxTextLength"
+				:minlength="unicodeLength ? null : minTextLength"
+				:aria-label="ariaLabel"
+				:aria-invalid="unicodeLength ? !isTextLengthValid : null"
+				:aria-describedby="unicodeLength && errorText ? errorId : null"
 				:placeholder="placeholder"
 				@input="handleInput"
 				class="ai__role-master_editor-text-field ui-ctl-element"
 			></textarea>
 			<div class="ai__role-master_editor-character-counter">
 				{{ textLength }}/{{ maxTextLength }}
+			</div>
+			<div v-if="unicodeLength && errorText" :id="errorId" role="alert">
+				{{ errorText }}
 			</div>
 		</div>
 	`
@@ -144,7 +192,8 @@ this.BX = this.BX || {};
 			stepNumber: Number,
 			maxTextLength: Number,
 			minTextLength: Number,
-			warningText: String
+			warningText: String,
+			errorText: String
 		},
 		components: {
 			RoleMasterStep,
@@ -168,6 +217,9 @@ this.BX = this.BX || {};
 					@update:text="handleRoleTextUpdate"
 					:max-text-length="maxTextLength"
 					:min-text-length="minTextLength"
+					:unicode-length="true"
+					:error-text="errorText"
+					:aria-label="$Bitrix.Loc.getMessage('ROLE_MASTER_ROLE_TEXT_FIELD_ARIA')"
 					:placeholder="$Bitrix.Loc.getMessage('ROLE_MASTER_ROLE_TEXT_FIELD_PLACEHOLDER')"
 				></RoleMasterEditor>
 			</slot>
@@ -197,6 +249,10 @@ this.BX = this.BX || {};
 					color: this.color,
 					round: true
 				});
+				if (this.state === ui_buttons.ButtonState.DISABLED) {
+					button.setDisabled();
+					button.render().setAttribute('aria-disabled', 'true');
+				}
 				return button.render().outerHTML;
 			},
 			ButtonState() {
@@ -953,7 +1009,10 @@ this.BX = this.BX || {};
 	`
 	};
 
-	const currentUserId = main_core.Extension.getSettings('ai.role-master').get('currentUserId');
+	const settings = main_core.Extension.getSettings('ai.role-master');
+	const currentUserId = settings.get('currentUserId');
+	const configuredMaxTextLength = settings.get('maxRoleTextLength');
+	const maxRoleTextLength = Number.isInteger(configuredMaxTextLength) && configuredMaxTextLength > 0 ? configuredMaxTextLength : 2000;
 	const RoleSavingStatus = Object.freeze({
 		NONE: 'none',
 		SAVING: 'saving',
@@ -1010,7 +1069,7 @@ this.BX = this.BX || {};
 				return this.id;
 			},
 			maxTextLength() {
-				return 2000;
+				return maxRoleTextLength;
 			},
 			minTextLength() {
 				return 1;
@@ -1028,7 +1087,19 @@ this.BX = this.BX || {};
 				return ui_buttons.ButtonState;
 			},
 			isRoleTextValid() {
-				return this.roleText.length >= this.minTextLength && this.roleText.length <= this.maxTextLength;
+				const length = countRoleText(this.roleText);
+				return length >= this.minTextLength && length <= this.maxTextLength;
+			},
+			roleTextError() {
+				if (countRoleText(this.roleText) <= this.maxTextLength) {
+					return '';
+				}
+				if (this.maxTextLength === 2000 && countRoleText(this.text) > this.maxTextLength) {
+					return this.$Bitrix.Loc.getMessage('ROLE_MASTER_ROLE_TEXT_UPDATE_REQUIRED');
+				}
+				return this.$Bitrix.Loc.getMessage('ROLE_MASTER_ROLE_TEXT_LIMIT_EXCEEDED', {
+					'#LIMIT#': formatRoleTextLimit(this.maxTextLength, settings.get('roleTextNumberFormat'))
+				});
 			},
 			isRoleNameValid() {
 				return this.roleName.length > 0 && this.roleName.length <= 70;
@@ -1069,6 +1140,9 @@ this.BX = this.BX || {};
 		},
 		methods: {
 			async saveRole() {
+				if (!this.isRoleDataValid) {
+					return;
+				}
 				const action = this.isEditRoleMode ? 'change' : 'create';
 				let isLoadFinished = false;
 				try {
@@ -1079,7 +1153,7 @@ this.BX = this.BX || {};
 					}, 100);
 					const roleAvatar = await this.getAvatarFile();
 					const data = {
-						roleText: this.roleText,
+						roleText: normalizeRoleText(this.roleText),
 						roleTitle: this.roleName,
 						roleAvatar,
 						roleDescription: this.roleDescription,
@@ -1137,6 +1211,7 @@ this.BX = this.BX || {};
 					:step-number="1"
 					:role-text="roleText"
 					:warning-text="warningText"
+					:error-text="roleTextError"
 					@update:role-text="roleText = $event"
 					:max-text-length="maxTextLength"
 					:min-text-length="minTextLength"

@@ -145,7 +145,7 @@ export class PortalPage extends BaseSettingsPage
 		sectionView.append(
 			(new Row({
 				content: (new Alert({
-					text: Loc.getMessage('INTRANET_SETTINGS_SECTION_TITLE_SITE_TITLE_DESCRIPTION'),
+					text: Loc.getMessage('INTRANET_SETTINGS_SECTION_TITLE_SITE_TITLE_DESCRIPTION_MSGVER_1'),
 					inline: true,
 					size: AlertSize.SMALL,
 					color: AlertColor.PRIMARY,

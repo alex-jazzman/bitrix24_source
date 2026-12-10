@@ -17,6 +17,7 @@ export const CardBoxB24 = {
 		>
 			<div class="inventory-management__card-logo" :class="langClass"></div>
 			<div
+				id="inventory-management-mode-title-b24"
 				v-html="replaceLangPhrase('CATALOG_INVENTORY_MANAGEMENT_TITLE_B24')"
 				class="inventory-management__card-title"
 			></div>
@@ -65,13 +66,23 @@ export const CardBoxB24 = {
 					></action-hint>
 				</div>
 			</div>
-			<div class="inventory-management__card-select-box">
+			<div
+				class="inventory-management__card-select-box"
+				role="radio"
+				:tabindex="isTabStop ? 0 : -1"
+				:aria-checked="isActive ? 'true' : 'false'"
+				aria-labelledby="inventory-management-mode-title-b24 inventory-management-mode-select-b24"
+				@keydown="onRadioKeydown"
+				@focus="mouseenter"
+				@blur="mouseleave"
+			>
 				<div
+					id="inventory-management-mode-select-b24"
 					v-html="replaceLangPhrase('CATALOG_INVENTORY_MANAGEMENT_SELECT_TEXT_B24')"
 					class="inventory-management__card-select-text"
 				>
 				</div>
-				<div class="inventory-management__card-select-icon">
+				<div class="inventory-management__card-select-icon" aria-hidden="true">
 					<div class="ui-icon-set --check"></div>
 				</div>
 			</div>

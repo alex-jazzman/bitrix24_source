@@ -7,7 +7,7 @@ import { LayoutManager } from 'im.v2.lib.layout';
 import { RecentManager } from 'im.v2.lib.recent';
 import { Utils } from 'im.v2.lib.utils';
 import { MessengerSlider } from 'im.v2.lib.slider';
-import { type ImModelChat } from 'im.v2.model';
+import { type FolderLayoutParams, type ImModelChat } from 'im.v2.model';
 import { ChatService } from 'im.v2.provider.service.chat';
 
 type NavigationItem = $Values<typeof NavigationMenuItem>;
@@ -18,6 +18,9 @@ type OpenChatConfig = {
 	navigationItem: NavigationItem | LayoutType,
 	dialogId: string,
 	messageId?: number,
+	// The discriminator of a layout whose name is shared by several sections - a personal folder is
+	// the only one of those today. A layout name owning its section alone needs none.
+	layoutParams?: FolderLayoutParams,
 }
 
 export const isChatNestedInCollab = async (dialogId: string): Promise<boolean> => {
@@ -104,6 +107,7 @@ const isEmbeddedModeWithActiveSlider = (): boolean => {
 	return LayoutManager.getInstance().isEmbeddedMode() && sidePanelManager.getOpenSlidersCount() > 0;
 };
 
+// layoutParams are deliberately not passed on: the link of a new tab has no parameter for them.
 export const openChatInNewTab = ({ navigationItem, dialogId, messageId }: OpenChatConfig): void => {
 	const getParams = new URLSearchParams();
 
@@ -121,20 +125,25 @@ export const openChatInNewTab = ({ navigationItem, dialogId, messageId }: OpenCh
 	Utils.browser.openLink(`${Path.online}?${getParams.toString()}`);
 };
 
-const openChatInSlider = async ({ navigationItem, dialogId, messageId }: OpenChatConfig): void => {
+const openChatInSlider = async ({ navigationItem, dialogId, messageId, layoutParams }: OpenChatConfig): void => {
 	await MessengerSlider.getInstance().openSlider();
 
-	const layoutParams = {
+	const layoutConfig = {
 		name: navigationItem,
 		entityId: dialogId,
 	};
 
 	if (messageId > 0)
 	{
-		layoutParams.contextId = messageId;
+		layoutConfig.contextId = messageId;
 	}
 
-	await LayoutManager.getInstance().setLayout(layoutParams);
+	if (layoutParams)
+	{
+		layoutConfig.params = layoutParams;
+	}
+
+	await LayoutManager.getInstance().setLayout(layoutConfig);
 };
 
 // A layout name outside the map falls back to the chat parameter: the new tab opens `/online/` with

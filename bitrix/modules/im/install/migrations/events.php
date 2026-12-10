@@ -23,6 +23,8 @@ $event->registerCompatible('main', 'OnAuthProvidersBuildList', '\Bitrix\Im\Acces
 $event->registerCompatible('main', 'OnAfterUserUpdate', '\Bitrix\Im\Configuration\EventHandler', 'onAfterUserUpdate');
 $event->registerCompatible('main', 'OnAfterUserDelete', '\Bitrix\Im\Configuration\EventHandler', 'onAfterUserDelete');
 $event->registerCompatible('main', 'OnAfterUserAdd', '\Bitrix\Im\Configuration\EventHandler', 'onAfterUserAdd');
+$event->registerCompatible('main', 'OnAfterUserDelete', '\Bitrix\Im\V2\Message\Scheduled\ScheduledMessageEventHandler', 'onAfterUserDelete');
+$event->registerCompatible('main', 'OnAfterUserUpdate', '\Bitrix\Im\V2\Message\Scheduled\ScheduledMessageEventHandler', 'onAfterUserUpdate');
 
 $event->register('pull', 'onGetMobileCounter', '\Bitrix\Im\Counter', 'onGetMobileCounter');
 $event->register('pull', 'onGetMobileCounterTypes', '\Bitrix\Im\Counter', 'onGetMobileCounterTypes');
@@ -39,9 +41,17 @@ $event->register('intranet', 'onLicenseHasChanged', '\Bitrix\Im\V2\TariffLimit\L
 $event->register('humanresources', 'OnMemberUpdated', '\Bitrix\Im\V2\Integration\HumanResources\Sync\SyncService', 'onMemberUpdated');
 $event->register('main', 'OnAfterSetOption_isAutoDeleteMessagesEnabled', '\Bitrix\Im\V2\Message\Delete\DisappearService', 'onAutoDeleteOptionChanged');
 $event->register('main', 'OnAfterSetOption_chat_with_guests_available', '\Bitrix\Im\V2\Guest\GuestLinkService', 'onChatWithGuestsOptionChanged');
+$event->register('main', 'OnAfterSetOption_sync_logger_enable', '\Bitrix\Im\V2\Sync\LogBoundary', 'onSyncLoggerOptionChanged');
 $event->register('ai', 'onQueueJobExecute', '\Bitrix\Im\V2\Integration\AI\QueueManager', 'onQueueJobExecute');
 $event->register('ai', 'onQueueJobFail', '\Bitrix\Im\V2\Integration\AI\QueueManager', 'onQueueJobFail');
 $event->register('socialnetwork', 'onContentViewed', '\Bitrix\Im\V2\Integration\Socialnetwork\EventHandler\ContentViewedHandler', 'onContentViewed');
 $event->register('socialnetwork', 'onSpaceLiveFeedReadAll', '\Bitrix\Im\V2\Integration\Socialnetwork\EventHandler\LiveFeedReadAllHandler', 'onSpaceLiveFeedReadAll');
 $event->register('rest', 'OnRestServiceBuildDescription', '\Bitrix\Im\V2\Marketplace\Placement', 'onRestServiceBuildDescription');
 $event->register('main', 'onApplicationScopeError', '\Bitrix\Im\V2\Guest\Auth\GuestApplication', 'onApplicationScopeError');
+$event->register('im', 'OnAfterChatDelete', '\Bitrix\Im\V2\Message\Scheduled\ScheduledMessageEventHandler', 'onAfterChatDelete');
+$event->register('im', 'OnChatUserDelete', '\Bitrix\Im\V2\Message\Scheduled\ScheduledMessageEventHandler', 'onChatUserDelete');
+$event->register('search', 'OnSearchCheckPermissions', '\Bitrix\Im\V2\Integration\Search\EventHandler', 'onSearchCheckPermissions');
+$event->register('search', 'OnReindex', '\Bitrix\Im\V2\Integration\Search\EventHandler', 'onReindex');
+$event->register('main', 'OnAfterSetOption_message_search_available', '\Bitrix\Im\V2\Integration\Search\EventHandler', 'onVisibilityOptionChanged');
+$event->register('intranet', 'onInitSummaryProviders', '\Bitrix\Im\V2\Integration\Intranet\EventHandler\AnnualSummaryProvidersHandler', 'onInitSummaryProviders');
+$event->register('imopenlines', 'OnBeforeImopenlineMessageDeliver', '\Bitrix\Im\V2\Integration\ImOpenLines\EventHandler\FooterLinkHandler', 'onBeforeMessageDeliver');

@@ -1,5 +1,6 @@
 import { Type, Runtime } from 'main.core';
 
+import { Logger } from 'im.v2.lib.logger';
 import { MarketManager } from 'im.v2.lib.market';
 import { Spinner, SpinnerSize } from 'im.v2.component.elements.loader';
 import { EventType, SidebarDetailBlock } from 'im.v2.const';
@@ -34,6 +35,7 @@ export const MarketPanel = {
 	{
 		return {
 			isLoading: true,
+			handleResult: true,
 		};
 	},
 	computed:
@@ -56,19 +58,70 @@ export const MarketPanel = {
 			return this.$Bitrix.Loc.getMessage('IM_SIDEBAR_MARKET_DETAIL_TITLE');
 		},
 	},
+	watch:
+	{
+		// The panel is kept alive and one instance of it serves every application of the sidebar, so a
+		// request for another one changes the entity alone and mounted() does not run again. The title
+		// follows the entity by itself - the placement has to be loaded again from here to match it.
+		entityId(newValue: string, oldValue: string)
+		{
+			this.unload(oldValue);
+			this.isLoading = true;
+			this.load(newValue);
+		},
+	},
 	created()
 	{
 		this.marketManager = MarketManager.getInstance();
 	},
-	async mounted()
+	mounted()
 	{
-		const context = { dialogId: this.dialogId };
-		const response = await this.marketManager.loadPlacement(this.entityId, context);
-		this.isLoading = false;
-		Runtime.html(this.$refs['im-messenger-sidebar-placement'], response);
+		this.load(this.entityId);
+	},
+	beforeUnmount()
+	{
+		this.handleResult = false;
+		this.unload(this.entityId);
 	},
 	methods:
 	{
+		load(placementId: string)
+		{
+			// the application left behind goes away with the request, so a load that fails leaves the
+			// panel empty instead of leaving it with a body of its own under the title of another one
+			Runtime.html(this.$refs['im-messenger-sidebar-placement'], '');
+
+			const context = { dialogId: this.dialogId };
+
+			return this.marketManager.loadPlacement(placementId, context)
+				.then((response) => {
+					// the answer of an application left behind must not land in the panel of another one
+					if (!this.handleResult || this.entityId !== placementId)
+					{
+						return;
+					}
+
+					Runtime.html(this.$refs['im-messenger-sidebar-placement'], response);
+				})
+				.catch((error) => {
+					// a load that fails has nothing to draw, and without this the rejection of the
+					// request would leave the panel through an unhandled one
+					Logger.error('MarketPanel: placement load failed', placementId, error);
+				})
+				.finally(() => {
+					if (this.entityId === placementId)
+					{
+						this.isLoading = false;
+					}
+				});
+		},
+		// the layout of an application stays registered in BX.rest with its message handlers until it is
+		// destroyed, and one kept-alive panel serves every application of the sidebar - so the one left
+		// behind is unloaded here instead of dying with the panel, as it did before
+		unload(placementId: string)
+		{
+			this.marketManager.unloadPlacement(placementId, this.dialogId);
+		},
 		onBackClick()
 		{
 			this.getEmitter().emit(EventType.sidebar.close, { panel: SidebarDetailBlock.market });

@@ -3,6 +3,7 @@
  */
 jn.define('vibecode/app-opener/src/open-in-app', (require, exports, module) => {
 	const { Feature } = require('feature');
+	const { AppPage } = require('vibecode/app-opener/src/app-page');
 
 	const APP_PAGE_PATH = '/mobile/vibecode/open-app/';
 
@@ -82,7 +83,7 @@ jn.define('vibecode/app-opener/src/open-in-app', (require, exports, module) => {
 
 	/**
 	 * Opens the in-app page of a catalog application - the screen the catalog opens on a tap on its item.
-	 * Reopening the same application switches to the already opened screen (componentCode).
+	 * The page is shown in a JN WebView: unlike the web widget, it keeps cross-host navigation inside the app.
 	 *
 	 * Navigation only: the open is not recorded here, see VibeCodeAppOpener.open().
 	 *
@@ -99,10 +100,15 @@ jn.define('vibecode/app-opener/src/open-in-app', (require, exports, module) => {
 			return false;
 		}
 
-		openInApp(`${APP_PAGE_PATH}?catalogItemId=${itemId}`, {
-			title: options.title,
-			componentCode: `vibecode-app-${itemId}`,
-		});
+		const url = normalizeAbsoluteUrl(`${APP_PAGE_PATH}?catalogItemId=${itemId}`);
+
+		PageManager.openWidget('layout', {
+			backdrop: { showOnTop: true },
+			titleParams: { text: options.title },
+		})
+			.then((widget) => widget.showComponent(new AppPage({ url })))
+			.catch((error) => console.error('[vibecode/app-opener] failed to open app page', error))
+		;
 
 		return true;
 	}

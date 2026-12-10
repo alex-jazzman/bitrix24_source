@@ -40,12 +40,29 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return im_v2_lib_market.MarketManager.getInstance().getAvailablePlacementsByType(im_v2_const.PlacementType.sidebar, this.#dialogId).length > 0;
 		}
 		#hasHistoryLimit() {
-			const isChannelCommentsChat = im_v2_const.ChatType.comment === this.#chat.type;
-			const isChannelChat = im_v2_lib_channel.ChannelManager.isChannel(this.#dialogId);
-			if (isChannelChat || isChannelCommentsChat || im_v2_lib_feature.TariffManager.chatHistory.isAvailable()) {
+			if (im_v2_lib_feature.TariffManager.chatHistory.isAvailable()) {
 				return false;
 			}
+			const ruleOwner = this.#getChatOwningHistoryRule();
+			if (!ruleOwner || im_v2_lib_channel.ChannelManager.isChannel(ruleOwner.dialogId)) {
+				return false;
+			}
+
+			// the flags belong to the panels of this very chat: the rule of the owner decides whether the
+			// server fills them, the rows they hide are the rows of the discussion itself
 			return im_v2_application_core.Core.getStore().getters['sidebar/hasHistoryLimit'](this.#chat.chatId);
+		}
+
+		// Server rule (Limit::isChatTypeAllowed()): a discussion keeps no history rule of its own and is
+		// weighed by the rule of the chat it belongs to - one step up and no further. The comments of a
+		// channel reach the channel this way and keep the exception it has.
+		// A parent the store does not hold answers nothing, and the block stays away: a discussion is only
+		// ever opened from its parent, so this is the state before the tree is loaded, not a chat without one.
+		#getChatOwningHistoryRule() {
+			if (this.#chat.type !== im_v2_const.ChatType.comment) {
+				return this.#chat;
+			}
+			return im_v2_application_core.Core.getStore().getters['chats/getParent'](this.#dialogId);
 		}
 		#isGuest() {
 			return im_v2_application_core.Core.getStore().getters['users/isGuest'](im_v2_application_core.Core.getUserId());
@@ -129,7 +146,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return this.#getCustomDescription(this.#dialogId);
 		}
 		isHeaderMenuEnabled() {
-			return this.#isHeaderMenuEnabled();
+			return this.#isHeaderMenuEnabled(this.#dialogId);
 		}
 		isAutoDeleteEnabled() {
 			return this.#isAutoDeleteEnabled();
@@ -186,10 +203,25 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	});
 
 	const isComment = chatContext => chatContext.type === im_v2_const.ChatType.comment;
+
+	// Q-2: the sidebar of a thread keeps the header menu for the sake of one action - the identifier of
+	// its chat (AC-031). Comments of a channel keep the menu off, as they are today (LBS 86).
+	const isHeaderMenuEnabled = dialogId => {
+		if (!im_v2_lib_channel.ThreadManager.isThread(dialogId)) {
+			return false;
+		}
+
+		// The only item of the menu is hidden from a guest, and an empty menu would leave a dangling icon
+		return !im_v2_application_core.Core.getStore().getters['users/isGuest'](im_v2_application_core.Core.getUserId());
+	};
 	const commentPreset = new SidebarPreset({
-		blocks: [im_v2_const.SidebarMainPanelBlock.post, im_v2_const.SidebarMainPanelBlock.info, im_v2_const.SidebarMainPanelBlock.fileList, im_v2_const.SidebarMainPanelBlock.taskList, im_v2_const.SidebarMainPanelBlock.meetingList],
+		blocks: [im_v2_const.SidebarMainPanelBlock.post,
+		// A thread outside a channel is weighed by the history rule of its parent, so the row has to be
+		// reachable here; BlockFilter takes it away where the rule of the owner does not apply, and the
+		// comments of a channel keep the exception of the channel.
+		im_v2_const.SidebarMainPanelBlock.tariffLimit, im_v2_const.SidebarMainPanelBlock.info, im_v2_const.SidebarMainPanelBlock.fileList, im_v2_const.SidebarMainPanelBlock.taskList, im_v2_const.SidebarMainPanelBlock.meetingList],
 		getHeaderTitle: () => main_core.Loc.getMessage('IM_SIDEBAR_COMMENTS_HEADER_TITLE'),
-		isHeaderMenuEnabled: () => false
+		isHeaderMenuEnabled
 	});
 
 	const isCopilot = chatContext => chatContext.type === im_v2_const.ChatType.copilot;
@@ -226,6 +258,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	};
 	const guestPreset = new SidebarPreset({
 		blocks: [im_v2_const.SidebarMainPanelBlock.user, im_v2_const.SidebarMainPanelBlock.tariffLimit, im_v2_const.SidebarMainPanelBlock.info, im_v2_const.SidebarMainPanelBlock.fileList, im_v2_const.SidebarMainPanelBlock.fileUnsortedList]
+	});
+
+	const isVibecodeApp = chatContext => chatContext.type === im_v2_const.ChatType.vibecodeApp;
+	const vibecodeAppPreset = new SidebarPreset({
+		...chatPreset.get(),
+		blocks: [...chatPreset.get().blocks, im_v2_const.SidebarMainPanelBlock.vibecodeAppBanner]
 	});
 
 	class SidebarManager {
@@ -277,6 +315,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.#defaultConfigMap.set(isCollab, collabPreset);
 			this.#defaultConfigMap.set(isGuest, guestPreset);
 			this.#defaultConfigMap.set(isUser, userPreset);
+			this.#defaultConfigMap.set(isVibecodeApp, vibecodeAppPreset);
 			this.#defaultConfigMap.set(isChat, chatPreset);
 		}
 	}

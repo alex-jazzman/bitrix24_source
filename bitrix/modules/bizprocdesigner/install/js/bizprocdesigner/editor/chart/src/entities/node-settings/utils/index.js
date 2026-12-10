@@ -1,7 +1,7 @@
 import { Loc, Type } from 'main.core';
 import { PROPERTY_TYPES } from '../../../shared/constants';
-import { type ActivityData, type ActivityProperty, type Block } from '../../../shared/types';
-import { documentFieldsCache } from '../../../shared/utils';
+import { type ActivityData, type ActivityProperty, type Block, type BlockId, type AncestorRecord } from '../../../shared/types';
+import { documentFieldsCache, flattenActivityChildren } from '../../../shared/utils';
 import { diagramStore } from '../../blocks';
 import { PORTLESS_RULES_KEY } from '../api';
 import { CONSTRUCTION_TYPES, FIELD_OBJECT_TYPES } from '../constants';
@@ -18,6 +18,7 @@ import {
 	collectSyntheticFilterReturnProperties,
 	getActivitySignature,
 } from './filter-return-properties';
+import { getActivitySourceTitle } from './activity-source-title';
 import { getFixedDocumentType } from './property-dialog-document-type';
 import {
 	type ExpressionRefToken,
@@ -26,9 +27,11 @@ import {
 	TOKEN_PATH_SEPARATOR,
 	findDocumentField,
 	getActivityReturnProperties,
+	resolveActivityReturnProperty,
 	resolveExpressionReferenceWithPending,
 } from './readable-expressions';
 
+export { getActivitySourceTitle } from './activity-source-title';
 export { collectAllConstructions, getFilterEntityTitle } from './filter-return-properties';
 export { resolveNodeBrokenLinkSections } from './node-broken-links';
 export type {
@@ -53,7 +56,6 @@ export {
 } from './output-reachability';
 export {
 	buildExpressionTokens,
-	isReadableExpressionsAvailable,
 	resolveExpressionReference,
 	tokenSectionClass,
 } from './readable-expressions';
@@ -132,6 +134,8 @@ const UNRESOLVED_REASONS = Object.freeze({
 	PROPERTY: 'property',
 	TEMPLATE_DATA: 'templateData',
 	DOCUMENT_FIELD: 'documentField',
+	// A value of the server summary of the base settings that no longer resolves to a name.
+	SUMMARY_VALUE: 'summaryValue',
 });
 
 const UNRESOLVED_HINT_KEYS = Object.freeze({
@@ -139,6 +143,7 @@ const UNRESOLVED_HINT_KEYS = Object.freeze({
 	[UNRESOLVED_REASONS.PROPERTY]: 'BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_CONDITION_FIELD_UNRESOLVED_PROPERTY',
 	[UNRESOLVED_REASONS.TEMPLATE_DATA]: 'BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_CONDITION_FIELD_UNRESOLVED_TEMPLATE_DATA',
 	[UNRESOLVED_REASONS.DOCUMENT_FIELD]: 'BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_CONDITION_FIELD_UNRESOLVED_DOCUMENT_FIELD',
+	[UNRESOLVED_REASONS.SUMMARY_VALUE]: 'BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_SUMMARY_UNAVAILABLE_HINT',
 });
 
 const TEMPLATE_DATA_OBJECTS = Object.freeze([
@@ -306,13 +311,13 @@ function resolveConditionFieldSource(
 		return EMPTY_CONDITION_FIELD_SOURCE;
 	}
 
-	const [propertyId, ...tailParts] = fieldId.split('.');
+	const { property, propertyId, tailParts } = resolveActivityReturnProperty(activity, fieldId);
 
 	return {
 		...EMPTY_CONDITION_FIELD_SOURCE,
 		block,
 		activity,
-		property: getActivityReturnProperties(activity).find((prop: ActivityProperty) => prop.Id === propertyId) ?? null,
+		property,
 		propertyId,
 		tailParts,
 		isDocumentItem: isDocumentItemId(block, activity, fieldId),
@@ -338,7 +343,7 @@ function evaluateBlockConditionFieldTitle(source: ConditionFieldSource, object: 
 		;
 	}
 
-	const blockTitle = activity.Properties?.Title ?? block.node?.title;
+	const blockTitle = getActivitySourceTitle(activity) ?? block.node?.title;
 	const propertyTitle = Type.isStringFilled(property.Name) ? property.Name : propertyId;
 	if (tailParts.length === 0)
 	{
@@ -490,19 +495,21 @@ function getConditionFieldSourceSignature(connectedBlocks: Block[], object: stri
 		return source.templateRecord?.Name ?? '';
 	}
 
-	const { block, activity, property, isDocumentItem } = source;
+	const { block, activity, property, propertyId, isDocumentItem } = source;
 	if (!block || !activity)
 	{
 		return '';
 	}
 
 	return [
-		activity.Properties?.Title ?? block?.node?.title ?? '',
+		getActivitySourceTitle(activity) ?? block?.node?.title ?? '',
+		// Ids of a whole property and of a property with a tail can share the name and the default.
+		propertyId,
 		property?.Name ?? '',
 		Type.isArrayFilled(property?.Default) ? property.Default.join(',') : '',
-		// The id of a document picked as a whole is separated by a colon and holds no dot, so the search by
-		// the first dotted segment never matches it. Without this the caption would not follow the document
-		// property of the source disappearing — and that toggles a raw caption into a warning.
+		// The id of a document picked as a whole is separated by a colon and matches no id of a return
+		// property. Without this the caption would not follow the document property of the source
+		// disappearing, and that toggles a raw caption into a warning.
 		isDocumentItem ? '1' : '0',
 	].join('|');
 }
@@ -531,28 +538,40 @@ export const getConditionFieldTitleSignature = (
 
 export function getConditionFieldUnresolvedHint(unresolved: ?string): string
 {
-	return Loc.getMessage(UNRESOLVED_HINT_KEYS[unresolved] ?? '') ?? '';
+	if (!Object.prototype.hasOwnProperty.call(UNRESOLVED_HINT_KEYS, unresolved))
+	{
+		return '';
+	}
+
+	return Loc.getMessage(UNRESOLVED_HINT_KEYS[unresolved]) ?? '';
 }
 
 /**
  * A field of the object `Document` read against a document the node does not address: the caption asked
  * for the fields of the document of the template while the node fixes a type of its own, so the key may
  * well belong to that other document and a field absent from the list read here proves nothing. The
- * caption stays as it is — the accusation goes. A caption built against the very type the node fixed —
- * the editor of a condition of a trigger does exactly that — states a fact about the field and keeps its
+ * caption stays as it is, the accusation goes. A caption built against the very type the node addresses -
+ * the editor of a condition and its preview do exactly that - states a fact about the field and keeps its
  * warning.
  */
-function isDocumentReadAgainstOtherType(nodeSettings: ?NodeSettings, documentType: ?Array<string>): boolean
+function isDocumentReadAgainstOtherType(
+	nodeSettings: ?NodeSettings,
+	documentType: ?Array<string>,
+	conditionDocumentType: ?Array<string>,
+): boolean
 {
-	const fixed = getFixedDocumentType(nodeSettings);
-	if (!fixed)
+	// The document the condition is decided on answers first: the type the node publishes says nothing
+	// about a condition read against another document, and a node publishing none addresses that very
+	// document and nothing else.
+	const addressedType = conditionDocumentType ?? getFixedDocumentType(nodeSettings);
+	if (!addressedType)
 	{
 		return false;
 	}
 
 	const readType = Type.isArrayFilled(documentType) ? documentType : (diagramStore().documentType ?? []);
 
-	return fixed.join(',') !== readType.join(',');
+	return addressedType.join(',') !== readType.join(',');
 }
 
 /**
@@ -584,11 +603,25 @@ type UnresolvedReasonContext = {
 	// The type of the document the caption of this very field was built against, when the surface reads
 	// one of its own rather than the document of the template.
 	documentType?: ?Array<string>,
+	// The document the condition of the node is decided on, when the surface knows one: it is the type the
+	// node addresses there, whatever type the node itself publishes.
+	conditionDocumentType?: ?Array<string>,
 	// The sources of the construction as the editor of the condition reads them, when the surface reads a
 	// narrower set of its own: a reason that depends on the set of blocks is then decided there. Nothing
 	// to read them from leaves the reason of the surface as it is.
 	widerContextBlocks?: ?Block[],
 };
+
+/**
+ * Reading context of a surface that builds its captions against the document of the condition: the type
+ * read against and the type addressed are that same document on purpose. The document of the template in
+ * the place of `documentType` would make every such caption "read against another type" and silence the
+ * warning of a field that is really gone.
+ */
+export const conditionDocumentReadContext = (conditionDocumentType: ?Array<string>): Object => ({
+	documentType: conditionDocumentType,
+	conditionDocumentType,
+});
 
 /**
  * The reason a surface is allowed to show. All surfaces build a caption by the same rules, and they
@@ -598,7 +631,13 @@ type UnresolvedReasonContext = {
  */
 export function getVisibleConditionFieldUnresolvedReason(
 	unresolved: ?string,
-	{ field, nodeSettings, documentType = null, widerContextBlocks = null }: UnresolvedReasonContext,
+	{
+		field,
+		nodeSettings,
+		documentType = null,
+		conditionDocumentType = null,
+		widerContextBlocks = null,
+	}: UnresolvedReasonContext,
 ): string | null
 {
 	if (!Type.isStringFilled(unresolved))
@@ -609,7 +648,7 @@ export function getVisibleConditionFieldUnresolvedReason(
 	if (
 		unresolved === UNRESOLVED_REASONS.DOCUMENT_FIELD
 		&& field?.object === FIELD_OBJECT_TYPES.DOCUMENT
-		&& isDocumentReadAgainstOtherType(nodeSettings, documentType)
+		&& isDocumentReadAgainstOtherType(nodeSettings, documentType, conditionDocumentType)
 	)
 	{
 		return null;
@@ -650,12 +689,8 @@ function findBlockAndActivityByName(connectedBlocks: Array<Block>, name: string)
 			return { block, activity };
 		}
 
-		if (!Type.isArrayFilled(activity?.Children))
-		{
-			continue;
-		}
-
-		const childrenActivity = activity.Children.find((child: ActivityData): boolean => {
+		// The actions a loop repeats are children of the loop: the selectors offer their results as well.
+		const childrenActivity = flattenActivityChildren(activity).find((child: ActivityData): boolean => {
 			return child.Name === name;
 		});
 
@@ -736,6 +771,7 @@ export const evaluateActionExpressionDocumentType = (
 const ACTIVITY_CONSTRUCTION_TYPES = new Set([
 	CONSTRUCTION_TYPES.ACTION,
 	CONSTRUCTION_TYPES.FILTER,
+	CONSTRUCTION_TYPES.LOOP,
 ]);
 
 // Constructions allowed to read what the node itself publishes. A node runs in a fixed order
@@ -748,12 +784,33 @@ const SELF_RETURN_PROPERTIES_CONSTRUCTION_TYPES = new Set([CONSTRUCTION_TYPES.AC
 
 const siblingBlocksCache: WeakMap<TRuleCard, Map<string, SignatureCachedValue<Block[]>>> = new WeakMap();
 
+/**
+ * The activity data of a loop names the activity and its variables and nothing else: the source is
+ * named after the block, the way the selectors name every source (Properties.Title).
+ */
+function getConstructionActivity(construction: Construction): ActivityData
+{
+	const activity = construction.expression.activityData;
+	if (construction.type !== CONSTRUCTION_TYPES.LOOP)
+	{
+		return activity;
+	}
+
+	return {
+		...activity,
+		Properties: {
+			...activity.Properties,
+			Title: Loc.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_LOOP_SOURCE_TITLE'),
+		},
+	};
+}
+
 function createRuleConstructionBlock(activity: ActivityData): Block
 {
 	return {
 		id: activity.Name,
 		node: {
-			title: activity.Properties?.Title ?? activity.Name,
+			title: getActivitySourceTitle(activity) ?? activity.Name,
 		},
 		activity,
 	};
@@ -840,6 +897,28 @@ function getSyntheticSourceBlock(
 	;
 }
 
+/**
+ * How many constructions of the card stand before the given one and so are its sources. A comparison of
+ * the exit condition of a loop is no construction of the card: it is checked on every repeat, after the
+ * loop has published its variables, so the loop itself counts among its sources too.
+ */
+function countSiblingSources(ruleCard: TRuleCard, currentConstruction: Construction): number
+{
+	const constructions = ruleCard.constructions;
+	const currentPosition = constructions.findIndex((construction) => construction.id === currentConstruction.id);
+	if (currentPosition !== -1)
+	{
+		return currentPosition;
+	}
+
+	const loopPosition = constructions.findIndex((construction: Construction) => {
+		return construction.type === CONSTRUCTION_TYPES.LOOP
+			&& (construction.expression?.conditions ?? []).some((row) => row.id === currentConstruction.id);
+	});
+
+	return loopPosition === -1 ? 0 : loopPosition + 1;
+}
+
 function getSiblingBlocksSignature(ruleCard: TRuleCard | null, currentConstruction: Construction | null): string
 {
 	if (!ruleCard || !currentConstruction)
@@ -847,7 +926,7 @@ function getSiblingBlocksSignature(ruleCard: TRuleCard | null, currentConstructi
 		return '';
 	}
 
-	const currentPosition = ruleCard.constructions.findIndex((construction) => construction.id === currentConstruction.id);
+	const currentPosition = countSiblingSources(ruleCard, currentConstruction);
 	if (currentPosition <= 0)
 	{
 		return '';
@@ -887,7 +966,7 @@ function collectSiblingBlocks(
 		return cachedValue.value;
 	}
 
-	const currentPosition = ruleCard.constructions.findIndex((construction) => construction.id === currentConstruction.id);
+	const currentPosition = countSiblingSources(ruleCard, currentConstruction);
 	if (currentPosition <= 0)
 	{
 		cache.set(cacheKey, {
@@ -912,7 +991,7 @@ function collectSiblingBlocks(
 				return acc;
 			}
 
-			acc.push(createRuleConstructionBlock(activity));
+			acc.push(createRuleConstructionBlock(getConstructionActivity(construction)));
 
 			return acc;
 		}, [])
@@ -926,30 +1005,55 @@ function collectSiblingBlocks(
 	return siblingBlocks;
 }
 
+type AncestorBlocksWithDistances = {
+	records: AncestorRecord[],
+	blocks: Block[],
+	distances: { [BlockId]: number },
+};
+
 /**
- * Transitive ancestors of the port as plain blocks: getAllBlockAncestors() yields
- * `{ block, connections }` entries, while a source context needs the blocks alone. Shared by the
- * context of a construction and by the preview cards, so both judge a source by the same set.
+ * Transitive ancestors of the port as plain blocks with their distance to the node, out of one walk:
+ * getAllBlockAncestors() yields `{ block, connections, distance }` entries, and the source context retains
+ * those records alongside the full blocks. The distance is the shortest number of connections; relation
+ * autofill picks the nearest source by it.
  */
-export const getAllAncestorBlocks = (currentBlock: Block, currentPortId: string | null = null): Block[] => {
+export const getAncestorBlocksWithDistances = (
+	currentBlock: Block,
+	currentPortId: ?string = null,
+): AncestorBlocksWithDistances => {
 	return diagramStore().getAllBlockAncestors(currentBlock, currentPortId).reduce(
-		(acc: Block[], ancestor): Block[] => {
+		(acc: AncestorBlocksWithDistances, ancestor): AncestorBlocksWithDistances => {
 			const block = Type.isPlainObject(ancestor?.block) ? ancestor.block : ancestor;
-			if (Type.isPlainObject(block))
+			if (!Type.isPlainObject(block))
 			{
-				acc.push(block);
+				return acc;
+			}
+
+			acc.blocks.push(block);
+			acc.records.push(ancestor);
+			const distance = ancestor?.distance;
+			if (Number.isInteger(distance) && distance >= 1)
+			{
+				acc.distances[block.id] = distance;
 			}
 
 			return acc;
 		},
-		[],
+		{ records: [], blocks: [], distances: {} },
 	);
 };
 
 /**
- * The walk over the ancestors depends on the port and on nothing of the construction, so a caller holding
- * several constructions of one port — a preview card does — passes the blocks it has already walked
- * instead of repeating the walk per construction.
+ * Transitive ancestors of the port as plain blocks. Shared by the context of a construction and by the
+ * preview cards, so both judge a source by the same set.
+ */
+export const getAllAncestorBlocks = (currentBlock: Block, currentPortId: string | null = null): Block[] => {
+	return getAncestorBlocksWithDistances(currentBlock, currentPortId).blocks;
+};
+
+/**
+ * A caller can reuse its plain blocks for previews and validation. The source context still needs one
+ * current port walk: a list of blocks carries neither output connections nor distances.
  */
 export const getConnectedBlocksContextForConstruction = (
 	currentBlock: Block,
@@ -959,7 +1063,10 @@ export const getConnectedBlocksContextForConstruction = (
 	currentSettingsItems: Map<string, Rule> | null = null,
 	portAncestorBlocks: Block[] | null = null,
 ): ConnectedBlocksContext => {
-	const ancestorBlocks = portAncestorBlocks ?? getAllAncestorBlocks(currentBlock, currentPortId);
+	const ancestors = getAncestorBlocksWithDistances(currentBlock, currentPortId);
+	const ancestorBlocks = portAncestorBlocks ?? ancestors.blocks;
+	const ancestorDistances = ancestors.distances;
+
 	const syntheticSourceBlock = getSyntheticSourceBlock(
 		currentBlock,
 		currentSettingsItems,
@@ -974,9 +1081,14 @@ export const getConnectedBlocksContextForConstruction = (
 	;
 
 	return {
+		sourceContext: {
+			ancestors: ancestors.records,
+			localBlocks: syntheticSourceBlock ? [syntheticSourceBlock, ...siblingBlocks] : siblingBlocks,
+		},
 		syntheticSourceBlock,
 		siblingBlocks,
 		ancestorBlocks,
+		ancestorDistances,
 		allBlocks,
 	};
 };
@@ -989,6 +1101,23 @@ export const getConnectedBlocksForConstruction = (
 	currentSettingsItems: Map<string, Rule> | null = null,
 	portAncestorBlocks: Block[] | null = null,
 ): Block[] => {
+	if (portAncestorBlocks !== null)
+	{
+		const syntheticSourceBlock = getSyntheticSourceBlock(
+			currentBlock,
+			currentSettingsItems,
+			ruleCard?.id ?? null,
+			currentPortId,
+			currentConstruction,
+		);
+		const siblingBlocks = collectSiblingBlocks(ruleCard, currentConstruction);
+
+		return syntheticSourceBlock
+			? [syntheticSourceBlock, ...siblingBlocks, ...portAncestorBlocks]
+			: [...siblingBlocks, ...portAncestorBlocks]
+		;
+	}
+
 	return getConnectedBlocksContextForConstruction(
 		currentBlock,
 		currentPortId,

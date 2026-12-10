@@ -10,6 +10,7 @@ type DrawerRequest = {
 	ownerId: number;
 	jobId: null | number;
 	assessmentSettingsId: null | number;
+	targetBlock?: 'summary' | 'transcription' | null;
 };
 
 declare namespace BX.Crm.AI {
@@ -22,6 +23,7 @@ declare namespace BX.Crm.AI {
 		private scriptSelectorDialog;
 		private confirmationPopup;
 		private isDestroyed;
+		private hasHandledInitialNavigation;
 		private isReloading;
 		private isAssessmentInProgress;
 		private pendingAssessmentSettingsId;

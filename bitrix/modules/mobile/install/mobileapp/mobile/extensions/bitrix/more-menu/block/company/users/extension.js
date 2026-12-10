@@ -8,7 +8,7 @@ jn.define('more-menu/block/company/users', (require, exports, module) => {
 	const { inAppUrl } = require('in-app-url');
 	const { requireLazy } = require('require-lazy');
 
-	const { Text2, Text3 } = require('ui-system/typography/text');
+	const { Text3 } = require('ui-system/typography/text');
 	const { IconView, Icon } = require('ui-system/blocks/icon');
 	const { Button, ButtonSize, ButtonDesign } = require('ui-system/form/buttons/button');
 	const {
@@ -25,6 +25,7 @@ jn.define('more-menu/block/company/users', (require, exports, module) => {
 	const { createTestIdGenerator } = require('utils/test');
 	const { RefRegistry } = require('more-menu/ref-registry');
 	const { getCardBorderColor } = require('more-menu/block/company/card-border');
+	const { CardHighlight } = require('more-menu/block/company/card-highlight');
 	const { PureComponent } = require('layout/pure-component');
 
 	// One row of the menu holds four avatars; the card of the section shares the row with the invite
@@ -54,11 +55,7 @@ jn.define('more-menu/block/company/users', (require, exports, module) => {
 	const tapAirAround = (drawnHeight) => Math.max(Math.ceil((MIN_TAP_TARGET - drawnHeight) / 2), 0);
 	const MENU_INVITE_REF_KEY = 'company_users_invite_button';
 	const HUB_EMPLOYEES_REF_KEY = 'my_company_employees_card';
-	const HIGHLIGHT_BORDER_WIDTH = 3;
 	const HIGHLIGHT_CORNER_RADIUS = CardCorner.L.toNumber();
-	const HIGHLIGHT_FADE_DURATION = 450;
-	const HIGHLIGHT_HOLD_DURATION = 150;
-	const HIGHLIGHT_PAUSE_DURATION = 120;
 	/**
 	 * @typedef {Object} EmployeesInfo
 	 * @property {Array<{id: number, fullName: ?string, name: ?string, avatarSize100: ?string}>} users
@@ -81,21 +78,21 @@ jn.define('more-menu/block/company/users', (require, exports, module) => {
 		 * @param {boolean} [props.highlighted] the section asks for the highlight, once and for good
 		 * @param {function} [props.onHighlightComplete] the highlight is over, or is never going to run
 		 * @param {function} [props.onCardClick] a row of the card was tapped
+		 * @param {string} [props.analyticsSection] section the invite widget reports, 'ava_menu' when left out
 		 */
 		constructor(props)
 		{
 			super(props);
-			this.isHighlightAnimationStarted = false;
-			this.highlightTimers = [];
 
 			this.getTestId = createTestIdGenerator({
 				prefix: props.testId,
 			});
 
+			this.highlight = new CardHighlight();
+
 			this.openUsers = this.openUsers.bind(this);
 			this.openInvite = this.openInvite.bind(this);
 			this.setHubCardRef = this.setHubCardRef.bind(this);
-			this.setHighlightRef = this.setHighlightRef.bind(this);
 			this.setInviteButtonRef = this.setInviteButtonRef.bind(this);
 		}
 
@@ -114,61 +111,21 @@ jn.define('more-menu/block/company/users', (require, exports, module) => {
 
 		/**
 		 * The section hands the highlight over as an intention and does not take it back, so the card
-		 * itself picks the moment: the very frame it stands with its data, and never a second time. A
-		 * card that got no preview lets the intention go instead - there is nothing left to draw the
-		 * eye to, and the section is waiting to hear that the highlight is over.
+		 * itself picks the moment: the very frame it stands with its data, and never a second time.
 		 */
 		#tryAnimateHighlight()
 		{
-			const { employees, highlighted } = this.props;
-
-			if (!highlighted || this.isHighlightAnimationStarted)
+			if (!this.props.highlighted)
 			{
 				return;
 			}
 
-			this.isHighlightAnimationStarted = true;
-
-			// nothing on the card to draw the eye to: the answer of the section carried no preview
-			if (!employees || !this.highlightRef)
-			{
-				this.props.onHighlightComplete?.();
-
-				return;
-			}
-
-			const firstFadeOutAt = HIGHLIGHT_FADE_DURATION + HIGHLIGHT_HOLD_DURATION;
-			const secondFadeInAt = firstFadeOutAt + HIGHLIGHT_FADE_DURATION + HIGHLIGHT_PAUSE_DURATION;
-			const secondFadeOutAt = secondFadeInAt + HIGHLIGHT_FADE_DURATION + HIGHLIGHT_HOLD_DURATION;
-			const completeAt = secondFadeOutAt + HIGHLIGHT_FADE_DURATION;
-
-			this.#animateHighlight(1);
-			this.#scheduleHighlightAnimation(0, firstFadeOutAt);
-			this.#scheduleHighlightAnimation(1, secondFadeInAt);
-			this.#scheduleHighlightAnimation(0, secondFadeOutAt);
-			this.highlightTimers.push(setTimeout(() => {
-				this.props.onHighlightComplete?.();
-			}, completeAt));
-		}
-
-		#scheduleHighlightAnimation(opacity, delay)
-		{
-			this.highlightTimers.push(setTimeout(() => {
-				this.#animateHighlight(opacity);
-			}, delay));
-		}
-
-		#animateHighlight(opacity)
-		{
-			this.highlightRef?.animate({
-				opacity,
-				duration: HIGHLIGHT_FADE_DURATION,
-			});
+			this.highlight.play(this.props.onHighlightComplete);
 		}
 
 		componentWillUnmount()
 		{
-			this.highlightTimers.forEach((timer) => clearTimeout(timer));
+			this.highlight.stop();
 
 			try
 			{
@@ -311,40 +268,28 @@ jn.define('more-menu/block/company/users', (require, exports, module) => {
 		 * The ring of the highlight runs along the outer edge of the block. There is no pane with a rim
 		 * of its own under the content any more, so the ring names a corner of its own instead of taking
 		 * it from that rim.
+		 *
+		 * A card that got no preview draws no ring: there is nothing left to draw the eye to, and the
+		 * highlight of a card with no ring is over the moment it was asked for.
 		 */
 		renderHubHighlight()
 		{
-			if (!this.props.highlighted)
+			const { highlighted, employees } = this.props;
+
+			if (!highlighted || !employees)
 			{
 				return null;
 			}
 
-			return View({
+			return this.highlight.render({
 				testId: this.getTestId('highlight'),
-				ref: this.setHighlightRef,
-				clickable: false,
-				style: {
-					position: 'absolute',
-					top: 0,
-					right: 0,
-					bottom: 0,
-					left: 0,
-					opacity: 0,
-					borderWidth: HIGHLIGHT_BORDER_WIDTH,
-					borderColor: Color.accentMainPrimary.toHex(),
-					borderRadius: HIGHLIGHT_CORNER_RADIUS,
-				},
+				borderRadius: HIGHLIGHT_CORNER_RADIUS,
 			});
 		}
 
 		setHubCardRef(ref)
 		{
 			this.hubCardRef = ref;
-		}
-
-		setHighlightRef(ref)
-		{
-			this.highlightRef = ref;
 		}
 
 		setInviteButtonRef(ref)
@@ -371,7 +316,7 @@ jn.define('more-menu/block/company/users', (require, exports, module) => {
 					},
 					onClick: this.openUsers,
 				},
-				Text2({
+				Text3({
 					testId: this.getTestId('title'),
 					text: Loc.getMessage('MORE_MENU_COMPANY_USERS_TITLE'),
 					color: Color.base1,
@@ -456,7 +401,7 @@ jn.define('more-menu/block/company/users', (require, exports, module) => {
 		}
 
 		/**
-		 * The counter of the invitations still waiting for an answer. In the section it follows the title
+		 * The counter of employees awaiting administrator approval. In the section it follows the title
 		 * the way the counter of the news does, so both cards of the hub wear it the same.
 		 *
 		 * @param {boolean} [hubDesign] look of the "My company" section instead of the menu one
@@ -464,16 +409,16 @@ jn.define('more-menu/block/company/users', (require, exports, module) => {
 		renderInvitationCounter(hubDesign = false)
 		{
 			const { counters } = this.props;
-			const totalInvitation = counters?.total_invitation ?? 0;
+			const waitConfirmation = counters?.wait_confirmation ?? 0;
 
-			if (!totalInvitation)
+			if (!waitConfirmation)
 			{
 				return null;
 			}
 
 			return BadgeCounter({
 				testId: this.getTestId('total-invitation-counter'),
-				value: totalInvitation,
+				value: waitConfirmation,
 				design: BadgeCounterDesign.ALERT,
 				showRawValue: hubDesign,
 				style: {
@@ -678,12 +623,12 @@ jn.define('more-menu/block/company/users', (require, exports, module) => {
 		{
 			this.props.onCardClick?.('invite');
 
-			const { layout } = this.props;
+			const { layout, analyticsSection } = this.props;
 			const { openIntranetInviteWidget } = await requireLazy('intranet:invite-opener-new') || {};
 			if (openIntranetInviteWidget)
 			{
 				openIntranetInviteWidget({
-					analytics: new AnalyticsEvent().setSection('ava_menu'),
+					analytics: new AnalyticsEvent().setSection(analyticsSection ?? 'ava_menu'),
 					parentLayout: layout,
 				});
 			}
@@ -704,6 +649,8 @@ jn.define('more-menu/block/company/users', (require, exports, module) => {
 		highlighted: PropTypes.bool,
 		onHighlightComplete: PropTypes.func,
 		onCardClick: PropTypes.func,
+		// section the invite widget reports; the menu leaves it out and gets 'ava_menu'
+		analyticsSection: PropTypes.string,
 	};
 
 	MoreMenuUsers.defaultProps = {

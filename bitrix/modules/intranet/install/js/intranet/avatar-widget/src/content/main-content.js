@@ -66,6 +66,7 @@ export class MainContent extends Content
 				onclick="${onclick}"
 				class="intranet-avatar-widget-item-main__wrapper-head"
 				aria-label="${this.#getProfileButtonLabel()}"
+				aria-haspopup="dialog"
 			>
 				<div class="intranet-avatar-widget-item__avatar">
 					${this.#getAvatar().getContainer()}
@@ -282,9 +283,11 @@ export class MainContent extends Content
 		);
 		EventEmitter.subscribe('BX.Intranet.AvatarWidget.Popup:enabledAutoHide', () => {
 			this.#activeOnclick = true;
+			Dom.attr(this.#getProfileButton(), 'aria-haspopup', 'dialog');
 		});
 		EventEmitter.subscribe('BX.Intranet.AvatarWidget.Popup:disabledAutoHide', () => {
 			this.#activeOnclick = false;
+			this.#getProfileButton().removeAttribute('aria-haspopup');
 		});
 	}
 }

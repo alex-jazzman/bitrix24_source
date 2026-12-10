@@ -1,6 +1,12 @@
 import { Dom, Type, Event, Text, Loc, Runtime, Tag } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { Template } from './template';
+import {
+	createCardControlButton,
+	getCardControlAriaLabel,
+	removeCardControlsFromTabOrder,
+	restoreCardControlsTabOrder,
+} from './card-control';
 import { DelayInterval } from 'bizproc.condition';
 import { ViewMode } from './view-mode';
 import { HelpHint } from './help-hint';
@@ -8,6 +14,22 @@ import { ConditionGroup, Helper, Document } from 'bizproc.automation';
 import { Tracker } from './tracker/tracker';
 import { TrackingStatus } from './tracker/types';
 import { Menu, MenuItem } from 'main.popup';
+
+/**
+ * Card controls: a stable role to find the control again after the card is redrawn,
+ * and the phrase its accessible name is built from.
+ */
+const CONTROLS = {
+	DELAY: { role: 'robot-delay', message: 'BIZPROC_AUTOMATION_ROBOT_DELAY_BUTTON_ARIA' },
+	TITLE: { role: 'robot-title', message: 'BIZPROC_AUTOMATION_ROBOT_TITLE_BUTTON_ARIA' },
+	DELETE: { role: 'robot-delete', message: 'BIZPROC_AUTOMATION_ROBOT_DELETE_BUTTON_ARIA' },
+	DELETE_INVALID: { role: 'robot-delete-invalid', message: 'BIZPROC_AUTOMATION_ROBOT_DELETE_BUTTON_ARIA' },
+	ACTIONS: { role: 'robot-actions', message: 'BIZPROC_AUTOMATION_ROBOT_ACTIONS_BUTTON_ARIA' },
+	SETTINGS: { role: 'robot-settings', message: 'BIZPROC_AUTOMATION_ROBOT_SETTINGS_BUTTON_ARIA' },
+	SELECT: { role: 'robot-select', message: 'BIZPROC_AUTOMATION_ROBOT_SELECT_CHECKBOX_ARIA' },
+};
+
+const CHECKBOX_CLASS = 'bizproc-automation-robot-container-checkbox';
 
 export class Robot extends EventEmitter
 {
@@ -24,6 +46,7 @@ export class Robot extends EventEmitter
 	#node: HTMLElement;
 	#condition: ConditionGroup;
 	#isDraft: boolean;
+	#searchMismatch: boolean = false;
 
 	#isFrameMode: boolean;
 	#viewMode: ViewMode;
@@ -170,15 +193,24 @@ export class Robot extends EventEmitter
 		}
 
 		const node = this.#node;
+		const focusedRole = Robot.#getFocusedControlRole(node);
+
 		this.#node = this.createNode();
+		this.#applySearchMismatch();
+		this.#applyManageMode();
 		if (node.parentNode)
 		{
 			Dom.replace(node, this.#node);
-			this.#updateAddControlAriaLabel();
+			this.#updateTitleDependentAriaLabels();
+			this.#focusControl(focusedRole);
 		}
 	}
 
-	#updateAddControlAriaLabel(): void
+	/**
+	 * Names that depend on the robot title. The card rebuilds its own controls in createNode,
+	 * so only the neighbouring insertion button survives the redraw and has to be updated here.
+	 */
+	#updateTitleDependentAriaLabels(): void
 	{
 		const control = this.#node.previousElementSibling;
 		if (control?.dataset.role !== Robot.ADD_CONTROL_ROLE)
@@ -198,6 +230,23 @@ export class Robot extends EventEmitter
 			{ '#TITLE#': this.getTitle() },
 		);
 		Dom.attr(button, 'aria-label', ariaLabel || addTitle);
+	}
+
+	static #getFocusedControlRole(card: HTMLElement): ?string
+	{
+		const activeElement = card.ownerDocument.activeElement;
+
+		return (activeElement && card.contains(activeElement)) ? (activeElement.dataset.role ?? null) : null;
+	}
+
+	#focusControl(role: ?string): void
+	{
+		if (!role || !this.#node)
+		{
+			return;
+		}
+
+		this.#node.querySelector(`[data-role="${role}"]`)?.focus();
 	}
 
 	destroy()
@@ -353,14 +402,34 @@ export class Robot extends EventEmitter
 	enableManageMode(isActive: boolean)
 	{
 		this.#viewMode = ViewMode.manage().setProperty('isActive', isActive);
+		this.#applyManageMode();
+	}
 
-		if (!isActive)
+	/**
+	 * The manage mode belongs to the robot, not to the node: reInit builds a new node, which would
+	 * otherwise lose the selection handler of the card and the locked state of the template.
+	 */
+	#applyManageMode(): void
+	{
+		if (!this.#node || !this.#viewMode.isManage())
+		{
+			return;
+		}
+
+		if (!this.#viewMode.getProperty('isActive', false))
 		{
 			Dom.addClass(this.#node, '--locked-node');
 		}
 
+		if (this.#isSelectionAvailable() && !this.#node.querySelector(`.${CHECKBOX_CLASS}`))
+		{
+			Dom.prepend(this.#createCheckbox(), this.#node);
+		}
+
 		const deleteButton = this.#node.querySelector('.bizproc-automation-robot-btn-delete');
 		Dom.hide(deleteButton);
+
+		removeCardControlsFromTabOrder(this.#node);
 
 		this.#node.onclick = () => {
 			if (!this.#viewMode.isManage() || !this.#viewMode.getProperty('isActive', false))
@@ -384,9 +453,12 @@ export class Robot extends EventEmitter
 		this.#viewMode = ViewMode.edit();
 		this.unselectNode();
 		Dom.removeClass(this.#node, '--locked-node');
+		Dom.remove(this.#node.querySelector(`.${CHECKBOX_CLASS}`));
 
 		const deleteButton = this.#node.querySelector('.bizproc-automation-robot-btn-delete');
 		Dom.show(deleteButton);
+
+		restoreCardControlsTabOrder(this.#node);
 
 		this.#node.onclick = undefined;
 	}
@@ -483,6 +555,14 @@ export class Robot extends EventEmitter
 				if (this.#isFrameMode)
 				{
 					targetNode.setAttribute('target', '_blank');
+
+					// the link leaves the current tab, and its name says so; without the phrase
+					// the name stays the plain link text
+					Dom.attr(
+						targetNode,
+						'aria-label',
+						Loc.getMessage('BIZPROC_AUTOMATION_OPENS_IN_NEW_TAB_ARIA', { '#NAME#': labelText }),
+					);
 				}
 			}
 
@@ -508,16 +588,31 @@ export class Robot extends EventEmitter
 			delayLabel += `, ${Loc.getMessage('BIZPROC_AUTOMATION_CMP_BY_CONDITION')}`;
 		}
 
-		const delayNode = Dom.create(
-			(this.#canEditRobot()) ? 'a' : 'span',
-			{
+		const isDelayEditable = this.#canEditRobot();
+		const delayNode = isDelayEditable
+			? createCardControlButton({
+				role: CONTROLS.DELAY.role,
+				className: 'bizproc-automation-robot-link',
+				ariaLabel: this.#getControlAriaLabel(CONTROLS.DELAY, { '#DELAY#': delayLabel }),
+				content: Text.encode(delayLabel),
+				title: delayLabel,
+				isDisabled: !this.canEdit(),
+			})
+			: Dom.create('span', {
 				attrs: {
-					className: this.#canEditRobot() ? 'bizproc-automation-robot-link' : 'bizproc-automation-robot-text',
+					className: 'bizproc-automation-robot-text',
 					title: delayLabel,
 				},
 				text: delayLabel,
-			},
-		);
+			})
+		;
+
+		if (isDelayEditable)
+		{
+			Event.bind(delayNode, 'click', (event) => {
+				this.#handleControlClick(event, () => this.onSettingsButtonClick(delayNode));
+			});
+		}
 
 		const statusNode = Tag.render`<div class="bizproc-automation-robot-information"></div>`;
 		this.subscribeOnce('Robot:destroyed', () => {
@@ -570,29 +665,42 @@ export class Robot extends EventEmitter
 			HelpHint.bindToNode(statusNode);
 		}
 
+		const isTitleEditable = this.#canEditRobot() && this.canEdit();
 		let titleClassName = 'bizproc-automation-robot-title-text';
-		if (this.#canEditRobot() && this.canEdit())
+		if (isTitleEditable)
 		{
 			titleClassName += ' bizproc-automation-robot-title-text-editable';
 		}
 
-		const { root: div, titleNode } = Tag.render`
+		const titleNode = isTitleEditable
+			? createCardControlButton({
+				role: CONTROLS.TITLE.role,
+				className: titleClassName,
+				ariaLabel: this.#getControlAriaLabel(CONTROLS.TITLE),
+				content: this.clipTitle(this.getTitle()),
+				title: this.getTitle(),
+			})
+			: Tag.render`
+				<div class="${titleClassName}" title="${Text.encode(this.getTitle())}">
+					${this.clipTitle(this.getTitle())}
+				</div>
+			`
+		;
+
+		const { root: div, deadlineNode } = Tag.render`
 			<div
 				class="${containerClass}"
 				data-role="robot-container"
 				data-type="item-robot"
 				data-id="${Text.encode(this.getId())}"
+				data-activated="${this.isActivated() ? 'true' : 'false'}"
 			>
 				${this.#renderCheckbox()}
 				${this.#renderDeactivatedInfoBlock()}
 				${this.#renderInvalidInfoBlock()}
 				<div class="${wrapperClass}">
-					<div class="bizproc-automation-robot-deadline">${delayNode}</div>
-					<div class="bizproc-automation-robot-title">
-						<div ref="titleNode" class="${titleClassName}" title="${Text.encode(this.getTitle())}">
-							${this.clipTitle(this.getTitle())}
-						</div>
-					</div>
+					<div ref="deadlineNode" class="bizproc-automation-robot-deadline">${delayNode}</div>
+					<div class="bizproc-automation-robot-title">${titleNode}</div>
 					<div class="bizproc-automation-robot-settings">
 						<div class="bizproc-automation-robot-settings-title">${targetLabel}:</div>
 						${targetNode}
@@ -601,12 +709,13 @@ export class Robot extends EventEmitter
 				</div>
 			</div>
 		`;
-		Event.bind(titleNode, 'click', (event) => {
-			if (this.#canEditRobot() && this.canEdit() && !this.#viewMode.isManage())
-			{
-				this.onTitleEditClick(event);
-			}
-		});
+
+		if (isTitleEditable)
+		{
+			Event.bind(titleNode, 'click', (event) => {
+				this.#handleControlClick(event, () => this.onTitleEditClick(event));
+			});
+		}
 
 		if (this.canEdit() && this.#canEditRobot())
 		{
@@ -615,35 +724,52 @@ export class Robot extends EventEmitter
 
 		if (this.#viewMode.isEdit())
 		{
-			const deleteBtn = Tag.render`<span class="bizproc-automation-robot-btn-delete"></span>`;
+			// the delete control sits in the top right corner, so it follows the deadline in the tab order
+			const deleteBtn = createCardControlButton({
+				role: CONTROLS.DELETE.role,
+				className: 'bizproc-automation-robot-btn-delete',
+				ariaLabel: this.#getControlAriaLabel(CONTROLS.DELETE),
+				isDisabled: !this.canEdit(),
+			});
 			Event.bind(deleteBtn, 'click', this.onDeleteButtonClick.bind(this, deleteBtn));
-			Dom.append(deleteBtn, div.lastChild);
+			Dom.insertAfter(deleteBtn, deadlineNode);
 
 			if (this.isInvalid())
 			{
-				const deleteBottomButton = Tag.render`
-					<div class="bizproc-automation-robot-btn-settings">
-						${Loc.getMessage('BIZPROC_AUTOMATION_DELETE_BUTTON_TITLE')}
-					</div>
-				`;
+				const deleteBottomButton = createCardControlButton({
+					role: CONTROLS.DELETE_INVALID.role,
+					className: 'bizproc-automation-robot-btn-settings',
+					ariaLabel: this.#getControlAriaLabel(CONTROLS.DELETE_INVALID),
+					content: Loc.getMessage('BIZPROC_AUTOMATION_DELETE_BUTTON_TITLE'),
+					isDisabled: !this.canEdit(),
+				});
 				Event.bind(deleteBottomButton, 'click', this.onDeleteButtonClick.bind(this, deleteBottomButton));
 				Dom.append(deleteBottomButton, div);
 			}
 			else
 			{
-				const actionsButton = Tag.render`
-					<div class="bizproc-automation-robot-btn-copy">
-						${Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_BUTTON_TEXT')}
-					</div>
-				`;
+				const actionsButton = createCardControlButton({
+					role: CONTROLS.ACTIONS.role,
+					className: 'bizproc-automation-robot-btn-copy',
+					ariaLabel: this.#getControlAriaLabel(CONTROLS.ACTIONS),
+					content: Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_BUTTON_TEXT'),
+					isDisabled: !this.canEdit(),
+				});
+				// the menu itself writes the state back on every open and close
+				Dom.attr(actionsButton, { 'aria-haspopup': 'true', 'aria-expanded': 'false' });
 				Event.bind(actionsButton, 'click', this.#onActionsButtonClick.bind(this, actionsButton));
 				Dom.append(actionsButton, div);
 
-				const settingsBtn = Tag.render`
-					<div class="bizproc-automation-robot-btn-settings">
-						${Loc.getMessage('BIZPROC_AUTOMATION_CMP_EDIT')}
-					</div>
-				`;
+				const settingsBtn = createCardControlButton({
+					role: CONTROLS.SETTINGS.role,
+					className: 'bizproc-automation-robot-btn-settings',
+					ariaLabel: this.#getControlAriaLabel(CONTROLS.SETTINGS),
+					content: Loc.getMessage('BIZPROC_AUTOMATION_CMP_EDIT'),
+					isDisabled: !this.canEdit(),
+				});
+				Event.bind(settingsBtn, 'click', (event) => {
+					this.#handleControlClick(event, () => this.onSettingsButtonClick(settingsBtn));
+				});
 				Event.bind(div, 'click', this.onSettingsButtonClick.bind(this, div));
 				Dom.append(settingsBtn, div);
 			}
@@ -652,18 +778,71 @@ export class Robot extends EventEmitter
 		return div;
 	}
 
-	#renderCheckbox(): string | HTMLElement
+	#getControlAriaLabel(control: { role: string, message: string }, replacements: ?Object): string
 	{
-		if (this.isInvalid())
+		return getCardControlAriaLabel(control.message, this.getTitle(), replacements);
+	}
+
+	/**
+	 * The card keeps its own click handler for the non-interactive parts, so a control stops
+	 * the event from reaching it. In manage mode the card click toggles the selection instead,
+	 * and the control has to let the event through.
+	 */
+	#handleControlClick(event: Event, action: () => void): void
+	{
+		if (this.#viewMode.isManage())
 		{
-			return '';
+			return;
 		}
 
-		return Tag.render`
-			<div class="ui-ctl ui-ctl-inline bizproc-automation-robot-container-checkbox">
-				<input class="ui-ctl-checkbox" type="checkbox" name="name"/>
+		event.stopPropagation();
+		action();
+	}
+
+	#renderCheckbox(): string | HTMLElement
+	{
+		return this.#isSelectionAvailable() ? this.#createCheckbox() : '';
+	}
+
+	#isSelectionAvailable(): boolean
+	{
+		return (
+			this.#viewMode.isManage()
+			&& this.#viewMode.getProperty('isActive', false)
+			&& !this.isInvalid()
+		);
+	}
+
+	#createCheckbox(): HTMLElement
+	{
+		const checkbox = Tag.render`
+			<div class="ui-ctl ui-ctl-inline ${CHECKBOX_CLASS}">
+				<input
+					class="ui-ctl-checkbox"
+					type="checkbox"
+					name="name"
+					data-role="${CONTROLS.SELECT.role}"
+					aria-label="${Text.encode(this.#getControlAriaLabel(CONTROLS.SELECT))}"
+				/>
 			</div>
 		`;
+
+		const input = checkbox.querySelector('input');
+
+		// without this the card handler would invert the selection a second time
+		Event.bind(input, 'click', (event) => event.stopPropagation());
+		Event.bind(input, 'change', () => {
+			if (input.checked)
+			{
+				this.selectNode();
+			}
+			else
+			{
+				this.unselectNode();
+			}
+		});
+
+		return checkbox;
 	}
 
 	#canEditRobot(): boolean
@@ -706,12 +885,87 @@ export class Robot extends EventEmitter
 		if (!this.canEdit())
 		{
 			HelpHint.showNoPermissionsHint(button);
+
+			return;
 		}
-		else if (!this.#viewMode.isManage())
+
+		if (this.#viewMode.isManage())
 		{
-			Dom.remove(this.#node);
-			this.#template.deleteRobot(this);
+			return;
 		}
+
+		const listNode = this.#node.parentNode;
+		const stageNode = this.#node.closest('[data-role="automation-template"]');
+		const nextRobot = this.#template.getNextRobot(this);
+
+		// ALG-01: focus leaves the card while the card is still in the document
+		this.#findRemovalFocusTarget(stageNode)?.focus();
+
+		Dom.remove(this.#node);
+		this.#template.deleteRobot(this);
+
+		// deleteRobot rebuilds the insertion controls, so the button focused above no longer exists
+		(
+			Robot.#findInsertionButtonAt(listNode, nextRobot)
+			?? Robot.#findStageAddButton(stageNode)
+		)?.focus();
+	}
+
+	#findRemovalFocusTarget(stageNode: ?Element): ?HTMLElement
+	{
+		return (
+			Robot.#getInsertionButton(this.#node.previousElementSibling)
+			?? Robot.#getInsertionButton(this.#node.nextElementSibling)
+			?? Robot.#findStageAddButton(stageNode)
+		);
+	}
+
+	static #getInsertionButton(control: ?Element): ?HTMLElement
+	{
+		if (control?.dataset.role !== Robot.ADD_CONTROL_ROLE)
+		{
+			return null;
+		}
+
+		return control.querySelector(`[data-role="${Robot.ADD_CONTROL_BUTTON_ROLE}"]`);
+	}
+
+	/**
+	 * The insertion button left on the place of the removed card: the one before the robot
+	 * that moved up, or the trailing one when the removed card was the last.
+	 */
+	static #findInsertionButtonAt(listNode: ?Element, nextRobot: ?Robot): ?HTMLElement
+	{
+		if (!listNode)
+		{
+			return null;
+		}
+
+		if (nextRobot?.node?.parentNode === listNode)
+		{
+			return Robot.#getInsertionButton(nextRobot.node.previousElementSibling);
+		}
+
+		const controls = listNode.querySelectorAll(`[data-role="${Robot.ADD_CONTROL_ROLE}"]`);
+
+		return Robot.#getInsertionButton(controls[controls.length - 1]);
+	}
+
+	static #findStageAddButton(stageNode: ?Element): ?HTMLElement
+	{
+		const statusId = stageNode?.dataset.statusId;
+		if (!statusId)
+		{
+			return null;
+		}
+
+		const root = stageNode.closest('.automation-base-node') ?? stageNode.ownerDocument;
+		const containers = [...root.querySelectorAll('[data-role="add-button-container"]')];
+
+		return containers
+			.find((container) => container.dataset.statusId === statusId)
+			?.querySelector('.bizproc-automation-robot-btn-add') ?? null
+		;
 	}
 
 	onSettingsButtonClick(button)
@@ -736,42 +990,142 @@ export class Robot extends EventEmitter
 			return;
 		}
 
-		if (!this.#viewMode.isManage())
+		if (this.#viewMode.isManage())
 		{
-			event.stopPropagation();
-			const buttonText = (
-				this.#data.Activated
-					? Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_DEACTIVATE_BUTTON_TEXT')
-					: Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_ACTIVATE_BUTTON_TEXT')
-			);
-
-			const menu = new Menu({
-				bindElement: button,
-				autoHide: true,
-				angle: {
-					offset: (Dom.getPosition(button).width / 2) + 23,
-				},
-				items: [
-					{
-						text: Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_COPY_BUTTON_TEXT'),
-						title: Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_COPY_BUTTON_TEXT'),
-						onclick: (e: PointerEvent, menuItem: MenuItem) => {
-							this.onCopyButtonClick(menuItem, e);
-							menu.destroy();
-						},
-					},
-					{
-						text: buttonText,
-						title: buttonText,
-						onclick: () => {
-							this.#onDeactivateButtonClick();
-							menu.destroy();
-						},
-					},
-				],
-			});
-			menu.show();
+			return;
 		}
+
+		event.stopPropagation();
+
+		const buttonText = (
+			this.#data.Activated
+				? Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_DEACTIVATE_BUTTON_TEXT')
+				: Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_ACTIVATE_BUTTON_TEXT')
+		);
+
+		const items = [
+			{
+				text: Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_COPY_BUTTON_TEXT'),
+				title: Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_COPY_BUTTON_TEXT'),
+				dataset: { testid: 'bizproc-automation-robot-actions-copy' },
+				onclick: (e: PointerEvent, menuItem: MenuItem) => {
+					this.onCopyButtonClick(menuItem, e);
+					menu.destroy();
+					// the menu item the action was taken from is gone, and the card may have been
+					// redrawn, so focus goes back to the button the menu was opened from
+					this.#focusControl(CONTROLS.ACTIONS.role);
+				},
+			},
+			{
+				text: buttonText,
+				title: buttonText,
+				dataset: { testid: 'bizproc-automation-robot-actions-toggle-active' },
+				onclick: () => {
+					this.#onDeactivateButtonClick();
+					menu.destroy();
+					this.#focusControl(CONTROLS.ACTIONS.role);
+				},
+			},
+		];
+
+		const moveItem = this.#createMoveToStageItem(() => menu.destroy());
+		if (moveItem)
+		{
+			items.push(moveItem);
+		}
+
+		const menu = new Menu({
+			bindElement: button,
+			autoHide: true,
+			angle: {
+				offset: (Dom.getPosition(button).width / 2) + 23,
+			},
+			items,
+			events: {
+				onShow: () => Dom.attr(button, 'aria-expanded', 'true'),
+				onClose: () => Dom.attr(button, 'aria-expanded', 'false'),
+				onDestroy: () => Dom.attr(button, 'aria-expanded', 'false'),
+			},
+		});
+		menu.show();
+	}
+
+	/**
+	 * A submenu of the stages the robot can be moved to. The move itself is done by the page
+	 * shell through EVENT-01, exactly as a finished drag does.
+	 */
+	#createMoveToStageItem(closeMenu: () => void): ?Object
+	{
+		if (!this.#canEditRobot() || this.#template.isExternalModified())
+		{
+			return null;
+		}
+
+		const stages = this.#getTargetStages();
+		if (stages.length === 0)
+		{
+			return null;
+		}
+
+		const text = Loc.getMessage('BIZPROC_AUTOMATION_ACTIONS_MOVE_BUTTON_TEXT');
+
+		return {
+			text,
+			title: text,
+			items: stages.map((stage) => ({
+				text: stage.name,
+				title: stage.name,
+				dataset: { testid: 'bizproc-automation-robot-actions-move-to-stage' },
+				onclick: () => {
+					closeMenu();
+					this.#moveToStage(stage.listNode);
+				},
+			})),
+		};
+	}
+
+	#getTargetStages(): Array<{ name: string, listNode: HTMLElement }>
+	{
+		const statusList = this.#document.statusList;
+		if (!Type.isArrayFilled(statusList))
+		{
+			return [];
+		}
+
+		const currentStatusId = this.#template.getStatusId();
+
+		return statusList
+			.filter((status) => String(status.STATUS_ID) !== currentStatusId)
+			.map((status) => ({
+				name: status.NAME || status.TITLE || String(status.STATUS_ID),
+				listNode: this.#findStageListNode(String(status.STATUS_ID)),
+			}))
+			.filter((stage) => !Type.isNil(stage.listNode))
+		;
+	}
+
+	#findStageListNode(statusId: string): ?HTMLElement
+	{
+		const root = this.#node.closest('.automation-base-node') ?? this.#node.ownerDocument;
+		// TARGET-01: a stage a drag may not drop into is no target of the keyboard move either
+		const lists = [...root.querySelectorAll(
+			'[data-role="automation-template"][data-accepts-robots="Y"] [data-role="robot-list"]',
+		)];
+
+		return lists.find((list) => list.dataset.statusId === statusId) ?? null;
+	}
+
+	#moveToStage(templateNode: HTMLElement): void
+	{
+		// EVENT-01: the page shell owns the move, the card never calls moveTo itself
+		this.emit('Robot:manage', {
+			templateNode,
+			isCopy: false,
+			droppableItem: null,
+			robot: this,
+		});
+
+		this.#focusControl(CONTROLS.ACTIONS.role);
 	}
 
 	onCopyButtonClick(button, event)
@@ -817,19 +1171,26 @@ export class Robot extends EventEmitter
 			style: {"min-width": '540px'}
 		});
 
-		form.appendChild(Dom.create("span", {
-			attrs: { className: "bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-autocomplete" },
+		const nameInputId = Helper.generateUniqueId();
+
+		Dom.append(Dom.create('label', {
+			attrs: {
+				className: 'bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-autocomplete',
+				for: nameInputId,
+			},
 			text: Loc.getMessage('BIZPROC_AUTOMATION_CMP_ROBOT_NAME') + ':'
-		}));
+		}), form);
 
 		form.appendChild(Dom.create("div", {
 			attrs: { className: "bizproc-automation-popup-settings" },
 			children: [BX.create("input", {
 				attrs: {
+					id: nameInputId,
 					className: 'bizproc-automation-popup-input',
 					type: "text",
 					name: "name",
-					value: this.getTitle()
+					value: this.getTitle(),
+					'data-testid': 'bizproc-automation-robot-rename-input',
 				}
 			})]
 		}));
@@ -851,6 +1212,8 @@ export class Robot extends EventEmitter
 				{
 					popup.destroy();
 					self.emit('Robot:title:editCompleted');
+					// the card is redrawn on save, so the control is looked up anew
+					self.#focusControl(CONTROLS.TITLE.role);
 				}
 			},
 			buttons: [
@@ -882,6 +1245,7 @@ export class Robot extends EventEmitter
 		});
 
 		popup.show();
+		form.elements.name.focus();
 	}
 
 	onSearch(event)
@@ -894,14 +1258,24 @@ export class Robot extends EventEmitter
 		const query = event.getData().queryString;
 		const match = !query || this.getTitle().toLowerCase().indexOf(query) >= 0;
 
-		if (match)
+		this.#searchMismatch = !match;
+		this.#applySearchMismatch();
+	}
+
+	/**
+	 * A card filtered out by the search is dimmed by a class and taken out of the tab order and of
+	 * the accessibility tree by `inert`. The state belongs to the robot, not to the node: reInit
+	 * builds a new node and would otherwise bring the card back into both.
+	 */
+	#applySearchMismatch(): void
+	{
+		if (!this.#node)
 		{
-			Dom.removeClass(this.#node, '--search-mismatch');
+			return;
 		}
-		else
-		{
-			Dom.addClass(this.#node, '--search-mismatch');
-		}
+
+		Dom[this.#searchMismatch ? 'addClass' : 'removeClass'](this.#node, '--search-mismatch');
+		Dom.attr(this.#node, 'inert', this.#searchMismatch ? true : null);
 	}
 
 	clipTitle(fullTitle: string)

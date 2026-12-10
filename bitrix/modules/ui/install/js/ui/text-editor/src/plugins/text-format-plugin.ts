@@ -24,11 +24,18 @@ import { BasePlugin } from './base-plugin';
 export type TextFormatConfig = {
 	/** the plugin name, as `plugins` and `removePlugins` spell it */
 	name: string,
-	/** the Lexical format, which is also the toolbar item name and the export type suffix */
+	/** the Lexical format, which is also the export type suffix and, by default, the toolbar item name */
 	format: TextFormatType,
+	/**
+	 * The toolbar item name, when the format name is taken by another item: `code` is the code
+	 * block, so the inline code button needs a name of its own. The button still toggles `format`.
+	 */
+	toolbarItem?: string,
 	icon: string,
+	/** the tooltip phrase; with a keystroke it carries `#keystroke#`, without one it is used as is */
 	tooltipMessage: string,
-	keystroke: PlatformKeystroke,
+	/** the key combination named in the tooltip; a format without a shortcut has none */
+	keystroke?: PlatformKeystroke,
 	/** BBCode tags this format claims on import */
 	importTags: string[],
 	/** the tag it writes on export */
@@ -103,18 +110,20 @@ export class TextFormatPlugin extends BasePlugin
 
 	#registerComponents(): void
 	{
-		const { format, icon, tooltipMessage, keystroke } = this.getFormatConfig();
+		const { format, toolbarItem, icon, tooltipMessage, keystroke } = this.getFormatConfig();
 
 		this.getEditor()
 			.getComponentRegistry()
-			.register(format, (): Button => {
+			.register(toolbarItem ?? format, (): Button => {
 				const button: Button = new Button();
 				button.setIcon(icon);
 				button.setFormat(format);
 				button.disableInsideUnformatted();
-				button.setTooltip(Loc.getMessage(tooltipMessage, {
-					'#keystroke#': getKeystrokeCaption(keystroke),
-				}) as string);
+				button.setTooltip(
+					keystroke === undefined
+						? Loc.getMessage(tooltipMessage) as string
+						: Loc.getMessage(tooltipMessage, { '#keystroke#': getKeystrokeCaption(keystroke) }) as string,
+				);
 				button.subscribe('onClick', (): void => {
 					this.getEditor().focus();
 					this.getEditor().update((): void => {

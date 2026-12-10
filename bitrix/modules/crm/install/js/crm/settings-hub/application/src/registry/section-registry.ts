@@ -7,7 +7,7 @@ import {
 } from '../model/types';
 import { settingsSectionRegistry } from './settings-section-registry';
 
-const capabilitiesSection: CatalogSectionRegistration = {
+export const capabilitiesSection: CatalogSectionRegistration = {
 	id: 'capabilities',
 	title: Loc.getMessage('CRM_SETTINGS_HUB_SECTION_CAPABILITIES_TITLE') ?? '',
 	type: 'capabilities-catalog',

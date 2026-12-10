@@ -163,8 +163,14 @@ if ($arParams['TYPE'] === 'PAGE' && $isAiSiteChatAvailable && empty($arParams['I
 		$builderButtonText = Loc::getMessage('LANDING_SITE_TILE_AI_BUILDER_BUTTON');
 
 		$fan = '<div id="landing-sites-ai-slider" data-testid="landing-sites-ai-slider"></div>';
-		$inputPlaceholder = NameService::replaceCopilotName(Loc::getMessage('LANDING_SITE_TILE_AI_INPUT_PLACEHOLDER'));
-		$inputLabel = NameService::replaceCopilotName(Loc::getMessage('LANDING_SITE_TILE_AI_INPUT_LABEL'));
+		$inputPlaceholder = NameService::replaceCopilotName(
+			Loc::getMessage('LANDING_SITE_TILE_AI_INPUT_PLACEHOLDER'),
+			useAgentName: true,
+		);
+		$inputLabel = NameService::isAgentRenamed()
+			? (string)Loc::getMessage('LANDING_SITE_TILE_AI_INPUT_LABEL_AGENT')
+			: NameService::replaceCopilotName(Loc::getMessage('LANDING_SITE_TILE_AI_INPUT_LABEL'))
+		;
 		$inputNotice = Loc::getMessage('LANDING_SITE_TILE_AI_INPUT_NOTICE');
 		$inputSubmitLabel = Loc::getMessage('LANDING_SITE_TILE_AI_SUBMIT_BUTTON');
 		$inputIconHref = $aiUrl !== '' ? $aiGenerationUrl : '';
@@ -491,8 +497,15 @@ if ($arParams['TYPE'] === 'PAGE' && $isAiSiteChatAvailable && empty($arParams['I
 		let items = <?= \CUtil::PhpToJSObject(array_values($arParams['ITEMS']))?>;
 		let switchDomainPage = '<?= \CUtil::jsEscape($arParams['PAGE_URL_SITE_DOMAIN_SWITCH'])?>';
 		const isNeedCopilotPopup = <?= ($isAiSiteChatAvailable && $request->get('preset') === 'sites_ai' && !$arParams['ITEMS'] && !$isSearchEmptyState) ? 'true' : 'false' ?>;
-		const createByCopilotText = '<?= CUtil::JSEscape(NameService::replaceCopilotName(Loc::getMessage('LANDING_SITE_TILE_COPILOT_LABEL_MSGVER_1')))?>';
-		const copilotGeneratedText = '<?= CUtil::JSEscape(NameService::replaceCopilotName(Loc::getMessage('LANDING_SITE_TILE_COPILOT_GENERATED_TEXT_MSGVER_1')))?>';
+		const createByCopilotText = '<?= CUtil::JSEscape(
+			NameService::isAgentRenamed()
+				? (string)Loc::getMessage('LANDING_SITE_TILE_COPILOT_LABEL_AGENT')
+				: NameService::replaceCopilotName(Loc::getMessage('LANDING_SITE_TILE_COPILOT_LABEL_MSGVER_1'))
+		)?>';
+		const copilotGeneratedText = '<?= CUtil::JSEscape(NameService::replaceCopilotName(
+			Loc::getMessage('LANDING_SITE_TILE_COPILOT_GENERATED_TEXT_MSGVER_1'),
+			useAgentName: true,
+		))?>';
 		const lang = '<?= LANGUAGE_ID ?>';
 
 		<?if ($arParams['FEEDBACK_CODE'] && !$isSearchEmptyState):?>

@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.OpenLines = this.BX.OpenLines || {};
 this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
-(function (exports, main_core, im_v2_component_search, im_v2_const, imopenlines_v2_component_list_items_recent, imopenlines_v2_component_search) {
+(function (exports, main_core, im_v2_component_search, im_v2_const, im_v2_lib_folder, imopenlines_v2_component_list_items_recent, imopenlines_v2_component_search) {
 	'use strict';
 
 	// @vue/component
@@ -65,7 +65,7 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 				} = event;
 				const chat = this.$store.getters['chats/get'](dialogId);
 				const isOpenLinesChat = chat && chat.type === im_v2_const.ChatType.lines;
-				const layoutName = isOpenLinesChat ? im_v2_const.Layout.openlinesV2 : im_v2_const.Layout.chat;
+				const layoutName = isOpenLinesChat ? im_v2_const.Layout.openlinesV2 : im_v2_lib_folder.FolderManager.getRegularChatsLayout().name;
 				this.$emit('selectChat', {
 					layoutName,
 					dialogId
@@ -112,5 +112,5 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 
 	exports.RecentListContainer = RecentListContainer;
 
-})(this.BX.OpenLines.v2.Component.List = this.BX.OpenLines.v2.Component.List || {}, BX, BX.Messenger.v2.Component, BX.Messenger.v2.Const, BX.OpenLines.v2.Component.List, BX.Messenger.v2.Openlines.Component);
+})(this.BX.OpenLines.v2.Component.List = this.BX.OpenLines.v2.Component.List || {}, BX, BX.Messenger.v2.Component, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.OpenLines.v2.Component.List, BX.Messenger.v2.Openlines.Component);
 //# sourceMappingURL=recent.bundle.js.map

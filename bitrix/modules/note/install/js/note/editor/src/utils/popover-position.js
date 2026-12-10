@@ -21,22 +21,16 @@ export function syncPopoverPositions({
 
 	const selector = `.note-editor-popover[data-note-toolbar-owner="${toolbarId}"]`;
 	const popovers = document.querySelectorAll(selector);
-	const editorRoot = toolbarRoot.closest('.note-editor-root');
-	const contentBoundary = editorRoot instanceof HTMLElement
-		? editorRoot.querySelector('.note-editor-content')
-		: null
-	;
-	const boundaryRect = contentBoundary instanceof HTMLElement
-		? contentBoundary.getBoundingClientRect()
-		: null
-	;
+	// Popovers keep within the toolbar itself: the text column may be narrower than the toolbar, which pushed
+	// a popover away from its button, or wider, which let it stick out past the toolbar.
+	const toolbarRect = toolbarRoot.getBoundingClientRect();
 	const minHorizontalBound = Math.max(
 		viewportPadding,
-		Math.round((boundaryRect?.left ?? viewportPadding) + boundaryPadding),
+		Math.round(toolbarRect.left + boundaryPadding),
 	);
 	const maxHorizontalBound = Math.min(
 		window.innerWidth - viewportPadding,
-		Math.round((boundaryRect?.right ?? (window.innerWidth - viewportPadding)) - boundaryPadding),
+		Math.round(toolbarRect.right - boundaryPadding),
 	);
 	popovers.forEach((popover) => {
 		if (!(popover instanceof HTMLElement))

@@ -1,0 +1,101 @@
+/*
+	What a collapsed group has inside, in its header: the photos of its people, a bar of its rows by the values.
+	Expanded, the group fades it away and hides it from the pointer and the reader: no hint, no profile balloon.
+*/
+.ui-data-grid-group-summary {
+	/* The initials of the photos as in the cells of the rows, not in the weight of the totals. */
+	font-weight: var(--ui-font-weight-normal);
+	opacity: var(--ui-opacity-none);
+	visibility: hidden;
+	transition: opacity 200ms, visibility 0s 200ms;
+}
+
+.ui-data-grid-group-summary.--shown {
+	opacity: var(--ui-opacity-full);
+	visibility: visible;
+	transition: opacity 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-data-grid-group-summary,
+	.ui-data-grid-group-summary.--shown {
+		transition: none;
+	}
+}
+
+.ui-data-grid-group-summary__people {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.ui-data-grid-group-summary .ui-data-grid-group-summary__more {
+	color: var(--ui-color-base-3);
+}
+
+/* The bar is pointed at by the line of the header, not by its thin stripe alone. */
+.ui-data-grid-group-summary__distribution {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	min-width: 0;
+	height: var(--ui-size-xl);
+}
+
+.ui-data-grid-group-summary__bar {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	height: var(--ui-size-2xs2);
+	border-radius: var(--ui-border-radius-pill);
+	overflow: hidden;
+}
+
+/* A share as wide as its rows (flex-grow), in the strong colour of the chip of its value: the text of a tinted chip,
+   the background of a filled one. */
+.ui-data-grid-group-summary__share {
+	flex-basis: 0;
+	min-width: 0;
+	background: var(--ui-color-base-3);
+}
+
+.ui-data-grid-group-summary__share.--tinted {
+	background: var(--ui-color-accent-main-link);
+}
+
+.ui-data-grid-group-summary__share.--tinted-success {
+	background: var(--ui-color-design-tinted-success-content);
+}
+
+.ui-data-grid-group-summary__share.--tinted-warning {
+	background: var(--ui-color-design-tinted-warning-content);
+}
+
+.ui-data-grid-group-summary__share.--tinted-alert {
+	background: var(--ui-color-design-tinted-alert-content);
+}
+
+.ui-data-grid-group-summary__share.--tinted-no-accent {
+	background: var(--ui-color-design-tinted-na-content);
+}
+
+.ui-data-grid-group-summary__share.--filled {
+	background: var(--ui-color-accent-main-primary);
+}
+
+.ui-data-grid-group-summary__share.--filled-success {
+	background: var(--ui-color-design-filled-success-bg);
+}
+
+.ui-data-grid-group-summary__share.--filled-warning {
+	background: var(--ui-color-design-filled-warning-bg);
+}
+
+.ui-data-grid-group-summary__share.--filled-alert {
+	background: var(--ui-color-design-filled-alert-bg);
+}
+
+.ui-data-grid-group-summary__share.--filled-no-accent {
+	background: var(--ui-color-design-filled-na-bg);
+}

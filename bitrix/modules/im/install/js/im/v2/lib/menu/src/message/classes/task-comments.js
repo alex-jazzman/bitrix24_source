@@ -8,6 +8,7 @@ export class TaskCommentsMessageMenu extends MessageMenu
 	{
 		const firstGroupItems = [
 			this.getReplyItem(),
+			this.getCreateThreadItem(),
 			this.getCopyItem(),
 			this.getEditItem(),
 			this.getDownloadFileItem(),
@@ -34,7 +35,7 @@ export class TaskCommentsMessageMenu extends MessageMenu
 	getNestedItems(): MenuItemOptions[]
 	{
 		const firstGroupItems = [
-			this.getPinItem(),
+			...this.getPinItems(),
 			this.getCopyLinkItem(),
 			this.getCopyFileItem(),
 			this.getFavoriteItem(),

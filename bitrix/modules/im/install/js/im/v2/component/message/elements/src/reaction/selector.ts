@@ -9,6 +9,7 @@ import { ActionByRole, UserType, EventType, Settings } from 'im.v2.const';
 import { ChangeStatus, MessageDefaultReactionManager } from './classes/message-default-reaction-manager';
 import { Notifier } from 'im.v2.lib.notifier';
 import { PermissionManager } from 'im.v2.lib.permission';
+import { ReactionManager } from 'im.v2.lib.reaction';
 import {
 	type ImModelBot,
 	type ImModelChat,
@@ -127,8 +128,13 @@ export const ReactionSelector = defineComponent({
 	{
 		MessageDefaultReactionManager.getInstance().init();
 	},
+	mounted()
+	{
+		this.getEmitter().subscribe(EventType.dialog.onClickMessageContextMenu, this.hideReactionSelector);
+	},
 	beforeUnmount()
 	{
+		this.getEmitter().unsubscribe(EventType.dialog.onClickMessageContextMenu, this.hideReactionSelector);
 		clearTimeout(this.showTimeout);
 		this.clearHideTimer();
 		this.picker?.hide();
@@ -138,6 +144,11 @@ export const ReactionSelector = defineComponent({
 		loc(phraseCode: string): string
 		{
 			return this.$Bitrix.Loc.getMessage(phraseCode);
+		},
+		hideReactionSelector()
+		{
+			clearTimeout(this.showTimeout);
+			this.picker?.hide();
 		},
 		startShowTimer()
 		{
@@ -203,10 +214,7 @@ export const ReactionSelector = defineComponent({
 		onSelectorSelect(selectEvent: BaseEvent): void
 		{
 			const { reaction } = selectEvent.getData();
-			this.getEmitter().emit(EventType.reaction.onReactionSelected, {
-				messageId: this.messageId,
-				reaction,
-			});
+			ReactionManager.toggleReaction(this.messageId as number, reaction);
 			this.picker?.hide();
 		},
 		onSelectorExpand(): void
@@ -244,10 +252,7 @@ export const ReactionSelector = defineComponent({
 		onIconClick()
 		{
 			this.clearShowTimer();
-			this.getEmitter().emit(EventType.reaction.onReactionSelected, {
-				messageId: this.messageId,
-				reaction: this.currentReaction,
-			});
+			ReactionManager.toggleReaction(this.messageId as number, this.currentReaction);
 		},
 		getEmitter(): EventEmitter
 		{

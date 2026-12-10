@@ -12,3 +12,5 @@ $MESS['BP_FRA_RESULT_ONLY_AUTHOR_CAN'] = 'Кто запустил бизнес-�
 $MESS['BP_FRA_RESULT_ALL_PARTICIPANTS_CAN'] = 'Все участники бизнес-процесса';
 $MESS['BP_FRA_RESULT_SELECTED_USERS_CAN'] = 'Другие сотрудники';
 $MESS['BP_FRA_RESULT_SELECT_USERS'] = 'Список сотрудников:';
+$MESS['BP_FRA_RESULT_TAB_DOCUMENT'] = 'Поля документа';
+$MESS['BP_FRA_RESULT_TAB_ACTIVITY'] = 'Результаты действий';

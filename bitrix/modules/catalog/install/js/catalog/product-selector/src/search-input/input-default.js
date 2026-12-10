@@ -1,6 +1,6 @@
 import { Browser, Extension, Loc, Tag, Text, Type } from 'main.core';
 import { Dialog, Item } from 'ui.entity-selector';
-import { EventEmitter } from 'main.core.events';
+import { BaseEvent, EventEmitter } from 'main.core.events';
 import { ProductModel } from 'catalog.product-model';
 import { ProductSelector } from 'catalog.product-selector';
 import { ProductSearchInputDefaultFooter } from './footer-default';
@@ -74,6 +74,9 @@ export class ProductSearchInputDefault extends ProductSearchInputBase
 			params.searchOptions = { allowCreateItem: this.isAllowedCreateProduct() };
 		}
 
+		params.events.onHide = this.onDialogHide.bind(this);
+		params.events['ItemNode:onFocus'] = this.onDialogItemFocus.bind(this);
+		params.events['ItemNode:onUnfocus'] = this.onDialogItemUnfocus.bind(this);
 		params.events['Search:onItemCreateAsync'] = this.createProduct.bind(this);
 		params.events['ChangeItem:onClick'] = this.showChangeNotification.bind(this);
 
@@ -93,9 +96,74 @@ export class ProductSearchInputDefault extends ProductSearchInputBase
 		return this.selector.checkProductEditRights();
 	}
 
+	getNameInput(): HTMLInputElement
+	{
+		const input = super.getNameInput();
+		if (this.isSearchEnabled() && !input.hasAttribute('role'))
+		{
+			input.setAttribute('role', 'combobox');
+			input.setAttribute('aria-autocomplete', 'list');
+			input.setAttribute('aria-expanded', 'false');
+		}
+
+		return input;
+	}
+
+	onDialogShow(event: BaseEvent): void
+	{
+		super.onDialogShow(event);
+		this.getNameInput().setAttribute('aria-expanded', 'true');
+
+		const dialog = event.getTarget();
+		if (dialog instanceof Dialog && dialog.getActiveTab())
+		{
+			this.getNameInput().setAttribute('aria-controls', dialog.getActiveTab().getListBoxId());
+		}
+	}
+
+	onDialogHide(): void
+	{
+		// The close animation may end after the list was opened again, so the actual state is used.
+		const isOpen = this.getDialog().isOpen();
+		this.getNameInput().setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+		if (!isOpen)
+		{
+			this.getNameInput().removeAttribute('aria-activedescendant');
+		}
+	}
+
+	onDialogItemFocus(event: BaseEvent): void
+	{
+		// DOM focus stays in the name input, so the dialog's active item is exposed through the combobox
+		const { node } = event.getData();
+		const input = this.getNameInput();
+		input.setAttribute('aria-controls', node.getTab().getListBoxId());
+		input.setAttribute('aria-activedescendant', node.getId());
+	}
+
+	onDialogItemUnfocus(event: BaseEvent): void
+	{
+		// The unfocus of the previous item may arrive after the focus of the next one
+		const { node } = event.getData();
+		const input = this.getNameInput();
+		if (input.getAttribute('aria-activedescendant') === node.getId())
+		{
+			input.removeAttribute('aria-activedescendant');
+		}
+	}
+
 	handleNameInputKeyDown(event: KeyboardEvent): void
 	{
 		const dialog = this.getDialog();
+		if (event.key === 'ArrowDown' && !dialog.isOpen())
+		{
+			// ArrowDown and Alt+ArrowDown open the list of a closed combobox (WAI-ARIA combobox pattern)
+			event.preventDefault();
+			this.showItems();
+
+			return;
+		}
+
 		if (event.key === 'Enter' && dialog.getActiveTab() === dialog.getSearchTab())
 		{
 			if ((Browser.isMac() && event.metaKey) || event.ctrlKey)
@@ -110,6 +178,11 @@ export class ProductSearchInputDefault extends ProductSearchInputBase
 
 			// only suppress the form submit; do NOT stopPropagation so the
 			// entity-selector Navigation document listener selects the active item
+			event.preventDefault();
+		}
+		else if (event.key === 'Enter' && dialog.isOpen())
+		{
+			// the list of recent items is open: Enter selects its active item, not the form submit
 			event.preventDefault();
 		}
 	}

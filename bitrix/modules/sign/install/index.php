@@ -14,6 +14,8 @@ if (class_exists('sign'))
 
 class sign extends CModule
 {
+	private const FRESH_INSTALL_IN_PROGRESS_OPTION = 'SIGN_FRESH_INSTALL_IN_PROGRESS';
+
 	public $MODULE_ID = 'sign';
 	public $MODULE_GROUP_RIGHTS = 'N';
 	public $MODULE_VERSION;
@@ -25,6 +27,7 @@ class sign extends CModule
 		'components' => 'bitrix',
 		'js' => 'sign',
 	];
+	private bool $moduleDataExistedBeforeInstall = false;
 
 	/**
 	 * Constructor.
@@ -119,17 +122,53 @@ class sign extends CModule
 	{
 		global $APPLICATION;
 
-		$migrationResult = $this->installMigrations();
-		if (!$migrationResult->isSuccess())
+		$moduleTableExisted = Main\Application::getConnection()->isTableExists('b_sign_blank');
+		$freshInstallInProgress = Main\Config\Option::getRealValue(
+			$this->MODULE_ID,
+			self::FRESH_INSTALL_IN_PROGRESS_OPTION,
+			'',
+		) === 'Y';
+		$this->moduleDataExistedBeforeInstall = $moduleTableExisted && !$freshInstallInProgress;
+		try
 		{
-			$APPLICATION->throwException(implode('', $migrationResult->getErrorMessages()));
-			return false;
+			if (!$moduleTableExisted)
+			{
+				Main\Config\Option::set($this->MODULE_ID, self::FRESH_INSTALL_IN_PROGRESS_OPTION, 'Y');
+			}
+
+			$migrationResult = $this->installMigrations();
+			if (!$migrationResult->isSuccess())
+			{
+				$APPLICATION->throwException(implode('', $migrationResult->getErrorMessages()));
+
+				return false;
+			}
+
+			// module
+			registerModule($this->MODULE_ID);
+			if ($this->moduleDataExistedBeforeInstall)
+			{
+				\Bitrix\Sign\Agent\Feature\StateMigrationAgent::run();
+			}
+			else
+			{
+				Main\Config\Option::delete($this->MODULE_ID, [
+					'name' => self::FRESH_INSTALL_IN_PROGRESS_OPTION,
+					'site_id' => '',
+				]);
+			}
+
+			return true;
 		}
+		finally
+		{
+			$this->moduleDataExistedBeforeInstall = false;
+		}
+	}
 
-		// module
-		registerModule($this->MODULE_ID);
-
-		return true;
+	protected function hasModuleDataBeforeInstall(): bool
+	{
+		return $this->moduleDataExistedBeforeInstall;
 	}
 
 	/**
@@ -167,6 +206,14 @@ class sign extends CModule
 		if (empty($arParams['savedata']))
 		{
 			$this->uninstallUserLegalFields();
+		}
+		if ($dropTables)
+		{
+			\Bitrix\Sign\Config\FeatureStateLifecycle::clear();
+		}
+		else
+		{
+			\Bitrix\Sign\Config\FeatureStateLifecycle::preserve();
 		}
 
 		// module

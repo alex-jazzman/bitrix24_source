@@ -126,6 +126,7 @@ jn.define('im/messenger/controller/chat-invite/controller', (require, exports, m
 		 * @desc Drops widget listeners on close — both programmatic (#close → close()) and manual (swipe).
 		 */
 		#onWidgetClose = () => {
+			this.guestsTabController?.destroy();
 			this.tabsWidget?.off?.(EventType.navigation.onTabSelected, this.#onTabSelected);
 			this.tabsWidget?.off?.(EventType.view.close, this.#onWidgetClose);
 		};

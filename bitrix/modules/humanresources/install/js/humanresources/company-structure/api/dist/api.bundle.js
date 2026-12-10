@@ -32,29 +32,15 @@ this.BX.Humanresources = this.BX.Humanresources || {};
 	}
 
 	const request = async (method, endPoint, data = {}, analytics = {}) => {
-		const config = {
-			method
+		const config = method === 'POST' ? {
+			method,
+			data
+		} : {
+			data
 		};
-		if (method === 'POST') {
-			Object.assign(config, {
-				data
-			}, {
-				headers: [{
-					name: 'Content-Type',
-					value: 'application/json'
-				}]
-			});
-		}
 		let response = null;
 		try {
-			if (method === 'POST') {
-				response = await main_core.ajax.runAction(endPoint, config);
-			} else {
-				const getConfig = {
-					data
-				};
-				response = await main_core.ajax.runAction(endPoint, getConfig);
-			}
+			response = await main_core.ajax.runAction(endPoint, config);
 		} catch (ex) {
 			handleResponseError(ex);
 			return null;

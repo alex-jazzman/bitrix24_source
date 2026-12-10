@@ -253,6 +253,7 @@ export const TaskCommentsContent = {
 				<ChatTextarea
 					:dialogId="dialogId"
 					:withKeyboardNavigation="true"
+					:withScheduledMessages="true"
 					:key="dialogId"
 					ref="chatTextarea"
 					@mounted="() => { captureTextareaElement(); }"

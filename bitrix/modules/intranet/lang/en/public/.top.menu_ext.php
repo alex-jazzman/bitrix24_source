@@ -42,6 +42,7 @@ $MESS["TOP_MENU_NOTE_BASE"] = "Knowledge base 2.0";
 $MESS["TOP_MENU_ONEC"] = "1C + Bitrix24 CRM";
 $MESS["TOP_MENU_OPENLINES"] = "Open Channels";
 $MESS["TOP_MENU_PERFORMAN_MANAGEMENT"] = "Performance Management";
+$MESS['TOP_MENU_MCP_INTEGRATIONS'] = 'MCP connections';
 $MESS["TOP_MENU_PERFORMAN_LIBRARY"] = "PRO Growth";
 $MESS["TOP_MENU_PHOTO"] = "Photos";
 $MESS["TOP_MENU_PROJECTS"] = "Projects";

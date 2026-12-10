@@ -1,6 +1,6 @@
 import { Loc } from 'main.core';
 import { EventEmitter } from 'main.core.events';
-import { Button, ButtonColor, ButtonSize } from 'ui.buttons';
+import { Button, ButtonColor, ButtonIcon, ButtonSize } from 'ui.buttons';
 
 export class BurnDownButton extends EventEmitter
 {
@@ -15,6 +15,7 @@ export class BurnDownButton extends EventEmitter
 	{
 		const burnDownButton = new Button({
 			text: Loc.getMessage('TASKS_SCRUM_ACTIVE_SPRINT_BUTTON'),
+			collapsedIcon: ButtonIcon.PLAN,
 			color: ButtonColor.PRIMARY,
 			size: ButtonSize.EXTRA_SMALL,
 			round: true,

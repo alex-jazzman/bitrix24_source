@@ -1,0 +1,105 @@
+.sign-b2e-hand-out-recipients {
+	color: var(--ui-color-base-90, var(--ui-color-palette-black-base));
+	font: var(--ui-font-size-md, 14px)/1.4 var(--ui-font-family-primary, var(--ui-font-family-system));
+}
+
+.sign-b2e-hand-out-recipients__controls {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-xs, 8px);
+}
+
+.sign-b2e-hand-out-recipients__option,
+.sign-b2e-hand-out-recipients__delivery-option {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs, 6px);
+	cursor: pointer;
+}
+
+.sign-b2e-hand-out-recipients__link,
+.sign-b2e-hand-out-recipients__excluded-remove {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ui-color-link-primary-base, #2066b0);
+	font: inherit;
+	cursor: pointer;
+}
+
+.sign-b2e-hand-out-recipients__link:focus-visible,
+.sign-b2e-hand-out-recipients__excluded-remove:focus-visible {
+	outline: 2px solid var(--ui-color-design-outline-a1-content-divider, #2fc6f6);
+	outline-offset: 2px;
+}
+
+.sign-b2e-hand-out-recipients__panel {
+	margin-top: var(--ui-space-stack-sm, 12px);
+	padding: 0;
+}
+
+.sign-b2e-hand-out-recipients__panel[hidden],
+.sign-b2e-hand-out-recipients__preview[hidden],
+.sign-b2e-hand-out-recipients__delivery[hidden] {
+	display: none;
+}
+
+.sign-b2e-hand-out-recipients__label {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs, 6px);
+	margin: 0 0 10px;
+	color: var(--ui-color-palette-black-base);
+	font: 16px/22px var(--font_os_regular, var(--ui-font-family-primary, var(--ui-font-family-system)));
+}
+
+.sign-b2e-hand-out-recipients__delivery-label {
+	display: block;
+	margin-bottom: var(--ui-space-stack-xs, 8px);
+	font-weight: var(--ui-font-weight-semi-bold, 600);
+}
+
+.sign-b2e-hand-out-recipients__preview,
+.sign-b2e-hand-out-recipients__delivery {
+	margin-top: var(--ui-space-stack-sm, 12px);
+}
+
+.sign-b2e-hand-out-recipients__delivery {
+	padding: 0;
+	border: 0;
+}
+
+.sign-b2e-hand-out-recipients__delivery-option {
+	margin-right: var(--ui-space-inline-md, 16px);
+}
+
+.sign-b2e-hand-out-recipients__message {
+	color: var(--ui-color-base-60, var(--ui-color-palette-gray-60));
+}
+
+.sign-b2e-hand-out-recipients__message.--error,
+.sign-b2e-hand-out-recipients.--invalid .sign-b2e-hand-out-recipients__validation {
+	color: var(--ui-color-text-alert, var(--ui-color-palette-red-60));
+}
+
+.sign-b2e-hand-out-recipients__excluded-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs, 6px);
+	margin-top: var(--ui-space-stack-xs, 8px);
+	padding: 4px 8px;
+	border-radius: var(--ui-border-radius-pill, 999px);
+	background: var(--ui-color-background-info, var(--ui-color-palette-blue-15));
+}
+
+.sign-b2e-hand-out-recipients__excluded-remove {
+	color: currentColor;
+	font-size: 18px;
+	line-height: 1;
+}
+
+.sign-b2e-hand-out-recipients__validation:empty {
+	display: none;
+}

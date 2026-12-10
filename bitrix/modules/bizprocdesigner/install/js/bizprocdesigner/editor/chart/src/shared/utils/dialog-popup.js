@@ -14,15 +14,21 @@ const DIALOG_HEADER_SELECTOR = '.ui-system-dialog__header';
  */
 export function makeDialogDraggable(content: HTMLElement | null): Popup | null
 {
-	const container = content?.closest(POPUP_SELECTOR);
-	const header = container?.querySelector(DIALOG_HEADER_SELECTOR);
+	const popup = findDialogPopup(content);
+	const header = popup?.getPopupContainer().querySelector(DIALOG_HEADER_SELECTOR);
 	if (!header)
 	{
 		return null;
 	}
 
-	const popup = PopupManager.getPopupById(container.id) ?? null;
-	popup?.setDraggable({ element: header, restrict: true });
+	popup.setDraggable({ element: header, restrict: true });
 
 	return popup;
+}
+
+export function findDialogPopup(content: HTMLElement | null): Popup | null
+{
+	const container = content?.closest(POPUP_SELECTOR);
+
+	return container ? (PopupManager.getPopupById(container.id) ?? null) : null;
 }

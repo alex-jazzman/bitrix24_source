@@ -6,3 +6,4 @@ $MESS['NOTE_FAVORITE_INVALID_ENTITY_TYPE'] = 'Could not determine the entity typ
 $MESS['NOTE_FAVORITE_MAIN_DOCUMENT_NOT_ALLOWED'] = 'The knowledge base description cannot be added to Favorites.';
 $MESS['NOTE_FAVORITE_MOVE_ERROR'] = 'Could not change the order in Favorites. Please try again.';
 $MESS['NOTE_FAVORITE_REMOVE_ERROR'] = 'Could not remove the article from Favorites. Please try again.';
+$MESS["NOTE_FAVORITE_TEMPLATE_NOT_ALLOWED"] = "Templates cannot be added to Favorites.";

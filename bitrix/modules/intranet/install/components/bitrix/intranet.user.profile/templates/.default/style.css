@@ -6,6 +6,29 @@
 	font-weight: var(--ui-font-weight-regular, 400);
 }
 
+.intranet-user-profile-registration-data {
+	position: relative;
+}
+
+.intranet-user-profile-registration-fields {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.intranet-user-profile-registration-data .intranet-user-profile-container-body-title {
+	margin-bottom: 2px;
+}
+
+.intranet-user-profile-registration-data.--registration-loading .intranet-user-profile-registration-fields {
+	visibility: hidden;
+}
+
+.intranet-user-profile-registration-loader {
+	position: absolute;
+	inset: 0;
+}
+
 .template-air .intranet-user-profile {
 	padding-top: 0;
 }

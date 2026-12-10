@@ -364,6 +364,13 @@
 		{
 			var Filter = this.parent;
 
+			if (this.collapsedButton && this.collapsedButton.containsTarget(event.target))
+			{
+				this.collapsedButton.toggle();
+
+				return;
+			}
+
 			if (this.isClearButton(event.target))
 			{
 				if (!Filter.getParam('VALUE_REQUIRED'))

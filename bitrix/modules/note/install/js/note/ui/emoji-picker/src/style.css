@@ -1,0 +1,344 @@
+/* ===== Emoji picker window (look of the chat emoji tab) ===== */
+
+.note-emoji-picker {
+	--note-emoji-picker-width: 400px;
+	--note-emoji-picker-height: 360px;
+	--note-emoji-picker-cell-height: 40px;
+	--note-emoji-picker-cell-font: 24px;
+	--note-emoji-picker-control-height: 32px;
+	/* The height of the Air button next to the field, so the two stand as one row. */
+	--note-emoji-picker-search-height: 34px;
+
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	width: var(--note-emoji-picker-width);
+	height: var(--note-emoji-picker-height);
+	overflow: hidden;
+	/* The radius of the window itself: the mount between them has none to inherit. */
+	border-radius: var(--popup-window-border-radius);
+	background-color: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	font-family: var(--ui-font-family-system, inherit);
+}
+
+.note-emoji-picker__header {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 10px 10px 0;
+}
+
+.note-emoji-picker__search {
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.note-emoji-picker__search-field {
+	box-sizing: border-box;
+	width: 100%;
+	height: var(--note-emoji-picker-search-height);
+	padding: 0 40px 0 12px;
+	border: 1px solid var(--ui-color-divider-accent);
+	border-radius: 8px;
+	outline: none;
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	font: inherit;
+	font-size: 14px;
+}
+
+.note-emoji-picker__search-field:focus-visible {
+	border-color: var(--ui-color-accent-main-primary);
+}
+
+.note-emoji-picker__search-field::-webkit-search-cancel-button {
+	-webkit-appearance: none;
+	appearance: none;
+}
+
+.note-emoji-picker__search-clear {
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+
+	position: absolute;
+	top: 0;
+	right: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: var(--note-emoji-picker-search-height);
+	height: var(--note-emoji-picker-search-height);
+	padding: 0;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	cursor: pointer;
+}
+
+.note-emoji-picker__search-clear:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.note-emoji-picker__categories {
+	display: flex;
+	flex-shrink: 0;
+	gap: 2px;
+	padding: 6px 10px;
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+.note-emoji-picker__category {
+	display: flex;
+	flex: 1 1 0;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+	height: var(--note-emoji-picker-control-height);
+	padding: 0;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	cursor: pointer;
+	opacity: 0.6;
+	filter: grayscale(1);
+	transition: opacity 0.15s, filter 0.15s;
+}
+
+.note-emoji-picker__category:hover,
+.note-emoji-picker__category.--active {
+	opacity: 1;
+	filter: none;
+}
+
+.note-emoji-picker__category.--active {
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.note-emoji-picker__category-icon {
+	font-size: 18px;
+	line-height: 1;
+}
+
+.note-emoji-picker__body {
+	position: relative;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.note-emoji-picker__grid,
+.note-emoji-picker__results {
+	position: relative;
+	box-sizing: border-box;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	/* @chef-ignore */
+	scrollbar-width: none;
+	padding: 4px 8px 8px;
+	/* @chef-ignore */
+	overscroll-behavior: contain;
+}
+
+.note-emoji-picker__grid::-webkit-scrollbar,
+.note-emoji-picker__results::-webkit-scrollbar,
+html.note-mobile .note-emoji-picker__categories::-webkit-scrollbar {
+	display: none;
+}
+
+.note-emoji-picker__section-title {
+	margin: 0;
+	padding: 8px 6px 4px;
+	color: var(--ui-color-base-3);
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 16px;
+}
+
+.note-emoji-picker__row {
+	display: flex;
+}
+
+.note-emoji-picker__results {
+	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-start;
+}
+
+.note-emoji-picker__cell {
+	display: flex;
+	flex: 0 0 calc(100% / var(--note-emoji-picker-columns, 8));
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	height: var(--note-emoji-picker-cell-height);
+	padding: 0;
+	border: 0;
+	border-radius: 8px;
+	outline: none;
+	background: transparent;
+	color: inherit;
+	font-size: var(--note-emoji-picker-cell-font);
+	line-height: 1;
+	cursor: pointer;
+	user-select: none;
+}
+
+.note-emoji-picker__cell:hover,
+.note-emoji-picker__cell.--active {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.note-emoji-picker__cell.--current {
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.note-emoji-picker__cell:focus-visible,
+.note-emoji-picker__category:focus-visible,
+.note-emoji-picker__search-clear:focus-visible {
+	/* Inside the box: the controls stand close to each other and to the edges of their strips. */
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, var(--ui-color-accent-main-primary));
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+}
+
+.note-emoji-picker__empty {
+	flex: 1 0 100%;
+	padding: 40px 20px;
+	color: var(--ui-color-base-3);
+	font-size: 14px;
+	text-align: center;
+}
+
+
+.note-emoji-picker__remove {
+	flex-shrink: 0;
+}
+
+
+
+.note-emoji-picker__sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* Narrow layout: a bind-anchored popup under the generic cap of note.app (100vw - popup-gutter),
+   every control a 44px touch target, 16px text so iOS does not zoom into the field. */
+html.note-mobile .note-emoji-picker {
+	--note-emoji-picker-width: calc(100vw - var(--note-popup-gutter, 40px));
+	--note-emoji-picker-height: min(360px, calc(100dvh - var(--note-popup-vh-gutter, 30px) - 120px));
+	--note-emoji-picker-cell-height: 48px;
+	--note-emoji-picker-cell-font: 28px;
+	--note-emoji-picker-control-height: 44px;
+	--note-emoji-picker-search-height: 38px;
+}
+
+html.note-mobile .note-emoji-picker__search-field {
+	font-size: 16px;
+}
+
+html.note-mobile .note-emoji-picker__category {
+	min-width: 44px;
+}
+
+html.note-mobile .note-emoji-picker__categories {
+	gap: 2px;
+	padding: 6px 10px;
+	overflow-x: auto;
+	/* @chef-ignore */
+	scrollbar-width: none;
+}
+
+/* ===== Emoji slot next to a title =====
+   The host sizes it to its heading through --note-emoji-slot-size (the glyph box) and
+   --note-emoji-slot-font (the emoji itself). */
+
+.note-emoji-slot {
+	--note-emoji-slot-size: 28px;
+	--note-emoji-slot-font: 24px;
+
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	box-sizing: border-box;
+	vertical-align: middle;
+	color: var(--ui-color-base-3);
+	line-height: 1;
+}
+
+.note-emoji-slot.--editable {
+	gap: 2px;
+	min-height: calc(var(--note-emoji-slot-size) + 8px);
+	padding: 4px 2px 4px 4px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	font: inherit;
+	cursor: pointer;
+}
+
+.note-emoji-slot.--editable:hover,
+.note-emoji-slot.--editable.--open {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-2);
+}
+
+.note-emoji-slot.--editable:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, var(--ui-color-accent-main-primary));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.note-emoji-slot__glyph {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--note-emoji-slot-size);
+	height: var(--note-emoji-slot-size);
+}
+
+.note-emoji-slot__emoji {
+	font-size: var(--note-emoji-slot-font);
+	line-height: 1;
+}
+
+/* The project knowledge-base glyph, the same mask the sidebar draws its bases with. */
+.note-emoji-slot__book {
+	display: inline-block;
+	width: 100%;
+	height: 100%;
+	-webkit-mask-image: url('/bitrix/js/note/ui/assets/images/collection.svg?v=2');
+	mask-image: url('/bitrix/js/note/ui/assets/images/collection.svg?v=2');
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+	-webkit-mask-position: center;
+	mask-position: center;
+	-webkit-mask-size: 70% auto;
+	mask-size: 70% auto;
+	background-color: var(--note-emoji-slot-book-color, var(--ui-color-accent-main-primary));
+}
+
+.note-emoji-slot__placeholder {
+	--ui-icon-set__icon-color: currentcolor;
+	--ui-icon-set__icon-size: calc(var(--note-emoji-slot-size) - 4px);
+}
+
+.note-emoji-slot__arrow {
+	--ui-icon-set__icon-color: currentcolor;
+	--ui-icon-set__icon-size: 16px;
+}
+
+html.note-mobile .note-emoji-slot.--editable {
+	min-width: 44px;
+	min-height: 44px;
+}

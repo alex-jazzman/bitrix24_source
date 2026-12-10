@@ -1,6 +1,5 @@
 import { Loc, Text, Type } from 'main.core';
 import { UI } from 'ui.notification';
-import { announce } from 'bizproc.a11y';
 
 import { TaskOutcomeStatus, type TaskOutcome } from '../const/outcome';
 
@@ -11,15 +10,24 @@ const MESSAGE_SUMMARY = 'BIZPROC_JS_TASK_PERFORMER_NOTIFIER_SUMMARY';
 const MESSAGE_SUMMARY_NONE = 'BIZPROC_JS_TASK_PERFORMER_NOTIFIER_SUMMARY_NONE';
 const MESSAGE_SUMMARY_INTERRUPTED = 'BIZPROC_JS_TASK_PERFORMER_NOTIFIER_SUMMARY_INTERRUPTED';
 const MESSAGE_SUMMARY_INTERRUPTED_NONE = 'BIZPROC_JS_TASK_PERFORMER_NOTIFIER_SUMMARY_INTERRUPTED_NONE';
+const MESSAGE_SUMMARY_DETAILED = 'BIZPROC_JS_TASK_PERFORMER_NOTIFIER_SUMMARY_DETAILED';
+const MESSAGE_SUMMARY_DETAILED_INTERRUPTED = 'BIZPROC_JS_TASK_PERFORMER_NOTIFIER_SUMMARY_DETAILED_INTERRUPTED';
 const MESSAGE_REQUEST_ERROR = 'BIZPROC_JS_TASK_PERFORMER_REQUEST_ERROR';
+
+/**
+ * The marker of the balloon this channel speaks through. One for the channel and not one per message:
+ * which message a balloon carries is its text, while the marker says whose balloon it is - the pass
+ * and not any of the other things the notification centre of the portal shows.
+ */
+const TEST_ID = 'bizproc-performer-notification';
 
 /** The outcomes that stand for a task the server refused to perform. */
 const FAILED_STATUSES = new Set([TaskOutcomeStatus.Error, TaskOutcomeStatus.AccessDenied]);
 
 export type NotifierOptions = {
 	total: number,
+	hasDetailedSummary?: boolean,
 	notify?: (content: string) => void,
-	speak?: (content: string) => void,
 };
 
 /**
@@ -31,20 +39,24 @@ export class Notifier
 {
 	#total: number;
 	#doneCount: number = 0;
+	#skippedCount: number = 0;
+	#failedCount: number = 0;
 	#processedCount: number = 0;
+	#hasDetailedSummary: boolean;
 	#notify: Function;
-	#speak: Function;
 
 	/**
 	 * @param options.total How many tasks the pass started with.
+	 * @param options.hasDetailedSummary Whether the result of the pass is reported as three numbers -
+	 *   performed, left undecided and refused. A pass started by a person over the rows they marked
+	 *   themselves reports it the way it always has.
 	 * @param options.notify Replaces the notification center in tests.
-	 * @param options.speak Replaces the live region of the accessibility layer in tests.
 	 */
 	constructor(options: NotifierOptions)
 	{
 		this.#total = toCount(options?.total);
+		this.#hasDetailedSummary = options?.hasDetailedSummary === true;
 		this.#notify = Type.isFunction(options?.notify) ? options.notify : defaultNotify;
-		this.#speak = Type.isFunction(options?.speak) ? options.speak : announce;
 	}
 
 	/** Tasks the server reported as done. Never an optimistic guess. */
@@ -74,6 +86,13 @@ export class Notifier
 		const doneCount = records.filter((record) => record?.status === TaskOutcomeStatus.Done).length;
 
 		this.#doneCount += doneCount;
+		// counted here and not where a refusal is reported: one message is enough for a whole request,
+		// while the result of the pass names every task the server refused
+		this.#failedCount += records.filter((record) => FAILED_STATUSES.has(record?.status)).length;
+		// a task the server no longer finds is one the person is left without an answer about, and the
+		// result of the pass has to hold it somewhere: the set of a group is a snapshot of the queue,
+		// so a task leaving it between the offer and the call is the ordinary course of things
+		this.#skippedCount += records.filter((record) => record?.status === TaskOutcomeStatus.NotFound).length;
 		this.#processedCount += records.length;
 
 		if (doneCount > 0 && isAnnounced)
@@ -108,8 +127,9 @@ export class Notifier
 	}
 
 	/**
-	 * Tasks the person left undecided - closed the form, walked away from the task. Server outcomes
-	 * `not_found` add up here too, through {@see notifyDone}.
+	 * Tasks the person left undecided - closed the form, walked away from the task. A task the server
+	 * no longer finds is counted as left undecided too, but by {@see notifyDone} and without a message
+	 * of its own: nobody walked away from it, it simply left the queue.
 	 */
 	notifySkipped(count: number = 1): void
 	{
@@ -120,6 +140,7 @@ export class Notifier
 		}
 
 		this.#processedCount += skippedCount;
+		this.#skippedCount += skippedCount;
 		this.#notifyPlural(MESSAGE_SKIPPED, skippedCount);
 	}
 
@@ -141,6 +162,13 @@ export class Notifier
 	 */
 	notifySummary(isInterrupted: boolean = false): void
 	{
+		if (this.#hasDetailedSummary)
+		{
+			this.#notifyDetailedSummary(isInterrupted);
+
+			return;
+		}
+
 		if (this.#doneCount === 0)
 		{
 			this.#report(Loc.getMessage(isInterrupted ? MESSAGE_SUMMARY_INTERRUPTED_NONE : MESSAGE_SUMMARY_NONE));
@@ -153,6 +181,21 @@ export class Notifier
 		});
 	}
 
+	/**
+	 * The three numbers of the pass, apart from one another: what went through, what was left undecided
+	 * and what the server refused. Every task of the operation is in one of the three - a task the
+	 * server no longer finds among them, as one left undecided - so the three add up to what the person
+	 * was told the operation covers.
+	 */
+	#notifyDetailedSummary(isInterrupted: boolean): void
+	{
+		this.#report(Loc.getMessage(isInterrupted ? MESSAGE_SUMMARY_DETAILED_INTERRUPTED : MESSAGE_SUMMARY_DETAILED, {
+			'#DONE#': this.#doneCount,
+			'#SKIPPED#': this.#skippedCount,
+			'#FAILED#': this.#failedCount,
+		}));
+	}
+
 	#notifyPlural(messageCode: string, count: number, replacements: Object = {}): void
 	{
 		this.#report(Loc.getMessagePlural(messageCode, count, {
@@ -161,15 +204,10 @@ export class Notifier
 		}));
 	}
 
-	/**
-	 * Says the message both ways. The balloon of the notification center carries no live region, so how
-	 * the pass goes and how it ended would otherwise reach the screen only - and every one of these
-	 * messages is the whole answer of the operation to the person who started it.
-	 */
+	/** Says the message. One channel and one only - the reason is with `defaultNotify` below. */
 	#report(content: string): void
 	{
 		this.#notify(content);
-		this.#speak(content);
 	}
 }
 
@@ -189,10 +227,15 @@ function firstErrorMessage(outcomes: Array<TaskOutcome>): ?string
 	return null;
 }
 
+/**
+ * The one channel every message of the pass takes. Nothing is announced beside it: the balloon
+ * announces itself - `show()` ends in `announceBalloon()` - so a word said a second time from here
+ * would reach a screen reader as two live regions with one and the same text in them.
+ */
 function defaultNotify(content: string): void
 {
 	// the balloon renders a string as HTML, and the reason of a refusal is text the server gave
-	UI.Notification.Center.notify({ content: Text.encode(content) });
+	UI.Notification.Center.notify({ content: Text.encode(content), testId: TEST_ID });
 }
 
 function toCount(value: mixed): number

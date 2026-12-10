@@ -41,12 +41,138 @@ jn.define('bbcode/parser', (require, exports, module) => {
 		}
 	}
 
+	// How the reader links the addresses of a text: the converters that predict its links read the rule from here.
+
+	// The reader leaves the text inside these as it is.
+	const UNLINKED_TAGS = new Set(['url', 'img', 'video', 'code', 'icode']);
+
+	// The href of the link the reader makes of a ui.linkify token, or null when the token stays text.
+	function linkifyHref(token) {
+		if (token.t === 'url') {
+			return token.toHref().replace(/^http:\/\//, 'https://');
+		}
+		return token.t === 'email' ? token.toHref() : null;
+	}
+
+	// Tag values both conversion directions agree on.
+	const CODE_LANGUAGE_REGEX = /^[\w#+.-]{1,32}$/;
+	const CELL_SPAN_REGEX = /^[1-9]\d{0,3}$/;
+	const IMAGE_SIZE_REGEX = /^[1-9]\d{0,4}$/;
+	// The tokenizer strips one such pair of quotes from a tag value.
+	const WRAPPING_QUOTES_REGEX = /^["'].*["']$/;
+
 	const TAG_REGEX_GS = /\[(\/)?((?!\d)\w+|\*)(?=]|=|\s)(.*?)]/gs;
 	const LF = '\n';
+	const CR = '\r';
 	const CRLF = '\r\n';
+	const LINE_SEPARATOR = '\u2028';
+	const PARAGRAPH_SEPARATOR = '\u2029';
 	const TAB = '\t';
+
+	// The tokenizer keeps the content of these tags as text.
+	// Nested tags of the same name are counted, so the content ends at the matching closing tag.
+	const NESTING_RAW_TAGS = new Set(['code']);
+
+	// The tokenizer keeps the content of these tags as text too, but they do not nest:
+	// the content ends at the nearest closing tag.
+	// Without a closing tag further on the opening tag is kept as text,
+	// so that it does not take the rest of the document as its content.
+	// Each maps to the regular expression of its closing tag, which takes whatever TAG_REGEX_GS takes for one:
+	// a space or a value after the name, as in [/icode ], still closes the tag.
+	const NON_NESTING_RAW_TAGS = new Map([['icode', /\[\/icode(?=]|=|\s).*?]/gis]]);
+	/**
+	 * Finds the nearest closing tag of a non-nesting raw tag from an index on. The text is searched only when such a
+	 * closing tag is ahead, and the caller goes on after the one found, so each part of the text is searched once and
+	 * many unclosed tags are found in linear time.
+	 */
+	function createClosingTagFinder(bbcode) {
+		const lastIndexes = new Map();
+		return (name, from) => {
+			const closingTagRegex = NON_NESTING_RAW_TAGS.get(name);
+			if (!lastIndexes.has(name)) {
+				let lastIndex = -1;
+				// matchAll starts where the expression stopped last time, and exec below moves it
+				closingTagRegex.lastIndex = 0;
+				for (const match of bbcode.matchAll(closingTagRegex)) {
+					lastIndex = match.index;
+				}
+				lastIndexes.set(name, lastIndex);
+			}
+			if (lastIndexes.get(name) < from) {
+				return null;
+			}
+			closingTagRegex.lastIndex = from;
+			return closingTagRegex.exec(bbcode);
+		};
+	}
+
+	/**
+	 * Where the tokenizer keeps the text raw, in order. The content of [code] ends at its matching closing tag, nested
+	 * [code] counted, or runs to the end of the text. The content of [icode] ends at the nearest closing tag, and an
+	 * [icode] without one further on is text itself. A reader that looks for tags in the source by itself skips these
+	 * stretches to see the very tags the tokenizer does.
+	 */
+	function findRawContents(bbcode) {
+		const contents = [];
+		const findClosingTag = createClosingTagFinder(bbcode);
+		let nesting = null;
+		let skipUntil = 0;
+		for (const match of bbcode.matchAll(TAG_REGEX_GS)) {
+			const [fullTag, slash, tagName] = match;
+			const index = match.index;
+			if (index < skipUntil) {
+				continue;
+			}
+			const isOpeningTag = Boolean(slash) === false;
+			const lowerCaseTagName = tagName.toLowerCase();
+			if (nesting !== null) {
+				if (lowerCaseTagName === nesting.name) {
+					nesting.depth += isOpeningTag ? 1 : -1;
+					if (nesting.depth === 0) {
+						contents.push({
+							open: nesting.open,
+							start: nesting.start,
+							end: index,
+							close: index + fullTag.length
+						});
+						nesting = null;
+					}
+				}
+				continue;
+			}
+			const start = index + fullTag.length;
+			if (isOpeningTag && NESTING_RAW_TAGS.has(lowerCaseTagName)) {
+				nesting = {
+					name: lowerCaseTagName,
+					open: index,
+					start,
+					depth: 1
+				};
+			} else if (isOpeningTag && NON_NESTING_RAW_TAGS.has(lowerCaseTagName)) {
+				const closingTag = findClosingTag(lowerCaseTagName, start);
+				if (closingTag) {
+					skipUntil = closingTag.index + closingTag[0].length;
+					contents.push({
+						open: index,
+						start,
+						end: closingTag.index,
+						close: skipUntil
+					});
+				}
+			}
+		}
+		if (nesting !== null) {
+			contents.push({
+				open: nesting.open,
+				start: nesting.start,
+				end: bbcode.length,
+				close: null
+			});
+		}
+		return contents;
+	}
 	const isLinebreak = symbol => {
-		return [LF, CRLF].includes(symbol);
+		return [LF, CRLF, CR, LINE_SEPARATOR, PARAGRAPH_SEPARATOR].includes(symbol);
 	};
 	const isTab = symbol => {
 		return symbol === TAB;
@@ -54,7 +180,7 @@ jn.define('bbcode/parser', (require, exports, module) => {
 	class BBCodeTokenizer {
 		static trimQuotes(value) {
 			const source = String(value);
-			if (/^["'].*["']$/g.test(source)) {
+			if (WRAPPING_QUOTES_REGEX.test(source)) {
 				return source.slice(1, -1);
 			}
 			return value;
@@ -67,61 +193,84 @@ jn.define('bbcode/parser', (require, exports, module) => {
 		}
 		tokenize(bbcode) {
 			const tokens = [];
+			const rawContents = findRawContents(bbcode);
+			let rawContentIndex = 0;
 			let lastIndex = 0;
-			let codeDepth = 0;
-			let codeToken = null;
-			bbcode.replace(TAG_REGEX_GS, (fullTag, slash, tagName, attrs, index) => {
+			bbcode.replaceAll(TAG_REGEX_GS, (fullTag, slash, tagName, attrs, index) => {
+				// The match is inside a raw content that is already tokenized.
+				if (index < lastIndex) {
+					return;
+				}
+				tokens.push(...this.parseText(bbcode.slice(lastIndex, index)));
 				const isOpeningTag = Boolean(slash) === false;
 				const lowerCaseTagName = BBCodeTokenizer.toLowerCase(tagName);
-				const isCodeTag = lowerCaseTagName === 'code';
-				if (codeToken) {
-					if (isCodeTag) {
-						codeDepth += isOpeningTag ? 1 : -1;
-					}
-					if (codeDepth > 0) {
+				const rawContent = rawContents[rawContentIndex];
+				if (rawContent?.open === index) {
+					rawContentIndex++;
+					tokens.push(this.createOpenTagToken(lowerCaseTagName, attrs), ...this.parseText(bbcode.slice(rawContent.start, rawContent.end)));
+					if (rawContent.close === null) {
+						lastIndex = bbcode.length;
 						return;
 					}
-					codeToken.unclosed = false;
-					codeToken = null;
+					tokens.push({
+						type: 'CLOSE_TAG',
+						name: lowerCaseTagName
+					});
+					lastIndex = rawContent.close;
+					return;
 				}
-				if (index > lastIndex) {
-					const textBetween = bbcode.slice(lastIndex, index);
-					tokens.push(...this.parseText(textBetween));
-				}
-				const startIndex = fullTag.length + index;
-				const attributes = this.parseAttributes(attrs);
-				if (isOpeningTag) {
-					const unclosed = isCodeTag || !bbcode.slice(startIndex).includes(`[/${tagName}]`);
-					const token = {
-						type: 'OPEN_TAG',
-						name: lowerCaseTagName,
-						value: attributes.value,
-						attributes: Object.fromEntries(attributes.attributes),
-						unclosed
-					};
-					tokens.push(token);
-					if (isCodeTag) {
-						codeDepth = 1;
-						codeToken = token;
-					}
+				if (isOpeningTag && NON_NESTING_RAW_TAGS.has(lowerCaseTagName)) {
+					// not closed further on: see NON_NESTING_RAW_TAGS
+					tokens.push(...this.parseText(fullTag));
+				} else if (isOpeningTag) {
+					tokens.push(this.createOpenTagToken(lowerCaseTagName, attrs));
 				} else {
 					tokens.push({
 						type: 'CLOSE_TAG',
 						name: lowerCaseTagName
 					});
 				}
-				lastIndex = startIndex;
+				lastIndex = index + fullTag.length;
 			});
 			if (lastIndex < bbcode.length) {
 				const remainingText = bbcode.slice(lastIndex);
 				tokens.push(...this.parseText(remainingText));
 			}
+			BBCodeTokenizer.markUnclosed(tokens);
 			return tokens;
+		}
+
+		/** An opening tag, which markUnclosed tells to be closed or not once all the closing tags are known. */
+		createOpenTagToken(lowerCaseTagName, attrs) {
+			const attributes = this.parseAttributes(attrs);
+			return {
+				type: 'OPEN_TAG',
+				name: lowerCaseTagName,
+				value: attributes.value,
+				attributes: Object.fromEntries(attributes.attributes),
+				unclosed: true
+			};
+		}
+
+		/**
+		 * Marks as unclosed the opening tags without a closing tag of the same name further on.
+		 * Only the tokenized closing tags count, not those inside the raw content of a tag.
+		 */
+		static markUnclosed(tokens) {
+			const closedNames = new Set();
+			for (let i = tokens.length - 1; i >= 0; i--) {
+				const token = tokens[i];
+				if (token.type === 'CLOSE_TAG') {
+					closedNames.add(token.name);
+				} else if (token.type === 'OPEN_TAG') {
+					token.unclosed = !closedNames.has(token.name);
+				}
+			}
 		}
 		parseText(text) {
 			const tokens = [];
 			if (Type.isStringFilled(text)) {
-				const regex = /\\r\\n|\\n|\\t|\\.|.|\r\n|\n|\t/g;
+				const regex = /\\r\\n|\\n|\\t|\\.|.|\r\n|[\n\r\u2028\u2029]|\t/g;
 				const matches = [...text.matchAll(regex)];
 				let textBuffer = '';
 				for (const match of matches) {
@@ -180,6 +329,172 @@ jn.define('bbcode/parser', (require, exports, module) => {
 			return result;
 		}
 	}
+
+	// Address policy shared by text format converters: one set of schemes, and two levels of banned characters.
+
+	// eslint-disable-next-line no-control-regex
+	const UNESCAPABLE_ANYWHERE = /[\u0000-\u001F\u007F-\u009F\\]/u;
+	const UNESCAPABLE_IN_A_TAG_VALUE = /["'<>\s]/u;
+	// A renderer writes the value into an href as it stands, and a browser decodes the reference there: '/&#47;x' leads
+	// to another host. A named reference without the semicolon decodes to nothing an address depends on.
+	const CHARACTER_REFERENCE = /&(?:#|[a-z][\da-z]*;)/i;
+	// A bracket is allowed as it stands, yet it closes the tag around it and its text entity starts a fragment.
+	const ESCAPED_IN_A_TAG_VALUE = /["'<>\s[\]]/gu;
+	const SCHEME = /^([a-z][\d+.a-z-]*):/i;
+	const MAILTO = /^mailto:([^?]+)(?:\?(\S*))?$/i;
+	const SINGLE_RECIPIENT = /^[^,@]+@[^,@]+$/;
+	const RECIPIENT_FIELDS = new Set(['to', 'cc', 'bcc']);
+	const WEB_AUTHORITY = /^https?:\/\/[^#/?]+/i;
+	const ROOT_RELATIVE = /^\/(?!\/)/;
+	function isWebAddress(value) {
+		if (!WEB_AUTHORITY.test(value)) {
+			return false;
+		}
+		try {
+			return new URL(value).hostname.length > 0;
+		} catch {
+			return false;
+		}
+	}
+	function decode(value) {
+		try {
+			return decodeURIComponent(value);
+		} catch {
+			return null;
+		}
+	}
+
+	// The mail client decodes the address and the field names before it reads the recipients out of them.
+	function isSingleRecipientMail(value) {
+		const [, address, query] = MAILTO.exec(value) ?? [];
+		if (Type.isUndefined(address) || !SINGLE_RECIPIENT.test(decode(address) ?? '')) {
+			return false;
+		}
+		return (query ?? '').split('&').every(field => {
+			const name = decode(field.split('=')[0]);
+			return !Type.isNull(name) && !RECIPIENT_FIELDS.has(name.toLowerCase());
+		});
+	}
+	function hasTail(value, scheme) {
+		return value.length > scheme.length + 1;
+	}
+
+	// Neither the import of the editor nor the html formatter keeps a link to an anchor.
+	function isAllowedScheme(value, image) {
+		const scheme = SCHEME.exec(value)?.[1]?.toLowerCase();
+		if (Type.isUndefined(scheme)) {
+			return ROOT_RELATIVE.test(value);
+		}
+		if (scheme === 'http' || scheme === 'https') {
+			return isWebAddress(value);
+		}
+		if (image) {
+			return (scheme === 'ftp' || scheme === 'blob') && hasTail(value, scheme);
+		}
+
+		// With several recipients the mail client may write to an address the reader did not see.
+		if (scheme === 'mailto') {
+			return isSingleRecipientMail(value);
+		}
+		return (scheme === 'tel' || scheme === 'sms') && hasTail(value, scheme);
+	}
+
+	/**
+	 * The address is allowed as the destination of a format that escapes its own punctuation, a Markdown
+	 * link among them.
+	 */
+	function isAllowedDestination(value, image = false) {
+		return value.length > 0 && !UNESCAPABLE_ANYWHERE.test(value) && isAllowedScheme(value, image);
+	}
+
+	/**
+	 * The address is allowed as the value of a tag, where nothing is escaped: a quote, an angle bracket
+	 * and a space reach whatever builds an href out of the value as they stand.
+	 */
+	function isAllowedUrl(value, image = false) {
+		return !UNESCAPABLE_IN_A_TAG_VALUE.test(value) && !CHARACTER_REFERENCE.test(value) && isAllowedDestination(value, image);
+	}
+
+	/**
+	 * Percent-escapes what the value of a tag cannot hold, so an address allowed as a destination becomes one allowed
+	 * as a tag value and a browser still reads it as the same address. A control character stays for the policy to refuse:
+	 * a browser drops a tab or a line break from an address, and its escape would not.
+	 */
+	function encodeTagValue(value) {
+		return value.replaceAll(ESCAPED_IN_A_TAG_VALUE, character => {
+			if (UNESCAPABLE_ANYWHERE.test(character)) {
+				return character;
+			}
+			return character === "'" ? '%27' : encodeURIComponent(character);
+		});
+	}
+
+	// eslint-disable-next-line no-control-regex
+	const ATTRIBUTE_WHITESPACES = /[\u0000-\u0020\u00A0\u1680\u180E\u2000-\u2029\u205F\u3000]/g;
+	const SAFE_URL = /^(?:(?:https?|ftps?|mailto|tel|sms):|[^a-z]|[+.a-z-]+(?:[^+.:a-z-]|$))/i;
+	function sanitizeUrl(url) {
+		if (!Type.isStringFilled(url)) {
+			return '';
+		}
+		const normalizedUrl = url.replaceAll(ATTRIBUTE_WHITESPACES, '');
+		return SAFE_URL.test(normalizedUrl) ? normalizedUrl : '';
+	}
+
+	function validateUrl(url, allowDomainRelativeUrl = true) {
+		if (allowDomainRelativeUrl) {
+			return /^(http:|https:|mailto:|tel:|sms:|\/)/i.test(url);
+		}
+		return /^(http:|https:|mailto:|tel:|sms:)/i.test(url);
+	}
+
+	// No lookbehind: JavaScriptCore before iOS 16.4 fails to parse it in the mobile copy.
+	// The end check follows the scheme, so text that does not start with one is rejected without being read.
+	const URL_REGEX = /^((https?:\/\/(www\.)?)|(www\.))(?![\S\s]*[%()+.:\]-]$)[\w#%+.:=@~-]{1,256}\.[\d()A-Za-z]{1,6}\b([\w#%&()+./:=?@[\]~-]*)$/;
+	const URL_PREFIXES = ['http://', 'https://', 'www.'];
+
+	// JavaScriptCore fails an anchored pattern in time that grows with the text, so the prefix is checked without one.
+	function isUrl(value) {
+		return URL_PREFIXES.some(prefix => value.startsWith(prefix)) && URL_REGEX.test(value);
+	}
+
+	function validateImageUrl(url) {
+		return /^(http:|https:|ftp:|blob:|\/)/i.test(url);
+	}
+
+	function validateVideoUrl(url) {
+		return /^(http:|https:|\/)/i.test(url);
+	}
+
+	// Diagnostic codes shared by text format converters: a code names the event, the node name tells what was lost.
+
+	/**
+	 * The conversion produced a result, and something of the source did not reach it.
+	 */
+
+	/**
+	 * A budget was exceeded, and the conversion produced nothing. Both ends of a conversion are bounded:
+	 * what it reads (`source-length`, `node-count`, `depth`) and what it writes (`output-nodes`,
+	 * `output-length`), so a caller tells "too much came in" from "too much came out".
+	 */
+
+	const lossCodes = new Set(['formatting-dropped', 'metadata-dropped', 'structure-simplified', 'literal-fallback', 'unsafe-url']);
+
+	/**
+	 * The code stands for a loss inside a result rather than for a refusal to produce one.
+	 */
+	function isConversionLossCode(code) {
+		return lossCodes.has(code);
+	}
+
+	// Budget shared by text format converters, named after the unit it counts and the side it bounds.
+
+	const conversionBudget = {
+		maxCharactersRead: 100_000,
+		// Larger than the read budget: one source node becomes markup plus its text.
+		maxCharactersWritten: 500_000,
+		maxTreeNodes: 10000,
+		maxNestingLevels: 64
+	};
 
 	const parserScheme = new ParserScheme();
 	class BBCodeParser {
@@ -247,8 +562,7 @@ jn.define('bbcode/parser', (require, exports, module) => {
 		}
 		canBeLinkified(node) {
 			if (node.getName() === '#text') {
-				const notAllowedNodeNames = ['url', 'img', 'video', 'code'];
-				const inNotAllowedNode = notAllowedNodeNames.some(name => {
+				const inNotAllowedNode = [...UNLINKED_TAGS].some(name => {
 					return Boolean(AstProcessor.findParentNodeByName(node, name));
 				});
 				return !inNotAllowedNode;
@@ -514,21 +828,15 @@ jn.define('bbcode/parser', (require, exports, module) => {
 					});
 					const MultiTokens = Linkify.tokenize(content);
 					const nodes = MultiTokens.map(token => {
-						if (token.t === 'url') {
-							return parserScheme.createElement({
-								name: 'url',
-								value: token.toHref().replace(/^http:\/\//, 'https://'),
-								children: [parserScheme.createText(token.toString())]
-							});
+						const href = linkifyHref(token);
+						if (Type.isNull(href)) {
+							return parserScheme.createText(token.toString());
 						}
-						if (token.t === 'email') {
-							return parserScheme.createElement({
-								name: 'url',
-								value: token.toHref(),
-								children: [parserScheme.createText(token.toString())]
-							});
-						}
-						return parserScheme.createText(token.toString());
+						return parserScheme.createElement({
+							name: 'url',
+							value: href,
+							children: [parserScheme.createText(token.toString())]
+						});
 					});
 					node.replace(...nodes);
 				}
@@ -545,5 +853,23 @@ jn.define('bbcode/parser', (require, exports, module) => {
 	}
 
 	exports.BBCodeParser = BBCodeParser;
+	exports.CELL_SPAN_REGEX = CELL_SPAN_REGEX;
+	exports.CODE_LANGUAGE_REGEX = CODE_LANGUAGE_REGEX;
+	exports.IMAGE_SIZE_REGEX = IMAGE_SIZE_REGEX;
+	exports.UNLINKED_TAGS = UNLINKED_TAGS;
+	exports.URL_REGEX = URL_REGEX;
+	exports.WRAPPING_QUOTES_REGEX = WRAPPING_QUOTES_REGEX;
+	exports.conversionBudget = conversionBudget;
+	exports.encodeTagValue = encodeTagValue;
+	exports.findRawContents = findRawContents;
+	exports.isAllowedDestination = isAllowedDestination;
+	exports.isAllowedUrl = isAllowedUrl;
+	exports.isConversionLossCode = isConversionLossCode;
+	exports.isUrl = isUrl;
+	exports.linkifyHref = linkifyHref;
+	exports.sanitizeUrl = sanitizeUrl;
+	exports.validateImageUrl = validateImageUrl;
+	exports.validateUrl = validateUrl;
+	exports.validateVideoUrl = validateVideoUrl;
 
 });

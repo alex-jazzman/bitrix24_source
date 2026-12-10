@@ -18,8 +18,9 @@ input.tasks-elements-radio[type="radio"]:focus-visible {
 input.tasks-elements-radio[type="radio"]:checked::after {
 	content: '';
 	position: absolute;
-	width: 6px;
-	height: 6px;
+	box-sizing: border-box;
+	width: 18px;
+	height: 18px;
 	background-color: var(--ui-color-bg-content-primary);
 	border: 6px solid var(--ui-color-accent-main-primary);
 	border-radius: var(--ui-border-radius-circle);
@@ -30,10 +31,11 @@ input.tasks-elements-radio[type="radio"]:checked::after {
 input.tasks-elements-radio[type="radio"]::after {
 	content: '';
 	position: absolute;
-	width: 14px;
-	height: 14px;
-	background-color: var(--ui-color-bg-content-primary);
-	border: 2px solid var(--ui-color-base-7);
+	box-sizing: border-box;
+	width: 18px;
+	height: 18px;
+	background-color: var(--ui-color-design-outline-a1-bg);
+	border: var(--ui-design-outline-a1-stroke-weight) solid var(--ui-color-design-outline-a1-stroke);
 	border-radius: var(--ui-border-radius-circle);
 	transition: var(--tasks-element-radio-transition);
 	overflow: hidden;
@@ -45,4 +47,8 @@ input.tasks-elements-radio[type="radio"]:disabled {
 
 input.tasks-elements-radio[type="radio"]:disabled::after {
 	background: var(--ui-color-design-disabled-bg);
+}
+
+input.tasks-elements-radio[type="radio"]:disabled:not(:checked)::after {
+	border: 2px solid var(--ui-color-base-7);
 }

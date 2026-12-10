@@ -5,19 +5,39 @@ import { SectionCode } from './type';
 import type { Group as PopupGroup } from 'biconnector.dashboard-group';
 import { EventEmitter } from 'main.core.events';
 import { Runtime } from 'main.core';
+import { CellRulesMirror } from './cell-rules';
+import { GroupValuesMirror } from './group-values';
+import { collectTableRowIds } from './table-row';
 
 export class Store
 {
 	static initialGroups: Group[];
 	static initialDashboards: Map<number, Dashboard>;
 	static initialTableGroups: TableGroup[];
+	// Kept out of the reactive state: the mirror is plain bookkeeping of the rules, nothing is rendered from it.
+	static cellRules: CellRulesMirror;
+	// Kept out of the reactive state for the same reason: the values of the rows of the groups for the popup.
+	static groupValues: GroupValuesMirror;
+	static initialTableRowIdsByCode: { [tableCode: string]: string[] };
 
 	// eslint-disable-next-line max-lines-per-function
-	static buildStore(defaultValues: PermissionAppState)
+	/**
+	 * @param defaultValues
+	 * @param userGroups The roles as the template passes them: only the mirrors read them, so they stay out of the
+	 *     reactive state.
+	 */
+	static buildStore(defaultValues: PermissionAppState, userGroups: Array<Object> = [])
 	{
 		Store.initialGroups = Runtime.clone(defaultValues.groups);
 		Store.initialDashboards = Runtime.clone(defaultValues.dashboards);
 		Store.initialTableGroups = Runtime.clone(defaultValues.tableGroups);
+		Store.cellRules = new CellRulesMirror();
+		Store.cellRules.loadSaved(userGroups);
+		Store.cellRules.resetToSaved();
+		Store.groupValues = new GroupValuesMirror();
+		Store.groupValues.loadSaved(userGroups);
+		Store.groupValues.resetToSaved();
+		Store.initialTableRowIdsByCode = Runtime.clone(defaultValues.tableRowIdsByCode);
 
 		return createStore({
 			state(): PermissionAppState
@@ -103,18 +123,111 @@ export class Store
 					state.groups = Store.initialGroups;
 					state.dashboards = Store.initialDashboards;
 					state.tableGroups = Runtime.clone(Store.initialTableGroups);
+					// the widget puts back the rows of the load on a reset, the rows built after it go away
+					state.tableRowIdsByCode = Runtime.clone(Store.initialTableRowIdsByCode);
+					state.changedTableValues = {};
+				},
+				setTableRowIds(state: PermissionAppState, tableRowIdsByCode: { [tableCode: string]: string[] }): void
+				{
+					state.tableRowIdsByCode = tableRowIdsByCode;
+				},
+				setGroupTableRowIds(state: PermissionAppState, { groupRightId, rowIds }): void
+				{
+					const prefix = `${groupRightId}:`;
+					const result = {};
+					for (const [tableCode, ids] of Object.entries(state.tableRowIdsByCode))
+					{
+						const kept = ids.filter((id) => !id.startsWith(prefix));
+						if (kept.length > 0)
+						{
+							result[tableCode] = kept;
+						}
+					}
+
+					for (const [tableCode, ids] of Object.entries(collectTableRowIds(rowIds)))
+					{
+						result[tableCode] = [...(result[tableCode] ?? []), ...ids];
+					}
+
+					state.tableRowIdsByCode = result;
 				},
 				setStateAsInitial(state: PermissionAppState): void
 				{
 					Store.initialGroups = state.groups;
 					Store.initialDashboards = state.dashboards;
 					Store.initialTableGroups = Runtime.clone(state.tableGroups);
+					Store.initialTableRowIdsByCode = Runtime.clone(state.tableRowIdsByCode);
+					state.changedTableValues = {};
+				},
+				setInitialTableValues(
+					state: PermissionAppState,
+					initialTableValues: { [tableCode: string]: { [userGroupId: string]: string[] } },
+				): void
+				{
+					state.initialTableValues = initialTableValues;
+				},
+				rememberTableValues(state: PermissionAppState, { tableCode, userGroupId, values }): void
+				{
+					state.changedTableValues = {
+						...state.changedTableValues,
+						[tableCode]: { ...state.changedTableValues[tableCode], [String(userGroupId)]: [...values] },
+					};
+				},
+				/**
+				 * The widget copies the values of a role without onValueChange: the copy is given the values of the tables
+				 * of its source, changed or stored, as its own changes, so a row built later for a table brings them back.
+				 */
+				copyTableValues(state: PermissionAppState, { sourceUserGroupId, userGroupId }): void
+				{
+					const sourceId = String(sourceUserGroupId);
+					const copyId = String(userGroupId);
+					const result = { ...state.changedTableValues };
+					const tableCodes = new Set([
+						...Object.keys(state.initialTableValues ?? {}),
+						...Object.keys(state.changedTableValues),
+					]);
+					for (const tableCode of tableCodes)
+					{
+						const values = state.changedTableValues[tableCode]?.[sourceId]
+							?? state.initialTableValues?.[tableCode]?.[sourceId]
+						;
+						if (values)
+						{
+							result[tableCode] = { ...result[tableCode], [copyId]: [...values] };
+						}
+					}
+
+					state.changedTableValues = result;
 				},
 			},
 			getters: {
 				user(state: PermissionAppState): User
 				{
 					return state.user;
+				},
+				canManageRules(state: PermissionAppState): boolean
+				{
+					return state.canManageRules;
+				},
+				cellRules(): CellRulesMirror
+				{
+					return Store.cellRules;
+				},
+				groupValues(): GroupValuesMirror
+				{
+					return Store.groupValues;
+				},
+				tableRowIdsByCode(state: PermissionAppState): { [tableCode: string]: string[] }
+				{
+					return state.tableRowIdsByCode;
+				},
+				changedTableValues(state: PermissionAppState): { [tableCode: string]: { [userGroupId: string]: string[] } }
+				{
+					return state.changedTableValues;
+				},
+				initialTableValues(state: PermissionAppState): { [tableCode: string]: { [userGroupId: string]: string[] } }
+				{
+					return state.initialTableValues;
 				},
 				newGroupPermissions(state: PermissionAppState): Object
 				{
@@ -169,6 +282,10 @@ export class Store
 				newTableGroupPermissions(state: PermissionAppState): Object
 				{
 					return state.newTableGroupPermissions;
+				},
+				newTableRowPermission(state: PermissionAppState): ?Object
+				{
+					return state.newTableRowPermission;
 				},
 				tableGroups(state: PermissionAppState): TableGroup[]
 				{

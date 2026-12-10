@@ -40,7 +40,6 @@ export class StructureContent extends Content
 			};
 			const structureActionLabelledBy = [
 				'intranet-invitation-widget-structure-name',
-				'intranet-invitation-widget-structure-counter',
 				'intranet-invitation-widget-structure-action',
 			].join(' ');
 

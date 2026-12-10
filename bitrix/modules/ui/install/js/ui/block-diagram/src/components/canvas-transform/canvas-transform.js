@@ -5,6 +5,7 @@ import {
 	onMounted,
 	onUnmounted,
 	ref,
+	watch,
 } from 'ui.vue3';
 import { Event } from 'main.core';
 import {
@@ -14,7 +15,7 @@ import {
 	clearSelection,
 	type UseCanvasTransform,
 } from '../../composables';
-import { clearTextSelection, isInputEventTarget, KEY_TOKEN } from '../../utils';
+import { clearTextSelection, isInputEventTarget, isKeyboardBusyByOverlay, KEY_TOKEN } from '../../utils';
 import { MOUSE_BUTTON } from '../../constants';
 import './canvas-transform.css';
 
@@ -27,6 +28,7 @@ type CanvasTransformSetup = {
 	onMouseMove: Pick<UseCanvasTransform, 'onMouseMove'>,
 	onMouseUp: Pick<UseCanvasTransform, 'onMouseUp'>,
 	onWheel: Pick<UseCanvasTransform, 'onWheel'>,
+	isHandInert: boolean,
 	isSelecting: boolean,
 	selectionRect: { x: number, y: number, width: number, height: number },
 	openContextMenu: (event: MouseEvent) => void,
@@ -39,6 +41,8 @@ const CANVAS_TRANSFORM_CLASS_NAMES = {
 	dragging: '--dragging',
 	grabbing: '--grabbing',
 	grab: '--grab',
+	hand: '--hand',
+	pointerInert: '--pointer-inert',
 };
 
 /**
@@ -79,7 +83,7 @@ export const CanvasTransform = {
 			default: true,
 		},
 	},
-	emits: ['openContextMenu'],
+	emits: ['openContextMenu', 'requestHandModeExit'],
 	// eslint-disable-next-line max-lines-per-function
 	setup(props, { emit }): CanvasTransformSetup
 	{
@@ -89,8 +93,15 @@ export const CanvasTransform = {
 
 		const isSpacePressed = ref(false);
 		const isPanning = ref(false);
+		// A drag started in the hand mode and not yet released. It outlives the mode: turned off in the
+		// middle of a drag, the mode would otherwise hand the release to the node under the pointer, and
+		// the node would take it for a click at the coordinates of the press. The mark of the mode
+		// itself follows the consumer, the inertness of the layer follows this.
+		const isHandPanPending = ref(false);
 
-		const { inputState, highlitedBlockIds, isOpenContextMenu } = useBlockDiagram();
+		const { inputState, highlitedBlockIds, isOpenContextMenu, isHandMode } = useBlockDiagram();
+
+		const isHandInert = computed((): boolean => toValue(isHandMode) === true || toValue(isHandPanPending));
 
 		const {
 			isDragging,
@@ -123,7 +134,11 @@ export const CanvasTransform = {
 			[CANVAS_TRANSFORM_CLASS_NAMES.base]: true,
 			[CANVAS_TRANSFORM_CLASS_NAMES.dragging]: toValue(isDragging),
 			[CANVAS_TRANSFORM_CLASS_NAMES.grabbing]: toValue(isPanning),
-			[CANVAS_TRANSFORM_CLASS_NAMES.grab]: toValue(isSpacePressed) && !toValue(isPanning),
+			[CANVAS_TRANSFORM_CLASS_NAMES.grab]: (
+				(toValue(isSpacePressed) || toValue(isHandInert)) && !toValue(isPanning)
+			),
+			[CANVAS_TRANSFORM_CLASS_NAMES.hand]: toValue(isHandMode) === true,
+			[CANVAS_TRANSFORM_CLASS_NAMES.pointerInert]: toValue(isHandInert),
 		}));
 
 		let unsubscribeSpaceHold = () => {};
@@ -176,6 +191,15 @@ export const CanvasTransform = {
 					return;
 				}
 
+				// The mode belongs to the consumer, so the canvas only asks to leave it. The press that
+				// leaves the mode is spent on it: the selection the mode kept stays standing.
+				if (toValue(isHandMode) === true && !isKeyboardBusyByOverlay() && !isInputEventTarget(event))
+				{
+					emit('requestHandModeExit');
+
+					return;
+				}
+
 				if (toValue(highlitedBlockIds).length === 0)
 				{
 					return;
@@ -185,7 +209,28 @@ export const CanvasTransform = {
 			}, { preventDefault: false });
 		});
 
+		// Entering the mode ends a selection box being drawn; leaving it stops the camera at once, while
+		// the drag stays inert until the button is released.
+		watch(() => toValue(isHandMode) === true, (handMode: boolean) => {
+			if (handMode)
+			{
+				if (toValue(isSelecting))
+				{
+					onSelectionEnd();
+				}
+
+				return;
+			}
+
+			if (toValue(isHandPanPending) && toValue(isPanning))
+			{
+				isPanning.value = false;
+				onPanEnd();
+			}
+		});
+
 		onUnmounted(() => {
+			Event.unbind(window, 'blur', onMouseUp);
 			onUnmountedCanvasTransform();
 			Event.unbind(
 				pressListenerTarget,
@@ -208,24 +253,16 @@ export const CanvasTransform = {
 			const isMiddleClick = event.button === MOUSE_BUTTON.MIDDLE;
 			const isLeftClick = event.button === MOUSE_BUTTON.LEFT;
 			const isSpace = toValue(isSpacePressed);
-			const shouldPan = isMiddleClick || (isLeftClick && (isSpace || !props.selectionEnabled));
-			const shouldSelect = isLeftClick && !isSpace && props.selectionEnabled;
+			const isHandPress = isLeftClick && toValue(isHandMode) === true;
+			const shouldPan = isMiddleClick || (isLeftClick && (isSpace || isHandPress || !props.selectionEnabled));
+			const shouldSelect = isLeftClick && !isSpace && !isHandPress && props.selectionEnabled;
 
 			if (shouldPan)
 			{
-				if (toValue(isSelecting))
-				{
-					onSelectionEnd();
-				}
-
-				isPanning.value = true;
-
-				if (isMiddleClick || (isLeftClick && !props.selectionEnabled))
-				{
-					event.preventDefault();
-				}
-
-				onPanStart(event);
+				startPan(event, {
+					isHandPress,
+					shouldPreventDefault: isMiddleClick || isHandPress || (isLeftClick && !props.selectionEnabled),
+				});
 			}
 			else if (shouldSelect)
 			{
@@ -235,6 +272,34 @@ export const CanvasTransform = {
 			}
 
 			Event.bind(document, 'mouseup', onMouseUp);
+		}
+
+		function startPan(
+			event: MouseEvent,
+			{ isHandPress, shouldPreventDefault }: { isHandPress: boolean, shouldPreventDefault: boolean },
+		): void
+		{
+			if (toValue(isSelecting))
+			{
+				onSelectionEnd();
+			}
+
+			isPanning.value = true;
+
+			if (shouldPreventDefault)
+			{
+				event.preventDefault();
+			}
+
+			if (isHandPress)
+			{
+				isHandPanPending.value = true;
+				// A release the page never sees - the window losing the focus mid-drag - ends the drag as
+				// well, or the view would keep following a pointer with no button held.
+				Event.bind(window, 'blur', onMouseUp);
+			}
+
+			onPanStart(event);
 		}
 
 		function onMouseMove(event: MouseEvent): void
@@ -259,6 +324,8 @@ export const CanvasTransform = {
 		function onMouseUp(): void
 		{
 			Event.unbind(document, 'mouseup', onMouseUp);
+			Event.unbind(window, 'blur', onMouseUp);
+			isHandPanPending.value = false;
 
 			if (toValue(isSelecting))
 			{
@@ -274,6 +341,11 @@ export const CanvasTransform = {
 
 		function openContextMenu(event: MouseEvent): void
 		{
+			if (toValue(isHandInert))
+			{
+				return;
+			}
+
 			if (
 				event.target === toValue(canvasRef)
 				|| event.target?.parentElement === toValue(transformLayoutRef)
@@ -293,6 +365,7 @@ export const CanvasTransform = {
 			onMouseUp,
 			onWheel,
 			openContextMenu,
+			isHandInert,
 			isSelecting,
 			selectionRect,
 		};
@@ -310,6 +383,7 @@ export const CanvasTransform = {
 			<canvas
 				ref="canvasLayout"
 				class="ui-block-diagram-canvas-transform__canvas"
+				aria-hidden="true"
 			/>
 			<div
 				ref="transformLayout"

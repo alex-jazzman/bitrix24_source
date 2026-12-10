@@ -10,9 +10,11 @@ use Bitrix\Disk\Internal\Service\UnifiedLink\BaseObjectResolver;
 use Bitrix\Disk\Internal\Service\UnifiedLink\ExternalLinkContext;
 use Bitrix\Disk\Internal\Service\UnifiedLink\Render\ModeSelection;
 use Bitrix\Disk\Internal\Service\UnifiedLink\Render\UnifiedLinkRenderer;
+use Bitrix\Disk\Internal\Service\UnifiedLink\ShortLinkOpening;
 use Bitrix\Disk\TypeFile;
 use Bitrix\Main\ArgumentTypeException;
 use Bitrix\Disk\Infrastructure\Controller\UnifiedLink\ActionFilter\{FileTypeControl, RedirectToCorrectPrefix};
+use Bitrix\Disk\Infrastructure\Controller\UnifiedLink\ActionFilter\RestrictedFormatToViewRedirect;
 use Bitrix\Disk\Infrastructure\Controller\UnifiedLink\ActionFilter\UnifiedLinkAccessLevelRouter;
 use Bitrix\Disk\Infrastructure\Controller\UnifiedLink\Attributes\{RedirectToView, UrlGenerator};
 use Bitrix\Disk\Infrastructure\Controller\UnifiedLink\Attributes\FileTypes;
@@ -21,7 +23,6 @@ use Bitrix\Disk\Internal\Access\UnifiedLink\UnifiedLinkAccessLevel;
 use Bitrix\Disk\Public\Service\UnifiedLink;
 use Bitrix\Disk\UrlManager;
 use Bitrix\Disk\AttachedObject;
-use Bitrix\Disk\Configuration;
 use Bitrix\Disk\Version;
 use Bitrix\Disk\Internal\Service\HtmlViewer\PublicDomainAccessContext;
 use Bitrix\Disk\Internal\Service\HtmlViewer\PublicDomainAccessTokenService;
@@ -50,6 +51,7 @@ class UnifiedLinkController extends Controller
 	private UnifiedLinkAccessLevelRouter $accessControlFilter;
 	private FileTypeControl $fileTypeFilter;
 	private RedirectToCorrectPrefix $redirectToCorrectPrefix;
+	private RestrictedFormatToViewRedirect $restrictedFormatFilter;
 	private readonly PublicDomainAccessTokenService $publicDomainAccessTokenService;
 	private readonly PublicDomainUrlResolver $publicDomainUrlResolver;
 	private ?string $publicDomainFallbackUrl = null;
@@ -65,6 +67,7 @@ class UnifiedLinkController extends Controller
 		$this->fileTypeFilter = new FileTypeControl($this);
 		$this->accessControlFilter = new UnifiedLinkAccessLevelRouter($this);
 		$this->redirectToCorrectPrefix = new RedirectToCorrectPrefix($this);
+		$this->restrictedFormatFilter = new RestrictedFormatToViewRedirect($this);
 		$this->publicDomainAccessTokenService = $publicDomainAccessTokenService ?? new PublicDomainAccessTokenService();
 		$this->publicDomainUrlResolver =
 			$publicDomainUrlResolver
@@ -80,6 +83,7 @@ class UnifiedLinkController extends Controller
 			new HttpMethod([HttpMethod::METHOD_GET]),
 			$this->redirectToCorrectPrefix,
 			$this->fileTypeFilter,
+			$this->restrictedFormatFilter,
 			$this->accessControlFilter,
 		];
 		if (!$this->isPublicDomainRequest())
@@ -90,12 +94,15 @@ class UnifiedLinkController extends Controller
 		return $filters;
 	}
 
+	// the access filter comes last on purpose: a denial or a redirect by rights must win over the
+	// redirect by format, and the last post filter to set the result is the one that answers
 	protected function getDefaultPostFilters(): array
 	{
 		return [
 			$this->requiredParameterFilter,
 			$this->redirectToCorrectPrefix,
 			$this->fileTypeFilter,
+			$this->restrictedFormatFilter,
 			$this->accessControlFilter,
 		];
 	}
@@ -304,7 +311,36 @@ class UnifiedLinkController extends Controller
 	)]
 	public function editAction(?UnifiedLinkRenderer $service): HttpResponse
 	{
-		return $this->createResponse($service, UnifiedLinkAccessLevel::Edit);
+		return $this->createResponse(
+			$service,
+			UnifiedLinkAccessLevel::Edit,
+			$this->getRequest()->getQuery('htmlEditorState') === 'session_busy',
+		);
+	}
+
+	/**
+	 * Draws a checked short opening the way view and edit draw an object, on the short address itself: the
+	 * filters of the object address (prefix, restricted format, access level) are not run, the verdict of
+	 * the renderer is, and no answer leads away from the canonical address of the opening. An immediate
+	 * render draws the editor at once instead of the stub of the deferred load.
+	 */
+	public function renderShortLinkOpening(
+		ShortLinkOpening $opening,
+		UnifiedLinkAccessLevel $accessLevel,
+		bool $immediate = false,
+	): HttpResponse
+	{
+		$renderer = new UnifiedLinkRenderer(
+			baseObject: $opening->getFile(),
+			version: $opening->getVersion(),
+			currentUser: $this->getCurrentUser(),
+			deferred: !$immediate && $this->request->get('immediate_load') !== 'Y',
+			externalLink: $opening->getExternalLink(),
+			modeSelection: ModeSelection::KeepRequested,
+			shortLinkOpening: $opening,
+		);
+
+		return $this->createResponse($renderer, $accessLevel);
 	}
 
 	/**
@@ -313,7 +349,11 @@ class UnifiedLinkController extends Controller
 	 * @return HttpResponse
 	 * @throws ArgumentTypeException
 	 */
-	private function createResponse(?UnifiedLinkRenderer $service, UnifiedLinkAccessLevel $accessLevel): HttpResponse
+	private function createResponse(
+		?UnifiedLinkRenderer $service,
+		UnifiedLinkAccessLevel $accessLevel,
+		bool $htmlSessionBusy = false,
+	): HttpResponse
 	{
 		if ($this->publicDomainFallbackUrl !== null)
 		{
@@ -339,17 +379,29 @@ class UnifiedLinkController extends Controller
 			;
 		}
 
-		$publicDomainRedirect = $this->createCanonicalToPublicRedirect($service);
+		$opening = $service->getShortLinkOpening();
+		$publicDomainRedirect = $accessLevel === UnifiedLinkAccessLevel::Read && $opening === null
+			? $this->createCanonicalToPublicRedirect($service)
+			: null
+		;
 		if ($publicDomainRedirect !== null)
 		{
 			return $publicDomainRedirect;
 		}
 
-		$result = $service->render($accessLevel);
+		$result = $service->render($accessLevel, $htmlSessionBusy);
 		$redirectUrl = $result->getRedirectUrl();
 
 		if(is_string($redirectUrl))
 		{
+			if ($opening !== null && !self::leadsToOpening($redirectUrl, $opening))
+			{
+				return (new HttpResponse())
+					->setStatus(404)
+					->setContent(UnifiedLinkRenderer::renderAccessDeniedPage())
+				;
+			}
+
 			return $this->redirectTo($redirectUrl);
 		}
 
@@ -370,6 +422,13 @@ class UnifiedLinkController extends Controller
 		}
 
 		return $response;
+	}
+
+	private static function leadsToOpening(string $url, ShortLinkOpening $opening): bool
+	{
+		return parse_url($url, PHP_URL_HOST) === null
+			&& parse_url($url, PHP_URL_PATH) === $opening->getCanonicalUrl()
+		;
 	}
 
 	private function createPublicDomainRenderer(
@@ -554,9 +613,7 @@ class UnifiedLinkController extends Controller
 		$revision = $version ?? $attachedObject?->getVersion();
 		if ($revision !== null)
 		{
-			return Configuration::isEnabledHtmlViewer()
-				&& HtmlViewerPolicy::isViewableExtension($revision->getExtension())
-			;
+			return HtmlViewerPolicy::isViewableExtension($revision->getExtension());
 		}
 
 		return HtmlViewerPolicy::isViewable($baseObject);

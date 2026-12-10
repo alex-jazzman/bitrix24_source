@@ -1,13 +1,27 @@
-import {Browser, Dom, Event, Loc, Tag, Text, Type} from 'main.core';
+import {Dom, Event, Loc, Tag, Text, Type} from 'main.core';
 import {EventEmitter} from 'main.core.events';
-
-import {Entity} from '../entity/entity';
-
-import {TagSearcher} from './tag.searcher';
 
 import '../css/input.css';
 
+import type {Entity} from '../entity/entity';
 import type {EpicType} from '../item/task/epic';
+
+const TAG_PATTERN = '#([^\\s,\\[\\]<>]+)';
+const EPIC_PATTERN = '@[^#@](?:[^#@]*[^\\s#@])?';
+
+function getNamesFromText(inputText: string, pattern: string): string[]
+{
+	const regex = new RegExp(pattern, 'g');
+	const matches = [];
+	let match;
+
+	while (match = regex.exec(inputText))
+	{
+		matches.push(match[0].substring(1));
+	}
+
+	return matches;
+}
 
 export class Input extends EventEmitter
 {
@@ -21,6 +35,7 @@ export class Input extends EventEmitter
 		this.bindNode = null;
 
 		this.node = null;
+		this.focusOrigin = null;
 
 		this.value = '';
 		this.epic = null;
@@ -62,14 +77,26 @@ export class Input extends EventEmitter
 	render(): HTMLElement
 	{
 		this.nodeId = Text.getRandom();
+		const inputId = `${this.nodeId}-input`;
+		const helpId = `${this.nodeId}-help`;
+		const focusOrigin = this.focusOrigin;
 
 		this.node = Tag.render`
-			<div id="${Text.encode(this.nodeId)}" class="tasks-scrum__input --add-block">
-				<textarea
+			<div id="${Text.encode(this.nodeId)}" class="tasks-scrum__input --add-block" role="listitem" data-testid="tasks-scrum-add-item-input">
+				<input
+					id="${Text.encode(inputId)}"
+					type="text"
 					placeholder="${Loc.getMessage('TASKS_SCRUM_TASK_ADD_INPUT_TASK_PLACEHOLDER')}"
 					class="tasks-scrum__input--textarea"
-				>${Text.encode(this.value)}</textarea>
-				<div class="tasks-scrum__input--textarea-help">
+					value="${Text.encode(this.value)}"
+					aria-label="${Text.encode(Loc.getMessage('TASKS_SCRUM_TASK_ADD_INPUT_TASK_PLACEHOLDER'))}"
+					aria-describedby="${Text.encode(helpId)}"
+					role="combobox"
+					aria-autocomplete="list"
+					aria-expanded="false"
+					data-focus-origin="${Text.encode(focusOrigin)}"
+				>
+				<div id="${Text.encode(helpId)}" class="tasks-scrum__input--textarea-help">
 					${Loc.getMessage('TASKS_SCRUM_TASK_ADD_INPUT_TASK_PLACEHOLDER_HELPER')}
 				</div>
 			</div>
@@ -91,37 +118,79 @@ export class Input extends EventEmitter
 
 	onKeydown(event: KeyboardEvent)
 	{
-		if (event.key === 'Escape' || event.key === 'Enter')
+		const input = this.getInputNode();
+		const autocompleteIsOpen = input.getAttribute('aria-expanded') === 'true';
+		const autocompleteHasActiveOption = (
+			autocompleteIsOpen
+			&& input.hasAttribute('aria-activedescendant')
+		);
+
+		if (
+			autocompleteIsOpen
+			&& (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+		)
 		{
-			if (!this.isTagsSearchMode() && !this.isEpicSearchMode())
-			{
-				this.submit();
+			event.preventDefault();
 
-				event.stopImmediatePropagation();
-			}
+			return;
+		}
 
-			if (
-				event.key === 'Enter'
-				&& !((Browser.isMac() && event.metaKey) || event.ctrlKey)
-			)
-			{
-				this.emit('onEnter', { event });
-			}
-			if (
-				event.key === 'Enter'
-				&& ((Browser.isMac() && event.metaKey) || event.ctrlKey)
-			)
-			{
-				this.emit('onMetaEnter', { event });
-			}
+		if (event.key === 'Escape')
+		{
+			return;
+		}
+
+		const enterPressed = event.key === 'Enter';
+		const spacePressed = event.key === ' ' || event.key === 'Spacebar';
+		if (!enterPressed && !spacePressed)
+		{
+			return;
+		}
+
+		if (spacePressed && !autocompleteHasActiveOption)
+		{
+			return;
+		}
+
+		if (enterPressed && !autocompleteIsOpen)
+		{
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			this.submit();
+
+			return;
+		}
+
+		if (enterPressed && (event.ctrlKey || event.metaKey))
+		{
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			this.emit('onMetaEnter', { event });
+
+			return;
+		}
+
+		if (autocompleteHasActiveOption)
+		{
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			this.emit('onAutocompleteSelect', { event });
+
+			return;
+		}
+
+		if (enterPressed)
+		{
+			this.emit('onEnter', { event });
 		}
 	}
 
 	onBlur()
 	{
 		const input = this.getInputNode();
+		input.removeAttribute('data-focus-origin');
 
-		if (input.value === '')
+		if (!input.disabled && input.value === '')
 		{
 			this.removeYourself();
 		}
@@ -130,15 +199,12 @@ export class Input extends EventEmitter
 	onTagSearch(event)
 	{
 		const currentPieceOfName = event.target.value.split(' ').pop();
-		const enteredHashTags = TagSearcher.getHashTagNamesFromText(currentPieceOfName);
+		const enteredHashTags = getNamesFromText(currentPieceOfName, TAG_PATTERN);
 
 		const query = enteredHashTags.length ? enteredHashTags.pop() : '';
 
 		if (query || event.data === '#')
 		{
-			this.setEpicSearchMode(false);
-			this.setTagsSearchMode(true);
-
 			this.emit('tagsSearchOpen', query);
 		}
 		else
@@ -149,6 +215,11 @@ export class Input extends EventEmitter
 
 	submit()
 	{
+		if (!this.isExists() || this.getInputNode().disabled)
+		{
+			return;
+		}
+
 		this.disable();
 
 		if (this.isEmpty())
@@ -164,9 +235,33 @@ export class Input extends EventEmitter
 	onEpicSearch(event)
 	{
 		const inputNode = event.target;
-		const enteredHashEpics = TagSearcher.getHashEpicNamesFromText(inputNode.value);
+		const enteredHashEpics = getNamesFromText(inputNode.value, EPIC_PATTERN);
 
 		const query = enteredHashEpics.length ? enteredHashEpics.pop() : '';
+		const selectedEpicIsDetached = (
+			this.epic !== null
+			&& !inputNode.value.trim().endsWith(`@${this.epic.name.trim()}`)
+		);
+		const epicQueryIsAtEnd = (
+			query !== ''
+			&& inputNode.value.trim().endsWith(`@${query}`)
+		);
+		if (selectedEpicIsDetached)
+		{
+			this.setEpic(null);
+			this.selectedEpicLength = 0;
+
+			if (epicQueryIsAtEnd)
+			{
+				this.emit('epicSearchOpen', query);
+			}
+			else
+			{
+				this.emit('epicSearchClose');
+			}
+
+			return;
+		}
 
 		if (
 			this.selectedEpicLength > 0
@@ -180,9 +275,6 @@ export class Input extends EventEmitter
 
 		if (query || event.data === '@')
 		{
-			this.setTagsSearchMode(false);
-			this.setEpicSearchMode(true);
-
 			this.emit('epicSearchOpen', query);
 		}
 		else
@@ -217,6 +309,16 @@ export class Input extends EventEmitter
 		this.emit('unDisable');
 	}
 
+	restoreAfterCreationError(value: string, epic: ?EpicType)
+	{
+		this.getInputNode().value = value;
+		this.setEpic(epic);
+		this.taskCreated = false;
+
+		this.unDisable();
+		this.focus();
+	}
+
 	isExists(): boolean
 	{
 		return !Type.isNull(this.node);
@@ -244,6 +346,11 @@ export class Input extends EventEmitter
 		this.epic = epic;
 	}
 
+	setFocusOrigin(focusOrigin: ?string)
+	{
+		this.focusOrigin = focusOrigin;
+	}
+
 	getNode(): HTMLElement
 	{
 		return this.node;
@@ -254,9 +361,9 @@ export class Input extends EventEmitter
 		return this.nodeId;
 	}
 
-	getInputNode(): HTMLTextAreaElement
+	getInputNode(): HTMLInputElement
 	{
-		return this.node.querySelector('textarea');
+		return this.node.querySelector('input');
 	}
 
 	getEpic(): ?EpicType
@@ -273,24 +380,52 @@ export class Input extends EventEmitter
 		this.emit('remove');
 	}
 
-	setTagsSearchMode(value: boolean)
+	openAutocomplete(listboxId: string)
 	{
-		Dom.attr(this.getInputNode(), 'data-tag-disabled', value);
+		this.getInputNode().setAttribute('aria-expanded', 'true');
+		this.setAutocompleteListbox(listboxId);
 	}
 
-	isTagsSearchMode(): boolean
+	setAutocompleteListbox(listboxId: string)
 	{
-		return Dom.attr(this.getInputNode(), 'data-tag-disabled');
+		const input = this.getInputNode();
+
+		if (
+			input.getAttribute('aria-expanded') !== 'true'
+			|| input.getAttribute('aria-controls') === listboxId
+		)
+		{
+			return;
+		}
+
+		input.setAttribute('aria-controls', listboxId);
+		input.removeAttribute('aria-activedescendant');
 	}
 
-	setEpicSearchMode(value: boolean)
+	setAutocompleteActiveOption(optionId: ?string)
 	{
-		Dom.attr(this.getInputNode(), 'data-epic-disabled', value);
+		const input = this.getInputNode();
+
+		if (
+			input.getAttribute('aria-expanded') !== 'true'
+			|| !input.hasAttribute('aria-controls')
+			|| !optionId
+		)
+		{
+			input.removeAttribute('aria-activedescendant');
+			return;
+		}
+
+		input.setAttribute('aria-activedescendant', optionId);
 	}
 
-	isEpicSearchMode(): boolean
+	closeAutocomplete()
 	{
-		return Dom.attr(this.getInputNode(), 'data-epic-disabled');
+		const input = this.getInputNode();
+
+		input.setAttribute('aria-expanded', 'false');
+		input.removeAttribute('aria-controls');
+		input.removeAttribute('aria-activedescendant');
 	}
 
 	setSelectedEpicLength(length: number)

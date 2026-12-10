@@ -954,11 +954,25 @@ export class ClusteringManagerMapLibre
 
 		const { markers, markerOriginalLatLngs } = this.#host;
 		const maxRadius = this.#options.maxClusterRadius ?? 80;
-		const entries = [...markers.entries()];
-		const assigned = new Set();
+		const isClusterable = this.#getMarkerPredicate('isClusterable');
+		const isClusterSeed = this.#getMarkerPredicate('isClusterSeed');
 		const clusters = [];
+		const entries = [];
 
-		entries.forEach(([id, marker]) => {
+		markers.forEach((marker, id) => {
+			if (isClusterable(id))
+			{
+				entries.push([id, marker]);
+
+				return;
+			}
+
+			clusters.push(this.#buildSingleCluster(id, marker));
+		});
+
+		const assigned = new Set();
+
+		entries.filter(([id]) => isClusterSeed(id)).forEach(([id, marker]) => {
 			if (assigned.has(id))
 			{
 				return;
@@ -1005,7 +1019,41 @@ export class ClusteringManagerMapLibre
 			});
 		});
 
+		entries.forEach(([id, marker]) => {
+			if (!assigned.has(id))
+			{
+				clusters.push(this.#buildSingleCluster(id, marker));
+			}
+		});
+
 		return clusters;
+	}
+
+	#getMarkerPredicate(name)
+	{
+		const predicate = this.#options[name];
+
+		if (typeof predicate !== 'function')
+		{
+			return () => true;
+		}
+
+		const { markerConfigs } = this.#host;
+
+		return (id) => predicate(id, markerConfigs.get(id) ?? null) === true;
+	}
+
+	#buildSingleCluster(id, marker)
+	{
+		const latLng = this.#host.markerOriginalLatLngs.get(id) || this.#lngLatToArray(marker.getLngLat());
+
+		return {
+			id: `cluster-${id}`,
+			ids: [id],
+			key: this.#getClusterKey([id]),
+			members: [{ id, marker }],
+			center: latLng,
+		};
 	}
 
 	#lngLatToArray(lngLat)

@@ -174,8 +174,16 @@
 	background-image: url('./images/task.svg');
 }
 
+.bx-im-menu_item__icon.--task-colored {
+	background-image: url('./images/task-colored.svg');
+}
+
 .bx-im-menu_item__icon.--meeting {
 	background-image: url('./images/meeting.svg');
+}
+
+.bx-im-menu_item__icon.--meeting-colored {
+	background-image: url('./images/meeting-colored.svg');
 }
 
 .bx-im-menu_item__icon.--summary {
@@ -220,4 +228,8 @@
 
 .bx-im-menu_item__icon.--folder {
 	background-image: url('./images/folder.svg');
+}
+
+.bx-im-menu_item__icon.--check-in {
+	background-image: url('./images/check-in.svg');
 }

@@ -4,6 +4,7 @@ import { BuilderModel } from 'ui.vue3.vuex';
 import { Core } from 'im.v2.application.core';
 
 import { sidebarLinksFieldsConfig } from './format/field-config';
+import { clearPanelChat, isStaleAfterHistoryCleanup, revertHistoryBorder } from '../../../utils/history-border';
 import { formatFieldsWithConfig } from '../../../utils/validate';
 
 import type { JsonObject } from 'main.core';
@@ -39,6 +40,7 @@ export class LinksModel extends BuilderModel
 			collectionSearch: {},
 			counters: {},
 			historyLimitExceededCollection: {},
+			historyBorderCollection: {},
 		};
 	}
 
@@ -164,7 +166,13 @@ export class LinksModel extends BuilderModel
 			/** @function sidebar/links/set */
 			set: (store, payload: LinksPayload) => {
 				const { chatId, links, hasNextPage, isHistoryLimitExceeded = false } = payload;
-				if (!Type.isNumber(chatId))
+				if (!Type.isArray(links) || !Type.isNumber(chatId))
+				{
+					return;
+				}
+
+				const preparedLinks = this.prepareLinks(links);
+				if (isStaleAfterHistoryCleanup(store.state, chatId, preparedLinks))
 				{
 					return;
 				}
@@ -172,9 +180,8 @@ export class LinksModel extends BuilderModel
 				store.commit('setHasNextPage', { chatId, hasNextPage });
 				store.commit('setHistoryLimitExceeded', { chatId, isHistoryLimitExceeded });
 
-				links.forEach((link) => {
-					const preparedLink = { ...this.getElementState(), ...this.formatFields(link) };
-					store.commit('add', { chatId, link: preparedLink });
+				preparedLinks.forEach((link) => {
+					store.commit('add', { chatId, link });
 				});
 			},
 			/** @function sidebar/links/setSearch */
@@ -185,12 +192,17 @@ export class LinksModel extends BuilderModel
 					return;
 				}
 
+				const preparedLinks = this.prepareLinks(links);
+				if (isStaleAfterHistoryCleanup(store.state, chatId, preparedLinks))
+				{
+					return;
+				}
+
 				store.commit('setHasNextPageSearch', { chatId, hasNextPage });
 				store.commit('setHistoryLimitExceeded', { chatId, isHistoryLimitExceeded });
 
-				links.forEach((link) => {
-					const preparedLink = { ...this.getElementState(), ...this.formatFields(link) };
-					store.commit('addSearch', { chatId, link: preparedLink });
+				preparedLinks.forEach((link) => {
+					store.commit('addSearch', { chatId, link });
 				});
 			},
 			/** @function sidebar/links/clearSearch */
@@ -211,6 +223,16 @@ export class LinksModel extends BuilderModel
 				}
 
 				store.commit('delete', { chatId, id });
+			},
+			/** @function sidebar/links/revertHistoryBorder */
+			revertHistoryBorder: (store, payload: {chatId: number, expectedLastId: number, lastId: ?number}) => {
+				store.commit('revertHistoryBorder', payload);
+			},
+			/** @function sidebar/links/clear */
+			clear: (store, payload: {chatId: number, lastId?: number}) => {
+				const { chatId, lastId } = payload;
+
+				store.commit('clear', { chatId, lastId });
 			},
 		};
 	}
@@ -288,7 +310,23 @@ export class LinksModel extends BuilderModel
 				state.collection[chatId].items.delete(id);
 				state.counters[chatId]--;
 			},
+			revertHistoryBorder: (state, payload: {chatId: number, expectedLastId: number, lastId: ?number}) => {
+				const { chatId, expectedLastId, lastId } = payload;
+
+				revertHistoryBorder(state, chatId, expectedLastId, lastId);
+			},
+			clear: (state, payload: {chatId: number, lastId?: number}) => {
+				clearPanelChat(state, payload);
+				state.counters[payload.chatId] = state.collection[payload.chatId]?.items.size ?? 0;
+			},
 		};
+	}
+
+	prepareLinks(links: JsonObject[]): ImModelSidebarLinkItem[]
+	{
+		return links.map((link) => {
+			return { ...this.getElementState(), ...this.formatFields(link) };
+		});
 	}
 
 	formatFields(fields: JsonObject): JsonObject

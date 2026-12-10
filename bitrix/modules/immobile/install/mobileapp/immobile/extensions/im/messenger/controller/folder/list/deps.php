@@ -3,11 +3,14 @@
 return [
 	'extensions' => [
 		'device/connection',
+		'type',
 		'tokens',
 		'haptics',
+		'alert',
 		'ui-system/blocks/icon',
 		'ui-system/popups/popup-menu',
 		'ui-system/form/buttons/button',
+		'ui-system/typography/text',
 		'im:lib/theme',
 		'im:messenger/loc',
 		'im:messenger/const',
@@ -23,6 +26,7 @@ return [
 		'im:messenger/provider/services/analytics',
 	],
 	'bundle' => [
+		'./src/draft',
 		'./src/card',
 		'./src/view',
 	],

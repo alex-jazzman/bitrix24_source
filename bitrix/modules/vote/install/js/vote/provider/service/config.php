@@ -10,6 +10,8 @@ return [
 		'main.core',
 		'ui.notification',
 		'vote.application',
+		'vote.lib.deadline',
+		'vote.store.vote',
 	],
 	'skip_core' => false,
 ];

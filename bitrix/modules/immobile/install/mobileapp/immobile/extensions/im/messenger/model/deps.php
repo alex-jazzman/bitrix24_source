@@ -16,6 +16,8 @@ return [
 		'im:messenger/model/anchor',
 		'im:messenger/model/sticker-pack',
 		'im:messenger/model/folder',
+		'im:messenger/model/scheduled-message',
+		'im:messenger/model/folder-pin',
 		'im:messenger/model/recent',
 	],
 ];

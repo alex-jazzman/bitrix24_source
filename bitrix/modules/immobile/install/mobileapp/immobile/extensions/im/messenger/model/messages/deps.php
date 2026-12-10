@@ -21,6 +21,7 @@ return [
 		'./src/default-element',
 		'./src/pin/model',
 		'./src/pin/validator',
+		'./src/personal-pin/model',
 		'./src/reactions/model',
 		'./src/reactions/default-element',
 		'./src/vote/model',

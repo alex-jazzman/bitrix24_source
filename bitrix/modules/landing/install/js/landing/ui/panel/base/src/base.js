@@ -2,8 +2,11 @@ import {Type, Text, Tag, Dom, Event} from 'main.core';
 import {EventEmitter} from 'main.core.events';
 import {Loc} from 'landing.loc';
 import {A11y} from 'landing.ui.a11y';
+import { EscapeCoordinator } from './escape-coordinator';
 import './css/style.css';
 import 'landing.utils';
+
+export { EscapeCoordinator };
 
 // Longest panel leave animation (400ms) plus slack. Only matters when `animationend` is late.
 const HIDE_ANIMATION_TIMEOUT = 600;
@@ -427,6 +430,34 @@ export class BasePanel extends EventEmitter
 		return !Dom.hasClass(this.layout, this.classHide);
 	}
 
+	/**
+	 * The contract of a layer of EscapeCoordinator. A layer with a higher priority is above the others whatever
+	 * the order of showing.
+	 */
+	getEscapeLayerPriority(): number
+	{
+		return 0;
+	}
+
+	/**
+	 * @param {number} elapsedMs time since the layer got into the stack of EscapeCoordinator
+	 * @return {'active'|'entering'|'inactive'} an inactive layer lets Escape go to the layers below
+	 */
+	getEscapeLayerState(elapsedMs: number): 'active' | 'entering' | 'inactive'
+	{
+		if (this.closeByEsc === false || !this.isShown())
+		{
+			return 'inactive';
+		}
+
+		return 'active';
+	}
+
+	closeByEscapeKey(): void
+	{
+		void this.hide();
+	}
+
 	setContent(content: string)
 	{
 		this.clear();
@@ -481,6 +512,8 @@ export class BasePanel extends EventEmitter
 		// A layout taken out of the document drops focus to <body> the same way a hidden one does.
 		this.restoreFocusAfterHide(Promise.resolve(), this.isShown());
 		this._focusOpener = null;
+
+		EscapeCoordinator.peekInstance()?.unregister(this);
 
 		Dom.remove(this.layout);
 	}

@@ -183,6 +183,8 @@ this.BX = this.BX || {};
 		const title = main_core.Tag.render`
 			<span class="ui-nav-panel__item-title">${this.getTitle()}</span>
 		`;
+		// the shown text feeds the CSS width reserve for the bold selected state
+		title.dataset.title = title.textContent;
 		if (_assertClassBrand$1(_NavigationItem_brand, this, _isLink).call(this)) {
 			return main_core.Tag.render`
 				<a ${id} class="ui-nav-panel__item">${title}</a>

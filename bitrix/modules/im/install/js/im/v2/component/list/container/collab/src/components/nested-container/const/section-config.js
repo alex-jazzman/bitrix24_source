@@ -29,7 +29,7 @@ const getCopilotTitle = () => Loc.getMessage('IM_LIST_CONTAINER_COLLAB_SECTION_C
 	'#COPILOT_NAME#': (new CopilotManager()).getName(),
 });
 
-export const CollabSectionConfig: Record<RecentTypeItem, CollabSectionItem> = {
+export const CollabSectionConfig: { [key: RecentTypeItem]: CollabSectionItem } = {
 	[RecentType.collabDefault]: {
 		type: RecentType.collabDefault,
 		component: CollabNestedDefaultList,

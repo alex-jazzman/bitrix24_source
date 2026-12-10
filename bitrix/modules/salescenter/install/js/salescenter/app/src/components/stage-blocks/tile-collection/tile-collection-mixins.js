@@ -1,3 +1,6 @@
+import { Loc } 					from 'main.core';
+import { MessageBox } 			from 'ui.dialogs.messagebox';
+
 import
 {
 	AppSlider,
@@ -15,6 +18,11 @@ import
 } 								from 'salescenter.component.stage-block.tile';
 import * as Hint 				from 'salescenter.component.stage-block.hint';
 import * as Tile 				from 'salescenter.tile';
+import {
+	getSberB2bPromo,
+	isSberB2bConnectLink,
+	type SberB2bPromo,
+} 								from './sber-b2b-promo';
 
 
 let TileCollectionMixins = {
@@ -117,12 +125,81 @@ let TileCollectionMixins = {
 
 			openSlider(inx)
 			{
-				let slider = new AppSlider();
 				let tile = this.getTileByIndex(inx);
 
+				if (this.isSberB2bConnectTile(tile))
+				{
+					this.openSberB2bConnection(this.getSberB2bPromoData());
+
+					return;
+				}
+
+				let slider = new AppSlider();
 				slider.openAppLocal(tile, this.getOptionSlider);
 				slider.subscribe(EventTypes.AppSliderSliderClose,
 					(e) => this.$emit('on-tile-slider-close', {data: e.data})
+				);
+			},
+
+			getSberB2bPromoData(): SberB2bPromo | null
+			{
+				return getSberB2bPromo(this.$root?.$app?.options);
+			},
+
+			// Overridden by collections that render the promo banner on the "more" tile.
+			canShowSberB2bPromo(): boolean
+			{
+				return false;
+			},
+
+			hasPaySystemTiles(): boolean
+			{
+				return this.getCollectionTile().some((tile) => tile.getType() === Tile.PaySystem.type());
+			},
+
+			isSberB2bPromoVisible(): boolean
+			{
+				return this.canShowSberB2bPromo()
+					&& this.hasPaySystemTiles()
+					&& this.getSberB2bPromoData() !== null
+				;
+			},
+
+			isSberB2bConnectTile(tile: ?Tile.Base): boolean
+			{
+				if (!tile)
+				{
+					return false;
+				}
+
+				const promo = this.getSberB2bPromoData();
+				if (promo === null)
+				{
+					return false;
+				}
+
+				if (tile.getType() === Tile.More.type())
+				{
+					return this.isSberB2bPromoVisible();
+				}
+
+				return tile.getType() === Tile.PaySystem.type() && isSberB2bConnectLink(tile.link, promo);
+			},
+
+			openSberB2bConnection(promo: SberB2bPromo): void
+			{
+				if (!promo.canConnect)
+				{
+					MessageBox.alert(Loc.getMessage('SALESCENTER_APP_SBERB2B_NO_ACCESS'));
+
+					return;
+				}
+
+				const slider = new AppSlider();
+				slider.openAppLocalLink(promo.connectLink, this.getOptionSlider);
+				slider.subscribe(
+					EventTypes.AppSliderSliderClose,
+					(e) => this.$emit('on-tile-slider-close', { data: e.data }),
 				);
 			},
 

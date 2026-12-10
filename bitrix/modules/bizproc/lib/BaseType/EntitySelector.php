@@ -26,6 +26,8 @@ class EntitySelector extends Base
 
 	public static function extractValueMultiple(FieldType $fieldType, array $field, array $request): array
 	{
+		static::cleanErrors();
+
 		$name = $field['Field'];
 		$value = $request[$name] ?? [];
 
@@ -65,6 +67,8 @@ class EntitySelector extends Base
 
 	public static function extractValueSingle(FieldType $fieldType, array $field, array $request)
 	{
+		static::cleanErrors();
+
 		$name = $field['Field'];
 		$value = $request[$name] ?? [];
 
@@ -95,7 +99,7 @@ class EntitySelector extends Base
 		\Bitrix\Main\UI\Extension::load('bizproc.bp-entity-selector');
 
 		$name = static::generateControlName($field);
-		$controlId = static::generateControlId($field);
+		$controlId = static::generateControlId($field) . '_' . Main\Security\Random::getString(8);
 
 		$config = static::getEntitySelectorConfig($fieldType, $value);
 

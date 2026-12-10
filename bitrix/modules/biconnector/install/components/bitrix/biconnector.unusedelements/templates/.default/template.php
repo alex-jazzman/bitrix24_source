@@ -18,6 +18,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 Extension::load([
 	'biconnector.error-message',
+	'biconnector.focus-keeper',
 	'biconnector.grid',
 	'ui.dialogs.messagebox',
 	'ui.hint',

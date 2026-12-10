@@ -30,7 +30,6 @@ class recyclebin extends CModule
 		$this->MODULE_VERSION_DATE = $arModuleVersion['VERSION_DATE'];
 
 		$this->MODULE_NAME = Loc::getMessage('RECYCLEBIN_MODULE_NAME');
-		$this->MODULE_DESCRIPTION = Loc::getMessage('RECYCLEBIN_MODULE_DESC');
 	}
 
 	/**
@@ -49,28 +48,43 @@ class recyclebin extends CModule
 	 */
 	function InstallDB()
 	{
-		global $DB, $APPLICATION;
+		global $APPLICATION;
 
-		$connection = \Bitrix\Main\Application::getConnection();
+		$migrationResult = $this->installMigrations();
 
-		if (!$DB->TableExists('b_recyclebin'))
+		if (!$migrationResult->isSuccess())
 		{
-			$errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT'] . self::INSTALL_PATH_FROM .'db/' . $connection->getType() . '/install.sql');
+			$APPLICATION->ResetException();
+			$APPLICATION->ThrowException(implode('', $migrationResult->getErrorMessages()));
 
-			if ($errors !== false)
-			{
-				$APPLICATION->ResetException();
-				$APPLICATION->ThrowException(implode('', $errors));
-
-				return false;
-			}
+			return false;
 		}
 
 		$this->InstallUserFields();
 
 		RegisterModule($this->MODULE_ID);
 
+		$this->enableDataCompression();
+
 		return true;
+	}
+
+	/**
+	 * Turns compression of b_recyclebin_data on unless tasks of an older version, which reads DATA itself, is
+	 * installed: the updater of tasks turns it on with its new version. The choice an earlier install left
+	 * in the option is kept.
+	 */
+	private function enableDataCompression(): void
+	{
+		if (
+			\Bitrix\Main\Config\Option::get($this->MODULE_ID, 'data_compression') === ''
+			&& \Bitrix\Main\Loader::includeModule($this->MODULE_ID)
+			&& \Bitrix\Recyclebin\Update\DataCompressionStepper::canStart()
+		)
+		{
+			// the stepper moves the legacy rows of a table an uninstall has kept
+			\Bitrix\Recyclebin\Update\DataCompressionStepper::start();
+		}
 	}
 
 	private function installUserFields()
@@ -134,21 +148,18 @@ class recyclebin extends CModule
 	 */
 	function UnInstallDB($arParams = array())
 	{
-		global $DB, $APPLICATION, $USER_FIELD_MANAGER;
-		$connection = \Bitrix\Main\Application::getConnection();
+		global $APPLICATION, $USER_FIELD_MANAGER;
 
-		if(!array_key_exists("savedata", $arParams) || $arParams["savedata"] != "Y")
+		$dropTables = !array_key_exists("savedata", $arParams) || $arParams["savedata"] != "Y";
+
+		$migrationResult = $this->uninstallMigrations($dropTables);
+
+		if (!$migrationResult->isSuccess())
 		{
-			$dbFilePath = '/bitrix/modules/' . $this->MODULE_ID . '/install/db/'.$connection->getType() . '/uninstall.sql';
-			$errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT'] . $dbFilePath);
+			$APPLICATION->ResetException();
+			$APPLICATION->ThrowException(implode('', $migrationResult->getErrorMessages()));
 
-			if (!empty($errors))
-			{
-				$APPLICATION->ResetException();
-				$APPLICATION->ThrowException(implode('', $errors));
-
-				return false;
-			}
+			return false;
 		}
 
 		$userFields = $USER_FIELD_MANAGER->GetUserFields('RECYCLEBIN_DISK');

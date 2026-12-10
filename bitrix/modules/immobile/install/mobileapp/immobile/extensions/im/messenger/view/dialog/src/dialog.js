@@ -344,13 +344,13 @@ jn.define('im/messenger/view/dialog/dialog', (require, exports, module) => {
 		{
 			if (this.scrollToFirstUnreadCompleted)
 			{
-				if (indexList.includes(0))
+				if (indexList.length > 0 && !indexList.includes(0))
 				{
-					this.hideScrollToNewMessagesButton();
+					this.showScrollToNewMessagesButton();
 				}
 				else
 				{
-					this.showScrollToNewMessagesButton();
+					this.hideScrollToNewMessagesButton();
 				}
 			}
 
@@ -394,6 +394,7 @@ jn.define('im/messenger/view/dialog/dialog', (require, exports, module) => {
 		 */
 		readVisibleUnreadMessages(messageList)
 		{
+			const isThread = Boolean(DialogHelper.createByDialogId(this.dialogId)?.threadSettingsOwner);
 			const unreadMessages = messageList.filter((message) => {
 				const messageId = Number(message.id);
 				const isRealMessage = Type.isNumber(messageId);
@@ -414,7 +415,7 @@ jn.define('im/messenger/view/dialog/dialog', (require, exports, module) => {
 					return false;
 				}
 
-				return modelMessage.viewed === false;
+				return modelMessage.viewed === false || (isThread && modelMessage.unread);
 			});
 
 			if (unreadMessages.length === 0)
@@ -806,6 +807,16 @@ jn.define('im/messenger/view/dialog/dialog', (require, exports, module) => {
 			this.ui.showMenuForMessage(message, menu);
 		}
 
+		hideMenuForMessage()
+		{
+			if (!Type.isFunction(this.ui.hideMenuForMessage))
+			{
+				return;
+			}
+
+			this.ui.hideMenuForMessage();
+		}
+
 		/**
 		 * @param {DialogWidgetItem} message
 		 * @param {DialogWidgetMessageMultiLevelMenu} menu
@@ -816,6 +827,59 @@ jn.define('im/messenger/view/dialog/dialog', (require, exports, module) => {
 		)
 		{
 			this.ui.showMultiLevelMenuForMessage(message, menu);
+		}
+
+		isUpdateMenuItemsForMessageSupported()
+		{
+			return Type.isFunction(this.ui.updateMenuItemsForMessage);
+		}
+
+		isUpdateNextMenuForMessageSupported()
+		{
+			return Type.isFunction(this.ui.updateNextMenuForMessage);
+		}
+
+		isHideMenuForMessageSupported()
+		{
+			return Type.isFunction(this.ui.hideMenuForMessage);
+		}
+
+		/**
+		 * @desc Closes the shown message menu. The native answers with the menuHide event, so the
+		 * menu lifecycle stays the same as for a menu closed by the user.
+		 */
+		hideMenuForMessage()
+		{
+			this.ui.hideMenuForMessage();
+		}
+
+		/**
+		 * @param {number|string} messageId
+		 * @param {DialogWidgetMessageMenuItem[]} items
+		 * @return {Promise<void>}
+		 */
+		updateMenuItemsForMessage(messageId, items)
+		{
+			return this.ui.updateMenuItemsForMessage(messageId, items);
+		}
+
+		/**
+		 * @param {number|string} messageId
+		 * @param {string} parentItemId
+		 * @param {MessageContextMultiLevelNextMenuActionItem} nextMenu
+		 * @param {'append'|'replace'} mode
+		 * @param {?string} parentItemSectionCode
+		 * @return {Promise<void>}
+		 */
+		updateNextMenuForMessage(messageId, parentItemId, nextMenu, mode, parentItemSectionCode = null)
+		{
+			return this.ui.updateNextMenuForMessage(
+				messageId,
+				parentItemId,
+				nextMenu,
+				mode,
+				parentItemSectionCode,
+			);
 		}
 
 		/* endregion Message */
@@ -1518,6 +1582,23 @@ jn.define('im/messenger/view/dialog/dialog', (require, exports, module) => {
 			}
 		}
 
+		/**
+		 * @param {string} itemId
+		 * @param {boolean} isVisible
+		 */
+		setAttachItemVisible(itemId, isVisible)
+		{
+			if (this.visibleAttachItems.includes(itemId) === isVisible)
+			{
+				return;
+			}
+
+			this.visibleAttachItems = isVisible
+				? [...this.visibleAttachItems, itemId]
+				: this.visibleAttachItems.filter((id) => id !== itemId)
+			;
+		}
+
 		showAttachPicker(
 			selectedFilesHandler = () => {},
 			closeCallback = () => {},
@@ -1613,6 +1694,15 @@ jn.define('im/messenger/view/dialog/dialog', (require, exports, module) => {
 					id: AttachPickerId.meeting,
 					name: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_VIEW_INPUT_ATTACH_MEETING'),
 					iconName: Icon.CALENDAR_WITH_SLOTS.getIconName(),
+				});
+			}
+
+			if (this.visibleAttachItems.includes(AttachPickerId.checkIn))
+			{
+				imagePickerParams.settings.attachButton.items.push({
+					id: AttachPickerId.checkIn,
+					name: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_VIEW_INPUT_ATTACH_CHECK_IN'),
+					iconName: Icon.LOCATION.getIconName(),
 				});
 			}
 

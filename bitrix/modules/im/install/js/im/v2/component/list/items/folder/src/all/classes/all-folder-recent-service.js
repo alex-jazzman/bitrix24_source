@@ -7,9 +7,7 @@ import {
 	Settings,
 	type RecentTypeItem,
 } from 'im.v2.const';
-import { RecentManager } from 'im.v2.lib.recent';
 import { UserManager } from 'im.v2.lib.user';
-import { Utils } from 'im.v2.lib.utils';
 import { type ImModelRecentItem } from 'im.v2.model';
 import {
 	BaseRecentService,
@@ -35,16 +33,15 @@ const ROW_WITHOUT_CHAT_SECTIONS = [RecentType.default, RecentType.chat];
 
 export class AllFolderRecentService extends BaseRecentService
 {
-	#folderId: number;
 	#birthdaysAssembled: boolean = false;
-	#deepestCursor: string = '';
 	#destroyed: boolean = false;
 
-	constructor(props: { folderId: number, unreadMode?: boolean })
+	// The only folder that writes the pinned flag of a row as well: its tail is the one that seeds
+	// rows into RecentType.default, the section the compact list of the portal header is drawn from,
+	// and "All" is the main root folder whenever this service runs at all.
+	writesGlobalPinnedFlag(): boolean
 	{
-		super(props);
-
-		this.#folderId = props.folderId;
+		return true;
 	}
 
 	// The greeting rows of a day are assembled once: the key repeats in every page of the tail, and
@@ -64,7 +61,7 @@ export class AllFolderRecentService extends BaseRecentService
 	getQueryParams(firstPage: boolean = false): BaseRecentQueryParams
 	{
 		return {
-			folderId: this.#folderId,
+			folderId: this.getFolderId(),
 			limit: this.getItemsPerPage(),
 			filter: this.getRequestFilter(firstPage),
 		};
@@ -76,25 +73,6 @@ export class AllFolderRecentService extends BaseRecentService
 			lastMessageDate: firstPage ? null : this.getLastMessageDate(),
 			unread: this.getUnreadMode(),
 		};
-	}
-
-	// The cursor of the base service is the lower bound of the page it has just read, so rereading the
-	// first page would raise it and cut the list back to one page. What the list shows is the depth it
-	// has already been given, and that depth only grows: the oldest bound of the session wins.
-	handlePaginationField(result: RecentRestResult)
-	{
-		super.handlePaginationField(result);
-
-		const cursor = super.getLastMessageDate();
-		if (cursor !== '' && (this.#deepestCursor === '' || cursor < this.#deepestCursor))
-		{
-			this.#deepestCursor = cursor;
-		}
-	}
-
-	getLastMessageDate(): string
-	{
-		return this.#deepestCursor;
 	}
 
 	// Neither the request nor the seeding uses a single section - both are overridden.
@@ -123,22 +101,18 @@ export class AllFolderRecentService extends BaseRecentService
 				type: section,
 				items,
 				parentChatId: ParentChatScope.topLevel,
-				unread: this.getUnreadMode(),
 			});
 		});
 
 		return Promise.all([...seedPromises, this.#saveBirthdayAuthors(birthdayItems)]);
 	}
 
-	getCollection(): ImModelRecentItem[]
+	getSectionCollection(): ImModelRecentItem[]
 	{
-		const sections = Core.getStore().getters['recent/folders/getSourceSections'](this.#folderId);
-		const union = Core.getStore().getters['recent/getRootUnionCollection']({
-			sections,
-			unread: this.getUnreadMode(),
-		});
+		const sections = Core.getStore().getters['recent/folders/getSourceSections'](this.getFolderId());
 
-		return this.#cutByCursor(union);
+		// the filter is a slice of the same general list, and its pages are seeded there too
+		return Core.getStore().getters['recent/getRootUnionCollection']({ sections });
 	}
 
 	// The real conversation of a colleague may lie deeper than the page that greeted them, and the model
@@ -265,34 +239,5 @@ export class AllFolderRecentService extends BaseRecentService
 		});
 
 		return itemsBySection;
-	}
-
-	// The cursor is the lower activity bound of what the tail has already delivered, while source sections
-	// may hold older rows loaded elsewhere. An empty cursor (before the first page) means no cut.
-	// Pinned rows are never cut - the cursor does not account for them either.
-	#cutByCursor(items: ImModelRecentItem[]): ImModelRecentItem[]
-	{
-		const cursorDate: ?Date = Utils.date.cast(this.getLastMessageDate(), null);
-		if (!cursorDate)
-		{
-			return items;
-		}
-
-		return items.filter((item: ImModelRecentItem) => {
-			if (item.pinned)
-			{
-				return true;
-			}
-
-			// activity is the scale the server pages by, so the cut shows exactly the delivered depth
-			const { dialogId, lastActivityDate } = item;
-			if (!lastActivityDate || lastActivityDate >= cursorDate)
-			{
-				return true;
-			}
-
-			// the list shows such a row high regardless of the delivered depth, so the cut must keep it
-			return RecentManager.hasFakeActivityDate(dialogId);
-		});
 	}
 }

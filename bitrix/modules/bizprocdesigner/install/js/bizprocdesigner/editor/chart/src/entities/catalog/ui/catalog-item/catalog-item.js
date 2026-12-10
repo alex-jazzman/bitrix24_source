@@ -1,21 +1,22 @@
-import { Type } from 'main.core';
-import { DragBlock, useContextMenu, type DragData } from 'ui.block-diagram';
+import { Text, Type } from 'main.core';
+import { DragBlock, useContextMenu, type DragData } from 'bizprocdesigner.block-diagram';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
-import { computed, ref, useTemplateRef, toValue } from 'ui.vue3';
+import { computed, useTemplateRef } from 'ui.vue3';
 import { hint } from 'ui.vue3.directives.hint';
 
 import { BLOCK_TYPES } from '../../../../entities/blocks';
-import { type Block } from '../../../../shared/types';
-import { createUniqueId, getBackgroundImage } from '../../../../shared/utils';
-import { type CatalogMenuItem } from '../../types';
-import { getDragItemSlotName, type GetDragItemSlotName } from '../../utils';
+import { getBackgroundImage } from '../../../../shared/utils';
+import { getDragItemSlotName, prepareNewBlock, type CatalogDragBlock, type GetDragItemSlotName } from '../../utils';
 
 import './catalog-item.css';
+import '../catalog-focus-ring.css';
 
 type CatalogItemSetup = {
-	preparedBlock: Block,
+	preparedBlock: CatalogDragBlock,
+	subtitleId: string,
 	catalogItemClassNames: { [string]: boolean },
 	iconWrapperClassNames: { [string]: boolean },
+	isTrigger: boolean,
 	getDragItemSlotName: GetDragItemSlotName,
 	getIconName: (name: ?string) => string,
 	getIconColor: (colorIndex: ?Number) => ?string;
@@ -59,6 +60,36 @@ const ICON_COLORS = {
 
 const DEFAULT_ICON_NAME = Outline.FOLDER;
 
+function createCatalogItemSubtitleId(): string
+{
+	return `editor-chart-catalog-item-subtitle-${Text.getRandom().toLowerCase()}`;
+}
+
+function getIconName(name: ?string): string
+{
+	if (name && Object.prototype.hasOwnProperty.call(Outline, name))
+	{
+		return Outline[name];
+	}
+
+	return DEFAULT_ICON_NAME;
+}
+
+function getIconColor(colorIndex: ?Number): ?string
+{
+	if (colorIndex !== false && ICON_COLORS[colorIndex])
+	{
+		return ICON_COLORS[colorIndex];
+	}
+
+	return null;
+}
+
+function isUrl(value: string): boolean
+{
+	return Type.isString(value) && value.startsWith('https://');
+}
+
 // @vue/component
 export const CatalogItem = {
 	name: 'catalog-item',
@@ -84,12 +115,10 @@ export const CatalogItem = {
 			default: false,
 		},
 	},
-	// eslint-disable-next-line max-lines-per-function
 	setup(props): CatalogItemSetup
 	{
-		const iconSet = Outline;
 		const draggedItem = useTemplateRef('draggedItem');
-		const preparedBlock: Block = ref(getPreparedNewBlock(props.item));
+		const preparedBlock: CatalogDragBlock = computed(() => prepareNewBlock(props.item));
 
 		const catalogItemClassNames = computed((): { [string]: boolean } => ({
 			[CATALOG_ITEM_CLASS_NAMES.base]: true,
@@ -126,6 +155,8 @@ export const CatalogItem = {
 			return baseStyles;
 		});
 
+		const isTrigger = computed((): boolean => props.item.type === BLOCK_TYPES.TRIGGER);
+
 		const dragPayload = computed(() => ({
 			dragData: preparedBlock,
 			dragImage: draggedItem,
@@ -133,116 +164,12 @@ export const CatalogItem = {
 
 		const { closeContextMenu } = useContextMenu();
 
-		function getIconName(name: ?string): string
-		{
-			if (name && Object.prototype.hasOwnProperty.call(iconSet, name))
-			{
-				return iconSet[name];
-			}
-
-			return DEFAULT_ICON_NAME;
-		}
-
-		function getIconColor(colorIndex: ?Number): ?string
-		{
-			if (colorIndex !== false && ICON_COLORS[colorIndex])
-			{
-				return ICON_COLORS[colorIndex];
-			}
-
-			return null;
-		}
-
-		function getPreparedNewBlock(item: CatalogMenuItem): Block
-		{
-			const id = createUniqueId();
-			const {
-				id: itemId,
-				type,
-				servedByUnifiedPanel = false,
-				presetId,
-				title,
-				properties = {},
-				returnProperties = [],
-				colorIndex,
-				contentBlockColor = null,
-				icon = DEFAULT_ICON_NAME,
-				hasAuxPorts = false,
-				// The catalog always states it: a palette item declaring no relations has none.
-				relationsAvailable = false,
-				contentBlock = null,
-				defaultSettings: {
-					width,
-					height,
-					ports = [],
-					frameColorName = null,
-					frameTextAlign = null,
-					frameSeparatorPosition = null,
-					frameContent = null,
-					frameContentFiles = null,
-				},
-			} = toValue(item);
-
-			return {
-				id,
-				type,
-				activity: {
-					Name: id,
-					Type: itemId,
-					PresetId: presetId,
-					Properties: {
-						Title: title,
-						...properties,
-					},
-					ReturnProperties: returnProperties || [],
-					Activated: 'Y',
-					...(contentBlock ? { ContentBlock: contentBlock } : {}),
-				},
-				dimensions: {
-					width: type === 'frame' ? 417 : width,
-					height: type === 'frame' ? 417 : height,
-				},
-				position: {
-					x: 0,
-					y: 0,
-				},
-				ports,
-				node: {
-					colorIndex,
-					icon,
-					title,
-					type,
-					// Kept in step with the same marker TemplateToNodes writes for a saved block, so a node
-					// dropped from the palette opens the very panel it reopens after the template reload.
-					servedByUnifiedPanel: servedByUnifiedPanel === true,
-					shouldShowAuxPorts: hasAuxPorts === true,
-					relationsAvailable,
-					...(contentBlockColor !== null ? { contentBlockColor } : {}),
-					...(frameColorName !== null ? { frameColorName } : {}),
-					...(frameTextAlign !== null ? { frameTextAlign } : {}),
-					...(frameSeparatorPosition !== null ? { frameSeparatorPosition: 380 } : {}),
-					...(frameContent !== null ? { frameContent: '' } : {}),
-					...(frameContentFiles !== null ? { frameContentFiles: [] } : {}),
-				},
-			};
-		}
-
 		function getDragPayload(): DragData
 		{
 			return {
-				dragData: getPreparedNewBlock(props.item),
+				dragData: prepareNewBlock(props.item),
 				dragImage: draggedItem,
 			};
-		}
-
-		function isUrl(value: string): boolean
-		{
-			if (!value || !Type.isString(value))
-			{
-				return false;
-			}
-
-			return value.startsWith('https://');
 		}
 
 		function onDragStart(): void
@@ -264,8 +191,10 @@ export const CatalogItem = {
 		return {
 			dragPayload,
 			preparedBlock,
+			subtitleId: createCatalogItemSubtitleId(),
 			catalogItemClassNames,
 			iconWrapperClassNames,
+			isTrigger,
 			getDragItemSlotName,
 			getDragPayload,
 			getIconName,
@@ -281,6 +210,10 @@ export const CatalogItem = {
 			v-drag-block="getDragPayload"
 			:class="catalogItemClassNames"
 			:data-test-id="$testId('catalogItem', item.id)"
+			role="button"
+			tabindex="-1"
+			:aria-label="item.title"
+			:aria-describedby="item.subtitle ? subtitleId : null"
 			@dragstart.capture="onDragStartCapture"
 			@dragstart="onDragStart"
 		>
@@ -294,6 +227,15 @@ export const CatalogItem = {
 				/>
 			</div>
 			<div class="editor-chart-catalog-item__icon-container">
+				<!--
+					The tab lies under the tile and only its left edge shows, the way the trigger block
+					wears one on the canvas. It is drawn before the tile so the opaque tile covers the rest.
+				-->
+				<span
+					v-if="isTrigger"
+					class="editor-chart-catalog-item__trigger-tab"
+					aria-hidden="true"
+				/>
 				<div :class="iconWrapperClassNames">
 					<div
 						v-if="isUrl(item.icon)"
@@ -315,6 +257,7 @@ export const CatalogItem = {
 				</div>
 				<div
 					v-if="item.subtitle"
+					:id="subtitleId"
 					class="editor-chart-catalog-item__subtitle">
 					{{ item.subtitle }}
 				</div>

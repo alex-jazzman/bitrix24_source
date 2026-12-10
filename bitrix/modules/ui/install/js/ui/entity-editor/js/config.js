@@ -374,6 +374,10 @@ if(typeof BX.UI.EntityConfig === "undefined")
 			}
 			data['signedConfigParams'] = this._signedParams;
 
+			var eventId = BX.Text.getRandom();
+			data['params']['eventId'] = eventId;
+			BX.UI.EntityConfig.sentEventIds.add(eventId);
+
 			BX.ajax.runComponentAction(
 				"bitrix:ui.form",
 				"saveConfiguration",
@@ -491,6 +495,7 @@ if(typeof BX.UI.EntityConfig === "undefined")
 		self.initialize(id, settings);
 		return self;
 	};
+	BX.UI.EntityConfig.sentEventIds = new Set();
 }
 
 if(typeof BX.UI.EntityConfigItem === "undefined")

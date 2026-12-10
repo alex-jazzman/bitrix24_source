@@ -9,6 +9,39 @@ jn.define('collab/invite/src/api', (require, exports, module) => {
 
 	/**
 	 * @param {number} collabId
+	 * @param {Array<[string, number|string]>} members
+	 * @param {boolean} showHistory
+	 * @returns {Promise}
+	 */
+	const sendMembersToCollab = (collabId, members, showHistory) => {
+		return BX.ajax.runAction('socialnetwork.collab.Member.add', {
+			data: {
+				groupId: collabId,
+				members,
+				showHistory: showHistory ? 'Y' : 'N',
+			},
+		});
+	};
+
+	/**
+	 * @param {number} collabId
+	 * @param {Array<{type: string, id: number|string}>} memberEntities
+	 * @param {boolean} showHistory
+	 * @returns {Promise}
+	 */
+	const addMembersToCollab = (collabId, memberEntities, showHistory = true) => {
+		const members = memberEntities.map(({ type, id }) => [type, id]);
+
+		return sendMembersToCollab(collabId, members, showHistory)
+			.catch(async (error) => {
+				await ajaxAlertErrorHandler(error);
+
+				throw error;
+			});
+	};
+
+	/**
+	 * @param {number} collabId
 	 * @param {number[]} userIds
 	 * @param {boolean} showHistory
 	 * @returns {Promise}
@@ -16,13 +49,7 @@ jn.define('collab/invite/src/api', (require, exports, module) => {
 	const addEmployeeToCollab = (collabId, userIds, showHistory = true) => {
 		const members = userIds.map((userId) => ['user', userId]);
 
-		return BX.ajax.runAction('socialnetwork.collab.Member.add', {
-			data: {
-				groupId: collabId,
-				members,
-				showHistory: showHistory ? 'Y' : 'N',
-			},
-		})
+		return sendMembersToCollab(collabId, members, showHistory)
 			.catch(ajaxAlertErrorHandler);
 	};
 
@@ -85,6 +112,7 @@ jn.define('collab/invite/src/api', (require, exports, module) => {
 
 	module.exports = {
 		addEmployeeToCollab,
+		addMembersToCollab,
 		inviteGuestsToCollab,
 		getLinkByCollabId,
 		getSharingMessageText,

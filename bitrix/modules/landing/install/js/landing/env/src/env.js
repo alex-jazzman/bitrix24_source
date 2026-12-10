@@ -109,6 +109,16 @@ export class Env
 		return typeof option === 'undefined' ? true : BX.Text.toBoolean(option);
 	}
 
+	isMarkupPage(): boolean
+	{
+		return BX.Text.toBoolean(this.getOptions().markupPage);
+	}
+
+	isBlockAddingAllowed(): boolean
+	{
+		return !this.isMarkupPage();
+	}
+
 	isVkVideoAvailable(): boolean
 	{
 		const option = this.getOptions().vkVideoAvailable;

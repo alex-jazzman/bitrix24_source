@@ -12,4 +12,5 @@ $MESS["GROUPING_RESPONSIBLE"] = "Responsible";
 $MESS["GROUPING_LINE"] = "Open channel";
 $MESS["GROUPING_CHANEL"] = "Communication channel";
 $MESS["CALCULATE_COUNT_OF_ALL_CALLS"] = "Total";
+$MESS["REPORT_STATISTICS_ACCESS_DENIED"] = "You do not have permission to view statistics.";
 ?>

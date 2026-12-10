@@ -1,0 +1,19 @@
+.biconnector-row-rules-popup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.biconnector-row-rules-popup__notice {
+	padding: var(--ui-space-inset-sm);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-background-warning);
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-sm);
+	color: var(--ui-color-base-1);
+}
+
+.biconnector-row-rules-popup__read-only {
+	display: block;
+	margin-top: var(--ui-space-stack-xs);
+}

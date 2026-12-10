@@ -7,4 +7,4 @@ export const subTasksService = new SubTasksService(subTasksMeta);
 export const relatedTasksService = new RelatedTasksService(relatedTasksMeta);
 export const ganttService = new GanttService(ganttMeta);
 export type { RelationService } from './relation-service';
-export type { GanttLinksDto, GanttLinkType } from './types';
+export type { GanttLinksDto, GanttLinkType, SetParentResult } from './types';

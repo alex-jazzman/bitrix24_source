@@ -42,7 +42,7 @@ jn.define('vibecode/catalog/src/empty-states/empty-apps-state', (require, export
 				},
 			}),
 			renderEmptyAppsText(testId),
-			Button({
+			onActionClick && Button({
 				testId: `${testId}-action`,
 				text: Loc.getMessage('MOBILE_VIBECODE_CATALOG_EMPTY_ACTION'),
 				design: ButtonDesign.FILLED,

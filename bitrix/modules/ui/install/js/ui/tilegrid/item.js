@@ -34,6 +34,11 @@ BX.TileGrid.Item.prototype =
 		return this.id;
 	},
 
+	isCssLayout()
+	{
+		return BX.type.isFunction(this.gridTile.isCssLayout) && this.gridTile.isCssLayout();
+	},
+
 	render: function()
 	{
 		var clickTimer = null;
@@ -45,7 +50,9 @@ BX.TileGrid.Item.prototype =
 			},
 			style: {
 				height: this.gridTile.itemHeight ? this.gridTile.itemHeight + 'px' : null,
-				margin: this.gridTile.getTileMargin() ? this.gridTile.getTileMargin() + 'px' : null
+				margin: (!this.isCssLayout() && this.gridTile.getTileMargin())
+					? this.gridTile.getTileMargin() + 'px'
+					: null
 			},
 			dataset: {
 				id: this.id
@@ -90,7 +97,15 @@ BX.TileGrid.Item.prototype =
 		}
 		if (this.isDroppable)
 		{
-			this.gridTile.dragger.registerDrop(this.layout.container);
+			if (BX.type.isFunction(this.gridTile.isDeferringDests) && this.gridTile.isDeferringDests())
+			{
+				this.gridTile.dragger.registerDrop(this.layout.container, true);
+				this.gridTile.deferredDests.push(this.layout.container);
+			}
+			else
+			{
+				this.gridTile.dragger.registerDrop(this.layout.container);
+			}
 		}
 
 		return this.layout.container
@@ -263,7 +278,10 @@ BX.TileGrid.Item.prototype =
 		}
 
 		itemContainer.classList.add('ui-grid-tile-item-to-fade');
-		itemContainer.style.width = itemContainer.offsetWidth + 'px';
+		if (!this.isCssLayout())
+		{
+			itemContainer.style.width = itemContainer.offsetWidth + 'px';
+		}
 
 		BX.bind(itemContainer, 'transitionend', function()
 		{

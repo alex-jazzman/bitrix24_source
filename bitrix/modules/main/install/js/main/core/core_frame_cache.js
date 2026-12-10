@@ -237,12 +237,25 @@
 	{
 		const scripts = [];
 		const styles = [];
+		const registrations = {};
 		for (const block of blocks)
 		{
 			const assets = this.getStringAssets(block);
+			Object.assign(registrations, assets.registrations);
 			if (BX.Type.isStringFilled(assets.html))
 			{
 				document.head.insertAdjacentHTML('beforeend', assets.html);
+			}
+
+			// marked with the inline code of the area and before the load, where an inline BX.setJSList ran
+			if (assets.loadedAssets.js.length > 0)
+			{
+				BX.setJSList(assets.loadedAssets.js);
+			}
+
+			if (assets.loadedAssets.css.length > 0)
+			{
+				BX.setCSSList(assets.loadedAssets.css);
 			}
 
 			BX.evalGlobal(assets.inlineJS.join(';'));
@@ -260,20 +273,36 @@
 			}
 		}
 
+		// the extensions of the blocks are registered once the loader has settled their scripts; called
+		// without a reject, it reports a failed script as loaded, and the areas are inserted all the same
+		const onLoad = () => {
+			Object.entries(registrations).forEach(([name, namespace]) => {
+				BX.Runtime.registerExtension({ name, namespace });
+			});
+			callback();
+		};
+
 		const items = [...styles.map((style) => ({ url: style, ext: 'css' })), ...scripts];
 		if (items.length > 0)
 		{
-			BX.load(items, callback);
+			BX.load(items, onLoad);
 		}
 		else
 		{
-			callback();
+			onLoad();
 		}
 	};
 
 	BX.frameCache.getStringAssets = function(block)
 	{
-		const result = { styles: [], inlineJS: [], externalJS: [], html: '' };
+		const result = {
+			styles: [],
+			inlineJS: [],
+			externalJS: [],
+			html: '',
+			registrations: {},
+			loadedAssets: { js: [], css: [] },
+		};
 		if (!BX.Type.isArrayFilled(block.PROPS.STRINGS))
 		{
 			return result;
@@ -295,6 +324,8 @@
 
 		result.styles = parts.STYLE;
 		result.html = parts.HTML;
+		result.registrations = parts.REGISTRATIONS || {};
+		result.loadedAssets = parts.LOADED_ASSETS || result.loadedAssets;
 
 		return result;
 	};

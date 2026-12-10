@@ -71,25 +71,10 @@ $initData = array(
 			<div class="menu-item menu-item-wrap menu-icon-mybusiness" id="crm_activity_list"
 				data-url="/mobile/crm/activity/list.php"
 				data-pageid="crm_activity_list"><?= htmlspecialcharsbx(GetMessage('MB_CRM_ACTIVITY')) ?></div>
-			<? if (!$userPerms->HavePerm('CONTACT', BX_CRM_PERM_NONE, 'READ')): ?>
-				<div class="menu-item menu-item-wrap menu-icon-contacts" id="crm_contact_list"
-					data-url="/mobile/crm/contact/list.php"
-					data-pageid="crm_contact_list"><?= htmlspecialcharsbx(GetMessage('MB_CRM_CONTACT')) ?></div>
-			<? endif; ?>
-			<? if (!$userPerms->HavePerm('COMPANY', BX_CRM_PERM_NONE, 'READ')): ?>
-				<div class="menu-item menu-item-wrap menu-icon-company" id="crm_company_list"
-					data-url="/mobile/crm/company/list.php"
-					data-pageid="crm_company_list"><?= htmlspecialcharsbx(GetMessage('MB_CRM_COMPANY')) ?></div>
-			<? endif; ?>
 			<? if (!$userPerms->HavePerm('DEAL', BX_CRM_PERM_NONE, 'READ')): ?>
 				<div class="menu-item menu-item-wrap menu-icon-dealings" id="crm_deal_list"
 					data-url="/mobile/crm/deal/list.php"
 					data-pageid="crm_deal_list"><?= htmlspecialcharsbx(GetMessage('MB_CRM_DEAL')) ?></div>
-			<? endif; ?>
-			<? if (!$userPerms->HavePerm('LEAD', BX_CRM_PERM_NONE, 'READ')): ?>
-				<div class="menu-item menu-item-wrap menu-icon-leads" id="crm_lead_list"
-					data-url="/mobile/crm/lead/list.php"
-					data-pageid="crm_lead_list"><?= htmlspecialcharsbx(GetMessage('MB_CRM_LEAD')) ?></div>
 			<? endif; ?>
 			<? if ($userPerms->HavePerm('CONFIG', BX_CRM_PERM_CONFIG, 'READ')): ?>
 				<div class="menu-item menu-item-wrap menu-icon-products" id="crm_product_list"

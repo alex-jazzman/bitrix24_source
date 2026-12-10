@@ -1,0 +1,17 @@
+.bx-im-content-thread-subscribe-panel__container {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-stack-xs);
+	flex-shrink: 0;
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	border-top: 1px solid var(--ui-color-divider-less);
+}
+
+.bx-im-content-thread-subscribe-panel__hint {
+	text-align: center;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-md);
+}

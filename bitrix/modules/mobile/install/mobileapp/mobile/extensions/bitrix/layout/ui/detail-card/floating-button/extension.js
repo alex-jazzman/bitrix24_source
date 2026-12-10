@@ -89,6 +89,14 @@ jn.define('layout/ui/detail-card/floating-button', (require, exports, module) =>
 			this.floatingButton = new FloatingActionButton({
 				layout: this.getLayout(),
 				testId: this.getTestId(),
+				getVoiceContext: () => ({
+					screen: 'mobile.entity.details',
+					widgetCode: this.detailCard.getComponentParams().widgetCode,
+					entityTypeId: this.detailCard.getEntityTypeId(),
+					entityId: this.detailCard.getEntityId(),
+					title: this.detailCard.getComponentParams().title,
+					tabId: this.detailCard.activeTab,
+				}),
 				onClick: this.handleOnClick,
 				onLongClick: this.handleOnLongClick,
 			});

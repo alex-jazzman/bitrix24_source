@@ -35,9 +35,14 @@ export class CatalogPopupSearch
 		this.#input.focus();
 	}
 
-	getQuery(): string
+	getRawQuery(): string
 	{
-		return this.#input.getValue().trim();
+		return this.#input.getValue();
+	}
+
+	clear(): void
+	{
+		this.#input.setValue('');
 	}
 
 	destroy(): void

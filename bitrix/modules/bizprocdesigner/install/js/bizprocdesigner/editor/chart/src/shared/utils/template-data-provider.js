@@ -2,11 +2,23 @@ import { Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 
 import { diagramStore } from '../../entities/blocks/stores/diagram.js';
-import { COMPUTE_VALUE_PREFIXES, PROPERTY_TYPES, TEMPLATE_DATA_TEMPLATE_SOURCE_TYPE, TEMPLATE_DEFAULT_DATA_TYPE, BLOCK_TYPES } from '../constants';
+import { getActivitySourceTitle } from '../../entities/node-settings/utils/activity-source-title';
+import {
+	COMPUTE_VALUE_PREFIXES,
+	PROPERTY_TYPES,
+	TEMPLATE_DATA_TEMPLATE_SOURCE_TYPE,
+	TEMPLATE_DEFAULT_DATA_TYPE,
+	BLOCK_TYPES,
+} from '../constants';
+import { getBlockUserTitle } from './block-title';
+import { flattenActivityChildren } from './activity-tree';
 import { documentFieldsCache, getDocumentTypeKey } from './document-fields-cache';
+import { buildOutgoingCatalog, getCanonicalOutputs, getSuggestedOutputs, groupOutputEntries } from './output-catalog.ts';
+import { createOutputSelectionPredicate, getOutputGroupState } from './output-visibility.ts';
 
 import {
 	type ActivityData,
+	type OutputEntry,
 	type Block,
 	type DiagramStore,
 	type DiagramTemplateGeneralData,
@@ -93,81 +105,143 @@ export class TemplateDataProvider extends EventEmitter
 		);
 	}
 
+	getSuggestedOutputs(context): Array<OutputEntry>
+	{
+		return getSuggestedOutputs(context);
+	}
+
 	getIncomingProperties(block: Block, targetPortId?: PortId): Array<TemplateDataNodeGroup>
 	{
-		const ancestors: Array<Block> = this.#store.getAllBlockAncestors(block, targetPortId);
+		return this.#store.getAllBlockAncestors(block, targetPortId).flatMap((ancestor) => {
+			const entries = ancestor.block.ports === undefined
+				? this.#getLegacyIncomingOutputs(ancestor)
+				: this.getSuggestedOutputs({ ancestors: [ancestor], localBlocks: [] });
 
-		return ancestors
-			.reduce((acc, ancestor) => {
-				const templateDataNodeGroup = this.#createTemplateDataNodeGroup(ancestor.block, ancestor.block.activity);
-				if (templateDataNodeGroup)
+			return this.#createCatalogGroups(ancestor.block, entries, false).map((group) => {
+				if (ancestor.block.type !== BLOCK_TYPES.COMPLEX || !group.activityName)
 				{
-					acc.push({
-						...templateDataNodeGroup,
-						relatedPortsIds: new Set(Object.values(ancestor.connections).flat()),
-					});
+					return group;
 				}
 
-				const outgoingProperties = this.getOutgoingProperties(ancestor.block, { isAncestorBlock: true });
-				outgoingProperties?.forEach((outgoingProperty) => {
-					const { relatedPortsIds, ...rest } = outgoingProperty;
-					const [portId] = relatedPortsIds;
-					acc.push({
-						nodeId: ancestor.block.id,
-						name: ancestor.block.node.title,
-						icon: ancestor.block.node.icon,
-						relatedPortsIds: new Set(ancestor.connections[portId]),
-						items: [rest],
-					});
-				});
+				return {
+					nodeId: ancestor.block.id,
+					name: ancestor.block.node.title,
+					userName: getBlockUserTitle(ancestor.block),
+					icon: ancestor.block.node.icon,
+					outputPortId: group.outputPortId,
+					activityName: group.activityName,
+					relatedPortsIds: group.relatedPortsIds,
+					items: [group],
+				};
+			});
+		});
+	}
 
-				return acc;
-			}, []);
+	#getLegacyIncomingOutputs({ block, connections }): Array<OutputEntry>
+	{
+		if (block.type !== BLOCK_TYPES.COMPLEX)
+		{
+			return this.getSuggestedOutputs({ ancestors: [{ block, connections }], localBlocks: [] });
+		}
+
+		const entries = getCanonicalOutputs(buildOutgoingCatalog(block));
+		const hasOutputConnections = entries.some((entry) => entry.relatedPortsIds.some((id) => connections[id]));
+
+		return entries.filter((entry) => entry.selected).flatMap((entry) => {
+			const relatedPortsIds = [...new Set(
+				entry.key.kind === 'activity' && entry.key.ownerId === null && !hasOutputConnections
+					? Object.values(connections).flat()
+					: entry.relatedPortsIds.flatMap((id) => connections[id] ?? []),
+			)];
+
+			return hasOutputConnections && relatedPortsIds.length === 0 ? [] : [{ ...entry, relatedPortsIds }];
+		});
 	}
 
 	getOutgoingProperties(block: Block, options = {}): Array<TemplateDataNodeGroup> | null
 	{
-		const { isAncestorBlock, activityData } = options;
-		const { Properties = {}, Children = [] } = activityData ?? block.activity ?? {};
-		if (block.type !== BLOCK_TYPES.COMPLEX && !isAncestorBlock)
+		const source = { ...block, activity: options.activityData ?? block.activity };
+		const entries = getCanonicalOutputs(buildOutgoingCatalog(source)).filter((entry) => (
+			source.ports !== undefined || source.type !== BLOCK_TYPES.COMPLEX
+			|| entry.key.kind !== 'activity' || entry.key.ownerId !== null
+		));
+		const groups = this.#createCatalogGroups(source, entries, true);
+
+		return groups.length > 0 ? groups : null;
+	}
+
+	#createCatalogGroups(block: Block, entries: Array<OutputEntry>, selectable: boolean): Array<TemplateDataNodeGroup>
+	{
+		// The input of an opened template block is a pseudo-block without a node of the canvas.
+		const blockTitle = block.node?.title ?? block.activity?.Properties?.Title ?? block.id;
+		const outputVisibility = block.node?.outputVisibility;
+		const isSelected = selectable ? createOutputSelectionPredicate(outputVisibility) : null;
+
+		const catalogGroups = groupOutputEntries(block, entries);
+		if (block.type === BLOCK_TYPES.COMPLEX)
 		{
-			const templateDataNodeGroup = this.#createTemplateDataNodeGroup(block, block.activity);
-			if (templateDataNodeGroup)
+			const children = block.activity?.Children ?? [];
+			const firstLevel = new Set(children.map((child) => child.Name));
+			const childOrder = [...new Set([
+				...Object.keys(block.activity?.Properties?.OutputNames ?? {}).map((name) => name.split(':')[0]),
+				...firstLevel,
+				...flattenActivityChildren(block.activity).filter((child) => !firstLevel.has(child.Name))
+					.map((child) => child.Name),
+			])];
+			const orderById = new Map(childOrder.map((id, index) => [id, index]));
+			const isChildGroup = (group) => orderById.has(group.block.id)
+				&& group.entries.every((entry) => entry.key.kind === 'activity');
+			const childGroups = catalogGroups.filter((group) => isChildGroup(group)).sort((left, right) => (
+				orderById.get(left.block.id) - orderById.get(right.block.id)
+			));
+			let childIndex = 0;
+			catalogGroups.forEach((group, index) => {
+				if (isChildGroup(group))
+				{
+					catalogGroups[index] = childGroups[childIndex];
+					childIndex += 1;
+				}
+			});
+		}
+
+		return catalogGroups.flatMap((catalogGroup) => {
+			const { block: source, entries: groupEntries, outputPortId } = catalogGroup;
+			const group = this.#createTemplateDataNodeGroup(block, source.activity, source.id);
+			if (!group)
 			{
-				return [{
-					...templateDataNodeGroup,
-					name: block.activity.Properties.Title ?? '',
-					icon: '',
-					relatedPortsIds: ['o1'],
-				}];
+				return [];
 			}
 
-			return null;
-		}
-
-		const outputNames = Object.keys(Properties.OutputNames ?? {});
-		if (outputNames.length === 0)
-		{
-			return null;
-		}
-
-		return outputNames.reduce((acc, outputName) => {
-			const outputPortId = `o${Properties.OutputNames[outputName]}`;
-			const [activityName] = outputName.split(':');
-			const activity = Children.find((child) => child.Name === activityName);
-			const templateDataNodeGroup = this.#createTemplateDataNodeGroup(block, activity, activity?.Name ?? block.id);
-			if (templateDataNodeGroup)
+			const keys = selectable ? groupEntries.map((entry) => entry.key) : [];
+			const entriesByPropertyId = new Map();
+			if (selectable)
 			{
-				acc.push({
-					...templateDataNodeGroup,
-					name: activity.Properties.Title ?? '',
-					icon: '',
-					relatedPortsIds: [outputPortId],
+				groupEntries.forEach((entry) => {
+					if (!entriesByPropertyId.has(entry.property.Id))
+					{
+						entriesByPropertyId.set(entry.property.Id, entry);
+					}
 				});
 			}
 
-			return acc;
-		}, []);
+			return [{
+				...group,
+				name: source.id === block.id ? blockTitle : (getActivitySourceTitle(source.activity) || blockTitle),
+				userName: source.id === block.id ? getBlockUserTitle(block) : null,
+				activityName: source.id === block.id ? null : source.id,
+				outputPortId,
+				icon: selectable ? '' : (block.node?.icon ?? ''),
+				relatedPortsIds: [...new Set(groupEntries.flatMap((entry) => entry.relatedPortsIds))],
+				...(selectable ? {
+					outputSelection: { keys, state: getOutputGroupState(outputVisibility, keys, isSelected) },
+				} : {}),
+				items: selectable ? group.items.map((item) => {
+					const entry = entriesByPropertyId.get(item.id);
+
+					return entry ? { ...item, outputKey: entry.key, selected: entry.selected } : item;
+				}) : group.items,
+			}];
+		});
 	}
 
 	/**
@@ -266,8 +340,9 @@ export class TemplateDataProvider extends EventEmitter
 
 		return {
 			nodeId: block.id,
-			name: block.node.title,
-			icon: block.node.icon,
+			name: block.node?.title ?? activity.Properties?.Title ?? block.id,
+			userName: getBlockUserTitle(block),
+			icon: block.node?.icon ?? '',
 			items,
 		};
 	}

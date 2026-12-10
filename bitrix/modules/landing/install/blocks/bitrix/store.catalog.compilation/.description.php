@@ -37,6 +37,7 @@ $return = [
 		'bitrix:catalog.compilation' => [
 			'type' => 'component',
 			'extra' => [
+				'editStub' => 'getEditStub',
 				'editable' => [
 					'ALLOW_SEO_DATA' => [],
 					'HIDE_NOT_AVAILABLE' => [],

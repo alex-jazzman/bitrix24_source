@@ -16,7 +16,7 @@ use Bitrix\Main\Loader;
 use Bitrix\Ui\Public\Services\Copilot\CopilotNameService;
 use Bitrix\Main\Web\Json;
 
-\Bitrix\Main\UI\Extension::load(['ui.icon-set, ui.icon-set.main', 'ui.hint', 'ui.forms', 'ui.analytics']);
+\Bitrix\Main\UI\Extension::load(['ui.icon-set, ui.icon-set.main', 'ui.hint', 'ui.forms', 'ui.analytics', 'ui.alerts']);
 
 $APPLICATION->setTitle(Loc::getMessage('ROLE_LIBRARY_TITLE'));
 ?>

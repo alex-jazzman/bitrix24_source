@@ -1,3 +1,4 @@
+import { Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 
 import { Core } from 'im.v2.application.core';
@@ -7,7 +8,11 @@ import { Logger } from 'im.v2.lib.logger';
 import { Utils } from 'im.v2.lib.utils';
 import { type ImModelRecentItem, type ImModelMessage, type ImModelChat } from 'im.v2.model';
 
-import { type ChatUserLeaveParams } from '../types/chat';
+import {
+	type ChatHistoryDeletedParams,
+	type ChatUnreadParams,
+	type ChatUserLeaveParams,
+} from '../types/chat';
 import { type PullExtraParams, type RawMessage } from '../types/common';
 import {
 	type MessageAddParams,
@@ -56,6 +61,15 @@ export class RecentPullHandler
 		}
 
 		Logger.warn('RecentPullHandler: handleMessageAdd', params);
+
+		const isMetadataOnly = params.skipRecentUpdate === true;
+		const hasRecentItem = Boolean(Core.getStore().getters['recent/get'](params.dialogId));
+		if (isMetadataOnly && hasRecentItem)
+		{
+			this.#updateRecentMetadata(params);
+
+			return;
+		}
 
 		const newRecentItem = buildRecentItem(params);
 
@@ -111,13 +125,39 @@ export class RecentPullHandler
 
 	handleChatPin(params: RecentPinChatParams)
 	{
-		const { dialogId, active } = params;
+		const { dialogId, active, folderId, globalPinned } = params;
 		Logger.warn('RecentPullHandler: handleChatPin', params);
 
 		const manager = new RecentUpdateManager(params);
 		manager.addToRecentCollection();
 
-		Core.getStore().dispatch('recent/pin', { dialogId, action: active });
+		// A field left out of the payload means that fact did not change: apply only what came.
+		if (Type.isNumber(folderId))
+		{
+			Core.getStore().commit('recent/pinned/toggleInFolder', {
+				folderId,
+				dialogId: String(dialogId),
+				pinned: active,
+			});
+		}
+
+		if (Type.isBoolean(globalPinned))
+		{
+			Core.getStore().dispatch('recent/pin', { dialogId, action: globalPinned });
+		}
+	}
+
+	handleChatUnread(params: ChatUnreadParams)
+	{
+		Logger.warn('RecentPullHandler: handleChatUnread', params);
+
+		// the server marks only a chat that has a recent row, so the event of a mark carries the row it holds
+		if (!params.active)
+		{
+			return;
+		}
+
+		new RecentUpdateManager(params).addToRecentCollection();
 	}
 
 	handleChatHide(params: RecentHideParams)
@@ -207,6 +247,42 @@ export class RecentPullHandler
 		}
 
 		manager.addToRecentCollection();
+	}
+
+	handleChatHistoryDeletedForSelf(params: ChatHistoryDeletedParams)
+	{
+		Logger.warn('RecentPullHandler: handleChatHistoryDeletedForSelf', params);
+		this.#deleteClearedChatFromRecent(params.dialogId, params.lastId);
+	}
+
+	handleChatHistoryDeletedForAll(params: ChatHistoryDeletedParams)
+	{
+		Logger.warn('RecentPullHandler: handleChatHistoryDeletedForAll', params);
+		this.#deleteClearedChatFromRecent(params.dialogId, params.lastId);
+	}
+
+	// lastId is the border the server cleared up to. Which row survives it - the one of a message that
+	// arrived above the border, or of a message still being sent, whose id is not a number yet - is the
+	// rule of the model, the one place every collection reads it from. The border is left with the
+	// model either way - a list request that started before the cleanup answers with the removed
+	// message, and without the border it would put the chat back or downgrade the row it kept.
+	#deleteClearedChatFromRecent(dialogId: string, lastId: number)
+	{
+		void Core.getStore().dispatch('recent/clearHistory', { dialogId, lastId });
+	}
+
+	#updateRecentMetadata(params: MessageAddParams): void
+	{
+		const fields = { lastActivityDate: params.dateLastActivity };
+		if (params.message.chatId === params.chatId)
+		{
+			fields.ownMessageId = params.message.id;
+		}
+
+		void Core.getStore().dispatch('recent/update', {
+			dialogId: params.dialogId,
+			fields,
+		});
 	}
 
 	#deleteLastMessage(dialogId: number, newLastMessage: RawMessage)

@@ -96,6 +96,38 @@ jn.define('im/messenger/db/table/reaction', (require, exports, module) => {
 		}
 
 		/**
+		 * A reaction is kept by the id of its message alone, so a cleared range of history reaches it
+		 * only through b_im_message: the call belongs before the messages of the range are deleted.
+		 *
+		 * @param {number} chatId
+		 * @param {?number} [lastId] the last message to delete; without it the whole chat goes
+		 * @return {Promise<Awaited<{}>>}
+		 */
+		async deleteByChatIdUpTo(chatId, lastId = null)
+		{
+			if (!Feature.isLocalStorageEnabled || this.readOnly || !Type.isNumber(chatId))
+			{
+				return Promise.resolve({});
+			}
+
+			if (!Type.isNumber(lastId))
+			{
+				return this.deleteByChatId(chatId);
+			}
+
+			return this.executeSql({
+				query: `
+					DELETE FROM ${this.getName()}
+					WHERE messageId IN (
+						SELECT id FROM b_im_message
+						WHERE chatId = ? AND id <= ?
+					);
+				`,
+				values: [chatId, lastId],
+			});
+		}
+
+		/**
 		 * @param {Array<number>} messageIdList
 		 * @return {Promise<Awaited<{}>>}
 		 */

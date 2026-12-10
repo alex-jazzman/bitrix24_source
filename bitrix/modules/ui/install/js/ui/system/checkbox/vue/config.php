@@ -6,9 +6,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 return [
 	'rel' => [
-		'main.polyfill.core',
-		'ui.icon-set.api.vue',
-		'ui.icon-set.outline',
+		'ui.system.checkbox',
 	],
 	'skip_core' => true,
 ];

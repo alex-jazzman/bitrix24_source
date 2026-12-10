@@ -33,6 +33,13 @@ return [
 				],
 			],
 			[
+				'id' => 'sign-template',
+				'options' => [
+					'dynamicLoad' => true,
+					'dynamicSearch' => true,
+				],
+			],
+			[
 				'id' => 'signers-list',
 				'options' => [
 					'dynamicLoad' => true,

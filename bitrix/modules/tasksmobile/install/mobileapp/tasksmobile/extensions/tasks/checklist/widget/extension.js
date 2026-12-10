@@ -126,10 +126,15 @@ jn.define('tasks/checklist/widget', (require, exports, module) => {
 		onChangeFilter = async (params) => {
 			const { onFilterChanged } = this.props;
 
-			this.checklistComponent.reload(params);
 			const moreMenuParams = await this.menuMore.reload(params);
-
-			onFilterChanged?.(this.getFilter());
+			if (onFilterChanged)
+			{
+				onFilterChanged(moreMenuParams);
+			}
+			else
+			{
+				this.checklistComponent.reload(moreMenuParams);
+			}
 
 			this.openManager.update({
 				highlightMoreButton: Object.values(moreMenuParams).some((value) => value),
@@ -205,6 +210,7 @@ jn.define('tasks/checklist/widget', (require, exports, module) => {
 		/** @private */
 		handleOnShowMoreMenu = () => {
 			Keyboard.dismiss();
+			this.menuMore.syncState(this.getFilter());
 			this.menuMore.show(this.parentWidget);
 		};
 

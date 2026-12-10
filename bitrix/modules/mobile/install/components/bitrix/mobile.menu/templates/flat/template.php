@@ -194,26 +194,6 @@ if (CModule::IncludeModule('im'))
 				<?= htmlspecialcharsbx(GetMessage('MB_CRM_ACTIVITY')) ?>
 			</div>
 		</div>
-		<? if (!$userPerms->HavePerm('CONTACT', BX_CRM_PERM_NONE, 'READ')): ?>
-		<div class="menu-item" id="crm_contact_list"
-					data-url="/mobile/crm/contact/"
-					data-pageid="crm_contact_list"
-					data-bx24ModernStyle="Y">
-			<div class="menu-item-inner menu-icon-contacts">
-				<?= htmlspecialcharsbx(GetMessage('MB_CRM_CONTACT')) ?>
-			</div>
-		</div>
-	<? endif; ?>
-		<? if (!$userPerms->HavePerm('COMPANY', BX_CRM_PERM_NONE, 'READ')): ?>
-		<div class="menu-item" id="crm_company_list"
-					data-url="/mobile/crm/company/"
-					data-pageid="crm_company_list"
-					data-bx24ModernStyle="Y">
-			<div class="menu-item-inner menu-icon-company">
-				<?= htmlspecialcharsbx(GetMessage('MB_CRM_COMPANY')) ?>
-			</div>
-		</div>
-	<? endif; ?>
 		<? if (!$userPerms->HavePerm('DEAL', BX_CRM_PERM_NONE, 'READ')): ?>
 		<div class="menu-item" id="crm_deal_list"
 					data-url="/mobile/crm/deal/"
@@ -221,16 +201,6 @@ if (CModule::IncludeModule('im'))
 					data-bx24ModernStyle="Y">
 			<div class="menu-item-inner menu-icon-deals">
 				<?= htmlspecialcharsbx(GetMessage('MB_CRM_DEAL')) ?>
-			</div>
-		</div>
-	<? endif; ?>
-		<? if (!$userPerms->HavePerm('LEAD', BX_CRM_PERM_NONE, 'READ')): ?>
-		<div class="menu-item" id="crm_lead_list"
-					data-url="/mobile/crm/lead/"
-					data-pageid="crm_lead_list"
-					data-bx24ModernStyle="Y">
-			<div class="menu-item-inner menu-icon-leads">
-				<?= htmlspecialcharsbx(GetMessage('MB_CRM_LEAD')) ?>
 			</div>
 		</div>
 	<? endif; ?>

@@ -59,6 +59,7 @@ export {
 export {
 	HighlighterIcon,
 	TextColorIcon,
+	TextColorLetterIcon,
 	LinkIcon,
 	ExternalLinkIcon,
 	CornerDownLeftIcon,

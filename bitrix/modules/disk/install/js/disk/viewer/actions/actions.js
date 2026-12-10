@@ -47,7 +47,7 @@
 			return;
 		}
 
-		var isOnlyOffice = BX.Disk.getDocumentService() === 'onlyoffice';
+		var isOnlyOffice = BX.Disk.isOfficeEditorCode(BX.Disk.getDocumentService());
 		if (!isOnlyOffice && BX.getClass('BX.Disk.Viewer.OnlyOfficeItem'))
 		{
 			isOnlyOffice = item instanceof BX.Disk.Viewer.OnlyOfficeItem;
@@ -105,10 +105,14 @@
 	BX.Disk.Viewer.Actions.openInNewTab = function (item, params, additionalParams)
 	{
 		additionalParams = additionalParams || {};
+		const url = BX.getClass('BX.Disk.Viewer.BoardItem') && item instanceof BX.Disk.Viewer.BoardItem
+			? (item.getDocumentViewUrl() || params.url)
+			: params.url
+		;
 
 		if (additionalParams.modalWindow)
 		{
-			additionalParams.modalWindow.location = params.url;
+			additionalParams.modalWindow.location = url;
 
 			if (additionalParams.modalWindow.focus)
 			{
@@ -118,7 +122,7 @@
 			return;
 		}
 
-		const newWindow = window.open(params.url, '_blank');
+		const newWindow = window.open(url, '_blank');
 
 		if (newWindow)
 		{
@@ -167,7 +171,7 @@
 						{
 							BX.UI.Viewer.Instance.reloadCurrentItem();
 						}
-						else if (BX.Disk.getDocumentService() !== 'onlyoffice')
+						else if (!BX.Disk.isOfficeEditorCode(BX.Disk.getDocumentService()))
 						{
 							BX.Disk.showModalWithStatusAction();
 						}
@@ -205,11 +209,15 @@
 		}
 
 		BX.SidePanel.Instance.open("widget:file-props-" + fileId, {
+			// The title is the accessible name of the slider dialog. The panel only lies over the
+			// page it is opened from, so the browser title is left to that page.
+			title: BX.Loc.getMessage('DISK_VIEWER_ACTIONS_FILE_PROPERTIES_TITLE'),
+			allowChangeTitle: false,
 			cacheable: false,
 			contentCallback: function (slider) {
 				var promise = new BX.Promise();
+				// the slider puts response.data.html in place and runs its scripts once by itself
 				BX.ajax.runAction('disk.file.showProperties', request).then(function(response){
-					slider.getData().set("configurationFormContent", response.data.html);
 					promise.fulfill(response.data);
 				});
 
@@ -217,12 +225,6 @@
 			},
 			animationDuration: 100,
 			width: 370,
-			events: {
-				onLoad: function (event) {
-					var slider = event.getSlider();
-					BX.html(slider.layout.content, slider.getData().get("configurationFormContent"));
-				}
-			}
 		});
 	};
 

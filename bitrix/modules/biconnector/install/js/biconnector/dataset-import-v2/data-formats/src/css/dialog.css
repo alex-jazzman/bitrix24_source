@@ -24,8 +24,8 @@ body.biconnector-dataset-import-v2-formats-page .ui-button-panel {
 }
 
 .biconnector-dataset-import-v2-formats__hint-link {
-	color: var(--ui-color-accent-main-primary, #0075ff);
-	text-decoration: none;
+	color: var(--ui-color-accent-main-link);
+	text-decoration: underline;
 }
 
 .biconnector-dataset-import-v2-formats__hint-link:hover {
@@ -48,7 +48,7 @@ body.biconnector-dataset-import-v2-formats-page .ui-button-panel {
 .biconnector-dataset-import-v2-formats__field-sublabel {
 	font-size: 12px;
 	line-height: 16px;
-	color: var(--ui-color-base-3, #828b95);
+	color: var(--ui-color-gray-80);
 	margin-bottom: 4px;
 }
 
@@ -56,7 +56,7 @@ body.biconnector-dataset-import-v2-formats-page .ui-button-panel {
 	width: 100%;
 	padding: 9px 36px 9px 12px;
 	box-sizing: border-box;
-	border: 1px solid var(--ui-color-design-outline-stroke-alt1, #dfe0e3);
+	border: 1px solid var(--ui-color-base-3);
 	border-radius: 8px;
 	background: var(--ui-color-bg-content-primary, #fff);
 	color: var(--ui-color-base-1, #333);
@@ -79,7 +79,7 @@ body.biconnector-dataset-import-v2-formats-page .ui-button-panel {
 	width: 100%;
 	padding: 9px 12px;
 	box-sizing: border-box;
-	border: 1px solid var(--ui-color-design-outline-stroke-alt1, #dfe0e3);
+	border: 1px solid var(--ui-color-base-3);
 	border-radius: 8px;
 	background: var(--ui-color-bg-content-primary, #fff);
 	color: var(--ui-color-base-1, #333);
@@ -98,8 +98,39 @@ body.biconnector-dataset-import-v2-formats-page .ui-button-panel {
 	border-color: var(--ui-color-accent-main-alert, #ff5752);
 }
 
+.biconnector-dataset-import-v2-formats__select:focus-visible,
+.biconnector-dataset-import-v2-formats__custom-input:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
 .biconnector-dataset-import-v2-formats__error {
 	font-size: 12px;
 	line-height: 16px;
-	color: var(--ui-color-accent-main-alert, #ff5752);
+	color: var(--ui-color-red-80);
+}
+
+/* The slider of the formats is 630 px wide at 100 %: the padding shrinks only on a really narrow screen */
+@media (max-width: 480px) {
+	.biconnector-dataset-import-v2-formats__body {
+		padding: 16px;
+	}
+}
+
+@media (max-width: 720px) {
+	.biconnector-dataset-import-v2-formats__field {
+		min-width: 0;
+	}
+
+	.biconnector-dataset-import-v2-formats__select,
+	.biconnector-dataset-import-v2-formats__custom-input {
+		max-width: 100%;
+	}
+}
+
+@media (forced-colors: active) {
+	.biconnector-dataset-import-v2-formats__select:focus-visible,
+	.biconnector-dataset-import-v2-formats__custom-input:focus-visible {
+		outline-color: Highlight;
+	}
 }

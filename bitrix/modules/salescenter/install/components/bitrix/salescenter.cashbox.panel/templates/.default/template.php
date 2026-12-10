@@ -28,6 +28,7 @@ Extension::load([
 	'salescenter.manager',
 	'ui.design-tokens',
 	'ui.fonts.opensans',
+	'salescenter.a11y',
 ]);
 
 \Bitrix\UI\Toolbar\Facade\Toolbar::deleteFavoriteStar();

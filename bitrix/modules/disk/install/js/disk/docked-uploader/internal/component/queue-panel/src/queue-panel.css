@@ -1,0 +1,88 @@
+.disk-docked-uploader-queue-list {
+	/* The thin scrollbar of the disk pickers. Its room is kept whether the list scrolls or not,
+	   and taken off the right inset, so the bars and crosses of the sections end where the
+	   summary bar above them does in either case. */
+	--disk-docked-uploader-scrollbar-size: 8px;
+	--disk-docked-uploader-scrollbar-thumb: var(--ui-color-base-5);
+
+	display: flex;
+	flex-direction: column;
+	/* Rows past the height of the layout scroll inside the list, and it is that scroll the
+	   render window listens to for the next slice. What no longer fits on a short screen is
+	   given way by the body of the widget around it, which scrolls the list into view. */
+	overflow-y: auto;
+	scrollbar-gutter: stable;
+	max-height: 440px;
+	padding: 0 calc(var(--ui-space-inset-lg) - var(--disk-docked-uploader-scrollbar-size))
+		var(--ui-space-inset-lg) var(--ui-space-inset-lg);
+}
+
+/* Chromium and Safari draw the pseudo-elements; once `scrollbar-width` is set they fall back to
+   the native bar, so the standard properties stay in the branch for the others (Firefox). The
+   transparent border insets the thumb into a floating pill. */
+.disk-docked-uploader-queue-list::-webkit-scrollbar {
+	width: var(--disk-docked-uploader-scrollbar-size);
+}
+
+.disk-docked-uploader-queue-list::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+.disk-docked-uploader-queue-list::-webkit-scrollbar-thumb {
+	background-color: var(--disk-docked-uploader-scrollbar-thumb-state, var(--disk-docked-uploader-scrollbar-thumb));
+	background-clip: padding-box;
+	border: 2px solid transparent;
+	border-radius: var(--ui-border-radius-sm);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+	.disk-docked-uploader-queue-list {
+		scrollbar-width: thin;
+		scrollbar-color: var(--disk-docked-uploader-scrollbar-thumb-state, var(--disk-docked-uploader-scrollbar-thumb))
+			transparent;
+	}
+}
+
+/* With a pointer that hovers, the thumb shows only while the list is hovered, dragged or holds
+   the keyboard focus; its colour alone changes, the room stays, so nothing shifts. */
+@media (hover: hover) {
+	.disk-docked-uploader-queue-list {
+		--disk-docked-uploader-scrollbar-thumb-state: transparent;
+	}
+
+	.disk-docked-uploader-queue-list:hover,
+	.disk-docked-uploader-queue-list:active,
+	.disk-docked-uploader-queue-list:focus-visible,
+	.disk-docked-uploader-queue-list:focus-within {
+		--disk-docked-uploader-scrollbar-thumb-state: var(--disk-docked-uploader-scrollbar-thumb);
+	}
+}
+
+/* The rows of one queue, marked up as a list. A released spacer stands outside of it and is
+   measured off the top of the first kept row, so the gap between the rows is taken into
+   account by the measurement itself. */
+.disk-docked-uploader-queue-rows {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.disk-docked-uploader-queue-group {
+	display: flex;
+	flex-direction: column;
+}
+
+/* One queue is told from the next by the space between the sections alone; the first opens
+   the panel and needs none. The space is a margin of the next section, not a gap of the list:
+   a released spacer is measured up to the top of the section it stands for, margin included,
+   so the section kept right after a spacer must not get it again - and this selector does not
+   match it. */
+.disk-docked-uploader-queue-group + .disk-docked-uploader-queue-group {
+	margin-top: var(--ui-space-stack-sm);
+}
+
+/* Stands in for the rows released above the visible area. It holds no content, so without
+   this the column of the scroll container would squeeze it and the rows below would jump. */
+.disk-docked-uploader-queue-released {
+	flex-shrink: 0;
+}

@@ -30,6 +30,7 @@ import {
 import {
 	registration as actTaskKeepUnboundRegistration,
 } from '../../setting/sales/act-task-keep-unbound';
+import { registration as dealDaysBeforeCloseRegistration } from '../../setting/sales/deal-days-before-close';
 import { type SettingsSectionRegistration } from '../../model/types';
 
 function getMessage(key: string): string
@@ -67,6 +68,7 @@ export const salesSection: SettingsSectionRegistration = {
 			title: getMessage('CRM_SETTINGS_HUB_BLOCK_DEALS_TITLE'),
 			icon: 'o-handshake',
 			settings: [
+				dealDaysBeforeCloseRegistration,
 				conversionEnableAutocreateRegistration,
 				enableAutoGenRcRegistration,
 				enableCloseDateSyncRegistration,

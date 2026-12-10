@@ -9,6 +9,7 @@ return [
 	'css' => 'dist/condition.bundle.css',
 	'js' => 'dist/condition.bundle.js',
 	'rel' => [
+		'bizproc.a11y',
 		'bp_field_type',
 		'main.core',
 		'main.core.events',

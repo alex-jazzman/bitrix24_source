@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_core_events, ui_autoLaunch, ui_buttons, ui_designTokens_air, ui_iconSet_api_core, ui_iconSet_outline, ui_system_dialog, ui_system_label, ui_system_typography, biconnector_apacheSupersetAnalytics) {
+(function (exports, main_core, main_core_events, main_popup, ui_a11y, ui_autoLaunch, ui_buttons, ui_designTokens_air, ui_iconSet_api_core, ui_iconSet_outline, ui_system_dialog, ui_system_label, ui_system_typography, biconnector_apacheSupersetAnalytics) {
 	'use strict';
 
 	const SCALE = 2;
@@ -362,8 +362,15 @@ this.BX = this.BX || {};
 	const LAUNCHER_CLASS_NAME = 'BX.BIConnector.BitrixGptLauncher';
 	const BLOCK_CLASS = 'biconnector-bitrixgpt-bi-announce';
 	const TITLE_ID = 'biconnector-bitrixgpt-bi-announce-title';
+	const LAUNCHER_PANEL_SELECTOR = '#app__right-panel';
+	const LAUNCHER_TRIGGER_SELECTOR = '[data-bitrixgpt-trigger]';
 	const ART_LAYERS = ['back', 'icon-0', 'icon-1', 'icon-2', 'icon-3', 'logo', 'mascot'];
-	const BRAND_WORD = 'BitrixGPT';
+	const EXTENSION_NAME = 'biconnector.bitrixgpt-bi-announce';
+	const AGENT_NAME_PLACEHOLDER = '#AGENT_NAME#';
+	const getAgentName = () => {
+		const name = main_core.Extension.getSettings(EXTENSION_NAME).get('agentName');
+		return main_core.Type.isStringFilled(name) ? name : '';
+	};
 	const BACKGROUND_URL_PATTERN = /url\(["']?(.+?)["']?\)/;
 	const PARALLAX_SHIFT_X = 12;
 	const PARALLAX_SHIFT_Y = 8;
@@ -385,7 +392,9 @@ this.BX = this.BX || {};
 	});
 	const getMessage = key => {
 		const versioned = `${key}_MSGVER_1`;
-		return main_core.Loc.getMessage(main_core.Loc.hasMessage(versioned) ? versioned : key) ?? '';
+		return main_core.Loc.getMessage(main_core.Loc.hasMessage(versioned) ? versioned : key, {
+			[AGENT_NAME_PLACEHOLDER]: getAgentName()
+		}) ?? '';
 	};
 	class BitrixGptBiAnnounce {
 		static #instance = null;
@@ -397,6 +406,10 @@ this.BX = this.BX || {};
 		#done = null;
 		#closeEvent = null;
 		#isCloseEventSent = false;
+		#formerFocus = null;
+		#hasPlatformTrap = false;
+		#focusTrap = null;
+		#returnTarget = null;
 		#water = null;
 		#artNode = null;
 		#pointer = null;
@@ -429,6 +442,8 @@ this.BX = this.BX || {};
 			this.#unbindParallax();
 			this.#unmountWater();
 			this.#release();
+			this.#focusTrap?.destroy();
+			this.#focusTrap = null;
 			this.#dialog = null;
 			if (BitrixGptBiAnnounce.#instance === this) {
 				BitrixGptBiAnnounce.#instance = null;
@@ -552,6 +567,12 @@ this.BX = this.BX || {};
 			});
 			this.#dialog.subscribe('onShow', this.#handleDialogShow);
 			this.#dialog.subscribe('onHide', this.#handleDialogHide);
+			const {
+				activeElement,
+				body
+			} = document;
+			this.#formerFocus = activeElement instanceof HTMLElement && activeElement !== body ? activeElement : null;
+			this.#hasPlatformTrap = main_popup.Popup.shouldUseFocusTrapByDefault();
 			this.#dialog.show();
 			this.#sendAnalytics(AnalyticsEvent.Shown);
 		}
@@ -559,6 +580,9 @@ this.BX = this.BX || {};
 			const dialogContainer = this.#contentNode?.closest('[role="dialog"]');
 			if (dialogContainer !== null && dialogContainer !== undefined) {
 				main_core.Dom.attr(dialogContainer, 'aria-labelledby', TITLE_ID);
+			}
+			if (!this.#hasPlatformTrap) {
+				this.#activateFocusTrap(dialogContainer ?? this.#contentNode);
 			}
 			this.#bindParallax();
 			this.#mountWater();
@@ -568,9 +592,8 @@ this.BX = this.BX || {};
 				this.#isCloseEventSent = true;
 				this.#sendAnalytics(this.#closeEvent ?? AnalyticsEvent.Close);
 			}
-			if (this.#closeEvent === AnalyticsEvent.Try) {
-				this.#openLauncher();
-			}
+			this.#returnTarget = this.#closeEvent === AnalyticsEvent.Try ? this.#openLauncher() : this.#resolveReturnTarget();
+			this.#restoreFocus();
 			this.#unbindParallax();
 			this.#unmountWater();
 			this.#dialog = null;
@@ -657,6 +680,62 @@ this.BX = this.BX || {};
 		}
 		#openLauncher() {
 			this.#getLauncher()?.getInstance()?.open();
+			return document.querySelector(LAUNCHER_PANEL_SELECTOR) ?? this.#resolveReturnTarget();
+		}
+		#activateFocusTrap(container) {
+			if (container === null) {
+				return;
+			}
+			this.#focusTrap = new ui_a11y.FocusTrap(container, {
+				initialFocus: 'container',
+				restoreFocus: () => this.#returnTarget
+			});
+			this.#focusTrap.activate();
+		}
+		#restoreFocus() {
+			if (this.#focusTrap !== null) {
+				this.#focusTrap.destroy();
+				this.#focusTrap = null;
+				return;
+			}
+			const target = this.#returnTarget;
+			if (target === null) {
+				return;
+			}
+			queueMicrotask(() => {
+				if (target.isConnected) {
+					target.focus({
+						preventScroll: true
+					});
+				}
+			});
+		}
+		#resolveReturnTarget() {
+			const former = this.#formerFocus;
+			this.#formerFocus = null;
+			if (former !== null && former.isConnected && ui_a11y.InteractivityChecker.isVisible(former)) {
+				return former;
+			}
+			if (this.#surface === AnnounceSurface.Detail) {
+				const triggers = [...document.querySelectorAll(LAUNCHER_TRIGGER_SELECTOR)];
+				const trigger = triggers.find(node => ui_a11y.InteractivityChecker.isVisible(node));
+				if (trigger !== undefined) {
+					return trigger;
+				}
+			}
+			return BitrixGptBiAnnounce.#prepareStartOfPage();
+		}
+		static #prepareStartOfPage() {
+			const {
+				body
+			} = document;
+			if (!body.hasAttribute('tabindex')) {
+				main_core.Dom.attr(body, 'tabindex', '-1');
+				main_core.Event.bindOnce(body, 'blur', () => {
+					main_core.Dom.attr(body, 'tabindex', null);
+				});
+			}
+			return body;
 		}
 		#createButtons() {
 			if (this.#surface === AnnounceSurface.List) {
@@ -722,13 +801,14 @@ this.BX = this.BX || {};
 				tag: 'h3',
 				className: `${BLOCK_CLASS}__title`
 			});
-			const brandAt = text.indexOf(BRAND_WORD);
+			const brandWord = getAgentName();
+			const brandAt = brandWord === '' ? -1 : text.indexOf(brandWord);
 			if (brandAt < 0) {
 				return title;
 			}
-			const brand = main_core.Tag.render`<span class="${BLOCK_CLASS}__brand">${BRAND_WORD}</span>`;
+			const brand = main_core.Tag.render`<span class="${BLOCK_CLASS}__brand">${brandWord}</span>`;
 			main_core.Dom.clean(title);
-			title.append(text.slice(0, brandAt), brand, text.slice(brandAt + BRAND_WORD.length));
+			title.append(text.slice(0, brandAt), brand, text.slice(brandAt + brandWord.length));
 			return title;
 		}
 		#renderCloseButton() {
@@ -796,5 +876,5 @@ this.BX = this.BX || {};
 	exports.AnnounceSurface = AnnounceSurface;
 	exports.BitrixGptBiAnnounce = BitrixGptBiAnnounce;
 
-})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Event, BX.UI.AutoLaunch, BX.UI, window, BX.UI.IconSet, window, BX.UI.System, BX.UI.System.Label, BX.UI.System.Typography, BX.BIConnector);
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Event, BX.Main, BX.UI.Accessibility, BX.UI.AutoLaunch, BX.UI, window, BX.UI.IconSet, window, BX.UI.System, BX.UI.System.Label, BX.UI.System.Typography, BX.BIConnector);
 //# sourceMappingURL=bitrixgpt-bi-announce.bundle.js.map

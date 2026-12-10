@@ -18,6 +18,7 @@ jn.define('settings-v2/ui/items', (require, exports, module) => {
 	const { CacheIntervalSelectorItem } = require('settings-v2/ui/items/src/cache-interval-selector');
 	const { CacheInfoItem } = require('settings-v2/ui/items/src/cache-info');
 	const { CacheBannerItem } = require('settings-v2/ui/items/src/cache-banner');
+	const { DeviceStorageBarItem } = require('settings-v2/ui/items/src/device-storage-bar');
 	const { BannerItem } = require('settings-v2/ui/items/src/banner');
 	const { ImageItem } = require('settings-v2/ui/items/src/image');
 	const { StyleSwitchItem } = require('settings-v2/ui/items/src/style-switch');
@@ -64,6 +65,8 @@ jn.define('settings-v2/ui/items', (require, exports, module) => {
 					return new CacheInfoItem(item);
 				case SettingItemType.CACHE_BANNER:
 					return new CacheBannerItem(item);
+				case SettingItemType.DEVICE_STORAGE_BAR:
+					return new DeviceStorageBarItem(item);
 				case SettingItemType.CACHE_INFO_BUTTON:
 					return new CacheInfoButtonItem(item);
 				case SettingItemType.BANNER:

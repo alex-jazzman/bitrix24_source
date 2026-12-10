@@ -422,7 +422,7 @@
 
 		if (activitiesItems.length > 0)
 			result.push({
-				tabName: BX.message('BIZPROC_JS_BP_SELECTOR_ACTIVITIES'),
+				tabName: BX.message('BIZPROC_JS_BP_SELECTOR_ACTIVITY_RESULTS'),
 				tabId: 'activities',
 				items: this.filterItems(activitiesItems, query)
 			});

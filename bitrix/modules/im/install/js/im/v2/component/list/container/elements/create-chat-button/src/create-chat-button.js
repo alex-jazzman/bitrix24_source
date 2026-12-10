@@ -1,5 +1,9 @@
+import { BIcon, Outline } from 'ui.icon-set.api.vue';
+import 'ui.icon-set.outline';
 import { defineComponent } from 'ui.vue3';
 
+import { Spinner, SpinnerSize, SpinnerColor } from 'im.v2.component.elements.loader';
+import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import 'im.v2.css.classes';
 
 import './css/create-chat-button.css';
@@ -7,10 +11,20 @@ import './css/create-chat-button.css';
 // @vue/component
 export const CreateChatButton = defineComponent({
 	name: 'CreateChatButton',
+	components: { BIcon, Spinner },
 	props: {
 		isLoading: {
 			type: Boolean,
 			default: false,
+		},
+	},
+	computed: {
+		Outline: () => Outline,
+		SpinnerSize: () => SpinnerSize,
+		SpinnerColor: () => SpinnerColor,
+		isAirDesignEnabled(): boolean
+		{
+			return FeatureManager.isFeatureAvailable(Feature.isAirDesignEnabled);
 		},
 	},
 	methods: {
@@ -44,7 +58,12 @@ export const CreateChatButton = defineComponent({
 			:aria-label="loc('IM_LIST_CONTAINER_CREATE_CHAT_BUTTON_ARIA')"
 			@keydown="handleActivationKeydown"
 		>
-			<div v-if="isLoading" class="bx-im-list-container-create-chat__spinner"></div>
+			<Spinner v-if="isLoading" :size="SpinnerSize.XS" :color="SpinnerColor.grey" />
+			<BIcon
+				v-else-if="isAirDesignEnabled"
+				:name="Outline.PLUS_L"
+				class="bx-im-list-container-create-chat__icon-air"
+			/>
 			<div v-else class="bx-im-list-container-create-chat__icon"></div>
 		</div>
 	`,

@@ -258,7 +258,9 @@ if ($arResult["FatalErrorMessage"] == '')
 			CBPDocument::TerminateWorkflow(
 				$_REQUEST["stop_bizproc_id"],
 				$arState["DOCUMENT_ID"],
-				$arErrorsTmp
+				$arErrorsTmp,
+				'',
+				\Bitrix\Bizproc\Public\Entity\WorkflowRun\WorkflowStopCause::manual((int)$GLOBALS["USER"]->GetID()),
 			);
 
 			if (count($arErrorsTmp) > 0)

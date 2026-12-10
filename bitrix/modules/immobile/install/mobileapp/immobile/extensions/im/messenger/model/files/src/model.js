@@ -287,14 +287,21 @@ jn.define('im/messenger/model/files/model', (require, exports, module) => {
 				});
 			},
 
-			/** @function filesModel/deleteByChatId */
+			/**
+			 * @function filesModel/deleteByChatId
+			 * @param store
+			 * @param {{ chatId: number, keepFileIdList: ?Array<number> }} payload keepFileIdList holds
+			 * the files a message of another chat still shows: the collection is global by file id, so
+			 * without them a chat being emptied takes down the attachment of a chat that stays
+			 */
 			deleteByChatId: (store, payload) => {
-				const { chatId } = payload;
+				const { chatId, keepFileIdList } = payload;
 
 				store.commit('deleteByChatId', {
 					actionName: 'deleteByChatId',
 					data: {
 						chatId,
+						keepFileIdSet: new Set((keepFileIdList ?? []).map(Number)),
 					},
 				});
 			},
@@ -407,11 +414,11 @@ jn.define('im/messenger/model/files/model', (require, exports, module) => {
 			deleteByChatId: (state, payload) => {
 				logger.log('filesModel: deleteByChatId mutation', payload);
 
-				const { chatId } = payload.data;
+				const { chatId, keepFileIdSet } = payload.data;
 
 				for (const file of Object.values(state.collection))
 				{
-					if (file.chatId === chatId)
+					if (file.chatId === chatId && !keepFileIdSet?.has(Number(file.id)))
 					{
 						delete state.collection[file.id];
 					}

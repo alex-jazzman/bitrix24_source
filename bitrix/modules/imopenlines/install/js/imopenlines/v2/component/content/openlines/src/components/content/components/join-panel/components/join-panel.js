@@ -109,12 +109,13 @@ export const JoinPanel = {
 		},
 	},
 	template: `
-		<ul class="bx-imol-textarea_join-panel-list-button">
+		<ul class="bx-imol-textarea_join-panel-list-button" data-testid="openlines-join-panel">
 			<li v-if="isNewSession && !isClosed" class="bx-imol-textarea_join-panel-item-button">
 				<UiButton
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.FILLED"
 					:text="loc('IMOL_CONTENT_TEXTAREA_JOIN_PANEL_ANSWER')"
+					:dataset="{ testid: 'openlines-join-panel-answer-btn' }"
 					@click="answerDialog"
 				/>
 			</li>
@@ -123,6 +124,7 @@ export const JoinPanel = {
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.FILLED"
 					:text=textStartJoinButtons
+					:dataset="{ testid: 'openlines-join-panel-join-btn' }"
 					@click="handleDialogAccess"
 				/>
 			</li>
@@ -131,6 +133,7 @@ export const JoinPanel = {
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.OUTLINE"
 					:text="loc('IMOL_CONTENT_BUTTON_TRANSFER')"
+					:dataset="{ testid: 'openlines-join-panel-transfer-btn' }"
 					@click="openChatTransferPopup"
 				/>
 			</li>
@@ -139,6 +142,7 @@ export const JoinPanel = {
 					:size="ButtonSize.LARGE"
 					:style="AirButtonStyle.FILLED_ALERT"
 					:text="loc('IMOL_CONTENT_TEXTAREA_JOIN_PANEL_CLOSE')"
+					:dataset="{ testid: 'openlines-join-panel-close-btn' }"
 					@click="closeDialog"
 				/>
 			</li>

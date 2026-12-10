@@ -1,0 +1,42 @@
+.disk-docked-uploader-overall {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.disk-docked-uploader-overall__meta {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-xs);
+}
+
+/* The volume is a short figure that reads only whole; a worded status beside it gives way and
+   wraps instead. */
+.disk-docked-uploader-overall__label {
+	font-variant-numeric: tabular-nums;
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.disk-docked-uploader-overall__status {
+	min-width: 0;
+	text-align: end;
+	text-wrap: balance;
+}
+
+/* The percent is drawn on the bar and hidden from a screen reader there; the label keeps it
+   in words, so the reader hears the percent and the volume together. */
+.disk-docked-uploader-overall__for-reader {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}

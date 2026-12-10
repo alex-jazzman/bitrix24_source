@@ -1,12 +1,13 @@
+import { Loc, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
-import { Loc } from 'main.core';
-import { MessageMenu } from 'im.v2.lib.menu';
 import { Outline as OutlineIcons } from 'ui.icon-set.api.core';
+import { type MenuItemOptions } from 'ui.system.menu';
 
-import { VoteApplication } from 'vote.application';
+import { MessageMenu } from 'im.v2.lib.menu';
+
 import { VoteAnalytics } from 'vote.analytics';
-import type { VoteElementState, QuestionElementState } from 'vote.store.vote';
-import type { MenuItemOptions } from 'ui.system.menu';
+import { VoteApplication } from 'vote.application';
+import { type VoteElementState, type QuestionElementState } from 'vote.store.vote';
 
 export class VoteMessageMenu extends MessageMenu
 {
@@ -25,9 +26,10 @@ export class VoteMessageMenu extends MessageMenu
 			this.getShowResultsItem(),
 			this.getRevokeItem(),
 			this.getCopyLinkItem(),
-			this.getPinItem(),
+			...this.getPinItems(),
 			this.getFavoriteItem(),
 			this.getCompleteItem(),
+			this.getResumeItem(),
 			this.getDeleteItem(),
 		];
 	}
@@ -78,6 +80,24 @@ export class VoteMessageMenu extends MessageMenu
 		};
 	}
 
+	getResumeItem(): ?MenuItemOptions
+	{
+		if (!this.#canResumeVote())
+		{
+			return null;
+		}
+
+		return {
+			title: Loc.getMessage('VOTE_RESUME'),
+			icon: OutlineIcons.RESUME,
+			onClick: () => {
+				// The menu returns the focus to its opener first: the form takes it from there and gives it back.
+				this.close();
+				EventEmitter.emit('vote:message-menu:resume-vote', { entityId: this.context.id });
+			},
+		};
+	}
+
 	getShowResultsItem(): ?MenuItemOptions
 	{
 		if (!this.#canShowResults())
@@ -111,6 +131,22 @@ export class VoteMessageMenu extends MessageMenu
 		}
 
 		return !vote.isCompleted && vote.canEdit;
+	}
+
+	// Only a card of the new mode with its cycle can be resumed: a legacy card keeps the old actions.
+	#canResumeVote(): boolean
+	{
+		const vote = this.#getCurrentVote();
+		if (!vote)
+		{
+			return false;
+		}
+
+		return vote.isCompleted
+			&& vote.canEdit
+			&& vote.lifecycleEnabled === true
+			&& Type.isNumber(vote.cycleVersion)
+		;
 	}
 
 	#canShowResults(): boolean

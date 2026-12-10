@@ -715,10 +715,32 @@ class CBPAiProcessingActivity extends CBPActivity implements IBPEventActivity, I
 			return \Bitrix\AI\Context::getFake();
 		}
 
-		$context = new \Bitrix\AI\Context($builder->getContextModule(), $builder->getContextId());
+		$context = new \Bitrix\AI\Context(
+			$builder->getContextModule(),
+			$builder->getContextId(),
+			$this->getAiRequestUserId(),
+		);
 		$context->setParameters($builder->getParams());
 
 		return $context;
+	}
+
+	/**
+	 * The user on whose behalf the workflow acts, not the one whose hit resumes it (e.g. an approver).
+	 */
+	private function getAiRequestUserId(): int
+	{
+		// Bizproc before 26.2100.0 has no automation initiator.
+		if (method_exists($this, 'getAutomationInitiatorId'))
+		{
+			$initiatorId = $this->getAutomationInitiatorId();
+			if ($initiatorId > 0)
+			{
+				return $initiatorId;
+			}
+		}
+
+		return (int)$this->workflow?->getStartedBy();
 	}
 
 	private static function getAvailableReturnTypes(): array

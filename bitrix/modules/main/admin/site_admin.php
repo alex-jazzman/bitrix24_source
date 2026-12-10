@@ -22,9 +22,23 @@ $lAdmin = new CAdminList($sTableID, $oSort);
 
 if ($lAdmin->EditAction() && $isAdmin)
 {
+	$allowedFields = array_fill_keys(['ACTIVE', 'SORT', 'NAME', 'DIR', 'DEF'], true);
 	foreach ($_POST['FIELDS'] as $ID=>$arFields)
 	{
-		if (!$lAdmin->IsUpdated($ID))
+		if (!$lAdmin->IsUpdated($ID) || !is_array($arFields))
+		{
+			continue;
+		}
+
+		foreach ($arFields as $key => $value)
+		{
+			if (!isset($allowedFields[$key]) || !is_string($value))
+			{
+				unset($arFields[$key]);
+			}
+		}
+
+		if ($arFields === [])
 		{
 			continue;
 		}

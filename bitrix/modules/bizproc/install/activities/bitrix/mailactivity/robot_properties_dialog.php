@@ -122,13 +122,15 @@ $config = array(
 	'useDisk' => CModule::IncludeModule('disk'),
 	'label' => $attachment['Name'],
 	'labelFile' => $attachmentType['Options']['file'],
-	'labelDisk' => $attachmentType['Options']['disk']
+	'labelDisk' => $attachmentType['Options']['disk'],
+	'allowDiskExpressions' => true,
 );
 
 if ($dialog->getCurrentValue($attachmentType['FieldName']) === 'disk')
 {
 	$config['selected'] = \Bitrix\Bizproc\Automation\Helper::prepareDiskAttachments(
-		$dialog->getCurrentValue($attachment['FieldName'])
+		$dialog->getCurrentValue($attachment['FieldName']),
+		true,
 	);
 }
 else

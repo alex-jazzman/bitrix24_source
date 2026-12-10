@@ -1,6 +1,6 @@
 export { RecentService } from './recent/recent';
 export { AnswerService } from './answer/answer';
-export { FinishService } from './finish/finish';
+export { SessionFinishService } from './finish/finish';
 export { PinService } from './pin/pin';
 export { InterceptService } from './intercept/intercept';
 export { SkipService } from './skip/skip';
@@ -14,12 +14,26 @@ export { SearchService } from './search/search';
 export { CrmFormService } from './crm-form/crm-form';
 export { CrmService } from './crm/crm';
 export { QuickReplyService } from './quick-reply/quick-reply';
+export { DepartmentService } from './department/department';
+export { HistoryLoadService } from './history/history';
+export { VoteHeadService } from './vote-head/vote-head';
+
+export type { VoteHeadSaveParams, VoteHeadSaveResult } from './vote-head/vote-head';
+
+export type { StartSessionResult } from './message/message';
+
+export type {
+	HistorySessionBlock,
+	HistoryLoadResult,
+} from './history/history';
 
 export type {
 	RawRecentItem,
 	RawSession,
 	RawQueue,
+	RawDepartment,
 	RawConnector,
+	RawLineSettings,
 	RawCrm,
 	RawCurrentSession,
 	RawOpenLinesMeta,

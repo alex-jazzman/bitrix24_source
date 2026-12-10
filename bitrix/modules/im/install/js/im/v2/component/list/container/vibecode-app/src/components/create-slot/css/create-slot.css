@@ -1,0 +1,27 @@
+/* Browser defaults are undone with zero specificity: the header places the slot by a class on the same element. */
+:where(.bx-im-list-container-vibecode-app-create-slot__button) {
+	margin: 0;
+	padding: 0;
+	border: none;
+	font: inherit;
+}
+
+.bx-im-list-container-vibecode-app-create-slot__button {
+	--ui-color: var(--ui-color-design-tinted-bg);
+	--ui-icon-set__icon-color: var(--ui-color-design-tinted-content-icon);
+
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 44px;
+	height: 34px;
+	border-radius: var(--ui-border-radius-pill);
+	background-color: var(--ui-color);
+	cursor: pointer;
+	transition: background-color 200ms ease;
+}
+
+.bx-im-list-container-vibecode-app-create-slot__button:hover {
+	background-color: var(--ui-color-hover);
+}

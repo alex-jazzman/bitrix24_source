@@ -31,12 +31,13 @@ Extension::load([
 	'im',
 	'main.loader',
 	'pull.client',
+	'ui.a11y',
 ]);
 
 $containerId = 'waiting-'.$this->randString();
 ?>
 
-<div data-id="<?= $containerId ?>" class="disk-file-editor-onlyoffice-loader">
+<div data-id="<?= $containerId ?>" class="disk-file-editor-onlyoffice-loader" role="status">
 	<div class="disk-file-editor-onlyoffice-loader-text"><?= Loc::getMessage('DISK_FILE_EDITOR_ONLYOFFICE_WAITING_NEW_VERSION_TITLE') ?></div>
 	<div class="disk-file-editor-onlyoffice-loader-text--sm"><?= Loc::getMessage('DISK_FILE_EDITOR_ONLYOFFICE_WAITING_NEW_VERSION_DESC') ?></div>
 </div>
@@ -55,5 +56,6 @@ $containerId = 'waiting-'.$this->randString();
 			name: '<?= \CUtil::JSEscape($arResult['OBJECT']['NAME']) ?>'
 		},
 		unifiedLinkMode: <?= Json::encode($arResult['UNIFIED_LINK_MODE']) ?>,
+		shortLinkContinuation: <?= Json::encode($arResult['SHORT_LINK_CONTINUATION'] ?? null) ?>,
 	});
 </script>

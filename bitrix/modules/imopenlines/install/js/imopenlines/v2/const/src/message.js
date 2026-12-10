@@ -2,6 +2,8 @@ export const OpenLinesMessageComponent = Object.freeze({
 	StartDialogMessage: 'StartDialogMessage',
 	HiddenMessage: 'HiddenMessage',
 	FeedbackFormMessage: 'FeedbackFormMessage',
+	NetworkStickerMessage: 'NetworkStickerMessage',
+	MultiDialogErrorMessage: 'MultiDialogErrorMessage',
 	ImOpenLinesForm: 'bx-imopenlines-form',
 	ImOpenLinesMessage: 'bx-imopenlines-message',
 });

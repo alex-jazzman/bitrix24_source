@@ -21,6 +21,9 @@ import {
 	type PopupButton,
 } from './popup-types';
 
+// A handler may be a function or the name of a global one; the base class accepts the same at runtime.
+type PopupEventSets = { [eventName: string]: Function | string } | Array<{ [eventName: string]: Function | string }>;
+
 type TargetPosition = {
 	left: number;
 	top: number;
@@ -231,6 +234,7 @@ export class Popup extends EventEmitter
 	private targetContainer: HTMLElement = document.body;
 
 	private dragOptions: PopupDragOptions = { cursor: '', callback() {}, eventName: '' };
+	#dragSessionActive: boolean = false;
 	private dragged: boolean = false;
 	private dragPageX: number = 0;
 	private dragPageY: number = 0;
@@ -485,9 +489,10 @@ export class Popup extends EventEmitter
 		}
 	}
 
-	subscribeFromOptions(events: { [eventName: string]: Function }): void
+	subscribeFromOptions(events: PopupEventSets): void
 	{
-		super.subscribeFromOptions(events, aliases);
+		// EventEmitter resolves a string handler to the global function of that name.
+		super.subscribeFromOptions(events as Parameters<EventEmitter['subscribeFromOptions']>[0], aliases);
 	}
 
 	getId(): string
@@ -583,6 +588,8 @@ export class Popup extends EventEmitter
 
 	setBindElement(bindElement: PopupTarget | undefined): void
 	{
+		const previousBindElement = this.bindElement;
+
 		if (bindElement === null)
 		{
 			this.bindElement = null;
@@ -608,6 +615,12 @@ export class Popup extends EventEmitter
 					bottom: (bindElement as MouseEvent).pageY,
 				};
 			}
+		}
+
+		// another element at the same position must not reuse the cached position: the content may have changed
+		if (this.bindElement !== previousBindElement)
+		{
+			this.bindElementPos = null;
 		}
 	}
 
@@ -766,7 +779,7 @@ export class Popup extends EventEmitter
 
 		this.angle = {
 			element: Tag.render`
-				<div class="${className} ${className}-${position}">
+				<div class="${className} ${className}-${position}" aria-hidden="true">
 					${this.angleArrowElement}
 				</div>
 			`,
@@ -1885,7 +1898,8 @@ export class Popup extends EventEmitter
 
 	close(): void
 	{
-		if (this.isDestroyed() || !this.isShown())
+		// A popup stays shown while it fades out: a second close in that time is the same close.
+		if (this.isDestroyed() || !this.isShown() || this.#isClosing())
 		{
 			return;
 		}
@@ -2005,6 +2019,14 @@ export class Popup extends EventEmitter
 		}
 	}
 
+	#isClosing(): boolean
+	{
+		return (
+			Type.isStringFilled(this.animationCloseClassName)
+			&& Dom.hasClass(this.getPopupContainer(), this.animationCloseClassName)
+		);
+	}
+
 	private animateClosing(callback: () => void): void
 	{
 		Dom.removeClass(this.getPopupContainer(), this.animationShowClassName as string);
@@ -2096,6 +2118,7 @@ export class Popup extends EventEmitter
 		}
 
 		this.destroyed = true;
+		this.#finishDrag();
 
 		this.emit('onDestroy', new BaseEvent({ compatData: [this] }));
 
@@ -2427,18 +2450,7 @@ export class Popup extends EventEmitter
 				left = 0;
 			}
 
-			let scrollWidth = 0;
-			let scrollHeight = 0;
-			if (this.isTargetDocumentBody())
-			{
-				scrollWidth = document.documentElement.scrollWidth;
-				scrollHeight = document.documentElement.scrollHeight;
-			}
-			else
-			{
-				scrollWidth = this.getTargetContainer().scrollWidth;
-				scrollHeight = this.getTargetContainer().scrollHeight;
-			}
+			const { width: scrollWidth, height: scrollHeight } = this.getDragRestrictionSize();
 
 			// Right side
 			const floatWidth = this.popupContainer!.offsetWidth;
@@ -2465,6 +2477,34 @@ export class Popup extends EventEmitter
 		this.popupContainer!.style.top = `${top}px`;
 	}
 
+	private getDragRestrictionSize(): { width: number, height: number }
+	{
+		if (!this.isTargetDocumentBody())
+		{
+			return {
+				width: this.getTargetContainer().scrollWidth,
+				height: this.getTargetContainer().scrollHeight,
+			};
+		}
+
+		if (this.isFixed())
+		{
+			const windowSize = this.getWindowSize();
+			const popupWidth = this.popupContainer!.offsetWidth;
+			const popupHeight = this.popupContainer!.offsetHeight;
+
+			return {
+				width: Math.max(windowSize.innerWidth, popupWidth),
+				height: Math.max(windowSize.innerHeight, popupHeight),
+			};
+		}
+
+		return {
+			width: document.documentElement.scrollWidth,
+			height: document.documentElement.scrollHeight,
+		};
+	}
+
 	#startDrag(event: MouseEvent, options: Partial<PopupDragOptions>): void
 	{
 		const dragOptions = options || {};
@@ -2486,6 +2526,7 @@ export class Popup extends EventEmitter
 		this.dragPageX = event.pageX;
 		this.dragPageY = event.pageY;
 		this.dragged = false;
+		this.#dragSessionActive = true;
 
 		Event.bind(document, 'mousemove', this.handleDocumentMouseMove);
 		Event.bind(document, 'mouseup', this.handleDocumentMouseUp);
@@ -2532,6 +2573,23 @@ export class Popup extends EventEmitter
 
 	private handleDocumentMouseUp(event: MouseEvent): void
 	{
+		this.#finishDrag();
+
+		this.emit(`on${this.dragOptions.eventName}End`, new BaseEvent({ compatData: [this] }));
+		this.dragged = false;
+
+		event.preventDefault();
+	}
+
+	#finishDrag(): void
+	{
+		if (!this.#dragSessionActive)
+		{
+			return;
+		}
+
+		this.#dragSessionActive = false;
+
 		if ((document.body as any).releaseCapture)
 		{
 			(document.body as any).releaseCapture();
@@ -2545,11 +2603,6 @@ export class Popup extends EventEmitter
 		document.body.style.cursor = '';
 		(document.body.style as any).MozUserSelect = '';
 		(this.popupContainer!.style as any).MozUserSelect = '';
-
-		this.emit(`on${this.dragOptions.eventName}End`, new BaseEvent({ compatData: [this] }));
-		this.dragged = false;
-
-		event.preventDefault();
 	}
 }
 

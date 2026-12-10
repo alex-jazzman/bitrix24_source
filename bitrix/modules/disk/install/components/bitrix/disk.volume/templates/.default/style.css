@@ -48,6 +48,25 @@
 
 .bx-disk-interface-percent-legend-part-text { display: inline-block; }
 
+.bx-disk-interface-percent-legend-list {
+	display: inline;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.disk-volume-visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
 .tasks-grid-avatar {
 	display: inline-block;
 	margin: 0 var(--ui-space-inline-2xs2) 0 0;
@@ -477,6 +496,26 @@
 
 #bx-disk-volume-cancel-workers { margin-left: var(--ui-space-inline-xs2); }
 
+button#bx-disk-volume-cancel-workers {
+	background: none;
+	padding: 0;
+	border-width: 0 0 1px;
+	margin-top: 0;
+	margin-bottom: 0;
+}
+
+#bx-disk-volume-cancel-workers:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+button.disk-volume-cancel-link {
+	background: none;
+	border: 0;
+	padding: 0;
+	font: inherit;
+}
+
 .disk-volume-cancel-link {
 	color: var(--ui-color-accent-main-primary);
 	cursor: pointer;
@@ -485,6 +524,11 @@
 .disk-volume-cancel-link:hover {
 	border-bottom: 1px solid var(--ui-color-accent-main-primary);
 	color: var(--ui-color-accent-main-primary);
+}
+
+.disk-volume-cancel-link:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
 }
 
 #bx-disk-volume-process-cancel { margin-left: var(--ui-space-inline-xs2); }
@@ -528,6 +572,11 @@
 	background: var(--ui-color-accent-soft-blue-3);
 	text-align: left;
 	cursor: pointer;
+}
+
+.disc-volume-space-entity-block:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .disc-volume-space-entity-block-inprocess { cursor: wait; }
@@ -728,9 +777,33 @@
 }
 
 .disk-volume-file-using-count {
+	padding: 0;
+	margin: 0;
+	border: 0;
 	border-bottom: 1px dashed var(--ui-color-accent-main-link);
+	background: none;
 	color: var(--ui-color-accent-main-link);
+	font: inherit;
+	line-height: inherit;
 	cursor: pointer;
+}
+
+.disk-volume-file-using-count:focus-visible,
+.bx-disk-volume-bread-crumbs-item-link:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.disk-volume-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
 }
 
 .disk-volume-file-using {
@@ -928,6 +1001,10 @@
 }
 
 /* hints */
+.disk-volume-stepper-hint {
+	vertical-align: middle;
+}
+
 .disk-volume-hint-marker {
 	display: inline-block;
 	/*position: relative;
@@ -951,6 +1028,31 @@
 }
 
 .disk-volume-hint-marker:hover {
+	opacity: 1;
+}
+
+button.disk-volume-hint-marker {
+	border: 0;
+	margin: 0;
+	font-family: inherit;
+	font-weight: inherit;
+	letter-spacing: inherit;
+	box-sizing: content-box;
+}
+
+button.disk-volume-stepper-hint {
+	background: none;
+	border: 0;
+	padding: 0;
+	margin: 0;
+	font: inherit;
+	color: inherit;
+}
+
+.disk-volume-hint-marker:focus-visible,
+.disk-volume-stepper-hint:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
 	opacity: 1;
 }
 

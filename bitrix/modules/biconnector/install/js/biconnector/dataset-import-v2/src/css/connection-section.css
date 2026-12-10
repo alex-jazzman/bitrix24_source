@@ -46,7 +46,7 @@
 	height: 36px;
 	padding: 0 12px;
 	background: var(--ui-color-bg-content-primary, #fff);
-	border: 1px solid var(--ui-color-design-outline-stroke-alt1, #dfe0e3);
+	border: 1px solid var(--ui-color-base-3);
 	border-radius: 10px;
 	box-sizing: border-box;
 	overflow: hidden;
@@ -91,7 +91,7 @@
 	border: 1px solid var(--ui-color-accent-main-primary, #0075ff);
 	border-radius: 8px;
 	background: transparent;
-	color: var(--ui-color-accent-main-primary, #0075ff);
+	color: var(--ui-color-accent-main-link);
 	font: inherit;
 	font-weight: 500;
 	cursor: pointer;
@@ -118,7 +118,7 @@
 	max-width: 470px;
 	margin: 0;
 	letter-spacing: -0.05px;
-	color: var(--ui-color-base-3, #828b95);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-dataset-import-v2-connection-section__form {
@@ -148,7 +148,7 @@
 	padding: 0 28px;
 	border: 0;
 	border-radius: 10px;
-	background: var(--ui-color-accent-main-primary, #0075ff);
+	background: var(--ui-color-accent-main-link);
 	color: #fff;
 	font: inherit;
 	font-size: 14px;

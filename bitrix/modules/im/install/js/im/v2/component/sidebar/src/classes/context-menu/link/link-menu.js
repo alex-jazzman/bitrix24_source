@@ -1,4 +1,3 @@
-import 'ui.notification';
 import { Loc } from 'main.core';
 
 import { SidebarMenu } from '../sidebar-base-menu';

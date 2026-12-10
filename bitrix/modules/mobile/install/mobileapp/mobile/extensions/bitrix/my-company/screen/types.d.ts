@@ -70,6 +70,9 @@ type MyCompanyScreenProps = {
 	layout: LayoutWidget,
 	testId?: string,
 	highlight?: string,
+	/** Entry point of the opening, from the parameters of the component; see `MyCompanyOpenEntry`. */
+	entryPoint?: string,
+	ahaType?: string,
 };
 
 type MyCompanyScreenState = {

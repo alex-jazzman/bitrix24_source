@@ -67,7 +67,8 @@ $saveButtonText = Loc::getMessage('DATASET_IMPORT_V2_SAVE_BUTTON_CREATE');
 $getReadonlyChip = static fn(string $text, string $hint): string =>
 	'<span class="biconnector-dataset-import-v2-readonly-chip">'
 	. '<span class="biconnector-dataset-import-v2-readonly-chip__text">' . htmlspecialcharsbx($text) . '</span>'
-	. '<span data-hint="' . htmlspecialcharsbx($hint) . '" data-hint-outline></span>'
+	. '<button type="button" class="biconnector-dataset-import-v2-readonly-chip__hint"'
+	. ' data-hint="' . htmlspecialcharsbx($hint) . '" data-hint-outline></button>'
 	. '</span>'
 ;
 

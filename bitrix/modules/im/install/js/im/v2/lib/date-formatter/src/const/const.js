@@ -75,6 +75,25 @@ const DateTemplate: {
 		[Interval.year]: `${DateCode.dayMonthFormat},  ${DateCode.shortTimeFormat}`,
 		[Interval.olderThanYear]: `${DateCode.dayMonthFormat} Y, ${DateCode.shortTimeFormat}`,
 	},
+	scheduledMessage: {
+		[Interval.tomorrow]: `tomorrow, ${DateCode.shortTimeFormat}`,
+		[Interval.today]: `today, ${DateCode.shortTimeFormat}`,
+		[Interval.year]: `${DateCode.dayMonthFormat}, ${DateCode.shortTimeFormat}`,
+		[Interval.olderThanYear]: `${DateCode.longDateFormat}, ${DateCode.shortTimeFormat}`,
+	},
+	scheduledMessageDay: {
+		[Interval.tomorrow]: 'tomorrow',
+		[Interval.today]: 'today',
+		[Interval.year]: DateCode.dayMonthFormat,
+		[Interval.olderThanYear]: DateCode.longDateFormat,
+	},
+	// date part only, the time is appended by DateFormatter.formatReadDate
+	messageReadDate: {
+		[Interval.today]: 'today',
+		[Interval.yesterday]: 'yesterday',
+		[Interval.year]: DateCode.dayShortMonthFormat,
+		[Interval.olderThanYear]: `${DateCode.dayShortMonthFormat} Y`,
+	},
 };
 
 export { Interval, DateFormat, DateCode, DateTemplate };

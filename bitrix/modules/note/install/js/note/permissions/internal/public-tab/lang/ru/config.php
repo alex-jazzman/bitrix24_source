@@ -1,0 +1,22 @@
+<?php
+$MESS['NOTE_SHARE_POPUP_COPIED'] = 'Ссылка скопирована';
+$MESS['NOTE_SHARE_POPUP_COPY'] = 'Скопировать ссылку';
+$MESS['NOTE_SHARE_POPUP_COPY_FAILED'] = 'Не удалось скопировать ссылку, попробуйте ещё раз';
+$MESS['NOTE_SHARE_POPUP_DISABLED'] = 'Внешний доступ выключен, ссылка больше не работает';
+$MESS['NOTE_SHARE_POPUP_ENABLED'] = 'Внешний доступ включён, ссылку можно скопировать';
+$MESS['NOTE_SHARE_POPUP_ERROR_FORBIDDEN'] = 'Управлять внешним доступом больше нельзя: недостаточно прав или база знаний недоступна';
+$MESS['NOTE_SHARE_POPUP_ERROR_GENERAL'] = 'Не удалось сохранить настройки, попробуйте ещё раз';
+$MESS['NOTE_SHARE_POPUP_EXPIRES_CLEAR'] = 'Убрать срок действия';
+$MESS['NOTE_SHARE_POPUP_EXPIRES_EXPIRED'] = 'Срок истёк, ссылка больше не работает';
+$MESS['NOTE_SHARE_POPUP_EXPIRES_LABEL'] = 'Срок действия';
+$MESS['NOTE_SHARE_POPUP_EXPIRES_OPEN'] = 'Выбрать срок действия';
+$MESS['NOTE_SHARE_POPUP_EXPIRES_PAST'] = 'Срок действия не может быть в прошлом, выберите сегодняшний день или позже';
+$MESS['NOTE_SHARE_POPUP_EXPIRES_PLACEHOLDER'] = 'Без срока';
+$MESS['NOTE_SHARE_POPUP_LOADED'] = 'Настройки внешнего доступа загружены';
+$MESS['NOTE_SHARE_POPUP_PASSWORD_CLEAR'] = 'Убрать пароль';
+$MESS['NOTE_SHARE_POPUP_PASSWORD_GENERATE_HINT'] = 'Сгенерировать новый пароль';
+$MESS['NOTE_SHARE_POPUP_PASSWORD_LABEL'] = 'Пароль';
+$MESS['NOTE_SHARE_POPUP_PASSWORD_PLACEHOLDER'] = 'Без пароля';
+$MESS['NOTE_SHARE_POPUP_TOGGLE_HINT_OFF'] = 'Внешний доступ выключен, база знаний доступна только сотрудникам Битрикс24';
+$MESS['NOTE_SHARE_POPUP_TOGGLE_HINT_ON'] = 'Внешний доступ включён, базу знаний увидит любой, у кого есть ссылка';
+$MESS['NOTE_SHARE_POPUP_TOGGLE_LABEL'] = 'Внешний доступ';

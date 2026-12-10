@@ -29,6 +29,7 @@ Extension::load([
 	'ui.alerts',
 	'ui.switcher',
 	'salescenter.manager',
+	'salescenter.a11y',
 ]);
 
 $formId = 'salescenter-delivery-service-installation-form';
@@ -82,11 +83,11 @@ if (in_array($arResult['code'], $arResult['knownHandlerCodes']) && Bitrix\Main\I
 			?>
 			<div class="salescenter-delivery-install-section" style="padding-bottom: 68px">
 				<div class="salescenter-delivery-install-content-block">
-					<label for="" class="ui-ctl-label-text">
+					<label for="salescenter-delivery-wizard-NAME" class="ui-ctl-label-text">
 						<?=Loc::getMessage('DELIVERY_SERVICE_NAME')?>
 					</label>
 					<div class="ui-ctl ui-ctl-textbox ui-ctl-w75" style="margin-bottom: 17px;">
-						<input required value="<?=htmlspecialcharsbx(($arResult['edit'] ? $arResult['service']['NAME'] : ($arResult['handler'] ? $arResult['handler']->getName() : '')))?>" placeholder="<?=Loc::getMessage('DELIVERY_SERVICE_NAME_PLACEHOLDER')?>" type="text" name="NAME" class="ui-ctl-element">
+						<input id="salescenter-delivery-wizard-NAME" required value="<?=htmlspecialcharsbx(($arResult['edit'] ? $arResult['service']['NAME'] : ($arResult['handler'] ? $arResult['handler']->getName() : '')))?>" placeholder="<?=Loc::getMessage('DELIVERY_SERVICE_NAME_PLACEHOLDER')?>" type="text" name="NAME" class="ui-ctl-element">
 					</div>
 				</div>
 			</div>
@@ -140,6 +141,8 @@ endif;
 			new BX.UI.Switcher({
 				color: 'green',
 				node: document.getElementById('salescenter-delivery-wizard-active'),
+				accessible: true,
+				ariaLabel: '<?=CUtil::JSEscape(Loc::getMessage('DELIVERY_SERVICE_ACTIVE_ARIA'))?>',
 				checked: <?=($arResult['service']['ACTIVE'] == 'Y' ? 'true' : 'false')?>,
 				handlers: {
 					unchecked: () => {inputNode.value = 'Y';},

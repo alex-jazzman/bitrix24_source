@@ -7,12 +7,7 @@ jn.define('call/callList/item', (require, exports, module) => {
 	const { formatDuration, getFirstLetters, isBlankAvatarPath } = require('call/callList/utils');
 	const { CallLogType } = require('call/const');
 	const { Color } = require('tokens');
-
-	const ICONS = Object.freeze({
-		incoming: 'phone_in',
-		outgoing: 'phone_out',
-		missed: 'phone_broken',
-	});
+	const { IconView, Icon } = require('ui-system/blocks/icon');
 
 	const TYPE = CallLogType.Type;
 	const STATUS = CallLogType.Status;
@@ -51,27 +46,24 @@ jn.define('call/callList/item', (require, exports, module) => {
 			return BX.message('MOBILEAPP_CALL_LIST_OUTGOING');
 		}
 
+		// A library icon, not a remote svg: the native list reuses cells, and an svg that failed to load
+		// would leave the picture of the row the cell showed before.
 		getCallIcon(item)
 		{
-			let iconName = ICONS.outgoing;
-
 			if (
 				item.status === STATUS.MISSED
 				|| (item.type === TYPE.INCOMING && item.status === STATUS.DECLINED)
 			)
 			{
-				iconName = ICONS.missed;
-			}
-			else if (item.type === TYPE.INCOMING)
-			{
-				iconName = ICONS.incoming;
-			}
-			else if (item.type === TYPE.OUTGOING)
-			{
-				iconName = ICONS.outgoing;
+				return Icon.PHONE_BROKEN;
 			}
 
-			return `${currentDomain}/bitrix/images/mobile/icons/${iconName}.svg`;
+			if (item.type === TYPE.INCOMING)
+			{
+				return Icon.PHONE_IN;
+			}
+
+			return Icon.PHONE_OUT;
 		}
 
 		render()
@@ -85,15 +77,12 @@ jn.define('call/callList/item', (require, exports, module) => {
 						alignItems: 'center',
 					},
 				},
-				Image({
+				IconView({
+					icon: this.getCallIcon(item),
+					size: 18,
+					color: Color.base3,
 					style: {
-						width: 18,
-						height: 18,
 						marginRight: 2,
-					},
-					tintColor: Color.base3.toHex(),
-					svg: {
-						uri: this.getCallIcon(item),
 					},
 				}),
 				Text4({

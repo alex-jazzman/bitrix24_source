@@ -45,18 +45,17 @@ this.BX = this.BX || {};
 			this.#targetOptions = options.targetOptions ?? null;
 			this.#angleOptions = options.angleOptions || false;
 			this.#offset = options.offset;
-			this.#videoContainerMinHeight = options.videoContainerMinHeight;
+			this.#videoContainerMinHeight = options.videoContainerMinHeight ?? this.#videoContainerMinHeight;
 			this.#buttonOptions = options.button ?? null;
 			this.#useOverlay = options.useOverlay === true;
 		}
-
-		/**
-		 * @deprecated
-		 */
 		static getWidth() {
 			return 498;
 		}
 		show() {
+			if (this.#isClosing()) {
+				this.#popup.destroy();
+			}
 			if (!this.#popup) {
 				this.#iniPopup();
 			}
@@ -69,7 +68,7 @@ this.BX = this.BX || {};
 			this.#popup?.close();
 		}
 		isShown() {
-			return Boolean(this.#popup?.isShown());
+			return Boolean(this.#popup?.isShown()) && !this.#isClosing();
 		}
 		adjustPosition() {
 			this.#popup?.adjustPosition({
@@ -82,7 +81,7 @@ this.BX = this.BX || {};
 		setTargetOptions(targetOptions) {
 			this.#targetOptions = targetOptions;
 			if (this.#popup) {
-				this.#popup.setBindElement(targetOptions);
+				this.#popup.setBindElement(this.#getBindElement());
 			}
 			return this;
 		}
@@ -91,7 +90,7 @@ this.BX = this.BX || {};
 			const backgroundPrimary = styles.getPropertyValue('--ui-color-background-primary');
 			const backgroundPrimaryRgb = styles.getPropertyValue('--ui-color-background-primary-rgb');
 			this.#popup = new main_popup.Popup({
-				bindElement: this.#targetOptions,
+				bindElement: this.#getBindElement(),
 				cacheable: false,
 				width: this.#width,
 				borderRadius: '16px',
@@ -110,15 +109,6 @@ this.BX = this.BX || {};
 					onPopupClose: () => {
 						this.#keepStateForClosing();
 					},
-					/**
-					 * The popup is not cacheable, so it is taken apart right after the closing. This step
-					 * is the one every way the window goes reaches, a destruction in the middle of the
-					 * closing included, while the step after the close is skipped there. The reference
-					 * goes before the event: a consumer that shows the promo from its own handler has to
-					 * get a new window built for it, not the one on its way out. The event itself leaves
-					 * the destruction: the popup takes its node, its overlay and its listeners apart
-					 * after this handler, and a subscriber that throws would leave that undone.
-					 */
 					onPopupDestroy: () => {
 						this.#popup = null;
 						queueMicrotask(() => {
@@ -137,17 +127,18 @@ this.BX = this.BX || {};
 				offsetLeft: this.#offset?.left
 			});
 		}
-
-		/**
-		 * The popup takes the show class off and puts the close class on in one go, so a close that
-		 * interrupts the show would otherwise start the closing from the resting visible state and
-		 * make the popup jump. The state the show was cut at becomes the first frame of the closing.
-		 */
+		#getBindElement() {
+			return main_core.Type.isString(this.#targetOptions) ? null : this.#targetOptions;
+		}
+		#isClosing() {
+			const container = this.#popup?.getPopupContainer();
+			return container ? main_core.Dom.hasClass(container, this.#getAnimationCloseClassName()) : false;
+		}
+		#getAnglePosition() {
+			return this.#angleOptions ? this.#angleOptions.position : null;
+		}
 		#keepStateForClosing() {
 			const container = this.#popup.getPopupContainer();
-
-			// A repeated close keeps the movement of the close going, so a state written down again
-			// would move the first frame of a closing already under way.
 			if (main_core.Dom.hasClass(container, this.#getAnimationCloseClassName())) {
 				return;
 			}
@@ -159,16 +150,16 @@ this.BX = this.BX || {};
 		}
 		#getPopupClassname() {
 			let classNames = ['ui__promo-video-popup'];
-			if (this.#angleOptions?.position === AnglePosition.RIGHT) {
+			if (this.#getAnglePosition() === AnglePosition.RIGHT) {
 				classNames = [...classNames, '--from-right'];
 			}
-			if (this.#angleOptions?.position === AnglePosition.TOP) {
+			if (this.#getAnglePosition() === AnglePosition.TOP) {
 				classNames = [...classNames, '--from-top'];
 			}
 			return classNames.join(' ');
 		}
 		#getAnimationCloseClassName() {
-			switch (this.#angleOptions?.position) {
+			switch (this.#getAnglePosition()) {
 				case AnglePosition.RIGHT:
 					{
 						return '--close-left';
@@ -222,11 +213,12 @@ this.BX = this.BX || {};
 				class="ui__promo-video-popup-content_promo-video"
 			></video>
 		`;
-
-			// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-events-binding
 			videoElement.addEventListener('canplay', () => {
+				if (!videoElement.isConnected) {
+					return;
+				}
 				videoElement.muted = true;
-				videoElement.play();
+				videoElement.play()?.catch(() => {});
 			});
 			return videoElement;
 		}
@@ -273,8 +265,6 @@ this.BX = this.BX || {};
 		#getOptionsButtonColor() {
 			return this.#colors?.button;
 		}
-
-		// eslint-disable-next-line sonarjs/cognitive-complexity
 		#validateOptions(options) {
 			const title = options?.title;
 			const text = options?.text;
@@ -288,7 +278,7 @@ this.BX = this.BX || {};
 			if (!options) {
 				throw new TypeError('UI.PromoVideoPopup: options are required for constructor');
 			}
-			if (!targetOptions) {
+			if (targetOptions !== null && !targetOptions) {
 				throw new Error('UI.PromoVideoPopup: targetOptions is required option');
 			}
 			if (title && main_core.Type.isString(title) === false) {

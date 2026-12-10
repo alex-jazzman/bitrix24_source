@@ -24,6 +24,7 @@ return [
 		'ui.icon-set.api.vue',
 		'ui.icon-set.outline',
 		'ui.info-helper',
+		'ui.mail.sender-selector',
 		'ui.system.alert',
 		'ui.system.alert.vue',
 		'ui.system.chip.vue',

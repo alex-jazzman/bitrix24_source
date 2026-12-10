@@ -10,7 +10,7 @@ import type { TaskModel } from 'tasks.v2.model.tasks';
 import type { UserModel } from 'tasks.v2.model.users';
 
 import { mapDtoToModel } from './mappers';
-import type { TaskDto } from './types';
+import type { TaskCreatorDto, TaskDto } from './types';
 
 export class TaskGetExtractor
 {
@@ -43,16 +43,28 @@ export class TaskGetExtractor
 
 	getUsers(): UserModel[]
 	{
-		const creator = this.#data.creator;
-		const hasCreatorName = Type.isString(creator?.name) && creator.name.trim().length > 0;
-
 		return [
-			...(hasCreatorName ? [creator] : []),
-			this.#data.responsible ?? [],
+			this.#hasCreatorProfile(this.#data.creator) ? this.#data.creator : null,
+			this.#data.responsible,
 			...this.#data?.responsibleCollection ?? [],
 			...this.#data.multiResponsibles ?? [],
 			...this.#data?.accomplices ?? [],
 			...this.#data?.auditors ?? [],
-		].map((userDto: UserDto): UserModel => UserMappers.mapDtoToModel(userDto));
+		]
+			.filter((userDto: ?UserDto): boolean => Boolean(userDto))
+			.map((userDto: UserDto): UserModel => UserMappers.mapDtoToModel(userDto))
+		;
+	}
+
+	#hasCreatorProfile(creator: ?TaskCreatorDto): boolean
+	{
+		if (!creator || creator.isDeleted !== false)
+		{
+			return false;
+		}
+
+		return Object.entries(creator).some(([field, value]) => {
+			return field !== 'id' && field !== 'isDeleted' && !Type.isNil(value);
+		});
 	}
 }

@@ -53,12 +53,17 @@ export interface MCPSelectorServerAuthorizationModel
 	userId: string;
 }
 
+export type MCPSelectorLockReason = '' | 'disabled' | 'tariff' | 'no-subscription' | 'tariff-vibe';
+
 export interface MCPSelectorResponseData
 {
 	items?: ServerData[];
 	users?: any[];
 	disabledByAdmin?: boolean;
 	disabledByTariff?: boolean;
+	disabledBySubscription?: boolean;
+	lockReason?: MCPSelectorLockReason;
+	sliderFeatureId?: string | null;
 }
 
 export interface MCPSelectorPreparedItem

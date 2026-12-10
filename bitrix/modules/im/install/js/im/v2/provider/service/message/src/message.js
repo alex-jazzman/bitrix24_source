@@ -1,5 +1,6 @@
 import { LoadService } from './classes/load';
 import { PinService } from './classes/pin';
+import { PersonalPinService } from './classes/personal-pin';
 import { EditService, type EditMessageFilesParams, type EditMessageFilesResult } from './classes/edit';
 import { DeleteService } from './classes/delete';
 import { MarkService } from './classes/mark';
@@ -7,12 +8,15 @@ import { FavoriteService } from './classes/favorite';
 import { TranscribeService } from './classes/transcribe';
 import { type EditMessageResult } from './types/message';
 
+export { PinService } from './classes/pin';
+export { canDeleteMessageCompletely } from './classes/delete';
 export type { EditMessageResult } from './types/message';
 
 export class MessageService
 {
 	#loadService: LoadService;
 	#pinService: PinService;
+	#personalPinService: PersonalPinService;
 	#editService: EditService;
 	#deleteService: DeleteService;
 	#markService: MarkService;
@@ -36,6 +40,7 @@ export class MessageService
 		this.#editService = new EditService();
 		this.#deleteService = new DeleteService(chatId);
 		this.#pinService = new PinService();
+		this.#personalPinService = new PersonalPinService();
 		this.#markService = new MarkService(chatId);
 		this.#favoriteService = new FavoriteService(chatId);
 		this.#transcribeService = new TranscribeService();
@@ -72,6 +77,11 @@ export class MessageService
 		return this.#loadService.drawPreparedUnreadMessages();
 	}
 
+	clearPreparedMessages(lastId: ?number): void
+	{
+		this.#loadService.clearPreparedMessages(lastId);
+	}
+
 	isLoading(): boolean
 	{
 		return this.#loadService.isLoading();
@@ -79,9 +89,9 @@ export class MessageService
 	// endregion 'pagination'
 
 	// region 'context'
-	loadContext(messageId: number, options: { isActual?: () => boolean } = {}): Promise
+	loadContext(messageId: number): Promise
 	{
-		return this.#loadService.loadContext(messageId, options);
+		return this.#loadService.loadContext(messageId);
 	}
 
 	loadContextByChatId(chatId: number): Promise<number>
@@ -108,21 +118,48 @@ export class MessageService
 	// endregion 'reload messages'
 
 	// region 'pin'
-	pinMessage(chatId: number, messageId: number): void
+
+	/**
+	 * The four operations on a mark never reject: a refusal comes back as `false`. The optimistic
+	 * write into the store is not the answer, so a notification of success waits for this one.
+	 */
+	pinMessage(chatId: number, messageId: number): Promise<boolean>
 	{
-		this.#pinService.pinMessage(chatId, messageId);
+		return this.#pinService.pinMessage(chatId, messageId);
 	}
 
-	unpinMessage(chatId: number, messageId: number): void
+	unpinMessage(chatId: number, messageId: number): Promise<boolean>
 	{
-		this.#pinService.unpinMessage(chatId, messageId);
+		return this.#pinService.unpinMessage(chatId, messageId);
+	}
+
+	loadPinsTail(chatId: number, dialogId: string, lastMessageId: ?number): Promise<void>
+	{
+		return this.#pinService.loadPinsTail(chatId, dialogId, lastMessageId);
 	}
 	// endregion 'pin'
+
+	// region 'personal pin'
+	pinMessagePersonally(chatId: number, messageId: number): Promise<boolean>
+	{
+		return this.#personalPinService.pinMessage(chatId, messageId);
+	}
+
+	unpinMessagePersonally(chatId: number, messageId: number): Promise<boolean>
+	{
+		return this.#personalPinService.unpinMessage(chatId, messageId);
+	}
+	// endregion 'personal pin'
 
 	// region 'mark'
 	markMessage(messageId: number): void
 	{
 		this.#markService.markMessage(messageId);
+	}
+
+	unreadFromMessage(messageId: number): void
+	{
+		this.#markService.unreadFromMessage(messageId);
 	}
 	// endregion 'mark'
 

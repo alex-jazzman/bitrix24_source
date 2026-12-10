@@ -12,6 +12,7 @@ this.BX = this.BX || {};
 	var _bindElement = /*#__PURE__*/new WeakMap();
 	var _tooltip = /*#__PURE__*/new WeakMap();
 	var _isShown = /*#__PURE__*/new WeakMap();
+	var _userId = /*#__PURE__*/new WeakMap();
 	var _bindElementClickHandler = /*#__PURE__*/new WeakMap();
 	var _HelperNotification_brand = /*#__PURE__*/new WeakSet();
 	let HelperNotification = /*#__PURE__*/function () {
@@ -21,9 +22,13 @@ this.BX = this.BX || {};
 			_classPrivateFieldInitSpec(this, _bindElement, null);
 			_classPrivateFieldInitSpec(this, _tooltip, null);
 			_classPrivateFieldInitSpec(this, _isShown, false);
+			_classPrivateFieldInitSpec(this, _userId, null);
 			_classPrivateFieldInitSpec(this, _bindElementClickHandler, this.handleBindElementClick.bind(this));
 			if (main_core.Type.isPlainObject(options) && main_core.Type.isDomNode(options.bindElement)) {
 				_classPrivateFieldSet(_bindElement, this, options.bindElement);
+			}
+			if (main_core.Type.isPlainObject(options) && Number.isSafeInteger(options.userId) && options.userId > 0) {
+				_classPrivateFieldSet(_userId, this, options.userId);
 			}
 		}
 		return babelHelpers.createClass(HelperNotification, [{
@@ -32,8 +37,17 @@ this.BX = this.BX || {};
 				if (!_classPrivateFieldGet(_bindElement, this) || _classPrivateFieldGet(_isShown, this)) {
 					return;
 				}
+				if (_assertClassBrand(_HelperNotification_brand, this, _hasLocalMark).call(this)) {
+					_assertClassBrand(_HelperNotification_brand, this, _saveServerMark).call(this);
+					return;
+				}
 				ui_bannerDispatcher.BannerDispatcher.normal.toQueue(onDone => {
 					if (!main_core.Type.isDomNode(_classPrivateFieldGet(_bindElement, this)) || _classPrivateFieldGet(_isShown, this)) {
+						onDone();
+						return;
+					}
+					if (_assertClassBrand(_HelperNotification_brand, this, _hasLocalMark).call(this)) {
+						_assertClassBrand(_HelperNotification_brand, this, _saveServerMark).call(this);
 						onDone();
 						return;
 					}
@@ -100,6 +114,29 @@ this.BX = this.BX || {};
 		`;
 	}
 	function _markAsShown() {
+		if (_classPrivateFieldGet(_userId, this) !== null) {
+			try {
+				localStorage.setItem(_assertClassBrand(_HelperNotification_brand, this, _getLocalMarkKey).call(this), 'Y');
+			} catch {
+				// The server mark still works when browser storage is unavailable.
+			}
+		}
+		_assertClassBrand(_HelperNotification_brand, this, _saveServerMark).call(this);
+	}
+	function _hasLocalMark() {
+		if (_classPrivateFieldGet(_userId, this) === null) {
+			return false;
+		}
+		try {
+			return localStorage.getItem(_assertClassBrand(_HelperNotification_brand, this, _getLocalMarkKey).call(this)) === 'Y';
+		} catch {
+			return false;
+		}
+	}
+	function _getLocalMarkKey() {
+		return `intranet:new_helper_notification_shown:${_classPrivateFieldGet(_userId, this)}`;
+	}
+	function _saveServerMark() {
 		BX.userOptions.save('intranet', 'new_helper_notification_shown', null, 'Y');
 	}
 	function _cleanup() {

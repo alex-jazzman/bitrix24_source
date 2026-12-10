@@ -141,10 +141,15 @@ export class DesktopManager
 		return Promise.resolve();
 	}
 
-	redirectToLines(dialogId: string = ''): Promise
+	redirectToLines(dialogId: string = '', messageId: number = 0): Promise
 	{
 		Logger.warn('Desktop: redirectToLines', dialogId);
-		this.openBxLink(`bx://${DesktopBxLink.lines}/dialogId/${dialogId}`);
+		let link = `bx://${DesktopBxLink.lines}/dialogId/${dialogId}`;
+		if (messageId > 0)
+		{
+			link += `/messageId/${messageId}`;
+		}
+		this.openBxLink(link);
 
 		return Promise.resolve();
 	}

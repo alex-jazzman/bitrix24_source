@@ -30,11 +30,14 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 	const { NavigationTab } = require('im/messenger/provider/services/analytics/navigation-tab');
 	const { AudioAnalytics } = require('im/messenger/provider/services/analytics/src/audio');
 	const { AssistantButtonAnalytics } = require('im/messenger/provider/services/analytics/src/assistant-button');
+	const { AnswerRepeatAnalytics } = require('im/messenger/provider/services/analytics/src/answer-repeat');
+	const { RequestTemplateLibraryAnalytics } = require('im/messenger/provider/services/analytics/src/request-template-library');
 	const { VideoNoteAnalytics } = require('im/messenger/provider/services/analytics/video-note');
 	const { NotificationAnalytics } = require('im/messenger/provider/services/analytics/src/notification');
 	const { Reactions } = require('im/messenger/provider/services/analytics/src/reaction');
 	const { Mention } = require('im/messenger/provider/services/analytics/src/mention');
 	const { StickerAnalytics } = require('im/messenger/provider/services/analytics/src/sticker');
+	const { ClearHistoryAnalytics } = require('im/messenger/provider/services/analytics/src/clear-history');
 	const { DialogTextFormatAnalytics } = require('im/messenger/provider/services/analytics/src/dialog-text-format');
 	const { SearchAnalytics } = require('im/messenger/provider/services/analytics/src/search');
 	const { ForwardAnalytics } = require('im/messenger/provider/services/analytics/src/forward');
@@ -43,6 +46,10 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 	const { FolderAnalytics } = require('im/messenger/provider/services/analytics/src/folder');
 	const { GuestAnalytics } = require('im/messenger/provider/services/analytics/src/guest');
 	const { SharingLinkAnalytics } = require('im/messenger/provider/services/analytics/src/sharing-link');
+	const {
+		ScheduledMessageAnalytics,
+	} = require('im/messenger/provider/services/analytics/src/scheduled-message');
+	const { ThreadActionsAnalytics } = require('im/messenger/provider/services/analytics/src/thread-actions');
 	const { MultiselectPanelAnalytics } = require('im/messenger/provider/services/analytics/src/multiselect-panel');
 
 	/** @type {AnalyticsService} */
@@ -99,6 +106,10 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 		#navigation;
 		/** @type {AssistantButtonAnalytics} */
 		#assistantButtonAnalytics;
+		/** @type {AnswerRepeatAnalytics} */
+		#answerRepeatAnalytics;
+		/** @type {RequestTemplateLibraryAnalytics} */
+		#requestTemplateLibraryAnalytics;
 		/** @type {NotificationAnalytics} */
 		#notificationAnalytics;
 		/** @type {RecentAnalytics} */
@@ -109,6 +120,8 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 		#mention;
 		/** @type {StickerAnalytics} */
 		#sticker;
+		/** @type {ClearHistoryAnalytics} */
+		#clearHistoryAnalytics;
 		/** @type {DialogTextFormatAnalytics} */
 		#dialogTextFormat;
 		/** @type {SearchAnalytics} */
@@ -123,6 +136,10 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 		#folder;
 		/** @type {GuestAnalytics} */
 		#guest;
+		/** @type {ScheduledMessageAnalytics} */
+		#scheduledMessage;
+		/** @type {ThreadActionsAnalytics} */
+		#threadActions;
 
 		#sharingLink;
 
@@ -319,6 +336,23 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 		}
 
 		/**
+		 * @return {AnswerRepeatAnalytics}
+		 */
+		get answerRepeatAnalytics()
+		{
+			this.#answerRepeatAnalytics = this.#answerRepeatAnalytics ?? new AnswerRepeatAnalytics();
+
+			return this.#answerRepeatAnalytics;
+		}
+
+		get requestTemplateLibraryAnalytics()
+		{
+			this.#requestTemplateLibraryAnalytics ??= new RequestTemplateLibraryAnalytics();
+
+			return this.#requestTemplateLibraryAnalytics;
+		}
+
+		/**
 		 * @return {RecentAnalytics}
 		 */
 		get recentAnalytics()
@@ -353,6 +387,16 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 			this.#sticker = this.#sticker ?? new StickerAnalytics();
 
 			return this.#sticker;
+		}
+
+		/**
+		 * @return {ClearHistoryAnalytics}
+		 */
+		get clearHistoryAnalytics()
+		{
+			this.#clearHistoryAnalytics = this.#clearHistoryAnalytics ?? new ClearHistoryAnalytics();
+
+			return this.#clearHistoryAnalytics;
 		}
 
 		/**
@@ -419,6 +463,16 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 			this.#sharingLink = this.#sharingLink ?? new SharingLinkAnalytics();
 
 			return this.#sharingLink;
+		}
+
+		/**
+		 * @return {ThreadActionsAnalytics}
+		 */
+		get threadActionsAnalytics()
+		{
+			this.#threadActions = this.#threadActions ?? new ThreadActionsAnalytics();
+
+			return this.#threadActions;
 		}
 
 		/**
@@ -591,10 +645,11 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 		 * @param {DialogId} dialogId
 		 * @param {string} [context]
 		 * @param {ModesState} [modesState]
+		 * @param {?DialogOpenAnalytics} [analytics] labels of the voice widget
 		 */
-		sendOpenCopilotDialog({ dialogId, context, modesState })
+		sendOpenCopilotDialog({ dialogId, context, modesState, analytics = null })
 		{
-			return this.chatOpen.sendOpenCopilotDialog({ dialogId, context, modesState });
+			return this.chatOpen.sendOpenCopilotDialog({ dialogId, context, modesState, analytics });
 		}
 
 		/**
@@ -758,6 +813,14 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 		/**
 		 * @param {DialogId} dialogId
 		 */
+		sendOpenCreateCheckIn(dialogId)
+		{
+			return this.entityManager.sendClickToOpenCreateCheckIn(dialogId);
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 */
 		sendShowImagePicker(dialogId)
 		{
 			return this.imagePicker.sendShowImagePicker(dialogId);
@@ -767,10 +830,11 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 		 * @param {DialogId} dialogId
 		 * @param {number} chatId
 		 * @param {boolean} isNestedSection
+		 * @param {string} [pinType] one of Analytics.MessagePinType
 		 */
-		sendMessagePin({ dialogId, chatId, isNestedSection })
+		sendMessagePin({ dialogId, chatId, isNestedSection, pinType })
 		{
-			return this.messagePin.sendMessagePin({ dialogId, chatId, isNestedSection });
+			return this.messagePin.sendMessagePin({ dialogId, chatId, isNestedSection, pinType });
 		}
 
 		/**
@@ -778,10 +842,11 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 		 * @param {number} chatId
 		 * @param {boolean} isNestedSection
 		 * @param {boolean} isContextMenu
+		 * @param {string} [pinType] one of Analytics.MessagePinType
 		 */
-		sendMessageUnpin({ dialogId, chatId, isNestedSection, isContextMenu })
+		sendMessageUnpin({ dialogId, chatId, isNestedSection, isContextMenu, pinType })
 		{
-			return this.messagePin.sendMessageUnpin({ dialogId, chatId, isNestedSection, isContextMenu });
+			return this.messagePin.sendMessageUnpin({ dialogId, chatId, isNestedSection, isContextMenu, pinType });
 		}
 
 		sendTypeMessageChatNotes()
@@ -799,10 +864,11 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 
 		/**
 		 * @param {DialogId} dialogId
+		 * @param {string} [pinType] one of Analytics.MessagePinType
 		 */
-		sendPinnedMessageLimitException({ dialogId })
+		sendPinnedMessageLimitException({ dialogId, pinType })
 		{
-			return this.messagePin.sendPinnedMessageLimitException({ dialogId });
+			return this.messagePin.sendPinnedMessageLimitException({ dialogId, pinType });
 		}
 
 		/**
@@ -943,6 +1009,33 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 
 		/**
 		 * @param {DialogId} dialogId
+		 * @param {number|string} messageId
+		 */
+		sendRegenerateShow({ dialogId, messageId })
+		{
+			this.answerRepeatAnalytics.sendRegenerateShow({ dialogId, messageId });
+		}
+
+		/**
+		 * @param {Array<number|string>} messageIds
+		 * @return {Array<number|string>} those whose show of the repeat button was not reported yet
+		 */
+		filterNotShownRegenerateMessageIds(messageIds)
+		{
+			return this.answerRepeatAnalytics.filterNotShownMessageIds(messageIds);
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 * @param {number|string} messageId
+		 */
+		sendClickRegenerate({ dialogId, messageId })
+		{
+			this.answerRepeatAnalytics.sendClickRegenerate({ dialogId, messageId });
+		}
+
+		/**
+		 * @param {DialogId} dialogId
 		 * @param {ModesState} [modesState]
 		 */
 		sendSuggestsShow({ dialogId, modesState })
@@ -981,10 +1074,19 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 
 		/**
 		 * @param {string|number} dialogId
+		 * @param {string} source
 		 */
-		sendAnalyticsExpandReactionList(dialogId)
+		sendAnalyticsExpandReactionList(dialogId, source)
 		{
-			this.reactions.sendExpandReactionList(dialogId);
+			this.reactions.sendExpandReactionList(dialogId, source);
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 */
+		sendMessageViewsClick(dialogId)
+		{
+			this.messageMenuAnalytics.sendMessageViewsClick(dialogId);
 		}
 
 		/**
@@ -1019,6 +1121,14 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 		sendAddStickerPack()
 		{
 			this.stickerAnalytics.sendAddStickerPack();
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 */
+		sendTapToClearHistory(dialogId)
+		{
+			this.clearHistoryAnalytics.sendTapToClearHistory(dialogId);
 		}
 
 		/**
@@ -1100,6 +1210,26 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 
 		/**
 		 * @param {object} params
+		 * @param {number} params.folderId
+		 * @param {string} params.subSection
+		 */
+		sendClickHideFolder({ folderId, subSection })
+		{
+			this.folderAnalytics.sendClickHide({ folderId, subSection });
+		}
+
+		/**
+		 * @param {object} params
+		 * @param {number} params.folderId
+		 * @param {string} params.subSection
+		 */
+		sendClickShowFolder({ folderId, subSection })
+		{
+			this.folderAnalytics.sendClickShow({ folderId, subSection });
+		}
+
+		/**
+		 * @param {object} params
 		 * @param {DialogId} params.dialogId
 		 * @param {string} params.subSection
 		 */
@@ -1156,6 +1286,67 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 			this.folderAnalytics.sendChatLimitException();
 		}
 
+		/**
+		 * @protected
+		 * @return {ScheduledMessageAnalytics}
+		 */
+		get scheduledMessage()
+		{
+			this.#scheduledMessage = this.#scheduledMessage ?? new ScheduledMessageAnalytics();
+
+			return this.#scheduledMessage;
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 * @param {string} [section] - one of the Analytics.Section values
+		 * @param {string} [subSection] - one of the Analytics.SubSection values
+		 */
+		sendClickSendLater(dialogId, section, subSection)
+		{
+			this.scheduledMessage.sendClickSendLater(dialogId, section, subSection);
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 */
+		sendViewScheduled(dialogId)
+		{
+			this.scheduledMessage.sendViewScheduled(dialogId);
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 * @param {ScheduledMessageSectionOperationOutcome} outcome
+		 */
+		sendScheduledNow(dialogId, outcome)
+		{
+			this.scheduledMessage.sendScheduledNow(dialogId, outcome);
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 */
+		sendScheduledClickChangeTime(dialogId)
+		{
+			this.scheduledMessage.sendScheduledClickChangeTime(dialogId);
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 */
+		sendScheduledClickCopy(dialogId)
+		{
+			this.scheduledMessage.sendScheduledClickCopy(dialogId);
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 */
+		sendScheduledClickDelete(dialogId)
+		{
+			this.scheduledMessage.sendScheduledClickDelete(dialogId);
+		}
 	}
 
 	module.exports = { AnalyticsService };

@@ -557,6 +557,10 @@
 	transition: rotate 0.3s, scale 0.2s;
 }
 
+.ui-viewer-image.--direct-gesture {
+	transition: none;
+}
+
 .ui-viewer-image-extra-actions {
 	display: flex;
 }

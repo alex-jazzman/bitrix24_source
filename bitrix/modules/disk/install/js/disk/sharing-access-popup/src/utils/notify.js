@@ -1,4 +1,5 @@
 import { Loc } from 'main.core';
+import { LiveAnnouncer } from 'ui.a11y';
 import { NotificationPanel } from 'ui.notification-panel';
 import { Icon, Main } from 'ui.icon-set.api.core';
 import 'ui.icon-set.main';
@@ -32,8 +33,13 @@ export function notify(messageKey)
 {
 	hideActivePanel();
 
+	const message = Loc.getMessage(messageKey);
+
+	// the panel carries no live region of its own, so the text is announced here
+	LiveAnnouncer.announce(message, 'assertive');
+
 	const panel = new NotificationPanel({
-		content: Loc.getMessage(messageKey),
+		content: message,
 		backgroundColor: 'var(--ui-color-accent-main-alert)',
 		textColor: 'var(--ui-color-base-white-fixed)',
 		crossColor: 'var(--ui-color-base-white-fixed)',
@@ -61,4 +67,9 @@ export function notify(messageKey)
 			panel.hide();
 		}
 	}, AUTO_HIDE_DELAY);
+}
+
+export function announce(messageKey)
+{
+	LiveAnnouncer.announce(Loc.getMessage(messageKey), 'polite');
 }

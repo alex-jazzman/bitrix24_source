@@ -6,6 +6,7 @@ jn.define('layout/ui/field-filter/filter/src/component', (require, exports, modu
 	const { Type } = require('type');
 	const store = require('statemanager/redux/store');
 	const { buildRows, serializeValues, deserializeValues } = require('layout/ui/field-filter/values');
+	const { FieldFilterAnalytics, classifyFilterType } = require('layout/ui/field-filter/analytics');
 	const { SavedFiltersService } = require('layout/ui/field-filter/filter/src/saved-filters/service');
 	const { FieldFilterDrawer } = require('layout/ui/field-filter/filter/src/drawer');
 	const { dropValuesOutsideSet } = require('layout/ui/field-filter/filter/src/fields/field-set');
@@ -53,6 +54,8 @@ jn.define('layout/ui/field-filter/filter/src/component', (require, exports, modu
 			this.entitySelectors = Type.isPlainObject(props.entitySelectors) ? props.entitySelectors : {};
 			/** @type {SavedFiltersService|null} */
 			this.savedFiltersService = null;
+			/** @type {FieldFilterAnalytics|null|undefined} built on the first ask, see getAnalytics() */
+			this.analytics = undefined;
 			// how the values of a field left on the server are read; a story and a suite hand in their
 			// own, and a filter given none simply draws the fields as they came
 			this.loadFieldItems = Type.isFunction(props.loadFieldItems) ? props.loadFieldItems : null;
@@ -599,11 +602,54 @@ jn.define('layout/ui/field-filter/filter/src/component', (require, exports, modu
 		}
 
 		/**
+		 * The sender of the events of this filter, built around the provider of the list. Null for a
+		 * list that gave no provider: its filter is not marked up.
+		 *
 		 * @public
+		 * @return {FieldFilterAnalytics|null}
 		 */
-		apply()
+		getAnalytics()
 		{
-			this.props.onApply?.(this.getData());
+			if (this.analytics === undefined)
+			{
+				this.analytics = Type.isFunction(this.props.analytics)
+					? new FieldFilterAnalytics(this.props.analytics)
+					: null;
+			}
+
+			return this.analytics;
+		}
+
+		/**
+		 * What the form holds right now in the words of the markup: no filter, a preset as it was
+		 * saved, or conditions of the user's own.
+		 *
+		 * @public
+		 * @return {AppliedFilterType}
+		 */
+		getAppliedFilterType()
+		{
+			return classifyFilterType({
+				descriptors: this.getDescriptors(),
+				values: this.getValues(),
+				search: this.getSearch(),
+				currentFilterId: this.getCurrentFilterId(),
+				presets: this.getPresets(),
+				presetsLoaded: this.arePresetsLoaded(),
+				presetSnapshot: this.getEntity().presetSnapshot,
+			});
+		}
+
+		/**
+		 * Settles with the application of the list, so the drawer can tell a success from a failure;
+		 * whatever the consumer throws or rejects with reaches the caller.
+		 *
+		 * @public
+		 * @return {Promise<void>}
+		 */
+		async apply()
+		{
+			await this.props.onApply?.(this.getData());
 		}
 
 		/**

@@ -2,6 +2,80 @@
 (function (main_core, main_popup, ui_dialogs_messagebox, ui_switcher, bitrix24_phoneverify) {
 	'use strict';
 
+	function normalizeFormIds(ids) {
+		if (!main_core.Type.isArray(ids)) {
+			return [];
+		}
+		return ids.map(id => parseInt(id, 10)).filter(id => id > 0);
+	}
+	function loadFormBindings(formIds) {
+		if (formIds.length === 0) {
+			return Promise.resolve([]);
+		}
+
+		// ids go as form data: a JSON body is not bound to the action arguments;
+		// BX.Promise does not wait for a returned promise, so the chain is native
+		return Promise.resolve(main_core.ajax.runAction('crm.api.startCatalog.getFormBindings', {
+			data: {
+				formIds
+			}
+		})).then(response => {
+			const bindings = response?.data?.bindings;
+			return main_core.Type.isArray(bindings) ? bindings : [];
+		}).catch(() => []);
+	}
+	function getBoundTypeTitles(bindings) {
+		const titles = [];
+		bindings.forEach(binding => {
+			const types = main_core.Type.isArray(binding?.types) ? binding.types : [];
+			types.forEach(type => {
+				const title = type?.title;
+				if (main_core.Type.isStringFilled(title) && !titles.includes(title)) {
+					titles.push(title);
+				}
+			});
+		});
+		return titles;
+	}
+
+	/**
+	 * Asks which smart processes create their items by the forms and passes the warning text to the confirm.
+	 * When the feature is off, there is no lookup and the confirm gets null.
+	 * When there are no bindings or the request fails, the confirm also gets null.
+	 */
+	function confirmFormsDelete(formIds, boundMessageCode, showConfirm, isSmartProcessStartFormsEnabled = false) {
+		if (!isSmartProcessStartFormsEnabled) {
+			return Promise.resolve(showConfirm(null));
+		}
+		return loadFormBindings(formIds).then(bindings => {
+			const titles = getBoundTypeTitles(bindings);
+			if (titles.length === 0) {
+				return showConfirm(null);
+			}
+			return showConfirm(main_core.Loc.getMessage(boundMessageCode, {
+				'#TYPES#': titles.map(title => main_core.Text.encode(title)).join(', ')
+			}));
+		});
+	}
+
+	/**
+	 * Deletes exactly the forms the warning was built for: the selection is taken once before the bindings request,
+	 * when enabled, and is not read again after the confirm. The request goes to the same group delete handler as
+	 * removeSelected().
+	 */
+	function removeSelectedForms(grid, showConfirm, isSmartProcessStartFormsEnabled = false) {
+		const formIds = normalizeFormIds(grid ? grid.getRows().getSelectedIds() : []);
+
+		// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dialogs
+		return confirmFormsDelete(formIds, 'CRM_WEBFORM_LIST_DELETE_LIST_BOUND_CONFIRM', showConfirm, isSmartProcessStartFormsEnabled).then(() => {
+			if (grid && formIds.length > 0) {
+				grid.sendRowAction('delete', {
+					ID: formIds
+				});
+			}
+		});
+	}
+
 	const PHONE_VERIFY_FORM_ENTITY = 'crm_webform';
 	class WebFormList {
 		#groupAction = null;
@@ -9,6 +83,7 @@
 		init(params) {
 			this.reloadGridTimeoutId = 0;
 			this.gridId = params.gridId;
+			this.isSmartProcessStartFormsEnabled = params.isSmartProcessStartFormsEnabled === true;
 			this.gridNode = document.getElementById(this.gridId);
 			this.#renderGridRows();
 			BX.addCustomEvent('Grid::updated', () => {
@@ -238,12 +313,15 @@
 				throw new Error(`Wrong group action "${this.#groupAction}"`);
 			}
 		}
-		showConfirm(code = 'delete') {
+		showConfirm(code = 'delete', message = null) {
 			code = code.toUpperCase();
 			return new Promise((resolve, reject) => {
 				ui_dialogs_messagebox.MessageBox.show({
-					message: main_core.Loc.getMessage('CRM_WEBFORM_LIST_' + code + '_CONFIRM'),
+					message: message ?? main_core.Loc.getMessage('CRM_WEBFORM_LIST_' + code + '_CONFIRM'),
 					modal: true,
+					popupOptions: {
+						closeByEsc: true
+					},
 					title: main_core.Loc.getMessage('CRM_WEBFORM_LIST_' + code + '_CONFIRM_TITLE'),
 					buttons: ui_dialogs_messagebox.MessageBoxButtons.OK_CANCEL,
 					onOk: messageBox => {
@@ -290,7 +368,7 @@
 			});
 		}
 		remove(id) {
-			this.showConfirm('delete').then(() => {
+			confirmFormsDelete(normalizeFormIds([id]), 'CRM_WEBFORM_LIST_DELETE_BOUND_CONFIRM', message => this.showConfirm('delete', message), this.isSmartProcessStartFormsEnabled).then(() => {
 				this.showGridLoader();
 				main_core.ajax.runAction('crm.form.delete', {
 					json: {
@@ -310,12 +388,7 @@
 			});
 		}
 		removeList() {
-			this.showConfirm('delete').then(() => {
-				const grid = this.#getGrid();
-				if (grid) {
-					this.#getGrid().removeSelected();
-				}
-			});
+			removeSelectedForms(this.#getGrid(), message => this.showConfirm('delete', message), this.isSmartProcessStartFormsEnabled);
 		}
 		resetCounters(id) {
 			this.showGridLoader();

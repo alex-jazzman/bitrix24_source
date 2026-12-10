@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
+		'utils/uuid',
 		'alert',
 		'haptics',
 		'loc',

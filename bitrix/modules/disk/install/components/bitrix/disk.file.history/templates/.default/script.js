@@ -45,6 +45,8 @@
 			var objectId = parameters.object.id;
 			var versionId = parameters.version.id;
 			var messageDescription = BX.message('DISK_FILE_HISTORY_VERSION_RESTORE_CONFIRM');
+			var modalContent = BX.create('div');
+			this.renderRestoreConfirmContent(modalContent, messageDescription, name);
 
 			var self = this;
 			var buttons = [
@@ -53,6 +55,7 @@
 					className: "ui-btn ui-btn-success",
 					events: {
 						click: function (e) {
+							self.renderRestoreConfirmContent(modalContent, messageDescription, name);
 							this.addClassName('ui-btn-clock');
 
 							let restoreAction = 'disk.api.file.restoreFromVersion';
@@ -88,7 +91,16 @@
 										versionId: versionId
 									});
 								}
-							});
+							}, function (response) {
+								this.removeClassName('ui-btn-clock');
+								self.freezeRestoreConfirmContentWidth(modalContent);
+								self.renderRestoreConfirmContent(
+									modalContent,
+									messageDescription,
+									name,
+									self.getErrorMessageFromResponse(response)
+								);
+							}.bind(this));
 						}
 					}
 				}),
@@ -107,9 +119,137 @@
 				modalId: 'bx-link-unlink-confirm',
 				title: BX.message('DISK_FILE_HISTORY_VERSION_RESTORE_TITLE'),
 				contentClassName: 'disk-popup-content',
-				content: messageDescription.replace('#NAME#', name),
+				content: modalContent,
 				buttons: buttons
 			});
+		},
+
+		freezeRestoreConfirmContentWidth: function(container)
+		{
+			if (container.style.width)
+			{
+				return;
+			}
+
+			container.style.width = container.offsetWidth + 'px';
+		},
+
+		renderRestoreConfirmContent: function(container, messageDescription, name, errorMessage)
+		{
+			BX.cleanNode(container);
+			BX.append(
+				BX.create('span', {
+					props: {
+						className: 'disk-file-history-version-restore-message'
+					},
+					html: messageDescription.replace('#NAME#', BX.util.htmlspecialchars(name))
+				}),
+				container
+			);
+
+			if (errorMessage)
+			{
+				BX.append(
+					BX.create('div', {
+						props: {
+							className: 'disk-file-history-version-restore-error'
+						},
+						text: errorMessage
+					}),
+					container
+				);
+			}
+		},
+
+		getErrorMessageFromResponse: function(response)
+		{
+			var errorMessage = this.getErrorMessageFromParsedResponse(response);
+			if (errorMessage)
+			{
+				return errorMessage;
+			}
+
+			if (response && response.responseJSON)
+			{
+				errorMessage = this.getErrorMessageFromParsedResponse(response.responseJSON);
+				if (errorMessage)
+				{
+					return errorMessage;
+				}
+			}
+
+			var responseText = this.getResponseText(response);
+			if (responseText)
+			{
+				var parsedResponse = this.parseAjaxResponse(responseText);
+				errorMessage = this.getErrorMessageFromParsedResponse(parsedResponse);
+				if (errorMessage)
+				{
+					return errorMessage;
+				}
+
+				return responseText;
+			}
+
+			return BX.message('DISK_JS_STATUS_ACTION_ERROR');
+		},
+
+		getErrorMessageFromParsedResponse: function(response)
+		{
+			if (!response)
+			{
+				return '';
+			}
+
+			if (response.message)
+			{
+				return response.message;
+			}
+
+			if (BX.type.isArray(response.errors))
+			{
+				for (var i = 0; i < response.errors.length; i++)
+				{
+					if (response.errors[i] && response.errors[i].message)
+					{
+						return response.errors[i].message;
+					}
+				}
+			}
+
+			return '';
+		},
+
+		getResponseText: function(response)
+		{
+			if (BX.type.isString(response))
+			{
+				return response.trim();
+			}
+
+			if (response && BX.type.isString(response.responseText))
+			{
+				return response.responseText.trim();
+			}
+
+			if (response && response.xhr && BX.type.isString(response.xhr.responseText))
+			{
+				return response.xhr.responseText.trim();
+			}
+
+			return '';
+		},
+
+		parseAjaxResponse: function(response)
+		{
+			try
+			{
+				return JSON.parse(response);
+			}
+			catch (error)
+			{
+				return null;
+			}
 		},
 
 		openDeleteConfirm: function (parameters)

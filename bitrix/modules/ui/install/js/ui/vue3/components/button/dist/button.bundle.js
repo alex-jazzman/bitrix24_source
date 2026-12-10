@@ -1,14 +1,45 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Vue3 = this.BX.Vue3 || {};
-(function (exports, main_core, ui_buttons, ui_iconSet_api_core) {
+(function (exports, main_core, ui_buttons, ui_iconSet_api_core, ui_vue3) {
 	'use strict';
 
 	const allIcons = new Set([ui_buttons.ButtonIcon, ui_iconSet_api_core.Set, ui_iconSet_api_core.Outline].flatMap(it => Object.values(it)));
 	const iconValidator = val => main_core.Type.isNil(val) || allIcons.has(val);
-
-	// @vue/component
-	const Button = {
+	const applyState = (button, {
+		loading,
+		disabled,
+		state
+	}) => {
+		if (loading) {
+			button.setWaiting(true);
+			return;
+		}
+		button.setWaiting(false);
+		button.setDisabled(Boolean(disabled));
+		if (!disabled) {
+			button.setState(state ?? null);
+		}
+	};
+	const applyIcons = (button, {
+		leftIcon,
+		rightIcon,
+		collapsedIcon
+	}) => {
+		button.setCollapsedIcon(null);
+		button.setIcon(null, ui_buttons.ButtonIconPosition.LEFT);
+		button.setIcon(null, ui_buttons.ButtonIconPosition.RIGHT);
+		if (collapsedIcon) {
+			button.setCollapsedIcon(collapsedIcon);
+		}
+		if (leftIcon) {
+			button.setIcon(leftIcon, ui_buttons.ButtonIconPosition.LEFT);
+		}
+		if (rightIcon) {
+			button.setIcon(rightIcon, ui_buttons.ButtonIconPosition.RIGHT);
+		}
+	};
+	const Button = ui_vue3.defineComponent({
 		name: 'UiButton',
 		props: {
 			id: {
@@ -32,8 +63,11 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 				default: ''
 			},
 			tag: {
-				type: String,
-				default: ''
+				type: [String, Number],
+				default: '',
+				validator(val) {
+					return val === '' || Object.values(ui_buttons.ButtonTag).includes(val);
+				}
 			},
 			size: {
 				type: String,
@@ -123,6 +157,59 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 			}
 		},
 		emits: ['click', 'clickSecondary'],
+		setup(props, {
+			emit
+		}) {
+			const button = new ui_buttons.Button({
+				id: props.idKey || props.id,
+				className: props.class,
+				props: {
+					id: props.id
+				},
+				text: props.text,
+				link: props.link,
+				tag: props.tag === '' ? null : props.tag,
+				size: props.size,
+				useAirDesign: true,
+				noCaps: props.noCaps,
+				onclick: () => {
+					emit('click');
+				},
+				dataset: props.dataset,
+				dropdown: props.dropdown,
+				disabled: props.disabled,
+				style: props.style ?? undefined,
+				wide: props.wide,
+				removeLeftCorners: props.removeLeftCorners,
+				removeRightCorners: props.removeRightCorners,
+				state: props.disabled ? undefined : props.state
+			});
+			if (props.collapsed) {
+				button.setCollapsed(true);
+			}
+			applyIcons(button, props);
+			if (props.leftCounterValue > 0) {
+				button.setLeftCounter({
+					value: props.leftCounterValue,
+					style: props.leftCounterColor
+				});
+			}
+			if (props.rightCounterValue > 0) {
+				button.setRightCounter({
+					value: props.rightCounterValue,
+					style: props.rightCounterColor
+				});
+			}
+			if (props.shimmer) {
+				button.startShimmer();
+			}
+			if (props.loading) {
+				button.setWaiting(true);
+			}
+			return {
+				button: ui_vue3.markRaw(button)
+			};
+		},
 		data() {
 			return {
 				isMounted: false
@@ -130,80 +217,69 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 		},
 		watch: {
 			text(text) {
-				this.button?.setText(text);
+				this.button.setText(text);
+				if (this.collapsed) {
+					this.button.setCollapsed(true);
+				}
 			},
 			size(size) {
-				this.button?.setSize(size);
+				this.button.setSize(size ?? null);
 			},
-			state(state) {
-				this.button?.setState(state);
+			state() {
+				applyState(this.button, this);
 			},
-			icon(icon) {
-				this.button?.setIcon(icon);
+			collapsedIcon() {
+				applyIcons(this.button, this);
 			},
-			collapsedIcon(collapsedIcon) {
-				this.button?.setCollapsedIcon(collapsedIcon);
+			disabled() {
+				applyState(this.button, this);
 			},
-			disabled(disabled) {
-				this.button?.setDisabled(!disabled);
-				this.button?.setDisabled(Boolean(disabled));
+			loading() {
+				applyState(this.button, this);
 			},
-			loading(loading) {
-				if (loading === this.button?.isWaiting()) {
-					return;
-				}
-				this.button?.setWaiting(loading);
-				if (!loading) {
-					// setWaiting(false) drops the disabled attribute and clears the state slot it shared with
-					// waiting, so both props are applied again: their own watchers stay silent while the props
-					// themselves have not changed.
-					this.button?.setDisabled(Boolean(this.disabled));
-					if (!this.disabled) {
-						this.button?.setState(this.state);
-					}
-				}
+			leftIcon() {
+				applyIcons(this.button, this);
 			},
-			leftIcon(icon) {
-				this.button?.setIcon(icon, 'left');
-			},
-			rightIcon(icon) {
-				this.button?.setIcon(icon, 'right');
+			rightIcon() {
+				applyIcons(this.button, this);
 			},
 			leftCounterColor(color) {
-				this.button.getLeftCounter()?.setStyle(color);
+				this.button.getLeftCounter()?.setStyle(color ?? ui_buttons.ButtonCounterStyle.FILLED_ALERT);
 			},
 			rightCounterColor(color) {
-				this.button.getRightCounter()?.setStyle(color);
+				this.button.getRightCounter()?.setStyle(color ?? ui_buttons.ButtonCounterStyle.FILLED_ALERT);
 			},
 			leftCounterValue(value) {
-				if (value === 0) {
-					this.button.setLeftCounter(null);
-				} else if (value > 0 && this.button.getLeftCounter()) {
-					this.button.getLeftCounter().setValue(value);
+				const counter = this.button.getLeftCounter();
+				if (value > 0 && counter) {
+					counter.setValue(value);
 				} else if (value > 0) {
 					this.button.setLeftCounter({
 						value,
 						style: this.leftCounterColor
 					});
+				} else {
+					this.button.setLeftCounter(null);
 				}
 			},
 			rightCounterValue(value) {
-				if (value === 0) {
-					this.button.setRightCounter(null);
-				} else if (value > 0 && this.button.getRightCounter()) {
-					this.button.getRightCounter().setValue(value);
+				const counter = this.button.getRightCounter();
+				if (value > 0 && counter) {
+					counter.setValue(value);
 				} else if (value > 0) {
 					this.button.setRightCounter({
 						value,
 						style: this.rightCounterColor
 					});
+				} else {
+					this.button.setRightCounter(null);
 				}
 			},
 			wide(wide) {
 				this.button.setWide(wide);
 			},
 			style(style) {
-				this.button.setStyle(style);
+				this.button.setStyle(style ?? ui_buttons.AirButtonStyle.FILLED);
 			},
 			dropdown(dropdown) {
 				this.button.setDropdown(dropdown);
@@ -215,104 +291,50 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 				this.button.setCollapsed(collapsed);
 			},
 			removeLeftCorners(remove) {
-				this.button?.setLeftCorners(remove === false);
+				this.button.setLeftCorners(remove === false);
 			},
 			removeRightCorners(remove) {
-				this.button?.setRightCorners(remove === false);
+				this.button.setRightCorners(remove === false);
 			},
 			shimmer(shimmer) {
 				if (shimmer) {
-					this.button?.startShimmer();
+					this.button.startShimmer();
 				} else {
-					this.button?.stopShimmer();
+					this.button.stopShimmer();
 				}
 			},
 			type(type) {
-				main_core.Dom.attr(this.button?.getContainer(), 'type', type);
+				const container = this.button.getContainer();
+				if (container.tagName === 'BUTTON') {
+					main_core.Dom.attr(container, 'type', type);
+				}
 			}
-		},
-		created() {
-			const button = new ui_buttons.Button({
-				id: this.idKey || this.id,
-				className: this.class,
-				props: {
-					id: this.id
-				},
-				text: this.text,
-				link: this.link,
-				tag: this.tag,
-				size: this.size,
-				useAirDesign: true,
-				noCaps: this.noCaps,
-				collapsedIcon: this.collapsedIcon,
-				onclick: () => {
-					this.$emit('click');
-				},
-				dataset: this.dataset,
-				dropdown: this.dropdown,
-				disabled: this.disabled,
-				style: this.style,
-				wide: this.wide,
-				removeLeftCorners: this.removeLeftCorners,
-				removeRightCorners: this.removeRightCorners,
-				state: this.state
-			});
-			if (this.collapsed) {
-				button.setCollapsed(true);
-			}
-			if (this.leftIcon) {
-				button.setIcon(this.leftIcon, 'left');
-			}
-			if (this.rightIcon) {
-				button.setIcon(this.rightIcon, 'right');
-			}
-			if (this.leftCounterValue) {
-				button.setLeftCounter({
-					value: this.leftCounterValue,
-					style: this.leftCounterColor
-				});
-			} else {
-				button.setLeftCounter(null);
-			}
-			if (this.rightCounterValue) {
-				button.setRightCounter({
-					value: this.rightCounterValue,
-					style: this.rightCounterColor
-				});
-			}
-			if (this.shimmer) {
-				button.startShimmer();
-			}
-
-			// Option watchers run before created(), so a button mounted with loading already on
-			// would never reach setWaiting() — the initial state belongs here, next to the others.
-			if (this.loading) {
-				button.setWaiting(true);
-			}
-			this.button = button;
 		},
 		mounted() {
-			const button = this.button?.render();
-			main_core.Dom.attr(button, 'type', this.type);
-			this.$refs.button.after(button);
+			const button = this.button.render();
+			if (button.tagName === 'BUTTON') {
+				main_core.Dom.attr(button, 'type', this.type);
+			}
+			this.$refs.placeholder.after(button);
 			this.isMounted = true;
 		},
 		unmounted() {
-			this.button?.getContainer()?.remove();
+			this.button.getContainer().remove();
 		},
 		template: `
-		<button v-if="!isMounted" ref="button"></button>
+		<button v-if="!isMounted" ref="placeholder"/>
 	`
-	};
+	});
 
 	exports.AirButtonStyle = ui_buttons.AirButtonStyle;
 	exports.ButtonColor = ui_buttons.ButtonColor;
 	exports.ButtonCounterColor = ui_buttons.ButtonCounterColor;
+	exports.ButtonCounterStyle = ui_buttons.ButtonCounterStyle;
 	exports.ButtonIcon = ui_buttons.ButtonIcon;
 	exports.ButtonSize = ui_buttons.ButtonSize;
 	exports.ButtonState = ui_buttons.ButtonState;
 	exports.ButtonTag = ui_buttons.ButtonTag;
 	exports.Button = Button;
 
-})(this.BX.Vue3.Components = this.BX.Vue3.Components || {}, BX, BX.UI, BX.UI.IconSet);
+})(this.BX.Vue3.Components = this.BX.Vue3.Components || {}, BX, BX.UI, BX.UI.IconSet, BX.Vue3);
 //# sourceMappingURL=button.bundle.js.map

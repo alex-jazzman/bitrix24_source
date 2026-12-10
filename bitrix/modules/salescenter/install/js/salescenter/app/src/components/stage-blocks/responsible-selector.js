@@ -87,7 +87,8 @@ const ResponsibleSelector = {
 			return Loc.getMessage(
 				'SALESCENTER_PAYMENT_RESPONSIBLE_SELECTOR_BLOCK_ADD_EMPLOYEE',
 				{
-					'[link]': '<span id="add-employee-link" class="salescenter-responsible-block-add-employee-link">',
+					'[link]': '<span id="add-employee-link" class="salescenter-responsible-block-add-employee-link'
+						+ ' salescenter-a11y-focusable" role="button" tabindex="0">',
 					'[/link]': '</span>',
 				},
 			);
@@ -114,6 +115,7 @@ const ResponsibleSelector = {
 			Event.bind(addEmployeeLink, 'click', (event) => {
 				this.$root.$app.openMobileAppPopup();
 			});
+			Event.bind(addEmployeeLink, 'keydown', this.onAddEmployeeLinkKeydown);
 		}
 
 		if (!this.editable)
@@ -157,6 +159,16 @@ const ResponsibleSelector = {
 	},
 
 	methods: {
+		onAddEmployeeLinkKeydown(event)
+		{
+			if (event.key !== 'Enter' && event.key !== ' ')
+			{
+				return;
+			}
+
+			event.preventDefault();
+			this.$root.$app.openMobileAppPopup();
+		},
 		onResponsibleChanged(event)
 		{
 			const { item } = event.getData();

@@ -39,7 +39,7 @@ class VoximplantNumbersAjaxController extends \Bitrix\Main\Engine\Controller
 			'phoneEnabled' => $userRow['UF_VI_PHONE'] == 'Y' ? 'Y' : 'N',
 			'phoneLogin' => 'phone' . $userId,
 			'phonePassword' => $userRow['UF_VI_PHONE_PASSWORD'],
-			'phoneServer' => str_replace('voximplant.com', 'bitrixphone.com', $viAccount->GetCallServer()),
+			'phoneServer' => CVoxImplantAccount::toPublicDomain($viAccount->GetCallServer()),
 		];
 	}
 

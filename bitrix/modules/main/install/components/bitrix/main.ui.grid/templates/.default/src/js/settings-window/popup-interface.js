@@ -3,7 +3,8 @@ export interface PopupInterface {
 	reset(): void;
 	show(): void;
 	close(): void;
-	destroy(): void;
+	isShown(): boolean;
+	destroy(freshWindow: ?HTMLElement): void;
 	createPopup(): void;
 	// The main.popup window the settings live in, whatever shell wraps it.
 	getMainPopup(): Object;

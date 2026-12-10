@@ -10,6 +10,7 @@ export type ChecklistControllerProps = {
 	hideMoreMenu?: boolean,
 	autoCompleteItem?: boolean,
 	inLayout?: boolean,
+	destroyOnClose?: boolean,
 	onChange?: (controller: Object) => void,
 	onClose?: () => void,
 	parentWidget?: LayoutWidget,
@@ -44,4 +45,11 @@ export type MoveToChecklistParams = {
 
 export type CreateNewChecklistParams = {
 	title?: string,
+};
+
+export type ChecklistHideCompletedWrite = {
+	writeId: string,
+	startedAt: number,
+	hideCompleted: boolean,
+	pending: boolean,
 };

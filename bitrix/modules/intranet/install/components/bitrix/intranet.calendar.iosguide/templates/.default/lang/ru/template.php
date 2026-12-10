@@ -8,4 +8,3 @@ $MESS["CAL_IOS_GUIDE_READ_HOW_IT_WORK"] = "Прочитайте как это р
 $MESS["CAL_IOS_GUIDE_IS_SUCCESS"] = "Готово!";
 $MESS["CAL_IOS_GUIDE_PREVIEW_INFO"] = "Чтобы синхронизировать календарь Битрикс24 на IOS, скачайте и установите профиль на ваше устройство. Профиль содержит настройки для синхронизации мобильного календаря.";
 $MESS["EC_CALENDAR_IOS_GUIDE_IMAGEFILE"] = "ios_guide_ru.gif";
-?>

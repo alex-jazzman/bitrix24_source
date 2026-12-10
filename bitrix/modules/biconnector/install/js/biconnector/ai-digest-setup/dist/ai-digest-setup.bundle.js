@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_bannerDispatcher) {
+(function (exports, main_core, ui_a11y, ui_bannerDispatcher) {
 	'use strict';
 
 	const PREPARE_DIGEST_SETUP_ACTION = 'biconnector.dashboard.prepareDigestSetup';
@@ -240,6 +240,7 @@ this.BX = this.BX || {};
 			} = options;
 			let request = AiDigestSetup.#requests.get(dashboardId);
 			if (!request) {
+				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('BICONNECTOR_AI_DIGEST_SETUP_PREPARING_ARIA') ?? '');
 				request = AiDigestSetup.#prepare(dashboardId, bridge);
 				AiDigestSetup.#requests.set(dashboardId, request);
 			}
@@ -434,5 +435,5 @@ this.BX = this.BX || {};
 	exports.AiDigestOnboarding = AiDigestOnboarding;
 	exports.AiDigestSetup = AiDigestSetup;
 
-})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.UI);
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.UI.Accessibility, BX.UI);
 //# sourceMappingURL=ai-digest-setup.bundle.js.map

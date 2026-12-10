@@ -2,6 +2,7 @@ import { Type } from 'main.core';
 
 import { Endpoint } from 'tasks.v2.const';
 import { Core } from 'tasks.v2.core';
+import { getEffectiveDeadlineOffset, withDeadlineOffset } from 'tasks.v2.lib.deadline-offset';
 import { idUtils, type TaskId } from 'tasks.v2.lib.id-utils';
 import { deadlineService } from 'tasks.v2.provider.service.deadline-service';
 import { taskService } from 'tasks.v2.provider.service.task-service';
@@ -72,7 +73,15 @@ export class DeadlineRules
 	canChangeWithoutLimitation(taskId: TaskId): boolean
 	{
 		const task = this.#getTask(taskId);
-		const isCreator = Core.getParams().currentUser.id === task?.creatorId;
+		const creatorId = task?.creator?.id;
+		const currentUserId = Core.getParams().currentUser.id;
+		const isCreator = (
+			creatorId !== null
+			&& creatorId !== undefined
+			&& currentUserId !== null
+			&& currentUserId !== undefined
+			&& currentUserId === creatorId
+		);
 
 		return !idUtils.isReal(taskId) || isCreator || task?.rights.edit || Core.getParams().rights.user.admin;
 	}
@@ -92,11 +101,11 @@ export class DeadlineRules
 		}
 
 		// The DEADLINE_AFTER column cannot hold an empty value — the ORM reads NULL back as 0 —
-		// so a repeat rule keeps its own offset, where "no deadline" and "on the creation day"
-		// stay distinct.
+		// so a repeat rule keeps its own offset and type: a zero offset means "on the creation day"
+		// only with the explicit creation_day type, a legacy zero alone is "no deadline".
 		if (this.hasRepeatRule(taskId))
 		{
-			const deadlineOffset = task.replicateParams.deadlineOffset;
+			const deadlineOffset = getEffectiveDeadlineOffset(task.replicateParams);
 
 			return Type.isNumber(deadlineOffset) ? deadlineOffset * 1000 : null;
 		}
@@ -193,10 +202,10 @@ export class DeadlineRules
 			// otherwise the rule keeps the previous value and the field reverts on reread.
 			if (this.hasRepeatRule(taskId))
 			{
-				fields.replicateParams = {
-					...this.#getTask(taskId).replicateParams,
-					deadlineOffset: Type.isNumber(deadlineTs) ? deadlineTs / 1000 : null,
-				};
+				fields.replicateParams = withDeadlineOffset(
+					this.#getTask(taskId).replicateParams,
+					Type.isNumber(deadlineTs) ? deadlineTs / 1000 : null,
+				);
 			}
 
 			await taskService.update(taskId, fields);

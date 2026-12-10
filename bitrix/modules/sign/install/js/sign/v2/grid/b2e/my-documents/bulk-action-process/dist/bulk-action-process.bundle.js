@@ -147,7 +147,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 					memberId,
 					title
 				})),
-				failedTitles: [...new Set([...this.#failedItems.values()].filter(title => main_core.Type.isStringFilled(title)))],
+				failedTitles: [...this.#failedItems.values()].filter(title => main_core.Type.isStringFilled(title)),
 				limitApplied: this.#limitApplied,
 				warning: this.#warning
 			};

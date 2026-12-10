@@ -130,7 +130,7 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/video-note-item', (
 		};
 
 		showActionMenu = ({ ref: target }) => {
-			const { fileId, messageId, dialogId, widgetNavigator } = this.props;
+			const { fileId, messageId, dialogId, widgetNavigator, id, chatId, authorId } = this.props;
 
 			void fileActionMenu({
 				testId: this.getTestId(),
@@ -138,6 +138,9 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/video-note-item', (
 				dialogId,
 				messageId,
 				widgetNavigator,
+				id,
+				chatId,
+				authorId,
 			}).show(target);
 		};
 	}

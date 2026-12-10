@@ -1,5 +1,9 @@
 import { MARKDOWN_TABLE_PATTERN } from '../markdown/const.js';
 
+const PUT_TAG_PATTERN = /\[put(?:=(.+?))?](.+?)?\[\/put]/gi;
+const SEND_TAG_PATTERN = /\[send(?:=(.+?))?](.+?)?\[\/send]/gi;
+const CODE_TAG_PATTERN = /\[code](<br \/>)?(.*?)\[\/code]/gis;
+
 export const NestedTagHandler = {
 	putReplacement: [],
 	sendReplacement: [],
@@ -35,7 +39,7 @@ export const NestedTagHandler = {
 
 	cutPutTag(text: string): string
 	{
-		return text.replaceAll(/\[put(?:=(.+?))?](.+?)?\[\/put]/gi, (whole) => {
+		return text.replaceAll(PUT_TAG_PATTERN, (whole) => {
 			const id = this.putReplacement.length;
 			this.putReplacement.push(whole);
 
@@ -54,7 +58,7 @@ export const NestedTagHandler = {
 
 	cutSendTag(text: string): string
 	{
-		text = text.replaceAll(/\[send(?:=(.+?))?](.+?)?\[\/send]/gi, (whole) => {
+		text = text.replaceAll(SEND_TAG_PATTERN, (whole) => {
 			const id = this.sendReplacement.length;
 			this.sendReplacement.push(whole);
 
@@ -74,10 +78,25 @@ export const NestedTagHandler = {
 		return text;
 	},
 
+	getCodeRanges(text: string): Array<{ start: number, end: number }>
+	{
+		// Keep source offsets while hiding commands in the same order as the cut pass.
+		const hideCommand = (whole: string): string => ' '.repeat(whole.length);
+		const maskedText = text
+			.replaceAll(PUT_TAG_PATTERN, hideCommand)
+			.replaceAll(SEND_TAG_PATTERN, hideCommand)
+		;
+
+		return Array.from(maskedText.matchAll(CODE_TAG_PATTERN), (match) => ({
+			start: match.index,
+			end: match.index + match[0].length,
+		}));
+	},
+
 	cutCodeTag(text: string): string
 	{
 		const nonce = this.getNonce();
-		text = text.replaceAll(/\[code](<br \/>)?(.*?)\[\/code]/gis, (whole) => {
+		text = text.replaceAll(CODE_TAG_PATTERN, (whole) => {
 			const id = this.codeReplacement.length;
 			this.codeReplacement.push(whole);
 

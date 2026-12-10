@@ -6,9 +6,9 @@ jn.define('bizproc/task/tasks-performer/rules/task-opener', (require, exports, m
 	const { EventEmitter } = require('event-emitter');
 	const { Type } = require('type');
 	const { showToast, Position } = require('toast');
+	const { requireLazy } = require('require-lazy');
 
 	const { TaskErrorCode } = require('bizproc/task/task-constants');
-	const { TaskDetails } = require('bizproc/task/details');
 
 	class TaskOpener
 	{
@@ -80,12 +80,19 @@ jn.define('bizproc/task/tasks-performer/rules/task-opener', (require, exports, m
 					}
 				});
 			}
-
-			this.subscribeOnEvents();
 		}
 
 		async open()
 		{
+			// requireLazy swallows load errors and resolves empty, so a try/catch around it would never fire
+			const { TaskDetails } = (await requireLazy('bizproc:task/details')) ?? {};
+			if (!TaskDetails)
+			{
+				throw new Error('Extension bizproc:task/details is not loaded');
+			}
+
+			this.subscribeOnEvents();
+
 			let isResolved = false;
 
 			return new Promise((resolve) => {

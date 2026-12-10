@@ -25,6 +25,7 @@ Extension::load([
 	'ui.design-tokens',
 	'ui.dialogs.messagebox',
 	'ui.fonts.opensans',
+	'salescenter.a11y',
 ]);
 ?>
 <div class="salescenter-smsprovider-title">

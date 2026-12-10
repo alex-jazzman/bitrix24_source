@@ -230,7 +230,7 @@ export default class Grid extends Kanban.Grid
 		const itemPreviousState = item.getCurrentState();
 		if(item.hasEmptyMandatoryFields(previousColumn))
 		{
-			if(!previousColumn.canAddItems())
+			if (!item.isCanModify())
 			{
 				this.moveItem(item, item.getStageId(), item.getCurrentState().nextItemId);
 				Kanban.Utils.showErrorDialog(Loc.getMessage('RPA_KANBAN_MOVE_EMPTY_MANDATORY_FIELDS_ERROR'), false);
@@ -278,7 +278,7 @@ export default class Grid extends Kanban.Grid
 				});
 				if(isShowEditor)
 				{
-					if(!previousColumn.canAddItems())
+					if (!item.isCanModify())
 					{
 						BX.UI.Notification.Center.notify({
 							content: Loc.getMessage('RPA_KANBAN_MOVE_ITEM_PERMISSION_NOTIFY').replace('#ITEM#', Text.encode(item.getName())).replace('#STAGE#', Text.encode(previousColumn.getName()))
@@ -571,7 +571,7 @@ export default class Grid extends Kanban.Grid
 		return promise;
 	}
 
-	insertItem(item: Item)
+	insertItem(item: Item, previousItemId: ?number = null)
 	{
 		if(!(item instanceof Item))
 		{
@@ -582,6 +582,18 @@ export default class Grid extends Kanban.Grid
 		if(newColumn)
 		{
 			beforeItem = newColumn.getFirstItem();
+			if(Type.isNumber(previousItemId) && previousItemId > 0)
+			{
+				const previousItem = this.getItem(previousItemId);
+				if(previousItem && previousItem.getStageId() === item.getStageId())
+				{
+					beforeItem = newColumn.getNextItemSibling(previousItem);
+				}
+			}
+			if(beforeItem === item)
+			{
+				beforeItem = newColumn.getNextItemSibling(item);
+			}
 			this.moveItem(item, item.getStageId(), beforeItem);
 			item.processPermissions();
 		}

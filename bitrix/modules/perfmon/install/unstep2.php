@@ -1,5 +1,5 @@
 <?php
-/* @var CMain APPLICATION */
+/** @var CMain $APPLICATION */
 
 if (!check_bitrix_sessid())
 {

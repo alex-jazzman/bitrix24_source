@@ -403,7 +403,7 @@ export const SourceSelector = {
 			this.unobserveCatalog();
 
 			const container = dialog.getContainer();
-			if (!container || typeof MutationObserver === 'undefined')
+			if (!container || Type.isUndefined(globalThis.MutationObserver))
 			{
 				return;
 			}

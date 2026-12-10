@@ -708,6 +708,7 @@ if(typeof BX.UI.EntityEditorUserField === "undefined")
 
 		this._isLoaded = false;
 		this._focusOnLoad = false;
+		this._layoutId = 0;
 
 		this.isClickBinded = false;
 	};
@@ -841,6 +842,9 @@ if(typeof BX.UI.EntityEditorUserField === "undefined")
 		{
 			return;
 		}
+
+		// A layout started before (e.g. in view mode) may still wait for its HTML, the new one supersedes it
+		var layoutId = ++this._layoutId;
 
 		var name = this.getName();
 		var title = this.getTitle();
@@ -1011,7 +1015,15 @@ if(typeof BX.UI.EntityEditorUserField === "undefined")
 					{
 						name: name,
 						field: fieldParams,
-						callback: BX.delegate(this.onLayoutLoaded, this)
+						callback: function(result)
+						{
+							if(layoutId !== this._layoutId)
+							{
+								return Promise.resolve();
+							}
+
+							return this.onLayoutLoaded(result);
+						}.bind(this)
 					}
 				);
 				loader.run();
@@ -1122,21 +1134,26 @@ if(typeof BX.UI.EntityEditorUserField === "undefined")
 			this._manager.registerActiveField(this);
 		}
 
-		//Add Change Listener after timeout for prevent markAsChanged call in process of field initialization.
-		window.setTimeout(
-			function(){
-				BX.bindDelegate(
-					this._innerWrapper,
-					"bxchange",
-					{ tag: [ "input", "select", "textarea" ] },
-					this._changeHandler
-				);
-			}.bind(this),
-			200
-		);
+		var fieldType = this.getFieldType();
+		var bindChangeHandler = function() {
+			BX.bindDelegate(
+				this._innerWrapper,
+				'bxchange',
+				{ tag: [ 'input', 'select', 'textarea' ] },
+				this._changeHandler
+			);
+		}.bind(this);
+		if(fieldType === BX.UI.EntityUserFieldType.boolean)
+		{
+			bindChangeHandler();
+		}
+		else
+		{
+			// Other field types can emit changes while initializing their controls.
+			window.setTimeout(bindChangeHandler, 200);
+		}
 
 		//HACK: Try to resolve employee change button
-		var fieldType = this.getFieldType();
 		if(fieldType === BX.UI.EntityUserFieldType.employee)
 		{
 			var button = this._innerWrapper.querySelector('.feed-add-destination-link');
@@ -1147,12 +1164,17 @@ if(typeof BX.UI.EntityEditorUserField === "undefined")
 			}
 		}
 
-		//HACK: Mark empty boolean field as changed because of default value
 		if(fieldType === BX.UI.EntityUserFieldType.boolean)
 		{
-			if(this._mode === BX.UI.EntityEditorMode.edit && !this.checkIfNotEmpty(this.getValue()))
+			if(this._mode === BX.UI.EntityEditorMode.edit && !this.isTitleEnabled())
 			{
-				this.markAsChanged();
+				var checkbox = this._innerWrapper.querySelector('input[type="checkbox"]');
+				var label = checkbox ? checkbox.closest('label') : null;
+				var marker = this.createTitleMarker();
+				if(label && marker)
+				{
+					label.appendChild(marker);
+				}
 			}
 		}
 

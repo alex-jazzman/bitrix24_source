@@ -2,8 +2,7 @@ import { Runtime, Extension } from 'main.core';
 
 import { Loader } from 'im.v2.component.elements.loader';
 import { EntityCreator } from 'im.v2.lib.entity-creator';
-import { PermissionManager } from 'im.v2.lib.permission';
-import { EventType, SidebarDetailBlock, ActionByRole } from 'im.v2.const';
+import { EventType, SidebarDetailBlock } from 'im.v2.const';
 
 import { concatAndSortSearchResult } from '../../../classes/panels/helpers/concat-and-sort-search-result';
 import { TariffLimit } from '../../elements/tariff-limit/tariff-limit';
@@ -81,7 +80,7 @@ export const TaskPanel = {
 		},
 		showAddButton(): boolean
 		{
-			return PermissionManager.getInstance().canPerformActionByRole(ActionByRole.createTask, this.dialogId);
+			return EntityCreator.canCreateTaskForChat(this.dialogId);
 		},
 		dialog(): ImModelChat
 		{

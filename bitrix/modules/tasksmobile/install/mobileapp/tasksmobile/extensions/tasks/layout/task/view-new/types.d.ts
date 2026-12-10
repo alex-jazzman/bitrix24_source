@@ -1,0 +1,16 @@
+export type ActionButtonsProps = {
+	taskId: number | string,
+	showDivider: boolean,
+	testId: string,
+	layout: LayoutWidget,
+	actions: Record<string, boolean>,
+	inProgress: boolean,
+	isDeferred: boolean,
+	isSupposedlyCompleted: boolean,
+	isCompleted: boolean,
+	isResponsibleOrAccomplice: boolean,
+	isOnlyResponsible: boolean,
+	completionCallbacks?: TaskCompletionCallbacks,
+	analyticsLabel?: object,
+	ownerId?: number | string,
+};

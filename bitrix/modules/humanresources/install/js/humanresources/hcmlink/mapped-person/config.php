@@ -10,6 +10,7 @@ return [
 	'rel' => [
 		'humanresources.hcmlink.api',
 		'humanresources.hcmlink.company-config',
+		'humanresources.hcmlink.exclusions',
 		'main.core',
 		'ui.tour',
 	],

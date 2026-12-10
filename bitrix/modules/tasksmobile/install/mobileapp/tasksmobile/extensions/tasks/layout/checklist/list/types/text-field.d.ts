@@ -3,6 +3,8 @@ import { LayoutWidget } from '../../../../../../../../../../mobile/dev/janative/
 export type ItemTextFieldProps = {
 	item: ChecklistItemView,
 	isFocused?: boolean,
+	shouldRestoreFocus?: boolean,
+	onFocusRestored?: () => void,
 	parentWidget?: LayoutWidget,
 	enable?: boolean,
 	placeholder?: string,

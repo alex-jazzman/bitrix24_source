@@ -28,6 +28,7 @@ $event
 	->registerCompatible('currency', 'OnBeforeCurrencyDelete', 'CSaleLang', 'OnBeforeCurrencyDelete')
 	->registerCompatible('currency', 'OnModuleUnInstall', '', 'CurrencyModuleUnInstallSale')
 	->registerCompatible('catalog', 'OnSaleOrderSumm', 'CSaleOrder', '__SaleOrderCount')
+	->registerCompatible('catalog', 'OnBeforeCatalogStoreDelete', \Bitrix\Sale\Reservation\Event\Handler\CatalogStoreDeleteHandler::class, 'onBeforeCatalogStoreDelete')
 	->registerCompatible('mobileapp', 'OnBeforeAdminMobileMenuBuild', 'CSaleMobileOrderUtils', 'buildSaleAdminMobileMenu')
 	->registerCompatible('sender', 'OnConnectorList', '\Bitrix\Sale\SenderEventHandler', 'onConnectorListBuyer')
 	->registerCompatible('sender', 'OnTriggerList', '\Bitrix\Sale\Sender\EventHandler', 'onTriggerList')

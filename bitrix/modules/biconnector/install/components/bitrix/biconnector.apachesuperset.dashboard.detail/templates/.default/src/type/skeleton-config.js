@@ -5,5 +5,6 @@ export type SkeletonConfig = {
 	dashboardType: 'SYSTEM' | 'MARKET' | 'CUSTOM',
 	isFirstStartup: boolean,
 	periodicReload: boolean,
+	announceSupersetStatus?: boolean,
 	supersetStatus: 'LOAD' | 'READY' | 'ERROR',
 }

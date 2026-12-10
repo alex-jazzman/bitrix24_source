@@ -7,6 +7,7 @@ return [
 		'notify-manager',
 		'assets/common',
 		'assets/icons',
+		'assets/icons/disk',
 		'layout/ui/menu',
 		'layout/ui/friendly-date',
 		'layout/ui/copilot-role-selector',

@@ -4,13 +4,17 @@ namespace Bitrix\Disk\Controller;
 
 use Bitrix\Disk;
 use Bitrix\Disk\Document;
+use Bitrix\Disk\Document\OnlyOffice\CreateBlankDocumentScenario;
 use Bitrix\Disk\Document\OnlyOffice\Filters\DocumentSessionCheck;
 use Bitrix\Disk\Document\OnlyOffice\OnlyOfficeHandler;
 use Bitrix\Disk\Document\OnlyOffice\RestrictionManager;
 use Bitrix\Disk\Document\Vibeoffice\VibeofficeHandler;
 use Bitrix\Disk\Driver;
+use Bitrix\Disk\Infrastructure\Controller\DocumentCreationErrorPage;
 use Bitrix\Disk\Integration\Baas\BaasSessionBoostService;
+use Bitrix\Disk\Integration\Collab\CollabDocumentCreationService;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkAccessService;
+use Bitrix\Disk\Internal\Service\UnifiedLink\ExternalLinkContext;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkSupportService;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkUrl;
 use Bitrix\Disk\Internals\Engine;
@@ -23,12 +27,16 @@ use Bitrix\Main\Engine\Response;
 use Bitrix\Main\Error;
 use Bitrix\Main\HttpResponse;
 use Bitrix\Main\Loader;
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Request;
+use Bitrix\Main\Response as MainResponse;
 use Bitrix\Main\Web\Uri;
 
 final class DocumentService extends Engine\Controller
 {
 	protected UnifiedLinkUrl $unifiedLinkUrl;
+	/** @var Vibeoffice[] */
+	private array $forwardedVibeofficeControllers = [];
 
 	public function __construct(?Request $request = null)
 	{
@@ -65,6 +73,7 @@ final class DocumentService extends Engine\Controller
 				'+prefilters' => [
 					(new DocumentSessionCheck())
 						->enableStrictCheckRight()
+						->enableVersionScopedUnifiedLink()
 						->enableHashCheck(function(){
 							return Context::getCurrent()->getRequest()->get('documentSessionHash');
 						})
@@ -77,12 +86,36 @@ final class DocumentService extends Engine\Controller
 			'goToEditOrPreview' => ['-prefilters' => [Csrf::class]],
 			'goToPreview' => ['-prefilters' => [Csrf::class]],
 			'goToEdit' => ['-prefilters' => [Csrf::class]],
-			'goToCreate' => ['-prefilters' => [Csrf::class]],
 			'love' => ['prefilters' => [
 				new HttpMethod([HttpMethod::METHOD_GET]),
 				new CloseSession(),
 			]],
 		];
+	}
+
+	public function forward($controller, string $actionName, ?array $parameters = null)
+	{
+		if ($controller === Vibeoffice::class)
+		{
+			$controller = new Vibeoffice();
+		}
+		if ($controller instanceof Vibeoffice)
+		{
+			$this->forwardedVibeofficeControllers[spl_object_id($controller)] = $controller;
+		}
+
+		return parent::forward($controller, $actionName, $parameters);
+	}
+
+	public function finalizeResponse(MainResponse $response)
+	{
+		parent::finalizeResponse($response);
+		$controllers = $this->forwardedVibeofficeControllers;
+		$this->forwardedVibeofficeControllers = [];
+		foreach ($controllers as $controller)
+		{
+			$controller->finalizeResponse($response);
+		}
 	}
 
 	public function restoreDocumentInteractionAction(Document\Models\DocumentSession $documentSession)
@@ -106,23 +139,61 @@ final class DocumentService extends Engine\Controller
 			->setSessionContext($documentSession->getContext())
 			->setFile($file)
 			->setVersion($version)
+			->setAttachedObject($documentSession->getContext()?->getAttachedObject())
 		;
+		$restoredSharedOpening = false;
+		$restoredOpenToken = null;
 
-		if (!$sessionManager->lock())
+		if ($sessionManager instanceof Document\Vibeoffice\DocumentSessionManager
+			&& $sessionManager->requiresSharedAdmission())
 		{
-			$this->addError(new Error('Could not getting lock for the session.'));
+			$unifiedLinkService = ServiceLocator::getInstance()->get(
+				\Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkAccessService::class,
+			);
+			if (!$sessionManager->configureFromPreviousSession($documentSession, $unifiedLinkService))
+			{
+				$this->addError(new Error('The editing source is unavailable.', 'vibeoffice_access_denied'));
 
-			return null;
+				return null;
+			}
+			$admission = $sessionManager->admitSharedEdit(new Document\Vibeoffice\OpeningBudget(
+				ServiceLocator::getInstance()->get('disk.vibeofficeConfiguration')->getOpenBudgetSeconds() * 1000,
+			));
+			if (!$admission->isSuccess())
+			{
+				$this->addErrors($admission->getErrors());
+
+				return null;
+			}
+			$forkedSession = $admission->getData()['session'];
+			$restoredOpenToken = is_string($admission->getData()['openToken'] ?? null)
+				? $admission->getData()['openToken']
+				: null;
+			$restoredSharedOpening = true;
 		}
-
-		$forkedSession = $sessionManager->findOrCreateSession();
-		if (!$forkedSession)
+		else
 		{
-			$this->addErrors($forkedSession->getErrors());
+			if (!$sessionManager->lock())
+			{
+				$this->addError(new Error('Could not getting lock for the session.'));
 
-			return null;
+				return null;
+			}
+			try
+			{
+				$forkedSession = $sessionManager->findOrCreateSession();
+				if (!$forkedSession)
+				{
+					$this->addErrors($sessionManager->getErrors());
+
+					return null;
+				}
+			}
+			finally
+			{
+				$sessionManager->unlock();
+			}
 		}
-		$sessionManager->unlock();
 		$restrictionOutcome = $sessionManager instanceof Document\Vibeoffice\DocumentSessionManager
 			? $sessionManager->getRestrictionOutcome()
 			: null
@@ -138,8 +209,76 @@ final class DocumentService extends Engine\Controller
 			{
 				$unifiedLinkOptions['versionId'] = (int)$version->getId();
 			}
+			if (
+				$restoredSharedOpening
+				|| $forkedSession->getService() === Document\Models\DocumentService::Vibeoffice
+			)
+			{
+				$context = $forkedSession->getContext();
+				$link = $context?->getExternalLink();
+				if (!$context || ($context->getExternalLinkId() !== null
+					&& (!($link instanceof Disk\ExternalLink)
+						|| (int)$link->getId() !== (int)$context->getExternalLinkId())))
+				{
+					if ($restoredOpenToken !== null)
+					{
+						(new Document\Vibeoffice\SessionRegistry())->cancelDefinitiveOpen($restoredOpenToken);
+					}
+					$forkedSession->setAsNonActive();
+					$this->addError(new Error('The editing source is unavailable.', 'vibeoffice_access_denied'));
 
-			$unifiedLink = Driver::getInstance()->getUrlManager()->getUnifiedLink($file, $unifiedLinkOptions);
+					return null;
+				}
+				$shortLinkOpening = $sessionManager instanceof Document\Vibeoffice\DocumentSessionManager
+					? $sessionManager->getShortLinkOpening()
+					: null;
+				if ($shortLinkOpening !== null)
+				{
+					$freshOpening = \Bitrix\Disk\Internal\Service\UnifiedLink\ShortLinkOpening::resolve(
+						(string)$link?->getShortCode(),
+					);
+					if ($freshOpening === null
+						|| (int)$freshOpening->getExternalLink()->getId() !== (int)$context->getExternalLinkId())
+					{
+						if ($restoredOpenToken !== null)
+						{
+							(new Document\Vibeoffice\SessionRegistry())->cancelDefinitiveOpen($restoredOpenToken);
+						}
+						$forkedSession->setAsNonActive();
+						$this->addError(new Error('The editing source is unavailable.', 'vibeoffice_access_denied'));
+
+						return null;
+					}
+					$response->setStatus(302);
+					$response->getHeaders()->set('Location', $freshOpening->getCanonicalUrl());
+
+					return $response;
+				}
+				$attachedId = $context->getAttachedObjectId();
+				if ($attachedId !== null)
+				{
+					$unifiedLinkOptions['attachedId'] = $attachedId;
+				}
+				if ($link instanceof Disk\ExternalLink)
+				{
+					$unifiedLinkOptions['additionalQueryParams'][ExternalLinkContext::getParameterName()]
+						= ExternalLinkContext::create($link, $file, $attachedId, $forkedSession->getVersionId());
+				}
+			}
+
+			$urlManager = Driver::getInstance()->getUrlManager();
+			if ($forkedSession->getService() === Document\Models\DocumentService::Vibeoffice)
+			{
+				$unifiedLinkOptions['exactMode'] = true;
+				$unifiedLink = $forkedSession->isEdit()
+					? $urlManager->getUnifiedEditLink($file, $unifiedLinkOptions)
+					: $urlManager->getUnifiedLink($file, $unifiedLinkOptions)
+				;
+			}
+			else
+			{
+				$unifiedLink = $urlManager->getUnifiedLink($file, $unifiedLinkOptions);
+			}
 
 			$response->setStatus(302);
 			$response->getHeaders()->set('Location', $unifiedLink);
@@ -168,6 +307,10 @@ final class DocumentService extends Engine\Controller
 			);
 
 			$response->setContent($content);
+			if ($documentSession->getService() === Document\Models\DocumentService::Vibeoffice)
+			{
+				$response->getHeaders()->set('Cache-Control', 'no-store');
+			}
 		}
 
 		return $response;
@@ -255,6 +398,10 @@ final class DocumentService extends Engine\Controller
 
 		$response = new HttpResponse();
 		$response->setContent($content);
+		if ($documentSession->getService() === Document\Models\DocumentService::Vibeoffice)
+		{
+			$response->getHeaders()->set('Cache-Control', 'no-store');
+		}
 
 		return $response;
 	}
@@ -262,26 +409,98 @@ final class DocumentService extends Engine\Controller
 	public function downloadDocumentAction(Document\Models\DocumentSession $documentSession): HttpResponse
 	{
 		$file = $documentSession->getFile();
+		$selectedContent = $this->getSelectedDownloadContent($documentSession);
 
-		$securityContext = $file?->getStorage()?->getSecurityContext(
+		if (!$selectedContent || !$this->canDownloadDocument($documentSession))
+		{
+			return $this->createDownloadErrorResponse('403 Forbidden');
+		}
+
+		$response = null;
+		if (!$documentSession->isVersion())
+		{
+			$result = (new Document\Vibeoffice\SavedDownloadSynchronizer())->synchronize($file);
+			if (!$result->isSuccess())
+			{
+				return $this->createDownloadErrorResponse('503 Service Unavailable');
+			}
+			if ($result->getData()['synchronized'])
+			{
+				$response = Document\Vibeoffice\SavedDownloadSynchronizer::readOnPrimary(
+					function () use ($documentSession, $file): ?Response\BFile {
+						$freshFile = Disk\File::loadById((int)$file->getId(), ['STORAGE']);
+						if (!$freshFile || (int)$freshFile->getRealObjectId() !== (int)$file->getRealObjectId()
+							|| ($freshFile instanceof Disk\FileLink && !$freshFile->getRealObject()))
+						{
+							return null;
+						}
+						$documentSession->setReferenceValue(Document\Models\DocumentSession::REF_OBJECT, $freshFile);
+						if (!$this->canDownloadDocument($documentSession))
+						{
+							return null;
+						}
+						$fileData = $freshFile->getFile();
+
+						return is_array($fileData) && $fileData !== []
+							? Response\BFile::createByFileData($fileData, $freshFile->getName())
+							: null;
+					},
+				);
+				if ($response === null)
+				{
+					return $this->createDownloadErrorResponse('403 Forbidden');
+				}
+			}
+		}
+
+		$response ??= Response\BFile::createByFileId(
+			$selectedContent['fileId'],
+			$selectedContent['name'],
+		);
+		$response->setCacheTime(Disk\Configuration::DEFAULT_CACHE_TIME);
+
+		return $response;
+	}
+
+	private function canDownloadDocument(Document\Models\DocumentSession $documentSession): bool
+	{
+		$securityContext = $documentSession->getFile()?->getStorage()?->getSecurityContext(
 			user: $this->getCurrentUser(),
 			shouldCheckUnifiedLink: $this->shouldCheckUnifiedLink($documentSession),
 		);
 
-		if (!$securityContext || !$documentSession->canDownload($securityContext))
+		return $securityContext && $documentSession->canDownload($securityContext);
+	}
+
+	private function createDownloadErrorResponse(string $status): HttpResponse
+	{
+		$this->addError(new Error('Could not download document.'));
+
+		return (new HttpResponse())->setStatus($status);
+	}
+
+	private function getSelectedDownloadContent(Document\Models\DocumentSession $documentSession): ?array
+	{
+		$file = $documentSession->getFile();
+		if (!$file)
 		{
-			$this->addError(new Error('Could not download document.'));
-
-			$response = new HttpResponse();
-			$response->setStatus('403 Forbidden');
-
-			return $response;
+			return null;
 		}
 
-		$response = Response\BFile::createByFileId($file->getFileId(), $file->getName());
-		$response->setCacheTime(Disk\Configuration::DEFAULT_CACHE_TIME);
+		if (!$documentSession->isVersion())
+		{
+			return ['fileId' => $file->getFileId(), 'name' => $file->getName()];
+		}
 
-		return $response;
+		$version = $documentSession->getVersion();
+		if (!$version
+			|| (int)$version->getId() !== (int)$documentSession->getVersionId()
+			|| (int)$version->getObjectId() !== (int)$file->getRealObjectId())
+		{
+			return null;
+		}
+
+		return ['fileId' => $version->getFileId(), 'name' => $version->getName()];
 	}
 
 	private function shouldCheckUnifiedLink(Document\Models\DocumentSession $documentSession): bool
@@ -303,10 +522,21 @@ final class DocumentService extends Engine\Controller
 		/** @var UnifiedLinkAccessService $unifiedLinkAccessService */
 		$unifiedLinkAccessService = ServiceLocator::getInstance()->get(UnifiedLinkAccessService::class);
 
-		return $unifiedLinkAccessService->validateUlsForObjectId(
-			objectId: $file->getId(),
-			uls: $uls,
-		);
+		if ($documentSession->isVersion())
+		{
+			$version = $documentSession->getVersion();
+
+			return $version
+				&& (int)$version->getId() === (int)$documentSession->getVersionId()
+				&& (int)$version->getObjectId() === (int)$file->getRealObjectId()
+				&& $unifiedLinkAccessService->validateUlsForVersion(
+					objectId: $file->getId(),
+					versionId: $version->getId(),
+					uls: $uls,
+				);
+		}
+
+		return $unifiedLinkAccessService->validateUlsForObjectId($file->getId(), $uls);
 	}
 
 	public function goToEditOrPreviewAction($serviceCode, $attachedObjectId = null, $objectId = null, $versionId = null)
@@ -323,6 +553,8 @@ final class DocumentService extends Engine\Controller
 		if (!$documentHandler)
 		{
 			$this->addError(new Error('There is no document service by code'));
+
+			return null;
 		}
 
 		if (
@@ -401,12 +633,29 @@ final class DocumentService extends Engine\Controller
 
 		if ($canEdit)
 		{
+			if (Document\Vibeoffice\Feature::servesPortalEditing())
+			{
+				return $this->goToEditAction($serviceCode, $attachedObjectId, $objectId);
+			}
+
 			$isAllowedEdit = true;
-			$availableSessionBoost = (new BaasSessionBoostService())->isAvailable();
+			$availableSessionBoost = ServiceLocator::getInstance()->get(BaasSessionBoostService::class)->isAvailable();
 			if ($availableSessionBoost)
 			{
 				$userId = (int)$this->getCurrentUser()?->getId();
-				$isAllowedEdit = (new RestrictionManager())->isAllowedEditByObjectId($objectIdForSessionCheck, $userId);
+				try
+				{
+					$isAllowedEdit = (new RestrictionManager())->isAllowedEditByObjectId($objectIdForSessionCheck, $userId);
+				}
+				catch (\RuntimeException $exception)
+				{
+					if (ServiceLocator::getInstance()->get(Disk\Internal\Service\Environment::class)->isCloudPortal())
+					{
+						throw $exception;
+					}
+
+					return $this->goToEditAction($serviceCode, $attachedObjectId, $objectId);
+				}
 			}
 
 			if (!$availableSessionBoost || $isAllowedEdit)
@@ -432,6 +681,8 @@ final class DocumentService extends Engine\Controller
 		if (!$documentHandler)
 		{
 			$this->addError(new Error('There is no document service by code'));
+
+			return null;
 		}
 
 		if ($documentHandler instanceof VibeofficeHandler)
@@ -501,6 +752,8 @@ final class DocumentService extends Engine\Controller
 		if (!$documentHandler)
 		{
 			$this->addError(new Error('There is no document service by code'));
+
+			return null;
 		}
 
 		if ($documentHandler instanceof VibeofficeHandler)
@@ -580,20 +833,71 @@ final class DocumentService extends Engine\Controller
 		$targetFolderId = null,
 		bool $createByUnifiedLink = false,
 		array $analytics = [],
+		?int $collabId = null,
 	)
 	{
 		$driver = Driver::getInstance();
+		$userId = (int)$this->getCurrentUser()?->getId();
 		$handlersManager = $driver->getDocumentHandlersManager();
 		$documentHandler = $handlersManager->resolveEffectiveHandler(
 			$serviceCode,
-			Document\DocumentResolveContext::forObject(
-				null,
+			Document\DocumentResolveContext::forCreate(
+				$targetFolderId !== null ? (int)$targetFolderId : null,
 				$attachedObjectId !== null ? (int)$attachedObjectId : null,
 			),
 		);
 		if (!$documentHandler)
 		{
-			$this->addError(new Error('There is no document service by code'));
+			$error = new Error(Loc::getMessage('DISK_DOCUMENT_SERVICE_CREATE_EDITOR_UNAVAILABLE'));
+			$this->addError($error);
+
+			return DocumentCreationErrorPage::forRequest($this->getRequest(), $error);
+		}
+
+		$collabDocumentCreationService = ServiceLocator::getInstance()->get(CollabDocumentCreationService::class);
+		$hasExplicitTargetFolderId = is_numeric($targetFolderId) && (int)$targetFolderId > 0;
+		$targetFolder = $collabDocumentCreationService->getFolderByFolderId($targetFolderId);
+		if ($hasExplicitTargetFolderId && $targetFolder === null)
+		{
+			$this->addError(new Error('Target folder was not found'));
+
+			return null;
+		}
+
+		if ($targetFolder === null)
+		{
+			$targetFolderId = null;
+		}
+
+		// TODO: remove if (false) when frontend sends $collabId
+		if (false)
+		{
+			$isCollaber = $collabDocumentCreationService->isCollaberUserById($userId);
+			if ($isCollaber)
+			{
+				if ($targetFolder !== null && !$collabDocumentCreationService->isFolderInCollabStorage($targetFolder))
+				{
+					$this->addError(new Error('Wrong target folder for collab user'));
+					return null;
+				}
+
+				if ($targetFolder === null && (int)$collabId < 1)
+				{
+					$this->addError(new Error('No collab ID for collab user'));
+					return null;
+				}
+			}
+		}
+
+		if ((int)$collabId > 0 && (int)$targetFolderId < 1)
+		{
+			$collabFolder = $collabDocumentCreationService->getCreatedFilesFolderByCollabId($collabId, $userId);
+			if ($collabFolder === null)
+			{
+				$this->addError(new Error('There is no such collab or user has no access to it'));
+				return null;
+			}
+			$targetFolderId = $collabFolder->getId();
 		}
 
 		if ($documentHandler instanceof VibeofficeHandler)
@@ -612,7 +916,7 @@ final class DocumentService extends Engine\Controller
 				return $this->forward(\Bitrix\Disk\Controller\Vibeoffice::class, 'createDocument', $parameters);
 			}
 
-			return $this->forward(\Bitrix\Disk\Controller\Vibeoffice::class, 'loadCreateDocumentEditor', $parameters);
+			return $this->forwardToCreateDocumentEditor(Vibeoffice::class, $parameters);
 		}
 
 		if ($documentHandler instanceof OnlyOfficeHandler)
@@ -631,20 +935,38 @@ final class DocumentService extends Engine\Controller
 				return $this->forward(OnlyOffice::class, 'createDocument', $parameters);
 			}
 
-			/** @see OnlyOffice::loadCreateDocumentEditorAction() */
-			return $this->forward(OnlyOffice::class, 'loadCreateDocumentEditor', $parameters);
+			return $this->forwardToCreateDocumentEditor(OnlyOffice::class, $parameters);
 		}
 
+		$externalHandlerParameters = [];
 		$urlManager = $driver->getUrlManager();
+		if ($targetFolderId > 0)
+		{
+			$externalHandlerParameters['targetFolderId'] = $targetFolderId;
+		}
+
 		if ($attachedObjectId)
 		{
-			LocalRedirect($urlManager::getUrlToStartCreateUfFileByService($typeFile, $documentHandler::getCode()));
-
+			LocalRedirect($urlManager::getUrlToStartCreateUfFileByService(
+				$typeFile, $documentHandler::getCode(), $externalHandlerParameters)
+			);
 		}
 		else
 		{
-			LocalRedirect($urlManager::getUrlForStartCreateFile($typeFile, $documentHandler::getCode()));
+			LocalRedirect($urlManager::getUrlForStartCreateFile(
+				$typeFile, $documentHandler::getCode(), $externalHandlerParameters)
+			);
 		}
+	}
+
+	private function forwardToCreateDocumentEditor(string $controller, array $parameters): ?HttpResponse
+	{
+		return $this->forward($controller, 'loadCreateDocumentEditor', $parameters)
+			?? DocumentCreationErrorPage::forRequest(
+				$this->getRequest(),
+				$this->getErrorByCode(CreateBlankDocumentScenario::ERROR_ACCESS_DENIED),
+			)
+		;
 	}
 
 	public function getAction($serviceCode)

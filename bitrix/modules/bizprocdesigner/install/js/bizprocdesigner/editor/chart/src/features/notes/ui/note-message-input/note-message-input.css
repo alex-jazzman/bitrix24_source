@@ -1,34 +1,140 @@
 /*
- * The field of a reply: the editor, a line with the length and the send button under it, and the status
- * line the answer of the server is told on. Typography is set by the components of the design system,
- * so nothing here touches the font.
+ * The field of a reply: the photo of whoever writes it, the pill the text is typed into with the
+ * sending inside it, and under them the hint, the length and the answer of the server. Typography is
+ * set by the components of the design system, so nothing here touches the font.
  */
 .editor-chart-note-message-input {
 	display: flex;
 	flex-direction: column;
-	gap: var(--ui-space-stack-2xs);
+	gap: var(--ui-space-stack-sm);
 	width: 100%;
 	/* lets the field shrink to the thread so the editor wraps instead of widening the popup */
 	min-width: 0;
 }
 
-/* own node so Vue and ui.text-editor never share children */
-.editor-chart-note-message-input__editor {
+/* The photo stands level with the field beside it: the two read as one row of the card. */
+.editor-chart-note-message-input__row {
 	display: flex;
-	flex-direction: column;
-	width: 100%;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
 	min-width: 0;
 }
 
+/* The photo is the one of the person at the keyboard and says nothing they do not know. */
+.editor-chart-note-message-input__photo {
+	flex: 0 0 auto;
+	pointer-events: none;
+}
+
+/*
+ * The field holds the editor and the sending, the way the one of a chat does: a rounded box and not a
+ * pill - the design system has no round fields. It keeps the height of a line while one is written
+ * and grows downward with the text; the sending stays at the bottom of it, beside the last line.
+ */
+.editor-chart-note-message-input__field {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-2xs);
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 36px;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-2xs) var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-content-tertiary);
+	box-sizing: border-box;
+}
+
+/*
+ * Own node so Vue and ui.text-editor never share children. The paragraph of the typography stands
+ * apart from the ones around it by a room of its own; a reply is one paragraph inside a pill, and
+ * that room is what would make the pill three times the height of the line it holds.
+ */
+.editor-chart-note-message-input__editor {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-width: 0;
+	--ui-typography-block-space-stack: 0;
+}
+
+/*
+ * The sending, drawn as the one of a chat is: a circle of the accent colour, and the grey of an
+ * inactive control while there is nothing to send. The buttons of the design system carry a ground
+ * of their own and a width wider than their height, so this one is drawn here.
+ */
+.editor-chart-note-message-input__send {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 28px;
+	height: 28px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-base-4);
+	color: var(--ui-color-base-white-fixed);
+	cursor: default;
+	transition: background-color 200ms ease;
+}
+
+.editor-chart-note-message-input__send.--ready {
+	background: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+}
+
+.editor-chart-note-message-input__send:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/*
+ * Giving an edit up: it stands after the sending, outside the field, and only while an edit is open -
+ * a reply is given up by emptying the field it is written in.
+ */
+.editor-chart-note-message-input__cancel {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 28px;
+	height: 28px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-circle);
+	background: transparent;
+	cursor: pointer;
+	transition: background-color 200ms ease;
+}
+
+.editor-chart-note-message-input__cancel:hover:not(:disabled) {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.editor-chart-note-message-input__cancel:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* The hint stands under the text it applies to, and the counter at the other end of the same line. */
 .editor-chart-note-message-input__footer {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--ui-space-inline-xs);
+	padding-inline-start: calc(24px + var(--ui-space-inline-xs));
+}
+
+/* The hint is there to be read, so it keeps the colour of a caption and not of a placeholder. */
+.editor-chart-note-message-input__mention-hint {
+	color: var(--ui-color-base-3);
 }
 
 /* The counter stands beside the text it counts and steps back from it until the limit is passed. */
 .editor-chart-note-message-input__counter {
+	margin-inline-start: auto;
 	color: var(--ui-color-base-4);
 }
 
@@ -42,6 +148,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-3xs);
+	padding-inline-start: calc(24px + var(--ui-space-inline-xs));
 }
 
 /* A refusal keeps the message in the field, so it is the field it is read next to. */

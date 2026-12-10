@@ -3,8 +3,9 @@
  */
 jn.define('bizproc/workflow/info', (require, exports, module) => {
 	const { Color } = require('tokens');
+	const { ajaxPublicErrorHandler } = require('error');
 	const { Loc } = require('loc');
-	const { Notify } = require('notify');
+	const { requireLazyBatch } = require('require-lazy');
 
 	const { PureComponent } = require('layout/pure-component');
 
@@ -16,19 +17,48 @@ jn.define('bizproc/workflow/info', (require, exports, module) => {
 	class WorkflowInfo extends PureComponent
 	{
 		/**
-		 * @param {{}} props
-		 * @param {?string} props.uid
-		 * @param {?string} props.title
-		 * @param {?string} props.workflowId
-		 * @param {?number} props.taskId
-		 * @param {?number} props.targetUserId
-		 * @param {?boolean} props.readOnlyTimeline
-		 * @param {?boolean} props.showNotifications
-		 * @param layout
+		 * @param {WorkflowInfoProps} props
+		 * @param {object} [layout]
 		 */
-		static open(props, layout = PageManager)
+		static async open(props, layout = PageManager)
 		{
-			layout.openWidget(
+			const extensions = await requireLazyBatch(['in-app-url/widget-presenter', 'in-app-url/presentation']);
+			const { WidgetPresenter } = extensions.get('in-app-url/widget-presenter') ?? {};
+			const { Presentation } = extensions.get('in-app-url/presentation') ?? {};
+
+			if (!WidgetPresenter || !Presentation)
+			{
+				return WorkflowInfo.#openLegacy(props, layout);
+			}
+
+			// the caller decides what a failure means: a link falls back to the portal page
+			return new WidgetPresenter()
+				.setPresentation(Presentation.resolve(props.presentation, Presentation.MODAL))
+				.setParentWidget(layout)
+				// the setter defaults to true, and only a link may claim the active stack
+				.setCanOpenInDefault(props.canOpenInDefault ?? false)
+				.setTitleParams({
+					text: props.title || Loc.getMessage('M_BP_WORKFLOW_INFO_WIDGET_TITLE'),
+					textColor: Color.base4.toHex(),
+					type: 'dialog',
+				})
+				.setWidgetSettings({
+					backdrop: {
+						mediumPositionPercent: 90,
+						onlyMediumPosition: true,
+						swipeAllowed: true,
+						swipeContentAllowed: true,
+						horizontalSwipeAllowed: false,
+						hideNavigationBar: false,
+					},
+				})
+				.setComponent((readyLayout) => WorkflowInfo.#create(props, layout, readyLayout))
+				.open();
+		}
+
+		static #openLegacy(props, layout)
+		{
+			return layout.openWidget(
 				'layout',
 				{
 					modal: true,
@@ -46,20 +76,23 @@ jn.define('bizproc/workflow/info', (require, exports, module) => {
 						hideNavigationBar: false,
 					},
 				},
-			)
-				.then((readyLayout) => {
-					readyLayout.showComponent(new WorkflowInfo({
-						uid: props.uid || null,
-						workflowId: props.workflowId || null,
-						parentLayout: layout,
-						layout: readyLayout,
-						taskId: props.taskId || null,
-						targetUserId: props.targetUserId || null,
-						readOnlyTimeline: props.readOnlyTimeline || false,
-						showNotifications: props.showNotifications || false,
-					}));
-				})
-				.catch(() => {});
+			).then((readyLayout) => {
+				readyLayout.showComponent(WorkflowInfo.#create(props, layout, readyLayout));
+			});
+		}
+
+		static #create(props, parentLayout, layout)
+		{
+			return new WorkflowInfo({
+				uid: props.uid || null,
+				workflowId: props.workflowId || null,
+				parentLayout,
+				layout,
+				taskId: props.taskId || null,
+				targetUserId: props.targetUserId || null,
+				readOnlyTimeline: props.readOnlyTimeline || false,
+				showNotifications: props.showNotifications || false,
+			});
 		}
 
 		constructor(props)
@@ -95,7 +128,7 @@ jn.define('bizproc/workflow/info', (require, exports, module) => {
 
 					this.setState({ workflowId: response.data.workflowId });
 				})
-				.catch((response) => {
+				.catch(async (response) => {
 					if (handleNetworkError(response.errors, this.props.parentLayout))
 					{
 						this.close();
@@ -105,12 +138,9 @@ jn.define('bizproc/workflow/info', (require, exports, module) => {
 
 					if (Array.isArray(response.errors))
 					{
-						Notify.alert(
-							response.errors.map((error) => error.message).join('\n'),
-							Loc.getMessage('M_BP_WORKFLOW_INFO_WIDGET_TITLE'),
-							'OK',
-							this.close.bind(this),
-						);
+						await ajaxPublicErrorHandler({ errors: response.errors });
+
+						this.close();
 
 						return;
 					}

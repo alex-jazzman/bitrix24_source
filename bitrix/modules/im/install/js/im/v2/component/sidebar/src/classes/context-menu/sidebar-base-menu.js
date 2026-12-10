@@ -38,6 +38,7 @@ export class SidebarMenu extends BaseMenu
 
 		return {
 			title: Loc.getMessage('IM_SIDEBAR_MENU_GO_TO_CONTEXT_MESSAGE'),
+			dataset: { testid: 'im-sidebar-menu-go-to-message' },
 			onClick: () => {
 				this.emitter.emit(EventType.dialog.goToMessageContext, {
 					messageId: this.context.messageId,

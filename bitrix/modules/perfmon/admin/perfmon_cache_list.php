@@ -437,7 +437,7 @@ if (!is_array($arSelectedFields) || (count($arSelectedFields) < 1))
 {
 	foreach ($arHeaders as $info)
 	{
-		if ($info['default'])
+		if ($info['default'] ?? false)
 		{
 			$arSelectedFields[] = $info['id'];
 		}

@@ -29,8 +29,8 @@ export class Loc
 	}
 
 	/**
-	 * Sets language space. For different interface may be used different phrases.
-	 * See all bunches of phrases in lang/config.php.
+	 * Sets language space: text and image pickers use different phrases,
+	 * see AI_JS_PICKER_<SPACE>_* in lang/<lang>/config.php.
 	 *
 	 * @param {string} spaceCode
 	 */
@@ -48,7 +48,7 @@ export class Loc
 	/**
 	 * Returns phrase by certain message code.
 	 *
-	 * @param {messageCode} messageCode
+	 * @param {string} messageCode
 	 * @return {string}
 	 */
 	getMessage(messageCode: string): string

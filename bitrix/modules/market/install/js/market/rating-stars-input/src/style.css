@@ -32,6 +32,14 @@
 	stroke: var(--market-rating-stars-input-empty-hover-stroke, #a8adb4);
 }
 
+.market-rating-stars-input[role="radiogroup"]:focus-visible,
+.market-rating-stars-input[role="img"][tabindex="-1"]:focus-visible,
+.market-rating-stars-input__star:focus-visible {
+	border-radius: 4px;
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #0075ff);
+	outline-offset: 1px;
+}
+
 .market-rating-stars-input__star.--error {
 	animation: market-rating-stars-input-star-error 0.2s ease-in-out;
 }

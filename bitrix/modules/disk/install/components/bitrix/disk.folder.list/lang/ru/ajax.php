@@ -16,4 +16,6 @@ $MESS["DISK_FOLDER_LIST_ERROR_VALIDATE_BIZPROC"] = "Не заполнены вс
 $MESS["DISK_FOLDER_LIST_MESSAGE_CONNECT_GROUP_DISK"] = "Диск группы успешно подключен к вашему Битрикс24.Диску";
 $MESS["DISK_FOLDER_LIST_LOCK_IS_DISABLED"] = "Функционал блокирования документов отключен. Обратитесь к администратору Битрикс24.";
 $MESS["DISK_FOLDER_LIST_ERROR_DISK_QUOTA"] = "Недостаточно свободного места для совершения операции";
+$MESS["DISK_FOLDER_LIST_ERROR_EXTERNAL_LINK_DISABLED_ON_PORTAL"] = "Публичные ссылки отключены в настройках Диска. Обратитесь к администратору Битрикс24";
+$MESS["DISK_FOLDER_LIST_ERROR_EXTERNAL_LINK_DISABLED_BY_TARIFF"] = "На вашем тарифе нельзя создать публичную ссылку";
 ?>

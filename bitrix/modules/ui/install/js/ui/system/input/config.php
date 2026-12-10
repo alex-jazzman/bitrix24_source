@@ -8,6 +8,7 @@ return [
 	'css' => 'dist/input.bundle.css',
 	'js' => 'dist/input.bundle.js',
 	'rel' => [
+		'clipboard',
 		'main.core',
 		'ui.hint',
 		'ui.icon-set.api.core',

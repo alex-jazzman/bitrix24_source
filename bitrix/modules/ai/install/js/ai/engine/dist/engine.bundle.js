@@ -81,6 +81,7 @@ this.BX = this.BX || {};
 		static setBannerLaunchedUrl = '/bitrix/services/main/ajax.php?action=ai.api.tooling.setLaunched';
 		#moduleId;
 		#contextId;
+		#featureCode = '';
 		#contextParameters;
 		#payload;
 		#historyState = false;
@@ -126,7 +127,7 @@ this.BX = this.BX || {};
 		}
 
 		/**
-		 * Sets current module id. Its should be Bitrix's module.
+		 * Sets current module id. It should be a Bitrix module id.
 		 *
 		 * @param {string} moduleId
 		 * @return {Engine}
@@ -140,7 +141,7 @@ this.BX = this.BX || {};
 		}
 
 		/**
-		 * Sets current context id. Its may be just a string unique within the moduleId.
+		 * Sets current context id. It may be any string unique within the moduleId.
 		 *
 		 * @param {string} contextId
 		 * @return {Engine}
@@ -152,13 +153,27 @@ this.BX = this.BX || {};
 		getContextId() {
 			return this.#contextId;
 		}
+
+		/**
+		 * Sets feature code. It is sent beside the context id; an empty or non-string value means no code.
+		 *
+		 * @param {?string} featureCode
+		 * @return {Engine}
+		 */
+		setFeatureCode(featureCode) {
+			this.#featureCode = main_core.Type.isStringFilled(featureCode) ? featureCode : '';
+			return this;
+		}
+		getFeatureCode() {
+			return this.#featureCode;
+		}
 		setContextParameters(contextParameters) {
 			this.#contextParameters = contextParameters;
 			return this;
 		}
 
 		/**
-		 * Write or not history, in depend on $state.
+		 * Enables or disables saving the request to history.
 		 *
 		 * @param {boolean} state
 		 * @return {Engine}
@@ -171,7 +186,7 @@ this.BX = this.BX || {};
 		/**
 		 * Set group ID for save history.
 		 * -1 - no grouped, 0 - first item of group
-		 * @param id
+		 * @param {?number} id
 		 * @return {Engine}
 		 */
 		setHistoryGroupId(id) {
@@ -201,8 +216,10 @@ this.BX = this.BX || {};
 
 		/**
 		 * Makes request for text completions.
+		 * If the controller queues the job, resolves with { data } from the onQueueJobExecute pull event
+		 * and rejects with { errors } from onQueueJobFail.
 		 *
-		 * @return {Promise}
+		 * @return {Promise<CompletionsResponse>}
 		 */
 		textCompletions() {
 			this.#addSystemParameters();
@@ -217,8 +234,9 @@ this.BX = this.BX || {};
 
 		/**
 		 * Makes request for image completions.
+		 * Queued jobs are resolved via pull the same way as in textCompletions().
 		 *
-		 * @return {Promise}
+		 * @return {Promise<CompletionsResponse>}
 		 */
 		imageCompletions() {
 			this.#addSystemParameters();
@@ -229,6 +247,13 @@ this.BX = this.BX || {};
 				parameters: this.#parameters
 			});
 		}
+
+		/**
+		 * Loads prompts, engines and the last used role for the current user.
+		 *
+		 * @param {string} category Not used: the category is taken from the promptCategory engine parameter.
+		 * @return {Promise<GetToolingResponse>}
+		 */
 		getTooling(category) {
 			this.#addSystemParameters();
 			this.#parameters.category = this.#parameters.promptCategory;
@@ -384,9 +409,10 @@ this.BX = this.BX || {};
 		}
 
 		/**
-		 * Send user's acceptation of agreement.
+		 * Sends user's acceptance of the image engine agreement.
 		 *
-		 * @return {Promise<string>}
+		 * @param {string} engineCode
+		 * @return {Promise<EngineRequestResponse<boolean>>}
 		 */
 		acceptImageAgreement(engineCode) {
 			this.#addSystemParameters();
@@ -466,6 +492,12 @@ this.BX = this.BX || {};
 		#addSystemParameters() {
 			this.#parameters.bx_module = this.#moduleId;
 			this.#parameters.bx_context = this.#contextId;
+			if (this.#featureCode === '') {
+				// Removed rather than emptied: the form data would send '' or undefined as a string.
+				delete this.#parameters.bx_feature;
+			} else {
+				this.#parameters.bx_feature = this.#featureCode;
+			}
 			this.#parameters.bx_context_parameters = this.#contextParameters;
 			this.#parameters.bx_history = this.#historyState;
 			this.#parameters.bx_history_group_id = this.#historyGroupId;

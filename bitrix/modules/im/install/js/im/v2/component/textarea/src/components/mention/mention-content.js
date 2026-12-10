@@ -19,6 +19,7 @@ import { ContentFooter } from './components/content-footer';
 import { MentionItemsContainer } from './components/mention-items-container';
 import { SearchEmptyState } from './components/search-empty-state';
 import { SearchStatusLine } from './components/search-status-line';
+import { matchesMentionTitle } from './helpers/matches-mention-title';
 
 import './css/mention-popup-content.css';
 
@@ -111,10 +112,15 @@ export const MentionPopupContent = {
 		{
 			if (!this.isEmptyQuery)
 			{
-				return this.dynamicItemsToShow;
+				return [...this.matchedFixedItems, ...this.dynamicItemsBesideFixed];
 			}
 
 			return [...this.fixedItemsToShow, ...this.dynamicItemsToShow];
+		},
+		// filters the rows already built, so typing can drop a fixed row from the list, never add one
+		matchedFixedItems(): MentionItemType[]
+		{
+			return this.fixedItemsToShow.filter((item) => matchesMentionTitle(this.preparedQuery, item.title));
 		},
 		fixedItemsToShow(): MentionItemType[]
 		{
@@ -140,6 +146,13 @@ export const MentionPopupContent = {
 		dynamicItemsToShow(): MentionItemType[]
 		{
 			return this.formattedDynamicItems(this.dynamicItems);
+		},
+		// a dialog the search brings beside a matched fixed row keeps the fixed one: one row per dialog
+		dynamicItemsBesideFixed(): MentionItemType[]
+		{
+			const matchedIds = new Set(this.matchedFixedItems.map(({ id }) => id));
+
+			return this.dynamicItemsToShow.filter(({ id }) => !matchedIds.has(id));
 		},
 		// the start screen and the result of a query are separate branches: with an empty query the list
 		// shows the composition of the chat (or the recent people) as a whole, there is nothing to search
@@ -180,18 +193,24 @@ export const MentionPopupContent = {
 		{
 			return this.pendingRequests > 0;
 		},
-		// fixed items are not counted: they are shown by their own rules and never mean 'something found'
+		// what the search of people answered, and not what the list holds: a fixed row is shown by rules of
+		// its own and is no part of an answer of the search
 		hasFoundItems(): boolean
 		{
 			return this.dynamicItems.length > 0;
+		},
+		// counted off the visible list: a fixed row on the screen is neither nothing found nor zero
+		matchesCount(): number
+		{
+			return this.items.length;
 		},
 		// the order of the checks matters: a missing chat composition outranks the search outcome,
 		// and a failed outcome outranks a request in flight, so the notice does not blink while typing goes on
 		listState(): $Values<typeof MentionListState>
 		{
-			// on the start screen the failure of the composition is itself what there is to report: with
-			// the recent people empty too, the popup would otherwise stay blank without a word of why
-			if ((this.hasFoundItems || this.isEmptyQuery) && this.chatParticipantsOutcome === SearchOutcome.failure)
+			// the notice belongs to what is on the screen: a blank start screen and a list holding the
+			// matched row alone both leave the failure of the composition unreported otherwise
+			if ((this.matchesCount > 0 || this.isEmptyQuery) && this.chatParticipantsOutcome === SearchOutcome.failure)
 			{
 				return MentionListState.partialList;
 			}
@@ -211,7 +230,13 @@ export const MentionPopupContent = {
 				return MentionListState.loadingFirstPortion;
 			}
 
-			return this.isEmptyQuery ? MentionListState.items : MentionListState.nothingFound;
+			// by here the search of people has brought none, so the count is the matched fixed rows alone
+			if (this.isEmptyQuery || this.matchesCount > 0)
+			{
+				return MentionListState.items;
+			}
+
+			return MentionListState.nothingFound;
 		},
 		// searchUnavailable and degradedSearch report the same failure, so they share one notice
 		statusLineText(): string
@@ -245,7 +270,7 @@ export const MentionPopupContent = {
 				return this.loc('IM_TEXTAREA_MENTION_SEARCH_IN_PROGRESS');
 			}
 
-			return this.locPlural('IM_TEXTAREA_MENTION_SEARCH_RESULTS_COUNT', this.dynamicItems.length);
+			return this.locPlural('IM_TEXTAREA_MENTION_SEARCH_RESULTS_COUNT', this.matchesCount);
 		},
 		searchConfig(): { exclude: $Values<typeof EntitySearch>[], contextChatId: string, mentionSearch: boolean }
 		{

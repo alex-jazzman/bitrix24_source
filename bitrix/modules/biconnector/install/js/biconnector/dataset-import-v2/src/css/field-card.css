@@ -2,7 +2,7 @@
 	position: relative;
 	padding: 16px;
 	background: var(--ui-color-bg-content-primary, #fff);
-	border: 1px solid var(--ui-color-design-outline-stroke-alt1, #dfe0e3);
+	border: 1px solid var(--ui-color-base-3);
 	border-radius: 12px;
 	display: flex;
 	flex-direction: column;
@@ -81,7 +81,7 @@
 .biconnector-dataset-import-v2-field-card__field-error {
 	font-size: 12px;
 	line-height: 16px;
-	color: var(--ui-color-accent-main-alert, #ff5752);
+	color: var(--ui-color-red-80);
 }
 
 .biconnector-dataset-import-v2-field-card__select,
@@ -90,7 +90,7 @@
 	width: 100%;
 	padding: 9px 12px;
 	box-sizing: border-box;
-	border: 1px solid var(--ui-color-design-outline-stroke-alt1, #dfe0e3);
+	border: 1px solid var(--ui-color-base-3);
 	border-radius: 8px;
 	background: var(--ui-color-bg-content-primary, #fff);
 	color: var(--ui-color-base-1, #333);
@@ -115,6 +115,13 @@
 	border-color: var(--ui-color-accent-main-primary, #0075ff);
 }
 
+.biconnector-dataset-import-v2-field-card__input:focus-visible,
+.biconnector-dataset-import-v2-field-card__select:focus-visible,
+.biconnector-dataset-import-v2-field-card__textarea:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
 .biconnector-dataset-import-v2-field-card__input--error,
 .biconnector-dataset-import-v2-field-card__input--error:focus {
 	border-color: var(--ui-color-accent-main-alert, #ff5752);
@@ -127,7 +134,9 @@
 }
 
 .biconnector-dataset-import-v2-field-card__select:disabled,
+.biconnector-dataset-import-v2-field-card__select[aria-disabled="true"],
 .biconnector-dataset-import-v2-field-card__input:disabled,
+.biconnector-dataset-import-v2-field-card__input[aria-disabled="true"],
 .biconnector-dataset-import-v2-field-card__textarea:disabled {
 	border-color: transparent;
 	background: #f7f7f7;
@@ -141,4 +150,12 @@
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
+}
+
+@media (forced-colors: active) {
+	.biconnector-dataset-import-v2-field-card__input:focus-visible,
+	.biconnector-dataset-import-v2-field-card__select:focus-visible,
+	.biconnector-dataset-import-v2-field-card__textarea:focus-visible {
+		outline-color: Highlight;
+	}
 }

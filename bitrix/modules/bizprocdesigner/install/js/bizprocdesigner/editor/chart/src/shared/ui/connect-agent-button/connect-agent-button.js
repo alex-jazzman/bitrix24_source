@@ -6,7 +6,7 @@ import { Chip, ChipDesign, ChipSize } from 'ui.system.chip.vue';
 import { HeadlineSm, TextSm, TextXs, Text2Xs } from 'ui.system.typography.vue';
 import { Popup } from 'ui.vue3.components.popup';
 import { RichLoc } from 'ui.vue3.components.rich-loc';
-import { Button } from 'ui.vue3.components.button';
+import { Button as UiButton } from 'ui.vue3.components.button';
 import { ButtonSize, AirButtonStyle } from 'ui.buttons';
 import { MessageBox } from 'ui.dialogs.messagebox';
 import { UI } from 'ui.notification';
@@ -42,7 +42,7 @@ export const ConnectAgentButton = {
 		Text2Xs,
 		Popup,
 		RichLoc,
-		Button,
+		UiButton,
 	},
 	props: {
 		templateId: {
@@ -76,7 +76,7 @@ export const ConnectAgentButton = {
 		connected: boolean,
 		expiresAt: ?number,
 		isUrlInvalidated: boolean,
-	}
+		}
 	{
 		return {
 			isLoading: false,
@@ -161,21 +161,6 @@ export const ConnectAgentButton = {
 		statusChipDesign(): string
 		{
 			return this.connected ? ChipDesign.FilledSuccess : ChipDesign.Outline;
-		},
-		triggerIconColor(): string
-		{
-			// The muted state is a secondary token, not opacity on the whole button.
-			if (this.locked || this.isLoading)
-			{
-				return 'var(--ui-color-base-5)';
-			}
-
-			if (this.isPopupShown)
-			{
-				return 'var(--ui-color-accent-main-primary)';
-			}
-
-			return 'var(--ui-color-base-4)';
 		},
 		benefits(): string[]
 		{
@@ -506,7 +491,6 @@ export const ConnectAgentButton = {
 			<BIcon
 				:name="outline.AI_ROBOT"
 				:size="24"
-				:color="triggerIconColor"
 				aria-hidden="true"
 			/>
 		</button>
@@ -695,7 +679,7 @@ export const ConnectAgentButton = {
 						{{ hintText }}
 					</TextXs>
 					<div class="bp-connect-agent-popup__actions">
-						<Button
+						<UiButton
 							v-if="!connected"
 							:text="getMessage('BIZPROCDESIGNER_EDITOR_CONNECT_AGENT_BTN_CONNECT')"
 							:style="buttonStyle.FILLED_BITRIX_GPT"
@@ -704,7 +688,7 @@ export const ConnectAgentButton = {
 							:dataset="{ testid: 'bizprocdesigner-connect-agent-connect-btn' }"
 							@click="handleConnect"
 						/>
-						<Button
+						<UiButton
 							v-if="connected"
 							:text="getMessage('BIZPROCDESIGNER_EDITOR_CONNECT_AGENT_BTN_REGENERATE')"
 							:style="buttonStyle.OUTLINE_ACCENT_2"
@@ -713,7 +697,7 @@ export const ConnectAgentButton = {
 							:dataset="{ testid: 'bizprocdesigner-connect-agent-regenerate-btn' }"
 							@click="handleRegenerate"
 						/>
-						<Button
+						<UiButton
 							v-if="connected"
 							:text="getMessage('BIZPROCDESIGNER_EDITOR_CONNECT_AGENT_BTN_REVOKE')"
 							:style="buttonStyle.PLAIN"

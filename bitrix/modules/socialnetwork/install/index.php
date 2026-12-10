@@ -133,6 +133,7 @@ Class socialnetwork extends CModule
 		static::__SetLogFilter();
 
 		CModule::IncludeModule("socialnetwork");
+		(new \Bitrix\Socialnetwork\Helper\ScrumProjectLimit())->initializeVersion();
 
 		if (CModule::IncludeModule("search"))
 		{

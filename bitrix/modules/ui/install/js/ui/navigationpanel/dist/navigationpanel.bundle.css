@@ -150,6 +150,30 @@ html[data-input-modality="pointer"] .ui-nav-panel__item:focus-visible {
 	cursor: default;
 }
 
+/* the selected view needs a cue besides color; a dropdown trigger is --active only while its menu is open */
+.ui-nav-panel.--air .ui-nav-panel__item.--active:not(.--dropdown) {
+	font-weight: var(--ui-font-weight-semi-bold);
+}
+
+/* a hidden bold copy of the title reserves its width: ui.actions-bar caches the panel width, so it must not
+   depend on the selection */
+.ui-nav-panel.--air .ui-nav-panel__item:not(.--dropdown) .ui-nav-panel__item-title {
+	display: inline-block;
+	text-align: center;
+}
+
+.ui-nav-panel.--air .ui-nav-panel__item:not(.--dropdown) .ui-nav-panel__item-title::after {
+	content: attr(data-title);
+	display: block;
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+	font-weight: var(--ui-font-weight-semi-bold);
+	-webkit-user-select: none;
+	        user-select: none;
+	pointer-events: none;
+}
+
 .ui-nav-panel__item.--active:after {
 	content: '';
 	position: absolute;

@@ -10,6 +10,7 @@ return [
 	'rel' => [
 		'main.core',
 		'main.popup',
+		'note.ui.mobile-bridge',
 		'note.ui.theme-context',
 		'ui.icon-set.api.vue',
 		'ui.vue3',

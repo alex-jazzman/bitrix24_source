@@ -1,0 +1,55 @@
+/* The grip of a row shows on the row under the cursor or with the focus. */
+.ui-data-grid-row-grip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-lg);
+	height: var(--ui-size-2xl);
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-xs);
+	background: none;
+	color: var(--ui-color-base-4);
+	opacity: var(--ui-opacity-none);
+	cursor: grab;
+	touch-action: none;
+	transition: opacity 150ms ease;
+}
+
+.ui-data-grid-body-row:is(:hover, :focus-within) .ui-data-grid-row-grip,
+.ui-data-grid-row-grip:focus-visible {
+	opacity: var(--ui-opacity-full);
+}
+
+.ui-data-grid-row-grip:hover {
+	color: var(--ui-color-base-2);
+}
+
+.ui-data-grid-row-grip:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.ui-data-grid-row-grip.--disabled {
+	color: var(--ui-color-base-6);
+	cursor: not-allowed;
+}
+
+.ui-data-grid-row-grip__icon {
+	--ui-icon-set__icon-color: currentColor;
+	--ui-icon-set__icon-size: var(--ui-size-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-data-grid-row-grip {
+		transition: none;
+	}
+}
+
+/* A screen without hover, as a touch one, shows the grips at all times: there is nothing to bring them. */
+@media (hover: none) {
+	.ui-data-grid-row-grip {
+		opacity: var(--ui-opacity-full);
+	}
+}

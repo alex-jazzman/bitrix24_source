@@ -1,4 +1,4 @@
-import { Runtime } from 'main.core';
+import { Loc, Runtime } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { Outline } from 'ui.icon-set.api.core';
 import { Chip, ChipDesign, ChipSize } from 'ui.system.chip.vue';
@@ -39,6 +39,11 @@ export const TaskResultButtonContent = {
 		chipText(): string
 		{
 			return this.loc('TASKS_V2_APPLICATION_TASK_RESULT_BUTTON_TEXT');
+		},
+		// The chip changes what the next sent message becomes, which its short text does not say.
+		chipHint(): string
+		{
+			return Loc.getMessage('TASKS_V2_APPLICATION_TASK_RESULT_BUTTON_HINT');
 		},
 		chipIcon(): string
 		{
@@ -157,6 +162,7 @@ export const TaskResultButtonContent = {
 			data-testid="task-result-button"
 			role="button"
 			:aria-label="chipText"
+			:title="chipHint"
 			:aria-pressed="isActive ? 'true' : 'false'"
 			:aria-disabled="isSaving ? 'true' : 'false'"
 			rounded

@@ -1,4 +1,4 @@
-import { Dom, Event, Loc, Page, Runtime, Tag, Text, Type } from 'main.core';
+import { Dom, Event, Loc, Runtime, Tag, Text, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { PopupManager } from 'main.popup';
 import { Loader } from 'main.loader';
@@ -123,8 +123,6 @@ export default class PresetDefaultController extends DefaultController
 		{
 			if (mode === 'global')
 			{
-				EventEmitter.emit(this, Options.eventName('onMainToolPickerAutoRequested'));
-
 				return;
 			}
 
@@ -147,63 +145,47 @@ export default class PresetDefaultController extends DefaultController
 		this.popup.show();
 	}
 
-	openMainToolPicker(): Promise
+	openMainToolPicker(): void
 	{
 		if (!Options.isMainToolPickerEnabled)
 		{
-			return Promise.resolve(null);
+			return;
 		}
 
 		if (this.#mainToolPicker)
 		{
 			if (this.#mainToolPicker.popup.isShown())
 			{
-				return this.#mainToolPicker.readyPromise;
+				return;
 			}
 
-			this.closeMainToolPicker(this.#mainToolPicker.popup, 'replaced');
+			const instance = this.#mainToolPicker;
+			instance.opener = FocusNavigator.getActiveElement();
+			instance.popup.show();
+			this.#updateMainToolPickerSize(instance);
+			this.#focusMainToolPicker(instance);
+			this.#reportMainToolPickerShown(instance);
+
+			return;
 		}
 
 		const instance = this.#createMainToolPicker('manual');
 		instance.popup.show();
-		Backend.getMainToolState()
-			.then(({ data }) => this.#mountMainToolPicker(instance, data))
+		Promise.all([
+			Backend.getMainToolState(),
+			Runtime.loadExtension('intranet.menu-preset'),
+		])
+			.then(async ([state, { MainToolPickerController, createMainToolPicker }]) => {
+				if (!this.isMainToolPickerActive(instance.popup))
+				{
+					return;
+				}
+
+				instance.controller = new MainToolPickerController(state);
+				await this.#mountMainToolPicker(instance, state, createMainToolPicker);
+			})
 			.catch((response) => this.#failMainToolPicker(instance, response))
 		;
-
-		return instance.readyPromise;
-	}
-
-	prepareMainToolPicker(state): Promise
-	{
-		if (!Options.isMainToolPickerEnabled || this.popup)
-		{
-			return Promise.resolve(null);
-		}
-
-		const instance = this.#createMainToolPicker('auto');
-		this.#mountMainToolPicker(instance, state)
-			.catch((response) => this.#failMainToolPicker(instance, response))
-		;
-
-		return instance.readyPromise;
-	}
-
-	showPreparedMainToolPicker(popup): boolean
-	{
-		if (
-			!this.isMainToolPickerActive(popup)
-			|| !this.#mainToolPicker.ready
-			|| document.visibilityState !== 'visible'
-		)
-		{
-			return false;
-		}
-
-		popup.show();
-		this.#reportMainToolPickerShown(this.#mainToolPicker);
-
-		return true;
 	}
 
 	isMainToolPickerActive(popup): boolean
@@ -228,7 +210,6 @@ export default class PresetDefaultController extends DefaultController
 		this.#mainToolPicker = null;
 		this.popup = null;
 		this.isReady = true;
-		instance.resolveReady(null);
 		EventEmitter.unsubscribe(Options.eventName('onMainToolPickerBootstrap'), instance.onBootstrap);
 		Event.unbind(window, 'pagehide', instance.onPageHide);
 		Event.unbind(window, 'resize', instance.onResize);
@@ -298,7 +279,8 @@ export default class PresetDefaultController extends DefaultController
 			fixed: true,
 			disableScroll: true,
 			closeByEsc: true,
-			cacheable: false,
+			autoHide: true,
+			cacheable: true,
 			closeIcon: true,
 			focusTrap: {
 				initialFocus: [
@@ -307,7 +289,7 @@ export default class PresetDefaultController extends DefaultController
 					'.popup-window-close-icon',
 				],
 				preventScroll: false,
-				restoreFocus: () => this.#getMainToolPickerReturnFocus(opener),
+				restoreFocus: () => this.#getMainToolPickerReturnFocus(instance.opener),
 			},
 			ariaLabel: Loc.getMessage('MENU_SET_DEFAULT2'),
 			content,
@@ -322,11 +304,11 @@ export default class PresetDefaultController extends DefaultController
 		);
 		const instance = {
 			popup,
+			opener,
 			loadingContent: content,
 			openingReason,
 			bootstrapRevision: Options.mainToolPickerBootstrapRevision,
 			application: null,
-			state: null,
 			ready: false,
 			busy: false,
 			showReported: false,
@@ -335,14 +317,27 @@ export default class PresetDefaultController extends DefaultController
 			onPageHide: () => this.closeMainToolPicker(popup, 'pagehide'),
 			onResize: () => this.#updateMainToolPickerSize(instance),
 		};
-		instance.readyPromise = new Promise((resolve) => {
-			instance.resolveReady = resolve;
-		});
 		this.#mainToolPicker = instance;
 		this.popup = popup;
-		this.#mode = openingReason === 'auto' ? 'global' : 'personal';
+		this.#mode = 'personal';
 		this.isReady = false;
-		popup.subscribe('onClose', () => this.closeMainToolPicker(popup));
+		popup.subscribe('onClose', () => {
+			if (!instance.ready || instance.busy)
+			{
+				this.closeMainToolPicker(popup);
+
+				return;
+			}
+
+			instance.application.reset();
+			EventEmitter.emit(this, Options.eventName('onMainToolPickerClosed'), {
+				popup,
+				openingReason: instance.openingReason,
+				reason: 'close',
+				wasShown: instance.showReported,
+			});
+			instance.showReported = false;
+		});
 		popup.subscribe('onDestroy', () => this.closeMainToolPicker(popup, 'destroy'));
 		EventEmitter.subscribe(Options.eventName('onMainToolPickerBootstrap'), instance.onBootstrap);
 		Event.bind(window, 'pagehide', instance.onPageHide);
@@ -419,26 +414,11 @@ export default class PresetDefaultController extends DefaultController
 		});
 	}
 
-	async #mountMainToolPicker(instance, state): Promise
+	async #mountMainToolPicker(instance, state, createMainToolPicker): Promise
 	{
 		if (!this.isMainToolPickerActive(instance.popup))
 		{
 			return;
-		}
-
-		if (
-			!Type.isPlainObject(state)
-			|| !Type.isBoolean(state.canChangePersonal)
-			|| !Type.isBoolean(state.canManageAll)
-			|| !Type.isArray(state.availablePresets)
-			|| !state.availablePresets.every((preset) => (
-				Type.isPlainObject(preset)
-				&& Type.isStringFilled(preset.id)
-				&& Type.isBoolean(preset.canApplyForAll)
-			))
-		)
-		{
-			throw new Error('Invalid main tool state.');
 		}
 
 		Options.mainToolState = state;
@@ -458,16 +438,9 @@ export default class PresetDefaultController extends DefaultController
 			return;
 		}
 
-		instance.state = state;
-		const { createMainToolPicker } = await Runtime.loadExtension('intranet.menu-preset');
-		if (!this.isMainToolPickerActive(instance.popup))
-		{
-			return;
-		}
-
 		instance.application = createMainToolPicker({ state, openingReason: instance.openingReason, busy: false });
 		instance.application.subscribe('confirm', ({ data }) => this.#applyMainTool(instance, data));
-		instance.application.subscribe('closeRequested', () => this.closeMainToolPicker(instance.popup));
+		instance.application.subscribe('closeRequested', () => instance.popup.close());
 		instance.application.subscribe('error', ({ data }) => this.#failMainToolPicker(instance, data));
 		let content: HTMLElement;
 		instance.application.subscribe('ready', () => {
@@ -490,7 +463,6 @@ export default class PresetDefaultController extends DefaultController
 				this.#focusMainToolPicker(instance);
 			}
 
-			instance.resolveReady(instance.popup);
 			this.#reportMainToolPickerShown(instance);
 		});
 		content = instance.application.getContent();
@@ -518,33 +490,15 @@ export default class PresetDefaultController extends DefaultController
 		}
 
 		const { presetId, applyForAll } = selection ?? {};
-		const preset = instance.state.availablePresets.find((item) => item.id === presetId);
-		if (
-			!Type.isStringFilled(presetId)
-			|| !Type.isBoolean(applyForAll)
-			|| !preset
-			|| (applyForAll && (!instance.state.canManageAll || !preset.canApplyForAll))
-			|| (!applyForAll && !instance.state.canChangePersonal && !instance.state.canManageAll)
-		)
-		{
-			this.#failMainToolPicker(instance, { errors: [{ code: 'MAIN_TOOL_INVALID_ARGUMENT' }] });
-
-			return;
-		}
 
 		instance.busy = true;
 		instance.popup.getFocusTrap()?.focusBySelector('.popup-window-close-icon', { wrap: true });
 		instance.application.setBusy(true);
-		Backend.applyMainTool({ presetId, applyForAll })
-			.then((response) => {
+		instance.controller.apply({ presetId, applyForAll })
+			.then((url) => {
 				if (!this.isMainToolPickerActive(instance.popup))
 				{
 					return;
-				}
-
-				if (!Type.isStringFilled(response?.data?.url))
-				{
-					throw new Error('Missing main tool URL.');
 				}
 
 				EventEmitter.emit(this, Options.eventName('onMainToolPickerApplied'), {
@@ -553,14 +507,7 @@ export default class PresetDefaultController extends DefaultController
 					openingReason: instance.openingReason,
 				});
 				this.closeMainToolPicker(instance.popup, 'success');
-				if (response.data.url === document.location.pathname + document.location.search)
-				{
-					document.location.reload();
-				}
-				else
-				{
-					Page.redirect(response.data.url);
-				}
+				instance.controller.navigate(url);
 			})
 			.catch((response) => this.#failMainToolPicker(instance, response))
 		;

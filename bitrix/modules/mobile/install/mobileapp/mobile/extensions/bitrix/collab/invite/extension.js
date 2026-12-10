@@ -8,7 +8,7 @@ jn.define('collab/invite', (require, exports, module) => {
 	const { GuestsTabContent } = require('collab/invite/src/guests-tab-content');
 	const { Type } = require('type');
 	const { ajaxPublicErrorHandler } = require('error');
-	const { addEmployeeToCollab } = require('collab/invite/src/api');
+	const { addMembersToCollab } = require('collab/invite/src/api');
 	const {
 		showSuccessInvitationToast,
 		openGuestsInviteRestrictionsBox,
@@ -20,6 +20,8 @@ jn.define('collab/invite', (require, exports, module) => {
 	const { NotifyManager } = require('notify-manager');
 	const { Feature } = require('feature');
 	const { checkFeatureFlag, FeatureFlagType } = require('feature-flag');
+	const { requireLazy } = require('require-lazy');
+	const { PerfPoint } = require('debug/prism');
 
 	const TabType = {
 		GUESTS: 'guests',
@@ -34,7 +36,8 @@ jn.define('collab/invite', (require, exports, module) => {
 			this.settings = null;
 			this.tabsWidget = null;
 			this.guestsTabInstance = null;
-			this.selectedEmployees = [];
+			this.selectedMembers = [];
+			this.isSendingMembers = false;
 			this.analytics = new CollabInviteAnalytics(props.analytics).setCollabId(props.collabId);
 		}
 
@@ -45,14 +48,14 @@ jn.define('collab/invite', (require, exports, module) => {
 			return this.analytics;
 		};
 
-		#tabsWidgetReady = (tabsWidget) => {
+		#tabsWidgetReady = async (tabsWidget) => {
 			this.tabsWidget = tabsWidget;
 			this.tabsWidget.preventBottomSheetDismiss(true);
 			this.tabsWidget.on('preventDismiss', this.#preventDismiss);
 			this.tabsWidget.on('onTabSelected', this.#onTabSelected);
 			const widgets = this.tabsWidget.nestedWidgets();
 			this.#initGuestsTab(widgets.guests);
-			this.#initEmployeesSelector(widgets.employees);
+			await this.#initEmployeesSelector(widgets.employees);
 		};
 
 		#onTabSelected = async (item) => {
@@ -85,7 +88,7 @@ jn.define('collab/invite', (require, exports, module) => {
 		};
 
 		#preventDismiss = () => {
-			if (this.selectedEmployees.length === 0)
+			if (this.selectedMembers.length === 0)
 			{
 				this.tabsWidget.close();
 
@@ -137,7 +140,7 @@ jn.define('collab/invite', (require, exports, module) => {
 			layout.showComponent(this.guestsTabInstance);
 		};
 
-		#initEmployeesSelector = (layout) => {
+		#initEmployeesSelector = async (layout) => {
 			if (!layout)
 			{
 				return;
@@ -145,12 +148,42 @@ jn.define('collab/invite', (require, exports, module) => {
 
 			try
 			{
-				const { MemberSelector } = require('im/messenger/controller/selector/member');
-				const memberSelector = new MemberSelector({
+				const loadSelectorPoint = new PerfPoint(
+					'Collab Invite Load Member Selector',
+					'employees tab',
+				).start();
+				let memberEntitySelectorModule;
+
+				try
+				{
+					memberEntitySelectorModule = await requireLazy(
+						'im:messenger/controller/selector/member-entity',
+						false,
+					);
+				}
+				finally
+				{
+					loadSelectorPoint.end();
+				}
+
+				const {
+					MemberEntitySelector,
+					MemberEntitySelectorGoal,
+				} = memberEntitySelectorModule ?? {};
+				if (!MemberEntitySelector || !MemberEntitySelectorGoal)
+				{
+					throw new Error('Member entity selector is unavailable');
+				}
+
+				const memberSelector = new MemberEntitySelector({
+					goal: MemberEntitySelectorGoal.collabProject,
+					title: '',
+					sendButtonName: Loc.getMessage('COLLAB_INVITE_SELECTOR_SEND_BUTTON_TEXT'),
 					integrateSelectorToParentLayout: true,
-					onSelectMembers: this.#onSelectMembers,
+					onSelectedChanged: this.#onSelectedChanged,
+					onSelectMemberEntities: this.#onSelectMemberEntities,
 				});
-				memberSelector.open(layout);
+				await memberSelector.open(layout);
 			}
 			catch (e)
 			{
@@ -165,36 +198,62 @@ jn.define('collab/invite', (require, exports, module) => {
 					allowMultipleSelection: true,
 					closeOnSelect: true,
 					events: {
-						onSelectedChanged: (selectedEmployees) => {
-							this.selectedEmployees = selectedEmployees;
-						},
+						onSelectedChanged: this.#onSelectedChanged,
 						onClose: async (selectedUsers) => {
-							this.#onSelectMembers(selectedUsers.map((user) => user.id));
+							this.#onSelectMemberEntities(
+								selectedUsers.map(({ id }) => ({ type: 'user', id })),
+							);
 						},
 					},
 					widgetParams: {
 						title: '',
 					},
 				});
-				selector.show({}, layout);
+				selector.close = () => {
+					selector.onClose();
+
+					return Promise.resolve();
+				};
+				await selector.show({}, layout);
 			}
 		};
 
-		#onSelectMembers = async (membersIds) => {
+		#onSelectedChanged = (selectedMembers) => {
+			this.selectedMembers = selectedMembers;
+		};
+
+		#onSelectMemberEntities = async (memberEntities) => {
+			if (!Type.isArrayFilled(memberEntities) || this.isSendingMembers)
+			{
+				return;
+			}
+
+			this.isSendingMembers = true;
 			setTimeout(async () => {
-				if (Type.isArrayFilled(membersIds))
+				try
 				{
 					await Notify.showIndicatorLoading();
-					await addEmployeeToCollab(this.props.collabId, membersIds);
-					this.#close();
-					showSuccessInvitationToast({
-						collabId: this.props.collabId,
-						analytics: this.props.analytics,
-						multipleInvitation: membersIds.length > 0,
-						isTextForInvite: false,
-					});
+					await addMembersToCollab(this.props.collabId, memberEntities);
+				}
+				catch (error)
+				{
+					this.isSendingMembers = false;
+					console.error(error);
+
+					return;
+				}
+				finally
+				{
 					Notify.hideCurrentIndicator();
 				}
+
+				this.#close();
+				showSuccessInvitationToast({
+					collabId: this.props.collabId,
+					analytics: this.props.analytics,
+					multipleInvitation: memberEntities.length > 0,
+					isTextForInvite: false,
+				});
 			}, 500);
 		};
 

@@ -18,6 +18,7 @@ return [
 		'im:messenger/application/lib/revision-checker',
 		'im:messenger/application/lib/update-notifier',
 		'im:messenger/assets/icon',
+		'im:messenger/assets/promotion',
 		'im:messenger/const',
 		'im:messenger/controller/dialog/lib/assets',
 		'im:messenger/controller/dialog-creator',
@@ -28,6 +29,7 @@ return [
 		'im:messenger/core/messenger',
 		'im:messenger/global/subscription-manager',
 		'im:messenger/lib/anchors',
+		'im:messenger/lib/background-cache',
 		'im:messenger/lib/copilot',
 		'im:messenger/lib/counters/tab-counters',
 		'im:messenger/lib/di/service-locator',
@@ -50,5 +52,8 @@ return [
 		'im:messenger/provider/services/sync',
 		'debug/prism',
 		'new-projects-promo/trigger',
+	],
+	'bundle' => [
+		'./src/startup',
 	],
 ];

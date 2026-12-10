@@ -3,6 +3,8 @@ import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import { Dom, Tag } from 'main.core';
 import { normalizeCurrentUser, normalizeUserColor } from '../utils/normalize';
 import { createRemoteNodeOutlineExtension } from './remote-node-outline-extension';
+import { createAuthorFlag } from './rest-edit-typing/author-flag';
+import { createRestEditTypingExtension } from './rest-edit-typing/rest-edit-typing-extension';
 import type { CurrentUser } from '../type';
 
 export function createCollaborationExtensions({ provider, user }: { provider: Object, user: CurrentUser }): Object[]
@@ -110,12 +112,9 @@ export function createCollaborationExtensions({ provider, user }: { provider: Ob
 						Dom.style(el, 'height', `${caretHeight}px`);
 					}
 
-					const label = Tag.render`
-						<div class="collaboration-cursor__label">
-							<span class="collaboration-cursor__label-dot" style="background-color: ${caretColor}"></span>
-							${Tag.safe`${caretUser.name}`}
-						</div>
-					`;
+					const { name, avatar } = caretUser;
+					const label = createAuthorFlag({ name, avatar, color: caretColor, variant: 'user' });
+					Dom.addClass(label, 'collaboration-cursor__label');
 
 					Dom.append(label, el);
 
@@ -147,5 +146,6 @@ export function createCollaborationExtensions({ provider, user }: { provider: Ob
 			},
 		}),
 		createRemoteNodeOutlineExtension({ provider }),
+		createRestEditTypingExtension({ provider }),
 	];
 }

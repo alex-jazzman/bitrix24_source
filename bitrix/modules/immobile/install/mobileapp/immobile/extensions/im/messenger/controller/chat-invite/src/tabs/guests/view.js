@@ -3,9 +3,8 @@
  */
 jn.define('im/messenger/controller/chat-invite/tabs/guests/view', (require, exports, module) => {
 	const { Loc } = require('loc');
+	const { SafeImage } = require('layout/ui/safe-image');
 	const { Color, Indent, Component } = require('tokens');
-	const { makeLibraryImagePath } = require('im/messenger/assets');
-	const { GuestInviteImage } = require('im/messenger/controller/chat-invite/const');
 	const { Box } = require('ui-system/layout/box');
 	const { AreaList } = require('ui-system/layout/area-list');
 	const { Area } = require('ui-system/layout/area');
@@ -15,13 +14,13 @@ jn.define('im/messenger/controller/chat-invite/tabs/guests/view', (require, expo
 	const { Button, ButtonSize, ButtonDesign } = require('ui-system/form/buttons');
 	const { Link4, LinkMode, Ellipsize } = require('ui-system/blocks/link');
 	const { Icon } = require('ui-system/blocks/icon');
+	const { resolveGuestInviteImageProps } = require(
+		'im/messenger/controller/chat-invite/tabs/guests/src/guest-invite-graphics',
+	);
 
 	const guestInviteHelpArticleCode = '28506782';
 
-	/**
-	 * @class GuestsTabView
-	 * @typedef {LayoutComponent<GuestsTabViewProps>} GuestsTabView
-	 */
+	/** @extends {LayoutComponent<GuestsTabViewProps, { graphics: GuestsTabGraphics }>} */
 	class GuestsTabView extends LayoutComponent
 	{
 		/**
@@ -32,6 +31,24 @@ jn.define('im/messenger/controller/chat-invite/tabs/guests/view', (require, expo
 			super(props);
 
 			this.getTestId = props.getTestId;
+			this.state = { graphics: props.graphics };
+			this.isUnmounted = false;
+		}
+
+		componentWillUnmount()
+		{
+			this.isUnmounted = true;
+		}
+
+		/**
+		 * @param {GuestsTabGraphics} graphics
+		 */
+		setGraphics(graphics)
+		{
+			if (!this.isUnmounted)
+			{
+				this.setState({ graphics });
+			}
 		}
 
 		/**
@@ -130,7 +147,21 @@ jn.define('im/messenger/controller/chat-invite/tabs/guests/view', (require, expo
 		 */
 		#renderGraphics()
 		{
-			const uri = makeLibraryImagePath(GuestInviteImage.name, GuestInviteImage.library);
+			const graphicsProps = resolveGuestInviteImageProps(this.state.graphics);
+			const image = graphicsProps === null
+				? View({
+					testId: this.getTestId('image'),
+					style: { width: 162, height: 162 },
+				})
+				: SafeImage({
+					testId: this.getTestId('image'),
+					clickable: false,
+					wrapperStyle: { width: 162, height: 162 },
+					style: { width: 162, height: 162 },
+					renderPlaceholder: View({ style: { width: 162, height: 162 } }),
+					...graphicsProps,
+				})
+			;
 
 			return View(
 				{
@@ -141,10 +172,7 @@ jn.define('im/messenger/controller/chat-invite/tabs/guests/view', (require, expo
 						marginBottom: Indent.XL3.toNumber(),
 					},
 				},
-				Image({
-					style: { width: 162, height: 162 },
-					svg: { resizeMode: 'contain', uri },
-				}),
+				image,
 			);
 		}
 

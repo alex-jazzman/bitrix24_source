@@ -21,6 +21,8 @@ return [
 		'main.core',
 		'main.loader',
 		'main.popup',
+		'main.sidepanel',
+		'ui.buttons',
 		'ui.design-tokens',
 		'ui.design-tokens.air',
 		'ui.draganddrop.draggable',

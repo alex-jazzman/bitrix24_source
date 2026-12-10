@@ -85,6 +85,32 @@
 	margin-right: 24px;
 }
 
+.salescenter-paysystem-header {
+	flex-wrap: wrap;
+	row-gap: 15px;
+}
+
+.salescenter-paysystem-header-content {
+	flex: 1 1 200px;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.salescenter-paysystem-title {
+	flex-wrap: wrap;
+	gap: 10px 0;
+}
+
+.salescenter-paysystem-wrapping-button {
+	max-width: 100%;
+	height: auto;
+	min-height: 39px;
+	padding-top: 8px;
+	padding-bottom: 8px;
+	line-height: 21px;
+	white-space: normal;
+}
+
 #salescenter-paysystem-cashbox .salescenter-editor-section-content {
 	padding: 15px 0;
 }
@@ -126,6 +152,24 @@
 	position: absolute;
 	top: 50%;
 	transform: translate(0, -50%);
+}
+
+/* The native file input must stay focusable: ui.forms hides it with display: none */
+.salescneter-editor-img-load .ui-ctl-file-btn .ui-ctl-element {
+	display: block;
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	padding: 0;
+	opacity: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.salescneter-editor-img-load .ui-ctl-file-btn .ui-ctl-element:focus-visible + .ui-ctl-label-text {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, var(--ui-color-link-primary-base));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .salescneter-editor-img-wrapper {
@@ -503,6 +547,13 @@
 	background-color: #FFDD2D;
 }
 
+.salescenter-sberb2b-icon { width: 97px; }
+.salescenter-sberb2b-icon i {
+	background-image: url(images/sberb2b.svg);
+	background-size: 80% auto;
+	background-color: #21a038;
+}
+
 .salescenter-main-header-right-block {
 	width: 100%;
 }
@@ -634,7 +685,12 @@
 
 .salescenter-auth-popup-social-shutoff-link {
 	display: inline-block;
+	padding: 0;
+	border: 0;
+	background: none;
+	font-family: inherit;
 	font-size: 12px;
+	cursor: pointer;
 	color: #80868e;
 	text-decoration: none;
 }
@@ -646,6 +702,14 @@
 
 .salescenter-button-container {
 	padding-top: 5px;
+}
+
+.salescenter-paysystem-link-button {
+	padding: 0;
+	border-width: 0 0 1px;
+	border-radius: 0;
+	background: none;
+	text-align: inherit;
 }
 
 .salescenter-paysystem-cashbox-block {
@@ -765,6 +829,16 @@
 	margin-bottom: 16px !important;
 }
 
+.ui-ctl-checkbox .ui-ctl-element.salescenter-a11y-focusable:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, var(--ui-color-link-primary-base));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+/* The hidden button panel is only transparent; keep its buttons out of the Tab order and the a11y tree. */
+.salescenter-paysystem-wrapper .ui-button-panel-wrapper-hide {
+	visibility: hidden;
+}
+
 .salescenter-paysystem-information-block {
 	margin: 6px 0 10px;
 	padding: 14px 16px 14px 16px;
@@ -821,6 +895,104 @@
 .salescenter-paysystem-business-connect {
 	display: flex;
 	justify-content: flex-end;
+}
+
+.salescenter-paysystem-sberb2b-actions {
+	gap: 12px;
+}
+
+.salescenter-paysystem-sberb2b-actions .ui-btn {
+	margin: 0;
+}
+
+.salescenter-paysystem-sberb2b-account {
+	margin: 6px 0 20px;
+}
+
+.salescenter-paysystem-sberb2b-accounts {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.salescenter-paysystem-sberb2b-account-tile {
+	display: flex;
+	position: relative;
+	align-items: flex-start;
+	padding: 12px 16px;
+	border: var(--ui-border-width-thin) solid rgba(var(--ui-color-base-90-rgb), 0.16);
+	border-radius: var(--ui-border-radius-sm);
+	box-sizing: border-box;
+	background: var(--ui-color-background-primary);
+	cursor: pointer;
+}
+
+.salescenter-paysystem-sberb2b-account-tile.--selected {
+	border-color: var(--ui-color-primary);
+	background: var(--ui-color-background-info);
+}
+
+.salescenter-paysystem-sberb2b-account-tile.--focused {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, var(--ui-color-primary));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.salescenter-paysystem-sberb2b-account-tile__input {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
+	opacity: 0;
+}
+
+.salescenter-paysystem-sberb2b-account-tile__radio {
+	display: block;
+	flex: none;
+	width: 20px;
+	height: 20px;
+	margin: -1px 0 0;
+	border: var(--ui-border-width-thick, 2px) solid rgba(var(--ui-color-base-90-rgb), 0.3);
+	border-radius: var(--ui-border-radius-circle, 50%);
+	box-sizing: border-box;
+	background: var(--ui-color-background-primary);
+	transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.salescenter-paysystem-sberb2b-account-tile:hover .salescenter-paysystem-sberb2b-account-tile__radio {
+	border-color: var(--ui-color-primary);
+}
+
+.salescenter-paysystem-sberb2b-account-tile.--selected .salescenter-paysystem-sberb2b-account-tile__radio {
+	border-width: 6px;
+	border-color: var(--ui-color-primary);
+}
+
+.salescenter-paysystem-sberb2b-account-tile__info {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	margin: 0 0 0 12px;
+}
+
+.salescenter-paysystem-sberb2b-account-tile__title {
+	color: var(--ui-color-text-primary);
+	font-size: 14px;
+	font-weight: var(--ui-font-weight-medium);
+	line-height: 18px;
+}
+
+.salescenter-paysystem-sberb2b-account-tile__line {
+	margin: 2px 0 0;
+	color: var(--ui-color-text-secondary);
+	font-size: 13px;
+	line-height: 16px;
+	overflow-wrap: anywhere;
 }
 
 .salescenter-paysystem-business-company {

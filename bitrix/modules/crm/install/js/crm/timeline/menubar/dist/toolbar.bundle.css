@@ -21,6 +21,73 @@
 	border-bottom-style: var(--ui-text-decoration-style-dashed) !important;
 }
 
+/* the second class outweighs padding-bottom: 0 of crm.timeline, its --focus rule still makes room for the buttons */
+.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor
+{
+	padding: 0 15px 15px;
+}
+
+.crm-entity-stream-content-new-comment-text-editor-host
+{
+	box-sizing: border-box;
+	min-height: 38px;
+}
+
+/* the absolute footer of crm.timeline spans the padding box, its own padding lines it up with the editor */
+.crm-entity-stream-content-new-comment-text-editor .crm-timeline-menubar-comment__footer
+{
+	left: 0;
+}
+
+.crm-entity-stream-content-new-comment-text-editor .ui-rich-text-area
+{
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
+}
+
+/* the frame of .ui-text-editor is the only one, the skeleton repeats it with the toolbar, text and footer inside */
+.crm-timeline-menubar-comment__skeleton
+{
+	border: var(--ui-border-width-thin, 1px) solid var(--ui-color-palette-gray-10, #edeef0);
+	border-radius: var(--ui-border-radius-md, 10px);
+}
+
+.crm-timeline-menubar-comment__skeleton-toolbar
+{
+	display: flex;
+	align-items: center;
+	gap: 31px;
+	box-sizing: border-box;
+	height: 43px;
+	padding: 0 8px 0 12px;
+	border-bottom: var(--ui-border-width-thin, 1px) solid var(--ui-color-palette-gray-10, #edeef0);
+}
+
+.crm-timeline-menubar-comment__skeleton-body
+{
+	height: 55px;
+}
+
+.crm-timeline-menubar-comment__skeleton-footer
+{
+	display: flex;
+	align-items: center;
+	gap: 30px;
+	height: 44px;
+	margin: 0 16px;
+}
+
+.crm-timeline-menubar-comment__footer {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.crm-timeline-menubar-comment__pin {
+	margin-left: auto;
+}
+
 
 .crm-entity-stream-content-new-detail.crm-entity-stream-content-new-detail-gotochat{
 	padding: 0 25px 16px 25px;

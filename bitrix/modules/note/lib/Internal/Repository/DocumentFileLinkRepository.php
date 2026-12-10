@@ -7,12 +7,14 @@ namespace Bitrix\Note\Internal\Repository;
 use Bitrix\Main\Application;
 use Bitrix\Main\Error;
 use Bitrix\Main\Result;
+use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Internal\Model\DocumentFileTable;
 use Bitrix\Note\Internal\Util\IdNormalizer;
 
 class DocumentFileLinkRepository
 {
 	private const DELETE_FILTER_CHUNK_SIZE = 500;
+	private const INSERT_CHUNK_SIZE = 500;
 
 	public function link(int $documentId, int $fileId, int $userId): Result
 	{
@@ -50,6 +52,59 @@ class DocumentFileLinkRepository
 		return $result;
 	}
 
+	/**
+	 * Batch sibling of link(): one lookup for the whole set and multi-row inserts. Nothing is linked when any of
+	 * the files is already linked to another document; files already linked to this one are left as they are.
+	 *
+	 * @param int[] $fileIds
+	 */
+	public function linkMany(int $documentId, array $fileIds, int $userId): Result
+	{
+		$result = new Result();
+		$normalizedFileIds = IdNormalizer::normalize($fileIds);
+		if ($documentId <= 0 || $userId <= 0 || empty($normalizedFileIds))
+		{
+			$result->addError(new Error('Invalid document file link parameters.'));
+
+			return $result;
+		}
+
+		$linkedDocumentIds = $this->getLinksByFileIds($normalizedFileIds);
+		$rows = [];
+		foreach ($normalizedFileIds as $fileId)
+		{
+			$linkedDocumentId = $linkedDocumentIds[$fileId] ?? null;
+			if ($linkedDocumentId !== null && $linkedDocumentId !== $documentId)
+			{
+				$result->addError(new Error('File is already linked to another document.'));
+
+				return $result;
+			}
+
+			if ($linkedDocumentId === null)
+			{
+				$rows[] = [
+					'DOCUMENT_ID' => $documentId,
+					'FILE_ID' => $fileId,
+					'CREATED_BY' => $userId,
+				];
+			}
+		}
+
+		foreach (array_chunk($rows, self::INSERT_CHUNK_SIZE) as $chunk)
+		{
+			$addResult = DocumentFileTable::addMulti($chunk);
+			if (!$addResult->isSuccess())
+			{
+				$result->addErrors($addResult->getErrors());
+
+				return $result;
+			}
+		}
+
+		return $result;
+	}
+
 	public function unlink(int $documentId, int $fileId): Result
 	{
 		$result = new Result();
@@ -72,6 +127,12 @@ class DocumentFileLinkRepository
 		return $result;
 	}
 
+	/**
+	 * CREATED_AT rides along with every row: the age of the link is what the background sweeps cut
+	 * by, so reachability can drop a file uploaded minutes ago from the candidate set.
+	 *
+	 * @return array<int, array{DOCUMENT_ID: int, FILE_ID: int, CREATED_AT: ?DateTime}>
+	 */
 	public function getByDocumentIds(array $documentIds): array
 	{
 		$normalizedDocumentIds = IdNormalizer::normalize($documentIds);
@@ -80,12 +141,63 @@ class DocumentFileLinkRepository
 			return [];
 		}
 
-		$items = DocumentFileTable::getList([
-			'select' => ['DOCUMENT_ID', 'FILE_ID'],
+		$rows = DocumentFileTable::getList([
+			'select' => ['DOCUMENT_ID', 'FILE_ID', 'CREATED_AT'],
 			'filter' => ['=DOCUMENT_ID' => $normalizedDocumentIds],
-		])->fetchCollection();
+		])->fetchAll();
 
-		return $this->collectionToRows($items);
+		$result = [];
+		foreach ($rows as $row)
+		{
+			$documentId = (int)$row['DOCUMENT_ID'];
+			$fileId = (int)$row['FILE_ID'];
+			if ($documentId <= 0 || $fileId <= 0)
+			{
+				continue;
+			}
+
+			$result[] = [
+				'DOCUMENT_ID' => $documentId,
+				'FILE_ID' => $fileId,
+				'CREATED_AT' => $row['CREATED_AT'] instanceof DateTime ? $row['CREATED_AT'] : null,
+			];
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Keyset page of the file links of one document: FILE_ID > $afterFileId, ascending, capped at
+	 * $limit. The cursor rides the primary key, so a page never repeats a link and never skips one.
+	 * CREATED_AT comes along because the age of the link is what both note.file.list and the
+	 * background sweep answer by.
+	 *
+	 * @return array<int, array{FILE_ID: int, CREATED_AT: ?DateTime}>
+	 */
+	public function listByDocument(int $documentId, int $limit, int $afterFileId): array
+	{
+		if ($documentId <= 0 || $limit <= 0)
+		{
+			return [];
+		}
+
+		$rows = DocumentFileTable::getList([
+			'select' => ['FILE_ID', 'CREATED_AT'],
+			'filter' => [
+				'=DOCUMENT_ID' => $documentId,
+				'>FILE_ID' => max($afterFileId, 0),
+			],
+			'order' => ['FILE_ID' => 'ASC'],
+			'limit' => $limit,
+		])->fetchAll();
+
+		return array_map(
+			static fn(array $row): array => [
+				'FILE_ID' => (int)$row['FILE_ID'],
+				'CREATED_AT' => $row['CREATED_AT'] instanceof DateTime ? $row['CREATED_AT'] : null,
+			],
+			$rows,
+		);
 	}
 
 	/**

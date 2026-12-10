@@ -15,7 +15,7 @@ use Bitrix\Main\Web;
 
 $this->setFrameMode(true);
 
-if ($arResult['collaboration_balloon_menu_id'] !== null):
+if ($arResult['collaboration_balloon_menu_id'] !== false):
 ?>
 	<script>
 		BX.ready(() => {

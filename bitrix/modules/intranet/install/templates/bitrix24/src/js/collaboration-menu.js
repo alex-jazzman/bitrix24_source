@@ -43,7 +43,7 @@ export class CollaborationMenu
 
 		const menuManager = Reflection.getClass('BX.Main.interfaceButtonsManager');
 		const menu = menuManager?.getById(menuId);
-		if (!menu)
+		if (!menu || menu.itemsContainer?.closest('#im-chat-menu'))
 		{
 			if (this.#entryRequested)
 			{

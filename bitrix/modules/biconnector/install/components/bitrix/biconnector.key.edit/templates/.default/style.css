@@ -38,7 +38,7 @@
 	display: inline-block;
 	border-bottom: 1px dashed rgba(var(--ui-color-base-70-rgb), var(--ui-opacity-40));
 	font-size: var(--ui-font-size-sm);
-	color: var(--ui-color-base-80);
+	color: var(--ui-color-base-2);
 	cursor: pointer;
 }
 
@@ -64,6 +64,8 @@
 }
 
 .biconnector-key-edit__input_box .biconnector-key-edit-access-key {
+	/* The field lies under the button that shows the key: it must not be raised over the focus ring of the button. */
+	z-index: auto;
 	padding-right: 30px;
 }
 

@@ -1,4 +1,4 @@
-<?
+<?php
 $MESS["SENDER_SEGMENT_EDIT_TMPL_PATTERN_TITLE"] = "%name% от %date%";
 $MESS["SENDER_SEGMENT_EDIT_TMPL_PATTERN_TITLE1"] = "%name% от %date%";
 $MESS["SENDER_SEGMENT_EDIT_TMPL_NEW_TITLE"] = "Сегмент";
@@ -8,7 +8,6 @@ $MESS["SENDER_SEGMENT_EDIT_TMPL_SUM"] = "Всего выбрано получа�
 $MESS["SENDER_SEGMENT_EDIT_TMPL_SUM_OF"] = "из них";
 $MESS["SENDER_SEGMENT_EDIT_TMPL_SELECTED"] = "выбрано";
 $MESS["SENDER_SEGMENT_EDIT_TMPL_CLOSE"] = "Закрыть";
-$MESS["SENDER_SEGMENT_EDIT_TMPL_DYNAMIC_DESC"] = "Динамический список получателей.";
 $MESS["SENDER_SEGMENT_EDIT_TMPL_DYNAMIC_HINT"] = "Рассчитывается автоматически перед запуском.";
 $MESS["SENDER_SEGMENT_EDIT_TMPL_LIST"] = "Свой список";
 $MESS["SENDER_SEGMENT_EDIT_TMPL_LIST1"] = "Свой набор адресов";
@@ -28,3 +27,9 @@ $MESS ["SENDER_SEGMENT_EDIT_CONTACT_SEARCHER_TITLE"] = "Статические �
 $MESS ["SENDER_SEGMENT_SEARCH_INFORMATION"] = "Информация загружается. Данные о количестве будут доступны после формирования.";
 $MESS ["SENDER_SEGMENT_NOT_PREPARED"] = "<strong>Внимание!</strong> Сегмент формируется на данный момент. Информация о получателях будет обновляться";
 $MESS ["SENDER_SEGMENT_CREATED"] = "Сегмент сохранён, но он пока пустой. Выберите условия в фильтрах или загрузите свой список адресов, и  нажмите «СОХРАНИТЬ»";
+$MESS['SENDER_SEGMENT_EDIT_TMPL_BTN_REFRESH'] = 'Обновить сегмент';
+$MESS['SENDER_SEGMENT_EDIT_TMPL_BUILDING'] = 'Сегмент обновляется. Количество получателей появится после обновления';
+$MESS['SENDER_SEGMENT_EDIT_TMPL_IN_QUEUE'] = 'Сегмент используется в рассылке. Обновить его можно будет после отправки';
+$MESS['SENDER_SEGMENT_EDIT_TMPL_LAST_BUILD'] = 'Обновлён %date%';
+$MESS['SENDER_SEGMENT_EDIT_TMPL_REFRESH_DONE'] = 'Сегмент обновлён. Получателей: %count%';
+$MESS['SENDER_SEGMENT_EDIT_TMPL_REFRESH_RELOAD'] = 'Сегмент обновляется. После перезагрузки страницы появится количество получателей';

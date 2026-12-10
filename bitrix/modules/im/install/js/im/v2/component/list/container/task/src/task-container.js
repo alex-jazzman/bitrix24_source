@@ -3,14 +3,16 @@ import { computed } from 'ui.vue3';
 
 import { TaskList, TaskUnreadList } from 'im.v2.component.list.items.task';
 import { CreateChatButton } from 'im.v2.component.list.container.elements.create-chat-button';
+import { ReadAllButton } from 'im.v2.component.list.container.elements.read-all-button';
 import { FilterRow, FilterMode, type FilterModeItem } from 'im.v2.component.list.container.elements.filter-row';
-import { ChatSearchInput, RecentSearch } from 'im.v2.component.search';
-import { Layout, RecentType, type LayoutType, ParentChatScope } from 'im.v2.const';
+import { ChatSearchInput, isSearchClosingClick } from 'im.v2.component.search';
+import { SearchResults } from 'im.v2.component.search-results';
+import { Layout, RecentType, SystemFolderCode, type LayoutType, ParentChatScope } from 'im.v2.const';
 import { Analytics, AnalyticsSection } from 'im.v2.lib.analytics';
 import { EntityCreator } from 'im.v2.lib.entity-creator';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { Logger } from 'im.v2.lib.logger';
-import { type ImModelLayout } from 'im.v2.model';
+import { type ImModelFolder, type ImModelLayout } from 'im.v2.model';
 import { HeaderMenu } from 'im.v2.component.list.container.elements.header-menu';
 
 import './css/task-container.css';
@@ -23,7 +25,8 @@ export const TaskListContainer = {
 		HeaderMenu,
 		ChatSearchInput,
 		FilterRow,
-		RecentSearch,
+		ReadAllButton,
+		SearchResults,
 		TaskUnreadList,
 		CreateChatButton,
 	},
@@ -61,6 +64,23 @@ export const TaskListContainer = {
 		{
 			return this.layout.name;
 		},
+		folder(): ?ImModelFolder
+		{
+			// This container serves exactly one system folder, so its identity comes from the folder
+			// registry and not from the layout the user happens to be on.
+			return this.$store.getters['recent/folders/getByCode'](SystemFolderCode.tasksTask);
+		},
+		// No folder in the registry - the gate is off or the layout is not built yet. Both modes of the
+		// tab then work as they did before folders: this is the single place the branch lives.
+		folderId(): ?number
+		{
+			return this.folder ? this.folder.id : null;
+		},
+		// The one layout this container opens a chat in - its own rows and both blocks of the results go here.
+		searchOpenLayout(): ImModelLayout
+		{
+			return { name: Layout.taskComments };
+		},
 		isShellNavigationAvailable(): boolean
 		{
 			return FeatureManager.isFeatureAvailable(Feature.isChatShellNavigationWebAvailable);
@@ -72,6 +92,10 @@ export const TaskListContainer = {
 		unreadCounter(): number
 		{
 			return this.$store.getters['counters/getTotalTaskCounter'];
+		},
+		canCreateTask(): boolean
+		{
+			return EntityCreator.canCreateTask();
 		},
 	},
 	created()
@@ -87,7 +111,7 @@ export const TaskListContainer = {
 	methods: {
 		onSelectChat(dialogId: string): void
 		{
-			this.$emit('selectChat', { layoutName: Layout.taskComments, dialogId });
+			this.$emit('selectChat', { layoutName: this.searchOpenLayout.name, dialogId });
 		},
 		onCreateClick(): void
 		{
@@ -130,8 +154,7 @@ export const TaskListContainer = {
 		},
 		onDocumentClick(event: MouseEvent)
 		{
-			const clickOnRecentContainer = event.composedPath().includes(this.$refs['task-container']);
-			if (this.searchMode && !clickOnRecentContainer)
+			if (this.searchMode && isSearchClosingClick(event, this.$refs['task-container']))
 			{
 				this.onCloseSearch();
 				Analytics.getInstance().recentSearch.onClose(this.layoutName);
@@ -157,6 +180,7 @@ export const TaskListContainer = {
 	template: `
 		<div class="bx-im-list-container-task__container" data-testid="im-list-task" ref="task-container">
 			<div class="bx-im-list-container-task__header_container" :class="{ '--with-filter-row': isShellNavigationAvailable }">
+				<ReadAllButton :folderId="folderId" />
 				<HeaderMenu
 					v-if="!isShellNavigationAvailable"
 					:unreadMode="unreadMode"
@@ -175,18 +199,18 @@ export const TaskListContainer = {
 						@updateSearch="onUpdateSearch"
 					/>
 				</div>
-				<CreateChatButton @click="onCreateClick" />
+				<CreateChatButton v-if="canCreateTask" @click="onCreateClick" />
 			</div>
 			<FilterRow
 				v-if="isShellNavigationAvailable"
 				:mode="filterMode"
 				:counter="unreadCounter"
-				:readAllSection="RecentType.taskComments"
+				:folderId="folderId"
 				@changeMode="onChangeFilterMode"
 			/>
 			<div class="bx-im-list-container-task__elements_container">
 				<div class="bx-im-list-container-task__elements">
-					<RecentSearch
+					<SearchResults
 						v-show="searchMode"
 						:searchMode="searchMode"
 						:query="searchQuery"
@@ -195,12 +219,18 @@ export const TaskListContainer = {
 						:recentSectionType="RecentType.taskComments"
 						:withKeyboardNavigation="true"
 						:searchAreaId="searchAreaId"
+						:folderId="folderId"
+						:openLayout="searchOpenLayout"
 						@loading="onLoading"
 						@openItem="onOpenSearchItem"
 						@closeSearch="onCloseSearch"
 					/>
-					<TaskList v-show="!searchMode && !unreadMode" @selectChat="onSelectChat" />
-					<TaskUnreadList v-if="unreadMode" @selectChat="onSelectChat" />
+					<TaskList
+						v-show="!searchMode && !unreadMode"
+						:folderId="folderId"
+						@selectChat="onSelectChat"
+					/>
+					<TaskUnreadList v-if="unreadMode" v-show="!searchMode" :folderId="folderId" @selectChat="onSelectChat" />
 				</div>
 			</div>
 		</div>

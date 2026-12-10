@@ -43,7 +43,7 @@ export const VerificationCode = {
 		CODE_COMPLETE,
 	],
 
-	data(): object
+	data(): Object
 	{
 		return {
 			codeArray: [],

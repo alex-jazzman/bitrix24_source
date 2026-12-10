@@ -48,3 +48,9 @@ $arActivityDescription = (new ActivityDescription(
 	->set('NODE_DESCRIPTION', Loc::getMessage('CRM_BP_GPU_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

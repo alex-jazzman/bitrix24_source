@@ -61,7 +61,7 @@ export class BpMixedSelector extends EventEmitter
 			GlobalConst: Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_GLOBAL_CONSTANT'),
 			GlobalVar: Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_GLOBAL_VARIABLE'),
 			Document: Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_DOCUMENT_FIELDS'),
-			Activity: Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_ADDITIONAL_RESULT'),
+			Activity: Loc.getMessage('BIZPROC_MIXED_SELECTOR_EXT_ACTIVITY_RESULTS'),
 		};
 	}
 

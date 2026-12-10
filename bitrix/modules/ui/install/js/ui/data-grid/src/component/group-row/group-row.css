@@ -1,0 +1,217 @@
+/*
+	The header of a group: a pale blue plate, with air around its line, with the value of the group, the count of its
+	rows and its totals under their columns.
+*/
+.ui-data-grid-group-row {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-3);
+
+	cursor: pointer;
+}
+
+/* What is blue already turns the next step of blue when hovered or selected, as a row does: the grey veil over it
+   looked dull. The tokens have no step between soft-blue-2 and soft-blue-1, so a selected one hovered takes their
+   middle. */
+.ui-data-grid-group-row:hover,
+.ui-data-grid-group-row.--selected {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-2);
+}
+
+.ui-data-grid-group-row.--selected:hover {
+	--ui-data-grid-row-background: color-mix(
+		in srgb,
+		var(--ui-color-accent-soft-blue-1),
+		var(--ui-color-accent-soft-blue-2)
+	);
+}
+
+/*
+	A group with a picture takes a light tone of it instead of the blue (lib/avatar-tone): the colour most of the
+	picture is, mixed light into the surface, a step stronger from the edge to the label and fading towards the end of
+	the row. A hovered or selected header takes a step more of it. The steps are numbers: the tokens have no mix of a
+	colour. It is set on the cells, as the blue of the states is set on the row.
+*/
+.ui-data-grid-group-row.--toned {
+	--ui-data-grid-group-tone-step: 4%;
+	--ui-data-grid-group-tone-side: to right;
+}
+
+[dir="rtl"] .ui-data-grid-group-row.--toned {
+	--ui-data-grid-group-tone-side: to left;
+}
+
+.ui-data-grid-group-row.--toned:is(:hover, .--selected) {
+	--ui-data-grid-group-tone-step: 8%;
+}
+
+.ui-data-grid-group-row.--toned.--selected:hover {
+	--ui-data-grid-group-tone-step: 12%;
+}
+
+.ui-data-grid-group-row.--toned > .ui-data-grid-table__cell {
+	--ui-data-grid-row-background: color-mix(
+		in srgb,
+		var(--ui-data-grid-group-tone) var(--ui-data-grid-group-tone-step),
+		var(--ui-color-bg-content-primary)
+	);
+}
+
+.ui-data-grid-group-row.--toned > .ui-data-grid-table__cell.--service {
+	--ui-data-grid-row-background: color-mix(
+		in srgb,
+		var(--ui-data-grid-group-tone) calc(var(--ui-data-grid-group-tone-step) + 5%),
+		var(--ui-color-bg-content-primary)
+	);
+}
+
+.ui-data-grid-group-row.--toned > .ui-data-grid-group-row__label-cell {
+	--ui-data-grid-row-background: linear-gradient(
+		var(--ui-data-grid-group-tone-side),
+		color-mix(
+			in srgb,
+			var(--ui-data-grid-group-tone) calc(var(--ui-data-grid-group-tone-step) + 5%),
+			var(--ui-color-bg-content-primary)
+		),
+		color-mix(
+			in srgb,
+			var(--ui-data-grid-group-tone) var(--ui-data-grid-group-tone-step),
+			var(--ui-color-bg-content-primary)
+		)
+	);
+}
+
+.ui-data-grid-group-row:focus-visible {
+	outline: none;
+}
+
+.ui-data-grid-group-row:focus-visible .ui-data-grid-group-row__label-cell {
+	box-shadow: inset 0 0 0 var(--ui-border-width-thick) var(--ui-color-focus-outline);
+}
+
+/*
+	In the frame of the grid the header of the group stays under the header of the table while its rows scroll.
+	It stands a step over the cells that rise in the rows (pinned and service columns, the user held in a cell, all
+	of 1, grid-table.css): they come later and would be drawn over it at an equal level. It never meets the header
+	of the table, of the same levels: it stands under it.
+*/
+.ui-data-grid-table.--sticky-header .ui-data-grid-group-row > .ui-data-grid-table__cell {
+	position: sticky;
+	top: var(--ui-data-grid-header-height, 0px);
+	z-index: 2;
+}
+
+.ui-data-grid-table.--sticky-header .ui-data-grid-group-row > .ui-data-grid-table__cell.--service {
+	z-index: 3;
+}
+
+/* The stuck header the next one comes up to is pushed up by it (the grid reads how far with the scroll) and goes
+   off at the line of the header of the table: the part above the line is cut, so it neither lies over the next one
+   nor shows through the translucent header of the table. Only that header is moved: a transform on every cell of
+   every header would make each a layer of its own. */
+.ui-data-grid-table.--sticky-header .ui-data-grid-group-row.--pushed > .ui-data-grid-table__cell {
+	transform: translateY(calc(-1 * var(--ui-data-grid-group-push, 0px)));
+	clip-path: inset(var(--ui-data-grid-group-push, 0px) 0 0 0);
+}
+
+/* The header stuck over the rows of its group: its line a step denser. */
+.ui-data-grid-group-row.--stuck > .ui-data-grid-table__cell {
+	border-bottom-color: var(--ui-color-divider-accent);
+}
+
+/* A header is as high as a row of values, a person or a label of 24 in the paddings of such a value, in both
+   densities (63 and 53). Its paddings are smaller: the buttons of the label are as high as the tools of the cells,
+   and the height keeps the rest of the room around them. */
+.ui-data-grid-group-row > .ui-data-grid-table__cell {
+	height: calc(2 * var(--ui-data-grid-cell-padding-tb-special) + var(--ui-size-xl) + var(--ui-border-width-thin));
+	padding-top: var(--ui-space-stack-2xs2);
+	padding-bottom: var(--ui-space-stack-2xs2);
+}
+
+/* The label stays in sight as the table scrolls sideways, by the service columns that stay in place. */
+.ui-data-grid-group-row__label {
+	position: sticky;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	max-width: 100%;
+	min-width: 0;
+	color: var(--ui-color-base-1);
+	font-weight: var(--ui-font-weight-medium);
+}
+
+/* The chevron is the arrow of a row with children (body-row.css): of its size and blue, and right over it, as the
+   label starts where the arrow of the first level stands. The row itself opens and closes the group. */
+.ui-data-grid-group-row__chevron {
+	--ui-icon-set__icon-size: var(--ui-size-md);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+
+	flex: none;
+	transition: transform 150ms;
+}
+
+.ui-data-grid-group-row.--collapsed .ui-data-grid-group-row__chevron {
+	transform: rotate(-90deg);
+}
+
+[dir="rtl"] .ui-data-grid-group-row.--collapsed .ui-data-grid-group-row__chevron {
+	transform: rotate(90deg);
+}
+
+.ui-data-grid-group-row__value {
+	display: flex;
+	min-width: 0;
+}
+
+.ui-data-grid-group-row__value.--empty {
+	color: var(--ui-color-base-3);
+}
+
+/* The count is in the colour of the text, not grey. */
+.ui-data-grid-group-row__count {
+	flex: none;
+	color: var(--ui-color-base-1);
+	font-weight: var(--ui-font-weight-normal);
+}
+
+.ui-data-grid-group-row__total {
+	font-weight: var(--ui-font-weight-medium);
+}
+
+/* The «add» of a group shows itself with the group hovered or held by the keyboard. Not :focus-within: a click
+   leaves the focus on the row, and the «add» stayed on screen with the pointer gone. */
+.ui-data-grid-group-row__add {
+	opacity: 0;
+	transition: opacity 150ms;
+}
+
+.ui-data-grid-group-row:is(:hover, :focus-visible) .ui-data-grid-group-row__add,
+.ui-data-grid-group-row__add:has(:focus-visible) {
+	opacity: 1;
+}
+
+/* The «add» of a group, as the tools of the cells, stands on the plate of the content: the row under the
+   cursor is of the blue of the tinted plate itself, or of the tone of the picture of its group. */
+.ui-data-grid-group-row__add .ui-btn.--air.--style-tinted {
+	--ui-btn-background: var(--ui-color-bg-content-primary);
+}
+
+/* A row added to a collapsed group: its header flashes, the row is in it. */
+.ui-data-grid-group-row.--highlighted > .ui-data-grid-table__cell {
+	animation: ui-data-grid-group-row-highlight 1600ms ease-out;
+}
+
+/* A step stronger than the blue of the row of a selected or hovered header, to show on it. */
+@keyframes ui-data-grid-group-row-highlight {
+	from {
+		box-shadow: inset 0 0 0 100vmax var(--ui-color-accent-soft-blue-1);
+	}
+
+	to {
+		box-shadow: inset 0 0 0 100vmax transparent;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-data-grid-group-row.--highlighted > .ui-data-grid-table__cell {
+		animation-duration: 1ms;
+	}
+}

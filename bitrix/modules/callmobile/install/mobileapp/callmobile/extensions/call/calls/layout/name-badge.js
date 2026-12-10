@@ -25,10 +25,14 @@ jn.define('call/calls/layout/name-badge', (require, exports, module) => {
 
 		render()
 		{
-			const { name, microphoneState } = this.props;
+			const { name, microphoneState, userId } = this.props;
+			// Addressable per card: the muted-mic icon is the only observable of the microphone state
+			// a card carries, and a scenario has to tell whose card it looks at.
+			const micOffTestId = userId ? `user-card-mic-off-${userId}` : 'user-card-mic-off';
 
 			return View(
 				{
+					testId: 'user-card-name-badge',
 					style: {
 						position: 'absolute',
 						bottom: 8,
@@ -50,6 +54,7 @@ jn.define('call/calls/layout/name-badge', (require, exports, module) => {
 						},
 					},
 					!microphoneState && IconView({
+						testId: micOffTestId,
 						size: 20,
 						color: Color.baseWhiteFixed,
 						icon: Icon.MICROPHONE_OFF,

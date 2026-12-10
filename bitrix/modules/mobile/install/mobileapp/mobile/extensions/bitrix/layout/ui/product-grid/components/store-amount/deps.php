@@ -3,7 +3,8 @@
 return [
 	'extensions' => [
 		'apptheme',
-		'utils/object',
 		'layout/ui/product-grid/components/hint',
+		'tokens',
+		'utils/object',
 	]
 ];

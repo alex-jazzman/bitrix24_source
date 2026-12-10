@@ -4,9 +4,7 @@ import 'ui.design-tokens';
 import 'ui.design-tokens.air';
 
 import { MigrationAnnouncement } from './announcement';
-import { MigrationBanner } from './banner';
-import { MigrationDismissHint } from './dismiss-hint';
-import { MigrationPopup } from './popup';
+import { MigrationConsentPanel } from './migration-consent-panel';
 import {
 	type MigrationNoticeOptions,
 	type NoticeAction,
@@ -21,35 +19,7 @@ import './css/style.css';
 const Code = Object.freeze({
 	Announcement: 'ann_1',
 	MigrationVariantA: 'mig_a',
-	MigrationVariantB: 'mig_b',
-	Banner: 'ban_1',
 });
-
-/**
- * The 3D illustration each message is topped with, by its code.
- *
- * The canon of composition asks for one over the title of a dialog, and for a tone that matches what
- * the dialog is about: blue is the neutral default, orange is attention, red is a state that is
- * really broken. So the news gets the neutral subject of an announcement, the warning about the
- * providers gets the orange envelope, and the mailbox that stopped receiving gets the red one.
- *
- * The banner carries none: it is a strip over the list and not an accent top, and the library is for
- * accent tops alone.
- */
-const ILLUSTRATION = Object.freeze({
-	ann_1: 'announcement',
-	mig_a: 'email--warning',
-	mig_b: 'email--alert',
-});
-
-/** API-02. What a person can answer a message with. */
-const Reaction = Object.freeze({
-	Shown: 'shown',
-	RemindLater: 'remind_later',
-	Dismissed: 'dismissed',
-});
-
-const REACTIONS: string[] = Object.values(Reaction);
 
 const GET_ACTION = 'mail.MigrationNotice.get';
 const REACT_ACTION = 'mail.MigrationNotice.react';
@@ -62,6 +32,7 @@ const PULL_COMMAND = 'mailbox_migration_status_changed';
  * working out here which message the new state is worth.
  */
 const PROBLEM_STATE_PULL_COMMAND = 'mailbox_grid_button_counter_refresh';
+const CONSENT_GRANTED_EVENT = 'Mail.MigrationNotice:onConsentGranted';
 
 /** The one thing this extension asks of `pull.client`: keep the tag of the mailbox alive. */
 type PullWatcher = {
@@ -69,16 +40,9 @@ type PullWatcher = {
 };
 
 /** The one message a decision draws; which of them it is, the code of the decision says. */
-type MigrationMessage = MigrationAnnouncement | MigrationBanner | MigrationPopup;
+type MigrationMessage = MigrationAnnouncement | MigrationConsentPanel;
 
-/**
- * API-01. The surfaces already speaking in this document. A surface names a place of the portal, and
- * a place says one thing at a time: the decision is about the person and their mailbox and knows
- * nothing of the letter that happens to be on screen. A document that mounted one surface twice - the
- * CRM card loads the letters of a chain into a document of one slider - would ask for the same
- * decision twice, watch the same mailbox twice and draw the second banner under the first, while
- * `main.popup` keeps one popup shown at a time and would take the first one down for the second.
- */
+/** Only one notice speaks on each surface in a document. */
 const speakingSurfaces: Set<NoticeSurface> = new Set();
 
 type DecisionResponse = {
@@ -89,12 +53,11 @@ type DecisionResponse = {
 
 /**
  * TPL-01. The messages about the migration of mail to Bitrix24 Mail in the web: the announcement over
- * the portal (ANN-1), the popup (MIG-A, MIG-B) and the banner (BAN-1).
+ * the portal (ANN-1), the settings consent panel (MIG-A).
  *
  * The extension holds no condition of the display and knows none: it draws the decision it was given
  * (DTO-01) and returns what the person did (API-02). Which message is due, for which mailbox and with
- * which words is the server's to say, and it says it again after every reaction - so closing the popup
- * is what brings the banner, and no rule of that lives here.
+ * which words is the server's to say.
  *
  * ```js
  * import { MigrationNotice } from 'mail.migration-notice';
@@ -109,7 +72,6 @@ export class MigrationNotice
 	#mailboxId: number | null;
 	#decision: NoticeDecision | null;
 	#message: MigrationMessage | null = null;
-	#dismissHint: MigrationDismissHint | null = null;
 	#drawings: number = 0;
 	#watchedMailboxId: number | null = null;
 	#speaking: boolean = false;
@@ -148,7 +110,6 @@ export class MigrationNotice
 		// a message still on its way is no longer due, and the count of the drawings is what says so
 		this.#drawings += 1;
 		this.#erase();
-		this.#closeDismissHint();
 		EventEmitter.unsubscribe(PULL_EVENT, this.#handlePull);
 		this.#watchedMailboxId = null;
 		this.#decision = null;
@@ -195,8 +156,6 @@ export class MigrationNotice
 		const decision = await this.#request(GET_ACTION, data);
 		if (decision !== null)
 		{
-			// the state of the mailbox was read anew, and the hint speaks of the state before that
-			this.#closeDismissHint();
 			await this.#draw(decision);
 		}
 	}
@@ -229,45 +188,31 @@ export class MigrationNotice
 		if (decision.code === Code.Announcement)
 		{
 			return MigrationAnnouncement.create({
-				illustration: ILLUSTRATION[Code.Announcement],
+				illustration: 'announcement',
 				title: decision.title,
 				text: decision.text,
 				actions: this.#toActions(decision),
 				onShown: (): void => {
 					// The announcement is shown once for a lifetime (AC-002), and the server counts it
-					void this.#react(Reaction.Shown, false);
+					void this.#reportAnnouncementShown();
 				},
 			});
 		}
 
-		if (decision.code === Code.MigrationVariantA || decision.code === Code.MigrationVariantB)
+		if (
+			this.#surface === 'mailbox_settings'
+			&& decision.code === Code.MigrationVariantA
+			&& this.#container !== null
+		)
 		{
-			return MigrationPopup.create({
-				illustration: ILLUSTRATION[decision.code] ?? '',
-				title: decision.title,
-				text: decision.text,
-				actions: this.#toActions(decision),
-				onShown: (): void => {
-					// The popup is shown once per mailbox (AC-010, AC-021), and the server counts it
-					void this.#react(Reaction.Shown, false);
-				},
-				onDismiss: (): void => {
-					this.#showDismissHint(decision.dismissHint);
-					void this.#react(Reaction.Dismissed, true);
-				},
-			});
-		}
-
-		// A surface that draws no banner passes no container, and a banner has then nowhere to go
-		if (decision.code === Code.Banner && this.#container !== null)
-		{
-			return MigrationBanner.create({
+			return MigrationConsentPanel.create({
 				container: this.#container,
 				title: decision.title,
 				text: decision.text,
 				actions: this.#toActions(decision),
-				onDismiss: (): void => {
-					void this.#react(Reaction.Dismissed, true);
+				onConsentGranted: (): void => {
+					EventEmitter.emit(CONSENT_GRANTED_EVENT);
+					void this.#load();
 				},
 			});
 		}
@@ -281,60 +226,25 @@ export class MigrationNotice
 		this.#message = null;
 	}
 
-	/**
-	 * AC-012. The hint of the closing outlives the message it speaks of - the closing is what takes
-	 * that message down - so it is held here and not by the popup, and the banner the very same
-	 * closing brings in its place leaves it standing.
-	 */
-	#showDismissHint(hint: string): void
-	{
-		if (!Type.isStringFilled(hint))
-		{
-			return;
-		}
-
-		this.#closeDismissHint();
-
-		const dismissHint = new MigrationDismissHint(hint);
-		this.#dismissHint = dismissHint;
-		dismissHint.show();
-	}
-
-	#closeDismissHint(): void
-	{
-		this.#dismissHint?.close();
-		this.#dismissHint = null;
-	}
-
-	/**
-	 * The answer to a reaction is the decision in force once it is written down, so the message that
-	 * follows is drawn from it and not guessed here. Reporting a message as shown changes nothing a
-	 * person is looking at, so that answer is not drawn.
-	 */
-	async #react(reaction: string, draw: boolean): Promise<void>
+	async #reportAnnouncementShown(): Promise<void>
 	{
 		const reactionToken = this.#decision?.reactionToken ?? '';
-		if (!Type.isStringFilled(reactionToken))
+		if (Type.isStringFilled(reactionToken))
 		{
-			return;
-		}
-
-		const decision = await this.#request(REACT_ACTION, { reactionToken, reaction });
-		if (draw && decision !== null)
-		{
-			await this.#draw(decision);
+			await this.#request(REACT_ACTION, { reactionToken, reaction: 'shown' });
 		}
 	}
 
 	#toActions(decision: NoticeDecision): NoticeAction[]
 	{
 		return decision.buttons
-			.filter((button: NoticeButton): boolean => this.#leadsSomewhere(button))
+			.filter((button: NoticeButton): boolean => this.#leadsSomewhere(button, decision.migrationToken))
 			.map((button: NoticeButton): NoticeAction => ({
 				id: button.id,
 				label: button.label,
 				url: Type.isStringFilled(button.url) ? button.url : '',
-				answer: this.#toAnswer(button),
+				answer: null,
+				migrationToken: button.id === 'transfer_mail' ? (decision.migrationToken ?? '') : '',
 			}))
 		;
 	}
@@ -344,24 +254,14 @@ export class MigrationNotice
 	 * names a reaction to answer the message with (API-02). One that does neither is not drawn at all -
 	 * a message that closed itself on such a button would tell a person their action went through.
 	 */
-	#leadsSomewhere(button: NoticeButton): boolean
+	#leadsSomewhere(button: NoticeButton, migrationToken: string = ''): boolean
 	{
 		return Type.isStringFilled(button?.label)
-			&& (Type.isStringFilled(button?.url) || REACTIONS.includes(button?.id))
+			&& (
+				Type.isStringFilled(button?.url)
+				|| (button?.id === 'transfer_mail' && Type.isStringFilled(migrationToken))
+			)
 		;
-	}
-
-	/** A button with an address leads there and leaves the message alone; the rest answer it. */
-	#toAnswer(button: NoticeButton): (() => void) | null
-	{
-		if (Type.isStringFilled(button.url))
-		{
-			return null;
-		}
-
-		return (): void => {
-			void this.#react(button.id, true);
-		};
 	}
 
 	/**
@@ -406,12 +306,6 @@ export class MigrationNotice
 	#handlePull = (event: BaseEvent<[string, unknown]>): void => {
 		const [command, payload] = event.getData() ?? [];
 
-		/*
-			The mail of a mailbox stopping or starting to arrive is a state of the display like any
-			other, and the message due changes with it: the variant A gives way to the variant B, and
-			the offer beside the red alert comes and goes. The event names no mailbox, and it reaches
-			only the people a mailbox of theirs changed for, so it is taken as it comes.
-		*/
 		if (command === PROBLEM_STATE_PULL_COMMAND)
 		{
 			void this.#load();
@@ -468,11 +362,13 @@ export class MigrationNotice
 			buttons: Type.isArray(value.buttons) ? value.buttons as NoticeButton[] : [],
 			dismissHint: Type.isString(value.dismissHint) ? value.dismissHint as string : '',
 			reactionToken: Type.isString(value.reactionToken) ? value.reactionToken as string : '',
+			migrationToken: Type.isString(value.migrationToken) ? value.migrationToken as string : '',
 		};
 	}
 }
 
 export { MigrationControlPanel } from './control-panel';
+export { MigrationConsentPanel } from './migration-consent-panel';
 export { MigrationPanelHint } from './panel-hint';
 export type {
 	MigrationNoticeOptions,

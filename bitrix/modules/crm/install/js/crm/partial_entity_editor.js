@@ -96,6 +96,7 @@ if(typeof BX.Crm.PartialEditorDialog === "undefined")
 						forceDefaultConfig: 'Y',
 						requiredFields: this._fieldNames,
 						title: BX.prop.getString(this._settings, "title", ""),
+						ENABLE_CONFIGURATION_UPDATE: 'N',
 						ANALYTICS_CONFIG: BX.prop.getObject(this._settings, 'analyticsConfig', null),
 						POST_FORM_ANALYTICS_DATA: BX.prop.getObject(this._settings, 'postFormAnalyticsData', null),
 						HOST_COLUMN_FOR_QUICK_EDITOR_ID: BX.prop.getString(

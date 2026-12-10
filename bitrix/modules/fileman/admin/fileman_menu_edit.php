@@ -121,9 +121,6 @@ else
 	if($_SERVER['REQUEST_METHOD']=="POST" && $save <> '' && is_array($ids) && check_bitrix_sessid())
 	{
 		$sMenuTemplateTmp = "";
-		if($template <> '' && $template!=GetMessage("FILEMAN_MENU_EDIT_DEF"))
-			$sMenuTemplateTmp = Rel2Abs("/", $template);
-
 		$res = CFileMan::GetMenuArray($abs_path);
 		if($bSimple)
 		{
@@ -132,6 +129,8 @@ else
 		}
 		else
 		{
+			$submittedTemplate = ($template <> '' && $template != GetMessage("FILEMAN_MENU_EDIT_DEF")) ? $template : '';
+			$sMenuTemplateTmp = CFileMan::ResolveMenuTemplatePath($submittedTemplate, $res["sMenuTemplate"], $USER->CanDoOperation('edit_php'));
 			$aMenuLinksTmp = $res["aMenuLinks"];
 			$aMenuLinksTmp_ = Array();
 		}

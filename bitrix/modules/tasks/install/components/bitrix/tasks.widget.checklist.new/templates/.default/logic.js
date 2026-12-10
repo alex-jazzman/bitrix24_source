@@ -2,51 +2,190 @@
 
 BX.Tasks.CheckList = (function()
 {
+	var instanceByNode = new WeakMap();
+	var messageFallbackWindows = new WeakSet();
+	var liveInstances = [];
+	var instanceSequence = 0;
+
+	var registerLiveInstance = function(instance)
+	{
+		if (liveInstances.indexOf(instance) === -1)
+		{
+			liveInstances.push(instance);
+		}
+	};
+
+	var unregisterLiveInstance = function(instance)
+	{
+		var index = liveInstances.indexOf(instance);
+		if (index !== -1)
+		{
+			liveInstances.splice(index, 1);
+		}
+
+		if (BX.Tasks.CheckListInstance !== instance)
+		{
+			return;
+		}
+
+		var previousInstance = null;
+		for (var i = liveInstances.length - 1; i >= 0; i--)
+		{
+			if (!liveInstances[i].destroyed)
+			{
+				previousInstance = liveInstances[i];
+				break;
+			}
+		}
+
+		if (previousInstance)
+		{
+			BX.Tasks.CheckListInstance = previousInstance;
+		}
+		else
+		{
+			delete BX.Tasks.CheckListInstance;
+		}
+	};
+
+	var getElement = function(node)
+	{
+		if (!node)
+		{
+			return null;
+		}
+
+		return node.nodeType === 1 ? node : node.parentElement;
+	};
+
+	var createInstanceId = function(options)
+	{
+		var seed = options.suffixDomId || options.renderTo.id || 'instance';
+		var safeSeed = String(seed).replace(/[^a-zA-Z0-9_-]/g, '-').replace(/^-+|-+$/g, '');
+
+		instanceSequence += 1;
+
+		return 'tasks-checklist-' + (safeSeed || 'instance') + '-' + instanceSequence;
+	};
+
+	var onMessageNotFound = function(messageApi, message)
+	{
+		if (message === 'DISK_TMPLT_THUMB' || message === 'DISK_TMPLT_THUMB2')
+		{
+			var fallback = {};
+			fallback[message] = '';
+
+			messageApi.message(fallback);
+		}
+	};
+
 	var CheckList = function(options)
 	{
 		this.renderTo = options.renderTo;
+		this.ownerDocument = this.renderTo.ownerDocument || document;
+		this.ownerWindow = this.ownerDocument.defaultView || window;
+		this.suffixDomId = options.suffixDomId;
+		this.instanceId = createInstanceId(options);
+		this.ownedNodes = new Set();
+		this.modelRegistry = new Set();
+		this.destroyed = false;
+		this.treeGeneration = 0;
+		this.controlsBound = false;
+		this.loadingActive = false;
+		this.formNode = null;
+		this.addChecklistNode = null;
+		this.focusElement = null;
+
+		this.onFormSubmitHandler = this.onFormSubmit.bind(this);
+		this.onAddChecklistClickHandler = this.onAddCheckListClick.bind(this);
+		this.onDocumentMouseDownHandler = this.onDocumentMouseDown.bind(this);
+		this.onDocumentMouseUpHandler = this.onDocumentMouseUp.bind(this);
+		this.disableTabbingHandler = this.disableTabbing.bind(this);
+
 		this.optionManager = new BX.Tasks.CheckList.OptionManager(options);
+		this.editorPanelController = new BX.Tasks.CheckListEditorPanel();
+		this.moveMenuController = new BX.Tasks.CheckListMoveMenu(this);
 		this.treeStructure = this.buildTreeStructure(options.items);
 		this.dragndrop = new BX.Tasks.CheckList.DragManager({
 			dndZone: this.renderTo,
 			treeStructure: this.treeStructure,
-			canDrag: this.optionManager.getCanDrag()
+			canDrag: this.optionManager.getCanDrag(),
+			ownerDocument: this.ownerDocument,
+			ownerWindow: this.ownerWindow,
 		});
 		this.clickEventHandler = new BX.Tasks.CheckList.ClickEventHandler({
-			treeStructure: this.treeStructure
+			treeStructure: this.treeStructure,
+			ownerWindow: this.ownerWindow,
 		});
 		this.loader = new BX.Loader({target: this.renderTo});
 
-		this.suffixDomId = options.suffixDomId;
-
-		this.setOptionManager(this.treeStructure);
-		this.setClickEventHandler(this.treeStructure);
+		this.configureTreeStructure(this.treeStructure);
+		this.registerOwnedNode(this.renderTo);
 
 		this.saveStableTreeStructure();
 		this.bindControls();
 		this.render();
 		this.treeStructure.handleTaskOptions();
+		registerLiveInstance(this);
 	};
 
 	CheckList.prototype.bindControls = function()
 	{
-		const form = this.renderTo?.closest('form');
-		if (form)
+		if (this.destroyed || this.controlsBound)
 		{
-			BX.bind(form, 'submit', BX.proxy(function() {
-				this.treeStructure.appendRequestLayout();
-			}, this));
+			return;
+		}
+		this.controlsBound = true;
+
+		this.formNode = this.renderTo.closest('form');
+		if (this.formNode)
+		{
+			BX.bind(this.formNode, 'submit', this.onFormSubmitHandler);
 		}
 
-		let addChecklistNode = document.getElementById('addCheckList_' + this.suffixDomId);
-		if (!addChecklistNode)
+		this.addChecklistNode = this.ownerDocument.getElementById('addCheckList_' + this.suffixDomId);
+		if (this.addChecklistNode)
 		{
-			addChecklistNode = top.document.getElementById('addCheckList_' + this.suffixDomId);
+			BX.bind(this.addChecklistNode, 'click', this.onAddChecklistClickHandler);
 		}
 
-		BX.bind(addChecklistNode, 'click', this.onAddCheckListClick.bind(this));
-		BX.bind(document, 'mousedown', this.onDocumentMouseDown.bind(this));
-		BX.bind(document, 'mouseup', this.onDocumentMouseUp.bind(this));
+		BX.bind(this.ownerDocument, 'mousedown', this.onDocumentMouseDownHandler);
+		BX.bind(this.ownerDocument, 'mouseup', this.onDocumentMouseUpHandler);
+	};
+
+	CheckList.prototype.unbindControls = function()
+	{
+		if (!this.controlsBound)
+		{
+			return;
+		}
+		this.controlsBound = false;
+
+		if (this.formNode)
+		{
+			BX.unbind(this.formNode, 'submit', this.onFormSubmitHandler);
+			this.formNode = null;
+		}
+
+		if (this.addChecklistNode)
+		{
+			BX.unbind(this.addChecklistNode, 'click', this.onAddChecklistClickHandler);
+			this.addChecklistNode = null;
+		}
+
+		if (this.ownerDocument)
+		{
+			BX.unbind(this.ownerDocument, 'mousedown', this.onDocumentMouseDownHandler);
+			BX.unbind(this.ownerDocument, 'mouseup', this.onDocumentMouseUpHandler);
+		}
+	};
+
+	CheckList.prototype.onFormSubmit = function()
+	{
+		if (!this.destroyed && this.treeStructure)
+		{
+			this.treeStructure.appendRequestLayout();
+		}
 	};
 
 	CheckList.prototype.buildTreeStructure = function(items)
@@ -110,9 +249,195 @@ BX.Tasks.CheckList = (function()
 		});
 	};
 
+	CheckList.prototype.configureTreeStructure = function(treeStructure)
+	{
+		this.registerModelTree(treeStructure);
+		this.setOptionManager(treeStructure);
+		this.setClickEventHandler(treeStructure);
+		treeStructure.setEditorPanelController(this.editorPanelController, this);
+		treeStructure.setMoveMenuController(this.moveMenuController, this);
+	};
+
+	CheckList.prototype.registerModelTree = function(model)
+	{
+		if (this.destroyed || !this.modelRegistry || !model)
+		{
+			return;
+		}
+
+		model.lifecycleOwner = this;
+		this.modelRegistry.add(model);
+		model.getDescendants().forEach(function(descendant) {
+			this.registerModelTree(descendant);
+		}, this);
+	};
+
+	CheckList.prototype.unregisterDiscardedModel = function(model)
+	{
+		if (
+			!this.modelRegistry
+			|| !model
+			|| model.lifecycleOwner !== this
+			|| !this.modelRegistry.has(model)
+			|| model === this.treeStructure
+			|| model.disposed !== true
+			|| model.getParent() !== null
+			|| model.getDescendantsCount() !== 0
+		)
+		{
+			return false;
+		}
+
+		this.modelRegistry.delete(model);
+		model.lifecycleOwner = null;
+
+		return true;
+	};
+
+	CheckList.prototype.disposeModelRegistry = function()
+	{
+		if (!this.modelRegistry)
+		{
+			return;
+		}
+
+		this.modelRegistry.forEach(function(model) {
+			model.disposeRuntimeResources();
+		});
+		this.modelRegistry.forEach(function(model) {
+			if (model.lifecycleOwner === this)
+			{
+				model.lifecycleOwner = null;
+			}
+		}, this);
+		this.modelRegistry.clear();
+	};
+
 	CheckList.prototype.getTreeStructure = function()
 	{
 		return this.treeStructure;
+	};
+
+	CheckList.prototype.getInstanceId = function()
+	{
+		return this.instanceId;
+	};
+
+	CheckList.prototype.getRenderTo = function()
+	{
+		return this.renderTo;
+	};
+
+	CheckList.prototype.registerOwnedNode = function(node)
+	{
+		if (
+			this.destroyed
+			|| !node
+			|| node.nodeType !== 1
+			|| node.ownerDocument !== this.ownerDocument
+		)
+		{
+			return false;
+		}
+
+		var registeredInstance = instanceByNode.get(node);
+		if (registeredInstance && registeredInstance !== this && !registeredInstance.destroyed)
+		{
+			return false;
+		}
+
+		instanceByNode.set(node, this);
+		this.ownedNodes.add(node);
+
+		return true;
+	};
+
+	CheckList.prototype.unregisterOwnedNode = function(node)
+	{
+		if (!node || !this.ownedNodes || !this.ownedNodes.has(node))
+		{
+			return false;
+		}
+
+		if (instanceByNode.get(node) === this)
+		{
+			instanceByNode.delete(node);
+		}
+
+		this.ownedNodes.delete(node);
+
+		return true;
+	};
+
+	CheckList.prototype.resolveEditorPanelFocus = function(context, lastAction)
+	{
+		if (this.destroyed || !context || context.instance !== this)
+		{
+			return null;
+		}
+
+		var InteractivityChecker = BX.UI.Accessibility.InteractivityChecker;
+		var FocusNavigator = BX.UI.Accessibility.FocusNavigator;
+		var resolveFocusable = function(node)
+		{
+			if (!node || !node.isConnected)
+			{
+				return null;
+			}
+
+			if (InteractivityChecker.isFocusable(node))
+			{
+				return node;
+			}
+
+			return FocusNavigator.getFirst(node, {tabbableOnly: true});
+		};
+		var activeElement = this.ownerDocument.activeElement;
+		var focusIsLost = !activeElement
+			|| activeElement === this.ownerDocument.body
+			|| activeElement === this.ownerDocument.documentElement
+			|| this.treeStructure.containsEditorPanelTarget(activeElement);
+
+		if (!focusIsLost && InteractivityChecker.isFocusable(activeElement))
+		{
+			return activeElement;
+		}
+
+		var anchorNode = context.anchorNode;
+		if (
+			!anchorNode
+			|| anchorNode.getRootNode() !== this.treeStructure
+			|| this.treeStructure.findChild(anchorNode.getNodeId()) !== anchorNode
+		)
+		{
+			anchorNode = null;
+		}
+
+		var candidates = [];
+		if (lastAction === 'move-to-checklist')
+		{
+			candidates.push(anchorNode && anchorNode.getMoveTrigger());
+		}
+		candidates.push(context.anchorElement);
+		if (anchorNode)
+		{
+			var container = anchorNode.getContainer();
+			candidates.push(container && container.querySelector('#select_' + anchorNode.getNodeId()));
+			candidates.push(anchorNode.getMoveTrigger());
+			candidates.push(container);
+		}
+		candidates.push(this.addChecklistNode);
+
+		for (var index = 0; index < candidates.length; index++)
+		{
+			var focusTarget = resolveFocusable(candidates[index]);
+			if (focusTarget && this.renderTo.contains(focusTarget))
+			{
+				return focusTarget;
+			}
+		}
+
+		return null;
 	};
 
 	CheckList.prototype.render = function()
@@ -149,18 +474,38 @@ BX.Tasks.CheckList = (function()
 
 	CheckList.prototype.activateLoading = function()
 	{
+		if (this.destroyed || this.loadingActive)
+		{
+			return;
+		}
+
+		this.loadingActive = true;
 		this.loader.show();
 
-		BX.addClass(this.renderTo.parentElement, 'tasks-checklist-zone-disabled');
-		BX.bind(window, 'keydown', BX.proxy(this.disableTabbing, this));
+		if (this.renderTo.parentElement)
+		{
+			BX.addClass(this.renderTo.parentElement, 'tasks-checklist-zone-disabled');
+		}
+		BX.bind(this.ownerWindow, 'keydown', this.disableTabbingHandler);
 	};
 
 	CheckList.prototype.deactivateLoading = function()
 	{
-		BX.removeClass(this.renderTo.parentElement, 'tasks-checklist-zone-disabled');
-		BX.unbind(window, 'keydown', BX.proxy(this.disableTabbing, this));
+		if (this.renderTo && this.renderTo.parentElement)
+		{
+			BX.removeClass(this.renderTo.parentElement, 'tasks-checklist-zone-disabled');
+		}
+		if (this.ownerWindow)
+		{
+			BX.unbind(this.ownerWindow, 'keydown', this.disableTabbingHandler);
+		}
 
-		this.loader.hide();
+		if (this.loader)
+		{
+			this.loader.hide();
+		}
+
+		this.loadingActive = false;
 	};
 
 	CheckList.prototype.disableTabbing = function(e)
@@ -218,7 +563,8 @@ BX.Tasks.CheckList = (function()
 			ACTION: {
 				MODIFY: treeStructure.checkCanUpdate(),
 				REMOVE: treeStructure.checkCanRemove(),
-				TOGGLE: treeStructure.checkCanToggle()
+				TOGGLE: treeStructure.checkCanToggle(),
+				DRAG: treeStructure.checkCanDrag(),
 			},
 			DESCENDANTS: [],
 		};
@@ -243,14 +589,25 @@ BX.Tasks.CheckList = (function()
 
 	CheckList.prototype.rerender = function()
 	{
-		BX.remove(this.treeStructure.panel);
+		if (this.destroyed)
+		{
+			return;
+		}
+
+		var previousTreeStructure = this.treeStructure;
+		this.moveMenuController.close({reason: 'rerender', restoreFocus: false});
+		this.treeGeneration += 1;
+		this.dragndrop.reset();
+		this.clickEventHandler.reset();
+		this.disposeModelRegistry();
+		previousTreeStructure.destroyEditorPanel();
+		this.editorPanelController = new BX.Tasks.CheckListEditorPanel();
 
 		this.treeStructure = this.loadStableTreeStructure();
 		this.dragndrop.treeStructure = this.treeStructure;
 		this.clickEventHandler.treeStructure = this.treeStructure;
 
-		this.setOptionManager(this.treeStructure);
-		this.setClickEventHandler(this.treeStructure);
+		this.configureTreeStructure(this.treeStructure);
 
 		while (this.renderTo.lastChild)
 		{
@@ -263,16 +620,40 @@ BX.Tasks.CheckList = (function()
 
 	CheckList.prototype.onAddCheckListClick = function()
 	{
-		if (this.treeStructure.checkActiveUpdateExist())
+		if (this.destroyed || this.treeStructure.checkActiveUpdateExist())
 		{
 			return;
 		}
 
-		this.addCheckList().then(function(newCheckList) {
+		var self = this;
+		var treeGeneration = this.treeGeneration;
+		var treeStructure = this.treeStructure;
+		var addCheckListPromise = this.addCheckList();
+		if (!addCheckListPromise)
+		{
+			return;
+		}
+
+		addCheckListPromise.then(function(newCheckList) {
+			if (
+				self.destroyed
+				|| self.treeGeneration !== treeGeneration
+				|| self.treeStructure !== treeStructure
+				|| !newCheckList
+				|| newCheckList.getRootNode() !== treeStructure
+			)
+			{
+				return;
+			}
+
 			newCheckList.addCheckListItem();
 		});
 
-		BX.Event.EventEmitter.emit('BX.Tasks.CheckListItem:CheckListChanged');
+		BX.Event.EventEmitter.emit('BX.Tasks.CheckListItem:CheckListChanged', {
+			action: 'addChecklist',
+			instance: this,
+			renderTo: this.renderTo
+		});
 	};
 
 	CheckList.prototype.addCheckList = function()
@@ -295,51 +676,159 @@ BX.Tasks.CheckList = (function()
 
 	CheckList.prototype.onDocumentMouseDown = function(e)
 	{
-		if (e.button !== 0)
+		var target = getElement(e.target);
+		this.focusElement = null;
+
+		if (this.destroyed || e.button !== 0 || !target)
 		{
 			return;
 		}
 
-		this.focusElement = e.target.closest('.ui-ctl-textbox');
+		var focusElement = target.closest('.ui-ctl-textbox');
+		if (focusElement && this.renderTo.contains(focusElement))
+		{
+			this.focusElement = focusElement;
+		}
 	};
 
 	CheckList.prototype.onDocumentMouseUp = function(e)
 	{
-		if (e.button !== 0)
+		var target = getElement(e.target);
+		if (this.destroyed || e.button !== 0 || !target)
 		{
 			return;
 		}
 
-		var validAreaDetected = false;
-		var validAreas = [
-			e.target.closest('.tasks-checklist-item-content-block'),
-			e.target.closest('.tasks-checklist-item-editor-panel-container'),
-			e.target.closest('.tasks-checklist-item-attachment-file'),
-			e.target.closest('.tasks-checklist-header-name'),
-			e.target.closest('#files_chooser'),
-			e.target.closest('#DiskFileDialog'),
-			e.target.closest('.ui-selector-dialog')
+		var localAreas = [
+			target.closest('.tasks-checklist-item-content-block'),
+			target.closest('.tasks-checklist-item-attachment-file'),
+			target.closest('.tasks-checklist-header-name'),
 		];
+		var localAreaDetected = localAreas.some(function(area) {
+			return area !== null && this.renderTo.contains(area);
+		}, this);
+		var ownedPanelAreaDetected = this.treeStructure.containsEditorPanelTarget(target);
+		var ownedMoveMenuAreaDetected = this.moveMenuController.contains(target);
 
-		validAreas.forEach(function(area) {
-			if (!validAreaDetected && area !== null)
-			{
-				validAreaDetected = true;
-			}
-		});
-
-		if (validAreaDetected || this.focusElement)
+		if (localAreaDetected || ownedPanelAreaDetected || ownedMoveMenuAreaDetected || this.focusElement)
 		{
+			this.focusElement = null;
 			return;
 		}
 
+		this.focusElement = null;
 		this.treeStructure.disableAllUpdateModes();
 		this.treeStructure.handleTaskOptions();
 	};
 
+	CheckList.prototype.destroy = function()
+	{
+		if (this.destroyed)
+		{
+			return;
+		}
+
+		this.destroyed = true;
+		unregisterLiveInstance(this);
+		this.treeGeneration += 1;
+		if (this.moveMenuController)
+		{
+			this.moveMenuController.destroy();
+		}
+		this.unbindControls();
+		this.deactivateLoading();
+
+		if (this.dragndrop)
+		{
+			this.dragndrop.destroy();
+		}
+		if (this.clickEventHandler)
+		{
+			this.clickEventHandler.destroy();
+		}
+		if (this.treeStructure)
+		{
+			this.disposeModelRegistry();
+			this.treeStructure.destroyEditorPanel();
+		}
+		else if (this.editorPanelController)
+		{
+			this.editorPanelController.destroy();
+		}
+
+		Array.from(this.ownedNodes).forEach(function(node) {
+			this.unregisterOwnedNode(node);
+		}, this);
+		this.ownedNodes.clear();
+
+		this.focusElement = null;
+		this.controlsBound = false;
+		this.treeStructure = null;
+		this.editorPanelController = null;
+		this.moveMenuController = null;
+		this.dragndrop = null;
+		this.clickEventHandler = null;
+		this.loader = null;
+		this.optionManager = null;
+		this.ownedNodes = null;
+		this.modelRegistry = null;
+		this.renderTo = null;
+		this.ownerDocument = null;
+		this.ownerWindow = null;
+		this.onFormSubmitHandler = null;
+		this.onAddChecklistClickHandler = null;
+		this.onDocumentMouseDownHandler = null;
+		this.onDocumentMouseUpHandler = null;
+		this.disableTabbingHandler = null;
+	};
+
 	CheckList.prototype.onSave = function()
 	{
-		this.treeStructure.disableAllGroup();
+		if (!this.destroyed)
+		{
+			this.treeStructure.disableAllGroup();
+		}
+	};
+
+	CheckList.getInstanceByNode = function(node)
+	{
+		var currentNode = getElement(node);
+
+		while (currentNode)
+		{
+			var instance = instanceByNode.get(currentNode);
+			if (instance && !instance.destroyed)
+			{
+				return instance;
+			}
+
+			currentNode = currentNode.parentElement;
+		}
+
+		return null;
+	};
+
+	CheckList.registerMessageFallback = function(targetWindow)
+	{
+		var eventWindow = targetWindow || window;
+		if (!eventWindow || messageFallbackWindows.has(eventWindow))
+		{
+			return;
+		}
+
+		var eventApi = eventWindow.BX || BX;
+		if (
+			typeof eventApi.addCustomEvent !== 'function'
+			|| typeof eventApi.message !== 'function'
+		)
+		{
+			return;
+		}
+
+		messageFallbackWindows.add(eventWindow);
+		eventApi.addCustomEvent(eventWindow, 'onBXMessageNotFound', function(message) {
+			onMessageNotFound(eventApi, message);
+		});
 	};
 
 	return CheckList;
@@ -347,21 +836,37 @@ BX.Tasks.CheckList = (function()
 
 BX.Tasks.CheckList.ClickEventHandler = (function()
 {
-	var ClickEventHandler = function()
+	var ClickEventHandler = function(options)
 	{
+		options = options || {};
+
 		this.pos = {x: 0, y: 0};
 		this.time = 0;
 		this.timeoutHandle = 0;
+		this.clearClickedTimeoutHandle = 0;
 		this.clicked = 0;
+		this.callback = null;
+		this.treeStructure = options.treeStructure || null;
+		this.ownerWindow = options.ownerWindow || window;
+		this.destroyed = false;
+		this.clearClickedHandler = this.clearClicked.bind(this);
 	};
 
 	ClickEventHandler.prototype.registerClickDoneCallback = function(callback)
 	{
-		this.callback = callback;
+		if (!this.destroyed)
+		{
+			this.callback = callback;
+		}
 	};
 
 	ClickEventHandler.prototype.handleMouseDown = function(e)
 	{
+		if (this.destroyed)
+		{
+			return;
+		}
+
 		if (this.timeoutHandle > 0)
 		{
 			this.clearTimeout();
@@ -373,6 +878,11 @@ BX.Tasks.CheckList.ClickEventHandler = (function()
 
 	ClickEventHandler.prototype.handleMouseUp = function(e)
 	{
+		if (this.destroyed)
+		{
+			return;
+		}
+
 		if (this.timeoutHandle > 0)
 		{
 			this.clearTimeout();
@@ -384,13 +894,16 @@ BX.Tasks.CheckList.ClickEventHandler = (function()
 
 			if (this.clicked < 2)
 			{
-				this.timeoutHandle = window.setTimeout(this.callback, 150);
-				setTimeout(this.clearClicked.bind(this), 200);
+				if (typeof this.callback === 'function')
+				{
+					this.timeoutHandle = this.ownerWindow.setTimeout(this.callback, 150);
+				}
+				this.scheduleClearClicked();
 			}
 			else
 			{
 				this.clearTimeout();
-				setTimeout(this.clearClicked.bind(this), 200);
+				this.scheduleClearClicked();
 			}
 		}
 
@@ -399,13 +912,56 @@ BX.Tasks.CheckList.ClickEventHandler = (function()
 
 	ClickEventHandler.prototype.clearTimeout = function()
 	{
-		window.clearTimeout(this.timeoutHandle);
+		if (this.ownerWindow)
+		{
+			this.ownerWindow.clearTimeout(this.timeoutHandle);
+		}
 		this.timeoutHandle = 0;
+	};
+
+	ClickEventHandler.prototype.scheduleClearClicked = function()
+	{
+		if (this.clearClickedTimeoutHandle > 0)
+		{
+			this.ownerWindow.clearTimeout(this.clearClickedTimeoutHandle);
+		}
+
+		this.clearClickedTimeoutHandle = this.ownerWindow.setTimeout(this.clearClickedHandler, 200);
 	};
 
 	ClickEventHandler.prototype.clearClicked = function()
 	{
 		this.clicked = 0;
+		this.clearClickedTimeoutHandle = 0;
+	};
+
+	ClickEventHandler.prototype.reset = function()
+	{
+		this.clearTimeout();
+		if (this.ownerWindow && this.clearClickedTimeoutHandle > 0)
+		{
+			this.ownerWindow.clearTimeout(this.clearClickedTimeoutHandle);
+		}
+
+		this.clearClickedTimeoutHandle = 0;
+		this.clicked = 0;
+		this.time = 0;
+		this.pos = {x: 0, y: 0};
+		this.callback = null;
+	};
+
+	ClickEventHandler.prototype.destroy = function()
+	{
+		if (this.destroyed)
+		{
+			return;
+		}
+
+		this.destroyed = true;
+		this.reset();
+		this.treeStructure = null;
+		this.ownerWindow = null;
+		this.clearClickedHandler = null;
 	};
 
 	return ClickEventHandler;
@@ -542,45 +1098,55 @@ BX.Tasks.CheckList.OptionManager = (function()
 
 BX.Tasks.CheckList.DragManager = (function()
 {
+	var getDragElement = function(node)
+	{
+		if (!node)
+		{
+			return null;
+		}
+
+		return node.nodeType === 1 ? node : node.parentElement;
+	};
+
 	var DragManager = function(options)
 	{
+		this.ownerDocument = options.ownerDocument || document;
+		this.ownerWindow = options.ownerWindow || this.ownerDocument.defaultView || window;
 		this.dragObject = {};
 		this.dropObject = {};
+		this.dragStarted = false;
+		this.dragHandlersBound = false;
+		this.destroyed = false;
 
-		this.itemDropPlace = BX.create('div', {
-			props: {
-				className: 'tasks-checklist-item tasks-checklist-item-drop-place droppable'
-			},
-			children: [
-				BX.create('div', {
-					props: {
-						className: 'tasks-checklist-item-inner'
-					}
-				})
-			]
-		});
-		this.checkListDropPlace = BX.create('div', {
-			props: {
-				className: 'tasks-checklist-wrapper-drop-place droppable'
-			}
-		});
+		this.itemDropPlace = this.ownerDocument.createElement('div');
+		this.itemDropPlace.className = 'tasks-checklist-item tasks-checklist-item-drop-place droppable';
+		var itemDropPlaceInner = this.ownerDocument.createElement('div');
+		itemDropPlaceInner.className = 'tasks-checklist-item-inner';
+		this.itemDropPlace.appendChild(itemDropPlaceInner);
+
+		this.checkListDropPlace = this.ownerDocument.createElement('div');
+		this.checkListDropPlace.className = 'tasks-checklist-wrapper-drop-place droppable';
 
 		this.canDrag = options.canDrag;
 		this.dndZone = options.dndZone;
 		this.treeStructure = options.treeStructure;
+		this.onMouseDownHandler = this.onMouseDown.bind(this);
+		this.onMouseMoveHandler = this.onMouseMove.bind(this);
+		this.onMouseUpHandler = this.onMouseUp.bind(this);
 
-		BX.bind(document, 'mousedown', this.onMouseDown.bind(this));
+		BX.bind(this.ownerDocument, 'mousedown', this.onMouseDownHandler);
 	};
 
 	DragManager.prototype.onMouseDown = function(e)
 	{
-		if (e.button !== 0 || !this.canDrag)
+		var target = getDragElement(e.target);
+		if (this.destroyed || e.button !== 0 || !this.canDrag || !target)
 		{
 			return;
 		}
 
-		var dragButton = e.target.closest('.tasks-checklist-item-dragndrop') || e.target.closest('.tasks-checklist-wrapper-dragndrop');
-		if (!dragButton)
+		var dragButton = target.closest('.tasks-checklist-item-dragndrop') || target.closest('.tasks-checklist-wrapper-dragndrop');
+		if (!dragButton || !this.dndZone.contains(dragButton))
 		{
 			return;
 		}
@@ -591,20 +1157,42 @@ BX.Tasks.CheckList.DragManager = (function()
 			return;
 		}
 
-		this.dragObject = {};
-		this.dropObject = {};
+		this.reset();
 
 		this.dragObject.node = dragObjectNode;
 
 		this.dragObject.downX = e.pageX;
 		this.dragObject.downY = e.pageY;
 
-		this.disableSelection(this.dndZone);
+		this.disableSelection();
 
-		BX.bind(document, 'mousemove', BX.proxy(this.onMouseMove, this));
-		BX.bind(document, 'mouseup', BX.proxy(this.onMouseUp, this));
+		this.bindDragHandlers();
 
 		return false;
+	};
+
+	DragManager.prototype.bindDragHandlers = function()
+	{
+		if (this.dragHandlersBound)
+		{
+			return;
+		}
+
+		this.dragHandlersBound = true;
+		BX.bind(this.ownerDocument, 'mousemove', this.onMouseMoveHandler);
+		BX.bind(this.ownerDocument, 'mouseup', this.onMouseUpHandler);
+	};
+
+	DragManager.prototype.unbindDragHandlers = function()
+	{
+		if (!this.dragHandlersBound || !this.ownerDocument)
+		{
+			return;
+		}
+
+		this.dragHandlersBound = false;
+		BX.unbind(this.ownerDocument, 'mousemove', this.onMouseMoveHandler);
+		BX.unbind(this.ownerDocument, 'mouseup', this.onMouseUpHandler);
 	};
 
 	DragManager.prototype.getNodeByDragButton = function(dragButton)
@@ -720,7 +1308,7 @@ BX.Tasks.CheckList.DragManager = (function()
 
 	DragManager.prototype.onMouseMove = function(e)
 	{
-		if (!this.dragObject.node)
+		if (this.destroyed || !this.dragObject.node)
 		{
 			return;
 		}
@@ -738,7 +1326,7 @@ BX.Tasks.CheckList.DragManager = (function()
 			this.dragObject.avatar = this.createAvatar();
 			if (!this.dragObject.avatar)
 			{
-				this.dragObject = {};
+				this.reset();
 				return;
 			}
 
@@ -800,7 +1388,9 @@ BX.Tasks.CheckList.DragManager = (function()
 
 			if (this.dragObject.node.getDescendantsCount() > 0)
 			{
-				BX.append(BX.create('div' , {props: {className: 'tasks-checklist-group-draggable'}}), avatar);
+				var groupMarker = this.ownerDocument.createElement('div');
+				groupMarker.className = 'tasks-checklist-group-draggable';
+				BX.append(groupMarker, avatar);
 			}
 		}
 		BX.removeClass(avatar.querySelector('.droppable'), 'droppable');
@@ -823,9 +1413,10 @@ BX.Tasks.CheckList.DragManager = (function()
 	DragManager.prototype.startDrag = function()
 	{
 		var avatar = this.dragObject.avatar;
+		this.dragStarted = true;
 		BX.hide(this.dragObject.node.getContainer());
 
-		BX.append(avatar, document.body);
+		BX.append(avatar, this.ownerDocument.body);
 
 		avatar.style.zIndex = 9999;
 		avatar.style.position = 'absolute';
@@ -844,17 +1435,22 @@ BX.Tasks.CheckList.DragManager = (function()
 
 	DragManager.prototype.onMouseUp = function(e)
 	{
-		if (this.dragObject.avatar)
+		if (this.destroyed)
 		{
-			this.finishDrag(e);
+			return;
 		}
 
-		this.dragObject = {};
-
-		this.enableSelection();
-
-		BX.unbind(document, 'mousemove', BX.proxy(this.onMouseMove, this));
-		BX.unbind(document, 'mouseup', BX.proxy(this.onMouseUp, this));
+		try
+		{
+			if (this.dragObject.avatar)
+			{
+				this.finishDrag(e);
+			}
+		}
+		finally
+		{
+			this.reset();
+		}
 	};
 
 	DragManager.prototype.finishDrag = function(e)
@@ -873,21 +1469,35 @@ BX.Tasks.CheckList.DragManager = (function()
 			this.endDrag();
 		}
 
-		if (this.dragObject.node.isCheckList())
+		this.restoreExpandedCheckLists();
+	};
+
+	DragManager.prototype.restoreExpandedCheckLists = function()
+	{
+		if (!this.dragStarted || !this.dragObject.node || !this.dragObject.node.isCheckList())
 		{
-			this.treeStructure.getDescendants().forEach(function(descendant) {
-				if (!descendant.fields.getIsCollapse())
-				{
-					descendant.toggleCollapse();
-				}
-			});
+			return;
 		}
+
+		this.treeStructure.getDescendants().forEach(function(descendant) {
+			if (!descendant.fields.getIsCollapse())
+			{
+				descendant.toggleCollapse();
+			}
+		});
+		this.dragStarted = false;
 	};
 
 	DragManager.prototype.cancelDrag = function()
 	{
-		this.dragObject.node.getContainer().style.display = '';
-		BX.remove(this.dragObject.avatar);
+		if (this.dragObject.node)
+		{
+			this.dragObject.node.getContainer().style.display = '';
+		}
+		if (this.dragObject.avatar)
+		{
+			BX.remove(this.dragObject.avatar);
+		}
 	};
 
 	DragManager.prototype.endDrag = function()
@@ -911,8 +1521,13 @@ BX.Tasks.CheckList.DragManager = (function()
 
 	DragManager.prototype.findDroppable = function(e)
 	{
+		if (!this.dragObject.avatar)
+		{
+			return null;
+		}
+
 		BX.hide(this.dragObject.avatar);
-		var deepestElement = document.elementFromPoint(e.clientX, e.clientY);
+		var deepestElement = this.ownerDocument.elementFromPoint(e.clientX, e.clientY);
 		BX.show(this.dragObject.avatar);
 
 		if (deepestElement == null)
@@ -920,7 +1535,9 @@ BX.Tasks.CheckList.DragManager = (function()
 			return null;
 		}
 
-		return deepestElement.closest('.droppable');
+		var droppable = deepestElement.closest('.droppable');
+
+		return droppable && this.dndZone.contains(droppable) ? droppable : null;
 	};
 
 	DragManager.prototype.getCoords = function(element)
@@ -928,8 +1545,8 @@ BX.Tasks.CheckList.DragManager = (function()
 		var box = element.getBoundingClientRect();
 
 		return {
-			top: box.top + pageYOffset,
-			left: box.left + pageXOffset,
+			top: box.top + this.ownerWindow.pageYOffset,
+			left: box.left + this.ownerWindow.pageXOffset,
 			width: box.width,
 			height: box.height
 		};
@@ -938,12 +1555,62 @@ BX.Tasks.CheckList.DragManager = (function()
 
 	DragManager.prototype.enableSelection = function()
 	{
-		BX.removeClass(document.body, 'tasks-checklist-zone-noselect');
+		if (this.ownerDocument && this.ownerDocument.body)
+		{
+			BX.removeClass(this.ownerDocument.body, 'tasks-checklist-zone-noselect');
+		}
 	};
 
 	DragManager.prototype.disableSelection = function()
 	{
-		BX.addClass(document.body, 'tasks-checklist-zone-noselect');
+		if (this.ownerDocument.body)
+		{
+			BX.addClass(this.ownerDocument.body, 'tasks-checklist-zone-noselect');
+		}
+	};
+
+	DragManager.prototype.reset = function()
+	{
+		BX.remove(this.itemDropPlace);
+		BX.remove(this.checkListDropPlace);
+
+		if (this.dragObject.node)
+		{
+			this.dragObject.node.getContainer().style.display = '';
+		}
+		if (this.dragObject.avatar)
+		{
+			BX.remove(this.dragObject.avatar);
+		}
+
+		this.restoreExpandedCheckLists();
+		this.dragObject = {};
+		this.dropObject = {};
+		this.dragStarted = false;
+		this.enableSelection();
+		this.unbindDragHandlers();
+	};
+
+	DragManager.prototype.destroy = function()
+	{
+		if (this.destroyed)
+		{
+			return;
+		}
+
+		this.destroyed = true;
+		BX.unbind(this.ownerDocument, 'mousedown', this.onMouseDownHandler);
+		this.reset();
+
+		this.treeStructure = null;
+		this.dndZone = null;
+		this.itemDropPlace = null;
+		this.checkListDropPlace = null;
+		this.onMouseDownHandler = null;
+		this.onMouseMoveHandler = null;
+		this.onMouseUpHandler = null;
+		this.ownerDocument = null;
+		this.ownerWindow = null;
 	};
 
 	return DragManager;

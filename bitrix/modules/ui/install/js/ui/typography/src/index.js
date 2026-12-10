@@ -1,5 +1,7 @@
 import './css/typography.css';
 import './css/paragraph.css';
+import './css/hr.css';
+import './css/heading.css';
 import './css/text.css';
 import './css/link.css';
 import './css/mention.css';
@@ -12,3 +14,4 @@ import './css/spoiler.css';
 import './css/list.css';
 import './css/hashtag.css';
 import './css/video.css';
+import './css/diagram.css';

@@ -20,3 +20,4 @@ $MESS['MENU_TOOLS_PANEL_TITLE'] = 'Инструменты';
 $MESS['MENU_SETTINGS_PANEL_TITLE'] = 'Настройки';
 
 $MESS['MENU_SEARCH_EMPTY_SEARCH_TEXT'] = 'Ничего не найдено';
+$MESS['MENU_SETTINGS_SECTION_SHOW_OTP_CODE'] = 'Код для входа';

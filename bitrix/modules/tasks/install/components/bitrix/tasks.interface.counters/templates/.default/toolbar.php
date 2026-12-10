@@ -62,8 +62,8 @@ if ($shouldShowClue)
 	BX.ready(function() {
 		if (shouldShowClue)
 		{
-			const commentsCounter = document.querySelector('.ui-counter.ui-counter-success');
-			if (BX.Type.isDomNode(commentsCounter))
+			const commentsCounter = counters.getItemById('new_comments')?.getCounterContainer();
+			if (BX.Type.isDomNode(commentsCounter) && commentsCounter.isConnected)
 			{
 				const clue = new BX.Tasks.Clue({
 					id: `tasks_comment_counter`,

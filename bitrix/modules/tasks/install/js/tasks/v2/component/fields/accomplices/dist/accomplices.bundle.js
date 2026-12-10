@@ -207,6 +207,15 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			this.syncAria();
 		},
 		methods: {
+			handleKeydown(event) {
+				if (event.key !== ' ') {
+					return;
+				}
+				event.preventDefault();
+				if (!event.repeat) {
+					this.handleClick();
+				}
+			},
 			handleClick() {
 				if (this.isSelected) {
 					this.highlightField();
@@ -268,6 +277,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			:data-task-chip-id="accomplicesMeta.id"
 			:data-task-chip-value="task.accomplicesIds.join(',')"
 			@click="handleClick"
+			@keydown="handleKeydown"
 		/>
 	`
 	};

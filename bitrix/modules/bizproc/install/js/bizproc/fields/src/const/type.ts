@@ -45,37 +45,17 @@ export type Property = {
  * `root` is what the core inserts into the field markup, `valueNode` is what it
  * reads the value from and writes it to, `namedNode` is what it names and focuses
  * (defaults to `valueNode`). `valueNode` is `root` or lives inside it; `namedNode`,
- * when declared, lives inside `root`. The shared insertion row of a multiple field is the
- * one place `valueNode` sits outside `root`: there it is only passed through, because such
- * a pair always takes the anchor branch.
+ * when declared, lives inside `root`.
  *
  * `expressionNode` is the input the expression companion of the field travels in, named
  * `{fieldName}_text` by the core. A type declares it when its own control cannot show an
  * expression (a switch, a list of options) and it renders a companion input beside it;
  * left out, the field carries no companion at all.
- *
- * `insertAnchor` is where value insertion attaches: the selection provider wraps that
- * node into its own markup - the `...` button included - and the wrapper takes its place.
- * A type declares it when the button belongs somewhere other than at the value node
- * (select points at the input of its insert row); left out, the value node is the anchor.
- * It lives inside `root` and must hold neither the value node nor the named node: the
- * wrapper takes the anchor's place, so anything inside the anchor leaves the document -
- * and the value node has to stay the live one, the named node to keep naming the field.
- * The expression node is the one exception: the anchor may be it or hold it, and the
- * decorator then hands its live copy back in `expressionNode`.
- *
- * Whichever node the type declared for the decoration - the companion the anchor carries, the
- * anchor itself, or the value node - is what reaches the provider as the node an inserted value
- * is written into (`SelectionContext.writeTarget`), so nothing has to look for it in the markup.
- * A type whose value node holds no text and which renders no companion beside it therefore has
- * nowhere for an inserted value to go, and refuses the decoration outright rather than being
- * handed a node it cannot be written into (`decoratesSelection()`, the way `bool` answers).
  */
 export type RenderedControl = {
 	root: HTMLElement,
 	valueNode: HTMLElement,
 	namedNode?: HTMLElement,
-	insertAnchor?: HTMLElement,
 	expressionNode?: HTMLElement,
 };
 

@@ -9,6 +9,7 @@ return [
 	'css' => './dist/backlinks.bundle.css',
 	'rel' => [
 		'main.core',
+		'note.client',
 		'note.ui.assets',
 		'note.ui.loader',
 		'note.ui.popover-position',

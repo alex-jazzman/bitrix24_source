@@ -2,7 +2,7 @@ import { sendData } from 'ui.analytics';
 
 import { Core } from 'im.v2.application.core';
 
-import { AnalyticsEvent, AnalyticsTool, MessagePinsTypes } from '../const';
+import { AnalyticsEvent, AnalyticsTool, MessagePinType, MessagePinsTypes, type MessagePinTypeItem } from '../const';
 import { getCategoryByChat } from '../helpers/get-category-by-chat-type';
 import { getChatType } from '../helpers/get-chat-type';
 
@@ -11,10 +11,15 @@ import type { JsonObject } from 'main.core';
 
 export class MessagePins
 {
-	onUnpin({ dialogId, eventParams = {} }: { dialogId: string, eventParams: JsonObject })
+	onUnpin({ dialogId, pinType = MessagePinType.common, eventParams = {} }: {
+		dialogId: string,
+		pinType?: MessagePinTypeItem,
+		eventParams: JsonObject
+	})
 	{
 		this.onSendData({
 			dialogId,
+			pinType,
 			eventParams: {
 				event: AnalyticsEvent.unpinMessage,
 				...eventParams,
@@ -22,7 +27,11 @@ export class MessagePins
 		});
 	}
 
-	onSendData({ dialogId, eventParams }: { dialogId: number, eventParams: JsonObject }): void
+	onSendData({ dialogId, pinType = MessagePinType.common, eventParams }: {
+		dialogId: number,
+		pinType?: MessagePinTypeItem,
+		eventParams: JsonObject
+	}): void
 	{
 		const chat: ImModelChat = Core.getStore().getters['chats/get'](dialogId, true);
 
@@ -30,16 +39,19 @@ export class MessagePins
 			tool: AnalyticsTool.im,
 			category: getCategoryByChat(chat),
 			p1: `chatType_${getChatType(chat)}`,
-			...this.#getEventSpecificParams(eventParams.event, chat.chatId),
+			p2: `pinType_${pinType}`,
+			...this.#getEventSpecificParams(eventParams.event, chat.chatId, pinType),
 			...eventParams,
 		};
 
 		sendData(params);
 	}
 
-	#getEventSpecificParams(event: string, chatId: number): Record<string, string>
+	#getEventSpecificParams(event: string, chatId: number, pinType: MessagePinTypeItem): Record<string, string>
 	{
-		const pinnedCount: number = Core.getStore().getters['messages/pin/getPinned'](chatId).length;
+		// The count belongs to the kind the event is about: a personal mark is counted against the
+		// personal collection, not the shared one.
+		const pinnedCount: number = this.#getPinnedCount(chatId, pinType);
 
 		if (event === AnalyticsEvent.pinMessage)
 		{
@@ -57,5 +69,15 @@ export class MessagePins
 		}
 
 		return {};
+	}
+
+	#getPinnedCount(chatId: number, pinType: MessagePinTypeItem): number
+	{
+		const getterName = pinType === MessagePinType.personal
+			? 'messages/pin/getPersonalPinnedCount'
+			: 'messages/pin/getPinnedCount'
+		;
+
+		return Core.getStore().getters[getterName](chatId);
 	}
 }

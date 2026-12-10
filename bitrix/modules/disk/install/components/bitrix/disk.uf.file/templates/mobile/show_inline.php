@@ -13,6 +13,25 @@
 /** @var string $templateFolder */
 /** @var string $componentPath */
 /** @var CBitrixComponent $component */
+
+use Bitrix\Main\Localization\Loc;
+
+$this->addExternalCss(
+	'/bitrix/js/disk/css/legacy_uf_common.css'
+);
+
+
+if (($arParams['IS_FILE_UNAVAILABLE'] ?? 'N') === 'Y')
+{
+	?><span class="post-item-inline-attached-file post-item-attached-file-deleted-name"><?php
+		?><span class="feed-com-file-icon"></span><?php
+		?><span class="feed-com-file-name"><?php
+		?><?= Loc::getMessage('DISK_UF_FILE_IS_UNAVAILABLE')?></span><?php
+	?></span><?php
+
+	return;
+}
+
 if (
 	sizeof($arResult['FILES']) <= 0
 )

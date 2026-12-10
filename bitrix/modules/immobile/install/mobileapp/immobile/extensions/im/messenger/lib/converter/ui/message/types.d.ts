@@ -18,6 +18,16 @@ type CreateMessageOptions = {
 	initialPostMessageId?: string,
 	dialogId?: DialogId,
 	dialogCode?: string,
+	isRegenerateAvailable?: (messageId: number | string) => boolean,
+	threadFlagsByChatId?: Map<number, ThreadFlags>,
+};
+
+/**
+ * Thread signs of a chat, read once per pass of the converter.
+ */
+type ThreadFlags = {
+	hostsThreads: boolean,
+	isThreadEntryAllowed: boolean,
 };
 
 /**

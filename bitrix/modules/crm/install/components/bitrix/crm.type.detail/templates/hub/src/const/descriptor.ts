@@ -2,7 +2,7 @@ import { type HubSectionDescriptor, type SettingsRecord } from 'crm.settings-hub
 
 import { PERMISSIONS_ACTION } from './action-keys';
 
-// Form-specific control types. The kit renders scalar/navigation controls itself; these three are
+// Form-specific control types. The kit renders scalar/navigation controls itself; these controls are
 // supplied by the SP form through the ControlRenderer `controls` map. Kept as plain string
 // literals so this module carries no runtime dependency on the kit and stays importable in the bare
 // unit harness (only the types above are imported, and type imports are erased at build).
@@ -10,9 +10,11 @@ export const SpControlType = Object.freeze({
 	Relation: 'relation',
 	CustomSection: 'custom-section',
 	LinkedUserFields: 'linked-user-fields',
+	StartCatalog: 'start-catalog',
+	Checkbox: 'checkbox',
 });
 
-// Live boolean field names (16): the single source of truth shared by the store, the descriptor
+// Live boolean field names (18): the single source of truth shared by the store, the descriptor
 // and the save payload. The dead field isCrmTrackingEnabled is intentionally absent:
 // prod keeps it in getBooleanFieldNames() but skips it via if(fieldNode); the hub never seeds it.
 export const LIVE_BOOLEAN_FIELD_NAMES: string[] = [
@@ -30,6 +32,8 @@ export const LIVE_BOOLEAN_FIELD_NAMES: string[] = [
 	'isRecyclebinEnabled',
 	'isAutomationEnabled',
 	'isBizProcEnabled',
+	'isStartCatalogEnabled',
+	'isCreateByFormEnabled',
 	'isSetOpenPermissions',
 	'isCountersEnabled',
 ];
@@ -207,6 +211,39 @@ export const SP_HUB_RECORDS: SettingsRecord[] = [
 		valueKey: 'isBizProcEnabled',
 		legacyBinding: { name: 'isBizProcEnabled', dataName: 'isBizProcEnabled' },
 		description: 'CRM_TYPE_DETAIL_BIZ_PROC_CARD_DESCRIPTION',
+	},
+	// The form and action are available independently of both settings below.
+	{
+		id: 'sp-start-catalog-form',
+		sectionId: SpSectionId.Features,
+		kind: 'scalar',
+		controlType: SpControlType.StartCatalog,
+		title: 'CRM_TYPE_START_CATALOG_FORM_ID_TITLE',
+		availableFromStep: 1,
+		valueKey: 'startCatalogFormId',
+	},
+	{
+		id: 'sp-start-catalog',
+		sectionId: SpSectionId.Features,
+		kind: 'scalar',
+		controlType: SpControlType.Checkbox,
+		title: 'CRM_TYPE_TYPE_IS_START_CATALOG_ENABLED_TITLE',
+		availableFromStep: 1,
+		valueKey: 'isStartCatalogEnabled',
+		legacyBinding: { name: 'isStartCatalogEnabled', dataName: 'isStartCatalogEnabled' },
+		description: 'CRM_TYPE_DETAIL_HUB_FEATURE_START_CATALOG_DESCRIPTION',
+	},
+	// Items of this smart process can also be created from its bound form.
+	{
+		id: 'sp-create-by-form',
+		sectionId: SpSectionId.Features,
+		kind: 'scalar',
+		controlType: SpControlType.Checkbox,
+		title: 'CRM_TYPE_TYPE_IS_CREATE_BY_FORM_ENABLED_TITLE',
+		availableFromStep: 1,
+		valueKey: 'isCreateByFormEnabled',
+		legacyBinding: { name: 'isCreateByFormEnabled', dataName: 'isCreateByFormEnabled' },
+		description: 'CRM_TYPE_DETAIL_HUB_FEATURE_CREATE_BY_FORM_DESCRIPTION',
 	},
 	{
 		id: 'sp-counters',

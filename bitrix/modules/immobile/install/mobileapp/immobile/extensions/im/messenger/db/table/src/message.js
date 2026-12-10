@@ -16,6 +16,10 @@ jn.define('im/messenger/db/table/message', (require, exports, module) => {
 	const { getLogger } = require('im/messenger/lib/logger');
 	const logger = getLogger('database-table--message');
 
+	// every candidate takes a bound value of its own, and sqlite caps how many a statement takes: above
+	// this many the reference check reads the attachments instead of asking about each candidate
+	const REFERENCE_CANDIDATE_BATCH_SIZE = 200;
+
 	const MessageTableGetLinkedListDirection = Object.freeze({
 		top: 'top',
 		bottom: 'bottom',
@@ -312,6 +316,200 @@ jn.define('im/messenger/db/table/message', (require, exports, module) => {
 			logger.log(`MessageTable.deleteByIdList complete: ${this.getName()}`, idList);
 
 			return Promise.resolve({});
+		}
+
+		/**
+		 * Clears the history of a chat by a border instead of walking the linked list message by
+		 * message: ids grow monotonically, so everything up to the border goes in one delete, and the
+		 * only broken link left is the previousId of the first message that survives. The nextId of a
+		 * survivor is greater than its own id, so it never points below the border.
+		 *
+		 * Only the files of the range come back: no caller needs the ids of the deleted messages any
+		 * more, and a cleared history would materialize an object and a couple of arrays of every one
+		 * of them for nothing.
+		 *
+		 * @param {number} chatId
+		 * @param {?number} [lastId] the last message to delete; without it the whole chat goes
+		 * @return {Promise<Array<number>>} the files the deleted messages held
+		 */
+		async deleteByChatIdUpTo(chatId, lastId = null)
+		{
+			if (
+				!this.isSupported
+				|| this.readOnly
+				|| !Feature.isLocalStorageEnabled
+				|| !Type.isNumber(chatId)
+			)
+			{
+				return [];
+			}
+
+			const border = Type.isNumber(lastId) ? lastId : null;
+			const rangeCondition = border === null ? 'chatId = ?' : 'chatId = ? AND id <= ?';
+			const rangeValues = border === null ? [chatId] : [chatId, border];
+
+			// only the rows that carry an attachment: the rest of the range holds nothing the caller
+			// cleans up by, and reading it back costs the whole cleared history
+			const selectResult = await this.executeSql({
+				query: `
+					SELECT files
+					FROM ${this.getName()}
+					WHERE ${rangeCondition} AND files IS NOT NULL AND files NOT IN ('', 'null', '[]')
+				`,
+				values: rangeValues,
+			});
+
+			const fileIdList = this.#collectFileIdListFromRows(selectResult?.rows);
+
+			await this.executeSql({
+				query: `
+					DELETE
+					FROM ${this.getName()}
+					WHERE ${rangeCondition}
+				`,
+				values: rangeValues,
+			});
+
+			if (border !== null)
+			{
+				await this.executeSql({
+					query: `
+						UPDATE ${this.getName()}
+						SET previousId = 0
+						WHERE chatId = ? AND previousId != 0 AND previousId <= ?
+					`,
+					values: [chatId, border],
+				});
+			}
+
+			logger.log(`MessageTable.deleteByChatIdUpTo complete: ${this.getName()}`, chatId, border);
+
+			return fileIdList;
+		}
+
+		/**
+		 * @param {?Array<Array<*>>} rows raw rows of a single files column
+		 * @return {Array<number>}
+		 */
+		#collectFileIdListFromRows(rows)
+		{
+			const fileIdList = [];
+			if (!Type.isArrayFilled(rows))
+			{
+				return fileIdList;
+			}
+
+			for (const [rawFiles] of rows)
+			{
+				fileIdList.push(...this.#readFileIdList(rawFiles));
+			}
+
+			return fileIdList;
+		}
+
+		/**
+		 * Which of the given files a stored message still points at. b_im_file and b_im_transcript keep
+		 * a single global row per file id, while the same file can hang on several messages of several
+		 * chats, so a row of a file a message still keeps must outlive that message being deleted.
+		 *
+		 * The column is a JSON array with no index of its own, so the candidates narrow the query
+		 * instead of the whole table being read: only the rows that carry one of them travel over the
+		 * bridge, and the exact ids are matched here on the raw column.
+		 *
+		 * A list that does not fit one statement would cost a scan of the messages per batch, and every
+		 * batch matches the same rows over again. Above that the attachments are read once and matched
+		 * here, so the read stays a single query whatever the number of candidates.
+		 *
+		 * @param {Array<number>} fileIdList
+		 * @return {Promise<Set<number>>} the ids that are still referenced
+		 */
+		async getReferencedFileIdSet(fileIdList)
+		{
+			const referencedFileIdSet = new Set();
+			if (!this.isSupported || !Feature.isLocalStorageEnabled || !Type.isArrayFilled(fileIdList))
+			{
+				return referencedFileIdSet;
+			}
+
+			const wantedFileIdSet = new Set(fileIdList.map(Number));
+			const candidateList = [...wantedFileIdSet];
+
+			const rows = candidateList.length > REFERENCE_CANDIDATE_BATCH_SIZE
+				? await this.#selectFileRows()
+				: await this.#selectFileRowsByCandidates(candidateList);
+
+			for (const [rawFiles] of rows)
+			{
+				for (const referencedFileId of this.#readFileIdList(rawFiles))
+				{
+					if (wantedFileIdSet.has(referencedFileId))
+					{
+						referencedFileIdSet.add(referencedFileId);
+					}
+				}
+			}
+
+			return referencedFileIdSet;
+		}
+
+		/**
+		 * Every attachment the database holds, the caller matching the ids it wants against them.
+		 *
+		 * @return {Promise<Array<Array<*>>>} the raw rows, one value each
+		 */
+		async #selectFileRows()
+		{
+			const selectResult = await this.executeSql({
+				query: `
+					SELECT files
+					FROM ${this.getName()}
+					WHERE files IS NOT NULL AND files NOT IN ('', 'null', '[]')
+				`,
+			});
+
+			return Type.isArrayFilled(selectResult?.rows) ? selectResult.rows : [];
+		}
+
+		/**
+		 * The pattern is deliberately loose: it matches 123 inside 1234 as well, and the caller confirms
+		 * the ids of every row it brings. A stricter pattern would have to know how the column was
+		 * serialized, and a candidate it failed to match would take down a file a message still shows.
+		 *
+		 * @param {Array<number>} fileIdBatch
+		 * @return {Promise<Array<Array<*>>>} the raw rows, one value each
+		 */
+		async #selectFileRowsByCandidates(fileIdBatch)
+		{
+			const candidateCondition = fileIdBatch.map(() => 'files LIKE ?').join(' OR ');
+
+			const selectResult = await this.executeSql({
+				query: `
+					SELECT files
+					FROM ${this.getName()}
+					WHERE files IS NOT NULL AND files NOT IN ('', 'null', '[]')
+						AND (${candidateCondition})
+				`,
+				values: fileIdBatch.map((fileId) => `%${fileId}%`),
+			});
+
+			return Type.isArrayFilled(selectResult?.rows) ? selectResult.rows : [];
+		}
+
+		/**
+		 * The raw column instead of a restored row: the ids inside it are all that is read, and building
+		 * an object and parsing its JSON for that costs the whole cleared history.
+		 *
+		 * @param {*} rawFiles the column as it is stored, a JSON array of ids
+		 * @return {Array<number>}
+		 */
+		#readFileIdList(rawFiles)
+		{
+			if (!Type.isStringFilled(rawFiles))
+			{
+				return [];
+			}
+
+			return [...rawFiles.matchAll(/\d+/g)].map(([rawFileId]) => Number(rawFileId));
 		}
 
 		async #upsertChatMessages(items, chatId)

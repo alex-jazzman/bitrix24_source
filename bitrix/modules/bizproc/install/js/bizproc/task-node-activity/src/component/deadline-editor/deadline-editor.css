@@ -1,0 +1,70 @@
+.bizproc-task-node-deadline {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.bizproc-task-node-deadline__field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.bizproc-task-node-deadline__row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.bizproc-task-node-deadline__label {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-deadline__hint {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-deadline__hint.--required {
+	color: var(--ui-color-accent-main-alert);
+}
+
+/* Either an interval or a moment: the two ways of setting a deadline exclude each other. */
+.bizproc-task-node-deadline__modes {
+	display: flex;
+	align-self: flex-start;
+	padding: var(--ui-space-inset-3xs);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.bizproc-task-node-deadline__mode {
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	font: inherit;
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-task-node-deadline__mode:hover {
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-task-node-deadline__mode.--selected {
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-task-node-deadline__checkbox {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	color: var(--ui-color-base-2);
+}
+
+/* The caption switches the box it names, so it answers the pointer the same way. */
+.bizproc-task-node-deadline__checkbox-label {
+	cursor: pointer;
+}

@@ -28,6 +28,16 @@ export class TypeStorage
 		return this.types.get(typeId);
 	}
 
+	getTypeIndex(type: ItemType): number
+	{
+		return [...this.types.keys()].indexOf(type.getId());
+	}
+
+	getTypeByIndex(index: number): ?ItemType
+	{
+		return [...this.types.values()][index] || null;
+	}
+
 	removeType(type: ItemType)
 	{
 		this.types.delete(type.getId());

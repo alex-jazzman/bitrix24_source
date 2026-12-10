@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Call = this.BX.Call || {};
-(function (exports, main_core) {
+(function (exports, main_core, call_lib_mediaLog) {
 	'use strict';
 
 	const SPACE_CODE = 'Space';
@@ -466,6 +466,7 @@ this.BX.Call = this.BX.Call || {};
 		#rearm = false;
 		#armedOnActivatable = false;
 		#firedInCycle = false;
+		#grabbedAt = null;
 		constructor(config) {
 			this.#isAvailable = config.isAvailable;
 			this.#isMicrophoneMuted = config.isMicrophoneMuted;
@@ -479,7 +480,7 @@ this.BX.Call = this.BX.Call || {};
 		stop() {
 			this.#cancelPending();
 			if (this.#owner === Owner.ptt) {
-				this.#release();
+				this.#release(call_lib_mediaLog.MediaReason.Hangup);
 			}
 		}
 		onKeyDown(repeat, targetActivatesOnSpace) {
@@ -512,7 +513,7 @@ this.BX.Call = this.BX.Call || {};
 			this.#firedInCycle = false;
 			this.#cancelPending();
 			if (this.#owner === Owner.ptt) {
-				this.#release();
+				this.#release(call_lib_mediaLog.MediaReason.KeyUp);
 				return true;
 			}
 			if (fired) {
@@ -536,7 +537,7 @@ this.BX.Call = this.BX.Call || {};
 			this.#keyDown = false;
 			this.#cancelPending();
 			if (this.#owner === Owner.ptt) {
-				this.#release();
+				this.#release(call_lib_mediaLog.MediaReason.KeyLost);
 			}
 		}
 		onZoneFocusChanged(focused) {
@@ -546,16 +547,16 @@ this.BX.Call = this.BX.Call || {};
 			}
 		}
 		onZoneLeft() {
-			this.#abortHold();
+			this.#abortHold(call_lib_mediaLog.MediaReason.FocusLost);
 		}
 		onSilenceLimit() {
-			this.#abortHold();
+			this.#abortHold(call_lib_mediaLog.MediaReason.Silence60s);
 		}
 		onConnectionLost() {
-			this.#abortHold();
+			this.#abortHold(call_lib_mediaLog.MediaReason.ConnectionLost);
 		}
 		onBroadcastRightLost() {
-			this.#abortHold();
+			this.#abortHold(call_lib_mediaLog.MediaReason.RightLost);
 		}
 		#canOperate() {
 			if (this.#owner === Owner.ptt) {
@@ -563,13 +564,13 @@ this.BX.Call = this.BX.Call || {};
 			}
 			return this.#owner === Owner.none && this.#isMicrophoneMuted() && this.#isMicrophoneActionable();
 		}
-		#abortHold() {
+		#abortHold(reason) {
 			this.#cancelPending();
 			if (this.#keyDown) {
 				this.#rearm = true;
 			}
 			if (this.#owner === Owner.ptt) {
-				this.#release();
+				this.#release(reason);
 			}
 		}
 		#grab() {
@@ -580,11 +581,24 @@ this.BX.Call = this.BX.Call || {};
 			}
 			this.#setOwner(Owner.ptt);
 			this.#firedInCycle = true;
+			this.#grabbedAt = this.#clock.now();
 			this.#setMicrophone(false, 'push_to_talk');
 		}
-		#release() {
+		#release(reason) {
+			this.#logRelease(reason);
 			this.#setOwner(Owner.none);
 			this.#setMicrophone(true, 'push_to_talk');
+		}
+		#logRelease(reason) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicPttRelease,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.PushToTalk,
+				reason,
+				holdMs: this.#grabbedAt === null ? null : this.#clock.now() - this.#grabbedAt
+			});
+			this.#grabbedAt = null;
 		}
 		#setOwner(next) {
 			const wasHolding = this.#owner === Owner.ptt;
@@ -712,5 +726,5 @@ this.BX.Call = this.BX.Call || {};
 	exports.HOLD_INDICATION_ATTRIBUTE = HOLD_INDICATION_ATTRIBUTE;
 	exports.PushToTalkCoordinator = PushToTalkCoordinator;
 
-})(this.BX.Call.Lib = this.BX.Call.Lib || {}, BX);
+})(this.BX.Call.Lib = this.BX.Call.Lib || {}, BX, BX.Call.Lib);
 //# sourceMappingURL=push-to-talk.bundle.js.map

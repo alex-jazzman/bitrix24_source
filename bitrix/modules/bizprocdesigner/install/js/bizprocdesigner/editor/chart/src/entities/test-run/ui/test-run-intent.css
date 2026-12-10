@@ -1,0 +1,59 @@
+.bizprocdesigner-test-run-intent
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	min-width: 0;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-sm);
+	overflow-wrap: anywhere;
+}
+
+.bizprocdesigner-test-run-intent__decision,
+.bizprocdesigner-test-run-intent__title,
+.bizprocdesigner-test-run-intent__label
+{
+	font-weight: var(--ui-font-weight-semi-bold);
+}
+
+.bizprocdesigner-test-run-intent__caption
+{
+	color: var(--ui-color-base-2);
+}
+
+.bizprocdesigner-test-run-intent__section
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.bizprocdesigner-test-run-intent__list,
+.bizprocdesigner-test-run-intent__value
+{
+	margin: 0;
+}
+
+.bizprocdesigner-test-run-intent__row
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	padding-block: var(--ui-space-stack-3xs);
+}
+
+.bizprocdesigner-test-run-intent__value
+{
+	display: flex;
+	flex-direction: column;
+}
+
+.bizprocdesigner-test-run-intent__text
+{
+	white-space: pre-wrap;
+}
+
+.bizprocdesigner-test-run-intent__text.--json
+{
+	font-family: var(--ui-font-family-system-mono);
+}

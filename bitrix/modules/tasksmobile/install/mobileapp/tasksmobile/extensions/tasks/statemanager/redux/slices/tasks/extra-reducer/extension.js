@@ -347,6 +347,11 @@ jn.define('tasks/statemanager/redux/slices/tasks/extra-reducer', (require, expor
 		const { taskId } = action.meta.arg;
 
 		const oldTaskState = state.entities[taskId];
+		if (!oldTaskState)
+		{
+			return;
+		}
+
 		const newTaskState = prepareCompleteNewState(oldTaskState);
 
 		if (
@@ -884,7 +889,34 @@ jn.define('tasks/statemanager/redux/slices/tasks/extra-reducer', (require, expor
 
 	const pauseFulfilled = onCommonActionFulfilled;
 
-	const completeFulfilled = onCommonActionFulfilled;
+	const completeFulfilled = (state, action) => {
+		const { requestId, arg } = action.meta;
+		if (!state.entities[arg.taskId])
+		{
+			unregisterRegistryChanges(requestId);
+
+			return;
+		}
+
+		onCommonActionFulfilled(state, action);
+	};
+
+	const completeRejected = (state, action) => {
+		const { requestId, arg } = action.meta;
+		const existingTask = state.entities[arg.taskId];
+		if (!existingTask)
+		{
+			unregisterRegistryChanges(requestId);
+
+			return;
+		}
+
+		const preparedTask = onCommonActionError(requestId, existingTask);
+		if (!isEqual(existingTask, preparedTask))
+		{
+			tasksAdapter.updateOne(state, { id: arg.taskId, changes: preparedTask });
+		}
+	};
 
 	const renewFulfilled = onCommonActionFulfilled;
 
@@ -935,17 +967,6 @@ jn.define('tasks/statemanager/redux/slices/tasks/extra-reducer', (require, expor
 	const taskResultTailFulfilled = (state, action) => updateResultsCount(state, action);
 
 	const taskResultGetAllFulfilled = (state, action) => updateResultsCount(state, action);
-
-	const taskResultFetchedFulfilled = (state, action) => {
-		const { taskId } = action.meta.arg;
-		const { results } = action.payload.data;
-		const task = state.entities[taskId];
-
-		tasksAdapter.upsertOne(state, {
-			...task,
-			resultsCount: results.length,
-		});
-	};
 
 	const taskResultCreatedFulfilled = (state, action) => {
 		const { taskId } = action.meta.arg;
@@ -1069,6 +1090,7 @@ jn.define('tasks/statemanager/redux/slices/tasks/extra-reducer', (require, expor
 		pauseFulfilled,
 		completePending,
 		completeFulfilled,
+		completeRejected,
 		renewPending,
 		renewFulfilled,
 		deferPending,
@@ -1098,7 +1120,6 @@ jn.define('tasks/statemanager/redux/slices/tasks/extra-reducer', (require, expor
 		readAllForProjectFulfilled,
 		taskResultTailFulfilled,
 		taskResultGetAllFulfilled,
-		taskResultFetchedFulfilled,
 		taskResultCreatedFulfilled,
 		taskResultRemovedFulfilled,
 		updateSubTasksPending,

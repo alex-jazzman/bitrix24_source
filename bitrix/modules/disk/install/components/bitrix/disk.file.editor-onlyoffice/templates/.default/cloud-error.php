@@ -56,6 +56,8 @@ if ($isDemoEnd)
 	$errorTitle = Loc::getMessage('DISK_FILE_EDITOR_ONLYOFFICE_CLOUD_ERROR_DEMO_RESTRICTION_TITLE');
 	$errorDescription = Loc::getMessage('DISK_FILE_EDITOR_ONLYOFFICE_CLOUD_ERROR_DEMO_RESTRICTION_DESCR');
 }
+
+$APPLICATION->SetTitle($errorTitle);
 ?>
 
 <?php include __DIR__ . '/base-info-skeleton.php' ?>

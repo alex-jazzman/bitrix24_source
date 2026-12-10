@@ -41,11 +41,13 @@ jn.define('im/messenger/controller/recent/service/vuex/chat', (require, exports,
 
 		subscribeEvents()
 		{
+			super.subscribeEvents();
 			this.#subscribeStoreMutation();
 		}
 
 		unsubscribeEvents()
 		{
+			super.unsubscribeEvents();
 			this.#unsubscribeStoreMutation();
 		}
 
@@ -207,7 +209,6 @@ jn.define('im/messenger/controller/recent/service/vuex/chat', (require, exports,
 				return;
 			}
 
-			const callList = this.recentLocator.get('external').getCallList();
 			const firstPageItems = this.storeManager.store.getters['recentModel/getChatFirstPage']();
 
 			if (firstPageItems.length === 0)
@@ -215,7 +216,7 @@ jn.define('im/messenger/controller/recent/service/vuex/chat', (require, exports,
 				this.logger.log('recentFirstPageHandler: firstPageItems is empty');
 			}
 
-			this.recentLocator.get('render').setItems([...callList, ...firstPageItems]);
+			this.recentLocator.get('render').setItems(firstPageItems);
 			void this.recentLocator.get('render').renderInstant();
 		};
 
@@ -243,10 +244,9 @@ jn.define('im/messenger/controller/recent/service/vuex/chat', (require, exports,
 		 */
 		#setFirstPageToRender()
 		{
-			const callList = this.recentLocator.get('external').getCallList();
 			const firstPageItems = this.storeManager.store.getters['recentModel/getChatFirstPage']();
 
-			this.recentLocator.get('render').setItems([...callList, ...firstPageItems]);
+			this.recentLocator.get('render').setItems(firstPageItems);
 		}
 
 		/**

@@ -21,6 +21,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 use Bitrix\Crm;
 use Bitrix\Crm\Integration\AI\AIManager;
+use Bitrix\Crm\Integration\AI\CopilotFeatureCode;
 use Bitrix\Crm\Integration\AI\EventHandler;
 use Bitrix\Main;
 use Bitrix\Main\Web\Json;
@@ -230,6 +231,11 @@ if (!empty($htmlEditorConfigs))
 				$editorControls = $editorControlsMap;
 			}
 
+			$copilotFeatureCode = CopilotFeatureCode::buildDetailsCommentEditorCode(
+				(int)$arResult['ENTITY_TYPE_ID'],
+				(string)$fieldName
+			);
+
 			$chtmlEditorParams = [
 				'name' => $htmlEditorConfig['id'],
 				'id' => $htmlEditorConfig['id'],
@@ -257,6 +263,7 @@ if (!empty($htmlEditorConfigs))
 				'copilotParams' => [
 					'moduleId' => 'crm',
 					'contextId' => 'crm_details_comment_editor_' . $htmlEditorConfig['id'],
+					...($copilotFeatureCode === null ? [] : ['feature' => $copilotFeatureCode]),
 					'category' => 'crm_comment_field',
 					'autoHide' => true,
 				],
@@ -304,13 +311,6 @@ if (!empty($htmlEditorConfigs))
 	}
 	?></div>
 <?php endif ?>
-<?php
-$isRichTextUserFieldAvailable =
-	class_exists(\Bitrix\Main\Config\Feature::class)
-	&& class_exists(\Bitrix\UI\Config\Feature\RichTextUserFieldFlag::class)
-	&& \Bitrix\Main\Config\Feature::isEnabled(\Bitrix\UI\Config\Feature\RichTextUserFieldFlag::class)
-;
-?>
 <script>
 	BX.ready(
 		function()
@@ -319,11 +319,6 @@ $isRichTextUserFieldAvailable =
 
 			BX.CrmEntityType.setCaptions(<?=CUtil::PhpToJSObject(CCrmOwnerType::GetJavascriptDescriptions())?>);
 			BX.CrmEntityType.setNotFoundMessages(<?=CUtil::PhpToJSObject(CCrmOwnerType::GetNotFoundMessages())?>);
-			<?php if (
-				!empty($arResult['USERFIELD_TYPE_REST_CREATE_URL'])
-				|| \Bitrix\Crm\Integration\Calendar::isResourceBookingAvailableForEntity($arResult['USER_FIELD_ENTITY_ID'])
-				|| $isRichTextUserFieldAvailable
-			):?>
 			BX.Event.EventEmitter.subscribe(
 				'BX.UI.EntityUserFieldManager:getTypes',
 				function(event)
@@ -354,13 +349,11 @@ $isRichTextUserFieldAvailable =
 							legend: "<?=GetMessageJS('CRM_ENTITY_ED_UF_RESOURCEBOOKING_LEGEND')?>"
 						});
 					<?php endif;?>
-					<?php if ($isRichTextUserFieldAvailable):?>
-						insertTypeBeforeAddress(types, {
-							name: "rich_text",
-							title: "<?=GetMessageJS('CRM_ENTITY_ED_UF_RICH_TEXT_TITLE')?>",
-							legend: "<?=GetMessageJS('CRM_ENTITY_ED_UF_RICH_TEXT_LEGEND')?>"
-						});
-					<?php endif;?>
+					insertTypeBeforeAddress(types, {
+						name: "rich_text",
+						title: "<?=GetMessageJS('CRM_ENTITY_ED_UF_RICH_TEXT_TITLE')?>",
+						legend: "<?=GetMessageJS('CRM_ENTITY_ED_UF_RICH_TEXT_LEGEND')?>"
+					});
 					<?php if (!empty($arResult['USERFIELD_TYPE_REST_CREATE_URL'])):?>
 						types.push({
 							name: "rest_field_type",
@@ -383,7 +376,6 @@ $isRichTextUserFieldAvailable =
 					});
 				}
 			);
-			<?php endif;?>
 
 			var contextParams = {
 				CATEGORY_ID: <?=$arParams['EXTRAS']['CATEGORY_ID'] ?? 0?>

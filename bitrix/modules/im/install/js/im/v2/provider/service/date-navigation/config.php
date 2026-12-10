@@ -10,7 +10,6 @@ return [
 		'im.v2.const',
 		'im.v2.lib.rest',
 		'main.core',
-		'main.date',
 	],
 	'skip_core' => false,
 ];

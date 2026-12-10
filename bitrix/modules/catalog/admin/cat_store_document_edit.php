@@ -15,6 +15,7 @@ use Bitrix\Main\Web\Json;
 use Bitrix\Catalog;
 use Bitrix\Catalog\Access\AccessController;
 use Bitrix\Catalog\Access\ActionDictionary;
+use Bitrix\Catalog\Internal\Access\StoreDocumentAdminAccess;
 use Bitrix\Currency;
 use Bitrix\Catalog\v2\Contractor\Provider\Manager;
 use Bitrix\Main\Web\Uri;
@@ -146,6 +147,8 @@ if (!$accessController->check(ActionDictionary::ACTION_STORE_VIEW))
 {
 	$APPLICATION->AuthForm(Loc::getMessage('ACCESS_DENIED'));
 }
+
+$storeDocumentAccess = StoreDocumentAdminAccess::createForCurrentUser();
 
 if (Manager::isActiveProviderExists())
 {
@@ -292,6 +295,19 @@ if (!isset($listDocType[$docType]))
 	LocalRedirect($listUrl);
 }
 
+if ($ID > 0 && !$storeDocumentAccess->isDocumentVisible($ID))
+{
+	$APPLICATION->AuthForm(Loc::getMessage('ACCESS_DENIED'));
+}
+if (
+	$ID === 0
+	&& !$isAjaxDocumentRequest
+	&& !$storeDocumentAccess->canDoByType(ActionDictionary::ACTION_STORE_DOCUMENT_MODIFY, $docType)
+)
+{
+	$APPLICATION->AuthForm(Loc::getMessage('ACCESS_DENIED'));
+}
+
 /** @var array $typeFieldList */
 $typeFieldList = CCatalogStoreControlUtil::getTypeFields($docType);
 if (empty($typeFieldList))
@@ -390,6 +406,12 @@ while ($row = $iterator->fetch())
 }
 unset($row, $iterator);
 
+if ($storeDocumentAccess->isStoreFilterRestricting())
+{
+	$allStores = $storeDocumentAccess->filterAccessibleStores($allStores);
+	$activeStores = $storeDocumentAccess->filterAccessibleStores($activeStores);
+}
+
 $entityId = '';
 $tableClass = Catalog\Document\StoreDocumentTableManager::getTableClassByType($docType);
 if ($tableClass)
@@ -408,29 +430,53 @@ if (
 )
 {
 	$currentAction = '';
-	if ($isDocumentConduct)
+	if ($isDocumentConduct && $request->getPost('cancellation') !== null)
 	{
-		if ($request->getPost('cancellation') !== null)
-		{
-			$currentAction = 'cancellation';
-		}
+		$currentAction = 'cancellation';
 	}
-	else
+	elseif ($request->getPost('save_document') !== null)
 	{
-		if ($request->getPost('save_document') !== null)
-		{
-			$currentAction = 'save';
-		}
-		elseif ($request->getPost('save_and_conduct') !== null)
-		{
-			$currentAction = 'conduct';
-		}
+		$currentAction = 'save';
+	}
+	elseif ($request->getPost('save_and_conduct') !== null)
+	{
+		$currentAction = 'conduct';
 	}
 	$saveAction = $currentAction === 'save';
 	$conductAction = $currentAction === 'conduct';
 	$cancelAction = $currentAction === 'cancellation';
 
-	if ($saveAction || $conductAction)
+	$accessDenied = false;
+	if ($saveAction || $conductAction || $cancelAction)
+	{
+		$actions = $cancelAction
+			? [ActionDictionary::ACTION_STORE_DOCUMENT_CANCEL]
+			: [ActionDictionary::ACTION_STORE_DOCUMENT_MODIFY]
+		;
+		if ($conductAction)
+		{
+			$actions[] = ActionDictionary::ACTION_STORE_DOCUMENT_CONDUCT;
+		}
+		$requestRows = $cancelAction ? [] : $request->getPost('PRODUCT');
+		$accessDenied = !$storeDocumentAccess->canSubmitForm(
+			$actions,
+			$docType,
+			$ID,
+			is_array($requestRows) ? $requestRows : [],
+		);
+	}
+	if ($accessDenied && $saveAction)
+	{
+		$error = true;
+		$errorList = Loc::getMessage('ACCESS_DENIED');
+	}
+	if ($isDocumentConduct && !$accessDenied)
+	{
+		$saveAction = false;
+		$conductAction = false;
+	}
+
+	if (($saveAction || $conductAction) && !$accessDenied)
 	{
 		$arGeneral = [
 			'DOC_TYPE' => $docType,
@@ -644,26 +690,29 @@ if (
 	{
 		if ($conductAction || $cancelAction)
 		{
-			$conn = Application::getConnection();
-			$conn->startTransaction();
-
 			$result = false;
-			if ($conductAction)
+			if (!$accessDenied)
 			{
-				$result = CCatalogDocs::conductDocument($ID, $userId);
-			}
-			elseif ($cancelAction)
-			{
-				$result = CCatalogDocs::cancellationDocument($ID, $userId);
-			}
+				$conn = Application::getConnection();
+				$conn->startTransaction();
 
-			if ($result === true)
-			{
-				$conn->commitTransaction();
-			}
-			else
-			{
-				$conn->rollbackTransaction();
+				if ($conductAction)
+				{
+					$result = CCatalogDocs::conductDocument($ID, $userId);
+				}
+				elseif ($cancelAction)
+				{
+					$result = CCatalogDocs::cancellationDocument($ID, $userId);
+				}
+
+				if ($result === true)
+				{
+					$conn->commitTransaction();
+				}
+				else
+				{
+					$conn->rollbackTransaction();
+				}
 			}
 
 			if ($result !== true)
@@ -674,7 +723,11 @@ if (
 					. $TAB_TITLE
 					. ".");
 				$ex = $APPLICATION->GetException();
-				if (is_object($ex))
+				if ($accessDenied)
+				{
+					$strError = Loc::getMessage('ACCESS_DENIED');
+				}
+				elseif (is_object($ex))
 				{
 					$strError = $ex->GetString();
 				}
@@ -719,6 +772,7 @@ $sTableID = "b_catalog_store_docs_".$docType;
 $oSort = new CAdminSorting($sTableID, "ID", "ASC");
 $lAdmin = new CAdminList($sTableID, $oSort);
 
+$hiddenRows = [];
 if ($ID > 0 || $isAjaxDocumentRequest)
 {
 	$arAllDocumentElement = [];
@@ -772,11 +826,39 @@ if ($ID > 0 || $isAjaxDocumentRequest)
 			$arAllDocumentElement[] = $arDocumentElements;
 		}
 		unset($arDocumentElements, $dbDocumentElement);
+		[$arAllDocumentElement, $hiddenRows] = $storeDocumentAccess->splitRows($arAllDocumentElement);
+		$hiddenRows = array_map(
+			static fn(array $row): array => ['ID' => $row['ID'], 'ELEMENT_ID' => $row['ELEMENT_ID']],
+			$hiddenRows,
+		);
 	}
 	else
 	{
 		$requestProducts = $request->getPost('PRODUCT');
 		$newElements = $request->getPost('ELEMENT_ID');
+		if ($ID > 0)
+		{
+			$hiddenRows = $storeDocumentAccess->loadInaccessibleRows($ID);
+			$hiddenProductIds = array_fill_keys(array_column($hiddenRows, 'ELEMENT_ID'), true);
+			if (is_array($requestProducts) && $hiddenProductIds !== [])
+			{
+				foreach ($requestProducts as $key => $requestRow)
+				{
+					if (
+						is_array($requestRow)
+						&& isset($hiddenProductIds[(int)($requestRow['PRODUCT_ID'] ?? 0)])
+						&& !$storeDocumentAccess->isRowAccessible(
+							(int)($requestRow['STORE_FROM'] ?? 0),
+							(int)($requestRow['STORE_TO'] ?? 0),
+						)
+					)
+					{
+						unset($requestProducts[$key]);
+					}
+				}
+			}
+			unset($hiddenProductIds, $key, $requestRow);
+		}
 		$existsProducts = is_array($requestProducts);
 		$existsNewElements = is_array($newElements);
 		if ($existsProducts || $existsNewElements)
@@ -1297,6 +1379,39 @@ if (!empty($arResult['ELEMENT']) && is_array($arResult['ELEMENT']))
 	}
 	unset($row);
 }
+
+foreach ($hiddenRows as $hiddenIndex => $hiddenRow)
+{
+	$row = &$lAdmin->AddRow('hidden_' . $hiddenIndex);
+	$row->bReadOnly = true;
+	$productInfo = CCatalogStoreControlUtil::getProductInfo($hiddenRow['ELEMENT_ID']);
+	if (is_array($productInfo))
+	{
+		$pictureId = (int)($productInfo['DETAIL_PICTURE'] ?? 0);
+		if ($pictureId <= 0)
+		{
+			$pictureId = (int)($productInfo['PREVIEW_PICTURE'] ?? 0);
+		}
+		$row->AddViewField('IMAGE', CFile::ShowImage($pictureId, 80, 80, 'border=0', '', true));
+		$productTitle = $productInfo['NAME'];
+		if (!empty($productInfo['EDIT_PAGE_URL']))
+		{
+			$editPageUrl = $adminSidePanelHelper->editUrlToPublicPage($productInfo['EDIT_PAGE_URL']);
+			$productTitle = '<a target="_top" href="' . htmlspecialcharsbx($editPageUrl) . '">'
+				. $productTitle . '</a>'
+			;
+		}
+		$row->AddViewField('TITLE', $productTitle);
+	}
+	foreach ($arHeaders as $header)
+	{
+		if ($header['id'] !== 'IMAGE' && $header['id'] !== 'TITLE')
+		{
+			$row->AddViewField($header['id'], Loc::getMessage('CAT_DOC_ROW_ACCESS_DENIED'));
+		}
+	}
+}
+unset($row, $hiddenIndex, $hiddenRow, $productInfo, $pictureId, $productTitle, $header);
 
 $lAdmin->AddGroupActionTable(
 	array(

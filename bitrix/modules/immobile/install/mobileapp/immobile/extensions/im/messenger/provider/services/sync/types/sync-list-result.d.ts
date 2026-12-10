@@ -1,3 +1,4 @@
+import { DialogId } from '../../../../types/common';
 import { MessagesAutoDeleteConfigs } from '../../../pull/base/types/message';
 import { UserRole } from '../../../../model/users/src/types';
 import { DialogType } from '../../../../model/dialogues/src/types';
@@ -16,6 +17,9 @@ declare type SyncListResult = {
 		addedRecent: Record<string, number> | [],
 		completeDeletedChats: Record<string, number> | [],
 		deletedChats: Record<string, number> | [],
+		hiddenHistoryChats?: Array<DialogId>,
+		// the last hidden message of every chat of hiddenHistoryChats; 0 means the whole history went
+		hiddenHistoryBorders?: Record<DialogId, number>,
 	},
 	chats: Array<SyncRawChat>,
 	// optional: a server without the section does not send the key at all.
@@ -43,6 +47,13 @@ declare type SyncListResult = {
 		deletedPins: Record<number, number> | [],
 	},
 	pins: Array<SyncRawPin>,
+	// optional: a server that does not know the personal pin sends neither key.
+	// The keys above keep the meaning of the shared set only (CONTRACT-DTO-03)
+	personalPinSync?: {
+		addedPins: number[],
+		deletedPins: number[],
+	},
+	personalPins?: Array<SyncRawPin>,
 
 	recentItems: Array<SyncRawRecentItem>,
 	users: Array<SyncRawUser>,
@@ -96,7 +107,8 @@ export type SyncRawMessage = {
 export type SyncRawChat = {
 	avatar: string,
 	color: string,
-	counter: number,
+	// the server counts a chat again only after a cleanup hid a part of its history (im/lib/V2/Sync/ChatsSync.php)
+	counter?: number,
 	containsCollaber: boolean,
 	dateCreate: string,
 	description: string,

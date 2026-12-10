@@ -123,6 +123,7 @@ jn.define('layout/ui/fields/textarea', (require, exports, module) => {
 							height: '100%',
 						},
 						bbCodeMode: true,
+						onLinkClick: this.getOnLinkClick(),
 					},
 					editorProps: {
 						title: this.getTitleText(),

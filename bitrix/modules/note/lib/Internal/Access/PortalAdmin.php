@@ -6,6 +6,7 @@ namespace Bitrix\Note\Internal\Access;
 
 use Bitrix\Main\Engine\CurrentUser;
 use Bitrix\Main\Loader;
+use Bitrix\Main\UserGroupTable;
 
 /**
  * Single source of truth for the "portal administrator" notion in the note module.
@@ -48,6 +49,36 @@ final class PortalAdmin
 		}
 
 		return false;
+	}
+
+	/**
+	 * Active members of the built-in admin group, ascending by user id, at most $limit of them.
+	 *
+	 * @return int[]
+	 */
+	public static function listAdminUserIds(int $limit): array
+	{
+		if ($limit <= 0)
+		{
+			return [];
+		}
+
+		$rows = UserGroupTable::query()
+			->setSelect(['USER_ID'])
+			->where('GROUP_ID', self::ADMIN_GROUP_ID)
+			->where('USER.ACTIVE', 'Y')
+			->setOrder(['USER_ID' => 'ASC'])
+			->setLimit($limit)
+			->exec()
+		;
+
+		$userIds = [];
+		while ($row = $rows->fetch())
+		{
+			$userIds[] = (int)$row['USER_ID'];
+		}
+
+		return $userIds;
 	}
 
 	private static function isBaseAdmin(int $userId): bool

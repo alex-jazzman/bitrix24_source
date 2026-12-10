@@ -2,7 +2,7 @@ import { type Capability, type SettingId } from './types';
 
 export type HubFilterSetting = Readonly<{
 	id: SettingId,
-	searchText: readonly string[],
+	searchText: string,
 	parentId?: SettingId,
 }>;
 
@@ -14,6 +14,18 @@ export type HubFilterState = Readonly<{
 type HubFilterChangeHandler = (state: HubFilterState) => void;
 
 const emptyChangeHandler: HubFilterChangeHandler = () => {};
+
+export function composeNavigationSearchText(
+	title: string,
+	optionKey: string | null,
+	note: string | null,
+	why: string | null,
+): string
+{
+	return [title, optionKey, note, why]
+		.filter((value): value is string => value !== null && value !== '')
+		.join(' ');
+}
 
 export class HubFilter
 {
@@ -89,17 +101,17 @@ export class HubFilter
 
 	matchesCapability(capability: Capability): boolean
 	{
-		return this.#matchesText([capability.title, capability.task]);
+		return this.#matchesText(`${capability.title} ${capability.task}`);
 	}
 
 	matchesSetting(setting: HubFilterSetting): boolean
 	{
-		return this.#matchesText(setting.searchText);
+		return this.#query === '' || this.#matchesText(setting.searchText);
 	}
 
 	filterBlock(title: string, settings: readonly HubFilterSetting[]): readonly HubFilterSetting[]
 	{
-		const blockMatchesQuery = this.#query !== '' && this.#matchesText([title]);
+		const blockMatchesQuery = this.#query !== '' && this.#matchesText(title);
 		const matchingIds = new Set<SettingId>();
 		settings.forEach((setting) => {
 			const matches = blockMatchesQuery || this.matchesSetting(setting);
@@ -118,11 +130,11 @@ export class HubFilter
 		return settings.filter((setting) => matchingIds.has(setting.id));
 	}
 
-	#matchesText(values: readonly string[]): boolean
+	#matchesText(value: string): boolean
 	{
 		const query = this.#query.toLowerCase();
 
-		return values.some((value) => value.toLowerCase().includes(query));
+		return value.toLowerCase().includes(query);
 	}
 
 	#notify(): void

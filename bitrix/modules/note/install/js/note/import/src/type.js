@@ -217,8 +217,22 @@ export type PermissionsListScreenState = {
 	collections: ConvertedCollection[],
 };
 
+export type MigratorOptions = {
+	canOffer: boolean,
+	canInstall: boolean,
+	url: string,
+};
+
 export type ImportDialogOptions = {
 	onComplete?: (collectionId?: number) => void | Promise<void>,
+	outlineImportEnabled?: boolean,
 	wikiImportEnabled?: boolean,
 	landingImportEnabled?: boolean,
+	migrator?: MigratorOptions,
+};
+
+export type SourcesScreenState = {
+	sources: Array<Object>,
+	pendingSourceType: string | null,
+	errorMessage: string,
 };

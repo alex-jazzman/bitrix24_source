@@ -16,15 +16,9 @@ type ViewerController = {
 	loadExtensions: (extensions: string[]) => Promise<unknown>,
 	setItems: (items: ViewerItem[]) => Promise<unknown>,
 	open: (index: number) => void,
-	openSeparate: (index: number) => void,
 };
 
-// The subset of BX.UI.Viewer.Item the picker uses. `load()` is idempotent: it hands
-// back the promise of the load already running, which is how the outcome of a load
-// the controller started for itself is read here.
-type ViewerItem = {
-	load: () => Promise<unknown>,
-};
+type ViewerItem = object;
 
 // A value built in another window fails the instanceof of this one: its prototype
 // chain ends in the Object of the window it was built in.
@@ -119,25 +113,6 @@ class PageViewerAdapter
 		return (index: number): void => {
 			controller.open(index);
 		};
-	}
-
-	// A separate item shows no container of its own: asking the browser for its tab is the
-	// load of the item, and the controller swallows that load whichever way it ends. The
-	// picker takes the failed one - a tab a blocker refused - off the promise of the item
-	// itself, which `load()` hands back for the load already running. It is reported and
-	// never awaited: an item that opens a panel of its own leaves that promise pending.
-	async openSeparate(node: HTMLElement, onFailure: () => void): Promise<void>
-	{
-		const controller = getController();
-
-		// The item class of a unified link comes with the extension of the item: building it
-		// before the load is what makes every such preview fail, so the order of prepare()
-		// holds here too.
-		await controller.loadExtensions(controller.collectExtensionsForItems([node]));
-		const item = buildItem(node);
-		await controller.setItems([item]);
-		controller.openSeparate(0);
-		void item.load().catch(onFailure);
 	}
 
 	onClose(callback: () => void): () => void

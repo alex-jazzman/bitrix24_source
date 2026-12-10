@@ -185,6 +185,7 @@ function BCPSaveTemplate(save)
 			'workflowTemplateName=' + encodeURIComponent(workflowTemplateName) + '&' +
 			'workflowTemplateDescription=' + encodeURIComponent(workflowTemplateDescription) + '&' +
 			'workflowTemplateAutostart=' + encodeURIComponent(workflowTemplateAutostart) + '&' +
+			'workflowTemplateIsSystem=' + encodeURIComponent(workflowTemplateIsSystem) + '&' +
 			JSToPHP(arWorkflowParameters, 'arWorkflowParameters') + '&' +
 			JSToPHP(arWorkflowVariables, 'arWorkflowVariables') + '&' +
 			JSToPHP(arWorkflowConstants, 'arWorkflowConstants') + '&' +
@@ -220,6 +221,7 @@ function BCPShowParams()
 	'content_post': 'workflowTemplateName=' 		+ encodeURIComponent(workflowTemplateName) + '&' +
 			'workflowTemplateDescription=' 	+ encodeURIComponent(workflowTemplateDescription) + '&' +
 			'workflowTemplateAutostart=' 	+ encodeURIComponent(workflowTemplateAutostart) + '&' +
+			'workflowTemplateIsSystem=' 	+ encodeURIComponent(workflowTemplateIsSystem) + '&' +
 			'workflowTemplateId=' + encodeURIComponent(BPTemplateId || 0) + '&' +
 			'document_type=' 				+ encodeURIComponent(document_type) + '&' +
 			'<?= bitrix_sessid_get() ?>' + '&' +
@@ -410,6 +412,7 @@ var arDocumentFields = <?=CUtil::PhpToJSObject($arResult['DOCUMENT_FIELDS'])?>;
 var workflowTemplateName = <?=CUtil::PhpToJSObject($arResult['TEMPLATE_NAME'])?>;
 var workflowTemplateDescription = <?=CUtil::PhpToJSObject($arResult['TEMPLATE_DESC'])?>;
 var workflowTemplateAutostart = <?=CUtil::PhpToJSObject($arResult['TEMPLATE_AUTOSTART'])?>;
+var workflowTemplateIsSystem = <?=CUtil::PhpToJSObject($arResult['TEMPLATE_IS_SYSTEM'])?>;
 
 var document_type = <?=CUtil::PhpToJSObject($arResult['DOCUMENT_TYPE'])?>;
 <?if (isset($arResult['DOCUMENT_TYPE_SIGNED'])):?>

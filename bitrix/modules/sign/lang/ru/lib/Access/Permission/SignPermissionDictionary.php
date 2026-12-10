@@ -29,3 +29,4 @@ $MESS["SIGN_B2E_MY_SAFE_FOLDER_CREATE"] = "Право на создание па
 $MESS["SIGN_B2E_MY_SAFE_FOLDER_WRITE"] = "Право на изменение папок сейфа";
 $MESS["SIGN_B2E_MY_SAFE_FOLDER_DELETE"] = "Право на удаление папок сейфа";
 $MESS["SIGN_DOCUMENT_ANNUL"] = "Право на аннулирование документов";
+$MESS["SIGN_B2E_HCM_LINK_MONITORING"] = 'Доступ к разделу "Мониторинг интеграции"';

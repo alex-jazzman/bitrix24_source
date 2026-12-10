@@ -71,6 +71,10 @@ export const HoverPill = defineComponent({
 			type: String,
 			default: '',
 		},
+		triggerTestId: {
+			type: String,
+			default: '',
+		},
 	},
 	emits: ['clear', 'settings'],
 	setup(): { Outline: typeof Outline }
@@ -105,6 +109,10 @@ export const HoverPill = defineComponent({
 		},
 	},
 	methods: {
+		getTriggerElement(): HTMLElement
+		{
+			return this.$refs.content;
+		},
 		handleContentKeyDown(event: KeyboardEvent): void
 		{
 			if (!this.isTrigger || (event.key !== 'Enter' && event.key !== ' '))
@@ -147,6 +155,7 @@ export const HoverPill = defineComponent({
 				:aria-label="ariaLabel || null"
 				:aria-haspopup="ariaHaspopup || null"
 				:aria-expanded="ariaExpanded"
+				:data-testid="triggerTestId || null"
 				@keydown="handleContentKeyDown"
 			>
 				<slot/>
@@ -156,6 +165,8 @@ export const HoverPill = defineComponent({
 				type="button"
 				class="b24-hover-pill-remover"
 				:aria-label="clearLabel"
+				:title="clearLabel"
+				data-testid="tasks-hover-pill-clear"
 				@click.stop="handleClear"
 			>
 				<BIcon :name="Outline.CROSS_L" aria-hidden="true"/>
@@ -165,6 +176,7 @@ export const HoverPill = defineComponent({
 				type="button"
 				class="b24-hover-pill-remover"
 				:aria-label="settingsLabel"
+				:title="settingsLabel"
 				@click.stop="$emit('settings')"
 			>
 				<BIcon :name="Outline.FILTER_2_LINES" aria-hidden="true"/>

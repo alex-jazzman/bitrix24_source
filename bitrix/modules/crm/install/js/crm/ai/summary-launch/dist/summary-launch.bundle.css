@@ -1,0 +1,8 @@
+/**
+ * The glyph of BitrixGPT is no value of the icon enum of ui.buttons, so the button of the header
+ * wears it by hand: the icon slot of the air button takes the path of the outline set.
+ */
+
+.crm-ai-summary-toolbar-button.ui-btn.--air {
+	--ui-btn-icon: var(--o-ui-icon-set__path_bitrix-gpt);
+}

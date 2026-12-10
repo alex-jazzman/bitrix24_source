@@ -1,7 +1,7 @@
 <?php
 //CAT - CALL ASSESSMENT TRIGGER
 $MESS['BP_CRM_CAT_NAME'] = 'Оценка звонка по скрипту';
-$MESS['BP_CRM_CAT_DESCRIPTION'] = 'Проверяет, насколько разговор соответствует скрипту продаж и даёт оценку в процентах';
+$MESS['BP_CRM_CAT_DESCRIPTION'] = 'Проверяет, насколько разговор соответствует скрипту продаж, и даёт оценку в процентах';
 $MESS['BP_CRM_CAT_RETURN_CALL_ASSESSMENT_ID'] = 'Скрипт продаж';
 $MESS['BP_CRM_CAT_RETURN_ACTIVITY_ID'] = 'ID дела';
 $MESS['BP_CRM_CAT_RETURN_TRANSCRIPTION'] = 'Расшифровка звонка';

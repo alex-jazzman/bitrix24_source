@@ -228,6 +228,7 @@
 					delete this.nodes[buf[ii]];
 				}
 			}
+			BX.removeCustomEvent(this.eventObject, "onEntityHasBeenSorted", this.__sortDD);
 			Entity.deleteByFullId(this.getFullId());
 			BX.onCustomEvent(this, "onEntityHasBeenDeleted", [this.getFullId(), sort, this]);
 		},
@@ -354,6 +355,8 @@
 		this.toggleAddNode(null, null);
 		BX.addCustomEvent(this.eventObject, "onAnswerHasBeenAdded", this.toggleAddNode);
 		BX.addCustomEvent(this.eventObject, "onAnswerHasBeenDeleted", this.toggleAddNode);
+		this.onAnswersSorted = this.onAnswersSorted.bind(this);
+		BX.addCustomEvent(this.eventObject, "onEntityHasBeenSorted", this.onAnswersSorted);
 	};
 	Question.prototype.toggleAddNode = function(answerId, answer) {
 		if (answer === null || answer.getGroupId() === this.getId())
@@ -368,6 +371,13 @@
 			{
 				BX.bind(nodes[nodes.length - 1], "focus", this.addAnswer);
 			}
+		}
+	};
+	// sorting moves answers in the DOM, so the "add on focus" trigger has to follow the new last one
+	Question.prototype.onAnswersSorted = function(fromSort, toSort, fromEntity) {
+		if (fromEntity && fromEntity.getGroupId() === this.getId())
+		{
+			this.toggleAddNode(null, null);
 		}
 	};
 	Question.prototype.addAnswer = function() {

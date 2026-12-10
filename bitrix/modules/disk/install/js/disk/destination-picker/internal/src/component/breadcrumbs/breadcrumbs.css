@@ -1,0 +1,104 @@
+/*
+ * The path row sits in the frame's breadcrumbs region, which already carries the
+ * inset and the height (picker-layout.css). Segments are spaced by the chevron glyph
+ * itself, so the row keeps no gap of its own (mockup).
+ */
+.disk-destination-picker-breadcrumbs {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	min-width: 0;
+	overflow: hidden;
+}
+
+/* A segment truncates inside its own box: the box itself has to clip, or a shrunken
+   segment lets its name run over the one beside it. */
+.disk-destination-picker-breadcrumbs__segment {
+	display: block;
+	min-width: 0;
+	overflow: hidden;
+	padding: 0;
+	margin: 0;
+	border: none;
+	background: none;
+	color: var(--ui-color-base-3);
+	text-align: left;
+}
+
+/* A long path gives way from the left: the chosen folder is the one segment that
+   must stay readable, so the segments before it shrink first. It is also the one segment
+   in full strength - the path that led to it reads as context behind it.
+ *
+ * Half the row is as much as it takes, though: an unshrinkable name of a hundred characters
+ * squeezed everything before it to nothing, and a segment of no width cannot be clicked -
+ * the path stopped leading anywhere. Past that half the name truncates like any other. */
+.disk-destination-picker-breadcrumbs__segment.--current {
+	flex-shrink: 1;
+	max-width: 50%;
+	color: var(--ui-color-base-1);
+}
+
+/* A segment that leads somewhere keeps enough width to be aimed at, however long the name
+   after it is: below this it is a sliver of a letter, not a control. */
+.disk-destination-picker-breadcrumbs__segment.--link {
+	flex-shrink: 1;
+	min-width: 3rem;
+}
+
+/* The only crumb of a path shares the row with nothing, so neither the half nor the
+   shrinking applies to it: the name of the storage stands at its full width and truncates
+   only where the row itself ends. */
+.disk-destination-picker-breadcrumbs__segment.--solo {
+	flex-shrink: 1;
+	max-width: none;
+	min-width: 0;
+}
+
+.disk-destination-picker-breadcrumbs__segment.--link {
+	cursor: pointer;
+	transition: color 200ms ease;
+}
+
+.disk-destination-picker-breadcrumbs__segment.--link:hover {
+	color: var(--ui-color-accent-main-link);
+}
+
+/* The ring is drawn inside the control: the path row and the header around it clip their
+   overflow, so a ring outside the box would be cut off. */
+.disk-destination-picker-breadcrumbs__segment.--link:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+	border-radius: var(--ui-border-radius-3xs);
+}
+
+.disk-destination-picker-breadcrumbs__separator {
+	flex-shrink: 0;
+}
+
+/* The folded middle of the path. It is a control rather than an ellipsis of text: it opens
+   the folders between the ends of the path, which the tree may have collapsed and which the
+   row has no width to name. */
+.disk-destination-picker-breadcrumbs__collapse {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	margin: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-3xs);
+	background: none;
+	color: var(--ui-color-base-2);
+	cursor: pointer;
+	transition: color 200ms ease;
+}
+
+.disk-destination-picker-breadcrumbs__collapse:hover {
+	color: var(--ui-color-accent-main-link);
+}
+
+/* Inside the control for the same reason as the segment ring. */
+.disk-destination-picker-breadcrumbs__collapse:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}

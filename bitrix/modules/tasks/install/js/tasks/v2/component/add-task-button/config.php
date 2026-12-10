@@ -12,6 +12,7 @@ return [
 		'tasks.v2.component.elements.hint',
 		'tasks.v2.component.fields.user-fields',
 		'tasks.v2.const',
+		'tasks.v2.core',
 		'tasks.v2.lib.field-highlighter',
 		'tasks.v2.provider.service.file-service',
 		'ui.dialogs.messagebox',

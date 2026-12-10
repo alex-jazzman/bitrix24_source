@@ -25,6 +25,11 @@ export default class Component
 	{
 		const templateId = event.currentTarget.dataset.templateId;
 		Dom.clean(this.options.container);
+		Dom.attr(this.options.container, {
+			'aria-busy': 'true',
+			tabindex: '-1',
+		});
+		this.options.container.focus();
 
 		top.window.postMessage({
 			type: 'selectedTemplate',

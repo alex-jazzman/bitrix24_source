@@ -14,6 +14,7 @@ return [
 		'main.loader',
 		'im.v2.application.core',
 		'im.v2.css.tokens',
+		'ui.notification',
 		'intranet.ai-chat-panel',
 		'ui.page-context',
 		'landing.ui.a11y',

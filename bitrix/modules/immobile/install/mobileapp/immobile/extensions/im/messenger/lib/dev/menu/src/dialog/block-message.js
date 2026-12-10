@@ -3,7 +3,21 @@
  */
 jn.define('im/messenger/lib/dev/menu/dialog/block-message', (require, exports, module) => {
 	const { Color } = require('tokens');
+	const { EventType } = require('im/messenger/const');
+	const { Feature } = require('im/messenger/lib/feature');
 	const { BlockMessage: BlockMessageElement } = require('im/messenger/lib/element/dialog/message/block/message');
+	const { BlockMarkdown } = require('im/messenger/lib/element/dialog/message/block/markdown');
+
+	const DIALOG_MESSAGE_ID = '1';
+	const GPT_ANSWER_HEADING = '# Plans for a small team';
+	const GPT_ADD_TABLE_BUTTON_ID = 'gpt-add-table';
+	const SERVER_QUOTE_DELIMITER = '-'.repeat(54);
+	const GPT_ADDED_TABLE = [
+		'| Step | Owner |',
+		'|---|---|',
+		'| Invite colleagues | Admin |',
+		'| Set up **access rights** for every department of the company | Admin |',
+	].join('\n');
 
 	class BlockMessage extends LayoutComponent
 	{
@@ -28,6 +42,9 @@ jn.define('im/messenger/lib/dev/menu/dialog/block-message', (require, exports, m
 
 			this.checkInPresetBlocks = this.#buildCheckInPresetBlocks();
 			this.searchPresetBlocks = this.#buildSearchPresetBlocks();
+			this.gptMarkdownPresetBlocks = this.#buildGptMarkdownPresetBlocks();
+			this.legacyPresetBlocks = this.#buildLegacyPresetBlocks();
+			this.widget = null;
 			this.elements = this.#buildElements();
 		}
 
@@ -185,6 +202,179 @@ jn.define('im/messenger/lib/dev/menu/dialog/block-message', (require, exports, m
 			];
 		}
 
+		/**
+		 * A BitrixGPT-like answer: the Markdown structures go in the builder text fields,
+		 * the tables get rows of different width to show the column alignment.
+		 */
+		#buildGptMarkdownPresetBlocks()
+		{
+			const sources = {
+				1: {
+					url: 'https://helpdesk.bitrix24.ru',
+					metaData: { title: 'Helpdesk', description: 'Bitrix24 helpdesk' },
+				},
+				2: {
+					url: 'https://www.bitrix24.ru/prices/',
+					metaData: { title: 'Prices', description: 'Bitrix24 plans' },
+				},
+			};
+
+			return [
+				{
+					type: 'text',
+					text: [
+						GPT_ANSWER_HEADING,
+						'',
+						'## What to compare',
+						'',
+						'3. Number of users',
+						'4. Disk space',
+						'5. Automation rules',
+						'',
+						'Check the `Standard` plan first, it fits most teams.',
+						'',
+						'---',
+						'',
+						'```',
+						'const plan = getPlan(\'standard\');',
+						'plan.users = 50;',
+						'```',
+						'',
+						'> The plan can be changed at any time [source=1]helpdesk[/source]',
+						'',
+						'| Plan | Users | Disk | Price per month |',
+						'|---|---|---|---|',
+						'| Basic | 5 | 24 GB | 1 990 |',
+						'| Standard | 50 | 100 GB | 5 990 [source=2]prices[/source] |',
+						'| Professional with **all tools** and *unlimited* automation | Unlimited | 1 TB | 11 990 |',
+						'',
+						'Prices are given for an annual payment.',
+						'',
+						'| Period | Discount |',
+						'|---|---|',
+						'| 1 year | 20% |',
+						'| 2 years and more | 25% |',
+					].join('\n'),
+					sources,
+				},
+				{
+					type: 'text',
+					text: [
+						'Next steps:',
+						'',
+						'| Step | Time |',
+						'|---|---|',
+						'| Choose a plan | 5 min |',
+						'| Pay with a card or an invoice | 10 min |',
+					].join('\n'),
+					buttons: [
+						[
+							{ id: GPT_ADD_TABLE_BUTTON_ID, type: 'eventButton', title: 'Add table', actionId: 'devAddTable' },
+						],
+					],
+				},
+				{
+					type: 'text',
+					text: [
+						'You asked about this message:',
+						SERVER_QUOTE_DELIMITER,
+						'John Smith [12.10.2026 10:00] #chat12/345',
+						'Which plan fits **50 users**? [source=1]helpdesk[/source]',
+						'```',
+						'plan.users = 50;',
+						'```',
+						'> as discussed yesterday',
+						SERVER_QUOTE_DELIMITER,
+						'The Standard plan fits 50 users.',
+						SERVER_QUOTE_DELIMITER,
+						'This unpaired delimiter stays text.',
+					].join('\n'),
+					sources,
+				},
+				{
+					type: 'text',
+					text: 'A quote tag stays text: [quote]x[/quote]',
+				},
+				{
+					type: 'card',
+					title: 'Quoted card',
+					text: [
+						'**Card** with a server quote:',
+						SERVER_QUOTE_DELIMITER,
+						'John Smith [12.10.2026 10:00] #chat12/345',
+						'quoted in a card',
+						SERVER_QUOTE_DELIMITER,
+					].join('\n'),
+				},
+				{
+					type: 'card',
+					title: 'Standard plan',
+					text: [
+						'**50 users** and `100 GB` on Disk.',
+						'',
+						'| Feature | Included |',
+						'|---|---|',
+						'| CRM | Yes |',
+						'| Online documents and video calls | Yes |',
+					].join('\n'),
+				},
+				{
+					type: 'orderedList',
+					elements: [
+						{ text: 'Open **Settings**' },
+						{ text: 'Select `Plans`' },
+						{ text: 'Press *Change plan*' },
+					],
+				},
+				{
+					type: 'table',
+					rows: [
+						[{ text: '**Plan**' }, { text: '`standard`' }],
+						[{ text: 'Users' }, { text: '**50**' }],
+						[{ text: 'Disk' }, { text: '`100 GB`' }],
+					],
+				},
+			];
+		}
+
+		/**
+		 * Blocks "as before the update": no Markdown, the iOS snapshots with and without the capability are compared.
+		 */
+		#buildLegacyPresetBlocks()
+		{
+			return [
+				{
+					type: 'text',
+					text: '[h1]Legacy heading[/h1][hr]Text after the heading and the line.',
+				},
+				{
+					type: 'text',
+					text: [
+						'First line of the text.',
+						'Second line after the line break.',
+						'',
+						'[list]',
+						'[*]First item',
+						'[*]Second item with [icode]inline code[/icode]',
+						'[/list]',
+						'Last line with [icode]code[/icode].',
+					].join('\n'),
+				},
+				{
+					type: 'card',
+					title: 'Legacy card',
+					text: [
+						'Card description, first line.',
+						'Second line of the description.',
+						'[list]',
+						'[*]Card item one',
+						'[*]Card item two with [icode]code[/icode]',
+						'[/list]',
+					].join('\n'),
+				},
+			];
+		}
+
 		#buildElements()
 		{
 			return [
@@ -297,6 +487,24 @@ jn.define('im/messenger/lib/dev/menu/dialog/block-message', (require, exports, m
 					label: 'Search',
 					blocks: this.searchPresetBlocks,
 				},
+				{
+					key: 'gptMarkdownPreset',
+					type: 'preset',
+					label: 'GPT Markdown',
+					blocks: this.gptMarkdownPresetBlocks,
+				},
+				{
+					key: 'legacyPreset',
+					type: 'preset',
+					label: 'Legacy blocks',
+					blocks: this.legacyPresetBlocks,
+				},
+				{
+					key: 'gptAddTable',
+					type: 'action',
+					label: 'GPT +table',
+					action: () => this.appendGptTable(),
+				},
 			];
 		}
 
@@ -344,6 +552,10 @@ jn.define('im/messenger/lib/dev/menu/dialog/block-message', (require, exports, m
 							if (item.type === 'preset')
 							{
 								this.addPresetBlocks(item.blocks);
+							}
+							else if (item.type === 'action')
+							{
+								item.action();
 							}
 							else
 							{
@@ -406,6 +618,52 @@ jn.define('im/messenger/lib/dev/menu/dialog/block-message', (require, exports, m
 				configText,
 				parseError,
 			});
+		}
+
+		/**
+		 * Updates the BitrixGPT answer block with one more table: the fragments after it get new `#md<k>` ids,
+		 * an open dialog gets the update in place.
+		 */
+		appendGptTable()
+		{
+			const blocks = this.state.config?.blocks;
+			const index = Array.isArray(blocks)
+				? blocks.findIndex((block) => block.type === 'text' && block.text?.startsWith(GPT_ANSWER_HEADING))
+				: -1;
+			if (index === -1)
+			{
+				console.warn('appendGptTable: add the GPT Markdown preset first');
+
+				return;
+			}
+
+			const updatedBlocks = [...blocks];
+			const block = updatedBlocks[index];
+			const textEnd = block.text.indexOf('\n\nPrices are given');
+			updatedBlocks[index] = {
+				...block,
+				text: textEnd === -1
+					? `${block.text}\n\n${GPT_ADDED_TABLE}`
+					: `${block.text.slice(0, textEnd)}\n\n${GPT_ADDED_TABLE}${block.text.slice(textEnd)}`,
+			};
+
+			const config = { ...this.state.config, blocks: updatedBlocks };
+			this.setState({
+				config,
+				configText: JSON.stringify(config, null, 2),
+				parseError: false,
+			}, () => this.#updateDialogMessage());
+		}
+
+		#updateDialogMessage()
+		{
+			if (!this.widget)
+			{
+				return;
+			}
+
+			this.widget.updateMessageById(DIALOG_MESSAGE_ID, this.preparedMessage())
+				?.catch?.((error) => console.error(error));
 		}
 
 		clearConfig()
@@ -609,6 +867,16 @@ jn.define('im/messenger/lib/dev/menu/dialog/block-message', (require, exports, m
 			widget.textField.hide();
 			widget.chatJoinButton.show({ text: 'close' });
 			widget.chatJoinButton.on('tap', () => widget.close());
+			widget.on(EventType.dialog.messageBuilderButtonTap, (messageId, elementId, buttonId) => {
+				if (buttonId === GPT_ADD_TABLE_BUTTON_ID)
+				{
+					this.appendGptTable();
+				}
+			});
+			widget.on(EventType.view.close, () => {
+				this.widget = null;
+			});
+			this.widget = widget;
 			console.log('setMessages', this.preparedMessage());
 			widget.setMessages([this.preparedMessage()]);
 		}
@@ -618,7 +886,8 @@ jn.define('im/messenger/lib/dev/menu/dialog/block-message', (require, exports, m
 			const config = { ...this.state.config };
 			if (config.blocks)
 			{
-				config.blocks = BlockMessageElement.resolveColors(config.blocks);
+				const blocks = Feature.isBuilderMarkdownEnabled ? BlockMarkdown.convert(config.blocks) : config.blocks;
+				config.blocks = BlockMessageElement.resolveColors(blocks);
 			}
 
 			return { ...this.toDialogWidgetItem(), builder: config };
@@ -636,7 +905,7 @@ jn.define('im/messenger/lib/dev/menu/dialog/block-message', (require, exports, m
 				canBeQuoted: false,
 				commentInfo: null,
 				forwardText: '',
-				id: '1',
+				id: DIALOG_MESSAGE_ID,
 				isAuthorBottomMessage: false,
 				isAuthorTopMessage: false,
 				isBackgroundWide: false,

@@ -1,0 +1,30 @@
+/* Description of the dialog. Two classes beat the color of ui.system.typography (base-1),
+   the same trick as the shared text utilities of the widget. */
+.disk-docked-uploader-replace-confirm.--secondary {
+	color: var(--ui-color-base-2);
+}
+
+.disk-docked-uploader-replace-confirm__name {
+	display: inline-flex;
+	max-width: 100%;
+	vertical-align: bottom;
+	white-space: nowrap;
+	color: var(--ui-color-accent-main-primary);
+}
+
+/* A long name is cut in the middle (QA 257447), as in the Disk delete confirmation: the head
+   shrinks with an ellipsis, the tail with the extension does not. */
+.disk-docked-uploader-replace-confirm__name-head {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.disk-docked-uploader-replace-confirm__name-tail {
+	flex: 0 0 auto;
+	max-width: 100%;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}

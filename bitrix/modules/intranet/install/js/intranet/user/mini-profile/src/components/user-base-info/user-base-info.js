@@ -1,5 +1,5 @@
 import { BIcon } from 'ui.icon-set.api.vue';
-import { BMenu, type MenuOptions } from 'ui.vue3.components.menu';
+import { BMenu, type MenuOptions } from 'ui.system.menu.vue';
 import { RichMenuPopup } from 'ui.vue3.components.rich-menu';
 import { Avatar } from 'ui.vue3.components.avatar';
 
@@ -16,7 +16,7 @@ import { UserTime } from './components/user-time/user-time';
 import { UserAvatarTypeByRole } from './const';
 import { UserStatus as UserStatusDict, UserRole as UserRoleCode } from '../../type';
 
-import type { UserBaseInfoDataType } from './type';
+import { type UserBaseInfoDataType } from './type';
 
 import './style.css';
 
@@ -65,38 +65,24 @@ export const UserBaseInfo = {
 			type: Boolean,
 			default: false,
 		},
+		openChatInNewTab: {
+			type: Boolean,
+			default: false,
+		},
+		shownCount: {
+			type: Number,
+			default: 0,
+		},
 	},
 	emits: ['expand', 'toggleView'],
 	data(): UserBaseInfoDataType
 	{
 		return {
 			isShowCallMenu: false,
+			isSyncCallMenuItemEnabled: false,
 		};
 	},
 	computed: {
-		callMenuPopupOptions(): MenuOptions
-		{
-			return {
-				id: `${PopupPrefixId}call-menu`,
-				autoHide: true,
-				bindElement: this.$refs.callActionMenu,
-				bindOptions: { forceBindPosition: true },
-				minWidth: 190,
-				width: 190,
-				items: [
-					{
-						title: this.loc('INTRANET_USER_MINI_PROFILE_ACTION_CALL_WITH_VIDEO'),
-						icon: this.outlineSet.RECORD_VIDEO,
-						onClick: () => this.onCallMenuItemClick(),
-					},
-					{
-						title: this.loc('INTRANET_USER_MINI_PROFILE_ACTION_CALL'),
-						icon: this.outlineSet.HEADSET,
-						onClick: () => this.onCallMenuItemClick(false),
-					},
-				],
-			};
-		},
 		shouldShowStatus(): boolean
 		{
 			return Boolean(this.info.status) && !this.info.isSystemUser;
@@ -131,23 +117,51 @@ export const UserBaseInfo = {
 			return UserAvatarTypeByRole[this.info.role] ?? 'round';
 		},
 	},
+	watch: {
+		// the card is reused between shows, and a call of the messenger may have begun or ended in between
+		shownCount: {
+			handler(): void
+			{
+				this.isSyncCallMenuItemEnabled = ChatService.isSyncCallMenuItemEnabled();
+			},
+			immediate: true,
+		},
+	},
 	methods: {
+		// not a computed: the arrow is rendered anew whenever Sync comes back, and a computed would keep the old one
+		getCallMenuOptions(): MenuOptions
+		{
+			return {
+				id: `${PopupPrefixId}call-menu`,
+				autoHide: true,
+				bindElement: this.$refs.callActionMenu,
+				bindOptions: { forceBindPosition: true },
+				minWidth: 190,
+				width: 190,
+				items: [
+					{
+						title: this.loc('INTRANET_USER_MINI_PROFILE_ACTION_SYNC_CALL'),
+						onClick: () => this.onSyncCallMenuItemClick(),
+					},
+				],
+			};
+		},
 		openChat(): void
 		{
-			ChatService.openMessenger(this.userId);
+			ChatService.openMessenger(this.userId, this.openChatInNewTab);
 		},
 		openNotes(): void
 		{
 			ChatService.openMessenger(this.currentUserId);
 		},
-		call(withVideo: boolean = true): void
+		call(): void
 		{
-			ChatService.call(this.userId, withVideo);
+			ChatService.call(this.userId, true);
 		},
-		onCallMenuItemClick(withVideo: boolean = true): void
+		onSyncCallMenuItemClick(): void
 		{
 			this.isShowCallMenu = false;
-			this.call(withVideo);
+			ChatService.startSyncUserCall(this.userId);
 		},
 		openProfile(): void
 		{
@@ -237,11 +251,13 @@ export const UserBaseInfo = {
 					<div v-if="shouldShowCallAction"
 						class="intranet-user-mini-profile__base-info__action"
 					>
-						<div class="ui-btn-split --air ui-btn-sm --style-filled ui-btn-no-caps">
+						<div v-if="isSyncCallMenuItemEnabled"
+							class="ui-btn-split --air ui-btn-sm --style-filled ui-btn-no-caps"
+						>
 							<button
 								class="ui-btn-main --air"
 								data-test-id="usermp_call-video-button"
-								@click="call()"
+								@click="call"
 							>
 								<span class="ui-btn-text">
 									{{ loc('INTRANET_USER_MINI_PROFILE_ACTION_CALL_WITH_VIDEO') }}
@@ -254,11 +270,20 @@ export const UserBaseInfo = {
 								@click="isShowCallMenu = !isShowCallMenu"
 							>
 								<BMenu v-if="isShowCallMenu"
-									:options="callMenuPopupOptions"
+									:options="getCallMenuOptions()"
 									@close="isShowCallMenu = false"
 								/>
 							</button>
 						</div>
+						<button v-else
+							class="ui-btn ui-btn-sm ui-btn-no-caps --air --wide --style-filled"
+							data-test-id="usermp_call-video-button"
+							@click="call"
+						>
+							<span class="ui-btn-text">
+								{{ loc('INTRANET_USER_MINI_PROFILE_ACTION_CALL_WITH_VIDEO') }}
+							</span>
+						</button>
 					</div>
 				</template>
 			</div>

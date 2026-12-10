@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Internal\Service\Sidebar;
 
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\Engine\CurrentUser;
 use Bitrix\Note\Internal\Access\Service\DocumentAccessService;
+use Bitrix\Note\Internal\Config\Feature\Templates;
 use Bitrix\Note\Internal\Entity\Document\BreadcrumbAncestor;
 use Bitrix\Note\Internal\Entity\RecycleBin\RecycleBinRecord;
 use Bitrix\Note\Internal\Model\CollectionTable;
@@ -16,41 +18,58 @@ use Bitrix\Note\Internal\Repository\CollectionRepository;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Repository\FavoriteRepository;
 use Bitrix\Note\Internal\Repository\RecycleBinRepository;
+use Bitrix\Note\Internal\Service\Document\BranchCardBuilder;
 use Bitrix\Note\Internal\Service\Document\DocumentBacklinksSnapshotResolver;
-use Bitrix\Note\Internal\Service\Document\DocumentCardMetaResolver;
 use Bitrix\Note\Internal\Service\Document\DocumentLastChangeResolver;
 use Bitrix\Note\Internal\Service\Document\DocumentSubscriptionStateResolver;
 use Bitrix\Note\Internal\Service\Document\DocumentViewsSnapshotResolver;
+use Bitrix\Note\Internal\Service\Document\RowEditRightsResolver;
+use Bitrix\Note\Internal\Service\File\DocumentFilesMapService;
+use Bitrix\Note\Internal\Service\Template\TemplateAccessWriter;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
+use Bitrix\Note\Internal\Service\User\AuthorResolver;
+use Bitrix\Note\Public\Dto\ContentList\ContentState;
 use Bitrix\Note\Public\Provider\CollaborationProvider;
+use Bitrix\Note\Public\Provider\ContentList\CollectionStateResolver;
+use Bitrix\Note\Public\Provider\ContentList\NodeContextResolver;
 class DirectOpenContextService
 {
 	private const MAX_PARENT_CHAIN_DEPTH = 200;
+	// The page listByParent answers a branch with, so "more" continues the level from the cursor given here.
+	private const BRANCH_PAGE_SIZE = 50;
 
 	private DocumentRepository $documentRepository;
 	private CollectionRepository $collectionRepository;
 	private RecycleBinRepository $recycleBinRepository;
-	private DocumentCardMetaResolver $cardMetaResolver;
+	private AuthorResolver $authorResolver;
 	private DocumentViewsSnapshotResolver $viewsSnapshotResolver;
 	private DocumentLastChangeResolver $lastChangeResolver;
 	private DocumentSubscriptionStateResolver $subscriptionStateResolver;
 	private DocumentBacklinksSnapshotResolver $backlinksSnapshotResolver;
 	private FavoriteRepository $favoriteRepository;
+	private NodeContextResolver $nodeContextResolver;
+	private CollectionStateResolver $collectionStateResolver;
+	private DocumentFilesMapService $filesMapService;
+	private BranchCardBuilder $cardBuilder;
 	public function __construct(
 		?DocumentRepository $documentRepository = null,
 		?CollectionRepository $collectionRepository = null,
 		?RecycleBinRepository $recycleBinRepository = null,
-		?DocumentCardMetaResolver $cardMetaResolver = null,
+		?AuthorResolver $authorResolver = null,
 		?DocumentViewsSnapshotResolver $viewsSnapshotResolver = null,
 		?DocumentLastChangeResolver $lastChangeResolver = null,
 		?DocumentSubscriptionStateResolver $subscriptionStateResolver = null,
 		?DocumentBacklinksSnapshotResolver $backlinksSnapshotResolver = null,
 		?FavoriteRepository $favoriteRepository = null,
+		?NodeContextResolver $nodeContextResolver = null,
+		?CollectionStateResolver $collectionStateResolver = null,
+		?DocumentFilesMapService $filesMapService = null,
 	)
 	{
 		$this->documentRepository = $documentRepository ?? new DocumentRepository();
 		$this->collectionRepository = $collectionRepository ?? new CollectionRepository();
 		$this->recycleBinRepository = $recycleBinRepository ?? new RecycleBinRepository();
-		$this->cardMetaResolver = $cardMetaResolver ?? new DocumentCardMetaResolver();
+		$this->authorResolver = $authorResolver ?? new AuthorResolver();
 		// [#6] Same initial "who viewed" snapshot DocumentController bundles for the plain
 		// getAction bootstrap — the direct-open (sidebar deep-link) path needs it too, since
 		// both feed the same DocumentEditorComponent/ActivityLineComponent tree on the client.
@@ -65,9 +84,46 @@ class DirectOpenContextService
 		// very same activity line as getAction.
 		$this->backlinksSnapshotResolver = $backlinksSnapshotResolver ?? new DocumentBacklinksSnapshotResolver();
 		$this->favoriteRepository = $favoriteRepository ?? new FavoriteRepository();
+		// How much lies directly inside the document. The block of nested documents is drawn from it,
+		// so it has to travel with the server-rendered page as well: a direct link never asks
+		// getOpenContext, and without this the block was there only when the reader came from a list.
+		$this->nodeContextResolver = $nodeContextResolver ?? new NodeContextResolver();
+		// State of the base the document lies in: the path above the text names the base wherever
+		// the document is read, but opens it only while the base itself is live.
+		$this->collectionStateResolver = $collectionStateResolver ?? new CollectionStateResolver();
+		$this->filesMapService = $filesMapService ?? new DocumentFilesMapService();
+		$this->cardBuilder = new BranchCardBuilder();
 	}
 
 	public function resolve(int $documentId): ?array
+	{
+		$context = $this->buildContext($documentId);
+		if ($context === null)
+		{
+			return null;
+		}
+
+		// State-aware and counted in one place on the server: how much lies inside, and - for a
+		// deleted node - both dates of its deletion. Written onto the document payload, which is what
+		// the editor reads, and beside it, which is what the open-context action answers with.
+		$node = $this->nodeContextResolver->resolve($documentId, $this->getCurrentUserId());
+		if (is_array($context['document'] ?? null))
+		{
+			$context['document'] = $node + $context['document'];
+
+			// The same map DocumentController::getAction hands out: a direct link opens the editor from
+			// this payload and would otherwise resolve every file of the document in a second request.
+			if (!($context['document']['isTrashed'] ?? false))
+			{
+				$context['document']['files'] = (object)$this->filesMapService->build($documentId);
+				(new SharedSectionReadService())->markOpened($this->getCurrentUserId(), $documentId);
+			}
+		}
+
+		return $node + $context;
+	}
+
+	private function buildContext(int $documentId): ?array
 	{
 		if ($documentId <= 0)
 		{
@@ -109,7 +165,25 @@ class DirectOpenContextService
 		}
 
 		$isTargetArchived = (bool)$targetDocument->getIsArchived();
-		$snapshot = DocumentAccessService::getCurrentUserSnapshot($documentId, $collectionId, $isTargetArchived);
+		// A template is opened by the address of a document, but it stands outside any tree: nobody holds a
+		// level on its system base, so it is read and edited by its own rows alone.
+		$isTemplate = DocumentAccessService::resolveKind($documentId) === DocumentAccessService::KIND_TEMPLATE;
+		if ($isTemplate && !Feature::isEnabled(Templates::class))
+		{
+			return null;
+		}
+
+		$snapshot = DocumentAccessService::getCurrentUserSnapshot(
+			$documentId,
+			$collectionId,
+			$isTargetArchived,
+			[DocumentAccessService::STATE_ARCHIVED],
+		);
+		if ($isTemplate)
+		{
+			return $snapshot['canView'] ? $this->buildTemplateContext($targetDocument, $documentId, $snapshot) : null;
+		}
+
 		if (!$snapshot['canViewCollection'])
 		{
 			if (!$snapshot['canView'])
@@ -125,10 +199,11 @@ class DirectOpenContextService
 
 		// archived target is hidden from the sidebar tree, so skip building expansion state for it
 		$shouldExpandSidebarTree = !$isTargetArchived;
+		$isTargetInTree = !$isTargetArchived && !$isTemplate;
 
 		$ancestorIds = [];
 		$ancestorPairs = [];
-		if ($shouldExpandSidebarTree)
+		if ($isTargetInTree)
 		{
 			$ancestorDocuments = $this->documentRepository->getDocumentPathToRoot(
 				$documentId,
@@ -148,7 +223,11 @@ class DirectOpenContextService
 				}
 
 				$ancestorIds[] = $ancestorId;
-				$ancestorPairs[] = new BreadcrumbAncestor($ancestorId, (string)$ancestorDocument->getTitle());
+				$ancestorPairs[] = new BreadcrumbAncestor(
+					$ancestorId,
+					(string)$ancestorDocument->getTitle(),
+					$ancestorDocument->getEmoji(),
+				);
 			}
 		}
 
@@ -159,26 +238,71 @@ class DirectOpenContextService
 		}
 
 		$branchParentIds = array_merge([null], $ancestorIds);
+		// The node on the way to the document in each branch: the next ancestor, the document itself in the
+		// last one. An archived document is not in the tree, so there is no way to it to keep.
+		$chainIds = $isTargetInTree ? array_merge($ancestorIds, [$documentId]) : [];
 		$branchDocumentsByKey = [];
-		$branchDocumentIds = [];
-		$targetDocumentFromBranches = null;
+		$branchCursors = [];
+		$pinsByKey = [];
 
-		foreach ($branchParentIds as $parentId)
+		foreach ($branchParentIds as $level => $parentId)
 		{
 			$branchKey = $this->branchKey($collectionId, $parentId);
 			$branchDocuments = $this->documentRepository->getDocumentsByParent(
 				$collectionId,
 				$parentId,
+				self::BRANCH_PAGE_SIZE + 1,
 			);
+			$hasNextPage = count($branchDocuments) > self::BRANCH_PAGE_SIZE;
+			$branchDocuments = array_slice($branchDocuments, 0, self::BRANCH_PAGE_SIZE);
 			$branchDocumentsByKey[$branchKey] = $branchDocuments;
 
+			$last = end($branchDocuments);
+			$branchCursors[$branchKey] = ($hasNextPage && $last instanceof Document)
+				? ['position' => (int)$last->getPosition(), 'id' => (int)$last->getId()]
+				: null
+			;
+
+			$chainId = $chainIds[$level] ?? null;
+			$pageIds = array_map(static fn(Document $document): int => (int)$document->getId(), $branchDocuments);
+			if ($hasNextPage && $chainId !== null && !in_array($chainId, $pageIds, true))
+			{
+				$pinsByKey[$branchKey] = ['id' => $chainId, 'parentId' => $parentId];
+			}
+		}
+
+		// A node of the chain beyond the first page is pinned after it and leaves the cursor where it is:
+		// "more" brings it again in its place, and the client merges rows by id.
+		if ($pinsByKey !== [])
+		{
+			$pinIds = array_column($pinsByKey, 'id');
+			$livePinIds = $this->documentRepository->findLiveIdsByFilter(
+				['=COLLECTION_ID' => $collectionId],
+				$pinIds,
+				count($pinIds),
+			);
+			$pinnedById = [];
+			foreach ($this->documentRepository->getMetaByIds($livePinIds) as $pinned)
+			{
+				$pinnedById[(int)$pinned->getId()] = $pinned;
+			}
+
+			foreach ($pinsByKey as $branchKey => $pin)
+			{
+				$pinned = $pinnedById[$pin['id']] ?? null;
+				if ($pinned !== null && $this->toNullableInt($pinned->getParentId()) === $pin['parentId'])
+				{
+					$branchDocumentsByKey[$branchKey][] = $pinned;
+				}
+			}
+		}
+
+		$branchDocumentIds = [];
+		$targetDocumentFromBranches = null;
+		foreach ($branchDocumentsByKey as $branchDocuments)
+		{
 			foreach ($branchDocuments as $branchDocument)
 			{
-				if (!$branchDocument instanceof Document)
-				{
-					continue;
-				}
-
 				$branchDocumentId = (int)$branchDocument->getId();
 				if ($branchDocumentId <= 0)
 				{
@@ -195,77 +319,64 @@ class DirectOpenContextService
 
 		$targetDocumentEntity = $targetDocumentFromBranches ?? $targetDocument;
 		$targetDocumentId = (int)$targetDocumentEntity->getId();
-		if (!$isTargetArchived && !isset($branchDocumentIds[$targetDocumentId]))
+		if ($isTargetInTree && !isset($branchDocumentIds[$targetDocumentId]))
 		{
 			return null;
 		}
 
-		$hasChildrenMap = $this->documentRepository->getHasChildrenMap(
+		// The same counts, stars and authors TreeProvider::getListByParent answers a branch with: a card
+		// must not change when the reader comes to it through a link instead of through the tree.
+		$cardIds = array_keys($branchDocumentIds);
+		$childCountMap = $this->documentRepository->getChildrenCountMapByParentIds(
 			$collectionId,
-			array_keys($branchDocumentIds),
+			$cardIds,
+		);
+		$favoriteIds = $this->favoriteRepository->findFavoriteEntityIds(
+			$this->getCurrentUserId(),
+			FavoriteTable::ENTITY_TYPE_DOCUMENT,
+			$cardIds,
 		);
 
-		$authorIdByDocumentId = [];
+		$rowsByKey = [];
+		$authorIds = [];
 		foreach ($branchParentIds as $parentId)
 		{
 			$branchKey = $this->branchKey($collectionId, $parentId);
+			$rowsByKey[$branchKey] = [];
 			foreach ($branchDocumentsByKey[$branchKey] ?? [] as $child)
 			{
-				if (!$child instanceof Document)
+				if (!$child instanceof Document || (int)$child->getId() <= 0 || $child->getIsArchived())
 				{
 					continue;
 				}
-				$childId = (int)$child->getId();
-				if ($childId <= 0 || $child->getIsArchived())
-				{
-					continue;
-				}
-				$authorIdByDocumentId[$childId] = (int)$child->getCreatedBy();
+
+				$row = $child->collectValues();
+				$rowsByKey[$branchKey][] = $row;
+				$authorIds[] = (int)$row['CREATED_BY'];
 			}
 		}
-		$cardMeta = $this->cardMetaResolver->resolve($authorIdByDocumentId);
+		$authors = $this->authorResolver->resolve($authorIds);
+
+		$allRows = $rowsByKey === [] ? [] : array_merge(...array_values($rowsByKey));
+		$cards = (new RowEditRightsResolver())->apply(
+			$this->getCurrentUserId(),
+			$this->cardBuilder->build($allRows, $authors, $childCountMap, $favoriteIds),
+		);
+		$cardById = array_column($cards, null, 'id');
 
 		$branches = [];
-		foreach ($branchParentIds as $parentId)
+		foreach ($rowsByKey as $branchKey => $rows)
 		{
-			$branchKey = $this->branchKey($collectionId, $parentId);
-			$branchDocumentsSource = $branchDocumentsByKey[$branchKey] ?? [];
-			$branchDocuments = [];
-			foreach ($branchDocumentsSource as $child)
-			{
-				if (!$child instanceof Document)
-				{
-					continue;
-				}
-
-				$childId = (int)$child->getId();
-				if ($childId <= 0 || $child->getIsArchived())
-				{
-					continue;
-				}
-
-				$meta = $cardMeta[$childId] ?? ['excerpt' => '', 'author' => null];
-				$branchDocuments[] = [
-					'id' => $childId,
-					'collectionId' => $child->getCollectionId(),
-					'parentId' => $this->toNullableInt($child->getParentId()),
-					'title' => $child->getTitle(),
-					'position' => $child->getPosition(),
-					'hasChildren' => (bool)($hasChildrenMap[$childId] ?? false),
-					'isArchived' => false,
-					'excerpt' => $meta['excerpt'],
-					'author' => $meta['author'],
-				];
-			}
-
-			$branches[$branchKey] = $branchDocuments;
+			$branches[$branchKey] = array_map(static fn(array $row): array => $cardById[(int)$row['ID']], $rows);
 		}
 
 		$collectionName = '';
+		$collectionEmoji = null;
 		$collection = $this->collectionRepository->getById($collectionId);
 		if ($collection !== null)
 		{
 			$collectionName = trim($collection->getName());
+			$collectionEmoji = $collection->getEmoji();
 		}
 
 		$normalizedCollectionName = trim($collectionName);
@@ -292,24 +403,32 @@ class DirectOpenContextService
 			'id' => $targetDocumentId,
 			'collectionId' => $collectionId,
 			'collectionTitle' => $normalizedCollectionName,
+			'collectionEmoji' => $collectionEmoji,
+			'collectionState' => $this->collectionStateResolver->resolve($collectionId)->value,
 			'canEdit' => $canEditDocument,
 			'canEditCollection' => $canEditCollection,
 			'canManagePermissions' => $canManagePermissions,
 			'parentId' => $this->toNullableInt($targetDocumentEntity->getParentId()),
 			'title' => $targetDocumentEntity->getTitle(),
+			'emoji' => $targetDocument->getEmoji(),
+			'isTitleDefault' => (bool)$targetDocument->getIsTitleDefault(),
 			// Mirrors DocumentController::getAction so the activity-line "Создан …" fallback
 			// works on the direct-open / server-render bootstrap path, not only via getAction.
 			'createdAt' => $targetDocument->getCreatedAt()->format('c'),
 			'contentFormat' => $targetDocument->getContentFormat(),
 			'position' => $targetDocumentEntity->getPosition(),
+			'isTemplate' => $isTemplate,
 			'isArchived' => $isTargetArchived,
 			'archivedAt' => $targetArchivedAt?->format('c'),
 			'isTrashed' => false,
-			'hasChildren' =>(bool)($hasChildrenMap[$targetDocumentId] ?? false),
 			'ancestors' => BreadcrumbAncestor::listToArray($ancestorPairs),
 			'views' => $this->viewsSnapshotResolver->resolve($targetDocumentId),
 			'lastChange' => $this->lastChangeResolver->resolve($targetDocumentId),
-			'subscription' => $this->subscriptionStateResolver->resolve($targetDocumentId, $this->getCurrentUserId()),
+			// Nobody follows a template, so it has no bell to ask about.
+			'subscription' => $this->subscriptionStateResolver->resolve(
+				$isTemplate ? 0 : $targetDocumentId,
+				$this->getCurrentUserId(),
+			),
 			'backlinks' => $this->backlinksSnapshotResolver->resolve($targetDocumentId),
 			'isFavorite' => $this->isFavorite($targetDocumentId),
 		];
@@ -346,6 +465,7 @@ class DirectOpenContextService
 			],
 			'expandedDocs' => $expandedDocs,
 			'branches' => $branches,
+			'branchCursors' => $branchCursors,
 			'document' => $targetDocumentPayload,
 		];
 
@@ -394,6 +514,7 @@ class DirectOpenContextService
 			}
 		}
 
+		$collectionLabel = $this->resolveCollectionLabel($collectionId);
 		$archivedAt = $document->getArchivedAt();
 		$targetDocumentPayload = [
 			'id' => $documentId,
@@ -403,6 +524,8 @@ class DirectOpenContextService
 			'sharedAccess' => true,
 			'parentId' => $visibleParentId,
 			'title' => $document->getTitle(),
+			'emoji' => $document->getEmoji(),
+			'isTitleDefault' => (bool)$document->getIsTitleDefault(),
 			'createdAt' => $document->getCreatedAt()->format('c'),
 			'contentFormat' => $document->getContentFormat(),
 			'position' => $document->getPosition(),
@@ -410,7 +533,8 @@ class DirectOpenContextService
 			'archivedAt' => $archivedAt?->format('c'),
 			'isTrashed' => false,
 			'hasChildren' =>false,
-			'collectionTitle' => $this->resolveCollectionTitle($collectionId),
+			'collectionTitle' => $collectionLabel['title'],
+			'collectionEmoji' => $collectionLabel['emoji'],
 			// Container id for the accessible-tree namespace (children block / shared branches).
 			// Not collectionId: that field is what would make the breadcrumb container clickable.
 			'sharedCollectionId' => $collectionId,
@@ -452,21 +576,107 @@ class DirectOpenContextService
 		];
 	}
 
-	private function resolveCollectionTitle(int $collectionId): string
+	/**
+	 * A template has no tree to open and no base to name: the document alone, with what its reader may do.
+	 */
+	private function buildTemplateContext(Document $document, int $documentId, array $snapshot): array
+	{
+		$userId = $this->getCurrentUserId();
+		$canEdit = $snapshot['canEdit'];
+		$collabMeta = (new CollaborationProvider())->buildCollaborationMeta(
+			$documentId,
+			(int)$document->getCollectionId(),
+			$userId,
+			$canEdit,
+			$document->getContentFormat(),
+			$document->getMaterializedUptoId(),
+		);
+
+		$targetDocumentPayload = [
+			'id' => $documentId,
+			'collectionTitle' => '',
+			'collectionEmoji' => null,
+			'collectionState' => ContentState::Live->value,
+			'canEdit' => $canEdit,
+			'canEditCollection' => false,
+			'canManagePermissions' => false,
+			'sharedAccess' => false,
+			'parentId' => null,
+			'title' => $document->getTitle(),
+			'emoji' => $document->getEmoji(),
+			'isTitleDefault' => (bool)$document->getIsTitleDefault(),
+			'createdAt' => $document->getCreatedAt()->format('c'),
+			'contentFormat' => $document->getContentFormat(),
+			'position' => $document->getPosition(),
+			'isTemplate' => true,
+			'template' => [
+				'isPublic' => (new TemplateAccessWriter())->isPublic([$documentId])[$documentId] ?? false,
+				'canManage' => DocumentAccessService::canManageTemplate($userId, $documentId),
+				'ownerId' => (int)$document->getCreatedBy(),
+			],
+			'isArchived' => false,
+			'archivedAt' => null,
+			'isTrashed' => false,
+			'ancestors' => [],
+			'views' => $this->viewsSnapshotResolver->resolve($documentId),
+			'lastChange' => $this->lastChangeResolver->resolve($documentId),
+			// Nobody follows a template, so it has no bell to ask about.
+			'subscription' => $this->subscriptionStateResolver->resolve(0, $userId),
+			'backlinks' => $this->backlinksSnapshotResolver->resolve($documentId),
+			'isFavorite' => $this->isFavorite($documentId),
+		];
+
+		$yjsState = $document->getYjsState();
+		if (
+			$document->getContentFormat() === DocumentTable::CONTENT_FORMAT_YJS
+			&& $yjsState !== null
+			&& $yjsState !== ''
+		)
+		{
+			$targetDocumentPayload['yjsState'] = $yjsState;
+		}
+		else
+		{
+			$targetDocumentPayload['markdown'] = $document->getMarkdown();
+		}
+
+		if ($collabMeta !== null)
+		{
+			$targetDocumentPayload['collaboration'] = $collabMeta;
+		}
+
+		return [
+			'selectedCollectionId' => null,
+			'selectedDocId' => $documentId,
+			'collections' => [],
+			'expandedCollections' => [],
+			'expandedDocs' => [],
+			'branches' => [],
+			'document' => $targetDocumentPayload,
+		];
+	}
+
+	/**
+	 * @return array{title: string, emoji: string|null}
+	 */
+	private function resolveCollectionLabel(int $collectionId): array
 	{
 		if ($collectionId <= 0)
 		{
-			return '';
+			return ['title' => '', 'emoji' => null];
 		}
 
 		$row = CollectionTable::query()
-			->setSelect(['NAME'])
+			->setSelect(['NAME', 'EMOJI'])
 			->where('ID', $collectionId)
 			->setCacheTtl(60)
 			->fetch()
 		;
 
-		return $row === false ? '' : trim((string)($row['NAME'] ?? ''));
+		return $row === false
+			? ['title' => '', 'emoji' => null]
+			: ['title' => trim((string)($row['NAME'] ?? '')), 'emoji' => $row['EMOJI'] ?? null]
+		;
 	}
 
 	private function buildTrashedContext(
@@ -478,43 +688,52 @@ class DirectOpenContextService
 	): array
 	{
 		$rawCollectionId = (int)$document->getCollectionId();
-		$collectionAlive = false;
+		$isTemplate = TemplatesCollection::isTemplates($rawCollectionId);
+		// Presence of the base, not its state: an archived base keeps its row and its name.
+		$hasCollection = false;
 		$collectionTitle = '';
-		if ($rawCollectionId > 0)
+		$collectionEmoji = null;
+		// The system base of a template is named nowhere; it never goes away, so a template is no orphan.
+		if ($rawCollectionId > 0 && !$isTemplate)
 		{
 			$row = CollectionTable::query()
-				->setSelect(['ID', 'NAME'])
+				->setSelect(['ID', 'NAME', 'EMOJI'])
 				->where('ID', $rawCollectionId)
 				->fetch()
 			;
 			if ($row !== false)
 			{
-				$collectionAlive = true;
+				$hasCollection = true;
 				$collectionTitle = (string)($row['NAME'] ?? '');
+				$collectionEmoji = $row['EMOJI'] ?? null;
 			}
 		}
 
-		$exposedCollectionId = $collectionAlive ? $rawCollectionId : 0;
-		$exposedCollectionTitle = $collectionAlive ? $collectionTitle : '';
+		$exposedCollectionId = $hasCollection ? $rawCollectionId : 0;
+		$exposedCollectionTitle = $hasCollection ? $collectionTitle : '';
 
 		$archivedAt = $document->getArchivedAt();
 		$targetDocumentPayload = [
 			'id' => $documentId,
 			'collectionId' => $exposedCollectionId,
 			'collectionTitle' => $exposedCollectionTitle,
+			'collectionEmoji' => $hasCollection ? $collectionEmoji : null,
+			'collectionState' => $this->collectionStateResolver->resolve($exposedCollectionId)->value,
 			'canEdit' => false,
 			'canEditCollection' => false,
 			'parentId' => $this->toNullableInt($document->getParentId()),
 			'title' => $document->getTitle(),
+			'emoji' => $document->getEmoji(),
 			'createdAt' => $document->getCreatedAt()->format('c'),
 			'contentFormat' => $document->getContentFormat(),
 			'position' => $document->getPosition(),
+			'isTemplate' => $isTemplate,
 			'isArchived' => (bool)$document->getIsArchived(),
 			'archivedAt' => $archivedAt !== null ? $archivedAt->format('c') : null,
 			'isTrashed' => true,
 			'recycleBinId' => (int)$record->getId(),
 			'trashedAt' => $record->getTrashedAt()->format('c'),
-			'isOrphan' => !$collectionAlive,
+			'isOrphan' => !$hasCollection && !$isTemplate,
 			'canRestore' => $canRestore,
 			'canHardDelete' => $canHardDelete,
 			'hasChildren' => false,

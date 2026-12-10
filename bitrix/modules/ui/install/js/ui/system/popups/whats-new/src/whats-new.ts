@@ -1,4 +1,4 @@
-import { Dom, Event, Loc, Tag, Text as TextUtil, Type } from 'main.core';
+import { Dom, Event, Loc, Tag, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { Popup } from 'main.popup';
 import { Icon, Outline } from 'ui.icon-set.api.core';
@@ -825,11 +825,10 @@ export class WhatsNew extends EventEmitter
 		 * it with the tokens the design names for the element - a tinted fill, a faint white stroke, white text.
 		 *
 		 * A chip is a control by nature: it comes focusable and answers the pointer. The mark is a badge and
-		 * promises no action, so the focus stop is taken away here and the pointer in the stylesheet. The word is
-		 * encoded first: the chip lays its text into the markup as it is, and a word of a consumer must stay a word.
+		 * promises no action, so the focus stop is taken away here and the pointer in the stylesheet.
 		 */
 		const chip: Chip = new Chip({
-			text: TextUtil.encode(this.#label),
+			text: this.#label,
 			size: ChipSize.Xs,
 			design: ChipDesign.Outline,
 		});

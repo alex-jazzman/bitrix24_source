@@ -10,8 +10,16 @@
 			this.buttonNode = BX(parameters.buttonId);
 			this.activeButtonNode = BX(parameters.activeButtonId);
 			this.agreementBlockNode = BX(parameters.agreementBlockId);
+			this.agreementNameIndex = 0;
 
 			this.bindEvents();
+			this.labelSelectors();
+			this.makeLinkButtonsFocusable();
+			// The selector of main adds agreement blocks by itself, they get their names and buttons as they appear.
+			new MutationObserver(function() {
+				this.labelSelectors();
+				this.makeLinkButtonsFocusable();
+			}.bind(this)).observe(this.agreementBlockNode, { childList: true, subtree: true });
 		},
 
 		bindEvents: function()
@@ -69,7 +77,92 @@
 
 		toggleAgreementBlock: function()
 		{
+			// Set before the animation starts: a block on its way out must leave the Tab order at once.
+			this.setBlockInert(!this.activeButtonNode.checked);
 			BX.animationHandler.fadeSlideToggleByClass(this.agreementBlockNode)
+		},
+
+		setBlockInert: function(isInert)
+		{
+			if (isInert)
+			{
+				this.agreementBlockNode.setAttribute('inert', '');
+			}
+			else
+			{
+				this.agreementBlockNode.removeAttribute('inert');
+			}
+		},
+
+		// The list of main has no label of its own: it is named by the visible caption next to it.
+		labelSelectors: function()
+		{
+			var blocks = this.agreementBlockNode.querySelectorAll('.main-user-consent-selector-block');
+			for (var i = 0; i < blocks.length; i++)
+			{
+				var select = blocks[i].querySelector('select.main-user-consent-selector-block-input-item');
+				var caption = blocks[i].querySelector('.main-user-consent-selector-block-name');
+				if (!select || !caption || select.hasAttribute('aria-labelledby'))
+				{
+					continue;
+				}
+
+				if (!caption.id)
+				{
+					caption.id = 'salescenter-userconsent-agreement-name-' + (++this.agreementNameIndex);
+				}
+				select.setAttribute('aria-labelledby', caption.id);
+			}
+		},
+
+		// The links «add» and «delete» of main have no href: Tab skips them and the keyboard cannot press them.
+		makeLinkButtonsFocusable: function()
+		{
+			var links = this.agreementBlockNode.querySelectorAll('a[data-bx-link-add], a[data-bx-delete]');
+			for (var i = 0; i < links.length; i++)
+			{
+				var link = links[i];
+				if (link.hasAttribute('href') || link.hasAttribute('tabindex'))
+				{
+					continue;
+				}
+
+				link.setAttribute('role', 'button');
+				link.setAttribute('tabindex', '0');
+				BX.addClass(link, 'salescenter-a11y-focusable');
+				BX.bind(link, 'keydown', this.onLinkButtonKeyDown.bind(this));
+				if (link.hasAttribute('data-bx-delete'))
+				{
+					BX.bind(link, 'click', this.onDeleteClick.bind(this));
+				}
+			}
+		},
+
+		onLinkButtonKeyDown: function(event)
+		{
+			if (event.key !== 'Enter' && event.key !== ' ')
+			{
+				return;
+			}
+
+			event.preventDefault();
+			if (!event.repeat)
+			{
+				event.currentTarget.click();
+			}
+		},
+
+		// main removes the block together with its focused delete link; the focus goes on to the add link.
+		onDeleteClick: function(event)
+		{
+			var link = event.currentTarget;
+			setTimeout(function() {
+				var addLink = this.agreementBlockNode.querySelector('a[data-bx-link-add]');
+				if (!link.isConnected && addLink && BX.UI.Accessibility.FocusNavigator.isFocusLost())
+				{
+					BX.UI.Accessibility.FocusNavigator.restoreFocus(addLink, { preventScroll: true });
+				}
+			}.bind(this), 0);
 		}
 	}
 })();

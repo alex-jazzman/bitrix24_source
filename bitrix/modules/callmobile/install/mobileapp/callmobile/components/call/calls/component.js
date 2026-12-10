@@ -46,7 +46,15 @@
 		onContactListMenuChoose: "onContactListMenuChoose"
 	}
 
+	const AnswerStage = {
+		ANSWER: "ANSWER",
+		SDK_CONNECT: "SDK_CONNECT",
+		SEND_READY: "SEND_READY",
+		SDK_CALL: "SDK_CALL"
+	}
+
 	const eventTimeRange = 30;
+	const SYNC_CALL_REFUSAL = 'syncCallActive';
 	const crmPathTemplate = "mobile/crm/#ENTITY#/?page=view&#ENTITY#_id=#ID#";
 	const entityTypes = ["lead", "contact", "company", "deal"];
 	const inAppOpener = () => {
@@ -114,6 +122,50 @@
 		return input;
 	}
 
+	/**
+	 * The native Sync module is optional: an app may lack it, and an old one lacks `setHostBusy`.
+	 * Such a module never counts as a Sync call, so the telephony keeps working as before.
+	 *
+	 * @returns {boolean}
+	 */
+	function isSyncCallActive()
+	{
+		try
+		{
+			const sync = jn.require('native/syncconnector')?.sync;
+
+			return typeof sync?.setHostBusy === 'function' && sync.isCallActive === true;
+		}
+		catch
+		{
+			CallUtil.error('[MobileTelephony] native/syncconnector: isCallActive read failed');
+
+			return false;
+		}
+	}
+
+	/**
+	 * While the app holds a call of its own, the native Sync module refuses an incoming Sync call.
+	 *
+	 * @param {string} source
+	 * @param {boolean} busy
+	 */
+	function setSyncHostBusy(source, busy)
+	{
+		try
+		{
+			const sync = jn.require('native/syncconnector')?.sync;
+			if (typeof sync?.setHostBusy === 'function')
+			{
+				sync.setHostBusy({ source, busy });
+			}
+		}
+		catch
+		{
+			CallUtil.error('[MobileTelephony] native/syncconnector: setHostBusy failed');
+		}
+	}
+
 // endregion Common functions
 
 	include("Calls");
@@ -178,9 +230,31 @@
 			this.transferUser = 0;
 
 			// flags
-			this.callInit = false;
-			this.callActive = false;
+			let callInit = false;
+			let callActive = false;
+			const reportSyncHostBusy = () => {
+				setSyncHostBusy('telephony', Boolean(callInit || callActive));
+			};
+			Object.defineProperty(this, 'callInit', {
+				get: () => callInit,
+				set: (value) => {
+					callInit = value;
+					reportSyncHostBusy();
+				},
+			});
+			Object.defineProperty(this, 'callActive', {
+				get: () => callActive,
+				set: (value) => {
+					callActive = value;
+					reportSyncHostBusy();
+				},
+			});
+			// real media-established flag: only _onCallConnected sets it, unlike callActive
+			// which the signaling Pull `start` also raises before any media
+			this.mediaConnected = false;
 			this.answered = false;
+			this.answerFailed = false;
+			this.callFormGeneration = 0;
 			this.debug = true;
 			this.connected = false;
 			this.authorized = false;
@@ -211,6 +285,10 @@
 			this._onNativeCallAnsweredHandler = this._onNativeCallAnswered.bind(this);
 			this._onNativeCallEndedHandler = this._onNativeCallEnded.bind(this);
 			this._onNativeCallMutedHandler = this._onNativeCallMuted.bind(this);
+
+			// A flag raised by a previous JS context of the component must not outlive it.
+			setSyncHostBusy('telephony', false);
+
 			this.init();
 		}
 
@@ -562,6 +640,7 @@
 				return;
 			}
 			this.answered = true;
+			this.answerFailed = false;
 			this.updateUI({
 				state: TelephonyUiState.WAITING,
 				footerLabels: {
@@ -574,55 +653,120 @@
 				status: BX.message('IM_M_CALL_ST_CONNECT'),
 			});
 
-			TelephonySignaling.sendAnswer((this.callId)).catch(
-				(data) =>
+			// the chain can outlive the call, so every stage is bound to the captured id
+			const callId = this.callId;
+			let stage = AnswerStage.ANSWER;
+
+			TelephonySignaling.sendAnswer(callId)
+				.then(() =>
 				{
-					let answer = data.answer;
-					let statusLabel = null;
-
-					this.log('voximplant.call.answer error: ', answer);
-
-					// call could be already finished by this moment
-					if (!this.callInit && !this.callActive)
+					if (callId !== this.callId)
 					{
-						return;
+						return null;
 					}
 
-					this.ui.stopSound();
-					if (answer.error === 'ERROR_NOT_FOUND')
-					{
-						statusLabel = BX.message("IM_M_CALL_ALREADY_FINISHED");
-					}
-					else if (answer.error === 'ERROR_WRONG_STATE')
-					{
-						statusLabel = BX.message("IM_M_CALL_ALREADY_ANSWERED");
-					}
-					else
-					{
-						statusLabel = BX.message("IM_PHONE_ERROR");
-					}
-
-					this.updateUI({
-						footerLabels: {
-							callStateLabel: {
-								text: statusLabel,
-							},
-						},
-						state: TelephonyUiState.FINISHED,
-
-						type: TelephonyUiState.FINISHED,
-						error: statusLabel,
-					});
-				}
-			).then(
-				() => VIClientWrapper.getClient()
-			).then(
-				() =>
+					stage = AnswerStage.SDK_CONNECT;
+					return VIClientWrapper.getClient();
+				})
+				.then(() =>
 				{
-					CallUtil.log("voximplant.call.sendReady")
-					BX.rest.callMethod('voximplant.call.sendReady', {'CALL_ID': this.callId})
-				}
-			);
+					if (callId !== this.callId)
+					{
+						CallUtil.log("answerCall: call " + callId + " is not current anymore, skip sendReady");
+						return null;
+					}
+
+					stage = AnswerStage.SEND_READY;
+					CallUtil.log("voximplant.call.sendReady");
+					return BX.rest.callMethod('voximplant.call.sendReady', {'CALL_ID': callId});
+				})
+				.catch((error) => this.failAnswer(stage, error, callId));
+		}
+
+		failAnswer(stage, error, callId)
+		{
+			// a stale chain must not touch the state of another (or already finished) call
+			if (callId !== this.callId)
+			{
+				CallUtil.log("answerCall: skip failAnswer for outdated call " + callId);
+				return;
+			}
+
+			// Media is already established: a late asynchronous failure must not tear down
+			// a healthy conversation.
+			// keyed on mediaConnected, not the signaling callActive that Pull `start` raises
+			if (this.mediaConnected)
+			{
+				CallUtil.log("answerCall: skip failAnswer, call " + callId + " is already connected");
+				return;
+			}
+
+			if (this.answerFailed)
+			{
+				return;
+			}
+			this.answerFailed = true;
+
+			const restError = (error && error.answer) ? error.answer.error : null;
+			CallUtil.error("answerCall failed on stage " + stage, error);
+
+			// call could be already finished by this moment
+			if (!this.callInit && !this.callActive)
+			{
+				return;
+			}
+
+			let statusLabel = null;
+			let notify = true;
+
+			// terminal outcomes, not connection errors
+			if (restError === 'ERROR_NOT_FOUND')
+			{
+				statusLabel = BX.message("IM_M_CALL_ALREADY_FINISHED");
+				notify = false;
+			}
+			else if (restError === 'ERROR_WRONG_STATE')
+			{
+				statusLabel = BX.message("IM_M_CALL_ALREADY_ANSWERED");
+				notify = false;
+			}
+			else if (error instanceof DeviceAccessError)
+			{
+				statusLabel = BX.message("IM_PHONE_ERR_NO_MIC");
+				CallUtil.showDeviceAccessConfirm(false, () => Application.openSettings());
+			}
+			else
+			{
+				statusLabel = BX.message("IM_PHONE_ERROR");
+			}
+
+			this.ui.stopSound();
+			this.updateUI({
+				footerLabels: {
+					callStateLabel: {
+						text: statusLabel,
+					},
+				},
+				state: TelephonyUiState.FINISHED,
+
+				type: TelephonyUiState.FINISHED,
+				errorText: error instanceof DeviceAccessError ? null : statusLabel,
+			});
+
+			if (notify)
+			{
+				const reason = restError
+					|| (error instanceof Error && error.message)
+					|| (BX.type.isNotEmptyString(error) && error)
+					|| 'unknown error';
+
+				BX.rest.callMethod('voximplant.call.onConnectionError', {
+					'CALL_ID': callId,
+					'ERROR': stage + ': ' + reason,
+				}).catch((sendError) => CallUtil.error("voximplant.call.onConnectionError send error: ", sendError));
+			}
+
+			this.finishCall();
 		}
 
 		phoneCall(number, params, isNumberHidden = false)
@@ -660,6 +804,13 @@
 
 			if (this.callActive || this.callInit)
 			{
+				return false;
+			}
+
+			if (isSyncCallActive())
+			{
+				window.callController.showHasActiveCallHint();
+
 				return false;
 			}
 
@@ -719,13 +870,11 @@
 					this.isOutgoingCallCanceled = false;
 					return;
 				}
-				this.call = client.call(this.phoneNumber, this.phoneParams);
+				const sdkCall = client.call(this.phoneNumber, this.phoneParams);
+				this.call = sdkCall;
 
-				this.call.on(JNVICall.Events.Connected, this._onCallConnected.bind(this));
-				this.call.on(JNVICall.Events.Disconnected, this._onCallDisconnected.bind(this));
-				this.call.on(JNVICall.Events.Failed, this._onCallFailed.bind(this));
-				this.call.on(JNVICall.Events.Ringing, this._onCallProgressToneStart.bind(this));
-				this.call.start();
+				this.bindSdkCallEvents(sdkCall, true);
+				sdkCall.start();
 			}).catch((error) =>
 			{
 				console.error(error);
@@ -787,9 +936,13 @@
 		{
 			if (this.call)
 			{
-				this.call.hangup();
+				// drop the reference before hangup: a synchronous Failed/Disconnected echo
+				// from our own hangup must not pass the identity guard and paint an error
+				// (e.g. "subscriber unavailable" on a user-initiated decline/finish)
+				const call = this.call;
 				this.call = null;
 				this.isOutgoingCallCanceled = false;
+				call.hangup();
 			}
 
 			if (this.nativeCall)
@@ -809,7 +962,9 @@
 			// flags
 			this.callInit = false;
 			this.callActive = false;
+			this.mediaConnected = false;
 			this.answered = false;
+			this.answerFailed = false;
 			this.ignoreAnswerSelf = false;
 			this.isIncoming = false;
 			this.isTransfer = false;
@@ -1122,6 +1277,8 @@
 
 		showCallForm(params)
 		{
+			this.callFormGeneration++;
+
 			let callFormParams = this.getUiFields();
 
 			if (params.status)
@@ -1330,7 +1487,20 @@
 				CallUtil.error("Call originated too long time ago");
 			}
 
-			this._onCallInvite(nativeCall.params)
+			if (this._onCallInvite(nativeCall.params) === SYNC_CALL_REFUSAL)
+			{
+				try
+				{
+					nativeCall.finish();
+				}
+				catch
+				{
+					CallUtil.error('[MobileTelephony] finish of a native call during a Sync call failed');
+				}
+
+				return;
+			}
+
 			this._bindNativeCallEvents(nativeCall);
 
 			if (Application.isBackground())
@@ -1362,6 +1532,17 @@
 		_onIncomingCall(call)
 		{
 			this.log("_onIncomingCall", call);
+			// the SDK call may arrive after the local call is already finished or failed
+			if ((!this.callInit && !this.callActive) || this.answerFailed)
+			{
+				CallUtil.error("_onIncomingCall: no pending local call, declining SDK call");
+				if ("hangup" in call)
+				{
+					call.hangup();
+				}
+				return;
+			}
+
 			if (this.call)
 			{
 				this.log('call already exists');
@@ -1373,42 +1554,30 @@
 				this.sendSkip();
 				this.finishCall();
 				navigator.notification.alert(BX.message("MOBILE_CALL_UNSUPPORTED_VERSION"));
+				// the state is already reset: falling through would bind events
+				// on a call that has no "on" and finish the call twice
+				return;
 			}
 
 			this.call = call;
 
-			this.call.on(JNVICall.Events.Connected, this._onCallConnected.bind(this));
-			this.call.on(JNVICall.Events.Disconnected, this._onCallDisconnected.bind(this));
-			this.call.on(JNVICall.Events.Failed, this._onCallFailed.bind(this));
+			this.bindSdkCallEvents(this.call);
 
+			// a late continuation must act on the call it was started for, not on the current one
+			const callId = this.callId;
 			this.requestMicrophoneAccess().then(() =>
 			{
-				return this.call.answer();
+				if (callId !== this.callId || this.call !== call)
+				{
+					return null;
+				}
+
+				return call.answer();
 			}).catch((error) =>
 			{
 				console.error(error);
-				let stateLabel = null;
-				if (error instanceof DeviceAccessError)
-				{
-					stateLabel = BX.message("IM_PHONE_ERR_NO_MIC");
-					CallUtil.showDeviceAccessConfirm(false, () => Application.openSettings());
-				}
-				else
-				{
-					stateLabel = BX.message("MOBILEAPP_SOME_ERROR");
-				}
-
-				this.updateUI({
-					footerLabels: {
-						callStateLabel: {
-							text: stateLabel,
-						},
-					},
-					state: TelephonyUiState.FINISHED,
-					type: TelephonyUiState.FINISHED,
-					error: stateLabel,
-				});
-				this.finishCall();
+				// failAnswer owns the UI and frees the scenario via onConnectionError
+				this.failAnswer(AnswerStage.SDK_CALL, error, callId);
 			});
 		}
 
@@ -1445,6 +1614,35 @@
 			}
 		}
 
+		/**
+		 * Binds SDK call events through an identity guard: JNVICall gives no way to detach
+		 * handlers, so a late event of a finished or replaced call must be dropped here,
+		 * not allowed to touch the state of the current scenario.
+		 * @param {Object} call
+		 * @param {boolean} [withRinging=false]
+		 */
+		bindSdkCallEvents(call, withRinging = false)
+		{
+			const whenCurrent = (handler) => (e) =>
+			{
+				if (this.call !== call)
+				{
+					CallUtil.error("skipping an SDK call event of a stale call");
+					return;
+				}
+
+				handler(e);
+			};
+
+			call.on(JNVICall.Events.Connected, whenCurrent((e) => this._onCallConnected(e)));
+			call.on(JNVICall.Events.Disconnected, whenCurrent((e) => this._onCallDisconnected(e)));
+			call.on(JNVICall.Events.Failed, whenCurrent((e) => this._onCallFailed(e)));
+			if (withRinging)
+			{
+				call.on(JNVICall.Events.Ringing, whenCurrent((e) => this._onCallProgressToneStart(e)));
+			}
+		}
+
 		_onCallConnected(e)
 		{
 			this.log("_onCallConnected", e);
@@ -1452,6 +1650,7 @@
 			const status = isNewCallUI ? '' : BX.message('IM_M_CALL_ST_ONLINE')
 			this.setProgress('online', status);
 			this.callActive = true;
+			this.mediaConnected = true;
 		}
 
 		_onCallDisconnected(e)
@@ -1464,7 +1663,6 @@
 		_onCallFailed(e)
 		{
 			this.log("_onCallFailed", e);
-
 			let status = null;
 			if (isNewCallUI)
 			{
@@ -1539,7 +1737,14 @@
 				status,
 			});
 
+			const callFormGeneration = this.callFormGeneration;
 			setTimeout(() => {
+				// a new call may have started meanwhile: the delayed close must not shut its form
+				if (callFormGeneration !== this.callFormGeneration || this.callInit || this.callActive)
+				{
+					return;
+				}
+
 				this.closeCallForm();
 			}, 3000);
 		}
@@ -1764,7 +1969,7 @@
 			if (!CallUtil.isDeviceSupported())
 			{
 				navigator.notification.alert(BX.message("MOBILE_CALL_UNSUPPORTED_VERSION"));
-				return;
+				return false;
 			}
 
 			if (typeof (fabric) === "object")
@@ -1775,6 +1980,11 @@
 			if (this.callInit || this.callActive)
 			{
 				return false;
+			}
+
+			if (isSyncCallActive())
+			{
+				return SYNC_CALL_REFUSAL;
 			}
 
 			this.crmData = (params.CRM && params.CRM.FOUND) ? params.CRM : {};
@@ -1917,6 +2127,8 @@
 					error: errorText,
 				});
 			});
+
+			return true;
 		}
 
 		_onPullEventInvite(params, extra)
@@ -1944,12 +2156,9 @@
 				return false;
 			}
 
-			this.finishCall();
 			this.ui.stopSound();
 			this.closeCallForm();
-
-			this.callInit = true;
-			this.callId = params.callId;
+			this.finishCall();
 		}
 
 		_onPullEventTimeout(params)

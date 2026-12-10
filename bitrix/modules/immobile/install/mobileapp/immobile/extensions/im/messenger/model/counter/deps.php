@@ -6,6 +6,7 @@ return [
 		'utils/array',
 		'im:messenger/const',
 		'im:messenger/lib/logger',
+		'im:messenger/lib/mute',
 	],
 	'bundle' => [
 		'./src/default-element',

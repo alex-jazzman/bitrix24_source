@@ -47,6 +47,7 @@ class CBPBIConnectorDashboardResultActivity extends BaseActivity implements IBPC
 	private const RETURN_PARAM_BI_DASHBOARD_RESULT_URL_STRING = 'BI_DASHBOARD_RESULT_URL_STRING';
 	private const RETURN_PARAM_BI_DASHBOARD_RESULT_PINNED_CONTEXT = 'BI_DASHBOARD_RESULT_PINNED_CONTEXT';
 	private const RETURN_PARAM_BI_DASHBOARD_RESULT_FILE = 'BI_DASHBOARD_RESULT_FILE';
+	private const RETURN_PARAM_BI_DASHBOARD_RESULT_PERIOD_TEXT = 'BI_DASHBOARD_RESULT_PERIOD_TEXT';
 
 	private const PROPERTY_MAP_FIELD_NAME_FOR_ERROR_MESSAGE = 'nameForErrorMessage';
 
@@ -97,6 +98,7 @@ class CBPBIConnectorDashboardResultActivity extends BaseActivity implements IBPC
 			self::RETURN_PARAM_BI_DASHBOARD_RESULT_URL_STRING => null,
 			self::RETURN_PARAM_BI_DASHBOARD_RESULT_PINNED_CONTEXT => null,
 			self::RETURN_PARAM_BI_DASHBOARD_RESULT_FILE => null,
+			self::RETURN_PARAM_BI_DASHBOARD_RESULT_PERIOD_TEXT => null,
 		];
 
 		$this->setPropertiesTypes([
@@ -121,6 +123,9 @@ class CBPBIConnectorDashboardResultActivity extends BaseActivity implements IBPC
 			self::RETURN_PARAM_BI_DASHBOARD_RESULT_FILE => [
 				'Type' => FieldType::FILE,
 			],
+			self::RETURN_PARAM_BI_DASHBOARD_RESULT_PERIOD_TEXT => [
+				'Type' => FieldType::STRING,
+			],
 		]);
 	}
 
@@ -135,6 +140,7 @@ class CBPBIConnectorDashboardResultActivity extends BaseActivity implements IBPC
 		$this->{self::RETURN_PARAM_BI_DASHBOARD_RESULT_URL_STRING} = null;
 		$this->{self::RETURN_PARAM_BI_DASHBOARD_RESULT_PINNED_CONTEXT} = null;
 		$this->{self::RETURN_PARAM_BI_DASHBOARD_RESULT_FILE} = null;
+		$this->{self::RETURN_PARAM_BI_DASHBOARD_RESULT_PERIOD_TEXT} = null;
 	}
 
 	protected function internalExecute(): ErrorCollection
@@ -531,6 +537,7 @@ class CBPBIConnectorDashboardResultActivity extends BaseActivity implements IBPC
 			$this->{self::RETURN_PARAM_BI_DASHBOARD_RESULT_REASON_CODE} = $readiness->reason->code();
 			$this->{self::RETURN_PARAM_BI_DASHBOARD_RESULT_URL_STRING} = '';
 			$this->{self::RETURN_PARAM_BI_DASHBOARD_RESULT_PINNED_CONTEXT} = '';
+			$this->{self::RETURN_PARAM_BI_DASHBOARD_RESULT_PERIOD_TEXT} = '';
 
 			return;
 		}
@@ -542,6 +549,7 @@ class CBPBIConnectorDashboardResultActivity extends BaseActivity implements IBPC
 
 		$pinnedContext = PinnedContextPacker::pack($readiness->pinnedContext);
 		$this->{self::RETURN_PARAM_BI_DASHBOARD_RESULT_PINNED_CONTEXT} = $pinnedContext;
+		$this->{self::RETURN_PARAM_BI_DASHBOARD_RESULT_PERIOD_TEXT} = $readiness->pinnedContext->periodText;
 	}
 
 	/**

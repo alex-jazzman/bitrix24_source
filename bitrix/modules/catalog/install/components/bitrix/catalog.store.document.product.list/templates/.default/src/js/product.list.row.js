@@ -141,6 +141,7 @@ export class Row
 			// disable drag-n-drop events for text fields
 			Event.bind(node, 'mousedown', (event) => event.stopPropagation());
 			Event.bind(node, 'blur', editor.blurProductFieldHandler);
+			Event.bind(node, 'keydown', editor.keyDownProductFieldHandler);
 		});
 		this.getNode().querySelectorAll('select').forEach((node) => {
 			Event.bind(node, 'change', editor.changeProductFieldHandler);

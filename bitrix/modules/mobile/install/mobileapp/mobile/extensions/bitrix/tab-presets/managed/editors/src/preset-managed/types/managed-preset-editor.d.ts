@@ -19,6 +19,7 @@ type ManagedPresetEditorProps = {
 	parentWidget: TabPresetLayoutWidget;
 	tabs?: ManagedPresetFormTabs;
 	preset?: ManagedPresetEditorPreset | null;
+	currentPresetId?: string | null;
 	canAssign?: boolean;
 	canSetMainTool?: boolean;
 	assignmentSelectorOptions?: ManagedPresetAssignmentSelectorOptions;

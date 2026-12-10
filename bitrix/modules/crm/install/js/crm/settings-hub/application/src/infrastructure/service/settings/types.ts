@@ -13,13 +13,13 @@ export type SettingValue =
 
 export interface SettingObjectValue
 {
-	readonly [code: string]: SettingValue;
+	readonly [id: string]: SettingValue;
 }
 
 export type SettingOption = Readonly<{
 	value: SettingScalarValue,
 	title: string,
-	hint: string | null,
+	description: string | null,
 }>;
 
 export type BooleanSettingSchema = Readonly<{
@@ -50,9 +50,12 @@ export type MultiSelectSettingSchema = Readonly<{
 }>;
 
 export type ObjectSettingField = Readonly<{
-	code: string,
+	id: string,
 	title: string,
-	hint: string | null,
+	description: string | null,
+	note: string | null,
+	optionKey: string | null,
+	searchText: string,
 	required: boolean,
 	schema: SettingSchema,
 }>;
@@ -71,13 +74,17 @@ export type SettingSchema =
 	| ObjectSettingSchema;
 
 export type SettingPresentation = Readonly<{
-	code: string,
+	id: string,
 	value: SettingValue,
 	visible: true,
-	canEdit: boolean,
+	editable: boolean,
+	disabledReason: string | null,
 	meta: Readonly<{
 		title: string,
-		hint: string | null,
+		description: string | null,
+		note: string | null,
+		optionKey: string | null,
+		searchText: string,
 		schema: SettingSchema,
 	}>,
 }>;
@@ -87,18 +94,22 @@ export type SettingsPresentation = Readonly<{
 }>;
 
 export type HydratedSettingState = SettingState & Readonly<{
-	code: string,
+	id: string,
 	valuePath?: SettingValuePath,
-	canEdit: boolean,
+	editable: boolean,
+	disabledReason: string | null,
 	title: string,
-	hint: string | null,
+	description: string | null,
+	note: string | null,
+	optionKey: string | null,
+	searchText: string,
 	schema: SettingSchema,
 	setting: SettingPresentation,
 }>;
 
 export type HydratedSettingsPresentation = Readonly<{
 	presentation: SettingsPresentation,
-	settingsByCode: ReadonlyMap<string, SettingPresentation>,
+	settingsById: ReadonlyMap<string, SettingPresentation>,
 	settingsState: Readonly<Record<SettingId, HydratedSettingState>>,
 	visibleSettingIds: ReadonlySet<SettingId>,
 }>;

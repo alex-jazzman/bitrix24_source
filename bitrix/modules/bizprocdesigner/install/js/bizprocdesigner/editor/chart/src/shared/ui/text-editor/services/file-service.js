@@ -1,6 +1,6 @@
-import { Runtime, Type, Loc, Text, Event } from 'main.core';
+import { Runtime, Type } from 'main.core';
 import { EventEmitter, type BaseEvent } from 'main.core.events';
-import { VueUploaderAdapter, type FileStatus, type UploaderFileInfo } from 'ui.uploader.vue';
+import { VueUploaderAdapter, type UploaderFileInfo } from 'ui.uploader.vue';
 
 export type BrowseParams = {
 	bindElement: HTMLElement,
@@ -9,7 +9,8 @@ export type BrowseParams = {
 	compact: boolean,
 };
 
-export class FileService extends EventEmitter {
+export class FileService extends EventEmitter
+{
 	#adapter: VueUploaderAdapter | null = null;
 
 	constructor(id: string)
@@ -20,7 +21,7 @@ export class FileService extends EventEmitter {
 		this.#initAdapter(id);
 	}
 
-	static get EVENT_NAMES(): Record<string, string>
+	static get EVENT_NAMES(): { [string]: string }
 	{
 		return {
 			ON_FILE_ADD: 'onFileAdd',
@@ -142,5 +143,5 @@ export const fileServices = {
 		fileServicesMap[blockId]?.destroy();
 
 		delete fileServicesMap[blockId];
-	}
+	},
 };

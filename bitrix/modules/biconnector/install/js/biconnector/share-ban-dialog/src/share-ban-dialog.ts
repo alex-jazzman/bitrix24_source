@@ -2,7 +2,7 @@ import { ajax } from 'main.core';
 import { Center as NotificationCenter } from 'ui.notification';
 import { resolveErrorHtml } from 'biconnector.error-message';
 
-import { BanConfirmation, type ShareSummary } from './ban-confirmation';
+import { BanConfirmation, type BanConfirmationOptions, type ShareSummary } from './ban-confirmation';
 import { phrase } from './phrase';
 
 import './style.css';
@@ -22,10 +22,10 @@ export class ShareBanDialog
 	 * Resolves with the actual ban state after the request, or with null when the user
 	 * declines the confirmation or closes an error without retrying.
 	 */
-	static async ban(dashboardId: number): Promise<boolean | null>
+	static async ban(dashboardId: number, options: BanConfirmationOptions = {}): Promise<boolean | null>
 	{
 		// The confirmation opens at once and waits for the summary, since the request takes a noticeable time.
-		let confirmation = new BanConfirmation();
+		let confirmation = new BanConfirmation(options);
 		confirmation.show();
 
 		const summary = await runWithRetry<ShareSummary>(
@@ -49,7 +49,7 @@ export class ShareBanDialog
 
 		if (confirmation.isClosed())
 		{
-			confirmation = new BanConfirmation();
+			confirmation = new BanConfirmation(options);
 			confirmation.show();
 		}
 

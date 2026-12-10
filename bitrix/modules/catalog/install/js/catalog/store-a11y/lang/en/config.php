@@ -1,0 +1,3 @@
+<?php
+$MESS['CATALOG_STORE_A11Y_ERROR_ARIA'] = 'Error: #ERROR_TEXT#';
+$MESS['CATALOG_STORE_A11Y_TOTAL_ARIA'] = 'Total amount changed to #TOTAL#';

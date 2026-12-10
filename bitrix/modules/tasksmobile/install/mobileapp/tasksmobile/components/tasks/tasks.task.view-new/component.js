@@ -1,6 +1,8 @@
 (() => {
 	const require = (ext) => jn.require(ext);
 
+	require('analytics');
+
 	const { guid: uuid } = require('utils/guid');
 	const { TaskView } = require('tasks/layout/task/view-new');
 	const { tariffPlanRestrictionsReady } = require('tariff-plan-restriction');
@@ -11,7 +13,8 @@
 	const shouldOpenComments = BX.componentParameters.get('SHOULD_OPEN_COMMENTS', false);
 	const analyticsLabel = BX.componentParameters.get('analyticsLabel') || {};
 	const isFlowToolDisabled = BX.componentParameters.get('IS_FLOW_TOOL_DISABLED', false);
-	const isChatFeatureEnabled = BX.componentParameters.get('IS_CHAT_FEATURE_ENABLED', false);
+	const isTextEditorFeatureEnabled = BX.componentParameters.get('IS_TEXT_EDITOR_FEATURE_ENABLED', false);
+	const isTaskEmailFeatureEnabled = BX.componentParameters.get('IS_TASK_EMAIL_FEATURE_ENABLED', false);
 
 	tariffPlanRestrictionsReady()
 		.then(() => {
@@ -25,7 +28,8 @@
 						shouldOpenComments,
 						analyticsLabel,
 						isFlowToolDisabled,
-						isChatFeatureEnabled,
+						isTextEditorFeatureEnabled,
+						isTaskEmailFeatureEnabled,
 					}),
 				);
 			});

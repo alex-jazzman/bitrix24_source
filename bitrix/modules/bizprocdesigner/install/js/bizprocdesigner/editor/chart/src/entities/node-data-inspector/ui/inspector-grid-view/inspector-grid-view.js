@@ -2,6 +2,7 @@ import { useLoc } from '../../../../shared/composables';
 
 import { type InspectorViewItem } from '../../types';
 import { InspectorValueCell } from '../inspector-value-cell/inspector-value-cell';
+import { OutputSelectionCheckbox } from '../output-selection-checkbox/output-selection-checkbox.ts';
 
 import './inspector-grid-view.css';
 
@@ -22,7 +23,9 @@ export const InspectorGridView = {
 	name: 'InspectorGridView',
 	components: {
 		InspectorValueCell,
+		OutputSelectionCheckbox,
 	},
+	inject: { inspectorFieldActions: { default: null } },
 	props:
 	{
 		countRowsOnPage:
@@ -50,6 +53,11 @@ export const InspectorGridView = {
 	},
 	computed:
 	{
+		hasSelectionControls(): boolean
+		{
+			return Boolean(this.selectedGridViewGroup?.outputSelection)
+				|| (this.selectedGridViewGroup?.values ?? []).some((item) => Boolean(item.outputSelection));
+		},
 		heads(): Map<string, string>
 		{
 			const headData = [
@@ -113,6 +121,17 @@ export const InspectorGridView = {
 					>
 						{{ label }}
 					</span>
+					<span
+						v-if="hasSelectionControls"
+						class="editor-chart-inspector-grid-view__cell --selection"
+						role="columnheader"
+					>
+						<OutputSelectionCheckbox
+							v-if="selectedGridViewGroup.outputSelection"
+							:selection="selectedGridViewGroup.outputSelection"
+							:label="selectedGridViewGroup.title"
+						/>
+					</span>
 				</div>
 				<div class="editor-chart-inspector-grid-view__rows" role="rowgroup">
 					<div
@@ -135,6 +154,22 @@ export const InspectorGridView = {
 								:item="rows.get(rowId).item"
 							/>
 							<template v-else>{{ rows.get(rowId)[headId] }}</template>
+							<component
+								v-if="headId === 'name' && inspectorFieldActions?.props(rows.get(rowId).item)"
+								:is="inspectorFieldActions.component"
+								v-bind="inspectorFieldActions.props(rows.get(rowId).item)"
+							/>
+						</span>
+						<span
+							v-if="hasSelectionControls"
+							class="editor-chart-inspector-grid-view__cell --selection"
+							role="cell"
+						>
+							<OutputSelectionCheckbox
+								v-if="rows.get(rowId).item.outputSelection"
+								:selection="rows.get(rowId).item.outputSelection"
+								:label="rows.get(rowId).name"
+							/>
 						</span>
 					</div>
 				</div>

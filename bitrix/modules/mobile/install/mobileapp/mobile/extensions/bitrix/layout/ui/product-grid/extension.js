@@ -348,6 +348,7 @@ jn.define('layout/ui/product-grid', (require, exports, module) => {
 			{
 				this.floatingButton = new FloatingActionButton({
 					layout: this.props.layout,
+					getVoiceContext: this.props.getVoiceContext,
 					onClick: () => this.onAddItemButtonClick(),
 					onLongClick: () => this.onAddItemButtonLongClick(),
 				});

@@ -4,7 +4,7 @@
  * Bitrix Framework
  * @package bitrix
  * @subpackage main
- * @copyright 2001-2025 Bitrix
+ * @copyright 2001-2026 Bitrix
  */
 
 /**
@@ -311,11 +311,10 @@ if (isset($_POST['access_check']) && $_POST['access_check'])
 	if (defined('NOT_CHECK_PERMISSIONS') && NOT_CHECK_PERMISSIONS ===true || check_bitrix_sessid())
 	{
 		$ob = new CSearchFiles;
-		$ob->TimeLimit = 10;
 
 		if (isset($_REQUEST['break_point']) && $_REQUEST['break_point'])
 		{
-			$ob->SkipPath = $_REQUEST['break_point'];
+			$ob->setSkipPath($_REQUEST['break_point']);
 		}
 
 		$check_type = $_REQUEST['check_type'] ?? '';
@@ -347,11 +346,11 @@ if (isset($_POST['access_check']) && $_POST['access_check'])
 
 		if ($ob->Search($path))
 		{
-			if ($ob->BreakPoint || $sNextPath)
+			if ($ob->getBreakPoint() || $sNextPath)
 			{
-				if ($ob->BreakPoint)
-					$sNextPath = $ob->BreakPoint;
-				$cnt_total = intval($_REQUEST['cnt_total'] ?? 0) + $ob->FilesCount;
+				if ($ob->getBreakPoint())
+					$sNextPath = $ob->getBreakPoint();
+				$cnt_total = intval($_REQUEST['cnt_total'] ?? 0) + $ob->getFilesCount();
 				?><form method=post id=postform>
 					<input type=hidden name=access_check value="Y">
 					<input type=hidden name=lang value="<?=LANGUAGE_ID?>">
@@ -388,7 +387,7 @@ if (isset($_POST['access_check']) && $_POST['access_check'])
 			CAdminMessage::ShowMessage(array(
 				'TYPE' => 'ERROR',
 				'MESSAGE' => GetMessage("SC_FILES_FAIL"),
-				'DETAILS' => implode("<br>",$ob->arFail),
+				'DETAILS' => implode("<br>", $ob->getFailPaths()),
 				'HTML' => true
 				)
 			);
@@ -452,7 +451,7 @@ elseif (isset($_REQUEST['read_log']) && $_REQUEST['read_log']) // after prolog t
 	$str = preg_replace('#^[0-9]{4}-...-[0-9]{2} .*\):#m','<span style="color:#000">$0</span>', $str);
 
 	$a = $_REQUEST['anchor'] ?? '';
-	if (preg_match('#[a-z_0-9]+#', $a))
+	if (preg_match('#\A[a-z_0-9]+\z#', $a))
 	{
 		$str = preg_replace('#^.+\(' . $a . '\)#m', '<a name="' . $a . '" style="background-color:#EE3">$0</a>', $str);
 	}

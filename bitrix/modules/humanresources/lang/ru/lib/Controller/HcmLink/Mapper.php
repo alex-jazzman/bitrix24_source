@@ -3,3 +3,4 @@ $MESS['HUMANRESOURCES_COMPANY_LINK_NOT_FOUND'] = 'Не можем синхрон
 $MESS['HUMANRESOURCES_COMPANY_DATA_IS_INCORRECT'] = 'Неверные данные';
 $MESS['HUMANRESOURCES_HCMLINK_FAILED_DELETE'] = 'Не удалось отменить синхронизацию';
 $MESS['HUMANRESOURCES_HCMLINK_FAILED_SAVED'] = 'Не удалось сопоставить сотрудников #FAILED_PERSONS_LIST#. Попробуйте ещё раз';
+$MESS['HUMANRESOURCES_HCMLINK_MAPPER_COMPANY_REQUIRED'] = 'Не удалось определить компанию, попробуйте обновить страницу';

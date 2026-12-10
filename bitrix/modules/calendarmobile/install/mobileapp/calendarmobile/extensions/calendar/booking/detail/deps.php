@@ -9,11 +9,17 @@ return [
 		'in-app-url',
 		'utils/skeleton',
 		'toast',
+		'notify-manager',
 		'require-lazy',
 
+		'layout/pure-component',
+		'ui-system/blocks/avatar',
+		'ui-system/blocks/icon',
+		'ui-system/typography/text',
+
 		'layout/ui/form',
-		'layout/ui/user/avatar',
 		'layout/ui/fields/user',
+		'layout/ui/fields/theme',
 
 		'statemanager/redux/connect',
 		'statemanager/redux/slices/users',

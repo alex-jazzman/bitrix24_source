@@ -1,6 +1,6 @@
 import { Core } from 'im.v2.application.core';
 import { ChatType, DataAttribute, type MessageComponent, type ApplicationContext, type ChatTypeItem } from 'im.v2.const';
-import { ChannelManager } from 'im.v2.lib.channel';
+import { ChannelManager, ThreadManager } from 'im.v2.lib.channel';
 import { CopilotManager } from 'im.v2.lib.copilot';
 import { type MessageMenuContext } from 'im.v2.lib.menu';
 import { type ImModelChat } from 'im.v2.model';
@@ -11,6 +11,7 @@ import { CommentsMessageMenu } from './classes/comments';
 import { CopilotMessageMenu } from './classes/copilot';
 import { MessageMenu } from './classes/message-base';
 import { TaskCommentsMessageMenu } from './classes/task-comments';
+import { ThreadMessageMenu } from './classes/thread';
 
 // noinspection ES6PreferShortImport
 
@@ -107,6 +108,9 @@ export class MessageMenuManager
 	#registerDefaultMenus()
 	{
 		this.#defaultMenuByCallback.set(this.#isChannel.bind(this), ChannelMessageMenu);
+		// Before #isComment(): the class is taken from the first predicate that answers, and a thread is
+		// of the very same chat type as the comments of a post, so #isComment() catches both.
+		this.#defaultMenuByCallback.set(this.#isThread.bind(this), ThreadMessageMenu);
 		this.#defaultMenuByCallback.set(this.#isComment.bind(this), CommentsMessageMenu);
 		this.#defaultMenuByCallback.set(this.#isCopilot.bind(this), CopilotMessageMenu);
 		this.#defaultMenuByCallback.set(this.#isAiAssistant.bind(this), AiAssistantMessageMenu);
@@ -159,6 +163,12 @@ export class MessageMenuManager
 	#isChannel(context: MessageMenuContext): boolean
 	{
 		return ChannelManager.isChannel(context.dialogId);
+	}
+
+	// Told apart from the comments of a post by the parent, not by the type of the chat itself.
+	#isThread(context: MessageMenuContext): boolean
+	{
+		return ThreadManager.isThread(context.dialogId);
 	}
 
 	#isComment(context: MessageMenuContext): boolean

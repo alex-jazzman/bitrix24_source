@@ -13,19 +13,9 @@
 	background-size: 15px 15px, 15px 15px;
 }
 
-/* Clips the oversized CircuitBackdrop, so that only the content makes the state scrollable */
-.bizprocdesigner-template-not-found-state__backdrop {
-	position: absolute;
-	inset: 0;
-	overflow: hidden;
-	pointer-events: none;
-}
-
 /* Auto margins center the content and collapse to zero once the window becomes too short for it,
-   so the content is scrolled to instead of being clipped on both sides as align-items would do.
-   Positioned to stay above the absolutely placed backdrop. */
+   so the content is scrolled to instead of being clipped on both sides as align-items would do. */
 .bizprocdesigner-template-not-found-state__content {
-	position: relative;
 	margin: auto;
 	display: flex;
 	flex-direction: column;
@@ -33,13 +23,21 @@
 	gap: var(--ui-space-stack-6xl);
 }
 
+/* The icon sits this close to the text, while the buttons keep the wider gap of the content */
+.bizprocdesigner-template-not-found-state__head {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-lg);
+}
+
 .bizprocdesigner-template-not-found-state__text {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: var(--ui-space-stack-sm);
-	/* Keeps the description line breaks of the mockup at TextLg metrics */
-	max-width: 270px;
+	/* Keeps the description line breaks of the mockup */
+	max-width: 420px;
 }
 
 .bizprocdesigner-template-not-found-state__title {

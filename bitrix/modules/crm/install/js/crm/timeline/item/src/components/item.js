@@ -36,6 +36,11 @@ export const Item = {
 			required: false,
 			default: StreamType.history,
 		},
+		isCommentTextEditorEnabled: {
+			type: Boolean,
+			required: false,
+			default: false,
+		},
 	},
 	data(): Object
 	{
@@ -50,6 +55,7 @@ export const Item = {
 			isLogMessage: Boolean(this.initialLayout?.isLogMessage),
 			isReadOnly: this.isReadOnly,
 			currentUser: this.currentUser,
+			commentTextEditorEnabled: this.isCommentTextEditorEnabled,
 		};
 	},
 	created(): void

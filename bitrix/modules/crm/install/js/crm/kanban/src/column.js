@@ -698,6 +698,18 @@ export class Column extends BX.Kanban.Column
 			return;
 		}
 
+		// a group move is rejected per card: the ones the server refused go back to their stage,
+		// the message about them comes from the transport
+		const rejectedIds = Type.isArray(data.statusResults)
+			? data.statusResults.filter(({ success }) => !success).map(({ id }) => Text.toInteger(id))
+			: []
+		;
+
+		if (rejectedIds.length > 0)
+		{
+			grid.rollbackItemsMovement(rejectedIds, this.getId());
+		}
+
 		if (data.isShouldUpdateCard)
 		{
 			const useAnimation = (!Array.isArray(itemIds) || itemIds.length <= 1);
@@ -777,6 +789,37 @@ export class Column extends BX.Kanban.Column
 	getQuickEditor()
 	{
 		return this.editor;
+	}
+
+	/**
+	 * Opens the CRM form of the smart process instead of the built-in editor when the type is set up
+	 * that way. The plus of a column has no markup of ours to read attributes from, so the decision
+	 * comes with the data of the kanban; the funnel and the stage of the column go with it and reach
+	 * the item after the form is submitted.
+	 *
+	 * @returns {boolean} whether the form answered the plus
+	 */
+	openCreateByForm()
+	{
+		const createByForm = this.getGrid().getTypeInfoParam('createByForm');
+		const startCatalog = BX.Crm?.StartCatalog;
+		if (!Type.isPlainObject(createByForm) || !Type.isFunction(startCatalog?.open))
+		{
+			return false;
+		}
+
+		const gridData = this.getGridData();
+
+		startCatalog.open(
+			Text.toInteger(createByForm.entityTypeId),
+			this.layout.subTitleAddButton,
+			{
+				categoryId: Text.toInteger(gridData.params?.CATEGORY_ID ?? 0),
+				stageId: this.getId(),
+			},
+		);
+
+		return true;
 	}
 
 	/**
@@ -1746,6 +1789,12 @@ export class Column extends BX.Kanban.Column
 								BX.Crm.Router.Instance.showFeatureSlider();
 								return;
 							}
+
+							if (this.openCreateByForm())
+							{
+								return;
+							}
+
 						// @todo Checking bx-ie is still actually?
 							if(document.getElementsByTagName("html")[0].classList.contains("bx-ie"))
 							{
@@ -2455,6 +2504,83 @@ export class Column extends BX.Kanban.Column
 		jsDD.registerDest(columnBody, 10);
 
 		this.disableDropping();
+	}
+
+	/**
+	 * @param {BX.CRM.Kanban.Item[]} itemsToRemove
+	 * @returns {Promise}
+	 */
+	removeItems(itemsToRemove)
+	{
+		if (!Type.isArray(itemsToRemove))
+		{
+			return Promise.resolve(super.removeItems());
+		}
+
+		if (itemsToRemove.length === 0)
+		{
+			return Promise.resolve();
+		}
+
+		const itemsSet = new Set(itemsToRemove);
+		const removedItems = [];
+		this.items = this.items.filter((item) => {
+			if (!itemsSet.has(item))
+			{
+				return true;
+			}
+
+			removedItems.push(item);
+
+			return false;
+		});
+
+		if (removedItems.length === 0)
+		{
+			return Promise.resolve();
+		}
+
+		const animations = removedItems.map((item) => {
+			// Inline opacity, not the computed one: a card without it settles without animation.
+			const { opacity: inlineOpacity } = item.layout.container.style;
+			const currentOpacityPercent = inlineOpacity * 100;
+			const useAnimation = (currentOpacityPercent === 100 ? item.useAnimation : false);
+
+			this.setPullItemBackground(item);
+
+			return item.animate({
+				useAnimation,
+				duration: this.getGrid().animationDuration,
+				draw: (progress) => {
+					Dom.style(
+						item.layout.container,
+						'opacity',
+						`${currentOpacityPercent - progress * currentOpacityPercent}%`,
+					);
+				},
+			});
+		});
+
+		return Promise.all(animations).then(() => {
+			let hasCountableItems = false;
+			removedItems.forEach((item) => {
+				if (item.isCountable() && item.isVisible())
+				{
+					this.decrementTotal();
+					hasCountableItems = true;
+				}
+			});
+
+			if (hasCountableItems)
+			{
+				this.getGrid().resetMultiSelectMode();
+			}
+
+			if (this.getGrid().isRendered())
+			{
+				this.render();
+			}
+		});
 	}
 
 	/**

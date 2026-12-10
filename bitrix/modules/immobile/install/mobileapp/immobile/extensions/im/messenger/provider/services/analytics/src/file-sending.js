@@ -53,12 +53,9 @@ jn.define('im/messenger/provider/services/analytics/file-sending', (require, exp
 					.setSection(section)
 					.setP1(AnalyticsHelper.getP1ByDialog(dialog))
 					.setP3(`filesCount_${filesCount}`)
+				;
 
-				const isChannelOrComment = helper?.isChannelOrComment;
-				if (isChannelOrComment)
-				{
-					analytics.setP4(`parentChatId_${dialog.parentChatId}`);
-				}
+				this.#setChatIdentifiers(analytics, dialog, helper);
 
 				if (helper?.isCollab)
 				{
@@ -95,11 +92,7 @@ jn.define('im/messenger/provider/services/analytics/file-sending', (require, exp
 					.setSection(section)
 					.setP1(AnalyticsHelper.getP1ByDialog(dialogModel));
 
-				const isChannelOrComment = helper?.isChannelOrComment;
-				if (isChannelOrComment)
-				{
-					analytics.setP4(`parentChatId_${dialogModel.parentChatId}`);
-				}
+				this.#setChatIdentifiers(analytics, dialogModel, helper);
 
 				if (helper?.isCollab)
 				{
@@ -111,6 +104,33 @@ jn.define('im/messenger/provider/services/analytics/file-sending', (require, exp
 			catch (error)
 			{
 				this.logger.error(`${this.constructor.name}.sendToastShownFilesMoreThenHundred.catch:`, error);
+			}
+		}
+
+		/**
+		 * @desc The chat slots of the event. p4 keeps the channel axis alone - the event asks for no
+		 *       project - while a discussion names in p5 the chat it hangs on, the id that used to
+		 *       stand in p4 before the reports moved it. The discussion itself is named nowhere, and
+		 *       so is the parent of a channel that hangs on no chat.
+		 * @param {AnalyticsEvent} analytics
+		 * @param {DialoguesModelState} dialog
+		 * @param {DialogHelper|null} dialogHelper
+		 */
+		#setChatIdentifiers(analytics, dialog, dialogHelper)
+		{
+			const channelParentChatId = dialogHelper?.isChannel
+				? AnalyticsHelper.getFormattedParentChatId(dialog.parentChatId)
+				: null
+			;
+			if (channelParentChatId)
+			{
+				analytics.setP4(channelParentChatId);
+			}
+
+			const parentChatId = AnalyticsHelper.getFormattedParentChatIdByDialog(dialog);
+			if (parentChatId)
+			{
+				analytics.setP5(parentChatId);
 			}
 		}
 

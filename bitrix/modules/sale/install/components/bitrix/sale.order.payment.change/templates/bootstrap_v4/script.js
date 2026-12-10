@@ -119,17 +119,25 @@ BX.Sale.OrderPaymentChange = (function()
 		}
 
 		var tile = target.closest('.sale-order-payment-change-pp-company');
-		var paySystemId = tile ? tile.getAttribute('data-paysystem-id') : null;
-		var imageNode = target;
+		if (!tile)
+		{
+			return;
+		}
 
+		// Markup of the .default template and of older copies has no data attribute: the id is in a hidden input.
+		var paySystemId = tile.getAttribute('data-paysystem-id');
 		if (paySystemId === null)
 		{
-			paySystemId = target.parentNode.getElementsByClassName('sale-order-payment-change-pp-company-hidden')[0].value;
+			var hidden = tile.getElementsByClassName('sale-order-payment-change-pp-company-hidden')[0];
+			if (!hidden)
+			{
+				return;
+			}
+
+			paySystemId = hidden.value;
 		}
-		else
-		{
-			imageNode = tile.getElementsByClassName('sale-order-payment-change-pp-company-image')[0] || target;
-		}
+
+		var imageNode = tile.getElementsByClassName('sale-order-payment-change-pp-company-image')[0] || null;
 
 		this.isRequestPending = true;
 		BX.ajax({
@@ -171,7 +179,7 @@ BX.Sale.OrderPaymentChange = (function()
 				if (this.wrapper.parentNode.previousElementSibling)
 				{
 					var detailPaymentImage = this.wrapper.parentNode.previousElementSibling.getElementsByClassName("sale-order-detail-payment-options-methods-image-element")[0];
-					if (detailPaymentImage !== undefined)
+					if (detailPaymentImage !== undefined && imageNode)
 					{
 						detailPaymentImage.style.backgroundImage = imageNode.style.backgroundImage;
 					}

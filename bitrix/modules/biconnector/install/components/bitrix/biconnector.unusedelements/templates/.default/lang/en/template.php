@@ -9,3 +9,4 @@ $MESS["BI_UNUSED_ELEMENTS_POPUP_DELETE_TEXT"] = "The selected elements will be d
 $MESS["BI_UNUSED_ELEMENTS_POPUP_DELETE_TEXT_SINGLE"] = "The selected element will be deleted permanently. This action cannot be undone. Are you sure you want to delete the selected element?";
 $MESS["BI_UNUSED_ELEMENTS_POPUP_DELETE_TITLE"] = "Delete elements";
 $MESS["BI_UNUSED_ELEMENTS_POPUP_DELETE_TITLE_SINGLE"] = "Delete elements";
+$MESS['BI_UNUSED_ELEMENTS_ROW_ACTIONS_ARIA'] = 'Open actions menu for #TITLE#';

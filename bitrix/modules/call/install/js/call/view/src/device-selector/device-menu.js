@@ -21,6 +21,7 @@ export class DeviceMenu
 		deviceListLabel = '',
 		icons = [],
 		showVideoQuality = false,
+		reselectable = false,
 		onSwitch,
 		onSelect,
 		onChangeVideoQuality,
@@ -58,6 +59,7 @@ export class DeviceMenu
 			deviceList,
 			selectedDevice,
 			ariaLabel: deviceListLabel,
+			reselectable,
 			createFocusZone: (container, focusInStrategy) => new FocusZone(container, {
 				bindKeys: FocusKeys.ArrowAll | FocusKeys.HomeAndEnd,
 				focusOutBehavior: 'wrap',

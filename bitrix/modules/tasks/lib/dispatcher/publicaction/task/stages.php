@@ -18,13 +18,17 @@ use Bitrix\Tasks\Internals\Task\Status;
 use Bitrix\Tasks\Scrum\Form\EntityForm;
 use Bitrix\Tasks\Scrum\Service\EntityService;
 use Bitrix\Tasks\Scrum\Service\ItemService;
+use Bitrix\Tasks\Scrum\Service\KanbanService;
+use Bitrix\Tasks\Scrum\Service\SprintService;
 use \Bitrix\Tasks\Util;
+use Bitrix\Tasks\Kanban\StageDeletionService;
 use \Bitrix\Tasks\Kanban\StagesTable;
 use \Bitrix\Tasks\Kanban\TaskStageTable;
 use \Bitrix\Tasks\Internals\Task\SortingTable;
 use \Bitrix\Tasks\Integration\SocialNetwork;
 use \Bitrix\Tasks\Integration\Bizproc;
 use Bitrix\Tasks\Access\ActionDictionary;
+use Bitrix\Tasks\Access\TaskStageAccessService;
 use Bitrix\Tasks\V2\Internal\DI\Container;
 
 Loc::loadMessages(__FILE__);
@@ -119,6 +123,8 @@ final class Stages extends \Bitrix\Tasks\Dispatcher\RestrictedAction
 				'NOT_FOUND',
 				Loc::getMessage('STAGES_ERROR_NOT_FOUND')
 			);
+
+			return null;
 		}
 		if (
 			$this->errors->checkNoFatals() &&
@@ -155,56 +161,35 @@ final class Stages extends \Bitrix\Tasks\Dispatcher\RestrictedAction
 		// delete
 		if ($this->errors->checkNoFatals())
 		{
-			StagesTable::setWorkMode($stage['ENTITY_TYPE']);
-			// check for exists tasks
-			if ($stage['ENTITY_TYPE'] == StagesTable::WORK_MODE_GROUP)
+			$result = (new StageDeletionService())->deleteIfEmpty(
+				$id,
+				(int)$stage['ENTITY_ID'],
+				(string)$stage['ENTITY_TYPE'],
+				fn (array $lockedStage): bool => $this->canDeleteStage($lockedStage, (bool)$isAdmin),
+			);
+			if ($result->isSuccess())
 			{
-				[$rows, $res] = \CTaskItem::fetchList(
-					Util\User::getId(),
-					array(),
-					array(
-						'STAGE_ID' => StagesTable::getStageIdByCode(
-							$id,
-							$stage['ENTITY_ID']
-						),
-						'GROUP_ID' => $stage['ENTITY_ID'],
-						'CHECK_PERMISSIONS' => 'N'
-					),
-					array(
-						'nTopCount' => 1
-					),
-					array(
-						'ID'
-					)
-				);
+				return true;
 			}
-			else
-			{
-				$rows = TaskStageTable::getList(array(
-					'filter' => array(
-						'STAGE_ID' => StagesTable::getStageIdByCode(
-							$id,
-							$stage['ENTITY_ID']
-						),
-						'=STAGE.ENTITY_TYPE' => StagesTable::WORK_MODE_USER,
-						'STAGE.ENTITY_ID' => $stage['ENTITY_ID']
-					)
-				))->fetch();
-			}
-			if (empty($rows))
-			{
-				$res = StagesTable::delete($id, $stage['ENTITY_ID']);
-				if ($res && $res->isSuccess())
-				{
-					return true;
-				}
-			}
-			else
+
+			$error = $result->getError();
+			if ($error?->getCode() === StageDeletionService::ERROR_NOT_EMPTY)
 			{
 				$this->errors->add(
 					'NO_EMPTY',
 					Loc::getMessage('STAGES_ERROR_NO_EMPTY')
 				);
+			}
+			elseif ($error?->getCode() === StageDeletionService::ERROR_ACCESS_DENIED)
+			{
+				$this->errors->add(
+					'ACCESS_DENIED',
+					Loc::getMessage('STAGES_ERROR_ACCESS_DENIED_STAGES')
+				);
+			}
+			elseif ($error !== null)
+			{
+				$this->errors->add((string)$error->getCode(), $error->getMessage());
 			}
 		}
 
@@ -297,7 +282,7 @@ final class Stages extends \Bitrix\Tasks\Dispatcher\RestrictedAction
 					'CHECK_PERMISSIONS' => 'Y'
 				),
 				array(
-					'ID', 'GROUP_ID'
+					'ID', 'GROUP_ID', 'STAGE_ID'
 				)
 			)->fetch();
 			if (!$task)
@@ -330,27 +315,28 @@ final class Stages extends \Bitrix\Tasks\Dispatcher\RestrictedAction
 		// check if new and old stages in different Kanbans
 		if ($this->errors->checkNoFatals())
 		{
-			if (
-				$stage['ENTITY_TYPE'] == StagesTable::WORK_MODE_GROUP &&
-				$task['GROUP_ID'] != $stage['ENTITY_ID']
-			)
-			{
-				$this->errors->add(
-					'DIFFERENT_STAGES',
-					Loc::getMessage('STAGES_ERROR_DIFFERENT_STAGES')
-				);
-			}
-		}
-
-		// no errors - move task
-		if ($this->errors->checkNoFatals())
-		{
 			if ($stage['ENTITY_TYPE'] == StagesTable::WORK_MODE_GROUP)
 			{
-				$taskObj = new \CTasks;
-				$taskObj->update($task['ID'], array(
-					'STAGE_ID' => $stageId
-				));
+				if (
+					(int)$task['STAGE_ID'] !== $stageId
+					&& !(new TaskStageAccessService())->canMove(Util\User::getId(), (int)$task['ID'])
+				)
+				{
+					$this->errors->add(
+						'ACCESS_DENIED_MOVE',
+						Loc::getMessage('STAGES_ERROR_ACCESS_DENIED_MOVE')
+					);
+
+					return false;
+				}
+
+				if (
+					(int)$task['STAGE_ID'] === $stageId
+					|| $this->updateTaskStageId((int)$task['ID'], $stageId)
+				)
+				{
+					$success = true;
+				}
 			}
 			else
 			{
@@ -366,6 +352,19 @@ final class Stages extends \Bitrix\Tasks\Dispatcher\RestrictedAction
 
 				while ($rowStg = $resStg->fetch())
 				{
+					if (
+						$stageId !== (int)$rowStg['STAGE_ID']
+						&& !(new TaskStageAccessService())->canMove(Util\User::getId(), $id, true)
+					)
+					{
+						$this->errors->add(
+							'ACCESS_DENIED_MOVE',
+							Loc::getMessage('STAGES_ERROR_ACCESS_DENIED_MOVE')
+						);
+
+						return false;
+					}
+
 					$stageService->move((int)$rowStg['ID'], (int)$stageId);
 
 					if ($stageId !== (int)$rowStg['STAGE_ID'])
@@ -377,9 +376,14 @@ final class Stages extends \Bitrix\Tasks\Dispatcher\RestrictedAction
 						);
 					}
 				}
+				$success = true;
 			}
-			$success = true;
 		}
+		if (!$success)
+		{
+			return null;
+		}
+
 		// and set sorting
 		$sortingGroup = $stage['ENTITY_TYPE'] == StagesTable::WORK_MODE_GROUP
 			? $task['GROUP_ID']
@@ -420,6 +424,28 @@ final class Stages extends \Bitrix\Tasks\Dispatcher\RestrictedAction
 	private function isAdmin()
 	{
 		return $GLOBALS['USER']->isAdmin() || \Bitrix\Tasks\Integration\Bitrix24\User::isAdmin();
+	}
+
+	private function canDeleteStage(array $stage, bool $asAdmin): bool
+	{
+		if ($asAdmin)
+		{
+			return $this->isAdmin();
+		}
+
+		if ($stage['ENTITY_TYPE'] == StagesTable::WORK_MODE_USER)
+		{
+			return Util\User::getId() == $stage['ENTITY_ID'];
+		}
+
+		if ($stage['ENTITY_TYPE'] != StagesTable::WORK_MODE_GROUP || !Loader::includeModule('socialnetwork'))
+		{
+			return false;
+		}
+
+		$role = \CSocNetUserToGroup::GetUserRole(Util\User::getId(), $stage['ENTITY_ID']);
+
+		return $role == SONET_ROLES_OWNER || $role == SONET_ROLES_MODERATOR;
 	}
 
 	/**
@@ -624,6 +650,21 @@ final class Stages extends \Bitrix\Tasks\Dispatcher\RestrictedAction
 			return false;
 		}
 
+		$activeSprint = (new SprintService())->getActiveSprintByGroupId($groupId);
+		if (
+			!$activeSprint->isActiveSprint()
+			|| (int)$activeSprint->getId() !== (int)$stage['ENTITY_ID']
+			|| $stage['ENTITY_TYPE'] !== StagesTable::WORK_MODE_ACTIVE_SPRINT
+		)
+		{
+			$this->errors->add(
+				'NOT_FOUND',
+				Loc::getMessage('STAGES_ERROR_NOT_FOUND')
+			);
+
+			return false;
+		}
+
 		$featurePerms = \CSocNetFeaturesPerms::currentUserCanPerformOperation(
 			SONET_ENTITY_GROUP,
 			[$groupId],
@@ -641,8 +682,6 @@ final class Stages extends \Bitrix\Tasks\Dispatcher\RestrictedAction
 			return false;
 		}
 
-		$taskObject = new \CTasks;
-
 		$queryObject = TaskStageTable::getList([
 			'filter' => [
 				'TASK_ID' => $taskId,
@@ -651,12 +690,31 @@ final class Stages extends \Bitrix\Tasks\Dispatcher\RestrictedAction
 			]
 		]);
 
-		$stageService = Container::getInstance()->getTaskStageService();
 		if ($taskStage = $queryObject->fetch())
 		{
-			$stageService->move((int)$taskStage['ID'], (int)$stage['ID']);
+			if (
+				(int)$taskStage['STAGE_ID'] !== (int)$stage['ID']
+				&& !(new TaskStageAccessService())->canMove(Util\User::getId(), $taskId)
+			)
+			{
+				$this->errors->add(
+					'ACCESS_DENIED_MOVE',
+					Loc::getMessage('STAGES_ERROR_ACCESS_DENIED_MOVE')
+				);
 
-			$taskObject->update($taskId, ['STAGE_ID' => $stage['ID']]);
+				return false;
+			}
+
+			$kanbanService = new KanbanService();
+			if (!$kanbanService->updateTaskStageWithRelations($taskId, (int)$stage['ID'], [(int)$taskStage['ID']]))
+			{
+				foreach ($kanbanService->getErrors() as $error)
+				{
+					$this->errors->add($error->getCode(), $error->getMessage());
+				}
+
+				return false;
+			}
 		}
 
 		// todo maybe need add push here
@@ -671,6 +729,25 @@ final class Stages extends \Bitrix\Tasks\Dispatcher\RestrictedAction
 		}
 
 		return true;
+	}
+
+	private function updateTaskStageId(int $taskId, int $stageId): bool
+	{
+		$taskObject = new \CTasks();
+		if ($taskObject->update($taskId, ['STAGE_ID' => $stageId]) !== false)
+		{
+			return true;
+		}
+
+		foreach ($taskObject->GetErrors() as $error)
+		{
+			$this->errors->add(
+				(string)($error['id'] ?? 'ERROR_UNKNOWN_UPDATE_TASK_ERROR'),
+				(string)($error['text'] ?? ''),
+			);
+		}
+
+		return false;
 	}
 
 	private function completeTask(int $taskId)

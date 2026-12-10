@@ -2,9 +2,13 @@
  * @module im/messenger/controller/dialog/lib/message-menu/src/saver/disk-saver
  */
 jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/disk-saver', (require, exports, module) => {
-	const { FileDownloadType, Analytics } = require('im/messenger/const');
+	const { FileDownloadType, Analytics, ErrorType } = require('im/messenger/const');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
+	const { getRestErrorCode } = require('im/messenger/provider/services/disk');
 	const { BaseSaver } = require('im/messenger/controller/dialog/lib/message-menu/src/saver/base-saver');
+	const { showDownloadRestrictedToast } = require(
+		'im/messenger/controller/dialog/lib/message-menu/src/saver/save-toast',
+	);
 
 	/**
 	 * @class DiskSaver
@@ -23,6 +27,16 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/disk-saver'
 			catch (error)
 			{
 				this.logger.error('DiskSaver.onDownloadToDisk.catch', error);
+
+				// The refusal of the policy is named to the person: the portal does not allow the
+				// export, and that must not look like a save that failed on its way.
+				if (getRestErrorCode(error) === ErrorType.file.videoNoteDownloadRestricted)
+				{
+					showDownloadRestrictedToast({ parentWidget: this.parentWidget });
+
+					return;
+				}
+
 				this.downloadFailure(Analytics.DownloadErrorStatus.toDisk);
 			}
 		}
@@ -41,7 +55,7 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/disk-saver'
 	module.exports = {
 		/**
 		 * @param {BaseSaver} props
-		 * @returns {FileSaver}
+		 * @returns {DiskSaver}
 		 */
 		diskSaver: (props) => new DiskSaver(props),
 	};

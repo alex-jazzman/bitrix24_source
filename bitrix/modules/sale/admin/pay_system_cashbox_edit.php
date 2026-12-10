@@ -181,7 +181,7 @@ namespace Bitrix\Sale\PaySystem\AdminPage\PaySystemCashbox
 			<tbody>
 				<tr>
 					<td width="40%" class="adm-detail-content-cell-l">
-						<span class="adm-required-field"><?= $paySystemCodeName ?></span>
+						<label for="KKM_ID"><span class="adm-required-field"><?= $paySystemCodeName ?></span></label>
 					</td>
 					<td width="60%" class="adm-detail-content-cell-r">
 						<select name="CASHBOX[KKM_ID]" id="KKM_ID" onchange="BX.Sale.PaySystemCashbox.reloadSettings()">
@@ -216,13 +216,13 @@ namespace Bitrix\Sale\PaySystem\AdminPage\PaySystemCashbox
 			</tr>
 			<tr>
 				<td width="40%" class="adm-detail-content-cell-l">
-					<span class="adm-required-field">Email:</span>
+					<label for="CASHBOX_EMAIL"><span class="adm-required-field">Email:</span></label>
 				</td>
 				<td width="60%" class="adm-detail-content-cell-r">
 					<?php
 					$email = $request->get('CASHBOX')['EMAIL'] ?? $cashbox['EMAIL'] ?? '';
 					?>
-					<input type="text" name="CASHBOX[EMAIL]" value="<?= htmlspecialcharsbx($email) ?>" size="40">
+					<input type="text" name="CASHBOX[EMAIL]" id="CASHBOX_EMAIL" value="<?= htmlspecialcharsbx($email) ?>" size="40">
 					<span id="hint_EMAIL"></span>
 					<script>
 						BX.hint_replace(BX('hint_EMAIL'), '<?= \CUtil::JSEscape(Loc::getMessage('SALE_PAY_SYSTEM_EMAIL_HINT')) ?>');

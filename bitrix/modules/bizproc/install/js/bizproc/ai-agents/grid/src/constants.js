@@ -7,15 +7,50 @@ export const ACTION_TYPE = {
 	DELETE: 'delete',
 	GROUP_DELETE: 'group-delete',
 	EDIT: 'edit',
+	VIEW: 'view',
 	RESTART: 'restart',
 	UPGRADE: 'upgrade',
 	CHANGE_OWNER: 'change-owner',
+	LEAVE_AGENT: 'leave-agent',
 };
 
 export const UPGRADE_STATUS = {
 	UPDATED: 'updated',
 	NEEDS_REVIEW: 'needs_review',
 };
+
+// State codes of the version cell (DTO-10). The server owns the values; the client only matches
+// the code it was sent against this list.
+export const VERSION_STATE = {
+	UP_TO_DATE: 'upToDate',
+	UPGRADE_AVAILABLE: 'upgradeAvailable',
+	CUSTOMIZED: 'customized',
+	CUSTOMIZED_UPGRADE_AVAILABLE: 'customizedUpgradeAvailable',
+	UNDETERMINED: 'undetermined',
+	MANUAL_BUILD: 'manualBuild',
+};
+
+// States of access of the current user to a foreign launched copy (DTO C1). The server is the only
+// one who counts them; the client matches the state it was sent against this list and knows no
+// other way to get one.
+export const ACCESS_STATE = {
+	NONE: 'none',
+	REQUESTABLE: 'requestable',
+	REQUESTED: 'requested',
+	DECLINED: 'declined',
+	JOINED: 'joined',
+};
+
+export const INITIAL_LAUNCH_STATE = {
+	ALLOWED: 'allowed',
+	DENIED: 'denied',
+	NONE: 'none',
+};
+
+export const UPGRADABLE_VERSION_STATES: Set<string> = new Set([
+	VERSION_STATE.UPGRADE_AVAILABLE,
+	VERSION_STATE.CUSTOMIZED_UPGRADE_AVAILABLE,
+]);
 
 export const TEMPLATE_SETUP_EVENT_NAME = {
 	SUCCESS: 'Bizproc.AiAgentsGrid.TemplateSetup:success',
@@ -37,8 +72,13 @@ export const GRID_API_ACTION = {
 	DELETE: 'Integration.AiAgent.Template.delete',
 	RESTART: 'Integration.AiAgent.Template.start',
 	UPGRADE: 'Integration.AiAgent.Template.upgrade',
+	FETCH_VERSION_CHANGELOG: 'Integration.AiAgent.Template.fetchVersionChangelog',
 	CHECK_EXISTING_RUNS: 'Integration.AiAgent.Template.checkExistingRuns',
 	CHANGE_OWNER: 'Integration.AiAgent.Template.changeOwner',
+	ABANDON_LAUNCH: 'Integration.AiAgent.Template.abandonLaunch',
+	REQUEST_ACCESS: 'Integration.AiAgent.Template.requestAccess',
+	LEAVE_AGENT: 'Integration.AiAgent.Membership.leave',
+	FETCH_SETUP_DATA: 'Integration.AiAgent.Template.fetchSetupData',
 };
 
 export const EXISTING_RUNS_WARNING_OUTCOME = {

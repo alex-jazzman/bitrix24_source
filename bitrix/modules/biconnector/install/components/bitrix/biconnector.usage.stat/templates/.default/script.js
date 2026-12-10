@@ -1,8 +1,9 @@
 /* eslint-disable */
-(function (biconnector_ahaMoment, biconnector_errorMessage, main_core, main_core_events, main_popup, ui_a11y) {
+(function (biconnector_ahaMoment, biconnector_errorMessage, biconnector_focusHint, main_core, main_core_events, main_popup, ui_a11y) {
 	'use strict';
 
 	const TRANSPORT_ERROR_CODE = 'NETWORK_ERROR';
+	const HINT_CARRIER_SELECTOR = '[data-bic-focus-role="load-factors"][data-hint][tabindex="0"]';
 	const BUTTON_ICON_START = 'ui-btn-icon-start';
 	const BUTTON_ICON_STOP = 'ui-btn-icon-stop';
 
@@ -43,7 +44,10 @@
 			if (!grid) {
 				return;
 			}
-			const manager = BX.UI.Hint.createInstance({
+
+			// The grid keeps its container on reload: the hints of the new rows come from the same manager.
+			biconnector_focusHint.FocusHint.bind(grid.getContainer(), {
+				selector: HINT_CARRIER_SELECTOR,
 				popupParameters: {
 					autoHide: true,
 					offsetLeft: 10,
@@ -51,7 +55,6 @@
 					maxWidth: 320
 				}
 			});
-			manager.init(grid.getContainer());
 		}
 
 		// noinspection JSUnusedGlobalSymbols
@@ -191,15 +194,15 @@
 			const isServerMessage = error?.code !== TRANSPORT_ERROR_CODE && main_core.Type.isStringFilled(error?.message);
 			const phraseCode = isEnabling ? 'CT_BBSU_EXT_STAT_TOGGLE_ON_ERROR' : 'CT_BBSU_EXT_STAT_TOGGLE_OFF_ERROR';
 			const message = isServerMessage ? error.message : main_core.Loc.getMessage(phraseCode);
+
+			// the notification announces itself, one more announcement would be heard twice
 			BX.UI.Notification.Center.notify({
 				content: isServerMessage ? main_core.Text.encode(message) : message,
 				autoHideDelay: 2000
 			});
-			// the notification has no live region of its own
-			ui_a11y.LiveAnnouncer.announce(message, 'assertive');
 		}
 	}
 	main_core.Reflection.namespace('BX.BIConnector').UsageStatGridManager = UsageStatGridManager;
 
-})(BX.BIConnector, BX.BIConnector, BX, BX.Event, BX.Main, BX.UI.Accessibility);
+})(BX.BIConnector, BX.BIConnector, BX.BIConnector, BX, BX.Event, BX.Main, BX.UI.Accessibility);
 //# sourceMappingURL=script.js.map

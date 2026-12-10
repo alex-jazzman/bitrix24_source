@@ -1,29 +1,47 @@
-/* The control of the list view as a whole: the card of options and, under it, the insert row
-   the expression of the field is typed into. The field label/legend is rendered ABOVE by
-   FieldLayout, so nothing of it is styled here. */
+/* The control of either view as a whole: the card of options - or the dropdown - and, under it,
+   the expression row of the core the value of the field is inserted into. The field
+   label/legend is rendered ABOVE by FieldLayout, so nothing of it is styled here. */
 .bizproc-fields-select {
 	display: flex;
 	flex-direction: column;
-	gap: var(--ui-space-stack-xs);
+	/* 6px: the gap between the control and the expression line under it. */
+	gap: var(--ui-space-stack-2xs2);
 }
 
-/* Bordered card holding the option list, per the mockup: the insert row stands under it, outside
-   the border, so the card is the list itself rather than a wrapper around both. */
+/*
+ * The three views of this type each carry their own right edge, and the pair of insert buttons
+ * stands not in any of them but in the expression row below. So each of the three is brought to
+ * the boundary of the reserve of the field by its margin, while the row itself ends there on its
+ * own (see fields/src/style.css).
+ */
+.bizproc-fields-select__list,
+.bizproc-fields-select-dropdown,
+.bizproc-fields-select-chips {
+	margin-right: var(--bizproc-fields-insert-reserve);
+}
+
+/* Bordered card holding the option list, per the mockup: the expression row stands under it,
+   outside the border, so the card is the list itself rather than a wrapper around both. */
 .bizproc-fields-select__list {
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
+	padding: var(--ui-space-inset-xs) 0;
 	background: var(--ui-color-bg-content-primary);
-	border: 1px solid var(--ui-color-base-6);
+	border: 1px solid var(--ui-color-base-7);
 	border-radius: var(--ui-border-radius-lg);
 }
 
 /* Option rows are separated by their own padding (no container gap), so every row
-   - including the prepended "[Not set]" option - shares one left edge. The label
-   text inherits color from the row. The radio/checkbox visual is left to ui.forms. */
+   - including the prepended "[Not set]" option - shares one left edge. `min-height` drops the
+   control height ui.forms gives every `.ui-ctl`: a row is as tall as its caption and padding. */
 .bizproc-fields-select__list .ui-ctl {
+	/* ui.forms gives every .ui-ctl a width of 320px; a row spans the card, so a long caption runs up to
+	   30px short of its right edge before the ellipsis cuts it. 30px: the designer's value, no token. */
+	width: auto;
 	margin: 0;
-	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	min-height: 0;
+	padding: var(--ui-space-inset-2xs) 30px var(--ui-space-inset-2xs) var(--ui-space-inset-md);
 	gap: var(--ui-space-inline-sm);
 	color: var(--ui-color-base-1);
 }
@@ -35,11 +53,119 @@
 	margin-left: 0;
 }
 
-/* Fold the ui.forms control-to-label spacing (radio 5px / checkbox 8px) into the
-   row `gap` so the label sits an exact 12px from the control in both modes. Only
-   the horizontal margin is reset - the radio/checkbox visual is untouched. */
-.bizproc-fields-select__list .ui-ctl-element {
-	margin-right: 0;
+/* A caption longer than its row is cut to one line by an ellipsis; the whole of it is in the tooltip
+   the field puts on such a row (see #markTruncatedOption). */
+.bizproc-fields-select__list .ui-ctl .ui-ctl-label-text {
+	overflow: hidden;
+	min-width: 0;
+	padding: 0;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: var(--ui-font-size-lg);
+	/* 20px is the ui.forms control text line-height (same as every sibling type). */
+	line-height: 20px;
+	color: var(--ui-color-base-1);
+}
+
+/*
+ * The mark of an option, drawn here instead of by the browser. The input itself stays the control:
+ * the field writes `checked` into it and copies it with cloneNode, so nothing of `ui.system` can
+ * stand in for it. Every rule of the mark outranks the ones ui.forms has for `.ui-ctl-element` -
+ * its hover, focus and disabled looks included - by specificity, whichever of the two stylesheets
+ * comes later. The margins ui.forms puts between a control and its label (radio 5px, checkbox
+ * 8px) are folded into the row `gap`.
+ */
+.bizproc-fields-select__list .ui-ctl input.bizproc-fields-select__option {
+	position: relative;
+	display: block;
+	flex: none;
+	box-sizing: border-box;
+	/* 18px: the mark of the mockup; DS has no control-mark size token. */
+	width: 18px;
+	height: 18px;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--ui-color-base-5);
+	border-radius: var(--ui-border-radius-2xs);
+	outline: none;
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: none;
+	appearance: none;
+	cursor: pointer;
+	transition: none;
+}
+
+.bizproc-fields-select__list .ui-ctl input.bizproc-fields-select__option[type="radio"] {
+	border-color: var(--ui-color-base-7);
+	border-radius: var(--ui-border-radius-circle);
+}
+
+/* A checked mark is its fill alone, as in the mockup: a border of the same colour under the fill
+   would blur the edge of the shape. */
+.bizproc-fields-select__list .ui-ctl input.bizproc-fields-select__option:checked {
+	border-width: 0;
+	background: var(--ui-color-accent-main-primary);
+}
+
+/* The glyph of a checked mark. A mask filled from a token and not a picture with a colour of its
+   own, so the read-only look below recolours the same glyph. The picture of the mask is the whole
+   18x18 mark with the check mark standing where the mockup has it once the browser has put it on
+   whole pixels. */
+.bizproc-fields-select__list .ui-ctl input.bizproc-fields-select__option:checked::after {
+	content: '';
+	position: absolute;
+	background-color: var(--ui-color-base-white-fixed);
+}
+
+.bizproc-fields-select__list .ui-ctl input.bizproc-fields-select__option[type="checkbox"]:checked::after {
+	inset: 0;
+	-webkit-mask: url("data:image/svg+xml;charset=utf-8,%3Csvg viewBox='0 0 18 18' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath transform='translate(5 6)' fill-rule='evenodd' clip-rule='evenodd' d='M8.78724 0.139098C8.97138 0.324009 8.97074 0.623179 8.78583 0.807312L3.29757 6.27246C3.11321 6.45605 2.81512 6.45605 2.63076 6.27246L0.139094 3.79123C-0.0458155 3.60709 -0.0464435 3.30792 0.137691 3.12301C0.321826 2.93811 0.620996 2.93748 0.805906 3.12161L2.96417 5.27084L8.11903 0.137688C8.30394 -0.0464451 8.60311 -0.0458139 8.78724 0.139098Z'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
+	        mask: url("data:image/svg+xml;charset=utf-8,%3Csvg viewBox='0 0 18 18' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath transform='translate(5 6)' fill-rule='evenodd' clip-rule='evenodd' d='M8.78724 0.139098C8.97138 0.324009 8.97074 0.623179 8.78583 0.807312L3.29757 6.27246C3.11321 6.45605 2.81512 6.45605 2.63076 6.27246L0.139094 3.79123C-0.0458155 3.60709 -0.0464435 3.30792 0.137691 3.12301C0.321826 2.93811 0.620996 2.93748 0.805906 3.12161L2.96417 5.27084L8.11903 0.137688C8.30394 -0.0464451 8.60311 -0.0458139 8.78724 0.139098Z'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
+}
+
+.bizproc-fields-select__list .ui-ctl input.bizproc-fields-select__option[type="radio"]:checked::after {
+	top: calc(50% - 3px);
+	left: calc(50% - 3px);
+	width: 6px;
+	height: 6px;
+	border-radius: var(--ui-border-radius-circle);
+}
+
+/* Keyboard focus ring, the same one the dropdown trigger gets (WCAG 2.4.7): a click of the mouse
+   leaves the mark as it was. */
+.bizproc-fields-select__list .ui-ctl input.bizproc-fields-select__option:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+/* Read-only: the options are disabled, and a checked one keeps its glyph - it is the value. */
+.bizproc-fields-select__list .ui-ctl input.bizproc-fields-select__option:disabled {
+	border-width: 1px;
+	border-color: var(--ui-color-design-disabled-stroke);
+	background: var(--ui-color-design-disabled-bg);
+	cursor: default;
+}
+
+.bizproc-fields-select__list .ui-ctl input.bizproc-fields-select__option:disabled:checked::after {
+	background-color: var(--ui-color-design-disabled-content);
+}
+
+/* A disabled mark keeps its border, so the glyph box is taken back out to the border edge. */
+.bizproc-fields-select__list .ui-ctl input.bizproc-fields-select__option[type="checkbox"]:disabled:checked::after {
+	inset: -1px;
+}
+
+/* Forced colours (Windows High Contrast) repaint the fill and the glyph into one system colour,
+   and a checked mark would be told from an unchecked one by nothing: there the browser draws
+   the marks itself. */
+@media (forced-colors: active) {
+	.bizproc-fields-select__list .ui-ctl input.bizproc-fields-select__option {
+		appearance: auto;
+	}
+
+	.bizproc-fields-select__list .ui-ctl input.bizproc-fields-select__option:checked::after {
+		content: none;
+	}
 }
 
 /* Empty-list placeholder, aligned with the option rows inside the card. */
@@ -55,77 +181,14 @@
 	color: var(--ui-color-base-4);
 }
 
-/* Insert zone under the card: the companion input fills the row and the "..." button sits next
-   to it, outside the input, per the mockup. */
-.bizproc-fields-select__insert-row {
-	display: flex;
-	align-items: center;
-	gap: var(--ui-space-inline-xs);
-}
-
-/* The row also carries `.bizproc-fields-expression` (see #renderInsertRow), styled by the core for
-   a taller input. The rules the two disagree on are restated on both classes at once: which
-   stylesheet the page loads last is nothing this file may rely on. */
-.bizproc-fields-select__insert-row.bizproc-fields-expression {
-	align-items: center;
-	gap: var(--ui-space-inline-xs);
-}
-
-.bizproc-fields-select__insert-row.bizproc-fields-expression > .bizproc-fields-insert {
-	width: 32px;
-	height: 32px;
-}
-
-/* The insert input is the anchor the selection provider wraps, so its wrapper takes the
-   input's place as the flex child of this row and has to carry the stretching below.
-   Same consumer-side compensation as `.bizproc-fields-box > .bizproc-automation-popup-select`
-   in the core stylesheet, which explains why it is ours to do. */
-.bizproc-fields-select__insert-row > .bizproc-automation-popup-select {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
-/* The companion is a visible bordered control (like a ui.forms text input), matching the
-   mockup: rounded border, content background, inner padding. */
-.bizproc-fields-select__insert-input {
-	box-sizing: border-box;
-	flex: 1 1 auto;
-	min-width: 0;
-	padding: var(--ui-space-inset-xs) var(--ui-space-inset-sm);
-	border: 1px solid var(--ui-color-base-5);
-	border-radius: var(--ui-border-radius-md);
-	outline: none;
-	background: var(--ui-color-bg-content-primary);
-	/* N-1 exception (same as int field): font-family is required to reset the browser
-	   default for <input>; --ui-font-family-primary is not a standard DS token, so
-	   `inherit` is the DS-compliant fallback. */
-	font-family: inherit;
-	font-size: var(--ui-font-size-sm);
-	font-weight: var(--ui-font-weight-normal);
-	/* 20px is the ui.forms control text line-height (same as the sibling int field). */
-	line-height: 20px;
-	color: var(--ui-color-base-1);
-}
-
-.bizproc-fields-select__insert-input::placeholder {
-	color: var(--ui-color-base-4);
-}
-
-/* The input resets the UA outline and its border keeps the same color on focus, so without
-   this the keyboard focus on it would be invisible (WCAG 2.4.7). */
-.bizproc-fields-select__insert-input:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
-}
-
 .bizproc-fields-select--readonly {
 	cursor: default;
 }
 
 /*
- * The dropdown view (see #renderDropdownControl): the field itself, then whatever insertion puts
- * beside it. The "..." button - the field's own or the one the provider brings - stands outside
- * the field, which is why the field is a box of its own rather than the row.
+ * The dropdown view (see #renderDropdownControl): the trigger standing on the line above the
+ * expression row of the box around it. Insertion attaches to that row, so nothing of the provider
+ * ever lands in here.
  */
 .bizproc-fields-select-dropdown {
 	display: flex;
@@ -133,124 +196,191 @@
 	gap: var(--ui-space-inline-xs);
 }
 
-.bizproc-fields-select-dropdown__field {
-	position: relative;
+.bizproc-fields-select-dropdown__trigger {
+	box-sizing: border-box;
 	display: flex;
 	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
 	min-width: 0;
-}
-
-/* The visible input is the anchor the selection provider wraps, so its wrapper takes the input's
-   place inside the field and has to carry the stretching. Same consumer-side compensation as
-   `.bizproc-fields-box > .bizproc-automation-popup-select` in the core stylesheet. */
-.bizproc-fields-select-dropdown__field > .bizproc-automation-popup-select {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
-.bizproc-fields-select-dropdown__input {
-	box-sizing: border-box;
-	flex: 1 1 auto;
-	min-width: 0;
-	/* 32px: the text-control height every type of the extension uses (date, int, string and the
-	   insert row above); DS has no control-height token. */
-	height: 32px;
-	/* The right padding is the room the chevron stands in, over the input rather than beside it. */
-	padding: 0 var(--ui-space-inset-3xl) 0 var(--ui-space-inset-xs2);
-	border: 1px solid var(--ui-color-base-6);
+	/* 34px: the M size of ui.system.input, the one control height of every field type; DS has no
+	   control-height size token. */
+	height: 34px;
+	padding: 0 var(--ui-space-inset-xs) 0 var(--ui-space-inset-xs2);
+	border: 1px solid var(--ui-color-base-5);
 	border-radius: var(--ui-border-radius-sm);
 	outline: none;
 	background: var(--ui-color-bg-content-primary);
 	/* N-1 exception (as in every input of the extension): font-family resets the browser default;
 	   --ui-font-family-primary is not a standard DS token - inherit is the DS-compliant fallback. */
 	font-family: inherit;
-	font-size: var(--ui-font-size-sm);
+	/* Font and line of the value of ui.system.input, size M. */
+	font-size: var(--ui-font-size-md);
 	font-weight: var(--ui-font-weight-normal);
-	/* 20px is the ui.forms control text line-height (same as every sibling type). */
-	line-height: 20px;
+	line-height: var(--ui-font-line-height-sm);
+	text-align: left;
 	color: var(--ui-color-base-1);
+	/* The chevron of the dropdown of ui.system.input: base-2, and still under a hover. */
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+	cursor: pointer;
+	/* .15s is the transition duration shared by every field type here; DS has no duration token. */
 	transition: border-color .15s ease;
 }
 
-.bizproc-fields-select-dropdown__input:focus {
-	border-color: var(--ui-color-accent-main-primary);
+/* Focus as on ui.system.input, whose dropdown shows it the same as an open menu: the frame alone,
+   in the active colour of the input. */
+.bizproc-fields-select-dropdown__trigger[aria-expanded="true"],
+.bizproc-fields-select-dropdown__trigger:focus-visible {
+	border-color: var(--ui-color-accent-main-link);
 }
 
-/* Keyboard focus ring, the same one every other control of the extension gets (WCAG 2.4.7):
-   `outline: none` above drops the UA default, and a 1px border colour swapped under a transition
-   is too weak an indicator to stand alone. */
-.bizproc-fields-select-dropdown__input:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
+/* The error and the disabled state of ui.system.input (see fields/src/style.css). The trigger is a
+   button and `:disabled` already means read-only here, so both states are modifiers of their own. */
+.bizproc-fields-select-dropdown__trigger.--error,
+.bizproc-fields-select-dropdown__trigger.--error[aria-expanded="true"] {
+	border-color: var(--ui-color-accent-main-alert);
 }
 
-.bizproc-fields-select-dropdown__input::placeholder {
-	color: var(--ui-color-base-3);
+.bizproc-fields-select-dropdown__trigger.--disabled {
+	border-color: var(--ui-color-base-6);
+	background: var(--ui-color-accent-soft-grey-2);
+	color: var(--ui-color-base-5);
+	--ui-icon-set__icon-color: var(--ui-color-base-5);
+	pointer-events: none;
 }
 
-.bizproc-fields-select-dropdown__input[readonly] {
-	background: var(--ui-color-design-disabled-bg);
-	border-color: var(--ui-color-design-disabled-stroke);
+/* Focus as on ui.system.input on the frame the widget draws, which shows none of its own; an error
+   keeps its frame red under focus, as on the input. */
+.bizproc-fields-select-chips:not(.--error) .ui-tag-selector-outer-container:focus-within {
+	border-color: var(--ui-color-accent-main-link);
+}
+
+/* The chips draw their frame with the tag selector widget: the states go onto its frame. */
+.bizproc-fields-select-chips.--error .ui-tag-selector-outer-container {
+	border-color: var(--ui-color-accent-main-alert);
+}
+
+.bizproc-fields-select-chips.--disabled .ui-tag-selector-outer-container {
+	border-color: var(--ui-color-base-6);
+	background: var(--ui-color-accent-soft-grey-2);
+	pointer-events: none;
+}
+
+/* Chips of a disabled field are drawn as the disabled chips of ui.system.chip (see the chips in
+   fields/src/style.css), and the field offers no action. */
+.bizproc-fields-select-chips.--disabled .ui-tag-selector-tag-remove,
+.bizproc-fields-select-chips.--disabled .ui-tag-selector-add-button,
+.bizproc-fields-select-chips.--disabled .bizproc-fields-select-chips__clear {
+	display: none;
+}
+
+/* Disabled is how the trigger of a read-only field is drawn, and read-only looks like an editable
+   field, as the read-only state of ui.system.input does: only the cursor tells it apart. */
+.bizproc-fields-select-dropdown__trigger:disabled {
 	cursor: default;
 }
 
-/* The menu trigger stands inside the field, on its right edge. Out of the flow on purpose: the
-   selection provider splices its wrapper in place of the input, and a chevron in the flow would
-   be pushed out of the field by it. */
-.bizproc-fields-select-dropdown__chevron {
-	position: absolute;
-	top: 50%;
-	right: var(--ui-space-inline-xs);
-	transform: translateY(-50%);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	box-sizing: border-box;
-	padding: 0;
-	/* 24px: hit-target square that fits inside the 34px field. */
-	width: 24px;
-	height: 24px;
-	border: none;
-	border-radius: var(--ui-border-radius-2xs);
-	background: none;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+/* The caption of the option that was picked. One line whatever its length: a caption wrapping
+   onto a second line would grow the field, and the form under it, on every pick. */
+.bizproc-fields-select-dropdown__text {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* Nothing picked: the trigger reads as a placeholder rather than as a value. */
+.bizproc-fields-select-dropdown__text.--placeholder {
 	color: var(--ui-color-base-4);
-	cursor: pointer;
-	/* .15s is the transition duration shared by every field type here; DS has no duration token. */
-	transition: color .15s ease;
 }
 
-.bizproc-fields-select-dropdown__chevron:hover:not(:disabled) {
-	--ui-icon-set__icon-color: var(--ui-color-base-2);
-	color: var(--ui-color-base-2);
-}
-
-.bizproc-fields-select-dropdown__chevron:disabled {
-	cursor: default;
-	opacity: var(--ui-opacity-40);
-}
-
-/* Keyboard focus ring, as on every other icon button of the extension (WCAG 2.4.7). */
-.bizproc-fields-select-dropdown__chevron:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
-}
-
-.bizproc-fields-select-dropdown__chevron .ui-icon-set {
-	/* 16px: DS icon glyph size inside the 24px button. */
+.bizproc-fields-select-dropdown__trigger .ui-icon-set {
+	flex: 0 0 auto;
+	/* 16px: DS icon glyph size inside the 34px control. */
 	--ui-icon-set__icon-size: 16px;
 }
 
-/* Decorated, the "..." handle of the provider stands between the input and the right edge of the
-   field, so the edge the chevron is anchored to is no longer the edge of the input: it moves left
-   by the width of that handle to stay over the input it opens. 24px is the icon button every
-   handle of the extension is (see renderSelectionControl, which puts the class here). */
-.bizproc-fields-select-dropdown__field--decorated .bizproc-fields-select-dropdown__chevron {
-	right: calc(24px + var(--ui-space-inline-xs));
+/*
+ * The dropdown view of a multiple property (see #renderChipsControl): the chips widget of
+ * `ui.entity-selector` on the line above the expression row, and the clear button at its end. The
+ * widget paints itself - what is styled here is the row the two stand in.
+ */
+.bizproc-fields-select-chips {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-xs);
 }
 
-/* The automation selector brings a wider handle of its own - a fixed 30px in
-   `.bizproc-automation-popup-select-dotted`. */
-.bizproc-fields-select-dropdown__field .bizproc-automation-popup-select .bizproc-fields-select-dropdown__chevron {
-	right: calc(30px + var(--ui-space-inline-xs));
+.bizproc-fields-select-chips__selector {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* The value of the field: hidden inputs the chips above them are written into, never on screen. */
+.bizproc-fields-select-chips__values {
+	display: none;
+}
+
+/*
+ * The frame of the widget brought to the 34px of every other field type: under `--air` it is a 32px
+ * line of chips (a 28px chip and its 2px margins) inside a 2px vertical padding, and the chip margins
+ * already keep the chips off the frame, so the padding is what goes.
+ */
+.bizproc-fields-select-chips__selector .ui-tag-selector-outer-container.--air {
+	padding-top: 0;
+	padding-bottom: 0;
+}
+
+/*
+ * Reads as a link beside the add button of the widget rather than as a second control of the field.
+ * The minimum height is the one of the widget frame (34px, see above), so the button lines up with
+ * the first row of chips instead of with the middle of a widget that has grown several rows tall.
+ */
+.bizproc-fields-select-chips__clear {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	min-height: 34px;
+	/* The room the hover fill needs around the caption, as a plain button of the design system has. */
+	padding: 0 var(--ui-space-inset-2xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	outline: none;
+	background: none;
+	/* N-1 exception (as in every control of the extension): font-family resets the browser default;
+	   --ui-font-family-primary is not a standard DS token - inherit is the DS-compliant fallback. */
+	font-family: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: var(--ui-font-weight-normal);
+	/* 20px is the ui.forms control text line-height (same as every sibling type). */
+	line-height: 20px;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	/* .15s is the transition duration shared by every field type here; DS has no duration token. */
+	transition: background-color .15s ease;
+}
+
+/* The button is `hidden` from code while there is nothing to clear, and the `display` above outranks
+   the UA rule that would honour the attribute on its own. */
+.bizproc-fields-select-chips__clear[hidden] {
+	display: none;
+}
+
+/* The hover of a plain button of the design system: the fill darkens by the hover state of the
+   tokens, and the caption keeps its colour. */
+.bizproc-fields-select-chips__clear:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-fields-select-chips__clear:active {
+	background: var(--ui-color-bg-state-click-default);
+}
+
+/* Keyboard focus ring, the same one every other control of the extension gets (WCAG 2.4.7):
+   `outline: none` above drops the UA default, and a colour swapped under a transition is too weak
+   an indicator to stand alone. */
+.bizproc-fields-select-chips__clear:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
 }

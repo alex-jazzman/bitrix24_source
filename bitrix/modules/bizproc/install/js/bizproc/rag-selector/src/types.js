@@ -4,6 +4,16 @@ export type KnowledgeBase = {
 	description: string,
 	fileIds: Array<PersistentFileId | TempFileId>,
 	fileIdsReplaces: ?FileIdReplaces,
+	sourceType?: KnowledgeBaseSourceType,
+	collection?: NoteCollection,
+	isAvailable?: boolean,
+};
+
+export type KnowledgeBaseSourceType = 'files' | 'note';
+
+export type NoteCollection = {
+	id: number,
+	title: string,
 };
 
 export type TempFileId = string;
@@ -17,4 +27,8 @@ export type KnowledgeBaseModifyResult = {
 	fileIdsReplaces: FileIdReplaces,
 };
 
-export type FileIdReplaces = Record<TempFileId, PersistentFileId>;
+export type NoteKnowledgeBaseModifyResult = {
+	uid: KnowledgeBaseUid,
+};
+
+export type FileIdReplaces = { [tempFileId: TempFileId]: PersistentFileId };

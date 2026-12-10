@@ -111,6 +111,12 @@
 	cursor: pointer;
 }
 
+/* in the settings popup the row is a caption, not a control: the panel it used to open is already
+   open there, so the hand cursor would promise a click that does nothing */
+.disk-control-external-link-block--tunable .disk-control-external-link-subtitle {
+	cursor: default;
+}
+
 .disk-control-external-link-block--active .disk-control-external-link-link {
 	display: inline-block;
 }
@@ -127,13 +133,15 @@
 .disk-control-external-link .ui-switcher:focus-visible,
 .disk-control-external-link-link:focus-visible,
 .disk-control-external-link-link-icon:focus-visible,
-.disk-control-external-link-subtitle:focus-visible {
+.disk-control-external-link-subtitle:focus-visible,
+.disk-public-link-config:focus-visible {
 	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
 	outline-offset: var(--ui-focus-outline-offset);
 }
 
-/* the dimmed icon is brought to full opacity so the focus ring is not washed out with it */
-.disk-control-external-link-link-icon:focus-visible {
+/* the dimmed icons are brought to full opacity so the focus ring is not washed out with them */
+.disk-control-external-link-link-icon:focus-visible,
+.disk-public-link-config:focus-visible {
 	opacity: 1;
 }
 
@@ -212,6 +220,12 @@
 }
 
 .disk-public-link-config {
+	/* button reset for the icon-only control: the box below and the icon it draws with `:before`
+	   are all that is left of the native look */
+	padding: 0;
+	border: 0;
+	background: none;
+	appearance: none;
 	display: none;
 	position: relative;
 	overflow: hidden;
@@ -318,6 +332,33 @@ input[type=text] ~ .disk-external-link-setting-popup-password-show {
 
 .disk-control-external-link-settings .ui-ctl-datetime div.ui-ctl-element {
 	padding-top: 0;
+}
+
+/* ui.forms drops the outline on its own controls, so the focus ring is drawn back inside our panel only */
+.disk-control-external-link-settings .ui-ctl-element:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* the icon buttons of the panel drop it with !important, which nothing but !important wins back */
+.disk-control-external-link-settings button.ui-ctl-after:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline) !important;
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* the boxes of the collapsed control cut the ring of the link and of the copy button pressed
+   against their edge. The clipping is given up inside the window alone: the same boxes stand in
+   the narrow column of the grid, where it is still wanted, and the long link is trimmed by its
+   own `overflow` either way */
+.disk-external-link-popup .disk-control-external-link-link-box,
+.disk-external-link-popup .disk-control-external-link-main {
+	overflow: visible;
+}
+
+/* the row of ui.layout-form hides its overflow, which cuts the ring of the checkboxes and of the
+   icon buttons standing at its edge */
+.disk-control-external-link-settings .ui-form-row {
+	overflow: visible;
 }
 
 /*endregion*/

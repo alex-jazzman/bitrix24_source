@@ -5,6 +5,7 @@ jn.define('im/messenger/provider/rest/dialog', (require, exports, module) => {
 	const { Type } = require('type');
 	const { DialogHelper } = require('im/messenger/lib/helper');
 	const { RestMethod } = require('im/messenger/const');
+	const { callMethod } = require('im/messenger/lib/rest');
 
 	/**
 	 * @class DialogRest
@@ -42,7 +43,7 @@ jn.define('im/messenger/provider/rest/dialog', (require, exports, module) => {
 				methodParams.LIMIT = options.limit;
 			}
 
-			return BX.rest.callMethod(RestMethod.imDialogMessagesGet, methodParams);
+			return callMethod(RestMethod.imDialogMessagesGet, methodParams);
 		}
 
 		getDialog(options = {})
@@ -61,12 +62,12 @@ jn.define('im/messenger/provider/rest/dialog', (require, exports, module) => {
 
 			methodParams.DIALOG_ID = options.dialogId;
 
-			return BX.rest.callMethod(RestMethod.imDialogGet, methodParams);
+			return callMethod(RestMethod.imDialogGet, methodParams);
 		}
 
 		readAllMessages()
 		{
-			return BX.rest.callMethod('im.dialog.read.all');
+			return callMethod('im.dialog.read.all');
 		}
 
 		readMessage(dialogId, messageId)
@@ -91,7 +92,7 @@ jn.define('im/messenger/provider/rest/dialog', (require, exports, module) => {
 				MESSAGE_ID: messageId,
 			};
 
-			return BX.rest.callMethod(RestMethod.imDialogRead, messageReadParams);
+			return callMethod(RestMethod.imDialogRead, messageReadParams);
 		}
 
 		unreadMessage(dialogId, messageId)
@@ -116,7 +117,7 @@ jn.define('im/messenger/provider/rest/dialog', (require, exports, module) => {
 				MESSAGE_ID: messageId,
 			};
 
-			return BX.rest.callMethod(RestMethod.imDialogUnread, messageReadParams);
+			return callMethod(RestMethod.imDialogUnread, messageReadParams);
 		}
 	}
 

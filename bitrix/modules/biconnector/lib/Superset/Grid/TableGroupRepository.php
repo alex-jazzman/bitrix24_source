@@ -82,20 +82,34 @@ final class TableGroupRepository
 	 */
 	private function loadGroupRows(): array
 	{
-		if (!Feature::isTablePermissionsEnabled())
+		// The groups are a part of the workspace of the analyst: the section of tables, the import and
+		// the dialog of the filter that asks for these rows on behalf of any authorized user all answer
+		// to the right of the workspace, in either state of the axis.
+		if (!$this->getAccessController()->check(ActionDictionary::ACTION_BIC_EXTERNAL_DASHBOARD_CONFIG))
 		{
 			return [];
 		}
 
-		$allowedGroupIds = $this->getAllowedGroupIds();
-		if (empty($allowedGroupIds))
+		$filter = [];
+		if (Feature::isTablePermissionsEnabled())
+		{
+			$allowedGroupIds = $this->getAllowedGroupIds();
+			if (empty($allowedGroupIds))
+			{
+				return [];
+			}
+
+			$filter['@ID'] = $allowedGroupIds;
+		}
+		// Without the axis every group is shown, yet only to whoever may enter BI Builder at all.
+		elseif (!$this->getAccessController()->check(ActionDictionary::ACTION_BIC_ACCESS))
 		{
 			return [];
 		}
 
 		$groups = TableGroupTable::getList([
 			'select' => ['ID', 'CODE', 'NAME', 'TYPE', 'SORT', 'DATE_CREATE', 'CREATED_BY_ID', 'UPDATED_BY_ID'],
-			'filter' => ['@ID' => $allowedGroupIds],
+			'filter' => $filter,
 			'order' => ['SORT' => 'ASC', 'NAME' => 'ASC'],
 		])->fetchAll();
 
@@ -236,15 +250,16 @@ final class TableGroupRepository
 	/**
 	 * Returns the catalog codes no group holds.
 	 *
-	 * Such a table is shown on the top level of the section next to the group rows and only to the
-	 * person who manages the rights on tables: nobody else can do anything about it, while that one
-	 * has to see it to move it into a group.
+	 * Such a table is shown on the top level of the section next to the group rows. With the axis on
+	 * only the person who manages the rights on tables sees it: nobody else can do anything about it,
+	 * while that one has to see it to move it into a group. Without the axis everyone sees it, the way
+	 * everyone sees every other table: hidden from all, it would be reachable by nobody.
 	 *
 	 * @return string[]
 	 */
 	public function getUngroupedTableCodes(): array
 	{
-		if (!Feature::isTablePermissionsEnabled() || !$this->isGroupManager())
+		if (Feature::isTablePermissionsEnabled() && !$this->isGroupManager())
 		{
 			return [];
 		}
@@ -265,27 +280,21 @@ final class TableGroupRepository
 	/**
 	 * Returns the codes the grid is allowed to draw at the asked level of the section.
 	 *
-	 * Null keeps the section as it was before the axis: nothing is filtered at all. The top level
-	 * carries no table but the ungrouped ones, and an opened group carries its own composition
-	 * narrowed down to what the person may see.
+	 * The top level carries no table but the ungrouped ones, and an opened group carries its own
+	 * composition narrowed down to what the person may see - the whole of it while the axis is off.
 	 *
 	 * @param int|null $groupId Null asks about the top level of the section.
 	 *
-	 * @return string[]|null
+	 * @return string[]
 	 */
-	public function getVisibleTableCodes(?int $groupId): ?array
+	public function getVisibleTableCodes(?int $groupId): array
 	{
-		if (!Feature::isTablePermissionsEnabled())
-		{
-			return null;
-		}
-
 		if ($groupId === null || $groupId <= 0)
 		{
 			return $this->getUngroupedTableCodes();
 		}
 
-		return $this->getLevel([$groupId])->tableCodes;
+		return $this->getLevel([$groupId])->tableCodes ?? [];
 	}
 
 	/**
@@ -298,17 +307,12 @@ final class TableGroupRepository
 	 */
 	public function getLevel(array $groupIds): TableSectionLevel
 	{
-		if (!Feature::isTablePermissionsEnabled())
-		{
-			return new TableSectionLevel();
-		}
-
 		if ($groupIds === [])
 		{
 			return new TableSectionLevel($this->getUngroupedTableCodes());
 		}
 
-		$levelGroupIds = array_values(array_unique(array_intersect($groupIds, $this->getAllowedGroupIds())));
+		$levelGroupIds = array_values(array_unique(array_intersect($groupIds, $this->getLevelGroupIds())));
 		if ($levelGroupIds === [])
 		{
 			return new TableSectionLevel([]);
@@ -354,8 +358,11 @@ final class TableGroupRepository
 			return new TableSectionLevel(array_values(array_unique(array_merge($allowedCodes, $ungroupedCodes))));
 		}
 
-		$allowedGroupIds = $this->getAllowedGroupIds();
-		if ($allowedGroupIds === [])
+		// Only the groups of the own right are candidates to be named: a group seen through a table it
+		// shares with another one usually holds tables the person does not see, and it would keep the
+		// whole set from being named. Without overrides the own groups hold every allowed code.
+		$ownGroupIds = $this->getOwnGroupIds();
+		if ($ownGroupIds === [])
 		{
 			return new TableSectionLevel($allowedCodes);
 		}
@@ -363,7 +370,7 @@ final class TableGroupRepository
 		// The groups may be named only while the allowed codes are exactly their composition. The level of
 		// these groups names them only while its codes are the whole composition; those codes then stand
 		// for the allowed ones while they are a subset of them of the same size.
-		$groupLevel = $this->getLevel($allowedGroupIds);
+		$groupLevel = $this->getLevel($ownGroupIds);
 		$canNameGroups = $groupLevel->groupIds !== null
 			&& count($groupLevel->tableCodes ?? []) === count($allowedCodes)
 			&& array_diff($groupLevel->tableCodes ?? [], $allowedCodes) === []
@@ -374,22 +381,47 @@ final class TableGroupRepository
 
 	public function isGroupManager(): bool
 	{
-		return $this->getAccessController()->check(ActionDictionary::ACTION_BIC_SETTINGS_EDIT_TABLE_RIGHTS);
+		return $this->getAccessController()->check(ActionDictionary::ACTION_BIC_TABLE_GROUP_MANAGE);
 	}
 
 	/**
-	 * Groups of the axis the person is allowed to view.
+	 * Groups a level of the section may stand on: the allowed ones with the axis on, every existing
+	 * one without it.
 	 *
-	 * An action with no rule of its own answers null, and null is read here as "no group at all": the
-	 * axis grants by naming its groups, so an answer that names none grants none.
+	 * @return int[]
+	 */
+	private function getLevelGroupIds(): array
+	{
+		if (Feature::isTablePermissionsEnabled())
+		{
+			return $this->getAllowedGroupIds();
+		}
+
+		return array_map('intval', array_column($this->getGroupRows(), 'ID'));
+	}
+
+	/**
+	 * Groups of the axis the person sees: by the own right of view or by a visible table of the group.
+	 *
+	 * The callers ask it with the axis on only, so null - the axis is off - is read as "no group at all".
 	 *
 	 * @return int[]
 	 */
 	private function getAllowedGroupIds(): array
 	{
-		$allowedGroupIds = $this->getAccessController()->getAllowedGroupValue(ActionDictionary::ACTION_BIC_TABLE_VIEW);
+		return array_map('intval', $this->visibility->getVisibleGroupIds() ?? []);
+	}
 
-		return array_map('intval', $allowedGroupIds ?? []);
+	/**
+	 * Groups the person sees by the own right of view, whatever the overrides of the tables are.
+	 *
+	 * @return int[]
+	 */
+	private function getOwnGroupIds(): array
+	{
+		$groupIds = $this->getAccessController()->getAllowedGroupValue(ActionDictionary::ACTION_BIC_TABLE_VIEW) ?? [];
+
+		return array_values(array_unique(array_map('intval', $groupIds)));
 	}
 
 	private function getAccessController(): AccessController

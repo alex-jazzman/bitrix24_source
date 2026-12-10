@@ -7,9 +7,13 @@ jn.define('im/messenger/lib/element/dialog/message/element/actions/action-button
 	const { Color } = require('tokens');
 	const { MessageActionType } = require('im/messenger/const');
 
+	// The waiting of the repeat is the dimmed button of the panel, without any movement: the only
+	// value the contract of the button gives us is the color, and a blinking timer would mean
+	// redrawing the message through the native bridge on every cycle.
 	const ActionTint = Object.freeze({
 		active: Color.accentMainPrimaryalt.toHex(),
 		neutral: Color.chatOtherCopilot2.toHex(),
+		waiting: Color.chatOtherCopilot2.toHex(0.6),
 	});
 
 	/**
@@ -19,22 +23,32 @@ jn.define('im/messenger/lib/element/dialog/message/element/actions/action-button
 	{
 		#isLiked;
 		#isDisliked;
+		#isRegenerateAvailable;
+		#isRegenerateWaiting;
 
 		/**
 		 * @param {object} options
 		 * @param {boolean} options.isLiked
 		 * @param {boolean} options.isDisliked
+		 * @param {boolean} options.isRegenerateAvailable verdict of the display rule for this answer,
+		 *   ready-made: the panel knows nothing about the chat it belongs to
+		 * @param {boolean} [options.isRegenerateWaiting] whether the repeat of this answer is being
+		 *   waited for: the color of the waiting comes from the lock and lives nowhere else
 		 */
-		constructor({ isLiked, isDisliked })
+		constructor({ isLiked, isDisliked, isRegenerateAvailable, isRegenerateWaiting = false })
 		{
 			this.#isLiked = isLiked;
 			this.#isDisliked = isDisliked;
+			this.#isRegenerateAvailable = isRegenerateAvailable;
+			this.#isRegenerateWaiting = isRegenerateWaiting;
 		}
 
 		/**
 		 * @param {object} options
 		 * @param {boolean} options.isLiked
 		 * @param {boolean} options.isDisliked
+		 * @param {boolean} options.isRegenerateAvailable
+		 * @param {boolean} [options.isRegenerateWaiting]
 		 * @return {ActionButtons}
 		 */
 		static create(options)
@@ -54,7 +68,7 @@ jn.define('im/messenger/lib/element/dialog/message/element/actions/action-button
 
 			return [
 				this.#getCopyButton(),
-				...(Feature.isAiAssistantRegenerateAvailable ? [this.#getRegenerateButton()] : []),
+				...(this.#isRegenerateAvailable ? [this.#getRegenerateButton()] : []),
 				...(Feature.isAiAssistantFeedbackAvailable ? [this.#getLikeButton(), this.#getDislikeButton()] : []),
 				this.#getForwardButton(),
 			];
@@ -80,7 +94,7 @@ jn.define('im/messenger/lib/element/dialog/message/element/actions/action-button
 			return {
 				id: MessageActionType.regenerate,
 				iconName: Icon.REFRESH.getIconName(),
-				tint: ActionTint.neutral,
+				tint: this.#isRegenerateWaiting ? ActionTint.waiting : ActionTint.neutral,
 			};
 		}
 

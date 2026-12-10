@@ -162,4 +162,5 @@ $MESS["interface_grid_views_setup_title"] = "Configure Current List View";
 $MESS["interface_grid_views_title"] = "Manage Views";
 $MESS["interface_grid_yes"] = "Yes";
 $MESS['interface_grid_action_panel_region'] = 'Group actions';
+$MESS["interface_grid_columns_load_error"] = "Couldn't load the column list. Refresh the page and try again.";
 $MESS['interface_grid_skip_to_actions'] = 'Skip to group actions';

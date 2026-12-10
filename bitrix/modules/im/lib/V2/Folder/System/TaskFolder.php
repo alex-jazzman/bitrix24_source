@@ -35,12 +35,17 @@ final class TaskFolder extends SystemFolder
 		return 'IM_FOLDER_SYSTEM_TASKS_DESCRIPTION';
 	}
 
-	public function isAvailable(int $userId): bool
+	public function isAvailableOnPortal(): bool
 	{
 		return Features::isTasksRecentListAvailable();
 	}
 
 	public function displaysNestedInRoot(): bool
+	{
+		return true;
+	}
+
+	public function canReadAll(): bool
 	{
 		return true;
 	}

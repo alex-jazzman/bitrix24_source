@@ -2,12 +2,11 @@ import { Type, Loc } from 'main.core';
 import { SetupTemplate, type SetupTemplateData } from 'bizproc.setup-template';
 
 import { ACTION_TYPE, AJAX_REQUEST_TYPE, GRID_API_ACTION } from '../constants';
-import type { StartAgentResponse } from '../types';
-
-import type {
-	RestartActionParams,
-	ActionConfig,
-	RestartActionDataType,
+import {
+	type StartAgentResponse,
+	type RestartActionParams,
+	type ActionConfig,
+	type RestartActionDataType,
 } from '../types';
 
 import { BaseAction } from './base-action';

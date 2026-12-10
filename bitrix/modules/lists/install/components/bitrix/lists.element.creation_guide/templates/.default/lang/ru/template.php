@@ -39,6 +39,9 @@ $MESS['LISTS_ELEMENT_CREATION_GUIDE_CMP_EXIT_DIALOG_DESCRIPTION'] = 'Если в
 $MESS['LISTS_ELEMENT_CREATION_GUIDE_CMP_SUCCESS_START'] = 'Бизнес-процесс запущен';
 
 $MESS['LISTS_ELEMENT_CREATION_GUIDE_CMP_ERRORS_LABEL'] = 'Ошибки';
+$MESS['LISTS_ELEMENT_CREATION_GUIDE_CMP_FILE_UPLOADING'] = 'Дождитесь окончания загрузки файла';
+$MESS['LISTS_ELEMENT_CREATION_GUIDE_CMP_FILE_UPLOAD_BUSY'] = 'Файл загружается. Продолжить или запустить процесс можно после загрузки';
+$MESS['LISTS_ELEMENT_CREATION_GUIDE_CMP_FILE_UPLOAD_READY'] = 'Файл загружен. Теперь можно продолжить или запустить процесс';
 $MESS['LISTS_ELEMENT_CREATION_GUIDE_CMP_NETWORK_ERROR'] = 'Что-то пошло не так, попробуйте запустить процесс ещё раз';
 
 

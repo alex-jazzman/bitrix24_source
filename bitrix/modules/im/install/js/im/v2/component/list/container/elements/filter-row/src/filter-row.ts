@@ -1,12 +1,12 @@
-import { type PopupTarget } from 'main.popup';
 import { CounterSize, CounterStyle } from 'ui.cnt';
 import { Chip as UiChip, ChipDesign, ChipSize } from 'ui.system.chip.vue';
-import { defineComponent, type PropType } from 'ui.vue3';
+import { defineComponent, markRaw, type PropType } from 'ui.vue3';
 import { Counter as BCounter } from 'ui.vue3.components.counter';
 
-import { type RecentTypeItem } from 'im.v2.const';
 import { CounterManager } from 'im.v2.lib.counter';
-import { UnreadFilterMenu } from 'im.v2.lib.menu';
+import { Feature, FeatureManager } from 'im.v2.lib.feature';
+import { ReadAllMenu, ReadAllOperation } from 'im.v2.lib.menu';
+import { type ImModelFolder } from 'im.v2.model';
 
 import 'im.v2.css.classes';
 
@@ -23,11 +23,13 @@ type FilterRowState = {
 	FilterMode: typeof FilterMode,
 	ChipSize: typeof ChipSize,
 	CounterSize: typeof CounterSize,
-	unreadMenu: UnreadFilterMenu | null,
 };
 
-// The container owns the active mode and the counter; the row shows them and owns the context menu
-// of the unread chip - the read of the section the chip filters.
+type FilterRowData = {
+	readAllMenu: ReadAllMenu | null,
+};
+
+// The container owns the active mode and the counter; the row shows them.
 // @vue/component
 export const FilterRow = defineComponent({
 	name: 'ImListContainerFilterRow',
@@ -42,23 +44,31 @@ export const FilterRow = defineComponent({
 			type: Number,
 			default: 0,
 		},
-		// The section the unread chip reads from its context menu. A container that passes none keeps
-		// the native menu of the browser on the chip.
-		readAllSection: {
-			type: String as PropType<RecentTypeItem | null>,
+		folderId: {
+			type: Number as PropType<number | null>,
 			default: null,
 		},
 	},
 	emits: ['changeMode'],
 	setup(): FilterRowState
 	{
-		// The menu instance lives here and not in `data`: Vue's Proxy breaks the private fields of a class.
-		return { FilterMode, ChipSize, CounterSize, unreadMenu: null };
+		return { FilterMode, ChipSize, CounterSize };
+	},
+	data(): FilterRowData
+	{
+		return {
+			readAllMenu: null,
+		};
 	},
 	computed: {
-		hasReadAllMenu(): boolean
+		folder(): ImModelFolder | null
 		{
-			return UnreadFilterMenu.isAvailableFor(this.readAllSection);
+			return this.$store.getters['recent/folders/getById'](this.folderId) ?? null;
+		},
+		isReadAllMenuAvailable(): boolean
+		{
+			return ReadAllOperation.isAvailableFor(this.folder)
+				&& !FeatureManager.isFeatureAvailable(Feature.isReadAllButtonAvailable);
 		},
 		showCounter(): boolean
 		{
@@ -84,9 +94,13 @@ export const FilterRow = defineComponent({
 			return this.loc('IM_LIST_CONTAINER_FILTER_ROW_UNREAD_ARIA', { '#COUNT#': String(this.counter) });
 		},
 	},
+	created(): void
+	{
+		this.readAllMenu = markRaw(new ReadAllMenu());
+	},
 	beforeUnmount(): void
 	{
-		this.unreadMenu?.destroy();
+		this.readAllMenu?.destroy();
 	},
 	methods: {
 		isActive(mode: FilterModeItem): boolean
@@ -119,25 +133,25 @@ export const FilterRow = defineComponent({
 				this.handleSelect(mode);
 			}
 		},
-		// Raised by the pointer and by the keyboard alike (Shift+F10, the context menu key): the keyboard
-		// event carries no button and no pointer to aim at, so the menu binds to the chip itself.
-		handleContextMenu(event: MouseEvent): void
+		handleUnreadContextMenu(event: MouseEvent): void
 		{
-			if (!this.hasReadAllMenu)
+			if (!this.isReadAllMenuAvailable)
 			{
 				return;
 			}
 
 			event.preventDefault();
 
-			const target: PopupTarget = event.button === 2
-				? { left: event.pageX, top: event.pageY }
-				: (event.currentTarget as HTMLElement);
+			const context = { folder: this.folder };
+			const raisedByPointer = event.button === 2;
+			if (raisedByPointer)
+			{
+				this.readAllMenu?.openMenu(context, { left: event.pageX, top: event.pageY });
 
-			// Built on the first open and not in `created`: the menu takes the store of the application
-			// in its constructor, and the row is mounted where there is none.
-			this.unreadMenu ??= new UnreadFilterMenu();
-			this.unreadMenu.openMenu({ section: this.readAllSection }, target);
+				return;
+			}
+
+			this.readAllMenu?.openMenuFromKeyboard(context, event.currentTarget as HTMLElement);
 		},
 		loc(phraseCode: string, replacements: Record<string, string> = {}): string
 		{
@@ -173,11 +187,11 @@ export const FilterRow = defineComponent({
 					role="button"
 					:aria-pressed="ariaPressed(FilterMode.unread)"
 					:aria-label="unreadAriaLabel"
-					:aria-haspopup="hasReadAllMenu ? 'menu' : null"
+					:aria-haspopup="isReadAllMenuAvailable ? 'menu' : null"
 					data-testid="im-list-filter-unread"
 					@click="handleSelect(FilterMode.unread)"
 					@keydown="handleKeydown($event, FilterMode.unread)"
-					@contextmenu="handleContextMenu"
+					@contextmenu="handleUnreadContextMenu"
 				/>
 				<div
 					v-if="showCounter"

@@ -19,6 +19,9 @@ export const FlowChip = {
 		Chip,
 	},
 	inject: {
+		analytics: {},
+		cardType: {},
+		embedded: { default: false },
 		task: {},
 		taskId: {},
 	},
@@ -131,6 +134,11 @@ export const FlowChip = {
 				taskId: this.taskId,
 				onClose: this.handleDialogClose,
 				onUpdate: this.highlightField,
+				analyticsContext: {
+					params: this.analytics,
+					cardType: this.cardType,
+					embedded: this.embedded,
+				},
 			});
 		},
 		handleKeydown(event: KeyboardEvent): void
@@ -155,7 +163,6 @@ export const FlowChip = {
 		{
 			void taskService.update(this.taskId, {
 				flowId: 0,
-				groupId: 0,
 			});
 		},
 	},

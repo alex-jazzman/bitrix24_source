@@ -52,9 +52,38 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base/src/permission-man
 			return this.dialogHelper.canBeDeleted;
 		}
 
+		/**
+		 * @return {boolean}
+		 */
+		canClearHistoryForSelf()
+		{
+			if (this.dialogHelper.isBot || this.dialogHelper.isNotes || this.dialogHelper.isCopilotDirect)
+			{
+				return false;
+			}
+
+			return this.dialogHelper.canClearHistoryForSelf;
+		}
+
+		/**
+		 * @return {boolean}
+		 */
+		canClearHistoryForAll()
+		{
+			if (this.dialogHelper.isBot || this.dialogHelper.isNotes || this.dialogHelper.isCopilotDirect)
+			{
+				return false;
+			}
+
+			return this.dialogHelper.canClearHistoryForAll;
+		}
+
+		/**
+		 * @return {boolean}
+		 */
 		canClearHistory()
 		{
-			return this.dialogHelper.canClearHistory;
+			return this.canClearHistoryForAll() || this.canClearHistoryForSelf();
 		}
 
 		canCopyLink()

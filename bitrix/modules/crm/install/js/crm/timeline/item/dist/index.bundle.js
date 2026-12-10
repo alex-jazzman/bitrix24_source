@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, crm_timeline_tools, main_core, ui_vue3, main_loader, ui_iconSet_api_vue, main_date, rest_client, ui_analytics, ui_notification, ui_infoHelper, ui_system_menu, ui_buttons, ui_vue3_directives_hint, main_popup, ui_iconSet_api_core, ui_vue3_components_button, crm_field_colorSelector, main_core_events, ui_designTokens, ui_system_label, ui_cnt, crm_timeline_dialog, crm_router, ui_entitySelector, crm_common, ui_imageStackSteps, ui_iconSet_main, main_sidepanel, calendar_sharing_interface, calendar_util, crm_ai_call, ui_feedback_form, ai_ajaxErrorHandler, crm_ai_nameService, ui_a11y, ui_system_chip_vue, location_core, location_widget, ui_system_typography_vue, crm_timeline_editors_commentEditor, ui_bbcode_formatter_htmlFormatter, ui_textEditor, ui_lottie, main_lazyload, crm_integration_analytics, ui_progressround, ui_avatar, crm_activity_fileUploaderPopup, ui_icons_generator, crm_audioPlayer, ui_iconSet_actions, ui_designTokens_air, crm_field_itemSelector, currency_currencyCore, ui_alerts, crm_field_pingSelector, bizproc_types, ui_hint, crm_entityEditor, pull_client, ui_system_dialog, crm_entityEditor_field_paymentDocuments, ui_sidepanel) {
+(function (exports, crm_timeline_tools, main_core, ui_vue3, main_loader, ui_iconSet_api_vue, main_date, rest_client, ui_analytics, ui_notification, ui_infoHelper, ui_system_menu, ui_buttons, ui_vue3_directives_hint, main_popup, ui_iconSet_api_core, ui_vue3_components_button, crm_field_colorSelector, main_core_events, ui_designTokens, ui_system_label, ui_cnt, crm_timeline_dialog, crm_router, ui_entitySelector, crm_common, ui_imageStackSteps, ui_iconSet_main, ui_iconSet_solid, main_sidepanel, calendar_sharing_interface, calendar_util, ui_feedback_form, crm_ai_call, ai_ajaxErrorHandler, crm_ai_nameService, ui_a11y, ui_system_chip_vue, location_core, location_widget, ui_system_typography_vue, crm_timeline_editors_commentEditor, ui_system_skeleton_vue, ui_bbcode_formatter_htmlFormatter, ui_textEditor, ui_lottie, main_lazyload, crm_integration_analytics, ui_progressround, ui_avatar, crm_activity_fileUploaderPopup, ui_icons_generator, crm_audioPlayer, ui_iconSet_actions, ui_designTokens_air, crm_field_itemSelector, currency_currencyCore, ui_alerts, crm_field_pingSelector, bizproc_types, ui_hint, crm_entityEditor, pull_client, ui_system_dialog, crm_entityEditor_field_paymentDocuments, ui_sidepanel) {
 	'use strict';
 
 	const StreamType = {
@@ -2633,6 +2633,11 @@ this.BX.Crm = this.BX.Crm || {};
 				type: Number,
 				required: false,
 				default: StreamType.history
+			},
+			isCommentTextEditorEnabled: {
+				type: Boolean,
+				required: false,
+				default: false
 			}
 		},
 		data() {
@@ -2646,7 +2651,8 @@ this.BX.Crm = this.BX.Crm || {};
 			return {
 				isLogMessage: Boolean(this.initialLayout?.isLogMessage),
 				isReadOnly: this.isReadOnly,
-				currentUser: this.currentUser
+				currentUser: this.currentUser,
+				commentTextEditorEnabled: this.isCommentTextEditorEnabled
 			};
 		},
 		created() {
@@ -3034,6 +3040,7 @@ this.BX.Crm = this.BX.Crm || {};
 		#layout = null;
 		#streamType = null;
 		#color = null;
+		#isCommentTextEditorEnabled = false;
 		initialize(id, settings) {
 			this._setId(id);
 			settings = settings || {};
@@ -3048,6 +3055,7 @@ this.BX.Crm = this.BX.Crm || {};
 				this.#ownerTypeId = settings.ownerTypeId;
 				this.#ownerId = settings.ownerId;
 				this.#streamType = settings.streamType || StreamType.history;
+				this.#isCommentTextEditorEnabled = settings.isCommentTextEditorEnabled === true;
 			}
 			this.#controllers = ControllerManager.getInstance(this.#timelineId).getItemControllers(this);
 		}
@@ -3132,7 +3140,7 @@ this.BX.Crm = this.BX.Crm || {};
 					controller.onAfterItemRefreshLayout(this);
 				}
 				this.#layoutComponent.showLoader(false);
-			} else {
+			} else if (!this.getWrapper()) {
 				super.refreshLayout();
 			}
 		}
@@ -3205,6 +3213,7 @@ this.BX.Crm = this.BX.Crm || {};
 				isReadOnly: this.isReadOnly(),
 				currentUser: this.getCurrentUser(),
 				streamType: this.#streamType,
+				isCommentTextEditorEnabled: this.#isCommentTextEditorEnabled,
 				onAction: this.#onLayoutAppAction.bind(this)
 			};
 		}
@@ -3244,6 +3253,9 @@ this.BX.Crm = this.BX.Crm || {};
 		getOwnerTypeId() {
 			return this.#ownerTypeId;
 		}
+		isCommentTextEditorEnabled() {
+			return this.#isCommentTextEditorEnabled;
+		}
 		clone() {
 			return ConfigurableItem.create(this.getId(), {
 				timelineId: this.#timelineId,
@@ -3253,6 +3265,7 @@ this.BX.Crm = this.BX.Crm || {};
 				isReadOnly: this.#isReadOnly,
 				currentUser: this.#currentUser,
 				streamType: this.#streamType,
+				isCommentTextEditorEnabled: this.#isCommentTextEditorEnabled,
 				data: {
 					type: this.#type,
 					timestamp: this.#timestamp,
@@ -4729,7 +4742,21 @@ this.BX.Crm = this.BX.Crm || {};
 			this.#bindAdditionalCopilotActions(item);
 		}
 		onAfterItemLayout(item, options) {
+			this.#markCallClient(item);
 			this.#emitCallScoringV2TourEvent(item);
+		}
+		onAfterItemRefreshLayout(item) {
+			super.onAfterItemRefreshLayout(item);
+			void item.getLayoutComponent()?.$nextTick(() => {
+				this.#markCallClient(item);
+			});
+		}
+		#markCallClient(item) {
+			const clientContact = item.getWrapper()?.querySelector('[data-id="clientContact"]');
+			const clientValue = clientContact?.closest('.crm-timeline__card-container_info-value');
+			if (main_core.Type.isElementNode(clientValue)) {
+				main_core.Dom.addClass(clientValue, 'crm-timeline__call-client');
+			}
 		}
 		onBeforeItemClearLayout(item) {
 			this.#unbindCallScoringV2ScrollHandler();
@@ -4943,7 +4970,12 @@ this.BX.Crm = this.BX.Crm || {};
 			if (!main_core.Type.isInteger(payload?.activityId) || !main_core.Type.isInteger(payload?.ownerTypeId) || !main_core.Type.isInteger(payload?.ownerId)) {
 				return;
 			}
-			void crm_router.Router.Instance.openAiReportDrawerOrLegacy('transcript', payload, () => this.#openLegacyTranscriptResult(payload));
+			void crm_router.Router.Instance.openAiReportDrawerOrLegacy('call-assessment', {
+				activityId: payload.activityId,
+				ownerTypeId: payload.ownerTypeId,
+				ownerId: payload.ownerId,
+				targetBlock: 'transcription'
+			}, () => this.#openLegacyTranscriptResult(payload));
 		}
 		async #openLegacyTranscriptResult(payload) {
 			main_core.Runtime.loadExtension('crm.ai.call').then(exports => {
@@ -4959,11 +4991,15 @@ this.BX.Crm = this.BX.Crm || {};
 			});
 		}
 		#showCopilotSummary(item, actionData) {
-			void crm_router.Router.Instance.openAiReportDrawerOrLegacy('summary-history', actionData, () => this.openCopilotSummaryPopup(actionData, crm_ai_call.ActivityProvider.call));
+			void crm_router.Router.Instance.openAiReportDrawerOrLegacy('call-assessment', {
+				activityId: actionData.activityId,
+				ownerTypeId: actionData.ownerTypeId,
+				ownerId: actionData.ownerId,
+				targetBlock: 'summary'
+			}, () => this.openCopilotSummaryPopup(actionData, crm_ai_call.ActivityProvider.call));
 		}
 		// endregion
 
-		// eslint-disable-next-line sonarjs/cognitive-complexity
 		#showCopilotWelcomeTour(item) {
 			if (!item) {
 				return;
@@ -6089,11 +6125,17 @@ this.BX.Crm = this.BX.Crm || {};
 
 	const TYPE_LOAD_FILES_BLOCK = 1;
 	const TYPE_LOAD_TEXT_CONTENT = 2;
+	const TEXT_EDITOR_EXTENSION = 'crm.timeline.editors.comment-text-editor';
+	const COMMENT_SAVED_EVENT = 'BX.Crm.Timeline.Comment:onSaved';
+	const TEXT_EDITOR_SKELETON_DELAY = 200;
 
 	/**
 	 * @extends EditableDescription
 	 */
 	var CommentContent = ui_vue3.BitrixVue.cloneComponent(EditableDescription, {
+		components: {
+			BLine: ui_system_skeleton_vue.BLine
+		},
 		props: {
 			filesCount: {
 				type: Number,
@@ -6111,6 +6153,7 @@ this.BX.Crm = this.BX.Crm || {};
 				default: () => ({})
 			}
 		},
+		inject: ['commentTextEditorEnabled'],
 		data() {
 			return {
 				...this.parentData(),
@@ -6120,18 +6163,56 @@ this.BX.Crm = this.BX.Crm || {};
 				isTextChanged: false,
 				isMoving: false,
 				isFilesBlockDisplayed: this.filesCount > 0,
-				filesHtmlBlock: null
+				filesHtmlBlock: null,
+				textEditorConfig: null,
+				textEditorComponent: null,
+				isTextEditorLoading: false,
+				isTextEditorSkeletonVisible: false,
+				isTextEditorUploading: false
 			};
 		},
 		computed: {
+			isTextEditorMode() {
+				return this.commentTextEditorEnabled === true;
+			},
+			textEditorEvents() {
+				return {
+					onMetaEnter: () => {
+						this.saveContent();
+					},
+					onEmptyContentToggle: event => {
+						this.isContentEmpty = event.getData().isEmpty;
+					}
+				};
+			},
 			textWrapperClassName() {
 				return ['crm-timeline__editable-text_content', {
-					'--is-editor-loaded': this.isEdit
+					'--is-editor-loaded': this.isEdit && !this.isTextEditorMode
 				}];
+			},
+			// the text editor draws its own frame, so the card block drops its frame and paddings
+			hasTextEditorFrame() {
+				return this.isTextEditorMode && (this.isEdit || this.isTextEditorSkeletonVisible);
+			},
+			isTextViewVisible() {
+				return !this.isEdit && !this.isTextEditorSkeletonVisible;
+			},
+			hasCornerButtonPair() {
+				return this.isLongText && this.isCopied && this.isEditable && this.isEditButtonVisible;
+			},
+			saveTextButtonState() {
+				if (this.isTextEditorUploading) {
+					return ButtonState.DISABLED;
+				}
+				return this.parentSaveTextButtonState;
 			}
 		},
 		methods: {
 			startEditing() {
+				if (this.isTextEditorMode) {
+					void this.startTextEditorEditing();
+					return;
+				}
 				this.isEdit = true;
 				this.isCollapsed = true;
 				this.$nextTick(() => {
@@ -6139,9 +6220,91 @@ this.BX.Crm = this.BX.Crm || {};
 				});
 				this.emitEvent('Comment:StartEdit');
 			},
+			async startTextEditorEditing() {
+				if (this.isEdit || this.isTextEditorLoading) {
+					return;
+				}
+				this.isTextEditorLoading = true;
+				const skeletonTimeoutId = setTimeout(() => {
+					this.isTextEditorSkeletonVisible = true;
+				}, TEXT_EDITOR_SKELETON_DELAY);
+				try {
+					const textEditorModule = await this.loadTextEditorModule();
+					if (!textEditorModule) {
+						this.notify(this.$Bitrix.Loc.getMessage('CRM_TIMELINE_ITEM_COMMENT_EDIT_LOAD_ERROR'));
+						return;
+					}
+					const config = await this.fetchTextEditorConfig(textEditorModule);
+					if (!config) {
+						return;
+					}
+					if (textEditorModule.isEditBlocked(config)) {
+						this.notify(this.$Bitrix.Loc.getMessage('CRM_TIMELINE_ITEM_COMMENT_EDIT_FILES_UNAVAILABLE'));
+						return;
+					}
+					this.textEditorModule = textEditorModule;
+					this.textEditorComponent = ui_vue3.markRaw(textEditorModule.CommentTextArea);
+					this.textEditorConfig = ui_vue3.markRaw(config);
+					this.isTextEditorUploading = false;
+					this.isContentEmpty = config.text.trim() === '';
+					this.isEdit = true;
+					this.isCollapsed = true;
+					this.$nextTick(() => {
+						this.$refs.textArea?.focusEnd();
+					});
+					this.emitEvent('Comment:StartEdit');
+				} finally {
+					clearTimeout(skeletonTimeoutId);
+					this.isTextEditorSkeletonVisible = false;
+					this.isTextEditorLoading = false;
+				}
+			},
+			async loadTextEditorModule() {
+				try {
+					const textEditorModule = await main_core.Runtime.loadExtension(TEXT_EDITOR_EXTENSION);
+					return main_core.Type.isFunction(textEditorModule?.fetchCommentEditorConfig) ? textEditorModule : null;
+				} catch {
+					return null;
+				}
+			},
+			async fetchTextEditorConfig(textEditorModule) {
+				const {
+					ownerTypeId,
+					ownerId,
+					commentId
+				} = this.saveAction?.actionParams ?? {};
+				try {
+					return await textEditorModule.fetchCommentEditorConfig({
+						ownerTypeId,
+						ownerId,
+						commentId
+					});
+				} catch (error) {
+					this.notify(main_core.Type.isStringFilled(error?.message) ? main_core.Text.encode(error.message) : this.$Bitrix.Loc.getMessage('CRM_TIMELINE_ITEM_COMMENT_EDIT_LOAD_ERROR'));
+					return null;
+				}
+			},
+			onEditKeyDown(event) {
+				// Esc neither cancels the text editor editing nor reaches the card, which listens to it on document
+				if (this.isEdit && this.isTextEditorMode && event.key === 'Escape') {
+					event.stopPropagation();
+				}
+			},
+			onTextEditorUploadStateChange(isUploading) {
+				this.isTextEditorUploading = isUploading;
+			},
+			notify(content) {
+				ui_notification.UI.Notification.Center.notify({
+					content,
+					autoHideDelay: 5000
+				});
+			},
 			cancelEditing() {
 				if (!this.isEdit || this.isSaving) {
 					return;
+				}
+				if (this.isTextEditorMode) {
+					this.$refs.textArea?.discardUploads();
 				}
 				this.value = this.oldValue;
 				this.isEdit = false;
@@ -6169,12 +6332,36 @@ this.BX.Crm = this.BX.Crm || {};
 				const textBlockMaxHeightStyle = window.getComputedStyle(textBlock).getPropertyValue('--crm-timeline__editable-text_max-height');
 				const textBlockMaxHeight = parseFloat(textBlockMaxHeightStyle.slice(0, -2));
 				const root = this.filesCount > 0 ? this.$refs.rootElement : this.$refs.rootWrapperElement;
+
+				// the inline copy button must not wrap the last line and turn a comment that fits into a long one
+				const copyButton = this.$refs.copyTextBtn;
+				const copyButtonDisplay = copyButton?.style.display;
+				if (copyButton) {
+					copyButton.style.display = 'none';
+				}
+
+				// the wider right padding of the corner pair must not keep a shortened comment long on re-measure
+				const rootElement = this.$refs.rootElement;
+				const hasCopyPairModifier = rootElement.classList.contains('--with-copy-pair');
+				if (hasCopyPairModifier) {
+					rootElement.classList.remove('--with-copy-pair');
+				}
 				const parentComputedStyles = window.getComputedStyle(root);
 				const parentHeight = root.offsetHeight - parseFloat(parentComputedStyles.paddingTop) - parseFloat(parentComputedStyles.paddingBottom);
+				if (hasCopyPairModifier) {
+					rootElement.classList.add('--with-copy-pair');
+				}
+				if (copyButton) {
+					copyButton.style.display = copyButtonDisplay;
+				}
 				const isLongText = parentHeight > textBlockMaxHeight;
 				return isLongText || this.hasInlineFiles;
 			},
 			saveContent() {
+				if (this.isTextEditorMode) {
+					this.saveTextEditorContent();
+					return;
+				}
 				const isSaveDisabled = this.saveTextButtonState === ButtonState.LOADING || !this.isEdit || !this.saveAction;
 				if (isSaveDisabled) {
 					return;
@@ -6203,6 +6390,68 @@ this.BX.Crm = this.BX.Crm || {};
 				}).finally(() => {
 					this.isSaving = false;
 				});
+			},
+			saveTextEditorContent() {
+				const textArea = this.$refs.textArea;
+				if (this.isSaving || !this.isEdit || !this.saveAction || !textArea || textArea.isUploading()) {
+					return;
+				}
+				const text = textArea.getText();
+				if (text.trim() === '') {
+					return;
+				}
+				if (this.textEditorModule.isEditBlocked(this.textEditorConfig)) {
+					this.notify(this.$Bitrix.Loc.getMessage('CRM_TIMELINE_ITEM_COMMENT_EDIT_FILES_UNAVAILABLE'));
+					return;
+				}
+				const attachmentIds = textArea.getAttachmentIds();
+				const allowEditOptions = textArea.getAllowEditOptions();
+				this.isSaving = true;
+				this.executeTextEditorSaveAction(text, attachmentIds, allowEditOptions).then(response => {
+					this.isSaving = false;
+
+					// Action resolves a failed request as well, its notification is already shown
+					if (response?.status !== 'success') {
+						return;
+					}
+					this.isEdit = false;
+					this.$nextTick(() => {
+						this.isLongText = this.checkIsLongText();
+						if (!this.isCommentRecreated(response)) {
+							this.executeLoadAction(TYPE_LOAD_FILES_BLOCK, this.$refs.files);
+						}
+					});
+					this.emitEvent('Comment:FinishEdit');
+					const {
+						ownerTypeId,
+						ownerId,
+						commentId
+					} = this.saveAction.actionParams ?? {};
+					main_core_events.EventEmitter.emit(COMMENT_SAVED_EVENT, {
+						ownerTypeId,
+						ownerId,
+						commentId,
+						savedCommentId: Number(response.data) || commentId
+					});
+				}).catch(() => {
+					this.isSaving = false;
+				});
+			},
+			executeTextEditorSaveAction(text, attachmentIds, allowEditOptions) {
+				// to avoid unintended props mutation
+				const actionDescription = main_core.Runtime.clone(this.saveAction);
+				actionDescription.type = 'runAjaxJsonAction';
+				actionDescription.actionParams ??= {};
+				actionDescription.actionParams.id = actionDescription.actionParams.commentId;
+				actionDescription.actionParams.fields = {
+					COMMENT: text,
+					ATTACHMENTS: attachmentIds
+				};
+				if (Object.keys(allowEditOptions).length > 0) {
+					actionDescription.actionParams[this.textEditorModule.ALLOW_EDIT_FIELD] = allowEditOptions;
+				}
+				const action = new Action(actionDescription);
+				return action.execute(this);
 			},
 			// updating a comment bound to several entities recreates it with a new id,
 			// and pull events replace the item, so the stale id must not be loaded again
@@ -6339,35 +6588,89 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		},
 		mounted() {
-			this.createEditor();
+			if (!this.isTextEditorMode) {
+				this.createEditor();
+			}
 			this.$nextTick(() => {
 				this.isLongText = this.checkIsLongText();
 				this.executeLoadAction(TYPE_LOAD_FILES_BLOCK, this.$refs.files);
 			});
 		},
 		updated() {
-			this.createEditor();
+			if (!this.isTextEditorMode) {
+				this.createEditor();
+			}
 		},
 		template: `
 		<div ref="rootWrapperElement" class="crm-timeline__editable-text_wrapper --comment">
-			<div ref="rootElement" :class="className">
+			<div
+				ref="rootElement"
+				:class="[
+					className,
+					{ '--with-copy-pair': hasCornerButtonPair, '--is-text-editor': hasTextEditorFrame },
+				]"
+			>
 				<button
-					v-if="isLongText && !isEdit && isEditable && isEditButtonVisible"
+					v-if="isLongText && isTextViewVisible && isEditable && isEditButtonVisible"
 					:disabled="isSaving"
 					@click="startEditing"
 					:aria-label="editButtonLabel"
 					class="crm-timeline__editable-text_edit-btn"
+					data-testid="crm-timeline-comment-corner-edit-btn"
 				>
 					<i class="crm-timeline__editable-text_edit-icon"></i>
 				</button>
-				<div class="crm-timeline__editable-text_inner">
+				<button
+					v-if="isLongText && isCopied && isTextViewVisible"
+					ref="copyTextBtn"
+					type="button"
+					@click="copyText"
+					:aria-label="copyButtonLabel"
+					class="crm-timeline__text_copy-btn"
+					data-testid="crm-timeline-comment-corner-copy-btn"
+				>
+					<i class="crm-timeline__editable-text_fixed-icon --copy"></i>
+				</button>
+				<div class="crm-timeline__editable-text_inner" @keydown="onEditKeyDown">
 					<div :class="textWrapperClassName">
+						<component
+							:is="textEditorComponent"
+							v-if="isEdit && isTextEditorMode"
+							ref="textArea"
+							:config="textEditorConfig"
+							:disabled="isSaving"
+							:editor-events="textEditorEvents"
+							@upload-state-change="onTextEditorUploadStateChange"
+						/>
 						<div
-							v-if="isEdit"
+							v-else-if="isEdit"
 							ref="editor"
 							:disabled="!isEdit || isSaving"
 							class="crm-timeline__editable-text_editor"
 						></div>
+						<div
+							v-else-if="isTextEditorSkeletonVisible"
+							class="crm-timeline__editable-text_skeleton"
+							data-testid="crm-timeline-comment-edit-skeleton"
+						>
+							<div class="crm-timeline__editable-text_skeleton-frame">
+								<div class="crm-timeline__editable-text_skeleton-toolbar">
+									<BLine :width="126" :height="16" :radius="8"/>
+									<BLine :width="58" :height="16" :radius="8"/>
+									<BLine :width="24" :height="16" :radius="8"/>
+								</div>
+								<div class="crm-timeline__editable-text_skeleton-body"></div>
+								<div class="crm-timeline__editable-text_skeleton-footer">
+									<BLine :width="56" :height="10" :radius="8"/>
+									<BLine :width="126" :height="10" :radius="8"/>
+									<BLine :width="84" :height="10" :radius="8"/>
+								</div>
+							</div>
+							<div class="crm-timeline__editable-text_skeleton-actions">
+								<BLine :width="100" :height="34" :radius="8"/>
+								<BLine :width="79" :height="34" :radius="8"/>
+							</div>
+						</div>
 						<span 
 							v-else
 							ref="text"
@@ -6375,15 +6678,33 @@ this.BX.Crm = this.BX.Crm || {};
 							v-html="value"
 						>
 						</span>
-						<button
-							v-if="!isEdit && !isLongText && isEditable && isEditButtonVisible"
-							type="button"
-							@click="startEditing"
-							:aria-label="editButtonLabel"
-							class="crm-timeline__editable-text_text-edit-icon"
+						<span
+							v-if="isTextViewVisible && !isLongText"
+							class="crm-timeline__editable-text_text-buttons"
+							data-testid="crm-timeline-comment-inline-buttons"
 						>
-							<span class="crm-timeline__editable-text_edit-icon"></span>
-						</button>
+							<button
+								v-if="isEditable && isEditButtonVisible"
+								type="button"
+								@click="startEditing"
+								:aria-label="editButtonLabel"
+								class="crm-timeline__editable-text_text-edit-icon"
+								data-testid="crm-timeline-comment-inline-edit-btn"
+							>
+								<span class="crm-timeline__editable-text_edit-icon"></span>
+							</button>
+							<button
+								v-if="isCopied"
+								ref="copyTextBtn"
+								type="button"
+								@click="copyText"
+								:aria-label="copyButtonLabel"
+								class="crm-timeline__editable-text_text-copy-btn"
+								data-testid="crm-timeline-comment-inline-copy-btn"
+							>
+								<span class="crm-timeline__editable-text_fixed-icon --copy"></span>
+							</button>
+						</span>
 					</div>
 					<div
 						v-if="isEdit"
@@ -6404,7 +6725,7 @@ this.BX.Crm = this.BX.Crm || {};
 					</div>
 				</div>
 				<button
-					v-if="isLongText && !isEdit"
+					v-if="isLongText && isTextViewVisible"
 					@click="toggleIsCollapsed"
 					:aria-expanded="isCollapsed ? 'true' : 'false'"
 					class="crm-timeline__editable-text_collapse-btn"
@@ -8120,6 +8441,7 @@ this.BX.Crm = this.BX.Crm || {};
 				note: this.text,
 				oldNote: this.text,
 				isEdit: false,
+				isPointerFocus: false,
 				isExist: !!this.id,
 				isSaving: false,
 				isDeleting: false,
@@ -8208,6 +8530,9 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		},
 		methods: {
+			handleTextFocus() {
+				this.isPointerFocus = document.documentElement.getAttribute('data-input-modality') === 'pointer';
+			},
 			toggleNoteLength() {
 				this.isCollapsed = !this.isCollapsed;
 			},
@@ -8376,6 +8701,7 @@ this.BX.Crm = this.BX.Crm || {};
 		<div
 			v-show="isNoteVisible"
 			class="crm-timeline__card-note"
+			data-testid="crm-timeline-note"
 		>
 			<div class="crm-timeline__card-note_user">
 				<User v-bind="user"></User>
@@ -8387,15 +8713,20 @@ this.BX.Crm = this.BX.Crm || {};
 							v-model="note"
 							@keydown.esc.stop="cancelEditing"
 							@keydown.enter="onEnterHandle"
+							@focus="handleTextFocus"
+							@pointerdown="isPointerFocus = true"
+							@blur="isPointerFocus = false"
 							:disabled="!isEdit || isSaving"
 							:placeholder="$Bitrix.Loc.getMessage('CRM_TIMELINE_USER_NOTE_PLACEHOLDER')"
 							ref="noteText"
 							class="crm-timeline__card-note_text"
+							:class="{ '--pointer-focused': isPointerFocus }"
 						></textarea>
 						<span
 							v-else
 							ref="noteText"
 							class="crm-timeline__card-note_text"
+							data-testid="crm-timeline-note-text"
 						>
 							{{noteText}}
 						</span>
@@ -11830,5 +12161,5 @@ this.BX.Crm = this.BX.Crm || {};
 	exports.ItemAction = Action;
 	exports.StreamType = StreamType;
 
-})(this.BX.Crm.Timeline = this.BX.Crm.Timeline || {}, BX.Crm.Timeline, BX, BX.Vue3, BX, BX.UI.IconSet, BX.Main, BX, BX.UI.Analytics, BX.UI.Notification, BX.UI, BX.UI.System, BX.UI, BX.Vue3.Directives, BX.Main, BX.UI.IconSet, BX.Vue3.Components, BX.Crm.Field, BX.Event, window, BX.UI.System.Label, BX.UI, BX.Crm.Timeline, BX.Crm, BX.UI.EntitySelector, BX, BX.UI, window, BX.SidePanel, BX.Calendar.Sharing, BX.Calendar, BX.Crm.AI, BX.UI.Feedback, BX.AI, BX.Crm.AI, BX.UI.Accessibility, BX.UI.System.Chip.Vue, BX.Location.Core, BX.Location.Widget, BX.UI.System.Typography.Vue, BX.Crm.Timeline.Editors, BX.UI.BBCode.Formatter, BX.UI.TextEditor, BX.UI, BX, BX.Crm.Integration.Analytics, BX.UI, BX.UI, BX.Crm.Activity, BX.UI.Icons.Generator, BX.Crm, window, window, BX.Crm.Field, BX.Currency, BX.UI, BX.Crm.Field, BX.Bizproc, BX.UI, BX, BX, BX.UI.System, BX.Crm, BX);
+})(this.BX.Crm.Timeline = this.BX.Crm.Timeline || {}, BX.Crm.Timeline, BX, BX.Vue3, BX, BX.UI.IconSet, BX.Main, BX, BX.UI.Analytics, BX.UI.Notification, BX.UI, BX.UI.System, BX.UI, BX.Vue3.Directives, BX.Main, BX.UI.IconSet, BX.Vue3.Components, BX.Crm.Field, BX.Event, window, BX.UI.System.Label, BX.UI, BX.Crm.Timeline, BX.Crm, BX.UI.EntitySelector, BX, BX.UI, window, window, BX.SidePanel, BX.Calendar.Sharing, BX.Calendar, BX.UI.Feedback, BX.Crm.AI, BX.AI, BX.Crm.AI, BX.UI.Accessibility, BX.UI.System.Chip.Vue, BX.Location.Core, BX.Location.Widget, BX.UI.System.Typography.Vue, BX.Crm.Timeline.Editors, BX.UI.System.Skeleton.Vue, BX.UI.BBCode.Formatter, BX.UI.TextEditor, BX.UI, BX, BX.Crm.Integration.Analytics, BX.UI, BX.UI, BX.Crm.Activity, BX.UI.Icons.Generator, BX.Crm, window, window, BX.Crm.Field, BX.Currency, BX.UI, BX.Crm.Field, BX.Bizproc, BX.UI, BX, BX, BX.UI.System, BX.Crm, BX);
 //# sourceMappingURL=index.bundle.js.map

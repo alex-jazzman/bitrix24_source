@@ -10,8 +10,11 @@ return [
 	'css' => 'dist/import.bundle.css',
 	'rel' => [
 		'main.core',
+		'main.popup',
+		'note.client',
 		'note.permissions',
 		'note.ui.loader',
+		'note.ui.notify',
 		'note.ui.theme-context',
 		'ui.a11y',
 		'ui.buttons',

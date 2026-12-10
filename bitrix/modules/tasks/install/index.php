@@ -34,23 +34,12 @@ class tasks extends CModule
 	function InstallDB($arParams = [])
 	{
 		global $DB, $APPLICATION;
-		$connection = \Bitrix\Main\Application::getConnection();
 		$this->errors = false;
 
-		// Database tables creation
-		if (!$DB->TableExists('b_tasks'))
+		$migrationResult = $this->installMigrations();
+		if (!$migrationResult->isSuccess())
 		{
-			$this->errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/tasks/install/db/' . $connection->getType() . '/install.sql');
-		}
-
-		$errors = static::installUserFields();
-		if (!empty($errors))
-		{
-			if (!is_array($this->errors))
-			{
-				$this->errors = [];
-			}
-			$this->errors = array_merge($this->errors, $errors);
+			$this->errors = $migrationResult->getErrorMessages();
 		}
 
 		$APPLICATION->ResetException();
@@ -61,210 +50,8 @@ class tasks extends CModule
 		}
 
 		RegisterModule("tasks");
-		RegisterModuleDependences('search', 'OnReindex', 'tasks', 'CTasks', 'OnSearchReindex', 200);
-		RegisterModuleDependences('search', 'BeforeIndex', 'tasks', 'CTasksTools', 'FixForumCommentURL', 200);
-		RegisterModuleDependences("main", "OnUserDelete", "tasks", "CTasks", "OnUserDelete");
-		RegisterModuleDependences('main', 'OnBeforeUserDelete', 'tasks', 'CTasks', 'OnBeforeUserDelete');
-		RegisterModuleDependences("pull", "OnGetDependentModule", "tasks", "CTasksPullSchema", "OnGetDependentModule");
-
-		RegisterModuleDependences('intranet', 'OnPlannerInit', 'tasks', 'CTaskPlannerMaintance', 'OnPlannerInit');
-		RegisterModuleDependences('intranet', 'OnPlannerAction', 'tasks', 'CTaskPlannerMaintance', 'OnPlannerAction');
-
-		RegisterModuleDependences('rest', 'OnRestServiceBuildDescription', 'tasks', 'CTaskRestService', 'OnRestServiceBuildDescription');
-		RegisterModuleDependences('rest', 'onFindMethodDescription', 'tasks', '\\Bitrix\\Tasks\\Dispatcher', 'restRegister');
-
-		RegisterModuleDependences('forum', 'OnCommentTopicAdd', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Topic', 'onBeforeAdd');
-		RegisterModuleDependences('forum', 'OnAfterCommentTopicAdd', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Topic', 'onAfterAdd');
-		RegisterModuleDependences('forum', 'OnBeforeCommentDelete', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Comment', 'onBeforeDelete');
-		RegisterModuleDependences('forum', 'OnCommentDelete', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Comment', 'onAfterDelete');
-		RegisterModuleDependences('forum', 'OnBeforeCommentAdd', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Comment', 'onBeforeAdd');
-		RegisterModuleDependences('forum', 'OnBeforeCommentUpdate', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Comment', 'onBeforeUpdate');
-		RegisterModuleDependences('forum', 'OnAfterCommentAdd', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Comment', 'onAfterAdd');
-		RegisterModuleDependences('forum', 'OnAfterCommentUpdate', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Comment', 'onAfterUpdate');
-
-		RegisterModuleDependences('forum', 'OnModuleUnInstall', 'tasks', 'CTasksRarelyTools', 'onForumUninstall');
-		RegisterModuleDependences('webdav', 'OnModuleUnInstall', 'tasks', 'CTasksRarelyTools', 'onWebdavUninstall');
-		RegisterModuleDependences('intranet', 'OnModuleUnInstall', 'tasks', 'CTasksRarelyTools', 'onIntranetUninstall');
-
-		RegisterModuleDependences('timeman', 'OnAfterTMDayStart', 'tasks', 'CTaskPlannerMaintance', 'OnAfterTMDayStart');
-		RegisterModuleDependences('timeman', 'OnAfterTMEntryUpdate', 'tasks', 'CTaskTimerManager', 'onAfterTMEntryUpdate');
-
-		RegisterModuleDependences('tasks', 'OnBeforeTaskUpdate', 'tasks', 'CTaskTimerManager', 'onBeforeTaskUpdate');
-		RegisterModuleDependences('tasks', 'OnBeforeTaskDelete', 'tasks', 'CTaskTimerManager', 'onBeforeTaskDelete');
-
-		RegisterModuleDependences('socialnetwork', 'OnBeforeSocNetGroupDelete', 'tasks', 'CTasks', 'onBeforeSocNetGroupDelete');
-		RegisterModuleDependences('socialnetwork', 'OnSonetLogFavorites', 'tasks', '\\Bitrix\\Tasks\\Integration\\Socialnetwork\\Task', 'OnSonetLogFavorites');
-
-		RegisterModuleDependences("main", "OnAfterRegisterModule", "main", "tasks", "InstallUserFields", 100, "/modules/tasks/install/index.php"); // check webdav UF
-
-		RegisterModuleDependences("main", "OnBeforeUserTypeAdd", "tasks", "CTasksRarelyTools", "onBeforeUserTypeAdd");
-		RegisterModuleDependences("main", "OnBeforeUserTypeUpdate", "tasks", "CTasksRarelyTools", "onBeforeUserTypeUpdate");
-		RegisterModuleDependences("main", "OnBeforeUserTypeDelete", "tasks", "CTasksRarelyTools", "onBeforeUserTypeDelete");
-
-		// "mail" module integration
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-		$eventManager->registerEventHandler('mail', 'onReplyReceivedTASKS_TASK', 'tasks', '\Bitrix\Tasks\Integration\Mail\Task', 'onReplyReceived');
-		$eventManager->registerEventHandler('mail', 'onForwardReceivedTASKS_TASK', 'tasks', '\Bitrix\Tasks\Integration\Mail\Task', 'onForwardReceived');
-
-		$eventManager->registerEventHandler('pull', 'onGetMobileCounter', 'tasks', '\Bitrix\Tasks\Integration\Pull\Counter', 'onGetMobileCounter');
-		$eventManager->registerEventHandler('pull', 'onGetMobileCounterTypes', 'tasks', '\Bitrix\Tasks\Integration\Pull\Counter', 'onGetMobileCounterTypes');
-
-		//Recyclebin
-		$eventManager->registerEventHandler('recyclebin', 'OnModuleSurvey', 'tasks', '\Bitrix\Tasks\Integration\Recyclebin\Manager', 'OnModuleSurvey');
-		$eventManager->registerEventHandler('recyclebin', 'onAdditionalDataRequest', 'tasks', '\Bitrix\Tasks\Integration\Recyclebin\Manager', 'OnAdditionalDataRequest');
-
-		// user field update
-		RegisterModuleDependences("main", "OnAfterUserTypeAdd", "tasks", "\\Bitrix\\Tasks\\Util\\UserField", "onAfterUserTypeAdd");
-		RegisterModuleDependences("main", "OnAfterUserTypeUpdate", "tasks", "\\Bitrix\\Tasks\\Util\\UserField", "onAfterUserTypeUpdate");
-		RegisterModuleDependences("main", "OnAfterUserTypeDelete", "tasks", "\\Bitrix\\Tasks\\Util\\UserField", "onAfterUserTypeDelete");
-
-		// disk entity controllers
-		RegisterModuleDependences('disk', 'onBuildAdditionalConnectorList', 'tasks', '\Bitrix\Tasks\Integration\Disk', 'onBuildConnectorList');
-
-		// kanban
-		$eventManager->registerEventHandler('main', 'OnUserDelete', 'tasks', '\Bitrix\Tasks\Kanban\StagesTable', 'onUserDelete');
-		$eventManager->registerEventHandler('socialnetwork', 'onSocNetGroupDelete', 'tasks', '\Bitrix\Tasks\Kanban\StagesTable', 'onSocNetGroupDelete');
-
-		$eventManager->registerEventHandler('socialnetwork', 'onSocNetGroupDelete', 'tasks', '\Bitrix\Tasks\Kanban\ProjectsTable', 'onSocNetGroupDelete');
-		$eventManager->registerEventHandler('socialnetwork', 'onContentViewed', 'tasks', '\Bitrix\Tasks\Integration\Socialnetwork\ContentViewHandler', 'onContentViewed');
-		$eventManager->registerEventHandler('socialnetwork', 'onContentFinalizeView', 'tasks', '\Bitrix\Tasks\Integration\Socialnetwork\ContentViewHandler', 'onContentFinalizeView');
-		$eventManager->registerEventHandler('socialnetwork', 'onLogIndexGetContent', 'tasks', '\Bitrix\Tasks\Integration\Socialnetwork\Log', 'onIndexGetContent');
-		$eventManager->registerEventHandler('socialnetwork', 'onAfterLogFollowSet', 'tasks', '\Bitrix\Tasks\Integration\Socialnetwork\Log', 'onAfterLogFollowSet');
-
-		//Scrum
-		$eventManager->registerEventHandler('socialnetwork', 'onSocNetGroupDelete', 'tasks', 'Bitrix\Tasks\Scrum\Internal\EntityTable', 'onSocNetGroupDelete');
-		$eventManager->registerEventHandler('socialnetwork', 'OnAfterSocNetLogCommentAdd', 'tasks', '\Bitrix\Tasks\Integration\Socialnetwork\Log', 'onAfterSocNetLogCommentAdd');
-		$eventManager->registerEventHandler('tasks', 'OnTaskAdd', 'tasks', '\Bitrix\Tasks\Scrum\Service\TaskService', 'onAfterTaskAdd');
-		$eventManager->registerEventHandler('tasks', 'OnTaskUpdate', 'tasks', '\Bitrix\Tasks\Scrum\Service\TaskService', 'onAfterTaskUpdate');
-
-		// Socialnetwork, project counters
-		$eventManager->registerEventHandler('socialnetwork', 'onSocNetGroupAdd', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupAdd');
-		$eventManager->registerEventHandler('socialnetwork', 'onBeforeSocNetGroupUpdate', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onBeforeGroupUpdate');
-		$eventManager->registerEventHandler('socialnetwork', 'onSocNetGroupUpdate', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupUpdate');
-		$eventManager->registerEventHandler('socialnetwork', 'onSocNetGroupDelete', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupDelete');
-		$eventManager->registerEventHandler('socialnetwork', 'OnSocNetFeaturesPermsUpdate', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupPermissionUpdate');
-		$eventManager->registerEventHandler('socialnetwork', 'OnSocNetUserToGroupAdd', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupUserAdd');
-		$eventManager->registerEventHandler('socialnetwork', 'OnSocNetUserToGroupUpdate', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupUserUpdate');
-		$eventManager->registerEventHandler('socialnetwork', 'OnSocNetUserToGroupDelete', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupUserDelete');
-
-		// bitrix24
-		$eventManager->registerEventHandler('bitrix24', 'onFeedbackCollectorCheckCanRun', 'tasks', '\Bitrix\Tasks\Integration\Bitrix24\FeedbackCollector', 'onFeedbackCollectorCheckCanRun');
-
-		// ai
-		$eventManager->registerEventHandler('ai', 'onContextGetMessages', 'tasks', '\Bitrix\Tasks\Integration\AI\EventHandler', 'onContextGetMessages');
-		$eventManager->registerEventHandler('ai', 'onTuningLoad', 'tasks', '\Bitrix\Tasks\Integration\AI\Settings', 'onTuningLoad');
-		$eventManager->registerEventHandler('ai', 'onQueueJobExecute', 'tasks', '\Bitrix\Tasks\Flow\Integration\AI\Copilot\RequestHandler', 'onQueueJobExecute');
-
-		// flow
-		$eventManager->registerEventHandler(
-			'tasks',
-			'OnTaskAdd',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'OnTaskAdd'
-		);
-
-		$eventManager->registerEventHandler(
-			'tasks',
-			'OnTaskUpdate',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'onTaskUpdate'
-		);
-
-		$eventManager->registerEventHandler(
-			'tasks',
-			'OnTaskDelete',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'onTaskDelete'
-		);
-
-		$eventManager->registerEventHandler(
-			'socialnetwork',
-			'OnBeforeSocNetGroupDelete',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'OnBeforeSocNetGroupDelete'
-		);
-
-		$eventManager->registerEventHandler(
-			'main',
-			'OnAfterUserUpdate',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'onAfterUserUpdate',
-		);
-
-		$eventManager->registerEventHandler(
-			'main',
-			'OnAfterUserDelete',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'onAfterUserDelete',
-		);
-
-		$eventManager->registerEventHandler(
-			'humanresources',
-			'OnNodeDeleted',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'onAfterDepartmentDelete'
-		);
-
-		$eventManager->registerEventHandler(
-			'tasks',
-			'OnTaskAdd',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Integration\AI\Event\TaskEventListener',
-			'OnTaskAdd'
-		);
-
-		$eventManager->registerEventHandler(
-			'ai',
-			'onTuningLoad',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Integration\AI\FlowSettings',
-			'onTuningLoad',
-		);
-
-		// onboarding
-		$this->registerOnboardingEvents();
-
-		$this->registerAccessEvents();
-
-		// bizproc
-		$this->registerBizprocEvents();
-
-		$eventManager->registerEventHandler(
-			'baas',
-			'onPackagePurchased',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Integration\AI\Control\AdviceService',
-			'onBoostActivated'
-		);
-
-		$eventManager->registerEventHandler(
-			fromModuleId: 'intranet',
-			eventType: 'onInitSummaryProviders',
-			toModuleId: 'tasks',
-			toClass: '\Bitrix\Tasks\V2\Internal\Integration\Intranet\EventHandler\OnInitSummaryProviders\CreateProvider',
-			toMethod: 'handle',
-		);
-
-		// disk
-		$eventManager->registerEventHandler(
-			fromModuleId: 'disk',
-			eventType: 'onAfterDeleteAttachedObject',
-			toModuleId: 'tasks',
-			toClass: \Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher::class,
-			toMethod: 'dispatch',
-		);
-
-		$this->registerChatEvents();
 
 		$this->InstallTasks();
-		$this->registerImIntegration();
 
 		CModule::includeModule('tasks');
 
@@ -273,8 +60,6 @@ class tasks extends CModule
 		(new \Bitrix\Tasks\Access\Install\AccessInstaller($DB))->install();
 		(new \Bitrix\Tasks\Access\Install\Migration($DB))->migrateTemplateRights();
 
-		$this->addAgents();
-		$this->runSteppers();
 		$this->setOptions();
 
 		return true;
@@ -391,7 +176,7 @@ class tasks extends CModule
 				'IS_SEARCHABLE' =>  'Y',
 				'EDIT_FORM_LABEL' => [
 					'en' => 'Load files',
-					'ru' => 'Load files',
+					'ru' => 'Загрузить файлы',
 					'de' => 'Load files',
 				],
 			], false);
@@ -555,129 +340,6 @@ class tasks extends CModule
 		return $errors;
 	}
 
-	private function addAgents(): void
-	{
-		$agents = [
-			[
-				'name' => '\Bitrix\Tasks\V2\Infrastructure\Agent\Reminder::execute();',
-				'interval' => 60,
-			],
-			[
-				'name' => '\Bitrix\Tasks\Util\AgentManager::notificationThrottleRelease();',
-				'interval' => 300,
-			],
-			[
-				'name' => '\Bitrix\Tasks\Internals\Effective::agent();',
-				'nextExec' => Bitrix\Main\Type\DateTime::createFromTimestamp(strtotime('23:50:00')),
-				'disableTimeZone' => true,
-			],
-			[
-				'name' => '\Bitrix\Tasks\Integration\Recyclebin\AutoRemoveTaskAgent::execute();',
-				'nextExec' => ConvertTimeStamp(time()+CTimeZone::GetOffset()+600, "FULL"),
-			],
-			[
-				'name' => '\Bitrix\Tasks\V2\Infrastructure\Agent\AccessRequestCleaner::execute();',
-				'nextExec' => \Bitrix\Main\Type\DateTime::createFromTimestamp(time() + (86400 - (time() % 86400)))->toString(),  // without daylight saving time, leap years, etc.
-				'period' => 'Y',
-			],
-			[
-				'name' => '\Bitrix\Tasks\V2\Infrastructure\Agent\ClearOldViewedAbsence::execute();',
-				'interval' => 604800,
-			],
-		];
-		foreach ($agents as $agent)
-		{
-			$preparedAgent = $this->prepareAgent($agent);
-			$this->addAgent($preparedAgent);
-		}
-	}
-
-	private function prepareAgent(array $agent): array
-	{
-		$defaultData = [
-			'module' => $this->MODULE_ID,
-			'period' => 'N',
-			'interval' => 86400,
-			'dateCheck' => '',
-			'active' => 'Y',
-			'nextExec' => '',
-			'sort' => 100,
-			'userId' => false,
-			'existError' => true,
-			'disableTimeZone' => false,
-		];
-		foreach ($defaultData as $field => $value)
-		{
-			$agent[$field] = ($agent[$field] ?? $value);
-		}
-
-		return $agent;
-	}
-
-	private function addAgent(array $agent): void
-	{
-		if ($agent['disableTimeZone'])
-		{
-			CTimeZone::Disable();
-		}
-
-		CAgent::AddAgent(
-			$agent['name'],
-			$agent['module'],
-			$agent['period'],
-			$agent['interval'],
-			$agent['dateCheck'],
-			$agent['active'],
-			$agent['nextExec'],
-			$agent['sort'],
-			$agent['userId'],
-			$agent['existError']
-		);
-
-		if ($agent['disableTimeZone'])
-		{
-			CTimeZone::Enable();
-		}
-	}
-
-	private function runSteppers(): void
-	{
-		$steppers = [
-			[
-				'class' => \Bitrix\Tasks\Update\EfficiencyRecount::class,
-				'delay' => 300,
-			],
-			[
-				'class' => \Bitrix\Tasks\Update\ExpiredAgentCreator::class,
-				'delay' => 300,
-			],
-		];
-
-		if (Option::get('tasks', 'needTaskCheckListConversion', 'Y') === 'Y')
-		{
-			$steppers[] = [
-				'class' => \Bitrix\Tasks\Update\TaskCheckListConverter::class,
-				'delay' => 300,
-			];
-		}
-		if (Option::get('tasks', 'needTemplateCheckListConversion', 'Y') === 'Y')
-		{
-			$steppers[] = [
-				'class' => \Bitrix\Tasks\Update\TemplateCheckListConverter::class,
-				'delay' => 300,
-			];
-		}
-
-		foreach ($steppers as $stepper)
-		{
-			/** @var Bitrix\Main\Update\Stepper $class */
-			$class = $stepper['class'];
-			$delay = $stepper['delay'];
-
-			$class::bind($delay);
-		}
-	}
-
 	private function setOptions(): void
 	{
 		$options = [
@@ -702,6 +364,11 @@ class tasks extends CModule
 				'condition' => Option::get('tasks', 'tasks_onboarding_feature_start_date', '') === '',
 				'name' => 'tasks_onboarding_feature_start_date',
 				'value' => (new \Bitrix\Main\Type\DateTime())->format('Y-m-d H:i:s'),
+			],
+			[
+				'condition' => Option::get('tasks', 'crm_in_tasks_enabled', '') === '',
+				'name' => 'crm_in_tasks_enabled',
+				'value' => 'Y',
 			],
 		];
 		foreach ($options as $option)
@@ -790,22 +457,23 @@ class tasks extends CModule
 
 	function UnInstallDB($arParams = array())
 	{
-		global $DB;
-
-		$connection = \Bitrix\Main\Application::getConnection();
 		$this->errors = false;
 
-		if (!array_key_exists('savedata', $arParams) || $arParams['savedata'] !== 'Y')
+		$dropTables = !array_key_exists('savedata', $arParams) || $arParams['savedata'] !== 'Y';
+
+		if ($dropTables)
 		{
 			$this->uninstallUserFields();
-
-			$this->errors = $DB->RunSQLBatch(
-				$_SERVER['DOCUMENT_ROOT'] . "/bitrix/modules/tasks/install/db/".$connection->getType()."/uninstall.sql"
-			);
 		}
 
-		//delete agents
-		CAgent::RemoveModuleAgents("tasks");
+		// The cleanup below runs whatever happened to the tables: DoUninstall() deletes the files
+		// without looking at the result, so bailing out here would leave the module registered,
+		// its agents alive and its files gone.
+		$migrationResult = $this->uninstallMigrations($dropTables);
+		if (!$migrationResult->isSuccess())
+		{
+			$this->errors = $migrationResult->getErrorMessages();
+		}
 
 		if (CModule::IncludeModule("search"))
 		{
@@ -813,205 +481,10 @@ class tasks extends CModule
 		}
 
 		UnRegisterModule("tasks");
-		UnRegisterModuleDependences('search', 'OnReindex', 'tasks', 'CTasks', 'OnSearchReindex');
-		UnRegisterModuleDependences('search', 'BeforeIndex', 'tasks', 'CTasksTools', 'FixForumCommentURL');
-		UnRegisterModuleDependences("main", "OnUserDelete", "tasks", "CTasks", "OnUserDelete");
-		UnRegisterModuleDependences('main', 'OnBeforeUserDelete', 'tasks', 'CTasks', 'OnBeforeUserDelete');
-		UnRegisterModuleDependences("pull", "OnGetDependentModule", "tasks", "CTasksPullSchema", "OnGetDependentModule");
-
-		UnRegisterModuleDependences('intranet', 'OnPlannerInit', 'tasks', 'CTaskPlannerMaintance', 'OnPlannerInit');
-		UnRegisterModuleDependences('intranet', 'OnPlannerAction', 'tasks', 'CTaskPlannerMaintance', 'OnPlannerAction');
-
-		UnRegisterModuleDependences('rest', 'OnRestServiceBuildDescription', 'tasks', 'CTaskRestService', 'OnRestServiceBuildDescription');
-		UnRegisterModuleDependences('rest', 'onFindMethodDescription', 'tasks', '\\Bitrix\\Tasks\\Dispatcher', 'restRegister');
-
-		UnRegisterModuleDependences('forum', 'OnCommentTopicAdd', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Topic', 'onBeforeAdd');
-		UnRegisterModuleDependences('forum', 'OnAfterCommentTopicAdd', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Topic', 'onAfterAdd');
-		UnRegisterModuleDependences('forum', 'OnBeforeCommentDelete', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Comment', 'onBeforeDelete');
-		UnRegisterModuleDependences('forum', 'OnCommentDelete', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Comment', 'onAfterDelete');
-		UnRegisterModuleDependences('forum', 'OnBeforeCommentAdd', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Comment', 'onBeforeAdd');
-		UnRegisterModuleDependences('forum', 'OnBeforeCommentUpdate', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Comment', 'onBeforeUpdate');
-		UnRegisterModuleDependences('forum', 'OnAfterCommentAdd', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Comment', 'onAfterAdd');
-		UnRegisterModuleDependences('forum', 'OnAfterCommentUpdate', 'tasks', '\Bitrix\Tasks\Integration\Forum\Task\Comment', 'onAfterUpdate');
-
-		UnRegisterModuleDependences('forum', 'OnModuleUnInstall', 'tasks', 'CTasksRarelyTools', 'onForumUninstall');
-		UnRegisterModuleDependences('webdav', 'OnModuleUnInstall', 'tasks', 'CTasksRarelyTools', 'onWebdavUninstall');
-		UnRegisterModuleDependences('intranet', 'OnModuleUnInstall', 'tasks', 'CTasksRarelyTools', 'onIntranetUninstall');
-
-		UnRegisterModuleDependences('timeman', 'OnAfterTMDayStart', 'tasks', 'CTaskPlannerMaintance', 'OnAfterTMDayStart');
-		UnRegisterModuleDependences('timeman', 'OnAfterTMEntryUpdate', 'tasks', 'CTaskTimerManager', 'onAfterTMEntryUpdate');
-
-		UnRegisterModuleDependences('tasks', 'OnBeforeTaskUpdate', 'tasks', 'CTaskTimerManager', 'onBeforeTaskUpdate');
-		UnRegisterModuleDependences('tasks', 'OnBeforeTaskDelete', 'tasks', 'CTaskTimerManager', 'onBeforeTaskDelete');
-
-		UnRegisterModuleDependences('socialnetwork', 'OnBeforeSocNetGroupDelete', 'tasks', 'CTasks', 'onBeforeSocNetGroupDelete');
-		UnRegisterModuleDependences('socialnetwork', 'OnSonetLogFavorites', 'tasks', '\\Bitrix\\Tasks\\Integration\\Socialnetwork\\Task', 'OnSonetLogFavorites');
-		UnRegisterModuleDependences("main", "OnAfterRegisterModule", "main", "tasks", "InstallUserFields", "/modules/tasks/install/index.php"); // check webdav UF
-		UnRegisterModuleDependences("main", "OnBeforeUserTypeAdd", "tasks", "CTasksRarelyTools", "onBeforeUserTypeAdd");
-		UnRegisterModuleDependences("main", "OnBeforeUserTypeUpdate", "tasks", "CTasksRarelyTools", "onBeforeUserTypeUpdate");
-		UnRegisterModuleDependences("main", "OnBeforeUserTypeDelete", "tasks", "CTasksRarelyTools", "onBeforeUserTypeDelete");
-
-		// "mail" module integration
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-		$eventManager->unRegisterEventHandler('mail', 'onReplyReceivedTASKS_TASK', 'tasks', '\Bitrix\Tasks\Integration\Mail\Task', 'onReplyReceived');
-		$eventManager->unRegisterEventHandler('mail', 'onForwardReceivedTASKS_TASK', 'tasks', '\Bitrix\Tasks\Integration\Mail\Task', 'onForwardReceived');
-
-		// user field update
-		UnRegisterModuleDependences("main", "OnAfterUserTypeAdd", "tasks", "\\Bitrix\\Tasks\\Util\\UserField", "onAfterUserTypeAdd");
-		UnRegisterModuleDependences("main", "OnAfterUserTypeUpdate", "tasks", "\\Bitrix\\Tasks\\Util\\UserField", "onAfterUserTypeUpdate");
-		UnRegisterModuleDependences("main", "OnAfterUserTypeDelete", "tasks", "\\Bitrix\\Tasks\\Util\\UserField", "onAfterUserTypeDelete");
-
-		// disk entity controllers
-		UnRegisterModuleDependences('disk', 'onBuildAdditionalConnectorList', 'tasks', '\Bitrix\Tasks\Integration\Disk', 'onBuildConnectorList');
-
-		$eventManager->unRegisterEventHandler('socialnetwork', 'onLogIndexGetContent', 'tasks', '\Bitrix\Tasks\Integration\Socialnetwork\Log', 'onIndexGetContent');
-		$eventManager->unRegisterEventHandler('socialnetwork', 'onAfterLogFollowSet', 'tasks', '\Bitrix\Tasks\Integration\Socialnetwork\Log', 'onAfterLogFollowSet');
-
-		// kanban
-		$eventManager->unRegisterEventHandler('socialnetwork', 'onSocNetGroupDelete', 'tasks', '\Bitrix\Tasks\Kanban\StagesTable', 'onSocNetGroupDelete');
-		$eventManager->unRegisterEventHandler('socialnetwork', 'onSocNetGroupDelete', 'tasks', '\Bitrix\Tasks\Kanban\ProjectsTable', 'onSocNetGroupDelete');
-		$eventManager->unRegisterEventHandler('main', 'OnUserDelete', 'tasks', '\Bitrix\Tasks\Kanban\StagesTable', 'onUserDelete');
-
-		$eventManager->unRegisterEventHandler('socialnetwork', 'onContentViewed', 'tasks', '\Bitrix\Tasks\Integration\Socialnetwork\ContentViewHandler', 'onContentViewed');
-		$eventManager->unRegisterEventHandler('socialnetwork', 'onContentFinalizeView', 'tasks', '\Bitrix\Tasks\Integration\Socialnetwork\ContentViewHandler', 'onContentFinalizeView');
-
-		$eventManager->unRegisterEventHandler('pull', 'onGetMobileCounter', 'tasks', '\Bitrix\tasks\Integration\Pull\Counter', 'onGetMobileCounter');
-		$eventManager->unRegisterEventHandler('pull', 'onGetMobileCounterTypes', 'tasks', '\Bitrix\tasks\Integration\Pull\Counter', 'onGetMobileCounterTypes');
-
-		//Recyclebin
-		$eventManager->unRegisterEventHandler('recyclebin', 'OnModuleSurvey', 'tasks', '\Bitrix\Tasks\Integration\Recyclebin\Manager', 'OnModuleSurvey');
-		$eventManager->unRegisterEventHandler('recyclebin', 'onAdditionalDataRequest', 'tasks', '\Bitrix\Tasks\Integration\Recyclebin\Manager', 'onAdditionalDataRequest');
-
-		//Scrum
-		$eventManager->unRegisterEventHandler('socialnetwork', 'onSocNetGroupDelete', 'tasks', 'Bitrix\Tasks\Scrum\Internal\EntityTable', 'onSocNetGroupDelete');
-		$eventManager->unRegisterEventHandler('socialnetwork', 'OnAfterSocNetLogCommentAdd', 'tasks', '\Bitrix\Tasks\Integration\Socialnetwork\Log', 'onAfterSocNetLogCommentAdd');
-		$eventManager->unRegisterEventHandler('tasks', 'OnTaskAdd', 'tasks', '\Bitrix\Tasks\Scrum\Service\TaskService', 'onAfterTaskAdd');
-		$eventManager->unRegisterEventHandler('tasks', 'OnTaskUpdate', 'tasks', '\Bitrix\Tasks\Scrum\Service\TaskService', 'onAfterTaskUpdate');
-
-		// Socialnetwork, project counters
-		$eventManager->unRegisterEventHandler('socialnetwork', 'onSocNetGroupAdd', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupAdd');
-		$eventManager->unRegisterEventHandler('socialnetwork', 'onBeforeSocNetGroupUpdate', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onBeforeGroupUpdate');
-		$eventManager->unRegisterEventHandler('socialnetwork', 'onSocNetGroupUpdate', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupUpdate');
-		$eventManager->unRegisterEventHandler('socialnetwork', 'onSocNetGroupDelete', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupDelete');
-		$eventManager->unRegisterEventHandler('socialnetwork', 'OnSocNetFeaturesPermsUpdate', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupPermissionUpdate');
-		$eventManager->unRegisterEventHandler('socialnetwork', 'OnSocNetUserToGroupAdd', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupUserAdd');
-		$eventManager->unRegisterEventHandler('socialnetwork', 'OnSocNetUserToGroupUpdate', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupUserUpdate');
-		$eventManager->unRegisterEventHandler('socialnetwork', 'OnSocNetUserToGroupDelete', 'tasks', '\Bitrix\Tasks\Integration\SocialNetwork\EventListener', 'onGroupUserDelete');
-
-		// bitrix24
-		$eventManager->unRegisterEventHandler('bitrix24', 'onFeedbackCollectorCheckCanRun', 'tasks', '\Bitrix\Tasks\Integration\Bitrix24\FeedbackCollector', 'onFeedbackCollectorCheckCanRun');
-
-		// ai
-		$eventManager->unRegisterEventHandler('ai', 'onContextGetMessages', 'tasks', '\Bitrix\Tasks\Integration\AI\EventHandler', 'onContextGetMessages');
-		$eventManager->unRegisterEventHandler('ai', 'onTuningLoad', 'tasks', '\Bitrix\Tasks\Integration\AI\Settings', 'onTuningLoad');
-		$eventManager->unRegisterEventHandler('ai', 'onQueueJobExecute', 'tasks', '\Bitrix\Tasks\Flow\Integration\AI\Copilot\RequestHandler', 'onQueueJobExecute');
-
-		// flow
-		$eventManager->unRegisterEventHandler(
-			'tasks',
-			'OnTaskAdd',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'OnTaskAdd'
-		);
-		$eventManager->unRegisterEventHandler(
-			'tasks',
-			'OnTaskUpdate',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'onTaskUpdate'
-		);
-		$eventManager->unRegisterEventHandler(
-			'tasks',
-			'OnTaskDelete',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'onTaskDelete'
-		);
-		$eventManager->unRegisterEventHandler(
-			'socialnetwork',
-			'OnBeforeSocNetGroupDelete',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'OnBeforeSocNetGroupDelete'
-		);
-		$eventManager->unRegisterEventHandler(
-			'main',
-			'OnAfterUserUpdate',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'onAfterUserUpdate',
-		);
-
-		$eventManager->unRegisterEventHandler(
-			'main',
-			'OnAfterUserDelete',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'onAfterUserDelete',
-		);
-
-		$eventManager->unRegisterEventHandler(
-			'humanresources',
-			'OnNodeDeleted',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Internal\Event\FlowEventListener',
-			'onAfterDepartmentDelete'
-		);
-
-		$eventManager->unRegisterEventHandler(
-			'tasks',
-			'OnTaskAdd',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Integration\AI\Event\TaskEventListener',
-			'OnTaskAdd'
-		);
-
-		$eventManager->unRegisterEventHandler(
-			'ai',
-			'onTuningLoad',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Integration\AI\FlowSettings',
-			'onTuningLoad',
-		);
-
-		// onboarding
-		$this->unRegisterOnboardingEvents();
-
-		$this->unRegisterAccessEvents();
-		//bizproc
-		$this->unRegisterBizprocEvents();
-
-		$eventManager->unRegisterEventHandler(
-			'baas',
-			'onPackagePurchased',
-			'tasks',
-			'\Bitrix\Tasks\Flow\Integration\AI\Control\AdviceService',
-			'onBoostActivated',
-		);
-
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'intranet',
-			eventType: 'onInitSummaryProviders',
-			toModuleId: 'tasks',
-			toClass: '\Bitrix\Tasks\V2\Internal\Integration\Intranet\EventHandler\OnInitSummaryProviders\CreateProvider',
-			toMethod: 'handle',
-		);
-
-		// disk
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'disk',
-			eventType: 'onAfterDeleteAttachedObject',
-			toModuleId: 'tasks',
-			toClass: \Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher::class,
-			toMethod: 'dispatch',
-		);
-
-		$this->unRegisterChatEvents();
 
 		// remove tasks from socnetlog table
 		if (
-			(!array_key_exists('savedata', $arParams) || $arParams['savedata'] !== 'Y')
+			$dropTables
 			&& IsModuleInstalled('socialnetwork')
 			&& CModule::IncludeModule('socialnetwork')
 		)
@@ -1031,8 +504,6 @@ class tasks extends CModule
 				CIMNotify::DeleteByModule('tasks');
 			}
 		}
-
-		$this->unRegisterImIntegration();
 
 		$this->removeOptions();
 
@@ -1341,270 +812,6 @@ class tasks extends CModule
 		}
 	}
 
-	private function registerOnboardingEvents(): void
-	{
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-
-		$eventManager->registerEventHandler(
-			'main',
-			'OnAfterUserAuthorize',
-			'tasks',
-			'\Bitrix\Tasks\Onboarding\Event\EventDispatcher',
-			'OnUserInitialize'
-		);
-
-		$eventManager->registerEventHandler(
-			'main',
-			'OnAfterUserUpdate',
-			'tasks',
-			'\Bitrix\Tasks\Onboarding\Event\EventDispatcher',
-			'OnAfterUserUpdate',
-		);
-
-		$eventManager->registerEventHandler(
-			'main',
-			'OnAfterUserDelete',
-			'tasks',
-			'\Bitrix\Tasks\Onboarding\Event\EventDispatcher',
-			'OnAfterUserDelete',
-		);
-	}
-
-	private function unRegisterOnboardingEvents(): void
-	{
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-
-		$eventManager->unRegisterEventHandler(
-			'main',
-			'OnAfterUserAuthorize',
-			'tasks',
-			'\Bitrix\Tasks\Onboarding\Event\EventDispatcher',
-			'OnUserInitialize'
-		);
-
-		$eventManager->unRegisterEventHandler(
-			'main',
-			'OnAfterUserUpdate',
-			'tasks',
-			'\Bitrix\Tasks\Onboarding\Event\EventDispatcher',
-			'OnAfterUserUpdate',
-		);
-
-		$eventManager->unRegisterEventHandler(
-			'main',
-			'OnAfterUserDelete',
-			'tasks',
-			'\Bitrix\Tasks\Onboarding\Event\EventDispatcher',
-			'OnAfterUserDelete',
-		);
-	}
-
-	private function registerAccessEvents(): void
-	{
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-
-		$eventManager->registerEventHandler(
-			'main',
-			'OnAfterUserDelete',
-			'tasks',
-			'\Bitrix\Tasks\V2\Internal\EventHandler\AccessRequest',
-			'OnAfterUserDelete'
-		);
-	}
-
-	private function unRegisterAccessEvents(): void
-	{
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-
-		$eventManager->unRegisterEventHandler(
-			'main',
-			'OnAfterUserDelete',
-			'tasks',
-			'\Bitrix\Tasks\V2\Internal\EventHandler\AccessRequest',
-			'OnAfterUserDelete'
-		);
-	}
-
-	private function registerImIntegration(): void
-	{
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-
-		/** @see Bitrix\Im\V2\Chat\ExternalChat\Event\AfterDeleteMessagesEvent */
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterDeleteMessagesExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: \Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher::class,
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Chat\ExternalChat\Event\AfterReadMessagesEvent */
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterReadMessagesExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: \Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher::class,
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Chat\ExternalChat\Event\AfterReadAllMessagesEvent */
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterReadAllMessagesExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: \Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher::class,
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Chat\ExternalChat\Event\AfterSendMessageEvent */
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterSendMessageExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: \Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher::class,
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Chat\ExternalChat\Event\AfterMuteEvent */
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterMuteChatExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: \Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher::class,
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Message\Event\AfterReadAllChatsEvent */
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterReadAllChats',
-			toModuleId: 'tasks',
-			toClass: \Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher::class,
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Message\Event\AfterReadChatsByTypeBatchEvent */
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterReadChatsByTypeBatchTasksTask',
-			toModuleId: 'tasks',
-			toClass: \Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher::class,
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Chat\ExternalChat\Event\AfterUsersAddEvent */
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterUsersAddExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: \Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher::class,
-			toMethod: 'dispatch',
-		);
-	}
-
-	private function unRegisterImIntegration(): void
-	{
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-
-		/** @see Bitrix\Im\V2\Chat\ExternalChat\Event\AfterDeleteMessagesEvent */
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterDeleteMessagesExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: 'Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher',
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Chat\ExternalChat\Event\AfterReadMessagesEvent */
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterReadMessagesExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: 'Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher',
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Chat\ExternalChat\Event\AfterReadAllMessagesEvent */
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterReadAllMessagesExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: 'Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher',
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Chat\ExternalChat\Event\AfterSendMessageEvent */
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterSendMessageExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: 'Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher',
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Chat\ExternalChat\Event\AfterMuteEvent */
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterMuteChatExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: 'Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher',
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Message\Event\AfterReadAllChatsEvent */
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterReadAllChats',
-			toModuleId: 'tasks',
-			toClass: 'Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher',
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Message\Event\AfterReadChatsByTypeBatchEvent */
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterReadChatsByTypeBatchTasksTask',
-			toModuleId: 'tasks',
-			toClass: 'Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher',
-			toMethod: 'dispatch',
-		);
-
-		/** @see Bitrix\Im\V2\Chat\ExternalChat\Event\BeforeUsersAddEvent */
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAfterUsersAddExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: 'Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher',
-			toMethod: 'dispatch',
-		);
-	}
-
-	private function registerBizprocEvents(): void
-	{
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-
-		$eventManager->registerEventHandler(
-			fromModuleId: 'bizproc',
-			eventType: 'onGetDocumentType',
-			toModuleId: 'tasks',
-			toClass: \Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher::class,
-			toMethod: 'dispatch',
-		);
-	}
-
-	private function unRegisterBizprocEvents(): void
-	{
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'bizproc',
-			eventType: 'onGetDocumentType',
-			toModuleId: 'tasks',
-			toClass: \Bitrix\Tasks\V2\Internal\EventDispatcher\EventDispatcher::class,
-			toMethod: 'dispatch',
-		);
-	}
-
 	private function showInstallStep(int $step): void
 	{
 		global $APPLICATION;
@@ -1649,149 +856,5 @@ class tasks extends CModule
 		}
 
 		return $errors;
-	}
-
-	private function registerChatEvents(): void
-	{
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnGetNotifySchema',
-			toModuleId: 'tasks',
-			toClass: 'CTasksNotifySchema',
-			toMethod: 'OnGetNotifySchema',
-		);
-
-		// im "ilike"
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnGetRatingContentOwner',
-			toModuleId: 'tasks',
-			toClass: 'CTaskNotifications',
-			toMethod: 'OnGetRatingContentOwner',
-		);
-
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnGetMessageRatingVote',
-			toModuleId: 'tasks',
-			toClass: 'CTaskNotifications',
-			toMethod: 'OnGetMessageRatingVote',
-		);
-
-		// im "answer" on comment notification
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAnswerNotify',
-			toModuleId: 'tasks',
-			toClass: 'CTaskNotifications',
-			toMethod: 'OnAnswerNotify',
-		);
-
-		// chat integration
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnRegisterExternalChatTypes',
-			toModuleId: 'tasks',
-			toClass: '\Bitrix\Tasks\V2\Internal\Integration\Im\Chat',
-			toMethod: 'onRegisterType',
-		);
-
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnFilterUsersByAccessExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: '\Bitrix\Tasks\V2\Internal\Integration\Im\Chat',
-			toMethod: 'onFilterUsersByAccess',
-		);
-
-		$eventManager->registerEventHandler(
-			'im',
-			'OnAfterMessagesDelete',
-			'tasks',
-			'\Bitrix\Tasks\V2\Internal\Integration\Im\EventHandler\MessageEventHandler',
-			'onAfterMessagesDelete',
-		);
-
-		$eventManager->registerEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnBeforeUsersAddExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: '\Bitrix\Tasks\V2\Internal\Integration\Im\Chat',
-			toMethod: 'onBeforeUsersAddExternalChatTasksTask',
-		);
-	}
-
-	private function unRegisterChatEvents(): void
-	{
-		$eventManager = \Bitrix\Main\EventManager::getInstance();
-
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnGetNotifySchema',
-			toModuleId: 'tasks',
-			toClass: 'CTasksNotifySchema',
-			toMethod: 'OnGetNotifySchema',
-		);
-
-		// im "ilike"
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnGetRatingContentOwner',
-			toModuleId: 'tasks',
-			toClass: 'CTaskNotifications',
-			toMethod: 'OnGetRatingContentOwner',
-		);
-
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnGetMessageRatingVote',
-			toModuleId: 'tasks',
-			toClass: 'CTaskNotifications',
-			toMethod: 'OnGetMessageRatingVote',
-		);
-
-		// im "answer" on comment notification
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnAnswerNotify',
-			toModuleId: 'tasks',
-			toClass: 'CTaskNotifications',
-			toMethod: 'OnAnswerNotify',
-		);
-
-		// chat integration
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnRegisterExternalChatTypes',
-			toModuleId: 'tasks',
-			toClass: '\Bitrix\Tasks\V2\Internal\Integration\Im\Chat',
-			toMethod: 'onRegisterType',
-		);
-
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnFilterUsersByAccessExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: '\Bitrix\Tasks\V2\Internal\Integration\Im\Chat',
-			toMethod: 'onFilterUsersByAccess',
-		);
-
-		$eventManager->unRegisterEventHandler(
-			'im',
-			'OnAfterMessagesDelete',
-			'tasks',
-			'\Bitrix\Tasks\V2\Internal\Integration\Im\EventHandler\MessageEventHandler',
-			'onAfterMessagesDelete',
-		);
-
-		$eventManager->unRegisterEventHandler(
-			fromModuleId: 'im',
-			eventType: 'OnBeforeUsersAddExternalChatTasksTask',
-			toModuleId: 'tasks',
-			toClass: '\Bitrix\Tasks\V2\Internal\Integration\Im\Chat',
-			toMethod: 'onBeforeUsersAddExternalChatTasksTask',
-		);
 	}
 }

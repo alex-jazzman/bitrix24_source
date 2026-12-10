@@ -53,7 +53,9 @@ export type UploaderOptions = {
 	imagePreviewMimeTypeMode?: ResizeImageMimeTypeMode;
 	imagePreviewQuality?: number;
 	imagePreviewUpscale?: boolean;
-	imagePreviewFilter?: (file: UploaderFile) => true | ResizeImageOptions;
+	// `false` turns the preview off for the file: ImagePreviewFilter declares
+	// `invokeFilter(): boolean | ResizeImageOptions` and short-circuits on `result === false`.
+	imagePreviewFilter?: (file: UploaderFile) => boolean | ResizeImageOptions;
 
 	ignoredFileNames?: string[];
 	serverOptions?: ServerOptions;

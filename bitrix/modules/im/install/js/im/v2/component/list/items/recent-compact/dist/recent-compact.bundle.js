@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, im_public, im_v2_application_core, im_v2_const, im_v2_css_tokens, im_v2_css_classes, im_v2_lib_menu, im_v2_lib_recent, im_v2_lib_utils, im_v2_provider_service_recent, call_widget_compactActiveCallList, ui_vue3, ui_designTokens_air, main_core, im_v2_lib_feature, ui_iconSet_api_vue, im_v2_lib_analytics, im_v2_lib_counter, im_v2_component_elements_avatar) {
+(function (exports, im_public, im_v2_application_core, im_v2_const, im_v2_css_tokens, im_v2_css_classes, im_v2_lib_menu, im_v2_lib_recent, im_v2_lib_utils, im_v2_provider_service_recent, call_widget_compactActiveCallList, ui_vue3, ui_designTokens_air, main_core, im_v2_lib_feature, ui_iconSet_api_vue, im_v2_lib_analytics, im_v2_lib_counter, im_v2_component_elements_avatar, im_v2_lib_mute) {
 	'use strict';
 
 	// @vue/component
@@ -80,19 +80,27 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			}
 		},
 		template: `
-		<div class="bx-im-compact-navigation__icon --ui-hoverable" @click="onNavigationItemClick">
-			<BIcon
-				:key="id"
-				:name="NavigationItemToIcon[id]"
-				:hoverable-alt="true"
-				:color="iconColorToken"
-				:size="ICON_SIZE"
-			/>
+		<div
+			:data-testid="'im-compact-navigation-item-' + id"
+			class="bx-im-compact-navigation__item"
+			@click="onNavigationItemClick"
+		>
 			<div
-				v-if="hasCounter"
-				class="bx-im-compact-navigation__icon-counter"
+				class="bx-im-compact-navigation__icon --ui-hoverable"
 			>
-				{{ formattedCounter }}
+				<BIcon
+					:key="id"
+					:name="NavigationItemToIcon[id]"
+					:hoverable-alt="true"
+					:color="iconColorToken"
+					:size="ICON_SIZE"
+				/>
+				<div
+					v-if="hasCounter"
+					class="bx-im-compact-navigation__icon-counter"
+				>
+					{{ formattedCounter }}
+				</div>
 			</div>
 		</div>
 	`
@@ -181,6 +189,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			isUser() {
 				return this.dialog.type === im_v2_const.ChatType.user;
 			},
+			// The whole answer about the sound of the chat, the same one the full row dims its counter by:
+			// the mute the person set on the chat and the rule of a folder the chat belongs to.
+			isChatMuted() {
+				return im_v2_lib_mute.MuteManager.isMutedByChatId(this.dialog.chatId);
+			},
 			invitation() {
 				return this.recentItem.invitation;
 			},
@@ -188,7 +201,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.chatCounter + this.childrenCounter;
 			},
 			chatCounter() {
-				return this.$store.getters['counters/getCounterByChatId'](this.dialog.chatId);
+				return this.$store.getters['counters/getDisplayCounterByChatId'](this.dialog.chatId);
 			},
 			childrenCounter() {
 				return this.$store.getters['counters/getChildrenTotalCounter'](this.dialog.chatId);
@@ -230,7 +243,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 						:withSpecialTypes="false"
 						:customType="avatarType"
 					/>
-					<div v-if="totalCounter > 0" :class="{'--muted': dialog.isMuted}" class="bx-im-list-recent-compact-item__avatar_counter">
+					<div v-if="totalCounter > 0" :class="{'--muted': isChatMuted}" class="bx-im-list-recent-compact-item__avatar_counter">
 						{{ formattedCounter }}
 					</div>
 				</div>
@@ -250,9 +263,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		computed: {
 			preparedItems() {
-				const collection = this.$store.getters['recent/getSortedCollection']({
-					type: im_v2_const.RecentType.default
-				});
+				// through the service, not the store: the general list also holds the rows of the unread
+				// filter and of chats marked elsewhere, and only the service cuts them by its loaded depth
+				const collection = this.getRecentService().getCollection();
 				return collection.filter(item => im_v2_lib_recent.RecentManager.needToShowItem(item));
 			},
 			activeCalls() {
@@ -346,5 +359,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	};
 
 	exports.RecentList = RecentList;
-})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Application??{}, BX?.Messenger?.v2?.Const??{}, BX?.Messenger?.v2?.Css??{}, BX?.Messenger?.v2?.Css??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Call?.Widget??{}, BX?.Vue3??{}, window??{}, BX??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.IconSet??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component?.Elements??{});;
+})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Application??{}, BX?.Messenger?.v2?.Const??{}, BX?.Messenger?.v2?.Css??{}, BX?.Messenger?.v2?.Css??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Call?.Widget??{}, BX?.Vue3??{}, window??{}, BX??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.IconSet??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{});;
 //# sourceMappingURL=recent-compact.bundle.js.map

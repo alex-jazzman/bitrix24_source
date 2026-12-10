@@ -19,6 +19,11 @@ jn.define('im/messenger/provider/services/message/pin', (require, exports, modul
 			this.store = serviceLocator.get('core').getStore();
 		}
 
+		/**
+		 * @param {number} messageId
+		 * @return {Promise<boolean>} false when the message is already pinned and nothing was requested
+		 * @throws {Array<RunActionError>} the server refusal, after the optimistic pin is rolled back
+		 */
 		async pinMessage(messageId)
 		{
 			if (this.store.getters['messagesModel/pinModel/isPinned'](messageId))
@@ -48,28 +53,39 @@ jn.define('im/messenger/provider/services/message/pin', (require, exports, modul
 				})
 			;
 
-			runAction(RestMethod.imV2ChatMessagePin, {
-				data: {
-					id: messageId,
-				},
-			})
-				.catch((error) => {
-					Logger.error('PinService.pinMessage server pin error', error);
-					this.store.dispatch('messagesModel/pinModel/delete', {
-						chatId: this.chatId,
-						messageId,
-					});
-				})
-			;
+			try
+			{
+				await runAction(RestMethod.imV2ChatMessagePin, {
+					data: {
+						id: messageId,
+					},
+				});
+			}
+			catch (errors)
+			{
+				Logger.error('PinService.pinMessage server pin error', errors);
+
+				this.store.dispatch('messagesModel/pinModel/delete', {
+					chatId: this.chatId,
+					messageId,
+				});
+
+				throw errors;
+			}
 
 			return true;
 		}
 
+		/**
+		 * @param {number} messageId
+		 * @return {Promise<boolean>} false when the message is not pinned and nothing was requested
+		 * @throws {Array<RunActionError>} the server refusal, after the removed pin is restored
+		 */
 		async unpinMessage(messageId)
 		{
 			if (!this.store.getters['messagesModel/pinModel/isPinned'](messageId))
 			{
-				Logger.warn(`PinService.pinMessage message with id ${messageId} is not pinned`);
+				Logger.warn(`PinService.unpinMessage message with id ${messageId} is not pinned`);
 
 				return false;
 			}
@@ -85,18 +101,25 @@ jn.define('im/messenger/provider/services/message/pin', (require, exports, modul
 				})
 			;
 
-			runAction(RestMethod.imV2ChatMessageUnpin, {
-				data: {
-					id: messageId,
-				},
-			})
-				.catch((error) => {
-					Logger.error('PinService.unpinMessage server pin error', error);
-					this.store.dispatch('messagesModel/pinModel/set', {
-						pin: pinModel,
-						messages: [pinModel.message],
-					});
+			try
+			{
+				await runAction(RestMethod.imV2ChatMessageUnpin, {
+					data: {
+						id: messageId,
+					},
 				});
+			}
+			catch (errors)
+			{
+				Logger.error('PinService.unpinMessage server pin error', errors);
+
+				this.store.dispatch('messagesModel/pinModel/set', {
+					pin: pinModel,
+					messages: [pinModel.message],
+				});
+
+				throw errors;
+			}
 
 			return true;
 		}

@@ -18,7 +18,10 @@ export class CoverBlock
 		this.marketBackgroundPath = options.marketBackgroundPath;
 	}
 
-	static getRandomMarketBackgroundPath(isMarketModuleInstalled: boolean): string
+	static getRandomMarketBackgroundPath(
+		isMarketModuleInstalled: boolean,
+		extension: 'png' | 'webp' = 'png',
+	): string
 	{
 		if (!isMarketModuleInstalled)
 		{
@@ -28,7 +31,7 @@ export class CoverBlock
 		const maxBackgrounds = 30;
 		const backgroundIndex = Math.floor(Math.random() * maxBackgrounds) + 1;
 
-		return `/bitrix/js/market/images/backgrounds/${backgroundIndex}.png`;
+		return `/bitrix/js/market/images/backgrounds/${backgroundIndex}.${extension}`;
 	}
 
 	static isMarketDashboardType(dashboardType: string): boolean

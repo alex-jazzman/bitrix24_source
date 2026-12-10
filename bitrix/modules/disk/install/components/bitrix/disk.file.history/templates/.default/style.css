@@ -1,3 +1,22 @@
+.disk-file-history-version-restore-message {
+	white-space: nowrap;
+}
+
+.disk-file-history-version-restore-error {
+	box-sizing: border-box;
+	max-width: 100%;
+	margin-top: var(--ui-space-stack-sm);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-sm2);
+	border-radius: var(--ui-border-radius-sm);
+	color: var(--ui-color-accent-main-alert);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+	text-align: left;
+	overflow-wrap: anywhere;
+	word-break: normal;
+	background: var(--ui-color-bg-content-secondary);
+}
+
 /* the version name is a native button; the reset keeps the look of the plain text it replaced */
 .disk-file-history-version-name {
 	margin: 0;

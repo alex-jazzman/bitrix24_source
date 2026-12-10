@@ -17,6 +17,7 @@ export const CardBoxOnec = {
 		>
 			<div class="inventory-management__card-logo"></div>
 			<div
+				id="inventory-management-mode-title-1c"
 				v-html="replaceLangPhrase('CATALOG_INVENTORY_MANAGEMENT_TITLE_1C')"
 				class="inventory-management__card-title"
 			>
@@ -69,13 +70,23 @@ export const CardBoxOnec = {
 					></action-hint>
 				</div>
 			</div>
-			<div class="inventory-management__card-select-box">
+			<div
+				class="inventory-management__card-select-box"
+				role="radio"
+				:tabindex="isTabStop ? 0 : -1"
+				:aria-checked="isActive ? 'true' : 'false'"
+				aria-labelledby="inventory-management-mode-title-1c inventory-management-mode-select-1c"
+				@keydown="onRadioKeydown"
+				@focus="mouseenter"
+				@blur="mouseleave"
+			>
 				<div
+					id="inventory-management-mode-select-1c"
 					v-html="replaceLangPhrase('CATALOG_INVENTORY_MANAGEMENT_SELECT_TEXT_1C')"
 					class="inventory-management__card-select-text"
 				>
 				</div>
-				<div class="inventory-management__card-select-icon">
+				<div class="inventory-management__card-select-icon" aria-hidden="true">
 					<div class="ui-icon-set --check"></div>
 				</div>
 			</div>

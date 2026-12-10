@@ -1,0 +1,2 @@
+<?php
+$MESS['DISK_DOCKED_UPLOADER_A11Y_QUEUE_ROWS'] = 'Uploads, #QUEUE#';

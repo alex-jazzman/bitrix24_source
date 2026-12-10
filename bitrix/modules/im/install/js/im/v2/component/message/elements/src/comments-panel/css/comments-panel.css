@@ -1,58 +1,119 @@
+/* The plate keeps its own tone per side of the message, the way the mockup draws it: on a white
+   bubble of the opponent it is the light `chat-other-channel-cmnt`, on the green bubble of one's own
+   message it is the deeper `chat-my-channel-cmnt` - a step darker than the bubble it hangs under, so
+   the plate reads as part of the message and not as a stripe glued to it. Both tokens are the design
+   ones for a plate of comments and carry their own values for the dark context, which a fixed green
+   of the palette could not. */
 .bx-im-message-comments-panel__container {
-	--im-message-comments-panel__background-color_container: var(--im-color-palette-green-20);
+	--im-message-comments-panel__background-color_container: var(--ui-color-chat-other-channel-cmnt);
 	--im-message-comments-panel__background-color_container-shadow: rgba(var(--im-color-palette-black-solid-rgb), 0.03);
-	--im-message-comments-panel__background-color_container-hover: var(--im-color-palette-green-25);
 	--im-message-comments-panel__background-color_counter: var(--im-color-palette-green-55);
-	--im-message-comments-panel__background-color_subscribe-hover: rgba(var(--im-color-palette-black-solid-rgb), 0.05);
-	--im-message-comments-panel__font-color_text: #00ace3;
+	/* The mockup writes the caption in the accent of the design system, and the literal that stood
+	   here was a shade of its own that no token carries. */
+	--im-message-comments-panel__font-color_text: var(--ui-color-accent-main-primary-alt);
 	--im-message-comments-panel__font-color_counter: var(--im-color-palette-white-base);
-	--im-message-comments-panel__font-color_text-hover: var(--im-color-palette-blue-70);
 
+	position: relative;
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
 	min-width: 250px;
-	height: 42px;
+	/* 44px is what the mockup measures for the strip, on both sides of the message */
+	height: 44px;
 	padding: 0 12px;
 	border-bottom-left-radius: inherit;
 	border-bottom-right-radius: inherit;
 	background-color: var(--im-message-comments-panel__background-color_container);
 	box-shadow: 0 1px 0.1px 0 var(--im-message-comments-panel__background-color_container-shadow) inset;
-	transition: background-color ease 100ms;
 
 	cursor: pointer;
 }
 
-.bx-im-message-comments-panel__container:hover {
-	background-color: var(--im-message-comments-panel__background-color_container-hover);
+.bx-im-message-base__wrap.--self .bx-im-message-comments-panel__container {
+	--im-message-comments-panel__background-color_container: var(--ui-color-chat-my-channel-cmnt);
+}
+
+/* Under the pointer the plate darkens by the same 3% every control of the messenger darkens by, laid
+   over its own tone as a layer: in the mockup both sides answer exactly by that step
+   (#F5FCDE → #EEF5D7 and #E0F5C3 → #D9EEBD), and a layer keeps one rule for both instead of a second
+   pair of fixed colours. */
+.bx-im-message-comments-panel__container::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background-color: transparent;
+	transition: background-color 160ms ease;
+	pointer-events: none;
+}
+
+.bx-im-message-comments-panel__container:hover::after {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-message-comments-panel__container::after {
+		transition: none;
+	}
 }
 
 .bx-im-message-comments-panel__container.--no-comments {
 	min-width: 208px;
 }
 
-.bx-im-message-comments-panel__container:hover .bx-im-message-comments-panel__text {
-	color: var(--im-message-comments-panel__font-color_text-hover);
-}
+/* The caption keeps its colour under the pointer: in the mockup the answer of the plate is the wash
+   above and nothing else, the text stays as it is. */
 
+/* Button reset: the informational half of the plate became the button that opens the discussion,
+   so it keeps the geometry of the flex row it used to be. */
 .bx-im-message-comments-panel__left {
 	display: flex;
 	align-items: center;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
+	cursor: pointer;
 }
 
+.bx-im-message-comments-panel__left:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/* The wrapper stays the pointer area, 34x34, and draws nothing itself: the answer under the pointer
+   is a circle of 31px on a pseudo-element, the way the mockup asks for it
+   (`.follow-eye::before` + `.follow-eye-btn:hover .follow-eye::before`, 160ms) - the glyph inside
+   does not change. Drawn by a pseudo-element so the pointer area keeps its size. */
 .bx-im-message-comments-panel__right {
+	position: relative;
 	display: flex;
 	justify-content: center;
 	align-items: center;
 	width: 34px;
 	height: 34px;
-	border-radius: 50%;
-	background-color: transparent;
-	transition: background-color ease 100ms;
 }
 
-.bx-im-message-comments-panel__right:hover {
-	background-color: var(--im-message-comments-panel__background-color_subscribe-hover);
+.bx-im-message-comments-panel__right::before {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 31px;
+	height: 31px;
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
+	background-color: transparent;
+	transition: background-color 160ms ease;
+	pointer-events: none;
+}
+
+.bx-im-message-comments-panel__right:hover::before {
+	background-color: var(--ui-color-bg-state-hover-default);
 }
 
 .bx-im-message-comments-panel__text {
@@ -60,6 +121,34 @@
 	font: var(--im-font-size-md)/17px var(--im-font-family-system);
 	font-weight: var(--im-font-weight-medium);
 	color: var(--im-message-comments-panel__font-color_text);
+}
+
+/* A new number arrives softly instead of blinking in place, the way the mockup asks
+   (`count-pop`, 260ms). The count is keyed by its own value, so the span is remounted on every
+   change and the animation plays again. The modifier is put on by the component only for a value
+   that has changed - a plate that arrives with the first reply is mounted with it already on: on the
+   class alone the animation would also play on the first paint of a feed, popping every plate of a
+   channel at the same moment. */
+@keyframes bx-im-message-comments-panel-count-pop {
+	from {
+		opacity: 0;
+		transform: translateY(7px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.bx-im-message-comments-panel__text.--count {
+	animation: bx-im-message-comments-panel-count-pop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-message-comments-panel__text.--count {
+		animation: none;
+	}
 }
 
 /* empty */
@@ -148,11 +237,25 @@
 	background-color: var(--im-message-comments-panel__background-color_counter);
 }
 
+/* Button reset: the bell is a button of its own, drawn by the same background image as before.
+   The hover ring around it stays on the wrapper, so the pointer area is unchanged. */
 .bx-im-message-comments-panel__subscribe-icon {
 	width: 20px;
 	height: 20px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background-color: transparent;
 	background-image: url('./images/unsubscribed.svg');
+	background-repeat: no-repeat;
 	background-position: center;
+	cursor: pointer;
+}
+
+.bx-im-message-comments-panel__subscribe-icon:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-circle);
 }
 
 .bx-im-message-comments-panel__subscribe-icon.--active {

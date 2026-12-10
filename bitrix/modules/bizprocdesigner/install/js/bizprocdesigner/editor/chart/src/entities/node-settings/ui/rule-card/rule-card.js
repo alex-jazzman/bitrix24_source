@@ -3,13 +3,14 @@ import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { useLoc } from '../../../../shared/composables';
 
 import { CONSTRUCTION_GROUPS } from '../../constants/index';
-import { type Construction, type TRuleCard } from '../../types';
+import { type Construction } from '../../types';
 import { getGroupConstructionName } from '../../utils/rules-surface';
 
 import './style.css';
 
 type GroupedConstructions = {
 	conditions: Array<Construction>,
+	loop: Array<Construction>,
 	actions: Array<Construction>,
 	outputs: Array<Construction>,
 };
@@ -18,9 +19,16 @@ type GroupedConstructions = {
 // position of its own section (findConstructionInsertIndex), so the payload keeps the same order.
 const GROUP_RENDER_ORDER = [
 	CONSTRUCTION_GROUPS.conditions,
+	CONSTRUCTION_GROUPS.loop,
 	CONSTRUCTION_GROUPS.actions,
 	CONSTRUCTION_GROUPS.outputs,
 ];
+
+// Sections the card adds nothing to by itself: outputs, and the loop, one per group.
+const GROUPS_WITHOUT_ADD_BUTTON = new Set([
+	CONSTRUCTION_GROUPS.loop,
+	CONSTRUCTION_GROUPS.outputs,
+]);
 
 // @vue/component
 export const RuleCard = {
@@ -54,6 +62,12 @@ export const RuleCard = {
 		{
 			type: Boolean,
 			default: true,
+		},
+		// The group can be neither dragged, renamed nor added to.
+		readonly:
+		{
+			type: Boolean,
+			default: false,
 		},
 	},
 	emits: ['addConstruction', 'renameRuleCard', 'toggle'],
@@ -152,10 +166,9 @@ export const RuleCard = {
 		{
 			return this.pendingGroupName !== null && groupName === this.pendingGroupName;
 		},
-		isNotOutputsGroup(groupName: string): boolean
+		hasAddButton(groupName: string): boolean
 		{
-			// Outputs are the only group without a user-initiated addition from within the card.
-			return groupName !== CONSTRUCTION_GROUPS.outputs;
+			return !GROUPS_WITHOUT_ADD_BUTTON.has(groupName);
 		},
 		/**
 		 * Activates the inline rename input.
@@ -217,6 +230,7 @@ export const RuleCard = {
 					<BIcon :name="iconSet.CHEVRON_DOWN_M" :size="18" :color="iconColor" aria-hidden="true"/>
 				</button>
 				<BIcon
+					v-if="!readonly"
 					:name="iconSet.DRAG_M"
 					class="editor-chart-node-settings-rule-card__dnd-icon"
 					data-testid="bizprocdesigner-rule-card-drag-handle"
@@ -246,6 +260,7 @@ export const RuleCard = {
 						{{ displayTitle }}
 					</span>
 					<button
+						v-if="!readonly"
 						type="button"
 						class="editor-chart-node-settings-rule-card__rename-btn"
 						:data-test-id="$testId('complexNodeRuleSettingsRenameRuleCardBtn', ruleCard.id)"
@@ -276,7 +291,7 @@ export const RuleCard = {
 					:construction="construction"
 				/>
 				<button
-					v-if="isNotOutputsGroup(groupName)"
+					v-if="hasAddButton(groupName) && !readonly"
 					type="button"
 					class="editor-chart-node-settings-rule-card__group_add-construction-btn"
 					:class="{ '--pending': isGroupAddPending(groupName) }"

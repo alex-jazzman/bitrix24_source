@@ -4,6 +4,7 @@ if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED !== true) die;
 
 use Bitrix\Main\Engine\Response\AjaxJson;
 use Bitrix\Main\Event;
+use Bitrix\Main\ObjectNotFoundException;
 use Bitrix\Ui\EntityForm\Scope;
 use Bitrix\Ui\EntityForm\ScopeAccess;
 use Bitrix\UI\Form\EntityEditorConfigScope;
@@ -28,7 +29,7 @@ class UiFormConfigAjaxController extends \Bitrix\Main\Engine\Controller
 		array $params = [],
 	) {
 		if (
-			($scopeAccess = ScopeAccess::getInstance($moduleId))
+			($scopeAccess = $this->getScopeAccess($moduleId))
 			&& $scopeAccess->canAddByEntityTypeId($entityTypeId)
 		)
 		{
@@ -83,7 +84,7 @@ class UiFormConfigAjaxController extends \Bitrix\Main\Engine\Controller
 		if (
 			$scope !== EntityEditorConfigScope::CUSTOM
 			|| (
-				($scopeAccess = ScopeAccess::getInstance($moduleId))
+				($scopeAccess = $this->getScopeAccess($moduleId))
 				&& $scopeAccess->canRead($userScopeId)
 			)
 		)
@@ -119,7 +120,7 @@ class UiFormConfigAjaxController extends \Bitrix\Main\Engine\Controller
 		}
 
 		if (
-			($scopeAccess = ScopeAccess::getInstance($moduleId))
+			($scopeAccess = $this->getScopeAccess($moduleId))
 			&& $scopeAccess->canUpdate($scopeId)
 		)
 		{
@@ -134,7 +135,7 @@ class UiFormConfigAjaxController extends \Bitrix\Main\Engine\Controller
 		// The source is read by the passed id, so it needs a right of its own: without it a right over the
 		// destination alone would copy the config and the access codes of any scope, whatever it belongs to.
 		if (
-			($scopeAccess = ScopeAccess::getInstance($moduleId))
+			($scopeAccess = $this->getScopeAccess($moduleId))
 			&& $scopeAccess->canAddByEntityTypeId($entityTypeId)
 			&& $scopeAccess->canRead($scopeId)
 		) {
@@ -149,7 +150,7 @@ class UiFormConfigAjaxController extends \Bitrix\Main\Engine\Controller
 	public function removeScopeAction(string $moduleId, int $scopeId): bool|AjaxJson
 	{
 		if (
-			($scopeAccess = ScopeAccess::getInstance($moduleId))
+			($scopeAccess = $this->getScopeAccess($moduleId))
 			&& $scopeAccess->canDelete($scopeId)
 		) {
 			Scope::getInstance()->removeByIds([$scopeId]);
@@ -158,6 +159,18 @@ class UiFormConfigAjaxController extends \Bitrix\Main\Engine\Controller
 		}
 
 		return $this->getAccessDenied();
+	}
+
+	private function getScopeAccess(string $moduleId): ?ScopeAccess
+	{
+		try
+		{
+			return ScopeAccess::getInstance($moduleId);
+		}
+		catch (ObjectNotFoundException)
+		{
+			return null;
+		}
 	}
 
 	/**

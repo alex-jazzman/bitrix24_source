@@ -40,20 +40,24 @@ jn.define('tasks/layout/action-menu', (require, exports, module) => {
 				copy: ActionId.COPY,
 				copyId: ActionId.COPY_ID,
 				extraSettings: ActionId.EXTRA_SETTINGS,
-				openChat: ActionId.OPEN_CHAT,
 			};
 		}
 
+		/**
+		 * @param {ActionMenuOptions} options
+		 */
 		constructor(options)
 		{
 			this.layoutWidget = options.layoutWidget;
 			this.actions = options.actions.filter((action) => Object.values(ActionMenu.action).includes(action));
-			this.task = options.task ?? selectByTaskIdOrGuid(store.getState(), options.taskId);
+			this.task = options.task ?? selectByTaskIdOrGuid(store.getState(), options.taskId, options.ownerId);
 			this.analyticsLabel = options.analyticsLabel;
 			this.shouldBackOnRemove = options.shouldBackOnRemove;
 			this.allowSuccessToasts = Boolean(options.allowSuccessToasts);
 			this.projectId = options.projectId || null;
+			this.ownerId = options.ownerId;
 			this.isCurrentUser = options.isCurrentUser ?? false;
+			this.completionCallbacks = options.completionCallbacks ?? {};
 
 			/** @type {BaseEngine} */
 			this.menu = (options.engine && options.engine instanceof BaseEngine)
@@ -74,7 +78,6 @@ jn.define('tasks/layout/action-menu', (require, exports, module) => {
 			const actionsToCloseMenu = new Set([
 				ActionId.COPY_ID,
 				ActionId.REMOVE,
-				ActionId.OPEN_CHAT,
 				ActionId.SHARE,
 			]);
 
@@ -96,21 +99,38 @@ jn.define('tasks/layout/action-menu', (require, exports, module) => {
 
 						await handleAction({
 							task: this.task,
+							ownerId: this.ownerId,
 							analyticsLabel: {
 								...this.analyticsLabel,
 								c_element: 'context_menu',
 							},
 							layout: this.layoutWidget,
-							options: {
-								shouldBackOnRemove: this.shouldBackOnRemove,
-								projectId: this.projectId,
-							},
+							options: this.#getActionOptions(actionId),
 						});
 					},
 				};
 			});
 
 			return actions;
+		}
+
+		#getActionOptions(actionId)
+		{
+			switch (actionId)
+			{
+				case ActionId.COMPLETE:
+					return { callbacks: this.completionCallbacks };
+
+				case ActionId.REMOVE:
+					return { shouldBackOnRemove: this.shouldBackOnRemove };
+
+				case ActionId.PIN:
+				case ActionId.UNPIN:
+					return { projectId: this.projectId };
+
+				default:
+					return {};
+			}
 		}
 
 		show(options)

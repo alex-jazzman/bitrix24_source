@@ -11,11 +11,6 @@ this.BX.Call = this.BX.Call || {};
 			ActiveCall: call_widget_activeCall.ActiveCall,
 			SyncActiveCallsSlot: call_widget_syncActiveCallsSlot.SyncActiveCallsSlot
 		},
-		inject: {
-			avatarsOnly: {
-				default: false
-			}
-		},
 		props: {
 			listIsScrolled: {
 				type: Boolean,
@@ -37,9 +32,6 @@ this.BX.Call = this.BX.Call || {};
 			},
 			syncActiveCallsEnabled() {
 				return call_widget_syncActiveCallsSlot.isSyncActiveCallsEnabled();
-			},
-			syncActiveCallsMode() {
-				return this.avatarsOnly ? 'compact' : 'full';
 			}
 		},
 		methods: {
@@ -56,6 +48,8 @@ this.BX.Call = this.BX.Call || {};
 				this.syncCallsCount = count;
 			}
 		},
+		// The list of Sync stays full even while the messenger list shows avatars only: the drawer of a nested list
+		// overlays this list without narrowing it, and the strip left of the drawer shows the avatars of the full rows.
 		template: `
 		<div
 			v-if="syncActiveCallsEnabled"
@@ -69,7 +63,7 @@ this.BX.Call = this.BX.Call || {};
 				:item="activeCall"
 				@click="onCallClick"
 			/>
-			<SyncActiveCallsSlot :mode="syncActiveCallsMode" @countChange="onSyncCallsCountChange" />
+			<SyncActiveCallsSlot mode="full" @countChange="onSyncCallsCountChange" />
 		</div>
 		<template v-else-if="activeCalls.length > 0">
 			<div class="bx-im-list-recent__calls_container" :class="{'--with-shadow': listIsScrolled}">

@@ -59,6 +59,10 @@ jn.define('im/messenger/controller/recent/config/src/dummy', (require, exports, 
 				extension: 'im/messenger/controller/recent/service/invite-banner/dummy',
 				props: {},
 			},
+			[RecentServiceName.activeCall]: {
+				extension: 'im/messenger/controller/recent/service/active-call/dummy',
+				props: {},
+			},
 		},
 	};
 

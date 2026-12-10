@@ -359,7 +359,7 @@ export class IntegratorContent extends Content
 			title: Loc.getMessage('INTRANET_LICENSE_WIDGET_PARTNER_FEEDBACK_TITLE'),
 		});
 
-		top.addEventListener('b24:form:send:success', (event) => {
+		Event.bind(top, 'b24:form:send:success', (event) => {
 			const rawFormId = event?.detail?.object?.identification?.id;
 			if (Type.isNil(rawFormId))
 			{
@@ -402,7 +402,7 @@ export class IntegratorContent extends Content
 	#showSuccessDiscontinuePopup(): void
 	{
 		const isSliderOpen = top.BX.SidePanel?.Instance?.getOpenSliders
-			&& typeof top.BX.SidePanel.Instance.getOpenSliders === 'function'
+			&& Type.isFunction(top.BX.SidePanel.Instance.getOpenSliders)
 			? top.BX.SidePanel.Instance.getOpenSliders().length > 0
 			: false;
 

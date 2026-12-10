@@ -21,6 +21,7 @@ $config = [
 		'tasks.v2.const',
 		'tasks.v2.core',
 		'tasks.v2.lib.analytics',
+		'tasks.v2.lib.focus-visible',
 		'tasks.v2.lib.promotion',
 		'tasks.v2.provider.service.file-service',
 		'tasks.v2.provider.service.task-service',

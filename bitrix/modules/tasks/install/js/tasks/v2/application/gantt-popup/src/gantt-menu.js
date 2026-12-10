@@ -10,6 +10,10 @@ export const GanttMenu = {
 		BMenu,
 	},
 	props: {
+		id: {
+			type: String,
+			required: true,
+		},
 		type: {
 			type: String,
 			required: true,
@@ -25,6 +29,7 @@ export const GanttMenu = {
 		{
 			return {
 				bindElement: this.bindElement,
+				ariaLabel: this.loc('TASKS_V2_GANTT_POPUP_TYPE_MENU_ARIA_LABEL'),
 				sections: [
 					{
 						code: sectionCodeHelp,
@@ -82,6 +87,6 @@ export const GanttMenu = {
 		},
 	},
 	template: `
-		<BMenu :options="menuOptions" @close="$emit('close')"/>
+		<BMenu :id="id" :options="menuOptions" @close="$emit('close')"/>
 	`,
 };

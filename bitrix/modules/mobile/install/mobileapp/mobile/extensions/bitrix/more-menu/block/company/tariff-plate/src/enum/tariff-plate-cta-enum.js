@@ -12,6 +12,8 @@ jn.define('more-menu/block/company/tariff-plate/src/enum/tariff-plate-cta-enum',
 	 * button rendered in the tariff card. Every label wears a fill of its own, so a label never appears
 	 * in two colours: buying is green, renewing an expiring plan is blue, upgrading a paid one is
 	 * outlined. Urgency stays with the card - its background, its subtitle and its icon.
+	 * Which preset the card draws is the purchase action of the server, its code is the name of the
+	 * preset; the state of the plate has no say in it.
 	 *
 	 * @extends {BaseEnum<TariffPlateCtaEnum>}
 	 */
@@ -51,6 +53,19 @@ jn.define('more-menu/block/company/tariff-plate/src/enum/tariff-plate-cta-enum',
 				backgroundColor: Color.accentMainPrimary,
 			}),
 		});
+
+		/**
+		 * Resolves the purchase action code of the server (`buy`, `upgrade`, `renew`) into its preset.
+		 * The code is matched exactly: anything else, an action missing from an old cache included,
+		 * gets no preset, and the card draws no button rather than one of a guessed action.
+		 *
+		 * @param {unknown} code
+		 * @return {TariffPlateCtaEnum|null}
+		 */
+		static fromCode(code)
+		{
+			return this.getEnums().find((item) => item.getName() === code) ?? null;
+		}
 
 		getText()
 		{

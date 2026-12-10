@@ -2,11 +2,11 @@ import { markRaw } from 'ui.vue3';
 
 import { markSectionMotion, prefersReducedMotion } from '../utils/drop-motion';
 
-// Height + opacity expand/collapse transition for a single v-if child.
+// Height + fade expand/collapse transition for a single v-if child.
 //
 // Behavior:
-//   - Normal mount: animates 0 -> the height the open element actually renders at (opacity 0 -> 1).
-//   - Normal unmount: animates that rendered height -> 0 (opacity 1 -> 0).
+//   - Normal mount: animates 0 -> the height the open element actually renders at, fading in.
+//   - Normal unmount: animates that rendered height -> 0, fading out.
 //   - `loading=true` at mount: skips the entrance and waits for `loading` to
 //     flip to false, then animates the captured loader height → real content
 //     height (no opacity fade — the loader was already fully visible).
@@ -32,9 +32,7 @@ function durationMs()
 	return prefersReducedMotion() ? 0 : DURATION_MS;
 }
 
-// While the height is the animation's and not the content's, the areas inside overflow their share of
-// the box and their scrollbars flash on. The class lets the stylesheet hold back the paint for exactly
-// as long as that lasts; the boxes keep scrolling, which the sticky row controls depend on.
+// Marks a box whose height is animating; the share pass keeps such a section at its pre-motion share.
 const ANIMATING_CLASS = 'is-expand-animating';
 
 // Marks the box on its way out for the sidebar's share pass: what a section on its way out occupies is
@@ -59,6 +57,30 @@ function releaseBox(el)
 {
 	el.style.overflowX = '';
 	el.style.overflowY = '';
+}
+
+// A section or a branch fades under a veil of the panel's background, never by an opacity of its own. iOS
+// Safari draws the content of a box that forms a stacking context of its own a fraction of a pixel off from
+// where it draws it in the flow of the panel, and an opacity below 1 makes one: whatever was faded by its own
+// opacity stood a pixel or two aside for the whole motion, stepping into place as an opening ended and out of
+// it as a closing began. The veil is an empty box laid over the rows: it fades, the rows never do, and the box
+// it lies in must not be made a stacking context either - see .is-expand-veiled.
+const VEIL_CLASS = 'is-expand-veiled';
+const VEIL_PROPERTY = '--note-expand-veil';
+const VEIL_DURATION_PROPERTY = '--note-expand-veil-duration';
+
+function veil(el, opacity)
+{
+	el.classList.add(VEIL_CLASS);
+	el.style.setProperty(VEIL_DURATION_PROPERTY, `${durationMs()}ms`);
+	el.style.setProperty(VEIL_PROPERTY, opacity);
+}
+
+function releaseVeil(el)
+{
+	el.classList.remove(VEIL_CLASS);
+	el.style.removeProperty(VEIL_DURATION_PROPERTY);
+	el.style.removeProperty(VEIL_PROPERTY);
 }
 
 // A section of the panel, as opposed to a branch inside one of its lists. Both are opened by this
@@ -130,7 +152,7 @@ function clearInlineStyles(el)
 	el.style.minHeight = '';
 	el.style.flexShrink = '';
 	releaseBox(el);
-	el.style.opacity = '';
+	releaseVeil(el);
 }
 
 // The height the element would settle at if it were simply open: respects the max-height cap and the
@@ -200,7 +222,6 @@ function animateHeight(el, { from, to, fade, done })
 	}
 
 	const opening = to > from;
-	const transitions = [`height ${durationMs()}ms ${EASING}`];
 
 	clipToBox(el);
 	el.style.transition = '';
@@ -216,18 +237,17 @@ function animateHeight(el, { from, to, fade, done })
 	el.style.height = `${from}px`;
 	if (fade)
 	{
-		el.style.opacity = opening ? '0' : '1';
-		transitions.push(`opacity ${durationMs()}ms ${EASING}`);
+		veil(el, opening ? '1' : '0');
 	}
 
 	// Commit the starting frame before applying target values.
 	void el.offsetHeight;
 
-	el.style.transition = transitions.join(', ');
+	el.style.transition = `height ${durationMs()}ms ${EASING}`;
 	el.style.height = `${to}px`;
 	if (fade)
 	{
-		el.style.opacity = opening ? '1' : '0';
+		el.style.setProperty(VEIL_PROPERTY, opening ? '0' : '1');
 	}
 
 	const finish = () => {
@@ -258,6 +278,9 @@ export const ExpandTransition = {
 		// Whether the panel of sections is being drawn anew (the collapsed rail giving way to it). Then a
 		// section is not opening - it was left open - and there is nothing here to animate.
 		noteSectionsAppearing: { default: null },
+		// Whether a batch of branches is being laid in. A branch of it is simply there: no motion, no
+		// measurement, and the panel is measured once for the whole batch by whoever laid it in.
+		noteMotionSuspended: { default: null },
 	},
 	data()
 	{
@@ -272,22 +295,22 @@ export const ExpandTransition = {
 		{
 			this.refs.el = el;
 			this.refs.transitioning = true;
-			if (this.loading || this.appearsWithPanel())
+			if (this.loading || this.appearsWithPanel() || this.appearsWithBatch())
 			{
 				return;
 			}
 			if (isSection(el))
 			{
 				el.classList.add(ANIMATING_CLASS);
-				el.style.transition = `height ${durationMs()}ms ${EASING}, opacity ${durationMs()}ms ${EASING}`;
+				el.style.transition = `height ${durationMs()}ms ${EASING}`;
 				el.style.setProperty(SHARE_PROPERTY, '0px');
-				el.style.opacity = '0';
+				veil(el, '1');
 
 				return;
 			}
 			clipToBox(el);
 			el.style.height = '0px';
-			el.style.opacity = '0';
+			veil(el, '1');
 		},
 		// A section drawn together with the panel around it: it was open before the panel was collapsed and
 		// it is open now, so nothing here is a change of state. Answered for sections only - a branch
@@ -296,11 +319,15 @@ export const ExpandTransition = {
 		{
 			return isSection(this.refs.el) && this.noteSectionsAppearing?.() === true;
 		},
+		appearsWithBatch(): boolean
+		{
+			return !isSection(this.refs.el) && this.noteMotionSuspended?.() === true;
+		},
 		onEnter(el, done)
 		{
 			// No mark on the panel and no inline styles left behind: the section is simply there, at the
 			// share the panel's own pass gives it in this same tick.
-			if (this.appearsWithPanel())
+			if (this.appearsWithPanel() || this.appearsWithBatch())
 			{
 				done();
 
@@ -329,7 +356,7 @@ export const ExpandTransition = {
 				// for the transition to start from and the section is simply there.
 				void el.offsetHeight;
 				this.noteRefreshSectionFloors?.();
-				el.style.opacity = '1';
+				el.style.setProperty(VEIL_PROPERTY, '0');
 				awaitShare(el, done);
 
 				return;
@@ -351,6 +378,10 @@ export const ExpandTransition = {
 		{
 			clearInlineStyles(el);
 			this.refs.transitioning = false;
+			if (this.appearsWithBatch())
+			{
+				return;
+			}
 			// Now that the element stands at its settled height: a branch that opened inside a list added
 			// to what the list holds, and the shares of the panel are counted from exactly that.
 			this.noteRefreshSectionFloors?.();
@@ -373,13 +404,14 @@ export const ExpandTransition = {
 			{
 				markPanel(el, true);
 				el.classList.add(ANIMATING_CLASS);
-				el.style.transition = `height ${durationMs()}ms ${EASING}, opacity ${durationMs()}ms ${EASING}`;
+				el.style.transition = `height ${durationMs()}ms ${EASING}`;
+				veil(el, '0');
 				// Its own height, from the share it still holds, is the frame the motion starts at; the pass
 				// then hands its room to the sections staying behind, which set off at the same moment.
 				void el.offsetHeight;
 				this.noteRefreshSectionFloors?.();
 				el.style.setProperty(SHARE_PROPERTY, '0px');
-				el.style.opacity = '0';
+				el.style.setProperty(VEIL_PROPERTY, '1');
 				awaitShare(el, done);
 
 				return;

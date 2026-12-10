@@ -5,6 +5,7 @@ $MESS["BPMA_PD_DIRRECT_MAIL"] = "Message send mode";
 $MESS["BPMA_PD_DIRRECT_MAIL_N"] = "Send using Mail Subsystem (engaged email events and templates)";
 $MESS["BPMA_PD_DIRRECT_MAIL_Y"] = "Direct sending";
 $MESS["BPMA_PD_FILE"] = "Attachments";
+$MESS["BPMA_PD_FILE_DISK_EXPRESSION"] = "Files from workflow values";
 $MESS["BPMA_PD_FILE_SELECT"] = "select";
 $MESS["BPMA_PD_FROM"] = "Sender";
 $MESS["BPMA_PD_FROM_LIMITATION"] = "Email addresses that were not confirmed in or connected to Bitrix24 are not allowed.";

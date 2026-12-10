@@ -8,4 +8,8 @@ $MESS["VOTE_INTEGRATION_IM_TO_MANY_QUESTIONS"] = "Максимальное ко�
 $MESS["VOTE_INTEGRATION_IM_TO_MANY_ANSWERS"] = "Максимальное количество ответов: #COUNT#";
 $MESS["VOTE_INTEGRATION_IM_MESSAGE_FAILED"] = "Недостаточно прав для создания опроса";
 $MESS["VOTE_INTEGRATION_IM_MIN_ANSWERS"] = "Минимальное количество ответов: #MIN_ANSWERS_COUNT#";
+$MESS["VOTE_INTEGRATION_IM_OWN_ANSWER_LABEL"] = "Свой вариант";
+$MESS["VOTE_INTEGRATION_IM_DEADLINE_INVALID"] = "Срок опроса — не раньше текущего момента и не позже чем через год";
+$MESS["VOTE_INTEGRATION_IM_SEND_IN_PROGRESS"] = "Опрос ещё публикуется. Попробуйте позже";
+$MESS["VOTE_INTEGRATION_IM_TEMPLATE_CONFLICT"] = "Не удалось опубликовать опрос";
 

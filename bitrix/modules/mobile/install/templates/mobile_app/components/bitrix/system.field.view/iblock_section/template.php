@@ -13,8 +13,14 @@ if (array_key_exists("CHAIN", $arResult) && count($arResult["CHAIN"]) > 0)
 		endif;
 
 		$bFirstChain = true;
+		$count = count($arSectionPath);
 		foreach ($arSectionPath as $arSection)
 		{
+			if ($arSection["DEPTH_LEVEL"] == 1 && $arResult["MULTI_HEAD"] == false && $count > 1)
+			{
+				continue;
+			}
+
 			if ($arParams['arUserField']['SETTINGS']['SECTION_URL'])
 				$res = $arSection["NAME"];
 			elseif ($arParams['arUserField']['PROPERTY_VALUE_LINK'] <> '')

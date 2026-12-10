@@ -1,46 +1,26 @@
-.note-document-section__header {
+/* Section of a list put under something else to read — the documents nested in the open one. Its
+   header is the plaque of the design system, the same one the header of a section of a list wears:
+   the look comes from nesting-strip.css, only what belongs to this place lives here.
+
+   The header used to be a line with a caption and a chevron on the right. The fill replaced it
+   (mock-up of 2026-08-04): the toggle was lost between the text of the document and the list
+   inside, though this is the main seam of the page and the only way to open the nesting. The line
+   `divider-accent` is gone with it — inside a filled plaque it read as a stranger, and the seam is
+   now carried by the fill itself. */
+.note-document-section {
 	display: flex;
-	align-items: center;
-	gap: 0.75rem;
-	margin-bottom: 0.75rem;
-	cursor: pointer;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	width: 100%;
+	min-width: 0;
 }
 
-.note-document-section__header::before {
-	content: '';
-	order: 1;
-	flex: 1;
-	height: 1px;
-	background: var(--ui-color-divider-accent);
+.note-document-section__header {
+	width: 100%;
 }
 
-.note-document-section__label {
-	margin: 0;
-	font-size: 0.875rem;
-	font-weight: var(--ui-font-weight-semi-bold);
-	color: var(--ui-color-base-2);
-	white-space: nowrap;
-}
-
-.note-document-section__toggle {
-	order: 2;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	padding: 0.125rem;
-	border: none;
-	border-radius: var(--ui-border-radius-sm);
-	background: transparent;
-	color: var(--ui-color-base-3);
-	cursor: pointer;
-}
-
-.note-document-section__toggle:hover {
-	color: var(--ui-color-base-2);
-	background: var(--ui-color-base-7);
-}
-
-.note-document-section__toggle:focus-visible {
-	outline: 2px solid var(--ui-color-accent-main-primary);
-	outline-offset: 2px;
+/* `min-width: 0` keeps a long title of a card from pushing the column wider, the same way the
+   section itself does it. */
+.note-document-section__body {
+	min-width: 0;
 }

@@ -162,6 +162,15 @@ function __MSLOnFeedInit(params)
 		{
 			BX.ready(function()
 			{
+				BX.MobileLivefeed.Instance.requestNativePostFab({
+					canAddPost: canAddPost,
+					nativePostFabEnabled: params.nativePostFabEnabled === true,
+					logID: logID,
+					groupID: groupID,
+					bEmptyPage: bEmptyPage,
+					bAjaxCall: bAjaxCall,
+					bFiltered: bFiltered,
+				});
 				setTimeout(function()
 				{
 					if (!bFiltered)
@@ -3090,7 +3099,6 @@ BitrixMSL.prototype.createTask = function(params)
 				BX.type.isNotEmptyString(data.TITLE)
 				|| BX.type.isNotEmptyString(data.DESCRIPTION)
 			)
-			&& BX.type.isNotEmptyString(data.LIVEFEED_URL)
 		)
 		{
 			var taskDescription = this.formatTaskDescription(data.DESCRIPTION, data.LIVEFEED_URL, params.entityType, (BX.type.isNotEmptyString(data.SUFFIX) ? data.SUFFIX : ''));

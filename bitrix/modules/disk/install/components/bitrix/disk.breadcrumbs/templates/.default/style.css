@@ -1,11 +1,21 @@
 .disk-breadcrumbs {
+	position: relative;
 	display: flex;
 	flex: 1;
-	flex-wrap: wrap;
 	overflow: hidden;
 	padding-left: 12px;
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
+}
+
+/* the list stretches over the whole navigation: the arrow of a crumb is sized by its full height */
+.disk-breadcrumbs-list {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	margin: 0;
+	padding: 0;
+	list-style: none;
 	font-size: 0;
 }
 
@@ -15,32 +25,65 @@
 	white-space: nowrap;
 }
 
+.disk-breadcrumbs-tree-button {
+	position: absolute;
+	left: -9999px;
+	background: none;
+	border: none;
+	padding: 0;
+	margin: 0;
+	color: inherit;
+	font-family: inherit;
+	font-weight: inherit;
+	font-size: var(--ui-font-size-sm);
+	cursor: pointer;
+}
+
+.disk-breadcrumbs-tree-button:focus-visible {
+	left: var(--ui-space-inline-sm);
+	top: var(--ui-space-stack-2xs);
+	z-index: 1;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-2xs);
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
 .disk-breadcrumbs-item-title,
 .disk-breadcrumbs-item-title:hover {
 	display: inline-block;
 	vertical-align: middle;
 	font-size: 13px;
-	color: #525C69;
+	color: var(--ui-color-raw-text-556, #525C69);
 	transition: .1s;
 	cursor: pointer;
 }
 
 .bitrix24-light-theme .disk-breadcrumbs-item-title {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	opacity: 1;
 }
 
 .bitrix24-dark-theme .disk-breadcrumbs-item-title {
-	color: rgba(51,51,51,.8);
+	color: var(--ui-color-raw-text-333-ac, rgba(51,51,51,.8));
 	opacity: 1;
 }
 
 .bitrix24-dark-theme .disk-breadcrumbs-item-title:hover {
-	color: #1f2127;
+	color: var(--ui-color-raw-text-122, #1f2127);
 }
 
 .disk-breadcrumbs-item-title:hover {
 	opacity: 1;
+}
+
+/* The path clips its own content, and the toolbar above it does the same: a ring drawn outside the
+   box of a crumb is cut away on the first and the last line of the path, so it is laid inside. */
+.disk-breadcrumbs-item-title:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
 }
 
 .disk-breadcrumbs-item-arrow {
@@ -49,6 +92,8 @@
 	width: 20px;
 	height: 100%;
 	margin: 0 4px;
+	padding: 0;
+	border: none;
 	opacity: .5;
 	transition: .1s;
 	cursor: pointer;
@@ -63,12 +108,19 @@
 	background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%226px%22%20height%3D%2210px%22%20viewBox%3D%220%200%206%2010%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%20%3Cg%20stroke-width%3D%221%22%20transform%3D%22translate%28-478.000000%2C%20-217.000000%29%22%3E%3Cpath%20d%3D%22M477.5%2C223.5%20L482%2C223.5%20L482%2C225%20L477.5%2C225%20L476%2C225%20L476%2C219%20L477.5%2C219%20L477.5%2C223.5%20Z%22%20id%3D%22Path%22%20fill%3D%22%23333%22%20transform%3D%22translate%28479.000000%2C%20222.000000%29%20scale%28-1%2C%201%29%20rotate%2845.000000%29%20translate%28-479.000000%2C%20-222.000000%29%20%22%3E%3C/path%3E%3C/g%3E%3C/svg%3E');
 }
 
-.disk-breadcrumbs-item-arrow:hover {
+.disk-breadcrumbs-item-arrow:hover,
+.disk-breadcrumbs-item-arrow:focus-visible {
 	opacity: 1;
 }
 
-.disk-breadcrumbs-item:last-child .disk-breadcrumbs-item-arrow {
-	opacity: 0;
+.disk-breadcrumbs-item-arrow:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+/* keeps the layout slot of the current crumb arrow while dropping it from focus order and a11y tree */
+.disk-breadcrumbs-item-arrow.--hidden {
+	visibility: hidden;
 }
 
 .disk-breadcrumbs-item-back {

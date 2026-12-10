@@ -11,6 +11,7 @@ jn.define('disk/opener/unified-link/opener', (require, exports, module) => {
 	const { showErrorToast, showOfflineToast, showToast } = require('toast');
 	const { PasswordInputBox } = require('layout/ui/password-input-box');
 	const {
+		getShortLinkNativeOpening,
 		getUnifiedLinkData,
 		getUnifiedLinkDataWithRights,
 		validateUnifiedLinkPassword,
@@ -49,6 +50,7 @@ jn.define('disk/opener/unified-link/opener', (require, exports, module) => {
 	class UnifiedOpener
 	{
 		#uniqueCode;
+		#shortLinkCode = null;
 		#props = {};
 		#isFolderLink = false;
 		#isResolveOnly = false;
@@ -58,6 +60,7 @@ jn.define('disk/opener/unified-link/opener', (require, exports, module) => {
 		 * @property props
 		 * @property props.uniqueCode {string}
 		 * @property props.url {string}
+		 * @property [props.shortLinkCode] {string} the file is then the one the server issues for the short link
 		 * @property [props.parentWidget] {Object}
 		 * @property [props.queryParams] {Object}
 		 * @property [props.canOpenInDefault] {boolean}
@@ -68,9 +71,10 @@ jn.define('disk/opener/unified-link/opener', (require, exports, module) => {
 		 */
 		constructor(props)
 		{
-			const { isFolderLink = false, isResolveOnly = false, ...restProps } = props ?? {};
+			const { isFolderLink = false, isResolveOnly = false, shortLinkCode = null, ...restProps } = props ?? {};
 
 			this.#props = restProps;
+			this.#shortLinkCode = shortLinkCode || null;
 			this.#isFolderLink = isFolderLink;
 			this.#isResolveOnly = isResolveOnly;
 			// a route hands over the path variable as it was captured, fragment and all, while a
@@ -84,6 +88,11 @@ jn.define('disk/opener/unified-link/opener', (require, exports, module) => {
 		 */
 		async open()
 		{
+			if (this.#shortLinkCode)
+			{
+				return this.#openShortLink();
+			}
+
 			if (isEmpty(this.#uniqueCode))
 			{
 				return Promise.reject(new Error('uniqueCode is required'));
@@ -114,6 +123,46 @@ jn.define('disk/opener/unified-link/opener', (require, exports, module) => {
 			}
 
 			return this.#openLinkData(linkData);
+		}
+
+		/**
+		 * The app opens natively only the file the server issues for the short link, and reads the file by its
+		 * unified link under the same short link. Anything the app cannot show the way the address does opens
+		 * the page of the address: a refusal of the file, a password included, gets no form or toast here.
+		 * The answers carry the codes and links of the file, so none of them is written to the console.
+		 */
+		async #openShortLink()
+		{
+			let linkData = null;
+			try
+			{
+				const opening = await getShortLinkNativeOpening(this.#shortLinkCode);
+				const uniqueCode = opening?.data?.uniqueCode;
+				if (typeof uniqueCode === 'string' && !isEmpty(uniqueCode))
+				{
+					this.#uniqueCode = uniqueCode;
+					linkData = await getUnifiedLinkData(this.#uniqueCode, null, null, this.#shortLinkCode);
+				}
+			}
+			catch (error)
+			{
+				if (this.#isNetworkError(error))
+				{
+					showOfflineToast({}, this.#getParentWidget());
+
+					return null;
+				}
+
+				// a disk module of before the action refuses the code the same way
+				return this.#openPortalPage();
+			}
+
+			if (!this.#isSuccessful(linkData))
+			{
+				return this.#openPortalPage();
+			}
+
+			return this.factoryOpeners(this.#extractDiskObject(linkData));
 		}
 
 		#openLinkData(linkData)
@@ -155,6 +204,19 @@ jn.define('disk/opener/unified-link/opener', (require, exports, module) => {
 				}
 
 				return this.#openFolder(fileData);
+			}
+
+			if (this.#shortLinkCode && (fileData.links?.htmlViewer || fileData.typeFile === FileType.FLIPCHART))
+			{
+				// both would be opened by the rights of the file rather than by those of the short link
+				return this.#openPortalPage();
+			}
+
+			if (fileData.links?.htmlViewer)
+			{
+				// the server issues this address only for a file its viewer page opens; the file is a
+				// plain KNOWN file, so every branch below would download it instead of showing the page
+				return this.#openHtmlViewer(fileData);
 			}
 
 			const link = fileData.links?.download;
@@ -368,6 +430,21 @@ jn.define('disk/opener/unified-link/opener', (require, exports, module) => {
 			const { queryParams } = this.#props;
 
 			return queryParams ?? {};
+		}
+
+		/**
+		 * The address the server sent names the portal page, which the app webview is not served: it is
+		 * read for the decision it carries, and the viewer is opened by its mobile page instead.
+		 */
+		async #openHtmlViewer(fileData)
+		{
+			const { htmlViewerOpener } = await requireLazy('disk:opener/html-viewer');
+
+			return htmlViewerOpener({
+				uniqueCode: this.#uniqueCode,
+				title: fileData.name,
+				parentWidget: this.#getParentWidget(),
+			});
 		}
 
 		async #openBoard(fileData)

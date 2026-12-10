@@ -4,12 +4,14 @@ import { markRaw } from 'ui.vue3';
 
 import { BaseRecentList } from 'im.v2.component.list.items.base';
 import { ActiveCallList } from 'im.v2.component.list.items.elements.active-call-list';
-import { RecentType, ParentChatScope } from 'im.v2.const';
+import { ParentChatScope } from 'im.v2.const';
 import { DraftManager } from 'im.v2.lib.draft';
+import { RecentManager } from 'im.v2.lib.recent';
 import { type ImModelRecentItem } from 'im.v2.model';
 import { TaskRecentService } from 'im.v2.provider.service.recent';
 
 import { TaskRecentMenu } from './classes/context-menu-manager';
+import { TaskFolderRecentService } from './classes/task-folder-recent-service';
 import { EmptyState } from './components/empty-state';
 
 export { TaskUnreadList } from './components/modes/unread-list';
@@ -18,6 +20,15 @@ export { TaskUnreadList } from './components/modes/unread-list';
 export const TaskList = {
 	name: 'TaskList',
 	components: { ActiveCallList, EmptyState, BaseRecentList },
+	props: {
+		// The folder of the tab, resolved by the container. Optional here, unlike in the lists that
+		// serve a folder and nothing else: the container renders this tab with no folder as well, and
+		// then the list keeps the behaviour it had before folders - the plain tail and the row flags.
+		folderId: {
+			type: Number,
+			default: null,
+		},
+	},
 	emits: ['selectChat'],
 	data(): JsonObject
 	{
@@ -31,7 +42,11 @@ export const TaskList = {
 	computed: {
 		collection(): ImModelRecentItem[]
 		{
-			return this.$store.getters['recent/getSortedCollection']({ type: RecentType.taskComments });
+			return this.getRecentService().getCollection();
+		},
+		pinnedIds(): Set<string>
+		{
+			return RecentManager.getPinnedIds(this.collection, this.folderId);
 		},
 	},
 	async created()
@@ -86,6 +101,7 @@ export const TaskList = {
 			const context = {
 				dialogId: item.dialogId,
 				recentItem: item,
+				folderId: this.folderId,
 			};
 
 			this.contextMenuManager.openMenu(context, {
@@ -105,7 +121,11 @@ export const TaskList = {
 		{
 			if (!this.service)
 			{
-				this.service = new TaskRecentService({ parentChatId: ParentChatScope.all });
+				const params = { parentChatId: ParentChatScope.all };
+
+				this.service = this.folderId === null
+					? new TaskRecentService(params)
+					: new TaskFolderRecentService({ ...params, folderId: this.folderId });
 			}
 
 			return this.service;
@@ -122,6 +142,8 @@ export const TaskList = {
 	template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"

@@ -1,0 +1,1009 @@
+.note-search-window-popup {
+	position: fixed !important;
+	top: 50% !important;
+	left: 50% !important;
+	transform: translate(-50%, -50%) !important;
+	width: 680px !important;
+	min-width: 0 !important;
+	max-width: calc(100vw - 32px) !important;
+	border-radius: var(--note-popup-radius, 18px);
+	overflow: hidden;
+}
+
+.note-search-window {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+	--note-search-window-control-height: 28px;
+	--note-search-window-card-inset: 16px;
+	/* The line of a TextXs heading: the token of the line lives on .ui-text only, not here. */
+	--note-search-window-group-line-height: 17px;
+	display: flex;
+	flex-direction: column;
+	color: var(--ui-color-base-1);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.note-search-window__search {
+	display: flex;
+	align-items: center;
+	padding: var(--ui-space-inset-md);
+}
+
+.note-search-window__search {
+	gap: var(--ui-space-inline-xs);
+}
+
+.note-search-window__field,
+.note-search-filter-menu__search {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	padding: 0 12px;
+	border: 1.4px solid transparent;
+	border-radius: 512px;
+	background: var(--ui-color-bg-content-secondary);
+	transition: border-color .15s ease;
+}
+
+.note-search-window__field {
+	flex: 1;
+	min-width: 0;
+	height: 40px;
+}
+
+.note-search-window__field,
+.note-search-filter-menu__search {
+	cursor: text;
+}
+
+.note-search-window__field:hover,
+.note-search-window__field:focus-within,
+.note-search-filter-menu__search:hover,
+.note-search-filter-menu__search:focus-within {
+	border-color: var(--ui-color-accent-main-primary);
+}
+
+.note-search-window__field > *,
+.note-search-filter-menu__search > * {
+	flex: 1;
+	min-width: 0;
+}
+
+.note-search-window__tools {
+	display: flex;
+	align-items: center;
+	flex-shrink: 0;
+	gap: var(--ui-space-inline-xs);
+}
+
+/* The row of filters slides open and shut, the list below follows it: the height through the row of a grid
+   (0fr - 1fr), the row itself fades and drops from above. The timing is the sheet of filters on the phone
+   (search-screen.css:132, .15s ease-out). Hidden after it slides away, so its buttons leave the tab order. */
+.note-search-window__filters-slide {
+	position: relative;
+	z-index: 1;
+	display: grid;
+	grid-template-rows: 0fr;
+	visibility: hidden;
+	opacity: 0;
+	transition: grid-template-rows .15s ease-out, opacity .15s ease-out, visibility 0s linear .15s;
+}
+
+.note-search-window__filters-slide.--open {
+	grid-template-rows: 1fr;
+	visibility: visible;
+	opacity: 1;
+	transition: grid-template-rows .15s ease-out, opacity .15s ease-out, visibility 0s;
+}
+
+.note-search-window__filters {
+	min-height: 0;
+	overflow: hidden;
+	padding: 0 var(--ui-space-inset-md);
+	transform: translateY(-8px);
+	transition: transform .15s ease-out, padding-bottom .15s ease-out;
+}
+
+.note-search-window__filters-slide.--open .note-search-window__filters {
+	padding-bottom: var(--ui-space-inset-xs);
+	transform: none;
+}
+
+.note-search-window__filters-slide.--settled .note-search-window__filters {
+	overflow: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.note-search-window__filters-slide,
+	.note-search-window__filters-slide.--open,
+	.note-search-window__filters {
+		transition: none;
+	}
+}
+
+.note-search-window__body {
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	height: min(520px, calc(100dvh - 190px));
+	min-height: 336px;
+}
+
+.note-search-filter-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px;
+}
+
+.note-search-filter-bar__filter {
+	position: relative;
+	min-width: 0;
+	max-width: 260px;
+}
+
+.note-search-filter-bar__filter:first-child {
+	padding-right: 4px;
+	border-right: 1px solid var(--ui-color-divider-default);
+}
+
+.note-search-filter-bar__sort {
+	margin-left: auto;
+}
+
+.note-search-window__results {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.note-search-window__results > .note-search-window__list {
+	min-height: 0;
+}
+
+/* The heading of the results stands where the heading of a group of the recent ones stands: inside the inset
+   of the list, at the start of the icons of its rows. */
+.note-search-window__results-heading {
+	display: flex;
+	box-sizing: border-box;
+	align-items: center;
+	gap: 8px;
+	/* The hint of too short a query takes the place of the heading without moving the rows. */
+	min-height: calc(var(--ui-space-inset-xs) + var(--note-search-window-control-height));
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-xs) 0;
+}
+
+.note-search-window__results-heading .note-search-window__group {
+	padding-bottom: 0;
+}
+
+.note-search-window__results.--with-heading > .note-search-window__list {
+	padding-top: 4px;
+}
+
+.note-search-window__results-heading .note-search-filter-menu {
+	left: auto;
+	right: 0;
+}
+
+/* The chevron keeps its own air on the right. */
+.note-search-filter-bar__sort .note-search-filter-bar__button {
+	padding-right: 6px;
+	padding-left: 8px;
+}
+
+/* The row holds its default buttons in one line of a 680px window (648px inside): 2px between plates and
+   between an icon and its text, the 10px sides of a plate stay. */
+.note-search-filter-bar__button {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	max-width: 260px;
+	min-height: var(--note-search-window-control-height);
+	padding: var(--ui-space-inset-2xs) 10px;
+	border: 0;
+	border-radius: var(--ui-border-radius-sm);
+	color: var(--ui-color-base-2);
+	background: transparent;
+	cursor: pointer;
+}
+
+/* A filter with a value and its cross are one plate: the cross takes the right padding of the button. */
+.note-search-filter-bar__filter.--clearable {
+	display: flex;
+}
+
+.note-search-filter-bar__filter.--clearable .note-search-filter-bar__button {
+	min-width: 0;
+	padding-right: 2px;
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+.note-search-filter-bar__clear {
+	display: flex;
+	align-items: center;
+	flex: none;
+	min-height: 28px;
+	padding: 0 6px 0 2px;
+	border: 0;
+	border-radius: 0 var(--ui-border-radius-sm) var(--ui-border-radius-sm) 0;
+	color: var(--ui-color-accent-main-primary);
+	background: var(--ui-color-accent-soft-blue-3);
+	cursor: pointer;
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.note-search-filter-bar__clear:hover {
+	background: var(--ui-color-accent-soft-blue-2);
+}
+
+.note-search-filter-bar__button:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.note-search-filter-bar__button.--enabled,
+.note-search-filter-bar__button[aria-pressed="true"] {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+	color: var(--ui-color-accent-main-primary);
+	background: var(--ui-color-accent-soft-blue-3);
+}
+
+.note-search-filter-bar__button.--enabled:hover,
+.note-search-filter-bar__button[aria-pressed="true"]:hover {
+	background: var(--ui-color-accent-soft-blue-2);
+}
+
+.note-search-filter-bar__button[aria-expanded="true"],
+.note-search-filter-bar__button[aria-expanded="true"]:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-1);
+	color: var(--ui-color-base-1);
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.note-search-filter-bar__label,
+.note-search-filter-menu__title {
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.note-search-filter-bar__button .note-search-filter-bar__label {
+	color: inherit;
+}
+
+.note-search-filter-menu {
+	position: absolute;
+	top: calc(100% + 4px);
+	left: 0;
+	z-index: 2;
+	box-sizing: border-box;
+	width: max-content;
+	min-width: 216px;
+	max-width: calc(100vw - 48px);
+	padding: 10px;
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--note-popup-radius, 18px);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-bottom-3xl);
+}
+
+.note-search-filter-menu__search {
+	height: 34px;
+	margin-bottom: 6px;
+}
+
+.note-search-filter-bar__filter:nth-child(n+4) .note-search-filter-menu {
+	left: auto;
+	right: 0;
+}
+
+.note-search-filter-menu__list {
+	outline: none;
+	max-height: min(260px, calc(100dvh - 240px));
+	overflow: auto;
+}
+
+.note-search-filter-menu__list.--stale .note-search-filter-menu__row {
+	opacity: .6;
+}
+
+.note-search-filter-menu__row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-height: 36px;
+	padding: 0 12px;
+	border-radius: var(--ui-border-radius-md, 12px);
+	cursor: pointer;
+	transition: opacity .2s ease-out;
+}
+
+.note-search-filter-menu__check {
+	margin-left: auto;
+	flex-shrink: 0;
+}
+
+.note-search-filter-menu:focus-within .note-search-filter-menu__row.--active,
+.note-search-filter-menu__row:hover,
+.note-search-filter-menu__row:focus-visible {
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.note-search-filter-menu__empty {
+	display: block;
+	padding: var(--ui-space-inset-md);
+}
+
+.note-search-filter-menu__skeleton {
+	display: flex;
+	align-items: center;
+	height: 36px;
+}
+
+.note-search-window__list {
+	position: relative;
+	overflow-anchor: none;
+	flex: 1;
+	min-width: 0;
+	overflow: auto;
+	padding: var(--ui-space-inset-xs);
+}
+/* A row is a plate of the sidebar tree: one line, the selection of the tree (sidebar.css .collection-row.is-active). */
+.note-search-window__row {
+	display: block;
+	box-sizing: border-box;
+	color: inherit;
+	text-decoration: none;
+	min-height: 32px;
+	padding: 4px var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-md, 12px);
+	cursor: pointer;
+}
+
+.note-search-window__row:hover,
+.note-search-window__row:focus {
+	color: inherit;
+	text-decoration: none;
+}
+
+.note-search-window__row:hover {
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.note-search-window__row.--selected {
+	background: var(--ui-color-design-selection-bg);
+	box-shadow: inset 0 0 0 1px var(--ui-color-design-selection-stroke);
+}
+
+.note-search-window__row-main {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	height: 24px;
+}
+
+.note-search-window__emoji {
+	flex: 0 0 20px;
+	text-align: center;
+}
+
+.note-search-window__row-icon {
+	flex: 0 0 20px;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.note-search-window__row-title {
+	flex: 0 1 auto;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.note-search-window__row-path {
+	flex: 0 4 auto;
+	min-width: 0;
+	/* The base gives way first and never takes the title's half of the row. */
+	max-width: 50%;
+	color: var(--ui-color-base-4);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* The heading of a group starts where the icons of its rows start - the padding of a row - and the first one
+   at the top inset of the list: nothing is added to the paddings around it. */
+.note-search-window__group {
+	display: block;
+	padding: 0 var(--ui-space-inset-xs) 4px;
+	color: var(--ui-color-base-3);
+}
+
+.note-search-window__group-block + .note-search-window__group-block .note-search-window__group {
+	padding-top: 12px;
+}
+
+.note-search-window__state {
+	display: flex;
+	box-sizing: border-box;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	max-width: 100%;
+	min-height: 260px;
+	padding: var(--ui-space-inset-md);
+	color: var(--ui-color-base-1);
+	text-align: center;
+}
+
+.note-search-window__state-icon {
+	margin-bottom: 8px;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.note-search-window__state-message {
+	max-width: 100%;
+}
+
+.note-search-window__state-message.--collection {
+	display: flex;
+	justify-content: center;
+	white-space: nowrap;
+}
+
+.note-search-window__state-message.--collection > span {
+	flex: none;
+}
+
+.note-search-window__state-message.--collection > .note-search-window__state-title {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.note-search-window__state-hint {
+	color: var(--ui-color-base-3);
+}
+
+.note-search-window__state-actions:not(:empty) {
+	margin-top: 8px;
+}
+
+/* Nothing to show: the results take the whole window under the filters and the message stands in its middle. */
+.note-search-window__body.--centered .note-search-window__list {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+}
+
+.note-search-window__body.--centered .note-search-window__state {
+	min-height: 0;
+}
+
+/* A search failed over the rows on screen: they stay, the error is a quiet line above them. */
+.note-search-window__more.--error {
+	justify-content: flex-start;
+	padding: 0 var(--ui-space-inset-xs) 4px;
+	color: var(--ui-color-base-2);
+}
+
+.note-search-window__state-actions,
+.note-search-window__more {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.note-search-window__more {
+	min-height: 24px;
+	padding-top: 4px;
+	padding-bottom: 4px;
+}
+/* The preview is one card that does not scroll: the place, the title, the change, the fragments, the page. */
+/* The place on the card stands on the line of the first text of the list: a group of the recent ones at the
+   inset of the list, the heading of the results in the middle of the row of the sort. The card rises above
+   that line by its own inset. */
+.note-search-window__preview {
+	--note-search-window-text-top: var(--ui-space-inset-xs);
+	box-sizing: border-box;
+	display: flex;
+	flex: 0 1 45%;
+	flex-direction: column;
+	min-width: 0;
+	padding: 0 16px 16px;
+}
+
+.note-search-window__results.--with-heading + .note-search-window__preview {
+	--note-search-window-text-top: calc(var(--ui-space-inset-xs)
+		+ (var(--note-search-window-control-height) - var(--note-search-window-group-line-height)) / 2);
+}
+
+.note-search-window__preview-change {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 24px;
+	margin-top: 4px;
+	color: var(--ui-color-base-3);
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.note-search-window__preview-change .note-activity-line__chip,
+.note-search-window__preview-change .note-activity-line__chip-sep {
+	color: inherit;
+}
+
+.note-search-window__preview-heading {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	flex: none;
+}
+
+.note-search-window__preview-emoji,
+.note-search-window__preview-icon {
+	flex: 0 0 24px;
+	height: 26px;
+	font-size: 22px;
+	line-height: 26px;
+	text-align: center;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.note-search-window__preview-icon {
+	margin-top: 1px;
+	height: 24px;
+}
+
+.note-search-window__preview-title {
+	display: -webkit-box;
+	flex: 1 1 auto;
+	min-width: 0;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	color: var(--ui-color-base-1);
+	font-size: 20px;
+	font-weight: 700;
+	line-height: 26px;
+	overflow-wrap: anywhere;
+}
+
+.note-search-window__preview-path {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+	min-width: 0;
+	margin-bottom: 6px;
+	color: var(--ui-color-base-2);
+	font-size: 12px;
+	line-height: 16px;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+/* "Base › … › Parent" on one line, 4px around every separator: the base and the parent split the row in equal
+   shares, each no wider than its name, so a short name leaves no room before the separator
+   (document-mobile-breadcrumbs.css). */
+.note-search-window__preview-crumb {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex: 1 1 0;
+	min-width: 0;
+	max-width: max-content;
+}
+
+button.note-search-window__preview-crumb {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: 12px;
+	line-height: 16px;
+	text-align: left;
+	cursor: pointer;
+	transition: color 0.12s ease;
+}
+
+button.note-search-window__preview-crumb:hover {
+	color: var(--ui-color-accent-main-primary);
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.note-search-window__preview-separator,
+.note-search-window__preview-gap {
+	flex: none;
+}
+
+.note-search-window__preview-separator {
+	color: var(--ui-color-base-3);
+}
+
+.note-search-window__preview-place {
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.note-search-window__preview-body {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-height: 0;
+	margin-top: 16px;
+	overflow: hidden;
+}
+
+.note-search-window__preview-fragments {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+
+.note-search-window__preview-fragment {
+	display: -webkit-box;
+	flex: none;
+	box-sizing: border-box;
+	/* Plain text of the card: no frame, so the clamp cuts exactly three lines of 20px. */
+	max-height: 60px;
+	margin: 0;
+	padding: 0;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow: hidden;
+	color: var(--ui-color-base-1);
+	font-size: 14px;
+	line-height: 20px;
+	overflow-wrap: anywhere;
+}
+
+/* The same sheet as the page of a template card (templates-dialog.css .note-templates-dialog__page). */
+.note-search-window__preview-card {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	box-sizing: border-box;
+	min-height: 0;
+	margin-top: calc(var(--note-search-window-text-top) - var(--note-search-window-card-inset) - 1px);
+	padding: var(--note-search-window-card-inset) 20px;
+	overflow: hidden;
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-lg, 12px);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-bottom-s);
+}
+
+.note-search-window__preview-page {
+	flex: 1 1 0;
+}
+
+.note-search-window mark {
+	color: var(--ui-color-accent-main-link);
+	background: transparent;
+	font-weight: 600;
+}
+
+.note-search-window-popup.--ui-context-content-dark .note-search-window mark {
+	color: var(--ui-color-design-selection-content-icon-secondary);
+}
+
+.note-search-window :focus-visible:not(input) {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.note-search-window__list {
+	scrollbar-width: auto;
+	scrollbar-color: auto;
+}
+
+.note-search-window__list::-webkit-scrollbar {
+	width: 6px;
+	height: 6px;
+	background: transparent;
+}
+
+.note-search-window__list::-webkit-scrollbar-track,
+.note-search-window__list::-webkit-scrollbar-track-piece,
+.note-search-window__list::-webkit-scrollbar-corner {
+	background: transparent;
+	border: 0;
+	box-shadow: none;
+}
+
+.note-search-window__list::-webkit-scrollbar-thumb {
+	background-color: var(--ui-color-base-2);
+	border-radius: 999px;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+	.note-search-window__list {
+		scrollbar-width: thin;
+		scrollbar-color: var(--ui-color-base-2) transparent;
+	}
+}
+
+/* Beside the preview the list keeps room for a row of the tree with its path. */
+.note-search-window.--with-preview .note-search-window__results {
+	min-width: 360px;
+}
+
+@media (min-width: 1100px) {
+	.note-search-window-popup.--with-preview {
+		width: 1000px !important;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.note-search-window-popup,
+	.note-search-window * {
+		animation: none !important;
+		transition: none !important;
+	}
+}
+
+.note-search-input {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	min-width: 0;
+	color: var(--ui-color-base-2);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.note-search-input input {
+	flex: 1 1 auto;
+	width: 100%;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	outline: 0;
+	background: transparent;
+	color: var(--ui-color-base-1);
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 400;
+	line-height: 17px;
+}
+
+.note-search-input input::-webkit-search-decoration,
+.note-search-input input::-webkit-search-cancel-button {
+	-webkit-appearance: none;
+}
+
+.note-search-input__clear {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+	cursor: pointer;
+	padding: 0;
+	border: 0;
+	background: none;
+	appearance: none;
+	--ui-icon-set__icon-size: 18px;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.note-search-input__clear-icon {
+	pointer-events: none;
+}
+
+.note-search-input__clear:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.note-search-input input::placeholder {
+	color: var(--ui-color-base-2);
+	opacity: 1;
+}
+
+.note-search-window__tool {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-circle, 50%);
+	background: transparent;
+	color: var(--ui-color-base-2);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+	cursor: pointer;
+}
+
+.note-search-window__tool:hover {
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.note-search-window__tool[aria-pressed="true"] {
+	color: var(--ui-color-accent-main-primary);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+	background: var(--ui-color-design-selection-bg);
+}
+
+.note-search-window__settings-count {
+	position: absolute;
+	right: -4px;
+	top: -4px;
+	font-size: 11px;
+	line-height: 16px;
+	min-width: 16px;
+	border-radius: var(--ui-border-radius-circle, 50%);
+	background: var(--ui-color-design-selection-bg);
+	color: var(--ui-color-base-1);
+}
+
+.note-search-filter-menu__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 20px;
+	width: 20px;
+	height: 20px;
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.note-search-filter-menu__icon.--anyone {
+	flex-basis: 24px;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--ui-border-radius-circle, 50%);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.note-search-filter-menu .note-avatar-stack {
+	--note-avatar-stack-size: 24px;
+	flex-shrink: 0;
+}
+
+.note-search-input > .ui-icon-set {
+	flex-shrink: 0;
+}
+
+.note-search-window__list.--empty {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+}
+
+.note-search-filter-menu :focus-visible:not(input) {
+	outline: none;
+}
+
+
+
+.note-search-avatar .note-avatar-stack__avatar-image .ui-avatar__text {
+	color: var(--ui-color-base-white-fixed);
+}
+
+.note-search-window__place-emoji {
+	flex: 0 0 16px;
+	width: 16px;
+	height: 16px;
+	font-size: 16px;
+	line-height: 1;
+}
+
+.note-search-window__skeleton-row {
+	cursor: default;
+}
+
+.note-search-window__skeleton-title {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.note-search-window__skeleton-title .note-search-skeleton {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+/* The rows on screen stay while the next answer is awaited; a long wait dims them, a short one changes nothing. */
+.note-search-window__list [role="listbox"],
+.note-search-window__list .note-search-window__state {
+	transition: opacity .2s ease-out;
+}
+
+.note-search-window__list.--stale [role="listbox"],
+.note-search-window__list.--stale .note-search-window__state {
+	opacity: .6;
+}
+
+.note-search-skeleton.--icon {
+	flex: 0 0 20px;
+	width: 20px;
+}
+
+.note-search-window__skeleton-text {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin-top: 16px;
+}
+
+.note-search-window__loading-label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.note-search-skeleton .ui-skeleton::after {
+		animation: none;
+	}
+}
+
+.note-search-window .note-search-window__row-title {
+	color: var(--ui-color-base-1);
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.note-search-window__row-title mark {
+	font-weight: 600;
+}
+
+.note-search-input__spinner {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 18px;
+	width: 18px;
+	height: 18px;
+}
+
+.note-search-skeleton.--group {
+	width: 80px;
+	margin: 2px 0;
+}
+
+.note-search-window__skeleton.--preview {
+	display: flex;
+	flex-direction: column;
+}
+
+.note-search-window__skeleton.--preview .note-search-skeleton.--change {
+	width: 55%;
+	margin: 10px 0 6px;
+}
+
+.note-search-window__skeleton.--preview .note-search-skeleton.--heading {
+	flex: 1 1 auto;
+	margin-top: 3px;
+}
+
+.note-search-window__skeleton.--preview .note-search-skeleton.--place {
+	width: 45%;
+	margin: 3px 0 9px;
+}

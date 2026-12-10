@@ -20,6 +20,7 @@ jn.define('im/messenger/core/base/application', (require, exports, module) => {
 		RecentSectionSchema,
 		FolderSchema,
 		FolderChatSchema,
+		FolderPinSchema,
 		ChatCommandSchema,
 	} = require('im/messenger/db/table-schema');
 
@@ -35,9 +36,11 @@ jn.define('im/messenger/core/base/application', (require, exports, module) => {
 		SmileRepository,
 		QueueRepository,
 		PinMessageRepository,
+		PersonalPinMessageRepository,
 		CopilotRepository,
 		DraftRepository,
 		FolderRepository,
+		FolderPinRepository,
 		ChatCommandRepository,
 		CommentRepository,
 		CounterRepository,
@@ -61,6 +64,8 @@ jn.define('im/messenger/core/base/application', (require, exports, module) => {
 		anchorModel,
 		stickerPackModel,
 		folderModel,
+		scheduledMessageModel,
+		folderPinModel,
 	} = require('im/messenger/model');
 
 	const {
@@ -94,6 +99,7 @@ jn.define('im/messenger/core/base/application', (require, exports, module) => {
 				reaction: null,
 				smile: null,
 				pinMessage: null,
+				personalPinMessage: null,
 				copilot: null,
 				draft: null,
 				folder: null,
@@ -206,6 +212,8 @@ jn.define('im/messenger/core/base/application', (require, exports, module) => {
 				this.repository.smile.smileTable.drop();
 				this.repository.pinMessage.pinTable.drop();
 				this.repository.pinMessage.pinMessageTable.drop();
+				this.repository.personalPinMessage.personalPinTable.drop();
+				this.repository.personalPinMessage.personalPinMessageTable.drop();
 				this.repository.copilot.copilotTable.drop();
 				this.repository.draft.draftTable.drop();
 				this.repository.comment.commentTable.drop();
@@ -219,6 +227,7 @@ jn.define('im/messenger/core/base/application', (require, exports, module) => {
 				DatabaseConnection.getInstance().dropSchema(RecentSectionSchema);
 				DatabaseConnection.getInstance().dropSchema(FolderSchema);
 				DatabaseConnection.getInstance().dropSchema(FolderChatSchema);
+				DatabaseConnection.getInstance().dropSchema(FolderPinSchema);
 				DatabaseConnection.getInstance().dropSchema(ChatCommandSchema);
 
 				// The single place every wipe goes through, whichever caller asked for it: the view caches
@@ -244,9 +253,11 @@ jn.define('im/messenger/core/base/application', (require, exports, module) => {
 				queue: new QueueRepository(),
 				smile: new SmileRepository(),
 				pinMessage: new PinMessageRepository(),
+				personalPinMessage: new PersonalPinMessageRepository(),
 				copilot: new CopilotRepository(),
 				draft: new DraftRepository(),
 				folder: new FolderRepository(),
+				folderPin: new FolderPinRepository(),
 				chatCommand: new ChatCommandRepository(),
 				comment: new CommentRepository(),
 				// sidebarFile: new SidebarFileRepository(),
@@ -284,6 +295,8 @@ jn.define('im/messenger/core/base/application', (require, exports, module) => {
 			this.repository.smile.smileTable.createDatabaseTableInstance();
 			this.repository.pinMessage.pinTable.createDatabaseTableInstance();
 			this.repository.pinMessage.pinMessageTable.createDatabaseTableInstance();
+			this.repository.personalPinMessage.personalPinTable.createDatabaseTableInstance();
+			this.repository.personalPinMessage.personalPinMessageTable.createDatabaseTableInstance();
 			this.repository.copilot.copilotTable.createDatabaseTableInstance();
 			this.repository.draft.draftTable.createDatabaseTableInstance();
 			this.repository.comment.commentTable.createDatabaseTableInstance();
@@ -309,6 +322,8 @@ jn.define('im/messenger/core/base/application', (require, exports, module) => {
 				anchorModel,
 				stickerPackModel,
 				folderModel,
+				scheduledMessageModel,
+				folderPinModel,
 			});
 		}
 

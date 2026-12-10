@@ -14,6 +14,7 @@ use Bitrix\Intranet\Integration\HumanResources\DepartmentAssigner;
 use Bitrix\Intranet\Internal\Integration\Socialnetwork\ExternalAuthType;
 use Bitrix\Intranet\Internal\Integration\Bitrix24\Integrator\PartnerInfo;
 use Bitrix\Intranet\Internal\Service\Invitation\Analytics;
+use Bitrix\Intranet\Internals\ApplicationExceptionCode;
 use Bitrix\Intranet\Public\Type\EmailInvitation;
 use Bitrix\Intranet\Public\Type\PhoneInvitation;
 use Bitrix\Intranet\Repository\HrDepartmentRepository;
@@ -27,6 +28,7 @@ use Bitrix\Main\Engine\AutoWire\ExactParameter;
 use Bitrix\Main\Engine\AutoWire\Parameter;
 use Bitrix\Main\Engine\Response\AjaxJson;
 use Bitrix\Main\Error;
+use Bitrix\Main\ErrorCollection;
 use Bitrix\Main\Loader;
 use Bitrix\Main\ModuleManager;
 use Bitrix\Main\Localization\Loc;
@@ -78,7 +80,13 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 
 					if ($departmentCollection->empty())
 					{
-						$departmentCollection->add($this->getRootDepartment());
+						$rootDepartment = $this->getRootDepartment();
+						if ($rootDepartment === null)
+						{
+							return null;
+						}
+
+						$departmentCollection->add($rootDepartment);
 					}
 
 					return $departmentCollection;
@@ -366,7 +374,14 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 		?Intranet\Entity\Collection\DepartmentCollection $departmentCollection = null,
 	): array
 	{
-		$departmentCollection ??= $this->getDefaultDepartmentCollection();
+		$defaultDepartmentCollection = $this->tryGetDefaultDepartmentCollection();
+		if ($defaultDepartmentCollection === null)
+		{
+			return [];
+		}
+
+		$departmentCollection ??= $defaultDepartmentCollection;
+		$withDepartments = $this->isSelectedDepartments($defaultDepartmentCollection->first(), $departmentCollection);
 
 		try
 		{
@@ -380,7 +395,7 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 				'invite_dialog',
 			);
 
-			$userCollection->forEach(function (Intranet\Entity\User $user) use ($invitationCollection, $departmentCollection) {
+			$userCollection->forEach(function (Intranet\Entity\User $user) use ($invitationCollection, $withDepartments) {
 				$isEmail = (bool)$user->getEmail();
 				$this->getAnalyticsInstance()->sendInvitation(
 					$user->getId(),
@@ -388,10 +403,7 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 					true,
 					$isEmail ? $invitationCollection->countEmailInvitation() : 0,
 					$isEmail ? 0 : $invitationCollection->countPhoneInvitation(),
-					isSelectedDepartments: $this->isSelectedDepartments(
-						$this->getRootDepartment(),
-						$departmentCollection,
-					),
+					isSelectedDepartments: $withDepartments,
 				);
 			});
 
@@ -406,7 +418,7 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 				0,
 				Analytics::ANALYTIC_INVITATION_TYPE_C_SUB_SECTION_EMAIL,
 				false,
-				isSelectedDepartments: $this->isSelectedDepartments($this->getRootDepartment(), $departmentCollection),
+				isSelectedDepartments: $withDepartments,
 			);
 
 			$this->errorCollection = $exception->getErrors();
@@ -422,10 +434,16 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 		?array $firedUserList = [],
 	): array
 	{
-		$departmentCollection ??= $this->getDefaultDepartmentCollection();
+		$defaultDepartmentCollection = $this->tryGetDefaultDepartmentCollection();
+		if ($defaultDepartmentCollection === null)
+		{
+			return [];
+		}
+
+		$departmentCollection ??= $defaultDepartmentCollection;
 
 		$withDepartments = $this->isSelectedDepartments(
-			$this->getRootDepartment(),
+			$defaultDepartmentCollection->first(),
 			$departmentCollection,
 		);
 		$withGroups = !empty($workgroupIds);
@@ -532,9 +550,18 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 
 	public function massInviteAction(
 		Intranet\Public\Type\Collection\InvitationCollection $invitationCollection,
-		Intranet\Entity\Collection\DepartmentCollection $departmentCollection,
+		?Intranet\Entity\Collection\DepartmentCollection $departmentCollection = null,
 	)
 	{
+		$defaultDepartmentCollection = $this->tryGetDefaultDepartmentCollection();
+		if ($defaultDepartmentCollection === null)
+		{
+			return [];
+		}
+
+		$departmentCollection ??= $defaultDepartmentCollection;
+		$withDepartments = $this->isSelectedDepartments($defaultDepartmentCollection->first(), $departmentCollection);
+
 		try
 		{
 			$invitationService = new Intranet\Public\Facade\Invitation\IntranetInvitationFacade($departmentCollection);
@@ -547,17 +574,14 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 				'invite_dialog',
 			);
 
-			$userCollection->forEach(function (Intranet\Entity\User $user) use ($invitationCollection, $departmentCollection) {
+			$userCollection->forEach(function (Intranet\Entity\User $user) use ($invitationCollection, $withDepartments) {
 				$this->getAnalyticsInstance()->sendInvitation(
 					$user->getId(),
 					Analytics::ANALYTIC_INVITATION_TYPE_C_SUB_SECTION_MASS,
 					true,
 					$invitationCollection->countEmailInvitation(),
 					$invitationCollection->countPhoneInvitation(),
-					isSelectedDepartments: $this->isSelectedDepartments(
-						$this->getRootDepartment(),
-						$departmentCollection,
-					),
+					isSelectedDepartments: $withDepartments,
 				);
 			});
 
@@ -569,10 +593,7 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 				0,
 				Analytics::ANALYTIC_INVITATION_TYPE_C_SUB_SECTION_MASS,
 				false,
-				isSelectedDepartments: $this->isSelectedDepartments(
-					$this->getRootDepartment(),
-					$departmentCollection,
-				),
+				isSelectedDepartments: $withDepartments,
 			);
 
 			$this->errorCollection = $exception->getErrors();
@@ -684,7 +705,14 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 		?Intranet\Entity\Collection\DepartmentCollection $departmentCollection = null,
 	)
 	{
-		$departmentCollection ??= $this->getDefaultDepartmentCollection();
+		$defaultDepartmentCollection = $this->tryGetDefaultDepartmentCollection();
+		if ($defaultDepartmentCollection === null)
+		{
+			return false;
+		}
+
+		$departmentCollection ??= $defaultDepartmentCollection;
+		$withDepartments = $this->isSelectedDepartments($defaultDepartmentCollection->first(), $departmentCollection);
 
 		$userData = $_POST;
 
@@ -700,12 +728,8 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 
 		$userData["DEPARTMENT_ID"] = $departmentCollection->map(fn (Intranet\Entity\Department $department) => $department->getIblockSectionId());
 
+		$exceptionStackOffset = ApplicationExceptionCode::getStackOffset();
 		$idAdded = CIntranetInviteDialog::AddNewUser(SITE_ID, $userData, $strError, 'register');
-
-		$withDepartments = $this->isSelectedDepartments(
-			$this->getRootDepartment(),
-			$departmentCollection,
-		);
 
 		if ($idAdded && isset($_POST["SONET_GROUPS_CODE"]) && is_array($_POST["SONET_GROUPS_CODE"]))
 		{
@@ -718,8 +742,13 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 
 		if (!empty($strError))
 		{
+			$errorCode = ApplicationExceptionCode::findByErrorMessage(
+				(string)$strError,
+				$exceptionStackOffset,
+				ApplicationExceptionCode::INVITATION_PUBLIC_CODES,
+			) ?? 0;
 			$strError = str_replace("<br>", " ", $strError);
-			$this->addError(new \Bitrix\Main\Error($strError));
+			$this->addError(new \Bitrix\Main\Error($strError, $errorCode));
 			$this->getAnalyticsInstance()->sendRegistration(
 				isSuccess: false,
 				withDepartments: $withDepartments,
@@ -861,7 +890,7 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 	public function getInviteLinkAction(
 		array $departmentsId = [],
 		array $workgroupIds = [],
-		string $analyticsType = ''
+		string $analyticsType = '',
 	): AjaxJson
 	{
 		$departmentsId = array_map(fn($departmentId) => (int)$departmentId, $departmentsId);
@@ -869,8 +898,13 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 
 		if (count($departmentsId) <= 0)
 		{
-			$rootDepartment = $this->getRootDepartment();
-			$departmentsId = [$rootDepartment->getId()];
+			$defaultDepartmentCollection = $this->tryGetDefaultDepartmentCollection();
+			if ($defaultDepartmentCollection === null)
+			{
+				return AjaxJson::createError($this->errorCollection);
+			}
+
+			$departmentsId = $defaultDepartmentCollection->map(fn ($department) => $department->getId());
 		}
 
 		$analyticsParams = [
@@ -903,8 +937,13 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 			return AjaxJson::createError($this->errorCollection);
 		}
 
+		$departmentCollection ??= $this->tryGetDefaultDepartmentCollection();
+		if ($departmentCollection === null)
+		{
+			return AjaxJson::createError($this->errorCollection);
+		}
+
 		$restoredUserIds = [];
-		$departmentCollection ??= $this->getDefaultDepartmentCollection();
 		$departmentAssigner = new DepartmentAssigner($departmentCollection);
 		$groupCodes = !empty($workgroupIds) ? array_map(fn($code) => "SG{$code}", $workgroupIds) : [];
 
@@ -939,17 +978,34 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 		]);
 	}
 
+	private function tryGetDefaultDepartmentCollection(): ?Intranet\Entity\Collection\DepartmentCollection
+	{
+		try
+		{
+			return $this->getDefaultDepartmentCollection();
+		}
+		catch (Intranet\Exception\InvitationFailedException $exception)
+		{
+			$this->addErrors($exception->getErrors()->toArray());
+
+			return null;
+		}
+	}
+
 	/**
 	 * @throws \Bitrix\Main\ArgumentException
 	 * @throws \Bitrix\Main\ObjectPropertyException
 	 * @throws \Bitrix\Main\SystemException
+	 * @throws Intranet\Exception\InvitationFailedException
 	 */
 	private function getDefaultDepartmentCollection(): Intranet\Entity\Collection\DepartmentCollection
 	{
 		$rootDepartment = $this->getRootDepartment();
 		if ($rootDepartment === null)
 		{
-			throw new \Bitrix\Main\ObjectNotFoundException('Available root department not found');
+			throw new Intranet\Exception\InvitationFailedException(new ErrorCollection([
+				new Error(Loc::getMessage('INTRANET_INVITE_DIALOG_ERROR_CREATE_LINK')),
+			]));
 		}
 
 		$departmentCollection = new Intranet\Entity\Collection\DepartmentCollection();

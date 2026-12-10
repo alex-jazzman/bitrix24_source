@@ -22,6 +22,9 @@ export type RegionalSettingsStoreState = {
 	previewUrlLoadQueue: Array<string>,
 	previewUrlLoadWorkerCount: number,
 	previewUrlLoadAttempts: Map<string, number>,
+	previewUrlLoadGeneration: Map<string, number>,
+	previewUrlLoading: Map<string, true>,
+	previewUrlAwaitingPages: Map<string, true>,
 };
 
 export type RegionalSettingsStoreInitOptions = {
@@ -33,6 +36,19 @@ const previewUrlLoadWorkerLimit = 2;
 // A failed request is repeated, but only so many times: a document whose preview keeps failing must
 // not send the queue round in circles for the rest of the session.
 const previewUrlLoadAttemptLimit = 2;
+
+function withPreviewCacheBust(url: string, blankId: ?number): string
+{
+	if (!url)
+	{
+		return '';
+	}
+
+	const version = typeof blankId === 'number' && blankId > 0 ? blankId : Date.now();
+	const separator = url.includes('?') ? '&' : '?';
+
+	return `${url}${separator}signPreview=${version}`;
+}
 
 export const DefaultDocumentSettings: DocumentSettings = {
 	date: {
@@ -68,6 +84,9 @@ export const useRegionalSettingsStore = defineStore('sign-b2e-regional-settings-
 		previewUrlLoadQueue: [],
 		previewUrlLoadWorkerCount: 0,
 		previewUrlLoadAttempts: new Map(),
+		previewUrlLoadGeneration: new Map(),
+		previewUrlLoading: new Map(),
+		previewUrlAwaitingPages: new Map(),
 	}),
 	getters: {
 		currentDocumentSettings(state): DocumentSettings
@@ -99,7 +118,7 @@ export const useRegionalSettingsStore = defineStore('sign-b2e-regional-settings-
 
 				if (documentDetail.previewUrl === null)
 				{
-					this.previewUrlList.delete(uid);
+					this.invalidateDocumentPreview(uid);
 				}
 
 				this.documentsGroup.set(uid, {
@@ -226,14 +245,55 @@ export const useRegionalSettingsStore = defineStore('sign-b2e-regional-settings-
 				...settings,
 			});
 		},
+		invalidateDocumentPreview(uid: string): void
+		{
+			if (!uid)
+			{
+				return;
+			}
+
+			// Keep the last URL for display: the loader covers the thumbnail until the new one arrives.
+			this.previewUrlLoading.set(uid, true);
+			this.previewUrlLoadQueue = this.previewUrlLoadQueue.filter((queuedUid) => queuedUid !== uid);
+			this.previewUrlLoadAttempts.delete(uid);
+			this.previewUrlLoadGeneration.set(
+				uid,
+				(this.previewUrlLoadGeneration.get(uid) ?? 0) + 1,
+			);
+		},
+		beginDocumentPreviewReload(uid: string): void
+		{
+			if (!uid)
+			{
+				return;
+			}
+
+			// Pages and the mini-preview share the same blank rebuild: hold the loader until pages
+			// finish and reloadDocumentPreview runs, even if an early URL fetch returns sooner.
+			this.previewUrlAwaitingPages.set(uid, true);
+			this.previewUrlLoading.set(uid, true);
+		},
+		reloadDocumentPreview(uid: string): void
+		{
+			if (!uid || !this.documentsGroup.has(uid))
+			{
+				return;
+			}
+
+			this.previewUrlAwaitingPages.delete(uid);
+			this.invalidateDocumentPreview(uid);
+			this.requestDocumentPreviewUrls([uid]);
+		},
 		requestDocumentPreviewUrls(uidList: Array<string>): void
 		{
 			for (const uid of uidList)
 			{
+				const hasReadyUrl = Boolean(this.previewUrlList.get(uid));
+				const isLoading = this.previewUrlLoading.has(uid);
 				if (
-					this.previewUrlList.has(uid)
-					|| this.previewUrlLoadQueue.includes(uid)
+					this.previewUrlLoadQueue.includes(uid)
 					|| (this.previewUrlLoadAttempts.get(uid) ?? 0) >= previewUrlLoadAttemptLimit
+					|| (hasReadyUrl && !isLoading)
 				)
 				{
 					continue;
@@ -270,29 +330,47 @@ export const useRegionalSettingsStore = defineStore('sign-b2e-regional-settings-
 		},
 		async loadDocumentPreviewUrl(uid: string): Promise<void>
 		{
-			if (this.previewUrlList.has(uid))
+			const hasReadyUrl = Boolean(this.previewUrlList.get(uid));
+			const isLoading = this.previewUrlLoading.has(uid);
+			if (hasReadyUrl && !isLoading)
 			{
 				return;
 			}
 
-			// the empty value marks a request in flight: it keeps a second one from starting
-			this.previewUrlList.set(uid, '');
+			const generation = this.previewUrlLoadGeneration.get(uid) ?? 0;
+			this.previewUrlLoading.set(uid, true);
 			this.previewUrlLoadAttempts.set(uid, (this.previewUrlLoadAttempts.get(uid) ?? 0) + 1);
 
 			try
 			{
 				const data = await new Api().getDocumentPreviewUrl(uid);
-				this.previewUrlList.set(uid, data?.url ?? '');
+				if ((this.previewUrlLoadGeneration.get(uid) ?? 0) !== generation)
+				{
+					return;
+				}
+
+				this.previewUrlList.set(uid, withPreviewCacheBust(data?.url ?? '', this.documentsGroup.get(uid)?.blankId));
+				if (!this.previewUrlAwaitingPages.has(uid))
+				{
+					this.previewUrlLoading.delete(uid);
+				}
 			}
 			catch
 			{
-				// The mark of the request in flight goes with it, and the uid gets back in line:
+				if ((this.previewUrlLoadGeneration.get(uid) ?? 0) !== generation)
+				{
+					return;
+				}
+
 				// otherwise it would never be asked for again and the document would stay without
 				// a preview until the page is reloaded. The attempt limit ends the line.
-				this.previewUrlList.delete(uid);
 				if ((this.previewUrlLoadAttempts.get(uid) ?? 0) < previewUrlLoadAttemptLimit)
 				{
 					this.previewUrlLoadQueue.push(uid);
+				}
+				else if (!this.previewUrlAwaitingPages.has(uid))
+				{
+					this.previewUrlLoading.delete(uid);
 				}
 			}
 		},
@@ -319,34 +397,44 @@ export const useRegionalSettingsStore = defineStore('sign-b2e-regional-settings-
 			const api = new Api();
 
 			const documentUids = [...this.documentSettingsMap.keys()];
+			let hasError = false;
+			let firstError = null;
 
-			await Promise.all(documentUids.map((uid: string) => {
-				return api.changeIntegrationId(uid, this.hcmLinkCompanyId);
+			await Promise.all(documentUids.map(async (uid: string) => {
+				try
+				{
+					await api.changeIntegrationId(uid, this.hcmLinkCompanyId);
+
+					const { documentType, externalId, date, hcmLinkDocumentTypeSettingId } = this.documentSettingsMap.get(uid);
+					let dateValue = date.value;
+					if (date.value)
+					{
+						dateValue = DateTimeFormat.format(DateTimeFormat.getFormat('SHORT_DATE_FORMAT'), date.value);
+					}
+
+					await api.changeRegionDocumentType(uid, documentType);
+
+					if (this.isIntegrationVisible)
+					{
+						await api.changeHcmLinkDocumentType(uid, hcmLinkDocumentTypeSettingId);
+						await api.changeExternalDate(uid, dateValue, date.sourceType, date.hcmLinkSettingId);
+						await api.changeExternalId(uid, externalId.value, externalId.sourceType, externalId.hcmLinkSettingId);
+					}
+				}
+				catch (error)
+				{
+					if (!hasError)
+					{
+						hasError = true;
+						firstError = error;
+					}
+				}
 			}));
 
-			await Promise.all(documentUids.map((uid: string) => {
-				const { documentType, externalId, date, hcmLinkDocumentTypeSettingId } = this.documentSettingsMap.get(uid);
-				let dateValue = date.value;
-				if (date.value)
-				{
-					dateValue = DateTimeFormat.format(DateTimeFormat.getFormat('SHORT_DATE_FORMAT'), date.value);
-				}
-
-				const apiPromises = [
-					api.changeRegionDocumentType(uid, documentType),
-				];
-
-				if (this.isIntegrationVisible)
-				{
-					apiPromises.push(
-						api.changeHcmLinkDocumentType(uid, hcmLinkDocumentTypeSettingId),
-						api.changeExternalDate(uid, dateValue, date.sourceType, date.hcmLinkSettingId),
-						api.changeExternalId(uid, externalId.value, externalId.sourceType, externalId.hcmLinkSettingId),
-					);
-				}
-
-				return Promise.all(apiPromises);
-			}));
+			if (hasError)
+			{
+				throw firstError;
+			}
 		},
 	},
 });

@@ -46,6 +46,7 @@ $MESS["CAT_DOC_TITLE"] = "Название";
 $MESS["CAT_DOC_RESPONSIBLE_ID"] = "Ответственный";
 $MESS["CAT_DOC_DATE_DOCUMENT_EXT"] = "Дата документа основания";
 $MESS["CAT_DOC_DOC_NUMBER"] = "Номер документа основания";
+$MESS['CAT_DOC_GROUP_ERR_ACCESS'] = 'Документ #ID# не найден или недоступен для этого действия';
 $MESS["CAT_DOC_ITEMS_ORDER_DATE"] = "Дата заказа товара";
 $MESS["CAT_DOC_ITEMS_RECEIVED_DATE"] = "Дата получения груза";
 $MESS["CAT_DOC_TITLE_DOCUMENT_DATE"] = "от #DATE#";

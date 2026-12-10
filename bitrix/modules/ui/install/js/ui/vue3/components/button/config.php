@@ -11,6 +11,7 @@ return [
 		'main.core',
 		'ui.buttons',
 		'ui.icon-set.api.core',
+		'ui.vue3',
 	],
 	'skip_core' => false,
 ];

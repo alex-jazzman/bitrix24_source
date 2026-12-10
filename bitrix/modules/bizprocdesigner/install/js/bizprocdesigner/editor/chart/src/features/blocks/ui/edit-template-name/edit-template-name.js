@@ -1,5 +1,4 @@
 import { Type } from 'main.core';
-import { type MenuOptions } from 'ui.vue3.components.menu';
 import { mapState, mapActions } from 'ui.vue3.pinia';
 
 import {

@@ -14,6 +14,8 @@ return [
 		'main.core',
 		'main.core.events',
 		'main.date',
+		'main.popup',
+		'ui.a11y',
 		'ui.buttons',
 		'ui.date-picker',
 		'ui.notification',

@@ -16,4 +16,5 @@ $MESS ['BC_DATE_TIME_FORMAT'] = "Date and time format";
 $MESS ['BLG_GROUP_ID'] = "Blogs group";
 $MESS ['BLG_BLOG_URL'] = "Blog url";
 $MESS ['BMNP_PATH_TO_GROUP_BLOG_POST'] = "Group Blog Post Page URL Template";
+$MESS['BMNP_PERIOD_DAYS'] = 'Message display period, days';
 $MESS ['BMNP_USE_SOCNET'] = "Used in Social Network";

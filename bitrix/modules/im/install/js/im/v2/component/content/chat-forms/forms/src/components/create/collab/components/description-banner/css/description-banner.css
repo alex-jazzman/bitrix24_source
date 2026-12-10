@@ -33,7 +33,7 @@
 	width: 62px;
 	min-width: 62px;
 	height: 62px;
-	background-image: url('./images/collab-info.svg');
+	background-image: url('./images/collab-info.svg?no-inline');
 }
 
 .bx-im-create-collab-description-banner__content {

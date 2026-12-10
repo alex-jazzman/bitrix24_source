@@ -9,6 +9,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 use Bitrix\Bizproc\Public\Activity\Interface\ActivityContentBlockProviderInterface;
 use Bitrix\Bizproc\Public\Activity\Interface\ContentBlockScopeConsumerInterface;
+use Bitrix\Bizproc\Public\Activity\Interface\NodeFailureReporter;
+use Bitrix\Bizproc\Public\Activity\Mixins\NodeFailureReporting;
 use Bitrix\Bizproc\Activity\Dto\ContentBlock;
 use Bitrix\Bizproc\Automation\Engine\ConditionGroup;
 use Bitrix\Bizproc\Activity\PropertiesDialog;
@@ -28,12 +30,16 @@ use Bitrix\Bizproc\Internal\Service\StorageActivity\StorageActivityService;
  * @property-write string StorageCode
  * @property-write string IsExpanded
  */
-class CBPDeleteDataStorageActivity extends BaseActivity implements IBPConfigurableActivity, IBPEventActivity, IBPActivityExternalEventListener, ActivityContentBlockProviderInterface, ContentBlockScopeConsumerInterface
+class CBPDeleteDataStorageActivity extends BaseActivity implements IBPConfigurableActivity, IBPEventActivity, IBPActivityExternalEventListener, ActivityContentBlockProviderInterface, ContentBlockScopeConsumerInterface, NodeFailureReporter
 {
 	use \Bitrix\Bizproc\Activity\Mixins\EntityFilter;
+	use NodeFailureReporting;
 
 	private const DELETE_MODE_MULTIPLE = 'multiple';
 	private const DELETE_MODE_ALL = 'all';
+
+	/** The field the fail-closed filter contradicts itself on: every storage carries it, so it always resolves. */
+	private const FAIL_CLOSED_FILTER_FIELD = 'ID';
 
 	private ?array $filterCache = null;
 
@@ -121,11 +127,11 @@ class CBPDeleteDataStorageActivity extends BaseActivity implements IBPConfigurab
 
 	private function findStorageId(): int
 	{
-		$storageId = $this->StorageId;
-		$rawStorageCode = $this->StorageCode;
-		$storageCode = CBPHelper::hasStringRepresentation($rawStorageCode) ? (string)$rawStorageCode : '';
-
-		return StorageActivityService::resolveStorageId($storageId, $storageCode);
+		return StorageActivityService::resolveNodeStorageId(
+			$this->getRawProperty('StorageId'),
+			$this->StorageId,
+			$this->StorageCode,
+		);
 	}
 
 	protected function checkProperties(): \Bitrix\Main\ErrorCollection
@@ -135,17 +141,17 @@ class CBPDeleteDataStorageActivity extends BaseActivity implements IBPConfigurab
 		$storageId = (int)$this->StorageId;
 		if (!$storageId && empty($this->StorageCode))
 		{
-			$errors->setError(new Error(Loc::getMessage('BIZPROC_SDA_STORAGE_NOT_SELECTED')));
+			$errors->setError(new Error(Loc::getMessage('BIZPROC_SDA_STORAGE_NOT_SELECTED'), 'BIZPROC_SDA_STORAGE_NOT_SELECTED'));
 		}
 
 		if ($this->DeleteMode === self::DELETE_MODE_MULTIPLE && $this->ItemId <= 0)
 		{
-			$errors->setError(new Error(Loc::getMessage('BIZPROC_SDA_ITEM_NOT_FOUND')));
+			$errors->setError(new Error(Loc::getMessage('BIZPROC_SDA_ITEM_NOT_FOUND'), 'BIZPROC_SDA_ITEM_NOT_FOUND'));
 		}
 
 		if (!in_array($this->DeleteMode, [self::DELETE_MODE_MULTIPLE, self::DELETE_MODE_ALL]))
 		{
-			$errors->setError(new Error(Loc::getMessage('BIZPROC_SDA_INVALID_DELETE_MODE')));
+			$errors->setError(new Error(Loc::getMessage('BIZPROC_SDA_INVALID_DELETE_MODE'), 'BIZPROC_SDA_INVALID_DELETE_MODE'));
 		}
 
 		return $errors;
@@ -156,7 +162,15 @@ class CBPDeleteDataStorageActivity extends BaseActivity implements IBPConfigurab
 		$storageId = $this->findStorageId();
 		if ($storageId <= 0)
 		{
-			$this->trackError(Loc::getMessage('BIZPROC_SDA_STORAGE_NOT_FOUND') ?? '');
+			$messageId = !StorageActivityService::hasNodeStorageReference(
+				$this->getRawProperty('StorageId'),
+				$this->StorageId,
+				$this->StorageCode,
+			)
+				? 'BIZPROC_SDA_STORAGE_NOT_SELECTED'
+				: 'BIZPROC_SDA_STORAGE_NOT_FOUND'
+			;
+			$this->fail(new Error(Loc::getMessage($messageId) ?? '', $messageId));
 
 			return CBPActivityExecutionStatus::Closed;
 		}
@@ -169,7 +183,9 @@ class CBPDeleteDataStorageActivity extends BaseActivity implements IBPConfigurab
 
 		if (!$errors->isEmpty())
 		{
-			foreach ($errors as $error)
+			$remainingErrors = $errors->getValues();
+			$this->fail(array_shift($remainingErrors));
+			foreach ($remainingErrors as $error)
 			{
 				$this->trackError($error->getMessage());
 			}
@@ -192,10 +208,25 @@ class CBPDeleteDataStorageActivity extends BaseActivity implements IBPConfigurab
 		catch (\Throwable $exception)
 		{
 			$this->unsubscribe($this);
-			$this->trackError($exception->getMessage());
+			$this->fail(new Error($exception->getMessage()));
 
 			return CBPActivityExecutionStatus::Closed;
 		}
+	}
+
+	protected function getShownFailureCodes(): array
+	{
+		return [
+			'BIZPROC_SDA_STORAGE_NOT_SELECTED',
+			'BIZPROC_SDA_STORAGE_NOT_FOUND',
+			'BIZPROC_SDA_ITEM_NOT_FOUND',
+			'BIZPROC_SDA_INVALID_DELETE_MODE',
+		];
+	}
+
+	protected function getFailureMessage(): string
+	{
+		return Loc::getMessage('BIZPROC_SDA_NODE_PRECONDITION_FAILED') ?? 'Could not delete storage records';
 	}
 
 	public function subscribe(IBPActivityExternalEventListener $eventHandler)
@@ -308,6 +339,28 @@ class CBPDeleteDataStorageActivity extends BaseActivity implements IBPConfigurab
 			],
 			'DynamicFilterFields' => [
 				'Name' => Loc::getMessage('BIZPROC_SDA_FILTER_FIELDS_PROPERTY'),
+				'Visibility' => [
+					'Version' => 1,
+					'Inputs' => [
+						'StorageId' => ['Kind' => 'id', 'FieldName' => 'storage_id', 'Default' => 0],
+						'StorageCode' => ['Kind' => 'string', 'FieldName' => 'storage_code', 'Default' => ''],
+						'DeleteMode' => [
+							'Kind' => 'enum',
+							'FieldName' => 'delete_mode',
+							'Allowed' => [self::DELETE_MODE_MULTIPLE, self::DELETE_MODE_ALL],
+						],
+					],
+					'When' => [
+						'all' => [
+							['any' => [
+								['Property' => 'StorageId', 'Op' => 'selected'],
+								['Property' => 'StorageCode', 'Op' => 'selected'],
+							]],
+							['Property' => 'DeleteMode', 'Op' => 'eq', 'Value' => self::DELETE_MODE_MULTIPLE],
+						],
+					],
+					'History' => true,
+				],
 				'ShowFieldLabel' => false,
 				'FieldName' => 'filter_fields',
 				'Type' => FieldType::CONDITIONGROUP,
@@ -348,13 +401,86 @@ class CBPDeleteDataStorageActivity extends BaseActivity implements IBPConfigurab
 		return ['DynamicFilterFields'];
 	}
 
+	/**
+	 * A saved filter carrying a condition the engine cannot read selects NOTHING here, rather than selecting by
+	 * the conditions that are left. The multiple mode deletes every record the filter selects
+	 * ({@see self::deleteStorageItemIds()}), so a filter short of a condition deletes records the saved value
+	 * never asked for - and a deletion cannot be looked at afterwards and undone.
+	 *
+	 * This is where the two storage nodes deliberately differ: the read node keeps the readable conditions and
+	 * reads by them ({@see \CBPReadDataStorageActivity::filterFieldsOrNull()}), because reading too much is
+	 * answered by the block's own output, while deleting too much is answered by nothing.
+	 *
+	 * A value the group cannot read at all is unchanged by this: it yields an empty filter, and the mode then
+	 * refuses the block with "record not found" ({@see self::checkProperties()}).
+	 */
 	private function prepareFilterContext(int $storageId): array
 	{
-		$conditionGroup = new ConditionGroup($this->DynamicFilterFields);
+		if ($this->hasUnreadableCondition())
+		{
+			return $this->getImpossibleOrmFilter(self::FAIL_CLOSED_FILTER_FIELD);
+		}
+
+		$conditionGroup = new ConditionGroup($this->filterFieldsOrNull());
 		$documentType = \Bitrix\Bizproc\Public\Entity\Document\Workflow::getComplexType();
 		$fieldsMap = StorageActivityService::getFilteringFieldsMap($storageId);
 
-		return $this->getOrmFilter($conditionGroup, $documentType, $fieldsMap);
+		$filter = $this->getOrmFilter($conditionGroup, $documentType, $fieldsMap);
+
+		return $this->isOrmFilterComplete() ? $filter : $this->getImpossibleOrmFilter(self::FAIL_CLOSED_FILTER_FIELD);
+	}
+
+	/**
+	 * The storage converters read the serialized date together with its offset, and the delete stepper
+	 * passes the filter through JSON, which keeps a string and loses a date object.
+	 */
+	protected function isDateFilterValueObject(): bool
+	{
+		return false;
+	}
+
+	/**
+	 * The filter in the shape the condition group takes, or nothing. A template may carry it otherwise - an older
+	 * save, or a graph an agent sent before the shape of the value was described - and a TypeError here would
+	 * kill the whole process instead. A filter left with no condition deletes nothing: the multiple mode refuses
+	 * the block with "record not found" ({@see self::checkProperties()}).
+	 */
+	private function filterFieldsOrNull(): ?array
+	{
+		return is_array($this->DynamicFilterFields) ? $this->DynamicFilterFields : null;
+	}
+
+	/** Reject conditions lost or coerced by ConditionGroup before EntityFilter can diagnose them. */
+	private function hasUnreadableCondition(): bool
+	{
+		$items = is_array($this->DynamicFilterFields) ? ($this->DynamicFilterFields['items'] ?? null) : null;
+		if (!is_array($items))
+		{
+			return false;
+		}
+
+		foreach ($items as $item)
+		{
+			$condition = is_array($item) ? ($item[0] ?? null) : null;
+			if (
+				!is_array($condition)
+				|| empty($condition['field'])
+				|| !is_string($condition['operator'] ?? null)
+			)
+			{
+				return true;
+			}
+
+			foreach (['field', 'object'] as $key)
+			{
+				if (isset($condition[$key]) && !is_scalar($condition[$key]))
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	private function getPreparedFilter(int $storageId): array
@@ -372,7 +498,7 @@ class CBPDeleteDataStorageActivity extends BaseActivity implements IBPConfigurab
 		return static::getPropertiesMap([]);
 	}
 
-	public static function validateProperties($testProperties = [], \CBPWorkflowTemplateUser $user = null): array
+	public static function validateProperties($testProperties = [], ?\CBPWorkflowTemplateUser $user = null): array
 	{
 		$errors = [];
 

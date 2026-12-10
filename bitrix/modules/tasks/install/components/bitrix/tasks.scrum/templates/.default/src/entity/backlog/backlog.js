@@ -1,4 +1,4 @@
-import {Event, Dom, Tag} from 'main.core';
+import {Dom, Event, Loc, Tag, Text} from 'main.core';
 import {BaseEvent} from 'main.core.events';
 
 import {Header} from './header';
@@ -36,6 +36,11 @@ export class Backlog extends Entity
 			item.setShortView(this.getShortView());
 			this.items.set(item.getId(), item);
 		});
+
+		if (this.items.size > 0)
+		{
+			this.hadItems = true;
+		}
 	}
 
 	static buildBacklog(backlogData: BacklogParams): Backlog
@@ -97,7 +102,7 @@ export class Backlog extends Entity
 		this.emptySearchStub = new EmptySearchStub(backlog);
 	}
 
-	setNumberTasks(numberTasks: number)
+	setNumberTasks(numberTasks: ?number)
 	{
 		super.setNumberTasks(numberTasks);
 
@@ -120,7 +125,11 @@ export class Backlog extends Entity
 	render(): HTMLElement
 	{
 		this.node = Tag.render`
-			<div class="tasks-scrum__backlog">
+			<div
+				class="tasks-scrum__backlog"
+				role="region"
+				aria-label="${Text.encode(Loc.getMessage('TASKS_SCRUM_BACKLOG_TITLE'))}"
+			>
 				<div class="tasks-scrum__content --with-header --open">
 					${this.header ? this.header.render() : ''}
 					${this.blank ? this.blank.render() : ''}

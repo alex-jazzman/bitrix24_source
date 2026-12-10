@@ -1,23 +1,9 @@
 /* eslint-disable */
 type AiAgentConnectionParams = {
 	anchor: HTMLElement;
-	operations?: AgentOperationCatalog | null;
 	transport?: ConnectionTransport | null;
+	onStatusChange?: ((status: AgentConnectionStatus) => void) | null;
 };
-
-type AgentOperationCatalog = {
-	[toolSetCode: string]: AgentOperation[];
-};
-
-type AgentOperation = {
-	toolSetCode: string;
-	toolName: string;
-	impact: AgentOperationImpact;
-	title: string;
-	warning: string | null;
-};
-
-type AgentOperationImpact = 'read' | 'modify' | 'destructive';
 
 type ConnectionTransport = {
 	getState(): Promise<ConnectionResponse>;
@@ -36,14 +22,22 @@ type ConnectionResponse = {
 	}[];
 };
 
+type AgentConnectionStatus = {
+	connected: boolean;
+	expiresAt: string | null;
+};
+
 declare namespace BX.BIConnector {
 	/**
-	 * The facade of the extension: it joins the scenarios, the view and the surface and holds no state of its
-	 * own. The state of the popup and the secret belong to the scenarios, the markup to the view, the placement
-	 * and the ban on closing to the surface; the facade only carries the changes of the one to the others.
+	 * The facade of the extension: it joins the scenarios, the view and the surface and holds no state of the
+	 * popup. The state of the popup and the secret belong to the scenarios, the markup to the view, the placement
+	 * and the ban on closing to the surface; the facade only carries the changes of the one to the others and
+	 * remembers the last status it reported to the host.
 	 */
 	class AiAgentConnection {
 		constructor(params: AiAgentConnectionParams);
+		readStatus(): Promise<AgentConnectionStatus>;
+		setAnchor(anchor: HTMLElement): void;
 		show(): void;
 		destroy(): void;
 	}

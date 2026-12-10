@@ -11,6 +11,7 @@ $MESS["SIGN_SERVICE_ERROR_FIELD_FILE_NOT_IMAGE"] = "Only image files can be adde
 $MESS["SIGN_SERVICE_ERROR_FILE_TOO_BIG"] = "Maximum file size exceeded.";
 $MESS["SIGN_SERVICE_ERROR_FILE_TOO_BIG_SIZE_MSG_1"] = "File is too large. Maximum size limit cannot exceed #SIZE# MB.";
 $MESS["SIGN_SERVICE_ERROR_FILE_TO_MANY_PAGES_COUNT"] = "Maximum number of file pages cannot exceed: #COUNT#.";
+$MESS['SIGN_SERVICE_ERROR_FILLED_FILE_BUILD_FAILED'] = 'Failed to build a copy of the document to hand out: the template file is most likely not in DOCX format. Retrying will not help';
 $MESS["SIGN_SERVICE_ERROR_INCORRECT_TAX_ID"] = "Cannot find company with this taxpayer ID. Make sure the taxpayer ID is correct.";
 $MESS["SIGN_SERVICE_ERROR_MEMBERS_NOT_READY_FOR_RESEND"] = "Document is not ready to be sent.";
 $MESS["SIGN_SERVICE_ERROR_MEMBER_INVALID_PHONE"] = "Enter a correct phone number to use SMS, or select an email option.";

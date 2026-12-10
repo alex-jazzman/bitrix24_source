@@ -70,4 +70,16 @@ $MESS['BIZPROC_AUTOMATION_CMP_DEACTIVATE_TRIGGER_ALERT_MESSAGE'] = 'Действ
 $MESS['BIZPROC_AUTOMATION_CMP_DEACTIVATE_TRIGGER_ALERT_BUTTON_TEXT'] = 'Понятно';
 
 $MESS['BIZPROC_AUTOMATION_NEW_ENTITIES_BUTTON_TEXT'] = 'Новинки';
+$MESS['BIZPROC_AUTOMATION_CMP_ROBOT_HELP_MSGVER_1'] = 'Роботы помогают выстроить процесс работы с клиентом: ведут менеджеров по заданной цепочке и автоматически выполняют действия: создают задачи, отправляют уведомления и письма, делают звонки.
+
+Робот привязан к стадии. Когда документ переходит в эту стадию, робот срабатывает. Для каждого робота можно указать время срабатывания и действие: задача, уведомление, письмо, звонок и т. д.';
+$MESS['BIZPROC_AUTOMATION_CMP_TRIGGER_HELP_3_MSGVER_1'] = 'Триггер срабатывает после действия клиента и автоматически переводит документ на нужную стадию. На этой стадии сработают заданные роботы';
+$MESS['BIZPROC_AUTOMATION_CMP_ADD_ROBOT_TO_STAGE_ARIA'] = 'Добавить робота на стадию «#STAGE#»';
+$MESS['BIZPROC_AUTOMATION_CMP_OPENS_IN_NEW_TAB_ARIA'] = '#NAME# (откроется в новой вкладке)';
+$MESS['BIZPROC_AUTOMATION_CMP_ROBOT_DELETED_ARIA'] = 'Робот «#ROBOT_NAME#» удалён';
+$MESS['BIZPROC_AUTOMATION_CMP_SEARCH_CLEARED_ARIA'] = 'Поиск очищен';
+$MESS['BIZPROC_AUTOMATION_CMP_SEARCH_CLEAR_ARIA'] = 'Очистить поиск';
+$MESS['BIZPROC_AUTOMATION_CMP_SEARCH_FIELD_ARIA'] = 'Поиск роботов и триггеров';
+$MESS['BIZPROC_AUTOMATION_CMP_SEARCH_RESULT_ARIA'] = 'Найдено роботов и триггеров: #COUNT#';
+$MESS['BIZPROC_AUTOMATION_CMP_STATUSES_EDIT_ARIA'] = 'Настроить стадии';
 $MESS['BIZPROC_AUTOMATION_NEW_ENTITIES_BUTTON_AHA_MOMENT_DESCRIPTION'] = 'Автоматизируйте новые сценарии и достигайте результатов ещё быстрее с новыми роботами и триггерами';

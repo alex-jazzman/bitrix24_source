@@ -3,6 +3,7 @@
 	const { MoreMenu } = require('more-menu');
 	const {
 		getMenuCounters,
+		mergeMenuCounters,
 		updateMenuBadgeCounter,
 	} = require('more-menu/utils');
 	const { MenuNavigator } = require('more-menu/navigator');
@@ -27,6 +28,7 @@
 			this.sharedStorage = Application.sharedStorage();
 			this.bindEvents();
 			this.menuCounters = {};
+			this.assignmentNotification = null;
 			this.menuList = [];
 			this.moreMenu = null;
 			this.pendingAhaMoment = null;
@@ -91,7 +93,7 @@
 				return;
 			}
 
-			this.menuCounters = { ...this.menuCounters, ...siteCounters };
+			this.menuCounters = mergeMenuCounters(this.menuCounters, siteCounters, this.assignmentNotification);
 			updateMenuBadgeCounter(this.menuList, this.menuCounters);
 		};
 
@@ -100,6 +102,7 @@
 			if (this.isMenuTabSelected)
 			{
 				MoreMenuAnalytics.sendMenuOpenEvent();
+				this.moreMenu?.handleMenuOpened();
 				if (this.pendingAhaMoment && !this.isAhaMomentFinalized)
 				{
 					this.shouldRetryAhaMoment = true;
@@ -110,6 +113,7 @@
 				return;
 			}
 
+			this.moreMenu?.handleMenuClosed();
 			this.clearAhaMomentRetryTimer();
 		};
 
@@ -140,6 +144,8 @@
 			}
 
 			this.isAhaMomentRequestPending = true;
+			// only the manager of the background context may grant the slot: a manager of any other context
+			// knows nothing of the components the background has already opened
 			BX.postComponentEvent(
 				'BackgroundUIManagerEvents::tryToOpenComponentFromAnotherContext',
 				[
@@ -149,6 +155,7 @@
 						debounceMs: 0,
 					},
 				],
+				'background',
 			);
 		};
 
@@ -199,13 +206,13 @@
 		}
 
 		/**
-		 * BackgroundUIManager closes whatever component is active without matching its name, so the
-		 * release is only safe while nothing but the more menu can reach it: both callers sit behind
-		 * the componentName guard of showAhaMoment, which drops the event of every other component.
+		 * Gives back the slot of the more menu alone: the release carries its name, and a manager whose
+		 * active component is another one keeps it. It is still sent to every context, where the listeners
+		 * of the release take it for a signal to ask for the slot again.
 		 */
 		releaseBackgroundUiManager()
 		{
-			BX.postComponentEvent('BackgroundUIManager::onCloseActiveComponent', []);
+			BX.postComponentEvent('BackgroundUIManager::onCloseActiveComponent', [MORE_MENU_TEST_ID]);
 		}
 
 		startInitSession()
@@ -286,8 +293,10 @@
 			this.menuNavigator.update(list, restrictions);
 
 			const canInvite = menu?.restrictions?.canInvite;
+			const assignmentNotification = menu?.assignmentNotification ?? null;
 
-			this.menuCounters = getMenuCounters(canInvite, this.menuCounters);
+			this.assignmentNotification = assignmentNotification;
+			this.menuCounters = getMenuCounters(canInvite, this.menuCounters, assignmentNotification);
 
 			this.menuList = list;
 

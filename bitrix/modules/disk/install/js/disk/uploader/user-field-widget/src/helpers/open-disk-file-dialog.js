@@ -1,8 +1,10 @@
-import { Text, Type } from 'main.core';
-import { DiskPicker } from 'disk.disk-picker';
+import { Runtime, Text, Type } from 'main.core';
 import { formatFileSize, Uploader } from 'ui.uploader.core';
 
-import { loadDiskFileDialog } from './load-disk-file-dialog';
+import { type DiskPicker } from 'disk.disk-picker';
+
+import { userFieldSettings } from '../user-field-settings';
+import { addCloudFiles } from './cloud-import';
 
 const loadingDialogs: Set<string> = new Set();
 
@@ -47,14 +49,18 @@ export const openDiskFileDialog = (options): void => {
 		: `file-dialog-${Text.getRandom(5)}`
 	;
 
-	if (DiskPicker.isEnabled())
-	{
-		openUniversalDiskPicker(dialogId, dialogOptions);
+	openUniversalDiskPicker(dialogId, dialogOptions);
+};
 
-		return;
+const resolveCloudSources = (options: Object): ?{ initialServiceId: ?string } => {
+	if (!userFieldSettings.isPickerCloudSourcesEnabled() || !userFieldSettings.canUseImportService())
+	{
+		return null;
 	}
 
-	openLegacyDiskFileDialog(dialogId, dialogOptions);
+	return {
+		initialServiceId: Type.isStringFilled(options.cloudServiceId) ? options.cloudServiceId : null,
+	};
 };
 
 const openUniversalDiskPicker = (dialogId: string, options: Object): void => {
@@ -71,9 +77,30 @@ const openUniversalDiskPicker = (dialogId: string, options: Object): void => {
 
 	loadingDialogs.add(dialogId);
 
-	const picker = new DiskPicker();
-	picker.open({
+	const cloudSources = resolveCloudSources(options);
+	const cloudParams = cloudSources === null ? {} : { cloudSources };
+
+	Runtime.loadExtension('disk.disk-picker')
+		.then((exports: { DiskPicker: Class<DiskPicker> }): void => {
+			const picker: DiskPicker = new exports.DiskPicker();
+			picker.open(createPickerOptions(dialogId, cloudParams, { onOpen, onSelect, onClose, onError, uploader }));
+		})
+		.catch((error): void => {
+			loadingDialogs.delete(dialogId);
+			if (onError !== null)
+			{
+				onError(error);
+			}
+		})
+	;
+};
+
+const createPickerOptions = (dialogId: string, cloudParams: Object, callbacks: Object): Object => {
+	const { onOpen, onSelect, onClose, onError, uploader } = callbacks;
+
+	return {
 		selectionMode: 'multiple',
+		...cloudParams,
 		onOpen: (): void => {
 			if (onOpen !== null)
 			{
@@ -92,10 +119,32 @@ const openUniversalDiskPicker = (dialogId: string, options: Object): void => {
 				}
 			});
 
-			if (onSelect !== null)
+			const cloudItems = Type.isArray(result.cloudItems) ? result.cloudItems : [];
+			if (cloudItems.length === 0)
 			{
-				onSelect(null, null, selectedItems);
+				if (onSelect !== null)
+				{
+					onSelect(null, null, selectedItems);
+				}
+
+				return;
 			}
+
+			addCloudFiles(uploader, cloudItems)
+				.then((cloudLegacyItems: Object): void => {
+					if (onSelect !== null)
+					{
+						onSelect(null, null, { ...selectedItems, ...cloudLegacyItems });
+					}
+				})
+				.catch((error): void => {
+					console.error(error);
+					if (onSelect !== null)
+					{
+						onSelect(null, null, selectedItems);
+					}
+				})
+			;
 		},
 		onClose: (): void => {
 			loadingDialogs.delete(dialogId);
@@ -111,55 +160,5 @@ const openUniversalDiskPicker = (dialogId: string, options: Object): void => {
 				onError(error);
 			}
 		},
-	});
-};
-
-const openLegacyDiskFileDialog = (dialogId: string, options: Object): void => {
-	const onOpen: ?Function = resolveOnOpen(options);
-	const onSelect: ?Function = Type.isFunction(options.onSelect) ? options.onSelect : null;
-	const onClose: ?Function = Type.isFunction(options.onClose) ? options.onClose : null;
-	const uploader: ?Uploader = options.uploader instanceof Uploader ? options.uploader : null;
-
-	if (loadingDialogs.has(dialogId))
-	{
-		return;
-	}
-
-	loadingDialogs.add(dialogId);
-
-	loadDiskFileDialog(dialogId).then((): void => {
-		loadingDialogs.delete(dialogId);
-		if (onOpen !== null)
-		{
-			onOpen();
-		}
-
-		BX.DiskFileDialog.obCallback[dialogId] = {
-			saveButton: (tab, path, selectedItems): void => {
-				Object.values(selectedItems).forEach(item => {
-					if (uploader !== null)
-					{
-						uploader.addFile(item.id, { name: item.name, preload: true });
-					}
-				});
-
-				if (onSelect !== null)
-				{
-					onSelect(tab, path, selectedItems);
-				}
-			},
-			popupDestroy: (): void => {
-				loadingDialogs.delete(dialogId);
-				if (onClose !== null)
-				{
-					onClose();
-				}
-			},
-		};
-
-		if (BX.DiskFileDialog.popupWindow === null)
-		{
-			BX.DiskFileDialog.openDialog(dialogId);
-		}
-	});
+	};
 };

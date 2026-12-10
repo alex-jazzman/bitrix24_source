@@ -15,7 +15,17 @@ import { Runtime } from 'main.core';
 export type PullClientInstance = {
 	start: (config: unknown) => Promise<unknown>,
 	stop: (reason: unknown, description?: string) => void,
+	// whether the connection is up right now; the client repairs a broken one by a schedule of its own,
+	// so this is the only honest answer about a channel opened through it
+	isConnected: () => boolean,
 	subscribe: (handler: unknown) => unknown,
+	// the confirmations of the opening travel to the channel of its presence scope by this one
+	sendMessageToChannels: (
+		channels: string[],
+		moduleId: string,
+		command: string,
+		params: unknown,
+	) => Promise<unknown>,
 };
 
 export type PullClientClass = {

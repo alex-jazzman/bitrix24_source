@@ -1,4 +1,4 @@
-import { MoveableBlock, PORT_POSITION } from 'ui.block-diagram';
+import { MoveableBlock, PORT_POSITION } from 'bizprocdesigner.block-diagram';
 import { Outline } from 'ui.icon-set.api.vue';
 import type { MenuItemOptions } from 'ui.vue3.components.menu';
 import { IconDivider, IconButton } from '../../../../shared/ui';
@@ -19,6 +19,7 @@ import {
 	UpdatePublishedStatusLabel,
 	ChangeActivationTopBtn,
 } from '../../../../features/blocks';
+import { useDiagramA11yStore } from '../../../../features/diagram-a11y';
 import { BlockLayoutWidget } from '../block-layout/block-layout';
 import { BlockTopTitleWidget } from '../block-top-title/block-top-title';
 
@@ -29,6 +30,7 @@ import { BlockMediator } from '../../lib';
 type BlockToolSetup = {
 	iconSet: { [string]: string };
 	blockMediator: BlockMediator;
+	diagramA11y: Object;
 };
 
 type Props = {
@@ -72,6 +74,7 @@ export const BlockTool = {
 		return {
 			iconSet: Outline,
 			blockMediator: new BlockMediator(),
+			diagramA11y: useDiagramA11yStore(),
 			portTypes: PORT_TYPES,
 			portPosition: PORT_POSITION,
 			blockLayoutSlotNames: BLOCK_LAYOUT_SLOT_NAMES,
@@ -97,7 +100,7 @@ export const BlockTool = {
 		},
 	},
 	template: `
-		<MoveableBlock :block="block">
+		<MoveableBlock :block="block" v-bind="diagramA11y.nodeAttrs(block.id)">
 			<template #default="{ isHighlighted, isDragged, isDisabled, isMakeNewConnection }">
 				<BlockContainer
 					:block="block"

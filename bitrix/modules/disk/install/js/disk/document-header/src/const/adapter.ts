@@ -1,3 +1,5 @@
+import { type EditRefusal } from '../model/composition/types';
+
 /**
  * `autosave` is a claim about the mode the object is opened in rather than about a write of its own:
  * the editor states that it saves by itself and reports no outcome. Everything else is an outcome.
@@ -34,4 +36,35 @@ export interface PresentationAdapter {
 	 */
 	subscribeToState(listener: (isActive: boolean) => void): () => void;
 	isActive(): boolean;
+}
+
+export type EditModeState = {
+	isActive: boolean,
+	// a switch of the mode is under way; the control which started it answers nothing until it ends
+	isBusy: boolean,
+	canEdit: boolean,
+	// shown instead of the refusal of the composition, worded by the server; `null` while nothing stands in the way
+	refusal: EditRefusal | null,
+	// the address the downloading leads to instead of the one of the composition; `null` keeps that one
+	downloadUrl: string | null,
+};
+
+/**
+ * Editing in place, as a page which edits the object itself owns it: the header asks to enter or to
+ * leave the mode and draws what the page reports. The adapter is optional: without it the transition
+ * to editing leads away to the editor, the way it always did.
+ */
+export interface EditModeAdapter {
+	enter(): void;
+	exit(): void;
+	getState(): EditModeState;
+	// the returned function unsubscribes
+	subscribeToState(listener: (state: EditModeState) => void): () => void;
+}
+
+export interface FileChatAdapter {
+	run(): Promise<void>;
+	// A viewer navigates to the editor; only an editor with a toggle supplies state.
+	isExpanded?(): boolean;
+	subscribeToState?(listener: (isExpanded: boolean) => void): () => void;
 }

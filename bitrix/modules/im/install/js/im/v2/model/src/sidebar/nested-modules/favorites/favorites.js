@@ -4,6 +4,7 @@ import { BuilderModel } from 'ui.vue3.vuex';
 
 import { Core } from 'im.v2.application.core';
 
+import { clearPanelChat, isStaleAfterHistoryCleanup, revertHistoryBorder } from '../../../utils/history-border';
 import { formatFieldsWithConfig } from '../../../utils/validate';
 import { sidebarFavoritesFieldsConfig } from './format/field-config';
 
@@ -40,6 +41,7 @@ export class FavoritesModel extends BuilderModel
 			counters: {},
 			collectionSearch: {},
 			historyLimitExceededCollection: {},
+			historyBorderCollection: {},
 		};
 	}
 
@@ -181,9 +183,21 @@ export class FavoritesModel extends BuilderModel
 				{
 					payload.favorites = [payload.favorites];
 				}
-				const { chatId, favorites, hasNextPage, lastId, isHistoryLimitExceeded = false } = payload;
+				const {
+					chatId,
+					favorites,
+					hasNextPage,
+					lastId,
+					isHistoryLimitExceeded = false,
+				} = payload;
 
-				if (!Type.isNumber(chatId))
+				if (!Type.isArray(favorites) || !Type.isNumber(chatId))
+				{
+					return;
+				}
+
+				const preparedFavorites = this.prepareFavorites(favorites);
+				if (isStaleAfterHistoryCleanup(store.state, chatId, preparedFavorites))
 				{
 					return;
 				}
@@ -192,9 +206,8 @@ export class FavoritesModel extends BuilderModel
 				store.commit('setHasNextPage', { chatId, hasNextPage });
 				store.commit('setLastId', { chatId, lastId });
 
-				favorites.forEach((favorite) => {
-					const preparedFavoriteMessage = { ...this.getElementState(), ...this.formatFields(favorite) };
-					store.commit('add', { chatId, favorite: preparedFavoriteMessage });
+				preparedFavorites.forEach((favorite) => {
+					store.commit('add', { chatId, favorite });
 				});
 			},
 			/** @function sidebar/favorites/delete */
@@ -247,18 +260,33 @@ export class FavoritesModel extends BuilderModel
 					return;
 				}
 
+				const preparedFavorites = this.prepareFavorites(favorites);
+				if (isStaleAfterHistoryCleanup(store.state, chatId, preparedFavorites))
+				{
+					return;
+				}
+
 				store.commit('setHistoryLimitExceeded', { chatId, isHistoryLimitExceeded });
 				store.commit('setHasNextPageSearch', { chatId, hasNextPage });
 				store.commit('setLastIdSearch', { chatId, lastId });
 
-				favorites.forEach((favorite) => {
-					const preparedFavoriteMessage = { ...this.getElementState(), ...this.formatFields(favorite) };
-					store.commit('addSearch', { chatId, favorite: preparedFavoriteMessage });
+				preparedFavorites.forEach((favorite) => {
+					store.commit('addSearch', { chatId, favorite });
 				});
 			},
 			/** @function sidebar/favorites/clearSearch */
 			clearSearch: (store) => {
 				store.commit('clearSearch', {});
+			},
+			/** @function sidebar/favorites/revertHistoryBorder */
+			revertHistoryBorder: (store, payload: {chatId: number, expectedLastId: number, lastId: ?number}) => {
+				store.commit('revertHistoryBorder', payload);
+			},
+			/** @function sidebar/favorites/clear */
+			clear: (store, payload: {chatId: number, lastId?: number}) => {
+				const { chatId, lastId } = payload;
+
+				store.commit('clear', { chatId, lastId });
 			},
 		};
 	}
@@ -358,7 +386,23 @@ export class FavoritesModel extends BuilderModel
 
 				state.historyLimitExceededCollection[chatId] = isHistoryLimitExceeded;
 			},
+			revertHistoryBorder: (state, payload: {chatId: number, expectedLastId: number, lastId: ?number}) => {
+				const { chatId, expectedLastId, lastId } = payload;
+
+				revertHistoryBorder(state, chatId, expectedLastId, lastId);
+			},
+			clear: (state, payload: {chatId: number, lastId?: number}) => {
+				clearPanelChat(state, payload);
+				state.counters[payload.chatId] = state.collection[payload.chatId]?.items.size ?? 0;
+			},
 		};
+	}
+
+	prepareFavorites(favorites: JsonObject[]): ImModelSidebarFavoriteItem[]
+	{
+		return favorites.map((favorite) => {
+			return { ...this.getElementState(), ...this.formatFields(favorite) };
+		});
 	}
 
 	formatFields(fields: JsonObject): JsonObject

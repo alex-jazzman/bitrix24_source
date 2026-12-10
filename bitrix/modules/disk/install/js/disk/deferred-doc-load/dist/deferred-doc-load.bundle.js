@@ -4,30 +4,31 @@ this.BX = this.BX || {};
 	'use strict';
 
 	class DeferredDocLoad {
+		static LOAD_DELAY = 1000;
 		static loaded = false;
-		static timeoutId = 0;
+		static timeoutId = null;
 		static immediateLoadLinkId = 'immediate-open-link';
+		static visibilityHandler = null;
 		static render(selector) {
+			this.reset();
 			if (document.visibilityState === 'visible') {
 				this.loaded = true;
 				this.loadDocument();
 				return;
 			}
 			this.showStub(selector);
-			main_core.Event.bind(document, 'visibilitychange', () => this.maybeLoadDocument());
+			this.visibilityHandler = () => this.maybeLoadDocument();
+			main_core.Event.bind(document, 'visibilitychange', this.visibilityHandler);
 		}
 		static maybeLoadDocument() {
 			if (this.loaded) {
 				return;
 			}
 			if (document.visibilityState === 'visible') {
-				this.timeoutId = setTimeout(() => {
-					this.loaded = true;
-					this.loadDocument();
-				}, 1000);
+				this.startCountdown();
 			}
 			if (document.visibilityState === 'hidden') {
-				clearTimeout(this.timeoutId);
+				this.stopCountdown();
 			}
 		}
 		static loadDocument() {
@@ -42,9 +43,36 @@ this.BX = this.BX || {};
 			main_core.Dom.append(this.renderStub(), container);
 			this.initLoadLink();
 		}
+		static reset() {
+			if (this.visibilityHandler !== null) {
+				main_core.Event.unbind(document, 'visibilitychange', this.visibilityHandler);
+				this.visibilityHandler = null;
+			}
+			this.stopCountdown();
+			this.loaded = false;
+		}
+		static startCountdown() {
+			this.stopCountdown();
+			this.timeoutId = setTimeout(() => {
+				this.timeoutId = null;
+				this.loaded = true;
+				this.loadDocument();
+			}, this.LOAD_DELAY);
+		}
+		static stopCountdown() {
+			if (this.timeoutId !== null) {
+				clearTimeout(this.timeoutId);
+				this.timeoutId = null;
+			}
+		}
+		static openNow() {
+			this.stopCountdown();
+			this.loaded = true;
+			this.loadDocument();
+		}
 		static renderStub() {
 			const url = this.getUriToLoad();
-			const loaderHolder = main_core.Tag.render`<div class="disk-deferred-doc-load__loader"></div>`;
+			const loaderHolder = main_core.Tag.render`<div class="disk-deferred-doc-load__loader" aria-hidden="true"></div>`;
 			const loader = new main_loader.Loader({
 				target: loaderHolder,
 				size: 140,
@@ -55,7 +83,7 @@ this.BX = this.BX || {};
 			loader.show();
 			const title = ui_system_typography.Headline.render(main_core.Loc.getMessage('JS_DISK_DEFERRED_DOC_LOAD_TITLE') ?? '', {
 				size: 'lg',
-				tag: 'h2'
+				tag: 'h1'
 			});
 			main_core.Dom.addClass(title, 'disk-deferred-doc-load__title');
 			const hint = ui_system_typography.Text.render('', {
@@ -80,7 +108,7 @@ this.BX = this.BX || {};
 			if (link !== null) {
 				main_core.Event.bind(link, 'click', e => {
 					e.preventDefault();
-					this.loadDocument();
+					this.openNow();
 				});
 			}
 		}

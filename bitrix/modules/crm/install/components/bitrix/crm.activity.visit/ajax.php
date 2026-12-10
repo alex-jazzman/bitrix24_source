@@ -66,6 +66,10 @@ switch ($action)
 			array(
 				'ENTITY_TYPE' => $_REQUEST['ENTITY_TYPE'],
 				'ENTITY_ID' => (int)$_REQUEST['ENTITY_ID'],
+				// the card of the visit log is outside any window of a call: the neighbouring feature keeps
+				// the value it reads today, and the tab of the summary is turned off by its own parameter
+				'isEnableCopilotReplacement' => true,
+				'isEnableClientSummaryTab' => false,
 			)
 		);
 		break;

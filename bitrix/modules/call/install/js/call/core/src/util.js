@@ -11,6 +11,7 @@ import { JoinResponseError } from './sdk/errors';
 import { CallTokenManager } from 'call.lib.call-token-manager';
 import { CallSettingsManager } from 'call.lib.settings-manager';
 import { stuckCallFinishTracker } from 'call.lib.stuck-call-finish-tracker';
+import { MediaLog, MediaLogEvent, MediaLogLevel } from 'call.lib.media-log';
 import { EventEmitter } from 'main.core.events';
 import { isRoomClosedJoinError } from './utils/is-room-closed-join-error';
 
@@ -25,6 +26,9 @@ const MediaKind = {
 import { CallCommonRecordState } from './call_common_record';
 
 const blankAvatar = '/bitrix/js/im/images/blank.gif';
+const RINGING_DEVICE_ID_STORAGE_KEY = 'call_ringing_device_id';
+
+let ringingDeviceId = '';
 
 export const CALL_ALREADY_FINISHED_EVENT = 'BX.Call.Engine:callAlreadyFinished';
 
@@ -614,6 +618,34 @@ const getUuidv4 = () =>
 	});
 }
 
+const getRingingDeviceId = () =>
+{
+	if (ringingDeviceId)
+	{
+		return ringingDeviceId;
+	}
+
+	try
+	{
+		const storedId = window.localStorage.getItem(RINGING_DEVICE_ID_STORAGE_KEY);
+		if (Type.isStringFilled(storedId))
+		{
+			ringingDeviceId = storedId;
+
+			return ringingDeviceId;
+		}
+
+		ringingDeviceId = getUuidv4();
+		window.localStorage.setItem(RINGING_DEVICE_ID_STORAGE_KEY, ringingDeviceId);
+	}
+	catch
+	{
+		ringingDeviceId = getUuidv4();
+	}
+
+	return ringingDeviceId;
+}
+
 function reportConnectionResult(callId, connectionResult)
 {
 	BX.ajax.runAction("call.CallManager.reportConnection", {
@@ -968,16 +1000,17 @@ function getTimeText(startTime)
 
 	const nowDate = new Date();
 	let startDate = new Date(startTime);
-	if (startDate.getTime() < nowDate.getTime())
+	if (!Number.isFinite(startDate.getTime()))
+	{
+		return '';
+	}
+
+	if (startDate > nowDate)
 	{
 		startDate = nowDate;
 	}
 
-	let totalTime = nowDate - startDate;
-	if (totalTime <= 0)
-	{
-		totalTime = 0;
-	}
+	const totalTime = nowDate - startDate;
 
 	let second = Math.floor(totalTime / 1000);
 
@@ -1003,23 +1036,22 @@ function getTimeInSeconds(startTime)
 {
 	if (!startTime)
 	{
-		return '';
+		return 0;
 	}
 
 	const nowDate = new Date();
 	let startDate = new Date(startTime);
-	if (startDate.getTime() < nowDate.getDate())
+	if (!Number.isFinite(startDate.getTime()))
+	{
+		return 0;
+	}
+
+	if (startDate > nowDate)
 	{
 		startDate = nowDate;
 	}
 
-	let totalTime = nowDate - startDate;
-	if (totalTime <= 0)
-	{
-		totalTime = 0;
-	}
-
-	return Math.floor(totalTime / 1000);
+	return Math.floor((nowDate - startDate) / 1000);
 }
 
 const isConferenceChatEnabled = () =>
@@ -1073,9 +1105,53 @@ function getCallConnectionErrorMessage(error)
 }
 
 /**
- * Offline reclassification gate (STATUS-01): a network FailedRequest reported while the client is
- * confirmed offline. navigator is not read here — isOnline is passed in for testability, so the
- * boundary stays strictly navigator.onLine === false at the single call site (controller.js).
+ * Name of the rejection: its own name when it has one, its type otherwise. Never an empty
+ * string, so an error carrying no message still reaches analytics identifiable.
+ *
+ * @param {*} error
+ * @returns {string}
+ */
+function getCallConnectionErrorClass(error)
+{
+	if (Type.isStringFilled(error?.name))
+	{
+		return error.name;
+	}
+
+	if (Type.isObject(error))
+	{
+		return 'Object';
+	}
+
+	// '[object Null]' -> 'null': the own type name of a primitive rejection
+	return Object.prototype.toString.call(error).slice(8, -1).toLowerCase();
+}
+
+const EMPTY_CALL_TOKEN_CODE = 'EMPTY_CALL_TOKEN';
+
+/**
+ * The call token is missing: every caller of this says the same thing the same way, so the outcome is
+ * one status on the dashboard and not one per call site. The code is explicit - the text rule of
+ * `getUnknownErrorType` stays as the fallback for builds that do not carry the code yet.
+ *
+ * @returns {Error}
+ */
+function createEmptyCallTokenError()
+{
+	const error = new Error('Empty callToken');
+	error.code = EMPTY_CALL_TOKEN_CODE;
+
+	return error;
+}
+
+/**
+ * Offline reclassification gate (STATUS-01): a network failure of the entry reported while the
+ * client is confirmed offline. All three shapes such a failure takes belong here - a request that
+ * failed outright, one that ran out of its own time, and a token the server was never asked for
+ * (`CallTokenManager.getToken` swallows the failed load and answers with nothing) - because an
+ * offline client produces any of them for the same reason. navigator is not read here — isOnline is
+ * passed in for testability, so the boundary stays strictly navigator.onLine === false at the single
+ * call site (controller.js).
  *
  * @param {string} errorCode
  * @param {boolean} isOnline
@@ -1083,7 +1159,11 @@ function getCallConnectionErrorMessage(error)
  */
 function isOfflineJoinFailure(errorCode, isOnline)
 {
-	return errorCode === JoinRequestFailedCodes.FailedRequest && isOnline === false;
+	const isNetworkFailure = errorCode === JoinRequestFailedCodes.FailedRequest
+		|| errorCode === JoinRequestFailedCodes.JoinTimeout
+		|| errorCode === EMPTY_CALL_TOKEN_CODE;
+
+	return isNetworkFailure && isOnline === false;
 }
 
 // Bounded resilience for the user-initiated /v2/join: a transient network blip
@@ -1122,11 +1202,18 @@ const getJoinRetryDelay = (attempt) => Math.min(
 	JOIN_RETRY_MAX_DELAY_MS,
 );
 
+// The last attempt has no retry to fall back on, so it gets a longer, still bounded window.
+const JOIN_LAST_ATTEMPT_TIMEOUT_MS = 30000;
+
+const getJoinAttemptTimeout = (attempt) => (
+	attempt < JOIN_RETRY_MAX_ATTEMPTS ? JOIN_REQUEST_TIMEOUT_MS : JOIN_LAST_ATTEMPT_TIMEOUT_MS
+);
+
 const isTransientJoinFailure = (error) => (
 	error instanceof JoinResponseError && error.code === JoinRequestFailedCodes.FailedRequest
 );
 
-const createJoinAbortError = () =>
+const createJoinAbortError = (lastAttemptError = null) =>
 {
 	const error = new Error('Join request aborted');
 	error.name = 'AbortError';
@@ -1134,6 +1221,12 @@ const createJoinAbortError = () =>
 	// during backoff) still classifies as AbortedRequest in getCallConnectionErrorCode, not
 	// CLIENT_UNCLASSIFIED — this plain Error skips the fetch-catch JoinResponseError wrapping.
 	error.code = JoinRequestFailedCodes.AbortedRequest;
+
+	// The cancel hides why the join was still retrying; the caller reports that reason instead.
+	if (lastAttemptError)
+	{
+		error.lastAttemptError = lastAttemptError;
+	}
 
 	return error;
 };
@@ -1401,7 +1494,7 @@ const getCallConnectionData = async (callOptions, chatId, mustCreate = true, wit
 			const timeoutId = setTimeout(() => {
 				timedOut = true;
 				abortController.abort();
-			}, JOIN_REQUEST_TIMEOUT_MS);
+			}, getJoinAttemptTimeout(attempt));
 
 			try
 			{
@@ -1415,25 +1508,31 @@ const getCallConnectionData = async (callOptions, chatId, mustCreate = true, wit
 				// External abort (abortGetCallConnectionData) stops the cycle at once, no retry.
 				if (state.externalAborted)
 				{
-					throw createJoinAbortError();
+					throw createJoinAbortError(lastError);
 				}
 
-				lastError = error;
+				// A self-inflicted per-attempt timeout is an online transport failure (externalAborted
+				// is already handled above): keep it FailedRequest so the outcome is not reclassified
+				// as AbortedRequest outside the navigator.onLine boundary.
+				lastError = timedOut
+					? new JoinResponseError(error, JoinRequestFailedCodes.FailedRequest)
+					: error;
 				const canRetry = (timedOut || isTransientJoinFailure(error)) && attempt < JOIN_RETRY_MAX_ATTEMPTS;
 				if (!canRetry)
 				{
-					// A self-inflicted per-attempt timeout is an online transport failure (externalAborted
-					// is already handled above): keep it FailedRequest so the outcome is not reclassified
-					// as AbortedRequest outside the navigator.onLine boundary.
+					// A self-inflicted timeout is our own limit running out, not a request the network
+					// refused: its own code keeps the two apart on the dashboard (externalAborted is
+					// already handled above, so this is never a cancellation). The offline gate counts it
+					// alongside FailedRequest, so an offline client is still not reported as an error.
 					throw timedOut
-						? new JoinResponseError(error, JoinRequestFailedCodes.FailedRequest)
+						? new JoinResponseError(error, JoinRequestFailedCodes.JoinTimeout)
 						: error;
 				}
 
 				await waitJoinRetryBackoff(state, getJoinRetryDelay(attempt));
 				if (state.externalAborted)
 				{
-					throw createJoinAbortError();
+					throw createJoinAbortError(lastError);
 				}
 			}
 			finally
@@ -1554,6 +1653,19 @@ const isStreamQualityFeatureEnabled = () =>
 	return Extension.getSettings('call.core')?.isStreamQualityFeatureEnabled;
 }
 
+const isAudioLossResilienceEnabled = () =>
+{
+	return Extension.getSettings('call.core')?.isAudioLossResilienceEnabled;
+}
+
+const getMediaSwitchParams = () => {
+	const callSettings = Extension.getSettings('call.core')?.call || {};
+	return {
+		answerTimeoutMs: callSettings.mediaSwitchAnswerTimeoutMs,
+		deadlineMs: callSettings.mediaSwitchDeadlineMs,
+	};
+};
+
 const isPictureInPictureFeatureEnabled = () =>
 {
 	return Extension.getSettings('call.core')?.isPictureInPictureFeatureEnabled;
@@ -1620,8 +1732,47 @@ const isCommonRecordStateInactive = (state) => {
 
 /* ws logger */
 
+// built on demand: a page that does not serve call.lib.media-log yet must not break the whole
+// extension at import time
+let mediaLogEvents = null;
+
+function isMediaLogEvent(event)
+{
+	mediaLogEvents ??= new Set(Object.values(MediaLogEvent));
+
+	return mediaLogEvents.has(event);
+}
+
+function toMediaLogEntry(params)
+{
+	if (Type.isPlainObject(params))
+	{
+		if (isMediaLogEvent(params.event))
+		{
+			return params;
+		}
+
+		// an old record can mean something else by `event` - a DOM event name, say. Such a value stays
+		// a field of the record and does not enter the event namespace of the journal
+		return {
+			...params,
+			event: MediaLogEvent.LegacyText,
+			...(Type.isUndefined(params.event) ? {} : { legacyEvent: params.event }),
+		};
+	}
+
+	return {
+		event: MediaLogEvent.LegacyText,
+		message: logToString(params),
+		level: MediaLogLevel.Info,
+	};
+}
+
 function sendLog(params)
 {
+	MediaLog.setConsoleMirror(isConsoleLogsEnabled);
+	MediaLog.write(toMediaLogEntry(params));
+
 	const evnt = new Event.BaseEvent({data: params});
 	Event.EventEmitter.emit('BX.Call.Logger:sendLog', evnt);
 }
@@ -1684,6 +1835,18 @@ function getCallIdentifier(call)
 	}
 
 	return isLegacyCall(call.provider, call.scheme) ? call.id : call.uuid;
+}
+
+function getAnalyticsCallIdentifier(call)
+{
+	if (!call)
+	{
+		return null;
+	}
+
+	// The numeric fallback is for a call with an empty room identifier: historical records have such,
+	// and a numeric key names the call better than no key at all.
+	return Type.isStringFilled(call.uuid) ? call.uuid : call.id;
 }
 
 function getClickLinkInterceptor()
@@ -1787,6 +1950,7 @@ export default {
 	getLogMessage,
 	logToString,
 	getUuidv4,
+	getRingingDeviceId,
 	reportConnectionResult,
 	sendTelemetryEvent,
 	isDesktop,
@@ -1826,6 +1990,8 @@ export default {
 	canUseNewCallApi,
 	getSyncCallInvitePeriod,
 	isStreamQualityFeatureEnabled,
+	isAudioLossResilienceEnabled,
+	getMediaSwitchParams,
 	getCloudRecordSettings,
 	getNqeParams,
 	isUserControlFeatureEnabled,
@@ -1862,9 +2028,12 @@ export default {
 	isCloudRecordLogEnabled,
 	getCallConnectionErrorCode,
 	getCallConnectionErrorMessage,
+	getCallConnectionErrorClass,
 	isOfflineJoinFailure,
+	createEmptyCallTokenError,
 	isLegacyCall,
 	getCallIdentifier,
+	getAnalyticsCallIdentifier,
 	getClickLinkInterceptor,
 	getDisconnectedUsers,
 	getCallInvitePeriod,

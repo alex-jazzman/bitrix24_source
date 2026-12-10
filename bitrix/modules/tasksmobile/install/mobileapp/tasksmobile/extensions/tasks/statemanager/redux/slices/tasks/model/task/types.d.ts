@@ -7,8 +7,6 @@ declare type TaskReduxModel = {
 	groupId?: number,
 	timeElapsed?: number,
 	timeEstimate?: number,
-	commentsCount?: number,
-	serviceCommentsCount?: number,
 	newCommentsCount?: number,
 	resultsCount?: number,
 	parentId?: number,
@@ -27,6 +25,7 @@ declare type TaskReduxModel = {
 	relatedTasks?: number[],
 
 	crm?: CrmDTO[],
+	email?: TaskEmail,
 	tags?: TagsDTO[],
 	files?: FilesDTO[],
 	uploadedFiles: UploadingFilesDTO[],
@@ -46,6 +45,7 @@ declare type TaskReduxModel = {
 	areUserFieldsLoaded?: boolean,
 
 	deadline?: number,
+	createdDate?: number,
 	updateDate?: number,
 	activityDate?: number,
 	startDatePlan?: number,
@@ -92,6 +92,18 @@ declare type TaskReduxModel = {
 	chatId?: number,
 	imChatId?: number,
 	imMessageId?: number,
+};
+
+export type TaskEmail = {
+	id: number | null,
+	taskId: number,
+	sourceType: 'mail_message' | 'crm_activity' | null,
+	sourceId: number,
+	title: string,
+	preview: string,
+	from: string,
+	dateTs: number | null,
+	link: string,
 };
 
 export type ChecklistDTO = {

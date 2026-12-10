@@ -35,6 +35,7 @@ jn.define('calendar/enums', (require, exports, module) => {
 		ACCESSIBILITY: 'accessibility',
 		SPECIAL: 'special',
 		ENTITY_RELATION: 'entity-relation',
+		GUEST_LINK: 'guest-link',
 	};
 
 	const EventMeetingStatus = {

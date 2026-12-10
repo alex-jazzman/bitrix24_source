@@ -21,6 +21,20 @@
 	cursor: grabbing;
 }
 
+/* The hand mode: the whole canvas is a single surface to drag. Nothing drawn on it takes the pointer
+   while the mode is on or a drag started in it is not yet released. */
+.ui-block-diagram-canvas-transform.--hand {
+	cursor: grab;
+}
+
+.ui-block-diagram-canvas-transform.--hand.--grabbing {
+	cursor: grabbing;
+}
+
+.ui-block-diagram-canvas-transform.--pointer-inert .ui-block-diagram-canvas-transform__transform {
+	pointer-events: none;
+}
+
 .ui-block-diagram-canvas-transform__canvas {
 	width: 100%;
 	height: 100%;

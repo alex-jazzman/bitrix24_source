@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
-(function (exports, main_core, main_core_events, main_date, promise, ui_buttons, ui_notification, ui_notificationManager, ui_progressround, ui_viewer, ui_vue, ui_vue_vuex, im_application_launch, im_const, im_controller, im_debug, im_lib_clipboard, im_lib_cookie, im_lib_localstorage, im_lib_logger, im_lib_utils, im_provider_pull, im_v2_lib_desktopApi, pull_client, call_application_conferenceChannel, call_legacy_component_conference_conferencePublic, call_const, Call, call_mapping, call_lib_analytics, call_lib_callTokenManager, call_lib_settingsManager, call_model, rest_client) {
+(function (exports, main_core, main_core_events, main_date, promise, ui_buttons, ui_notification, ui_notificationManager, ui_progressround, ui_viewer, ui_vue, ui_vue_vuex, im_application_launch, im_const, im_controller, im_debug, im_lib_clipboard, im_lib_cookie, im_lib_localstorage, im_lib_logger, im_lib_utils, im_provider_pull, im_v2_lib_desktopApi, im_v2_lib_utils, pull_client, call_application_conferenceChannel, call_legacy_component_conference_conferencePublic, call_const, Call, call_mapping, call_lib_analytics, call_lib_callTokenManager, call_lib_mediaLog, call_lib_settingsManager, call_model, rest_client) {
 	'use strict';
 
 	function _interopNamespaceDefault(e) {
@@ -76,27 +76,37 @@ this.BX.Messenger = this.BX.Messenger || {};
 				this.queryAuthRestore = false;
 				promise.fulfill(result);
 			}).catch(result => {
-				let error = result.error();
-				if (error.ex.error == 'LIVECHAT_AUTH_WIDGET_USER') {
-					this.setAuthId(error.ex.hash);
-					if (method === RestMethod.widgetUserRegister) {
-						console.warn(`BX.LiveChatRestClient: ${error.ex.error_description} (${error.ex.error})`);
-						this.queryAuthRestore = false;
-						promise.reject(result);
-						return false;
-					}
-					if (!this.queryAuthRestore) {
-						console.warn('BX.LiveChatRestClient: your auth-token has expired, send query with a new token');
-						this.queryAuthRestore = true;
-						this.restClient.callMethod(method, params, null, sendCallback, logTag).then(result => {
-							this.queryAuthRestore = false;
-							promise.fulfill(result);
-						}).catch(result => {
+				try {
+					const error = result?.error?.();
+					if (error?.ex?.error === 'LIVECHAT_AUTH_WIDGET_USER') {
+						this.setAuthId(error.ex.hash);
+						if (method === RestMethod.widgetUserRegister) {
+							console.warn(`BX.LiveChatRestClient: ${error.ex.error_description} (${error.ex.error})`);
 							this.queryAuthRestore = false;
 							promise.reject(result);
-						});
-						return false;
+							return false;
+						}
+						if (!this.queryAuthRestore) {
+							console.warn('BX.LiveChatRestClient: your auth-token has expired, send query with a new token');
+							this.queryAuthRestore = true;
+							this.restClient.callMethod(method, params, null, sendCallback, logTag).then(result => {
+								this.queryAuthRestore = false;
+								promise.fulfill(result);
+							}).catch(result => {
+								this.queryAuthRestore = false;
+								promise.reject(result);
+							});
+							return false;
+						}
 					}
+				} catch (inspectionError) {
+					// This branch is not exotic: `RestMethod` below is neither imported nor declared in
+					// this file, so reading the refusal throws on every LiveChat auth failure. The
+					// caller waits on this promise without a timeout of its own, so the failure must
+					// still end as a rejection rather than a promise that never settles. The undeclared
+					// identifier itself belongs to a separate ticket — it makes the auth-recovery
+					// branch dead, and catching it here only keeps the caller from hanging.
+					console.error('CallRestClient.callMethod: the rejection could not be inspected', inspectionError);
 				}
 				this.queryAuthRestore = false;
 				promise.reject(result);
@@ -143,6 +153,14 @@ this.BX.Messenger = this.BX.Messenger || {};
 	 * @copyright 2001-2021 Bitrix
 	 */
 
+
+	/**
+	 * A rename that gets no answer stops holding the queue after this. The REST transport sets
+	 * `xhr.timeout = 0` (rest.client.js), so a hung request settles neither way, and without a
+	 * ceiling every later rename would wait for it forever.
+	 */
+	const RENAME_REQUEST_TIMEOUT_MS = 15000;
+	const RENAME_ANSWER_LATE = Symbol('rename answer late');
 	class ConferenceApplication {
 		/* region 01. Initialize */
 		constructor(params = {}) {
@@ -166,6 +184,15 @@ this.BX.Messenger = this.BX.Messenger || {};
 			this.viewPort = null;
 			this.preCall = null;
 			this.currentCall = null;
+			// Everything the effect says to the call and back: the effect reaching the participants,
+			// a pipeline that failed, a machine that could not be measured in time, the numbers for
+			// the call log. The same unit the call window runs - a conference carries the effect on
+			// the same terms, and only the voice is this window's.
+			this.backgroundPublication = new Call.BackgroundPublication({
+				getCall: () => this.currentCall,
+				log: (...args) => im_lib_logger.Logger.warn('conference: background publication:', ...args),
+				notify: message => this.notificationService?.showNotification(message)
+			});
 			// Calls where the user explicitly picked a microphone - hot-plug auto-switch must not override it.
 			this.callsWithManualMicrophone = new WeakSet();
 			this.callToken = this.params.callToken ?? null;
@@ -192,6 +219,9 @@ this.BX.Messenger = this.BX.Messenger || {};
 			this.callEventReceived = false;
 			this.commonRecord = this.#getDefaultCommonRecord();
 			this.screenShareStartTime = null;
+			// The end of a share can outlive the call that carried it, and by then this.currentCall is
+			// either gone or already the next one.
+			this.screenShareCallId = null;
 			this.loopTimers = {};
 			this.resizeObserver = new BX.ResizeObserver(() => {});
 			if (im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
@@ -224,10 +254,28 @@ this.BX.Messenger = this.BX.Messenger || {};
 		// differently, so the decision belongs here.
 		#reconnectSeriesReporter = new Call.ReconnectSeriesReporter({
 			getCall: () => this.currentCall,
-			getCallId: () => this._getCallIdentifier(this.currentCall),
+			getCallId: () => Call.Util.getAnalyticsCallIdentifier(this.currentCall),
 			getCallType: () => this.getCallType(),
 			isVpnActive: () => this.#isVpnConnected()
 		});
+		#reactionsUiService = new Call.ReactionsUiService({
+			getCall: () => this.currentCall,
+			getViewPort: () => this.viewPort,
+			getContainer: () => this.callContainer,
+			getUserId: () => this.userId,
+			log: (...args) => im_lib_logger.Logger.warn('conference: reactions:', ...args)
+		});
+
+		// Not limited by the local feature flag: a participant who cannot send still sees reactions.
+		#onCallUserReaction = e => {
+			this.viewPort?.showReaction({
+				senderId: e.senderId,
+				reactionId: e.reactionId,
+				userId: e.userId,
+				firstName: e.firstName,
+				lastName: e.lastName
+			});
+		};
 
 		// Live snapshot for accident log records; chatId is known before the call is created
 		#provideCallLogContext = () => {
@@ -304,6 +352,14 @@ this.BX.Messenger = this.BX.Messenger || {};
 			this._onParticipantReconnectedHandler = this._onParticipantReconnected.bind(this);
 			this.onUpdateLastUsedCameraIdHandler = this.onUpdateLastUsedCameraId.bind(this);
 			this.onCallConnectionQualityChangedHandler = this.onCallConnectionQualityChanged.bind(this);
+			this.onCallQoSStateChangedHandler = this.onCallQoSStateChanged.bind(this);
+			this.onCallQoSNotifyRequestedHandler = this.onCallQoSNotifyRequested.bind(this);
+			// QoS 'bad' notification anti-spam for the local-resolver (no server notify) path,
+			// mirroring the main CallController: min 60 s between notifications, max 3 per call.
+			this._qosNotifyMinIntervalMs = 60000;
+			this._qosNotifyMaxPerCall = 3;
+			this._qosNotifyLastTs = 0;
+			this._qosNotifyCount = 0;
 			this.onCallToggleRemoteParticipantVideoHandler = this.onCallToggleRemoteParticipantVideo.bind(this);
 			this._onGetUserMediaEndedHandler = this.updateMediaDevices.bind(this);
 			this._onGetUserMediaFailedHandler = this.onGetUserMediaFailed.bind(this);
@@ -328,41 +384,20 @@ this.BX.Messenger = this.BX.Messenger || {};
 				const flipVideo = e.tag === 'main' || e.mediaRenderer ? Call__namespace.Hardware.enableMirroring : false;
 				this.viewPort.setLocalStream(e);
 				this.viewPort.flipLocalVideo(flipVideo);
-				this.viewPort.setButtonActive('screen', this.currentCall.isScreenSharingStarted());
-				if (this.currentCall.isScreenSharingStarted()) {
-					this.screenShareStartTime = new Date();
-					call_lib_analytics.Analytics.getInstance().onScreenShareStarted({
-						callId: this.currentCall.uuid,
-						callType: call_lib_analytics.Analytics.AnalyticsType.videoconf
-					});
-					this.togglePictureInPictureCallWindow({
-						mediaReceived: true
-					});
-					if (!im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
-						this.layoutService?.showWebScreenSharePopup(Call__namespace.WebScreenSharePopup, this.viewPort.getButtonElement('screen'), () => this.onCallViewToggleScreenSharingButtonClick(), this.viewPort.container);
-					}
-					this.viewPort.updateButtons();
-				} else {
-					call_lib_analytics.Analytics.getInstance().onScreenShareStopped({
-						callId: this.currentCall.uuid,
-						callType: call_lib_analytics.Analytics.AnalyticsType.videoconf,
-						status: call_lib_analytics.Analytics.AnalyticsStatus.success,
-						screenShareLength: Call.Util.getTimeText(this.screenShareStartTime)
-					});
-					this.screenShareStartTime = null;
-					this.togglePictureInPictureCallWindow({
-						mediaReceived: true
-					});
-					this.floatingWindowService?.hideScreenShareWindow();
-					this.layoutService?.closeWebScreenSharePopup();
-				}
+				this.#syncScreenSharingState();
 				if (!this.currentCall.callFromMobile && !this.isViewerMode()) {
 					this.checkAvailableCamera();
 					this.checkAvailableMicrophone();
 				}
 			}
 			if (this.currentCall && Call__namespace.Hardware.isCameraOn && e.tag === 'main' && e.stream.getVideoTracks().length === 0) {
-				Call__namespace.Hardware.isCameraOn = false;
+				Call__namespace.Hardware.setIsCameraOn({
+					isCameraOn: false,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.System,
+						reason: call_lib_mediaLog.MediaReason.EmptyLocalStream
+					}
+				});
 			}
 		}
 		#onCallUserCommonRecordState(e) {
@@ -424,7 +459,25 @@ this.BX.Messenger = this.BX.Messenger || {};
 				this.currentCall.destroy();
 				this.currentCall = null;
 			}
-			Call__namespace.Hardware.isMicrophoneMuted = false;
+
+			// the call is already destroyed, so no engine is left to write the change of the microphone
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicForcedReset,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.System,
+				reason: call_lib_mediaLog.MediaReason.ConnectionLost,
+				level: call_lib_mediaLog.MediaLogLevel.Warning,
+				requested: true,
+				cameraOffToo: false,
+				microphoneMuted: Call__namespace.Hardware.isMicrophoneMuted
+			});
+			Call__namespace.Hardware.setIsMicrophoneMuted({
+				isMicrophoneMuted: false,
+				trace: {
+					source: call_lib_mediaLog.MediaSource.System,
+					reason: call_lib_mediaLog.MediaReason.ConnectionLost
+				}
+			});
 		}
 
 		/* region 01. Initialize methods */
@@ -460,6 +513,13 @@ this.BX.Messenger = this.BX.Messenger || {};
 			return Promise.resolve();
 		}
 		initAdditionalEvents() {
+			// The effect is chosen in the gallery and has to reach the participants of this conference.
+			// Here rather than among the desktop events: a conference in a browser is where the web
+			// effect is used at all.
+			this.backgroundPublication.attach();
+			// and the item is offered only while this call is able to carry a composed track
+			Call.Hardware.setProcessedVideoCarrierCheck(() => Call.canPublishProcessedVideo(this.currentCall));
+
 			// todo: fix it during refactoring
 			window.addEventListener('focus', () => this.onWindowFocus());
 			window.addEventListener('blur', () => this.onWindowBlur());
@@ -606,11 +666,15 @@ this.BX.Messenger = this.BX.Messenger || {};
 				if (!Call.Util.isConferenceChatEnabled()) {
 					hiddenButtons.push('chat');
 				}
-				const {
+
+				// the view is built before the call exists: the button follows the flag until the call can tell more
+				const reactionsViewOptions = this.#reactionsUiService.getViewOptions();
+				const [{
 					View: LegacyView,
 					LegacyCallViewAdapter
-				} = await BX.Runtime.loadExtension('call.view');
+				}] = await Promise.all([BX.Runtime.loadExtension('call.view'), this.#reactionsUiService.loadExtension()]);
 				this.viewPort = new LegacyCallViewAdapter(new LegacyView({
+					...reactionsViewOptions,
 					container: this.callContainer,
 					showChatButtons: true,
 					showUsersButton: true,
@@ -667,8 +731,9 @@ this.BX.Messenger = this.BX.Messenger || {};
 					}
 				});
 				this.viewPort.subscribe(call_mapping.ViewEvent.onChangeNoiseSuppression, event => {
-					Call__namespace.Hardware.enableNoiseSuppression = event.data.allowNoiseSuppression;
-					Call__namespace.Hardware.turnNoiseSuppression();
+					Call__namespace.Hardware.switchNoiseSuppression(event.data.allowNoiseSuppression).catch(error => {
+						console.error('Noise suppression switch failed', error);
+					});
 				});
 				this.viewPort.subscribe(call_mapping.ViewEvent.onChangeMicAutoParams, event => {
 					Call__namespace.Hardware.enableMicAutoParameters = event.data.allowMicAutoParams;
@@ -682,7 +747,9 @@ this.BX.Messenger = this.BX.Messenger || {};
 					if (!this.isExternalUser()) {
 						return;
 					}
-					im_lib_utils.Utils.device.isMobile() ? this.renameGuestMobile(event.data.newName) : this.renameGuest(event.data.newName);
+					// Neither branch is awaited, so a rejection here would surface as an unhandled one.
+					const renaming = im_lib_utils.Utils.device.isMobile() ? this.renameGuestMobile(event.data.newName) : this.renameGuest(event.data.newName);
+					renaming.catch(error => im_lib_logger.Logger.error('guest rename failed', error));
 				});
 				this.viewPort.subscribe(call_mapping.ViewEvent.onUserPinned, event => {
 					if (event.data.userId) {
@@ -741,7 +808,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 				} else if (main_core.Type.isPlainObject(error) && error.code) {
 					errorCode = error.code == 'access_denied' ? 'ACCESS_DENIED' : error.code;
 				}
-				this.onCallFailure({
+				this.#onCallFailure({
 					code: errorCode,
 					message: error.message || ''
 				});
@@ -763,7 +830,8 @@ this.BX.Messenger = this.BX.Messenger || {};
 				onAskSpeakButtonClicked: () => this.onCallViewFloorRequestButtonClick(),
 				onUnmuteMicButtonClicked: () => this.onCallViewToggleMuteButtonClick({
 					data: {
-						muted: false
+						muted: false,
+						origin: call_lib_mediaLog.MediaSource.MutePopup
 					}
 				})
 			});
@@ -799,7 +867,11 @@ this.BX.Messenger = this.BX.Messenger || {};
 			});
 			this.layoutService.subscribe('LayoutService::onShowChat', () => this.layoutService.fold(this.params.name ?? ''));
 			this.layoutService.subscribe('LayoutService::onShowWebScreenSharePopup', () => {
-				this.layoutService?.showWebScreenSharePopup(Call__namespace.WebScreenSharePopup, this.viewPort?.getButtonElement('screen'), () => this.onCallViewToggleScreenSharingButtonClick(), this.viewPort?.container);
+				this.layoutService?.showWebScreenSharePopup(Call__namespace.WebScreenSharePopup, this.viewPort?.getButtonElement('screen'), () => this.onCallViewToggleScreenSharingButtonClick({
+					data: {
+						origin: call_lib_mediaLog.MediaSource.Popup
+					}
+				}), this.viewPort?.container);
 			});
 			this.layoutService.subscribe('LayoutService::onHideScreenShare', () => {
 				this.floatingWindowService?.hideScreenShareWindow();
@@ -963,7 +1035,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 					});
 					this.copilotUiService?.updateState({
 						isCopilotActive,
-						callId: this.currentCall?.id
+						callId: Call.Util.getAnalyticsCallIdentifier(this.currentCall)
 					});
 				});
 			});
@@ -981,10 +1053,15 @@ this.BX.Messenger = this.BX.Messenger || {};
 				this.floatingWindowService.subscribe('FloatingWindowService::onStopSharing', () => {
 					im_v2_lib_desktopApi.DesktopApi.activateWindow();
 					im_v2_lib_desktopApi.DesktopApi.changeTab('im');
-					this.onCallViewToggleScreenSharingButtonClick();
+					this.onCallViewToggleScreenSharingButtonClick({
+						data: {
+							origin: call_lib_mediaLog.MediaSource.DesktopFloating
+						}
+					});
 				});
 				this.floatingWindowService.subscribe('FloatingWindowService::onChangeScreen', () => {
 					if (this.currentCall) {
+						this.#logScreenShareStartRequested(call_lib_mediaLog.MediaSource.DesktopFloating, true);
 						this.currentCall.startScreenSharing(true);
 					}
 				});
@@ -1017,12 +1094,11 @@ this.BX.Messenger = this.BX.Messenger || {};
 					} else {
 						const hashFromCookie = this.getUserHashCookie();
 						if (hashFromCookie) {
-							call_lib_callTokenManager.CallTokenManager.setQueryParams({
-								call_auth_id: hashFromCookie,
-								videoconf_id: this.params.conferenceId
-							});
 							this.restClient.setAuthId(hashFromCookie);
 							this.restClient.setChatId(this.getChatId());
+							// The guest has no usable session for REST: the token manager must load
+							// through the client that carries the conference credentials.
+							call_lib_callTokenManager.CallTokenManager.setRestClient(this.restClient);
 							this.controller.getStore().commit('conference/user', {
 								id: this.params.userId,
 								hash: hashFromCookie,
@@ -1042,6 +1118,10 @@ this.BX.Messenger = this.BX.Messenger || {};
 			if (typeof BX.SidePanel !== 'undefined') {
 				BX.SidePanel.Instance.disableAnchorBinding();
 			}
+
+			// Taken before the request: the answer carries a JWT minted for the name known at this
+			// moment, and a rename landing while it flies must leave that JWT undated, not fresh.
+			const tokenEpoch = call_lib_callTokenManager.CallTokenManager.getUserTokenEpoch();
 			return this.restClient.callMethod('call.user.register', {
 				alias: this.params.alias,
 				user_hash: this.getUserHashCookie() || ''
@@ -1063,15 +1143,14 @@ this.BX.Messenger = this.BX.Messenger || {};
 				this.viewPort.setLocalUserId(id);
 				Call__namespace.Engine.setCurrentUserId(this.controller.getUserId());
 				Call__namespace.EngineLegacy.setCurrentUserId(this.controller.getUserId());
-				call_lib_callTokenManager.CallTokenManager.setUserToken(userToken);
+				call_lib_callTokenManager.CallTokenManager.setUserToken(userToken, tokenEpoch);
 				if (created) {
 					this.params.userCount++;
 				}
-				call_lib_callTokenManager.CallTokenManager.setQueryParams({
-					call_auth_id: hash,
-					videoconf_id: this.params.conferenceId
-				});
 				this.restClient.setAuthId(hash);
+				// The guest has no usable session for REST: the token manager must load
+				// through the client that carries the conference credentials.
+				call_lib_callTokenManager.CallTokenManager.setRestClient(this.restClient);
 				void this.pullClient.start();
 				return resolve();
 			});
@@ -1161,6 +1240,15 @@ this.BX.Messenger = this.BX.Messenger || {};
 					type
 				} = mutation;
 				if (type === 'users/update' && payload.fields.name) {
+					// Notification texts resolve the name through Util.getUser. Merge into an existing record
+					// only: a { name } stub would block the portal fetch for the fields it does not carry.
+					if (Call.Util.getUserCached(payload.id)) {
+						Call.Util.setUserData({
+							[payload.id]: {
+								name: payload.fields.name
+							}
+						});
+					}
 					if (!this.viewPort) {
 						return false;
 					}
@@ -1336,6 +1424,11 @@ this.BX.Messenger = this.BX.Messenger || {};
 			if (!this.currentCall || !this.currentCall.ready) {
 				return;
 			}
+
+			// All outputs of one change resolve to a single target, so the view applies it once.
+			let speakerTarget = null;
+			// the stored choice itself: defaultSpeaker would stand in the first output for a choice missing from the list
+			const savedSpeaker = Call__namespace.Hardware.savedSpeaker;
 			for (const deviceInfo of deviceList) {
 				switch (deviceInfo.kind) {
 					case 'audioinput':
@@ -1361,11 +1454,20 @@ this.BX.Messenger = this.BX.Messenger || {};
 						break;
 					case 'audiooutput':
 						if (this.viewPort && deviceInfo.deviceId === 'default' || isForceUse) {
-							const newDeviceId = Call__namespace.Hardware.getDefaultDeviceIdByGroupId(deviceInfo.groupId, 'audiooutput');
-							this.viewPort.setSpeakerId(newDeviceId);
+							speakerTarget = Call__namespace.Hardware.getDefaultDeviceIdByGroupId(deviceInfo.groupId, 'audiooutput');
+						} else if (deviceInfo.deviceId === this.viewPort?.speakerId || savedSpeaker !== '' && deviceInfo.deviceId === savedSpeaker) {
+							speakerTarget = deviceInfo.deviceId;
+						} else if (speakerTarget === null && this.viewPort && !this.viewPort.speakerId) {
+							speakerTarget = deviceInfo.deviceId;
 						}
 						break;
 				}
+			}
+			if (speakerTarget !== null && this.viewPort) {
+				// The same id means the device came back: its sink has to be applied again.
+				this.viewPort.setSpeakerId(speakerTarget, {
+					force: speakerTarget === this.viewPort.speakerId
+				});
 			}
 		}
 		removeDevicesFromCurrentCall(deviceList) {
@@ -1408,8 +1510,9 @@ this.BX.Messenger = this.BX.Messenger || {};
 								deviceId = Call__namespace.Hardware.getDefaultDeviceIdByGroupId(deviceGroup, 'audiooutput');
 							}
 							if (!deviceId) {
-								this.viewPort.setSpeakerId(speakerIds.length > 0 ? speakerIds[0] : '');
+								deviceId = speakerIds.length > 0 ? speakerIds[0] : '';
 							}
+							this.viewPort.setSpeakerId(deviceId);
 						}
 						break;
 				}
@@ -1438,6 +1541,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 			}
 			this.controller.getStore().commit('conference/startCall');
 			let createdCall = null;
+			let cameraBeforeEntry = null;
 			let callTokenPromise = Promise.resolve(this.callToken);
 			if (call_lib_settingsManager.CallSettingsManager.jwtCallsEnabled && !this.callToken) {
 				callTokenPromise = call_lib_callTokenManager.CallTokenManager.getToken(this.params.chatId);
@@ -1445,8 +1549,14 @@ this.BX.Messenger = this.BX.Messenger || {};
 			callTokenPromise.then(callToken => {
 				this.callToken = callToken;
 				call_lib_callTokenManager.CallTokenManager.setToken(this.params.chatId, this.callToken);
+				cameraBeforeEntry = Call__namespace.Hardware.isCameraOn;
 				return this.callEngine.createCall(this.getCallConfig(videoEnabled)).then(e => {
 					im_lib_logger.Logger.warn('call created', e);
+					this.#logCameraInitialState({
+						requested: videoEnabled,
+						previous: cameraBeforeEntry,
+						joinResult: e
+					});
 					this.currentCall = e.call;
 					createdCall = e.call;
 					if (this.promotedToAdminTimeout) {
@@ -1483,7 +1593,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 					this.releasePreCall();
 					this.bindCallEvents();
 					this.updateCallUser(this.currentCall.userId, {
-						microphoneState: !Call__namespace.Hardware.isMicrophoneMuted
+						microphoneState: !Call__namespace.Hardware.isMicrophoneMuted && !this.currentCall.microphoneMutedBySystem
 					});
 					if (e.isNew) {
 						call_lib_analytics.Analytics.getInstance().onStartVideoconf({
@@ -1498,7 +1608,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 							isVpnActive: this.#isVpnConnected(),
 							userCounter: this.currentCall.associatedEntity?.userCounter
 						});
-						this.currentCall.inviteUsers();
+						this.currentCall.inviteUsers().catch(error => im_lib_logger.Logger.error('invite users failed', error));
 					} else {
 						this.currentCall.answer({
 							joinAsViewer: viewerMode
@@ -1521,6 +1631,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 				im_lib_logger.Logger.error('creating call error', error);
 				let errorCode = Call__namespace.Util.getCallConnectionErrorCode(error);
 				const errorMessage = Call__namespace.Util.getCallConnectionErrorMessage(error);
+				const errorName = Call__namespace.Util.getCallConnectionErrorClass(error);
 				if (errorCode === 'CLIENT_UNCLASSIFIED' && error?.message) {
 					errorCode = Call__namespace.getUnknownErrorType(error?.message);
 				}
@@ -1530,11 +1641,16 @@ this.BX.Messenger = this.BX.Messenger || {};
 					callType: call_lib_analytics.Analytics.AnalyticsType.videoconf,
 					// The room of this attempt, not this.currentCall: a failure before the room
 					// exists sends no identifier rather than the one of a call still running.
-					callId: Call.Util.getCallIdentifier(createdCall),
+					callId: Call.Util.getAnalyticsCallIdentifier(createdCall),
 					errorCode,
 					errorMessage,
+					errorName,
 					isVpnActive: this.#isVpnConnected(),
 					isOffline: Call.Util.isOfflineJoinFailure(errorCode, navigator.onLine)
+				});
+				this.notificationService?.handleServerSideStartFailure({
+					errorCode,
+					viewPort: this.viewPort
 				});
 				this.initCallPromise = null;
 			});
@@ -1550,7 +1666,18 @@ this.BX.Messenger = this.BX.Messenger || {};
 			}
 			const video = BX.prop.getBoolean(options, 'video', false);
 			const joinAsViewer = BX.prop.getBoolean(options, 'joinAsViewer', false);
-			Call__namespace.Hardware.isCameraOn = Boolean(video);
+			const cameraBeforeEntry = Call__namespace.Hardware.isCameraOn;
+			Call__namespace.Hardware.setIsCameraOn({
+				isCameraOn: Boolean(video),
+				trace: {
+					source: call_lib_mediaLog.MediaSource.Join,
+					reason: call_lib_mediaLog.MediaReason.UserChoice
+				}
+			});
+			this.#logCameraInitialState({
+				requested: video,
+				previous: cameraBeforeEntry
+			});
 			if (im_lib_utils.Utils.device.isMobile()) {
 				this.viewPort.show();
 			} else {
@@ -1617,7 +1744,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 					this.checkAvailableMicrophone();
 					this.checkAvailableCamera();
 					this.updateCallUser(this.currentCall.userId, {
-						microphoneState: !Call__namespace.Hardware.isMicrophoneMuted
+						microphoneState: !Call__namespace.Hardware.isMicrophoneMuted && !this.currentCall.microphoneMutedBySystem
 					});
 				}
 				this.currentCall.answer({
@@ -1638,6 +1765,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 			}).catch(error => {
 				let errorCode = Call__namespace.Util.getCallConnectionErrorCode(error);
 				const errorMessage = Call__namespace.Util.getCallConnectionErrorMessage(error);
+				const errorName = Call__namespace.Util.getCallConnectionErrorClass(error);
 				if (errorCode === 'CLIENT_UNCLASSIFIED' && error?.message) {
 					errorCode = Call__namespace.getUnknownErrorType(error?.message);
 				}
@@ -1651,10 +1779,19 @@ this.BX.Messenger = this.BX.Messenger || {};
 					errorCode,
 					callId: callUuid,
 					errorMessage,
+					errorName,
 					isVpnActive: this.#isVpnConnected(),
 					isRoomClosed: error?.isRoomClosed === true,
 					isOffline: Call.Util.isOfflineJoinFailure(errorCode, navigator.onLine)
 				});
+
+				// a finished conference is refused with a server code too, but it is not a failure on our side
+				if (error?.isRoomClosed !== true) {
+					this.notificationService?.handleServerSideStartFailure({
+						errorCode,
+						viewPort: this.viewPort
+					});
+				}
 				this.initCallPromise = null;
 			}).finally(() => this.#endStartingCallLogContext(startingCallLogContext));
 		}
@@ -1693,17 +1830,16 @@ this.BX.Messenger = this.BX.Messenger || {};
 				this.removeCallEvents();
 				this.removeAdditionalEvents();
 				if (this.currentCall.isScreenSharingStarted()) {
-					this.currentCall.stopScreenSharing();
+					this.currentCall.stopScreenSharing({
+						reason: call_lib_mediaLog.MediaReason.Hangup
+					});
 				}
 				this.currentCall.hangup(false, '', finishCall);
 			}
 			if (im_lib_utils.Utils.platform.isBitrixDesktop()) {
 				this.floatingWindowService?.destroy();
 				this.floatingWindowService = null;
-				window.close();
-				// if the conference was opened incorrectly, then "window.close();" may not work in some cases
-				// as a workaround, we can redirect the user back to the portal's front page.
-				location.href = '/';
+				this.closeDesktopWindow();
 			} else {
 				this.viewPort.releaseLocalMedia();
 				this.viewPort.close();
@@ -1714,10 +1850,28 @@ this.BX.Messenger = this.BX.Messenger || {};
 			}
 			this.notificationService?.closeRiseYouHandToTalkPopup();
 			this.layoutService?.closeWebScreenSharePopup();
+			this.backgroundPublication.detach();
+			Call.Hardware.setProcessedVideoCarrierCheck(null);
 			main_core_events.EventEmitter.unsubscribe(im_const.EventType.textarea.focus, this.onInputFocusHandler);
 			main_core_events.EventEmitter.unsubscribe(im_const.EventType.textarea.blur, this.onInputBlurHandler);
 			main_core_events.EventEmitter.unsubscribe(im_const.EventType.conference.userRenameFocus, this.onInputFocusHandler);
 			main_core_events.EventEmitter.unsubscribe(im_const.EventType.conference.userRenameBlur, this.onInputBlurHandler);
+		}
+		closeDesktopWindow() {
+			const ownWindowName = im_v2_lib_utils.Utils.conference.getWindowNameByCode(this.params.alias);
+			// the server resolves the alias case-insensitively, so the code of the link may differ in case
+			if (ownWindowName && window.name.toLowerCase() === ownWindowName.toLowerCase()) {
+				// the conference window is created natively, so "window.close();" is ignored in it
+				im_v2_lib_desktopApi.DesktopApi.closeWindow();
+				return;
+			}
+			window.close();
+			// if the conference was opened incorrectly, then "window.close();" may not work in some cases
+			// as a workaround, we can redirect the user back to the portal's front page.
+			this.redirectToPortalFrontPage();
+		}
+		redirectToPortalFrontPage() {
+			location.href = '/';
 		}
 		restart() {
 			if (this.currentCall) {
@@ -1745,6 +1899,9 @@ this.BX.Messenger = this.BX.Messenger || {};
 				this[name]?.destroy();
 				this[name] = null;
 			}
+
+			// kept for the next view: only the picker and the feed of this one go
+			this.#reactionsUiService.destroy();
 		}
 		kickFromCall() {
 			this.setError(call_const.ConferenceErrorCode.kickedFromCall);
@@ -1862,7 +2019,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 		#getRecordButtonState() {
 			return {
 				isCloudRecordFeaturesEnabled: this.currentCall?.isCloudRecordFeaturesEnabled ?? false,
-				callId: this.currentCall?.id,
+				callId: Call.Util.getAnalyticsCallIdentifier(this.currentCall),
 				isServiceEnabled: Call__namespace.CallCloudRecord.serviceEnabled,
 				// the announcement is synchronised before the conference is joined, and the local record
 				// asks the provider of a call that does not exist yet
@@ -1874,10 +2031,12 @@ this.BX.Messenger = this.BX.Messenger || {};
 		/**
 		 * The recording limit is applied by the view before the click ever reaches this controller
 		 * (`onClickButtonWithLimit`): the button opens the limit article instead of the menu, so it must
-		 * announce no layer either. Read from the portal features, the same source the view reads.
+		 * announce no layer either. Read from the portal features, the same source the view reads, down to
+		 * its default: a limit the portal said nothing about restricts nothing.
 		 */
 		#isRecordLimitReached() {
-			return !Call.Util.getCallFeatures()?.call_record?.enable;
+			const recordLimit = Call.Util.getCallFeatures()?.call_record;
+			return Boolean(recordLimit) && !recordLimit.enable;
 		}
 
 		/**
@@ -2011,7 +2170,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 				fromUserId: this.callEngine.getCurrentUserId()
 			});
 			call_lib_analytics.Analytics.getInstance().onTurnOffParticipantStream({
-				callId: this._getCallIdentifier(this.currentCall),
+				callId: Call.Util.getAnalyticsCallIdentifier(this.currentCall),
 				callType: this.getCallType(),
 				typeOfSetting: typeOfStream
 			});
@@ -2023,46 +2182,137 @@ this.BX.Messenger = this.BX.Messenger || {};
 			});
 			if (allow) {
 				call_lib_analytics.Analytics.getInstance().onAllowPermissionToSpeakResponse({
-					callId: this._getCallIdentifier(this.currentCall),
+					callId: Call.Util.getAnalyticsCallIdentifier(this.currentCall),
 					callType: this.getCallType()
 				});
 			} else {
 				call_lib_analytics.Analytics.getInstance().onDisallowPermissionToSpeakResponse({
-					callId: this._getCallIdentifier(this.currentCall),
+					callId: Call.Util.getAnalyticsCallIdentifier(this.currentCall),
 					callType: this.getCallType()
 				});
 			}
 		}
+
+		/**
+		 * Renames are serialised. The editor closes on $nextTick without awaiting, so a second rename
+		 * can be requested while the first is still in flight; with both on the wire at once the order
+		 * the server writes them in is its own business, and no client-side counter can stand in for
+		 * the server's version of the state. One request at a time makes the order the server sees the
+		 * order the user asked for. The user waits for nothing either way — the editor never awaited.
+		 *
+		 * The guarantee has one hole, and it is deliberate: a request that gets no answer within
+		 * RENAME_REQUEST_TIMEOUT_MS releases the queue while still being on the wire, so the next
+		 * rename can overlap with it. Holding the queue instead would wedge renaming for good, since
+		 * the transport can neither time out nor be aborted. Closing the hole properly needs a way to
+		 * cancel the request or a version from the server; neither exists today.
+		 */
 		async renameGuest(newName) {
-			if (this.viewPort.localUser) {
+			const previous = this.renamePending ?? Promise.resolve();
+			const mine = previous.catch(() => {}).then(() => this.applyGuestRename(newName));
+
+			// A failed rename must not break the chain for the next one.
+			this.renamePending = mine.catch(() => {});
+			return mine;
+		}
+		async applyGuestRename(newName) {
+			if (this.viewPort?.localUser) {
 				this.viewPort.localUser.userModel.renameRequested = true;
 			}
 			try {
-				const response = await this.setUserName(newName);
-				const result = response?.answer?.result;
-				if (main_core.Type.isString(result?.userToken) && result.userToken.length > 0) {
-					call_lib_callTokenManager.CallTokenManager.setUserToken(result.userToken);
+				// The token is minted at the start of the round trip and applied at its end: a rename
+				// landing in between must not be silenced by the token we are about to apply.
+				// Our own rename echoes back to us as well — the server sends `callUserNameUpdate` to the
+				// author too — and either order converges: whichever of the two lands first, the token
+				// ends up not fresh and the next join reloads it. The cost is one extra `getCallToken`,
+				// the price of the client not telling its own echo from a foreign one. (Which order is
+				// the likely one is not worth stating: pull is only flushed after the answer is built,
+				// but the delivery times are not ours to predict.)
+				const tokenEpoch = call_lib_callTokenManager.CallTokenManager.getUserTokenEpoch();
+				// The same idea for the name, on a counter of its own. The token epoch cannot stand in for
+				// it: a portal key rotation moves the epoch as well and confirms no name, so gating the name
+				// on it would drop a name the server has just confirmed.
+				const nameGeneration = Call__namespace.Engine.getOwnNameGeneration();
+				let response = null;
+				let timer = null;
+				try {
+					response = await Promise.race([this.setUserName(newName), new Promise(resolve => {
+						timer = setTimeout(() => resolve(RENAME_ANSWER_LATE), RENAME_REQUEST_TIMEOUT_MS);
+					})]);
+				} catch (error) {
+					im_lib_logger.Logger.error('error setting name', error);
+					// `rest.client` rejects a refusal and a broken transport the same way; only the code
+					// separates them. A transport failure says nothing about what the server did.
+
+					return call_const.classifyRenameFailure(error);
+				} finally {
+					clearTimeout(timer);
 				}
-				this.currentCall?.updateUserData({
-					name: newName
-				});
-				if (this.viewPort.localUser) {
-					this.viewPort.localUser.userModel.wasRenamed = true;
+				if (response === RENAME_ANSWER_LATE) {
+					// Nothing local is applied: there is no answer to take a token from, and announcing a
+					// name the server may not hold would be a guess. The request is still on the wire, so
+					// the outcome is unknown rather than refused — pull carries the authoritative name.
+					im_lib_logger.Logger.warn('no answer for the rename in time, leaving the name as requested', newName);
+					return call_const.RenameOutcome.unknown;
 				}
-				im_lib_logger.Logger.log('setting name to', newName);
-			} catch (error) {
-				im_lib_logger.Logger.error('error setting name', error);
+
+				// The server has accepted the name, so the result is already true: a failure of a local
+				// side effect must not roll the name back in the UI, and must not reject either — the
+				// callers treat this method as a plain boolean.
+				try {
+					const result = response?.answer?.result;
+					if (main_core.Type.isString(result?.userToken) && result.userToken.length > 0) {
+						// An older answer would put back a JWT minted for the previous name, and the next
+						// /v2/join after a reconnect would announce it — the very defect this task fixes.
+						call_lib_callTokenManager.CallTokenManager.setUserToken(result.userToken, tokenEpoch);
+					}
+
+					// A rename the server confirmed while ours was on the wire has already applied both
+					// effects below, with the name the server holds — and that rename may well be someone
+					// else's, made by the owner of the conference. Applying ours on top would put the name
+					// of the previous round back into the room and into the engine. Our own echo moves the
+					// counter too, and skipping on it costs nothing: it carries the very name we are holding.
+					if (Call__namespace.Engine.getOwnNameGeneration() === nameGeneration) {
+						// Only the new BitrixCall carries updateUserData; the legacy engine call has no such method.
+						this.currentCall?.updateUserData?.({
+							name: newName
+						});
+						// updateUserData reaches the room only once: it is either sent now or held until the
+						// room is reachable, and is dropped after the first publish. The name republished on
+						// every later reconnect comes from the engine, which otherwise learns of a rename only
+						// by pull — so a reconnect in that window would put the previous name back.
+						Call__namespace.Engine.setOwnUserName(newName);
+					}
+					if (this.viewPort?.localUser) {
+						this.viewPort.localUser.userModel.wasRenamed = true;
+					}
+					im_lib_logger.Logger.log('setting name to', newName);
+				} catch (error) {
+					im_lib_logger.Logger.error('error applying the new name locally', error);
+				}
+				return call_const.RenameOutcome.accepted;
+			} finally {
+				// The flag means "a request of ours is in flight", so every way out withdraws it — the
+				// successful one included. It used to stay raised after a success, and the tile then
+				// refused every later rename; an unexpected throw before the request left it raised too.
+				if (this.viewPort?.localUser) {
+					this.viewPort.localUser.userModel.renameRequested = false;
+				}
 			}
 		}
-		renameGuestMobile(newName) {
-			this.setUserName(newName).then(() => {
-				im_lib_logger.Logger.log('setting mobile name to', newName);
-				if (this.viewPort.renameSlider) {
-					this.viewPort.renameSlider.close();
-				}
-			}).catch(error => {
-				im_lib_logger.Logger.error('error setting name', error);
-			});
+		async renameGuestMobile(newName) {
+			const outcome = await this.renameGuest(newName);
+			// The slider closes on success only. A refusal or an unknown outcome leaves it open with
+			// the name the guest typed, so there is something to retry from — and the confirm button
+			// has to stop claiming a request is still running, or there is nothing to retry with.
+			if (outcome !== call_const.RenameOutcome.accepted) {
+				this.viewPort?.toggleRenameSliderInputLoader?.(false);
+				return;
+			}
+
+			// The wait above is a long one — a round trip, or the whole ceiling of it — and the guest
+			// may have left the conference meanwhile. Everything below is optional for that reason,
+			// the way the rest of this method's neighbourhood treats the view port.
+			this.viewPort?.renameSlider?.close();
 		}
 		onCallButtonClick(event) {
 			const buttonName = event.data.buttonName;
@@ -2103,6 +2353,12 @@ this.BX.Messenger = this.BX.Messenger || {};
 				},
 				toggleVideo: event => {
 					event.data.video = Boolean(event.data.video);
+					call_lib_mediaLog.MediaLog.write({
+						event: call_lib_mediaLog.MediaLogEvent.CameraToggleRequested,
+						kind: call_lib_mediaLog.MediaKind.Camera,
+						...this.#getMediaTrace(event.data),
+						requested: event.data.video
+					});
 					call_lib_analytics.Analytics.getInstance().onToggleCamera({
 						video: event.data.video,
 						callId: this.currentCall ? this.currentCall.uuid : 0,
@@ -2131,6 +2387,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 				},
 				fullscreen: () => this.toggleFullScreen(),
 				floorRequest: this.onCallViewFloorRequestButtonClick.bind(this),
+				reactions: () => this.#reactionsUiService.onButtonClick(event.data),
 				feedback: () => this.feedbackUiService?.onButtonClick({
 					callId: this.currentCall?.uuid,
 					instanceId: this.currentCall?.instanceId,
@@ -2147,7 +2404,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 				copilot: () => this.copilotUiService?.onButtonClick({
 					isCopilotActive: this.currentCall?.isCopilotActive ?? false,
 					isCopilotFeaturesEnabled: this.currentCall?.isCopilotFeaturesEnabled ?? false,
-					callId: this.currentCall?.id
+					callId: Call.Util.getAnalyticsCallIdentifier(this.currentCall)
 				})
 			};
 			if (handlers[buttonName]) {
@@ -2169,6 +2426,21 @@ this.BX.Messenger = this.BX.Messenger || {};
 			this.notificationService?.showPushToTalkHint(this.layoutService?.isFolded ? null : this.viewPort?.buttons?.microphone?.elements?.icon);
 		}
 		onCallViewToggleMuteButtonClick(event) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicToggleRequested,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				...this.#getMediaTrace(event.data),
+				requested: !event.data.muted
+			});
+
+			// while the system holds the input muted, a toggle would only flip a choice the user cannot hear
+			// the effect of; push-to-talk still reaches the choice
+			if (this.currentCall?.microphoneMutedBySystem === true && event.data.origin !== call_lib_mediaLog.MediaSource.PushToTalk) {
+				this.#logMicCommandDropped(this.#getMediaTrace(event.data), call_lib_mediaLog.MediaReason.MutedBySystem, !event.data.muted);
+				this.notificationService?.showMicrophoneMutedBySystem();
+				return;
+			}
+
 			// the report goes out after the command, not before it: the handler applies the state
 			// synchronously, but leaves silently when there is no microphone and when the user is
 			// not the room speaker, and an unapplied command must not reach analytics
@@ -2195,11 +2467,14 @@ this.BX.Messenger = this.BX.Messenger || {};
 			});
 		}
 		#onCallViewToggleMuteHandler(e) {
+			const trace = this.#getMediaTrace(e);
 			if (!e.muted && !Call.Hardware?.hasMicrophone()) {
+				this.#logMicCommandDropped(trace, call_lib_mediaLog.MediaReason.NoDevices);
 				return;
 			}
 			const currentRoom = this.currentCall && this.currentCall.currentRoom && this.currentCall.currentRoom();
 			if (currentRoom && currentRoom.speaker != this.userId && !e.muted) {
+				this.#logMicCommandDropped(trace, call_lib_mediaLog.MediaReason.NotRoomSpeaker);
 				this.currentCall.requestRoomSpeaker();
 				return;
 			}
@@ -2208,7 +2483,8 @@ this.BX.Messenger = this.BX.Messenger || {};
 			}
 			Call.Hardware.setIsMicrophoneMuted({
 				isMicrophoneMuted: e.muted,
-				calledProgrammatically: Boolean(e.calledProgrammatically)
+				calledProgrammatically: Boolean(e.calledProgrammatically),
+				trace
 			});
 			this.notificationService?.closeMutePopup();
 			if (!e.muted) {
@@ -2228,33 +2504,96 @@ this.BX.Messenger = this.BX.Messenger || {};
 			}
 			if (this.currentCall?.userId) {
 				this.updateCallUser(this.currentCall.userId, {
-					microphoneState: !e.muted
+					microphoneState: !e.muted && !this.currentCall.microphoneMutedBySystem
 				});
 			}
 			if (!this.currentCall) {
 				this.template.$emit('setMicState', !e.muted);
 			}
 		}
-		onCallViewToggleScreenSharingButtonClick() {
-			call_lib_analytics.Analytics.getInstance().onScreenShareBtnClick({
-				callId: this.currentCall.uuid,
-				callType: call_lib_analytics.Analytics.AnalyticsType.videoconf
+
+		/**
+		 * A command carries its trace when the conference itself issues it; a command of the view names
+		 * only its origin, and one without either is programmatic.
+		 */
+		#getMediaTrace(data) {
+			if (data?.trace) {
+				return data.trace;
+			}
+			return {
+				source: data?.origin ?? call_lib_mediaLog.MediaSource.System,
+				reason: data?.origin ? call_lib_mediaLog.MediaReason.UserChoice : call_lib_mediaLog.MediaReason.Unspecified
+			};
+		}
+		#logMicCommandDropped(trace, reason, requested = true) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicCommandDropped,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: trace.source,
+				reason,
+				requested
 			});
+		}
+		#logCameraToggleRejected(trace, reason, requested) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraToggleRejected,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				source: trace.source,
+				reason,
+				requested
+			});
+		}
+
+		/**
+		 * The only record of the camera on entry: the engine applies the state under the trace passed in
+		 * cameraTrace and leaves the record to this entry.
+		 */
+		#logCameraInitialState({
+			requested,
+			previous,
+			joinResult = null
+		}) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraInitialState,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason: call_lib_mediaLog.MediaReason.UserChoice,
+				requested: Boolean(requested),
+				applied: Call__namespace.Hardware.isCameraOn,
+				previous,
+				...(main_core.Type.isBoolean(joinResult?.isNew) ? {
+					attachedToExisting: !joinResult.isNew
+				} : {})
+			});
+		}
+		onCallViewToggleScreenSharingButtonClick(event) {
+			if (!event?.calledProgrammatically) {
+				call_lib_analytics.Analytics.getInstance().onScreenShareBtnClick({
+					callId: this.currentCall.uuid,
+					callType: call_lib_analytics.Analytics.AnalyticsType.videoconf
+				});
+			}
+			const trace = this.#getMediaTrace(event?.data);
 			if (this.getFeatureState('screenSharing') === ConferenceApplication.FeatureState.Limited) {
+				this.#logScreenShareStartBlocked(trace, call_lib_mediaLog.MediaReason.TariffLimit);
 				this.showFeatureLimitSlider('screenSharing');
 				return;
 			}
 			if (this.getFeatureState('screenSharing') === ConferenceApplication.FeatureState.Disabled) {
+				this.#logScreenShareStartBlocked(trace, call_lib_mediaLog.MediaReason.Disabled);
 				return;
 			}
 			if (this.currentCall.isScreenSharingStarted()) {
-				this.currentCall.stopScreenSharing();
+				this.currentCall.stopScreenSharing({
+					reason: this.#getScreenShareStopReason(trace)
+				});
 				if (this.#isCommonRecordStarted() && this.#canLocalRecord()) {
 					BXDesktopSystem.CallRecordStopSharing();
 				}
 				this.floatingWindowService?.hideScreenShareWindow();
 				this.layoutService?.closeWebScreenSharePopup();
 			} else {
+				this.#logScreenShareStartRequested(trace.source, false);
 				BX.ajax.runAction('call.Call.onShareScreen', {
 					data: {
 						callUuid: this.currentCall.uuid
@@ -2265,6 +2604,33 @@ this.BX.Messenger = this.BX.Messenger || {};
 					isForceOpen: true
 				});
 			}
+		}
+		#getScreenShareStopReason(trace) {
+			const reasonsBySource = {
+				[call_lib_mediaLog.MediaSource.Button]: call_lib_mediaLog.MediaReason.UserButton,
+				[call_lib_mediaLog.MediaSource.Hotkey]: call_lib_mediaLog.MediaReason.Hotkey,
+				[call_lib_mediaLog.MediaSource.Pip]: call_lib_mediaLog.MediaReason.Pip,
+				[call_lib_mediaLog.MediaSource.Popup]: call_lib_mediaLog.MediaReason.Popup,
+				[call_lib_mediaLog.MediaSource.DesktopFloating]: call_lib_mediaLog.MediaReason.Floating
+			};
+			return reasonsBySource[trace.source] ?? trace.reason;
+		}
+		#logScreenShareStartRequested(source, changeSource) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.ScreenshareStartRequested,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				source,
+				changeSource,
+				cameraOn: Call.Hardware.isCameraOn
+			});
+		}
+		#logScreenShareStartBlocked(trace, reason) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.ScreenshareStartBlocked,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				source: trace.source,
+				reason
+			});
 		}
 		togglePictureInPictureCallWindow(config = {}) {
 			this.pipService?.toggle({
@@ -2321,15 +2687,22 @@ this.BX.Messenger = this.BX.Messenger || {};
 		 * @param { boolean } event.data.hotkey
 		 */
 		#onCallViewToggleVideoButtonClickHandler(e) {
+			// the camera has been decided on since the effect failed to start, so there is nothing
+			// left for a late measurement to give back
+			this.backgroundPublication.forgetCameraTakenByFailure();
+			const trace = this.#getMediaTrace(e);
 			if (!Call.Hardware.initialized) {
+				this.#logCameraToggleRejected(trace, call_lib_mediaLog.MediaReason.NoHardware, Boolean(e.video));
 				return;
 			}
 			if (e.video && Object.values(Call.Hardware.cameraList).length === 0) {
+				this.#logCameraToggleRejected(trace, call_lib_mediaLog.MediaReason.NoDevices, true);
 				return;
 			}
 			Call.Hardware.setIsCameraOn({
 				isCameraOn: e.video,
-				calledProgrammatically: Boolean(e.calledProgrammatically)
+				calledProgrammatically: Boolean(e.calledProgrammatically),
+				trace
 			});
 			if (this.currentCall && !e.video && !this.currentCall.isScreenSharingStarted()) {
 				this.viewPort.releaseLocalMedia();
@@ -2416,7 +2789,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 						this.currentCall.turnOffAllParticipansStream(options);
 					}
 					call_lib_analytics.Analytics.getInstance().onTurnOffAllParticipansStream({
-						callId: this._getCallIdentifier(this.currentCall),
+						callId: Call.Util.getAnalyticsCallIdentifier(this.currentCall),
 						callType: this.getCallType(),
 						typeOfStream: options.data?.typeOfStream
 					});
@@ -2426,7 +2799,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 					if (!options.settingEnabled) {
 						// send only when it turned off
 						call_lib_analytics.Analytics.getInstance().onCallSettingsChanged({
-							callId: this._getCallIdentifier(this.currentCall),
+							callId: Call.Util.getAnalyticsCallIdentifier(this.currentCall),
 							callType: this.getCallType(),
 							typeOfSetting: options.typeOfSetting,
 							settingEnabled: options.settingEnabled
@@ -2440,7 +2813,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 				onOpen: () => {
 					this.notificationService?.setCallControlPanelOpen(true);
 					call_lib_analytics.Analytics.getInstance().onOpenCallSettings({
-						callId: this._getCallIdentifier(this.currentCall),
+						callId: Call.Util.getAnalyticsCallIdentifier(this.currentCall),
 						callType: this.getCallType()
 					});
 				}
@@ -2452,11 +2825,24 @@ this.BX.Messenger = this.BX.Messenger || {};
 		onUpdateCallCopilotState({
 			isTrackRecordOn
 		}) {
-			const updateCopilotActive = this.currentCall.scheme ? this.currentCall.scheme === Call__namespace.CallScheme.classic : !call_lib_settingsManager.CallSettingsManager.jwtCallsEnabled;
-			if (updateCopilotActive) {
+			// The legacy engine stores this state, the JWT one derives it from its recorder and
+			// exposes a getter only, so reading the portal setting here writes into a call the JWT
+			// engine still owns: pull withdraws the setting under a running call
+			// (Engine#onCallV2AvailabilityChanged). Ask the engine initCall() chose, and the call
+			// itself: the page keeps that engine between calls, while a classic call is always served
+			// by the legacy engine and always keeps the property writable.
+			const callEngineStoresCopilotState = this.callEngine === Call__namespace.EngineLegacy || this.currentCall?.scheme === Call__namespace.CallScheme.classic;
+			if (callEngineStoresCopilotState) {
 				this.currentCall.isCopilotActive = isTrackRecordOn;
 			}
-			this.viewPort.updateCopilotState(this.currentCall.isCopilotActive);
+
+			// The view follows the announced state, not the call: the JWT engine moves its getter from
+			// the recorder of this very client only (BitrixCall#onRecorderStatusChanged), while the
+			// pull event about somebody else's switch merely republishes itself
+			// (BitrixCall#onPullEventSwitchTrackRecordStatus). Reading the call back would leave the
+			// mark of CoPilot on its previous state, the way Controller#onUpdateCallCopilotState of an
+			// ordinary call never does.
+			this.viewPort.updateCopilotState(isTrackRecordOn);
 		}
 		onCallViewFloorRequestButtonClick() {
 			call_lib_analytics.Analytics.getInstance().onFloorRequest({
@@ -2482,6 +2868,17 @@ this.BX.Messenger = this.BX.Messenger || {};
 			}
 		}
 		bindCallEvents() {
+			// Reset the QoS notification anti-spam budget at call start, not only in
+			// removeCallEvents(): the legacy conference teardown (onCallDestroy sets
+			// currentCall = null, then restart()) can skip removeCallEvents(), which would
+			// leak a reached per-call limit into the next call in this app instance.
+			this._qosNotifyLastTs = 0;
+			this._qosNotifyCount = 0;
+			// A share of the previous call leaks along the same path. Reporting it late is still better
+			// than dropping it: the identifier it carries is that of the call it belongs to, and the state
+			// left behind would turn the first local stream of the next call into the end of a share
+			// nobody started.
+			this.#reportScreenShareStopped();
 			this.currentCall.addEventListener(Call__namespace.Event.onUserInvited, this.onCallUserInvitedHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onUserJoined, this.onCallUserJoinedHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onDestroy, this.onCallDestroyHandler);
@@ -2515,12 +2912,21 @@ this.BX.Messenger = this.BX.Messenger || {};
 			this.currentCall.addEventListener(Call__namespace.Event.onParticipantReconnected, this._onParticipantReconnectedHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onUpdateLastUsedCameraId, this.onUpdateLastUsedCameraIdHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onConnectionQualityChanged, this.onCallConnectionQualityChangedHandler);
+			this.currentCall.addEventListener(Call__namespace.Event.onQoSStateChanged, this.onCallQoSStateChangedHandler);
+			this.currentCall.addEventListener(Call__namespace.Event.onQoSNotifyRequested, this.onCallQoSNotifyRequestedHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onToggleRemoteParticipantVideo, this.onCallToggleRemoteParticipantVideoHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onGetUserMediaEnded, this._onGetUserMediaEndedHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onGetUserMediaFailed, this._onGetUserMediaFailedHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onSwitchTrackRecordStatus, this._onSwitchTrackRecordStatusHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onCameraPublishing, this.onCameraPublishingHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onMicrophonePublishing, this.onMicrophonePublishingdHandler);
+			this.currentCall.addEventListener(Call__namespace.Event.onMicrophoneMutedBySystem, this.#onCallMicrophoneMutedBySystem);
+			this.currentCall.addEventListener(Call__namespace.Event.onMicrophoneSilent, this.#onCallMicrophoneSilent);
+			// a call bound after its capture may already hold the system mute, and its event has gone by;
+			// the balloon is left alone: it belongs to the moment the system muted the input
+			if (this.currentCall.microphoneMutedBySystem) {
+				this.viewPort?.setMicrophoneMutedBySystem?.(true);
+			}
 			this.currentCall.addEventListener(Call__namespace.Event.onTurnOnCamera, this._onTurnOnCameraHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onAllParticipantsAudioMuted, this._onAllParticipantsAudioMutedHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onAllParticipantsVideoMuted, this._onAllParticipantsVideoMutedHandler);
@@ -2530,12 +2936,18 @@ this.BX.Messenger = this.BX.Messenger || {};
 			this.currentCall.addEventListener(Call__namespace.Event.onUserRoleChanged, this.onUserRoleChangedHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onYouMuteAllParticipants, this._onYouMuteAllParticipantsHandler);
 			this.currentCall.addEventListener(Call__namespace.Event.onParticipantMuted, this.#onParticipantMuted);
+			this.currentCall.addEventListener(Call__namespace.Event.onUserReaction, this.#onCallUserReaction);
 
 			// what can be recorded is known only once the call and its provider are: until then the button
 			// announces the route of a call that does not exist yet
 			this.#syncRecordButtonPopupKind();
+			// the same goes for reactions: only the call knows whether its engine can send them
+			void this.#reactionsUiService.syncButton();
 		}
 		removeCallEvents() {
+			// A share still running when the call ends has ended with it, and left behind it turns the
+			// first local stream of the next call into the end of a share nobody started.
+			this.#reportScreenShareStopped();
 			this.currentCall.removeEventListener(Call__namespace.Event.onUserInvited, this.onCallUserInvitedHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onUserJoined, this.onCallUserJoinedHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onDestroy, this.onCallDestroyHandler);
@@ -2569,12 +2981,24 @@ this.BX.Messenger = this.BX.Messenger || {};
 			this.currentCall.removeEventListener(Call__namespace.Event.onParticipantReconnected, this._onParticipantReconnectedHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onUpdateLastUsedCameraId, this.onUpdateLastUsedCameraIdHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onConnectionQualityChanged, this.onCallConnectionQualityChangedHandler);
+			this.currentCall.removeEventListener(Call__namespace.Event.onQoSStateChanged, this.onCallQoSStateChangedHandler);
+			this.currentCall.removeEventListener(Call__namespace.Event.onQoSNotifyRequested, this.onCallQoSNotifyRequestedHandler);
+			this._qosNotifyLastTs = 0;
+			this._qosNotifyCount = 0;
 			this.currentCall.removeEventListener(Call__namespace.Event.onToggleRemoteParticipantVideo, this.onCallToggleRemoteParticipantVideoHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onGetUserMediaEnded, this._onGetUserMediaEndedHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onGetUserMediaFailed, this._onGetUserMediaFailedHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onSwitchTrackRecordStatus, this._onSwitchTrackRecordStatusHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onCameraPublishing, this.onCameraPublishingHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onMicrophonePublishing, this.onMicrophonePublishingdHandler);
+			this.currentCall.removeEventListener(Call__namespace.Event.onMicrophoneMutedBySystem, this.#onCallMicrophoneMutedBySystem);
+			this.currentCall.removeEventListener(Call__namespace.Event.onMicrophoneSilent, this.#onCallMicrophoneSilent);
+			// the next call starts with its own watch, and the reset of this one never reaches us once unbound
+			if (this.currentCall.microphoneMutedBySystem) {
+				this.#onCallMicrophoneMutedBySystem({
+					muted: false
+				});
+			}
 			this.currentCall.removeEventListener(Call__namespace.Event.onTurnOnCamera, this._onTurnOnCameraHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onAllParticipantsAudioMuted, this._onAllParticipantsAudioMutedHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onAllParticipantsVideoMuted, this._onAllParticipantsVideoMutedHandler);
@@ -2584,6 +3008,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 			this.currentCall.removeEventListener(Call__namespace.Event.onUserRoleChanged, this.onUserRoleChangedHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onYouMuteAllParticipants, this._onYouMuteAllParticipantsHandler);
 			this.currentCall.removeEventListener(Call__namespace.Event.onParticipantMuted, this.#onParticipantMuted);
+			this.currentCall.removeEventListener(Call__namespace.Event.onUserReaction, this.#onCallUserReaction);
 		}
 		onCallUserInvited(e) {
 			this.layoutService?.handleUserJoinEvent('onUserInvited', e, this.currentCall);
@@ -2620,16 +3045,97 @@ this.BX.Messenger = this.BX.Messenger || {};
 			this.layoutService?.handleUserEvent('onUserCameraState', e);
 		}
 		onNeedResetMediaDevicesState() {
-			Call__namespace.Hardware.isMicrophoneMuted = true;
-			Call__namespace.Hardware.isCameraOn = false;
+			const trace = {
+				source: call_lib_mediaLog.MediaSource.System,
+				reason: call_lib_mediaLog.MediaReason.ResetMediaState
+			};
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicForcedReset,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				...trace,
+				level: call_lib_mediaLog.MediaLogLevel.Warning,
+				cameraOffToo: true,
+				microphoneMuted: Call__namespace.Hardware.isMicrophoneMuted,
+				cameraOn: Call__namespace.Hardware.isCameraOn
+			});
+			Call__namespace.Hardware.setIsMicrophoneMuted({
+				isMicrophoneMuted: true,
+				trace
+			});
+			Call__namespace.Hardware.setIsCameraOn({
+				isCameraOn: false,
+				trace
+			});
 			this.notificationService?.showMediaDevicesResetStateHint();
 		}
 		onCallUserVideoPaused(e) {
 			this.layoutService?.handleUserEvent('onUserVideoPaused', e);
 		}
+
+		// Every local stream of the call arrives here, a camera switch included, so the share is
+		// reported by the change of its state and not by the stream that carried the news.
+		#syncScreenSharingState() {
+			const isScreenSharing = this.currentCall.isScreenSharingStarted();
+			const wasScreenSharingReported = this.screenShareStartTime !== null;
+			this.viewPort.setButtonActive('screen', isScreenSharing);
+			if (isScreenSharing) {
+				if (!wasScreenSharingReported) {
+					this.screenShareStartTime = new Date();
+					this.screenShareCallId = this.currentCall.uuid;
+					call_lib_analytics.Analytics.getInstance().onScreenShareStarted({
+						callId: this.screenShareCallId,
+						callType: call_lib_analytics.Analytics.AnalyticsType.videoconf
+					});
+				}
+				this.togglePictureInPictureCallWindow({
+					mediaReceived: true
+				});
+				if (!im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
+					this.layoutService?.showWebScreenSharePopup(Call__namespace.WebScreenSharePopup, this.viewPort.getButtonElement('screen'), () => this.onCallViewToggleScreenSharingButtonClick({
+						data: {
+							origin: call_lib_mediaLog.MediaSource.Popup
+						}
+					}), this.viewPort.container);
+				}
+				this.viewPort.updateButtons();
+				return;
+			}
+			this.#reportScreenShareStopped();
+			this.togglePictureInPictureCallWindow({
+				mediaReceived: true
+			});
+			this.floatingWindowService?.hideScreenShareWindow();
+			this.layoutService?.closeWebScreenSharePopup();
+		}
+
+		/**
+		 * The end of a share is reported from every path a share can end on, and each of them has to
+		 * report it rather than forget it: the time of the start is the only state of a share there is,
+		 * and the analytics sends whatever it is told. Hence the guard - without it a path that never
+		 * saw a share begin would report its end anyway.
+		 */
+		#reportScreenShareStopped() {
+			if (this.screenShareStartTime === null) {
+				return;
+			}
+			call_lib_analytics.Analytics.getInstance().onScreenShareStopped({
+				callId: this.screenShareCallId,
+				callType: call_lib_analytics.Analytics.AnalyticsType.videoconf,
+				status: call_lib_analytics.Analytics.AnalyticsStatus.success,
+				screenShareLength: Call.Util.getTimeInSeconds(this.screenShareStartTime)
+			});
+			this.screenShareStartTime = null;
+			this.screenShareCallId = null;
+		}
 		onCallLocalMediaStopped(e) {
 			if (this.viewPort && e.kind === 'audio') {
-				Call__namespace.Hardware.isMicrophoneMuted = true;
+				Call__namespace.Hardware.setIsMicrophoneMuted({
+					isMicrophoneMuted: true,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.System,
+						reason: call_lib_mediaLog.MediaReason.TrackEnded
+					}
+				});
 			}
 		}
 		onCallRemoteMediaReceived(e) {
@@ -2720,6 +3226,26 @@ this.BX.Messenger = this.BX.Messenger || {};
 		onCallConnectionQualityChanged(e) {
 			this.layoutService?.handleUserEvent('onConnectionQualityChanged', e);
 		}
+		onCallQoSStateChanged(e) {
+			this.layoutService?.handleUserEvent('onQoSStateChanged', e);
+
+			// Local 'bad' from the local resolver (no server notify): show the bad-connection
+			// notification with per-call anti-spam, mirroring the main CallController. Server-sourced
+			// notifications arrive via onCallQoSNotifyRequested (notify=true) instead.
+			if (Call__namespace.isQoSEnabled() && Number(e.userId) === Number(this.params.userId) && e.qosState === 'bad' && e.source !== 'server' && this.notificationService) {
+				const now = Date.now();
+				const withinInterval = this._qosNotifyLastTs > 0 && now - this._qosNotifyLastTs < this._qosNotifyMinIntervalMs;
+				const reachedLimit = this._qosNotifyCount >= this._qosNotifyMaxPerCall;
+				if (!withinInterval && !reachedLimit) {
+					this.notificationService.showQoSBadNotification();
+					this._qosNotifyLastTs = now;
+					this._qosNotifyCount += 1;
+				}
+			}
+		}
+		onCallQoSNotifyRequested(e) {
+			this.notificationService?.showQoSBadNotification();
+		}
 		onCallToggleRemoteParticipantVideo(e) {
 			this.notificationService?.handleRemoteParticipantVideoToggle(e.isVideoShown);
 		}
@@ -2745,7 +3271,11 @@ this.BX.Messenger = this.BX.Messenger || {};
 		onTurnOnCamera() {
 			this.#onCallViewToggleVideoButtonClickHandler({
 				video: true,
-				calledProgrammatically: true
+				calledProgrammatically: true,
+				trace: {
+					source: call_lib_mediaLog.MediaSource.Quality,
+					reason: call_lib_mediaLog.MediaReason.Unspecified
+				}
 			});
 		}
 		onAllParticipantsAudioMuted(e) {
@@ -2829,6 +3359,10 @@ this.BX.Messenger = this.BX.Messenger || {};
 			this.notificationService?.showParticipantMutedNotification(data, this.params.userId);
 			const isMutedForMe = Number(toUserId) === this.params.userId && track?.muted === true;
 			const isRegularUser = Call.Util.isRegularUser(Call.Util.getCurrentUserRole());
+			const trace = {
+				source: call_lib_mediaLog.MediaSource.RemoteAdmin,
+				reason: call_lib_mediaLog.MediaReason.AdminPersonal
+			};
 			if (!isMutedForMe || !isRegularUser) {
 				return;
 			}
@@ -2836,21 +3370,48 @@ this.BX.Messenger = this.BX.Messenger || {};
 				case call_const.ParticipantTrackType.AUDIO:
 					this.#onCallViewToggleMuteHandler({
 						muted: true,
-						calledProgrammatically: true
+						calledProgrammatically: true,
+						trace
 					});
 					break;
 				case call_const.ParticipantTrackType.VIDEO:
 					this.#onCallViewToggleVideoButtonClickHandler({
 						video: false,
-						calledProgrammatically: true
+						calledProgrammatically: true,
+						trace
 					});
 					break;
 				case call_const.ParticipantTrackType.SCREENSHARE:
 					if (this.currentCall?.isScreenSharingStarted()) {
-						this.onCallViewToggleScreenSharingButtonClick();
+						this.onCallViewToggleScreenSharingButtonClick({
+							calledProgrammatically: true,
+							data: {
+								trace
+							}
+						});
 					}
 					break;
 			}
+		};
+		#onCallMicrophoneMutedBySystem = ({
+			muted
+		}) => {
+			this.viewPort?.setMicrophoneMutedBySystem?.(muted);
+			if (muted) {
+				this.notificationService?.showMicrophoneMutedBySystem();
+			} else {
+				this.notificationService?.closeMicrophoneMutedBySystem();
+			}
+
+			// the own row of the participant list shows what the button shows
+			if (this.currentCall?.userId) {
+				this.updateCallUser(this.currentCall.userId, {
+					microphoneState: !Call__namespace.Hardware.isMicrophoneMuted && !muted
+				});
+			}
+		};
+		#onCallMicrophoneSilent = () => {
+			this.notificationService?.showNotification(main_core.Loc.getMessage('CALL_MICROPHONE_NO_SIGNAL'));
 		};
 		removeAdditionalEvents() {
 			window.removeEventListener('focus', () => this.onWindowFocus());
@@ -2863,19 +3424,10 @@ this.BX.Messenger = this.BX.Messenger || {};
 		onCallRemoteMediaUnavailable(e) {
 			this.viewPort?.trackAvailabilityChanged(e.userId, e.kind, e.available);
 		}
+
+		// Kept as public surface of the application: the rule itself lives in Util.isLegacyCall.
 		isLegacyCall(provider, scheme = null) {
-			if (scheme) {
-				return scheme === Call__namespace.CallScheme.classic;
-			}
-			const isLegacyPlainCall = provider === Call__namespace.Provider.Plain && !call_lib_settingsManager.CallSettingsManager.isJwtInPlainCallsEnabled();
-			const isLegacyBitrixCall = provider === Call__namespace.Provider.Bitrix && !call_lib_settingsManager.CallSettingsManager.jwtCallsEnabled;
-			return isLegacyPlainCall || isLegacyBitrixCall;
-		}
-		_getCallIdentifier(call) {
-			if (!call) {
-				return null;
-			}
-			return this.isLegacyCall(call.provider, call.scheme) ? call.id : call.uuid;
+			return Call.Util.isLegacyCall(provider, scheme);
 		}
 		getCallType() {
 			return call_lib_analytics.Analytics.AnalyticsType.videoconf;
@@ -2897,21 +3449,35 @@ this.BX.Messenger = this.BX.Messenger || {};
 		}
 		_onAllParticipantsMuted(e, type) {
 			this.notificationService?.showAllParticipantsMutedNotification(e, type);
+			const trace = e?.reason === 'settings' ? {
+				source: call_lib_mediaLog.MediaSource.RoomSettings,
+				reason: call_lib_mediaLog.MediaReason.RoomSettings
+			} : {
+				source: call_lib_mediaLog.MediaSource.RemoteAll,
+				reason: call_lib_mediaLog.MediaReason.AdminAll
+			};
 			if (!Call.Util.isRegularUser(Call.Util.getCurrentUserRole())) {
 				return;
 			}
 			if (type === 'audio') {
 				this.#onCallViewToggleMuteHandler({
 					muted: true,
-					calledProgrammatically: true
+					calledProgrammatically: true,
+					trace
 				});
 			} else if (type === 'video') {
 				this.#onCallViewToggleVideoButtonClickHandler({
 					video: false,
-					calledProgrammatically: true
+					calledProgrammatically: true,
+					trace
 				});
 			} else if (type === 'screenshare' && this.currentCall.isScreenSharingStarted()) {
-				this.onCallViewToggleScreenSharingButtonClick();
+				this.onCallViewToggleScreenSharingButtonClick({
+					calledProgrammatically: true,
+					data: {
+						trace
+					}
+				});
 			}
 		}
 		onCallJoin(e) {
@@ -2953,7 +3519,7 @@ this.BX.Messenger = this.BX.Messenger || {};
 					status: call_lib_analytics.Analytics.AnalyticsStatus.lastUserLeft,
 					chatId: this.currentCall?.associatedEntity.id,
 					callUsersCount: this.getCallUsers(true).length,
-					callLength: Call.Util.getTimeText(this.currentCall.startDate)
+					callLength: Call.Util.getTimeInSeconds(this.currentCall.startDate)
 				});
 			}
 			this.endCall();
@@ -2968,6 +3534,10 @@ this.BX.Messenger = this.BX.Messenger || {};
 			if (this.#canCloudRecord() && this.#isCommonRecordStarted() && this.commonRecord.initiatorId === this.userId) {
 				this.recordingUiService?.trackCloudRecordStopOnDisconnect(this.currentCall.uuid, call_lib_analytics.Analytics.AnalyticsType.videoconf, this.commonRecord.info, false);
 			}
+
+			// Also before currentCall is cleared: this path skips removeCallEvents() entirely, because
+			// restart() below reads the call this line empties.
+			this.#reportScreenShareStopped();
 			this.currentCall = null;
 			if (this.promotedToAdminTimeout) {
 				clearTimeout(this.promotedToAdminTimeout);
@@ -2993,7 +3563,13 @@ this.BX.Messenger = this.BX.Messenger || {};
 			}
 		}
 		setCameraState(state) {
-			Call__namespace.Hardware.isCameraOn = state;
+			Call__namespace.Hardware.setIsCameraOn({
+				isCameraOn: state,
+				trace: {
+					source: call_lib_mediaLog.MediaSource.Join,
+					reason: call_lib_mediaLog.MediaReason.Unspecified
+				}
+			});
 		}
 		/* endregion 01. Call methods */
 
@@ -3351,6 +3927,10 @@ this.BX.Messenger = this.BX.Messenger || {};
 				enableMicAutoParameters: Call__namespace.Hardware.enableMicAutoParameters,
 				joinExisting: Boolean(joinExisting),
 				token: this.callToken,
+				cameraTrace: {
+					source: call_lib_mediaLog.MediaSource.Join,
+					reason: call_lib_mediaLog.MediaReason.UserChoice
+				},
 				chatInfo: {
 					advanced: {
 						chatType: 'videoconf',
@@ -3431,5 +4011,5 @@ this.BX.Messenger = this.BX.Messenger || {};
 
 	exports.ConferenceApplication = ConferenceApplication;
 
-})(this.BX.Messenger.Application = this.BX.Messenger.Application || {}, BX, BX.Event, BX.Main, BX, BX.UI, BX.UI.Notification, BX.UI.NotificationManager, BX.UI, BX.UI.Viewer, BX, BX, BX.Messenger.Application, BX.Messenger.Const, BX.Messenger, BX, BX.Messenger.Lib, BX.Messenger.Lib, BX.Messenger.Lib, BX.Messenger.Lib, BX.Messenger.Lib, BX.Messenger.Provider.Pull, BX.Messenger.v2.Lib, BX, BX.Messenger.Application, BX.Messenger, BX.Call.Const, BX.Call, BX.Call.Mapping, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib, BX.Call.Model, BX);
+})(this.BX.Messenger.Application = this.BX.Messenger.Application || {}, BX, BX.Event, BX.Main, BX, BX.UI, BX.UI.Notification, BX.UI.NotificationManager, BX.UI, BX.UI.Viewer, BX, BX, BX.Messenger.Application, BX.Messenger.Const, BX.Messenger, BX, BX.Messenger.Lib, BX.Messenger.Lib, BX.Messenger.Lib, BX.Messenger.Lib, BX.Messenger.Lib, BX.Messenger.Provider.Pull, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.Messenger.Application, BX.Messenger, BX.Call.Const, BX.Call, BX.Call.Mapping, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib, BX.Call.Model, BX);
 //# sourceMappingURL=conference.bundle.js.map

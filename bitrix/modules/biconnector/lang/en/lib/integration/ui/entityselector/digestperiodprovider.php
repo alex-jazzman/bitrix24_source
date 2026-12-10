@@ -1,2 +1,2 @@
 <?php
-$MESS['BI_DIGEST_PERIOD_SELECTOR_TAB'] = 'Periods';
+$MESS['BI_DIGEST_PERIOD_SELECTOR_TAB'] = 'Date ranges';

@@ -1,2 +1,2 @@
 <?php
-$MESS['BIZPROCDESIGNER_FIELDS_SELECTION_INSERT_VALUE'] = 'Вставить значение';
+$MESS['BIZPROCDESIGNER_FIELDS_SELECTION_BUILD_VALUE'] = 'Открыть конструктор значения';

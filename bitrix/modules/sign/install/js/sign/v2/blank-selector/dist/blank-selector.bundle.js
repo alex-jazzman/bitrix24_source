@@ -62,6 +62,7 @@ this.BX.Sign = this.BX.Sign || {};
 		#linkNode;
 		#contentNode;
 		#dragOverlayNode;
+		#fileInputNode;
 		constructor(props) {
 			this.#titleNode = main_core.Tag.render`
 			<span class="sign-blank-selector__list_item-title"></span>
@@ -76,14 +77,16 @@ this.BX.Sign = this.BX.Sign || {};
 			const {
 				title,
 				description,
+				sections,
 				modifier,
 				link,
 				onLinkClick,
 				isNew,
 				isB2eBlankScenario
 			} = this.getProps();
-			this.setTitle(title);
-			this.setDescription(description);
+			const areas = main_core.Type.isArrayFilled(sections) ? sections : null;
+			this.setTitle(areas ? areas[0].title : title);
+			this.setDescription(areas ? areas[0].description : description);
 			const children = [this.#titleNode, this.#descriptionNode];
 			if (link && onLinkClick) {
 				this.#linkNode = main_core.Tag.render`
@@ -126,9 +129,13 @@ this.BX.Sign = this.BX.Sign || {};
 					</div>
 				</div>
 			`;
+				const body = areas ? this.#createSections(areas, this.#contentNode) : this.#contentNode;
+				body.id = `sign-blank-selector-upload-description-${main_core.Text.getRandom().toLowerCase()}`;
+				this.#fileInputNode = this.#createFileInput(body.id);
 				const layout = main_core.Tag.render`
-				<div class="sign-blank-selector__list_item --${main_core.Text.encode(modifier)} --b2e">
-					${this.#contentNode}
+				<div class="sign-blank-selector__list_item --${main_core.Text.encode(modifier)} --b2e${areas ? ' --sections' : ''}">
+					${this.#fileInputNode}
+					${body}
 					${this.#dragOverlayNode}
 				</div>
 			`;
@@ -138,6 +145,55 @@ this.BX.Sign = this.BX.Sign || {};
 			return main_core.Tag.render`
 			<div class="sign-blank-selector__list_item --${main_core.Text.encode(modifier)} --b2b">
 				${children}
+			</div>
+		`;
+		}
+
+		// The field is a control, not a decorated div: a real file input handed to the uploader keeps the
+		// native Tab stop and opens the system dialog on Enter and Space. One input serves the whole
+		// field, so the described scenarios stay descriptions and no mode is chosen before the upload.
+		// It covers the field instead of being clipped to a point, so a screen reader draws its cursor
+		// around the field itself; pointer events stay off and clicks keep reaching the field, which the
+		// uploader already treats as a browse element.
+		#createFileInput(descriptionId) {
+			return main_core.Tag.render`
+			<input
+				type="file"
+				class="sign-blank-selector__list_item-file-input"
+				tabindex="0"
+				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('SIGN_BLANK_SELECTOR_UPLOAD_FIELD_LABEL'))}"
+				aria-describedby="${main_core.Text.encode(descriptionId)}"
+			/>
+		`;
+		}
+
+		// One outline holds every filling scenario the upload field supports. The areas only describe
+		// them: none of them is a control, and the mode still follows from the uploaded file.
+		#createSections(areas, firstContent) {
+			const rest = areas.slice(1).map(area => {
+				const title = main_core.Tag.render`<span class="sign-blank-selector__list_item-title"></span>`;
+				const info = main_core.Tag.render`<span class="sign-blank-selector__list_item-info"></span>`;
+				title.textContent = area.title;
+				title.title = area.title;
+				info.textContent = area.description;
+				info.title = area.description;
+				return this.#createSection(area.icon, main_core.Tag.render`
+				<div class="sign-blank-selector__list_item-content">
+					${[title, info]}
+				</div>
+			`);
+			});
+			return main_core.Tag.render`
+			<div class="sign-blank-selector__list_item-sections">
+				${[this.#createSection(areas[0].icon, firstContent), ...rest]}
+			</div>
+		`;
+		}
+		#createSection(icon, content) {
+			return main_core.Tag.render`
+			<div class="sign-blank-selector__list_item-section">
+				<span class="sign-blank-selector__list_item-section-icon --${main_core.Text.encode(icon)}"></span>
+				${content}
 			</div>
 		`;
 		}
@@ -159,6 +215,14 @@ this.BX.Sign = this.BX.Sign || {};
 			}
 			this.#layout = this.#createListItem();
 			return this.#layout;
+		}
+
+		/**
+		 * The entry point of the field from the keyboard, for the owner to hand to the uploader.
+		 */
+		getFileInputNode() {
+			this.getLayout();
+			return this.#fileInputNode;
 		}
 		setTitle(title = '') {
 			this.#titleNode.textContent = title;
@@ -429,6 +493,8 @@ this.BX.Sign = this.BX.Sign || {};
 		#batchHasPlaceholders = false;
 		#batchBrowseInput = null;
 		#isBatchBrowseSelection = false;
+		// the keyboard entry points of the upload fields, one per field
+		#uploadFileInputs = [];
 		// The batch itself belongs to the owner of the selector: the selection is checked against what
 		// is already in it, but nothing here knows how a batch is uploaded.
 		#resolveBatchState = null;
@@ -442,10 +508,11 @@ this.BX.Sign = this.BX.Sign || {};
 			this.#page = 0;
 			this.#isPlaceholdersUpload = false;
 			const uploadButtons = this.#createUploadButtons();
+			// a hint of an additional way to upload, not a label: the field itself carries the control
 			const dragArea = main_core.Tag.render`
-			<label class="sign-blank-selector__list_drag-area-label">
+			<div class="sign-blank-selector__list_drag-area-label">
 				${main_core.Loc.getMessage('SIGN_BLANK_SELECTOR_DRAG_AREA')}
-			</label>
+			</div>
 		`;
 			const widgetOptions = {
 				slots: {
@@ -481,8 +548,11 @@ this.BX.Sign = this.BX.Sign || {};
 			this.#tileWidget = new ui_uploader_tileWidget.TileWidget({
 				...uploaderOptions,
 				...config.uploaderOptions,
+				...(this.#isB2eBlankScenario() ? {
+					acceptedFileTypes: this.#getAcceptedFileTypes()
+				} : {}),
 				dropElement: this.#uploadButtonsContainer,
-				browseElement: [...uploadButtons, dragArea],
+				browseElement: [...uploadButtons, ...this.#uploadFileInputs, dragArea],
 				events: {
 					[ui_uploader_core.UploaderEvent.BEFORE_FILES_ADD]: event => this.#onFileBeforeAdd(event),
 					[ui_uploader_core.UploaderEvent.BEFORE_BROWSE]: event => this.#onBeforeBrowse(event),
@@ -528,13 +598,16 @@ this.BX.Sign = this.BX.Sign || {};
 			this.#api = new sign_v2_api.Api();
 		}
 		#getAcceptedFileTypes() {
+			if (this.#isB2eBlankScenario()) {
+				return sign_v2_b2e_documentBlock.getAllowedReplaceExtensions(false, true).map(extension => `.${extension}`);
+			}
 			return this.#isPlaceholdersUpload ? uploaderOptions.acceptedPlaceholdersFileTypes : uploaderOptions.acceptedFileTypes;
 		}
 		#isB2eBlankScenario() {
 			return this.#config?.type === sign_type.BlankScenario.b2e;
 		}
 		#checkForFilesValid(addedFiles) {
-			const isImage = file => file.getType().includes('image/');
+			const isImage = file => this.#isImageFile(file);
 			const allAddedImages = addedFiles.every(file => isImage(file));
 			const uploader = this.#tileWidget.getUploader();
 			const files = uploader.getFiles();
@@ -544,7 +617,7 @@ this.BX.Sign = this.BX.Sign || {};
 			const acceptedFileTypes = isB2eAutoCommit && !this.#isPlaceholdersUpload ? uploaderOptions.acceptedFileTypes : this.#getAcceptedFileTypes();
 			const validExtension = addedFiles.every(file => {
 				// TODO merge with this.#config.uploaderOptions.acceptedFileTypes
-				return acceptedFileTypes.includes(`.${file.getExtension()}`);
+				return acceptedFileTypes.includes(`.${file.getExtension().toLowerCase()}`);
 			});
 			if (!validExtension || addedFiles.length > 1 && !allAddedImages) {
 				return false;
@@ -574,19 +647,20 @@ this.BX.Sign = this.BX.Sign || {};
 		}
 
 		/**
-		 * Batch mode covers several document files at once: images keep the old merge behaviour
-		 * and a mixed selection keeps the old error. Any selection made while a batch is running joins
-		 * it, a single file included: dropping one file into the zone and adding one through the window
-		 * of the batch must not end up in two different places.
+		 * A selection belongs to one batch regardless of whether it came from browse or drop.
+		 *
+		 * Only a selection of several files starts a batch: a single file, an image included, keeps the
+		 * regular upload and never opens the window of the batch. A selection made while a batch is
+		 * running still joins it, one file included, so "upload more" inside the window keeps working.
 		 */
 		#isBatchDocumentSelection(addedFiles) {
-			const startsBatch = addedFiles.length > 1 && this.#tileWidget.getUploader().getFiles().length === 0;
-			if (this.#config?.batchUploadEnabled !== true || !(startsBatch || this.#isBatchBrowseSelection || this.#getBatchState().isActive)) {
+			const startsBatch = this.#isB2eBlankScenario() ? addedFiles.length > 1 : addedFiles.length > 1 && this.#tileWidget.getUploader().getFiles().length === 0;
+			if (this.#config?.batchUploadEnabled !== true || sign_v2_signSettings.isTemplateMode(this.#config.documentMode) || !(startsBatch || this.#isBatchBrowseSelection || this.#getBatchState().isActive)) {
 				return false;
 			}
 			const acceptedFileTypes = this.#getAcceptedFileTypes();
 			return addedFiles.every(file => {
-				return !this.#isImageFile(file) && acceptedFileTypes.includes(`.${file.getExtension()}`);
+				return (this.#isB2eBlankScenario() || !this.#isImageFile(file)) && acceptedFileTypes.includes(`.${file.getExtension().toLowerCase()}`);
 			});
 		}
 
@@ -596,6 +670,11 @@ this.BX.Sign = this.BX.Sign || {};
 		 * files already in the running batch, so their weight counts towards the limit as well.
 		 */
 		#handleBatchSelection(addedFiles) {
+			const imageCount = addedFiles.filter(file => this.#isImageFile(file)).length;
+			if (imageCount > this.#getImagesLimit()) {
+				this.#showUploadErrorPopup('SIGN_BLANK_SELECTOR_UPLOAD_HINT');
+				return;
+			}
 			const totalSizeLimit = this.#getBatchTotalSizeLimit();
 			const totalSize = this.#getTotalSize(addedFiles) + this.#getBatchState().totalSize;
 			if (totalSizeLimit !== null && totalSize > totalSizeLimit) {
@@ -605,12 +684,16 @@ this.BX.Sign = this.BX.Sign || {};
 				return;
 			}
 			const files = addedFiles.map(file => file.getBinary()).filter(file => file !== null);
-			// the mode of the running batch, needed to keep browseBatchFiles() on the same tile rules
 			this.#batchHasPlaceholders = this.#isPlaceholdersUpload;
-			this.emit(this.events.batchSelected, {
+			const selection = {
 				files,
-				hasPlaceholders: this.#batchHasPlaceholders
-			});
+				hasPlaceholders: this.#batchHasPlaceholders,
+				...(this.#isB2eBlankScenario() ? {
+					autoDetectType: true,
+					selectionId: main_core.Text.getRandom()
+				} : {})
+			};
+			this.emit(this.events.batchSelected, selection);
 		}
 
 		/**
@@ -649,6 +732,9 @@ this.BX.Sign = this.BX.Sign || {};
 			}
 		}
 		#getBatchAcceptedFileTypes() {
+			if (this.#isB2eBlankScenario()) {
+				return this.#getAcceptedFileTypes();
+			}
 			return this.#getAcceptedFileTypes().filter(fileType => !imageExtensions.has(fileType.slice(1)));
 		}
 
@@ -678,7 +764,7 @@ this.BX.Sign = this.BX.Sign || {};
 				files: addedFiles
 			} = uploaderEvent.getData();
 			const hasOversizedImage = !this.#isPlaceholdersUpload && addedFiles.some(file => {
-				return file.getType().includes('image/') && file.getSize() > uploaderOptions.imageMaxFileSize;
+				return this.#isImageFile(file) && file.getSize() > uploaderOptions.imageMaxFileSize;
 			});
 			if (hasOversizedImage) {
 				const messageCode = addedFiles.length > 1 ? 'SIGN_BLANK_SELECTOR_UPLOAD_IMAGE_SIZE_GROUP_HINT' : 'SIGN_BLANK_SELECTOR_UPLOAD_IMAGE_SIZE_HINT';
@@ -710,7 +796,7 @@ this.BX.Sign = this.BX.Sign || {};
 
 			// several documents at once are allowed only where the batch mode is on: everywhere else
 			// the hint must keep promising a single document
-			let messageCode = this.#config?.batchUploadEnabled === true ? 'SIGN_BLANK_SELECTOR_UPLOAD_BATCH_HINT' : 'SIGN_BLANK_SELECTOR_UPLOAD_HINT';
+			let messageCode = this.#config?.batchUploadEnabled === true && !this.#isB2eBlankScenario() ? 'SIGN_BLANK_SELECTOR_UPLOAD_BATCH_HINT' : 'SIGN_BLANK_SELECTOR_UPLOAD_HINT';
 			const hasExistingFiles = this.#tileWidget.getUploader().getFiles().length > 0;
 			const isLimitHint = hasExistingFiles && sign_v2_signSettings.isTemplateMode(this.#config.documentMode);
 			if (this.#isPlaceholdersUpload) {
@@ -862,6 +948,7 @@ this.BX.Sign = this.BX.Sign || {};
 				const listItem = new ListItem({
 					title: config.title,
 					description: config.description,
+					sections: config.sections ?? null,
 					modifier: key,
 					link: config.link ?? null,
 					onLinkClick: config.onLinkClick ?? null,
@@ -873,9 +960,25 @@ this.BX.Sign = this.BX.Sign || {};
 					}
 				});
 				const layout = listItem.getLayout();
+				if (this.#isB2eBlankScenario()) {
+					main_core.Dom.style(layout, {
+						width: '100%',
+						marginRight: '0'
+					});
+				}
 				main_core.Event.bind(layout, 'click', () => {
 					this.#isPlaceholdersUpload = isPlaceholders;
 				});
+				const fileInput = listItem.getFileInputNode();
+				if (fileInput) {
+					this.#uploadFileInputs.push(fileInput);
+					main_core.Event.bind(fileInput, 'click', event => {
+						// the field around the input is a browse element too, and its handler would open
+						// a second system dialog on top of the one the input opens itself
+						event.stopPropagation();
+						this.#isPlaceholdersUpload = isPlaceholders;
+					});
+				}
 				if (main_core.Type.isArrayFilled(config.acceptedFileTypes)) {
 					this.#browseAcceptMap.set(layout, config.acceptedFileTypes);
 				}
@@ -905,27 +1008,40 @@ this.BX.Sign = this.BX.Sign || {};
 			};
 		}
 		#getB2eButtonsConfig() {
-			const toAcceptList = extensions => extensions.map(ext => `.${ext}`);
+			const extensions = sign_v2_b2e_documentBlock.getAllowedReplaceExtensions(false, true);
 			return {
-				placeholders: {
-					title: 'docx',
-					description: main_core.Loc.getMessage('SIGN_BLANK_SELECTOR_PLACEHOLDERS_DOCX_MSGVER_1'),
-					dragDescriptionTextHTML: main_core.Loc.getMessage('SIGN_BLANK_SELECTOR_DROP_ZONE_PLACEHOLDERS', {
-						'[highlight]': '<span class="sign-blank-selector__list_item-drag-overlay-highlighting">',
-						'[/highlight]': '</span>'
-					}),
-					acceptedFileTypes: toAcceptList(sign_v2_b2e_documentBlock.getAllowedReplaceExtensions(true))
-				},
 				mixed: {
-					title: 'pdf, png, doc, jpeg',
-					description: main_core.Loc.getMessage('SIGN_BLANK_SELECTOR_MIXED'),
-					dragDescriptionTextHTML: main_core.Loc.getMessage('SIGN_BLANK_SELECTOR_DROP_ZONE_MIXED', {
-						'[highlight]': '<span class="sign-blank-selector__list_item-drag-overlay-highlighting">',
-						'[/highlight]': '</span>'
-					}),
-					acceptedFileTypes: toAcceptList(sign_v2_b2e_documentBlock.getAllowedReplaceExtensions(false))
+					title: extensions.join(', '),
+					// One field, two described scenarios: the filling mode follows from the uploaded
+					// file, so neither area is a control and nothing here selects a mode.
+					sections: this.#getB2eSections(extensions),
+					dragDescriptionTextHTML: main_core.Text.encode(main_core.Loc.getMessage('SIGN_BLANK_SELECTOR_DRAG_AREA')),
+					acceptedFileTypes: extensions.map(extension => `.${extension}`)
 				}
 			};
+		}
+
+		// The filling mode of a B2E blank follows the file format: the portal marks a blank as filled by
+		// symbolic codes only for docx (Bitrix\Sign\Service\Sign\BlankService::createFromFile). The
+		// supported formats are therefore split by the same allowlist that feeds the file dialog, so a
+		// format the portal stops or starts supporting moves between the areas on its own.
+		#getB2eSections(extensions) {
+			const placeholderExtensions = sign_v2_b2e_documentBlock.getAllowedReplaceExtensions(true);
+			const byCodes = extensions.filter(extension => placeholderExtensions.includes(extension));
+			const byBlocks = extensions.filter(extension => !placeholderExtensions.includes(extension));
+			return [{
+				icon: 'placeholders',
+				extensions: byCodes,
+				description: main_core.Loc.getMessage('SIGN_BLANK_SELECTOR_PLACEHOLDERS_DOCX_MSGVER_1')
+			}, {
+				icon: 'mixed',
+				extensions: byBlocks,
+				description: main_core.Loc.getMessage('SIGN_BLANK_SELECTOR_MIXED')
+			}].filter(section => main_core.Type.isArrayFilled(section.extensions)).map(section => ({
+				icon: section.icon,
+				title: section.extensions.join(', '),
+				description: section.description
+			}));
 		}
 		async #resumeUploading() {
 			const uploader = this.#tileWidget.getUploader();
@@ -960,11 +1076,11 @@ this.BX.Sign = this.BX.Sign || {};
 			try {
 				const filesIds = files.map(file => file.getServerFileId());
 				const hasPlaceholders = files.some(file => file.getCustomData('uploadType') === blankType.placeholders);
-				const blankData = await this.#api.createBlank(filesIds, this.#config.type ?? null, sign_v2_signSettings.isTemplateMode(this.#config.documentMode), hasPlaceholders);
+				const blankData = await this.#api.createBlank(filesIds, this.#config.type ?? null, sign_v2_signSettings.isTemplateMode(this.#config.documentMode), this.#isB2eBlankScenario() ? false : hasPlaceholders, this.#isB2eBlankScenario());
 				this.#setupBlank({
 					...blankData,
 					userName: main_core.Loc.getMessage('SIGN_BLANK_SELECTOR_CREATED_MYSELF'),
-					hasPlaceholders
+					hasPlaceholders: blankData.hasPlaceholders === true
 				}, blank);
 				return blankData.id;
 			} catch (ex) {
@@ -1003,11 +1119,11 @@ this.BX.Sign = this.BX.Sign || {};
 			try {
 				const filesIds = files.map(file => file.getServerFileId());
 				const hasPlaceholders = files.some(file => file.getCustomData('uploadType') === 'placeholders');
-				const blankData = await this.#api.createBlank(filesIds, this.#config.type ?? null, sign_v2_signSettings.isTemplateMode(this.#config.documentMode), hasPlaceholders);
+				const blankData = await this.#api.createBlank(filesIds, this.#config.type ?? null, sign_v2_signSettings.isTemplateMode(this.#config.documentMode), this.#isB2eBlankScenario() ? false : hasPlaceholders, this.#isB2eBlankScenario());
 				this.#setupBlank({
 					...blankData,
 					userName: main_core.Loc.getMessage('SIGN_BLANK_SELECTOR_CREATED_MYSELF'),
-					hasPlaceholders
+					hasPlaceholders: blankData.hasPlaceholders === true
 				}, blank);
 				return blankData.id;
 			} catch (ex) {
@@ -1065,9 +1181,7 @@ this.BX.Sign = this.BX.Sign || {};
 			blank.setReady(true);
 			blank.setPreview(previewUrl);
 			blank.setAvatarWithDescription(descriptionText, userAvatarUrl);
-			if (hasPlaceholders) {
-				blank.getLayout().dataset.hasPlaceholders = 'true';
-			}
+			blank.getLayout().dataset.hasPlaceholders = String(hasPlaceholders === true);
 			this.#blanks.set(blankId, blank);
 		}
 		#normalizeTitle(title) {
@@ -1156,7 +1270,9 @@ this.BX.Sign = this.BX.Sign || {};
 			uploader.removeFiles(options);
 		}
 		addFiles(files, options = {}) {
-			if (main_core.Type.isBoolean(options.isPlaceholdersUpload)) {
+			if (this.#isB2eBlankScenario()) {
+				this.#isPlaceholdersUpload = false;
+			} else if (main_core.Type.isBoolean(options.isPlaceholdersUpload)) {
 				this.#isPlaceholdersUpload = options.isPlaceholdersUpload;
 			}
 			const uploader = this.#tileWidget.getUploader();

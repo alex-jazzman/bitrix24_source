@@ -4,6 +4,9 @@ module.exports = {
 	namespace: 'BX.Intranet.PushOtp',
 	browserslist: true,
 	cssImages: {
-		type: 'copy',
+		exclude: [
+			'src/view/images/final-graphic.jpg',
+			'src/view/images/phone-screen.webp',
+		],
 	},
 };

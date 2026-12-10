@@ -15,6 +15,7 @@ jn.define('selector/widget/factory', (require, exports, module) => {
 	const { IblockSectionSelector } = require('selector/widget/entity/iblock/section');
 	const { IblockElementUserFieldSelector } = require('selector/widget/entity/iblock/element-user-field');
 	const { IblockSectionUserFieldSelector } = require('selector/widget/entity/iblock/section-user-field');
+	const { ChatSelector } = require('selector/widget/entity/im/chat');
 
 	let TaskTagSelector = null;
 	let TaskFlowSelector = null;
@@ -93,6 +94,7 @@ jn.define('selector/widget/factory', (require, exports, module) => {
 		DEPARTMENT: 'department',
 		TASK: 'task',
 		EDITABLE_TASK: 'editable_task',
+		CHAT: 'chat',
 	};
 
 	/**
@@ -210,6 +212,11 @@ jn.define('selector/widget/factory', (require, exports, module) => {
 			if (type === Type.IBLOCK_SECTION_USER_FIELD)
 			{
 				return IblockSectionUserFieldSelector.make(data);
+			}
+
+			if (type === Type.CHAT)
+			{
+				return ChatSelector.make(data);
 			}
 
 			return null;

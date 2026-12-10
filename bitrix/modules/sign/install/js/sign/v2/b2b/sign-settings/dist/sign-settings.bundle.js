@@ -2,11 +2,13 @@
 this.BX = this.BX || {};
 this.BX.Sign = this.BX.Sign || {};
 this.BX.Sign.V2 = this.BX.Sign.V2 || {};
-(function (exports, main_core, sign_v2_b2b_documentSend, sign_v2_b2b_requisites, sign_v2_documentSetup, sign_v2_signSettings) {
+(function (exports, main_core, sign_v2_b2b_documentSend, sign_v2_b2b_requisites, sign_v2_documentSetup, sign_v2_api, sign_v2_signSettings) {
 	'use strict';
 
 	class B2BSignSettings extends sign_v2_signSettings.SignSettings {
 		#requisites;
+		#api;
+		#placeholderWarningCancelled = false;
 		constructor(containerId, signOptions) {
 			super(containerId, signOptions);
 			const {
@@ -21,6 +23,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.documentSetup = new sign_v2_documentSetup.DocumentSetup(blankSelectorConfig);
 			this.documentSend = new sign_v2_b2b_documentSend.DocumentSend(documentSendConfig);
 			this.#requisites = new sign_v2_b2b_requisites.Requisites();
+			this.#api = new sign_v2_api.Api();
 			this.subscribeOnEvents();
 		}
 		async applyDocumentData(uid) {
@@ -112,9 +115,23 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 						return signSettings.documentSend.getLayout();
 					},
 					title: main_core.Loc.getMessage('SIGN_SETTINGS_SEND_DOCUMENT'),
-					beforeCompletion: () => {
-						return this.documentSend.sendForSign();
-					}
+					beforeCompletion: sign_v2_signSettings.preventConcurrentExecution(async () => {
+						this.#placeholderWarningCancelled = false;
+						return sign_v2_signSettings.runWithSidePanelCancellation(BX.SidePanel.Instance.getTopSlider(), async ({
+							isCancelled,
+							cancellation
+						}) => {
+							const shouldContinue = await sign_v2_signSettings.shouldContinueWithUnsupportedSingleDocumentPlaceholders(this.#api, this.documentSetup.setupData, {
+								isCancelled,
+								cancellation
+							});
+							if (!shouldContinue || isCancelled()) {
+								this.#placeholderWarningCancelled = true;
+								return false;
+							}
+							return this.documentSend.sendForSign();
+						});
+					})
 				}
 			};
 			this.#decorateStepsBeforeCompletionWithAnalytics(steps);
@@ -139,6 +156,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					status: 'success'
 				}, this.documentSend.documentData.uid);
 			}, () => {
+				if (this.#placeholderWarningCancelled) {
+					return;
+				}
 				analytics.send({
 					event: 'sent_document_to_sign',
 					status: 'error'
@@ -162,5 +182,5 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 
 	exports.B2BSignSettings = B2BSignSettings;
 
-})(this.BX.Sign.V2.B2b = this.BX.Sign.V2.B2b || {}, BX, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2);
+})(this.BX.Sign.V2.B2b = this.BX.Sign.V2.B2b || {}, BX, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2);
 //# sourceMappingURL=sign-settings.bundle.js.map

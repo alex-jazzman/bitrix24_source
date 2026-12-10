@@ -24,26 +24,33 @@ declare namespace BX.Bizproc.Fields.Select {
 	 * That view is a group of controls whatever the `Multiple` property says, so the type declares
 	 * rendersGroup(): the core then names the group with a `<fieldset>`/`<legend>`, puts its control
 	 * id on no single option, and leaves its N-row machinery off - here multiplicity is one list of
-	 * checkboxes. Its declared value node is the first input of the group (the container itself when
-	 * there is no option to point at); getValue()/applyValue() work over the `:checked` state of the
-	 * whole group instead, because that is where the value lives - the inputs are resolved from the
-	 * DOM on every read (see #getInputs).
+	 * checkboxes. Its declared value node is the box around the card, holding no value of its own;
+	 * getValue()/applyValue() work over the `:checked` state of the whole group instead, because that
+	 * is where the value lives - the inputs are resolved from the DOM on every read (see #getInputs).
 	 *
-	 * The dropdown view is one text control instead, with the options behind a chevron button that
-	 * opens a `ui.system.menu` over it (see #renderDropdownControl). One control is no group, so the
-	 * type declares none there and the core names, describes and marks that control itself.
+	 * The dropdown view is one trigger instead - a select-only combobox showing the caption of the
+	 * option that was picked and opening the option dialog of `ui.entity-selector` over itself; the key
+	 * it stands for travels in a hidden input beside it (see #renderDropdownControl). A multiple
+	 * property asking for that view gets the chips of the same package instead - one `TagSelector`
+	 * holding the whole selection, with a hidden input per chip under the name of the field (see
+	 * #renderChipsControl).
+	 * One control is no group, so the type declares none in either case and the core names, describes
+	 * and marks that control itself.
 	 *
-	 * The value invariant matches backend `Select`: the outward value is the option
+	 * Neither control can show an expression, so the field is filled two ways - by the control or by
+	 * the expression row the core draws below it - and the type declares that pair in both views
+	 * (see supportsExpressionMode). The companion input of that row is the expression node.
+	 *
+	 * The value invariant matches backend `Select` in every view: the outward value is the option
 	 * key(s) - single -> key or `''` ("not set"), multiple -> array of keys in option
-	 * order. In the list view a value that matches no option (a macro expression `{{...}}`, which the
-	 * backend keeps as a separate element) renders no control, but is preserved and returned by
-	 * getValue() pass-through, so saving never silently drops it: it is shown in the companion of the
-	 * insert row where that row is drawn, and held apart where it is not (see #carriedExpressions).
+	 * order. A key naming no option (one the property stopped offering) is no expression and stays in
+	 * the value: the list view draws an option of its own for it, the dropdown view keeps it under the
+	 * field name (see #splitIncomingValue).
 	 *
 	 * Option keys and labels are arbitrary user strings (legacy), therefore treated
 	 * as untrusted: Text.encode/Tag.render everywhere (name/value/label/aria/testid),
-	 * values only via `.value`/`.checked`, never innerHTML. The menu of the dropdown view encodes
-	 * the titles it is handed itself (MenuItem renders them through Text.encode).
+	 * values only via `.value`/`.textContent`/`.checked`, never innerHTML. The captions handed to the
+	 * option dialog are data and not markup: the component renders every title of an item itself.
 	 */
 	class SelectField extends BX.Bizproc.Fields.BaseField {
 		/**
@@ -59,12 +66,58 @@ declare namespace BX.Bizproc.Fields.Select {
 		 */
 		rendersOwnMultiple(): boolean;
 		/**
-		 * Lets go of the menu of the previous render: it is registered in PopupManager and holds the
-		 * trigger it was opened over, so a redraw without this would leave one behind per render. An
-		 * open still waiting for the extension is called off here too: it belongs to the render being
-		 * dropped, and the markup it was clicked on may well still stand in the document.
+		 * Neither view can show an expression inside its own control: a group of radios and checkboxes
+		 * holds option keys, and the dropdown shows the caption of the option that was picked. So the
+		 * field is filled either by the control or by the companion beside it, and the core puts its
+		 * checkbox in front of the companion.
+		 *
+		 * Answered for every render mode: the permission is not this method's to invent. The core
+		 * pairs this declaration with the effective permission to insert anything, and in the live
+		 * document an AllowSelection left unsaid reads as "no" there - so a field that may insert
+		 * nothing gets neither the checkbox nor the row, exactly as the backend draws it
+		 * (Base::renderControlSingle draws the companion strictly under $allowSelection).
+		 *
+		 * Multiplicity says nothing here either: this type draws its multiple case itself
+		 * (rendersOwnMultiple), so the core lays out no rows and the one companion of the field comes
+		 * the ordinary way - through renderExpressionControl, never as the shared row it builds beside
+		 * rows of its own (see BaseField.hasSharedExpressionRow).
+		 */
+		supportsExpressionMode(): boolean;
+		/**
+		 * A picked mode reaches the type here: the carriers of both grouped views are nodes of the type's
+		 * own markup, so taking the one going quiet out of a submit is the type's to do
+		 * (see #applySubmitState).
+		 */
+		protected onValueModeChanged(): void;
+		/**
+		 * The other way the mode is settled - a restored state (setValueState), a render that found a
+		 * lone expression (BaseField#adoptRenderedValueMode). Together with onValueModeChanged this
+		 * covers every point the core changes the mode at.
+		 */
+		protected setValueMode(mode: BX.Bizproc.Fields.ValueModeValue): void;
+		/**
+		 * Lets go of the option dialog of the previous render: it writes itself into a module-level map
+		 * of `ui.entity-selector` and leaves it in destroy() alone (dialog.ts:294), so a redraw without
+		 * this would keep one dialog per render alive together with the node it was bound to. The chips
+		 * widget builds one of its own, and neither it nor the dialog destroys the other.
+		 *
+		 * The widget is silenced before its dialog goes: the dialog listens to it, and a chip taken off
+		 * announces its end only after its animation (tag-selector.ts:367-369) - a call that would land
+		 * on the destroyed dialog once the field is gone.
 		 */
 		protected release(): void;
+		/**
+		 * The named node of the chips is a `group`, and ARIA 1.2 allows `aria-required` on the input
+		 * family of roles alone - on that one it is dropped by the accessibility tree, so the flag is
+		 * left off rather than written where it says nothing (the same answer `user` gives for the
+		 * `group` it names). That view owes the user the requirement by other means, and the accessible
+		 * name is that means (see #namedNodeAccessibleName).
+		 * The trigger of a single dropdown is a `combobox`, which is of that family, so there the flag
+		 * of the core carries the requirement as it does on any ordinary control.
+		 * The list view is a group of controls and is never asked: there the requirement goes on the
+		 * option inputs themselves (see getGroupRequiredNodes).
+		 */
+		protected namedNodeCarriesRequired(): boolean;
 		/**
 		 * The requirement of the list is carried by every option input: a radio and a checkbox are
 		 * valid holders of `aria-required`, the group element around them is not. Read off the
@@ -101,79 +154,78 @@ declare namespace BX.Bizproc.Fields.Select {
 		 */
 		showEmptyOption(): boolean;
 		/**
-		 * The control of the view the property asks for. The two are alternatives, not layers: a field
-		 * is either a list of options or a dropdown, and nothing in the pair below is shared markup.
+		 * Extended: the trigger of a single dropdown is named once the field stands assembled. The name
+		 * block of the core is drawn around the control and does not exist while renderControl() runs,
+		 * so the reference to it cannot be written where the trigger is built.
+		 */
+		render(): HTMLElement;
+		/**
+		 * The control of the view the property asks for. The views are alternatives, not layers: a field
+		 * is either a list of options or a dropdown, and nothing in the branches below is shared markup.
+		 * Multiplicity splits the dropdown in two the way it splits the list into radios and checkboxes:
+		 * one value is picked in a trigger, several are held as chips.
 		 */
 		renderControl(value: string | string[] | null): BX.Bizproc.Fields.RenderedControl;
 		/**
-		 * The chevron of the dropdown view follows the input into the decoration, and the field says
-		 * that it carries one.
+		 * Overridden: the value is the state of the control and not any node's `.value` - the
+		 * `:checked` options of the card, or the hidden input the dropdown keeps its key in. A key
+		 * standing outside the resolved options is a checked option like any other, so nothing has to
+		 * be folded back in here for a save to keep it.
 		 *
-		 * A provider splices its wrapper in place of the input and puts its `...` button right after it,
-		 * so a chevron left outside that wrapper is reached by the keyboard after a button standing to
-		 * its right (WCAG 2.4.3). Moving it costs nothing on screen: it is out of the flow and anchored
-		 * to the field, whichever wrapper inside the field it sits in. The class is what tells the
-		 * stylesheet the right edge of the field now belongs to that button - `:has()` would say the
-		 * same, and Firefox 115 of the target build does not know it yet.
-		 */
-		protected renderSelectionControl(control: BX.Bizproc.Fields.RenderedControl): BX.Bizproc.Fields.RenderedControl;
-		/**
-		 * Overridden: the value is the `:checked` state of the group and not any node's `.value`.
+		 * Nothing at all while the companion carries the field: exactly one of the two is filled at a
+		 * time (TPL-13), and this control still shows where it stands without holding a value while it
+		 * does - the very rule the core states for a carrier its mode sent quiet. Without it the
+		 * options left checked behind the expression would travel to the server beside it, and for a
+		 * multiple field Base::extractValueMultiple appends the companion to them whenever it looks
+		 * like an expression.
 		 *
-		 * A value that matched no option (a macro expression) renders no control and lives outside the
-		 * group - in the companion of the insert row, and in `#unmatched` for whatever that one input
-		 * had no room for - so it is folded back in here and a save never drops it.
-		 *
-		 * "Names a value" and not merely "is checked", because the empty "[Not set]" option is a checked
-		 * control standing for no value - the one a fresh single field pre-selects. The pair is read the
-		 * way the backend reads it: Base::extractValueSingle takes `{name}_text` exactly past an empty
-		 * value of the field itself, so an option picked in earnest supersedes the expression and the
-		 * not-set one leaves it standing.
-		 *
-		 * The dropdown view keeps its value in the hidden input under the field name instead, so there
-		 * is nothing to merge there.
+		 * The empty "[Not set]" option is a checked control standing for no value, and `''` is exactly
+		 * what it answers with - the not-set value a fresh single field pre-selects.
 		 */
 		getValue(): string | string[];
 		/**
-		 * Overridden: the value is the `:checked` state of the group, so the inputs whose key
-		 * matches are checked and the rest cleared. super.applyValue() is deliberately NOT
-		 * called - it writes the value into the value node's `.value`, which here is the first
-		 * radio and whose `.value` is that option's key.
+		 * Overridden: a write is laid out by the rule a render lays a value out by (ALG-01) and not by
+		 * the list rule of the core, so the two entry points of the field never disagree about one
+		 * list. The core keeps the values of a mixed list and drops the expression standing beside
+		 * them, and it hands applyValue() what is left over: a write of `['a', '{=Document:FIELD}']`
+		 * would reach the carriers already short of the expression a render of the same list keeps as
+		 * an option of its own.
 		 *
-		 * The unmatched part of the value is recomputed against the current options: a value naming
-		 * only matched keys clears it, an unmatched value (expression) takes its place - so an
-		 * explicit setValue supersedes whatever the field carried, matching an explicit user
-		 * selection. The core keeps the value itself, so a later render() reflects it.
+		 * Handed over as a state, which is where that translation already lives (see setValueState):
+		 * the value travels whole, so the type splits the list once - here as everywhere else - and
+		 * the mode is settled by that same split. The mode named here is the one a write of a value
+		 * settles on; a value that IS an expression takes the field to the other one on the way
+		 * through.
+		 */
+		setValue(value: string | string[]): void;
+		/**
+		 * Overridden: the value is the state of the control, so super.applyValue() - which writes into
+		 * the value node's `.value` - is deliberately not called.
+		 *
+		 * The write is laid out by the same rule a render lays a value out by (ALG-01), so the two
+		 * entry points never disagree about one string. The expression part is the core's to place: it
+		 * owns the companion and moves the value between the carriers itself. A render that drew no
+		 * companion leaves no expression part to place (see #withoutCompanion).
 		 */
 		protected applyValue(value: string | string[]): void;
 		/**
-		 * Overridden for the dropdown view: the text of that view stands in the visible control, while
-		 * the core reads the text of the state off a companion this view has none of (see
-		 * #renderDropdownControl). Left at that, the state would carry nothing and the rebuild restored
-		 * from it would wipe the text off the screen together with the ERR-01 mark it raised.
+		 * Extended: the expression travels in the carrier the field about to be drawn has for it, and
+		 * the two carriers are told apart here because only the type knows how it holds its own value.
 		 *
-		 * Only text standing in for no value travels that way. The caption of an option picked in
-		 * earnest is carried by the value like any other, and an expression IS the value here - typing
-		 * one puts it under the field name (see #handleDropdownInput) - so neither is carried twice.
-		 */
-		getValueState(): BX.Bizproc.Fields.FieldValueState;
-		/**
-		 * Overridden to put back what the state carries beside the value: text typed by hand that is no
-		 * expression lives in the state alone, and a rebuild would otherwise wipe it off the screen
-		 * (applyProperty restores a state around each rebuild). The value itself is written by the core.
+		 * A lone expression held by the value carrier travels as the expression of the state. The core
+		 * restores the companion from `state.expression` alone, so the render would lay such an
+		 * expression into the companion (ALG-01) and the restore after it would empty it there.
+		 *
+		 * The other way round for a field that stopped offering the pair (see offersExpressionMode): the
+		 * companion goes away with the next render, and the core drops the expression of the state
+		 * rather than put it where nothing holds it. So the expression the field stands filled by is
+		 * folded into the value carrier here, as an option of its own - the very place a render of such
+		 * a field folds one into (see #withoutCompanion). The value it joins is empty by construction in
+		 * that mode (see getValue), so the expression is the whole of what the field carries over. Text
+		 * that is no expression stays behind with the companion: it stands in for no value (ERR-01), and
+		 * folded in it would be saved as a key of its own. The mode is left to the core, which takes
+		 * none for a field offering no pair.
 		 */
 		setValueState(state: BX.Bizproc.Fields.FieldValueState): void;
-		/**
-		 * Overridden for the dropdown view: its control shows the caption of the option that was
-		 * picked, and a caption is no expression - checked by the plain rule, every pick would be
-		 * called an error. The caption alone does not prove a pick, though, and the pair tells the
-		 * two apart: a pick puts the key of the option into the hidden input (#pickDropdownOption),
-		 * typing leaves it empty (#handleDropdownInput). So the caption of the option the field
-		 * really holds passes, and the same text typed by hand does not - it names no option and
-		 * stands in for no value, which is exactly what the field submits nothing for (DDN-01) and
-		 * what ERR-01 is there to say out loud. The list view carries the plain rule of the core in
-		 * its insert row.
-		 */
-		protected isExpressionCarrierValid(input: HTMLInputElement): boolean;
 	}
 }

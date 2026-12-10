@@ -142,6 +142,10 @@ declare type RunActionParams = {
 
 declare type ChecklistGetParams = ChecklistEntityRef;
 
+declare type ChecklistHideCompletedParams = {
+	hide: boolean,
+};
+
 declare type ChecklistSaveParams = ChecklistEntityRef & {
 	payload: ChecklistItemSaveDTO[],
 	skipNotification?: boolean,

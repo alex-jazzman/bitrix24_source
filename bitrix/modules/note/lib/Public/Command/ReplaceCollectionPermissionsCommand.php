@@ -8,6 +8,7 @@ use Bitrix\Main\Command\AbstractCommand;
 use Bitrix\Main\Result;
 use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
 use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 
 /**
  * Generic public command to fully replace the ACL of a collection.
@@ -47,6 +48,8 @@ class ReplaceCollectionPermissionsCommand extends AbstractCommand
 
 	protected function execute(): Result
 	{
+		TemplatesCollection::assertNotTemplates($this->collectionId);
+
 		return CollectionAccessService::replaceCollectionPermissions(
 			$this->collectionId,
 			$this->permissions,

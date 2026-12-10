@@ -1,5 +1,13 @@
+import { NoteNativeClipboard } from 'note.ui.mobile-bridge';
+
 export async function copyTextToClipboard(text: string): Promise<boolean>
 {
+	// In the app the clipboard of the web view may not reach the one of the phone.
+	if (NoteNativeClipboard.copy(text))
+	{
+		return true;
+	}
+
 	try
 	{
 		if (navigator?.clipboard?.writeText)

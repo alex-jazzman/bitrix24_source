@@ -12,6 +12,8 @@ use Bitrix\Disk\Document\Vibeoffice\VibeofficeHandler;
 use Bitrix\Disk\Driver;
 use Bitrix\Disk\File;
 use Bitrix\Disk\FileLink;
+use Bitrix\Disk\Infrastructure\Controller\DocumentCreationErrorPage;
+use Bitrix\Disk\Internal\Service\Document\OfficeEditorAvailability;
 use Bitrix\Disk\Internals\Engine;
 use Bitrix\Disk\Internals\Error\ErrorCollection;
 use Bitrix\Disk\Internals\ObjectTable;
@@ -31,10 +33,14 @@ use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\ORM\Fields\Relations\Reference;
 use Bitrix\Main\ORM\Query\Join;
+use Bitrix\Main\Response;
 use Bitrix\Main\Web\Uri;
 
 final class MessengerCall extends Engine\Controller
 {
+	/** @var Vibeoffice[] */
+	private array $forwardedVibeofficeControllers = [];
+
 	public function configureActions()
 	{
 		return [
@@ -57,6 +63,31 @@ final class MessengerCall extends Engine\Controller
 			],
 			'selectTemplate' => ['-prefilters' => [Csrf::class]],
 		];
+	}
+
+	public function forward($controller, string $actionName, ?array $parameters = null)
+	{
+		if ($controller === Vibeoffice::class)
+		{
+			$controller = new Vibeoffice();
+		}
+		if ($controller instanceof Vibeoffice)
+		{
+			$this->forwardedVibeofficeControllers[spl_object_id($controller)] = $controller;
+		}
+
+		return parent::forward($controller, $actionName, $parameters);
+	}
+
+	public function finalizeResponse(Response $response)
+	{
+		parent::finalizeResponse($response);
+		$controllers = $this->forwardedVibeofficeControllers;
+		$this->forwardedVibeofficeControllers = [];
+		foreach ($controllers as $controller)
+		{
+			$controller->finalizeResponse($response);
+		}
 	}
 
 	public function getAutoWiredParameters()
@@ -105,15 +136,17 @@ final class MessengerCall extends Engine\Controller
 
 	protected function processBeforeAction(Action $action)
 	{
-		if (!Document\OnlyOffice\OnlyOfficeHandler::isEnabled() && !VibeofficeHandler::isEnabled())
+		if (!OfficeEditorAvailability::isAvailable())
 		{
 			$this->addError(new Error('Document editing service is not configured.'));
 
 			return false;
 		}
 
-		$bitrix24Scenario = new Document\OnlyOffice\Bitrix24Scenario();
-		if (!$bitrix24Scenario->canUseView())
+		if (
+			!Document\Vibeoffice\Feature::servesPortalEditing()
+			&& !(new Document\OnlyOffice\Bitrix24Scenario())->canUseView()
+		)
 		{
 			$this->addError(new Error('Feature is not available.'));
 
@@ -375,7 +408,12 @@ final class MessengerCall extends Engine\Controller
 		{
 			$this->addErrors($result->getErrors());
 
-			return null;
+			return DocumentCreationErrorPage::forRequest(
+				$this->getRequest(),
+				$result->getErrorCollection()->getErrorByCode(
+					Document\OnlyOffice\CreateBlankDocumentScenario::ERROR_ACCESS_DENIED,
+				),
+			);
 		}
 
 		/** @var File $newFile */

@@ -16,7 +16,8 @@ jn.define('im/messenger/controller/sidebar-v2/ui/primary-button', (require, expo
 	 * @param {string} props.title
 	 * @param {function} props.onClick
 	 * @param {BaseIcon} props.icon
-	 * @param {number} [props.counter=0]
+	 * @param {number|string} [props.counter=0]
+	 * @param {boolean} [props.showRawValue=false] show the counter as it came, without folding it into '99+'
 	 * @param {boolean} [props.disabled=false]
 	 * @param {boolean} [props.selected=false]
 	 * @param {object} [props.style={}]
@@ -108,7 +109,7 @@ jn.define('im/messenger/controller/sidebar-v2/ui/primary-button', (require, expo
 
 		renderBadgeCounter()
 		{
-			const { testId, counter = 0 } = this.props;
+			const { testId, counter = 0, showRawValue = false } = this.props;
 
 			if (counter === 0)
 			{
@@ -117,6 +118,7 @@ jn.define('im/messenger/controller/sidebar-v2/ui/primary-button', (require, expo
 
 			return BadgeCounter({
 				value: counter,
+				showRawValue,
 				testId: `${testId}-badge`,
 				size: BadgeCounterSize.XS,
 				design: BadgeCounterDesign.ALERT,

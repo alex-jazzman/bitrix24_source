@@ -1,0 +1,24 @@
+<?php
+$MESS['BICONNECTOR_ROW_RULE_ERROR_ACCESS_DENIED'] = 'Insufficient permissions to configure row rules.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_CONFIRM_REQUIRED'] = 'This rule is used in access permissions. Confirm the change or deletion.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_DESCRIPTION_TOO_LONG_PLURAL_0'] = 'Description is longer than #LIMIT# character. Please shorten it.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_DESCRIPTION_TOO_LONG_PLURAL_1'] = 'Description exceeds #LIMIT# characters. Please shorten it.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_DESCRIPTION_TOO_LONG_PLURAL_2'] = 'Description exceeds #LIMIT# characters. Please shorten it.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_DUPLICATE'] = 'This rule already exists.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_FEATURE_DISABLED'] = 'Row-level rules are not available.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_FIELD_NOT_FOUND'] = 'Field not found in table or not supported.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_IN_USE'] = 'This rule is used in access permissions. Only users who configure table permissions can edit or delete it.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_IN_USE_LOCKED'] = 'This rule is used in access permissions. You cannot change its table, column, or condition. To change them, create a copy of the rule.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_IN_USE_TOO_FEW_VALUES'] = 'This rule is used in access permissions. Keep at least two values for the "is in list" condition.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_NOT_FOUND'] = 'Rule not found.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_OPERATOR_INVALID'] = 'Condition is not valid for the specified values.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_REQUIRED'] = 'This field is required.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_TABLE_NOT_FOUND'] = 'Table was not found.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_TOKEN_NOT_ALLOWED'] = 'This option is not valid for this field.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_TOO_LARGE_PLURAL_0'] = 'Values exceed #LIMIT# byte. Shorten the list.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_TOO_LARGE_PLURAL_1'] = 'Values exceed #LIMIT# bytes. Shorten the list.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_TOO_LARGE_PLURAL_2'] = 'Values exceed #LIMIT# bytes. Shorten the list.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_TOO_MANY_VALUES_PLURAL_0'] = 'You can specify up to #LIMIT# value.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_TOO_MANY_VALUES_PLURAL_1'] = 'You can specify up to #LIMIT# values.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_TOO_MANY_VALUES_PLURAL_2'] = 'You can specify up to #LIMIT# values.';
+$MESS['BICONNECTOR_ROW_RULE_ERROR_VALUE_INVALID'] = 'This value is not valid for this field.';

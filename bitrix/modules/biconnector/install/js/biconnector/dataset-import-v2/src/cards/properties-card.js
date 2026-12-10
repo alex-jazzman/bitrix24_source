@@ -4,6 +4,9 @@ import { CollapsibleCard } from '../card/collapsible-card';
 import { TableGroupField } from './table-group-field';
 import { TableGroupView } from './table-group-view';
 import { DATASET_NAME_MAX_LENGTH, getDatasetNameError } from '../lib/dataset-name-validation';
+import { announceFieldError } from '../lib/field-error-announcer';
+
+let instanceCounter = 0;
 
 export const PropertiesCard = {
 	components: { CollapsibleCard, TableGroupField, TableGroupView },
@@ -23,6 +26,9 @@ export const PropertiesCard = {
 			verboseNameLabel: Loc.getMessage('DATASET_IMPORT_V2_CARD_PROPERTIES_VERBOSE_NAME_LABEL'),
 			descriptionLabel: Loc.getMessage('DATASET_IMPORT_V2_CARD_PROPERTIES_DESCRIPTION_LABEL'),
 			nameError: '',
+			isNameFocused: false,
+			nameErrorId: `biconnector-dataset-import-v2-table-code-error-${++instanceCounter}`,
+			nameLabelId: `biconnector-dataset-import-v2-table-code-label-${instanceCounter}`,
 		};
 	},
 	computed:
@@ -86,6 +92,18 @@ export const PropertiesCard = {
 		{
 			this.refreshNameError();
 		},
+		nameError:
+		{
+			immediate: true,
+			handler(text)
+			{
+				announceFieldError(this.nameErrorId, text, this.isNameFocused);
+			},
+		},
+	},
+	beforeUnmount()
+	{
+		announceFieldError(this.nameErrorId, '', false);
 	},
 	methods:
 	{
@@ -134,7 +152,7 @@ export const PropertiesCard = {
 			:disabled="!hasPreview"
 		>
 			<label class="biconnector-dataset-import-v2-card__field">
-				<span class="biconnector-dataset-import-v2-card__field-label">{{ nameLabel }}</span>
+				<span :id="nameLabelId" class="biconnector-dataset-import-v2-card__field-label">{{ nameLabel }}</span>
 				<input
 					type="text"
 					class="biconnector-dataset-import-v2-card__input"
@@ -143,8 +161,13 @@ export const PropertiesCard = {
 					:disabled="isReadOnly"
 					:maxlength="DATASET_NAME_MAX_LENGTH"
 					autocomplete="off"
+					:aria-invalid="nameError ? 'true' : undefined"
+					:aria-labelledby="nameLabelId"
+					:aria-describedby="nameError ? nameErrorId : undefined"
+					@focus="isNameFocused = true"
+					@blur="isNameFocused = false"
 				/>
-				<span v-if="nameError" class="biconnector-dataset-import-v2-card__field-error">
+				<span v-if="nameError" :id="nameErrorId" class="biconnector-dataset-import-v2-card__field-error">
 					{{ nameError }}
 				</span>
 			</label>

@@ -31,7 +31,7 @@ $isExcluded = !Loader::includeModule('im')
 
 $arActivityDescription = (new ActivityDescription(
 	name: Loc::getMessage('IM_ACTIVITIES_GET_USER_MESSAGES_NAME'),
-	description: Loc::getMessage('IM_ACTIVITIES_GET_USER_MESSAGES_DESCRIPTION'),
+	description: Loc::getMessage('IM_ACTIVITIES_GET_USER_MESSAGES_DESCRIPTION_1'),
 	type: [
 		ActivityType::NODE->value,
 	],

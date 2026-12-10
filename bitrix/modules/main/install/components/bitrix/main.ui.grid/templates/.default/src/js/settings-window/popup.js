@@ -118,16 +118,62 @@ class Popup implements PopupInterface
 		this.onPopupClose();
 	}
 
+	isShown(): boolean
+	{
+		return Boolean(this.popup) && !this.popup.isDestroyed() && this.popup.isShown();
+	}
+
 	/**
+	 * Releases the window so that the next opening is built from the current markup.
+	 *
 	 * The popup is registered by an id built from the grid id, so a node left in the document
 	 * makes the next `new Popup()` with that id fail as a duplicate, and the window that comes
 	 * up after it answers no clicks. Closing alone does not remove the node - the variant of
 	 * this window built on a checkbox list destroys its popup for the same reason.
+	 *
+	 * @param {?HTMLElement} [freshWindow] markup of the window taken from the response
 	 */
-	destroy(): void
+	destroy(freshWindow: ?HTMLElement): void
 	{
-		this.popup?.destroy();
+		const popup = this.popup;
+
+		if (!popup)
+		{
+			return;
+		}
+
+		// The popup took the markup out of the grid when it was created. The grid has to get
+		// a window back, otherwise the next opening would find no content at all: either the
+		// one the response has brought, or the one the popup still holds.
+		const content = this.getPopupContentContainer();
+		const container = this.grid.getContainer();
+		const className = this.grid.settings.get('classSettingsWindow');
+		const restored = Type.isDomNode(freshWindow) ? freshWindow : content?.firstElementChild;
+
+		if (
+			Type.isDomNode(restored)
+			&& Dom.hasClass(restored, className)
+			&& !container.contains(restored)
+			&& !container.querySelector(`.${className}`)
+		)
+		{
+			Dom.append(restored, container);
+		}
+
 		this.popup = null;
+		this.reset();
+
+		// Every node below is looked up once and kept: they all belong to the markup the
+		// popup is about to take with it.
+		this.applyButton = null;
+		this.resetButton = null;
+		this.cancelButton = null;
+		this.selectAllButton = null;
+		this.unselectAllButton = null;
+		this.filterSections = null;
+		this.filterSectionsSearchInput = null;
+
+		popup.destroy();
 	}
 
 	onPopupClose(): void
@@ -191,12 +237,12 @@ class Popup implements PopupInterface
 					Dom.append(this.createColumnElement(columnOptions), contentList);
 				});
 
-				this.hideAndDestroyLoader();
+				this.hideAndDestroyLoader(loader);
 
 				this.reset();
 
 				this.getItems().forEach((item) => {
-					Event.bind(item.getNode(), 'click', this.onItemClick);
+					Event.bind(item.getNode(), 'click', this.onItemClick.bind(this));
 				});
 
 				const fixedFooter = Tag.render`
@@ -217,6 +263,12 @@ class Popup implements PopupInterface
 				});
 			})
 			.catch((err) => {
+				this.hideAndDestroyLoader(loader);
+				Dom.append(Dom.create('div', {
+					props: { className: 'main-grid-settings-window-list-error' },
+					attrs: { role: 'alert' },
+					text: Loc.getMessage('interface_grid_columns_load_error') ?? '',
+				}), contentList);
 				console.error(err);
 			})
 		;
@@ -243,6 +295,7 @@ class Popup implements PopupInterface
 					method: 'GET',
 					dataType: 'json',
 					onsuccess: promise.fulfill.bind(promise),
+					onfailure: promise.reject.bind(promise),
 				});
 			}
 			else
@@ -255,8 +308,16 @@ class Popup implements PopupInterface
 							gridId,
 						},
 					},
-				).then(promise.fulfill.bind(promise));
+				)
+					.then((response) => promise.fulfill(response.data))
+					.catch((response) => promise.reject(response))
+				;
 			}
+		}
+		else
+		{
+			// LAZY_LOAD may come as a plain flag ('Y', true): there is nowhere to load the columns from
+			promise.reject(new Error('LAZY_LOAD names neither GET_LIST nor CONTROLLER'));
 		}
 
 		return promise;

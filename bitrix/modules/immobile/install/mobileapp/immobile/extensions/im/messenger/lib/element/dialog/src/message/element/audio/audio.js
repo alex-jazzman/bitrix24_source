@@ -11,9 +11,10 @@ jn.define('im/messenger/lib/element/dialog/message/element/audio/audio', (requir
 	const { Feature } = require('im/messenger/lib/feature');
 	const { parser } = require('im/messenger/lib/parser');
 	const { parserCommon } = require('im/messenger/lib/parser/functions/common');
-	const {
-		normalizeTranscriptTextForDisplay,
-	} = require('im/messenger/lib/element/dialog/message/audio/transcript-text-normalizer');
+	const { TRANSCRIPT_FOOTNOTE_DIVIDER } = require('im/messenger/lib/transcript-text');
+	const { normalizeTranscriptTextForDisplay } = require(
+		'im/messenger/lib/element/dialog/message/audio/transcript-text-normalizer',
+	);
 
 	const AiAnimationConfig = {
 		[AiTasksStatusType.search]: {
@@ -224,7 +225,7 @@ jn.define('im/messenger/lib/element/dialog/message/element/audio/audio', (requir
 					'[/COLOR]': '[/color]',
 					'[SIZE]': '[size="13"]',
 					'[/SIZE]': '[/size]',
-					'#DIVIDER#': '\n\n____________\n\n',
+					'#DIVIDER#': TRANSCRIPT_FOOTNOTE_DIVIDER,
 				},
 			);
 

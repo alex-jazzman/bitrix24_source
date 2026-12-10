@@ -33,6 +33,21 @@ jn.define('my-company', (require, exports, module) => {
 	};
 
 	/**
+	 * @param {MyCompanyOpenParams} params
+	 * @return {MyCompanyComponentParams|undefined}
+	 */
+	const buildComponentParams = ({ highlight, entry }) => {
+		const params = {
+			highlight,
+			entryPoint: entry?.entryPoint,
+			ahaType: entry?.ahaType,
+		};
+		const filled = Object.fromEntries(Object.entries(params).filter(([, value]) => Type.isStringFilled(value)));
+
+		return Object.keys(filled).length > 0 ? filled : undefined;
+	};
+
+	/**
 	 * @class MyCompany
 	 */
 	class MyCompany
@@ -41,10 +56,16 @@ jn.define('my-company', (require, exports, module) => {
 		 * The section lives in its own JS context, so the widget is opened by component name
 		 * rather than by mounting the screen into the calling context.
 		 *
+		 * `canOpenInDefault` is for the callers that have no stack of their own - a push handler
+		 * lives in the `background` component, and a component opened from there goes into a
+		 * stack nobody sees: the native side drops it silently unless it is allowed into the
+		 * default one. The menu and the in-app links keep the default of false, so a section
+		 * opened from a screen still lands on top of that screen.
+		 *
 		 * @param {MyCompanyOpenParams} [params]
 		 * @return {Promise}
 		 */
-		static open({ context = {}, highlight } = {})
+		static open({ context = {}, highlight, canOpenInDefault = false, entry } = {})
 		{
 			const now = Date.now();
 			if (isRepeatedOpen(now))
@@ -73,6 +94,7 @@ jn.define('my-company', (require, exports, module) => {
 			}
 
 			return WidgetPresenter.fromContext(context)
+				.setCanOpenInDefault(canOpenInDefault)
 				// Modal on purpose, and for every entry point alike - the menu, a link in a chat, an
 				// external deeplink. A widget that asks for the portal background is wrapped into a native
 				// container, and a pushed container never gets the native back button, so a pushed section
@@ -87,7 +109,7 @@ jn.define('my-company', (require, exports, module) => {
 					type: 'section',
 				})
 				.setComponentName(MY_COMPANY_COMPONENT_NAME, {
-					componentParams: Type.isStringFilled(highlight) ? { highlight } : undefined,
+					componentParams: buildComponentParams({ highlight, entry }),
 				})
 				.open()
 				.finally(() => point.end());

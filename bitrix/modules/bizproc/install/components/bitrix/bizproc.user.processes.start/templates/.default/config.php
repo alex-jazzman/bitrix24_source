@@ -14,6 +14,7 @@ return [
 		'bizproc.a11y',
 		'bizproc.router',
 		'ui.design-tokens',
+		'bizproc.workflow.instances.widget',
 	],
 	'skip_core' => false,
 ];

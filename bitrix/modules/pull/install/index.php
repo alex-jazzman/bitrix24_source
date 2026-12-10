@@ -55,6 +55,8 @@ class pull extends \CModule
 			return false;
 		}
 
+		\Bitrix\Main\Data\Cache::createInstance()->cleanDir('/pull/push_schedule/schema');
+
 		\Bitrix\Main\ModuleManager::registerModule("pull");
 
 		$eventManager = \Bitrix\Main\EventManager::getInstance();

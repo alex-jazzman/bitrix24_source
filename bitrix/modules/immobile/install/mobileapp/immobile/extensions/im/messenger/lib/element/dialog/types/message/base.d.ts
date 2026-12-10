@@ -79,6 +79,8 @@ export type BaseDialogWidgetItem = {
 	showAvatar: boolean,
 	showAvatarsInReaction: boolean,
 	showReaction: boolean,
+	// AC-003: native draws the chip of a thread with no replies by `showThreadButton && commentInfo == nil`
+	showThreadButton: boolean,
 	showUsername: boolean,
 	status: null | string,
 	statusText: string,

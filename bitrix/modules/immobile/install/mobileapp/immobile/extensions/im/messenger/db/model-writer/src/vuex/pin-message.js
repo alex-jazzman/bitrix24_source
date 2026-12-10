@@ -21,11 +21,13 @@ jn.define('im/messenger/db/model-writer/vuex/pin-message', (require, exports, mo
 			this.storeManager
 				.on('messagesModel/pinModel/setChatCollection', this.addRouter)
 				.on('messagesModel/pinModel/add', this.addRouter)
+				.on('messagesModel/pinModel/addInOrder', this.addRouter)
 				.on('messagesModel/pinModel/updatePin', this.addRouter)
 				.on('messagesModel/pinModel/updateMessages', this.updateRouter)
 				.on('messagesModel/pinModel/deleteByIdList', this.deleteRouter)
 				.on('messagesModel/pinModel/delete', this.deleteRouter)
 				.on('messagesModel/pinModel/deleteMessagesByIdList', this.deleteRouter)
+				.on('messagesModel/pinModel/deleteByChatIdUpTo', this.deleteRouter)
 			;
 		}
 
@@ -34,11 +36,13 @@ jn.define('im/messenger/db/model-writer/vuex/pin-message', (require, exports, mo
 			this.storeManager
 				.off('messagesModel/pinModel/setChatCollection', this.addRouter)
 				.off('messagesModel/pinModel/add', this.addRouter)
+				.off('messagesModel/pinModel/addInOrder', this.addRouter)
 				.off('messagesModel/pinModel/updatePin', this.addRouter)
 				.off('messagesModel/pinModel/updateMessages', this.updateRouter)
 				.off('messagesModel/pinModel/deleteByIdList', this.deleteRouter)
 				.off('messagesModel/pinModel/delete', this.deleteRouter)
 				.off('messagesModel/pinModel/deleteMessagesByIdList', this.deleteRouter)
+				.off('messagesModel/pinModel/deleteByChatIdUpTo', this.deleteRouter)
 			;
 		}
 
@@ -118,6 +122,10 @@ jn.define('im/messenger/db/model-writer/vuex/pin-message', (require, exports, mo
 
 				case 'deleteMessagesByIdList': {
 					return this.deleteMessageList(payload.data);
+				}
+
+				case 'deleteMessagesByChatIdUpTo': {
+					return this.deleteMessagesByChatIdUpTo(payload.data);
 				}
 
 				case 'deleteByIdList': {
@@ -210,6 +218,14 @@ jn.define('im/messenger/db/model-writer/vuex/pin-message', (require, exports, mo
 		deleteMessageList(deleteMessageListData)
 		{
 			this.repository.pinMessage.deleteByMessageIdList(deleteMessageListData.idList);
+		}
+
+		/**
+		 * @param {PinDeleteByChatIdUpToData} deleteData
+		 */
+		deleteMessagesByChatIdUpTo(deleteData)
+		{
+			this.repository.pinMessage.deleteByChatIdUpTo(deleteData.chatId, deleteData.border);
 		}
 	}
 

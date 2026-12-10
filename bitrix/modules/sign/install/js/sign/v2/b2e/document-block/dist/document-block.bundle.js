@@ -2,27 +2,42 @@
 this.BX = this.BX || {};
 this.BX.Sign = this.BX.Sign || {};
 this.BX.Sign.V2 = this.BX.Sign.V2 || {};
-(function (exports, main_core, main_core_events, main_popup, ui_notification, ui_dialogs_messagebox) {
+(function (exports, main_core, main_core_events, main_popup, ui_a11y, ui_notification, ui_dialogs_messagebox) {
 	'use strict';
 
 	const placeholderExtensions = Object.freeze(['docx']);
-	const mixedExtensions = Object.freeze(['jpeg', 'jpg', 'png', 'pdf', 'doc', 'docx', 'rtf', 'odt']);
-	function getAllowedReplaceExtensions(isPlaceholderDocument) {
-		return isPlaceholderDocument ? [...placeholderExtensions] : [...mixedExtensions];
+	// The order is shown to the user: the upload area lists these formats as it is. Text documents come
+	// first because only they carry symbolic codes, so the format that decides the filling mode is read
+	// before the rest.
+	const mixedExtensions = Object.freeze(['docx', 'doc', 'jpeg', 'jpg', 'png', 'pdf', 'rtf', 'odt']);
+	function getAllowedReplaceExtensions(isPlaceholderDocument, autoDetectType = false) {
+		return isPlaceholderDocument && !autoDetectType ? [...placeholderExtensions] : [...mixedExtensions];
 	}
 
 	class ReplaceConfirm {
 		#documentId;
 		#isPlaceholderDocument;
+		#autoDetectType;
+		#sourceFileIsDocx;
+		#loadSourceFileIsDocx;
+		#returnFocusElement;
 		#fileInput = null;
+		#messageBox = null;
 		#resolve = null;
+		#focusTimer = null;
 		#boundHandleFileChange;
 		#boundHandleWindowFocus;
+		#boundHandleFileCancel;
 		constructor(config) {
 			this.#documentId = config.documentId;
 			this.#isPlaceholderDocument = config.isPlaceholderDocument;
+			this.#autoDetectType = config.autoDetectType === true;
+			this.#sourceFileIsDocx = config.sourceFileIsDocx ?? null;
+			this.#loadSourceFileIsDocx = config.loadSourceFileIsDocx ?? null;
+			this.#returnFocusElement = config.returnFocusElement ?? document.activeElement;
 			this.#boundHandleFileChange = this.#handleFileChange.bind(this);
 			this.#boundHandleWindowFocus = this.#handleWindowFocus.bind(this);
+			this.#boundHandleFileCancel = () => this.#finish(null);
 		}
 		open() {
 			return new Promise(resolve => {
@@ -30,73 +45,142 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				this.#openFileDialog();
 			});
 		}
+		confirm(newFileIsDocx) {
+			return new Promise(resolve => {
+				this.#resolve = resolve;
+				void this.#confirmFiles([], newFileIsDocx);
+			});
+		}
+		destroy() {
+			this.#finish(null);
+		}
 		#openFileDialog() {
-			const accept = getAllowedReplaceExtensions(this.#isPlaceholderDocument).map(extension => `.${extension}`).join(',');
+			const accept = getAllowedReplaceExtensions(this.#isPlaceholderDocument, this.#autoDetectType).map(extension => `.${extension}`).join(',');
 			this.#fileInput = main_core.Tag.render`
 			<input type="file" accept="${accept}" style="display: none;" />
 		`;
 			main_core.Event.bind(this.#fileInput, 'change', this.#boundHandleFileChange);
+			main_core.Event.bind(this.#fileInput, 'cancel', this.#boundHandleFileCancel);
 			main_core.Event.bind(window, 'focus', this.#boundHandleWindowFocus);
 			main_core.Dom.append(this.#fileInput, document.body);
 			this.#fileInput.click();
 		}
 		#removeFileInput() {
-			main_core.Dom.remove(this.#fileInput);
+			clearTimeout(this.#focusTimer);
+			this.#focusTimer = null;
+			if (this.#fileInput) {
+				main_core.Event.unbind(this.#fileInput, 'change', this.#boundHandleFileChange);
+				main_core.Event.unbind(this.#fileInput, 'cancel', this.#boundHandleFileCancel);
+				main_core.Dom.remove(this.#fileInput);
+				this.#fileInput = null;
+			}
 			main_core.Event.unbind(window, 'focus', this.#boundHandleWindowFocus);
 		}
 		#handleWindowFocus() {
-			setTimeout(() => {
-				if (this.#fileInput.files.length === 0) {
-					this.#removeFileInput();
-					this.#resolve(null);
+			clearTimeout(this.#focusTimer);
+			this.#focusTimer = setTimeout(() => {
+				if (this.#fileInput && this.#fileInput.files.length === 0) {
+					this.#finish(null);
 				}
 			}, 300);
 		}
 		#handleFileChange(event) {
+			const files = [...(event.target.files ?? [])];
 			this.#removeFileInput();
-			const files = event.target.files;
-			if (files?.length > 0) {
-				const fileList = [...files];
-				if (!this.#areAllFilesAllowed(fileList)) {
-					this.#resolve({
-						error: 'invalid-extension'
+			if (files.length === 0) {
+				this.#finish(null);
+				return;
+			}
+			const allowedExtensions = getAllowedReplaceExtensions(this.#isPlaceholderDocument, this.#autoDetectType);
+			if (!files.every(file => allowedExtensions.includes(this.#getExtension(file)))) {
+				this.#finish({
+					error: 'invalid-extension'
+				});
+				return;
+			}
+			void this.#confirmFiles(files, this.#getExtension(files[0]) === 'docx');
+		}
+		#getExtension(file) {
+			const name = file.name || '';
+			const dotIndex = name.lastIndexOf('.');
+			return dotIndex >= 0 ? name.slice(dotIndex + 1).toLowerCase() : '';
+		}
+		async #confirmFiles(files, newFileIsDocx) {
+			if (this.#autoDetectType && !main_core.Type.isBoolean(this.#sourceFileIsDocx)) {
+				try {
+					this.#sourceFileIsDocx = (await this.#loadSourceFileIsDocx?.()) ?? null;
+				} catch {
+					this.#finish({
+						error: 'source-unavailable'
 					});
 					return;
 				}
-				this.#showConfirm(fileList, this.#resolve);
+				if (!main_core.Type.isBoolean(this.#sourceFileIsDocx)) {
+					this.#finish({
+						error: 'source-unavailable'
+					});
+					return;
+				}
+			}
+			if (!this.#resolve) {
 				return;
 			}
-			this.#resolve(null);
+			if (this.#autoDetectType && this.#sourceFileIsDocx && newFileIsDocx) {
+				this.#finish(files);
+				return;
+			}
+			let messageCode = this.#isPlaceholderDocument ? 'SIGN_DOCUMENT_BLOCK_REPLACE_CONFIRM_TEXT' : 'SIGN_DOCUMENT_BLOCK_REPLACE_MIXED_DOCUMENT_CONFIRM_TEXT';
+			if (this.#autoDetectType) {
+				messageCode = 'SIGN_DOCUMENT_BLOCK_REPLACE_MIXED_DOCUMENT_CONFIRM_TEXT';
+				if (this.#sourceFileIsDocx) {
+					messageCode = 'SIGN_DOCUMENT_BLOCK_REPLACE_CODES_WITH_BLOCKS_CONFIRM_TEXT';
+				} else if (newFileIsDocx) {
+					messageCode = 'SIGN_DOCUMENT_BLOCK_REPLACE_BLOCKS_WITH_CODES_CONFIRM_TEXT';
+				}
+			}
+			this.#showConfirm(files, messageCode);
 		}
-		#areAllFilesAllowed(files) {
-			const allowedExtensions = getAllowedReplaceExtensions(this.#isPlaceholderDocument);
-			return files.every(file => {
-				const name = file.name || '';
-				const dotIndex = name.lastIndexOf('.');
-				const extension = dotIndex >= 0 ? name.slice(dotIndex + 1).toLowerCase() : '';
-				return allowedExtensions.includes(extension);
-			});
-		}
-		#showConfirm(selectedFiles, resolve) {
-			const confirmMessageId = this.#isPlaceholderDocument ? 'SIGN_DOCUMENT_BLOCK_REPLACE_CONFIRM_TEXT' : 'SIGN_DOCUMENT_BLOCK_REPLACE_MIXED_DOCUMENT_CONFIRM_TEXT';
-			ui_dialogs_messagebox.MessageBox.show({
-				message: main_core.Loc.getMessage(confirmMessageId),
+		#showConfirm(selectedFiles, messageCode) {
+			this.#messageBox = ui_dialogs_messagebox.MessageBox.create({
+				message: main_core.Loc.getMessage(messageCode),
 				title: main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_REPLACE_CONFIRM_TITLE'),
 				okCaption: main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_REPLACE_CONFIRM_OK'),
+				cancelCaption: main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_REPLACE_CONFIRM_CANCEL'),
 				buttons: ui_dialogs_messagebox.MessageBoxButtons.OK_CANCEL,
 				useAirDesign: true,
-				onOk: messageBox => {
-					messageBox.close();
-					resolve(selectedFiles);
-				},
-				onCancel: messageBox => {
-					messageBox.close();
-					resolve(null);
-				},
+				onOk: () => this.#finish(selectedFiles),
+				onCancel: () => this.#finish(null),
 				popupOptions: {
-					id: `sign-b2e-document-replace-confirm-${this.#documentId}`
+					id: `sign-b2e-document-replace-confirm-${this.#documentId}`,
+					closeByEsc: true,
+					autoHide: false,
+					ariaLabel: main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_REPLACE_CONFIRM_TITLE'),
+					focusTrap: {
+						initialFocus: () => this.#messageBox?.getCancelButton().getContainer(),
+						restoreFocus: false
+					},
+					events: {
+						onPopupAfterClose: () => this.#finish(null),
+						onPopupDestroy: () => this.#finish(null)
+					}
 				}
 			});
+			this.#messageBox.show();
+		}
+		#finish(result) {
+			if (!this.#resolve) {
+				return;
+			}
+			const resolve = this.#resolve;
+			this.#resolve = null;
+			this.#removeFileInput();
+			const messageBox = this.#messageBox;
+			this.#messageBox = null;
+			messageBox?.close();
+			if (this.#returnFocusElement?.isConnected) {
+				this.#returnFocusElement.focus();
+			}
+			resolve(result);
 		}
 	}
 
@@ -118,13 +202,17 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		#layout = null;
 		#menuId;
 		#menuButton = null;
+		#replaceConfirm = null;
 		constructor(config) {
 			super();
 			this.setEventNamespace('BX.Sign.V2.B2e.DocumentBlock');
 			this.#documentData = {
 				...config.documentData
 			};
-			this.#options = config.options || {};
+			this.#options = {
+				...config.options,
+				isPlaceholderDocument: main_core.Type.isBoolean(this.#documentData.hasPlaceholders) ? this.#documentData.hasPlaceholders : config.options?.isPlaceholderDocument === true
+			};
 			this.#api = config.api;
 			this.#isTemplateMode = config.isTemplateMode ?? false;
 			documentBlockInstanceCounter += 1;
@@ -154,6 +242,8 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			}
 		}
 		destroy() {
+			this.#replaceConfirm?.destroy();
+			this.#replaceConfirm = null;
 			if (this.#layout) {
 				main_core.Dom.remove(this.#layout);
 				this.#layout = null;
@@ -171,7 +261,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				type="button"
 				aria-haspopup="menu"
 				aria-expanded="false"
-				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_EDIT_BUTTON'))}"
+				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_MENU_BUTTON'))}"
 				data-test-id="sign-document-block__menu-btn"
 			>
 				<span class="sign-b2e-document-setup__menu-btn-icon"></span>
@@ -184,6 +274,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			return main_core.Tag.render`
 			<div
 				class="sign-b2e-document-setup__document-block${this.#options.isLoading ? ` ${loadingClass}` : ''}"
+				aria-busy="${this.#options.isLoading === true ? 'true' : 'false'}"
 				data-id="document-id-${documentId}"
 				data-test-id="sign-document-block__item-${documentType}-${documentId}"
 			>
@@ -198,6 +289,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				</span>
 				<div class="sign-b2e-document-setup__document-block_inner">
 					${this.#createTitleWithEdit()}
+					${this.#createFillingModeInfo()}
 					<span class="sign-b2e-document-setup__document-block_loading-info">
 						${main_core.Text.encode(main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_LOADING_INFO'))}
 					</span>
@@ -213,11 +305,17 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			if (!this.#layout) {
 				return;
 			}
+			const fillingModeInfo = this.#layout.querySelector('.sign-b2e-document-setup__document-block_info');
+			fillingModeInfo.hidden = loading || !main_core.Type.isBoolean(this.#documentData.hasPlaceholders);
 			if (loading) {
 				main_core.Dom.addClass(this.#layout, loadingClass);
 			} else {
 				main_core.Dom.removeClass(this.#layout, loadingClass);
 			}
+
+			// the busy card is released last: the mode line inside it announces the mode that came with
+			// the loading only once the card stops being busy
+			main_core.Dom.attr(this.#layout, 'aria-busy', loading ? 'true' : 'false');
 		}
 		#getIcon() {
 			return this.#options.isPlaceholderDocument ? placeholderDocumentItemIcon : mixedDocumentItemIcon;
@@ -225,8 +323,27 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		#getDocumentType() {
 			return this.#options.isPlaceholderDocument ? DocumentBlockType.placeholder : DocumentBlockType.mixed;
 		}
+		#createFillingModeInfo() {
+			const messageCode = this.#documentData.hasPlaceholders === true ? 'SIGN_DOCUMENT_BLOCK_FILLING_MODE_CODES' : 'SIGN_DOCUMENT_BLOCK_FILLING_MODE_BLOCKS';
+			// the mode changes in place after an upload or a replacement, so the line announces itself
+			const info = main_core.Tag.render`
+			<div
+				class="sign-b2e-document-setup__document-block_info"
+				aria-live="polite"
+				data-test-id="sign-document-block__filling-mode"
+			>
+			</div>
+		`;
+			info.textContent = main_core.Type.isBoolean(this.#documentData.hasPlaceholders) ? main_core.Loc.getMessage(messageCode) : '';
+			info.hidden = this.#options.isLoading || !main_core.Type.isBoolean(this.#documentData.hasPlaceholders);
+			return info;
+		}
 		#createTitleWithEdit() {
 			const title = main_core.Text.encode(this.#documentData.title);
+
+			// The pencil is the control of the renaming: a real button keeps it in the Tab order and
+			// gives it a name, while Enter and Space come from the native semantics. Its click bubbles
+			// to the wrapper, which stays clickable for the pointer, so both ways share one handler.
 			return main_core.Tag.render`
 			<div
 				class="sign-b2e-document-setup__document-block_title-wrapper"
@@ -244,22 +361,34 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				>
 					${title}
 				</span>
-				<span
+				<button
+					type="button"
 					class="sign-b2e-document-setup__document-block_edit-title-btn"
+					aria-label="${main_core.Text.encode(main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_TITLE_EDIT_BUTTON'))}"
 					data-test-id="sign-document-block__edit-title-btn"
 				>
-				</span>
+				</button>
 			</div>
 		`;
 		}
 		#createTitleEditor() {
-			const input = main_core.Tag.render`<input type="text" class="sign-b2e-document-setup__title-editor-input" data-test-id="sign-document-block__title-input" maxlength="255" />`;
+			const input = main_core.Tag.render`
+			<input
+				type="text"
+				class="sign-b2e-document-setup__title-editor-input"
+				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_TITLE_INPUT_LABEL'))}"
+				data-test-id="sign-document-block__title-input"
+				maxlength="255"
+			/>
+		`;
 			const saveButton = main_core.Tag.render`
-			<span
+			<button
+				type="button"
 				class="ui-btn ui-btn-sm ui-btn --air sign-b2e-document-setup__title-editor_ok-btn"
+				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_TITLE_SAVE_BUTTON'))}"
 				data-test-id="sign-document-block__title-ok-btn"
 			>
-			</span>
+			</button>
 		`;
 			input.value = this.#documentData.title ?? '';
 			this.#focusInput(input);
@@ -272,30 +401,43 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 						${input}
 					</span>
 					${saveButton}
-					<span
+					<button
+						type="button"
 						class="sign-b2e-document-setup__title-editor_discard-btn"
+						aria-label="${main_core.Text.encode(main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_TITLE_DISCARD_BUTTON'))}"
 						data-test-id="sign-document-block__title-discard-btn"
 						onclick="${({
-			target
+			currentTarget
 		}) => {
-			this.#toggleTitleEditor(target, false);
+			this.#toggleTitleEditor(currentTarget, false);
 		}}"
 					>
-					</span>
+					</button>
 				</div>
 			</div>
 		`;
 		}
 		#toggleTitleEditor(button, shouldShow) {
 			const documentBlock = button.closest('.sign-b2e-document-setup__document-block');
-			const innerBlock = documentBlock.querySelector('.sign-b2e-document-setup__document-block_inner');
-			if (shouldShow) {
-				main_core.Dom.clean(innerBlock);
-				main_core.Dom.append(this.#createTitleEditor(), innerBlock);
-				return;
+			const titleSelector = shouldShow ? '.sign-b2e-document-setup__document-block_title-wrapper' : '.sign-b2e-document-setup__title-editor';
+			const replaced = documentBlock.querySelector(titleSelector);
+			const heldFocus = replaced?.contains(document.activeElement) === true;
+			const replacement = shouldShow ? this.#createTitleEditor() : this.#createTitleWithEdit();
+			main_core.Dom.replace(replaced, replacement);
+			if (heldFocus) {
+				this.#focusEditorEntryPoint(replacement, shouldShow);
 			}
-			main_core.Dom.clean(innerBlock);
-			main_core.Dom.append(this.#createTitleWithEdit(), innerBlock);
+		}
+
+		/**
+		 * The replaced node takes the focus away with itself, so the control that continues the
+		 * scenario takes it over in the same task: the field of the editor when it opens, the pencil
+		 * that opened it when it closes. The focus never reaches the body, and closing returns it to
+		 * the initiator instead of to a container that says nothing.
+		 */
+		#focusEditorEntryPoint(replacement, shouldShow) {
+			const target = shouldShow ? replacement.querySelector('.sign-b2e-document-setup__title-editor-input') : replacement.querySelector('.sign-b2e-document-setup__document-block_edit-title-btn');
+			target?.focus();
 		}
 		#focusInput(input) {
 			const observer = new MutationObserver(() => {
@@ -368,6 +510,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			const closeMenu = () => main_popup.MenuManager.getMenuById(menuId)?.close();
 			const menuButtons = [{
 				text: main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_EDIT_BUTTON'),
+				dataset: {
+					testid: 'sign-document-block-menu-edit'
+				},
 				onclick: (event, item) => {
 					this.emit('edit', {
 						documentData: this.#documentData,
@@ -377,6 +522,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				}
 			}, {
 				text: main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_REPLACE_BUTTON'),
+				dataset: {
+					testid: 'sign-document-block-menu-replace'
+				},
 				onclick: () => {
 					closeMenu();
 					this.#openReplaceFileDialog();
@@ -385,6 +533,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			if (!this.#isTemplateMode) {
 				menuButtons.push({
 					text: main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_DELETE_BUTTON'),
+					dataset: {
+						testid: 'sign-document-block-menu-delete'
+					},
 					onclick: () => {
 						closeMenu();
 						this.emit('delete', {
@@ -398,6 +549,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			if (this.#documentData.id) {
 				menuButtons.push({
 					text: main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_DOWNLOAD_BUTTON'),
+					dataset: {
+						testid: 'sign-document-block-menu-download'
+					},
 					onclick: () => {
 						closeMenu();
 						this.#downloadBlank();
@@ -422,28 +576,77 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			link.click();
 			main_core.Dom.remove(link);
 		}
-		async #openReplaceFileDialog() {
-			const replaceConfirm = new ReplaceConfirm({
+		#createReplaceConfirm() {
+			return new ReplaceConfirm({
 				documentId: this.#documentData.id,
-				isPlaceholderDocument: this.#options.isPlaceholderDocument
+				isPlaceholderDocument: this.#options.isPlaceholderDocument,
+				autoDetectType: true,
+				sourceFileIsDocx: this.#documentData.sourceFileIsDocx,
+				loadSourceFileIsDocx: async () => {
+					const documentData = await this.#api.loadDocument(this.#documentData.uid);
+					this.#documentData.sourceFileIsDocx = documentData.sourceFileIsDocx;
+					return documentData.sourceFileIsDocx;
+				},
+				returnFocusElement: this.#menuButton
 			});
-			const result = await replaceConfirm.open();
+		}
+		async #openReplaceFileDialog() {
+			if (this.#replaceConfirm || this.#options.isLoading) {
+				return;
+			}
+			this.#replaceConfirm = this.#createReplaceConfirm();
+			const result = await this.#replaceConfirm.open();
+			this.#replaceConfirm = null;
 			if (!result) {
 				return;
 			}
 			if (!Array.isArray(result)) {
 				if (result.error === 'invalid-extension') {
 					this.#showReplaceInvalidExtensionPopup();
+				} else {
+					this.#showReplaceSourceError();
 				}
 				return;
 			}
+			const newFileIsDocx = result[0].name.toLowerCase().endsWith('.docx');
 			this.emit('replaceConfirmed', {
 				documentData: this.#documentData,
 				isPlaceholderDocument: this.#options.isPlaceholderDocument,
-				files: result
+				files: result,
+				newFileIsDocx,
+				confirmReplacement: actualNewFileIsDocx => {
+					return this.#confirmReplacement(actualNewFileIsDocx, newFileIsDocx);
+				}
+			});
+		}
+		async #confirmReplacement(newFileIsDocx, confirmedFileIsDocx) {
+			if (this.#replaceConfirm || !main_core.Type.isBoolean(newFileIsDocx) || !this.#layout?.isConnected) {
+				return false;
+			}
+			if (newFileIsDocx === confirmedFileIsDocx) {
+				return true;
+			}
+			this.#replaceConfirm = this.#createReplaceConfirm();
+			const result = await this.#replaceConfirm.confirm(newFileIsDocx);
+			this.#replaceConfirm = null;
+			if (result && !Array.isArray(result)) {
+				this.#showReplaceSourceError();
+			}
+			return Array.isArray(result);
+		}
+		#showReplaceSourceError() {
+			const message = main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_REPLACE_SOURCE_UNAVAILABLE');
+			// the balloon carries the outcome for the eye only and takes no focus
+			ui_a11y.LiveAnnouncer.announce(message, 'assertive');
+			ui_notification.UI.Notification.Center.notify({
+				content: message
 			});
 		}
 		#showReplaceInvalidExtensionPopup() {
+			const message = main_core.Loc.getMessage('SIGN_DOCUMENT_BLOCK_REPLACE_INVALID_EXTENSION_AUTO_HINT');
+			// the popup closes itself in seconds and never takes the focus, so the rejected file is
+			// announced separately - and the announcement reaches the user even without the anchor
+			ui_a11y.LiveAnnouncer.announce(message, 'assertive');
 			if (!this.#menuButton || !this.#menuButton.isConnected) {
 				return;
 			}
@@ -457,11 +660,10 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				const arrowHalfWidth = 15;
 				const offsetLeft = Math.round((buttonWidth - popupWidth) / 2 + angleLeftOffset);
 				const angleOffset = Math.round(popupWidth / 2 - arrowHalfWidth);
-				const messageCode = this.#options.isPlaceholderDocument ? 'SIGN_DOCUMENT_BLOCK_REPLACE_INVALID_EXTENSION_HINT' : 'SIGN_DOCUMENT_BLOCK_REPLACE_INVALID_EXTENSION_MIXED_HINT';
 				const popup = new main_popup.Popup({
 					id: `sign-b2e-document-replace-invalid-ext-${this.#documentData.id}`,
 					bindElement: this.#menuButton,
-					content: main_core.Loc.getMessage(messageCode),
+					content: message,
 					padding: 10,
 					offsetLeft,
 					angle: {
@@ -485,5 +687,5 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 	exports.DocumentBlock = DocumentBlock;
 	exports.getAllowedReplaceExtensions = getAllowedReplaceExtensions;
 
-})(this.BX.Sign.V2.B2e = this.BX.Sign.V2.B2e || {}, BX, BX.Event, BX.Main, BX.UI.Notification, BX.UI.Dialogs);
+})(this.BX.Sign.V2.B2e = this.BX.Sign.V2.B2e || {}, BX, BX.Event, BX.Main, BX.UI.Accessibility, BX.UI.Notification, BX.UI.Dialogs);
 //# sourceMappingURL=document-block.bundle.js.map

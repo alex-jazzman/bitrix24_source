@@ -655,12 +655,15 @@
                     $item = $( item );
 
                     opts = $item.data();
-                    opts = $.extend( {}, opts, opts.options || {} );
+                    opts = sanitizeElementOptions( $.extend( {}, opts, opts.options || {} ) );
 
                     // Here we store clicked element
                     opts.$orig = $item;
 
                     obj.src = opts.src || $item.attr( 'href' );
+                    if ( !isSafeElementUrl( obj.src ) ) {
+                        obj.src = '';
+                    }
 
                     // Assume that simple syntax is used, for example:
                     //   `$.fancybox.open( $("#test"), {} );`
@@ -2988,6 +2991,72 @@
         }
 
     };
+
+
+    // The data-* of an element are written by whoever may edit the page and read by every visitor,
+    // so they can not choose templates, markup or a scheme of a url
+    // ============================================
+
+    var ELEMENT_STRING_OPTIONS = [ 'fancybox', 'src', 'type', 'caption', 'thumb', 'animationEffect', 'transitionEffect' ];
+    var ELEMENT_TYPES = [ 'image', 'iframe', 'pdf', 'inline' ];
+
+    function isSafeElementUrl( url ) {
+        if ( url === undefined || url === null || url === '' ) {
+            return true;
+        }
+
+        // the url parser drops whitespace and control characters, so they can hide a scheme
+        var value = String( url ).replace( /[\u0000-\u0020\u007f-\u009f]+/g, '' );
+
+        if ( /["'<>`]/.test( value ) ) {
+            return false;
+        }
+
+        if ( /^data:image\/(png|jpe?g|gif|webp);/i.test( value ) ) {
+            return true;
+        }
+
+        var scheme = value.match( /^([a-z][a-z0-9+.\-]*):/i );
+
+        return !scheme || /^https?$/i.test( scheme[ 1 ] );
+    }
+
+    function sanitizeElementOptions( opts ) {
+        var result = {};
+
+        $.each( opts, function ( name, value ) {
+            var type = $.type( value );
+
+            if ( type === 'boolean' || type === 'number' ) {
+                result[ name ] = value;
+            } else if ( type === 'string' && $.inArray( name, ELEMENT_STRING_OPTIONS ) !== -1 ) {
+                result[ name ] = value;
+            }
+        });
+
+        // the gallery of cards hands over the sizes of a picture this way, and it reaches the page through an attribute
+        if ( $.isPlainObject( opts.image ) && $.type( opts.image.srcset ) === 'string' && isSafeElementUrl( opts.image.srcset ) ) {
+            result.image = { srcset : opts.image.srcset };
+        }
+
+        if ( result.type !== undefined && $.inArray( result.type, ELEMENT_TYPES ) === -1 ) {
+            delete result.type;
+        }
+
+        if ( !isSafeElementUrl( result.src ) ) {
+            delete result.src;
+        }
+
+        if ( !isSafeElementUrl( result.thumb ) ) {
+            delete result.thumb;
+        }
+
+        if ( result.caption !== undefined ) {
+            result.caption = $( '<div>' ).text( result.caption ).html();
+        }
+
+        return result;
+    }
 
 
     // Default click handler for "fancyboxed" links

@@ -1,5 +1,5 @@
 import { ModeList } from 'catalog.store-enable-wizard';
-import { Type } from 'main.core';
+import { Loc, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 
 export default class Slider
@@ -51,6 +51,7 @@ export default class Slider
 			BX.SidePanel.Instance.open(
 				url,
 				{
+					title: Loc.getMessage('CAT_CONFIG_SETTINGS_TITLE'),
 					width: 1000,
 					allowChangeHistory: false,
 					cacheable: false,

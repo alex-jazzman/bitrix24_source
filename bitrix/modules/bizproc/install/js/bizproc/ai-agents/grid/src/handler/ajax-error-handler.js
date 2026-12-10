@@ -1,6 +1,6 @@
-import type { GridApiAction, BaseAjaxResponse, BaseAjaxError } from '../types';
+import { type GridApiAction, type BaseAjaxResponse, type BaseAjaxError } from '../types';
 
-import type { HandlerInterface } from './error/handler-interface';
+import { type HandlerInterface } from './error/handler-interface';
 import { ErrorCode } from './error/error-codes';
 import { TariffLimit } from './error/tariff-limit';
 import { TemplateStale } from './error/template-stale';

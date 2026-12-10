@@ -528,18 +528,20 @@
 
 .market-menu-catalog__search-item_info {
 	flex: 1;
-	max-width: 50%;
-	min-width: 360px;
+	min-width: 0;
 	margin-top: -4px;
 	margin-left: 8px;
 }
 
 .market-menu-catalog__search-item_name {
 	display: flex;
+	min-width: 0;
 }
 
 .market-menu-catalog__search-item_title {
+	min-width: 0;
 	overflow: hidden;
+	overflow-wrap: anywhere;
 	display: -webkit-box;
 	-webkit-line-clamp: 2;
 	-webkit-box-orient: vertical;
@@ -791,6 +793,36 @@
 	margin-top: auto;
 }
 
+.market-menu-catalog__search-item .market-rating__container.--list-rating {
+	min-width: 0;
+	max-width: 100%;
+	flex-wrap: wrap;
+	gap: 0 8px;
+}
+
+.market-menu-catalog__search-item .market-rating__container.--list-rating .market-rating__stars {
+	min-width: 0;
+	max-width: 100%;
+	margin-right: 0;
+	flex-wrap: wrap;
+}
+
+.market-menu-catalog__search-item .market-rating__container.--list-rating .market-rating__star {
+	flex: 0 0 16px;
+}
+
+.market-menu-catalog__search-item .market-rating__container.--list-rating .market-rating__reviews {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.market-menu-catalog__search-item .market-rating__container.--list-rating .market-rating__download-amount {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .market-rating__stars {
 	display: flex;
 	padding: 0 1px;
@@ -859,6 +891,33 @@
 	align-items: center;
 	margin-right: 15px;
 	color: var(--ui-color-base-40);
+}
+
+.market-menu-catalog__search-correction {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--ui-space-inline-2xs, 4px);
+	max-width: 100%;
+	margin-top: 16px;
+	color: var(--ui-color-text-secondary, #525c69);
+}
+
+.market-menu-catalog__search-correction--result {
+	margin: var(--ui-space-stack-xs-neg, -8px) var(--ui-space-inline-lg2, 22px) var(--ui-space-stack-lg, 20px);
+}
+
+.market-menu-catalog__search-correction-text {
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+
+.market-menu-catalog__search-correction a {
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	color: var(--ui-color-primary);
 }
 
 .market-menu-catalog__search-result-dropdown.ui-ctl {

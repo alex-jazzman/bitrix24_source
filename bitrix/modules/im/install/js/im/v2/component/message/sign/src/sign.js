@@ -23,6 +23,7 @@ const PARAMS_KEY = {
 	USER_MESSAGE: 'userMessage',
 	ANNULLED_COUNT: 'annulledCount',
 	ACTION_COMPLETED: 'actionCompleted',
+	REASON: 'reason',
 };
 
 // @vue/component
@@ -81,6 +82,13 @@ export const SignMessage = {
 		formattedUserMessage(): string
 		{
 			return Parser.decode({ text: this.userMessage, showImageFromLink: false });
+		},
+		// Arrives as safe BB-code, same as the sender's own text.
+		formattedReason(): string
+		{
+			const reason = this.componentParams[PARAMS_KEY.REASON] ?? '';
+
+			return Parser.decode({ text: reason, showImageFromLink: false });
 		},
 		// Marks where the system text ends and the sender's own text begins.
 		userMessageHeader(): string
@@ -162,11 +170,11 @@ export const SignMessage = {
 		// phrase as a function of that number and picks the plural form itself; every
 		// other card is a plain string. A message written before the number existed
 		// carries none, and such an action affected a single signing.
-		resolvePhrase(phrase: string | ((annulledCount: number) => ?string)): string
+		resolvePhrase(phrase: string | ((annulledCount: number, context: { user: ?Object }) => ?string)): string
 		{
 			if (Type.isFunction(phrase))
 			{
-				return phrase(this.annulledCount ?? 1) ?? '';
+				return phrase(this.annulledCount ?? 1, { user: this.user }) ?? '';
 			}
 
 			return phrase ?? '';
@@ -186,10 +194,12 @@ export const SignMessage = {
 				'#INITIATOR_LINK#': `<a href="${initiatorLink}" class="${LINK_CLASS}">${Text.encode(this.initiator?.name)}</a>`,
 				'[helpdesklink]': `<a onclick="${articleLink}" class="${LINK_CLASS}">`,
 				'[/helpdesklink]': '</a>',
+				'#REASON#': this.formattedReason,
+				'#BR#': '<br>',
 			};
 
 			Object.keys(phrases).forEach((code) => {
-				text = text.replaceAll(code, phrases[code]);
+				text = text.replaceAll(code, () => phrases[code]);
 			});
 
 			return text;
@@ -249,7 +259,7 @@ export const SignMessage = {
 					</div>
 				</div>
 				<div class="bx-im-message-sign__status_container">
-					<MessageStatus :item="message" />
+					<MessageStatus :item="message" :dialogId="dialogId" />
 				</div>
 			</div>
 		</BaseMessage>

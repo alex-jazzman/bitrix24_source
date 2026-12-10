@@ -17,7 +17,7 @@ class AppUninstalled extends EventEmitter {
 	{
 		let url = URL.replace("#app#", encodeURIComponent(tile.code));
 
-		Manager.openSlider(url, options).then(
+		Manager.openSlider(url, { ...options, title: tile.name }).then(
 			() => this.emit(EventTypes.AppUninstalledSliderClose));
 	}
 }

@@ -15,11 +15,13 @@ use Bitrix\Tasks\Integration\Bitrix24;
 use Bitrix\Tasks\Integration\Bitrix24\FeatureDictionary;
 use Bitrix\Tasks\Internals\Routes\RouteDictionary;
 use Bitrix\Tasks\Internals\Task\TemplateTable;
+use Bitrix\Tasks\V2\Internal\DI\Container;
+use Bitrix\Tasks\V2\Internal\Service\Template\Action\Delete\Config\DeleteConfig;
 
 use Bitrix\Recyclebin\Internals\Entity;
 use Bitrix\Recyclebin\Internals\Contracts\Recyclebinable;
 use Bitrix\Tasks\Replication\Replicator\RegularTemplateTaskReplicator;
-use Bitrix\Tasks\Util\Restriction\Bitrix24Restriction\Limit\TaskLimit;
+use Bitrix\Tasks\Replication\Template\AfterCompletionChainStarter;
 use CTaskTemplates;
 use Exception;
 
@@ -81,6 +83,12 @@ class Template implements Recyclebinable
 			{
 				$replicator = new RegularTemplateTaskReplicator();
 				$replicator->startReplication($templateId);
+
+				// after_completion has no recurrent agent, so the call above arms nothing, while the safe
+				// delete has already removed the one-shot: restart the chain the same way EnableReplication
+				// does. The starter's guards keep this a no-op for schedule / deadline and for a chain whose
+				// tail is still running.
+				(new AfterCompletionChainStarter())->startIfNeeded($templateId);
 			}
 		}
 		catch (Exception $e)
@@ -96,18 +104,37 @@ class Template implements Recyclebinable
 	 */
 	public static function removeFromRecyclebin(Entity $entity, array $params = []): Result
 	{
-		$result = new Result;
+		$result = new Result();
 
 		try
 		{
 			$templateId = $entity->getEntityId();
-			$params = ['UNSAFE_DELETE_ONLY' => true];
+			$isDeleted = Container::getInstance()
+				->getDeleteTemplateService()
+				->delete(
+					$templateId,
+					new DeleteConfig(
+						userId: $entity->getOwnerId(),
+						unsafeDelete: true,
+						recyclebinDelete: true,
+					),
+				)
+			;
 
-			CTaskTemplates::Delete($templateId, $params);
+			if (!$isDeleted)
+			{
+				$result->addError(new Error(
+					Loc::getMessage('TASKS_TEMPLATE_RECYCLEBIN_REMOVE_FAILED'),
+					'TASKS_TEMPLATE_RECYCLEBIN_REMOVE_FAILED',
+				));
+			}
 		}
-		catch (Exception $e)
+		catch (\Throwable)
 		{
-			$result->addError(new Error($e->getMessage(), $e->getCode()));
+			$result->addError(new Error(
+				Loc::getMessage('TASKS_TEMPLATE_RECYCLEBIN_REMOVE_FAILED'),
+				'TASKS_TEMPLATE_RECYCLEBIN_REMOVE_FAILED',
+			));
 		}
 
 		return $result;

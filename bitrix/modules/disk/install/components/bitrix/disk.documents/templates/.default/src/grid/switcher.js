@@ -24,10 +24,16 @@ export class Switcher
 		{
 			new NavigationPanel({
 				target: this.target,
+				ariaLabel: Loc.getMessage('DISK_DOCUMENTS_GRID_VIEW_SWITCHER_LABEL'),
 				items: [
 					{
 						title: Loc.getMessage('DISK_DOCUMENTS_GRID_VIEW_LIST'),
 						active: this.activeButtonId === 'list',
+						// NavigationItem puts the pairs of `link` on the item as attributes; no href
+						// goes in, so the item stays a button
+						link: {
+							'data-testid': 'disk-documents-view-switcher-list',
+						},
 						events: {
 							click: Options.setViewList,
 						},
@@ -35,6 +41,9 @@ export class Switcher
 					{
 						title: Loc.getMessage('DISK_DOCUMENTS_GRID_VIEW_SMALL_TILE'),
 						active: this.activeButtonId === 'smallTile',
+						link: {
+							'data-testid': 'disk-documents-view-switcher-small-tile',
+						},
 						events: {
 							click: Options.setViewSmallTile,
 						},
@@ -42,6 +51,9 @@ export class Switcher
 					{
 						title: Loc.getMessage('DISK_DOCUMENTS_GRID_VIEW_TILE'),
 						active: this.activeButtonId === 'tile',
+						link: {
+							'data-testid': 'disk-documents-view-switcher-tile',
+						},
 						events: {
 							click: Options.setViewBigTile,
 						},

@@ -109,9 +109,14 @@ $unifiedLink = $arResult['UNIFIED_LINK'];
 				content: '<?= GetMessageJS('DISK_EXT_SESSION_EXPIRED') ?>',
 			});
 
-			let url = window.location.href;
-			url = url.replace(/\&session=expired/, '');
-			window.history.replaceState({}, '', url);
+			<?php if (is_array($arResult['SHORT_LINK'] ?? null)) { ?>
+				// A short opening answers an expired token on its own address, which the address bar keeps.
+				window.history.replaceState({}, '', '<?= CUtil::JSEscape($arResult['SHORT_LINK']['CANONICAL_URL']) ?>');
+			<?php } else { ?>
+				let url = window.location.href;
+				url = url.replace(/\&session=expired/, '');
+				window.history.replaceState({}, '', url);
+			<?php } ?>
 
 		<?php } ?>
 	});

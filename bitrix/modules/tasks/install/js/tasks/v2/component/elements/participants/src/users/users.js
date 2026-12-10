@@ -73,20 +73,8 @@ export const Users = {
 		},
 	},
 	emits: ['edit', 'remove'],
-	computed: {
-		isSafari(): boolean
-		{
-			return BX.browser.IsSafari();
-		},
-	},
 	template: `
-		<div
-			class="tasks-field-users"
-			:class="{
-				'--safari': isSafari,
-				'--overflow': fromPopup,
-			}"
-		>
+		<div class="tasks-field-users" :class="{ '--overflow': fromPopup }">
 			<template v-for="(userId, index) in userIds" :key="userId">
 				<User
 					:taskId
@@ -100,7 +88,6 @@ export const Users = {
 					:userAriaLabelTemplate
 					:ariaHaspopup
 					:ariaExpanded
-					:clearAriaLabel
 					@edit="$emit('edit')"
 					@remove="$emit('remove', userId)"
 				>

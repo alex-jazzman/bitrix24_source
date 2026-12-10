@@ -1,4 +1,5 @@
 <?php
+$MESS['DISK_UF_COMMENTS_ATTACHED_MORE_ACTIONS_LABEL'] = 'More actions for "#FILE_NAME#"';
 $MESS["DISK_UF_FILE_DISABLE_AUTO_COMMENT"] = "Disable auto comment";
 $MESS["DISK_UF_FILE_DOWNLOAD_ALL_FILES_BY_ARCHIVE"] = "Download all files as archive";
 $MESS["DISK_UF_FILE_ENABLE_AUTO_COMMENT"] = "Enable auto comment";

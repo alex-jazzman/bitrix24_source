@@ -194,6 +194,7 @@ Vue.component(config.templateFieldPrice,
 					@focus="onFocus"
 					@blur="onBlur"
 					:disabled="!editable"
+					:aria-label="localize.CATALOG_FORM_PRICE"
 					data-name="price"
 					:data-value="price"
 			>

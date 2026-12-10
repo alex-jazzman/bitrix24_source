@@ -1,84 +1,85 @@
-import { Runtime, Uri } from 'main.core';
-import { BaseEvent, EventEmitter } from 'main.core.events';
-import { PopupManager } from 'main.popup';
+import { ReplicationAgenda, AgendaScope, AgendaVariant, AgendaGrouping } from 'tasks.v2.component.replication-agenda';
 
-import { Endpoint } from 'tasks.v2.const';
-import { apiClient } from 'tasks.v2.lib.api-client';
 import { idUtils } from 'tasks.v2.lib.id-utils';
+import { timezone } from 'tasks.v2.lib.timezone';
 
-import { TimeFields } from './time-fields/time-fields';
-import { MessageFields } from './message-fields/message-fields';
-import { GridLoader } from './grid-loader/grid-loader';
-
-const gridId = 'tasks-template-history-grid';
-
+/**
+ * History bottom-sheet content of the replication field: mounts the agenda in drawer variant
+ * instead of the server-side history grid.
+ */
 // @vue/component
 export const ReplicationHistorySheetContent = {
+	name: 'ReplicationHistorySheetContent',
 	components: {
-		TimeFields,
-		MessageFields,
-		GridLoader,
+		ReplicationAgenda,
 	},
 	inject: {
+		task: { default: null },
 		taskId: {},
 	},
-	setup(): { taskId: number } {},
+	props: {
+		// The period the sheet was opened with (a click on a period cell in the section).
+		// From then on the range belongs to the sheet - the user drives it with the agenda controls.
+		initialRange: {
+			/** @type {{ from: ?number, to: ?number }} */
+			type: Object,
+			default: null,
+		},
+	},
+	emits: ['close'],
+	setup(): Object
+	{
+		return {
+			AgendaScope,
+			AgendaVariant,
+			AgendaGrouping,
+		};
+	},
+	data(): Object
+	{
+		return {
+			range: {
+				from: this.initialRange?.from ?? null,
+				to: this.initialRange?.to ?? null,
+			},
+			statusFilter: 'all',
+		};
+	},
 	computed: {
 		templateId(): number
 		{
-			return idUtils.unbox(this.taskId);
+			return idUtils.unbox(this.taskId)
+				?? this.task?.replicateTemplate?.id
+				?? this.task?.forkedByTemplate?.id;
 		},
-	},
-	mounted(): void
-	{
-		EventEmitter.subscribe('Grid::beforeRequest', this.handleBeforeGridRequest);
-		EventEmitter.subscribe('Grid::updated', this.update);
-
-		void this.getData();
-	},
-	beforeUnmount(): void
-	{
-		EventEmitter.unsubscribe('Grid::beforeRequest', this.handleBeforeGridRequest);
-		EventEmitter.unsubscribe('Grid::updated', this.update);
-
-		BX.Main?.gridManager?.destroy(gridId);
-		PopupManager.getPopupById(`${gridId}-grid-settings-window`)?.destroy();
+		// viewer timezone offset: unix + tzOffset = local time (sec).
+		// Profile timezone, not the browser one: the agenda applies tzOffset to server timestamps, and a
+		// browser in another timezone would show times that disagree with the card.
+		tzOffset(): number
+		{
+			return Math.round(timezone.getTimezoneOffset(Date.now()) / 1000);
+		},
 	},
 	methods: {
-		async getData(): Promise<void>
+		handleOpenTask(taskId: number): void
 		{
-			const { html } = await apiClient.post(Endpoint.TemplateHistoryGetGrid, { templateId: this.templateId });
-
-			await Runtime.html(this.$refs.grid, html);
-
-			this.update();
-		},
-		handleBeforeGridRequest(event: BaseEvent): void
-		{
-			const [, eventArgs] = event.getData();
-
-			if (eventArgs.url)
-			{
-				this.nav = new Uri(eventArgs.url ?? '').getQueryParams().nav;
-			}
-
-			eventArgs.url = `/bitrix/services/main/ajax.php?action=tasks.V2.Template.History.getGridData&nav=${this.nav}`;
-			eventArgs.method = 'POST';
-			eventArgs.data = {
-				templateId: this.templateId,
-			};
-		},
-		update(): void
-		{
-			void this.$refs.timeFields.update();
-			void this.$refs.messageFields.update();
+			BX.Tasks?.V2?.Application?.TaskCard?.showFullCard({ taskId });
 		},
 	},
 	template: `
-		<div class="tasks-field-replication-sheet__history-grid-container">
-			<div ref="grid" class="tasks-field-replication-sheet__history-grid-main-content"><GridLoader/></div>
-			<TimeFields ref="timeFields" :getGrid="() => this.$refs.grid"/>
-			<MessageFields ref="messageFields" :getGrid="() => this.$refs.grid"/>
+		<div class="tasks-field-replication-sheet__history-agenda-container">
+			<ReplicationAgenda
+				v-model:range="range"
+				v-model:statusFilter="statusFilter"
+				:scope="AgendaScope.Template"
+				:templateId="templateId"
+				:variant="AgendaVariant.Drawer"
+				:grouping="AgendaGrouping.Week"
+				:tzOffset="tzOffset"
+				showClose
+				@open-task="handleOpenTask"
+				@close="$emit('close')"
+			/>
 		</div>
 	`,
 };

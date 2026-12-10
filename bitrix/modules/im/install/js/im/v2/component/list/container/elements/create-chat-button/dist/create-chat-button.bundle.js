@@ -3,16 +3,28 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, ui_vue3) {
+(function (exports, ui_iconSet_api_vue, ui_iconSet_outline, ui_vue3, im_v2_component_elements_loader, im_v2_lib_feature) {
 	'use strict';
 
 	// @vue/component
 	const CreateChatButton = ui_vue3.defineComponent({
 		name: 'CreateChatButton',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			Spinner: im_v2_component_elements_loader.Spinner
+		},
 		props: {
 			isLoading: {
 				type: Boolean,
 				default: false
+			}
+		},
+		computed: {
+			Outline: () => ui_iconSet_api_vue.Outline,
+			SpinnerSize: () => im_v2_component_elements_loader.SpinnerSize,
+			SpinnerColor: () => im_v2_component_elements_loader.SpinnerColor,
+			isAirDesignEnabled() {
+				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isAirDesignEnabled);
 			}
 		},
 		methods: {
@@ -41,7 +53,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			:aria-label="loc('IM_LIST_CONTAINER_CREATE_CHAT_BUTTON_ARIA')"
 			@keydown="handleActivationKeydown"
 		>
-			<div v-if="isLoading" class="bx-im-list-container-create-chat__spinner"></div>
+			<Spinner v-if="isLoading" :size="SpinnerSize.XS" :color="SpinnerColor.grey" />
+			<BIcon
+				v-else-if="isAirDesignEnabled"
+				:name="Outline.PLUS_L"
+				class="bx-im-list-container-create-chat__icon-air"
+			/>
 			<div v-else class="bx-im-list-container-create-chat__icon"></div>
 		</div>
 	`
@@ -49,5 +66,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 
 	exports.CreateChatButton = CreateChatButton;
 
-})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Vue3);
+})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.UI.IconSet, window, BX.Vue3, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib);
 //# sourceMappingURL=create-chat-button.bundle.js.map

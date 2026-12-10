@@ -10,6 +10,8 @@ import {FormHelpdeskCode} from '../../types/form-helpdesk-code';
 import {ajax, Event, Tag, Dom, Loc, Type} from 'main.core';
 import {Loader} from 'main.loader';
 import {MessageCard} from 'ui.messagecard';
+import {Icon, Outline} from 'ui.icon-set.api.core';
+import 'ui.icon-set.outline';
 import 'ui.vue.components.hint';
 import 'ui.notification';
 import 'ui.info-helper';
@@ -52,12 +54,17 @@ Vue.component(config.templatePanelCompilation,
 	},
 	mounted()
 	{
+		const hintIcon = new Icon({icon: Outline.QUESTION}).render();
+		Dom.addClass(hintIcon, 'ui-hint-icon');
+		Dom.attr(hintIcon, 'aria-hidden', 'true');
+		Dom.replace(this.$refs.hintGlyph, hintIcon);
 		this.$refs.message.appendChild(this.message.getLayout());
 	},
 	data()
 	{
 		return {
 			compilationLink: null,
+			isMessageShown: false,
 		}
 	},
 	methods:
@@ -250,12 +257,22 @@ Vue.component(config.templatePanelCompilation,
 				this.showMessage();
 			}
 		},
+		onEscapeHint(event: KeyboardEvent)
+		{
+			if (this.message?.isShown())
+			{
+				event.preventDefault();
+				event.stopPropagation();
+				this.hideMessage();
+			}
+		},
 		showMessage()
 		{
 			if (this.message)
 			{
 				Dom.addClass(this.$refs.hintIcon, 'catalog-pf-product-panel-message-arrow-target');
 				this.message.show();
+				this.isMessageShown = true;
 			}
 		},
 		hideMessage()
@@ -265,6 +282,7 @@ Vue.component(config.templatePanelCompilation,
 				Dom.removeClass(this.$refs.hintIcon, 'catalog-pf-product-panel-message-arrow-target');
 			}
 			this.message.hide();
+			this.isMessageShown = false;
 		}
 	},
 	computed:
@@ -297,18 +315,31 @@ Vue.component(config.templatePanelCompilation,
 							data-setting-id="isCompilationMode"
 						>
 						<div class="ui-ctl-label-text">{{localize.CATALOG_FORM_COMPILATION_PRODUCT_SWITCHER_2}}</div>
-						<div ref="hintIcon">
-							<div data-hint-init="vue" class="ui-hint" @click="onClickHint">
-								<span class="ui-hint-icon"></span>
-							</div>
-						</div>
 						<div class="tariff-lock" v-if="compilationOptions.isLimitedStore"></div>
 					</label>
+					<div ref="hintIcon">
+						<div
+							data-hint-init="vue"
+							class="ui-hint"
+							role="button"
+							tabindex="0"
+							:aria-label="localize.CATALOG_FORM_COMPILATION_INFO_MESSAGE_TITLE"
+							:aria-expanded="isMessageShown ? 'true' : 'false'"
+							@click="onClickHint"
+							@keydown.enter.space="onClickHint"
+							@keydown.esc="onEscapeHint"
+						>
+							<span ref="hintGlyph" class="ui-hint-icon"></span>
+						</div>
+					</div>
 				</div>
 				<div
 					v-if="showQrLink"
 					class="catalog-pf-product-panel-compilation-link --icon-qr"
+					role="button"
+					tabindex="0"
 					@click="showPopup"
+					@keydown.enter.space.prevent="showPopup"
 					ref="qrLink"
 				>
 					{{localize.CATALOG_FORM_COMPILATION_QR_LINK}}

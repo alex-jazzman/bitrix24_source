@@ -144,6 +144,7 @@ function UnlinkTemplate(templateId, relationToId)
 			construct: function() {
 				this.callConstruct(BX.Tasks.Component);
 				BX.Tasks.Component.TasksTemplatesList.addInstance(this);
+				this.deletePending = false;
 
 				this.option('grid', BX.Main.gridManager.getById(this.option('gridId')));
 
@@ -285,14 +286,49 @@ function UnlinkTemplate(templateId, relationToId)
 					return false;
 				}
 
-				if (BX.Bitrix24 && BX.Bitrix24.Slider && BX.Bitrix24.Slider.getLastOpenPage())
+				if (BX.SidePanel && BX.SidePanel.Instance)
 				{
-					BX.Bitrix24.Slider.destroy(
-						BX.Bitrix24.Slider.getLastOpenPage().getUrl()
-					);
+					var slider = BX.SidePanel.Instance.getLastOpenSlider();
+					if (slider)
+					{
+						slider.destroy();
+					}
 				}
 
-				grid.reloadTable('POST', { apply_filter: 'Y', clear_nav: 'Y' });
+				var promise = new BX.Promise();
+				var gridData = grid.getData();
+				var request = gridData.request;
+
+				gridData.request = function(url, method, data, action, then, error)
+				{
+					return request.call(this, url, method, data, action, then, function()
+					{
+						promise.reject();
+
+						if (BX.type.isFunction(error))
+						{
+							error.apply(this, arguments);
+						}
+					});
+				};
+
+				try
+				{
+					grid.reloadTable('POST', { apply_filter: 'Y', clear_nav: 'Y' }, function()
+					{
+						promise.fulfill();
+					});
+				}
+				catch (error)
+				{
+					promise.reject(error);
+				}
+				finally
+				{
+					gridData.request = request;
+				}
+
+				return promise;
 			},
 
 			getGrid: function(){
@@ -309,7 +345,7 @@ function UnlinkTemplate(templateId, relationToId)
 			{
 				var self = this;
 				var grid = this.getGrid();
-				if(!grid)
+				if(!grid || this.deletePending)
 				{
 					return false;
 				}
@@ -317,63 +353,109 @@ function UnlinkTemplate(templateId, relationToId)
 				var selectedIds = grid.getRows().getSelectedIds();
 				var isAllSelected = grid.getActionsPanel().getForAllCheckbox().checked;
 
-				if(!BX.type.isArray(selectedIds) && !isAllSelected)
+				if ((!BX.type.isArray(selectedIds) || selectedIds.length === 0) && !isAllSelected)
 				{
 					return false;
 				}
 
+				this.deletePending = true;
 				BX.Tasks
 					.confirm(BX.message('TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_CONFIRM'))
-					.then(function()
-					{
-						self.deleteItems(selectedIds, isAllSelected);
-					});
+					.then(
+						function()
+						{
+							return self.deleteItems(selectedIds, isAllSelected);
+						},
+						function()
+						{
+							self.deletePending = false;
+						}
+					);
 			},
 
 			deleteItems: function(itemIds, isAllSelected)
 			{
-				BX.ajax.runComponentAction('bitrix:tasks.templates.list', 'batchDelete', {
+				var complete = function()
+				{
+					this.deletePending = false;
+				}.bind(this);
+				var data = {
+					isAllSelected: isAllSelected
+				};
+
+				if (isAllSelected)
+				{
+					var contextInput = this.getGrid()
+						.getActionsPanel()
+						.getPanel()
+						.querySelector('[data-role="tasks-templates-list-context"]')
+					;
+					data.signedListContext = contextInput ? contextInput.value : '';
+				}
+				else
+				{
+					data.ids = itemIds;
+				}
+
+				return BX.ajax.runComponentAction('bitrix:tasks.templates.list', 'batchDelete', {
 					mode: 'class',
-					data: {
-						ids: itemIds,
-						isAllSelected: isAllSelected
-					}
+					data: data
 				}).then(
 					function(response)
 					{
-						if (
-							!response.status
-							|| response.status !== 'success'
-							|| !response.data.success
-						)
-						{
-							var onErrorBox = new top.BX.UI.Dialogs.MessageBox({
-								title: BX.message('TASKS_TEMPLATES_LIST_TITLE_ERROR'),
-								message: response.data.message,
-								noCaption: BX.message('TASKS_TEMPLATES_LIST_CLOSE'),
-								maxWidth: 437,
-								maxHeight: 160,
-								buttons: top.BX.UI.Dialogs.MessageBoxButtons.NO,
-								onNo: function(){
-									onErrorBox.close();
-								}.bind(this),
-							});
-							onErrorBox.show();
-							if (response.data.needReload)
-							{
-								this.reloadGrid();
-							}
-
-							return;
-						}
-
-						this.reloadGrid();
+						return this.notifyAndReload(this.getDeleteResultMessage(response.data));
 					}.bind(this),
-					function(response)
+					function()
 					{
-
+						return this.notifyAndReload(BX.message('TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_ERROR'));
 					}.bind(this)
-				);
+				).then(complete, complete);
+			},
+
+			getDeleteResultMessage: function(data)
+			{
+				if (!data || !data.status)
+				{
+					return BX.message('TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_ERROR');
+				}
+
+				var deleted = Number(data.deleted) || 0;
+				var accessDenied = Number(data.accessDenied) || 0;
+				var failed = Number(data.failed) || 0;
+
+				if (data.status === 'success')
+				{
+					if (deleted === 0 && accessDenied === 0 && failed === 0)
+					{
+						return BX.message('TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_EMPTY');
+					}
+
+					return BX.message('TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_SUCCESS')
+						.replace('#DELETED#', deleted);
+				}
+
+				if (data.status === 'partial')
+				{
+					return BX.message('TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_PARTIAL')
+						.replace('#DELETED#', deleted)
+						.replace('#ACCESS_DENIED#', accessDenied)
+						.replace('#FAILED#', failed);
+				}
+
+				if (data.status === 'failed')
+				{
+					return BX.message('TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_FAILED')
+						.replace('#ACCESS_DENIED#', accessDenied)
+						.replace('#FAILED#', failed);
+				}
+
+				return BX.message('TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE_ERROR');
+			},
+
+			notifyAndReload: function(content)
+			{
+				BX.UI.Notification.Center.notify({ content: content });
+				return this.reloadGrid();
 			},
 
 			toggleFilter: function (data)

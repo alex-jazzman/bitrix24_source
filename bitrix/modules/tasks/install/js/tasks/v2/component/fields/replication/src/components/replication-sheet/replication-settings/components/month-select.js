@@ -20,6 +20,10 @@ export const MonthSelect = {
 			type: Boolean,
 			default: false,
 		},
+		ariaLabel: {
+			type: String,
+			default: '',
+		},
 	},
 	emits: ['update:modelValue'],
 	computed: {
@@ -48,6 +52,7 @@ export const MonthSelect = {
 			:item
 			:items
 			:disabled
+			:ariaLabel
 			:menuOptions
 			:ariaLabel="loc('TASKS_V2_REPLICATION_MONTH_SELECT_ARIA_LABEL')"
 			@update:item="$emit('update:modelValue', $event.id)"

@@ -1,0 +1,41 @@
+<svg width="54" height="54" viewBox="0 0 54 54" fill="none" xmlns="http://www.w3.org/2000/svg">
+<title>Расплывчатый</title>
+<g transform="matrix(1.1 0 0 1.1 -2.7 -2.7)">
+<path d="M12 25C12 16.7157 18.7157 10 27 10C35.2843 10 42 16.7157 42 25C42 28.6 41.7 31 41.2 32.6C42.4 33.6 44.6 33.3 46.2 34.1C47.8 34.9 47.3 36.9 45.4 37.2C44.3 37.4 44.1 38 45.2 38.5C47.3 39.5 47.1 42.1 44.6 42.5C42.3 42.9 40.3 42.3 38.3 43.2C35.3 44.6 31.2 45 27.2 44.5C23.4 44 20.9 45.6 17.6 45.1C14.3 44.6 13.6 43.1 14.6 42.1C15.4 41.3 13.2 40.9 10.2 40.6C7.1 40.3 6.6 37.6 9.1 37C11.2 36.5 12.6 35.2 12.4 32.4C12.2 29.8 12 27.3 12 25Z" fill="url(#paint0_radial_melting_face)"/>
+<path opacity="0.6" d="M9.6 38.3C11.9 38.6 13.9 37.9 15.6 36.9C19.6 38.6 23.3 38.9 27 38.9C30.7 38.9 34.4 38.5 38.4 36.8C40.4 37.6 42.4 37.5 44.2 38.2C43.3 38.9 43.4 39.9 44.9 40.4C42.6 41.1 40.1 40.4 37.8 41.4C34.4 42.7 30.8 42.9 27.2 42.5C23.3 42.1 20.2 43.2 16.9 42.8C17.5 41.6 16.9 40.1 14.8 39.6C13.1 39.2 11.2 39 9.6 38.3Z" fill="url(#paint1_linear_melting_face)"/>
+<path d="M12.6 31C17 31.6 37 31.6 41.4 31C41.3 32 40.9 33 40.4 33.8C39.3 36.6 33.9 38.9 27 38.9C20.1 38.9 14.7 36.6 13.6 33.8C13.1 33 12.7 32 12.6 31Z" fill="url(#paint3_linear_melting_face)"/>
+<g opacity="0.5" clip-path="url(#clip0_melting_face)">
+<path d="M12 25C12 16.7157 18.7157 10 27 10C35.2843 10 42 16.7157 42 25C42 28.6 41.7 31 41.2 32.6C42.4 33.6 44.6 33.3 46.2 34.1C47.8 34.9 47.3 36.9 45.4 37.2C44.3 37.4 44.1 38 45.2 38.5C47.3 39.5 47.1 42.1 44.6 42.5C42.3 42.9 40.3 42.3 38.3 43.2C35.3 44.6 31.2 45 27.2 44.5C23.4 44 20.9 45.6 17.6 45.1C14.3 44.6 13.6 43.1 14.6 42.1C15.4 41.3 13.2 40.9 10.2 40.6C7.1 40.3 6.6 37.6 9.1 37C11.2 36.5 12.6 35.2 12.4 32.4C12.2 29.8 12 27.3 12 25Z" stroke="url(#paint2_radial_melting_face)" stroke-width="2.9718"/>
+<path d="M12 25C12 16.7157 18.7157 10 27 10C35.2843 10 42 16.7157 42 25C42 28.6 41.7 31 41.2 32.6C42.4 33.6 44.6 33.3 46.2 34.1C47.8 34.9 47.3 36.9 45.4 37.2C44.3 37.4 44.1 38 45.2 38.5C47.3 39.5 47.1 42.1 44.6 42.5C42.3 42.9 40.3 42.3 38.3 43.2C35.3 44.6 31.2 45 27.2 44.5C23.4 44 20.9 45.6 17.6 45.1C14.3 44.6 13.6 43.1 14.6 42.1C15.4 41.3 13.2 40.9 10.2 40.6C7.1 40.3 6.6 37.6 9.1 37C11.2 36.5 12.6 35.2 12.4 32.4C12.2 29.8 12 27.3 12 25Z" stroke="#C08200" stroke-opacity="0.28" stroke-width="2.9718"/>
+</g>
+<ellipse cx="22.9" cy="19.6" rx="1.65651" ry="2.42712" transform="rotate(30 22.9 19.6)" fill="#783E11"/>
+<ellipse cx="32.1" cy="24.6" rx="1.65651" ry="2.42712" transform="rotate(30 32.1 24.6)" fill="#783E11"/>
+<path d="M18.4 22.9C20.6 27 25.8 29.9 31.8 30.8C33.6 31.1 34.6 32.3 33.9 33.4C33.3 34.4 31.6 34.8 29.9 34.9C28.9 35 28 35.3 27.4 35.8C28 34.6 29.3 34 30.8 33.8C31.9 33.6 32.4 33.2 31.9 32.8C31.5 32.5 30.5 32.4 29.4 32.3C23.8 31.6 19.5 27.8 18.4 22.9Z" fill="#783E11"/>
+</g>
+<defs>
+<radialGradient id="paint0_radial_melting_face" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(25.4754 17.0096) rotate(73.7184) scale(27.5504)">
+<stop stop-color="#FFF1AA"/>
+<stop offset="0.34375" stop-color="#FFE564"/>
+<stop offset="0.760417" stop-color="#F4CC00"/>
+<stop offset="1" stop-color="#F29E0B"/>
+</radialGradient>
+<linearGradient id="paint1_linear_melting_face" x1="27" y1="37" x2="27" y2="43" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF1AA"/>
+<stop offset="1" stop-color="#FFE564" stop-opacity="0"/>
+</linearGradient>
+<radialGradient id="paint2_radial_melting_face" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(25.4754 17.0096) rotate(73.7184) scale(27.5504)">
+<stop stop-color="#FBEB9D"/>
+<stop offset="0.34375" stop-color="#F6E071"/>
+<stop offset="0.786458" stop-color="#ECC91A"/>
+<stop offset="1" stop-color="#E3BE00"/>
+</radialGradient>
+<linearGradient id="paint3_linear_melting_face" x1="27" y1="31" x2="27" y2="38.9" gradientUnits="userSpaceOnUse">
+<stop stop-color="#C08200" stop-opacity="0"/>
+<stop offset="0.6" stop-color="#C08200" stop-opacity="0.12"/>
+<stop offset="1" stop-color="#C08200" stop-opacity="0.4"/>
+</linearGradient>
+<clipPath id="clip0_melting_face">
+<path d="M12 25C12 16.7157 18.7157 10 27 10C35.2843 10 42 16.7157 42 25C42 28.6 41.7 31 41.2 32.6C42.4 33.6 44.6 33.3 46.2 34.1C47.8 34.9 47.3 36.9 45.4 37.2C44.3 37.4 44.1 38 45.2 38.5C47.3 39.5 47.1 42.1 44.6 42.5C42.3 42.9 40.3 42.3 38.3 43.2C35.3 44.6 31.2 45 27.2 44.5C23.4 44 20.9 45.6 17.6 45.1C14.3 44.6 13.6 43.1 14.6 42.1C15.4 41.3 13.2 40.9 10.2 40.6C7.1 40.3 6.6 37.6 9.1 37C11.2 36.5 12.6 35.2 12.4 32.4C12.2 29.8 12 27.3 12 25Z"/>
+</clipPath>
+</defs>
+</svg>

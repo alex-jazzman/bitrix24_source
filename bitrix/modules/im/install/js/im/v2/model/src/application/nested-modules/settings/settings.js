@@ -4,7 +4,7 @@ import { BuilderModel, type GetterTree, type ActionTree, type MutationTree } fro
 import { Settings, DialogAlignment, NotificationSettingsMode, type NotificationSettingsType, type NotificationSettingsBlock } from 'im.v2.const';
 
 import { formatFieldsWithConfig } from '../../../utils/validate';
-import { settingsFieldsConfig } from './format/field-config';
+import { settingsFieldsConfig, MAX_SOUND_VOLUME } from './format/field-config';
 
 type SettingsState = {
 	[settingName: string]: any,
@@ -35,6 +35,13 @@ export class SettingsModel extends BuilderModel
 			[Settings.notification.enableMail]: true,
 			[Settings.notification.enablePush]: true,
 			notifications: {},
+
+			[Settings.sound.general]: MAX_SOUND_VOLUME,
+			[Settings.sound.messages]: MAX_SOUND_VOLUME,
+			[Settings.sound.notifications]: MAX_SOUND_VOLUME,
+			[Settings.sound.calls]: MAX_SOUND_VOLUME,
+			[Settings.sound.service]: MAX_SOUND_VOLUME,
+			[Settings.sound.muted]: false,
 
 			[Settings.message.bigSmiles]: true,
 			[Settings.message.defaultReaction]: 'like',

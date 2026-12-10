@@ -13,4 +13,5 @@ $MESS["BX24_INVITE_DIALOG_INTEGRATOR_COUNT_ERROR"] = "Превышено мак�
 $MESS["BX24_INVITE_DIALOG_ERROR_EXTRANET_NO_SONET_GROUP_ADD"] = "Для добавления внешних пользователей необходимо указать группу";
 $MESS["BX24_INVITE_DIALOG_WARNING_CREATE_MAILBOX_ERROR"] = "Ошибка при создании почтового ящика:";
 $MESS["BX24_INVITE_DIALOG_WARNING_MAILBOX_PASSWORD_CONFIRM"] = "Подтверждение пароля не совпадает с паролем";
+$MESS['INTRANET_INVITE_DIALOG_ERROR_CREATE_LINK'] = 'Нет доступного отдела, в который можно пригласить сотрудника';
 $MESS["INTRANET_INVITE_DIALOG_ERROR_LENGTH"] = "Превышена максимально допустимая длина в 50 символов";

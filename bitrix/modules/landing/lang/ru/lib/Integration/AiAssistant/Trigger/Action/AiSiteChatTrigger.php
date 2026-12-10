@@ -1,0 +1,8 @@
+<?php
+$MESS['LANDING_AI_SITE_CHAT_NOTICE_CREATED'] = 'Сайт «#TITLE#» создан';
+$MESS['LANDING_AI_SITE_CHAT_NOTICE_FAILED'] = 'Не удалось создать сайт';
+$MESS['LANDING_AI_SITE_CHAT_NOTICE_DELETED'] = 'Сайт «#TITLE#» удалён';
+$MESS['LANDING_AI_SITE_CHAT_NOTICE_BUTTON_OPEN_EDITOR'] = 'Открыть редактор';
+$MESS['LANDING_AI_SITE_CHAT_NOTICE_BUTTON_RETRY'] = 'Попробовать снова';
+$MESS['LANDING_AI_SITE_CHAT_NOTICE_BUTTON_SITES'] = 'Открыть список сайтов';
+$MESS['LANDING_AI_SITE_CHAT_TITLE'] = 'Сайт «#TITLE#»';

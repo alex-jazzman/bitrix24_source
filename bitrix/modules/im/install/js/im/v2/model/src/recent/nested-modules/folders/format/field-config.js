@@ -41,8 +41,28 @@ export const folderFieldsConfig: FieldsConfig = [
 		checkFunction: Type.isBoolean,
 	},
 	{
-		fieldName: 'visible',
-		targetFieldName: 'visible',
+		fieldName: 'hiddenBySystem',
+		targetFieldName: 'hiddenBySystem',
+		checkFunction: Type.isBoolean,
+	},
+	{
+		fieldName: 'hiddenByUser',
+		targetFieldName: 'hiddenByUser',
+		checkFunction: Type.isBoolean,
+	},
+	{
+		fieldName: 'canHide',
+		targetFieldName: 'canHide',
+		checkFunction: Type.isBoolean,
+	},
+	{
+		fieldName: 'canReadAll',
+		targetFieldName: 'canReadAll',
+		checkFunction: Type.isBoolean,
+	},
+	{
+		fieldName: 'isMuted',
+		targetFieldName: 'isMuted',
 		checkFunction: Type.isBoolean,
 	},
 	{

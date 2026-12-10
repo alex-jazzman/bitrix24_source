@@ -81,6 +81,40 @@ export class Folder
 		});
 	}
 
+	onClickHide(params: FolderMenuParams): void
+	{
+		this.#sendVisibilityEvent(AnalyticsEvent.clickHide, params);
+	}
+
+	onClickShow(params: FolderMenuParams): void
+	{
+		this.#sendVisibilityEvent(AnalyticsEvent.clickShow, params);
+	}
+
+	// Both halves of one visibility change answer the same question - which kind of folder leaves the
+	// navigation and which comes back - so they share the payload. The kind is left out where the label
+	// table has no value for it, the way the surface of a membership change is: a lost slot is better
+	// than an invented value.
+	#sendVisibilityEvent(event: string, { folderId, subSection }: FolderMenuParams): void
+	{
+		const folder: ?ImModelFolder = Core.getStore().getters['recent/folders/getById'](folderId);
+		const type = folder ? getFolderType(folder) : null;
+
+		const params: AnalyticsOptions = {
+			event,
+			tool: AnalyticsTool.im,
+			category: AnalyticsCategory.folders,
+			c_sub_section: subSection,
+		};
+
+		if (Type.isStringFilled(type))
+		{
+			params.type = type;
+		}
+
+		this.#sendData(params);
+	}
+
 	onOpenList(subSection?: string): void
 	{
 		const params: AnalyticsOptions = {

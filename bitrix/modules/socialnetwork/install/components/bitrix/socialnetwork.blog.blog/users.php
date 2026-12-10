@@ -17,6 +17,9 @@ require($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_before.ph
 /** @global CMain $APPLICATION */
 
 use Bitrix\Main\Localization\Loc;
+use Bitrix\Main\Loader;
+use Bitrix\Blog\PostTable;
+use Bitrix\Socialnetwork\Livefeed\BlogPost;
 Loc::loadLanguageFile(__FILE__, $lng);
 
 $APPLICATION->RestartBuffer();
@@ -36,6 +39,25 @@ $_REQUEST["NAME_TEMPLATE"] = (!empty($_REQUEST["NAME_TEMPLATE"]) ? $_REQUEST["NA
 
 if ($_REQUEST["post_id"] > 0 && !empty($_REQUEST["name"]) && !empty($_REQUEST["value"]) && check_bitrix_sessid())
 {
+	$post = Loader::includeModule('blog')
+		? PostTable::query()
+			->setSelect(['ID', 'BLOG_ID', 'AUTHOR_ID'])
+			->where('ID', $_REQUEST['post_id'])
+			->fetch()
+		: false;
+
+	if (
+		!Loader::includeModule('socialnetwork')
+		|| !$post
+		|| !BlogPost::canRead(['POST' => $post])
+	)
+	{
+		$APPLICATION->RestartBuffer();
+		Header('Content-Type: application/x-javascript; charset='.LANG_CHARSET);
+		echo CUtil::PhpToJsObject($arList);
+		die();
+	}
+
 	$arParams["CACHE_TIME"] = ($_REQUEST["iNumPage"] >= 2 ? 0 : 600);
 	global $CACHE_MANAGER;
 	$cache = new CPHPCache();

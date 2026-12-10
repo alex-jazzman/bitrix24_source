@@ -18,7 +18,11 @@ jn.define('im/messenger/controller/recent/service/render/lib/convertor/collab-de
 			const dialogHelper = DialogHelper.createByDialogId(item.id);
 			if (dialogHelper?.isCollab)
 			{
-				return new CollabParentChatItem(item.params.model.recent, item.params.options);
+				// the first build took the rule set out of the options, so it comes from the batch again
+				return new CollabParentChatItem(item.params.model.recent, {
+					...item.params.options,
+					muteRuleSet: this.itemOptions?.muteRuleSet,
+				});
 			}
 
 			return item;

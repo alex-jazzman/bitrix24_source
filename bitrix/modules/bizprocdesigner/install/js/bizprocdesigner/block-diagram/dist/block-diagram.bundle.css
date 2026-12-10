@@ -1,0 +1,1259 @@
+.ui-block-diagram {
+	position: relative;
+	height: 100%;
+	cursor: default;
+}
+
+/* The canvas takes the focus itself, so it draws the ring of the design system like every other
+   control of the extension. The ring goes inward: a consumer that clips its overflow would cut an
+   outward ring off, and the canvas fills the space its consumer gives it. It is a layer of its own and
+   not the outline of the root: the canvas layer is a positioned child with `z-index: 1` and paints over
+   an inset outline of its parent, so the focus of the root would not show at all. */
+.ui-block-diagram:focus-visible {
+	outline: none;
+}
+
+.ui-block-diagram:focus-visible:not(.--pointer-modality)::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	pointer-events: none;
+	border: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+}
+
+/* The active node is the focus of the canvas told apart inside it, so it wears the same ring, and only
+   while the canvas holds the focus. The ring goes outward: the frame of the selection and of the search
+   is drawn inside the node, and the two marks stay apart when they meet on one node. The node lives in
+   the scaled layer of the camera, so the ring divides by the zoom the camera writes on the node itself
+   to stay as wide on the screen. */
+.ui-block-diagram:focus-visible:not(.--pointer-modality) [data-active-descendant="activated-by-keyboard"] {
+	outline: calc(var(--ui-focus-outline-width) / var(--ui-block-diagram-camera-zoom, 1)) solid
+		var(--ui-color-focus-outline);
+	outline-offset: calc(var(--ui-focus-outline-offset) / var(--ui-block-diagram-camera-zoom, 1));
+}
+
+.ui-block-diagram.--grabbing {
+	cursor: grabbing !important;
+}
+
+.ui-block-diagram.--disabled {
+	pointer-events: none;
+}
+
+.ui-block-diagram.--cursor-ew-resize {
+	cursor: ew-resize !important;
+}
+
+.ui-block-diagram.--cursor-ns-resize {
+	cursor: ns-resize !important;
+}
+
+.ui-block-diagram.--cursor-nwse-resize {
+	cursor: nwse-resize !important;
+}
+
+.ui-block-diagram.--cursor-nesw-resize {
+	cursor: nesw-resize !important;
+}
+
+.ui-block-diagram-canvas-transform {
+	position: relative;
+	z-index: 1;
+	width: 100%;
+	height: 100%;
+	/* hidden crops but stays scrollable, so caret autoscroll of a nested editor drags
+	   the canvas away; clip crops without a scroll container. hidden is the fallback. */
+	overflow: hidden;
+	overflow: clip;
+}
+
+.ui-block-diagram-canvas-transform.--dragging {
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+.ui-block-diagram-canvas-transform.--grab {
+	cursor: grab;
+}
+
+.ui-block-diagram-canvas-transform.--grabbing {
+	cursor: grabbing;
+}
+
+/* The hand mode: the whole canvas is a single surface to drag. Nothing drawn on it takes the pointer
+   while the mode is on or a drag started in it is not yet released. */
+.ui-block-diagram-canvas-transform.--hand {
+	cursor: grab;
+}
+
+.ui-block-diagram-canvas-transform.--hand.--grabbing {
+	cursor: grabbing;
+}
+
+.ui-block-diagram-canvas-transform.--pointer-inert .ui-block-diagram-canvas-transform__transform {
+	pointer-events: none;
+}
+
+.ui-block-diagram-canvas-transform__canvas {
+	width: 100%;
+	height: 100%;
+	margin: 0 auto;
+	padding: 0;
+	background-color: transparent;
+	outline: none;
+	overflow-clip-margin: content-box;
+	overflow: clip;
+	touch-action: none;
+}
+
+.ui-block-diagram-canvas-transform__transform {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	transform-origin: 0 0;
+}
+
+.ui-block-diagram-selection-rect {
+	position: absolute;
+	background-color: rgb(from var(--ui-color-accent-main-link) r g b / 0.1);
+	border: 1px dashed var(--ui-color-blue-57);
+	border-radius: 4px;
+	pointer-events: none;
+	z-index: 9999;
+}
+
+.ui-block-diagram .ui-block-diagram-group-box ~ .ui-block-diagram-context-menu__layout {
+	z-index: auto;
+}
+
+.ui-block-diagram-connection {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 0;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+    fill: var(--ui-color-background-transparent, transparent);
+	pointer-events: none;
+	overflow-clip-margin: content-box;
+}
+
+.ui-block-diagram-connection.--active,
+.ui-block-diagram-connection:hover {
+	z-index: 2;
+}
+
+/* The connection is led by a raised gesture, so it goes up by the same addition every raised
+   participant gets - on top of the two steps above. The canvas publishes that addition from
+   BLOCK_INDEXES, so the scale is stated in one place; mounted outside the canvas the connection
+   has no raise to add. */
+.ui-block-diagram-connection.--elevated {
+	z-index: var(--ui-block-diagram-elevation-offset, 0);
+}
+
+.ui-block-diagram-connection.--elevated.--active,
+.ui-block-diagram-connection.--elevated:hover {
+	z-index: calc(2 + var(--ui-block-diagram-elevation-offset, 0));
+}
+
+.ui-block-diagram-connection:hover .ui-block-diagram-connection__target {
+	stroke: var(--pallete-blue-blue-57, #4A9DFF);
+}
+
+.ui-block-diagram-connection:hover .ui-block-diagram-connection__bar {
+	display: block;
+}
+
+.ui-block-diagram-connection__target {
+	stroke: #B1BBC7;
+	stroke-width: 1;
+	pointer-events: visibleStroke;
+}
+
+.ui-block-diagram-connection__target.--active {
+	stroke: var(--pallete-blue-blue-57, #4A9DFF);
+	z-index: 2;
+}
+
+.ui-block-diagram-connection__hovered {
+    stroke: var(--ui-color-background-transparent, transparent);
+    stroke-width: 10;
+	pointer-events: visibleStroke;
+}
+
+.ui-block-diagram-connection__bar {
+	display: none;
+	pointer-events: all;
+	border-radius: 4px;
+}
+
+.ui-block-diagram-delete-connection-btn {
+	display: block;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: none;
+	background-color: var(--ui-color-background-transparent, transparent);
+	cursor: pointer;
+}
+
+.ui-block-diagram-delete-connection-btn__icon-wrap {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 4px;
+	background-color: var(--ui-color-palette-white-base, white);
+	box-shadow: 0 1px 2px 0 rgba(var(--ui-color-palette-black-solid-rgb), 0.13);
+	pointer-events: none;
+}
+
+.ui-block-diagram-delete-connection-btn__icon {
+	background-color: var(--ui-color-gray-60);
+}
+
+.ui-block-diagram .ui-block-diagram-context-menu__layout {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    z-index: -100;
+}
+
+.ui-block-diagram .ui-block-diagram-context-menu__target-container {
+    position: absolute;
+    width: 200px;
+}
+
+.ui-block-diagram-blocks-queue-transition-enter-active,
+.ui-block-diagram-blocks-queue-transition-leave-active
+{
+	transition: opacity 0.7s ease;
+}
+
+.ui-block-diagram-blocks-queue-transition-enter-from,
+.ui-block-diagram-blocks-queue-transition-leave-to {
+	opacity: 0;
+}
+
+.ui-block-diagram-blocks-queue-transition-enter-to,
+.ui-block-diagram-blocks-queue-transition-leave-from {
+	opacity: 1;
+}
+.ui-block-diagram-grouped-connections {
+	position: relative;
+	width: 100%;
+	height: 100%;
+}
+.ui-block-diagram-new-connection {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: -3;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+	/* At rest the layer spans the canvas over the backdrop band, so it lets a press reach the nodes
+	   resting there; it takes the pointer back only while a connection is being created. */
+	pointer-events: none;
+}
+
+/* Kept one step over the connection preview, as it was before the preview moved up: this layer sits
+   earlier in the markup, so an equal step would flip the two. */
+.ui-block-diagram-new-connection.--up {
+	z-index: 87;
+	pointer-events: auto;
+}
+
+.ui-block-diagram-new-connection__path {
+	stroke: var(--pallete-blue-blue-57, #4A9DFF);
+	stroke-width: 1;
+	fill: var(--ui-color-background-transparent, transparent);
+}
+
+.ui-block-diagram-new-connection__tmp-path {
+	stroke: var(--pallete-blue-blue-57, #4A9DFF);
+	stroke-width: 1;
+	stroke-dasharray: 1000;
+  	stroke-dashoffset: 1000;
+}
+
+.ui-block-diagram-new-connection__cursor {
+	fill: var(--pallete-blue-blue-57, #4A9DFF);
+}
+
+.ui-block-diagram-new-connection__port-stub-container {
+	position: relative;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+}
+ 
+.ui-block-diagram-connections-queue-transition-enter-active,
+.ui-block-diagram-connections-queue-transition-leave-active {
+	transition: opacity 0.7s ease;
+}
+
+.ui-block-diagram-connections-queue-transition-enter-from,
+.ui-block-diagram-connections-queue-transition-leave-to {
+	opacity: 0;
+}
+
+.ui-block-diagram-connections-queue-transition-enter-to,
+.ui-block-diagram-connections-queue-transition-leave-from {
+	opacity: 1;
+}
+/* Above every resting block step, the overlay band of BLOCK_RESTING_BANDS (16-79) and the nodes a
+   drag lifts (BLOCK_LIFTED_BAND, 80-85) included: blocks come later in the markup, so an equal step
+   would put the block over the preview markers drawn on it. Below the selection frame (90). */
+.ui-block-diagram-connection-preview {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 86;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.ui-block-diagram-connection-preview__path {
+	stroke: var(--pallete-blue-blue-57, #4A9DFF);
+	stroke-width: 1;
+	fill: var(--ui-color-background-transparent, transparent);
+	opacity: 1;
+	animation: ui-block-diagram-connection-preview-path 200ms ease-out;
+}
+
+.ui-block-diagram-connection-preview__marker {
+	fill: var(--pallete-blue-blue-57, #4A9DFF);
+	transform: scale(1);
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: ui-block-diagram-connection-preview-marker 200ms ease-out;
+}
+
+@keyframes ui-block-diagram-connection-preview-path {
+	from {
+		opacity: 0.55;
+	}
+
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes ui-block-diagram-connection-preview-marker {
+	0% {
+		transform: scale(0.6);
+	}
+
+	60% {
+		transform: scale(1.15);
+	}
+
+	100% {
+		transform: scale(1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-block-diagram-connection-preview__path,
+	.ui-block-diagram-connection-preview__marker {
+		opacity: 1;
+		transform: scale(1);
+		animation: none;
+	}
+}
+
+.ui-block-diagram-moveable-block {
+    position: absolute;
+}
+
+/* The answer of the no-overlap rule, worn by every wrapper the canvas positions - a node and a
+   backdrop alike, since the rule moves both. Outline, not border or transform: the wrapper's
+   transform belongs to the canvas camera, and an outline adds nothing to the layout box. The
+   wrapper has no look of its own, so the shape comes from a variable the consumer may set; the
+   duration comes from the canvas root, which publishes the timer that owns the state. */
+.ui-block-diagram-placement-feedback.--displaced,
+.ui-block-diagram-placement-feedback.--placement-refused {
+    border-radius: var(--ui-block-diagram-block-radius, var(--ui-border-radius-md));
+    outline: var(--ui-border-width-thick) solid var(--ui-block-diagram-placement-outline-color);
+    outline-offset: var(--ui-space-inset-2xs);
+}
+
+/* Position corrected: the block has already moved, so the outline only points at where it went. */
+.ui-block-diagram-placement-feedback.--displaced {
+    --ui-block-diagram-placement-outline-color: var(--ui-color-accent-main-warning);
+
+    animation: ui-block-diagram-placement-displaced
+        var(--ui-block-diagram-displaced-duration, 900ms) ease-out forwards;
+}
+
+/* No room found: the block stayed where it was. Told apart from a correction by more than the
+   colour - it blinks twice instead of fading once, so the two answers differ without relying on
+   colour alone. */
+.ui-block-diagram-placement-feedback.--placement-refused {
+    --ui-block-diagram-placement-outline-color: var(--ui-color-accent-main-alert);
+
+    animation: ui-block-diagram-placement-refused
+        var(--ui-block-diagram-displaced-duration, 900ms) ease-out forwards;
+}
+
+@keyframes ui-block-diagram-placement-displaced {
+    0% {
+        outline-color: var(--ui-block-diagram-placement-outline-color);
+    }
+
+    60% {
+        outline-color: var(--ui-block-diagram-placement-outline-color);
+    }
+
+    100% {
+        outline-color: transparent;
+    }
+}
+
+@keyframes ui-block-diagram-placement-refused {
+    0% {
+        outline-color: var(--ui-block-diagram-placement-outline-color);
+    }
+
+    30% {
+        outline-color: transparent;
+    }
+
+    45% {
+        outline-color: var(--ui-block-diagram-placement-outline-color);
+    }
+
+    75% {
+        outline-color: var(--ui-block-diagram-placement-outline-color);
+    }
+
+    100% {
+        outline-color: transparent;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ui-block-diagram-placement-feedback.--displaced,
+    .ui-block-diagram-placement-feedback.--placement-refused {
+        animation: none;
+    }
+}
+
+.ui-block-diagram-block-content-stub {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: stretch;
+    min-width: 200px;
+    padding: 10px 0;
+    border: 1px solid var(--ui-color-white-base);
+    border-radius: 10px;
+    background-color: var(--ui-color-white-base);
+    box-sizing: border-box;
+    -webkit-user-select: none;
+            user-select: none;
+    cursor: pointer;
+}
+
+.ui-block-diagram-block-content-stub.--highlighted {
+	border: 1px solid var(--ui-color-palette-blue-50);
+}
+
+.ui-block-diagram-block-content-stub__id {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    margin: auto;
+    height: 30px;
+    padding: 0 10px;
+    text-align: center;
+    line-height: 30px;
+    font-weight: bold;
+    font-size: 14px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    -webkit-user-select: none;
+            user-select: none;
+}
+
+.ui-block-diagram-block-content-stub__left-column {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    flex: 1;
+    width: 50%;
+}
+
+.ui-block-diagram-block-content-stub__right-column {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    flex: 1;
+    width: 50%;
+}
+
+.ui-block-diagram-block-content-stub__port-line {
+    position: relative;
+    width: 100%;
+    height: 30px;
+}
+
+.ui-block-diagram-block-content-stub__port {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    margin: auto;
+    width: 9px;
+    height: 9px;
+    background-color: transparent;
+}
+
+.ui-block-diagram-block-content-stub__port.--left {
+    left: -6px;
+}
+
+.ui-block-diagram-block-content-stub__port.--right {
+    right: -6px;
+}
+
+.ui-block-diagram-port {
+	position: relative;
+	z-index: 1;
+	width: 10px;
+	height: 10px;
+	border: 1px solid #B1BBC7;
+	border-radius: 10px;
+	background-color: var(--ui-color-palette-white-base);
+	box-sizing: border-box;
+}
+
+.ui-block-diagram-port__wrap {
+	position: relative;
+}
+
+.ui-block-diagram-port.--has-view {
+	background-color: transparent;
+	border-radius: 0;
+	border: none;
+}
+
+.ui-block-diagram-port:after {
+	content: '';
+	display: block;
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 27px;
+	height: 27px;
+	background-color: transparent;
+	transform: translate(-50%, -50%);
+}
+
+.ui-block-diagram-port.--active {
+	border: 1px solid var(--ui-color-blue-57);
+}
+
+.ui-block-diagram-port.--has-view.--active {
+	border: none;
+}
+
+.ui-block-diagram-port.--error {
+	border: 1px solid var(--ui-color-palette-red-70);
+}
+
+.ui-block-diagram-port.--has-view.--error {
+	border: none;
+}
+
+.ui-block-diagram-port:hover.ui-block-diagram-port.--disabled {
+	border: 1px solid var(--ui-color-palette-gray-40);
+}
+
+.ui-block-diagram-port:hover {
+	border: 1px solid var(--ui-color-blue-57);
+}
+
+.ui-block-diagram-port__stub {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	right: 0;
+	z-index: 2;
+	width: 8px;
+	height: 8px;
+	margin: auto;
+	border-radius: 50%;
+	background-color: var(--ui-color-palette-white-base);
+}
+
+.ui-block-diagram-histoy-bar {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 12px;
+	padding: 7px 8px;
+	border-radius: 8px;
+	background: var(--ui-color-palette-white-base);
+	box-shadow: 0px 1px 2px 0px rgba(var(--ui-color-palette-black-solid-rgb), 0.13);
+}
+
+.ui-block-diagram-histoy-bar__prev-button {
+	transform: rotate(-180deg) rotateX(180deg);
+}
+.ui-block-diagram-icon-button {
+    display: block;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+}
+
+.ui-block-diagram-icon-button {
+	display: block;
+	padding: 0;
+	border: none;
+	background: transparent;
+	cursor: pointer;
+}
+
+.ui-block-diagram-icon-button.--disabled {
+    opacity: 0.5;
+}
+
+.ui-block-diagram-icon-button__icon {
+    opacity: 1;
+}
+
+.ui-block-diagram-icon-button__icon.--active {
+    opacity: 1;
+    background: var(--ui-color-blue-57, #4A9DFF);
+}
+
+.ui-block-diagram-icon-button.--disabled .ui-block-diagram-icon-button__icon:hover {
+    background: var(--ui-color-gray-50, #A8ADB4);
+}
+
+.ui-block-diagram-icon-button__icon:hover {
+    opacity: 1;
+    background: var(--ui-color-blue-57, #4A9DFF);
+}
+.ui-block-diagram-canvas-zoom-bar {
+    display: flex;
+	align-items: center;
+    gap: 4px;
+	position: relative;
+    padding: 2px 8px;
+	border-radius: 8px;
+	background: var(--ui-color-palette-white-base, rgba(255, 255, 255, 1));
+	box-shadow: 0 1px 2px 0 rgba(var(--ui-color-palette-black-solid-rgb), 0.13);
+	box-sizing: border-box;
+    outline: none;
+}
+
+.ui-block-diagram-canvas-zoom-bar.--flat {
+	padding: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.ui-block-diagram-canvas-zoom-bar__zoom {
+    display: flex;
+	align-items: center;
+    gap: 2px;
+    padding-left: 4px;
+    font: var(--ui-font-weight-medium) 12px/14px var(--ui-font-family-system);
+	color: var(--ui-color-palette-gray-70);
+	position: relative;
+}
+
+
+.ui-block-diagram-canvas-zoom-bar__locate {
+	height: 32px;
+	font: var(--ui-font-weight-medium) 12px/14px var(--ui-font-family-system);
+	color: var(--ui-color-palette-gray-80);
+    cursor: pointer;
+}
+
+.ui-block-diagram-canvas-zoom-bar__locate:hover {
+	color: var(--ui-color-palette-gray-90);
+}
+
+.ui-block-diagram-canvas-zoom-bar__locate.--selected {
+	color: var(--ui-color-palette-blue-60);
+}
+
+.ui-block-diagram-canvas-zoom-bar__separator {
+	width: 1px;
+	height: 28px;
+	background: var(--ui-color-palette-gray-10);
+}
+
+.ui-block-diagram-canvas-zoom-bar__map {
+	position: absolute;
+	bottom: 40px;
+	z-index: 100;
+	padding: 5px 10px 10px 10px;
+	border-radius: 8px;
+	background-color: white;
+	box-shadow: 0 1px 2px 0 rgba(var(--ui-color-palette-black-solid-rgb), 0.13);
+}
+
+.ui-block-diagram-canvas-zoom-bar__map.--right {
+	right: 0;
+}
+
+.ui-block-diagram-canvas-zoom-bar__map.--left {
+	left: 0;
+}
+
+.ui-block-diagram-canvas-zoom-bar__map.--top {
+	bottom: 40px;
+}
+
+.ui-block-diagram-canvas-zoom-bar__map.--bottom {
+	top: 40px;
+}
+
+.ui-block-diagram-canvas-zoom-bar__map-header {
+	display: flex;
+	justify-content: flex-end;
+}
+
+.ui-block-diagram-canvas-zoom-bar__map-close-button {
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: none;
+	margin: 0;
+	background-color: transparent;
+	cursor: pointer;
+}
+
+.ui-block-diagram-canvas-zoom-bar__map-close-button:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+.ui-block-diagram-canvas-zoom-bar__map-close-icon {
+	font-size: 20px;
+}
+
+.ui-block-diagram-canvas-map-btn {
+	display: flex;
+	justify-content: flex-start;
+	align-items: center;
+
+	padding: 0;
+	border: none;
+	background-color: transparent;
+	cursor: pointer;
+}
+
+.ui-block-diagram-canvas-map-btn:disabled {
+	cursor: default;
+	opacity: var(--ui-opacity-50);
+}
+
+.ui-block-diagram-canvas-map-btn__icon {
+	stroke: none;
+}
+
+.ui-block-diagram-canvas-map-btn:not(:disabled) .ui-block-diagram-canvas-map-btn__icon:hover,
+.ui-block-diagram-canvas-map-btn:not(:disabled):focus-visible .ui-block-diagram-canvas-map-btn__icon {
+	fill: var(--ui-color-accent-main-primary);
+}
+
+.ui-block-diagram-canvas-map-btn:focus-visible {
+	outline: none;
+}
+
+/*
+ * When the map is open, the icon already sits at the accent color the hover/focus highlight also
+ * uses, so a keyboard user who tabs back to this button while the panel stays open would otherwise
+ * see no change at all between "focused" and "not focused, but open". Restoring a ring only for this
+ * one combination keeps it distinguishable without bringing back the box the base (closed) state used
+ * to draw on every focus.
+ */
+.ui-block-diagram-canvas-map-btn.--active:not(:disabled):focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/*
+ * Forced-colors mode (Windows High Contrast) replaces background-color/fill with the system palette,
+ * so an icon-only highlight disappears there entirely. A visible ring is restored using system colors
+ * so keyboard focus stays perceivable in the base (inactive) state too - the active state above
+ * already gets its own ring from the higher-specificity `.--active` rule.
+ */
+@media (forced-colors: active) {
+	.ui-block-diagram-canvas-map-btn:focus-visible {
+		outline: 2px solid CanvasText;
+	}
+}
+
+.ui-block-diagram-canvas-map__container:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/* The frame lies outside the content box, which keeps the size of the container: the drawing
+ * buffer and the geometry of the map stay in the same logical pixels. */
+.ui-block-diagram-canvas-map {
+	display: block;
+	box-sizing: content-box;
+	width: 100%;
+	height: 100%;
+	margin: -1px;
+	border: 1px solid var(--ui-color-palette-gray-30);
+	background-color: transparent;
+}
+
+.ui-block-diagram-control-btn__btn {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    background-color: transparent;
+    border: none;
+    cursor: pointer;
+}
+
+.ui-block-diagram-control-btn__btn:disabled {
+	cursor: default;
+	opacity: var(--ui-opacity-50);
+}
+
+.ui-block-diagram-control-btn__icon {
+    min-width: 22px;
+    width: 22px;
+    min-height: 22px;
+    height: 22px;
+    background-color: var(--ui-color-gray-60);
+}
+
+.ui-block-diagram-control-btn__btn:not(:disabled) .ui-block-diagram-control-btn__icon:hover {
+    background-color: var(--ui-color-palette-blue-50);
+}
+
+.ui-block-diagram-control-btn__btn:focus .ui-block-diagram-control-btn__icon {
+    background-color: var(--ui-color-palette-blue-50);
+}
+
+.ui-block-diagram-control-btn__btn:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+.ui-block-diagram-percent {
+	display: inline-block;
+	width: 41px;
+	margin: 0;
+	box-sizing: content-box;
+	background-color: transparent;
+	font-size: 14px;
+	font-weight: inherit;
+	line-height: 19px;
+	font-family: inherit;
+	color: inherit;
+	letter-spacing: -0.05px;
+	text-align: center;
+	cursor: pointer;
+	border-radius: 4px;
+	border: 1px solid var(--ui-color-gray-20);
+	padding: 4px 8px;
+}
+
+.ui-block-diagram-percent:not(:disabled):hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.ui-block-diagram-percent:not(:disabled).--selected {
+	background: var(--ui-color-bg-state-click-default);
+}
+
+.ui-block-diagram-percent:disabled {
+	cursor: default;
+	opacity: var(--ui-opacity-50);
+}
+
+.ui-block-diagram-percent:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.ui-block-diagram-percent:after {
+	content: '%';
+	display: inline-block;
+	width: 10px;
+	margin-left: 3px;
+	font: var(--ui-font-weight-medium) 10px/12px var(--ui-font-family-system);
+	font-size: 12px;
+	line-height: 15px;
+	letter-spacing: -0.05px;
+	vertical-align: middle;
+	color: var(--ui-color-palette-gray-50);
+}
+
+.ui-block-diagram-search-bar {
+	display: flex;
+	flex-direction: column;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: 8px;
+	width: auto;
+	/* max-width: 350px; */
+	padding: 6px;
+	border-radius: 8px;
+	background: var(--ui-color-palette-white-base);
+	box-shadow: 0 1px 2px 0 rgba(var(--ui-color-palette-black-solid-rgb), 0.13);
+}
+
+.ui-block-diagram-search-bar.--opened {
+	padding: 8px;
+}
+
+.ui-block-diagram-search-bar__search-result {
+	width: 100%;
+	padding: 0 0 0 4px;
+	box-sizing: border-box;
+}
+
+.ui-block-diagram-search-result {
+	display: flex;
+	flex-direction: row;
+	justify-content: space-between;
+	width: 100%;
+	box-sizing: border-box;
+}
+
+.ui-block-diagram-search-result__left-col {
+	display: flex;
+	justify-content: flex-start;
+	align-items: center;
+}
+
+.ui-block-diagram-search-result__right-col {
+	display: flex;
+	justify-content: flex-end;
+	align-items: center;
+}
+
+.ui-block-diagram-search-result__title {
+	margin: 0;
+	font: var(--ui-font-size-sm) var(--ui-font-family-system);
+	font-weight: var(--ui-font-weight-regular);
+	color: var(--ui-color-base-3);
+	line-height: 17px;
+}
+
+.ui-block-diagram-search-result__count {
+	display: inline-block;
+	height: 21px;
+	margin-right: 4px;
+	padding: 2px 8px;
+	border-radius: 20px;
+	font: var(--ui-font-size-sm) var(--ui-font-family-system);
+	color: var(--ui-color-base-2);
+	line-height: 17px;
+	white-space: nowrap;
+	background-color: var(--ui-color-accent-soft-blue-3);
+	box-sizing: border-box;
+}
+
+.ui-block-diagram-search-result__nav {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 2px;
+}
+.ui-block-diagram-search-nav-btn {
+	display: block;
+	height: 18px;
+	width: 18px;
+	padding: 0;
+	border: none;
+	color: var(--ui-color-link-primary-base);
+	line-height: 18px;
+	text-align: center;
+	background-color: transparent;
+	cursor: pointer;
+}
+
+.ui-block-diagram-search-nav-btn:hover {
+	color: var(--ui-color-palette-black-base);
+}
+.ui-block-diagram-search-input {
+	display: flex;
+	flex-direction: row;
+	justify-content: space-between;
+	align-items: center;
+	gap: 4px;
+	width: 0;
+	height: 28px;
+	padding: 0 8px;
+	border-radius: 5px;
+	border: 1px solid var(--ui-color-design-outline-stroke);
+	box-sizing: border-box;
+}
+
+.ui-block-diagram-search-input.--open {
+	width: 268px;
+}
+
+.ui-block-diagram-search-input.--focus {
+	border: 1px solid var(--ui-color-accent-main-primary);
+}
+
+.ui-block-diagram-search-input.ui-block-diagram-open-search-bar .ui-block-diagram-search-input__input,
+.ui-block-diagram-search-input.ui-block-diagram-open-search-bar .ui-block-diagram-search-input__clear-btn,
+.ui-block-diagram-search-input.ui-block-diagram-open-search-bar .ui-block-diagram-search-input__icon {
+	display: none;
+}
+
+.ui-block-diagram-search-input.ui-block-diagram-close-search-bar .ui-block-diagram-search-input__input,
+.ui-block-diagram-search-input.ui-block-diagram-close-search-bar .ui-block-diagram-search-input__clear-btn,
+.ui-block-diagram-search-input.ui-block-diagram-close-search-bar .ui-block-diagram-search-input__icon {
+	display: none;
+}
+
+.ui-block-diagram-search-input__input {
+	width: calc(100% - 48px);
+	height: 28px;
+	padding-left: 0;
+	padding-right: 12px;
+	border: none;
+	font: var(--ui-font-size-md) var(--ui-font-family-system);
+	color: var(--ui-color-base-90);
+	letter-spacing: var(--ui-letter-spacing-l);
+	outline: none;
+	background-color: inherit;
+	box-sizing: border-box;
+}
+
+.ui-block-diagram-search-input__input::placeholder {
+	font: var(--ui-font-size-md) var(--ui-font-family-system);
+	color: var(--ui-color-design-outline-content-secondary);
+	letter-spacing: var(--ui-letter-spacing-l);
+}
+
+.ui-block-diagram-search-input__icon {
+	width: 20px;
+	height: 20px;
+	background-color: var(--ui-color-gray-50);
+}
+
+.ui-block-diagram-search-input__clear-btn {
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: none;
+	background-color: transparent;
+	cursor: pointer;
+}
+
+.ui-block-diagram-search-input__clear-btn-icon {
+	background-color: var(--ui-color-palette-gray-50);
+}
+
+@keyframes block-diagram-open-search-bar { 
+	0% { width: 36px; height: 28px; }
+	100% { width: 268px; height: 28px; }
+}
+
+@keyframes block-diagram-close-search-bar { 
+	0% { width: 268px; height: 28px; }
+	100% { width: 36px; height: 28px; }
+}
+
+
+.ui-block-diagram-open-search-bar {
+	animation: block-diagram-open-search-bar 0.3s;
+}
+
+.ui-block-diagram-close-search-bar {
+	animation: block-diagram-close-search-bar 0.3s;
+}
+
+.ui-block-diagram-open-search-btn {
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: none;
+	background-color: transparent;
+	cursor: pointer;
+}
+
+.ui-block-diagram-open-search-btn:focus-visible {
+	outline: none;
+}
+
+.ui-block-diagram-open-search-btn__icon {
+	background-color: var(--ui-color-gray-60);
+}
+
+.ui-block-diagram-open-search-btn__icon:hover,
+.ui-block-diagram-open-search-btn:focus-visible .ui-block-diagram-open-search-btn__icon {
+	background-color: var(--ui-color-accent-main-primary);
+}
+
+/*
+ * Forced-colors mode (Windows High Contrast) replaces background-color with the system palette, so an
+ * icon-only highlight disappears there entirely. A visible ring is restored using system colors so
+ * keyboard focus stays perceivable.
+ */
+@media (forced-colors: active) {
+	.ui-block-diagram-open-search-btn:focus-visible {
+		outline: 2px solid CanvasText;
+	}
+}
+
+.ui-block-diagram-resizable-block {
+	position: absolute;
+	box-sizing: border-box;
+	z-index: -1;
+}
+
+.ui-block-diagram-resizable-block__container {
+	position: relative;
+	width: 100%;
+	height: 100%;
+}
+
+.ui-block-diagram-resizable-block__left-side {
+	position: absolute;
+	top: 2px;
+	bottom: 2px;
+	left: -2px;
+	z-index: 1;
+	width: 4px;
+	background-color: transparent;
+	cursor: ew-resize;
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+.ui-block-diagram-resizable-block__top-side {
+	position: absolute;
+	left: 2px;
+	right: 2px;
+	top: -2px;
+	z-index: 1;
+	height: 4px;
+	background-color: transparent;
+	cursor: ns-resize;
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+.ui-block-diagram-resizable-block__right-side {
+	position: absolute;
+	top: 2px;
+	bottom: 2px;
+	right: -2px;
+	z-index: 1;
+	width: 4px;
+	background-color: transparent;
+	cursor: ew-resize;
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+.ui-block-diagram-resizable-block__bottom-side {
+	position: absolute;
+	left: 2px;
+	right: 2px;
+	bottom: -2px;
+	z-index: 1;
+	height: 4px;
+	background-color: transparent;
+	cursor: ns-resize;
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+.ui-block-diagram-resizable-block__top-left-corner {
+	position: absolute;
+	top: -2px;
+	left: -2px;
+	z-index: 1;
+	width: 10px;
+	height: 10px;
+	background-color: transparent;
+	cursor: nwse-resize;
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+.ui-block-diagram-resizable-block__top-right-corner {
+	position: absolute;
+	top: -2px;
+	right: -2px;
+	z-index: 1;
+	width: 10px;
+	height: 10px;
+	background-color: transparent;
+	cursor: nesw-resize;
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+.ui-block-diagram-resizable-block__bottom-right-corner {
+	position: absolute;
+	bottom: -2px;
+	right: -2px;
+	z-index: 1;
+	width: 10px;
+	height: 10px;
+	background-color: transparent;
+	cursor: nwse-resize;
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+.ui-block-diagram-resizable-block__bottom-left-corner {
+	position: absolute;
+	bottom: -2px;
+	left: -2px;
+	z-index: 1;
+	width: 10px;
+	height: 10px;
+	background-color: transparent;
+	cursor: nesw-resize;
+	-webkit-user-select: none;
+	        user-select: none;
+}
+.ui-block-diagram-group-box {
+	position: absolute;
+	border: 2px solid var(--ui-color-blue-57);
+	z-index: 90;
+	border-radius: 4px;
+}
+
+.ui-block-diagram-group-box__layout {
+	width: 100%;
+	height: 100%;
+}
+
+.ui-block-diagram-group-box.--pass-through {
+	pointer-events: none;
+}

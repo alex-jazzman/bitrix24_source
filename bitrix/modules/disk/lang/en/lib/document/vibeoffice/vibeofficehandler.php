@@ -1,0 +1,2 @@
+<?php
+$MESS["DISK_VIBEOFFICE_HANDLER_NAME"] = "Bitrix24 Docs";

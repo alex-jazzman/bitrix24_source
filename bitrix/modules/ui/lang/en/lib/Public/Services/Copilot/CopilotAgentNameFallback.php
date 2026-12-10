@@ -1,0 +1,3 @@
+<?php
+$MESS["UI_COPILOT_AGENT_COWORK_CODE"] = "Cowork/Code Agent";
+$MESS["UI_COPILOT_AGENT_SEARCH_ALIAS"] = "Cowork/Code";

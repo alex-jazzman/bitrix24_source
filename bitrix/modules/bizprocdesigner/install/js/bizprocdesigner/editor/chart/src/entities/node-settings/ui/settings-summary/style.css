@@ -27,3 +27,16 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+
+/* A value that no longer resolves says so, in the muted tone of a placeholder. */
+.editor-chart-settings-summary__value.--not-selected {
+	flex-shrink: 0;
+	color: var(--ui-color-base-2);
+}
+
+/* Sticks to the value before it, the gap of the item stays after the comma only. */
+.editor-chart-settings-summary__separator {
+	flex-shrink: 0;
+	margin-left: -4px;
+	color: var(--ui-color-palette-black-base);
+}

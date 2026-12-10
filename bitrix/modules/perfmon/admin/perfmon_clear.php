@@ -32,6 +32,7 @@ if (
 	CPerfomanceHit::Clear();
 	CPerfomanceError::Clear();
 	CPerfomanceCache::Clear();
+	CPerfomanceAgent::Clear();
 	$_SESSION['PERFMON_CLEAR_MESSAGE'] = GetMessage('PERFMON_CLEAR_MESSAGE');
 	LocalRedirect('/bitrix/admin/perfmon_clear.php?lang=' . LANGUAGE_ID);
 }

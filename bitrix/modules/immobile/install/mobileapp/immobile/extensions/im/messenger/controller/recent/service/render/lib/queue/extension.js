@@ -34,27 +34,29 @@ jn.define('im/messenger/controller/recent/service/render/lib/queue', (require, e
 		/**
 		 * @param {Array<RecentModelState>} items
 		 * @param {object} [options]
+		 * @param {Array<RecentQueueItem>} [keptOperations] the operations that outlive the replaced queue
 		 */
-		setItems(items, options = {})
+		setItems(items, options = {}, keptOperations = [])
 		{
 			this.queue = [{
 				operation: QueueOperation.setItems,
 				items,
 				options,
-			}];
+			}, ...keptOperations];
 		}
 
 		/**
 		 * @param {Array<RecentItem>} preparedItems
 		 * @param {object} [options]
+		 * @param {Array<RecentQueueItem>} [keptOperations] the operations that outlive the replaced queue
 		 */
-		setPreparedItems(preparedItems, options = {})
+		setPreparedItems(preparedItems, options = {}, keptOperations = [])
 		{
 			this.queue = [{
 				operation: QueueOperation.setPreparedItems,
 				preparedItems,
 				options,
-			}];
+			}, ...keptOperations];
 		}
 
 		/**

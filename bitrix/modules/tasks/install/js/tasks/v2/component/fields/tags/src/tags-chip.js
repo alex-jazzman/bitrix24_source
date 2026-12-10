@@ -15,6 +15,9 @@ export const TagsChip = {
 		Chip,
 	},
 	inject: {
+		analytics: {},
+		cardType: {},
+		embedded: { default: false },
 		task: {},
 		taskId: {},
 	},
@@ -86,6 +89,11 @@ export const TagsChip = {
 				targetNode: this.$el,
 				taskId: this.taskId,
 				onClose: this.handleDialogClose,
+				analyticsContext: {
+					params: this.analytics,
+					cardType: this.cardType,
+					embedded: this.embedded,
+				},
 			});
 		},
 		handleKeydown(event: KeyboardEvent): void

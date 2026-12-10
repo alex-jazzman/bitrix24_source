@@ -39,6 +39,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				type: String,
 				default: null
 			},
+			ariaLabel: {
+				type: String,
+				default: ''
+			},
 			maxValue: {
 				type: Number,
 				default: 20000
@@ -257,7 +261,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			<BInput
 				v-model="durationValue"
 				:label
-				:ariaLabel="label"
+				:ariaLabel="label || ariaLabel"
 				:design
 				:error
 				stretched

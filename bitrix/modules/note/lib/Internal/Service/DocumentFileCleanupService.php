@@ -7,20 +7,24 @@ namespace Bitrix\Note\Internal\Service;
 use Bitrix\Main\Error;
 use Bitrix\Main\Result;
 use Bitrix\Note\Internal\Repository\DocumentFileLinkRepository;
+use Bitrix\Note\Internal\Service\File\FileDiskMirrorService;
 use Bitrix\Note\Internal\Util\IdNormalizer;
 
 class DocumentFileCleanupService
 {
 	private DocumentFileLinkRepository $linkRepository;
-	private DocumentFileService $documentFileService;
+	private FileDiskMirrorService $fileDiskMirrorService;
 
 	public function __construct(
 		?DocumentFileLinkRepository $linkRepository = null,
-		?DocumentFileService $documentFileService = null
+		?DocumentFileService $documentFileService = null,
+		?FileDiskMirrorService $fileDiskMirrorService = null,
 	)
 	{
 		$this->linkRepository = $linkRepository ?? new DocumentFileLinkRepository();
-		$this->documentFileService = $documentFileService ?? new DocumentFileService();
+		$this->fileDiskMirrorService = $fileDiskMirrorService
+			?? new FileDiskMirrorService(documentFileService: $documentFileService ?? new DocumentFileService())
+		;
 	}
 
 	public function cleanupByDocumentIds(array $documentIds): Result
@@ -149,41 +153,21 @@ class DocumentFileCleanupService
 		return $result;
 	}
 
+	/**
+	 * Files that are not of note, and files whose b_file could not be deleted, are the failures: the caller keeps
+	 * their links (invariant N2). A file with a mirror on Disk goes through it.
+	 */
 	private function deleteFiles(array $fileIds, Result $result): array
 	{
-		$successFileIds = [];
-		$failedFileIds = [];
-
-		$normalizedFileIds = IdNormalizer::normalize($fileIds);
-		$validFileIdsMap = array_fill_keys(
-			$this->documentFileService->getValidatedNoteFileIds($normalizedFileIds),
-			true,
-		);
-
-		foreach ($normalizedFileIds as $fileId)
+		$outcome = $this->fileDiskMirrorService->deleteFiles($fileIds);
+		foreach ($outcome['failed'] as $fileId)
 		{
-			try
-			{
-				if (!isset($validFileIdsMap[$fileId]))
-				{
-					$failedFileIds[] = $fileId;
-
-					continue;
-				}
-
-				\CFile::Delete($fileId);
-				$successFileIds[] = $fileId;
-			}
-			catch (\Throwable $exception)
-			{
-				$failedFileIds[] = $fileId;
-				$result->addError(new Error($exception->getMessage()));
-			}
+			$result->addError(new Error('The file ' . $fileId . ' was not deleted.'));
 		}
 
 		return [
-			$successFileIds,
-			$failedFileIds,
+			$outcome['deleted'],
+			array_values(array_merge($outcome['rejected'], $outcome['failed'])),
 		];
 	}
 

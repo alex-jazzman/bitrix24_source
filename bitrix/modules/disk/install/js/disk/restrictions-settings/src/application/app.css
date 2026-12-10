@@ -1,0 +1,87 @@
+/*
+ * The shell of the slider is bare - no toolbar and no card of its own - so the outer spacing is
+ * this section's: the title of the rail keeps the place the title of the slider used to hold.
+ */
+.disk-restrictions-settings {
+	display: flex;
+	flex-direction: row;
+	gap: var(--ui-space-inline-lg);
+	padding: var(--ui-space-inset-3xl) var(--ui-space-inset-lg);
+}
+
+/* The open section takes the rest of the shell, and a long row inside it has room to give way. */
+.disk-restrictions-settings__content {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+.disk-restrictions-settings__section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xl);
+}
+
+.disk-restrictions-settings__head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.disk-restrictions-settings__subtitle {
+	color: var(--ui-color-base-4);
+}
+
+.disk-restrictions-settings__loading {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.disk-restrictions-settings__panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md2);
+	padding: var(--ui-space-inset-md) var(--ui-space-inset-xl);
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-3xl);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.disk-restrictions-settings__panel-head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.disk-restrictions-settings__panel-title-row {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.disk-restrictions-settings__panel-hint {
+	color: var(--ui-color-base-4);
+}
+
+.disk-restrictions-settings__option {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.disk-restrictions-settings__option-label {
+	color: var(--ui-color-base-1);
+	cursor: pointer;
+}
+
+.disk-restrictions-settings__summary {
+	color: var(--ui-color-base-4);
+}
+
+.disk-restrictions-settings__actions {
+	display: flex;
+	flex-direction: row;
+	justify-content: flex-end;
+}

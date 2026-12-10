@@ -1,5 +1,5 @@
 import { Event } from 'main.core';
-import { type AnimationItem, useBlockDiagram } from 'ui.block-diagram';
+import { type AnimationItem, useBlockDiagram } from 'bizprocdesigner.block-diagram';
 import { watch, toValue, getCurrentScope, onScopeDispose } from 'ui.vue3';
 
 import { useAgentHighlightStore } from '../../../entities/ai-assistant/stores/agent-highlight-store';

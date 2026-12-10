@@ -31,6 +31,7 @@ jn.define('tasks/dashboard/src/more-menu', (require, exports, module) => {
 		 * @param {Object} callbacks
 		 * @param {Object} analyticsLabel
 		 * @param {Boolean} isASC
+		 * @param {{ showSorting?: Boolean }} options
 		 */
 		constructor(
 			counters,
@@ -39,6 +40,7 @@ jn.define('tasks/dashboard/src/more-menu', (require, exports, module) => {
 			callbacks = {},
 			analyticsLabel = {},
 			isASC= false,
+			options = {},
 		)
 		{
 			super(counters, selectedCounter, selectedSorting, callbacks);
@@ -56,6 +58,8 @@ jn.define('tasks/dashboard/src/more-menu', (require, exports, module) => {
 			this.onDeadlineClick = callbacks.onDeadlineClick;
 			this.analyticsLabel = analyticsLabel;
 			this.isASC = isASC;
+			// in the unified filters mode sorting lives in the filter drawer
+			this.showSorting = options.showSorting ?? true;
 		}
 
 		setIsASC(isASC)
@@ -137,7 +141,7 @@ jn.define('tasks/dashboard/src/more-menu', (require, exports, module) => {
 					sectionCode: 'counters',
 					showIcon: false,
 				}),
-				this.createMenuItem({
+				this.showSorting && this.createMenuItem({
 					id: 'sortByActivity',
 					title: Loc.getMessage('TASKSMOBILE_TASK_VIEW_ROUTER_MORE_MENU_SORT_ACTIVITY_MSGVER_1'),
 					icon: orderIcon,
@@ -146,14 +150,14 @@ jn.define('tasks/dashboard/src/more-menu', (require, exports, module) => {
 					sectionCode: 'sorting',
 					sectionTitle: Loc.getMessage('TASKSMOBILE_DASHBOARD_MORE_MENU_SORT_TITLE_MSGVER_1'),
 				}),
-				this.createMenuItem({
+				this.showSorting && this.createMenuItem({
 					id: 'sortByDeadline',
 					title: Loc.getMessage('TASKSMOBILE_TASK_VIEW_ROUTER_MORE_MENU_SORT_DEADLINE'),
 					icon: orderIcon,
 					showIcon: this.selectedSorting === 'DEADLINE',
 					sectionCode: 'sorting',
 				}),
-				this.createMenuItem({
+				this.showSorting && this.createMenuItem({
 					id: 'sortByName',
 					title: Loc.getMessage('TASKSMOBILE_TASK_VIEW_ROUTER_MORE_MENU_SORT_NAME'),
 					icon: orderIcon,

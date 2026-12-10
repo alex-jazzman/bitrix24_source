@@ -1,6 +1,6 @@
 import type { PopupOptions } from 'main.popup';
 import { Popup } from 'ui.vue3.components.popup';
-import { GanttPopupContent } from './gantt-popup-content';
+import { GanttPopupContent, ganttPopupTaskFieldSelector } from './gantt-popup-content';
 
 // @vue/component
 export const GanttPopup = {
@@ -28,6 +28,10 @@ export const GanttPopup = {
 				padding: 14,
 				width: 470,
 				targetContainer: document.body,
+				ariaLabel: this.loc('TASKS_V2_GANTT_POPUP_TITLE'),
+				focusTrap: {
+					initialFocus: ganttPopupTaskFieldSelector,
+				},
 			};
 		},
 	},

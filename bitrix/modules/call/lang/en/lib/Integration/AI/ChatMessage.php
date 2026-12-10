@@ -1,6 +1,6 @@
 <?php
-$MESS["CALL_NOTIFY_AUDIO_RECORD_WITHOUT_MESSAGE_LINK"] = "Сall recording, call ##CALL_ID#";
-$MESS["CALL_NOTIFY_AUDIO_RECORD_WITH_MESSAGE_LINK"] = "Сall recording, call [url=#CALL_LINK#]##CALL_ID#[/url]";
+$MESS["CALL_NOTIFY_AUDIO_RECORD_WITHOUT_MESSAGE_LINK"] = "Call recording, call ##CALL_ID#";
+$MESS["CALL_NOTIFY_AUDIO_RECORD_WITH_MESSAGE_LINK"] = "Call recording, call [url=#CALL_LINK#]##CALL_ID#[/url]";
 $MESS["CALL_NOTIFY_COPILOT"] = "CoPilot"; /** @deprecated */
 $MESS["CALL_NOTIFY_COPILOT_AGENDA"] = "Agenda";
 $MESS["CALL_NOTIFY_COPILOT_AGREEMENTS"] = "Meeting summary";

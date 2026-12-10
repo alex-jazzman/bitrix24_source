@@ -15,6 +15,10 @@ jn.define('disk/statemanager/redux/slices/settings', (require, exports, module) 
 		showFileExtension: Cache.get('show-file-extension', false),
 		sortingType: getStoredSortingType(),
 		sortingIsASC: getStoredSortingOrder(),
+		// Comes with every list response and is never cached: a feature must not outlive the portal option.
+		features: {
+			destinationPicker: false,
+		},
 	};
 
 	const settingsSlice = createSlice({
@@ -33,6 +37,9 @@ jn.define('disk/statemanager/redux/slices/settings', (require, exports, module) 
 				Cache.set('sorting-is-asc', payload);
 				state.sortingIsASC = payload;
 			},
+			setFeatures: (state, { payload }) => {
+				state.features.destinationPicker = payload?.destinationPicker === true;
+			},
 		},
 	});
 
@@ -40,11 +47,13 @@ jn.define('disk/statemanager/redux/slices/settings', (require, exports, module) 
 		setShowFileExtension,
 		setSortingType,
 		setSortingOrder,
+		setFeatures,
 	} = settingsSlice.actions;
 
 	const selectShowFileExtension = (state) => state[reducerName].showFileExtension;
 	const selectSortingType = (state) => state[reducerName].sortingType;
 	const selectSortingOrder = (state) => state[reducerName].sortingIsASC;
+	const selectDestinationPickerEnabled = (state) => state[reducerName].features.destinationPicker;
 
 	ReducerRegistry.register(reducerName, settingsSlice.reducer);
 
@@ -66,8 +75,10 @@ jn.define('disk/statemanager/redux/slices/settings', (require, exports, module) 
 		setShowFileExtension,
 		setSortingType,
 		setSortingOrder,
+		setFeatures,
 		selectShowFileExtension,
 		selectSortingType,
 		selectSortingOrder,
+		selectDestinationPickerEnabled,
 	};
 });

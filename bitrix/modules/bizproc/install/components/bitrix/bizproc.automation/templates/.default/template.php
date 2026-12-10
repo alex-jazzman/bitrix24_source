@@ -32,6 +32,7 @@ $APPLICATION->SetPageProperty('BodyClass', ($bodyClass ? $bodyClass.' ' : '').'b
 	'bizproc.globals',
 	'bizproc.debugger',
 	'sidepanel',
+	'ui.a11y',
 	'ui.actionpanel',
 	'ui.banner-dispatcher',
 	'ui.buttons',
@@ -53,6 +54,15 @@ $APPLICATION->SetPageProperty('BodyClass', ($bodyClass ? $bodyClass.' ' : '').'b
 $titleView = $arResult['TITLE_VIEW'];
 $titleEdit = $arResult['TITLE_EDIT'];
 $robotsLimit = $arParams['ROBOTS_LIMIT'] ?? 0;
+
+$statusesEditLabel = Loc::getMessage('BIZPROC_AUTOMATION_CMP_STATUSES_EDIT_ARIA');
+if ($arResult['FRAME_MODE'])
+{
+	$statusesEditLabel = Loc::getMessage(
+		'BIZPROC_AUTOMATION_CMP_OPENS_IN_NEW_TAB_ARIA',
+		['#NAME#' => $statusesEditLabel],
+	);
+}
 
 if ($arResult['USE_DISK'])
 {
@@ -208,13 +218,15 @@ if (!isset($arParams['HIDE_TOOLBAR']) || $arParams['HIDE_TOOLBAR'] !== 'Y')
 		<div class="automatic-toolbar-search-new-entities-container">
 			<div class="ui-ctl ui-ctl-inline ui-ctl-before-icon ui-ctl-after-icon automation-toolbar-search">
 				<div class="ui-ctl-before ui-ctl-icon-search"></div>
-				<a class="ui-ctl-after ui-ctl-icon-clear" data-role="automation-search-clear"></a>
-				<input type="text" data-role="automation-search" class="ui-ctl-element automation-toolbar-search-input" placeholder="%s">
+				<button type="button" class="ui-ctl-after ui-ctl-icon-clear" data-role="automation-search-clear" aria-label="%s"></button>
+				<input type="text" data-role="automation-search" class="ui-ctl-element automation-toolbar-search-input" placeholder="%s" aria-label="%s">
 			</div>
 			%s
 		</div>
 		',
+		htmlspecialcharsbx(Loc::getMessage('BIZPROC_AUTOMATION_CMP_SEARCH_CLEAR_ARIA')),
 		htmlspecialcharsbx(Loc::getMessage('BIZPROC_AUTOMATION_CMP_SEARCH_PLACEHOLDER')),
+		htmlspecialcharsbx(Loc::getMessage('BIZPROC_AUTOMATION_CMP_SEARCH_FIELD_ARIA')),
 		$newEntitiesButton ? $newEntitiesButton->render() : '',
 	);
 
@@ -233,7 +245,13 @@ if (!isset($arParams['HIDE_TOOLBAR']) || $arParams['HIDE_TOOLBAR'] !== 'Y')
 			<span class="ui-alert-message"><?=GetMessage('BIZPROC_AUTOMATION_ROBOTS_LIMIT_MAIN_ALERT', ['#LIMIT#' => $robotsLimit])?></span>
 		</div>
 	<?php endif;?>
-	<div class="automation-base-node">
+	<div
+		class="automation-base-node"
+		data-testid="bizproc-automation-status-scroll"
+		role="region"
+		tabindex="0"
+		aria-label="<?=htmlspecialcharsbx(Loc::getMessage('BIZPROC_AUTOMATION_CMP_SUBTITLE'))?>"
+	>
 		<div class="bizproc-automation-status">
 			<div class="bizproc-automation-status-list">
 				<?php if (count($arResult['STATUSES']) > 1): foreach ($arResult['STATUSES'] as $statusId => $status):
@@ -262,6 +280,8 @@ if (!isset($arParams['HIDE_TOOLBAR']) || $arParams['HIDE_TOOLBAR'] !== 'Y')
 				<?php endif;?>
 				<a href="<?=htmlspecialcharsbx($arResult['STATUSES_EDIT_URL'])?>"
 					class="bizproc-automation-status-list-config"
+					data-testid="bizproc-automation-stage-list-config"
+					aria-label="<?=htmlspecialcharsbx($statusesEditLabel)?>"
 					<?php if ($arResult['FRAME_MODE']):?>target="_blank"<?php endif;?>
 				></a>
 			</div>
@@ -271,7 +291,7 @@ if (!isset($arParams['HIDE_TOOLBAR']) || $arParams['HIDE_TOOLBAR'] !== 'Y')
 		<div class="bizproc-automation-status">
 			<div class="bizproc-automation-status-name">
 				<span class="bizproc-automation-status-name-bg"><?=GetMessage('BIZPROC_AUTOMATION_CMP_TRIGGER_LIST')?>
-					<span class="bizproc-automation-status-help" data-hint="<?=$getHint('BIZPROC_AUTOMATION_CMP_TRIGGER_HELP_3')?>" data-hint-html="y"></span>
+					<span class="bizproc-automation-status-help" data-hint="<?=$getHint('BIZPROC_AUTOMATION_CMP_TRIGGER_HELP_3_MSGVER_1')?>" data-hint-html="y"></span>
 				</span>
 				<span class="bizproc-automation-status-line"></span>
 			</div>
@@ -288,7 +308,7 @@ if (!isset($arParams['HIDE_TOOLBAR']) || $arParams['HIDE_TOOLBAR'] !== 'Y')
 		<div class="bizproc-automation-status">
 			<div class="bizproc-automation-status-name">
 				<span class="bizproc-automation-status-name-bg"><?=GetMessage('BIZPROC_AUTOMATION_CMP_ROBOT_LIST')?>
-					<span class="bizproc-automation-status-help" data-hint="<?=$getHint('BIZPROC_AUTOMATION_CMP_ROBOT_HELP')?>" data-hint-html="y"></span>
+					<span class="bizproc-automation-status-help" data-hint="<?=$getHint('BIZPROC_AUTOMATION_CMP_ROBOT_HELP_MSGVER_1')?>" data-hint-html="y"></span>
 				</span>
 				<span class="bizproc-automation-status-line"></span>
 			</div>

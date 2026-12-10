@@ -1,10 +1,19 @@
-import { Type, Dom, Text, Loc, ajax, Runtime, Tag } from 'main.core';
-import { EventEmitter } from 'main.core.events';
+import { Type, Dom, Text, Loc, ajax, Runtime, Tag, Reflection } from 'main.core';
+import { EventEmitter, type BaseEvent } from 'main.core.events';
 import { Alert, AlertColor } from 'ui.alerts';
-import { announce, enhanceGrid, subscribeGridUpdated } from 'bizproc.a11y';
 import { Router } from 'bizproc.router';
+// A named import of a nested namespace is read as soon as the script runs, and the unit tests of the
+// template run without the extensions of the template. The bare import keeps the extension among the
+// dependencies of the template; its exports are looked up when used.
+import 'bizproc.a11y';
+
+import { TemplateStartLauncher, type TemplateStartConfig } from './template-start-launcher';
+
+import { initAirCells } from './air-cells';
+import { loadAirCellViews } from './air-views';
 
 import './style.css';
+import './air.css';
 
 import 'ui.design-tokens';
 
@@ -13,19 +22,39 @@ export class UserProcessesStart
 	gridId: string;
 	#counters: Map = new Map();
 	onElementCreatedHandler: any = null;
+	#useAirDesign: boolean = false;
 
 	// The template calls init() on every Grid::updated, so the previous subscription
 	// is dropped before a new one is created.
 	#gridSubscription = null;
 
+	#templateStartLauncher: TemplateStartLauncher = new TemplateStartLauncher({
+		start: (config: TemplateStartConfig, onStarted: () => void) => (
+			Runtime.loadExtension('bizproc.workflow.starter').then(({ Starter }) => Starter.singleStart(
+				{
+					signedDocumentType: config.signedDocumentType,
+					templateId: config.templateId,
+					triggerType: config.triggerType,
+				},
+				onStarted,
+			))
+		),
+		onStarted: () => {
+			this.reloadGrid();
+			getA11y().announce(Loc.getMessage('BIZPROC_USER_PROCESSES_START_TEMPLATE_STARTED'));
+		},
+	});
+
 	constructor(options: {
 		gridId: string,
 		errors: Array<{ message: string }>,
+		useAirDesign?: boolean,
 	})
 	{
 		if (Type.isPlainObject(options))
 		{
 			this.gridId = options.gridId;
+			this.#useAirDesign = options.useAirDesign === true;
 
 			if (Type.isArray(options.errors))
 			{
@@ -45,15 +74,22 @@ export class UserProcessesStart
 			BX.Bizproc.Component.UserProcessesStart.colorPinnedRows(this.getGrid());
 		}
 		this.#applyGridA11y();
+		this.#mountAirCells();
 
 		this.subscribeGridEvents();
 		this.subscribeCustomEvents();
 	}
 
+	#mountAirCells(): void
+	{
+		const container = this.getGrid()?.getContainer() ?? document.getElementById(this.gridId);
+		initAirCells(container, { useAirDesign: this.#useAirDesign }, loadAirCellViews).catch(() => {});
+	}
+
 	subscribeGridEvents()
 	{
 		this.unsubscribeGridEvents();
-		this.#gridSubscription = subscribeGridUpdated(this.gridId, () => this.#onAfterGridUpdated());
+		this.#gridSubscription = getA11y().subscribeGridUpdated(this.gridId, () => this.#onAfterGridUpdated());
 	}
 
 	unsubscribeGridEvents()
@@ -70,7 +106,7 @@ export class UserProcessesStart
 			return;
 		}
 
-		enhanceGrid(container, {
+		getA11y().enhanceGrid(container, {
 			gridId: this.gridId,
 			rowActionsLabel: Loc.getMessage('BIZPROC_USER_PROCESSES_START_ROW_ACTIONS_LABEL'),
 			columnLabels: {
@@ -109,24 +145,25 @@ export class UserProcessesStart
 		this.unsubscribeCustomEvents();
 	}
 
-	static changePin(iblockId: number, gridId: string, event: Event): void
+	// A row of Lists comes with the id of its list, a row of another module with its process id.
+	static changePin(processId: string | number, gridId: string, event: Event): void
 	{
 		const eventData = event.getData();
 		const button = eventData.button;
 
 		if (Dom.hasClass(button, BX.Grid.CellActionState.ACTIVE))
 		{
-			BX.Bizproc.Component.UserProcessesStart.#action('unpin', iblockId, gridId);
+			BX.Bizproc.Component.UserProcessesStart.#action('unpin', processId, gridId);
 			Dom.removeClass(button, BX.Grid.CellActionState.ACTIVE);
 			Dom.attr(button, 'aria-pressed', 'false');
-			announce(Loc.getMessage('BIZPROC_USER_PROCESSES_START_UNPINNED'));
+			getA11y().announce(Loc.getMessage('BIZPROC_USER_PROCESSES_START_UNPINNED'));
 		}
 		else
 		{
-			BX.Bizproc.Component.UserProcessesStart.#action('pin', iblockId, gridId);
+			BX.Bizproc.Component.UserProcessesStart.#action('pin', processId, gridId);
 			Dom.addClass(button, BX.Grid.CellActionState.ACTIVE);
 			Dom.attr(button, 'aria-pressed', 'true');
-			announce(Loc.getMessage('BIZPROC_USER_PROCESSES_START_PINNED'));
+			getA11y().announce(Loc.getMessage('BIZPROC_USER_PROCESSES_START_PINNED'));
 		}
 
 		const grid = BX.Main.gridManager.getInstanceById(gridId);
@@ -136,15 +173,51 @@ export class UserProcessesStart
 		}
 	}
 
-	static #action(action: string, iblockId: number, gridId: string): void
+	static changeTemplatePin(templateId: number, gridId: string, event: BaseEvent): void
+	{
+		const button = event.getData().button;
+
+		if (Dom.hasClass(button, BX.Grid.CellActionState.ACTIVE))
+		{
+			UserProcessesStart.#templatePinAction('unpinTemplate', templateId, gridId);
+			Dom.removeClass(button, BX.Grid.CellActionState.ACTIVE);
+			Dom.attr(button, 'aria-pressed', 'false');
+			getA11y().announce(Loc.getMessage('BIZPROC_USER_PROCESSES_START_UNPINNED'));
+		}
+		else
+		{
+			UserProcessesStart.#templatePinAction('pinTemplate', templateId, gridId);
+			Dom.addClass(button, BX.Grid.CellActionState.ACTIVE);
+			Dom.attr(button, 'aria-pressed', 'true');
+			getA11y().announce(Loc.getMessage('BIZPROC_USER_PROCESSES_START_PINNED'));
+		}
+
+		const grid = BX.Main.gridManager.getInstanceById(gridId);
+		if (grid)
+		{
+			UserProcessesStart.colorPinnedRows(grid);
+		}
+	}
+
+	static #templatePinAction(action: 'pinTemplate' | 'unpinTemplate', templateId: number, gridId: string): void
+	{
+		ajax.runComponentAction('bitrix:bizproc.user.processes.start', action, {
+			mode: 'class',
+			data: {
+				templateId,
+			},
+		}).then(() => {
+			BX.Main.gridManager.getInstanceById(gridId)?.reload();
+		}).catch(() => {});
+	}
+
+	static #action(action: string, processId: string | number, gridId: string): void
 	{
 		const component = 'bitrix:bizproc.user.processes.start';
 
 		ajax.runComponentAction(component, action, {
 			mode: 'class',
-			data: {
-				iblockId,
-			},
+			data: Type.isNumber(processId) ? { iblockId: processId } : { processId },
 		}).then(
 			(response) => {
 				const grid = BX.Main.gridManager.getInstanceById(gridId);
@@ -156,7 +229,8 @@ export class UserProcessesStart
 		).catch(() => {});
 	}
 
-	static colorPinnedRows(grid) {
+	static colorPinnedRows(grid)
+	{
 		grid.getRows().getRows().forEach((row) => {
 			const node = row.getNode();
 			if (Type.isElementNode(node.querySelector('.main-grid-cell-content-action-pin.main-grid-cell-content-action-active')))
@@ -178,7 +252,7 @@ export class UserProcessesStart
 			BX.Bizproc.Component.UserProcessesStart.colorPinnedRows(this.getGrid());
 		}
 		this.#applyGridA11y();
-		announce(Loc.getMessage('BIZPROC_USER_PROCESSES_START_GRID_UPDATED'));
+		getA11y().announce(Loc.getMessage('BIZPROC_USER_PROCESSES_START_GRID_UPDATED'));
 
 		this.#counters.forEach((value, key) => {
 			const counter = document.querySelector(`[data-role="iblock-${key}-counter"]`);
@@ -219,6 +293,18 @@ export class UserProcessesStart
 			})
 			.catch(() => {})
 			.finally(() => {});
+	}
+
+	startTemplate(event: PointerEvent, config: TemplateStartConfig): void
+	{
+		event.preventDefault();
+
+		const templateId = Text.toInteger(config?.templateId);
+		const button = (this.getGrid()?.getContainer() ?? document)
+			.querySelector(`[data-role="template-${templateId}-start"]`)
+		;
+
+		this.#templateStartLauncher.launch(config, button);
 	}
 
 	onElementCreated(event): void
@@ -387,4 +473,9 @@ export class UserProcessesStart
 	{
 		this.showAngleHint(node, Loc.getMessage('BIZPROC_USER_PROCESSES_START_TEMPLATE_MODULE_ERROR'));
 	}
+}
+
+function getA11y(): Object
+{
+	return Reflection.getClass('BX.Bizproc.A11y');
 }

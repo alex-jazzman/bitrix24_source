@@ -39,6 +39,11 @@ export const RegionalSettingsApp = {
 			required: false,
 			default: false,
 		},
+		onPreviewDocument: {
+			type: [Function, null],
+			required: false,
+			default: null,
+		},
 	},
 	data(): Object
 	{
@@ -57,6 +62,7 @@ export const RegionalSettingsApp = {
 		...mapState(useRegionalSettingsStore, ['documentSettingsMap']),
 		...mapState(useRegionalSettingsStore, ['documentsGroup']),
 		...mapState(useRegionalSettingsStore, ['previewUrlList']),
+		...mapState(useRegionalSettingsStore, ['previewUrlLoading']),
 		...mapState(useRegionalSettingsStore, ['isIntegrationEnabled']),
 		...mapState(useRegionalSettingsStore, ['isIntegrationVisible']),
 		showMoreCount(): number
@@ -84,6 +90,7 @@ export const RegionalSettingsApp = {
 					uid,
 					documentId: this.getDocumentId(uid),
 					previewUrl: this.getDocumentPreviewUrl(uid),
+					isLoading: this.isDocumentPreviewLoading(uid),
 					title: this.getDocumentTitle(uid),
 				});
 			}
@@ -99,6 +106,7 @@ export const RegionalSettingsApp = {
 					uid,
 					id: documentDetails.id,
 					previewUrl: this.getDocumentPreviewUrl(uid),
+					isLoading: this.isDocumentPreviewLoading(uid),
 					title: documentDetails.title,
 				});
 			}
@@ -196,7 +204,11 @@ export const RegionalSettingsApp = {
 				return documentDetails.previewUrl;
 			}
 
-			return this.previewUrlList.get(uid) ?? null;
+			return this.previewUrlList.get(uid) || null;
+		},
+		isDocumentPreviewLoading(uid: string): boolean
+		{
+			return this.previewUrlLoading.has(uid);
 		},
 		requestMissingPreviewUrls(): void
 		{
@@ -210,6 +222,15 @@ export const RegionalSettingsApp = {
 			}
 
 			useRegionalSettingsStore().requestDocumentPreviewUrls(uidList);
+		},
+		previewDocument(uid: string): void
+		{
+			this.onPreviewDocument?.(uid, this.getDocumentTitle(uid), this.isDocumentEditable(uid));
+		},
+		isDocumentEditable(uid: string): boolean
+		{
+			// the wizard opens the online editor only for placeholder documents
+			return this.getDocumentDetails(uid)?.hasPlaceholders === true;
 		},
 		getDocumentTitle(uid: string): string
 		{
@@ -309,6 +330,8 @@ export const RegionalSettingsApp = {
 				<DocumentPreviewList 
 					:document-list="documentPreviewList"
 					:max-preview-count="maxPreviewCount"
+					is-external-preview
+					@preview="previewDocument"
 				/>
 			</div>
 			<DocumentRegionalSettings
@@ -341,6 +364,7 @@ export const RegionalSettingsApp = {
 					:id="'document_settings_' + document.uid"
 					:document-id="document.id"
 					:preview-src="document.previewUrl"
+					:is-loading="document.isLoading"
 					:template-mode="templateMode"
 					:document-type-list="documentTypeList"
 					:external-id-type-list="hcmLinkAvailableSettings.externalIdTypeList"
@@ -350,6 +374,7 @@ export const RegionalSettingsApp = {
 					:title="document.title"
 					:settings="getDocumentSettings(document.uid)"
 					@onChange="setSettings"
+					@preview="previewDocument"
 					:is-integration-enabled="isIntegrationEnabled && isHcmLinkCompanyIdSet"
 					:is-hcm-link-document-type-visible="isIntegrationVisible"
 					:is-registration-number-visible="isIntegrationVisible"

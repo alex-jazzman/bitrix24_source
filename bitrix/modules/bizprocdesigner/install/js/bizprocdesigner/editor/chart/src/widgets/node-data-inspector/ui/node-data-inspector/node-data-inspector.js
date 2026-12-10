@@ -1,7 +1,10 @@
+import { markRaw, toRaw } from 'ui.vue3';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { mapState, mapActions } from 'ui.vue3.pinia';
 import { LiveAnnouncer } from 'ui.a11y';
 import { Loc, Type } from 'main.core';
+import { EventEmitter } from 'main.core.events';
+import { normalizeSearchText } from 'bizprocdesigner.lib.search';
 
 import {
 	InspectorSearch,
@@ -15,6 +18,8 @@ import {
 	type InspectorViewItemBase,
 } from '../../../../entities/node-data-inspector';
 import { NavigateGridView, FilterGridView } from '../../../../features/node-data-inspector';
+import { AddOutput } from '../../../../features/template-blocks/index.ts';
+import { useTemplateBlocksStore } from '../../../../entities/template-blocks/index.ts';
 import { useNodeSettingsStore } from '../../../../entities/node-settings';
 import { useAppStore } from '../../../../entities/app';
 import { diagramStore } from '../../../../entities/blocks/stores';
@@ -43,6 +48,37 @@ import {
 	type PreparedItemsRequestState,
 } from './node-data-inspector-utils';
 
+function initializeInspectorScope()
+{
+	const inspector = useNodeDataInspectorStore();
+	if (inspector.block && inspector.blockDefinitionId === undefined)
+	{
+		const source = toRaw(inspector.block);
+		const isRoot = diagramStore().blocks.some((block) => toRaw(block) === source);
+		const definition = isRoot ? null : Object.values(useTemplateBlocksStore().definitions)
+			.find(({ blocks }) => blocks.some((block) => toRaw(block) === source));
+		const activityData = inspector.activityData;
+		inspector.setBlock(inspector.block, definition?.id ?? null);
+		inspector.setActivityData(activityData);
+	}
+}
+
+const InspectorContextProvider = markRaw({
+	name: 'InspectorContextProvider',
+	props: {
+		fieldActions: { type: Object, required: true },
+		outputSelection: { type: Object, required: true },
+	},
+	provide()
+	{
+		return {
+			inspectorFieldActions: this.fieldActions,
+			bizprocdesignerOutputSelection: this.outputSelection,
+		};
+	},
+	template: '<slot/>',
+});
+
 // @vue/component
 export const NodeDataInspector = {
 	name: 'NodeDataInspector',
@@ -59,6 +95,14 @@ export const NodeDataInspector = {
 		NavigateGridView,
 		FilterGridView,
 	},
+
+	setup()
+	{
+		initializeInspectorScope();
+
+		return {};
+	},
+
 	data(): {
 		searchValue: string,
 		viewMode: $Keys<typeof ViewModeConfigs>,
@@ -74,6 +118,7 @@ export const NodeDataInspector = {
 			viewMode: ViewMode.SCHEME,
 			providedItems: null,
 			providedItemsBlockId: null,
+			providedItemsContext: null,
 			preparedItemsRequestState: createPreparedItemsRequestState(),
 			updateRafId: null,
 			skeletonDelayTimeoutId: null,
@@ -82,15 +127,83 @@ export const NodeDataInspector = {
 	},
 	computed: {
 		...mapState(useNodeDataInspectorStore, [
-			'block',
 			'activityData',
 			'countRowsOnPage',
 			'currentPageNumber',
 			'selectedGridViewGroup',
 			'lastValues',
+			'lastValuesInvalidations',
+			'foundItemsFocusRequest',
+			'foundItems',
+			'checkedFilters',
+			'contextGeneration',
+			'blockDefinitionId',
 		]),
-		...mapState(useNodeSettingsStore, ['ports']),
-		...mapState(diagramStore, ['templateId']),
+		...mapState(useNodeDataInspectorStore, { inspectedBlock: 'block' }),
+		...mapState(useNodeSettingsStore, {
+			settingsBlock: 'block',
+			settingsPorts: 'ports',
+			settingsLoading: 'isLoading',
+			settingsDefinitionId: 'blockDefinitionId',
+		}),
+		...mapState(diagramStore, ['templateId', 'isWriteLocked']),
+		...mapState(diagramStore, { diagramBlocks: 'scopeBlocks', diagramConnections: 'scopeConnections' }),
+		block(): ?Block
+		{
+			if (this.blockDefinitionId === undefined)
+			{
+				return this.inspectedBlock;
+			}
+			const diagram = diagramStore();
+			const blocks = diagram.graphBlocksOf(this.blockDefinitionId ?? null);
+
+			return blocks.find((block) => block.id === this.inspectedBlock?.id) ?? this.inspectedBlock;
+		},
+		inspectorContextProvider: () => InspectorContextProvider,
+		inspectorFieldActions()
+		{
+			const context = useNodeDataInspectorStore().captureContext();
+
+			return {
+				component: AddOutput,
+				props: (item) => {
+					if (!this.isInspectorContextCurrent(context))
+					{
+						return null;
+					}
+					const definition = useTemplateBlocksStore().getDefinition(context.definitionId);
+					const match = /^{=([^:]+):([^}]+)}$/.exec(item.value ?? '');
+					const block = definition?.blocks.find(({ activity }) => activity?.Name === match?.[1]);
+					const property = block?.activity.ReturnProperties?.find(({ Id }) => Id === match?.[2]);
+
+					return property ? {
+						definitionId: definition.id,
+						innerName: block.activity.Name,
+						returnProperty: property,
+						isContextCurrent: () => this.isInspectorContextCurrent(context),
+					} : null;
+				},
+			};
+		},
+		inspectorOutputSelection()
+		{
+			const context = useNodeDataInspectorStore().captureContext();
+
+			return {
+				isDisabled: () => this.isWriteLocked || !this.isInspectorContextCurrent(context),
+				change: (selection) => {
+					if (!this.isWriteLocked && this.isInspectorContextCurrent(context) && this.block)
+					{
+						EventEmitter.emit('bizprocdesigner:output-selection:change', {
+							...selection,
+							blockId: context.blockId,
+							definitionId: context.definitionId,
+							isContextCurrent: () => this.isInspectorContextCurrent(context),
+						});
+					}
+				},
+			};
+		},
 		mappedTemplateData(): { groups: Array<TemplateDataGeneralGroup> }
 		{
 			const items = this.providedItems;
@@ -102,14 +215,30 @@ export const NodeDataInspector = {
 				};
 			}
 
+			const ports = !this.settingsLoading
+				&& this.settingsBlock?.id === this.block?.id
+				&& (this.settingsDefinitionId ?? null) === (this.blockDefinitionId ?? null)
+				&& (this.contextGeneration === undefined || toRaw(this.settingsBlock) === toRaw(this.block))
+				&& Array.isArray(this.settingsPorts)
+				? this.settingsPorts
+				: this.block?.ports ?? []
+			;
+
 			return {
-				groups: mapTemplateGroupsToView(items, this.ports ?? [], this.lastValues),
+				groups: mapTemplateGroupsToView(
+					items,
+					ports,
+					this.lastValues,
+					this.block,
+					this.foundItems,
+					this.checkedFilters,
+				),
 			};
 		},
 		templateData(): { groups: Array<TemplateDataGeneralGroup> }
 		{
 			const normalizedSearchValue = Type.isStringFilled(this.searchValue)
-				? this.searchValue.trim().toLowerCase()
+				? normalizeSearchText(this.searchValue.trim())
 				: ''
 			;
 
@@ -154,8 +283,79 @@ export const NodeDataInspector = {
 		},
 	},
 	watch: {
+		foundItemsFocusRequest: {
+			immediate: true,
+			handler(request: ?{ expression: string, id: number }): void
+			{
+				if (request)
+				{
+					this.viewMode = ViewMode.SCHEME;
+					this.searchValue = '';
+				}
+			},
+		},
+		contextGeneration: {
+			flush: 'sync',
+			handler(): void
+			{
+				this.providedItems = null;
+				this.providedItemsBlockId = null;
+				this.providedItemsContext = null;
+				this.clearSkeletonDelay();
+				const generation = this.contextGeneration;
+				void this.$nextTick(() => {
+					if (!this.preparedItemsRequestState.isDestroyed
+						&& generation === this.contextGeneration && this.isSnapshotPending)
+					{
+						this.startSkeletonDelay();
+					}
+				});
+				this.scheduleProvidedItemsUpdate();
+			},
+		},
+		// A run began or ended, the scheme was replaced or published: the panel stays open over the
+		// snapshot that has just been dropped, so it asks for the new one itself.
+		lastValuesInvalidations(): void
+		{
+			this.loadLastValues(this.templateId, this.block?.id ?? '');
+		},
+		// Closing the panel drops the block too, and that is not a node to ask the values of.
+		'block.id': function(blockId: ?string): void
+		{
+			if (Type.isStringFilled(blockId))
+			{
+				this.loadLastValues(this.templateId, blockId);
+			}
+		},
 		block: {
 			immediate: true,
+			deep: true,
+			handler(): void
+			{
+				initializeInspectorScope();
+				if (this.block && toRaw(this.block) !== toRaw(this.inspectedBlock))
+				{
+					useNodeDataInspectorStore().setBlock(this.block, this.blockDefinitionId ?? null);
+				}
+				this.scheduleProvidedItemsUpdate();
+			},
+		},
+		diagramBlocks: {
+			deep: true,
+			handler(): void
+			{
+				this.scheduleProvidedItemsUpdate();
+			},
+		},
+		diagramConnections: {
+			deep: true,
+			handler(): void
+			{
+				this.scheduleProvidedItemsUpdate();
+			},
+		},
+		settingsPorts: {
+			deep: true,
 			handler(): void
 			{
 				this.scheduleProvidedItemsUpdate();
@@ -193,9 +393,9 @@ export const NodeDataInspector = {
 	},
 	created()
 	{
-		// The panel is mounted anew on every open, so one request per mount is
-		// exactly one request per open of the data panel.
-		this.loadLastValues(this.templateId);
+		// The store serves the snapshot of the node from its cache, so a mount asks for it only
+		// when it is not there yet.
+		this.loadLastValues(this.templateId, this.block?.id ?? '');
 	},
 	beforeUnmount()
 	{
@@ -210,6 +410,13 @@ export const NodeDataInspector = {
 	methods: {
 		...mapActions(useAppStore, ['toggleDataInspectorPanel']),
 		...mapActions(useNodeDataInspectorStore, ['resetGridView', 'loadLastValues']),
+		isInspectorContextCurrent(context)
+		{
+			return !this.preparedItemsRequestState.isDestroyed
+				&& useNodeDataInspectorStore().isContextCurrent(context)
+				&& (diagramStore().templateBlockScope?.definitionId ?? null) === context.definitionId
+				&& toRaw(this.block) === context.block;
+		},
 		scheduleProvidedItemsUpdate(): void
 		{
 			const requestVersion = createPreparedItemsRequestVersion(this.preparedItemsRequestState);
@@ -229,7 +436,12 @@ export const NodeDataInspector = {
 
 			const block = this.block;
 			const activityData = this.activityData;
-			if (this.providedItemsBlockId !== block.id)
+			const context = this.contextGeneration === undefined
+				? undefined : useNodeDataInspectorStore().captureContext();
+			if (this.providedItemsBlockId !== block.id
+				|| (context && (this.providedItemsContext?.generation !== context.generation
+					|| this.providedItemsContext?.definitionId !== context.definitionId
+					|| this.providedItemsContext?.block !== toRaw(block))))
 			{
 				this.providedItems = null;
 				this.providedItemsBlockId = null;
@@ -237,13 +449,14 @@ export const NodeDataInspector = {
 
 			this.updateRafId = requestAnimationFrame(() => {
 				this.updateRafId = null;
-				void this.updateProvidedItems(requestVersion, block, activityData);
+				void this.updateProvidedItems(requestVersion, block, activityData, context);
 			});
 		},
 		async updateProvidedItems(
 			requestVersion: number,
 			block: Block,
 			activityData: ?ActivityData,
+			context = undefined,
 		): Promise<void>
 		{
 			const provider = getTemplateDataProvider();
@@ -254,18 +467,24 @@ export const NodeDataInspector = {
 				block,
 				activityData,
 			);
-			if (!preparedItems)
+			if (!preparedItems || (context && !this.isInspectorContextCurrent(context)))
 			{
 				return;
 			}
 
 			this.providedItems = preparedItems;
 			this.providedItemsBlockId = block.id;
+			this.providedItemsContext = context ?? null;
 		},
 		startSkeletonDelay(): void
 		{
 			this.clearSkeletonDelay();
+			const context = useNodeDataInspectorStore().captureContext();
 			this.skeletonDelayTimeoutId = setTimeout(() => {
+				if (!this.isInspectorContextCurrent(context))
+				{
+					return;
+				}
 				this.skeletonDelayTimeoutId = null;
 				this.isSkeletonDelayElapsed = true;
 				this.announceSnapshotLoading();
@@ -324,6 +543,8 @@ export const NodeDataInspector = {
 		},
 	},
 	template: `
+		<component :is="inspectorContextProvider" :key="contextGeneration"
+			:fieldActions="inspectorFieldActions" :outputSelection="inspectorOutputSelection">
 		<NodeDataInspectorLayout>
 			<template #title>
 				{{ $Bitrix.Loc.getMessage('BIZPROCDESIGNER_EDITOR_NODE_DATA_INSPECTOR_TITLE') }}
@@ -351,6 +572,7 @@ export const NodeDataInspector = {
 					:key="key"
 					:title="title"
 					:isActive="viewMode === key"
+					:data-testid="'bizprocdesigner-node-data-inspector-view-mode-' + key"
 					@click="onViewModeConfigClick(key)"
 				/>
 			</template>
@@ -377,5 +599,6 @@ export const NodeDataInspector = {
 				</InspectorGridView>
 			</template>
 		</NodeDataInspectorLayout>
+		</component>
 	`,
 };

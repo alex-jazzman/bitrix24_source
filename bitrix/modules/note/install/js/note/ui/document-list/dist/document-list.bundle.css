@@ -3,6 +3,11 @@
 	display: flex;
 	flex-direction: column;
 	transition: padding-bottom 0.2s ease;
+	/* Sizes here are declared, not suggested — the same pin the sidebar keeps. Left to itself a mobile
+	   engine grows the text of a block by a factor of its own once the block comes out wider than the
+	   screen, and a card that has already gone wide would then be read at a size nobody chose. */
+	text-size-adjust: 100%;
+	-webkit-text-size-adjust: 100%;
 }
 
 /* Clearance for the fixed bulk-actions pill (bottom: 26px + pill height) so the last card is
@@ -11,15 +16,55 @@
 	padding-bottom: 96px;
 }
 
-.note-document-cards__grid {
-	display: flex;
-	flex-direction: column;
-	width: 100%;
-	gap: 24px;
+/* On a phone the panel stands at the top, over the tabs or the header: there is no pill at the bottom to
+   clear, and the room would only make a fitting page scroll and narrow it by the scrollbar of the app. */
+html.note-mobile .note-document-cards--bulk-active {
+	padding-bottom: 0;
 }
 
-.note-document-cards--compact .note-document-cards__grid {
-	gap: 8px;
+/* The area the tree pans in. A level shifts its cards right, so a deep branch is wider than the
+   list is - the same thing the sidebar tree does, and it is answered the same way: the area scrolls
+   across instead of squeezing the cards into the leftover width. Squeezing is what has to be avoided
+   on a phone above all, where the leftover of the fourth level is not a card any more.
+   The block padding keeps the focus ring of a card in frame: `overflow-x` makes the other axis
+   scrollable too, and an outline drawn outside the box would be clipped by it. */
+.note-document-cards__grid {
+	/* One gap for every list of cards - the same 8px the level opened under a card is laid out with
+	   (see .note-document-card__children), so a branch reads as one stack and not as two rhythms. */
+	--note-cards-gap: 8px;
+	width: 100%;
+	overflow-x: auto;
+	/* Down the axis the area never scrolls: its height is its content's. Left to `auto` - which is what
+	   `overflow-x` turns the other axis into - it grew a vertical bar for the length of every expand
+	   and collapse, while the level being opened was taller than the height already reached.
+	   The block padding is the room the focus ring of a card needs (2px outline over a 2px offset),
+	   since a hidden axis clips whatever is drawn outside the box; the negative margin gives that room
+	   back to the layout, so the gaps around the list stay what they were. */
+	overflow-y: hidden;
+	padding-block: 4px;
+	margin-block: -4px;
+	/* Panning across the tree stays in the tree instead of turning into a browser back-swipe;
+	   down the page the gesture is handed on, the way the sidebar hands it to its panel. */
+	/* @chef-ignore */
+	overscroll-behavior-x: contain;
+	/* @chef-ignore */
+	overscroll-behavior-y: auto;
+}
+
+/* Cards fill the area when the tree is shallow and overflow it when it is deep. */
+.note-document-cards__pan {
+	display: flex;
+	flex-direction: column;
+	gap: var(--note-cards-gap);
+	width: max-content;
+	min-width: 100%;
+}
+
+/* Sections stand apart from each other, while the cards inside one knowledge base sit densely:
+   the list reads as a single block per base, not as scattered tiles. This gap is between whole
+   sections, each with a header of its own, and not between cards - it stays what it was. */
+.note-document-cards--sections {
+	gap: 24px;
 }
 
 .note-document-cards__empty {
@@ -28,10 +73,40 @@
 	font-size: 0.875rem;
 }
 
+/* The list of bases was cut at the cap. A quiet line of running text under the last section: it
+   states a fact about a big portal, so it carries neither icon nor warning colour. */
+.note-document-cards__sections-note {
+	padding: 0 0.5rem;
+	color: var(--ui-color-base-3);
+	font-size: 0.8125rem;
+}
+
+/* A node of the tree: the card itself plus the level opened under it. Nested cards live OUTSIDE
+   the parent's frame, so every level stays a full card — with its author, its date and its own
+   counter of nested documents. */
+.note-document-node {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	/* The floor of a card, for the one level this node stands at. Below it the node stops giving way
+	   and the area around it pans instead - see .note-document-cards__grid. */
+	min-width: var(--note-card-min-width, 240px);
+	flex-shrink: 0;
+}
+
+/* The card asks for no width of its own: how wide the list is, is decided by the depth of the tree
+   and by nothing else (see .note-document-cards__pan, which sizes itself by its content). Every
+   line inside is already capped with an ellipsis or a clamp, but a cap is not a request - the
+   engine still measures such a line by its full length and hands that up as the width the card
+   wants. A long author name can push the card past the screen even without nesting.
+   Inline-size containment closes all of it at once: the width is computed as if
+   the card were empty, and the level below - which lives outside the card, in the node - goes on
+   widening the area as it should. */
 .note-document-card {
 	position: relative;
 	display: flex;
 	flex-direction: column;
+	contain: inline-size;
 	gap: 8px;
 	padding: 14px;
 	background: var(--ui-color-bg-content-primary, #FFFFFF);
@@ -45,6 +120,18 @@
 	color: inherit;
 	text-decoration: none;
 	outline: none;
+}
+
+/* The states are spelled out, and that is the point: under /pub/ the page runs on the site template
+   of the public pages, whose `a:hover { color: #2067b0 }` (0-1-1) outranks a single class (0-1-0) and
+   paints the title of a card link-blue. Naming the states raises ours to 0-2-0 without touching a
+   template of another module. The colour is named rather than inherited on purpose: `inherit` at
+   0-2-0 would also outrank .note-document-card__title below and pull the title to the colour of the
+   card. In the workspace nothing changes - the title has no hover colour of its own there either. */
+.note-document-card__title-link:hover,
+.note-document-card__title-link:focus,
+.note-document-card__title-link:visited {
+	color: var(--ui-color-base-1, #333333);
 }
 
 .note-document-card__title-link::after {
@@ -65,6 +152,9 @@
 .note-document-card__header-action,
 .note-document-card__select,
 a.note-document-card__collection-link,
+.note-document-card__path,
+.note-document-card__nested,
+.note-document-card__changed,
 .note-document-card__attribution {
 	position: relative;
 	z-index: 2;
@@ -75,13 +165,26 @@ a.note-document-card__collection-link,
 	transition: opacity 0.12s ease, width 0.12s ease, margin-right 0.12s ease;
 }
 
+/* The target is the label of the Air checkbox: only it toggles the box (its input covers the label,
+   padding included), so the padding that grows the target goes on the label, not on the wrapper.
+   Negative margins absorb the padding to keep the row layout unchanged. On desktop the 18px box
+   grows to 24px (WCAG 2.5.8). */
+.note-document-card__select .ui-checkbox {
+	padding: 3px;
+	margin: -3px;
+}
+
 /* Mobile: the always-visible checkbox is the sole entry into selection mode, so grow its
-   tap target to ~44px. Negative margins absorb the padding to keep the row layout unchanged
-   (top/bottom fully, left fully; a small right gap to the title remains). width/margin are
-   pinned here so the desktop slide-in (--selecting/hover, below) never resizes the permanent
-   mobile checkbox — otherwise entering selection mode would shift every title sideways. */
+   tap target to ~44px (top/bottom fully, left fully; a small right gap to the title remains).
+   The width of the wrapper is pinned here so the desktop slide-in (--selecting/hover, below) never
+   resizes the permanent mobile checkbox — otherwise entering selection mode would shift every title
+   sideways. */
 html.note-mobile .note-document-card__select {
 	width: auto;
+	margin: 0;
+}
+
+html.note-mobile .note-document-card__select .ui-checkbox {
 	padding: 13px;
 	margin: -13px -5px -13px -13px;
 }
@@ -135,6 +238,15 @@ html.note-mobile .note-document-card__select {
 	border-color: var(--ui-color-base-5, #C9CCD0);
 }
 
+/* A picked card is highlighted, the way Disk highlights picked tiles and grids highlight checked rows.
+   Air has no token for a selected surface, so the tint of the selection colour is used: it follows the
+   theme, unlike the hard-coded colours of those legacy screens (art director review of task 722907). */
+.note-document-card--picked,
+.note-document-card--picked:hover {
+	border-color: var(--ui-color-accent-soft-border-blue);
+	background: var(--ui-color-accent-soft-blue-3);
+}
+
 .note-document-card__header {
 	display: flex;
 	flex-direction: row;
@@ -154,41 +266,43 @@ html.note-mobile .note-document-card__select {
 	flex: 1 1 auto;
 }
 
-.note-document-card__title {
-	font-weight: 600;
+/* The emoji of a document before its name; it never shrinks, the title gives way. */
+.note-document-card__emoji {
+	flex: 0 0 auto;
 	font-size: 16px;
-	line-height: 22px;
+	line-height: 20px;
+}
+
+/* `width: 0` with `flex: 1 1 auto` - the title takes the room the row has left and asks for none of
+   its own. The area around the tree measures itself by its content (see .note-document-cards__pan),
+   and a title that asked for its full length would widen the whole list by one long name instead of
+   by the depth of the branch. The ellipsis is what the title is capped with, exactly as before. */
+.note-document-card__title {
 	color: var(--ui-color-base-1, #333333);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	width: 0;
 	min-width: 0;
+	flex: 1 1 auto;
+}
+
+/* The card's one relevant date stays at the right edge of the title row, so dates in a list line
+   up into one column. It asks for no room of its own and never shrinks - the title beside it is
+   what gives way, and it is already capped with an ellipsis. */
+.note-document-card__date {
+	flex: 0 0 auto;
+	margin-left: auto;
+	color: var(--ui-color-base-3, #828B95);
+	font-size: 12px;
+	line-height: 16px;
+	white-space: nowrap;
 }
 
 .note-document-card__content {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-}
-
-.note-document-card__excerpt {
-	margin: 0;
-	font-weight: 400;
-	font-size: 13px;
-	line-height: 18px;
-	color: var(--ui-color-base-3, #828B95);
-	white-space: pre-line;
-	word-break: break-word;
-	display: -webkit-box;
-	-webkit-line-clamp: 2;
-	-webkit-box-orient: vertical;
-	overflow: hidden;
-}
-
-.note-document-card__excerpt mark {
-	background: #fff3b0;
-	padding: 0;
-	border-radius: 2px;
 }
 
 .note-document-card__footer {
@@ -285,28 +399,77 @@ a.note-document-card__collection-link .note-document-card__collection-name {
 	color: inherit;
 }
 
-.note-document-card__footer-spacer {
-	flex: 1 1 auto;
-}
-
-.note-document-card__attribution {
-	display: inline-flex;
+/* The nesting toggle is the sole of the card: negative margins eat the card's own padding so the
+   tint reaches the very edges and the strip lies along the bottom rim instead of floating inside.
+   Its colour is the lighter shade of the tinted family the section header uses — the same action
+   on two levels, the outer one heavier than the inner. */
+.note-document-card__nested {
+	display: flex;
 	align-items: center;
 	gap: 4px;
-	margin-left: auto;
-	color: var(--ui-color-base-3, #828B95);
+	width: calc(100% + 28px);
+	margin: 4px -14px -14px;
+	padding: 8px 14px;
+	border: 0;
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-design-tinted-stroke-alt);
+	border-radius: 0 0 calc(var(--ui-border-radius-2xl, 16px) - 1px) calc(var(--ui-border-radius-2xl, 16px) - 1px);
+	background: var(--ui-color-accent-soft-blue-3);
+	color: var(--ui-color-base-2, #525C69);
+	font: inherit;
 	font-size: 12px;
 	line-height: 16px;
-	min-width: 0;
-	flex: 0 1 auto;
+	text-align: left;
+	cursor: pointer;
+	transition: background 0.12s ease;
 }
 
-.note-document-card__attribution-text,
-.note-document-card__attribution-date {
+.note-document-card__nested:hover {
+	background: var(--ui-color-design-tinted-bg);
+}
+
+.note-document-card__nested:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+.note-document-card__nested-chevron {
+	display: inline-flex;
+	flex: 0 0 auto;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.note-document-card__nested--open .note-document-card__nested-chevron {
+	transform: rotate(90deg);
+}
+
+.note-document-card__nested-label {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	min-width: 0;
+}
+
+.note-document-card__nested-counter {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+}
+
+.note-document-card__nested > .ui-counter.--air.--style-tinted-no-accent {
+	--ui-counter-bg-color: var(--ui-color-accent-soft-blue-3);
+	--ui-counter-color: var(--ui-color-accent-soft-element-blue);
+}
+
+/* The level is read the way the sidebar reads it — a shift plus a guide line — only the unit is
+   a card. The line is divider-accent, not divider-default: on the white content area the lighter
+   token does not read at all, and the whole point of a guide is to be visible. */
+.note-document-card__children {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 8px 0 0 14px;
+	padding-left: 14px;
+	border-left: 1px solid var(--ui-color-divider-accent, #E2E2E2);
 }
 
 .note-document-cards__sentinel {
@@ -337,223 +500,422 @@ a.note-document-card__collection-link .note-document-card__collection-name {
 	text-align: center;
 }
 
-.note-bulk-actions-bar {
-	position: fixed;
-	/* Desktop centers over the content area, compensating for the sidebar */
-	left: calc(50% + 132px);
-	bottom: 26px;
-	z-index: 40;
+/* The plaque that opens nesting. One element of the mock-up drawn in two places — the header of a
+   section of a list (`note-section__strip`) and the block of documents nested in a document
+   (`note-document-section__header`) — so the look lives here and the two cannot drift apart.
+
+   Colours are the tinted family of the design system: the fill of the selected row of the sidebar,
+   the regular stroke of that same family and its main blue for the content. The blue is the main
+   one and not `-alt`: the lighter shade gives 3.04 of contrast on this fill, below the 4.5 the
+   norm asks for. The nesting toggle of a card takes a lighter shade of the same family (see
+   document-list.css) — one action on two levels, the outer one heavier than the inner.
+
+   Hover is a step of the same family and not a change of the colour of the text: the plaque opens
+   a list in place, it leads nowhere, and a link-like hover belongs to rows that do lead somewhere. */
+.note-nesting-strip {
+	position: relative;
 	display: flex;
 	align-items: center;
-	gap: 4px;
-	padding: 7px 8px 7px 16px;
-	border: 2px solid var(--ui-color-divider-default, #f0f0f0);
-	border-radius: 999px;
-	background: var(--ui-color-bg-content-primary, #fff);
-	opacity: 0;
-	pointer-events: none;
-	transform: translateX(-50%) translateY(120%);
-	transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2), opacity 0.2s;
-}
-
-.note-bulk-actions-bar--visible {
-	opacity: 1;
-	pointer-events: auto;
-	transform: translateX(-50%) translateY(0);
-}
-
-.note-bulk-actions-bar__counter {
-	padding: 0 4px;
-	color: var(--ui-color-base-1);
-	font-size: 14px;
-	font-weight: 600;
-	white-space: nowrap;
-	font-variant-numeric: tabular-nums;
-}
-
-.note-bulk-actions-bar__divider {
-	width: 1px;
-	height: 24px;
-	margin: 0 4px;
-	background: var(--ui-color-divider-default, #f0f0f0);
-}
-
-.note-bulk-actions-bar__btn {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 7px 12px;
-	border: none;
-	background: none;
-	border-radius: 999px;
-	color: var(--ui-color-base-1);
-	font-size: 14px;
-	font-weight: 500;
-	line-height: 1;
-	white-space: nowrap;
+	gap: var(--ui-space-inline-2xs2);
+	min-width: 0;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-xs2);
+	border: var(--ui-border-width-thin) solid var(--ui-color-design-tinted-stroke-alt);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-design-tinted-bg);
+	color: var(--ui-color-design-tinted-content);
 	cursor: pointer;
-	transition: background 0.12s ease, color 0.12s ease;
-	--ui-icon-set__icon-size: 18px;
-	--ui-icon-set__icon-color: var(--ui-color-base-3);
+	transition: background-color 0.12s ease;
 }
 
-.note-bulk-actions-bar__btn:hover {
-	background: var(--ui-color-bg-state-hover-default);
+.note-nesting-strip:hover {
+	background: var(--ui-color-design-tinted-stroke-alt);
 }
 
-.note-bulk-actions-bar__btn:focus-visible {
-	outline: 2px solid var(--ui-color-accent-main-primary, #2fc6f6);
-	outline-offset: 1px;
-}
-
-.note-bulk-actions-bar__btn--icon {
-	padding: 7px;
-}
-
-/* "Select all" latch engaged: highlight the button so the active all-selected state reads.
-   Matches the sidebar's active row (color-mix over the themed accent token) so both surfaces
-   render identically in light and dark. */
-.note-bulk-actions-bar__btn--active {
-	background: color-mix(in srgb, var(--ui-color-accent-main-primary) 12%, transparent);
-	color: var(--ui-color-accent-main-primary);
-	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
-}
-
-.note-bulk-actions-bar__btn--active:hover {
-	background: color-mix(in srgb, var(--ui-color-accent-main-primary) 12%, transparent);
-}
-
-.note-bulk-actions-bar__btn--danger {
-	color: var(--ui-color-accent-main-alert, #ff5752);
-	--ui-icon-set__icon-color: var(--ui-color-accent-main-alert, #ff5752);
-}
-
-.note-bulk-actions-bar__btn--danger:hover {
-	background: color-mix(in srgb, var(--ui-color-accent-main-alert, #ff5752) 10%, transparent);
-	color: var(--ui-color-accent-main-alert, #ff5752);
-}
-
-.note-bulk-actions-bar__btn-text {
-	pointer-events: none;
-}
-
-/* Mobile: recenter the pill and drop button labels down to icon-only so the four actions
-   plus the counter fit a narrow screen without overflowing (labels live in title/aria-label). */
-.note-bulk-actions-bar--mobile {
-	left: 50%;
-	max-width: calc(100vw - 24px);
-	gap: 2px;
-	padding: 6px 8px;
-}
-
-.note-bulk-actions-bar--mobile .note-bulk-actions-bar__btn-text {
-	display: none;
-}
-
-/* Icon-only buttons become 40px squares so the tap target is large and the round hover/active
-   highlight is a true circle (a non-square button turns the 999px radius into an ellipse). */
-.note-bulk-actions-bar--mobile .note-bulk-actions-bar__btn {
-	width: 40px;
-	height: 40px;
+/* The whole plaque is one click zone. The button is not wrapped around it — the counter inside
+   renders a div, which a button may not hold — so the button is stretched over the plaque instead
+   and the parts it covers stay plain markup. */
+.note-nesting-strip__toggle {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	margin: 0;
 	padding: 0;
-	justify-content: center;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
 }
 
-.note-bulk-actions-bar--mobile .note-bulk-actions-bar__btn--danger {
-	margin-left: 4px;
+/* The clickable layer of the toggle, stretched over the plaque that holds it. The focus ring is
+   drawn on it too: what answers the click is the whole plaque, so that is what has to be outlined. */
+.note-nesting-strip__toggle::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: var(--ui-border-radius-sm);
 }
 
-.note-bulk-actions-bar--mobile .note-bulk-actions-bar__counter {
-	padding: 0 2px 0 4px;
-	font-size: 13px;
+.note-nesting-strip__toggle:focus-visible {
+	outline: none;
 }
 
-.note-bulk-actions-bar--mobile .note-bulk-actions-bar__divider {
-	margin: 0 2px;
+.note-nesting-strip__toggle:focus-visible::after {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
 }
 
-@media (max-width: 820px) {
-	.note-bulk-actions-bar {
-		left: 50%;
-		max-width: calc(100vw - 24px);
-		gap: 2px;
-		padding: 6px 8px;
-	}
-
-	.note-bulk-actions-bar__btn-text {
-		display: none;
-	}
-
-	.note-bulk-actions-bar__btn {
-		width: 40px;
-		height: 40px;
-		padding: 0;
-		justify-content: center;
-	}
-
-	.note-bulk-actions-bar__btn--danger {
-		margin-left: 4px;
-	}
-
-	.note-bulk-actions-bar__counter {
-		padding: 0 2px 0 4px;
-		font-size: 13px;
-	}
-
-	.note-bulk-actions-bar__divider {
-		margin: 0 2px;
-	}
+/* The chevron lies on the left of the caption and turns instead of being swapped for another
+   glyph: one shape that says both states. */
+.note-nesting-strip__chevron {
+	display: inline-flex;
+	flex: 0 0 auto;
+	--ui-icon-set__icon-color: currentColor;
 }
 
-@media (prefers-reduced-motion: reduce) {
-	.note-bulk-actions-bar {
-		transition: none;
-	}
+.note-nesting-strip__chevron.--open {
+	transform: rotate(90deg);
+}
+
+/* The caption carries no colour of its own: it inherits the blue of the plaque so it reads as one
+   whole with the chevron and the digit of the counter. */
+.note-nesting-strip__title {
+	margin: 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: inherit;
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-md);
+}
+
+/* The badge is wrapped rather than styled directly: the counter of the design system overwrites the
+   className of the node it is given, so a class handed to the component itself is lost on mount. */
+.note-nesting-strip__counter {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+}
+
+/* ui.cnt has no tinted accent variant. Keep the counter in the same tinted palette as the
+   switcher instead of falling back to the neutral no-accent colors. */
+.note-nesting-strip__counter .ui-counter.--air {
+	--ui-counter-bg-color: var(--ui-color-design-tinted-bg);
+	--ui-counter-color: var(--ui-color-design-tinted-content);
+}
+
+/* Empty body up to the right edge, so the plaque keeps its full width when the caption is short. */
+.note-nesting-strip__filler {
+	flex: 1 1 auto;
+}
+
+/* Section of a list put under something else to read — the documents nested in the open one. Its
+   header is the plaque of the design system, the same one the header of a section of a list wears:
+   the look comes from nesting-strip.css, only what belongs to this place lives here.
+
+   The header used to be a line with a caption and a chevron on the right. The fill replaced it
+   (mock-up of 2026-08-04): the toggle was lost between the text of the document and the list
+   inside, though this is the main seam of the page and the only way to open the nesting. The line
+   `divider-accent` is gone with it — inside a filled plaque it read as a stranger, and the seam is
+   now carried by the fill itself. */
+.note-document-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	width: 100%;
+	min-width: 0;
 }
 
 .note-document-section__header {
+	width: 100%;
+}
+
+/* `min-width: 0` keeps a long title of a card from pushing the column wider, the same way the
+   section itself does it. */
+.note-document-section__body {
+	min-width: 0;
+}
+
+/* The path is a service line — "where this is from". One line, cut with an ellipsis; it must not
+   compete with the title of the card for weight. */
+.note-document-path {
 	display: flex;
 	align-items: center;
-	gap: 0.75rem;
-	margin-bottom: 0.75rem;
-	cursor: pointer;
+	min-width: 0;
+	overflow: hidden;
+	font-size: 12px;
+	line-height: 16px;
 }
 
-.note-document-section__header::before {
-	content: '';
-	order: 1;
-	flex: 1;
-	height: 1px;
-	background: var(--ui-color-divider-accent);
-}
-
-.note-document-section__label {
+.note-document-path__segment {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	max-width: 180px;
+	min-width: 0;
 	margin: 0;
-	font-size: 0.875rem;
-	font-weight: var(--ui-font-weight-semi-bold);
-	color: var(--ui-color-base-2);
-	white-space: nowrap;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ui-color-base-4);
+	font: inherit;
+	cursor: pointer;
+	transition: color 0.12s ease;
+	--ui-icon-set__icon-color: currentColor;
 }
 
-.note-document-section__toggle {
-	order: 2;
+.note-document-path__segment:hover {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.note-document-path__segment:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: 2px;
+}
+
+.note-document-path__label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
+}
+
+/* Icon the size of the line's font: at 14px it outweighed the label and the whole row looked
+   bigger than it is. */
+.note-document-path__icon {
+	flex: 0 0 auto;
+	display: inline-flex;
+}
+
+.note-document-path__base-icon {
+	flex: 0 0 auto;
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	background-color: currentColor;
+	-webkit-mask: url(/bitrix/js/note/ui/assets/images/collection.svg) center / 12px 12px no-repeat;
+	        mask: url(/bitrix/js/note/ui/assets/images/collection.svg) center / 12px 12px no-repeat;
+}
+
+.note-document-path__separator {
+	flex: 0 0 auto;
+	padding: 0 2px;
+	color: var(--ui-color-base-5);
+}
+
+.note-document-path__ellipsis {
+	flex: 0 0 auto;
+	color: var(--ui-color-base-3);
+	cursor: default;
+}
+
+/* The point the bulk actions panel follows: right above the list at rest, and stopped level with the
+   page header once the list is scrolled (the negative sticky offset is set by the component). */
+.note-bulk-panel-anchor {
+	position: sticky;
+	height: 0;
+}
+
+/* The panel at rest: the same object as an article card - a 1px outline and the card radius, no shadow -
+   so it reads as part of the list (art director review of task 722907). Pinned over the page header it
+   becomes a twin of the header: full width of its slot, square corners, the header's bottom rule.
+   The stock panel adds a shadow when fixed; the twin keeps the flat look of the header. */
+.ui-air-action-panel.note-bulk-panel {
+	/* At rest the panel is 44px high, and a left inset close to the space above and below the text keeps
+	   the counter from pressing against the outline. Pinned, the panel takes the height of the header
+	   instead (set by the component). */
+	height: 44px;
+	padding-left: var(--ui-space-inset-md);
+	border: 1px solid var(--ui-color-divider-accent);
+	border-radius: var(--ui-border-radius-2xl);
+	box-shadow: none;
+}
+
+.ui-air-action-panel.note-bulk-panel.--pinned {
+	border-width: 0 0 1px;
+	border-color: var(--ui-color-divider-default);
+	border-radius: 0;
+	box-shadow: none;
+}
+
+/* On mobile the page header is fixed above the content (z-index 110 in note.app mobile.css), and the
+   stock z-index of the panel (99) would leave the pinned panel under the header it is meant to cover.
+   Above the header, below the sidebar drawer and its backdrop (990 and up). */
+html.note-mobile .ui-air-action-panel.note-bulk-panel.--pinned {
+	z-index: 111;
+}
+
+/* On a phone the counter, every action and the cross stand in one row of 360dp: the room comes from the
+   insets and the gaps of the panel, the actions keep a target of 40px. */
+html.note-mobile .ui-air-action-panel.note-bulk-panel {
+	padding-right: var(--ui-space-inset-2xs);
+	padding-left: var(--ui-space-inset-xs);
+}
+
+html.note-mobile .ui-air-action-panel.note-bulk-panel .ui-air-action-panel__total {
+	padding-right: var(--ui-space-inline-2xs2);
+}
+
+html.note-mobile .ui-air-action-panel.note-bulk-panel .ui-air-action-panel__items {
+	gap: 0;
+	margin-left: var(--ui-space-inline-2xs);
+}
+
+html.note-mobile .ui-air-action-panel.note-bulk-panel .ui-air-action-panel__item {
+	padding-right: 10px;
+	padding-left: 10px;
+}
+
+html.note-mobile .ui-air-action-panel.note-bulk-panel .ui-air-action-panel__reset {
+	margin-left: 0;
+}
+
+/* The hover area of the items is rounded like the entries of note.ui.action-menu, so a highlighted
+   action reads the same in the panel and in the menus of the knowledge base. */
+.ui-air-action-panel.note-bulk-panel .ui-air-action-panel__item,
+.ui-air-action-panel.note-bulk-panel .ui-air-action-panel__more {
+	border-radius: var(--ui-border-radius-md);
+}
+
+/* Destructive actions of the knowledge base start red, the way its menus do, while the confirmation
+   dialog keeps a plain button (art director review of task 722907). The design-system panel has no
+   such style of its own, so the item carries this modifier; the look mirrors the danger entry of
+   note.ui.action-menu (red text and icon, the tinted alert background of the design system on hover).
+   An item moved into "More" is a menu entry of the platform and stays plain there. */
+.ui-air-action-panel__item.note-bulk-action--danger {
+	color: var(--ui-color-accent-main-alert);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-alert);
+}
+
+.ui-air-action-panel__item.note-bulk-action--danger:hover,
+.ui-air-action-panel__item.note-bulk-action--danger:active {
+	background: var(--ui-color-design-tinted-alert-bg);
+}
+
+/* Section of a list — one knowledge base. The header is a control, not a heading: it wears the
+   plaque of the design system, the same one the block of documents nested in a document wears —
+   the look of the plaque lives in nesting-strip.css, only what belongs to a section of a list
+   lives here. */
+.note-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
+}
+
+.note-section__header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
+}
+
+.note-section__strip {
+	/* The plaque shares the row with the actions of the section, so how much of it it takes is
+	   decided here and not in the shared look. */
+	flex: 1 1 auto;
+}
+
+/* Same glyph the sidebar and the card chip use for a knowledge base, drawn as a mask so it
+   follows the tinted content colour of the strip. */
+.note-section__icon {
+	flex: 0 0 auto;
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	background-color: currentColor;
+	-webkit-mask: url(/bitrix/js/note/ui/assets/images/collection.svg) center / 16px 16px no-repeat;
+	        mask: url(/bitrix/js/note/ui/assets/images/collection.svg) center / 16px 16px no-repeat;
+}
+
+/* The emoji of a base stands where the book stands, in the same 16px box. */
+.note-section__emoji {
+	flex: 0 0 auto;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	padding: 0.125rem;
-	border: none;
-	border-radius: var(--ui-border-radius-sm);
-	background: transparent;
-	color: var(--ui-color-base-3);
-	cursor: pointer;
+	width: 16px;
+	height: 16px;
+	font-size: 14px;
+	line-height: 16px;
+	overflow: hidden;
 }
 
-.note-document-section__toggle:hover {
-	color: var(--ui-color-base-2);
-	background: var(--ui-color-base-7);
+/* Icon-set glyph in place of the base mask: the state of a base in the header of a section. */
+.note-section__glyph {
+	display: inline-flex;
+	flex: 0 0 auto;
+	--ui-icon-set__icon-color: currentColor;
 }
 
-.note-document-section__toggle:focus-visible {
+/* The name of a base that has a page of its own leads into it. Like the arrow beside it, the name
+   has to sit above the toggle layer that covers the whole strip, or the click collapses the list
+   instead of travelling. The plaque hands the caption its colour, so what marks the name as a link
+   is the underline it takes on approach. */
+.note-section__title--link {
+	position: relative;
+	z-index: 1;
+	text-decoration: none;
+}
+
+.note-section__title--link:hover,
+.note-section__title--link:focus-visible {
+	text-decoration: underline;
+}
+
+.note-section__title--link:focus-visible {
 	outline: 2px solid var(--ui-color-accent-main-primary);
 	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-xs, 4px);
+}
+
+/* "Everything in this section". Like the way out to the base, it stands above the toggle layer that
+   covers the whole strip, or a tick would collapse the list instead of picking anything. */
+.note-section__select {
+	position: relative;
+	z-index: 1;
+	flex: 0 0 auto;
+	margin-right: 4px;
+}
+
+/* The way out to the page of the base. It sits above the toggle layer that covers the strip, so a
+   click here travels to the base instead of collapsing the list. */
+.note-section__open {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--ui-border-radius-xs, 4px);
+	color: inherit;
+	opacity: 0.7;
+	transition: opacity 0.12s ease;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.note-section__open:hover,
+.note-section__open:focus-visible {
+	opacity: 1;
+}
+
+.note-section__open:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.note-section__body {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	min-width: 0;
 }

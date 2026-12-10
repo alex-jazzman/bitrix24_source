@@ -22,23 +22,7 @@ jn.define('tasks/layout/task/view-new/ui/action-buttons', (require, exports, mod
 	} = require('tasks/statemanager/redux/slices/tasks');
 
 	/**
-	 * @typedef {object} ActionButtonsProps
-	 * @property {string} taskId
-	 * @property {boolean} showDivider
-	 * @property {string} testId
-	 * @property {object} layout
-	 * @property {object} actions
-	 * @property {boolean} inProgress
-	 * @property {boolean} isDeferred
-	 * @property {boolean} isSupposedlyCompleted
-	 * @property {boolean} isCompleted
-	 * @property {boolean} isResponsibleOrAccomplice
-	 * @property {boolean} isOnlyResponsible
-	 */
-
-	/**
-	 * @class ActionButtonsView
-	 * @typedef {LayoutComponent<ActionButtonsProps>}
+	 * @extends {LayoutComponent<ActionButtonsProps>}
 	 */
 	class ActionButtonsView extends LayoutComponent
 	{
@@ -262,7 +246,13 @@ jn.define('tasks/layout/task/view-new/ui/action-buttons', (require, exports, mod
 
 		renderActionChipButton(actionId, isFirst)
 		{
-			const { taskId, testId, layout, analyticsLabel: analyticsLabelParams = {} } = this.props;
+			const {
+				taskId,
+				testId,
+				layout,
+				completionCallbacks,
+				analyticsLabel: analyticsLabelParams = {},
+			} = this.props;
 			const { handleAction, title, getData } = ActionMeta[actionId];
 
 			return ChipButton({
@@ -282,7 +272,13 @@ jn.define('tasks/layout/task/view-new/ui/action-buttons', (require, exports, mod
 						c_sub_section: 'task_card',
 					};
 
-					handleAction({ taskId, layout, analyticsLabel });
+					handleAction({
+						taskId,
+						layout,
+						ownerId: this.props.ownerId,
+						options: actionId === ActionId.COMPLETE ? { callbacks: completionCallbacks } : {},
+						analyticsLabel,
+					});
 				},
 			});
 		}
@@ -358,7 +354,7 @@ jn.define('tasks/layout/task/view-new/ui/action-buttons', (require, exports, mod
 
 		showMenuActions(actions)
 		{
-			const { taskId, layout, analyticsLabel = {}, ownerId } = this.props;
+			const { taskId, layout, completionCallbacks, analyticsLabel = {}, ownerId } = this.props;
 
 			(new ActionMenu({
 				actions,
@@ -368,6 +364,7 @@ jn.define('tasks/layout/task/view-new/ui/action-buttons', (require, exports, mod
 				allowSuccessToasts: true,
 				analyticsLabel,
 				ownerId,
+				completionCallbacks,
 			}))
 				.show({ target: this.chipRootViewRef });
 		}

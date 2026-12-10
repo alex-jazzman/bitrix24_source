@@ -1,6 +1,7 @@
 /* eslint-disable */
 type BatchUploadServiceOptions = {
 	limitTotal: number;
+	autoDetectType?: boolean;
 	acceptedFileTypes?: string[];
 	maxFileSize?: number | null;
 	/**
@@ -61,14 +62,11 @@ declare namespace BX.Sign.V2.B2e {
 			itemsChange: "itemsChange";
 			allUploaded: "allUploaded";
 			rejected: "rejected";
+			documentRetryRequested: "documentRetryRequested";
 		}>;
 		constructor(options: BatchUploadServiceOptions);
-		/**
-		 * Adds a batch already filtered by selection composition and slices it by the remaining limit.
-		 * The placeholder mode belongs to the selection: the tile the files came from decides it, and
-		 * several selections with different modes may live in one batch.
-		 */
-		addFiles(files: File[], limitLeft: number, hasPlaceholders?: boolean): void;
+		/** One call contains the entire confirmed selection, before any file starts uploading. */
+		addFiles(files: File[], limitLeft: number, hasPlaceholders?: boolean, selectionId?: string): void;
 		removeFile(id: string): void;
 		/**
 		 * The uploader core has no public retry, so the very same binary is added again. The retried
@@ -112,12 +110,19 @@ declare namespace BX.Sign.V2.B2e {
 		 * exists for every one of them.
 		 */
 		applyDocumentFailure(serverFileIds: string[]): void;
-		/**
-		 * Files of the batch no document exists for yet: a file stops being pending exactly when the
-		 * server answers for it, so these files still hold their place in the document limit.
-		 */
+		applyDocumentSuccess(documentId: number): void;
+		/** Automatic image selections reserve one document place, including files still being prepared. */
 		getPendingCount(): number;
-		hasPending(): boolean;
+		/**
+		 * Work the batch moves on by itself: files on their way through the uploader and a commit
+		 * waiting for its answer.
+		 *
+		 * A place held is not work. An uploaded file whose selection is held back by a neighbour of
+		 * its own - a failed image of the same document - keeps its place in the limit, but nothing
+		 * moves it any more: it waits for the user to retry or remove that neighbour, and both live
+		 * in the window. So a closed window leaves such a batch with nothing to wait for.
+		 */
+		hasRunningWork(): boolean;
 		/**
 		 * Bytes of the files still on their way into documents: a new selection joins them in the same
 		 * batch, so it has to fit the total size limit together with what is already here.
@@ -125,6 +130,7 @@ declare namespace BX.Sign.V2.B2e {
 		getPendingSize(): number;
 		getLimitTotal(): number;
 		getDoneCount(): number;
+		getDocumentCount(): number;
 		destroy(): void;
 	}
 

@@ -1,0 +1,22 @@
+<?php
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_ACTIVE_RUN_EXISTS'] = 'This template is already executing a test run. Stop it before starting a new test run.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_DOCUMENT_CREATE_FAILED'] = 'Could not create a test workflow element. Please try again.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_DOCUMENT_FIELDS_EMPTY'] = 'At least one workflow element field is required.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_DOCUMENT_NOT_FOUND'] = 'The workflow element was not found. Select another one.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_DOCUMENT_SOURCE_UNAVAILABLE'] = 'Test runs are not available for this element type yet.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_DRAFT_CHANGED'] = 'The workflow template draft has changed since the test run was initialized. Refresh the page and complete the form again.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_DRAFT_NOT_FOUND'] = 'Workflow template draft was not found. Save the template and try again.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_FINISH_FAILED'] = 'Could not stop the test run. Please try again.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_INVALID_VALUES'] = 'Check the highlighted fields.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_NODE_SETTINGS_TOO_LARGE'] = 'Test run parameters for this node contain too much data. Use fewer or shorter values and try again.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_NO_SAVED_RUN'] = 'No data is available from the previous test run. Fill out the form and start a new test.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_PLAN_CHANGED'] = 'The test run outline has changed. Review the updated outline and run the test again.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_SESSION_NOT_FOUND'] = 'Test run was not found. Refresh the page.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_SETTINGS_CHANGED'] = 'The node\'s test parameters have changed. Review them and try again.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_START_FAILED'] = 'Could not start the test run. Please try again.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_TASK_ANSWER_FAILED'] = 'Could not respond to the assignment. Please try again.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_TASK_FORM_REQUIRED'] = 'Respond using the task form.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_TASK_NOT_WAITING'] = 'This assignment is no longer awaiting your response. The debug panel will refresh automatically.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_TRIGGER_NOT_SUPPORTED'] = 'Test runs are not available for this trigger yet.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_UNSAFE_CONFIGURATION'] = 'Could not start the test run. The template contains an assignment that cannot be assigned solely to the run author.';
+$MESS['BIZPROC_PUBLIC_SERVICE_TEST_RUN_ERROR_WAIT_NOT_FOUND'] = 'There are no active waits. Refresh the page.';

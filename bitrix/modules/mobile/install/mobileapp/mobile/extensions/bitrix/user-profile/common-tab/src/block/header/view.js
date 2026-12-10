@@ -20,6 +20,9 @@ jn.define('user-profile/common-tab/src/block/header/view', (require, exports, mo
 	const { ProfileUserCard } = require('user-profile/common-tab/src/block/header/user-card');
 	const { UserProfileAnalytics } = require('user-profile/analytics');
 	const { showToast } = require('toast');
+	const { requireLazy } = require('require-lazy');
+	const { PopupMenu } = require('ui-system/popups/popup-menu');
+	const { syncEntryLoader, SYNC_AVAILABILITY_CHANGED_EVENT } = require('syncconnector-loader');
 	const { ReinviteEntry } = require('intranet/reinvite/entry');
 	const { PropTypes } = require('utils/validation');
 	const { isCloudAccount } = require('user/account');
@@ -63,6 +66,10 @@ jn.define('user-profile/common-tab/src/block/header/view', (require, exports, mo
 	 */
 	class Header extends LayoutComponent
 	{
+		#isReinviteOpening = false;
+		#isSubscribedToSyncAvailability = false;
+		#videoCallButtonRef = null;
+
 		constructor(props)
 		{
 			super(props);
@@ -88,6 +95,8 @@ jn.define('user-profile/common-tab/src/block/header/view', (require, exports, mo
 				() => this.state.appearanceTextColorMode,
 				(appearanceTextColorMode) => this.#applyAppearanceTextColorMode(appearanceTextColorMode),
 			);
+
+			this.#subscribeToSyncAvailability();
 		}
 
 		componentWillUnmount()
@@ -96,12 +105,42 @@ jn.define('user-profile/common-tab/src/block/header/view', (require, exports, mo
 
 			this.unsubscribeFromAppearanceTextColorModeChange?.();
 			this.unsubscribeFromAppearanceTextColorModeChange = null;
+
+			this.#unsubscribeFromSyncAvailability();
 		}
 
 		componentWillReceiveProps(props)
 		{
 			this.#initState(props);
+			this.#subscribeToSyncAvailability();
 		}
+
+		#subscribeToSyncAvailability()
+		{
+			if (!this.isComponentMounted || this.#isSubscribedToSyncAvailability || !this.#isColleagueProfile())
+			{
+				return;
+			}
+
+			BX.addCustomEvent(SYNC_AVAILABILITY_CHANGED_EVENT, this.#onSyncAvailabilityChanged);
+			this.#isSubscribedToSyncAvailability = true;
+			void syncEntryLoader.request();
+		}
+
+		#unsubscribeFromSyncAvailability()
+		{
+			if (!this.#isSubscribedToSyncAvailability)
+			{
+				return;
+			}
+
+			BX.removeCustomEvent(SYNC_AVAILABILITY_CHANGED_EVENT, this.#onSyncAvailabilityChanged);
+			this.#isSubscribedToSyncAvailability = false;
+		}
+
+		#onSyncAvailabilityChanged = () => {
+			void syncEntryLoader.requestOnEvent();
+		};
 
 		#initState(props)
 		{
@@ -398,8 +437,7 @@ jn.define('user-profile/common-tab/src/block/header/view', (require, exports, mo
 				];
 			}
 
-			const isCurrentUserProfile = Number(this.props.id) === Number(env.userId);
-			if (isCurrentUserProfile)
+			if (!this.#isColleagueProfile())
 			{
 				return [
 					Button({
@@ -436,9 +474,63 @@ jn.define('user-profile/common-tab/src/block/header/view', (require, exports, mo
 					design: ButtonDesign.FILLED,
 					size: ButtonSize.L,
 					stretched: true,
-					onClick: this.#createCall,
+					forwardRef: this.#bindVideoCallButtonRef,
+					onClick: this.#onVideoCallButtonClick,
 				}),
 			];
+		}
+
+		#isColleagueProfile()
+		{
+			const { status } = this.state;
+
+			return (
+				status !== UserStatus.FIRED
+				&& status !== UserStatus.INVITED
+				&& status !== UserStatus.REINVITED
+				&& Number(this.props.id) !== Number(env.userId)
+			);
+		}
+
+		#bindVideoCallButtonRef = (ref) => {
+			this.#videoCallButtonRef = ref;
+		};
+
+		#onVideoCallButtonClick = () => {
+			if (syncEntryLoader.isCallAvailable())
+			{
+				this.#showCallMenu();
+
+				return;
+			}
+
+			void this.#createCall();
+		};
+
+		#showCallMenu()
+		{
+			const menu = new PopupMenu({
+				items: [
+					{
+						id: 'video-call',
+						testId: this.getTestId('call-menu-video'),
+						title: Loc.getMessage('M_PROFILE_HEADER_VIDEO_CALL_BUTTON_TEXT'),
+						onItemSelected: () => {
+							void this.#createCall();
+						},
+					},
+					{
+						id: 'sync-call',
+						testId: this.getTestId('call-menu-sync'),
+						title: Loc.getMessage('M_PROFILE_HEADER_CALL_MENU_SYNC_TEXT'),
+						onItemSelected: () => {
+							syncEntryLoader.startCall(Number(this.props.id));
+						},
+					},
+				],
+			});
+
+			menu.show({ target: this.#videoCallButtonRef });
 		}
 
 		#openChat = () => DialogOpener.open({ dialogId: this.props.id });

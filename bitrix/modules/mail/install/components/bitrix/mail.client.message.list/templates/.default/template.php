@@ -1116,32 +1116,23 @@ $actionPanelActionButtons = array_merge($actionPanelActionButtons, [
 			syncAvailable: '<?= \Bitrix\Mail\Helper\LicenseManager::isSyncAvailable() ?>',
 			configPath: '<?= CUtil::JSEscape(htmlspecialcharsbx($configPath)) ?>',
 			mailboxConnected: <?= Main\Web\Json::encode($mailboxConnected) ?>,
-			migrationNotice: <?= Main\Web\Json::encode($migrationNotice) ?>,
 			mailboxSelectorConfig: <?= Main\Web\Json::encode($mailboxSelectorConfig) ?>,
 			isDraftMode: <?= CUtil::PhpToJSObject($isDraftMode) ?>,
 			staticCounter: <?= Main\Web\Json::encode($isDraftMode ? [
 				'title' => Loc::getMessage('MAIL_MESSAGE_LIST_INTERNAL_DRAFTS') . ':',
 				'count' => (int)($arResult['DRAFT_TOTAL'] ?? 0),
 			] : null) ?>,
+			mailboxGridCounterWatchTag: <?= Main\Web\Json::encode($arResult['MAILBOX_GRID_COUNTER_WATCH_TAG'] ?? null) ?>,
 		});
 
 		Mail.FilterToolbar = client.getFilterToolbar();
+		Mail.Mailer = client;
 
 		<?php if ($migrationNoticeDue): ?>
-		// The migration message shares the node with the red alert: the alert is prepended there and this
-		// banner is appended after it, so the two stay apart and in that order (AC-027).
-		var migrationNoticeContainer = document.querySelector('[data-role="mail-error-box-wrapper"]');
-		if (migrationNoticeContainer)
-		{
-			new BX.Mail.MigrationNotice({
-				surface: 'mail',
-				container: migrationNoticeContainer,
-				// Over the letters of every mailbox at once the screen names none to the rules, the same
-				// way the component asked them in the first place (ERR-002)
-				mailboxId: <?= $isAllMailMode ? 'null' : $currentMailboxId ?>,
-				decision: <?= Main\Web\Json::encode($migrationNotice) ?>,
-			}).show();
-		}
+		new BX.Mail.MigrationNotice({
+			surface: 'mail',
+			decision: <?= Main\Web\Json::encode($migrationNotice) ?>,
+		}).show();
 		<?php endif ?>
 
 		<?php if (!$isDraftMode && $isAllMailMode): ?>
@@ -1409,6 +1400,7 @@ $renderGrid(
 		MAIL_NEED_SHOW_FOLDER_SORT_GUIDE: '<?= $arResult['NEED_SHOW_FOLDER_SORT_GUIDE'] ? 'Y' : 'N' ?>',
 		MAILBOX_IS_SYNC_AVAILABILITY: '<?= CUtil::JSEscape($arResult['MAILBOX_IS_SYNC_AVAILABILITY']) ?>',
 		MAIL_LIST_IMPROVEMENTS_ENABLED: '<?= $listImprovementsEnabled ? 'Y' : 'N' ?>',
+		MAIL_LIST_ARCHIVE_DOWNLOAD_AVAILABLE: '<?= $archiveDownloadAvailable ? 'Y' : 'N' ?>',
 		DEFAULT_DIR: '<?= CUtil::JSEscape($isAllMailMode ? $arResult['VIRTUAL_FOLDER_KEY'] : $arResult['defaultDir']) ?>',
 		MAIL_VIRTUAL_FOLDER_KEY: '<?= CUtil::JSEscape($arResult['VIRTUAL_FOLDER_KEY']) ?>',
 		MESSAGES_ALREADY_EXIST_IN_FOLDER : '<?= Loc::getMessage('MESSAGES_ALREADY_EXIST_IN_FOLDER') ?>',
@@ -1461,7 +1453,6 @@ $renderGrid(
 		MAIL_MESSAGE_LIST_LABEL_TOGGLE_ERROR: '<?= \CUtil::jsEscape(Loc::getMessage('MAIL_MESSAGE_LIST_LABEL_TOGGLE_ERROR')) ?>',
 		MAIL_MESSAGE_LIST_LABELS_EMPTY: '<?= \CUtil::jsEscape(Loc::getMessage('MAIL_MESSAGE_LIST_LABELS_EMPTY')) ?>',
 <?php if ($listImprovementsEnabled): ?>
-		MAIL_LIST_ARCHIVE_DOWNLOAD_AVAILABLE: '<?= $archiveDownloadAvailable ? 'Y' : 'N' ?>',
 		MAIL_DISK_FILE_DOWNLOAD_ARCHIVE: '<?= \CUtil::jsEscape(Loc::getMessage('MAIL_DISK_FILE_DOWNLOAD_ARCHIVE')) ?>',
 		MAIL_MESSAGE_LIST_ARCHIVE_PREPARING: '<?= \CUtil::jsEscape(Loc::getMessage('MAIL_MESSAGE_LIST_ARCHIVE_PREPARING')) ?>',
 		MAIL_MESSAGE_LIST_ARCHIVE_ERROR: '<?= \CUtil::jsEscape(Loc::getMessage('MAIL_MESSAGE_LIST_ARCHIVE_ERROR')) ?>',
@@ -1480,8 +1471,6 @@ $renderGrid(
 <?php endif; ?>
 		MAIL_MESSAGE_ICAL_NOTIFY_ERROR: '<?= \CUtil::jsEscape(Loc::getMessage('MAIL_MESSAGE_ICAL_NOTIFY_ERROR')) ?>'
 	});
-
-	var numberOfRowsPerPage = 25;
 
 	BX.ready(function()
 	{
@@ -1508,57 +1497,6 @@ $renderGrid(
 		var mailboxId = Number(<?= intval($arResult['MAILBOX']['ID']) ?>);
 		var allMailMode = <?= CUtil::PhpToJSObject((bool)$isAllMailMode) ?>;
 		var allMailboxIds = <?= Main\Web\Json::encode(array_keys($arResult['MAILBOXES'])) ?>;
-
-		<?php if (!$isDraftMode): ?>
-		BX.addCustomEvent("onPullEvent-mail", BX.delegate(function(command, params)
-		{
-			var incomingMailboxId = Number(params.mailboxId);
-			var isRelevantMailbox = allMailMode
-				? allMailboxIds.indexOf(incomingMailboxId) !== -1
-				: mailboxId === incomingMailboxId;
-
-			if (isRelevantMailbox)
-			{
-				if (
-					(
-						command === 'recovered_message_is_synchronized' ||
-						(command === 'new_message_is_synchronized' && Mail.Grid.getCountDisplayed() < numberOfRowsPerPage)
-					) &&
-					mailMessageList.getCurrentFolder() === params.dir
-				)
-				{
-					BX.ajax.runComponentAction('bitrix:mail.client.message.list', 'syncMailCounters',
-					{
-						mode: 'class',
-						data:
-						{
-							mailboxId: incomingMailboxId,
-						}
-					});
-
-					Mail.Grid.reloadTable();
-				}
-
-				if (command ==='counters_updated')
-				{
-					if (mailMessageList.pendingCountersAction !== true)
-					{
-						mailMessageList.updateCountersFromBackend();
-					}
-				}
-
-				if (command ==='counters_is_synchronized')
-				{
-					if (!allMailMode)
-					{
-						const data = params.dirs || {};
-						BX.Mail.Home.Counters.setCounters(data);
-					}
-				}
-			}
-
-		}, this));
-		<?php endif ?>
 
 		<?php if ($primarySyncStub && $messageGridPage === null): ?>
 			if(!Mail.Grid.getCountDisplayed())
@@ -1695,6 +1633,7 @@ $renderGrid(
 			gridId: '<?= CUtil::JSEscape($arResult['GRID_ID'])?>',
 			filterId: '<?= CUtil::JSEscape($arResult['FILTER_ID'])?>',
 			mailboxId: <?= intval($arResult['MAILBOX']['ID']) ?>,
+			mailer: Mail.Mailer,
 			migrationMailboxIds: <?= Json::encode($migrationMailboxIds) ?>,
 			labels: <?= Main\Web\Json::encode($arResult['LABELS'] ?? []) ?>,
 			labelScopeMailboxId: <?= $isAllMailMode ? 'null' : (int)$arResult['MAILBOX']['ID'] ?>,
@@ -1753,6 +1692,14 @@ $renderGrid(
 			ERROR_CODE_CAN_NOT_MARK_SPAM: 'MAIL_CLIENT_SPAM_FOLDER_NOT_SELECTED_ERROR',
 			ERROR_CODE_CAN_NOT_DELETE: 'MAIL_CLIENT_TRASH_FOLDER_NOT_SELECTED_ERROR'
 		});
+
+		<?php if (!$isDraftMode): ?>
+		mailMessageList.initializePullRefresh({
+			mailboxId: mailboxId,
+			allMailboxIds: allMailboxIds,
+			allMailMode: allMailMode,
+		});
+		<?php endif; ?>
 
 		<?php if (
 			$undoSendAvailable

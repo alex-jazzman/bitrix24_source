@@ -3,8 +3,11 @@ export type { MountContext } from './application/document-header';
 export { HeaderElement } from './const/element';
 export type { HeaderElementValue } from './const/element';
 export {
+	EditFormInjectionKey,
+	EditModeAdapterInjectionKey,
 	EditorAdapterInjectionKey,
 	EditUrlInjectionKey,
+	FileChatAdapterInjectionKey,
 	NameAsPageHeadingInjectionKey,
 	PresentationAdapterInjectionKey,
 	SaveStatusInjectionKey,
@@ -12,9 +15,18 @@ export {
 } from './const/injection';
 export { PresenceActionContract, PresencePullContract } from './const/presence';
 export type { PresenceActions, PresenceConfig } from './const/presence';
-export type { EditorAdapter, PresentationAdapter, SaveState, SaveStatus } from './const/adapter';
-export { useCompositionStore } from './model/composition/composition';
-export { usePresenceStore } from './model/presence/presence';
+export { PresenceChannel } from './application/presence-channel';
+export { RenameRefusal } from './const/rename';
+export type { RenameRefusalValue, RenameResult } from './const/rename';
+export type {
+	EditModeAdapter,
+	EditModeState,
+	EditorAdapter,
+	FileChatAdapter,
+	PresentationAdapter,
+	SaveState,
+	SaveStatus,
+} from './const/adapter';
 export { documentHeaderService, HeaderServiceErrorCode } from './infrastructure/service/document-header/document-header';
 export {
 	mapCompositionDtoToModel,
@@ -33,17 +45,6 @@ export type {
 	RenameDto,
 	RenameRequest,
 } from './infrastructure/service/document-header/types';
-export { PresenceChannel } from './infrastructure/pull/presence/presence';
-export { applyComposition, loadComposition } from './feature/load-composition/load-composition';
-export type { LoadCompositionResult } from './feature/load-composition/load-composition';
-export { renameObject, RenameRefusal } from './feature/rename-object/rename-object';
-export type { RenameRefusalValue, RenameResult } from './feature/rename-object/rename-object';
-export {
-	applyPresenceConfig,
-	loadInitialPresence,
-	syncPresenceFromPull,
-} from './feature/sync-presence/sync-presence';
-export type { PresenceLoadResult } from './feature/sync-presence/sync-presence';
 export { copyLink } from './feature/copy-link/copy-link';
 export { showBoost } from './feature/show-boost/show-boost';
 export type {
@@ -66,14 +67,6 @@ export {
 	resolveAdaptation,
 } from './lib/container-width/container-width';
 export type { HeaderWidthLevelValue, WidthAdaptation } from './lib/container-width/container-width';
-export { ActionBar } from './component/action-bar/action-bar';
-export { BoostSlot } from './component/boost-slot/boost-slot';
-export { ContentWarning } from './component/content-warning/content-warning';
-export { EditAction } from './component/edit-action/edit-action';
-export { Header } from './component/header/header';
-export { ObjectName } from './component/object-name/object-name';
-export { PresenceStack } from './component/presence-stack/presence-stack';
-export { SaveStatusIndicator } from './component/save-status-indicator/save-status-indicator';
 export type {
 	CompositionAccess,
 	CompositionMode,
@@ -82,6 +75,7 @@ export type {
 	CompositionState,
 	CompositionUrls,
 	EditorItem,
+	EditRefusal as EditRefusalModel,
 	ObjectType,
 } from './model/composition/types';
 export type {
@@ -89,3 +83,24 @@ export type {
 	PresenceRoster,
 	PresenceState,
 } from './model/presence/types';
+
+// for disk.document-header.internal.header
+export { HeaderErrorCode } from './const/error';
+export { PresenceConfirmationContract, PresenceConfirmationSubscriptionType } from './const/presence';
+export type { PresenceConfirmation } from './const/presence';
+export {
+	loadAvatar,
+	loadInfoHelper,
+	loadInput,
+	loadMenu,
+	loadPopover,
+} from './lib/deferred-ui/deferred-ui';
+export type {
+	DeferredComponent,
+	DeferredInput,
+	DeferredPopover,
+	InfoHelper,
+} from './lib/deferred-ui/deferred-ui';
+export { loadPullClient } from './lib/deferred-pull/deferred-pull';
+export { toEditableName, toStoredName } from './lib/editable-name/editable-name';
+export type { PullClientClass, PullClientInstance } from './lib/deferred-pull/deferred-pull';

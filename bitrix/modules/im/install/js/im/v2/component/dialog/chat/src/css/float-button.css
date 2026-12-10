@@ -23,6 +23,20 @@
 	cursor: pointer;
 }
 
+/* The named variant is a native button. It keeps the circle of the rule above and only drops the chrome
+   the user agent adds; the background already comes from there, so the shape survives the reset. */
+button.bx-im-dialog-chat__float-button {
+	margin: 0;
+	padding: 0;
+	border: none;
+	appearance: none;
+}
+
+.bx-im-dialog-chat__float-button:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
 .bx-im-dialog-chat__scroll-button-wrapper {
 	position: absolute;
 	right: 20px;
@@ -60,6 +74,7 @@
 }
 
 .bx-im-dialog-chat__float-button_icon {
+	display: block;
 	width: 32px;
 	height: 32px;
 	background-color: var(--im-dialog-chat__icon-color_float-button);

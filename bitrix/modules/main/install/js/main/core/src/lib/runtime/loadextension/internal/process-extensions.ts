@@ -2,7 +2,12 @@ import Loc from '../../../loc';
 import Type from '../../../type';
 import { type LoadableExtensionEntry } from '../load-extension';
 import { type ExtensionEntry, type ExtensionSettings, type LoadAssetsOptions, type LoadAssetsResult, loadAssets } from './load-assets';
-import registerExtension, { getRegisteredNames, isCoreRegistered, markRegistered } from './register-extension';
+import {
+	getRegisteredNames,
+	isCoreRegistered,
+	registerFromDocument,
+	registerInActiveRuntime,
+} from './register-extension';
 import { tryLoad } from './try-load';
 import { loadAll, registerAssetsAsLoaded } from './utils';
 
@@ -46,20 +51,6 @@ function findNamespace(entries: Array<ExtensionEntry>, name: string): string | n
 	const entry = entries.find((item: ExtensionEntry) => item.extension === name);
 
 	return entry ? entry.namespace : null;
-}
-
-function registerInActiveRuntime(options: { name: string; namespace: string }): void
-{
-	const runtime: any = (BX as any)?.Runtime;
-
-	if (typeof runtime?.registerExtension === 'function')
-	{
-		runtime.registerExtension(options);
-
-		return;
-	}
-
-	registerExtension(options);
 }
 
 export async function applyExtensions(
@@ -113,16 +104,9 @@ export async function applyExtensions(
 	// core.js for the same reason.
 	registerAssetsAsLoaded(coreIncludesJs, coreIncludesCss);
 
-	// Register against the currently active BX.Runtime. On a minimal->full upgrade
-	// the loaded core.js replaces BX.Runtime with a new instance owning a fresh
-	// extensions storage; registering there (not into this bundle's captured
-	// storage) is what keeps a later loadExtension from going back to the network.
-	// The state gating the request parameters lives in this bundle, so it is
-	// synced separately.
-	entries.forEach((entry: ExtensionEntry) => {
-		registerInActiveRuntime({ name: entry.extension, namespace: entry.namespace ?? 'window' });
-		markRegistered(entry.extension);
-	});
+	registerInActiveRuntime(Object.fromEntries(
+		entries.map((entry: ExtensionEntry) => [entry.extension, entry.namespace ?? 'window']),
+	));
 
 	queue.forEach((item: LoadableExtensionEntry, name: string) => {
 		item.resolve(findNamespace(entries, name) ?? 'window');
@@ -136,6 +120,9 @@ export async function processExtensions(
 ): Promise<void>
 {
 	const loadableExtensions: Array<string> = [...queue.keys()];
+
+	// The request runs a tick after loadExtension: blocks inserted in between count too.
+	registerFromDocument();
 
 	// The full core is considered loaded only after registerExtension('main.core')
 	// has actually run: either from the page (CJSCore::Init) or after this pipeline

@@ -7,6 +7,7 @@ import { App } from './component/app';
 
 export type Params = {
 	templateId: number | string,
+	templateName?: string,
 };
 
 export class TemplateHistoryGrid

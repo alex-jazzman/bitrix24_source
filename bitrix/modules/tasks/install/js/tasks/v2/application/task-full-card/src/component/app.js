@@ -10,6 +10,7 @@ import { analytics } from 'tasks.v2.lib.analytics';
 import { Core } from 'tasks.v2.core';
 import { idUtils } from 'tasks.v2.lib.id-utils';
 import { ahaMoments } from 'tasks.v2.lib.aha-moments';
+import { interactionSignal } from 'tasks.v2.lib.interaction-signal';
 import { CardType, ChatAction, EventName, Model, TaskField, Option, GroupType, Analytics } from 'tasks.v2.const';
 import { FieldList } from 'tasks.v2.component.elements.field-list';
 import { ContentResizer } from 'tasks.v2.component.elements.content-resizer';
@@ -47,6 +48,7 @@ import { CreatedDate, createdDateMeta } from 'tasks.v2.component.fields.created-
 import { fileService, EntityTypes } from 'tasks.v2.provider.service.file-service';
 import { taskService } from 'tasks.v2.provider.service.task-service';
 import { templateService } from 'tasks.v2.provider.service.template-service';
+import { checkListService } from 'tasks.v2.provider.service.check-list-service';
 import { deadlineService } from 'tasks.v2.provider.service.deadline-service';
 import { timeTrackingService } from 'tasks.v2.provider.service.time-tracking-service';
 import { viewersService } from 'tasks.v2.provider.service.viewers-service';
@@ -63,8 +65,12 @@ import { Chat } from './chat/chat';
 import { Chips } from './chips/chips';
 import { FooterCreate } from './footer-create/footer-create';
 import { FooterEdit } from './footer-edit/footer-edit';
+import { getInitialRequireResult } from '../lib/initial-require-result';
 import { createSheetBindProps } from '../lib/sheet-bind-props';
+import { hasUserChanges } from '../lib/has-user-changes';
+import { openedCards } from '../lib/opened-cards';
 import { Placeholder } from './placeholder/placeholder';
+import { MuteStoreMixin } from '../lib/mute-store-mixin';
 import iconUrl from '../images/marshmallow_sad_pink_with_orange_lock.webp';
 import notFoundUrl from '../images/marshmallow_confused_pink_with_blue_magnifier.webp';
 import './app.css';
@@ -105,6 +111,7 @@ export const App = {
 		UserFields,
 		CreatedDate,
 	},
+	mixins: [MuteStoreMixin],
 	provide(): Object
 	{
 		return {
@@ -113,7 +120,9 @@ export const App = {
 			embedded: this.embedded,
 			onCloseEmbedded: this.onCloseEmbedded,
 			popupTeleportTarget: this.popupTeleportTarget,
+			focusVisible: this.focusVisible,
 			cardType: CardType.Full,
+			checkListItemId: this.checkListItemId,
 			/** @type { TaskModel } */
 			task: computed((): TaskModel => taskService.getStoreTask(this.taskId)),
 			/** @type { number | string } */
@@ -122,6 +131,9 @@ export const App = {
 			isEdit: computed((): boolean => idUtils.isReal(this.taskId)),
 			/** @type { boolean } */
 			isTemplate: computed((): boolean => idUtils.isTemplate(this.taskId)),
+			/** @type { boolean } */
+			isRegular: computed((): boolean => this.isRegular),
+			isScrumContext: this.isScrumContext,
 		};
 	},
 	props: {
@@ -133,6 +145,10 @@ export const App = {
 			/** @type TaskModel */
 			type: Object,
 			required: true,
+		},
+		checkListItemId: {
+			type: Number,
+			default: 0,
 		},
 		analytics: {
 			type: Object,
@@ -146,9 +162,39 @@ export const App = {
 			type: Function,
 			default: null,
 		},
+		openReplicationSheet: {
+			type: Boolean,
+			default: false,
+		},
+		replicationSheetSection: {
+			type: String,
+			default: '',
+		},
+		openReplicationAgenda: {
+			type: Boolean,
+			default: false,
+		},
+		replicationAgendaRange: {
+			/** @type {{ from: ?number, to: ?number }} */
+			type: Object,
+			default: null,
+		},
+		filledFields: {
+			/** @type string[] */
+			type: Array,
+			default: () => [],
+		},
 		popupTeleportTarget: {
 			type: [HTMLElement, String],
 			default: null,
+		},
+		focusVisible: {
+			type: Boolean,
+			default: true,
+		},
+		isScrumContext: {
+			type: Boolean,
+			default: false,
 		},
 	},
 	setup(): Object
@@ -163,6 +209,8 @@ export const App = {
 	{
 		return {
 			taskId: this.id,
+			isUnmounted: false,
+			isFilesSheetShown: false,
 			isDescriptionSheetShown: false,
 			isCheckListSheetShown: false,
 			isDatePlanSheetShown: false,
@@ -175,6 +223,8 @@ export const App = {
 			isRemindersSheetShown: false,
 			isReplicationSheetShown: false,
 			isReplicationHistorySheetShown: false,
+			// one-shot copy of the replicationSheetSection deep link, consumed on the first open
+			requestedReplicationSection: this.replicationSheetSection,
 			isPrimaryFieldsHovered: false,
 			isSettingsPopupShown: false,
 			isTaskSettingsHintShown: false,
@@ -232,7 +282,15 @@ export const App = {
 		},
 		isCreator(): boolean
 		{
-			return this.currentUserId === this.task.creatorId;
+			const creatorId = this.task.creator?.id;
+
+			return (
+				creatorId !== null
+				&& creatorId !== undefined
+				&& this.currentUserId !== null
+				&& this.currentUserId !== undefined
+				&& this.currentUserId === creatorId
+			);
 		},
 		isAdmin(): boolean
 		{
@@ -287,6 +345,14 @@ export const App = {
 
 			return this.stateFlags.defaultRequireResult ?? false;
 		},
+		initialRequireResult(): boolean
+		{
+			return getInitialRequireResult(
+				this.initialTask,
+				this.defaultRequireResult,
+				Core.getParams().restrictions.requiredResult.available,
+			);
+		},
 		// eslint-disable-next-line max-lines-per-function,sonarjs/cognitive-complexity
 		fields(): AppField[]
 		{
@@ -301,6 +367,7 @@ export const App = {
 					component: Responsible,
 					props: {
 						taskId: this.taskId,
+						isTemplate: this.isTemplate,
 					},
 				},
 				{
@@ -405,6 +472,9 @@ export const App = {
 				{
 					chip: {
 						component: CheckListChip,
+						props: {
+							isAnySheetShown: this.isBottomSheetShown,
+						},
 						events: {
 							showCheckList: this.openCheckList,
 						},
@@ -531,6 +601,7 @@ export const App = {
 						component: ReplicationChip,
 						props: {
 							isSheetShown: this.isReplicationSheetShown,
+							highlightSection: this.requestedReplicationSection,
 							sheetBindProps: this.sheetBindProps,
 						},
 						isEnabled: this.wasFilled(TaskField.Replication)
@@ -621,11 +692,25 @@ export const App = {
 		projectFields(): AppField[]
 		{
 			const isScrum = this.group?.type === GroupType.Scrum;
+			// ALG-01 RowHidden, both ways to it: a task left in a completed sprint (its composition is
+			// the base of the sprint statistics) and a project with no active sprint (nowhere to move
+			// the task, so the control would be a dead end). The row goes away with its title.
+			//
+			// Hiding waits for the place to be known, and `placement` is that signal: it is 'none'
+			// until the answer of Scrum.getTaskInfo lands and again, synchronously, while the card
+			// changes project. Without the check the row would vanish on the first frame, because the
+			// defaults ('none' plus no active sprint) are literally the RowHidden branch, and come
+			// back on the answer; the subfield meanwhile draws its skeleton, so the row has to stay.
+			const isPlaceKnown = isScrum && this.task.placement !== 'none';
+			const isStageRowHidden = isPlaceKnown && (
+				this.task.placement === 'completedSprint'
+				|| (this.task.placement !== 'activeSprint' && !this.task.hasActiveSprint)
+			);
 
 			return this.getFields(new WeakMap([
 				[Group, this.wasFilled(TaskField.Group)],
 				[Flow, this.wasFilled(TaskField.Flow)],
-				[Stage, !this.isTemplate && this.isEdit && this.group?.id > 0 && (this.task.stageId !== 0 || !isScrum)],
+				[Stage, !this.isTemplate && this.isEdit && this.group?.id > 0 && !isStageRowHidden],
 				[Epic, !this.isTemplate && isScrum],
 				[StoryPoints, !this.isTemplate && isScrum],
 				[Crm, this.wasFilled(TaskField.Crm)],
@@ -710,9 +795,22 @@ export const App = {
 				head: Loc.getMessage('TASKS_V2_TASK_FULL_CARD_PLACEHOLDER_TITLE_NOT_FOUND_TITLE'),
 			};
 		},
+		shouldShowReplication(): boolean
+		{
+			return this.wasFilled(TaskField.Replication)
+				|| (this.isTemplate && idUtils.isTemplate(this.task.parentId))
+			;
+		},
 		isReplicateTemplate(): boolean
 		{
 			return this.isTemplate && (this.task?.replicate === true);
+		},
+		// A template with repeat on is a regular task. A draft has no repeat yet, so the regular
+		// tasks section marks its own create flow by asking for the replication field.
+		isRegular(): boolean
+		{
+			return this.isReplicateTemplate
+				|| (this.isTemplate && this.filledFields.includes(TaskField.Replication));
 		},
 		hasFilledUserFields(): boolean
 		{
@@ -790,6 +888,17 @@ export const App = {
 
 			this.renderSkeleton();
 		},
+		// The deep link names the setting the opener clicked, so the sheet points at it on that
+		// open only. Held past the first close, it re-scrolled and re-highlighted on every later
+		// open of the same card - and because the sheet lives in the card's scroll container, the
+		// card visibly jumped each time.
+		isReplicationSheetShown(isShown: boolean): void
+		{
+			if (!isShown)
+			{
+				this.requestedReplicationSection = '';
+			}
+		},
 		async isPrimaryFieldsHovered(isHovered: boolean): Promise<void>
 		{
 			if (isHovered && ahaMoments.shouldShow(Option.AhaTaskSettingsMessagePopup))
@@ -864,13 +973,18 @@ export const App = {
 				await taskService.insertStoreTask({
 					...this.initialTask,
 					id: this.taskId,
-					creatorId: Core.getParams().currentUser.id,
+					creator: {
+						id: Core.getParams().currentUser.id,
+						isDeleted: false,
+					},
 					responsibleIds: responsibleIds?.length > 0 ? responsibleIds : [Core.getParams().currentUser.id],
 					deadlineTs: this.initialTask.deadlineTs ?? this.defaultDeadlineTs,
+					// a deadline coming from outside is the user's own, the auto default is not
+					deadlineManuallySet: !Type.isNil(this.initialTask.deadlineTs),
 					needsControl: flags.needsControl ?? null,
 					matchesWorkTime: flags.matchesWorkTime ?? null,
 					allowsTimeTracking: flags.allowsTimeTracking ?? null,
-					requireResult: Core.getParams().restrictions.requiredResult.available && this.defaultRequireResult,
+					requireResult: this.initialRequireResult,
 					allowsChangeDeadline: this.deadlineUserOption.canChangeDeadline,
 					requireDeadlineChangeReason: this.deadlineUserOption.requireDeadlineChangeReason,
 					maxDeadlineChangeDate: this.deadlineUserOption.maxDeadlineChangeDate,
@@ -888,17 +1002,31 @@ export const App = {
 					await templateService.getTask(this.initialTask.templateId, this.taskId);
 				}
 
-				analytics.sendClickCreate(this.analytics, {
-					collabId: this.group?.type === GroupType.Collab ? this.group.id : null,
-					cardType: CardType.Full,
-					viewersCount: this.initialTask?.auditorsIds?.length ?? 0,
-					coexecutorsCount: this.initialTask?.accomplicesIds?.length ?? 0,
-				});
+				if (this.initialTask.copiedFromId || this.initialTask.templateId)
+				{
+					this.markDeadlineAsManual();
+				}
+
+				if (!this.analytics.skipClickCreate)
+				{
+					analytics.sendClickCreate(this.analytics, {
+						collabId: this.group?.type === GroupType.Collab ? this.group.id : null,
+						cardType: CardType.Full,
+						viewersCount: this.initialTask?.auditorsIds?.length ?? 0,
+						coexecutorsCount: this.initialTask?.accomplicesIds?.length ?? 0,
+					});
+				}
 			}
 
 			await this.$store.dispatch(`${Model.Tasks}/clearFieldsFilled`, this.taskId);
 
-			if (this.isEdit && (!this.task || this.isPartiallyLoaded))
+			if (openedCards.shouldLoadTaskFromServer(
+				this.taskId,
+				this.isEdit,
+				this.isTemplate,
+				Boolean(this.task),
+				this.isPartiallyLoaded,
+			))
 			{
 				taskService.setSilentErrorMode(true);
 
@@ -954,6 +1082,24 @@ export const App = {
 
 			this.taskInitial = this.task;
 
+			this.applyRequestedFilledFields();
+
+			this.openInitialField();
+
+			if (this.openReplicationSheet && this.wasFilled(TaskField.Replication))
+			{
+				void this.$nextTick(() => {
+					this.isReplicationSheetShown = true;
+				});
+			}
+
+			if (this.openReplicationAgenda && this.wasFilled(TaskField.Replication))
+			{
+				void this.$nextTick(() => {
+					this.isReplicationHistorySheetShown = true;
+				});
+			}
+
 			if (this.isEdit)
 			{
 				analytics.sendTaskView(this.analytics, {
@@ -974,6 +1120,20 @@ export const App = {
 			}
 
 			this.announceBootstrapEnd(EventName.FullCardInit, { task: this.task });
+
+			if (this.isUnmounted)
+			{
+				return;
+			}
+
+			interactionSignal.start(this.task.id);
+		},
+		// a copy and a template bring their own deadline, which is not the auto default either
+		markDeadlineAsManual(): void
+		{
+			taskService.updateStoreTask(this.taskId, {
+				deadlineManuallySet: this.task.deadlineManuallySet === true || this.task.deadlineTs > 0,
+			});
 		},
 		// a card unmounted mid bootstrap has no fields left to act on, so it must not announce an init
 		announceBootstrapEnd(eventName: string, data: Object): void
@@ -1007,6 +1167,7 @@ export const App = {
 				[ChatAction.OpenResult]: ['isResultListSheetShown', 'isResultEditorSheetShown', 'isResultChipSheetShown'],
 				[ChatAction.ShowCheckList]: ['isCheckListSheetShown'],
 				[ChatAction.ShowCheckListItems]: ['isCheckListSheetShown'],
+				[ChatAction.HighlightCheckListItem]: ['isCheckListSheetShown'],
 				[ChatAction.OpenTimeTracking]: ['isTimeTrackingSheetShown', 'isTimeTrackingChipSheetShown'],
 			};
 
@@ -1071,16 +1232,57 @@ export const App = {
 		{
 			return Boolean(this.task.filledFields[fieldId]);
 		},
+		// Fields the opener asked to show unfolded: `filledFields` is derived from the task values,
+		// so a field with no value yet would otherwise stay collapsed in the chips.
+		applyRequestedFilledFields(): void
+		{
+			this.filledFields.forEach((fieldName: string) => {
+				void this.$store.dispatch(`${Model.Tasks}/setFieldFilled`, {
+					id: this.taskId,
+					fieldName,
+				});
+			});
+		},
+		openInitialField(): void
+		{
+			// Q-1 (variant A): editRepeat from the row menu opens the template with the
+			// replication sheet already open. Force it only after rights hydration and with
+			// the same gate as the field itself — a read-only/stale deep-link won't open it.
+			if (this.initialTask?.openField === TaskField.Replication && this.canForceReplicationSheet())
+			{
+				this.isReplicationSheetShown = true;
+			}
+		},
+		canForceReplicationSheet(): boolean
+		{
+			if (!this.task || !this.wasFilled(TaskField.Replication))
+			{
+				return false;
+			}
+
+			const linkedTemplate = this.task.forkedByTemplate ?? this.task.replicateTemplate;
+			const readonly = !this.task.rights.edit;
+			const disabled = this.isTemplate && (this.task.isForNewUser || idUtils.isTemplate(this.task.parentId));
+			const canOpenSheet = !this.isEdit || this.isTemplate || Boolean(linkedTemplate?.rights?.edit);
+
+			return !readonly && !disabled && canOpenSheet;
+		},
+		flushDescriptionChanges(): void
+		{
+			entityTextEditor.peek(this.taskId)?.flushChanges();
+		},
 		async addTask(): Promise<void>
 		{
+			this.flushDescriptionChanges();
+
 			const checklists = this.checklist;
 
 			const [id, error] = await taskService.add({
 				task: this.task,
 				view: true,
-				// SC-003 (AC-013): report the marker set by the deadline field when
-				// the user set the deadline themselves during this create session.
-				deadlineManuallySet: this.task.deadlineManuallySet === true,
+				// SC-003 (AC-013): the server marker keeps its narrow meaning - the user
+				// picked a non-empty deadline; the draft flag also covers a manual clear.
+				deadlineManuallySet: this.task.deadlineManuallySet === true && this.task.deadlineTs > 0,
 			});
 
 			if (!id)
@@ -1109,6 +1311,8 @@ export const App = {
 		},
 		async copyTask(event: Object): Promise<void>
 		{
+			this.flushDescriptionChanges();
+
 			const { withSubTasks } = event;
 
 			const optionsTaskCopy = {
@@ -1142,6 +1346,8 @@ export const App = {
 		},
 		async createFromTemplate(event: Object): Promise<void>
 		{
+			this.flushDescriptionChanges();
+
 			const { withSubTasks } = event;
 			const view = true;
 
@@ -1181,6 +1387,44 @@ export const App = {
 			entityTextEditor.replace(this.id, id);
 
 			this.fireLegacyGlobalEvent();
+		},
+		async createFromCheckListItem(): Promise<void>
+		{
+			this.flushDescriptionChanges();
+
+			const [id, error] = await checkListService.createTaskFromItem(
+				this.checkListItemId,
+				this.task,
+			);
+
+			if (!id)
+			{
+				this.handleCreationError(error);
+
+				return;
+			}
+
+			this.taskId = id;
+
+			// The task and the link are the server's already, so a refusal of anything below is ours alone: the card
+			// has switched to the created task, and telling the user about a failure would offer a repeat of it.
+			try
+			{
+				fileService.replace(this.id, id);
+
+				entityTextEditor.replace(this.id, id);
+
+				this.fireLegacyGlobalEvent();
+
+				await viewersService.count(this.taskId);
+
+				// Last of the steps: the funnel is the one thing the card itself does not need.
+				analytics.sendLinkTaskCreate(this.analytics, { taskId: id, itemId: this.checkListItemId });
+			}
+			catch (error)
+			{
+				console.error('TaskFullCard: the created task is applied only in part', error);
+			}
 		},
 		handleCreationError(error: Error): void
 		{
@@ -1258,7 +1502,9 @@ export const App = {
 				return handleResult;
 			}
 
-			handleResult.hasChanges = JSON.stringify(this.task) !== JSON.stringify(this.taskInitial);
+			this.flushDescriptionChanges();
+
+			handleResult.hasChanges = hasUserChanges(this.task, this.taskInitial);
 
 			return handleResult;
 		},
@@ -1283,6 +1529,8 @@ export const App = {
 
 			await templateService.getTask(templateId, this.taskId);
 
+			this.markDeadlineAsManual();
+
 			await fileService.get(this.taskId).list(this.task?.fileIds);
 
 			await this.$store.dispatch(`${Model.Tasks}/clearFieldsFilled`, this.taskId);
@@ -1293,7 +1541,7 @@ export const App = {
 		{
 			if (this.$refs.skeleton)
 			{
-				let path = '/bitrix/js/tasks/v2/application/task-card/src/skeleton-full.html?v=1';
+				let path = '/bitrix/js/tasks/v2/application/task-card/src/skeleton-full.html?v=2';
 
 				if (this.embedded)
 				{
@@ -1327,6 +1575,7 @@ export const App = {
 					event: Analytics.Event.SubTaskAdd,
 					cardType: CardType.Full,
 					taskId: this.taskId,
+					task: this.task,
 				});
 			}
 			else if (checklists.length > 0)
@@ -1342,6 +1591,7 @@ export const App = {
 					checklistItemsCount,
 					cardType: CardType.Full,
 					taskId: this.taskId,
+					task: this.task,
 				});
 			}
 			else
@@ -1354,6 +1604,7 @@ export const App = {
 					event: Analytics.Event.TaskCreate,
 					cardType: CardType.Full,
 					taskId: this.taskId,
+					task: this.task,
 				});
 			}
 		},
@@ -1371,6 +1622,7 @@ export const App = {
 				event: Analytics.Event.PatternTaskCreate,
 				cardType: CardType.Full,
 				taskId: this.taskId,
+				task: this.task,
 			});
 		},
 		async requestAccess(): Promise<void>
@@ -1397,6 +1649,7 @@ export const App = {
 			:data-task-id="taskId"
 			:aria-busy="embedded && isLoading ? 'true' : null"
 			data-task-full
+			data-testid="task-full-card"
 		>
 			<template v-if="task && !isPartiallyLoaded && !isLoading">
 				<div
@@ -1545,13 +1798,15 @@ export const App = {
 									<RelatedTasks/>
 								</div>
 								<div
-									v-if="wasFilled(TaskField.Replication)"
+									v-if="shouldShowReplication"
 									class="tasks-full-card-field-container --custom print-ignore"
 									data-field-container
 								>
 									<Replication
 										v-model:isSheetShown="isReplicationSheetShown"
 										v-model:isHistorySheetShown="isReplicationHistorySheetShown"
+										:highlightSection="requestedReplicationSection"
+										:agendaRange="replicationAgendaRange"
 										:sheetBindProps
 									/>
 								</div>
@@ -1595,10 +1850,15 @@ export const App = {
 						@addTask="addTask"
 						@copyTask="copyTask"
 						@fromTemplate="createFromTemplate"
+						@fromCheckListItem="createFromCheckListItem"
 						@close="tryClose"
 						ref="footerCreate"
 					/>
-					<ContentResizer v-if="!isTemplate" @endResize="handleEndResize"/>
+					<ContentResizer
+						v-if="!isTemplate"
+						:testId="'tasks-full-card-content-resizer-' + taskId"
+						@endResize="handleEndResize"
+					/>
 					<DropZone
 						v-if="isDiskModuleInstalled && !isBottomSheetShown && task.rights.edit"
 						:container="$refs.main || {}"

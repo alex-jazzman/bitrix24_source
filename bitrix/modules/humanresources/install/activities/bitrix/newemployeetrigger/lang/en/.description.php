@@ -1,0 +1,5 @@
+<?php
+$MESS["HUMAN_RESOURCES_NEW_EMPLOYEE_TRIGGER_DESCR"] = "Triggered when a new employee logs in to your Bitrix24 for the first time.";
+$MESS["HUMAN_RESOURCES_NEW_EMPLOYEE_TRIGGER_NAME"] = "New employee added";
+$MESS["HUMAN_RESOURCES_NEW_EMPLOYEE_TRIGGER_RETURN_FIELD_EVENT_DATE_TIME"] = "Date and time added";
+$MESS["HUMAN_RESOURCES_NEW_EMPLOYEE_TRIGGER_RETURN_FIELD_USER"] = "Employee";

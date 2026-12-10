@@ -1,3 +1,5 @@
 <?php
 
 $MESS['BICONNECTOR_GRID_EDITABLE_COLUMN_SAVE_ERROR'] = 'Не удалось сохранить изменения. Попробуйте ещё раз';
+$MESS['BICONNECTOR_GRID_EDITABLE_COLUMN_APPLY_ARIA'] = 'Сохранить';
+$MESS['BICONNECTOR_GRID_EDITABLE_COLUMN_CANCEL_ARIA'] = 'Отменить';

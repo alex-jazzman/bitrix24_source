@@ -174,8 +174,7 @@ export function canOpenPreview(item: PickerItem): boolean
 // initiator, asked for in one batch while ui.viewer loads in parallel. The attributes
 // action is the only source of truth: a file the optimistic `previewable` flag
 // promised but the action did not return is a plain notification, not an open viewer.
-// Separate items (the unified link) open on their own in a browser tab and stay out
-// of the arrow set.
+// Separate items stay out of the arrow set and cannot start a preview.
 export async function openPreview(
 	item: PickerItem,
 	initiator: HTMLElement | null,
@@ -200,7 +199,7 @@ export async function openPreview(
 		feed.findIndex((entry) => entry.objectId === item.objectId),
 	);
 
-	let result: ViewerAttributesResult;
+	let result: ViewerAttributesResult = { items: [] };
 	try
 	{
 		[result] = await Promise.all([
@@ -248,6 +247,14 @@ export async function openPreview(
 			(entry) => deps.viewer.buildNode(entryById.get(entry.objectId) as ViewerAttributesEntry, entry.name),
 		);
 		const initiatorNode = nodes[shown.findIndex((entry) => entry.objectId === item.objectId)];
+		if (deps.viewer.isSeparate(initiatorNode))
+		{
+			failPreview(deps);
+
+			return;
+		}
+
+		const embedded = nodes.filter((node) => !deps.viewer.isSeparate(node));
 
 		const previewSession: PreviewSession = {
 			initiator,
@@ -258,21 +265,6 @@ export async function openPreview(
 		};
 		activeSession = previewSession;
 
-		if (deps.viewer.isSeparate(initiatorNode))
-		{
-			// A unified link opens a browser tab: nothing is shown here and no close event
-			// will ever arrive, so the session ends as soon as the tab is asked for. A tab
-			// the browser refused comes back later and is all that is left to say then.
-			await deps.viewer.openSeparate(
-				initiatorNode,
-				() => deps.notify(PREVIEW_UNAVAILABLE_MESSAGE),
-			);
-			endPreview();
-
-			return;
-		}
-
-		const embedded = nodes.filter((node) => !deps.viewer.isSeparate(node));
 		const show = await deps.viewer.prepare(embedded);
 
 		// Nothing has been shown yet, so the window stayed usable while the viewer was loading:

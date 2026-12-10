@@ -45,7 +45,7 @@ export const ModeButton = {
 		{
 			if (this.isActive)
 			{
-				return this.loc('IM_CONTENT_COPILOT_MODE_MENU_REASONING');
+				return this.loc('IM_CONTENT_COPILOT_MODE_MENU_RESEARCH');
 			}
 
 			return this.loc('IM_CONTENT_COPILOT_MODE_BUTTON_HINT');

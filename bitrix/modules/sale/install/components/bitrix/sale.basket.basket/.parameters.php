@@ -6,6 +6,7 @@ if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED!==true)die();
 
 use Bitrix\Main\Loader,
 	Bitrix\Catalog,
+	Bitrix\Currency,
 	Bitrix\Iblock;
 
 if (!Loader::includeModule('sale'))
@@ -461,4 +462,22 @@ elseif(
 			),
 		)
 	);
+
+	if (
+		isset($arCurrentValues['GIFTS_CONVERT_CURRENCY'])
+		&& $arCurrentValues['GIFTS_CONVERT_CURRENCY'] === 'Y'
+		&& Loader::includeModule('currency')
+	)
+	{
+		$arComponentParameters['PARAMETERS']['GIFTS_CURRENCY_ID'] = [
+			'PARENT' => 'GIFTS',
+			'NAME' => GetMessage('CVP_CURRENCY_ID'),
+			'TYPE' => 'LIST',
+			'VALUES' => Currency\CurrencyManager::getCurrencyList(),
+			'DEFAULT' => Bitrix\Sale\Internals\SiteCurrencyTable::getSiteCurrency(
+				$siteId !== '' ? $siteId : CSite::GetDefSite()
+			),
+			'ADDITIONAL_VALUES' => 'Y',
+		];
+	}
 }

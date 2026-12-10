@@ -12,8 +12,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 Loader::requireModule('bizproc');
 
-$extensions = FieldTypeRegistry::getExtensions();
-
 return [
 	'js' => './dist/fields.bundle.js',
 	'css' => './dist/fields.bundle.css',
@@ -23,8 +21,10 @@ return [
 		'main.core.events',
 		'ui.hint',
 		'ui.icon-set.outline',
+		'ui.system.checkbox',
+		'ui.system.skeleton',
 	],
-	'post_rel' => $extensions,
+	'post_rel' => FieldTypeRegistry::getStandaloneExtensions(),
 	'settings' => [
 		'typeMap' => FieldTypeRegistry::getTypeMap(),
 	],

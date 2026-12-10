@@ -23,3 +23,8 @@
 .chart-header:last-child {
 	margin-right: 20px;
 }
+
+.stores-sale-chart-label-link:focus-visible {
+	outline: var(--catalog-store-a11y-focus-ring-width, 2px) solid var(--catalog-store-a11y-focus-ring-color, #2066b0);
+	outline-offset: var(--catalog-store-a11y-focus-ring-offset, 2px);
+}

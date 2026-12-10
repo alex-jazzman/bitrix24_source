@@ -65,6 +65,10 @@ export const Participants = {
 			type: Boolean,
 			default: false,
 		},
+		hintAction: {
+			type: Function,
+			default: null,
+		},
 		hintText: {
 			type: String,
 			default: '',
@@ -147,6 +151,7 @@ export const Participants = {
 			isDialogShown: false,
 			isMoreShown: false,
 			isHintShown: false,
+			isHintActionPending: false,
 			isHovered: false,
 			isFocusWithin: false,
 			returnFocusElement: null,
@@ -393,7 +398,8 @@ export const Participants = {
 			}
 
 			const root = this.$refs.root;
-			const trigger = root?.querySelector('.b24-field-hover-button, .b24-hover-pill-content');
+			const trigger = root?.querySelector('.b24-field-hover-button')
+				?? root?.querySelector('.b24-hover-pill-content');
 			if (trigger?.isConnected)
 			{
 				trigger.focus();
@@ -403,13 +409,38 @@ export const Participants = {
 		{
 			this.$emit('update', userIds);
 		},
-		handleHintClick(): void
+		async handleHintClick(): Promise<void>
 		{
-			this.$emit('hintClick');
+			if (this.isHintActionPending)
+			{
+				return;
+			}
 
-			this.hintPromise.resolve(true);
+			this.isHintActionPending = true;
+			try
+			{
+				if (this.hintAction && await this.hintAction() === false)
+				{
+					return;
+				}
 
-			this.isHintShown = false;
+				if (!this.isHintShown)
+				{
+					return;
+				}
+
+				this.$emit('hintClick');
+				this.hintPromise.resolve(true);
+				this.isHintShown = false;
+			}
+			catch (error)
+			{
+				console.error(error);
+			}
+			finally
+			{
+				this.isHintActionPending = false;
+			}
 		},
 		closeHint(): void
 		{
@@ -465,17 +496,7 @@ export const Participants = {
 					@removeAll="removeAll"
 				/>
 			</div>
-			<div v-else>
-				<FieldHoverButton
-					v-if="canAdd && !inline"
-					:icon="Outline.PLUS_L"
-					:isVisible="isDialogShown || isHovered || isFocusWithin"
-					:isLocked
-					:ariaLabel
-					:ariaHaspopup
-					:ariaExpanded="ariaLabel ? isDialogShown : null"
-					@click="showDialog(true)"
-				/>
+			<div v-else class="tasks-field-users-value">
 				<Users
 					:taskId
 					:isEdit
@@ -499,6 +520,16 @@ export const Participants = {
 						<slot name="user" v-bind="slotProps"/>
 					</template>
 				</Users>
+				<FieldHoverButton
+					v-if="canAdd && !inline"
+					:icon="Outline.PLUS_L"
+					:isVisible="isDialogShown || isHovered || isFocusWithin"
+					:isLocked
+					:ariaLabel
+					:ariaHaspopup
+					:ariaExpanded="ariaLabel ? isDialogShown : null"
+					@click="showDialog(true)"
+				/>
 				<More
 					:count="moreUserIds.length"
 					:withRemove

@@ -17,4 +17,16 @@
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
+	/* room for the focus ring of the add button; Safari has no overflow-clip-margin and drops the clip instead */
+	overflow: hidden;
+	overflow: clip;
+	overflow-clip-margin: 4px;
+	/* both branches need it: without it the cell stops shrinking with the rows */
+	min-width: 0;
+}
+
+@supports not (overflow-clip-margin: 4px) {
+	.tasks-time-tracking-list-column.--header.--author {
+		overflow: visible;
+	}
 }

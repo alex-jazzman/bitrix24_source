@@ -3,7 +3,6 @@
 	color: var(--ui-color-palette-gray-90);
 	font-size: var(--ui-font-size-md);
 	font-weight: var(--ui-font-weight-semi-bold);
-	height: -webkit-fit-content;
 	height: fit-content;
 	padding: 8px 12px;
 	border-radius: 28px;
@@ -62,4 +61,10 @@
 	text-align: center;
 	margin-left: 3px;
 	color: var(--ui-color-link-primary-base);
+}
+
+.sign-b2e-settings__user-party-counter-composition {
+	display: flex;
+	gap: var(--ui-space-inline-sm);
+	margin-left: var(--ui-space-inline-xs);
 }

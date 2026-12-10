@@ -1,6 +1,6 @@
 import { UserTypes, type UserModel } from 'tasks.v2.model.users';
 import { UserMappers } from 'tasks.v2.provider.service.user-service';
-import { type CheckListModel } from 'tasks.v2.model.check-list';
+import { type CheckListItemLink, type CheckListModel } from 'tasks.v2.model.check-list';
 
 import { type CheckListSliderData, type CheckListDto } from './types';
 
@@ -47,6 +47,7 @@ export function mapDtoToModel(checkList: CheckListModel): CheckListDto
 		parentNodeId: checkList.parentNodeId,
 		sortIndex: checkList.sortIndex,
 		actions: checkList.actions,
+		link: mapLink(checkList.link),
 		panelIsShown: checkList.panelIsShown,
 		myFilterActive: checkList.myFilterActive,
 		collapsed: checkList.collapsed,
@@ -56,6 +57,22 @@ export function mapDtoToModel(checkList: CheckListModel): CheckListDto
 		areCompletedCollapsed: checkList.areCompletedCollapsed,
 		hidden: checkList.hidden,
 		groupMode: checkList.groupMode,
+	};
+}
+
+function mapLink(link: ?CheckListItemLink): ?CheckListItemLink
+{
+	if (!link)
+	{
+		return null;
+	}
+
+	// Every field is spelled out: the store replaces the whole link, so a field missing in the response must not
+	// leave the previous value behind.
+	return {
+		taskId: link.taskId ?? null,
+		status: link.status ?? null,
+		deadlineTs: link.deadlineTs ?? null,
 	};
 }
 

@@ -1718,349 +1718,399 @@ this.BX.Catalog = this.BX.Catalog || {};
 		}
 	}
 
-	class IblockFieldConfigurator extends BX.UI.EntityEditorFieldConfigurator {
-		static create(id, settings) {
-			const self = new this();
-			self.initialize(id, settings);
-			return self;
+	function _callSuper$1(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$1() ? Reflect.construct(o, [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
+	function _isNativeReflectConstruct$1() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$1 = function () { return !!t; })(); }
+	function _superPropGet(t, o, e, r) { var p = babelHelpers.get(babelHelpers.getPrototypeOf(t.prototype ), o, e); return 2 & r && "function" == typeof p ? function (t) { return p.apply(e, t); } : p; }
+	let IblockFieldConfigurator = /*#__PURE__*/function (_BX$UI$EntityEditorFi) {
+		function IblockFieldConfigurator() {
+			var _this;
+			babelHelpers.classCallCheck(this, IblockFieldConfigurator);
+			_this = _callSuper$1(this, IblockFieldConfigurator);
+			_this._enumItems = [];
+			return _this;
 		}
-		constructor() {
-			super();
-			this._enumItems = [];
-		}
-		layoutInternal() {
-			main_core.Dom.append(this.getInputContainer(), this._wrapper);
-			if (this._typeId === "list" || this._typeId === "multilist" || this._typeId === "directory") {
-				main_core.Dom.append(main_core.Tag.render`<hr class="ui-entity-editor-line">`, this._wrapper);
-				if (BX.prop.get(this._field?.getSchemeElement().getData(), 'isConfigurable', null) !== false) {
-					main_core.Dom.append(this.getEnumerationContainer(), this._wrapper);
+		babelHelpers.inherits(IblockFieldConfigurator, _BX$UI$EntityEditorFi);
+		return babelHelpers.createClass(IblockFieldConfigurator, [{
+			key: "layoutInternal",
+			value: function layoutInternal() {
+				main_core.Dom.append(this.getInputContainer(), this._wrapper);
+				if (this._typeId === "list" || this._typeId === "multilist" || this._typeId === "directory") {
+					main_core.Dom.append(main_core.Tag.render`<hr class="ui-entity-editor-line">`, this._wrapper);
+					if (BX.prop.get(this._field?.getSchemeElement().getData(), 'isConfigurable', null) !== false) {
+						main_core.Dom.append(this.getEnumerationContainer(), this._wrapper);
+					}
 				}
+				main_core.Dom.append(this.getOptionContainer(), this._wrapper);
+				main_core.Dom.append(this.getErrorContainer(), this._wrapper);
+				main_core.Dom.append(main_core.Tag.render`<hr class="ui-entity-editor-line">`, this._wrapper);
+				main_core.Dom.append(this.getButtonContainer(), this._wrapper);
 			}
-			main_core.Dom.append(this.getOptionContainer(), this._wrapper);
-			main_core.Dom.append(this.getErrorContainer(), this._wrapper);
-			main_core.Dom.append(main_core.Tag.render`<hr class="ui-entity-editor-line">`, this._wrapper);
-			main_core.Dom.append(this.getButtonContainer(), this._wrapper);
-		}
-		getOptionContainer() {
-			const isNew = this._field === null;
-			this._optionWrapper = main_core.Tag.render`
+		}, {
+			key: "getOptionContainer",
+			value: function getOptionContainer() {
+				const isNew = this._field === null;
+				this._optionWrapper = main_core.Tag.render`
 			<div class="ui-entity-editor-content-block"></div>
 		`;
-			if (this._typeId === "datetime" || this._typeId === "multidatetime") {
-				this._isTimeEnabledCheckBox = this.getIsTimeEnabledCheckBox();
-			}
-			if (this._typeId !== "boolean" && this._enableMandatoryControl) {
-				this._isRequiredCheckBox = this.getIsRequiredCheckBox();
-			}
-			if (this.isAllowedMultipleCheckBox()) {
-				this._isMultipleCheckBox = this.getMultipleCheckBox();
-			}
-			this._isPublic = this.getIsPublicCheckBox();
+				if (this._typeId === "datetime" || this._typeId === "multidatetime") {
+					this._isTimeEnabledCheckBox = this.getIsTimeEnabledCheckBox();
+				}
+				if (this._typeId !== "boolean" && this._enableMandatoryControl) {
+					this._isRequiredCheckBox = this.getIsRequiredCheckBox();
+				}
+				if (this.isAllowedMultipleCheckBox()) {
+					this._isMultipleCheckBox = this.getMultipleCheckBox();
+				}
+				this._isPublic = this.getIsPublicCheckBox();
 
-			//region Show Always
-			this._showAlwaysCheckBox = this.createOption({
-				caption: main_core.Loc.getMessage('UI_ENTITY_EDITOR_SHOW_ALWAYS'),
-				helpUrl: 'https://helpdesk.bitrix24.ru/open/7046149/',
-				helpCode: '9627471'
-			});
-			this._showAlwaysCheckBox.checked = isNew ? BX.prop.getBoolean(this._settings, 'showAlways', true) : this._field.checkOptionFlag(BX.UI.EntityEditorControlOptions.showAlways);
-			if (!this.isAllowedShowAlwaysCheckBox()) {
-				main_core.Dom.style(this._showAlwaysCheckBox.closest('div.ui-ctl-checkbox'), 'display', 'none');
-			}
-			//endregion
+				//region Show Always
+				this._showAlwaysCheckBox = this.createOption({
+					caption: main_core.Loc.getMessage('UI_ENTITY_EDITOR_SHOW_ALWAYS'),
+					helpUrl: 'https://helpdesk.bitrix24.ru/open/7046149/',
+					helpCode: '9627471'
+				});
+				this._showAlwaysCheckBox.checked = isNew ? BX.prop.getBoolean(this._settings, 'showAlways', true) : this._field.checkOptionFlag(BX.UI.EntityEditorControlOptions.showAlways);
+				if (!this.isAllowedShowAlwaysCheckBox()) {
+					main_core.Dom.style(this._showAlwaysCheckBox.closest('div.ui-ctl-checkbox'), 'display', 'none');
+				}
+				//endregion
 
-			return this._optionWrapper;
-		}
-		isAllowedMultipleCheckBox() {
-			if (BX.prop.get(this?._field?.getSchemeElement()?._settings, 'allowedMultiple', true) === false) {
-				return false;
+				return this._optionWrapper;
 			}
-			if (this._typeId === 'boolean') {
-				return false;
+		}, {
+			key: "isAllowedMultipleCheckBox",
+			value: function isAllowedMultipleCheckBox() {
+				if (BX.prop.get(this?._field?.getSchemeElement()?._settings, 'allowedMultiple', true) === false) {
+					return false;
+				}
+				if (this._typeId === 'boolean') {
+					return false;
+				}
+				const isEnabledOfferTree = this?._field?.getSchemeElement()?._settings?.isEnabledOfferTree;
+				const isMultiple = this?._field?.getSchemeElement()?._settings?.multiple;
+				return !isEnabledOfferTree || isMultiple;
 			}
-			const isEnabledOfferTree = this?._field?.getSchemeElement()?._settings?.isEnabledOfferTree;
-			const isMultiple = this?._field?.getSchemeElement()?._settings?.multiple;
-			return !isEnabledOfferTree || isMultiple;
-		}
-		isAllowedShowAlwaysCheckBox() {
-			return true;
-		}
-		getInputTitle() {
-			const manager = this._editor.getUserFieldManager();
-			return this._field ? this._field.getTitle() : manager.getDefaultFieldLabel(this._typeId);
-		}
-		getErrorContainer() {
-			this._errorContainer = main_core.Tag.render`
+		}, {
+			key: "isAllowedShowAlwaysCheckBox",
+			value: function isAllowedShowAlwaysCheckBox() {
+				return true;
+			}
+		}, {
+			key: "getInputTitle",
+			value: function getInputTitle() {
+				const manager = this._editor.getUserFieldManager();
+				return this._field ? this._field.getTitle() : manager.getDefaultFieldLabel(this._typeId);
+			}
+		}, {
+			key: "getErrorContainer",
+			value: function getErrorContainer() {
+				this._errorContainer = main_core.Tag.render`
 			<div class="ui-entity-editor-content-block"></div>
 		`;
-			return this._errorContainer;
-		}
-		getEnumerationContainer() {
-			const enumWrapper = main_core.Tag.render`
+				return this._errorContainer;
+			}
+		}, {
+			key: "getEnumerationContainer",
+			value: function getEnumerationContainer() {
+				const enumWrapper = main_core.Tag.render`
 			<div class="ui-entity-editor-content-block">
 				<div class="ui-entity-editor-block-title">
 					<span class="ui-entity-editor-block-title-text">${main_core.Loc.getMessage("UI_ENTITY_EDITOR_UF_ENUM_ITEMS")}</span>
 				</div>
 			</div>
 		`;
-			this._enumItemContainer = main_core.Tag.render`
+				this._enumItemContainer = main_core.Tag.render`
 				<div class="ui-entity-editor-content-block"></div>
 			`;
-			main_core.Dom.append(this._enumItemContainer, enumWrapper);
-			const addButton = main_core.Tag.render`
+				main_core.Dom.append(this._enumItemContainer, enumWrapper);
+				const addButton = main_core.Tag.render`
 				<div class="ui-entity-card-content-add-field">
 					${main_core.Loc.getMessage("UI_ENTITY_EDITOR_ADD")}
 				</div>
 			`;
-			main_core.Event.bind(addButton, "click", this.onEnumerationItemAddButtonClick.bind(this));
-			main_core.Dom.append(main_core.Tag.render`
+				main_core.Event.bind(addButton, "click", this.onEnumerationItemAddButtonClick.bind(this));
+				main_core.Dom.append(main_core.Tag.render`
 				<div class="ui-entity-editor-content-block-add-field">
 					${addButton}
 				</div>
 			`, enumWrapper);
-			if (this._field) {
-				this._field.getItems().forEach(enumFields => {
-					if (enumFields.VALUE !== '') {
-						this.createEnumerationItem({
-							VALUE: enumFields.NAME,
-							FILE_ID: enumFields.IMAGE || null,
-							IMAGE_SRC: enumFields.IMAGE_SRC || '',
-							TEXT: enumFields.TEXT || '',
-							ID: enumFields.VALUE
-						});
-					}
-				});
-			}
-			const lastItem = this.createEnumerationItem();
-			this._draggable = new BX.UI.DragAndDrop.Draggable({
-				container: this._enumItemContainer,
-				draggable: '.ui-ctl-row',
-				dragElement: '.ui-ctl-row-draggable',
-				type: BX.UI.DragAndDrop.Draggable.CLONE
-			});
-			lastItem.focus();
-			this.initItemClickHandlers();
-			return enumWrapper;
-		}
-		onEnumerationItemAddButtonClick() {
-			this.unbindItemClickHandlers();
-			this.createEnumerationItem().focus();
-			this.bindLastItemClickHandler();
-		}
-		onEnumerationItemClick() {
-			this.unbindItemClickHandlers();
-			this.createEnumerationItem();
-			this.bindLastItemClickHandler();
-		}
-		initItemClickHandlers() {
-			this.unbindItemClickHandlers();
-			this.bindLastItemClickHandler();
-		}
-		unbindItemClickHandlers() {
-			this._enumItems.forEach(item => main_core.Event.unbindAll(item._labelInput, 'click'));
-		}
-		bindLastItemClickHandler() {
-			const lastItem = this._enumItems[this._enumItems.length - 1];
-			if (lastItem) {
-				main_core.Event.bindOnce(lastItem._labelInput, 'click', this.onEnumerationItemClick.bind(this));
-			}
-		}
-		createEnumerationItem(data) {
-			let item = null;
-			if (this._typeId === 'directory') {
-				item = IblockDirectoryFieldItem.create("", {
-					configurator: this,
+				if (this._field) {
+					this._field.getItems().forEach(enumFields => {
+						if (enumFields.VALUE !== '') {
+							this.createEnumerationItem({
+								VALUE: enumFields.NAME,
+								FILE_ID: enumFields.IMAGE || null,
+								IMAGE_SRC: enumFields.IMAGE_SRC || '',
+								TEXT: enumFields.TEXT || '',
+								ID: enumFields.VALUE
+							});
+						}
+					});
+				}
+				const lastItem = this.createEnumerationItem();
+				this._draggable = new BX.UI.DragAndDrop.Draggable({
 					container: this._enumItemContainer,
-					data: data
+					draggable: '.ui-ctl-row',
+					dragElement: '.ui-ctl-row-draggable',
+					type: BX.UI.DragAndDrop.Draggable.CLONE
 				});
-			} else {
-				item = BX.UI.EntityEditorUserFieldListItem.create("", {
-					configurator: this,
-					container: this._enumItemContainer,
-					data: data
-				});
+				lastItem.focus();
+				this.initItemClickHandlers();
+				return enumWrapper;
 			}
-			this._enumItems.push(item);
-			item.layout();
-			return item;
-		}
-		removeEnumerationItem(item) {
-			for (let i = 0, length = this._enumItems.length; i < length; i++) {
-				if (this._enumItems[i] === item) {
-					this._enumItems[i].clearLayout();
-					this._enumItems.splice(i, 1);
-					this.initItemClickHandlers();
-					break;
+		}, {
+			key: "onEnumerationItemAddButtonClick",
+			value: function onEnumerationItemAddButtonClick() {
+				this.unbindItemClickHandlers();
+				this.createEnumerationItem().focus();
+				this.bindLastItemClickHandler();
+			}
+		}, {
+			key: "onEnumerationItemClick",
+			value: function onEnumerationItemClick() {
+				this.unbindItemClickHandlers();
+				this.createEnumerationItem();
+				this.bindLastItemClickHandler();
+			}
+		}, {
+			key: "initItemClickHandlers",
+			value: function initItemClickHandlers() {
+				this.unbindItemClickHandlers();
+				this.bindLastItemClickHandler();
+			}
+		}, {
+			key: "unbindItemClickHandlers",
+			value: function unbindItemClickHandlers() {
+				this._enumItems.forEach(item => main_core.Event.unbindAll(item._labelInput, 'click'));
+			}
+		}, {
+			key: "bindLastItemClickHandler",
+			value: function bindLastItemClickHandler() {
+				const lastItem = this._enumItems[this._enumItems.length - 1];
+				if (lastItem) {
+					main_core.Event.bindOnce(lastItem._labelInput, 'click', this.onEnumerationItemClick.bind(this));
 				}
 			}
-		}
-		prepareSaveParams(e) {
-			const params = super.prepareSaveParams(this, arguments);
-			if (this._typeId === 'list' || this._typeId === 'multilist') {
-				params['enumeration'] = [];
-				const hashes = [];
-				this._enumItems.forEach(enumItem => {
-					if (!(enumItem instanceof BX.UI.EntityEditorUserFieldListItem)) {
-						return;
-					}
-					const enumData = enumItem.prepareData();
-					if (!enumData) {
-						return;
-					}
-					const hash = BX.util.hashCode(enumData['VALUE']);
-					if (BX.util.in_array(hash, hashes)) {
-						return;
-					}
-					hashes.push(hash);
-					if (main_core.Type.isNil(enumData['ID'])) {
-						enumData['ID'] = main_core.Text.getRandom();
-					}
-					let sortIndex = -1;
-					if (this._draggable) {
-						sortIndex = this._draggable.getElementIndex(enumItem.getDraggableContainer());
-					}
-					sortIndex = sortIndex >= 0 ? sortIndex : params['enumeration'].length;
-					enumData["SORT"] = (main_core.Text.toNumber(sortIndex) + 1) * 100;
-					params['enumeration'].push(enumData);
-				});
-			}
-			if (this._typeId === 'directory') {
-				params['enumeration'] = [];
-				this._enumItems.forEach(enumItem => {
-					if (!(enumItem instanceof IblockDirectoryFieldItem)) {
-						return;
-					}
-					const enumData = enumItem.prepareData();
-					if (!enumData) {
-						return;
-					}
-					enumData['SORT'] = (params['enumeration'].length + 1) * 100;
-					params['enumeration'].push(enumData);
-				});
-			} else if (this._typeId === 'datetime' || this._typeId === 'multidatetime') {
-				params['enableTime'] = this._isTimeEnabledCheckBox.checked;
-			}
-			if (this._field) {
-				if (this._isMultipleCheckBox) {
-					params["multiple"] = this._isMultipleCheckBox.checked;
+		}, {
+			key: "createEnumerationItem",
+			value: function createEnumerationItem(data) {
+				let item = null;
+				if (this._typeId === 'directory') {
+					item = IblockDirectoryFieldItem.create("", {
+						configurator: this,
+						container: this._enumItemContainer,
+						data: data
+					});
+				} else {
+					item = BX.UI.EntityEditorUserFieldListItem.create("", {
+						configurator: this,
+						container: this._enumItemContainer,
+						data: data
+					});
 				}
-			} else {
-				if (this._typeId === "boolean") {
-					params["multiple"] = false;
-				} else if (this._isMultipleCheckBox) {
-					params["multiple"] = this._isMultipleCheckBox.checked;
+				this._enumItems.push(item);
+				item.layout();
+				return item;
+			}
+		}, {
+			key: "removeEnumerationItem",
+			value: function removeEnumerationItem(item) {
+				for (let i = 0, length = this._enumItems.length; i < length; i++) {
+					if (this._enumItems[i] === item) {
+						this._enumItems[i].clearLayout();
+						this._enumItems.splice(i, 1);
+						this.initItemClickHandlers();
+						break;
+					}
 				}
 			}
-			if (this._isPublic) {
-				params["isPublic"] = this._isPublic.checked;
-			}
-			if (this._typeId === 'custom') {
-				params['userType'] = this._field?.getSchemeElement()?._settings?.settings['USER_TYPE'];
-			}
-			return params;
-		}
-		getMultipleCheckBox() {
-			const checkBox = this.createOption({
-				caption: BX.message("UI_ENTITY_EDITOR_UF_MULTIPLE_FIELD")
-			});
-			if (this._field instanceof BX.UI.EntityEditorMultiText || this._field instanceof BX.UI.EntityEditorMultiNumber || this._field instanceof BX.UI.EntityEditorMultiList || this._field instanceof BX.UI.EntityEditorMultiDatetime || this._field instanceof BX.UI.EntityEditorMultiMoney || this._field instanceof BX.UI.EntityEditorCustom && this._field.getSchemeElement()._settings.multiple) {
-				checkBox.checked = true;
-			}
-			return checkBox;
-		}
-		onSaveButtonClick() {
-			if (this._isLocked) {
-				return;
-			}
-			if (this._mandatoryConfigurator) {
-				if (this._mandatoryConfigurator.isChanged()) {
-					this._mandatoryConfigurator.acceptChanges();
+		}, {
+			key: "prepareSaveParams",
+			value: function prepareSaveParams(e) {
+				const params = _superPropGet(IblockFieldConfigurator, "prepareSaveParams", this, 3)([this, arguments]);
+				if (this._typeId === 'list' || this._typeId === 'multilist') {
+					params['enumeration'] = [];
+					const hashes = [];
+					this._enumItems.forEach(enumItem => {
+						if (!(enumItem instanceof BX.UI.EntityEditorUserFieldListItem)) {
+							return;
+						}
+						const enumData = enumItem.prepareData();
+						if (!enumData) {
+							return;
+						}
+						const hash = BX.util.hashCode(enumData['VALUE']);
+						if (BX.util.in_array(hash, hashes)) {
+							return;
+						}
+						hashes.push(hash);
+						if (main_core.Type.isNil(enumData['ID'])) {
+							enumData['ID'] = main_core.Text.getRandom();
+						}
+						let sortIndex = -1;
+						if (this._draggable) {
+							sortIndex = this._draggable.getElementIndex(enumItem.getDraggableContainer());
+						}
+						sortIndex = sortIndex >= 0 ? sortIndex : params['enumeration'].length;
+						enumData["SORT"] = (main_core.Text.toNumber(sortIndex) + 1) * 100;
+						params['enumeration'].push(enumData);
+					});
 				}
-				this._mandatoryConfigurator.close();
+				if (this._typeId === 'directory') {
+					params['enumeration'] = [];
+					this._enumItems.forEach(enumItem => {
+						if (!(enumItem instanceof IblockDirectoryFieldItem)) {
+							return;
+						}
+						const enumData = enumItem.prepareData();
+						if (!enumData) {
+							return;
+						}
+						enumData['SORT'] = (params['enumeration'].length + 1) * 100;
+						params['enumeration'].push(enumData);
+					});
+				} else if (this._typeId === 'datetime' || this._typeId === 'multidatetime') {
+					params['enableTime'] = this._isTimeEnabledCheckBox.checked;
+				}
+				if (this._field) {
+					if (this._isMultipleCheckBox) {
+						params["multiple"] = this._isMultipleCheckBox.checked;
+					}
+				} else {
+					if (this._typeId === "boolean") {
+						params["multiple"] = false;
+					} else if (this._isMultipleCheckBox) {
+						params["multiple"] = this._isMultipleCheckBox.checked;
+					}
+				}
+				if (this._isPublic) {
+					params["isPublic"] = this._isPublic.checked;
+				}
+				if (this._typeId === 'custom') {
+					params['userType'] = this._field?.getSchemeElement()?._settings?.settings['USER_TYPE'];
+				}
+				return params;
 			}
-			const params = this.prepareSaveParams();
-			if (this._field instanceof BX.UI.EntityEditorCustom) {
-				this._field.getSchemeElement().mergeSettings({
-					multiple: params.multiple
+		}, {
+			key: "getMultipleCheckBox",
+			value: function getMultipleCheckBox() {
+				const checkBox = this.createOption({
+					caption: BX.message("UI_ENTITY_EDITOR_UF_MULTIPLE_FIELD")
 				});
-				const modes = ['edit', 'view'];
-				for (let i = 0; i < modes.length; i++) {
-					const htmlListName = BX.prop.getString(this._field.getSchemeElement().getData(), modes[i] + 'List', null);
-					const htmlList = BX.prop.getObject(this._field.getModel().getData(), htmlListName, null);
-					if (htmlList !== null) {
-						const newHtml = params.multiple ? htmlList.MULTIPLE : htmlList.SINGLE;
-						const htmlName = BX.prop.getString(this._field.getSchemeElement().getData(), modes[i], null);
-						if (BX.prop.getString(this._field.getModel().getData(), htmlName, null) !== null) {
-							this._field.getModel().setField(htmlName, newHtml);
-							this._field.getModel().setInitFieldValue(htmlName, newHtml);
-							if (modes[i] === 'view') {
-								if (newHtml === '') {
-									main_core.Dom.clean(this._field.getContentWrapper());
-									main_core.Dom.append(main_core.Tag.render`
+				if (this._field instanceof BX.UI.EntityEditorMultiText || this._field instanceof BX.UI.EntityEditorMultiNumber || this._field instanceof BX.UI.EntityEditorMultiList || this._field instanceof BX.UI.EntityEditorMultiDatetime || this._field instanceof BX.UI.EntityEditorMultiMoney || this._field instanceof BX.UI.EntityEditorCustom && this._field.getSchemeElement()._settings.multiple) {
+					checkBox.checked = true;
+				}
+				return checkBox;
+			}
+		}, {
+			key: "onSaveButtonClick",
+			value: function onSaveButtonClick() {
+				if (this._isLocked) {
+					return;
+				}
+				if (this._mandatoryConfigurator) {
+					if (this._mandatoryConfigurator.isChanged()) {
+						this._mandatoryConfigurator.acceptChanges();
+					}
+					this._mandatoryConfigurator.close();
+				}
+				const params = this.prepareSaveParams();
+				if (this._field instanceof BX.UI.EntityEditorCustom) {
+					this._field.getSchemeElement().mergeSettings({
+						multiple: params.multiple
+					});
+					const modes = ['edit', 'view'];
+					for (let i = 0; i < modes.length; i++) {
+						const htmlListName = BX.prop.getString(this._field.getSchemeElement().getData(), modes[i] + 'List', null);
+						const htmlList = BX.prop.getObject(this._field.getModel().getData(), htmlListName, null);
+						if (htmlList !== null) {
+							const newHtml = params.multiple ? htmlList.MULTIPLE : htmlList.SINGLE;
+							const htmlName = BX.prop.getString(this._field.getSchemeElement().getData(), modes[i], null);
+							if (BX.prop.getString(this._field.getModel().getData(), htmlName, null) !== null) {
+								this._field.getModel().setField(htmlName, newHtml);
+								this._field.getModel().setInitFieldValue(htmlName, newHtml);
+								if (modes[i] === 'view') {
+									if (newHtml === '') {
+										main_core.Dom.clean(this._field.getContentWrapper());
+										main_core.Dom.append(main_core.Tag.render`
 										<div class="ui-entity-editor-content-block-text">
 											${main_core.Loc.getMessage("UI_ENTITY_EDITOR_FIELD_EMPTY")}							
 										</div>
 									`, this._field.getContentWrapper());
-								} else {
-									this._field.getContentWrapper().innerHTML = newHtml;
+									} else {
+										this._field.getContentWrapper().innerHTML = newHtml;
+									}
 								}
 							}
 						}
 					}
 				}
+				this._field?.getSchemeElement()?.setDataParam('isPublic', params['isPublic']);
+				BX.onCustomEvent(this, "onSave", [this, params]);
 			}
-			this._field?.getSchemeElement()?.setDataParam('isPublic', params['isPublic']);
-			BX.onCustomEvent(this, "onSave", [this, params]);
-		}
-		getIsRequiredCheckBox() {
-			let checkBox;
-			if (this._mandatoryConfigurator) {
-				checkBox = this.createOption({
-					caption: this._mandatoryConfigurator.getTitle() + ":",
-					labelSettings: {
-						props: {
-							className: "ui-entity-new-field-addiction-label"
-						}
-					},
-					containerSettings: {
-						style: {
-							alignItems: "center"
-						}
-					},
-					elements: this._mandatoryConfigurator.getButton().prepareLayout()
+		}, {
+			key: "getIsRequiredCheckBox",
+			value: function getIsRequiredCheckBox() {
+				let checkBox;
+				if (this._mandatoryConfigurator) {
+					checkBox = this.createOption({
+						caption: this._mandatoryConfigurator.getTitle() + ":",
+						labelSettings: {
+							props: {
+								className: "ui-entity-new-field-addiction-label"
+							}
+						},
+						containerSettings: {
+							style: {
+								alignItems: "center"
+							}
+						},
+						elements: this._mandatoryConfigurator.getButton().prepareLayout()
+					});
+					checkBox.checked = this._field && this._field.isRequired() || this._mandatoryConfigurator.isCustomized();
+					this._mandatoryConfigurator.setSwitchCheckBox(checkBox);
+					this._mandatoryConfigurator.setLabel(checkBox.nextSibling);
+					this._mandatoryConfigurator.setEnabled(checkBox.checked);
+					this._mandatoryConfigurator.adjust();
+				} else {
+					checkBox = this.createOption({
+						caption: main_core.Loc.getMessage("UI_ENTITY_EDITOR_UF_REQUIRED_FIELD")
+					});
+					checkBox.checked = this._field && this._field.isRequired();
+				}
+				return checkBox;
+			}
+		}, {
+			key: "getIsTimeEnabledCheckBox",
+			value: function getIsTimeEnabledCheckBox() {
+				const checkBox = this.createOption({
+					caption: main_core.Loc.getMessage("UI_ENTITY_EDITOR_UF_ENABLE_TIME")
 				});
-				checkBox.checked = this._field && this._field.isRequired() || this._mandatoryConfigurator.isCustomized();
-				this._mandatoryConfigurator.setSwitchCheckBox(checkBox);
-				this._mandatoryConfigurator.setLabel(checkBox.nextSibling);
-				this._mandatoryConfigurator.setEnabled(checkBox.checked);
-				this._mandatoryConfigurator.adjust();
-			} else {
-				checkBox = this.createOption({
-					caption: main_core.Loc.getMessage("UI_ENTITY_EDITOR_UF_REQUIRED_FIELD")
+				checkBox.checked = this._field && this._field.isTimeEnabled();
+				return checkBox;
+			}
+		}, {
+			key: "getIsPublicCheckBox",
+			value: function getIsPublicCheckBox() {
+				const checkBox = this.createOption({
+					caption: main_core.Loc.getMessage("CATALOG_ENTITY_EDITOR_IS_PUBLIC_PROPERTY")
 				});
-				checkBox.checked = this._field && this._field.isRequired();
+				if (!this._field) {
+					checkBox.checked = true;
+				} else {
+					checkBox.checked = this._field.getSchemeElement() && BX.prop.get(this._field.getSchemeElement().getData(), "isPublic", true);
+				}
+				return checkBox;
 			}
-			return checkBox;
-		}
-		getIsTimeEnabledCheckBox() {
-			const checkBox = this.createOption({
-				caption: main_core.Loc.getMessage("UI_ENTITY_EDITOR_UF_ENABLE_TIME")
-			});
-			checkBox.checked = this._field && this._field.isTimeEnabled();
-			return checkBox;
-		}
-		getIsPublicCheckBox() {
-			const checkBox = this.createOption({
-				caption: main_core.Loc.getMessage("CATALOG_ENTITY_EDITOR_IS_PUBLIC_PROPERTY")
-			});
-			if (!this._field) {
-				checkBox.checked = true;
-			} else {
-				checkBox.checked = this._field.getSchemeElement() && BX.prop.get(this._field.getSchemeElement().getData(), "isPublic", true);
+		}], [{
+			key: "create",
+			value: function create(id, settings) {
+				const self = new this();
+				self.initialize(id, settings);
+				return self;
 			}
-			return checkBox;
-		}
-	}
+		}]);
+	}(BX.UI.EntityEditorFieldConfigurator);
 	main_core.Reflection.namespace('BX.Catalog').IblockFieldConfigurator = IblockFieldConfigurator;
 
 	class IblockFieldConfigurationManager extends BX.UI.EntityConfigurationManager {
@@ -2512,7 +2562,8 @@ this.BX.Catalog = this.BX.Catalog || {};
 			this.menuContainer = this.settings.menuContainer;
 			this.active = main_core.Type.isBoolean(this.data.active) ? this.data.active : false;
 			this.enabled = main_core.Type.isBoolean(this.data.enabled) ? this.data.enabled : true;
-			main_core.Event.bind(this.menuContainer.querySelector('a.catalog-entity-section-tab-link'), 'click', this.onMenuClick.bind(this));
+			this.link = this.menuContainer.querySelector('a.catalog-entity-section-tab-link');
+			main_core.Event.bind(this.link, 'click', this.onMenuClick.bind(this));
 			this.loader = null;
 			if (main_core.Type.isObjectLike(this.data.loader)) {
 				this.loader = new LazyLoader(this.id, {
@@ -2527,6 +2578,9 @@ this.BX.Catalog = this.BX.Catalog || {};
 		isEnabled() {
 			return this.enabled;
 		}
+		getLink() {
+			return this.link;
+		}
 		isActive() {
 			return this.active;
 		}
@@ -2536,10 +2590,21 @@ this.BX.Catalog = this.BX.Catalog || {};
 				return;
 			}
 			this.active = active;
+			this.updateAccessibilityState();
 			if (this.isActive()) {
 				this.showTab();
 			} else {
 				this.hideTab();
+			}
+		}
+		updateAccessibilityState() {
+			if (!this.link || this.link.getAttribute('role') !== 'tab') {
+				return;
+			}
+			this.link.setAttribute('aria-selected', this.isActive() ? 'true' : 'false');
+			this.link.setAttribute('tabindex', this.isActive() ? '0' : '-1');
+			if (this.isActive()) {
+				this.container.removeAttribute('hidden');
 			}
 		}
 		showTab() {
@@ -2591,6 +2656,9 @@ this.BX.Catalog = this.BX.Catalog || {};
 				},
 				complete: () => {
 					this.container.style.display = 'none';
+					if (this.link && this.link.getAttribute('role') === 'tab') {
+						this.container.setAttribute('hidden', '');
+					}
 					this.container.style.transform = 'translateX(100%)';
 					this.container.style.opacity = 0;
 				}
@@ -2619,11 +2687,12 @@ this.BX.Catalog = this.BX.Catalog || {};
 					this.items.push(new Tab(item.id, {
 						manager: this,
 						data: item,
-						container: this.container.querySelector('[data-tab-id="' + item.id + '"]'),
+						container: this.findPanel(item.id),
 						menuContainer: this.menuContainer.querySelector('[data-tab-id="' + item.id + '"]')
 					}));
 				});
 			}
+			main_core.Event.bind(this.menuContainer, 'keydown', this.onMenuKeyDown.bind(this));
 			main_core_events.EventEmitter.subscribe('BX.Catalog.EntityCard.TabManager:onOpenTab', event => {
 				let tabId = event.data.tabId;
 				let item = this.findItemById(tabId);
@@ -2631,6 +2700,51 @@ this.BX.Catalog = this.BX.Catalog || {};
 					this.selectItem(item);
 				}
 			});
+		}
+		findPanel(id) {
+			return this.container.querySelector('[data-tab-panel-id="' + id + '"]') || this.container.querySelector('[data-tab-id="' + id + '"]');
+		}
+		onMenuKeyDown(event) {
+			if (event.key === ' ' || event.key === 'Spacebar') {
+				this.activateFocusedTab(event);
+				return;
+			}
+			const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+			if (!keys.includes(event.key)) {
+				return;
+			}
+			const links = this.items.filter(item => item.isEnabled()).map(item => item.getLink()).filter(link => link && link.getAttribute('role') === 'tab');
+			const index = links.indexOf(event.target);
+			if (index === -1) {
+				return;
+			}
+			let nextIndex = index;
+			if (event.key === 'ArrowLeft') {
+				nextIndex = (index - 1 + links.length) % links.length;
+			} else if (event.key === 'ArrowRight') {
+				nextIndex = (index + 1) % links.length;
+			} else if (event.key === 'Home') {
+				nextIndex = 0;
+			} else {
+				nextIndex = links.length - 1;
+			}
+			event.preventDefault();
+			links.forEach((link, linkIndex) => {
+				link.setAttribute('tabindex', linkIndex === nextIndex ? '0' : '-1');
+			});
+			links[nextIndex].focus();
+		}
+
+		/**
+		 * Space activates a tab as Enter does on the link, instead of scrolling the page.
+		 */
+		activateFocusedTab(event) {
+			const item = this.items.find(current => current.getLink() === event.target);
+			if (!item || event.target.getAttribute('role') !== 'tab') {
+				return;
+			}
+			event.preventDefault();
+			event.target.click();
 		}
 		findItemById(id) {
 			return this.items.find(item => item.id === id) || null;
@@ -2643,6 +2757,7 @@ this.BX.Catalog = this.BX.Catalog || {};
 		}
 	}
 
+	const EDITOR_CANCEL_EVENTS = ['BX.UI.EntityEditor:onCancel', 'BX.Crm.EntityEditor:onCancel'];
 	let BaseCard = /*#__PURE__*/function () {
 		function BaseCard(id, settings = {}) {
 			babelHelpers.classCallCheck(this, BaseCard);
@@ -2652,6 +2767,7 @@ this.BX.Catalog = this.BX.Catalog || {};
 			this.container = document.getElementById(settings.containerId);
 			this.initializeTabManager();
 			this.checkFadeOverlay();
+			this.subscribeToEscapeCancel();
 		}
 		return babelHelpers.createClass(BaseCard, [{
 			key: "initializeTabManager",
@@ -2674,11 +2790,117 @@ this.BX.Catalog = this.BX.Catalog || {};
 					}
 				}
 			}
+
+			/**
+			 * An always visible tool panel of the editor takes Esc for cancelling the changes and keeps it
+			 * from the slider even when there is nothing to cancel. Then Esc closes the slider.
+			 */
+		}, {
+			key: "subscribeToEscapeCancel",
+			value: function subscribeToEscapeCancel() {
+				this.isEscapePressed = false;
+				main_core.Event.bind(window, 'keydown', event => {
+					if (event.key !== 'Escape') {
+						return;
+					}
+					this.isEscapePressed = true;
+					setTimeout(() => {
+						this.isEscapePressed = false;
+					});
+				}, {
+					capture: true
+				});
+				EDITOR_CANCEL_EVENTS.forEach(eventName => {
+					main_core_events.EventEmitter.subscribe(eventName, event => {
+						const [editor, eventArgs] = event.getCompatData();
+						this.closeSliderOnEscapeCancel(editor, eventArgs);
+					});
+				});
+			}
+		}, {
+			key: "closeSliderOnEscapeCancel",
+			value: function closeSliderOnEscapeCancel(editor, eventArgs) {
+				if (!this.isEscapePressed || !main_core.Type.isObject(eventArgs) || !this.isNothingToCancel(editor)) {
+					return false;
+				}
+				const slider = top.BX?.SidePanel?.Instance?.getSliderByWindow(window);
+				if (!slider || !slider.isOpen() || !slider.canCloseByEsc()) {
+					return false;
+				}
+				eventArgs.cancel = true;
+				slider.close();
+				return true;
+			}
+		}, {
+			key: "isNothingToCancel",
+			value: function isNothingToCancel(editor) {
+				const editorContainer = main_core.Type.isFunction(editor?.getContainer) ? editor.getContainer() : null;
+				if (main_core.Type.isDomNode(this.container) && main_core.Type.isDomNode(editorContainer) && !this.container.contains(editorContainer)) {
+					return false;
+				}
+				return main_core.Type.isFunction(editor?.isToolPanelAlwaysVisible) && editor.isToolPanelAlwaysVisible() && !editor.hasChangedControls() && !editor.hasChangedControllers();
+			}
 		}]);
 	}();
 
 	function _callSuper(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct = function () { return !!t; })(); }
+	function getImageDescriptions(element) {
+		return element?.closest('.ui-image-input-container')?.nextElementSibling?.dataset.variationImageDescriptions;
+	}
+	main_core_events.EventEmitter.subscribe('onUploaderIsInited', event => {
+		const [id, uploader] = event.getCompatData();
+		const widget = document.getElementById(`${id}_block`);
+		const descriptions = getImageDescriptions(widget);
+		if (!descriptions) {
+			return;
+		}
+		const descriptionsById = JSON.parse(descriptions);
+		// The legacy file input attaches its saved files after creating the uploader.
+		queueMicrotask(() => {
+			for (const item of Object.values(uploader.getItems().items)) {
+				const description = descriptionsById[item.file.fileId];
+				if (typeof description === 'string') {
+					item.description = description;
+					const input = widget.ownerDocument.getElementById(`${item.id}Description`);
+					if (input) {
+						input.value = description;
+					}
+				}
+			}
+		});
+	});
+	main_core_events.EventEmitter.subscribe('onActiveItemIsChanged', event => {
+		const [image] = event.getCompatData();
+		const editor = event.getTarget();
+		const input = editor?.description?.ownerDocument?.getElementById(`${image?.item?.id}Description`);
+		if (!getImageDescriptions(input)) {
+			return;
+		}
+
+		// The editor decodes HTML quotes while activating an item.
+		queueMicrotask(() => {
+			if (editor.activeItem === image && editor.description.isConnected) {
+				editor.description.value = image.props.description;
+			}
+		});
+	});
+	main_core_events.EventEmitter.subscribe('BX.Main.Popup:onAfterShow', event => {
+		const popup = event.getTarget();
+		if (popup?.getId() !== 'popupFM') {
+			return;
+		}
+		queueMicrotask(() => {
+			const container = popup.getPopupContainer();
+			const thumbnail = container.querySelector('.adm-photoeditor-preview-panel-container.active');
+			const itemId = thumbnail?.id.match(/^FM_(.+)EditorItem$/)?.[1];
+			const input = container.ownerDocument.getElementById(`${itemId}Description`);
+			const editor = container.querySelector('#FMeditorDescription');
+			if (editor && getImageDescriptions(input)) {
+				editor.value = input.value;
+			}
+		});
+	});
 	let EntityCard = /*#__PURE__*/function (_BaseCard) {
 		function EntityCard(id, settings = {}) {
 			var _this;

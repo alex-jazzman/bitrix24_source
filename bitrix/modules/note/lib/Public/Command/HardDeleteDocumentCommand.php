@@ -8,8 +8,10 @@ use Bitrix\Main\Application;
 use Bitrix\Main\Command\AbstractCommand;
 use Bitrix\Main\Error;
 use Bitrix\Main\Result;
+use Bitrix\Note\Internal\Access\Service\DocumentAccessService;
 use Bitrix\Note\Public\Event\OnDocumentLifecycleEvent;
 use Bitrix\Note\Internal\Service\DomainEventPublisher;
+use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Repository\RecycleBinRepository;
 use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
 use Bitrix\Note\Internal\Service\RecycleBin\HardDeleteService;
@@ -25,6 +27,7 @@ class HardDeleteDocumentCommand extends AbstractCommand
 		private readonly HardDeleteService $hardDeleteService = new HardDeleteService(),
 		private readonly PushNotificationService $pushService = new PushNotificationService(),
 		private readonly DomainEventPublisher $eventPublisher = new DomainEventPublisher(),
+		private readonly DocumentRepository $documentRepository = new DocumentRepository(),
 	) {}
 
 	protected function execute(): Result
@@ -39,6 +42,8 @@ class HardDeleteDocumentCommand extends AbstractCommand
 		}
 
 		$documentId = (int)$record->getDocumentId();
+		// Read before the row goes: once deleted, nothing tells a template from an article any more.
+		$isTemplate = DocumentAccessService::resolveKind($documentId) === DocumentAccessService::KIND_TEMPLATE;
 		$preparedLinkChange = $this->hardDeleteService->prepareDelete([$documentId]);
 
 		$connection = Application::getConnection();
@@ -60,11 +65,14 @@ class HardDeleteDocumentCommand extends AbstractCommand
 		);
 
 		$this->emitHardDelete($documentId);
-		$this->eventPublisher->emitLifecycle(
-			OnDocumentLifecycleEvent::HARD_DELETED,
-			null,
-			[$documentId],
-		);
+		if (!$isTemplate)
+		{
+			$this->eventPublisher->emitLifecycle(
+				OnDocumentLifecycleEvent::HARD_DELETED,
+				null,
+				[$documentId],
+			);
+		}
 
 		$result = new Result();
 		$result->setData(['documentId' => $documentId]);

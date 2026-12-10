@@ -15,8 +15,8 @@ use Bitrix\Main\Type\DateTime;
 /**
  * Class EventTable
  *
- * A fact-only history record: no DETAILS/payload. VERSION_ID is a structural
- * reference to a version snapshot for content events, not "detail" data.
+ * A fact-only history record: no DETAILS/payload. VERSION_ID and
+ * RESTORED_FROM_VERSION_ID are structural references to version snapshots, not "detail" data.
  *
  * Fields:
  * <ul>
@@ -24,8 +24,12 @@ use Bitrix\Main\Type\DateTime;
  * <li> SCOPE string(10) mandatory
  * <li> ENTITY_ID int mandatory
  * <li> EVENT_TYPE string(32) mandatory
- * <li> USER_ID int mandatory
+ * <li> USER_ID int optional, NULL for content_changed: the change is described by its authors
  * <li> VERSION_ID int optional
+ * <li> SOURCE_TYPE string(32) optional
+ * <li> SOURCE_ID int optional
+ * <li> RESTORED_FROM_VERSION_ID int optional
+ * <li> RESTORED_FROM_CREATED_AT datetime optional
  * <li> CREATED_AT datetime mandatory
  * </ul>
  *
@@ -84,13 +88,15 @@ class EventTable extends DataManager
 					'validation' => static fn() => [new LengthValidator(null, 32)],
 				],
 			),
-			new IntegerField(
-				'USER_ID',
-				[
-					'required' => true,
-				],
-			),
+			(new IntegerField('USER_ID'))->configureNullable(),
 			(new IntegerField('VERSION_ID'))->configureNullable(),
+			(new StringField('SOURCE_TYPE'))
+				->configureNullable()
+				->configureSize(32)
+			,
+			(new IntegerField('SOURCE_ID'))->configureNullable(),
+			(new IntegerField('RESTORED_FROM_VERSION_ID'))->configureNullable(),
+			(new DatetimeField('RESTORED_FROM_CREATED_AT'))->configureNullable(),
 			new DatetimeField(
 				'CREATED_AT',
 				[

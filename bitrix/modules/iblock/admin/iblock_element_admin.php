@@ -3565,7 +3565,11 @@ if ($bCatalog && !empty($arRows))
 				$priceType = (int)$row['CATALOG_GROUP_ID'];
 				$extraId = (int)$row['EXTRA_ID'];
 
-				$price = \CCurrencyLang::CurrencyFormat($row['PRICE'], $row['CURRENCY'], true);
+				$price = \CCurrencyLang::CurrencyFormat(
+					\CCatalogAdminTools::formatMoneyForDisplay($row['PRICE'], (string)$row['CURRENCY']),
+					$row['CURRENCY'],
+					true
+				);
 
 				if ($arRows[$productId]->arRes['PHANTOM_PRICE'] == 'N')
 				{
@@ -3633,10 +3637,13 @@ if ($bCatalog && !empty($arRows))
 							'ATTRIBUTES' => [
 								'data-base' => ($priceType == $basePriceTypeId),
 								'data-product' => $skuId,
+								'data-catalog-admin-money' => 'Y',
+								'data-money-raw' => htmlspecialcharsbx($row['PRICE']),
+								'data-money-currency' => htmlspecialcharsbx($currency),
 							],
 							'PRICE' => [
 								'NAME' => 'CATALOG_PRICE['.$skuId.']['.$priceType.']',
-								'VALUE' => htmlspecialcharsbx($row['PRICE']),
+								'VALUE' => htmlspecialcharsbx(\CCatalogAdminTools::formatMoneyForDisplay($row['PRICE'], $currency)),
 								'DISABLED' => ($extraId > 0),
 							],
 							'CURRENCY' => [
@@ -3692,6 +3699,9 @@ if ($bCatalog && !empty($arRows))
 							'ATTRIBUTES' => [
 								'data-base' => ($priceType == $basePriceTypeId),
 								'data-product' => $skuId,
+								'data-catalog-admin-money' => 'Y',
+								'data-money-raw' => '',
+								'data-money-currency' => htmlspecialcharsbx(Currency\CurrencyManager::getBaseCurrency()),
 							],
 							'PRICE' => [
 								'NAME' => 'CATALOG_PRICE['.$skuId.']['.$priceType.']',
@@ -3961,10 +3971,14 @@ foreach($arRows as $idRow => $row)
 				)
 				{
 					$price = '&nbsp;';
-					if ((float)$row->arRes["CATALOG_PURCHASING_PRICE"] > 0)
+					if ($row->arRes['CATALOG_PURCHASING_PRICE'] !== null && $row->arRes['CATALOG_PURCHASING_PRICE'] !== '')
 					{
 						if ($bCurrency)
-							$price = CCurrencyLang::CurrencyFormat($row->arRes["CATALOG_PURCHASING_PRICE"], $row->arRes["CATALOG_PURCHASING_CURRENCY"], true);
+							$price = CCurrencyLang::CurrencyFormat(
+								\CCatalogAdminTools::formatMoneyForDisplay($row->arRes['CATALOG_PURCHASING_PRICE'], (string)$row->arRes['CATALOG_PURCHASING_CURRENCY']),
+								$row->arRes['CATALOG_PURCHASING_CURRENCY'],
+								true
+							);
 						else
 							$price = $row->arRes["CATALOG_PURCHASING_PRICE"]." ".$row->arRes["CATALOG_PURCHASING_CURRENCY"];
 					}
@@ -3990,9 +4004,14 @@ foreach($arRows as $idRow => $row)
 							[
 								'CURRENCY_LIST' => $arCurrencyList,
 								'HTML_ENTITY' => true,
+								'ATTRIBUTES' => [
+									'data-catalog-admin-money' => 'Y',
+									'data-money-raw' => htmlspecialcharsbx($row->arRes['CATALOG_PURCHASING_PRICE']),
+									'data-money-currency' => htmlspecialcharsbx($currency),
+								],
 								'PRICE' => [
 									'NAME' => 'FIELDS['.$skuId.'][CATALOG_PURCHASING_PRICE]',
-									'VALUE' => htmlspecialcharsbx($row->arRes['CATALOG_PURCHASING_PRICE']),
+									'VALUE' => htmlspecialcharsbx(\CCatalogAdminTools::formatMoneyForDisplay($row->arRes['CATALOG_PURCHASING_PRICE'], $currency)),
 								],
 								'CURRENCY' => [
 									'NAME' => 'FIELDS['.$skuId.'][CATALOG_PURCHASING_CURRENCY]',
@@ -4184,10 +4203,14 @@ foreach($arRows as $idRow => $row)
 				if ($boolCatalogPurchasInfo)
 				{
 					$price = '&nbsp;';
-					if ((float)$row->arRes["CATALOG_PURCHASING_PRICE"] > 0)
+					if ($row->arRes['CATALOG_PURCHASING_PRICE'] !== null && $row->arRes['CATALOG_PURCHASING_PRICE'] !== '')
 					{
 						if ($bCurrency)
-							$price = CCurrencyLang::CurrencyFormat($row->arRes["CATALOG_PURCHASING_PRICE"], $row->arRes["CATALOG_PURCHASING_CURRENCY"], true);
+							$price = CCurrencyLang::CurrencyFormat(
+								\CCatalogAdminTools::formatMoneyForDisplay($row->arRes['CATALOG_PURCHASING_PRICE'], (string)$row->arRes['CATALOG_PURCHASING_CURRENCY']),
+								$row->arRes['CATALOG_PURCHASING_CURRENCY'],
+								true
+							);
 						else
 							$price = $row->arRes["CATALOG_PURCHASING_PRICE"]." ".$row->arRes["CATALOG_PURCHASING_CURRENCY"];
 					}
@@ -5187,6 +5210,7 @@ if ($bCatalog && !$isChangeVariationRequest && $pageConfig['USE_NEW_CARD'])
 	];
 	Main\UI\Extension::load([
 		'catalog.iblock-product-list',
+		'catalog.admin-grid-money-field',
 		'catalog.product-selector',
 		'ui.forms'
 	]);
@@ -5199,6 +5223,7 @@ if ($bCatalog && !$isChangeVariationRequest && $pageConfig['USE_NEW_CARD'])
 	<script>
 		BX.ready(function() {
 			new BX.Catalog.IblockProductList(<?=CUtil::PhpToJsObject($listData)?>);
+			new BX.Catalog.AdminGridMoneyField(<?=CUtil::PhpToJsObject($sTableID)?>);
 		});
 	</script>
 	<?php
@@ -5211,11 +5236,24 @@ elseif ($bCatalog && !$isChangeVariationRequest && $publicMode)
 	];
 	Main\UI\Extension::load([
 		'catalog.iblock-product-list',
+		'catalog.admin-grid-money-field',
 	]);
 	?>
 	<script>
 		BX.ready(function() {
 			new BX.Catalog.IblockProductListHints(<?=CUtil::PhpToJsObject($listData)?>);
+			new BX.Catalog.AdminGridMoneyField(<?=CUtil::PhpToJsObject($sTableID)?>);
+		});
+	</script>
+	<?php
+}
+elseif ($bCatalog && !$isChangeVariationRequest)
+{
+	Main\UI\Extension::load('catalog.admin-grid-money-field');
+	?>
+	<script>
+		BX.ready(function() {
+			new BX.Catalog.AdminGridMoneyField(<?=CUtil::PhpToJsObject($sTableID)?>);
 		});
 	</script>
 	<?php

@@ -1,0 +1,29 @@
+# Without application/wasm the browser refuses to compile the module while it downloads and
+# falls back to fetching all of it first: on an 11 MB binary that is tens of seconds of waiting.
+# Servers that predate the type in their own mime map need it spelled out here.
+<IfModule mod_mime.c>
+	AddType application/wasm .wasm
+</IfModule>
+
+# The extension normally fetches the binary already compressed, under a neutral name, and inflates
+# it in the worker - so this rule is not what makes the effect start quickly any more. It is here
+# for the fallback path, which asks for the plain 11.8 MB .wasm whenever the packed copy cannot be
+# fetched or inflated: compressed, that download is 3.4 MB instead.
+<IfModule mod_deflate.c>
+	AddOutputFilterByType DEFLATE application/wasm
+</IfModule>
+
+# Every url here carries ?v=MODEL_VERSION, so the bytes behind it never change: a re-vendored
+# runtime arrives under a new url. Without this the assets inherit the portal's default lifetime -
+# a day - and the first person to open the dialog after it expires downloads the whole runtime
+# again: 3.4 MB of the packed binary, or the full 11.8 MB wherever the fallback path is the one
+# that runs.
+# The rule this leans on: re-vendoring without bumping MODEL_VERSION now serves stale assets for
+# a year, see call/dev/background-blur-vendor/README.md.
+# The one exception: a change to nothing but the notice comment at the top of the loader
+# (wasm/vision_wasm_internal.js) may go out without a bump, see the same README.
+<IfModule mod_headers.c>
+	<FilesMatch "\.(bin|wasm|tflite|js)$">
+		Header set Cache-Control "public, max-age=31536000, immutable"
+	</FilesMatch>
+</IfModule>

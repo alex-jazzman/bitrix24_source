@@ -4,6 +4,8 @@ import { Dom, Event, Loc } from 'main.core';
  * Radio group semantics over the device list of a single column.
  * Owns the selected state and the only entry point of its change:
  * a user pick notifies the owner, an external confirmation stays silent.
+ * A reselectable group also notifies a pick of the device that is already selected: that is how the
+ * user applies again a device that came back under the same id.
  *
  * Focus movement inside the group belongs to the accessibility facade: the owner passes
  * a factory, the group never sets tabindex on its items by itself.
@@ -22,6 +24,7 @@ export class DeviceRadioGroup
 		selectedDevice = '',
 		ariaLabel,
 		createFocusZone = null,
+		reselectable = false,
 		onSelect = null,
 	})
 	{
@@ -34,6 +37,7 @@ export class DeviceRadioGroup
 		this.selectedDevice = selectedDevice;
 		this.ariaLabel = ariaLabel ?? '';
 		this.createFocusZone = createFocusZone;
+		this.reselectable = reselectable;
 		this.callbacks = { onSelect };
 		this.itemClickHandler = this.onItemClick.bind(this);
 
@@ -106,6 +110,13 @@ export class DeviceRadioGroup
 
 	onUserPick(deviceId)
 	{
+		if (this.reselectable && deviceId === this.selectedDevice)
+		{
+			this.callbacks?.onSelect?.(deviceId);
+
+			return;
+		}
+
 		this.setChecked(deviceId, true);
 	}
 

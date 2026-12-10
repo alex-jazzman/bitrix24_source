@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
+		'type',
 		'im:messenger/const',
 		'im:messenger/lib/date-formatter',
 		'im:messenger/lib/feature',
@@ -18,7 +19,9 @@ return [
 	'bundle' => [
 		'./src/dummy',
 		// lib
+		'./src/lib/folder-scope',
 		'./src/lib/item-button',
+		'./src/lib/active-call',
 		// global
 		'./src/global/all',
 		'./src/global/channel',
@@ -26,6 +29,7 @@ return [
 		'./src/global/collab',
 		'./src/global/copilot',
 		'./src/global/folder',
+		'./src/global/meeting',
 		'./src/global/openlines',
 		'./src/global/task',
 		'./src/global/vibecode-app',

@@ -236,6 +236,12 @@
 .bitrix24-dark-theme .ui-btn-icon-apps.ui-btn-themes { --ui-btn-icon: url(/bitrix/js/ui/buttons/icons/images/ui-apps-black.svg?v=1.1); }
 /* endregion */
 
+/* region ui-btn-icon-vibecode */
+.ui-btn-icon-vibecode {
+	--ui-btn-icon: var(--o-ui-icon-set__path_vibecode);
+}
+/* endregion */
+
 /* region ui-btn-icon-image */
 .ui-btn.--air.ui-btn-icon-image,
 .bitrix24-light-theme .ui-btn.--air.ui-btn-icon-image,

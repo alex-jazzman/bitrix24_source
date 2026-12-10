@@ -119,8 +119,7 @@ this.BX = this.BX || {};
 					main_core.ajax.runComponentAction('bitrix:tasks.tag.list', 'deleteTagGroup', {
 						mode: 'class',
 						data: {
-							tags: this.tagStorage,
-							groupId: this.groupId
+							tags: this.tagStorage
 						}
 					}).then(response => {
 						if (response.status === 'success') {
@@ -133,8 +132,7 @@ this.BX = this.BX || {};
 					main_core.ajax.runComponentAction('bitrix:tasks.tag.list', 'deleteTag', {
 						mode: 'class',
 						data: {
-							tagId: tagId,
-							groupId: this.groupId
+							tagId: tagId
 						}
 					}).then(response => {
 						if (response.status === 'success') {
@@ -181,8 +179,7 @@ this.BX = this.BX || {};
 						mode: 'class',
 						data: {
 							tagId: tagId,
-							newName: newName,
-							groupId: this.groupId
+							newName: newName
 						}
 					}).then(response => {
 						result = response.data;
@@ -257,8 +254,7 @@ this.BX = this.BX || {};
 				main_core.ajax.runComponentAction('bitrix:tasks.tag.list', 'deleteTagGroup', {
 					mode: 'class',
 					data: {
-						tags: tags,
-						groupId: this.groupId
+						tags: tags
 					}
 				}).then(response => {
 					if (response.status === 'success') {

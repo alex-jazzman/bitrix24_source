@@ -8,6 +8,8 @@ jn.define('im/messenger/controller/recent/service/vuex/copilot', (require, expor
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { AnchorMutationHandler } = require('im/messenger/controller/recent/service/vuex/lib/handlers/anchor');
 	const { CounterMutationHandler } = require('im/messenger/controller/recent/service/vuex/lib/handlers/counter');
+	const { FolderPinMutationHandler } = require('im/messenger/controller/recent/service/vuex/lib/handlers/folder-pin');
+	const { createFolderPinSorter } = require('im/messenger/controller/recent/service/lib/folder-pin');
 
 	/**
 	 * @implements {IVuexService}
@@ -21,6 +23,7 @@ jn.define('im/messenger/controller/recent/service/vuex/copilot', (require, expor
 
 			this.anchor = new AnchorMutationHandler(this.recentLocator, this.logger);
 			this.counter = new CounterMutationHandler(this.recentLocator, this.logger);
+			this.folderPin = new FolderPinMutationHandler(this.recentLocator, this.logger);
 			this.subscribeEvents();
 		}
 
@@ -34,11 +37,13 @@ jn.define('im/messenger/controller/recent/service/vuex/copilot', (require, expor
 
 		subscribeEvents()
 		{
+			super.subscribeEvents();
 			this.#subscribeStoreMutation();
 		}
 
 		unsubscribeEvents()
 		{
+			super.unsubscribeEvents();
 			this.#unsubscribeStoreMutation();
 		}
 
@@ -59,6 +64,9 @@ jn.define('im/messenger/controller/recent/service/vuex/copilot', (require, expor
 				.on('anchorModel/add', this.anchor.addHandler)
 				.on('anchorModel/delete', this.anchor.deleteHandler)
 				.on('anchorModel/deleteMany', this.anchor.deleteManyHandler)
+				.on('folderPinModel/add', this.folderPin.addHandler)
+				.on('folderPinModel/delete', this.folderPin.deleteHandler)
+				.on('folderPinModel/set', this.folderPin.setHandler)
 			;
 		}
 
@@ -79,6 +87,9 @@ jn.define('im/messenger/controller/recent/service/vuex/copilot', (require, expor
 				.off('anchorModel/add', this.anchor.addHandler)
 				.off('anchorModel/delete', this.anchor.deleteHandler)
 				.off('anchorModel/deleteMany', this.anchor.deleteManyHandler)
+				.off('folderPinModel/add', this.folderPin.addHandler)
+				.off('folderPinModel/delete', this.folderPin.deleteHandler)
+				.off('folderPinModel/set', this.folderPin.setHandler)
 			;
 		}
 
@@ -192,15 +203,30 @@ jn.define('im/messenger/controller/recent/service/vuex/copilot', (require, expor
 				return;
 			}
 
-			const firstPageItems = this.storeManager.store.getters['recentModel/getCopilotFirstPage']();
+			this.#renderFirstPage();
+		};
+
+		/**
+		 * The first page of the tab, ordered by the pin set of the folder behind it while the list
+		 * has a folder-scoped source of the pin.
+		 */
+		#renderFirstPage()
+		{
+			const idCollection = this.storeManager.store.getters['recentModel/getCopilotIdCollection']();
+			// the page query is called directly: recentModel/getCopilotFirstPage is shared with the
+			// selectors, which stay on the general pin flag
+			const firstPageItems = this.storeManager.store.getters['recentModel/getFirstPageByIdCollection'](
+				idCollection,
+				createFolderPinSorter(this.recentLocator),
+			);
 			if (firstPageItems.length === 0)
 			{
-				this.logger.log('recentFirstPageHandler: firstPageItems is empty');
+				this.logger.log('#renderFirstPage: firstPageItems is empty');
 			}
 
 			this.recentLocator.get('render').setItems(firstPageItems);
 			void this.recentLocator.get('render').renderInstant();
-		};
+		}
 
 		/**
 		 * @param {MutationPayload<RecentDeleteData>} payload

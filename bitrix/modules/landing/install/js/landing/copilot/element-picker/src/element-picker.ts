@@ -105,6 +105,16 @@ export class ElementPicker
 
 	static getInstance(): ElementPicker
 	{
+		const { editorWindow } = PageObject.findEditorWindows();
+		if (editorWindow && editorWindow !== window)
+		{
+			const editorPicker = Reflect.get(editorWindow, 'BX')?.Landing?.Copilot?.ElementPicker;
+			if (editorPicker && editorPicker !== ElementPicker)
+			{
+				return editorPicker.getInstance();
+			}
+		}
+
 		if (!ElementPicker.instance)
 		{
 			ElementPicker.instance = new ElementPicker();

@@ -22,16 +22,15 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 	const { LikesPanel } = require('tasks/layout/task/view-new/ui/likes-panel');
 	const { ActionButtons } = require('tasks/layout/task/view-new/ui/action-buttons');
 	const { StatusBadge } = require('tasks/layout/task/view-new/ui/status-badge');
-	const { CommentsButton } = require('tasks/layout/task/view-new/ui/comments-button');
 	const { ChatButton } = require('tasks/layout/task/view-new/ui/chat-button');
 	const { TaskEditForm } = require('tasks/layout/task/view-new/ui/task-edit-form');
+	const { loadTaskEmailField } = require('tasks/layout/task/fields/email/loader');
 	const { AccessToast } = require('tasks/layout/task/view-new/services/access-toast');
 	const { LayoutButtons } = require('tasks/layout/task/view-new/services/layout-buttons');
 	const { StickyTitle } = require('tasks/layout/task/view-new/services/sticky-title');
 	const { PullListener } = require('tasks/layout/task/view-new/services/pull-listener');
 	const { CommentsOpener } = require('tasks/layout/task/comments-opener');
 	const { ActionMenu, TopMenuEngine } = require('tasks/layout/action-menu');
-	const { ActionId, ActionMeta } = require('tasks/layout/action-menu/actions');
 	const { executeIfOnline } = require('tasks/layout/online');
 	const { isOnline } = require('device/connection');
 	const { showOfflineToast, showToast, showErrorToast } = require('toast');
@@ -44,6 +43,7 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 	const { Type } = require('type');
 	const { StatusBlock } = require('ui-system/blocks/status-block');
 	const { makeLibraryImagePath } = require('asset-manager');
+	const { Button, ButtonSize } = require('ui-system/form/buttons/button');
 
 	const store = require('statemanager/redux/store');
 	const { dispatch } = store;
@@ -78,7 +78,6 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 	const { reactionsUpserted } = require('statemanager/redux/slices/reactions');
 	const { reactionsVoteSignTokenUpserted } = require('statemanager/redux/slices/reactions-vote-key');
 	const { settingsUpserted } = require('statemanager/redux/slices/settings');
-	const { fetch, setFromServer } = require('tasks/statemanager/redux/slices/tasks-results');
 	const { tail } = require('tasks/statemanager/redux/slices/tasks-results-v2');
 	const { observeCreationError } = require('tasks/statemanager/redux/slices/tasks/observers/creation-error-observer');
 	const { AnalyticsEvent } = require('analytics');
@@ -130,6 +129,12 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 
 			this.layout = null;
 			this.markedAsViewed = true;
+			this.focusChecklistAfterCompletionReturn = this.focusChecklistAfterCompletionReturn.bind(this);
+			this.refreshTaskAfterChecklistCompletion = this.refreshTaskAfterChecklistCompletion.bind(this);
+			this.taskCompletionCallbacks = {
+				focusChecklist: this.focusChecklistAfterCompletionReturn,
+				refreshTask: this.refreshTaskAfterChecklistCompletion,
+			};
 
 			/** @type {Form|null|undefined} */
 			this.formRef = null;
@@ -152,6 +157,7 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 			this.bindFormRef = this.bindFormRef.bind(this);
 			this.scrollableProvider = this.scrollableProvider.bind(this);
 			this.onChangeField = this.onChangeField.bind(this);
+			this.onSaveDescription = this.onSaveDescription.bind(this);
 			this.onChangeUserField = this.onChangeUserField.bind(this);
 			this.onChangeProjectField = this.onChangeProjectField.bind(this);
 			this.onChangeSubTaskField = this.onChangeSubTaskField.bind(this);
@@ -202,16 +208,12 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 
 			this.pullListener = new PullListener({
 				taskId: this.#taskId,
-				isChatFeatureEnabled: this.props.isChatFeatureEnabled,
 				callbacks: {
 					[PullCommand.TASK_UPDATE]: () => this.#getTaskData(),
 					[PullCommand.COMMENT_ADD]: () => this.#getTaskData(),
 					[PullCommand.TASK_TIMER_START]: () => this.#getTaskData(),
 					[PullCommand.TASK_TIMER_STOP]: () => this.#getTaskData(),
 					[PullCommand.USER_OPTION_CHANGED]: () => this.#getTaskData(),
-					[PullCommand.TASK_RESULT_CREATE]: () => this.#getTaskResultData(),
-					[PullCommand.TASK_RESULT_UPDATE]: () => this.#getTaskResultData(),
-					[PullCommand.TASK_RESULT_DELETE]: () => this.#getTaskResultData(),
 				},
 			});
 
@@ -289,6 +291,7 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 		componentDidMount()
 		{
 			this.pullListener.subscribe();
+			this.#loadTaskEmailField();
 
 			BX.addCustomEvent('tasks.task.comments:onCommentsRead', (eventData) => {
 				if (Number(eventData.taskId) === this.#taskId)
@@ -298,11 +301,11 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 					);
 				}
 			});
-			BX.addCustomEvent('task.view.onCommentAction', (eventData) => this.#onCommentAction(eventData));
 		}
 
 		componentWillUnmount()
 		{
+			this.checklistController.destructor();
 			this.pullListener.unsubscribe();
 			this.layoutButtons.unsubscribe();
 			this.stickyTitle.unsubscribe();
@@ -332,8 +335,12 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 			this.state = {
 				loading: false,
 				isForbidden: false,
+				isAccessRequested: false,
+				accessRequestStatus: null,
+				errorCode: null,
 				checklistLoading: selectHasChecklist(this.#task),
 				reactionsLoading: selectIsCreating(this.#task),
+				isTaskEmailFieldReady: false,
 			};
 
 			if (this.props.shouldOpenComments)
@@ -347,6 +354,7 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 			this.state = {
 				loading: true,
 				isForbidden: false,
+				isTaskEmailFieldReady: false,
 			};
 			this.layout.setTitle({ useProgress: true }, true);
 
@@ -400,8 +408,17 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 			}
 		}
 
-		#setForbiddenState()
+		#setForbiddenState(errorCode = null)
 		{
+			if (errorCode === 'access_denied')
+			{
+				this.setState({
+					errorCode,
+				});
+
+				this.loadAccessRequestStatus();
+			}
+
 			this.pullListener.unsubscribe();
 			this.unsubscribeTaskStateObserver?.();
 			this.unsubscribeChecklistStatsObserver?.();
@@ -429,60 +446,78 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 		/**
 		 * @param {object} [options = {}]
 		 * @param {boolean} [options.withResultData = false]
-		 * @return {Promise}
+		 * @return {Promise<object|false>}
 		 */
-		#getTaskData(options = {})
+		async #getTaskData(options = {})
 		{
 			const { withResultData = false } = options;
 
-			return new Promise((resolve) => {
-				new RunActionExecutor('tasksmobile.Task.get', {
+			try
+			{
+				const response = await new RunActionExecutor('tasksmobile.Task.get', {
 					taskId: this.#taskId,
 					params: {
-						WITH_RESULT_DATA: this.props.isChatFeatureEnabled ? 'N' : (withResultData ? 'Y' : 'N'),
+						WITH_RESULT_DATA: 'N',
 						WITH_CHECKLIST_DATA: 'N',
 						WORK_MODE: WorkModeByViewMode[this.view],
 						KANBAN_OWNER_ID: this.kanbanOwnerId,
 						MARKED_AS_VIEWED: this.markedAsViewed ? 'Y' : 'N',
 					},
-				})
-					.setHandler(async (response) => {
-						if (Type.isArray(response.data) && !Type.isArrayFilled(response.data))
-						{
-							dispatch(
-								taskRemoved({ taskId: this.#taskId }),
-							);
-							this.#setForbiddenState();
+				}).call(false);
 
-							return resolve(false);
-						}
+				const taskData = response?.data;
+				if (Type.isArray(taskData) && !Type.isArrayFilled(taskData))
+				{
+					dispatch(
+						taskRemoved({ taskId: this.#taskId }),
+					);
+					this.#setForbiddenState(response.errors?.[0]?.code ?? null);
 
-						this.#updateReduxStore(response.data);
-						this.chatId = this.#task.chatId;
+					return false;
+				}
 
-						if (this.props.isChatFeatureEnabled && withResultData)
-						{
-							await dispatch(
-								tail({
-									taskId: this.#taskId,
-									navigation: {
-										page: 1,
-										size: 3,
-									},
-								}),
-							);
-						}
+				if (response?.status !== 'success')
+				{
+					console.error(new Error('Failed to load task data from tasksmobile.Task.get'));
 
-						// redux loads checklists via a V2 fetch - we don't seed the tree from Task.get
-						this.checklistController.setGroupId(response.data.groupId);
+					return false;
+				}
 
-						this.#onAfterGetTaskData(response);
+				if (!Type.isObject(taskData) || Type.isArray(taskData))
+				{
+					console.error(new TypeError('Invalid response from tasksmobile.Task.get'));
 
-						return resolve(response.data);
-					})
-					.call(false)
-				;
-			});
+					return false;
+				}
+
+				this.#updateReduxStore(taskData);
+				this.chatId = this.#task.chatId;
+
+				if (withResultData)
+				{
+					await dispatch(
+						tail({
+							taskId: this.#taskId,
+							navigation: {
+								page: 1,
+								size: 3,
+							},
+						}),
+					);
+				}
+
+				this.checklistController.setGroupId(taskData.groupId);
+
+				this.#onAfterGetTaskData(response);
+
+				return taskData;
+			}
+			catch (error)
+			{
+				console.error(error);
+
+				return false;
+			}
 		}
 
 		#onAfterGetTaskData(response)
@@ -512,7 +547,6 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 				relatedtaskids = [],
 				taskstage = [],
 				kanban = null,
-				results,
 			} = responseData || {};
 
 			const actions = [
@@ -523,7 +557,6 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 				reactionsTemplateSettings && settingsUpserted(reactionsTemplateSettings),
 				groups.length > 0 && groupsUpserted(groups),
 				relatedtaskids.length > 0 && setRelatedTasks({ taskId: this.#taskId, relatedTasks: relatedtaskids }),
-				Type.isArray(results) && setFromServer({ taskId: this.#taskId, results }),
 				taskstage.length > 0 && taskStageUpserted(taskstage),
 				kanban && setKanbanSettings(this.#prepareKanbanData(kanban, this.getCurrentTaskProjectId(tasks))),
 			].filter(Boolean);
@@ -560,13 +593,32 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 			};
 		}
 
-		#getTaskResultData()
+		completeTask(taskId = this.#taskId)
 		{
-			dispatch(
-				fetch({
-					taskId: this.#taskId,
-				}),
-			);
+			return ActionMeta[ActionId.COMPLETE]?.handleAction({
+				taskId,
+				layout: this.layout,
+				ownerId: this.kanbanOwnerId,
+				options: { callbacks: this.taskCompletionCallbacks },
+			});
+		}
+
+		async focusChecklistAfterCompletionReturn()
+		{
+			await this.formRef?.scrollToField(Field.CHECKLIST);
+			this.formRef?.getField(Field.CHECKLIST)?.highlight?.();
+		}
+
+		async refreshTaskAfterChecklistCompletion()
+		{
+			const [taskData] = await Promise.all([
+				this.#getTaskData(),
+				this.checklistController.fetch(),
+			]);
+			if (!taskData)
+			{
+				throw new Error('Failed to refresh task after checklist completion');
+			}
 		}
 
 		#observeTaskState()
@@ -594,8 +646,36 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 					this.#setForbiddenState();
 				}
 
+				if (nextTask !== prevTask)
+				{
+					this.#loadTaskEmailField();
+				}
+
 				prevTask = nextTask;
 			});
+		}
+
+		/**
+		 * The block of the source letter is an optional part of the card, so nothing waits for it:
+		 * the card opens, and the field is loaded only for a task that really carries a letter -
+		 * which is what keeps a card without one from paying for the extension at all.
+		 */
+		#loadTaskEmailField()
+		{
+			if (this.state.isTaskEmailFieldReady === true)
+			{
+				return;
+			}
+
+			loadTaskEmailField(this.props.isTaskEmailFeatureEnabled, this.#task?.email)
+				.then((isReady) => {
+					if (isReady && this.state.isTaskEmailFieldReady !== true)
+					{
+						this.setState({ isTaskEmailFieldReady: true });
+					}
+				})
+				.catch(console.error)
+			;
 		}
 
 		onCreationErrorChange({ added })
@@ -603,42 +683,6 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 			if (added.some((task) => task.id === this.#task.id))
 			{
 				this.close();
-			}
-		}
-
-		#onCommentAction(eventData)
-		{
-			const { taskId, userId, action } = eventData;
-
-			if (
-				Number(taskId) !== Number(this.#taskId)
-				|| Number(userId) !== Number(this.props.userId)
-				|| this.props.isChatFeatureEnabled
-			)
-			{
-				return;
-			}
-
-			switch (action)
-			{
-				case 'deadlineChange':
-					this.formRef?.getField(Field.DEADLINE)?.getContentClickHandler()?.();
-					break;
-
-				case 'taskApprove':
-					ActionMeta[ActionId.APPROVE]?.handleAction({ taskId });
-					break;
-
-				case 'taskDisapprove':
-					ActionMeta[ActionId.DISAPPROVE]?.handleAction({ taskId });
-					break;
-
-				case 'taskComplete':
-					ActionMeta[ActionId.COMPLETE]?.handleAction({ taskId });
-					break;
-
-				default:
-					break;
 			}
 		}
 
@@ -685,7 +729,7 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 				return;
 			}
 
-			let actions = [
+			const actions = [
 				ActionMenu.action.pin,
 				ActionMenu.action.unpin,
 				ActionMenu.action.mute,
@@ -705,15 +749,9 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 				ActionMenu.action.extraSettings,
 				ActionMenu.action.copyId,
 				ActionMenu.action.copy,
-				ActionMenu.action.openChat,
 				ActionMenu.action.share,
 				ActionMenu.action.remove,
 			];
-
-			if (this.props.isChatFeatureEnabled)
-			{
-				actions = actions.filter((action) => action !== ActionMenu.action.openChat);
-			}
 
 			(new ActionMenu({
 				actions,
@@ -812,10 +850,31 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 				}
 
 				default:
-					void this.updateTask(data.fieldId, data.value, data.extendedValue);
+					// Description update rejects on failure, and this call is fire-and-forget.
+					void this.updateTask(data.fieldId, data.value, data.extendedValue).catch(console.error);
 			}
 
 			return null;
+		}
+
+		onSaveDescription(bbcode, files)
+		{
+			return this.updateTask(Field.DESCRIPTION, bbcode, files);
+		}
+
+		#rollbackRejectedDescriptionUpdate(action)
+		{
+			if (!action.meta?.requestId)
+			{
+				return;
+			}
+
+			dispatch(update.fulfilled(
+				{ status: 'error', data: null, errors: [] },
+				action.meta.requestId,
+				action.meta.arg,
+				{ rollback: true },
+			));
 		}
 
 		async onChangeFiles(data)
@@ -1134,6 +1193,61 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 			return `${prefix}_${code}`;
 		}
 
+		loadAccessRequestStatus()
+		{
+			if (this.state.accessRequestStatus === 'loading')
+			{
+				return;
+			}
+			this.setState({ accessRequestStatus: 'loading' });
+
+			new RunActionExecutor('tasks.V2.Task.Access.isRequested', {
+				task: { id: this.#taskId, },
+			})
+				.enableJson()
+				.setHandler(async (response) => {
+					this.setState({
+						isAccessRequested: Boolean(response.data),
+						accessRequestStatus: null,
+					});
+				})
+				.call(false)
+				.catch(() => {
+					this.setState({ accessRequestStatus: null });
+					showErrorToast({message: Loc.getMessage('M_TASK_DETAILS_NO_ACCESS_TASK_POPUP_SOME_ERROR')});
+				})
+			;
+		}
+
+		sendAccessRequest()
+		{
+			if (this.state.accessRequestStatus === 'loading')
+			{
+				return;
+			}
+			this.setState({ isAccessRequested: true, });
+
+			new RunActionExecutor('tasks.V2.Task.Access.request', {
+				task: { id: this.#taskId, },
+			})
+				.enableJson()
+				.setHandler( async (response) => {
+					if (response.status === 'success')
+					{
+						return;
+					}
+
+					this.setState({ isAccessRequested: false, });
+					showErrorToast({ message: response?.errors?.[0]?.message ?? Loc.getMessage('M_TASK_DETAILS_NO_ACCESS_TASK_POPUP_SOME_ERROR') });
+				})
+				.call(false)
+				.catch(() => {
+					this.setState({ isAccessRequested: false, });
+					showErrorToast({message: Loc.getMessage('M_TASK_DETAILS_NO_ACCESS_TASK_POPUP_SOME_ERROR')});
+				})
+			;
+		}
+
 		// region render
 
 		render()
@@ -1147,7 +1261,7 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 				loading && this.#renderLoadingState(),
 				isForbidden && this.#renderForbiddenState(),
 				ready && this.#renderTaskContent(),
-				ready && this.#renderCommentsButton(),
+				ready && this.#renderChatButton(),
 			);
 		}
 
@@ -1161,19 +1275,60 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 
 		#renderForbiddenState()
 		{
+			const renderParams = {
+				title: null,
+				description: null,
+				imageName: null,
+				buttons: [],
+			};
+
+			if (this.state.errorCode === 'access_denied')
+			{
+				renderParams.title = Loc.getMessage('M_TASK_DETAILS_NO_ACCESS_TASK_POPUP_TITLE');
+				renderParams.description = Loc.getMessage('M_TASK_DETAILS_NO_ACCESS_TASK_POPUP_DESCRIPTION');
+				renderParams.imageName = 'marshmallow-access.png';
+				renderParams.buttons = [Button({
+					testId: this.getTestId('RequestAccessButton'),
+					size: ButtonSize.M,
+					text: Loc.getMessage('M_TASK_DETAILS_NO_ACCESS_REQUEST_TITLE'),
+					disabled: this.state.isAccessRequested || this.state.accessRequestStatus === 'loading',
+					onClick: () => {
+						this.sendAccessRequest();
+					},
+					onDisabledClick: () => {
+						if (this.state.accessRequestStatus === 'loading')
+						{
+							return;
+						}
+
+						showToast({
+							message: Loc.getMessage('M_TASK_DETAILS_NO_ACCESS_TASK_POPUP_ACCESS_ALREADY_REQUESTED'),
+						});
+					},
+				})];
+			}
+			else
+			{
+				renderParams.title = Loc.getMessage('M_TASK_DETAILS_NO_TASK_POPUP_TITLE_MSGVER_1');
+				renderParams.description = Loc.getMessage('M_TASK_DETAILS_NO_TASK_POPUP_DESCRIPTION_MSGVER_1');
+				renderParams.imageName = 'marshmallow-no-item.png';
+				renderParams.buttons = [];
+			}
+
 			return StatusBlock({
+				testId: this.getTestId('ForbiddenScreen'),
 				image: Image({
 					resizeMode: 'contain',
 					style: {
-						width: 152,
-						height: 140,
+						width: 213,
+						height: 213,
 					},
-					svg: {
-						uri: makeLibraryImagePath('access.svg', 'empty-states'),
-					},
+					uri: makeLibraryImagePath(renderParams.imageName, 'empty-states', 'tasks', false),
 				}),
-				title: Loc.getMessage('M_TASK_DETAILS_NO_TASK_POPUP_TITLE'),
-				description: Loc.getMessage('M_TASK_DETAILS_NO_TASK_POPUP_DESCRIPTION'),
+				title: renderParams.title,
+				description: renderParams.description,
+				buttons: renderParams.buttons,
+				emptyScreen: true,
 			});
 		}
 
@@ -1218,6 +1373,7 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 						testId: this.getTestId('Form'),
 						parentWidget: this.layout,
 						onChange: this.onChangeField,
+						onSaveDescription: this.onSaveDescription,
 						updateDeadline: this.#actions.updateDeadline,
 						onBlur: this.onBlurField,
 						scrollableProvider: this.scrollableProvider,
@@ -1233,6 +1389,7 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 						userId: this.props.userId,
 						checklistController: this.checklistController,
 						checklistLoading: this.state.checklistLoading,
+						taskCompletionCallbacks: this.taskCompletionCallbacks,
 						analyticsLabel: this.props.analyticsLabel,
 						view: this.view,
 						isStageSelectorInitiallyHidden: this.#isStageSelectorInitiallyHidden(),
@@ -1240,7 +1397,8 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 						isFlowToolDisabled: this.props.isFlowToolDisabled,
 						maxDeadlineChangeDate: this.#task.maxDeadlineChangeDate,
 						deadlineChangesLeft: this.#task.deadlineChangesLeft,
-						isChatFeatureEnabled: this.props.isChatFeatureEnabled,
+						isTextEditorFeatureEnabled: this.props.isTextEditorFeatureEnabled,
+						isTaskEmailBlockReady: this.state.isTaskEmailFieldReady === true,
 					}),
 				),
 			);
@@ -1284,6 +1442,7 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 				taskId: this.#taskId,
 				testId: this.getTestId('ActionButtons'),
 				layout: this.layout,
+				completionCallbacks: this.taskCompletionCallbacks,
 				showDivider: form.hasCompactVisibleFields(),
 				analyticsLabel: this.props.analyticsLabel,
 				ownerId: this.kanbanOwnerId,
@@ -1313,7 +1472,7 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 			return View({});
 		}
 
-		#renderCommentsButton()
+		#renderChatButton()
 		{
 			const { loading, ahaMoments = [] } = this.state;
 
@@ -1321,20 +1480,11 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 				'chat_button_moment_enabled',
 			));
 
-			if (this.props.isChatFeatureEnabled)
-			{
-				return ChatButton({
-					taskId: this.#taskId,
-					testId: this.getTestId('ChatButton'),
-					onClick: this.openChat,
-					shouldShowAhaMoment,
-				});
-			}
-
-			return CommentsButton({
+			return ChatButton({
 				taskId: this.#taskId,
-				testId: this.getTestId('CommentsButton'),
-				onClick: this.openComments,
+				testId: this.getTestId('ChatButton'),
+				onClick: this.openChat,
+				shouldShowAhaMoment,
 			});
 		}
 
@@ -1366,7 +1516,7 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 				const reduxFields = this.prepareReduxFields(field, value, extendedValue);
 				if (!this.isAnyReduxFieldChanged(reduxFields))
 				{
-					return;
+					return Promise.resolve();
 				}
 
 				if (
@@ -1382,11 +1532,11 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 						}),
 					);
 
-					return;
+					return Promise.resolve();
 				}
 
 				const serverFields = this.prepareServerFields(field, value, extendedValue);
-				dispatch(
+				const updatePromise = dispatch(
 					update({
 						taskId: this.#taskId,
 						reduxFields,
@@ -1394,9 +1544,44 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 						withStageData: field === Field.PROJECT ? 'Y' : 'N',
 						userId: this.kanbanOwnerId,
 					}),
-				).then((response) => {
+				);
+
+				if (field === Field.DESCRIPTION)
+				{
+					return updatePromise.then((action) => {
+						if (action.meta?.requestStatus === 'rejected')
+						{
+							this.#rollbackRejectedDescriptionUpdate(action);
+						}
+
+						return updatePromise.unwrap();
+					}).then((response) => {
+						const firstError = response?.errors?.[0];
+						if (response?.status !== 'success' || firstError)
+						{
+							const message = firstError?.message || firstError || 'Task description update failed';
+							const error = new Error(String(message));
+
+							error.response = response;
+
+							throw error;
+						}
+
+						this.#onAfterFieldUpdate(field, value, { payload: response });
+
+						return response;
+					});
+				}
+
+				return updatePromise.then((response) => {
 					this.#onAfterFieldUpdate(field, value, response);
-				}).catch(console.error);
+
+					return response;
+				}).catch((error) => {
+					console.error(error);
+
+					return null;
+				});
 			};
 
 			switch (field)
@@ -1471,9 +1656,14 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 					break;
 				}
 
+				case Field.DESCRIPTION:
+					return dispatchTaskUpdater();
+
 				default:
-					dispatchTaskUpdater();
+					return dispatchTaskUpdater();
 			}
+
+			return Promise.resolve();
 		}
 
 		#onAfterFieldUpdate(field, value, response)
@@ -1770,5 +1960,5 @@ jn.define('tasks/layout/task/view-new', (require, exports, module) => {
 		}
 	}
 
-	module.exports = { TaskView };
+	module.exports = { TaskView, TaskEditForm };
 });

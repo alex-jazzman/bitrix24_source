@@ -21,3 +21,4 @@ $MESS['TASKS_V2_DESCRIPTION_CHECKSUM_ERROR_TITLE'] = 'Сохранить ваш�
 $MESS['TASKS_V2_DESCRIPTION_CHECKSUM_ERROR_DESC_M'] = 'Пока вы редактировали описание, #NAME# изменил его. Если вы сохраните свою версию, эти изменения будут удалены';
 $MESS['TASKS_V2_DESCRIPTION_CHECKSUM_ERROR_DESC_F'] = 'Пока вы редактировали описание, #NAME# изменила его. Если вы сохраните свою версию, эти изменения будут удалены';
 $MESS['TASKS_V2_DESCRIPTION_CHECKSUM_ERROR_BUTTON_OK'] = 'Сохранить мою версию';
+$MESS["TASKS_V2_DESCRIPTION_QUOTE_TO_CHECKLIST"] = "Добавить в чек-лист";

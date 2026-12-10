@@ -32,6 +32,7 @@ jn.define('selector/widget/entity', (require, exports, module) => {
 				sectionTitles,
 				shouldRenderHiddenItemsInList,
 				integrateSelectorToParentLayout,
+				scopes,
 			} = props;
 
 			if (!Array.isArray(entityIds) || entityIds.length === 0)
@@ -71,7 +72,7 @@ jn.define('selector/widget/entity', (require, exports, module) => {
 				initSelectedIds: initSelectedIds || [],
 				undeselectableIds: undeselectableIds || [],
 				returnKey: BaseSelectorEntity.getReturnKey(),
-				scopes: this.getScopes(),
+				scopes: Array.isArray(scopes) ? scopes : this.getScopes(),
 				sectionTitles,
 				shouldRenderHiddenItemsInList,
 				animation: this.getPickerAnimation(),

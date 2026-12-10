@@ -64,7 +64,11 @@ export const ProcessDataList = defineComponent({
 					{{ group.hint }}
 				</p>
 				<ul v-else class="bizprocdesigner-process-data-list__items">
-					<li v-for="item in group.items" :key="itemId(item)">
+					<li
+						v-for="item in group.items"
+						:key="itemId(item)"
+						data-testid="bizprocdesigner-process-data-list-item"
+					>
 						<button
 							type="button"
 							class="bizprocdesigner-process-data-item"

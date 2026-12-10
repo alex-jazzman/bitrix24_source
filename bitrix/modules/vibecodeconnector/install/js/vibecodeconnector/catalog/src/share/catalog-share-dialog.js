@@ -1,4 +1,4 @@
-import { Loc, Type } from 'main.core';
+import { Loc } from 'main.core';
 import { AirButtonStyle } from 'ui.buttons';
 import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 import { Center as NotificationCenter, Position } from 'ui.notification';
@@ -18,7 +18,6 @@ import {
 import {
 	Audience,
 	type AudienceValue,
-	type CatalogChatWritingResult,
 	type CatalogLinkState,
 	type CatalogShareApplication,
 	type CatalogShareDraft,
@@ -31,6 +30,13 @@ export type CatalogShareDialogStateValue = CatalogShareViewStateValue;
 
 export const CATALOG_SHARE_DIALOG_WIDTH = 588;
 
+export type CatalogShareDialogScreenValue = 'access' | 'publicLink';
+
+export const CatalogShareDialogScreen = Object.freeze({
+	Access: 'access',
+	PublicLink: 'publicLink',
+});
+
 export const CatalogShareDialogState = Object.freeze({
 	Loading: CatalogShareViewState.Loading,
 	Ready: CatalogShareViewState.Audience,
@@ -38,6 +44,7 @@ export const CatalogShareDialogState = Object.freeze({
 	MemberDraft: CatalogShareViewState.MemberDraft,
 	SavingShare: CatalogShareViewState.SavingShare,
 	RefreshingLink: CatalogShareViewState.RefreshingLink,
+	LinkMissing: CatalogShareViewState.LinkMissing,
 	GeneratingDefaultLink: CatalogShareViewState.GeneratingDefaultLink,
 	LinkSettings: CatalogShareViewState.LinkSettings,
 	ConfirmAnonymousLink: CatalogShareViewState.ConfirmAnonymousLink,
@@ -51,17 +58,16 @@ type CatalogShareApi = {
 	setShare: (catalogItemId: number, share: CatalogShareState) => Promise<CatalogShareState>,
 	getLink: (catalogItemId: number) => Promise<CatalogLinkState>,
 	setLink: (catalogItemId: number, payload: SetCatalogLinkPayload) => Promise<CatalogLinkState>,
-	setChatWriting?: (catalogItemId: number, allowed: boolean) => Promise<CatalogChatWritingResult>,
 };
 
 type CatalogShareDialogOptions = {
 	application: CatalogShareApplication,
 	trigger: HTMLElement,
+	screen?: CatalogShareDialogScreenValue,
 	api?: CatalogShareApi,
 	selectorFactory?: EntitySelectorFactory,
 	copyText?: (text: string) => Promise<boolean>,
 	now?: () => Date,
-	onChatWritingChanged?: (allowed: boolean) => void,
 };
 
 type ConfirmationOptions = {
@@ -77,6 +83,7 @@ export class CatalogShareDialog
 {
 	#application: CatalogShareApplication;
 	#trigger: HTMLElement;
+	#screen: CatalogShareDialogScreenValue;
 	#api: CatalogShareApi;
 	#machine: CatalogShareStateMachine;
 	#view: CatalogShareDialogView;
@@ -90,9 +97,6 @@ export class CatalogShareDialog
 	#shareReloadRequest: Promise<void> | null = null;
 	#linkReloadRequest: Promise<void> | null = null;
 	#applicationLinkCopyRequest: Promise<void> | null = null;
-	#chatWritingRequest: Promise<void> | null = null;
-	#chatWritingAllowed: ?boolean = null;
-	#onChatWritingChanged: ((allowed: boolean) => void) | null;
 	#copyText: (text: string) => Promise<boolean>;
 	#now: () => Date;
 	#shown: boolean = false;
@@ -102,12 +106,11 @@ export class CatalogShareDialog
 	{
 		this.#application = options.application;
 		this.#trigger = options.trigger;
+		this.#screen = options.screen === CatalogShareDialogScreen.PublicLink
+			? CatalogShareDialogScreen.PublicLink
+			: CatalogShareDialogScreen.Access;
 		this.#api = options.api ?? catalogShareApi;
 		this.#copyText = options.copyText ?? this.#copyToClipboard;
-		this.#chatWritingAllowed = Type.isBoolean(options.application.appChatWritingAllowed)
-			? options.application.appChatWritingAllowed
-			: null;
-		this.#onChatWritingChanged = options.onChatWritingChanged ?? null;
 		this.#now = options.now ?? (() => new Date());
 		this.#machine = new CatalogShareStateMachine();
 		this.#view = new CatalogShareDialogView({
@@ -121,20 +124,18 @@ export class CatalogShareDialog
 				onSetMembers: this.#handleSetMembers,
 				onSaveShare: this.#handleSaveShare,
 				onCopyApplicationLink: this.#handleCopyApplicationLink,
-				onOpenLinkSettings: this.#handleOpenLinkSettings,
-				onCloseLinkSettings: this.#handleCloseLinkSettings,
 				onSetLinkExpiryEnabled: this.#handleSetLinkExpiryEnabled,
 				onSetLinkExpiry: this.#handleSetLinkExpiry,
 				onSetLinkRequireB24Auth: this.#handleSetLinkRequireB24Auth,
 				onSaveAndCopyLink: this.#handleSaveAndCopyLink,
 				onRequestPortalLinkRevoke: this.#handleRequestPortalLinkRevoke,
-				onSetChatWriting: this.#handleSetChatWriting,
+				onCreateLink: this.#handleCreateLink,
 			},
 		});
 
 		const rendering = this.#view.render(this.#machine.getSnapshot());
 		this.#dialog = new Dialog({
-			title: Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_TITLE'),
+			title: this.#getTitle(),
 			width: CATALOG_SHARE_DIALOG_WIDTH,
 			content: rendering.content,
 			leftButtons: rendering.leftButtons,
@@ -192,7 +193,22 @@ export class CatalogShareDialog
 			this.#render();
 		}
 
-		const request = Promise.all([
+		const load = this.#isPublicLinkScreen() ? this.#loadPublicLink() : this.#loadAccess();
+		const request = load.finally(() => {
+			if (this.#request === request)
+			{
+				this.#request = null;
+			}
+		});
+
+		this.#request = request;
+
+		return request;
+	}
+
+	#loadAccess(): Promise<void>
+	{
+		return Promise.all([
 			this.#api.getShare(this.#application.id).then(
 				(share) => ({ value: share, errorCode: null }),
 				(error) => ({ value: null, errorCode: this.#getErrorCode(error) }),
@@ -217,17 +233,38 @@ export class CatalogShareDialog
 				this.#syncDraft();
 				this.#render();
 			})
-			.finally(() => {
-				if (this.#request === request)
+		;
+	}
+
+	#loadPublicLink(): Promise<void>
+	{
+		return Promise.resolve(this.#api.getLink(this.#application.id))
+			.then(
+				(linkState) => ({ value: linkState, errorCode: null }),
+				(error) => ({ value: null, errorCode: this.#getErrorCode(error) }),
+			)
+			.then((linkResult) => {
+				if (this.#destroyed)
 				{
-					this.#request = null;
+					return;
 				}
+
+				this.#machine.settlePublicLinkLoading(linkResult.value, linkResult.errorCode, this.#now());
+				this.#render();
 			})
 		;
+	}
 
-		this.#request = request;
+	#isPublicLinkScreen(): boolean
+	{
+		return this.#screen === CatalogShareDialogScreen.PublicLink;
+	}
 
-		return request;
+	#getTitle(): string
+	{
+		return Loc.getMessage(this.#isPublicLinkScreen()
+			? 'VIBECODECONNECTOR_CATALOG_SHARE_LINK_TITLE'
+			: 'VIBECODECONNECTOR_CATALOG_ACCESS_TITLE');
 	}
 
 	getState(): CatalogShareDialogStateValue
@@ -260,6 +297,11 @@ export class CatalogShareDialog
 				this.#shareReloadRequest = null;
 			}
 		});
+
+		if (this.#machine.getSnapshot().linkErrorCode !== null)
+		{
+			this.#handleRetryLink();
+		}
 	};
 
 	async #reloadShare(): Promise<void>
@@ -289,6 +331,13 @@ export class CatalogShareDialog
 	}
 
 	#handleRetryLink = (): void => {
+		if (this.#isPublicLinkScreen())
+		{
+			void this.refresh();
+
+			return;
+		}
+
 		if (this.#linkReloadRequest !== null || this.#destroyed || !this.#machine.beginLinkReload())
 		{
 			return;
@@ -329,6 +378,7 @@ export class CatalogShareDialog
 
 		this.#syncDraft();
 		this.#render();
+		this.#showLinkRevokeConfirmation();
 	}
 
 	#handleSelectAudience = (audience: AudienceValue): void => {
@@ -340,6 +390,11 @@ export class CatalogShareDialog
 			return;
 		}
 
+		this.#showLinkRevokeConfirmation();
+	};
+
+	#showLinkRevokeConfirmation(): void
+	{
 		const snapshot = this.#machine.getSnapshot();
 		if (snapshot.pendingAudience !== null)
 		{
@@ -354,7 +409,7 @@ export class CatalogShareDialog
 				onCancel: this.#handleCancelLinkRevoke,
 			});
 		}
-	};
+	}
 
 	#getPendingAudienceConfirmationTexts(
 		snapshot: CatalogShareSnapshot,
@@ -529,24 +584,6 @@ export class CatalogShareDialog
 		});
 	}
 
-	#handleOpenLinkSettings = (): void => {
-		if (this.#machine.openLinkSettings(this.#now()))
-		{
-			this.#render();
-			if (this.#machine.getSnapshot().status === CatalogShareViewState.GeneratingDefaultLink)
-			{
-				this.#startDefaultLinkGeneration();
-			}
-		}
-	};
-
-	#handleCloseLinkSettings = (): void => {
-		if (this.#machine.closeLinkSettings())
-		{
-			this.#render();
-		}
-	};
-
 	#handleSetLinkExpiry = (expiresAt: Date): void => {
 		if (this.#machine.setLinkExpiry(expiresAt))
 		{
@@ -603,7 +640,7 @@ export class CatalogShareDialog
 			}
 
 			this.#render();
-			this.#startLinkRequest(payload, true, false);
+			this.#startLinkRequest(payload, true);
 		}
 		catch (error)
 		{
@@ -622,7 +659,7 @@ export class CatalogShareDialog
 		{
 			const payload = this.#machine.confirmAnonymousLinkSave(this.#now());
 			this.#render();
-			this.#startLinkRequest(payload, true, false);
+			this.#startLinkRequest(payload, true);
 		}
 		catch (error)
 		{
@@ -638,69 +675,6 @@ export class CatalogShareDialog
 			this.#render();
 		}
 	};
-
-	#handleSetChatWriting = (allowed: boolean): void => {
-		if (this.#chatWritingRequest !== null || this.#destroyed || !Type.isBoolean(this.#chatWritingAllowed))
-		{
-			return;
-		}
-
-		if (allowed === this.#chatWritingAllowed)
-		{
-			return;
-		}
-
-		const request = this.#saveChatWriting(allowed);
-		this.#chatWritingRequest = request;
-		void request.finally(() => {
-			if (this.#chatWritingRequest === request)
-			{
-				this.#chatWritingRequest = null;
-			}
-		});
-	};
-
-	async #saveChatWriting(allowed: boolean): Promise<void>
-	{
-		const previousAllowed = this.#chatWritingAllowed;
-		this.#view.setChatWriting(allowed, true);
-		this.#render();
-
-		let result: CatalogChatWritingResult | null = null;
-		try
-		{
-			result = await this.#api.setChatWriting?.(this.#application.id, allowed) ?? null;
-		}
-		catch
-		{
-			result = null;
-		}
-
-		if (this.#destroyed)
-		{
-			return;
-		}
-
-		if (result === null || result.ok !== true)
-		{
-			this.#view.setChatWriting(previousAllowed, false);
-			this.#render();
-			NotificationCenter.notify({
-				content: Loc.getMessage(result === null
-					? 'VIBECODECONNECTOR_CATALOG_SHARE_CHAT_WRITING_ERROR'
-					: 'VIBECODECONNECTOR_CATALOG_APP_CHAT_UNAVAILABLE'),
-				position: Position.TOP_RIGHT,
-				useAirDesign: true,
-			});
-
-			return;
-		}
-
-		this.#chatWritingAllowed = result.allowed;
-		this.#onChatWritingChanged?.(result.allowed);
-		this.#view.setChatWriting(result.allowed, false);
-		this.#render();
-	}
 
 	#handleRequestPortalLinkRevoke = (): void => {
 		if (this.#machine.requestPortalLinkRevoke())
@@ -728,7 +702,7 @@ export class CatalogShareDialog
 		{
 			const payload = this.#machine.confirmPortalLinkRevoke();
 			this.#render();
-			this.#startLinkRequest(payload, false, true);
+			this.#startLinkRequest(payload, false);
 		}
 		catch (error)
 		{
@@ -826,13 +800,9 @@ export class CatalogShareDialog
 		return true;
 	}
 
-	#startLinkRequest(
-		payload: SetCatalogLinkPayload,
-		copyAfterSave: boolean,
-		returnToAudience: boolean,
-	): void
+	#startLinkRequest(payload: SetCatalogLinkPayload, copyAfterSave: boolean): void
 	{
-		const request = this.#saveLink(payload, copyAfterSave, returnToAudience);
+		const request = this.#saveLink(payload, copyAfterSave);
 		this.#linkRequest = request;
 		void request.finally(() => {
 			if (this.#linkRequest === request)
@@ -842,11 +812,7 @@ export class CatalogShareDialog
 		});
 	}
 
-	async #saveLink(
-		payload: SetCatalogLinkPayload,
-		copyAfterSave: boolean,
-		returnToAudience: boolean,
-	): Promise<void>
+	async #saveLink(payload: SetCatalogLinkPayload, copyAfterSave: boolean): Promise<void>
 	{
 		try
 		{
@@ -857,10 +823,6 @@ export class CatalogShareDialog
 			}
 
 			this.#machine.completeLinkSave(linkState);
-			if (returnToAudience)
-			{
-				this.#machine.closeLinkSettings();
-			}
 			this.#syncDraft();
 			if (copyAfterSave && linkState.link !== null)
 			{
@@ -906,31 +868,32 @@ export class CatalogShareDialog
 		}
 	}
 
-	#startDefaultLinkGeneration(): void
-	{
+	#handleCreateLink = (): void => {
 		if (this.#linkRequest !== null || this.#destroyed)
 		{
 			return;
 		}
 
+		let payload: SetCatalogLinkPayload | null = null;
 		try
 		{
-			const payload = this.#machine.prepareDefaultLinkGeneration(this.#now());
-			const request = this.#generateDefaultLink(payload);
-			this.#linkRequest = request;
-			void request.finally(() => {
-				if (this.#linkRequest === request)
-				{
-					this.#linkRequest = null;
-				}
-			});
+			payload = this.#machine.beginDefaultLinkGeneration(this.#now());
 		}
-		catch (error)
+		catch
 		{
-			this.#machine.failDefaultLinkGeneration(this.#getErrorCode(error));
-			this.#render();
+			return;
 		}
-	}
+
+		this.#render();
+		const request = this.#generateDefaultLink(payload);
+		this.#linkRequest = request;
+		void request.finally(() => {
+			if (this.#linkRequest === request)
+			{
+				this.#linkRequest = null;
+			}
+		});
+	};
 
 	async #generateDefaultLink(payload: SetCatalogLinkPayload): Promise<void>
 	{
@@ -1083,16 +1046,7 @@ export class CatalogShareDialog
 
 		const snapshot = this.#machine.getSnapshot();
 		const rendering = this.#view.render(snapshot);
-		const linkStatuses = new Set([
-			CatalogShareViewState.GeneratingDefaultLink,
-			CatalogShareViewState.LinkSettings,
-			CatalogShareViewState.ConfirmAnonymousLink,
-			CatalogShareViewState.ConfirmPortalLinkRevoke,
-			CatalogShareViewState.SavingLink,
-		]);
-		this.#dialog.setTitle(Loc.getMessage(linkStatuses.has(snapshot.status)
-			? 'VIBECODECONNECTOR_CATALOG_SHARE_LINK_TITLE'
-			: 'VIBECODECONNECTOR_CATALOG_SHARE_TITLE'));
+		this.#dialog.setTitle(this.#getTitle());
 		this.#dialog.setContent(rendering.content);
 		this.#dialog.setLeftButtons(rendering.leftButtons);
 		this.#dialog.setRightButtons(rendering.rightButtons);
@@ -1137,7 +1091,6 @@ export class CatalogShareDialog
 		this.#shareReloadRequest = null;
 		this.#linkReloadRequest = null;
 		this.#applicationLinkCopyRequest = null;
-		this.#chatWritingRequest = null;
 		this.#view.destroy();
 
 		const dialog = this.#dialog;

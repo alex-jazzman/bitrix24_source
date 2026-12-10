@@ -1,8 +1,18 @@
 // @flow
 
+import {
+	buildLineIndex,
+	createRunIndexCache,
+	findLineStart,
+	type LineIndex,
+	type RunIndexCache,
+	scanLines,
+} from '../marked-run-index';
+
 // Pure helpers for the bare-video-URL block tokenizer. Kept free of `ui.video-service` so they can
-// be unit-tested in isolation; the URL->embed-src resolution lives in video-embed.js, which owns the
-// ui.video-service dependency - but the final say on which host may be framed is isAllowedEmbedSrc.
+// be unit-tested in isolation; the URL->embed-src resolution lives in video-embed-resolver.ts,
+// which owns the ui.video-service dependency - but the final say on which host may be framed is
+// isAllowedEmbedSrc.
 
 // Hosts of every embed URL ui.video-service can build: its per-service `*_EMBEDDED` replacement
 // constants plus the host Facebook.getEmbeddedUrl() concatenates.
@@ -26,8 +36,28 @@ const ALLOWED_EMBED_HOSTS: string[] = [
 // end are tolerated. The URL itself never contains spaces.
 const BARE_URL_LINE: RegExp = /^[ \t]{0,3}((?:https?:)?\/\/\S+)[ \t]*(?:\n|$)/;
 
-// Same shape, anchored to a line boundary, for the tokenizer's `start()` scan.
-const BARE_URL_LINE_SCAN: RegExp = /(?:^|\n)[ \t]{0,3}((?:https?:)?\/\/\S+)[ \t]*(?=\n|$)/;
+// Same shape, matched at a given line start, for the tokenizer's `start()` scan.
+const BARE_URL_LINE_AT: RegExp = /[ \t]{0,3}((?:https?:)?\/\/\S+)[ \t]*(?=\n|$)/y;
+
+function isBareUrlLine(src: string, lineStart: number): boolean
+{
+	BARE_URL_LINE_AT.lastIndex = lineStart;
+
+	return BARE_URL_LINE_AT.test(src);
+}
+
+const bareUrlRuns: RunIndexCache<LineIndex> = createRunIndexCache(
+	(text: string) => buildLineIndex(text, isBareUrlLine),
+);
+
+/**
+ * Remembers the text and token list the block tokenizer is asked on, so the start() of the same step
+ * answers from the index of the run instead of scanning the rest of the text.
+ */
+export function rememberBareUrlRun(src: string, tokens: mixed): void
+{
+	bareUrlRuns.remember(src, tokens);
+}
 
 /**
  * Normalises a video URL before it is handed to ui.video-service.
@@ -75,15 +105,26 @@ export function isAllowedEmbedSrc(src: mixed): boolean
  */
 export function findBareUrlLineStart(src: string): number
 {
-	const match = BARE_URL_LINE_SCAN.exec(src);
-	if (!match)
+	const run = bareUrlRuns.forStart(src);
+	let lineStart = run ? findLineStart(src, run, isBareUrlLine) : null;
+	if (lineStart === null || lineStart === undefined)
+	{
+		lineStart = scanLines(src, 0, isBareUrlLine);
+	}
+
+	if (lineStart === -1)
 	{
 		return -1;
 	}
 
-	// match.index points at the leading `\n` (or 0 at BOF); the URL starts after the newline and any
-	// leading spaces. Locate the URL within the matched slice to return its exact offset.
-	return match.index + match[0].indexOf(match[1]);
+	// The URL itself, past the line's leading spaces.
+	let urlStart = lineStart;
+	while (src[urlStart] === ' ' || src[urlStart] === '\t')
+	{
+		urlStart++;
+	}
+
+	return urlStart;
 }
 
 /**

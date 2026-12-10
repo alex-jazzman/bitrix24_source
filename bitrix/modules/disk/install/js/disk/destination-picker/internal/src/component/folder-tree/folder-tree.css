@@ -1,0 +1,343 @@
+/*
+ * The tree and its row live in one stylesheet: the row is not used anywhere else and
+ * shares the level arithmetic below with the placeholder rows of a level on its way.
+ *
+ * Level inset of the mockup: the inset of the first level plus one arrow box per
+ * level down. `--disk-destination-picker-folder-depth` is set on the row.
+ */
+.disk-destination-picker-folder-tree {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	/* What replaces the tree - a gone storage, a storage without folders, a level that
+	   failed - is centred in the whole area rather than pinned to its top. */
+	min-height: 100%;
+}
+
+.disk-destination-picker-folder-tree__pending {
+	display: flex;
+	flex-direction: column;
+}
+
+.disk-destination-picker-folder-tree__pending-row,
+.disk-destination-picker-folder-tree__level-error {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	/* Height and air come from the advance declared once in picker-layout.css, the way the file
+	   picker derives them: 48 of advance, 8 of air, 40 of row. */
+	box-sizing: border-box;
+	height: calc(var(--disk-destination-picker-row-advance) - var(--disk-destination-picker-row-gap));
+	padding-right: var(--ui-space-inset-xs);
+	padding-left: calc(
+		var(--ui-space-inset-xs)
+		+ var(--disk-destination-picker-folder-depth, 0) * var(--ui-size-lg)
+	);
+}
+
+/* A level on its way stands where its rows will, in the geometry of a row and with no fill of
+   its own: its skeleton lines are what say it is a wait. A film here read as the row below
+   flashing a background for as long as the level was loading. */
+.disk-destination-picker-folder-tree__pending-row {
+	margin-bottom: var(--disk-destination-picker-row-gap);
+	border-radius: var(--ui-border-radius-md);
+}
+
+/* A level that failed keeps its place under the open node instead of collapsing it:
+   the row it belongs to stays where the person left it. */
+.disk-destination-picker-folder-tree__level-error {
+	color: var(--ui-color-base-3);
+}
+
+.disk-destination-picker-folder-tree__retry {
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+}
+
+.disk-destination-picker-folder-tree__retry:hover {
+	text-decoration: underline;
+}
+
+.disk-destination-picker-folder-tree__retry:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.disk-destination-picker-folder-node {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	width: 100%;
+	box-sizing: border-box;
+	height: calc(var(--disk-destination-picker-row-advance) - var(--disk-destination-picker-row-gap));
+	padding-right: var(--ui-space-inset-xs);
+	padding-left: calc(
+		var(--ui-space-inset-xs)
+		+ var(--disk-destination-picker-folder-depth, 0) * var(--ui-size-lg)
+	);
+	margin-bottom: var(--disk-destination-picker-row-gap);
+	border: none;
+	border-radius: var(--ui-border-radius-md);
+	/* A row at rest carries no fill of its own: the plate under it is the surface, and a film
+	   on every row turned the list into a stack of plates. The hover and the pick below are
+	   what the fills are for. */
+	background: transparent;
+	cursor: pointer;
+	text-align: left;
+	transition:
+		background-color var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease),
+		transform var(--disk-destination-picker-duration-press) var(--disk-destination-picker-ease);
+}
+
+/* Hover is where the film comes in: the row lets less of the plate through and reads as lifted
+   off it. A state token would have added a grey fill over a surface that is itself translucent.
+   The share is the one the file picker gives its own rows, so a row under the cursor looks the
+   same in both dialogs. */
+.disk-destination-picker-folder-node:hover {
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 68%, transparent);
+}
+
+.disk-destination-picker-folder-node.--selected {
+	/* Being picked is worth a beat of its own: the row swells by a hair and settles, so the eye
+	   catches which of a screenful of rows just became the target.
+
+	   The one filled surface of the tree, and the accent flat rather than as a sweep across the
+	   row: the picked folder is the answer the dialog exists for, and the file picker marks its
+	   own answer the same way. */
+	animation: disk-destination-picker-row-pick var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease);
+	background: var(--ui-color-accent-main-primary);
+}
+
+/* The folder a new one is being typed into: an outline rather than a fill, so it does not
+   read as a second pick beside the filled row of the destination. */
+.disk-destination-picker-folder-node.--draft-parent {
+	box-shadow: inset 0 0 0 var(--ui-border-width-thin) var(--ui-color-accent-main-primary);
+}
+
+/* The filled background carries its own content colour: the default text token is dark and
+   would be unreadable on it. */
+.disk-destination-picker-folder-node.--selected .disk-destination-picker-folder-node__name {
+	color: var(--ui-color-design-filled-content);
+}
+
+/* On the picked row the box of the arrow thins out to a film: at full white the arrow, which
+   is white too, disappeared into it. */
+.disk-destination-picker-folder-node.--selected .disk-destination-picker-folder-node__toggle {
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 20%, transparent);
+}
+
+.disk-destination-picker-folder-node.--selected .disk-destination-picker-folder-node__toggle:hover {
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 32%, transparent);
+}
+
+.disk-destination-picker-folder-node:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+/* The source folder and everything inside it: the row opens and shows what it holds,
+   but the operation is never pointed at it (PRD FR-3). */
+.disk-destination-picker-folder-node.--locked {
+	cursor: default;
+}
+
+.disk-destination-picker-folder-node.--locked:hover {
+	background: transparent;
+}
+
+/* The arrow sits in a round box of its own, the way a button of the design system does.
+   A real button is out of the question here: the row itself is a button, and one inside
+   another is neither valid markup nor one element to a screen reader. */
+.disk-destination-picker-folder-node__toggle {
+	display: flex;
+	flex: 0 0 var(--ui-size-2xl);
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-2xl);
+	height: var(--ui-size-2xl);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-bg-content-secondary);
+	cursor: pointer;
+}
+
+.disk-destination-picker-folder-node__toggle:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.disk-destination-picker-folder-node__toggle:active {
+	background: var(--ui-color-bg-state-click-default);
+}
+
+/* A row with nothing to open keeps no arrow box at the end: on the left it held the level
+   inset, and that inset is the padding of the row now. */
+.disk-destination-picker-folder-node__toggle:empty {
+	display: none;
+}
+
+/* The glyph box is the one the file picker draws, so a folder is the same size in both
+   dialogs; with the row's inset it is what makes the row 52px tall. */
+.disk-destination-picker-folder-node__icon {
+	display: flex;
+	flex: 0 0 var(--ui-size-xl);
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+}
+
+/* The name gives way rather than taking the slack: the status that follows it belongs to
+   the name and reads as part of it, so a long name truncates instead of pushing the status
+   to the far end of the row. */
+.disk-destination-picker-folder-node__name {
+	flex-shrink: 1;
+	min-width: 0;
+	color: var(--ui-color-base-1);
+}
+
+/* The status sits right after the name and keeps its size whatever the name is. */
+.disk-destination-picker-folder-node__note {
+	flex-shrink: 0;
+}
+
+/* The arrow is the one thing pinned to the end of the row: it opens the level rather than
+   naming the folder, so it stands apart from the pair above. The slack is here. */
+.disk-destination-picker-folder-node__toggle {
+	margin-left: auto;
+}
+
+/* A folder that is gone reads as gone: the glyph fades and the name goes quiet, while
+   the label names the reason. */
+.disk-destination-picker-folder-node.--unavailable .disk-destination-picker-folder-node__icon {
+	opacity: 0.4;
+}
+
+.disk-destination-picker-folder-node.--unavailable .disk-destination-picker-folder-node__name {
+	color: var(--ui-color-base-5);
+}
+
+/* The row gives under the press and comes back: the only feedback between the click and the
+   answer from the server, and the cheapest one — a transform paints on its own and moves
+   nothing around it. A locked row answers nothing, so it does not give either.
+
+   The arrow lives inside the row, so pressing it made the whole row give as well: opening a
+   level twitched the row it was opened from. While the press belongs to the arrow the row is
+   marked and stays where it is. */
+.disk-destination-picker-folder-node:active:not(.--locked):not(.--toggling) {
+	transform: scale(0.99);
+}
+
+@keyframes disk-destination-picker-row-pick {
+	from {
+		transform: scale(0.985);
+	}
+
+	to {
+		transform: scale(1);
+	}
+}
+
+/* The press and the beat are decoration; the fills above say everything these say. */
+@media (prefers-reduced-motion: reduce) {
+	.disk-destination-picker-folder-node,
+	.disk-destination-picker-folder-node:active:not(.--locked),
+	.disk-destination-picker-folder-node.--selected {
+		transform: none;
+		animation: none;
+		transition: background-color var(--disk-destination-picker-duration-state) ease;
+	}
+}
+
+/* A row that was not on screen a moment ago arrives instead of appearing: a level opening,
+   a placeholder giving way to the folders it stood for, a tree re-rooted on another disk.
+   The animation belongs to the element rather than to a state, so it runs once, when the row
+   is built, and never again while it is reused.
+ *
+ * No fill mode on purpose: the row ends where its own rules put it, and a frozen final
+ * transform would sit over the press of `:active`.
+ */
+@keyframes disk-destination-picker-row-enter {
+	from {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.disk-destination-picker-folder-node.--entering,
+.disk-destination-picker-folder-tree__pending-row,
+.disk-destination-picker-folder-tree__level-error {
+	animation: disk-destination-picker-row-enter var(--disk-destination-picker-duration-state) var(--disk-destination-picker-ease);
+	/* The head of a level comes in row by row; the rest of it together. */
+	animation-delay: calc(var(--disk-destination-picker-row-index, 0) * 25ms);
+}
+
+/* The folder just created is pointed out for as long as it takes to find it, and the pointing
+   fades on its own. It is a film over the row rather than an animation of the row itself: the
+   row already animates its entrance and its pick, and a third name in that property would take
+   the place of theirs. */
+@keyframes disk-destination-picker-row-fresh {
+	from {
+		opacity: 1;
+	}
+
+	to {
+		opacity: 0;
+	}
+}
+
+.disk-destination-picker-folder-node.--fresh {
+	position: relative;
+}
+
+.disk-destination-picker-folder-node.--fresh::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: color-mix(in srgb, var(--ui-color-base-white-fixed) 68%, transparent);
+	opacity: 0;
+	pointer-events: none;
+	animation: disk-destination-picker-row-fresh 600ms var(--disk-destination-picker-ease);
+}
+
+/* The arrow turns instead of being swapped for another glyph. */
+.disk-destination-picker-folder-node__toggle {
+	transition: transform var(--disk-destination-picker-duration-press) var(--disk-destination-picker-ease);
+}
+
+.disk-destination-picker-folder-node__toggle.--expanded {
+	transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.disk-destination-picker-folder-node.--entering,
+	.disk-destination-picker-folder-node.--fresh::after,
+	.disk-destination-picker-folder-tree__pending-row,
+	.disk-destination-picker-folder-tree__level-error {
+		animation: none;
+	}
+
+	.disk-destination-picker-folder-node__toggle {
+		transition: none;
+	}
+}
+
+/* Touch targets of a phone: the row and the box of its arrow grow to what a finger hits
+   reliably, and the level inset grows with them so the nesting stays readable. */
+@media (max-width: 560px) {
+	.disk-destination-picker-folder-node__toggle {
+		flex-basis: var(--ui-size-2xl);
+		width: var(--ui-size-2xl);
+		height: var(--ui-size-2xl);
+	}
+}
+

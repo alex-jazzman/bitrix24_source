@@ -30,6 +30,13 @@ if (!CModule::IncludeModule('sale'))
 
 if (!\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->webForm()->canRead())
 {
+	if (($_GET['legal_document'] ?? null) === 'catalog')
+	{
+		echo '<div data-testid="crm-legal-access-denied">';
+		ShowError(GetMessage('CRM_PERMISSION_DENIED'));
+		echo '</div>';
+		return;
+	}
 	ShowError(GetMessage('CRM_PERMISSION_DENIED'));
 	return;
 }
@@ -129,6 +136,14 @@ else
 		),
 		$arResult
 	);
+}
+
+if ($componentPage === 'list' && isset($_GET['legal_document'])
+	&& is_string($_GET['legal_document'])
+	&& in_array($_GET['legal_document'], ['catalog', 'card', 'usage'], true))
+{
+	$arResult['LEGAL_DOCUMENT_PAGE'] = $_GET['legal_document'];
+	$componentPage = 'legal_document';
 }
 
 $this->IncludeComponentTemplate($componentPage);

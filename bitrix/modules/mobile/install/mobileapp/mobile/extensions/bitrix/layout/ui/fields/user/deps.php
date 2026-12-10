@@ -5,6 +5,7 @@ return [
 		'analytics',
 		'loc',
 		'apptheme',
+		'tokens',
 		'require-lazy',
 		'assets/common',
 		'layout/ui/fields/entity-selector',

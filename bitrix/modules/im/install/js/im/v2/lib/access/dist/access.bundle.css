@@ -9,7 +9,15 @@
 	width: 80px;
 	height: 80px;
 
-	background-image: url("images/css/images/parent-access.png?v2");
+	background-image: -webkit-image-set(
+		url("images/css/images/parent-access.webp?v2") 1x,
+		url("images/css/images/parent-access-2x.webp?v2") 2x
+	);
+
+	background-image: image-set(
+		url("images/css/images/parent-access.webp?v2") 1x,
+		url("images/css/images/parent-access-2x.webp?v2") 2x
+	);
 	background-size: contain;
 	background-repeat: no-repeat;
 }

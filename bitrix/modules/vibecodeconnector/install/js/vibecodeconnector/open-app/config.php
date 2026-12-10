@@ -38,6 +38,8 @@ return [
 		'ui.icon-set.api.core',
 		'ui.icon-set.outline',
 		'ui.tooltip',
+		'vibecodeconnector.catalog-analytics',
+		'vibecodeconnector.open-app-access-denied',
 	],
 	'settings' => [
 		'openAppInIframe' => $openAppInIframe,

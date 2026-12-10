@@ -42,7 +42,11 @@ final class ViewProvider
 			throw new DocumentNotFoundException();
 		}
 
-		$snapshot = DocumentAccessService::getCurrentUserSnapshot($documentId, $ownership['collectionId']);
+		$snapshot = DocumentAccessService::getCurrentUserSnapshot(
+			$documentId,
+			$ownership['collectionId'],
+			allowStates: [DocumentAccessService::STATE_ARCHIVED],
+		);
 		if (!$snapshot['canView'])
 		{
 			throw new AccessDeniedException();
@@ -65,7 +69,7 @@ final class ViewProvider
 				'id' => $userId,
 				'name' => '',
 				'avatar' => null,
-				'color' => IdentityColor::forUser($userId),
+				'color' => IdentityColor::forAuthor($userId),
 			];
 
 			$viewers[] = [

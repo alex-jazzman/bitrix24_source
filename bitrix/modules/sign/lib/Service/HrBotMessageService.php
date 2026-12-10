@@ -13,12 +13,14 @@ use Bitrix\Sign\Item\Document;
 use Bitrix\Sign\Item\Member;
 use Bitrix\Sign\Repository\MemberRepository;
 use Bitrix\Sign\Service\Integration\Imbot\HrBot;
+use Bitrix\Sign\Service\Integration\Tasks\ProcessingTaskService;
 use Bitrix\Sign\Service\Sign\UrlGeneratorService;
 use Bitrix\Sign\Type;
 use Bitrix\Sign\Service\Integration\Im\ImService;
 use Bitrix\Sign\Item\Integration\Im;
 use Bitrix\Sign\Service\B2e\ReceiptRecipientResolver;
 use Bitrix\Sign\Service\Sign\MemberService;
+use Bitrix\Sign\Type\Document\ProcessingMethod;
 use Bitrix\Sign\Type\Member\Role;
 use Bitrix\Sign\Type\ProviderCode;
 
@@ -30,6 +32,7 @@ class HrBotMessageService
 	private Config\Storage $config;
 	private UrlGeneratorService $urlGenerator;
 	private UserService $userService;
+	private ?ProcessingTaskService $processingTaskService;
 
 	public function __construct(
 		?ImService $imService = null,
@@ -38,6 +41,7 @@ class HrBotMessageService
 		?Config\Storage $config = null,
 		?UrlGeneratorService $urlGenerator = null,
 		?UserService $userService = null,
+		?ProcessingTaskService $processingTaskService = null,
 	)
 	{
 		$this->imService = $imService ?? Container::instance()->getImService();
@@ -46,6 +50,8 @@ class HrBotMessageService
 		$this->urlGenerator = $urlGenerator ?? Container::instance()->getUrlGeneratorService();
 		$this->userService = $userService ?? Container::instance()->getUserService();
 		$this->config = $config ?? Config\Storage::instance();
+		// asked of the container only when a document names a responsible to speak of
+		$this->processingTaskService = $processingTaskService;
 	}
 
 	/**
@@ -60,6 +66,8 @@ class HrBotMessageService
 
 		if ($message !== null)
 		{
+			// Both initiation scenarios track the participant this invitation is addressed to.
+			$message->setMember($member);
 			$message->setLang($this->userService->getUserLanguage($message->getUserTo()));
 			return $this->imService->sendMessage($message);
 		}
@@ -103,11 +111,7 @@ class HrBotMessageService
 				case Type\DocumentStatus::STOPPED:
 					return $this->handleByEmployeeDocumentStoppedStatus($document, $initiatorUserId);
 				case Type\DocumentStatus::DONE:
-					$result = $this->byEmployeeSendDoneMessageToEmployee($document);
-					$result->addErrors(
-						$this->byEmployeeSendDoneMessageToCompany($document)->getErrors()
-					);
-					return $result;
+					return $this->handleByEmployeeDocumentDoneStatus($document);
 			}
 
 			return new Result();
@@ -139,6 +143,13 @@ class HrBotMessageService
 			switch (true)
 			{
 				case $member->role === Role::SIGNER && $member->status === Type\MemberStatus::DONE:
+					// The sending and the acceptance coincide, so the card of the outcome is the
+					// only message and a confirmation promising a wait would be a false one
+					if ($document->processingMethod === ProcessingMethod::AUTO)
+					{
+						return new Result();
+					}
+
 					// SC-002: employee is notified when the company receives the document
 					// (on the assignee invitation), not on the "sent" event.
 					if ($this->isReceiptMarkExpectedForCompanySide($document))
@@ -205,6 +216,40 @@ class HrBotMessageService
 		return $result;
 	}
 
+	/**
+	 * The responsible is told of the task only when it could not be created - a created one is
+	 * announced by the module of tasks itself. A responsible who cannot be resolved or has left
+	 * the company has nobody to be told.
+	 */
+	public function handleProcessingTaskFailed(Document $document): Result
+	{
+		if (!HrBot::isAvailable())
+		{
+			return (new Result())->addError(new Error('Chat is not available'));
+		}
+
+		$responsibleUserId = $this->getProcessingTaskService()->getResponsibleUserId($document);
+		if ($responsibleUserId < 1 || $this->userService->getUserById($responsibleUserId)?->isActive !== true)
+		{
+			return new Result();
+		}
+
+		$userIdFrom = $this->getBotUserId() ?? $document->createdById;
+		if (!$userIdFrom)
+		{
+			return (new Result())->addError(new Error('Sender of the processing task failed message not found'));
+		}
+
+		return $this->imService->sendMessage(
+			(new Im\Messages\ByEmployee\ProcessingTaskFailed(
+				fromUser: $userIdFrom,
+				toUser: $responsibleUserId,
+				document: $document,
+				link: $this->urlGenerator->getSigningProcessLink($document),
+			))->setLang($this->userService->getUserLanguage($responsibleUserId))
+		);
+	}
+
 	public function repeatSigningOnErrors(Document $document, Member $assignee): Result
 	{
 		$result = new Result();
@@ -237,24 +282,24 @@ class HrBotMessageService
 	 * Two independent recipients, each actor-gated: the signing employee and the
 	 * document initiator (createdById - always a live person: the manual initiator
 	 * or the Responsible of a robot/activity/1C launch). The actor is always
-	 * excluded. When the employee equals the initiator, only the employee card is
-	 * sent: the initiator card would be its full duplicate - same recipient, same
-	 * single signing. All arguments are passed explicitly; the method never reads
-	 * "who is in the request".
+	 * excluded. When the employee equals the initiator, only the initiator card is
+	 * sent: the two would be full duplicates - same recipient, same single signing -
+	 * and the initiator card is the one that keeps the link to the signing process,
+	 * which this recipient can open on their own document. All arguments are passed
+	 * explicitly; the method never reads "who is in the request".
 	 */
 	public function handleMemberAnnulled(Document $document, Member $signer, bool $annul, int $actorUserId): Result
 	{
 		$result = new Result();
 
 		$employeeUserId = $this->memberService->getUserIdForMember($signer, $document);
+		$employeeIsInitiator = $employeeUserId !== null && $employeeUserId === $document->createdById;
 
-		$result->addErrors(
-			$this->sendMemberAnnulledToEmployee($document, $signer, $annul, $actorUserId)->getErrors()
-		);
-
-		if ($employeeUserId !== null && $employeeUserId === $document->createdById)
+		if (!$employeeIsInitiator)
 		{
-			return $result;
+			$result->addErrors(
+				$this->sendMemberAnnulledToEmployee($document, $signer, $annul, $actorUserId)->getErrors()
+			);
 		}
 
 		$result->addErrors(
@@ -268,8 +313,11 @@ class HrBotMessageService
 	 * Same as handleMemberAnnulled() for a set of signer records of one document,
 	 * changed by one action: a card per employee plus a single aggregated card to
 	 * the initiator, never one per record. The initiator card reports how many
-	 * signings the action changed. It is dropped when it would duplicate the only
-	 * employee card: one changed signing whose single recipient is the initiator.
+	 * signings the action changed. When the two would duplicate each other - one
+	 * changed signing whose single recipient is the initiator - the employee card
+	 * is the one dropped, so the recipient keeps the card with the link to the
+	 * signing process of their own document. That recipient is known only after the
+	 * loop, so their employee card waits for the decision instead of going out.
 	 *
 	 * The employee fan-out is inherent - every employee has their own chat with the
 	 * bot, so N changed records mean N cards - and it is what makes this delivery
@@ -301,6 +349,7 @@ class HrBotMessageService
 		$link = null;
 		$signerCount = 0;
 		$recipients = [];
+		$initiatorOwnSigners = [];
 
 		foreach ($signers as $signer)
 		{
@@ -319,6 +368,17 @@ class HrBotMessageService
 				if ($recipientId !== null)
 				{
 					$recipients[$recipientId] = true;
+				}
+
+				if ($recipientId !== null && $recipientId === $document->createdById)
+				{
+					// Held back: whether these cards duplicate the aggregated one is
+					// decided below, once the whole set is known. Every record is kept,
+					// not just the first one: one user can hold several signings of the
+					// same document, and each of them is its own card.
+					$initiatorOwnSigners[] = $signer;
+
+					continue;
 				}
 
 				$result->addErrors(
@@ -341,17 +401,39 @@ class HrBotMessageService
 		}
 
 		$soleRecipientId = count($recipients) === 1 ? array_key_first($recipients) : null;
-		if (
+		$heldCardDuplicatesAggregated =
 			$annulledCount === 1
 			&& $soleRecipientId !== null
 			&& $document->createdById !== null
 			&& $soleRecipientId === $document->createdById
-		)
+		;
+
+		if (!$heldCardDuplicatesAggregated)
 		{
-			// The aggregated card would duplicate the only employee card, so the
-			// initiator keeps just that one. A recipient that did not resolve is
-			// not in the set, so the aggregated card still goes out.
-			return $result;
+			// The aggregated card reports other signings too, so the initiator still
+			// needs the personal cards about their own ones.
+			foreach ($initiatorOwnSigners as $heldSigner)
+			{
+				try
+				{
+					$result->addErrors(
+						$this
+							->sendMemberAnnulledToEmployee(
+								$document,
+								$heldSigner,
+								$annul,
+								$actorUserId,
+								$actorName,
+								$link,
+							)
+							->getErrors()
+					);
+				}
+				catch (\Throwable $e)
+				{
+					$result->addError(new Error($e->getMessage()));
+				}
+			}
 		}
 
 		try
@@ -658,9 +740,7 @@ class HrBotMessageService
 			default => null,
 		};
 
-		// The card carries the member record it is addressed to, so that the signing domain can find
-		// it again by that key and repaint it once this participant is no longer expected to act.
-		return $message?->setMember($member);
+		return $message;
 	}
 
 	/**
@@ -681,6 +761,11 @@ class HrBotMessageService
 		$initiatorUserId = $document->createdById;
 		$initiatorName = $this->memberService->getUserRepresentedName($initiatorUserId);
 
+		if ($member->role === Role::REVIEWER && $this->isProcessingRepresentative($document, $member))
+		{
+			return new Im\Messages\ByEmployee\InviteRepresentativeReview($userIdFrom, $userIdTo, $document, $link);
+		}
+
 		return match ($member->role)
 		{
 			Role::ASSIGNEE => new Im\Messages\ByEmployee\InviteCompany($userIdFrom, $userIdTo, $initiatorUserId, $initiatorName, $document, $link),
@@ -688,6 +773,43 @@ class HrBotMessageService
 			Role::SIGNER => new Im\Messages\ByEmployee\InviteEmployee($userIdFrom, $userIdTo, $document, $link),
 			default => null,
 		};
+	}
+
+	/**
+	 * The representative deciding without a signature is a `reviewer` of the last party, and
+	 * the approvers of the middle parties keep the invitation of their own.
+	 */
+	private function isProcessingRepresentative(Document $document, Member $member): bool
+	{
+		if ($document->processingMethod !== ProcessingMethod::REVIEW || $member->id === null)
+		{
+			return false;
+		}
+
+		return $this->memberService->getProcessingRepresentative($document)?->id === $member->id;
+	}
+
+	/**
+	 * The card of the outcome names what the company did with the document - signed it,
+	 * reviewed and approved it, or accepted it with nobody deciding: the representative is then no
+	 * part of the document and is told nothing.
+	 */
+	private function handleByEmployeeDocumentDoneStatus(Document $document): Result
+	{
+		if ($document->processingMethod === ProcessingMethod::AUTO)
+		{
+			return $this->byEmployeeSendAcceptedMessageToEmployee($document);
+		}
+
+		$result = $document->processingMethod === ProcessingMethod::REVIEW
+			? $this->byEmployeeSendApprovedMessageToEmployee($document)
+			: $this->byEmployeeSendDoneMessageToEmployee($document)
+		;
+		$result->addErrors(
+			$this->byEmployeeSendDoneMessageToCompany($document)->getErrors()
+		);
+
+		return $result;
 	}
 
 	private function handleByEmployeeDocumentStoppedStatus(Document $document, ?int $stopInitiatorUserId): Result
@@ -717,7 +839,11 @@ class HrBotMessageService
 		$isExpired = $this->isDocumentExpired($document);
 
 		// message to employee
-		if ($isExpired)
+		if ($this->isCancelledByRepresentative($document))
+		{
+			$result->addErrors($this->byEmployeeSendCancelledMessageToEmployee($userFrom, $employeeUser, $document)->getErrors());
+		}
+		elseif ($isExpired)
 		{
 			$result->addErrors($this->sendByEmployeeDocumentExpiredToEmployeeMessage(
 				$userFrom,
@@ -874,7 +1000,9 @@ class HrBotMessageService
 				toUser: $userIdTo,
 				document: $document,
 				link: $this->urlGenerator->makeSigningUrl($assignee),
-			))->setLang($this->userService->getUserLanguage($userIdTo))
+			))
+				->setMember($assignee)
+				->setLang($this->userService->getUserLanguage($userIdTo))
 		);
 	}
 
@@ -1049,6 +1177,87 @@ class HrBotMessageService
 				document: $document,
 				link: $this->urlGenerator->makeSigningUrl($employee),
 			))->setLang($this->userService->getUserLanguage($userTo))
+		);
+	}
+
+	/**
+	 * The one who got the document is the responsible, and a template that names none
+	 * still tells the employee of the acceptance, only without that line.
+	 */
+	private function byEmployeeSendAcceptedMessageToEmployee(Document $document): Result
+	{
+		$employee = $this->memberService->getSigner($document);
+		if (!$employee)
+		{
+			return (new Result())->addError(new Error('Employee not found'));
+		}
+
+		$userFrom = $this->getBotUserId() ?? $document->createdById;
+		$userTo = $document->createdById ?? $this->memberService->getUserIdForMember($employee);
+		if (!$userFrom || !$userTo)
+		{
+			return (new Result())->addError(new Error('Sender or receiver of the accepted document message not found'));
+		}
+
+		$responsibleUserId = $this->getProcessingTaskService()->getResponsibleUserId($document);
+		$responsibleName = $responsibleUserId > 0
+			? $this->memberService->getUserRepresentedName($responsibleUserId)
+			: null
+		;
+
+		return $this->imService->sendMessage(
+			(new Im\Messages\ByEmployee\AcceptedEmployee(
+				fromUser: $userFrom,
+				toUser: $userTo,
+				recipientUserId: $responsibleUserId > 0 ? $responsibleUserId : null,
+				recipientName: $responsibleName,
+				document: $document,
+				link: $this->urlGenerator->makeSigningUrl($employee),
+			))->setLang($this->userService->getUserLanguage($userTo))
+		);
+	}
+
+	private function byEmployeeSendApprovedMessageToEmployee(Document $document): Result
+	{
+		$employee = $this->memberService->getSigner($document);
+		if (!$employee)
+		{
+			return (new Result())->addError(new Error('Employee not found'));
+		}
+
+		$userFrom = $this->getBotUserId() ?? $document->representativeId ?? $document->createdById;
+		$userTo = $document->createdById ?? $this->memberService->getUserIdForMember($employee);
+		if (!$userFrom || !$userTo)
+		{
+			return (new Result())->addError(new Error('Sender or receiver of the approved document message not found'));
+		}
+
+		return $this->imService->sendMessage(
+			(new Im\Messages\ByEmployee\ApprovedEmployee(
+				fromUser: $userFrom,
+				toUser: $userTo,
+				document: $document,
+				link: $this->urlGenerator->makeSigningUrl($employee),
+			))->setLang($this->userService->getUserLanguage($userTo))
+		);
+	}
+
+	private function byEmployeeSendCancelledMessageToEmployee(int $userIdFrom, int $userIdTo, Document $document): Result
+	{
+		$signer = $this->memberService->getSigner($document);
+		if (!$signer)
+		{
+			return (new Result())->addError(new Error('Signer not found'));
+		}
+
+		return $this->imService->sendMessage(
+			(new Im\Messages\ByEmployee\CancelledEmployee(
+				fromUser: $userIdFrom,
+				toUser: $userIdTo,
+				reason: (string)$document->cancelReason,
+				document: $document,
+				link: $this->urlGenerator->makeSigningUrl($signer),
+			))->setLang($this->userService->getUserLanguage($userIdTo))
 		);
 	}
 
@@ -1227,6 +1436,24 @@ class HrBotMessageService
 		}
 
 		return $document->representativeId;
+	}
+
+	/**
+	 * Only the decision of the representative writes a reason, so it is what tells that decision from
+	 * a deadline or a refusal stopping the same document.
+	 *
+	 * @see \Bitrix\Sign\Service\Integration\Crm\EventHandlerService the same rule for the history
+	 */
+	private function isCancelledByRepresentative(Document $document): bool
+	{
+		return $document->processingMethod === ProcessingMethod::REVIEW
+			&& trim((string)$document->cancelReason) !== ''
+		;
+	}
+
+	private function getProcessingTaskService(): ProcessingTaskService
+	{
+		return $this->processingTaskService ??= Container::instance()->getProcessingTaskService();
 	}
 
 	private function getBotUserId(): ?int

@@ -1,11 +1,11 @@
 fieldset.bizproc-item {
-	border: 1px solid #D8D8D8;
+	border: 1px solid var(--ui-color-raw-border-ddd, #D8D8D8);
 	padding: 0 1.5em 1.5em 1em;}
 legend.bizproc-item-legend {
 	padding: 0 1em;
 	margin-left: 2em;
 	font-size: 110%;
-	color: #000000;}
+	color: var(--ui-color-raw-text-000, #000000);}
 div.bizproc-item-description {
 	font-style: italic;
 	margin-top: 0.3em;

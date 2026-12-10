@@ -1,0 +1,2 @@
+<?php
+$MESS['BIZPROC_NODE_ERROR_RETURN_PROPERTY_TITLE'] = 'Текст ошибки';

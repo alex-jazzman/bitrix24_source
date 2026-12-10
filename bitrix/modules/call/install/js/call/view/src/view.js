@@ -1,6 +1,6 @@
 import 'main.polyfill.intersectionobserver';
 
-import { Browser, Dom, Event, Runtime, Text, Type, Loc } from 'main.core';
+import { Browser, Dom, Event, Runtime, Tag, Text, Type, Loc } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { Popup } from 'main.popup';
 import { LiveAnnouncer } from 'ui.a11y';
@@ -21,9 +21,13 @@ import {
 	UnsupportedBrowserFeatures,
 	CallCommonRecordState,
 	CallCloudRecord,
+	isQoSEnabled,
 } from 'call.core';
 import { PipCoordinator } from 'call.feature.pip';
 import { WindowFocusScope } from 'call.lib.a11y';
+import { Analytics } from 'call.lib.analytics';
+import { AvailabilityEvent, AvailabilityGate, BackgroundDialogEvent } from 'call.lib.background-blur';
+import { MediaKind, MediaLog, MediaLogEvent, MediaSource } from 'call.lib.media-log';
 import { PushToTalkCoordinator } from 'call.lib.push-to-talk';
 import { CallWindowNameType } from 'call.lib.view-contract';
 import {
@@ -43,6 +47,7 @@ import { CallUser } from './call-user';
 import { ConfirmModal } from './confirm-modal';
 import { DeviceSelector } from './device-selector';
 import { FloorRequest } from './floor-request';
+import { isHotKeyTypingTarget } from './hotkey-typing-target';
 import { CallUserMobile, MobileMenu, MobileSlider, UserSelectorMobile } from './mobile';
 import { NotificationManager } from './notifications';
 import { PictureInPictureWindow } from './picture-in-picture-window';
@@ -50,7 +55,15 @@ import { CloudRecordInfoPopup, CloudRecordInfoPopupSource } from './record/cloud
 import { CommonRecordMenuPopup } from './record/common-record-menu-popup';
 import { createDefaultCommonRecordState } from './record/common-record-state';
 import { TalkingService } from './talking-service';
-import { checkAndEncodeURI, EXPECTED_EMPTIED, EXPECTED_VOLUME_CHANGE, setVolume } from './tools';
+import {
+	checkAndEncodeURI,
+	EXPECTED_EMPTIED,
+	EXPECTED_PLAY,
+	EXPECTED_VOLUME_CHANGE,
+	reattachSrcObject,
+	setPlayExpected,
+	setVolume,
+} from './tools';
 import { shouldShowLocalUser } from './user/local-user-visibility';
 import { getNewUserDirection } from './user/new-user-direction';
 import { UserOrderingState } from './user/ordering/user-ordering-state';
@@ -104,6 +117,10 @@ const WAITING_VIDEO_DELAY = 3000;
 
 const CALLCONTROL_PROMO_ID = 'call:callcontrol-notify-promo:07052025:all';
 const CLOUD_RECORD_PROMO_ID = 'call:cloud-record-info-popup:09092025:all';
+const WEB_BACKGROUND_PROMO_ID = 'call:web-background-promo:13082026:all';
+
+// the hint waits out the beginning of the conversation instead of landing on top of it
+const WEB_BACKGROUND_PROMO_DELAY = 7000;
 
 // source of a microphone command; the hold policy names its own, an absent field reads as this one
 const MICROPHONE_SOURCE_BUTTON = 'mic_button';
@@ -118,6 +135,35 @@ const BrowserClock = {
 	after: (ms, callback) => setTimeout(callback, ms),
 	cancel: (timerId) => clearTimeout(timerId),
 };
+
+// The failure code of a notification arrives from outside the portal (the media server sends it and
+// the pull event carries it through), so the lookup has to be an allowlist. A bare
+// CopilotNotifyType[code] answers with a member of the prototype chain for 'constructor' or
+// '__proto__' and hands a function to the notification where a type is expected.
+function toCopilotNotifyType(code)
+{
+	return Object.hasOwn(CopilotNotifyType, code) ? CopilotNotifyType[code] : undefined;
+}
+
+// Some Chromium builds keep feeding a playing stream to the old sink after setSinkId, so the stream
+// is attached again to route it through the new one.
+function restartPlayback(element)
+{
+	if (!element.srcObject)
+	{
+		return Promise.resolve();
+	}
+
+	reattachSrcObject(element);
+	setPlayExpected(element, true);
+
+	return element.play().catch((error) => {
+		// a refused play() fires no play event, and a mark left standing would swallow an alien one
+		setPlayExpected(element, false);
+
+		throw error;
+	});
+}
 
 // Closing alone is not enough: the layer owns the ARIA of the trigger and puts the snapshot back on
 // destroy only. close() comes first, it is what keeps the onDone chain of the promo queue intact.
@@ -151,6 +197,8 @@ export function closeCommonRecordPopupLayer(layer)
  * @property {boolean} showRecordButton
  * @property {boolean} showDocumentButton
  * @property {boolean} [showCopilotButton]
+ * @property {boolean} [showReactionsButton]
+ * @property {function(object): void} [displayReaction] - see View.showReaction
  * @property {boolean} showButtonPanel
  * @property {boolean} broadcastingMode
  * @property {number[]} broadcastingPresenters
@@ -190,6 +238,8 @@ export class View
 	#commonRecord;
 	#confirmModal;
 	#callPopupQueue;
+	// the user found the button or it went away: the reactions tip is not shown in this window any more
+	#reactionsPromoCancelled = false;
 
 	#onFullScreenChangeHandler;
 	#onResizeHandler;
@@ -272,6 +322,7 @@ export class View
 		this.size = Size.Full;
 		this.maxWidth = null;
 		this.isMuted = Hardware.isMicrophoneMuted;
+		this.isMicrophoneMutedBySystem = false;
 		this.isCameraOn = Hardware.isCameraOn;
 		this.isFullScreen = false;
 		this.isUserBlockFolded = false;
@@ -342,6 +393,28 @@ export class View
 			? false
 			: PromoManager.getInstance().needToShow(CALLCONTROL_PROMO_ID);
 
+		// server-side flag rather than PromoManager: shared with mobile and works in conferences, where PromoManager is off
+		this.needToShowReactionsPromo = (config.showReactionsOnboarding === true);
+		this.claimReactionsOnboarding = Type.isFunction(config.claimReactionsOnboarding)
+			? config.claimReactionsOnboarding
+			: null;
+		this.ahaMomentNotifyReactions = null;
+		// the display side lives in call.component.reactions, which the window does not load: the call owner hands it in
+		this.displayReaction = Type.isFunction(config.displayReaction) ? config.displayReaction : null;
+		this.ahaMomentNotifyWebBackground = null;
+		this.webBackgroundPromoTimeout = null;
+		this.webBackgroundPromoCameraHandler = null;
+		// the hint is held back because the camera button is folded into the "More" menu, and
+		// comes back with it; see #queueWebBackgroundPromo
+		this.webBackgroundPromoWaitsForPanel = false;
+		this.webBackgroundPromoFollowed = false;
+		// whether the closing of the hint counts as its one showing; false when it is only being
+		// moved out of the way of something else - see clearWebBackgroundPromo
+		this.webBackgroundPromoSpent = true;
+		// the hint is not shown any more, whatever stage it had reached; see clearWebBackgroundPromo
+		this.webBackgroundPromoDropped = false;
+		this.needToShowWebBackgroundPromo = this.#canShowWebBackgroundPromo();
+
 		this.#commonRecord = {
 			infoPopup: null,
 			menuPopup: null,
@@ -361,6 +434,9 @@ export class View
 		this.showRecordButton = (config.showRecordButton !== false);
 		this.showDocumentButton = (config.showDocumentButton !== false);
 		this.showCopilotButton = (config.showCopilotButton !== false);
+		// opt-in: the button is useless without the reactions extension, which only the owner of the
+		// call window knows whether it loaded
+		this.showReactionsButton = (config.showReactionsButton === true);
 		this.showButtonPanel = (config.showButtonPanel !== false);
 		this.showAddUserButtonInList = config.showAddUserButtonInList || false;
 		this.preferInitialWindowPlacementPictureInPicture = true;
@@ -390,6 +466,7 @@ export class View
 			order: beginingPosition,
 			name: this.userData[this.userId] ? this.userData[this.userId].name : '',
 			avatar: this.userData[this.userId] ? this.userData[this.userId].avatar_hr : '',
+			gender: this.userData[this.userId] ? this.userData[this.userId].gender : '',
 		});
 
 		if (this.userId)
@@ -405,8 +482,10 @@ export class View
 		this.localUser = new CallUser({
 			parentContainer: this.container,
 			userModel: localUserModel,
-			allowBackgroundItem: BackgroundDialog.isAvailable() && this.isIntranetOrExtranet,
-			allowMaskItem: BackgroundDialog.isMaskAvailable() && this.isIntranetOrExtranet,
+			// asked at every menu, not answered once: a probe that refuses this machine mid-call
+			// has to take the item away with it
+			allowBackgroundItem: () => this.#isBackgroundItemAllowed(),
+			allowMaskItem: BackgroundDialog.isMaskAvailableFor(this.isIntranetOrExtranet),
 			onUserRename: this.#onUserRename.bind(this),
 			onUserRenameInputFocus: this.#onUserRenameInputFocus.bind(this),
 			onUserRenameInputBlur: this.#onUserRenameInputBlur.bind(this),
@@ -474,6 +553,7 @@ export class View
 			camera: null,
 			speaker: null,
 			screen: null,
+			reactions: null,
 			mobileMenu: null,
 			chat: null,
 			users: null,
@@ -507,6 +587,10 @@ export class View
 		if (!this.showUsersButton)
 		{
 			this.hiddenButtons.users = true;
+		}
+		if (!this.showReactionsButton)
+		{
+			this.hiddenButtons.reactions = true;
 		}
 		const configHiddenButtons = Type.isArray(config.hiddenButtons) ? config.hiddenButtons : [];
 		configHiddenButtons.forEach((buttonCode) => {
@@ -586,19 +670,12 @@ export class View
 
 	#initPipCoordinator()
 	{
-		const pipUpdateButtons = () => {
-			if (this.pictureInPictureCallWindow)
-			{
-				this.pictureInPictureCallWindow.setButtons(this.getPictureInPictureCallWindowGetButtonsList()).updateButtons();
-			}
-		};
-
 		this.pipCoordinator = new PipCoordinator({
 			togglePip: (active) => this.toggleStatePictureInPictureCallWindow(active),
 			isScreenSharing: () => this.hasCurrentUserScreenSharing(),
 			isFolded: () => this.size === Size.Folded,
 			isVideoconf: () => this.isVideoconf,
-			updateButtons: pipUpdateButtons,
+			updateButtons: () => this.updatePictureInPictureCallWindowButtons(),
 			isConnected: () => this.uiState === UiState.Connected,
 			isShown: () => this.visible,
 			isMacDesktop: DesktopApi.isDesktop() && Browser.isMac(),
@@ -622,11 +699,18 @@ export class View
 				this.deviceSelector?.destroy();
 
 				this.#rememberMicrophoneCommand(muted);
-				this.#emitToggleMute(muted, source);
+				this.#emitToggleMute(muted, source, MediaSource.PushToTalk);
 			},
 			// the window takes no decision of its own here: whether the hint is due is for the
 			// notification service to say, and only the controller can reach it
-			onShortPress: () => this.eventEmitter.emit(EventName.onPushToTalkShortPress),
+			onShortPress: () => {
+				MediaLog.write({
+					event: MediaLogEvent.MicPttShortPress,
+					kind: MediaKind.Microphone,
+					source: MediaSource.PushToTalk,
+				});
+				this.eventEmitter.emit(EventName.onPushToTalkShortPress);
+			},
 			localUserId: () => Number(this.userId),
 			clock: BrowserClock,
 		});
@@ -683,7 +767,7 @@ export class View
 
 	getLimitationByType(type)
 	{
-		const defaultLimitation = { enable: true };
+		const defaultLimitation = { enabled: true };
 
 		const currentLimitation = this.limitation?.[`call_${type}`];
 
@@ -800,6 +884,8 @@ export class View
 
 		Hardware.subscribe(Hardware.Events.onChangeMicrophoneMuted, this.setMuted);
 		Hardware.subscribe(Hardware.Events.onChangeCameraOn, this.setCameraState);
+		EventEmitter.subscribe(AvailabilityEvent.onVerdict, this.#onBackgroundVerdictHandler);
+		EventEmitter.subscribe(BackgroundDialogEvent.opened, this.#onBackgroundDialogOpenedHandler);
 
 		Event.bind(window, 'keydown', this.#onKeyDownHandler);
 
@@ -1565,10 +1651,7 @@ export class View
 			}
 		}
 
-		if (this.pictureInPictureCallWindow)
-		{
-			this.pictureInPictureCallWindow.setButtons(this.getPictureInPictureCallWindowGetButtonsList()).updateButtons();
-		}
+		this.pictureInPictureCallWindow?.setDeviceEnabled('camera', this.isCameraOn);
 	};
 
 	setMuted = (event) => {
@@ -1581,9 +1664,46 @@ export class View
 
 		this.#publishMicrophoneChange(this.isMuted);
 
+		this.#renderMicrophoneState();
+	};
+
+	/**
+	 * The system or the device turned the input of the microphone off. It is drawn as a microphone
+	 * that is off, while the choice of the user stays in Hardware: clicks are passed on as before,
+	 * whether to carry them out is decided by the controller.
+	 */
+	setMicrophoneMutedBySystem(muted)
+	{
+		if (this.isMicrophoneMutedBySystem === muted)
+		{
+			return;
+		}
+
+		const wasShownMuted = this.#isMicrophoneShownMuted();
+		this.isMicrophoneMutedBySystem = muted;
+
+		this.#renderMicrophoneState();
+
+		// the button goes off without a click, so nothing else tells the reader; coming after an
+		// announced unmute of the user, this is the state that stays on the screen
+		if (!wasShownMuted && this.#isMicrophoneShownMuted())
+		{
+			this.#announceMicrophoneState(true);
+		}
+	}
+
+	#isMicrophoneShownMuted()
+	{
+		return this.isMuted || this.isMicrophoneMutedBySystem;
+	}
+
+	#renderMicrophoneState()
+	{
+		const shownMuted = this.#isMicrophoneShownMuted();
+
 		if (this.buttons.microphone)
 		{
-			if (this.isMuted)
+			if (shownMuted)
 			{
 				this.buttons.microphone.disable();
 			}
@@ -1592,13 +1712,11 @@ export class View
 				this.buttons.microphone.enable();
 			}
 		}
-		this.userRegistry.get(this.userId).microphoneState = !this.isMuted;
 
-		if (this.pictureInPictureCallWindow)
-		{
-			this.pictureInPictureCallWindow.setButtons(this.getPictureInPictureCallWindowGetButtonsList()).updateButtons();
-		}
-	};
+		this.userRegistry.get(this.userId).microphoneState = !shownMuted;
+
+		this.pictureInPictureCallWindow?.setDeviceEnabled('microphone', !shownMuted);
+	}
 
 	setLocalUserId(userId)
 	{
@@ -1655,6 +1773,7 @@ export class View
 			id: userId,
 			name: this.userData[userId] ? this.userData[userId].name : '',
 			avatar: this.userData[userId] ? this.userData[userId].avatar_hr : '',
+			gender: this.userData[userId] ? this.userData[userId].gender : '',
 			state,
 			order: state === UserState.Connected ? this.getNextPosition() : newUserPosition,
 			direction,
@@ -2367,9 +2486,14 @@ export class View
 		}));
 	}
 
-	setSpeakerId(speakerId)
+	/**
+	 * @param {string} speakerId
+	 * @param {{ force?: boolean }} [options] force applies the device again even when the id is the
+	 * same: a device that came back after a disconnect keeps its id, but the elements lost its sink
+	 */
+	setSpeakerId(speakerId, options = {})
 	{
-		if (this.speakerId === speakerId && this.speakerId !== undefined)
+		if (this.speakerId === speakerId && this.speakerId !== undefined && options.force !== true)
 		{
 			return;
 		}
@@ -2383,33 +2507,57 @@ export class View
 
 		const audioElements = Object.values(this.elements.audio);
 		let refusalReported = false;
-		audioElements.forEach((element) => {
-			element.setSinkId(speakerId).catch((error) => {
-				// one record per selection and not per element: the walk calls setSinkId on every
-				// participant, so an unavailable device would write one identical record per card.
-				// The first refusal writes it, so an element whose promise never settles holds nothing up
-				if (refusalReported)
-				{
-					return;
-				}
+		let restartFailureReported = false;
+		const onRestartFailed = (error) => {
+			// one record per walk, as the refusal below: a policy that blocks playback blocks every card
+			if (restartFailureReported)
+			{
+				return;
+			}
 
-				refusalReported = true;
-				Util.sendLog({
-					description: 'speaker selection failed',
-					scope: 'view',
-					elementCount: audioElements.length,
-					// the argument and not the field: a later selection may already have overwritten it
-					speakerId,
-					errorName: error?.name,
-					errorMessage: error?.message,
-				});
+			restartFailureReported = true;
+			Util.sendLog({
+				description: 'speaker playback restart failed',
+				scope: 'view',
+				speakerId: MediaLog.describeDeviceId(speakerId),
+				errorName: error?.name,
+				errorMessage: error?.message,
 			});
-		});
+		};
 
-		for (const userId of Object.keys(this.elements.screenAudio))
-		{
-			void this.elements.screenAudio[userId].setSinkId(this.speakerId);
-		}
+		const applySink = (element, onRefused) => element.setSinkId(speakerId)
+			.then(() => true, (error) => {
+				onRefused(error);
+
+				return false;
+			})
+			// a plain switch of the device keeps playing; only a reapplied sink needs the stream reattached
+			.then((applied) => (applied && options.force === true && !this.destroyed ? restartPlayback(element) : null))
+			.catch(onRestartFailed)
+		;
+
+		audioElements.forEach((element) => applySink(element, (error) => {
+			// one record per selection and not per element: the walk calls setSinkId on every
+			// participant, so an unavailable device would write one identical record per card.
+			// The first refusal writes it, so an element whose promise never settles holds nothing up
+			if (refusalReported)
+			{
+				return;
+			}
+
+			refusalReported = true;
+			Util.sendLog({
+				description: 'speaker selection failed',
+				scope: 'view',
+				elementCount: audioElements.length,
+				// the argument and not the field: a later selection may already have overwritten it
+				speakerId: MediaLog.describeDeviceId(speakerId),
+				errorName: error?.name,
+				errorMessage: error?.message,
+			});
+		}));
+
+		Object.values(this.elements.screenAudio).forEach((element) => applySink(element, () => {}));
 	}
 
 	muteSpeaker(mute)
@@ -2616,6 +2764,13 @@ export class View
 			case 'audio':
 				if (!this.elements.audio[userId])
 				{
+					// A release of a kind the user never had has nothing to free: the element created
+					// here would stay empty and outlive the participant.
+					if (!track)
+					{
+						break;
+					}
+
 					this.elements.audio[userId] = Dom.create('audio');
 					if (this.externalSpeakerManagement)
 					{
@@ -2639,6 +2794,11 @@ export class View
 			case 'sharingAudio':
 				if (!this.elements.screenAudio[userId])
 				{
+					if (!track)
+					{
+						break;
+					}
+
 					this.elements.screenAudio[userId] = Dom.create('audio');
 					Dom.append(this.elements.screenAudio[userId], this.elements.audioContainer);
 					user.screenAudioElement = this.elements.screenAudio[userId];
@@ -2758,6 +2918,14 @@ export class View
 			return;
 		}
 
+		if (eventName === 'play' && element[EXPECTED_PLAY])
+		{
+			// our own restart of playback after the sink was applied again
+			element[EXPECTED_PLAY] = false;
+
+			return;
+		}
+
 		if (eventName === 'emptied' && element[EXPECTED_EMPTIED])
 		{
 			// our own assignment of srcObject: the release already has its record, and a reattachment
@@ -2856,6 +3024,28 @@ export class View
 			this.localUser.connectionQuality = connectionQuality;
 		}
 	}
+
+	// Sets server-evaluated QoS state on the CallUser instance (QoS feature, Phase 2).
+	// Mirrors setUserConnectionQuality — only active when isQoSEnabled().
+	setUserQosState(userId, { state, reason, source })
+	{
+		if (!isQoSEnabled())
+		{
+			return;
+		}
+
+		if (this.users[userId])
+		{
+			this.users[userId].qosState = { state, reason, source };
+		}
+
+		// localUser.id is the string USER_ID while self events carry a numeric userId;
+		// compare by textual form so the local antenna is not skipped (see same-user.js).
+		if (isSameUser(this.localUser.id, userId))
+		{
+			this.localUser.qosState = { state, reason, source };
+		}
+	};
 
 	applyIncomingVideoConstraints(activeUsers, inactiveUsers)
 	{
@@ -2989,12 +3179,18 @@ export class View
 		// We specifically disable the face improve feature to improve call quality.
 		this.disableFaceImprove();
 		this.checkPanelOverflow();
+		// the window is back on screen with its panel laid out: whatever the hint is waiting
+		// for, or pointing at, has its answer here too
+		this.#refreshWebBackgroundPromoForLayout();
 	}
 
 	hide()
 	{
 		this.closeCopilotNotify();
 		this.clearCallcontrolPromo();
+		this.clearReactionsPromo();
+		// same as folding: the window leaves the screen, the hint over it does not - see setSize
+		this.clearWebBackgroundPromo({ spent: false });
 		if (this.overflownButtonsPopup)
 		{
 			this.overflownButtonsPopup.close();
@@ -3046,12 +3242,16 @@ export class View
 		}
 	}
 
-	showDeviceSelector(bindElement)
+	// options.fromCamera: the panel is the same either way, but only the camera chevron is the
+	// door the background hint points at - see #onDeviceSettingsOpened
+	showDeviceSelector(bindElement, options = {})
 	{
 		if (this.deviceSelector)
 		{
 			return;
 		}
+
+		this.#onDeviceSettingsOpened(options.fromCamera === true);
 
 		this.deviceSelectorInitiator = bindElement;
 
@@ -3069,16 +3269,16 @@ export class View
 			allowNoiseSuppression: Hardware.enableNoiseSuppression,
 			faceImproveEnabled: Util.isDesktop() && DesktopApi.isDesktop() && DesktopApi.getCameraSmoothingStatus(),
 			allowFaceImprove: false,
-			allowBackground: BackgroundDialog.isAvailable() && this.isIntranetOrExtranet,
-			allowMask: BackgroundDialog.isMaskAvailable() && this.isIntranetOrExtranet,
+			allowBackground: this.#isBackgroundItemAllowed(),
+			allowMask: BackgroundDialog.isMaskAvailableFor(this.isIntranetOrExtranet),
 			allowAdvancedSettings: !Type.isUndefined(window.BXIM) && this.isIntranetOrExtranet,
 			switchCameraBlocked: this.isButtonBlocked('camera'),
 			switchMicrophoneBlocked: this.isButtonBlocked('microphone'),
 			callbacks: {
 				onMicrophoneSelect: (deviceId) => this.#onMicrophoneSelected(deviceId),
-				onMicrophoneSwitch: () => this.#onMicrophoneButtonClick(),
+				onMicrophoneSwitch: () => this.#onMicrophoneButtonClick({}, MediaSource.DeviceMenu),
 				onCameraSelect: (deviceId) => this.#onCameraSelected(deviceId),
-				onCameraSwitch: () => this.#onCameraButtonClick(),
+				onCameraSwitch: () => this.#onCameraButtonClick({}, MediaSource.DeviceMenu),
 				onSpeakerSelect: (deviceId) => this.#onSpeakerSelected(deviceId),
 				onSpeakerSwitch: () => this.#onSpeakerButtonClick(),
 				onChangeNoiseSuppression: (allowNoiseSuppression) => this.#onChangeNoiseSuppression(allowNoiseSuppression),
@@ -3106,6 +3306,41 @@ export class View
 		});
 
 		this.deviceSelector.show();
+	}
+
+	/**
+	 * The device settings are the destination of the background hint and the only way to the effect,
+	 * so opening them from the camera closes the funnel and, together with it, the hint itself.
+	 * The same moment tells why the background item is missing here, when it is.
+	 */
+	#onDeviceSettingsOpened(followsHint)
+	{
+		// The hint spotlights the camera button, and the same panel opens from the microphone
+		// chevron as well. Counting that as the destination closed a funnel nobody walked: the
+		// user went to their microphone, and the hint is left to be counted as what it was.
+		if (followsHint && this.ahaMomentNotifyWebBackground)
+		{
+			// the hint led the user here, its closing is not a dismissal
+			this.webBackgroundPromoFollowed = true;
+			Analytics.getInstance().onBackgroundPromoSettingsOpen();
+		}
+
+		// Somebody who opened the settings on their own has found the feature without the hint,
+		// and a hint still waiting on its timer would pop up over the panel they are already
+		// looking at - or right after they closed it. A hint already on screen has to make room
+		// either way, but only the panel opened from the camera is the one it points at: the
+		// microphone settings take it off the screen without using it up.
+		this.clearWebBackgroundPromo({ spent: followsHint, found: followsHint });
+
+		const unavailability = BackgroundDialog.reportUnavailability();
+		if (unavailability)
+		{
+			this.getCurrentCall?.()?.log(
+				`Background effect is unavailable: reason=${unavailability.reason},`
+				+ ` renderer=${unavailability.rendererString}, cores=${unavailability.cores},`
+				+ ` memoryGb=${unavailability.memory}, avgFrameMs=${unavailability.avgFrameMs}`,
+			);
+		}
 	}
 
 	showCallMenu()
@@ -3449,6 +3684,7 @@ export class View
 		this.eventEmitter.emit(EventName.onClose);
 
 		this.clearCallcontrolPromo();
+		this.clearReactionsPromo();
 	}
 
 	setSize(size)
@@ -3466,6 +3702,12 @@ export class View
 		if (this.size === Size.Folded)
 		{
 			this.clearCallcontrolPromo();
+			this.clearReactionsPromo();
+			// the hint lives in document.body and does not auto-hide, so the panel leaving the
+			// screen takes nothing down with it: folded to chat it would stay there pointing at a
+			// button that is no longer visible. Not spent - the user went to the chat, they did
+			// not read it - so the next call may still offer it
+			this.clearWebBackgroundPromo({ spent: false });
 
 			if (this.overflownButtonsPopup)
 			{
@@ -3498,10 +3740,7 @@ export class View
 			this.resumeVideo();
 		}
 
-		if (this.pictureInPictureCallWindow)
-		{
-			this.pictureInPictureCallWindow.setButtons(this.getPictureInPictureCallWindowGetButtonsList()).updateButtons();
-		}
+		this.updatePictureInPictureCallWindowButtons();
 	}
 
 	isButtonBlocked(buttonName)
@@ -3516,6 +3755,11 @@ export class View
 				return !Util.havePermissionToBroadcast('mic') || this.blockedButtons[buttonName] === true;
 			case 'floorRequest':
 				return (this.uiState !== UiState.Connected) || this.blockedButtons[buttonName] === true;
+			case 'reactions':
+				// nothing to react to before the call is connected, same as the floor request
+				return !this.showReactionsButton
+					|| (this.uiState !== UiState.Connected)
+					|| this.blockedButtons[buttonName] === true;
 			case 'screen':
 				return !this.showShareButton || (!this.isScreenSharingSupported() || this.isFullScreen) || this.blockedButtons[buttonName] === true || !Util.havePermissionToBroadcast('screenshare');
 			case 'users':
@@ -3651,6 +3895,12 @@ export class View
 			}
 		});
 
+		// the owner learns only after the window is built that the call can send reactions
+		if (buttons.includes('reactions'))
+		{
+			this.showReactionsButton = true;
+		}
+
 		this.updateButtons();
 	}
 
@@ -3667,6 +3917,14 @@ export class View
 		buttons.forEach((buttonName) => {
 			this.hiddenButtons[buttonName] = true;
 		});
+
+		// a tip over a button that cannot work would spend the one-time onboarding
+		if (buttons.includes('reactions'))
+		{
+			this.showReactionsButton = false;
+			this.#cancelReactionsPromo();
+		}
+
 		this.updateButtons();
 	}
 
@@ -3901,7 +4159,7 @@ export class View
 
 		if (this.layout !== Layouts.Mobile && bottomCenterMenuIsVisible)
 		{
-			result.push('floorRequest', 'screen', 'record', 'document');
+			result.push('floorRequest', 'reactions', 'screen', 'record', 'document');
 		}
 
 		if (this.layout !== Layouts.Mobile && CallAI.serviceEnabled && bottomCenterMenuIsVisible)
@@ -5142,6 +5400,8 @@ export class View
 				return this.#prepareChatButton();
 			case 'floorRequest':
 				return this.#prepareFloorRequestButton();
+			case 'reactions':
+				return this.#prepareReactionsButton();
 			case 'more':
 				return rerender ? this.#prepareMoreButton() : null;
 			// getButtonList() yields 'speaker', which has no button of its own in the panel
@@ -5215,7 +5475,7 @@ export class View
 		this.buttons.microphone = new Buttons.DeviceButton({
 			class: 'microphone',
 			text: Loc.getMessage('IM_M_CALL_BTN_MIC'),
-			enabled: !Hardware.isMicrophoneMuted,
+			enabled: !Hardware.isMicrophoneMuted && !this.isMicrophoneMutedBySystem,
 			arrowHidden: this.layout === Layouts.Mobile,
 			blocked: this.isButtonBlocked('microphone'),
 			showLevel: true,
@@ -5281,6 +5541,7 @@ export class View
 			text: Loc.getMessage('IM_M_CALL_BTN_SCREEN'),
 			blocked: this.isButtonBlocked('screen'),
 			isToggle: true,
+			releasesPointerFocus: true,
 			onClick: this.#onScreenButtonClick.bind(this),
 			...(Util.isDesktop() ? {
 				tooltip: {
@@ -5310,6 +5571,7 @@ export class View
 			// deliberately not a toggle: the button opens a layer, and the state of the
 			// recording is told by its state description and by RecordStatusButton
 			hasStateDescription: true,
+			releasesPointerFocus: true,
 			onClick: this.#onCommonRecordClick.bind(this),
 			...(Util.isDesktop() ? {
 				tooltip: {
@@ -5373,6 +5635,8 @@ export class View
 				},
 			} : {}),
 		});
+		// A new button starts inactive, while updateCopilotState() skips a state the view already holds
+		this.buttons.copilot.setActive(this.isCopilotActive);
 
 		return this.buttons.copilot;
 	}
@@ -5432,6 +5696,29 @@ export class View
 		return this.buttons.floorRequest;
 	}
 
+	#prepareReactionsButton()
+	{
+		if (this.buttons.reactions)
+		{
+			this.buttons.reactions.setBlocked(this.isButtonBlocked('reactions'));
+
+			return this.buttons.reactions;
+		}
+
+		this.buttons.reactions = new Buttons.SimpleButton({
+			class: 'reactions',
+			text: Loc.getMessage('CALL_REACTIONS_BUTTON'),
+			blocked: this.isButtonBlocked('reactions'),
+			// deliberately not a toggle: the button opens a layer, it holds no state of its own
+			onClick: this.#onReactionsButtonClick.bind(this),
+		});
+		// the kind rather than the config: a dialog trigger must not carry an aria-expanded nobody updates
+		this.buttons.reactions.render();
+		this.buttons.reactions.setPopupKind('dialog');
+
+		return this.buttons.reactions;
+	}
+
 	#createShareButton()
 	{
 		this.buttons.share = new Buttons.SimpleButton({
@@ -5460,6 +5747,7 @@ export class View
 			class: 'hangup',
 			backgroundClass: 'bx-messenger-videocall-panel-icon-background-hangup',
 			text: Object.keys(this.users).length > 1 ? Loc.getMessage('IM_M_CALL_BTN_DISCONNECT') : Loc.getMessage('IM_M_CALL_BTN_HANGUP'),
+			releasesPointerFocus: true,
 			onClick: this.#onHangupButtonClick.bind(this),
 		});
 
@@ -5653,6 +5941,7 @@ export class View
 
 		this.buttons.grid = new Buttons.TopButton({
 			...gridButtonState,
+			testId: 'call-top-grid',
 			onClick: this.#onGridButtonClick.bind(this),
 			...(Util.isDesktop() ? {
 				tooltip: {
@@ -5683,6 +5972,7 @@ export class View
 
 		this.buttons.fullscreen = new Buttons.TopButton({
 			...fullScreenButtonState,
+			testId: 'call-top-fullscreen',
 			onClick: this.#onFullScreenButtonClick.bind(this),
 		});
 
@@ -5696,6 +5986,7 @@ export class View
 			this.buttons.feedback = new Buttons.TopButton({
 				iconClass: 'feedback',
 				text: Loc.getMessage('IM_OL_COMMENT_HEAD_BUTTON_VOTE'),
+				testId: 'call-top-feedback',
 				onClick: this.#onFeedbackButtonClick.bind(this),
 			});
 		}
@@ -5804,6 +6095,11 @@ export class View
 
 	updateCopilotState(isActive)
 	{
+		if (this.isCopilotActive === isActive)
+		{
+			return;
+		}
+
 		this.isCopilotActive = isActive;
 
 		this.setButtonActive('copilot', this.isCopilotActive);
@@ -5830,7 +6126,12 @@ export class View
 	{
 		if (errorCode)
 		{
-			this.#openCopilotNotify(CopilotNotifyType[errorCode], callId);
+			// Every code that reaches this branch is a recording failure, so a code with no type of its
+			// own takes the recording-failure one. The default branch would blame the connection instead
+			// and send the user to retry something that never went wrong.
+			const notifyType = toCopilotNotifyType(errorCode) ?? CopilotNotifyType.TRACK_ERROR;
+
+			this.#openCopilotNotify(notifyType, callId);
 
 			return;
 		}
@@ -5869,7 +6170,7 @@ export class View
 
 	showCopilotErrorNotify(errorType)
 	{
-		const notifyType = CopilotNotifyType[errorType];
+		const notifyType = toCopilotNotifyType(errorType);
 		this.#openCopilotNotify(notifyType);
 	}
 
@@ -5948,6 +6249,420 @@ export class View
 		this.ahaMomentNotifyCallcontrol.show();
 	}
 
+	// The measurement has decided this machine, and a refused one loses the feature from here on.
+	// The tile is the one place showing it that was built before the answer existed: its menu asks
+	// the condition at every open, but the button in its panel is already there.
+	/**
+	 * The gallery is the destination of the hint, and the settings panel is only one of the doors
+	 * to it: the button on the local tile and the item in its menu open the gallery directly. So
+	 * what ends the hint is the gallery opening, whichever way it was reached - otherwise a hint
+	 * still on its timer arrives over the open gallery, or right after it closes.
+	 *
+	 * The funnel is still counted once: a user who came through the settings panel was counted
+	 * there, and this only counts the doors that panel does not cover.
+	 */
+	#onBackgroundDialogOpenedHandler = () => {
+		if (this.ahaMomentNotifyWebBackground && !this.webBackgroundPromoFollowed)
+		{
+			this.webBackgroundPromoFollowed = true;
+			Analytics.getInstance().onBackgroundPromoSettingsOpen();
+		}
+
+		this.clearWebBackgroundPromo({ spent: true, found: true });
+	};
+
+	#onBackgroundVerdictHandler = () => {
+		this.localUser?.updatePanel();
+
+		// and a hint about the feature goes with it - one already waiting on its timer or standing
+		// in the popup queue would arrive to point at a menu item that is no longer there. Not spent:
+		// nobody read it, and this machine simply cannot offer what it was about.
+		if (!AvailabilityGate.isAvailableForMenu())
+		{
+			this.clearWebBackgroundPromo({ spent: false });
+		}
+	};
+
+	// the lobby offers the same item on the same condition, so the two answer to one check
+	#isBackgroundItemAllowed()
+	{
+		return BackgroundDialog.isAvailableFor(this.isIntranetOrExtranet, Hardware.canPublishProcessedVideo);
+	}
+
+	/**
+	 * The audience of the background hint is whoever would find the menu item behind it. On a
+	 * machine that has not been measured yet the probe runs on the first open of the dialog, long
+	 * after this hint - but a machine already rejected by an earlier probe keeps the item hidden,
+	 * and promising a feature that cannot be reached is worse than staying silent. The call this
+	 * hint appears in has to be able to carry the effect too: a runtime that publishes video its
+	 * own way hides the item, and a hint pointing at it would lead into settings without it.
+	 */
+	#canShowWebBackgroundPromo()
+	{
+		// A conference page carries no messenger application, and the promo list this is checked
+		// against comes from its data: there it is empty, every promo reads as already shown, and
+		// marking one as watched would be a write on behalf of a guest with no account to keep it
+		// in. The hint next to this one is held back here for the same reason.
+		if (this.isVideoconf)
+		{
+			return false;
+		}
+
+		if (!AvailabilityGate.isAvailableForMenu() || !Hardware.canPublishProcessedVideo)
+		{
+			return false;
+		}
+
+		return PromoManager.getInstance().needToShow(WEB_BACKGROUND_PROMO_ID);
+	}
+
+	#scheduleWebBackgroundPromo()
+	{
+		if (!this.needToShowWebBackgroundPromo || !this.buttons.camera)
+		{
+			return;
+		}
+
+		this.needToShowWebBackgroundPromo = false;
+
+		this.webBackgroundPromoTimeout = setTimeout(() => {
+			this.webBackgroundPromoTimeout = null;
+			this.#queueWebBackgroundPromo();
+		}, WEB_BACKGROUND_PROMO_DELAY);
+	}
+
+	/**
+	 * The hint is about the camera, so it waits for one instead of being dropped: somebody who
+	 * joins with video off and turns it on later is exactly who has not seen the effect yet.
+	 */
+	#queueWebBackgroundPromo()
+	{
+		if (this.destroyed)
+		{
+
+			return;
+		}
+
+		// The whole condition is asked again here, not only when the hint was scheduled. Seven
+		// seconds pass before this, and more while the popup queue is busy: a window narrowed or
+		// shortened in the meantime already hides the item, and the hint would point at what is
+		// no longer there - and count itself as shown. The call this window was built for is
+		// answered for certain by now too.
+		if (!AvailabilityGate.isAvailableForMenu() || !Hardware.canPublishProcessedVideo)
+		{
+			this.clearWebBackgroundPromo({ spent: false });
+
+			return;
+		}
+
+		if (!Hardware.isCameraOn)
+		{
+			this.#waitForCameraToShowWebBackgroundPromo();
+
+			return;
+		}
+
+		this.#callPopupQueue.add(4, (onDone) => {
+			// The queue can hold the hint for as long as it is busy with something else, and by
+			// the time it lets go the reason for the hint may be gone: the settings it points at
+			// are open, or the call is winding down. Showing it then would put it over the panel
+			// the user is already looking at, and count a show nobody asked for.
+			if (this.webBackgroundPromoDropped)
+			{
+				onDone();
+
+				return;
+			}
+
+			// The queue holds no lock on the window: it can be narrowed or shortened while the hint
+			// waits its turn, and the item it points at is gone from the menu at either bound. The
+			// camera button can still be on the panel then - it is the last one to fold away - so
+			// asking the checks below is not asking this. It is not spent: nothing was shown, and
+			// the next call opens in a window of its own.
+			if (!AvailabilityGate.isAvailableForMenu() || !Hardware.canPublishProcessedVideo)
+			{
+				onDone();
+				this.clearWebBackgroundPromo({ spent: false });
+
+				return;
+			}
+
+			if (!this.buttons.camera || this.size === Size.Folded)
+			{
+				onDone();
+
+				return;
+			}
+
+			// the camera went off while the queue was busy: hold the hint back for the next time
+			// it comes on rather than spending it on a window with no video in it
+			if (!Hardware.isCameraOn)
+			{
+				onDone();
+				this.#waitForCameraToShowWebBackgroundPromo();
+
+				return;
+			}
+
+			// A narrow window folds the last buttons into the "More" menu, and the camera can be
+			// among them. Measuring a button that is not on the panel gives an empty rectangle:
+			// the hint would land at the edge of the screen pointing at nothing, and count itself
+			// as shown - one showing is all it gets. It waits for the button to come back.
+			if (!this.#isCameraButtonOnPanel())
+			{
+				onDone();
+				this.webBackgroundPromoWaitsForPanel = true;
+
+				return;
+			}
+
+			this.#showWebBackgroundPromo(onDone);
+		});
+	}
+
+	/**
+	 * What a resized window means for the hint, in both directions.
+	 *
+	 * One held back because the camera button was folded into the "More" menu comes back with
+	 * it. One already on screen goes away when the window stops offering what it points at:
+	 * the item leaves the menu below 360 px of width, and the button the
+	 * hint is anchored to is still on the panel then - it is the last one to fold away - so
+	 * nothing else would take it down, and it would sit there pointing at settings that no
+	 * longer have the item in them. That closing is not spent: nobody read a hint that led
+	 * nowhere, and the next call opens in a window of its own.
+	 *
+	 * Asked after the panel has been laid out again, never before: at the start of a pass the
+	 * button is still folded away, and a check there would leave a waiting hint waiting for a
+	 * resize that may never come.
+	 */
+	#refreshWebBackgroundPromoForLayout()
+	{
+		if (this.ahaMomentNotifyWebBackground && !AvailabilityGate.isAvailableForMenu())
+		{
+			this.clearWebBackgroundPromo({ spent: false });
+
+			return;
+		}
+
+		if (!this.webBackgroundPromoWaitsForPanel || !this.#isCameraButtonOnPanel())
+		{
+			return;
+		}
+
+		this.webBackgroundPromoWaitsForPanel = false;
+		this.#queueWebBackgroundPromo();
+	}
+
+	// Whether the camera button is where the hint would point: on the panel, laid out and
+	// measurable. A button folded into the "More" menu is none of those things.
+	#isCameraButtonOnPanel()
+	{
+		const element = this.buttons.camera?.elements?.button;
+		if (!element || this.overflownButtons.camera)
+		{
+			return false;
+		}
+
+		const rect = element.getBoundingClientRect();
+
+		return rect.width > 0 && rect.height > 0;
+	}
+
+	#waitForCameraToShowWebBackgroundPromo()
+	{
+		if (this.webBackgroundPromoCameraHandler || this.destroyed)
+		{
+			return;
+		}
+
+		this.webBackgroundPromoCameraHandler = () => {
+			if (!Hardware.isCameraOn)
+			{
+				return;
+			}
+
+			this.#stopWaitingForCameraToShowWebBackgroundPromo();
+			this.#queueWebBackgroundPromo();
+		};
+
+		Hardware.subscribe(Hardware.Events.onChangeCameraOn, this.webBackgroundPromoCameraHandler);
+	}
+
+	#stopWaitingForCameraToShowWebBackgroundPromo()
+	{
+		if (!this.webBackgroundPromoCameraHandler)
+		{
+			return;
+		}
+
+		Hardware.unsubscribe(Hardware.Events.onChangeCameraOn, this.webBackgroundPromoCameraHandler);
+		this.webBackgroundPromoCameraHandler = null;
+	}
+
+	#showWebBackgroundPromo(onDone = null)
+	{
+		this.ahaMomentNotifyWebBackground = new AhaMomentNotify({
+			notifyTitle: Loc.getMessage('CALL_WEB_BACKGROUND_AHA_MOMENT_TITLE'),
+			notifyText: Loc.getMessage('CALL_WEB_BACKGROUND_AHA_MOMENT_TEXT'),
+			// the camera control is a container with a chevron; the spotlight belongs on the button
+			bindElement: this.buttons.camera.elements.button,
+			promoId: WEB_BACKGROUND_PROMO_ID,
+			// the popup is laid out in page coordinates, so it goes where every other popup goes:
+			// inside the call window, a positioned element, those coordinates turned into an offset
+			// from it and the hint landed below the window
+			targetContainer: document.body,
+			centerOnBindElement: true,
+			className: 'bx-call-aha-moment-notify--centered',
+			onClose: () => {
+				this.ahaMomentNotifyWebBackground = null;
+
+				// taken off the screen to make room, not shown and done with: the user neither followed
+				// it nor dismissed it, so it is neither counted nor spent and comes back another time
+				if (!this.webBackgroundPromoSpent)
+				{
+					onDone?.();
+
+					return;
+				}
+
+				if (!this.webBackgroundPromoFollowed)
+				{
+					Analytics.getInstance().onBackgroundPromoClose();
+				}
+
+				PromoManager.getInstance().markAsWatched(WEB_BACKGROUND_PROMO_ID);
+				onDone?.();
+			},
+		});
+
+		this.ahaMomentNotifyWebBackground.show();
+
+		// a hint that could not build its popup must not hold the queue of the call window - and
+		// must not leave its spotlight pulsing over the button with nothing to read and no way to
+		// dismiss it, which is what happens when only the popup half of the hint fails
+		if (!this.ahaMomentNotifyWebBackground.popup)
+		{
+			this.ahaMomentNotifyWebBackground.close();
+			this.ahaMomentNotifyWebBackground = null;
+			onDone?.();
+
+			return;
+		}
+
+		Analytics.getInstance().onBackgroundPromoShow();
+	}
+
+	/**
+	 * Takes the hint off the screen and stops the one still waiting on its timer.
+	 *
+	 * spent: whether this closing is the hint's one showing. It is when the user acted on it or
+	 * on what it points at; it is not when the hint merely has to make room for a panel opened
+	 * for something else entirely - two popups do not share the bottom of the window, but a hint
+	 * nobody read must not be paid for by never showing it again.
+	 */
+	clearWebBackgroundPromo({ spent = true, found = false } = {})
+	{
+		clearTimeout(this.webBackgroundPromoTimeout);
+		this.webBackgroundPromoTimeout = null;
+		this.#stopWaitingForCameraToShowWebBackgroundPromo();
+		this.webBackgroundPromoWaitsForPanel = false;
+		this.needToShowWebBackgroundPromo = false;
+		this.webBackgroundPromoSpent = spent;
+		// a hint already handed to the popup queue has no timer left to cancel: the queue is
+		// what holds it, and this is what the callback waiting there reads
+		this.webBackgroundPromoDropped = true;
+
+		if (this.ahaMomentNotifyWebBackground)
+		{
+			this.ahaMomentNotifyWebBackground.close();
+
+			return;
+		}
+
+		// The hint was still on its timer, so there is no popup to close and no onClose to
+		// record anything. Somebody who reached the settings it points at has found the feature
+		// without it, and a hint has nothing left to tell them - in this call or the next one.
+		if (found)
+		{
+			PromoManager.getInstance().markAsWatched(WEB_BACKGROUND_PROMO_ID);
+		}
+	}
+
+	/** The server decides via the claim; a refused claim reports a close at once so the queue moves on. */
+	#showReactionsPromo(onDone = null)
+	{
+		if (!this.#canShowReactionsPromo())
+		{
+			onDone?.();
+
+			return;
+		}
+
+		this.ahaMomentNotifyReactions = new AhaMomentNotify({
+			notifyTitle: Loc.getMessage('CALL_REACTIONS_AHA_MOMENT_TITLE'),
+			notifyText: Loc.getMessage('CALL_REACTIONS_AHA_MOMENT_TEXT'),
+			bindElement: this.buttons.reactions.elements.root,
+			// the button lives on the bottom panel, so the notification stands above it
+			position: 'top',
+			claim: this.claimReactionsOnboarding,
+			// asked again when the claim is answered: the window may have been folded meanwhile
+			canShow: () => this.#canShowReactionsPromo(),
+			targetContainer: this.elements.root,
+			testId: 'call-panel-reactions-onboarding',
+			onClose: () => {
+				this.ahaMomentNotifyReactions = null;
+				onDone?.();
+			},
+		});
+
+		this.ahaMomentNotifyReactions.show();
+	}
+
+	// in the "more" popup, in a folded window or out of the document the tip would point at nothing
+	#isReactionsButtonOnPanel()
+	{
+		const root = this.buttons?.reactions?.elements?.root;
+
+		return !this.destroyed
+			&& this.size !== Size.Folded
+			&& root?.isConnected === true
+			&& this.hiddenButtons.reactions !== true
+			&& this.overflownButtons.reactions !== true;
+	}
+
+	#canShowReactionsPromo()
+	{
+		return !this.#reactionsPromoCancelled && this.#isReactionsButtonOnPanel();
+	}
+
+	// the server flag is left alone: the user never saw the tip
+	#cancelReactionsPromo()
+	{
+		this.#reactionsPromoCancelled = true;
+		this.needToShowReactionsPromo = false;
+		this.clearReactionsPromo();
+	}
+
+	clearReactionsPromo()
+	{
+		if (this.ahaMomentNotifyReactions)
+		{
+			this.needToShowReactionsPromo = false;
+			this.ahaMomentNotifyReactions.close();
+			this.ahaMomentNotifyReactions = null;
+		}
+	}
+
+	/**
+	 * The only call that shows a reaction on a legacy call; without a display side nothing is shown.
+	 *
+	 * @param {object} reaction see the CallReaction type of call.lib.view-contract
+	 */
+	showReaction(reaction)
+	{
+		this.displayReaction?.(reaction);
+	}
+
 	calculateUnusedPanelSpace(buttonList)
 	{
 		const buttons = buttonList || this.getButtonList();
@@ -5969,10 +6684,24 @@ export class View
 
 		this.isWindowFocus = isActive;
 
-		if (this.pictureInPictureCallWindow)
-		{
-			this.pictureInPictureCallWindow.setButtons(this.getPictureInPictureCallWindowGetButtonsList()).updateButtons();
-		}
+		this.updatePictureInPictureCallWindowButtons();
+	}
+
+	// the window draws its buttons from this state, so the microphone muted by system is drawn off there too
+	#getPictureInPictureHardwareState()
+	{
+		const isMicrophoneMutedBySystem = () => this.isMicrophoneMutedBySystem;
+
+		return {
+			get isMicrophoneMuted()
+			{
+				return Hardware.isMicrophoneMuted || isMicrophoneMutedBySystem();
+			},
+			get isCameraOn()
+			{
+				return Hardware.isCameraOn;
+			},
+		};
 	}
 
 	getPictureInPictureCallWindowGetButtonsList()
@@ -6149,7 +6878,7 @@ export class View
 				blockedButtons: this.getBlockedButtonsListPictureInPictureCallWindow(),
 				preferInitialWindowPlacement: this.preferInitialWindowPlacementPictureInPicture,
 				floorRequestNotifications: this.floorRequestNotifications,
-				hardwareState: Hardware,
+				hardwareState: this.#getPictureInPictureHardwareState(),
 				Buttons,
 				CallUser,
 				FloorRequest,
@@ -6165,16 +6894,16 @@ export class View
 					switch (buttonName)
 					{
 						case 'microphone':
-							this.#onMicrophoneButtonClick(event);
+							this.#onMicrophoneButtonClick(event, MediaSource.Pip);
 							break;
 						case 'camera':
-							this.#onCameraButtonClick(event);
+							this.#onCameraButtonClick(event, MediaSource.Pip);
 							break;
 						case 'returnToCall':
 							this.eventEmitter.emit(EventName.onPiPBodyClick);
 							break;
 						case 'stop-screen':
-							this.#onScreenButtonClick(event);
+							this.#onScreenButtonClick(event, MediaSource.Pip);
 							break;
 						default:
 							break;
@@ -6207,11 +6936,24 @@ export class View
 		}
 
 		this.buttons[buttonName].setActive(isActive);
+		this.updatePictureInPictureCallWindowButtons();
+	}
 
-		if (this.pictureInPictureCallWindow)
+	// A rebuild recreates the window buttons and moves the focus, so only a changed list is worth it
+	updatePictureInPictureCallWindowButtons()
+	{
+		if (!this.pictureInPictureCallWindow)
 		{
-			this.pictureInPictureCallWindow.setButtons(this.getPictureInPictureCallWindowGetButtonsList()).updateButtons();
+			return;
 		}
+
+		const buttonsToShow = this.getPictureInPictureCallWindowGetButtonsList();
+		if (this.pictureInPictureCallWindow.buttonNames.join(',') === buttonsToShow.join(','))
+		{
+			return;
+		}
+
+		this.pictureInPictureCallWindow.setButtons(buttonsToShow).updateButtons();
 	}
 
 	// A button is created lazily and not every panel button announces a layer, so both misses are a
@@ -6254,7 +6996,13 @@ export class View
 		{
 			if (this.localUser !== this.centralUser)
 			{
-				if (this.localUser.hasVideo())
+				// With QoS on, mount the local self view whenever it should be visible,
+				// not only when it carries video: with the camera off the tile shows the
+				// avatar and keeps the own QoS antenna on screen (parity with the grid and
+				// the desktop layouts, which mount the local tile regardless of camera).
+				// With QoS off the feature must be a no-op, so keep the pre-QoS hasVideo()
+				// gate that dismounts the camera-off local tile.
+				if (isQoSEnabled() ? shouldShowLocalUser(this.localUser.userModel) : this.localUser.hasVideo())
 				{
 					this.localUser.mount(this.elements.localUserMobile);
 					this.localUser.visible = true;
@@ -6435,6 +7183,29 @@ export class View
 			});
 		}
 
+		if (this.needToShowReactionsPromo && this.#canShowReactionsPromo())
+		{
+			this.needToShowReactionsPromo = false;
+
+			void Promise.resolve(true).then(() => {
+				if (this.destroyed)
+				{
+					return;
+				}
+				// after the copilot, cloud record and callcontrol promos
+				this.#callPopupQueue.add(4, (onDone) => {
+					if (!this.#reactionsPromoCancelled && !this.#isReactionsButtonOnPanel())
+					{
+						// nothing claimed yet: the tip is queued again once the panel shows the button
+						this.needToShowReactionsPromo = true;
+					}
+
+					this.#showReactionsPromo(onDone);
+				});
+			});
+		}
+		this.#scheduleWebBackgroundPromo();
+
 		this.renderAddUserButtonInList();
 
 		this.#syncDeviceSelectorAvailability();
@@ -6484,6 +7255,7 @@ export class View
 		{
 			userModel.name = target.name;
 			userModel.avatar = checkAndEncodeURI(target.avatar_hr);
+			userModel.gender = target.gender;
 		}
 	}
 
@@ -6567,9 +7339,25 @@ export class View
 		}
 	}
 
-	toggleRenameSliderInputLoader()
+	toggleRenameSliderInputLoader(isWaiting = true)
 	{
-		Dom.addClass(this.elements.renameSlider.button, 'ui-btn-wait');
+		// Nothing used to take the class off: the slider closed no matter how the rename ended, and
+		// the stuck spinner went away with it. Now the slider stays open unless the server accepted
+		// the name, so a button left claiming a request is running is the only thing the guest sees.
+		const button = this.elements.renameSlider?.button;
+		if (!button)
+		{
+			return;
+		}
+
+		if (isWaiting)
+		{
+			Dom.addClass(button, 'ui-btn-wait');
+		}
+		else
+		{
+			Dom.removeClass(button, 'ui-btn-wait');
+		}
 	}
 
 	setHotKeyTemporaryBlock(isActive, force)
@@ -7083,6 +7871,8 @@ export class View
 				this.overflownButtonsPopup.close();
 			}
 		}
+
+		this.#refreshWebBackgroundPromoForLayout();
 	}
 
 	#onOrientationChange()
@@ -7138,6 +7928,13 @@ export class View
 			return;
 		}
 
+		// the listener sits on the window and hears the fields of the whole page, the chat next to the
+		// call included; the key is read by its code, so a layout switch does not help either
+		if (isHotKeyTypingTarget(e))
+		{
+			return;
+		}
+
 		if (e.repeat)
 		{
 			return;
@@ -7160,18 +7957,18 @@ export class View
 				name: 'microphone',
 				run: (e) => {
 					this.#destroyDeviceSelector();
-					this.#onMicrophoneButtonClick(e);
+					this.#onMicrophoneButtonClick(e, MediaSource.Hotkey);
 				},
 			},
 			KeyS: {
 				name: 'screen',
-				run: (e) => this.#onScreenButtonClick(e),
+				run: (e) => this.#onScreenButtonClick(e, MediaSource.Hotkey),
 			},
 			KeyV: {
 				name: 'camera',
 				run: (e) => {
 					this.#destroyDeviceSelector();
-					this.#onCameraButtonClick(e);
+					this.#onCameraButtonClick(e, MediaSource.Hotkey);
 				},
 			},
 			KeyU: {
@@ -7385,7 +8182,7 @@ export class View
 		});
 	}
 
-	#onMicrophoneButtonClick(e = {})
+	#onMicrophoneButtonClick(e = {}, origin = MediaSource.Button)
 	{
 		if (this.isButtonBlocked('microphone'))
 		{
@@ -7399,15 +8196,17 @@ export class View
 
 		// a click is not remembered as a command of the hold policy: for the policy it is somebody
 		// else's doing, and the microphone it opens must not be released by the next key up
-		this.#emitToggleMute(!Hardware.isMicrophoneMuted, MICROPHONE_SOURCE_BUTTON);
+		this.#emitToggleMute(!Hardware.isMicrophoneMuted, MICROPHONE_SOURCE_BUTTON, origin);
 	}
 
-	#emitToggleMute(muted, source)
+	// source is read by the analytics and the hold policy, origin only by the media log
+	#emitToggleMute(muted, source, origin)
 	{
 		this.eventEmitter.emit(EventName.onButtonClick, {
 			buttonName: 'toggleMute',
 			muted,
 			source,
+			origin,
 		});
 	}
 
@@ -7501,7 +8300,7 @@ export class View
 		});
 	}
 
-	#onCameraButtonClick(e = {})
+	#onCameraButtonClick(e = {}, origin = MediaSource.Button)
 	{
 		if (this.isButtonBlocked('camera'))
 		{
@@ -7515,13 +8314,14 @@ export class View
 		this.eventEmitter.emit(EventName.onButtonClick, {
 			buttonName: 'toggleVideo',
 			video: !Hardware.isCameraOn,
+			origin,
 		});
 	}
 
 	#onCameraArrowClick(e)
 	{
 		e.stopPropagation();
-		this.showDeviceSelector(e.currentTarget);
+		this.showDeviceSelector(e.currentTarget, { fromCamera: true });
 	}
 
 	#onCameraSelected(deviceId)
@@ -7580,7 +8380,8 @@ export class View
 	{
 		if (!this.externalSpeakerManagement)
 		{
-			this.setSpeakerId(deviceId);
+			// a repeated pick of the current device is a request to apply it again, a new one is a plain switch
+			this.setSpeakerId(deviceId, { force: deviceId === this.speakerId });
 		}
 
 		this.eventEmitter.emit(EventName.onReplaceSpeaker, {
@@ -7597,7 +8398,7 @@ export class View
 		}
 	}
 
-	#onScreenButtonClick(e)
+	#onScreenButtonClick(e, origin = MediaSource.Button)
 	{
 		e.stopPropagation();
 
@@ -7607,6 +8408,7 @@ export class View
 			this.eventEmitter.emit(EventName.onButtonClick, {
 				buttonName: 'toggleScreenSharing',
 				node: e.target,
+				origin,
 			});
 		});
 	}
@@ -7644,6 +8446,19 @@ export class View
 			buttonName: 'floorRequest',
 			node: e.target,
 		});
+	}
+
+	#onReactionsButtonClick(e)
+	{
+		e.stopPropagation();
+		this.eventEmitter.emit(EventName.onButtonClick, {
+			buttonName: 'reactions',
+			// the button itself, not what was hit inside it: the picker binds its popup to this node
+			node: e.currentTarget,
+		});
+
+		// the user has found the button on their own, so the aha moment, shown or still queued, has nothing to add
+		this.#cancelReactionsPromo();
 	}
 
 	#onMoreButtonClick(e)
@@ -7716,7 +8531,13 @@ export class View
 
 		const notifyCopied = () => {
 			BX.UI.Notification.Center.notify({
-				content: Loc.getMessage('CALL_VIEW_GUEST_LINK_COPIED'),
+				content: Tag.render`
+					<div>
+						${Text.encode(Loc.getMessage('CALL_VIEW_GUEST_LINK_COPIED'))}
+						<br>
+						${Text.encode(Loc.getMessage('CALL_VIEW_GUEST_LINK_COPIED_DESCRIPTION'))}
+					</div>
+				`,
 				autoHideDelay: 5000,
 				useAirDesign: true,
 			});
@@ -7863,6 +8684,14 @@ export class View
 	#onMobileUserRename(event)
 	{
 		event.stopPropagation();
+
+		// A request is already on the wire: a second submit would queue a duplicate rename, and the
+		// outcome of the first one would take the wait off the confirm button — or close the slider —
+		// while the second is still running. The tile refuses a second submit the same way.
+		if (this.localUser.userModel.renameRequested)
+		{
+			return;
+		}
 
 		const inputValue = this.elements.renameSlider.input.value;
 		const newName = inputValue.trim();
@@ -8030,6 +8859,8 @@ export class View
 
 		this.closeCopilotNotify();
 		this.closeCommonRecordPopups();
+		// the background dialog belongs to this call window and must not outlive it
+		BackgroundDialog.closeWeb();
 		// the call is over: a block the guard still holds is dropped even if no layer reported it
 		this.stopRecordPopupHotKeyGuard(true);
 
@@ -8103,8 +8934,12 @@ export class View
 
 		Hardware.unsubscribe(Hardware.Events.onChangeMicrophoneMuted, this.setMuted);
 		Hardware.unsubscribe(Hardware.Events.onChangeCameraOn, this.setCameraState);
+		EventEmitter.unsubscribe(AvailabilityEvent.onVerdict, this.#onBackgroundVerdictHandler);
+		EventEmitter.unsubscribe(BackgroundDialogEvent.opened, this.#onBackgroundDialogOpenedHandler);
 
 		this.clearCallcontrolPromo();
+		this.clearReactionsPromo();
+		this.clearWebBackgroundPromo();
 		this.#callPopupQueue.destroy();
 
 		this.pipCoordinator?.stop();

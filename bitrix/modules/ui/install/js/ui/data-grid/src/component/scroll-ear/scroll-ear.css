@@ -1,0 +1,64 @@
+.ui-data-grid-scroll-ear {
+	position: absolute;
+	top: var(--ui-data-grid-header-height, 0px);
+	bottom: var(--ui-data-grid-scrollbar-height, 0px);
+	z-index: 4;
+	display: flex;
+	align-items: center;
+	width: var(--ui-size-5xl);
+	pointer-events: none;
+}
+
+.ui-data-grid-scroll-ear.--left {
+	left: var(--ui-data-grid-pinned-width, 0px);
+	justify-content: flex-start;
+	/* The tab slides out from under the pinned columns and hides back under them;
+	   clip-path lets it follow the window, which overflow would not. */
+	clip-path: inset(0 var(--ui-space-inline-5xl-neg) 0 0);
+}
+
+.ui-data-grid-scroll-ear.--right {
+	right: 0;
+	justify-content: flex-end;
+	clip-path: inset(0 0 0 var(--ui-space-inline-5xl-neg));
+}
+
+.ui-data-grid-scroll-ear.--follow-window {
+	align-items: flex-start;
+}
+
+.ui-data-grid-scroll-ear__tab {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-2xl);
+	height: 80px;
+	padding: 0;
+	border: 0;
+	background: var(--ui-color-bg-content-primary);
+	opacity: var(--ui-opacity-none);
+	transition: opacity 200ms ease, transform 200ms ease;
+	cursor: pointer;
+}
+
+.ui-data-grid-scroll-ear.--follow-window .ui-data-grid-scroll-ear__tab {
+	margin-top: var(--ui-space-stack-md);
+}
+
+.ui-data-grid-scroll-ear.--left .ui-data-grid-scroll-ear__tab {
+	border-radius: 0 var(--ui-border-radius-pill) var(--ui-border-radius-pill) 0;
+	box-shadow: var(--ui-shadow-right-s);
+	transform: translateX(-100%);
+}
+
+.ui-data-grid-scroll-ear.--right .ui-data-grid-scroll-ear__tab {
+	border-radius: var(--ui-border-radius-pill) 0 0 var(--ui-border-radius-pill);
+	box-shadow: var(--ui-shadow-left-s);
+	transform: translateX(100%);
+}
+
+.ui-data-grid-scroll-ear.--shown .ui-data-grid-scroll-ear__tab {
+	opacity: var(--ui-opacity-full);
+	transform: none;
+	pointer-events: auto;
+}

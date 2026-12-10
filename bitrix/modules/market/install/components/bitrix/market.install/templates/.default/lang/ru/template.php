@@ -15,3 +15,4 @@ $MESS["MARKET_INSTALL_LICENSE_ERROR"] = "Для установки прилож�
 $MESS["MARKET_INSTALL_TOS_ERROR_MSGVER_1"] = "Для установки приложения необходимо подтвердить свое согласие с условиями использования Битрикс24.Маркет";
 $MESS["MARKET_INSTALL_BTN_INSTALL"] = "Установить";
 $MESS["MARKET_INSTALL_BTN_CANCEL"] = "Отмена";
+$MESS["MARKET_INSTALL_CREATE_SYSTEM_USER"] = "Создать системного пользователя";

@@ -42,6 +42,7 @@ export const ChangeActivationBlockSwitcher = {
 	template: `
 		<BlockSwitcher
 			:on="isBlockActivated"
+			@mousedown.stop
 			@click="onChangeBlockActivation"
 		/>
 	`,

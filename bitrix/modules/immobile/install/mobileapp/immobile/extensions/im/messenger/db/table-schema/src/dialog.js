@@ -68,6 +68,12 @@ jn.define('im/messenger/db/table-schema/src/dialog', (require, exports, module) 
 			.configureDefaultValue(FieldDefaultValue.zeroInteger);
 		static guestCount = new IntegerField('guestCount')
 			.configureDefaultValue(FieldDefaultValue.zeroInteger);
+		// a raw literal and not FieldDefaultValue.falseBoolean: the constant is already serialized
+		// ('0'), and the boolean field serializes the default once more, turning it into a '1'
+		static canHaveThreads = new BooleanField('canHaveThreads')
+			.configureDefaultValue(false);
+		static threadsEnabled = new BooleanField('threadsEnabled')
+			.configureDefaultValue(true);
 
 		static getTableName()
 		{
@@ -114,6 +120,8 @@ jn.define('im/messenger/db/table-schema/src/dialog', (require, exports, module) 
 				this.parentChatId,
 				this.parentMessageId,
 				this.guestCount,
+				this.canHaveThreads,
+				this.threadsEnabled,
 			];
 		}
 	}

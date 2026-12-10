@@ -1,4 +1,6 @@
 import { Outline } from 'ui.icon-set.api.vue';
+import { Loc } from 'main.core';
+
 import { IconButton } from '../../../../shared/ui';
 import { ACTIVATION_STATUS } from '../../../../shared/constants';
 import './activation-top-btn.css';
@@ -32,6 +34,12 @@ export const ActivationTopBtn = {
 		};
 	},
 	computed: {
+		activationName(): string
+		{
+			return this.block.activity.Activated === ACTIVATION_STATUS.ACTIVE
+				? Loc.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_PAUSE_ARIA_LABEL')
+				: Loc.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_RESUME_ARIA_LABEL');
+		},
 		activationIcon(): string
 		{
 			return this.block.activity.Activated === ACTIVATION_STATUS.ACTIVE
@@ -42,6 +50,7 @@ export const ActivationTopBtn = {
 	template: `
 		<IconButton
 			:icon-name="activationIcon"
+			:aria-label="activationName"
 			:size="size"
 			@click="$emit('changeActivation')"
 		/>

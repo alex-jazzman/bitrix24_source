@@ -5,31 +5,13 @@ import { UI } from 'ui.notification';
 import { sendData as analyticsSendData } from 'ui.analytics';
 
 const request = async (method: string, endPoint: string, data: Object = {}, analytics: AnalyticsType = {}) => {
-	const config = { method };
-	if (method === 'POST')
-	{
-		Object.assign(config, { data }, {
-			headers: [{
-				name: 'Content-Type',
-				value: 'application/json',
-			}],
-		});
-	}
+	const config = method === 'POST' ? { method, data } : { data };
 
 	let response = null;
 
 	try
 	{
-		if (method === 'POST')
-		{
-			response = await ajax.runAction(endPoint, config);
-		}
-		else
-		{
-			const getConfig = { data };
-
-			response = await ajax.runAction(endPoint, getConfig);
-		}
+		response = await ajax.runAction(endPoint, config);
 	}
 	catch (ex)
 	{

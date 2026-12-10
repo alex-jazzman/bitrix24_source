@@ -33,6 +33,11 @@ export const getGroupConstructionName = (type: string): string | null => {
 		return CONSTRUCTION_GROUPS.conditions;
 	}
 
+	if (type === CONSTRUCTION_TYPES.LOOP)
+	{
+		return CONSTRUCTION_GROUPS.loop;
+	}
+
 	if (type === CONSTRUCTION_TYPES.ACTION)
 	{
 		return CONSTRUCTION_GROUPS.actions;
@@ -54,6 +59,7 @@ const CONSTRUCTION_SECTION_ORDER: Array<string> = [
 	CONSTRUCTION_TYPES.BASE_SETTINGS,
 	CONSTRUCTION_TYPES.FILTER,
 	CONSTRUCTION_GROUPS.conditions,
+	CONSTRUCTION_GROUPS.loop,
 	CONSTRUCTION_GROUPS.actions,
 	CONSTRUCTION_GROUPS.outputs,
 ];

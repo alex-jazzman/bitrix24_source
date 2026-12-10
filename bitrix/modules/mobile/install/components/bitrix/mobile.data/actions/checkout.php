@@ -45,6 +45,7 @@ use Bitrix\Mobile\Feature\MenuFeature;
 use Bitrix\Mobile\Auth\GuestCheckout;
 use Bitrix\Mobile\Tab\Preset\Service\ActiveTabProvider;
 use Bitrix\Mobile\Tab\Preset\Service\CompatibleTabPresetStateWriter;
+use Bitrix\Mobile\Tab\Preset\Service\MobileMenuCacheInvalidator;
 
 if ($_SERVER["REQUEST_METHOD"] == "OPTIONS")
 {
@@ -264,7 +265,11 @@ else
 		"version" => $moduleVersion,
 	]);
 
-	$activeTabProvider = ActiveTabProvider::forContext($context);
+	$cacheInvalidator = ServiceLocator::getInstance()->get(MobileMenuCacheInvalidator::class);
+	$activeTabProvider = ActiveTabProvider::forContext(
+		context: $context,
+		cacheInvalidator: $cacheInvalidator,
+	);
 	$manager = $activeTabProvider->getManager();
 
 	if ($intent)
@@ -298,7 +303,12 @@ else
 
 			if ($activeTabProvider->isManagedTabPresetsEnabled())
 			{
-				(new CompatibleTabPresetStateWriter($manager, (int)$context->userId, (string)$context->siteId))
+				(new CompatibleTabPresetStateWriter(
+					manager: $manager,
+					userId: (int)$context->userId,
+					siteId: (string)$context->siteId,
+					cacheInvalidator: $cacheInvalidator,
+				))
 					->setCustomConfig($config, false)
 				;
 			}
@@ -315,7 +325,12 @@ else
 				$preset = $components[1];
 				if ($activeTabProvider->isManagedTabPresetsEnabled())
 				{
-					(new CompatibleTabPresetStateWriter($manager, (int)$context->userId, (string)$context->siteId))
+					(new CompatibleTabPresetStateWriter(
+						manager: $manager,
+						userId: (int)$context->userId,
+						siteId: (string)$context->siteId,
+						cacheInvalidator: $cacheInvalidator,
+					))
 						->setPreset($preset, false)
 					;
 				}
@@ -428,7 +443,7 @@ else
 		}
 	}
 
-	$avaMenuManager = new AvaMenu\Manager($context);
+	$avaMenuManager = new AvaMenu\Manager($context, $activeTabProvider);
 	$profile = new AvaMenu\Profile\Profile();
 
 	$userRole = null;
@@ -528,6 +543,12 @@ else
 	{
 		$data["restricted"] = \Bitrix\Bitrix24\Limits\User::isUserRestricted($USER->getId());
 		$data["blocked"] = \Bitrix\Bitrix24\LicenseScanner\Manager::getInstance()->shouldLockPortal();
+	}
+
+	$perfSampling = (new Mobile\PerfSampling\CheckoutSettings())->getCheckoutValue();
+	if ($perfSampling !== null)
+	{
+		$data[Mobile\PerfSampling\CheckoutSettings::CHECKOUT_KEY] = $perfSampling;
 	}
 
 	$needAppPass = Context::getCurrent()->getServer()->get("HTTP_BX_APP_PASS");

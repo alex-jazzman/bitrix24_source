@@ -10,7 +10,6 @@ type RawRecentScope = {
 type RecentScope = {
 	parentChatId: number,
 	type: RecentTypeItem,
-	unread: boolean,
 };
 
 export type RawSetPayload = RawRecentScope & { items: RawRecentItemsPayload };

@@ -20,8 +20,10 @@ CJSCore::Init(array(
 	'ui.icons.disk',
 	'ui.info-helper',
 	'ui.dialogs.messagebox',
+	'ui.a11y',
 	'ui.buttons',
 	'disk.users',
+	'disk.sharing-events',
 	'disk.external-link',
 	'disk.viewer.document-item',
 	'disk.viewer.board-item',
@@ -36,7 +38,7 @@ CJSCore::Init(array(
 ));
 ?>
 <div id='bx-disk-container posr' class='bx-disk-container'>
-	<div class="bx-disk-interface-filelist">
+	<div class="bx-disk-interface-filelist" data-testid="disk-documents-page">
 <script>
 	BX.ready(function() {
 		BX.message(<?=CUtil::phpToJsObject(Loc::loadLanguageFile(__FILE__))?>);
@@ -49,6 +51,7 @@ Main\Page\Asset::getInstance()->addCss('/bitrix/components/bitrix/disk.folder.li
 $bodyClasses = 'pagetitle-toolbar-field-view no-hidden no-all-paddings tasks-pagetitle-view';
 if ($arResult['GRID_VIEW']['MODE'] === Disk\Internals\Grid\FolderListOptions::VIEW_MODE_TILE)
 {
+	$tileSharedObjectIds = $arResult['CLASS_COMPONENT']->getTileSharedObjectIds($arResult['ITEMS']);
 	$bodyClasses .= ' no-background';
 	Main\Page\Asset::getInstance()->addJs('/bitrix/components/bitrix/disk.documents/templates/.default/grid-tile-item.js');
 }
@@ -65,6 +68,7 @@ $APPLICATION->setPageProperty('BodyClass', trim(sprintf('%s %s', $bodyClass, $bo
 <script>
 	BX.Disk.Documents.Toolbar.documentHandlers = <?= Main\Web\Json::encode($arResult['DOCUMENT_HANDLERS'])?>;
 	BX.Disk.Documents.isBoardsPage = <?= Main\Web\Json::encode($isBoardsPage) ?>;
+	BX.Disk.Documents.Options.setFilterId(<?= Main\Web\Json::encode($arResult['FILTER_ID']) ?>);
 	window.BX_ANALYTICS = <?= Main\Web\Json::encode($arResult['ANALYTICS'] ?? null) ?>;
 </script>
 <?php
@@ -72,6 +76,15 @@ include(__DIR__ . '/toolbar.php');
 include(__DIR__ . '/buttons.php');
 include(__DIR__ . '/grid_views.php');
 include(__DIR__ . '/boards-guide.php');
+
+$isGridEmpty = !$arResult['IS_FILTER_SET'] && empty($arResult['ITEMS']);
+$gridStub = '';
+if ($isGridEmpty)
+{
+	ob_start();
+	include(__DIR__ . '/stub.php');
+	$gridStub = (string)ob_get_clean();
+}
 
 $APPLICATION->IncludeComponent(
 	'bitrix:main.ui.grid',
@@ -125,7 +138,7 @@ $APPLICATION->IncludeComponent(
 			? [
 			'TILE_GRID_MODE' => true,
 			'TILE_SIZE' => $arResult['GRID_VIEW']['VIEW_SIZE'],
-			'TILE_GRID_ITEMS' => array_map(function ($row) {
+			'TILE_GRID_ITEMS' => array_map(function ($row) use ($tileSharedObjectIds) {
 				$link = '';
 				$actions = [
 					[
@@ -138,6 +151,7 @@ $APPLICATION->IncludeComponent(
 					'id' => $row['ID'],
 					'name' => $row['NAME'],
 					'isFile' => true,
+					'isSymlink' => isset($tileSharedObjectIds[$row['object']->getId()]) || $row['object']->isLink(),
 					'link' => $link,
 					'isDraggable' => false,
 					'isDroppable' => false,
@@ -149,28 +163,8 @@ $APPLICATION->IncludeComponent(
 			}, $arResult['ITEMS']),
 			'JS_CLASS_TILE_GRID_ITEM' => 'BX.Disk.TileGrid.Item',
 			'JS_TILE_GRID_GENERATOR_EMPTY_BLOCK' => 'BX.Disk.Documents.TileGridEmptyBlockGenerator',
-		] : []) + (!$arResult['IS_FILTER_SET'] && empty($arResult['ITEMS']) ? [
-			'STUB' =>
-			(
-				$isBoardsPage
-				?
-
-				'<div class="disk-documents-flipchart-empty-block">'.
-					'<div class="disk-documents-flipchart-empty-icon"></div>'.
-					'<div class="disk-documents-flipchart-empty-title">'.
-						Loc::getMessage('DISK_DOCUMENTS_GRID_TILE_EMPTY_FLIPCHART').'</div>'.
-					'<div class="disk-documents-flipchart-emptys-description">'.
-						Loc::getMessage('DISK_DOCUMENTS_GRID_DESCRIPTION_EMPTY_FLIPCHART').'</div>'.
-				'</div>'
-				:
-				'<div class="disk-documents-grid-empty-block">'.
-					'<div class="ui-icon ui-icon-common-info disk-documents-grid-empty-icon"><i></i></div>'.
-					'<div class="main-grid-empty-block-title">'.
-						Loc::getMessage('DISK_DOCUMENTS_GRID_STUB_TITLE_MSGVER_1').'</div>'.
-					'<div class="main-grid-empty-block-description">'.
-						Loc::getMessage('DISK_DOCUMENTS_GRID_STUB_DESCRIPTION').'</div>'.
-				'</div>'
-			)
+		] : []) + ($isGridEmpty ? [
+			'STUB' => $gridStub,
 		] : [])
 	),
 	$component,

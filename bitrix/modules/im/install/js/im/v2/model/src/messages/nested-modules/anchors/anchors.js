@@ -7,6 +7,7 @@ import { type AnchorType, type ChatTypeItem, ParentChatScope, type RecentTypeIte
 import { isAnchorsEqual, isAnchorWithTypeFromCurrentChat } from './helpers';
 
 import { type Anchor } from '../../../type/anchor';
+import { isHistoryBorderKnown } from '../../../utils/history-border';
 
 type AnchorsState = {
 	anchors: Anchor[];
@@ -154,6 +155,10 @@ export class AnchorsModel extends BuilderModel
 			removeChatAnchors: (store, chatId: number) => {
 				store.commit('removeChatAnchors', chatId);
 			},
+			/** @function messages/anchors/removeChatAnchorsUpToBorder */
+			removeChatAnchorsUpToBorder: (store, payload: {chatId: number, lastId?: number}) => {
+				store.commit('removeChatAnchorsUpToBorder', payload);
+			},
 			/** @function messages/anchors/removeAllAnchorsByRecentType */
 			removeAllAnchorsByRecentType: (store, payload: RemoveAnchorsPayload) => {
 				store.commit('removeAllAnchorsByRecentType', payload);
@@ -189,6 +194,22 @@ export class AnchorsModel extends BuilderModel
 				// eslint-disable-next-line no-param-reassign
 				state.anchors = state.anchors.filter((anchor: Anchor) => {
 					return anchor.chatId !== chatId;
+				});
+			},
+			// lastId is the border of a history cleanup: the server drops the pointers to the mentions and
+			// reactions it removed, and keeps the ones of a message that arrived above the border.
+			removeChatAnchorsUpToBorder: (state: AnchorsState, payload: {chatId: number, lastId?: number}) => {
+				const { chatId, lastId } = payload;
+				const isBorderKnown = isHistoryBorderKnown(lastId);
+
+				// eslint-disable-next-line no-param-reassign
+				state.anchors = state.anchors.filter((anchor: Anchor) => {
+					if (anchor.chatId !== chatId)
+					{
+						return true;
+					}
+
+					return isBorderKnown && anchor.messageId > lastId;
 				});
 			},
 			removeAllAnchorsByRecentType: (state: AnchorsState, payload: RemoveAnchorsPayload) => {

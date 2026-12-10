@@ -142,7 +142,12 @@ if(!($contactID > 0 || $companyID > 0))
 
 	if (isset($gridOptions['filters']['filter_user']))
 	{
-		foreach ($gridOptions['filters']['filter_user']['fields'] as $field => $value)
+		\Bitrix\Main\Loader::includeModule('mobile');
+		$userPresetFields = \Bitrix\Mobile\Crm\LegacyFilterPreset::sanitize(
+			$gridOptions['filters']['filter_user']['fields'] ?? null,
+			CCrmMobileHelper::getDealFilterFields()
+		);
+		foreach ($userPresetFields as $field => $value)
 		{
 			if ($value !== "")
 				$arResult['FILTER_PRESETS']['filter_user']['fields'][$field] = $value;

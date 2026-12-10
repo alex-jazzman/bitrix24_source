@@ -1,0 +1,377 @@
+.ui-data-grid-body-row {
+	cursor: default;
+}
+
+/* A background, not a veil: the token is opaque, and a veil of it would hide the tint of a cell. */
+.ui-data-grid-body-row:hover {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-3);
+}
+
+/* The links of the values show the focus ring of the design system, as the buttons of the grid do: the ring a
+   browser draws by itself is as wide as it likes, in Safari wider than the room a value keeps for a ring. */
+.ui-data-grid-body-row a[href]:not(.ui-btn):focus-visible {
+	border-radius: var(--ui-border-radius-3xs);
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* A row is a stop of the keyboard when it has no checkbox (BodyRow.tabIndex). Its ring lies inside its
+   edges and is drawn by its cells, each on its own background: an outline of the row would go under the
+   cells that are positioned, the pinned ones and those showing their tools. The line under the row takes
+   the colour of the ring and makes a part of its lower edge. */
+.ui-data-grid-body-row:focus-visible {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-3);
+
+	outline: none;
+}
+
+.ui-data-grid-body-row:focus-visible > td {
+	--ui-data-grid-ring-color: var(--ui-color-accent-main-primary);
+
+	border-bottom-color: var(--ui-data-grid-ring-color);
+	box-shadow:
+		inset 0 var(--ui-border-width-thick) 0 var(--ui-data-grid-ring-color),
+		inset 0 calc(var(--ui-border-width-thin) - var(--ui-border-width-thick)) 0 var(--ui-data-grid-ring-color),
+		inset var(--ui-data-grid-ring-start, 0px) 0 0 var(--ui-data-grid-ring-color),
+		inset calc(-1 * var(--ui-data-grid-ring-end, 0px)) 0 0 var(--ui-data-grid-ring-color);
+}
+
+.ui-data-grid-body-row:focus-visible > td:first-child {
+	--ui-data-grid-ring-start: var(--ui-border-width-thick);
+}
+
+.ui-data-grid-body-row:focus-visible > td:last-child {
+	--ui-data-grid-ring-end: var(--ui-border-width-thick);
+}
+
+.ui-data-grid-body-row.--selected {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-3);
+}
+
+/* A cell whose value the page filter narrows the list by, and a cell in the editor, are tinted. */
+.ui-data-grid-table__cell.--filtered {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-3);
+}
+
+.ui-data-grid-table__cell.--editing {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-green-3);
+}
+
+/* What is blue already turns the next step of blue when hovered: the grey veil over it looked dull.
+   The green of the editor keeps the veil. */
+.ui-data-grid-body-row.--selected:hover,
+.ui-data-grid-body-row:hover > .ui-data-grid-table__cell.--filtered {
+	--ui-data-grid-row-background: var(--ui-color-accent-soft-blue-2);
+}
+
+.ui-data-grid-body-row:hover > .ui-data-grid-table__cell.--editing {
+	--ui-data-grid-row-overlay: var(--ui-color-bg-state-hover-default);
+}
+
+.ui-data-grid-body-row.--highlighted > td {
+	animation: ui-data-grid-body-row-highlight 2400ms ease-out;
+}
+
+@keyframes ui-data-grid-body-row-highlight {
+	from {
+		box-shadow: inset 0 0 0 100vmax var(--ui-color-accent-soft-blue-2);
+	}
+
+	to {
+		box-shadow: inset 0 0 0 100vmax transparent;
+	}
+}
+
+/* A row added to a group just expanded flashes as it comes in its cascade (grid-table.css): one animation of the
+   cells would put out the other. */
+.ui-data-grid-body-row.--highlighted.--cascade > td {
+	animation:
+		ui-data-grid-body-row-highlight 2400ms ease-out,
+		ui-data-grid-row-cascade-shift 220ms cubic-bezier(0, 0, 0, 1) var(--ui-data-grid-cascade-delay) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-data-grid-body-row.--highlighted.--cascade > td {
+		animation: ui-data-grid-body-row-highlight 2400ms ease-out;
+	}
+}
+
+/* Positioned only while its tools are on screen: a positioned cell is a paint layer of its own. */
+.ui-data-grid-table__cell.--tools-shown {
+	position: relative;
+}
+
+.ui-data-grid-table__cell.--tools-shown.--pinned {
+	position: sticky;
+}
+
+/* The tools stand in the middle of the cell, in a cell of several lines as well. */
+.ui-data-grid-body-row__tools {
+	--ui-data-grid-tools-fade: var(--ui-space-inline-md);
+
+	position: absolute;
+	top: 50%;
+	right: var(--ui-space-inline-sm);
+	display: flex;
+	gap: var(--ui-space-inline-3xs);
+	padding-left: var(--ui-data-grid-tools-fade);
+	transform: translateY(-50%);
+}
+
+/* Over the value the tools lie on the background of the row, the hover veil included, and the value fades
+   out under them instead of being cut off. A cell shows them while hovered, while the keyboard is in it
+   or while one of them waits. The background and its fade are a layer under the buttons: a mask on the tools
+   would cut the focus rings of the buttons to its box. */
+.ui-data-grid-body-row__tools::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+}
+
+.ui-data-grid-table__cell:is(:hover, .--keyboard) > .ui-data-grid-body-row__tools::before,
+.ui-data-grid-body-row__tools:is(:focus-within, .--pending)::before {
+	background:
+		linear-gradient(var(--ui-data-grid-row-overlay), var(--ui-data-grid-row-overlay)),
+		var(--ui-data-grid-row-background);
+	mask-image: linear-gradient(to right, transparent, var(--ui-color-base-black-fixed) var(--ui-data-grid-tools-fade));
+}
+
+/* A column aligned to the right keeps the room of all its tools: they cover nothing there and need
+   neither the background nor the fade, which would reach the end of the value. */
+.ui-data-grid-table__cell.--align-right > .ui-data-grid-body-row__tools {
+	padding-left: 0;
+}
+
+.ui-data-grid-table__cell.--align-right > .ui-data-grid-body-row__tools::before {
+	content: none;
+}
+
+/* A tool off screen is only transparent: it keeps its place and stays in the order of the focus,
+   which shows the tools of its cell as it comes to it. */
+.ui-data-grid-body-row__tool {
+	opacity: var(--ui-opacity-none);
+	pointer-events: none;
+}
+
+.ui-data-grid-table__cell:is(:hover, .--keyboard) .ui-data-grid-body-row__tool,
+.ui-data-grid-body-row__tools:focus-within .ui-data-grid-body-row__tool,
+.ui-data-grid-body-row__tool:is(.--active, .--always, .--pending) {
+	opacity: var(--ui-opacity-full);
+	pointer-events: auto;
+}
+
+/* The place of a tool that is off in the tail of the ones staying on screen. */
+.ui-data-grid-body-row__tool.--placeholder {
+	flex: none;
+	width: var(--ui-data-grid-tool-width);
+	height: var(--ui-data-grid-tool-width);
+}
+
+/* A tool keeps the blue icon of a tinted button and stands on the plate of the content: the tinted plate
+   was one more shade of the blue of a row under the cursor, selected or narrowed by its value. */
+.ui-data-grid-body-row__tool.ui-btn.--air.--style-tinted {
+	--ui-btn-background: var(--ui-color-bg-content-primary);
+}
+
+/* A tool with the focus stands over its neighbours: their plates would cover the side of its ring. */
+.ui-data-grid-body-row__tool:focus-visible {
+	position: relative;
+	z-index: 1;
+}
+
+/* With the tools of the cell shown, an action of the row that is on stands on the next step of blue: the
+   grey shade of a pressed button was grey on the blue of the row. Not ui-btn-active: that state keeps one
+   shade under the cursor, and the plate darkens further with the hover and the press of the button. */
+.ui-data-grid-table__cell:is(:hover, .--keyboard) .ui-data-grid-body-row__tool.--action.--active,
+.ui-data-grid-body-row__tools:focus-within .ui-data-grid-body-row__tool.--action.--active {
+	--ui-btn-background: var(--ui-color-accent-soft-blue-1);
+}
+
+/* The marks of a value that give way to the tools of a cell with actions of the row, such as an icon
+   badge of a name, take these: they keep their place and let the pointer through to the tools. */
+.ui-data-grid-table__cell.--actions-in-tools:is(:hover, .--keyboard) {
+	--ui-data-grid-yielding-opacity: var(--ui-opacity-none);
+	--ui-data-grid-yielding-pointer-events: none;
+}
+
+/* An empty cell offers its quick action in place of the value while the row is hovered, unless the
+   column wants it seen at all times. A block of its own: an inline box right in the cell would add
+   the line height of the cell to the row. Off screen it is only transparent, as a tool is, so the
+   keyboard reaches it. */
+.ui-data-grid-body-row__quick {
+	display: flex;
+	width: max-content;
+	max-width: 100%;
+	opacity: var(--ui-opacity-none);
+	pointer-events: none;
+}
+
+.ui-data-grid-table__cell.--align-right .ui-data-grid-body-row__quick {
+	margin-left: auto;
+}
+
+.ui-data-grid-body-row:hover .ui-data-grid-body-row__quick,
+.ui-data-grid-body-row__quick.--visible,
+.ui-data-grid-body-row__quick:focus-within {
+	opacity: var(--ui-opacity-full);
+	pointer-events: auto;
+}
+
+/* The paddings of a tall cell are made for a control of 24, a button xs; the button s of a quick action
+   seen at all times, and the buttons of a cell, are 4 taller and take 2 of each, so the row keeps its height. */
+.ui-data-grid-table__cell.--special.--quick-button {
+	padding-top: calc(var(--ui-data-grid-cell-padding-tb-special) - (var(--ui-size-2xl) - var(--ui-size-xl)) / 2);
+	padding-bottom: calc(var(--ui-data-grid-cell-padding-tb-special) - (var(--ui-size-2xl) - var(--ui-size-xl)) / 2);
+}
+
+/* The value and its counter stand in one line kept to the middle of a taller cell, while the counter
+   keeps to the first line of the value: the items of a grid of one row stand at its top. */
+.ui-data-grid-body-row__content {
+	display: grid;
+	grid-auto-flow: column;
+	align-content: center;
+	align-items: start;
+	justify-content: start;
+	column-gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+/* A box of a line of text with the counter in its middle. The counter has a z-index of its own:
+   kept inside, it never rises above the pinned columns. */
+.ui-data-grid-body-row__counter {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--ui-data-grid-text-line-height);
+	isolation: isolate;
+}
+
+/* The cell being edited rises over its neighbours, so that an editor wider than the cell covers them. */
+.ui-data-grid-table__cell.--editing {
+	position: relative;
+	z-index: 3;
+}
+
+.ui-data-grid-table__cell.--editing.--pinned {
+	position: sticky;
+}
+
+/* A field stands inside the paddings of its cell; they give it the room it takes over a line of text,
+   so the row keeps its height. A column aligned to the right gives the field the room of its tools:
+   there are none while the cell is edited. */
+.ui-data-grid-table .ui-data-grid-table__cell.--editing-field {
+	padding-top: var(--ui-data-grid-editor-padding-tb);
+	padding-right: var(--ui-data-grid-cell-padding-lr);
+	padding-bottom: var(--ui-data-grid-editor-padding-tb);
+}
+
+/*
+	The first column of the values of a tree: each level moves the value a step to the right, and a row with
+	children has its arrow in the step before its value. A value that draws the arrow by its first line, a name,
+	keeps it there, the line in the middle of the row or at its top; elsewhere it is in the middle of the cell.
+*/
+.ui-data-grid-table__cell.--tree {
+	--ui-data-grid-tree-step: 24px;
+
+	padding-inline-start: calc(
+		var(--ui-data-grid-cell-padding-lr) + (var(--ui-data-grid-tree-level, 0) + 1) * var(--ui-data-grid-tree-step)
+	);
+}
+
+.ui-data-grid-table__cell.--tree:not(.--pinned) {
+	position: relative;
+}
+
+.ui-data-grid-body-row__expander {
+	position: absolute;
+	inset-inline-start: calc(
+		var(--ui-data-grid-cell-padding-lr) + var(--ui-data-grid-tree-level, 0) * var(--ui-data-grid-tree-step) - 2px
+	);
+	top: calc(50% - var(--ui-size-lg) / 2);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-lg);
+	height: var(--ui-size-lg);
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	cursor: pointer;
+}
+
+/* In the first line of the value: its end is at the start of the value (title-cell.css), its start where the
+   arrow of the cell stands. */
+.ui-data-grid-body-row__expander.--in-value {
+	position: static;
+	flex: none;
+	margin-inline-end: calc(var(--ui-data-grid-tree-step) + 2px - var(--ui-size-lg));
+}
+
+/* The value cuts what goes over its edges: it takes in the step of the arrow, and the ring of its focus. */
+.ui-data-grid-table:not(.--measuring) .ui-data-grid-table__cell.--expander-in-value :is(
+	> .ui-data-grid-cell,
+	> .ui-data-grid-body-row__content > .ui-data-grid-cell
+) {
+	--ui-data-grid-expander-room: calc(var(--ui-data-grid-tree-step) + 2px + var(--ui-border-width-thick));
+
+	margin-inline-start: calc(-1 * (var(--ui-data-grid-focus-room) + var(--ui-data-grid-expander-room)));
+	padding-inline-start: calc(var(--ui-data-grid-focus-room) + var(--ui-data-grid-expander-room));
+}
+
+/* Blue, as the row under it: a grey veil on the blue of a hovered row looked dull. */
+.ui-data-grid-body-row__expander:hover {
+	background: var(--ui-color-accent-soft-blue-2);
+}
+
+.ui-data-grid-body-row__expander:focus-visible {
+	outline: var(--ui-border-width-thick) solid var(--ui-color-focus-outline);
+}
+
+.ui-data-grid-body-row__expander .ui-icon-set {
+	--ui-icon-set__icon-size: var(--ui-size-md);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+
+	transform: rotate(-90deg);
+	transition: transform 150ms;
+}
+
+[dir="rtl"] .ui-data-grid-body-row__expander .ui-icon-set {
+	transform: rotate(90deg);
+}
+
+.ui-data-grid-body-row__expander[aria-expanded="true"] .ui-icon-set {
+	transform: none;
+}
+
+/* A row added since the rows were loaded keeps a mark at its edge: it stands on top of its list, not by the order. */
+.ui-data-grid-body-row.--added > .ui-data-grid-table__cell:first-child {
+	box-shadow: inset var(--ui-border-width-thick) 0 0 var(--ui-color-accent-main-primary);
+}
+
+/* A row asked for anew is quiet, as a cell being saved, till its answer comes. */
+.ui-data-grid-body-row.--refreshing .ui-data-grid-cell {
+	color: var(--ui-color-base-4);
+}
+
+/* A row switched off (GridRow.muted) fades its values, not its cells: a pinned cell keeps its opaque background.
+   The checkbox, the menu, the expander and the tools of the cells stay as they are: the row works as any other. */
+.ui-data-grid-body-row.--muted > .ui-data-grid-table__cell:not(.--service, .--editing, .--expander-in-value)
+	> :not(.ui-data-grid-body-row__tools, .ui-data-grid-body-row__quick, .ui-data-grid-body-row__expander) {
+	opacity: var(--ui-opacity-50);
+}
+
+/* The expander drawn by the first line of a name sits inside the value (TitleCell, slot lead), and the opacity of
+   a parent cannot be taken back by a child: the parts of the value around the expander fade one by one. */
+.ui-data-grid-body-row.--muted > .ui-data-grid-table__cell.--expander-in-value:not(.--service, .--editing) :is(
+	.ui-data-grid-body-row__content > :not(.ui-data-grid-body-row__value),
+	.ui-data-grid-title-cell > :not(.ui-data-grid-title-cell__main),
+	.ui-data-grid-title-cell__main > :not(.ui-data-grid-title-cell__lead)
+) {
+	opacity: var(--ui-opacity-50);
+}
+
+/* One the filter leaves out is quiet: the note under it says it goes with the next load. */
+.ui-data-grid-body-row.--outside > .ui-data-grid-table__cell:not(.--service) {
+	opacity: 0.55;
+}

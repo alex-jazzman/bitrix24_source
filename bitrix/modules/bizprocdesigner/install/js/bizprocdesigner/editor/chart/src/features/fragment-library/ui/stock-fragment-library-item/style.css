@@ -1,0 +1,20 @@
+.bizprocdesigner-fragment-library-stock-item__name
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.bizprocdesigner-fragment-library-stock-item__description
+{
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-fragment-library-stock-item__actions
+{
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	min-width: max-content;
+}

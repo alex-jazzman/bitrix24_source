@@ -1,10 +1,13 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, ui_buttons, ui_designTokens_air, ui_iconSet_outline, main_core, main_core_events, ui_vue3, ui_notification, ui_system_dialog, ui_a11y, ui_iconSet_api_vue, ui_iconSet_solid, note_ui_documentList, note_ui_actionMenu, note_permissions, note_sidebar, note_ui_themeContext, note_ui_documentHistory, note_analytics, note_editor, note_ui_collectionPicker) {
+(function (exports, ui_buttons, ui_designTokens_air, ui_iconSet_outline, main_core, main_core_events, main_date, ui_vue3, ui_notification, ui_system_dialog, ui_iconSet_api_vue, ui_iconSet_solid, note_ui_documentList, note_ui_actionMenu, note_ui_mobileBridge, note_permissions, note_sidebar, note_ui_themeContext, note_ui_documentHistory, note_analytics, note_ui_emojiPicker, note_editor, note_ui_notify, note_client) {
 	'use strict';
 
 	const ACTION_LIST = 'note.infrastructure.DocumentController.listByCollection';
 	const ACTION_ARCHIVE_COLLECTION = 'note.infrastructure.CollectionController.archive';
+	// A base lying in the bin: brought back whole, or removed for good from its own page.
+	const ACTION_RESTORE_COLLECTION = 'note.infrastructure.RecycleBinController.restoreCollection';
+	const ACTION_HARD_DELETE_COLLECTION = 'note.infrastructure.RecycleBinController.hardDeleteCollection';
 	const ACTION_DELETE_COLLECTION = 'note.infrastructure.CollectionController.delete';
 	const ACTION_RESOLVE_BULK = 'note.infrastructure.DocumentController.resolveBulkSelection';
 	const ACTION_ARCHIVE_MANY = 'note.infrastructure.DocumentController.archiveMany';
@@ -12,96 +15,165 @@ this.BX = this.BX || {};
 	const ACTION_MOVE_MANY = 'note.infrastructure.DocumentController.moveMany';
 	const ACTION_ARCHIVE_ALL = 'note.infrastructure.DocumentController.archiveAllInCollection';
 	const ACTION_DELETE_ALL = 'note.infrastructure.DocumentController.deleteAllInCollection';
+	const ACTION_ARCHIVE_ALL_OWNED = 'note.infrastructure.DocumentController.archiveAllOwnedInCollection';
+	const ACTION_DELETE_ALL_OWNED = 'note.infrastructure.DocumentController.deleteAllOwnedInCollection';
+	const ACTION_COUNT_OWNED = 'note.infrastructure.DocumentController.countOwnedInCollection';
+	const ACTION_MOVE_ALL = 'note.infrastructure.DocumentController.moveAllInCollection';
+	const ACTION_MOVE_ALL_OWNED = 'note.infrastructure.DocumentController.moveAllOwnedInCollection';
+	const ACTION_COUNT_ALL = 'note.infrastructure.DocumentController.countInCollection';
+	// The public read action. It takes no arguments at all: the visitor's link points at exactly one
+	// knowledge base and the pre-filter of the contour has already checked it.
+	const ACTION_PUBLIC_DESCRIPTION = 'note.external.DescriptionController.get';
+	// The "All articles" tab of a visitor. Takes no knowledge base: the link points at exactly one, and
+	// the pre-filter of the contour has already resolved it out of the token.
+	const ACTION_PUBLIC_LIST = 'note.external.DocumentController.list';
 	const SECTION_ACTIVE = 'active';
 
-	// DTO-01: outcome of a bulk operation. On limitExceeded the counters are all zero and nothing was applied.
+	// Outcome of a bulk operation. On limitExceeded the counters are all zero and nothing was applied.
+	// deferredTail says the answer came before the work was over: the counters are of the synchronous
+	// part, and the rest of the set travels in the background.
 
 	class WorkspaceService {
+		// The pages build the service themselves, so the client comes from the module point of
+		// note.client instead of the constructor: the public contour substitutes it once at start.
+		#client = note_client.getNoteClient();
+
+		// A visitor gets 401 on the combat listing, so the circuit is decided here rather than in the
+		// page: one reading, one place where its action is chosen.
+		#publicMode = false;
+		constructor({
+			publicMode = false
+		} = {}) {
+			this.#publicMode = publicMode === true;
+		}
 		async list({
 			collectionId,
 			ownedByMe = false,
 			limit = 50,
-			afterCursor = null
+			afterCursor = null,
+			rootsOnly = false
 		}) {
-			try {
-				const response = await main_core.ajax.runAction(ACTION_LIST, {
-					data: {
-						collectionId,
-						ownedByMe: ownedByMe ? 1 : 0,
-						limit,
-						afterCursor: afterCursor || null
-					}
+			if (this.#publicMode) {
+				return this.#listPublic({
+					limit,
+					afterCursor
 				});
-				const data = response?.data ?? {};
-				const items = Array.isArray(data.items) ? data.items : [];
-				return {
-					items: items.map(doc => ({
-						id: Number(doc.id) || 0,
-						parentId: doc.parentId == null ? null : Number(doc.parentId),
-						title: String(doc.title || ''),
-						position: Number(doc.position) || 0,
-						updatedAt: doc.updatedAt ? String(doc.updatedAt) : null,
-						excerpt: String(doc.excerpt || ''),
-						hasChildren: doc.hasChildren === true,
-						author: main_core.Type.isPlainObject(doc.author) ? {
-							id: Number(doc.author.id) || 0,
-							name: String(doc.author.name || ''),
-							photoUrl: doc.author.photoUrl ? String(doc.author.photoUrl) : null,
-							isSystem: doc.author.isSystem === true
-						} : null
-					})),
-					nextCursor: main_core.Type.isPlainObject(data.nextCursor) ? data.nextCursor : null,
-					collection: this.#normalizeCollection(data.collection)
-				};
-			} catch (error) {
-				const code = String(error?.errors?.[0]?.code || '');
-				const wrapped = new Error(this.#extractErrorMessage(error));
-				wrapped.code = code;
-				throw wrapped;
 			}
+			const data = await this.#client.run(ACTION_LIST, {
+				collectionId,
+				ownedByMe: ownedByMe ? 1 : 0,
+				limit,
+				afterCursor: afterCursor || null,
+				rootsOnly: rootsOnly ? 1 : 0
+			});
+			const items = main_core.Type.isPlainObject(data) && Array.isArray(data.items) ? data.items : [];
+			return {
+				items: items.map(doc => ({
+					id: Number(doc.id) || 0,
+					parentId: doc.parentId == null ? null : Number(doc.parentId),
+					title: String(doc.title || ''),
+					emoji: main_core.Type.isStringFilled(doc.emoji) ? doc.emoji : null,
+					position: Number(doc.position) || 0,
+					updatedAt: doc.updatedAt ? String(doc.updatedAt) : null,
+					excerpt: String(doc.excerpt || ''),
+					hasChildren: doc.hasChildren === true,
+					childCount: Number(doc.childCount) || 0,
+					author: main_core.Type.isPlainObject(doc.author) ? {
+						id: Number(doc.author.id) || 0,
+						name: String(doc.author.name || ''),
+						photoUrl: doc.author.photoUrl ? String(doc.author.photoUrl) : null,
+						color: doc.author.color ? String(doc.author.color) : null,
+						isSystem: doc.author.isSystem === true
+					} : null
+				})),
+				nextCursor: main_core.Type.isPlainObject(data?.nextCursor) ? data.nextCursor : null,
+				collection: this.#normalizeCollection(data?.collection)
+			};
+		}
+
+		// The list of articles of a visitor is the ordinary list, asked of the public action of the same
+		// name: same order, same paging, same preview under the title. It used to be flattened here out
+		// of the tree of the link, and the cards came out without a preview - the tree carries none, and
+		// rightly so, it is read for the panel where a preview on every node of the base is dead weight.
+		//
+		// What the row loses to the circuit is the author, and with it the parent and the "has nested"
+		// flag: employees are not shown outside the portal, and the other two only serve actions a
+		// visitor does not have.
+		async #listPublic({
+			limit,
+			afterCursor
+		}) {
+			const data = await this.#client.run(ACTION_PUBLIC_LIST, {
+				limit,
+				afterCursor: afterCursor || null
+			});
+			const items = main_core.Type.isPlainObject(data) && Array.isArray(data.items) ? data.items : [];
+			return {
+				items: items.map(doc => ({
+					id: Number(doc.id) || 0,
+					parentId: null,
+					title: String(doc.title || ''),
+					emoji: main_core.Type.isStringFilled(doc.emoji) ? doc.emoji : null,
+					position: Number(doc.position) || 0,
+					updatedAt: doc.updatedAt ? String(doc.updatedAt) : null,
+					excerpt: String(doc.excerpt || ''),
+					hasChildren: false,
+					childCount: 0,
+					author: null
+				})),
+				nextCursor: main_core.Type.isPlainObject(data?.nextCursor) ? data.nextCursor : null,
+				collection: null
+			};
+		}
+
+		// The description of the knowledge base for a visitor. The answer carries exactly one content key
+		// - `yjsState` for a description under collaborative editing, `markdown` for one that is not - so
+		// the payload is handed over as it came and read by the key present (see extractDocumentText).
+		// The hidden main document carrying the description is never named outwards.
+		async getPublicDescription() {
+			const data = await this.#client.run(ACTION_PUBLIC_DESCRIPTION, {});
+			return main_core.Type.isPlainObject(data) ? data : {};
 		}
 		async archiveCollection(id) {
-			try {
-				await main_core.ajax.runAction(ACTION_ARCHIVE_COLLECTION, {
-					data: {
-						id: Number(id)
-					}
-				});
-			} catch (error) {
-				throw new Error(this.#extractErrorMessage(error));
-			}
+			await this.#client.run(ACTION_ARCHIVE_COLLECTION, {
+				id: Number(id)
+			});
+		}
+		async restoreCollection(id) {
+			await this.#client.run(ACTION_RESTORE_COLLECTION, {
+				collectionId: Number(id)
+			});
+		}
+
+		// A base goes away one request-sized slice at a time: `completed` is false when the server
+		// stopped on its budget and the base is still in the bin with the rest of its articles.
+		async hardDeleteCollection(id) {
+			const data = await this.#client.run(ACTION_HARD_DELETE_COLLECTION, {
+				collectionId: Number(id)
+			});
+			return {
+				deleted: Number(data?.deleted) || 0,
+				completed: data?.completed !== false
+			};
 		}
 		async deleteCollection(id) {
-			try {
-				await main_core.ajax.runAction(ACTION_DELETE_COLLECTION, {
-					data: {
-						id: Number(id)
-					}
-				});
-			} catch (error) {
-				throw new Error(this.#extractErrorMessage(error));
-			}
+			await this.#client.run(ACTION_DELETE_COLLECTION, {
+				id: Number(id)
+			});
 		}
 
 		// API-08 dry-run: returns the true affected volume (roots + descendants) for an explicit selection.
 		async resolveBulkSelection(ids, withNested) {
-			try {
-				const response = await main_core.ajax.runAction(ACTION_RESOLVE_BULK, {
-					data: {
-						documentIds: this.#normalizeIds(ids),
-						section: SECTION_ACTIVE,
-						withNested: withNested ? 1 : 0
-					}
-				});
-				const data = response?.data ?? {};
-				return {
-					affectedCount: Number(data.affectedCount) || 0,
-					limitExceeded: data.limitExceeded === true,
-					hasNested: data.hasNested === true
-				};
-			} catch (error) {
-				throw this.#wrapError(error);
-			}
+			const data = await this.#client.run(ACTION_RESOLVE_BULK, {
+				documentIds: this.#normalizeIds(ids),
+				section: SECTION_ACTIVE,
+				withNested: withNested ? 1 : 0
+			});
+			return {
+				affectedCount: Number(data?.affectedCount) || 0,
+				limitExceeded: data?.limitExceeded === true,
+				hasNested: data?.hasNested === true
+			};
 		}
 
 		// API-01
@@ -121,13 +193,16 @@ this.BX = this.BX || {};
 			});
 		}
 
-		// API-05
-		async moveDocuments(ids, targetCollectionId, targetParentId) {
-			return this.#runBulk(ACTION_MOVE_MANY, {
+		// API-05, API-MOVE-SELECTED: selectedOnly leaves the unselected nested documents in the source
+		// collection instead of taking the whole subtree along. `operationId` names the move in its push,
+		// for the tab that made it to know it as its own.
+		async moveDocuments(ids, targetCollectionId, targetParentId, selectedOnly = false, operationId = null) {
+			return this.#runBulk(ACTION_MOVE_MANY, this.#withOperation({
 				documentIds: this.#normalizeIds(ids),
 				targetCollectionId: Number(targetCollectionId),
-				targetParentId: targetParentId == null ? null : Number(targetParentId)
-			});
+				targetParentId: targetParentId == null ? null : Number(targetParentId),
+				selectedOnly: selectedOnly ? 1 : 0
+			}, operationId));
 		}
 
 		// API-06
@@ -143,32 +218,84 @@ this.BX = this.BX || {};
 				collectionId: Number(collectionId)
 			});
 		}
+
+		// API-OWNED-ARCHIVE
+		async archiveAllOwnedInCollection(collectionId) {
+			return this.#runBulk(ACTION_ARCHIVE_ALL_OWNED, {
+				collectionId: Number(collectionId)
+			});
+		}
+
+		// API-OWNED-DELETE
+		async deleteAllOwnedInCollection(collectionId) {
+			return this.#runBulk(ACTION_DELETE_ALL_OWNED, {
+				collectionId: Number(collectionId)
+			});
+		}
+
+		// API-OWNED-COUNT: how many documents of mine "select all" would touch in this base. The volume
+		// is printed in the confirmation, so the refusal of note.client goes up untouched: it already
+		// carries every code it came with, and an empty message where the server named none - which is
+		// what lets the page say it in the language of the portal instead of in ours.
+		async countOwnedInCollection(collectionId) {
+			const data = await this.#client.run(ACTION_COUNT_OWNED, {
+				collectionId: Number(collectionId)
+			});
+			return Number(data?.affectedCount) || 0;
+		}
+
+		// API-MOVE-ALL: every live article of the base with what lies under it; the archive and the recycle
+		// bin stay where they are.
+		async moveAllInCollection(collectionId, targetCollectionId, targetParentId, operationId = null) {
+			return this.#runBulk(ACTION_MOVE_ALL, this.#withOperation(this.#moveAllPayload(collectionId, targetCollectionId, targetParentId), operationId));
+		}
+
+		// API-MOVE-ALL-OWNED: every document of mine in the base - alone with selectedOnly, else each top one
+		// of them with what lies under it.
+		async moveAllOwnedInCollection(collectionId, targetCollectionId, targetParentId, selectedOnly = true, operationId = null) {
+			return this.#runBulk(ACTION_MOVE_ALL_OWNED, this.#withOperation({
+				...this.#moveAllPayload(collectionId, targetCollectionId, targetParentId),
+				selectedOnly: selectedOnly ? 1 : 0
+			}, operationId));
+		}
+
+		// API-COUNT-ALL: the live volume of the base, printed in the confirmation of "move everything".
+		async countInCollection(collectionId) {
+			const data = await this.#client.run(ACTION_COUNT_ALL, {
+				collectionId: Number(collectionId)
+			});
+			return Number(data?.affectedCount) || 0;
+		}
+		#moveAllPayload(collectionId, targetCollectionId, targetParentId) {
+			return {
+				collectionId: Number(collectionId),
+				targetCollectionId: Number(targetCollectionId),
+				targetParentId: main_core.Type.isNil(targetParentId) ? null : Number(targetParentId)
+			};
+		}
+		#withOperation(data, operationId) {
+			return main_core.Type.isStringFilled(operationId) ? {
+				...data,
+				operationId
+			} : data;
+		}
 		async #runBulk(action, data) {
-			try {
-				const response = await main_core.ajax.runAction(action, {
-					data
-				});
-				const outcome = response?.data?.outcome ?? {};
-				return {
-					processedCount: Number(outcome.processedCount) || 0,
-					skippedCount: Number(outcome.skippedCount) || 0,
-					skippedByAccessCount: Number(outcome.skippedByAccessCount) || 0,
-					skippedOrphanCount: Number(outcome.skippedOrphanCount) || 0,
-					limitExceeded: outcome.limitExceeded === true
-				};
-			} catch (error) {
-				throw this.#wrapError(error);
-			}
+			const response = await this.#client.run(action, data);
+			const outcome = response?.outcome ?? {};
+			return {
+				processedCount: Number(outcome.processedCount) || 0,
+				skippedCount: Number(outcome.skippedCount) || 0,
+				skippedByAccessCount: Number(outcome.skippedByAccessCount) || 0,
+				skippedOrphanCount: Number(outcome.skippedOrphanCount) || 0,
+				limitExceeded: outcome.limitExceeded === true,
+				// The tail lies beside the outcome, not inside it, and only the author-scoped move of a
+				// whole set ever raises it. Everywhere else it reads false.
+				deferredTail: response?.deferredTail === true
+			};
 		}
 		#normalizeIds(ids) {
 			const source = ids instanceof Set ? [...ids] : Array.isArray(ids) ? ids : [];
 			return source.map(id => Number(id)).filter(id => Number.isInteger(id) && id > 0);
-		}
-		#wrapError(error) {
-			const code = String(error?.errors?.[0]?.code || error?.code || '');
-			const wrapped = new Error(this.#extractErrorMessage(error));
-			wrapped.code = code;
-			return wrapped;
 		}
 		#normalizeCollection(raw) {
 			if (!main_core.Type.isPlainObject(raw)) {
@@ -188,20 +315,16 @@ this.BX = this.BX || {};
 				policyLevel: String(raw.policyLevel ?? 'none'),
 				hasDescription: Boolean(raw.hasDescription),
 				mainDocumentId: Number(raw.mainDocumentId) || 0,
-				subscribed: Boolean(raw.subscribed)
+				subscribed: Boolean(raw.subscribed),
+				state: String(raw.state ?? 'live'),
+				trashedAt: raw.trashedAt ? String(raw.trashedAt) : null,
+				trashExpiresAt: raw.trashExpiresAt ? String(raw.trashExpiresAt) : null,
+				trashedBy: main_core.Type.isPlainObject(raw.trashedBy) ? {
+					id: Number(raw.trashedBy.id) || 0,
+					name: String(raw.trashedBy.name || ''),
+					photoUrl: raw.trashedBy.photoUrl ? String(raw.trashedBy.photoUrl) : null
+				} : null
 			};
-		}
-		#extractErrorMessage(error) {
-			if (main_core.Type.isPlainObject(error)) {
-				const firstError = error?.errors?.[0]?.message;
-				if (main_core.Type.isStringFilled(firstError)) {
-					return firstError;
-				}
-				if (main_core.Type.isStringFilled(error.message)) {
-					return error.message;
-				}
-			}
-			return 'Workspace list request failed';
 		}
 	}
 
@@ -439,34 +562,164 @@ this.BX = this.BX || {};
 	`
 	};
 
-	// Q-1 default: only the target collection is chosen; documents land at the collection root (parentId=null).
-	// Resolves null on cancel/close; the page keeps the current selection on null.
-	function openMoveDocumentsPopup() {
-		return note_ui_collectionPicker.openCollectionPicker({
-			title: main_core.Loc.getMessage('NOTE_WORKSPACE_BULK_MOVE_TITLE') || '',
-			description: main_core.Loc.getMessage('NOTE_WORKSPACE_BULK_MOVE_TEXT') || '',
-			placeholder: main_core.Loc.getMessage('NOTE_WORKSPACE_BULK_MOVE_PLACEHOLDER') || '',
-			primaryLabel: main_core.Loc.getMessage('NOTE_WORKSPACE_BULK_MOVE_PRIMARY') || '',
-			cancelLabel: main_core.Loc.getMessage('NOTE_WORKSPACE_BULK_CANCEL') || ''
-		}).then(result => {
-			if (!result) {
-				return null;
-			}
-			return {
-				collectionId: result.collectionId,
-				parentId: null
-			};
-		});
+	/**
+	 * Is there anything to show in the content of a description.
+	 *
+	 * "Nothing to show" is not "no letters in it": a picture, a table or a date node is content a
+	 * visitor came for. Only what an untouched document is made of - empty paragraphs and nothing else -
+	 * counts as no description at all.
+	 */
+	function isEmptyDocumentContent(content) {
+		if (main_core.Type.isString(content)) {
+			return content.trim() === '';
+		}
+		if (!main_core.Type.isPlainObject(content)) {
+			return true;
+		}
+		const nodes = Array.isArray(content.content) ? content.content : [];
+		return nodes.every(node => main_core.Type.isPlainObject(node) && node.type === 'paragraph' && !(Array.isArray(node.content) && node.content.length > 0));
 	}
+
+	/**
+	 * The description of a knowledge base as a visitor gets it: the same engine the workspace draws a
+	 * document with, mounted read-only, so pictures, tables, dates and lists arrive by themselves
+	 * instead of being flattened into a line of text. There is no text digest to fall back to - a
+	 * description a visitor cannot be shown is an error on screen, not a quietly emptier page.
+	 *
+	 * Not AboutPanel's embedded surface: that one is driven by the id of the hidden main document, and
+	 * a visitor is deliberately never told it. The content therefore arrives as a value, the
+	 * editor is given no document id, and nothing here can write anything back - the toolbar and the
+	 * activity line are off, `editable` and `readOnly` say the same thing from both sides.
+	 */
+	const PublicAboutPanel = {
+		name: 'NoteWorkspacePublicAboutPanel',
+		components: {
+			DocumentEditorComponent: note_editor.DocumentEditorComponent
+		},
+		props: {
+			// Content of the public answer in the shape DocumentEditorComponent takes: the document as
+			// JSON, or markdown as a string.
+			content: {
+				type: [Object, String],
+				default: null
+			},
+			// The answer has arrived, whatever it said. Until then neither the description nor the
+			// "no description" stub is the truth, so the surface stays blank.
+			settled: {
+				type: Boolean,
+				default: false
+			},
+			// The answer never arrived, or arrived unusable. Named apart from an empty description on
+			// purpose: a failure shown as "no description" is exactly how a filled description looked
+			// absent for a month.
+			failed: {
+				type: Boolean,
+				default: false
+			},
+			// The base of the addresses of this circuit - `/pub/note/{token}/` for a visitor. The editor
+			// needs it for both forms of a move inside the text: the `href` an internal link is rewritten
+			// to (a new tab, a middle click, "copy link address") and the address of a mention of an
+			// available document. Without it the read-only surface hands a visitor addresses inside the
+			// portal, which he cannot open.
+			routerBase: {
+				type: String,
+				default: '/note/'
+			}
+		},
+		// The largest HTML file the Disk viewer shows in a frame, provided by the application.
+		inject: {
+			htmlViewerMaxSize: {
+				default: 0
+			}
+		},
+		emits: ['open-internal-link'],
+		computed: {
+			viewerMaxSize() {
+				return note_editor.normalizeHtmlViewerMaxSize(this.htmlViewerMaxSize);
+			},
+			isEmpty() {
+				return isEmptyDocumentContent(this.content);
+			},
+			showDocument() {
+				return this.settled && !this.failed && !this.isEmpty;
+			},
+			showStub() {
+				return this.settled && !this.failed && this.isEmpty;
+			},
+			// The reader's wording: "add a description" belongs to an employee, and a visitor has nowhere
+			// to add it.
+			emptyText() {
+				return main_core.Loc.getMessage('NOTE_WORKSPACE_DESCRIPTION_EMPTY_READER') || '';
+			},
+			errorText() {
+				return main_core.Loc.getMessage('NOTE_WORKSPACE_DESCRIPTION_LOAD_ERROR') || '';
+			},
+			// Files and mentions of the description are asked about by a source of their own: the
+			// addresses the content carries point at the combat actions, and the document carrying the
+			// description is the one thing a visitor may not name, so nothing here is asked by id.
+			descriptionSource() {
+				return note_editor.DESCRIPTION_SOURCE;
+			}
+		},
+		methods: {
+			// A mention of a document reachable by the link is the one chip a visitor may follow, and it
+			// is followed by the router of the application rather than by the browser. The editor reports
+			// a click on it through a callback instead of an event (see MentionNodeView), so the two forms
+			// of a move - a plain link and a mention - are bridged here into the single event the page
+			// already knows how to handle.
+			onMentionClick(payload) {
+				if (payload?.type === 'document' || payload?.type === 'collection') {
+					this.$emit('open-internal-link', payload);
+				}
+			}
+		},
+		// language=Vue
+		template: `
+		<div class="note-workspace-about">
+			<DocumentEditorComponent
+				v-if="showDocument"
+				data-testid="note-public-collection-description"
+				:content="content"
+				:editable="false"
+				:read-only="true"
+				:show-toolbar="false"
+				:show-activity-line="false"
+				:is-public-mode="true"
+				:content-source="descriptionSource"
+				:router-base="routerBase"
+				:html-viewer-max-size="viewerMaxSize"
+				:on-mention-click="onMentionClick"
+				@open-internal-link="$emit('open-internal-link', $event)"
+			/>
+			<div
+				v-else-if="showStub"
+				class="note-workspace-page__empty note-workspace-about__empty"
+				data-testid="note-public-collection-description-empty"
+			>
+				<div class="note-workspace-page__empty-image" aria-hidden="true"></div>
+				<p class="note-workspace-page__empty-text">{{ emptyText }}</p>
+			</div>
+			<div
+				v-else-if="failed"
+				class="note-workspace-page__empty note-workspace-about__empty"
+				data-testid="note-public-collection-description-error"
+			>
+				<p class="note-workspace-page__empty-text">{{ errorText }}</p>
+			</div>
+		</div>
+	`
+	};
 
 	const PAGE_SIZE = 50;
 	const TAB_ABOUT = 'about';
 	const TAB_ALL = 'all';
 	const TAB_MINE = 'mine';
+	// The tab a panel is named by has to be addressable by id, and the id of a tab has to be readable
+	// back as its key: the keyboard walks the buttons in DOM order and needs to know which tab it landed on.
+	const TAB_ID_PREFIX = 'note-workspace-tab-';
+	const TAB_PANEL_ID = 'note-workspace-tabpanel';
 	const QUERY_KEY_ALL = 'all';
 	const QUERY_KEY_MINE = 'mine';
-	// Refusal of a subscription on a knowledge base that is not in the favorites list.
-	const FAVORITE_REQUIRED_ERROR = 'FAVORITE_REQUIRED';
 
 	// The only place that decides which tabs narrow the list to the current user. Both the request
 	// and the key that files its answer are built from it, so they cannot start disagreeing.
@@ -504,8 +757,10 @@ this.BX = this.BX || {};
 			DocumentList: note_ui_documentList.DocumentList,
 			DocumentSection: note_ui_documentList.DocumentSection,
 			AboutPanel,
-			BulkActionsBar: note_ui_documentList.BulkActionsBar,
-			NoteWorkspaceEmptyStateComponent
+			PublicAboutPanel,
+			AirBulkActionsPanel: note_ui_documentList.AirBulkActionsPanel,
+			NoteWorkspaceEmptyStateComponent,
+			EmojiSlot: note_ui_emojiPicker.EmojiSlot
 		},
 		inject: {
 			sidebarActions: {
@@ -523,6 +778,21 @@ this.BX = this.BX || {};
 			documentActions: {
 				from: 'noteDocumentActions',
 				default: null
+			},
+			// The single source of the public flag, provided by the application once.
+			isPublicMode: {
+				default: false
+			},
+			// The base of the addresses of the circuit, provided by the application once beside the flag.
+			// The page hands it to the read-only editor of the description, which builds addresses of its
+			// own from it.
+			routerBase: {
+				from: 'noteRouterBase',
+				default: '/note/'
+			},
+			// Feature flag of the external-access entry point, provided by the application once.
+			externalAccessEnabled: {
+				default: false
 			}
 		},
 		props: {
@@ -533,7 +803,17 @@ this.BX = this.BX || {};
 		},
 		emits: ['open', 'archived', 'not-found'],
 		data() {
+			// The levels opened under the cards are the branch of the sidebar - the very one its own rows
+			// walk. Read from the store, a rename or a move reaches the card and the row at once, and a
+			// branch the sidebar already holds opens here without a request.
+			const tree = ui_vue3.markRaw(note_sidebar.createSidebarBranchTree({
+				state: this.sidebarState,
+				store: this.sidebarStore
+			}));
 			return {
+				tree,
+				// AC-015: the "More" trigger tells assistive technology whether its menu is open.
+				moreMenuOpen: false,
 				activeTab: TAB_ALL,
 				// True once the user picks a tab manually, so a late-arriving "About" tab does not
 				// override an explicit choice (see the mainDocumentId watcher / applyDefaultTab).
@@ -574,6 +854,9 @@ this.BX = this.BX || {};
 				isRenamingTitle: false,
 				titleDraft: '',
 				isLocalDestruction: false,
+				// Meta of the base as the first page of the list reported it, used while the sidebar has
+				// not got to it yet.
+				loadedCollection: null,
 				// Mirror of the "About" description surface, reported by AboutPanel via `state-change`.
 				// The description's edit trigger lives in this page's "..." menu and its "Done" control in
 				// the top bar, so the page keeps the panel's state to render them; meaningful only while
@@ -588,13 +871,48 @@ this.BX = this.BX || {};
 				// is unaffected: the body stays editable so the text in it can be copied out, and only the
 				// top-bar "Done" is closed.
 				aboutSaveBlockedReason: null,
+				// One action of a base in the bin is running. Both close the page when they succeed, so
+				// there is nothing to do after them but wait.
+				isRestoringCollection: false,
+				isHardDeletingCollection: false,
+				// The description of the knowledge base in the public circuit, as content for the
+				// read-only editor of PublicAboutPanel: the collaborative embed of AboutPanel needs the id
+				// of the hidden main document, and that id is deliberately never exposed outwards,
+				// so the content travels as a value instead.
+				publicDescriptionContent: null,
+				// The answer has arrived, whatever it said - including an empty description.
+				publicDescriptionSettled: false,
+				// The answer never arrived. Kept apart from an empty description: a failure is shown as a
+				// failure and not as a knowledge base without a description.
+				publicDescriptionFailed: false,
 				isTogglingSubscription: false,
 				isTogglingFavorite: false,
 				selection: note_ui_documentList.createSelection(),
-				// "Select all in collection" latch: routes bulk archive/delete to the over-collection
-				// endpoints (covers unloaded documents). Any manual toggle drops it.
+				// The routing half of "select all": the set reaches past the loaded pages, so bulk
+				// archive/delete go to the over-collection endpoints. Raised by the button alone, and only
+				// over a list with pages left; dropped again by any tick made by hand. What the panel
+				// highlights is allSelectedShown.
 				allInCollection: false,
-				bulkBusy: false
+				// The visual half of a press of "select all", whatever the list holds: the press names the
+				// whole base, so the panel says so even where a card has nested ones left unticked. Dropped
+				// by any tick made by hand.
+				allPicked: false,
+				// The set began as "select all" and was trimmed by hand since. It goes by the ticked cards
+				// alone: the cards left unticked inside a ticked branch must not come back through the
+				// "with nested" toggle.
+				pickedFromAll: false,
+				// Volume of the set behind that latch on "My documents", as the server counted it when the
+				// latch was raised. Null everywhere else and until the count arrives: the confirmation of a
+				// destructive action is the one place the number is needed, and the panel never shows it.
+				allOwnedCount: null,
+				// Generation of the selection: every reset and every tick by hand moves it on. A bulk flow
+				// that waits on the server remembers it together with the base and the tab, and compares
+				// all three when it comes back - the set it was started over may be gone by then.
+				selectionEpoch: 0,
+				bulkBusy: false,
+				// The volume of "select all" is asked for over the network, and until the answer arrives
+				// the button would otherwise take a second press and send a second count.
+				selectAllBusy: false
 			};
 		},
 		computed: {
@@ -622,29 +940,51 @@ this.BX = this.BX || {};
 			// subscribed with `all`, which is not shipped, so the header offers no bell - read from the
 			// policy, so widening the shipping brings it back without touching the button or its handler.
 			showSubscribeToggle() {
-				return Boolean(this.collection) && note_ui_documentHistory.hasSubscriptionSurface(note_ui_documentHistory.SUBSCRIPTION_SCOPE_COLLECTION, this.notificationsEnabled) && (this.isFavorite || this.isSubscribed);
+				return !this.isTrashed && Boolean(this.collection) && note_ui_documentHistory.hasSubscriptionSurface(note_ui_documentHistory.SUBSCRIPTION_SCOPE_COLLECTION, this.notificationsEnabled) && (this.isFavorite || this.isSubscribed);
 			},
 			collection() {
 				const collections = this.sidebarState?.collections;
-				if (!Array.isArray(collections)) {
-					return null;
-				}
-				return collections.find(c => Number(c.id) === Number(this.collectionId)) || null;
+				const fromSidebar = Array.isArray(collections) ? collections.find(c => Number(c.id) === Number(this.collectionId)) : null;
+				return fromSidebar || this.loadedCollection || null;
 			},
 			title() {
 				return String(this.collection?.name ?? '');
 			},
+			// The last word of the title goes to a new line together with the buttons after it, so the buttons
+			// never stand on a line of their own.
+			titleParts() {
+				const match = this.title.match(/^([\s\S]*\s)(\S+)$/);
+				return match ? {
+					head: match[1],
+					last: match[2]
+				} : {
+					head: '',
+					last: this.title
+				};
+			},
+			// A base lying in the bin. Its page is read-only: everything that writes is hidden, because
+			// the server refuses it anyway and a control that is always refused is worse than none.
+			isTrashed() {
+				return String(this.collection?.state ?? 'live') === 'trashed';
+			},
 			canManagePermissions() {
-				return Boolean(this.collection?.canManagePermissions ?? false);
+				return !this.isTrashed && Boolean(this.collection?.canManagePermissions ?? false);
 			},
 			isMobile() {
 				return Boolean(this.sidebarState?.isMobile);
 			},
 			canCreateDocuments() {
-				return Boolean(this.collection?.canEditCollection);
+				return !this.isTrashed && Boolean(this.collection?.canEditCollection);
 			},
 			canRenameCollection() {
-				return Boolean(this.collection?.canEditCollection);
+				return !this.isTrashed && Boolean(this.collection?.canEditCollection);
+			},
+			collectionEmoji() {
+				const emoji = this.collection?.emoji;
+				return main_core.Type.isStringFilled(emoji) ? emoji : null;
+			},
+			canChangeCollectionEmoji() {
+				return this.canRenameCollection && !this.isPublicMode && Boolean(this.sidebarActions);
 			},
 			hasDescription() {
 				return Boolean(this.collection?.hasDescription);
@@ -656,9 +996,20 @@ this.BX = this.BX || {};
 				return this.items.map(item => ({
 					id: item.id,
 					title: item.title,
+					emoji: item.emoji || null,
 					excerpt: item.excerpt || '',
 					author: item.author || null,
-					documentId: item.id
+					// The card prints the date of the last change in its title row, and the list answers
+					// with it under the name the document itself carries.
+					changedAt: item.updatedAt || null,
+					documentId: item.id,
+					// The base is half the identity of a node: the level opened under a card is keyed by
+					// the pair (base, document), and the cards of that level are stamped with it.
+					collectionId: this.collectionId,
+					// Whether anything lies inside, and how many: the first draws the sole of the card,
+					// the second the counter on it.
+					hasChildren: item.hasChildren === true,
+					childCount: Number(item.childCount) || 0
 				}));
 			},
 			showEmpty() {
@@ -666,6 +1017,13 @@ this.BX = this.BX || {};
 			},
 			breadcrumbRoot() {
 				return main_core.Loc.getMessage('NOTE_WORKSPACE_BREADCRUMB_ROOT') || '';
+			},
+			// The root of the path is the list of knowledge bases of the portal. A visitor has no list:
+			// the link opens exactly one base and leads nowhere above it, so his path starts at that base
+			// and names no section he can neither see nor reach (same reasoning as the copy-link
+			// button - a place of the portal, not a right).
+			showBreadcrumbRoot() {
+				return !this.isPublicMode;
 			},
 			messages() {
 				return {
@@ -677,12 +1035,18 @@ this.BX = this.BX || {};
 					tabAll: main_core.Loc.getMessage('NOTE_WORKSPACE_TAB_ALL') || '',
 					tabMine: main_core.Loc.getMessage('NOTE_WORKSPACE_TAB_MINE') || '',
 					tabsLabel: main_core.Loc.getMessage('NOTE_WORKSPACE_TABS_LABEL') || '',
+					renameCollection: main_core.Loc.getMessage('NOTE_WORKSPACE_RENAME_COLLECTION') || '',
 					descriptionEdit: main_core.Loc.getMessage('NOTE_WORKSPACE_DESCRIPTION_EDIT') || '',
 					descriptionAdd: main_core.Loc.getMessage('NOTE_WORKSPACE_DESCRIPTION_ADD') || '',
 					descriptionDone: main_core.Loc.getMessage('NOTE_WORKSPACE_DESCRIPTION_DONE') || '',
 					menuPermissions: main_core.Loc.getMessage('NOTE_WORKSPACE_MENU_PERMISSIONS') || '',
 					menuArchive: main_core.Loc.getMessage('NOTE_WORKSPACE_MENU_ARCHIVE') || '',
 					menuDelete: main_core.Loc.getMessage('NOTE_WORKSPACE_MENU_DELETE') || '',
+					trashRestore: this.locMessage('NOTE_WORKSPACE_TRASHED_RESTORE'),
+					trashRestoreError: this.locMessage('NOTE_WORKSPACE_TRASHED_RESTORE_ERROR'),
+					trashHardDelete: this.locMessage('NOTE_WORKSPACE_TRASHED_HARD_DELETE'),
+					trashHardDeleteConfirmTitle: this.locMessage('NOTE_WORKSPACE_TRASHED_HARD_DELETE_TITLE'),
+					trashHardDeleteError: this.locMessage('NOTE_WORKSPACE_TRASHED_HARD_DELETE_ERROR'),
 					emptyText: main_core.Loc.getMessage('NOTE_WORKSPACE_EMPTY_TEXT') || '',
 					documentsSection: main_core.Loc.getMessage('NOTE_WORKSPACE_DOCUMENTS_SECTION') || '',
 					listRetry: main_core.Loc.getMessage('NOTE_WORKSPACE_LIST_RETRY') || '',
@@ -699,6 +1063,27 @@ this.BX = this.BX || {};
 				};
 			},
 			menuItems() {
+				// A base in the bin has two answers and no others: bring it back, or take it away for good.
+				// Everything that writes is refused by the server anyway. Both handlers decline to run while
+				// the other is in flight, so the items stay safe against a second press.
+				if (this.isTrashed) {
+					return [{
+						text: this.messages.trashRestore,
+						iconModifier: 'o-undo',
+						testId: 'note-collection-trash-restore',
+						onClick: () => {
+							void this.onRestoreCollection();
+						}
+					}, {
+						text: this.messages.trashHardDelete,
+						iconModifier: 'o-trashcan',
+						testId: 'note-collection-trash-hard-delete',
+						danger: true,
+						onClick: () => {
+							void this.onHardDeleteCollection();
+						}
+					}];
+				}
 				const items = [];
 				if (this.canManagePermissions) {
 					items.push({
@@ -747,13 +1132,50 @@ this.BX = this.BX || {};
 			isAboutTab() {
 				return this.activeTab === TAB_ABOUT;
 			},
+			// The same warning the page of a document in the bin carries, about the base instead: since
+			// when it lies there and when the cleanup agent takes it away. Retention can be switched off,
+			// and then there is no deadline to name - the phrase without it is a separate one, not the
+			// same phrase with a gap. Who deleted the base the notice does not say, and it carries no
+			// actions: those live in the more menu.
+			trashNoticeText() {
+				const trashedAt = this.formatTrashMoment(this.collection?.trashedAt);
+				if (trashedAt === '') {
+					return this.locMessage('NOTE_WORKSPACE_TRASHED_NOTICE_RETENTION');
+				}
+				const expiresAt = this.formatTrashMoment(this.collection?.trashExpiresAt);
+				return expiresAt === '' ? main_core.Loc.getMessage('NOTE_WORKSPACE_TRASHED_NOTICE', {
+					'#DATE#': trashedAt
+				}) || '' : main_core.Loc.getMessage('NOTE_WORKSPACE_TRASHED_NOTICE_EXPIRES', {
+					'#DATE#': trashedAt,
+					'#EXPIRES_DATE#': expiresAt
+				}) || '';
+			},
+			trashActionsBusy() {
+				return this.isRestoringCollection || this.isHardDeletingCollection;
+			},
+			activeTabId() {
+				return `${TAB_ID_PREFIX}${this.activeTab}`;
+			},
+			// In the combat circuit the tab exists while there is a description surface behind it - the
+			// main document of the collection.
+			//
+			// A visitor is offered it always (owner's decision): the description of a knowledge base is
+			// what the link is opened for, so the tab may not depend on the answer about the text
+			// arriving, on it arriving non-empty, or on it arriving at all. A base without a description
+			// says so on the tab itself instead of losing it.
+			hasAboutTab() {
+				return this.isPublicMode || this.mainDocumentId > 0;
+			},
 			// "Edit/Add description" is offered whenever the collection has a description surface at all,
 			// for a KB admin, and only outside description edit mode. On the "About" tab the mounted panel
 			// reports the real document-level right, so honor it once it has loaded; on the documents tabs
 			// the panel is unmounted and the collection-level right (MODERATE, the main document's write
 			// threshold) is the only thing known - the same seed AboutPanel itself falls back to.
 			canEditAbout() {
-				if (this.mainDocumentId <= 0) {
+				if (this.isPublicMode) {
+					return false;
+				}
+				if (this.isTrashed || this.mainDocumentId <= 0) {
 					return false;
 				}
 				if (this.isAboutTab) {
@@ -790,24 +1212,140 @@ this.BX = this.BX || {};
 			},
 			mobileMenuItems() {
 				// On mobile the copy-link icon is dropped from the header row; it lives
-				// in the more menu instead (mirrors the document page).
-				return [{
-					text: this.messages.copyLink,
-					iconModifier: 'o-link',
-					testId: 'note-collection-menu-copy-link',
-					onClick: () => {
-						void this.onCopyLink();
-					}
-				}, ...this.menuItems];
+				// in the more menu instead (mirrors the document page). Behind the same flag as the icon
+				// of the full layout (showCopyLink): the two layouts offer a visitor the same nothing,
+				// instead of the mobile one letting an address of the portal through a side door.
+				const items = [...this.menuItems];
+				if (this.showCopyLink) {
+					items.unshift({
+						text: this.messages.copyLink,
+						iconModifier: 'o-link',
+						testId: 'note-collection-menu-copy-link',
+						onClick: () => {
+							void this.onCopyLink();
+						}
+					});
+				}
+				return items;
+			},
+			// The three dots stand for the items behind them: with nothing left to offer - the case of a
+			// visitor, who holds no rights on the collection either - the button is not drawn at all.
+			hasMobileMenu() {
+				return this.mobileMenuItems.length > 0;
+			},
+			// The buttons of the mobile header row, in its order, for the native header of the app.
+			shellHeaderInput() {
+				const buttons = [];
+				if (this.showAboutDone) {
+					buttons.push({
+						id: 'done',
+						icon: 'done',
+						label: this.messages.descriptionDone,
+						onPress: () => this.onAboutDone()
+					});
+				}
+				if (this.showCreateButton) {
+					buttons.push({
+						id: 'create',
+						icon: 'create',
+						label: this.messages.createDocument,
+						onPress: () => this.onCreateDocument()
+					});
+				}
+				if (this.hasMobileMenu) {
+					buttons.push({
+						id: 'more',
+						icon: 'more',
+						label: this.messages.more,
+						onPress: ({
+							target
+						}) => this.onShellMore(target)
+					});
+				}
+				return {
+					title: this.title,
+					buttons
+				};
+			},
+			// The tabs are a list, not three blocks of markup: a tab is drawn only if it declares
+			// itself here, so a tab added later cannot reach a visitor by the mere act of being written
+			// into the template. "My documents" is a slice by the current user - a visitor has no account
+			// at all, and the permission dictionary of a collection has no key for a personal slice.
+			visibleTabs() {
+				const tabs = [];
+				if (this.hasAboutTab) {
+					tabs.push({
+						id: TAB_ABOUT,
+						label: this.messages.tabAbout,
+						testId: 'note-workspace-about-tab'
+					});
+				}
+				tabs.push({
+					id: TAB_ALL,
+					label: this.messages.tabAll,
+					testId: 'note-workspace-all-tab'
+				});
+				if (!this.isPublicMode) {
+					tabs.push({
+						id: TAB_MINE,
+						label: this.messages.tabMine,
+						testId: 'note-workspace-mine-tab'
+					});
+				}
+				return tabs;
+			},
+			// The personal favorites of an account. A visitor has none, and the dictionary keeps rights on
+			// collections rather than personal lists, so the flag hides the toggle.
+			showFavoriteToggle() {
+				return Boolean(this.collection) && !this.isPublicMode && !this.isTrashed;
+			},
+			// The address this button copies is an internal one: outside the portal it is useless and
+			// misleading. Same reason and same flag as the copy-link button of the document header
+			// - an address of the portal is not a right, so the dictionary says nothing about it.
+			showCopyLink() {
+				return !this.isPublicMode;
+			},
+			// Bulk moving, archiving and deletion are document-level rights, and a visitor holds none of
+			// them: the bar is not offered at all instead of being offered and refused.
+			showBulkActions() {
+				return !this.isPublicMode;
 			},
 			selectedCount() {
 				return this.selection.count;
 			},
+			// The bulk actions panel stands in for the tab row while anything is picked.
+			bulkPanelShown() {
+				return this.showBulkActions && this.selectedCount > 0;
+			},
+			// Every card of the list is ticked and nothing is left to page - the visual half of what used
+			// to be a single latch. It lights the "select all" pill and lets the panel read "all
+			// selected"; where an action is sent is decided by allInCollection alone. The "nothing left to
+			// page" half stays as it was: under this flag the panel stops printing "Selected: N", and over
+			// a half-loaded list that would be a claim about a set the user has never seen. A card with
+			// nested ones counts as unfinished: what lies inside it stays unticked, and "all selected"
+			// would argue with the list unless its level is open, read to the end and ticked as well.
+			allVisibleSelected() {
+				return !this.hasMore && this.visibleItems.length > 0 && note_ui_documentList.isWhollyShown(this.listTree, this.listItems) && this.visibleItems.every(item => this.selection.has(Number(item.id) || 0));
+			},
+			// The tree the cards open their levels from: none on "My documents", where the list is flat.
+			listTree() {
+				return isOwnedByMe(this.activeTab) ? null : this.tree;
+			},
+			// Every card on screen, the open levels inside the cards included - what "select all" ticks,
+			// and what a card paged in or opened under it joins while the press stands.
+			visibleItems() {
+				// The cards as the list draws them: stamped with the base, which keys the levels under them.
+				return note_ui_documentList.collectVisibleNodes(this.listTree, this.listItems);
+			},
+			allSelectedShown() {
+				return this.allInCollection || this.allPicked || this.allVisibleSelected;
+			},
 			// Feeds DocumentList's `selectable`: whether the cards may offer selection at all. Cards on
 			// screen are selectable, and that is the whole rule - a failed next page must not take the
 			// checkbox away from the pages that did arrive (a failed first page leaves no cards anyway).
+			// A visitor selects nothing: with no bulk bar a checked card would lead nowhere.
 			selectionAvailable() {
-				return this.items.length > 0;
+				return !this.isTrashed && this.items.length > 0 && this.showBulkActions;
 			},
 			// One source of truth for the list: the description tab renders it inside a section, the
 			// documents tabs render it directly, and both get the same params and the same handlers.
@@ -817,10 +1355,19 @@ this.BX = this.BX || {};
 					hasMore: this.hasMore,
 					loading: this.loading,
 					mode: 'cards',
+					showEmoji: true,
+					// The cards open their own levels - the same view of a branch the block of nested
+					// documents inside a document shows. Off on "My documents": the list there is already
+					// flat, and an opened level would print the same article a second time.
+					tree: this.tree,
+					expandNodes: this.listTree !== null,
 					selectionEnabled: this.selection.mode,
 					selectable: this.selectionAvailable,
 					isMobile: this.isMobile,
-					selectedIds: this.selection.ids,
+					// The map itself, not the derived set of ids: its identity holds while cards are
+					// picked one by one, so a tick redraws the card that was ticked instead of every
+					// card on the page.
+					selectedIds: this.selection.entries,
 					loadMoreFailed: this.loadMoreFailed,
 					onOpen: this.onOpen,
 					onLoadMore: this.onLoadMore,
@@ -859,11 +1406,31 @@ this.BX = this.BX || {};
 			// place and the list shows its own loader instead of the page collapsing under the
 			// description and springing back.
 			showAboutDocuments() {
-				const descriptionRendered = this.aboutReady || this.aboutError;
+				const descriptionRendered = this.isPublicMode ? this.publicDescriptionSettled : this.aboutReady || this.aboutError;
 				return this.isAboutTab && !this.aboutEditMode && descriptionRendered && (this.items.length > 0 || this.sectionHoldingFailure || this.reloadingShownList);
 			}
 		},
 		watch: {
+			// Watchers of the Options API exist before `created`, which applies the first header itself;
+			// another base opened on the same page arrives here.
+			shellHeaderInput(header) {
+				this.shellHeader?.apply(header);
+			},
+			// "Select all" names the whole base, so a card that comes into view after the press - the next
+			// page or a level opened under a card - joins the selection and is drawn ticked like the rest.
+			// Added one by one rather than rebuilt from the ids: a record carries the branch flag the
+			// operation reads once a tick by hand drops the latch and the set goes by its named ids.
+			visibleItems(items) {
+				if (!this.allPicked || !this.selection.mode) {
+					return;
+				}
+				for (const item of items) {
+					const id = Number(item.id) || 0;
+					if (id > 0 && !this.selection.has(id)) {
+						this.selection.add(this.selectionUnit(item));
+					}
+				}
+			},
 			collectionId: {
 				handler() {
 					this.isLocalDestruction = false;
@@ -931,26 +1498,35 @@ this.BX = this.BX || {};
 				// as the tab becomes available, unless the user already switched to a documents list.
 				if (next > 0 && !this.userChoseTab && this.activeTab === TAB_ALL) {
 					this.activeTab = TAB_ABOUT;
+					return;
+				}
+
+				// The main document is gone (deleted, moved out), and with it the tab that stood for it.
+				// A selected tab that no longer exists leaves the whole row without a tab stop - every
+				// remaining tab carries tabindex="-1" - and the panel points its name at a missing id.
+				if (next <= 0 && this.activeTab === TAB_ABOUT) {
+					this.activeTab = TAB_ALL;
 				}
 			}
 		},
 		created() {
-			this.service = new WorkspaceService();
+			this.service = new WorkspaceService({
+				publicMode: this.isPublicMode
+			});
 			this.actionMenuService = ui_vue3.markRaw(new note_ui_actionMenu.ActionMenuService({
 				popupClass: 'note-action-menu'
 			}));
-			// The failure message is mounted already filled - a live region born together with its text
-			// announces nothing on most screen readers, and a second failure in a row recreates the node
-			// instead of changing it. The region of ui.a11y lives in the body from the page's first
-			// moment, outside everything the list rebuilds, so every failure is a change inside it.
-			// The visible block keeps role="status" for its meaning, with aria-live off: the phrase is
-			// announced from one place, not from two.
-			this.liveAnnouncer = ui_vue3.markRaw(new ui_a11y.LiveAnnouncer());
-			this.dialogService = ui_vue3.markRaw(new note_sidebar.DialogService());
+			// In the app the questions are the native confirm sheets of the tree, which "back" closes.
+			this.dialogService = ui_vue3.markRaw(new note_sidebar.DialogService({
+				sheetPort: note_sidebar.createRowSheetPort()
+			}));
 			this.collectionDeletionStatusHandler = event => {
 				this.onCollectionDeletionStatus(event);
 			};
 			main_core_events.EventEmitter.subscribe(note_sidebar.NoteEvent.COLLECTION_DELETION_STARTED, this.collectionDeletionStatusHandler);
+			if (this.isPublicMode) {
+				void this.loadPublicDescription();
+			}
 			const initialTab = this.activeTab;
 			this.applyDefaultTab();
 			// Same bookkeeping as the collectionId watcher: when applyDefaultTab lands on another tab,
@@ -959,17 +1535,37 @@ this.BX = this.BX || {};
 			if (initialTab === this.activeTab) {
 				void this.loadPage(false);
 			}
+			this.shellHeader = note_ui_mobileBridge.createPageShellHeader('workspace');
+			this.shellHeader.apply(this.shellHeaderInput);
 		},
 		beforeUnmount() {
 			main_core_events.EventEmitter.unsubscribe(note_sidebar.NoteEvent.COLLECTION_DELETION_STARTED, this.collectionDeletionStatusHandler);
 			this.collectionDeletionStatusHandler = null;
 			this.actionMenuService?.destroy?.();
 			this.actionMenuService = null;
-			this.liveAnnouncer?.destroy();
-			this.liveAnnouncer = null;
+			this.dialogService?.close();
 			this.dialogService = null;
+			this.shellHeader?.release();
+			this.shellHeader = null;
 		},
 		methods: {
+			async loadPublicDescription() {
+				try {
+					const payload = await this.service.getPublicDescription();
+					const content = note_editor.extractDocumentContent(payload);
+					// An answer that came and could not be read is not a base without a description: the
+					// two look the same on screen only if the surface refuses to tell them apart.
+					this.publicDescriptionFailed = note_editor.isUnreadableContent(content);
+					this.publicDescriptionContent = this.publicDescriptionFailed ? null : content;
+				} catch {
+					// Not an empty description: the tab says the description could not be loaded, because
+					// a failure told as an absence is what made a filled description look empty.
+					this.publicDescriptionContent = null;
+					this.publicDescriptionFailed = true;
+				} finally {
+					this.publicDescriptionSettled = true;
+				}
+			},
 			async loadPage(append) {
 				// One snapshot of the effective query, taken before the await: the same collection and tab
 				// build the request and mark its result, so a switch during the flight can no longer file
@@ -984,6 +1580,10 @@ this.BX = this.BX || {};
 					// another tab is a different list, and an empty one must not flash a loader first.
 					this.reloadingShownList = this.items.length > 0 && this.loadedQueryKey === queryKey;
 					this.items = [];
+					// What is open belongs to the cards that are going: another tab, another base, or the
+					// same list read anew. The documents inside are the sidebar's and stay where they
+					// are - only the open marks are ours to drop.
+					this.tree.reset();
 					this.nextCursor = null;
 					this.hasMore = false;
 					this.hasError = false;
@@ -1000,7 +1600,13 @@ this.BX = this.BX || {};
 						collectionId,
 						ownedByMe,
 						limit: PAGE_SIZE,
-						afterCursor: append ? this.nextCursor : null
+						afterCursor: append ? this.nextCursor : null,
+						// Roots only, unless the tab is narrowed to my documents: a card of the level opens
+						// what lies under it in place, so a flat page of the whole collection would print
+						// the same article twice - once as a root card and once inside its parent. On "My
+						// documents" the cards open nothing, and the list is flat by design: mine may sit
+						// at any depth, under a foreign root included.
+						rootsOnly: !ownedByMe
 					});
 					if (currentRequestId !== this.requestId || this.isLocalDestruction) {
 						return;
@@ -1017,14 +1623,9 @@ this.BX = this.BX || {};
 						this.listErrorQueryKey = null;
 						this.listErrorInSection = false;
 					}
-
-					// In "select all" mode paginated-in items join the selection so they render checked.
-					if (append && this.allInCollection && this.selection.mode) {
-						const nextIds = response.items.map(item => Number(item.id) || 0).filter(id => id > 0);
-						this.selection.set([...this.selection.ids, ...nextIds]);
-					}
-					if (!append && response.collection && this.sidebarStore?.insertCollectionLocal) {
-						this.sidebarStore.insertCollectionLocal(response.collection);
+					if (!append && response.collection) {
+						this.loadedCollection = response.collection;
+						this.publishCollectionToSidebar(response.collection);
 					}
 				} catch (error) {
 					if (currentRequestId !== this.requestId || this.isLocalDestruction) {
@@ -1052,7 +1653,8 @@ this.BX = this.BX || {};
 
 					// Same rule as the section message: the transport speaks English, the user reads
 					// the localized phrase. error.message stays in listError for diagnostics.
-					this.liveAnnouncer?.announce(this.messages.listLoadError);
+					// The toast says it and announces it: the phrase is spoken from one place, through the
+					// region of the module, and the visible block keeps role="status" with aria-live off.
 					this.showErrorToast(this.messages.listLoadError);
 				} finally {
 					if (currentRequestId === this.requestId) {
@@ -1127,8 +1729,10 @@ this.BX = this.BX || {};
 			},
 			onOpen(item) {
 				note_analytics.NoteAnalytics.documentViewed('docs_list');
+				// A card of a nested level comes from the sidebar branch store, whose node carries the id
+				// alone: `documentId` is stamped only onto the roots the page loads itself.
 				this.$emit('open', {
-					documentId: item.documentId
+					documentId: item.documentId ?? item.id
 				});
 			},
 			setTab(tab) {
@@ -1138,11 +1742,58 @@ this.BX = this.BX || {};
 				this.userChoseTab = true;
 				this.activeTab = tab;
 			},
+			// Tabs in DOM order: the "About" tab is conditional, so the set the arrows walk is read from
+			// the markup instead of being assembled a second time next to the v-if.
+			tabElements() {
+				const tabs = this.$refs.tabs;
+				return tabs instanceof HTMLElement ? [...tabs.querySelectorAll('.note-workspace-page__tab')] : [];
+			},
+			// Automatic activation: a tab switch shows lists that are already loaded, so selecting on
+			// arrival costs nothing and spares the keyboard an extra confirming keypress.
+			activateTabAt(index) {
+				const elements = this.tabElements();
+				if (elements.length === 0) {
+					return;
+				}
+				const clamped = Math.max(0, Math.min(elements.length - 1, index));
+				const element = elements[clamped];
+				const tab = element?.id?.slice(TAB_ID_PREFIX.length);
+				if (!tab) {
+					return;
+				}
+				this.setTab(tab);
+				element.focus();
+			},
+			onTabsKeydown(event) {
+				const elements = this.tabElements();
+				const current = elements.indexOf(event.target);
+				if (current === -1) {
+					return;
+				}
+				switch (event.key) {
+					case 'ArrowLeft':
+						event.preventDefault();
+						this.activateTabAt(current - 1);
+						break;
+					case 'ArrowRight':
+						event.preventDefault();
+						this.activateTabAt(current + 1);
+						break;
+					case 'Home':
+						event.preventDefault();
+						this.activateTabAt(0);
+						break;
+					case 'End':
+						event.preventDefault();
+						this.activateTabAt(elements.length - 1);
+						break;
+				}
+			},
 			applyDefaultTab() {
 				// Landing view is "About knowledge base" whenever it exists (a main document is present);
 				// only fall back to the documents list when the collection has no main document.
 				this.userChoseTab = false;
-				this.activeTab = this.mainDocumentId > 0 ? TAB_ABOUT : TAB_ALL;
+				this.activeTab = this.hasAboutTab ? TAB_ABOUT : TAB_ALL;
 			},
 			onAboutStateChange(payload) {
 				this.aboutReady = Boolean(payload?.ready);
@@ -1251,7 +1902,7 @@ this.BX = this.BX || {};
 					success = false;
 				}
 				note_analytics.NoteAnalytics.collectionLinkCopied(success);
-				BX.UI.Notification.Center.notify({
+				note_ui_notify.notify({
 					content: this.messages.linkCopied,
 					position: 'top-right'
 				});
@@ -1262,7 +1913,8 @@ this.BX = this.BX || {};
 					return;
 				}
 				void note_permissions.App.openCollectionPopup(Number(collection.id), {
-					collectionName: String(collection.name || '')
+					collectionName: String(collection.name || ''),
+					externalAccessEnabled: this.externalAccessEnabled === true
 				});
 			},
 			async onArchive() {
@@ -1300,6 +1952,13 @@ this.BX = this.BX || {};
 					return;
 				}
 			},
+			async onShellMore(target) {
+				if (!(await note_ui_actionMenu.openMenuSheet(this.mobileMenuItems))) {
+					this.openMoreMenu({
+						currentTarget: target ?? this.$el
+					});
+				}
+			},
 			openMoreMenu(event) {
 				const target = event?.currentTarget;
 				if (!this.actionMenuService || !(target instanceof HTMLElement)) {
@@ -1311,14 +1970,113 @@ this.BX = this.BX || {};
 				}
 				this.actionMenuService.open(items, target, {
 					key: `workspace-header-${this.collectionId}`,
-					popupClass: 'note-action-menu'
+					popupClass: 'note-action-menu',
+					onClose: () => {
+						this.moreMenuOpen = false;
+					}
 				});
+
+				// The same press can just as well have closed an open menu, so the flag is taken from
+				// the menu that is there now, not from the intent of the click.
+				this.moreMenuOpen = this.actionMenuService.isOpen();
+			},
+			formatTrashMoment(value) {
+				if (!main_core.Type.isStringFilled(value)) {
+					return '';
+				}
+				const ms = Date.parse(value);
+				return Number.isNaN(ms) ? '' : main_date.DateTimeFormat.format('j F', Math.floor(ms / 1000));
+			},
+			// Brought back whole, with the tree it had. The page is then the page of a live base, and
+			// the shortest way to a page that tells the truth is to let the router open it anew.
+			async onRestoreCollection() {
+				const collectionId = Number(this.collectionId);
+				if (this.trashActionsBusy || collectionId <= 0) {
+					return;
+				}
+				this.isRestoringCollection = true;
+				try {
+					await this.service.restoreCollection(collectionId);
+				} catch (error) {
+					this.isRestoringCollection = false;
+					this.showErrorToast(error?.message || this.messages.trashRestoreError);
+					return;
+				}
+				this.showSuccessToast(main_core.Loc.getMessage('NOTE_WORKSPACE_TRASHED_RESTORED', {
+					'#NAME#': main_core.Text.encode(String(this.title || ''))
+				}) || '');
+				// The page stays where it is and becomes the page of a live base: the meta it reads the
+				// notice from arrives with the first page of the list, so re-reading it is what turns the
+				// screen back. The sidebar learns of the base from its own pull command.
+				//
+				// The old meta is kept until that answer replaces it. Dropping it first emptied
+				// `collection` for a tick - a base in the bin has no sidebar entry to fall back on - and
+				// the watcher below reads an emptied `collection` as a base that is gone: the page
+				// reported `not-found` and left for the root.
+				this.isRestoringCollection = false;
+				void this.loadPage(false);
+			},
+			// The one irreversible action on the page, so the question names what goes: this base and
+			// everything in it.
+			async onHardDeleteCollection() {
+				const collectionId = Number(this.collectionId);
+				if (this.trashActionsBusy || collectionId <= 0 || !this.dialogService) {
+					return;
+				}
+				const name = String(this.title || '');
+				const plainMessage = main_core.Loc.getMessage('NOTE_WORKSPACE_TRASHED_HARD_DELETE_CONFIRM', {
+					'#NAME#': name
+				}) || '';
+				const confirmed = await this.dialogService.confirm(main_core.Loc.getMessage('NOTE_WORKSPACE_TRASHED_HARD_DELETE_CONFIRM', {
+					'#NAME#': main_core.Text.encode(name)
+				}) || '', this.messages.trashHardDeleteConfirmTitle, this.messages.trashHardDelete, {
+					destructive: true,
+					plainMessage
+				});
+				if (!confirmed) {
+					return;
+				}
+				this.isHardDeletingCollection = true;
+				let answer = null;
+				try {
+					answer = await this.service.hardDeleteCollection(collectionId);
+				} catch (error) {
+					this.isHardDeletingCollection = false;
+					this.showErrorToast(error?.message || this.messages.trashHardDeleteError);
+					return;
+				}
+
+				// A big base does not fit into one request: what is left of it stays in the bin, so the
+				// page stays where it is and says so instead of claiming the base is gone.
+				if (answer?.completed === false) {
+					this.isHardDeletingCollection = false;
+					this.showSuccessToast(main_core.Loc.getMessage('NOTE_WORKSPACE_TRASHED_HARD_DELETE_PARTIAL', {
+						'#NAME#': main_core.Text.encode(String(this.title || '')),
+						'#COUNT#': String(answer?.deleted ?? 0)
+					}) || '');
+					return;
+				}
+				this.startLocalDestruction();
+				this.showSuccessToast(main_core.Loc.getMessage('NOTE_WORKSPACE_TRASHED_HARD_DELETED', {
+					'#NAME#': main_core.Text.encode(String(this.title || ''))
+				}) || '');
+				this.$emit('hard-deleted', {
+					collectionId
+				});
+			},
+			// The sidebar lists live bases, and a base in the bin is not one: handing it over would put
+			// it back in the tree the moment its page is opened.
+			publishCollectionToSidebar(collection) {
+				if (collection.state === 'trashed') {
+					return;
+				}
+				this.sidebarStore?.insertCollectionLocal?.(collection);
 			},
 			showErrorToast(text) {
 				if (!main_core.Type.isStringFilled(text)) {
 					return;
 				}
-				BX.UI.Notification.Center.notify({
+				note_ui_notify.notifyError({
 					content: text,
 					position: 'top-right'
 				});
@@ -1339,7 +2097,8 @@ this.BX = this.BX || {};
 					},
 					// The name the page already shows, so the row of the block appears with the press.
 					{
-						title: this.title
+						title: this.title,
+						emoji: this.collectionEmoji
 					});
 				} finally {
 					this.isTogglingFavorite = false;
@@ -1378,21 +2137,18 @@ this.BX = this.BX || {};
 
 					// Broadcast this collection's subscription change over the general event bus.
 					main_core_events.EventEmitter.emit('Note:subscriptionChanged');
-				} catch (error) {
+				} catch {
 					this.sidebarStore?.updateCollectionLocal?.(collectionId, {
 						subscribed: wasSubscribed
 					});
-					// The base left the favorites list between the read and the press. The roll-back
-					// above is already the server's answer about the subscription; what is stale is the list,
-					// so it is re-read instead of reporting a technical failure.
-					if (String(error?.errors?.[0]?.code || '') === FAVORITE_REQUIRED_ERROR) {
-						void this.sidebarStore?.reloadFavorites?.();
-						return;
-					}
 					this.showErrorToast(this.messages.subscriptionError);
 				} finally {
 					this.isTogglingSubscription = false;
 				}
+			},
+			// The sidebar patches its store at once, saves it and rolls back on refusal; the heading reads that store.
+			onCollectionEmojiChange(emoji) {
+				void this.sidebarActions?.setCollectionEmoji?.(Number(this.collectionId), emoji);
 			},
 			onStartRenameTitle() {
 				if (!this.canRenameCollection) {
@@ -1438,18 +2194,36 @@ this.BX = this.BX || {};
 				// leaves focus on that card, so it must not be yanked away.
 				const restoreFocus = this.isFocusInsideBulkBar();
 				this.allInCollection = false;
+				this.allPicked = false;
+				this.pickedFromAll = false;
+				this.allOwnedCount = null;
+				this.selectionEpoch += 1;
 				this.selection.exit();
 				if (restoreFocus) {
 					void this.$nextTick(() => this.$refs.documentList?.focusRoot());
 				}
 			},
 			isFocusInsideBulkBar() {
-				return document.activeElement?.closest?.('.note-bulk-actions-bar') != null;
+				return Boolean(document.activeElement?.closest?.('.ui-air-action-panel'));
+			},
+			// What a bulk flow is about at the moment it starts: the base, the tab and the generation of
+			// the selection. Every request it makes on the way is answered later than that, and by then
+			// the user may be looking at another base, another tab or another set entirely.
+			selectionContext() {
+				return {
+					collectionId: Number(this.collectionId),
+					tab: this.activeTab,
+					epoch: this.selectionEpoch
+				};
+			},
+			isSameSelectionContext(context) {
+				return context.collectionId === Number(this.collectionId) && context.tab === this.activeTab && context.epoch === this.selectionEpoch;
 			},
 			onSelect({
 				id,
 				selected,
-				activate
+				activate,
+				hasChildren
 			}) {
 				const key = Number(id) || 0;
 				if (key <= 0) {
@@ -1462,29 +2236,93 @@ this.BX = this.BX || {};
 					this.selection.enter();
 				}
 				if (this.selection.has(key) !== selected) {
-					this.selection.toggle(key);
+					// The record, not the bare id: a card ticked inside an opened level is not among the
+					// items of the page, and its branch would have nowhere else to be remembered.
+					this.selection.toggle({
+						id: key,
+						hasChildren: hasChildren === true
+					});
 				}
+
+				// A set the user has touched card by card is no longer the one the server would resolve:
+				// every id in it is named here, and the operation goes by those ids. The visual half is
+				// computed and keeps its own answer.
+				this.allInCollection = false;
+				this.allPicked = false;
+				this.allOwnedCount = null;
+				this.selectionEpoch += 1;
 
 				// Deselecting the last item leaves selection mode — the checkboxes should not
 				// linger once nothing is selected (desktop reverts to the hover affordance).
 				if (this.selection.count === 0) {
 					this.resetSelection();
+				}
+			},
+			async onSelectAll() {
+				if (this.selectAllBusy) {
 					return;
 				}
 
-				// Keep the "select all" latch in sync with the manual pick: when every loaded item
-				// is ticked and nothing is left to paginate, the manual set IS the whole collection, so the
-				// latch (button highlight + action routing) reflects it; otherwise it stays a subset.
-				this.allInCollection = !this.hasMore && this.selection.count === this.items.length;
-			},
-			onSelectAll() {
-				// Toggle the latch: first press selects the whole collection, second press clears it.
-				if (this.allInCollection) {
+				// Toggle the selection: the second press on a set that is already whole clears it, whether
+				// that set was named by this button or ticked card by card.
+				if (this.allSelectedShown) {
 					this.resetSelection();
 					return;
 				}
-				this.allInCollection = true;
-				this.selection.set(this.items.map(item => Number(item.id) || 0).filter(id => id > 0));
+
+				// The routing latch is raised only over a list with pages left: that is the one case where
+				// the set holds documents this page cannot name. With everything loaded the ids are all
+				// known, and the action goes the explicit way - the way that touches exactly them.
+				if (this.hasMore) {
+					// The set of "My documents" is every document of mine in this base, at any depth, and
+					// only the server knows how big it is. A refused count leaves the selection as the user
+					// left it, and the latch stays down rather than routing an operation of unknown volume.
+					if (isOwnedByMe(this.activeTab)) {
+						const context = this.selectionContext();
+						let counted = 0;
+						this.selectAllBusy = true;
+						try {
+							counted = await this.service.countOwnedInCollection(context.collectionId);
+						} catch (error) {
+							// Deliberately not symmetric with the silent success below, here and in
+							// resolveOwnedVolume(): a refused count is the answer to a press the user made,
+							// and swallowing it because the screen has moved on is worse than saying it a
+							// moment later than it was wanted.
+							this.showBulkError(error);
+							return;
+						} finally {
+							this.selectAllBusy = false;
+						}
+
+						// The press belonged to a base, a tab and a set that may all be gone by now - the
+						// answer is about none of them, and raising the latch on it would route the next
+						// action at whatever is on screen instead. Leave without a word: the user has moved
+						// on and never asked for this.
+						if (!this.isSameSelectionContext(context)) {
+							return;
+						}
+						this.allOwnedCount = counted;
+					}
+					this.allInCollection = true;
+				}
+				this.allPicked = true;
+				this.pickedFromAll = true;
+				// The open levels are ticked too: "all" includes what lies inside the cards, and each of
+				// them can be unticked on its own afterwards.
+				this.selection.set(this.visibleItems.map(item => this.selectionUnit(item)));
+			},
+			// Records rather than ids: with the latch down the operation goes the explicit way and asks
+			// the selection whether anything is picked that holds documents inside it.
+			selectionUnit(item) {
+				return {
+					id: Number(item.id) || 0,
+					hasChildren: item.hasChildren === true
+				};
+			},
+			// A "select all" trimmed by hand goes by the ticked cards: the toggle would bring back the
+			// nested ones unticked on purpose, so it is not offered and the answer is "no".
+			trimmedFromAll() {
+				return this.pickedFromAll && !this.allPicked;
 			},
 			onBulkClear() {
 				this.resetSelection();
@@ -1518,7 +2356,10 @@ this.BX = this.BX || {};
 					okText: this.locMessage('NOTE_WORKSPACE_BULK_ARCHIVE_ACTION'),
 					countKey: 'NOTE_WORKSPACE_BULK_ARCHIVE_COUNT',
 					danger: false,
-					withNested: true
+					// On "My documents" the operation goes by the ticked cards: what lies under my article
+					// may well belong to someone else, so the question is not asked and not defaulted to yes.
+					withNested: !isOwnedByMe(this.activeTab) && !this.trimmedFromAll(),
+					offerNested: isOwnedByMe(this.activeTab) || this.trimmedFromAll() ? false : null
 				});
 				if (!confirmed) {
 					return;
@@ -1540,47 +2381,310 @@ this.BX = this.BX || {};
 					okText: this.locMessage('NOTE_WORKSPACE_BULK_DELETE_ACTION'),
 					countKey: 'NOTE_DOCUMENT_LIST_BULK_DELETE_COUNT',
 					danger: true,
-					withNested: false
+					// A deletion reaches no further than what was ticked unless asked to - except under
+					// "select all" left whole, which already said "everything".
+					withNested: this.allPicked && !isOwnedByMe(this.activeTab),
+					offerNested: isOwnedByMe(this.activeTab) || this.trimmedFromAll() ? false : null
 				});
 				if (!confirmed) {
 					return;
 				}
 				await this.runBulk(() => this.service.deleteDocuments(ids, confirmed.withNested), 'delete');
 			},
+			// "Move articles" is the window a single article moves in, opened by the sidebar: it picks the place
+			// and holds a refusal, the page names the set and makes the move. Its outcome is told once the
+			// window is gone, the way the other bulk actions tell theirs. What is told is the answer to the last
+			// request, not the way the window went: one closed while the move was on its way is answered too.
 			async runMove() {
-				// No "move all" endpoint: even under the "select all" latch only the loaded,
-				// enumerated ids are moved (first-iteration limitation).
 				const ids = [...this.selection.ids];
-				if (ids.length === 0) {
+				const openDialog = this.sidebarActions?.openMoveDocumentsDialog;
+				if (ids.length === 0 || !main_core.Type.isFunction(openDialog)) {
 					return;
 				}
-				const target = await openMoveDocumentsPopup();
-				if (!target) {
+				const context = this.selectionContext();
+				const latched = this.allInCollection;
+				const plan = latched ? this.moveAllPlan(context) : this.moveSelectionPlan(ids, context);
+				const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+				let request = null;
+				let answered = false;
+				await openDialog({
+					...plan.window,
+					sourceCollectionId: context.collectionId,
+					opener,
+					focusAfterMove: () => this.focusListAfterMove(),
+					onSubmit: async (destination, {
+						withNested,
+						operationId
+					}) => {
+						// The set was named over the base, the tab and the selection the window was opened on;
+						// with any of them gone it names nothing the user is looking at.
+						if (!this.isSameSelectionContext(context) || this.allInCollection !== latched) {
+							return {
+								moved: false,
+								dismissed: true
+							};
+						}
+						answered = false;
+						request = this.submitMove(() => plan.request(destination, withNested, operationId));
+						const answer = await request;
+						answered = true;
+						return answer;
+					}
+				});
+				if (request === null) {
 					return;
 				}
-				await this.runBulk(() => this.service.moveDocuments(ids, target.collectionId, target.parentId), 'move');
+
+				// The window is gone; a refusal it never got to show is said over the page.
+				const unseen = !answered;
+				const answer = await request;
+				if (answer.moved) {
+					await this.runBulk(() => Promise.resolve(answer.outcome), 'move');
+					return;
+				}
+				if (unseen) {
+					this.showErrorToast(answer.error?.message || this.locMessage('NOTE_DOCUMENT_LIST_BULK_ERROR'));
+				}
+
+				// A refusal may follow a part already applied: the list is read as the server has it.
+				await this.loadPage(false);
+			},
+			// The set of "select all" under the routing latch, named by the server: on "My articles" every
+			// article of mine in the base, on "All articles" every live one with what lies under it.
+			moveAllPlan(context) {
+				const source = context.collectionId;
+				if (isOwnedByMe(context.tab)) {
+					const me = Number(main_core.Loc.getMessage('USER_ID')) || 0;
+					return {
+						window: {
+							documents: [],
+							// Mine in this base are moved, so none of them is a place; what lies under them is out of
+							// reach. Mine in another base stay where they are, a place like any other.
+							excludeRow: row => me > 0 && Number(row?.createdBy) === me && Number(row?.collectionId) === source,
+							count: this.resolveOwnedVolume(context),
+							// What lies under my article may well be someone else's: it stays unless asked.
+							nested: {
+								shown: true,
+								checked: false
+							}
+						},
+						request: (target, withNested, operationId) => this.service.moveAllOwnedInCollection(source, target.collectionId, target.parentId, !withNested, operationId)
+					};
+				}
+				return {
+					window: {
+						documents: [],
+						// The whole base goes, so nothing in it is a place, its root being where it all stands.
+						excludeRow: row => Number(row?.collectionId) === source,
+						place: {
+							collectionId: source,
+							parentId: null
+						},
+						count: this.service.countInCollection(source),
+						nested: null
+					},
+					request: (target, withNested, operationId) => this.service.moveAllInCollection(source, target.collectionId, target.parentId, operationId)
+				};
+			},
+			// The set ticked card by card, or "select all" over a list loaded to the end. The tab sets the
+			// default of the toggle: on "All articles" the subtree has always travelled with the card, on "My
+			// articles" what lies under my article may belong to someone else. "Select all" left whole on
+			// "All articles" already said "everything", and asks nothing.
+			moveSelectionPlan(ids, context) {
+				const ownedOnly = isOwnedByMe(context.tab);
+				const askNested = (ownedOnly || !this.allPicked) && this.selectionLeavesNested(ids);
+				return {
+					window: {
+						documents: this.moveDocumentsOf(ids, context.collectionId),
+						nested: {
+							shown: askNested,
+							checked: !ownedOnly
+						}
+					},
+					request: (target, withNested, operationId) => this.service.moveDocuments(ids, target.collectionId, target.parentId, !withNested, operationId)
+				};
+			},
+			// Where each ticked article stands, for the window to tell the place they share. One it cannot
+			// place (ticked inside a level closed since) shares none.
+			moveDocumentsOf(ids, collectionId) {
+				const known = new Map(this.visibleItems.map(item => [Number(item.id) || 0, item]));
+				return ids.map(id => {
+					const item = known.get(Number(id)) ?? this.sidebarStore?.queries?.findLoadedDocument?.(collectionId, Number(id)) ?? null;
+					return item === null ? {
+						id,
+						collectionId: null,
+						parentId: null
+					} : {
+						id,
+						collectionId,
+						parentId: item.parentId ?? null
+					};
+				});
+			},
+			// Whether the set leaves a nested article out: a ticked card holds one that is not ticked. A level
+			// not read to the end counts as left out - nobody has seen, let alone ticked, what lies in it.
+			selectionLeavesNested(ids) {
+				const picked = new Set(ids.map(id => Number(id)));
+				const tree = this.listTree;
+				const collectionId = Number(this.collectionId);
+				const leavesOut = id => {
+					const level = tree?.level(collectionId, id) ?? null;
+					const items = level?.items ?? [];
+					if (level === null || level.loading === true || level.cursor || items.length === 0) {
+						return true;
+					}
+					return items.some(child => {
+						const childId = Number(child.id ?? child.documentId) || 0;
+						return !picked.has(childId) || child.hasChildren === true && leavesOut(childId);
+					});
+				};
+				return this.selection.list.some(entry => {
+					return picked.has(Number(entry.id)) && entry.hasChildren === true && leavesOut(Number(entry.id));
+				});
+			},
+			// The move itself, answered in the window: a refusal and an outcome that moved nothing keep it open
+			// with the reason, the rest closes it.
+			async submitMove(request) {
+				this.bulkBusy = true;
+				let outcome = null;
+				try {
+					outcome = await request();
+				} catch (error) {
+					// A move of my articles goes in chunks: part of the set may be gone, and the counted
+					// volume with it.
+					this.allOwnedCount = null;
+					return {
+						moved: false,
+						error: this.moveRefusal(error)
+					};
+				} finally {
+					this.bulkBusy = false;
+				}
+				const unmoved = this.moveOutcomeRefusal(outcome);
+				return unmoved === null ? {
+					moved: true,
+					outcome
+				} : {
+					moved: false,
+					error: unmoved
+				};
+			},
+			moveRefusal(error) {
+				const codes = main_core.Type.isArray(error?.codes) ? error.codes.map(String) : [];
+				const code = String(error?.code || codes[0] || '');
+				let message = error?.message || this.locMessage('NOTE_DOCUMENT_LIST_BULK_ERROR');
+				if (code === 'NOTE_BULK_LIMIT_EXCEEDED') {
+					message = this.locMessage('NOTE_DOCUMENT_LIST_BULK_LIMIT');
+				} else if (code === 'NOTE_INVALID_TARGET' || codes.includes('NOTE_INVALID_TARGET')) {
+					message = this.locMessage('NOTE_WORKSPACE_BULK_INVALID_TARGET');
+				}
+				return {
+					code,
+					codes: codes.length > 0 ? codes : [code].filter(Boolean),
+					message
+				};
+			},
+			// An answer that moved nothing, in the words reportOutcome() would have used for its toast.
+			moveOutcomeRefusal(outcome) {
+				if (outcome?.limitExceeded) {
+					return {
+						message: this.locMessage('NOTE_DOCUMENT_LIST_BULK_LIMIT')
+					};
+				}
+				const processed = Number(outcome?.processedCount) || 0;
+				if (processed > 0 || outcome?.deferredTail === true) {
+					return null;
+				}
+				const skipped = Number(outcome?.skippedCount) || 0;
+				const noAccess = Number(outcome?.skippedByAccessCount) || 0;
+				return {
+					message: this.locMessage(skipped > 0 && noAccess === skipped ? 'NOTE_DOCUMENT_LIST_BULK_NO_ACCESS_ALL' : 'NOTE_DOCUMENT_LIST_BULK_NOTHING')
+				};
+			},
+			// The bulk bar goes with the moved set: the focus goes to the list it was moved from.
+			focusListAfterMove() {
+				const list = this.$refs.documentList;
+				if (!list) {
+					return false;
+				}
+				list.focusRoot();
+				return true;
 			},
 			async runAllInCollection(action) {
 				const isDelete = action === 'delete';
+				const context = this.selectionContext();
+				// The tab decides both the pair of endpoints and what the confirmation is allowed to say:
+				// on "My documents" the set is mine alone, and nothing about it may speak of the base.
+				const ownedOnly = isOwnedByMe(context.tab);
+				const countKey = isDelete ? 'NOTE_DOCUMENT_LIST_BULK_DELETE_COUNT' : 'NOTE_WORKSPACE_BULK_ARCHIVE_COUNT';
+				const volume = ownedOnly ? await this.resolveOwnedVolume(context) : null;
+				if (ownedOnly && volume === null) {
+					return;
+				}
 				const confirmed = await this.openBulkConfirm({
 					title: this.locMessage(isDelete ? 'NOTE_WORKSPACE_BULK_DELETE_TITLE' : 'NOTE_WORKSPACE_BULK_ARCHIVE_TITLE'),
 					okText: this.locMessage(isDelete ? 'NOTE_WORKSPACE_BULK_DELETE_ACTION' : 'NOTE_WORKSPACE_BULK_ARCHIVE_ACTION'),
 					danger: isDelete,
-					bodyText: this.locMessage(isDelete ? 'NOTE_WORKSPACE_BULK_DELETE_ALL_CONFIRM' : 'NOTE_WORKSPACE_BULK_ARCHIVE_ALL_CONFIRM')
+					// My set is named by its volume - the count the server gave when the latch was raised,
+					// in the same phrases an explicit selection uses. The base-wide operation has no number
+					// of its own and names the base in words instead.
+					countKey: ownedOnly ? countKey : null,
+					initialCount: ownedOnly ? volume : null,
+					bodyText: ownedOnly ? null : this.locMessage(isDelete ? 'NOTE_WORKSPACE_BULK_DELETE_ALL_CONFIRM' : 'NOTE_WORKSPACE_BULK_ARCHIVE_ALL_CONFIRM')
 				});
 				if (!confirmed)
 					// openBulkConfirm resolves {withNested} or null
 					{
 						return;
 					}
-				const collectionId = Number(this.collectionId);
-				await this.runBulk(() => isDelete ? this.service.deleteAllInCollection(collectionId) : this.service.archiveAllInCollection(collectionId), action);
+
+				// The confirmation is a wait like any other: the base it named, the tab that chose the
+				// endpoints and the latch that made the set the server's are all read from before it.
+				if (!this.isSameSelectionContext(context) || !this.allInCollection) {
+					return;
+				}
+				await this.runBulk(() => this.runAllInCollectionRequest(action, context.collectionId, ownedOnly), action);
 			},
-			// Whether any selected document has live children — read from the list payload (hasChildren
-			// ships with each card), so the "with nested" toggle decision needs no dry-run round-trip.
+			// The volume of the set behind the latch on "My documents": the count taken when the latch was
+			// raised, asked for again when a failed operation dropped it - by then part of the set is
+			// already applied and the old number describes nothing. Null means the caller has no volume to
+			// print and no business going on: the count was refused, or the user has moved elsewhere.
+			async resolveOwnedVolume(context) {
+				if (this.allOwnedCount !== null) {
+					return this.allOwnedCount;
+				}
+				let counted = 0;
+				// The action is under way from the press, not from the request it ends with: this count
+				// runs before any dialog is open, and onBulkAction() reads the same flag to turn a second
+				// press away - otherwise it opens a second window over the same destructive action.
+				this.bulkBusy = true;
+				try {
+					counted = await this.service.countOwnedInCollection(context.collectionId);
+				} catch (error) {
+					this.showBulkError(error);
+					return null;
+				} finally {
+					this.bulkBusy = false;
+				}
+				if (!this.isSameSelectionContext(context)) {
+					return null;
+				}
+				this.allOwnedCount = counted;
+				return counted;
+			},
+			runAllInCollectionRequest(action, collectionId, ownedOnly) {
+				if (action === 'delete') {
+					return ownedOnly ? this.service.deleteAllOwnedInCollection(collectionId) : this.service.deleteAllInCollection(collectionId);
+				}
+				return ownedOnly ? this.service.archiveAllOwnedInCollection(collectionId) : this.service.archiveAllInCollection(collectionId);
+			},
+			// Whether any selected document has live children — read from the selection itself, where the
+			// flag was put when the card was ticked, so the decision needs no dry-run round-trip. The list
+			// of items cannot answer: it holds the top level alone, and a card ticked inside an opened
+			// level is not in it - the very case the "with nested" toggle exists for.
 			selectionHasNested(ids) {
-				const flags = new Map(this.items.map(doc => [Number(doc.id), doc.hasChildren === true]));
-				return ids.some(id => flags.get(Number(id)) === true);
+				const picked = new Set(ids.map(id => Number(id)));
+				return this.selection.list.some(entry => picked.has(Number(entry.id)) && entry.hasChildren === true);
 			},
 			confirmBulkOnSelection({
 				ids,
@@ -1588,11 +2692,14 @@ this.BX = this.BX || {};
 				okText,
 				countKey,
 				danger,
-				withNested
+				withNested,
+				offerNested = null
 			}) {
 				// Offer the "with nested" toggle only when the selection actually contains documents with
-				// live children (E) — determined locally, no server call.
-				const hasNested = this.selectionHasNested(ids);
+				// live children (E) — determined locally, no server call. The caller may answer the
+				// question outright instead, and a "no" from it closes the dry-run along with the toggle:
+				// the dry-run exists only to price a subtree nobody is going to take.
+				const hasNested = offerNested === null ? this.selectionHasNested(ids) : offerNested === true;
 
 				// Memoize the subtree dry-run so toggling back and forth never re-hits the server for the
 				// same selection (ids are fixed for this confirm).
@@ -1641,10 +2748,16 @@ this.BX = this.BX || {};
 					}
 					this.resetSelection();
 					// Signal a change only when something was actually processed; an empty result must
-					// not refresh the sidebar (parity with archive/recyclebin).
-					succeeded = Number(outcome?.processedCount) > 0;
+					// not refresh the sidebar (parity with archive/recyclebin). A deferred tail is a
+					// change too: the documents are on their way even if the synchronous part moved none.
+					succeeded = Number(outcome?.processedCount) > 0 || outcome?.deferredTail === true;
 				} catch (error) {
 					this.showBulkError(error);
+					// Author-scoped archive and delete apply in chunks, so a refusal regularly means part of
+					// the set is already gone: the counted volume describes nothing any more and would be
+					// printed before the next destructive action as if it did. The routing latch stays up -
+					// the server resolves the set anew, and dropping it would silently change the operation.
+					this.allOwnedCount = null;
 				} finally {
 					this.bulkBusy = false;
 				}
@@ -1663,6 +2776,14 @@ this.BX = this.BX || {};
 			reportOutcome(outcome, action) {
 				if (outcome?.limitExceeded) {
 					this.showErrorToast(this.locMessage('NOTE_DOCUMENT_LIST_BULK_LIMIT'));
+					return;
+				}
+
+				// The answer came before the work was over: the counters cover the part that went through
+				// synchronously, and the rest of the set is still travelling. A number here would read as
+				// the whole set, so the phrase says what happened instead of counting it.
+				if (outcome?.deferredTail === true) {
+					this.showSuccessToast(this.locMessage('NOTE_WORKSPACE_BULK_MOVE_DEFERRED_TAIL'));
 					return;
 				}
 				const processed = Number(outcome?.processedCount) || 0;
@@ -1746,7 +2867,14 @@ this.BX = this.BX || {};
 						'#COUNT#': count
 					}) || '';
 					const textNode = main_core.Tag.render`<div class="note-workspace-bulk-confirm-text"></div>`;
-					textNode.textContent = hasCount ? formatCount(initialCount) : String(bodyText || '');
+					textNode.textContent = hasCount ? formatCount(initialCount) : '';
+
+					// The volume and the explanation are two lines, not one slot for either.
+					let bodyNode = null;
+					if (main_core.Type.isStringFilled(bodyText)) {
+						bodyNode = main_core.Tag.render`<div class="note-workspace-bulk-confirm-text --body"></div>`;
+						bodyNode.textContent = bodyText;
+					}
 					const limitNode = main_core.Tag.render`<div class="note-workspace-bulk-confirm-limit"></div>`;
 					limitNode.style.display = 'none';
 					limitNode.textContent = this.locMessage('NOTE_DOCUMENT_LIST_BULK_LIMIT');
@@ -1776,6 +2904,7 @@ this.BX = this.BX || {};
 					const content = main_core.Tag.render`
 					<div class="note-workspace-bulk-confirm-content">
 						${textNode}
+						${bodyNode}
 						${toggleNode}
 						${limitNode}
 					</div>
@@ -1922,7 +3051,7 @@ this.BX = this.BX || {};
 				if (!main_core.Type.isStringFilled(text)) {
 					return;
 				}
-				BX.UI.Notification.Center.notify({
+				note_ui_notify.notify({
 					content: text,
 					position: 'top-right'
 				});
@@ -1933,15 +3062,24 @@ this.BX = this.BX || {};
 		},
 		// language=Vue
 		template: `
-		<div class="note-workspace-page">
+		<div class="note-workspace-page" data-testid="note-workspace-page">
 			<teleport to="#note-page-header-slot">
 				<div class="note-page-document-header">
 					<div class="note-page-document-titles">
 						<div class="note-page-breadcrumb">
-							<span class="note-page-breadcrumb-root">{{ breadcrumbRoot }}</span>
+							<span v-if="showBreadcrumbRoot" class="note-page-breadcrumb-root">{{ breadcrumbRoot }}</span>
 							<template v-if="title">
-								<BIcon class="note-page-breadcrumb-separator" name="chevron-right-s" :size="24" />
-								<span class="note-page-breadcrumb-current">{{ title }}</span>
+								<BIcon
+									v-if="showBreadcrumbRoot"
+									class="note-page-breadcrumb-separator"
+									name="chevron-right-s"
+									:size="24"
+								/>
+								<span class="note-page-breadcrumb-current"><span
+									v-if="collectionEmoji"
+									class="note-workspace-page__crumb-emoji"
+									aria-hidden="true"
+								>{{ collectionEmoji }}</span>{{ title }}</span>
 							</template>
 						</div>
 					</div>
@@ -1973,12 +3111,15 @@ this.BX = this.BX || {};
 									<div class="ui-icon-set --plus-l"></div>
 								</button>
 								<button
+									v-if="hasMobileMenu"
 									ref="moreButton"
 									type="button"
 									class="note-page-document-action-icon"
 									:title="messages.more"
 									:aria-label="messages.more"
 									data-testid="note-collection-more"
+									aria-haspopup="menu"
+									:aria-expanded="moreMenuOpen ? 'true' : 'false'"
 									@click="openMoreMenu"
 								>
 									<div class="ui-icon-set --more-l"></div>
@@ -2018,6 +3159,7 @@ this.BX = this.BX || {};
 									{{ messages.createDocument }}
 								</button>
 								<button
+									v-if="showCopyLink"
 									type="button"
 									class="note-page-document-action-icon"
 									:title="messages.copyLink"
@@ -2035,6 +3177,8 @@ this.BX = this.BX || {};
 									:title="messages.more"
 									:aria-label="messages.more"
 									data-testid="note-collection-more"
+									aria-haspopup="menu"
+									:aria-expanded="moreMenuOpen ? 'true' : 'false'"
 									@click="openMoreMenu"
 								>
 									<div class="ui-icon-set --more-l"></div>
@@ -2046,7 +3190,27 @@ this.BX = this.BX || {};
 			</teleport>
 
 			<div class="note-workspace-page__body">
+			<!-- The deletion frames how the whole page is read, so it stands above the name, not as a
+					 caption under it. It only tells, the same way the warning above a document in the bin
+					 does: what may be done about the base lives in the more menu. -->
+			<div v-if="isTrashed" class="note-workspace-page__trash-notice" role="status">
+				<BIcon
+					class="note-workspace-page__trash-notice-icon"
+					:name="Outline.EXCLAMATION_CIRCLE"
+					:size="16"
+					aria-hidden="true"
+				/>
+				<span class="note-workspace-page__trash-notice-text">{{ trashNoticeText }}</span>
+			</div>
 			<div class="note-workspace-page__title-row">
+				<EmojiSlot
+					v-if="collection"
+					:key="collectionId"
+					kind="collection"
+					:emoji="collectionEmoji"
+					:editable="canChangeCollectionEmoji"
+					@change="onCollectionEmojiChange"
+				/>
 				<input
 					v-if="isRenamingTitle"
 					ref="titleInput"
@@ -2060,13 +3224,19 @@ this.BX = this.BX || {};
 				<!-- The controls sit inside the heading to ride its baseline, so its accessible name is
 						 pinned to the title alone: computed from the content it would read out the label of every
 						 button after it. The buttons keep their own names and stay reachable. -->
-				<h2 v-else class="note-workspace-page__title" :aria-label="title">{{ title }}<button
+				<h2 v-else class="note-workspace-page__title" :aria-label="title">{{ titleParts.head }}<span
+					class="note-workspace-page__title-tail"
+				>{{ titleParts.last }}<span
+					v-if="canRenameCollection || showFavoriteToggle || showSubscribeToggle"
+					class="note-workspace-page__title-actions"
+				><button
 					v-if="canRenameCollection"
 					type="button"
 					class="note-workspace-page__title-edit"
+					:aria-label="messages.renameCollection"
 					@click="onStartRenameTitle"
-				><span class="ui-icon-set --edit-m"></span></button><button
-					v-if="collection"
+				><span class="ui-icon-set --edit-m" aria-hidden="true"></span></button><button
+					v-if="showFavoriteToggle"
 					type="button"
 					class="note-workspace-page__favorite"
 					:class="{ '--on': isFavorite }"
@@ -2085,48 +3255,66 @@ this.BX = this.BX || {};
 					:aria-pressed="isSubscribed ? 'true' : 'false'"
 					:disabled="isTogglingSubscription"
 					@click="onToggleSubscription"
-				><BIcon :name="isSubscribed ? Solid.NOTIFICATION : Outline.NOTIFICATION" :size="20" class="note-workspace-page__subscribe-icon" /></button></h2>
+				><BIcon :name="isSubscribed ? Solid.NOTIFICATION : Outline.NOTIFICATION" :size="20" class="note-workspace-page__subscribe-icon" /></button></span></span></h2>
 			</div>
 
-			<div class="note-workspace-page__tabs" role="tablist" :aria-label="messages.tabsLabel">
+			<!-- Renders the point the bulk actions panel follows: in place of the tab row at rest, pinned
+					 over the page header once the list is scrolled. Must stand right before the tab row. -->
+			<AirBulkActionsPanel
+				v-if="showBulkActions"
+				section="active"
+				:selected-count="selectedCount"
+				:all-selected="allSelectedShown"
+				:is-mobile="isMobile"
+				@action="onBulkAction"
+				@select-all="onSelectAll"
+				@clear="onBulkClear"
+			/>
+			<div
+				ref="tabs"
+				class="note-workspace-page__tabs"
+				:class="{ 'note-workspace-page__tabs--covered': bulkPanelShown }"
+				role="tablist"
+				:aria-label="messages.tabsLabel"
+				@keydown="onTabsKeydown"
+			>
 				<button
-					v-if="mainDocumentId > 0"
+					v-for="tab in visibleTabs"
+					:key="tab.id"
 					type="button"
+					:id="'${TAB_ID_PREFIX}' + tab.id"
 					class="note-workspace-page__tab"
-					data-testid="note-workspace-about-tab"
-					:class="{ 'note-workspace-page__tab--active': activeTab === '${TAB_ABOUT}' }"
+					:data-testid="tab.testId"
+					:class="{ 'note-workspace-page__tab--active': activeTab === tab.id }"
 					role="tab"
-					:aria-selected="activeTab === '${TAB_ABOUT}'"
-					@click="setTab('${TAB_ABOUT}')"
+					aria-controls="${TAB_PANEL_ID}"
+					:aria-selected="activeTab === tab.id"
+					:tabindex="activeTab === tab.id ? 0 : -1"
+					@click="setTab(tab.id)"
 				>
-					{{ messages.tabAbout }}
-				</button>
-				<button
-					type="button"
-					class="note-workspace-page__tab"
-					data-testid="note-workspace-all-tab"
-					:class="{ 'note-workspace-page__tab--active': activeTab === '${TAB_ALL}' }"
-					role="tab"
-					:aria-selected="activeTab === '${TAB_ALL}'"
-					@click="setTab('${TAB_ALL}')"
-				>
-					{{ messages.tabAll }}
-				</button>
-				<button
-					type="button"
-					class="note-workspace-page__tab"
-					data-testid="note-workspace-mine-tab"
-					:class="{ 'note-workspace-page__tab--active': activeTab === '${TAB_MINE}' }"
-					role="tab"
-					:aria-selected="activeTab === '${TAB_MINE}'"
-					@click="setTab('${TAB_MINE}')"
-				>
-					{{ messages.tabMine }}
+					{{ tab.label }}
 				</button>
 			</div>
 
+			<div
+				id="${TAB_PANEL_ID}"
+				class="note-workspace-page__tabpanel"
+				role="tabpanel"
+				:aria-labelledby="activeTabId"
+			>
 			<template v-if="isAboutTab">
+				<!-- A visitor keeps the tab whatever the answer is: the description is what the link is
+						 opened for, and a base without one says so on the tab itself. -->
+				<PublicAboutPanel
+					v-if="isPublicMode"
+					:content="publicDescriptionContent"
+					:settled="publicDescriptionSettled"
+					:failed="publicDescriptionFailed"
+					:router-base="routerBase"
+					@open-internal-link="onOpenInternalLink"
+				/>
 				<AboutPanel
+					v-else
 					ref="about"
 					:main-document-id="mainDocumentId"
 					:has-description="hasDescription"
@@ -2140,6 +3328,7 @@ this.BX = this.BX || {};
 					tabindex="-1"
 					:label="messages.documentsSection"
 					:heading-level="3"
+					:loading="loading"
 					test-id="note-workspace-about-documents"
 					@toggle="onAboutDocumentsToggle"
 				>
@@ -2175,18 +3364,8 @@ this.BX = this.BX || {};
 				<DocumentList v-else-if="!hasError" ref="documentList" v-bind="documentListBindings" />
 			</template>
 			</div>
+			</div>
 
-			<teleport to="body">
-				<BulkActionsBar
-					section="active"
-					:selected-count="selectedCount"
-					:all-selected="allInCollection"
-					:is-mobile="isMobile"
-					@action="onBulkAction"
-					@select-all="onSelectAll"
-					@clear="onBulkClear"
-				/>
-			</teleport>
 		</div>
 	`
 	};
@@ -2194,5 +3373,5 @@ this.BX = this.BX || {};
 	exports.NoteWorkspaceEmptyStateComponent = NoteWorkspaceEmptyStateComponent;
 	exports.NoteWorkspacePageComponent = NoteWorkspacePageComponent;
 
-})(this.BX.Note = this.BX.Note || {}, BX.UI, window, window, BX, BX.Event, BX.Vue3, BX.UI.Notification, BX.UI.System, BX.UI.Accessibility, BX.UI.IconSet, window, BX.Note.Ui, BX.Note.Ui, BX.Note.Permissions, BX.Note.Sidebar, BX.Note.Ui, BX.Note.Ui, BX.Note, BX.Note.Editor, BX.Note.Ui);
+})(this.BX.Note = this.BX.Note || {}, BX.UI, window, window, BX, BX.Event, BX.Main, BX.Vue3, BX.UI.Notification, BX.UI.System, BX.UI.IconSet, window, BX.Note.Ui, BX.Note.Ui, BX.Note.Ui, BX.Note.Permissions, BX.Note.Sidebar, BX.Note.Ui, BX.Note.Ui, BX.Note, BX.Note.Ui, BX.Note.Editor, BX.Note.Ui, BX.Note);
 //# sourceMappingURL=workspace.bundle.js.map

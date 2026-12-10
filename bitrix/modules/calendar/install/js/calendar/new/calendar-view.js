@@ -241,7 +241,8 @@
 						locationFeatureEnabled: this.calendar.util.isRichLocationEnabled(),
 						locationList: BX.Calendar.Controls.Location.getLocationList(),
 						iblockMeetingRoomList: this.calendar.util.getMeetingRoomList(),
-						plannerFeatureEnabled: this.calendar.util.config.plannerFeatureEnabled
+						plannerFeatureEnabled: this.calendar.util.config.plannerFeatureEnabled,
+						guestLinkAvailable: this.calendar.util.config.guestLinkAvailable,
 					});
 				}
 				else
@@ -259,7 +260,8 @@
 						locationFeatureEnabled: this.calendar.util.isRichLocationEnabled(),
 						locationList: BX.Calendar.Controls.Location.getLocationList(),
 						iblockMeetingRoomList: this.calendar.util.getMeetingRoomList(),
-						plannerFeatureEnabled: this.calendar.util.config.plannerFeatureEnabled
+						plannerFeatureEnabled: this.calendar.util.config.plannerFeatureEnabled,
+						guestLinkAvailable: this.calendar.util.config.guestLinkAvailable,
 					});
 				}
 			}
@@ -282,7 +284,8 @@
 				locationFeatureEnabled: this.calendar.util.isRichLocationEnabled(),
 				locationList: BX.Calendar.Controls.Location.getLocationList(),
 				iblockMeetingRoomList: this.calendar.util.getMeetingRoomList(),
-				plannerFeatureEnabled: this.calendar.util.config.plannerFeatureEnabled
+				plannerFeatureEnabled: this.calendar.util.config.plannerFeatureEnabled,
+				guestLinkAvailable: this.calendar.util.config.guestLinkAvailable,
 			});
 		},
 

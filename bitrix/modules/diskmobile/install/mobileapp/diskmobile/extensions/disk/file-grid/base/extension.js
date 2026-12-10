@@ -7,6 +7,7 @@ jn.define('disk/file-grid/base', (require, exports, module) => {
 	const { Loc } = require('loc');
 	const { Color } = require('tokens');
 	const { Type } = require('type');
+	const { Uuid } = require('utils/uuid');
 	const { isEqual, isEmpty } = require('utils/object');
 	const {
 		NativeViewerMediaTypes,
@@ -30,13 +31,15 @@ jn.define('disk/file-grid/base', (require, exports, module) => {
 	const {
 		DiskPull,
 		UnifiedLinkPullStrategy,
+		buildPullListMessage: buildListMessage,
 		createCommandExistsMiddleware,
 		createCommandAllowedMiddleware,
 		createResolveObjectIdMiddleware,
 		createResolveActionTypeMiddleware,
-		createAddObjectsOnlyFromCurrentFolderMiddleware,
+		createAddedObjectRecipientsMiddleware,
 		createUpdateObjectsOnlyFromCurrentFolderMiddleware,
 		createUpdateObjectsOnlyFromCurrentStatefulListMiddleware,
+		isParentFolderOnlyRecipient,
 	} = require('disk/pull');
 	const { ListItemType, ListItemsFactory } = require('disk/simple-list/items');
 
@@ -51,6 +54,7 @@ jn.define('disk/file-grid/base', (require, exports, module) => {
 	const {
 		selectSortingOrder,
 		selectSortingType,
+		setFeatures,
 		setSortingOrder,
 		setSortingType,
 	} = require('disk/statemanager/redux/slices/settings');
@@ -637,6 +641,16 @@ jn.define('disk/file-grid/base', (require, exports, module) => {
 		{
 			return new StatefulList({
 				testId: 'disk-list',
+				getVoiceContext: () => ({
+					module: 'disk',
+					screen: 'disk.file.list',
+					widgetCode: this.props.widgetCode,
+					folderId: this.getFolderId(),
+					storageId: this.getStorageId(),
+					searchContext: this.getSearchContext(),
+					filter: this.getSearchParams(),
+					sorting: { field: this.state.sortingType, direction: this.state.isASC ? 'ASC' : 'DESC' },
+				}),
 				cacheName: this.getCacheId(),
 				layout: this.parentWidget,
 				typeGenerator: {
@@ -809,10 +823,16 @@ jn.define('disk/file-grid/base', (require, exports, module) => {
 		}
 
 		onItemsLoaded = (responseData, context) => {
-			const { items, users, storages, currentFolderRights } = responseData || {};
+			const { items, users, storages, currentFolderRights, features } = responseData || {};
 			const isCache = context === 'cache';
 
 			const actions = [];
+
+			if (!isCache)
+			{
+				// a portal option switched off must not keep working out of a stored response
+				actions.push(setFeatures(features));
+			}
 
 			if (items && items.length > 0)
 			{
@@ -882,7 +902,7 @@ jn.define('disk/file-grid/base', (require, exports, module) => {
 				createCommandAllowedMiddleware(commands),
 				createResolveObjectIdMiddleware(),
 				createResolveActionTypeMiddleware(),
-				createAddObjectsOnlyFromCurrentFolderMiddleware(this.getFolderId()),
+				createAddedObjectRecipientsMiddleware(this.getFolderId(), this.getItemIds()),
 			];
 
 			if (this.getFolderId())
@@ -912,14 +932,7 @@ jn.define('disk/file-grid/base', (require, exports, module) => {
 		 */
 		buildPullListMessage(message)
 		{
-			const { objectId, actionType } = message;
-
-			return {
-				params: {
-					eventName: actionType,
-					items: [{ id: objectId }],
-				},
-			};
+			return buildListMessage(message);
 		}
 
 		/**
@@ -929,6 +942,12 @@ jn.define('disk/file-grid/base', (require, exports, module) => {
 		 */
 		processUnifiedLinkPullMessage(message)
 		{
+			// the parent folder row is out of this mode: refreshing it is not worth a full list reload
+			if (isParentFolderOnlyRecipient(message))
+			{
+				return Promise.reject(new Error('Unified link list ignores the parent folder update'));
+			}
+
 			const strategy = DiskPull.resolveUnifiedLinkPullStrategy(message.command);
 
 			if (strategy === UnifiedLinkPullStrategy.RELOAD_LIST)
@@ -1197,10 +1216,12 @@ jn.define('disk/file-grid/base', (require, exports, module) => {
 				return null;
 			}
 
+			const widgetCode = `disk-folder-${Uuid.getV4()}`;
 			const layoutWidget = await parentWidget.openWidget(
 				'layout',
 				{
 					title: folder.name,
+					code: widgetCode,
 					onError: (console.error),
 				},
 			).catch(console.error);
@@ -1210,6 +1231,7 @@ jn.define('disk/file-grid/base', (require, exports, module) => {
 					storageId: this.getStorageId(),
 					folderId: folder.id,
 					parentWidget: layoutWidget,
+					widgetCode,
 					breadcrumbs: [...this.breadcrumbs],
 					groupId,
 					isCollabToolEnabled,

@@ -13,7 +13,6 @@ return [
 		'tasks.v2.core',
 		'tasks.v2.lib.api-client',
 		'tasks.v2.lib.id-utils',
-		'tasks.v2.provider.service.task-service',
 	],
 	'skip_core' => false,
 ];

@@ -1,0 +1,144 @@
+.call-sync-calls-promo {
+	--call-sync-calls-promo-content-width: 840px;
+	--call-sync-calls-promo-features-width: 317px;
+	--call-sync-calls-promo-illustration-width: 407px;
+	--call-sync-calls-promo-illustration-height: 253px;
+	/* The mascot of the illustration overhangs its frame on the right, so that part of the picture is
+	   bleed and must not be counted as layout width. */
+	--call-sync-calls-promo-illustration-bleed: 27px;
+	--call-sync-calls-promo-icon-size: 32px;
+
+	display: grid;
+	flex: 1 1 auto;
+	/* Safe centring: on a low column the content falls back to the top edge instead of sliding out of
+	   reach above it. */
+	align-content: safe center;
+	box-sizing: border-box;
+	min-height: 0;
+	padding: var(--ui-space-inset-lg);
+	overflow: auto;
+}
+
+/* The ring is inset: the page container clips its overflow, so an outset one would be cut off at
+   the edge of the column. */
+.call-sync-calls-promo:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+}
+
+.call-sync-calls-promo__content {
+	width: 100%;
+	max-width: var(--call-sync-calls-promo-content-width);
+	margin: 0 auto;
+}
+
+.call-sync-calls-promo__title {
+	margin: 0;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-5xl);
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: var(--ui-font-line-height-3xs);
+	text-align: center;
+}
+
+/* Repeats the recipe of the messenger: the mark is drawn by decoration, not by markup, so the phrase
+   stays free of an element that carries no text. */
+.call-sync-calls-promo__brand {
+	position: relative;
+	padding-right: 17px;
+	color: var(--ui-color-accent-main-primary);
+}
+
+.call-sync-calls-promo__brand::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	right: 1px;
+	width: 15px;
+	height: 20px;
+	transform: translateY(-50%);
+	background-image: url('./images/brand-mark.svg');
+	background-repeat: no-repeat;
+	background-position: center;
+}
+
+/* The row keeps the bleed of the illustration out of its own width, so the width the row needs is
+   wider than the row itself. The reserve is symmetric on purpose: it leaves the composition centred
+   as before, and the row goes to two lines while the bleed has nowhere to go inside the column. */
+.call-sync-calls-promo__body {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-2xl);
+	padding: 0 var(--call-sync-calls-promo-illustration-bleed);
+	margin-top: var(--ui-space-stack-3xl);
+}
+
+.call-sync-calls-promo__features {
+	display: flex;
+	flex-direction: column;
+	flex: 0 0 var(--call-sync-calls-promo-features-width);
+	gap: var(--ui-space-stack-sm);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.call-sync-calls-promo__illustration {
+	flex: 0 0 var(--call-sync-calls-promo-illustration-width);
+	height: var(--call-sync-calls-promo-illustration-height);
+	margin-right: calc(-1 * var(--call-sync-calls-promo-illustration-bleed));
+	background-image: url('./images/promo-illustration.webp');
+	background-image: image-set(
+		url('./images/promo-illustration.webp') 1x,
+		url('./images/promo-illustration@2x.webp') 2x
+	);
+	background-repeat: no-repeat;
+	background-size:
+		var(--call-sync-calls-promo-illustration-width)
+		var(--call-sync-calls-promo-illustration-height);
+}
+
+.call-sync-calls-promo-feature {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	min-height: 40px;
+}
+
+.call-sync-calls-promo-feature__icon {
+	flex: 0 0 var(--call-sync-calls-promo-icon-size);
+	width: var(--call-sync-calls-promo-icon-size);
+	height: var(--call-sync-calls-promo-icon-size);
+	border-radius: var(--ui-border-radius-circle);
+	/* Literal on purpose: the design system has no token for white 12% in the content-light context. */
+	background-color: rgba(255, 255, 255, 0.12);
+	background-repeat: no-repeat;
+	background-position: center;
+}
+
+.call-sync-calls-promo-feature__icon.--simple {
+	background-image: url('./images/promo-feature-1.svg');
+}
+
+.call-sync-calls-promo-feature__icon.--secure {
+	background-image: url('./images/promo-feature-2.svg');
+}
+
+.call-sync-calls-promo-feature__icon.--ai {
+	background-image: url('./images/promo-feature-3.svg');
+}
+
+.call-sync-calls-promo-feature__icon.--team {
+	background-image: url('./images/promo-feature-4.svg');
+}
+
+.call-sync-calls-promo-feature__text {
+	flex: 1 1 auto;
+	min-width: 0;
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-normal);
+	line-height: var(--ui-font-line-height-md);
+}

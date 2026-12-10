@@ -24,6 +24,10 @@ import {
 import {
 	registration as copilotMessageSenderEditorRegistration,
 } from '../../setting/copilot/copilot-message-sender-editor';
+import { registration as fillFieldsLeadRegistration } from '../../setting/copilot/fill-fields-lead';
+import { registration as fillFieldsContactRegistration } from '../../setting/copilot/fill-fields-contact';
+import { registration as fillFieldsCompanyRegistration } from '../../setting/copilot/fill-fields-company';
+import { registration as fillFieldsDealRegistration } from '../../setting/copilot/fill-fields-deal';
 import { type SettingsSectionRegistration } from '../../model/types';
 
 function getMessage(key: string): string
@@ -41,6 +45,10 @@ export const copilotSection: SettingsSectionRegistration = {
 			title: getMessage('CRM_SETTINGS_HUB_BLOCK_COPILOT_CALLS_TITLE'),
 			icon: 'o-telephony',
 			settings: [
+				fillFieldsLeadRegistration,
+				fillFieldsContactRegistration,
+				fillFieldsCompanyRegistration,
+				fillFieldsDealRegistration,
 				aiCallProcessingAutoRegistration,
 				copilotFillItemFromCallRegistration,
 				copilotCallAssessmentRegistration,

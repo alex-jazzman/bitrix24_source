@@ -23,7 +23,7 @@ const Background  ={
 		},
 	template: `
 			<div :class="classes">
-				<img :src="getUrl()">
+				<img :src="getUrl()" alt="">
 			</div>
 `
 };

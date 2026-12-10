@@ -21,6 +21,7 @@ jn.define('call/calls/layout/copilot-drawer', (require, exports, module) => {
 
 			this.state = {
 				copilotConnected: props.copilotConnected,
+				isLandscape: this.getIsLandscapeOrientation(),
 			};
 
 			if (typeof props[Events.onToggleCopilot] === 'function')
@@ -31,20 +32,25 @@ jn.define('call/calls/layout/copilot-drawer', (require, exports, module) => {
 
 		render()
 		{
+			const { isLandscape } = this.state;
+
 			return View(
 				{
+					testId: 'copilot-drawer',
 					style: { flex: 1, backgroundColor: Color.bgContentPrimary.toHex() },
+					onLayout: ({ width, height }) => this.handleLayout(width, height),
 				},
 				View(
 					{
 						style: {
-							marginLeft: 42,
-							marginRight: 42,
-							marginTop: 18,
+							marginLeft: isLandscape ? 24 : 42,
+							marginRight: isLandscape ? 24 : 42,
+							marginTop: isLandscape ? 12 : 18,
 						},
 					},
-					View(
+					!isLandscape && View(
 						{
+							testId: 'copilot-drawer-illustration',
 							style: { height: 201, justifyContent: 'center', alignItems: 'center' },
 						},
 						Image({
@@ -58,7 +64,7 @@ jn.define('call/calls/layout/copilot-drawer', (require, exports, module) => {
 					}),
 					Text({
 						style: {
-							marginTop: 10,
+							marginTop: isLandscape ? 0 : 10,
 							fontWeight: 400,
 							fontSize: 16,
 							lineHeight: 19,
@@ -68,7 +74,11 @@ jn.define('call/calls/layout/copilot-drawer', (require, exports, module) => {
 					}),
 					View(
 						{
-							style: { marginTop: 18, minHeight: 150, justifyContent: 'space-between' },
+							style: {
+								marginTop: isLandscape ? 10 : 18,
+								minHeight: isLandscape ? 0 : 150,
+								justifyContent: 'space-between',
+							},
 						},
 						this.bulletPoint(Icon.BULLETED_LIST, BX.message('MOBILE_CALL_COPILOT_DRAWER_POINT_1')),
 						this.bulletPoint(Icon.ALERT, BX.message('MOBILE_CALL_COPILOT_DRAWER_POINT_2')),
@@ -83,29 +93,57 @@ jn.define('call/calls/layout/copilot-drawer', (require, exports, module) => {
 					{
 						style: {
 							width: '100%',
-							paddingLeft: 24,
-							paddingRight: 24,
 							marginBottom: device.screen.safeArea.bottom + 12,
 						},
-						onClick: () => this.emit(Events.onToggleCopilot),
 					},
-					Text({
-						style: {
-							color: Color.baseWhiteFixed.toHex(),
-							backgroundColor: Color.accentMainPrimary.toHex(),
-							width: '100%',
-							height: 42,
-							borderRadius: Corner.M.toNumber(),
-							fontWeight: 500,
-							fontSize: 17,
-							textAlign: 'center',
+					View(
+						{
+							testId: 'copilot-drawer-toggle-button',
+							style: {
+								height: 42,
+								marginLeft: 24,
+								marginRight: 24,
+								borderRadius: Corner.M.toNumber(),
+								backgroundColor: Color.accentMainPrimary.toHex(),
+								justifyContent: 'center',
+							},
+							onClick: () => this.emit(Events.onToggleCopilot),
 						},
-						text: this.state.copilotConnected
-							? BX.message('MOBILE_CALL_COPILOT_DRAWER_DISCONNECT_FROM_CALL')
-							: BX.message('MOBILE_CALL_COPILOT_DRAWER_CONNECT_TO_CALL'),
-					}),
+						Text({
+							testId: 'copilot-drawer-toggle-button-text',
+							clickable: false,
+							style: {
+								color: Color.baseWhiteFixed.toHex(),
+								fontWeight: 500,
+								fontSize: 17,
+								textAlign: 'center',
+							},
+							text: this.state.copilotConnected
+								? BX.message('MOBILE_CALL_COPILOT_DRAWER_DISCONNECT_FROM_CALL')
+								: BX.message('MOBILE_CALL_COPILOT_DRAWER_CONNECT_TO_CALL'),
+						}),
+					),
 				),
 			);
+		}
+
+		handleLayout()
+		{
+			const isLandscape = this.getIsLandscapeOrientation();
+			if (this.state.isLandscape === isLandscape)
+			{
+				return;
+			}
+
+			this.setState({ isLandscape });
+			this.props.onOrientationChange?.();
+		}
+
+		getIsLandscapeOrientation()
+		{
+			const { width, height, orientation } = device.screen;
+
+			return width === height ? orientation === 'landscape' : width > height;
 		}
 
 		bulletPoint(icon, text)

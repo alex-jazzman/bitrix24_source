@@ -109,6 +109,7 @@ use Bitrix\Tasks\Component\Task\TasksTaskFormState;
 use Bitrix\Main\Engine\CurrentUser;
 use Bitrix\Tasks\Helper\Analytics;
 use Bitrix\Tasks\V2\Internal\DI\Container;
+use Bitrix\Tasks\V2\Internal\Service\Interaction\InteractionOrigin;
 use Bitrix\Tasks\V2\Internal\Service\Task\Action\Ping\PingActionInterface;
 use Bitrix\Tasks\V2\Internal\Service\Task\Action\Update\Config\UpdateConfig;
 use Bitrix\Tasks\V2\Internal\Service\Task\Completion\CheckListCompletionService;
@@ -526,8 +527,7 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 			$kanbanService = new KanbanService();
 			$isFinishStage = $stage['SYSTEM_TYPE'] === StagesTable::SYS_TYPE_FINISH;
 			$isCompletionRequest = (
-				$completeWithChecklist
-				&& $isFinishStage
+				$isFinishStage
 				&& $stage['ENTITY_TYPE'] === StagesTable::WORK_MODE_ACTIVE_SPRINT
 			);
 
@@ -551,6 +551,7 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 					(int)$stage['ID'],
 					(int)$task['GROUP_ID'],
 					$isAccess,
+					$completeWithChecklist,
 				);
 			}
 
@@ -598,132 +599,82 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 			return $result;
 		}
 
-		$groupConnection = null;
-		$groupMoveFailed = false;
-		try
+		// no errors - move task
+		if ($stage['ENTITY_TYPE'] == StagesTable::WORK_MODE_GROUP)
 		{
-			// no errors - move task
-			if ($stage['ENTITY_TYPE'] == StagesTable::WORK_MODE_GROUP)
+			if ((int)($task['STAGE_ID'] ?? 0) !== $stageId)
 			{
-				$connection = \Bitrix\Main\Application::getConnection();
-				$connection->startTransaction();
-				$groupConnection = $connection;
-
-				$currentStage = \Bitrix\Tasks\Internals\TaskTable::getRow([
-					'select' => ['STAGE_ID'],
-					'filter' => ['=ID' => $taskId],
-				]);
-				$groupMoveFailed = $currentStage === null;
-				if (!$groupMoveFailed && (int)$currentStage['STAGE_ID'] !== $stageId)
+				$taskObj = new CTasks;
+				if ($taskObj->update($task['ID'], [
+					'STAGE_ID' => $stageId,
+				], [
+					'USE_CONSISTENCY' => true,
+				]) === false)
 				{
-					$taskObj = new CTasks;
-					$groupMoveFailed = $taskObj->update($taskId, [
-						'STAGE_ID' => $stageId,
-					]) === false;
+					$this->addScrumStageMoveError();
+
+					return false;
 				}
 			}
-			else
+		}
+		else
+		{
+			$resStg = TaskStageTable::getList([
+				'filter' => [
+					'TASK_ID' => $taskId,
+					'=STAGE.ENTITY_TYPE' => StagesTable::WORK_MODE_USER,
+					'STAGE.ENTITY_ID' => $stage['ENTITY_ID'],
+				],
+			]);
+			while ($rowStg = $resStg->fetch())
 			{
-				$resStg = TaskStageTable::getList([
-					'filter' => [
-						'TASK_ID' => $taskId,
-						'=STAGE.ENTITY_TYPE' => StagesTable::WORK_MODE_USER,
-						'STAGE.ENTITY_ID' => $stage['ENTITY_ID'],
-					],
-				]);
-				while ($rowStg = $resStg->fetch())
-				{
-					(new \Bitrix\Tasks\V2\Public\Command\Task\Kanban\MoveTaskCommand(
-						relationId: (int)$rowStg['ID'],
-						stageId: (int)$stageId
-					))->run();
+				(new \Bitrix\Tasks\V2\Public\Command\Task\Kanban\MoveTaskCommand(
+					relationId: (int)$rowStg['ID'],
+					stageId: (int)$stageId
+				))->run();
 
-					if ($stageId !== (int)$rowStg['STAGE_ID'])
-					{
-						Integration\Bizproc\Listener::onPlanTaskStageUpdate(
-							$stage['ENTITY_ID'],
-							$rowStg['TASK_ID'],
-							$stageId
-						);
-					}
-				}
-			}
-
-			if (!$groupMoveFailed)
-			{
-				// and set sorting
-				$sortingGroup = $stage['ENTITY_TYPE'] == StagesTable::WORK_MODE_GROUP
-					? $task['GROUP_ID']
-					: 0;
-				// pin in new stage
-				if ($before == 0 && $after == 0)
+				if ($stageId !== (int)$rowStg['STAGE_ID'])
 				{
-					StagesTable::pinInTheStage($taskId, $stageId);
-				}
-				elseif ($before > 0)
-				{
-					SortingTable::setSorting(
-						User::getId(),
-						$sortingGroup,
-						$taskId,
-						$before,
-						true
-					);
-				}
-				elseif ($after > 0)
-				{
-					SortingTable::setSorting(
-						User::getId(),
-						$sortingGroup,
-						$taskId,
-						$after,
-						false
+					Integration\Bizproc\Listener::onPlanTaskStageUpdate(
+						$stage['ENTITY_ID'],
+						$rowStg['TASK_ID'],
+						$stageId
 					);
 				}
 			}
 		}
-		catch (\Throwable $exception)
-		{
-			if ($groupConnection !== null)
-			{
-				$this->rollbackGroupStageMove($groupConnection);
-				\Bitrix\Tasks\Internals\Registry\TaskRegistry::getInstance()->drop($taskId);
-			}
 
-			throw $exception;
+		// and set sorting
+		$sortingGroup = $stage['ENTITY_TYPE'] == StagesTable::WORK_MODE_GROUP
+			? $task['GROUP_ID']
+			: 0;
+		// pin in new stage
+		if ($before == 0 && $after == 0)
+		{
+			StagesTable::pinInTheStage($taskId, $stageId);
 		}
-
-		if ($groupConnection !== null)
+		elseif ($before > 0)
 		{
-			if ($groupMoveFailed)
-			{
-				$this->rollbackGroupStageMove($groupConnection);
-				\Bitrix\Tasks\Internals\Registry\TaskRegistry::getInstance()->drop($taskId);
-				$this->addScrumStageMoveError();
-
-				return false;
-			}
-
-			$groupConnection->commitTransaction();
+			SortingTable::setSorting(
+				User::getId(),
+				$sortingGroup,
+				$taskId,
+				$before,
+				true
+			);
+		}
+		elseif ($after > 0)
+		{
+			SortingTable::setSorting(
+				User::getId(),
+				$sortingGroup,
+				$taskId,
+				$after,
+				false
+			);
 		}
 
 		return true;
-	}
-
-	private function rollbackGroupStageMove(\Bitrix\Main\DB\Connection $connection): void
-	{
-		try
-		{
-			$connection->rollbackTransaction();
-		}
-		catch (\Bitrix\Main\DB\TransactionException $exception)
-		{
-			// MySQL rolls back to the savepoint before reporting an unsupported nested rollback.
-			if ($exception->getMessage() !== 'Nested rollbacks are unsupported.')
-			{
-				throw $exception;
-			}
-		}
 	}
 
 	public function canMoveStageAction($entityId, $entityType)
@@ -768,7 +719,10 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 			return null;
 		}
 
-		if ($groupId <= 0)
+		if (
+			$groupId <= 0
+			|| !$this->canReadGroupTasks($groupId)
+		)
 		{
 			return true;
 		}
@@ -1300,9 +1254,22 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 			return null;
 		}
 
+		if (
+			$groupId <= 0
+			|| !$this->canReadGroupTasks($groupId)
+		)
+		{
+			return false;
+		}
+
 		$group = Bitrix\Socialnetwork\Item\Workgroup::getById($groupId);
 
 		return ($group && $group->isScrumProject());
+	}
+
+	protected function canReadGroupTasks(int $groupId): bool
+	{
+		return Group::canReadGroupTasks($this->userId, $groupId);
 	}
 
 	public function needShowEpicFieldAction(int $groupId): ?bool
@@ -2310,19 +2277,21 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 		$data ??= [];
 		$result = [];
 
+		$mapper = \Bitrix\Tasks\V2\Internal\DI\Container::getInstance()->getReminderMapper();
+
+		// the form only creates reminders, so a stored row is never addressed by an id from the request
+		$reminders = $mapper->mapToCollection($data)->cloneWith(['id' => null]);
+
+		// the rule checks the recipients that are going to be saved, not the fields of the request
 		$oldTask = TaskModel::createFromId($taskId);
 		$isAccess = (new TaskAccessController($this->userId))->check(ActionDictionary::ACTION_TASK_REMINDER, $oldTask,
-			$data);
+			$mapper->mapFromCollection($reminders));
 
 		if (!$isAccess)
 		{
 			$this->addForbiddenError();
 			return $result;
 		}
-
-		$mapper = \Bitrix\Tasks\V2\Internal\DI\Container::getInstance()->getReminderMapper();
-
-		$reminders = $mapper->mapToCollection($data);
 
 		$result = (new \Bitrix\Tasks\V2\Public\Command\Task\Reminder\SetRemindersCommand(
 			userId: (int)$this->userId,
@@ -3437,7 +3406,7 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 
 			if ($this->formData !== false)
 			{
-				$epic = $epicService->getEpic($data['DATA']['EPIC']);
+				$epic = $epicService->getEpic((int)($data['DATA']['EPIC'] ?? 0));
 				if ($epic->getId())
 				{
 					$this->arResult['DATA']['SCRUM']['EPIC'] = $epic->toArray();
@@ -5084,6 +5053,7 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 			new UpdateConfig(
 				userId: $this->userId,
 				useConsistency: true,
+				origin: InteractionOrigin::Ui,
 			),
 			withCheckList: false,
 		);
@@ -5170,17 +5140,10 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 
 		$previousStageId = $isFinishStage ? $kanbanService->getTaskStageId($taskId) : 0;
 
-		if (!$kanbanService->moveTask($taskId, $stageId))
+		$result = $kanbanService->moveTask($taskId, $stageId);
+		if ($result === false)
 		{
-			foreach ($kanbanService->getErrors() as $error)
-			{
-				$this->errorCollection->add($error);
-			}
-
-			if ($this->getErrors() === [])
-			{
-				$this->addScrumStageMoveError();
-			}
+			$this->copyErrors($kanbanService->getErrors());
 
 			return false;
 		}
@@ -5203,7 +5166,7 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 			$this->renewTask($taskId);
 		}
 
-		return true;
+		return $result;
 	}
 
 	protected function rollbackScrumTaskStage(
@@ -5258,6 +5221,7 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 		int $stageId,
 		int $groupId,
 		bool $canSort,
+		bool $completeWithChecklist = true,
 	): bool
 	{
 		$isTaskCompleted = $this->hasFinalTaskStatus($taskId);
@@ -5291,10 +5255,16 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 			return false;
 		}
 
-		if (
-			!$this->canCompleteTaskWithChecklist($taskId)
-			|| !$this->canPerformTaskAction($this->userId, ActionDictionary::ACTION_TASK_EDIT, $taskId)
-		)
+		// Completion "as is" keeps the checklist untouched, so it needs the sort right of the legacy move
+		// instead of the edit right of the checklist, but the same completion rule as the checklist variant
+		$canStartCompletion = $completeWithChecklist
+			? (
+				$this->canCompleteTaskWithChecklist($taskId)
+				&& $this->canPerformTaskAction($this->userId, ActionDictionary::ACTION_TASK_EDIT, $taskId)
+			)
+			: ($canSort && $this->canCompleteTaskWithChecklist($taskId))
+		;
+		if (!$canStartCompletion)
 		{
 			$this->addForbiddenError();
 
@@ -5309,12 +5279,15 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 			return false;
 		}
 
-		$completionResult = $this->completeChecklistForTask($taskId);
-		if (!$completionResult->isSuccess())
+		if ($completeWithChecklist)
 		{
-			$this->copyErrors($completionResult->getErrors());
+			$completionResult = $this->completeChecklistForTask($taskId);
+			if (!$completionResult->isSuccess())
+			{
+				$this->copyErrors($completionResult->getErrors());
 
-			return false;
+				return false;
+			}
 		}
 
 		return $this->moveAndCompleteScrumTask($kanbanService, $taskId, $stageId);
@@ -5327,18 +5300,17 @@ class TasksTaskComponent extends TasksBaseComponent implements Errorable, Contro
 
 	protected function isActiveScrumStage(int $stageId, int $groupId): bool
 	{
-		$stage = StagesTable::getById($stageId)->fetch();
-		$sprint = (new \Bitrix\Tasks\Scrum\Service\SprintService($this->userId))
-			->getActiveSprintByGroupId($groupId)
-		;
-		if (
-			!$stage
-			|| !$sprint->isActiveSprint()
-			|| $stage['ENTITY_TYPE'] !== StagesTable::WORK_MODE_ACTIVE_SPRINT
-			|| (int)$stage['ENTITY_ID'] !== $sprint->getId()
-		)
+		try
 		{
-			$this->addScrumStageMoveError();
+			Container::getInstance()->getStageCompatibilityService()->validateStageId(
+				$stageId,
+				$groupId,
+				requireActiveSprint: true,
+			);
+		}
+		catch (\Bitrix\Tasks\Control\Exception\TaskStageValidationException $exception)
+		{
+			$this->errorCollection->add(new Error($exception->getMessage(), $exception->getErrorCode()));
 
 			return false;
 		}

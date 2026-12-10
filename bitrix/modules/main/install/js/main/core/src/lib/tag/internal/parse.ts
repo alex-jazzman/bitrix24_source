@@ -24,6 +24,8 @@ export default function parse(html: string, substitutions?: any): Array<any>
 	const arr: any[] = [];
 	let level = -1;
 	let current: any = null;
+	// oxlint-disable complexity -- a single pass keeps the order of the parser side effects
+	// eslint-disable-next-line sonarjs/cognitive-complexity -- a single pass keeps the order of the parser side effects
 	(html as any).replace(matchers.tag, (tag: string, index: number) => {
 		const start = index + tag.length;
 		const nextChar = html.charAt(start);
@@ -119,6 +121,7 @@ export default function parse(html: string, substitutions?: any): Array<any>
 
 		return result;
 	});
+	// oxlint-enable complexity
 
 	return result;
 }

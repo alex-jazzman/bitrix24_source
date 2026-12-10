@@ -1,0 +1,2449 @@
+{
+    "name": "bitrix_ai_bi_dashboard",
+    "title": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_1",
+    "description": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_DESCRIPTION_1",
+    "root_title": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_1",
+    "wizard_title": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_1",
+    "wizard_description": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TEXT_1",
+    "activity_descriptors": {
+        "AiAgentStartTrigger": {
+            "node_type": "trigger",
+            "icon": "AI_ROBOT",
+            "color_index": 0,
+            "dimensions": {
+                "width": 321.984375,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "o0",
+                    "title": "",
+                    "type": "output"
+                }
+            ]
+        },
+        "AiAssistantAgentActivity": {
+            "node_type": "simple",
+            "icon": "AI_ROBOT",
+            "color_index": 0,
+            "dimensions": {
+                "width": 200,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "title": "",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "title": "",
+                    "type": "output"
+                },
+                {
+                    "id": "a0",
+                    "title": "",
+                    "type": "aux"
+                }
+            ]
+        },
+        "AiAssistantInternalMcpNode": {
+            "node_type": "tool",
+            "icon": "GRAPHS_DIAGRAM",
+            "color_index": 8,
+            "dimensions": {
+                "width": 300,
+                "height": 58
+            },
+            "ports": [
+                {
+                    "id": "t0",
+                    "title": "",
+                    "type": "topAux",
+                    "isActive": true
+                }
+            ]
+        },
+        "BIConnectorDashboardResultActivity": {
+            "node_type": "simple",
+            "icon": "DOCUMENT_LINK",
+            "color_index": 3,
+            "dimensions": {
+                "width": 205.7890625,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "title": "",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "title": "",
+                    "type": "output"
+                }
+            ]
+        },
+        "BIConnectorDigestAnswerActivity": {
+            "node_type": "simple",
+            "icon": "CIRCLE_CHECK",
+            "color_index": 3,
+            "dimensions": {
+                "width": 200,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "type": "output"
+                }
+            ]
+        },
+        "BIConnectorDigestGreetingActivity": {
+            "node_type": "simple",
+            "icon": "PERSON_CHECKS",
+            "color_index": 3,
+            "dimensions": {
+                "width": 200,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "type": "output"
+                }
+            ]
+        },
+        "BIConnectorDigestProblemNoticeActivity": {
+            "node_type": "simple",
+            "icon": "NOTIFICATION",
+            "color_index": 3,
+            "dimensions": {
+                "width": 200,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "type": "output"
+                }
+            ]
+        },
+        "BIConnectorDigestRunActivity": {
+            "node_type": "simple",
+            "icon": "FLAG",
+            "color_index": 3,
+            "dimensions": {
+                "width": 200,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "type": "output"
+                }
+            ]
+        },
+        "CreateStorageNode": {
+            "node_type": "simple",
+            "icon": "DATABASE",
+            "color_index": 5,
+            "dimensions": {
+                "width": 200,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "type": "output"
+                }
+            ]
+        },
+        "DelayActivity": {
+            "node_type": "simple",
+            "icon": "PAUSE_M",
+            "color_index": 3,
+            "dimensions": {
+                "width": 200,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "type": "output"
+                }
+            ]
+        },
+        "DeleteDataStorageActivity": {
+            "node_type": "simple",
+            "icon": "TRASHCAN",
+            "color_index": 5,
+            "dimensions": {
+                "width": 200,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "type": "output"
+                }
+            ]
+        },
+        "ForEachActivity": {
+            "node_type": "complex",
+            "icon": "REPEAT",
+            "color_index": 3,
+            "dimensions": {
+                "width": 200,
+                "height": 135
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "title": "in",
+                    "type": "input"
+                },
+                {
+                    "id": "i1",
+                    "title": "->>",
+                    "type": "input"
+                },
+                {
+                    "id": "o1",
+                    "title": "out",
+                    "type": "output"
+                },
+                {
+                    "id": "o0",
+                    "title": "->>",
+                    "type": "output"
+                }
+            ]
+        },
+        "IfElseBranchActivity": {
+            "node_type": "complex",
+            "icon": "CONDITION",
+            "color_index": 3,
+            "dimensions": {
+                "width": 200,
+                "height": 135
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "title": "",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "title": "true",
+                    "type": "output"
+                },
+                {
+                    "id": "o1",
+                    "title": "false",
+                    "type": "output"
+                }
+            ]
+        },
+        "ImBotCreateBotActivity": {
+            "node_type": "simple",
+            "icon": "MESSENGER",
+            "color_index": 1,
+            "dimensions": {
+                "width": 203.2890625,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "title": "",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "title": "",
+                    "type": "output"
+                }
+            ]
+        },
+        "ImBotMessageActivity": {
+            "node_type": "simple",
+            "icon": "GO_TO_MESSAGE",
+            "color_index": 2,
+            "dimensions": {
+                "width": 302.5625,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "title": "",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "title": "",
+                    "type": "output"
+                }
+            ]
+        },
+        "ReadDataStorageActivity": {
+            "node_type": "simple",
+            "icon": "DATA_READING",
+            "color_index": 5,
+            "dimensions": {
+                "width": 200,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "type": "output"
+                }
+            ]
+        },
+        "ScheduledTrigger": {
+            "node_type": "trigger",
+            "icon": "CALENDAR_WITH_SLOTS",
+            "color_index": 3,
+            "dimensions": {
+                "width": 221.796875,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "o0",
+                    "title": "",
+                    "type": "output"
+                }
+            ]
+        },
+        "SetupTemplateActivity": {
+            "node_type": "simple",
+            "icon": "SETTINGS",
+            "color_index": 2,
+            "dimensions": {
+                "width": 247.2890625,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "title": "",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "title": "",
+                    "type": "output"
+                }
+            ]
+        },
+        "WriteDataStorageActivity": {
+            "node_type": "simple",
+            "icon": "EDIT_L",
+            "color_index": 5,
+            "dimensions": {
+                "width": 200,
+                "height": 48
+            },
+            "ports": [
+                {
+                    "id": "i0",
+                    "type": "input"
+                },
+                {
+                    "id": "o0",
+                    "type": "output"
+                }
+            ]
+        }
+    },
+    "constants": {
+        "SetupTemplateActivity_XW6yGGCKct": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_5",
+            "type": "bi_dashboard",
+            "options": [],
+            "wizard_required": true
+        },
+        "SetupTemplateActivity_a8Rb3BNMrC": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_2",
+            "type": "string",
+            "options": [],
+            "wizard_required": true
+        },
+        "SetupTemplateActivity_D7Skxhpzpm": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_3",
+            "type": "file",
+            "options": []
+        },
+        "SetupTemplateActivity_eQy6LBm7Yt": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_4",
+            "type": "user",
+            "description": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_DESCRIPTION_2",
+            "multiple": true,
+            "options": [],
+            "wizard_required": true
+        },
+        "SetupTemplateActivity_PeriodBiDg": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_PERIOD_LABEL",
+            "description": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_PERIOD_HINT",
+            "type": "entityselector",
+            "wizard_title": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_14",
+            "options": {
+                "report": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_PERIOD_REPORT",
+                "default": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_PERIOD_DEFAULT",
+                "current_week": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_PERIOD_CURRENT_WEEK",
+                "current_month": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_PERIOD_CURRENT_MONTH",
+                "current_year": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_PERIOD_CURRENT_YEAR",
+                "previous_week": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_PERIOD_PREVIOUS_WEEK",
+                "previous_month": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_PERIOD_PREVIOUS_MONTH",
+                "previous_year": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_PERIOD_PREVIOUS_YEAR"
+            },
+            "settings": {
+                "selectorId": "biconnector-digest-period"
+            },
+            "default": "report",
+            "wizard_required": true
+        },
+        "SetupTemplateActivity_vIeiLI6J4h": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_9",
+            "type": "text",
+            "description": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_DESCRIPTION_3",
+            "options": [],
+            "default": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_DEFAULT_1###",
+            "wizard_required": true
+        },
+        "SetupTemplateActivity_uIFbBvk7lF": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_10",
+            "type": "entityselector",
+            "description": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_DESCRIPTION_4",
+            "options": [],
+            "settings": {
+                "selectorId": "biconnector-digest-scope-workflow-template",
+                "visibleWhen": {
+                    "constantId": "SetupTemplateActivity_XW6yGGCKct",
+                    "state": "provides",
+                    "value": "workflow_template_id"
+                }
+            }
+        },
+        "SetupTemplateActivity_z49o5qsdAi": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_11",
+            "type": "entityselector",
+            "description": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_DESCRIPTION_5",
+            "options": [],
+            "settings": {
+                "selectorId": "biconnector-digest-scope-tasks-flow",
+                "visibleWhen": {
+                    "constantId": "SetupTemplateActivity_XW6yGGCKct",
+                    "state": "provides",
+                    "value": "tasks_flows_flow_id"
+                }
+            }
+        },
+        "SetupTemplateActivity_Qp4Vn7ScHd": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_21",
+            "description": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_DESCRIPTION_6",
+            "type": "select",
+            "wizard_title": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_15",
+            "options": {
+                "weekly": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_SCHEDULE_WEEKLY",
+                "monthly": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_SCHEDULE_MONTHLY",
+                "yearly": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_SCHEDULE_YEARLY"
+            },
+            "default": "weekly",
+            "wizard_required": true
+        },
+        "SetupTemplateActivity_Wk2Jm9DyRb": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_22",
+            "description": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_DESCRIPTION_7",
+            "type": "select",
+            "multiple": true,
+            "options": {
+                "1": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_WEEKDAY_1",
+                "2": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_WEEKDAY_2",
+                "3": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_WEEKDAY_3",
+                "4": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_WEEKDAY_4",
+                "5": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_WEEKDAY_5",
+                "6": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_WEEKDAY_6",
+                "7": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_WEEKDAY_7"
+            },
+            "wizard_required": true,
+            "settings": {
+                "visibleWhen": {
+                    "constantId": "SetupTemplateActivity_Qp4Vn7ScHd",
+                    "state": "equals",
+                    "value": "weekly"
+                }
+            }
+        },
+        "SetupTemplateActivity_Md5Tz3NqLf": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_23",
+            "description": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_DESCRIPTION_8",
+            "type": "int",
+            "options": [],
+            "settings": {
+                "ValueRule": {
+                    "Min": 1,
+                    "Max": 28
+                },
+                "visibleWhen": {
+                    "constantId": "SetupTemplateActivity_Qp4Vn7ScHd",
+                    "state": "equals",
+                    "value": "monthly"
+                }
+            }
+        },
+        "SetupTemplateActivity_Yr8Hc2MnVp": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_24",
+            "description": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_DESCRIPTION_9",
+            "type": "select",
+            "options": {
+                "1": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MONTH_1",
+                "2": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MONTH_2",
+                "3": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MONTH_3",
+                "4": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MONTH_4",
+                "5": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MONTH_5",
+                "6": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MONTH_6",
+                "7": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MONTH_7",
+                "8": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MONTH_8",
+                "9": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MONTH_9",
+                "10": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MONTH_10",
+                "11": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MONTH_11",
+                "12": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MONTH_12"
+            },
+            "settings": {
+                "visibleWhen": {
+                    "constantId": "SetupTemplateActivity_Qp4Vn7ScHd",
+                    "state": "equals",
+                    "value": "yearly"
+                }
+            }
+        },
+        "SetupTemplateActivity_6ymj93vXGi": {
+            "label": "BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_8",
+            "type": "time",
+            "options": [],
+            "wizard_required": true
+        }
+    },
+    "flows": {
+        "setup": {
+            "trigger": "AiAgentStartTrigger",
+            "trigger_props": {
+                "_id": "A2164_3535_3731_7892",
+                "_activity": {
+                    "PresetId": null
+                },
+                "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_2###"
+            },
+            "steps": [
+                {
+                    "SetupTemplateActivity": {
+                        "_id": "A7855_7097_5378_9030",
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_5###"
+                    }
+                },
+                {
+                    "ImBotCreateBotActivity": {
+                        "_id": "A1918_8569_5735_8216",
+                        "botName": "{=Constant:SetupTemplateActivity_a8Rb3BNMrC}",
+                        "workPosition": "",
+                        "botCode": "{=Workflow:TemplateId}-bi-dashboard-sender",
+                        "avatar": "{=Constant:SetupTemplateActivity_D7Skxhpzpm}",
+                        "avatarDiskFile": null,
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_6###"
+                    }
+                },
+                {
+                    "CreateStorageNode": {
+                        "_id": "A1027_3845_6192_4471",
+                        "StorageTitle": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_12###",
+                        "StorageDescription": "",
+                        "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                        "Mode": "Y",
+                        "SelectedFields": [
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "RecordKind",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_13###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": false,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "InstanceId",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_14###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": false,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "RecipientId",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_15###",
+                                "description": "",
+                                "type": "user",
+                                "multiple": true,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "NoticeKind",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_16###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": false,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "RunOwner",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_17###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": false,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "Attempts",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_18###",
+                                "description": "",
+                                "type": "int",
+                                "multiple": false,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "Reason",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_19###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": true,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "Fingerprint",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_20###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": false,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "Problem",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_25###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": true,
+                                "mandatory": false,
+                                "settings": null
+                            }
+                        ],
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_18###"
+                    }
+                },
+                {
+                    "WriteDataStorageActivity": {
+                        "_id": "A1152_9033_4718_2260",
+                        "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                        "RewriteMode": "newItem",
+                        "IsExpanded": "Y",
+                        "Author": "{=Workflow:TemplateActivatedBy}",
+                        "FieldValue": {
+                            "RecordKind": "RUN_MARK",
+                            "RunOwner": "-"
+                        },
+                        "Fields": {
+                            "RecordKind": {
+                                "Value": "RUN_MARK",
+                                "FieldName": "RecordKind"
+                            },
+                            "RunOwner": {
+                                "Value": "-",
+                                "FieldName": "RunOwner"
+                            }
+                        },
+                        "DynamicFilterFields": {
+                            "items": []
+                        },
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_19###"
+                    }
+                },
+                {
+                    "WriteDataStorageActivity": {
+                        "_id": "A1378_2249_8064_5513",
+                        "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                        "RewriteMode": "newItem",
+                        "IsExpanded": "Y",
+                        "Author": "{=Workflow:TemplateActivatedBy}",
+                        "FieldValue": {
+                            "RecordKind": "NOTICE_FINGERPRINT",
+                            "NoticeKind": "run",
+                            "Fingerprint": "-"
+                        },
+                        "Fields": {
+                            "RecordKind": {
+                                "Value": "NOTICE_FINGERPRINT",
+                                "FieldName": "RecordKind"
+                            },
+                            "NoticeKind": {
+                                "Value": "run",
+                                "FieldName": "NoticeKind"
+                            },
+                            "Fingerprint": {
+                                "Value": "-",
+                                "FieldName": "Fingerprint"
+                            }
+                        },
+                        "DynamicFilterFields": {
+                            "items": []
+                        },
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_21###"
+                    }
+                },
+                {
+                    "WriteDataStorageActivity": {
+                        "_id": "A1486_7712_3350_9128",
+                        "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                        "RewriteMode": "newItem",
+                        "IsExpanded": "Y",
+                        "Author": "{=Workflow:TemplateActivatedBy}",
+                        "FieldValue": {
+                            "RecordKind": "NOTICE_FINGERPRINT",
+                            "NoticeKind": "aggregated",
+                            "Fingerprint": "-"
+                        },
+                        "Fields": {
+                            "RecordKind": {
+                                "Value": "NOTICE_FINGERPRINT",
+                                "FieldName": "RecordKind"
+                            },
+                            "NoticeKind": {
+                                "Value": "aggregated",
+                                "FieldName": "NoticeKind"
+                            },
+                            "Fingerprint": {
+                                "Value": "-",
+                                "FieldName": "Fingerprint"
+                            }
+                        },
+                        "DynamicFilterFields": {
+                            "items": []
+                        },
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_22###"
+                    }
+                },
+                {
+                    "WriteDataStorageActivity": {
+                        "_id": "A1593_4067_9825_1704",
+                        "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                        "RewriteMode": "newItem",
+                        "IsExpanded": "Y",
+                        "Author": "{=Workflow:TemplateActivatedBy}",
+                        "FieldValue": {
+                            "RecordKind": "NOTICE_FINGERPRINT",
+                            "NoticeKind": "incomplete",
+                            "Fingerprint": "-"
+                        },
+                        "Fields": {
+                            "RecordKind": {
+                                "Value": "NOTICE_FINGERPRINT",
+                                "FieldName": "RecordKind"
+                            },
+                            "NoticeKind": {
+                                "Value": "incomplete",
+                                "FieldName": "NoticeKind"
+                            },
+                            "Fingerprint": {
+                                "Value": "-",
+                                "FieldName": "Fingerprint"
+                            }
+                        },
+                        "DynamicFilterFields": {
+                            "items": []
+                        },
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_23###"
+                    }
+                },
+                {
+                    "BIConnectorDigestGreetingActivity": {
+                        "_id": "A5741_3086_2957_4120",
+                        "BI_DASHBOARD_ID": "{=Constant:SetupTemplateActivity_XW6yGGCKct}",
+                        "BI_DIGEST_RECIPIENTS": "{=Constant:SetupTemplateActivity_eQy6LBm7Yt}",
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_62###"
+                    }
+                },
+                {
+                    "Condition": {
+                        "_id": "A5852_4197_3068_5231",
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_63###",
+                        "conditions": [
+                            {
+                                "object": "A5741_3086_2957_4120",
+                                "field": "BI_DIGEST_GREETING_RECIPIENTS",
+                                "operator": "!empty",
+                                "value": ""
+                            }
+                        ],
+                        "true": [
+                            {
+                                "ImBotMessageActivity": {
+                                    "_id": "A5630_9624_4912_1019",
+                                    "botId": "{=A1918_8569_5735_8216:botId}",
+                                    "botCode": "",
+                                    "recipient": [
+                                        "{=A5741_3086_2957_4120:BI_DIGEST_GREETING_RECIPIENTS}"
+                                    ],
+                                    "chatId": null,
+                                    "message": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MESSAGE_1###",
+                                    "asError": null,
+                                    "aiWarning": null,
+                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_7###"
+                                }
+                            }
+                        ],
+                        "false": []
+                    }
+                },
+                {
+                    "_ref": "A6104_2837_5591_3046"
+                }
+            ]
+        },
+        "scheduled": {
+            "trigger": "ScheduledTrigger",
+            "trigger_props": {
+                "_id": "A9375_9407_8257_9313",
+                "ScheduleType": "{=Constant:SetupTemplateActivity_Qp4Vn7ScHd}",
+                "RunAt": "{=Constant:SetupTemplateActivity_6ymj93vXGi}",
+                "Interval": "1",
+                "WeekDays": "{=Constant:SetupTemplateActivity_Wk2Jm9DyRb}",
+                "YearMonth": "{=Constant:SetupTemplateActivity_Yr8Hc2MnVp}",
+                "MonthDay": "{=Constant:SetupTemplateActivity_Md5Tz3NqLf}",
+                "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_9###"
+            },
+            "steps": [
+                {
+                    "CreateStorageNode": {
+                        "_id": "A1138_4956_7203_5582",
+                        "StorageTitle": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_12###",
+                        "StorageDescription": "",
+                        "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                        "Mode": "Y",
+                        "SelectedFields": [
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "RecordKind",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_13###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": false,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "InstanceId",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_14###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": false,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "RecipientId",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_15###",
+                                "description": "",
+                                "type": "user",
+                                "multiple": true,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "NoticeKind",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_16###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": false,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "RunOwner",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_17###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": false,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "Attempts",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_18###",
+                                "description": "",
+                                "type": "int",
+                                "multiple": false,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "Reason",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_19###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": true,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "Fingerprint",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_20###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": false,
+                                "mandatory": false,
+                                "settings": null
+                            },
+                            {
+                                "id": 0,
+                                "storageId": 0,
+                                "code": "Problem",
+                                "sort": 500,
+                                "name": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_NAME_25###",
+                                "description": "",
+                                "type": "string",
+                                "multiple": true,
+                                "mandatory": false,
+                                "settings": null
+                            }
+                        ],
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_18###"
+                    }
+                },
+                {
+                    "WriteDataStorageActivity": {
+                        "_id": "A6104_2837_5591_3046",
+                        "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                        "RewriteMode": "newItem",
+                        "IsExpanded": "Y",
+                        "Author": "{=Workflow:TemplateActivatedBy}",
+                        "FieldValue": {
+                            "RecordKind": "RETRY_RUN",
+                            "InstanceId": "{=Workflow:InstanceId}",
+                            "Attempts": "0"
+                        },
+                        "Fields": {
+                            "RecordKind": {
+                                "Value": "RETRY_RUN",
+                                "FieldName": "RecordKind"
+                            },
+                            "InstanceId": {
+                                "Value": "{=Workflow:InstanceId}",
+                                "FieldName": "InstanceId"
+                            },
+                            "Attempts": {
+                                "Value": "0",
+                                "FieldName": "Attempts"
+                            }
+                        },
+                        "DynamicFilterFields": {
+                            "items": []
+                        },
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_49###"
+                    }
+                },
+                {
+                    "ReadDataStorageActivity": {
+                        "_id": "A6326_4059_7713_5268",
+                        "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                        "ReturnMode": "single",
+                        "ReturnFields": [],
+                        "ReturnFieldsByStorageCode": [
+                            "RunOwner"
+                        ],
+                        "OutputFields": {
+                            "RunOwner": {
+                                "Name": "RunOwner",
+                                "FieldName": "RunOwner",
+                                "Type": "string"
+                            }
+                        },
+                        "DynamicFilterFields": {
+                            "items": [
+                                [
+                                    {
+                                        "object": "Document",
+                                        "field": "RecordKind",
+                                        "operator": "=",
+                                        "value": "RUN_MARK"
+                                    },
+                                    "AND"
+                                ]
+                            ]
+                        },
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_51###"
+                    }
+                },
+                {
+                    "WriteDataStorageActivity": {
+                        "_id": "A6437_5160_8824_6379",
+                        "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                        "RewriteMode": "rewriteFields",
+                        "IsExpanded": "Y",
+                        "Author": "{=Workflow:TemplateActivatedBy}",
+                        "FieldValue": {
+                            "RecordKind": "RUN_MARK",
+                            "RunOwner": "{=Workflow:InstanceId}"
+                        },
+                        "Fields": {
+                            "RecordKind": {
+                                "Value": "RUN_MARK",
+                                "FieldName": "RecordKind"
+                            },
+                            "RunOwner": {
+                                "Value": "{=Workflow:InstanceId}",
+                                "FieldName": "RunOwner"
+                            }
+                        },
+                        "DynamicFilterFields": {
+                            "items": [
+                                [
+                                    {
+                                        "object": "Document",
+                                        "field": "RecordKind",
+                                        "operator": "=",
+                                        "value": "RUN_MARK"
+                                    },
+                                    "AND"
+                                ]
+                            ]
+                        },
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_52###"
+                    }
+                },
+                {
+                    "BIConnectorDigestRunActivity": {
+                        "_id": "A3062_4518_1937_2085",
+                        "BI_DASHBOARD_ID": "{=Constant:SetupTemplateActivity_XW6yGGCKct}",
+                        "BI_DIGEST_RECIPIENTS": "{=Constant:SetupTemplateActivity_eQy6LBm7Yt}",
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_16###"
+                    }
+                },
+                {
+                    "Condition": {
+                        "_id": "A2618_5037_4281_9350",
+                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_24###",
+                        "conditions": [
+                            {
+                                "object": "A3062_4518_1937_2085",
+                                "field": "BI_DIGEST_RUN_CAN_CONTINUE",
+                                "operator": "=",
+                                "value": "Y"
+                            }
+                        ],
+                        "true": [
+                            {
+                                "Condition": {
+                                    "_id": "A6548_6271_9935_7480",
+                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_53###",
+                                    "conditions": [
+                                        {
+                                            "object": "A6326_4059_7713_5268",
+                                            "field": "RunOwner",
+                                            "operator": "!empty",
+                                            "value": ""
+                                        },
+                                        {
+                                            "object": "A6326_4059_7713_5268",
+                                            "field": "RunOwner",
+                                            "operator": "!=",
+                                            "value": "-"
+                                        },
+                                        {
+                                            "object": "A6326_4059_7713_5268",
+                                            "field": "RunOwner",
+                                            "operator": "!=",
+                                            "value": "{=Workflow:InstanceId}"
+                                        }
+                                    ],
+                                    "true": [
+                                        {
+                                            "ReadDataStorageActivity": {
+                                                "_id": "A6659_7382_1046_8591",
+                                                "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                "ReturnMode": "single",
+                                                "ReturnFields": [],
+                                                "ReturnFieldsByStorageCode": [
+                                                    "Fingerprint"
+                                                ],
+                                                "OutputFields": {
+                                                    "Fingerprint": {
+                                                        "Name": "Fingerprint",
+                                                        "FieldName": "Fingerprint",
+                                                        "Type": "string"
+                                                    }
+                                                },
+                                                "DynamicFilterFields": {
+                                                    "items": [
+                                                        [
+                                                            {
+                                                                "object": "Document",
+                                                                "field": "RecordKind",
+                                                                "operator": "=",
+                                                                "value": "NOTICE_FINGERPRINT"
+                                                            },
+                                                            "AND"
+                                                        ],
+                                                        [
+                                                            {
+                                                                "object": "Document",
+                                                                "field": "NoticeKind",
+                                                                "operator": "=",
+                                                                "value": "incomplete"
+                                                            },
+                                                            "AND"
+                                                        ]
+                                                    ]
+                                                },
+                                                "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_54###"
+                                            }
+                                        },
+                                        {
+                                            "Condition": {
+                                                "_id": "A6760_8493_2157_9602",
+                                                "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_55###",
+                                                "conditions": [
+                                                    {
+                                                        "object": "A6659_7382_1046_8591",
+                                                        "field": "Fingerprint",
+                                                        "operator": "=",
+                                                        "value": "reported"
+                                                    }
+                                                ],
+                                                "true": [],
+                                                "false": [
+                                                    {
+                                                        "ImBotMessageActivity": {
+                                                            "_id": "A6871_9504_3268_1713",
+                                                            "botId": null,
+                                                            "botCode": "{=Workflow:TemplateId}-bi-dashboard-sender",
+                                                            "recipient": [
+                                                                "{=Workflow:TemplateActivatedBy}"
+                                                            ],
+                                                            "chatId": null,
+                                                            "message": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MESSAGE_6###",
+                                                            "asError": null,
+                                                            "aiWarning": null,
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_56###"
+                                                        }
+                                                    },
+                                                    {
+                                                        "WriteDataStorageActivity": {
+                                                            "_id": "A6982_1615_4379_2824",
+                                                            "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                            "RewriteMode": "rewriteFields",
+                                                            "IsExpanded": "Y",
+                                                            "Author": "{=Workflow:TemplateActivatedBy}",
+                                                            "FieldValue": {
+                                                                "RecordKind": "NOTICE_FINGERPRINT",
+                                                                "NoticeKind": "incomplete",
+                                                                "Fingerprint": "reported"
+                                                            },
+                                                            "Fields": {
+                                                                "RecordKind": {
+                                                                    "Value": "NOTICE_FINGERPRINT",
+                                                                    "FieldName": "RecordKind"
+                                                                },
+                                                                "NoticeKind": {
+                                                                    "Value": "incomplete",
+                                                                    "FieldName": "NoticeKind"
+                                                                },
+                                                                "Fingerprint": {
+                                                                    "Value": "reported",
+                                                                    "FieldName": "Fingerprint"
+                                                                }
+                                                            },
+                                                            "DynamicFilterFields": {
+                                                                "items": [
+                                                                    [
+                                                                        {
+                                                                            "object": "Document",
+                                                                            "field": "RecordKind",
+                                                                            "operator": "=",
+                                                                            "value": "NOTICE_FINGERPRINT"
+                                                                        },
+                                                                        "AND"
+                                                                    ],
+                                                                    [
+                                                                        {
+                                                                            "object": "Document",
+                                                                            "field": "NoticeKind",
+                                                                            "operator": "=",
+                                                                            "value": "incomplete"
+                                                                        },
+                                                                        "AND"
+                                                                    ]
+                                                                ]
+                                                            },
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_57###"
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    ],
+                                    "false": []
+                                }
+                            },
+                            {
+                                "ForEach": {
+                                    "_id": "A4885_2137_4199_3300",
+                                    "Variable": "{=A3062_4518_1937_2085:BI_DIGEST_RUN_RECIPIENTS}",
+                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_10###",
+                                    "steps": [
+                                        {
+                                            "WriteDataStorageActivity": {
+                                                "_id": "A4382_1094_8527_3613",
+                                                "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                "RewriteMode": "newItem",
+                                                "IsExpanded": "Y",
+                                                "Author": "{=Workflow:TemplateActivatedBy}",
+                                                "FieldValue": {
+                                                    "RecordKind": "RETRY_RECIPIENT",
+                                                    "InstanceId": "{=Workflow:InstanceId}",
+                                                    "RecipientId": "{=A4885_2137_4199_3300:Value}",
+                                                    "Attempts": "0"
+                                                },
+                                                "Fields": {
+                                                    "RecordKind": {
+                                                        "Value": "RETRY_RECIPIENT",
+                                                        "FieldName": "RecordKind"
+                                                    },
+                                                    "InstanceId": {
+                                                        "Value": "{=Workflow:InstanceId}",
+                                                        "FieldName": "InstanceId"
+                                                    },
+                                                    "RecipientId": {
+                                                        "Value": "{=A4885_2137_4199_3300:Value}",
+                                                        "FieldName": "RecipientId"
+                                                    },
+                                                    "Attempts": {
+                                                        "Value": "0",
+                                                        "FieldName": "Attempts"
+                                                    }
+                                                },
+                                                "DynamicFilterFields": {
+                                                    "items": []
+                                                },
+                                                "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_31###"
+                                            }
+                                        },
+                                        {
+                                            "BIConnectorDashboardResultActivity": {
+                                                "_id": "A9428_8300_4037_8137",
+                                                "PARAM_USER_ID": "{=A4885_2137_4199_3300:Value}",
+                                                "BI_DASHBOARD_ID": "{=Constant:SetupTemplateActivity_XW6yGGCKct}",
+                                                "BI_DIGEST_RUN_ID": "{=A3062_4518_1937_2085:BI_DIGEST_RUN_ID}",
+                                                "BI_DIGEST_SCOPE_WORKFLOW_TEMPLATE_ID": "{=Constant:SetupTemplateActivity_uIFbBvk7lF}",
+                                                "BI_DIGEST_SCOPE_TASKS_FLOW_ID": "{=Constant:SetupTemplateActivity_z49o5qsdAi}",
+                                                "BI_DIGEST_PERIOD": "{=Constant:SetupTemplateActivity_PeriodBiDg}",
+                                                "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_11###"
+                                            }
+                                        },
+                                        {
+                                            "Condition": {
+                                                "_id": "A8048_5029_7768_5549",
+                                                "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_12###",
+                                                "conditions": [
+                                                    {
+                                                        "object": "A9428_8300_4037_8137",
+                                                        "field": "BI_DASHBOARD_RESULT_READY",
+                                                        "operator": "=",
+                                                        "value": "Y"
+                                                    }
+                                                ],
+                                                "true": [
+                                                    {
+                                                        "AiAssistantAgentActivity": {
+                                                            "_id": "A2167_2804_5743_4990",
+                                                            "mcpUser": "{=A4885_2137_4199_3300:Value}",
+                                                            "query": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_QUERY_1###",
+                                                            "systemPrompt": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_SYSTEM_PROMPT_1###",
+                                                            "returnType": "text",
+                                                            "jsonSchema": "",
+                                                            "jsonPath": null,
+                                                            "usePseudonymizer": "Y",
+                                                            "pinnedContext": "{=A9428_8300_4037_8137:BI_DASHBOARD_RESULT_PINNED_CONTEXT}",
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_13###",
+                                                            "attachments": {
+                                                                "a0": [
+                                                                    {
+                                                                        "AiAssistantInternalMcpNode": {
+                                                                            "_id": "A5104_7362_2815_6093",
+                                                                            "toolModule": "biconnector",
+                                                                            "toolsList": [
+                                                                                "biconnector.bi_dashboards.get_dashboard_meta",
+                                                                                "biconnector.bi_dashboards.get_chart_data",
+                                                                                "biconnector.bi_dashboards.get_filter_values",
+                                                                                "biconnector.bi_dashboards.search_dashboard_parameters"
+                                                                            ],
+                                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_17###"
+                                                                        }
+                                                                    }
+                                                                ]
+                                                            }
+                                                        }
+                                                    },
+                                                    {
+                                                        "BIConnectorDigestAnswerActivity": {
+                                                            "_id": "A2278_3915_6854_5101",
+                                                            "PARAM_USER_ID": "{=A4885_2137_4199_3300:Value}",
+                                                            "BI_DIGEST_RUN_ID": "{=A3062_4518_1937_2085:BI_DIGEST_RUN_ID}",
+                                                            "BI_DIGEST_AI_RESULT": "{=A2167_2804_5743_4990:aiResult}",
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_64###"
+                                                        }
+                                                    },
+                                                    {
+                                                        "Condition": {
+                                                            "_id": "A2389_4026_7965_6212",
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_65###",
+                                                            "conditions": [
+                                                                {
+                                                                    "object": "A2278_3915_6854_5101",
+                                                                    "field": "BI_DIGEST_ANSWER_OUTCOME",
+                                                                    "operator": "=",
+                                                                    "value": "delivered"
+                                                                }
+                                                            ],
+                                                            "true": [
+                                                                {
+                                                                    "ImBotMessageActivity": {
+                                                                        "_id": "A8825_6084_4420_1186",
+                                                                        "botId": null,
+                                                                        "botCode": "{=Workflow:TemplateId}-bi-dashboard-sender",
+                                                                        "recipient": [
+                                                                            "{=A4885_2137_4199_3300:Value}"
+                                                                        ],
+                                                                        "chatId": null,
+                                                                        "message": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MESSAGE_2###",
+                                                                        "asError": null,
+                                                                        "aiWarning": null,
+                                                                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_7###"
+                                                                    }
+                                                                }
+                                                            ],
+                                                            "false": [
+                                                                {
+                                                                    "Condition": {
+                                                                        "_id": "A2490_5137_8076_7323",
+                                                                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_66###",
+                                                                        "conditions": [
+                                                                            {
+                                                                                "object": "A2278_3915_6854_5101",
+                                                                                "field": "BI_DIGEST_ANSWER_OUTCOME",
+                                                                                "operator": "=",
+                                                                                "value": "temporary"
+                                                                            }
+                                                                        ],
+                                                                        "true": [
+                                                                            {
+                                                                                "_ref": "A4618_9427_2360_5791"
+                                                                            }
+                                                                        ],
+                                                                        "false": [
+                                                                            {
+                                                                                "ImBotMessageActivity": {
+                                                                                    "_id": "A2591_6248_9187_8434",
+                                                                                    "botId": null,
+                                                                                    "botCode": "{=Workflow:TemplateId}-bi-dashboard-sender",
+                                                                                    "recipient": [
+                                                                                        "{=A4885_2137_4199_3300:Value}"
+                                                                                    ],
+                                                                                    "chatId": null,
+                                                                                    "message": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MESSAGE_7###",
+                                                                                    "asError": "Y",
+                                                                                    "aiWarning": null,
+                                                                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_67###"
+                                                                                }
+                                                                            }
+                                                                        ]
+                                                                    }
+                                                                }
+                                                            ]
+                                                        }
+                                                    }
+                                                ],
+                                                "false": [
+                                                    {
+                                                        "Condition": {
+                                                            "_id": "A4493_6205_3948_7026",
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_32###",
+                                                            "conditions": [
+                                                                {
+                                                                    "object": "A9428_8300_4037_8137",
+                                                                    "field": "BI_DASHBOARD_RESULT_REASON_CLASS",
+                                                                    "operator": "=",
+                                                                    "value": "settings"
+                                                                }
+                                                            ],
+                                                            "true": [
+                                                                {
+                                                                    "WriteDataStorageActivity": {
+                                                                        "_id": "A4507_8316_1259_4380",
+                                                                        "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                                        "RewriteMode": "newItem",
+                                                                        "IsExpanded": "Y",
+                                                                        "Author": "{=Workflow:TemplateActivatedBy}",
+                                                                        "FieldValue": {
+                                                                            "RecordKind": "PROBLEM",
+                                                                            "InstanceId": "{=Workflow:InstanceId}",
+                                                                            "Problem": "{=A9428_8300_4037_8137:BI_DASHBOARD_RESULT_REASON_CODE}:{=A4885_2137_4199_3300:Value}"
+                                                                        },
+                                                                        "Fields": {
+                                                                            "RecordKind": {
+                                                                                "Value": "PROBLEM",
+                                                                                "FieldName": "RecordKind"
+                                                                            },
+                                                                            "InstanceId": {
+                                                                                "Value": "{=Workflow:InstanceId}",
+                                                                                "FieldName": "InstanceId"
+                                                                            },
+                                                                            "Problem": {
+                                                                                "Value": "{=A9428_8300_4037_8137:BI_DASHBOARD_RESULT_REASON_CODE}:{=A4885_2137_4199_3300:Value}",
+                                                                                "FieldName": "Problem"
+                                                                            }
+                                                                        },
+                                                                        "DynamicFilterFields": {
+                                                                            "items": []
+                                                                        },
+                                                                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_33###"
+                                                                    }
+                                                                }
+                                                            ],
+                                                            "false": [
+                                                                {
+                                                                    "ReadDataStorageActivity": {
+                                                                        "_id": "A4618_9427_2360_5791",
+                                                                        "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                                        "ReturnMode": "single",
+                                                                        "ReturnFields": [],
+                                                                        "ReturnFieldsByStorageCode": [
+                                                                            "Attempts"
+                                                                        ],
+                                                                        "OutputFields": {
+                                                                            "Attempts": {
+                                                                                "Name": "Attempts",
+                                                                                "FieldName": "Attempts",
+                                                                                "Type": "int"
+                                                                            }
+                                                                        },
+                                                                        "DynamicFilterFields": {
+                                                                            "items": [
+                                                                                [
+                                                                                    {
+                                                                                        "object": "Document",
+                                                                                        "field": "RecordKind",
+                                                                                        "operator": "=",
+                                                                                        "value": "RETRY_RECIPIENT"
+                                                                                    },
+                                                                                    "AND"
+                                                                                ],
+                                                                                [
+                                                                                    {
+                                                                                        "object": "Document",
+                                                                                        "field": "InstanceId",
+                                                                                        "operator": "=",
+                                                                                        "value": "{=Workflow:InstanceId}"
+                                                                                    },
+                                                                                    "AND"
+                                                                                ],
+                                                                                [
+                                                                                    {
+                                                                                        "object": "Document",
+                                                                                        "field": "RecipientId",
+                                                                                        "operator": "=",
+                                                                                        "value": "{=A4885_2137_4199_3300:Value}"
+                                                                                    },
+                                                                                    "AND"
+                                                                                ]
+                                                                            ]
+                                                                        },
+                                                                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_34###"
+                                                                    }
+                                                                },
+                                                                {
+                                                                    "Condition": {
+                                                                        "_id": "A4729_1538_3471_6802",
+                                                                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_35###",
+                                                                        "conditions": [
+                                                                            {
+                                                                                "object": "A4618_9427_2360_5791",
+                                                                                "field": "Attempts",
+                                                                                "operator": "<",
+                                                                                "value": "6"
+                                                                            }
+                                                                        ],
+                                                                        "true": [
+                                                                            {
+                                                                                "WriteDataStorageActivity": {
+                                                                                    "_id": "A4830_2649_4582_7913",
+                                                                                    "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                                                    "RewriteMode": "rewriteFields",
+                                                                                    "IsExpanded": "Y",
+                                                                                    "Author": "{=Workflow:TemplateActivatedBy}",
+                                                                                    "FieldValue": {
+                                                                                        "RecordKind": "RETRY_RECIPIENT",
+                                                                                        "InstanceId": "{=Workflow:InstanceId}",
+                                                                                        "RecipientId": "{=A4885_2137_4199_3300:Value}",
+                                                                                        "Attempts": "{{=intval({=A4618_9427_2360_5791:Attempts}) + 1}}"
+                                                                                    },
+                                                                                    "Fields": {
+                                                                                        "RecordKind": {
+                                                                                            "Value": "RETRY_RECIPIENT",
+                                                                                            "FieldName": "RecordKind"
+                                                                                        },
+                                                                                        "InstanceId": {
+                                                                                            "Value": "{=Workflow:InstanceId}",
+                                                                                            "FieldName": "InstanceId"
+                                                                                        },
+                                                                                        "RecipientId": {
+                                                                                            "Value": "{=A4885_2137_4199_3300:Value}",
+                                                                                            "FieldName": "RecipientId"
+                                                                                        },
+                                                                                        "Attempts": {
+                                                                                            "Value": "{{=intval({=A4618_9427_2360_5791:Attempts}) + 1}}",
+                                                                                            "FieldName": "Attempts"
+                                                                                        }
+                                                                                    },
+                                                                                    "DynamicFilterFields": {
+                                                                                        "items": [
+                                                                                            [
+                                                                                                {
+                                                                                                    "object": "Document",
+                                                                                                    "field": "RecordKind",
+                                                                                                    "operator": "=",
+                                                                                                    "value": "RETRY_RECIPIENT"
+                                                                                                },
+                                                                                                "AND"
+                                                                                            ],
+                                                                                            [
+                                                                                                {
+                                                                                                    "object": "Document",
+                                                                                                    "field": "InstanceId",
+                                                                                                    "operator": "=",
+                                                                                                    "value": "{=Workflow:InstanceId}"
+                                                                                                },
+                                                                                                "AND"
+                                                                                            ],
+                                                                                            [
+                                                                                                {
+                                                                                                    "object": "Document",
+                                                                                                    "field": "RecipientId",
+                                                                                                    "operator": "=",
+                                                                                                    "value": "{=A4885_2137_4199_3300:Value}"
+                                                                                                },
+                                                                                                "AND"
+                                                                                            ]
+                                                                                        ]
+                                                                                    },
+                                                                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_36###"
+                                                                                }
+                                                                            },
+                                                                            {
+                                                                                "DelayActivity": {
+                                                                                    "_id": "A4941_3750_5693_8024",
+                                                                                    "TimeoutDuration": 5,
+                                                                                    "TimeoutDurationType": "m",
+                                                                                    "TimeoutTime": null,
+                                                                                    "TimeoutTimeIsLocal": "N",
+                                                                                    "WriteToLog": "N",
+                                                                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_37###"
+                                                                                }
+                                                                            },
+                                                                            {
+                                                                                "_ref": "A9428_8300_4037_8137"
+                                                                            }
+                                                                        ],
+                                                                        "false": [
+                                                                            {
+                                                                                "ImBotMessageActivity": {
+                                                                                    "_id": "A5052_4861_6704_9135",
+                                                                                    "botId": null,
+                                                                                    "botCode": "{=Workflow:TemplateId}-bi-dashboard-sender",
+                                                                                    "recipient": [
+                                                                                        "{=A4885_2137_4199_3300:Value}"
+                                                                                    ],
+                                                                                    "chatId": null,
+                                                                                    "message": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MESSAGE_3###",
+                                                                                    "asError": null,
+                                                                                    "aiWarning": null,
+                                                                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_38###"
+                                                                                }
+                                                                            },
+                                                                            {
+                                                                                "WriteDataStorageActivity": {
+                                                                                    "_id": "A5163_5972_7815_1246",
+                                                                                    "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                                                    "RewriteMode": "newItem",
+                                                                                    "IsExpanded": "Y",
+                                                                                    "Author": "{=Workflow:TemplateActivatedBy}",
+                                                                                    "FieldValue": {
+                                                                                        "RecordKind": "PROBLEM",
+                                                                                        "InstanceId": "{=Workflow:InstanceId}",
+                                                                                        "Problem": "{{=if(strlen({=A9428_8300_4037_8137:BI_DASHBOARD_RESULT_REASON_CODE}) > 0, {=A9428_8300_4037_8137:BI_DASHBOARD_RESULT_REASON_CODE}, {=A2278_3915_6854_5101:BI_DIGEST_ANSWER_REASON_CODE})}}:{=A4885_2137_4199_3300:Value}"
+                                                                                    },
+                                                                                    "Fields": {
+                                                                                        "RecordKind": {
+                                                                                            "Value": "PROBLEM",
+                                                                                            "FieldName": "RecordKind"
+                                                                                        },
+                                                                                        "InstanceId": {
+                                                                                            "Value": "{=Workflow:InstanceId}",
+                                                                                            "FieldName": "InstanceId"
+                                                                                        },
+                                                                                        "Problem": {
+                                                                                            "Value": "{{=if(strlen({=A9428_8300_4037_8137:BI_DASHBOARD_RESULT_REASON_CODE}) > 0, {=A9428_8300_4037_8137:BI_DASHBOARD_RESULT_REASON_CODE}, {=A2278_3915_6854_5101:BI_DIGEST_ANSWER_REASON_CODE})}}:{=A4885_2137_4199_3300:Value}",
+                                                                                            "FieldName": "Problem"
+                                                                                        }
+                                                                                    },
+                                                                                    "DynamicFilterFields": {
+                                                                                        "items": []
+                                                                                    },
+                                                                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_69###"
+                                                                                }
+                                                                            }
+                                                                        ]
+                                                                    }
+                                                                }
+                                                            ]
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "BIConnectorDigestProblemNoticeActivity": {
+                                    "_id": "A7150_4826_9317_6405",
+                                    "BI_DIGEST_PROBLEM_STORAGE": "BI_DIGEST_{=Workflow:TemplateId}",
+                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_68###"
+                                }
+                            },
+                            {
+                                "ReadDataStorageActivity": {
+                                    "_id": "A7104_3837_6591_4046",
+                                    "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                    "ReturnMode": "single",
+                                    "ReturnFields": [],
+                                    "ReturnFieldsByStorageCode": [
+                                        "Fingerprint"
+                                    ],
+                                    "OutputFields": {
+                                        "Fingerprint": {
+                                            "Name": "Fingerprint",
+                                            "FieldName": "Fingerprint",
+                                            "Type": "string"
+                                        }
+                                    },
+                                    "DynamicFilterFields": {
+                                        "items": [
+                                            [
+                                                {
+                                                    "object": "Document",
+                                                    "field": "RecordKind",
+                                                    "operator": "=",
+                                                    "value": "NOTICE_FINGERPRINT"
+                                                },
+                                                "AND"
+                                            ],
+                                            [
+                                                {
+                                                    "object": "Document",
+                                                    "field": "NoticeKind",
+                                                    "operator": "=",
+                                                    "value": "aggregated"
+                                                },
+                                                "AND"
+                                            ]
+                                        ]
+                                    },
+                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_45###"
+                                }
+                            },
+                            {
+                                "Condition": {
+                                    "_id": "A7215_4948_7602_5157",
+                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_46###",
+                                    "conditions": [
+                                        {
+                                            "object": "A7150_4826_9317_6405",
+                                            "field": "BI_DIGEST_PROBLEM_COUNT",
+                                            "operator": ">",
+                                            "value": "0"
+                                        },
+                                        {
+                                            "object": "A7104_3837_6591_4046",
+                                            "field": "Fingerprint",
+                                            "operator": "!=",
+                                            "value": "{=A7150_4826_9317_6405:BI_DIGEST_PROBLEM_FINGERPRINT}"
+                                        }
+                                    ],
+                                    "true": [
+                                        {
+                                            "ImBotMessageActivity": {
+                                                "_id": "A7326_5059_8713_6268",
+                                                "botId": null,
+                                                "botCode": "{=Workflow:TemplateId}-bi-dashboard-sender",
+                                                "recipient": [
+                                                    "{=Workflow:TemplateActivatedBy}"
+                                                ],
+                                                "chatId": null,
+                                                "message": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MESSAGE_5###",
+                                                "asError": null,
+                                                "aiWarning": null,
+                                                "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_47###"
+                                            }
+                                        },
+                                        {
+                                            "WriteDataStorageActivity": {
+                                                "_id": "A7437_6160_9824_7379",
+                                                "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                "RewriteMode": "rewriteFields",
+                                                "IsExpanded": "Y",
+                                                "Author": "{=Workflow:TemplateActivatedBy}",
+                                                "FieldValue": {
+                                                    "RecordKind": "NOTICE_FINGERPRINT",
+                                                    "NoticeKind": "aggregated",
+                                                    "Fingerprint": "{=A7150_4826_9317_6405:BI_DIGEST_PROBLEM_FINGERPRINT}"
+                                                },
+                                                "Fields": {
+                                                    "RecordKind": {
+                                                        "Value": "NOTICE_FINGERPRINT",
+                                                        "FieldName": "RecordKind"
+                                                    },
+                                                    "NoticeKind": {
+                                                        "Value": "aggregated",
+                                                        "FieldName": "NoticeKind"
+                                                    },
+                                                    "Fingerprint": {
+                                                        "Value": "{=A7150_4826_9317_6405:BI_DIGEST_PROBLEM_FINGERPRINT}",
+                                                        "FieldName": "Fingerprint"
+                                                    }
+                                                },
+                                                "DynamicFilterFields": {
+                                                    "items": [
+                                                        [
+                                                            {
+                                                                "object": "Document",
+                                                                "field": "RecordKind",
+                                                                "operator": "=",
+                                                                "value": "NOTICE_FINGERPRINT"
+                                                            },
+                                                            "AND"
+                                                        ],
+                                                        [
+                                                            {
+                                                                "object": "Document",
+                                                                "field": "NoticeKind",
+                                                                "operator": "=",
+                                                                "value": "aggregated"
+                                                            },
+                                                            "AND"
+                                                        ]
+                                                    ]
+                                                },
+                                                "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_48###"
+                                            }
+                                        }
+                                    ],
+                                    "false": []
+                                }
+                            },
+                            {
+                                "WriteDataStorageActivity": {
+                                    "_id": "A7548_7271_1935_8480",
+                                    "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                    "RewriteMode": "rewriteFields",
+                                    "IsExpanded": "Y",
+                                    "Author": "{=Workflow:TemplateActivatedBy}",
+                                    "FieldValue": {
+                                        "RecordKind": "RUN_MARK",
+                                        "RunOwner": "-"
+                                    },
+                                    "Fields": {
+                                        "RecordKind": {
+                                            "Value": "RUN_MARK",
+                                            "FieldName": "RecordKind"
+                                        },
+                                        "RunOwner": {
+                                            "Value": "-",
+                                            "FieldName": "RunOwner"
+                                        }
+                                    },
+                                    "DynamicFilterFields": {
+                                        "items": [
+                                            [
+                                                {
+                                                    "object": "Document",
+                                                    "field": "RecordKind",
+                                                    "operator": "=",
+                                                    "value": "RUN_MARK"
+                                                },
+                                                "AND"
+                                            ]
+                                        ]
+                                    },
+                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_58###"
+                                }
+                            },
+                            {
+                                "DeleteDataStorageActivity": {
+                                    "_id": "A7659_8382_2046_9591",
+                                    "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                    "DeleteMode": "multiple",
+                                    "DynamicFilterFields": {
+                                        "items": [
+                                            [
+                                                {
+                                                    "object": "Document",
+                                                    "field": "RecordKind",
+                                                    "operator": "=",
+                                                    "value": "RETRY_RUN"
+                                                },
+                                                "AND"
+                                            ],
+                                            [
+                                                {
+                                                    "object": "Document",
+                                                    "field": "InstanceId",
+                                                    "operator": "=",
+                                                    "value": "{=Workflow:InstanceId}"
+                                                },
+                                                "AND"
+                                            ]
+                                        ]
+                                    },
+                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_59###"
+                                }
+                            },
+                            {
+                                "DeleteDataStorageActivity": {
+                                    "_id": "A7760_9493_3157_1602",
+                                    "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                    "DeleteMode": "multiple",
+                                    "DynamicFilterFields": {
+                                        "items": [
+                                            [
+                                                {
+                                                    "object": "Document",
+                                                    "field": "RecordKind",
+                                                    "operator": "=",
+                                                    "value": "RETRY_RECIPIENT"
+                                                },
+                                                "AND"
+                                            ],
+                                            [
+                                                {
+                                                    "object": "Document",
+                                                    "field": "InstanceId",
+                                                    "operator": "=",
+                                                    "value": "{=Workflow:InstanceId}"
+                                                },
+                                                "AND"
+                                            ]
+                                        ]
+                                    },
+                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_60###"
+                                }
+                            },
+                            {
+                                "DeleteDataStorageActivity": {
+                                    "_id": "A7815_2604_3719_5826",
+                                    "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                    "DeleteMode": "multiple",
+                                    "DynamicFilterFields": {
+                                        "items": [
+                                            [
+                                                {
+                                                    "object": "Document",
+                                                    "field": "RecordKind",
+                                                    "operator": "=",
+                                                    "value": "PROBLEM"
+                                                },
+                                                "AND"
+                                            ],
+                                            [
+                                                {
+                                                    "object": "Document",
+                                                    "field": "InstanceId",
+                                                    "operator": "=",
+                                                    "value": "{=Workflow:InstanceId}"
+                                                },
+                                                "AND"
+                                            ]
+                                        ]
+                                    },
+                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_50###"
+                                }
+                            },
+                            {
+                                "WriteDataStorageActivity": {
+                                    "_id": "A7871_1504_4268_2713",
+                                    "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                    "RewriteMode": "rewriteFields",
+                                    "IsExpanded": "Y",
+                                    "Author": "{=Workflow:TemplateActivatedBy}",
+                                    "FieldValue": {
+                                        "RecordKind": "NOTICE_FINGERPRINT",
+                                        "NoticeKind": "incomplete",
+                                        "Fingerprint": "-"
+                                    },
+                                    "Fields": {
+                                        "RecordKind": {
+                                            "Value": "NOTICE_FINGERPRINT",
+                                            "FieldName": "RecordKind"
+                                        },
+                                        "NoticeKind": {
+                                            "Value": "incomplete",
+                                            "FieldName": "NoticeKind"
+                                        },
+                                        "Fingerprint": {
+                                            "Value": "-",
+                                            "FieldName": "Fingerprint"
+                                        }
+                                    },
+                                    "DynamicFilterFields": {
+                                        "items": [
+                                            [
+                                                {
+                                                    "object": "Document",
+                                                    "field": "RecordKind",
+                                                    "operator": "=",
+                                                    "value": "NOTICE_FINGERPRINT"
+                                                },
+                                                "AND"
+                                            ],
+                                            [
+                                                {
+                                                    "object": "Document",
+                                                    "field": "NoticeKind",
+                                                    "operator": "=",
+                                                    "value": "incomplete"
+                                                },
+                                                "AND"
+                                            ]
+                                        ]
+                                    },
+                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_61###"
+                                }
+                            }
+                        ],
+                        "false": [
+                            {
+                                "Condition": {
+                                    "_id": "A2725_8194_6603_1472",
+                                    "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_25###",
+                                    "conditions": [
+                                        {
+                                            "object": "A3062_4518_1937_2085",
+                                            "field": "BI_DIGEST_RUN_REASON_CLASS",
+                                            "operator": "=",
+                                            "value": "temporary"
+                                        }
+                                    ],
+                                    "true": [
+                                        {
+                                            "ReadDataStorageActivity": {
+                                                "_id": "A2836_1509_7742_3068",
+                                                "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                "ReturnMode": "single",
+                                                "ReturnFields": [],
+                                                "ReturnFieldsByStorageCode": [
+                                                    "Attempts"
+                                                ],
+                                                "OutputFields": {
+                                                    "Attempts": {
+                                                        "Name": "Attempts",
+                                                        "FieldName": "Attempts",
+                                                        "Type": "int"
+                                                    }
+                                                },
+                                                "DynamicFilterFields": {
+                                                    "items": [
+                                                        [
+                                                            {
+                                                                "object": "Document",
+                                                                "field": "RecordKind",
+                                                                "operator": "=",
+                                                                "value": "RETRY_RUN"
+                                                            },
+                                                            "AND"
+                                                        ],
+                                                        [
+                                                            {
+                                                                "object": "Document",
+                                                                "field": "InstanceId",
+                                                                "operator": "=",
+                                                                "value": "{=Workflow:InstanceId}"
+                                                            },
+                                                            "AND"
+                                                        ]
+                                                    ]
+                                                },
+                                                "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_26###"
+                                            }
+                                        },
+                                        {
+                                            "Condition": {
+                                                "_id": "A2947_6320_5188_4795",
+                                                "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_27###",
+                                                "conditions": [
+                                                    {
+                                                        "object": "A2836_1509_7742_3068",
+                                                        "field": "Attempts",
+                                                        "operator": "<",
+                                                        "value": "6"
+                                                    }
+                                                ],
+                                                "true": [
+                                                    {
+                                                        "WriteDataStorageActivity": {
+                                                            "_id": "A3058_9471_2635_8021",
+                                                            "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                            "RewriteMode": "rewriteFields",
+                                                            "IsExpanded": "Y",
+                                                            "Author": "{=Workflow:TemplateActivatedBy}",
+                                                            "FieldValue": {
+                                                                "RecordKind": "RETRY_RUN",
+                                                                "InstanceId": "{=Workflow:InstanceId}",
+                                                                "Attempts": "{{=intval({=A2836_1509_7742_3068:Attempts}) + 1}}"
+                                                            },
+                                                            "Fields": {
+                                                                "RecordKind": {
+                                                                    "Value": "RETRY_RUN",
+                                                                    "FieldName": "RecordKind"
+                                                                },
+                                                                "InstanceId": {
+                                                                    "Value": "{=Workflow:InstanceId}",
+                                                                    "FieldName": "InstanceId"
+                                                                },
+                                                                "Attempts": {
+                                                                    "Value": "{{=intval({=A2836_1509_7742_3068:Attempts}) + 1}}",
+                                                                    "FieldName": "Attempts"
+                                                                }
+                                                            },
+                                                            "DynamicFilterFields": {
+                                                                "items": [
+                                                                    [
+                                                                        {
+                                                                            "object": "Document",
+                                                                            "field": "RecordKind",
+                                                                            "operator": "=",
+                                                                            "value": "RETRY_RUN"
+                                                                        },
+                                                                        "AND"
+                                                                    ],
+                                                                    [
+                                                                        {
+                                                                            "object": "Document",
+                                                                            "field": "InstanceId",
+                                                                            "operator": "=",
+                                                                            "value": "{=Workflow:InstanceId}"
+                                                                        },
+                                                                        "AND"
+                                                                    ]
+                                                                ]
+                                                            },
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_28###"
+                                                        }
+                                                    },
+                                                    {
+                                                        "DelayActivity": {
+                                                            "_id": "A3169_2586_9074_5340",
+                                                            "TimeoutDuration": 5,
+                                                            "TimeoutDurationType": "m",
+                                                            "TimeoutTime": null,
+                                                            "TimeoutTimeIsLocal": "N",
+                                                            "WriteToLog": "N",
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_29###"
+                                                        }
+                                                    },
+                                                    {
+                                                        "_ref": "A3062_4518_1937_2085"
+                                                    }
+                                                ],
+                                                "false": [
+                                                    {
+                                                        "ForEach": {
+                                                            "_id": "A8104_2837_5591_3046",
+                                                            "Variable": "{=A3062_4518_1937_2085:BI_DIGEST_RUN_VIEWER_RECIPIENTS}",
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_39###",
+                                                            "steps": [
+                                                                {
+                                                                    "ImBotMessageActivity": {
+                                                                        "_id": "A8215_3948_6602_4157",
+                                                                        "botId": null,
+                                                                        "botCode": "{=Workflow:TemplateId}-bi-dashboard-sender",
+                                                                        "recipient": [
+                                                                            "{=A8104_2837_5591_3046:Value}"
+                                                                        ],
+                                                                        "chatId": null,
+                                                                        "message": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MESSAGE_3###",
+                                                                        "asError": null,
+                                                                        "aiWarning": null,
+                                                                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_38###"
+                                                                    }
+                                                                }
+                                                            ]
+                                                        }
+                                                    },
+                                                    {
+                                                        "ReadDataStorageActivity": {
+                                                            "_id": "A8326_4059_7713_5268",
+                                                            "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                            "ReturnMode": "single",
+                                                            "ReturnFields": [],
+                                                            "ReturnFieldsByStorageCode": [
+                                                                "Fingerprint"
+                                                            ],
+                                                            "OutputFields": {
+                                                                "Fingerprint": {
+                                                                    "Name": "Fingerprint",
+                                                                    "FieldName": "Fingerprint",
+                                                                    "Type": "string"
+                                                                }
+                                                            },
+                                                            "DynamicFilterFields": {
+                                                                "items": [
+                                                                    [
+                                                                        {
+                                                                            "object": "Document",
+                                                                            "field": "RecordKind",
+                                                                            "operator": "=",
+                                                                            "value": "NOTICE_FINGERPRINT"
+                                                                        },
+                                                                        "AND"
+                                                                    ],
+                                                                    [
+                                                                        {
+                                                                            "object": "Document",
+                                                                            "field": "NoticeKind",
+                                                                            "operator": "=",
+                                                                            "value": "run"
+                                                                        },
+                                                                        "AND"
+                                                                    ]
+                                                                ]
+                                                            },
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_40###"
+                                                        }
+                                                    },
+                                                    {
+                                                        "Condition": {
+                                                            "_id": "A8437_5160_8824_6379",
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_41###",
+                                                            "conditions": [
+                                                                {
+                                                                    "object": "A8326_4059_7713_5268",
+                                                                    "field": "Fingerprint",
+                                                                    "operator": "!=",
+                                                                    "value": "{{={=A3062_4518_1937_2085:BI_DIGEST_RUN_REASON_CLASS} & ': ' & {=A3062_4518_1937_2085:BI_DIGEST_RUN_REASON}}}"
+                                                                }
+                                                            ],
+                                                            "true": [
+                                                                {
+                                                                    "ImBotMessageActivity": {
+                                                                        "_id": "A8548_6271_9935_7480",
+                                                                        "botId": null,
+                                                                        "botCode": "{=Workflow:TemplateId}-bi-dashboard-sender",
+                                                                        "recipient": [
+                                                                            "{=Workflow:TemplateActivatedBy}"
+                                                                        ],
+                                                                        "chatId": null,
+                                                                        "message": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_MESSAGE_4###",
+                                                                        "asError": null,
+                                                                        "aiWarning": null,
+                                                                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_42###"
+                                                                    }
+                                                                },
+                                                                {
+                                                                    "WriteDataStorageActivity": {
+                                                                        "_id": "A8659_7382_1046_8591",
+                                                                        "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                                        "RewriteMode": "rewriteFields",
+                                                                        "IsExpanded": "Y",
+                                                                        "Author": "{=Workflow:TemplateActivatedBy}",
+                                                                        "FieldValue": {
+                                                                            "RecordKind": "NOTICE_FINGERPRINT",
+                                                                            "NoticeKind": "run",
+                                                                            "Fingerprint": "{{={=A3062_4518_1937_2085:BI_DIGEST_RUN_REASON_CLASS} & ': ' & {=A3062_4518_1937_2085:BI_DIGEST_RUN_REASON}}}"
+                                                                        },
+                                                                        "Fields": {
+                                                                            "RecordKind": {
+                                                                                "Value": "NOTICE_FINGERPRINT",
+                                                                                "FieldName": "RecordKind"
+                                                                            },
+                                                                            "NoticeKind": {
+                                                                                "Value": "run",
+                                                                                "FieldName": "NoticeKind"
+                                                                            },
+                                                                            "Fingerprint": {
+                                                                                "Value": "{{={=A3062_4518_1937_2085:BI_DIGEST_RUN_REASON_CLASS} & ': ' & {=A3062_4518_1937_2085:BI_DIGEST_RUN_REASON}}}",
+                                                                                "FieldName": "Fingerprint"
+                                                                            }
+                                                                        },
+                                                                        "DynamicFilterFields": {
+                                                                            "items": [
+                                                                                [
+                                                                                    {
+                                                                                        "object": "Document",
+                                                                                        "field": "RecordKind",
+                                                                                        "operator": "=",
+                                                                                        "value": "NOTICE_FINGERPRINT"
+                                                                                    },
+                                                                                    "AND"
+                                                                                ],
+                                                                                [
+                                                                                    {
+                                                                                        "object": "Document",
+                                                                                        "field": "NoticeKind",
+                                                                                        "operator": "=",
+                                                                                        "value": "run"
+                                                                                    },
+                                                                                    "AND"
+                                                                                ]
+                                                                            ]
+                                                                        },
+                                                                        "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_43###"
+                                                                    }
+                                                                }
+                                                            ],
+                                                            "false": []
+                                                        }
+                                                    },
+                                                    {
+                                                        "WriteDataStorageActivity": {
+                                                            "_id": "A8760_8493_2157_9602",
+                                                            "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                            "RewriteMode": "rewriteFields",
+                                                            "IsExpanded": "Y",
+                                                            "Author": "{=Workflow:TemplateActivatedBy}",
+                                                            "FieldValue": {
+                                                                "RecordKind": "RUN_MARK",
+                                                                "RunOwner": "-"
+                                                            },
+                                                            "Fields": {
+                                                                "RecordKind": {
+                                                                    "Value": "RUN_MARK",
+                                                                    "FieldName": "RecordKind"
+                                                                },
+                                                                "RunOwner": {
+                                                                    "Value": "-",
+                                                                    "FieldName": "RunOwner"
+                                                                }
+                                                            },
+                                                            "DynamicFilterFields": {
+                                                                "items": [
+                                                                    [
+                                                                        {
+                                                                            "object": "Document",
+                                                                            "field": "RecordKind",
+                                                                            "operator": "=",
+                                                                            "value": "RUN_MARK"
+                                                                        },
+                                                                        "AND"
+                                                                    ]
+                                                                ]
+                                                            },
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_58###"
+                                                        }
+                                                    },
+                                                    {
+                                                        "DeleteDataStorageActivity": {
+                                                            "_id": "A8871_9504_3268_1713",
+                                                            "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                            "DeleteMode": "multiple",
+                                                            "DynamicFilterFields": {
+                                                                "items": [
+                                                                    [
+                                                                        {
+                                                                            "object": "Document",
+                                                                            "field": "RecordKind",
+                                                                            "operator": "=",
+                                                                            "value": "RETRY_RUN"
+                                                                        },
+                                                                        "AND"
+                                                                    ],
+                                                                    [
+                                                                        {
+                                                                            "object": "Document",
+                                                                            "field": "InstanceId",
+                                                                            "operator": "=",
+                                                                            "value": "{=Workflow:InstanceId}"
+                                                                        },
+                                                                        "AND"
+                                                                    ]
+                                                                ]
+                                                            },
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_59###"
+                                                        }
+                                                    },
+                                                    {
+                                                        "DeleteDataStorageActivity": {
+                                                            "_id": "A8982_1615_4379_2824",
+                                                            "StorageCode": "BI_DIGEST_{=Workflow:TemplateId}",
+                                                            "DeleteMode": "multiple",
+                                                            "DynamicFilterFields": {
+                                                                "items": [
+                                                                    [
+                                                                        {
+                                                                            "object": "Document",
+                                                                            "field": "RecordKind",
+                                                                            "operator": "=",
+                                                                            "value": "RETRY_RECIPIENT"
+                                                                        },
+                                                                        "AND"
+                                                                    ],
+                                                                    [
+                                                                        {
+                                                                            "object": "Document",
+                                                                            "field": "InstanceId",
+                                                                            "operator": "=",
+                                                                            "value": "{=Workflow:InstanceId}"
+                                                                        },
+                                                                        "AND"
+                                                                    ]
+                                                                ]
+                                                            },
+                                                            "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_60###"
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    ],
+                                    "false": [
+                                        {
+                                            "Condition": {
+                                                "_id": "A3271_7813_4460_6957",
+                                                "Title": "###BIZPROC_NODES_BITRIX_AI_BI_DASHBOARD_TITLE_30###",
+                                                "conditions": [
+                                                    {
+                                                        "object": "A3062_4518_1937_2085",
+                                                        "field": "BI_DIGEST_RUN_REASON_CLASS",
+                                                        "operator": "=",
+                                                        "value": "configuration"
+                                                    }
+                                                ],
+                                                "true": [
+                                                    {
+                                                        "_ref": "A8326_4059_7713_5268"
+                                                    }
+                                                ],
+                                                "false": []
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+    }
+}

@@ -1,5 +1,6 @@
 <?php
 $MESS["SC_ADD_CASHBOX_BUTTOM"] = "Add cash register";
+$MESS['SC_CASHBOX_ACTIVE_ARIA'] = 'Cash register active';
 $MESS["SC_CASHBOX_ATOL_DESCRITION"] = "You have to use a cash register to receive payments using cash money or credit cards.";
 $MESS["SC_CASHBOX_ATOL_FFD_12_TITLE"] = "Atol Online (FFD 1.2)";
 $MESS["SC_CASHBOX_ATOL_TITLE"] = "ATOL Online";

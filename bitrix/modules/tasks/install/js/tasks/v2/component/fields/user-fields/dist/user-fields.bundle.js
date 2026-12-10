@@ -90,7 +90,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		methods: {
 			prepareValue(value) {
-				const numberValue = parseInt(String(value), 10);
+				const numberValue = Number.parseFloat(String(value));
 				if (Number.isNaN(numberValue)) {
 					return '0';
 				}
@@ -170,6 +170,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		getPreparedUserFields(userFields, userFieldScheme) {
 			const result = [];
 			for (const scheme of userFieldScheme) {
+				if (scheme.hidden) {
+					continue;
+				}
 				const userField = userFields.find(item => item.key === scheme.fieldName);
 				if (!userField) {
 					continue;
@@ -206,8 +209,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		}
 		hasUnfilledFields(userFields, userFieldScheme) {
 			for (const scheme of userFieldScheme) {
+				if (scheme.hidden) {
+					continue;
+				}
 				const field = userFields.find(item => item.key === scheme.fieldName);
-				if (!field || field.value === null) {
+				if (!field || !this.validateField(field.value, scheme.userTypeId)) {
 					return true;
 				}
 			}
@@ -219,7 +225,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					continue;
 				}
 				const field = userFields.find(item => item.key === scheme.fieldName);
-				if (!field || field.value === null) {
+				if (!field || !this.validateField(field.value, scheme.userTypeId)) {
 					return true;
 				}
 			}

@@ -1,0 +1,50 @@
+/* the row of a member of disk.sharing-access-popup: a row of 30px and 10px between the rows */
+.disk-rights-popup-member {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content);
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	min-height: 30px;
+	margin: var(--ui-space-stack-xs2) 0;
+	padding: 0 var(--ui-space-inset-xs2);
+	list-style: none;
+	color: var(--ui-color-base-1);
+}
+
+.disk-rights-popup-member__icon {
+	width: 22px;
+	height: 22px;
+	border-radius: var(--ui-border-radius-circle);
+	background-position: center;
+	background-repeat: no-repeat;
+	background-size: cover;
+}
+
+.disk-rights-popup-member__icon.--employee {
+	background-image: url('../../assets/member-employee.svg');
+}
+
+.disk-rights-popup-member__icon.--department {
+	background-image: url('../../assets/member-department.svg');
+}
+
+.disk-rights-popup-member__icon.--group {
+	background-image: url('../../assets/member-group.svg');
+}
+
+.disk-rights-popup-member__icon.--unknown {
+	background-image: url('../../assets/member-unknown.svg');
+}
+
+.disk-rights-popup-member__name {
+	color: var(--ui-color-base-1);
+}
+
+/* a read-only level stands where the link of the level would be */
+.disk-rights-popup-member__level {
+	justify-self: end;
+	overflow: hidden;
+	color: var(--ui-color-base-3);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

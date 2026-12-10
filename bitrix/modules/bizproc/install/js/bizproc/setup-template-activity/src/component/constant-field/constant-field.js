@@ -1,7 +1,7 @@
 import { Type } from 'main.core';
 import { BIcon } from 'ui.icon-set.api.vue';
 import { Outline, Main } from 'ui.icon-set.api.core';
-import { parseValue } from 'bizproc.setup-template';
+import { parseValue, resolveListDefault } from 'bizproc.setup-template';
 import './constant-field.css';
 import { CONSTANT_TYPES } from '../../constants';
 import { buildUserPreselectedItems } from '../../lib/user-value';
@@ -61,6 +61,10 @@ export const ConstantField = {
 		{
 			return this.item.constantType === CONSTANT_TYPES.USER;
 		},
+		isSelectConstant(): boolean
+		{
+			return this.item.constantType === CONSTANT_TYPES.SELECT;
+		},
 		isBoolConstant(): boolean
 		{
 			return this.item.constantType === CONSTANT_TYPES.BOOL;
@@ -77,7 +81,7 @@ export const ConstantField = {
 		 */
 		isValueReadonly(): boolean
 		{
-			return this.isUserConstant || this.isDateConstant || this.isBoolConstant;
+			return Boolean(this.isUserConstant || this.isDateConstant || this.isBoolConstant || this.isSelectConstant);
 		},
 		displayValue(): string
 		{
@@ -87,6 +91,11 @@ export const ConstantField = {
 			}
 
 			const value = this.item.default;
+			if (this.isSelectConstant)
+			{
+				return resolveListDefault(value ?? '', this.item.options ?? {}).labels.join(', ');
+			}
+
 			if (this.isBoolConstant)
 			{
 				// The stored value stays Y/N, the card shows the human-readable option.
@@ -160,6 +169,11 @@ export const ConstantField = {
 		},
 		onInput(event: Event): void
 		{
+			if (this.isValueReadonly)
+			{
+				return;
+			}
+
 			const payload: UpdateItemPropertyEventPayload = {
 				propertyValues: {
 					default: event.target.value,

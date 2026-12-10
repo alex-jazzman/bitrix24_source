@@ -1,0 +1,3 @@
+<?php
+$MESS['DISK_DESTINATION_PICKER_DIALOG_COPY'] = 'Копирование';
+$MESS['DISK_DESTINATION_PICKER_DIALOG_MOVE'] = 'Перемещение';

@@ -49,6 +49,10 @@ export const Duration = defineComponent({
 			type: String,
 			default: null,
 		},
+		ariaLabel: {
+			type: String,
+			default: '',
+		},
 		maxValue: {
 			type: Number,
 			default: 20000,
@@ -319,7 +323,7 @@ export const Duration = defineComponent({
 			<BInput
 				v-model="durationValue"
 				:label
-				:ariaLabel="label"
+				:ariaLabel="label || ariaLabel"
 				:design
 				:error
 				stretched

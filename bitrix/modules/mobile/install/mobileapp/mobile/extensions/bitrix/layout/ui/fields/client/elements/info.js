@@ -5,6 +5,7 @@ jn.define('layout/ui/fields/client/elements/info', (require, exports, module) =>
 	const AppTheme = require('apptheme');
 	const { AddressView, AddressViewType } = require('layout/ui/address');
 	const { phoneUtils } = require('native/phonenumber');
+	const { Typography } = require('tokens');
 
 	/**
 	 * @class ClientItemInfo
@@ -108,7 +109,7 @@ jn.define('layout/ui/fields/client/elements/info', (require, exports, module) =>
 	const style = {
 		text: {
 			color: AppTheme.colors.base4,
-			fontSize: 14,
+			fontSize: Typography.text4.getValue().fontSize,
 			marginTop: 4,
 			flexShrink: 2,
 		},

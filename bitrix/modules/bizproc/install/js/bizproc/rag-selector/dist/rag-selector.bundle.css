@@ -4,8 +4,11 @@
 	border-radius: 10px;
 	padding: 17px 31px 28px 20px;
 	width: 100%;
-	-webkit-box-sizing: border-box;
-	        box-sizing: border-box;
+	box-sizing: border-box;
+}
+
+.bizproc-rag-selector__base.--note {
+	min-width: 616px;
 }
 
 .bizproc-rag-selector__base-remove-icon,
@@ -47,6 +50,38 @@
 
 .bizproc-rag-selector__base .ui-form-label {
 	margin-bottom: 5px;
+}
+
+.bizproc-rag-selector__source-options {
+	display: flex;
+	gap: var(--ui-space-inline-md);
+}
+
+.bizproc-rag-selector__source-option {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	cursor: pointer;
+}
+
+.bizproc-rag-selector__collection-picker {
+	width: 100%;
+}
+
+.bizproc-rag-selector__collection-picker .ui-tag-selector {
+	width: 100%;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+
+.bizproc-rag-selector__collection-picker .ui-tag-selector-tag-avatar {
+	background-repeat: no-repeat;
+	background-position: center;
+}
+
+.bizproc-rag-selector__collection-picker.--disabled {
+	opacity: 0.65;
+	pointer-events: none;
 }
 
 .bizproc-rag-selector__base .ui-ctl-element,
@@ -96,8 +131,7 @@
 }
 
 .bizproc-rag-selector__base .ui-tile-uploader:not(.--compact) .ui-tile-uploader-item {
-	-webkit-box-shadow: none;
-	        box-shadow: none;
+	box-shadow: none;
 }
 
 .bizproc-rag-selector__base .ui-tile-uploader:not(.--compact) .ui-tile-uploader-item:hover {
@@ -164,12 +198,8 @@
 }
 
 .bizproc-setup-template__error-text {
-	display: -webkit-box;
-	display: -ms-flexbox;
 	display: flex;
-	-webkit-box-align: center;
-	    -ms-flex-align: center;
-	        align-items: center;
+	align-items: center;
 	font: 13px/16px var(--ui-font-family-primary, var(--ui-font-family-system));
 	color: var(--ui-field-color-warning);
 	margin-top: 3px;
@@ -204,8 +234,6 @@
 	line-height: var(--ui-font-line-height-2xs);
 	margin-bottom: 18px;
 	cursor: pointer;
-	-webkit-transition: color .2s;
-	-o-transition: color .2s;
 	transition: color .2s;
 	display: inline-block;
 }
@@ -219,8 +247,7 @@
 	font-size: var(--ui-font-size-md);
 	line-height: var(--ui-font-line-height-sm);
 	display: -webkit-box;
-	-o-text-overflow: ellipsis;
-	   text-overflow: ellipsis;
+	text-overflow: ellipsis;
 	word-break: break-word;
 	overflow: hidden;
 	-webkit-line-clamp: 3;

@@ -1,0 +1,4 @@
+<?php
+
+$MESS['CATALOG_BIZPROC_VARIATION_DOCUMENT_NAME'] = 'Вариация товара';
+$MESS['CATALOG_BIZPROC_VARIATION_PARENT_ID'] = 'ID родительского товара';

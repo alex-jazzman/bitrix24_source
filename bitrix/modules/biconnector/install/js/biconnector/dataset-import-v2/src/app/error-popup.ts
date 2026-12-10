@@ -5,19 +5,29 @@ import type { ButtonOptions } from 'ui.buttons';
 import { Icon, Outline } from 'ui.icon-set.api.core';
 import { resolveErrorHtml } from 'biconnector.error-message';
 
+import { captureOpener, makeRestoreFocus } from '../lib/focus-return';
+
+export type ErrorPopupFocus = {
+	opener?: HTMLElement | null,
+	fallback?: () => HTMLElement | null,
+};
+
 export function showErrorPopup(
 	error: { errors?: Array<{ message: string }>, message?: string } | unknown,
 	title?: string | null,
 	fallbackHtml?: string | null,
+	focus?: ErrorPopupFocus,
 ): void
 {
+	const opener = focus?.opener ?? captureOpener();
+	const fallback = focus?.fallback ?? ((): HTMLElement | null => null);
 	const safeTitle = title ?? Loc.getMessage('DATASET_IMPORT_V2_ERROR_POPUP_TITLE') ?? '';
 	const messageHtml = resolveErrorHtml(error, fallbackHtml ?? Loc.getMessage('DATASET_IMPORT_V2_SAVE_ERROR'));
 
 	const content = Tag.render`
 		<div class="biconnector-dataset-import-v2-error-popup" data-testid="dataset-import-error-popup">
 			<div class="biconnector-dataset-import-v2-error-popup__body">
-				<div class="biconnector-dataset-import-v2-error-popup__mascot"></div>
+				<div class="biconnector-dataset-import-v2-error-popup__mascot" aria-hidden="true"></div>
 				<div class="biconnector-dataset-import-v2-error-popup__text">
 					<h3 class="biconnector-dataset-import-v2-error-popup__title" id="biconnector-dataset-import-v2-error-popup-title">${Text.encode(safeTitle)}</h3>
 					<div class="biconnector-dataset-import-v2-error-popup__description">${messageHtml}</div>
@@ -42,6 +52,7 @@ export function showErrorPopup(
 		ariaLabelledBy: 'biconnector-dataset-import-v2-error-popup-title',
 		focusTrap: {
 			initialFocus: 'first-tabbable',
+			restoreFocus: makeRestoreFocus(opener, fallback, () => popup.getPopupContainer()),
 		},
 	} as any);
 

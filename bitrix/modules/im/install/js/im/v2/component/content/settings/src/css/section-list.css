@@ -8,12 +8,16 @@
 	--im-settings-section-list__font-color_icon-active: #00ace3;
 
 	height: 100%;
-	width: 400px;
-	max-width: 400px;
+	width: var(--im-messenger__list_width);
+	max-width: var(--im-messenger__list_width);
 	flex-shrink: 0;
 	padding: 24px 16px;
 	background-color: var(--im-settings-section-list__background-color_content);
 	border-right: 1px solid var(--im-content-settings__background-color_border);
+}
+
+.bx-im-messenger__layout_content.--with-player-bar .bx-im-settings-section-list__container {
+	height: calc(100% - var(--im-messenger__player-bar_height));
 }
 
 .bx-im-settings-section-list__title {

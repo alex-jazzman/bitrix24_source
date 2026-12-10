@@ -1,4 +1,4 @@
-import { Loc, Extension } from 'main.core';
+import { Loc, Extension, Type } from 'main.core';
 
 import { postAccessPublicRights } from '../../api';
 import { buildPublicAccessItems } from '../consts';
@@ -72,7 +72,9 @@ export const SharingAccessPublicSettings = {
 		},
 		visibleCopyLink()
 		{
-			return this.isActivePublicLink && !this.isCopyLinkHiddenByDisableReason;
+			return this.isActivePublicLink
+				&& Type.isStringFilled(this.getPublicLink)
+				&& !this.isCopyLinkHiddenByDisableReason;
 		},
 		hasSavedPassword()
 		{

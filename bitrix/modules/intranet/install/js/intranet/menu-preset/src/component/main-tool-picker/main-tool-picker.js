@@ -10,7 +10,7 @@ import { HeadlineXl, TextMd, TextSm } from 'ui.system.typography.vue';
 
 import { getMainToolImageUrl, getMainToolPresentation } from '../../model/picker/presentation';
 import type { MainToolPresentation } from '../../model/picker/presentation';
-import type { MainToolOpeningReason, MainToolPickerState, MainToolPreset } from '../../model/picker/types';
+import type { MainToolPickerState, MainToolPreset } from '../../model/picker/types';
 import { ToolTile } from '../tool-tile/tool-tile';
 
 import './main-tool-picker.css';
@@ -22,11 +22,6 @@ export const MainToolPicker = defineComponent({
 		state: {
 			/** @type MainToolPickerState */
 			type: Object,
-			required: true,
-		},
-		openingReason: {
-			/** @type MainToolOpeningReason */
-			type: String,
 			required: true,
 		},
 		busy: { type: Boolean, required: true },
@@ -195,6 +190,15 @@ export const MainToolPicker = defineComponent({
 		this.isPrepared = false;
 	},
 	methods: {
+		reset(): void
+		{
+			this.closeHint();
+			this.selectedPresetId = this.state.forced
+				? this.state.forcedPresetId
+				: (this.state.hasPersonalChoice ? this.state.currentPresetId : null);
+			this.applyForAll = this.state.canManageAll && this.state.forced;
+			this.confirmationPending = false;
+		},
 		async prepareImages(): Promise<void>
 		{
 			if (!this.preparation.active || this.preparation.failed)
@@ -518,7 +522,7 @@ export const MainToolPicker = defineComponent({
 							class="intranet-main-tool-picker__description"
 							data-testid="intranet-main-tool-picker-description"
 						>
-							{{ loc(presentation.description) }}
+							{{ loc(presentation.description, { '#COPILOT_NAME#': state.copilotName }) }}
 						</TextMd>
 					</div>
 				</div>

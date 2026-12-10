@@ -13,8 +13,9 @@ import { useBlockPlacement } from './block-placement';
 import { useDisplacedBlocks } from './displaced-blocks';
 import { useGroupable, isCaptureCancelModifier } from './groupable';
 import { GESTURE_FRAME, useGestureRunner } from './gesture';
-import { replaceSelection } from './highlighted-blocks';
-import { DRAG_START_THRESHOLD } from '../constants';
+import { replaceSelection, toggleSelection } from './highlighted-blocks';
+import { isSelectionModifier } from './selection-modifier';
+import { DRAG_START_THRESHOLD, MOUSE_BUTTON } from '../constants';
 import { type PlacementRect } from '../utils';
 import { type DiagramBlock, type DiagramBlockId, type Point } from '../types';
 
@@ -552,6 +553,19 @@ export function useMoveableBlock(
 	function onMouseDown(event: MouseEvent): void
 	{
 		const blockId = toValue(block).id;
+
+		// With the modifier the press collects the selection by hand and does nothing else. The
+		// bubbling has to stop here: the gesture is the one that normally stops it, and without it
+		// the press would reach the canvas and draw a frame over the node just taken out of the set.
+		// The right button is left to the context menu: it falls through and is handled like a press
+		// without the modifier.
+		if (event.button === MOUSE_BUTTON.LEFT && isSelectionModifier(event))
+		{
+			event.stopPropagation();
+			toggleSelection(highlitedBlockIds, blockId);
+
+			return;
+		}
 
 		if (!toValue(highlitedBlockIds).includes(blockId))
 		{

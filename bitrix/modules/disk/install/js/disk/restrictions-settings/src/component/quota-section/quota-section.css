@@ -1,0 +1,42 @@
+.disk-restrictions-settings-quota-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xl);
+}
+
+.disk-restrictions-settings-quota-section__head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.disk-restrictions-settings-quota-section__subtitle,
+.disk-restrictions-settings-quota-section__recalc {
+	color: var(--ui-color-base-4);
+}
+
+/* One row over the list: the filter of the page on the left, and on the right the one thing that
+   adds to it. The filter takes whatever room is left - it is typed into, and the button is read. */
+.disk-restrictions-settings-quota-section__toolbar {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+.disk-restrictions-settings-quota-section__filter {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+/* The news of the limits that came off is shown away from the section and after the rows are gone,
+   so its markup is built by the section and lives on its own. */
+.disk-restrictions-settings-quota-section__removed {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.disk-restrictions-settings-quota-section__removed-text {
+	color: var(--ui-color-base-4);
+}

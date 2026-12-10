@@ -5,8 +5,13 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
+use Bitrix\Bizproc\Internal\Service\WorkflowState\IterationBudgetHolder;
+
 class CBPWhileActivity extends CBPCompositeActivity implements IBPActivityEventListener
 {
+	/** The one condition kind an AI agent composes for a loop; every other installed kind is carried verbatim. */
+	public const AI_AUTHORABLE_CONDITION = 'fieldcondition';
+
 	private const CYCLE_LIMIT = 1000;
 	private int $cycleCounter = 0;
 	private int $rootCycleCounter = 0;
@@ -160,6 +165,27 @@ class CBPWhileActivity extends CBPCompositeActivity implements IBPActivityEventL
 		return false;
 	}
 
+	public static function getAiPassthroughSettingNames(array $documentType): array
+	{
+		// The condition is stored under a property key equal to the condition code; take the codes from the
+		// same source as the graph.
+		return \Bitrix\Bizproc\Integration\AiAssistant\ConditionSettingNames::all($documentType);
+	}
+
+	/**
+	 * A loop restricts every condition kind but {@see self::AI_AUTHORABLE_CONDITION}, which is stricter than the
+	 * branch: there an unauthorable kind is only the executable one, here it is everything the agent does not
+	 * compose. The loop has no "otherwise" state to fall back on - an empty condition means the body never runs -
+	 * so a kind the agent cannot compose has to arrive from the published version or not at all.
+	 */
+	public static function getAiRestrictedSettingNames(array $documentType): array
+	{
+		return array_values(array_diff(
+			\Bitrix\Bizproc\Integration\AiAssistant\ConditionSettingNames::all($documentType),
+			[self::AI_AUTHORABLE_CONDITION],
+		));
+	}
+
 	public static function GetPropertiesDialog(
 		$documentType,
 		$activityName,
@@ -264,15 +290,14 @@ class CBPWhileActivity extends CBPCompositeActivity implements IBPActivityEventL
 		$arErrors = [];
 
 		$runtime = CBPRuntime::GetRuntime();
-		$arActivities = $runtime->SearchActivitiesByType("condition");
+		$propertyCodes = is_array($arTestProperties) ? array_keys($arTestProperties) : [];
+		$arActivities = $runtime->searchConditionActivities($propertyCodes);
 		$conditionFound = false;
 
 		foreach ($arTestProperties as $key => $value)
 		{
-			if (array_key_exists(mb_strtolower($key), $arActivities))
+			if (array_key_exists(mb_strtolower($key), $arActivities) && $runtime->IncludeActivityFile($key))
 			{
-				$runtime->IncludeActivityFile($key);
-
 				$arErrors = array_merge(
 					CBPActivityCondition::CallStaticMethod(
 						$key,
@@ -369,6 +394,21 @@ class CBPWhileActivity extends CBPCompositeActivity implements IBPActivityEventL
 			throw new \CBPInvalidOperationException(GetMessage("BPWA_CYCLE_LIMIT"));
 		}
 
+		$budgetHolder = $this->getRootActivity();
+		if ($budgetHolder instanceof IterationBudgetHolder)
+		{
+			if ($budgetHolder->isIterationBudgetExhausted())
+			{
+				$this->trackError(
+					GetMessage('BPWA_ROOT_CYCLE_LIMIT', ['#LIMIT#' => $budgetHolder->getIterationBudgetLimit()])
+				);
+
+				return false;
+			}
+
+			return true;
+		}
+
 		// root counter
 		static $rootLimit;
 		$rootLimit ??= \Bitrix\Main\Config\Option::get('bizproc', 'limit_while_iterations', 1000);
@@ -390,6 +430,14 @@ class CBPWhileActivity extends CBPCompositeActivity implements IBPActivityEventL
 
 	private function incrementRootIterationsCounter(): void
 	{
+		$budgetHolder = $this->getRootActivity();
+		if ($budgetHolder instanceof IterationBudgetHolder)
+		{
+			$budgetHolder->consumeIterationBudget();
+
+			return;
+		}
+
 		$rootWhile = $this->getRootWhileActivity();
 		$rootWhile->rootCycleCounter++;
 	}

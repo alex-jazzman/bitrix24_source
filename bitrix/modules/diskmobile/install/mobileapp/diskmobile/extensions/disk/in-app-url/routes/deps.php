@@ -7,6 +7,7 @@ return [
 		'rest',
 		'statemanager/redux/store',
 		'toast',
+		'type',
 		'utils/file',
 		'utils/string',
 		'utils/url',

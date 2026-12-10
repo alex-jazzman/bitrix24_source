@@ -33,6 +33,8 @@ Extension::load([
 	'ui.design-tokens',
 	'ui.dialogs.messagebox',
 	'ui.fonts.opensans',
+	'ui.a11y',
+	'salescenter.a11y',
 ]);
 
 Bitrix24Manager::getInstance()->addIntegrationRequestButtonToToolbar(
@@ -60,7 +62,7 @@ Bitrix24Manager::getInstance()->addFeedbackButtonToToolbar();
 			if(!empty($panel['title']))
 			{
 				?>
-				<div class="salescenter-block-title"><?=$panel['title'];?></div>
+				<div class="salescenter-block-title" role="heading" aria-level="2"><?=$panel['title'];?></div>
 				<?php
 			}
 			?>

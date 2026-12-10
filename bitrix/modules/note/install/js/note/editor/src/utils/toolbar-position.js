@@ -43,11 +43,13 @@ export function calculateToolbarPosition({ root, anchor, toolbarTop, viewportPad
 	const rootRect = root.getBoundingClientRect();
 	const anchorRect = anchor.getBoundingClientRect();
 	const shouldFix = anchorRect.top <= toolbarTop && rootRect.bottom > (toolbarTop + 110);
+	const areaLeft = rootRect.left;
+	const areaWidth = rootRect.width;
 	const maxViewportWidth = Math.max(0, window.innerWidth - (viewportPadding * 2));
-	const toolbarMaxWidth = Math.max(1, Math.min(rootRect.width, maxViewportWidth));
-	const center = rootRect.left + (rootRect.width / 2);
+	const toolbarMaxWidth = Math.max(1, Math.min(areaWidth, maxViewportWidth));
+	const center = areaLeft + (areaWidth / 2);
 	const halfWidth = toolbarMaxWidth / 2;
-	const minLeft = rootRect.left + halfWidth;
+	const minLeft = areaLeft + halfWidth;
 	const maxLeft = rootRect.right - halfWidth;
 	const toolbarLeft = minLeft <= maxLeft
 		? Math.min(maxLeft, Math.max(minLeft, center))

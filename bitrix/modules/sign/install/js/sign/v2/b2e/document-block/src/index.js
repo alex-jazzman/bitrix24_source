@@ -1,6 +1,7 @@
 import { Dom, Event, Loc, Tag, Text, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { MenuManager, Popup } from 'main.popup';
+import { LiveAnnouncer } from 'ui.a11y';
 import { UI } from 'ui.notification';
 import { type Api } from 'sign.v2.api';
 
@@ -43,6 +44,7 @@ export class DocumentBlock extends EventEmitter
 	#layout: HTMLElement | null = null;
 	#menuId: string;
 	#menuButton: HTMLElement | null = null;
+	#replaceConfirm: ReplaceConfirm | null = null;
 
 	constructor(config: DocumentBlockConfig)
 	{
@@ -50,7 +52,12 @@ export class DocumentBlock extends EventEmitter
 		this.setEventNamespace('BX.Sign.V2.B2e.DocumentBlock');
 
 		this.#documentData = { ...config.documentData };
-		this.#options = config.options || {};
+		this.#options = {
+			...config.options,
+			isPlaceholderDocument: Type.isBoolean(this.#documentData.hasPlaceholders)
+				? this.#documentData.hasPlaceholders
+				: config.options?.isPlaceholderDocument === true,
+		};
 		this.#api = config.api;
 		this.#isTemplateMode = config.isTemplateMode ?? false;
 
@@ -97,6 +104,8 @@ export class DocumentBlock extends EventEmitter
 
 	destroy(): void
 	{
+		this.#replaceConfirm?.destroy();
+		this.#replaceConfirm = null;
 		if (this.#layout)
 		{
 			Dom.remove(this.#layout);
@@ -117,7 +126,7 @@ export class DocumentBlock extends EventEmitter
 				type="button"
 				aria-haspopup="menu"
 				aria-expanded="false"
-				aria-label="${Text.encode(Loc.getMessage('SIGN_DOCUMENT_BLOCK_EDIT_BUTTON'))}"
+				aria-label="${Text.encode(Loc.getMessage('SIGN_DOCUMENT_BLOCK_MENU_BUTTON'))}"
 				data-test-id="sign-document-block__menu-btn"
 			>
 				<span class="sign-b2e-document-setup__menu-btn-icon"></span>
@@ -132,6 +141,7 @@ export class DocumentBlock extends EventEmitter
 		return Tag.render`
 			<div
 				class="sign-b2e-document-setup__document-block${this.#options.isLoading ? ` ${loadingClass}` : ''}"
+				aria-busy="${this.#options.isLoading === true ? 'true' : 'false'}"
 				data-id="document-id-${documentId}"
 				data-test-id="sign-document-block__item-${documentType}-${documentId}"
 			>
@@ -146,6 +156,7 @@ export class DocumentBlock extends EventEmitter
 				</span>
 				<div class="sign-b2e-document-setup__document-block_inner">
 					${this.#createTitleWithEdit()}
+					${this.#createFillingModeInfo()}
 					<span class="sign-b2e-document-setup__document-block_loading-info">
 						${Text.encode(Loc.getMessage('SIGN_DOCUMENT_BLOCK_LOADING_INFO'))}
 					</span>
@@ -165,6 +176,9 @@ export class DocumentBlock extends EventEmitter
 			return;
 		}
 
+		const fillingModeInfo = this.#layout.querySelector('.sign-b2e-document-setup__document-block_info');
+		fillingModeInfo.hidden = loading || !Type.isBoolean(this.#documentData.hasPlaceholders);
+
 		if (loading)
 		{
 			Dom.addClass(this.#layout, loadingClass);
@@ -173,6 +187,10 @@ export class DocumentBlock extends EventEmitter
 		{
 			Dom.removeClass(this.#layout, loadingClass);
 		}
+
+		// the busy card is released last: the mode line inside it announces the mode that came with
+		// the loading only once the card stops being busy
+		Dom.attr(this.#layout, 'aria-busy', loading ? 'true' : 'false');
 	}
 
 	#getIcon(): string
@@ -191,10 +209,34 @@ export class DocumentBlock extends EventEmitter
 		;
 	}
 
+	#createFillingModeInfo(): HTMLElement
+	{
+		const messageCode = this.#documentData.hasPlaceholders === true
+			? 'SIGN_DOCUMENT_BLOCK_FILLING_MODE_CODES'
+			: 'SIGN_DOCUMENT_BLOCK_FILLING_MODE_BLOCKS'
+		;
+		// the mode changes in place after an upload or a replacement, so the line announces itself
+		const info = Tag.render`
+			<div
+				class="sign-b2e-document-setup__document-block_info"
+				aria-live="polite"
+				data-test-id="sign-document-block__filling-mode"
+			>
+			</div>
+		`;
+		info.textContent = Type.isBoolean(this.#documentData.hasPlaceholders) ? Loc.getMessage(messageCode) : '';
+		info.hidden = this.#options.isLoading || !Type.isBoolean(this.#documentData.hasPlaceholders);
+
+		return info;
+	}
+
 	#createTitleWithEdit(): HTMLElement
 	{
 		const title = Text.encode(this.#documentData.title);
 
+		// The pencil is the control of the renaming: a real button keeps it in the Tab order and
+		// gives it a name, while Enter and Space come from the native semantics. Its click bubbles
+		// to the wrapper, which stays clickable for the pointer, so both ways share one handler.
 		return Tag.render`
 			<div
 				class="sign-b2e-document-setup__document-block_title-wrapper"
@@ -210,24 +252,36 @@ export class DocumentBlock extends EventEmitter
 				>
 					${title}
 				</span>
-				<span
+				<button
+					type="button"
 					class="sign-b2e-document-setup__document-block_edit-title-btn"
+					aria-label="${Text.encode(Loc.getMessage('SIGN_DOCUMENT_BLOCK_TITLE_EDIT_BUTTON'))}"
 					data-test-id="sign-document-block__edit-title-btn"
 				>
-				</span>
+				</button>
 			</div>
 		`;
 	}
 
 	#createTitleEditor(): HTMLElement
 	{
-		const input = Tag.render`<input type="text" class="sign-b2e-document-setup__title-editor-input" data-test-id="sign-document-block__title-input" maxlength="255" />`;
+		const input = Tag.render`
+			<input
+				type="text"
+				class="sign-b2e-document-setup__title-editor-input"
+				aria-label="${Text.encode(Loc.getMessage('SIGN_DOCUMENT_BLOCK_TITLE_INPUT_LABEL'))}"
+				data-test-id="sign-document-block__title-input"
+				maxlength="255"
+			/>
+		`;
 		const saveButton = Tag.render`
-			<span
+			<button
+				type="button"
 				class="ui-btn ui-btn-sm ui-btn --air sign-b2e-document-setup__title-editor_ok-btn"
+				aria-label="${Text.encode(Loc.getMessage('SIGN_DOCUMENT_BLOCK_TITLE_SAVE_BUTTON'))}"
 				data-test-id="sign-document-block__title-ok-btn"
 			>
-			</span>
+			</button>
 		`;
 
 		input.value = this.#documentData.title ?? '';
@@ -242,14 +296,16 @@ export class DocumentBlock extends EventEmitter
 						${input}
 					</span>
 					${saveButton}
-					<span
+					<button
+						type="button"
 						class="sign-b2e-document-setup__title-editor_discard-btn"
+						aria-label="${Text.encode(Loc.getMessage('SIGN_DOCUMENT_BLOCK_TITLE_DISCARD_BUTTON'))}"
 						data-test-id="sign-document-block__title-discard-btn"
-						onclick="${({ target }) => {
-							this.#toggleTitleEditor(target, false);
+						onclick="${({ currentTarget }) => {
+							this.#toggleTitleEditor(currentTarget, false);
 						}}"
 					>
-					</span>
+					</button>
 				</div>
 			</div>
 		`;
@@ -258,18 +314,34 @@ export class DocumentBlock extends EventEmitter
 	#toggleTitleEditor(button: HTMLElement, shouldShow: boolean): void
 	{
 		const documentBlock = button.closest('.sign-b2e-document-setup__document-block');
-		const innerBlock = documentBlock.querySelector('.sign-b2e-document-setup__document-block_inner');
+		const titleSelector = shouldShow
+			? '.sign-b2e-document-setup__document-block_title-wrapper'
+			: '.sign-b2e-document-setup__title-editor'
+		;
+		const replaced = documentBlock.querySelector(titleSelector);
+		const heldFocus = replaced?.contains(document.activeElement) === true;
+		const replacement = shouldShow ? this.#createTitleEditor() : this.#createTitleWithEdit();
+		Dom.replace(replaced, replacement);
 
-		if (shouldShow)
+		if (heldFocus)
 		{
-			Dom.clean(innerBlock);
-			Dom.append(this.#createTitleEditor(), innerBlock);
-
-			return;
+			this.#focusEditorEntryPoint(replacement, shouldShow);
 		}
+	}
 
-		Dom.clean(innerBlock);
-		Dom.append(this.#createTitleWithEdit(), innerBlock);
+	/**
+	 * The replaced node takes the focus away with itself, so the control that continues the
+	 * scenario takes it over in the same task: the field of the editor when it opens, the pencil
+	 * that opened it when it closes. The focus never reaches the body, and closing returns it to
+	 * the initiator instead of to a container that says nothing.
+	 */
+	#focusEditorEntryPoint(replacement: HTMLElement, shouldShow: boolean): void
+	{
+		const target = shouldShow
+			? replacement.querySelector('.sign-b2e-document-setup__title-editor-input')
+			: replacement.querySelector('.sign-b2e-document-setup__document-block_edit-title-btn')
+		;
+		target?.focus();
 	}
 
 	#focusInput(input: HTMLElement): void
@@ -378,6 +450,7 @@ export class DocumentBlock extends EventEmitter
 		const menuButtons = [
 			{
 				text: Loc.getMessage('SIGN_DOCUMENT_BLOCK_EDIT_BUTTON'),
+				dataset: { testid: 'sign-document-block-menu-edit' },
 				onclick: (event, item) => {
 					this.emit('edit', {
 						documentData: this.#documentData,
@@ -388,6 +461,7 @@ export class DocumentBlock extends EventEmitter
 			},
 			{
 				text: Loc.getMessage('SIGN_DOCUMENT_BLOCK_REPLACE_BUTTON'),
+				dataset: { testid: 'sign-document-block-menu-replace' },
 				onclick: () => {
 					closeMenu();
 					this.#openReplaceFileDialog();
@@ -399,6 +473,7 @@ export class DocumentBlock extends EventEmitter
 		{
 			menuButtons.push({
 				text: Loc.getMessage('SIGN_DOCUMENT_BLOCK_DELETE_BUTTON'),
+				dataset: { testid: 'sign-document-block-menu-delete' },
 				onclick: () => {
 					closeMenu();
 					this.emit('delete', {
@@ -414,6 +489,7 @@ export class DocumentBlock extends EventEmitter
 		{
 			menuButtons.push({
 				text: Loc.getMessage('SIGN_DOCUMENT_BLOCK_DOWNLOAD_BUTTON'),
+				dataset: { testid: 'sign-document-block-menu-download' },
 				onclick: () => {
 					closeMenu();
 					this.#downloadBlank();
@@ -445,14 +521,33 @@ export class DocumentBlock extends EventEmitter
 		Dom.remove(link);
 	}
 
-	async #openReplaceFileDialog(): Promise<void>
+	#createReplaceConfirm(): ReplaceConfirm
 	{
-		const replaceConfirm = new ReplaceConfirm({
+		return new ReplaceConfirm({
 			documentId: this.#documentData.id,
 			isPlaceholderDocument: this.#options.isPlaceholderDocument,
-		});
+			autoDetectType: true,
+			sourceFileIsDocx: this.#documentData.sourceFileIsDocx,
+			loadSourceFileIsDocx: async () => {
+				const documentData = await this.#api.loadDocument(this.#documentData.uid);
+				this.#documentData.sourceFileIsDocx = documentData.sourceFileIsDocx;
 
-		const result = await replaceConfirm.open();
+				return documentData.sourceFileIsDocx;
+			},
+			returnFocusElement: this.#menuButton,
+		});
+	}
+
+	async #openReplaceFileDialog(): Promise<void>
+	{
+		if (this.#replaceConfirm || this.#options.isLoading)
+		{
+			return;
+		}
+
+		this.#replaceConfirm = this.#createReplaceConfirm();
+		const result = await this.#replaceConfirm.open();
+		this.#replaceConfirm = null;
 		if (!result)
 		{
 			return;
@@ -464,19 +559,65 @@ export class DocumentBlock extends EventEmitter
 			{
 				this.#showReplaceInvalidExtensionPopup();
 			}
+			else
+			{
+				this.#showReplaceSourceError();
+			}
 
 			return;
 		}
 
+		const newFileIsDocx = result[0].name.toLowerCase().endsWith('.docx');
 		this.emit('replaceConfirmed', {
 			documentData: this.#documentData,
 			isPlaceholderDocument: this.#options.isPlaceholderDocument,
 			files: result,
+			newFileIsDocx,
+			confirmReplacement: (actualNewFileIsDocx: boolean) => {
+				return this.#confirmReplacement(actualNewFileIsDocx, newFileIsDocx);
+			},
+		});
+	}
+
+	async #confirmReplacement(newFileIsDocx: boolean, confirmedFileIsDocx: boolean): Promise<boolean>
+	{
+		if (this.#replaceConfirm || !Type.isBoolean(newFileIsDocx) || !this.#layout?.isConnected)
+		{
+			return false;
+		}
+
+		if (newFileIsDocx === confirmedFileIsDocx)
+		{
+			return true;
+		}
+
+		this.#replaceConfirm = this.#createReplaceConfirm();
+		const result = await this.#replaceConfirm.confirm(newFileIsDocx);
+		this.#replaceConfirm = null;
+		if (result && !Array.isArray(result))
+		{
+			this.#showReplaceSourceError();
+		}
+
+		return Array.isArray(result);
+	}
+
+	#showReplaceSourceError(): void
+	{
+		const message = Loc.getMessage('SIGN_DOCUMENT_BLOCK_REPLACE_SOURCE_UNAVAILABLE');
+		// the balloon carries the outcome for the eye only and takes no focus
+		LiveAnnouncer.announce(message, 'assertive');
+		UI.Notification.Center.notify({
+			content: message,
 		});
 	}
 
 	#showReplaceInvalidExtensionPopup(): void
 	{
+		const message = Loc.getMessage('SIGN_DOCUMENT_BLOCK_REPLACE_INVALID_EXTENSION_AUTO_HINT');
+		// the popup closes itself in seconds and never takes the focus, so the rejected file is
+		// announced separately - and the announcement reaches the user even without the anchor
+		LiveAnnouncer.announce(message, 'assertive');
 		if (!this.#menuButton || !this.#menuButton.isConnected)
 		{
 			return;
@@ -495,14 +636,10 @@ export class DocumentBlock extends EventEmitter
 			const offsetLeft = Math.round((buttonWidth - popupWidth) / 2 + angleLeftOffset);
 			const angleOffset = Math.round(popupWidth / 2 - arrowHalfWidth);
 
-			const messageCode = this.#options.isPlaceholderDocument
-				? 'SIGN_DOCUMENT_BLOCK_REPLACE_INVALID_EXTENSION_HINT'
-				: 'SIGN_DOCUMENT_BLOCK_REPLACE_INVALID_EXTENSION_MIXED_HINT'
-			;
 			const popup = new Popup({
 				id: `sign-b2e-document-replace-invalid-ext-${this.#documentData.id}`,
 				bindElement: this.#menuButton,
-				content: Loc.getMessage(messageCode),
+				content: message,
 				padding: 10,
 				offsetLeft,
 				angle: {

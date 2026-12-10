@@ -45,7 +45,7 @@ const parserOptionsSymbol: Symbol = Symbol('parserOptions');
  */
 export class Formatter
 {
-	[formattersSymbol]: Map<any, any> = new Map();
+	[formattersSymbol]: Map<string, NodeFormatter> = new Map();
 	[onUnknownSymbol]: (UnknownNodeCallbackOptions) => NodeFormatter | null = null;
 	[dataSymbol]: FormatterData | null = null;
 	[parserOptionsSymbol]: ParserOptions = {};
@@ -164,7 +164,7 @@ export class Formatter
 		return this.runOnUnknown({ node, formatter: this });
 	}
 
-	getNodeFormatters(): Array<NodeFormatter>
+	getNodeFormatters(): Map<string, NodeFormatter>
 	{
 		return this[formattersSymbol];
 	}

@@ -2,9 +2,10 @@
 	position: relative;
 }
 
-.ui-draggable--disable-user-select {
-	-webkit-user-select: none;
-	        user-select: none;
+.ui-draggable--disable-user-select,
+.ui-draggable--disable-user-select * {
+	-webkit-user-select: none !important;
+	        user-select: none !important;
 }
 
 .ui-draggable--type-move .ui-draggable--source,

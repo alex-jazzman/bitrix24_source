@@ -17,6 +17,7 @@ const Vue = BitrixVue as unknown as { createApp: (...args: unknown[]) => App };
 
 interface IncomingCallConfig
 {
+	callId?: string | number;
 	callType?: string;
 	callerName?: string;
 	callerAvatar?: string;
@@ -50,6 +51,7 @@ interface IncomingDocumentAttributes
 }
 
 type IncomingCallMountProps = IncomingCallParams & {
+	callId?: string | number;
 	languageId?: string;
 	lang?: string;
 	title?: string;
@@ -137,6 +139,7 @@ export class IncomingCall extends EventEmitter
 	static mount(container: HTMLElement, props: IncomingCallMountProps): MountResult
 	{
 		const pinia = createPinia();
+		const broadcastChannel = props.isDesktop ? new BroadcastChannel('IncomingNotification') : null;
 
 		const rootComponent = {
 			name: 'CallIncomingApplication',
@@ -144,6 +147,17 @@ export class IncomingCall extends EventEmitter
 			methods: {
 				onButtonClick(data: Record<string, unknown>): void
 				{
+					if (broadcastChannel)
+					{
+						broadcastChannel.postMessage({
+							type: 'desktopWindowButtonClick',
+							callId: props.callId,
+							data,
+						});
+
+						return;
+					}
+
 					DesktopApi.emitToMainWindow(IncomingCallInternalEvent.onButtonClick, [data]);
 				},
 			},
@@ -188,16 +202,15 @@ export class IncomingCall extends EventEmitter
 
 		DesktopApi.emitToMainWindow(IncomingCallInternalEvent.contentReady);
 
-		if (props.callType === 'regular')
+		if (broadcastChannel)
 		{
-			const broadcastChannel = new BroadcastChannel('IncomingNotification');
 			broadcastChannel.postMessage({ type: 'desktopWindowIsReady' });
-			broadcastChannel.close();
 		}
 
 		return {
 			unmount: (): void => {
 				DesktopApi.unsubscribe(IncomingCallInternalEvent.setHasCamera, onSetHasCamera);
+				broadcastChannel?.close();
 				app.unmount();
 			},
 		};
@@ -448,18 +461,27 @@ export class IncomingCall extends EventEmitter
 		DesktopApi.subscribe(IncomingCallInternalEvent.contentReady, this.#contentReadyHandler);
 		DesktopApi.subscribe(IncomingCallInternalEvent.onButtonClick, this.#buttonClickHandler);
 
-		if (this.#callType === 'regular')
-		{
-			this.#broadcastChannel = new BroadcastChannel('IncomingNotification');
-			this.#broadcastChannel.onmessage = (event: MessageEvent): void => {
-				if (event.data?.type === 'desktopWindowIsReady')
-				{
-					this.#setDesktopWindowDimensions();
-				}
-			};
-		}
+		this.#broadcastChannel = new BroadcastChannel('IncomingNotification');
+		this.#broadcastChannel.onmessage = (event: MessageEvent): void => {
+			if (event.data?.type === 'desktopWindowIsReady')
+			{
+				this.#setDesktopWindowDimensions();
+
+				return;
+			}
+
+			if (
+				event.data?.type === 'desktopWindowButtonClick'
+				&& event.data.callId === this.#config.callId
+				&& Type.isPlainObject(event.data.data)
+			)
+			{
+				this.#onDesktopButtonClick(event.data.data);
+			}
+		};
 
 		const props = {
+			callId: this.#config.callId,
 			callType: this.#config.callType,
 			callerName: this.#config.callerName,
 			callerAvatar: this.#config.callerAvatar ?? '',

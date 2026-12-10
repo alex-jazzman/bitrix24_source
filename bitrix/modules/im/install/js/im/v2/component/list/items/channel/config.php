@@ -18,6 +18,7 @@ return [
 		'im.v2.lib.confirm',
 		'im.v2.lib.layout',
 		'im.v2.lib.menu',
+		'im.v2.lib.recent',
 		'im.v2.lib.rest',
 		'im.v2.provider.service.recent',
 		'main.core',

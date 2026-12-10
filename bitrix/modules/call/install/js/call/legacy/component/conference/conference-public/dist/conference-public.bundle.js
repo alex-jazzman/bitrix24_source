@@ -990,12 +990,9 @@
 				const startDate = this.conferenceStartDate;
 				const currentDate = new Date();
 				let durationInSeconds = Math.floor((currentDate - startDate) / 1000);
-				let minutes = 0;
-				if (durationInSeconds > 60) {
-					minutes = Math.floor(durationInSeconds / 60);
-					if (minutes < 10) {
-						minutes = '0' + minutes;
-					}
+				let minutes = Math.floor(durationInSeconds / 60);
+				if (minutes < 10) {
+					minutes = '0' + minutes;
 				}
 				let seconds = durationInSeconds - minutes * 60;
 				if (seconds < 10) {
@@ -1408,7 +1405,7 @@
 			formattedSubtitle() {
 				let subtitle = '';
 				const role = this.$Bitrix.Loc.getMessage(this.user.id === this.chatOwner ? 'BX_IM_COMPONENT_CALL_USER_LIST_STATUS_OWNER' : 'BX_IM_COMPONENT_CALL_USER_LIST_STATUS_PARTICIPANT');
-				if (this.user.id === this.currentUser) {
+				if (this.user.id === this.currentUserId) {
 					subtitle = this.$Bitrix.Loc.getMessage('BX_IM_COMPONENT_CALL_USER_LIST_STATUS_CURRENT_USER_MSGVER_1', {
 						'#ROLE#': role
 					});
@@ -1896,11 +1893,10 @@
 					});
 				});
 			},
-			onUserChangeName({
+			async onUserChangeName({
 				user,
 				newName
 			}) {
-				const method = user.id === this.userId ? 'call.user.update' : 'call.user.force.rename';
 				const oldName = user.name;
 				this.$store.dispatch('users/update', {
 					id: user.id,
@@ -1909,24 +1905,50 @@
 						lastActivityDate: new Date()
 					}
 				});
-				this.$Bitrix.RestClient.get().callMethod(method, {
+				const outcome = await this.requestRename(user, newName);
+
+				// Only a refusal is worth a rollback. An unknown outcome leaves the request on the
+				// wire, so the server may hold the new name already and pull may have applied it —
+				// putting the old one back would overwrite what has just arrived.
+				if (outcome === call_const.RenameOutcome.refused) {
+					// A newer rename may have been requested while this one was on the wire; rolling
+					// back then would show a name from two steps ago. Roll back only our own optimism.
+					const current = this.$store.getters['users/get'](user.id);
+					if (!current || current.name === newName) {
+						this.$store.dispatch('users/update', {
+							id: user.id,
+							fields: {
+								name: oldName,
+								lastActivityDate: new Date()
+							}
+						});
+					}
+					return;
+				}
+				if (outcome !== call_const.RenameOutcome.accepted) {
+					return;
+				}
+				im_lib_logger.Logger.warn('Conference: rename completed', user.id, newName);
+				if (oldName === this.$Bitrix.Loc.getMessage('BX_IM_COMPONENT_CALL_DEFAULT_USER_NAME')) {
+					this.getApplication().setUserWasRenamed();
+				}
+			},
+			// Own name goes through the application: it carries the guest call auth, refreshes the
+			// personal token and delivers the new name to the call room.
+			requestRename(user, newName) {
+				if (user.id === this.userId) {
+					return this.getApplication().renameGuest(newName);
+				}
+				return this.$Bitrix.RestClient.get().callMethod('call.user.force.rename', {
 					name: newName,
 					chat_id: this.application.dialog.chatId,
 					user_id: user.id
-				}).then(() => {
-					im_lib_logger.Logger.warn('Conference: rename completed', user.id, newName);
-					if (oldName === this.$Bitrix.Loc.getMessage('BX_IM_COMPONENT_CALL_DEFAULT_USER_NAME')) {
-						this.getApplication().setUserWasRenamed();
-					}
-				}).catch(error => {
+				}).then(() => call_const.RenameOutcome.accepted).catch(error => {
 					im_lib_logger.Logger.error('Conference: renaming error', error);
-					this.$store.dispatch('users/update', {
-						id: user.id,
-						fields: {
-							name: oldName,
-							lastActivityDate: new Date()
-						}
-					});
+
+					// Same split as for our own rename: a broken transport says nothing about what
+					// the server did, so it must not be reported as a refusal.
+					return call_const.classifyRenameFailure(error);
 				});
 			},
 			onUserMenuPin({

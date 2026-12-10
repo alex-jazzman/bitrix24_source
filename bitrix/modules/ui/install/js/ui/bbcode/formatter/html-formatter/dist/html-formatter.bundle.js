@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.UI = this.BX.UI || {};
 this.BX.UI.BBCode = this.BX.UI.BBCode || {};
-(function (exports, main_core, ui_bbcode_formatter, ui_bbcode_model, ui_smiley, ui_codeParser, ui_videoService) {
+(function (exports, main_core, ui_bbcode_formatter, ui_bbcode_model, ui_smiley, ui_codeParser, ui_bbcode_parser, ui_videoService) {
 	'use strict';
 
 	function createEmptyParagraphs(scheme, count = 1) {
@@ -84,7 +84,7 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 					const mode = formatter.getContainerMode();
 					if (mode === 'void' || mode === 'collapsed') {
 						const container = main_core.Tag.render`<div class="ui-typography-container --${mode}"></div>`;
-						container.appendChild(element);
+						main_core.Dom.append(element, container);
 						return container;
 					}
 					return element;
@@ -116,7 +116,8 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 					const text = node.toString({
 						encode: false
 					});
-					if (findParent(node, parent => parent.getName() === 'code')) {
+					// code, inline or not, shows its text as it is
+					if (findParent(node, parent => ['code', 'icode'].includes(parent.getName()))) {
 						return document.createTextNode(text);
 					}
 					const splits = this.#smileyParser.parse(text);
@@ -131,20 +132,20 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 					for (const split of splits) {
 						if (currentIndex < split.start) {
 							const chunk = document.createTextNode(text.slice(currentIndex, split.start));
-							fragment.appendChild(chunk);
+							main_core.Dom.append(chunk, fragment);
 						}
 						const typing = text.slice(split.start, split.end);
 						const smiley = ui_smiley.SmileyManager.get(typing);
 						if (smiley === null) {
-							fragment.appendChild(document.createTextNode(typing));
+							main_core.Dom.append(document.createTextNode(typing), fragment);
 						} else {
-							fragment.appendChild(this.createImg(smiley));
+							main_core.Dom.append(this.createImg(smiley), fragment);
 						}
 						currentIndex = split.end;
 					}
 					if (currentIndex < text.length) {
 						const tail = document.createTextNode(text.slice(currentIndex));
-						fragment.appendChild(tail);
+						main_core.Dom.append(tail, fragment);
 					}
 					return fragment;
 				},
@@ -198,6 +199,20 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 		}
 	}
 
+	class HrNodeFormatter extends ui_bbcode_formatter.NodeFormatter
+	{
+		constructor(options = {})
+		{
+			super({
+				name: 'hr',
+				convert() {
+					return main_core.Tag.render`<hr class="ui-typography-hr">`;
+				},
+				...options,
+			});
+		}
+	}
+
 	function normalizeLineBreaks(node) {
 		const scheme = node.getScheme();
 
@@ -228,6 +243,78 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 				}) {
 					return normalizeLineBreaks(node);
 				},
+				...options
+			});
+		}
+	}
+
+	/* eslint-disable max-classes-per-file -- the formatter registry is keyed by a single name, one class per level */
+	class HeadingNodeFormatter extends ui_bbcode_formatter.NodeFormatter {
+		constructor(options = {}) {
+			super({
+				convert({
+					node
+				}) {
+					return main_core.Dom.create({
+						tag: node.getName(),
+						attrs: {
+							className: `ui-typography-heading-${node.getName()}`
+						}
+					});
+				},
+				before({
+					node
+				}) {
+					return normalizeLineBreaks(node);
+				},
+				...options
+			});
+		}
+	}
+	class Heading1NodeFormatter extends HeadingNodeFormatter {
+		constructor(options = {}) {
+			super({
+				name: 'h1',
+				...options
+			});
+		}
+	}
+	class Heading2NodeFormatter extends HeadingNodeFormatter {
+		constructor(options = {}) {
+			super({
+				name: 'h2',
+				...options
+			});
+		}
+	}
+	class Heading3NodeFormatter extends HeadingNodeFormatter {
+		constructor(options = {}) {
+			super({
+				name: 'h3',
+				...options
+			});
+		}
+	}
+	class Heading4NodeFormatter extends HeadingNodeFormatter {
+		constructor(options = {}) {
+			super({
+				name: 'h4',
+				...options
+			});
+		}
+	}
+	class Heading5NodeFormatter extends HeadingNodeFormatter {
+		constructor(options = {}) {
+			super({
+				name: 'h5',
+				...options
+			});
+		}
+	}
+	class Heading6NodeFormatter extends HeadingNodeFormatter {
+		constructor(options = {}) {
+			super({
+				name: 'h6',
 				...options
 			});
 		}
@@ -325,7 +412,7 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 					element
 				}) {
 					const container = main_core.Tag.render`<div class="ui-typography-table-scroll"></div>`;
-					container.appendChild(element);
+					main_core.Dom.append(element, container);
 					return container;
 				},
 				...options
@@ -572,11 +659,22 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 		return nodes;
 	}
 
-	function validateUrl(url, allowDomainRelativeUrl = true) {
-		if (allowDomainRelativeUrl) {
-			return /^(http:|https:|mailto:|tel:|sms:|\/)/i.test(url);
+	class InlineCodeNodeFormatter extends ui_bbcode_formatter.NodeFormatter {
+		constructor(options = {}) {
+			super({
+				name: 'icode',
+				// the text inside comes as it is: the text formatter leaves code text alone
+				convert() {
+					return main_core.Dom.create({
+						tag: 'code',
+						attrs: {
+							className: 'ui-typography-text-code'
+						}
+					});
+				},
+				...options
+			});
 		}
-		return /^(http:|https:|mailto:|tel:|sms:)/i.test(url);
 	}
 
 	class LinkNodeFormatter extends ui_bbcode_formatter.NodeFormatter {
@@ -634,7 +732,7 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 						}
 						return node.getContent();
 					})();
-					if (validateUrl(sourceHref)) {
+					if (ui_bbcode_parser.validateUrl(sourceHref)) {
 						const {
 							defaultTarget = '_blank',
 							attributes
@@ -695,8 +793,8 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 					element
 				}) {
 					const [summary, ...content] = element.children;
-					element.appendChild(summary);
-					element.appendChild(main_core.Dom.create({
+					main_core.Dom.append(summary, element);
+					main_core.Dom.append(main_core.Dom.create({
 						tag: 'div',
 						attrs: {
 							className: 'ui-typography-spoiler-content'
@@ -705,7 +803,7 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 							spoilerContent: 'true'
 						},
 						children: [...content]
-					}));
+					}), element);
 					return element;
 				},
 				...options
@@ -838,8 +936,33 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 		src,
 		width,
 		height,
+		alt = null,
 		viewerAttrs = {}
 	}) {
+		const image = main_core.Dom.create({
+			tag: 'img',
+			attrs: {
+				src,
+				className: 'ui-typography-image',
+				width,
+				loading: 'lazy'
+			},
+			style: {
+				aspectRatio: width > 0 && height > 0 ? `${width} / ${height}` : 'auto'
+			},
+			events: {
+				error: event => {
+					const img = event.target;
+					img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+					main_core.Dom.addClass(img.parentNode, '--error ui-icon-set__scope');
+				}
+			}
+		});
+
+		// Not through attrs: Dom.create drops an attribute with an empty value, and alt="" must stay
+		if (main_core.Type.isString(alt)) {
+			image.setAttribute('alt', alt);
+		}
 		return main_core.Dom.create({
 			tag: 'span',
 			attrs: {
@@ -849,30 +972,8 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 				decorator: true,
 				...viewerAttrs
 			},
-			children: [main_core.Dom.create({
-				tag: 'img',
-				attrs: {
-					src,
-					className: 'ui-typography-image',
-					width,
-					loading: 'lazy'
-				},
-				style: {
-					aspectRatio: width > 0 && height > 0 ? `${width} / ${height}` : 'auto'
-				},
-				events: {
-					error: event => {
-						const img = event.target;
-						img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-						main_core.Dom.addClass(img.parentNode, '--error ui-icon-set__scope');
-					}
-				}
-			})]
+			children: [image]
 		});
-	}
-
-	function validateImageUrl(url) {
-		return /^(http:|https:|ftp:|\/)/i.test(url);
 	}
 
 	class ImageNodeFormatter extends ui_bbcode_formatter.NodeFormatter {
@@ -884,16 +985,19 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 				}) {
 					// [img]{url}[/img]
 					// [img width={width} height={height}]{url}[/img]
+					// [img width={width} height={height} alt="{alt}"]{url}[/img]
 					const src = node.getContent().trim();
 					let width = Number(node.getAttribute('width'));
 					let height = Number(node.getAttribute('height'));
 					width = main_core.Type.isNumber(width) && width > 0 ? Math.round(width) : null;
 					height = main_core.Type.isNumber(height) && height > 0 ? Math.round(height) : null;
-					if (validateImageUrl(src)) {
+					if (ui_bbcode_parser.validateImageUrl(src)) {
+						// createImageNode sets alt only for a string value
 						return createImageNode({
 							src,
 							width,
-							height
+							height,
+							alt: node.getAttribute('alt')
 						});
 					}
 					return document.createTextNode(node.toString());
@@ -949,21 +1053,6 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 		});
 	}
 
-	// eslint-disable-next-line no-control-regex
-	const ATTRIBUTE_WHITESPACES = /[\u0000-\u0020\u00A0\u1680\u180E\u2000-\u2029\u205F\u3000]/g;
-	const SAFE_URL = /^(?:(?:https?|ftps?|mailto):|[^a-z]|[+.a-z-]+(?:[^+.:a-z-]|$))/i;
-	function sanitizeUrl(url) {
-		if (!main_core.Type.isStringFilled(url)) {
-			return '';
-		}
-		const normalizedUrl = url.replaceAll(ATTRIBUTE_WHITESPACES, '');
-		return SAFE_URL.test(normalizedUrl) ? normalizedUrl : '';
-	}
-
-	function validateVideoUrl(url) {
-		return /^(http:|https:|\/)/i.test(url);
-	}
-
 	class VideoNodeFormatter extends ui_bbcode_formatter.NodeFormatter {
 		constructor(options = {}) {
 			super({
@@ -972,8 +1061,8 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 					node
 				}) {
 					// [video type={type} width={width} height={height}]{url}[/video]
-					const src = sanitizeUrl(node.getContent().trim());
-					if (!validateVideoUrl(src)) {
+					const src = ui_bbcode_parser.sanitizeUrl(node.getContent().trim());
+					if (!ui_bbcode_parser.validateVideoUrl(src)) {
 						return document.createTextNode(node.toString());
 					}
 					let width = Number(node.getAttribute('width'));
@@ -1114,7 +1203,15 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 		CodeNodeFormatter: CodeNodeFormatter,
 		DepartmentNodeFormatter: DepartmentNodeFormatter,
 		FileNodeFormatter: FileNodeFormatter,
+		Heading1NodeFormatter: Heading1NodeFormatter,
+		Heading2NodeFormatter: Heading2NodeFormatter,
+		Heading3NodeFormatter: Heading3NodeFormatter,
+		Heading4NodeFormatter: Heading4NodeFormatter,
+		Heading5NodeFormatter: Heading5NodeFormatter,
+		Heading6NodeFormatter: Heading6NodeFormatter,
+		HrNodeFormatter: HrNodeFormatter,
 		ImageNodeFormatter: ImageNodeFormatter,
+		InlineCodeNodeFormatter: InlineCodeNodeFormatter,
 		ItalicNodeFormatter: ItalicNodeFormatter,
 		LinebreakNodeFormatter: LinebreakNodeFormatter,
 		LinkNodeFormatter: LinkNodeFormatter,
@@ -1291,5 +1388,5 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 	exports.HtmlFormatter = HtmlFormatter;
 	exports.HtmlFormatterComponent = HtmlFormatterComponent;
 
-})(this.BX.UI.BBCode.Formatter = this.BX.UI.BBCode.Formatter || {}, BX, BX.UI.BBCode, BX.UI.BBCode, BX.UI.Smiley, BX.UI.CodeParser, BX.UI.VideoService);
+})(this.BX.UI.BBCode.Formatter = this.BX.UI.BBCode.Formatter || {}, BX, BX.UI.BBCode, BX.UI.BBCode, BX.UI.Smiley, BX.UI.CodeParser, BX.UI.BBCode, BX.UI.VideoService);
 //# sourceMappingURL=html-formatter.bundle.js.map

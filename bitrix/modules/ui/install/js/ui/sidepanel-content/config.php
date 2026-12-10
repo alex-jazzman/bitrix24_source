@@ -11,7 +11,6 @@ return [
 		'main.core',
 		'main.sidepanel',
 		'ui.sidepanel.layout',
-		'ui.helper',
 	],
 	'skip_core' => false,
 ];

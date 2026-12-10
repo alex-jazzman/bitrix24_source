@@ -77,6 +77,7 @@ export class ParametersStep extends StepWithErrors
 			this.#documentType,
 			{
 				signedDocumentId: this.#signedDocumentId,
+				templateId: this.#templateId,
 				onSubmit: () => this.emit('onEnterSubmit'),
 				// the form title is nested under the step heading
 				titleLevel: 3,

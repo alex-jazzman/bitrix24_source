@@ -3,6 +3,7 @@ import { Roles, type Params as RolesParams } from './roles';
 
 type Params = {
 	filterId: string,
+	filterFieldMode?: FilterFieldModeParams,
 	createNode: HTMLElement,
 	roles: RolesParams,
 	showPresetTourGuide: boolean,
@@ -10,6 +11,12 @@ type Params = {
 	groupId?: number,
 	analytics: Object,
 	isScrum: boolean,
+};
+
+type FilterFieldModeParams = {
+	fields: { [fieldId: string]: { modes: string[], union?: boolean } },
+	values: { [satelliteKey: string]: string },
+	presets: { [presetId: string]: { [satelliteKey: string]: string } },
 };
 
 export class TasksInterfaceFilter
@@ -22,7 +29,30 @@ export class TasksInterfaceFilter
 
 		this.#initAddButton();
 		this.#initRoles();
+		this.#mountFilterFieldModes();
 		this.#showPresetTourGuide();
+	}
+
+	/**
+	 * The single mount point of the mode control: this filter row serves every view sharing the filter, and the
+	 * mode translates into filter keys regardless of the view. Runs on BX.ready, where main.ui.filter has already
+	 * registered the live instance the value collector is wrapped on.
+	 */
+	#mountFilterFieldModes(): void
+	{
+		const mountData = this.#params.filterFieldMode;
+		if (!mountData || !BX.Tasks.FilterFieldMode)
+		{
+			return;
+		}
+
+		// The manager is owned by the registry of the extension, one per filter id.
+		BX.Tasks.FilterFieldMode.mount({
+			filterId: this.#params.filterId,
+			fields: mountData.fields,
+			values: mountData.values,
+			presets: mountData.presets,
+		});
 	}
 
 	#initAddButton(): void

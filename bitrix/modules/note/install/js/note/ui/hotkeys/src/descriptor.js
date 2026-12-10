@@ -9,6 +9,8 @@ function entry(record)
 	return Object.freeze({
 		aliases: [],
 		command: null,
+		// The combo on macOS where `combo` takes a key of the system there; NULL for the same combo.
+		macCombo: null,
 		editorScoped: true,
 		// Name of the feature the entry belongs to, NULL for one that is always there. A consumer that
 		// knows which features are on (the help panel) hides the rest: a shortcut listed for a feature
@@ -45,6 +47,15 @@ const HOTKEYS = Object.freeze([
 	entry({ id: 'blockquote', group: 'blocks', combo: 'Mod-Shift-b', binding: 'builtin', labelKey: 'NOTE_HOTKEYS_ACTION_BLOCKQUOTE' }),
 	entry({ id: 'codeBlock', group: 'blocks', combo: 'Mod-Alt-c', binding: 'builtin', labelKey: 'NOTE_HOTKEYS_ACTION_CODE_BLOCK' }),
 	entry({ id: 'callout', group: 'blocks', combo: 'Mod-Alt-b', binding: 'new', command: 'toggleCallout:info', labelKey: 'NOTE_HOTKEYS_ACTION_CALLOUT' }),
+	// The only keyboard way into the table menu: its right-click invocation is unreachable from the
+	// keyboard on macOS and in Safari everywhere.
+	entry({ id: 'tableMenu', group: 'blocks', combo: 'Mod-Alt-t', binding: 'new', command: 'openTableMenu', labelKey: 'NOTE_HOTKEYS_ACTION_TABLE_MENU' }),
+	// The keyboard way to the handle of the caret block (its menu) and the replacement for dragging it.
+	entry({ id: 'blockHandle', group: 'blocks', combo: 'Mod-Alt-g', binding: 'new', command: 'focusBlockHandle', labelKey: 'NOTE_HOTKEYS_ACTION_BLOCK_HANDLE' }),
+	// Option+Shift+Up/Down extends the selection by paragraph on macOS: there the block moves the way the
+	// rows of the sidebar do.
+	entry({ id: 'blockMoveUp', group: 'blocks', combo: 'Alt-Shift-ArrowUp', macCombo: 'Ctrl-Shift-ArrowUp', binding: 'new', command: 'moveBlockUp', labelKey: 'NOTE_HOTKEYS_ACTION_BLOCK_MOVE_UP' }),
+	entry({ id: 'blockMoveDown', group: 'blocks', combo: 'Alt-Shift-ArrowDown', macCombo: 'Ctrl-Shift-ArrowDown', binding: 'new', command: 'moveBlockDown', labelKey: 'NOTE_HOTKEYS_ACTION_BLOCK_MOVE_DOWN' }),
 
 	// Group: align — all note-added.
 	entry({ id: 'alignLeft', group: 'align', combo: 'Mod-Shift-l', binding: 'new', command: 'setTextAlign:left', labelKey: 'NOTE_HOTKEYS_ACTION_ALIGN_LEFT' }),
@@ -62,6 +73,14 @@ const HOTKEYS = Object.freeze([
 	entry({ id: 'undo', group: 'history', combo: 'Mod-z', binding: 'builtin', labelKey: 'NOTE_HOTKEYS_ACTION_UNDO' }),
 	entry({ id: 'redo', group: 'history', combo: 'Mod-Shift-z', aliases: ['Ctrl-y'], binding: 'builtin', labelKey: 'NOTE_HOTKEYS_ACTION_REDO' }),
 
+	// Group: sidebar — bound by the rows of the panel themselves, not by the editor. Listed here
+	// because a shortcut only the row knows about is a shortcut only a screen reader finds: the row
+	// says it through aria-keyshortcuts, and this panel is the one place a sighted hand can read it.
+	entry({ id: 'sidebarMoveUp', group: 'sidebar', combo: 'Ctrl-Shift-ArrowUp', binding: 'app', editorScoped: false, labelKey: 'NOTE_HOTKEYS_ACTION_SIDEBAR_MOVE_UP' }),
+	entry({ id: 'sidebarMoveDown', group: 'sidebar', combo: 'Ctrl-Shift-ArrowDown', binding: 'app', editorScoped: false, labelKey: 'NOTE_HOTKEYS_ACTION_SIDEBAR_MOVE_DOWN' }),
+	entry({ id: 'sidebarMoveIn', group: 'sidebar', combo: 'Ctrl-Shift-ArrowRight', binding: 'app', editorScoped: false, labelKey: 'NOTE_HOTKEYS_ACTION_SIDEBAR_MOVE_IN' }),
+	entry({ id: 'sidebarMoveOut', group: 'sidebar', combo: 'Ctrl-Shift-ArrowLeft', binding: 'app', editorScoped: false, labelKey: 'NOTE_HOTKEYS_ACTION_SIDEBAR_MOVE_OUT' }),
+
 	// Group: global — the help popup itself; bound outside the editor by an app listener (phase 3).
 	entry({ id: 'helpOpen', group: 'global', combo: '?', aliases: ['Mod-/'], binding: 'app', command: 'helpOpen', labelKey: 'NOTE_HOTKEYS_ACTION_HELP_OPEN', editorScoped: false }),
 ]);
@@ -69,6 +88,12 @@ const HOTKEYS = Object.freeze([
 export function getHotkeyDescriptor(): Array<Object>
 {
 	return HOTKEYS;
+}
+
+// The combo of the entry on the platform: its own one on macOS, if it has one.
+export function comboFor(item: Object, isMac: boolean): string
+{
+	return isMac && item.macCombo ? item.macCombo : item.combo;
 }
 
 export function getEditorHotkeys(): Array<Object>

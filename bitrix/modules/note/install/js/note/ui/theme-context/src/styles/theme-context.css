@@ -132,28 +132,31 @@
 }
 
 /* ---------------------------------------------------------------------------
- * ui.date-picker (note.editor date node calendar): the widget predates the air
+ * ui.date-picker (the calendars of the module): the widget predates the air
  * palette and paints its surfaces off legacy `--ui-color-*` tokens that never
  * flip with the design-system context, plus a few literal `#fff` values and one
  * `rgba(var(--ui-color-primary-rgb), …)` veil with no air `*-rgb` equivalent.
  * Popup background itself is already covered by the generic
  * `.popup-window.--ui-context-content-dark` rule above; here we chase what
- * paints INSIDE it. The class itself is set by NoteDatePickerOwner (POPUP_CLASS,
- * note-date-picker-owner.js) - the two spellings are paired by hand and must move together.
+ * paints INSIDE it. The class is NOTE_DATE_PICKER_POPUP_CLASS, exported next door in index.js:
+ * every calendar of the module - the date node of the editor, the expiry of the share popup -
+ * sets it on its own popup.
  * ---------------------------------------------------------------------------*/
 
 /* Block 1: legacy tokens are declared once in `:root` (ui.design-tokens.css) and
  * never redefined per design-system context — redirect them to their air
  * equivalents. One declaration on the popup reaches every descendant through
  * inheritance. */
-.popup-window.note-editor-date-picker-popup.--ui-context-content-dark {
+.popup-window.note-date-picker-popup.--ui-context-content-dark {
 	--ui-color-text-primary: var(--ui-color-base-1);
 	--ui-color-text-secondary: var(--ui-color-base-3);
 	--ui-color-text-alert: var(--ui-color-accent-main-alert);
 	--ui-color-primary: var(--ui-color-accent-main-primary);
 	--ui-color-on-primary: var(--ui-color-base-white-fixed);
 	--ui-color-base-90: var(--ui-color-base-2); /* ui.icon-set month-switch arrows */
-	--ui-color-base-50: var(--ui-color-base-4);
+	/* Week-day captions and the days of the neighbouring months. base-4 on the dark surface reads at
+	   3.6:1, below AA for text; base-3 is the next step up the same scale and reaches 6.4:1. */
+	--ui-color-base-50: var(--ui-color-base-3);
 	--ui-color-base-40: var(--ui-color-base-5);
 	--ui-color-base-70: var(--ui-color-base-3);
 	--ui-color-base-60: var(--ui-color-base-4);
@@ -168,10 +171,17 @@
  * specificity. `color` covers `.ui-year-picker-year { color: inherit }`, which
  * otherwise falls through to the portal body's colour (dark text on a now-dark
  * surface). */
-.popup-window.note-editor-date-picker-popup.--ui-context-content-dark .ui-date-picker {
+.popup-window.note-date-picker-popup.--ui-context-content-dark .ui-date-picker {
 	--ui-date-picker-outiline-color: var(--ui-color-focus-outline);
 	--ui-date-picker-button-hover-color: var(--ui-color-accent-main-primary);
 	color: var(--ui-color-base-1);
+}
+
+/* The current day is the only place `--ui-color-primary` paints as text rather than as a surface:
+   the main accent on the dark background gives 3.1:1, so the lighter step of the same accent is
+   taken here alone - the selected day keeps the accent as its background. */
+.popup-window.note-date-picker-popup.--ui-context-content-dark .ui-day-picker-day.--current .ui-day-picker-day-inner {
+	color: var(--ui-color-accent-main-primary-alt-2);
 }
 
 /* Block 3: no token to redirect — these paint literal values. Three surfaces
@@ -179,15 +189,15 @@
  * `rgba(var(--ui-color-primary-rgb), .20)`, and air has no `*-rgb` token to
  * feed it, so the veil is repainted with the semantically equivalent hover
  * surface instead of a literal RGB triple. */
-.popup-window.note-editor-date-picker-popup.--ui-context-content-dark .ui-day-picker,
-.popup-window.note-editor-date-picker-popup.--ui-context-content-dark .ui-month-picker,
-.popup-window.note-editor-date-picker-popup.--ui-context-content-dark .ui-year-picker {
+.popup-window.note-date-picker-popup.--ui-context-content-dark .ui-day-picker,
+.popup-window.note-date-picker-popup.--ui-context-content-dark .ui-month-picker,
+.popup-window.note-date-picker-popup.--ui-context-content-dark .ui-year-picker {
 	background-color: var(--ui-color-bg-content-primary);
 }
 
-.popup-window.note-editor-date-picker-popup.--ui-context-content-dark .ui-day-picker-day.--focused:not(.--selected) .ui-day-picker-day-inner:after,
-.popup-window.note-editor-date-picker-popup.--ui-context-content-dark .ui-month-picker-month.--focused,
-.popup-window.note-editor-date-picker-popup.--ui-context-content-dark .ui-year-picker-year.--focused {
+.popup-window.note-date-picker-popup.--ui-context-content-dark .ui-day-picker-day.--focused:not(.--selected) .ui-day-picker-day-inner:after,
+.popup-window.note-date-picker-popup.--ui-context-content-dark .ui-month-picker-month.--focused,
+.popup-window.note-date-picker-popup.--ui-context-content-dark .ui-year-picker-year.--focused {
 	background-color: var(--ui-color-bg-state-hover-alt);
 }
 

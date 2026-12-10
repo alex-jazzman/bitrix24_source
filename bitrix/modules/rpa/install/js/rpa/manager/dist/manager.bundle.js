@@ -281,11 +281,19 @@ this.BX = this.BX || {};
 			return false;
 		}
 		openTypeDetail(typeId, options) {
-			const sliderOptions = main_core.Type.isPlainObject(options) ? options : {};
+			const sliderOptions = main_core.Type.isPlainObject(options) ? {
+				...options
+			} : {};
 			sliderOptions.width = 702;
 			const template = this.urlTemplates['bitrix:rpa.type.detail'];
 			if (template) {
-				return Manager.openSlider(template.replace('#id#', typeId), sliderOptions);
+				let url = template.replace('#id#', typeId);
+				if (main_core.Text.toInteger(typeId) === 0) {
+					// eslint-disable-next-line @bitrix24/bitrix24-rules/no-bx
+					url = new main_core.Uri(url).setQueryParam('sessid', BX.bitrix_sessid()).toString();
+					sliderOptions.allowChangeHistory = false;
+				}
+				return Manager.openSlider(url, sliderOptions);
 			}
 			return null;
 		}

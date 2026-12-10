@@ -77,7 +77,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		const methodsToCall = new Set();
 		Object.entries(query).forEach(([method, params]) => {
 			methodsToCall.add(method);
-			preparedQuery[method] = [method, params];
+			preparedQuery[method] = [method, params ?? {}];
 		});
 		return new Promise((resolve, reject) => {
 			im_v2_application_core.Core.getRestClient().callBatch(preparedQuery, result => {

@@ -127,6 +127,11 @@
 	margin-top: 8px;
 }
 
+/* Clears the tile menu button: 8px tile inset + 34px icon-only button + 4px gap. */
+.hr-hcmlink-company-manager-list__item.--with-tile-menu .hr-hcmlink-company-manager-list__item-counter {
+	margin-right: 46px;
+}
+
 .hr-hcmlink-company-manager-list__item-counter .ui-counter-inner {
 	--ui-counter-current-bg-color: var(--ui-color-palette-red-50);
 }

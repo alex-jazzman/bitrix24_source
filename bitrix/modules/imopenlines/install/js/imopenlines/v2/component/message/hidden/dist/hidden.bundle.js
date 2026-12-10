@@ -18,7 +18,8 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 			MediaContent: im_v2_component_message_file.MediaContent,
 			AudioItem: im_v2_component_message_elements.AudioItem,
 			BaseFileItem: im_v2_component_message_elements.BaseFileItem,
-			BIcon: ui_iconSet_api_vue.BIcon
+			BIcon: ui_iconSet_api_vue.BIcon,
+			Reply: im_v2_component_message_elements.Reply
 		},
 		directives: {
 			hint: ui_vue3_directives_hint.hint
@@ -37,6 +38,12 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 			OutlineIcons: () => ui_iconSet_api_vue.Outline,
 			message() {
 				return this.item;
+			},
+			isReply() {
+				return this.message.replyId !== 0;
+			},
+			isForward() {
+				return this.$store.getters['messages/isForward'](this.message.id);
 			},
 			filesByType() {
 				const audio = [];
@@ -141,6 +148,7 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 			class="bx-imol-message-hidden__container"
 		>
 			<div class="bx-imol-message-hidden__content">
+				<Reply v-if="isReply" :dialogId="dialogId" :replyId="message.replyId" :isForward="isForward" />
 				<div class="bx-imol-message-hidden-content__text" v-html="formattedText"></div>
 				<div v-if="isSticker" class="bx-imol-message-hidden-content__block">
 					<div

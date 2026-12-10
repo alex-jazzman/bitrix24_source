@@ -66,6 +66,11 @@
 	padding-right: 13px;
 }
 
+/* a pill without a menu has no chevron on its right, so the action takes the right offset, as the conference pill */
+.bx-call-chat-header-call-button__container.--no-menu .bx-call-chat-header-call-button__action {
+	padding-right: 13px;
+}
+
 .bx-call-chat-header-call-button__text {
 	font: var(--ui-font-size-xs, 12px)/var(--ui-font-line-height-2xs, 1.3) var(--ui-font-family-primary, var(--ui-font-family-system));
 	font-weight: var(--ui-font-weight-medium, 500);
@@ -162,7 +167,7 @@
 }
 
 /* The action is the left half of the pill, for as long as it has a separator on its right. */
-.bx-call-chat-header-call-button__container:not(.--conference):not(.--return)
+.bx-call-chat-header-call-button__container:not(.--conference):not(.--return):not(.--no-menu)
 	.bx-call-chat-header-call-button__action:focus-visible {
 	border-top-right-radius: var(--ui-border-radius-3xs);
 	border-bottom-right-radius: var(--ui-border-radius-3xs);
@@ -231,6 +236,10 @@
 
 /* Conference is a single pill: the right inset mirrors the air left inset so the caption stays centered */
 .bx-call-chat-header-call-button__container.--air.--conference .bx-call-chat-header-call-button__action {
+	padding-right: 10px;
+}
+
+.bx-call-chat-header-call-button__container.--air.--no-menu .bx-call-chat-header-call-button__action {
 	padding-right: 10px;
 }
 

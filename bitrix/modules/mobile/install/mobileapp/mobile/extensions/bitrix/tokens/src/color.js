@@ -18,214 +18,227 @@ jn.define('tokens/src/color', (require, exports, module) => {
 	class Color extends ColorEnum
 	{}
 
-	Color.accentBrandBlue = new Color('accentBrandBlue', AppTheme.realColors.accentBrandBlue);
-	Color.accentBrandGreen = new Color('accentBrandGreen', AppTheme.realColors.accentBrandGreen);
-	Color.accentExtraAqua = new Color('accentExtraAqua', AppTheme.realColors.accentExtraAqua);
-	Color.accentExtraBrown = new Color('accentExtraBrown', AppTheme.realColors.accentExtraBrown);
-	Color.accentExtraDarkblue = new Color('accentExtraDarkblue', AppTheme.realColors.accentExtraDarkblue);
-	Color.accentExtraGrass = new Color('accentExtraGrass', AppTheme.realColors.accentExtraGrass);
-	Color.accentExtraOrange = new Color('accentExtraOrange', AppTheme.realColors.accentExtraOrange);
-	Color.accentExtraPink = new Color('accentExtraPink', AppTheme.realColors.accentExtraPink);
-	Color.accentMainAlert = new Color('accentMainAlert', AppTheme.realColors.accentMainAlert);
-	Color.accentMainLink = new Color('accentMainLink', AppTheme.realColors.accentMainLink);
-	Color.accentMainPrimary = new Color('accentMainPrimary', AppTheme.realColors.accentMainPrimary);
-	Color.accentMainPrimaryalt = new Color('accentMainPrimaryalt', AppTheme.realColors.accentMainPrimaryalt);
-	Color.accentMainSuccess = new Color('accentMainSuccess', AppTheme.realColors.accentMainSuccess);
-	Color.accentMainWarning = new Color('accentMainWarning', AppTheme.realColors.accentMainWarning);
-	Color.accentMainWarningSolid = new Color('accentMainWarningSolid', AppTheme.realColors.accentMainWarningSolid);
-	Color.accentSoftBlue1 = new Color('accentSoftBlue1', AppTheme.realColors.accentSoftBlue1);
-	Color.accentSoftBlue2 = new Color('accentSoftBlue2', AppTheme.realColors.accentSoftBlue2);
-	Color.accentSoftBlue3 = new Color('accentSoftBlue3', AppTheme.realColors.accentSoftBlue3);
-	Color.accentSoftBorderBlue = new Color('accentSoftBorderBlue', AppTheme.realColors.accentSoftBorderBlue);
-	Color.accentSoftBorderGreen = new Color('accentSoftBorderGreen', AppTheme.realColors.accentSoftBorderGreen);
-	Color.accentSoftBorderRed = new Color('accentSoftBorderRed', AppTheme.realColors.accentSoftBorderRed);
-	Color.accentSoftElementBlue = new Color('accentSoftElementBlue', AppTheme.realColors.accentSoftElementBlue);
-	Color.accentSoftElementGreen = new Color('accentSoftElementGreen', AppTheme.realColors.accentSoftElementGreen);
-	Color.accentSoftElementOrange = new Color('accentSoftElementOrange', AppTheme.realColors.accentSoftElementOrange);
-	Color.accentSoftElementRed = new Color('accentSoftElementRed', AppTheme.realColors.accentSoftElementRed);
-	Color.accentSoftElementViolet = new Color('accentSoftElementViolet', AppTheme.realColors.accentSoftElementViolet);
-	Color.accentSoftGreen1 = new Color('accentSoftGreen1', AppTheme.realColors.accentSoftGreen1);
-	Color.accentSoftGreen2 = new Color('accentSoftGreen2', AppTheme.realColors.accentSoftGreen2);
-	Color.accentSoftGreen3 = new Color('accentSoftGreen3', AppTheme.realColors.accentSoftGreen3);
-	Color.accentSoftGrey1 = new Color('accentSoftGrey1', AppTheme.realColors.accentSoftGrey1);
-	Color.accentSoftGrey2 = new Color('accentSoftGrey2', AppTheme.realColors.accentSoftGrey2);
-	Color.accentSoftOrange1 = new Color('accentSoftOrange1', AppTheme.realColors.accentSoftOrange1);
-	Color.accentSoftOrange2 = new Color('accentSoftOrange2', AppTheme.realColors.accentSoftOrange2);
-	Color.accentSoftOrange3 = new Color('accentSoftOrange3', AppTheme.realColors.accentSoftOrange3);
-	Color.accentSoftRed1 = new Color('accentSoftRed1', AppTheme.realColors.accentSoftRed1);
-	Color.accentSoftRed2 = new Color('accentSoftRed2', AppTheme.realColors.accentSoftRed2);
-	Color.accentSoftRed3 = new Color('accentSoftRed3', AppTheme.realColors.accentSoftRed3);
-	Color.accentSoftViolet1 = new Color('accentSoftViolet1', AppTheme.realColors.accentSoftViolet1);
-	Color.accentSoftViolet2 = new Color('accentSoftViolet2', AppTheme.realColors.accentSoftViolet2);
-	Color.accentSoftViolet3 = new Color('accentSoftViolet3', AppTheme.realColors.accentSoftViolet3);
-	Color.avatarCollabStrokeGradient1 = new Color('avatarCollabStrokeGradient1', AppTheme.realColors.avatarCollabStrokeGradient1);
-	Color.avatarCollabStrokeGradient2 = new Color('avatarCollabStrokeGradient2', AppTheme.realColors.avatarCollabStrokeGradient2);
-	Color.avatarCollabStrokeGradient3 = new Color('avatarCollabStrokeGradient3', AppTheme.realColors.avatarCollabStrokeGradient3);
-	Color.avatarExtranetStrokeGradient1 = new Color('avatarExtranetStrokeGradient1', AppTheme.realColors.avatarExtranetStrokeGradient1);
-	Color.avatarExtranetStrokeGradient2 = new Color('avatarExtranetStrokeGradient2', AppTheme.realColors.avatarExtranetStrokeGradient2);
-	Color.avatarExtranetStrokeGradient3 = new Color('avatarExtranetStrokeGradient3', AppTheme.realColors.avatarExtranetStrokeGradient3);
-	Color.avatarStrokeGradient1 = new Color('avatarStrokeGradient1', AppTheme.realColors.avatarStrokeGradient1);
-	Color.avatarStrokeGradient2 = new Color('avatarStrokeGradient2', AppTheme.realColors.avatarStrokeGradient2);
-	Color.avatarStrokeGradient3 = new Color('avatarStrokeGradient3', AppTheme.realColors.avatarStrokeGradient3);
-	Color.base0 = new Color('base0', AppTheme.realColors.base0);
-	Color.base1 = new Color('base1', AppTheme.realColors.base1);
-	Color.base2 = new Color('base2', AppTheme.realColors.base2);
-	Color.base3 = new Color('base3', AppTheme.realColors.base3);
-	Color.base4 = new Color('base4', AppTheme.realColors.base4);
-	Color.base5 = new Color('base5', AppTheme.realColors.base5);
-	Color.base6 = new Color('base6', AppTheme.realColors.base6);
-	Color.base7 = new Color('base7', AppTheme.realColors.base7);
-	Color.base8 = new Color('base8', AppTheme.realColors.base8);
-	Color.baseBlackFixed = new Color('baseBlackFixed', AppTheme.realColors.baseBlackFixed);
-	Color.baseWhiteFixed = new Color('baseWhiteFixed', AppTheme.realColors.baseWhiteFixed);
-	Color.bgBitrixGptGradient1 = new Color('bgBitrixGptGradient1', AppTheme.realColors.bgBitrixGptGradient1);
-	Color.bgBitrixGptGradient2 = new Color('bgBitrixGptGradient2', AppTheme.realColors.bgBitrixGptGradient2);
-	Color.bgBitrixGptGradient3 = new Color('bgBitrixGptGradient3', AppTheme.realColors.bgBitrixGptGradient3);
-	Color.bgBitrixGptGradient4 = new Color('bgBitrixGptGradient4', AppTheme.realColors.bgBitrixGptGradient4);
-	Color.bgBitrixGptGradient5 = new Color('bgBitrixGptGradient5', AppTheme.realColors.bgBitrixGptGradient5);
-	Color.bgBitrixGptGradient6 = new Color('bgBitrixGptGradient6', AppTheme.realColors.bgBitrixGptGradient6);
-	Color.bgBitrixGptGradient7 = new Color('bgBitrixGptGradient7', AppTheme.realColors.bgBitrixGptGradient7);
-	Color.bgBitrixGptLightGradient1 = new Color('bgBitrixGptLightGradient1', AppTheme.realColors.bgBitrixGptLightGradient1);
-	Color.bgBitrixGptLightGradient2 = new Color('bgBitrixGptLightGradient2', AppTheme.realColors.bgBitrixGptLightGradient2);
-	Color.bgBitrixGptLightGradient3 = new Color('bgBitrixGptLightGradient3', AppTheme.realColors.bgBitrixGptLightGradient3);
-	Color.bgBitrixGptLightGradient4 = new Color('bgBitrixGptLightGradient4', AppTheme.realColors.bgBitrixGptLightGradient4);
-	Color.bgBitrixGptLineGradient1 = new Color('bgBitrixGptLineGradient1', AppTheme.realColors.bgBitrixGptLineGradient1);
-	Color.bgBitrixGptLineGradient2 = new Color('bgBitrixGptLineGradient2', AppTheme.realColors.bgBitrixGptLineGradient2);
-	Color.bgBitrixGptLineGradient3 = new Color('bgBitrixGptLineGradient3', AppTheme.realColors.bgBitrixGptLineGradient3);
-	Color.bgBitrixGptLineGradient4 = new Color('bgBitrixGptLineGradient4', AppTheme.realColors.bgBitrixGptLineGradient4);
-	Color.bgBitrixGptLineGradient5 = new Color('bgBitrixGptLineGradient5', AppTheme.realColors.bgBitrixGptLineGradient5);
-	Color.bgContentInapp = new Color('bgContentInapp', AppTheme.realColors.bgContentInapp);
-	Color.bgContentLight = new Color('bgContentLight', AppTheme.realColors.bgContentLight);
-	Color.bgContentPrimary = new Color('bgContentPrimary', AppTheme.realColors.bgContentPrimary);
-	Color.bgContentPrimaryInvert = new Color('bgContentPrimaryInvert', AppTheme.realColors.bgContentPrimaryInvert);
-	Color.bgContentPrimaryLayer = new Color('bgContentPrimaryLayer', AppTheme.realColors.bgContentPrimaryLayer);
-	Color.bgContentSecondary = new Color('bgContentSecondary', AppTheme.realColors.bgContentSecondary);
-	Color.bgContentSecondaryInvert = new Color('bgContentSecondaryInvert', AppTheme.realColors.bgContentSecondaryInvert);
-	Color.bgContentTertiary = new Color('bgContentTertiary', AppTheme.realColors.bgContentTertiary);
-	Color.bgDarkGradient1 = new Color('bgDarkGradient1', AppTheme.realColors.bgDarkGradient1);
-	Color.bgDarkGradient2 = new Color('bgDarkGradient2', AppTheme.realColors.bgDarkGradient2);
-	Color.bgDarkLensGradient1 = new Color('bgDarkLensGradient1', AppTheme.realColors.bgDarkLensGradient1);
-	Color.bgDarkLensGradient2 = new Color('bgDarkLensGradient2', AppTheme.realColors.bgDarkLensGradient2);
-	Color.bgDarkLensGradient3 = new Color('bgDarkLensGradient3', AppTheme.realColors.bgDarkLensGradient3);
-	Color.bgLensGradient1 = new Color('bgLensGradient1', AppTheme.realColors.bgLensGradient1);
-	Color.bgLensGradient2 = new Color('bgLensGradient2', AppTheme.realColors.bgLensGradient2);
-	Color.bgLensGradient3 = new Color('bgLensGradient3', AppTheme.realColors.bgLensGradient3);
-	Color.bgLightGradient1 = new Color('bgLightGradient1', AppTheme.realColors.bgLightGradient1);
-	Color.bgLightGradient2 = new Color('bgLightGradient2', AppTheme.realColors.bgLightGradient2);
-	Color.bgNavigation = new Color('bgNavigation', AppTheme.realColors.bgNavigation);
-	Color.bgPrimary = new Color('bgPrimary', AppTheme.realColors.bgPrimary);
-	Color.bgSecondary = new Color('bgSecondary', AppTheme.realColors.bgSecondary);
-	Color.bgSeparatorPrimary = new Color('bgSeparatorPrimary', AppTheme.realColors.bgSeparatorPrimary);
-	Color.bgSeparatorSecondary = new Color('bgSeparatorSecondary', AppTheme.realColors.bgSeparatorSecondary);
-	Color.bgTransparent = new Color('bgTransparent', AppTheme.realColors.bgTransparent);
-	Color.cardShadowColor = new Color('cardShadowColor', AppTheme.realColors.cardShadowColor);
-	Color.cardStrokeGradient1 = new Color('cardStrokeGradient1', AppTheme.realColors.cardStrokeGradient1);
-	Color.cardStrokeGradient2 = new Color('cardStrokeGradient2', AppTheme.realColors.cardStrokeGradient2);
-	Color.cardStrokeGradient3 = new Color('cardStrokeGradient3', AppTheme.realColors.cardStrokeGradient3);
-	Color.cardStrokeGradientCollab1 = new Color('cardStrokeGradientCollab1', AppTheme.realColors.cardStrokeGradientCollab1);
-	Color.cardStrokeGradientCollab2 = new Color('cardStrokeGradientCollab2', AppTheme.realColors.cardStrokeGradientCollab2);
-	Color.cardStrokeGradientCollab22 = new Color('cardStrokeGradientCollab22', AppTheme.realColors.cardStrokeGradientCollab22);
-	Color.cardStrokeGradientCollab3 = new Color('cardStrokeGradientCollab3', AppTheme.realColors.cardStrokeGradientCollab3);
-	Color.chatMyBase0_1 = new Color('chatMyBase0_1', AppTheme.realColors.chatMyBase0_1);
-	Color.chatMyBase0_2 = new Color('chatMyBase0_2', AppTheme.realColors.chatMyBase0_2);
-	Color.chatMyBase0_3 = new Color('chatMyBase0_3', AppTheme.realColors.chatMyBase0_3);
-	Color.chatMyBase0_4 = new Color('chatMyBase0_4', AppTheme.realColors.chatMyBase0_4);
-	Color.chatMyBase1_1 = new Color('chatMyBase1_1', AppTheme.realColors.chatMyBase1_1);
-	Color.chatMyBase1_2 = new Color('chatMyBase1_2', AppTheme.realColors.chatMyBase1_2);
-	Color.chatMyBaseBlack = new Color('chatMyBaseBlack', AppTheme.realColors.chatMyBaseBlack);
-	Color.chatMyChannelAlert = new Color('chatMyChannelAlert', AppTheme.realColors.chatMyChannelAlert);
-	Color.chatMyChannelBorder = new Color('chatMyChannelBorder', AppTheme.realColors.chatMyChannelBorder);
-	Color.chatMyChannelCmnt = new Color('chatMyChannelCmnt', AppTheme.realColors.chatMyChannelCmnt);
-	Color.chatMyChannelSuccess = new Color('chatMyChannelSuccess', AppTheme.realColors.chatMyChannelSuccess);
-	Color.chatMyColorGreen = new Color('chatMyColorGreen', AppTheme.realColors.chatMyColorGreen);
-	Color.chatMyColorShade = new Color('chatMyColorShade', AppTheme.realColors.chatMyColorShade);
-	Color.chatMyColorWhite = new Color('chatMyColorWhite', AppTheme.realColors.chatMyColorWhite);
-	Color.chatMyFixedBlack = new Color('chatMyFixedBlack', AppTheme.realColors.chatMyFixedBlack);
-	Color.chatMyMessage1 = new Color('chatMyMessage1', AppTheme.realColors.chatMyMessage1);
-	Color.chatMyMessage2 = new Color('chatMyMessage2', AppTheme.realColors.chatMyMessage2);
-	Color.chatMyPoll0_1 = new Color('chatMyPoll0_1', AppTheme.realColors.chatMyPoll0_1);
-	Color.chatMyPoll1 = new Color('chatMyPoll1', AppTheme.realColors.chatMyPoll1);
-	Color.chatMyPoll2 = new Color('chatMyPoll2', AppTheme.realColors.chatMyPoll2);
-	Color.chatMyPoll3 = new Color('chatMyPoll3', AppTheme.realColors.chatMyPoll3);
-	Color.chatMyPrimary1 = new Color('chatMyPrimary1', AppTheme.realColors.chatMyPrimary1);
-	Color.chatMyPrimary2 = new Color('chatMyPrimary2', AppTheme.realColors.chatMyPrimary2);
-	Color.chatMyPrimary3 = new Color('chatMyPrimary3', AppTheme.realColors.chatMyPrimary3);
-	Color.chatOtherBase0_1 = new Color('chatOtherBase0_1', AppTheme.realColors.chatOtherBase0_1);
-	Color.chatOtherBase1_1 = new Color('chatOtherBase1_1', AppTheme.realColors.chatOtherBase1_1);
-	Color.chatOtherBase1_2 = new Color('chatOtherBase1_2', AppTheme.realColors.chatOtherBase1_2);
-	Color.chatOtherChannelBorder = new Color('chatOtherChannelBorder', AppTheme.realColors.chatOtherChannelBorder);
-	Color.chatOtherChannelCmnt = new Color('chatOtherChannelCmnt', AppTheme.realColors.chatOtherChannelCmnt);
-	Color.chatOtherCitation = new Color('chatOtherCitation', AppTheme.realColors.chatOtherCitation);
-	Color.chatOtherCopilot1 = new Color('chatOtherCopilot1', AppTheme.realColors.chatOtherCopilot1);
-	Color.chatOtherCopilot2 = new Color('chatOtherCopilot2', AppTheme.realColors.chatOtherCopilot2);
-	Color.chatOtherInvert1 = new Color('chatOtherInvert1', AppTheme.realColors.chatOtherInvert1);
-	Color.chatOtherMessage1 = new Color('chatOtherMessage1', AppTheme.realColors.chatOtherMessage1);
-	Color.chatOtherMessage2 = new Color('chatOtherMessage2', AppTheme.realColors.chatOtherMessage2);
-	Color.chatOtherMessage3 = new Color('chatOtherMessage3', AppTheme.realColors.chatOtherMessage3);
-	Color.chatOtherPoll0_1 = new Color('chatOtherPoll0_1', AppTheme.realColors.chatOtherPoll0_1);
-	Color.chatOtherPoll1 = new Color('chatOtherPoll1', AppTheme.realColors.chatOtherPoll1);
-	Color.chatOtherPoll2 = new Color('chatOtherPoll2', AppTheme.realColors.chatOtherPoll2);
-	Color.chatOtherPoll3 = new Color('chatOtherPoll3', AppTheme.realColors.chatOtherPoll3);
-	Color.chatOverallBannerBg = new Color('chatOverallBannerBg', AppTheme.realColors.chatOverallBannerBg);
-	Color.chatOverallBase0 = new Color('chatOverallBase0', AppTheme.realColors.chatOverallBase0);
-	Color.chatOverallBaseWhite1 = new Color('chatOverallBaseWhite1', AppTheme.realColors.chatOverallBaseWhite1);
-	Color.chatOverallBaseWhite2 = new Color('chatOverallBaseWhite2', AppTheme.realColors.chatOverallBaseWhite2);
-	Color.chatOverallColorGray = new Color('chatOverallColorGray', AppTheme.realColors.chatOverallColorGray);
-	Color.chatOverallFixedBlack = new Color('chatOverallFixedBlack', AppTheme.realColors.chatOverallFixedBlack);
-	Color.chatOverallFixedWhite = new Color('chatOverallFixedWhite', AppTheme.realColors.chatOverallFixedWhite);
-	Color.chatOverallInvertAlert = new Color('chatOverallInvertAlert', AppTheme.realColors.chatOverallInvertAlert);
-	Color.chatOverallMessageTech = new Color('chatOverallMessageTech', AppTheme.realColors.chatOverallMessageTech);
-	Color.chatOverallOverlay = new Color('chatOverallOverlay', AppTheme.realColors.chatOverallOverlay);
-	Color.chatOverallPattern1_1 = new Color('chatOverallPattern1_1', AppTheme.realColors.chatOverallPattern1_1);
-	Color.chatOverallPattern1_2 = new Color('chatOverallPattern1_2', AppTheme.realColors.chatOverallPattern1_2);
-	Color.chatOverallTech = new Color('chatOverallTech', AppTheme.realColors.chatOverallTech);
-	Color.chatOverallTech2 = new Color('chatOverallTech2', AppTheme.realColors.chatOverallTech2);
-	Color.chatOverallTech3 = new Color('chatOverallTech3', AppTheme.realColors.chatOverallTech3);
-	Color.chatOverallViewerBg = new Color('chatOverallViewerBg', AppTheme.realColors.chatOverallViewerBg);
-	Color.collabAccentLess1 = new Color('collabAccentLess1', AppTheme.realColors.collabAccentLess1);
-	Color.collabAccentLess2 = new Color('collabAccentLess2', AppTheme.realColors.collabAccentLess2);
-	Color.collabAccentPrimary = new Color('collabAccentPrimary', AppTheme.realColors.collabAccentPrimary);
-	Color.collabAccentPrimaryAlt = new Color('collabAccentPrimaryAlt', AppTheme.realColors.collabAccentPrimaryAlt);
-	Color.collabBgContent1 = new Color('collabBgContent1', AppTheme.realColors.collabBgContent1);
-	Color.collabBgContent2 = new Color('collabBgContent2', AppTheme.realColors.collabBgContent2);
-	Color.collabBgContent3 = new Color('collabBgContent3', AppTheme.realColors.collabBgContent3);
-	Color.collabElement1 = new Color('collabElement1', AppTheme.realColors.collabElement1);
-	Color.collabElement2 = new Color('collabElement2', AppTheme.realColors.collabElement2);
-	Color.copilotAccentLess1 = new Color('copilotAccentLess1', AppTheme.realColors.copilotAccentLess1);
-	Color.copilotAccentLess2 = new Color('copilotAccentLess2', AppTheme.realColors.copilotAccentLess2);
-	Color.copilotAccentPrimary = new Color('copilotAccentPrimary', AppTheme.realColors.copilotAccentPrimary);
-	Color.copilotAccentPrimaryAlt = new Color('copilotAccentPrimaryAlt', AppTheme.realColors.copilotAccentPrimaryAlt);
-	Color.copilotBgContent1 = new Color('copilotBgContent1', AppTheme.realColors.copilotBgContent1);
-	Color.copilotBgContent2 = new Color('copilotBgContent2', AppTheme.realColors.copilotBgContent2);
-	Color.copilotBgContent3 = new Color('copilotBgContent3', AppTheme.realColors.copilotBgContent3);
-	Color.copilotElement1 = new Color('copilotElement1', AppTheme.realColors.copilotElement1);
-	Color.copilotElement2 = new Color('copilotElement2', AppTheme.realColors.copilotElement2);
-	Color.techDarkFixes = new Color('techDarkFixes', AppTheme.realColors.techDarkFixes);
-	Color.techFocus = new Color('techFocus', AppTheme.realColors.techFocus);
-	Color.techOpacity = new Color('techOpacity', AppTheme.realColors.techOpacity);
-	Color.techOverlay = new Color('techOverlay', AppTheme.realColors.techOverlay);
-	Color.techPush = new Color('techPush', AppTheme.realColors.techPush);
-	Color.textBitrixGptGradient1 = new Color('textBitrixGptGradient1', AppTheme.realColors.textBitrixGptGradient1);
-	Color.textBitrixGptGradient2 = new Color('textBitrixGptGradient2', AppTheme.realColors.textBitrixGptGradient2);
-	Color.textBitrixGptGradient3 = new Color('textBitrixGptGradient3', AppTheme.realColors.textBitrixGptGradient3);
-	Color.textBitrixGptGradient4 = new Color('textBitrixGptGradient4', AppTheme.realColors.textBitrixGptGradient4);
-	Color.textBitrixGptGradient5 = new Color('textBitrixGptGradient5', AppTheme.realColors.textBitrixGptGradient5);
-	Color.textBitrixGptGradient6 = new Color('textBitrixGptGradient6', AppTheme.realColors.textBitrixGptGradient6);
-	Color.textBitrixGptGradient7 = new Color('textBitrixGptGradient7', AppTheme.realColors.textBitrixGptGradient7);
-	Color.accentExtraNew = new Color('accentExtraNew', AppTheme.realColors.accentExtraNew);
-	Color.accentExtraPurple = new Color('accentExtraPurple', AppTheme.realColors.accentExtraPurple);
-	Color.accentMainCopilot = new Color('accentMainCopilot', AppTheme.realColors.accentMainCopilot);
-	Color.accentMainLinks = new Color('accentMainLinks', AppTheme.realColors.accentMainLinks);
-	Color.accentSoftCopilot = new Color('accentSoftCopilot', AppTheme.realColors.accentSoftCopilot);
-	Color.accentSoftElementBlue1 = new Color('accentSoftElementBlue1', AppTheme.realColors.accentSoftElementBlue1);
-	Color.accentSoftElementGreen1 = new Color('accentSoftElementGreen1', AppTheme.realColors.accentSoftElementGreen1);
-	Color.accentSoftElementOrange1 = new Color('accentSoftElementOrange1', AppTheme.realColors.accentSoftElementOrange1);
-	Color.accentSoftElementRed1 = new Color('accentSoftElementRed1', AppTheme.realColors.accentSoftElementRed1);
-	Color.accentSoftGray2 = new Color('accentSoftGray2', AppTheme.realColors.accentSoftGray2);
-	Color.graphicsBase1 = new Color('graphicsBase1', AppTheme.realColors.graphicsBase1);
-	Color.graphicsBase2 = new Color('graphicsBase2', AppTheme.realColors.graphicsBase2);
-	Color.graphicsBase3 = new Color('graphicsBase3', AppTheme.realColors.graphicsBase3);
-	Color.techTest = new Color('techTest', AppTheme.realColors.techTest);
+	/**
+	 * Every token follows the same pattern: Color[name] = new Color(name, AppTheme.realColors[name]).
+	 * So only names are listed here.
+	 *
+	 * @type {string[]}
+	 */
+	const COLOR_NAMES = [
+		'accentBrandBlue',
+		'accentBrandGreen',
+		'accentExtraAqua',
+		'accentExtraBrown',
+		'accentExtraDarkblue',
+		'accentExtraGrass',
+		'accentExtraOrange',
+		'accentExtraPink',
+		'accentMainAlert',
+		'accentMainLink',
+		'accentMainPrimary',
+		'accentMainPrimaryalt',
+		'accentMainSuccess',
+		'accentMainWarning',
+		'accentMainWarningSolid',
+		'accentSoftBlue1',
+		'accentSoftBlue2',
+		'accentSoftBlue3',
+		'accentSoftBorderBlue',
+		'accentSoftBorderGreen',
+		'accentSoftBorderRed',
+		'accentSoftElementBlue',
+		'accentSoftElementGreen',
+		'accentSoftElementOrange',
+		'accentSoftElementRed',
+		'accentSoftElementViolet',
+		'accentSoftGreen1',
+		'accentSoftGreen2',
+		'accentSoftGreen3',
+		'accentSoftGrey1',
+		'accentSoftGrey2',
+		'accentSoftOrange1',
+		'accentSoftOrange2',
+		'accentSoftOrange3',
+		'accentSoftRed1',
+		'accentSoftRed2',
+		'accentSoftRed3',
+		'accentSoftViolet1',
+		'accentSoftViolet2',
+		'accentSoftViolet3',
+		'avatarCollabStrokeGradient1',
+		'avatarCollabStrokeGradient2',
+		'avatarCollabStrokeGradient3',
+		'avatarExtranetStrokeGradient1',
+		'avatarExtranetStrokeGradient2',
+		'avatarExtranetStrokeGradient3',
+		'avatarStrokeGradient1',
+		'avatarStrokeGradient2',
+		'avatarStrokeGradient3',
+		'base0',
+		'base1',
+		'base2',
+		'base3',
+		'base4',
+		'base5',
+		'base6',
+		'base7',
+		'base8',
+		'baseBlackFixed',
+		'baseWhiteFixed',
+		'bgBitrixGptGradient1',
+		'bgBitrixGptGradient2',
+		'bgBitrixGptGradient3',
+		'bgBitrixGptGradient4',
+		'bgBitrixGptGradient5',
+		'bgBitrixGptGradient6',
+		'bgBitrixGptGradient7',
+		'bgBitrixGptLightGradient1',
+		'bgBitrixGptLightGradient2',
+		'bgBitrixGptLightGradient3',
+		'bgBitrixGptLightGradient4',
+		'bgBitrixGptLineGradient1',
+		'bgBitrixGptLineGradient2',
+		'bgBitrixGptLineGradient3',
+		'bgBitrixGptLineGradient4',
+		'bgBitrixGptLineGradient5',
+		'bgContentInapp',
+		'bgContentLight',
+		'bgContentPrimary',
+		'bgContentPrimaryInvert',
+		'bgContentPrimaryLayer',
+		'bgContentSecondary',
+		'bgContentSecondaryInvert',
+		'bgContentTertiary',
+		'bgDarkGradient1',
+		'bgDarkGradient2',
+		'bgDarkLensGradient1',
+		'bgDarkLensGradient2',
+		'bgDarkLensGradient3',
+		'bgLensGradient1',
+		'bgLensGradient2',
+		'bgLensGradient3',
+		'bgLightGradient1',
+		'bgLightGradient2',
+		'bgNavigation',
+		'bgPrimary',
+		'bgSecondary',
+		'bgSeparatorPrimary',
+		'bgSeparatorSecondary',
+		'bgTransparent',
+		'cardShadowColor',
+		'cardStrokeGradient1',
+		'cardStrokeGradient2',
+		'cardStrokeGradient3',
+		'cardStrokeGradientCollab1',
+		'cardStrokeGradientCollab2',
+		'cardStrokeGradientCollab22',
+		'cardStrokeGradientCollab3',
+		'chatMyBase0_1',
+		'chatMyBase0_2',
+		'chatMyBase0_3',
+		'chatMyBase0_4',
+		'chatMyBase1_1',
+		'chatMyBase1_2',
+		'chatMyBaseBlack',
+		'chatMyChannelAlert',
+		'chatMyChannelBorder',
+		'chatMyChannelCmnt',
+		'chatMyChannelSuccess',
+		'chatMyColorGreen',
+		'chatMyColorShade',
+		'chatMyColorWhite',
+		'chatMyFixedBlack',
+		'chatMyMessage1',
+		'chatMyMessage2',
+		'chatMyPoll0_1',
+		'chatMyPoll1',
+		'chatMyPoll2',
+		'chatMyPoll3',
+		'chatMyPrimary1',
+		'chatMyPrimary2',
+		'chatMyPrimary3',
+		'chatOtherBase0_1',
+		'chatOtherBase1_1',
+		'chatOtherBase1_2',
+		'chatOtherChannelBorder',
+		'chatOtherChannelCmnt',
+		'chatOtherCitation',
+		'chatOtherCopilot1',
+		'chatOtherCopilot2',
+		'chatOtherInvert1',
+		'chatOtherMessage1',
+		'chatOtherMessage2',
+		'chatOtherMessage3',
+		'chatOtherPoll0_1',
+		'chatOtherPoll1',
+		'chatOtherPoll2',
+		'chatOtherPoll3',
+		'chatOverallBannerBg',
+		'chatOverallBase0',
+		'chatOverallBaseWhite1',
+		'chatOverallBaseWhite2',
+		'chatOverallColorGray',
+		'chatOverallFixedBlack',
+		'chatOverallFixedWhite',
+		'chatOverallInvertAlert',
+		'chatOverallMessageTech',
+		'chatOverallOverlay',
+		'chatOverallPattern1_1',
+		'chatOverallPattern1_2',
+		'chatOverallTech',
+		'chatOverallTech2',
+		'chatOverallTech3',
+		'chatOverallViewerBg',
+		'collabAccentLess1',
+		'collabAccentLess2',
+		'collabAccentPrimary',
+		'collabAccentPrimaryAlt',
+		'collabBgContent1',
+		'collabBgContent2',
+		'collabBgContent3',
+		'collabElement1',
+		'collabElement2',
+		'copilotAccentLess1',
+		'copilotAccentLess2',
+		'copilotAccentPrimary',
+		'copilotAccentPrimaryAlt',
+		'copilotBgContent1',
+		'copilotBgContent2',
+		'copilotBgContent3',
+		'copilotElement1',
+		'copilotElement2',
+		'techDarkFixes',
+		'techFocus',
+		'techOpacity',
+		'techOverlay',
+		'techPush',
+		'textBitrixGptGradient1',
+		'textBitrixGptGradient2',
+		'textBitrixGptGradient3',
+		'textBitrixGptGradient4',
+		'textBitrixGptGradient5',
+		'textBitrixGptGradient6',
+		'textBitrixGptGradient7',
+		'accentExtraNew',
+		'accentExtraPurple',
+		'accentMainCopilot',
+		'accentMainLinks',
+		'accentSoftCopilot',
+		'accentSoftElementBlue1',
+		'accentSoftElementGreen1',
+		'accentSoftElementOrange1',
+		'accentSoftElementRed1',
+		'accentSoftGray2',
+		'graphicsBase1',
+		'graphicsBase2',
+		'graphicsBase3',
+		'techTest',
+	];
+
+	for (const name of COLOR_NAMES)
+	{
+		Color[name] = new Color(name, AppTheme.realColors[name]);
+	}
 
 	module.exports = { Color };
 });

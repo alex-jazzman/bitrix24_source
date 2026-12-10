@@ -8,6 +8,9 @@ import { type Center } from 'ui.notification';
 const CONTROL_PANEL_BUTTONS: Set<string> = new Set(['transfer_mail', 'create_company_mail']);
 
 const ENTRY_ACTION = 'mail.controlpanel.getEntryUrl';
+const MIGRATION_ENTRY_ACTION = 'mail.MigrationNotice.transfer';
+
+export type MigrationEntryOutcome = 'success' | 'consent_refused' | 'sso_refused' | 'popup_blocked';
 
 /** Whether this button of a decision is a way into the control panel rather than an ordinary address. */
 export function leadsToControlPanel(buttonId: string): boolean
@@ -32,24 +35,100 @@ export function leadsToControlPanel(buttonId: string): boolean
  */
 export async function openControlPanel(): Promise<void>
 {
+	let panelWindow: Window | null = null;
+
 	try
 	{
-		const { data } = await ajax.runAction(ENTRY_ACTION, { data: {} });
-		const url = Type.isStringFilled(data?.url) ? String(data.url) : '';
-
-		if (url === '')
+		// Open during the click so the browser does not block the tab after the request.
+		panelWindow = window.open('about:blank', '_blank');
+		if (panelWindow === null)
 		{
 			await announceRefusal();
 
 			return;
 		}
 
-		window.location.href = url;
+		panelWindow.opener = null;
+
+		const { data } = await ajax.runAction(ENTRY_ACTION, { data: {} });
+		const url = Type.isStringFilled(data?.url) ? String(data.url) : '';
+
+		if (url === '')
+		{
+			panelWindow.close();
+			await announceRefusal();
+
+			return;
+		}
+
+		if (!panelWindow.closed)
+		{
+			panelWindow.location.replace(url);
+		}
 	}
 	catch (error: unknown)
 	{
+		panelWindow?.close();
 		await announceRefusal(refusalOf(error));
 	}
+}
+
+export async function openMigrationControlPanel(migrationToken: string): Promise<MigrationEntryOutcome>
+{
+	let panelWindow: Window | null = null;
+
+	try
+	{
+		panelWindow = window.open('about:blank', '_blank');
+		if (panelWindow === null)
+		{
+			await announceRefusal();
+
+			return 'popup_blocked';
+		}
+
+		panelWindow.opener = null;
+
+		const { data } = await ajax.runAction(MIGRATION_ENTRY_ACTION, { data: { migrationToken } });
+		const url = Type.isStringFilled(data?.url) ? String(data.url) : '';
+		const consentGranted = data?.consentGranted === true;
+
+		if (url === '')
+		{
+			panelWindow.close();
+			await announceRefusal();
+
+			return consentGranted ? 'sso_refused' : 'consent_refused';
+		}
+
+		if (!panelWindow.closed)
+		{
+			panelWindow.location.replace(url);
+		}
+
+		return 'success';
+	}
+	catch (error: unknown)
+	{
+		panelWindow?.close();
+		await announceRefusal(refusalOf(error));
+
+		return consentWasGranted(error) ? 'sso_refused' : 'consent_refused';
+	}
+}
+
+function consentWasGranted(error: unknown): boolean
+{
+	const errors = (error as { errors?: unknown })?.errors;
+	if (!Array.isArray(errors))
+	{
+		return false;
+	}
+
+	return errors.some(
+		(item: unknown): boolean => (item as { customData?: { consentGranted?: unknown } })
+			?.customData?.consentGranted === true,
+	);
 }
 
 /**

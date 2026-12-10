@@ -2,14 +2,14 @@ import { Reflection, Type, type AjaxResponse } from 'main.core';
 import { type Store } from 'ui.vue3.vuex';
 
 import { Core } from 'tasks.v2.core';
-import { Endpoint, Limit, Model, TaskStatus } from 'tasks.v2.const';
+import { Endpoint, Limit, Model, RelationKind, TaskStatus } from 'tasks.v2.const';
 import { idUtils, type TaskId } from 'tasks.v2.lib.id-utils';
 import { apiClient } from 'tasks.v2.lib.api-client';
 import { taskService, type TaskDto } from 'tasks.v2.provider.service.task-service';
 import { type TaskModel } from 'tasks.v2.model.tasks';
 import { type TaskListOptions } from 'tasks.v2.model.interface';
 
-import { type RelationMeta } from './types';
+import { type RelationMeta, type SetParentResult } from './types';
 
 const limit = Limit.RelationList;
 
@@ -31,55 +31,51 @@ export class RelationService
 
 		await Promise.all(this.#updatePromises);
 
-		return taskService.withStageSnapshot(async (snapshot) => {
-			const { tasks, ids, statuses } = await this.requestTasks(taskId, withIds);
+		const { tasks, ids, statuses } = await this.requestTasks(taskId, withIds);
 
-			if (withIds)
+		if (withIds)
+		{
+			if (!hasUpdatePromises && ids.length === 0)
 			{
-				if (!hasUpdatePromises && ids.length === 0)
-				{
-					void this.$store.dispatch(`${Model.Tasks}/setFieldFilled`, {
-						id: taskId,
-						fieldName: this.#meta.id,
-						isFilled: false,
-					});
-				}
-
-				this.#updateStoreRelationTasks(taskId, ids, false, statuses);
+				void this.$store.dispatch(`${Model.Tasks}/setFieldFilled`, {
+					id: taskId,
+					fieldName: this.#meta.id,
+					isFilled: false,
+				});
 			}
 
-			tasks.forEach((taskDto: TaskDto): void => {
-				if (!taskService.hasStoreTask(taskDto.id, false))
-				{
-					void this.$store.dispatch(`${Model.Tasks}/addPartiallyLoaded`, taskDto.id);
-				}
+			this.#updateStoreRelationTasks(taskId, ids, false, statuses);
+		}
 
-				taskService.extractTask({ ...taskDto, [this.#meta.relationToField]: taskId }, true, snapshot);
-			});
+		tasks.forEach((taskDto: TaskDto): void => {
+			if (!taskService.hasStoreTask(taskDto.id, false))
+			{
+				void this.$store.dispatch(`${Model.Tasks}/addPartiallyLoaded`, taskDto.id);
+			}
 
-			return tasks;
+			taskService.extractTask({ ...taskDto, [this.#meta.relationToField]: taskId });
 		});
+
+		return tasks;
 	}
 
 	async listByIds(taskId: TaskId, taskIds: number[]): Promise<TaskDto[]>
 	{
-		return taskService.withStageSnapshot(async (snapshot) => {
-			const tasks = await this.requestTasksByIds(taskId, taskIds);
+		const tasks = await this.requestTasksByIds(taskId, taskIds);
 
-			const newTaskIds = tasks.map(({ id }) => id);
-			this.#updateStoreRelationTasks(taskId, newTaskIds, true);
+		const newTaskIds = tasks.map(({ id }) => id);
+		this.#updateStoreRelationTasks(taskId, newTaskIds, true);
 
-			tasks.forEach((taskDto: TaskDto): void => {
-				if (!taskService.hasStoreTask(taskDto.id, false))
-				{
-					void this.$store.dispatch(`${Model.Tasks}/addPartiallyLoaded`, taskDto.id);
-				}
+		tasks.forEach((taskDto: TaskDto): void => {
+			if (!taskService.hasStoreTask(taskDto.id, false))
+			{
+				void this.$store.dispatch(`${Model.Tasks}/addPartiallyLoaded`, taskDto.id);
+			}
 
-				taskService.extractTask({ ...taskDto, [this.#meta.relationToField]: taskId }, true, snapshot);
-			});
-
-			return tasks;
+			taskService.extractTask({ ...taskDto, [this.#meta.relationToField]: taskId });
 		});
+
+		return tasks;
 	}
 
 	async getSubTaskIds(taskId: TaskId, taskIds: number[]): Promise<void>
@@ -91,12 +87,17 @@ export class RelationService
 		});
 	}
 
-	async setParent(taskId: number, parentId: number): Promise<?string>
+	async setParent(taskId: number, parentId: number): Promise<SetParentResult>
 	{
-		return this.add(parentId, [taskId]);
+		return { error: await this.add(parentId, [taskId], false, RelationKind.Parent) };
 	}
 
-	async add(taskId: number, taskIds: number[], noOverride: boolean = false): Promise<?string>
+	async add(
+		taskId: number,
+		taskIds: number[],
+		noOverride: boolean = false,
+		relationKind: string = RelationKind.Subtask,
+	): Promise<?string>
 	{
 		const parentIds = Object.fromEntries(taskIds.map((id: number) => {
 			return [id, taskService.getStoreTask(id)?.[this.#meta.relationToField] ?? 0];
@@ -109,11 +110,12 @@ export class RelationService
 			return null;
 		}
 
-		const error = await this.requestAdd(taskId, taskIds, noOverride);
+		const error = await this.requestAdd(taskId, taskIds, noOverride, relationKind);
 
 		if (error)
 		{
-			const failedIds = Object.entries(error.data)
+			const result = error.data ?? Object.fromEntries(taskIds.map((id: number) => [id, false]));
+			const failedIds = Object.entries(result)
 				.filter(([, success]) => !success)
 				.map(([id]) => Number(id))
 			;
@@ -123,7 +125,8 @@ export class RelationService
 
 			console.error(`${this.#meta.controller}.add error`, error);
 
-			const accessErrors = error.errors.filter(({ code }) => code === 'Access denied');
+			const errors = error.errors ?? [];
+			const accessErrors = errors.filter(({ code }) => code === 'Access denied');
 			if (accessErrors.length === 1)
 			{
 				return this.#meta.addError;
@@ -134,7 +137,7 @@ export class RelationService
 				return this.#meta.addErrorMany;
 			}
 
-			const overrideErrors = error.errors.filter(({ code }) => code === 'No override parentId');
+			const overrideErrors = errors.filter(({ code }) => code === 'No override parentId');
 			if (overrideErrors.length === 1)
 			{
 				return this.#meta.overrideError;
@@ -145,7 +148,7 @@ export class RelationService
 				return this.#meta.overrideErrorMany;
 			}
 
-			return error.errors?.[0]?.message;
+			return errors[0]?.message;
 		}
 
 		return null;
@@ -317,15 +320,29 @@ export class RelationService
 	}
 
 	/** @protected */
-	requestAdd(taskId: number, taskIds: number[], noOverride: boolean = false): Promise<?AjaxResponse>
+	requestAdd(
+		taskId: number,
+		taskIds: number[],
+		noOverride: boolean = false,
+		relationKind: string = RelationKind.Subtask,
+	): Promise<?AjaxResponse>
 	{
-		return this.requestUpdate(`${this.#meta.controller}.add`, { taskId, taskIds, noOverride });
+		const tasks = taskIds.map((id: number) => ({ id }));
+		const data = { taskId, tasks, noOverride };
+		if (relationKind !== RelationKind.Subtask)
+		{
+			data.relationKind = relationKind;
+		}
+
+		return this.requestUpdate(`${this.#meta.controller}.add`, data);
 	}
 
 	/** @protected */
 	requestDelete(taskId: number, taskIds: number[]): Promise<?AjaxResponse>
 	{
-		return this.requestUpdate(`${this.#meta.controller}.delete`, { taskId, taskIds });
+		const tasks = taskIds.map((id: number) => ({ id }));
+
+		return this.requestUpdate(`${this.#meta.controller}.delete`, { taskId, tasks });
 	}
 
 	/** @protected */

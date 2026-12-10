@@ -33,7 +33,7 @@ export const CrmItem = {
 	computed: {
 		entityName(): string
 		{
-			return this.prepareTitle(this.item).replace(/\[\/?a\]/g, '');
+			return this.prepareTitle(this.item).replaceAll(/\[\/?a\]/g, '');
 		},
 	},
 	async mounted(): Promise<void>
@@ -77,7 +77,7 @@ export const CrmItem = {
 			<TextMd class="tasks-field-crm-item-text print-font-color-base-1-recursive">
 				<RichLoc tag="span" :text="prepareTitle(item)" placeholder="[a]">
 					<template #a="{ text }">
-						<span>{{ text }}</span>
+						<TextMd class="tasks-field-crm-item-text__link">{{ text }}</TextMd>
 					</template>
 				</RichLoc>
 			</TextMd>

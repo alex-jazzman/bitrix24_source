@@ -1,5 +1,5 @@
 import Type from '../../type';
-import type { AjaxEnvelope, AjaxEnvelopeStatus, HttpResponse } from '../types';
+import { type AjaxEnvelope, type AjaxEnvelopeStatus, type HttpResponse } from '../types';
 
 const envelopeStatuses: Set<string> = new Set(['success', 'denied', 'error']);
 

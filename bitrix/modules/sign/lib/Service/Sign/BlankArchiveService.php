@@ -5,96 +5,105 @@ namespace Bitrix\Sign\Service\Sign;
 use Bitrix\Main;
 use Bitrix\Main\Error;
 use Bitrix\Sign\Item;
+use Bitrix\Sign\Item\Sign\ArchiveEntry;
 use Bitrix\Sign\Result\Service\Sign\CreateBlankArchiveResult;
-use Bitrix\Sign\Util\Request;
+use Bitrix\Sign\Result\Service\Sign\CreateFileArchiveResult;
+use Bitrix\Sign\Service\Container;
+use Bitrix\Sign\Util\Filename;
 
 class BlankArchiveService
 {
+	// Public because the single file download path answers a vanished file with the same code.
+	public const ERROR_CODE_BLANK_FILE_NOT_FOUND = 'BLANK_FILE_NOT_FOUND';
+
 	private const FALLBACK_DOWNLOAD_FILENAME = 'blank';
+
+	private readonly FileArchiveService $fileArchiveService;
+
+	public function __construct(?FileArchiveService $fileArchiveService = null)
+	{
+		$this->fileArchiveService = $fileArchiveService ?? Container::instance()->getSignFileArchiveService();
+	}
 
 	public function createFromBlank(Item\Blank $blank): Main\Result|CreateBlankArchiveResult
 	{
-		if (!class_exists(\ZipArchive::class))
-		{
-			return (new Main\Result())->addError(new Error('ZipArchive is not available', 'ZIP_NOT_AVAILABLE'));
-		}
+		return $this->createFromBlanks([['blank' => $blank, 'entryBaseName' => null]]);
+	}
 
-		if ($blank->fileCollection === null || $blank->fileCollection->count() === 0)
+	/**
+	 * @param list<array{blank: Item\Blank, entryBaseName: string|null}> $entries
+	 */
+	public function createFromBlanks(
+		array $entries,
+		?string $archiveTitle = null,
+	): Main\Result|CreateBlankArchiveResult
+	{
+		$entries = array_values($entries);
+		if ($entries === [] || $this->hasBlankWithoutFiles($entries))
 		{
 			return (new Main\Result())->addError(new Error('Blank has no files', 'BLANK_NO_FILES'));
 		}
 
-		$zipPath = \CTempFile::GetFileName('blank_' . $blank->id . '.zip');
-		$dir = Main\IO\Path::getDirectory($zipPath);
-		(new Main\IO\Directory($dir))->create();
-
-		$zip = new \ZipArchive();
-		if ($zip->open($zipPath, \ZipArchive::CREATE) !== true)
+		$archiveEntries = [];
+		foreach ($entries as $entry)
 		{
-			return (new Main\Result())->addError(new Error('Failed to create archive', 'ZIP_CREATE_ERROR'));
-		}
-
-		$usedNames = [];
-		foreach ($blank->fileCollection as $file)
-		{
-			$fileArray = \CFile::MakeFileArray($file->id);
-			$absPath = $fileArray['tmp_name'] ?? null;
-			if (!$absPath || !Main\IO\File::isFileExists($absPath))
+			foreach ($entry['blank']->fileCollection as $file)
 			{
-				return $this->abortZip($zip, $zipPath, 'Blank file not found', 'BLANK_FILE_NOT_FOUND');
-			}
-
-			$entryName = $this->resolveUniqueEntryName($fileArray['name'] ?? $file->name, $usedNames);
-			$usedNames[$entryName] = ($usedNames[$entryName] ?? 0) + 1;
-			if (!$zip->addFile($absPath, $entryName))
-			{
-				return $this->abortZip($zip, $zipPath, 'Failed to add file to archive', 'ZIP_ADD_FILE_ERROR');
+				$archiveEntries[] = new ArchiveEntry(
+					(int)$file->id,
+					Filename::compose($file->name, $entry['entryBaseName'] ?? null),
+				);
 			}
 		}
 
-		$zip->close();
+		$firstBlank = $entries[0]['blank'];
+		$result = $this->fileArchiveService->createFromEntries(
+			$archiveEntries,
+			$archiveTitle ?? $firstBlank->title,
+			'blank_' . $firstBlank->id,
+			self::FALLBACK_DOWNLOAD_FILENAME,
+		);
 
-		$sanitizedTitle = Request\File::sanitizeFilename($blank->title ?? '');
-		$fileName = ($sanitizedTitle ?: self::FALLBACK_DOWNLOAD_FILENAME) . '.zip';
+		if ($result instanceof CreateFileArchiveResult)
+		{
+			return new CreateBlankArchiveResult($result->filePath, $result->fileName);
+		}
 
-		return new CreateBlankArchiveResult($zipPath, $fileName);
+		return $this->mapFileArchiveErrors($result);
 	}
 
-	private function resolveUniqueEntryName(string $rawName, array $usedNames): string
+	/**
+	 * @param list<array{blank: Item\Blank, entryBaseName: string|null}> $entries
+	 */
+	private function hasBlankWithoutFiles(array $entries): bool
 	{
-		$name = Request\File::sanitizeFilename($rawName) ?? Request\File::getRandomName();
-
-		if (!isset($usedNames[$name]))
+		foreach ($entries as $entry)
 		{
-			return $name;
+			$fileCollection = $entry['blank']->fileCollection;
+			if ($fileCollection === null || $fileCollection->count() === 0)
+			{
+				return true;
+			}
 		}
 
-		$dotPosition = Main\Text\UtfSafeString::getLastPosition($name, '.');
-		$nameWithoutExt = $dotPosition === false ? $name : mb_substr($name, 0, $dotPosition);
-		$extension = $dotPosition === false ? '' : mb_substr($name, $dotPosition + 1);
-
-		$counter = 1;
-		do
-		{
-			$candidate = $extension === ''
-				? "$nameWithoutExt ($counter)"
-				: "$nameWithoutExt ($counter).$extension"
-			;
-			$counter++;
-		}
-		while (isset($usedNames[$candidate]));
-
-		return $candidate;
+		return false;
 	}
 
-	private function abortZip(\ZipArchive $zip, string $zipPath, string $message, string $code): Main\Result
+	private function mapFileArchiveErrors(Main\Result $result): Main\Result
 	{
-		$zip->close();
-		if (Main\IO\File::isFileExists($zipPath))
+		$mapped = new Main\Result();
+		foreach ($result->getErrors() as $error)
 		{
-			Main\IO\File::deleteFile($zipPath);
+			$code = $error->getCode();
+			if ($code === FileArchiveService::ERROR_CODE_FILE_NOT_FOUND)
+			{
+				$mapped->addError(new Error('Blank file not found', self::ERROR_CODE_BLANK_FILE_NOT_FOUND));
+				continue;
+			}
+
+			$mapped->addError($error);
 		}
 
-		return (new Main\Result())->addError(new Error($message, $code));
+		return $mapped;
 	}
 }

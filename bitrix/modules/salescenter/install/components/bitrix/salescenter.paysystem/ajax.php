@@ -8,9 +8,11 @@ use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\IO;
 use Bitrix\Main\Web;
 use Bitrix\Main\Error;
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\Config\Option;
 use Bitrix\Sale\Registry;
 use Bitrix\Sale\PaySystem;
+use Bitrix\Sale\PaySystem\SberB2b;
 use Bitrix\Sale\Cashbox;
 use Bitrix\Sale\BusinessValue;
 use Bitrix\Sale\Helpers\Admin;
@@ -24,6 +26,13 @@ use Bitrix\Seo\Checkout\Services;
  */
 class SalesCenterPaySystemAjaxController extends \Bitrix\Main\Engine\Controller
 {
+	private const ERROR_SBERB2B_BAD_ACCOUNT = 'SBERB2B_BAD_ACCOUNT';
+	private const ERROR_SBERB2B_ACCOUNT_REQUIRED = 'SBERB2B_ACCOUNT_REQUIRED';
+	private const SBERB2B_ACCOUNT_FIELD = 'SBERB2B_ACCOUNT';
+	private const SBERB2B_ACCOUNT_LIST_FIELD = 'SBERB2B_ACCOUNT_LIST';
+	// Equals Seo\Checkout\Service::TYPE_SBER_B2B, which is absent in seo versions without Sber B2B.
+	private const SBERB2B_AUTH_TYPE = 'sberb2b';
+
 	/**
 	 * @param \Bitrix\Main\Engine\Action $action
 	 * @return bool
@@ -70,6 +79,21 @@ class SalesCenterPaySystemAjaxController extends \Bitrix\Main\Engine\Controller
 		$code = $this->request->get('CODE');
 		$isCanPrintCheckSelf = $this->request->get('CAN_PRINT_CHECK_SELF');
 
+		if ($handler === SberB2b\Connection::ACTION_FILE && !$this->checkSberB2bAvailable())
+		{
+			return [];
+		}
+
+		// A portal has a single Sber B2B connection: adding it again reconnects the existing pay system.
+		if ($id <= 0 && $handler === SberB2b\Connection::ACTION_FILE)
+		{
+			$id = $this->getExistingSberB2bPaySystemId();
+			if ($id > 0)
+			{
+				$active = 'Y';
+			}
+		}
+
 		if ($id > 0)
 		{
 			$service = PaySystem\Manager::getObjectById($id);
@@ -99,6 +123,16 @@ class SalesCenterPaySystemAjaxController extends \Bitrix\Main\Engine\Controller
 		if ($this->getErrors())
 		{
 			return [];
+		}
+
+		$sberB2bAccount = null;
+		if ($handler === SberB2b\Connection::ACTION_FILE)
+		{
+			$sberB2bAccount = $this->prepareSberB2bAccount($id <= 0);
+			if ($this->getErrors())
+			{
+				return [];
+			}
 		}
 
 		$fields = [
@@ -203,6 +237,11 @@ class SalesCenterPaySystemAjaxController extends \Bitrix\Main\Engine\Controller
 		if ($this->getErrors())
 		{
 			return [];
+		}
+
+		if ($sberB2bAccount !== null)
+		{
+			Services\AccountSberB2b::setSelectedAccount($sberB2bAccount);
 		}
 
 		$isBusinessValue = true;
@@ -513,6 +552,11 @@ class SalesCenterPaySystemAjaxController extends \Bitrix\Main\Engine\Controller
 			return [];
 		}
 
+		if ($type === self::SBERB2B_AUTH_TYPE && !$this->checkSberB2bAvailable())
+		{
+			return [];
+		}
+
 		$oauthService = Seo\Checkout\Services\Factory::createService($type);
 
 		if (
@@ -530,6 +574,20 @@ class SalesCenterPaySystemAjaxController extends \Bitrix\Main\Engine\Controller
 		elseif ($oauthService instanceof Services\AccountTBankBusiness)
 		{
 			Services\AccountTBankBusiness::deleteMyCompanyOption();
+		}
+		elseif ($oauthService instanceof Services\AccountSberB2b)
+		{
+			$disconnectResult = (new SberB2b\Connection())->disconnect();
+			if (!$disconnectResult->isSuccess())
+			{
+				$this->errorCollection->add($disconnectResult->getErrors());
+
+				return [];
+			}
+
+			Services\AccountSberB2b::removeAuth();
+
+			return [];
 		}
 
 		$this->removeAuth($type);
@@ -605,6 +663,11 @@ class SalesCenterPaySystemAjaxController extends \Bitrix\Main\Engine\Controller
 			'profile' => [],
 		];
 
+		if ($type === self::SBERB2B_AUTH_TYPE && !$this->checkSberB2bAvailable())
+		{
+			return [];
+		}
+
 		$authAdapter = Seo\Checkout\Service::getAuthAdapter($type);
 		$hasAuth = $authAdapter->hasAuth();
 		if ($hasAuth)
@@ -634,6 +697,30 @@ class SalesCenterPaySystemAjaxController extends \Bitrix\Main\Engine\Controller
 					$this->errorCollection->add([new Error(Loc::getMessage('SP_AJAX_BAD_BUSINESS_COMPANY'))]);
 				}
 			}
+			elseif ($oauthService instanceof Services\AccountSberB2b)
+			{
+				// A new sign-in after the expired one clears the flag only by a successful profile refresh.
+				if (Services\AccountSberB2b::isReauthRequired())
+				{
+					$oauthService->refreshProfile();
+				}
+
+				if ($oauthService->getProfile() === null)
+				{
+					// The sign-in gave no organization profile: the stored auth is useless and would only
+					// short-circuit the next sign-in attempt at the proxy. An unreadable client info is not
+					// a missing profile: the sign-in is kept for a retry.
+					if (Services\AccountSberB2b::isProfileMissing())
+					{
+						Services\AccountSberB2b::removeAuth();
+					}
+					$this->errorCollection->add([new Error(Loc::getMessage('SP_AJAX_SBERB2B_PROFILE_ERROR'))]);
+				}
+				elseif (Services\AccountSberB2b::isReauthRequired())
+				{
+					$this->errorCollection->add([new Error(Loc::getMessage('SP_AJAX_SBERB2B_PROFILE_ERROR'))]);
+				}
+			}
 
 			if ($this->errorCollection->isEmpty())
 			{
@@ -642,13 +729,187 @@ class SalesCenterPaySystemAjaxController extends \Bitrix\Main\Engine\Controller
 					'profile' => $oauthService->getProfile(),
 				];
 			}
-			else
+			elseif (!$oauthService instanceof Services\AccountSberB2b)
 			{
 				$this->logoutProfileAction($authAdapter->getType());
 			}
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Fresh sign-in link for the Sber Business ID popup.
+	 * The one-time key of the previous link is spent when the popup returns, so every new attempt needs a new link.
+	 *
+	 * @return array
+	 * @throws \Bitrix\Main\LoaderException
+	 * @throws \Bitrix\Main\SystemException
+	 */
+	public function getSberB2bAuthUrlAction(): array
+	{
+		if (!Loader::includeModule('seo'))
+		{
+			$this->errorCollection->add([new Error(Loc::getMessage('SP_AJAX_SEO_MODULE_ERROR'))]);
+			return [];
+		}
+
+		if (!$this->checkSberB2bAvailable())
+		{
+			return [];
+		}
+
+		return [
+			'authUrl' => Seo\Checkout\Service::getAuthAdapter(Seo\Checkout\Service::TYPE_SBER_B2B)->getAuthUrl(),
+		];
+	}
+
+	private function getExistingSberB2bPaySystemId(): int
+	{
+		$paySystem = PaySystem\Manager::getList([
+			'select' => ['ID'],
+			'filter' => ['=ACTION_FILE' => SberB2b\Connection::ACTION_FILE],
+			'order' => ['ID' => 'ASC'],
+			'limit' => 1,
+		])->fetch();
+
+		return (int)($paySystem['ID'] ?? 0);
+	}
+
+	/**
+	 * Checks the Sber Business settlement account chosen in the pay system form.
+	 * The account is stored with the pay system; null means the request does not change it.
+	 *
+	 * @param bool $isNewSystem
+	 * @return string|null
+	 * @throws \Bitrix\Main\LoaderException
+	 * @throws \Bitrix\Main\SystemException
+	 */
+	private function prepareSberB2bAccount(bool $isNewSystem): ?string
+	{
+		$account = $this->request->get(self::SBERB2B_ACCOUNT_FIELD);
+		$isListShown = $this->request->get(self::SBERB2B_ACCOUNT_LIST_FIELD) === 'Y';
+		if ($account === null && !$isNewSystem && !$isListShown)
+		{
+			// The settings are saved without the account list, e.g. while a new sign-in is required.
+			return null;
+		}
+
+		if (!Loader::includeModule('seo'))
+		{
+			$this->errorCollection->add([new Error(Loc::getMessage('SP_AJAX_SEO_MODULE_ERROR'))]);
+			return null;
+		}
+
+		if (!$this->checkSberB2bAvailable())
+		{
+			return null;
+		}
+
+		$authAdapter = Seo\Checkout\Service::getAuthAdapter(Seo\Checkout\Service::TYPE_SBER_B2B);
+		$sberB2b = Services\Factory::createService(Seo\Checkout\Service::TYPE_SBER_B2B);
+		$profile = $authAdapter->hasAuth() ? $sberB2b->getProfile() : null;
+		if ($profile === null)
+		{
+			$this->errorCollection->add([new Error(Loc::getMessage('SP_AJAX_SBERB2B_NO_AUTH'))]);
+			return null;
+		}
+
+		$account = trim((string)$account);
+		if ($account === '')
+		{
+			$this->errorCollection->add([
+				new Error(Loc::getMessage('SP_AJAX_SBERB2B_ACCOUNT_REQUIRED'), self::ERROR_SBERB2B_ACCOUNT_REQUIRED),
+			]);
+			return null;
+		}
+
+		if (!self::isSberB2bProfileAccount($profile, $account))
+		{
+			$this->errorCollection->add([
+				new Error(Loc::getMessage('SP_AJAX_SBERB2B_BAD_ACCOUNT'), self::ERROR_SBERB2B_BAD_ACCOUNT),
+			]);
+			return null;
+		}
+
+		return $account;
+	}
+
+	/**
+	 * Reloads the organization profile and accounts from Sber Business ID.
+	 *
+	 * @return array
+	 * @throws \Bitrix\Main\LoaderException
+	 * @throws \Bitrix\Main\SystemException
+	 */
+	public function refreshSberB2bProfileAction(): array
+	{
+		if (!Loader::includeModule('seo'))
+		{
+			$this->errorCollection->add([new Error(Loc::getMessage('SP_AJAX_SEO_MODULE_ERROR'))]);
+			return [];
+		}
+
+		if (!$this->checkSberB2bAvailable())
+		{
+			return [];
+		}
+
+		$authAdapter = Seo\Checkout\Service::getAuthAdapter(Seo\Checkout\Service::TYPE_SBER_B2B);
+		if (!$authAdapter->hasAuth())
+		{
+			$this->errorCollection->add([new Error(Loc::getMessage('SP_AJAX_SBERB2B_NO_AUTH'))]);
+			return [];
+		}
+
+		/** @var Services\AccountSberB2b $sberB2b */
+		$sberB2b = Services\Factory::createService(Seo\Checkout\Service::TYPE_SBER_B2B);
+		$refreshResult = $sberB2b->refreshProfile();
+		$isReauthRequired = Services\AccountSberB2b::isReauthRequired();
+		if (!$refreshResult->isSuccess() && !$isReauthRequired)
+		{
+			$this->errorCollection->add($refreshResult->getErrors());
+			return [];
+		}
+
+		return [
+			'hasAuth' => true,
+			'reauthRequired' => $isReauthRequired,
+			'profile' => $sberB2b->getProfile(),
+		];
+	}
+
+	/**
+	 * Only an account of the signed-in organization can receive SBP B2B payments.
+	 *
+	 * @param array $profile
+	 * @param string $account
+	 * @return bool
+	 */
+	private static function isSberB2bProfileAccount(array $profile, string $account): bool
+	{
+		if ($account === '')
+		{
+			return false;
+		}
+
+		$accounts = is_array($profile['ACCOUNTS'] ?? null) ? $profile['ACCOUNTS'] : [];
+		$accountNumbers = array_map('strval', array_column($accounts, 'NUMBER'));
+
+		return in_array($account, $accountNumbers, true);
+	}
+
+	private function checkSberB2bAvailable(): bool
+	{
+		if (Feature::isEnabled(SberB2b\FeatureFlag::class))
+		{
+			return true;
+		}
+
+		Loc::loadMessages(__DIR__.'/class.php');
+		$this->errorCollection->add([new Error(Loc::getMessage('SP_SALESCENTER_SALE_ACCESS_DENIED'))]);
+
+		return false;
 	}
 
 	/**

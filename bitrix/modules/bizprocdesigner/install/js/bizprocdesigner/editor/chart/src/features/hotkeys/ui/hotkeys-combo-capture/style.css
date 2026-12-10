@@ -1,0 +1,58 @@
+/* The recording unfolds inside the row it belongs to, under the line with the key. It paints no
+   surface of its own: the tint of the unfolded action carries both halves, and a second background
+   here would break the block back into two. */
+.bizprocdesigner-hotkeys-capture
+{
+	padding: 0 var(--ui-space-inset-xs) var(--ui-space-inset-xs);
+}
+
+.bizprocdesigner-hotkeys-capture__head
+{
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs) var(--ui-space-inline-xs);
+}
+
+/* The hint shares the line with the buttons while they fit, and it is the buttons that move to the
+   next line when they do not - the hint keeps its own line whole. Squeezed instead, it would break
+   into a ladder of single words, which is what a column of this width does to it. */
+.bizprocdesigner-hotkeys-capture__hint
+{
+	flex: 1 1 auto;
+	min-width: max-content;
+	max-width: 100%;
+	color: var(--ui-color-base-2);
+}
+
+.bizprocdesigner-hotkeys-capture__actions
+{
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	margin-left: auto;
+	gap: var(--ui-space-inline-2xs);
+}
+
+/* Messages stand under the buttons and never beside them: the buttons keep their place while a
+   message comes and goes, so they do not travel from one press to the next. */
+.bizprocdesigner-hotkeys-capture__message
+{
+	margin-top: var(--ui-space-stack-sm);
+}
+
+.bizprocdesigner-hotkeys-capture__conflict
+{
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs) var(--ui-space-inline-xs);
+}
+
+/* The question takes the whole line and the answer stands under it: a column of the list is narrow,
+   and a text squeezed beside two buttons breaks into a ladder of words. */
+.bizprocdesigner-hotkeys-capture__conflict-text
+{
+	flex: 1 0 100%;
+	min-width: 0;
+}

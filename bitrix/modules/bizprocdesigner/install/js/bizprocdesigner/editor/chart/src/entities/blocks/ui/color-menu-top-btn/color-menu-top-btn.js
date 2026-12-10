@@ -1,6 +1,7 @@
-import { Tag, Event, Dom } from 'main.core';
+import { Tag, Event, Dom, Type } from 'main.core';
 import { Outline } from 'ui.icon-set.api.vue';
-import { useContextMenu, type UseContextMenu, useBlockDiagram } from 'ui.block-diagram';
+import { type PopupOptions } from 'main.popup';
+import { useContextMenu, useBlockDiagram, type UseContextMenu } from 'bizprocdesigner.block-diagram';
 import { IconButton } from '../../../../shared/ui';
 
 import './color-menu-top-btn.css';
@@ -9,12 +10,14 @@ type ColorMenuTopBtnProps = {
 	colorName: string,
 	options: string[],
 	contextMenuName: string,
+	optionLabels: ?{ [colorName: string]: string },
+	markPressed: boolean,
 };
 
 type ColorMenuTopBtnSetup = {
 	iconSet: { [string]: string },
 	isOpen: boolean,
-	showPopup: Pick<UseContextMenu, 'showPopup'>,
+	showPopup: (point: { clientX: number, clientY: number }, options: ?PopupOptions) => void,
 };
 
 const OPTION_ITEM_CLASS_NAMES = {
@@ -25,6 +28,11 @@ const OPTION_ITEM_CLASS_NAMES = {
 const OFFSET_LEFT_COLOR_MENU = 70;
 const OFFSET_TOP_COLOR_MENU = 130;
 const POPUP_MIN_WIDTH = 145;
+
+function useInitialContextMenu(props: ColorMenuTopBtnProps): UseContextMenu
+{
+	return useContextMenu(props.contextMenuName);
+}
 
 // @vue/component
 export const ColorMenuTopBtn = {
@@ -45,11 +53,21 @@ export const ColorMenuTopBtn = {
 			type: String,
 			default: null,
 		},
+		// The swatches show no text: a name given here is what a screen reader says for a swatch.
+		optionLabels: {
+			type: Object,
+			default: null,
+		},
+		// The swatches are toggle buttons: aria-pressed says which of them is the chosen one.
+		markPressed: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: ['update:colorName', 'update:open'],
 	setup(props: ColorMenuTopBtnProps): ColorMenuTopBtnSetup
 	{
-		const { isOpen, showPopup } = useContextMenu(props.contextMenuName);
+		const { isOpen, showPopup } = useInitialContextMenu(props);
 		const { zoom } = useBlockDiagram();
 
 		return {
@@ -76,6 +94,11 @@ export const ColorMenuTopBtn = {
 				this.optionElements.get(newColorName),
 				OPTION_ITEM_CLASS_NAMES.CHANGED,
 			);
+			if (this.markPressed)
+			{
+				Dom.attr(this.optionElements.get(oldColorName), 'aria-pressed', 'false');
+				Dom.attr(this.optionElements.get(newColorName), 'aria-pressed', 'true');
+			}
 		},
 		options: {
 			handler(newOptions: Array<string>, oldOptions: Array<string> = []): void
@@ -118,6 +141,17 @@ export const ColorMenuTopBtn = {
 					</div>
 				</button>
 			`;
+
+			const label = this.optionLabels?.[colorName];
+			if (Type.isStringFilled(label))
+			{
+				Dom.attr(menuItem, 'aria-label', label);
+			}
+
+			if (this.markPressed)
+			{
+				Dom.attr(menuItem, 'aria-pressed', String(this.colorName === colorName));
+			}
 
 			Event.bind(menuItem, 'click', () => {
 				this.$emit('update:colorName', colorName);

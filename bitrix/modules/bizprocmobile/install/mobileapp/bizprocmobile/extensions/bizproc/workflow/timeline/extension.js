@@ -30,6 +30,7 @@ jn.define('bizproc/workflow/timeline', (require, exports, module) => {
 	const { inAppUrl } = require('in-app-url');
 	const { getMimeType, getNativeViewerMediaType, openNativeViewer } = require('utils/file');
 	const { NotifyManager } = require('notify-manager');
+	const { requireLazy } = require('require-lazy');
 	const { roundSeconds } = require('bizproc/helper/duration');
 	const { WorkflowResult } = require('bizproc/workflow/result');
 
@@ -863,7 +864,12 @@ jn.define('bizproc/workflow/timeline', (require, exports, module) => {
 		 */
 		async openTaskDetails(taskId)
 		{
-			const { TaskDetails } = await requireLazy('bizproc:task/details');
+			const { TaskDetails } = (await requireLazy('bizproc:task/details')) ?? {};
+			if (!TaskDetails)
+			{
+				return;
+			}
+
 			this.props.layout.close(() => TaskDetails.open(this.parentLayout, { taskId }));
 		}
 

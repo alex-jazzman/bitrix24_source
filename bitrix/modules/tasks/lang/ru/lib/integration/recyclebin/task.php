@@ -7,3 +7,4 @@ $MESS['TASKS_RECYCLEBIN_REMOVE_CONFIRM'] = 'Задача будут удален
 
 $MESS['TASKS_RECYCLEBIN_TASK_MOVED_TO_RECYCLEBIN'] = 'Задача перемещена в <a href="#RECYCLEBIN_URL#">корзину</a>';
 $MESS['TASKS_RECYCLEBIN_RESTORE_RESTRICTED'] = 'Восстановление задачи из корзины недоступно на текущем тарифе';
+$MESS['TASKS_RECYCLEBIN_TASK_ID_TAKEN'] = 'Не удалось восстановить задачу';

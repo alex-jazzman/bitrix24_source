@@ -9,6 +9,7 @@ return [
 	'js' => 'dist/install-store.bundle.js',
 	'rel' => [
 		'main.core',
+		'market.ai-search-event',
 		'ui.vue3',
 		'ui.vue3.pinia',
 	],

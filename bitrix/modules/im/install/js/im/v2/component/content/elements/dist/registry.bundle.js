@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, main_core, im_v2_application_core, im_v2_component_animation, im_v2_component_elements_avatar, im_v2_component_elements_loader, im_v2_const, im_v2_lib_a11y, im_v2_lib_feature, im_v2_lib_permission, im_v2_provider_service_chat, ui_iconSet_api_vue, im_v2_component_entitySelector, im_v2_lib_analytics, im_v2_css_classes, call_widget_callButton, ui_a11y, im_v2_lib_utils, im_v2_component_elements_chatTitle, im_v2_component_elements_entityLink, ui_vue3, im_v2_component_dialog_chat, im_v2_component_sidebar, im_v2_component_textarea, im_v2_lib_theme, ui_vue3_components_button, ui_vue3_directives_hint, im_v2_component_elements_button, im_v2_lib_confirm, im_v2_provider_service_aiTask, im_v2_provider_service_message, ui_vue3_components_richLoc, im_v2_lib_copilot, im_v2_lib_helpdesk, ui_uploader_core) {
+(function (exports, main_core, im_v2_application_core, im_v2_component_animation, im_v2_component_elements_avatar, im_v2_component_elements_loader, im_v2_const, im_v2_lib_a11y, im_v2_lib_feature, im_v2_lib_permission, im_v2_provider_service_chat, ui_iconSet_api_vue, im_v2_component_entitySelector, im_v2_lib_analytics, im_v2_css_classes, call_widget_callButton, ui_a11y, im_v2_lib_utils, im_v2_component_elements_chatTitle, im_v2_component_elements_entityLink, ui_vue3, im_v2_component_dialog_chat, im_v2_component_sidebar, im_v2_component_textarea, im_v2_lib_theme, ui_iconSet_api_core, ui_iconSet_outline, ui_vue3_components_button, ui_vue3_directives_hint, im_v2_component_elements_button, im_v2_lib_confirm, im_v2_provider_service_aiTask, im_v2_provider_service_message, ui_vue3_components_richLoc, im_v2_lib_copilot, im_v2_lib_helpdesk, ui_uploader_core) {
 	'use strict';
 
 	/**
@@ -1295,11 +1295,19 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			isCurrentUserGuest() {
 				return this.$store.getters['users/isGuest'](im_v2_application_core.Core.getUserId());
 			},
+			// A call at an interlocutor is served only by the JWT scheme, so a one-to-one dialogue follows the
+			// narrower answer of the portal; a chat is served by both schemes and keeps the wider one.
+			guestOutgoingCallFeature() {
+				return this.isUser ? im_v2_lib_feature.Feature.isGuestOutgoingPrivateCallAvailable : im_v2_lib_feature.Feature.isGuestOutgoingCallAvailable;
+			},
 			showCallButton() {
 				if (this.isBot || !this.withCallButton) {
 					return false;
 				}
-				if (this.isCurrentUserGuest || this.dialog.role === im_v2_const.UserRole.guest) {
+				if (this.dialog.role === im_v2_const.UserRole.guest) {
+					return false;
+				}
+				if (this.isCurrentUserGuest && !im_v2_lib_feature.FeatureManager.isFeatureAvailable(this.guestOutgoingCallFeature)) {
 					return false;
 				}
 				return im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(im_v2_const.ActionByRole.call, this.dialogId);
@@ -1517,6 +1525,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			dialogId: {
 				type: String,
 				default: ''
+			},
+			compactMode: {
+				type: Boolean,
+				default: false
 			}
 		},
 		data() {
@@ -1532,6 +1544,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			ButtonColor: () => im_v2_component_elements_button.ButtonColor,
 			UiButtonSize: () => ui_vue3_components_button.ButtonSize,
 			AirButtonStyle: () => ui_vue3_components_button.AirButtonStyle,
+			Outline: () => ui_iconSet_api_core.Outline,
 			dialog() {
 				return this.$store.getters['chats/get'](this.dialogId, true);
 			},
@@ -1702,8 +1715,76 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			}
 		},
 		template: `
-		<div class="bx-im-content-bulk-actions-panel">
-			<div class="bx-im-content-bulk-actions-panel__container">
+		<div
+			class="bx-im-content-bulk-actions-panel"
+			:class="{ '--compact': compactMode }"
+		>
+			<div v-if="compactMode" class="bx-im-content-bulk-actions-panel__container">
+				<div class="bx-im-content-bulk-actions-panel__left-section">
+					<UiButton
+						class="bx-im-content-bulk-actions-panel__cancel-button"
+						:size="UiButtonSize.MEDIUM"
+						:style="AirButtonStyle.PLAIN_NO_ACCENT"
+						:text="loc('UI_BUTTONS_CANCEL_BTN_TEXT')"
+						:leftIcon="Outline.CROSS_M"
+						collapsed
+						@click="closeBulkActionsMode"
+					/>
+					<div class="bx-im-content-bulk-actions-panel__counter-container">
+						<span class="bx-im-content-bulk-actions-panel__counter-name">{{ messageCounterText }}</span>
+						<span class="bx-im-content-bulk-actions-panel__counter-number">{{ formattedMessagesCounter }}</span>
+					</div>
+				</div>
+				<div class="bx-im-content-bulk-actions-panel__right-section">
+					<div v-if="!isCopilotChat" class="bx-im-content-bulk-actions-panel__delete-button">
+						<div
+							v-if="isBlockedDeletion"
+							v-hint="tooltipSettings"
+							class="bx-im-content-bulk-actions-panel__tooltip"
+						>
+						</div>
+						<UiButton
+							class="bx-im-content-bulk-actions-panel__delete-action"
+							:size="UiButtonSize.MEDIUM"
+							:style="AirButtonStyle.TINTED_ALERT"
+							:disabled="!selectedMessagesSize || isBlockedDeletion"
+							:text="loc('IM_CONTENT_BULK_ACTIONS_PANEL_DELETE')"
+							:leftIcon="Outline.TRASHCAN"
+							collapsed
+							@click="onDeleteButtonClick"
+						/>
+					</div>
+					<UiButton
+						v-if="canCreateAiTask"
+						class="bx-im-content-bulk-actions-panel__ai-task-button"
+						:size="UiButtonSize.MEDIUM"
+						:style="AirButtonStyle.TINTED_BITRIX_GPT"
+						:disabled="isAiTaskDisabled"
+						:loading="isAiTaskStarting"
+						:text="aiTaskButtonLabel"
+						:leftIcon="Outline.AI_STARS"
+						collapsed
+						@click="onCreateAiTaskButtonClick"
+					/>
+					<UiButton
+						class="bx-im-content-bulk-actions-panel__forward-button"
+						:size="UiButtonSize.MEDIUM"
+						:style="AirButtonStyle.FILLED"
+						:disabled="!selectedMessagesSize"
+						:text="loc('IM_CONTENT_BULK_ACTIONS_PANEL_FORWARD')"
+						:leftIcon="Outline.FORWARD"
+						collapsed
+						@click="onForwardButtonClick"
+					/>
+				</div>
+				<ForwardPopup
+					v-if="showForwardPopup"
+					:messagesIds="messagesIds"
+					:dialogId="dialogId"
+					@close="closeForwardPopup"
+				/>
+			</div>
+			<div v-else class="bx-im-content-bulk-actions-panel__container">
 				<div class="bx-im-content-bulk-actions-panel__left-section">
 					<div @click="closeBulkActionsMode" class="bx-im-content-bulk-actions-panel__cancel"></div>
 					<div class="bx-im-content-bulk-actions-panel__counter-container">
@@ -1732,6 +1813,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					</div>
 					<UiButton
 						v-if="canCreateAiTask"
+						class="bx-im-content-bulk-actions-panel__ai-task-button"
 						:size="UiButtonSize.MEDIUM"
 						:style="AirButtonStyle.TINTED_BITRIX_GPT"
 						:disabled="isAiTaskDisabled"
@@ -1744,6 +1826,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 						@click="onCreateAiTaskButtonClick"
 					/>
 					<ChatButton
+						class="bx-im-content-bulk-actions-panel__forward-button"
 						:size="ButtonSize.L"
 						:icon="ButtonIcon.Forward"
 						:color="ButtonColor.Forward"
@@ -1850,8 +1933,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			dialog() {
 				return this.$store.getters['chats/get'](this.dialogId, true);
 			},
+			// the panel shows up for a chat that only carries personal marks too, so the offset counts both
 			hasPinnedMessages() {
-				return this.$store.getters['messages/pin/getPinned'](this.dialog.chatId).length > 0;
+				const {
+					chatId
+				} = this.dialog;
+				const hasCommonPins = this.$store.getters['messages/pin/hasPinned'](chatId);
+				const hasPersonalPins = this.$store.getters['messages/pin/hasPersonalPinned'](chatId);
+				return hasCommonPins || hasPersonalPins;
 			},
 			dropAreaStyles() {
 				let offset = Height.dropAreaOffset + Height.chatHeader;
@@ -2117,6 +2206,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			return {
 				currentSidebarPanel: ui_vue3.computed(() => this.currentSidebarPanel),
 				withSidebar: ui_vue3.computed(() => this.withSidebar),
+				'im.v2.chat.bulkActionsPanel': BulkActionsPanel,
 				// A control names the area it opens only while that area is really rendered: an `aria-controls`
 				// pointing at nothing is worse than no attribute at all.
 				sidebarAreaId: ui_vue3.computed(() => this.showSidebar ? this.sidebarAreaElementId : ''),
@@ -2199,7 +2289,19 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			},
 			containerClasses() {
 				const alignment = this.$store.getters['application/settings/get'](im_v2_const.Settings.appearance.alignment);
-				return [`--${alignment}-align`];
+				const classes = [`--${alignment}-align`];
+				if (this.isThreadExpanded) {
+					classes.push('--thread-expanded');
+				}
+				return classes;
+			},
+			/**
+			 * The thread of this chat is shown at the full width of the content area: the sidebar takes the
+			 * whole row and the feed below gives its column away. One panel at two widths - nothing is
+			 * mounted over the chat.
+			 */
+			isThreadExpanded() {
+				return this.$store.getters['messages/comments/isThreadPanelExpandedForParent'](this.dialogId);
 			},
 			backgroundStyle() {
 				if (this.backgroundId) {
@@ -2307,7 +2409,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			:style="backgroundStyle"
 			data-testid="im-content-chat-container"
 		>
-			<div class="bx-im-content-chat__content" ref="content" data-testid="im-content-chat-content">
+			<!-- the collapsed feed keeps its DOM, so it is taken out of the tab order and of the
+				accessibility tree by hand while the thread holds the width -->
+			<div
+				class="bx-im-content-chat__content"
+				ref="content"
+				:inert="isThreadExpanded || null"
+				data-testid="im-content-chat-content"
+			>
 				<div v-if="withHeader" ref="headerArea">
 					<slot name="header">
 						<ChatHeader :dialogId="dialogId" :key="dialogId" />
@@ -2337,6 +2446,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 								<ChatTextarea
 									:dialogId="dialogId"
 									:withKeyboardNavigation="true"
+									:withScheduledMessages="true"
 									:key="dialogId"
 								/>
 							</slot>
@@ -2529,5 +2639,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.HeaderControlKey = HeaderControlKey;
 	exports.IconClass = IconClass;
 	exports.UserCounter = UserCounter;
-})(this.BX.Messenger.v2.Component.Content = this.BX.Messenger.v2.Component.Content || {}, BX??{}, BX?.Messenger?.v2?.Application??{}, BX?.Messenger?.v2?.Component?.Animation??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Const??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.UI?.IconSet??{}, BX?.Messenger?.v2?.Component?.EntitySelector??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Css??{}, BX?.Call?.Widget??{}, BX?.UI?.Accessibility??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Vue3??{}, BX?.Messenger?.v2?.Component?.Dialog??{}, BX?.Messenger?.v2?.Component??{}, BX?.Messenger?.v2?.Component??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Vue3?.Components??{}, BX?.Vue3?.Directives??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Service??{}, BX?.UI?.Vue3?.Components??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.Uploader??{});;
+})(this.BX.Messenger.v2.Component.Content = this.BX.Messenger.v2.Component.Content || {}, BX??{}, BX?.Messenger?.v2?.Application??{}, BX?.Messenger?.v2?.Component?.Animation??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Const??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.UI?.IconSet??{}, BX?.Messenger?.v2?.Component?.EntitySelector??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Css??{}, BX?.Call?.Widget??{}, BX?.UI?.Accessibility??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Vue3??{}, BX?.Messenger?.v2?.Component?.Dialog??{}, BX?.Messenger?.v2?.Component??{}, BX?.Messenger?.v2?.Component??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.IconSet??{}, window??{}, BX?.Vue3?.Components??{}, BX?.Vue3?.Directives??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Service??{}, BX?.UI?.Vue3?.Components??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.Uploader??{});;
 //# sourceMappingURL=registry.bundle.js.map

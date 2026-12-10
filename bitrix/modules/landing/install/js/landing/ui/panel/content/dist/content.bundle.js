@@ -153,7 +153,6 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 				_this.setLayoutClass('landing-ui-panel-show-from-right');
 			}
 			_this.init();
-			main_core.Event.bind(window.top, 'keydown', _this.onKeyDown.bind(_this));
 			BX.Landing.PageObject.getEditorWindow();
 			if (_this.data.scrollAnimation) {
 				_this.scrollObserver = new IntersectionObserver(_this.onIntersecting.bind(_this));
@@ -212,6 +211,8 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 					}
 				});
 			}
+
+			// Escape goes through EscapeCoordinator, see closeByEscapeKey(); the method stays for the heirs.
 		}, {
 			key: "onKeyDown",
 			value: function onKeyDown(event) {
@@ -258,6 +259,30 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 			key: "isShown",
 			value: function isShown() {
 				return this.state === 'shown';
+			}
+
+			/**
+			 * Until `animationend` the panel takes Escape without closing: Content.hide() does nothing before the panel is
+			 * shown. An animation that never ends stops guarding after its time, and the press goes to the layers below.
+			 * @param {number} elapsedMs
+			 * @return {'active'|'entering'|'inactive'}
+			 */
+		}, {
+			key: "getEscapeLayerState",
+			value: function getEscapeLayerState(elapsedMs) {
+				if (this.closeByEsc === false || !main_core.Dom.hasClass(this.layout, this.classShow)) {
+					return 'inactive';
+				}
+				if (this.state !== 'shown') {
+					return elapsedMs <= SHOW_ANIMATION_TIMEOUT ? 'entering' : 'inactive';
+				}
+				return 'active';
+			}
+		}, {
+			key: "closeByEscapeKey",
+			value: function closeByEscapeKey() {
+				this.emit('onCancel');
+				void this.hide();
 			}
 		}, {
 			key: "shouldAdjustActionsPanels",
@@ -337,6 +362,7 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 			value: function show(options) {
 				var _this5 = this;
 				if (!this.isShown()) {
+					landing_ui_panel_base.EscapeCoordinator.getInstance().register(this);
 					this.prepareFocusReturn();
 					if (this.shouldAdjustActionsPanels()) {
 						main_core.Dom.addClass(document.body, 'landing-ui-hide-action-panels');
@@ -380,6 +406,8 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 				var _this6 = this;
 				this.emit('onHide');
 				if (this.isShown()) {
+					var _EscapeCoordinator$pe;
+					(_EscapeCoordinator$pe = landing_ui_panel_base.EscapeCoordinator.peekInstance()) === null || _EscapeCoordinator$pe === void 0 || _EscapeCoordinator$pe.unregister(this);
 					this.deactivateContentA11y();
 					if (this.shouldAdjustActionsPanels()) {
 						main_core.Dom.removeClass(document.body, 'landing-ui-hide-action-panels');
@@ -392,7 +420,7 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 					// `Utils.Hide` hides only an element carrying the mark of a finished enter animation
 					// and leaves the rest on screen, so the leave is real only when the mark is there.
 					var isLeaving = BX.Landing.Utils.isShown(this.layout);
-					var hiding = BX.Landing.Utils.Hide(this.layout).then(function () {
+					var hiding = BX.Landing.Utils.Hide(this.layout, this.data.hideAnimationName).then(function () {
 						_this6.state = 'hidden';
 					});
 					return this.restoreFocusAfterHide(hiding, isLeaving);

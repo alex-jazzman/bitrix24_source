@@ -3,12 +3,14 @@ import { Event } from 'main.core';
 import { LinkEditingState } from '../services/link-editing-state';
 import { findLinkMarkRangeAtPos, commitLinkAtRange } from '../services/link-editing';
 import { LinkEditFormComponent } from './toolbar/link-edit-form';
+import { TeleportTargetMixin } from '../utils/teleport-target';
 
 const VIEWPORT_PADDING = 8;
 const ANCHOR_GAP = 6;
 
 export const LinkFloatingPopupComponent = {
 	name: 'NoteLinkFloatingPopup',
+	mixins: [TeleportTargetMixin],
 	components: {
 		LinkEditForm: LinkEditFormComponent,
 	},
@@ -101,6 +103,29 @@ export const LinkFloatingPopupComponent = {
 		this.linkState.close();
 	},
 	methods: {
+		// `editor.view` is a getter, not a field: while the view is not mounted (or is already gone) it
+		// throws instead of answering undefined, and an optional chain does not guard against a throw.
+		// The listeners of this popup sit on `document` in the capture phase, so an unguarded read
+		// turns every click anywhere on the page into an error in the console.
+		readEditorDom(): HTMLElement | null
+		{
+			const { editor } = this;
+			if (!editor || editor.isDestroyed)
+			{
+				return null;
+			}
+
+			try
+			{
+				const dom = editor.view.dom;
+
+				return dom instanceof HTMLElement ? dom : null;
+			}
+			catch
+			{
+				return null;
+			}
+		},
 		// Remember whether the pointer press started inside the popup: a drag-select that begins in
 		// the link field and releases outside must not be treated as a click-outside close.
 		handleDocumentPointerDown(event: MouseEvent): void
@@ -110,7 +135,7 @@ export const LinkFloatingPopupComponent = {
 			this.pointerInteractionActive = true;
 			this.pointerStart = { x: event.clientX, y: event.clientY };
 			this.pointerWasDragged = false;
-			const editorDom = this.editor?.view?.dom;
+			const editorDom = this.readEditorDom();
 			if (this.explicitPopupOpen
 				&& editorDom instanceof HTMLElement
 				&& target !== null
@@ -172,9 +197,9 @@ export const LinkFloatingPopupComponent = {
 			}
 
 			const editor = this.editor;
-			const editorDom = editor?.view?.dom;
-			const clickedInsideEditor = editor?.isEditable
-				&& editorDom instanceof HTMLElement
+			const editorDom = this.readEditorDom();
+			const clickedInsideEditor = editorDom !== null
+				&& editor?.isEditable
 				&& editorDom.contains(target);
 
 			if (!clickedInsideEditor)
@@ -584,7 +609,7 @@ export const LinkFloatingPopupComponent = {
 			{
 				return;
 			}
-			const editorDom = this.editor?.view?.dom;
+			const editorDom = this.readEditorDom();
 			if (this.explicitPopupOpen
 				&& editorDom instanceof HTMLElement
 				&& event.target instanceof Node
@@ -652,7 +677,7 @@ export const LinkFloatingPopupComponent = {
 	},
 	// language=Vue
 	template: `
-		<teleport to="#note-editor-app">
+		<teleport v-if="hasTeleportTarget('#note-editor-app')" to="#note-editor-app">
 			<div
 				v-if="visible"
 				ref="popup"

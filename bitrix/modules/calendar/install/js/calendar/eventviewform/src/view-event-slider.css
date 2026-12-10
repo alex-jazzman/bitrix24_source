@@ -1,0 +1,27 @@
+.calendar-slider-sidebar-guest-link-name {
+	flex: none;
+	white-space: nowrap;
+}
+
+.calendar-slider-sidebar-guest-link-value {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: visible;
+	text-overflow: unset;
+}
+
+.calendar-slider-sidebar-guest-link-url {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.calendar-slider-sidebar-guest-link-btn {
+	flex: none;
+}

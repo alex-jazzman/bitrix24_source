@@ -1,9 +1,9 @@
 import { PORT_TYPES } from '../../../shared/constants';
-import type { DiagramNewConnection, DiagramAddConnection } from 'ui.block-diagram';
+import type { DiagramNewConnection, DiagramAddConnection } from 'bizprocdesigner.block-diagram';
 
 const AUX = 'aux';
 
-const OUTPUT_SIDE_PORT_TYPES = new Set([PORT_TYPES.output, PORT_TYPES.outputRelation]);
+export const OUTPUT_SIDE_PORT_TYPES = new Set([PORT_TYPES.output, PORT_TYPES.outputRelation]);
 
 export function normalyzeInputOutputConnection(newConnection: DiagramNewConnection): DiagramAddConnection
 {

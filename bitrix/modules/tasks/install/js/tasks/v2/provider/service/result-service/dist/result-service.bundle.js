@@ -35,7 +35,13 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 	}
 
 	const limit = tasks_v2_const.Limit.Results;
+	const ResultLoadOutcome = Object.freeze({
+		Inserted: 'inserted',
+		Discarded: 'discarded',
+		Unavailable: 'unavailable'
+	});
 	class ResultService {
+		#loadMissingRequests = new Map();
 		async get(id) {
 			const data = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskResultGet, {
 				result: {
@@ -83,6 +89,49 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				// eslint-disable-next-line no-await-in-loop
 				await this.#addResultToStore(result);
 			}
+		}
+		loadMissing(id) {
+			if (!this.#hasStore() || this.hasStoreResult(id)) {
+				return Promise.resolve(ResultLoadOutcome.Discarded);
+			}
+			const pendingRequest = this.#loadMissingRequests.get(id);
+			if (pendingRequest) {
+				return pendingRequest;
+			}
+			const request = tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskResultGet, {
+				result: {
+					id
+				}
+			}).then(data => this.#applyMissingResult(id, data)).catch(error => {
+				console.error('ResultService.loadMissing error', error);
+				return ResultLoadOutcome.Unavailable;
+			}).finally(() => {
+				if (this.#loadMissingRequests.get(id) === request) {
+					this.#loadMissingRequests.delete(id);
+				}
+			});
+			this.#loadMissingRequests.set(id, request);
+			return request;
+		}
+
+		// Synchronous on purpose: nothing may change the store between the checks and the editor setup
+		#applyMissingResult(id, data) {
+			if (!data) {
+				return ResultLoadOutcome.Unavailable;
+			}
+			if (this.hasStoreResult(id) || !tasks_v2_provider_service_taskService.taskService.getStoreTask(data.taskId)?.results?.includes(id)) {
+				return ResultLoadOutcome.Discarded;
+			}
+			const result = mapDtoToModel(data);
+			void this.$store.dispatch(`${tasks_v2_const.Model.Results}/insert`, result);
+			if (main_core.Type.isArrayFilled(result.files)) {
+				tasks_v2_provider_service_fileService.fileService.get(id, tasks_v2_provider_service_fileService.EntityTypes.Result).loadFilesFromData(result.files);
+			}
+			tasks_v2_component_entityText.entityTextEditor.get(id, tasks_v2_component_entityText.EntityTextTypes.Result, {
+				content: result.text,
+				blockSpaceInline: 'var(--ui-space-stack-xl)'
+			});
+			return ResultLoadOutcome.Inserted;
 		}
 		async save(taskId, results, skipNotification = false) {
 			const resultsToAdd = results.map(result => {
@@ -294,7 +343,13 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				return;
 			}
 			const mappedResult = mapDtoToModel(result);
-			await this.insertStoreResult(mappedResult);
+			if (this.hasStoreResult(mappedResult.id)) {
+				await this.updateStoreResult(mappedResult.id, {
+					rights: mappedResult.rights
+				});
+			} else {
+				await this.insertStoreResult(mappedResult);
+			}
 			if (main_core.Type.isArrayFilled(mappedResult.files)) {
 				tasks_v2_provider_service_fileService.fileService.get(mappedResult.id, tasks_v2_provider_service_fileService.EntityTypes.Result).loadFilesFromData(mappedResult.files);
 			}
@@ -352,6 +407,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		mapDtoToModel
 	};
 
+	exports.ResultLoadOutcome = ResultLoadOutcome;
 	exports.ResultMappers = ResultMappers;
 	exports.resultService = resultService;
 

@@ -1,17 +1,19 @@
+/* The width is read only by the element it is set on. Inherited, every frame of a resize would restyle each
+   row of the panel, and a row carries the whole set of design tokens. */
+@property --note-sidebar-width {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 280px;
+}
+
 .sidebar {
 	/* Row hover tint. Overridden for the dark context, where a black overlay is invisible. */
 	--note-sidebar-row-hover: var(--ui-color-bg-state-hover-default);
-	/* Tint of a row - reused by its highlight pill, the level hint and the mask under the row
-	   controls, so all three dissolve into one another instead of standing out separately.
-	   A selected row overrides it with its own colour. */
+	/* Row tint, shared by the highlight pill, the level hint and the control mask so they blend together. */
 	--note-sidebar-row-tint: var(--note-sidebar-row-hover);
 	background: var(--ui-color-bg-content-primary, #ffffff);
-	/* The edge line is drawn inside the box rather than as a border, and that is what lets the resize
-	   handle reach the very edge: the panel clips its overflow to the padding box, so a border is one
-	   pixel no child of it can ever cover - the grab zone stopped a pixel short of the boundary it is
-	   the boundary of.
-	   The outer shadow keeps its own reason for being here: the content column comes later in DOM and
-	   would overdraw it without a stacking order of our own. */
+	/* The edge line is an inset shadow, not a border: the panel clips overflow to the padding box,
+	   so the resize handle could never cover a border pixel. */
 	box-shadow:
 		1px 0 4px 0 var(--ui-color-box-shadow-contrast-default-color),
 		inset -1px 0 0 0 var(--ui-color-divider-default);
@@ -19,12 +21,12 @@
 	width: var(--note-sidebar-width, 280px);
 	max-width: 540px;
 	min-width: 0;
-	/* Sizes here are declared, not suggested. Left to itself a mobile engine grows the text of a block
-	   by a factor of its own - in the app the names of the knowledge bases came out at 20px against the
-	   16px of the document rows below them, off the line the rest of the panel keeps, and wider than the
-	   width the title cap was measured against, which pushed the row past its own end. */
+	/* Keeps mobile browsers from inflating font sizes. */
 	text-size-adjust: 100%;
 	-webkit-text-size-adjust: 100%;
+	/* Taps on rows and section headers come in quick pairs: without this, iOS reads them as a double-tap zoom.
+	   Scrolling, panning and pinch zoom stay as they are. */
+	touch-action: manipulation;
 	overflow: hidden;
 	position: relative;
 	height: 100%;
@@ -41,6 +43,11 @@
 /* A black overlay is invisible on a dark background - the alt tint is the readable one. */
 .--ui-context-content-dark .sidebar {
 	--note-sidebar-row-hover: var(--ui-color-bg-state-hover-alt);
+}
+
+/* A long press on a row is the start of a drag, not the iOS link preview. */
+.sidebar a[href] {
+	-webkit-touch-callout: none;
 }
 
 .sidebar:not(.is-collapsed) {
@@ -62,14 +69,19 @@
 	padding-top: var(--ui-space-stack-xs);
 	overflow-y: auto;
 	overflow-x: hidden;
-	-ms-overflow-style: none;
 }
 
+/* The rail hides its scrollbar: it scrolls only on a very short window. */
 .sidebar-rail::-webkit-scrollbar {
 	width: 0;
 	height: 0;
 }
 
+@supports not selector(::-webkit-scrollbar) {
+	.sidebar-rail {
+		scrollbar-width: none;
+	}
+}
 .sidebar-rail__group {
 	display: flex;
 	flex-direction: column;
@@ -146,11 +158,10 @@
 	will-change: opacity, transform;
 }
 
-/* Row pinned right above the footer - outside the scroll box, so it carries the
-   same side inset as `.sidebar-content`. */
+/* "Archive" and "Recycle bin" pinned above the footer, with the side inset of `.sidebar-content`. */
 .sidebar-pinned {
 	flex: 0 0 auto;
-	padding: 0 var(--ui-space-inline-xs);
+	padding: 0 var(--ui-space-inline-xs) var(--ui-space-stack-xs);
 	transition: opacity 150ms ease, transform 220ms ease;
 }
 
@@ -165,35 +176,19 @@
 	will-change: opacity, transform;
 }
 
-/* The list area itself does not scroll on either axis: the section rows above it and "Archive"
-   below it stay put, and both trees inside absorb their own overflow. That is what keeps the
-   horizontal scrollbar of a tree on the tree's own bottom edge instead of parking it at the far
-   end of a panel-wide scroll, out of sight until the whole list is scrolled through. */
 .sidebar-content {
 	display: flex;
 	flex-direction: column;
 	flex: 1 1 auto;
 	min-height: 0;
-	/* Any overflow here would let the browser scroll the whole panel when a control at a row's
-	   right edge takes focus. Wide rows are absorbed by `.tree-scroll`, not here. */
+	/* Any overflow here would let the browser scroll the whole panel when a control at a row's right edge
+	   takes focus. */
 	overflow: hidden;
-	-ms-overflow-style: none;
 	padding: 0 var(--ui-space-inline-xs) var(--ui-space-stack-xs2) var(--ui-space-inline-xs);
 }
 
-.sidebar-content::-webkit-scrollbar {
-	width: 0;
-	height: 0;
-}
-
-@supports not selector(::-webkit-scrollbar) {
-	.sidebar-content {
-		scrollbar-width: none;
-	}
-}
-
-/* The way out of a short window: once every list has given way down to its floor, the sections
-   themselves scroll instead of squeezing the lists into single rows. "Archive" stays pinned over them. */
+/* Each list scrolls its own overflow. The way out of a short window - a page zoom of 200-400% - is the
+   sections themselves: once every list is down to its floor they scroll, so no header is left out of reach. */
 .sidebar-sections {
 	display: flex;
 	flex-direction: column;
@@ -202,12 +197,10 @@
 	gap: 0;
 	overflow-y: auto;
 	overflow-x: hidden;
-	-ms-overflow-style: none;
 }
 
-/* The bar itself stays out of sight: the panel is narrow and a second vertical bar beside the one a
-   tree area already carries reads as two scrollbars on one list. The scrolling works all the same -
-   wheel, trackpad, keyboard - and it takes no width, so nothing is re-measured when it starts. */
+/* No bar of its own: beside the one a tree area carries it reads as two scrollbars on one list, and it
+   takes no width, so nothing is re-measured when it starts. */
 .sidebar-sections::-webkit-scrollbar {
 	width: 0;
 	height: 0;
@@ -219,12 +212,18 @@
 	}
 }
 
-/* Without this a section's automatic minimum size wins over the track and the whole section
-   sticks out of the panel - the tree area is meant to absorb wide rows by scrolling.
-   Section rows keep their height: only the tree lists below give way when space runs short. */
+/* Without min-width: 0 the automatic minimum size lets a section stick out of the panel. */
 .sidebar-sections > * {
 	flex: 0 0 auto;
 	min-width: 0;
+}
+
+/* Row type follows the design-system `text-md` role tokens. */
+.collection-row,
+.tree-row,
+.favorite-row {
+	font-size: var(--ui-typography-text-md-font-size);
+	line-height: var(--ui-typography-text-md-line-height);
 }
 
 /* Top-level navigation item: section headers and fixed rows share one visual. */
@@ -240,7 +239,10 @@
 	background: transparent;
 	color: var(--ui-color-base-1);
 	font: inherit;
-	font-weight: 600;
+	/* Must follow `font: inherit`, which resets size and line height. */
+	font-size: var(--ui-typography-text-lg-font-size);
+	line-height: var(--ui-typography-text-lg-line-height);
+	font-weight: var(--ui-font-weight-semi-bold);
 	text-align: left;
 	cursor: pointer;
 	transition: background 0.15s ease;
@@ -248,11 +250,20 @@
 	max-width: 100%;
 	min-width: 0;
 	box-sizing: border-box;
+	position: relative;
 }
 
 .sidebar-section-header:hover,
 .sidebar-fixed-row:hover {
 	background: var(--note-sidebar-row-hover);
+}
+
+/* A divider draws the boundary between two sections, so with nothing on one of its sides there is
+   no boundary to draw: in the public circuit the row above it - "Shared with me" - is not rendered
+   at all, and the line hung at the very top of the panel with empty space above. */
+.sidebar-sections > .sidebar-section-divider:first-child,
+.sidebar-sections > .sidebar-section-divider:last-child {
+	display: none;
 }
 
 /* Separates top-level sections; inset matches the item's own left padding. */
@@ -263,10 +274,8 @@
 	background: var(--ui-color-divider-default);
 }
 
-/* The project glyph lives on a 16x15 canvas it fills edge to edge, while icon-set glyphs draw
-   only part of their box. Sizes below are measured, not guessed: the mask is scaled so the
-   glyph's drawn area matches its neighbours in the same place. In a 22px box (section headers,
-   rail) o-forward draws 15.9x13.4, here 15.3x13.9. */
+/* The project glyph lives on a 16x15 canvas it fills edge to edge, while icon-set glyphs draw only
+   part of their box. */
 .note-collection-glyph {
 	-webkit-mask-image: url('/bitrix/js/note/ui/assets/images/collection.svg?v=2');
 	mask-image: url('/bitrix/js/note/ui/assets/images/collection.svg?v=2');
@@ -279,16 +288,23 @@
 	background-color: var(--ui-icon-set__icon-color, var(--ui-color-base-3));
 }
 
-/* A row that stands for a knowledge base carries the glyph of one, in every section it appears in: the
-   favorites block, the accessible tree and the tree of bases. Same box and same measured glyph size as in
-   the favorites block, so the three read as one list. */
+/* A knowledge-base row carries its glyph in every section it appears in. */
 .collection-row__icon {
 	display: inline-block;
 	flex: 0 0 auto;
 	width: 18px;
 	height: 18px;
 	--note-collection-glyph-size: 12.5px;
-	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+	--ui-icon-set__icon-color: currentcolor;
+}
+
+/* The emoji of a base in place of its glyph, in the same box. */
+.collection-row__emoji {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 14px;
+	line-height: 1;
 }
 
 /* Collections keep their own glyph - masked so it takes the accent colour. */
@@ -304,10 +320,7 @@
 	flex: 0 0 auto;
 }
 
-/* The disclosure of a header that shares its row with another control (the favorites block and its
-   notification filter). Everything that makes the row a row - its height, padding and hover - stays on
-   the row; this holds the glyph and the title in the same places they occupy in a header that is one
-   button all the way across. */
+/* The disclosure of a header that shares its row with another control. */
 .sidebar-section-header__toggle {
 	display: flex;
 	align-items: center;
@@ -324,56 +337,130 @@
 	cursor: pointer;
 }
 
-.sidebar-section-header__filter {
+/* The toggle's hit area is stretched over the whole header row. */
+.sidebar-section-header__toggle::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+}
+
+.sidebar-section-header__create {
+	position: relative;
+	z-index: 1;
 	display: inline-flex;
 	align-items: center;
 	flex: 0 0 auto;
-	/* On the same vertical line as the controls of the rows below, glyph over glyph. Two things stand in
-	   the way: the rows live inside a scrolling area whose bar takes the last pixels of the panel while
-	   the header runs the full width (--note-area-gutter, measured), and this button is 4px wider than a
-	   row control, so half of that difference comes back too. */
-	margin-right: calc(var(--note-area-gutter, 0px) - 2px);
 }
 
-/* An air button now: it brings its own size, radius and states, and the icon follows its text. */
-.favorites-filter {
-	--ui-icon-set__icon-color: currentcolor;
+/* The disclosure glyph of every header, the last item of its row: one column at the right edge whatever the
+   length of a title, inset by the strip the bar of the lists takes. A click on it falls through to the
+   button of the header. */
+.sidebar-section-header__chevron {
+	flex: 0 0 auto;
+	margin-left: auto;
+	margin-right: var(--note-area-gutter, 0px);
+	pointer-events: none;
 }
 
-/* Nothing below scrolls the panel any more, so a long list of favourites has to give way and scroll
-   inside itself instead of pushing the sections under it out of the panel. The scrolling is the inner
-   area's job (.tree-scroll--favorites), exactly as it is in the other two sections: this element only
-   holds the block's share of the panel and is what the height animation animates. */
+/* The same scheme as the controls of a row: in the layout and in the tab order at all times, shown under
+   the pointer, with the keyboard focus and on a screen without hover. */
+.sidebar-section-header__create .row-action-btn {
+	opacity: var(--note-sidebar-row-action-opacity, 0);
+	pointer-events: var(--note-sidebar-row-action-events, none);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+/* Two rules, not one list: a browser that does not know `:has()` drops the whole list it stands in. */
+.sidebar-section-header__create .row-action-btn:focus-visible {
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
+}
+
+.sidebar-section-header:has(:focus-visible) .sidebar-section-header__create .row-action-btn {
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
+}
+
+@media (hover: hover) {
+	.sidebar-section-header:hover .sidebar-section-header__create .row-action-btn {
+		--note-sidebar-row-action-opacity: 1;
+		--note-sidebar-row-action-events: auto;
+	}
+}
+
+@media (hover: none) {
+	.sidebar-section-header__create .row-action-btn {
+		--note-sidebar-row-action-opacity: 1;
+		--note-sidebar-row-action-events: auto;
+	}
+}
+
+/* An air button: it brings its own size, radius and states, and the icon follows its text. */
+/* The design-system buttons draw the joint between the halves (removeLeftCorners / removeRightCorners). */
+.favorites-modes {
+	display: flex;
+	flex: 0 0 auto;
+	margin: var(--ui-space-stack-2xs) var(--ui-space-inline-2xs2) var(--ui-space-stack-2xs) 12px;
+}
+
+.favorites-mode {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+/* Both halves get the same room for the label: the filled one gets a transparent 1px border as the
+   outlined one has, and slimmer insets leave the label and the counter room in the narrowest panel. */
+.favorites-mode .ui-btn.--air.ui-btn-xs {
+	--ui-btn-padding-left: var(--ui-space-inline-2xs);
+	--ui-btn-padding-right: var(--ui-space-inline-2xs);
+}
+
+.favorites-mode .ui-btn.--air.--style-filled {
+	--ui-btn-border-width: 1px;
+	--ui-btn-border-color: transparent;
+	--ui-btn-border-color-hover: transparent;
+	--ui-btn-border-color-active: transparent;
+}
+
+.favorites-mode .ui-btn.--air > .ui-btn-text {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+
+/* In a narrow panel the label gives way, never the counter: it stays inside the half. */
+.favorites-mode .ui-btn.--air .ui-btn-text-inner {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.favorites-mode .ui-btn.--air .ui-btn-right-counter {
+	flex: 0 0 auto;
+}
+
+/* A long favorites list scrolls inside itself instead of pushing the sections below out of the panel. */
 .favorites-list {
 	min-height: 0;
 }
 
-/* Move-only transition of the rows that can be dragged into another place: knowledge bases, documents
-   of the tree at any depth, rows of the favorites block. Only `-move` is styled - a row appearing or
-   disappearing is the business of the section's own height animation (ExpandTransition), and the block
-   adds its own fade below. The transform is what the group measures and plays back, so the row that
-   was dragged and the rows it pushed aside all travel instead of jumping to their new places. */
+/* Move-only transition of draggable rows: knowledge bases, tree documents, favorites rows. */
 .sidebar-row-move {
 	transition: transform .12s ease-out;
 }
 
-/* Nothing is styled for the leave above, but the group still waits one out, and the transition it waits
-   for is `-move`'s own: the class stays on the row that is going. So a row dragged one level up was held
-   in the flow of the branch it left for those 120ms - and because it takes its whole subtree with it, the
-   list showed the same documents twice, a level apart, and grew a scrollbar around the surplus. Declared
-   explicitly here, the leave is over within a frame, which is what "no leave animation" was meant to be.
-   Rows are never removed from the tree with an animation of their own: a branch that opens or closes is
-   ExpandTransition's business, and a row that goes because it moved is already drawn in its new place. */
+[data-motion-held] .sidebar-row-move {
+	transition: none;
+}
+
+/* No leave transition of its own: a leaving row keeps the `-move` class, whose transition the group waits for. */
 .sidebar-row-leave-active,
 .sidebar-row-enter-active {
 	transition: none;
 }
 
-/* A row entering or leaving the block is smoothed over, no more than that: 120ms of opacity and two
-   pixels of travel. The leaving row deliberately keeps its place in the flow: taking it out of the
-   flow (the usual `position: absolute` of a transition group) sends it to the nearest positioned
-   ancestor - outside this list, which owns no coordinates of its own - and the list grows a scrollbar
-   around the runaway. The gap closes right after the fade instead, which is what a 120ms fade is for. */
+/* Rows entering or leaving the block fade and shift by two pixels. */
 .favorite-row-enter-active,
 .favorite-row-leave-active,
 .favorite-row-move {
@@ -386,27 +473,19 @@
 	transform: translateY(-2px);
 }
 
-/* Out of the flow from the frame it starts leaving. Fading in place it held a row of height until the fade
-   was over, and only then did the rows under it close the gap - a step of a whole row in one frame, and the
-   knowledge bases below the block stepped with them. Out of the flow, the gap closes over the same 120ms
-   the group carries the rows in (.favorite-row-move above), and the row fades where it stood.
-   The width is the row's own: an absolutely positioned box shrinks to its content, and the fading row
-   would narrow as it went. */
+/* Out of the flow from the frame it starts leaving. */
 .favorite-row-leave-active {
 	position: absolute;
 	width: 100%;
 	pointer-events: none;
 }
 
-/* The containing block for the row above, and nothing else: the row keeps the place it had, because an
-   absolutely positioned box with no offsets stays at its static position. The sticky holders inside the
-   rows (the pill, the controls anchor) answer to the scrollport, not to this, so they are untouched. */
+/* Containing block for the leaving row; with no offsets it stays at its static position. */
 .tree-scroll--favorites .tree-scroll__inner {
 	position: relative;
 }
 
-/* The message itself is a .sidebar-muted--flow, the same notice every other section shows when it has
-   nothing in it. Only the space under it belongs to the block, whose rows start right below. */
+/* The message itself is a .sidebar-muted--flow notice. */
 .favorites-empty {
 	padding-bottom: 6px;
 }
@@ -417,16 +496,14 @@
 	padding: 0;
 	border: 0;
 	background: none;
-	color: var(--ui-color-primary);
+	color: var(--ui-color-accent-main-link);
 	font-size: inherit;
 	cursor: pointer;
 }
 
-/* Row plus the branch it opens into. The row keeps its own height and states; the branch under it is
-   drawn by the tree's row component and is laid out by the tree's own rules. */
 .favorite-item {
 	display: block;
-	/* Inside the area's max-content box, exactly as the branches of the tree are. */
+	/* As wide as the area, exactly as the branches of the tree are. */
 	min-width: 100%;
 }
 
@@ -437,42 +514,35 @@
 	   section headers and "Archive"/"Recycle bin" instead of 2px to the right of it. */
 	gap: 4px;
 	height: 32px;
-	/* No padding on the left, and the 12px inset every row of the panel carries rides on the pill holder
-	   instead - the same arrangement the knowledge-base and document rows use. As row padding it offsets
-	   the fill and pushes it past the visible right edge. */
+	/* No left padding: the 12px inset is carried by the pill holder, as in the tree rows. */
 	padding: 0 var(--ui-space-inline-2xs2) 0 0;
 	border-radius: var(--ui-border-radius-sm);
 	cursor: pointer;
 	position: relative;
 	/* Keeps the highlight pill (z-index -1) inside the row instead of behind the panel. */
 	isolation: isolate;
-	/* The floor of a tree row, for the one level a block row stands at: indent plus a fixed slot for
-	   the title. Rows of all three sections are then the same width for the same depth, and the area
-	   they live in overflows and pans by the same rule. */
-	--row-title-slot: 180px;
-	min-width: calc(32px + var(--row-title-slot));
+	/* As wide as the area and no wider: the tree does not scroll sideways, a long title ends in an ellipsis. */
+	min-width: 0;
 	width: 100%;
 	flex-shrink: 0;
 	box-sizing: border-box;
 }
 
-/* Hover and selection are painted on the pill, not on the row: the fill is glued to the visible left
-   edge and as wide as the visible area, so a row highlights the same way in all three sections however
-   far the list is panned sideways - and it carries no transition, so it is there in the frame the
-   pointer arrives instead of fading in over 150ms. */
-.favorite-row:hover .favorite-row__pill-fill {
-	background: var(--note-sidebar-row-tint);
+/* Hover and selection are painted on the pill, not on the row: the fill is glued to the left edge and as
+   wide as the visible area, so a row highlights the same way in all three sections - and it carries no
+   transition, so it is there in the frame the pointer arrives instead of fading in over 150ms. */
+.favorite-row:hover {
+	--row-fill: var(--note-sidebar-row-tint);
 }
 
 .favorite-row.is-active {
-	/* The tint the mask under the row controls fades into, declared here exactly as the tree rows declare
-	   it. Left at the hover tint, the mask dissolved the title into a colour the row is not: a selected row
-	   wore a pale block from its buttons to its right edge, where the tree simply fades. */
 	--note-sidebar-row-tint: var(--ui-color-design-selection-bg);
+	--row-fill: var(--ui-color-design-selection-bg);
+	--row-stroke-width: 1px;
+	--row-stroke-color: var(--ui-color-design-selection-stroke);
 }
 
 .favorite-row.is-active .favorite-row__pill-fill {
-	background: var(--ui-color-design-selection-bg);
 	box-shadow: inset 0 0 0 1px var(--ui-color-design-selection-stroke);
 }
 
@@ -512,21 +582,16 @@
 	flex: 0 0 auto;
 }
 
-/* Both icons of the block are drawn in the accent tone, the document one included. The mockup drew the
-   document in the muted tone, where it all but vanished next to the title, and in the text tone it read as
-   part of the title instead. What tells the two kinds of row apart is the drawing, not the colour. */
-/* The two pixels the leading columns of the knowledge-bases block have and this row does not: there the
-   glyph and the title stand inside `.collection-link` with a 6px gap, here they stand in the row itself,
-   whose 4px gap also spaces the controls at the right edge - so the difference is given to the glyph
-   rather than to the gap. With it, the glyph and the title of one knowledge base land on the same column
-   in both blocks (chevron 20, glyph 42, title 66). */
+/* The document glyph takes the title colour, as the knowledge-base glyphs do. */
 .favorite-row__icon {
 	flex: 0 0 auto;
 	margin: 0 2px;
-	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+	--ui-icon-set__icon-color: currentcolor;
 }
 
+/* A knowledge-base glyph takes the title colour, as in the other trees (see .collection-row__icon). */
 .favorite-row__icon--collection {
+	--ui-icon-set__icon-color: currentcolor;
 	display: inline-block;
 	width: 18px;
 	height: 18px;
@@ -535,7 +600,23 @@
 	--note-collection-glyph-size: 12.5px;
 }
 
-.favorite-row__title {
+/* The emoji of a base or an article in the box of the glyph it replaces. */
+.favorite-row__icon--emoji {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	font-size: 14px;
+	line-height: 1;
+}
+
+/* The states are named for the same reason as on the links of the tree below - see the comment
+   there: the site template of the public pages carries an `a:hover` that outranks a single class. */
+.favorite-row__title,
+.favorite-row__title:hover,
+.favorite-row__title:focus,
+.favorite-row__title:visited {
 	flex: 1 1 auto;
 	min-width: 0;
 	white-space: nowrap;
@@ -555,13 +636,13 @@
 }
 
 .favorite-row__title:focus-visible::after {
-	outline: 2px solid var(--ui-color-accent-main-primary);
-	outline-offset: -2px;
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+	border-radius: var(--ui-border-radius-sm);
 }
 
 /* Inside the sticky holder above, laid out exactly as .tree-actions is: out of the flow, so the
-   controls hold no width of their own and the title's room comes from the measure pass instead
-   (data-kb-name). The buttons take the pointer back - the box itself lets it through to the row. */
+   controls hold no width of their own and the title's room comes from --row-name-reserve instead. */
 .favorite-row__actions {
 	position: absolute;
 	right: 0;
@@ -570,19 +651,19 @@
 	display: flex;
 	align-items: center;
 	gap: var(--ui-space-inline-2xs);
-	padding-left: 40px;
 	pointer-events: none;
 	z-index: 2;
 }
 
+/* A control hidden by `display` is out of the tab order, and the keyboard was left without the bell
+   and the star of a row. They keep their place in the row and go invisible instead: Tab reaches them
+   after the title, and the one the focus lands on shows itself. */
 .favorite-row__btn {
-	pointer-events: auto;
-	/* Above the fade of the row - the same reason .row-action-btn states it. */
+	/* Above the fill of the row - the same reason .row-action-btn states it. */
 	position: relative;
-}
-
-.favorite-row__btn {
-	display: none;
+	opacity: var(--note-sidebar-row-action-opacity, 0);
+	pointer-events: var(--note-sidebar-row-action-events, none);
+	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	width: 24px;
@@ -592,15 +673,15 @@
 	border-radius: var(--ui-border-radius-sm);
 	background: transparent;
 	cursor: pointer;
-	transition: opacity 0.15s ease;
 	--ui-icon-set__icon-color: var(--ui-color-base-3);
-	/* The bell of a row with nested documents comes from the popover of the editor and brings no size
-	   of its own, so the row states it here for both variants of the control. */
+	/* The editor popover bell brings no icon size of its own, so the row sets it for both variants. */
 	--ui-icon-set__icon-size: 16px;
 }
 
+/* Dims what is already on screen; a control that is not shown stays at nought. */
 .favorite-row__btn:hover {
-	opacity: 0.8;
+	opacity: calc(var(--note-sidebar-row-action-opacity, 0) * 0.8);
+	transition: opacity 0.15s ease;
 }
 
 .favorite-row__btn.is-on {
@@ -611,42 +692,62 @@
    stays on screen without hover, the same rule the lit star follows. */
 .favorite-row__btn--notify.is-on,
 .favorite-row__btn--notify.is-muted {
-	display: inline-flex;
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
 }
 
-/* Every row of the block is starred, so its star stays on screen instead of appearing on hover. */
-.favorite-row__btn--favorite {
-	display: inline-flex;
+/* A lit star stays on screen without hover, the same rule the bell follows. An unlit one belongs to a
+   row of the notifications list that is not in the favorites, and it appears on hover like any other
+   control of the row. */
+.favorite-row__btn--favorite.is-on {
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
 	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
 }
 
 @media (hover: hover) {
 	.favorite-row:hover .favorite-row__btn {
-		display: inline-flex;
+		--note-sidebar-row-action-opacity: 1;
+		--note-sidebar-row-action-events: auto;
 	}
 }
 
-/* Added to the hover rule above, never in its place: hidden by `display` a control is out of the tab
-   order altogether, so the row shows its controls while the keyboard focus is inside it too - Tab reaches
-   the title link first and the controls right after it. A trigger holding an open popover keeps itself on
-   screen: the focus is inside the teleported popover then, not in the row, and Esc has to have
-   something to come back to. The only trigger that carries `aria-expanded` here is the popover form
-   of the bell (`favorite-row.js`, the SubscriptionBellView branch), and the shipping currently has no
-   second mode for it to offer - so the rule matches nothing until `subtree` is shipped again, and it
-   is kept for the same reason that branch is. */
-.favorite-row__btn[aria-expanded='true'] {
-	display: inline-flex;
+/* Keeps the controls shown while a popover of the row is open: the "..." menu, or the bell popover. */
+.favorite-row__btn[aria-expanded='true'],
+.favorite-row.is-row-menu-open .favorite-row__btn {
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
 }
 
-/* Keyboard focus only, and on the control rather than the row: a control pressed with the mouse keeps the
-   focus, and `:focus-within` left the row with its controls out after the pointer had gone. */
+/* A row holding its menu open keeps its hover look, as a tree row does. */
+.favorite-row.is-row-menu-open {
+	--row-fill: var(--note-sidebar-row-tint);
+}
+
+.favorite-row.is-row-menu-open .favorite-row__pill-fill {
+	background: var(--note-sidebar-row-tint);
+}
+
+.favorite-row.is-row-menu-open .favorite-row__actions::before {
+	background: var(--note-sidebar-row-mask);
+}
+
+/* Keyboard focus only: after a mouse press the control keeps focus and the controls would stay shown. */
 .favorite-row__btn:focus-visible {
-	display: inline-flex;
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
+}
+
+/* Same as the tree rows above: the row, not the single control, answers for the keyboard focus. */
+.favorite-row:has(:focus-visible) .favorite-row__btn {
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
 }
 
 @media (hover: none) {
 	.favorite-row__btn {
-		display: inline-flex;
+		--note-sidebar-row-action-opacity: 1;
+		--note-sidebar-row-action-events: auto;
 	}
 }
 
@@ -665,14 +766,114 @@
 	text-overflow: ellipsis;
 }
 
+/* The dot of a collapsed "Shared with me" with new articles: the dot of a new row right after the title, the header
+   taking back its own gap before the box, so the circle stands from the text as it does in a row. The title gives way
+   and ends with an ellipsis: the dot always fits the header. */
+.sidebar-section-header > .tree-row__new-dot {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	align-self: center;
+	flex: none;
+	box-sizing: border-box;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	padding: 0;
+	margin-left: calc(-1 * var(--ui-space-inline-2xs2));
+}
 
-/* A tree list takes the height of its content and gives way when the sections around it leave less
-   room. `flex-grow: 0` matters twice over: an empty panel does not stretch the list over the space
-   above "Archive", and the expand animation, which drives an inline height, is not overridden by the
-   flex layout.
-   `min-height: 0` is what lets it give way at all: with the automatic minimum size the wrapper held
-   the whole height of the tree, the tree never shrank and the panel scrolled instead - the very thing
-   the tree's own scroll area is here to prevent. Its floor is stated separately, below. */
+.sidebar-section-header--new > .sidebar-section-header__title {
+	flex: 0 1 auto;
+}
+
+/* The "..." of the header of "Shared with me". The header is a button itself, so the menu button follows it in a
+   holder that takes no height and stands over the right end of the header, right before its chevron. The box is the
+   height of the header row (the min-height of .sidebar-section-header) and centres the button on it. Only the button
+   takes the pointer: elsewhere a press falls through to the header. */
+.sidebar-section-more {
+	position: relative;
+	z-index: 1;
+	width: 100%;
+	height: 0;
+	pointer-events: none;
+}
+
+.sidebar-section-more__box {
+	position: absolute;
+	bottom: 0;
+	right: calc(var(--ui-space-inline-2xs2) + var(--note-area-gutter, 0px) + var(--ui-size-md) + var(--ui-space-inline-3xs));
+	display: inline-flex;
+	align-items: center;
+	height: 48px;
+}
+
+/* The same scheme as the controls of a row: in the layout and in the tab order at all times, shown under the
+   pointer, with the keyboard focus, while its menu is open and on a screen without hover. */
+.sidebar-section-more .row-action-btn {
+	opacity: var(--note-sidebar-row-action-opacity, 0);
+	pointer-events: var(--note-sidebar-row-action-events, none);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.sidebar-section-more .row-action-btn:focus-visible,
+.sidebar-section-more.is-open .row-action-btn,
+html.note-mobile .sidebar-section-more .row-action-btn {
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
+}
+
+@media (hover: hover) {
+	.sidebar-section-header:hover + .sidebar-section-more .row-action-btn,
+	.sidebar-section-more:hover .row-action-btn {
+		--note-sidebar-row-action-opacity: 1;
+		--note-sidebar-row-action-events: auto;
+	}
+}
+
+@media (hover: none) {
+	.sidebar-section-more .row-action-btn {
+		--note-sidebar-row-action-opacity: 1;
+		--note-sidebar-row-action-events: auto;
+	}
+}
+
+/* While the button is shown the end of the title leaves room for it; at rest the title reads whole. The room is
+   the box of the button and the gap before the chevron. Separate rules: a browser that does not know `:has()`
+   drops the whole list it stands in. */
+.sidebar-section-header:not(.sidebar-section-header--new) > .sidebar-section-header__title,
+.sidebar-section-header > .tree-row__new-dot {
+	margin-right: var(--note-sidebar-section-more-room, 0);
+}
+
+.sidebar-section-header:has(+ .sidebar-section-more:hover),
+.sidebar-section-header:has(+ .sidebar-section-more.is-open) {
+	background: var(--note-sidebar-row-hover);
+}
+
+.sidebar-section-header:has(+ .sidebar-section-more:hover),
+.sidebar-section-header:has(+ .sidebar-section-more.is-open),
+html.note-mobile .sidebar-section-header:has(+ .sidebar-section-more) {
+	--note-sidebar-section-more-room: calc(var(--ui-size-xl) + var(--ui-space-inline-3xs));
+}
+
+.sidebar-section-header:has(+ .sidebar-section-more :focus-visible) {
+	--note-sidebar-section-more-room: calc(var(--ui-size-xl) + var(--ui-space-inline-3xs));
+}
+
+@media (hover: hover) {
+	.sidebar-section-header:hover:has(+ .sidebar-section-more) {
+		--note-sidebar-section-more-room: calc(var(--ui-size-xl) + var(--ui-space-inline-3xs));
+	}
+}
+
+@media (hover: none) {
+	.sidebar-section-header:has(+ .sidebar-section-more) {
+		--note-sidebar-section-more-room: calc(var(--ui-size-xl) + var(--ui-space-inline-3xs));
+	}
+}
+
+
+/* A tree list takes the height of its content and gives way when the surrounding sections need room. */
 .collection-list {
 	display: flex;
 	flex-direction: column;
@@ -682,18 +883,10 @@
 	min-width: 0;
 }
 
-/* No section holds more than its fair share and none is shrunk out of turn: the share is measured and
-   published as the floor below, and an outsized shrink factor here would only put the whole panel back
-   to winner-take-all. Beyond its share a section scrolls inside itself. */
+/* Shares are measured and published as the floor below; a large flex-shrink here would let the longest
+   list win. */
 
-/* The floor every section keeps: five rows, or its own content if it holds less. Without a floor shrink
-   was shared out until a section was one row high and read as a hint that something is there rather
-   than as a way to get to it. Once the floors of the sections do not fit, the panel scrolls - that is
-   what `.sidebar-sections` is for, and "Archive" stays pinned over it.
-   The value comes from the measure pass (`refreshSectionFloors`): it depends on how much the section
-   holds, which CSS cannot ask. The fallback keeps a section that has not been measured yet from
-   collapsing to nothing. Wrapper and area both carry it - with the floor on the area alone the wrapper
-   went on giving way past its own contents and the rows were drawn over the section below. */
+/* The floor every section keeps: five rows, or its own content if it holds less. */
 .collection-list {
 	height: var(--note-section-floor, auto);
 	min-height: 0;
@@ -701,59 +894,40 @@
 	flex: 0 0 auto;
 }
 
-/* Opening, closing, or standing still, every section is at the share above - so the moment anything in the
-   panel starts moving, all of them are already headed for the layout it ends in, and this carries them
-   there: one property, one length of time, all the values written by the same pass. None of them can lag
-   behind another, and because the shares are shared out of the panel's own height their sum fits it on
-   every frame in between - the panel does not gain a scrollbar half-way through and lose it at the end.
-   Only while something moves, and deliberately so: a share published because the window was resized has to
-   apply at once, or the panel trails the pointer. */
+/* All sections move to their new shares in one transition, with values written by the same pass. */
 .sidebar-sections.is-section-animating .collection-list {
 	transition: height 275ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* A row joins the list at its full height in one frame, while the section glides to the height that holds
-   it - so for the length of the glide the list is taller than the box around it and the vertical thumb
-   flashed on and off. Hidden the same way it is hidden while rows are in flight (is-row-traveling): the
-   thumb goes, the axis and the reserved gutter stay, so nothing in the area moves sideways. */
-.sidebar-sections.is-section-animating .tree-scroll::-webkit-scrollbar-thumb {
-	background-color: transparent;
-}
-
-@supports not selector(::-webkit-scrollbar) {
-	.sidebar-sections.is-section-animating .tree-scroll {
-		scrollbar-color: transparent transparent;
-	}
-}
-
-/* Tree area: both axes scroll here, never the panel. Because the box gives way to the sections
-   around it, its bottom edge stays in frame - and so does the horizontal scrollbar sitting on it.
-   The 2px block padding keeps the 1px insertion line of the first and last row in frame. */
+/* Tree area: the tree scrolls down here, never the panel, and never sideways - a deep row stands its levels
+   8px apart and a long title ends in an ellipsis. */
 .tree-scroll {
 	flex: 1 1 auto;
 	min-height: 0;
-	overflow-x: auto;
+	min-width: 0;
+	overflow-x: hidden;
 	/* Always scrollable down this axis, and measurably so: the sticky offset that holds the row controls
 	   at the visible edge is only in force while the box scrolls, so a tree short enough to fit stepped
-	   them sideways. Handing that duty to the horizontal axis instead is not the same thing - with
-	   `overflow-y: auto` the controls of a short list sat 8px from the edge against 12px for a long one. */
+	   them sideways. */
 	overflow-y: scroll;
-	/* The vertical gutter is reserved whether its bar is there or not: appearing, it takes 6px of width,
-	   the titles are re-capped against the narrower area and the horizontal bar flips on and off around a
-	   6px band of panel widths. Safari before 16.4 ignores the property: there the band comes back,
-	   nothing else breaks. */
+	/* Stable gutter: an appearing bar would re-cap the titles. Ignored before Safari 16.4. */
 	/* @chef-ignore */
 	scrollbar-gutter: stable;
 	padding-block: 2px;
-	/* Panning across stays in the tree instead of turning into a browser back-swipe. Down the page the
-	   opposite is wanted: a section scrolled to its end hands the gesture on to the panel, which is the
-	   surface the rest of the sections are on. */
+	/* A sideways gesture over the tree goes nowhere: not to the tree, and not on to the page. */
 	/* @chef-ignore */
 	overscroll-behavior-x: contain;
 	/* @chef-ignore */
 	overscroll-behavior-y: auto;
+	/* The tree keeps its rows in place by itself. Left to the browser, a base opening below shifted the
+	   scroll for one frame, and the branch window cut the lists above to that shifted view: leaving rows
+	   were drawn over the ones staying. */
+	/* @chef-ignore */
+	overflow-anchor: none;
 }
 
+/* The track is hidden via pseudo-elements: WebKit ignores `scrollbar-width`/`scrollbar-color` and paints
+   a system track. The standard properties sit in `@supports`, since declaring them disables the pseudo-elements. */
 /* Thin auto-hiding scrollbar: no track, thumb only while the pointer is over the area. */
 .tree-scroll::-webkit-scrollbar {
 	width: 6px;
@@ -836,6 +1010,17 @@
 	}
 }
 
+/* Same while a section opens or closes: all section heights animate and the rows overflow their share. */
+.sidebar-sections.is-section-animating .tree-scroll::-webkit-scrollbar-thumb {
+	background-color: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+	.sidebar-sections.is-section-animating .tree-scroll {
+		scrollbar-color: transparent transparent;
+	}
+}
+
 /* Same during a drop: the rows travel to their new places on a transform, and a transform counts towards
    what the box has to scroll - for the length of the flight the area is a row or two longer than the list
    it holds, which showed up as the vertical thumb appearing and going away again. The box keeps
@@ -850,10 +1035,19 @@
 	}
 }
 
-/* Rows fill the area when the tree is shallow and overflow it when it is deep. */
+/* Rows size their tiles and titles by the visible width of the area through cqw units. The query container
+   is this frame, not the scrolling box: Chromium 113 (seen in Android WebView) counts the scrollbar gutter
+   into cqw of a scroll container, so every pill came out a bar wider than the area and scrolled it sideways. */
+.tree-scroll__frame {
+	container-type: inline-size;
+}
+
+/* Rows fill the area at any depth and never stand past it. */
 .tree-scroll__inner {
-	width: max-content;
-	min-width: 100%;
+	width: 100%;
+	min-width: 0;
+	/* The visible width of the area, less the lane kept for an overlay scroll bar. */
+	--kb-vw: calc(100cqw - var(--note-scroll-lane, 0px));
 }
 
 .collection-row {
@@ -862,14 +1056,14 @@
 	justify-content: space-between;
 	gap: var(--ui-space-inline-2xs);
 	min-height: 30px;
-	/* No padding on the left: the leading inset is carried by the pill holder below, so the
-	   holder starts at the row's left edge and its viewport-wide fill ends exactly at the
-	   visible right edge. As row padding it would offset the fill and overflow the area. */
+	/* No left padding: the pill holder carries the leading inset so its fill ends at the visible right edge. */
 	padding: 0 var(--ui-space-inline-2xs2) 0 0;
 	border-radius: var(--ui-border-radius-sm);
 	transition: background 0.15s ease;
 	cursor: pointer;
 	width: 100%;
+	/* The panel has no box-sizing reset; without this the row is wider than the area by its padding. */
+	box-sizing: border-box;
 	min-width: 0;
 	position: relative;
 	isolation: isolate;
@@ -895,12 +1089,7 @@
 	text-overflow: ellipsis;
 }
 
-/* Safety net for the leading inset. It rides on the pill holder, not on the row's padding - as
-   padding it offsets the fill and pushes it past the right edge. A row rendered without a holder
-   would silently stand 12px to the left of every other row, which is how the knowledge-base row in
-   "Shared with me" drifted; here it gets the inset back, and it has no fill to shift.
-   Firefox before 121 does not support the parent selector: there the net is simply absent, which is
-   the state we are guarding against anyway - every row in the current markup carries a holder. */
+/* Rows without a pill holder still get the leading inset. */
 /* @chef-ignore */
 .collection-row:not(:has(> .collection-row__pill)) {
 	padding-left: 12px;
@@ -911,17 +1100,19 @@
 	padding-left: 12px;
 }
 
-.collection-row:hover .collection-row__pill-fill {
-	background: var(--note-sidebar-row-tint);
+.collection-row:hover {
+	--row-fill: var(--note-sidebar-row-tint);
 }
 
 .collection-row.is-active {
 	--note-sidebar-row-tint: var(--ui-color-design-selection-bg);
 	font-weight: 500;
+	--row-fill: var(--ui-color-design-selection-bg);
+	--row-stroke-width: 1px;
+	--row-stroke-color: var(--ui-color-design-selection-stroke);
 }
 
 .collection-row.is-active .collection-row__pill-fill {
-	background: var(--ui-color-design-selection-bg);
 	box-shadow: inset 0 0 0 1px var(--ui-color-design-selection-stroke);
 }
 
@@ -935,11 +1126,14 @@
 	opacity: 0.4;
 }
 
-/* Drop target: soft fill plus a solid inner stroke, the same on a collection row as on a
-   document row. It is painted on the pill, so it spans the visible width and both of its
-   corners stay in frame however far the tree is panned. */
+/* Drop target: soft fill plus a solid inner stroke, the same on a collection row as on a document row. */
+.collection-row.is-drop-inside {
+	--row-fill: var(--ui-color-accent-soft-blue-2);
+	--row-stroke-width: 1.5px;
+	--row-stroke-color: var(--ui-color-accent-main-primary);
+}
+
 .collection-row.is-drop-inside .collection-row__pill-fill {
-	background: var(--ui-color-accent-soft-blue-2);
 	box-shadow: inset 0 0 0 1.5px var(--ui-color-accent-main-primary);
 }
 
@@ -1067,8 +1261,19 @@
 	text-overflow: ellipsis;
 }
 
+/* Every state is spelled out, and that is the point: under /pub/ the page runs on the site template
+   of the public pages, whose `a:hover { color: #2067b0 }` (0-1-1) outranks a single class (0-1-0) and
+   paints the row of the panel link-blue on hover. Naming the states raises ours to 0-2-0 without
+   touching a template of another module. In the workspace nothing changes - the colour is inherited
+   there either way. */
 .collection-title-link,
-.tree-title-link {
+.collection-title-link:hover,
+.collection-title-link:focus,
+.collection-title-link:visited,
+.tree-title-link,
+.tree-title-link:hover,
+.tree-title-link:focus,
+.tree-title-link:visited {
 	color: inherit;
 	text-decoration: none;
 	outline: none;
@@ -1085,9 +1290,9 @@
 
 .collection-title-link:focus-visible::after,
 .tree-title-link:focus-visible::after {
-	outline: 2px solid var(--ui-color-accent-main-primary, #2066B0);
-	outline-offset: -2px;
-	border-radius: 8px;
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+	border-radius: var(--ui-border-radius-sm);
 }
 
 /* Lift interactive children above the stretched-link overlay */
@@ -1099,7 +1304,7 @@
 
 .collection-actions-anchor {
 	position: sticky;
-	right: var(--ui-space-inline-2xs2);
+	right: 0;
 	width: 0;
 	margin-left: auto;
 	margin-right: calc(-1 * var(--ui-space-inline-2xs));
@@ -1112,9 +1317,6 @@
 	display: flex;
 	align-items: center;
 	gap: var(--ui-space-inline-2xs);
-	/* The tail of a long title runs under the buttons and dissolves into the row tint - reserving
-	   room for them instead would widen the row on hover and start a horizontal scroll. */
-	padding-left: 40px;
 	position: absolute;
 	right: 0;
 	top: 0;
@@ -1123,25 +1325,23 @@
 }
 
 .collection-actions .row-action-btn {
-	display: none;
 	height: 26px;
-	pointer-events: auto;
+	opacity: var(--note-sidebar-row-action-opacity, 0);
+	pointer-events: var(--note-sidebar-row-action-events, none);
 	--ui-icon-set__icon-color: var(--ui-color-base-3);
 }
 
 .collection-actions .row-action-btn--favorite.is-on,
 .collection-actions .row-action-btn--favorite.is-on:hover {
-	display: inline-flex;
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
 	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
 }
 
-/* Zero width so the controls never widen the row - otherwise showing them on hover would move
-   the layout and switch on the horizontal scrollbar. The flex gap in front of the anchor widens
-   it just the same, though: without cancelling the gap a row whose title is capped to the visible
-   edge still overflows by gap + padding, and the scrollbar is on permanently. */
+/* Zero width so showing the controls never widens the row. */
 .tree-actions-anchor {
 	position: sticky;
-	right: var(--ui-space-inline-2xs2);
+	right: 0;
 	width: 0;
 	margin-left: auto;
 	margin-right: calc(-1 * var(--ui-space-inline-2xs));
@@ -1158,31 +1358,204 @@
 	display: flex;
 	align-items: center;
 	gap: var(--ui-space-inline-2xs);
-	/* The tail of a long title runs under the buttons and dissolves into the row tint
-	   instead of being cut off. */
-	padding-left: 40px;
 	pointer-events: none;
 }
 
-/* Only while pointing at the row: that is when the buttons appear over the title tail. At rest
-   nothing is painted, so an active row keeps an even fill. The tint alone is not enough - most of
-   these tints are translucent and the title would still read through the buttons - so it lies on
-   the same page background the pill composites over, which makes the mask match the pill exactly.
-   The mask ends where the controls anchor does, which is the right edge of the pill. */
-.collection-actions,
-.favorite-row__actions,
-.tree-actions {
+.tree-row,
+.collection-row,
+.favorite-row {
+	/* The controls the row carries, 24px each and 4px apart. */
+	--row-controls-width: 0px;
+	/* Room a title leaves at the visible right edge of its tile, after its ellipsis. */
+	--row-name-reserve: 8px;
+	--row-ellipsis-width: 1em;
+	/* The row's own fill over the panel background: what covers a title where something stands over it. */
 	--note-sidebar-row-mask:
-		linear-gradient(to right, transparent, var(--note-sidebar-row-tint) 40px),
-		linear-gradient(to right, transparent, var(--ui-color-bg-content-primary) 40px);
+		linear-gradient(var(--row-fill, transparent), var(--row-fill, transparent)),
+		var(--ui-color-bg-content-primary);
 }
 
-/* The fade is painted here and not on the box itself, and stands one pixel off the top, the bottom and
-   the right of the pill: an active row draws a 1px stroke along its edge, and a fade flush with that edge
-   swallowed it over the whole stretch it covers. The box is where the buttons live, so insetting the box
-   would have moved them instead. `::before` and not `::after`, so the buttons - lifted out of the flow
-   further down - paint above the fade rather than under it. The corner is the pill's own, one pixel
-   smaller for the offset, which is what keeps the end of the fade concentric with the end of the pill. */
+.tree-row:has(> .tree-actions-anchor > .tree-actions > :nth-child(1)),
+.collection-row:has(> .collection-actions-anchor > .collection-actions > :nth-child(1)),
+.favorite-row:has(> .tree-actions-anchor > .favorite-row__actions > :nth-child(1)) {
+	--row-controls-width: 24px;
+}
+
+.tree-row:has(> .tree-actions-anchor > .tree-actions > :nth-child(2)),
+.collection-row:has(> .collection-actions-anchor > .collection-actions > :nth-child(2)),
+.favorite-row:has(> .tree-actions-anchor > .favorite-row__actions > :nth-child(2)) {
+	--row-controls-width: 52px;
+}
+
+.tree-row:has(> .tree-actions-anchor > .tree-actions > :nth-child(3)),
+.collection-row:has(> .collection-actions-anchor > .collection-actions > :nth-child(3)),
+.favorite-row:has(> .tree-actions-anchor > .favorite-row__actions > :nth-child(3)) {
+	--row-controls-width: 80px;
+}
+
+@media (hover: hover) {
+	/* A lit star stays on screen at the very edge. */
+	.tree-row:has(.row-action-btn--favorite.is-on),
+	.collection-row:has(.row-action-btn--favorite.is-on),
+	.favorite-row:has(.favorite-row__btn--favorite.is-on) {
+		--row-name-reserve: 32px;
+	}
+
+	/* A lit bell stays on screen too, and it stands first, ahead of the controls that show under the
+	   pointer only: the title leaves room for the whole set. */
+	.tree-row:has(.row-action-btn--notify:is(.is-on, .is-muted)),
+	.favorite-row:has(.favorite-row__btn--notify:is(.is-on, .is-muted)) {
+		--row-name-reserve: calc(var(--row-controls-width) + 4px);
+	}
+
+	/* The controls that show under the pointer or the keyboard take their room from the title, and so do
+	   the controls of a row whose menu is open. */
+	.tree-row:hover,
+	.collection-row:hover,
+	.favorite-row:hover,
+	.tree-row:has(:focus-visible),
+	.collection-row:has(:focus-visible),
+	.favorite-row:has(:focus-visible),
+	.tree-row.is-row-menu-open,
+	.collection-row.is-row-menu-open,
+	.favorite-row.is-row-menu-open {
+		--row-name-reserve: calc(var(--row-controls-width) + 8px);
+	}
+}
+
+/* Without hover the controls are on screen at all times, over the lane of the overlay scroll bar. */
+@media (hover: none) {
+	.tree-row,
+	.collection-row,
+	.favorite-row {
+		--row-name-reserve: calc(var(--row-controls-width) + var(--note-scroll-lane, 0px) + 4px);
+	}
+}
+
+/* A title takes what is left of its row. */
+.row-title {
+	display: flex;
+	align-items: center;
+	flex: 1 1 auto;
+	width: 0;
+	min-width: 0;
+	/* Over the end padding of the row, to the end of its tile: the room at the edge is the reserve below. */
+	margin-right: calc(-1 * var(--ui-space-inline-2xs2));
+	overflow: clip;
+}
+
+/* The ellipsis of a long title is the browser's, at the end of the room the row leaves it: the reserve keeps
+   it clear of the controls of the row. A row is never wider than the area, so the end of the row is in sight. */
+.row-title > .tree-title,
+.row-title > .collection-title,
+.row-title > .favorite-row__title {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	margin-right: var(--row-name-reserve);
+}
+
+/* The ellipsis that followed the text into the visible edge of a panned tree stays in the markup, measured by
+   the pass of sidebar-root.js, and out of sight: with no pan, the browser's one stands at the edge. */
+.row-title > .row-title__clip,
+.row-title > .row-title__cover {
+	display: none;
+}
+
+/* The dot of a new article of "Shared with me": a circle in the middle of a box right after the title, centred on
+   the text line, so it stands (--ui-size-xl - --ui-size-2xs2) / 2 from the end of the text. The box keeps the room
+   the row leaves at the end of a title. */
+.row-title > .tree-row__new-dot {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	align-self: center;
+	flex: none;
+	box-sizing: border-box;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	padding: 0;
+	margin-right: var(--row-name-reserve);
+}
+
+.tree-row__new-dot::after {
+	content: '';
+	width: var(--ui-size-2xs2);
+	height: var(--ui-size-2xs2);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-accent-main-primary);
+}
+
+/* The title of a new row gives way to its dot and ends with the ellipsis of the browser right before it. */
+.tree-row[data-unread="true"] .row-title > [data-kb-name] {
+	flex: 0 1 auto;
+	margin-right: 0;
+}
+
+.tree-row[data-unread="true"] .row-title > :is(.row-title__clip, .row-title__cover) {
+	display: none;
+}
+
+.row-title__clip,
+.row-title__cover {
+	flex: 0 0 auto;
+	box-sizing: border-box;
+	width: calc(var(--row-name-reserve) + var(--row-ellipsis-width));
+	height: 22px;
+	background: var(--note-sidebar-row-mask);
+	pointer-events: none;
+}
+
+.row-title__clip {
+	position: sticky;
+	right: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	margin-right: calc(-1 * (var(--row-name-reserve) + var(--row-ellipsis-width)));
+	padding-right: var(--row-name-reserve);
+	/* Redraws the stretch of the row's stroke it stands over at the visible edge. */
+	box-shadow: inset calc(-1 * var(--row-stroke-width, 0px)) 0 0 0 var(--row-stroke-color, transparent);
+}
+
+.row-title__clip::before {
+	content: '\2026';
+}
+
+.row-title__cover {
+	position: relative;
+	z-index: 2;
+}
+
+/* The browser takes a picture of a picked row once `dragstart` is over, with the drag already on: the hover
+   fill is off by then, and the fill under the title is a layer below the row and stays out of the picture.
+   The cover after the title and the fill under the controls are opaque, and the picture carried them as
+   white patches. Marked for that picture, the row is one opaque tile in the fill it had under the pointer. */
+.tree-row[data-drag-picture],
+.collection-row[data-drag-picture],
+.favorite-row[data-drag-picture] {
+	--note-sidebar-row-mask:
+		linear-gradient(var(--note-sidebar-row-tint), var(--note-sidebar-row-tint)),
+		var(--ui-color-bg-content-primary);
+	isolation: isolate;
+}
+
+.tree-row[data-drag-picture] .tree-row__pill-fill,
+.collection-row[data-drag-picture] .collection-row__pill-fill,
+.favorite-row[data-drag-picture] .favorite-row__pill-fill {
+	background: var(--note-sidebar-row-mask);
+}
+
+/* The text ends within the width of the ellipsis of the room it leaves: it fits, and the ellipsis moving
+   in over it would show in part. Marked by the measure pass. */
+.row-title[data-kb-band='1'] > .row-title__clip {
+	visibility: hidden;
+}
+
+/* The fill under the shown controls is painted on ::before, inset 1px so it does not cover the active
+   row's stroke. */
 .collection-actions::before,
 .favorite-row__actions::before,
 .tree-actions::before {
@@ -1193,6 +1566,8 @@
 	pointer-events: none;
 }
 
+/* No fill at rest: the title already ends short of the lit controls (--row-name-reserve), and a fill under
+   the whole set, unlit controls included, would cut the chevrons of the row under them. */
 @media (hover: hover) {
 	.collection-row:hover .collection-actions::before,
 	.favorite-row:hover .favorite-row__actions::before,
@@ -1200,12 +1575,7 @@
 		background: var(--note-sidebar-row-mask);
 	}
 
-	/* Keyboard focus, and only it: a click leaves the focus on the control it pressed, so under
-	   `:focus-within` the mask stayed over the title of a row the pointer had long left - a curtain that
-	   took a click somewhere else to draw back. The mask needs the row to answer for what is focused
-	   inside it, which nothing but `:has()` can do; a rule of its own, so a browser that does not know it
-	   loses the fade behind a keyboard-focused button and keeps the hover mask, which a shared selector
-	   list would have taken down with it. */
+	/* Keyboard focus only: after a click the focus stays on the control, and `:focus-within` kept the fill. */
 	.collection-row:has(:focus-visible) .collection-actions::before,
 	.favorite-row:has(:focus-visible) .favorite-row__actions::before,
 	.tree-row:has(:focus-visible) .tree-actions::before {
@@ -1214,183 +1584,178 @@
 }
 
 .tree-actions .row-action-btn {
-	display: none;
-	pointer-events: auto;
+	opacity: var(--note-sidebar-row-action-opacity, 0);
+	pointer-events: var(--note-sidebar-row-action-events, none);
 }
 
 /* An active star stays visible without hover - otherwise a starred row looks like any other. */
 .tree-actions .row-action-btn--favorite.is-on {
-	display: inline-flex;
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
 	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
 }
 
-/* Bell of a row inside the favorites block: what it says about the row is visible without
-   hover, filled where notifications arrive and struck through where they are muted. */
+/* A bell with a state (on or muted) stays visible without hover. */
 .tree-actions .row-action-btn--notify.is-on,
 .tree-actions .row-action-btn--notify.is-muted {
-	display: inline-flex;
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
 }
 
 .tree-actions .row-action-btn--notify.is-on {
 	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
 }
 
-/* Beside the hover rules below and not instead of them: a control hidden by `display` is not in the tab
-   order, so a row shows its controls while the keyboard focus is inside it as well. Where there is no
-   hover they are on screen anyway, so this changes nothing there. Written on the control itself and keyed
-   on `:focus-visible`: `:focus-within` on the row kept the buttons out after a mouse click, since the
-   click leaves the focus on what it pressed, and the row the pointer had left stood there with its
-   controls showing until something else was clicked. */
+/* The "..." of a row is a control of the row like the "+" beside it: the box of the row controls, not
+   the larger one the trigger brings from the action menu. */
+.collection-actions .row-action-btn--menu,
+.tree-actions .row-action-btn--menu {
+	width: 24px;
+	border-radius: var(--ui-border-radius-sm);
+}
+
+/* A trigger holding its menu open stays on screen with the pointer gone: the focus is in the menu then,
+   and Esc has to have something to come back to. The row keeps its hover look for as long, so the
+   controls do not stand over a bare title. */
+.collection-actions .row-action-btn[aria-expanded='true'],
+.tree-actions .row-action-btn[aria-expanded='true'],
+.collection-row.is-row-menu-open .collection-actions .row-action-btn,
+.tree-row.is-row-menu-open .tree-actions .row-action-btn {
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
+}
+
+/* The fill of the row is what covers the end of a cut title, so the open menu keeps it as the hover does. */
+.collection-row.is-row-menu-open,
+.tree-row.is-row-menu-open {
+	--row-fill: var(--note-sidebar-row-tint);
+}
+
+.collection-row.is-row-menu-open .collection-row__pill-fill,
+.tree-row.is-row-menu-open .tree-row__pill-fill {
+	background: var(--note-sidebar-row-tint);
+}
+
+.collection-row.is-row-menu-open .collection-actions::before,
+.tree-row.is-row-menu-open .tree-actions::before {
+	background: var(--note-sidebar-row-mask);
+}
+
+/* Beside the hover rules below and not instead of them: the controls are a walk of their own, so the one
+   the keyboard stands on shows itself. Where there is no hover they are on screen anyway, so this changes
+   nothing there. Keyed on `:focus-visible` and not on `:focus-within` of the row: a click leaves the focus
+   on what it pressed, and the row the pointer had left stood there with its controls showing until
+   something else was clicked. */
 .collection-actions .row-action-btn:focus-visible,
 .tree-actions .row-action-btn:focus-visible {
-	display: inline-flex;
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
+}
+
+/* The whole row answers for the focus inside it, exactly as the fill under the controls does: the
+   keyboard walks the controls one after another, and a row that lit them one at a time would shuffle
+   itself under the walk. `:has(:focus-visible)` and not `:focus-within` - a click leaves the focus on
+   what it pressed, and a row the pointer had long left would stand there with its controls out. The
+   rule above stays for a browser that does not know `:has()`: there the focused control shows alone. */
+.collection-row:has(:focus-visible) .collection-actions .row-action-btn,
+.tree-row:has(:focus-visible) .tree-actions .row-action-btn {
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
 }
 
 @media (hover: hover) {
 	.collection-row:hover .collection-actions .row-action-btn,
 	.tree-row:hover .tree-actions .row-action-btn {
-		display: inline-flex;
+		--note-sidebar-row-action-opacity: 1;
+		--note-sidebar-row-action-events: auto;
 	}
 
-	/* Same variable the mask under the controls fades into, so the two always agree - and an
-	   active row keeps its selection colour under the pointer instead of flipping to grey. */
-	.tree-row:hover .tree-row__pill-fill {
-		background: var(--note-sidebar-row-tint);
+	/* Same variable as the control mask, so an active row keeps its selection colour on hover. */
+	.tree-row:hover {
+		--row-fill: var(--note-sidebar-row-tint);
 	}
 
-	.tree-row:hover .tree-row__peek {
-		display: flex;
+	.sidebar.is-dragging .collection-row:hover,
+	.sidebar.is-dragging .tree-row:hover {
+		--row-fill: transparent;
 	}
 
-	.sidebar.is-dragging .collection-row:hover .collection-row__pill-fill,
-	.sidebar.is-dragging .tree-row:hover .tree-row__pill-fill {
-		background: transparent;
+	.sidebar.is-dragging .collection-row.is-active:hover {
+		--row-fill: var(--ui-color-accent-soft-blue-1);
 	}
 
-	.sidebar.is-dragging .collection-row.is-active:hover .collection-row__pill-fill {
-		background: var(--ui-color-accent-soft-blue-1);
+	.sidebar.is-dragging .tree-row.is-active:hover {
+		--row-fill: var(--ui-color-design-selection-bg);
 	}
 
-	.sidebar.is-dragging .tree-row.is-active:hover .tree-row__pill-fill {
-		background: var(--ui-color-design-selection-bg);
+	.sidebar.is-dragging .collection-row.is-drop-inside:hover,
+	.sidebar.is-dragging .tree-row.is-drop-inside:hover {
+		--row-fill: var(--ui-color-accent-soft-blue-2);
 	}
 
 	.sidebar.is-dragging .collection-row.is-drop-inside:hover .collection-row__pill-fill,
 	.sidebar.is-dragging .tree-row.is-drop-inside:hover .tree-row__pill-fill {
-		background: var(--ui-color-accent-soft-blue-2);
 		box-shadow: inset 0 0 0 1.5px var(--ui-color-accent-main-primary);
 	}
 
 	.sidebar.is-dragging .collection-row:hover .collection-actions .row-action-btn:not(.is-on),
 	.sidebar.is-dragging .tree-row:hover .tree-actions .row-action-btn:not(.is-on) {
-		display: none;
+		--note-sidebar-row-action-opacity: 0;
+		--note-sidebar-row-action-events: none;
 	}
 }
 
-/* Always-on selection highlight and level hint, hover or not. */
-.tree-row.is-active .tree-row__peek {
-	display: flex;
-}
-
-/* Without a pointer there is no hover to reveal the row buttons, so they stay out. Glued to the
-   visible edge they would sit on the title with no hover state to dissolve its tail, and capping
-   the title against them makes a long name unreadable however far the tree is panned. So the
-   controls ride with the row instead: panning reaches the whole title first, the buttons last. */
+/* Without a pointer there is no hover to reveal the row buttons, so they are always shown. */
 @media (hover: none) {
 	.tree-actions .row-action-btn,
 	.collection-actions .row-action-btn {
-		display: inline-flex;
+		--note-sidebar-row-action-opacity: 1;
+		--note-sidebar-row-action-events: auto;
 	}
 
-	/* The vertical bar is an overlay here - painted over the content's own right edge, taking no width
-	   beside it - so a lane is kept clear for it by hand instead. The measure pass ends the pill, the fade
-	   and the row controls one lane short of the scrollport (it reads this var and takes it off --kb-vw),
-	   and the overlay bar is left that lane to sit in rather than lying across the last tile. `scrollbar-
-	   gutter` stays at auto: it reserves room beside the content, which an overlay bar does not use, so
-	   this lane is the only reserve. (The horizontal bar along the bottom is left alone: padding the area
-	   to clear it froze momentum scrolling in the iOS app WebView.) */
+	/* The bar is an overlay here, so the measure pass keeps a lane clear for it instead of a gutter. */
 	.tree-scroll {
 		scrollbar-gutter: auto;
 		--note-scroll-lane: 6px;
 	}
 
-	/* Sticky, exactly as on a hover device: the controls belong to the visible right edge, not to the end
-	   of a row that may be far past it. Riding with the row instead, they left the screen on the first
-	   long title or deep level and could only be reached by scrolling the list sideways.
-	   What they do not borrow from there is the zero width. Shown at all times, they are part of what the
-	   row holds, so the room for them is counted into it from the start - and scrolling to the end of a
-	   title brings it out from under them rather than stopping short of it. */
+	/* Inset by the lane: controls inside the overlay bar's hit zone would lose presses to it. */
 	.tree-actions-anchor,
 	.collection-actions-anchor {
-		width: auto;
 		margin-right: 0;
-		/* One lane short of the scrollport - the same lane --kb-vw is measured to, so the fade and the
-		   buttons end exactly where the pill does and the three clear the overlay bar together. The offset
-		   has to match the lane the pill is inset by; any other value shows up as the fade and the buttons
-		   standing short of the pill, or past it. */
 		right: var(--note-scroll-lane, 0px);
 	}
 
-	/* The controls end at that edge, so the row must not hold them back from it: as row padding the offset
-	   moved the anchor of a row too short to scroll, while the longer rows stayed pinned where the sticky
-	   offset put them, and the column of buttons broke in two. The air the buttons keep from the edge is
-	   their own - a 26px control around a 16px glyph, the same as on a hover device. */
+	/* Row padding would shift the anchor of rows too short to scroll and break the column of buttons. */
 	.collection-row,
 	.favorite-row {
 		padding-right: 0;
 	}
 
-	/* In the flow of the anchor, and 40px wider than the controls themselves - the distance the fade below
-	   needs. That width is part of the row, not an overhang over the title: scrolled to the end, a title
-	   has to come out from under the fade too, not stop at the point where it begins to dissolve.
-	   The height is the row's, not the glyphs': the fade is painted on this box, and a box the height of
-	   its buttons made it a stripe across the middle of the row - shorter than the pill it lies on and
-	   rounded on a radius of its own. Centring the glyphs inside it is the flex line's job (it is what
-	   the anchor did while the controls sat in the flow of the row itself). */
-	.tree-actions,
-	.collection-actions,
-	.favorite-row__actions {
-		position: relative;
-		height: 100%;
-		padding-left: 40px;
+	/* With no row padding to cover, the title would run past the row and widen the area by the overlap. */
+	.collection-row .row-title,
+	.favorite-row .row-title,
+	.tree-row .row-title {
+		margin-right: 0;
 	}
 
-	/* On a hover device the fade comes with the pointer, because so do the controls. Here they never
-	   leave, so neither does it: the tail of a title that reaches them dissolves into the row instead of
-	   running under the glyphs. It still ends with the pill and rounds with it - and the pill now takes
-	   the lane as well, so the fade follows it there: the buttons keep their distance from the edge, but
-	   the strip beside them is the tile's, and a title crossing it dissolves instead of showing through. */
+	/* The controls are always shown here, and so is the fill under them. It stays within the controls: run
+	   into the lane, it overflowed the area by the lane. The title is kept out of the lane by its reserve. */
 	.tree-actions::before,
 	.collection-actions::before,
 	.favorite-row__actions::before {
 		background: var(--note-sidebar-row-mask);
-		/* The pixel it stands off the stroke of a selected row, counted from the pill's new end. */
-		right: calc(1px - var(--note-scroll-lane, 0px));
 	}
 
-	/* The inset the fade carries is room left for a stroke, and a row that draws none has nothing to
-	   leave it for. Here the fade is painted at rest, so on such a row it is the only thing under the
-	   controls: a pixel short of the pill on three sides, it ended visibly nearer the star than a
-	   selected row does, and the two read as different sizes side by side. */
+	/* The 1px inset leaves room for a stroke; rows without one need none. */
 	.tree-row:not(.is-active, .is-drop-inside) .tree-actions::before,
 	.collection-row:not(.is-active, .is-drop-inside) .collection-actions::before,
 	.favorite-row:not(.is-active) .favorite-row__actions::before {
 		inset: 0;
-		/* Flush with the pill on every side, the lane the pill took included - `inset` has just given the
-		   offset above back, and the strip beside the buttons is the one a long title crosses. */
-		right: calc(-1 * var(--note-scroll-lane, 0px));
 		border-radius: 0 var(--ui-border-radius-sm) var(--ui-border-radius-sm) 0;
 	}
 
-	/* Back in the flow of the row, where it must not give up its width to the title. */
-	.favorite-row__actions {
-		flex: 0 0 auto;
-	}
-
-	/* A fingertip is not a cursor: every control in a row gets a target it can be hit by without aiming.
-	   The negative margins keep the footprint each control had, so nothing in the row moves and the row
-	   does not grow - only the area that answers to a tap does. A chevron missed by a couple of pixels
-	   opens the document instead of the branch, which is the one mistake here that costs a whole screen. */
+	/* Touch-sized hit targets for the row controls. */
 	.collection-disclosure,
 	.tree-disclosure,
 	.favorite-row__disclosure {
@@ -1399,10 +1764,7 @@
 		margin: -10px -8px;
 	}
 
-	/* The controls of a row keep their box and grow the area that answers to a tap outside the layout:
-	   they sit in the flow here (the anchor above is static without a pointer), and a box made shorter
-	   by negative margins is placed at the top of the stretched anchor instead of at its middle - the
-	   glyphs left the centre of the row by as much as the margins took off. */
+	/* Hit areas grow via a centered ::after: negative margins pushed the glyphs off the row centre. */
 	.row-action-btn,
 	.favorite-row__btn {
 		position: relative;
@@ -1419,18 +1781,14 @@
 		transform: translate(-50%, -50%);
 	}
 
-	/* The last control of a row is the favourite star, and it stands at the row's very right edge. Its tap
-	   area is 3px wider than the button on either side, so on the right those 3px hung past the edge - and
-	   the scroll area counts anything past the edge as something to pan to, so every row could be dragged
-	   3px past its own end, out where the controls stop with the row while the highlight, held to the
-	   visible edge, runs on. That 3px was the gap the two stood apart by at the far end of the pan. Held to
-	   the button's right edge instead of centred, the target keeps its reach inward and downward and gives
-	   up only the sliver that overhung - which sat against the screen's own edge anyway. Cheaper than
-	   clipping the row for it: `overflow: clip` on a row (a positioned box carrying a sticky anchor and a
-	   masked fade) locks up layout in the iOS app WebView and takes the whole view down with it. */
+	/* The last control of a row - the favourite star, or the "..." of a row with the menu - stands at the
+	   row's very right edge. */
 	.tree-actions .row-action-btn--favorite::after,
+	.tree-actions .row-action-btn--menu::after,
 	.collection-actions .row-action-btn--favorite::after,
-	.favorite-row__actions .favorite-row__btn--favorite::after {
+	.collection-actions .row-action-btn--menu::after,
+	.favorite-row__actions .favorite-row__btn--favorite::after,
+	.favorite-row__actions .favorite-row__btn--menu::after {
 		left: auto;
 		right: 0;
 		transform: translateY(-50%);
@@ -1448,14 +1806,16 @@
 	border: 0;
 	background: transparent;
 	cursor: pointer;
-	transition: opacity 0.15s ease;
-	/* Above the fade the row draws under its controls - see .tree-actions::before, which is out of the
+	/* Above the fill the row draws under its controls - see .tree-actions::before, which is out of the
 	   flow and would otherwise paint over everything that stayed in it. */
 	position: relative;
 }
 
+/* Dims what is already on screen; a control that is not shown stays at nought. Only the dimming eases:
+   the controls themselves show in the frame the pointer reaches the row, as the highlight under them does. */
 .row-action-btn:hover {
-	opacity: 0.8;
+	opacity: calc(var(--note-sidebar-row-action-opacity, 0) * 0.8);
+	transition: opacity 0.15s ease;
 }
 
 .tree-actions .row-action-btn {
@@ -1487,6 +1847,42 @@
 	padding-left: 0;
 }
 
+/* A branch out of sight (see branch-window.js): one element as tall as its rows, with a faint trace of a title
+   per row of 30px instead of the rows themselves. */
+.tree-branch__stub {
+	display: block;
+	list-style: none;
+	background-image: repeating-linear-gradient(
+		to bottom,
+		transparent 0 11px,
+		var(--ui-color-divider-default) 11px 19px,
+		transparent 19px 30px
+	);
+	background-repeat: no-repeat;
+	background-position: 56px 0;
+	background-size: min(140px, 40%) 100%;
+}
+
+/* The fade of a section or a branch opening or closing (see expand-transition.js): the panel's background laid
+   over the rows and faded, so the rows themselves stay opaque. The box must not isolate: iOS Safari draws a
+   box turned into a stacking context a pixel aside, which is the very jump the veil is there to avoid. So the
+   veil competes in the panel's stacking context - above the drop marks (3); rows isolate their own layers, and
+   the box clips it, so it never reaches over a neighbour. */
+.is-expand-veiled {
+	position: relative;
+}
+
+.is-expand-veiled::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 4;
+	pointer-events: none;
+	background: var(--ui-color-bg-content-primary, #ffffff);
+	opacity: var(--note-expand-veil, 0);
+	transition: opacity var(--note-expand-veil-duration, 0ms) cubic-bezier(0.4, 0, 0.2, 1);
+}
+
 .tree-row {
 	--indent: 32px;
 	display: flex;
@@ -1495,10 +1891,9 @@
 	cursor: pointer;
 	height: 30px;
 	border-radius: var(--ui-border-radius-sm);
-	/* Width grows with depth: indent plus a fixed slot for the title. That is what makes
-	   deep levels reachable by scrolling instead of collapsing into an ellipsis. */
-	--row-title-slot: 180px;
-	min-width: calc(var(--indent, 32px) + var(--row-title-slot));
+	/* As wide as the area at any depth: the levels step 8px apart, and a title that does not fit ends in an
+	   ellipsis. */
+	min-width: 0;
 	width: 100%;
 	flex-shrink: 0;
 	box-sizing: border-box;
@@ -1518,14 +1913,11 @@
 	}
 }
 
-/* The slot is the title's own room and stays the same without hover, where the controls are on screen
-   at all times. Cut down to make room for them inside the floor, it was charged for them twice - the
-   measure pass takes their width off the slot as well - and a deep row was left with 46px, four letters
-   and an ellipsis, however far it was panned. They stand in the row's flow there, after the title, so
-   the row grows by their width on its own and the title keeps the whole slot. */
-
 .tree-row.is-active {
 	--note-sidebar-row-tint: var(--ui-color-design-selection-bg);
+	--row-fill: var(--ui-color-design-selection-bg);
+	--row-stroke-width: 1px;
+	--row-stroke-color: var(--ui-color-design-selection-stroke);
 }
 
 /* Leading spacer carries the level indent. As padding it would shift the sticky controls
@@ -1536,9 +1928,89 @@
 	width: calc(var(--indent, 32px) - var(--ui-space-inline-2xs));
 }
 
-/* Highlight cannot be painted on the row: the row is wider than the visible area and its
-   background would scroll out of view. A sticky zero-width holder keeps a viewport-wide
-   fill at the left edge instead, with both corners always in frame. */
+/* Glyph of a level-zero row, in the knowledge-base glyph column; nested rows have none. */
+.tree-row__icon {
+	flex: 0 0 auto;
+	--ui-icon-set__icon-color: currentcolor;
+}
+
+.tree-row__icon--emoji {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	font-size: 14px;
+	line-height: 1;
+}
+
+/* The emoji of a nested document: on the desktop it stands over the column of the chevron, in the mobile
+   layout it takes a column of its own after it. */
+.tree-row__emoji {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 16px;
+	height: 16px;
+	font-size: 13px;
+	line-height: 1;
+	pointer-events: none;
+}
+
+/* Back across the gap of .tree-item onto the 16px column of the chevron or its spacer. */
+.tree-row__emoji--overlay {
+	margin-left: -22px;
+}
+
+/* The same in the travelling copy, across the gap of .tree-row__peek-rest. */
+.tree-row__emoji--peek-overlay {
+	margin-left: calc(-16px - var(--ui-space-inline-2xs2));
+}
+
+/* A parent keeps its chevron under the emoji, live for the pointer, and shows it where the row is
+   pointed at or reached by the keyboard. */
+.tree-row.has-emoji-swap .tree-disclosure,
+.tree-row.has-emoji-swap .tree-row__peek-chevron {
+	opacity: 0;
+}
+
+/* @chef-ignore */
+.tree-row.has-emoji-swap:has(:focus-visible) .tree-disclosure,
+.tree-row.has-emoji-swap:has(:focus-visible) .tree-row__peek-chevron {
+	opacity: 1;
+}
+
+/* @chef-ignore */
+.tree-row.has-emoji-swap:has(:focus-visible) .tree-row__emoji {
+	visibility: hidden;
+}
+
+@media (hover: hover) {
+	.tree-row.has-emoji-swap:hover .tree-disclosure,
+	.tree-row.has-emoji-swap:hover .tree-row__peek-chevron {
+		opacity: 1;
+	}
+
+	.tree-row.has-emoji-swap:hover .tree-row__emoji {
+		visibility: hidden;
+	}
+}
+
+/* No hover to show the chevron at: a parent keeps it, the emoji gives way. */
+@media (hover: none) {
+	.tree-row.has-emoji-swap .tree-disclosure,
+	.tree-row.has-emoji-swap .tree-row__peek-chevron {
+		opacity: 1;
+	}
+
+	.tree-row.has-emoji-swap .tree-row__emoji {
+		visibility: hidden;
+	}
+}
+
+/* Highlight is painted on the pill, the same way in all three sections, the window that moves an article
+   included, whose row is wider than what is on screen. */
 .tree-row__pill,
 .collection-row__pill,
 .favorite-row__pill {
@@ -1553,22 +2025,19 @@
 }
 
 /* Doubles as the row's leading inset - see `.collection-row` padding. */
-.collection-row__pill {
+.collection-row__pill,
+/* Level-zero rows get the inset the same way, not from an indent spacer that would read as nesting. */
+.tree-row.is-flush .tree-row__pill {
 	width: 12px;
 }
 
-/* Same inset, and the row's own gap taken back off it: a block row spaces its children by 4px, so the
-   holder has to end where the row's padding used to, or the chevron of every row starts 4px further in. */
+/* Same inset minus the row's 4px gap, so the chevron lines up with the other rows. */
 .favorite-row__pill {
 	width: 12px;
 	margin-right: -4px;
 }
 
-/* The whole of the visible area, the lane kept for an overlay scroll bar included. The bar is left to
-   lie over the end of the tile rather than beside it, because the alternative is worse: a title deep
-   enough to run past the visible edge - which is what panning is for - showed its next letter in that
-   strip, on the panel's own background, outside any tile. Zero on a device whose bar takes its own
-   width beside the content, so there the two read the same. */
+/* The whole of the visible area, the lane kept for an overlay scroll bar included. */
 .tree-row__pill-fill,
 .collection-row__pill-fill,
 .favorite-row__pill-fill {
@@ -1578,31 +2047,27 @@
 	bottom: 0;
 	width: calc(var(--kb-vw, 100%) + var(--note-scroll-lane, 0px));
 	border-radius: var(--ui-border-radius-sm);
+	background: var(--row-fill);
 }
 
 .tree-row.is-active .tree-row__pill-fill {
-	background: var(--ui-color-design-selection-bg);
 	box-shadow: inset 0 0 0 1px var(--ui-color-design-selection-stroke);
 }
 
 /* Drop target outranks selection, selection outranks hover. */
+.tree-row.is-drop-inside {
+	--row-fill: var(--ui-color-accent-soft-blue-2);
+	--row-stroke-width: 1.5px;
+	--row-stroke-color: var(--ui-color-accent-main-primary);
+}
+
 .tree-row.is-drop-inside .tree-row__pill-fill {
-	background: var(--ui-color-accent-soft-blue-2);
 	box-shadow: inset 0 0 0 1.5px var(--ui-color-accent-main-primary);
 }
 
-/* Thin rails under every ancestor level. */
-.tree-row__guide {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	width: 1px;
-	background: var(--ui-color-divider-default);
-	pointer-events: none;
-}
-
-/* Travelling copy of chevron and title at the left edge of the visible area, up once the real ones
-   scroll out of view. */
+/* Copy of chevron and title at the left edge of the area, up over a row whose title is cut. It is laid out
+   on every row and only hidden, so the measure pass judges it before it is ever shown: a copy never comes
+   up for a frame to be taken back. */
 .tree-row__peek {
 	position: sticky;
 	left: 10px;
@@ -1611,8 +2076,9 @@
 	align-self: stretch;
 	flex: 0 0 auto;
 	z-index: 3;
-	display: none;
+	display: flex;
 	align-items: center;
+	visibility: hidden;
 	pointer-events: none;
 }
 
@@ -1624,26 +2090,37 @@
 }
 
 .tree-row__peek-rest {
-	display: none;
+	box-sizing: border-box;
+	/* Up, the copy takes the press over everything it covers: what is drawn is what is pressed. */
+	pointer-events: auto;
+	cursor: pointer;
+	display: flex;
 	align-items: center;
-	/* Stops short of the row controls: a lit star is on screen without hover, and there is no
-	   mask at rest to dissolve the text under it. Left offset of the holder plus both buttons -
-	   the copy now starts at the holder itself, the level badge in front of it is gone. */
-	max-width: calc(var(--kb-vw, 240px) - 44px);
-	gap: var(--ui-space-inline-2xs);
+	/* Ends where the row's own title ends, short of the controls the row shows at that moment. */
+	max-width: calc(var(--kb-vw, 240px) - 10px - var(--row-name-reserve));
+	gap: var(--ui-space-inline-2xs2);
 	height: 22px;
-	padding: 0 var(--ui-space-inline-2xs2);
-	border-radius: var(--ui-border-radius-sm);
+	/* The chevron and the title land where they stand in a row of the first level of the tree, so the copy
+	   reads as that row lifted to the first level, with no tile of its own. */
+	padding-left: 10px;
 	color: var(--ui-color-base-1);
-	background:
-		linear-gradient(var(--note-sidebar-row-tint), var(--note-sidebar-row-tint)),
-		var(--ui-color-bg-content-primary);
 }
 
-.tree-row__peek-title {
+/* A row without a chevron keeps its column, as a row of the first level does. */
+.tree-row__peek-rest:not(:has(> .tree-row__peek-chevron)) {
+	padding-left: calc(10px + 16px + var(--ui-space-inline-2xs2));
+}
+
+.tree-row__peek-title,
+.tree-row__peek-title:hover,
+.tree-row__peek-title:focus,
+.tree-row__peek-title:visited {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	color: inherit;
+	text-decoration: none;
+	outline: none;
 }
 
 .tree-row__peek-chevron {
@@ -1666,24 +2143,61 @@
 	transform: rotate(90deg);
 }
 
-.tree-row[data-kb-name-off="1"] .tree-row__peek-rest {
-	display: flex;
+/* A cut title (data-kb-name-cut of the measure pass): the copy comes up under the pointer and on the open
+   article. A phone takes a tap for hover, so there the copy waits for the open article. */
+html:not(.note-mobile) .tree-row[data-kb-name-cut="1"]:hover .tree-row__peek-rest,
+.tree-row[data-kb-name-cut="1"].is-active .tree-row__peek-rest {
+	visibility: visible;
 }
 
-/* No duplicate title: while the travelling copy is up, the real one steps aside. Its text goes
-   transparent instead of hidden, because the link that carries it also carries the hit area of the
-   whole row (`.tree-title-link::after`) - and `visibility: hidden` took that with it, so a row deep
-   enough to send its name out of view could not be opened by mouse or keyboard at all. The copy is
-   painted over that area and lets clicks through to it (`pointer-events: none`), so pressing the
-   copy opens the document the same way pressing the row does. */
-.tree-row[data-kb-name-off="1"]:hover .tree-title,
-.tree-row[data-kb-name-off="1"].is-active .tree-title {
+/* No duplicate title: while the copy is up, the real one steps aside, and so does its ellipsis. */
+html:not(.note-mobile) .tree-row[data-kb-name-cut="1"]:hover :is(.tree-title, .row-title__clip),
+.tree-row[data-kb-name-cut="1"].is-active :is(.tree-title, .row-title__clip) {
 	color: transparent;
 }
 
-.tree-row[data-kb-name-off="1"]:hover .tree-disclosure,
-.tree-row[data-kb-name-off="1"].is-active .tree-disclosure {
+/* The copy carries the chevron, so the glyph of the original hides. The copy stands over the original chevron
+   and takes the press there: its own chevron folds the branch, its title opens the article. */
+html:not(.note-mobile) .tree-row[data-kb-name-cut="1"]:hover .tree-disclosure > *,
+.tree-row[data-kb-name-cut="1"].is-active .tree-disclosure > * {
 	visibility: hidden;
+}
+
+/* The copy of a cut title of a new row stands over the title and its dot, so the dot goes to the end of the copy,
+   right after the title it shows, at the gap a row keeps from its text. */
+html:not(.note-mobile) .tree-row[data-unread="true"][data-kb-name-cut="1"]:hover .row-title > .tree-row__new-dot,
+.tree-row[data-unread="true"][data-kb-name-cut="1"].is-active .row-title > .tree-row__new-dot {
+	visibility: hidden;
+}
+
+.tree-row[data-unread="true"][data-kb-name-cut="1"] .tree-row__peek-rest::after {
+	content: '';
+	flex: none;
+	width: var(--ui-size-2xs2);
+	height: var(--ui-size-2xs2);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-accent-main-primary);
+	margin-left: calc((var(--ui-size-xl) - var(--ui-size-2xs2)) / 2 - var(--ui-space-inline-2xs));
+}
+
+/* The emoji of a nested row stands over the column of the chevron, and the copy carries one of its own. */
+html:not(.note-mobile) .tree-row[data-kb-name-cut="1"]:hover .tree-item > .tree-row__emoji,
+.tree-row[data-kb-name-cut="1"].is-active .tree-item > .tree-row__emoji {
+	visibility: hidden;
+}
+
+/* No copy is drawn over a row being renamed, so its own chevron and emoji stay. */
+html:not(.note-mobile) .tree-row[data-kb-name-cut="1"].is-renaming:hover .tree-disclosure > *,
+.tree-row[data-kb-name-cut="1"].is-renaming .tree-disclosure > *,
+html:not(.note-mobile) .tree-row[data-kb-name-cut="1"].is-renaming:hover .tree-item > .tree-row__emoji,
+.tree-row[data-kb-name-cut="1"].is-renaming .tree-item > .tree-row__emoji {
+	visibility: visible;
+}
+
+/* A row renamed while the copy of its cut title was up keeps the field where the copy stood: at the left edge,
+   as a row of the first level, with the room of the whole panel to type in. */
+.tree-row.is-rename-lifted .tree-row__indent {
+	width: calc(var(--indent, 32px) - var(--peek-shift, 0px) - var(--ui-space-inline-2xs));
 }
 
 .tree-row.is-drop-before::before,
@@ -1739,11 +2253,87 @@
 	min-width: 0;
 }
 
+/* A row of the tree in the window that moves an article. It is laid out as in the sidebar: a deep level
+   widens the row and is reached by panning the tree, and the window publishes the visible width (--kb-vw)
+   the highlight and the cap of a title answer to. */
+.tree-row.is-move-target {
+	/* The text of a dialog is set a step smaller than the page: the rows keep the size of the base picker
+	   above them, the `text-md` step of the design system. */
+	font-size: var(--ui-typography-text-md-font-size);
+	line-height: var(--ui-typography-text-md-line-height);
+	/* Width grows with depth: indent plus a fixed slot for the title. That is what makes deep levels of the
+	   window reachable by panning instead of collapsing into an ellipsis. */
+	--row-title-slot: 180px;
+	min-width: calc(var(--indent, 32px) + var(--row-title-slot));
+	/* The floor of a deep row keeps the room at the edge too, except where nothing shows under the pointer. */
+	--row-slot-reserve: var(--row-name-reserve);
+}
+
+/* After the 12px pill holder of a level-zero row. */
+.tree-row.is-move-target.is-flush {
+	--row-lead: 12px;
+}
+
+@media (hover: none) {
+	.tree-row.is-move-target {
+		--row-slot-reserve: 0px;
+	}
+}
+
+/* Unlike the sidebar, a title of the window follows the pan: it ends at the right edge of what is on screen,
+   and never past the row. The window keeps the width of the tree fixed, so the pan has an end. */
+.tree-row.is-move-target > .tree-item {
+	max-width: min(
+		100% - var(--row-lead, 0px),
+		max(
+			var(--indent, 32px) + var(--row-title-slot) - var(--row-slot-reserve),
+			var(--kb-vw, 100%) + var(--note-move-tree-pan, 0px) - 1px - var(--row-name-reserve)
+		)
+		- var(--row-lead, 0px)
+	);
+}
+
+.tree-row.is-move-target:not(.is-active) {
+	--note-sidebar-row-tint: var(--ui-color-bg-state-hover-default);
+}
+
+.--ui-context-content-dark .tree-row.is-move-target:not(.is-active) {
+	--note-sidebar-row-tint: var(--ui-color-bg-state-hover-alt);
+}
+
+/* The article and what is nested in it: on screen for orientation, never a place to pick. */
+.tree-row.is-target-disabled,
+.tree-row.is-target-disabled .tree-item {
+	cursor: default;
+}
+
+.tree-row.is-target-disabled .tree-item {
+	opacity: 0.45;
+}
+
+.tree-row.is-target-disabled:hover .tree-row__pill-fill {
+	background: none;
+}
+
+/* The focus of the window's tree rests on the item, which spans its whole branch: the ring is drawn on the
+   row of the item only. */
+li.is-move-target:focus-visible {
+	outline: none;
+}
+
+li.is-move-target:focus-visible > .tree-row .tree-row__pill-fill {
+	outline: 2px solid var(--ui-color-accent-main-primary, #2066B0);
+	outline-offset: -2px;
+}
+
+/* Notices shown in place of rows: empty state, failed load, loader caption. */
 .sidebar-muted {
 	color: var(--ui-color-base-3);
 	margin-left: 16px;
 	max-width: calc(var(--kb-vw, 240px) - 32px);
 	white-space: normal;
+	font-size: var(--ui-font-size-3xs);
+	line-height: var(--ui-font-line-height-sm);
 }
 
 /* Sits beside the scrolling tree rather than inside it, so the area's own width bounds it and
@@ -1803,6 +2393,11 @@
 
 .sidebar-footer__icon {
 	flex: 0 0 auto;
+}
+
+/* The form of the field of a name is there for the "Done" of the on-screen keyboard only: no box of its own. */
+.tree-title-form {
+	display: contents;
 }
 
 .tree-title-input,
@@ -1893,9 +2488,7 @@
 	gap: 10px;
 	padding: 10px 14px 10px 16px;
 	box-sizing: border-box;
-	/* Sibling of `.sidebar-layout` — without an explicit stacking context the
-	 * later sibling paints on top, and the absolute search dropdown nested
-	 * here is overdrawn by tree rows. */
+	/* Stacking context so the search dropdown is not overdrawn by the later `.sidebar-layout`. */
 	position: relative;
 	z-index: 20;
 }
@@ -1949,9 +2542,7 @@
 	position: relative;
 	flex: 1 1 auto;
 	min-width: 0;
-	/* Lift the search root above `.sidebar-content` so the absolute-positioned
-	 * dropdown actually overlays sidebar items — without this the dropdown
-	 * paints under later siblings and clicks fall through to tree rows. */
+	/* Above `.sidebar-content`, so the dropdown overlays the tree rows. */
 	z-index: 20;
 }
 
@@ -1963,6 +2554,14 @@
 	padding: 0 12px;
 	height: 34px;
 	cursor: text;
+}
+
+/* The row is a button that opens the search: the look is the pill drawn by its own layers. */
+.note-sidebar-search-row--button {
+	border: 0;
+	background: none;
+	text-align: left;
+	cursor: pointer;
 }
 
 .note-sidebar-search-bg {
@@ -1989,26 +2588,9 @@
 }
 
 .note-sidebar-search-icon,
-.note-sidebar-search-input,
-.note-sidebar-search-clear {
+.note-sidebar-search-input {
 	position: relative;
 	z-index: 1;
-}
-
-.note-sidebar-search-clear {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 18px;
-	height: 18px;
-	flex-shrink: 0;
-	cursor: pointer;
-	--ui-icon-set__icon-size: 18px;
-	--ui-icon-set__icon-color: var(--ui-color-base-4, #a8adb4);
-}
-
-.note-sidebar-search-clear:hover {
-	--ui-icon-set__icon-color: var(--ui-color-base-2, #525c69);
 }
 
 .note-sidebar-search-icon {
@@ -2037,142 +2619,13 @@
 	color: var(--ui-color-base-1);
 }
 
+.note-sidebar-search-input--placeholder {
+	opacity: .5;
+}
+
 .note-sidebar-search-input::placeholder {
 	color: var(--ui-color-base-1);
 	opacity: 0.5;
-}
-
-.note-kb-search-popup {
-	position: absolute;
-	left: 0;
-	right: 0;
-	top: 100%;
-	z-index: 10;
-	margin-top: 4px;
-	width: 232px;
-	background: var(--ui-color-bg-content-primary, #fff);
-	border: 1px solid var(--ui-color-divider-default);
-	border-radius: 18px;
-	box-shadow: 0 8px 17px rgba(0, 0, 0, 0.21);
-	display: flex;
-	flex-direction: column;
-	overflow: hidden;
-}
-
-.note-kb-search-status {
-	padding: 20px 0;
-	font-size: 14px;
-	line-height: 19px;
-	font-weight: 400;
-	color: var(--ui-color-base-3);
-	text-align: center;
-}
-
-.note-kb-search-status--error {
-	color: var(--ui-color-accent-main-alert);
-}
-
-.note-kb-search-list {
-	display: flex;
-	flex-direction: column;
-	padding: 10px 0;
-	gap: 0;
-}
-
-.note-kb-search-item {
-	position: relative;
-	display: flex;
-	align-items: center;
-	height: 35px;
-	cursor: pointer;
-}
-
-.note-kb-search-item-overlay {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	left: 10px;
-	right: 10px;
-	border-radius: 8px;
-	background: transparent;
-	pointer-events: none;
-	transition: background 0.15s ease;
-}
-
-.note-kb-search-item:hover .note-kb-search-item-overlay,
-.note-kb-search-item.is-focused .note-kb-search-item-overlay {
-	background: var(--ui-color-bg-state-hover-default);
-}
-
-.note-kb-search-item:active .note-kb-search-item-overlay {
-	background: var(--ui-color-bg-state-pressed-default);
-}
-
-.note-kb-search-item-label {
-	position: relative;
-	flex: 1 1 auto;
-	display: flex;
-	align-items: center;
-	min-width: 0;
-	padding: 8px 18px 8px 18px;
-}
-
-.note-kb-search-item-name {
-	font-size: 14px;
-	line-height: 19px;
-	font-weight: 400;
-	color: var(--ui-color-base-1);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	min-width: 0;
-}
-
-.note-kb-search-cta {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 100%;
-	height: 50px;
-	border: 0;
-	background: transparent;
-	cursor: pointer;
-	font-size: 14px;
-	line-height: 19px;
-	font-weight: 500;
-	font-family: inherit;
-	color: var(--ui-color-base-2);
-	transition: opacity 0.15s ease;
-}
-
-.note-kb-search-cta:hover,
-.note-kb-search-cta.is-focused {
-	opacity: 0.8;
-}
-
-.note-kb-search-empty {
-	display: flex;
-	flex-direction: column;
-	align-items: stretch;
-	padding: 20px 0;
-	gap: 10px;
-}
-
-.note-kb-search-empty-mascot {
-	display: block;
-	height: 58px;
-	width: auto;
-	max-width: 100%;
-	margin: 0 auto;
-}
-
-.note-kb-search-empty-caption {
-	width: 100%;
-	font-size: 14px;
-	line-height: 19px;
-	font-weight: 400;
-	color: var(--ui-color-base-3);
-	text-align: center;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2181,10 +2634,7 @@
 		transition: none;
 	}
 
-	/* The share a section glides to while another one opens or closes, and the travel of the rows that
-	   change places: both end where they ended before, only at once. The JS side of the same motions asks
-	   for the setting itself (prefersReducedMotion), so nothing is left waiting for a transition that
-	   never runs. */
+	/* Section shares and row moves jump to their end state. */
 	.sidebar-sections.is-section-animating .collection-list,
 	.sidebar-row-move,
 	.favorite-row-enter-active,
@@ -2225,9 +2675,215 @@
 	--note-collection-glyph-size: 16px;
 }
 
-/* The subscription-scope popover of a favorites row is teleported to <body> at the z-index it uses in
- * the editor/history context (120). On mobile the sidebar is a drawer at --note-drawer-z (991), so the
- * teleported popover lands behind it. Lift it above the drawer but below PopupWindow (1000+). */
+/* The mobile layout scrolls the panel in one area: the sections are as tall as what they hold and none of
+   them scrolls by itself. */
+html.note-mobile .sidebar-content {
+	overflow-x: hidden;
+	overflow-y: auto;
+}
+
+html.note-mobile .sidebar-sections {
+	flex: 0 0 auto;
+	overflow: visible;
+}
+
+/* The share the measure pass publishes here is all the section holds, so a section moves by it the way it does
+   on the web. At rest the flex minimum keeps the section from ever being shorter than what it holds. */
+html.note-mobile .collection-list {
+	min-height: auto;
+	overflow: visible;
+}
+
+/* In motion the section is cropped to its share. `clip` and not `hidden`: no scroll container, so the sticky
+   parts of the rows keep to the panel. */
+html.note-mobile .sidebar-sections.is-section-animating .collection-list {
+	min-height: 0;
+	overflow: hidden;
+	overflow: clip;
+}
+
+html.note-mobile .tree-scroll {
+	flex: 0 0 auto;
+	overflow: visible;
+	/* @chef-ignore */
+	scrollbar-gutter: auto;
+}
+
+/* Rows of the tree screen: 44px each and no sideways pan. The rows are as wide as the panel, a title ends in
+   an ellipsis, and the right end of a row is kept for its "..." (44px). The branch window counts rows at the
+   same 44px (MOBILE_ROW_HEIGHT), so a stub is exactly as tall as the rows it stands for. */
+html.note-mobile .tree-scroll__inner {
+	width: auto;
+}
+
+html.note-mobile .collection-row,
+html.note-mobile .tree-row,
+html.note-mobile .favorite-row {
+	height: 44px;
+	min-height: 44px;
+	min-width: 0;
+}
+
+html.note-mobile .sidebar-content .collection-row,
+html.note-mobile .sidebar-content .tree-row,
+html.note-mobile .sidebar-content .favorite-row {
+	--row-name-reserve: max(44px, calc(var(--row-controls-width) + var(--note-scroll-lane, 0px) + 4px));
+}
+
+html.note-mobile .row-title {
+	width: 0;
+	flex-shrink: 1;
+}
+
+/* The "..." is the one control of a row on the tree screen and stays on screen whether or not a pointer can
+   hover: a narrow browser window lays the rows out as the phone does. Its tap target fills the 44px kept for
+   it at the end of the row. */
+html.note-mobile .collection-actions .row-action-btn,
+html.note-mobile .tree-actions .row-action-btn,
+html.note-mobile .favorite-row__btn {
+	--note-sidebar-row-action-opacity: 1;
+	--note-sidebar-row-action-events: auto;
+}
+
+html.note-mobile .collection-actions .row-action-btn--menu,
+html.note-mobile .tree-actions .row-action-btn--menu,
+html.note-mobile .favorite-row__btn--menu {
+	width: 44px;
+	height: 44px;
+}
+
+/* The "+" of the header of the bases: a 44px tap target that leaves the header as tall as it was. */
+html.note-mobile .sidebar-section-header__create .row-action-btn {
+	width: 44px;
+	height: 44px;
+	margin: -10px 0;
+}
+
+/* A long press on a row opens its menu, not the system callout or a text selection. A row being renamed
+   keeps both: its field selects and pastes text. */
+html.note-mobile .tree-row:not(:has(.tree-title-input)),
+html.note-mobile .tree-row:not(:has(.tree-title-input)) a,
+html.note-mobile .favorite-row:not(:has(.tree-title-input)),
+html.note-mobile .favorite-row:not(:has(.tree-title-input)) a {
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+/* Columns of a row on the tree screen: the chevron takes 24px, the glyph 20px and 8px more lead to the title,
+   so the title of the top level starts 60px from the edge of the screen and each level steps 12px right
+   (indentStepFor). The tap target of a chevron is 44x44 and grows to the left only: the glyph on its right
+   opens the article. At the top level the edge of the screen cuts it to 32x44. */
+html.note-mobile .collection-disclosure,
+html.note-mobile .favorite-row__disclosure,
+html.note-mobile .tree-row.is-flush .tree-disclosure {
+	box-sizing: border-box;
+	width: 32px;
+	height: 44px;
+	margin: -14px 0 -14px -20px;
+	padding-left: 8px;
+}
+
+html.note-mobile .tree-row:not(.is-flush) .tree-disclosure {
+	box-sizing: border-box;
+	width: 44px;
+	height: 44px;
+	margin: -14px 0 -14px -20px;
+	padding-left: 20px;
+}
+
+html.note-mobile .tree-disclosure-spacer,
+html.note-mobile .favorite-row__disclosure-spacer {
+	width: 24px;
+}
+
+html.note-mobile .tree-row.is-flush .tree-disclosure-spacer,
+html.note-mobile .favorite-row__disclosure-spacer {
+	margin-left: -12px;
+}
+
+/* The chevron column starts at the step of the level; the gap of .tree-item is counted in. */
+html.note-mobile .tree-row:not(.is-flush) .tree-row__indent {
+	width: calc(var(--indent, 24px) - 18px);
+}
+
+/* Only the glyph turns: a turned button would turn its tap target with it. */
+html.note-mobile :is(.collection-disclosure, .favorite-row__disclosure, .tree-disclosure).is-expanded {
+	transform: none;
+}
+
+html.note-mobile :is(.collection-disclosure, .favorite-row__disclosure, .tree-disclosure) > .ui-icon-set {
+	transition: transform 0.15s ease;
+}
+
+html.note-mobile :is(.collection-disclosure, .favorite-row__disclosure, .tree-disclosure).is-expanded > .ui-icon-set {
+	transform: rotate(90deg);
+}
+
+/* The glyph is 20px with no tile, right after the chevron column and 8px short of the title. */
+html.note-mobile .collection-row__icon,
+html.note-mobile .tree-row.is-flush .tree-row__icon {
+	width: 20px;
+	height: 20px;
+	margin: 0 2px 0 -6px;
+}
+
+html.note-mobile .favorite-row__icon {
+	width: 20px;
+	height: 20px;
+	margin: 0 4px 0 -4px;
+}
+
+html.note-mobile .tree-row__emoji {
+	width: 20px;
+	height: 20px;
+	font-size: 16px;
+	margin: 0 2px 0 -6px;
+}
+
+/* The copy of a cut title is drawn as a row of the first level in the same columns. */
+html.note-mobile .tree-row__peek-rest {
+	gap: 0;
+	padding-left: 2px;
+}
+
+html.note-mobile .tree-row__peek-rest:not(:has(> .tree-row__peek-chevron)) {
+	padding-left: 32px;
+}
+
+html.note-mobile .tree-row__peek-chevron {
+	width: 24px;
+	margin-right: 6px;
+}
+
+html.note-mobile .tree-row__peek-rest > .tree-row__emoji {
+	margin: 0 8px 0 -6px;
+}
+
+/* A stub traces a title per row of 44px. */
+html.note-mobile .tree-branch__stub {
+	background-image: repeating-linear-gradient(
+		to bottom,
+		transparent 0 18px,
+		var(--ui-color-divider-default) 18px 26px,
+		transparent 26px 44px
+	);
+}
+
+/* "Archive" and "Recycle bin" end the list of the tree screen and scroll with it; the side inset is the
+   one of the content they stand in. */
+html.note-mobile .sidebar-pinned--inline {
+	padding: 0;
+}
+
+html.note-mobile .sidebar-pinned--inline .sidebar-fixed-row {
+	width: 100%;
+	min-height: 44px;
+	padding-top: 0;
+	padding-bottom: 0;
+}
+
+/* Teleported to <body>: lifted above the mobile drawer (991) and below PopupWindow (1000+). */
 html.note-mobile .note-sidebar-notify-popover {
 	z-index: 992;
 }

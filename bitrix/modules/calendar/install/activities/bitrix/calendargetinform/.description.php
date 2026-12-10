@@ -57,9 +57,29 @@ $arActivityDescription = (new ActivityDescription(
 				'NAME' => Loc::getMessage('BPCA1_DESCR_RESULT_TITLES_BB_LIST'),
 				'TYPE' => \Bitrix\Bizproc\FieldType::TEXT,
 			],
+			'EVENTS_DETAILS_BB_LIST' => [
+				'NAME' => Loc::getMessage('BPCA1_DESCR_RESULT_DETAILS_BB_LIST'),
+				'TYPE' => \Bitrix\Bizproc\FieldType::TEXT,
+			],
+			'EVENTS_BLOCK_ITEMS_JSON' => [
+				'NAME' => Loc::getMessage('BPCA1_DESCR_RESULT_BLOCK_ITEMS_JSON'),
+				'TYPE' => \Bitrix\Bizproc\FieldType::TEXT,
+			],
+			'EventsHaveOverlaps' => [
+				'NAME' => Loc::getMessage('BPCA1_DESCR_RESULT_HAVE_OVERLAPS'),
+				'TYPE' => \Bitrix\Bizproc\FieldType::BOOL,
+			],
 			'MeetingsTotalMinutes' => [
 				'NAME' => Loc::getMessage('BPCA1_DESCR_RESULT_MEETINGS_TOTAL_MINUTES'),
 				'TYPE' => \Bitrix\Bizproc\FieldType::INT,
+			],
+			'EventsTruncated' => [
+				'NAME' => Loc::getMessage('BPCA1_DESCR_RESULT_TRUNCATED'),
+				'TYPE' => \Bitrix\Bizproc\FieldType::BOOL,
+			],
+			'Succeeded' => [
+				'NAME' => Loc::getMessage('BPCA1_DESCR_RESULT_SUCCEEDED'),
+				'TYPE' => \Bitrix\Bizproc\FieldType::BOOL,
 			],
 		],
 	)

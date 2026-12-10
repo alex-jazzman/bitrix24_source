@@ -9,6 +9,7 @@ $MESS["CALL_M_BTN_TITLE_STOP_RECORD"] = "Остановить запись";
 $MESS["CALL_MEDIA_DEVICES_RESET_STATE_HINT"] = "Не удалось включить камеру и микрофон после разблокировки экрана. Вы можете включить их вручную";
 $MESS["CALL_RUN_SELF_TEST"] = "Запустить проверку";
 $MESS["CALL_CONNECTED_ERROR"] = "Не удалось подключиться";
+$MESS["CALL_ERROR_SERVER_UNAVAILABLE"] = "Не удалось начать звонок. Попробуйте позже";
 $MESS["BXD_CALL_BG_TITLE"] = "Выбор фона";
 $MESS["BXD_CALL_BG_MASK_TITLE"] = "Выбор фона и аватара";
 $MESS["CALL_BUTTON_COPILOT_TITLE"] = "BitrixGPT Follow-Up"; /** @deprecated */
@@ -62,6 +63,16 @@ $MESS["CALL_CLOUD_RECORD_NOTIFY_STOPPED_M"] = '#INITIATOR_NAME# завершил
 $MESS["CALL_CLOUD_RECORD_NOTIFY_STOPPED_F"] = '#INITIATOR_NAME# завершила запись';
 $MESS["CALL_CLOUD_RECORD_NOTIFY_DESTROYED_M"] = '#INITIATOR_NAME# удалил запись';
 $MESS["CALL_CLOUD_RECORD_NOTIFY_DESTROYED_F"] = '#INITIATOR_NAME# удалила запись';
+$MESS["CALL_QOS_STATE_MEDIUM"] = "Нестабильное соединение";
+$MESS["CALL_QOS_STATE_BAD"] = "Очень плохое соединение";
+$MESS["CALL_QOS_REASON_NETWORK"] = "Проблемы с сетью";
+$MESS["CALL_QOS_REASON_LOSS"] = "Потеря пакетов";
+$MESS["CALL_QOS_REASON_CPU"] = "Высокая нагрузка на процессор";
+$MESS["CALL_QOS_REASON_BANDWIDTH"] = "Нехватка пропускной способности";
+$MESS["CALL_QOS_NOTIFY_CRITICAL_TITLE"] = "Плохое качество связи";
+$MESS["CALL_QOS_ICON_LABEL"] = "Качество соединения";
+$MESS["CALL_QOS_NOTIFY_DISMISS_FOREVER"] = "Больше не показывать в этом звонке";
+$MESS["CALL_QOS_CHIP_BAD"] = "Плохое соединение";
 $MESS["CALL_CLOUD_RECORD_MODAL_START_TITLE"] = 'Идёт запись звонка';
 $MESS["CALL_CLOUD_RECORD_MODAL_START_MESSAGE"] = 'Этот звонок записывается. Продолжая участие, вы соглашаетесь с записью.';
 $MESS["CALL_CLOUD_RECORD_MODAL_START_RESUME_BUTTON"] = 'Понятно';
@@ -157,6 +168,7 @@ $MESS["CALL_CALLCONTROL_AXA_MOMENT_TEXT"] = "Это поможет управл�
 $MESS["CALL_TALKING_POPUP_TEXT"] = "#NAME# говорит...";
 $MESS["CALL_ERROR_LOCAL_RECORD_START_FAILED"] = "Не удалось начать запись. Обновите приложение Битрикс24 и попробуйте ещё раз";
 $MESS["CALL_ERROR_MICROPHONE_STREAM_STOPPED"] = "Не удалось получить доступ к микрофону. Проверьте настройки браузера и подключение устройства";
+$MESS["CALL_ERROR_JOIN_NETWORK_CHECK_VPN"] = "Не удалось подключиться к звонку. Проверьте интернет-соединение и настройки VPN или прокси";
 $MESS["CALL_MESSAGE_VPN_IS_ACTIVE"] = "Отключите VPN. С ним качество звонка может быть хуже";
 
 $MESS["CALL_VIDEO_QUALITY_TITLE"] = "Качество видео";
@@ -173,8 +185,9 @@ $MESS["CALL_DEVICE_ACCESS_DENIED_ALLOW_MIC_AND_CAM"] = "Нет доступа к
 
 $MESS["CALL_DEVICE_ACCESS_DENIED_USING_DEFAULT_MIC"] = "Не удалось получить данные от выбранного микрофона. Пробуем получить их от системного микрофона";
 $MESS["CALL_DEVICE_ACCESS_DENIED_USING_DEFAULT_CAM"] = "Не удалось получить данные от выбранной камеры. Пробуем получить их от системной камеры";
-$MESS["CALL_VIEW_GUEST_LINK_BUTTON_LABEL"] = "Ссылка";
+$MESS["CALL_VIEW_GUEST_LINK_BUTTON_LABEL"] = "Ссылка на звонок";
 $MESS["CALL_VIEW_GUEST_LINK_COPIED"] = "Ссылка на звонок скопирована";
+$MESS["CALL_VIEW_GUEST_LINK_COPIED_DESCRIPTION"] = "Отправьте её внешним участникам для подключения";
 $MESS["CALL_VIEW_GUEST_LINK_COPY_ERROR"] = "Не удалось скопировать ссылку, попробуйте ещё раз";
 
 $MESS["CALL_COPILOT_POPUP_NOTIFY_TEXT"] = "#MODEL_NAME# делает запись и анализ встречи";
@@ -260,8 +273,22 @@ $MESS["CALL_VIEW_PIP_CONTROL_MICROPHONE"] = "микрофон";
 $MESS["CALL_VIEW_PIP_CONTROL_CAMERA"] = "камера";
 $MESS["CALL_VIEW_PIP_CONTROL_SCREEN"] = "показ экрана";
 
+// call.core: the background effect could not start in time, so the camera was left off - the user
+// is told what to do instead of being shown a frozen camera button (task 724284)
+$MESS["CALL_BACKGROUND_EFFECT_INIT_FAILED"] = "Не удалось применить фон, камера осталась выключенной. Отключите фон в настройках и включите камеру вручную";
+$MESS["CALL_BACKGROUND_EFFECT_READY"] = "Фон применён. Камеру можно включить";
+$MESS["CALL_BACKGROUND_EFFECT_STOPPED"] = "Фон отключился: устройство не смогло поддерживать фон. Собеседники снова видят ваш настоящий фон";
+$MESS["CALL_BACKGROUND_EFFECT_SLOW"] = "Устройство не справляется с эффектом фона, видео прерывается. Эффект можно отключить в настройках камеры";
+
+// call.view: onboarding popup at the camera button (task 724284)
+$MESS["CALL_WEB_BACKGROUND_AHA_MOMENT_TITLE"] = "Теперь фон можно сменить прямо в браузере";
+$MESS["CALL_WEB_BACKGROUND_AHA_MOMENT_TEXT"] = "Размойте фон или поставьте картинку, чтобы обстановка вокруг не отвлекала собеседников. Настройки камеры — в меню рядом с этой кнопкой";
 // call.view a11y: the hold-to-talk mode opens and closes the microphone with the focus anywhere in
 // the portal, and the state of a button nobody stands on is never spoken. The microphone is named
 // in the phrase because nothing else in the announcement points at it
-$MESS["CALL_VIEW_MIC_ANNOUNCE_OFF"] = "Микрофон выключен";
 $MESS["CALL_VIEW_MIC_ANNOUNCE_ON"] = "Микрофон включён";
+$MESS['CALL_CAMERA_RECOVERY_FAILED_HINT'] = 'Не удалось вернуть камеру после сбоя. Вы можете включить её вручную';
+$MESS['CALL_CAMERA_RECOVERY_TURN_ON_CAMERA'] = 'Включить камеру';
+$MESS['CALL_MICROPHONE_MUTED_BY_SYSTEM'] = 'Микрофон выключен на компьютере или гарнитуре. Проверьте доступ к микрофону и его громкость в настройках компьютера';
+$MESS['CALL_MICROPHONE_NO_SIGNAL'] = 'Микрофон не передаёт звук. Проверьте доступ к микрофону в настройках компьютера и перезапустите браузер';
+$MESS["CALL_VIEW_MIC_ANNOUNCE_OFF"] = "Микрофон выключен";

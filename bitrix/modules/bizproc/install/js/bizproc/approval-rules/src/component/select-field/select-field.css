@@ -1,0 +1,9 @@
+.bizproc-approval-rules-select {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.bizproc-approval-rules-select__trigger {
+	min-width: 0;
+}

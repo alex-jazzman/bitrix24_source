@@ -157,7 +157,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				});
 				this.firstProject.start();
 			}
-			if (firstScrumData.show) {
+			if (firstScrumData.show && document.getElementById(firstScrumData.targetNodeId)) {
 				this.firstScrum = new FirstScrum({
 					targetNodeId: firstScrumData.targetNodeId,
 					popupData: firstScrumData.popupData

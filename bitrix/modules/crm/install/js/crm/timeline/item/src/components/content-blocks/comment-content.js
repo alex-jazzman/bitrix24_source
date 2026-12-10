@@ -1,7 +1,10 @@
-import { Runtime, Type } from 'main.core';
+import { Runtime, Text, Type } from 'main.core';
+import { type BaseEvent, EventEmitter } from 'main.core.events';
 import { Loader } from 'main.loader';
-import { BitrixVue } from 'ui.vue3';
+import { UI } from 'ui.notification';
+import { BitrixVue, markRaw } from 'ui.vue3';
 import { CommentEditor } from 'crm.timeline.editors.comment-editor';
+import { BLine } from 'ui.system.skeleton.vue';
 
 import { Action } from '../../action';
 import { EditableDescription } from './editable-description';
@@ -11,10 +14,18 @@ import 'main.lazyload';
 const TYPE_LOAD_FILES_BLOCK = 1;
 const TYPE_LOAD_TEXT_CONTENT = 2;
 
+const TEXT_EDITOR_EXTENSION = 'crm.timeline.editors.comment-text-editor';
+const COMMENT_SAVED_EVENT = 'BX.Crm.Timeline.Comment:onSaved';
+const TEXT_EDITOR_SKELETON_DELAY = 200;
+
 /**
  * @extends EditableDescription
  */
 export default BitrixVue.cloneComponent(EditableDescription, {
+	components: {
+		BLine,
+	},
+
 	props: {
 		filesCount: {
 			type: Number,
@@ -33,6 +44,8 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 		},
 	},
 
+	inject: ['commentTextEditorEnabled'],
+
 	data(): Object {
 		return {
 			...this.parentData(),
@@ -43,24 +56,79 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 			isMoving: false,
 			isFilesBlockDisplayed: this.filesCount > 0,
 			filesHtmlBlock: null,
+			textEditorConfig: null,
+			textEditorComponent: null,
+			isTextEditorLoading: false,
+			isTextEditorSkeletonVisible: false,
+			isTextEditorUploading: false,
 		};
 	},
 
 	computed: {
+		isTextEditorMode(): boolean
+		{
+			return this.commentTextEditorEnabled === true;
+		},
+
+		textEditorEvents(): Object
+		{
+			return {
+				onMetaEnter: () => {
+					this.saveContent();
+				},
+				onEmptyContentToggle: (event: BaseEvent) => {
+					this.isContentEmpty = event.getData().isEmpty;
+				},
+			};
+		},
+
 		textWrapperClassName(): Array
 		{
 			return [
 				'crm-timeline__editable-text_content',
 				{
-					'--is-editor-loaded': this.isEdit,
+					'--is-editor-loaded': this.isEdit && !this.isTextEditorMode,
 				},
 			];
+		},
+
+		// the text editor draws its own frame, so the card block drops its frame and paddings
+		hasTextEditorFrame(): boolean
+		{
+			return this.isTextEditorMode && (this.isEdit || this.isTextEditorSkeletonVisible);
+		},
+
+		isTextViewVisible(): boolean
+		{
+			return !this.isEdit && !this.isTextEditorSkeletonVisible;
+		},
+
+		hasCornerButtonPair(): boolean
+		{
+			return this.isLongText && this.isCopied && this.isEditable && this.isEditButtonVisible;
+		},
+
+		saveTextButtonState(): string
+		{
+			if (this.isTextEditorUploading)
+			{
+				return ButtonState.DISABLED;
+			}
+
+			return this.parentSaveTextButtonState;
 		},
 	},
 
 	methods: {
 		startEditing(): void
 		{
+			if (this.isTextEditorMode)
+			{
+				void this.startTextEditorEditing();
+
+				return;
+			}
+
 			this.isEdit = true;
 			this.isCollapsed = true;
 
@@ -71,11 +139,129 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 			this.emitEvent('Comment:StartEdit');
 		},
 
+		async startTextEditorEditing(): Promise<void>
+		{
+			if (this.isEdit || this.isTextEditorLoading)
+			{
+				return;
+			}
+
+			this.isTextEditorLoading = true;
+			const skeletonTimeoutId = setTimeout(() => {
+				this.isTextEditorSkeletonVisible = true;
+			}, TEXT_EDITOR_SKELETON_DELAY);
+
+			try
+			{
+				const textEditorModule = await this.loadTextEditorModule();
+				if (!textEditorModule)
+				{
+					this.notify(this.$Bitrix.Loc.getMessage('CRM_TIMELINE_ITEM_COMMENT_EDIT_LOAD_ERROR'));
+
+					return;
+				}
+
+				const config = await this.fetchTextEditorConfig(textEditorModule);
+				if (!config)
+				{
+					return;
+				}
+
+				if (textEditorModule.isEditBlocked(config))
+				{
+					this.notify(this.$Bitrix.Loc.getMessage('CRM_TIMELINE_ITEM_COMMENT_EDIT_FILES_UNAVAILABLE'));
+
+					return;
+				}
+
+				this.textEditorModule = textEditorModule;
+				this.textEditorComponent = markRaw(textEditorModule.CommentTextArea);
+				this.textEditorConfig = markRaw(config);
+				this.isTextEditorUploading = false;
+				this.isContentEmpty = config.text.trim() === '';
+				this.isEdit = true;
+				this.isCollapsed = true;
+
+				this.$nextTick(() => {
+					this.$refs.textArea?.focusEnd();
+				});
+
+				this.emitEvent('Comment:StartEdit');
+			}
+			finally
+			{
+				clearTimeout(skeletonTimeoutId);
+				this.isTextEditorSkeletonVisible = false;
+				this.isTextEditorLoading = false;
+			}
+		},
+
+		async loadTextEditorModule(): Promise<?Object>
+		{
+			try
+			{
+				const textEditorModule = await Runtime.loadExtension(TEXT_EDITOR_EXTENSION);
+
+				return Type.isFunction(textEditorModule?.fetchCommentEditorConfig) ? textEditorModule : null;
+			}
+			catch
+			{
+				return null;
+			}
+		},
+
+		async fetchTextEditorConfig(textEditorModule: Object): Promise<?Object>
+		{
+			const { ownerTypeId, ownerId, commentId } = this.saveAction?.actionParams ?? {};
+
+			try
+			{
+				return await textEditorModule.fetchCommentEditorConfig({ ownerTypeId, ownerId, commentId });
+			}
+			catch (error)
+			{
+				this.notify(
+					Type.isStringFilled(error?.message)
+						? Text.encode(error.message)
+						: this.$Bitrix.Loc.getMessage('CRM_TIMELINE_ITEM_COMMENT_EDIT_LOAD_ERROR'),
+				);
+
+				return null;
+			}
+		},
+
+		onEditKeyDown(event: KeyboardEvent): void
+		{
+			// Esc neither cancels the text editor editing nor reaches the card, which listens to it on document
+			if (this.isEdit && this.isTextEditorMode && event.key === 'Escape')
+			{
+				event.stopPropagation();
+			}
+		},
+
+		onTextEditorUploadStateChange(isUploading: boolean): void
+		{
+			this.isTextEditorUploading = isUploading;
+		},
+
+		notify(content: string): void
+		{
+			UI.Notification.Center.notify({
+				content,
+				autoHideDelay: 5000,
+			});
+		},
+
 		cancelEditing(): void
 		{
 			if (!this.isEdit || this.isSaving)
 			{
 				return;
+			}
+
+			if (this.isTextEditorMode)
+			{
+				this.$refs.textArea?.discardUploads();
 			}
 
 			this.value = this.oldValue;
@@ -123,11 +309,37 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 				? this.$refs.rootElement
 				: this.$refs.rootWrapperElement;
 
+			// the inline copy button must not wrap the last line and turn a comment that fits into a long one
+			const copyButton = this.$refs.copyTextBtn;
+			const copyButtonDisplay = copyButton?.style.display;
+			if (copyButton)
+			{
+				copyButton.style.display = 'none';
+			}
+
+			// the wider right padding of the corner pair must not keep a shortened comment long on re-measure
+			const rootElement = this.$refs.rootElement;
+			const hasCopyPairModifier = rootElement.classList.contains('--with-copy-pair');
+			if (hasCopyPairModifier)
+			{
+				rootElement.classList.remove('--with-copy-pair');
+			}
+
 			const parentComputedStyles = window.getComputedStyle(root);
 			const parentHeight = root.offsetHeight
 				- parseFloat(parentComputedStyles.paddingTop)
 				- parseFloat(parentComputedStyles.paddingBottom)
 			;
+
+			if (hasCopyPairModifier)
+			{
+				rootElement.classList.add('--with-copy-pair');
+			}
+
+			if (copyButton)
+			{
+				copyButton.style.display = copyButtonDisplay;
+			}
 
 			const isLongText = parentHeight > textBlockMaxHeight;
 
@@ -136,6 +348,13 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 
 		saveContent(): void
 		{
+			if (this.isTextEditorMode)
+			{
+				this.saveTextEditorContent();
+
+				return;
+			}
+
 			const isSaveDisabled = this.saveTextButtonState === ButtonState.LOADING
 				|| !this.isEdit
 				|| !this.saveAction
@@ -178,6 +397,94 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 			}).finally(() => {
 				this.isSaving = false;
 			});
+		},
+
+		saveTextEditorContent(): void
+		{
+			const textArea = this.$refs.textArea;
+			if (this.isSaving || !this.isEdit || !this.saveAction || !textArea || textArea.isUploading())
+			{
+				return;
+			}
+
+			const text = textArea.getText();
+			if (text.trim() === '')
+			{
+				return;
+			}
+
+			if (this.textEditorModule.isEditBlocked(this.textEditorConfig))
+			{
+				this.notify(this.$Bitrix.Loc.getMessage('CRM_TIMELINE_ITEM_COMMENT_EDIT_FILES_UNAVAILABLE'));
+
+				return;
+			}
+
+			const attachmentIds = textArea.getAttachmentIds();
+			const allowEditOptions = textArea.getAllowEditOptions();
+			this.isSaving = true;
+
+			this.executeTextEditorSaveAction(text, attachmentIds, allowEditOptions)
+				.then((response) => {
+					this.isSaving = false;
+
+					// Action resolves a failed request as well, its notification is already shown
+					if (response?.status !== 'success')
+					{
+						return;
+					}
+
+					this.isEdit = false;
+
+					this.$nextTick((): void => {
+						this.isLongText = this.checkIsLongText();
+						if (!this.isCommentRecreated(response))
+						{
+							this.executeLoadAction(TYPE_LOAD_FILES_BLOCK, this.$refs.files);
+						}
+					});
+
+					this.emitEvent('Comment:FinishEdit');
+
+					const { ownerTypeId, ownerId, commentId } = this.saveAction.actionParams ?? {};
+					EventEmitter.emit(COMMENT_SAVED_EVENT, {
+						ownerTypeId,
+						ownerId,
+						commentId,
+						savedCommentId: Number(response.data) || commentId,
+					});
+				})
+				.catch(() => {
+					this.isSaving = false;
+				})
+			;
+		},
+
+		executeTextEditorSaveAction(
+			text: string,
+			attachmentIds: Array<number | string>,
+			allowEditOptions: Object,
+		): Promise
+		{
+			// to avoid unintended props mutation
+			const actionDescription = Runtime.clone(this.saveAction);
+
+			actionDescription.type = 'runAjaxJsonAction';
+			actionDescription.actionParams ??= {};
+			actionDescription.actionParams.id = actionDescription.actionParams.commentId;
+			actionDescription.actionParams.fields = {
+				COMMENT: text,
+				ATTACHMENTS: attachmentIds,
+			};
+
+			if (Object.keys(allowEditOptions).length > 0)
+			{
+				actionDescription.actionParams[this.textEditorModule.ALLOW_EDIT_FIELD] = allowEditOptions;
+			}
+
+			const action = new Action(actionDescription);
+
+			return action.execute(this);
 		},
 
 		// updating a comment bound to several entities recreates it with a new id,
@@ -377,7 +684,10 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 	},
 
 	mounted() {
-		this.createEditor();
+		if (!this.isTextEditorMode)
+		{
+			this.createEditor();
+		}
 
 		this.$nextTick((): void => {
 			this.isLongText = this.checkIsLongText();
@@ -386,29 +696,82 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 	},
 
 	updated() {
-		this.createEditor();
+		if (!this.isTextEditorMode)
+		{
+			this.createEditor();
+		}
 	},
 
 	template: `
 		<div ref="rootWrapperElement" class="crm-timeline__editable-text_wrapper --comment">
-			<div ref="rootElement" :class="className">
+			<div
+				ref="rootElement"
+				:class="[
+					className,
+					{ '--with-copy-pair': hasCornerButtonPair, '--is-text-editor': hasTextEditorFrame },
+				]"
+			>
 				<button
-					v-if="isLongText && !isEdit && isEditable && isEditButtonVisible"
+					v-if="isLongText && isTextViewVisible && isEditable && isEditButtonVisible"
 					:disabled="isSaving"
 					@click="startEditing"
 					:aria-label="editButtonLabel"
 					class="crm-timeline__editable-text_edit-btn"
+					data-testid="crm-timeline-comment-corner-edit-btn"
 				>
 					<i class="crm-timeline__editable-text_edit-icon"></i>
 				</button>
-				<div class="crm-timeline__editable-text_inner">
+				<button
+					v-if="isLongText && isCopied && isTextViewVisible"
+					ref="copyTextBtn"
+					type="button"
+					@click="copyText"
+					:aria-label="copyButtonLabel"
+					class="crm-timeline__text_copy-btn"
+					data-testid="crm-timeline-comment-corner-copy-btn"
+				>
+					<i class="crm-timeline__editable-text_fixed-icon --copy"></i>
+				</button>
+				<div class="crm-timeline__editable-text_inner" @keydown="onEditKeyDown">
 					<div :class="textWrapperClassName">
+						<component
+							:is="textEditorComponent"
+							v-if="isEdit && isTextEditorMode"
+							ref="textArea"
+							:config="textEditorConfig"
+							:disabled="isSaving"
+							:editor-events="textEditorEvents"
+							@upload-state-change="onTextEditorUploadStateChange"
+						/>
 						<div
-							v-if="isEdit"
+							v-else-if="isEdit"
 							ref="editor"
 							:disabled="!isEdit || isSaving"
 							class="crm-timeline__editable-text_editor"
 						></div>
+						<div
+							v-else-if="isTextEditorSkeletonVisible"
+							class="crm-timeline__editable-text_skeleton"
+							data-testid="crm-timeline-comment-edit-skeleton"
+						>
+							<div class="crm-timeline__editable-text_skeleton-frame">
+								<div class="crm-timeline__editable-text_skeleton-toolbar">
+									<BLine :width="126" :height="16" :radius="8"/>
+									<BLine :width="58" :height="16" :radius="8"/>
+									<BLine :width="24" :height="16" :radius="8"/>
+								</div>
+								<div class="crm-timeline__editable-text_skeleton-body"></div>
+								<div class="crm-timeline__editable-text_skeleton-footer">
+									<BLine :width="56" :height="10" :radius="8"/>
+									<BLine :width="126" :height="10" :radius="8"/>
+									<BLine :width="84" :height="10" :radius="8"/>
+								</div>
+							</div>
+							<div class="crm-timeline__editable-text_skeleton-actions">
+								<BLine :width="100" :height="34" :radius="8"/>
+								<BLine :width="79" :height="34" :radius="8"/>
+							</div>
+						</div>
 						<span 
 							v-else
 							ref="text"
@@ -416,15 +779,33 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 							v-html="value"
 						>
 						</span>
-						<button
-							v-if="!isEdit && !isLongText && isEditable && isEditButtonVisible"
-							type="button"
-							@click="startEditing"
-							:aria-label="editButtonLabel"
-							class="crm-timeline__editable-text_text-edit-icon"
+						<span
+							v-if="isTextViewVisible && !isLongText"
+							class="crm-timeline__editable-text_text-buttons"
+							data-testid="crm-timeline-comment-inline-buttons"
 						>
-							<span class="crm-timeline__editable-text_edit-icon"></span>
-						</button>
+							<button
+								v-if="isEditable && isEditButtonVisible"
+								type="button"
+								@click="startEditing"
+								:aria-label="editButtonLabel"
+								class="crm-timeline__editable-text_text-edit-icon"
+								data-testid="crm-timeline-comment-inline-edit-btn"
+							>
+								<span class="crm-timeline__editable-text_edit-icon"></span>
+							</button>
+							<button
+								v-if="isCopied"
+								ref="copyTextBtn"
+								type="button"
+								@click="copyText"
+								:aria-label="copyButtonLabel"
+								class="crm-timeline__editable-text_text-copy-btn"
+								data-testid="crm-timeline-comment-inline-copy-btn"
+							>
+								<span class="crm-timeline__editable-text_fixed-icon --copy"></span>
+							</button>
+						</span>
 					</div>
 					<div
 						v-if="isEdit"
@@ -445,7 +826,7 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 					</div>
 				</div>
 				<button
-					v-if="isLongText && !isEdit"
+					v-if="isLongText && isTextViewVisible"
 					@click="toggleIsCollapsed"
 					:aria-expanded="isCollapsed ? 'true' : 'false'"
 					class="crm-timeline__editable-text_collapse-btn"

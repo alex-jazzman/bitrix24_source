@@ -728,8 +728,25 @@
 			}
 			return Object.keys(result);
 		},
-		onTimemanSettingsToggleClick: function (event)
+		onTimemanSettingsToggleClick: function (event, context)
 		{
+			if (!context)
+			{
+				var opener = event.currentTarget;
+				if (!opener || !opener.dataset || opener.dataset.role !== 'timeman-settings-toggle')
+				{
+					return;
+				}
+				context = {
+					opener: opener,
+					dataset: {
+						id: opener.dataset.id,
+						type: opener.dataset.type,
+						entityCode: opener.dataset.entityCode,
+					},
+				};
+			}
+			var dataset = context.dataset;
 			if (this.settingsLoading === true)
 			{
 				return;
@@ -744,15 +761,15 @@
 
 				BX.timeman_query('admin_data_settings', queryData,
 					/** @this {BX.Timeman.Component.Worktime.Grid}*/
-					function (event, data)
+					function (context, data)
 					{
 						this.setCurrentSettingsData(data);
 						this.settingsLoading = false;
-						this.onTimemanSettingsToggleClick(event);
-					}.bind(this, event));
+						this.onTimemanSettingsToggleClick(null, context);
+					}.bind(this, context));
 				return;
 			}
-			var entityCode = this.buildEntityCode(event.target.dataset);
+			var entityCode = this.buildEntityCode(dataset);
 			if (this.schedules[entityCode] === undefined)
 			{
 				this.settingsLoading = true;
@@ -763,17 +780,17 @@
 					}
 				).then(
 					/** @this {BX.Timeman.Component.Worktime.Grid}*/
-					function (event, response)
+					function (context, response)
 					{
 						this.schedules[response.data.entityCode] = response.data.schedules;
 						this.settingsLoading = false;
-						this.onTimemanSettingsToggleClick(event);
-					}.bind(this, event),
+						this.onTimemanSettingsToggleClick(null, context);
+					}.bind(this, context),
 					/** @this {BX.Timeman.Component.Worktime.Grid}*/
-					function (event, response)
+					function (context, response)
 					{
 						this.settingsLoading = false;
-					}.bind(this, event));
+					}.bind(this, context));
 				return;
 			}
 			if (this.timemanSettingsMenu)
@@ -781,6 +798,7 @@
 				this.timemanSettingsMenu.close();
 				this.timemanSettingsMenu.destroy();
 			}
+			var settingsMenu;
 			var buttons = [];
 			if (this.canManageSettings)
 			{
@@ -794,13 +812,13 @@
 								function (dataset)
 								{
 									var oldTmOption = this.getSettingsOption(dataset.type, dataset.id, 'UF_TIMEMAN');
-									var selectedTmOption = this.timemanSettingsMenu.getContentContainer().querySelector('[name="UF_TIMEMAN"]').value;
+									var selectedTmOption = settingsMenu.getContentContainer().querySelector('[name="UF_TIMEMAN"]').value;
 
 									var oldReportOption = this.getSettingsOption(dataset.type, dataset.id, 'UF_TM_REPORT_REQ');
-									var selectedReportOption = this.timemanSettingsMenu.getContentContainer().querySelector('[name="UF_TM_REPORT_REQ"]').value;
+									var selectedReportOption = settingsMenu.getContentContainer().querySelector('[name="UF_TM_REPORT_REQ"]').value;
 									if (oldTmOption === selectedTmOption && oldReportOption === selectedReportOption)
 									{
-										this.timemanSettingsMenu.close();
+										settingsMenu.close();
 										return;
 									}
 
@@ -842,9 +860,9 @@
 												}
 											}
 
-											this.timemanSettingsMenu.close();
+											settingsMenu.close();
 										}.bind(this, dataset));
-								}.bind(this, event.target.dataset)
+								}.bind(this, dataset)
 						}
 					}),
 					new BX.PopupWindowCustomButton({
@@ -853,68 +871,91 @@
 						events: {
 							click: function ()
 							{
-								if (this.timemanSettingsMenu)
+								if (settingsMenu)
 								{
-									this.timemanSettingsMenu.close();
+									settingsMenu.close();
 								}
 							}.bind(this)
 						}
 					})
 				];
 			}
-			this.timemanSettingsMenu = new BX.PopupWindow(
-				"tm-setting_form_" + event.target.dataset.id + event.target.dataset.type,
-				event.target,
-				{
-					width: 320,
-					closeIcon: {right: "12px", top: "10px"},
-					autoHide: true,
-					content: BX('tm-settings-popup-menu').innerHTML,
-					events: {
-						/** @this {BX.Timeman.Component.Worktime.Grid}*/
-						onPopupShow: function (dataset)
-						{
-							var reportSelect = this.timemanSettingsMenu.getContentContainer().querySelector('[name="UF_TM_REPORT_REQ"]');
-							var tmSelect = this.timemanSettingsMenu.getContentContainer().querySelector('[name="UF_TIMEMAN"]');
-							this.showElement(tmSelect.querySelector('option[value=""]'));
-							this.showElement(reportSelect.querySelector('option[value=""]'));
-							var isTopSection = dataset.type === 'department' && this.baseDepartmentId && this.baseDepartmentId === parseInt(dataset.id);
-							this.selectOptionBySettings('UF_TIMEMAN', dataset, isTopSection);
-							this.selectOptionBySettings('UF_TM_REPORT_REQ', dataset, isTopSection);
+			var popupOptions = {
+				width: 320,
+				closeIcon: {right: "12px", top: "10px"},
+				autoHide: true,
+				content: BX('tm-settings-popup-menu').innerHTML,
+				events: {
+					/** @this {BX.Timeman.Component.Worktime.Grid}*/
+					onPopupShow: function (dataset)
+					{
+						var reportSelect = settingsMenu.getContentContainer().querySelector('[name="UF_TM_REPORT_REQ"]');
+						var tmSelect = settingsMenu.getContentContainer().querySelector('[name="UF_TIMEMAN"]');
+						this.showElement(tmSelect.querySelector('option[value=""]'));
+						this.showElement(reportSelect.querySelector('option[value=""]'));
+						var isTopSection = dataset.type === 'department' && this.baseDepartmentId && this.baseDepartmentId === parseInt(dataset.id);
+						this.selectOptionBySettings('UF_TIMEMAN', dataset, isTopSection);
+						this.selectOptionBySettings('UF_TM_REPORT_REQ', dataset, isTopSection);
 
-							BX.bind(tmSelect, 'change', BX.proxy(this.onSettingOptionChange, this));
-							BX.bind(
-								this.selectOneByRole('schedules-list-toggle', this.timemanSettingsMenu.getContentContainer()),
-								'click',
-								this.showSchedulesListMenu.bind(this, dataset)
-							);
-							if (isTopSection)
+						BX.bind(tmSelect, 'change', BX.proxy(this.onSettingOptionChange, this));
+						BX.bind(
+							this.selectOneByRole('schedules-list-toggle', settingsMenu.getContentContainer()),
+							'click',
+							this.showSchedulesListMenu.bind(this, dataset)
+						);
+						if (isTopSection)
+						{
+							this.hideElement(tmSelect.querySelector('option[value=""]'));
+							this.hideElement(reportSelect.querySelector('option[value=""]'));
+						}
+						var schedules = this.schedules[this.buildEntityCode(dataset)];
+						var schedulesBlock = this.selectOneByRole('schedule-personal-violations', settingsMenu.getContentContainer());
+						var reportBlock = this.selectOneByRole('tm-settings-day-report', settingsMenu.getContentContainer());
+						this.hideElement(schedulesBlock);
+						this.showElement(reportBlock);
+						if (schedules.length > 0)
+						{
+							for (var i = 0; i < schedules.length; i++)
 							{
-								this.hideElement(tmSelect.querySelector('option[value=""]'));
-								this.hideElement(reportSelect.querySelector('option[value=""]'));
-							}
-							var schedules = this.schedules[this.buildEntityCode(dataset)];
-							var schedulesBlock = this.selectOneByRole('schedule-personal-violations', this.timemanSettingsMenu.getContentContainer());
-							var reportBlock = this.selectOneByRole('tm-settings-day-report', this.timemanSettingsMenu.getContentContainer());
-							this.hideElement(schedulesBlock);
-							this.showElement(reportBlock);
-							if (schedules.length > 0)
-							{
-								for (var i = 0; i < schedules.length; i++)
+								if (!this.isFlexibleSchedule(schedules[i].SCHEDULE_TYPE))
 								{
-									if (!this.isFlexibleSchedule(schedules[i].SCHEDULE_TYPE))
-									{
-										this.showElement(schedulesBlock);
-										break;
-									}
+									this.showElement(schedulesBlock);
+									break;
 								}
 							}
-						}.bind(this, event.target.dataset)
-					},
-					buttons: buttons
-				}
+						}
+					}.bind(this, dataset)
+				},
+				buttons: buttons
+			};
+			if (dataset.type === 'user')
+			{
+				popupOptions.closeByEsc = true;
+				popupOptions.focusTrap = {
+					initialFocus: 'container',
+					restoreFocus: context.opener,
+				};
+			}
+			settingsMenu = new BX.PopupWindow(
+				'tm-setting_form_' + dataset.id + dataset.type,
+				context.opener,
+				popupOptions
 			);
-			this.timemanSettingsMenu.show();
+			if (dataset.type === 'user')
+			{
+				var contentContainer = settingsMenu.getContentContainer();
+				var idPrefix = 'tm-employee-settings-' + BX.util.getRandomString(20);
+				var settingNames = ['UF_TIMEMAN', 'UF_TM_REPORT_REQ'];
+				for (var index = 0; index < settingNames.length; index++)
+				{
+					var select = contentContainer.querySelector('[name="' + settingNames[index] + '"]');
+					var label = select.closest('.timeman-entity-config-block').querySelector('label');
+					select.id = idPrefix + '-' + settingNames[index];
+					label.htmlFor = select.id;
+				}
+			}
+			this.timemanSettingsMenu = settingsMenu;
+			settingsMenu.show();
 		},
 		selectOptionBySettings: function (name, entityDataset, inherit)
 		{

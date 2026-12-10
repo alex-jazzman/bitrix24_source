@@ -1,10 +1,35 @@
-import { ajax, Type } from 'main.core';
+import { Type } from 'main.core';
+import { ACCESS_DENIED_CODE, getNoteClient } from 'note.client';
+import { waitForDuplicateGenesis } from 'note.editor';
 import type { DocumentData } from 'note.editor';
 import type { ResolveResult } from '../type';
+
+type ApiClient = {
+	run(action: string, data?: Object): Promise<mixed>,
+};
+
+// The public read action. The knowledge base is not a parameter of it: the scope of the link
+// is one base, and the document outside that scope answers "not found" like anything else.
+const PUBLIC_ACTION_DOCUMENT = 'note.external.DocumentController.get';
 
 export class RouteDocumentResolver
 {
 	#inFlightById: Map<number, Promise<DocumentData | null>> = new Map();
+
+	// The application builds the resolver itself, so the client comes from the module point.
+	#client: ApiClient = getNoteClient();
+
+	#publicMode: boolean = false;
+
+	// The base the link leads to. The public answer carries no knowledge base of its own,
+	// and the only one it can be is this one.
+	#publicCollectionId: number = 0;
+
+	constructor({ publicMode = false, collectionId = 0 }: { publicMode?: boolean, collectionId?: number } = {})
+	{
+		this.#publicMode = publicMode === true;
+		this.#publicCollectionId = this.#toPositiveInt(collectionId) ?? 0;
+	}
 
 	async resolve(
 		docId: mixed,
@@ -17,9 +42,16 @@ export class RouteDocumentResolver
 			return this.#emptyResult('not_found');
 		}
 
+		// A copy made in this tab may still be getting its collaborative state: read before that, it would
+		// come back as bare markdown and its opening would start a baseline of its own next to the genesis.
+		await waitForDuplicateGenesis(normalizedDocId);
+
 		try
 		{
-			if (fullContext)
+			// A visitor has no full opening context and needs none: views, the last change with its
+			// author, subscriptions and favorites are exactly what the public answer does not carry,
+			// and the breadcrumbs the client builds from the tree itself.
+			if (fullContext && !this.#publicMode)
 			{
 				return await this.#resolveWithOpenContext(normalizedDocId);
 			}
@@ -40,6 +72,13 @@ export class RouteDocumentResolver
 		}
 		catch (error)
 		{
+			// A refusal by rights is the only failure the page turns into an actionable screen, so it
+			// is taken from the machine code alone — never from a message or a transport failure.
+			if (error?.code === ACCESS_DENIED_CODE)
+			{
+				return this.#emptyResult('access_denied');
+			}
+
 			const message = Type.isStringFilled(error?.message)
 				? error.message
 				: ''
@@ -54,16 +93,24 @@ export class RouteDocumentResolver
 
 	async #resolveWithOpenContext(docId: number): Promise<ResolveResult>
 	{
-		const response = await ajax.runAction('note.infrastructure.DocumentController.getOpenContext', {
-			data: { id: docId },
-		});
-		const context = response?.data ?? null;
+		const context = await this.#client.run('note.infrastructure.DocumentController.getOpenContext', { id: docId });
 		if (!Type.isPlainObject(context))
 		{
 			return this.#emptyResult('not_found');
 		}
 
-		const document = this.#normalizeDocument(context.document);
+		// The open context answers with the document, and how much lies inside it is part of that
+		// answer - the level itself is read later, on demand. The fields are taken from the document
+		// the context carries; a context that names them beside it is honoured too, and a field
+		// missing from both leaves the document as it came.
+		const rawDocument = Type.isPlainObject(context.document) ? context.document : {};
+		const document = this.#normalizeDocument({
+			...rawDocument,
+			childCount: Number(rawDocument.childCount ?? context.childCount) || 0,
+			hasChildren: (rawDocument.hasChildren ?? context.hasChildren) === true,
+			trashedAt: rawDocument.trashedAt ?? context.trashedAt ?? null,
+			trashExpiresAt: rawDocument.trashExpiresAt ?? context.trashExpiresAt ?? null,
+		});
 		if (!document)
 		{
 			return this.#emptyResult('not_found');
@@ -78,7 +125,7 @@ export class RouteDocumentResolver
 		};
 	}
 
-	#emptyResult(status: 'not_found' | 'error'): ResolveResult
+	#emptyResult(status: 'not_found' | 'access_denied' | 'error'): ResolveResult
 	{
 		return {
 			status,
@@ -100,11 +147,16 @@ export class RouteDocumentResolver
 		request = (async () => {
 			try
 			{
-				const response = await ajax.runAction('note.infrastructure.DocumentController.get', {
-					data: { id: docId },
-				});
+				if (this.#publicMode)
+				{
+					return this.#normalizePublicDocument(
+						await this.#client.run(PUBLIC_ACTION_DOCUMENT, { documentId: docId }),
+					);
+				}
 
-				return this.#normalizeDocument(response?.data ?? null);
+				const document = await this.#client.run('note.infrastructure.DocumentController.get', { id: docId });
+
+				return this.#normalizeDocument(document ?? null);
 			}
 			finally
 			{
@@ -118,6 +170,26 @@ export class RouteDocumentResolver
 		this.#inFlightById.set(docId, request);
 
 		return request;
+	}
+
+	// The white list of the public answer is narrower than the combat one on purpose, so the fields
+	// the page reads are substituted rather than guessed from their absence: the base is the base of
+	// the link, the rights are false (the dictionary of a visitor is all-false), and the
+	// breadcrumbs stay empty - the client builds them from the tree.
+	#normalizePublicDocument(row: mixed): DocumentData | null
+	{
+		if (!Type.isPlainObject(row))
+		{
+			return null;
+		}
+
+		return this.#normalizeDocument({
+			...row,
+			collectionId: this.#publicCollectionId,
+			canEdit: false,
+			canEditCollection: false,
+			ancestors: [],
+		});
 	}
 
 	#normalizeDocument(row: mixed): DocumentData | null
@@ -135,8 +207,10 @@ export class RouteDocumentResolver
 
 		const sharedAccess = Boolean(row.sharedAccess);
 		const isTrashed = Boolean(row.isTrashed);
+		// A template comes without its base: the system base of templates is not shown to anyone.
+		const isTemplate = row.isTemplate === true;
 		const collectionId = this.#toPositiveInt(row.collectionId);
-		if (collectionId === null && !sharedAccess && !isTrashed)
+		if (collectionId === null && !sharedAccess && !isTrashed && !isTemplate)
 		{
 			return null;
 		}
@@ -173,6 +247,8 @@ export class RouteDocumentResolver
 			views: this.#normalizeViews(row.views),
 			lastChange: this.#normalizeLastChange(row.lastChange),
 			subscription: this.#normalizeSubscription(row.subscription),
+			// The files map rides along as the server built it; an answer without it resolves every file.
+			files: Type.isPlainObject(row.files) ? row.files : null,
 		};
 	}
 
@@ -279,7 +355,7 @@ export class RouteDocumentResolver
 		};
 	}
 
-	#normalizeAncestors(value: mixed): Array<{id: number, title: string}>
+	#normalizeAncestors(value: mixed): Array<{id: number, title: string, emoji?: ?string}>
 	{
 		if (!Array.isArray(value))
 		{
@@ -303,6 +379,8 @@ export class RouteDocumentResolver
 			result.push({
 				id,
 				title: String(item.title ?? ''),
+				// A response without the field must not wipe an emoji the page already shows.
+				...('emoji' in item ? { emoji: Type.isStringFilled(item.emoji) ? item.emoji : null } : {}),
 			});
 		}
 

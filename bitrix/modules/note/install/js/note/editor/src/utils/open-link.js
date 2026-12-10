@@ -1,5 +1,11 @@
+import { NoteBridgeEvent, NoteMobileBridge, NoteMobileBridgeContext } from 'note.ui.mobile-bridge';
+
 /**
  * Link opening that is aware of the Bitrix24 mobile app webview.
+ *
+ * Inside the native shell neither of the legacy bridges is there: the shell owns the opening and is
+ * asked for it through the bridge of the page. The flag of the bridge is read at the moment of the
+ * call — it is announced later than the first frame.
  *
  * On desktop a link is opened in a new browser tab.
  *
@@ -12,6 +18,8 @@
  * container; hence the guarded global access with a plain new-tab fallback when
  * the bridge is absent (desktop).
  */
+
+import { Dom, Type } from 'main.core';
 
 /**
  * Returns true when the URL is safe to open: relative paths (starting with '/')
@@ -52,17 +60,29 @@ export function isAllowedUrl(url: string): boolean
 
 /**
  * @returns {boolean} true when running inside the mobile app webview.
+ *
+ * Native signals only. The note-mobile class says how the page is laid out, and since the layout
+ * follows the window width it also turns on in an ordinary browser - reading it here would hand a
+ * narrow desktop window the native delivery of diagrams and downloads.
  */
 export function isMobileApp(): boolean
 {
-	if (typeof document !== 'undefined'
-		&& document.documentElement.classList.contains('note-mobile'))
-	{
-		return true;
-	}
-
-	return typeof navigator !== 'undefined'
+	const hasBridge = Boolean(window.BXMobileApp) || Boolean(window.app);
+	const hasUserAgent = Type.isStringFilled(navigator?.userAgent)
 		&& navigator.userAgent.toLowerCase().includes('bitrixmobile');
+
+	return hasBridge || hasUserAgent;
+}
+
+/**
+ * @returns {boolean} true when the page is laid out for a narrow screen.
+ *
+ * The one reader of the note-mobile class in note.editor: the class is set by the application root
+ * from the server flag or the window width (see note-app.js).
+ */
+export function isMobileLayout(): boolean
+{
+	return Dom.hasClass(document.documentElement, 'note-mobile');
 }
 
 /**
@@ -91,7 +111,21 @@ const USER_PROFILE_URL = /\/company\/personal\/user\/(\d+)\/($|\?)/i;
  */
 export function openViaMobileApp(url: string): boolean
 {
-	if (!url || !isMobileApp())
+	if (!url)
+	{
+		return false;
+	}
+
+	// The shell decides what to do with the address, a rejected one opens nothing: either way the
+	// page has handed the link over and must not fall back to a window of its own.
+	if (NoteMobileBridgeContext.get())
+	{
+		NoteMobileBridge.send(NoteBridgeEvent.LINK_OPEN, { url });
+
+		return true;
+	}
+
+	if (!isMobileApp())
 	{
 		return false;
 	}
@@ -154,7 +188,19 @@ export function openViaMobileApp(url: string): boolean
  */
 export function openFileNative(url: string, filename: string): boolean
 {
-	if (!url || !isAllowedUrl(url) || !isMobileApp())
+	if (!url || !isAllowedUrl(url))
+	{
+		return false;
+	}
+
+	if (NoteMobileBridgeContext.get())
+	{
+		NoteMobileBridge.send(NoteBridgeEvent.FILE_OPEN, { url, name: filename });
+
+		return true;
+	}
+
+	if (!isMobileApp())
 	{
 		return false;
 	}

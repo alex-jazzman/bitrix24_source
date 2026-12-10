@@ -32,6 +32,7 @@ $widgetArguments = [
 	'marketUrl' => $additionalArguments['MARKET_URL'],
 	'requisite' => $additionalArguments['REQUISITE'] ?? null,
 	'isBitrix24' => $arResult['IS_BITRIX24'],
+	'region' => \Bitrix\Main\Application::getInstance()->getLicense()->getRegion(),
 	'isAdmin' => $arResult['IS_ADMIN'],
 	'theme' => $additionalArguments['THEME'],
 	'otp' => $additionalArguments['OTP'],

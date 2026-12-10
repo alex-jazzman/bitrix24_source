@@ -26,6 +26,14 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/const
 	};
 
 	/** @type AssistantButton */
+	const ResearchButton = {
+		...ReasoningButton,
+		id: AssistantButtonType.research,
+		text: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_ASSISTANT_BUTTON_RESEARCH'),
+		testId: buildTestId(AssistantButtonType.research),
+	};
+
+	/** @type AssistantButton */
 	const ModeMenuButton = {
 		id: AssistantButtonType.menu,
 		text: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_ASSISTANT_BUTTON_MODE'),
@@ -93,6 +101,20 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/const
 		dropdown: false,
 	};
 
+	/** @type AssistantButton */
+	const RequestTemplateButton = {
+		id: AssistantButtonType.requestTemplate,
+		text: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_ASSISTANT_BUTTON_REQUEST_TEMPLATE'),
+		testId: buildTestId(AssistantButtonType.requestTemplate),
+		viewId: AssistantButtonType.requestTemplate,
+		iconName: Icon.PROMPT_LIBRARY.getIconName(),
+		size: AssistantButtonSize.S,
+		design: AssistantButtonDesign.grey,
+		mode: AssistantButtonMode.outline,
+		rounded: true,
+		dropdown: false,
+	};
+
 	/**
 	 * @desc Render order of assistant buttons; lower value — earlier in the row.
 	 *       Used by AssistantButtonManager to sort buttons that arrive at different times
@@ -100,10 +122,12 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/const
 	 */
 	const ASSISTANT_BUTTON_PRIORITY = Object.freeze({
 		[AssistantButtonType.reasoning]: 10,
+		[AssistantButtonType.research]: 10,
 		[AssistantButtonType.menu]: 20,
 		[AssistantButtonType.mcp]: 30,
 		[AssistantButtonType.search]: 40,
 		[AssistantButtonType.agent]: 50,
+		[AssistantButtonType.requestTemplate]: 60,
 		[AssistantButtonType.market]: 100,
 	});
 
@@ -117,11 +141,13 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/const
 
 	module.exports = {
 		ReasoningButton,
+		ResearchButton,
 		ModeMenuButton,
 		MCPButton,
 		SearchModeButton,
 		AgentButton,
 		MarketButton,
+		RequestTemplateButton,
 		ASSISTANT_BUTTON_PRIORITY,
 	};
 });

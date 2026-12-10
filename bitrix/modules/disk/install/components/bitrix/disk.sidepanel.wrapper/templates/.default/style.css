@@ -1,5 +1,5 @@
 .disk-pagetitle {
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	font: 26px/26px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light, 300);
 	margin: 0;
@@ -32,7 +32,7 @@
 	margin-bottom: 0;
 }
 .disk-slider-frame-popup {
-	background: #eef2f4 !important;
+	background: var(--ui-color-raw-bg-eff, #eef2f4) !important;
 	padding: 0 15px 21px 21px;
 }
 

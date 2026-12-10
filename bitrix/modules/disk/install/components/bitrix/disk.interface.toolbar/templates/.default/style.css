@@ -10,8 +10,8 @@ div.bx-disk-interface-toolbar{
 	font-size:13px;
 	height:60px;
 	padding-right:20px;
-	color:#94a6af;
-	border-bottom:1px solid #edeef0;
+	color:var(--ui-color-raw-text-9aa, #94a6af);
+	border-bottom:1px solid var(--ui-color-raw-border-eef, #edeef0);
 }
 div.bx-disk-interface-toolbar.bx-filepage{
 	-webkit-box-sizing:border-box;
@@ -19,7 +19,7 @@ div.bx-disk-interface-toolbar.bx-filepage{
 			box-sizing:border-box;
 	padding-top:7px;
 	padding-left:20px;
-	background:#eef2f4;
+	background:var(--ui-color-raw-bg-eff, #eef2f4);
 }
 .bx-disk-interface-toolbar .bx-disk-context-button{
 	font-size:12px;
@@ -36,17 +36,22 @@ div.bx-disk-interface-toolbar.bx-filepage{
 	white-space:nowrap;
 	text-decoration:none;
 	text-transform:uppercase;
-	color:#535c69;
+	color:var(--ui-color-raw-text-556, #535c69);
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-bold, 700);
 }
 .bx-disk-interface-toolbar .bx-disk-context-button:hover,
 .bx-disk-interface-toolbar .bx-disk-context-button.active{
-	background:#def9ff;
+	background:var(--ui-color-raw-bg-dff, #def9ff);
+}
+/* The button sits flush with the clipped edges of the toolbar: draw the ring inside its box */
+.bx-disk-interface-toolbar .bx-disk-context-button:focus-visible{
+	outline:2px solid var(--ui-color-accent-main-primary, #0075ff);
+	outline-offset:-2px;
 }
 .bx-disk-interface-toolbar.bx-filepage .bx-disk-context-button:hover,
 .bx-disk-interface-toolbar.bx-filepage .bx-disk-context-button.active{
-	background:#dee3e6;
+	background:var(--ui-color-raw-bg-dee, #dee3e6);
 }
 .bx-disk-interface-toolbar label.bx-disk-context-button {
 	cursor : pointer;
@@ -166,7 +171,7 @@ div.bx-disk-interface-toolbar.bx-filepage{
 }
 .bx-disk-interface-bread-crumbs-item-current{
 	margin-right:3px;
-	color:#535c69;
+	color:var(--ui-color-raw-text-556, #535c69);
 	border:none;
 }
 .bx-disk-interface-bread-crumbs-item-container .popup-control{
@@ -193,7 +198,7 @@ div.bx-disk-interface-toolbar.bx-filepage{
 	padding:14px 21px 6px 18px;
 	text-align:right;
 	vertical-align:middle;
-	color:#a5a9af;
+	color:var(--ui-color-raw-text-aaa, #a5a9af);
 }
 .bx-disk-interface-view-mode{
 	margin-left:20px;
@@ -242,8 +247,8 @@ div.bx-disk-interface-toolbar.bx-filepage{
 	height:54px;
 	margin-top:20px;
 	padding:0 10px;
-	color:#535c69;
-	background:#eef2f4;
+	color:var(--ui-color-raw-text-556, #535c69);
+	background:var(--ui-color-raw-bg-eff, #eef2f4);
 }
 .bx-disk-footer-interface-toolbar-container td{
 	padding:0 6px;
@@ -285,4 +290,35 @@ div.bx-disk-interface-toolbar.bx-filepage{
 .bx-disk-bd-icon-del.active,
 .bx-disk-bd-icon-del:hover{
 	opacity:1;
+}
+
+/* Dropdown filter is a native button: drop UA button styles, keep the look of the former span */
+.bx-disk-interface-toolbar button.popup-control{
+	height:auto;
+	margin:0 0 0 5px;
+	padding:0;
+	line-height:0;
+	border-radius:2px;
+	border:0;
+	background:none;
+	font-family:inherit;
+	font-size:inherit;
+	font-style:inherit;
+	font-weight:inherit;
+	color:inherit;
+	text-align:inherit;
+	cursor:pointer;
+}
+/* The ring hugs the visible chip: the button box takes the size of the chip, the gap moves to the button */
+.bx-disk-interface-toolbar button.popup-control .popup-current{
+	height:auto;
+}
+.bx-disk-interface-toolbar button.popup-control .popup-current,
+.bx-disk-interface-toolbar button.popup-control .popup-current-text{
+	margin-left:0;
+	vertical-align:top;
+}
+.bx-disk-interface-toolbar button.popup-control:focus-visible{
+	outline:2px solid var(--ui-color-accent-main-primary, #0075ff);
+	outline-offset:2px;
 }

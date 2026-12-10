@@ -1,6 +1,8 @@
 import { Counter } from './counter';
 import { Loc } from 'main.core';
 
+import { calcMappedPercent } from '../sync-progress';
+
 import '../styles/toolbar.css';
 
 export const Toolbar = {
@@ -35,6 +37,11 @@ export const Toolbar = {
 			required: true,
 			type: Number,
 		},
+		excludedCount: {
+			required: false,
+			type: Number,
+			default: 0,
+		},
 		lastJobFinishedAt: {
 			required: false,
 			type: Date,
@@ -51,7 +58,7 @@ export const Toolbar = {
 		},
 		mappedPercent(): Number
 		{
-			return Math.round(this.countMappedPersons / (this.countMappedPersons + this.countUnmappedPersons) * 100);
+			return calcMappedPercent(this.countMappedPersons, this.countUnmappedPersons, this.excludedCount);
 		},
 		isDone(): boolean
 		{
@@ -77,6 +84,7 @@ export const Toolbar = {
 				<div v-if="showCounters"
 					class="hr-hcmlink-sync__toolbar-bubble hr-hcmlink-sync__toolbar-bubble-right"
 					:class="[isDone ? '--done' : '--not-done']"
+					data-testid="hr-hcmlink-mapper-sync-percent"
 				>
 					{{
 						$Bitrix.Loc.getMessage(

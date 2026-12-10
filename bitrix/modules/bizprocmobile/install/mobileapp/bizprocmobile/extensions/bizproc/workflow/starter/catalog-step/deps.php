@@ -8,10 +8,10 @@ return [
 	],
 	'extensions' => [
 		'apptheme',
+		'error',
 		'event-emitter',
 		'loc',
 		'storage-cache',
-		'notify-manager',
 
 		'utils/type',
 		'utils/random',

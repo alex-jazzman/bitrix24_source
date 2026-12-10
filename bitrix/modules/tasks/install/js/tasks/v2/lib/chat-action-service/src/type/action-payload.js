@@ -1,5 +1,10 @@
 import type { Coordinates } from './coordinates';
 
+export type CheckListTreeItem = {
+	id: number,
+	parentId: number,
+};
+
 export type ActionPayload = {
 	taskId: number,
 	entityId?: number,
@@ -7,4 +12,5 @@ export type ActionPayload = {
 	coordinates?: Coordinates,
 	isCardMounted?: boolean,
 	isTaskDataReady?: boolean,
+	freshCheckListTree?: ?CheckListTreeItem[],
 };

@@ -3,8 +3,8 @@
 return [
 	'extensions' => [
 		'apptheme',
-		'money',
 		'layout/ui/money',
+		'tokens',
 		'utils/object',
 	],
 	'bundle' => [

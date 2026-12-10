@@ -2,11 +2,13 @@
 
 return [
 	'extensions' => [
-		'loc',
-		'utils/object',
-		'layout/polyfill',
+		'apptheme',
 		'apptheme/extended',
+		'layout/polyfill',
 		'layout/pure-component',
+		'loc',
+		'tokens',
+		'utils/object',
 	],
 	'bundle' => [
 		'./filler',

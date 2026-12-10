@@ -55,7 +55,7 @@ class Uploader
 			$chunk->setWidth((int)$width);
 			$chunk->setHeight((int)$height);
 
-			$uploadRequest = new UploadRequest($chunk->getName(), $chunk->getType(), $chunk->getSize());
+			$uploadRequest = new UploadRequest($chunk->getName(), $chunk->getType(), $chunk->getFileSize());
 			$uploadRequest->setWidth($chunk->getWidth());
 			$uploadRequest->setHeight($chunk->getHeight());
 
@@ -1387,6 +1387,7 @@ class Uploader
 		// Temp Files
 		if (count($tempFileIds) > 0)
 		{
+			$resultsByGuid = [];
 			foreach ($tempFileIds as $tempFileId)
 			{
 				$removeResult = new RemoveResult($tempFileId);
@@ -1399,21 +1400,18 @@ class Uploader
 					continue;
 				}
 
-				$tempFile = TempFileTable::getList([
-					'filter' => [
-						'=GUID' => $guid,
-					],
-				])->fetchObject();
+				$resultsByGuid[$guid][] = $removeResult;
+			}
 
-				if (!$tempFile)
+			if (!empty($resultsByGuid))
+			{
+				$failedGuids = $this->createTempFileBatchRemover()->removeByGuids(array_keys($resultsByGuid));
+				foreach ($failedGuids as $failedGuid)
 				{
-					continue;
-				}
-
-				$deleteResult = $tempFile->delete();
-				if (!$deleteResult->isSuccess())
-				{
-					$removeResult->addError(new UploaderError(UploaderError::FILE_REMOVE_FAILED));
+					foreach ($resultsByGuid[$failedGuid] ?? [] as $removeResult)
+					{
+						$removeResult->addError(new UploaderError(UploaderError::FILE_REMOVE_FAILED));
+					}
 				}
 			}
 		}
@@ -1421,9 +1419,18 @@ class Uploader
 		return $results;
 	}
 
+	/**
+	 * @internal
+	 */
+	protected function createTempFileBatchRemover(): TempFileBatchRemover
+	{
+		return new TempFileBatchRemover();
+	}
+
 	public function getPendingFiles(array $tempFileIds): PendingFileCollection
 	{
 		$pendingFiles = new PendingFileCollection();
+		$guids = [];
 		foreach ($tempFileIds as $tempFileId)
 		{
 			if (!is_string($tempFileId) || empty($tempFileId))
@@ -1442,24 +1449,56 @@ class Uploader
 				continue;
 			}
 
-			$tempFile = TempFileTable::getList([
-				'filter' => [
-					'=GUID' => $guid,
-					'=UPLOADED' => true,
-				],
-			])->fetchObject();
+			$guids[$tempFileId] = $guid;
+		}
 
-			if (!$tempFile)
+		// the temp files of the whole request are read in one query: a request may name dozens of tokens
+		$tempFiles = $this->getUploadedTempFilesByGuid(array_values($guids));
+		foreach ($guids as $tempFileId => $guid)
+		{
+			$pendingFile = $pendingFiles->get($tempFileId);
+			if (!isset($tempFiles[$guid]))
 			{
 				$pendingFile->addError(new UploaderError(UploaderError::UNKNOWN_TOKEN));
 
 				continue;
 			}
 
-			$pendingFile->setTempFile($tempFile);
+			$pendingFile->setTempFile($tempFiles[$guid]);
 		}
 
 		return $pendingFiles;
+	}
+
+	/**
+	 * @param string[] $guids
+	 * @return array<string, TempFile>
+	 */
+	private function getUploadedTempFilesByGuid(array $guids): array
+	{
+		$guids = array_values(array_unique($guids));
+		if (empty($guids))
+		{
+			return [];
+		}
+
+		$tempFiles = [];
+		foreach (array_chunk($guids, 500) as $chunk)
+		{
+			$result = TempFileTable::getList([
+				'filter' => [
+					'@GUID' => $chunk,
+					'=UPLOADED' => true,
+				],
+			]);
+
+			while ($tempFile = $result->fetchObject())
+			{
+				$tempFiles[$tempFile->getGuid()] = $tempFile;
+			}
+		}
+
+		return $tempFiles;
 	}
 
 	public function getStatus(string $token): StatusResult

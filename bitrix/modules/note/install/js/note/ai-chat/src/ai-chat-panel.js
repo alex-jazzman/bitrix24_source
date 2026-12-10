@@ -1,4 +1,5 @@
-import { ajax, Dom, Loc, Runtime } from 'main.core';
+import { Dom, Loc, Runtime, Type } from 'main.core';
+import { getNoteClient } from 'note.client';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { NoteEvent } from 'note.sidebar';
 import { NoteTheme, NoteThemeContext } from 'note.ui.theme-context';
@@ -6,6 +7,7 @@ import 'ui.notification';
 
 import { createCopilotDialog } from './create-dialog';
 import { PANEL_MIN_WIDTH, resolveRailGeometry } from 'note.ui.rail-geometry';
+import { notifyError } from 'note.ui.notify';
 
 const WRAPPER_EXTENSION = 'intranet.ai-chat-panel';
 
@@ -32,7 +34,7 @@ const RESIZING_CLASS = 'note-ai-chat-resizing';
 /**
  * The rail column that hosts the BitrixGPT widget. Owns the intranet wrapper, the four failure
  * paths and nothing else: whether the panel is open is the shell's state, and the panel asks the
- * shell to close through the same public event everyone else uses (EVENT-01).
+ * shell to close through the same public event everyone else uses.
  */
 export const NoteAiChatPanelComponent = {
 	name: 'NoteAiChatPanel',
@@ -43,6 +45,9 @@ export const NoteAiChatPanelComponent = {
 		// Region-aware product name, provided by the server. Used for the accessible name and
 		// substituted into the failure notification.
 		productName: { type: String, default: '' },
+		// Chat to open the panel on (`chat<id>`). Empty means the panel orders a fresh copilot chat
+		// itself, as the header button has always done.
+		dialogId: { type: String, default: '' },
 	},
 	emits: ['mounted', 'geometry'],
 	data()
@@ -297,13 +302,21 @@ export const NoteAiChatPanelComponent = {
 		},
 		/**
 		 * Idempotent by a cached promise: a repeated open (or a double click) mounts the wrapper
-		 * that already exists instead of ordering a second dialog.
+		 * that already exists instead of ordering a second dialog. A given dialog either becomes the
+		 * one the wrapper is mounted on or, once the wrapper is up, the one it switches to.
 		 */
-		ensureMounted(): Promise<void>
+		ensureMounted(dialogId: string = this.dialogId): Promise<void>
 		{
 			if (this.mountPromise !== null)
 			{
-				return this.mountPromise;
+				if (!Type.isStringFilled(dialogId))
+				{
+					return this.mountPromise;
+				}
+
+				// Chained rather than called at once: a mount still in flight would take the switch
+				// before the widget exists, and the wrapper would then mount on its original dialog.
+				return this.mountPromise.then(() => this.switchDialog(dialogId));
 			}
 
 			this.failed = false;
@@ -312,22 +325,22 @@ export const NoteAiChatPanelComponent = {
 				// goes last. Ordered the other way round, a wrapper that fails to load would leave an
 				// empty copilot chat in the user's history, and one more on every retry.
 				const [response, exports] = await Promise.all([
-					ajax.runAction('note.infrastructure.AiChatController.getWidgetConfig'),
+					getNoteClient().run('note.infrastructure.AiChatController.getWidgetConfig'),
 					Runtime.loadExtension(WRAPPER_EXTENSION),
 				]);
-				const chatWidgetConfig = response?.data?.config ?? {};
+				const chatWidgetConfig = response?.config ?? {};
 				const AiChatPanel = exports?.AiChatPanel ?? BX.Intranet?.AiChatPanel;
 				if (!AiChatPanel)
 				{
 					throw new Error(`note.ai-chat: ${WRAPPER_EXTENSION} is not available`);
 				}
 
-				const dialogId = await createCopilotDialog();
+				const targetDialogId = Type.isStringFilled(dialogId) ? dialogId : await createCopilotDialog();
 
 				// Held in a local as well as in the field: the widget can report an error while mount()
 				// is still awaiting, and the teardown that follows nulls the field.
 				const panel = new AiChatPanel({
-					dialogId,
+					dialogId: targetDialogId,
 					chatWidgetConfig,
 					events: {
 						// The collapse button lives inside im's own widget header; the wrapper only
@@ -367,6 +380,27 @@ export const NoteAiChatPanelComponent = {
 			;
 
 			return this.mountPromise;
+		},
+		/**
+		 * The widget stays usable on its current chat when the switch is refused, so this is not a
+		 * mount failure: nothing is torn down and the user is not notified.
+		 */
+		async switchDialog(dialogId: string): Promise<void>
+		{
+			const panel = this.panel;
+			if (!panel)
+			{
+				return;
+			}
+
+			try
+			{
+				await panel.changeDialog(dialogId);
+			}
+			catch (error)
+			{
+				console.error('note.ai-chat: dialog switch failed', error);
+			}
 		},
 		/**
 		 * The one failure path, shared by a rejected mount and the widget's own error event: tear the
@@ -420,7 +454,7 @@ export const NoteAiChatPanelComponent = {
 				return;
 			}
 
-			BX.UI.Notification.Center.notify({ content, position: 'top-right', autoHideDelay: 4000 });
+			notifyError({ content, position: 'top-right', autoHideDelay: 4000 });
 		},
 	},
 	template: `

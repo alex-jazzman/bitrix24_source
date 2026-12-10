@@ -4,7 +4,6 @@ import {
 	type NodeFormatterOptions,
 	type AfterCallbackOptions,
 	type ConvertCallbackOptions,
-	type ValidateCallbackOptions,
 } from 'ui.bbcode.formatter';
 import type { BBCodeContentNode } from 'ui.bbcode.model';
 import {
@@ -13,7 +12,7 @@ import {
 	BBCodeScheme,
 } from 'ui.bbcode.model';
 
-import { validateUrl } from '../../helpers/validate-url';
+import { validateUrl } from 'ui.bbcode.parser';
 
 export class LinkNodeFormatter extends NodeFormatter
 {

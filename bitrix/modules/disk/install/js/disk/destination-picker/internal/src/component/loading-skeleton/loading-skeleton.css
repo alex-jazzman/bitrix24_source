@@ -1,0 +1,56 @@
+.disk-destination-picker-skeleton__nav {
+	display: flex;
+	flex-direction: column;
+}
+
+.disk-destination-picker-skeleton__nav-group {
+	display: flex;
+	flex-direction: column;
+	margin-top: var(--ui-space-stack-md);
+}
+
+.disk-destination-picker-skeleton__nav-group-title {
+	margin-bottom: var(--ui-space-stack-xs);
+	padding: 0 var(--ui-space-inset-xs);
+}
+
+.disk-destination-picker-skeleton__nav-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	height: 36px;
+	padding: 0 var(--ui-space-inset-xs);
+}
+
+/* The personal disk stands above the groups and keeps the taller cell height. */
+.disk-destination-picker-skeleton__nav-row.--lead {
+	height: 44px;
+}
+
+.disk-destination-picker-skeleton__tree {
+	display: flex;
+	flex-direction: column;
+}
+
+/* Level indent is set inline per row: 8px plus 20px per level, as in the mockup. */
+.disk-destination-picker-skeleton__tree-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	height: 52px;
+	padding-right: var(--ui-space-inset-xs);
+}
+
+/* Placeholder for the expand chevron: the tree is still unknown, so the box is
+   reserved but nothing is drawn in it. */
+.disk-destination-picker-skeleton__tree-toggle {
+	flex-shrink: 0;
+	width: var(--ui-size-lg);
+	height: var(--ui-size-lg);
+}
+
+.disk-destination-picker-skeleton__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}

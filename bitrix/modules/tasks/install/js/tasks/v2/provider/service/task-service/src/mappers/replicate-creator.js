@@ -1,4 +1,5 @@
 import {
+	RegularityType,
 	ReplicationPeriod,
 	ReplicationRepeatTill,
 	ReplicationMonthlyType, ReplicationYearlyType,
@@ -13,6 +14,11 @@ import type {
 
 export class ReplicateCreator
 {
+	static createDefaultRegularityType(): number
+	{
+		return RegularityType.Schedule;
+	}
+
 	static createEmptyReplicateParams(): TaskReplicateParams
 	{
 		return {
@@ -24,11 +30,43 @@ export class ReplicateCreator
 			times: null,
 			nextExecutionTime: null,
 			deadlineOffset: null,
+			createOffset: null,
+			completionDelay: null,
 			...ReplicateCreator.createReplicateParamsDaily(),
 			...ReplicateCreator.createReplicateParamsWeekly(),
 			...ReplicateCreator.createReplicateParamsMonthly(),
 			...ReplicateCreator.createReplicateParamsYearly(),
 		};
+	}
+
+	static createReplicateParamsDeadline(data: Partial<TaskReplicateParams> = {}): Partial<TaskReplicateParams>
+	{
+		return {
+			createOffset: null,
+			...data,
+		};
+	}
+
+	static createDefaultReplicationParamsDeadline(): Partial<TaskReplicateParams>
+	{
+		return ReplicateCreator.createReplicateParamsDeadline({
+			createOffset: 0,
+		});
+	}
+
+	static createReplicateParamsAfterCompletion(data: Partial<TaskReplicateParams> = {}): Partial<TaskReplicateParams>
+	{
+		return {
+			completionDelay: null,
+			...data,
+		};
+	}
+
+	static createDefaultReplicationParamsAfterCompletion(): Partial<TaskReplicateParams>
+	{
+		return ReplicateCreator.createReplicateParamsAfterCompletion({
+			completionDelay: 0,
+		});
 	}
 
 	static createReplicateParamsDaily(data: Partial<TaskReplicationDaily> = {}): TaskReplicationDaily

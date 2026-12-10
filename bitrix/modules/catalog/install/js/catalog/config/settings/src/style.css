@@ -24,7 +24,27 @@
 .catalog-settings-inventory-management-mode-inner {
 	display: flex;
 	flex-direction: row;
+	flex-wrap: wrap;
+	gap: 10px;
 	justify-content: space-between;
+}
+
+.catalog-settings-inventory-management-mode-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	align-items: flex-start;
+	min-width: 0;
+}
+
+.catalog-settings-reservation-inline-box {
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.catalog-settings-reservation-label {
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .catalog-settings-inventory-management-mode-selected.--disabled {
@@ -156,3 +176,8 @@
 	width: calc(100% - 20px);
 }
 /* end temporary copypaste */
+
+.catalog-settings-section-header:focus-visible {
+	outline: var(--catalog-store-a11y-focus-ring-width, 2px) solid var(--catalog-store-a11y-focus-ring-color, #2066b0);
+	outline-offset: var(--catalog-store-a11y-focus-ring-offset, 2px);
+}

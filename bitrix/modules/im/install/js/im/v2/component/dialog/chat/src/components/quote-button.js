@@ -67,6 +67,10 @@ export const QuoteButton = {
 	{
 		Event.bind(window, 'mousedown', this.onMouseDown);
 	},
+	beforeUnmount()
+	{
+		Event.unbind(window, 'mousedown', this.onMouseDown);
+	},
 	methods:
 	{
 		onMessageMouseUp(message: ImModelMessage, event: MouseEvent)

@@ -1,71 +1,35 @@
 <?php
 use Bitrix\Disk\Internals\Grid\FolderListOptions;
+use Bitrix\Main\Grid\MessageType;
 
 if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
+
+// A group action answers over ajax with the grid alone, so what went wrong reaches the user
+// through the grid itself: the init script of the full template is not part of that answer.
+$gridMessages = [];
+foreach ($arResult['ERRORS_IN_GRID_ACTIONS'] ?? [] as $error)
+{
+	/** @var \Bitrix\Main\Error $error */
+	$text = $error->getMessage();
+	if ($text === '')
+	{
+		continue;
+	}
+
+	$gridMessages[] = [
+		'TYPE' => MessageType::ERROR,
+		'TEXT' => $text,
+	];
+}
 ?>
 <div
 	class="bx-disk-interface-filelist <?= $arResult['IS_RUNNING_FILTER']? 'disk-running-filter' : '' ?>"
 	data-testid="disk-folder-list-grid"
 >
 	<?
-	$generateEmptyBlock = 'function() {
-			return BX.create("div", {
-				props: {
-					className: "disk-folder-list-no-data-inner"
-				},
-				children: [
-					BX.create("div", {
-						props: {
-							className: "disk-folder-list-no-data-inner-message"
-						},
-						text: BX.message("DISK_FOLDER_LIST_EMPTY_BLOCK_MESSAGE")
-					}),
-					BX.create("div", {
-						props: {
-							className: "disk-folder-list-no-data-inner-variable"
-						},
-						children: [
-							BX.create("div", {
-								props: {
-									id: "disk-folder-list-no-data-upload-file",								
-									className: "disk-folder-list-no-data-inner-create-file"
-								},
-								text: BX.message("DISK_FOLDER_LIST_EMPTY_BLOCK_CREATE_FILE"),
-								events: {
-									mouseenter: function(){
-										var button = BX("disk-folder-list-no-data-upload-file");
-										if(button && !BX.hasClass(button, "disk-folder-list-no-data-disabled"))
-										{
-											BX.onCustomEvent(window, "onDiskUploadPopupShow", [BX("disk-folder-list-no-data-upload-file")]);
-										}
-									},
-									mouseleave: function(){
-										BX.onCustomEvent(window, "onDiskUploadPopupClose", [BX("disk-folder-list-no-data-upload-file")]);
-									}
-								}
-							}),
-							BX.create("div", {
-								props: {
-									id: "disk-folder-list-no-data-create-folder",
-									className: "disk-folder-list-no-data-inner-create-folder"
-								},
-								text: BX.message("DISK_FOLDER_LIST_EMPTY_BLOCK_CREATE_FOLDER"),
-								events: {
-									click: function(){
-										var button = BX("disk-folder-list-no-data-create-folder");
-										if(button && !BX.hasClass(button, "disk-folder-list-no-data-disabled"))
-										{
-											BX.Disk["FolderListClass_' . $component->getComponentId() . '"].createFolder();
-										}										
-									}
-								}
-							})
-						]
-					})
-				]
-			})
-		}'
-	;
+	$generateEmptyBlock = 'function() { return BX.Disk.FolderListClass.buildEmptyBlock("'
+		. CUtil::JSEscape($component->getComponentId())
+		. '"); }';
 
 	$APPLICATION->IncludeComponent(
 		'bitrix:main.ui.grid',
@@ -75,11 +39,13 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 			// while main.ui.grid would create a panel of the legacy ui.actionpanel extension.
 			'TILE_GRID_MODE' => $arResult['GRID']['MODE'] === FolderListOptions::VIEW_MODE_TILE,
 			'TILE_SIZE' => $arResult['GRID']['VIEW_SIZE'],
+			'TILE_GRID_CSS_LAYOUT' => true,
 			'TILE_GRID_ITEMS' => $arResult['TILE_ITEMS'] ?? null,
 			'JS_CLASS_TILE_GRID_ITEM' => 'BX.Disk.TileGrid.Item',
 			'JS_TILE_GRID_GENERATOR_EMPTY_BLOCK' => (empty($arResult['IS_TRASH_MODE']) && !$arResult['STORAGE']['BLOCK_ADD_BUTTONS'])? $generateEmptyBlock : null,
 			'MODE' => $arResult['GRID']['MODE'],
 			'GRID_ID' => $arResult['GRID']['ID'],
+			'MESSAGES' => $gridMessages,
 			'HEADERS' => $arResult['GRID']['HEADERS'],
 			'SORT' => $arResult['GRID']['SORT'],
 			'SORT_VARS' => $arResult['GRID']['SORT_VARS'],
@@ -104,6 +70,9 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 
 			'ACTION_PANEL' => $arResult['GRID']['ACTION_PANEL'],
 			'NAV_OBJECT' => $arResult['GRID']['NAV_OBJECT'],
+			// lets the client ask the grid for the page it shows: without ENABLE_NEXT_PAGE and
+			// NAV_PARAM_NAME the parameter does not bring the "show more" button back
+			'CURRENT_PAGE' => $arResult['GRID']['NAV_OBJECT']->getCurrentPage(),
 			'~NAV_PARAMS' => array(
 				'SHOW_COUNT' => 'N',
 				'SHOW_ALWAYS' => false,

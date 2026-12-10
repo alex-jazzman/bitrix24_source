@@ -1,0 +1,5 @@
+<?php
+$MESS['BICONNECTOR_ROW_RULE_TOKEN_ME'] = 'Me';
+$MESS['BICONNECTOR_ROW_RULE_TOKEN_MY_DEPT'] = 'My department only';
+$MESS['BICONNECTOR_ROW_RULE_TOKEN_MY_DEPT_TREE'] = 'My department and subdepartments';
+$MESS['BICONNECTOR_ROW_RULE_TOKEN_MY_LED_DEPTS_TREE'] = 'Departments I manage';

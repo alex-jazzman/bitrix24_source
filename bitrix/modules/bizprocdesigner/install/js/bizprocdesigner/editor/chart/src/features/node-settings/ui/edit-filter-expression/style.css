@@ -149,3 +149,26 @@
 	font-size: 13px;
 	line-height: 18px;
 }
+
+/* The dropdown keeps its ui-ctl markup and menu but takes the look of the dropdown of the fields of
+   bizproc.fields (.bizproc-fields-select-dropdown__trigger): the frame, font and colours of
+   ui.system.input of size M, no hover change, and the chevron-down-m glyph of the outline icon set. */
+.editor-chart-node-settings-edit-filter-expression__source-selector.ui-ctl .ui-ctl-element,
+.editor-chart-node-settings-edit-filter-expression__source-selector.ui-ctl .ui-ctl-element:hover {
+	padding-left: var(--ui-space-inset-xs2);
+	border-color: var(--ui-color-base-5);
+	background-color: var(--ui-color-bg-content-primary);
+	font-family: inherit;
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-normal);
+	color: var(--ui-color-base-1);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	transition: border-color .15s ease;
+}
+
+.editor-chart-node-settings-edit-filter-expression__source-selector.ui-ctl .ui-ctl-icon-angle.ui-ctl-after {
+	background: var(--ui-color-base-2);
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M6.54 9.54a.65.65 0 0 1 .92 0L12 14.08l4.54-4.54a.65.65 0 1 1 .92.92l-5 5a.65.65 0 0 1-.92 0l-5-5a.65.65 0 0 1 0-.92Z'/%3E%3C/svg%3E") center / 16px no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M6.54 9.54a.65.65 0 0 1 .92 0L12 14.08l4.54-4.54a.65.65 0 1 1 .92.92l-5 5a.65.65 0 0 1-.92 0l-5-5a.65.65 0 0 1 0-.92Z'/%3E%3C/svg%3E") center / 16px no-repeat;
+}

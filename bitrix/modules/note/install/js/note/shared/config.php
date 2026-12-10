@@ -10,8 +10,11 @@ return [
     'rel' => [
 		'main.core',
 		'main.core.events',
+		'note.client',
 		'note.sidebar',
 		'note.ui.document-list',
+		'note.ui.mobile-bridge',
+		'note.ui.notify',
 		'ui.notification',
 	],
     'skip_core' => false,

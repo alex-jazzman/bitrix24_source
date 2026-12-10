@@ -183,4 +183,8 @@ $MESS['REPORT_sale_SaleProduct_PRICE_SITECURR'] = 'Цена';
 $MESS['REPORT_sale_SaleProduct_SUMM_SITECURR'] = 'Стоимость';
 $MESS['REPORT_sale_SaleProduct_IBLOCK.SectionElement:IBLOCK_ELEMENT.IBLOCK_SECTION'] = 'Категория';
 $MESS['REPORT_sale_SaleProduct_StoreProduct:SALE_PRODUCT'] = 'Склад';
+$MESS['REPORT_sale_SaleProduct_NAME'] = 'Наименование';
+$MESS['REPORT_sale_SaleProduct_CONVERSION'] = 'Конверсия (%)';
+$MESS['REPORT_sale_SaleProduct_VIEWS_IN_PERIOD_BY_SHOP'] = 'Просмотры за период по магазину';
+$MESS['REPORT_sale_SaleProduct_PRICE_IN_SITE_CURRENCY'] = 'Базовая цена';
 ?>

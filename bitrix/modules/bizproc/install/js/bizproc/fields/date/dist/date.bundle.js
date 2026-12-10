@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Bizproc = this.BX.Bizproc || {};
 this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
-(function (exports, ui_designTokens, ui_iconSet_outline, ui_iconSet_main, main_date, main_core, bizproc_fields, ui_datePicker) {
+(function (exports, ui_designTokens, ui_iconSet_outline, main_date, main_core, bizproc_fields, ui_datePicker) {
 	'use strict';
 
 	const NUMERIC_OFFSET = /^-?\d+$/;
@@ -37,7 +37,7 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 				value: dateValue,
 				nonEditable: true,
 				writeOver: true,
-				rowNodes: [this.#renderTimezone(offset)]
+				rowNodes: this.#renderTimezone(offset)
 			});
 			if (!readOnly) {
 				const calendarButton = main_core.Tag.render`
@@ -47,7 +47,7 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 					aria-label="${main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_FIELDS_DATE_OPEN_CALENDAR') ?? '')}"
 					data-testid="${main_core.Text.encode(`bizproc-field-calendar-${this.getFieldName()}`)}"
 				>
-					<div class="ui-icon-set --calendar-2" aria-hidden="true"></div>
+					<div class="ui-icon-set --o-calendar" aria-hidden="true"></div>
 				</button>
 			`;
 				main_core.Dom.append(calendarButton, control);
@@ -132,11 +132,18 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 		}
 		#renderTimezone(offset) {
 			const timezones = this.getTimezones(TIMEZONE_SETTINGS_ID);
-			return this.renderTimezoneSelect({
+			const select = this.renderTimezoneSelect({
 				timezones,
 				selected: this.findTimezone(timezones, offset),
 				ariaLabel: main_core.Loc.getMessage('BIZPROC_FIELDS_DATE_TIMEZONE') ?? ''
 			});
+			if (main_core.Type.isNull(select)) {
+				return [];
+			}
+			const chevron = main_core.Tag.render`
+			<div class="ui-icon-set --chevron-down-m bizproc-fields-date__zone-chevron" aria-hidden="true"></div>
+		`;
+			return [select, chevron];
 		}
 		#serializeValue(valueNode) {
 			const value = valueNode.value ?? '';
@@ -185,5 +192,5 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 
 	exports.DateField = DateField;
 
-})(this.BX.Bizproc.Fields.Date = this.BX.Bizproc.Fields.Date || {}, window, window, window, BX.Main, BX, BX.Bizproc.Fields, BX.UI.DatePicker);
+})(this.BX.Bizproc.Fields.Date = this.BX.Bizproc.Fields.Date || {}, window, window, BX.Main, BX, BX.Bizproc.Fields, BX.UI.DatePicker);
 //# sourceMappingURL=date.bundle.js.map

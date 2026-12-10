@@ -1,6 +1,8 @@
 import type { BaseEvent } from 'main.core.events';
 import { EventEmitter } from 'main.core.events';
-import { Dom, Text, Type, Uri } from 'main.core';
+import { Dom, Event, Text, Type, Uri } from 'main.core';
+import { CurrencyCore } from 'currency.currency-core';
+import { formatMoneyForDisplay } from 'catalog.money-rounding';
 import { IblockProductListHints } from './iblock-product-list-hints';
 import './style.css';
 
@@ -19,6 +21,10 @@ export class IblockProductList
 	onSettingsWindowSaveHandler = this.handleOnSettingsWindowSave.bind(this);
 	onChangeVariationHandler = this.handleOnChangeVariation.bind(this);
 	onBeforeGridRequestHandler = this.handleOnBeforeGridRequest.bind(this);
+	onRowsEditStartHandler = this.handleOnRowsEditStart.bind(this);
+	onRowsEditCancelHandler = this.handleOnRowsEditCancel.bind(this);
+	onMoneyInputHandler = this.handleOnMoneyInput.bind(this);
+	onMoneyChangeHandler = this.handleOnMoneyChange.bind(this);
 	onFilterApplyHandler = this.handleOnFilterApply.bind(this);
 	onSaveImageHandler = this.handleOnSaveImage.bind(this);
 
@@ -37,9 +43,13 @@ export class IblockProductList
 		EventEmitter.subscribe('BX.Grid.SettingsWindow:save', this.onSettingsWindowSaveHandler);
 		EventEmitter.subscribe('SkuProperty::onChange', this.onChangeVariationHandler);
 		EventEmitter.subscribe('Grid::beforeRequest', this.onBeforeGridRequestHandler);
+		EventEmitter.subscribe('Grid.MoneyField::change', this.onMoneyChangeHandler);
 		EventEmitter.subscribe('BX.Main.Filter:apply', this.onFilterApplyHandler);
 		EventEmitter.subscribe('Catalog.ImageInput::save', this.onSaveImageHandler);
 		EventEmitter.subscribe('SidePanel.Slider:onMessage', this.handlerOnSliderMessage.bind(this));
+		EventEmitter.subscribe('Grid::thereEditedRows', this.onRowsEditStartHandler);
+		EventEmitter.subscribe('Grid::noEditedRows', this.onRowsEditCancelHandler);
+		Event.bind(document, 'input', this.onMoneyInputHandler, true);
 
 		this.hints = new IblockProductListHints(options);
 	}
@@ -77,6 +87,197 @@ export class IblockProductList
 		this.variations.delete(variationId);
 		this.variationsEditData.delete(variationId);
 		this.editedVariations.delete(variationId);
+	}
+
+	bindMoneyRawForRow(row)
+	{
+		if (!row)
+		{
+			return;
+		}
+
+		const editData = row.getEditData();
+		row.getNode().querySelectorAll('.main-grid-editor-money').forEach((field) => {
+			const moneyData = editData[field.getAttribute('data-name')];
+			const raw = moneyData?.PRICE?.ATTRIBUTES?.['data-money-raw'];
+			if (!field.hasAttribute('data-money-raw') && !Type.isNil(raw))
+			{
+				field.setAttribute('data-money-raw', String(raw));
+			}
+
+			if (!field.hasAttribute('data-money-currency'))
+			{
+				field.setAttribute('data-money-currency', moneyData?.CURRENCY?.VALUE ?? '');
+			}
+		});
+	}
+
+	handleOnRowsEditStart()
+	{
+		this.getGrid().getRows().getBodyChild().forEach((row) => {
+			if (row.isEdit())
+			{
+				this.bindMoneyRawForRow(row);
+			}
+		});
+	}
+
+	handleOnRowsEditCancel()
+	{
+		if (this.gridUpdateInProgress)
+		{
+			return;
+		}
+
+		if (this.getGrid().getRows().getBodyChild().some((row) => row.isEdit()))
+		{
+			return;
+		}
+
+		this.editedVariations.clear();
+		Object.entries(this.productVariationMap).forEach(([productId, variationId]) => {
+			const originalEditData = this.variationsEditData.get(Text.toNumber(variationId));
+			const row = this.getProductRow(Text.toNumber(productId));
+			if (row && originalEditData)
+			{
+				row.setEditData(originalEditData);
+			}
+		});
+	}
+
+	handleOnMoneyInput(event)
+	{
+		const input = event.target;
+		if (!Type.isElementNode(input) || !Dom.hasClass(input, 'main-grid-editor-money-price'))
+		{
+			return;
+		}
+
+		const field = input.closest('.main-grid-editor-money');
+		if (field && this.getGrid().getContainer().contains(field))
+		{
+			field.setAttribute('data-money-raw', input.value);
+		}
+	}
+
+	async handleOnMoneyChange(event: BaseEvent)
+	{
+		const { field, values } = event.getData();
+		if (!Type.isElementNode(field) || !this.getGrid().getContainer().contains(field))
+		{
+			return;
+		}
+
+		const currency = values.currency;
+		if (field.dataset.moneyCurrency === currency)
+		{
+			return;
+		}
+
+		const row = this.getGrid().getRows().getById(field.closest('tr')?.id);
+		this.bindMoneyRawForRow(row);
+		field.dataset.moneyCurrency = currency;
+		const input = field.querySelector('.main-grid-editor-money-price');
+		const currencyControl = field.querySelector('.main-grid-editor-money-currency');
+		if (!input || !currencyControl)
+		{
+			return;
+		}
+
+		const raw = field.getAttribute('data-money-raw') ?? input.value;
+		const previousInput = input.value;
+		const format = () => {
+			if (
+				!this.getGrid().getContainer().contains(field)
+				|| field.querySelector('.main-grid-editor-money-price') !== input
+				|| currencyControl.dataset.value !== currency
+				|| field.getAttribute('data-money-raw') !== raw
+				|| input.value !== previousInput
+			)
+			{
+				return;
+			}
+
+			const decimals = this.getMoneyDecimals(currency);
+			input.value = formatMoneyForDisplay(raw, decimals);
+		};
+
+		if (currency && !CurrencyCore.getCurrencyFormat(currency))
+		{
+			const loading = CurrencyCore.loadCurrencyFormat(currency);
+			if (loading && Type.isFunction(loading.then))
+			{
+				await loading.then(() => null, () => null);
+			}
+		}
+
+		format();
+	}
+
+	getMoneyDecimals(currency)
+	{
+		const decimals = CurrencyCore.getCurrencyFormat(currency)?.DECIMALS;
+		if (Type.isNumber(decimals))
+		{
+			return decimals;
+		}
+
+		if (Type.isStringFilled(decimals))
+		{
+			const parsed = Number.parseInt(decimals, 10);
+			if (!Number.isNaN(parsed))
+			{
+				return parsed;
+			}
+		}
+
+		return 2;
+	}
+
+	getMoneyRawValue(moneyData)
+	{
+		return moneyData?.PRICE?.ATTRIBUTES?.['data-money-raw'] ?? null;
+	}
+
+	normalizeCachedMoneyValue(moneyData)
+	{
+		const raw = this.getMoneyRawValue(moneyData);
+
+		return raw === null
+			? moneyData
+			: { ...moneyData, PRICE: { ...moneyData.PRICE, VALUE: raw } };
+	}
+
+	normalizeRowMoneyValues(rowId, rowFields)
+	{
+		const row = this.getGrid().getRows().getById(rowId);
+		if (!row)
+		{
+			return rowFields;
+		}
+
+		const normalizedFields = { ...rowFields };
+		this.bindMoneyRawForRow(row);
+		row.getNode().querySelectorAll('.main-grid-editor-money').forEach((field) => {
+			const cellName = field.getAttribute('data-name');
+			const raw = field.getAttribute('data-money-raw');
+			const priceInput = field.querySelector('.main-grid-editor-money-price');
+			if (raw === null || !priceInput || !normalizedFields[cellName]?.PRICE)
+			{
+				return;
+			}
+
+			normalizedFields[cellName] = {
+				...normalizedFields[cellName],
+				PRICE: { ...normalizedFields[cellName].PRICE, VALUE: raw },
+			};
+			normalizedFields[`${cellName}_custom`] = {
+				...normalizedFields[`${cellName}_custom`],
+				[priceInput.name]: raw,
+			};
+		});
+
+		return normalizedFields;
 	}
 
 	/**
@@ -121,10 +322,12 @@ export class IblockProductList
 
 		if (productRow.isEdit() && this.editedVariations.has(variationId))
 		{
-			const editData = Object.assign(productRow.getEditData(), this.editedVariations.get(variationId));
+			const originalEditData = this.variationsEditData.get(variationId) ?? productRow.getEditData();
+			const editData = { ...originalEditData, ...this.editedVariations.get(variationId) };
 			productRow.setEditData(editData);
 			productRow.editCancel();
 			productRow.edit();
+			this.bindMoneyRawForRow(productRow);
 			this.productVariationMap[productId] = variationId;
 
 			return;
@@ -139,6 +342,7 @@ export class IblockProductList
 
 	getEditedVariationValues(row: BX.Grid.Row)
 	{
+		this.bindMoneyRawForRow(row);
 		const currentEditorValues = row.getEditorValue();
 		const headRow = this.getHeadRow();
 		const values = {};
@@ -179,6 +383,36 @@ export class IblockProductList
 			else
 			{
 				values[name] = currentEditorValues[name];
+				const moneyField = [...row.getNode().querySelectorAll('.main-grid-editor-money')]
+					.find((field) => field.getAttribute('data-name') === name);
+				if (moneyField && values[name]?.PRICE)
+				{
+					const original = row.getEditData()[name];
+					const raw = moneyField.getAttribute('data-money-raw');
+					values[name] = {
+						...original,
+						...values[name],
+						PRICE: {
+							...original?.PRICE,
+							...values[name].PRICE,
+							ATTRIBUTES: {
+								...original?.PRICE?.ATTRIBUTES,
+								...values[name].PRICE.ATTRIBUTES,
+								'data-money-raw': raw,
+							},
+						},
+						CURRENCY: { ...original?.CURRENCY, ...values[name].CURRENCY },
+						HIDDEN: original?.HIDDEN ?? values[name].HIDDEN,
+						...(original?.ATTRIBUTES && {
+							ATTRIBUTES: {
+								...original.ATTRIBUTES,
+								...values[name].ATTRIBUTES,
+								'data-money-raw': raw,
+								'data-money-currency': values[name].CURRENCY.VALUE,
+							},
+						}),
+					};
+				}
 			}
 		}
 
@@ -221,7 +455,15 @@ export class IblockProductList
 
 		this.getProductRow(productId).stateLoad();
 		this.getGrid().getData().request(url, method, data, 'changeVariation', function() {
-			EventEmitter.emit('Grid::updated', [self.getGrid()]);
+			self.gridUpdateInProgress = true;
+			try
+			{
+				EventEmitter.emit('Grid::updated', [self.getGrid()]);
+			}
+			finally
+			{
+				self.gridUpdateInProgress = false;
+			}
 			const row = self.getProductRow(productId);
 			if (row)
 			{
@@ -303,7 +545,46 @@ export class IblockProductList
 		{
 			productRow.editCancel();
 			productRow.edit();
+			this.bindMoneyRawForRow(productRow);
 		}
+	}
+
+	collectMorePhotoValues(rowFields)
+	{
+		const newFilesRegExp = new RegExp(/(\w+?(_n\d+)*)\[([A-Z_a-z]+)]/);
+		const morePhotoValues = {};
+		if (!Type.isNil(rowFields.MORE_PHOTO_custom))
+		{
+			for (const key in rowFields.MORE_PHOTO_custom)
+			{
+				if (!rowFields.MORE_PHOTO_custom.hasOwnProperty(key))
+				{
+					continue;
+				}
+
+				const inputValue = rowFields.MORE_PHOTO_custom[key];
+				if (!Type.isNil(inputValue))
+				{
+					if (newFilesRegExp.test(inputValue.name))
+					{
+						let fileCounter; let
+							fileSetting;
+						[, fileCounter, , fileSetting] = inputValue.name.match(newFilesRegExp);
+						if (fileCounter && fileSetting)
+						{
+							morePhotoValues[fileCounter] = morePhotoValues[fileCounter] || {};
+							morePhotoValues[fileCounter][fileSetting] = inputValue.value;
+						}
+					}
+					else
+					{
+						morePhotoValues[inputValue.name] = inputValue.value;
+					}
+				}
+			}
+		}
+
+		return morePhotoValues;
 	}
 
 	handleOnBeforeGridRequest(event: BaseEvent)
@@ -323,6 +604,7 @@ export class IblockProductList
 				const rowId = this.getRowIdByProductId(variationId);
 				submitData.FIELDS[rowId] = submitData.FIELDS[rowId] || {};
 				Object.keys(editFields).map((cellName) => {
+					const raw = this.getMoneyRawValue(editFields[cellName]);
 					if (cellName.includes('CATALOG_GROUP_'))
 					{
 						const groupPriceId = cellName.replace('CATALOG_GROUP_', '');
@@ -330,7 +612,8 @@ export class IblockProductList
 						{
 							submitData.CATALOG_PRICE = submitData.CATALOG_PRICE || {};
 							submitData.CATALOG_PRICE[variationId] = submitData.CATALOG_PRICE[variationId] || {};
-							submitData.CATALOG_PRICE[variationId][groupPriceId] = editFields[cellName].PRICE.VALUE;
+							submitData.CATALOG_PRICE[variationId][groupPriceId] = raw
+								?? editFields[cellName].PRICE.VALUE;
 						}
 
 						if (!Type.isNil(editFields[cellName].CURRENCY))
@@ -342,7 +625,7 @@ export class IblockProductList
 					}
 					else if (cellName !== 'MORE_PHOTO' && cellName !== 'MORE_PHOTO_custom')
 					{
-						submitData.FIELDS[rowId][cellName] = editFields[cellName];
+						submitData.FIELDS[rowId][cellName] = this.normalizeCachedMoneyValue(editFields[cellName]);
 					}
 				});
 
@@ -358,40 +641,9 @@ export class IblockProductList
 
 				const productId = this.getProductIdByRowId(rowId);
 				const variationId = this.getCurrentVariationIdByProduct(productId);
-				const newFilesRegExp = new RegExp(/(\w+?(_n\d+)*)\[([A-Z_a-z]+)]/);
-				const rowFields = submitData.FIELDS[rowId];
-				const morePhotoValues = {};
-				if (!Type.isNil(rowFields.MORE_PHOTO_custom))
-				{
-					for (const key in rowFields.MORE_PHOTO_custom)
-					{
-						if (!rowFields.MORE_PHOTO_custom.hasOwnProperty(key))
-						{
-							continue;
-						}
-
-						const inputValue = rowFields.MORE_PHOTO_custom[key];
-						if (!Type.isNil(inputValue))
-						{
-							if (newFilesRegExp.test(inputValue.name))
-							{
-								let fileCounter; let
-									fileSetting;
-								[, fileCounter, , fileSetting] = inputValue.name.match(newFilesRegExp);
-								if (fileCounter && fileSetting)
-								{
-									morePhotoValues[fileCounter] = morePhotoValues[fileCounter] || {};
-									morePhotoValues[fileCounter][fileSetting] = inputValue.value;
-								}
-							}
-							else
-							{
-								morePhotoValues[inputValue.name] = inputValue.value;
-							}
-						}
-					}
-				}
-				rowFields.MORE_PHOTO = morePhotoValues;
+				const rowFields = this.normalizeRowMoneyValues(rowId, submitData.FIELDS[rowId]);
+				submitData.FIELDS[rowId] = rowFields;
+				rowFields.MORE_PHOTO = this.collectMorePhotoValues(rowFields);
 				if (variationId && this.showCatalogWithOffers)
 				{
 					const variationRowId = this.getRowIdByProductId(variationId);
@@ -409,6 +661,12 @@ export class IblockProductList
 
 						submitData.FIELDS[variationRowId][fieldName] = rowFields[fieldName];
 						delete submitData.FIELDS[rowId][fieldName];
+						const customName = `${fieldName}_custom`;
+						if (submitData.FIELDS[variationRowId][fieldName]?.PRICE && rowFields[customName])
+						{
+							submitData.FIELDS[variationRowId][customName] = rowFields[customName];
+							delete submitData.FIELDS[rowId][customName];
+						}
 					}
 				}
 			}

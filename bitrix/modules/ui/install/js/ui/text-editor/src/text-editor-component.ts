@@ -17,7 +17,7 @@ export const TextEditorComponent: BitrixVueComponentProps = {
 		events: {
 			/** @type Record<string, (event: BaseEvent) => void> */
 			type: Object,
-			default: {},
+			default: () => ({}),
 		},
 		editable: {
 			type: Boolean,

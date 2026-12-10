@@ -34,3 +34,6 @@ $MESS["SIGN_V2_B2E_DOCUMENT_SETUP_COMPONENTS_POPUP_TITLE"] = "Replace document";
 $MESS["SIGN_V2_B2E_DOCUMENT_SETUP_COMPONENTS_POPUP_UPLOAD_CONFIRM"] = "Replace";
 $MESS["SIGN_V2_B2E_DOCUMENT_SETUP_COMPONENTS_POPUP_UPLOAD_DESCRIPTION"] = "Are you sure you want to replace the document? You may have to reposition the fields you added in the Document editor.";
 $MESS["SIGN_V2_B2E_DOCUMENT_SETUP_EDITOR_APPLY_ERROR"] = "Could not apply the changes made in the editor.";
+$MESS['SIGN_V2_B2E_DOCUMENT_SETUP_REPLACE_STATE_ERROR'] = 'The file has been replaced, but the new document could not be opened. Please try again.';
+$MESS['SIGN_V2_B2E_DOCUMENT_SETUP_REPLACE_STATE_RETRY'] = 'Open document again';
+$MESS['SIGN_V2_B2E_DOCUMENT_SETUP_STEP_BUSY'] = 'The document is being processed. Step settings are unavailable for now';

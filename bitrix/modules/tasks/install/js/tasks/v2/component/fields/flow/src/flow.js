@@ -24,6 +24,9 @@ export const Flow = {
 		FieldAdd,
 	},
 	inject: {
+		analytics: {},
+		cardType: {},
+		embedded: { default: false },
 		task: {},
 		taskId: {},
 		isEdit: {},
@@ -52,7 +55,7 @@ export const Flow = {
 		},
 		withClear(): boolean
 		{
-			return !this.readonly && this.flow;
+			return !this.readonly && Boolean(this.flow);
 		},
 		ariaLabel(): string
 		{
@@ -84,8 +87,6 @@ export const Flow = {
 		{
 			void taskService.update(this.taskId, {
 				flowId: 0,
-				groupId: 0,
-				stageId: 0,
 			});
 		},
 		showDialog(): void
@@ -96,6 +97,11 @@ export const Flow = {
 				taskId: this.taskId,
 				onClose: () => {
 					this.isMenuShown = false;
+				},
+				analyticsContext: {
+					params: this.analytics,
+					cardType: this.cardType,
+					embedded: this.embedded,
 				},
 			});
 		},

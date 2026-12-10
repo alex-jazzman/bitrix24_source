@@ -8,6 +8,7 @@ use Bitrix\Main\ORM\Fields\ExpressionField;
 use Bitrix\Main\ORM\Query\Filter\ConditionTree;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Internal\Model\DocumentLinkTable;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 
 /**
  * b_note_document_link access: the current target set of one source, the whole-set
@@ -131,8 +132,9 @@ class DocumentLinkRepository
 
 	/**
 	 * Existing documents that contain at least one link to any requested target. Archived and trashed
-	 * sources remain readable and subscribed to their document channel until hard delete. The extra
-	 * limit slot lets the caller enforce its realtime fan-out budget without counting the whole set.
+	 * sources remain readable and subscribed to their document channel until hard delete. A template is
+	 * no source: its index is kept empty, and it is not asked here either. The extra limit slot lets the
+	 * caller enforce its realtime fan-out budget without counting the whole set.
 	 *
 	 * @param int[] $targetIds
 	 * @return int[]
@@ -152,6 +154,7 @@ class DocumentLinkRepository
 				->setSelect(['SOURCE_ID'])
 				->whereIn('TARGET_ID', $chunk)
 				->whereNotNull('SOURCE.ID')
+				->where('SOURCE.COLLECTION_ID', '!=', TemplatesCollection::id())
 				->setGroup(['SOURCE_ID'])
 				->addOrder('SOURCE_ID')
 				->setLimit($limit)
@@ -229,7 +232,8 @@ class DocumentLinkRepository
 	 *
 	 * A collection main document IS reported, flagged by IS_MAIN: a link written in a knowledge base
 	 * description is a real incoming link, and hiding it left the row in the index with no way to
-	 * ever see it. The caller renders such a source as the base itself.
+	 * ever see it. The caller renders such a source as the base itself. A template is not reported:
+	 * it is no article, and nobody may be led into it from a link.
 	 *
 	 * $limit + 1 rows are fetched so a full page is told apart from the end of the list.
 	 *
@@ -269,6 +273,7 @@ class DocumentLinkRepository
 			])
 			->where('TARGET_ID', $targetId)
 			->where('SOURCE.IS_ARCHIVED', 'N')
+			->where('SOURCE.COLLECTION_ID', '!=', TemplatesCollection::id())
 			// Excluding join: a source sitting in the recycle bin has no place in the list.
 			->whereNull('SOURCE.RECYCLE_BIN.ID')
 			->addOrder('SOURCE_ID', 'DESC')
@@ -340,6 +345,7 @@ class DocumentLinkRepository
 			->setSelect(['SOURCE_ID', 'COLLECTION_ID' => 'SOURCE.COLLECTION_ID'])
 			->where('TARGET_ID', $targetId)
 			->where('SOURCE.IS_ARCHIVED', 'N')
+			->where('SOURCE.COLLECTION_ID', '!=', TemplatesCollection::id())
 			->whereNull('SOURCE.RECYCLE_BIN.ID')
 			->addOrder('SOURCE_ID', 'DESC')
 			->setLimit($limit + 1)

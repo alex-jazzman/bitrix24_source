@@ -15,7 +15,9 @@ return [
 	'rel' => [
 		'main.core',
 		'main.core.events',
+		'note.client',
 		'note.sidebar',
+		'note.ui.notify',
 		'note.ui.rail-geometry',
 		'note.ui.theme-context',
 		'ui.notification',

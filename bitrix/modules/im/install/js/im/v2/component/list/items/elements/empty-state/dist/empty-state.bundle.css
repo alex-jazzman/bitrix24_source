@@ -71,3 +71,34 @@
 .bx-im-list-recent-empty-state__image.--folder {
 	background-image: url("images/css/images/folder.png");
 }
+
+.bx-im-list-recent-empty-state__image.--vibecodeApp {
+	width: 178px;
+	height: 178px;
+	margin-bottom: var(--ui-space-stack-sm2);
+	background-image: -webkit-image-set(
+		url("images/css/images/vibecode-app.webp") 1x,
+		url("images/css/images/vibecode-app@2x.webp") 2x
+	);
+	background-image: image-set(
+		url("images/css/images/vibecode-app.webp") 1x,
+		url("images/css/images/vibecode-app@2x.webp") 2x
+	);
+}
+
+/* The width moves the product name to the second line, as in the Vibecode catalog empty state */
+.bx-im-list-recent-empty-state__image.--vibecodeApp ~ .bx-im-list-recent-empty-state__title {
+	max-width: 190px;
+	margin-bottom: var(--ui-space-stack-xs2);
+	text-align: center;
+	font-size: 17px;
+	line-height: 23px;
+	color: var(--ui-color-base-0);
+}
+
+.bx-im-list-recent-empty-state__image.--vibecodeApp ~ .bx-im-list-recent-empty-state__subtitle {
+	width: 280px;
+	margin-bottom: var(--ui-space-stack-sm2);
+	font-size: var(--im-font-size-md);
+	line-height: 19px;
+}

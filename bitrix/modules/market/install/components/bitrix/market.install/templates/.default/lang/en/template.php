@@ -3,6 +3,7 @@ $MESS["MARKET_INSTALL_APP_AUTHOR"] = "Developer:";
 $MESS["MARKET_INSTALL_APP_VERSION"] = "Version";
 $MESS["MARKET_INSTALL_BTN_CANCEL"] = "Cancel";
 $MESS["MARKET_INSTALL_BTN_INSTALL"] = "Install";
+$MESS['MARKET_INSTALL_CREATE_SYSTEM_USER'] = 'Create system user';
 $MESS["MARKET_INSTALL_ERROR"] = "Error! The application was not installed.";
 $MESS["MARKET_INSTALL_EULA_TEXT"] = "I have read and agree with the <a href=\"#LINK#\" target=\"_blank\">License Agreement</a>";
 $MESS["MARKET_INSTALL_HTTPS_WARNING"] = "<b>Warning!</b> HTTPS protocol is required for proper functioning of installed marketplace apps.";

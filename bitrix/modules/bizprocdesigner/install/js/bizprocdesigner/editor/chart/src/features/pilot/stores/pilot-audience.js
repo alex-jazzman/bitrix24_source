@@ -5,6 +5,9 @@ import { pilotApi, type PilotAudienceEntry } from '../api/pilot-api';
 
 export type PilotAudienceState = {
 	audience: Array<PilotAudienceEntry>,
+	// How many times the composition was set or cleared on purpose: a reading that finds the number
+	// changed when its answer comes is an answer to a question nobody asks any more.
+	audienceVersion: number,
 };
 
 /**
@@ -16,6 +19,7 @@ export type PilotAudienceState = {
 export const usePilotAudienceStore = defineStore('bizprocdesigner-editor-pilot-audience', {
 	state: (): PilotAudienceState => ({
 		audience: [],
+		audienceVersion: 0,
 	}),
 	getters: {
 		// The audience travels to the server as access codes alone: the composition read from it also
@@ -28,6 +32,7 @@ export const usePilotAudienceStore = defineStore('bizprocdesigner-editor-pilot-a
 	actions: {
 		setAudience(audience: Array<PilotAudienceEntry>): void
 		{
+			this.audienceVersion += 1;
 			this.audience = Type.isArray(audience) ? [...audience] : [];
 		},
 		// The composition belongs to the pilot it was chosen for. Once that pilot is over, the next
@@ -40,10 +45,20 @@ export const usePilotAudienceStore = defineStore('bizprocdesigner-editor-pilot-a
 		},
 		// The composition of a live pilot is read anew every time it is about to be shown: the answer of
 		// the diagram carries the size of the audience and not the audience itself, and a change made in
-		// another tab must not be edited over a stale list.
+		// another tab must not be edited over a stale list. The composition set or cleared while the
+		// request was on its way is newer than its answer - the pilot may be over by then - so the late
+		// answer is dropped instead of bringing back the people of a publication that has ended.
 		async loadAudience(templateId: number): Promise<void>
 		{
-			this.setAudience(await pilotApi.getAudience(templateId));
+			const version = this.audienceVersion;
+			const audience = await pilotApi.getAudience(templateId);
+
+			if (version !== this.audienceVersion)
+			{
+				return;
+			}
+
+			this.audience = Type.isArray(audience) ? [...audience] : [];
 		},
 	},
 });

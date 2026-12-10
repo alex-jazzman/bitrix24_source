@@ -9,6 +9,7 @@ import {
 	type StepInvalidField,
 	StepFormsA11y,
 	addStepHeading,
+	announce,
 	announceStartResult,
 	clearStepInvalidControls,
 	focusStepError,
@@ -29,6 +30,9 @@ const HTML_ELEMENT_ID = 'lists-element-creation-guide';
 const BP_STATE_FORM_NAME = 'lists_element_creation_guide_bp';
 const BP_STATE_CONSTANTS_FORM_NAME = 'lists_element_creation_guide_bp_constants';
 const AJAX_COMPONENT = 'bitrix:lists.element.creation_guide';
+const FILE_FIELD_NAMESPACE = 'BX.Lists.Element.FileField';
+// the names of the marker and of the values of a file tile (NAME-01): the tiles are compared by their snapshots
+const FILE_TILE_FIELD_PREFIX = 'LISTS_FILE_TILE';
 
 const CLOSE_SLIDER_AFTER_SECONDS = 1;
 const MIN_STEPS_COUNT = 2;
@@ -57,6 +61,12 @@ const STEP_TITLE_MESSAGES = Object.freeze({
 
 const ERRORS = Object.freeze({
 	NETWORK_ERROR: 'LISTS_ELEMENT_CREATION_GUIDE_CMP_NETWORK_ERROR',
+	FILE_UPLOADING: 'LISTS_ELEMENT_CREATION_GUIDE_CMP_FILE_UPLOADING',
+});
+
+const FILE_UPLOAD_STATE_MESSAGES = Object.freeze({
+	BUSY: 'LISTS_ELEMENT_CREATION_GUIDE_CMP_FILE_UPLOAD_BUSY',
+	READY: 'LISTS_ELEMENT_CREATION_GUIDE_CMP_FILE_UPLOAD_READY',
 });
 
 const ERROR_MESSAGE_ID_PREFIX = `${HTML_ELEMENT_ID}-error`;
@@ -99,6 +109,29 @@ function renderErrorRegion(messageNodes: Array<HTMLElement>, testId: string): HT
 function separateWithLineBreaks(nodes: Array<HTMLElement>): Array<HTMLElement>
 {
 	return nodes.flatMap((node, index) => (index === 0 ? [node] : [Tag.render`<br>`, node]));
+}
+
+type FileFieldSnapshot = { [key: string]: Array<string> };
+
+// the part of the lists.element.file-field facade the wizard relies on
+type FileFieldGroup = {
+	isUploading(): boolean,
+	getSnapshot(): FileFieldSnapshot,
+	isSnapshotChanged(before: FileFieldSnapshot): boolean,
+	getFocusTarget(key: string): ?HTMLElement,
+	getUnfilledRequiredTarget(): ?HTMLElement,
+	subscribe(subscriber: { onUploadingChange?: (uploading: boolean) => void }): () => void,
+};
+
+/**
+ * The server loads lists.element.file-field together with the file tiles it draws, and a form without
+ * tiles goes without it, so the extension is looked up instead of being imported.
+ */
+function getFileFieldGroup(root: Document | HTMLElement): ?FileFieldGroup
+{
+	const facade = Reflection.getClass(FILE_FIELD_NAMESPACE);
+
+	return Type.isFunction(facade?.getFileFieldGroup) ? facade.getFileFieldGroup(root) : null;
 }
 
 type ComponentData = {
@@ -173,6 +206,11 @@ class ElementCreationGuide
 	#isLoading: boolean = false;
 	#stepsEnterTime: Map<string, number> = new Map();
 	#formData: FormData;
+	// the tile values of each form #formData is taken from, as they were at that moment
+	#fileFieldSnapshots: Map<HTMLFormElement, FileFieldSnapshot> = new Map();
+	#fileFields: ?FileFieldGroup = null;
+	// the button moving the wizard on the focus stood on when an upload took it out of reach
+	#busyFocusedButton: ?HTMLElement = null;
 	#messageBox: MessageBox;
 	#canClose: boolean = false;
 	#formsA11y: StepFormsA11y = new StepFormsA11y({
@@ -205,6 +243,9 @@ class ElementCreationGuide
 		this.#canUserTuningStates = Type.isBoolean(props.canUserTuningStates) ? props.canUserTuningStates : false;
 
 		this.#startTime = Math.round(Date.now() / 1000);
+
+		this.#fileFields = getFileFieldGroup(document);
+		this.#fileFields?.subscribe({ onUploadingChange: this.#handleFileUploadingChange.bind(this) });
 
 		this.#setCurrentStep(STEPS.DESCRIPTION);
 		this.#fillSteps(props);
@@ -447,6 +488,8 @@ class ElementCreationGuide
 			this.#addNotTunedConstantsHint(nextButton);
 		}
 
+		this.#disableSubmitWhileUploading();
+
 		if (this.#currentStep === STEPS.STATUS)
 		{
 			Dom.remove(backButton);
@@ -459,6 +502,95 @@ class ElementCreationGuide
 			this.#removeWaitFromButton(nextButton);
 			this.#removeWaitFromButton(createButton);
 		}, 100);
+	}
+
+	/**
+	 * A file still uploading has no value for the form to send yet. The buttons come back once it is
+	 * uploaded, unless a request of the wizard is running: its end brings them back.
+	 *
+	 * A disabled button leaves the Tab order without a word of why, so the wizard says so when the buttons
+	 * go out of reach and when they come back. The focus a disabled button held falls to the body of the
+	 * document, so the button is remembered and takes the focus back once it is at hand again - unless the
+	 * focus has gone on to another node meanwhile.
+	 */
+	#handleFileUploadingChange(uploading: boolean): void
+	{
+		if (this.#isLoading || this.#currentStep === STEPS.STATUS)
+		{
+			this.#busyFocusedButton = null;
+
+			return;
+		}
+
+		if (uploading)
+		{
+			this.#busyFocusedButton = this.#getFocusedSubmitButton();
+		}
+
+		this.#toggleButtons();
+		announce(Loc.getMessage(uploading ? FILE_UPLOAD_STATE_MESSAGES.BUSY : FILE_UPLOAD_STATE_MESSAGES.READY));
+
+		if (!uploading)
+		{
+			this.#restoreSubmitButtonFocus();
+		}
+	}
+
+	#getFocusedSubmitButton(): ?HTMLElement
+	{
+		const focused = document.activeElement;
+		const buttons = [
+			document.getElementById(`${HTML_ELEMENT_ID}-next-button`),
+			document.getElementById(`${HTML_ELEMENT_ID}-create-button`),
+		];
+
+		return buttons.find((button) => Type.isDomNode(button) && button.contains(focused)) ?? null;
+	}
+
+	#restoreSubmitButtonFocus(): void
+	{
+		const button = this.#busyFocusedButton;
+		this.#busyFocusedButton = null;
+
+		if (!button || button.hasAttribute('disabled') || Dom.hasClass(button, '--hidden') || hasFocusedElement())
+		{
+			return;
+		}
+
+		button.focus();
+	}
+
+	#disableSubmitWhileUploading(): void
+	{
+		if (this.#isFileUploading())
+		{
+			this.#disableButton(document.getElementById(`${HTML_ELEMENT_ID}-next-button`));
+			this.#disableButton(document.getElementById(`${HTML_ELEMENT_ID}-create-button`));
+		}
+	}
+
+	#isFileUploading(): boolean
+	{
+		return this.#fileFields?.isUploading() === true;
+	}
+
+	/**
+	 * The buttons are disabled for the time of an upload already, this is the guard of the call itself.
+	 * The message is about no control, so the focus goes to the message: #showErrors would send the focus
+	 * of an error without a field key to a required field left empty.
+	 */
+	#rejectWhileFileUploading(): boolean
+	{
+		if (!this.#isFileUploading())
+		{
+			return false;
+		}
+
+		this.#cleanErrors();
+		const { errorRegion } = this.#renderErrors([{ code: 'FILE_UPLOADING', message: '', customData: null }]);
+		errorRegion?.focus({ preventScroll: true });
+
+		return true;
 	}
 
 	#isFirstStep(): boolean
@@ -865,7 +997,7 @@ class ElementCreationGuide
 
 	next()
 	{
-		if (this.#isLoading || this.#isLastStep())
+		if (this.#isLoading || this.#isLastStep() || this.#rejectWhileFileUploading())
 		{
 			return;
 		}
@@ -876,6 +1008,7 @@ class ElementCreationGuide
 			this.#formData = form ? new FormData(form) : new FormData();
 			this.#appendSectionFormData(this.#formData);
 			this.#appendBPFormData(this.#formData);
+			this.#fileFieldSnapshots = this.#takeFileFieldSnapshots();
 		}
 
 		const currentStep = this.#getCurrentStep();
@@ -1124,6 +1257,7 @@ class ElementCreationGuide
 			this.#isLoading
 			|| !this.#isLastStep()
 			|| (this.#currentStep === STEPS.CONSTANTS && !this.#canUserTuningStates)
+			|| this.#rejectWhileFileUploading()
 		)
 		{
 			return;
@@ -1369,7 +1503,17 @@ class ElementCreationGuide
 			}
 		});
 
-		focusStepError(currentStep.contentNode, fields, errorRegion, currentStep.headingNode);
+		focusStepError(
+			currentStep.contentNode,
+			fields,
+			errorRegion,
+			currentStep.headingNode,
+			// the group of the form: constants and parameters of a template share their keys too
+			{
+				findByName: (formRoot, name) => getFileFieldGroup(formRoot)?.getFocusTarget(name) ?? null,
+				findUnfilledRequired: (formRoot) => getFileFieldGroup(formRoot)?.getUnfilledRequiredTarget() ?? null,
+			},
+		);
 	}
 
 	// constants and parameters of a template are two different forms naming their controls alike
@@ -1421,6 +1565,7 @@ class ElementCreationGuide
 	{
 		this.#isLoading = false;
 		this.#enableAllButtons();
+		this.#disableSubmitWhileUploading();
 	}
 
 	#enableAllButtons()
@@ -1477,6 +1622,11 @@ class ElementCreationGuide
 			return false;
 		}
 
+		if (this.#isFileUploading() || this.#isFileFieldsChanged())
+		{
+			return true;
+		}
+
 		const form: HTMLFormElement = document.forms.form_lists_element_creation_guide_element;
 		const formData = form ? new FormData(form) : new FormData();
 		this.#appendSectionFormData(formData);
@@ -1485,6 +1635,12 @@ class ElementCreationGuide
 		const originFormData = Object.fromEntries(this.#formData.entries());
 		for (const [key, value] of formData.entries())
 		{
+			// a removed tile leaves no entry to compare, so the tiles are compared by their snapshots
+			if (key.startsWith(FILE_TILE_FIELD_PREFIX))
+			{
+				continue;
+			}
+
 			if (Type.isFile(value))
 			{
 				if (!this.checkEqualFileField(value, originFormData[key]))
@@ -1499,6 +1655,36 @@ class ElementCreationGuide
 		}
 
 		return false;
+	}
+
+	/**
+	 * The forms #formData is taken from, and not the whole document: the constants are saved on a step
+	 * of their own, the same way their other fields are left out of the comparison.
+	 */
+	#takeFileFieldSnapshots(): Map<HTMLFormElement, FileFieldSnapshot>
+	{
+		const snapshots = new Map();
+		const forms = [
+			document.forms.form_lists_element_creation_guide_element,
+			...this.#templateIds.map((id) => document.forms[`form_${BP_STATE_FORM_NAME}_${id}`]),
+		];
+
+		forms.forEach((form) => {
+			const group = form ? getFileFieldGroup(form) : null;
+			if (group)
+			{
+				snapshots.set(form, group.getSnapshot());
+			}
+		});
+
+		return snapshots;
+	}
+
+	#isFileFieldsChanged(): boolean
+	{
+		return [...this.#fileFieldSnapshots].some(([form, snapshot]) => (
+			getFileFieldGroup(form)?.isSnapshotChanged(snapshot) === true
+		));
 	}
 
 	checkEqualFileField(fileFieldA: File, fileFieldB: File): boolean

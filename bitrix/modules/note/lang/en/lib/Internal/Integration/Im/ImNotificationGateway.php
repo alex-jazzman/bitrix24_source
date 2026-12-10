@@ -1,5 +1,12 @@
 <?php
+$MESS['NOTE_NOTIFY_ACCESS_REQUEST_BUTTON_DECLINE'] = 'Decline';
+$MESS['NOTE_NOTIFY_ACCESS_REQUEST_BUTTON_GRANT'] = 'Grant access';
 $MESS["NOTE_NOTIFY_MESSAGE_ACCESS_CHANGED"] = "Permissions for Article \"#TITLE#\" changed.";
+$MESS['NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST'] = '#USER# is requesting access to the "#TITLE#" article in the "#COLLECTION#" knowledge base.';
+$MESS['NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST_RESULT_DECLINED'] = 'Your request to access the article has been declined.';
+$MESS['NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST_RESULT_FAILED'] = 'Could not grant access to the article. Please send the request again.';
+$MESS['NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST_RESULT_GRANTED'] = 'Access to the "#TITLE#" article has been granted.';
+$MESS['NOTE_NOTIFY_MESSAGE_ACCESS_REQUEST_RESULT_OBSOLETE'] = 'Your request to access the article is no longer relevant.';
 $MESS["NOTE_NOTIFY_MESSAGE_AGGREGATE_ACCESS_CHANGED_PLURAL_0"] = "Permissions for #COUNT# article changed in collection \"#COLLECTION#\".";
 $MESS["NOTE_NOTIFY_MESSAGE_AGGREGATE_ACCESS_CHANGED_PLURAL_1"] = "Permissions for #COUNT# articles changed in collection \"#COLLECTION#\".";
 $MESS["NOTE_NOTIFY_MESSAGE_AGGREGATE_ACCESS_CHANGED_PLURAL_2"] = "Permissions for #COUNT# articles changed in collection \"#COLLECTION#\".";

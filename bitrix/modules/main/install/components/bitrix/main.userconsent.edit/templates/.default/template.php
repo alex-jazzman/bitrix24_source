@@ -41,6 +41,9 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 	->addParams(['save' => 'y'])
 	->getUri()
 ;
+$nameMessage = $arResult['IS_AGREEMENT_CONTEXT']
+	? $arResult['AGREEMENT_NAME_LABEL']
+	: Loc::getMessage('MAIN_USER_CONSENT_EDIT_TMPL_NAME');
 ?>
 
 <div class="main-user-consent-errors">
@@ -54,6 +57,7 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 	BX.ready(function () {
 		BX.Main.UserConsent.Edit = new BX.Main.UserConsent.Edit(<?=Json::encode([
 			'isSaved' => $arResult['IS_SAVED'],
+			'agreementId' => $arResult['AGREEMENT_ID'],
 			'listDomIds' => $listDomIds,
 			'mess' => [
 				'viewTitle' => Loc::getMessage('MAIN_USER_CONSENT_EDIT_TMPL_POPUP_TITLE'),
@@ -63,7 +67,7 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 	});
 </script>
 
-<form id="<?=$listDomIds['formId']?>" class="main-user-consent-edit-form" method="post" action="<?=$formAction?>">
+<form data-testid="main-userconsent-edit-form" id="<?=$listDomIds['formId']?>" class="main-user-consent-edit-form" method="post" action="<?=$formAction?>">
 	<?=bitrix_sessid_post()?>
 <div class="main-user-consent-edit">
 <div class="main-user-consent-edit-menu">
@@ -73,13 +77,13 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 <div id="<?=$listDomIds['formContainerId']?>" class="main-user-consent-edit-content">
 		<div id="<?=$listDomIds['fieldNameId']?>" class="main-user-consent-edit-raw">
 			<div class="main-user-consent-edit-title">
-				<?=Loc::getMessage('MAIN_USER_CONSENT_EDIT_TMPL_NAME')?>
+				<?=$nameMessage?>
 			</div>
 			<div class="main-user-consent-edit-input-container">
 				<div class="ui-ctl ui-ctl-textbox ui-ctl-w100">
-					<input type="text" class="ui-ctl-element" name="NAME" value="<?=
+					<input type="text" class="ui-ctl-element" data-testid="main-userconsent-edit-name-input" name="NAME" value="<?=
 						htmlspecialcharsbx($arResult['DATA']['NAME'])?>" placeholder="<?=
-						Loc::getMessage('MAIN_USER_CONSENT_EDIT_TMPL_NAME')?>">
+						$nameMessage?>">
 				</div>
 			</div>
 			<br>
@@ -93,7 +97,7 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 			<div class="main-user-consent-edit-select-container">
 				<div class="ui-ctl ui-ctl-after-icon ui-ctl-dropdown uce-first-select-container ui-ctl-w100">
 					<div class="ui-ctl-after ui-ctl-icon-angle"></div>
-					<select class="ui-ctl-element" data-bx-type-selector="">
+					<select class="ui-ctl-element" data-testid="main-userconsent-edit-type-select" data-bx-type-selector="">
 						<?php
 						$isCurrentSupportDataProvider = false;
 						foreach ($arResult['TYPE_LIST'] as $type):
@@ -120,7 +124,7 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 					</select>
 				</div>
 				<div class="uce-second-select-container">
-					<a data-bx-type-view="" data-bx-text="" class="main-user-consent-edit-link-tune" style="display: none;">
+					<a data-testid="main-userconsent-edit-preview-link" data-bx-type-view="" data-bx-text="" class="main-user-consent-edit-link-tune" style="display: none;">
 						<?=Loc::getMessage('MAIN_USER_CONSENT_EDIT_TMPL_BTN_VIEW')?>
 					</a>
 					<input type="hidden" data-bx-type-input="" name="TYPE" value="<?=
@@ -141,7 +145,7 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 				<div class="main-user-consent-edit-select-container">
 					<div class="ui-ctl ui-ctl-after-icon ui-ctl-dropdown ui-ctl-w100 uce-first-select-container">
 						<div class="ui-ctl-after ui-ctl-icon-angle"></div>
-						<select class="ui-ctl-element" name="DATA_PROVIDER" data-bx-data-provider-input="">
+						<select class="ui-ctl-element" data-testid="main-userconsent-edit-provider-select" name="DATA_PROVIDER" data-bx-data-provider-input="">
 							<option value="">
 								<?=Loc::getMessage('MAIN_USER_CONSENT_EDIT_TMPL_DATA_PROVIDER_DEF')?>
 							</option>
@@ -157,7 +161,7 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 						</select>
 					</div>
 					<div class="uce-second-select-container">
-						<a data-bx-data-provider-url="" target="_blank" class="main-user-consent-edit-link-tune" style="display: none;">
+						<a data-testid="main-userconsent-edit-provider-settings-link" data-bx-data-provider-url="" target="_blank" class="main-user-consent-edit-link-tune" style="display: none;">
 							<?=Loc::getMessage('MAIN_USER_CONSENT_EDIT_TMPL_BTN_TUNE')?>
 						</a>
 					</div>
@@ -171,15 +175,19 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 			<?php foreach ($arResult['TYPE_LIST'] as $type):
 				$typeCode = htmlspecialcharsbx($type['TYPE']);
 				$lang = htmlspecialcharsbx($type['LANGUAGE_ID']);
+				$fieldsTestId = htmlspecialcharsbx(strtolower(str_replace('_', '-',
+					$type['TYPE'] . '-' . ($type['LANGUAGE_ID'] ?: 'default'),
+				)));
 
 				if (!$type['SELECTED'] && !$type['AVAILABLE'])
 				{
 					continue;
 				}
 				?>
-				<div data-bx-fields="" data-bx-type="<?=$typeCode?>" data-bx-lang="<?=$lang?>" style="<?=($type['SELECTED'] ? '' : 'display: none;')?>">
+				<div data-testid="main-userconsent-edit-fields-<?=$fieldsTestId?>" data-bx-fields="" data-bx-type="<?=$typeCode?>" data-bx-lang="<?=$lang?>" style="<?=($type['SELECTED'] ? '' : 'display: none;')?>">
 				<?php foreach ($type['FIELDS'] as $field):
 					$code = htmlspecialcharsbx($field['CODE']);
+					$fieldTestId = $fieldsTestId . '-' . htmlspecialcharsbx(strtolower(str_replace('_', '-', $field['CODE'])));
 					$tab = htmlspecialcharsbx($field['TAB']);
 					if (isset($field['INPUT_NAME']) && $field['INPUT_NAME'])
 					{
@@ -199,12 +207,12 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 					$inputShowByCheckbox = isset($field['SHOW_BY_CHECKBOX']) && $field['SHOW_BY_CHECKBOX'];
 					$checkboxName = (!empty($field['CHECKBOX_NAME']) ? htmlspecialcharsbx($field['CHECKBOX_NAME']) : '');
 					?>
-					<div data-bx-field="<?=$code?>" data-bx-tab="<?=$tab?>" style="<?=
+					<div data-testid="main-userconsent-edit-row-<?=$fieldTestId?>" data-bx-field="<?=$code?>" data-bx-tab="<?=$tab?>" style="<?=
 						($tab !== $activeTab ? 'display: none;' : '') ?>" class="main-user-consent-edit-fields-field">
 						<?php if (!in_array($field['TYPE'], $typesWithoutLabel)):?>
 							<div class="main-user-consent-edit-fields-field-label main-user-consent-edit-title">
 								<?php if ($inputShowByCheckbox):?>
-									<input class="" id="<?=$inputId?>_TOGGLER" data-bx-toggler="" name="<?=$checkboxName?>" type="checkbox" <?=($inputValue ? 'checked' : '')?>>
+									<input data-testid="main-userconsent-edit-toggle-<?=$fieldTestId?>" class="" id="<?=$inputId?>_TOGGLER" data-bx-toggler="" name="<?=$checkboxName?>" type="checkbox" <?=($inputValue ? 'checked' : '')?>>
 								<?php endif; ?>
 								<label class="" for="<?=$inputId?>_TOGGLER">
 									<?=htmlspecialcharsbx($field['CAPTION'])?>
@@ -222,7 +230,7 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 							switch ($field['TYPE'])
 							{
 								case 'enum':
-									$input = '<select data-bx-input="" name="' . $inputName . '" class="main-user-consent-edit-input main-user-consent-edit-select">';
+									$input = '<select data-testid="main-userconsent-edit-field-' . $fieldTestId . '" data-bx-input="" name="' . $inputName . '" class="main-user-consent-edit-input main-user-consent-edit-select">';
 									foreach ($field['ITEMS'] as $item)
 									{
 										$input .= '<option ';
@@ -235,7 +243,7 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 									break;
 								case 'checkbox':
 									$input = '<div class="main-user-consent-edit-fields-field-label main-user-consent-edit-title">';
-									$input .= '<input id="'.$inputId.'" type="checkbox"';
+									$input .= '<input data-testid="main-userconsent-edit-field-' . $fieldTestId . '" id="'.$inputId.'" type="checkbox"';
 									$input .= 'name="'.$inputName.'" ';
 									$input .= ' '.($inputValue == 'Y' ? 'checked' : '').'>';
 									$input .= '<label class="" for="'.$inputId.'">';
@@ -245,7 +253,7 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 									break;
 								case 'text':
 									$input = '<div class="ui-ctl ui-ctl-textarea ui-ctl-lg ui-ctl-w100">';
-									$input .= '<textarea class="ui-ctl-element ui-ctl-row" data-bx-input="" ';
+									$input .= '<textarea data-testid="main-userconsent-edit-field-' . $fieldTestId . '" class="ui-ctl-element ui-ctl-row" data-bx-input="" ';
 									$input .= 'name="' . $inputName . '" ';
 									$input .= 'placeholder="' . $inputPlaceholder . '">';
 									$input .= $inputValue;
@@ -255,7 +263,7 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 								case 'string':
 								default:
 									$input = '<div class="ui-ctl ui-ctl-textbox ui-ctl-w100">';
-									$input .= '<input class="ui-ctl-element" data-bx-input="" ';
+									$input .= '<input data-testid="main-userconsent-edit-field-' . $fieldTestId . '" class="ui-ctl-element" data-bx-input="" ';
 									$input .= 'type="text" ';
 									$input .= 'name="' . $inputName . '" ';
 									$input .= 'value="' . $inputValue . '"';
@@ -281,7 +289,7 @@ $formAction = (new Uri($APPLICATION->getCurPageParam()))
 </div>
 
 <?php if (!$arResult['ERRORS'] && $arParams['ID']): ?>
-<div id="<?=$listDomIds['listContainerId']?>" class="main-user-consent-edit-content" style="display: none;">
+<div data-testid="main-userconsent-edit-consents" id="<?=$listDomIds['listContainerId']?>" class="main-user-consent-edit-content" style="display: none;">
 	<?php
 	$APPLICATION->IncludeComponent(
 		'bitrix:main.userconsent.consent.list',

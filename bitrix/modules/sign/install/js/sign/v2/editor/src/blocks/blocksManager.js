@@ -666,7 +666,7 @@ export class BlocksManager
 								Backend.controller({
 									command: 'document.restoreRequisiteFields',
 									postData: {
-										documentId: this.#documentId,
+										documentUid: this.#documentUid,
 										presetId: response.errors[0]?.customData.presetId,
 										code: response.errors[0]?.customData.code,
 									},

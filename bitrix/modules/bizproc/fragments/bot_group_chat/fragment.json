@@ -1,0 +1,160 @@
+{
+	"FORMAT": 1,
+	"SORT": 600,
+	"NAME": "###BIZPROC_STOCK_FRAGMENT_GROUP_CHAT_NAME###",
+	"DESCRIPTION": "###BIZPROC_STOCK_FRAGMENT_GROUP_CHAT_DESCRIPTION###",
+	"NODES": [
+		{
+			"Name": "A1606_1001_1001_1001",
+			"Type": "ImCreateGroupChatActivity",
+			"Activated": "Y",
+			"Properties": {
+				"ChatName": "###BIZPROC_STOCK_FRAGMENT_GROUP_CHAT_CHAT_NAME###",
+				"Members": [
+					"{=Constant:SetupTemplateActivity_StkBotUser}"
+				],
+				"Title": "###BIZPROC_STOCK_FRAGMENT_GROUP_CHAT_TITLE_CREATE_CHAT###"
+			},
+			"Document": null,
+			"Node": {
+				"id": "A1606_1001_1001_1001",
+				"type": "simple",
+				"position": {
+					"x": 100,
+					"y": 200
+				},
+				"dimensions": {
+					"width": 200,
+					"height": 48
+				},
+				"ports": [
+					{
+						"id": "i0",
+						"type": "input"
+					},
+					{
+						"id": "o0",
+						"type": "output"
+					}
+				],
+				"node": {
+					"type": "simple",
+					"title": "###BIZPROC_STOCK_FRAGMENT_GROUP_CHAT_TITLE_CREATE_CHAT###",
+					"colorIndex": 1,
+					"frameColorName": null,
+					"frameTextAlign": null,
+					"frameSeparatorPosition": null,
+					"icon": "CHATS"
+				}
+			}
+		},
+		{
+			"Name": "A1606_1001_1001_1002",
+			"Type": "ImBotAddBotToGroupChatActivity",
+			"Activated": "Y",
+			"Properties": {
+				"ChatId": "{=A1606_1001_1001_1001:ChatId}",
+				"BotId": null,
+				"BotCode": "{=Workflow:TemplateId}",
+				"Title": "###BIZPROC_STOCK_FRAGMENT_GROUP_CHAT_TITLE_ADD_BOT###"
+			},
+			"Document": null,
+			"Node": {
+				"id": "A1606_1001_1001_1002",
+				"type": "simple",
+				"position": {
+					"x": 500,
+					"y": 200
+				},
+				"dimensions": {
+					"width": 200,
+					"height": 48
+				},
+				"ports": [
+					{
+						"id": "i0",
+						"type": "input"
+					},
+					{
+						"id": "o0",
+						"type": "output"
+					}
+				],
+				"node": {
+					"type": "simple",
+					"title": "###BIZPROC_STOCK_FRAGMENT_GROUP_CHAT_TITLE_ADD_BOT###",
+					"colorIndex": 2,
+					"frameColorName": null,
+					"frameTextAlign": null,
+					"frameSeparatorPosition": null,
+					"icon": "GROUP"
+				}
+			}
+		},
+		{
+			"Name": "A1606_1001_1001_1003",
+			"Type": "ImBotMessageActivity",
+			"Activated": "Y",
+			"Properties": {
+				"botId": "",
+				"botCode": "{=Workflow:TemplateId}",
+				"recipient": [],
+				"chatId": "{=A1606_1001_1001_1001:ChatId}",
+				"message": "###BIZPROC_STOCK_FRAGMENT_GROUP_CHAT_GREETING###",
+				"asError": "N",
+				"aiWarning": "N",
+				"Title": "###BIZPROC_STOCK_FRAGMENT_GROUP_CHAT_TITLE_MESSAGE###"
+			},
+			"Document": null,
+			"Node": {
+				"id": "A1606_1001_1001_1003",
+				"type": "simple",
+				"position": {
+					"x": 900,
+					"y": 200
+				},
+				"dimensions": {
+					"width": 200,
+					"height": 48
+				},
+				"ports": [
+					{
+						"id": "i0",
+						"type": "input"
+					},
+					{
+						"id": "o0",
+						"type": "output"
+					}
+				],
+				"node": {
+					"type": "simple",
+					"title": "###BIZPROC_STOCK_FRAGMENT_GROUP_CHAT_TITLE_MESSAGE###",
+					"colorIndex": 2,
+					"frameColorName": null,
+					"frameTextAlign": null,
+					"frameSeparatorPosition": null,
+					"icon": "GO_TO_MESSAGE"
+				}
+			}
+		}
+	],
+	"LINKS": [
+		[
+			"A1606_1001_1001_1001:o0",
+			"A1606_1001_1001_1002:i0"
+		],
+		[
+			"A1606_1001_1001_1002:o0",
+			"A1606_1001_1001_1003:i0"
+		]
+	],
+	"REVIEW": [
+		{
+			"NODE": "A1606_1001_1001_1002",
+			"HINT": "bot_not_configured",
+			"WHEN": "scheme_lacks_node",
+			"NODE_TYPE": "ImBotCreateBotActivity"
+		}
+	]
+}

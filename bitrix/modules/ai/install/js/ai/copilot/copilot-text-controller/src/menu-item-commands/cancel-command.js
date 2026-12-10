@@ -34,7 +34,6 @@ export class CancelCommand extends BaseCommand
 		}
 		this.copilotTextController.clearResultField();
 		Dom.removeClass(this.#copilotContainer, '--error');
-		// this.#selectedCommand = null;
 		this.copilotTextController.emit('cancel');
 		this.#inputField.focus();
 		this.copilotTextController.getAnalytics().sendEventCancel();

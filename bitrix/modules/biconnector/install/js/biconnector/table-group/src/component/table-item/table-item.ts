@@ -1,3 +1,4 @@
+import { Loc } from 'main.core';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import type { BitrixVueComponentProps } from 'ui.vue3';
 import { getTableIconPath, getTableLabel } from '../../const/table-view';
@@ -34,6 +35,10 @@ export const TableItem: BitrixVueComponentProps = {
 		{
 			return getTableLabel(this.table);
 		},
+		removeLabel(): string
+		{
+			return Loc.getMessage('BI_TABLE_GROUP_TABLE_REMOVE_ARIA', { '#NAME#': this.label }) ?? '';
+		},
 	},
 	methods: {
 		handleRemoveClick(): void
@@ -52,13 +57,19 @@ export const TableItem: BitrixVueComponentProps = {
 				alt=""
 			>
 			<div class="biconnector-table-group-item__name" :title="label">{{ label }}</div>
-			<BIcon
-				:name="iconSet.CROSS_L"
-				:size="20"
-				color="var(--ui-color-base-4)"
+			<button
+				type="button"
 				class="biconnector-table-group-item__remove"
+				:aria-label="removeLabel"
 				@click="handleRemoveClick"
-			/>
+			>
+				<BIcon
+					:name="iconSet.CROSS_L"
+					:size="20"
+					color="var(--ui-color-base-4)"
+					aria-hidden="true"
+				/>
+			</button>
 		</div>
 	`,
 };

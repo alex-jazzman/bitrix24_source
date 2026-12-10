@@ -5,23 +5,29 @@ declare(strict_types=1);
 namespace Bitrix\Note\Internal\Repository;
 
 use Bitrix\Main\Application;
+use Bitrix\Main\DB\SqlExpression;
+use Bitrix\Main\ORM\Fields\ExpressionField;
 use Bitrix\Main\ORM\Fields\Relations\Reference;
 use Bitrix\Main\ORM\Query\Filter\ConditionTree;
 use Bitrix\Main\ORM\Query\Join;
 use Bitrix\Main\ORM\Query\Query;
+use Bitrix\Main\Repository\Exception\PersistenceException;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Internal\Model\DocumentTable;
 use Bitrix\Note\Internal\Model\FavoriteTable;
 
 /**
  * b_note_favorite access: idempotent add, remove, the user's position set for gap
- * math, the keyset page of one user's list and the hard-delete cascades.
+ * math and its batched rewrite, the keyset page of one user's list and the hard-delete cascades.
  *
  * Favorites are personal, so every method takes $userId explicitly - the repository never
  * looks at the current user. Transactions belong to the calling command.
  */
 class FavoriteRepository
 {
+	private const POSITION_BATCH_SIZE = 500;
+	private const OWNER_TARGET_CHUNK_SIZE = 500;
+
 	/**
 	 * Adds one (userId, entityType, entityId) row via a cross-DB MERGE. A repeated add is a
 	 * no-op: POSITION and CREATED_AT of an existing row survive, so the row keeps both its
@@ -133,6 +139,57 @@ class FavoriteRepository
 		], $rows);
 	}
 
+	/**
+	 * POSITION of the topmost row of the user's list, null for an empty list.
+	 */
+	public function getTopPosition(int $userId): ?int
+	{
+		if ($userId <= 0)
+		{
+			return null;
+		}
+
+		$row = FavoriteTable::query()
+			->setSelect(['POSITION'])
+			->where('USER_ID', $userId)
+			->addOrder('POSITION', 'DESC')
+			->addOrder('ID', 'DESC')
+			->setLimit(1)
+			->fetch()
+		;
+
+		return $row === false ? null : (int)$row['POSITION'];
+	}
+
+	/**
+	 * Number of the user's rows listed above the given one in the (POSITION DESC, ID DESC) order.
+	 */
+	public function countAbove(int $userId, int $position, int $favoriteId): int
+	{
+		if ($userId <= 0)
+		{
+			return 0;
+		}
+
+		$row = FavoriteTable::query()
+			->registerRuntimeField(new ExpressionField('CNT', 'COUNT(*)'))
+			->setSelect(['CNT'])
+			->where('USER_ID', $userId)
+			->where(
+				Query::filter()->logic('or')
+					->where('POSITION', '>', $position)
+					->where(
+						Query::filter()
+							->where('POSITION', $position)
+							->where('ID', '>', $favoriteId)
+					)
+			)
+			->fetch()
+		;
+
+		return $row === false ? 0 : (int)$row['CNT'];
+	}
+
 	public function updatePosition(int $id, int $position): bool
 	{
 		if ($id <= 0)
@@ -141,6 +198,40 @@ class FavoriteRepository
 		}
 
 		return FavoriteTable::update($id, ['POSITION' => $position])->isSuccess();
+	}
+
+	/**
+	 * Writes new positions in batches, one UPDATE per batch: updateMulti issues a single statement
+	 * only when every row gets the same value, so the per-row positions travel inside one shared
+	 * CASE expression.
+	 *
+	 * @param array<int, int> $positionByFavoriteId
+	 */
+	public function updatePositions(array $positionByFavoriteId): void
+	{
+		foreach (array_chunk($positionByFavoriteId, self::POSITION_BATCH_SIZE, true) as $batch)
+		{
+			$pattern = 'CASE ?#';
+			$args = ['ID'];
+			foreach ($batch as $id => $position)
+			{
+				$pattern .= ' WHEN ?i THEN ?i';
+				$args[] = (int)$id;
+				$args[] = (int)$position;
+			}
+			$pattern .= ' END';
+			// updateMulti checks the required field once per row, compiling the expression each time; handed
+			// over already compiled, the CASE is substituted once per batch instead of once per row.
+			$positions = new SqlExpression((new SqlExpression($pattern, ...$args))->compile());
+
+			$result = FavoriteTable::updateMulti(array_keys($batch), ['POSITION' => $positions]);
+			if (!$result->isSuccess())
+			{
+				throw new PersistenceException(
+					'Unable to update favorite positions: ' . implode(', ', $result->getErrorMessages()),
+				);
+			}
+		}
 	}
 
 	/**
@@ -305,6 +396,50 @@ class FavoriteRepository
 		}
 
 		return array_keys($ids);
+	}
+
+	/**
+	 * Distinct owners of the rows targeting $entityIds, at most $limit of them. A caller that has to tell
+	 * a whole audience from a truncated one asks for one past its budget.
+	 *
+	 * Targets are read in chunks over IX_NOTE_FAV_TARGET, and every chunk may return the whole limit: an
+	 * owner of an earlier chunk can come back in a later one, so a smaller per-chunk limit could stop
+	 * short of owners that exist.
+	 *
+	 * @param int[] $entityIds
+	 * @return int[]
+	 */
+	public function findOwnerUserIds(string $entityType, array $entityIds, int $limit): array
+	{
+		$normalized = $this->normalizeIds($entityIds);
+		if ($limit <= 0 || empty($normalized))
+		{
+			return [];
+		}
+
+		$userIds = [];
+		foreach (array_chunk($normalized, self::OWNER_TARGET_CHUNK_SIZE) as $chunk)
+		{
+			$result = FavoriteTable::query()
+				->setSelect(['USER_ID'])
+				->setDistinct()
+				->where('ENTITY_TYPE', $entityType)
+				->whereIn('ENTITY_ID', $chunk)
+				->setLimit($limit)
+				->exec()
+			;
+			while ($row = $result->fetch())
+			{
+				$userIds[(int)$row['USER_ID']] = true;
+			}
+
+			if (count($userIds) >= $limit)
+			{
+				break;
+			}
+		}
+
+		return array_slice(array_keys($userIds), 0, $limit);
 	}
 
 	/**

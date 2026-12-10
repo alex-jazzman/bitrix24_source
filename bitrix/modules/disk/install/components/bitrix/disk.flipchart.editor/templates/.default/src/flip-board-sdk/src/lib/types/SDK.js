@@ -2,6 +2,7 @@ export var AccessLevel;
 (function (AccessLevel) {
     AccessLevel["private"] = "private";
     AccessLevel["readonly"] = "readonly";
+    AccessLevel["commentable"] = "commentable";
     AccessLevel["editable"] = "editable";
 })(AccessLevel || (AccessLevel = {}));
 export var DashboardFlow;

@@ -266,6 +266,48 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	`
 	};
 
+	/**
+	 * Picks the box a preview tile gets for an image: the image is the content, the answer is the
+	 * frame around it. The two differ whenever the bounds cannot hold the shape of the image.
+	 */
+	const calcPreviewSize = (image, bounds) => {
+		const {
+			width: imageWidth,
+			height: imageHeight
+		} = image;
+		const {
+			minWidth,
+			minHeight,
+			maxWidth,
+			maxHeight
+		} = bounds;
+		const clampedWidth = clampSide(imageWidth, minWidth, maxWidth);
+		const clampedHeight = clampSide(imageHeight, minHeight, maxHeight);
+		const imageFitsAsIs = clampedWidth === imageWidth && clampedHeight === imageHeight;
+		if (imageFitsAsIs) {
+			return {
+				width: imageWidth,
+				height: imageHeight
+			};
+		}
+		const scaleByWidth = clampedWidth / imageWidth;
+		const scaleByHeight = clampedHeight / imageHeight;
+		// the tighter axis sets the scale for both, so the image keeps its shape
+		const scale = Math.min(scaleByWidth, scaleByHeight);
+		return {
+			width: clampScaledSide(imageWidth, scale, minWidth, maxWidth),
+			height: clampScaledSide(imageHeight, scale, minHeight, maxHeight)
+		};
+	};
+	const clampSide = (imageSide, min, max) => {
+		const sideAtLeastMin = Math.max(imageSide, min);
+		return Math.min(sideAtLeastMin, max);
+	};
+	const clampScaledSide = (imageSide, scale, min, max) => {
+		const scaledSide = Math.min(imageSide * scale, max);
+		return Math.max(scaledSide, min);
+	};
+
 	const SINGLE_IMAGE_CONTAINER_MAX_SIZE = {
 		maxWidth: 460,
 		maxHeight: 590
@@ -301,6 +343,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			containerHeight: {
 				type: [Number, null],
 				default: null
+			},
+			// media without a caption draws the time row itself, so the chat has to reach it for the
+			// thread entry to appear there. Empty by default - the row then shows a bare time.
+			dialogId: {
+				type: String,
+				default: ''
 			}
 		},
 		emits: ['cancelClick'],
@@ -368,16 +416,22 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				}
 				return SINGLE_IMAGE_WITH_TEXT_CONTAINER_MAX_SIZE;
 			},
+			// the store keeps `image: null` until the preview is generated, and `false` for a file that
+			// never gets one
+			previewDimensions() {
+				return this.firstFile.image || {
+					width: Number.NaN,
+					height: Number.NaN
+				};
+			},
 			singleImageSize() {
 				if (this.onlyMedia) {
-					return this.calcPreviewSize({
-						...this.firstFile.image,
+					return calcPreviewSize(this.previewDimensions, {
 						...SINGLE_IMAGE_CONTAINER_MIN_SIZE,
 						...this.singleImageMaxSize
 					});
 				}
-				return this.calcPreviewSize({
-					...this.firstFile.image,
+				return calcPreviewSize(this.previewDimensions, {
 					...SINGLE_IMAGE_WITH_TEXT_CONTAINER_MIN_SIZE,
 					...this.imageWithTextMaxSize
 				});
@@ -386,29 +440,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		methods: {
 			onCancel(event) {
 				this.$emit('cancelClick', event);
-			},
-			calcPreviewSize(options) {
-				const {
-					width,
-					height,
-					minWidth,
-					minHeight,
-					maxWidth,
-					maxHeight
-				} = options;
-				const adjustedWidth = Math.min(Math.max(width, minWidth), maxWidth);
-				const adjustedHeight = Math.min(Math.max(height, minHeight), maxHeight);
-				if (adjustedWidth === width && adjustedHeight === height) {
-					return {
-						width,
-						height
-					};
-				}
-				const scale = Math.min(maxWidth / width, maxHeight / height, adjustedWidth / width, adjustedHeight / height);
-				return {
-					width: Math.max(Math.min(width * scale, maxWidth), minWidth),
-					height: Math.max(Math.min(height * scale, maxHeight), minHeight)
-				};
 			},
 			getGalleryMaxWidth() {
 				return GALLERY_MAX_WIDTH;
@@ -440,7 +471,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				/>
 			</div>
 			<div v-if="onlyMedia" class="bx-im-message-media-content__status-container">
-				<MessageStatus :item="message" :isOverlay="true" />
+				<MessageStatus :item="message" :isOverlay="true" :dialogId="dialogId" />
 			</div>
 		</div>
 	`
@@ -517,11 +548,30 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			isForward() {
 				return main_core.Type.isStringFilled(this.message.forward.id);
 			},
+			// The after-message block is the outside home of the reaction list: with a caption the reactions
+			// move into the bubble instead, and with no reactions at all the list draws nothing. An empty
+			// block still counted as after-content for BaseMessage, which is what takes the angle off the
+			// bubble - so the slot is declared only where it really carries the list, the way a text message
+			// declares it only for a keyboard.
+			hasExternalReactions() {
+				if (this.showBottomContainer) {
+					return false;
+				}
+				const reactions = this.$store.getters['messages/reactions/getByMessageId'](this.message.id);
+				return Object.keys(reactions?.reactionCounters ?? {}).length > 0;
+			},
+			// The plate of the thread is drawn inside the bubble and takes its rounding from it, so a media
+			// message carrying one needs the bubble - without it the plate hangs under the picture as a bare
+			// green strip. The question is asked of the plate that is actually drawn, not of the type of the
+			// chat: an empty thread keeps its entry in the time row over the media and needs no bubble.
+			hasCommentsPanel() {
+				return im_v2_component_message_elements.shouldShowCommentsPanel(this.dialogId, this.message);
+			},
 			needBackground() {
 				// A reply with media (image/gallery) renders without the common bubble — like a sticker reply:
 				// the quote is a self-contained chip above the media, the media sits below with no background.
 				// The bubble is still needed for a caption/attach (showBottomContainer), a channel post or a forward.
-				return this.showBottomContainer || this.isChannelPost || this.isForward;
+				return this.showBottomContainer || this.isChannelPost || this.isForward || this.hasCommentsPanel;
 			},
 			isChannelPost() {
 				return [im_v2_const.ChatType.channel, im_v2_const.ChatType.openChannel].includes(this.dialog.type);
@@ -569,6 +619,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				<Reply v-if="hasReply && isForward" :dialogId="dialogId" :replyId="message.replyId" :isForward="isForward" />
 				<MediaContent
 					:item="message"
+					:dialogId="dialogId"
 					:containerHeight="containerHeight"
 					@cancelClick="onCancel"
 				/>
@@ -584,8 +635,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				</div>
 				<MessageFooter :item="item" :dialogId="dialogId" />
 			</div>
-			<template #after-message>
-				<div v-if="!showBottomContainer" class="bx-im-message-image__reaction-list-container">
+			<template #after-message v-if="hasExternalReactions">
+				<div class="bx-im-message-image__reaction-list-container">
 					<ReactionList :messageId="message.id" />
 				</div>
 			</template>

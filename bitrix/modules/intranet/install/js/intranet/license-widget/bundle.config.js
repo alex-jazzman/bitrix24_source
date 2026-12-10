@@ -4,6 +4,9 @@ module.exports = {
 	namespace: 'BX.Intranet',
 	browserslist: true,
 	cssImages: {
-		type: 'copy',
+		exclude: [
+			'img/b24-license-widget_icon-partner-success-disconnect-popup.webp',
+			'img/bitrix24-license-widget_success-discontinue-popup-bg.svg',
+		],
 	},
 };

@@ -11,16 +11,17 @@
  * markers, so a thread that has been opened is a thread that has been read anew: another editor may
  * have written into it since the schema was opened.
  *
- * The names of the authors are resolved here, once for the whole conversation: DTO-02 carries the
- * identifier of the author alone, and a message asking for a name of its own would ask once per
- * message. A name that could not be read leaves the message readable all the same.
+ * The authors are resolved here, once for the whole conversation: DTO-02 carries the identifier of
+ * the author alone, and a message asking for a name and a photo of its own would ask once per
+ * message. An author that could not be read leaves the message readable all the same. The map of the
+ * employees is the one the markers of the schema are drawn from, so a person already met is not
+ * asked about again.
  */
 
 import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
 import { TextSm } from 'ui.system.typography.vue';
-import { Type } from 'main.core';
 import { computed, defineComponent, getCurrentInstance, nextTick, toValue, type Ref } from 'ui.vue3';
-import { useBlockDiagram } from 'ui.block-diagram';
+import { useBlockDiagram } from 'bizprocdesigner.block-diagram';
 
 import {
 	createConnectionIndex,
@@ -32,9 +33,9 @@ import {
 	type TemplateNote,
 	type TemplateNoteMessage,
 } from '../../../../entities/notes';
-import { editorAPI } from '../../../../shared/api';
-import { useLoc } from '../../../../shared/composables';
+import { useEditorUsers, useLoc } from '../../../../shared/composables';
 import { Loader } from '../../../../shared/ui';
+import { askToDiscardUnsentText } from '../../lib/ask-to-discard-unsent-text.ts';
 import { NoteCompleteAction } from '../note-complete-action/note-complete-action';
 import { NoteMessage } from '../note-message/note-message';
 import { NoteMessageInput } from '../note-message-input/note-message-input';
@@ -65,6 +66,12 @@ const LOADING_MESSAGE_ID = 'BIZPROCDESIGNER_EDITOR_NOTE_THREAD_LOADING';
  * already in the store.
  */
 const MESSAGE_PAGE = 20;
+
+/**
+ * How far from the bottom of the conversation the reading is still counted as being at the bottom.
+ * A line of text is what the browser leaves behind when it rounds the scrolling of a list.
+ */
+const BOTTOM_THRESHOLD = 24;
 
 /** The part of the state of the canvas the thread reads: the geometry it pins by and the camera. */
 type CanvasState = {
@@ -111,6 +118,7 @@ export const NoteThread = defineComponent({
 	setup(): Object
 	{
 		const { getMessage } = useLoc();
+		const { users, ensureUsers } = useEditorUsers();
 		const notesStore = useNotesStore();
 		const canvas = useCanvasState();
 
@@ -169,6 +177,8 @@ export const NoteThread = defineComponent({
 
 		return {
 			getMessage,
+			users,
+			ensureUsers,
 			notesStore,
 			anchor,
 			viewport,
@@ -179,9 +189,11 @@ export const NoteThread = defineComponent({
 	data(): Object
 	{
 		return {
-			// the names of the authors met so far: they belong to the portal and not to one note
-			userNames: {},
 			visibleCount: MESSAGE_PAGE,
+			// whether the conversation is read at its end, where a reply being written belongs
+			isAtBottom: true,
+			// the message the field at the bottom is editing, if it is editing one
+			editingMessageId: null,
 		};
 	},
 	computed: {
@@ -239,6 +251,22 @@ export const NoteThread = defineComponent({
 				&& !isAnchorVisible(this.anchor, this.viewport)
 			;
 		},
+		/**
+		 * The message being edited, taken from the conversation anew rather than kept aside: it is the
+		 * revision the edit is saved over, and a message edited in another tab arrives with a new one.
+		 * A message deleted from under an open edit leaves nothing here, and the edit ends with it.
+		 */
+		editingMessage(): TemplateNoteMessage | null
+		{
+			if (this.editingMessageId === null)
+			{
+				return null;
+			}
+
+			return this.messages.find(
+				(message: TemplateNoteMessage) => message.id === this.editingMessageId,
+			) ?? null;
+		},
 		visibleMessages(): TemplateNoteMessage[]
 		{
 			return this.messages.slice(Math.max(0, this.messages.length - this.visibleCount));
@@ -295,11 +323,21 @@ export const NoteThread = defineComponent({
 		},
 	},
 	watch: {
-		// Another note is another conversation: it is read from its last messages, as an opened one is.
+		// Another note is another conversation: it is read from its last messages, as an opened one is,
+		// and an edit left open in the one before it belongs to nothing here.
 		openedNoteId(): void
 		{
 			this.visibleCount = MESSAGE_PAGE;
-			void this.scrollToLatest();
+			this.editingMessageId = null;
+			this.scrollToLatest();
+		},
+		// The right to write may be taken away while an edit stands open: it ends with the right.
+		isReadonly(isReadonly: boolean): void
+		{
+			if (isReadonly)
+			{
+				this.editingMessageId = null;
+			}
 		},
 		isAnchorLost(isLost: boolean): void
 		{
@@ -309,33 +347,45 @@ export const NoteThread = defineComponent({
 			}
 		},
 		// A conversation that changed may have brought in somebody who has not written here before.
+		// It is also taller or shorter than it was, and the reading stays at its end while it is read
+		// there: the message just drawn is the one the field of the reply answers.
 		messages(): void
 		{
-			void this.loadAuthorNames();
+			void this.loadAuthors();
+
+			if (this.isAtBottom)
+			{
+				this.scrollToLatest();
+			}
 		},
 	},
 	created(): void
 	{
-		// Off data() on purpose: nothing renders it, and only the newest answer is allowed to write
-		// the names it brought.
-		this.lastNamesRequestId = 0;
-		// Off data() for the same reason: it is a handle of a timer and not a part of the picture.
+		// Off data() on purpose: it is a handle of a timer and not a part of the picture.
 		this.closeTimeout = null;
+		// Off data() for the same reason: it says that a wish to close is already waiting out a sending.
+		this.isClosePending = false;
+		// Off data() for the same reason: the frames the scrolling and the reading of it are held to,
+		// and what the scrolling of that frame was asked for.
+		this.scrollFrame = null;
+		this.scrollStateFrame = null;
+		this.isRemeasureNeeded = false;
 	},
 	mounted(): void
 	{
-		void this.loadAuthorNames();
+		void this.loadAuthors();
 	},
 	beforeUnmount(): void
 	{
 		this.cancelDeferredClose();
+		this.cancelScrollFrames();
 	},
 	methods: {
 		/**
-		 * The closing of the thread is taken off the frame the camera moved in. Every drawn message
-		 * holds an instance of the text editor of its own (DTO-03), and tearing twenty of them down
-		 * inside that frame is felt as a stutter of the drag itself. The marker is looked at again when
-		 * the turn comes: a camera that brought it back leaves the thread open.
+		 * What is put off is the closing of the thread in the store, and nothing of the drawing: the
+		 * popup leaves with its marker by `isAnchored` in the very frame the camera moved in. The
+		 * marker is looked at again when the turn comes, so a camera that carried it out of the drawn
+		 * area and back leaves the note open - and only a marker that stayed out ends the reading.
 		 */
 		deferClose(): void
 		{
@@ -361,42 +411,26 @@ export const NoteThread = defineComponent({
 				this.closeTimeout = null;
 			}
 		},
-		authorNameOf(message: TemplateNoteMessage): string
+		authorOf(message: TemplateNoteMessage): Object | null
 		{
-			return this.userNames[String(message.authorId)] ?? '';
+			return this.users[String(message.authorId)] ?? null;
 		},
 		/**
-		 * The names of everyone who wrote in the open conversation, in one request for all of them. A
-		 * name already known is never asked for again, and a request that was overtaken by a later one
-		 * writes nothing: the thread it was made for is no longer the one on the screen.
+		 * Everyone who wrote in the open conversation, in one request for all of them. The shared map
+		 * of the employees is what answers it: a person it already holds is not asked about again, and
+		 * whoever is read here is read for the markers of the schema too.
 		 */
-		async loadAuthorNames(): Promise<void>
+		async loadAuthors(): Promise<void>
 		{
-			const userIds = [...new Set(
-				this.messages
-					.map((message: TemplateNoteMessage) => message.authorId)
-					.filter((userId: number) => (
-						Type.isNumber(userId) && userId > 0 && !(String(userId) in this.userNames)
-					)),
-			)];
-
-			if (userIds.length === 0)
-			{
-				return;
-			}
-
-			const requestId = ++this.lastNamesRequestId;
 			try
 			{
-				const names = await editorAPI.fetchUserNames(userIds);
-				if (this.lastNamesRequestId === requestId)
-				{
-					this.userNames = { ...this.userNames, ...names };
-				}
+				await this.ensureUsers(
+					this.messages.map((message: TemplateNoteMessage) => message.authorId),
+				);
 			}
 			catch
 			{
-				// A message whose author could not be named is still a message that can be read.
+				// A message whose author could not be read is still a message that can be read.
 			}
 		},
 		showEarlierMessages(): void
@@ -407,29 +441,224 @@ export const NoteThread = defineComponent({
 		 * The newest message is the one a thread is opened at and the one a reply lands at. Whoever
 		 * scrolled the conversation up meanwhile is left alone: only opening a thread and writing into
 		 * it bring the reading back down.
+		 *
+		 * The conversation changing and the field of the reply growing ask for the same scrolling and
+		 * often within the same frame: one scrolling is what they get. Reading the height of the list
+		 * back over the writing of the scroll lays out every message drawn, and every one of them is
+		 * an instance of the text editor (DTO-03).
 		 */
-		async scrollToLatest(): Promise<void>
+		scrollToLatest(options: { remeasure?: boolean } = {}): void
+		{
+			this.isRemeasureNeeded = this.isRemeasureNeeded || options.remeasure !== false;
+
+			if (this.scrollFrame !== null)
+			{
+				return;
+			}
+
+			this.scrollFrame = requestAnimationFrame(() => {
+				this.scrollFrame = null;
+
+				const remeasure = this.isRemeasureNeeded;
+				this.isRemeasureNeeded = false;
+
+				void this.applyScrollToLatest(remeasure);
+			});
+		},
+		/**
+		 * `remeasure` belongs to the messages just drawn: the text of a message reaches the document
+		 * after the node that holds it, so the list is taller a frame later than it was measured. A
+		 * field that merely grew draws no message and is scrolled to in one pass.
+		 */
+		async applyScrollToLatest(remeasure: boolean): Promise<void>
 		{
 			await nextTick();
 
 			const list = this.$refs.list ?? null;
-			if (list !== null)
+			if (list === null)
 			{
-				list.scrollTop = list.scrollHeight;
+				return;
+			}
+
+			list.scrollTop = list.scrollHeight;
+			this.isAtBottom = true;
+
+			if (!remeasure)
+			{
+				return;
+			}
+
+			await nextTick();
+			list.scrollTop = list.scrollHeight;
+		},
+		cancelScrollFrames(): void
+		{
+			if (this.scrollFrame !== null)
+			{
+				cancelAnimationFrame(this.scrollFrame);
+				this.scrollFrame = null;
+			}
+
+			if (this.scrollStateFrame !== null)
+			{
+				cancelAnimationFrame(this.scrollStateFrame);
+				this.scrollStateFrame = null;
 			}
 		},
 		handleSent(): void
 		{
-			void this.scrollToLatest();
+			this.scrollToLatest();
+		},
+		handleEditRequest(message: TemplateNoteMessage): void
+		{
+			this.editingMessageId = message.id;
+		},
+		/**
+		 * A message is about to leave the conversation with the focus standing inside it: the card
+		 * takes the focus back, so the reading stays in the discussion (WCAG 2.4.3). The last message
+		 * of a note takes the note itself away, and the card hands the focus on from there.
+		 */
+		handleMessageDeleting(): void
+		{
+			this.$refs.threadPopup?.focusSelf();
+		},
+		handleEdited(): void
+		{
+			this.editingMessageId = null;
+		},
+		handleCancelEdit(): void
+		{
+			this.editingMessageId = null;
+		},
+		/**
+		 * The field of a reply grows with what is written into it and takes that height from the
+		 * conversation above: the last message would be hidden behind the field by the very typing it
+		 * is an answer to. So a growing field keeps the reading at the end of the conversation - but
+		 * only while it is read there. Whoever scrolled up to an older message is left where they are.
+		 */
+		handleInputResized(): void
+		{
+			if (this.isAtBottom)
+			{
+				// The field grew; no message was drawn by that, so the list is as tall as it measures.
+				this.scrollToLatest({ remeasure: false });
+			}
+		},
+		/**
+		 * Where the conversation is read is worked out once a frame: the scrolling arrives as a run of
+		 * events - the scrolling to the last message is one of them - and every answer to one reads
+		 * the geometry of the list back.
+		 */
+		handleListScroll(): void
+		{
+			if (this.scrollStateFrame !== null)
+			{
+				return;
+			}
+
+			this.scrollStateFrame = requestAnimationFrame(() => {
+				this.scrollStateFrame = null;
+				this.updateAtBottom();
+			});
+		},
+		updateAtBottom(): void
+		{
+			const list = this.$refs.list ?? null;
+			if (list === null)
+			{
+				return;
+			}
+
+			this.isAtBottom = (list.scrollHeight - list.scrollTop - list.clientHeight) <= BOTTOM_THRESHOLD;
 		},
 		handleClose(): void
 		{
 			this.notesStore.closeThread();
 		},
+		/**
+		 * Escape and the cross of the card close it the way a click beside it does (WCAG 3.3.4): a
+		 * reply written and not sent is only given up once that is confirmed, whichever of the three
+		 * asks for the closing.
+		 */
+		handleCloseRequest(): void
+		{
+			void this.requestClose();
+		},
+		/**
+		 * The thread closes at the asking of the canvas: a click on a free place of the schema closes
+		 * what is open before it opens anything new (task 743507). A reply being sent is not
+		 * interrupted, and a reply written but not sent is only dropped once that is confirmed.
+		 */
+		async requestClose(): Promise<boolean>
+		{
+			// The field keeps the text of a reply until the server answers for it, so a sending reads
+			// as unsent: asking about it would promise a loss that is not going to happen. The asking
+			// itself is kept rather than dropped and is made again over the field as the answer left
+			// it (WCAG 2.1.1): Escape pressed into a sending closes the thread once the sending lands,
+			// and a refusal of the server meets the usual question about the text it gave back.
+			if (this.$refs.input?.isSendingMessage() === true)
+			{
+				if (this.isClosePending)
+				{
+					return false;
+				}
+
+				this.isClosePending = true;
+				try
+				{
+					await this.whenSendingSettles();
+				}
+				finally
+				{
+					this.isClosePending = false;
+				}
+
+				return this.requestClose();
+			}
+
+			if (this.$refs.input?.hasUnsentText() === true)
+			{
+				const isDiscarded = await this.askToDiscard();
+
+				if (!isDiscarded)
+				{
+					return false;
+				}
+			}
+
+			this.handleClose();
+
+			return true;
+		},
+		/**
+		 * Settles once the reply on its way has been answered for - saved or refused. The field keeps
+		 * the text until then, and the flag it reports is what the answer arrives as.
+		 */
+		whenSendingSettles(): Promise<void>
+		{
+			return new Promise((resolve) => {
+				const stopWatching = this.$watch(
+					() => this.$refs.input?.isSendingMessage() === true,
+					(isSending: boolean) => {
+						if (!isSending)
+						{
+							stopWatching();
+							resolve();
+						}
+					},
+				);
+			});
+		},
+		/** The question of the discarding, asked through a method of its own so a test can answer it. */
+		askToDiscard(): Promise<boolean>
+		{
+			return askToDiscardUnsentText();
+		},
 	},
 	template: `
 		<NoteThreadPopup
 			v-if="isAnchored"
+			ref="threadPopup"
 			:key="note.id"
 			:anchorX="anchor.x"
 			:anchorY="anchor.y"
@@ -439,12 +668,14 @@ export const NoteThread = defineComponent({
 			:closeLabel="closeText"
 			:testId="threadTestId"
 			:closeTestId="closeTestId"
-			@close="handleClose"
+			@close="handleCloseRequest"
 		>
 			<template #head>
 				<TextSm className="editor-chart-note-thread__title">{{ titleText }}</TextSm>
-				<!-- The completion draws nothing without the right to it, so the gap of the row is what
-					sets it apart and no wrapper of its own is left behind when it is not offered. -->
+			</template>
+			<!-- The completion draws nothing without the right to it, so the gap of the row is what
+				sets it apart and no wrapper of its own is left behind when it is not offered. -->
+			<template #actions>
 				<NoteCompleteAction v-if="!isReadonly" :note="note"/>
 			</template>
 			<div
@@ -461,6 +692,7 @@ export const NoteThread = defineComponent({
 				class="editor-chart-note-thread__messages"
 				ref="list"
 				role="group"
+				@scroll="handleListScroll"
 				:aria-label="messagesLabel"
 				:data-testid="messagesTestId"
 			>
@@ -480,18 +712,28 @@ export const NoteThread = defineComponent({
 					:key="message.id"
 					:message="message"
 					:templateId="templateId"
-					:authorName="authorNameOf(message)"
+					:author="authorOf(message)"
+					:isEditing="message.id === editingMessageId"
 					:readonly="isReadonly"
+					@edit="handleEditRequest(message)"
+					@deleting="handleMessageDeleting"
 				/>
 			</div>
 			<!-- The field stays where it is under the write lock and turns inert instead of leaving:
 				a field that comes and goes takes the reply typed into it along (AC-037d). -->
-			<NoteMessageInput
-				:noteId="note.id"
-				:templateId="templateId"
-				:readonly="isReadonly"
-				@sent="handleSent"
-			/>
+			<div class="editor-chart-note-thread__reply">
+				<NoteMessageInput
+					ref="input"
+					:noteId="note.id"
+					:templateId="templateId"
+					:editedMessage="editingMessage"
+					:readonly="isReadonly"
+					@sent="handleSent"
+					@edited="handleEdited"
+					@cancel-edit="handleCancelEdit"
+					@resized="handleInputResized"
+				/>
+			</div>
 		</NoteThreadPopup>
 	`,
 });

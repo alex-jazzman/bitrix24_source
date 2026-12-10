@@ -18,6 +18,8 @@ use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Repository\RecycleBinRepository;
 use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
 use Bitrix\Note\Internal\Service\History\EventLogService;
+use Bitrix\Note\Internal\Service\PersonalList\PersonalListAudienceResolver;
+use Bitrix\Note\Internal\Service\PersonalList\PersonalListsNotifier;
 use Bitrix\Note\Internal\Service\RecycleBin\RestoreFromRecycleBinService;
 use Bitrix\Note\Internal\Service\Search\SearchIndexService;
 
@@ -37,6 +39,7 @@ class RestoreDocumentFromRecycleBinCommand extends AbstractCommand
 		private readonly DomainEventPublisher $eventPublisher = new DomainEventPublisher(),
 		private readonly EventLogService $eventLogService = new EventLogService(),
 		private readonly BacklinkLifecycleNotifier $backlinkNotifier = new BacklinkLifecycleNotifier(),
+		private readonly PersonalListAudienceResolver $personalListAudienceResolver = new PersonalListAudienceResolver(),
 	) {}
 
 	protected function execute(): Result
@@ -82,6 +85,12 @@ class RestoreDocumentFromRecycleBinCommand extends AbstractCommand
 
 		$connection->commitTransaction();
 
+		// A template is no article: it comes back without history, index, tree push or lifecycle event.
+		if (($result->getData()['isTemplate'] ?? false) === true)
+		{
+			return $result;
+		}
+
 		// Event on the operation's root only (the restored document), not per subtree descendant.
 		// Recorded best-effort after commit: a failure here must not undo the already-committed
 		// restore, matching MoveDocumentCommand and the rest of the Block 0 commands.
@@ -107,8 +116,8 @@ class RestoreDocumentFromRecycleBinCommand extends AbstractCommand
 		}
 
 		$data = $result->getData();
-		$wasArchivedBeforeTrash = (bool)($data['wasArchivedBeforeTrash'] ?? false);
-		if (!$wasArchivedBeforeTrash)
+		$restoredArchived = (bool)($data['restoredArchived'] ?? false);
+		if (!$restoredArchived)
 		{
 			$documentId = (int)($data['documentId'] ?? $record->getDocumentId());
 			$collectionId = (int)($data['collectionId'] ?? 0);
@@ -140,7 +149,7 @@ class RestoreDocumentFromRecycleBinCommand extends AbstractCommand
 		// recipients synchronously — hence the title/hasChildren read outside the deferred job.
 		$restored = $this->documentRepository->getById($documentId);
 		$hasChildrenMap = $this->documentRepository->getHasChildrenMap($collectionId, [$documentId]);
-		$pushService->notifyDocumentGrantees(
+		$granteeDelivery = $pushService->resolveGranteeDelivery(
 			$collectionId,
 			[$documentId],
 			$initiatorUserId,
@@ -150,15 +159,33 @@ class RestoreDocumentFromRecycleBinCommand extends AbstractCommand
 				'parentId' => $parentId,
 				'position' => $position,
 				'title' => $restored !== null ? (string)$restored->getTitle() : '',
+				'emoji' => $restored?->getEmoji(),
 				'hasChildren' => (bool)($hasChildrenMap[$documentId] ?? false),
 			],
 		);
 
+		// The whole branch, bin rows included: descendants trashed with the root carry cascade rows of their own.
+		$audience = PersonalListsNotifier::resolveAudience(function () use ($documentId, $collectionId): array {
+			$subtreeIds = $this->documentRepository->getSubtreeIds(
+				$documentId,
+				$collectionId,
+				true,
+				limit: PersonalListAudienceResolver::DOCUMENT_LIMIT + 1,
+			);
+
+			return $this->personalListAudienceResolver->forTargets($collectionId, $subtreeIds ?: [$documentId], false);
+		});
+		$notifier = new PersonalListsNotifier($pushService);
+
 		$pushService->dispatchAfterCommit(static function () use (
 			$pushService, $documentRepository, $documentId, $collectionId, $parentId, $position, $initiatorUserId,
+			$notifier, $audience, $granteeDelivery,
 		): void {
+			$flag = $notifier->notifyOwners($audience, $collectionId) ? ['ownersNotified' => true] : [];
+
 			$document = $documentRepository->getById($documentId);
 			$title = $document !== null ? (string)$document->getTitle() : '';
+			$emoji = $document?->getEmoji();
 			$hasChildrenMap = $documentRepository->getHasChildrenMap($collectionId, [$documentId]);
 			$hasChildren = (bool)($hasChildrenMap[$documentId] ?? false);
 
@@ -168,11 +195,20 @@ class RestoreDocumentFromRecycleBinCommand extends AbstractCommand
 				'parentId' => $parentId,
 				'position' => $position,
 				'title' => $title,
+				'emoji' => $emoji,
 				'hasChildren' => $hasChildren,
 			];
 
-			$pushService->sendToCollection($collectionId, 'documentRestore', $payload, $initiatorUserId);
-			$pushService->sendToDocument($documentId, 'documentRestore', $payload, $initiatorUserId);
+			$pushService->sendToCollection($collectionId, 'documentRestore', $payload + $flag, $initiatorUserId);
+			$pushService->sendToDocument($documentId, 'documentRestore', $payload + $flag, $initiatorUserId);
+			if ($granteeDelivery !== null)
+			{
+				$pushService->sendToUserChannels(
+					$granteeDelivery['userIds'],
+					'documentRestore',
+					$granteeDelivery['payload'] + $flag,
+				);
+			}
 		});
 	}
 }

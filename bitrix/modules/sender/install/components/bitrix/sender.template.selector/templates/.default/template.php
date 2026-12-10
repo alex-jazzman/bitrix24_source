@@ -35,7 +35,8 @@ $containerId = 'bx-sender-template-selector';
 				'dlgBtnDemo' => Loc::getMessage('SENDER_COMP_TEMPLATE_SELECTOR_DEMO'),
 				'dlgBtnCancel' => Loc::getMessage('SENDER_COMP_TEMPLATE_SELECTOR_CANCEL'),
 				'dlgPreviewTitle' => Loc::getMessage('SENDER_COMP_TEMPLATE_SELECTOR_PREVIEW_TITLE'),
-				'showMore' => Loc::getMessage('SENDER_COMP_TEMPLATE_SELECTOR_SHOW_MORE')
+				'showMore' => Loc::getMessage('SENDER_COMP_TEMPLATE_SELECTOR_SHOW_MORE'),
+				'showMoreError' => Loc::getMessage('SENDER_COMP_TEMPLATE_SELECTOR_SHOW_MORE_ERROR')
 			)
 		))?>);
 	});

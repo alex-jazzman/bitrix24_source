@@ -100,10 +100,12 @@ class CompleteTaskAction extends BaseAction
 		}
 
 		const currentUserId = this.$store.getters[`${Model.Interface}/currentUserId`];
+		const creatorId = task.creator?.id;
+		const isCreator = creatorId !== null && creatorId !== undefined && currentUserId === creatorId;
 
 		return (
 			!Core.getParams().rights.user.admin
-			&& currentUserId !== task.creatorId
+			&& !isCreator
 			&& !this.#hasOpenedResults(payload.taskId)
 		);
 	}

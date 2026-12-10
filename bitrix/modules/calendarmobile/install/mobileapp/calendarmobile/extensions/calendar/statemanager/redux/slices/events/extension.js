@@ -86,6 +86,17 @@ jn.define('calendar/statemanager/redux/slices/events', (require, exports, module
 
 				eventsAdapter.upsertOne(state, { ...event, files, hasUploadedFiles });
 			},
+			eventGuestLinkChanged: (state, { payload }) => {
+				const { eventId, guestLinkUrl } = payload;
+
+				const event = state.entities[eventId];
+				if (!event)
+				{
+					return;
+				}
+
+				eventsAdapter.upsertOne(state, { ...event, guestLinkUrl });
+			},
 		},
 		extraReducers: (builder) => {
 			builder
@@ -115,6 +126,7 @@ jn.define('calendar/statemanager/redux/slices/events', (require, exports, module
 		eventDeleted,
 		eventMeetingStatusChanged,
 		eventFilesChanged,
+		eventGuestLinkChanged,
 	} = actions;
 
 	ReducerRegistry.register(sliceName, reducer);
@@ -125,6 +137,7 @@ jn.define('calendar/statemanager/redux/slices/events', (require, exports, module
 		eventDeleted,
 		eventMeetingStatusChanged,
 		eventFilesChanged,
+		eventGuestLinkChanged,
 
 		// selectors
 		selectByIdAndDate,

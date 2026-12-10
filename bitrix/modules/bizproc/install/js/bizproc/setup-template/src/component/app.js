@@ -1,23 +1,36 @@
-import { ajax, Type } from 'main.core';
-import { EventEmitter, BaseEvent } from 'main.core.events';
+import { ajax, Dom, Runtime, Text, Type } from 'main.core';
+import { BaseEvent, EventEmitter } from 'main.core.events';
 import { LiveAnnouncer } from 'ui.a11y';
-import { BitrixVue } from 'ui.vue3';
-import { ITEM_TYPES, CONSTANT_TYPES, TEMPLATE_SETUP_EVENT_NAME, VALUE_RULE_KEYS } from '../constants';
-import { getValueRuleKind, readRuleBound, VALUE_RULE_KINDS } from '../lib/constant-value-rule/constant-value-rule';
 import { type NodeFormatter } from 'ui.bbcode.formatter';
-import { createDescriptionNodeFormatters } from '../lib/description-markup/description-markup';
-import { FormElement } from './item';
+import { BitrixVue } from 'ui.vue3';
 import 'ui.alerts';
-import 'ui.sidepanel-content';
 import 'ui.forms';
 import 'ui.layout-form';
+import 'ui.sidepanel-content';
 import '../css/style.css';
 
-import type { Block, ConstantItem, ConstantValueRule, FieldsSubmitReview } from '../types';
+import { CONSTANT_TYPES, ITEM_TYPES, TEMPLATE_SETUP_EVENT_NAME, VALUE_RULE_KEYS } from '../constants';
+import { getValueRuleKind, readRuleBound, VALUE_RULE_KINDS } from '../lib/constant-value-rule/constant-value-rule';
+import { createDescriptionNodeFormatters } from '../lib/description-markup/description-markup';
+import { getVisibleItems, isValueEmpty, VISIBILITY_STATES } from '../lib/item-visibility/item-visibility';
+import { buildRecipientWarningLines } from '../lib/recipient-warning/recipient-warning';
+import { type Block, type ConstantItem, type ConstantValueRule, type FieldsSubmitReview } from '../types';
+import { FormElement } from './item';
+import { SetupTemplateMembers } from './members';
 
 const TOTAL_STEPS_COUNT = 2;
 
 const BEFORE_SUBMIT_EVENT = 'Bizproc:SetupTemplate:beforeSubmit';
+
+const RECIPIENT_ACCESS_ACTION = 'biconnector.dashboard.getDigestRecipientAccessIssues';
+// The recipients field reports every added and removed tag, and checking a person costs a right
+// lookup of its own: without a pause ten names picked in a row would buy ten heavy answers, and
+// they would come back in an order of their own.
+const RECIPIENT_ACCESS_DELAY = 400;
+
+// A period pinned to dates rather than named by a preset (VALUE-PERIOD-01): the digest keeps reading
+// the same window, so the form says so whichever way it was opened.
+const FIXED_RANGE_PERIOD_PATTERN = /^range:\d{4}-\d{2}-\d{2}:\d{4}-\d{2}-\d{2}$/;
 
 // The description editor gives the author emphasis, lists and links and nothing else (DTO-01), while
 // the formatter renders everything BBCode can express. Naming the nodes of the editor keeps the two
@@ -29,12 +42,15 @@ const DESCRIPTION_FORMATTER_OPTIONS = Object.freeze({
 });
 
 const FOCUSABLE_SELECTOR = 'input:not([type="hidden"]), textarea, select, button, [role="button"], [tabindex]:not([tabindex="-1"])';
+const COMFORTABLE_VISIBLE_ZONE_TOP = 1 / 3;
+const COMFORTABLE_VISIBLE_ZONE_BOTTOM = 2 / 3;
 
 // @vue/component
 export const ActivatorAppComponent = {
 	name: 'ActivatorAppComponent',
 	components: {
 		FormElement,
+		SetupTemplateMembers,
 		// Loaded on demand: the html formatter drags code-parser, smiley, video-service and typography
 		// along, and this extension rides on the agents grid and the step editor, where the form is
 		// never mounted. The description block is the only user of it, and it is optional. The node
@@ -102,6 +118,15 @@ export const ActivatorAppComponent = {
 			type: String,
 			default: '',
 		},
+		/**
+		 * Hears every submit of the fill flow, so the owner of the panel waits for the one still on
+		 * its way when the panel closes (UI-01). The render-only callback flow is not tracked.
+		 * @type ?FillTracker
+		 */
+		fillTracker: {
+			type: Object,
+			default: null,
+		},
 	},
 	data(): {
 		isLoading: boolean,
@@ -109,6 +134,10 @@ export const ActivatorAppComponent = {
 		formData: { [key: string]: any },
 		validationErrors: { [key: string]: string },
 		dateMissingConstants: { [key: string]: boolean },
+		constantProvisions: { [key: string]: ?Array<string> },
+		recipientSelections: { [key: string]: Array<{ id: number, name: string }> },
+		departmentSelections: { [key: string]: Array<{ id: number, withSubdepartments: boolean, title: string }> },
+		recipientWarnings: { [key: string]: Array<string> },
 		currentStep: number,
 		renderBlocks: Array<Block>,
 		}
@@ -121,6 +150,15 @@ export const ActivatorAppComponent = {
 			// A date and time field with a time but no date: the value is empty while the field looks
 			// filled in, so the check runs on submit and asks for the date by name.
 			dateMissingConstants: {},
+			// What the value of a field provides, as its type answered: a report tells which url parameters
+			// it has, so a field asking for one is shown only by a report that has it.
+			constantProvisions: {},
+			// The people and the departments a user field names, as the field read its own tags: the names
+			// and titles come along because the warning is written with them.
+			recipientSelections: {},
+			departmentSelections: {},
+			// Lines of the warning under a recipients field, as the last answered check left them.
+			recipientWarnings: {},
 			// Local copy so the callback flow (Design A) can swap in the blocks
 			// still required on a repeated needs_review without a remount.
 			renderBlocks: this.blocks,
@@ -133,16 +171,45 @@ export const ActivatorAppComponent = {
 		{
 			return DESCRIPTION_FORMATTER_OPTIONS;
 		},
-		allConstants(): Array<ConstantItem>
+		/**
+		 * Blocks as they are drawn: an item whose condition is not met is dropped, and a block left with
+		 * nothing to show goes with it, so an empty panel with a heading alone never appears.
+		 */
+		visibleBlocks(): Array<Block>
 		{
 			return this.renderBlocks
+				.map((block) => ({ ...block, items: getVisibleItems(block, this.formData, this.constantProvisions) }))
+				.filter((block) => block.items.length > 0)
+			;
+		},
+		/**
+		 * Only the constants on screen: a hidden field is not validated and its value is not sent, so a
+		 * value left over from an earlier choice cannot reach the server behind the user's back.
+		 */
+		allConstants(): Array<ConstantItem>
+		{
+			return this.visibleBlocks
 				.flatMap((block) => block.items)
 				.filter((item) => item.itemType === ITEM_TYPES.CONSTANT)
 			;
 		},
 		isBtnDisabled(): boolean
 		{
-			return this.isLoading;
+			// A form that cannot be sent does not offer the action: the step of the description is not
+			// about saving, so its own button stays alive and still opens the fields.
+			return this.isLoading || (!this.isFirstStep && this.isSetupSessionMissing);
+		},
+		/**
+		 * The copy waits in no session of setup, and the submit of the constants needs one: a copy that
+		 * already went through its setup carries no instance, which is how the wizard opened by the link
+		 * of a notification about a request for access arrives. The values would reach no running step
+		 * on the server, so the form says so instead of sending them nowhere.
+		 *
+		 * The render-only flow needs no session at all - it hands the values to its own callback.
+		 */
+		isSetupSessionMissing(): boolean
+		{
+			return !Type.isFunction(this.onSubmit) && !Type.isStringFilled(this.instanceId);
 		},
 		isFirstStep(): boolean
 		{
@@ -170,6 +237,16 @@ export const ActivatorAppComponent = {
 		{
 			return !this.singleStep;
 		},
+		/**
+		 * The composition belongs to the setup of a launched copy alone. The render-only flow of the
+		 * upgrade review opens the very same fields step (singleStep), and the composition is no part
+		 * of it: the block would ask the server for it and offer managing it where the flow is about
+		 * the constants of the new version.
+		 */
+		showMembers(): boolean
+		{
+			return !Type.isFunction(this.onSubmit);
+		},
 		panelTitle(): string
 		{
 			return this.title || this.$Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_TITLE');
@@ -178,6 +255,106 @@ export const ActivatorAppComponent = {
 		{
 			return this.isFirstStep ? this.proceedToNextStep : this.handleSubmit;
 		},
+		/**
+		 * The report the form is about, if it is about one at all. A form without such a field belongs
+		 * to an agent the recipient check knows nothing about, and nothing is asked for it.
+		 */
+		dashboardConstant(): ?ConstantItem
+		{
+			return this.allConstants.find((item) => item.constantType === CONSTANT_TYPES.BI_DASHBOARD) ?? null;
+		},
+		selectedDashboardId(): ?number
+		{
+			const value = this.dashboardConstant ? this.formData[this.dashboardConstant.id] : null;
+			const id = Text.toInteger(Type.isArray(value) ? value[0] : value);
+
+			return id > 0 ? id : null;
+		},
+		/**
+		 * Scope parameter code to the value chosen for it. A field standing for such a parameter is the
+		 * one shown by the report that provides it, so its own condition names the parameter. Only the
+		 * fields on screen are read: a value of a hidden field does not reach the server either.
+		 */
+		dashboardScopeValues(): { [key: string]: number }
+		{
+			const values = {};
+			if (!this.dashboardConstant)
+			{
+				return values;
+			}
+
+			this.allConstants.forEach((item) => {
+				const condition = item.settings?.visibleWhen;
+				if (
+					condition?.state !== VISIBILITY_STATES.PROVIDES
+					|| condition.constantId !== this.dashboardConstant.id
+					|| !Type.isStringFilled(condition.value)
+				)
+				{
+					return;
+				}
+
+				const rawValue = this.formData[item.id];
+				const selectedValue = Type.isArray(rawValue) ? rawValue[0] : rawValue;
+				const value = Text.toInteger(
+					Type.isPlainObject(selectedValue) ? selectedValue.id : selectedValue,
+				);
+				if (value > 0)
+				{
+					values[condition.value] = value;
+				}
+			});
+
+			return values;
+		},
+		// What the check is asked about apart from the people themselves: the answer goes stale as
+		// soon as any of it changes, and typing in an unrelated field never moves it.
+		recipientAccessSubject(): string
+		{
+			return JSON.stringify([this.selectedDashboardId, this.dashboardScopeValues]);
+		},
+		/**
+		 * Only the fields on screen are read, and the value alone tells a fixed range from a preset:
+		 * the warning costs nothing to the submit and asks nothing of the module the period belongs to.
+		 */
+		periodWarnings(): { [key: string]: Array<string> }
+		{
+			const warnings = {};
+			this.allConstants.forEach((item) => {
+				if (this.isFixedRangeValue(this.formData[item.id]))
+				{
+					warnings[item.id] = [
+						this.$Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_PERIOD_FIXED_RANGE_WARNING'),
+					];
+				}
+			});
+
+			return warnings;
+		},
+		fieldWarnings(): { [key: string]: Array<string> }
+		{
+			const warnings = { ...this.recipientWarnings };
+			Object.entries(this.periodWarnings).forEach(([constantId, lines]) => {
+				warnings[constantId] = [...(warnings[constantId] ?? []), ...lines];
+			});
+
+			return warnings;
+		},
+	},
+	watch: {
+		recipientAccessSubject(): void
+		{
+			Object.keys(this.recipientSelections).forEach((constantId) => {
+				this.scheduleRecipientAccessCheck(constantId);
+			});
+		},
+	},
+	created(): void
+	{
+		// Kept off the reactive state: a debounced runner per recipients field, and the number of the
+		// last check asked for, by which an answer to an older one is recognised.
+		this.recipientAccessRunners = {};
+		this.recipientAccessSequence = 0;
 	},
 	methods: {
 		getFormDataWithDefaultValues(blocks: Array<Block> = this.blocks): { [key: string]: any }
@@ -266,6 +443,17 @@ export const ActivatorAppComponent = {
 		},
 		async handleSubmit(): Promise<void>
 		{
+			if (this.isSetupSessionMissing)
+			{
+				// Before the validation and before the beforeSubmit event: there is nothing to collect
+				// and nobody to save it, and the nested controls must not start their own saves either.
+				this.submitError = this.$Bitrix.Loc.getMessage(
+					'BIZPROC_JS_AI_AGENTS_ACTIVATOR_SETUP_SESSION_MISSING',
+				);
+
+				return;
+			}
+
 			if (!this.validateForm())
 			{
 				// client-side validation only highlights fields; the screen reader
@@ -273,31 +461,26 @@ export const ActivatorAppComponent = {
 				// first invalid field (which then reads its aria-invalid + error text)
 				LiveAnnouncer.announce(this.getValidationSummaryMessage(), 'assertive');
 				const target = await this.syncErrorAnchors();
-				target?.focus();
+				this.focusInvalidTarget(target);
 
 				return;
 			}
 
 			this.isLoading = true;
 			this.submitError = '';
+
+			const submission: Promise<void> = this.submit();
+			if (!Type.isFunction(this.onSubmit))
+			{
+				// Handed to the tracker from the very start of the submit and not from the fill request:
+				// the panel may close while the before-submit handlers still run or while the fill is on
+				// its way, and the owner still has to wait for it to end.
+				this.fillTracker?.track(submission);
+			}
+
 			try
 			{
-				const eventRes: boolean[] = await EventEmitter.emitAsync(BEFORE_SUBMIT_EVENT);
-				if (eventRes.includes(false))
-				{
-					this.isLoading = false;
-
-					return;
-				}
-
-				if (Type.isFunction(this.onSubmit))
-				{
-					await this.submitViaCallback();
-				}
-				else
-				{
-					await this.submitViaFillRequest();
-				}
+				await submission;
 			}
 			catch (error)
 			{
@@ -305,6 +488,23 @@ export const ActivatorAppComponent = {
 			}
 
 			this.isLoading = false;
+		},
+		async submit(): Promise<void>
+		{
+			const eventRes: boolean[] = await EventEmitter.emitAsync(BEFORE_SUBMIT_EVENT);
+			if (eventRes.includes(false))
+			{
+				return;
+			}
+
+			if (Type.isFunction(this.onSubmit))
+			{
+				await this.submitViaCallback();
+
+				return;
+			}
+
+			await this.submitViaFillRequest();
 		},
 		async submitViaFillRequest(): Promise<void>
 		{
@@ -409,18 +609,167 @@ export const ActivatorAppComponent = {
 		{
 			this.dateMissingConstants[constantId] = isDateMissing;
 		},
-		isValueEmpty(value: any): boolean
+		/**
+		 * `null` means the answer is still on its way; dropping the entry means nothing was answered at
+		 * all, and a field conditioned on it is then shown rather than lost.
+		 */
+		onConstantProvisions(constantId: string, provided: ?Array<string>): void
 		{
-			// A list of values is empty when every row of it is: getPreparedDataForRequest drops empty
-			// rows, so a list of blank rows reaches the server as no value at all.
-			if (Type.isArray(value))
+			if (provided === undefined)
 			{
-				return value.every((item) => this.isValueEmpty(item));
+				delete this.constantProvisions[constantId];
+
+				return;
 			}
 
-			const stringValue = (value ?? '').toString();
+			this.constantProvisions[constantId] = provided;
+		},
+		/**
+		 * The people and the departments a recipients field now holds, already told apart by the field.
+		 */
+		onConstantRecipients(
+			constantId: string,
+			recipients: Array<{ id: number, name: string }>,
+			departments: Array<{ id: number, withSubdepartments: boolean, title: string }> = [],
+		): void
+		{
+			this.recipientSelections[constantId] = recipients;
+			this.departmentSelections[constantId] = departments;
+			this.scheduleRecipientAccessCheck(constantId);
+		},
+		scheduleRecipientAccessCheck(constantId: string): void
+		{
+			if (!this.recipientAccessRunners[constantId])
+			{
+				this.recipientAccessRunners[constantId] = Runtime.debounce(() => {
+					void this.checkRecipientAccess(constantId);
+				}, RECIPIENT_ACCESS_DELAY);
+			}
 
-			return stringValue.trim().length === 0;
+			this.recipientAccessRunners[constantId]();
+		},
+		/**
+		 * Who of the chosen people and departments will not be sent the digest, asked of the module the
+		 * report belongs to. A check that did not answer says nothing at all: a warning made out of a
+		 * failed request would stand in the way of a setting it knows nothing about.
+		 */
+		async checkRecipientAccess(constantId: string): Promise<void>
+		{
+			const dashboardId = this.selectedDashboardId;
+			const recipients = this.recipientSelections[constantId] ?? [];
+			const departments = this.departmentSelections[constantId] ?? [];
+			if (dashboardId === null || (recipients.length === 0 && departments.length === 0))
+			{
+				delete this.recipientWarnings[constantId];
+
+				return;
+			}
+
+			this.recipientAccessSequence++;
+			const sequence = this.recipientAccessSequence;
+
+			try
+			{
+				const data = {
+					id: dashboardId,
+					recipients: recipients.map((recipient) => recipient.id),
+					scopeValues: this.dashboardScopeValues,
+				};
+				if (departments.length > 0)
+				{
+					data.departments = departments.map(({ id, withSubdepartments }) => ({ id, withSubdepartments }));
+				}
+
+				const response = await this.requestRecipientAccessIssues(data);
+
+				// An answer to a request that is no longer the last one describes a form that has moved on.
+				if (sequence !== this.recipientAccessSequence)
+				{
+					return;
+				}
+
+				this.recipientWarnings[constantId] = this.getRecipientWarningLines(response?.data, recipients, departments);
+			}
+			catch
+			{
+				if (sequence === this.recipientAccessSequence)
+				{
+					delete this.recipientWarnings[constantId];
+				}
+			}
+		},
+		// The report goes under the key the action's own parameter is bound to: `id`, not its name.
+		requestRecipientAccessIssues(
+			data: {
+				id: number,
+				recipients: Array<number>,
+				scopeValues: { [key: string]: number },
+				departments?: Array<{ id: number, withSubdepartments: boolean }>,
+			},
+		): Promise<Object>
+		{
+			return ajax.runAction(RECIPIENT_ACCESS_ACTION, { data });
+		},
+		/**
+		 * What leaves the digest with no one to reach at all goes first, as the server wrote it; the rest
+		 * is grouped by reason, with the names and titles the form knows.
+		 */
+		getRecipientWarningLines(
+			data: ?Object,
+			recipients: Array<{ id: number, name: string }>,
+			departments: Array<{ id: number, withSubdepartments: boolean, title: string }> = [],
+		): Array<string>
+		{
+			if (!Type.isPlainObject(data))
+			{
+				return [];
+			}
+
+			const names = new Map(recipients.map((recipient) => [recipient.id, recipient.name]));
+			const setupLines = (data.setupIssues ?? [])
+				.map((issue) => issue.text)
+				.filter((text) => Type.isStringFilled(text))
+			;
+
+			const recipientIssues = (data.recipients ?? [])
+				.map((issue) => ({ name: names.get(Text.toInteger(issue.id)), code: issue.code, text: issue.text }))
+				.filter((issue) => Type.isStringFilled(issue.name) && Type.isStringFilled(issue.text))
+			;
+
+			const departmentIssues = (data.departments ?? []).map((issue) => ({
+				id: Text.toInteger(issue.id),
+				state: issue.state,
+				withoutAccess: Type.isNil(issue.withoutAccess) ? null : Text.toInteger(issue.withoutAccess),
+				total: Type.isNil(issue.total) ? null : Text.toInteger(issue.total),
+			}));
+
+			return [
+				...setupLines,
+				...buildRecipientWarningLines({
+					recipients: recipientIssues,
+					departments: departmentIssues,
+					departmentTitles: new Map(departments.map((department) => [department.id, department.title])),
+					isTruncated: data.isTruncated === true,
+					checkedCount: Text.toInteger(data.checkedCount),
+					isDepartmentTruncated: data.isDepartmentTruncated === true,
+					checkedDepartmentCount: Text.toInteger(data.checkedDepartmentCount),
+					hasScopeValue: Object.keys(this.dashboardScopeValues ?? {}).length > 0,
+				}),
+			];
+		},
+		isValueEmpty(value: any): boolean
+		{
+			return isValueEmpty(value);
+		},
+		isFixedRangeValue(value: any): boolean
+		{
+			const values = Type.isArray(value) ? value : [value];
+
+			return values.some((single) => {
+				const id = Type.isPlainObject(single) ? single.id : single;
+
+				return Type.isString(id) && FIXED_RANGE_PERIOD_PATTERN.test(id);
+			});
 		},
 		validateForm(): boolean
 		{
@@ -599,6 +948,85 @@ export const ActivatorAppComponent = {
 			const focusable = content.querySelector(FOCUSABLE_SELECTOR);
 			focusable?.focus();
 		},
+		focusInvalidTarget(target: ?HTMLElement): void
+		{
+			if (!target)
+			{
+				return;
+			}
+
+			try
+			{
+				target.focus({ preventScroll: true });
+			}
+			catch
+			{
+				target.focus();
+			}
+
+			this.scrollInvalidRowIntoView(target);
+		},
+		scrollInvalidRowIntoView(target: HTMLElement): void
+		{
+			const row = target.closest('.ui-form-row');
+			if (!row)
+			{
+				return;
+			}
+
+			const container = this.findScrollableContainer(row);
+			if (!container)
+			{
+				row.scrollIntoView({ block: 'center', inline: 'nearest' });
+
+				return;
+			}
+
+			if (this.isInvalidRowComfortablyVisible(row, container))
+			{
+				return;
+			}
+
+			const rowBox = row.getBoundingClientRect();
+			const containerBox = container.getBoundingClientRect();
+			container.scrollTop += (rowBox.top + rowBox.height / 2) - (containerBox.top + containerBox.height / 2);
+		},
+		findScrollableContainer(row: HTMLElement): ?HTMLElement
+		{
+			let container = row.parentElement;
+			while (container && container !== document.body)
+			{
+				if (this.isScrollableContainer(container))
+				{
+					return container;
+				}
+
+				container = container.parentElement;
+			}
+
+			return null;
+		},
+		isScrollableContainer(container: HTMLElement): boolean
+		{
+			if (container.scrollHeight <= container.clientHeight)
+			{
+				return false;
+			}
+
+			const overflowY = getComputedStyle(container).overflowY;
+
+			return ['auto', 'scroll', 'overlay'].includes(overflowY);
+		},
+		isInvalidRowComfortablyVisible(row: HTMLElement, container: HTMLElement): boolean
+		{
+			const rowBox = row.getBoundingClientRect();
+			const containerBox = container.getBoundingClientRect();
+			const comfortableTop = containerBox.top + (containerBox.height * COMFORTABLE_VISIBLE_ZONE_TOP);
+			const comfortableBottom = containerBox.top + (containerBox.height * COMFORTABLE_VISIBLE_ZONE_BOTTOM);
+			const rowCenter = rowBox.top + (rowBox.height / 2);
+
+			return rowCenter >= comfortableTop && rowCenter <= comfortableBottom;
+		},
 		/**
 		 * Invalid rows carry the --error modifier (constant.js). A row whose control
 		 * cannot take focus (the uploader drop zone) is turned into a real tab stop
@@ -618,18 +1046,18 @@ export const ActivatorAppComponent = {
 
 			let firstTarget = null;
 			content.querySelectorAll('.ui-form-row').forEach((row) => {
-				const isInvalid = row.classList.contains('--error');
+				const isInvalid = Dom.hasClass(row, '--error');
 				const focusable = row.querySelector(FOCUSABLE_SELECTOR);
 
 				if (isInvalid && !focusable)
 				{
 					row.setAttribute('tabindex', '0');
-					row.dataset.a11yErrorAnchor = 'true';
+					row.setAttribute('data-a11y-error-anchor', 'true');
 				}
-				else if (row.dataset.a11yErrorAnchor === 'true')
+				else if (row.getAttribute('data-a11y-error-anchor') === 'true')
 				{
 					row.removeAttribute('tabindex');
-					delete row.dataset.a11yErrorAnchor;
+					row.removeAttribute('data-a11y-error-anchor');
 				}
 
 				if (isInvalid && !firstTarget)
@@ -707,10 +1135,19 @@ export const ActivatorAppComponent = {
 						</div>
 					</template>
 					<template v-else>
+						<div
+							v-if="isSetupSessionMissing"
+							class="ui-alert ui-alert-warning"
+							data-test-id="bizproc-setup-template__form-session-warning"
+						>
+							<span class="ui-alert-message">
+								{{ $Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_SETUP_SESSION_MISSING') }}
+							</span>
+						</div>
 						<div v-if="submitError" class="ui-alert ui-alert-danger" role="alert">
 							<span class="ui-alert-message">{{ submitError }}</span>
 						</div>
-						<template v-for="block in renderBlocks" :key="block.id">
+						<template v-for="block in visibleBlocks" :key="block.id">
 							<div class="ui-slider-section">
 								<div class="ui-slider-content-box">
 									<FormElement
@@ -719,12 +1156,16 @@ export const ActivatorAppComponent = {
 										:item="item"
 										:formData="formData"
 										:errors="validationErrors"
+										:warnings="fieldWarnings"
 										@constantUpdate="onConstantUpdate"
 										@constantDateMissing="onConstantDateMissing"
+										@constantProvisions="onConstantProvisions"
+										@constantRecipients="onConstantRecipients"
 									/>
 								</div>
 							</div>
 						</template>
+						<SetupTemplateMembers v-if="showMembers" :templateId="templateId"/>
 					</template>
 				</div>
 			</div>

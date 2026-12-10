@@ -7,12 +7,22 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 use Bitrix\Bizproc\Workflow\Template\Entity\WorkflowTemplateSectionTable;
 use Bitrix\Bizproc\Workflow\Template\Entity\WorkflowTemplateTable;
-use Bitrix\Bizproc\Workflow\Template\WorkflowTemplateSettingsTable;
 use Bitrix\Bizproc\Api\Request\WorkflowStateService\GetAverageWorkflowDurationRequest;
 use Bitrix\Bizproc\Api\Service\WorkflowStateService;
+use Bitrix\Bizproc\Internal\Config\StartListOrder;
 use Bitrix\Bizproc\Internal\Container;
 use Bitrix\Bizproc\Internal\Service\Document\DocumentsResolver;
+use Bitrix\Bizproc\Internal\Service\StartList\StartListAccessService;
+use Bitrix\Bizproc\Internal\Service\StartList\StartListOrderService;
+use Bitrix\Bizproc\Internal\Service\StartStat\PopularityReader;
+use Bitrix\Bizproc\Internal\Service\WorkflowTemplate\ManualStartAccessService;
+use Bitrix\Bizproc\Internal\Service\WorkflowTemplate\ManualStartTemplateAvailabilityService;
+use Bitrix\Bizproc\Internal\Service\WorkflowTemplate\StartListCategoryCondition;
 use Bitrix\Bizproc\Public\Provider\PilotVisibilityProvider;
+use Bitrix\Bizproc\Public\Service\Analytics\EditorLink;
+use Bitrix\Bizproc\Public\Service\Analytics\EntryPoint;
+use Bitrix\Bizproc\Starter\Dto\ContextDto;
+use Bitrix\Bizproc\Starter\Enum\ManualStartSurface;
 use Bitrix\Bizproc\Workflow\Template\WorkflowTemplateUserOptionTable;
 use Bitrix\Main\Engine\Contract\Controllerable;
 use Bitrix\Main\Engine\CurrentUser;
@@ -26,6 +36,7 @@ use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\ORM\Fields\Relations\Reference;
 use Bitrix\Bizproc\Api\Enum\ErrorMessage;
+use Bitrix\Bizproc\Api\Enum\Template\WorkflowTemplateType;
 
 class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Controllerable
 {
@@ -34,6 +45,12 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 	private string $filterId = 'bizproc_workflow_start_list_filter';
 
 	private ErrorCollection $errorCollection;
+
+	/** Kept apart so that a case can make the read of the aggregate fail. */
+	private ?PopularityReader $popularityReader = null;
+
+	private ?ManualStartAccessService $manualStartAccess = null;
+	private ?ManualStartTemplateAvailabilityService $manualStartAvailability = null;
 
 	public function __construct($component = null)
 	{
@@ -167,7 +184,7 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 			? $singleDocument['editorUrl']
 			: ''
 		;
-		$this->arResult['bizprocNewEditorUrl'] = '/bizprocdesigner/editor?ID=#ID#';
+		$this->arResult['bizprocNewEditorUrl'] = $this->getBizprocNewEditorUrl();
 
 		$this->arResult['signedDocumentType'] = $singleDocument
 			? $singleDocument['signedDocumentType']
@@ -245,6 +262,21 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 			CBPCanUserOperateOperation::StartWorkflow,
 			$this->getCurrentUserId(),
 			$documentId,
+		);
+	}
+
+	private function canReachStartsOfDocument(array $document): bool
+	{
+		if ($this->canStartWorkflow($document['documentId']))
+		{
+			return true;
+		}
+
+		return $this->getManualStartAccess()->canReachManualStarts(
+			$this->getCurrentUserId(),
+			$document['documentType'],
+			$document['documentId'],
+			$this->manualStartContextOf(null),
 		);
 	}
 
@@ -377,6 +409,10 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 		return $pageNavigation;
 	}
 
+	/**
+	 * The templates of the grid: what the query found, narrowed to the pairs of template and document
+	 * this employee may really start, and ordered.
+	 */
 	private function fillGridData(): void
 	{
 		$documents = $this->getDocumentContexts();
@@ -389,24 +425,348 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 
 		$resultCollection = $this->buildTemplateQuery($documents)->fetchCollection();
 
+		$sectionService = Container::getSectionService();
+		$templateIds = $resultCollection->getIdList();
+		$templateSectionsMap = $sectionService->getTemplateSectionsMap($templateIds);
+		$templateTriggerSectionsMap = $sectionService->getTemplateTriggerSectionsMap($templateIds);
+
+		$allowedMatches = $this->filterStartableMatches(
+			$resultCollection,
+			$this->buildTemplateDocumentMatches(
+				$resultCollection,
+				$documents,
+				$templateSectionsMap,
+				$templateTriggerSectionsMap,
+			),
+		);
+
+		$this->arResult['gridData'] = $this->buildGridRows(
+			$this->orderTemplates($resultCollection, $allowedMatches),
+			$allowedMatches,
+			$this->buildDocumentsByTypeKey($documents),
+		);
+	}
+
+	/**
+	 * Every document of the list a template is offered on, in the order of the documents. What makes a
+	 * pair is the business of the list - the type of the document, a section, a section of a trigger -
+	 * and whether the pair may be started is the business of {@see StartListAccessService}.
+	 *
+	 * A node template reached through a section is started by the button of its trigger, and only a manual
+	 * start trigger may be pressed by hand. So such a template gets a pair only for a document one of its
+	 * manual start triggers is set up on, section and category included, and the pair carries that trigger.
+	 *
+	 * @return array<int, list<array{document: array, triggerType: string|null}>>
+	 */
+	private function buildTemplateDocumentMatches(
+		iterable $templates,
+		array $documents,
+		array $templateSectionsMap,
+		array $templateTriggerSectionsMap,
+	): array
+	{
+		$this->prewarmManualStartTriggers($templates, $documents);
+
+		$matches = [];
+		foreach ($templates as $template)
+		{
+			$templateId = (int)$template->getId();
+
+			$templateMatches = [];
+			foreach ($documents as $document)
+			{
+				$documentMatch = $this->resolveTemplateDocumentMatch(
+					$document,
+					$template,
+					$templateSectionsMap[$templateId] ?? [],
+					$templateTriggerSectionsMap[$templateId] ?? [],
+				);
+				if ($documentMatch === null)
+				{
+					continue;
+				}
+
+				$templateMatches[] = [
+					'document' => $document,
+					'triggerType' => $documentMatch['triggerType'],
+				];
+			}
+
+			if ($templateMatches)
+			{
+				$matches[$templateId] = $templateMatches;
+			}
+		}
+
+		return $matches;
+	}
+
+	private function prewarmManualStartTriggers(iterable $templates, array $documents): void
+	{
+		$nodeTemplateIds = [];
+		foreach ($templates as $template)
+		{
+			if ($this->isNodeTemplate($template))
+			{
+				$nodeTemplateIds[] = (int)$template->getId();
+			}
+		}
+
+		if (!$nodeTemplateIds)
+		{
+			return;
+		}
+
+		$availability = $this->getManualStartAvailability();
+		foreach ($documents as $document)
+		{
+			$availability->getAvailableTemplateIds(array_fill_keys($nodeTemplateIds, $document['documentType']));
+		}
+	}
+
+	private function isNodeTemplate(\Bitrix\Bizproc\Workflow\Template\Tpl $template): bool
+	{
+		return (string)$template->getType() === WorkflowTemplateType::Nodes->value;
+	}
+
+	private function filterStartableMatches(iterable $templates, array $matches): array
+	{
+		$templateTypes = [];
+		foreach ($templates as $template)
+		{
+			$templateTypes[(int)$template->getId()] = (string)$template->getType();
+		}
+
+		$userId = $this->getCurrentUserId();
+		$manualStartAccess = $this->getManualStartAccess();
+		$this->prewarmManualStartAccess($userId, $matches, $templateTypes);
+
+		$decisions = [];
+		$legacyMatches = [];
+		foreach ($matches as $templateId => $pairs)
+		{
+			$templateId = (int)$templateId;
+			foreach ($pairs as $pair)
+			{
+				$documentType = $pair['document']['documentType'];
+				$isPolicyApplied = $manualStartAccess->isPolicyApplied(
+					$templateId,
+					$documentType,
+					$this->manualStartContextOf($pair['triggerType']),
+					$templateTypes[$templateId] ?? null,
+				);
+
+				if (!$isPolicyApplied)
+				{
+					$legacyMatches[$templateId][] = $pair;
+
+					continue;
+				}
+
+				$decisions[$this->pairKey($templateId, $pair)] = $manualStartAccess->canStart(
+					$userId,
+					$templateId,
+					$documentType,
+					$pair['document']['documentId'],
+					['WorkflowTemplateId' => $templateId],
+				);
+			}
+		}
+
+		foreach ((new StartListAccessService())->filter($userId, $legacyMatches) as $templateId => $pairs)
+		{
+			foreach ($pairs as $pair)
+			{
+				$decisions[$this->pairKey((int)$templateId, $pair)] = true;
+			}
+		}
+
+		$allowedMatches = [];
+		foreach ($matches as $templateId => $pairs)
+		{
+			$templateId = (int)$templateId;
+			foreach ($pairs as $pair)
+			{
+				if ($decisions[$this->pairKey($templateId, $pair)] ?? false)
+				{
+					$allowedMatches[$templateId][] = $pair;
+				}
+			}
+		}
+
+		return $allowedMatches;
+	}
+
+	private function prewarmManualStartAccess(int $userId, array $matches, array $templateTypes): void
+	{
+		$groups = [];
+		foreach ($matches as $templateId => $pairs)
+		{
+			$templateId = (int)$templateId;
+			foreach ($pairs as $pair)
+			{
+				$documentType = $pair['document']['documentType'];
+				$groupKey = implode('|', $documentType) . '@' . ($pair['triggerType'] ?? '');
+
+				$groups[$groupKey] ??= [
+					'documentType' => $documentType,
+					'context' => $this->manualStartContextOf($pair['triggerType']),
+					'templateTypes' => [],
+				];
+				$groups[$groupKey]['templateTypes'][$templateId] = $templateTypes[$templateId] ?? '';
+			}
+		}
+
+		$manualStartAccess = $this->getManualStartAccess();
+		foreach ($groups as $group)
+		{
+			$manualStartAccess->prewarm(
+				$userId,
+				$group['templateTypes'],
+				$group['documentType'],
+				$group['context'],
+			);
+		}
+	}
+
+	private function pairKey(int $templateId, array $pair): string
+	{
+		return implode('@', [
+			$templateId,
+			implode('|', $pair['document']['documentId']),
+			$pair['triggerType'] ?? '',
+		]);
+	}
+
+	private function manualStartContextOf(?string $triggerType): ContextDto
+	{
+		return ContextDto::manualWebEntry(
+			'bizproc',
+			$triggerType ? ManualStartSurface::TriggerButton : ManualStartSurface::StartForm,
+		);
+	}
+
+	private function getManualStartAccess(): ManualStartAccessService
+	{
+		return $this->manualStartAccess ??= new ManualStartAccessService($this->getManualStartAvailability());
+	}
+
+	private function getManualStartAvailability(): ManualStartTemplateAvailabilityService
+	{
+		return $this->manualStartAvailability ??= new ManualStartTemplateAvailabilityService();
+	}
+
+	/**
+	 * The templates to draw, in the order to draw them. The order of the query is what the grid keeps
+	 * until the option of the portal turns the new one on.
+	 *
+	 * @return \Bitrix\Bizproc\Workflow\Template\Tpl[]
+	 */
+	private function orderTemplates(iterable $templates, array $allowedMatches): array
+	{
+		$allowedTemplates = [];
+		foreach ($templates as $template)
+		{
+			if (isset($allowedMatches[(int)$template->getId()]))
+			{
+				$allowedTemplates[] = $template;
+			}
+		}
+
+		return StartListOrder::isEnabled()
+			? $this->applyStartListOrder($allowedTemplates)
+			: $allowedTemplates
+		;
+	}
+
+	/**
+	 * Pinned first, then published for the first time within the novelty window, then by the number of
+	 * manual starts that finished successfully. An unreadable aggregate is not a broken list: every
+	 * template counts as zero, one warning goes to the log, and the rows keep the order of the query.
+	 *
+	 * @param \Bitrix\Bizproc\Workflow\Template\Tpl[] $templates
+	 *
+	 * @return \Bitrix\Bizproc\Workflow\Template\Tpl[]
+	 */
+	private function applyStartListOrder(array $templates): array
+	{
+		if (!$templates)
+		{
+			return [];
+		}
+
+		$now = new \Bitrix\Main\Type\DateTime();
+
+		$items = [];
+		$templatesById = [];
+		foreach ($templates as $template)
+		{
+			$templateId = (int)$template->getId();
+			$templatesById[$templateId] = $template;
+			$items[] = [
+				'id' => $templateId,
+				'pinId' => $template->sysGetRuntime('PIN')?->getId(),
+				'firstPublishedAt' => $template->getFirstPublishedAt(),
+			];
+		}
+
+		$this->popularityReader ??= new PopularityReader();
+
+		$window = PopularityReader::window($now);
+		$read = $this->popularityReader->read(array_keys($templatesById), $window['from'], $window['to']);
+		if (!$read->isSuccess())
+		{
+			$this->warnPopularityIsUnread($read->getErrorMessages());
+		}
+
+		$orderedTemplates = [];
+		$orderedIds = (new StartListOrderService())->getOrderedIds(
+			$items,
+			$read->isSuccess() ? $read->getData()['popularity'] : [],
+			$now,
+		);
+		foreach ($orderedIds as $templateId)
+		{
+			$orderedTemplates[] = $templatesById[$templateId];
+		}
+
+		return $orderedTemplates;
+	}
+
+	/**
+	 * @param string[] $errorMessages
+	 */
+	private function warnPopularityIsUnread(array $errorMessages): void
+	{
+		try
+		{
+			$logger = (new \Bitrix\Main\Diag\LoggerFactory())->createById('bizproc.start_list_order');
+			$logger?->warning('Bizproc: the start list is ordered without the popularity of its templates', [
+				'error' => implode('; ', $errorMessages),
+			]);
+		}
+		catch (\Throwable)
+		{
+			// a log nobody could write is no reason to take the list down
+		}
+	}
+
+	/**
+	 * @param \Bitrix\Bizproc\Workflow\Template\Tpl[] $templates
+	 */
+	private function buildGridRows(array $templates, array $allowedMatches, array $documentsByTypeKey): array
+	{
 		$jsHandlerStart = "BX.Bizproc.Component.WorkflowStartList.Instance.startWorkflow(event, '%s', '%s', %s, %s);";
 
 		$gridData = [];
-		$templateIds = $resultCollection->getIdList();
-		$sectionService = Container::getSectionService();
-		$templateSectionsMap = $sectionService->getTemplateSectionsMap($templateIds);
-		$templateTriggerSectionsMap = $sectionService->getTemplateTriggerSectionsMap($templateIds);
-		$documentsByTypeKey = $this->buildDocumentsByTypeKey($documents);
-		foreach ($resultCollection as $template)
+		foreach ($templates as $template)
 		{
 			$templateId = $template->getId();
 
 			$instancesView = new \Bitrix\Bizproc\UI\WorkflowTemplateInstancesView($templateId);
 			$templateStartData = $this->resolveTemplateStartData(
-				$template,
-				$documents,
-				$templateSectionsMap[$templateId] ?? [],
-				$templateTriggerSectionsMap[$templateId] ?? [],
+				$template->getDocumentComplexType(),
+				$allowedMatches[$templateId],
 			);
 
 			$triggerType = $templateStartData['triggerType'];
@@ -453,7 +813,7 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 			];
 		}
 
-		$this->arResult['gridData'] = $gridData;
+		return $gridData;
 	}
 
 	private function buildTemplateQuery(array $documents): \Bitrix\Main\ORM\Query\Query
@@ -463,7 +823,7 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 
 		$result =
 			WorkflowTemplateTable::query()
-				->setSelect(['ID', 'NAME', 'DESCRIPTION', 'TYPE', 'MODULE_ID', 'ENTITY', 'DOCUMENT_TYPE'])
+				->setSelect($this->getTemplateSelect())
 				->registerRuntimeField(
 					'SECTION',
 					new \Bitrix\Main\ORM\Fields\Relations\Reference(
@@ -641,9 +1001,32 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 		HTML;
 	}
 
+	/**
+	 * The date of the first publication is read by the new order alone, so a portal that keeps the
+	 * previous one does not pay for a column it never looks at.
+	 */
+	private function getTemplateSelect(): array
+	{
+		$select = ['ID', 'NAME', 'DESCRIPTION', 'TYPE', 'MODULE_ID', 'ENTITY', 'DOCUMENT_TYPE'];
+		if (StartListOrder::isEnabled())
+		{
+			$select[] = 'FIRST_PUBLISHED_AT';
+		}
+
+		return $select;
+	}
+
+	/**
+	 * The new order groups the rows in PHP and keeps the order of equals within a group, so the query
+	 * gives it the base of that order - the name of the template - instead of the sort field, which the
+	 * new order has no place for.
+	 */
 	private function getGridOrder(): array
 	{
-		return ['SORT' => 'ASC'];
+		return StartListOrder::isEnabled()
+			? ['NAME' => 'ASC', 'ID' => 'DESC']
+			: ['SORT' => 'ASC']
+		;
 	}
 
 	private function buildDocumentFilter(
@@ -668,16 +1051,9 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 		$categoryId = $document['categoryId'];
 		if ($categoryId !== null && isset($filterData['fields']['SYSTEM_PRESET']))
 		{
-			$settingsAlias = 'SETTINGS_' . $index;
-			$query->registerRuntimeField(new \Bitrix\Main\Entity\ReferenceField(
-				$settingsAlias,
-				WorkflowTemplateSettingsTable::class,
-				\Bitrix\Main\ORM\Query\Join::on('this.ID', 'ref.TEMPLATE_ID')
-					->where('ref.NAME', WorkflowTemplateSettingsTable::SHOW_CATEGORY_PREFIX . $categoryId),
-				['join_type' => 'LEFT']
-			));
-
-			$conditionTree->whereNot($settingsAlias . '.VALUE', 'N');
+			$conditionTree->where(
+				(new StartListCategoryCondition())->applyShownInCategory($query, $categoryId, 'SETTINGS_' . $index),
+			);
 		}
 
 		$documentFilter = \Bitrix\Main\ORM\Query\Query::filter()
@@ -868,7 +1244,7 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 		$allowedDocuments = [];
 		foreach ($documents as $document)
 		{
-			if ($this->canStartWorkflow($document['documentId']))
+			if ($this->canReachStartsOfDocument($document))
 			{
 				$allowedDocuments[] = $document;
 			}
@@ -960,9 +1336,20 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 		);
 	}
 
+	/**
+	 * The entry point is appended as a string: the #ID# placeholder of the address is substituted by the page script.
+	 * An empty address stays empty, the page script tells by it that the editor is not available.
+	 */
 	private function resolveEditorUrl(array $documentType): string
 	{
-		return CBPRuntime::getRuntime()->getDocumentService()->getBizprocEditorUrl($documentType) ?? '';
+		$editorUrl = CBPRuntime::getRuntime()->getDocumentService()->getBizprocEditorUrl($documentType) ?? '';
+
+		return $editorUrl === '' ? '' : EditorLink::withEntryPoint($editorUrl, EntryPoint::StartList);
+	}
+
+	private function getBizprocNewEditorUrl(): string
+	{
+		return EditorLink::withEntryPoint('/bizprocdesigner/editor?ID=#ID#', EntryPoint::StartList);
 	}
 
 	private function buildGridId(array $documents): string
@@ -1051,12 +1438,7 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 
 	private function buildCategoryFilter(int $categoryId): ConditionTree
 	{
-		return \Bitrix\Main\ORM\Query\Query::filter()
-			->logic('or')
-			->where('SECTION.PATH', $categoryId)
-			->whereNull('SECTION.PATH')
-			->where('SECTION.PATH', '')
-		;
+		return (new StartListCategoryCondition())->sectionCondition('SECTION', $categoryId);
 	}
 
 	private function resolveCategoryId(?array $documentId): ?int
@@ -1076,33 +1458,22 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 		return $cache[$cacheKey];
 	}
 
-	private function resolveTemplateStartData(
-		\Bitrix\Bizproc\Workflow\Template\Tpl $template,
-		array $documents,
-		array $templateSections,
-		array $templateTriggerSections,
-	): array
+	/**
+	 * The start of a row is built out of the allowed pairs only, so neither the documents the row offers
+	 * nor the document it prefers can be one the employee may not start the template on.
+	 *
+	 * @param list<array{document: array, triggerType: string|null}> $allowedMatches
+	 */
+	private function resolveTemplateStartData(array $templateDocumentType, array $allowedMatches): array
 	{
-		$templateDocumentType = $template->getDocumentComplexType();
 		$templateStartData = $this->createTemplateStartData($templateDocumentType);
 
-		foreach ($documents as $document)
+		foreach ($allowedMatches as $match)
 		{
-			$documentMatch = $this->resolveTemplateDocumentMatch(
-				$document,
-				$templateDocumentType,
-				$templateSections,
-				$templateTriggerSections,
-			);
-			if ($documentMatch === null)
-			{
-				continue;
-			}
-
 			$this->applyDocumentMatchToTemplateStartData(
 				$templateStartData,
-				$document['documentTypeKey'],
-				$documentMatch['triggerType'],
+				$match['document']['documentTypeKey'],
+				$match['triggerType'],
 			);
 		}
 
@@ -1126,19 +1497,34 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 
 	private function resolveTemplateDocumentMatch(
 		array $document,
-		array $templateDocumentType,
+		\Bitrix\Bizproc\Workflow\Template\Tpl $template,
 		array $templateSections,
 		array $templateTriggerSections,
 	): ?array
 	{
+		$isNodeTemplate = $this->isNodeTemplate($template);
+		if ($isNodeTemplate)
+		{
+			$templateTriggerSections = $this->filterManualStartTriggerSections(
+				(int)$template->getId(),
+				$document['documentType'],
+				$templateTriggerSections,
+			);
+		}
+
 		$triggerType = $this->findTriggerTypeByTemplateSection(
 			$templateTriggerSections,
 			$document['templateSection'],
 			$document['categoryId'],
 		);
-		$hasSectionMatch = $this->hasTemplateSectionMatch($templateSections, $document['templateSection']);
-		$hasDocumentTypeMatch = $templateDocumentType === $document['documentType'];
+		$hasDocumentTypeMatch = $template->getDocumentComplexType() === $document['documentType'];
 
+		if ($isNodeTemplate && !$hasDocumentTypeMatch)
+		{
+			return $triggerType === null ? null : ['triggerType' => $triggerType];
+		}
+
+		$hasSectionMatch = $this->hasTemplateSectionMatch($templateSections, $document['templateSection']);
 		if ($hasDocumentTypeMatch || $hasSectionMatch || $triggerType !== null)
 		{
 			return ['triggerType' => $triggerType];
@@ -1216,6 +1602,24 @@ class BizprocWorkflowStartList extends CBitrixComponent implements Errorable, Co
 		}
 
 		return $editorUrl !== null;
+	}
+
+	private function filterManualStartTriggerSections(
+		int $templateId,
+		array $documentType,
+		array $templateTriggerSections,
+	): array
+	{
+		$availability = $this->getManualStartAvailability();
+
+		return array_values(array_filter(
+			$templateTriggerSections,
+			static fn(array $triggerSection): bool => $availability->isManualStartTriggerOf(
+				$templateId,
+				$documentType,
+				(string)($triggerSection['TRIGGER_TYPE'] ?? ''),
+			),
+		));
 	}
 
 	private function findTriggerTypeByTemplateSection(

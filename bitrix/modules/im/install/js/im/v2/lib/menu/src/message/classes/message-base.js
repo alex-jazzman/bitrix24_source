@@ -1,34 +1,81 @@
 import { Loc, Type } from 'main.core';
 import { type EventEmitter } from 'main.core.events';
+import { type PopupTarget } from 'main.popup';
 import { Outline as OutlineIcons } from 'ui.icon-set.api.core';
-import { MenuItemDesign, type MenuItemOptions, type MenuOptions, type MenuSectionOptions } from 'ui.system.menu';
+import { MenuItemDesign, type Menu, type MenuItemOptions, type MenuOptions, type MenuSectionOptions } from 'ui.system.menu';
 
-import { Core } from 'im.v2.application.core';
-import { EventType, PlacementType, ActionByRole, PromoId, MessageComponent, type ApplicationContext } from 'im.v2.const';
-import { Analytics } from 'im.v2.lib.analytics';
-import { ChannelManager } from 'im.v2.lib.channel';
+import { Core, type PinLimits } from 'im.v2.application.core';
+import {
+	EventType,
+	PlacementType,
+	ActionByRole,
+	PromoId,
+	UserType,
+	MessageComponent,
+	SidebarDetailBlock,
+	type ApplicationContext,
+} from 'im.v2.const';
+import { Analytics, MessagePinType } from 'im.v2.lib.analytics';
+import { ChannelManager, ThreadManager } from 'im.v2.lib.channel';
 import { ChatManager } from 'im.v2.lib.chat';
-import { showDeleteChannelPostConfirm, showDownloadAllFilesConfirm } from 'im.v2.lib.confirm';
+import {
+	showDeleteChannelPostConfirm,
+	showDeleteMessageWithThreadConfirm,
+	showDownloadAllFilesConfirm,
+} from 'im.v2.lib.confirm';
 import { CopilotManager } from 'im.v2.lib.copilot';
 import { EntityCreator } from 'im.v2.lib.entity-creator';
-import { FeatureManager, Feature } from 'im.v2.lib.feature';
+import { FeatureManager, Feature, VideoNoteDownloadManager } from 'im.v2.lib.feature';
 import { MarketManager } from 'im.v2.lib.market';
 import { MessageManager } from 'im.v2.lib.message';
+import { canHaveThreadEntry, isThreadEntryComponent } from 'im.v2.lib.message-component';
 import { Notifier } from 'im.v2.lib.notifier';
 import { Parser } from 'im.v2.lib.parser';
 import { PermissionManager } from 'im.v2.lib.permission';
 import { PromoManager } from 'im.v2.lib.promo';
+import { ReactionManager } from 'im.v2.lib.reaction';
 import { Utils } from 'im.v2.lib.utils';
-import { type ImModelMessage, type ImModelChat, type ImModelFile } from 'im.v2.model';
+import {
+	type ImModelMessage,
+	type ImModelChat,
+	type ImModelFile,
+	type ImModelUser,
+	type ImModelBot,
+} from 'im.v2.model';
 import { AiTaskService } from 'im.v2.provider.service.ai-task';
 import { DiskService } from 'im.v2.provider.service.disk';
-import { MessageService } from 'im.v2.provider.service.message';
+import { canDeleteMessageCompletely, MessageService } from 'im.v2.provider.service.message';
 
 import { BaseMenu } from '../../base/base';
+import { MenuFileActions } from '../../file-actions';
+import { isEmojiOrSmileOnlyAiTaskSource } from '../ai-task-source';
+import { renderPinForMeIcon } from './pin-for-me-icon';
 
 export type MessageMenuContext = ImModelMessage & { dialogId: string };
 
+interface MessageAudienceControllerInstance
+{
+	getMenuItem(): ?MenuItemOptions;
+	onMenuOpened(menu: Menu): void;
+	onMenuItemsRefreshed(menu: Menu): void;
+	shouldKeepMenuOpen(event: MouseEvent): boolean;
+	close(): void;
+}
+
+interface MessageMenuReactionPanelInstance
+{
+	show(target: HTMLElement): void;
+	adjustPosition(): void;
+	destroy(): void;
+}
+
+type MessageMenuAudienceExtension = {
+	MessageAudienceController: Function,
+	MessageMenuReactionPanel: Function,
+};
+
 export const MenuSectionCode = {
+	messageAudience: 'messageAudience',
 	first: 'first',
 	second: 'second',
 	third: 'third',
@@ -46,6 +93,9 @@ export const MenuItemPlacement = {
 	topLevel: 'top_level',
 	nested: 'nested',
 };
+// The nested menu is a popup of its own outside the menu container, so a click inside it is told
+// from a click in a foreign popup menu by this class and not by the shared container class.
+const NESTED_MENU_CLASS = 'bx-im-message-menu__nested-menu';
 
 type BuilderBlock = { type: string, fileIds?: number[], fileId?: number };
 
@@ -61,15 +111,24 @@ const FileIdsByBlockType = {
 	audio: (block: BuilderBlock): number[] => (Type.isNumber(block.fileId) ? [block.fileId] : []),
 };
 
+const getPinLimits = (): ?PinLimits => Core.getApplicationData().pinLimits;
+
+// A warning before the request only: a server older than the client sends no limits at all, and
+// then the check is dropped instead of falling back to a number in the code.
+const isPinLimitReached = (count: number, limit: ?number): boolean => {
+	return Type.isNumber(limit) && count >= limit;
+};
+
 export class MessageMenu extends BaseMenu
 {
 	emitter: EventEmitter;
 	context: MessageMenuContext;
 	diskService: DiskService;
 
-	maxPins: number = 20;
-
 	#areNestedItemsInSubMenu: boolean = false;
+	#reactionPanel: ?MessageMenuReactionPanelInstance = null;
+	#messageAudienceController: ?MessageAudienceControllerInstance = null;
+	#reactionPanelClass: ?Function = null;
 
 	constructor(applicationContext: ApplicationContext)
 	{
@@ -85,19 +144,58 @@ export class MessageMenu extends BaseMenu
 
 	getMenuOptions(): MenuOptions
 	{
+		const options = super.getMenuOptions();
+
 		return {
-			...super.getMenuOptions(),
+			...options,
+			items: this.#appendMessageAudienceItem(options.items),
+			sections: [...options.sections, { code: MenuSectionCode.messageAudience }],
 			className: this.getMenuClassName(),
 			angle: true,
 			offsetLeft: 11,
 			minWidth: 238,
+			autoHideHandler: this.#shouldHideMenu.bind(this),
 		};
+	}
+
+	openMenu(context: MessageMenuContext, target: PopupTarget): void
+	{
+		if (this.menuInstance)
+		{
+			this.close();
+		}
+		this.#resetMessageAudience();
+		this.#createMessageAudience(context);
+		super.openMenu(context, target);
+
+		if (!this.#messageAudienceController)
+		{
+			return;
+		}
+
+		try
+		{
+			this.#messageAudienceController.onMenuOpened(this.menuInstance);
+			this.menuInstance.adjustPositionTree();
+			this.#openReactionPanel();
+		}
+		catch (error)
+		{
+			this.#handleMessageAudienceError(error);
+		}
+	}
+
+	close(): void
+	{
+		this.#resetMessageAudience();
+		super.close();
 	}
 
 	getMenuItems(): (MenuItemOptions | null)[]
 	{
 		const firstGroupItems = [
 			this.getReplyItem(),
+			this.getCreateThreadItem(),
 			this.getCopyItem(),
 			this.getEditItem(),
 			this.getDownloadFileItem(),
@@ -168,6 +266,53 @@ export class MessageMenu extends BaseMenu
 				});
 			},
 			icon: OutlineIcons.QUOTE,
+		};
+	}
+
+	getCreateThreadItem(): ?MenuItemOptions
+	{
+		if (!ThreadManager.canCreateThread(this.context.dialogId))
+		{
+			return null;
+		}
+
+		if (!canHaveThreadEntry(this.context))
+		{
+			return null;
+		}
+
+		// The addition of the menu to the core of AC-001: the item is offered where a thread can be
+		// reopened from the plate under the message, and the plate lives on ordinary and file messages
+		// alone. The silent entry in the time row keeps no such list on purpose.
+		if (!isThreadEntryComponent(this.context))
+		{
+			return null;
+		}
+
+		// AC-004: an existing thread is opened by the plate under the message, not created a second time
+		const { chatId: threadChatId, replyCount } = this.store.getters['messages/comments/getByMessageId'](this.context.id);
+		if (threadChatId > 0 && replyCount > 0)
+		{
+			return null;
+		}
+
+		return {
+			title: Loc.getMessage('IM_LIB_MENU_CREATE_THREAD'),
+			icon: OutlineIcons.THREAD,
+			// through dataset and not through id: id also reconciles the item in updateItems(), and no
+			// other item of the menus of im carries one
+			dataset: { testid: 'im-message-menu-create-thread' },
+			onClick: () => {
+				Analytics.getInstance().messageContextMenu.onCreateThread(this.context.dialogId);
+
+				// the same request the plate of an existing thread makes: the thread lives in a panel
+				// of the sidebar of its chat
+				this.emitter.emit(EventType.sidebar.open, {
+					panel: SidebarDetailBlock.threadDetail,
+					dialogId: this.context.dialogId,
+					entityId: String(this.context.id),
+				});
+			},
 		};
 	}
 
@@ -257,47 +402,120 @@ export class MessageMenu extends BaseMenu
 		};
 	}
 
+	/**
+	 * The items of the mark stand first in the "More" submenu, with no level of their own between
+	 * them and the reader. An unpinned message offers both kinds, a pinned one only the way back.
+	 */
+	getPinItems(): MenuItemOptions[]
+	{
+		if (this.isDeletedMessage())
+		{
+			return [];
+		}
+
+		if (!FeatureManager.isFeatureAvailable(Feature.isPersonalPinAvailable))
+		{
+			return [this.#getSingleKindPinItem()].filter((item: ?MenuItemOptions) => item !== null);
+		}
+
+		return [
+			this.getUnpinForAllItem(),
+			this.getUnpinForMeItem(),
+			this.getPinForAllItem(),
+			this.getPinForMeItem(),
+		].filter((item: ?MenuItemOptions) => item !== null);
+	}
+
+	/**
+	 * Message menus of other modules build their own item list and still ask for a single pin item.
+	 * They get the shared mark alone, whatever the state of the feature: the personal one comes to
+	 * them only with getPinItems().
+	 *
+	 * @deprecated Use getPinItems().
+	 */
 	getPinItem(): ?MenuItemOptions
 	{
-		const canPin = PermissionManager.getInstance().canPerformActionByRole(
-			ActionByRole.pinMessage,
-			this.context.dialogId,
-		);
-
-		if (this.isDeletedMessage() || !canPin)
+		if (this.isDeletedMessage())
 		{
 			return null;
 		}
 
-		const isPinned = this.store.getters['messages/pin/isPinned']({
-			chatId: this.context.chatId,
-			messageId: this.context.id,
-		});
+		return this.#getSingleKindPinItem();
+	}
+
+	getPinForAllItem(): ?MenuItemOptions
+	{
+		if (this.#isPinnedForAll())
+		{
+			return null;
+		}
+
+		// Shown unavailable with a reason rather than taken off the menu: the personal mark next to it
+		// is active, so the reader sees that only pinning for everyone is shut off.
+		if (!this.#canPinForAll())
+		{
+			return {
+				title: Loc.getMessage('IM_DIALOG_CHAT_MENU_PIN_FOR_ALL'),
+				subtitle: Loc.getMessage('IM_DIALOG_CHAT_MENU_PIN_FOR_ALL_LOCKED'),
+				icon: OutlineIcons.PIN,
+				design: MenuItemDesign.Disabled,
+				isLocked: true,
+				dataset: { testid: 'im-message-menu-pin-for-all-locked' },
+			};
+		}
 
 		return {
-			title: isPinned ? Loc.getMessage('IM_DIALOG_CHAT_MENU_UNPIN') : Loc.getMessage('IM_DIALOG_CHAT_MENU_PIN'),
+			title: Loc.getMessage('IM_DIALOG_CHAT_MENU_PIN_FOR_ALL'),
 			icon: OutlineIcons.PIN,
-			onClick: () => {
-				const messageService = new MessageService({ chatId: this.context.chatId });
-				if (isPinned)
-				{
-					messageService.unpinMessage(this.context.chatId, this.context.id);
-					Analytics.getInstance().messageContextMenu.onUnpin(this.context.dialogId);
-				}
-				else
-				{
-					if (this.#arePinsExceedLimit())
-					{
-						Notifier.chat.onMessagesPinLimitError(this.maxPins);
-						Analytics.getInstance().messageContextMenu.onReachingPinsLimit(this.context.dialogId);
+			dataset: { testid: 'im-message-menu-pin-for-all' },
+			onClick: () => this.#pinForAll(),
+		};
+	}
 
-						return;
-					}
+	getUnpinForAllItem(): ?MenuItemOptions
+	{
+		if (!this.#canPinForAll() || !this.#isPinnedForAll())
+		{
+			return null;
+		}
 
-					messageService.pinMessage(this.context.chatId, this.context.id);
-					Analytics.getInstance().messageContextMenu.onPin(this.context.dialogId);
-				}
-			},
+		return {
+			title: Loc.getMessage('IM_DIALOG_CHAT_MENU_UNPIN_FOR_ALL'),
+			icon: OutlineIcons.UNPIN,
+			dataset: { testid: 'im-message-menu-unpin-for-all' },
+			onClick: () => this.#unpinForAll(),
+		};
+	}
+
+	// The personal mark asks for no right at all: it is available wherever the message itself is.
+	getPinForMeItem(): ?MenuItemOptions
+	{
+		if (this.#isPinnedForMe())
+		{
+			return null;
+		}
+
+		return {
+			title: Loc.getMessage('IM_DIALOG_CHAT_MENU_PIN_FOR_ME'),
+			// the glyph of "pin and me": the icon set carries no such one yet
+			svg: renderPinForMeIcon(),
+			dataset: { testid: 'im-message-menu-pin-personal' },
+			onClick: () => this.#pinForMe(),
+		};
+	}
+
+	getUnpinForMeItem(): ?MenuItemOptions
+	{
+		if (!this.#isPinnedForMe())
+		{
+			return null;
+		}
+
+		return {
+			title: Loc.getMessage('IM_DIALOG_CHAT_MENU_UNPIN_FOR_ME'),
+			icon: OutlineIcons.UNPIN,
+			dataset: { testid: 'im-message-menu-unpin-personal' },
+			onClick: () => this.#unpinForMe(),
 		};
 	}
 
@@ -341,7 +559,7 @@ export class MessageMenu extends BaseMenu
 	{
 		const canUnread = this.context.viewed && !this.isOwnMessage();
 
-		const dialog: ImModelChat = this.store.getters['chats/getByChatId'](this.context.chatId);
+		const dialog = this.#getChat();
 		const isMarked = this.context.id === dialog.markedId;
 		if (!canUnread || isMarked)
 		{
@@ -362,7 +580,12 @@ export class MessageMenu extends BaseMenu
 
 	getCreateTaskItem(placement: string = MenuItemPlacement.topLevel): ?MenuItemOptions
 	{
-		if (this.isDeletedMessage() || this.#isStickerMessage() || this.#isCurrentUserGuest())
+		if (this.isDeletedMessage() || this.#isStickerMessage())
+		{
+			return null;
+		}
+
+		if (!EntityCreator.canCreateTaskForChat(this.context.dialogId))
 		{
 			return null;
 		}
@@ -370,6 +593,7 @@ export class MessageMenu extends BaseMenu
 		return {
 			title: Loc.getMessage('IM_DIALOG_CHAT_MENU_CREATE_TASK_MSGVER_1'),
 			icon: OutlineIcons.TASK,
+			dataset: { testid: 'im-message-menu-create-task' },
 			onClick: () => {
 				Analytics.getInstance().messageContextMenu.onCreateTask(this.context.dialogId, {
 					isInNestedMenu: this.#isItemInNestedMenu(placement),
@@ -398,6 +622,7 @@ export class MessageMenu extends BaseMenu
 			|| this.#isStickerMessage()
 			|| this.#isSystemMessage()
 			|| this.#isCurrentUserGuest()
+			|| isEmojiOrSmileOnlyAiTaskSource(this.context, this.#getAiTaskQuoteData())
 		)
 		{
 			return null;
@@ -421,7 +646,12 @@ export class MessageMenu extends BaseMenu
 
 	getCreateMeetingItem(): ?MenuItemOptions
 	{
-		if (this.isDeletedMessage() || this.#isStickerMessage() || this.#isCurrentUserGuest())
+		if (this.isDeletedMessage() || this.#isStickerMessage())
+		{
+			return null;
+		}
+
+		if (!EntityCreator.canCreateMeetingForChat(this.context.dialogId))
 		{
 			return null;
 		}
@@ -429,6 +659,7 @@ export class MessageMenu extends BaseMenu
 		return {
 			title: Loc.getMessage('IM_DIALOG_CHAT_MENU_CREATE_MEETING_MSGVER_1'),
 			icon: OutlineIcons.CALENDAR_WITH_SLOTS,
+			dataset: { testid: 'im-message-menu-create-meeting' },
 			onClick: () => {
 				Analytics.getInstance().messageContextMenu.onCreateEvent(this.context.dialogId);
 
@@ -511,21 +742,18 @@ export class MessageMenu extends BaseMenu
 	{
 		if (this.isDeletedMessage())
 		{
-			return null;
+			if (this.#isSystemMessage())
+			{
+				return null;
+			}
+
+			if (!canDeleteMessageCompletely(this.context.id, this.context.chatId))
+			{
+				return null;
+			}
 		}
 
-		const permissionManager = PermissionManager.getInstance();
-
-		const canDeleteOwn = !this.isOwnMessage() || permissionManager.canPerformActionByRole(
-			ActionByRole.deleteOwnMessage,
-			this.context.dialogId,
-		);
-		const canDeleteOthers = this.isOwnMessage() || permissionManager.canPerformActionByRole(
-			ActionByRole.deleteOthersMessage,
-			this.context.dialogId,
-		);
-
-		if (!canDeleteOwn || !canDeleteOthers)
+		if (!this.isDeletedMessage() && (!this.#canDeleteOwn() || !this.#canDeleteOthers()))
 		{
 			return null;
 		}
@@ -536,6 +764,27 @@ export class MessageMenu extends BaseMenu
 			icon: OutlineIcons.TRASHCAN,
 			onClick: this.#onDelete.bind(this),
 		};
+	}
+
+	#canDeleteOwn(): boolean
+	{
+		return !this.isOwnMessage() || PermissionManager.getInstance().canPerformActionByRole(
+			ActionByRole.deleteOwnMessage,
+			this.context.dialogId,
+		);
+	}
+
+	#canDeleteOthers(): boolean
+	{
+		return this.isOwnMessage() || PermissionManager.getInstance().canPerformActionByRole(
+			ActionByRole.deleteOthersMessage,
+			this.context.dialogId,
+		);
+	}
+
+	#getChat(): ImModelChat
+	{
+		return this.store.getters['chats/getByChatId'](this.context.chatId);
 	}
 
 	getMarketItems(): MenuItemOptions[]
@@ -593,6 +842,7 @@ export class MessageMenu extends BaseMenu
 		return {
 			title: menuItemText,
 			icon: OutlineIcons.FOLDER_24,
+			dataset: { testid: 'im-message-menu-save-on-disk' },
 			onClick: async function() {
 				Analytics.getInstance().messageContextMenu.onSaveOnDisk({
 					messageId: this.context.id,
@@ -604,9 +854,9 @@ export class MessageMenu extends BaseMenu
 					await this.diskService.save(files.map((file) => file.id));
 					Notifier.file.onDiskSaveComplete(isSingleFile);
 				}
-				catch
+				catch (error)
 				{
-					Notifier.onDefaultError();
+					MenuFileActions.notifyError(error);
 				}
 			}.bind(this),
 		};
@@ -624,6 +874,7 @@ export class MessageMenu extends BaseMenu
 				subMenu: {
 					items,
 					sections: this.getNestedMenuGroups(),
+					className: NESTED_MENU_CLASS,
 				},
 			}];
 		}
@@ -634,7 +885,7 @@ export class MessageMenu extends BaseMenu
 	getNestedItems(): MenuItemOptions[]
 	{
 		const firstGroupItems = [
-			this.getPinItem(),
+			...this.getPinItems(),
 			this.getCopyLinkItem(),
 			this.getCopyFileItem(),
 			this.getMarkItem(),
@@ -677,6 +928,188 @@ export class MessageMenu extends BaseMenu
 		return PermissionManager.getInstance().canPerformActionByRole(ActionByRole.send, this.context.dialogId);
 	}
 
+	#appendMessageAudienceItem(items: MenuItemOptions[]): MenuItemOptions[]
+	{
+		try
+		{
+			const messageAudienceItem = this.#messageAudienceController?.getMenuItem();
+			if (messageAudienceItem)
+			{
+				return [...items, { ...messageAudienceItem, sectionCode: MenuSectionCode.messageAudience }];
+			}
+		}
+		catch (error)
+		{
+			this.#handleMessageAudienceError(error);
+		}
+
+		return items;
+	}
+
+	#createMessageAudience(context: MessageMenuContext): void
+	{
+		try
+		{
+			const extension: ?MessageMenuAudienceExtension = window.BX?.Messenger?.v2?.Lib;
+			if (!extension?.MessageAudienceController || !extension?.MessageMenuReactionPanel)
+			{
+				return;
+			}
+
+			this.#reactionPanelClass = extension.MessageMenuReactionPanel;
+			let controller: ?MessageAudienceControllerInstance = null;
+			controller = new extension.MessageAudienceController({
+				context,
+				emitter: this.emitter,
+				store: this.store,
+				onItemsChange: () => {
+					if (controller && this.#messageAudienceController === controller)
+					{
+						this.#refreshMenuItems();
+					}
+				},
+			});
+			this.#messageAudienceController = controller;
+		}
+		catch (error)
+		{
+			this.#handleMessageAudienceError(error);
+		}
+	}
+
+	#resetMessageAudience(): void
+	{
+		const controller = this.#messageAudienceController;
+		const panel = this.#reactionPanel;
+		this.#messageAudienceController = null;
+		this.#reactionPanel = null;
+		this.#reactionPanelClass = null;
+
+		try
+		{
+			controller?.close();
+		}
+		catch (error)
+		{
+			console.error('MessageMenu: failed to close message audience', error);
+		}
+
+		try
+		{
+			panel?.destroy();
+		}
+		catch (error)
+		{
+			console.error('MessageMenu: failed to close reaction panel', error);
+		}
+	}
+
+	#handleMessageAudienceError(error: Error): void
+	{
+		console.error('MessageMenu: message audience failed', error);
+		this.#resetMessageAudience();
+		if (this.menuInstance)
+		{
+			this.menuInstance.updateItems(this.getMenuItems().filter((item) => item !== null));
+			this.menuInstance.adjustPositionTree();
+		}
+	}
+
+	#refreshMenuItems(): void
+	{
+		if (!this.menuInstance)
+		{
+			return;
+		}
+
+		try
+		{
+			this.menuInstance.updateItems(
+				this.#appendMessageAudienceItem(this.getMenuItems().filter((item) => item !== null)),
+			);
+			this.#messageAudienceController?.onMenuItemsRefreshed(this.menuInstance);
+			this.menuInstance?.adjustPositionTree();
+			this.#reactionPanel?.adjustPosition();
+		}
+		catch (error)
+		{
+			this.#handleMessageAudienceError(error);
+		}
+	}
+
+	#shouldHideMenu(event: MouseEvent): boolean
+	{
+		const target = event.target;
+		if (!(target instanceof Element))
+		{
+			return true;
+		}
+
+		if (this.menuInstance?.getPopupContainer().contains(target))
+		{
+			return false;
+		}
+
+		// Clicks in our own nested menu and in the reaction picker must not close the menu. The
+		// picker is shown in document.body, and its expand button only unfolds the full set in
+		// place - closing the menu here would destroy the panel the user has just opened.
+		if (target.closest(`.${NESTED_MENU_CLASS}, .reactions-select-popover`))
+		{
+			return false;
+		}
+
+		return !this.#messageAudienceController?.shouldKeepMenuOpen(event);
+	}
+
+	#openReactionPanel(): void
+	{
+		if (!this.#reactionPanelClass || !this.#canShowReactionPanel())
+		{
+			return;
+		}
+
+		this.#reactionPanel = new this.#reactionPanelClass({
+			onSelect: (reaction: string) => this.#handleReactionSelect(reaction),
+		});
+		this.#reactionPanel.show(this.menuInstance.getPopupContainer());
+	}
+
+	#canShowReactionPanel(): boolean
+	{
+		if (this.isDeletedMessage() || !this.isRealMessage() || this.context.error)
+		{
+			return false;
+		}
+
+		const canSetReactionsByRole = PermissionManager.getInstance().canPerformActionByRole(
+			ActionByRole.setReaction,
+			this.context.dialogId,
+		);
+		if (!canSetReactionsByRole)
+		{
+			return false;
+		}
+
+		const user: ?ImModelUser = this.store.getters['users/get'](this.context.dialogId);
+		if (user?.type === UserType.bot)
+		{
+			const bot: ?ImModelBot = this.store.getters['users/bots/getByUserId'](this.context.authorId);
+
+			return Boolean(bot?.reactionsEnabled);
+		}
+
+		return true;
+	}
+
+	#handleReactionSelect(reaction: string): void
+	{
+		Analytics.getInstance().messageContextMenu.onReactionSelect(this.context.dialogId);
+
+		ReactionManager.toggleReaction(this.context.id, reaction);
+
+		this.close();
+	}
+
 	#isStickerMessage(): boolean
 	{
 		// A network sticker has no local pack, so it never gets a record in the sticker store.
@@ -688,6 +1121,38 @@ export class MessageMenu extends BaseMenu
 	#isSystemMessage(): boolean
 	{
 		return this.context.authorId === 0;
+	}
+
+	#getAiTaskQuoteData(): ?ImModelMessage[]
+	{
+		const hasBuilderBlocks = this.store.getters['messages/builder/hasBlocks'];
+		if (hasBuilderBlocks?.(this.context.id))
+		{
+			return null;
+		}
+
+		const quotes = [];
+		const visitedIds = new Set([this.context.id]);
+		let replyId = this.context.replyId;
+		while (replyId)
+		{
+			if (visitedIds.has(replyId))
+			{
+				return null;
+			}
+
+			const quote = this.store.getters['messages/getById']?.(replyId);
+			if (!quote || hasBuilderBlocks?.(replyId))
+			{
+				return null;
+			}
+
+			visitedIds.add(replyId);
+			quotes.push(quote);
+			replyId = quote.replyId;
+		}
+
+		return quotes;
 	}
 
 	#isItemInNestedMenu(placement: string): boolean
@@ -727,11 +1192,15 @@ export class MessageMenu extends BaseMenu
 
 	// A block can point at a file the store has no model for (deleted, no access). Such a file is not
 	// rendered in the message either, so the file items are built from the resolved models only.
+	// A video note obeys the portal download policy on top of that, and an allowed one still needs a
+	// link: a live update can bring the model back with an empty `urlDownload`.
 	#getAvailableFiles(): ImModelFile[]
 	{
 		return this.#allFileIds()
 			.map((fileId) => this.store.getters['files/get'](fileId))
-			.filter((file) => file !== null);
+			.filter((file) => file !== null)
+			.filter((file) => !VideoNoteDownloadManager.isForbiddenFor(file))
+			.filter((file) => !file.isVideoNote || VideoNoteDownloadManager.hasUsableDownloadUrl(file));
 	}
 
 	async #onDelete()
@@ -750,21 +1219,49 @@ export class MessageMenu extends BaseMenu
 
 	async #isDeletionCancelled(): Promise<boolean>
 	{
-		const { id: messageId, dialogId } = this.context;
-		if (!ChannelManager.isChannel(dialogId))
+		if (await this.#isDeletionConfirmed())
 		{
 			return false;
 		}
 
-		const confirmResult = await showDeleteChannelPostConfirm();
-		if (!confirmResult)
-		{
-			Analytics.getInstance().messageContextMenu.onCancelDelete({ messageId, dialogId });
+		const { id: messageId, dialogId } = this.context;
+		Analytics.getInstance().messageContextMenu.onCancelDelete({ messageId, dialogId });
 
+		return true;
+	}
+
+	// Confirmed without a question everywhere the deletion takes nothing but the message itself.
+	// A channel post keeps the confirm it has always had; a message of a thread-capable chat gets one
+	// of its own as soon as the thread under it holds replies.
+	async #isDeletionConfirmed(): Promise<boolean>
+	{
+		if (ChannelManager.isChannel(this.context.dialogId))
+		{
+			return showDeleteChannelPostConfirm();
+		}
+
+		const replyCount = this.#getThreadReplyCount();
+		if (replyCount === 0)
+		{
 			return true;
 		}
 
-		return false;
+		return showDeleteMessageWithThreadConfirm(replyCount);
+	}
+
+	// The aggregate of the server (DTO-01), not `messageCount`: the latter holds the system root and
+	// is not decreased by deletions, so a thread whose only reply is gone would still be called
+	// non-empty and the confirm would name a reply that no longer exists.
+	#getThreadReplyCount(): number
+	{
+		if (!ThreadManager.areThreadsAvailable(this.context.dialogId))
+		{
+			return 0;
+		}
+
+		const { replyCount } = this.store.getters['messages/comments/getByMessageId'](this.context.id);
+
+		return replyCount;
 	}
 
 	#getDownloadSingleFileItem(file: ImModelFile): MenuItemOptions
@@ -772,13 +1269,14 @@ export class MessageMenu extends BaseMenu
 		return {
 			title: Loc.getMessage('IM_DIALOG_CHAT_MENU_DOWNLOAD_FILE'),
 			icon: OutlineIcons.DOWNLOAD,
-			onClick: function() {
-				Utils.file.downloadFiles([file]);
-
+			dataset: { testid: 'im-message-menu-download-file' },
+			onClick: async function() {
 				Analytics.getInstance().messageContextMenu.onFileDownload({
 					messageId: this.context.id,
 					dialogId: this.context.dialogId,
 				});
+
+				await MenuFileActions.download(file);
 			}.bind(this),
 		};
 	}
@@ -788,6 +1286,7 @@ export class MessageMenu extends BaseMenu
 		return {
 			title: Loc.getMessage('IM_DIALOG_CHAT_MENU_DOWNLOAD_FILES'),
 			icon: OutlineIcons.DOWNLOAD,
+			dataset: { testid: 'im-message-menu-download-files' },
 			onClick: async () => {
 				Analytics.getInstance().messageContextMenu.onFileDownload({
 					messageId: this.context.id,
@@ -805,11 +1304,148 @@ export class MessageMenu extends BaseMenu
 		};
 	}
 
-	#arePinsExceedLimit(): string
+	// With the feature off there is nothing to choose between: one item over the shared mark.
+	#getSingleKindPinItem(): ?MenuItemOptions
 	{
+		if (!this.#canPinForAll())
+		{
+			return null;
+		}
+
+		const isPinned = this.#isPinnedForAll();
+
+		return {
+			title: isPinned ? Loc.getMessage('IM_DIALOG_CHAT_MENU_UNPIN') : Loc.getMessage('IM_DIALOG_CHAT_MENU_PIN'),
+			icon: OutlineIcons.PIN,
+			dataset: { testid: 'im-message-menu-pin' },
+			onClick: () => (isPinned ? this.#unpinForAll() : this.#pinForAll()),
+		};
+	}
+
+	/**
+	 * The notification waits for the answer, so it never stands over a mark that did not go through.
+	 * Analytics counts the press instead of the answer and so stays ahead of the waiting.
+	 */
+	async #pinForAll(): Promise<void>
+	{
+		const reachedLimit = this.#getReachedPinLimit();
+		if (reachedLimit !== null)
+		{
+			Notifier.chat.onMessagesPinLimitError(reachedLimit);
+			Analytics.getInstance().messageContextMenu.onReachingPinsLimit(
+				this.context.dialogId,
+				MessagePinType.common,
+			);
+
+			return;
+		}
+
+		const messageService = new MessageService({ chatId: this.context.chatId });
+		Analytics.getInstance().messageContextMenu.onPin(this.context.dialogId, MessagePinType.common);
+
+		const isPinned = await messageService.pinMessage(this.context.chatId, this.context.id);
+		if (isPinned)
+		{
+			Notifier.chat.onMessagePinned(false);
+		}
+	}
+
+	async #unpinForAll(): Promise<void>
+	{
+		const messageService = new MessageService({ chatId: this.context.chatId });
+		Analytics.getInstance().messageContextMenu.onUnpin(this.context.dialogId, MessagePinType.common);
+
+		const isUnpinned = await messageService.unpinMessage(this.context.chatId, this.context.id);
+		if (!isUnpinned)
+		{
+			return;
+		}
+
+		// the way back is offered here too: the menu is as far from the list as it gets
+		Notifier.chat.onMessageUnpinned(false, () => {
+			void messageService.pinMessage(this.context.chatId, this.context.id);
+		});
+	}
+
+	async #pinForMe(): Promise<void>
+	{
+		const reachedLimit = this.#getReachedPersonalPinLimit();
+		if (reachedLimit !== null)
+		{
+			Notifier.chat.onPersonalPinsLimitError(reachedLimit);
+			Analytics.getInstance().messageContextMenu.onReachingPinsLimit(
+				this.context.dialogId,
+				MessagePinType.personal,
+			);
+
+			return;
+		}
+
+		const messageService = new MessageService({ chatId: this.context.chatId });
+		Analytics.getInstance().messageContextMenu.onPin(this.context.dialogId, MessagePinType.personal);
+
+		const isPinned = await messageService.pinMessagePersonally(this.context.chatId, this.context.id);
+		if (isPinned)
+		{
+			Notifier.chat.onMessagePinned(true);
+		}
+	}
+
+	async #unpinForMe(): Promise<void>
+	{
+		const messageService = new MessageService({ chatId: this.context.chatId });
+		Analytics.getInstance().messageContextMenu.onUnpin(this.context.dialogId, MessagePinType.personal);
+
+		const isUnpinned = await messageService.unpinMessagePersonally(this.context.chatId, this.context.id);
+		if (!isUnpinned)
+		{
+			return;
+		}
+
+		Notifier.chat.onMessageUnpinned(true, () => {
+			void messageService.pinMessagePersonally(this.context.chatId, this.context.id);
+		});
+	}
+
+	#canPinForAll(): boolean
+	{
+		return PermissionManager.getInstance().canPerformActionByRole(
+			ActionByRole.pinMessage,
+			this.context.dialogId,
+		);
+	}
+
+	#isPinnedForAll(): boolean
+	{
+		return this.store.getters['messages/pin/isPinned']({
+			chatId: this.context.chatId,
+			messageId: this.context.id,
+		});
+	}
+
+	#isPinnedForMe(): boolean
+	{
+		return this.store.getters['messages/pin/isPersonalPinned']({
+			chatId: this.context.chatId,
+			messageId: this.context.id,
+		});
+	}
+
+	// Each kind is counted against its own ceiling; the reached one is named in the notification.
+	#getReachedPinLimit(): ?number
+	{
+		const limit = getPinLimits()?.maxPinsPerChat;
 		const pins = this.store.getters['messages/pin/getPinned'](this.context.chatId);
 
-		return pins.length >= this.maxPins;
+		return isPinLimitReached(pins.length, limit) ? limit : null;
+	}
+
+	#getReachedPersonalPinLimit(): ?number
+	{
+		const limit = getPinLimits()?.maxPersonalPinsPerChat;
+		const personalPins = this.store.getters['messages/pin/getPersonalPinned'](this.context.chatId);
+
+		return isPinLimitReached(personalPins.length, limit) ? limit : null;
 	}
 
 	#isCurrentUserGuest(): boolean

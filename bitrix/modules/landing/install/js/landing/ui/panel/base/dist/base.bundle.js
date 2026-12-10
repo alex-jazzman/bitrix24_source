@@ -2,8 +2,475 @@
 this.BX = this.BX || {};
 this.BX.Landing = this.BX.Landing || {};
 this.BX.Landing.UI = this.BX.Landing.UI || {};
-(function (exports, main_core, main_core_events, landing_loc, landing_ui_a11y) {
+(function (exports, main_core, main_core_events, landing_loc, landing_ui_a11y, landing_pageobject) {
 	'use strict';
+
+	function _classPrivateMethodInitSpec(e, a) { _checkPrivateRedeclaration(e, a), a.add(e); }
+	function _classPrivateFieldInitSpec(e, t, a) { _checkPrivateRedeclaration(e, t), t.set(e, a); }
+	function _checkPrivateRedeclaration(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _classPrivateFieldSet(s, a, r) { return s.set(_assertClassBrand(s, a), r), r; }
+	function _classPrivateFieldGet(s, a) { return s.get(_assertClassBrand(s, a)); }
+	function _assertClassBrand(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
+
+	// A property of the root window, not a module variable: the root window and the editor frame load their own
+	// copies of this extension, and both have to share one stack.
+	var INSTANCE_KEY = '__landingEscapeCoordinator';
+	var windowResolver = null;
+	function resolveDefaultWindows() {
+		var _PageObject$findEdito = landing_pageobject.PageObject.findEditorWindows(),
+			rootWindow = _PageObject$findEdito.rootWindow,
+			editorWindow = _PageObject$findEdito.editorWindow;
+		var home = rootWindow !== null && rootWindow !== void 0 ? rootWindow : window;
+		var listen = [rootWindow, editorWindow].filter(function (win, index, list) {
+			return win !== null && list.indexOf(win) === index;
+		});
+		var copies = [];
+		var roles = [[editorWindow, 'editor'], [home, 'root'], [window.top, 'top']];
+		roles.forEach(function (_ref) {
+			var _ref2 = babelHelpers.slicedToArray(_ref, 2),
+				win = _ref2[0],
+				role = _ref2[1];
+			if (win === null || copies.some(function (copy) {
+				return copy.window === win;
+			})) {
+				return;
+			}
+			try {
+				copies.push({
+					window: win,
+					BX: win.BX,
+					document: win.document,
+					role: role
+				});
+			} catch (_unused) {
+				// cross-origin window
+			}
+		});
+		return {
+			home: home,
+			listen: listen.length > 0 ? listen : [window],
+			copies: copies,
+			top: window.top
+		};
+	}
+	function resolveWindows() {
+		return main_core.Type.isFunction(windowResolver) ? windowResolver() : resolveDefaultWindows();
+	}
+	function isEscapeKey(event) {
+		return event.key === 'Escape' || event.keyCode === 27;
+	}
+	function getEventDocument(event) {
+		var _ref3, _target$document;
+		var target = event.currentTarget;
+		if (main_core.Type.isNil(target)) {
+			return null;
+		}
+		if (target.nodeType === Node.DOCUMENT_NODE) {
+			return target;
+		}
+		return (_ref3 = (_target$document = target.document) !== null && _target$document !== void 0 ? _target$document : target.ownerDocument) !== null && _ref3 !== void 0 ? _ref3 : null;
+	}
+	function isOnExpandedCombobox(event, eventDocument) {
+		var selector = '[role="combobox"][aria-expanded="true"]';
+		var candidates = [event.target, eventDocument === null || eventDocument === void 0 ? void 0 : eventDocument.activeElement];
+		return candidates.some(function (element) {
+			return main_core.Type.isElementNode(element) && element.matches(selector);
+		});
+	}
+	function getPopupManager(copy) {
+		var _copy$BX;
+		var popupManager = (_copy$BX = copy.BX) === null || _copy$BX === void 0 || (_copy$BX = _copy$BX.Main) === null || _copy$BX === void 0 ? void 0 : _copy$BX.PopupManager;
+		return main_core.Type.isNil(popupManager) ? null : popupManager;
+	}
+	function isInDocument(popup, eventDocument) {
+		var container = main_core.Type.isFunction(popup.getPopupContainer) ? popup.getPopupContainer() : null;
+		return Boolean(container) && container.ownerDocument === eventDocument;
+	}
+	function getShownHint(copy, eventDocument) {
+		var _copy$BX2;
+		var hintId = (_copy$BX2 = copy.BX) === null || _copy$BX2 === void 0 || (_copy$BX2 = _copy$BX2.UI) === null || _copy$BX2 === void 0 || (_copy$BX2 = _copy$BX2.Hint) === null || _copy$BX2 === void 0 ? void 0 : _copy$BX2.id;
+		var popupManager = getPopupManager(copy);
+		if (!hintId || !popupManager || !main_core.Type.isFunction(popupManager.getPopupById)) {
+			return null;
+		}
+		var hint = popupManager.getPopupById(hintId);
+		if (hint && main_core.Type.isFunction(hint.isShown) && hint.isShown() && isInDocument(hint, eventDocument)) {
+			return hint;
+		}
+		return null;
+	}
+	function hasBlockingPopup(copy, eventDocument) {
+		var _copy$BX3;
+		var popupManager = getPopupManager(copy);
+		if (!popupManager || !main_core.Type.isFunction(popupManager.getPopups)) {
+			return false;
+		}
+		if (main_core.Type.isFunction(popupManager.isAnyPopupBlockingBackgroundEscShown) && !popupManager.isAnyPopupBlockingBackgroundEscShown()) {
+			return false;
+		}
+		var hintId = (_copy$BX3 = copy.BX) === null || _copy$BX3 === void 0 || (_copy$BX3 = _copy$BX3.UI) === null || _copy$BX3 === void 0 || (_copy$BX3 = _copy$BX3.Hint) === null || _copy$BX3 === void 0 ? void 0 : _copy$BX3.id;
+		var hint = hintId && main_core.Type.isFunction(popupManager.getPopupById) ? popupManager.getPopupById(hintId) : null;
+		return popupManager.getPopups().some(function (popup) {
+			return popup !== hint && main_core.Type.isFunction(popup.shouldBlockBackgroundEsc) && popup.isShown() && popup.shouldBlockBackgroundEsc() && isInDocument(popup, eventDocument);
+		});
+	}
+	function isEditingIn(copy, eventDocument) {
+		var _copy$BX4, _landing$UI, _field$isEditable, _landing$UI2, _landing$Node, _node$isEditable;
+		if (copy.role !== 'editor' && copy.role !== 'root') {
+			return false;
+		}
+		var landing = (_copy$BX4 = copy.BX) === null || _copy$BX4 === void 0 ? void 0 : _copy$BX4.Landing;
+		var field = landing === null || landing === void 0 || (_landing$UI = landing.UI) === null || _landing$UI === void 0 || (_landing$UI = _landing$UI.Field) === null || _landing$UI === void 0 || (_landing$UI = _landing$UI.BaseField) === null || _landing$UI === void 0 ? void 0 : _landing$UI.currentField;
+		if (field !== null && field !== void 0 && (_field$isEditable = field.isEditable) !== null && _field$isEditable !== void 0 && _field$isEditable.call(field) && (landing === null || landing === void 0 || (_landing$UI2 = landing.UI) === null || _landing$UI2 === void 0 || (_landing$UI2 = _landing$UI2.Panel) === null || _landing$UI2 === void 0 || (_landing$UI2 = _landing$UI2.EditorPanel) === null || _landing$UI2 === void 0 || (_landing$UI2 = _landing$UI2.instance) === null || _landing$UI2 === void 0 || (_landing$UI2 = _landing$UI2.layout) === null || _landing$UI2 === void 0 ? void 0 : _landing$UI2.ownerDocument) === eventDocument) {
+			return true;
+		}
+		var node = landing === null || landing === void 0 || (_landing$Node = landing.Node) === null || _landing$Node === void 0 || (_landing$Node = _landing$Node.Text) === null || _landing$Node === void 0 ? void 0 : _landing$Node.currentNode;
+		return Boolean(node === null || node === void 0 || (_node$isEditable = node.isEditable) === null || _node$isEditable === void 0 ? void 0 : _node$isEditable.call(node)) && copy.document === eventDocument;
+	}
+
+	/**
+	 * One Escape closes one top layer of the editor: the panels register here while they are shown, and the
+	 * coordinator listens to the documents of the root window and of the editor frame only while it has any.
+	 * The decision is taken from a snapshot in the capture phase on the window and applied in the bubble phase
+	 * on the document, so the handlers of the layers themselves run in between.
+	 *
+	 * @internal for the extensions of landing only
+	 * @memberOf BX.Landing.UI.Panel
+	 */
+	var _stack = /*#__PURE__*/new WeakMap();
+	var _decisions = /*#__PURE__*/new WeakMap();
+	var _isHolding = /*#__PURE__*/new WeakMap();
+	var _isKeyUpTaken = /*#__PURE__*/new WeakMap();
+	var _listened = /*#__PURE__*/new WeakMap();
+	var _topWindow = /*#__PURE__*/new WeakMap();
+	var _EscapeCoordinator_brand = /*#__PURE__*/new WeakSet();
+	var _handleKeyDownCapture = /*#__PURE__*/new WeakMap();
+	var _handleKeyDownBubble = /*#__PURE__*/new WeakMap();
+	var _handleKeyUpCapture = /*#__PURE__*/new WeakMap();
+	var _handleBlur = /*#__PURE__*/new WeakMap();
+	var EscapeCoordinator = /*#__PURE__*/function () {
+		function EscapeCoordinator() {
+			var _this = this;
+			babelHelpers.classCallCheck(this, EscapeCoordinator);
+			_classPrivateMethodInitSpec(this, _EscapeCoordinator_brand);
+			_classPrivateFieldInitSpec(this, _stack, []);
+			_classPrivateFieldInitSpec(this, _decisions, new WeakMap());
+			_classPrivateFieldInitSpec(this, _isHolding, false);
+			// main.popup closes on keyup: the keyup of a press that closed a hint must not close the popup under it.
+			_classPrivateFieldInitSpec(this, _isKeyUpTaken, false);
+			_classPrivateFieldInitSpec(this, _listened, []);
+			_classPrivateFieldInitSpec(this, _topWindow, null);
+			_classPrivateFieldInitSpec(this, _handleKeyDownCapture, function (event) {
+				if (!event.repeat) {
+					_assertClassBrand(_EscapeCoordinator_brand, _this, _stopHolding).call(_this);
+				}
+				if (isEscapeKey(event)) {
+					if (!event.repeat) {
+						_classPrivateFieldSet(_isKeyUpTaken, _this, false);
+					}
+					_classPrivateFieldGet(_decisions, _this).set(event, _assertClassBrand(_EscapeCoordinator_brand, _this, _decide).call(_this, event));
+				}
+			});
+			_classPrivateFieldInitSpec(this, _handleKeyDownBubble, function (event) {
+				var decision = _classPrivateFieldGet(_decisions, _this).get(event);
+				if (!decision || decision.applied || decision.type === 'none') {
+					return;
+				}
+				decision.applied = true;
+				_assertClassBrand(_EscapeCoordinator_brand, _this, _apply).call(_this, decision, event);
+			});
+			// The capture phase on the window comes before the listener of main.popup on the document.
+			_classPrivateFieldInitSpec(this, _handleKeyUpCapture, function (event) {
+				if (isEscapeKey(event)) {
+					if (_classPrivateFieldGet(_isKeyUpTaken, _this)) {
+						_classPrivateFieldSet(_isKeyUpTaken, _this, false);
+						event.stopPropagation();
+					}
+					_assertClassBrand(_EscapeCoordinator_brand, _this, _stopHolding).call(_this);
+				}
+			});
+			_classPrivateFieldInitSpec(this, _handleBlur, function () {
+				try {
+					if (_classPrivateFieldGet(_topWindow, _this) && _classPrivateFieldGet(_topWindow, _this).document.hasFocus()) {
+						return;
+					}
+				} catch (_unused2) {
+					// a cross-origin top tells nothing about the focus
+				}
+				_classPrivateFieldSet(_isKeyUpTaken, _this, false);
+				_assertClassBrand(_EscapeCoordinator_brand, _this, _stopHolding).call(_this);
+			});
+		}
+		return babelHelpers.createClass(EscapeCoordinator, [{
+			key: "hasActiveLayer",
+			value: function hasActiveLayer() {
+				var _this2 = this;
+				var now = performance.now();
+				return _classPrivateFieldGet(_stack, this).some(function (entry) {
+					return _assertClassBrand(_EscapeCoordinator_brand, _this2, _getState).call(_this2, entry, now) !== 'inactive';
+				});
+			}
+		}, {
+			key: "register",
+			value: function register(layer) {
+				if (!_classPrivateFieldGet(_stack, this).some(function (entry) {
+					return entry.layer === layer;
+				})) {
+					_classPrivateFieldGet(_stack, this).push({
+						layer: layer,
+						registeredAt: performance.now()
+					});
+				}
+				_assertClassBrand(_EscapeCoordinator_brand, this, _syncSubscriptions).call(this);
+			}
+		}, {
+			key: "unregister",
+			value: function unregister(layer) {
+				var index = _classPrivateFieldGet(_stack, this).findIndex(function (entry) {
+					return entry.layer === layer;
+				});
+				if (index === -1) {
+					return;
+				}
+				_classPrivateFieldGet(_stack, this).splice(index, 1);
+				_assertClassBrand(_EscapeCoordinator_brand, this, _syncSubscriptions).call(this);
+			}
+
+			/**
+			 * @internal the decision taken for the event in the capture phase, if it was taken
+			 */
+		}, {
+			key: "getDecision",
+			value: function getDecision(event) {
+				var _classPrivateFieldGet2, _classPrivateFieldGet3;
+				return (_classPrivateFieldGet2 = (_classPrivateFieldGet3 = _classPrivateFieldGet(_decisions, this).get(event)) === null || _classPrivateFieldGet3 === void 0 ? void 0 : _classPrivateFieldGet3.type) !== null && _classPrivateFieldGet2 !== void 0 ? _classPrivateFieldGet2 : null;
+			}
+
+			/**
+			 * @internal drops the stack, the hold and the listeners
+			 */
+		}, {
+			key: "dispose",
+			value: function dispose() {
+				_classPrivateFieldSet(_stack, this, []);
+				_classPrivateFieldSet(_isHolding, this, false);
+				_classPrivateFieldSet(_isKeyUpTaken, this, false);
+				_classPrivateFieldSet(_decisions, this, new WeakMap());
+				_assertClassBrand(_EscapeCoordinator_brand, this, _syncSubscriptions).call(this);
+			}
+		}], [{
+			key: "getInstance",
+			value: function getInstance() {
+				var home = resolveWindows().home;
+				if (!home[INSTANCE_KEY]) {
+					Object.defineProperty(home, INSTANCE_KEY, {
+						value: new EscapeCoordinator(),
+						configurable: true,
+						enumerable: false,
+						writable: true
+					});
+				}
+				return home[INSTANCE_KEY];
+			}
+		}, {
+			key: "peekInstance",
+			value: function peekInstance() {
+				var _resolveWindows$home$;
+				return (_resolveWindows$home$ = resolveWindows().home[INSTANCE_KEY]) !== null && _resolveWindows$home$ !== void 0 ? _resolveWindows$home$ : null;
+			}
+
+			/**
+			 * Whether Escape pressed in the document of the event belongs to something above the editing handlers:
+			 * a shown blocking popup other than a hint, or the decision of the coordinator to close a hint or to swallow
+			 * a repeat. Popups are checked live, so the answer holds with an empty stack too.
+			 */
+		}, {
+			key: "isEscapeTakenAbove",
+			value: function isEscapeTakenAbove(event) {
+				var _EscapeCoordinator$pe;
+				var eventDocument = getEventDocument(event);
+				if (eventDocument === null) {
+					return false;
+				}
+				if (resolveWindows().copies.some(function (copy) {
+					return hasBlockingPopup(copy, eventDocument);
+				})) {
+					return true;
+				}
+				var decision = (_EscapeCoordinator$pe = EscapeCoordinator.peekInstance()) === null || _EscapeCoordinator$pe === void 0 ? void 0 : _EscapeCoordinator$pe.getDecision(event);
+				return decision === 'hint' || decision === 'repeat';
+			}
+		}, {
+			key: "setWindowResolverForTests",
+			value: function setWindowResolverForTests(resolver) {
+				windowResolver = resolver;
+			}
+		}, {
+			key: "resetForTests",
+			value: function resetForTests() {
+				[resolveWindows().home, window].forEach(function (win) {
+					var _win$INSTANCE_KEY;
+					(_win$INSTANCE_KEY = win[INSTANCE_KEY]) === null || _win$INSTANCE_KEY === void 0 || _win$INSTANCE_KEY.dispose();
+					Reflect.deleteProperty(win, INSTANCE_KEY);
+				});
+				windowResolver = null;
+			}
+		}]);
+	}();
+	function _getState(entry, now) {
+		var layer = entry.layer,
+			registeredAt = entry.registeredAt;
+		if (!main_core.Type.isFunction(layer.getEscapeLayerState)) {
+			return 'active';
+		}
+		return layer.getEscapeLayerState(now - registeredAt);
+	}
+	function _getTopLayer(now) {
+		var _this3 = this;
+		var top = null;
+		_classPrivateFieldGet(_stack, this).forEach(function (entry) {
+			var state = _assertClassBrand(_EscapeCoordinator_brand, _this3, _getState).call(_this3, entry, now);
+			if (state === 'inactive') {
+				return;
+			}
+			var priority = main_core.Type.isFunction(entry.layer.getEscapeLayerPriority) ? entry.layer.getEscapeLayerPriority() : 0;
+
+			// The stack is in the order of showing, so among equal priorities the later one wins.
+			if (top === null || priority >= top.priority) {
+				top = {
+					layer: entry.layer,
+					state: state,
+					priority: priority
+				};
+			}
+		});
+		return top;
+	}
+	function _syncSubscriptions() {
+		var _this4 = this;
+		var isNeeded = _classPrivateFieldGet(_stack, this).length > 0 || _classPrivateFieldGet(_isHolding, this);
+		var windows = isNeeded ? resolveWindows() : null;
+		var listen = isNeeded ? windows.listen : [];
+		_classPrivateFieldGet(_listened, this).filter(function (win) {
+			return !listen.includes(win);
+		}).forEach(function (win) {
+			return _assertClassBrand(_EscapeCoordinator_brand, _this4, _unbind).call(_this4, win);
+		});
+		listen.filter(function (win) {
+			return !_classPrivateFieldGet(_listened, _this4).includes(win);
+		}).forEach(function (win) {
+			return _assertClassBrand(_EscapeCoordinator_brand, _this4, _bind).call(_this4, win);
+		});
+		_classPrivateFieldSet(_listened, this, babelHelpers.toConsumableArray(listen));
+		_classPrivateFieldSet(_topWindow, this, isNeeded ? windows.top : null);
+	}
+	function _bind(win) {
+		main_core.Event.bind(win, 'keydown', _classPrivateFieldGet(_handleKeyDownCapture, this), true);
+		main_core.Event.bind(win.document, 'keydown', _classPrivateFieldGet(_handleKeyDownBubble, this));
+		main_core.Event.bind(win, 'keyup', _classPrivateFieldGet(_handleKeyUpCapture, this), true);
+		main_core.Event.bind(win, 'blur', _classPrivateFieldGet(_handleBlur, this));
+	}
+	function _unbind(win) {
+		try {
+			main_core.Event.unbind(win, 'keydown', _classPrivateFieldGet(_handleKeyDownCapture, this), true);
+			main_core.Event.unbind(win.document, 'keydown', _classPrivateFieldGet(_handleKeyDownBubble, this));
+			main_core.Event.unbind(win, 'keyup', _classPrivateFieldGet(_handleKeyUpCapture, this), true);
+			main_core.Event.unbind(win, 'blur', _classPrivateFieldGet(_handleBlur, this));
+		} catch (_unused3) {
+			// the frame is gone together with its listeners
+		}
+	}
+	function _startHolding() {
+		_classPrivateFieldSet(_isHolding, this, true);
+	}
+	function _stopHolding() {
+		if (!_classPrivateFieldGet(_isHolding, this)) {
+			return;
+		}
+		_classPrivateFieldSet(_isHolding, this, false);
+		_assertClassBrand(_EscapeCoordinator_brand, this, _syncSubscriptions).call(this);
+	}
+	function _decide(event) {
+		var now = performance.now();
+		var topLayer = _assertClassBrand(_EscapeCoordinator_brand, this, _getTopLayer).call(this, now);
+		if (topLayer === null && !_classPrivateFieldGet(_isHolding, this)) {
+			return {
+				type: 'none'
+			};
+		}
+		if (event.repeat) {
+			return {
+				type: 'repeat'
+			};
+		}
+		var eventDocument = getEventDocument(event);
+		if (event.isComposing || isOnExpandedCombobox(event, eventDocument)) {
+			return {
+				type: 'ignored'
+			};
+		}
+		var copies = resolveWindows().copies;
+		var hintCopy = copies.find(function (copy) {
+			return getShownHint(copy, eventDocument) !== null;
+		});
+		if (hintCopy) {
+			return {
+				type: 'hint',
+				copy: hintCopy
+			};
+		}
+		if (copies.some(function (copy) {
+			return hasBlockingPopup(copy, eventDocument);
+		})) {
+			return {
+				type: 'popup'
+			};
+		}
+		if (copies.some(function (copy) {
+			return isEditingIn(copy, eventDocument);
+		})) {
+			return {
+				type: 'editing'
+			};
+		}
+		if (topLayer === null) {
+			return {
+				type: 'none'
+			};
+		}
+		return {
+			type: topLayer.state === 'entering' ? 'guard' : 'close',
+			layer: topLayer.layer
+		};
+	}
+	function _apply(decision, event) {
+		var type = decision.type,
+			copy = decision.copy,
+			layer = decision.layer;
+		if (type === 'repeat') {
+			event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
+		if (type === 'ignored') {
+			event.stopPropagation();
+			return;
+		}
+		_assertClassBrand(_EscapeCoordinator_brand, this, _startHolding).call(this);
+		_classPrivateFieldSet(_isKeyUpTaken, this, type === 'hint');
+		var isHandled = event.defaultPrevented && ['hint', 'guard', 'close'].includes(type);
+		if (isHandled || type === 'popup' || type === 'editing') {
+			event.stopPropagation();
+			return;
+		}
+		event.preventDefault();
+		event.stopPropagation();
+		if (type === 'hint') {
+			copy.BX.UI.Hint.hide();
+		} else if (type === 'close') {
+			layer.closeByEscapeKey();
+		}
+	}
 
 	var _templateObject;
 	function ownKeys(e, r) { var t = Object.keys(e); if (Object.getOwnPropertySymbols) { var o = Object.getOwnPropertySymbols(e); r && (o = o.filter(function (r) { return Object.getOwnPropertyDescriptor(e, r).enumerable; })), t.push.apply(t, o); } return t; }
@@ -388,6 +855,34 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 			value: function isShown() {
 				return !main_core.Dom.hasClass(this.layout, this.classHide);
 			}
+
+			/**
+			 * The contract of a layer of EscapeCoordinator. A layer with a higher priority is above the others whatever
+			 * the order of showing.
+			 */
+		}, {
+			key: "getEscapeLayerPriority",
+			value: function getEscapeLayerPriority() {
+				return 0;
+			}
+
+			/**
+			 * @param {number} elapsedMs time since the layer got into the stack of EscapeCoordinator
+			 * @return {'active'|'entering'|'inactive'} an inactive layer lets Escape go to the layers below
+			 */
+		}, {
+			key: "getEscapeLayerState",
+			value: function getEscapeLayerState(elapsedMs) {
+				if (this.closeByEsc === false || !this.isShown()) {
+					return 'inactive';
+				}
+				return 'active';
+			}
+		}, {
+			key: "closeByEscapeKey",
+			value: function closeByEscapeKey() {
+				void this.hide();
+			}
 		}, {
 			key: "setContent",
 			value: function setContent(content) {
@@ -424,6 +919,7 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 		}, {
 			key: "remove",
 			value: function remove() {
+				var _EscapeCoordinator$pe;
 				// release dialog semantics (Escape listener, focus trap) even when destroyed without hide(),
 				// but only if the focus trap was ever created: an unshown panel has nothing to release
 				if (this._focusTrapPromise !== null) {
@@ -433,6 +929,7 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 				// A layout taken out of the document drops focus to <body> the same way a hidden one does.
 				this.restoreFocusAfterHide(Promise.resolve(), this.isShown());
 				this._focusOpener = null;
+				(_EscapeCoordinator$pe = EscapeCoordinator.peekInstance()) === null || _EscapeCoordinator$pe === void 0 || _EscapeCoordinator$pe.unregister(this);
 				main_core.Dom.remove(this.layout);
 			}
 		}, {
@@ -470,6 +967,7 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 	}(main_core_events.EventEmitter);
 
 	exports.BasePanel = BasePanel;
+	exports.EscapeCoordinator = EscapeCoordinator;
 
-})(this.BX.Landing.UI.Panel = this.BX.Landing.UI.Panel || {}, BX, BX.Event, BX.Landing, BX.Landing.UI);
+})(this.BX.Landing.UI.Panel = this.BX.Landing.UI.Panel || {}, BX, BX.Event, BX.Landing, BX.Landing.UI, BX.Landing);
 //# sourceMappingURL=base.bundle.js.map

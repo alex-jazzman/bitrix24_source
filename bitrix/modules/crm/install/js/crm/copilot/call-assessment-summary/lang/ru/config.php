@@ -22,11 +22,9 @@ $MESS['CRM_COPILOT_SUMMARY_SITUATIONS_TITLE'] = 'Что добавлять в с
 
 $MESS['CRM_COPILOT_SUMMARY_SITUATION_BADSTREAK_TITLE'] = 'Серия плохих оценок';
 $MESS['CRM_COPILOT_SUMMARY_SITUATION_BADSTREAK_DESCRIPTION'] = 'Помогает вовремя заметить изменения в качестве звонков и разобраться в причинах';
-$MESS['CRM_COPILOT_SUMMARY_SITUATION_BADSTREAK_THRESHOLD'] = 'Отправлять после серии из #INPUT# плохих оценок';
 
 $MESS['CRM_COPILOT_SUMMARY_SITUATION_GOODSTREAK_TITLE'] = 'Серия хороших оценок';
 $MESS['CRM_COPILOT_SUMMARY_SITUATION_GOODSTREAK_DESCRIPTION'] = 'Помогает находить удачные приёмы в общении с клиентами и применять их в работе команды';
-$MESS['CRM_COPILOT_SUMMARY_SITUATION_GOODSTREAK_THRESHOLD'] = 'Отправлять после серии из #INPUT# хороших оценок';
 
 $MESS['CRM_COPILOT_SUMMARY_SITUATION_RATINGDROPPED_TITLE'] = 'Общий рейтинг менеджера снизился';
 $MESS['CRM_COPILOT_SUMMARY_SITUATION_RATINGDROPPED_DESCRIPTION'] = 'Помогает вовремя отреагировать и помочь менеджеру, если средняя оценка становится ниже заданного порога';
@@ -41,3 +39,9 @@ $MESS['CRM_COPILOT_SUMMARY_SAVE_FAILED'] = 'Не удалось сохранит
 
 $MESS['CRM_COPILOT_SUMMARY_ACTION_SAVE'] = 'Сохранить';
 $MESS['CRM_COPILOT_SUMMARY_ACTION_CANCEL'] = 'Отменить';
+$MESS['CRM_COPILOT_SUMMARY_SITUATION_BADSTREAK_THRESHOLD_PLURAL_0'] = 'Отправлять после серии из #INPUT# плохой оценки';
+$MESS['CRM_COPILOT_SUMMARY_SITUATION_BADSTREAK_THRESHOLD_PLURAL_1'] = 'Отправлять после серии из #INPUT# плохих оценок';
+$MESS['CRM_COPILOT_SUMMARY_SITUATION_BADSTREAK_THRESHOLD_PLURAL_2'] = 'Отправлять после серии из #INPUT# плохих оценок';
+$MESS['CRM_COPILOT_SUMMARY_SITUATION_GOODSTREAK_THRESHOLD_PLURAL_0'] = 'Отправлять после серии из #INPUT# хорошей оценки';
+$MESS['CRM_COPILOT_SUMMARY_SITUATION_GOODSTREAK_THRESHOLD_PLURAL_1'] = 'Отправлять после серии из #INPUT# хороших оценок';
+$MESS['CRM_COPILOT_SUMMARY_SITUATION_GOODSTREAK_THRESHOLD_PLURAL_2'] = 'Отправлять после серии из #INPUT# хороших оценок';

@@ -73,4 +73,6 @@ $MESS["DOCUMENT_BUTTON_TITLE"] = "Создать документ на осно�
 $MESS["COMPANY_DEDUPE_AUTOSEARCH"] = "Автоматический поиск дубликатов";
 $MESS["COMPANY_DEDUPE_HELP"] = "Как работать с дубликатами";
 $MESS["COMPANY_DETACH_OPEN_LINE"] = "Открепить компанию от всех чатов";
+$MESS['CRM_AI_SUMMARY_BUTTON_TEXT'] = 'Сводка по клиенту';
+$MESS['CRM_AI_SUMMARY_BUTTON_TITLE'] = 'Открыть чат со сводкой по клиенту';
 ?>

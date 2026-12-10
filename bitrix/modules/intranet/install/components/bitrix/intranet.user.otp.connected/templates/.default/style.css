@@ -161,3 +161,81 @@ button.intranet-user-otp-con-top-status-link {
 #bx-intranet-2fa-recovery-codes-tooltip .popup-window-titlebar-text {
 	white-space: normal;
 }
+
+.intranet-user-otp-list__change-btn.--device-action {
+	margin: 0;
+	padding: 0;
+	border-top: 0;
+	border-right: 0;
+	border-left: 0;
+	background: transparent;
+	font-family: inherit;
+	font-weight: inherit;
+	font-style: inherit;
+	text-align: inherit;
+}
+
+.intranet-user-otp-list__device-lost-warning {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-alert);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	cursor: pointer;
+	flex-shrink: 0;
+	width: 26px;
+	height: 26px;
+	border-radius: var(--ui-border-radius-circle);
+}
+
+.intranet-user-otp-list__device-lost-warning:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.intranet-user-otp-list__device-lost-warning .ui-icon-set {
+	--ui-icon-set__icon-size: 26px;
+	opacity: .4;
+}
+
+.intranet-user-otp-list__device-lost-warning:hover .ui-icon-set {
+	opacity: 1;
+}
+
+/* Button reset for the link-looking row action: the dashed underline stays with .ui-link-dashed. */
+.intranet-user-otp-list__link-btn {
+	margin: 0;
+	padding: 0;
+	background: none;
+	border-top: none;
+	border-right: none;
+	border-left: none;
+	text-align: inherit;
+	cursor: pointer;
+	appearance: none;
+}
+
+.intranet-user-otp-list__link-btn:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* Button reset for the unavailable row action: typography stays with .ui-text. */
+.intranet-user-otp-list__text-btn {
+	margin: 0;
+	padding: 0;
+	background: none;
+	border: none;
+	text-align: inherit;
+	cursor: default;
+	appearance: none;
+}
+
+.intranet-user-otp-list__text-btn:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}

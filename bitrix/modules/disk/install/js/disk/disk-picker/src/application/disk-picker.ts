@@ -1,4 +1,4 @@
-import { ajax, Dom, Event, Extension, Loc, Reflection, Runtime, Tag, Type } from 'main.core';
+import { ajax, Dom, Event, Loc, Reflection, Runtime, Tag, Type } from 'main.core';
 import { Popup } from 'main.popup';
 // Type-only: the internal Vue stack is loaded lazily on the first open() so the
 // public entry stays small; see ensureInternal below. No runtime import here.
@@ -6,9 +6,11 @@ import {
 	type NormalizedFilterValues,
 	type PickerAppHandle,
 	type PickerConstraints,
+	type PickerSelectionResult,
 } from 'disk.disk-picker.internal';
 
 import {
+	type CloudSourcesParam,
 	type DiskPickerParams,
 	type InitialStageParam,
 	type PickerResult,
@@ -30,6 +32,7 @@ type Constraints = {
 	effectiveMaxItems: number,
 	allowedFileTypes: string[],
 	initialStage: InitialStageParam | null,
+	cloudSources: { initialServiceId: string | null } | null,
 };
 
 type Callbacks = {
@@ -65,6 +68,18 @@ const FILTER_HOST_SELECTOR = '[data-disk-picker-filter-host]';
 // The layers that belong to an open picker session while living outside its popup: the
 // standard filter dropdowns and menus.
 const SESSION_LAYER_SELECTOR = '.popup-window, .main-ui-filter-popup, .menu-popup';
+// The layers of the picker's own filter, by the ids main.ui.filter derives from FILTER_ID, and
+// the viewer of the preview stay outside the inert background. The filter popup is
+// `_search_container` in the legacy edition of main.ui.filter and `_filter_popup` in the modern one.
+// Generic classes of filter menus are left out on purpose: they would match the layers of
+// another filter on the page too.
+const FILTER_LAYER_ID_SUFFIXES: readonly string[] = Object.freeze([
+	'_search_container',
+	'_fields_popup',
+	'_filter_popup',
+	'-confirm-dialog',
+]);
+const VIEWER_LAYER_SELECTOR = '.ui-viewer';
 const INTERNAL_EXTENSION = 'disk.disk-picker.internal';
 const NOTIFICATION_EXTENSION = 'ui.notification';
 
@@ -76,6 +91,7 @@ const FILE_TYPE_ALIASES: readonly string[] = Object.freeze([
 const SELECTION_MODES: readonly string[] = Object.freeze(['single', 'multiple']);
 const INITIAL_STAGE_TYPES: readonly string[] = Object.freeze(['recent', 'folder', 'sources']);
 const INITIAL_STAGE_KEYS: readonly string[] = Object.freeze(['type', 'storageId', 'folderId']);
+const CLOUD_SOURCES_KEYS: readonly string[] = Object.freeze(['initialServiceId']);
 
 // The subset of the internal extension the facade calls after a lazy load.
 type InternalApi = {
@@ -250,6 +266,21 @@ function isValidInitialStage(value: any): boolean
 	return Type.isNil(value.storageId) && Type.isNil(value.folderId);
 }
 
+function isValidCloudSources(value: any): boolean
+{
+	if (Type.isNil(value))
+	{
+		return true;
+	}
+
+	if (!Type.isPlainObject(value) || Object.keys(value).some((key) => !CLOUD_SOURCES_KEYS.includes(key)))
+	{
+		return false;
+	}
+
+	return Type.isNil(value.initialServiceId) || Type.isStringFilled(value.initialServiceId);
+}
+
 function isValidUnsignedParams(params: DiskPickerParams): boolean
 {
 	const selectionModeValid = Type.isUndefined(params.selectionMode)
@@ -263,7 +294,8 @@ function isValidUnsignedParams(params: DiskPickerParams): boolean
 	return selectionModeValid
 		&& maxItemsValid
 		&& isValidAllowedFileTypes(params.allowedFileTypes)
-		&& isValidInitialStage(params.initialStage);
+		&& isValidInitialStage(params.initialStage)
+		&& isValidCloudSources(params.cloudSources);
 }
 
 function deepClone(value: any): any
@@ -319,6 +351,20 @@ function normalizeInitialStage(stage: InitialStageParam | null | undefined): Ini
 	});
 }
 
+function normalizeCloudSources(
+	value: CloudSourcesParam | null | undefined,
+): { initialServiceId: string | null } | null
+{
+	if (!Type.isPlainObject(value))
+	{
+		return null;
+	}
+
+	return Object.freeze({
+		initialServiceId: Type.isStringFilled(value.initialServiceId) ? value.initialServiceId : null,
+	});
+}
+
 function copyAllowedFileTypes(value: unknown): string[]
 {
 	return Type.isArray(value) ? [...(value as string[])] : [];
@@ -356,6 +402,7 @@ function buildConstraints(params: DiskPickerParams, hasSignedConfig: boolean): C
 			...selection,
 			allowedFileTypes: copyAllowedFileTypes(descriptor.allowedFileTypes),
 			initialStage: normalizeInitialStage(descriptor.initialStage),
+			cloudSources: null,
 		};
 	}
 
@@ -366,6 +413,7 @@ function buildConstraints(params: DiskPickerParams, hasSignedConfig: boolean): C
 		...selection,
 		allowedFileTypes: copyAllowedFileTypes(params.allowedFileTypes),
 		initialStage: normalizeInitialStage(params.initialStage),
+		cloudSources: normalizeCloudSources(params.cloudSources),
 	};
 }
 
@@ -455,7 +503,7 @@ export class DiskPicker
 {
 	static isEnabled(): boolean
 	{
-		return Extension.getSettings('disk.disk-picker').get('enabled', false) === true;
+		return true;
 	}
 
 	// Frozen snapshot of the session constraints; the single source of request
@@ -601,14 +649,14 @@ export class DiskPicker
 				resetFilters: () => {},
 				onContextInvalid: () => this.#handleContextInvalid(sessionId),
 				notify: (code: string, replacements?: { [key: string]: string }) => notify(message(code, replacements)),
-				emitSelection: (result: PickerResult) => this.#handleSelection(result),
+				emitSelection: (result: PickerSelectionResult) => this.#handleSelection(result),
 				requestCancel: () => this.#runClose('cancel'),
 				setPreviewShown: (shown: boolean) => this.#setPreviewShown(shown),
 			},
 		});
 	}
 
-	#handleSelection(result: PickerResult): void
+	#handleSelection(result: PickerSelectionResult): void
 	{
 		// The internal result item is structurally the public DTO-04 item; copy it
 		// into a fresh public result rather than leaking the internal reference.
@@ -623,6 +671,13 @@ export class DiskPicker
 				sourceTitle: item.sourceTitle,
 				parentFolderName: item.parentFolderName,
 				editorFileType: item.editorFileType,
+			})),
+			cloudItems: (result.cloudItems ?? []).map((item) => ({
+				serviceId: item.serviceId,
+				id: item.id,
+				name: item.name,
+				size: item.size,
+				extension: item.extension,
 			})),
 		};
 		this.#runClose('select');
@@ -641,6 +696,9 @@ export class DiskPicker
 				storageId: stage.storageId ?? null,
 				folderId: stage.folderId ?? null,
 			},
+			cloudSources: constraints?.cloudSources
+				? { initialServiceId: constraints.cloudSources.initialServiceId }
+				: null,
 			selectionMode: constraints?.selectionMode ?? 'single',
 			maxItems: constraints?.effectiveMaxItems ?? 1,
 		};
@@ -723,10 +781,28 @@ export class DiskPicker
 			},
 			cacheable: false,
 			angle: false,
+			// Explicit, so the focus stays in the dialog whatever the portal setting is. The popup
+			// activates the trap after its opening animation; the return to the initiator is the
+			// facade's own: the trap would move the focus to whatever held it at show first.
+			focusTrap: {
+				initialFocus: ['[data-autofocus]', 'container'],
+				restoreFocus: false,
+				outsideExceptionSelectors: this.#outsideExceptionSelectors(),
+			},
 			events: {
 				onPopupClose: () => this.#handlePopupClose(),
 			},
 		});
+	}
+
+	#outsideExceptionSelectors(): string[]
+	{
+		const filterId = this.#filterId;
+		const filterSelectors = Type.isStringFilled(filterId)
+			? FILTER_LAYER_ID_SUFFIXES.map((suffix) => `#${CSS.escape(filterId + suffix)}`)
+			: [];
+
+		return [...filterSelectors, VIEWER_LAYER_SELECTOR];
 	}
 
 	// The preferred size yields to the viewport: a hard minimum pushed the dialog
@@ -874,6 +950,10 @@ export class DiskPicker
 			clearTimeout(this.#previewShownTimer);
 			this.#previewShownTimer = null;
 		}
+
+		// The viewer has no trap of its own and leans on the inert of the window: the trap stays
+		// active (the background stays inert), only its boundaries leave the Tab order meanwhile.
+		this.#popup?.getFocusTrap()?.setLooped(!shown);
 
 		if (shown)
 		{

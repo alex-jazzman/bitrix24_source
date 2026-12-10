@@ -10,6 +10,7 @@ return [
 	'rel' => [
 		'bizproc.fields',
 		'main.core',
+		'ui.a11y',
 		'ui.design-tokens',
 		'ui.icon-set.outline',
 	],

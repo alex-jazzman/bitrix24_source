@@ -6,6 +6,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 use Bitrix\Crm\Component\EntityList\Settings\PermissionItem;
+use Bitrix\Crm\Feature\SmartProcessStartForms;
 use Bitrix\Crm\Security\Role\Manage\Manager\WebFormSelection;
 use Bitrix\Main;
 use Bitrix\Main\Localization\Loc;
@@ -321,6 +322,21 @@ if ($arResult['CAN_VIEW_USER_CONSENTS'])
 	];
 }
 
+$listUrl = $arParams['PATH_TO_WEB_FORM_LIST'] ?? null;
+$currentUser = $GLOBALS['USER'] ?? null;
+if (is_string($listUrl) && str_starts_with($listUrl, '/') && !str_starts_with($listUrl, '//')
+	&& (new \Bitrix\Crm\V2\Public\Provider\LegalRegistry\CatalogProvider())->getSchemaAccess(
+		$currentUser instanceof CUser ? (int)$currentUser->GetID() : 0)->isSuccess())
+{
+	$interfaceToolbarButtons[] = [
+		'ID' => 'legal-document-catalog',
+		'ATTRIBUTES' => ['data-testid' => 'crm-webform-list-legal-catalog-menu-item'],
+		'TEXT' => Loc::getMessage('CRM_WEBFORM_LIST_LEGAL_DOCUMENT_CATALOG'),
+		'LINK' => (string)(new Uri($listUrl))->addParams(['legal_document' => 'catalog']),
+		'LOCATION' => UI\Toolbar\ButtonLocation::AFTER_TITLE,
+	];
+}
+
 if ($arResult['PERM_CAN_EDIT'])
 {
 	$attributes = [
@@ -494,6 +510,8 @@ if ($arResult['PERM_CAN_EDIT'])
 		<?php endif;?>
 			BX.message({
 				CRM_WEBFORM_LIST_DELETE_CONFIRM: "<?=CUtil::jsEscape(getMessage("CRM_WEBFORM_LIST_DELETE_CONFIRM")) ?>",
+				CRM_WEBFORM_LIST_DELETE_BOUND_CONFIRM: "<?=CUtil::jsEscape(getMessage("CRM_WEBFORM_LIST_DELETE_BOUND_CONFIRM")) ?>",
+				CRM_WEBFORM_LIST_DELETE_LIST_BOUND_CONFIRM: "<?=CUtil::jsEscape(getMessage("CRM_WEBFORM_LIST_DELETE_LIST_BOUND_CONFIRM")) ?>",
 				CRM_WEBFORM_LIST_DELETE_ERROR: "<?=CUtil::jsEscape(getMessage("CRM_WEBFORM_LIST_DELETE_ERROR")) ?>",
 				CRM_WEBFORM_LIST_ITEM_WRITE_ACCESS_DENIED: "<?=CUtil::jsEscape(getMessage("CRM_WEBFORM_LIST_ITEM_WRITE_ACCESS_DENIED")) ?>",
 				CRM_WEBFORM_LIST_DELETE_CONFIRM_TITLE:"<?=CUtil::jsEscape(getMessage("CRM_WEBFORM_LIST_DELETE_CONFIRM_TITLE")) ?>",
@@ -507,6 +525,7 @@ if ($arResult['PERM_CAN_EDIT'])
 
 			window.webformList = BX.Crm.WebFormList.init(<?=Json::encode(array(
 			   "gridId" => "CRM_WEBFORM_GRID",
+			   "isSmartProcessStartFormsEnabled" => \Bitrix\Crm\Feature::enabled(SmartProcessStartForms::class),
 		   ))?>);
 
 			<?php if ($arResult['SHOW_PERMISSION_ERROR']):?>

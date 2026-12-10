@@ -40,11 +40,13 @@ jn.define('im/messenger/controller/recent/service/vuex/channel', (require, expor
 
 		subscribeEvents()
 		{
+			super.subscribeEvents();
 			this.#subscribeStoreMutation();
 		}
 
 		unsubscribeEvents()
 		{
+			super.unsubscribeEvents();
 			this.#unsubscribeStoreMutation();
 		}
 

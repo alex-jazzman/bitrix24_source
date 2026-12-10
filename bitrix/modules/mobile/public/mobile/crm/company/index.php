@@ -9,40 +9,6 @@ $page = (isset($_GET["page"])) ? $_GET["page"] : "list";
 
 switch ($page)
 {
-	case "list":
-		$APPLICATION->IncludeComponent("bitrix:mobile.crm.company.list", "", array(
-			"GRID_ID" => "mobile_crm_company_list",
-			"ITEM_PER_PAGE" => 20,
-			"COMPANY_VIEW_URL_TEMPLATE" => SITE_DIR."mobile/crm/company/?page=view&company_id=#company_id#",
-			"COMPANY_EDIT_URL_TEMPLATE" => SITE_DIR."mobile/crm/company/?page=edit&company_id=#company_id#",
-			"COMPANY_CREATE_URL_TEMPLATE" => SITE_DIR."mobile/crm/company/?page=edit",
-		));
-		break;
-	case "fields":
-		$fields = CCrmMobileHelper::getCompanyFields();
-		$APPLICATION->IncludeComponent("bitrix:mobile.interface.fields", "", array(
-			"GRID_ID" => "mobile_crm_company_list",
-			"ALL_FIELDS" => $fields,
-			"SELECTED_FIELDS" => array("TITLE", 'LOGO', 'ASSIGNED_BY', 'COMPANY_TYPE', 'INDUSTRY', 'PHONE', 'EMAIL'),
-			"EVENT_NAME" => "onCompanyListFields"
-		));
-		break;
-	case "sort":
-		$sortFields = CCrmMobileHelper::getCompanySortFields();
-		$APPLICATION->IncludeComponent("bitrix:mobile.interface.sort", "", array(
-			"GRID_ID" => "mobile_crm_company_list",
-			"SORT_FIELDS" => $sortFields,
-			"EVENT_NAME" => "onCompanyListSort"
-		));
-		break;
-	case "filter":
-		$filterFields = CCrmMobileHelper::getCompanyFilterFields();
-		$APPLICATION->IncludeComponent("bitrix:mobile.interface.filter", "", array(
-			"GRID_ID" => "mobile_crm_company_list",
-			"FIELDS" => $filterFields,
-			"EVENT_NAME" => "onCompanyListFilter"
-		));
-		break;
 	case "edit":
 		$APPLICATION->IncludeComponent(
 			"bitrix:mobile.crm.company.edit",

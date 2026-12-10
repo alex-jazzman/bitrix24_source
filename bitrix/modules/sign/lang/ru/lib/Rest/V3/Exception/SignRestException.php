@@ -1,0 +1,23 @@
+<?php
+$MESS['SIGN_REST_V3_EXCEPTION_AUTHTYPENOTALLOWEDEXCEPTION_MSG'] = 'Метод доступен только приложениям и входящим вебхукам';
+$MESS['SIGN_REST_V3_EXCEPTION_B2EACCESSDENIEDEXCEPTION_MSG'] = 'Недостаточно прав для этого действия в подписании с сотрудниками. Обратитесь к администратору Битрикс24';
+$MESS['SIGN_REST_V3_EXCEPTION_B2ETARIFFRESTRICTEDEXCEPTION_MSG'] = 'Подписание с сотрудниками недоступно на текущем тарифе';
+$MESS['SIGN_REST_V3_EXCEPTION_B2EUNAVAILABLEEXCEPTION_MSG'] = 'Подписание с сотрудниками недоступно в этом Битрикс24';
+$MESS['SIGN_REST_V3_EXCEPTION_BATCHNOTSUPPORTEDEXCEPTION_MSG'] = 'Метод недоступен в пакетном запросе. Вызовите его отдельно';
+$MESS['SIGN_REST_V3_EXCEPTION_EXTERNALSETTINGSFROMINTEGRATIONEXCEPTION_MSG'] = 'Это поле заполняется из 1С по настройкам шаблона. Уберите его из запроса';
+$MESS['SIGN_REST_V3_EXCEPTION_LEGALACCESSDENIEDEXCEPTION_MSG'] = 'Недостаточно прав на просмотр или изменение информации для документов в профиле сотрудника. Обратитесь к администратору Битрикс24';
+$MESS['SIGN_REST_V3_EXCEPTION_LEGALFIELDSINVALIDEXCEPTION_MSG'] = 'Проверьте переданные поля с информацией для документов';
+$MESS['SIGN_REST_V3_EXCEPTION_LEGALUSERINACTIVEEXCEPTION_MSG'] = 'Сотрудник уволен, поэтому информацию для документов указать нельзя';
+$MESS['SIGN_REST_V3_EXCEPTION_LEGALUSERNOTFOUNDEXCEPTION_MSG'] = 'Сотрудник с таким ID не найден';
+$MESS['SIGN_REST_V3_EXCEPTION_LEGALUSERNOTSUPPORTEDEXCEPTION_MSG'] = 'Сотрудник — служебная учётная запись или гость коллабы, поэтому информацию для документов указать нельзя';
+$MESS['SIGN_REST_V3_EXCEPTION_MEMBERROLENOTRESOLVEDEXCEPTION_MSG'] = 'Для этого подписанта не найден сотрудник с ролью из шаблона. Проверьте структуру компании или укажите другого подписанта';
+$MESS['SIGN_REST_V3_EXCEPTION_RESPONSIBLENOTALLOWEDEXCEPTION_MSG'] = 'Этого сотрудника нельзя назначить ответственным. Укажите сотрудника с правом отправлять документы по этому шаблону';
+$MESS['SIGN_REST_V3_EXCEPTION_SCOPEREQUIREDEXCEPTION_MSG'] = 'Не хватает права доступа #SCOPE#. Добавьте его в настройках приложения или входящего вебхука';
+$MESS['SIGN_REST_V3_EXCEPTION_SIGNERNOTFOUNDEXCEPTION_MSG'] = 'Сотрудник не найден или не может подписывать документы. Укажите другого подписанта';
+$MESS['SIGN_REST_V3_EXCEPTION_SIGNINGSERVICETEMPORARYERROREXCEPTION_MSG'] = 'Сервис подписания временно недоступен, документ не отправлен. Повторите запрос позже';
+$MESS['SIGN_REST_V3_EXCEPTION_TEMPLATECOMPANYNOTFOUNDEXCEPTION_MSG'] = 'Компания, связанная с шаблоном, не найдена';
+$MESS['SIGN_REST_V3_EXCEPTION_TEMPLATEFILEINVALIDEXCEPTION_MSG'] = 'Файл шаблона недоступен. Замените его в Битрикс24 или выберите другой шаблон';
+$MESS['SIGN_REST_V3_EXCEPTION_TEMPLATEFOLDERNOTFOUNDEXCEPTION_MSG'] = 'Комплект не найден или недоступен для отправки. Выберите комплект из списка доступных';
+$MESS['SIGN_REST_V3_EXCEPTION_TEMPLATEFOLDERSUNAVAILABLEEXCEPTION_MSG'] = 'Комплекты шаблонов недоступны в этом Битрикс24';
+$MESS['SIGN_REST_V3_EXCEPTION_TEMPLATENOTFOUNDEXCEPTION_MSG'] = 'Шаблон не найден или недоступен для отправки. Выберите шаблон из списка доступных';
+$MESS['SIGN_REST_V3_EXCEPTION_TEMPLATESUNAVAILABLEEXCEPTION_MSG'] = 'Шаблоны для подписания с сотрудниками недоступны в этом Битрикс24';

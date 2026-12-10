@@ -5,8 +5,6 @@
 	color: var(--color_dark-gray);
 }
 .ui-tabs__tabs-container.--transition {
-	-webkit-transition: 4s;
-	-o-transition: 4s;
 	transition: 4s;
 	overflow-y: hidden;
 }
@@ -22,8 +20,7 @@
 	background-color: var(--ui-color-background-primary);
 	min-width: auto;
 	min-height: 100px;
-	-webkit-box-sizing: border-box;
-	        box-sizing: border-box;
+	box-sizing: border-box;
 }
 
 .ui-tabs__tab-header-container {
@@ -39,8 +36,6 @@
 	font-size: var(--ui-font-size-xl);
 	font-weight: var(--ui-font-weight-regular);
 	color: var(--ui-color-base-70);
-	-webkit-transition: color .3s;
-	-o-transition: color .3s;
 	transition: color .3s;
 	cursor: pointer;
 }
@@ -64,8 +59,6 @@
 }
 
 .ui-tabs__tab-header-container-inner {
-	display: -webkit-box;
-	display: -ms-flexbox;
 	display: flex;
 }
 .ui-tabs__tab-header-container-inner-title {
@@ -75,15 +68,9 @@
 	position: absolute;
 	top: 6px;
 	right: 6px;
-	display: -webkit-box;
-	display: -ms-flexbox;
 	display: flex;
-	-webkit-box-pack: center;
-	    -ms-flex-pack: center;
-	        justify-content: center;
-	-webkit-box-align: center;
-	    -ms-flex-align: center;
-	        align-items: center;
+	justify-content: center;
+	align-items: center;
 	width: 25px;
 	height: 26px;
 	border-radius: var(--ui-border-radius-2xs);
@@ -101,8 +88,7 @@
 .ui-tabs__tab-body-container {
 	position: relative;
 	min-width: 330px;
-	-webkit-box-sizing: border-box;
-	        box-sizing: border-box;
+	box-sizing: border-box;
 	overflow: hidden;
 }
 
@@ -115,10 +101,7 @@
 
 .ui-tabs__tab-body_inner.ui-tabs__tab-active-animation
 {
-	-webkit-transition: grid-template-rows 0.4s ease-out;
-	-o-transition: grid-template-rows 0.4s ease-out;
 	transition: grid-template-rows 0.4s ease-out;
-	transition: grid-template-rows 0.4s ease-out, -ms-grid-rows 0.4s ease-out;
 }
 
 .ui-tabs__tab-body_inner > * {
@@ -137,8 +120,6 @@
 .ui-tabs__tab-body_inner.--after-founded-item,
 .ui-tabs__tab-header-container.--after-founded-item {
 	background-color: var(--ui-color-background-primary);
-	-webkit-transition: background-color 5s ease-in-out;
-	-o-transition: background-color 5s ease-in-out;
 	transition: background-color 5s ease-in-out;
 }
 

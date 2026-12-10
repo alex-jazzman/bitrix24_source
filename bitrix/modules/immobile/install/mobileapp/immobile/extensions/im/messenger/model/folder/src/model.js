@@ -6,6 +6,8 @@
 jn.define('im/messenger/model/folder/src/model', (require, exports, module) => {
 	const { Type } = require('type');
 	const { isEqual } = require('utils/object');
+	const { UnmutableFolderCodes } = require('im/messenger/const');
+	const { Feature } = require('im/messenger/lib/feature');
 	const { folderDefaultElement } = require('im/messenger/model/folder/src/default-element');
 	const { normalize } = require('im/messenger/model/folder/src/normalizer');
 
@@ -43,6 +45,33 @@ jn.define('im/messenger/model/folder/src/model', (require, exports, module) => {
 			},
 
 			/**
+			 * Folders the user is meant to see. The single place the rule lives: the folder list
+			 * screen and the tab bar both ask this getter, so neither carries a copy of it.
+			 * Order follows sortedIds, so the server order is kept.
+			 *
+			 * @function folderModel/getVisibleList
+			 * @return {Array<FolderModelState>}
+			 */
+			getVisibleList: (state) => () => {
+				return state.sortedIds
+					.map((id) => state.collection[id])
+					.filter((folder) => folder && !folder.hiddenBySystem && !folder.hiddenByUser);
+			},
+
+			/**
+			 * Folders the user has hidden, in the same order. A folder hidden by the portal is
+			 * not one of them: it belongs to no section of the screen at all.
+			 *
+			 * @function folderModel/getHiddenList
+			 * @return {Array<FolderModelState>}
+			 */
+			getHiddenList: (state) => () => {
+				return state.sortedIds
+					.map((id) => state.collection[id])
+					.filter((folder) => folder && !folder.hiddenBySystem && folder.hiddenByUser);
+			},
+
+			/**
 			 * @function folderModel/getChatIds
 			 * @return {Array<number>}
 			 */
@@ -68,19 +97,9 @@ jn.define('im/messenger/model/folder/src/model', (require, exports, module) => {
 					return sections;
 				}
 
-				const folderByCode = new Map();
-				for (const member of Object.values(state.collection))
+				for (const member of getMembersByCode(state.collection, folder.sourceFolders))
 				{
-					if (member && Type.isStringFilled(member.code))
-					{
-						folderByCode.set(member.code, member);
-					}
-				}
-
-				for (const code of folder.sourceFolders)
-				{
-					const member = folderByCode.get(code);
-					if (member && Type.isStringFilled(member.recentSection))
+					if (Type.isStringFilled(member.recentSection))
 					{
 						sections.add(member.recentSection);
 					}
@@ -106,6 +125,101 @@ jn.define('im/messenger/model/folder/src/model', (require, exports, module) => {
 			getFoldersForChat: (state) => (chatId) => {
 				return Object.values(state.collection)
 					.filter((folder) => folder && folder.type === 'personal' && folder.chatIds.includes(chatId));
+			},
+
+			/**
+			 * What the folder is made of, as pairs "name of the recent list plus frame of nesting".
+			 * A plain system folder gives one pair, the composite folder gives the pair of every
+			 * member it is assembled from, a personal folder gives none - it is described by a list
+			 * of chats and not by a section.
+			 *
+			 * The rule of a folder is written from the very same pair ({@see getMuteRuleSet}), so
+			 * the chats a badge counts and the chats a rule silences are one set by construction.
+			 *
+			 * @function folderModel/getFolderDefinitions
+			 * @return {Array<FolderDefinitionState>}
+			 */
+			getFolderDefinitions: (state) => (folderId) => {
+				const folder = state.collection[folderId];
+				if (!folder)
+				{
+					return [];
+				}
+
+				const sources = Type.isArrayFilled(folder.sourceFolders)
+					? getMembersByCode(state.collection, folder.sourceFolders)
+					: [folder]
+				;
+
+				return sources
+					.filter((source) => Type.isStringFilled(source.recentSection))
+					.map((source) => ({
+						recentSection: source.recentSection,
+						parentChatId: getMuteFrame(source),
+					}))
+				;
+			},
+
+			/**
+			 * The rules of the person as one snapshot: the chats of every muted personal folder and
+			 * the sections of every muted system folder, each section with the frames of nesting the
+			 * folders behind it carry. The model answers with data alone - whether a given chat is
+			 * covered is decided by `im/messenger/lib/mute`.
+			 *
+			 * Kept by key and not as lists: the badge recalculation asks the question once per counter
+			 * row, so the check it can afford is a lookup by key.
+			 *
+			 * One section holds a set of frames and not a single one, because two folders of the same
+			 * section can be muted at once - the one of the root list and the one inside a project.
+			 *
+			 * A composite folder adds nothing: it carries no section of its own, and the only one
+			 * that exists is the general list, whose rule the server keeps false by contract.
+			 *
+			 * @function folderModel/getMuteRuleSet
+			 * @return {MuteRuleSet}
+			 */
+			getMuteRuleSet: (state) => () => {
+				const chatIds = new Set();
+				const recentSections = new Map();
+
+				// A rule written on a portal with the feature on outlives the feature: it stays in
+				// the local database and comes back with it. The mark that explains a silent chat
+				// stands behind the same flag, so a rule kept here while the flag is off would take
+				// the sound away and leave nothing on the screen to say why.
+				if (!Feature.isFolderMuteAvailable)
+				{
+					return { chatIds, recentSections };
+				}
+
+				for (const folder of Object.values(state.collection))
+				{
+					if (!shouldApplyMuteRule(folder))
+					{
+						continue;
+					}
+
+					if (folder.type === 'personal')
+					{
+						for (const chatId of folder.chatIds ?? [])
+						{
+							chatIds.add(chatId);
+						}
+
+						continue;
+					}
+
+					if (Type.isStringFilled(folder.recentSection))
+					{
+						if (!recentSections.has(folder.recentSection))
+						{
+							recentSections.set(folder.recentSection, new Set());
+						}
+
+						recentSections.get(folder.recentSection).add(getMuteFrame(folder));
+					}
+				}
+
+				return { chatIds, recentSections };
 			},
 
 			/**
@@ -480,7 +594,10 @@ jn.define('im/messenger/model/folder/src/model', (require, exports, module) => {
 			|| a.title !== b.title
 			|| a.description !== b.description
 			|| a.sort !== b.sort
-			|| a.visible !== b.visible
+			|| a.hiddenBySystem !== b.hiddenBySystem
+			|| a.hiddenByUser !== b.hiddenByUser
+			|| a.canHide !== b.canHide
+			|| a.isMuted !== b.isMuted
 			|| a.recentSection !== b.recentSection)
 		{
 			return false;
@@ -509,7 +626,19 @@ jn.define('im/messenger/model/folder/src/model', (require, exports, module) => {
 	function diffFields(existing, incoming)
 	{
 		const fields = {};
-		const keys = ['parentChatId', 'type', 'code', 'title', 'description', 'sort', 'visible', 'recentSection'];
+		const keys = [
+			'parentChatId',
+			'type',
+			'code',
+			'title',
+			'description',
+			'sort',
+			'hiddenBySystem',
+			'hiddenByUser',
+			'canHide',
+			'isMuted',
+			'recentSection',
+		];
 		for (const key of keys)
 		{
 			if (existing[key] !== incoming[key])
@@ -543,6 +672,70 @@ jn.define('im/messenger/model/folder/src/model', (require, exports, module) => {
 	function isEqualOrder(a, b)
 	{
 		return isEqual(a, b);
+	}
+
+	/**
+	 * Member folders of a composite one, resolved by code. A code with no folder behind it is
+	 * dropped: the composition comes already resolved for the owner, but a source that has just
+	 * become available can outrun the folder itself.
+	 *
+	 * @param {Record<number, FolderModelState>} collection
+	 * @param {Array<string>} sourceFolders
+	 * @return {Array<FolderModelState>}
+	 */
+	function getMembersByCode(collection, sourceFolders)
+	{
+		const folderByCode = new Map();
+		for (const member of Object.values(collection))
+		{
+			if (member && Type.isStringFilled(member.code))
+			{
+				folderByCode.set(member.code, member);
+			}
+		}
+
+		return sourceFolders
+			.map((code) => folderByCode.get(code))
+			.filter((member) => member !== undefined)
+		;
+	}
+
+	/**
+	 * A stored rule is active only while the system keeps its folder reachable. The rule itself is
+	 * retained so a gate returning the folder can restore the person's previous choice. A folder the
+	 * server refuses a rule never applies one it still carries - the server ignores it as well.
+	 *
+	 * @param {?FolderModelState} folder
+	 * @return {boolean}
+	 */
+	function shouldApplyMuteRule(folder)
+	{
+		return folder?.isMuted === true
+			&& folder.hiddenBySystem !== true
+			&& !UnmutableFolderCodes.includes(folder.code)
+		;
+	}
+
+	/**
+	 * The frame of nesting the rule of a system folder carries: `null` reaches every level, a number
+	 * reaches exactly the chats of that parent, and the zero of a root folder reaches the root list
+	 * alone. Without the frame the rule of the root folder would take the sound away from the chats
+	 * of the same kind nested in projects, and those the folder does not hold.
+	 *
+	 * A record that came without the field is read as the frame of the model default - the root one -
+	 * and never as "every level": a missing value must not widen a rule.
+	 *
+	 * @param {FolderModelState} folder
+	 * @return {?number}
+	 */
+	function getMuteFrame(folder)
+	{
+		if (Type.isNull(folder.parentChatId))
+		{
+			return null;
+		}
+
+		return Type.isNumber(folder.parentChatId) ? folder.parentChatId : folderDefaultElement.parentChatId;
 	}
 
 	module.exports = { folderModel };

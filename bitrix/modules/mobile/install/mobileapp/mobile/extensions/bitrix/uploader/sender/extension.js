@@ -3,15 +3,10 @@
  */
 jn.define('uploader/sender', (require, exports, module) => {
 	/**
-	 * @class BaseFileDataSender
-	 * Event list:
-	 * 	- progress
-	 * 	- committed
-	 *	- chunkUploaded
-	 * 	- newToken
-	 * 	- error
+	 * Emits the events of FileDataSenderEvents.
+	 *
+	 * @implements {IFileDataSender}
 	 */
-
 	class BaseFileDataSender
 	{
 		constructor({ content, size, name, start, end, token, type }) {
@@ -29,19 +24,56 @@ jn.define('uploader/sender', (require, exports, module) => {
 					token,
 				},
 				onprogressupload: (data) => this.onProgress(data),
+				onCreate: (xhr) => {
+					// Kept while the sender lives: abort() interrupts the request left without a response.
+					this.xhr = xhr;
+				},
 				data: content,
 			};
+			/** @type {FileDataSenderXhr|null} */
+			this.xhr = null;
+			this.hasResponse = false;
+			this.isStale = false;
 			this.emmiter = new JNEventEmitter();
 		}
 
+		/**
+		 * Stays silent once the request is aborted.
+		 *
+		 * @param {keyof FileDataSenderEvents} eventName
+		 * @param {FileDataSenderEvents[keyof FileDataSenderEvents]} [args]
+		 */
+		emit(eventName, args = [])
+		{
+			if (!this.isStale)
+			{
+				this.emmiter.emit(eventName, args);
+			}
+		}
+
+		/**
+		 * @param {UploadProgressEvent} event
+		 */
 		onProgress(event) {
-			this.emmiter.emit('progress', [event]);
+			this.emit('progress', [event]);
+		}
+
+		/**
+		 * Emits chunkResponse once, at the first response of the request, a success or a failure.
+		 */
+		onResponse()
+		{
+			if (!this.hasResponse)
+			{
+				this.hasResponse = true;
+				this.emit('chunkResponse');
+			}
 		}
 
 		chunkUploaded(result) {
 			const eventName = this.isLastChunk ? 'committed' : 'chunkUploaded';
 			console.error(eventName);
-			this.emmiter.emit(eventName, [result]);
+			this.emit(eventName, [result]);
 		}
 
 		on(event, func) {
@@ -54,23 +86,52 @@ jn.define('uploader/sender', (require, exports, module) => {
 			BX.ajax.runAction(this.methodName(), this.config)
 				.then(
 					(result) => {
+						this.onResponse();
 						if (!result.status || result.status !== 'success')
 						{
-							this.emmiter.emit('error', [{ code: 0, message: 'wrong response', response: result }]);
+							this.emit('error', [{ code: 0, message: 'wrong response', response: result }]);
 						}
 						else
 						{
 							if (result.data.token && (!this.token || this.token === ''))
 							{
 								this.token = result.data.token;
-								this.emmiter.emit('newToken', [result.data.token]);
+								this.emit('newToken', [result.data.token]);
 							}
 
 							this.chunkUploaded(result);
 						}
 					},
 				)
-				.catch((data) => this.emmiter.emit('failed', [data]));
+				.catch((data) => {
+					this.onResponse();
+					this.emit('failed', [data]);
+				});
+		}
+
+		/**
+		 * Interrupts the request left without a response; the sender goes silent after it.
+		 *
+		 * @returns {boolean} false when the request has already got a response
+		 */
+		abort()
+		{
+			if (this.hasResponse)
+			{
+				return false;
+			}
+
+			this.isStale = true;
+			try
+			{
+				this.xhr?.abort();
+			}
+			catch (error)
+			{
+				console.error('BaseFileDataSender: abort failed', error);
+			}
+
+			return true;
 		}
 
 		methodName() {
@@ -144,7 +205,7 @@ jn.define('uploader/sender', (require, exports, module) => {
 
 				if (this.disableAutoCommit)
 				{
-					this.emmiter.emit('committed', [{
+					this.emit('committed', [{
 						commitConfig,
 						rollbackConfig,
 						token: this.token,
@@ -153,7 +214,7 @@ jn.define('uploader/sender', (require, exports, module) => {
 				else
 				{
 					BX.ajax(commitConfig).then((res) => {
-						this.emmiter.emit('committed', [res]);
+						this.emit('committed', [res]);
 					}).catch((error) => {
 						// this.status = Statuses.FAILED;
 						// this.callListener(TaskEventConsts.FILE_CREATED_FAILED, {error: error});
@@ -163,7 +224,7 @@ jn.define('uploader/sender', (require, exports, module) => {
 			}
 			else
 			{
-				this.emmiter.emit('chunkUploaded', [result]);
+				this.emit('chunkUploaded', [result]);
 			}
 		}
 	}

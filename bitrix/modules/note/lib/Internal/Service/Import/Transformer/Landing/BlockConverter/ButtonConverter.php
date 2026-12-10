@@ -12,7 +12,7 @@ use Bitrix\Note\Internal\Service\Import\Transformer\Landing\HtmlToMarkdown;
  * Renders as a bold markdown link `[**text**](href)`, built by the link rule inline <a> links
  * follow ({@see \Bitrix\Note\Internal\Service\Import\Transformer\Landing\HtmlToMarkdown::linkOrText()}).
  * In particular landing cross-page hrefs (`#landing<id>` / `page:#landing<id>`) are kept so
- * that {@see \Bitrix\Note\Internal\Service\Import\Source\LandingSource} resolveBodyInternalLinks
+ * that {@see \Bitrix\Note\Internal\Service\Import\Source\Landing\BindingLinks::resolveBodyInternalLinks}
  * can rewrite them to /knowledge/... (later a /note/document/<id>/ mention). Bare `#fragment`
  * anchors and dead landing ids are downgraded to plain text there. A call/write-to-us button
  * keeps its `tel:`/`mailto:` address in the text, a scheme the editor drops keeps the words of
@@ -76,7 +76,7 @@ final class ButtonConverter implements Converter
 
 		// Emit the href by the one link rule - same contract as inline links. In particular a landing
 		// `#landing<id>` / `page:#landing<id>` cross-page href must survive to
-		// LandingSource::resolveBodyInternalLinks, which rewrites it to a /knowledge/ URL and
+		// BindingLinks::resolveBodyInternalLinks, which rewrites it to a /knowledge/ URL and
 		// downgrades bare `#fragment` anchors / dead targets to plain text. Dropping `#` hrefs
 		// here would silently strip real cross-page CTA links before they can be resolved, while a
 		// contact button written as a link would reach the reader stripped down to its label.

@@ -203,12 +203,19 @@ jn.define('im/messenger/provider/pull/lib/new-message-manager/base/message-manag
 
 		isUserInChat()
 		{
-			if (Type.isArray(this.params.userInChat))
+			const { userInChat } = this.params;
+			if (Type.isArray(userInChat))
 			{
 				return true;
 			}
 
-			const chatUsers = this.params.userInChat[this.getChatId()];
+			// Membership cannot be confirmed without the list, and the answer decides whether an event
+			// that arrived by a tag reaches a non-member: absent data reads as "not a member".
+			const chatUsers = userInChat?.[this.getChatId()];
+			if (!Type.isArray(chatUsers))
+			{
+				return false;
+			}
 
 			return chatUsers.includes(this.getCurrentUserId());
 		}

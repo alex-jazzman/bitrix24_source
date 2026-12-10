@@ -49,3 +49,24 @@ if (
 		'CREATES_DOCUMENT' => true,
 	];
 }
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'responsible',
+			'path' => ['Fields', 'ASSIGNED_BY_ID'],
+			'field' => 'ASSIGNED_BY_ID',
+			'emptyValue' => [],
+			'source' => 'owner',
+		],
+		[
+			'id' => 'observers',
+			'path' => ['Fields', 'OBSERVER_IDS'],
+			'field' => 'OBSERVER_IDS',
+			'emptyValue' => [],
+			'valueType' => 'users',
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'test',
+];

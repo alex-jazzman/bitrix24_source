@@ -2,10 +2,12 @@
  * @module im/messenger/db/table/link-pin-message
  */
 jn.define('im/messenger/db/table/link-pin-message', (require, exports, module) => {
+	const { Type } = require('type');
 	const {
 		Table,
 		FieldType,
 	} = require('im/messenger/db/table/table');
+	const { Feature } = require('im/messenger/lib/feature');
 
 	/**
 	 * @class LinkPinMessageTable
@@ -44,6 +46,32 @@ jn.define('im/messenger/db/table/link-pin-message', (require, exports, module) =
 				{ name: 'richLinkId', type: FieldType.integer },
 				{ name: 'stickerParams', type: FieldType.object },
 			];
+		}
+
+		/**
+		 * A pinned copy is kept by the id of its message, so a cleared range of history takes it by the
+		 * same border instead of an IN list of every message the clear deleted.
+		 *
+		 * @param {number} chatId
+		 * @param {?number} [lastId] the last message to delete; without it the whole chat goes
+		 */
+		async deleteByChatIdUpTo(chatId, lastId = null)
+		{
+			if (!this.isSupported || this.readOnly || !Feature.isLocalStorageEnabled || !Type.isNumber(chatId))
+			{
+				return Promise.resolve();
+			}
+
+			const border = Type.isNumber(lastId) ? lastId : null;
+
+			return this.executeSql({
+				query: `
+					DELETE
+					FROM ${this.getName()}
+					WHERE chatId = ?${border === null ? '' : ` AND ${this.getPrimaryKey()} <= ?`}
+				`,
+				values: border === null ? [chatId] : [chatId, border],
+			});
 		}
 	}
 

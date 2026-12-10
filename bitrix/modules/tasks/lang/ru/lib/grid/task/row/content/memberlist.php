@@ -1,0 +1,8 @@
+<?php
+
+$MESS['TASKS_GRID_MEMBER_LIST_ACCOMPLICES_PLURAL_0'] = 'Соисполнитель задачи: #COUNT#';
+$MESS['TASKS_GRID_MEMBER_LIST_ACCOMPLICES_PLURAL_1'] = 'Соисполнители задачи: #COUNT#';
+$MESS['TASKS_GRID_MEMBER_LIST_ACCOMPLICES_PLURAL_2'] = 'Соисполнители задачи: #COUNT#';
+$MESS['TASKS_GRID_MEMBER_LIST_AUDITORS_PLURAL_0'] = 'Наблюдатель задачи: #COUNT#';
+$MESS['TASKS_GRID_MEMBER_LIST_AUDITORS_PLURAL_1'] = 'Наблюдатели задачи: #COUNT#';
+$MESS['TASKS_GRID_MEMBER_LIST_AUDITORS_PLURAL_2'] = 'Наблюдатели задачи: #COUNT#';

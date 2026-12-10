@@ -30,6 +30,13 @@
 		Trigger: 'trigger',
 	};
 
+	// Notifications that offer an undo action keep the longer life of the notification center.
+	const UNDO_NOTIFICATION_DELAY = 8000;
+
+	const announce = function(message, politeness = 'polite') {
+		BX.UI.Accessibility.LiveAnnouncer.announce(message, politeness);
+	};
+
 	const getAjaxUrl = function(url) {
 		url = url || '/bitrix/components/bitrix/bizproc.automation/ajax.php';
 
@@ -308,7 +315,7 @@
 				this.showNotification({
 					content: BX.Loc.getMessage('BIZPOC_AUTOMATION_NO_ROBOT_OR_TRIGGER_SELECTED'),
 					autoHideDelay: 4000,
-				});
+				}, 'assertive');
 
 				return;
 			}
@@ -389,8 +396,9 @@
 									+ deniedTriggers.length,
 							);
 
-							BX.UI.Notification.Center.notify({
+							this.showNotification({
 								content: notifyMessage,
+								autoHideDelay: UNDO_NOTIFICATION_DELAY,
 								actions: [
 									{
 										title: BX.Loc.getMessage('JS_CORE_WINDOW_CANCEL'),
@@ -479,7 +487,7 @@
 				this.showNotification({
 					content: BX.Loc.getMessage('BIZPOC_AUTOMATION_NO_ROBOT_OR_TRIGGER_SELECTED'),
 					autoHideDelay: 4000,
-				});
+				}, 'assertive');
 
 				return;
 			}
@@ -525,8 +533,9 @@
 					{
 						notifyMessage = notifyMessage.replace('#ACCEPTED_COUNT#', 0);
 					}
-					BX.UI.Notification.Center.notify({
+					this.showNotification({
 						content: notifyMessage,
+						autoHideDelay: UNDO_NOTIFICATION_DELAY,
 						actions: [
 							{
 								title: BX.Loc.getMessage('JS_CORE_WINDOW_CANCEL'),
@@ -556,7 +565,7 @@
 				this.showNotification({
 					content: BX.Loc.getMessage('BIZPOC_AUTOMATION_NO_ROBOT_SELECTED'),
 					autoHideDelay: 4000,
-				});
+				}, 'assertive');
 
 				return;
 			}
@@ -678,26 +687,34 @@
 			this.bindCreationButton();
 			this.bindNewEntitiesButton();
 		},
-			initAddButtons: function() {
-				const addButtonNodes = this.node.querySelectorAll('[data-role="add-button-container"]');
+		initAddButtons: function()
+		{
+			const addButtonNodes = this.node.querySelectorAll('[data-role="add-button-container"]');
 
-				addButtonNodes.forEach((node) => {
+			addButtonNodes.forEach((node) => {
 				const template = this.templateManager.getTemplateByStatusId(node.dataset.statusId);
 				if (!template)
 				{
 					return;
 				}
 
-				const btnAddNode = BX.Dom.create('span', {
-						events: {
-							click: () => {
-								this.robotSelectorInsertionContext = null;
-								this.robotSelector.setStageId(node.dataset.statusId);
-								this.robotSelector.show();
-							},
+				const status = template.getStatus() ?? {};
+				const btnAddNode = BX.Dom.create('button', {
+					events: {
+						click: () => {
+							this.robotSelectorInsertionContext = null;
+							this.robotSelector.setStageId(node.dataset.statusId);
+							this.robotSelector.show();
+						},
 					},
 					attrs: {
+						type: 'button',
 						className: 'bizproc-automation-robot-btn-add',
+						'data-testid': 'bizproc-automation-stage-add-robot-btn',
+						'aria-label': BX.Loc.getMessage(
+							'BIZPROC_AUTOMATION_CMP_ADD_ROBOT_TO_STAGE_ARIA',
+							{ '#STAGE#': status.NAME || status.TITLE || '' },
+						),
 					},
 					children: [
 						BX.Dom.create('span', {
@@ -726,7 +743,7 @@
 			const searchNode = this.node.querySelector('[data-role="automation-search"]');
 			if (searchNode)
 			{
-				BX.bind(searchNode, 'input', BX.debounce(this.onSearch.bind(this, searchNode), 255));
+				BX.bind(searchNode, 'input', BX.debounce(this.runSearch.bind(this, searchNode), 255));
 				BX.Event.EventEmitter.setMaxListeners(this, 'BX.Bizproc.Automation.Component:onSearch', 500);
 
 				const clearNode = this.node.querySelector('[data-role="automation-search-clear"]');
@@ -754,12 +771,34 @@
 				},
 			);
 		},
+		runSearch: function(searchNode)
+		{
+			this.onSearch(searchNode);
+			this.announceSearchResult(searchNode.value);
+		},
+		announceSearchResult: function(queryString)
+		{
+			if (queryString === '')
+			{
+				announce(BX.Loc.getMessage('BIZPROC_AUTOMATION_CMP_SEARCH_CLEARED_ARIA'));
+
+				return;
+			}
+
+			const cards = this.node.querySelectorAll('[data-role="robot-container"], [data-role="trigger-container"]');
+			const matchedCount = [...cards].filter((card) => !BX.Dom.hasClass(card, '--search-mismatch')).length;
+
+			announce(BX.Loc.getMessage(
+				'BIZPROC_AUTOMATION_CMP_SEARCH_RESULT_ARIA',
+				{ '#COUNT#': matchedCount },
+			));
+		},
 		onClearSearch: function(searchNode)
 		{
 			if (searchNode.value !== '')
 			{
 				searchNode.value = '';
-				this.onSearch(searchNode);
+				this.runSearch(searchNode);
 			}
 		},
 		initHelpTips: function()
@@ -1179,13 +1218,75 @@
 				this.viewMode = Component.ViewMode.Manage;
 				this.templateManager.enableManageMode(status);
 				this.triggerManager.enableManageMode(status);
+				this.focusFirstSelectionCheckbox(status);
 			}
 		},
 		disableManageMode: function()
 		{
+			const status = this.templateManager.targetManageModeStatus;
+			const cameFromStage = this.getStageNodes(status)
+				.some((node) => node.contains(document.activeElement))
+			;
+
 			this.viewMode = Component.ViewMode.Edit;
 			this.templateManager.disableManageMode();
 			this.triggerManager.disableManageMode();
+
+			// the card or the panel item the focus was on is gone with the mode, so it comes back
+			// to the button the mode was started from
+			const active = document.activeElement;
+			const focusIsLost = (
+				!active
+				|| active === document.body
+				|| !active.isConnected
+				|| active.offsetParent === null
+			);
+
+			if (cameFromStage || focusIsLost)
+			{
+				this.focusManageModeButton(status);
+			}
+		},
+		getStageNodes: function(status)
+		{
+			if (!status)
+			{
+				return [];
+			}
+
+			const nodes = this.node.querySelectorAll(
+				'[data-role="trigger-list"], [data-role="automation-template"]',
+			);
+
+			return [...nodes].filter((node) => node.dataset.statusId === status);
+		},
+		/**
+		 * The card controls leave the tab order in manage mode, so without moving the focus the
+		 * selection checkboxes could be reached only by tabbing the page from its very beginning.
+		 */
+		focusFirstSelectionCheckbox: function(status)
+		{
+			const checkbox = this.getStageNodes(status)
+				.map((node) => node.querySelector('[data-role="trigger-select"], [data-role="robot-select"]'))
+				.find((node) => node)
+			;
+
+			if (checkbox)
+			{
+				checkbox.focus();
+			}
+		},
+		focusManageModeButton: function(status)
+		{
+			const button = this.getStageNodes(status)
+				.map((node) => node.querySelector('[data-role="automation-manage-mode-button"]'))
+				.find((node) => node)
+			;
+
+			if (button)
+			{
+				button.focus();
+			}
 		},
 		markModified: function(modified)
 		{
@@ -1355,7 +1456,7 @@
 			{
 				this.showNotification({
 					content: BX.Loc.getMessage('BIZPROC_AUTOMATION_CMP_EXTERNAL_EDIT_STAGE_TEXT'),
-				});
+				}, 'assertive');
 
 				return;
 			}
@@ -1529,11 +1630,21 @@
 				],
 			});
 		},
-		showNotification(notificationOptions)
+		showNotification(notificationOptions, politeness = 'polite')
 		{
 			const defaultSettings = { autoHideDelay: 3000 };
 
 			BX.UI.Notification.Center.notify(Object.assign(defaultSettings, notificationOptions));
+
+			// the content is either markup built from encoded user data or a ready node,
+			// and the announcer reads plain text
+			const { content } = notificationOptions;
+			const announcement = BX.Type.isDomNode(content) ? content.textContent : BX.Text.decode(content);
+
+			if (BX.Type.isStringFilled(announcement))
+			{
+				announce(announcement, politeness);
+			}
 		},
 		initNewEntitiesCounter()
 		{
@@ -1618,6 +1729,7 @@
 	const TemplateManager = function(component)
 	{
 		this.component = component;
+		this.movingRobot = null;
 	};
 
 	TemplateManager.prototype =
@@ -1812,6 +1924,15 @@
 					listener: function(event) {
 						const deletedRobot = event.getData().robot;
 
+						// a move drops the robot from the source template through the same event, and is not a deletion
+						if (deletedRobot !== this.movingRobot)
+						{
+							announce(BX.Loc.getMessage(
+								'BIZPROC_AUTOMATION_CMP_ROBOT_DELETED_ARIA',
+								{ '#ROBOT_NAME#': deletedRobot.getTitle() },
+							));
+						}
+
 						// analytics
 						BX.ajax.runAction(
 							'bizproc.analytics.push',
@@ -1899,7 +2020,9 @@
 							}
 							else if (robot !== beforeRobot)
 							{
+								this.movingRobot = robot;
 								robot.moveTo(dstTemplate, beforeRobot);
+								this.movingRobot = null;
 							}
 						}
 					}.bind(this),

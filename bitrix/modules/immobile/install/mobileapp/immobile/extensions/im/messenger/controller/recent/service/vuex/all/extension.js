@@ -15,6 +15,12 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 	const { AnchorMutationHandler } = require('im/messenger/controller/recent/service/vuex/lib/handlers/anchor');
 	const { RecentFilteredSync } = require('im/messenger/controller/recent/service/vuex/lib/sync/filter');
 	const { FolderComposition } = require('im/messenger/controller/recent/service/lib/folder-composition');
+	const {
+		createFolderPinPredicate,
+		createFolderPinSorter,
+		isOwnFolderPinMutation,
+		resolveFolderPinScope,
+	} = require('im/messenger/controller/recent/service/lib/folder-pin');
 
 	const REFRESH_DEBOUNCE_MS = 50;
 
@@ -36,6 +42,8 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 		#windowByMode = new Map();
 		#windowSections = null;
 		#sectionsCache = null;
+		#pinnedReaderCache = null;
+		#sorterCache = null;
 
 		onInit()
 		{
@@ -65,6 +73,7 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 
 		subscribeEvents()
 		{
+			super.subscribeEvents();
 			this.recentFilteredSync.subscribeStoreMutation();
 			this.storeManager
 				.on('recentModel/add', this.recentItemsChangedHandler)
@@ -88,6 +97,9 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 				.on('folderModel/delete', this.folderCollectionChangedHandler)
 				.on('folderModel/update', this.folderUpdateHandler)
 				.on('folderModel/setState', this.folderSetStateHandler)
+				.on('folderPinModel/add', this.folderPinChangedHandler)
+				.on('folderPinModel/delete', this.folderPinChangedHandler)
+				.on('folderPinModel/set', this.folderPinChangedHandler)
 				.on('recentModel/recentFilteredModel/setCurrentFilter', this.filterModeChangedHandler)
 				.on('recentModel/recentFilteredModel/setIdCollection', this.filterChangedHandler)
 				.on('recentModel/recentFilteredModel/clearIdCollection', this.filterChangedHandler)
@@ -96,6 +108,7 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 
 		unsubscribeEvents()
 		{
+			super.unsubscribeEvents();
 			this.#cancelScheduledRefresh();
 			this.recentFilteredSync.unsubscribeStoreMutation();
 			this.storeManager
@@ -120,6 +133,9 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 				.off('folderModel/delete', this.folderCollectionChangedHandler)
 				.off('folderModel/update', this.folderUpdateHandler)
 				.off('folderModel/setState', this.folderSetStateHandler)
+				.off('folderPinModel/add', this.folderPinChangedHandler)
+				.off('folderPinModel/delete', this.folderPinChangedHandler)
+				.off('folderPinModel/set', this.folderPinChangedHandler)
 				.off('recentModel/recentFilteredModel/setCurrentFilter', this.filterModeChangedHandler)
 				.off('recentModel/recentFilteredModel/setIdCollection', this.filterChangedHandler)
 				.off('recentModel/recentFilteredModel/clearIdCollection', this.filterChangedHandler)
@@ -251,9 +267,8 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 		 * Rebuilds the whole list. Used when the union may have changed as a whole: a bucket
 		 * replaced by another tab or a new composition of the folder.
 		 *
-		 * A full rebuild replaces the list, so it has to carry the rows of the active calls: they
-		 * belong to the external service, not to the union, and it writes them only when a call
-		 * begins or ends. Answering a mutation item by item replaces nothing and leaves them alone.
+		 * The rows of the active calls are no part of the union: the active-call service puts them
+		 * back once the list has been replaced.
 		 */
 		refreshList()
 		{
@@ -265,7 +280,7 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 			}
 
 			const render = this.recentLocator.get('render');
-			render.setItems([...this.#getCallList(), ...this.getVisibleItems()]);
+			render.setItems(this.getVisibleItems());
 			void render.renderInstant();
 		}
 
@@ -422,7 +437,7 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 		folderCollectionChangedHandler = () => {
 			this.logger.log('folderCollectionChangedHandler');
 
-			this.#resetSectionsCache();
+			this.#resetFolderCaches();
 			this.#scheduleRefreshList();
 		};
 
@@ -434,7 +449,7 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 		 * @param {MutationPayload<FolderUpdateData>} payload
 		 */
 		folderUpdateHandler = ({ payload }) => {
-			this.#resetSectionsCache();
+			this.#resetFolderCaches();
 
 			const folder = FolderComposition.getFolderByTabId(this.recentLocator.get('id'));
 			if (payload?.data?.id !== folder?.id || !Type.isArray(payload?.data?.fields?.sourceFolders))
@@ -450,7 +465,26 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 		folderSetStateHandler = () => {
 			this.logger.log('folderSetStateHandler');
 
-			this.#resetSectionsCache();
+			this.#resetFolderCaches();
+			this.#scheduleRefreshList();
+		};
+
+		/**
+		 * The pin set of the folder decides both the head of the list and the bottom of its window,
+		 * so a pin arriving from another device moves a row exactly like a mutation of the rows
+		 * themselves does. The caches of the folder keep their place: they are closed over the folder
+		 * of the tab, and the set behind them is read live on every call.
+		 *
+		 * @param {MutationPayload<FolderPinPairData|FolderPinSetData>} payload
+		 */
+		folderPinChangedHandler = ({ payload }) => {
+			if (!isOwnFolderPinMutation(resolveFolderPinScope(this.recentLocator), payload))
+			{
+				return;
+			}
+
+			this.logger.log('folderPinChangedHandler', payload);
+
 			this.#scheduleRefreshList();
 		};
 
@@ -532,9 +566,68 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 			this.#isRefreshCancelled = true;
 		}
 
-		#resetSectionsCache()
+		/**
+		 * Every cache here is derived from the folder behind the tab, so one and the same folder
+		 * mutation invalidates them all.
+		 */
+		#resetFolderCaches()
 		{
 			this.#sectionsCache = null;
+			this.#pinnedReaderCache = null;
+			this.#sorterCache = null;
+		}
+
+		/**
+		 * Whether a row counts as pinned in the list of this tab: in the set of the folder behind the
+		 * tab when the list has a folder-scoped source of the pin, by the general flag of the row
+		 * otherwise. Both the window of visibility and its bottom read the pin here, so the two can
+		 * not disagree about the source.
+		 *
+		 * Resolving the folder walks the whole folder collection, exactly like resolving the set of
+		 * sections, so the reader is kept for as long as that set is.
+		 *
+		 * @param {RecentModelState} item
+		 * @return {boolean}
+		 */
+		#isPinned(item)
+		{
+			this.#pinnedReaderCache ??= this.#createPinnedReader();
+
+			return this.#pinnedReaderCache(item);
+		}
+
+		/**
+		 * The sorter of the first page of this list: by the pin set of the folder behind the tab when
+		 * the list has a folder-scoped source of the pin, by the general flag of the row otherwise.
+		 * The layout of the list and the page the window is measured by take it from here, so the two
+		 * can not order the union differently.
+		 *
+		 * Resolving the folder walks the whole folder collection, exactly like resolving the set of
+		 * sections, so the sorter is kept for as long as that set is.
+		 *
+		 * @return {function(MessengerCoreStore['getters']): function(RecentModelState, RecentModelState): number}
+		 */
+		get #sorter()
+		{
+			this.#sorterCache ??= createFolderPinSorter(this.recentLocator)
+				?? sortByAggregatedActivityDateWithPinned
+			;
+
+			return this.#sorterCache;
+		}
+
+		/**
+		 * @return {function(RecentModelState): boolean}
+		 */
+		#createPinnedReader()
+		{
+			const folder = FolderComposition.getFolderByTabId(this.recentLocator.get('id'));
+			const isPinnedInFolder = createFolderPinPredicate(folder?.id);
+
+			return isPinnedInFolder
+				? (item) => isPinnedInFolder(item.id)
+				: (item) => Boolean(item.pinned)
+			;
 		}
 
 		/**
@@ -635,18 +728,6 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 			const mode = this.recentLocator.get('filter')?.getCurrentFilterId();
 
 			return Type.isStringFilled(mode) ? mode : RecentFilterId.all;
-		}
-
-		/**
-		 * Rows of the calls the external service of this tab holds. The service is asked instead of
-		 * the global state because every tab keeps calls of its own, and a tab that shows no calls
-		 * declares no such service at all.
-		 *
-		 * @return {Array<CallItemData>}
-		 */
-		#getCallList()
-		{
-			return this.recentLocator.has('external') ? this.recentLocator.get('external').getCallList() : [];
 		}
 
 		/**
@@ -802,7 +883,7 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 		#isInsideWindow(item, mode)
 		{
 			const { bottom } = this.#getWindowOf(mode);
-			if (Type.isNull(bottom) || item.pinned)
+			if (Type.isNull(bottom) || this.#isPinned(item))
 			{
 				return true;
 			}
@@ -900,7 +981,10 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 				return;
 			}
 
-			const firstPage = this.store.getters['recentModel/getFirstPageByIdCollection'](idCollection);
+			const firstPage = this.store.getters['recentModel/getFirstPageByIdCollection'](
+				idCollection,
+				this.#sorter,
+			);
 			modeWindow.bottom = this.#getWindowBottomOf(firstPage);
 		}
 
@@ -950,7 +1034,7 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 		#getWindowBottomOf(items)
 		{
 			const timestamps = items
-				.filter((item) => !item.pinned)
+				.filter((item) => !this.#isPinned(item))
 				.map((item) => this.#getItemActivityTimestamp(item))
 			;
 
@@ -966,7 +1050,7 @@ jn.define('im/messenger/controller/recent/service/vuex/all', (require, exports, 
 		 */
 		#sortItems(items)
 		{
-			return items.sort(sortByAggregatedActivityDateWithPinned(this.store.getters));
+			return items.sort(this.#sorter(this.store.getters));
 		}
 
 		/**

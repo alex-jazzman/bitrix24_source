@@ -3,6 +3,11 @@
 	display: flex;
 	flex-direction: column;
 	transition: padding-bottom 0.2s ease;
+	/* Sizes here are declared, not suggested — the same pin the sidebar keeps. Left to itself a mobile
+	   engine grows the text of a block by a factor of its own once the block comes out wider than the
+	   screen, and a card that has already gone wide would then be read at a size nobody chose. */
+	text-size-adjust: 100%;
+	-webkit-text-size-adjust: 100%;
 }
 
 /* Clearance for the fixed bulk-actions pill (bottom: 26px + pill height) so the last card is
@@ -11,15 +16,55 @@
 	padding-bottom: 96px;
 }
 
-.note-document-cards__grid {
-	display: flex;
-	flex-direction: column;
-	width: 100%;
-	gap: 24px;
+/* On a phone the panel stands at the top, over the tabs or the header: there is no pill at the bottom to
+   clear, and the room would only make a fitting page scroll and narrow it by the scrollbar of the app. */
+html.note-mobile .note-document-cards--bulk-active {
+	padding-bottom: 0;
 }
 
-.note-document-cards--compact .note-document-cards__grid {
-	gap: 8px;
+/* The area the tree pans in. A level shifts its cards right, so a deep branch is wider than the
+   list is - the same thing the sidebar tree does, and it is answered the same way: the area scrolls
+   across instead of squeezing the cards into the leftover width. Squeezing is what has to be avoided
+   on a phone above all, where the leftover of the fourth level is not a card any more.
+   The block padding keeps the focus ring of a card in frame: `overflow-x` makes the other axis
+   scrollable too, and an outline drawn outside the box would be clipped by it. */
+.note-document-cards__grid {
+	/* One gap for every list of cards - the same 8px the level opened under a card is laid out with
+	   (see .note-document-card__children), so a branch reads as one stack and not as two rhythms. */
+	--note-cards-gap: 8px;
+	width: 100%;
+	overflow-x: auto;
+	/* Down the axis the area never scrolls: its height is its content's. Left to `auto` - which is what
+	   `overflow-x` turns the other axis into - it grew a vertical bar for the length of every expand
+	   and collapse, while the level being opened was taller than the height already reached.
+	   The block padding is the room the focus ring of a card needs (2px outline over a 2px offset),
+	   since a hidden axis clips whatever is drawn outside the box; the negative margin gives that room
+	   back to the layout, so the gaps around the list stay what they were. */
+	overflow-y: hidden;
+	padding-block: 4px;
+	margin-block: -4px;
+	/* Panning across the tree stays in the tree instead of turning into a browser back-swipe;
+	   down the page the gesture is handed on, the way the sidebar hands it to its panel. */
+	/* @chef-ignore */
+	overscroll-behavior-x: contain;
+	/* @chef-ignore */
+	overscroll-behavior-y: auto;
+}
+
+/* Cards fill the area when the tree is shallow and overflow it when it is deep. */
+.note-document-cards__pan {
+	display: flex;
+	flex-direction: column;
+	gap: var(--note-cards-gap);
+	width: max-content;
+	min-width: 100%;
+}
+
+/* Sections stand apart from each other, while the cards inside one knowledge base sit densely:
+   the list reads as a single block per base, not as scattered tiles. This gap is between whole
+   sections, each with a header of its own, and not between cards - it stays what it was. */
+.note-document-cards--sections {
+	gap: 24px;
 }
 
 .note-document-cards__empty {
@@ -28,10 +73,40 @@
 	font-size: 0.875rem;
 }
 
+/* The list of bases was cut at the cap. A quiet line of running text under the last section: it
+   states a fact about a big portal, so it carries neither icon nor warning colour. */
+.note-document-cards__sections-note {
+	padding: 0 0.5rem;
+	color: var(--ui-color-base-3);
+	font-size: 0.8125rem;
+}
+
+/* A node of the tree: the card itself plus the level opened under it. Nested cards live OUTSIDE
+   the parent's frame, so every level stays a full card — with its author, its date and its own
+   counter of nested documents. */
+.note-document-node {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	/* The floor of a card, for the one level this node stands at. Below it the node stops giving way
+	   and the area around it pans instead - see .note-document-cards__grid. */
+	min-width: var(--note-card-min-width, 240px);
+	flex-shrink: 0;
+}
+
+/* The card asks for no width of its own: how wide the list is, is decided by the depth of the tree
+   and by nothing else (see .note-document-cards__pan, which sizes itself by its content). Every
+   line inside is already capped with an ellipsis or a clamp, but a cap is not a request - the
+   engine still measures such a line by its full length and hands that up as the width the card
+   wants. A long author name can push the card past the screen even without nesting.
+   Inline-size containment closes all of it at once: the width is computed as if
+   the card were empty, and the level below - which lives outside the card, in the node - goes on
+   widening the area as it should. */
 .note-document-card {
 	position: relative;
 	display: flex;
 	flex-direction: column;
+	contain: inline-size;
 	gap: 8px;
 	padding: 14px;
 	background: var(--ui-color-bg-content-primary, #FFFFFF);
@@ -45,6 +120,18 @@
 	color: inherit;
 	text-decoration: none;
 	outline: none;
+}
+
+/* The states are spelled out, and that is the point: under /pub/ the page runs on the site template
+   of the public pages, whose `a:hover { color: #2067b0 }` (0-1-1) outranks a single class (0-1-0) and
+   paints the title of a card link-blue. Naming the states raises ours to 0-2-0 without touching a
+   template of another module. The colour is named rather than inherited on purpose: `inherit` at
+   0-2-0 would also outrank .note-document-card__title below and pull the title to the colour of the
+   card. In the workspace nothing changes - the title has no hover colour of its own there either. */
+.note-document-card__title-link:hover,
+.note-document-card__title-link:focus,
+.note-document-card__title-link:visited {
+	color: var(--ui-color-base-1, #333333);
 }
 
 .note-document-card__title-link::after {
@@ -65,6 +152,9 @@
 .note-document-card__header-action,
 .note-document-card__select,
 a.note-document-card__collection-link,
+.note-document-card__path,
+.note-document-card__nested,
+.note-document-card__changed,
 .note-document-card__attribution {
 	position: relative;
 	z-index: 2;
@@ -75,13 +165,26 @@ a.note-document-card__collection-link,
 	transition: opacity 0.12s ease, width 0.12s ease, margin-right 0.12s ease;
 }
 
+/* The target is the label of the Air checkbox: only it toggles the box (its input covers the label,
+   padding included), so the padding that grows the target goes on the label, not on the wrapper.
+   Negative margins absorb the padding to keep the row layout unchanged. On desktop the 18px box
+   grows to 24px (WCAG 2.5.8). */
+.note-document-card__select .ui-checkbox {
+	padding: 3px;
+	margin: -3px;
+}
+
 /* Mobile: the always-visible checkbox is the sole entry into selection mode, so grow its
-   tap target to ~44px. Negative margins absorb the padding to keep the row layout unchanged
-   (top/bottom fully, left fully; a small right gap to the title remains). width/margin are
-   pinned here so the desktop slide-in (--selecting/hover, below) never resizes the permanent
-   mobile checkbox — otherwise entering selection mode would shift every title sideways. */
+   tap target to ~44px (top/bottom fully, left fully; a small right gap to the title remains).
+   The width of the wrapper is pinned here so the desktop slide-in (--selecting/hover, below) never
+   resizes the permanent mobile checkbox — otherwise entering selection mode would shift every title
+   sideways. */
 html.note-mobile .note-document-card__select {
 	width: auto;
+	margin: 0;
+}
+
+html.note-mobile .note-document-card__select .ui-checkbox {
 	padding: 13px;
 	margin: -13px -5px -13px -13px;
 }
@@ -135,6 +238,15 @@ html.note-mobile .note-document-card__select {
 	border-color: var(--ui-color-base-5, #C9CCD0);
 }
 
+/* A picked card is highlighted, the way Disk highlights picked tiles and grids highlight checked rows.
+   Air has no token for a selected surface, so the tint of the selection colour is used: it follows the
+   theme, unlike the hard-coded colours of those legacy screens (art director review of task 722907). */
+.note-document-card--picked,
+.note-document-card--picked:hover {
+	border-color: var(--ui-color-accent-soft-border-blue);
+	background: var(--ui-color-accent-soft-blue-3);
+}
+
 .note-document-card__header {
 	display: flex;
 	flex-direction: row;
@@ -154,41 +266,43 @@ html.note-mobile .note-document-card__select {
 	flex: 1 1 auto;
 }
 
-.note-document-card__title {
-	font-weight: 600;
+/* The emoji of a document before its name; it never shrinks, the title gives way. */
+.note-document-card__emoji {
+	flex: 0 0 auto;
 	font-size: 16px;
-	line-height: 22px;
+	line-height: 20px;
+}
+
+/* `width: 0` with `flex: 1 1 auto` - the title takes the room the row has left and asks for none of
+   its own. The area around the tree measures itself by its content (see .note-document-cards__pan),
+   and a title that asked for its full length would widen the whole list by one long name instead of
+   by the depth of the branch. The ellipsis is what the title is capped with, exactly as before. */
+.note-document-card__title {
 	color: var(--ui-color-base-1, #333333);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	width: 0;
 	min-width: 0;
+	flex: 1 1 auto;
+}
+
+/* The card's one relevant date stays at the right edge of the title row, so dates in a list line
+   up into one column. It asks for no room of its own and never shrinks - the title beside it is
+   what gives way, and it is already capped with an ellipsis. */
+.note-document-card__date {
+	flex: 0 0 auto;
+	margin-left: auto;
+	color: var(--ui-color-base-3, #828B95);
+	font-size: 12px;
+	line-height: 16px;
+	white-space: nowrap;
 }
 
 .note-document-card__content {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-}
-
-.note-document-card__excerpt {
-	margin: 0;
-	font-weight: 400;
-	font-size: 13px;
-	line-height: 18px;
-	color: var(--ui-color-base-3, #828B95);
-	white-space: pre-line;
-	word-break: break-word;
-	display: -webkit-box;
-	-webkit-line-clamp: 2;
-	-webkit-box-orient: vertical;
-	overflow: hidden;
-}
-
-.note-document-card__excerpt mark {
-	background: #fff3b0;
-	padding: 0;
-	border-radius: 2px;
 }
 
 .note-document-card__footer {
@@ -285,28 +399,77 @@ a.note-document-card__collection-link .note-document-card__collection-name {
 	color: inherit;
 }
 
-.note-document-card__footer-spacer {
-	flex: 1 1 auto;
-}
-
-.note-document-card__attribution {
-	display: inline-flex;
+/* The nesting toggle is the sole of the card: negative margins eat the card's own padding so the
+   tint reaches the very edges and the strip lies along the bottom rim instead of floating inside.
+   Its colour is the lighter shade of the tinted family the section header uses — the same action
+   on two levels, the outer one heavier than the inner. */
+.note-document-card__nested {
+	display: flex;
 	align-items: center;
 	gap: 4px;
-	margin-left: auto;
-	color: var(--ui-color-base-3, #828B95);
+	width: calc(100% + 28px);
+	margin: 4px -14px -14px;
+	padding: 8px 14px;
+	border: 0;
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-design-tinted-stroke-alt);
+	border-radius: 0 0 calc(var(--ui-border-radius-2xl, 16px) - 1px) calc(var(--ui-border-radius-2xl, 16px) - 1px);
+	background: var(--ui-color-accent-soft-blue-3);
+	color: var(--ui-color-base-2, #525C69);
+	font: inherit;
 	font-size: 12px;
 	line-height: 16px;
-	min-width: 0;
-	flex: 0 1 auto;
+	text-align: left;
+	cursor: pointer;
+	transition: background 0.12s ease;
 }
 
-.note-document-card__attribution-text,
-.note-document-card__attribution-date {
+.note-document-card__nested:hover {
+	background: var(--ui-color-design-tinted-bg);
+}
+
+.note-document-card__nested:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+.note-document-card__nested-chevron {
+	display: inline-flex;
+	flex: 0 0 auto;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.note-document-card__nested--open .note-document-card__nested-chevron {
+	transform: rotate(90deg);
+}
+
+.note-document-card__nested-label {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	min-width: 0;
+}
+
+.note-document-card__nested-counter {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+}
+
+.note-document-card__nested > .ui-counter.--air.--style-tinted-no-accent {
+	--ui-counter-bg-color: var(--ui-color-accent-soft-blue-3);
+	--ui-counter-color: var(--ui-color-accent-soft-element-blue);
+}
+
+/* The level is read the way the sidebar reads it — a shift plus a guide line — only the unit is
+   a card. The line is divider-accent, not divider-default: on the white content area the lighter
+   token does not read at all, and the whole point of a guide is to be visible. */
+.note-document-card__children {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 8px 0 0 14px;
+	padding-left: 14px;
+	border-left: 1px solid var(--ui-color-divider-accent, #E2E2E2);
 }
 
 .note-document-cards__sentinel {

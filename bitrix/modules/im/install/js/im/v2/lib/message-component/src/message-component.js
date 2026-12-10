@@ -8,7 +8,7 @@ import { SmileManager } from 'im.v2.lib.smile-manager';
 import { Utils } from 'im.v2.lib.utils';
 import { type ImModelMessage } from 'im.v2.model';
 
-import { serverComponentList, demoComponentList } from './const/message-components-lists';
+import { serverComponentList, demoComponentList, localComponentList } from './const/message-components-lists';
 
 export class MessageComponentManager
 {
@@ -33,7 +33,7 @@ export class MessageComponentManager
 			return MessageComponent.deleted;
 		}
 
-		if (this.#isServerComponent() || this.#isDemoComponent())
+		if (this.#isServerComponent() || this.#isDemoComponent() || this.#isLocalComponent())
 		{
 			return this.#message.componentId;
 		}
@@ -74,6 +74,11 @@ export class MessageComponentManager
 	#isDemoComponent(): boolean
 	{
 		return demoComponentList.has(this.#message.componentId);
+	}
+
+	#isLocalComponent(): boolean
+	{
+		return localComponentList.has(this.#message.componentId);
 	}
 
 	#hasFiles(): boolean
@@ -175,3 +180,58 @@ export class MessageComponentManager
 		return this.#store.getters['messages/isForward'](this.#message.id);
 	}
 }
+
+// AC-001, the core of the entry into a thread: the message itself must be able to hold a discussion.
+// Every surface asks this - the menu that offers the thread, the plate under the message, the silent
+// entry in the time row and the compact plate of a video note - and every fact below is read where
+// the model keeps it, not guessed from the component the feed draws:
+//   - a system message has no author (`prepareAuthorId()` zeroes it for `system: 'Y'`), and the
+//     component cannot tell it apart: `DefaultMessage` draws it like any other text;
+//   - a deleted message carries `isDeleted`;
+//   - a message on its way to the server carries `sending` or `error` (the sending and the uploading
+//     services set both), and until the server answers its id is a temporary one;
+//   - an unsupported message is a component and nothing else: `prepareComponentId()` writes the
+//     value for a component name the client does not know;
+//   - a message of a bot reporting an error is a component as well, and a fact of its own - neither
+//     the one above nor a message on its way to the server. The server names it
+//     (`COMPONENT_ID => 'ErrorMessage'`), and it has reached the chat like any other message.
+// The list of components that carry the entry is NOT here: it belongs to the menu alone - see
+// `isThreadEntryComponent()`.
+const NO_THREAD_ENTRY_COMPONENTS = new Set([MessageComponent.unsupported, MessageComponent.error]);
+
+export const canHaveThreadEntry = (message: ImModelMessage): boolean => {
+	const isSystemMessage = message.authorId === 0;
+	if (isSystemMessage || message.isDeleted)
+	{
+		return false;
+	}
+
+	const isRealMessage = Core.getStore().getters['messages/isRealMessage'](message.id);
+	if (message.sending || message.error || !isRealMessage)
+	{
+		return false;
+	}
+
+	return !NO_THREAD_ENTRY_COMPONENTS.has(message.componentId);
+};
+
+// The addition of the menu to the core, and of the menu alone: the item is offered only where a
+// thread, once created, can be reopened - and that is the plate under the message, which lives in
+// `DefaultMessage` and in the family of `FileMessage`. The question goes to the component the feed
+// actually draws the message with (the same resolver of `message-list.js`) and not to `componentId`
+// of the model: the server writes that field for special types alone, so an emoji-only message, a
+// message of smiles and a sticker keep the default value and pass a check made on the raw field.
+// The silent entry deliberately asks no such thing: a check-in, a poll and a document to sign get it
+// in the time row (the decision of 2026-09-15), and the way back into their thread is the list of
+// threads of the sidebar. A bubbleless type - an emoji, a sticker, a video note - carries the
+// compact pill beside its content instead, and that pill counts the replies and stays.
+const THREAD_ENTRY_COMPONENTS = new Set([
+	MessageComponent.default,
+	MessageComponent.file,
+	MessageComponent.smile,
+	MessageComponent.sticker,
+]);
+
+export const isThreadEntryComponent = (message: ImModelMessage): boolean => {
+	return THREAD_ENTRY_COMPONENTS.has(new MessageComponentManager(message).getName());
+};

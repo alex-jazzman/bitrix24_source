@@ -8,6 +8,7 @@ return [
 		'utils/uuid',
 		'im:messenger/const',
 		'im:messenger/controller/folder/list',
+		'im:messenger/controller/recent/service/lib/folder-composition',
 		'im:messenger/lib/counters/tab-counters',
 		'im:messenger/lib/di/service-locator',
 		'im:messenger/lib/element/chat-avatar',

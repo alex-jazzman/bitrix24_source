@@ -8,8 +8,10 @@ return [
 	'css' => 'dist/task.bundle.css',
 	'js' => 'dist/task.bundle.js',
 	'rel' => [
-		'main.core',
 		'bizproc.types',
+		'main.core',
+		'ui.buttons',
+		'ui.icon-set.api.core',
 	],
 	'skip_core' => false,
 ];

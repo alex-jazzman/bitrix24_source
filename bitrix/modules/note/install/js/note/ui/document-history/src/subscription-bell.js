@@ -1,7 +1,6 @@
 import { Type } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import {
-	isFavoriteRequiredError,
 	isShippedSubscriptionMode,
 	SHIPPED_SUBSCRIPTION_MODES,
 	SubscriptionApi,
@@ -11,7 +10,6 @@ import {
 } from './subscription-api';
 import { SubscriptionBellView } from './subscription-bell-view';
 import { subscribeDocumentSubscription } from './history-pull';
-import { extractErrorMessage } from './error-message';
 import { showErrorToast } from './show-error-toast';
 
 // Subscription bell of the activity line: the "#bellLine" control plus the scope popover
@@ -20,13 +18,15 @@ import { showErrorToast } from './show-error-toast';
 // SubscriptionApi and reconciles the effective state afterwards. The control itself, the popover
 // and its keyboard model live in SubscriptionBellView, shared with the row of the favorites block.
 //
-// EVENT-02: a subscription changed in another session (or by the same user in another tab)
-// re-reads the state, so the bell of an open document stops relying on the page being reloaded.
+// A subscription changed in another session (or by the same user in another tab) re-reads the
+// state, so the bell of an open document stops relying on the page being reloaded.
 //
-// MODES-01: this half is also where the shipped modes are read. Visibility and the state handed to
-// the control are brought to that map, and the form of the control follows from how many modes it
-// holds - one leaves nothing to choose. `mute()`/`resume()` stay in place and are out of reach while
-// `muted` is not shipped.
+// MODES-01: this half is also where the shipped modes are read. The state handed to the control is
+// brought to that map, and the form of the control follows from how many modes it holds - one leaves
+// nothing to choose. `mute()`/`resume()` stay in place and are out of reach while `muted` is not
+// shipped. Whether the bell exists at all is the caller's question (ActivityLine asks
+// hasSubscriptionSurface): a subscription no longer needs the document to be in the favorites list,
+// so the bell is offered on every article the line is drawn for.
 export const SubscriptionBellComponent = {
 	name: 'NoteDocumentHistorySubscriptionBell',
 	components: {
@@ -51,12 +51,6 @@ export const SubscriptionBellComponent = {
 		initialState: {
 			type: Object,
 			default: null,
-		},
-		// Is the document in the caller's favorites list. Owned by the star next to the bell,
-		// which is the only place that knows the optimistic frame as well as the store.
-		isFavorite: {
-			type: Boolean,
-			default: false,
 		},
 		messages: {
 			type: Object,
@@ -106,17 +100,6 @@ export const SubscriptionBellComponent = {
 		toggleMode(): string
 		{
 			return SHIPPED_SUBSCRIPTION_MODES[SUBSCRIPTION_SCOPE_DOCUMENT][0] ?? SUBSCRIPTION_MODE_SELF;
-		},
-		// Notifications live on favorites: the bell is offered for a document in the list, and
-		// for one that is still covered after the star came off - otherwise there would be no way to
-		// switch that coverage off or to mute what an ancestor imposes.
-		isVisible(): boolean
-		{
-			// `muted` is deliberately not a reason of its own: a mute suppresses coverage from above, so it
-			// only ever appears together with `inherited`. Once that coverage is gone (the subscription on
-			// the knowledge base switched off) the row it left behind suppresses nothing, and a bell for it
-			// would sit on a document notifications no longer reach. Same rule in the rows of the block.
-			return this.isFavorite || this.isShippedSubscription || this.isCovered;
 		},
 		// The state surface the view draws from - already brought to the shipped modes, because the
 		// control is presentational and normalizes nothing itself.
@@ -281,11 +264,11 @@ export const SubscriptionBellComponent = {
 			this.isLoading = true;
 			try
 			{
-				const response = await SubscriptionApi.getState({
+				const state = await SubscriptionApi.getState({
 					documentId,
 					collectionId: Number(this.collectionId) || null,
 				});
-				this.applyState(response?.data?.document ?? null);
+				this.applyState(state?.document ?? null);
 			}
 			catch
 			{
@@ -328,17 +311,7 @@ export const SubscriptionBellComponent = {
 				this.mode = previous.mode;
 				// The optimistic announcement has already been adopted elsewhere - take it back.
 				this.emitSubscriptionChanged(false);
-				// The document left the favorites list between the render and the press. The
-				// roll-back above is already the server's answer about the subscription, and EVENT-01 has
-				// the list covered, so this is a stale view rather than a technical failure.
-				if (isFavoriteRequiredError(error))
-				{
-					void this.loadState();
-
-					return;
-				}
-
-				showErrorToast(extractErrorMessage(error, this.messages.subscriptionSetError));
+				showErrorToast(error?.message || this.messages.subscriptionSetError);
 			}
 			finally
 			{
@@ -373,7 +346,7 @@ export const SubscriptionBellComponent = {
 				this.mode = previous.mode;
 				// The optimistic announcement has already been adopted elsewhere - take it back.
 				this.emitSubscriptionChanged(false);
-				showErrorToast(extractErrorMessage(error, this.messages.subscriptionRemoveError));
+				showErrorToast(error?.message || this.messages.subscriptionRemoveError);
 			}
 			finally
 			{
@@ -404,7 +377,7 @@ export const SubscriptionBellComponent = {
 			{
 				this.muted = previousMuted;
 				this.emitSubscriptionChanged(false);
-				showErrorToast(extractErrorMessage(error, this.messages.subscriptionSetError));
+				showErrorToast(error?.message || this.messages.subscriptionSetError);
 			}
 			finally
 			{
@@ -435,7 +408,7 @@ export const SubscriptionBellComponent = {
 			{
 				this.muted = previousMuted;
 				this.emitSubscriptionChanged(false);
-				showErrorToast(extractErrorMessage(error, this.messages.subscriptionRemoveError));
+				showErrorToast(error?.message || this.messages.subscriptionRemoveError);
 			}
 			finally
 			{
@@ -446,7 +419,6 @@ export const SubscriptionBellComponent = {
 	// language=Vue
 	template: `
 		<SubscriptionBellView
-			v-if="isVisible"
 			:state="bellState"
 			:is-saving="isSaving"
 			:toggle-only="isToggleOnly"

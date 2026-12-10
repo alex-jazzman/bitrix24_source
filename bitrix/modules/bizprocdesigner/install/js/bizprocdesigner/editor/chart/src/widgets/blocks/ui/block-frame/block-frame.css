@@ -7,3 +7,66 @@
 	overflow: hidden;
 	box-shadow: 0 7px 16px 2px rgba(0, 0, 0, 0.25);
 }
+
+.bizprocdesigner-block-frame__plate {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	height: 100%;
+	padding: 0 12px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: var(--ui-font-size-sm);
+	color: var(--ui-color-palette-gray-60);
+}
+
+/* A collapsed frame keeps the size of its plate: resizing it is off. */
+.--frame-collapsed > .ui-block-diagram-resizable-block__container > [class$="-side"],
+.--frame-collapsed > .ui-block-diagram-resizable-block__container > [class$="-corner"] {
+	display: none;
+}
+
+/*
+ * A frame raised above the blocks it covers lets the pointer through its body to them; the title with
+ * the buttons above the body and the resize handles beside it stay within reach.
+ */
+.ui-block-diagram-resizable-block.--frame-overlapping,
+.--frame-overlapping > .ui-block-diagram-resizable-block__container,
+.--frame-overlapping .bizprocdesigner-block-frame {
+	pointer-events: none;
+}
+
+.--frame-overlapping > .ui-block-diagram-resizable-block__container > [class$="-side"],
+.--frame-overlapping > .ui-block-diagram-resizable-block__container > [class$="-corner"] {
+	pointer-events: auto;
+}
+
+.--frame-overlapping .bizprocdesigner-block-frame .editor-chart-block-layout__top-menu {
+	pointer-events: auto;
+}
+
+/*
+ * The body takes the pointer for the frame, so it is moved, selected and given its menu from any point of
+ * it; the even-odd clip cuts windows over the nodes below, where a press is theirs. The resize handles stay
+ * above the body.
+ */
+.--frame-overlapping .bizprocdesigner-block-frame::before {
+	content: '';
+	position: absolute;
+	inset: -1px;
+	pointer-events: auto;
+	clip-path: var(--bizprocdesigner-frame-body-clip, none);
+}
+
+.--frame-overlapping.--frame-text-edited [data-bizprocdesigner-frame-text-content] {
+	pointer-events: auto;
+}
+
+/*
+ * The content editor stays in the layer of its frame, under the connections laid over it: while it is
+ * open the lines of the connections leave the pointer to its field and buttons.
+ */
+.ui-block-diagram:has(.bizprocdesigner-block-frame .editor-chart-text-editor__editor) .ui-block-diagram-connection * {
+	pointer-events: none;
+}

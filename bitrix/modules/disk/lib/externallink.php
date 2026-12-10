@@ -3,16 +3,34 @@
 namespace Bitrix\Disk;
 
 use Bitrix\Disk\Document\DocumentHandler;
-use Bitrix\Disk\Document\OnlyOffice\OnlyOfficeHandler;
+use Bitrix\Disk\Document\Vibeoffice\AccessRevocation;
+use Bitrix\Disk\Document\Vibeoffice\DocumentStateRepository;
+use Bitrix\Disk\Document\Vibeoffice\SqlDeadlineScope;
 use Bitrix\Disk\Internal\Enum\ExternalLinkScenario;
+use Bitrix\Disk\Internal\Service\Audit\AuditPublicLinkEventProducer;
+use Bitrix\Disk\Internal\Service\Audit\AuditTransaction;
+use Bitrix\Disk\Internal\Service\Audit\AuditTransactionOutcome;
+use Bitrix\Disk\Internal\Service\Audit\AuditTransactionResult;
+use Bitrix\Disk\Internal\Service\Document\OfficeEngineRecognizer;
 use Bitrix\Disk\Internal\Service\Sync\Access\LinkAccessPublisher;
+use Bitrix\Disk\Internal\Service\Sync\Access\PublicAccessPublisher;
+use Bitrix\Disk\Internal\Service\UploadCleanup\MarkerService;
 use Bitrix\Disk\Internals\Error\Error;
 use Bitrix\Disk\Internals\Error\ErrorCollection;
 use Bitrix\Disk\Internals\ExternalLinkTable;
+use Bitrix\Main\Application;
+use Bitrix\Main\DB\Connection;
+use Bitrix\Main\DB\DuplicateEntryException;
 use Bitrix\Main\DB\SqlExpression;
+use Bitrix\Main\DB\TransactionException;
+use Bitrix\Main\SystemException;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Main\Web\Uri;
 use CBXShortUri;
+use Random\Engine;
+use Random\Engine\Secure;
+use Random\RandomException;
+use Random\Randomizer;
 
 final class ExternalLink extends Internals\Model
 {
@@ -22,6 +40,11 @@ final class ExternalLink extends Internals\Model
 	public const ACCESS_RIGHT_VIEW = ExternalLinkTable::ACCESS_RIGHT_VIEW;
 	public const ACCESS_RIGHT_EDIT = ExternalLinkTable::ACCESS_RIGHT_EDIT;
 	public const ERROR_SETTINGS_EDIT_DENIED = 'DISK_EL_22001';
+
+	private const SHORT_CODE_BYTES = 16;
+	private const SHORT_CODE_RESERVE_ATTEMPTS = 3;
+	private const IMMEDIATE_REVOKE_SECONDS = 2.0;
+	private const IMMEDIATE_REVOKE_LIMIT = 10;
 
 	/** @var int */
 	protected $objectId;
@@ -59,6 +82,8 @@ final class ExternalLink extends Internals\Model
 	protected $canEditSettings;
 	/** @var string|null */
 	protected $scenario;
+	/** @var string|null */
+	protected $code;
 
 	/**
 	 * Gets the fully qualified name of table class which belongs to current model.
@@ -297,6 +322,56 @@ final class ExternalLink extends Internals\Model
 	}
 
 	/**
+	 * Tells whether a short code already issued to the link still opens it: a manual link outside any special
+	 * scenario. Unlike the issue, the opening does not depend on the unified link support of the portal.
+	 */
+	public function canBeOpenedByShortCode(): bool
+	{
+		return (int)$this->type === self::TYPE_MANUAL && $this->scenario === null;
+	}
+
+	/**
+	 * Tells whether the link may have a short public code: a manual link of a file under unified links
+	 * outside any special scenario. Folders, automatic and scenario links keep their legacy addresses.
+	 */
+	public function canHaveShortCode(): bool
+	{
+		if (!$this->canBeOpenedByShortCode())
+		{
+			return false;
+		}
+
+		$object = $this->getObject();
+
+		return $object instanceof File && $object->supportsUnifiedLink();
+	}
+
+	/**
+	 * Returns short public code of the link, null until it is reserved by {@see ExternalLink::ensureShortCode()}.
+	 */
+	public function getShortCode(): ?string
+	{
+		return $this->code;
+	}
+
+	/**
+	 * Returns short public code of the link and reserves a random one on the first call.
+	 * The code never changes once stored: a concurrent reservation of the same link returns the code of the winner.
+	 * @param Engine|null $engine Source of the random bytes, the secure one by default.
+	 * @return string
+	 * @throws SystemException When the code is not reserved; there is no fallback to a weaker generator.
+	 */
+	public function ensureShortCode(?Engine $engine = null): string
+	{
+		if ($this->code === null)
+		{
+			$this->code = $this->reserveShortCode(new Randomizer($engine ?? new Secure()));
+		}
+
+		return $this->code;
+	}
+
+	/**
 	 * Returns access right (view, edit).
 	 * @return int
 	 */
@@ -317,14 +392,10 @@ final class ExternalLink extends Internals\Model
 
 	public function changeCanDownloadWithReadAccess($val)
 	{
-		if (!$this->canChangeSettings())
-		{
-			return false;
-		}
-
-		return $this->update([
-			'CAN_DOWNLOAD_WITH_READ_ACCESS' => $val ? 1 : 0,
-		]);
+		return $this->changeAccessSettings(
+			$this->getAccessRight(),
+			(bool)$val,
+		);
 	}
 
 	public function getCanEditSettings(): bool
@@ -355,6 +426,12 @@ final class ExternalLink extends Internals\Model
 			return false;
 		}
 
+		// Boards are edited by their own editor, so the default document viewer does not restrict them.
+		if ((int)$object->getTypeFile() === TypeFile::BOARD)
+		{
+			return true;
+		}
+
 		if (!DocumentHandler::isEditable($object->getExtension()))
 		{
 			return false;
@@ -363,7 +440,7 @@ final class ExternalLink extends Internals\Model
 		$documentHandlersManager = Driver::getInstance()->getDocumentHandlersManager();
 		$documentHandler = $documentHandlersManager->getDefaultHandlerForView();
 
-		return ($documentHandler instanceof OnlyOfficeHandler);
+		return OfficeEngineRecognizer::isOfficeEngine($documentHandler);
 	}
 
 	/**
@@ -439,6 +516,7 @@ final class ExternalLink extends Internals\Model
 			'CAN_DOWNLOAD_WITH_READ_ACCESS' => 'canDownloadWithReadAccess',
 			'CAN_EDIT_SETTINGS' => 'canEditSettings',
 			'SCENARIO' => 'scenario',
+			'CODE' => 'code',
 		);
 	}
 
@@ -473,11 +551,22 @@ final class ExternalLink extends Internals\Model
 	 * @throws \Bitrix\Main\NotImplementedException
 	 * @internal
 	 */
-	public static function add(array $data, ErrorCollection $errorCollection)
+	public static function add(
+		array $data,
+		ErrorCollection $errorCollection,
+		?bool $hasUploadCleanupMarker = null,
+	)
 	{
 		static::checkRequiredInputParams($data, array(
 			'OBJECT_ID',
 		));
+
+		if (!(new MarkerService())->revokeBeforeUse((int)$data['OBJECT_ID'], $hasUploadCleanupMarker))
+		{
+			$errorCollection->addOne(new Error(MarkerService::ERROR_FILE_IS_BEING_REMOVED));
+
+			return null;
+		}
 
 		if(!empty($data['PASSWORD']))
 		{
@@ -560,17 +649,36 @@ final class ExternalLink extends Internals\Model
 			return false;
 		}
 
-		$deathTimeBefore = $this->getDeathTime();
-		$success = $this->update(array(
-			'DEATH_TIME' => null,
-		));
+		return $this->runAuditCoveredMutation(function (): bool {
+			$deathTimeBefore = $this->getDeathTime();
+			$oldTtl = $deathTimeBefore?->getTimestamp();
+			$updated = $this->update(array(
+				'DEATH_TIME' => null,
+			));
 
-		if ($success)
-		{
-			$this->publishLifetimeChange($deathTimeBefore, null);
-		}
+			if ($updated && $oldTtl !== null)
+			{
+				$auditResult = (new AuditPublicLinkEventProducer())->publishTtlChanged(
+					$this,
+					$oldTtl,
+					null,
+					$this->getCurrentUserId(),
+				);
+				if (!$this->applyAuditResult($auditResult))
+				{
+					return false;
+				}
 
-		return $success;
+				$this->publishPublicAccessUpdated();
+			}
+
+			if ($updated)
+			{
+				$this->publishLifetimeChange($deathTimeBefore, null);
+			}
+
+			return $updated;
+		}, fn(): bool => $this->getDeathTime() !== null);
 	}
 
 	public function revokePassword()
@@ -580,10 +688,29 @@ final class ExternalLink extends Internals\Model
 			return false;
 		}
 
-		return $this->update(array(
-			'PASSWORD' => null,
-			'SALT' => null,
-		));
+		return $this->runAuditCoveredMutation(function (): bool {
+			$hadPassword = $this->hasPassword();
+			$updated = $this->update(array(
+				'PASSWORD' => null,
+				'SALT' => null,
+			));
+
+			if ($updated && $hadPassword)
+			{
+				$auditResult = (new AuditPublicLinkEventProducer())->publishPasswordDisabled(
+					$this,
+					$this->getCurrentUserId(),
+				);
+				if (!$this->applyAuditResult($auditResult))
+				{
+					return false;
+				}
+
+				$this->publishPublicAccessUpdated();
+			}
+
+			return $updated;
+		});
 	}
 
 	/**
@@ -598,17 +725,38 @@ final class ExternalLink extends Internals\Model
 			return false;
 		}
 
-		$deathTimeBefore = $this->getDeathTime();
-		$success = $this->update(array(
-			'DEATH_TIME' => $dateTime,
-		));
+		return $this->runAuditCoveredMutation(function () use ($dateTime): bool {
+			$deathTimeBefore = $this->getDeathTime();
+			$oldTtl = $deathTimeBefore?->getTimestamp();
+			$newTtl = $dateTime->getTimestamp();
+			$updated = $this->update(array(
+				'DEATH_TIME' => $dateTime,
+			));
 
-		if ($success)
-		{
-			$this->publishLifetimeChange($deathTimeBefore, $dateTime);
-		}
+			if ($updated && $oldTtl !== $newTtl)
+			{
+				$auditResult = (new AuditPublicLinkEventProducer())->publishTtlChanged(
+					$this,
+					$oldTtl,
+					$newTtl,
+					$this->getCurrentUserId(),
+				);
+				if (!$this->applyAuditResult($auditResult))
+				{
+					return false;
+				}
 
-		return $success;
+				$this->publishPublicAccessUpdated();
+			}
+
+			if ($updated)
+			{
+				$this->publishLifetimeChange($deathTimeBefore, $dateTime);
+			}
+
+			return $updated;
+		}, fn(): bool => $this->getDeathTime() === null
+			|| $dateTime->getTimestamp() < $this->getDeathTime()->getTimestamp());
 	}
 
 	/**
@@ -625,6 +773,15 @@ final class ExternalLink extends Internals\Model
 	}
 
 	/**
+	 * Only the mode, the lifetime and the protection by a password are a part of the public access of the
+	 * object, so the callers publish only a change of one of them.
+	 */
+	private function publishPublicAccessUpdated(): void
+	{
+		(new PublicAccessPublisher())->publishUpdated($this, $this->getCurrentUserId());
+	}
+
+	/**
 	 * Changes password.
 	 * @param string $newPassword Password (plain).
 	 * @return bool
@@ -636,22 +793,81 @@ final class ExternalLink extends Internals\Model
 			return false;
 		}
 
-		$data = array();
-		list($data['PASSWORD'], $data['SALT']) = ExternalLink::generatePasswordAndSalt($newPassword);
+		return $this->runAuditCoveredMutation(function () use ($newPassword): bool {
+			$hadPassword = $this->hasPassword();
+			$data = array();
+			list($data['PASSWORD'], $data['SALT']) = ExternalLink::generatePasswordAndSalt($newPassword);
 
-		return $this->update($data);
+			$updated = $this->update($data);
+			if ($updated && !$hadPassword)
+			{
+				$auditResult = (new AuditPublicLinkEventProducer())->publishPasswordEnabled(
+					$this,
+					$this->getCurrentUserId(),
+				);
+				if (!$this->applyAuditResult($auditResult))
+				{
+					return false;
+				}
+
+				$this->publishPublicAccessUpdated();
+			}
+
+			return $updated;
+		});
 	}
 
 	public function changeAccessRight(int $right): bool
+	{
+		return $this->changeAccessSettings(
+			$right,
+			$this->isCanDownloadWithReadAccess(),
+		);
+	}
+
+	public function changeAccessSettings(int $right, bool $canDownloadWithReadAccess): bool
 	{
 		if (!$this->canChangeSettings())
 		{
 			return false;
 		}
 
-		return $this->update([
-			'ACCESS_RIGHT' => $right,
-		]);
+		return $this->runAuditCoveredMutation(function () use ($right, $canDownloadWithReadAccess): bool {
+			$oldAccessRight = $this->getAccessRight();
+			$oldCanDownloadWithReadAccess = $this->isCanDownloadWithReadAccess();
+			if ($oldAccessRight === $right && $oldCanDownloadWithReadAccess === $canDownloadWithReadAccess)
+			{
+				return true;
+			}
+
+			$updated = $this->update([
+				'ACCESS_RIGHT' => $right,
+				'CAN_DOWNLOAD_WITH_READ_ACCESS' => $canDownloadWithReadAccess ? 1 : 0,
+			]);
+
+			if ($updated)
+			{
+				$auditResult = (new AuditPublicLinkEventProducer())->publishAccessChanged(
+					$this,
+					$oldAccessRight,
+					$right,
+					$canDownloadWithReadAccess,
+					$this->getCurrentUserId(),
+				);
+				if (!$this->applyAuditResult($auditResult))
+				{
+					return false;
+				}
+
+				// the right to download by a read link is not a part of the public access of the object
+				if ($oldAccessRight !== $right)
+				{
+					$this->publishPublicAccessUpdated();
+				}
+			}
+
+			return $updated;
+		}, fn(): bool => $this->getAccessRight() === self::ACCESS_RIGHT_EDIT && $right !== self::ACCESS_RIGHT_EDIT);
 	}
 
 	private function canChangeSettings(): bool
@@ -669,12 +885,13 @@ final class ExternalLink extends Internals\Model
 	}
 
 	/**
-	 * Scenario is assigned on creation only, so it is dropped from any update.
+	 * Scenario is assigned on creation only and the short code by {@see ExternalLink::ensureShortCode()} only,
+	 * so both are dropped from any update.
 	 * @inheritDoc
 	 */
 	protected function update(array $data)
 	{
-		unset($data['SCENARIO']);
+		unset($data['SCENARIO'], $data['CODE']);
 
 		return parent::update($data);
 	}
@@ -707,31 +924,184 @@ final class ExternalLink extends Internals\Model
 	 * Deletes external link and short uri.
 	 * @return bool
 	 */
-	public function delete()
+	public function delete(?AuditTransaction $auditTransaction = null)
 	{
-		if($this->getType() === self::TYPE_MANUAL)
-		{
-			$urlManager = Driver::getInstance()->getUrlManager();
+		$mutation = function (): bool {
+			$deleted = $this->deleteInternal();
+			if ($deleted)
+			{
+				// the object may have left the sight of whoever held it by this link and by nothing else
+				(new LinkAccessPublisher())->publishExternalLinkRevoked((int)$this->getObjectId());
+			}
+			if ($deleted && $this->getType() === self::TYPE_MANUAL)
+			{
+				$auditResult = (new AuditPublicLinkEventProducer())->publishDisabled(
+					$this,
+					$this->getCurrentUserId(),
+				);
+				if (!$this->applyAuditResult($auditResult))
+				{
+					return false;
+				}
 
-			$this->deleteShortUri($urlManager->getUrlExternalLink([
-				'hash' => $this->getHash(),
-				'action' => 'default',
-			]));
-			$this->deleteShortUri($urlManager->getUrlExternalLink([
-				'hash' => $this->getHash(),
-				'action' => 'default',
-			], true));
+				(new PublicAccessPublisher())->publishDisabled($this, $this->getCurrentUserId());
+			}
+
+			return $deleted;
+		};
+		$afterCommit = function (): void {
+			$this->deleteShortUris();
+		};
+
+		if ($auditTransaction !== null)
+		{
+			$deleted = $this->runAuditCoveredMutation($mutation, static fn(): bool => true);
+			if ($deleted && $this->getType() === self::TYPE_MANUAL)
+			{
+				$auditTransaction->addAfterCommit($afterCommit);
+			}
+
+			return $deleted;
 		}
 
-		$success = $this->deleteInternal();
+		$transactionResult = (new AuditTransaction(Application::getConnection()))->execute(
+			function (AuditTransaction $transaction) use ($mutation, $afterCommit): AuditTransactionOutcome {
+				$deleted = $this->runAuditCoveredMutation($mutation, static fn(): bool => true);
+				if (!$deleted)
+				{
+					return AuditTransactionOutcome::failure(false);
+				}
 
-		if ($success)
+				if ($this->getType() === self::TYPE_MANUAL)
+				{
+					$transaction->addAfterCommit($afterCommit);
+				}
+
+				return AuditTransactionOutcome::success(true);
+			},
+		);
+
+		if ($transactionResult->isSuccess())
 		{
-			// the object may have left the sight of whoever held it by this link and by nothing else
-			(new LinkAccessPublisher())->publishExternalLinkRevoked((int)$this->getObjectId());
+			return true;
 		}
 
-		return $success;
+		$this->applyAuditTransactionFailure($transactionResult);
+
+		return false;
+	}
+
+	private function runAuditCoveredMutation(callable $callback, ?callable $revokeWhen = null): bool
+	{
+		return AuditTransaction::run(function (AuditTransaction $owner) use ($callback, $revokeWhen): bool {
+			if ($revokeWhen === null)
+			{
+				return $callback();
+			}
+			$realObjectId = (int)($this->getObject()?->getRealObjectId() ?? $this->getObjectId());
+			DocumentStateRepository::fetchForUpdate(Internals\ObjectTable::query()
+				->setSelect(['ID'])->where('ID', $realObjectId));
+			$source = DocumentStateRepository::fetchForUpdate(ExternalLinkTable::query()
+				->setSelect(['*'])->where('ID', $this->getId()));
+			if (!$source)
+			{
+				return false;
+			}
+			$this->setAttributes($source);
+			$ids = [];
+			if ($revokeWhen())
+			{
+				$marked = (new AccessRevocation())->markExternalSourceLocked(
+					$realObjectId,
+					(int)$this->getId(),
+					$this->getObject() instanceof Folder,
+				);
+				if (!$this->applyAuditResult($marked))
+				{
+					return false;
+				}
+				$ids = $marked->getData()['registryIds'];
+			}
+			if (!$callback())
+			{
+				return false;
+			}
+			if ($ids !== [])
+			{
+				$owner->addAfterConfirmedCommit(static function () use ($ids): void {
+					$deadline = hrtime(true) / 1e9 + self::IMMEDIATE_REVOKE_SECONDS;
+					SqlDeadlineScope::run($deadline, static function () use ($ids, $deadline): \Bitrix\Main\Result {
+						$revocation = new AccessRevocation();
+						foreach (array_slice($ids, 0, self::IMMEDIATE_REVOKE_LIMIT) as $id)
+						{
+							if (hrtime(true) / 1e9 >= $deadline)
+							{
+								break;
+							}
+							$revocation->processBinding($id, $deadline);
+						}
+
+						return new \Bitrix\Main\Result();
+					});
+				});
+			}
+
+			return true;
+		});
+	}
+
+	private function applyAuditResult(\Bitrix\Main\Result $result): bool
+	{
+		if ($result->isSuccess())
+		{
+			return true;
+		}
+
+		$this->errorCollection->add($result->getErrors());
+
+		return false;
+	}
+
+	private function getCurrentUserId(): ?int
+	{
+		global $USER;
+
+		if ($USER instanceof \CUser && $USER->isAuthorized())
+		{
+			return (int)$USER->getId();
+		}
+
+		return null;
+	}
+
+	private function applyAuditTransactionFailure(AuditTransactionResult $result): void
+	{
+		$exception = $result->getExceptions()[0] ?? null;
+		if ($exception !== null)
+		{
+			$this->errorCollection[] = new Error($exception->getMessage());
+
+			return;
+		}
+
+		if (!$result->isRollbackConfirmed())
+		{
+			$this->errorCollection[] = new Error('External link transaction failed.');
+		}
+	}
+
+	private function deleteShortUris(): void
+	{
+		$urlManager = Driver::getInstance()->getUrlManager();
+
+		$this->deleteShortUri($urlManager->getUrlExternalLink([
+			'hash' => $this->getHash(),
+			'action' => 'default',
+		]));
+		$this->deleteShortUri($urlManager->getUrlExternalLink([
+			'hash' => $this->getHash(),
+			'action' => 'default',
+		], true));
 	}
 
 	private function deleteShortUri($uri)
@@ -744,10 +1114,105 @@ final class ExternalLink extends Internals\Model
 		}
 	}
 
+	private function reserveShortCode(Randomizer $randomizer): string
+	{
+		$connection = Application::getConnection();
+		$tableName = ExternalLinkTable::getTableName();
+
+		for ($attempt = 0; $attempt < self::SHORT_CODE_RESERVE_ATTEMPTS; $attempt++)
+		{
+			$code = $this->generateShortCode($randomizer);
+
+			// A nested level is a savepoint, so a collision leaves the transaction of the caller usable.
+			$connection->startTransaction();
+			try
+			{
+				$connection->queryExecute((new SqlExpression(
+					'UPDATE ?# SET CODE = ?s WHERE ID = ?i AND CODE IS NULL',
+					$tableName,
+					$code,
+					$this->getId(),
+				))->compile());
+				$reservedCode = $connection->getAffectedRowsCount() === 1
+					? $code
+					: $this->readReservedShortCode($connection)
+				;
+				$connection->commitTransaction();
+			}
+			catch (DuplicateEntryException)
+			{
+				self::rollbackOwnTransactionLevel($connection);
+
+				continue;
+			}
+			catch (\Throwable $exception)
+			{
+				self::rollbackOwnTransactionLevel($connection);
+
+				throw $exception;
+			}
+
+			if ($reservedCode === null)
+			{
+				throw new SystemException('External link is not found to reserve its short code.');
+			}
+
+			return $reservedCode;
+		}
+
+		throw new SystemException('Short code of external link collides on every attempt.');
+	}
+
+	/**
+	 * A competing reservation won: its code is read with a locking read, which sees the committed row
+	 * instead of the snapshot of an outer transaction.
+	 */
+	private function readReservedShortCode(Connection $connection): ?string
+	{
+		$row = $connection->query((new SqlExpression(
+			'SELECT CODE FROM ?# WHERE ID = ?i FOR UPDATE',
+			ExternalLinkTable::getTableName(),
+			$this->getId(),
+		))->compile())->fetch();
+
+		return $row['CODE'] ?? null;
+	}
+
+	private function generateShortCode(Randomizer $randomizer): string
+	{
+		try
+		{
+			return bin2hex($randomizer->getBytes(self::SHORT_CODE_BYTES));
+		}
+		catch (RandomException $exception)
+		{
+			throw new SystemException('Random source is not available to generate short code.', 0, '', 0, $exception);
+		}
+	}
+
+	/** The core undoes a nested level on its own and only then reports it by throwing. */
+	private static function rollbackOwnTransactionLevel(Connection $connection): void
+	{
+		try
+		{
+			$connection->rollbackTransaction();
+		}
+		catch (TransactionException $exception)
+		{
+			if ($exception->getMessage() !== 'Nested rollbacks are unsupported.')
+			{
+				throw $exception;
+			}
+		}
+	}
+
 	public function generateUrl(): Uri
 	{
 		$driver = Driver::getInstance();
 
-		return new Uri($driver->getUrlManager()->getCopyablePublicExternalLink($this));
+		return new Uri($driver->getUrlManager()->getCopyablePublicExternalLinkForConsumer(
+			$this,
+			UrlManager::PUBLIC_LINK_CONSUMER_SIGNED_COPY,
+		));
 	}
 }

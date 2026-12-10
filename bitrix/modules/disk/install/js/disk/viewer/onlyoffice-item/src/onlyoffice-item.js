@@ -9,6 +9,7 @@ export default class OnlyOfficeItem extends BX.UI.Viewer.Item
 		this.attachedObjectId = options.attachedObjectId;
 		this.versionId = options.versionId;
 		this.openEditInsteadPreview = options.openEditInsteadPreview;
+		this.viewerServiceCode = options.viewerServiceCode;
 	}
 
 	setController (controller: BX.UI.Viewer.Controller)
@@ -31,6 +32,7 @@ export default class OnlyOfficeItem extends BX.UI.Viewer.Item
 		this.attachedObjectId = node.dataset.attachedObjectId;
 		this.versionId = node.dataset.versionId;
 		this.openEditInsteadPreview = node.dataset.openEditInsteadPreview;
+		this.viewerServiceCode = node.dataset.viewerServiceCode;
 	}
 
 	loadData ()
@@ -54,14 +56,14 @@ export default class OnlyOfficeItem extends BX.UI.Viewer.Item
 	getSliderQueryParameters(): Object
 	{
 		let action = 'disk.api.documentService.goToPreview';
-		if (this.openEditInsteadPreview && BX.Disk.getDocumentService() === 'onlyoffice')
+		if (this.openEditInsteadPreview && BX.Disk.isOfficeEditorCode(BX.Disk.getDocumentService()))
 		{
 			action = 'disk.api.documentService.goToEditOrPreview';
 		}
 
 		return {
 			action: action,
-			serviceCode: 'onlyoffice',
+			serviceCode: this.viewerServiceCode || 'onlyoffice',
 			objectId: this.objectId || 0,
 			attachedObjectId: this.attachedObjectId || 0,
 			versionId: this.versionId || 0

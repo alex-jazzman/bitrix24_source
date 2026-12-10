@@ -1,4 +1,5 @@
 import { Extension, Type } from 'main.core';
+import { startCatalogLaunch, finishCatalogLaunch, type CatalogSource } from 'vibecodeconnector.catalog-analytics';
 import { Messenger } from 'im.public';
 import { openUrl, openAppSlider, type OpenAppPresentation } from 'vibecodeconnector.open-app';
 
@@ -37,14 +38,36 @@ export function openVibecodeUrl(): void
 	openUrl(VIBECODE_URL);
 }
 
-export function openCatalogChat(appChatId: ?number): Promise<boolean>
+export function openCatalogChat(appChatId: ?number, appId: number = 0, source?: CatalogSource): Promise<boolean>
 {
 	if (!Type.isNumber(appChatId) || appChatId <= 0)
 	{
 		return Promise.resolve(false);
 	}
 
-	return Messenger.openChat(`chat${appChatId}`).then(() => true, () => false);
+	const launch = startCatalogLaunch(appId, source, 'chat_open');
+
+	let request = null;
+	try
+	{
+		request = Messenger.openChat(`chat${appChatId}`);
+	}
+	catch
+	{
+		finishCatalogLaunch(launch, 'error');
+
+		return Promise.resolve(false);
+	}
+
+	return Promise.resolve(request).then(() => {
+		finishCatalogLaunch(launch, 'success');
+
+		return true;
+	}, () => {
+		finishCatalogLaunch(launch, 'error');
+
+		return false;
+	});
 }
 
 export function isEmbedCreateEnabled(): boolean

@@ -17,7 +17,7 @@ use Bitrix\Ui\Public\Enum\IconSet\Outline;
 $arActivityDescription =
 	(new \Bitrix\Bizproc\Activity\ActivityDescription(
 		Loc::getMessage('BPCSN_DESCRIPTION_NAME') ?? '',
-		Loc::getMessage('BPCSN_DESCRIPTION_TEXT') ?? '',
+		Loc::getMessage('BPCSN_DESCRIPTION_TEXT_1') ?? '',
 		[\Bitrix\Bizproc\Activity\Enum\ActivityType::NODE->value]
 	))
 		->setClass('CreateStorageNode')
@@ -38,5 +38,6 @@ $arActivityDescription =
 		])
 		->setAdditionalResult(['StorageFields'])
 		->setSort(100)
+		->setNodeFailureReporter()
 		->toArray()
 ;

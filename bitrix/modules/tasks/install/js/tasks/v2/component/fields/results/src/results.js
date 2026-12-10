@@ -16,15 +16,18 @@ import { EventName, Model, Option } from 'tasks.v2.const';
 import { ahaMoments } from 'tasks.v2.lib.aha-moments';
 import { fieldHighlighter } from 'tasks.v2.lib.field-highlighter';
 import { Hint } from 'tasks.v2.component.elements.hint';
-import { resultService, type ResultId } from 'tasks.v2.provider.service.result-service';
+import { resultService, ResultLoadOutcome, type ResultId } from 'tasks.v2.provider.service.result-service';
 import { taskService } from 'tasks.v2.provider.service.task-service';
 import { stateService } from 'tasks.v2.provider.service.state-service';
 import type { TaskModel } from 'tasks.v2.model.tasks';
+import { type ResultModel } from 'tasks.v2.model.results';
 
 import { resultsMeta } from './results-meta';
 import { captureFocusTrigger, restoreFocusTrigger } from './lib/results-focus';
 import { waitForStableRect, type StableRectWait } from './lib/wait-for-stable-rect';
+import { notifyResultLoadFailed } from './lib/result-load-notifier';
 import { ResultCardItem } from './components/result/result-card-item';
+import { ResultSkeleton } from './components/result/result-skeleton';
 import { ResultRequiredAha } from './components/result-required-aha/result-required-aha';
 import { ResultListSheet } from './components/result-list-sheet/result-list-sheet';
 import { ResultEditorSheet } from './components/result-editor-sheet/result-editor-sheet';
@@ -41,6 +44,7 @@ export const Results = {
 		TextMd,
 		TextXs,
 		ResultCardItem,
+		ResultSkeleton,
 		ResultRequiredAha,
 		ResultEditorSheet,
 		ResultListSheet,
@@ -87,6 +91,7 @@ export const Results = {
 			showResponsibleResultHint: false,
 			sheetResultId: 0,
 			sheetFocusTrigger: null,
+			isLastResultLoading: false,
 		};
 	},
 	computed: {
@@ -100,7 +105,16 @@ export const Results = {
 		},
 		isCreator(): boolean
 		{
-			return Core.getParams().currentUser.id === this?.task.creatorId;
+			const creatorId = this.task?.creator?.id;
+			const currentUserId = Core.getParams().currentUser.id;
+
+			return (
+				creatorId !== null
+				&& creatorId !== undefined
+				&& currentUserId !== null
+				&& currentUserId !== undefined
+				&& currentUserId === creatorId
+			);
 		},
 		isResponsible(): boolean
 		{
@@ -127,6 +141,14 @@ export const Results = {
 		lastResultId(): ResultId | null
 		{
 			return this.hasResults ? this.results[0] : null;
+		},
+		lastResult(): ?ResultModel
+		{
+			return this.$store.getters[`${Model.Results}/getById`](this.lastResultId);
+		},
+		isLastResultLoaded(): boolean
+		{
+			return Boolean(this.lastResult);
 		},
 		moreText(): number
 		{
@@ -226,14 +248,34 @@ export const Results = {
 			},
 			deep: true,
 		},
+		lastResultId(): void
+		{
+			this.lastResultLoadRequestId++;
+			this.isLastResultLoading = false;
+			this.closeLastResultLoadNotification();
+
+			void this.ensureLastResultLoaded();
+		},
+		isLastResultLoaded(isLoaded: boolean): void
+		{
+			if (isLoaded)
+			{
+				this.isLastResultLoading = false;
+				this.closeLastResultLoadNotification();
+			}
+		},
 	},
 	async created(): void
 	{
 		this.responsibleHintRequestId = 0;
+		this.lastResultLoadRequestId = 0;
+		this.lastResultLoadBalloon = null;
 		this.responsibleHintRectWait = null;
 		this.responsibleHintTimeoutId = null;
 		this.ownsResponsibleAhaMoment = false;
 		this.isUnmounted = false;
+
+		void this.ensureLastResultLoaded();
 
 		if (!this.isEdit || !this.containsResults)
 		{
@@ -264,6 +306,9 @@ export const Results = {
 	{
 		this.isUnmounted = true;
 		this.responsibleHintRequestId++;
+		this.lastResultLoadRequestId++;
+		this.lastResultLoadBalloon?.close();
+		this.lastResultLoadBalloon = null;
 		clearTimeout(this.responsibleHintTimeoutId);
 		this.cancelResponsibleHintRectWait();
 		this.releaseResponsibleAhaMoment();
@@ -274,6 +319,63 @@ export const Results = {
 		EventEmitter.unsubscribe(EventName.OpenResultFromChat, this.handleOpenResultFromMessage);
 	},
 	methods: {
+		async ensureLastResultLoaded(): Promise<void>
+		{
+			const resultId = this.lastResultId;
+
+			if (
+				this.isUnmounted
+				|| !this.isEdit
+				|| this.isTemplate
+				|| !Type.isInteger(resultId)
+				|| resultId <= 0
+				|| this.isLastResultLoaded
+			)
+			{
+				return;
+			}
+
+			const requestId = ++this.lastResultLoadRequestId;
+			this.isLastResultLoading = true;
+
+			const outcome = await resultService.loadMissing(resultId);
+
+			if (!this.isLastResultLoadAlive(requestId, resultId))
+			{
+				return;
+			}
+
+			this.isLastResultLoading = false;
+
+			if (outcome === ResultLoadOutcome.Unavailable && !this.isLastResultLoaded)
+			{
+				this.lastResultLoadBalloon = notifyResultLoadFailed(() => this.retryLastResultLoad(resultId));
+			}
+		},
+		isLastResultLoadAlive(requestId: number, resultId: ResultId): boolean
+		{
+			return (
+				!this.isUnmounted
+				&& this.lastResultLoadRequestId === requestId
+				&& this.lastResultId === resultId
+			);
+		},
+		closeLastResultLoadNotification(): void
+		{
+			const balloon = this.lastResultLoadBalloon;
+
+			this.lastResultLoadBalloon = null;
+			balloon?.close();
+		},
+		retryLastResultLoad(resultId: ResultId): void
+		{
+			if (this.isUnmounted || this.lastResultId !== resultId || this.isLastResultLoaded)
+			{
+				return;
+			}
+
+			void this.ensureLastResultLoaded();
+		},
 		openMore(): void
 		{
 			this.openResultSheet(0);
@@ -583,6 +685,7 @@ export const Results = {
 		>
 			<template v-if="lastResultId">
 				<ResultCardItem
+					v-if="isLastResultLoaded"
 					:resultId="lastResultId"
 					:isAnySheetShown
 					@titleClick="openResultSheet"
@@ -590,6 +693,7 @@ export const Results = {
 					@edit="openEditSheet"
 					@highlightField="highlightField"
 				/>
+				<ResultSkeleton v-else-if="isLastResultLoading"/>
 				<div class="tasks-field-results-more-container">
 					<button
 						v-if="showMore"

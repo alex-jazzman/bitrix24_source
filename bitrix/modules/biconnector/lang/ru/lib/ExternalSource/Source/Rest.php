@@ -1,6 +1,6 @@
 <?php
 $MESS['BICONNECTOR_REST_CONNECTION_ERROR_EMPTY_CHECK_URL'] = 'Не задан URL для проверки подключения';
-$MESS['BICONNECTOR_REST_CONNECTION_NOT_ACTIVE'] = 'Подключение не активно';
+$MESS['BICONNECTOR_REST_CONNECTION_NOT_ACTIVE'] = 'Не удалось загрузить данные: подключение выключено. Включите подключение и повторите попытку.';
 $MESS['BICONNECTOR_REST_CONNECTION_ERROR_EMPTY_DATA_URL'] = 'Не задан URL для получения данных';
 $MESS['BICONNECTOR_REST_CONNECTION_ERROR_CANT_CONNECT'] = 'Не удалось установить соединение';
 $MESS['BICONNECTOR_REST_CONNECTION_ERROR_404_ERROR'] = 'Не удалось выполнить запрос. Проверьте доступность внешнего источника со списком таблиц';

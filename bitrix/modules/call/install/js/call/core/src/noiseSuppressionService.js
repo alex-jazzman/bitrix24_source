@@ -1,13 +1,26 @@
+import { MediaKind, MediaLog, MediaLogEvent, MediaLogLevel } from 'call.lib.media-log';
+
 const lsKey = {
 	enableNoiseSuppression: 'bx-call-settings-enable-noise-suppression',
 };
 
 const NOISE_SUPPRESSION_WORKLET_PATH = '/bitrix/js/call/lib/noise-suppression-worklet/src/noise-suppression-worklet.js?nocache=23022026';
 
+// addModule fetches the worklet together with the two megabytes of rnnoise behind it and compiles the
+// lot, and the microphone is not published until it returns. A capture still waiting here has already
+// cost the call more than the effect is worth: give up and transmit the raw device instead.
+const WORKLET_LOAD_TIMEOUT = 1500;
+
 export class NoiseSuppressionService
 {
+	// What the capture layer reports as the cost of the noise suppression: the two awaits below are the
+	// only ones that can take seconds, and neither of them is bounded by a timeout.
+	lastTimings = { resumeMs: 0, workletMs: 0 };
+
 	async turn(stream)
 	{
+		this.lastTimings = { resumeMs: 0, workletMs: 0 };
+
 		if (!this.audioCtx)
 		{
 			this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -25,7 +38,9 @@ export class NoiseSuppressionService
 
 		if (this.audioCtx.state === 'suspended')
 		{
+			const resumeStartedAt = performance.now();
 			await this.audioCtx.resume();
+			this.lastTimings.resumeMs = Math.round(performance.now() - resumeStartedAt);
 		}
 
 		try
@@ -51,7 +66,16 @@ export class NoiseSuppressionService
 
 			if (!this.noiseSuppressionNode)
 			{
-				await this.audioCtx.audioWorklet.addModule(NOISE_SUPPRESSION_WORKLET_PATH);
+				const workletStartedAt = performance.now();
+				try
+				{
+					await this.#addWorkletModule();
+				}
+				finally
+				{
+					// the time a capture gave up on is the number the whole measurement is about
+					this.lastTimings.workletMs = Math.round(performance.now() - workletStartedAt);
+				}
 				this.noiseSuppressionNode = new AudioWorkletNode(this.audioCtx, 'NoiseSuppressorWorklet');
 			}
 
@@ -89,8 +113,49 @@ export class NoiseSuppressionService
 				this.noiseSuppressionNode = null;
 				this.previousEnable = null;
 			}
+			else
+			{
+				MediaLog.write({
+					event: MediaLogEvent.MicNoiseSuppression,
+					level: MediaLogLevel.Error,
+					kind: MediaKind.Microphone,
+					action: 'fail',
+					enabled: this.enable,
+					error: MediaLog.describeError(error),
+				});
+			}
 
 			throw error;
+		}
+	}
+
+	// The module keeps loading after the deadline and lands in the browser cache on its own, so the next
+	// capture has a chance at the effect this one let go.
+	async #addWorkletModule(): Promise<void>
+	{
+		const loading = this.audioCtx.audioWorklet.addModule(NOISE_SUPPRESSION_WORKLET_PATH);
+		// the deadline may win the race, and the rejection of a loser nobody awaits surfaces as unhandled
+		loading.catch(() => {});
+
+		let deadline = null;
+		try
+		{
+			await Promise.race([
+				loading,
+				new Promise((resolve, reject) => {
+					deadline = setTimeout(
+						() => reject(new DOMException(
+							`The noise suppression worklet did not load in ${WORKLET_LOAD_TIMEOUT} ms`,
+							'TimeoutError',
+						)),
+						WORKLET_LOAD_TIMEOUT,
+					);
+				}),
+			]);
+		}
+		finally
+		{
+			clearTimeout(deadline);
 		}
 	}
 

@@ -217,6 +217,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				messageId = null
 			} = params;
 			const policy = resolveFileUploadPolicy(dialogId);
+			const uploadingId = im_v2_lib_utils.Utils.text.getUuidV4();
 			const diskFiles = Object.values(files ?? {});
 			const normalized = diskFiles.map(file => ({
 				name: file.name ?? '',
@@ -239,7 +240,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			} = messageId === null ? await this.#pickDiskFilesForDraft(acceptedFiles, dialogId) : await this.#pickDiskFilesForEdit(acceptedFiles, dialogId, messageId);
 			if (sessionId === null) {
 				return {
-					uploadingId: im_v2_lib_utils.Utils.text.getUuidV4(),
+					uploadingId,
 					uploaderIds: [],
 					sourceFilesCount: diskFiles.length,
 					overLimitCount: 0,
@@ -251,8 +252,25 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.#annotateValidationErrors([sessionId], withinLimit, policy);
 			this.#annotateDiskLoadErrors(uploaderFiles);
 			const setLevelErrors = errors.filter(error => SET_LEVEL_ERROR_CODES.has(error.code));
+			if (messageId === null && main_core.Type.isArrayFilled(uploaderFiles)) {
+				const diskEntries = uploaderFiles.map(file => {
+					const diskFileId = file.getCustomData('diskFileId');
+					return {
+						temporaryFileId: file.getId(),
+						realFileId: diskFileId.toString().slice(1)
+					};
+				});
+				const registration = {
+					id: uploadingId,
+					dialogId,
+					uploaderIds: [],
+					diskEntries,
+					holderUploaderIds: [sessionId]
+				};
+				this.#getUploadingService().registerSendBatch?.(registration);
+			}
 			return {
-				uploadingId: im_v2_lib_utils.Utils.text.getUuidV4(),
+				uploadingId,
 				uploaderIds: main_core.Type.isArrayFilled(uploaderFiles) ? [sessionId] : [],
 				sourceFilesCount: diskFiles.length,
 				overLimitCount: annotated.length - withinLimit.length,
@@ -365,12 +383,23 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					uploadCompletePromises.push(uploadAllComplete);
 				}
 			});
+			const uploadingId = im_v2_lib_utils.Utils.text.getUuidV4();
+			if (main_core.Type.isArrayFilled(uploaderIds)) {
+				const registration = {
+					id: uploadingId,
+					dialogId,
+					uploaderIds
+				};
+				this.#getUploadingService().registerSendBatch?.(registration);
+			}
+			const uploadAllComplete = Promise.all(uploadCompletePromises);
+			void uploadAllComplete.catch(() => {});
 			return {
-				uploadingId: im_v2_lib_utils.Utils.text.getUuidV4(),
+				uploadingId,
 				uploaderIds,
 				sourceFilesCount: files.length,
 				loadAllComplete: Promise.all(loadCompletePromises),
-				uploadAllComplete: Promise.all(uploadCompletePromises)
+				uploadAllComplete
 			};
 		}
 		#annotateValidationErrors(uploaderIds, annotated, policy) {

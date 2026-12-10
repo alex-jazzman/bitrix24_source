@@ -4,6 +4,13 @@ import { mapGetters } from 'ui.vue3.vuex';
 import { showDeleteFileConfirm, showReplaceFileConfirm } from '../app/delete-file-confirm';
 import { MascotVideo } from './mascot-video';
 
+function isFocusLost()
+{
+	const active = document.activeElement;
+
+	return active === null || active === document.body || active === document.documentElement;
+}
+
 export const FileSection = {
 	components: { MascotVideo },
 	inject: ['sourceId'],
@@ -47,6 +54,12 @@ export const FileSection = {
 		{
 			return this.fileProperties.fileName || '';
 		},
+		removeAriaLabel()
+		{
+			return Loc.getMessage('DATASET_IMPORT_V2_FILE_SECTION_REMOVE_FILE_ARIA', {
+				'#FILE_NAME#': this.fileName,
+			});
+		},
 		isCsv()
 		{
 			return this.sourceId === 'csv';
@@ -60,8 +73,49 @@ export const FileSection = {
 			return !this.isEditMode || Boolean(this.fileProperties.fileToken);
 		},
 	},
+	watch:
+	{
+		hasFile(isFilled)
+		{
+			if (!isFilled)
+			{
+				return;
+			}
+
+			// The watcher runs before the DOM update: «Browse» is still in the document here.
+			const browse = this.$refs.browse ?? null;
+			if (isFocusLost() || (browse !== null && document.activeElement === browse))
+			{
+				void this.$nextTick(() => this.focusReplace());
+			}
+		},
+	},
 	methods:
 	{
+		focusBrowse()
+		{
+			this.$refs.browse?.focus();
+		},
+		focusReplace()
+		{
+			(this.$refs.replace ?? this.$refs.remove)?.focus();
+		},
+		getReplaceTarget()
+		{
+			return this.$refs.replace ?? null;
+		},
+		getBrowseTarget()
+		{
+			return this.$refs.browse ?? null;
+		},
+		onBrowse()
+		{
+			if (this.isUploading)
+			{
+				return;
+			}
+			this.onPick();
+		},
 		onPick()
 		{
 			if (this.canReplaceFile && this.$refs.input)
@@ -79,6 +133,9 @@ export const FileSection = {
 			}
 			showReplaceFileConfirm({
 				fileName: this.fileName,
+				opener: this.getReplaceTarget(),
+				fallback: () => this.getReplaceTarget(),
+				confirmTarget: () => this.getReplaceTarget(),
 				onConfirm: () => this.onPick(),
 			});
 		},
@@ -92,11 +149,16 @@ export const FileSection = {
 			if (this.isEditMode)
 			{
 				this.$emit('remove-file');
+				void this.$nextTick(() => this.focusReplace());
 
 				return;
 			}
 			showDeleteFileConfirm({
 				fileName: this.fileName,
+				opener: event?.currentTarget ?? this.$refs.remove ?? null,
+				fallback: () => this.getBrowseTarget(),
+				confirmTarget: () => this.getBrowseTarget(),
+				confirmFirst: true,
 				onConfirm: () => {
 					this.$emit('remove-file');
 				},
@@ -165,7 +227,7 @@ export const FileSection = {
 			this.dragCounter = 0;
 			this.isDragging = false;
 			const file = event.dataTransfer?.files?.[0];
-			if (!file || !this.canReplaceFile)
+			if (!file || !this.canReplaceFile || (this.isUploading && !this.hasFile))
 			{
 				return;
 			}
@@ -173,6 +235,8 @@ export const FileSection = {
 			{
 				showReplaceFileConfirm({
 					fileName: this.fileName,
+					fallback: () => this.getReplaceTarget(),
+					confirmTarget: () => this.getReplaceTarget(),
 					onConfirm: () => this.$emit('pick-file', file),
 				});
 
@@ -205,23 +269,32 @@ export const FileSection = {
 			/>
 
 			<header class="biconnector-dataset-import-v2-file-section__header">
-				<span class="biconnector-dataset-import-v2-file-section__header-icon ui-icon-set --o-attach"></span>
-				<span class="biconnector-dataset-import-v2-file-section__header-title ui-typography-text-md">{{ titleMessage }}</span>
+				<span class="biconnector-dataset-import-v2-file-section__header-icon ui-icon-set --o-attach" aria-hidden="true"></span>
+				<span
+					class="biconnector-dataset-import-v2-file-section__header-title ui-typography-text-md"
+					role="heading"
+					aria-level="2"
+				>{{ titleMessage }}</span>
 				<template v-if="hasFile">
 					<span v-if="hasLocalFile" class="biconnector-dataset-import-v2-file-section__chip">
-						<span class="biconnector-dataset-import-v2-file-section__chip-icon"></span>
+						<span class="biconnector-dataset-import-v2-file-section__chip-icon" aria-hidden="true"></span>
 						<span class="biconnector-dataset-import-v2-file-section__chip-name ui-typography-text-sm">{{ fileName }}</span>
 						<button
 							v-if="canRemoveFile"
+							ref="remove"
 							type="button"
-							class="biconnector-dataset-import-v2-file-section__chip-remove ui-icon-set --cross-30"
+							class="biconnector-dataset-import-v2-file-section__chip-remove"
 							:title="removeHint"
+							:aria-label="removeAriaLabel"
 							@click="onRemove"
-						></button>
+						>
+							<span class="biconnector-dataset-import-v2-file-section__chip-remove-icon ui-icon-set --cross-30" aria-hidden="true"></span>
+						</button>
 					</span>
 					<span v-if="hasLocalFile && canReplaceFile" class="biconnector-dataset-import-v2-file-section__divider"></span>
 					<button
 						v-if="canReplaceFile"
+						ref="replace"
 						type="button"
 						class="biconnector-dataset-import-v2-file-section__replace ui-typography-text-sm"
 						@click="onReplace"
@@ -230,7 +303,7 @@ export const FileSection = {
 			</header>
 
 			<div v-if="!hasFile" class="biconnector-dataset-import-v2-file-section__empty">
-				<MascotVideo class="biconnector-dataset-import-v2-file-section__mascot" :playing="isUploading" />
+				<MascotVideo class="biconnector-dataset-import-v2-file-section__mascot" :playing="isUploading" aria-hidden="true" />
 				<p
 					class="biconnector-dataset-import-v2-file-section__empty-text ui-typography-text-sm"
 					:class="{ 'biconnector-dataset-import-v2-file-section__empty-text--loading': isUploading }"
@@ -238,17 +311,19 @@ export const FileSection = {
 					aria-live="polite"
 				>{{ isUploading ? loadingMessage : emptyHint }}</p>
 				<button
+					ref="browse"
 					type="button"
 					class="biconnector-dataset-import-v2-file-section__browse"
 					:class="{ 'biconnector-dataset-import-v2-file-section__browse--loading': isUploading }"
-					:disabled="isUploading"
-					@click="onPick"
+					:aria-disabled="isUploading ? 'true' : null"
+					:aria-label="isUploading ? browseLabel : null"
+					@click="onBrowse"
 				>
 					<template v-if="isUploading">
-						<span class="biconnector-dataset-import-v2-file-section__browse-spinner"></span>
+						<span class="biconnector-dataset-import-v2-file-section__browse-spinner" aria-hidden="true"></span>
 					</template>
 					<template v-else>
-						<span class="biconnector-dataset-import-v2-file-section__browse-icon ui-icon-set --o-attach"></span>
+						<span class="biconnector-dataset-import-v2-file-section__browse-icon ui-icon-set --o-attach" aria-hidden="true"></span>
 						{{ browseLabel }}
 					</template>
 				</button>
@@ -260,7 +335,7 @@ export const FileSection = {
 			>
 				<div class="biconnector-dataset-import-v2-file-section__drag-content">
 					<div class="biconnector-dataset-import-v2-file-section__drag-heading">
-						<span class="biconnector-dataset-import-v2-file-section__drag-icon ui-icon-set --o-upload-file"></span>
+						<span class="biconnector-dataset-import-v2-file-section__drag-icon ui-icon-set --o-upload-file" aria-hidden="true"></span>
 						<span class="biconnector-dataset-import-v2-file-section__drag-title">{{ dragTitle }}</span>
 					</div>
 					<p class="biconnector-dataset-import-v2-file-section__drag-hint">{{ dragHint }}</p>

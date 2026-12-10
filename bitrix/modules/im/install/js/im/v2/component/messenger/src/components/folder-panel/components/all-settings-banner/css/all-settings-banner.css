@@ -1,0 +1,83 @@
+.bx-im-folder-all-settings-banner__container {
+	/* the edge context paints buttons with the blurred portal wallpaper; the card has a background of its own */
+	--ui-btn-custom-background: initial;
+
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: var(--ui-space-stack-6xl);
+	box-sizing: border-box;
+	width: 905px;
+	min-height: 525px;
+	padding: var(--ui-space-inset-5xl) var(--ui-space-inset-6xl);
+	border-radius: 24px;
+	/* the base tone of the picture keeps the card opaque while the picture is loading */
+	background: #1a53a8 url('./images/all-settings-banner-background.webp?no-inline') center / cover no-repeat;
+}
+
+.bx-im-folder-all-settings-banner__title,
+.bx-im-folder-all-settings-banner__description {
+	max-width: 490px;
+}
+
+.bx-im-folder-all-settings-banner__title {
+	color: var(--ui-color-base-0);
+}
+
+.bx-im-folder-all-settings-banner__description {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.bx-im-folder-all-settings-banner__description-row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-sm);
+}
+
+.bx-im-folder-all-settings-banner__description-icon {
+	flex: 0 0 auto;
+}
+
+.bx-im-folder-all-settings-banner__paragraph {
+	--ui-text-2xl-font-size: var(--ui-font-size-3xl);
+	--ui-text-2xl-line-height: var(--ui-font-line-height-2xs);
+
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	color: var(--ui-color-base-white-fixed);
+}
+
+.bx-im-folder-all-settings-banner__buttons {
+	display: flex;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* the illustration of the mockup sticks out past the right edge of the card */
+.bx-im-folder-all-settings-banner__image {
+	position: absolute;
+	top: 0;
+	right: -85px;
+	width: 400px;
+	height: 525px;
+	background: url('./images/all-settings-banner.webp?no-inline') center / contain no-repeat;
+	pointer-events: none;
+}
+
+.bx-im-folder-all-settings-banner__close {
+	position: absolute;
+	top: var(--ui-space-inset-sm2);
+	right: var(--ui-space-inset-md);
+	display: flex;
+	padding: 0;
+	border: none;
+	background: transparent;
+	cursor: pointer;
+}
+
+.bx-im-folder-all-settings-banner__close[aria-disabled="true"] {
+	cursor: default;
+}

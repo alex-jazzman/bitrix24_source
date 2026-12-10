@@ -11,7 +11,6 @@ import '../css/message-panel.css';
 
 import type { ImModelMessage, ImModelFile, ImModelUser } from 'im.v2.model';
 
-const NAME_MAX_LENGTH = 40;
 const GALLERY_STACK_MAX = 3;
 
 // @vue/component
@@ -145,9 +144,9 @@ export const ReplyPanel = {
 
 			return this.messageFile ? !this.messageFile.urlPreview : false;
 		},
-		truncatedFileName(): string
+		fileNameParts(): { base: string, extension: string }
 		{
-			return Utils.file.getShortFileName(this.messageFile.name, NAME_MAX_LENGTH);
+			return Utils.file.getFileNameParts(this.messageFile?.name ?? '');
 		},
 		fileSize(): string
 		{
@@ -189,13 +188,6 @@ export const ReplyPanel = {
 			if (this.isGallery)
 			{
 				return `${this.loc('IM_PARSER_ICON_TYPE_GALLERY')}, ${this.mediaCountText}`;
-			}
-
-			if (this.isFile)
-			{
-				return this.fileSize
-					? `${this.truncatedFileName}, ${this.fileSize}`
-					: this.truncatedFileName;
 			}
 
 			if (this.isAudio)
@@ -303,7 +295,20 @@ export const ReplyPanel = {
 			</div>
 			<div class="bx-im-message-panel__content">
 				<div class="bx-im-message-panel__title">{{ replyTitle }}</div>
-				<div class="bx-im-message-panel__text" :class="{'--contact-message': isContactMessage}" data-testid="im-textarea-reply-text">{{ messageText }}</div>
+				<div class="bx-im-message-panel__text" :class="{'--contact-message': isContactMessage}" data-testid="im-textarea-reply-text">
+					<span v-if="isFile" class="bx-im-message-panel__file-line" data-testid="im-textarea-reply-file-line">
+						<span class="bx-im-message-panel__file-name" :title="messageFile.name" data-testid="im-textarea-reply-file-name">
+							<span class="bx-im-message-panel__file-name-base" data-testid="im-textarea-reply-file-name-base">{{ fileNameParts.base }}</span>
+							<span
+								v-if="fileNameParts.extension"
+								class="bx-im-message-panel__file-name-ext"
+								data-testid="im-textarea-reply-file-name-ext"
+							>{{ fileNameParts.extension }}</span>
+						</span>
+						<span v-if="fileSize" class="bx-im-message-panel__file-size">, {{ fileSize }}</span>
+					</span>
+					<template v-else>{{ messageText }}</template>
+				</div>
 			</div>
 			<IconButton
 				class="bx-im-message-panel__close"

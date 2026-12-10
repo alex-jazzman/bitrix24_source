@@ -1,4 +1,4 @@
-import {ajax, Loc} from 'main.core';
+import { ajax, Loc, Type } from 'main.core';
 import Options from './options';
 
 export default class Backend
@@ -141,35 +141,29 @@ export default class Backend
 		});
 	}
 
-	static getMainToolState()
+	static async getMainToolState(): Promise
 	{
-		return this.#runMainToolAction('getState', { data: {} });
-	}
-
-	static confirmInitialShow()
-	{
-		return this.#runMainToolAction('confirmInitialShow', { data: {} });
-	}
-
-	static applyMainTool({ presetId, applyForAll })
-	{
-		return this.#runMainToolAction('apply', {
-			json: { presetId, applyForAll },
-		});
-	}
-
-	static #runMainToolAction(action: string, params)
-	{
-		if (!Options.isMainToolPickerEnabled)
-		{
-			return Promise.reject({ errors: [{ code: 'MAIN_TOOL_FEATURE_DISABLED' }] });
-		}
-
-		return ajax.runAction(`intranet.maintool.${action}`, {
+		const { data } = await ajax.runAction('intranet.v2.MainTool.getState', {
 			method: 'POST',
 			timeout: 30,
-			...params,
+			data: {},
 		});
+		if (
+			!Type.isPlainObject(data)
+			|| !Type.isBoolean(data.canChangePersonal)
+			|| !Type.isBoolean(data.canManageAll)
+			|| !Type.isArray(data.availablePresets)
+			|| !data.availablePresets.every((preset) => (
+				Type.isPlainObject(preset)
+				&& Type.isStringFilled(preset.id)
+				&& Type.isBoolean(preset.canApplyForAll)
+			))
+		)
+		{
+			throw new Error('Invalid main tool state.');
+		}
+
+		return data;
 	}
 
 	static postponeSystemPreset(mode)

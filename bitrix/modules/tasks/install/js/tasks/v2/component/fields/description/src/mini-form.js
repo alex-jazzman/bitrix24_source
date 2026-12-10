@@ -17,6 +17,7 @@ import {
 	type EntityTextEditor,
 } from 'tasks.v2.component.entity-text';
 import { TasksAiPromo } from 'tasks.v2.lib.promotion';
+import { focusVisible } from 'tasks.v2.lib.focus-visible';
 import type { TaskModel } from 'tasks.v2.model.tasks';
 
 import { DescriptionCheckListMixin } from './description-check-list-mixin';
@@ -29,6 +30,7 @@ import './description.css';
 // @vue/component
 export const MiniForm = {
 	name: 'TaskDescriptionMiniForm',
+	directives: { focusVisible },
 	components: {
 		CheckList,
 		EditorActionsToolbar,
@@ -160,8 +162,12 @@ export const MiniForm = {
 		},
 	},
 	template: `
-		<div class="tasks-card-change-description-mini-container">
+		<div
+			class="tasks-card-change-description-mini-container"
+			:data-testid="'tasks-description-mini-form-' + taskId"
+		>
 			<div
+				v-focus-visible
 				class="tasks-full-card-field-container --description-preview"
 				ref="container"
 				tabindex="-1"
@@ -172,6 +178,7 @@ export const MiniForm = {
 						:entityType="EntityTextTypes.Task"
 						:readonly
 						:removeFromServer="!isEdit"
+						data-testid="tasks-description-mini-editor"
 						@change="$emit('change')"
 						@filesChange="$emit('filesChange')"
 						ref="descriptionTextArea"

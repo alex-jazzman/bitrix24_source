@@ -46,7 +46,8 @@ export default {
 	startLoading(state): void
 	{
 		state.isLoading = true;
-		state.errorCode = null;
+		state.errorCode = state.loadErrorCode ?? null;
+		Object.assign(state, { isLoadError: Boolean(state.loadErrorCode) });
 	},
 
 	stopLoading(state): void
@@ -57,7 +58,8 @@ export default {
 	startSaving(state): void
 	{
 		state.isSaving = true;
-		state.errorCode = null;
+		state.errorCode = state.loadErrorCode ?? null;
+		Object.assign(state, { isLoadError: Boolean(state.loadErrorCode) });
 	},
 
 	stopSaving(state): void
@@ -69,11 +71,18 @@ export default {
 	{
 		state.slider = normalizeSlider(slider);
 		state.errorCode = null;
+		Object.assign(state, { loadErrorCode: null, isLoadError: false });
 	},
 
 	setErrorCode(state, errorCode): void
 	{
 		state.errorCode = errorCode;
+		Object.assign(state, { isLoadError: false });
+	},
+
+	setLoadErrorCode(state, errorCode): void
+	{
+		Object.assign(state, { loadErrorCode: errorCode, errorCode, isLoadError: Boolean(errorCode) });
 	},
 
 	setLanguage(state, { languageId, languageTitle }): void
@@ -82,20 +91,25 @@ export default {
 		state.slider.header.languageTitle = languageTitle ?? '';
 	},
 
-	toggleExpandedScenario(state, scenarioCode): void
-	{
-		state.expandedScenarioCodes = state.expandedScenarioCodes.includes(scenarioCode)
-			? state.expandedScenarioCodes.filter((code) => code !== scenarioCode)
-			: [...state.expandedScenarioCodes, scenarioCode]
-		;
-	},
-
 	setScenarioChannelSelection(state, { scenarioCode, channelCode, option }): void
 	{
 		updateScenarioChannel(state, scenarioCode, channelCode, (channel) => ({
 			...channel,
 			targetEnabled: option.enabled,
 			targetMode: option.mode,
+		}));
+	},
+
+	resetChannelSelections(state): void
+	{
+		state.slider.scenarios = state.slider.scenarios.map((scenario) => ({
+			...scenario,
+			channels: scenario.channels.map((channel) => ({
+				...channel,
+				targetEnabled: channel.enabled,
+				targetMode: channel.mode,
+				isChanged: false,
+			})),
 		}));
 	},
 

@@ -13,6 +13,10 @@ use Bitrix\Lists\Api\Response\ServiceFactory\AddElementResponse;
 use Bitrix\Lists\Api\Service\ServiceFactory\AccessService;
 use Bitrix\Lists\Api\Service\ServiceFactory\ProcessService;
 use Bitrix\Lists\Api\Service\ServiceFactory\ServiceFactory;
+use Bitrix\Lists\Internal\Integration\UI\FileUploader\ElementFileValueResolver;
+use Bitrix\Lists\Internal\Integration\UI\FileUploader\FileFieldEditability;
+use Bitrix\Lists\Internal\Integration\UI\FileUploader\FileTileRenderer;
+use Bitrix\Lists\Internal\Integration\UI\FileUploader\WorkflowFileValueResolver;
 use Bitrix\Lists\UI\Fields\Field;
 use Bitrix\Main\Application;
 use Bitrix\Main\ArgumentException;
@@ -32,6 +36,14 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 	protected const WHITE_LIST_FILL_CONSTANTS_URL = [
 		'/bizproc/userprocesses/',
 	];
+
+	// kinds of WorkflowFileValueResolver, spelled here so that the forms without the tile never load the ui module
+	private const WORKFLOW_FILE_KIND_PARAMETER = 'parameter';
+	private const WORKFLOW_FILE_KIND_CONSTANT = 'constant';
+
+	private bool $isFileTileContext = false;
+	private ?ElementFileValueResolver $elementFileValueResolver = null;
+	private ?WorkflowFileValueResolver $workflowFileValueResolver = null;
 
 	protected function getDefaultPreFilters(): array
 	{
@@ -256,6 +268,7 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 		$workflowService = new \Bitrix\Lists\Api\Service\WorkflowService($iBlockInfo);
 
 		\Bitrix\Main\Type\Collection::normalizeArrayValuesByInt($templateIds);
+		$this->initFileTileContext($unsignedParameters);
 		$constants = [];
 		foreach ($workflowService->getDocumentTypeStates() as $state)
 		{
@@ -265,10 +278,20 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 				continue;
 			}
 
-			$constants[$templateId] = $this->getWFParametersFromRequest($templateId, $state['TEMPLATE_CONSTANTS']);
+			$constants[$templateId] = $this->getWFParametersFromRequest(
+				$iBlockId,
+				$templateId,
+				$state['TEMPLATE_CONSTANTS'],
+				self::WORKFLOW_FILE_KIND_CONSTANT,
+			);
 		}
 
-		$response = $workflowService->setConstants($constants);
+		// the templates are updated one by one without a common transaction,
+		// so the files of a template are pinned as soon as the template itself is saved
+		$response = $workflowService->setConstants(
+			$constants,
+			fn(int $templateId) => $this->workflowFileValueResolver?->makePersistent($templateId),
+		);
 		if (!$response->isSuccess())
 		{
 			$this->addErrors($response->getErrors());
@@ -296,6 +319,7 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 		$iBlockId = $unsignedParameters['IBLOCK_ID'];
 		$readOnlyFields = $unsignedParameters['READ_ONLY_SEQUENCE_VALUES'];
 		$readOnlyFields['IBLOCK_ID'] = $iBlockId;
+		$this->initFileTileContext($unsignedParameters);
 
 		$preparedFields = $this->prepareFields($readOnlyFields, $service);
 		if ($preparedFields === null)
@@ -305,6 +329,7 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 
 		$sectionId = $this->getRequest()->getPost('IBLOCK_SECTION_ID');
 
+		$wfParameters = $this->getWFParameters($service, $iBlockId);
 		$addElementRequest = new AddElementRequest(
 			$iBlockId,
 			is_numeric($sectionId) ? $sectionId : 0,
@@ -312,7 +337,7 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 			$this->getCurrentUserId() ?? 0,
 			true,
 			true,
-			$this->getWFParameters($service, $iBlockId),
+			$wfParameters,
 			max($time, 0),
 		);
 
@@ -340,7 +365,51 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 			$conn->commitTransaction();
 		}
 
+		// iblock has saved its own copies of the element files; the files of the parameters are used as they are
+		$this->elementFileValueResolver?->getPendingFiles()->remove();
+		foreach (array_keys($wfParameters) as $templateId)
+		{
+			$this->workflowFileValueResolver?->getPendingFiles($templateId)->makePersistent();
+		}
+
 		return ['success' => true];
+	}
+
+	/**
+	 * The tile uploader replaces the file inputs of process forms only; its values are taken by the marker of a field.
+	 */
+	private function initFileTileContext(array $unsignedParameters): void
+	{
+		$this->isFileTileContext = FileFieldEditability::isTileContext(
+			(string)$unsignedParameters['IBLOCK_TYPE_ID'],
+			(int)$unsignedParameters['SOCNET_GROUP_ID'],
+		);
+	}
+
+	private function hasFileTile(string $key): bool
+	{
+		return $this->isFileTileContext && ElementFileValueResolver::hasTile($this->getRequest(), $key);
+	}
+
+	private function getFileTileValue(string $key): mixed
+	{
+		$values = $this->getRequest()->getPost(FileTileRenderer::VALUE_NAME);
+
+		return is_array($values) ? ($values[$key] ?? null) : null;
+	}
+
+	private function getElementFileValueResolver(): ElementFileValueResolver
+	{
+		$this->elementFileValueResolver ??= new ElementFileValueResolver();
+
+		return $this->elementFileValueResolver;
+	}
+
+	private function getWorkflowFileValueResolver(): WorkflowFileValueResolver
+	{
+		$this->workflowFileValueResolver ??= new WorkflowFileValueResolver();
+
+		return $this->workflowFileValueResolver;
 	}
 
 	private function includeModules(): bool
@@ -477,11 +546,24 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 
 			if (\CListFieldTypeList::IsField($id))
 			{
-				$preparedFields[$id] = (
-					in_array($id, ['PREVIEW_PICTURE', 'DETAIL_PICTURE'], true)
-						? $request->getFile($id)
-						: $value
-				);
+				if (in_array($id, ['PREVIEW_PICTURE', 'DETAIL_PICTURE'], true))
+				{
+					$preparedFields[$id] =
+						$this->hasFileTile($id)
+							? $this->getElementFileValueResolver()->resolvePicture(
+								(int)$readOnlyValues['IBLOCK_ID'],
+								0,
+								$id,
+								$this->getFileTileValue($id),
+								null,
+							)
+							: $request->getFile($id)
+					;
+				}
+				else
+				{
+					$preparedFields[$id] = $value;
+				}
 
 				continue;
 			}
@@ -489,7 +571,17 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 			if ($field->getPropertyType() === 'F')
 			{
 				$value = [];
-				if (!empty($request->getFile($id)))
+				if ($this->hasFileTile($id))
+				{
+					$value = $this->getElementFileValueResolver()->resolveProperty(
+						(int)$readOnlyValues['IBLOCK_ID'],
+						0,
+						$id,
+						$this->getFileTileValue($id),
+						[],
+					);
+				}
+				elseif (!empty($request->getFile($id)))
 				{
 					CFile::ConvertFilesToPost($request->getFile($id), $value);
 				}
@@ -533,14 +625,19 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 			if (!empty($parameters))
 			{
 				$templateId = (int)$state['TEMPLATE_ID'];
-				$wfParameters[$templateId] = $this->getWFParametersFromRequest($templateId, $parameters);
+				$wfParameters[$templateId] = $this->getWFParametersFromRequest(
+					$iBlockId,
+					$templateId,
+					$parameters,
+					self::WORKFLOW_FILE_KIND_PARAMETER,
+				);
 			}
 		}
 
 		return $wfParameters;
 	}
 
-	private function getWFParametersFromRequest(int $templateId, array $parameters): array
+	private function getWFParametersFromRequest(int $iBlockId, int $templateId, array $parameters, string $kind): array
 	{
 		$request = $this->getRequest();
 
@@ -551,6 +648,21 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 
 			if ($property['Type'] === \Bitrix\Bizproc\FieldType::FILE)
 			{
+				if ($this->hasFileTile($key))
+				{
+					$values[$id] = $this->getWorkflowFileValueResolver()->resolve(
+						$kind,
+						$iBlockId,
+						$templateId,
+						(string)$id,
+						$this->getFileTileValue($key),
+						$kind === self::WORKFLOW_FILE_KIND_CONSTANT ? ($property['Default'] ?? null) : null,
+						\CBPHelper::getBool($property['Multiple'] ?? false),
+					);
+
+					continue;
+				}
+
 				$file = $request->getFile($key);
 				$values[$id] = null;
 				if (!empty($file) && isset($file['name']))
@@ -565,6 +677,11 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 						$values[$id] = $file;
 					}
 				}
+				elseif ($this->isFileTileContext && $kind === self::WORKFLOW_FILE_KIND_CONSTANT)
+				{
+					// a tile that did not mount sends neither its marker nor its values
+					$values[$id] = $this->getKeptFileConstantValue($property);
+				}
 
 				continue;
 			}
@@ -573,6 +690,32 @@ class ListsElementCreationGuideAjaxController extends \Bitrix\Main\Engine\Contro
 		}
 
 		return $values;
+	}
+
+	/**
+	 * The value WorkflowFileValueResolver makes of a tile that kept every current file of the constant. Made without
+	 * the resolver: it would drop the tokens the earlier saves of the constant pinned in the session.
+	 *
+	 * @return string|string[]|null
+	 */
+	private function getKeptFileConstantValue(array $property): string|array|null
+	{
+		$default = $property['Default'] ?? null;
+		$fileIds = [];
+		foreach (is_array($default) ? $default : [$default] as $fileId)
+		{
+			if (is_numeric($fileId) && (int)$fileId > 0)
+			{
+				$fileIds[] = (int)$fileId;
+			}
+		}
+
+		$signedIds = array_map(
+			static fn(int $fileId): string => \CBPDocument::signParameters([$fileId]),
+			array_values(array_unique($fileIds)),
+		);
+
+		return \CBPHelper::getBool($property['Multiple'] ?? false) ? $signedIds : ($signedIds[0] ?? null);
 	}
 
 	private function getService(array $unsignedParameters): ?ServiceFactory

@@ -9,6 +9,7 @@ return [
 	'js' => 'dist/document-card.bundle.js',
 	'rel' => [
 		'catalog.entity-card',
+		'catalog.store-a11y',
 		'catalog.store-enable-wizard',
 		'currency.currency-core',
 		'main.core',

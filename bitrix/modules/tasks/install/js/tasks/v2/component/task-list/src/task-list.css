@@ -43,13 +43,13 @@
 
 .tasks-task-list-more-text {
 	font-size: var(--ui-font-size-sm);
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-task-list-icon {
 	margin-left: auto;
 	--ui-icon-set__icon-size: 20px;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 	cursor: pointer;
 }
 
@@ -62,4 +62,11 @@
 
 .tasks-task-line-separator:first-child {
 	margin-top: 0;
+}
+
+@media screen {
+	.tasks-task-list {
+		container-name: tasks-task-list;
+		container-type: inline-size;
+	}
 }

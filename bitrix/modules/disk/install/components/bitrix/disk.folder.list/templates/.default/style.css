@@ -1,10 +1,10 @@
 .bx-disk-popup-title {padding-top:10px; padding-left:10px;}
 .bx-disk-form-bizproc-start-table {width:100%;}
 .bx-disk-form-bizproc-start-div {padding:10px;width: 550px;}
-.bx-disk-form-bizproc-start-td-title {text-align:center;font-family:var(--ui-font-family-primary, var(--ui-font-family-helvetica));font-size:14px;font-weight:var(--ui-font-weight-bold);color:#7f858d;}
-.bx-disk-form-bizproc-start-td-error {text-align:left;font-family:var(--ui-font-family-primary, var(--ui-font-family-helvetica));font-size:13px;font-weight:var(--ui-font-weight-bold);color:red;}
-.bx-disk-form-bizproc-start-td-name-bizproc {font-family:var(--ui-font-family-primary, var(--ui-font-family-helvetica));font-size: 13px;font-weight: var(--ui-font-weight-bold);height: 30px;color: #4f5359;}
-.field-name {font-family:var(--ui-font-family-primary, var(--ui-font-family-helvetica));font-size:12px;font-weight:var(--ui-font-weight-bold);color:#abaeaf;}
+.bx-disk-form-bizproc-start-td-title {text-align:center;font-family:var(--ui-font-family-primary, var(--ui-font-family-helvetica));font-size:14px;font-weight:var(--ui-font-weight-bold);color:var(--ui-color-raw-text-788, #7f858d);}
+.bx-disk-form-bizproc-start-td-error {text-align:left;font-family:var(--ui-font-family-primary, var(--ui-font-family-helvetica));font-size:13px;font-weight:var(--ui-font-weight-bold);color:var(--ui-color-raw-text-f00, red);}
+.bx-disk-form-bizproc-start-td-name-bizproc {font-family:var(--ui-font-family-primary, var(--ui-font-family-helvetica));font-size: 13px;font-weight: var(--ui-font-weight-bold);height: 30px;color: var(--ui-color-raw-text-455, #4f5359);}
+.field-name {font-family:var(--ui-font-family-primary, var(--ui-font-family-helvetica));font-size:12px;font-weight:var(--ui-font-weight-bold);color:var(--ui-color-raw-text-aaa, #abaeaf);}
 .bx-disk-form-bizproc-start-td-button-bizproc {text-align:right;}
 div.bizproc-status-inprogress{background-image:url('images/bizproc/bizproc_inprogress.gif');float: right;}
 div.bizproc-status-attention{background-image:url('images/bizproc/bizproc_attention.gif') !important;float: right;}
@@ -28,18 +28,18 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	display: flex;
 	overflow: hidden;
 	margin: 0 12px 20px 0;
-	border-top: 1px solid rgba(82,92,105,.1);
-	border-bottom: 1px solid rgba(82,92,105,.1);
+	border-top: 1px solid var(--ui-color-raw-border-556-a1, rgba(82,92,105,.1));
+	border-bottom: 1px solid var(--ui-color-raw-border-556-a1, rgba(82,92,105,.1));
 }
 
 .bitrix24-light-theme .disk-folder-list-toolbar {
 	margin: 0 0 20px 0;
-	border-color: rgba(255, 255, 255, .4);
+	border-color: var(--ui-color-raw-border-fff-a6, rgba(255, 255, 255, .4));
 }
 
 .bitrix24-dark-theme .disk-folder-list-toolbar {
 	margin: 0 0 20px 0;
-	border-color: #dce2e6;
+	border-color: var(--ui-color-raw-border-dee, #dce2e6);
 }
 
 .ui-action-panel-shown .disk-folder-list-toolbar {
@@ -86,7 +86,7 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	padding-right: 28px;
 	line-height: 26px;
 	font-size: 13px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	cursor: pointer;
 }
 
@@ -95,7 +95,7 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 }
 
 .bitrix24-light-theme .disk-folder-list-sorting-text, .bitrix24-light-theme .disk-folder-list-trashcan-info-text {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 }
 
 .disk-folder-list-sorting-text:after {
@@ -118,6 +118,34 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	opacity: 1;
 }
 
+.disk-folder-list-sorting .disk-folder-list-sorting-text {
+	margin: 0;
+	padding-top: 0;
+	padding-bottom: 0;
+	padding-left: 0;
+	border: 0;
+	background-color: transparent;
+	font-family: inherit;
+	font-weight: inherit;
+	text-align: left;
+	-webkit-appearance: none;
+	appearance: none;
+}
+
+.disk-folder-list-sorting .disk-folder-list-sorting-text:disabled {
+	cursor: default;
+}
+
+.disk-folder-list-sorting .disk-folder-list-sorting-text:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary, #0075ff);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-3xs, 2px);
+}
+
+.disk-folder-list-sorting .disk-folder-list-sorting-text:focus-visible:after {
+	opacity: 1;
+}
+
 .disk-folder-list-view {
 	display: inline-block;
 	vertical-align: middle;
@@ -127,21 +155,21 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 }
 
 .disk-folder-list-sorting + .disk-folder-list-view {
-	border-left: 1px solid rgba(82,92,105,.1);
+	border-left: 1px solid var(--ui-color-raw-border-556-a1, rgba(82,92,105,.1));
 }
 
 .bitrix24-light-theme .disk-folder-list-sorting + .disk-folder-list-view {
-	border-left: 1px solid rgba(255, 255, 255, .4);
+	border-left: 1px solid var(--ui-color-raw-border-fff-a6, rgba(255, 255, 255, .4));
 }
 
 .disk-folder-list-sorting .disk-folder-list-trashcan-info-text {
-	border-left: 1px solid rgba(82,92,105,.1);
+	border-left: 1px solid var(--ui-color-raw-border-556-a1, rgba(82,92,105,.1));
 	padding-right: 10px;
 	margin-right: 10px;
 }
 
 .bitrix24-light-theme .disk-folder-list-trashcan-info-text {
-	border-right: 1px solid rgba(255, 255, 255, .4);
+	border-right: 1px solid var(--ui-color-raw-border-fff-a6, rgba(255, 255, 255, .4));
 	padding-right: 10px;
 	margin-right: 10px;
 }
@@ -163,8 +191,26 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 }
 
 .disk-folder-list-view-item-active,
-.disk-folder-list-view-item:hover {
+.disk-folder-list-view-item:hover,
+.disk-folder-list-view-item:focus-visible {
 	opacity: .82;
+}
+
+.disk-folder-list-view .disk-folder-list-view-item {
+	margin-top: 0;
+	margin-bottom: 0;
+	padding: 0;
+	border: 0;
+	background-color: transparent;
+	font-family: inherit;
+	-webkit-appearance: none;
+	appearance: none;
+}
+
+.disk-folder-list-view .disk-folder-list-view-item:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary, #0075ff);
+	outline-offset: 0;
+	border-radius: var(--ui-border-radius-3xs, 2px);
 }
 
 .disk-folder-list-view-item-lines {
@@ -277,6 +323,14 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	min-height: calc(100vh - 300px);
 }
 
+#bx-disk-container .disk-tile-grid {
+	min-height: calc(100vh - 340px);
+}
+
+.ui-slider-page #bx-disk-container .disk-tile-grid {
+	min-height: calc(100vh - 300px);
+}
+
 .disk-folder-list-config {
 	margin-right: 3px;
 }
@@ -289,6 +343,7 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 }
 
 .bx-disk-container {
+	position: relative;
 	background: none !important;
 	padding: 0;
 	margin: 0;
@@ -327,23 +382,23 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	display: block;
 	text-align: center;
 	font-size: 24px;
-	color: #bfc3c8;
+	color: var(--ui-color-raw-text-bcc, #bfc3c8);
 }
 
 .bitrix24-dark-theme .no-background .bx-disk-interface-filelist-loader-text {
-	color: rgba(0,0,0,.2);
+	color: var(--ui-color-raw-text-000-a3, rgba(0,0,0,.2));
 }
 
 .bitrix24-light-theme .no-background .bx-disk-interface-filelist-loader-text {
-	color: rgba(255,255,255,.8);
+	color: var(--ui-color-raw-text-fff-ac, rgba(255,255,255,.8));
 }
 
 .bitrix24-dark-theme .no-background .bx-disk-interface-filelist-loader-wrapper .main-ui-loader-svg-circle {
-	stroke: rgba(0,0,0,.2);
+	stroke: var(--ui-color-raw-text-000-a3, rgba(0,0,0,.2));
 }
 
 .bitrix24-light-theme .no-background .bx-disk-interface-filelist-loader-wrapper .main-ui-loader-svg-circle {
-	stroke: rgba(255,255,255,.7);
+	stroke: var(--ui-color-raw-text-fff-ab, rgba(255,255,255,.7));
 }
 
 .disk-folder-list-item {
@@ -353,12 +408,68 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	height: 100%;
 	padding: 17px;
 	box-sizing: border-box;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	box-shadow: 0 1px 2px rgba(0,0,0,.15);
 	border-radius: var(--disk-folder-list-item-border-radius, var(--ui-border-radius-md));
 	opacity: 0;
 	animation: disk-folder-list-item-show .15s linear forwards;
 	animation-delay: .5s;
+}
+
+.disk-folder-info__button {
+	opacity: 0;
+	transition: opacity 150ms ease;
+}
+
+.main-grid-row-body:hover .disk-folder-info__button,
+.main-grid-row-body:focus-within .disk-folder-info__button,
+.disk-folder-list-item:hover .disk-folder-info__button,
+.disk-folder-list-item:focus-within .disk-folder-info__button,
+.disk-folder-info__button:focus-visible,
+.disk-folder-info__button.--loading {
+	opacity: 1;
+}
+
+.disk-folder-info__button--tile {
+	--ui-btn-custom-background: none;
+	flex: none;
+	margin-left: 3px;
+}
+
+.disk-folder-list-item.disk-folder-list-item-with-info .disk-folder-info__button.disk-folder-info__button--tile {
+	--ui-btn-icon-size: var(--ui-size-lg);
+}
+
+.disk-folder-list-item-with-info .disk-folder-list-item-icons {
+	display: flex;
+	align-items: center;
+	height: 20px;
+	overflow: visible;
+}
+
+.popup-window.disk-folder-info-popup {
+	width: max-content;
+	max-width: min(270px, calc(100vw - var(--ui-space-inline-3xl)));
+}
+
+.disk-folder-info {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs2);
+	padding: var(--ui-space-inset-xs2);
+	color: var(--ui-color-base-1);
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.disk-folder-info__label {
+	color: var(--ui-color-base-4);
+	white-space: nowrap;
+}
+
+.disk-folder-info__value {
+	overflow-wrap: anywhere;
 }
 
 .ui-grid-tile-item-active {
@@ -432,7 +543,7 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	left: 0;
 	width: 100%;
 	height: 100%;
-	background: rgba(47,198,246,.35);
+	background: var(--ui-color-raw-bg-2cf-a5, rgba(47,198,246,.35));
 	z-index: 9;
 	pointer-events: none;
 	border-radius: var(--ui-border-radius-md);
@@ -497,40 +608,51 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	text-overflow: ellipsis;
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	font-size: 12px;
 	text-decoration: none;
 	opacity: 1;
 	border-bottom: 1px solid transparent;
 	transition: none;
 	cursor: pointer;
+	unicode-bidi: plaintext;
 }
 
 .disk-folder-list-item-title-link:hover {
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	text-decoration: none;
-	border-color: rgba(0,0,0,.25);
+	border-color: var(--ui-color-raw-border-000-a4, rgba(0,0,0,.25));
 }
 
 .disk-folder-list-item-title-input {
 	position: absolute;
-	width: 0;
 	left: -6px;
 	top: -4px;
 	padding: 0 5px;
 	height: 24px;
-	background: #fff;
-	opacity: 0;
-	border: 1px solid rgba(130,139,149,.67);
-	pointer-events: none;
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-889-aa, rgba(130,139,149,.67));
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	font-size: 12px;
 	border-radius: var(--ui-field-border-radius, 2px);
 	box-sizing: border-box;
 	z-index: 99;
 	transition: .2s;
+}
+
+/* The label names the field for assistive technology; the card shows the name itself. */
+.disk-folder-list-item-title-input-label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
 }
 
 .disk-folder-list-item-title-rename .disk-folder-list-item-title-link {
@@ -556,9 +678,7 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 }
 
 .disk-folder-list-item-title-rename .disk-folder-list-item-title-input {
-	pointer-events: auto;
 	width: 100%;
-	opacity: 1;
 }
 
 .disk-folder-list-item-bottom-without-icons .disk-folder-list-item-title-rename .disk-folder-list-item-title-input {
@@ -579,12 +699,20 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	background: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2214%22%20height%3D%2214%22%20viewBox%3D%220%200%2014%2014%22%3E%0A%20%20%3Cg%20fill%3D%22none%22%20fill-rule%3D%22evenodd%22%3E%0A%20%20%20%20%3Ccircle%20cx%3D%227%22%20cy%3D%227%22%20r%3D%227%22%20fill%3D%22%232FC6F6%22/%3E%0A%20%20%20%20%3Cpath%20fill%3D%22%23FFFFFF%22%20d%3D%22M7.53921791%2C6.29597386%20C7.53921791%2C6.29597386%207.46634358%2C6.52026144%207.45481283%2C6.5503268%20C7.4283655%2C6.58886738%207.40605702%2C6.62997406%207.38824198%2C6.67299346%20C7.40361631%2C6.67299346%207.55843583%2C6.74379739%207.55843583%2C6.74379739%20L8.1606484%2C6.92809804%20L8.15188503%2C7.20770588%20C8.03791808%2C7.25219075%207.93762087%2C7.32468058%207.86069519%2C7.4181634%20C7.83165243%2C7.48026865%207.79610134%2C7.53926171%207.7546123%2C7.59419608%20C8.30316845%2C7.81216993%208.62403075%2C8.1311634%208.63709893%2C8.48833987%20C8.64601604%2C8.5519281%208.97887032%2C9.72192157%208.99793449%2C9.98544444%20L11.5320856%2C9.98544444%20C11.534238%2C9.97447059%2011.4552139%2C8.46083007%2011.4552139%2C8.44955556%20C11.4552139%2C8.44955556%2011.3097727%2C8.08501307%2011.0791578%2C8.04788235%20C10.850594%2C8.01958389%2010.6296853%2C7.94875765%2010.4283623%2C7.83922876%20C10.2954059%2C7.7635328%2010.1553166%2C7.70050666%2010.0100267%2C7.65101961%20C9.93581317%2C7.58719722%209.87812111%2C7.50708985%209.84167781%2C7.41726144%20C9.76485939%2C7.32366942%209.66453022%2C7.25115649%209.55048797%2C7.20680392%20L9.54187834%2C6.92704575%20L10.1440909%2C6.7427451%20C10.1440909%2C6.7427451%2010.2993717%2C6.67194118%2010.3142848%2C6.67194118%20C10.2901635%2C6.62258981%2010.2624171%2C6.5750121%2010.2312634%2C6.5295817%20C10.2198864%2C6.49951634%2010.1631551%2C6.29597386%2010.1631551%2C6.29597386%20C10.251033%2C6.40619284%2010.3540974%2C6.50398216%2010.4694118%2C6.58655556%20C10.3669278%2C6.39905823%2010.2791446%2C6.20422644%2010.2068182%2C6.00373856%20C10.1585468%2C5.8184369%2010.1249822%2C5.62976708%2010.1064238%2C5.43941176%20C10.0649726%2C5.08565128%2010.0005263%2C4.73483043%209.91347594%2C4.38907843%20C9.85099705%2C4.21657068%209.74070643%2C4.06443965%209.59491979%2C3.9496732%20C9.37928688%2C3.80330692%209.12760947%2C3.71586439%208.86586898%2C3.69637255%20C8.8609492%2C3.69637255%208.85618316%2C3.69637255%208.85049465%2C3.69637255%20C8.84480615%2C3.69637255%208.84050134%2C3.69637255%208.83512032%2C3.69637255%20C8.57384245%2C3.71602899%208.32265423%2C3.80346752%208.10745321%2C3.9496732%20C7.96180728%2C4.06466111%207.85159583%2C4.21686042%207.7890508%2C4.38937908%20C7.70190881%2C4.73510458%207.63751218%2C5.0859344%207.59625668%2C5.43971242%20C7.58034915%2C5.63438642%207.54836883%2C5.82748402%207.50062834%2C6.01711765%20C7.4282675%2C6.21412862%207.33892924%2C6.40477635%207.2335762%2C6.58700654%20C7.34867489%2C6.50421775%207.45152731%2C6.40628146%207.53921791%2C6.29597386%20Z%20M8.34514037%2C8.51043791%20C8.34514037%2C8.2338366%207.97615642%2C7.918%207.24818182%2C7.734%20C7.0017175%2C7.6667055%206.76743871%2C7.56238797%206.55372326%2C7.42477778%20C6.50760027%2C7.39862092%206.51405749%2C7.15719608%206.51405749%2C7.15719608%20L6.27959893%2C7.12156863%20C6.27959893%2C7.10187582%206.2596123%2C6.81234641%206.2596123%2C6.81234641%20C6.54004011%2C6.72019608%206.51113636%2C6.17646405%206.51113636%2C6.17646405%20C6.68917112%2C6.27342484%206.80509358%2C5.84379085%206.80509358%2C5.84379085%20C7.01572193%2C5.2460915%206.70024064%2C5.28216993%206.70024064%2C5.28216993%20C6.75542733%2C4.91720596%206.75542733%2C4.54629077%206.70024064%2C4.1813268%20C6.56002674%2C2.97059477%204.44851604%2C3.29920915%204.69881016%2C3.69411765%20C4.08168449%2C3.58227451%204.22220588%2C4.95686275%204.22220588%2C4.95686275%20L4.35611631%2C5.31223529%20C4.09321524%2C5.47879739%204.2758623%2C5.68068627%204.28477941%2C5.91354248%20C4.29769385%2C6.25643791%204.51170455%2C6.18533333%204.51170455%2C6.18533333%20C4.52492647%2C6.7511634%204.80981283%2C6.82557516%204.80981283%2C6.82557516%20C4.86346925%2C7.18094771%204.83010695%2C7.12051634%204.83010695%2C7.12051634%20L4.57627674%2C7.1505817%20C4.57970223%2C7.23125355%204.57298985%2C7.31203156%204.55629011%2C7.39110458%20C4.25725936%2C7.52128758%204.19360963%2C7.59765359%203.89719251%2C7.72467974%20C3.32434492%2C7.97031373%202.70153075%2C8.2899085%202.59037433%2C8.71999346%20C2.51627005%2C9.00671678%202.42364528%2C9.55375599%202.3125%2C10.3611111%20L8.875%2C10.3611111%20C8.52176025%2C9.12732898%208.34514037%2C8.51043791%208.34514037%2C8.51043791%20Z%22/%3E%0A%20%20%3C/g%3E%0A%3C/svg%3E%0A') center center no-repeat;
 }
 
+/* The control is a native button stripped of its own look: the block draws it and sets its geometry. */
 .disk-folder-list-item-action {
 	position: absolute;
 	top: 0;
 	left: 0;
 	width: 40px;
 	height: 30px;
+	padding: 0;
+	margin: 0;
+	background: none;
+	border: none;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
 	cursor: pointer;
 	opacity: .2;
 	transition: .1s;
@@ -594,14 +722,42 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	opacity: .5;
 }
 
+/*
+ * Two of the three dots are shadows, and a shadow takes no part in layout: the button would centre
+ * the single 2px dot and let the other two hang 8px below the middle. Symmetric margins cannot fix
+ * that — the button centres the margin box, so their size cancels out. The bottom margin stands in
+ * for the overhang, a pixel short of it: the ring reads even when the gap below the dots is the
+ * tighter one.
+ */
 .disk-folder-list-item-action:before {
 	content: '';
 	display: block;
 	width: 12px;
 	height: 2px;
-	margin: 12px auto;
-	background: #525C69;
+	margin: 0 auto 6px;
+	background: var(--ui-color-raw-bg-556, #525C69);
 	box-shadow: 0 4px 0 #525c69, 0 8px 0 #525c69;
+}
+
+/*
+ * The control lives at .2 opacity, so the ring alone would be as faint as the control.
+ *
+ * The button fills the corner of the card, so the ring is drawn inside its box: an outward offset
+ * would take it past the top and the left edge of the card. The radius repeats the one of the card
+ * and the offset keeps the ring a pixel inside its corner, so the two curves run parallel. Room is
+ * there, the glyph starts 11px below the top edge of the button.
+ *
+ * The colour is the one the design system gives a focus ring. A link-coloured ring turns pale on a
+ * dark portal theme, and inside the card, which stays white, it would be barely visible. Both
+ * substitutions carry a fallback: the accent colour comes from a token set the template does not
+ * request, and an unresolved var() in the outline shorthand would drop the ring entirely. The
+ * fallback colour holds 4.2:1 against the white card, above the 3:1 a focus indicator needs.
+ */
+.disk-folder-list-item-action:focus-visible {
+	opacity: 1;
+	outline: 2px solid var(--ui-color-accent-main-primary, #0075ff);
+	outline-offset: -3px;
+	border-radius: var(--ui-border-radius-md, 10px);
 }
 
 .disk-folder-list-no-data-inner {
@@ -614,15 +770,15 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	animation-delay: .4s;
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light, 300);
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .bitrix24-light-theme .disk-folder-list-no-data-inner {
-	color: rgba(255,255,255,.7);
+	color: var(--ui-color-raw-text-fff-ab, rgba(255,255,255,.7));
 }
 
 .bitrix24-dark-theme .disk-folder-list-no-data-inner {
-	color: rgba(51,51,51,.7);
+	color: var(--ui-color-raw-text-333-ab, rgba(51,51,51,.7));
 }
 
 @keyframes disk-folder-list-no-data-inner-show {
@@ -650,19 +806,32 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	white-space: nowrap;
 }
 
+/* the upload button sits in a box that takes the place of the button in the row: the overlay of disk.file.upload covers the box */
+.disk-folder-list-no-data-inner-upload {
+	position: relative;
+	display: inline-block;
+	vertical-align: top;
+	max-width: calc(50% - 9px);
+	margin-right: 9px;
+}
+
 .disk-folder-list-no-data-inner-create-file,
 .disk-folder-list-no-data-inner-create-folder {
 	position: relative;
 	display: inline-block;
+	vertical-align: top;
+	box-sizing: content-box;
 	height: 115px;
 	line-height: 115px;
 	max-width: calc(50% - 9px);
 	margin-right: 9px;
 	padding: 0 90px;
-	border: 2px dashed rgba(83,92,105,.3);
+	border: 2px dashed var(--ui-color-raw-border-556-a4, rgba(83,92,105,.3));
 	border-radius: 3px;
-	color: rgba(83,92,105,.7);
+	color: var(--ui-color-raw-text-556-ab, rgba(83,92,105,.7));
+	font-family: inherit;
 	font-size: 22px;
+	font-weight: inherit;
 	text-decoration: none;
 	cursor: pointer;
 	white-space: nowrap;
@@ -670,21 +839,42 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	transition: .1s;
 }
 
+.disk-folder-list-no-data-inner-upload .disk-folder-list-no-data-inner-create-file {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
+	height: auto;
+	margin-right: 0;
+}
+
 .disk-folder-list-no-data-inner-create-folder {
 	margin-left: 9px;
+}
+
+/* the row clips what sticks out of it, so the ring is drawn inside the dashed border */
+.disk-folder-list-no-data-inner-create-file:focus-visible,
+.disk-folder-list-no-data-inner-create-folder:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary, #0075ff);
+	outline-offset: -6px;
+}
+
+.disk-folder-list-no-data-inner-create-file:disabled,
+.disk-folder-list-no-data-inner-create-folder:disabled {
+	cursor: not-allowed;
 }
 
 .bitrix24-light-theme .disk-folder-list-no-data-inner-create-file,
 .bitrix24-light-theme .disk-folder-list-no-data-inner-create-folder {
 	background: rgba(var(--ui-color-palette-white-base-rgb),.4);
 	border-color: rgba(var(--ui-color-palette-white-base-rgb),.6);
-	color: rgba(255,255,255,.85);
+	color: var(--ui-color-raw-text-fff-ad, rgba(255,255,255,.85));
 }
 
 .bitrix24-dark-theme .disk-folder-list-no-data-inner-create-file,
 .bitrix24-dark-theme .disk-folder-list-no-data-inner-create-folder {
-	border-color: rgba(51,51,51,.3);
-	color: rgba(51,51,51,.5);
+	border-color: var(--ui-color-raw-border-333-a4, rgba(51,51,51,.3));
+	color: var(--ui-color-raw-text-333-a8, rgba(51,51,51,.5));
 }
 
 .disk-folder-list-no-data-inner-create-file:before,
@@ -733,27 +923,31 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 }
 
 .disk-folder-list-no-data-inner-create-file:hover,
+.disk-folder-list-no-data-inner-upload:hover .disk-folder-list-no-data-inner-create-file,
 .disk-folder-list-no-data-inner-create-folder:hover {
-	background: rgba(83,92,105,.1);
-	border-color: rgba(83,92,105,.4);
-	color: rgba(83,92,105,.95);
+	background: var(--ui-color-raw-bg-556-a1, rgba(83,92,105,.1));
+	border-color: var(--ui-color-raw-border-556-a6, rgba(83,92,105,.4));
+	color: var(--ui-color-raw-text-556, rgba(83,92,105,.95));
 }
 
 .bitrix24-light-theme .disk-folder-list-no-data-inner-create-file:hover,
+.bitrix24-light-theme .disk-folder-list-no-data-inner-upload:hover .disk-folder-list-no-data-inner-create-file,
 .bitrix24-light-theme .disk-folder-list-no-data-inner-create-folder:hover {
-	background: rgba(255,255,255,.28);
-	border-color: rgba(255,255,255,.6);
-	color: rgba(255,255,255,.9);
+	background: var(--ui-color-raw-bg-fff-a4, rgba(255,255,255,.28));
+	border-color: var(--ui-color-raw-border-fff-a9, rgba(255,255,255,.6));
+	color: var(--ui-color-raw-text-fff-ae, rgba(255,255,255,.9));
 }
 
 .bitrix24-dark-theme .disk-folder-list-no-data-inner-create-file:hover,
+.bitrix24-dark-theme .disk-folder-list-no-data-inner-upload:hover .disk-folder-list-no-data-inner-create-file,
 .bitrix24-dark-theme .disk-folder-list-no-data-inner-create-folder:hover {
-	background: rgba(51,51,51,.1);
-	border-color: rgba(51,51,51,.5);
-	color: rgba(51,51,51,.75);
+	background: var(--ui-color-raw-bg-333-a1, rgba(51,51,51,.1));
+	border-color: var(--ui-color-raw-border-333-a8, rgba(51,51,51,.5));
+	color: var(--ui-color-raw-text-333-ab, rgba(51,51,51,.75));
 }
 
 .disk-folder-list-no-data-inner-create-file:hover:before,
+.disk-folder-list-no-data-inner-upload:hover .disk-folder-list-no-data-inner-create-file:before,
 .disk-folder-list-no-data-inner-create-folder:hover:before {
 	opacity: .9;
 }
@@ -779,10 +973,10 @@ div.disk-folder-list-search-progress {
 	justify-content: space-between;
 	padding: 0 12px 0 16px;
 	height: 0;
-	background: #ddf5fd;
+	background: var(--ui-color-raw-bg-dff, #ddf5fd);
 	font: 13px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #716e62;
+	color: var(--ui-color-raw-text-766, #716e62);
 	box-sizing: border-box;
 	margin-bottom: 4px;
 }
@@ -814,7 +1008,7 @@ div.disk-folder-list-search-progress {
 	width: 100%;
 	border-radius: 5px;
 	overflow: hidden;
-	background: #c0e6f3;
+	background: var(--ui-color-raw-bg-cef, #c0e6f3);
 
 }
 
@@ -826,7 +1020,7 @@ div.disk-folder-list-search-progress {
 	bottom: 0;
 	right: 0;
 	background-image: -webkit-gradient(linear, 0 0, 100% 100%, color-stop(.25, rgba(255, 255, 255, .2)), color-stop(.25, transparent), color-stop(.5, transparent), color-stop(.5, rgba(255, 255, 255, .2)), color-stop(.75, rgba(255, 255, 255, .2)), color-stop(.75, transparent), to(transparent) );
-	background-image: -moz-linear-gradient( -45deg, rgba(255, 255, 255, .2) 25%, transparent 25%, transparent 50%, rgba(255, 255, 255, .2) 50%, rgba(255, 255, 255, .2) 75%, transparent 75%, transparent );
+	background-image: -moz-linear-gradient( -45deg, var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, .2)) 25%, transparent 25%, transparent 50%, var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, .2)) 50%, var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, .2)) 75%, transparent 75%, transparent );
 	z-index: 1;
 	-webkit-background-size: 25px 25px;
 	-moz-background-size: 25px 25px;
@@ -842,7 +1036,7 @@ div.disk-folder-list-search-progress {
 .disk-folder-list-search-progress-bar-line {
 	position: absolute;
 	height: 100%;
-	background: #49c8f5;
+	background: var(--ui-color-raw-bg-4cf, #49c8f5);
 	border-radius: 5px;
 	-webkit-transition: width 1s linear;
 	transition: width 1s linear;
@@ -953,7 +1147,7 @@ div.disk-folder-list-search-progress {
 	display: block;
 	overflow: hidden;
 	padding: 8px;
-	color: #b1b6bb;
+	color: var(--ui-color-raw-text-bbb, #b1b6bb);
 }
 
 .disk-folder-list-popup-info {
@@ -1105,7 +1299,7 @@ div.disk-folder-list-search-progress {
 }
 
 .bitrix24-light-theme .disk-collab__subtitle  {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 }
 
 .ui-icon.ui-icon-file-board > i {
@@ -1149,6 +1343,57 @@ div.disk-folder-list-search-progress {
 	white-space: nowrap;
 }
 
+/* The node the drop cue is positioned against: #bx-disk-container is positioned already,
+   the file list Spaces falls back to is not. Set where the zone is bound, so a page that
+   binds none keeps its layout untouched. */
+.disk-folder-list-drop-zone {
+	position: relative;
+}
+
+/* Drop cue shown while an OS file drag hovers the Disk container (docked uploader). */
+.disk-folder-list-drop-overlay {
+	position: absolute;
+	inset: 0;
+	z-index: 1100;
+	display: none;
+	pointer-events: none;
+	border: 2px dashed var(--ui-color-accent-main-primary);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+	opacity: 0.9;
+}
+
+.disk-folder-list-drop-target .disk-folder-list-drop-overlay {
+	display: block;
+}
+
+.disk-folder-list-drop-overlay__content {
+	position: sticky;
+	top: 0;
+	box-sizing: border-box;
+	display: flex;
+	width: 100%;
+	height: 100vh;
+	max-height: 100%;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-md);
+	text-align: center;
+}
+
+.disk-folder-list-drop-overlay__title {
+	font-size: var(--ui-font-size-4xl);
+	font-weight: var(--ui-font-weight-semi-bold);
+	color: var(--ui-color-base-1);
+}
+
+.disk-folder-list-drop-overlay__descr {
+	font-size: var(--ui-font-size-lg);
+	color: var(--ui-color-base-3);
+}
+
 .disk-air-message-box-file-name-tail {
 	flex: 0 0 auto;
 	max-width: 100%;
@@ -1168,4 +1413,9 @@ div.disk-folder-list-search-progress {
 	overflow: hidden;
 	clip: rect(0, 0, 0, 0);
 	white-space: nowrap;
+}
+
+#bx-disk-settings-bizproc input[type="checkbox"]:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary, #0075ff);
+	outline-offset: 2px;
 }

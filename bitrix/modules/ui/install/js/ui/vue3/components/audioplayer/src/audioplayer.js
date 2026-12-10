@@ -8,11 +8,20 @@
  */
 
 import 'ui.fonts.opensans';
+import 'ui.design-tokens.air';
+import 'ui.icon-set.outline';
 import "./audioplayer.css";
 import 'main.polyfill.intersectionobserver';
 
-import {BitrixVue} from "ui.vue3";
-import {BaseEvent, EventEmitter} from "main.core.events";
+import { Dom, Event, Loc } from 'main.core';
+import 'main.popup';
+import { BitrixVue, Comment, Fragment, Text } from 'ui.vue3';
+import { EventEmitter, type BaseEvent } from 'main.core.events';
+import { TranscriptionButton, TranscriptionState } from './components/transcription-button.ts';
+
+export { TranscriptionState };
+
+const defaultPlaybackRateValues = [0.5, 0.7, 1, 1.2, 1.5, 1.7, 2];
 
 const State = Object.freeze({
 	play: 'play',
@@ -24,13 +33,33 @@ export {State as AudioPlayerState};
 
 export const AudioPlayer = BitrixVue.mutableComponent('ui-audioplayer',
 {
+		components: { TranscriptionButton },
 	props:
 	{
 		id: { default: 0 },
 		src: { default: '' },
 		autoPlayNext: { default: true },
 		background: { default: 'light' },
+		showSeekBar: { type: Boolean, default: true },
+		compactHeight: { type: Number, default: 36 },
+		showPlaybackRate: { type: Boolean, default: false },
+		showRecordName: { type: Boolean, default: false },
+		showAdditionalAction: { type: Boolean, default: false },
+		showTranscriptionButton: { type: Boolean, default: false },
+		transcriptionState: { type: [String, null], default: null },
+		showCurrentTimeBeforeStart: { type: Boolean, default: true },
+		showCloseButton: { type: Boolean, default: false },
+		playbackRateValues: {
+			type: Array,
+			default: () => defaultPlaybackRateValues,
+		},
+		recordName: { type: String, default: '' },
+		additionalActionComponent: { type: [String, Object, Function], default: null },
+		additionalActionProps: { type: Object, default: () => ({}) },
+		additionalActionEvents: { type: Object, default: () => ({}) },
+		context: { default: () => window },
 	},
+		emits: ['close', 'transcript'],
 	data()
 	{
 		return {
@@ -45,6 +74,8 @@ export const AudioPlayer = BitrixVue.mutableComponent('ui-audioplayer',
 			seek: 0,
 			timeCurrent: 0,
 			timeTotal: 0,
+				playbackRate: 1,
+				isPlaybackRateMenuShown: false,
 		}
 	},
 	created()
@@ -75,6 +106,8 @@ export const AudioPlayer = BitrixVue.mutableComponent('ui-audioplayer',
 		this.$Bitrix.eventEmitter.unsubscribe('ui:audioplayer:preload', this.onPreload);
 		EventEmitter.unsubscribe('ui:audioplayer:pause', this.onPause);
 
+			this.cancelSeeking();
+			this.destroyPlaybackRateMenu();
 		this.getObserver().unobserve(this.$refs.body);
 	},
 	watch:
@@ -156,6 +189,11 @@ export const AudioPlayer = BitrixVue.mutableComponent('ui-audioplayer',
 		},
 		setPosition(event)
 		{
+			if (!this.showSeekBar || !this.$refs.track)
+			{
+				return false;
+			}
+
 			if (!this.loaded)
 			{
 				this.loadFile(true);
@@ -174,6 +212,57 @@ export const AudioPlayer = BitrixVue.mutableComponent('ui-audioplayer',
 			this.play();
 			this.source().currentTime = this.timeTotal/100*this.progress;
 		},
+		startSeeking(event: MouseEvent): void
+		{
+			if (event.button !== 0 || !this.loaded || !this.showSeekBar || !this.$refs.track || !this.source())
+			{
+				return;
+			}
+
+			event.preventDefault();
+			this.cancelSeeking();
+			this.seekingDocument = this.$refs.track.ownerDocument;
+			Event.bind(this.seekingDocument, 'mousemove', this.updateSeeking);
+			Event.bind(this.seekingDocument, 'mouseup', this.finishSeeking);
+			this.source().pause();
+			this.updateSeeking(event);
+		},
+		updateSeeking(event: MouseEvent): void
+		{
+			if (!this.seekingDocument || !this.showSeekBar || !this.$refs.track || !this.source())
+			{
+				return;
+			}
+
+			const { left, width } = this.$refs.track.getBoundingClientRect();
+			if (width <= 0)
+			{
+				return;
+			}
+
+			this.seek = Math.min(width, Math.max(0, event.clientX - left));
+			this.setProgress(100 * this.seek / width, this.seek);
+			this.timeCurrent = this.timeTotal / 100 * this.progress;
+			this.source().currentTime = this.timeCurrent;
+			event.preventDefault();
+		},
+		finishSeeking(event: MouseEvent): void
+		{
+			this.updateSeeking(event);
+			this.cancelSeeking();
+			this.play();
+		},
+		cancelSeeking(): void
+		{
+			if (!this.seekingDocument)
+			{
+				return;
+			}
+
+			Event.unbind(this.seekingDocument, 'mousemove', this.updateSeeking);
+			Event.unbind(this.seekingDocument, 'mouseup', this.finishSeeking);
+			this.seekingDocument = null;
+		},
 		seeking(event)
 		{
 			if (!this.loaded)
@@ -185,10 +274,217 @@ export const AudioPlayer = BitrixVue.mutableComponent('ui-audioplayer',
 
 			return true;
 		},
+		seekFromControl(event: KeyboardEvent): void
+		{
+			if (
+				event.altKey
+				|| event.ctrlKey
+				|| event.metaKey
+				|| event.shiftKey
+				|| !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
+				|| !this.loaded
+			)
+			{
+				return;
+			}
+
+			this.seekByKeyboard(event);
+		},
+		seekByKeyboard(event: KeyboardEvent): void
+		{
+			const keyActions = {
+				ArrowLeft: () => this.timeCurrent - 5,
+				ArrowDown: () => this.timeCurrent - 5,
+				ArrowRight: () => this.timeCurrent + 5,
+				ArrowUp: () => this.timeCurrent + 5,
+				Home: () => 0,
+				End: () => this.timeTotal,
+			};
+
+			if (!keyActions[event.key])
+			{
+				return;
+			}
+
+			event.preventDefault();
+			if (!this.loaded || !this.source() || this.timeTotal <= 0)
+			{
+				return;
+			}
+
+			const time = Math.min(this.timeTotal, Math.max(0, keyActions[event.key]()));
+			this.source().currentTime = time;
+			this.timeCurrent = time;
+			this.setProgress(100 / this.timeTotal * time);
+		},
 		setProgress(percent, pixel = -1)
 		{
 			this.progress = percent;
+			if (!this.showSeekBar || !this.$refs.track)
+			{
+				this.progressInPixel = 0;
+
+				return;
+			}
+
 			this.progressInPixel = pixel > 0? pixel: Math.round(this.$refs.track.offsetWidth / 100 * percent);
+		},
+		changePlaybackRate(playbackRate: number): void
+		{
+			this.playbackRate = playbackRate;
+
+			if (this.source())
+			{
+				this.source().playbackRate = playbackRate;
+			}
+		},
+		createPlaybackRateMenuItem(options = {}): Object
+		{
+			const rate = options.rate || 1;
+			const text = options.text || '';
+			const isActive = options.isActive || false;
+			const className = `playback-speed-menu-item ${isActive ? 'menu-popup-item-accept-sm' : ''}`;
+
+			return {
+				text,
+				className,
+				onclick: (event, item): true => {
+					this.changePlaybackRate(rate);
+					item.menuWindow.popupWindow.close();
+
+					return true;
+				},
+			};
+		},
+		getPlaybackRateOptionText(rate: number): string
+		{
+			return this.isFloat(rate) ? `${rate}x` : `${rate}.0x`;
+		},
+		showPlaybackRateMenu(): void
+		{
+			if (this.menu && this.menu.getPopupWindow().isShown())
+			{
+				return;
+			}
+
+			this.menu = new this.context.BX.Main.Menu({
+				id: this.playbackRateMenuId,
+				ariaLabel: this.playbackRateButtonAriaLabel,
+				className: 'ui-vue-audioplayer-playback-speed-menu-scope',
+				width: 100,
+				bindElement: this.$refs.playbackRateButtonContainer,
+				focusTrap: true,
+				events: {
+					onPopupShow: () => {
+						this.isPlaybackRateMenuShown = true;
+						const { width: buttonWidth } = Dom.getPosition(this.$refs.playbackRateButtonContainer);
+						const popupWindow = this.menu.getPopupWindow();
+
+						popupWindow.setOffset({ offsetLeft: buttonWidth / 2 });
+						popupWindow.adjustPosition();
+					},
+					onPopupClose: () => {
+						this.destroyPlaybackRateMenu(true);
+					},
+				},
+				angle: { position: 'top' },
+				offsetLeft: 0,
+				items: this.playbackRateMenuItems,
+			});
+
+			this.menu.show();
+		},
+		destroyPlaybackRateMenu(restoreFocus = false): void
+		{
+			const menu = this.menu;
+			if (!menu)
+			{
+				return;
+			}
+
+			this.menu = null;
+			this.isPlaybackRateMenuShown = false;
+			menu.destroy();
+
+			if (restoreFocus)
+			{
+				this.$nextTick(() => this.$refs.playbackRateButtonContainer?.focus());
+			}
+		},
+		isFloat(value: number): boolean
+		{
+			return value % 1 !== 0;
+		},
+		emitClose(): void
+		{
+			this.$emit('close');
+		},
+		emitTranscript(): void
+		{
+			if (
+				!this.showTranscriptionButton
+				|| !this.$refs.transcriptionButton
+				|| ![TranscriptionState.empty, TranscriptionState.success].includes(this.effectiveTranscriptionState)
+			)
+			{
+				return;
+			}
+
+			this.$emit('transcript');
+		},
+		hasGenericAdditionalAction(): boolean
+		{
+			return this.showAdditionalAction && Boolean(
+				this.additionalActionComponent
+				|| this.hasActionSlotContent(this.$slots['additional-action']?.() || []),
+			);
+		},
+		showBuiltinTranscription(): boolean
+		{
+			return !this.hasGenericAdditionalAction()
+				&& this.showTranscriptionButton
+				&& Object.values(TranscriptionState).includes(this.effectiveTranscriptionState);
+		},
+		showAction(): boolean
+		{
+			return this.hasGenericAdditionalAction() || this.showBuiltinTranscription();
+		},
+		showRightControls(): boolean
+		{
+			return this.showPlaybackRate
+				|| this.showAction()
+				|| this.showCloseButton;
+		},
+		containerStyle(): { [key: string]: string }
+		{
+			if (this.showSeekBar || this.showRightControls())
+			{
+				return {};
+			}
+
+			const height = Number.isFinite(this.compactHeight) && this.compactHeight >= 20 ? this.compactHeight : 36;
+
+			return {
+				'--ui-vue-audioplayer-height': `${height}px`,
+				'--ui-vue-audioplayer-control-icon-size': `${Math.min(24, height - 8)}px`,
+				'--ui-vue-audioplayer-loader-size': `${height / 2}px`,
+			};
+		},
+		hasActionSlotContent(nodes): boolean
+		{
+			return nodes.some((node) => {
+				if (node.type === Comment)
+				{
+					return false;
+				}
+
+				if (node.type === Fragment)
+				{
+					return this.hasActionSlotContent(node.children || []);
+				}
+
+				return node.type !== Text || node.children.trim().length > 0;
+			});
 		},
 		formatTime(second)
 		{
@@ -436,23 +732,61 @@ export const AudioPlayer = BitrixVue.mutableComponent('ui-audioplayer',
 	computed:
 	{
 		State: () => State,
+		effectiveTranscriptionState(): ?string
+		{
+			return this.transcriptionState;
+		},
+		containerClassname(): Array
+		{
+			return [
+				'ui-vue-audioplayer-container',
+				{
+					'ui-vue-audioplayer-container-dark': this.isDark,
+					'ui-vue-audioplayer-container-mobile': this.isMobile,
+					'ui-vue-audioplayer-container-compact': !this.showSeekBar,
+					'--ui-context-content-dark': this.isDark,
+					'--ui-context-content-light': !this.isDark,
+				},
+			];
+		},
+		controlClassname(): Array
+		{
+			return [
+				'ui-vue-audioplayer-control',
+				{
+					'ui-vue-audioplayer-control-loader': this.loading,
+					'ui-vue-audioplayer-control-play': !this.loading && this.state !== State.play,
+					'ui-vue-audioplayer-control-pause': !this.loading && this.state === State.play,
+				},
+			];
+		},
+		controlIconClassname(): Array
+		{
+			return [
+				'ui-icon-set',
+				this.state === State.play ? '--pause-l' : '--play-l',
+			];
+		},
+		timeCurrentClassname(): Array
+		{
+			return ['ui-vue-audioplayer-time-current'];
+		},
+		totalTimeClassname(): Array
+		{
+			return ['ui-vue-audioplayer-timers-container'];
+		},
 		seekPosition()
 		{
-			if (!this.loaded && !this.seek || this.isMobile)
-			{
-				return 'display: none'
-			}
-
-			return `left: ${this.seek}px;`;
+			return `left: clamp(0px, calc(${this.progress}% - 10px), calc(100% - 20px));`;
 		},
 		progressPosition()
 		{
 			if (!this.loaded || this.state === State.none)
 			{
-				return `width: 100%;`;
+				return 'width: 0;';
 			}
 
-			return `width: ${this.progressInPixel}px;`;
+			return `width: ${this.progress}%;`;
 		},
 		labelTime()
 		{
@@ -473,6 +807,77 @@ export const AudioPlayer = BitrixVue.mutableComponent('ui-audioplayer',
 
 			return this.formatTime(time);
 		},
+		formatTimeCurrent(): string
+		{
+			return this.formatTime(this.timeCurrent);
+		},
+		formatTimeTotal(): string
+		{
+			return this.formatTime(this.timeTotal);
+		},
+		showCurrentTime(): boolean
+		{
+			return this.showCurrentTimeBeforeStart || this.timeCurrent > 0;
+		},
+		playbackRateMenuItems(): Array
+		{
+			return this.playbackRateValues.map((rate) => {
+				return this.createPlaybackRateMenuItem({
+					text: this.getPlaybackRateOptionText(rate),
+					rate,
+					isActive: rate === this.playbackRate,
+				});
+			});
+		},
+		playbackRateIconClassname(): Array
+		{
+			const rate = String(this.playbackRate).replace('.', '_');
+
+			return ['ui-icon-set', `--o-speed-${rate}`];
+		},
+		closeButtonAriaLabel(): string
+		{
+			return Loc.getMessage('UI_AUDIOPLAYER_CLOSE_ARIA');
+		},
+		controlAriaLabel(): string
+		{
+			if (this.loading)
+			{
+				return Loc.getMessage('UI_AUDIOPLAYER_LOADING_ARIA');
+			}
+
+			return Loc.getMessage(
+				this.state === State.play ? 'UI_AUDIOPLAYER_PAUSE_ARIA' : 'UI_AUDIOPLAYER_PLAY_ARIA',
+			);
+		},
+		seekBarAriaLabel(): string
+		{
+			return Loc.getMessage('UI_AUDIOPLAYER_SEEK_ARIA');
+		},
+		seekBarAriaValueText(): string
+		{
+			return Loc.getMessage('UI_AUDIOPLAYER_SEEK_VALUE_ARIA', {
+				'#CURRENT#': this.formatTimeCurrent,
+				'#TOTAL#': this.formatTimeTotal,
+			});
+		},
+		playbackRateMenuId(): string
+		{
+			return `ui-audioplayer-playback-rate-${this.id}`;
+		},
+		playbackRateButtonAriaLabel(): string
+		{
+			const languageId = Loc.getMessage('LANGUAGE_ID');
+			const locale = languageId === 'kz' ? 'kk' : languageId;
+			const rate = new Intl.NumberFormat(locale || undefined, {
+				minimumFractionDigits: 1,
+				maximumFractionDigits: 20,
+			}).format(this.playbackRate);
+
+			return Loc.getMessage('UI_AUDIOPLAYER_PLAYBACK_RATE_ARIA', {
+				'#RATE#': `${rate}x`,
+			});
+		},
 		isMobile()
 		{
 			const UA = navigator.userAgent.toLowerCase();
@@ -486,26 +891,71 @@ export const AudioPlayer = BitrixVue.mutableComponent('ui-audioplayer',
 		},
 	},
 	template: `
-		<div :class="['ui-vue-audioplayer-container', {
-				'ui-vue-audioplayer-container-dark': isDark,
-				'ui-vue-audioplayer-container-mobile': isMobile,
-			}]" ref="body">
+		<div :class="containerClassname" :style="containerStyle()" ref="body" data-testid="ui-audioplayer">
 			<div class="ui-vue-audioplayer-controls-container">
-				<button :class="['ui-vue-audioplayer-control', {
-					'ui-vue-audioplayer-control-loader': loading,
-					'ui-vue-audioplayer-control-play': !loading && state !== State.play,
-					'ui-vue-audioplayer-control-pause': !loading && state === State.play,
-				}]" @click="clickToButton"></button>
+				<button
+					type="button"
+					:class="controlClassname"
+					:aria-label="controlAriaLabel"
+					@click="clickToButton"
+					@keydown="seekFromControl"
+				>
+					<span :class="controlIconClassname"></span>
+				</button>
 			</div>
 			<div class="ui-vue-audioplayer-timeline-container">
-				<div class="ui-vue-audioplayer-track-container" @click="setPosition" ref="track">
+				<div
+					v-if="showSeekBar"
+					class="ui-vue-audioplayer-track-container"
+					role="slider"
+					tabindex="0"
+					:aria-label="seekBarAriaLabel"
+					:aria-disabled="!loaded || timeTotal <= 0"
+					aria-valuemin="0"
+					:aria-valuemax="Math.floor(timeTotal)"
+					:aria-valuenow="Math.floor(timeCurrent)"
+					:aria-valuetext="seekBarAriaValueText"
+					@click="setPosition"
+					@mousedown="startSeeking"
+					@keydown="seekByKeyboard"
+					ref="track"
+					data-testid="ui-audioplayer-seek-bar"
+				>
 					<div class="ui-vue-audioplayer-track-mask"></div>
 					<div class="ui-vue-audioplayer-track" :style="progressPosition"></div>
-					<div class="ui-vue-audioplayer-track-seek" :style="seekPosition"></div>
+					<div class="ui-vue-audioplayer-track-seek" :style="seekPosition">
+						<div
+							ref="seek"
+							class="ui-vue-audioplayer-track-seek-icon ui-vue-audioplayer-track-thumb"
+						></div>
+					</div>
 					<div class="ui-vue-audioplayer-track-event" @mousemove="seeking"></div>
 				</div>
-				<div class="ui-vue-audioplayer-timers-container">
-					<div class="ui-vue-audioplayer-time-current">{{labelTime}}</div>
+				<div class="ui-vue-audioplayer-meta">
+					<div :class="totalTimeClassname" data-testid="ui-audioplayer-time">
+						<div
+							v-if="showCurrentTime"
+							ref="currentTime"
+							:class="timeCurrentClassname"
+							data-testid="ui-audioplayer-time-current"
+						>{{ formatTimeCurrent }}</div>
+						<span
+							v-if="showCurrentTime"
+							class="ui-vue-audioplayer-time-divider"
+						>/</span>
+						<div
+							ref="totalTime"
+							class="ui-vue-audioplayer-time-total"
+							data-testid="ui-audioplayer-time-total"
+						>
+							{{ formatTimeTotal }}
+						</div>
+					</div>
+					<div
+						v-if="showRecordName && recordName"
+						class="ui-vue-audioplayer-record-name"
+						data-testid="ui-audioplayer-record-name"
+					>{{ recordName }}</div>
 				</div>
 			</div>
 			<audio v-if="src" :src="src" class="ui-vue-audioplayer-source" ref="source" :preload="preload"
@@ -522,6 +972,54 @@ export const AudioPlayer = BitrixVue.mutableComponent('ui-audioplayer',
 				@playing="audioEventRouter('playing', $event)"
 				@pause="audioEventRouter('pause', $event)"
 			></audio>
+			<div v-if="showRightControls()" class="ui-vue-audioplayer-right-controls">
+				<button
+					v-if="showPlaybackRate"
+					type="button"
+					@click="showPlaybackRateMenu"
+					ref="playbackRateButtonContainer"
+					class="ui-vue-audioplayer-playback-speed-menu-container"
+					:aria-label="playbackRateButtonAriaLabel"
+					aria-haspopup="menu"
+					:aria-expanded="isPlaybackRateMenuShown"
+					:aria-controls="playbackRateMenuId"
+					data-testid="ui-audioplayer-playback-rate"
+				>
+					<span :class="playbackRateIconClassname"></span>
+					<span class="ui-vue-audioplayer-visually-hidden">
+						{{ getPlaybackRateOptionText(playbackRate) }}
+					</span>
+				</button>
+				<div
+					v-if="showAction()"
+					class="ui-vue-audioplayer-additional-action"
+					data-testid="ui-audioplayer-additional-action"
+				>
+					<slot v-if="hasGenericAdditionalAction()" name="additional-action">
+						<component
+							:is="additionalActionComponent"
+							v-bind="additionalActionProps"
+							v-on="additionalActionEvents"
+						/>
+					</slot>
+					<TranscriptionButton
+						v-else
+						ref="transcriptionButton"
+						:transcriptionState="effectiveTranscriptionState"
+						@click="emitTranscript"
+					/>
+				</div>
+				<button
+					v-if="showCloseButton"
+					type="button"
+					class="ui-vue-audioplayer-close-button"
+					:aria-label="closeButtonAriaLabel"
+					data-testid="ui-audioplayer-close"
+					@click="emitClose"
+				>
+					<span class="ui-icon-set --cross-l"></span>
+				</button>
+			</div>
 		</div>
 	`
 });

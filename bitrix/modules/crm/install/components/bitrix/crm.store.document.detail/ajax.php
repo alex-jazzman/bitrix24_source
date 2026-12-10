@@ -39,6 +39,9 @@ final class AjaxProcessor extends Crm\Order\AjaxProcessor
 {
 	private const PATH_TO_SHIPMENT_DETAIL = '/shop/documents/details/sales_order/#DOCUMENT_ID#/';
 
+	/** @var string[] reserves the last cancellation could not restore */
+	private array $cancelDeductWarnings = [];
+
 	use Crm\Component\EntityDetails\SaleProps\AjaxProcessorTrait;
 
 	protected function getActionMethodName($action)
@@ -719,6 +722,7 @@ final class AjaxProcessor extends Crm\Order\AjaxProcessor
 					$shipment->getId(),
 					$this->request['PARAMS']['PATH_TO_SHIPMENT_DETAIL'] ?? ''
 				),
+				'WARNINGS' => $this->cancelDeductWarnings,
 			]);
 		}
 	}
@@ -817,7 +821,8 @@ final class AjaxProcessor extends Crm\Order\AjaxProcessor
 			{
 				if ($value === 'N')
 				{
-					ShipmentService::getInstance()->reserveCanceledShipment($shipment);
+					$reserveResult = ShipmentService::getInstance()->reserveCanceledShipment($shipment);
+					$this->cancelDeductWarnings = array_values($reserveResult->getData()['WARNINGS'] ?? []);
 				}
 			}
 

@@ -2,6 +2,8 @@
 	const SITE_ID = BX.componentParameters.get('SITE_ID', 's1');
 	const require = (ext) => jn.require(ext);
 	const { qrauth } = require('qrauth/utils');
+	const { setVoiceButton } = require('bitrix-gpt/button');
+	const SINGLE_FEED = BX.componentParameters.get('SINGLE_FEED', false) === true;
 
 	class StreamTabs
 	{
@@ -29,14 +31,41 @@
 		constructor(tabs)
 		{
 			this.tabs = tabs;
+			this.singleFeed = SINGLE_FEED;
+			this.singleFeedVisible = false;
 			this.userId = parseInt(BX.componentParameters.get('USER_ID', 0), 10);
 			this.pull = new Pull(this, this.userId);
 			this.pauseTime = null;
 			this.activationTime = null;
+			this.postFabRequest = null;
+			this.postFabShown = false;
+			this.postFabRevision = 0;
+			this.postFabDisposed = false;
+			this.activeTabId = this.singleFeed ? StreamTabs.tabNames.stream : null;
+			this.onPostFabRequest = (request) => this.acceptPostFabRequest(request);
+			this.onPostFabTap = () => this.openPostForm();
+			this.onRemoved = () => this.disposePostFab();
+			this.onShown = () => {
+				this.singleFeedVisible = true;
+				BX.postComponentEvent('stream.tabs:onTabSelected', [{ tabId: StreamTabs.tabNames.stream, changed: false }]);
+				if (!this.postFabShown)
+				{
+					void this.refreshPostFab();
+				}
+			};
+			this.onHidden = () => {
+				this.singleFeedVisible = false;
+				this.postFabRevision++;
+			};
 
 			BX.onViewLoaded(() => {
 				this.bindEvents();
 				this.updateCounters();
+				if (this.singleFeed)
+				{
+					setVoiceButton(this.tabs, true, () => ({ module: 'socialnetwork', screen: 'stream' }));
+					this.onShown();
+				}
 			});
 		}
 
@@ -45,7 +74,19 @@
 			BX.addCustomEvent('onAppActive', () => this.onAppActive());
 			BX.addCustomEvent('onAppPaused', () => this.onAppPaused());
 
-			this.tabs.on('onTabSelected', (tab, changed) => this.onTabSelected(tab, changed));
+			if (this.singleFeed)
+			{
+				this.tabs.on('onViewShown', this.onShown);
+				this.tabs.on('onViewHidden', this.onHidden);
+			}
+			else
+			{
+				this.tabs.on('onTabSelected', (tab, changed) => this.onTabSelected(tab, changed));
+			}
+			this.tabs.on('floatingButtonTap', this.onPostFabTap);
+			this.tabs.on('onViewRemoved', this.onRemoved);
+			BX.addCustomEvent('stream.tabs:postFabRequest', this.onPostFabRequest);
+			BX.postWebEvent('stream.tabs::postFabReady');
 
 			BX.addCustomEvent('onStreamTabsCalendarEventAddButtonPushed', () => {
 				PageManager.openPage({
@@ -98,8 +139,10 @@
 		onTabSelected(tab, changed)
 		{
 			const tabId = tab.id;
+			this.activeTabId = tabId;
 
 			BX.postComponentEvent('stream.tabs:onTabSelected', [{ tabId, changed }]);
+			void this.refreshPostFab();
 
 			if (tabId === StreamTabs.tabNames.calendar)
 			{
@@ -130,6 +173,127 @@
 					title: BX.message('MOBILE_STREAM_TABS_VIDEO_TITLE'),
 					analyticsSection: 'conference',
 				});
+			}
+		}
+
+		acceptPostFabRequest(request)
+		{
+			if (this.postFabDisposed || !request || typeof request.requestId !== 'string' || !request.requestId)
+			{
+				return;
+			}
+			const accepted = request.canAddPost === true
+				&& request.rootList === true
+				&& request.nativePostFabEnabled === true;
+			if (!accepted && this.postFabRequest?.requestId !== request.requestId)
+			{
+				this.ackPostFab(request.requestId, false);
+
+				return;
+			}
+
+			if (this.postFabRequest && this.postFabRequest.requestId !== request.requestId)
+			{
+				this.releasePostFab(this.postFabRequest.requestId);
+			}
+
+			this.postFabRequest = accepted
+				? { requestId: request.requestId }
+				: null;
+			const update = this.refreshPostFab();
+			if (!this.postFabRequest)
+			{
+				this.ackPostFab(request.requestId, false);
+			}
+
+			return update;
+		}
+
+		refreshPostFab()
+		{
+			const revision = ++this.postFabRevision;
+			const requestId = this.postFabRequest?.requestId;
+			const selected = (this.activeTabId ?? this.tabs.getCurrentItem?.()?.id) === StreamTabs.tabNames.stream;
+			if (this.postFabDisposed || !requestId || !selected || (this.singleFeed && !this.singleFeedVisible) || typeof this.tabs.setFloatingButton !== 'function')
+			{
+				this.releasePostFab(requestId);
+
+				return;
+			}
+
+			if (
+				this.postFabDisposed
+				|| (this.singleFeed && !this.singleFeedVisible)
+				|| revision !== this.postFabRevision
+				|| this.postFabRequest?.requestId !== requestId
+				|| (this.activeTabId ?? this.tabs.getCurrentItem?.()?.id) !== StreamTabs.tabNames.stream
+			)
+			{
+				return;
+			}
+
+			try
+			{
+				this.tabs.setFloatingButton({ icon: 'edit', type: 'common' });
+				this.postFabShown = true;
+				this.ackPostFab(requestId, true);
+			}
+			catch (error)
+			{
+				this.releasePostFab(requestId);
+			}
+		}
+
+		releasePostFab(requestId = this.postFabRequest?.requestId)
+		{
+			if (this.postFabShown && typeof this.tabs.setFloatingButton === 'function')
+			{
+				try
+				{
+					this.tabs.setFloatingButton({});
+				}
+				catch (error)
+				{
+					// The native owner may already have been removed.
+				}
+				finally
+				{
+					this.postFabShown = false;
+				}
+			}
+			if (requestId)
+			{
+				this.ackPostFab(requestId, false);
+			}
+		}
+
+		ackPostFab(requestId, accepted)
+		{
+			BX.postWebEvent('stream.tabs::postFabAck', { requestId, accepted });
+		}
+
+		openPostForm()
+		{
+			const requestId = this.postFabRequest?.requestId;
+			if (this.postFabShown && (!this.singleFeed || this.singleFeedVisible) && requestId && (this.activeTabId ?? this.tabs.getCurrentItem?.()?.id) === StreamTabs.tabNames.stream)
+			{
+				BX.postWebEvent('stream.tabs::postFabTap', { requestId });
+			}
+		}
+
+		disposePostFab()
+		{
+			this.postFabDisposed = true;
+			this.postFabRevision++;
+			this.releasePostFab();
+			this.postFabRequest = null;
+			BX.removeCustomEvent('stream.tabs:postFabRequest', this.onPostFabRequest);
+			this.tabs.off('floatingButtonTap', this.onPostFabTap);
+			this.tabs.off('onViewRemoved', this.onRemoved);
+			if (this.singleFeed)
+			{
+				this.tabs.off('onViewShown', this.onShown);
+				this.tabs.off('onViewHidden', this.onHidden);
 			}
 		}
 
@@ -179,6 +343,11 @@
 
 		processCounters(counters)
 		{
+			if (this.singleFeed)
+			{
+				return;
+			}
+
 			if (typeof counters[StreamTabs.counterKeys.livefeed] !== 'undefined')
 			{
 				this.updateLivefeedCounter(counters[StreamTabs.counterKeys.livefeed]);

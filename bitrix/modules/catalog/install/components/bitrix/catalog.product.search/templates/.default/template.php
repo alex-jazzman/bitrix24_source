@@ -46,6 +46,33 @@ unset($listImageSize);
 
 $selectPrefix = 'item_data_';
 
+$renderSelectButton = static function (string $className, string $itemName, string $onClick = ''): string
+{
+	$ariaLabel = Main\Localization\Loc::getMessage(
+		'BX_CATALOG_CPS_TPL_MESS_SELECT_ITEM_ARIA',
+		['#NAME#' => $itemName]
+	);
+
+	return '<button type="button" class="' . $className . '"'
+		. ' aria-label="' . htmlspecialcharsbx($ariaLabel) . '"'
+		. ($onClick !== '' ? ' onclick="' . $onClick . '"' : '')
+		. '>' . htmlspecialcharsbx(GetMessage('SPS_SELECT')) . '</button>'
+	;
+};
+
+$renderQuantityInput = static function (string $id, $value, string $itemName, string $measure): string
+{
+	$ariaLabel = Main\Localization\Loc::getMessage(
+		'BX_CATALOG_CPS_TPL_MESS_QUANTITY_ARIA',
+		['#NAME#' => $itemName]
+	);
+
+	return '<span style="white-space: nowrap;"><input style="text-align: center;" type="text"'
+		. ' id="' . $id . '" value="' . htmlspecialcharsbx((string)$value) . '" size="4"'
+		. ' aria-label="' . htmlspecialcharsbx($ariaLabel) . '" />' . $measure . '</span>'
+	;
+};
+
 function getTreeOffsetWidth($level = 0): int
 {
 	// Some magic numbers
@@ -72,14 +99,28 @@ function renderTree($sections, $level, $tableId): string
 			$onclick = $tableId . "_helper.toggleDynSection(" . getTreeOffsetWidth($level) . ", this.parentNode.parentNode, '"
 				. (int)$section["id"] . "', '" . ($level + 1) . "')";
 		}
+		$arrowStyle = $level > 0 ? ' style="width:' . getTreeOffsetWidth($level) . 'px;"' : '';
+		if ($bSubmenu)
+		{
+			$arrow = '<button type="button" class="adm-submenu-item-arrow catalog-product-search-tree-toggle"' . $arrowStyle
+				. ' aria-expanded="' . ($bSectionActive ? 'true' : 'false') . '"'
+				. ' aria-label="' . htmlspecialcharsbx(Main\Localization\Loc::getMessage(
+					'BX_CATALOG_CPS_TPL_MESS_SECTION_TOGGLE_ARIA',
+					['#NAME#' => (string)$section["text"]]
+				)) . '"'
+				. ' onclick="' . $onclick . '">
+					<span class="adm-submenu-item-arrow-icon"></span></button>';
+		}
+		else
+		{
+			$arrow = '<span class="adm-submenu-item-arrow"' . $arrowStyle . '>
+					<span class="adm-submenu-item-arrow-icon"></span></span>';
+		}
 		$content .= '<div
 				class="adm-sub-submenu-block' . ($level > 0 ? ' adm-submenu-level-' . ($level + 1) : '') . ($bSectionActive ? ' adm-sub-submenu-open' : '')
 			. ($section["active"] ? ' adm-submenu-item-active' : '') . '">
 				<div class="adm-submenu-item-name' . (!$bSubmenu ? ' adm-submenu-no-children' : '') . '"
-					id="' . $id . '" data-level="' . $level . '" data-offset="' . getTreeOffsetWidth($level) . '"
-					tabindex="2"><span class="adm-submenu-item-arrow"' . ($level > 0 ? ' style="width:' . getTreeOffsetWidth($level) . 'px;"' : '')
-			. ($onclick ? ' onclick="' . $onclick . '"' : '') . '>
-					<span class="adm-submenu-item-arrow-icon"></span></span><a
+					id="' . $id . '" data-level="' . $level . '" data-offset="' . getTreeOffsetWidth($level) . '">' . $arrow . '<a
 						class="adm-submenu-item-name-link"' . ($level > 0 ? ' style="padding-left:' . (getTreeOffsetWidth($level) + 8) . 'px;"' : '') . '
 						href="#" . " onclick="return '.$tableId . '_helper.onSectionClick(\'' . $section["id"] . '\')">' . $icon . '
 						<span class="adm-submenu-item-name-link-text">' . htmlspecialcharsbx($section["text"]) . '</span></a></div>';
@@ -230,7 +271,13 @@ else
 	{
 		$row =& $lAdmin->AddRow(0, []);
 		$row->bReadOnly = true;
-		$row->AddViewField('NAME', '<a class="adm-list-table-link"><span class="bx-s-iconset folder"></span>..</a>');
+		$row->AddViewField(
+			'NAME',
+			'<a class="adm-list-table-link" href="#"'
+				. ' aria-label="' . htmlspecialcharsbx(GetMessage('SPS_GOTO_PARENT_SECTION')) . '"'
+				. ' onclick="return ' . $tableId . '_helper.onSectionClick(' . (int)$arResult['PARENT_SECTION_ID'] . ');">'
+				. '<span class="bx-s-iconset folder"></span>..</a>'
+		);
 		$row->AddActions([
 			[
 				'TEXT' => GetMessage('SPS_GOTO_PARENT_SECTION'),
@@ -267,7 +314,14 @@ else
 			$icon = 'f3';
 			$arSkuResult = $arItems['SKU_ITEMS'];
 
-			$row->AddViewField("EXPAND", '<a class="expand-sku">' . GetMessage('SPS_EXPAND') . '</a><a class="collapse-sku">' . GetMessage('SPS_COLLAPSE') . '</a>');
+			// The row click handler toggles the offers, so the button relies on event bubbling.
+			$row->AddViewField(
+				'EXPAND',
+				'<button type="button" class="catalog-product-search-sku-toggle" aria-expanded="false">'
+					. '<span class="expand-sku">' . htmlspecialcharsbx(GetMessage('SPS_EXPAND')) . '</span>'
+					. '<span class="collapse-sku">' . htmlspecialcharsbx(GetMessage('SPS_COLLAPSE')) . '</span>'
+					. '</button>'
+			);
 
 			$arActions[] = [
 				"ICON" => "view",
@@ -285,9 +339,16 @@ else
 					'name' => $arItems['NAME'],
 				];
 
-				$jsClick = $tableId . '_helper.selectItem(' . $arItems['ID'] . ');';
+				$jsClick = $tableId . '_helper.selectItem(' . (int)$arItems['ID'] . ');';
 
-				$row->AddField("ACTION", '<a href="javascript:void(0)" onclick="'.$jsClick.'; BX.PreventDefault(); return false;">'.GetMessage('SPS_SELECT').'</a>');
+				$row->AddField(
+					'ACTION',
+					$renderSelectButton(
+						'select-parent',
+						(string)$arItems['NAME'],
+						$jsClick . ' return BX.PreventDefault(event);'
+					)
+				);
 
 				$arActions[] = [
 					"TEXT" => GetMessage("SPS_SELECT"),
@@ -361,7 +422,15 @@ else
 						. getHiddenSelect($selectPrefix, $offerSelectData)
 				);
 
-				$rowSku->AddField("QUANTITY", '<span style="white-space: nowrap;"><input style="text-align: center;" type="text" id="'.$tableId.'_qty_'.$val["ID"].'" value="'.$val['DEFAULT_QUANTITY'].'" size="4" />'.$measure.'</span>');
+				$skuName = (string)($val['NAME'] ?? '');
+				if ($skuName === '')
+				{
+					$skuName = (string)$arItems['NAME'];
+				}
+				$rowSku->AddField(
+					'QUANTITY',
+					$renderQuantityInput($tableId . '_qty_' . $val['ID'], $val['DEFAULT_QUANTITY'], $skuName, $measure)
+				);
 				unset($measure, $ratio);
 
 				$arSkuActions[] = array(
@@ -375,7 +444,8 @@ else
 				$rowSku->AddActions($arSkuActions);
 				$rowSku->AddField("BALANCE", $balance);
 				$rowSku->AddField("ACTIVE", $active);
-				$rowSku->AddField("ACTION", '<a class="select-sku">' . GetMessage('SPS_SELECT') . '</a>');
+				$rowSku->AddField('ACTION', $renderSelectButton('select-sku', $skuName));
+				unset($skuName);
 
 				if (!empty($val['PROPERTIES']))
 				{
@@ -419,7 +489,15 @@ else
 					'measure' => htmlspecialcharsbx($arCatalogProduct['MEASURE']['~SYMBOL_RUS'] ?? ''),
 					'quantity' => $arCatalogProduct['DEFAULT_QUANTITY'],
 				];
-				$row->AddField("QUANTITY", '<span style="white-space: nowrap;"><input style="text-align: center;" type="text" id="'.$tableId.'_qty_'.$arItems["ID"].'" value="'.$arCatalogProduct['DEFAULT_QUANTITY'].'" size="4" />'.$measure.'</span>');
+				$row->AddField(
+					'QUANTITY',
+					$renderQuantityInput(
+						$tableId . '_qty_' . $arItems['ID'],
+						$arCatalogProduct['DEFAULT_QUANTITY'],
+						(string)$arItems['NAME'],
+						$measure
+					)
+				);
 				unset($measure, $ratio);
 
 				$arActions[] = array(
@@ -428,7 +506,7 @@ else
 					"ACTION" => $tableId . '_helper.selectItem(' . $arItems['ID'] . ');',
 				);
 
-				$row->AddField("ACTION", '<a class="select-sku">' . GetMessage('SPS_SELECT') . '</a>');
+				$row->AddField('ACTION', $renderSelectButton('select-sku', (string)$arItems['NAME']));
 			}
 			else
 			{
@@ -472,14 +550,27 @@ else
 
 		$hiddenSelect = '';
 
+		$itemName = '<span class="bx-s-iconset ' . $icon . '"></span>' . htmlspecialcharsEx($arItems['NAME']);
+		if ($isSection)
+		{
+			$sectionLabel = CUtil::JSEscape(htmlspecialcharsbx((string)$arItems['NAME']));
+			$itemName = '<a class="adm-list-table-link" href="#"'
+				. ' onclick="return ' . $tableId . '_helper.onSectionClick('
+				. (int)$arItems['ID'] . ', \'' . htmlspecialcharsbx($sectionLabel) . '\');">'
+				. $itemName
+				. '</a>'
+			;
+			unset($sectionLabel);
+		}
+		else
+		{
+			$itemName = '<span class="adm-list-table-link">' . $itemName . '</span>';
+		}
 		$row->AddViewField(
 			'NAME',
-			'<a class="adm-list-table-link">'
-				. '<span class="bx-s-iconset ' . $icon . '"></span>'
-				. htmlspecialcharsEx($arItems['NAME'])
-				. '</a>'
-				. getHiddenSelect($selectPrefix, $selectData)
+			$itemName . getHiddenSelect($selectPrefix, $selectData)
 		);
+		unset($itemName);
 		if ($isSection)
 		{
 			$row->bReadOnly = true;
@@ -591,15 +682,18 @@ else
 									<tr><td class="adm-submenu-items-stretch-cell">
 										<div class="adm-submenu-items-block" id="<?= $tableId ?>_catalog_tree_wrap">
 											<div class="adm-sub-submenu-block adm-sub-submenu-open root-submenu <?= empty($arResult["SECTION_ID"]) ? 'adm-submenu-item-active' : '' ?>">
-												<div class="adm-submenu-item-name" id="<?= $tableId ?>_section_0">
+												<div class="adm-submenu-item-name" id="<?= $tableId ?>_section_0"><?php
+													if (count($arResult['IBLOCKS']) > 1)
+													{
+														?><span class="adm-s-arrow-cont" title="<?= GetMessage('SPS_CHOOSE_CATALOG') ?>" id="<?= $tableId ?>_iblock_menu_opener"
+														role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false"
+														aria-label="<?= htmlspecialcharsbx(GetMessage('SPS_CHOOSE_CATALOG')) ?>"
+														onkeydown="return <?= $tableId ?>_helper.onIblockOpenerKeyDown(event, this)"></span><?php
+													}
+													?>
 													<a
 														href="#" class="adm-submenu-item-name-link product-search-top-item"
-														onclick="return <?= $tableId ?>_helper.onSectionClick('0')"><?php
-														if (count($arResult['IBLOCKS']) > 1)
-														{
-															?><span class="adm-s-arrow-cont" title="<?= GetMessage('SPS_CHOOSE_CATALOG') ?>" id="<?= $tableId ?>_iblock_menu_opener"></span><?php
-														}
-														?><span class="adm-submenu-item-link-icon icon-default fileman_menu_icon"></span>
+														onclick="return <?= $tableId ?>_helper.onSectionClick('0')"><span class="adm-submenu-item-link-icon icon-default fileman_menu_icon"></span>
 														<span class="adm-submenu-item-name-link-text" title="<?= htmlspecialcharsbx($arResult['IBLOCKS'][$arResult['IBLOCK_ID']]['NAME']); ?>">
 															<?=htmlspecialcharsbx($arResult['IBLOCKS'][$arResult['IBLOCK_ID']]['NAME']); ?>
 														</span>
@@ -626,24 +720,31 @@ else
 						<tr>
 							<td class="adm-s-search-tag-cell"><span class="adm-s-search-tag"
 																	id="<?= $tableId ?>_section_label"
+																	data-reset-label="<?= htmlspecialcharsbx(GetMessage('BX_CATALOG_CPS_TPL_MESS_SECTION_RESET_ARIA')) ?>"
 																	style="<?= $arResult['SECTION_LABEL'] ? '' : 'display:none' ?>"><?=htmlspecialcharsbx($arResult['SECTION_LABEL']); ?>
-									<span class="adm-s-search-tag-del" onclick="return <?= $tableId ?>_helper.onSectionClick('0')"></span></span>
+									<button type="button" class="adm-s-search-tag-del"
+										aria-label="<?= htmlspecialcharsbx(GetMessage('BX_CATALOG_CPS_TPL_MESS_SECTION_RESET_ARIA')) ?>"
+										onclick="return <?= $tableId ?>_helper.onSectionClick('0')"></button></span>
 							</td>
-							<td class="adm-s-search-input-cell"><input type="text" value="<?= htmlspecialcharsbx($arFilter['QUERY']) ?>" id="<?= $tableId ?>_query" onkeyup="<?= $tableId ?>_helper.onSearch(this.value)">
+							<td class="adm-s-search-input-cell"><input type="text" value="<?= htmlspecialcharsbx($arFilter['QUERY']) ?>" id="<?= $tableId ?>_query"
+								aria-label="<?= htmlspecialcharsbx(GetMessage('BX_CATALOG_CPS_TPL_MESS_SEARCH_QUERY_ARIA')) ?>" onkeyup="<?= $tableId ?>_helper.onSearch(this.value)">
 							</td>
 						</tr>
 					</table>
 
 				</div>
 				<div class="adm-s-search-control-box">
-					<input class="adm-s-search-submit" type="submit" value="" onclick="<?= $tableId ?>_helper.search();">
+					<input class="adm-s-search-submit" type="submit" value=""
+						aria-label="<?= htmlspecialcharsbx(GetMessage('BX_CATALOG_CPS_TPL_MESS_SEARCH_SUBMIT_ARIA')) ?>"
+						onclick="<?= $tableId ?>_helper.search();">
 					<span class="adm-s-search-box-separator" id="<?= $tableId ?>_query_clear_separator" style="<?= $arFilter['QUERY'] ? '' : 'display:none' ?>"></span>
-					<input class="adm-s-search-reset" id="<?= $tableId ?>_query_clear" type="reset" value="" style="<?= $arFilter['QUERY'] ? '' : 'display:none' ?>" onclick="return <?= $tableId ?>_helper.clearQuery()">
+					<input class="adm-s-search-reset" id="<?= $tableId ?>_query_clear" type="reset" value=""
+						aria-label="<?= htmlspecialcharsbx(GetMessage('BX_CATALOG_CPS_TPL_MESS_SEARCH_RESET_ARIA')) ?>" style="<?= $arFilter['QUERY'] ? '' : 'display:none' ?>" onclick="return <?= $tableId ?>_helper.clearQuery()">
 				</div>
 			</div>
 			<div class="adm-s-search-query-settings-container">
 				<div class="adm-s-search-query-settings">
-					<input type="checkbox" value="Y" <?=($arFilter['USE_SUBSTRING_QUERY'] == 'Y' ? ' checked="checked"' : '');?>name="USE_SUBSTRING_QUERY" id="<?= $tableId ?>_query_substring" onclick="return <?= $tableId ?>_helper.checkSubstring()">&nbsp;<?=GetMessage('BX_CATALOG_CPS_TPL_MESS_USE_SUBSTRING_QUERY'); ?>
+					<input type="checkbox" value="Y" <?=($arFilter['USE_SUBSTRING_QUERY'] == 'Y' ? ' checked="checked"' : '');?>name="USE_SUBSTRING_QUERY" id="<?= $tableId ?>_query_substring" onclick="return <?= $tableId ?>_helper.checkSubstring()">&nbsp;<label for="<?= $tableId ?>_query_substring"><?=GetMessage('BX_CATALOG_CPS_TPL_MESS_USE_SUBSTRING_QUERY'); ?></label>
 				</div>
 			</div>
 
@@ -879,10 +980,19 @@ else
 				];
 			}
 			?>
-			new BX.COpener({
-				DIV: '<?=$tableId?>_iblock_menu_opener',
-				MENU: <?=CUtil::PhpToJSObject($iblockMenu)?>
-			});
+			(function() {
+				var openerNode = BX('<?=$tableId?>_iblock_menu_opener');
+				var opener = new BX.COpener({
+					DIV: '<?=$tableId?>_iblock_menu_opener',
+					MENU: <?=CUtil::PhpToJSObject($iblockMenu)?>
+				});
+				BX.addCustomEvent(opener, 'onOpenerMenuOpen', function() {
+					openerNode.setAttribute('aria-expanded', 'true');
+				});
+				BX.addCustomEvent(opener, 'onOpenerMenuClose', function() {
+					openerNode.setAttribute('aria-expanded', 'false');
+				});
+			})();
 		<?php
 		endif;
 		?>

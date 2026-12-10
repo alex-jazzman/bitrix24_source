@@ -3,9 +3,11 @@
 import {
 	type BlockButtonsOptions,
 	type ButtonPopupKind,
+	type CallReaction,
 	type CallView,
 	type CallWindowNameTypeValue,
 	type CloudRecordInfoPopupOptions,
+	type SetSpeakerIdOptions,
 } from 'call.lib.view-contract';
 import { type View } from './view';
 
@@ -203,6 +205,12 @@ export class LegacyCallViewAdapter implements CallView
 		this.wrappedView.setUserConnectionQuality(userId, connectionQuality);
 	}
 
+	// Passes QoS state to the wrapped view (QoS feature, Phase 2).
+	setUserQosState(userId: number, qos: { state: string, reason: string, source: string }): void
+	{
+		this.wrappedView.setUserQosState(userId, qos);
+	}
+
 	setUserFloorRequestState(userId: number, userFloorRequestState: boolean): void
 	{
 		this.wrappedView.setUserFloorRequestState(userId, userFloorRequestState);
@@ -369,7 +377,7 @@ export class LegacyCallViewAdapter implements CallView
 
 	hideButtons(buttons: string[]): void
 	{
-		// Legacy View handles hidden buttons internally via constructor config — no-op
+		this.wrappedView.hideButtons(buttons);
 	}
 
 	updateButtons(skippedElementsList?: string[]): void
@@ -382,9 +390,11 @@ export class LegacyCallViewAdapter implements CallView
 		return this.wrappedView.isButtonBlocked(buttonName);
 	}
 
+	// the view drops its buttons before it announces the destruction, and the listeners of that
+	// announcement still ask for them: the answer is "no element", not a throw in their teardown
 	getButtonElement(buttonId: string, elementType: string = 'root'): HTMLElement | null
 	{
-		return this.wrappedView.buttons[buttonId]?.elements?.[elementType] ?? null;
+		return this.wrappedView.buttons?.[buttonId]?.elements?.[elementType] ?? null;
 	}
 
 	setGuestLink(link: string | null): void
@@ -509,9 +519,9 @@ export class LegacyCallViewAdapter implements CallView
 		this.wrappedView.setMicrophoneId(microphoneId);
 	}
 
-	setSpeakerId(speakerId: string): void
+	setSpeakerId(speakerId: string, options?: SetSpeakerIdOptions): void
 	{
-		this.wrappedView.setSpeakerId(speakerId);
+		this.wrappedView.setSpeakerId(speakerId, options);
 	}
 
 	setCameraId(cameraId: string): void
@@ -559,6 +569,11 @@ export class LegacyCallViewAdapter implements CallView
 		this.wrappedView.setMicrophoneLevel(level);
 	}
 
+	setMicrophoneMutedBySystem(muted: boolean): void
+	{
+		this.wrappedView.setMicrophoneMutedBySystem(muted);
+	}
+
 	confirmSpeakerSelection(deviceId: string): void
 	{
 		this.wrappedView.confirmSpeakerSelection(deviceId);
@@ -597,14 +612,14 @@ export class LegacyCallViewAdapter implements CallView
 		this.wrappedView.showFatalError(params);
 	}
 
-	showCloudRecordPromo(isCloudRecordFeaturesEnabled: boolean, callId: number): void
+	showCloudRecordPromo(isCloudRecordFeaturesEnabled: boolean, callId: string | number): void
 	{
 		this.wrappedView.showCloudRecordPromo(isCloudRecordFeaturesEnabled, callId);
 	}
 
 	showCloudRecordInfoPopup(
 		isCloudRecordFeaturesEnabled: boolean,
-		callId: number,
+		callId: string | number,
 		options?: CloudRecordInfoPopupOptions,
 	): void
 	{
@@ -631,7 +646,7 @@ export class LegacyCallViewAdapter implements CallView
 		this.wrappedView.showCopilotErrorNotify(errorType);
 	}
 
-	showCopilotNotify(callId?: number, errorCode?: string, notifyText?: string | null): void
+	showCopilotNotify(callId?: string | number, errorCode?: string, notifyText?: string | null): void
 	{
 		this.wrappedView.showCopilotNotify(callId, errorCode, notifyText);
 	}
@@ -659,6 +674,15 @@ export class LegacyCallViewAdapter implements CallView
 	updateFloorRequestNotification(): void
 	{
 		this.wrappedView.updateFloorRequestNotification();
+	}
+
+	// endregion
+
+	// region Reactions
+
+	showReaction(reaction: CallReaction): void
+	{
+		this.wrappedView.showReaction(reaction);
 	}
 
 	// endregion

@@ -6,8 +6,6 @@ import {keepFocusThroughMenuClose} from "../utils";
 
 export default class ItemRename extends Item
 {
-	buffExtension:string = '';
-
 	constructor(trackedObjectId, itemData)
 	{
 		super(trackedObjectId, itemData);
@@ -16,24 +14,6 @@ export default class ItemRename extends Item
 		{
 			this.data['onclick'] = this.rename.bind(this);
 		}
-	}
-
-	cutExtension(name: string): string
-	{
-		this.buffExtension = '';
-		if (name.lastIndexOf('.') > 0)
-		{
-			this.buffExtension = name.substr(name.lastIndexOf('.'));
-			return name.substr(0, name.lastIndexOf('.'));
-		}
-		return name;
-	}
-
-	restoreExtension(name: string): string
-	{
-		name += this.buffExtension;
-		this.buffExtension = '';
-		return name;
 	}
 
 	rename()
@@ -52,7 +32,6 @@ export default class ItemRename extends Item
 
 		if (input)
 		{
-			input.value = this.cutExtension(input.value);
 			const onBlur = function(event) {
 				onBeforeSend(event);
 			}.bind(this);
@@ -60,7 +39,7 @@ export default class ItemRename extends Item
 			const onBeforeSend = (event) => {
 				event.stopPropagation();
 				event.preventDefault();
-				const fullName = this.restoreExtension(input.value);
+				const fullName = input.value;
 				Backend
 					.renameAction(this.trackedObjectId, fullName)
 					.then(({data: {object: {name}}}) => {
@@ -90,7 +69,13 @@ export default class ItemRename extends Item
 				}
 			}.bind(this));
 			input.addEventListener('blur', onBlur);
-			keepFocusThroughMenuClose(() => BX.focus(input));
+			keepFocusThroughMenuClose(() => {
+				BX.focus(input);
+
+				const extensionPosition = input.value.lastIndexOf('.');
+				const selectionEnd = extensionPosition > 0 ? extensionPosition : input.value.length;
+				input.setSelectionRange(0, selectionEnd);
+			});
 		}
 	}
 

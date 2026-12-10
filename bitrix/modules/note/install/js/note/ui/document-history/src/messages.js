@@ -1,4 +1,4 @@
-import { Loc } from 'main.core';
+import { Extension, Loc } from 'main.core';
 
 type HistoryMessages = {
 	loading: string,
@@ -41,17 +41,56 @@ type HistoryMessages = {
 	activityViewsEmpty: string,
 	historyTitle: string,
 	historyClose: string,
-	historyEmpty: string,
-	historyHighlightChanges: string,
+	historyEmptyTitle: string,
+	historyEmptyDescription: string,
+	historyDiffSwitchLabel: string,
+	historyDiffPair: (count: number) => string,
+	historyComparePairHint: string,
+	historyCompareReset: string,
+	historyPickVersion: string,
 	historyLoadError: string,
-	historyEmptyFiltered: string,
-	historyAndMore: string,
+	historyEmptyFilteredTitle: string,
+	historyEmptyFilteredDescription: string,
+	historyEmptyFilteredAction: string,
+	historyEmptyPendingTitle: string,
+	historyEmptyPendingDescription: string,
+	historyLoadMore: string,
 	historyTilePreviewAria: string,
-	historyFilterButton: string,
+	historyTilePreviewAriaLabeled: string,
+	historyTilePreviewLatestAria: string,
+	historyTilePreviewLatestAriaLabeled: string,
+	historyDiffAdded: string,
+	historyDiffRemoved: string,
+	historyPreviewLabel: string,
+	historyPlateVersion: string,
+	historyPlateCompare: string,
+	historyCompareLoadError: string,
+	historyDiffAddedIn: string,
+	historyDiffRemovedIn: string,
+	historyRestoreDialogTitle: string,
+	historyRestoreDialogText: string,
+	historyRestoreDialogCancel: string,
+	historyRestoreDialogConfirm: string,
+	historyBackToCurrent: string,
+	historyLabelLatestVersion: string,
+	historyLabelCreated: string,
+	historyLabelUnavailable: string,
+	historyUnavailableNote: string,
+	historyRestoredFrom: string,
+	// A plural phrase: the count is known at render time, so the field is a resolver over the plural
+	// forms rather than a ready string.
+	historyRunSummary: (count: number, time: string) => string,
+	historyRunTimeRange: string,
+	historyAuthorsOne: string,
+	historyRunExpand: string,
+	historyRunCollapse: string,
+	historyFilterButtonAll: string,
+	historyFilterButtonSelected: string,
 	historyFilterTitle: string,
-	historyFilterSelectAll: string,
+	historyFilterAllEvents: string,
 	historyEventCreated: string,
 	historyEventContentChanged: string,
+	historyEventContentCleared: string,
 	historyEventTitleChanged: string,
 	historyEventArchived: string,
 	historyEventArchiveRestored: string,
@@ -62,6 +101,21 @@ type HistoryMessages = {
 	historyPreviewLoadError: string,
 	historyRestoreError: string,
 };
+
+// A snapshot is cleaned once it outlives the retention period of the module, and the note names that
+// period. Retention can be switched off, and then the reason is unknown: the note says only that the
+// content is gone.
+function buildUnavailableNote(): string
+{
+	const note = Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_UNAVAILABLE_NOTE');
+	const days = Number(Extension.getSettings('note.ui.document-history').get('versionTtlDays'));
+	if (!Number.isInteger(days) || days <= 0)
+	{
+		return note;
+	}
+
+	return Loc.getMessagePlural('NOTE_UI_DOCUMENT_HISTORY_UNAVAILABLE_TTL_NOTE', days, { '#DAYS#': String(days) });
+}
 
 // Owned by this extension: activity-line / views-widget / version-timeline read their strings
 // from this single dictionary (see their `messages` prop) — callers (note.editor) only need
@@ -112,19 +166,61 @@ export function createHistoryMessages(): HistoryMessages
 		subscriptionSetError: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_SUBSCRIPTION_SET_ERROR'),
 		subscriptionRemoveError: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_SUBSCRIPTION_REMOVE_ERROR'),
 		activityViewsEmpty: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_ACTIVITY_VIEWS_EMPTY'),
-		historyTitle: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_TITLE'),
+		historyTitle: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_CHANGES_TITLE'),
 		historyClose: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_CLOSE'),
-		historyEmpty: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EMPTY'),
-		historyHighlightChanges: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_HIGHLIGHT_CHANGES'),
+		historyEmptyTitle: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EMPTY_TITLE'),
+		historyEmptyDescription: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EMPTY_DESCRIPTION'),
+		historyDiffSwitchLabel: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_HIGHLIGHT_CHANGES'),
+		// #COUNT# and #RESET# stay in: the panel puts the counter and the reset button there.
+		historyDiffPair: (count: number): string => Loc.getMessagePlural('NOTE_UI_DOCUMENT_HISTORY_DIFF_PAIR', count),
+		historyComparePairHint: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_COMPARE_PAIR_HINT'),
+		historyCompareReset: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_COMPARE_RESET'),
+		historyPickVersion: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_PICK_VERSION'),
 		historyLoadError: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_LOAD_ERROR'),
-		historyEmptyFiltered: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EMPTY_FILTERED'),
-		historyAndMore: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_AND_MORE'),
+		historyEmptyFilteredTitle: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EMPTY_FILTERED_TITLE'),
+		historyEmptyFilteredDescription: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EMPTY_FILTERED_DESCRIPTION'),
+		historyEmptyFilteredAction: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EMPTY_FILTERED_ACTION'),
+		historyEmptyPendingTitle: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EMPTY_PENDING_TITLE'),
+		historyEmptyPendingDescription: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EMPTY_PENDING_DESCRIPTION'),
+		historyLoadMore: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_LOAD_MORE'),
 		historyTilePreviewAria: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_TILE_PREVIEW_ARIA'),
-		historyFilterButton: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_FILTER_BUTTON'),
+		historyTilePreviewAriaLabeled: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_TILE_PREVIEW_ARIA_LABELED'),
+		historyTilePreviewLatestAria: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_TILE_PREVIEW_LATEST_ARIA'),
+		historyTilePreviewLatestAriaLabeled: Loc.getMessage(
+			'NOTE_UI_DOCUMENT_HISTORY_TILE_PREVIEW_LATEST_ARIA_LABELED',
+		),
+		// Read out before each marked run of the version difference - the colour says it to the eye only.
+		historyDiffAdded: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_DIFF_ADDED'),
+		historyDiffRemoved: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_DIFF_REMOVED'),
+		historyPreviewLabel: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_PREVIEW_LABEL'),
+		historyPlateVersion: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_PLATE_VERSION'),
+		historyPlateCompare: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_PLATE_COMPARE'),
+		historyCompareLoadError: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_COMPARE_LOAD_ERROR'),
+		historyDiffAddedIn: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_DIFF_ADDED_IN'),
+		historyDiffRemovedIn: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_DIFF_REMOVED_IN'),
+		historyRestoreDialogTitle: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_RESTORE_DIALOG_TITLE'),
+		historyRestoreDialogText: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_RESTORE_DIALOG_TEXT'),
+		historyRestoreDialogCancel: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_RESTORE_DIALOG_CANCEL'),
+		historyRestoreDialogConfirm: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_RESTORE_DIALOG_CONFIRM'),
+		historyBackToCurrent: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_BACK_TO_CURRENT'),
+		historyLabelLatestVersion: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_LABEL_LATEST_VERSION'),
+		historyLabelCreated: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_LABEL_CREATED'),
+		historyLabelUnavailable: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_LABEL_UNAVAILABLE'),
+		historyUnavailableNote: buildUnavailableNote(),
+		historyRestoredFrom: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_RESTORED_FROM'),
+		historyRunSummary: resolveRunSummary,
+		// Raw, with their placeholders: the feed model fills them per row.
+		historyRunTimeRange: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_RUN_TIME_RANGE'),
+		historyAuthorsOne: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_AUTHORS_ONE'),
+		historyRunExpand: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_RUN_EXPAND'),
+		historyRunCollapse: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_RUN_COLLAPSE'),
+		historyFilterButtonAll: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_FILTER_BUTTON_ALL'),
+		historyFilterButtonSelected: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_FILTER_BUTTON_SELECTED'),
 		historyFilterTitle: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_FILTER_TITLE'),
-		historyFilterSelectAll: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_FILTER_SELECT_ALL'),
+		historyFilterAllEvents: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_FILTER_ALL_EVENTS'),
 		historyEventCreated: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EVENT_CREATED'),
 		historyEventContentChanged: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EVENT_CONTENT_CHANGED'),
+		historyEventContentCleared: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EVENT_CONTENT_CLEARED'),
 		historyEventTitleChanged: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EVENT_TITLE_CHANGED'),
 		historyEventArchived: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EVENT_ARCHIVED'),
 		historyEventArchiveRestored: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_EVENT_ARCHIVE_RESTORED'),
@@ -135,4 +231,13 @@ export function createHistoryMessages(): HistoryMessages
 		historyPreviewLoadError: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_PREVIEW_LOAD_ERROR'),
 		historyRestoreError: Loc.getMessage('NOTE_UI_DOCUMENT_HISTORY_RESTORE_ERROR'),
 	};
+}
+
+function resolveRunSummary(count: number, time: string): string
+{
+	return Loc.getMessagePlural(
+		'NOTE_UI_DOCUMENT_HISTORY_RUN_SUMMARY',
+		count,
+		{ '#COUNT#': String(count), '#TIME#': String(time ?? '') },
+	);
 }

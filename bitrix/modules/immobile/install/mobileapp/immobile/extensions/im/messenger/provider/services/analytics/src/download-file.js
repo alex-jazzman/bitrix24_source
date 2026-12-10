@@ -75,15 +75,12 @@ jn.define('im/messenger/provider/services/analytics/download-file', (require, ex
 				.setSubSection(Analytics.SubSection.contextMenu)
 				.setP1(AnalyticsHelper.getP1ByDialog(dialogModel))
 				.setP2(Analytics.P2[userModel.type])
-				.setP5(this.#getChatP5(dialogModel));
+				.setP5(AnalyticsHelper.getP5ByDialog(dialogModel));
 
-			if (category === Analytics.Category.project)
+			const projectId = AnalyticsHelper.getProjectP4ByDialog(dialogModel);
+			if (projectId)
 			{
-				const projectId = AnalyticsHelper.getFormattedProjectId(dialogModel);
-				if (projectId)
-				{
-					analytics.setP4(projectId);
-				}
+				analytics.setP4(projectId);
 			}
 
 			if (isNestedSection)
@@ -97,11 +94,6 @@ jn.define('im/messenger/provider/services/analytics/download-file', (require, ex
 			}
 
 			return analytics;
-		}
-
-		#getChatP5(chatData)
-		{
-			return `chatId_${chatData.chatId}`;
 		}
 	}
 

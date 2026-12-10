@@ -7,7 +7,6 @@
 }
 
 .intranet-user-otp-security__section-row {
-	cursor: pointer;
 	padding: var(--ui-space-inset-lg);
 	background: var(--ui-color-background-primary);
 	border-radius: var(--ui-border-radius-lg);
@@ -16,6 +15,10 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-xs);
+}
+
+.intranet-user-otp-security__section-row.--clickable {
+	cursor: pointer;
 }
 
 .intranet-user-otp-security__section-button {

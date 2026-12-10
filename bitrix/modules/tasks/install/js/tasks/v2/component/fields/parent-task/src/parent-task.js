@@ -25,6 +25,9 @@ export const ParentTask = {
 	},
 	directives: { hint },
 	inject: {
+		analytics: {},
+		cardType: {},
+		embedded: { default: false },
 		task: {},
 		taskId: {},
 	},
@@ -95,6 +98,11 @@ export const ParentTask = {
 				taskId: this.taskId,
 				withTemplates: !this.task.replicate && !this.task.isForNewUser,
 				onClose: this.handleDialogClose,
+				analyticsContext: {
+					params: this.analytics,
+					cardType: this.cardType,
+					embedded: this.embedded,
+				},
 			});
 		},
 		handleDialogClose(): void

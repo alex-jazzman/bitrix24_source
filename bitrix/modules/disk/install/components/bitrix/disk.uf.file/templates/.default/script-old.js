@@ -134,7 +134,7 @@ BX.Disk.UF.runImport = function(params)
 			}
 			else
 			{
-				BX.Disk.showActionModal({text: BX.message('DISK_UF_FILE_STATUS_FAIL_LOADING'), autoHide: true});
+				BX.Disk.showActionModal({text: BX.message('DISK_UF_FILE_STATUS_FAIL_LOADING'), autoHide: true, isError: true});
 			}
 		}, this),
 		onProgress: BX.delegate(function(progress){
@@ -426,14 +426,28 @@ BX.Disk.UFShowController.prototype.hideToggleViewLoader = function(params)
 
 	window.DiskActionFileMenu = function(id, bindElement, buttons)
 	{
+		var trigger = BX(bindElement);
 		diskufMenuNumber++;
-		BX.PopupMenu.show('bx-viewer-wd-popup' + diskufMenuNumber + '_' + id, BX(bindElement), buttons,
+		BX.PopupMenu.show('bx-viewer-wd-popup' + diskufMenuNumber + '_' + id, trigger, buttons,
 			{
 				angle: {
 					position: 'top',
 					offset: 25
 				},
-				autoHide: true
+				autoHide: true,
+				focusTrap: {
+					initialFocus: 'container'
+				},
+				events: {
+					onPopupShow: function()
+					{
+						trigger.setAttribute('aria-expanded', 'true');
+					},
+					onPopupClose: function()
+					{
+						trigger.setAttribute('aria-expanded', 'false');
+					}
+				}
 			}
 		);
 

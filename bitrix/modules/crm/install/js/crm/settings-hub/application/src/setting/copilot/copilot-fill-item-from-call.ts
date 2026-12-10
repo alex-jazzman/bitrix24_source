@@ -1,52 +1,81 @@
-import { Loc } from 'main.core';
-import { defineComponent } from 'ui.vue3';
+import { defineComponent, type PropType } from 'ui.vue3';
 
 import { CrmSettingsHubToggleSettingView } from '../../component/setting-view/toggle-setting-view';
+import { CrmSettingsHubDependentSetting } from '../../component/dependent-setting/dependent-setting';
+import { CrmSettingsHubCopilotFillFieldsLeadSetting } from './fill-fields-lead';
+import { CrmSettingsHubCopilotFillFieldsContactSetting } from './fill-fields-contact';
+import { CrmSettingsHubCopilotFillFieldsCompanySetting } from './fill-fields-company';
+import { CrmSettingsHubCopilotFillFieldsDealSetting } from './fill-fields-deal';
 import { useSettingState } from '../../context/settings-state';
-import { type SettingRegistration } from '../../model/types';
-
-function getMessage(key: string): string
-{
-	return Loc.getMessage(key) ?? '';
-}
+import { type SettingId, type SettingRegistration } from '../../model/types';
 
 const settingId = 'copilot_fill_item_from_call';
-const title = getMessage(
-	'CRM_SETTINGS_HUB_SETTING_COPILOT_FILL_ITEM_FROM_CALL_TITLE',
-);
-const why = getMessage(
-	'CRM_SETTINGS_HUB_SETTING_COPILOT_FILL_ITEM_FROM_CALL_WHY',
-);
-const note = '';
-const optionKey = 'crm_copilot_fill_item_from_call_enabled';
-const description = why || note || optionKey;
 
 export const CrmSettingsHubCopilotFillItemFromCallSetting = defineComponent({
 	name: 'CrmSettingsHubCopilotFillItemFromCallSetting',
 	components: {
 		CrmSettingsHubToggleSettingView,
+		CrmSettingsHubDependentSetting,
+		CrmSettingsHubCopilotFillFieldsLeadSetting,
+		CrmSettingsHubCopilotFillFieldsContactSetting,
+		CrmSettingsHubCopilotFillFieldsCompanySetting,
+		CrmSettingsHubCopilotFillFieldsDealSetting,
+	},
+	props: {
+		visibleDependentIds: {
+			type: Set as PropType<ReadonlySet<SettingId>>,
+			default: () => new Set(),
+		},
 	},
 	setup(): Object
 	{
 		useSettingState(settingId);
 
-		return { description, title };
+		return {};
 	},
 	template: `
 		<CrmSettingsHubToggleSettingView
 			setting-id="copilot_fill_item_from_call"
-			:description="description"
-			:title="title"
-		/>
+		>
+			<template #dependents>
+				<CrmSettingsHubDependentSetting
+					v-if="visibleDependentIds.has('copilot_fill_fields_lead')"
+					:visible="true"
+				>
+					<CrmSettingsHubCopilotFillFieldsLeadSetting
+						data-testid="crm-settings-hub-application-setting-copilot_fill_fields_lead"
+					/>
+				</CrmSettingsHubDependentSetting>
+				<CrmSettingsHubDependentSetting
+					v-if="visibleDependentIds.has('copilot_fill_fields_contact')"
+					:visible="true"
+				>
+					<CrmSettingsHubCopilotFillFieldsContactSetting
+						data-testid="crm-settings-hub-application-setting-copilot_fill_fields_contact"
+					/>
+				</CrmSettingsHubDependentSetting>
+				<CrmSettingsHubDependentSetting
+					v-if="visibleDependentIds.has('copilot_fill_fields_company')"
+					:visible="true"
+				>
+					<CrmSettingsHubCopilotFillFieldsCompanySetting
+						data-testid="crm-settings-hub-application-setting-copilot_fill_fields_company"
+					/>
+				</CrmSettingsHubDependentSetting>
+				<CrmSettingsHubDependentSetting
+					v-if="visibleDependentIds.has('copilot_fill_fields_deal')"
+					:visible="true"
+				>
+					<CrmSettingsHubCopilotFillFieldsDealSetting
+						data-testid="crm-settings-hub-application-setting-copilot_fill_fields_deal"
+					/>
+				</CrmSettingsHubDependentSetting>
+			</template>
+		</CrmSettingsHubToggleSettingView>
 	`,
 });
 
 export const registration: SettingRegistration = {
 	id: settingId,
 	component: CrmSettingsHubCopilotFillItemFromCallSetting,
-	searchText: [
-		title,
-		why,
-		optionKey,
-	],
 };

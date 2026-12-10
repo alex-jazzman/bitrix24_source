@@ -50,3 +50,16 @@ $arActivityDescription =
 		])
 		->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'observers',
+			'path' => ['Observers'],
+			'field' => 'Observers',
+			'emptyValue' => [],
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

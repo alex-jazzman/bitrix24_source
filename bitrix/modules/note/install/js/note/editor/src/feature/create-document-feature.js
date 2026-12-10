@@ -1,25 +1,52 @@
-import { ajax, Type } from 'main.core';
+import { Dom, Event, Loc, Type } from 'main.core';
+import { TextSelection } from '@tiptap/pm/state';
+import { Outline } from 'ui.icon-set.api.vue';
 import { BaseEvent, EventEmitter } from 'main.core.events';
+import { findArticleImportFormat } from 'note.core';
 import { NoteEvent } from 'note.sidebar';
+import { notify } from 'note.ui.notify';
 import { createDocumentMessages } from './messages';
 import { createEmptyDocument, cloneDocumentContent } from './create-document-state';
 import { normalizeCurrentUser } from '../utils/normalize';
 import { getEditorSchema } from '../utils/build-schema';
-import { extractErrorMessage } from '../utils/error-message';
 import { crc32Utf8 } from '../utils/checksum';
 import { createOperationId } from '../utils/operation-id';
 import { resolveFileNodes } from '../utils/resolve-file-nodes';
 import { showErrorToast } from '../utils/show-error-toast';
 import { computeHeadingEntries } from '../utils/heading-slug';
 import { headingAnchorPluginKey } from '../extensions/heading-anchor-plugin';
+import { computeReservedTop, findScrollContainer, watchManualScroll } from '../utils/anchor-scroll-geometry.ts';
+import { releaseOwnedVideoEmbedForms } from '../extensions/attachments/video-embed-form.ts';
+import { normalizeHtmlViewerMaxSize } from '../extensions/media-extensions';
 import { CollaborationStatus } from '../collaboration/collaboration-status';
+import { ImportMdErrorCode } from '../const';
 import { PatchPersistence } from '../collaboration/patch-persistence';
 import { ProviderLifecycle } from './provider-lifecycle';
 import { EditorMount } from './editor-mount';
 import { saveDocument } from './document-persistence';
 import { applyImportedContent } from './import/apply-imported-content';
+import { ImportUndoHandle } from './import/import-undo-handle';
+import { isDocumentTextEmpty, isDocumentTextOneLine } from '../utils/is-document-text-empty';
+import {
+	isDocumentIoLoaded,
+	loadDocumentIo,
+	type ImportedFile,
+	type ImportNotice,
+	type ImportProgress,
+	type DiskImportSource,
+} from './document-io-loader';
+import { buildAncestorsFromTree } from './public-breadcrumbs';
 import { parseInternalNoteLink } from '../utils/internal-link';
-import { DocumentService } from '../application/document-service';
+import { getDocumentService } from '../application/document-service';
+import { isMobileLayout } from '../utils/open-link';
+import { FileMetaStore } from '../services/file-meta-store';
+import { duplicateDocument, takeDuplicateSnapshot } from './duplicate/duplicate-document';
+import { saveAsTemplate } from './template/save-template';
+import { applyTemplate } from './template/apply-template';
+import { duplicateGenesisRegistry } from './duplicate/duplicate-genesis-registry';
+import { getNoteClient } from 'note.client';
+import { yUndoPluginKey } from '@tiptap/y-tiptap';
+import { INTERACTIVE_BLOCK_DEFAULTS } from '../extensions/attachments/upload-asset';
 import type { CollaborationContext, DocumentData } from '../type';
 
 function extractCollaborationContext(documentData: DocumentData): CollaborationContext
@@ -43,6 +70,11 @@ function readCollaborationEligibility(value: mixed): boolean | null
 	return Type.isBoolean(value) ? value : null;
 }
 
+function normalizeEmoji(value: mixed): ?string
+{
+	return Type.isStringFilled(value) ? value : null;
+}
+
 // Debounce window for ACL-driven capability refresh; jitter desynchronises
 // reconnecting clients hitting REST after a burst of `documentCapabilities`.
 const CAPABILITY_REFRESH_MIN_MS = 80;
@@ -50,40 +82,141 @@ const CAPABILITY_REFRESH_JITTER_MS = 220;
 
 class DocumentFeatureController
 {
+	// The freshest overwrite whose text actually reached the screen, in server seconds. Moved only by a
+	// rebuild or a re-read that succeeded: an overwrite that was received but not shown (the read
+	// failed, an edit session kept its own text) says nothing about what the reader sees.
+	#shownOverwriteTs: number = 0;
+	// The overwrites this session has taken in, by the name each push carries, with their stamps. A
+	// channel replays its backlog on reconnect and several overwrites can share one second, so the
+	// name, not the stamp, tells a replay from a new write. Entries older than what is shown are
+	// dropped as the watermark moves: the stamp alone already rejects them.
+	#handledOperationIds: Map<string, number> = new Map();
+	// Grows each time the title on screen actually changes. A rebuild reads the title together with
+	// the text, and a rename landing during that read makes the title it brings back stale. Counted
+	// against a title of its own rather than state.title: the documentUpdate push writes state.title
+	// before it reaches applyRemoteTitle.
+	#titleRevision: number = 0;
+	#revisionTitle: string = '';
+	// The pass holding the overwrite latch, so that a re-read asked for from outside can wait for it.
+	#overwritePass: ?Promise = null;
+	// Reset requests per document: one retry is allowed after the server saw a newer state.
+	#brokenStateResets: Map<number, number> = new Map();
+	// The document whose reset and reread are under way: edit mode stays closed until they end, since the
+	// reread replaces whatever would be typed in the meantime.
+	#brokenStateRecovery: ?{ documentId: number } = null;
+	// Each request to rename from the title field; a refusal is sent again only while it is the last one.
+	#titleAttempt: number = 0;
+	// The new document whose title the phone still owes the focus to, until its editor mounts.
+	#titleFocusRetry: ?{ documentId: number, waitForTouch: boolean } = null;
+	// A load and the name it gave, tied together: a redo of that very step gives the name back, and an undo of the
+	// step the redo made takes it away again, round after round.
+	#undoneImport: ?{
+		documentId: number,
+		fileTitle: string,
+		before: { title: string, isTitleDefault: boolean },
+		attempt: number,
+		reset: Promise<boolean>,
+		redone: ?Promise<void>,
+		manager: Object,
+		stackItem: Object,
+		listener: (event: Object) => void,
+	} = null;
+	// The last `.md` load into this document, the one undoImport() takes back, null when there is none.
+	#lastImport: ?{
+		documentId: number,
+		undo: ImportUndoHandle,
+		titleFilled: boolean,
+		fileTitle: string,
+		before: { title: string, isTitleDefault: boolean },
+	} = null;
+	// Running series of emoji requests by document id.
+	#emojiSeries: Map<number, Object> = new Map();
+
 	constructor({
 		state,
 		getDocumentId,
 		nextTick,
 		messages,
+		client,
 		onOpenInternalLink = null,
 		onHardDelete = null,
 		onAccessRevoked = null,
 		onContentChange = null,
+		onContentRefreshed = null,
 		onOpenHistory = null,
-		historyEnabled = false,
 		notificationsEnabled = false,
 		diskAttachmentsEnabled = false,
+		htmlViewerMaxSize = 0,
+		htmlViewHintSeen = true,
+		navigationState = null,
+		videoEmbedLinkEnabled = false,
+		interactiveBlock = INTERACTIVE_BLOCK_DEFAULTS,
+		aiEditorEnabled = false,
+		aiEditorImageEnabled = false,
+		aiEditorName = '',
+		aiEditorCategory = '',
+		aiEditorReadonlyCategory = '',
+		isPublicMode = false,
+		routerBase = '/note/',
 		showActivityLine = true,
+		showEmptyTextHint = true,
+		isOwnMoveOperation = null,
+		isTemplateReadOnly = null,
+		onTitleSaveFailed = null,
+		onTitleSaved = null,
 	})
 	{
 		this.state = state;
+		this.client = client ?? getNoteClient();
 		this.getDocumentId = getDocumentId;
 		this.nextTick = nextTick;
 		this.messages = messages;
-		// Bootstrap-level UI flags. history_enabled gates the chip's history-open affordance;
-		// notifications_enabled gates the subscription bell. Default off.
-		this.historyEnabled = Boolean(historyEnabled);
+		// Bootstrap-level UI flag for the subscription bell. Default off.
 		this.notificationsEnabled = Boolean(notificationsEnabled);
 		// Gates the Disk source of the file button. Travels as a prop through EditorMount for the same
-		// reason the two above do: the editor is its own Vue app, and note.app's provide() stops at
-		// its border — an inject there would silently read the default and the source would never
+		// reason the notification flag does: the editor is its own Vue app, and note.app's provide()
+		// stops at its border — an inject there would silently read the default and the source would never
 		// appear.
 		this.diskAttachmentsEnabled = Boolean(diskAttachmentsEnabled);
+		// The largest HTML file the Disk viewer shows in a frame, bytes; 0 - no viewer. Same boundary as above.
+		this.htmlViewerMaxSize = normalizeHtmlViewerMaxSize(htmlViewerMaxSize);
+		this.htmlViewHintSeen = htmlViewHintSeen !== false;
+		// The registry of layers of note.app, for the menus of the edit of the phone; same boundary as above.
+		this.navigationState = navigationState ?? null;
+		// Travels the same way and for the same reason: gates the video link entry points of the
+		// toolbar, of the paste handler and of a standing player's source panel.
+		this.videoEmbedLinkEnabled = Boolean(videoEmbedLinkEnabled);
+		// One reactive object of the page: a switch of the layout reaches the editor without a remount.
+		this.interactiveBlock = interactiveBlock ?? INTERACTIVE_BLOCK_DEFAULTS;
+		// DTO-01 verdict on AI in the editor. Travels the same way and for the same reason: the
+		// toolbar that reads it lives in the editor's own Vue app, out of reach of note.app's provide.
+		this.aiEditorEnabled = Boolean(aiEditorEnabled);
+		this.aiEditorImageEnabled = Boolean(aiEditorImageEnabled);
+		this.aiEditorName = String(aiEditorName ?? '');
+		this.aiEditorCategory = String(aiEditorCategory ?? '');
+		this.aiEditorReadonlyCategory = String(aiEditorReadonlyCategory ?? '');
+		this.isPublicMode = Boolean(isPublicMode);
+		// The base of the addresses of this circuit: the editor builds the address of a document
+		// mention from it (see NoteMentionResolverExtension). Travels as a prop like the flag above.
+		this.routerBase = typeof routerBase === 'string' && routerBase !== '' ? routerBase : '/note/';
+		// The file-reading actions of the public circuit differ only in name, and the service is
+		// where that name is chosen; the resolvers sitting deeper read the same single instance.
+		getDocumentService().setPublicMode(this.isPublicMode);
 		// Embedded surfaces (the collection description) render the editor without the activity line.
 		this.showActivityLine = showActivityLine !== false;
+		this.showEmptyTextHint = showEmptyTextHint !== false;
+		// The phone reads a template and never edits it (ERR-012); the page says which screen it is.
+		this.isTemplateReadOnly = Type.isFunction(isTemplateReadOnly) ? isTemplateReadOnly : () => false;
 		this.onOpenInternalLink = typeof onOpenInternalLink === 'function' ? onOpenInternalLink : null;
 		this.onHardDelete = typeof onHardDelete === 'function' ? onHardDelete : null;
 		this.onAccessRevoked = typeof onAccessRevoked === 'function' ? onAccessRevoked : null;
+		// Announced when an out-of-band overwrite has been taken in and the editor rebuilt from the
+		// server's copy - the moment the content on screen really is the new one. A restore started
+		// from this page waits for it rather than for the answer to its own action. Called with
+		// {documentId, operationId, source}: the claim this rebuild settled (null for somebody else's
+		// write) and how it got here - 'push', 'reread', or 'superseded' when newer text was already
+		// on screen and nothing had to be rebuilt.
+		this.onContentRefreshed = typeof onContentRefreshed === 'function' ? onContentRefreshed : null;
 		// Optional reporter of the editor's live emptiness so an embedding surface can react to
 		// content becoming (non-)empty -- including remote edits -- without a mode/save/ACL flip.
 		this.notifyContentEmpty = typeof onContentChange === 'function' ? onContentChange : null;
@@ -91,6 +224,11 @@ class DocumentFeatureController
 		// (own createApp() instance) — bridge its "open history" click back to the page
 		// component the same way onOpenInternalLink bridges mention clicks.
 		this.onOpenHistory = typeof onOpenHistory === 'function' ? onOpenHistory : null;
+		// Whether a move came from this page: its pull is already applied here and is not read again.
+		this.isOwnMoveOperation = Type.isFunction(isOwnMoveOperation) ? isOwnMoveOperation : () => false;
+		// The page owns the toasts: a name the server did not take is offered to it to send again.
+		this.onTitleSaveFailed = Type.isFunction(onTitleSaveFailed) ? onTitleSaveFailed : null;
+		this.onTitleSaved = Type.isFunction(onTitleSaved) ? onTitleSaved : null;
 
 		// Handles internal-link mention clicks (document/collection) from NodeView dispatcher.
 		// NodeView dispatches by navKind: slider types open SidePanel directly;
@@ -152,6 +290,11 @@ class DocumentFeatureController
 			this.notifyContentEmpty?.(this.#isEditorContentEmpty());
 		};
 
+		// Same lifetime as the handler above, but follows the text rule rather than TipTap's isEmpty.
+		this.handleEditorTextChange = () => {
+			this.#syncTextEmpty();
+		};
+
 		this.editorMount = new EditorMount({ state, getDocumentId, messages });
 		this.providerLifecycle = new ProviderLifecycle({
 			state,
@@ -160,16 +303,36 @@ class DocumentFeatureController
 			messages,
 			onHardDelete: this.onHardDelete,
 			onRemoteRename: (title) => this.applyRemoteTitle(title),
-			onCapabilities: () => this.scheduleCapabilityRefresh(),
+			onCapabilities: (params) => {
+				if (!this.#isOwnMove(params))
+				{
+					this.scheduleCapabilityRefresh();
+				}
+			},
 			onLifecycleChange: (reason) => this.#handleLifecycleChange(reason),
 			onRemoteContentOverwritten: (params) => { void this.#handleRemoteContentOverwritten(params); },
 			onGenesisRefused: (params) => this.#handleGenesisRefused(params),
+			onGenesisFailed: (documentId) => this.#handleGenesisFailed(documentId),
 			onSaveRefused: (params) => { void this.#handleSaveRefused(params); },
+			onDocumentCorrupted: (params) => {
+				void this.#recoverBrokenDocument(params);
+			},
 			onConnectionSettled: (params) => this.#settleCollaborationOutcome(Number(params?.documentId) || 0),
+			publicMode: this.isPublicMode,
+			// The video-link card is a node of the collaborative document but not content, and only the
+			// session that inserted one may take it back out. Every way out of a document ends in a
+			// provider teardown - the tab leaving for another document, the editor being unmounted, a
+			// remount after an overwrite - so the card leaves from there, while the patch still has a
+			// transport to travel on.
+			onBeforeTeardown: () => releaseOwnedVideoEmbedForms(this.editorMount.vm?.editor),
 		});
 
 		this.handleTitleRename = (newTitle) => {
 			void this.renameTitleFromEditor(newTitle);
+		};
+
+		this.handleEmojiChange = (emoji) => {
+			void this.setDocumentEmoji(emoji);
 		};
 
 		this.applyRemoteTitle = (title) => {
@@ -179,12 +342,14 @@ class DocumentFeatureController
 			}
 
 			const changed = this.state.title !== title;
+			this.#dropTitleDefault(title);
 			this.state.title = title;
 			this.state.titleDraft = title;
 			this.editorMount.vm?.updateTitle?.(title);
 
 			// Notify note-app/sidebar so the browser tab title (document.title) follows a push rename.
 			// Guard against the twin push path (PULL_EVENT) re-emitting the same rename.
+			this.#countTitleRevision(title);
 			if (changed)
 			{
 				this.#emitDocumentRenamed(title);
@@ -195,9 +360,17 @@ class DocumentFeatureController
 			const { id, title } = event.getData();
 			if (Number(this.getDocumentId()) === id)
 			{
+				this.#countTitleRevision(title);
+				this.#dropTitleDefault(title);
 				this.state.title = title;
 				this.state.titleDraft = title;
 				this.editorMount.vm?.updateTitle?.(title);
+			}
+			else if (Array.isArray(this.state.ancestors) && this.state.ancestors.some((item) => Number(item?.id) === id))
+			{
+				this.state.ancestors = this.state.ancestors.map((ancestor) => (
+					Number(ancestor?.id) === id ? { ...ancestor, title } : ancestor
+				));
 			}
 		};
 
@@ -221,16 +394,101 @@ class DocumentFeatureController
 			if (command === 'documentUpdate')
 			{
 				this.#applyDocumentRenameFromPull(params);
+				this.#applyDocumentEmojiFromPull(params);
 			}
 			else if (command === 'collectionUpdate')
 			{
 				this.#applyCollectionRenameFromPull(params);
+				this.#applyCollectionEmojiFromPull(params);
+			}
+		};
+
+		// The app tells the new path of this article after a move of it or of an ancestor.
+		this.handleDocumentPathChanged = (event) => {
+			const data = event.getData() || {};
+			if (Number(data.documentId) === Number(this.getDocumentId()))
+			{
+				this.applyDocumentPath(data);
+			}
+		};
+
+		// A move of the article or of an ancestor can change the base and with it the rights. A move made
+		// on this page is read at once; one learned from pull for an ancestor waits out the spread. Pull for
+		// the article itself reaches the editor through its own transport (onCapabilities).
+		this.handleDocumentMoved = (event) => {
+			const data = event.getData() || {};
+			const documentId = Number(this.getDocumentId());
+			const movedId = Number(data.documentId);
+			if (documentId <= 0 || !Number.isInteger(movedId) || movedId <= 0)
+			{
+				return;
+			}
+
+			const isAncestor = movedId !== documentId && Array.isArray(this.state.ancestors)
+				&& this.state.ancestors.some((ancestor) => Number(ancestor?.id) === movedId);
+			if (data.source === 'local' && (movedId === documentId || isAncestor))
+			{
+				this.scheduleCapabilityRefresh({ immediate: true });
+			}
+			else if (data.source === 'pull' && isAncestor)
+			{
+				this.scheduleCapabilityRefresh();
 			}
 		};
 
 		EventEmitter.subscribe(NoteEvent.DOCUMENT_RENAMED, this.handleDocRenamed);
 		EventEmitter.subscribe(NoteEvent.COLLECTION_RENAMED, this.handleCollectionRenamed);
 		EventEmitter.subscribe(NoteEvent.PULL_EVENT, this.handlePullEvent);
+		EventEmitter.subscribe(NoteEvent.DOCUMENT_PATH_CHANGED, this.handleDocumentPathChanged);
+		EventEmitter.subscribe(NoteEvent.DOCUMENT_MOVED, this.handleDocumentMoved);
+	}
+
+	#isOwnMove(params: mixed): boolean
+	{
+		const operationId = params?.operationId;
+
+		return Type.isStringFilled(operationId)
+			&& Boolean(this.isOwnMoveOperation(operationId, params?.initiatorUserId))
+		;
+	}
+
+	// The path of the open article after a move (the fields of C3): only the path changes, the editor is
+	// not remounted. A new base takes the pull watch along, as a refresh of the rights does.
+	applyDocumentPath(path: Object): void
+	{
+		if (!Type.isPlainObject(path))
+		{
+			return;
+		}
+
+		this.state.collectionTitle = String(path.collectionTitle ?? '');
+		this.state.collectionEmoji = normalizeEmoji(path.collectionEmoji);
+		if (Type.isStringFilled(path.collectionState))
+		{
+			this.state.collectionState = path.collectionState;
+		}
+
+		this.state.ancestors = Array.isArray(path.ancestors) ? path.ancestors : [];
+		this.#switchCollection(Number(path.collectionId) || 0);
+	}
+
+	// documentMove flips state.collectionId - re-extend pull watch on the new collection so cascade/ACL
+	// pushes land on this tab.
+	#switchCollection(nextCollectionId: number): void
+	{
+		const previousCollectionId = Number(this.state.collectionId) || 0;
+		this.state.collectionId = nextCollectionId;
+		if (nextCollectionId <= 0 || nextCollectionId === previousCollectionId)
+		{
+			return;
+		}
+
+		const provider = this.providerLifecycle.provider;
+		if (provider && Type.isFunction(provider.refreshCollectionWatch))
+		{
+			provider.collectionId = nextCollectionId;
+			provider.refreshCollectionWatch();
+		}
 	}
 
 	#applyDocumentRenameFromPull(params: Object): void
@@ -245,11 +503,13 @@ class DocumentFeatureController
 		if (Number(this.getDocumentId()) === id)
 		{
 			const changed = this.state.title !== title;
+			this.#dropTitleDefault(title);
 			this.state.title = title;
 			this.state.titleDraft = title;
 			this.editorMount.vm?.updateTitle?.(title);
 
 			// See applyRemoteTitle: keep document.title in sync; guard the twin provider path.
+			this.#countTitleRevision(title);
 			if (changed)
 			{
 				this.#emitDocumentRenamed(title);
@@ -263,6 +523,60 @@ class DocumentFeatureController
 				Number(ancestor?.id) === id ? { ...ancestor, title } : ancestor
 			));
 			this.state.ancestors = next;
+		}
+	}
+
+	// A push names only what changed: a payload without the key leaves the emoji alone, null removes it.
+	#applyDocumentEmojiFromPull(params: Object): void
+	{
+		const id = Number(params.documentId);
+		if (!Number.isInteger(id) || id <= 0 || !('emoji' in params))
+		{
+			return;
+		}
+
+		const emoji = normalizeEmoji(params.emoji);
+		const series = this.#emojiSeries.get(id);
+		if (series)
+		{
+			series.confirmed = emoji;
+			series.pulled = true;
+		}
+
+		if (Number(this.getDocumentId()) === id)
+		{
+			this.state.emoji = emoji;
+			this.editorMount.vm?.updateEmoji?.(emoji);
+		}
+
+		if (Array.isArray(this.state.ancestors) && this.state.ancestors.some((ancestor) => Number(ancestor?.id) === id))
+		{
+			this.state.ancestors = this.state.ancestors.map((ancestor) => (
+				Number(ancestor?.id) === id ? { ...ancestor, emoji } : ancestor
+			));
+		}
+	}
+
+	#applyCollectionEmojiFromPull(params: Object): void
+	{
+		const id = Number(params.collectionId);
+		if (!Number.isInteger(id) || id <= 0 || !('emoji' in params))
+		{
+			return;
+		}
+
+		if (Number(this.state.collectionId) === id)
+		{
+			this.state.collectionEmoji = normalizeEmoji(params.emoji);
+		}
+	}
+
+	#countTitleRevision(title: string): void
+	{
+		if (title !== this.#revisionTitle)
+		{
+			this.#revisionTitle = title;
+			this.#titleRevision += 1;
 		}
 	}
 
@@ -302,6 +616,12 @@ class DocumentFeatureController
 		return Boolean(this.state.canEdit);
 	}
 
+	// The same window as the slot above the title.
+	openEmojiPicker(): void
+	{
+		this.editorMount.vm?.openEmojiPicker?.();
+	}
+
 	getDocumentTitle(): string
 	{
 		return String(this.state.title || '');
@@ -325,11 +645,10 @@ class DocumentFeatureController
 
 	collectionLabel(): string
 	{
-		if (this.state.isTrashed || this.state.isArchived)
-		{
-			return '';
-		}
-
+		// A deleted or archived document names its base too - the lists it is read from are grouped
+		// by base, and the path repeats that: "Archive > Knowledge base > Document". The name is not
+		// a link there (see DocumentHeader.canOpenCollection); an orphan of the bin, whose base is
+		// gone for good, carries no name and gets no segment.
 		// Shared access has no collectionId (the workspace is closed to this user), but the
 		// container name is still shown — as plain text, see DocumentHeader.pathCrumbs.
 		if (!this.state.sharedAccess && !this.state.collectionId)
@@ -374,6 +693,16 @@ class DocumentFeatureController
 	{
 		if (documentData?.contentFormat !== 'md')
 		{
+			return;
+		}
+
+		// A visitor never converts a document into the collaborative format: this whole path exists to
+		// write a baseline, and writing is what the public circuit has no right to. The markdown the
+		// response carried is already mounted read-only, so there is nothing left to do here.
+		if (this.isPublicMode)
+		{
+			this.state.collaborationStatus = CollaborationStatus.DISCONNECTED;
+
 			return;
 		}
 
@@ -470,7 +799,7 @@ class DocumentFeatureController
 				return;
 			}
 			this.providerLifecycle.startIdleTracking();
-			this.editorMount.unmount();
+			this.#unmountForRemount();
 			await this.nextTick();
 			// Remount with the CURRENT mode, not a hardcoded false: genesis runs after isLoading is
 			// cleared, so the user can enter edit mode while it is still in flight. Remounting
@@ -497,7 +826,7 @@ class DocumentFeatureController
 				await this.nextTick();
 				await this.#mountEditorWithContext(false);
 			}
-			showErrorToast(extractErrorMessage(error, this.messages.loadError));
+			showErrorToast(error?.message || this.messages.loadError);
 		}
 		finally
 		{
@@ -530,6 +859,13 @@ class DocumentFeatureController
 			return;
 		}
 
+		if (this.#isStaleOverwrite(params))
+		{
+			this.#settleClaimOfDroppedOverwrite(params);
+
+			return;
+		}
+
 		if (this.handledContentOverwriteDocumentId === documentId)
 		{
 			// Kept for after the rebuild in flight, not dropped: it reports a change of its own, and the
@@ -539,22 +875,122 @@ class DocumentFeatureController
 			return;
 		}
 
+		await this.#runUnderOverwriteLatch(documentId, () => this.#rebuildAfterContentOverwritten(documentId, params));
+		await this.#drainQueuedContentOverwrite();
+	}
+
+	// The latch is keyed by document, and the pass holding it is kept so that a re-read asked for from
+	// outside (reloadContentAfterRestore) can wait for it instead of running next to it. Released only
+	// by the pass that took it: a rebuild of the previous document finishing late must not free the
+	// claim of the rebuild running now.
+	async #runUnderOverwriteLatch(documentId: number, task: () => Promise<mixed>): Promise<mixed>
+	{
 		this.handledContentOverwriteDocumentId = documentId;
+		const pass = task();
+		this.#overwritePass = pass;
 		try
 		{
-			await this.#rebuildAfterContentOverwritten(documentId, params);
+			return await pass;
 		}
 		finally
 		{
-			// Release only what this pass claimed: a rebuild of the previous document finishing late
-			// must not free the claim of the rebuild running now.
 			if (this.handledContentOverwriteDocumentId === documentId)
 			{
 				this.handledContentOverwriteDocumentId = 0;
 			}
+
+			if (this.#overwritePass === pass)
+			{
+				this.#overwritePass = null;
+			}
+		}
+	}
+
+	async #waitForOverwritePass(documentId: number): Promise<void>
+	{
+		while (this.handledContentOverwriteDocumentId === documentId && this.#overwritePass !== null)
+		{
+			try
+			{
+				// eslint-disable-next-line no-await-in-loop
+				await this.#overwritePass;
+			}
+			catch
+			{
+				// The pass reports its own failure; here it only had to end.
+			}
+		}
+	}
+
+	// A push dropped as already shown may still be the one this tab's restore is waiting for. If newer
+	// text than that operation's is on screen, the restore has nothing left to bring: its claim is
+	// settled without a rebuild. Otherwise what is shown may be older than the restore - the stamp
+	// that dropped the push came from the loaded snapshot, not from an overwrite that was shown - and
+	// the document is read again rather than claimed done.
+	#settleClaimOfDroppedOverwrite(params: Object): void
+	{
+		const operationId = String(params?.operationId ?? '');
+		if (operationId === '' || operationId !== this.expectedContentOverwriteOperationId)
+		{
+			return;
 		}
 
+		const documentId = Number(this.getDocumentId());
+		const ts = Number(params?.ts);
+		if (this.#shownOverwriteTs > ts)
+		{
+			this.expectedContentOverwriteOperationId = '';
+			this.#markOperationHandled(operationId, ts);
+			this.onContentRefreshed?.({ documentId, operationId, source: 'superseded' });
+
+			return;
+		}
+
+		void this.reloadContentAfterRestore(operationId);
+	}
+
+	// The document is read again on behalf of a restore whose push did not come (or is not coming: the
+	// answer said so). Same path and same latch as a pushed overwrite, so a late push and this read
+	// cannot both rebuild the editor: whichever runs second finds the operation handled.
+	//
+	// @return true when the text the restore wrote is on screen, false when the read failed or no
+	//         longer belongs to the document on screen.
+	async reloadContentAfterRestore(operationId: ?string): Promise<boolean>
+	{
+		const documentId = Number(this.getDocumentId());
+		if (documentId <= 0)
+		{
+			return false;
+		}
+
+		const claimedId = String(operationId ?? '');
+		await this.#waitForOverwritePass(documentId);
+		if (Number(this.getDocumentId()) !== documentId)
+		{
+			return false;
+		}
+
+		if (claimedId !== '' && this.#handledOperationIds.has(claimedId))
+		{
+			return true;
+		}
+
+		if (claimedId !== '' && this.expectedContentOverwriteOperationId === claimedId)
+		{
+			this.expectedContentOverwriteOperationId = '';
+		}
+
+		const shown = await this.#runUnderOverwriteLatch(
+			documentId,
+			() => this.#rebuildAfterContentOverwritten(
+				documentId,
+				{ documentId, operationId: claimedId },
+				{ source: 'reread', claimed: true },
+			),
+		);
 		await this.#drainQueuedContentOverwrite();
+
+		return shown === true;
 	}
 
 	// One pass for whatever arrived while the previous one was running. Not a loop of its own: the pass
@@ -573,7 +1009,12 @@ class DocumentFeatureController
 		await this.#handleRemoteContentOverwritten(queued);
 	}
 
-	async #rebuildAfterContentOverwritten(documentId: number, params: Object): Promise<void>
+	// @return true when the overwritten text is on screen now.
+	async #rebuildAfterContentOverwritten(
+		documentId: number,
+		params: Object,
+		{ source = 'push', claimed = false }: { source?: string, claimed?: boolean } = {},
+	): Promise<boolean>
 	{
 		// [NEW-B] PushNotificationService::sendDocumentContentOverwritten deliberately does NOT
 		// exclude the initiator (unlike documentArchive/documentDelete) — an out-of-band overwrite
@@ -597,38 +1038,43 @@ class DocumentFeatureController
 		// REST rewrite by an integration running under this very account is not this user's doing.
 		// Consumed either way: a restore made outside an edit session takes the ordinary path anyway, and a
 		// claim left standing for an operation already reported would be a claim on the next push.
-		const wasAskedForHere = this.#consumeExpectedContentOverwrite(params?.operationId);
+		const operationId = String(params?.operationId ?? '');
+		const wasAskedForHere = this.#consumeExpectedContentOverwrite(operationId, params?.initiatorUserId) || claimed;
 		if (this.isEditMode() && !wasAskedForHere)
 		{
 			await this.#keepLocalContentAfterOverwrite(documentId, isAuthorKnown && !isOwnAction);
+			// Handled, so a replay does not take the edit session apart again - but not shown: the
+			// watermark stays where the screen is.
+			this.#markOperationHandled(operationId, Number(params?.ts));
 
-			return;
+			return false;
 		}
 
-		const requestId = this.state.loadRequestId + 1;
-		this.state.loadRequestId = requestId;
-
-		let response = null;
-		try
+		// The rebuild reads the document through the collaboration read, which the public circuit does not
+		// have. A visitor keeps what is on screen until they reload the page themselves: stale text beats
+		// a 401 in the console and beats a document that stops drawing halfway.
+		if (this.isPublicMode)
 		{
-			response = await DocumentService.loadForCollaboration({ documentId });
-		}
-		catch (error)
-		{
-			showErrorToast(extractErrorMessage(error, this.messages.loadError));
-
-			return;
+			return false;
 		}
 
 		// Read first, tear down second. A re-read that failed, was superseded by a newer load, or landed
 		// after the user moved on leaves the editor exactly as it is, provider included: staying with the
 		// current state beats dismantling the editor with nothing to put in its place.
-		if (this.state.loadRequestId !== requestId || Number(this.getDocumentId()) !== documentId)
+		const read = await this.#readOverwrittenDocument(documentId, source !== 'reread');
+		if (read === null)
 		{
-			return;
+			return false;
 		}
 
-		const data = response?.data ?? {};
+		const { data, titleOutdated } = read;
+		// The title travels with the text: a restore brings back both. Unless the title on screen changed
+		// while the document was being read, twice over - then the screen has the newer one.
+		if (!titleOutdated && Type.isStringFilled(data.title))
+		{
+			this.applyRemoteTitle(data.title);
+		}
+
 		const contentFormat = String(data.contentFormat ?? 'md');
 		const patches = Array.isArray(data.patches) ? data.patches : [];
 		const lastPatchId = data.lastPatchId ?? null;
@@ -667,8 +1113,12 @@ class DocumentFeatureController
 		{
 			this.state.createdAt = data.createdAt;
 		}
+		if (typeof data.updatedAt === 'string' && data.updatedAt !== '')
+		{
+			this.state.updatedAt = data.updatedAt;
+		}
 		this.state.content = this.resolveDocumentContent(documentData);
-		this.editorMount.unmount();
+		this.#unmountForRemount();
 		await this.nextTick();
 		await this.#mountEditorWithContext(this.isEditMode());
 
@@ -707,7 +1157,7 @@ class DocumentFeatureController
 			this.providerLifecycle.startIdleTracking();
 			// The editor was mounted above with provider=null (just destroyed); remount so its
 			// collaboration binding (ySync/flush/pull) attaches to the freshly created provider.
-			this.editorMount.unmount();
+			this.#unmountForRemount();
 			await this.nextTick();
 			await this.#mountEditorWithContext(this.isEditMode());
 			if (this.providerLifecycle.provider)
@@ -729,6 +1179,137 @@ class DocumentFeatureController
 		{
 			this.#notifyContentOverwritten();
 		}
+
+		this.#markOverwriteShown(operationId, Number(params?.ts));
+		this.onContentRefreshed?.({
+			documentId,
+			operationId: wasAskedForHere && operationId !== '' ? operationId : null,
+			source,
+		});
+
+		return true;
+	}
+
+	// The read behind a rebuild. A rename that lands on the screen while the read is in the air makes
+	// the title it brings back stale, so the document is read once more; a second rename during that
+	// read leaves the screen's title alone. A read reported as failed shows its error unless the caller
+	// reports failures its own way.
+	//
+	// @return null when the read failed, was superseded by a newer load, or the user moved on.
+	async #readOverwrittenDocument(documentId: number, reportError: boolean): Promise<?Object>
+	{
+		let data = {};
+		for (let attempt = 0; attempt < 2; attempt++)
+		{
+			const requestId = this.state.loadRequestId + 1;
+			this.state.loadRequestId = requestId;
+			const titleRevision = this.#titleRevision;
+
+			try
+			{
+				// eslint-disable-next-line no-await-in-loop
+				data = (await getDocumentService().loadForCollaboration({ documentId })) ?? {};
+			}
+			catch (error)
+			{
+				if (reportError)
+				{
+					showErrorToast(error?.message || this.messages.loadError);
+				}
+
+				return null;
+			}
+
+			if (this.state.loadRequestId !== requestId || Number(this.getDocumentId()) !== documentId)
+			{
+				return null;
+			}
+
+			if (this.#titleRevision === titleRevision)
+			{
+				return { data, titleOutdated: false };
+			}
+		}
+
+		return { data, titleOutdated: true };
+	}
+
+	// The text of this overwrite is on screen: what is older is shown too, and the names kept only to
+	// reject replays older than that go - the stamp rejects them by itself now.
+	#markOverwriteShown(operationId: string, ts: number): void
+	{
+		const stamp = Number.isInteger(ts) && ts > 0 ? ts : this.#shownContentTimestamp();
+		this.#shownOverwriteTs = Math.max(this.#shownOverwriteTs, stamp);
+
+		const shown = this.#shownTimestamp();
+		this.#handledOperationIds.forEach((handledTs, handledId) => {
+			if (handledTs < shown)
+			{
+				this.#handledOperationIds.delete(handledId);
+			}
+		});
+
+		// A read has no stamp of its own; it stands for everything shown so far, which keeps its name
+		// until the watermark moves past it.
+		this.#markOperationHandled(operationId, stamp > 0 ? stamp : shown);
+	}
+
+	#markOperationHandled(operationId: string, ts: number): void
+	{
+		if (operationId === '')
+		{
+			return;
+		}
+
+		this.#handledOperationIds.set(operationId, Number.isInteger(ts) && ts > 0 ? ts : this.#shownTimestamp());
+	}
+
+	#shownTimestamp(): number
+	{
+		return Math.max(this.#shownOverwriteTs, this.#shownContentTimestamp());
+	}
+
+	/**
+	 * A push that is not newer than what the editor has already taken in announces nothing: whatever
+	 * it reports is on screen. Channels replay their backlog to every reconnecting client, so
+	 * without this one stale overwrite would rebuild the editor and claim "changed by someone else"
+	 * again on every reconnect - on a flaky connection, endlessly.
+	 *
+	 * Two things count as "already taken in": the change the loaded content is at, and the last
+	 * overwrite this session put on screen. The second one carries the check alone when the first is
+	 * unknown - the loaded snapshot reports no time of its own unless the change that produced it
+	 * has recorded authors. An overwrite received but not shown (the read failed, an edit session
+	 * kept its text) moves neither; its name alone keeps its replay out.
+	 */
+	#isStaleOverwrite(params: Object): boolean
+	{
+		const operationId = String(params?.operationId ?? '');
+		if (operationId !== '' && this.#handledOperationIds.has(operationId))
+		{
+			return true;
+		}
+
+		const ts = Number(params?.ts);
+		if (!Number.isInteger(ts) || ts <= 0)
+		{
+			return false;
+		}
+
+		// Seconds are coarse: a named overwrite in the second already shown may be a write of its own,
+		// and only its name can tell. One without a name has nothing but the stamp.
+		return operationId === '' ? ts <= this.#shownTimestamp() : ts < this.#shownTimestamp();
+	}
+
+	/**
+	 * When the content the editor is showing was last changed, in seconds. Both this and the push
+	 * timestamp come from the server clock, so they are comparable; zero means the loaded snapshot
+	 * said nothing about its own age.
+	 */
+	#shownContentTimestamp(): number
+	{
+		const ms = Date.parse(String(this.state.lastChange?.time || ''));
+
+		return Number.isNaN(ms) ? 0 : Math.floor(ms / 1000);
 	}
 
 	// Detaches an open edit session from a document that has been overwritten out of band: the provider
@@ -738,7 +1319,8 @@ class DocumentFeatureController
 	// text the server has already replaced, and writing it back would overwrite the change that just
 	// arrived. The document is not re-read either, which is the point - a re-read is what would bring the
 	// replacing text here. The activity chip therefore keeps the time it was mounted with; the toast, not
-	// the chip, is what tells the user the document has moved on without them.
+	// the chip, is what tells the user the document has moved on without them. The remount still drops
+	// whatever past state the page had put into the editor, so the page is told to paint it again.
 	async #keepLocalContentAfterOverwrite(documentId: number, isForeignAuthor: boolean): Promise<void>
 	{
 		// Read before anything is torn down: this snapshot is the user's work. A read that fails leaves
@@ -768,7 +1350,7 @@ class DocumentFeatureController
 		{
 			this.state.content = rescued;
 		}
-		this.editorMount.unmount();
+		this.#unmountForRemount();
 		await this.nextTick();
 		// A navigation may have started while the tick resolved. Mounting here would then paint the text
 		// of the document being left over the one being opened, and the navigation would mount again.
@@ -780,6 +1362,7 @@ class DocumentFeatureController
 		await this.#mountEditorWithContext(this.isEditMode());
 		this.#applyEditorState();
 		this.#restoreCaretPosition(caret);
+		this.onContentRefreshed?.({ documentId, operationId: null, source: 'kept' });
 	}
 
 	// Null unless the caret was inside the editor body: focus that was somewhere else (the title, a
@@ -844,9 +1427,7 @@ class DocumentFeatureController
 			return;
 		}
 
-		this.handledContentOverwriteDocumentId = documentId;
-		try
-		{
+		await this.#runUnderOverwriteLatch(documentId, async () => {
 			// Someone reading has nothing queued and nothing to rescue, so there is nothing to keep: the
 			// provider goes and the outcome is settled without a word (a reader is told nothing - see
 			// #settleCollaborationOutcome). The refusal came from a patch, so this is the rare case of a
@@ -864,14 +1445,7 @@ class DocumentFeatureController
 			// The author of the replacement is not known here - a refusal carries no author - so the notice
 			// is the general one about saving being closed rather than the one naming someone else's change.
 			await this.#keepLocalContentAfterOverwrite(documentId, false);
-		}
-		finally
-		{
-			if (this.handledContentOverwriteDocumentId === documentId)
-			{
-				this.handledContentOverwriteDocumentId = 0;
-			}
-		}
+		});
 
 		// This path holds the same latch, so a push that arrived under it is waiting in the same slot.
 		await this.#drainQueuedContentOverwrite();
@@ -889,18 +1463,13 @@ class DocumentFeatureController
 	// text over an open edit session. Named, the tab recognises its own operation and treats every other
 	// as what it is.
 	//
-	// Only a collaborative document is worth claiming: OverwriteDocumentContentCommand sends the push
-	// for a document it demotes, and nothing is demoted when the text was plain markdown already. A claim
-	// made there would find no push to spend itself on.
+	// Claimed whatever the format of the document: whether a push follows is told by the answer to the
+	// request (contentPushed), and a claim with no push coming is settled by reading the document again
+	// (reloadContentAfterRestore).
 	//
-	// @return the identifier to send with the request, or null when there is nothing to claim.
-	expectContentOverwrite(): ?string
+	// @return the identifier to send with the request.
+	expectContentOverwrite(): string
 	{
-		if (!this.providerLifecycle.provider)
-		{
-			return null;
-		}
-
 		this.expectedContentOverwriteOperationId = createOperationId();
 
 		return this.expectedContentOverwriteOperationId;
@@ -911,13 +1480,21 @@ class DocumentFeatureController
 		this.expectedContentOverwriteOperationId = '';
 	}
 
-	// Spent only by the push that names the same operation. A push naming another, or naming none at all -
-	// which is every REST overwrite - is somebody else's write and leaves the claim where it is: the
-	// restore it belongs to has its own push still coming.
-	#consumeExpectedContentOverwrite(operationId: mixed): boolean
+	// Spent only by the push that names the same operation and this user as its initiator. A push naming
+	// another operation - a REST overwrite carries a name of the server's own - is somebody else's write and
+	// leaves the claim where it is: the restore it belongs to has its own push still coming. So does a
+	// push with our id from another user, or one that does not name its initiator: the id alone is
+	// readable by everyone who receives the push of the document.
+	#consumeExpectedContentOverwrite(operationId: mixed, initiatorUserId: mixed): boolean
 	{
 		const claimed = String(this.expectedContentOverwriteOperationId || '');
 		if (claimed === '' || String(operationId ?? '') !== claimed)
+		{
+			return false;
+		}
+
+		const initiator = Number(initiatorUserId);
+		if (!Number.isInteger(initiator) || initiator <= 0 || initiator !== Number(this.state.currentUser?.id))
 		{
 			return false;
 		}
@@ -953,6 +1530,204 @@ class DocumentFeatureController
 		void this.providerLifecycle.destroy({ materialize: false, discardPending: true });
 		PatchPersistence.clear(documentId);
 		this.state.collaborationStatus = CollaborationStatus.DISCONNECTED;
+	}
+
+	// The stored collaborative state cannot be read. Someone who may edit asks the server to drop it and
+	// reads the document again: it comes back as markdown and is rebuilt the way a restored version is.
+	async #recoverBrokenDocument(params: Object): Promise<void>
+	{
+		const documentId = Number(params?.documentId) || 0;
+		if (documentId <= 0 || Number(this.getDocumentId()) !== documentId)
+		{
+			return;
+		}
+
+		if (this.isPublicMode)
+		{
+			this.#failBrokenDocumentRecovery(documentId);
+
+			return;
+		}
+
+		if (!this.canEdit())
+		{
+			await this.#showBrokenDocumentToReader(documentId);
+
+			return;
+		}
+
+		const resets = this.#brokenStateResets.get(documentId) ?? 0;
+		if (resets >= 2)
+		{
+			this.#failBrokenDocumentRecovery(documentId);
+
+			return;
+		}
+
+		this.#brokenStateResets.set(documentId, resets + 1);
+		const recovery = { documentId };
+		this.#brokenStateRecovery = recovery;
+		try
+		{
+			await this.#resetAndReread(documentId, params);
+		}
+		finally
+		{
+			if (this.#brokenStateRecovery === recovery)
+			{
+				this.#brokenStateRecovery = null;
+			}
+		}
+	}
+
+	async #resetAndReread(documentId: number, params: Object): Promise<void>
+	{
+		const operationId = this.expectContentOverwrite();
+		let outcome = '';
+		try
+		{
+			({ outcome } = await getDocumentService().resetBrokenState({
+				documentId,
+				yjsStateChecksum: String(params?.yjsStateChecksum ?? ''),
+				operationId,
+			}));
+		}
+		catch
+		{
+			this.#cancelExpectedContentOverwriteOf(operationId);
+			this.#failBrokenDocumentRecovery(documentId);
+
+			return;
+		}
+
+		// The user may have moved to another document meanwhile: it is not the one to read again.
+		const isSameDocument = Number(this.getDocumentId()) === documentId;
+		const isReset = outcome === 'reset';
+		if (!isReset || !isSameDocument)
+		{
+			this.#cancelExpectedContentOverwriteOf(operationId);
+		}
+
+		if (!isSameDocument)
+		{
+			return;
+		}
+
+		const isShown = await this.reloadContentAfterRestore(isReset ? operationId : null);
+		if (!isShown)
+		{
+			this.#failBrokenDocumentRecovery(documentId);
+		}
+	}
+
+	// Releases only the claim of this operation: a newer one belongs to another request.
+	#cancelExpectedContentOverwriteOf(operationId: string): void
+	{
+		if (this.expectedContentOverwriteOperationId === operationId)
+		{
+			this.cancelExpectedContentOverwrite();
+		}
+	}
+
+	// A reader cannot repair the document, so it is shown from its stored text, read only and without a
+	// provider. A document somebody has repaired meanwhile comes back as markdown and opens the usual way.
+	async #showBrokenDocumentToReader(documentId: number): Promise<void>
+	{
+		await this.#waitForOverwritePass(documentId);
+		if (Number(this.getDocumentId()) !== documentId)
+		{
+			return;
+		}
+
+		const outcome = await this.#runUnderOverwriteLatch(
+			documentId,
+			() => this.#showStoredTextOfBrokenDocument(documentId),
+		);
+		await this.#drainQueuedContentOverwrite();
+		if (Number(this.getDocumentId()) !== documentId)
+		{
+			return;
+		}
+
+		if (outcome === 'repaired')
+		{
+			const isShown = await this.reloadContentAfterRestore(null);
+			if (isShown)
+			{
+				return;
+			}
+		}
+
+		if (outcome !== 'shown')
+		{
+			this.#failBrokenDocumentRecovery(documentId);
+		}
+	}
+
+	// @return 'shown' when the stored text is on screen, 'repaired' when the document is markdown again,
+	//         'failed' otherwise.
+	async #showStoredTextOfBrokenDocument(documentId: number): Promise<string>
+	{
+		let data = null;
+		try
+		{
+			data = await getDocumentService().loadForCollaboration({ documentId, withMarkdown: true });
+		}
+		catch
+		{
+			return 'failed';
+		}
+
+		if (Number(this.getDocumentId()) !== documentId)
+		{
+			return 'failed';
+		}
+
+		const contentFormat = String(data?.contentFormat ?? '');
+		if (contentFormat === 'md')
+		{
+			return 'repaired';
+		}
+
+		const markdown = data?.markdown ?? null;
+		if (contentFormat !== 'yjs' || !(Type.isString(markdown) || Type.isPlainObject(markdown)))
+		{
+			return 'failed';
+		}
+
+		this.state.content = this.resolveDocumentContent({ contentFormat: 'md', markdown });
+		this.#unmountForRemount();
+		await this.nextTick();
+		if (Number(this.getDocumentId()) !== documentId)
+		{
+			return 'failed';
+		}
+
+		await this.#mountEditorWithContext(this.isEditMode());
+		this.#applyEditorState();
+		this.#settleCollaborationOutcome(documentId, '');
+
+		return 'shown';
+	}
+
+	// Settled here rather than by the lifecycle, which leaves a corrupted attempt to this layer. The recovery
+	// stays out of sight, so the settlement adds no message either.
+	#failBrokenDocumentRecovery(documentId: number): void
+	{
+		if (Number(this.getDocumentId()) !== documentId)
+		{
+			return;
+		}
+
+		this.#settleCollaborationOutcome(documentId, '');
+	}
+
+	#handleGenesisFailed(documentId: number): void
+	{
+		if (documentId > 0 && Number(this.getDocumentId()) === documentId)
+		{
+			this.state.genesisFailedDocumentId = documentId;
+		}
 	}
 
 	#isCollaborationUnavailable(documentId: number): boolean
@@ -1028,29 +1803,36 @@ class DocumentFeatureController
 
 	#notifyContentOverwritten(): void
 	{
-		const center = BX?.UI?.Notification?.Center;
-		if (center && typeof center.notify === 'function')
-		{
-			center.notify({
-				content: BX.message('NOTE_EDITOR_CONTENT_OVERWRITTEN'),
-				position: 'top-right',
-				autoHideDelay: 5000,
-			});
-		}
+		notify({
+			content: BX.message('NOTE_EDITOR_CONTENT_OVERWRITTEN'),
+			position: 'top-right',
+			autoHideDelay: 5000,
+		});
 	}
 
 	applyLoadedDocument(documentData: DocumentData): void
 	{
 		// A document read anew is a new baseline: an unspent claim from before it belongs to a text that
-		// is no longer on screen.
+		// is no longer on screen, and what was shown or handled before describes another text.
 		this.expectedContentOverwriteOperationId = '';
+		this.#shownOverwriteTs = 0;
+		this.#handledOperationIds.clear();
 		this.state.collectionId = Number(documentData.collectionId || 0);
 		this.state.collectionTitle = String(documentData.collectionTitle || '');
+		this.state.collectionEmoji = normalizeEmoji(documentData.collectionEmoji);
+		// An answer built before the field shipped names no state, and the base is read as live -
+		// which is what the overwhelming majority of them are.
+		this.state.collectionState = String(documentData.collectionState || 'live');
 		this.state.ancestors = Array.isArray(documentData.ancestors) ? documentData.ancestors : [];
-		this.state.canEdit = Boolean(documentData.canEdit);
+		this.#hydratePublicAncestors(Number(this.getDocumentId()));
+		this.state.canEdit = this.#allowedToEdit(Boolean(documentData.canEdit), Boolean(documentData.isTemplate));
+		// Before the provider is created, which takes the right at birth.
+		this.providerLifecycle.setCanEdit(this.state.canEdit);
 		this.state.canEditCollection = Boolean(documentData.canEditCollection);
 		this.state.canManagePermissions = Boolean(documentData.canManagePermissions);
 		this.state.isMain = Boolean(documentData.isMain);
+		this.state.isTemplate = Boolean(documentData.isTemplate);
+		this.state.templateIsPublic = this.state.isTemplate && documentData.template?.isPublic === true;
 		this.state.isArchived = Boolean(documentData.isArchived);
 		this.state.archivedAt = documentData.archivedAt ?? null;
 		this.state.isTrashed = Boolean(documentData.isTrashed);
@@ -1059,9 +1841,18 @@ class DocumentFeatureController
 		this.state.isOrphan = Boolean(documentData.isOrphan);
 		this.state.canRestore = Boolean(documentData.canRestore);
 		this.state.canHardDelete = Boolean(documentData.canHardDelete);
+		// The size of the level of the node, added to the open context. Missing from an older
+		// answer, and then the screen simply draws no counter.
+		this.state.childCount = Number(documentData.childCount) || 0;
+		this.state.hasChildren = Boolean(documentData.hasChildren);
+		this.state.trashExpiresAt = documentData.trashExpiresAt ?? null;
+		this.state.trashedWithCollection = Boolean(documentData.trashedWithCollection);
 		this.state.sharedAccess = Boolean(documentData.sharedAccess);
 		this.state.title = String(documentData.title || '');
 		this.state.titleDraft = this.state.title;
+		this.state.isTitleDefault = Boolean(documentData.isTitleDefault);
+		this.#revisionTitle = this.state.title;
+		this.state.emoji = normalizeEmoji(documentData.emoji);
 		this.state.content = this.resolveDocumentContent(documentData);
 		// [#6] Base snapshot for the views widget — null falls back to its own getViews call.
 		this.state.initialViews = Type.isPlainObject(documentData.views) ? documentData.views : null;
@@ -1069,6 +1860,8 @@ class DocumentFeatureController
 		// older answer, or the feature switched off) stays null — the widget then reads the count
 		// itself and gets a neutral zero, which renders no chip at all.
 		this.state.initialBacklinks = Type.isPlainObject(documentData.backlinks) ? documentData.backlinks : null;
+		// An answer without the key (an older backend) leaves every file to the resolver.
+		this.state.initialFiles = Type.isPlainObject(documentData.files) ? documentData.files : null;
 		// [#2] Bootstrap snapshot for the activity-line chip — already normalized upstream in
 		// note.app's route-document-resolver.js (or null if the backend has nothing to report yet).
 		this.state.lastChange = Type.isPlainObject(documentData.lastChange) ? documentData.lastChange : null;
@@ -1076,6 +1869,11 @@ class DocumentFeatureController
 		// ...row). Used for the chip's "Created …" fallback when there is no last-change info.
 		this.state.createdAt = typeof documentData.createdAt === 'string' && documentData.createdAt !== ''
 			? documentData.createdAt
+			: null;
+		// The date of the last change - the only piece of the meta line a visitor keeps besides the
+		// incoming links. Read from the public answer, which reports it as updatedAt.
+		this.state.updatedAt = typeof documentData.updatedAt === 'string' && documentData.updatedAt !== ''
+			? documentData.updatedAt
 			: null;
 		// Bell state — null falls back to the bell's own getState call on mount.
 		this.state.initialSubscription = Type.isPlainObject(documentData.subscription) ? documentData.subscription : null;
@@ -1090,6 +1888,30 @@ class DocumentFeatureController
 		this.applyCollaborationContext(collaborationContext);
 	}
 
+	// The chain of parents of the public circuit. The combat answer already carries it, truncated by the
+	// server at the first parent the reader may not see; the public answer carries none at all, so it is
+	// walked here over the tree of the shared scope. Deliberately not awaited: the breadcrumb fills in
+	// when the tree arrives, and the document does not wait for it.
+	#hydratePublicAncestors(documentId: number): void
+	{
+		if (!this.isPublicMode || !(documentId > 0))
+		{
+			return;
+		}
+
+		void getDocumentService().readPublicTree()
+			.then((tree) => {
+				// The visitor may have moved on to another document while the tree was in flight.
+				if (Number(this.getDocumentId()) === documentId)
+				{
+					this.state.ancestors = buildAncestorsFromTree(tree, documentId);
+				}
+			})
+			.catch(() => {
+				// A path that could not be read is no path: the breadcrumb keeps the base and the document.
+			});
+	}
+
 	applyDocumentPreview(preview: mixed): void
 	{
 		if (!Type.isPlainObject(preview))
@@ -1102,6 +1924,11 @@ class DocumentFeatureController
 		{
 			this.state.title = previewTitle;
 			this.state.titleDraft = previewTitle;
+		}
+
+		if ('emoji' in preview)
+		{
+			this.state.emoji = normalizeEmoji(preview.emoji);
 		}
 
 		const previewCollectionId = Number(preview.collectionId ?? 0);
@@ -1121,6 +1948,7 @@ class DocumentFeatureController
 			this.state.ancestors = preview.ancestors.map((ancestor) => ({
 				id: Number(ancestor?.id) || 0,
 				title: String(ancestor?.title ?? ''),
+				...(Type.isPlainObject(ancestor) && 'emoji' in ancestor ? { emoji: normalizeEmoji(ancestor.emoji) } : {}),
 			})).filter((ancestor) => ancestor.id > 0);
 		}
 	}
@@ -1134,12 +1962,18 @@ class DocumentFeatureController
 		await this.providerLifecycle.destroy();
 		this.state.isSaving = false;
 		this.state.mode = 'view';
+		this.state.genesisFailedDocumentId = 0;
+		this.state.emoji = null;
 		this.state.collectionTitle = '';
+		this.state.collectionEmoji = null;
+		this.state.collectionState = 'live';
 		this.state.ancestors = [];
 		this.state.canEdit = false;
 		this.state.canEditCollection = false;
 		this.state.canManagePermissions = false;
 		this.state.isMain = false;
+		this.state.isTemplate = false;
+		this.state.templateIsPublic = false;
 		this.state.isArchived = false;
 		this.state.archivedAt = null;
 		this.state.isTrashed = false;
@@ -1148,13 +1982,19 @@ class DocumentFeatureController
 		this.state.isOrphan = false;
 		this.state.canRestore = false;
 		this.state.canHardDelete = false;
+		this.state.childCount = 0;
+		this.state.hasChildren = false;
+		this.state.trashExpiresAt = null;
+		this.state.trashedWithCollection = false;
 		this.state.sharedAccess = false;
 		this.state.readOnly = false;
 		this.state.currentUser = {};
 		this.state.initialViews = null;
 		this.state.initialBacklinks = null;
+		this.state.initialFiles = null;
 		this.state.lastChange = null;
 		this.state.createdAt = null;
+		this.state.updatedAt = null;
 		this.state.initialSubscription = null;
 		this.state.initialFavorite = null;
 		this.editorMount.unmount();
@@ -1173,8 +2013,11 @@ class DocumentFeatureController
 			// Drop previous doc identity so the header renders the loader in place of the stale title.
 			this.state.title = '';
 			this.state.titleDraft = '';
+			this.state.emoji = null;
 			this.state.collectionId = 0;
 			this.state.collectionTitle = '';
+			this.state.collectionEmoji = null;
+			this.state.collectionState = 'live';
 			this.state.ancestors = [];
 			this.state.isArchived = false;
 			await this.providerLifecycle.destroy();
@@ -1210,10 +2053,22 @@ class DocumentFeatureController
 
 		if (status === 'ready' && Type.isPlainObject(routeContext?.document))
 		{
+			// A copy made in this tab may still be getting its collaborative state; opened before that, it
+			// would start a baseline of its own next to it.
+			await duplicateGenesisRegistry.wait(Number(this.getDocumentId()));
+			if (this.state.loadRequestId !== currentRequestId)
+			{
+				return;
+			}
+
 			const shouldAutoEdit = Boolean(routeContext?.autoEdit);
 			const isMdFormat = routeContext.document.contentFormat === 'md';
 
 			this.applyLoadedDocument(routeContext.document);
+			if (shouldAutoEdit && routeContext.titleDefault === true)
+			{
+				this.state.isTitleDefault = true;
+			}
 
 			if (!isMdFormat)
 			{
@@ -1277,7 +2132,7 @@ class DocumentFeatureController
 				// grab the body (see enterEditMode's focusContent).
 				await this.enterEditMode({ focusContent: false });
 				await this.nextTick();
-				this.editorMount.focusTitleAndSelectAll();
+				this.#focusNewTitle({ waitForTouch: routeContext?.titleFocusOnTouch === true });
 			}
 
 			return;
@@ -1287,7 +2142,10 @@ class DocumentFeatureController
 		this.state.isLoading = false;
 	}
 
-	async scrollToAnchor(hash: mixed): Promise<void>
+	// A jump goes no further than the real end of the document: no room is added under it, so a heading near
+	// the end lands lower than the top. Made from the keyboard, it moves the focus to the heading (focus: true),
+	// for a screen reader and Tab to go on from there.
+	async scrollToAnchor(hash: mixed, { focus = false }: { focus?: boolean } = {}): Promise<void>
 	{
 		const slug = String(hash ?? '').replace(/^#/, '').trim();
 		if (slug === '')
@@ -1316,22 +2174,22 @@ class DocumentFeatureController
 			return;
 		}
 
+		if (focus)
+		{
+			this.#focusHeading(editor, slug, target);
+		}
+
 		// Desktop: a bounded overflow:auto element (.content) is the scrollport. Mobile: the page
-		// scrolls the native viewport, so #findScrollContainer returns null and we align the viewport
-		// scroller instead. Both paths reuse the same room/align/pin logic so the heading lands under
+		// scrolls the native viewport, so findScrollContainer returns null and we align the viewport
+		// scroller instead. Both paths reuse the same align/pin logic so the heading lands under
 		// the sticky actions bar / fixed mobile header (reservedTop), not at raw viewport top 0.
-		const scroller = this.#findScrollContainer(target) ?? (document.scrollingElement || document.documentElement);
+		const scroller = findScrollContainer(target) ?? (document.scrollingElement || document.documentElement);
 		if (!(scroller instanceof HTMLElement))
 		{
 			target.scrollIntoView({ block: 'start', behavior: this.#getAnchorScrollBehavior() });
 
 			return;
 		}
-
-		// Extend the scrollable area only as much as needed for this specific
-		// target. Documents without anchor navigation keep their natural height
-		// - no permanent empty void at the bottom.
-		this.#ensureRoomToScrollTargetToTop(scroller, target);
 
 		// Initial alignment is smooth (unless the user prefers reduced motion);
 		// every later `realign` inside #keepTargetPinned stays 'auto' - see there.
@@ -1344,25 +2202,26 @@ class DocumentFeatureController
 		this.#keepTargetPinned(scroller, target, editorRoot);
 	}
 
-	#computeReservedTop(scrollContainer: HTMLElement): { containerTop: number, reservedTop: number }
+	// Editing, the caret goes to the start of the heading. Reading, the heading itself takes the focus until it
+	// loses it; its attribute is on the node view's outer element, which ProseMirror leaves alone.
+	#focusHeading(editor: Object, slug: string, target: HTMLElement): void
 	{
-		const containerRect = scrollContainer.getBoundingClientRect();
+		if (editor.isEditable)
+		{
+			const entry = computeHeadingEntries(editor.state.doc).find((item) => item.slug === slug);
+			if (entry)
+			{
+				const { state, view } = editor;
+				view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, entry.pos + 1)));
+				view.focus();
+			}
 
-		const stickyBar = scrollContainer.querySelector('.note-page-document-actions');
-		const stickyOffset = stickyBar instanceof HTMLElement
-			? stickyBar.getBoundingClientRect().height
-			: 0;
+			return;
+		}
 
-		const pageHeader = document.querySelector('.note-page-header');
-		const headerOverlayOffset = pageHeader instanceof HTMLElement
-			&& getComputedStyle(pageHeader).position === 'fixed'
-			? pageHeader.getBoundingClientRect().height
-			: 0;
-
-		return {
-			containerTop: containerRect.top,
-			reservedTop: Math.max(containerRect.top + stickyOffset, headerOverlayOffset),
-		};
+		Dom.attr(target, 'tabindex', '-1');
+		target.focus({ preventScroll: true });
+		Event.bindOnce(target, 'blur', () => Dom.attr(target, 'tabindex', null));
 	}
 
 	#getAnchorScrollBehavior(): 'smooth' | 'auto'
@@ -1377,37 +2236,13 @@ class DocumentFeatureController
 	{
 		// Land the heading where the document title normally sits - flush against
 		// the sticky page actions bar (plus the mobile fixed page header).
-		const { reservedTop } = this.#computeReservedTop(scrollContainer);
+		const { reservedTop } = computeReservedTop(scrollContainer);
 		const delta = target.getBoundingClientRect().top - reservedTop;
 
 		scrollContainer.scrollTo({
 			top: scrollContainer.scrollTop + delta,
 			behavior,
 		});
-	}
-
-	#ensureRoomToScrollTargetToTop(scrollContainer: HTMLElement, target: HTMLElement): void
-	{
-		const { reservedTop } = this.#computeReservedTop(scrollContainer);
-		const desiredScrollTop = scrollContainer.scrollTop
-			+ (target.getBoundingClientRect().top - reservedTop);
-		const missing = desiredScrollTop + scrollContainer.clientHeight - scrollContainer.scrollHeight;
-		if (missing <= 0)
-		{
-			return;
-		}
-
-		const docContent = scrollContainer.querySelector('.note-editor-document-content');
-		if (!(docContent instanceof HTMLElement))
-		{
-			return;
-		}
-
-		// Pad just enough - plus a small buffer - and accumulate across repeated
-		// in-document anchor jumps. The padding is inline, so it vanishes with
-		// the component when the user navigates to another document.
-		const current = parseFloat(docContent.style.paddingBottom) || 0;
-		docContent.style.paddingBottom = `${current + missing + 16}px`;
 	}
 
 	#keepTargetPinned(scrollContainer: HTMLElement, target: HTMLElement, editorRoot: HTMLElement): void
@@ -1428,7 +2263,6 @@ class DocumentFeatureController
 
 			// Re-align synchronously so the same paint that shows the new image
 			// also shows the corrected scroll position - no visible jump.
-			this.#ensureRoomToScrollTargetToTop(scrollContainer, target);
 			this.#alignTargetToTop(scrollContainer, target);
 		};
 
@@ -1489,51 +2323,9 @@ class DocumentFeatureController
 		this.anchorPinCleanup = stop;
 
 		// Stop pinning the moment the user takes scroll into their own hands.
-		// Listening for input events distinguishes user gestures from passive
-		// scroll anchoring that browsers may apply on their own.
-		scrollContainer.addEventListener('wheel', stop, { passive: true, once: true });
-		scrollContainer.addEventListener('touchstart', stop, { passive: true, once: true });
-		scrollContainer.addEventListener('pointerdown', stop, { passive: true, once: true });
-		document.addEventListener('keydown', stop, { passive: true, once: true });
-		cleanups.push(() => {
-			scrollContainer.removeEventListener('wheel', stop);
-			scrollContainer.removeEventListener('touchstart', stop);
-			scrollContainer.removeEventListener('pointerdown', stop);
-			document.removeEventListener('keydown', stop);
-		});
+		cleanups.push(watchManualScroll(scrollContainer, stop));
 
 		timerId = setTimeout(stop, 5000);
-	}
-
-	#findScrollContainer(el: HTMLElement): HTMLElement | null
-	{
-		let parent = el.parentElement;
-		while (parent)
-		{
-			const style = getComputedStyle(parent);
-			const overflowY = style.overflowY;
-			// Don't gate on current overflow: a short document hasn't overflowed
-			// yet, but #ensureRoomToScrollTargetToTop pads it so a bottom anchor
-			// can still be aligned to the top. The scrollable ancestor is defined
-			// by its overflow style, not by whether it happens to overflow now.
-			if (overflowY === 'auto' || overflowY === 'scroll')
-			{
-				// On mobile the height chain is `height:auto` and the page scrolls the native
-				// viewport, yet <body> still computes overflow-y:auto (mobile.css's overflow-x:hidden
-				// coerces overflow-y to auto). Such a match isn't a real inner scrollport -
-				// body.scrollTo() is a no-op - so treat it as "use the window" (return null; the
-				// caller falls back to the viewport scroller).
-				if (parent === document.body || parent === document.documentElement)
-				{
-					return null;
-				}
-
-				return parent;
-			}
-			parent = parent.parentElement;
-		}
-
-		return null;
 	}
 
 	#expandAncestorsForSlug(editor: Object, slug: string): void
@@ -1627,7 +2419,7 @@ class DocumentFeatureController
 			return;
 		}
 
-		if (this.#isEditingLocked())
+		if (this.#isEditingLocked() || this.#brokenStateRecovery?.documentId === Number(this.getDocumentId()))
 		{
 			return;
 		}
@@ -1636,19 +2428,28 @@ class DocumentFeatureController
 		this.state.titleDraft = this.state.title;
 		this.providerLifecycle.setMode('edit');
 
-		if (!this.editorMount.isMounted())
+		if (this.editorMount.isMounted())
+		{
+			this.#applyEditorState();
+		}
+		else
 		{
 			await this.#mountEditorWithContext(true);
-			if (focusContent)
-			{
-				await this.#focusEditorContent();
-			}
+		}
 
+		// On a phone "edit" changes the buttons only: the caret, the keyboard and the panel come with a tap.
+		if (isMobileLayout())
+		{
 			return;
 		}
 
-		this.#applyEditorState();
-		if (focusContent)
+		// An article still under its default name is named first, as on creation.
+		if (this.#isTitleHintActive())
+		{
+			await this.nextTick();
+			this.editorMount.focusTitleAndSelectAll();
+		}
+		else if (focusContent)
 		{
 			await this.#focusEditorContent();
 		}
@@ -1682,7 +2483,7 @@ class DocumentFeatureController
 			return null;
 		}
 
-		const scroller = this.#findScrollContainer(dom) ?? (document.scrollingElement || document.documentElement);
+		const scroller = findScrollContainer(dom) ?? (document.scrollingElement || document.documentElement);
 		if (!(scroller instanceof HTMLElement))
 		{
 			return null;
@@ -1690,7 +2491,7 @@ class DocumentFeatureController
 
 		// Same reserved top the anchor navigation aligns to: what the sticky actions bar and the fixed
 		// mobile header cover is not on screen, whatever the scroll position says.
-		const { reservedTop } = this.#computeReservedTop(scroller);
+		const { reservedTop } = computeReservedTop(scroller);
 		const box = dom.getBoundingClientRect();
 		const found = editor.view.posAtCoords({
 			left: box.left + (box.width / 2),
@@ -1698,6 +2499,16 @@ class DocumentFeatureController
 		});
 
 		return found ? found.pos : null;
+	}
+
+	#syncTextEmpty(): void
+	{
+		const editor = this.editorMount.vm?.editor;
+		if (editor)
+		{
+			this.state.isTextEmpty = isDocumentTextEmpty(editor.state.doc);
+			this.state.isTextOneLine = isDocumentTextOneLine(editor.state.doc);
+		}
 	}
 
 	#isEditorContentEmpty(): boolean
@@ -1754,22 +2565,93 @@ class DocumentFeatureController
 		return this.finishEdit();
 	}
 
-	// Replaces the entire document content from a user-picked `.md` file. Gate duplicates the
-	// menu-item visibility check (defence in depth) and guarantees edit mode is entered before
-	// resolving the editor instance, since entering edit mode may remount it.
-	async importMarkdown(file: File): Promise<{ degraded: boolean, droppedCount: number }>
+	// Loads a user-picked file of the article import into the document: into an empty one as its text, into one with text
+	// after asking whether to put the file after the text or in its place. Gate duplicates the menu-item
+	// visibility check (defence in depth). `focusContent: false` enters edit mode without the caret.
+	// Nothing applied comes with the reason: `cancelled` when the user dropped the choice, `unavailable` when
+	// the article was switched, the editor went away or the edit mode was left before the text went in.
+	// An aborted `signal` stops the read and applies nothing, as a dropped choice does.
+	// `onProgress` gets the steps of the read; `onRead` is called once the file is read and is waited for before
+	// the question about the file and before edit mode is entered.
+	async importMarkdown(
+		file: File | DiskImportSource,
+		{ choose, onUndoExpire, focusContent = true, onReading, onProgress, onRead, signal = null }: {
+			choose: (fileName: string) => Promise<'append' | 'replace' | null>,
+			onUndoExpire?: () => void,
+			focusContent?: boolean,
+			onReading?: (active: boolean) => void,
+			onProgress?: (step: ImportProgress) => void,
+			onRead?: () => Promise<void> | void,
+			signal?: ?AbortSignal,
+		} = {},
+	): Promise<{
+		applied: boolean,
+		mode: 'empty' | 'append' | 'replace' | null,
+		degraded: boolean,
+		reason?: 'cancelled' | 'unavailable',
+		titleFilled?: boolean,
+		undo?: ImportUndoHandle,
+		notices?: ImportNotice[],
+	}>
 	{
-		// The no-persistence case is refused here even though editing itself is not: an import replaces
+		// The no-persistence case is refused here even though editing itself is not: an import can replace
 		// the whole body at once, so it would destroy the very text the open session exists to let the
 		// user copy out - and put in its place content that can never be saved.
-		if (this.#isEditingLocked() || this.#hasNoPersistencePath())
+		if (this.#hasNoPersistencePath())
 		{
 			throw new Error('Document is not editable');
 		}
 
+		this.#refuseImportIntoLockedDocument();
+
+		// The feature outlives a switch to another document, and every wait below can span one: the file
+		// picked for this document must not land in the next one.
+		const documentId = Number(this.getDocumentId());
+		const isSameDocument = () => Number(this.getDocumentId()) === documentId;
+		const skipped = (reason: 'cancelled' | 'unavailable') => ({
+			applied: false,
+			mode: null,
+			degraded: false,
+			reason: signal?.aborted ? 'cancelled' : reason,
+		});
+
+		// The file is read, and refused, before edit mode is entered: a file that cannot be taken leaves
+		// the document exactly as it was.
+		let imported = null;
+		try
+		{
+			imported = await this.#readFileForImport(file, documentId, isSameDocument, {
+				onReading,
+				onProgress,
+				onRead,
+				signal,
+			});
+		}
+		catch (error)
+		{
+			if (signal?.aborted)
+			{
+				return skipped('cancelled');
+			}
+
+			throw error;
+		}
+
+		if (imported === null || signal?.aborted)
+		{
+			return skipped('unavailable');
+		}
+
+		this.#refuseImportIntoLockedDocument();
+
 		if (!this.isEditMode())
 		{
-			await this.enterEditMode();
+			// On a phone the caret brings up the keyboard over the question about the file.
+			await this.enterEditMode({ focusContent });
+			if (!isSameDocument())
+			{
+				return skipped('unavailable');
+			}
 		}
 
 		const editor = this.editorMount.vm?.editor;
@@ -1778,7 +2660,466 @@ class DocumentFeatureController
 			throw new Error('Editor is not mounted');
 		}
 
-		return applyImportedContent(editor, file);
+		// Emptiness is judged on the document as it is now, with what collaborators have typed into it.
+		const fileName = String(file?.name ?? '');
+		const chosen = isDocumentTextEmpty(editor.state.doc) ? 'empty' : await choose(fileName);
+		if (!isSameDocument())
+		{
+			return skipped('unavailable');
+		}
+
+		if (!isImportMode(chosen))
+		{
+			return skipped('cancelled');
+		}
+
+		// The journal is cut right before the load, so that the load becomes a version of its own.
+		await this.#compactBeforeImport();
+
+		const { target, mode, reason } = await this.#settleImportTarget(chosen, () => choose(fileName), isSameDocument);
+		if (!target)
+		{
+			return skipped(reason);
+		}
+
+		if (signal?.aborted)
+		{
+			return skipped('cancelled');
+		}
+
+		const { degraded } = applyImportedContent(target, imported.markdown, mode === 'append' ? 'append' : 'replace');
+		const undo = new ImportUndoHandle(target, { onExpire: onUndoExpire });
+		this.#compactAfterImport(documentId);
+		const before = { title: this.state.title, isTitleDefault: this.#hasDefaultTitle() };
+		const fileTitle = titleFromFileName(file?.name);
+		const titleFilled = await this.#fillTitleFromFile(documentId, fileTitle);
+
+		this.#lastImport = { documentId, undo, titleFilled, fileTitle, before };
+
+		return { applied: true, mode, degraded, titleFilled, undo, notices: imported.notices };
+	}
+
+	// Best effort: a journal that could not be cut leaves the load in the version the patches around it
+	// fall into, which is no reason to refuse the file.
+	async #compactBeforeImport(): Promise<void>
+	{
+		try
+		{
+			await this.compactBeforeRestore();
+		}
+		catch
+		{
+			// The load goes on.
+		}
+	}
+
+	// The load is cut off from what follows it as soon as the server has taken its patch. Not awaited:
+	// the user is told about the load before that.
+	#compactAfterImport(documentId: number): void
+	{
+		const provider = this.providerLifecycle.provider;
+		if (!provider)
+		{
+			return;
+		}
+
+		const compact = async () => {
+			await provider.sync();
+			if (provider !== this.providerLifecycle.provider || Number(this.getDocumentId()) !== documentId)
+			{
+				return;
+			}
+
+			await provider.compact(() => this.editorMount.readMarkdown());
+		};
+
+		compact().catch(() => {
+			// Best effort, as the cut before the load.
+		});
+	}
+
+	// The cut before the load takes time too. Text that arrived meanwhile into an empty article is asked
+	// about, once; an answer already given stands.
+	async #settleImportTarget(
+		mode: string,
+		ask: () => Promise<?string>,
+		isSameDocument: () => boolean,
+	): Promise<{ target: ?Object, mode: ?string, reason?: 'cancelled' | 'unavailable' }>
+	{
+		const target = await this.#prepareImportTarget(isSameDocument);
+		if (!target)
+		{
+			return { target: null, mode: null, reason: 'unavailable' };
+		}
+
+		if (mode !== 'empty' || isDocumentTextEmpty(target.state.doc))
+		{
+			return { target, mode };
+		}
+
+		const answer = await ask();
+		if (!isImportMode(answer))
+		{
+			return { target: null, mode: null, reason: isSameDocument() ? 'cancelled' : 'unavailable' };
+		}
+
+		const settled = await this.#prepareImportTarget(isSameDocument);
+
+		return settled ? { target: settled, mode: answer } : { target: null, mode: null, reason: 'unavailable' };
+	}
+
+	// The read file, once its reader has been told it is read; null when the document was switched meanwhile.
+	async #readFileForImport(
+		file: File | DiskImportSource,
+		documentId: number,
+		isSameDocument: () => boolean,
+		{ onRead, signal, ...reading }: {
+			onReading: ?((active: boolean) => void),
+			onProgress: ?((step: ImportProgress) => void),
+			onRead: ?(() => Promise<void> | void),
+			signal: ?AbortSignal,
+		},
+	): Promise<?ImportedFile>
+	{
+		const imported = await this.#readImportedFile(file, documentId, isSameDocument, { ...reading, signal });
+		if (imported === null || signal?.aborted)
+		{
+			return null;
+		}
+
+		await onRead?.();
+
+		return isSameDocument() ? imported : null;
+	}
+
+	// Null when the document was switched while the file was being read. `onReading` is lit for the whole read.
+	async #readImportedFile(
+		file: File | DiskImportSource,
+		documentId: number,
+		isSameDocument: () => boolean,
+		{ onReading, onProgress, signal }: {
+			onReading: ?((active: boolean) => void),
+			onProgress: ?((step: ImportProgress) => void),
+			signal: ?AbortSignal,
+		},
+	): Promise<?ImportedFile>
+	{
+		onReading?.(true);
+		try
+		{
+			return await this.#readImportedFileOf(file, documentId, isSameDocument, { onProgress, signal });
+		}
+		finally
+		{
+			onReading?.(false);
+		}
+	}
+
+	async #readImportedFileOf(
+		file: File | DiskImportSource,
+		documentId: number,
+		isSameDocument: () => boolean,
+		{ onProgress, signal }: { onProgress: ?((step: ImportProgress) => void), signal: ?AbortSignal },
+	): Promise<?ImportedFile>
+	{
+		// The extension loader waits for the network to come back instead of failing.
+		if (!isDocumentIoLoaded() && window.navigator.onLine === false)
+		{
+			throw createImportRefusal(ImportMdErrorCode.NETWORK);
+		}
+
+		let readImportFile = null;
+		try
+		{
+			({ readImportFile } = await loadDocumentIo());
+		}
+		catch
+		{
+			if (!isSameDocument())
+			{
+				return null;
+			}
+
+			throw createImportRefusal(ImportMdErrorCode.NETWORK);
+		}
+
+		if (!isSameDocument())
+		{
+			return null;
+		}
+
+		const context = { documentId };
+		if (signal)
+		{
+			context.signal = signal;
+		}
+
+		if (onProgress)
+		{
+			context.onProgress = onProgress;
+		}
+
+		const imported = await readImportFile(file, context);
+
+		return isSameDocument() ? imported : null;
+	}
+
+	// The editor the file goes into, checked right before it does: the choice takes time, and the document
+	// may have been switched, the editor remounted, the edit mode left or the article taken away. Nothing is
+	// applied that the server would refuse anyway, nor while the patch has no way to reach it.
+	async #prepareImportTarget(isSameDocument: () => boolean): Promise<?Object>
+	{
+		const target = this.editorMount.vm?.editor;
+		if (!isSameDocument() || !target || !this.isEditMode())
+		{
+			return null;
+		}
+
+		this.#refuseImportIntoLockedDocument();
+		if (await this.#isKnownOffline())
+		{
+			throw createImportRefusal(ImportMdErrorCode.NETWORK);
+		}
+
+		if (!isSameDocument() || this.editorMount.vm?.editor !== target || !this.isEditMode())
+		{
+			return null;
+		}
+
+		// The reconnect takes time, and the rights may be taken away while it goes.
+		this.#refuseImportIntoLockedDocument();
+
+		return target;
+	}
+
+	// The reasons an article cannot take a file, apart from the file itself. A lost right is said as such;
+	// everything else that locks editing is the read-only state of the article or of its base.
+	#refuseImportIntoLockedDocument(): void
+	{
+		if (this.state.isArchived || this.state.isTrashed || this.state.recycleBinId)
+		{
+			throw createImportRefusal(ImportMdErrorCode.READ_ONLY);
+		}
+
+		if (!this.state.canEdit)
+		{
+			throw createImportRefusal(ImportMdErrorCode.ACCESS);
+		}
+
+		if (this.state.readOnly)
+		{
+			throw createImportRefusal(ImportMdErrorCode.READ_ONLY);
+		}
+	}
+
+	// The provider knows it is offline only by the indicator, and an idle sleep sets the same one. So the
+	// connection is asked back first, the way any activity of the user asks for it, and only a resync that
+	// could not reach the server counts as no network.
+	async #isKnownOffline(): Promise<boolean>
+	{
+		if (!this.providerLifecycle.provider || this.state.collaborationStatus !== CollaborationStatus.DISCONNECTED)
+		{
+			return false;
+		}
+
+		await this.providerLifecycle.softReconnect();
+
+		return Boolean(this.providerLifecycle.provider)
+			&& this.state.collaborationStatus === CollaborationStatus.DISCONNECTED;
+	}
+
+	// An article that has no name of its own takes the name of the loaded file.
+	async #fillTitleFromFile(documentId: number, fileTitle: string): Promise<boolean>
+	{
+		if (!this.#hasDefaultTitle() || fileTitle === '')
+		{
+			return false;
+		}
+
+		await this.renameTitleFromEditor(fileTitle);
+
+		return Number(this.getDocumentId()) === documentId && this.state.title === fileTitle;
+	}
+
+	// Takes back the last `.md` load while it is still the last own step, and the name it gave the article
+	// unless the name has been changed since.
+	async undoImport(): Promise<boolean>
+	{
+		const last = this.#lastImport;
+		this.#lastImport = null;
+		this.#forgetUndoneImport();
+		if (!last || Number(this.getDocumentId()) !== last.documentId || !last.undo.undo())
+		{
+			last?.undo.dispose();
+
+			return false;
+		}
+
+		if (!last.titleFilled || this.state.title !== last.fileTitle)
+		{
+			return true;
+		}
+
+		const manager = this.#undoManager();
+		const stackItem = manager?.redoStack.at(-1) ?? null;
+		const reset = this.#renameTitleToEmpty(last.documentId, last.before);
+		// Known at once: the redo may come before the server gives the name back.
+		if (manager && stackItem)
+		{
+			this.#watchImportRedo({
+				documentId: last.documentId,
+				fileTitle: last.fileTitle,
+				before: last.before,
+				attempt: this.#titleAttempt,
+				reset,
+				redone: null,
+				manager,
+				stackItem,
+			});
+		}
+
+		await reset;
+
+		return true;
+	}
+
+	// Whatever redoes the load - the header, a gesture of the system, a key - the name of the file comes back
+	// with it; the step the redo leaves on the undo stack is the load again, and its undo takes the name away.
+	#watchImportRedo(link: Object): void
+	{
+		const listener = (event: Object): void => {
+			if (event?.type !== 'redo' || event.stackItem !== link.stackItem)
+			{
+				return;
+			}
+
+			this.#forgetUndoneImport();
+			const stackItem = link.manager.undoStack.at(-1) ?? null;
+			const redone = this.#redoImportTitle(link);
+			if (stackItem)
+			{
+				this.#watchImportUndo({ ...link, stackItem, redone });
+			}
+		};
+		link.manager.on('stack-item-popped', listener);
+		this.#undoneImport = { ...link, listener };
+	}
+
+	// The load undone again by any way but the notification: the name of the file goes with it, while it is the name.
+	#watchImportUndo(link: Object): void
+	{
+		const listener = (event: Object): void => {
+			if (event?.type !== 'undo' || event.stackItem !== link.stackItem)
+			{
+				return;
+			}
+
+			this.#forgetUndoneImport();
+			const stackItem = link.manager.redoStack.at(-1) ?? null;
+			void this.#undoImportTitle(link, stackItem);
+		};
+		link.manager.on('stack-item-popped', listener);
+		this.#undoneImport = { ...link, listener };
+	}
+
+	async #undoImportTitle(link: Object, stackItem: ?Object): Promise<void>
+	{
+		await link.redone;
+		if (Number(this.getDocumentId()) !== link.documentId || this.state.title !== link.fileTitle)
+		{
+			return;
+		}
+
+		const reset = this.#renameTitleToEmpty(link.documentId, link.before);
+		if (stackItem)
+		{
+			this.#watchImportRedo({ ...link, attempt: this.#titleAttempt, reset, redone: null, stackItem });
+		}
+		await reset;
+	}
+
+	// A name given after the undo stays, and so does one on its way.
+	async #redoImportTitle(undone: Object): Promise<void>
+	{
+		if (!await undone.reset)
+		{
+			return;
+		}
+
+		if (
+			Number(this.getDocumentId()) !== undone.documentId
+			|| this.#titleAttempt !== undone.attempt
+			|| this.state.title !== undone.before.title
+		)
+		{
+			return;
+		}
+
+		await this.renameTitleFromEditor(undone.fileTitle);
+	}
+
+	#forgetUndoneImport(): void
+	{
+		const undone = this.#undoneImport;
+		this.#undoneImport = null;
+		undone?.manager.off('stack-item-popped', undone.listener);
+	}
+
+	redo(source: string): ?string
+	{
+		return this.editorMount.redo(source);
+	}
+
+	#undoManager(): ?Object
+	{
+		const state = this.editorMount.vm?.editor?.state;
+
+		return state ? (yUndoPluginKey.getState(state)?.undoManager ?? null) : null;
+	}
+
+	#hasDefaultTitle(): boolean
+	{
+		return this.state.isTitleDefault === true;
+	}
+
+	// renameTitleFromEditor() refuses an empty title, as the title field must; this is the one way to give
+	// the default name back, and the server turns the empty title into it.
+	async #renameTitleToEmpty(documentId: number, before: { title: string, isTitleDefault: boolean }): Promise<boolean>
+	{
+		try
+		{
+			await this.client.run('note.infrastructure.DocumentController.update', {
+				id: documentId,
+				title: '',
+			});
+		}
+		catch
+		{
+			// The article keeps the name of the file.
+			return false;
+		}
+
+		if (Number(this.getDocumentId()) !== documentId)
+		{
+			return false;
+		}
+
+		this.#countTitleRevision(before.title);
+		this.state.title = before.title;
+		this.state.titleDraft = before.title;
+		this.state.isTitleDefault = before.isTitleDefault;
+		this.editorMount.setTitleHint(this.#isTitleHintActive());
+
+		EventEmitter.emit(NoteEvent.DOCUMENT_RENAMED, new BaseEvent({
+			data: {
+				id: documentId,
+				title: before.title,
+				isTitleDefault: before.isTitleDefault,
+				collectionId: Number(this.state.collectionId),
+			},
+		}));
+
+		return true;
 	}
 
 	async saveDocumentAction(): Promise<void>
@@ -1840,7 +3181,7 @@ class DocumentFeatureController
 
 				return;
 			}
-			showErrorToast(extractErrorMessage(error, this.messages.saveError));
+			showErrorToast(error?.message || this.messages.saveError);
 		}
 		finally
 		{
@@ -1850,62 +3191,189 @@ class DocumentFeatureController
 
 	#isTrashedError(error: mixed): boolean
 	{
-		if (!Type.isPlainObject(error))
-		{
-			return false;
-		}
-
-		const errors = Array.isArray(error?.errors) ? error.errors : [];
-		for (const item of errors)
-		{
-			if (Type.isPlainObject(item) && String(item?.code || '') === 'DOCUMENT_TRASHED')
-			{
-				return true;
-			}
-		}
-
-		return false;
+		// The whole list of codes: the server is free to state this reason after another one.
+		return (error?.codes ?? []).includes('DOCUMENT_TRASHED');
 	}
 
 	#handleTrashedDuringEdit(error: mixed): void
 	{
 		this.state.isTrashed = true;
 		this.state.canEdit = false;
-		showErrorToast(extractErrorMessage(error, this.messages.saveError));
+		showErrorToast(error?.message || this.messages.saveError);
 		this.#applyEditorState();
 	}
 
-	async renameTitleFromEditor(newTitle: string): Promise<void>
+	async renameTitleFromEditor(newTitle: string, targetDocumentId: ?number = null): Promise<void>
 	{
-		const documentId = Number(this.getDocumentId());
+		const documentId = Number(targetDocumentId ?? this.getDocumentId());
 		if (documentId <= 0 || !newTitle)
 		{
 			return;
 		}
 
+		const collectionId = Number(this.state.collectionId);
+		this.#titleAttempt += 1;
+		const attempt = this.#titleAttempt;
 		try
 		{
-			await ajax.runAction('note.infrastructure.DocumentController.update', {
-				data: {
-					id: documentId,
-					title: newTitle,
-				},
+			await this.client.run('note.infrastructure.DocumentController.update', {
+				id: documentId,
+				title: newTitle,
 			});
 
-			this.state.title = newTitle;
-			this.state.titleDraft = newTitle;
+			// The page may show another article by now: its own name is not touched.
+			if (Number(this.getDocumentId()) === documentId)
+			{
+				this.#countTitleRevision(newTitle);
+				this.#dropTitleDefault(newTitle);
+				this.state.title = newTitle;
+				this.state.titleDraft = newTitle;
+			}
 
 			EventEmitter.emit(NoteEvent.DOCUMENT_RENAMED, new BaseEvent({
 				data: {
 					id: documentId,
 					title: newTitle,
-					collectionId: Number(this.state.collectionId),
+					collectionId,
 				},
 			}));
+			this.onTitleSaved?.({ documentId, title: newTitle });
 		}
-		catch
+		catch (error)
 		{
-			// Silently ignore - the title in the editor stays as typed
+			// The title in the editor stays as typed; the page says so and offers to send it again.
+			this.onTitleSaveFailed?.({
+				documentId,
+				title: newTitle,
+				message: String(error?.message ?? ''),
+				attempt,
+				revision: this.#titleRevision,
+			});
+		}
+	}
+
+	// A refused name goes again only as it was: no rename since, no other name on the article or in its field.
+	async retryTitleSave(
+		{ documentId, title, attempt, revision }: { documentId: number, title: string, attempt: number, revision: number },
+	): Promise<boolean>
+	{
+		const field = this.editorMount.vm?.internalTitle;
+		const unchanged = attempt === this.#titleAttempt
+			&& revision === this.#titleRevision
+			&& Number(this.getDocumentId()) === Number(documentId)
+			&& (!Type.isString(field) || field.trim() === title);
+		if (!unchanged)
+		{
+			return false;
+		}
+
+		await this.renameTitleFromEditor(title);
+
+		return true;
+	}
+
+	// The choice shows at once; one request per document is in flight, a choice made meanwhile waits as the next one.
+	setDocumentEmoji(emoji: ?string, targetDocumentId: ?number = null): Promise<void>
+	{
+		const documentId = Number(targetDocumentId ?? this.getDocumentId());
+		if (documentId <= 0)
+		{
+			return Promise.resolve();
+		}
+
+		const shown = normalizeEmoji(emoji);
+		const series = this.#emojiSeries.get(documentId);
+		if (series)
+		{
+			series.pulled = false;
+			series.next = shown;
+			series.hasNext = true;
+			this.#showDocumentEmoji(documentId, shown, series.collectionId);
+
+			return series.promise;
+		}
+
+		const opened = {
+			confirmed: this.state.emoji ?? null,
+			collectionId: Number(this.state.collectionId),
+			pulled: false,
+			next: null,
+			hasNext: false,
+			promise: null,
+		};
+		this.#emojiSeries.set(documentId, opened);
+		this.#showDocumentEmoji(documentId, shown, opened.collectionId);
+		opened.promise = this.#runDocumentEmojiSeries(documentId, shown);
+
+		return opened.promise;
+	}
+
+	// The initiator is left out of the pull fan-out, so the sidebar of this page learns it here.
+	#showDocumentEmoji(documentId: number, value: ?string, collectionId: ?number): void
+	{
+		if (Number(this.getDocumentId()) === documentId)
+		{
+			this.state.emoji = value;
+			this.editorMount.vm?.updateEmoji?.(value);
+		}
+
+		EventEmitter.emit(NoteEvent.DOCUMENT_EMOJI_CHANGED, new BaseEvent({
+			data: {
+				id: documentId,
+				collectionId: collectionId || null,
+				emoji: value,
+			},
+		}));
+	}
+
+	async #runDocumentEmojiSeries(documentId: number, first: ?string): Promise<void>
+	{
+		const series = this.#emojiSeries.get(documentId);
+		let request = first;
+		let failed = false;
+		let answerCollectionId = null;
+		for (;;)
+		{
+			try
+			{
+				// Requests of a document go one by one, so the server applies them in the order of the choices.
+				// eslint-disable-next-line no-await-in-loop
+				const answer = await getDocumentService().setEmoji(documentId, request);
+				series.confirmed = answer.emoji ?? null;
+				answerCollectionId = answer.collectionId ?? answerCollectionId;
+				failed = false;
+			}
+			catch
+			{
+				failed = true;
+			}
+
+			if (!series.hasNext)
+			{
+				break;
+			}
+
+			request = series.next;
+			series.next = null;
+			series.hasNext = false;
+		}
+
+		this.#emojiSeries.delete(documentId);
+		const collectionId = answerCollectionId || series.collectionId;
+		if (!failed)
+		{
+			this.#showDocumentEmoji(documentId, series.confirmed, collectionId);
+
+			return;
+		}
+
+		// The picker phrase is loaded with the picker; the generic one covers a page without it.
+		showErrorToast(Loc.getMessage('NOTE_EMOJI_SAVE_ERROR') || this.messages.saveError);
+
+		// A push that landed during the series is newer than our guess: it stays.
+		if (!series.pulled)
+		{
+			this.#showDocumentEmoji(documentId, series.confirmed, collectionId);
 		}
 	}
 
@@ -1948,10 +3416,9 @@ class DocumentFeatureController
 
 		try
 		{
-			const response = await ajax.runAction('note.infrastructure.DocumentController.getMyAccess', {
-				data: { id: documentId },
+			const access = await this.client.run('note.infrastructure.DocumentController.getMyAccess', {
+				id: documentId,
 			});
-			const access = response?.data ?? null;
 			if (!Type.isPlainObject(access))
 			{
 				return;
@@ -1969,7 +3436,7 @@ class DocumentFeatureController
 
 			const wasInEditMode = this.isEditMode();
 			const hadEditRights = Boolean(this.state.canEdit);
-			const nextCanEdit = Boolean(access.canEdit);
+			const nextCanEdit = this.#allowedToEdit(Boolean(access.canEdit), Boolean(this.state.isTemplate));
 
 			this.state.canEdit = nextCanEdit;
 			this.state.canEditCollection = Boolean(access.canViewCollection) && Boolean(access.canEditCollection);
@@ -1991,22 +3458,17 @@ class DocumentFeatureController
 			this.state.canRestore = Boolean(access.canRestore);
 			this.state.canHardDelete = Boolean(access.canHardDelete);
 			this.state.isOrphan = Boolean(access.isOrphan);
+			// The state of the base travels with the rights: a base put into the bin or brought back
+			// changes what the page says above the text, and this is where the page learns of it
+			// without a reload. An answer built before the field shipped names no state and is left
+			// alone.
+			if (typeof access.collectionState === 'string' && access.collectionState !== '')
+			{
+				this.state.collectionState = access.collectionState;
+			}
 			if (Number.isInteger(Number(access.collectionId)) && Number(access.collectionId) > 0)
 			{
-				const previousCollectionId = Number(this.state.collectionId) || 0;
-				const nextCollectionId = Number(access.collectionId);
-				this.state.collectionId = nextCollectionId;
-				// documentMove flips state.collectionId - re-extend pull watch on the new
-				// collection so cascade/ACL pushes land on this tab.
-				if (nextCollectionId !== previousCollectionId)
-				{
-					const provider = this.providerLifecycle.provider;
-					if (provider && typeof provider.refreshCollectionWatch === 'function')
-					{
-						provider.collectionId = nextCollectionId;
-						provider.refreshCollectionWatch();
-					}
-				}
+				this.#switchCollection(Number(access.collectionId));
 			}
 
 			// EDIT -> VIEW downgrade: yank the user out of edit mode, lock the mount.
@@ -2072,6 +3534,39 @@ class DocumentFeatureController
 
 	// Single source of truth for editor UI state - recomputed from `state`, applied to
 	// the mounted Vue editor and Yjs provider. All lifecycle / ACL handlers funnel here.
+	// The glyph that stands before the title: a box for a document in the archive, a trash can for
+	// one in the bin - the same two the lists and the segments of the path use. A live document
+	// stands in no state worth naming and gets none.
+	documentStateIcon(): string
+	{
+		if (this.state.isTrashed)
+		{
+			return Outline.TRASHCAN;
+		}
+
+		return this.state.isArchived ? Outline.BOX_WITH_LID : '';
+	}
+
+	#isTitleHintActive(): boolean
+	{
+		return this.state.isTitleDefault === true
+			&& !this.isPublicMode
+			&& this.canEdit()
+			&& this.isEditMode();
+	}
+
+	// Called before the new title is stored: the server drops the mark on any real rename.
+	#dropTitleDefault(nextTitle: string): void
+	{
+		if (nextTitle === this.state.title || this.state.isTitleDefault !== true)
+		{
+			return;
+		}
+
+		this.state.isTitleDefault = false;
+		this.editorMount.setTitleHint(false);
+	}
+
 	#applyEditorState(): void
 	{
 		const locked = this.#isEditingLocked();
@@ -2089,8 +3584,11 @@ class DocumentFeatureController
 
 		if (this.editorMount.isMounted())
 		{
+			this.editorMount.setReadOnly(locked);
 			this.editorMount.setEditable(editable);
 			this.editorMount.setShowToolbar(showToolbar);
+			this.editorMount.setTitleIcon(this.documentStateIcon());
+			this.editorMount.setTitleHint(this.#isTitleHintActive());
 		}
 
 		const provider = this.providerLifecycle.provider;
@@ -2108,6 +3606,8 @@ class DocumentFeatureController
 
 		// Presence action reflects the real editable state (a lock forces 'view' even if mode is edit).
 		this.providerLifecycle.setMode(editable ? 'edit' : 'view');
+		// The right itself, not the lock: whether this tab may compact follows it under a live provider.
+		this.providerLifecycle.setCanEdit(Boolean(this.state.canEdit));
 	}
 
 	// Exposes the periodic auto-compact path (see
@@ -2128,21 +3628,192 @@ class DocumentFeatureController
 	// editor Vue app (EditorMount) — the caller (document-page.js) owns fetching the version
 	// markdown (HistoryApi.getVersion) and the restore/compact/409-retry flow (SDD P1.T2); this
 	// controller only pushes the resulting state across the createApp() boundary.
-	showVersionPreview({ loading = false, markdown = null, meta = null, error = false, highlight = null, baseMarkdown = null }: {
+	showVersionPreview({
+		loading = false,
+		markdown = null,
+		meta = null,
+		error = false,
+		highlight = null,
+		baseMarkdown = null,
+		diffTitles = null,
+		files = null,
+	}: {
 		loading?: boolean,
 		markdown?: string | null,
 		meta?: Object | null,
 		error?: boolean,
 		highlight?: boolean | null,
 		baseMarkdown?: string | null,
+		diffTitles?: Object | null,
+		files?: Object | null,
 	} = {}): void
 	{
-		this.editorMount.setPreview({ loading, markdown, meta, error, highlight, baseMarkdown });
+		this.editorMount.setPreview({ loading, markdown, meta, error, highlight, baseMarkdown, diffTitles, files });
 	}
 
 	hideVersionPreview(): void
 	{
 		this.editorMount.clearPreview();
+	}
+
+	canDuplicate(): boolean
+	{
+		const vm = this.editorMount.vm;
+
+		return !this.isPublicMode
+			&& Number(this.getDocumentId()) > 0
+			&& Boolean(vm?.editor)
+			&& !vm?.isPreviewMode
+		;
+	}
+
+	// The provider is not required: a document this tab knows will not be collaborative is copied from
+	// the editor. What the scenario must not do is mistake a provider that is merely not up yet for that.
+	duplicate({ onCreated = null, onGenesisDone = null, onSettled = null, signal = null }: {
+		onCreated?: ((doc: Object) => void) | null,
+		onGenesisDone?: ((doc: Object) => void) | null,
+		onSettled?: ((error: Error | null) => void) | null,
+		signal?: AbortSignal | null,
+	} = {}): Promise<Object>
+	{
+		const documentId = Number(this.getDocumentId());
+		const provider = this.providerLifecycle.provider;
+		const nonCollaborativeHint = this.#isCollaborationUnavailable(documentId)
+			|| Number(this.state.genesisFailedDocumentId) === documentId;
+
+		return duplicateDocument({
+			documentId,
+			editor: this.canDuplicate() ? this.editorMount.vm.editor : null,
+			provider,
+			nonCollaborativeHint,
+			service: getDocumentService(),
+			isCurrent: () => Number(this.getDocumentId()) === documentId
+				&& this.providerLifecycle.provider === provider,
+			signal,
+			onCreated,
+			onGenesisDone,
+			onSettled,
+		});
+	}
+
+	// The text of the open document as a copy takes it, with the same readiness: the editor up and a
+	// provider that can vouch. The window of templates takes the text of its preview this way.
+	takeSnapshot(): Promise<Object>
+	{
+		const documentId = Number(this.getDocumentId());
+		const provider = this.providerLifecycle.provider;
+		if (!this.canDuplicate())
+		{
+			return Promise.reject(new Error('duplicate:not-ready'));
+		}
+
+		return takeDuplicateSnapshot({
+			editor: this.editorMount.vm.editor,
+			provider,
+			nonCollaborativeHint: this.#isCollaborationUnavailable(documentId)
+				|| Number(this.state.genesisFailedDocumentId) === documentId,
+			throwIfCancelled: () => {
+				if (Number(this.getDocumentId()) !== documentId || this.providerLifecycle.provider !== provider)
+				{
+					throw new Error('duplicate:aborted');
+				}
+			},
+		});
+	}
+
+	// The same snapshot as a copy, so the same readiness: the editor up and a provider that can vouch.
+	saveAsTemplate(params: {
+		notify?: Function,
+		onOpen?: Function | null,
+	}): Promise<void>
+	{
+		const documentId = Number(this.getDocumentId());
+		const provider = this.providerLifecycle.provider;
+
+		return saveAsTemplate({
+			documentId,
+			editor: this.canDuplicate() ? this.editorMount.vm.editor : null,
+			provider,
+			nonCollaborativeHint: this.#isCollaborationUnavailable(documentId)
+				|| Number(this.state.genesisFailedDocumentId) === documentId,
+			notify: params.notify,
+			onOpen: params.onOpen ?? null,
+			documentService: getDocumentService(),
+			isCurrent: () => Number(this.getDocumentId()) === documentId
+				&& this.providerLifecycle.provider === provider,
+		});
+	}
+
+	// A template goes into the empty article the way a loaded file does: in edit mode, as a version of its
+	// own, and only while the article can still take it.
+	async applyTemplate(params: { item: Object, snapshot?: ?Object, notify?: Function }): Promise<boolean>
+	{
+		if (this.state.isTemplate || this.#hasNoPersistencePath() || !this.#canTakeImport())
+		{
+			return false;
+		}
+
+		const documentId = Number(this.getDocumentId());
+		const isSameDocument = () => Number(this.getDocumentId()) === documentId;
+		if (!this.isEditMode())
+		{
+			await this.enterEditMode({ focusContent: false });
+			if (!isSameDocument())
+			{
+				return false;
+			}
+		}
+
+		await this.#compactBeforeImport();
+		let before = null;
+
+		return applyTemplate({
+			getEditor: () => (isSameDocument() && this.#canTakeImport() ? (this.editorMount.vm?.editor ?? null) : null),
+			documentId,
+			item: params.item,
+			snapshot: params.snapshot ?? null,
+			notify: params.notify,
+			isCurrent: isSameDocument,
+			onInserted: () => this.#compactAfterImport(documentId),
+			titleApi: {
+				isEmpty: () => this.#hasDefaultTitle() || String(this.state.title ?? '').trim() === '',
+				get: () => String(this.state.title ?? ''),
+				set: (title) => {
+					if (!isSameDocument())
+					{
+						return Promise.resolve();
+					}
+
+					before = { title: this.state.title, isTitleDefault: this.#hasDefaultTitle() };
+
+					return this.renameTitleFromEditor(title, documentId);
+				},
+				reset: () => (before ? this.#renameTitleToEmpty(documentId, before) : Promise.resolve()),
+			},
+			emojiApi: {
+				get: () => this.state.emoji ?? null,
+				set: (emoji) => (isSameDocument() ? this.setDocumentEmoji(emoji, documentId) : Promise.resolve()),
+			},
+		});
+	}
+
+	#allowedToEdit(canEdit: boolean, isTemplate: boolean): boolean
+	{
+		return canEdit && !(isTemplate && this.isTemplateReadOnly());
+	}
+
+	#canTakeImport(): boolean
+	{
+		try
+		{
+			this.#refuseImportIntoLockedDocument();
+		}
+		catch
+		{
+			return false;
+		}
+
+		return true;
 	}
 
 	scrollToParticipant(userId: number): void
@@ -2179,12 +3850,6 @@ class DocumentFeatureController
 			return;
 		}
 
-		const center = BX?.UI?.Notification?.Center;
-		if (!center || typeof center.notify !== 'function')
-		{
-			return;
-		}
-
 		// A blocked Done button stays pressable on purpose, so the same question can be asked again and
 		// again. While the answer is still on screen, repeating it adds nothing: what a second balloon
 		// would give is a growing stack of identical sentences, not a second answer.
@@ -2196,7 +3861,7 @@ class DocumentFeatureController
 
 		const autoHideDelay = this.#lifecycleToastDelay(content);
 		this.lastLifecycleToast = { content, until: now + autoHideDelay };
-		center.notify({
+		notify({
 			content,
 			position: 'top-right',
 			autoHideDelay,
@@ -2230,6 +3895,10 @@ class DocumentFeatureController
 			this.capabilityRefreshTimer = null;
 		}
 
+		this.#lastImport?.undo.dispose();
+		this.#lastImport = null;
+		this.#forgetUndoneImport();
+
 		// Component unmount can't await; teardown materialize is best-effort here (Vue beforeUnmount).
 		void this.providerLifecycle.destroy();
 		this.editorMount.unmount();
@@ -2251,6 +3920,54 @@ class DocumentFeatureController
 			EventEmitter.unsubscribe(NoteEvent.PULL_EVENT, this.handlePullEvent);
 			this.handlePullEvent = null;
 		}
+
+		if (this.handleDocumentPathChanged)
+		{
+			EventEmitter.unsubscribe(NoteEvent.DOCUMENT_PATH_CHANGED, this.handleDocumentPathChanged);
+			this.handleDocumentPathChanged = null;
+		}
+
+		if (this.handleDocumentMoved)
+		{
+			EventEmitter.unsubscribe(NoteEvent.DOCUMENT_MOVED, this.handleDocumentMoved);
+			this.handleDocumentMoved = null;
+		}
+	}
+
+	// The files map of the old editor is released with it; what it learned through resolve goes on to the
+	// next one, which the saved addresses keep from asking again.
+	#unmountForRemount(): void
+	{
+		const known = FileMetaStore.snapshot(this.editorMount.vm?.editor);
+		if (Object.keys(known).length > 0)
+		{
+			this.state.initialFiles = { ...this.state.initialFiles, ...known };
+		}
+		this.editorMount.unmount();
+	}
+
+	// A new document opens with its title in focus, on a phone too: the focus of the title brings the panel
+	// of the edit up. An editor mounted after the focus was asked for gets it once, as it comes. `waitForTouch`:
+	// the article was made from a sheet of the application, the panel comes at once and the focus with a touch.
+	#focusNewTitle({ waitForTouch = false }: { waitForTouch?: boolean } = {}): void
+	{
+		const focused = this.editorMount.focusTitleAndSelectAll({ waitForTouch });
+		this.#titleFocusRetry = focused || !isMobileLayout()
+			? null
+			: { documentId: Number(this.getDocumentId()), waitForTouch };
+	}
+
+	async #retryTitleFocus(): Promise<void>
+	{
+		const retry = this.#titleFocusRetry;
+		this.#titleFocusRetry = null;
+		if (retry === null || retry.documentId !== Number(this.getDocumentId()) || !this.isEditMode())
+		{
+			return;
+		}
+
+		await this.nextTick();
+		this.editorMount.focusTitleAndSelectAll({ waitForTouch: retry.waitForTouch });
 	}
 
 	async #mountEditorWithContext(editable: boolean): Promise<boolean>
@@ -2260,39 +3977,102 @@ class DocumentFeatureController
 			currentUser: this.state.currentUser,
 			readOnly: this.state.readOnly,
 			title: this.state.title,
+			titleIcon: this.documentStateIcon(),
+			emoji: this.state.emoji,
 			initialViews: this.state.initialViews,
 			initialBacklinks: this.state.initialBacklinks,
+			initialFiles: this.state.initialFiles,
 			lastChange: this.state.lastChange,
 			createdAt: this.state.createdAt,
+			updatedAt: this.state.updatedAt,
 			initialSubscription: this.state.initialSubscription,
 			initialFavorite: this.state.initialFavorite,
-			historyEnabled: this.historyEnabled,
 			notificationsEnabled: this.notificationsEnabled,
 			diskAttachmentsEnabled: this.diskAttachmentsEnabled,
+			htmlViewerMaxSize: this.htmlViewerMaxSize,
+			htmlViewHintSeen: this.htmlViewHintSeen,
+			navigationState: this.navigationState,
+			videoEmbedLinkEnabled: this.videoEmbedLinkEnabled,
+			interactiveBlock: this.interactiveBlock,
+			aiEditorEnabled: this.aiEditorEnabled,
+			aiEditorImageEnabled: this.aiEditorImageEnabled,
+			aiEditorName: this.aiEditorName,
+			aiEditorCategory: this.aiEditorCategory,
+			aiEditorReadonlyCategory: this.aiEditorReadonlyCategory,
+			// The meta line lives in the editor's own app too, and its incoming-links chip has to know
+			// which pair of actions to ask - see BacklinksApi.
+			isPublicMode: this.isPublicMode,
+			routerBase: this.routerBase,
 			showActivityLine: this.showActivityLine,
+			showDocumentActions: !this.state.isTemplate,
+			isTemplate: Boolean(this.state.isTemplate),
+			showEmptyTextHint: this.showEmptyTextHint,
 			onRenameTitle: this.handleTitleRename,
+			onEmojiChange: this.handleEmojiChange,
 			onOpenInternalLink: this.onOpenInternalLink,
 			onMentionClick: this.onMentionClick,
 			onOpenHistory: this.onOpenHistory,
 		});
+		if (mounted)
+		{
+			this.editorMount.setTitleHint(this.#isTitleHintActive());
+		}
 
 		// A fresh editor instance is created on every mount; wire live emptiness reporting to it.
 		// The listener is dropped when the editor is destroyed on unmount, so no manual off().
+		if (mounted)
+		{
+			this.editorMount.vm?.editor?.on('update', this.handleEditorTextChange);
+			this.#syncTextEmpty();
+		}
+
 		if (mounted && this.notifyContentEmpty)
 		{
 			this.editorMount.vm?.editor?.on('update', this.handleEditorContentChange);
 			this.notifyContentEmpty(this.#isEditorContentEmpty());
 		}
 
+		if (mounted && this.#titleFocusRetry !== null)
+		{
+			await this.#retryTitleFocus();
+		}
+
 		return mounted;
 	}
+}
+
+function isImportMode(mode: mixed): boolean
+{
+	return mode === 'empty' || mode === 'append' || mode === 'replace';
+}
+
+function createImportRefusal(code: string): Error
+{
+	const error = new Error(code);
+	error.name = 'ImportMdError';
+	error.code = code;
+
+	return error;
+}
+
+function titleFromFileName(name: ?string): string
+{
+	const fileName = String(name || '');
+	const lowerName = fileName.toLowerCase();
+	const extension = findArticleImportFormat(fileName)?.extensions.find((item) => lowerName.endsWith(item)) ?? '';
+
+	return fileName.slice(0, fileName.length - extension.length).trim();
 }
 
 export function createDocumentFeature(options)
 {
 	const messages = createDocumentMessages();
+	// The two requests the feature makes itself go through the client it is given here; everything
+	// else in the editor goes through DocumentService, which holds a client of its own.
+	const client = getNoteClient();
 	const controller = new DocumentFeatureController({
 		...options,
+		client,
 		messages,
 	});
 
@@ -2300,27 +4080,49 @@ export function createDocumentFeature(options)
 		messages,
 		isEditMode: () => controller.isEditMode(),
 		canEdit: () => controller.canEdit(),
+		openEmojiPicker: () => controller.openEmojiPicker(),
 		saveBlockedReason: () => controller.saveBlockedReason(),
 		expectContentOverwrite: () => controller.expectContentOverwrite(),
 		cancelExpectedContentOverwrite: () => controller.cancelExpectedContentOverwrite(),
+		reloadContentAfterRestore: (operationId) => controller.reloadContentAfterRestore(operationId),
 		isMain: () => Boolean(controller.state.isMain),
 		getDocumentTitle: () => controller.getDocumentTitle(),
 		headerDocumentTitle: () => controller.headerDocumentTitle(),
 		collectionLabel: () => controller.collectionLabel(),
 		applyRouteDocumentContext: (context) => controller.applyRouteDocumentContext(context),
+		applyDocumentPath: (path) => controller.applyDocumentPath(path),
 		enterEditMode: () => controller.enterEditMode(),
 		cancelEdit: () => controller.cancelEdit(),
 		finishEdit: () => controller.finishEdit(),
+		renameTitle: (title) => controller.renameTitleFromEditor(title),
+		retryTitleSave: (failure) => controller.retryTitleSave(failure),
 		saveDocument: () => controller.saveDocumentAction(),
 		getEditorMarkdown: () => controller.editorMount.readMarkdown(),
-		importMarkdown: (file) => controller.importMarkdown(file),
+		importMarkdown: (file, importOptions) => controller.importMarkdown(file, importOptions),
+		undoImport: () => controller.undoImport(),
+		applyTemplate: (params) => controller.applyTemplate(params),
+		subscribeHistory: (listener) => controller.editorMount.subscribeHistory(listener),
+		undo: (source) => controller.editorMount.undo(source),
+		redo: (source) => controller.redo(source),
 		getExportMarkdown: (mode) => controller.editorMount.exportMarkdown(mode),
 		hasAttachments: () => controller.editorMount.hasAttachments(),
-		scrollToAnchor: (hash) => controller.scrollToAnchor(hash),
+		scrollToAnchor: (hash, scroll) => controller.scrollToAnchor(hash, scroll),
+		subscribeHeadings: (listener) => controller.editorMount.subscribeHeadings(listener),
+		getEditorRoot: () => controller.editorMount.getEditorRoot(),
+		getEditorState: () => controller.editorMount.getEditorState(),
+		getEditorNodeDom: (pos) => controller.editorMount.getNodeDom(pos),
 		compactBeforeRestore: () => controller.compactBeforeRestore(),
 		showVersionPreview: (payload) => controller.showVersionPreview(payload),
 		hideVersionPreview: () => controller.hideVersionPreview(),
+		canDuplicate: () => controller.canDuplicate(),
+		duplicate: (params) => controller.duplicate(params),
+		saveAsTemplate: (params) => controller.saveAsTemplate(params),
+		takeSnapshot: () => controller.takeSnapshot(),
+		setEmoji: (emoji) => controller.setDocumentEmoji(emoji),
 		scrollToParticipant: (userId) => controller.scrollToParticipant(userId),
+		setPresence: (users) => controller.editorMount.setPresence(users),
+		setStartActions: (actions) => controller.editorMount.setStartActions(actions),
+		scheduleCapabilityRefresh: (refreshOptions) => controller.scheduleCapabilityRefresh(refreshOptions),
 		destroy: () => controller.destroy(),
 	};
 }

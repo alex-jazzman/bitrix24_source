@@ -122,6 +122,7 @@ export class DesignerBlock
 	highlight: Highlight;
 	highlightedNode: ?Node = null;
 	nodeMap: WeakMap;
+	movedPseudoSlots: ?WeakMap = null;
 	metrika: Metrika;
 	repoManager: RepoManager;
 	cardSelectors: Array<string>;
@@ -506,16 +507,23 @@ export class DesignerBlock
 				const insertAfterSelector = tag.insertAfterSelector || null;
 				const parentNodeSelector = tag.parentNodeSelector || null;
 				const element = Tag.render`${tag.elementHtml}`;
+				let thisElementAdded = false;
 
 				if (insertAfterSelector)
 				{
 					elementAdded = true;
+					thisElementAdded = true;
 					Dom.insertAfter(element, body.querySelector(insertAfterSelector));
 				}
 				else if (parentNodeSelector)
 				{
 					elementAdded = true;
+					thisElementAdded = true;
 					Dom.prepend(element, body.querySelector(parentNodeSelector));
+				}
+				if (thisElementAdded && parentNodeSelector)
+				{
+					this.restorePseudoSlot(element);
 				}
 			});
 			if (elementAdded)
@@ -536,14 +544,21 @@ export class DesignerBlock
 	 * different question: the keys of the editor reach it from outside the canvas as well, and a
 	 * focus that was never here is not to be dragged in.
 	 */
-	onHistoryRemoveNode(tags: Array<{ elementSelector: string }>)
+	onHistoryRemoveNode(tags: Array<{ elementSelector: string, parentNodeSelector?: string }>)
 	{
 		const body = this.getDocumentBody();
-		const elements = tags
-			.map(tag => body.querySelector(tag.elementSelector))
-			.filter(Boolean);
+		const removals = tags.map(tag => ({
+			element: body.querySelector(tag.elementSelector),
+			preservePseudoSlot: Boolean(tag.parentNodeSelector),
+		})).filter(removal => removal.element);
+		const elements = removals.map(removal => removal.element);
 		const losing = this.focusLosingElement(elements);
-		const focusTarget = losing ? this.focusTargetBeside(losing, new Set(elements)) : null;
+		// Only deletion snapshots include the parent; an undone addition owns its inner slots.
+		removals.filter(removal => removal.preservePseudoSlot).forEach(({ element }) => {
+			this.movePseudoSlotOutsideWrapper(element);
+		});
+		const removedElements = new Set(elements.flatMap(element => [element, ...element.querySelectorAll('*')]));
+		const focusTarget = losing ? this.focusTargetBeside(losing, removedElements) : null;
 
 		elements.map(element => this.removeNode(element));
 		this.refreshManifest();
@@ -934,7 +949,8 @@ export class DesignerBlock
 
 		const activeElement = this.activeNode ? this.activeNode.getElement() : null;
 
-		return (activeElement && this.hasFocusInsideHoverArea() && removed.includes(activeElement))
+		return (activeElement && this.hasFocusInsideHoverArea()
+			&& removed.some(element => element === activeElement || element.contains(activeElement)))
 			? activeElement
 			: null;
 	}
@@ -1568,13 +1584,48 @@ export class DesignerBlock
 
 		setTimeout(() => {
 			[...this.getDocumentBody().querySelectorAll(removed.getSelector())].map(node => {
-				tags.push({
-					elementHtml: this.serializeNodeHtml(node, 'outer'),
-					elementSelector: BX.Landing.Utils.getCSSSelector(node),
-					insertAfterSelector: node.previousElementSibling ? BX.Landing.Utils.getCSSSelector(node.previousElementSibling) : null,
-					parentNodeSelector: BX.Landing.Utils.getCSSSelector(node.parentNode)
+				const candidateWrapper = node.parentElement;
+				const wrapper = candidateWrapper
+					&& [...candidateWrapper.classList].some((className) => (
+						className === 'landing-block-node-containerbutton'
+						|| className.startsWith('landing-block-node-containerbutton-')
+						|| className === 'landing-block-node-containerbuttons'
+						|| className.startsWith('landing-block-node-containerbuttons-')
+					))
+					? candidateWrapper
+					: null;
+				const hasOtherWrapperContent = wrapper && [...wrapper.childNodes].some((child) => {
+					if (
+						child === node
+						|| child.nodeType === 8
+						|| this.isRegisteredPseudoElement(child)
+					)
+					{
+						return false;
+					}
+
+					return child.nodeType !== 3 || child.textContent.trim() !== '';
 				});
+				const root = wrapper && !hasOtherWrapperContent ? wrapper : node;
+				const parent = root.parentNode;
+
+				tags.push({
+					elementHtml: this.serializeNodeHtml(root, 'outer'),
+					elementSelector: BX.Landing.Utils.getCSSSelector(root),
+					insertAfterSelector: root.previousElementSibling
+						? BX.Landing.Utils.getCSSSelector(root.previousElementSibling)
+						: null,
+					parentNodeSelector: BX.Landing.Utils.getCSSSelector(parent)
+				});
+				if (root !== node)
+				{
+					this.movePseudoSlotOutsideWrapper(root);
+				}
 				this.removeNode(node);
+				if (root !== node)
+				{
+					this.removeNode(root);
+				}
 			});
 
 			this.changed = true;
@@ -1599,6 +1650,87 @@ export class DesignerBlock
 				});
 
 		}, 0);
+	}
+
+	movePseudoSlotOutsideWrapper(wrapper: HTMLElement)
+	{
+		if (!wrapper || !wrapper.parentNode)
+		{
+			return;
+		}
+
+		const pseudoSlot = [...wrapper.children].find(element => this.isRegisteredPseudoElement(element));
+		if (pseudoSlot)
+		{
+			if (!this.movedPseudoSlots)
+			{
+				this.movedPseudoSlots = new WeakMap();
+			}
+			this.movedPseudoSlots.set(pseudoSlot, {
+				parent: wrapper.parentNode,
+				selector: BX.Landing.Utils.getCSSSelector(wrapper),
+			});
+			Dom.insertAfter(pseudoSlot, wrapper);
+		}
+	}
+
+	restorePseudoSlot(element: HTMLElement)
+	{
+		if (!element || !element.querySelectorAll)
+		{
+			return;
+		}
+
+		const pseudoSlot = element.nextElementSibling;
+		if (!pseudoSlot)
+		{
+			return;
+		}
+
+		if (!this.isRegisteredPseudoElement(pseudoSlot))
+		{
+			return;
+		}
+
+		const movedWrapper = this.movedPseudoSlots?.get(pseudoSlot);
+		let wrapper;
+		if (movedWrapper)
+		{
+			// A shared wrapper can outlive the button whose selector originally registered its slot.
+			if (element.parentNode !== movedWrapper.parent || !element.matches(movedWrapper.selector))
+			{
+				return;
+			}
+			wrapper = element;
+		}
+		else
+		{
+			const pseudoNode = this.nodeMap.get(pseudoSlot);
+			const selector = pseudoNode.getOriginalSelector().replace(/-last$/, '');
+			const cardSelector = pseudoNode.getCardSelector();
+			const target = element.matches(selector) ? element : element.querySelector(selector);
+			const manifestNode = this.nodes[selector];
+			if (!target || !manifestNode || (cardSelector && !target.closest(cardSelector)))
+			{
+				return;
+			}
+
+			wrapper = manifestNode.type === 'icon' ? target.parentNode.parentNode : target.parentNode;
+		}
+		if ([...wrapper.children].some(child => this.isRegisteredPseudoElement(child)))
+		{
+			return;
+		}
+
+		Dom.attr(wrapper, 'data-landingWrapper', true);
+		Dom.append(pseudoSlot, wrapper);
+		this.movedPseudoSlots?.delete(pseudoSlot);
+	}
+
+	isRegisteredPseudoElement(element: HTMLElement): boolean
+	{
+		const node = this.nodeMap.get(element);
+		return Boolean(node && typeof node.isPseudoElement === 'function' && node.isPseudoElement());
 	}
 
 	typeWithWrapper(type: string)
@@ -1825,14 +1957,19 @@ export class DesignerBlock
 		// The layer of actions is about one node and every control of it acts on that node. Left
 		// standing over the place of a node that is gone, it writes a record of a removal with
 		// nothing in it, calls the block changed for that and says an element was removed.
-		if (this.activeNode && this.activeNode.getElement() === node)
+		const activeElement = this.activeNode ? this.activeNode.getElement() : null;
+		if (activeElement && (activeElement === node || node.contains(activeElement)))
 		{
 			this.activeNode = null;
 			this.hideHoverAreaNow();
+			if (this.highlightedNode && node.contains(this.highlightedNode.getElement()))
+			{
+				this.hideHighlight();
+			}
 		}
 
+		[node, ...node.querySelectorAll('*')].forEach(element => this.nodeMap.delete(element));
 		Dom.remove(node);
-		this.nodeMap.delete(node);
 	}
 
 	onMouseOver(node: Node)

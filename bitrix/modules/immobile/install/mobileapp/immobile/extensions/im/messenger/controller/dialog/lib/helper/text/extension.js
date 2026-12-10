@@ -16,46 +16,58 @@ jn.define('im/messenger/controller/dialog/lib/helper/text', (require, exports, m
 	class DialogTextHelper
 	{
 		/**
+		 * @desc The text is a BBCode source, so it is turned into what the message shows before the write.
 		 * @param {string} clipboardText
-		 * @param {?object} options
-		 * @param {?string} options.notificationText
-		 * @param {?Icon} options.notificationIcon
-		 * @param {?PageManager} options.parentWidget
-		 * @param {?number} options.toastOffset
-		 * @param {boolean} forceCopy
+		 * @param {CopyConfirmationOptions} [options]
+		 * @param {boolean} [forceCopy]
+		 * @return {Promise<void>}
 		 */
-		static copyToClipboard(
-			clipboardText,
-			{
+		static copyToClipboard(clipboardText, options = {}, forceCopy = false)
+		{
+			const text = Type.isStringFilled(clipboardText) ? clipboardText : '';
+
+			return DialogTextHelper.copyDisplayedTextToClipboard(parser.prepareCopy({ text }), options, forceCopy);
+		}
+
+		/**
+		 * @desc The text is already what the user sees, so it goes to the clipboard letter for letter:
+		 * a second pass of the BBCode rules would eat the brackets the message showed as they are.
+		 * @param {string} clipboardText
+		 * @param {CopyConfirmationOptions} [options]
+		 * @param {boolean} [forceCopy]
+		 * @return {Promise<void>}
+		 */
+		static copyDisplayedTextToClipboard(clipboardText, options = {}, forceCopy = false)
+		{
+			const text = Type.isStringFilled(clipboardText) ? clipboardText : '';
+
+			return copyToClipboard(text, undefined, false, forceCopy)
+				.then(() => {
+					DialogTextHelper.showCopyConfirmation(options);
+				})
+				.catch(console.error)
+			;
+		}
+
+		/**
+		 * @param {CopyConfirmationOptions} [options]
+		 */
+		static showCopyConfirmation(options = {})
+		{
+			const {
 				notificationText = null,
 				notificationIcon = null,
 				parentWidget = PageManager,
 				toastOffset = null,
-			},
-			forceCopy = false,
-		)
-		{
-			const text = Type.isStringFilled(clipboardText) ? clipboardText : '';
+			} = options;
 
-			copyToClipboard(
-				parser.prepareCopy({ text }),
-				undefined,
-				false,
-				forceCopy,
-			)
-				.then(() => {
-					const title = notificationText ?? Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_HELPER_TEXT_MESSAGE_COPIED');
-					const icon = notificationIcon instanceof Icon ? notificationIcon : Icon.COPY;
-					const toastParams = {
-						icon,
-						message: title,
-						offset: toastOffset,
-					};
+			const toastParams = {
+				icon: notificationIcon instanceof Icon ? notificationIcon : Icon.COPY,
+				message: notificationText ?? Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_HELPER_TEXT_MESSAGE_COPIED'),
+				offset: toastOffset,
+			};
 
-					Notification.showToastWithParams(toastParams, parentWidget);
-				})
-				.catch(console.error)
-			;
+			Notification.showToastWithParams(toastParams, parentWidget);
 		}
 	}
 

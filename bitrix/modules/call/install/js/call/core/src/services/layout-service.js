@@ -1,9 +1,10 @@
 import { Text } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { Menu } from 'main.popup';
+import { MediaKind, MediaLog, MediaLogEvent, MediaLogLevel, MediaSource } from 'call.lib.media-log';
 
 import Util from '../util';
-import { STREAM_MANAGER_SUPERSEDED } from '../media-stream-manager';
+import { STREAM_MANAGER_SUPERSEDED, STREAM_MANAGER_WITHHELD } from '../media-stream-manager';
 import { AuthoritativeUserNameService } from './authoritative-user-name-service';
 
 /**
@@ -36,6 +37,8 @@ export class LayoutService extends EventEmitter
 		this.roomMenu = null;
 		this.roomListMenu = null;
 		this.webScreenSharePopup = null;
+		this.webScreenShareSessionActive = false;
+		this.webScreenSharePopupDismissed = false;
 	}
 
 	/**
@@ -230,7 +233,7 @@ export class LayoutService extends EventEmitter
 	}
 
 	/**
-	 * Sets call window size and syncs to Pinia store.
+	 * Sets call window size.
 	 *
 	 * @param {string} size
 	 */
@@ -240,7 +243,7 @@ export class LayoutService extends EventEmitter
 	}
 
 	/**
-	 * Sets max width of call window and syncs to Pinia store.
+	 * Sets max width of call window.
 	 *
 	 * @param {number|null} maxWidth
 	 */
@@ -429,6 +432,13 @@ export class LayoutService extends EventEmitter
 	 */
 	showWebScreenSharePopup(WebScreenSharePopupClass, bindElement, onStopSharingClick, targetContainer = null)
 	{
+		this.webScreenShareSessionActive = true;
+
+		if (this.webScreenSharePopupDismissed)
+		{
+			return;
+		}
+
 		if (this.webScreenSharePopup)
 		{
 			this.webScreenSharePopup.show();
@@ -448,13 +458,37 @@ export class LayoutService extends EventEmitter
 				this.webScreenSharePopup?.destroy();
 				this.webScreenSharePopup = null;
 			},
-			onStopSharingClick: () => {
-				onStopSharingClick();
+			onStopSharingClick: (event) => {
+				onStopSharingClick(event);
 				this.webScreenSharePopup?.destroy();
 				this.webScreenSharePopup = null;
 			},
 		});
 		this.webScreenSharePopup.show();
+	}
+
+	/**
+	 * Dismisses the popup until the current screen share session ends.
+	 */
+	dismissWebScreenSharePopupForCurrentSession()
+	{
+		if (!this.webScreenShareSessionActive)
+		{
+			return;
+		}
+
+		this.webScreenSharePopupDismissed = true;
+		this.closeWebScreenSharePopup();
+	}
+
+	/**
+	 * Finishes the current screen share session and allows the popup for the next one.
+	 */
+	endWebScreenShareSession()
+	{
+		this.webScreenShareSessionActive = false;
+		this.webScreenSharePopupDismissed = false;
+		this.closeWebScreenSharePopup();
 	}
 
 	/**
@@ -493,15 +527,20 @@ export class LayoutService extends EventEmitter
 		{
 			if (event.stopped)
 			{
-				if ('mediaRenderer' in event)
+				// Release by kind, not by the presence of a renderer: the engine attaches one for
+				// every kind, so a renderer says nothing about the kind of media behind it.
+				// Visual kinds are released through the renderer, audio kinds by detaching the
+				// track.
+				if (!('mediaRenderer' in event))
 				{
-					if (event.kind === 'video' || event.kind === 'sharing')
-					{
-						event.mediaRenderer.stream = null;
-						this.viewPort.setVideoRenderer(event.userId, event.mediaRenderer);
-					}
+					this.viewPort.setUserMedia(event.userId, event.kind, null);
 				}
-				else
+				else if (event.kind === 'video' || event.kind === 'sharing')
+				{
+					event.mediaRenderer.stream = null;
+					this.viewPort.setVideoRenderer(event.userId, event.mediaRenderer);
+				}
+				else if (event.kind === 'audio' || event.kind === 'sharingAudio')
 				{
 					this.viewPort.setUserMedia(event.userId, event.kind, null);
 				}
@@ -558,7 +597,7 @@ export class LayoutService extends EventEmitter
 			else
 			{
 				this.emit('LayoutService::onHideScreenShare');
-				this.closeWebScreenSharePopup();
+				this.endWebScreenShareSession();
 			}
 
 			if (currentCall && currentCall.provider === 'Plain')
@@ -610,6 +649,13 @@ export class LayoutService extends EventEmitter
 				break;
 			case 'onConnectionQualityChanged':
 				this.viewPort.setUserConnectionQuality(event.userId, event.score);
+				break;
+			case 'onQoSStateChanged':
+				this.viewPort.setUserQosState(event.userId, {
+					state: event.qosState,
+					reason: event.qosReason,
+					source: event.source,
+				});
 				break;
 			case 'onUserVoiceStarted':
 			{
@@ -682,13 +728,28 @@ export class LayoutService extends EventEmitter
 
 			return stream;
 		}).catch((error) => {
-			if (error?.name === STREAM_MANAGER_SUPERSEDED)
+			if (error?.name === STREAM_MANAGER_SUPERSEDED || error?.name === STREAM_MANAGER_WITHHELD)
 			{
-				// Superseded by a newer device selection - not a media failure. Don't retry with fallback
-				// constraints; that capture would register after the newest request and unseat the selected
-				// device. Rethrow: callers already handle a prepareLocalStream rejection.
+				// Superseded by a newer device selection, or withheld on purpose - neither is a media
+				// failure, and neither is retried with fallback constraints. After a supersession that
+				// capture would register behind the newest request and unseat the device it selected;
+				// after a withholding it would open the camera the effect has just been kept away from -
+				// doubling the wait and the notification, and landing a live track in the local stream of
+				// a camera whose state already says off. Rethrow: callers already handle a
+				// prepareLocalStream rejection.
 				throw error;
 			}
+
+			MediaLog.write({
+				event: MediaLogEvent.CameraGumFailed,
+				level: fallback ? MediaLogLevel.Error : MediaLogLevel.Warning,
+				kind: MediaKind.Camera,
+				source: MediaSource.System,
+				phase: 'prepare',
+				fallbackMode: fallback,
+				constraints: MediaLog.describeConstraints(constraints),
+				error: MediaLog.describeError(error),
+			});
 
 			if (!fallback)
 			{

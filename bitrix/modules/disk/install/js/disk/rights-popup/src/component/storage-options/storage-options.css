@@ -1,0 +1,26 @@
+/* the flags close the card on a lighter ground, as the flags of disk.sharing-access-popup do */
+.disk-rights-popup-options {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-sm2) var(--ui-space-inset-md2);
+	background: var(--ui-color-bg-content-secondary);
+	border-top: 1px solid var(--ui-color-divider-default);
+	border-radius: 0 0 var(--ui-border-radius-lg) var(--ui-border-radius-lg);
+}
+
+.disk-rights-popup-options__item {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-xs);
+}
+
+.disk-rights-popup-options__caption {
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+}
+
+/* the check mark is painted over the input of ui.system.checkbox and would take the click of a checked box */
+.disk-rights-popup-options__item .ui-checkbox__icon {
+	pointer-events: none;
+}

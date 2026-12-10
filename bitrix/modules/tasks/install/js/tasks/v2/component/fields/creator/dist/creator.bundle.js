@@ -20,7 +20,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		inject: {
 			task: {},
 			taskId: {},
-			isEdit: {}
+			isTemplate: {
+				default: false
+			}
 		},
 		setup() {
 			return {
@@ -28,6 +30,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			};
 		},
 		computed: {
+			isCreatorDeleted() {
+				return this.task.creator?.isDeleted === true;
+			},
 			currentUserId() {
 				return tasks_v2_core.Core.getParams().currentUser.id;
 			},
@@ -44,7 +49,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return {
 					'data-task-id': this.taskId,
 					'data-task-field-id': creatorMeta.id,
-					'data-task-field-value': this.task.creatorId
+					'data-task-field-value': this.task.creator?.id
 				};
 			},
 			isAdmin() {
@@ -53,25 +58,31 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		methods: {
 			updateTask(userIds) {
-				const creatorId = userIds[0] || this.task.creatorId;
+				const creatorId = userIds[0] || this.task.creator?.id;
 				void tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
-					creatorId
+					creator: {
+						id: creatorId
+					}
 				});
 			},
-			handleHintClick() {
-				void tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
+			async handleHintClick() {
+				const result = await tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
 					responsibleIds: [this.currentUserId]
 				});
+				return Object.keys(result).length === 0;
 			}
 		},
 		template: `
+		<span v-if="isCreatorDeleted">{{ loc('TASKS_V2_CREATOR_DELETED_USER') }}</span>
 		<Participants
+			v-if="!isCreatorDeleted || task.rights.edit"
 			:taskId
 			:context="creatorMeta.id"
-			:userIds="[task.creatorId || currentUserId]"
+			:userIds="!isCreatorDeleted && task.creator?.id ? [task.creator.id] : []"
 			:canAdd="task.rights.edit"
 			:canRemove="task.rights.edit"
-			:withHint="!isAdmin && !isEdit && (task.responsibleIds.length > 1 || task.responsibleIds[0] !== currentUserId)"
+			:withHint="!isAdmin && !isTemplate && (task.responsibleIds.length > 1 || task.responsibleIds[0] !== currentUserId)"
+			:hintAction="handleHintClick"
 			:hintText
 			:ariaLabel="loc('TASKS_V2_CREATOR_TITLE')"
 			:ariaHaspopup="task.rights.edit ? 'dialog' : ''"
@@ -79,7 +90,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			inline
 			:dataset
 			:showMenu="false"
-			@hintClick="handleHintClick"
 			@update="updateTask"
 		/>
 	`

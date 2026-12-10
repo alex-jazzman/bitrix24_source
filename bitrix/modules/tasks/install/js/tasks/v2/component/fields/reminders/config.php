@@ -4,32 +4,43 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
+global $USER;
+$profileTimeZone = is_object($USER) ? $USER->GetParam('TIME_ZONE') : null;
+$ianaTimeZones = array_fill_keys(DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true);
+$timeZoneCandidates = [
+	is_string($profileTimeZone) ? $profileTimeZone : null,
+	\Bitrix\Main\Config\Option::get('main', 'default_time_zone', ''),
+	date_default_timezone_get(),
+	'UTC',
+];
+foreach ($timeZoneCandidates as $timeZoneCandidate)
+{
+	if (is_string($timeZoneCandidate) && isset($ianaTimeZones[$timeZoneCandidate]))
+	{
+		$profileTimeZone = $timeZoneCandidate;
+
+		break;
+	}
+}
+
 return [
 	'css' => 'dist/reminders.bundle.css',
 	'js' => 'dist/reminders.bundle.js',
 	'rel' => [
 		'main.core',
-		'main.date',
-		'tasks.v2.component.elements.bottom-sheet',
-		'tasks.v2.component.elements.duration',
 		'tasks.v2.component.elements.hint',
 		'tasks.v2.const',
-		'tasks.v2.core',
-		'tasks.v2.lib.calendar',
-		'tasks.v2.lib.entity-selector-dialog',
 		'tasks.v2.lib.field-highlighter',
 		'tasks.v2.lib.timezone',
-		'tasks.v2.provider.service.reminders-service',
-		'ui.date-picker',
 		'ui.icon-set.api.vue',
 		'ui.icon-set.outline',
 		'ui.system.chip.vue',
-		'ui.system.input.vue',
-		'ui.system.menu.vue',
-		'ui.system.skeleton.vue',
 		'ui.system.typography.vue',
-		'ui.vue3.components.button',
+		'ui.vue3',
 		'ui.vue3.directives.hint',
 	],
 	'skip_core' => false,
+	'settings' => [
+		'timeZone' => $profileTimeZone,
+	],
 ];

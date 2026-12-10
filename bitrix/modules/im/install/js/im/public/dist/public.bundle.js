@@ -114,6 +114,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	const AvailableSectionNameMap = {
 		appearance: 'appearance',
+		sound: 'sound',
 		notify: 'notification',
 		notification: 'notification',
 		hotkey: 'hotkey',
@@ -243,7 +244,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			return getOpener()?.openChatWithBotContext(dialogId, context);
 		}
-		async openLines(dialogId = '') {
+		async openLines(dialogId = '', messageId = 0) {
 			if (!this.v2enabled) {
 				const preparedDialogId = dialogId === '' ? 0 : dialogId;
 				window.BXIM.openMessenger(preparedDialogId, 'im-ol');
@@ -252,9 +253,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const DesktopManager = main_core.Reflection.getClass('BX.Messenger.v2.Lib.DesktopManager');
 			const isRedirectAllowed = await DesktopManager?.getInstance().checkForRedirect();
 			if (isRedirectAllowed) {
-				return DesktopManager?.getInstance().redirectToLines(dialogId);
+				return DesktopManager?.getInstance().redirectToLines(dialogId, messageId);
 			}
-			return getOpener()?.openLines(dialogId);
+			return getOpener()?.openLines(dialogId, messageId);
 		}
 		async openCopilot(dialogId = '', contextId = 0) {
 			if (!this.v2enabled) {
@@ -283,6 +284,18 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return DesktopManager?.getInstance().redirectToChannel(dialogId);
 			}
 			return getOpener()?.openChannel(dialogId);
+		}
+
+		// Opens a reply of a channel post in the panel of comments over its parent channel. Called from the
+		// message search of an already open messenger only, so it has neither the desktop redirect nor the
+		// new-tab branch of `openChat`, and the legacy stack carries no comments panel at all. The optional
+		// layout names the section the parent channel opens in; without it the channel goes where regular
+		// chats live.
+		async openChannelComments(channelDialogId = '', postId = 0, commentMessageId = 0, layout = null) {
+			if (!this.v2enabled) {
+				return Promise.resolve();
+			}
+			return getOpener()?.openChannelComments(channelDialogId, postId, commentMessageId, layout);
 		}
 		async openTaskComments(dialogId = '', messageId = 0) {
 			const FeatureManager = main_core.Reflection.getClass('BX.Messenger.v2.Lib.FeatureManager');
@@ -498,6 +511,27 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				});
 			}
 			return getOpener()?.openNavigationItem(payload);
+		}
+
+		// Opens the phone keypad next to the anchor without the messenger slider when telephony
+		// is already initialized on the page; otherwise falls back to the messenger "call" item.
+		async openPhoneKeyPad(params = {}) {
+			const {
+				bindElement
+			} = params;
+			const Core = main_core.Reflection.getClass('BX.Messenger.v2.Application.Core');
+			const PhoneManager = main_core.Reflection.getClass('BX.Messenger.v2.Lib.PhoneManager');
+			const phoneSettings = Core?.getApplicationData()?.phoneSettings;
+			if (phoneSettings && PhoneManager) {
+				PhoneManager.getInstance().openKeyPad({
+					bindElement
+				});
+				return Promise.resolve();
+			}
+			return this.openNavigationItem({
+				id: 'call',
+				target: bindElement
+			});
 		}
 		getNavigationItemId(layoutName) {
 			const NavigationManager = main_core.Reflection.getClass('BX.Messenger.v2.Lib.NavigationManager');

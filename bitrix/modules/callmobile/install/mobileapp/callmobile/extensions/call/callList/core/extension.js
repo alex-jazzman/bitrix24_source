@@ -2,12 +2,20 @@
  * @module call/callList/core
  */
 jn.define('call/callList/core', (require, exports, module) => {
-	const { CallLogType } = require('call/const');
+	const { CallLogType, DialogType } = require('call/const');
 	const { restCall, parseStatusTime } = require('call/callList/utils');
 	const { CallListAnalyticsController } = require('call/callList/analyticsController');
 	const { SearchController } = require('call/callList/searchController');
 	const { DialogOpener } = require('im/messenger/api/dialog-opener');
 	const { LoaderItem } = require('im/messenger/lib/ui/base/loader');
+	const {
+		isSyncCallOffered,
+		isSyncOnlyCall,
+		showCallChoiceMenu,
+		requestSyncEntry,
+		requestSyncEntryOnEvent,
+		SYNC_AVAILABILITY_CHANGED_EVENT,
+	} = require('call/callList/syncCallChoice');
 
 	const PER_PAGE = 40;
 
@@ -61,17 +69,34 @@ jn.define('call/callList/core', (require, exports, module) => {
 			this.layout = config.layout;
 
 			this.isGuestMode = (env.modulesData?.mobile?.isGuest === true);
+			// The screen is outside the calls component, so its parameters are unreachable: the portal
+			// publishes the answer next to the guest flag. A missing key reads as "not allowed".
+			this.guestOutgoingCallEnabled = (env.modulesData?.call?.guestOutgoingCallEnabled === true);
+			this.guestOutgoingPrivateCallEnabled = (env.modulesData?.call?.guestOutgoingPrivateCallEnabled === true);
 
 			this.isFetching = false;
 			this.hasPendingScopeFetch = false;
+			// A page whose records the selected tab filters out entirely leaves the screen with nothing to
+			// draw - and an empty screen has no rows to report as visible, so the list view cannot ask for
+			// the next page. The service asks for it instead.
+			this.hasEmptyCutToFill = false;
+			this.isSuspended = false;
+			// The native iOS renderer may invoke a setState callback before getState() reflects the new tab.
+			// Network actions must nevertheless use the tab the user selected, not the last rendered one.
+			this.selectedScopeId = String(this.getState().selectedScopeId || SCOPES.ALL);
 			// Generation of the current data cut: raised by every scope switch, so an answer in flight can be
 			// told apart from the state it comes back to. The scope name alone cannot do it — a switch there
 			// and back returns the same name to a list that was already emptied.
 			this.scopeGeneration = 0;
+			this.callLogCounterRevision = 0;
+			this.lastAppliedMissedCount = null;
 			this.hasMore = true;
 			this.lastId = 0;
+			this.lastStatusTime = null;
 			this.unsubscribeFromPull = null;
-			this.markTimer = null;
+			this.markMissedAsSeenPromise = null;
+			this.hasPendingMissedMarkAfterFetch = false;
+			this.markAllAsSeenPromise = null;
 
 			this.loader = new LoaderItem({
 				enable: true,
@@ -79,6 +104,24 @@ jn.define('call/callList/core', (require, exports, module) => {
 			});
 
 			this.searchController = new SearchController(this);
+
+			// Requested here and not in init(): the sync screen inits the list on the first opening of its journal,
+			// while its "+" offers calls from the start. The subscription outlives a suspension: the loader tries
+			// again only on the event, so an event of a suspended list is kept for resume().
+			this.isSubscribedToSyncAvailability = false;
+			this.hasMissedSyncAvailabilityChange = false;
+			this.onSyncAvailabilityChanged = () => {
+				if (this.isSuspended)
+				{
+					this.hasMissedSyncAvailabilityChange = true;
+
+					return;
+				}
+
+				requestSyncEntryOnEvent();
+			};
+			this.subscribeToSyncAvailability();
+			requestSyncEntry();
 		}
 
 		init()
@@ -90,66 +133,83 @@ jn.define('call/callList/core', (require, exports, module) => {
 
 		destroy()
 		{
-			this.pullUnsubscribe();
-			this.clearMissedTimer();
-			this.searchController.cleanup();
-			this.markAllAsSeen();
-		}
-
-		switchScope(scopeId)
-		{
-			if (String(scopeId) === this.getState().selectedScopeId)
+			if (this.isSuspended)
 			{
 				return;
 			}
 
-			if (this.getState().selectedScopeId === SCOPES.MISSED)
+			this.isSuspended = true;
+			this.pullUnsubscribe();
+			this.searchController.cleanup();
+			this.markAllAsSeenPromise = this.markAllAsSeen();
+		}
+
+		// The end of the screen, unlike destroy(), which only suspends the list until resume().
+		dispose()
+		{
+			this.destroy();
+			this.unsubscribeFromSyncAvailability();
+			this.hasMissedSyncAvailabilityChange = false;
+		}
+
+		switchScope(scopeId)
+		{
+			const selectedScopeId = String(scopeId);
+			if (selectedScopeId === this.selectedScopeId)
 			{
-				this.clearMissedTimer();
+				return;
 			}
+			this.selectedScopeId = selectedScopeId;
 
 			// Pagination of the previous scope must not outlive it: the request below can be skipped by the
 			// in-flight guard, and the next onLoadMore would page from a foreign offset.
 			this.lastId = 0;
+			this.lastStatusTime = null;
 			this.hasMore = true;
 			this.scopeGeneration += 1;
 
 			// Records of the previous scope are dropped: if kept, they would hide a failed first request of the new one.
 			this.setState(
 				{
-					selectedScopeId: String(scopeId),
+					selectedScopeId,
 					allItems: [],
 					tabItems: [],
 					isLoadingTab: true,
 					hasLoadError: false,
 				},
-				() => {
-					this.fetchList(true);
-
-					if (scopeId === SCOPES.MISSED)
-					{
-						this.scheduleMissedTimer();
-					}
-
-					if (scopeId !== SCOPES.ALL)
-					{
-						CallListAnalyticsController.sendTabChange(scopeId);
-					}
-				},
 			);
+			this.fetchList(true);
+			// On iOS the native setState callback is not a reliable lifecycle boundary for a user action.
+			// Start the acknowledgement after the request has begun, without waiting for rendering; the response
+			// ids fetched above remain a second, more precise acknowledgement when this list was initially empty.
+			if (selectedScopeId === SCOPES.MISSED)
+			{
+				this.markMissedAsSeen();
+			}
+
+			if (scopeId !== SCOPES.ALL)
+			{
+				CallListAnalyticsController.sendTabChange(scopeId);
+			}
 		}
 
 		async fetchList(reset)
 		{
 			if (this.isFetching)
 			{
+				if (reset)
+				{
+					this.hasPendingScopeFetch = true;
+				}
+
 				return Promise.resolve();
 			}
 
 			this.isFetching = true;
 
-			const selectedScopeId = this.getState().selectedScopeId;
+			const selectedScopeId = this.selectedScopeId;
 			const requestGeneration = this.scopeGeneration;
+			const requestCounterRevision = this.callLogCounterRevision;
 
 			if (this.getState().hasLoadError)
 			{
@@ -161,6 +221,7 @@ jn.define('call/callList/core', (require, exports, module) => {
 				if (reset)
 				{
 					this.lastId = 0;
+					this.lastStatusTime = null;
 					this.hasMore = true;
 				}
 
@@ -175,12 +236,14 @@ jn.define('call/callList/core', (require, exports, module) => {
 				const payload = await restCall('call.CallLog.list', {
 					filter,
 					lastId: this.lastId,
+					lastStatusTime: this.lastStatusTime,
 					count: PER_PAGE,
 				});
 
 				const calls = (payload?.calls && Array.isArray(payload.calls))
 					? payload.calls
 					: (payload?.result?.calls || []);
+				const serverMissedCount = this.extractMissedCount(payload);
 
 				// The cut changed while the answer was in flight: neither the records nor the paging position
 				// of the abandoned cut belong here. The repeat is left to the finally below.
@@ -190,8 +253,20 @@ jn.define('call/callList/core', (require, exports, module) => {
 				}
 
 				const mapped = calls.map((callData) => this.normalizeCallData(callData));
+				// Do not read the ids back from component state to acknowledge the Missed tab. On iOS the
+				// native setState callback may run after this response has already been handled, so the state
+				// still belongs to the previous tab at that moment. The response itself is the authoritative
+				// source for the records the user has just opened.
+				const missedCallIds = (selectedScopeId === SCOPES.MISSED)
+					? this.getUnseenMissedCallIds(mapped)
+					: [];
 
 				this.lastId = (calls.length > 0) ? Number(calls[calls.length - 1].id) : this.lastId;
+				// Verbatim from the raw answer: normalizeCallData() keeps only the parsed ts, and the server
+				// compares this half of the cursor as the string it sent.
+				this.lastStatusTime = (calls.length > 0)
+					? (calls[calls.length - 1].statusTime ?? null)
+					: this.lastStatusTime;
 				this.hasMore = (calls.length === PER_PAGE);
 
 				this.setState((prev) => {
@@ -202,9 +277,18 @@ jn.define('call/callList/core', (require, exports, module) => {
 
 					const list = reset ? mapped : this.appendUnseenRecords(prev.allItems, mapped);
 					const tabItems = this.computeTabItems(list, selectedScopeId);
+					this.hasEmptyCutToFill = (tabItems.length === 0 && this.hasMore);
 					let missedCount = prev.missedCount;
 
-					if (selectedScopeId === SCOPES.ALL)
+					if (
+						serverMissedCount !== null
+						&& requestCounterRevision === this.callLogCounterRevision
+					)
+					{
+						missedCount = serverMissedCount;
+						this.applyMissedCount(missedCount);
+					}
+					else if (serverMissedCount === null && selectedScopeId === SCOPES.ALL)
 					{
 						missedCount = this.recalcMissedCountFrom(list);
 						this.applyMissedCount(missedCount);
@@ -220,7 +304,14 @@ jn.define('call/callList/core', (require, exports, module) => {
 					};
 				});
 
-				this.startSeenTimerIfNeeded();
+				if (missedCallIds.length > 0)
+				{
+					this.markMissedAsSeen(missedCallIds);
+				}
+				else
+				{
+					this.startSeenTimerIfNeeded();
+				}
 
 				return Promise.resolve();
 			}
@@ -254,15 +345,17 @@ jn.define('call/callList/core', (require, exports, module) => {
 			finally
 			{
 				this.isFetching = false;
+				this.retryPendingMissedMarkAfterFetch();
 
 				// A scope switch made during this request was dropped by the guard above: serve the current scope
 				// now. Counted by generation, not by name — switching there and back also leaves the list empty
 				// and unrequested. Fires again only if the scope changes during that request too, so the chain
 				// ends by itself.
-				if (requestGeneration !== this.scopeGeneration)
+				if (requestGeneration !== this.scopeGeneration || this.hasPendingScopeFetch)
 				{
 					if (this.isMounted())
 					{
+						this.hasPendingScopeFetch = false;
 						this.fetchList(true);
 					}
 					else
@@ -272,7 +365,47 @@ jn.define('call/callList/core', (require, exports, module) => {
 						this.hasPendingScopeFetch = true;
 					}
 				}
+				else if (this.hasEmptyCutToFill && this.isMounted())
+				{
+					// The tab has nothing to show yet, and the screen draws the empty state instead of the list:
+					// nobody is left to ask for the next page, so the service walks on by itself. Bounded by
+					// hasMore - a page shorter than PER_PAGE ends the walk and the empty state becomes the truth.
+					this.hasEmptyCutToFill = false;
+					this.fetchList(false);
+				}
 			}
+		}
+
+		extractMissedCount(payload)
+		{
+			const hasDirectCounter = payload !== null
+				&& typeof payload === 'object'
+				&& Object.prototype.hasOwnProperty.call(payload, 'missedCounter');
+			const candidate = hasDirectCounter ? payload.missedCounter : payload?.result?.missedCounter;
+
+			if (
+				typeof candidate !== 'number'
+				&& (typeof candidate !== 'string' || candidate.trim() === '')
+			)
+			{
+				return null;
+			}
+
+			const counter = Number(candidate);
+
+			return Number.isFinite(counter) && Number.isInteger(counter) && counter >= 0 ? counter : null;
+		}
+
+		applyMissedCountFromMark(counterValue, requestCounterRevision)
+		{
+			const missedCount = this.extractMissedCount({ missedCounter: counterValue });
+			if (missedCount === null || requestCounterRevision !== this.callLogCounterRevision)
+			{
+				return;
+			}
+
+			this.callLogCounterRevision += 1;
+			this.applyMissedCount(missedCount);
 		}
 
 		normalizeCallData(api)
@@ -378,8 +511,8 @@ jn.define('call/callList/core', (require, exports, module) => {
 			const TAB_EMPTY_STATE_TEXTS = {
 				[SCOPES.ALL]: {
 					title: BX.message('MOBILEAPP_EMPTY_TAB_MAIN_TITLE'),
-					// The description invites to start a call, which is not available to a guest.
-					...(this.isGuestMode
+					// The description invites to start a call, so it follows the same answer the tap does.
+					...(this.isGuestMode && !this.guestOutgoingCallEnabled
 						? {}
 						: { description: BX.message('MOBILEAPP_EMPTY_TAB_MAIN_DESCRIPTION') }
 					),
@@ -457,6 +590,28 @@ jn.define('call/callList/core', (require, exports, module) => {
 			});
 		}
 
+		subscribeToSyncAvailability()
+		{
+			if (this.isSubscribedToSyncAvailability)
+			{
+				return;
+			}
+
+			BX.addCustomEvent(SYNC_AVAILABILITY_CHANGED_EVENT, this.onSyncAvailabilityChanged);
+			this.isSubscribedToSyncAvailability = true;
+		}
+
+		unsubscribeFromSyncAvailability()
+		{
+			if (!this.isSubscribedToSyncAvailability)
+			{
+				return;
+			}
+
+			BX.removeCustomEvent(SYNC_AVAILABILITY_CHANGED_EVENT, this.onSyncAvailabilityChanged);
+			this.isSubscribedToSyncAvailability = false;
+		}
+
 		pullUnsubscribe()
 		{
 			if (this.unsubscribeFromPull)
@@ -482,8 +637,62 @@ jn.define('call/callList/core', (require, exports, module) => {
 				case 'Call::callLogCounterUpdate':
 					this.onCallLogCounterUpdate(params);
 					break;
+				case 'Call::callLogDelete':
+					this.onCallLogDelete(params);
+					break;
 				default:
 			}
+		}
+
+		/**
+		 * Rows deleted elsewhere leave the open list: a row deleted on another device, a call of Sync by its
+		 * negative id as well, and the old records of a deleted chat in one push. The push goes to the owner of
+		 * the rows alone. The missed count is not touched: the server sends it in a push of its own. A deletion
+		 * made on this device comes back here too and finds its row already gone.
+		 */
+		onCallLogDelete(params)
+		{
+			const callIds = Array.isArray(params.callIds) ? params.callIds : [];
+			const deletedIds = new Set(callIds.map((callId) => String(callId)));
+			const isShown = (items) => items.some((item) => deletedIds.has(String(item.id)));
+			const state = this.getState();
+
+			if (!isShown(state.allItems) && !isShown(state.tabItems))
+			{
+				return;
+			}
+
+			this.setState((prev) => ({ ...this.withoutItems(prev, deletedIds), hasLoadError: false }));
+			this.fillTabEmptiedByDeletion(deletedIds);
+		}
+
+		/**
+		 * A deletion that empties the tab leaves the empty state on screen, with no rows to report as visible:
+		 * the list view cannot ask for the next page, so the service does, as after a page the tab filters out.
+		 *
+		 * @param {Set<string>} deletedIds
+		 */
+		fillTabEmptiedByDeletion(deletedIds)
+		{
+			// The state may be read before the native renderer applies the deletion: the rows are filtered once more.
+			const { tabItems } = this.withoutItems(this.getState(), deletedIds);
+
+			if (tabItems.length === 0 && this.hasMore && this.isMounted())
+			{
+				this.fetchList(false);
+			}
+		}
+
+		/**
+		 * The list and the cut on screen without the rows of the given ids.
+		 *
+		 * @param {Set<string>} ids
+		 */
+		withoutItems(state, ids)
+		{
+			const keep = (items) => items.filter((item) => !ids.has(String(item.id)));
+
+			return { allItems: keep(state.allItems), tabItems: keep(state.tabItems) };
 		}
 
 		onCallLogAdd(params)
@@ -581,10 +790,12 @@ jn.define('call/callList/core', (require, exports, module) => {
 		{
 			const callIds = params.callIds || [];
 			const counterValue = params.counterValue ?? null;
+			const missedCount = this.extractMissedCount({ missedCounter: counterValue });
 
-			if (counterValue !== null)
+			if (missedCount !== null)
 			{
-				this.applyMissedCount(Number(counterValue));
+				this.callLogCounterRevision += 1;
+				this.applyMissedCount(missedCount);
 			}
 
 			if (callIds.length > 0)
@@ -616,7 +827,12 @@ jn.define('call/callList/core', (require, exports, module) => {
 
 		startCall(item)
 		{
-			if (this.isGuestMode)
+			const dialogIdRaw = String(item.dialogId || '');
+			const isGroup = dialogIdRaw.startsWith('chat') || item.chatType === 'group';
+			const isTelephonyCall = Boolean(item.phone) || item.sourceType === 'voximplant';
+
+			// Telephony stays outside the feature: neither answer of the portal opens a phone call to a guest.
+			if (this.isGuestMode && (isTelephonyCall || !this.guestCanStartCall(isGroup)))
 			{
 				// No call is started here, so the call click below is not sent: openChat sends its own analytics.
 				this.openChat(item);
@@ -624,30 +840,134 @@ jn.define('call/callList/core', (require, exports, module) => {
 				return;
 			}
 
-			const dialogIdRaw = String(item.dialogId || '');
-			const isGroup = dialogIdRaw.startsWith('chat') || item.chatType === 'group';
-			const isTelephonyCall = Boolean(item.phone) || item.sourceType === 'voximplant';
 			const avatarRel = String(item.avatar || '');
 			const avatarUri = avatarRel ? `${currentDomain}${avatarRel}` : null;
 			const state = this.getState();
 
-			CallListAnalyticsController.sendCallClick(item, state.isSearchMode, state.selectedScopeId);
-
-			if (state.isSearchMode)
+			// A conference record keeps the menu and the start it had: neither the camera nor Sync is offered there.
+			if (item.chatType === DialogType.videoconf)
 			{
-				this.executeCall(item, dialogIdRaw, avatarUri, isGroup, isTelephonyCall);
+				this.startConferenceCall(item, dialogIdRaw, avatarUri, isGroup, state);
 
 				return;
 			}
+
+			// Fixed at the tap: the click may be sent later, from the menu, when the screen state is another one.
+			const { isSearchMode, selectedScopeId } = state;
+			const sendCallClick = () => {
+				// A record whose chat is gone starts nothing further down, so the click is not a start either.
+				if (this.canStartCall(item, dialogIdRaw, isGroup, isTelephonyCall))
+				{
+					CallListAnalyticsController.sendCallClick(item, isSearchMode, selectedScopeId);
+				}
+			};
 
 			if (isTelephonyCall)
 			{
-				this.showTelephonyCallActionSheet(item);
+				sendCallClick();
+
+				if (isSearchMode)
+				{
+					this.executeCall(item, dialogIdRaw, avatarUri, isGroup, isTelephonyCall);
+				}
+				else
+				{
+					this.showTelephonyCallActionSheet(item);
+				}
 
 				return;
 			}
 
-			this.showCallActionSheet(item, dialogIdRaw, avatarUri, isGroup);
+			this.startCallWithSyncChoice(item, dialogIdRaw, avatarUri, isGroup, isSearchMode, sendCallClick);
+		}
+
+		// Search and the ready Sync-only mode use the call controller directly; records keep their action menu.
+		startCallWithSyncChoice(item, dialogIdRaw, avatarUri, isGroup, isSearchMode, sendCallClick)
+		{
+			const syncTarget = this.getSyncCallTarget(item, dialogIdRaw, isGroup);
+			const startPreviousCall = () => this.executeCall(item, dialogIdRaw, avatarUri, isGroup, false, true);
+
+			if (isSearchMode || isSyncOnlyCall(syncTarget))
+			{
+				sendCallClick();
+				startPreviousCall();
+
+				return;
+			}
+
+			const offersSync = isSyncCallOffered(syncTarget);
+			if (!offersSync)
+			{
+				sendCallClick();
+			}
+
+			showCallChoiceMenu({
+				onPreviousCall: () => {
+					if (offersSync)
+					{
+						sendCallClick();
+					}
+					startPreviousCall();
+				},
+				openChat: IS_ANDROID_PLATFORM ? null : {
+					title: BX.message('MOBILEAPP_CALL_LIST_ACTION_OPEN_CHAT'),
+					onSelect: () => this.openChat(item),
+				},
+			});
+		}
+
+		startConferenceCall(item, dialogIdRaw, avatarUri, isGroup, state)
+		{
+			if (this.canStartCall(item, dialogIdRaw, isGroup, false))
+			{
+				CallListAnalyticsController.sendCallClick(item, state.isSearchMode, state.selectedScopeId);
+			}
+
+			if (state.isSearchMode)
+			{
+				this.executeCall(item, dialogIdRaw, avatarUri, isGroup, false);
+
+				return;
+			}
+
+			this.showConferenceCallActionSheet(item, dialogIdRaw, avatarUri, isGroup);
+		}
+
+		// The person or chat of a record determines whether the ready Sync-only mode can call it.
+		// The people of the chat decide whether Sync may call it in the mode "outgoing calls through Sync only".
+		getSyncCallTarget(item, dialogIdRaw, isGroup)
+		{
+			if (isGroup)
+			{
+				return { chatId: this.resolveGroupChatId(item, dialogIdRaw), userCounter: Number(item.userCount) || 0 };
+			}
+
+			return { userId: (item.chatType === 'private' ? Number(dialogIdRaw || 0) : 0) };
+		}
+
+		// A guest starts a call at a chat record while the portal allows it, and at a one-to-one record only
+		// while the scheme serving that shape allows it too: the classic one refuses a guest a bare user id
+		// whatever the portal says, so such a tap opens the chat instead of ending in a refusal.
+		guestCanStartCall(isGroup)
+		{
+			return isGroup ? this.guestOutgoingCallEnabled : this.guestOutgoingPrivateCallEnabled;
+		}
+
+		// The conditions under which startGroupCall and startPrivateCall post their event: a record that
+		// meets neither of them leaves both silently.
+		canStartCall(item, dialogIdRaw, isGroup, isTelephonyCall)
+		{
+			if (isTelephonyCall)
+			{
+				return true;
+			}
+
+			if (isGroup)
+			{
+				return this.resolveGroupChatId(item, dialogIdRaw) > 0;
+			}
+
+			return item.chatType === 'private' && Boolean(Number(dialogIdRaw || 0));
 		}
 
 		showTelephonyCallActionSheet(item)
@@ -668,7 +988,7 @@ jn.define('call/callList/core', (require, exports, module) => {
 			);
 		}
 
-		showCallActionSheet(item, dialogIdRaw, avatarUri, isGroup)
+		showConferenceCallActionSheet(item, dialogIdRaw, avatarUri, isGroup)
 		{
 			const buttons = IS_ANDROID_PLATFORM
 				? [
@@ -746,9 +1066,14 @@ jn.define('call/callList/core', (require, exports, module) => {
 			BX.postComponentEvent('onPhoneTo', [{ number: phone }], 'calls');
 		}
 
+		resolveGroupChatId(item, dialogIdRaw)
+		{
+			return item.chatId || (dialogIdRaw.startsWith('chat') ? Number(dialogIdRaw.replace('chat', '')) : 0);
+		}
+
 		startGroupCall(item, dialogIdRaw, avatarUri, video = false)
 		{
-			const chatId = item.chatId || (dialogIdRaw.startsWith('chat') ? Number(dialogIdRaw.replace('chat', '')) : 0);
+			const chatId = this.resolveGroupChatId(item, dialogIdRaw);
 
 			if (chatId > 0)
 			{
@@ -765,6 +1090,11 @@ jn.define('call/callList/core', (require, exports, module) => {
 						userCounter: item.userCount,
 					},
 				};
+
+				if (item.chatType === DialogType.videoconf)
+				{
+					eventData.chatData.type = DialogType.videoconf;
+				}
 
 				BX.postComponentEvent('onCallInvite', [eventData], 'calls');
 			}
@@ -832,28 +1162,30 @@ jn.define('call/callList/core', (require, exports, module) => {
 
 			CallListAnalyticsController.sendDeleteCall(item, state.selectedScopeId);
 
+			const deletedIds = new Set([String(item.id)]);
+
 			restCall('call.CallLog.delete', { callId })
-				.then(() => {
+				.then((response) => {
 					this.setState((prev) => {
-						const allItems = prev.allItems.filter(
-							(callItem) => String(callItem.id) !== String(item.id),
-						);
-						const tabItems = prev.tabItems.filter(
-							(callItem) => String(callItem.id) !== String(item.id),
-						);
-						const missedCount = this.recalcMissedCountFrom(allItems);
+						this.callLogCounterRevision += 1;
+
+						const { allItems, tabItems } = this.withoutItems(prev, deletedIds);
+						const missedCount = this.extractMissedCount(response)
+							?? this.recalcMissedCountFrom(allItems);
 						this.applyMissedCount(missedCount);
 
 						// The list is rebuilt from records that were shown, so an older failure must not
 						// outlive them: an emptied list is an empty state, not a failed load.
 						return { allItems, tabItems, missedCount, hasLoadError: false };
 					});
+					this.fillTabEmptiedByDeletion(deletedIds);
 				})
 				.catch((e) => console.error('[CallListService][deleteCallItem][error]', e));
 		}
 
 		applyMissedCount(nextMissed)
 		{
+			this.lastAppliedMissedCount = nextMissed;
 			this.setState({ missedCount: nextMissed });
 			this.onBadgeUpdate(nextMissed);
 		}
@@ -867,8 +1199,8 @@ jn.define('call/callList/core', (require, exports, module) => {
 
 		onBadgeUpdate(count)
 		{
-			Application.setBadges({ call_list: count });
-			BX.postComponentEvent('ImRecent::counter::list', [{ call_list: count }], 'communication');
+			Application.setBadges({ call_list: count, sync: count });
+			BX.postComponentEvent('ImRecent::counter::list', [{ call_list: count, sync: count }], 'communication');
 		}
 
 		onUpdateUserCounters(data)
@@ -885,6 +1217,12 @@ jn.define('call/callList/core', (require, exports, module) => {
 			}
 
 			const missed = Number(counters.call_list ?? counters.CALL_LIST) || 0;
+			if (missed === this.lastAppliedMissedCount)
+			{
+				return;
+			}
+
+			this.callLogCounterRevision += 1;
 			this.applyMissedCount(missed);
 		}
 
@@ -910,37 +1248,111 @@ jn.define('call/callList/core', (require, exports, module) => {
 			this.fetchList(true);
 		}
 
-		markMissedAsSeen()
+		resume()
 		{
-			if (this.getState().selectedScopeId !== CallLogType.Status.MISSED)
+			if (!this.isSuspended)
 			{
 				return;
 			}
 
-			this.clearMissedTimer();
+			this.isSuspended = false;
+			this.pullSubscribe();
+			if (this.hasMissedSyncAvailabilityChange)
+			{
+				this.hasMissedSyncAvailabilityChange = false;
+				requestSyncEntryOnEvent();
+			}
+			const markAllAsSeenPromise = this.markAllAsSeenPromise;
 
-			restCall('call.CallLog.markAllAsSeen', { scope: CallLogType.Status.MISSED })
-				.then(() => {
+			if (markAllAsSeenPromise)
+			{
+				markAllAsSeenPromise.finally(() => {
+					if (this.markAllAsSeenPromise !== markAllAsSeenPromise)
+					{
+						return;
+					}
+					this.markAllAsSeenPromise = null;
+
+					if (!this.isSuspended && this.isMounted())
+					{
+						this.hasPendingScopeFetch = false;
+						this.fetchList(true);
+					}
+				});
+
+				return;
+			}
+
+			if (this.isFetching)
+			{
+				this.hasPendingScopeFetch = true;
+
+				return;
+			}
+
+			this.hasPendingScopeFetch = false;
+			this.fetchList(true);
+		}
+
+		markMissedAsSeen(callIds = null)
+		{
+			if (callIds === null && this.selectedScopeId !== CallLogType.Status.MISSED)
+			{
+				return Promise.resolve();
+			}
+
+			const unseenCallIds = callIds || this.getUnseenMissedCallIds(this.getState().allItems);
+			if (unseenCallIds.length === 0)
+			{
+				// The first scope switch happens before its journal request finishes. Wait for the ids from that
+				// response instead of issuing a second acknowledgement without a concrete journal record.
+				this.hasPendingMissedMarkAfterFetch = this.isFetching;
+
+				return Promise.resolve();
+			}
+
+			if (this.markMissedAsSeenPromise)
+			{
+				return this.markMissedAsSeenPromise;
+			}
+
+			const requestCounterRevision = this.callLogCounterRevision;
+
+			const markMissedAsSeenPromise = this.markMissedAsSeenOnServer(unseenCallIds)
+				.then((counterValue) => {
+					this.applyMissedCountFromMark(counterValue, requestCounterRevision);
+					const seenIds = new Set(unseenCallIds.map((callId) => String(callId)));
 					this.setState((prev) => {
-						const allItems = prev.allItems.map(
-							(item) => (item.status === CallLogType.Status.MISSED ? { ...item, isUnseen: false } : item),
-						);
-						const missedCount = 0;
-						this.applyMissedCount(missedCount);
+						const allItems = prev.allItems.map((item) => (
+							seenIds.has(String(item.id)) ? { ...item, isUnseen: false } : item
+						));
+						const tabItems = this.computeTabItems(allItems, prev.selectedScopeId);
 
-						return { allItems, missedCount };
+						return { allItems, tabItems, hasLoadError: this.errorAfterRebuild(prev, tabItems) };
 					});
 
 					this.fetchList(true);
 				})
 				.catch((e) => {
 					console.error('[CallListService][markMissedAsSeen][rest][error]', e);
+				})
+				.finally(() => {
+					if (this.markMissedAsSeenPromise === markMissedAsSeenPromise)
+					{
+						this.markMissedAsSeenPromise = null;
+						this.retryPendingMissedMarkAfterFetch();
+					}
 				});
+
+			this.markMissedAsSeenPromise = markMissedAsSeenPromise;
+
+			return markMissedAsSeenPromise;
 		}
 
 		async markAllAsSeen()
 		{
 			const state = this.getState();
+			const requestCounterRevision = this.callLogCounterRevision;
 
 			if (!this.isFetching && state.allItems.length === 0)
 			{
@@ -949,25 +1361,63 @@ jn.define('call/callList/core', (require, exports, module) => {
 
 			try
 			{
-				await restCall('call.CallLog.markAllAsSeen', {});
+				const counterValue = await restCall('call.CallLog.markAllAsSeen', {});
+				this.applyMissedCountFromMark(counterValue, requestCounterRevision);
 
 				this.setState((prev) => {
 					const allItems = prev.allItems.map((item) => ({
 						...item,
 						isUnseen: (item.status === CallLogType.Status.MISSED ? false : item.isUnseen),
 					}));
-					const missedCount = 0;
-					this.applyMissedCount(missedCount);
-
-					return { allItems, missedCount };
+					return { allItems };
 				});
-
-				this.fetchList(true);
 			}
 			catch (e)
 			{
 				console.error('[CallListService][markAllAsSeen][error]', e);
 			}
+		}
+
+		getUnseenMissedCallIds(items)
+		{
+			return items
+				.filter((item) => item.status === CallLogType.Status.MISSED && item.isUnseen)
+				.map((item) => Number(item.id))
+				.filter((callId) => Number.isInteger(callId) && callId !== 0);
+		}
+
+		async markMissedAsSeenOnServer(callIds = null)
+		{
+			const unseenCallIds = callIds || this.getUnseenMissedCallIds(this.getState().allItems);
+			if (unseenCallIds.length === 0)
+			{
+				return this.getState().missedCount;
+			}
+
+			// A guest cannot call the id-based endpoint (CallLog::markAsSeen is DenyGuest), while the
+			// existing bulk acknowledgement remains available for this read-only journal mode.
+			if (this.isGuestMode)
+			{
+				return restCall('call.CallLog.markAllAsSeen', {});
+			}
+
+			return restCall('call.CallLog.markAsSeen', { callIds: unseenCallIds });
+		}
+
+		retryPendingMissedMarkAfterFetch()
+		{
+			if (!this.hasPendingMissedMarkAfterFetch || this.isFetching || this.markMissedAsSeenPromise)
+			{
+				return;
+			}
+
+			this.hasPendingMissedMarkAfterFetch = false;
+			if (!this.isMounted() || this.selectedScopeId !== CallLogType.Status.MISSED)
+			{
+				return;
+			}
+
+			this.markMissedAsSeen();
 		}
 
 		startSeenTimerIfNeeded()
@@ -977,39 +1427,9 @@ jn.define('call/callList/core', (require, exports, module) => {
 				return;
 			}
 
-			if (this.getState().selectedScopeId === CallLogType.Status.MISSED)
+			if (this.selectedScopeId === CallLogType.Status.MISSED)
 			{
-				this.scheduleMissedTimer();
-			}
-		}
-
-		scheduleMissedTimer()
-		{
-			if (this.markTimer)
-			{
-				return;
-			}
-
-			const state = this.getState();
-			const missedCount = Number(state.missedCount || 0);
-			const hasUnseenOnTab = (state.selectedScopeId === CallLogType.Status.MISSED)
-				? state.tabItems.some(
-					(item) => item.status === CallLogType.Status.MISSED && item.isUnseen === true,
-				)
-				: false;
-
-			if (missedCount > 0 || hasUnseenOnTab)
-			{
-				this.markTimer = setTimeout(() => this.markMissedAsSeen(), 1000);
-			}
-		}
-
-		clearMissedTimer()
-		{
-			if (this.markTimer)
-			{
-				clearTimeout(this.markTimer);
-				this.markTimer = null;
+				this.markMissedAsSeen();
 			}
 		}
 	}

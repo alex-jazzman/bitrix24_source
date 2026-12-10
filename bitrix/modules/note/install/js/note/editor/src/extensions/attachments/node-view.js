@@ -1,8 +1,21 @@
-import { Type } from 'main.core';
+import { Dom, Type } from 'main.core';
+import { NoteMobileBridgeContext } from 'note.ui.mobile-bridge';
 import { BitrixVue } from 'ui.vue3';
 import { NodeSelection } from '@tiptap/pm/state';
 import { buildAttachmentAttrs } from './upload-node-view';
+import { ASSET_TYPE_TO_NODE } from './note-asset-parser';
 import { DiskAttachmentStore } from '../../services/disk-attachment-store';
+import { DiskPickerService } from '../../services/disk-picker-service';
+import { NativeFileService, readDeviceFiles, readDiskObjectIds } from '../../services/native-file-service';
+import { buildNativeUploadAssetNode } from '../../services/upload-orchestration';
+import { clampMediaHeight } from '../../components/nodes/resizable-media-mixin';
+import { isMobileLayout } from '../../utils/open-link';
+import { HtmlFrameContext } from './html-frame-context';
+import { unmountVueApp } from '../../utils/unmount-vue-app';
+import { endMotion, playBox, prefersReducedMotion, setHeadSpace } from '../../utils/size-motion';
+import { createFileViewTransaction, dispatchHistoryStep } from '../block-handle/block-handle-commands';
+import { fileViewAnnouncement } from './file-view-commands';
+import { announce } from '../block-handle/block-handle-view';
 
 // Float images cap at 70% of the container so wrapped text keeps a usable column; center/no-align
 // can fill the width.
@@ -15,11 +28,43 @@ const MIN_COLUMN_REM = 12;
 // Text gap between a float and the adjacent text column (matches the 2rem margin in editor.css).
 const FLOAT_GAP_REM = 2;
 
-// Mirrors the `note-mobile` signal used by heading-block-node-view / code-block-overlay.
-function isMobileLayout(): boolean
+// How long the block may take to show its view switch again after the view changed.
+const FILE_VIEW_FOCUS_TIMEOUT_MS = 2000;
+// A block that switched its place fades in there (see the styles); the class goes after the fade.
+const ARRIVING_CLASS = 'note-editor-file-attachment--arriving';
+const ARRIVAL_MS = 400;
+
+/**
+ * The selection the switch makes may take the focus off the menu "more" it was chosen in. The editor takes the
+ * focus at once - the block stays selected for the keys - and hands it to the menu "more" of the new view.
+ */
+function restoreFileViewFocus(editorView: Object, pos: number, view: 'full' | null): void
 {
-	return typeof document !== 'undefined'
-		&& document.documentElement.classList.contains('note-mobile');
+	editorView.focus();
+	const selector = `[data-testid="note-editor-file-more"][data-view="${view === 'full' ? 'full' : 'compact'}"]`;
+	const started = performance.now();
+	const tryFocus = () => {
+		const block = editorView.isDestroyed ? null : editorView.nodeDOM(pos);
+		// A folded window keeps its head in the page for a while, hidden: only a button that is drawn counts.
+		const button = [...(block?.querySelectorAll?.(selector) ?? [])]
+			.find((candidate) => candidate.getClientRects().length > 0) ?? null;
+		if (button)
+		{
+			// Something else got the focus meanwhile - a click or a key elsewhere; leave it there.
+			if (editorView.hasFocus())
+			{
+				button.focus();
+			}
+
+			return;
+		}
+
+		if (block && performance.now() - started < FILE_VIEW_FOCUS_TIMEOUT_MS)
+		{
+			requestAnimationFrame(tryFocus);
+		}
+	};
+	tryFocus();
 }
 
 export class VueAttachmentNodeView
@@ -35,9 +80,21 @@ export class VueAttachmentNodeView
 	getDocumentId: () => number;
 	unsubscribeDiskStore: (() => void) | null;
 	diskSubscriptionKey: string | null;
+	unsubscribeBridge: (() => void) | null;
 	app: Object | null;
 	vm: Object | null;
 	dom: HTMLElement;
+	#observedWidths: WeakMap<Element, number> = new WeakMap();
+	#frameContext: ?HtmlFrameContext = null;
+	// Whether a file in the frame mode is drawn as a frame now; false once it fell back to the plaque.
+	#frameShown: boolean = true;
+	// The width moves between the plaque and the window: the layout waits for the move to end.
+	#switchingWidth: boolean = false;
+	#widthSwitches: number = 0;
+	#arrivalTimer: ?number = null;
+	#arrivalFrame: ?number = null;
+	// A window folding into the plaque keeps its layout (alignment, width) until the move ends.
+	#holdingFrame: boolean = false;
 
 	constructor({ node, editor, getPos, extension, dataType, className, inline, uploadService, getDocumentId }: {
 		node: Object,
@@ -62,8 +119,7 @@ export class VueAttachmentNodeView
 		this.getDocumentId = typeof getDocumentId === 'function' ? getDocumentId : () => 0;
 		this.unsubscribeDiskStore = null;
 		this.diskSubscriptionKey = null;
-		// Capability flag: enables resize/align/stack logic for this node type.
-		this.resizable = Boolean(extension?.options?.resizable);
+		this.unsubscribeBridge = null;
 		this.app = null;
 		this.vm = null;
 
@@ -75,6 +131,18 @@ export class VueAttachmentNodeView
 		if (this.resizable)
 		{
 			this.dom.classList.add('note-editor-media');
+		}
+
+		// A file shown as a page: a frame sized like a video. The view is rebuilt when the mode changes
+		// (see update); a fallback to the plaque takes the class off again (see #setFrameShown).
+		if (this.#showsFrame())
+		{
+			Dom.addClass(this.dom, 'note-editor-file-attachment--frame');
+		}
+
+		if (this.extension?.options?.viewModes === true)
+		{
+			this.#frameContext = HtmlFrameContext.acquire(this.editor);
 		}
 		// Drag-resize drives the block width directly; suppress layout recompute while it runs.
 		this.isResizing = false;
@@ -92,22 +160,119 @@ export class VueAttachmentNodeView
 		// ResizeObserver wiring is deferred to scheduleStackUpdate() because this.dom is not yet in the
 		// document at construction time (ProseMirror inserts it after the view is created).
 
-		// editable can flip after mount (doc loads read-only, then setEditable(true)) without a
-		// node update, so sync the prop on every editor update to keep resize handles in sync.
-		this.handleEditorUpdate = () => {
-			if (this.vm)
-			{
-				this.vm.editable = Boolean(this.editor?.isEditable);
-			}
-			// Non-resizable nodes (e.g. files) have no stacking layout — skip the per-update layout work.
-			if (!this.resizable)
-			{
-				return;
-			}
-			// Recompute stacking: a sibling image may have been added/removed or had its align changed.
+		// Editable flips and neighbour changes arrive through the editor-wide scheduler, which visits
+		// only the blocks whose layout inputs changed.
+		this.layoutScheduler = this.editor ? MediaLayoutScheduler.for(this.editor) : null;
+		this.layoutScheduler?.register(this);
+	}
+
+	/**
+	 * Capability flag: resize/align/stack logic runs for this node. Images and videos always; a file only
+	 * while it is shown as a frame - the plaque has no size to lay out.
+	 */
+	isResizable(): boolean
+	{
+		return Boolean(this.extension?.options?.resizable) || (this.#isFrameFile() && this.#frameShown);
+	}
+
+	get resizable(): boolean
+	{
+		return this.isResizable();
+	}
+
+	#isFrameFile(): boolean
+	{
+		return this.extension?.options?.viewModes === true && this.node?.attrs?.view === 'full';
+	}
+
+	#showsFrame(): boolean
+	{
+		return (this.#isFrameFile() && this.#frameShown) || this.#holdingFrame;
+	}
+
+	// A frame that fell back to the plaque stands where any plaque does: no frame width, no media layout.
+	#setFrameShown(shown: boolean): void
+	{
+		if (!this.#isFrameFile() || this.#frameShown === shown)
+		{
+			return;
+		}
+
+		this.#frameShown = shown;
+		this.#syncFrameLayout();
+	}
+
+	#syncFrameLayout(): void
+	{
+		if (this.#showsFrame())
+		{
+			Dom.addClass(this.dom, 'note-editor-media note-editor-file-attachment--frame');
+			this.syncLayout();
 			this.scheduleStackUpdate();
+
+			return;
+		}
+
+		Dom.removeClass(this.dom, [
+			'note-editor-media',
+			'note-editor-file-attachment--frame',
+			'note-editor-media--align-left',
+			'note-editor-media--align-right',
+			'note-editor-media--align-center',
+			'note-editor-media--stacked',
+		]);
+		Dom.style(this.dom, 'width', null);
+	}
+
+	// The extra props only a file node takes: the others would get them as stray DOM attributes.
+	#frameProps(): Object
+	{
+		if (!this.#frameContext)
+		{
+			return {};
+		}
+
+		return {
+			htmlViewerMaxSize: Number(this.extension.options.htmlViewerMaxSize) || 0,
+			frameContext: this.#frameContext,
+			onFrameShown: (shown) => this.#setFrameShown(Boolean(shown)),
+			onSetFileView: (view, options) => this.applyFileView(view, options),
 		};
-		this.editor?.on('update', this.handleEditorUpdate);
+	}
+
+	syncEditable(): void
+	{
+		if (this.vm)
+		{
+			this.vm.editable = Boolean(this.editor?.isEditable);
+		}
+	}
+
+	// What the stack decision reads from the document: own align and width, and the neighbours that
+	// can be its opposite-float partner. Null while the node has no position.
+	layoutSignature(): string | null
+	{
+		const pos = this.resolvePos();
+		const doc = this.editor?.state?.doc;
+		if (pos === null || !doc || pos >= doc.content.size)
+		{
+			return null;
+		}
+
+		const $pos = doc.resolve(pos);
+		const index = $pos.index();
+		const node = $pos.parent.maybeChild(index);
+		const describe = (sibling: Object | null): string => (
+			sibling?.type === node?.type ? `${sibling.attrs.align}:${sibling.attrs.width}` : '-'
+		);
+
+		return [
+			describe(node),
+			$pos.depth,
+			$pos.parent.type.name,
+			describe(index > 0 ? $pos.parent.maybeChild(index - 1) : null),
+			describe($pos.parent.maybeChild(index + 1)),
+		].join('|');
 	}
 
 	mountVue(): void
@@ -128,9 +293,17 @@ export class VueAttachmentNodeView
 				selected: false,
 				// onReplace is null unless an uploadService was injected (image node only).
 				canReplace: Boolean(this.uploadService),
+				// onEditSource is null unless the node declared a command for it (video embed only).
+				canEditSource: Boolean(this.extension.options.sourceEditCommand),
+				nativeShell: NoteMobileBridgeContext.get(),
+				blockWidth: 0,
+				// Nothing measures a block that cannot be resized.
+				layoutMeasured: !this.resizable,
+				frameProps: this.#frameProps(),
 			}),
 			methods: {
-				handleResize: (width) => this.applyWidth(width),
+				getEditor: () => this.editor,
+				handleResize: (width, height) => this.applySize(width, height),
 				handleResizeActive: (active) => {
 					this.isResizing = Boolean(active);
 					// On drag end, reconcile the layout (clears the raw drag px, re-applies the
@@ -146,6 +319,7 @@ export class VueAttachmentNodeView
 				handleResizeProgress: () => this.scheduleStackUpdate(),
 				handleAlign: (align) => this.applyAlign(align),
 				handleReplace: () => this.replaceImage(),
+				handleEditSource: (url) => this.applySource(url),
 			},
 			// language=Vue
 			template: `
@@ -158,12 +332,34 @@ export class VueAttachmentNodeView
 					:on-resize-progress="handleResizeProgress"
 					:on-align="handleAlign"
 					:on-replace="canReplace ? handleReplace : null"
+					:on-edit-source="canEditSource ? handleEditSource : null"
+					:native-shell="nativeShell"
+					:get-editor="getEditor"
+					:block-width="blockWidth"
+					:layout-measured="layoutMeasured"
+					v-bind="frameProps"
 				/>
 			`,
 		});
 		this.vm = this.app.mount(this.dom);
 
 		this.syncDiskSubscription();
+		this.subscribeToBridge();
+	}
+
+	/**
+	 * The shell announces its bridge later than the first frame, so the block redraws by the
+	 * subscription instead of the value read once at mount: a document opened before the announcement
+	 * would otherwise keep the marks of the web viewer for the rest of its life.
+	 */
+	subscribeToBridge(): void
+	{
+		this.unsubscribeBridge = NoteMobileBridgeContext.subscribe((event: Object) => {
+			if (this.vm)
+			{
+				this.vm.nativeShell = event?.data?.declared === true;
+			}
+		});
 	}
 
 	/**
@@ -207,15 +403,37 @@ export class VueAttachmentNodeView
 	 */
 	resolveAttrs(): Object
 	{
+		const uploadProjection = this.node.attrs.uploadToken
+			? this.#uploadRegistry()?.getProjection(this.node.attrs.uploadToken, this)
+			: null
+		;
+		const nodeAttrs = uploadProjection
+			? { ...this.node.attrs, ...uploadProjection }
+			: this.node.attrs
+		;
 		const objectId = Number(this.node.attrs.diskObjectId);
 		if (!Number.isInteger(objectId) || objectId <= 0)
 		{
-			return this.node.attrs;
+			return nodeAttrs;
 		}
 
 		const entry = DiskAttachmentStore.get(this.getDocumentId(), objectId);
 
-		return entry === null ? this.node.attrs : { ...this.node.attrs, ...entry };
+		// Viewer attributes of a Disk file are read past the narrow allow list, so they travel under a
+		// key the node schema does not declare — a document cannot carry it — and come from the server
+		// alone: an entry without them (unavailable, not resolved yet) must not let the node's own
+		// value through either.
+		return {
+			...nodeAttrs,
+			...entry,
+			viewerAttrs: null,
+			diskViewerAttrs: entry?.viewerAttrs ?? null,
+		};
+	}
+
+	#uploadRegistry(): Object | null
+	{
+		return this.editor?.storage?.clipboardPasteCoordinator?.uploadRegistry ?? null;
 	}
 
 	syncAttrs(): void
@@ -233,7 +451,31 @@ export class VueAttachmentNodeView
 			return false;
 		}
 
+		// A file switched between the plaque and the frame stays the same block: the plaque heads the window.
+		const viewChanged = node.attrs.view !== this.node.attrs.view;
+		if (viewChanged && !this.#frameContext)
+		{
+			return false;
+		}
+
+		if (node.attrs.uploadToken !== this.node.attrs.uploadToken)
+		{
+			this.#uploadRegistry()?.releasePreview(this.node.attrs.uploadToken, this);
+		}
+
+		const before = viewChanged && this.dom.isConnected ? this.dom.getBoundingClientRect() : null;
+		const headBefore = before ? parseFloat(getComputedStyle(this.dom).paddingTop) || 0 : 0;
 		this.node = node;
+		if (viewChanged)
+		{
+			// A switch back before the last one has ended moves on from where the block is now.
+			this.#widthSwitches += 1;
+			endMotion(this.dom);
+			this.#switchingWidth = false;
+			this.#holdingFrame = false;
+			this.#frameShown = true;
+			this.#syncFrameLayout();
+		}
 		this.syncLayout();
 		this.syncDiffState();
 		this.syncDiskSubscription();
@@ -244,7 +486,116 @@ export class VueAttachmentNodeView
 			this.vm.editable = Boolean(this.editor?.isEditable);
 		}
 
+		if (before && before.width > 0)
+		{
+			this.#playViewSwitch(before, headBefore);
+		}
+
 		return true;
+	}
+
+	/**
+	 * The plaque and the window differ in width and, aligned to a side, in their place: the block moves from
+	 * one box to the other (FLIP) by the curve the stage moves its height by (FileAttachmentNodeViewComponent).
+	 * Its alignment holds all the way - a centred block grows from its centre, a side one from its edge - so
+	 * a window folding keeps its layout until the move ends and only then becomes a plaque. The room at the top
+	 * of a window for its head comes and goes by layout along the same curve, so the text below never jumps.
+	 */
+	#playViewSwitch(before: DOMRect, headBefore: number): void
+	{
+		if (prefersReducedMotion())
+		{
+			return;
+		}
+
+		const after = this.dom.getBoundingClientRect();
+		if (this.#changesPlaceAt(before.width, after))
+		{
+			this.#arrive(before);
+
+			return;
+		}
+
+		const headAfter = parseFloat(getComputedStyle(this.dom).paddingTop) || 0;
+		const folding = !this.#showsFrame() && this.extension?.options?.viewModes === true;
+		if (folding)
+		{
+			this.#holdingFrame = true;
+			this.#syncFrameLayout();
+		}
+
+		// The boxes are measured with the room for the head at either end.
+		setHeadSpace(this.dom, headAfter);
+		const end = this.dom.getBoundingClientRect();
+		setHeadSpace(this.dom, headBefore);
+		const start = this.dom.getBoundingClientRect();
+		setHeadSpace(this.dom, null);
+		this.#switchingWidth = true;
+		const switchNumber = this.#widthSwitches;
+		const from = { width: before.width, dy: before.top - start.top, headSpace: headBefore };
+		const to = { width: after.width, dy: after.top - end.top, headSpace: headAfter };
+		// What the stage inside grows or folds to is measured at this width (FileAttachmentNodeViewComponent).
+		this.dom.dataset.switchWidth = String(after.width);
+		void playBox(this.dom, from, to, 'note-editor-file-attachment--switching').then(() => {
+			if (switchNumber !== this.#widthSwitches)
+			{
+				return;
+			}
+
+			delete this.dom.dataset.switchWidth;
+			this.#switchingWidth = false;
+			this.#holdingFrame = false;
+			this.#syncFrameLayout();
+			if (this.vm)
+			{
+				this.syncLayout();
+			}
+		});
+	}
+
+	// Beside a window floated to a side the block takes its place by its width: next to the window where it fits,
+	// below it where it does not. Moved by its width from one place to the other, it would be drawn over the window
+	// and leap aside on the way; it fades in at its new place then (#arrive).
+	#changesPlaceAt(width: number, after: DOMRect): boolean
+	{
+		const kept = this.dom.style.width;
+		Dom.style(this.dom, 'width', `${width}px`);
+		const top = this.dom.getBoundingClientRect().top;
+		this.dom.style.width = kept;
+
+		return Math.abs(top - after.top) >= 1;
+	}
+
+	// The place it leaves closes along the move of its height: what is below starts where it was and follows.
+	#arrive(before: DOMRect): void
+	{
+		clearTimeout(this.#arrivalTimer);
+		cancelAnimationFrame(this.#arrivalFrame);
+		const settle = () => {
+			Dom.removeClass(this.dom, ARRIVING_CLASS);
+			Dom.style(this.dom, { marginBottom: null, transition: null });
+		};
+		settle();
+		void this.dom.offsetWidth;
+		Dom.addClass(this.dom, ARRIVING_CLASS);
+		this.#arrivalTimer = setTimeout(settle, ARRIVAL_MS);
+		// The stage takes the height it starts its move from by then (FileAttachmentNodeViewComponent).
+		this.#arrivalFrame = requestAnimationFrame(() => {
+			const left = before.bottom - this.dom.getBoundingClientRect().bottom;
+			if (left < 1)
+			{
+				return;
+			}
+
+			const margin = parseFloat(getComputedStyle(this.dom).marginBottom) || 0;
+			Dom.style(this.dom, 'marginBottom', `${margin + left}px`);
+			void this.dom.offsetHeight;
+			Dom.style(this.dom, {
+				transition: 'margin-bottom var(--note-editor-frame-motion-size, 200ms) '
+					+ 'var(--note-editor-frame-motion-easing, ease-out)',
+				marginBottom: `${margin}px`,
+			});
+		});
 	}
 
 	// [version-diff] Reflect the diffState attr as a class on the block DOM (the element in block flow,
@@ -257,16 +608,13 @@ export class VueAttachmentNodeView
 		this.dom.classList.toggle('note-version-diff-node--removed', state === 'removed');
 	}
 
-	// Effective rendered width of this node's block in px. offsetWidth reflects the live drag px, the
-	// applied % and the max-width cap; attrs.width is only a fallback when the DOM isn't laid out yet.
-	// The --stacked class never changes width/max-width, so this value is stable across demote, which
-	// is what keeps the decision from oscillating.
+	// Measure live resize and intrinsic widths, capped as a float even while stacked.
 	#ownWidth(containerWidth: number): number
 	{
 		const measured = this.dom.offsetWidth;
 		if (measured > 0)
 		{
-			return measured;
+			return Math.min(measured, containerWidth * FLOAT_MAX_PCT / 100);
 		}
 
 		const w = this.node.attrs.width;
@@ -284,7 +632,7 @@ export class VueAttachmentNodeView
 		const dom = this.editor.view?.nodeDOM?.(partner.pos);
 		if (dom instanceof HTMLElement && dom.offsetWidth > 0)
 		{
-			return dom.offsetWidth;
+			return Math.min(dom.offsetWidth, containerWidth * FLOAT_MAX_PCT / 100);
 		}
 
 		const w = partner.node.attrs.width;
@@ -392,17 +740,15 @@ export class VueAttachmentNodeView
 		return hypotheticalColumn < minColumnPx;
 	}
 
-	// Applies the stack decision to the DOM. Runs even during drag-resize: toggling --stacked changes
-	// only float/position, not width, so it can't fight the live px width (unlike syncLayout).
+	// Applies the stack decision to the DOM. Runs even during drag-resize: --stacked sets float and
+	// the max-width cap, never the width, and a float drag is clamped to FLOAT_MAX_PCT in JS anyway,
+	// so it can't fight the live px width (unlike syncLayout).
 	applyStackDecision(): void
 	{
 		const stack = this.shouldStack();
 		this.dom.classList.toggle('note-editor-media--stacked', stack);
 
-		// Apply the same decision to the facing partner synchronously: the pair shares one
-		// hypothetical column, so the boolean is identical for both. This makes the partner demote
-		// during drag instead of lagging until the release transaction fires its 'update'. Toggling
-		// the class doesn't change width, so the partner's ResizeObserver won't refire from this.
+		// Both blocks share the hypothetical text column and must change layout together.
 		const partner = this.#findOppositeFloatSibling();
 		if (partner !== null)
 		{
@@ -432,7 +778,35 @@ export class VueAttachmentNodeView
 		this._stackRafId = requestAnimationFrame(() => {
 			this._stackRafId = undefined;
 			this.applyStackDecision();
+			this.#syncBlockWidth();
 		});
+	}
+
+	// Image sizes follow the block; a live drag reports once, on release.
+	#syncBlockWidth(): void
+	{
+		if (this.vm && this.resizable && !this.isResizing)
+		{
+			this.vm.blockWidth = this.dom.offsetWidth;
+			this.vm.layoutMeasured = true;
+		}
+	}
+
+	// The stack decision reads widths only; a column growing taller as text wraps is no reason to rerun.
+	#widthChanged(entries: ResizeObserverEntry[]): boolean
+	{
+		let changed = false;
+		for (const entry of entries)
+		{
+			const width = entry.contentRect.width;
+			if (this.#observedWidths.get(entry.target) !== width)
+			{
+				this.#observedWidths.set(entry.target, width);
+				changed = true;
+			}
+		}
+
+		return changed;
 	}
 
 	// Observe both this.dom (live drag width) and its container (text column). this.dom keeps its
@@ -441,7 +815,12 @@ export class VueAttachmentNodeView
 	{
 		if (!this._resizeObserver)
 		{
-			this._resizeObserver = new ResizeObserver(() => this.scheduleStackUpdate());
+			this._resizeObserver = new ResizeObserver((entries) => {
+				if (this.#widthChanged(entries))
+				{
+					this.scheduleStackUpdate();
+				}
+			});
 			this._resizeObserver.observe(this.dom);
 		}
 
@@ -486,14 +865,15 @@ export class VueAttachmentNodeView
 	// width on its child). Non-resizable blocks (file) have no layout.
 	syncLayout(): void
 	{
-		if (!this.resizable)
+		// A window folding is no longer resizable, yet keeps its layout until its move ends.
+		if (!this.resizable && !this.#holdingFrame)
 		{
 			return;
 		}
 
 		// A drag-resize drives the block width directly; recomputing here would overwrite the live
 		// width (reset to the committed %) and cause visible jitter.
-		if (this.isResizing)
+		if (this.isResizing || this.#switchingWidth)
 		{
 			return;
 		}
@@ -562,6 +942,13 @@ export class VueAttachmentNodeView
 
 	applyWidth(width: number | null): void
 	{
+		this.applySize(width);
+	}
+
+	// Width and height land in one transaction: one undo step, one update for co-authors. Without a height
+	// only the width changes, as for an image.
+	applySize(width: number | null, height?: number): void
+	{
 		const pos = this.resolvePos();
 		if (pos === null)
 		{
@@ -570,11 +957,44 @@ export class VueAttachmentNodeView
 
 		// width is a percentage of the container (>0..100), fractional allowed.
 		const normalized = (Number.isFinite(width) && width > 0) ? Math.min(width, 100) : null;
-		const tr = this.editor.state.tr.setNodeMarkup(pos, null, { ...this.node.attrs, width: normalized });
+		const attrs = { ...this.node.attrs, width: normalized };
+		if (height !== undefined)
+		{
+			attrs.height = Number.isFinite(height) && height > 0 ? clampMediaHeight(height) : null;
+		}
+		const tr = this.editor.state.tr.setNodeMarkup(pos, null, attrs);
 		// setNodeMarkup recreates the node and drops the NodeSelection — restore it so the
 		// image stays selected (handles visible) right after a resize.
 		tr.setSelection(NodeSelection.create(tr.doc, pos));
 		this.editor.view.dispatch(tr);
+	}
+
+	// The block is selected in the same step: the switch of a plaque not selected yet is one undo step too,
+	// and a quick second switch is a step of its own, not merged into the first one.
+	applyFileView(view: 'full' | null, { keepFocus = null }: { keepFocus?: ?boolean } = {}): void
+	{
+		const pos = this.resolvePos();
+		if (pos === null)
+		{
+			return;
+		}
+
+		const { view: editorView } = this.editor;
+		const tr = createFileViewTransaction(editorView.state, { pos, node: editorView.state.doc.nodeAt(pos) }, view);
+		if (!tr)
+		{
+			return;
+		}
+
+		// Only a control pressed from the keyboard holds the focus: the mouse never takes it (mousedown.prevent).
+		// A menu of the block has the focus in it by then: it says whether its button had it.
+		const hadFocus = keepFocus ?? this.dom.contains(document.activeElement);
+		dispatchHistoryStep(editorView, tr);
+		if (hadFocus)
+		{
+			restoreFileViewFocus(editorView, pos, view);
+		}
+		announce(fileViewAnnouncement(view));
 	}
 
 	applyAlign(align: string | null): void
@@ -599,11 +1019,31 @@ export class VueAttachmentNodeView
 		this.editor.view.dispatch(tr);
 	}
 
+	/**
+	 * Points the node at another source (a video link). The node's own command owns what a source is
+	 * and whether the new one is usable - this view is shared by images, files and both video nodes.
+	 *
+	 * @return {boolean} false when the edit did not happen: the document is not being edited, the
+	 *   position no longer resolves, or the node standing at it is not one the command works on.
+	 *   Whether the source itself is usable is the caller's question, answered before this.
+	 */
+	applySource(url: string): boolean
+	{
+		const command = this.extension.options.sourceEditCommand;
+		const pos = this.resolvePos();
+		if (!command || pos === null || !this.editor?.isEditable)
+		{
+			return false;
+		}
+
+		return this.editor.commands[command]({ url, pos });
+	}
+
 	// Replace the image in place: pick a new file, upload it, then swap fileId/urls while keeping
 	// width + align. The old fileId is left orphaned for the background cleanup to reclaim later.
 	async replaceImage(): Promise<void>
 	{
-		if (!this.uploadService)
+		if (this.requestNativeReplace() || !this.uploadService)
 		{
 			return;
 		}
@@ -643,6 +1083,86 @@ export class VueAttachmentNodeView
 		});
 		tr.setSelection(NodeSelection.create(tr.doc, pos));
 		this.editor.view.dispatch(tr);
+	}
+
+	/**
+	 * Inside the shell the pill leads to the very same entry point as the toolbar does: one picker of
+	 * the app for every source. The label of the choice carries this node — the notification arrives
+	 * seconds later, and the node is found again by its position at that moment.
+	 */
+	requestNativeReplace(): boolean
+	{
+		if (!NativeFileService.isDeclared() || !this.editor?.isEditable)
+		{
+			return false;
+		}
+
+		return NativeFileService.requestPick({
+			documentId: this.getDocumentId(),
+			multiple: false,
+			onPicked: (items: Array<Object>) => {
+				void this.applyNativeReplace(items);
+			},
+		});
+	}
+
+	// A file of the device is not a block yet: a tile of upload stands in its place, and the editor
+	// puts the finished node there once the file has arrived. The width and the place of the old
+	// picture are not carried over — the new file is not a picture until it is uploaded.
+	async applyNativeReplace(items: Array<Object>): Promise<void>
+	{
+		const [deviceFile] = readDeviceFiles(items);
+		if (deviceFile)
+		{
+			this.replaceWithUploadTile(deviceFile);
+
+			return;
+		}
+
+		const objectIds = readDiskObjectIds(items).slice(0, 1);
+		if (objectIds.length === 0)
+		{
+			return;
+		}
+
+		const [picked] = await DiskPickerService.attach(this.getDocumentId(), objectIds);
+		const nodeType = picked ? ASSET_TYPE_TO_NODE[picked.assetType] : null;
+		const pos = this.resolvePos();
+		if (!nodeType || pos === null || !this.editor?.isEditable)
+		{
+			return;
+		}
+
+		// How wide it stands and where it sits belong to the place in the text, not to the file — but
+		// only a picture has them, and the reader may well have chosen a video.
+		const attrs = { diskObjectId: picked.diskObjectId };
+		if (nodeType === 'imageAttachment')
+		{
+			attrs.width = this.node.attrs.width;
+			attrs.align = this.node.attrs.align;
+		}
+
+		this.editor
+			.chain()
+			.insertContentAt({ from: pos, to: pos + this.node.nodeSize }, { type: nodeType, attrs })
+			.run()
+		;
+	}
+
+	replaceWithUploadTile(file: Object): void
+	{
+		const content = buildNativeUploadAssetNode(file, { documentId: this.getDocumentId() });
+		const pos = this.resolvePos();
+		if (content === null || pos === null || !this.editor?.isEditable)
+		{
+			return;
+		}
+
+		this.editor
+			.chain()
+			.insertContentAt({ from: pos, to: pos + this.node.nodeSize }, content)
+			.run()
+		;
 	}
 
 	resolvePos(): number | null
@@ -686,10 +1206,14 @@ export class VueAttachmentNodeView
 			return false;
 		}
 
-		// Resize handles and the overlay (align/replace) drive their own UI — keep ProseMirror out of
-		// it so clicking a control doesn't move the selection or drop the NodeSelection.
+		// Resize handles, the overlay (align/replace) and the source form drive their own UI: keep
+		// ProseMirror out of it so clicking a control doesn't move the selection or drop the
+		// NodeSelection, and so typing in the form stays in the form: on a selected node Backspace
+		// would delete the block the author is editing.
 		if (event.target.closest('.note-editor-media-resize-handle')
-			|| event.target.closest('.note-editor-media-overlay'))
+			|| event.target.closest('.note-editor-media-overlay')
+			|| event.target.closest('.note-editor-file-attachment-actions')
+			|| event.target.closest('.note-editor-media-source-form'))
 		{
 			return true;
 		}
@@ -698,6 +1222,22 @@ export class VueAttachmentNodeView
 		if (!this.editor?.isEditable)
 		{
 			return this.#isActivatableTarget(event.target);
+		}
+
+		if (event.type === 'mousedown' && event.button === 0
+			&& event.target.closest('.note-editor-html-frame__name'))
+		{
+			const pos = this.getPos();
+			if (typeof pos === 'number')
+			{
+				// Native selection can put a caret inside the non-editable frame head.
+				event.preventDefault();
+				const { view } = this.editor;
+				view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
+				view.focus();
+
+				return true;
+			}
 		}
 
 		// Editable: let ProseMirror own the event — click-to-select via handleClickOn, plus native
@@ -713,11 +1253,16 @@ export class VueAttachmentNodeView
 
 	destroy(): void
 	{
-		if (this.handleEditorUpdate)
-		{
-			this.editor?.off('update', this.handleEditorUpdate);
-			this.handleEditorUpdate = null;
-		}
+		// A switch under way is cut here: its end must not lay the block out (nor observe it) once it is gone.
+		this.#widthSwitches += 1;
+		this.#switchingWidth = false;
+		this.#holdingFrame = false;
+		clearTimeout(this.#arrivalTimer);
+		cancelAnimationFrame(this.#arrivalFrame);
+		endMotion(this.dom);
+
+		this.layoutScheduler?.unregister(this);
+		this.layoutScheduler = null;
 
 		if (this._resizeObserver)
 		{
@@ -736,8 +1281,132 @@ export class VueAttachmentNodeView
 		this.unsubscribeDiskStore = null;
 		this.diskSubscriptionKey = null;
 
-		this.app?.unmount();
+		this.unsubscribeBridge?.();
+		this.unsubscribeBridge = null;
+
+		if (this.#frameContext && HtmlFrameContext.peek(this.editor) === this.#frameContext)
+		{
+			HtmlFrameContext.release(this.editor);
+		}
+		else
+		{
+			this.#frameContext?.destroy();
+		}
+		this.#frameContext = null;
+
+		this.#uploadRegistry()?.releasePreview(this.node.attrs.uploadToken, this);
+		unmountVueApp(this.app, this.dom);
 		this.app = null;
 		this.vm = null;
+	}
+}
+
+// One pass per frame over the media of an editor. A transaction reaches only the blocks whose layout
+// inputs changed (layoutSignature), an editable flip reaches all of them: typing in a paragraph costs
+// the media nothing.
+class MediaLayoutScheduler
+{
+	static #byEditor: WeakMap<Object, MediaLayoutScheduler> = new WeakMap();
+
+	#editor: Object;
+	#views: Set<VueAttachmentNodeView> = new Set();
+	#signatures: WeakMap<VueAttachmentNodeView, string | null> = new WeakMap();
+	#editable: boolean;
+	#rafId: number | null = null;
+
+	static for(editor: Object): MediaLayoutScheduler
+	{
+		let scheduler = MediaLayoutScheduler.#byEditor.get(editor);
+		if (!scheduler)
+		{
+			scheduler = new MediaLayoutScheduler(editor);
+			MediaLayoutScheduler.#byEditor.set(editor, scheduler);
+		}
+
+		return scheduler;
+	}
+
+	constructor(editor: Object)
+	{
+		this.#editor = editor;
+		this.#editable = Boolean(editor.isEditable);
+	}
+
+	register(view: VueAttachmentNodeView): void
+	{
+		if (this.#views.size === 0)
+		{
+			this.#editor.on('transaction', this.#handleTransaction);
+			this.#editor.on('update', this.#request);
+		}
+		this.#views.add(view);
+		// A view without a signature counts as changed, so a document opened without transactions
+		// still gets its first pass.
+		this.#request();
+	}
+
+	unregister(view: VueAttachmentNodeView): void
+	{
+		this.#views.delete(view);
+		if (this.#views.size > 0)
+		{
+			return;
+		}
+
+		this.#editor.off('transaction', this.#handleTransaction);
+		this.#editor.off('update', this.#request);
+		if (this.#rafId !== null)
+		{
+			cancelAnimationFrame(this.#rafId);
+			this.#rafId = null;
+		}
+		MediaLayoutScheduler.#byEditor.delete(this.#editor);
+	}
+
+	// A content swap without an update event (setContent with emitUpdate off) still dispatches one.
+	#handleTransaction = ({ transaction }: { transaction: Object }): void => {
+		if (transaction?.docChanged)
+		{
+			this.#request();
+		}
+	};
+
+	#request = (): void => {
+		if (this.#rafId !== null)
+		{
+			return;
+		}
+
+		this.#rafId = requestAnimationFrame(() => {
+			this.#rafId = null;
+			this.#flush();
+		});
+	};
+
+	#flush(): void
+	{
+		const editable = Boolean(this.#editor.isEditable);
+		const editableFlipped = editable !== this.#editable;
+		this.#editable = editable;
+
+		for (const view of this.#views)
+		{
+			if (editableFlipped)
+			{
+				view.syncEditable();
+			}
+
+			if (!view.resizable)
+			{
+				continue;
+			}
+
+			const signature = view.layoutSignature();
+			if (editableFlipped || !this.#signatures.has(view) || this.#signatures.get(view) !== signature)
+			{
+				this.#signatures.set(view, signature);
+				view.scheduleStackUpdate();
+			}
+		}
 	}
 }

@@ -2,6 +2,8 @@ import {Text, Type} from 'main.core';
 import {Backend} from 'landing.backend';
 import {HISTORY_TYPES} from './internal/constants';
 
+const LOAD_TIMEOUT = 5000;
+
 type StackItem = {
 	entityId: number,
 	command: string,
@@ -17,6 +19,7 @@ export default class Stack
 
 	items: [StackItem] = [];
 	step: number;
+	#loadVersion: number = 0;
 
 	/**
 	 * All entities in stack and them current steps
@@ -35,55 +38,68 @@ export default class Stack
 			.then(this.#adjustMultiPage.bind(this));
 	}
 
-	reload(): Promise
+	reload(canApply: () => boolean = () => true): Promise
 	{
-		this.items = [];
-		this.step = 0;
-
-		return this.#loadFromBackend();
+		return this.#loadFromBackend(canApply);
 	}
 
-	#loadFromBackend(): Promise
+	async #loadFromBackend(canApply: () => boolean = () => true): Promise
 	{
-		return BX.Landing.Backend.getInstance()
-			.action(
-				this.#getLoadBackendActionName(),
-				this.#getLoadBackendParams(),
-			)
+		const version = ++this.#loadVersion;
+		let timeoutId = 0;
+		try
+		{
+			const data = await Promise.race([
+				BX.Landing.Backend.getInstance().action(
+					this.#getLoadBackendActionName(),
+					this.#getLoadBackendParams(),
+				),
+				new Promise((resolve, reject) => {
+					timeoutId = setTimeout(() => reject(new Error('History load timed out')), LOAD_TIMEOUT);
+				}),
+			]);
 
-			.then((data: {stack: [], step: number}) => {
-				const items = Type.isArray(data.stack) ? data.stack : [];
-				items.forEach(item =>
+			if (version !== this.#loadVersion || !canApply())
+			{
+				return;
+			}
+
+			if (!Type.isArray(data?.stack))
+			{
+				throw new TypeError('Invalid history snapshot');
+			}
+
+			const items = [];
+			const entitySteps = {};
+			data.stack.forEach((item) => {
+				if (
+					item.entityId
+					&& Type.isNumber(item.entityId)
+					&& item.command
+					&& Type.isString(item.command)
+				)
 				{
-					if (
-						item.entityId
-						&& Type.isNumber(item.entityId)
-						&& item.command
-						&& Type.isString(item.command)
-					)
+					items.push({ entityId: item.entityId, command: item.command });
+					if (item.current === true)
 					{
-						this.items.push({
-							entityId: item.entityId,
-							command: item.command,
-						});
-
-						if (item.current && item.current === true)
-						{
-							this.entitySteps[item.entityId] = this.items.length;
-						}
+						entitySteps[item.entityId] = items.length;
 					}
-				});
-
-				const step = Text.toNumber(data.step);
-				this.step = Math.min(this.items.length, step);
-				this.step = Math.max(0, this.step);
-			})
-
-			.catch((e) => {
-				console.error('History load error', e);
-
-				return history;
+				}
 			});
+
+			const step = Math.max(0, Math.min(items.length, Text.toNumber(data.step)));
+			this.items = items;
+			this.entitySteps = entitySteps;
+			this.step = step;
+		}
+		catch (error)
+		{
+			console.error('History load error', error);
+		}
+		finally
+		{
+			clearTimeout(timeoutId);
+		}
 	}
 
 	#getLoadBackendActionName(): string
@@ -158,6 +174,13 @@ export default class Stack
 
 	setTypeDesignerBlock(blockId: number): Promise
 	{
+		if (this.mainEntityId !== blockId || this.entityType !== HISTORY_TYPES.designerBlock)
+		{
+			this.items = [];
+			this.entitySteps = {};
+			this.step = 0;
+		}
+
 		this.mainEntityId = blockId;
 		this.entityType = HISTORY_TYPES.designerBlock;
 
@@ -208,6 +231,7 @@ export default class Stack
 		const newStep = undo ? this.step - 1 : this.step + 1;
 		if (newStep >= 0 && newStep <= this.items.length)
 		{
+			this.#loadVersion++;
 			this.step = newStep;
 		}
 
@@ -219,14 +243,6 @@ export default class Stack
 		// For some types actions history.push called before backend changes. Need add input timeout
 		return new Promise(resolve => {
 			setTimeout(() => {
-				// change values before load
-				if (this.step < this.items.length)
-				{
-					this.items = this.items.slice(0, this.step - 1);
-				}
-				this.step++;
-				this.items.push(this.items[this.step - 1]);
-
 				return this.reload()
 					.then(resolve);
 			}, 500);

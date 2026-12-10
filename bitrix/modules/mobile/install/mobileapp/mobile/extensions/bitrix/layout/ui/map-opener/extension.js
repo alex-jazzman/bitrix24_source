@@ -6,6 +6,8 @@ jn.define('layout/ui/map-opener', (require, exports, module) => {
 	const { GeoPoint } = require('layout/ui/map-opener/geo-point');
 	const { getServices } = require('layout/ui/map-opener/services');
 
+	const MENU_TEST_ID = 'map-opener';
+
 	/**
 	 * @class MapOpener
 	 */
@@ -74,29 +76,57 @@ jn.define('layout/ui/map-opener', (require, exports, module) => {
 			return this.openMenu(geoPoint);
 		}
 
-		openMenu(geoPoint)
+		/**
+		 * @public
+		 * @param {?{lat: String, lng: String}} coords
+		 * @param {?String} address
+		 * @returns {Promise}
+		 */
+		openRoute({ address = null, coords = null })
 		{
-			return this.getMenu(geoPoint).show(this.parentWidget);
+			const geoPoint = new GeoPoint({ address, coords });
+
+			if (!geoPoint.hasAddress() && !geoPoint.hasCoords())
+			{
+				console.warn('AddressOpener: no address or coordinates');
+
+				return Promise.reject();
+			}
+
+			if (this.getActions(geoPoint, { route: true }).length === 0)
+			{
+				console.warn('AddressOpener: no service can build a route', geoPoint);
+
+				return Promise.reject();
+			}
+
+			return this.openMenu(geoPoint, { route: true });
 		}
 
-		getMenu(geoPoint)
+		openMenu(geoPoint, { route = false } = {})
+		{
+			return this.getMenu(geoPoint, { route }).show(this.parentWidget);
+		}
+
+		getMenu(geoPoint, { route = false } = {})
 		{
 			return new ContextMenu({
-				actions: this.getActions(geoPoint),
+				testId: MENU_TEST_ID,
+				actions: this.getActions(geoPoint, { route }),
 				params: {
-					title: BX.message('UI_MAP_OPENER_BACKDROP_TITLE'),
+					title: BX.message(route ? 'UI_MAP_OPENER_ROUTE_BACKDROP_TITLE' : 'UI_MAP_OPENER_BACKDROP_TITLE'),
 					showCancelButton: true,
 					isCustomIconColor: true,
 				},
 			});
 		}
 
-		getActions(geoPoint)
+		getActions(geoPoint, { route = false } = {})
 		{
 			return (
 				this.services
 					.map((service) => {
-						const url = service.getUrl(geoPoint);
+						const url = route ? (service.getRouteUrl?.(geoPoint) ?? null) : service.getUrl(geoPoint);
 						if (url === null)
 						{
 							return null;

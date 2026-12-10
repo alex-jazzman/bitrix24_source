@@ -60,6 +60,7 @@ export class ReportDrawer
 	private scriptSelectorDialog: null | Dialog = null;
 	private confirmationPopup: null | Popup = null;
 	private isDestroyed: boolean = false;
+	private hasHandledInitialNavigation: boolean = false;
 	private isReloading: boolean = false;
 	private isAssessmentInProgress: boolean = false;
 	private pendingAssessmentSettingsId: null | number = null;
@@ -209,12 +210,14 @@ export class ReportDrawer
 				viewData: data,
 				ownerTypeId: Number(this.params.drawerRequest.ownerTypeId),
 				shareLink: this.getSliderLink(),
+				targetBlock: this.hasHandledInitialNavigation ? null : this.params.drawerRequest.targetBlock ?? null,
 				onShowReassessmentPopup: this.onShowReassessmentPopup.bind(this),
 				onChooseNewScript: this.onChooseNewScript.bind(this),
 			},
 		);
 		this.app.mixin(locMixin);
 		this.app.mount(this.container);
+		this.hasHandledInitialNavigation = true;
 	}
 
 	private onShowReassessmentPopup(assessmentSetting: AssessmentSettingData): void

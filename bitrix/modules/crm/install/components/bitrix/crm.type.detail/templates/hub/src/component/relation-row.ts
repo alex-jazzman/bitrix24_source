@@ -17,9 +17,7 @@ import {
 	buildRelationConsequence,
 	buildRelationSentence,
 	buildScenarioLabel,
-	splitFramePhrase,
 	type RelationPhrase,
-	type RelationPhraseChunk,
 } from '../lib/relation-sentence/relation-sentence';
 import {
 	buildRelationPreviewCards,
@@ -29,7 +27,8 @@ import {
 import { resolveRelationOptionTitle } from '../lib/relation-option-title/relation-option-title';
 import {
 	resolveRelationPhrase,
-	resolveRelationPhraseParts,
+	splitRelationPhrase,
+	type RelationPhraseChunk,
 } from '../lib/relation-phrase-text/relation-phrase-text';
 import { nextRelationCardKey } from '../lib/relation-card-tabs/relation-card-tabs';
 
@@ -114,7 +113,7 @@ export const CrmTypeHubRelationRow = defineComponent({
 		{
 			return availableScenarios(this.row);
 		},
-		// Куски предложения: подсвечиваются подставленные половины — то есть ровно то, что меняет
+		// Куски предложения: подсвечены половины, которые фраза отметила [b]…[/b], — ровно то, что меняет
 		// сценарий. Подсветка объясняет, на что смотреть, когда переключатель нажат.
 		sentenceChunks(): RelationPhraseChunk[]
 		{
@@ -130,7 +129,7 @@ export const CrmTypeHubRelationRow = defineComponent({
 				this.processTitle,
 			);
 
-			return splitFramePhrase(this.loc(phrase.code) ?? '', this.resolveParts(phrase));
+			return splitRelationPhrase(phrase, (code) => this.loc(code));
 		},
 		consequence(): string
 		{
@@ -160,10 +159,6 @@ export const CrmTypeHubRelationRow = defineComponent({
 		},
 	},
 	methods: {
-		resolveParts(phrase: RelationPhrase): Record<string, string>
-		{
-			return resolveRelationPhraseParts(phrase, (code) => this.loc(code));
-		},
 		resolvePhrase(phrase: RelationPhrase): string
 		{
 			return resolveRelationPhrase(phrase, (code) => this.loc(code));

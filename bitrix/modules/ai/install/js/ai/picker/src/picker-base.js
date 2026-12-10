@@ -13,7 +13,6 @@ export type PickerBaseProps = {
 	onGenerate: Function;
 	onLoadHistory: Function;
 	onTariffRestriction: Function;
-	onSelect: Function;
 	startMessage?: string;
 	engine: Engine;
 	context: HTMLElement;
@@ -25,7 +24,6 @@ export class PickerBase extends Base
 	onGenerate: Function | null;
 	onLoadHistory: Function | null;
 	onTariffRestriction: Function | null;
-	onSelect: Function;
 	startMessage: string;
 	engine: Engine;
 	context: HTMLElement;
@@ -58,7 +56,6 @@ export class PickerBase extends Base
 		this.context = props.context;
 		this.isResultCopied = false;
 		this.isResultSelected = false;
-		this.onSelect = props.onSelect;
 		this.pickerType = '';
 
 		this.setEventNamespace('AI:PickerBase');

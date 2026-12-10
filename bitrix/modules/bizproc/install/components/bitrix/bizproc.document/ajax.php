@@ -191,7 +191,8 @@ switch ($action)
 		else
 		{
 			$terminateWorkflow = isset($documentStates[$workflowId]['WORKFLOW_STATUS']) && $documentStates[$workflowId]['WORKFLOW_STATUS'] !== null;
-			$errors = CBPDocument::killWorkflow($workflowId, $terminateWorkflow, $documentId);
+			$cause = Bizproc\Public\Entity\WorkflowRun\WorkflowStopCause::manual((int)$user->GetID());
+			$errors = CBPDocument::killWorkflow($workflowId, $terminateWorkflow, $documentId, $cause);
 
 			if (count($errors) > 0)
 			{
@@ -223,7 +224,8 @@ switch ($action)
 		}
 		else
 		{
-			CBPDocument::TerminateWorkflow($workflowId, $documentId, $errors);
+			$cause = Bizproc\Public\Entity\WorkflowRun\WorkflowStopCause::manual((int)$user->GetID());
+			CBPDocument::TerminateWorkflow($workflowId, $documentId, $errors, '', $cause);
 
 			if (count($errors) > 0)
 			{
@@ -262,7 +264,8 @@ switch ($action)
 					$workflowId,
 					$event,
 					["Groups" => $user->getUserGroupArray(), "User" => $user->getId()],
-					$errorTmp
+					$errorTmp,
+					$documentId,
 				);
 
 				if (count($errorTmp) > 0)

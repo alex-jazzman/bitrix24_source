@@ -1,0 +1,25 @@
+/*
+ * Read by the participant card of call.view; the duration stays in ms because the card reads it from JS.
+ * #1587FA at 40% is literal: the call window has no Air context, so the accent token would resolve to #0075FF.
+ */
+:root {
+	--bx-call-reaction-tile-tint: rgba(21, 135, 250, 0.4);
+	--bx-call-reaction-tile-flash-duration: 1500ms;
+}
+
+/* Opacity only, so it is acceptable under prefers-reduced-motion; layers rest at 0 and fill both ways. */
+@keyframes bx-call-reaction-tile-flash {
+	0% {
+		opacity: 0;
+		animation-timing-function: ease-out;
+	}
+
+	20% {
+		opacity: 1;
+		animation-timing-function: ease-in;
+	}
+
+	100% {
+		opacity: 0;
+	}
+}

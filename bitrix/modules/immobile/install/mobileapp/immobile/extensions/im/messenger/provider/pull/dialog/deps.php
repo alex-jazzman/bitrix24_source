@@ -12,6 +12,7 @@ return [
 		'im:messenger/lib/feature',
 		'im:messenger/lib/helper',
 		'im:messenger/lib/params',
+		'im:messenger/lib/clear-history',
 		'im:messenger/provider/pull/base',
 		'im:messenger/provider/pull/lib/input-action-listener',
 	],

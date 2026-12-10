@@ -10,6 +10,14 @@ export type DropdownItem = {
 	default?: boolean
 };
 
+// The keys a select answers with in the design system: the air field of the same rights opens on
+// the same set.
+const openingKeys = new Set(['Enter', ' ', 'ArrowDown', 'ArrowUp']);
+
+// The id of the chosen value has to be unique on the page - callers reuse the same popup id for
+// several fields. A counter keeps this off main.core: the extension deliberately skips it.
+let instanceCounter = 0;
+
 // @vue/component
 export const Dropdown = {
 	name: 'ChatDropdown',
@@ -23,6 +31,12 @@ export const Dropdown = {
 			type: String,
 			required: true,
 		},
+		// Id of the caption that names the field. The markup of the caption belongs to the caller,
+		// so the field can only be pointed at it.
+		labelId: {
+			type: String,
+			default: '',
+		},
 	},
 	emits: ['itemChange'],
 	data()
@@ -30,6 +44,7 @@ export const Dropdown = {
 		return {
 			selectedElement: '',
 			menuOpened: false,
+			valueId: `bx-im-dropdown-value-${++instanceCounter}`,
 		};
 	},
 	computed:
@@ -48,6 +63,12 @@ export const Dropdown = {
 			return this.items.find((item) => {
 				return item.default === true;
 			});
+		},
+		// The name of the field is the caption plus the chosen value: without the value the user
+		// hears what the field is for but not what stands in it.
+		nameIds(): string
+		{
+			return this.labelId ? `${this.labelId} ${this.valueId}` : this.valueId;
 		},
 	},
 	created()
@@ -83,6 +104,18 @@ export const Dropdown = {
 			this.menuInstance.getPopupWindow().setWidth(width);
 			this.menuOpened = true;
 		},
+		// The menu itself is navigated by main.popup - it keeps the arrows, Esc and the focus. The
+		// field only has to be reachable and to open on the keys a select opens on.
+		onKeyDown(event: KeyboardEvent)
+		{
+			if (this.menuOpened || !openingKeys.has(event.key))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			this.toggleMenu();
+		},
 		getMenuInstance(): Menu
 		{
 			return MenuManager.create({
@@ -112,11 +145,24 @@ export const Dropdown = {
 			});
 		},
 	},
+	// The field keeps the markup of ui.forms - the design system owns those classes - so the role and
+	// the keyboard live on it as attributes instead of a native button.
 	template: `
 		<div class="bx-im-dropdown__container bx-im-dropdown__scope">
-			<div @click="toggleMenu" class="ui-ctl ui-ctl-xl ui-ctl-w100 ui-ctl-after-icon ui-ctl-dropdown" ref="container">
+			<div
+				ref="container"
+				class="bx-im-dropdown__field ui-ctl ui-ctl-xl ui-ctl-w100 ui-ctl-after-icon ui-ctl-dropdown"
+				role="button"
+				tabindex="0"
+				aria-haspopup="menu"
+				:aria-expanded="menuOpened ? 'true' : 'false'"
+				:aria-labelledby="nameIds"
+				data-testid="im-dropdown-field"
+				@click="toggleMenu"
+				@keydown="onKeyDown"
+			>
 				<div class="ui-ctl-after ui-ctl-icon-angle"></div>
-				<div class="ui-ctl-element">{{ formattedItems[selectedElement].text }}</div>
+				<div :id="valueId" class="ui-ctl-element">{{ formattedItems[selectedElement].text }}</div>
 			</div>
 		</div>
 	`,

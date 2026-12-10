@@ -69,19 +69,17 @@ abstract class UserFieldAccess
 
 	public function getRestrictedTypes(): array
 	{
-		$types = [
+		return [
 			'resourcebooking', // available in crm only
 			'mail_message', // no way to edit
 			'hlblock', // the field is not implemented yet
 			'string_formatted',
 		];
+	}
 
-		if (\Bitrix\Main\Config\Feature::isDisabled('Bitrix\\UI\\Config\\Feature\\RichTextUserFieldFlag'))
-		{
-			$types[] = 'rich_text';
-		}
-
-		return $types;
+	public function getRestrictedTypesForEntity(?string $entityId = null): array
+	{
+		return $this->getRestrictedTypes();
 	}
 
 	public function getDefaultSettings(array $field): array
@@ -137,9 +135,11 @@ abstract class UserFieldAccess
 			return null;
 		}
 
-		$filter['=ENTITY_ID'] = $filterEntityIds;
-
-		return $filter;
+		return [
+			'LOGIC' => 'AND',
+			'=ENTITY_ID' => $filterEntityIds,
+			$filter,
+		];
 	}
 
 	public function canRead(int $id): bool
@@ -180,7 +180,8 @@ abstract class UserFieldAccess
 
 	protected function isRestrictedType(array $field): bool
 	{
-		$restrictedTypes = $this->getRestrictedTypes();
+		$entityId = $field['ENTITY_ID'] ?? null;
+		$restrictedTypes = $this->getRestrictedTypesForEntity(is_string($entityId) ? $entityId : null);
 
 		return isset($field['USER_TYPE_ID']) && in_array($field['USER_TYPE_ID'], $restrictedTypes, true);
 	}

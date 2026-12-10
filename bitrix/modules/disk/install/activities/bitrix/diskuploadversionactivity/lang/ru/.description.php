@@ -5,4 +5,5 @@ $MESS ['BPDUV_DESCR_OBJECT_ID'] = "ID новой версии";
 $MESS ['BPDUV_DESCR_DETAIL_URL'] = "URL для просмотра";
 $MESS ['BPDUV_DESCR_DOWNLOAD_URL'] = "URL для загрузки";
 $MESS ['BPDUV_DESCR_CATEGORY'] = "Диск";
+$MESS['BPDUV_NODE_DESCRIPTION'] = 'Загружает новую версию существующего файла на Диск, сохраняя историю изменений';
 ?>

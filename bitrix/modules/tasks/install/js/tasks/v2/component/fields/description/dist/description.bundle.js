@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_core, ui_textEditor, ui_vue3_components_button, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_provider_service_fileService, tasks_v2_component_entityText, main_core_events, tasks_v2_const, ui_a11y, ui_dialogs_messagebox, tasks_v2_provider_service_taskService, tasks_v2_lib_promotion, tasks_v2_component_tasksPopupButtonQuote, tasks_v2_lib_analytics, tasks_v2_component_elements_userFieldWidgetComponent, tasks_v2_component_elements_bottomSheet, tasks_v2_component_dropZone) {
+(function (exports, main_core, ui_textEditor, ui_vue3_components_button, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_provider_service_fileService, tasks_v2_component_entityText, tasks_v2_lib_focusVisible, main_core_events, tasks_v2_const, ui_a11y, ui_dialogs_messagebox, tasks_v2_lib_analytics, tasks_v2_provider_service_taskService, tasks_v2_lib_promotion, tasks_v2_component_tasksPopupButtonQuote, tasks_v2_component_elements_userFieldWidgetComponent, tasks_v2_component_elements_bottomSheet, tasks_v2_component_dropZone) {
 	'use strict';
 
 	const emitAddCheckListDebounced = main_core.Runtime.debounce((component, payload) => {
@@ -158,6 +158,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	// @vue/component
 	const DescriptionEditor = {
 		name: 'TaskDescriptionContent',
+		directives: {
+			focusVisible: tasks_v2_lib_focusVisible.focusVisible
+		},
 		components: {
 			BIcon: ui_iconSet_api_vue.BIcon,
 			UiButton: ui_vue3_components_button.Button,
@@ -225,7 +228,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		template: `
-		<div class="tasks-card-description-wrapper" ref="wrapper">
+		<div
+			class="tasks-card-description-wrapper"
+			:data-testid="'tasks-description-editor-' + taskId"
+			ref="wrapper"
+		>
 			<div class="tasks-card-description-header" ref="descriptionHeader">
 				<div class="tasks-card-description-title">
 					{{ loc('TASKS_V2_CHANGE_DESCRIPTION') }}
@@ -233,6 +240,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				<button
 					type="button"
 					class="tasks-card-description-header-close"
+					:data-testid="'tasks-description-editor-close-btn-' + taskId"
 					:aria-label="loc('TASKS_V2_DESCRIPTION_SHEET_CLOSE_ARIA_LABEL')"
 					@click="handleClose"
 				>
@@ -244,7 +252,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					/>
 				</button>
 			</div>
-			<div class="tasks-card-description-editor-wrapper" id="descriptionTextAreaDestination"/>
+			<div
+				v-focus-visible
+				class="tasks-card-description-editor-wrapper"
+				id="descriptionTextAreaDestination"
+			/>
 			<div v-if="!readonly" class="tasks-card-description-editor-footer" ref="descriptionActions">
 				<EditorActionsToolbar class="tasks-card-description-action-list">
 					<AttachButton v-if="isDiskModuleInstalled" :fileService/>
@@ -266,6 +278,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						:size="ButtonSize.MEDIUM"
 						:color="ButtonColor.PRIMARY"
 						:disabled="!enableSaveButton"
+						:data-testid="'tasks-description-editor-save-btn-' + taskId"
 						@click="handleClose"
 					/>
 				</div>
@@ -361,6 +374,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	// @vue/component
 	const MiniForm = {
 		name: 'TaskDescriptionMiniForm',
+		directives: {
+			focusVisible: tasks_v2_lib_focusVisible.focusVisible
+		},
 		components: {
 			CheckList,
 			EditorActionsToolbar,
@@ -475,8 +491,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		template: `
-		<div class="tasks-card-change-description-mini-container">
+		<div
+			class="tasks-card-change-description-mini-container"
+			:data-testid="'tasks-description-mini-form-' + taskId"
+		>
 			<div
+				v-focus-visible
 				class="tasks-full-card-field-container --description-preview"
 				ref="container"
 				tabindex="-1"
@@ -487,6 +507,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						:entityType="EntityTextTypes.Task"
 						:readonly
 						:removeFromServer="!isEdit"
+						data-testid="tasks-description-mini-editor"
 						@change="$emit('change')"
 						@filesChange="$emit('filesChange')"
 						ref="descriptionTextArea"
@@ -584,6 +605,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				const actionQuoteChecklist = this.task.rights.checklistAdd && {
 					type: TYPES_QUOTE_ACTIONS.CHECKLIST,
 					icon: ui_iconSet_api_vue.Outline.MOVE_TO_CHECKLIST,
+					label: main_core.Loc.getMessage('TASKS_V2_DESCRIPTION_QUOTE_TO_CHECKLIST'),
+					testId: 'tasks-description-add-to-checklist',
 					// Keep the panel open as the picker's anchor; it closes on CheckListAddFromTextResolved.
 					isClosingPrevented: true
 				};
@@ -617,27 +640,17 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		methods: {
 			editButtonClick() {
 				this.$emit('editButtonClick');
-				void tasks_v2_lib_analytics.analytics.sendDescriptionEdit({
-					...this.analytics,
-					element: tasks_v2_const.Analytics.Element.DescriptionEditButton
-				}, {
-					taskId: this.taskId
-				});
 			},
 			updateOpened(opened, event) {
 				if (event === tasks_v2_component_entityText.EntityCollapsibleTextEvent.HtmlFormatterComponentMouseUp) {
-					void tasks_v2_lib_analytics.analytics.sendDescriptionExpand({
-						...this.analytics,
+					void tasks_v2_lib_analytics.analytics.sendDescriptionExpand(this.analytics, {
+						taskId: this.taskId,
 						element: tasks_v2_const.Analytics.Element.DescriptionExpandClick
-					}, {
-						taskId: this.taskId
 					});
 				} else if (event === tasks_v2_component_entityText.EntityCollapsibleTextEvent.ExpandButtonClick && opened) {
-					void tasks_v2_lib_analytics.analytics.sendDescriptionExpand({
-						...this.analytics,
+					void tasks_v2_lib_analytics.analytics.sendDescriptionExpand(this.analytics, {
+						taskId: this.taskId,
 						element: tasks_v2_const.Analytics.Element.DescriptionExpandButton
-					}, {
-						taskId: this.taskId
 					});
 				}
 			},
@@ -778,6 +791,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			DescriptionSheet
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			isEdit: {}
 		},
@@ -979,11 +997,30 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.isSaving = false;
 			},
 			async save(forceUpdateDescription = false) {
-				return tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
+				const result = await tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
 					forceUpdateDescription,
 					description: this.editor.getText(),
 					descriptionChecksum: this.checksum
 				});
+				this.sendAnalytics(result);
+				return result;
+			},
+			sendAnalytics(result) {
+				// A description typed in the create form belongs to the task creation event, not to an edit.
+				if (!this.isEdit) {
+					return;
+				}
+				tasks_v2_lib_analytics.analytics.sendDescriptionEdit(this.analytics, {
+					taskId: this.taskId,
+					cardType: this.cardType,
+					embedded: this.embedded,
+					isSuccess: !this.hasSaveErrors(result)
+				});
+			},
+			// Resolving a checksum conflict saves through the force endpoint, so its errors
+			// arrive under another key than the ones of a regular save.
+			hasSaveErrors(result) {
+				return !tasks_v2_provider_service_taskService.taskService.isUpdateConfirmed(this.taskId, result, [tasks_v2_const.Endpoint.TaskDescriptionUpdate, tasks_v2_const.Endpoint.TaskDescriptionForceUpdate]);
 			},
 			hasChanges() {
 				const preparedOldText = this.getPreparedText(this.taskDescription);
@@ -1044,10 +1081,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			class="tasks-card-description-field"
 			:data-task-id="taskId"
 			:data-task-field-id="'description'"
+			data-testid="tasks-description-field"
 		>
 			<MiniFormButton
 				v-if="shouldShowMiniFormButton"
 				:filesCount="taskFilesCount"
+				data-testid="tasks-description-mini-form-btn"
 				@click="openEditMode"
 			/>
 			<MiniForm
@@ -1080,6 +1119,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	// @vue/component
 	const DescriptionInline = {
 		name: 'TaskDescriptionInline',
+		directives: {
+			focusVisible: tasks_v2_lib_focusVisible.focusVisible
+		},
 		components: {
 			TextEditorComponent: ui_textEditor.TextEditorComponent
 		},
@@ -1134,10 +1176,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				},
 				copilot: this.copilotParams
 			};
-			this.editor = new ui_textEditor.TextEditor({
+			const editorOptions = {
 				...tasks_v2_component_entityText.DefaultEditorOptions,
 				...additionalEditorOptions
-			});
+			};
+			this.editor = new ui_textEditor.TextEditor(tasks_v2_component_entityText.filterUnavailableToolbarItems(editorOptions));
 		},
 		mounted() {
 			main_core.Event.bind(this.editor.getScrollerContainer(), 'scroll', this.handleScroll);
@@ -1172,6 +1215,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		template: `
 		<div
+			v-focus-visible
 			class="tasks-card-description-inline"
 			:class="{ '--bottom-shadow': !isScrolledToBottom, '--top-shadow': !isScrolledToTop }"
 			:data-task-id="taskId"
@@ -1196,5 +1240,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.DescriptionInline = DescriptionInline;
 	exports.DescriptionSheet = DescriptionSheet;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.UI.TextEditor, BX.Vue3.Components, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component, BX.Event, BX.Tasks.V2.Const, BX.UI.Accessibility, BX.UI.Dialogs, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib.Promotion, BX.Tasks.V2.Component, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.UI.TextEditor, BX.Vue3.Components, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component, BX.Tasks.V2.Lib, BX.Event, BX.Tasks.V2.Const, BX.UI.Accessibility, BX.UI.Dialogs, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib.Promotion, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component);
 //# sourceMappingURL=description.bundle.js.map

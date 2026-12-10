@@ -338,7 +338,7 @@ function tryParseList(
 /**
  * Format parsed list items for the current mode.
  * - decode: canonical nested [list]/[list=1] BB-code.
- * - simplify: plain `• item` lines for preview/notification surfaces.
+ * - simplify: numbered or bullet lines for preview/notification surfaces.
  *
  * @param {Array<Object>} items
  * @param {string} mode
@@ -348,7 +348,20 @@ function formatList(items: Array<Object>, mode: string): string
 {
 	if (mode === 'simplify')
 	{
-		return items.map((item) => `• ${item.content}`).join('\n');
+		const openLevels = [];
+
+		return items.map((item) => {
+			closeDeeperLevels(openLevels, item);
+			if (startsNewList(openLevels, item))
+			{
+				openLevel(openLevels, item);
+				openLevels.at(-1).next = item.start;
+			}
+
+			const marker = item.ordered ? `${openLevels.at(-1).next++}.` : '•';
+
+			return `${' '.repeat(item.indent)}${marker} ${item.content}`;
+		}).join('\n');
 	}
 
 	// buildList stops as soon as it meets an item shallower than its base indent and returns
@@ -402,11 +415,18 @@ export function convertLists(text: string, options: ConvertListsOptions = {}): s
 		const list = tryParseList(lines, i, urlProtector, bbTagProtector);
 		if (list)
 		{
-			// One entry per chunk: the entries are joined by '\n' below, so a split run reads
-			// as consecutive list blocks, exactly as a run of separate lists would.
-			for (let start = 0; start < list.items.length; start += MAX_LIST_ITEMS)
+			if (mode === 'simplify')
 			{
-				result.push(formatList(list.items.slice(start, start + MAX_LIST_ITEMS), mode));
+				result.push(formatList(list.items, mode));
+			}
+			else
+			{
+				// One entry per chunk: the entries are joined by '\n' below, so a split run reads
+				// as consecutive list blocks, exactly as a run of separate lists would.
+				for (let start = 0; start < list.items.length; start += MAX_LIST_ITEMS)
+				{
+					result.push(formatList(list.items.slice(start, start + MAX_LIST_ITEMS), mode));
+				}
 			}
 			i = list.endIndex;
 		}

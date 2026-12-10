@@ -5,7 +5,6 @@ import {
 	type HydratedSettingState,
 	type HydratedSettingsPresentation,
 	type SettingPresentation,
-	type SettingSchema,
 	type SettingValue,
 	type SettingsPresentation,
 } from '../infrastructure/service/settings/types';
@@ -18,27 +17,31 @@ import {
 
 export type RuntimeSettingState = SettingState & Partial<Pick<
 	HydratedSettingState,
-	'code' | 'valuePath' | 'canEdit' | 'title' | 'hint' | 'schema' | 'setting'
+	'id' | 'valuePath' | 'editable' | 'disabledReason' | 'title' | 'description' | 'note' | 'optionKey'
+	| 'searchText' | 'schema' | 'setting'
 >>;
 
 export type UpdateSettingHandler = (id: SettingId, value: SettingValue) => Promise<void>;
 
 export type RuntimeSettingsStateContext = Readonly<{
 	get: (id: SettingId) => RuntimeSettingState,
+	getSearchText: (id: SettingId) => string,
+	isVisible: (id: SettingId) => boolean,
 	update: (id: SettingId, value: SettingValue) => Promise<void>,
 	isPending: (id: SettingId) => boolean,
+	beginDraft?: (id: SettingId) => void,
+	endDraft?: (id: SettingId) => void,
 }>;
 
 export type SettingsStateController = RuntimeSettingsStateContext & Readonly<{
-	applyOptimisticValue: (code: string, value: SettingValue) => void,
+	applyOptimisticValue: (id: string, value: SettingValue) => void,
 	getHydrated: (id: SettingId) => HydratedSettingState | null,
 	getPresentation: () => SettingsPresentation | null,
-	getSearchText: (id: SettingId) => readonly string[],
-	isCodePending: (code: string) => boolean,
-	isVisible: (id: SettingId) => boolean,
+	isIdPending: (id: string) => boolean,
 	replacePresentation: (presentation: SettingsPresentation) => void,
+	replaceHydratedPresentation: (presentation: HydratedSettingsPresentation) => void,
 	restoreSnapshot: (snapshot: SettingPresentation) => void,
-	setPending: (code: string, pending: boolean) => void,
+	setPending: (id: string, pending: boolean) => void,
 	setUpdateHandler: (handler: UpdateSettingHandler) => void,
 }>;
 
@@ -50,7 +53,7 @@ const ignoreUpdate: UpdateSettingHandler = async () => {};
 
 function isHydratedPresentation(value: SettingsStateInput): value is HydratedSettingsPresentation
 {
-	return 'settingsByCode' in value && value.settingsByCode instanceof Map;
+	return 'settingsById' in value && value.settingsById instanceof Map;
 }
 
 function isPresentation(value: SettingsStateInput): value is SettingsPresentation
@@ -72,25 +75,6 @@ function isRuntimeContext(value: SettingsStateInput | RuntimeSettingsStateContex
 	);
 }
 
-function collectSchemaSearchText(schema: SettingSchema): readonly string[]
-{
-	if (schema.type === 'select' || schema.type === 'multiSelect')
-	{
-		return schema.options.flatMap((option) => [option.title, option.hint ?? '']);
-	}
-
-	if (schema.type === 'object')
-	{
-		return schema.fields.flatMap((field) => [
-			field.title,
-			field.hint ?? '',
-			...collectSchemaSearchText(field.schema),
-		]);
-	}
-
-	return [];
-}
-
 function resolveHydratedPresentation(input: SettingsStateInput): HydratedSettingsPresentation | null
 {
 	if (isHydratedPresentation(input))
@@ -106,44 +90,52 @@ function replacePresentationSetting(
 	snapshot: SettingPresentation,
 ): SettingsPresentation
 {
-	const hasSetting = presentation.settings.some((setting) => setting.code === snapshot.code);
+	const hasSetting = presentation.settings.some((setting) => setting.id === snapshot.id);
 	const settings = presentation.settings.map((setting) => (
-		setting.code === snapshot.code ? snapshot : setting
+		setting.id === snapshot.id ? snapshot : setting
 	));
 
 	return { settings: hasSetting ? settings : [...settings, snapshot] };
 }
 
-function updatePendingCodes(
-	pendingCodes: ReadonlySet<string>,
-	code: string,
+function updatePendingIds(
+	pendingIds: ReadonlySet<string>,
+	id: string,
 	pending: boolean,
 ): ReadonlySet<string>
 {
-	const nextPendingCodes = new Set(pendingCodes);
+	const nextPendingIds = new Set(pendingIds);
 	if (pending)
 	{
-		nextPendingCodes.add(code);
+		nextPendingIds.add(id);
 	}
 	else
 	{
-		nextPendingCodes.delete(code);
+		nextPendingIds.delete(id);
 	}
 
-	return nextPendingCodes;
+	return nextPendingIds;
 }
 
-export function createSettingsStateContext(input: SettingsStateInput): SettingsStateController
+export function createSettingsStateContext(
+	input: SettingsStateInput,
+	drafts: Pick<RuntimeSettingsStateContext, 'beginDraft' | 'endDraft'> = {},
+): SettingsStateController
 {
 	const initialHydrated = resolveHydratedPresentation(input);
 	const hydrated = shallowRef<HydratedSettingsPresentation | null>(initialHydrated);
 	const legacyState = shallowRef<SettingsState>(initialHydrated === null ? input as SettingsState : {});
-	const pendingCodes = shallowRef<ReadonlySet<string>>(new Set());
+	const pendingIds = shallowRef<ReadonlySet<string>>(new Set());
 	let updateHandler = ignoreUpdate;
 
 	function replacePresentation(presentation: SettingsPresentation): void
 	{
-		hydrated.value = hydrateSettingsPresentation(presentation);
+		replaceHydratedPresentation(hydrateSettingsPresentation(presentation));
+	}
+
+	function replaceHydratedPresentation(presentation: HydratedSettingsPresentation): void
+	{
+		hydrated.value = presentation;
 		legacyState.value = {};
 	}
 
@@ -159,6 +151,8 @@ export function createSettingsStateContext(input: SettingsStateInput): SettingsS
 	}
 
 	const controller: SettingsStateController = {
+		beginDraft: drafts.beginDraft,
+		endDraft: drafts.endDraft,
 		get(id: SettingId): RuntimeSettingState
 		{
 			return hydrated.value?.settingsState[id] ?? legacyState.value[id] ?? unknownSettingState;
@@ -169,16 +163,16 @@ export function createSettingsStateContext(input: SettingsStateInput): SettingsS
 		},
 		isPending(id: SettingId): boolean
 		{
-			const code = hydrated.value?.settingsState[id]?.code;
+			const backendId = hydrated.value?.settingsState[id]?.id;
 
-			return code !== undefined && pendingCodes.value.has(code);
+			return backendId !== undefined && pendingIds.value.has(backendId);
 		},
-		applyOptimisticValue(code: string, value: SettingValue): void
+		applyOptimisticValue(id: string, value: SettingValue): void
 		{
-			const setting = hydrated.value?.settingsByCode.get(code);
+			const setting = hydrated.value?.settingsById.get(id);
 			if (setting === undefined)
 			{
-				throw new TypeError(`Unknown setting code: "${code}"`);
+				throw new TypeError(`Unknown setting id: "${id}"`);
 			}
 
 			replaceSetting({ ...setting, value });
@@ -191,32 +185,34 @@ export function createSettingsStateContext(input: SettingsStateInput): SettingsS
 		{
 			return hydrated.value?.presentation ?? null;
 		},
-		getSearchText(id: SettingId): readonly string[]
+		getSearchText(id: SettingId): string
 		{
-			const state = hydrated.value?.settingsState[id];
-			if (state === undefined)
+			const state = hydrated.value?.settingsState[id]
+				?? legacyState.value[id] as RuntimeSettingState | undefined;
+			if (!Type.isString(state?.searchText))
 			{
-				return [];
+				return '';
 			}
 
-			return [state.title, state.hint ?? '', ...collectSchemaSearchText(state.schema)];
+			return state.searchText;
 		},
-		isCodePending(code: string): boolean
+		isIdPending(id: string): boolean
 		{
-			return pendingCodes.value.has(code);
+			return pendingIds.value.has(id);
 		},
 		isVisible(id: SettingId): boolean
 		{
 			return hydrated.value?.visibleSettingIds.has(id) ?? Object.hasOwn(legacyState.value, id);
 		},
 		replacePresentation,
+		replaceHydratedPresentation,
 		restoreSnapshot(snapshot: SettingPresentation): void
 		{
 			replaceSetting(snapshot);
 		},
-		setPending(code: string, pending: boolean): void
+		setPending(id: string, pending: boolean): void
 		{
-			pendingCodes.value = updatePendingCodes(pendingCodes.value, code, pending);
+			pendingIds.value = updatePendingIds(pendingIds.value, id, pending);
 		},
 		setUpdateHandler(handler: UpdateSettingHandler): void
 		{
@@ -227,13 +223,17 @@ export function createSettingsStateContext(input: SettingsStateInput): SettingsS
 	return controller;
 }
 
-export function provideSettingsState(input: SettingsStateInput): SettingsStateController;
+export function provideSettingsState(
+	input: SettingsStateInput,
+	drafts?: Pick<RuntimeSettingsStateContext, 'beginDraft' | 'endDraft'>,
+): SettingsStateController;
 export function provideSettingsState(input: RuntimeSettingsStateContext): RuntimeSettingsStateContext;
 export function provideSettingsState(
 	input: SettingsStateInput | RuntimeSettingsStateContext,
+	drafts: Pick<RuntimeSettingsStateContext, 'beginDraft' | 'endDraft'> = {},
 ): SettingsStateController | RuntimeSettingsStateContext
 {
-	const context = isRuntimeContext(input) ? input : createSettingsStateContext(input);
+	const context = isRuntimeContext(input) ? input : createSettingsStateContext(input, drafts);
 	provide(settingsStateKey, context);
 
 	return context;

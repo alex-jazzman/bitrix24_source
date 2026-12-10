@@ -54,6 +54,26 @@ $lheStyle = '
 		color: #2067B0;
 		cursor: pointer;
 	}
+	button.bx-button-add-template {
+		-webkit-appearance: none;
+		appearance: none;
+		margin: 0;
+		padding: 0;
+		border-top: 0;
+		border-right: 0;
+		border-left: 0;
+		border-radius: 0;
+		background: none;
+		font: inherit;
+		line-height: inherit;
+		text-align: inherit;
+	}
+	/* main draws no focus for the designed file button: the transparent input inside gets the focus */
+	.adm-input-file:has(.adm-designed-file:focus-visible),
+	html[data-input-modality="keyboard"] .adm-input-file:focus-within {
+		outline: 2px solid #0075ff;
+		outline-offset: 2px;
+	}
 </style>';
 
 \CJSCore::init(['admin_sidepanel']);
@@ -631,7 +651,7 @@ $tabControl->BeginNextTab();
 		</tr>
 	<?endif;?>
 	<tr class="adm-detail-required-field">
-		<td width="40%" valign="top"><?=Loc::getMessage("SPS_ACT_FILE");?>:</td>
+		<td width="40%" valign="top"><label for="ACTION_FILE"><?=Loc::getMessage("SPS_ACT_FILE");?>:</label></td>
 		<td width="60%" valign="top">
 			<select name="ACTION_FILE" id="ACTION_FILE" onchange='BX.Sale.PaySystem.getHandlerOptions(this)'>
 				<?
@@ -752,12 +772,17 @@ $tabControl->BeginNextTab();
 		}
 
 		$isOrderDocument = mb_strpos($handlerName, 'orderdocument') === 0;
-		if ($handlerModeList || $isOrderDocument):?>
+		$canAddDocumentTemplate =
+			$isOrderDocument
+			&& Loader::includeModule('crm')
+			&& Loader::includeModule('documentgenerator')
+		;
+		if ($handlerModeList || $canAddDocumentTemplate):?>
 			<tr>
 				<?
 					$postfix = $isOrderDocument ? '_DOCUMENT' : '';
 				?>
-				<td width="40%" valign="top"><?=Loc::getMessage("F_PS_MODE".$postfix);?>:</td>
+				<td width="40%" valign="top"><?if ($handlerModeList && class_exists($className)):?><label for="PS_MODE"><?=Loc::getMessage("F_PS_MODE".$postfix);?>:</label><?else:?><?=Loc::getMessage("F_PS_MODE".$postfix);?>:<?endif;?></td>
 				<td width="60%" valign="top">
 				<?
 					if ($handlerModeList)
@@ -779,20 +804,20 @@ $tabControl->BeginNextTab();
 						}
 					}
 
-					if ($isOrderDocument):
+					if ($canAddDocumentTemplate):
 						$componentPath = \CComponentEngine::makeComponentPath('bitrix:documentgenerator.templates');
 						$componentPath = getLocalPath('components' . $componentPath . '/slider.php');
 						$uri = new \Bitrix\Main\Web\Uri($componentPath);
 						$params = [
-							'PROVIDER' => \Bitrix\Crm\Integration\DocumentGenerator\DataProvider\Invoice::class,
+							'PROVIDER' => \Bitrix\Crm\Integration\DocumentGenerator\DataProvider\Order::class,
 							'MODULE' => 'crm'
 						];
 						$href = $uri->addParams($params)->getLocator();
 					?>
 						<span>
-							<span class="bx-button-add-template" onclick='BX.SidePanel.Instance.open("<?=$href;?>", {width: 930, events: {onCloseComplete: function() {BX.Sale.PaySystem.getHandlerOptions(BX("ACTION_FILE"));}}});'>
+							<button type="button" class="bx-button-add-template" onclick='BX.SidePanel.Instance.open("<?=$href;?>", {width: 930, events: {onCloseComplete: function() {BX.Sale.PaySystem.getHandlerOptions(BX("ACTION_FILE"));}}});'>
 								<?=Loc::getMessage('F_PS_MODE_DOCUMENT_ADD');?>
-							</span>
+							</button>
 						</span>
 					<?
 					endif;
@@ -829,7 +854,7 @@ $tabControl->BeginNextTab();
 		<?endif;?>
 	<tbody>
 	<tr class="adm-detail-required-field">
-		<td width="40%"><?=Loc::getMessage("F_PSA_NAME");?>:</td>
+		<td width="40%"><label for="PSA_NAME"><?=Loc::getMessage("F_PSA_NAME");?>:</label></td>
 		<td width="60%">
 			<?
 			$psaName = $request->get('PSA_NAME') ? $request->get('PSA_NAME') : $paySystem['PSA_NAME'];
@@ -838,7 +863,7 @@ $tabControl->BeginNextTab();
 		</td>
 	</tr>
 	<tr class="adm-detail-required-field">
-		<td width="40%"><?=Loc::getMessage("F_NAME");?>:</td>
+		<td width="40%"><label for="NAME"><?=Loc::getMessage("F_NAME");?>:</label></td>
 		<td width="60%">
 			<?
 				$name = $request->get('NAME') ? $request->get('NAME') : $paySystem['NAME'];
@@ -859,7 +884,7 @@ $tabControl->BeginNextTab();
 		</td>
 	</tr>
 	<tr>
-		<td width="40%"><?=Loc::getMessage("F_SORT");?>:</td>
+		<td width="40%"><label for="SORT"><?=Loc::getMessage("F_SORT");?>:</label></td>
 		<td width="60%">
 			<?
 				$sort = $request->get('SORT') ? $request->get('SORT') : $paySystem['SORT'];
@@ -881,7 +906,7 @@ $tabControl->BeginNextTab();
 		</td>
 	</tr>
 	<tr>
-		<td width="40%" valign="top"><?=Loc::getMessage('SPS_LOGOTIP')?>:</td>
+		<td width="40%" valign="top"><label for="LOGOTIP"><?=Loc::getMessage('SPS_LOGOTIP')?>:</label></td>
 		<td width="60%" valign="top">
 			<div><input type="file" name="LOGOTIP" id="LOGOTIP"></div>
 			<?if ($paySystem["LOGOTIP"] > 0):?>
@@ -918,7 +943,7 @@ $tabControl->BeginNextTab();
 			$isCash = ($request->isPost()) ? $request->get('IS_CASH') : $paySystem['IS_CASH'];
 		?>
 		<td width="60%">
-			<select name="IS_CASH">
+			<select name="IS_CASH" id="IS_CASH">
 				<option value="N" <? if ($isCash == "N") echo "selected"?>><?=Loc::getMessage('SPS_IS_CASH_TYPE_NO_CASH');?></option>
 				<option value="Y" <? if ($isCash == "Y") echo "selected"?>><?=Loc::getMessage('SPS_IS_CASH_TYPE_CASH');?></option>
 				<option value="A" <? if ($isCash == "A") echo "selected"?>><?=Loc::getMessage('SPS_IS_CASH_TYPE_ACQUIRING');?></option>
@@ -965,9 +990,9 @@ $tabControl->BeginNextTab();
 	</tr>
 	<?endif;?>
 	<tr>
-		<td width="40%" align="right"><?=Loc::getMessage("SPS_ENCODING");?>:</td>
+		<td width="40%" align="right"><label for="ENCODING"><?=Loc::getMessage("SPS_ENCODING");?>:</label></td>
 		<td width="60%">
-			<select name="ENCODING">
+			<select name="ENCODING" id="ENCODING">
 				<option value="" <? if ($paySystem['ENCODING'] == "") echo "selected"?>></option>
 				<option value="windows-1251" <? if ($paySystem['ENCODING'] == "windows-1251") echo "selected"?>>windows-1251</option>
 				<option value="utf-8" <? if ($paySystem['ENCODING'] == "utf-8") echo "selected"?>>utf-8</option>
@@ -976,16 +1001,16 @@ $tabControl->BeginNextTab();
 		</td>
 	</tr>
 	<tr>
-		<td width="40%"><?=Loc::getMessage("F_CODE");?>:</td>
+		<td width="40%"><label for="CODE"><?=Loc::getMessage("F_CODE");?>:</label></td>
 		<td width="60%">
 			<?
 				$code = $request->get('CODE') ? $request->get('CODE') : $paySystem['CODE'];
 			?>
-			<input type="text" name="CODE" value="<?=htmlspecialcharsbx($code);?>" size="40">
+			<input type="text" name="CODE" id="CODE" value="<?=htmlspecialcharsbx($code);?>" size="40">
 		</td>
 	</tr>
 	<tr>
-		<td width="40%"><?=Loc::getMessage('SPS_XML_ID')?>:</td>
+		<td width="40%"><label for="XML_ID"><?=Loc::getMessage('SPS_XML_ID')?>:</label></td>
 		<td width="60%">
 			<?
 				$xmlId = $request->get('XML_ID') ? $request->get('XML_ID') : $paySystem['XML_ID'];
@@ -994,7 +1019,7 @@ $tabControl->BeginNextTab();
 					$xmlId = PaySystem\Manager::generateXmlId();
 				}
 			?>
-			<input type="text" name="XML_ID" value="<?=htmlspecialcharsbx($xmlId);?>" size="40">
+			<input type="text" name="XML_ID" id="XML_ID" value="<?=htmlspecialcharsbx($xmlId);?>" size="40">
 		</td>
 	</tr>
 
@@ -1083,11 +1108,12 @@ $tabControl->BeginNextTab();
 						(!isset($arField['MCS_ID'])|| !array_key_exists($arField['MCS_ID'], $arMultiControlQuery))
 					)
 					{
-						$tariffBlock .= CSaleHelper::getAdminMultilineControl($arMultiControlQuery);
+						$tariffBlock .= CSaleHelper::getAdminMultilineControl($arMultiControlQuery, 'TARIF');
 						$arMultiControlQuery = array();
 					}
 
-					$controlHtml = CSaleHelper::getAdminHtml($fieldId, $arField, 'TARIF', 'pay_sys_form');
+					$controlId = CSaleHelper::getAdminControlId('TARIF', $fieldId);
+					$controlHtml = CSaleHelper::getAdminHtml($fieldId, $arField, 'TARIF', 'pay_sys_form', $controlId);
 
 					if($arField["TYPE"] == 'MULTI_CONTROL_STRING')
 					{
@@ -1100,11 +1126,11 @@ $tabControl->BeginNextTab();
 						continue;
 					}
 
-					$tariffBlock .= CSaleHelper::wrapAdminHtml($controlHtml, $arField);
+					$tariffBlock .= CSaleHelper::wrapAdminHtml($controlHtml, $arField, $controlId);
 				}
 
 				if(!empty($arMultiControlQuery))
-					$tariffBlock .= CSaleHelper::getAdminMultilineControl($arMultiControlQuery);
+					$tariffBlock .= CSaleHelper::getAdminMultilineControl($arMultiControlQuery, 'TARIF');
 
 				echo $tariffBlock;
 				echo "<script>BX.Sale.PaySystem.initTariffLoad();</script>";
@@ -1239,6 +1265,7 @@ function wrapDescrLHE($inputName, $content = '', $divId = false)
 		'bArisingToolbar' => false,
 		'bAutoResize' => true,
 		'bSaveOnBlur' => true,
+		'label' => Loc::getMessage('F_DESCRIPTION'),
 		'toolbarConfig' => array(
 			'Bold', 'Italic', 'Underline', 'Strike',
 			'CreateLink', 'DeleteLink',

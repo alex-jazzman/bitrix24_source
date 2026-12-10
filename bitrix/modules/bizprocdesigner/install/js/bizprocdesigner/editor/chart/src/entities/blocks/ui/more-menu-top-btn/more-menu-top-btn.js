@@ -1,8 +1,18 @@
-import { useContextMenu, useBlockDiagram, type DiagramContextMenuItemOptions } from 'ui.block-diagram';
+import { Loc } from 'main.core';
+import { type MenuOptions } from 'main.popup';
 import { Outline } from 'ui.icon-set.api.vue';
+
+import {
+	useContextMenu,
+	useBlockDiagram,
+	type DiagramContextMenuItemOptions,
+	type UseContextMenu,
+	type InputState,
+} from 'bizprocdesigner.block-diagram';
 
 import { type Block } from '../../../../shared/types';
 import { IconButton } from '../../../../shared/ui';
+import { getKeyboardMenuOptions } from '../../../../shared/utils/keyboard-menu';
 import { getContextMenuName } from '../../utils';
 
 import './more-menu-top-btn.css';
@@ -15,13 +25,19 @@ type MoreMenuTopBtnProps = {
 type MoreMenuTopBtnSetup = {
 	iconSet: { [string]: string };
 	zoom: number;
+	inputState: InputState;
 	isOpen: boolean;
-	showMenu: Pick<UseContextMenu, 'showMenu'>,
-	closeContextMenu: Pick<UseContextMenu, 'closeContextMenu'>,
+	showMenu: (point: { clientX: number, clientY: number }, options: ?MenuOptions) => void,
+	closeContextMenu: () => void,
 };
 
 const OFFSET_MORE_MENU_RIGHT = 15;
 const OFFSET_MORE_MENU_TOP = 10;
+
+function useInitialContextMenu(props: MoreMenuTopBtnProps): UseContextMenu
+{
+	return useContextMenu(getContextMenuName(props.block.id));
+}
 
 // @vue/component
 export const MoreMenuTopBtn = {
@@ -54,12 +70,14 @@ export const MoreMenuTopBtn = {
 			isOpen,
 			showMenu,
 			closeContextMenu,
-		} = useContextMenu(getContextMenuName(props.block.id));
-		const { zoom } = useBlockDiagram();
+		} = useInitialContextMenu(props);
+		const { zoom, inputState } = useBlockDiagram();
 
 		return {
 			iconSet: Outline,
+			Loc,
 			zoom,
+			inputState,
 			isOpen,
 			showMenu,
 			closeContextMenu,
@@ -71,7 +89,7 @@ export const MoreMenuTopBtn = {
 			const buttonEl = this.$refs.buttonMore?.$el;
 			const { top = 0, right = 0 } = buttonEl?.getBoundingClientRect() ?? {};
 
-			const options = { items: this.moreMenuItems };
+			const options = { items: this.moreMenuItems, ...getKeyboardMenuOptions(this.inputState) };
 			if (this.menuTargetContainer)
 			{
 				options.targetContainer = this.menuTargetContainer;
@@ -90,6 +108,7 @@ export const MoreMenuTopBtn = {
 	template: `
 		<IconButton
 			ref="buttonMore"
+			:aria-label="Loc.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_MORE_ARIA_LABEL')"
 			:active="isOpen"
 			:size="size"
 			:icon-name="iconSet.MORE_L"

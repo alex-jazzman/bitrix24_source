@@ -42,6 +42,10 @@ export const CheckListFormattingLayer = {
 			type: String,
 			default: '',
 		},
+		hasTitleOverride: {
+			type: Boolean,
+			default: null,
+		},
 		placeholder: {
 			type: String,
 			default: '',
@@ -123,7 +127,7 @@ export const CheckListFormattingLayer = {
 		},
 		hasTitle(): boolean
 		{
-			return this.modelValue.trim() !== '';
+			return this.hasTitleOverride ?? (this.modelValue.trim() !== '');
 		},
 		isReadonlyRender(): boolean
 		{
@@ -174,27 +178,6 @@ export const CheckListFormattingLayer = {
 			});
 		},
 	},
-	created(): void
-	{
-		this.activationPoint = null;
-	},
-	mounted(): void
-	{
-		requestAnimationFrame(() => {
-			this.updateReadonlyOverflowing();
-		});
-
-		this.observeReadonlyOverflow();
-	},
-	unmounted(): void
-	{
-		if (this.checkListEditor?.isActive(this.checkListEditorItem?.getId()))
-		{
-			const session = this.checkListEditor.deactivate?.('layer-unmount');
-			this.commitEditorSession(session);
-		}
-		this.unobserveReadonlyOverflow();
-	},
 	watch: {
 		readonly(value: boolean): void
 		{
@@ -229,6 +212,27 @@ export const CheckListFormattingLayer = {
 				this.scheduleReadonlyOverflowCheck();
 			}
 		},
+	},
+	created(): void
+	{
+		this.activationPoint = null;
+	},
+	mounted(): void
+	{
+		requestAnimationFrame(() => {
+			this.updateReadonlyOverflowing();
+		});
+
+		this.observeReadonlyOverflow();
+	},
+	unmounted(): void
+	{
+		if (this.checkListEditor?.isActive(this.checkListEditorItem?.getId()))
+		{
+			const session = this.checkListEditor.deactivate?.('layer-unmount');
+			this.commitEditorSession(session);
+		}
+		this.unobserveReadonlyOverflow();
 	},
 	methods: {
 		updateReadonlyOverflowing(): void
@@ -286,6 +290,7 @@ export const CheckListFormattingLayer = {
 
 				return;
 			}
+
 			if (this.checkListEditor.isActive(this.checkListEditorItem?.getId()))
 			{
 				this.checkListEditor.focus();
@@ -364,8 +369,8 @@ export const CheckListFormattingLayer = {
 				return;
 			}
 
-			const start = typeof selection === 'object' ? selection.start : selection;
-			const end = typeof selection === 'object' ? selection.end : legacyEnd;
+			const start = Type.isObject(selection) ? selection.start : selection;
+			const end = Type.isObject(selection) ? selection.end : legacyEnd;
 			getTextarea(this.$refs.growingTextArea)?.setSelectionRange(start, end);
 		},
 		applyFormatting(action: string, url: string = ''): void
@@ -374,6 +379,7 @@ export const CheckListFormattingLayer = {
 			{
 				return;
 			}
+
 			if (!this.checkListEditor)
 			{
 				const textarea = getTextarea(this.$refs.growingTextArea);
@@ -495,6 +501,7 @@ export const CheckListFormattingLayer = {
 			{
 				this.$emit('update:modelValue', value);
 			}
+
 			if (!value)
 			{
 				this.$emit('emptyBlur');
@@ -583,6 +590,7 @@ export const CheckListFormattingLayer = {
 			{
 				return;
 			}
+
 			if (this.handleIndentationShortcut(event))
 			{
 				return;

@@ -14,6 +14,7 @@ return [
 		'im.v2.const',
 		'im.v2.lib.logger',
 		'im.v2.lib.rest',
+		'im.v2.lib.uuid',
 	],
 	'skip_core' => true,
 ];

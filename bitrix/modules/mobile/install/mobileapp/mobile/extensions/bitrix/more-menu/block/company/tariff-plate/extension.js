@@ -5,7 +5,7 @@ jn.define('more-menu/block/company/tariff-plate', (require, exports, module) => 
 	const AppTheme = require('apptheme');
 	const { Color, Component, Indent } = require('tokens');
 	const { Card, CardCorner } = require('ui-system/layout/card');
-	const { Text2, Text5 } = require('ui-system/typography/text');
+	const { Text3, Text5 } = require('ui-system/typography/text');
 	const { ChipButton } = require('ui-system/blocks/chips/chip-button');
 	const { createTestIdGenerator } = require('utils/test');
 	const { PropTypes } = require('utils/validation');
@@ -14,7 +14,7 @@ jn.define('more-menu/block/company/tariff-plate', (require, exports, module) => 
 
 	const { getCardBorderColor } = require('more-menu/block/company/card-border');
 	const { TariffPlateStateEnum } = require('more-menu/block/company/tariff-plate/src/enum/tariff-plate-state-enum');
-	const { resolveCardSet } = require('more-menu/block/company/tariff-plate/src/card-set');
+	const { resolveCardSet, resolveTariffCta } = require('more-menu/block/company/tariff-plate/src/card-set');
 	const { DemoPlate } = require('more-menu/block/company/tariff-plate/demo/plate');
 	const {
 		SubscriptionPlate,
@@ -57,6 +57,8 @@ jn.define('more-menu/block/company/tariff-plate', (require, exports, module) => 
 
 			this.getTestId = createTestIdGenerator({ context: this });
 			this.handleCardClick = this.handleCardClick.bind(this);
+			this.handleDemoClick = () => this.props.onCardClick?.('demo');
+			this.handleSubscriptionCtaClick = () => this.props.onCardClick?.('subscription');
 		}
 
 		render()
@@ -210,7 +212,8 @@ jn.define('more-menu/block/company/tariff-plate', (require, exports, module) => 
 		/**
 		 * Card content: the captions and the purchase CTA are elements of one wrapping row, so the
 		 * button stands to the right of the captions while the width allows and drops to a line of
-		 * its own when it does not.
+		 * its own when it does not. The button is the one of the purchase action of the server; without
+		 * an action the client knows the card goes without it.
 		 *
 		 * @param {TariffPlateStateEnum} tariffState
 		 * @param {string} name
@@ -218,15 +221,15 @@ jn.define('more-menu/block/company/tariff-plate', (require, exports, module) => 
 		 */
 		#renderContent(tariffState, name, subtitle)
 		{
-			const { cta, ctaForced } = this.props.tariffPlate.tariff;
-			const showPurchaseCta = cta && isPurchaseAllowed(ctaForced);
+			const { tariff } = this.props.tariffPlate;
+			const ctaPreset = resolveTariffCta(tariff, isPurchaseAllowed(tariff.ctaForced));
 
 			// The heading is the big line of the card, except where the state hands that role to the
 			// subtitle: there the two swap their type, the accent and the color along with it. The quiet
 			// line of such a card reads as the expiry date of the others - same size, same muted color.
 			const isSubtitleLeading = tariffState.isSubtitleLeading();
-			const TitleText = isSubtitleLeading ? Text5 : Text2;
-			const SubtitleText = isSubtitleLeading ? Text2 : Text5;
+			const TitleText = isSubtitleLeading ? Text5 : Text3;
+			const SubtitleText = isSubtitleLeading ? Text3 : Text5;
 			const titleColor = isSubtitleLeading ? Color.base2 : Color.base1;
 
 			return View(
@@ -273,23 +276,19 @@ jn.define('more-menu/block/company/tariff-plate', (require, exports, module) => 
 						accent: isSubtitleLeading,
 					}),
 				),
-				showPurchaseCta && this.#renderCta(),
+				ctaPreset && this.#renderCta(ctaPreset),
 			);
 		}
 
 		/**
-		 * Every state calls with a chip of its own fill, so nothing here depends on the background of the
+		 * Every action calls with a chip of its own fill, so nothing here depends on the background of the
 		 * card any more: a chip carries its own surface and is read over the picture as it is.
 		 *
+		 * @param {TariffPlateCtaEnum} ctaPreset
 		 * @return {object}
 		 */
-		#renderCta()
+		#renderCta(ctaPreset)
 		{
-			const { state } = this.props.tariffPlate.tariff;
-
-			const tariffState = TariffPlateStateEnum.fromCode(state);
-			const ctaPreset = tariffState.getCta();
-
 			return ChipButton({
 				testId: this.getTestId('tariff-cta'),
 				text: ctaPreset.getText(),
@@ -304,13 +303,19 @@ jn.define('more-menu/block/company/tariff-plate', (require, exports, module) => 
 			});
 		}
 
+		/**
+		 * Opens the tariff table with the scenario of the server: the pair from the data of the plate goes
+		 * as it is, the table window drops whatever it does not know. Reads nothing but the props.
+		 */
 		handleCardClick()
 		{
-			this.props.onCardClick?.();
-			const tariffState = TariffPlateStateEnum.fromCode(this.props.tariffPlate.tariff.state);
+			this.props.onCardClick?.('tariff');
+
+			const { purchaseAction, tariffSelection } = this.props.tariffPlate.tariff;
 			openTariffPlanTable({
 				parentWidget: this.props.layout,
-				tariffFocus: tariffState === TariffPlateStateEnum.ALMOST_EXPIRED ? 'upsell' : null,
+				purchaseAction,
+				tariffSelection,
 			});
 		}
 
@@ -323,6 +328,7 @@ jn.define('more-menu/block/company/tariff-plate', (require, exports, module) => 
 				showPurchaseCta: Boolean(tariff.cta),
 				isCtaForced: Boolean(tariff.ctaForced),
 				layout: this.props.layout,
+				onClick: this.handleDemoClick,
 				// DemoPlate already prefixes its own locators with `demo-`
 				testId: this.getTestId(),
 			});
@@ -336,6 +342,7 @@ jn.define('more-menu/block/company/tariff-plate', (require, exports, module) => 
 			return new SubscriptionPlate({
 				layout: this.props.layout,
 				subscription,
+				onCtaClick: this.handleSubscriptionCtaClick,
 				testId: this.getTestId('subscription'),
 			});
 		}
@@ -345,7 +352,7 @@ jn.define('more-menu/block/company/tariff-plate', (require, exports, module) => 
 		layout: PropTypes.object.isRequired,
 		tariffPlate: PropTypes.object,
 		testId: PropTypes.string,
-		// listened to by the section; nobody else mounting the block hands it over
+		// listened to by the owner of the block: gets the card tapped, 'tariff' | 'subscription' | 'demo'
 		onCardClick: PropTypes.func,
 	};
 

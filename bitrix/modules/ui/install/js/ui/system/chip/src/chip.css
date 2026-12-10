@@ -53,6 +53,7 @@
 	--icon-color-hover: var(--icon-color);
 
 	--clear-color: var(--text-color);
+	--stack-ring-color: var(--background);
 	--box-shadow: none;
 
 	--cursor: pointer;
@@ -110,6 +111,7 @@
 	) padding-box,
 		linear-gradient(transparent, transparent) border-box;
 	--border-color: transparent;
+	--stack-ring-color: var(--ui-color-design-filled-bitrix-gpt-bg-gradient-1, rgb(0, 152, 234));
 	position: relative;
 }
 
@@ -202,6 +204,7 @@
 	--icon-color: var(--ui-color-design-tinted-bitrix-gpt-content-icon, #0098ea);
 	--icon-color-hover: var(--ui-color-design-tinted-bitrix-gpt-content-icon, #0098ea);
 	--clear-color: var(--ui-color-design-tinted-bitrix-gpt-content-gradient-4, rgb(240, 70, 183));
+	--stack-ring-color: var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-4, #f0f7ff);
 }
 
 .ui-chip.--tinted-bitrix-gpt .ui-chip-text,
@@ -291,6 +294,7 @@
 	--icon-color: var(--ui-color-design-outline-bitrix-gpt-content-icon, #0098ea);
 	--icon-color-hover: var(--ui-color-design-outline-bitrix-gpt-content-icon, #0098ea);
 	--clear-color: var(--ui-color-design-outline-bitrix-gpt-content-gradient-4, rgb(240, 70, 183));
+	--stack-ring-color: var(--ui-color-design-outline-bitrix-gpt-bg, white);
 	--box-shadow: 0 1px 1px rgba(0, 0, 0, 0.02);
 	position: relative;
 }
@@ -441,11 +445,13 @@
 	background: var(--icon-background);
 }
 
-.ui-chip.--no-text:not(.--with-right-icon) .ui-chip-icon {
+.ui-chip.--no-text:not(.--with-right-icon) > .ui-chip-icon,
+.ui-chip.--no-text:not(.--with-right-icon) > .ui-chip-icon-stack {
 	margin-right: var(--ui-space-stack-2xs2-neg);
 }
 
-.ui-chip.--no-text.--with-right-icon .ui-chip-icon {
+.ui-chip.--no-text.--with-right-icon > .ui-chip-icon,
+.ui-chip.--no-text.--with-right-icon > .ui-chip-icon-stack {
 	margin-right: var(--ui-space-inline-3xs);
 }
 
@@ -455,6 +461,26 @@
 
 .ui-chip-icon.--image {
 	border-radius: var(--ui-border-radius-pill);
+}
+
+
+/* icon stack */
+.ui-chip-icon-stack {
+	display: flex;
+	align-items: center;
+	flex-shrink: 0;
+	margin: 0 var(--ui-space-inline-2xs) 0 var(--ui-space-stack-2xs2-neg);
+}
+
+.ui-chip-icon-stack > .ui-chip-icon {
+	height: var(--icon-size);
+	margin: 0;
+	object-fit: cover;
+	box-shadow: 0 0 0 var(--ui-border-width-thin) var(--stack-ring-color);
+}
+
+.ui-chip-icon-stack > .ui-chip-icon + .ui-chip-icon {
+	margin-left: calc(var(--icon-size) / -4);
 }
 
 
@@ -478,6 +504,10 @@
 .ui-chip-right-icon {
 	--ui-icon-set__icon-color: var(--clear-color);
 	--ui-icon-set__icon-size: var(--icon-size);
+	/* the same box as the left icon: an inline glyph in a block would sit on a text baseline and
+	   leave the descender space below, which pushes it above the middle of the chip */
+	display: grid;
+	place-items: center;
 	margin-right: var(--ui-space-inline-2xs2-neg);
 	opacity: var(--ui-opacity-50);
 }
@@ -513,14 +543,23 @@
 
 .ui-chip.--collapsed:not(.--with-right-icon):not(:has(.ui-chip-lock)),
 .ui-chip.--no-text:not(.--with-right-icon):has(.ui-chip-text:empty) {
-	width: var(--min-height);
-	min-width: var(--min-height);
 	padding: 0;
 	justify-content: center;
 }
 
-.ui-chip.--collapsed:not(.--with-right-icon):not(:has(.ui-chip-lock)) .ui-chip-icon,
-.ui-chip.--no-text:not(.--with-right-icon):has(.ui-chip-text:empty) .ui-chip-icon {
+.ui-chip.--collapsed:not(.--with-right-icon):not(:has(.ui-chip-lock)):not(:has(.ui-chip-icon-stack)),
+.ui-chip.--no-text:not(.--with-right-icon):has(.ui-chip-text:empty):not(:has(.ui-chip-icon-stack)) {
+	width: var(--min-height);
+	min-width: var(--min-height);
+}
+
+.ui-chip.--collapsed:not(.--with-right-icon):not(:has(.ui-chip-lock)) > .ui-chip-icon,
+.ui-chip.--no-text:not(.--with-right-icon):has(.ui-chip-text:empty) > .ui-chip-icon {
 	margin: 0;
+}
+
+.ui-chip.--collapsed:not(.--with-right-icon):not(:has(.ui-chip-lock)) > .ui-chip-icon-stack,
+.ui-chip.--no-text:not(.--with-right-icon):has(.ui-chip-text:empty) > .ui-chip-icon-stack {
+	margin: 0 calc((var(--min-height) - var(--icon-size)) / 2 - var(--ui-border-width-thin));
 }
 

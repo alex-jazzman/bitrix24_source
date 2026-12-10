@@ -74,3 +74,9 @@ $arActivityDescription = (new ActivityDescription(
 	->setLocked($locked)
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

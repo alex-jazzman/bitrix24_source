@@ -5,6 +5,7 @@ type DiskPickerParams = {
 	allowedFileTypes?: string[];
 	initialStage?: InitialStageParam | null;
 	signedConfig?: object | null;
+	cloudSources?: CloudSourcesParam | null;
 	onOpen?: (payload: {
 		container: HTMLElement;
 	}) => void;
@@ -22,8 +23,13 @@ type InitialStageParam = {
 	folderId?: number | null;
 };
 
+type CloudSourcesParam = {
+	initialServiceId?: string | null;
+};
+
 type PickerResult = {
 	items: PickerResultItem[];
+	cloudItems: PickerCloudResultItem[];
 };
 
 type PickerResultItem = {
@@ -36,6 +42,14 @@ type PickerResultItem = {
 	sourceTitle: string;
 	parentFolderName: string;
 	editorFileType: string | null;
+};
+
+type PickerCloudResultItem = {
+	serviceId: string;
+	id: string;
+	name: string;
+	size: number;
+	extension: string | null;
 };
 
 type PickerError = {

@@ -1,18 +1,21 @@
-import { Port, PORT_POSITION } from 'ui.block-diagram';
+import { Port, PORT_POSITION } from 'bizprocdesigner.block-diagram';
 
 import {
 	validationInputOutputRule,
 	normalyzeInputOutputConnection,
 } from '../../utils';
+import { describePortAttrs } from '../../utils/port-accessible-name';
 
 import type {
 	DiagramValidationPortRuleFn,
 	DiagramNormalyzeConnectionFn,
-} from 'ui.block-diagram';
+	DiagramPort,
+} from 'bizprocdesigner.block-diagram';
 
 type PortInoutSetup = {
 	validationInputOutputRule: DiagramValidationPortRuleFn;
 	normalyzeInputOutputConnection: DiagramNormalyzeConnectionFn;
+	describePortAttrs: (port: DiagramPort) => Object;
 };
 
 export const PortInout = {
@@ -54,10 +57,12 @@ export const PortInout = {
 		return {
 			validationInputOutputRule,
 			normalyzeInputOutputConnection,
+			describePortAttrs,
 		};
 	},
 	template: `
 		<Port
+			v-bind="describePortAttrs(port)"
 			:block="block"
 			:port="port"
 			:disabled="disabled"

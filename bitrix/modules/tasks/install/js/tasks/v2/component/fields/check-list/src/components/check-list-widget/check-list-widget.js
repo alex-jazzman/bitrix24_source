@@ -6,6 +6,7 @@ import { mapGetters } from 'ui.vue3.vuex';
 import { EventName, Model } from 'tasks.v2.const';
 import { CheckListBbCode } from 'tasks.v2.lib.check-list-bb-code';
 import { highlighter } from 'tasks.v2.lib.highlighter';
+import { checkListService } from 'tasks.v2.provider.service.check-list-service';
 import type { TaskModel } from 'tasks.v2.model.tasks';
 import type { CheckListModel } from 'tasks.v2.model.check-list';
 
@@ -77,6 +78,7 @@ export const CheckListWidget = {
 		'itemPointerEnter',
 		'itemPointerLeave',
 		'panelTab',
+		'unlinkTask',
 		'close',
 	],
 	setup(): { task: TaskModel } {},
@@ -221,11 +223,13 @@ export const CheckListWidget = {
 		{
 			EventEmitter.subscribe(EventName.ShowCheckList, this.handleShowCheckListEvent);
 			EventEmitter.subscribe(EventName.ShowCheckListItems, this.handleShowCheckListItemsEvent);
+			EventEmitter.subscribe(EventName.RevealCheckListItems, this.handleRevealCheckListItemsEvent);
 		},
 		unsubscribeFromEvents(): void
 		{
 			EventEmitter.unsubscribe(EventName.ShowCheckList, this.handleShowCheckListEvent);
 			EventEmitter.unsubscribe(EventName.ShowCheckListItems, this.handleShowCheckListItemsEvent);
+			EventEmitter.unsubscribe(EventName.RevealCheckListItems, this.handleRevealCheckListItemsEvent);
 		},
 		focusTo(checkListId: string | number): void
 		{
@@ -382,6 +386,73 @@ export const CheckListWidget = {
 
 			await this.$nextTick();
 
+			this.highlightItems(checkListItemIds);
+		},
+		// Shows the item where the card is showing its check lists right now. The preview and the sheet never
+		// live at the same time, so the mounted one answers: the sheet scrolls to the item and keeps standing,
+		// the preview unfolds the list of the item in place. A completed list is not rendered in the preview at
+		// all, so its item is still shown through the sheet.
+		async handleRevealCheckListItemsEvent(event: BaseEvent): Promise<void>
+		{
+			const { checkListItemIds } = event.getData();
+
+			if (!Type.isArrayFilled(checkListItemIds))
+			{
+				return;
+			}
+
+			const firstItemId = checkListItemIds[0];
+			const rootItem = this.checkListManager.getRootParentByChildId(firstItemId);
+
+			// A hidden item is kept out of the render by both the preview and the sheet, so it has no row to
+			// scroll to and no mounted component to highlight. The link lands on the list holding it instead.
+			if (rootItem && this.checkListManager.getItem(firstItemId)?.hidden)
+			{
+				this.focusTo(rootItem.id);
+
+				if (this.isPreview)
+				{
+					this.$emit('openCheckList', rootItem.id);
+				}
+
+				return;
+			}
+
+			if (!this.isPreview)
+			{
+				this.focusTo(firstItemId);
+
+				await this.$nextTick();
+
+				this.highlightItems(checkListItemIds);
+
+				return;
+			}
+
+			if (!rootItem || rootItem.isComplete)
+			{
+				await this.handleShowCheckListItemsEvent(event);
+
+				return;
+			}
+
+			// In the card preview every list but the first one is collapsed, so the item would stay hidden.
+			await this.$store.dispatch(`${Model.CheckList}/update`, {
+				id: rootItem.id,
+				fields: { localCollapsedState: false },
+			});
+
+			// Expanding must clear the `hidden` flag the descendants kept while collapsed.
+			await checkListService.recomputeVisibility(this.taskId);
+
+			await this.$nextTick();
+
+			this.checkListManager.scrollToCheckList(this.$root.$el, firstItemId, 'smooth');
+
+			this.highlightItems(checkListItemIds);
+		},
+		highlightItems(checkListItemIds: number[]): void
+		{
 			checkListItemIds.forEach((itemId: number) => {
 				EventEmitter.emit(EventName.HighlightCheckListItem + itemId);
 			});
@@ -522,6 +593,7 @@ export const CheckListWidget = {
 									@itemPointerEnter="(data) => $emit('itemPointerEnter', data)"
 									@itemPointerLeave="(data) => $emit('itemPointerLeave', data)"
 									@panelTab="(data) => $emit('panelTab', data)"
+									@unlinkTask="(id) => $emit('unlinkTask', id)"
 								/>
 							</template>
 						</li>

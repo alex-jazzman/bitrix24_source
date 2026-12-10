@@ -1,6 +1,6 @@
 import Type from '../../type';
 import { HttpError } from '../errors';
-import type { RetryContext } from '../types';
+import { type RetryContext } from '../types';
 
 const secondsPattern = /^\d+$/;
 

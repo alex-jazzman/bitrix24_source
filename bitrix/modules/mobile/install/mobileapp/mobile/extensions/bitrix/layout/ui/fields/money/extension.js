@@ -12,6 +12,7 @@ jn.define('layout/ui/fields/money', (require, exports, module) => {
 	const { Type } = require('type');
 	const { Money } = require('money');
 	const { MoneyView } = require('layout/ui/money');
+	const { Typography } = require('tokens');
 
 	/**
 	 * @class MoneyField
@@ -154,10 +155,10 @@ jn.define('layout/ui/fields/money', (require, exports, module) => {
 		{
 			if (this.isLargeFont())
 			{
-				return 21;
+				return Typography.text1.getValue().fontSize;
 			}
 
-			return 16;
+			return Typography.text3.getValue().fontSize;
 		}
 
 		renderReadOnlyContent()

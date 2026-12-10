@@ -4,17 +4,17 @@
 jn.define('im/messenger/controller/chat-composer/lib/view/rules-list', (require, exports, module) => {
 	const { Area } = require('ui-system/layout/area');
 	const { Card } = require('ui-system/layout/card');
-	const { Theme } = require('im/lib/theme');
 	const { Loc } = require('im/messenger/loc');
 	const { isEqual } = require('utils/object');
-	const { UserRole } = require('im/messenger/const');
 	const { StageSelector, Icon } = require('ui-system/blocks/stage-selector');
-	const { UIMenu } = require('layout/ui/menu');
 	const { DialogPermissions } = require('im/messenger/const');
 	const { DialogType } = require('im/messenger/const');
-	const { LoggerManager } = require('im/messenger/lib/logger');
+	const { DialogHelper } = require('im/messenger/lib/helper');
 	const { Feature } = require('im/messenger/lib/feature');
-	const logger = LoggerManager.getInstance().getLogger('chat-composer--managers-rules-list');
+
+	const { RolePicker } = require('im/messenger/controller/chat-composer/lib/role-picker');
+	const { RuleDivider } = require('im/messenger/controller/chat-composer/lib/element/rule-divider');
+	const { ThreadSettingsSection } = require('im/messenger/controller/chat-composer/lib/area/thread-settings');
 
 	/**
 	 * @class RulesListView
@@ -30,7 +30,13 @@ jn.define('im/messenger/controller/chat-composer/lib/view/rules-list', (require,
 		{
 			super(props);
 
-			this.state = this.props.permissions;
+			this.state = {
+				...this.props.permissions,
+				threadsEnabled: this.props.threadsEnabled !== false,
+			};
+			// the thread section is rebuilt on every render, the store of its row refs is not: the rows
+			// of this list keep their own refs on the view for the same reason
+			this.threadRuleRefs = {};
 		}
 
 		shouldComponentUpdate(nextProps, nextState)
@@ -50,6 +56,7 @@ jn.define('im/messenger/controller/chat-composer/lib/view/rules-list', (require,
 					this.renderRemoveUserRuleSelector(),
 					this.renderDivider(),
 					...this.renderEntityRuleSelectors(),
+					...this.renderThreadSettingsWithDivider(),
 				),
 			);
 		}
@@ -241,16 +248,55 @@ jn.define('im/messenger/controller/chat-composer/lib/view/rules-list', (require,
 			);
 		}
 
-		renderDivider()
+		/**
+		 * @return {Array<LayoutComponent|object>}
+		 */
+		renderThreadSettingsWithDivider()
 		{
-			return View({
-				style: {
-					width: '100%',
-					bottom: 0,
-					borderBottomWidth: 1,
-					borderBottomColor: Theme.color.bgSeparatorPrimary.toHex(),
+			if (!this.hasThreadSettings())
+			{
+				return [];
+			}
+
+			return [this.renderDivider(), ...this.buildThreadSettingsSection().renderRows()];
+		}
+
+		/**
+		 * @return {ThreadSettingsSection}
+		 */
+		buildThreadSettingsSection()
+		{
+			return new ThreadSettingsSection({
+				threadsEnabled: this.state.threadsEnabled,
+				isChatType: this.isChatType(),
+				ruleRefs: this.threadRuleRefs,
+				permissions: {
+					[DialogPermissions.manageThreadCreate]: this.state[DialogPermissions.manageThreadCreate],
+					[DialogPermissions.manageThreadPost]: this.state[DialogPermissions.manageThreadPost],
+				},
+				callbacks: {
+					onChangeThreadsEnabled: (checked) => this.onThreadsEnabledClick(checked),
+					onChangeUserRoleInRule: (rule, userRole) => this.changeUserRoleHandler(rule, userRole),
 				},
 			});
+		}
+
+		renderDivider()
+		{
+			return RuleDivider();
+		}
+
+		/**
+		 * @desc The chat keeps thread settings of its own. Mirrors the server Chat::ownsThreadSettings(),
+		 * the very condition at which the fields of the setting are sent, so the section shows exactly
+		 * where a change has an owner to be stored on.
+		 * The type check of the guest rule is deliberately not reused: it admits [chat, open] alone,
+		 * while threads reach chats of projects, tasks and meetings as well.
+		 * @return {boolean}
+		 */
+		hasThreadSettings()
+		{
+			return DialogHelper.createByDialogId(this.props.dialogId)?.hostsThreads === true;
 		}
 
 		/**
@@ -276,25 +322,12 @@ jn.define('im/messenger/controller/chat-composer/lib/view/rules-list', (require,
 		}
 
 		/**
-		 * @return {string} permission
+		 * @param {UserRole} permission
 		 * @return {string}
 		 */
 		getLocByPermissions(permission)
 		{
-			switch (permission)
-			{
-				case UserRole.guest:
-				case UserRole.member:
-					return this.isChatType()
-						? Loc.getMessage('IMMOBILE_CHAT_COMPOSER_RULES_LIST_ROLE_ALL_PARTICIPANTS')
-						: Loc.getMessage('IMMOBILE_CHAT_COMPOSER_RULES_LIST_ROLE_ALL_SUBSCRIBERS');
-				case UserRole.manager:
-					return Loc.getMessage('IMMOBILE_CHAT_COMPOSER_RULES_LIST_ROLE_OWNER_AND_MANAGERS_MSGVER_1');
-				case UserRole.owner:
-					return Loc.getMessage('IMMOBILE_CHAT_COMPOSER_RULES_LIST_ROLE_ONLY_OWNER');
-				default:
-					return Loc.getMessage('IMMOBILE_CHAT_COMPOSER_RULES_LIST_ROLE_ALL_PARTICIPANTS');
-			}
+			return RolePicker.getRoleTitle(permission, this.isChatType());
 		}
 
 		/**
@@ -304,67 +337,12 @@ jn.define('im/messenger/controller/chat-composer/lib/view/rules-list', (require,
 		 */
 		onRuleClick(rule, userRule, ref)
 		{
-			this.openPopupMenu(rule, userRule, ref);
-		}
-
-		/**
-		 * @param {string} rule
-		 * @param {UserRole} userRole
-		 * @param {LayoutComponent} ref
-		 */
-		openPopupMenu(rule, userRole, ref)
-		{
-			logger.log(`${this.constructor.name}.openPopupMenu current role:`, userRole);
-			const menu = new UIMenu(this.prepareActionsData(rule, userRole));
-			menu.show({ target: ref });
-		}
-
-		/**
-		 * @param {string} rule
-		 * @param {UserRole} userRole
-		 * @return {Array<object>}
-		 */
-		prepareActionsData(rule, userRole)
-		{
-			const titleActionAll = this.isChatType()
-				? Loc.getMessage('IMMOBILE_CHAT_COMPOSER_RULES_LIST_ROLE_ALL_PARTICIPANTS')
-				: Loc.getMessage('IMMOBILE_CHAT_COMPOSER_RULES_LIST_ROLE_ALL_SUBSCRIBERS');
-
-			const actions = [
-				{
-					id: UserRole.member,
-					title: titleActionAll,
-					onItemSelected: () => this.changeUserRoleHandler(rule, UserRole.member),
-					showIcon: false,
-					testId: 'CHAT_COMPOSER_RULES_LIST_CONTEXT_MENU_ALL',
-				},
-				{
-					id: UserRole.manager,
-					title: Loc.getMessage('IMMOBILE_CHAT_COMPOSER_RULES_LIST_ROLE_OWNER_AND_MANAGERS_MSGVER_1'),
-					onItemSelected: () => this.changeUserRoleHandler(rule, UserRole.manager),
-					showIcon: false,
-					testId: 'CHAT_COMPOSER_RULES_LIST_CONTEXT_MENU_OWNER_AND_MANAGERS',
-				},
-				{
-					id: UserRole.owner,
-					title: Loc.getMessage('IMMOBILE_CHAT_COMPOSER_RULES_LIST_ROLE_ONLY_OWNER'),
-					onItemSelected: () => this.changeUserRoleHandler(rule, UserRole.owner),
-					showIcon: false,
-					testId: 'CHAT_COMPOSER_RULES_LIST_CONTEXT_MENU_ONLY_OWNER',
-				},
-			];
-
-			actions.forEach((action) => {
-				if (action.id === userRole)
-				{
-					// eslint-disable-next-line no-param-reassign
-					action.checked = true;
-					// eslint-disable-next-line no-param-reassign
-					action.onItemSelected = () => logger.log(`${this.constructor.name}.onItemSelected: the item has already been selected`);
-				}
+			RolePicker.open({
+				ref,
+				currentRole: userRule,
+				isChatType: this.isChatType(),
+				onSelect: (userRole) => this.changeUserRoleHandler(rule, userRole),
 			});
-
-			return actions;
 		}
 
 		/**
@@ -375,6 +353,24 @@ jn.define('im/messenger/controller/chat-composer/lib/view/rules-list', (require,
 		async changeUserRoleHandler(rule, userRole)
 		{
 			this.props.callbacks.onChangeUserRoleInRule(rule, userRole);
+		}
+
+		/**
+		 * @desc The switch moves at once, unlike a rule that waits for the server: the switcher has
+		 * already redrawn itself by the time the handler runs, and the dependent rules follow it. A
+		 * refusal is taken back here, because a chat whose value did not change publishes no update.
+		 * @param {boolean} threadsEnabled
+		 * @void
+		 */
+		async onThreadsEnabledClick(threadsEnabled)
+		{
+			this.setState({ threadsEnabled });
+
+			const isApplied = await this.props.callbacks.onChangeThreadsEnabled(threadsEnabled);
+			if (isApplied !== true)
+			{
+				this.setState({ threadsEnabled: !threadsEnabled });
+			}
 		}
 	}
 

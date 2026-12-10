@@ -55,15 +55,15 @@ type ReconnectCloseSeriesParams = ReconnectSeriesKey & {
 
 declare namespace BX.Call.Lib {
 	const ReconnectTarget: {
-		readonly MediaServer: "mediaserver";
-		readonly Peer: "peer";
+		readonly MediaServer: 'mediaserver';
+		readonly Peer: 'peer';
 	};
 
 	const ReconnectOutcome: {
-		readonly Success: "success";
-		readonly NotConnected: "not_connected";
-		readonly NotRecovered: "not_recovered";
-		readonly Escalated: "escalated";
+		readonly Success: 'success';
+		readonly NotConnected: 'not_connected';
+		readonly NotRecovered: 'not_recovered';
+		readonly Escalated: 'escalated';
 	};
 
 	class ReconnectHistory {

@@ -37,6 +37,14 @@ export const ToolbarHighlightLinkGroupComponent = {
 			default: null,
 		},
 	},
+	data()
+	{
+		return {
+			// Which of the two buttons has its palette on screen; the palette itself is the platform
+			// component and reports its own closing through onAfterClose.
+			openPickerName: '',
+		};
+	},
 	created()
 	{
 		this.activePicker = null;
@@ -87,8 +95,9 @@ export const ToolbarHighlightLinkGroupComponent = {
 			this.activePicker?.close?.();
 			this.activePicker = null;
 			this.activePickerButton = null;
+			this.openPickerName = '';
 		},
-		openColorPicker(button: HTMLElement, selectedColor: string, onSelect: (color: string) => void): void
+		openColorPicker(name: string, button: HTMLElement, selectedColor: string, onSelect: (color: string) => void): void
 		{
 			const sameButton = this.activePickerButton === button;
 			this.closeActivePicker();
@@ -118,6 +127,7 @@ export const ToolbarHighlightLinkGroupComponent = {
 
 			this.activePicker = picker;
 			this.activePickerButton = button;
+			this.openPickerName = name;
 			picker.getPopupWindow().subscribe('onAfterClose', () => {
 				if (this.activePicker === picker)
 				{
@@ -135,6 +145,7 @@ export const ToolbarHighlightLinkGroupComponent = {
 
 			this.onCloseMenu?.();
 			this.openColorPicker(
+				'text',
 				event.currentTarget,
 				this.activeTextColor,
 				(color) => this.onSetTextColor?.(color),
@@ -149,6 +160,7 @@ export const ToolbarHighlightLinkGroupComponent = {
 
 			this.onCloseMenu?.();
 			this.openColorPicker(
+				'highlight',
 				event.currentTarget,
 				this.activeHighlightColor,
 				(color) => this.onSetHighlightColor?.(color),
@@ -164,6 +176,8 @@ export const ToolbarHighlightLinkGroupComponent = {
 					class="note-editor-toolbar-button"
 					:title="$Bitrix.Loc.getMessage('NOTE_EDITOR_TOOLBAR_TEXT_COLOR')"
 					:data-note-editor-active="textColorIsActive"
+					aria-haspopup="dialog"
+					:aria-expanded="openPickerName === 'text'"
 					:disabled="!editor?.isEditable"
 					@click="openTextColorPicker"
 				><TextColorIcon /></button>
@@ -175,6 +189,8 @@ export const ToolbarHighlightLinkGroupComponent = {
 					class="note-editor-toolbar-button"
 					:title="$Bitrix.Loc.getMessage('NOTE_EDITOR_TOOLBAR_HIGHLIGHT')"
 					:data-note-editor-active="highlightIsActive"
+					aria-haspopup="dialog"
+					:aria-expanded="openPickerName === 'highlight'"
 					:disabled="!editor?.isEditable"
 					@click="openHighlightColorPicker"
 				><HighlighterIcon /></button>

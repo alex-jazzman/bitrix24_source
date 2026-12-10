@@ -7,7 +7,7 @@ import {Hardware} from '../call_hardware';
 import Util from '../util'
 import {MediaStreamsKinds} from '../call_api';
 import { DesktopApi } from 'im.v2.lib.desktop-api';
-import { CallStreamManager, STREAM_MANAGER_SUPERSEDED } from '../media-stream-manager';
+import { CallStreamManager, STREAM_MANAGER_SUPERSEDED, STREAM_MANAGER_WITHHELD } from '../media-stream-manager';
 import { ReconnectOutcome, ReconnectTarget } from 'call.lib.reconnect-history';
 import { toPeerUserId } from '../utils/to-peer-user-id';
 
@@ -348,9 +348,15 @@ export class PlainCall extends AbstractCall
 			}
 		}
 
-		this.signaling.sendMicrophoneState(this.users, !this.muted);
+		this.signaling.sendMicrophoneState(this.users, this.getOutgoingMicrophoneState());
 		this.sendTalkingState();
 	};
+
+	applyMicrophoneMutedBySystem(muted: boolean): void
+	{
+		// a media system mute keeps the microphone off for the peer whatever the device input does
+		this.signaling.sendMicrophoneState(this.users, !this.mediaMutedBySystem && this.getOutgoingMicrophoneState());
+	}
 
 	setCameraId(cameraId)
 	{
@@ -441,7 +447,7 @@ export class PlainCall extends AbstractCall
 	/**
 	 * Invites users to participate in the call.
 	 **/
-	inviteUsers(config: {users: number[], localStream: MediaStream} = {})
+	inviteUsers(config: {users: number[], localStream: MediaStream, manualInvite?: boolean} = {}): Promise
 	{
 		const users = Type.isArray(config.users) ? config.users : Object.keys(this.peers);
 		this.ready = true;
@@ -451,62 +457,132 @@ export class PlainCall extends AbstractCall
 			this.localStreams["main"] = config.localStream;
 		}
 
-		this.getLocalMediaStream("main", true).then(() =>
-		{
-			if (!this.ready)
-			{
-				this.#beforeLeaveCall();
-				return;
-			}
+		this.subscribeHardwareChanges();
 
-			this.subscribeHardwareChanges();
-
-			return this.signaling.inviteUsers({
-				userIds: users,
-				video: Hardware.isCameraOn ? 'Y' : 'N'
-			});
-		}).then(() =>
-		{
-			this.state = CallState.Connected;
-			this.runCallback(CallEvent.onJoin, {
-				local: true
-			});
-
-			for (let i = 0; i < users.length; i++)
-			{
-				const userId = Number(users[i]);
-				if (!this.peers[userId])
-				{
-					this.peers[userId] = this.createPeer(userId);
-
-					this.runCallback(CallEvent.onUserInvited, {
-						userId: userId
-					});
-				}
-				this.peers[userId].onInvited();
-
-				this.scheduleRepeatInvite();
-			}
-		}).catch((e) =>
-		{
-			console.error(e);
-			this.unsubscribeHardwareChanges();
-			this.runCallback(CallEvent.onCallFailure, e);
-		});
+		// The failure handler is bound to the capture alone: a `.catch` closing the whole chain
+		// would take a refused invite request down the call failure path as well.
+		return this.getLocalMediaStream("main", true).then(
+			() => this.#sendInvite(users, config),
+			(error) => this.#onLocalMediaFailure(error),
+		);
 	};
+
+	#sendInvite(users, config)
+	{
+		if (!this.ready)
+		{
+			this.#beforeLeaveCall();
+
+			return this.#finishInvite(users);
+		}
+
+		// The chain is entered through a native promise: the signaling of this engine answers with
+		// `BX.Promise`, which keeps neither the outcome nor the settling to a chain built on it.
+		return Promise.resolve(this.signaling.inviteUsers({
+			userIds: users,
+			video: Hardware.isCameraOn ? 'Y' : 'N',
+			manualInvite: config.manualInvite === true ? 'Y' : 'N',
+			inviteGenerationId: this.startInviteGeneration(),
+		}))
+			.then(
+				() => this.#finishInvite(users),
+				(error) => this.#onInviteRejected(error),
+			)
+		;
+	}
+
+	/**
+	 * Everything past the answer of the server belongs to the failure path of the call, not to the
+	 * refusal of the request: the caller must not read a call that half assembled itself as a server
+	 * that turned the invite down.
+	 */
+	#finishInvite(users)
+	{
+		try
+		{
+			this.#onUsersInvited(users);
+		}
+		catch (error)
+		{
+			this.#onLocalMediaFailure(error);
+		}
+	}
+
+	#onUsersInvited(users)
+	{
+		const isFirstInvite = this.state !== CallState.Connected;
+		this.state = CallState.Connected;
+		this.runCallback(CallEvent.onJoin, {
+			local: true
+		});
+
+		for (let i = 0; i < users.length; i++)
+		{
+			const userId = Number(users[i]);
+			if (!this.peers[userId])
+			{
+				this.peers[userId] = this.createPeer(userId);
+
+				this.runCallback(CallEvent.onUserInvited, {
+					userId: userId
+				});
+			}
+
+			// The call shows up in the chat before the capture is over, so the user may have answered
+			// already: his answer found nothing to send, and inviting him again would drop it. A later
+			// invite of a user still marked ready is a way to bring back a lost connection - it goes on.
+			if (isFirstInvite && this.peers[userId].isReady())
+			{
+				// An answer given after the capture has sent media already: the connection is up or, when
+				// the other side leads it, the peer is waiting for its offer - asking again gets two offers.
+				const peer = this.peers[userId];
+				if (!peer.peerConnection && !peer.negotiationNeededReplyTimeout)
+				{
+					this.sendAllStreams(userId);
+				}
+
+				continue;
+			}
+
+			this.peers[userId].onInvited();
+
+			this.scheduleRepeatInvite();
+		}
+	}
+
+	/**
+	 * The server refused the request: no repeat is planned and the refusal is passed on - the caller
+	 * decides what to show. The peers are left as they stand: on the first invite there is nothing
+	 * to roll back, as they are created only once the server has accepted it, and on a repeated one
+	 * the user is being called for real - only the re-ping was refused.
+	 */
+	#onInviteRejected(error)
+	{
+		this.log('Invite request refused', error);
+
+		throw error;
+	}
+
+	#onLocalMediaFailure(error)
+	{
+		console.error(error);
+		this.unsubscribeHardwareChanges();
+		this.runCallback(CallEvent.onCallFailure, error);
+	}
 
 	scheduleRepeatInvite()
 	{
 		clearTimeout(this.reinviteTimeout);
-		this.reinviteTimeout = setTimeout(this.repeatInviteUsers.bind(this), reinvitePeriod)
+		// Nothing awaits the repeat, and its refusal is already reported by the handler.
+		this.reinviteTimeout = setTimeout(() => this.repeatInviteUsers().catch(() => {}), reinvitePeriod)
 	};
 
-	repeatInviteUsers()
+	repeatInviteUsers(): Promise
 	{
 		clearTimeout(this.reinviteTimeout);
 		if (!this.ready)
 		{
-			return;
+			return Promise.resolve();
 		}
 		let usersToRepeatInvite = [];
 
@@ -519,15 +595,20 @@ export class PlainCall extends AbstractCall
 		}
 		if (usersToRepeatInvite.length === 0)
 		{
-			return;
+			return Promise.resolve();
 		}
-		this.signaling
-			.inviteUsers({
-				userIds: usersToRepeatInvite,
-				video: Hardware.isCameraOn ? 'Y' : 'N',
-				repeated: 'Y',
-			})
-			.then(() => this.scheduleRepeatInvite());
+
+		return Promise.resolve(this.signaling.inviteUsers({
+			userIds: usersToRepeatInvite,
+			video: Hardware.isCameraOn ? 'Y' : 'N',
+			repeated: 'Y',
+			inviteGenerationId: this.getInviteGenerationId(),
+		}))
+			.then(
+				() => this.scheduleRepeatInvite(),
+				(error) => this.#onInviteRejected(error),
+			)
+		;
 	};
 
 	subscribeHardwareChanges()
@@ -604,11 +685,13 @@ export class PlainCall extends AbstractCall
 		}
 		catch (error)
 		{
-			if (error?.name === STREAM_MANAGER_SUPERSEDED)
+			if (error?.name === STREAM_MANAGER_SUPERSEDED || error?.name === STREAM_MANAGER_WITHHELD)
 			{
-				// Superseded by a newer device selection - not a media failure. Don't fall back through the
-				// remaining constraints; a fallback capture would register after the newest request and
-				// unseat the selected device. Rethrow: callers already handle a getUserMedia rejection.
+				// Superseded by a newer device selection, or withheld on purpose - neither is a media
+				// failure. Don't fall back through the remaining constraints: after a supersession a
+				// fallback capture would register behind the newest request and unseat the device it
+				// selected, and after a withholding it would open the camera for an attempt that ends the
+				// same way. Rethrow: callers already handle a getUserMedia rejection.
 				throw error;
 			}
 
@@ -633,6 +716,11 @@ export class PlainCall extends AbstractCall
 		}
 		if (this.localStreams[tag])
 		{
+			if (tag === 'main')
+			{
+				// a stream handed over by config.localStream never passes the capture below
+				this.watchLocalMicrophone(this.localStreams[tag].getAudioTracks()[0]);
+			}
 			this.runCallback(CallEvent.onLocalMediaReceived, {
 				tag: tag,
 				stream: this.localStreams[tag]
@@ -679,11 +767,19 @@ export class PlainCall extends AbstractCall
 					tag: tag,
 					stream: stream
 				});
-				this.setPublishingState(MediaStreamsKinds.Camera, true);
+				// The capture can come back without the video it was asked for while still carrying the
+				// microphone: an effect that could not start releases the camera and leaves the audio, so
+				// that a call is not left without sound over it. Announcing a camera publication then
+				// lights it in the interface and tells the other side to expect video, over a stream that
+				// has none - and the hardware state already says the camera is off.
+				this.setPublishingState(MediaStreamsKinds.Camera, stream.getVideoTracks().length > 0);
 				if (tag === 'main')
 				{
 					this.attachVoiceDetection();
-					if (Hardware.isMicrophoneMuted)
+					this.watchLocalMicrophone(stream.getAudioTracks()[0]);
+					// setMuted() drops a toggle repeating the state it holds, so it must match the track
+					this.muted = Hardware.isMicrophoneMuted;
+					if (this.muted)
 					{
 						const audioTracks = stream.getAudioTracks();
 						if (audioTracks[0])
@@ -756,6 +852,7 @@ export class PlainCall extends AbstractCall
 				if (tag === 'main')
 				{
 					this.attachVoiceDetection();
+					this.watchLocalMicrophone(stream.getAudioTracks()[0]);
 					if (this.muted)
 					{
 						const audioTracks = stream.getAudioTracks();
@@ -863,6 +960,14 @@ export class PlainCall extends AbstractCall
 
 		this.getDisplayMedia().then((stream) =>
 		{
+			if (!this.waitingLocalScreenShare)
+			{
+				// the call ended while the user was still choosing what to share
+				Util.stopMediaStream(stream);
+
+				return;
+			}
+
 			this.localStreams["screen"] = stream;
 
 			stream.getVideoTracks().forEach((track) =>
@@ -929,6 +1034,9 @@ export class PlainCall extends AbstractCall
 
 	onLocalAudioTrackEnded()
 	{
+		// the local audio is gone without a new capture: nothing is left to watch
+		this.stopMicrophoneWatch();
+
 		if (!this.localStreams["main"])
 		{
 			return;
@@ -995,7 +1103,7 @@ export class PlainCall extends AbstractCall
 	changedMediaMutedBySystem(muted)
 	{
 		this.mediaMutedBySystem = muted;
-		const microphoneState = muted ? false : !Hardware.isMicrophoneMuted;
+		const microphoneState = muted ? false : this.getOutgoingMicrophoneState();
 		const cameraState = muted ? false : Hardware.isCameraOn;
 		this.signaling.sendMicrophoneState(this.users, microphoneState);
 		this.signaling.sendCameraState(this.users, cameraState);
@@ -1112,7 +1220,16 @@ export class PlainCall extends AbstractCall
 
 		return new Promise((resolve, reject) =>
 		{
+			this.subscribeHardwareChanges();
+
 			this.getLocalMediaStream("main", true)
+				.catch((e) =>
+				{
+					// only a call left without media stops following the hardware: a later failure
+					// would take the microphone button away from a call already connected
+					this.unsubscribeHardwareChanges();
+					throw e;
+				})
 				.then(() =>
 					{
 						if (!this.ready)
@@ -1120,7 +1237,6 @@ export class PlainCall extends AbstractCall
 							this.#beforeLeaveCall();
 							return;
 						}
-						this.subscribeHardwareChanges();
 
 						this.state = CallState.Connected;
 
@@ -1151,6 +1267,7 @@ export class PlainCall extends AbstractCall
 		let data = {
 			callId: this.id,
 			callInstanceId: this.instanceId,
+			ringingDeviceId: this.ringingDeviceId,
 		};
 
 		if (typeof (code) != 'undefined')
@@ -1380,7 +1497,8 @@ export class PlainCall extends AbstractCall
 				});
 			}
 
-			if (this.peers[userId].calculatedState !== UserState.Calling)
+			// the server echoes the invite to the inviter too, and an answer may have come before it
+			if (this.peers[userId].calculatedState !== UserState.Calling && !this.peers[userId].isReady())
 			{
 				this.peers[userId].onInvited();
 			}
@@ -1769,7 +1887,7 @@ export class PlainCall extends AbstractCall
 		}
 		else if (e.state == UserState.Connected)
 		{
-			this.signaling.sendMicrophoneState(e.userId, !Hardware.isMicrophoneMuted);
+			this.signaling.sendMicrophoneState(e.userId, this.getOutgoingMicrophoneState());
 			this.signaling.sendCameraState(e.userId, Hardware.isCameraOn);
 			this.wasConnected = true;
 		}
@@ -1854,6 +1972,7 @@ export class PlainCall extends AbstractCall
 	{
 		// stop media streams
 		this.unsubscribeHardwareChanges();
+		this.waitingLocalScreenShare = false;
 		for (let tag in this.localStreams)
 		{
 			if (this.localStreams[tag])
@@ -1928,7 +2047,9 @@ class Signaling
 
 	inviteUsers(data)
 	{
-		return this.#runRestAction(ajaxActions.invite, data);
+		// The refusal of an invite is the one signaling outcome the engine has to see, so this
+		// request stays out of the shared error handling of #runRestAction.
+		return this.#runRestActionWithOutcome(ajaxActions.invite, data);
 	};
 
 	sendAnswer(data, repeated)
@@ -2124,16 +2245,36 @@ class Signaling
 		CallEngine.getPullClient().sendMessage(data.userId, 'im', eventName, data, expiry);
 	};
 
+	/**
+	 * Nobody awaits most of the signaling, so a failed request is logged and goes no further.
+	 * A request whose outcome the caller has to see must not travel this way.
+	 */
 	#runRestAction(signalName, data)
 	{
-		if (!Type.isPlainObject(data))
-		{
-			data = {};
-		}
+		const request = this.#prepareRestAction(signalName, data);
 
-		data.callId = this.call.id;
-		data.callInstanceId = this.call.instanceId;
-		data.requestId = Util.getUuidv4();
+		return CallEngine.getRestClient().callMethod(signalName, request).catch(function (e) {console.error(e)});
+	}
+
+	/**
+	 * The same request with its outcome kept. The rest client answers with `BX.Promise`, whose next
+	 * link stays unsettled when a handler returns `undefined`, so the chain is carried over into a
+	 * native promise right here - before the engine builds anything on top of it.
+	 */
+	#runRestActionWithOutcome(signalName, data)
+	{
+		const request = this.#prepareRestAction(signalName, data);
+
+		return Promise.resolve(CallEngine.getRestClient().callMethod(signalName, request));
+	}
+
+	#prepareRestAction(signalName, data)
+	{
+		const request = Type.isPlainObject(data) ? data : {};
+
+		request.callId = this.call.id;
+		request.callInstanceId = this.call.instanceId;
+		request.requestId = Util.getUuidv4();
 
 		if (signalName == 'Call::ping')
 		{
@@ -2141,10 +2282,11 @@ class Signaling
 		}
 		else
 		{
-			this.call.log('Sending ajax-based signaling event ' + signalName + '; ' + JSON.stringify(data));
+			this.call.log('Sending ajax-based signaling event ' + signalName + '; ' + JSON.stringify(request));
 		}
-		return CallEngine.getRestClient().callMethod(signalName, data).catch(function (e) {console.error(e)});
-	};
+
+		return request;
+	}
 }
 
 class Peer

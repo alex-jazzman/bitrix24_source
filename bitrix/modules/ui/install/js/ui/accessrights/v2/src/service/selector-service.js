@@ -358,11 +358,15 @@ export class SelectorService
 
 	getMemberByItem(item: Item): Member
 	{
+		const type = this.getMemberTypeByItem(item);
+		// the server also gives a workgroup without a picture the default avatar the selector shows
+		const avatar = type === 'sonetgroups' ? item.getAvatar() : item.avatar;
+
 		return {
 			id: this.getAccessCodeByItem(item),
-			type: this.getMemberTypeByItem(item),
+			type,
 			name: item.title.text,
-			avatar: Type.isStringFilled(item.avatar) ? item.avatar : null,
+			avatar: Type.isStringFilled(avatar) ? avatar : null,
 		};
 	}
 }

@@ -333,6 +333,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		name: 'StickerMessage',
 		components: {
 			BaseMessage: im_v2_component_message_base.BaseMessage,
+			CompactCommentsPanel: im_v2_component_message_elements.CompactCommentsPanel,
 			MessageStatus: im_v2_component_message_elements.MessageStatus,
 			ReactionList: im_v2_component_message_elements.ReactionList,
 			MessageHeader: im_v2_component_message_elements.MessageHeader,
@@ -419,18 +420,21 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				:isForward="isForward"
 			/>
 			<div class="bx-im-message-sticker__container">
-				<div
-					v-if="hasStickerUri"
-					class="bx-im-message-sticker__image"
-					:style="imageHeightStyles"
-					@click="onStickerClick"
-				>
-					<img :src="imageUri" alt="" loading="lazy"/>
+				<div class="bx-im-message-sticker__content">
+					<div
+						v-if="hasStickerUri"
+						class="bx-im-message-sticker__image"
+						:style="imageHeightStyles"
+						@click="onStickerClick"
+					>
+						<img :src="imageUri" alt="" loading="lazy"/>
+					</div>
+					<StickerFallback v-else />
+					<div class="bx-im-message-sticker__message-status-container">
+						<MessageStatus :item="message" :isOverlay="true" />
+					</div>
 				</div>
-				<StickerFallback v-else />
-				<div class="bx-im-message-sticker__message-status-container">
-					<MessageStatus :item="message" :isOverlay="true" />
-				</div>
+				<CompactCommentsPanel :item="message" :dialogId="dialogId" />
 			</div>
 			<template #after-message>
 				<div class="bx-im-message-sticker__reactions-container">

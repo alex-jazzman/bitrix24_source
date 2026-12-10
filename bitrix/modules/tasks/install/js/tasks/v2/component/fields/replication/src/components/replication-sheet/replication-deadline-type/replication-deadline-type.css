@@ -1,0 +1,21 @@
+.tasks-field-replication-deadline-type {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md2);
+}
+
+.tasks-field-replication-deadline-type-hint {
+	color: var(--ui-color-base-3);
+}
+
+.tasks-field-replication-deadline-type-error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.tasks-field-replication-deadline-type-warning {
+	padding: 12px 16px;
+	color: var(--ui-color-base-1);
+	background-color: var(--ui-color-design-tinted-warning-bg);
+	border: 1px solid var(--ui-color-design-tinted-warning-stroke-alt);
+	border-radius: var(--ui-border-radius-lg);
+}

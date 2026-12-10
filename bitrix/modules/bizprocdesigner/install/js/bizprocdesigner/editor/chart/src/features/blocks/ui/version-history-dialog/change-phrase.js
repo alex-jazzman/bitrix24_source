@@ -1,14 +1,6 @@
 import { Loc, Text, Type } from 'main.core';
 
-export type TemplateChangeEntry = {
-	elementType: string,
-	elementId: ?string,
-	elementTitle: ?string,
-	kind: string,
-	oldValue: ?string,
-	newValue: ?string,
-	settingTitle: ?string,
-};
+import { type TemplateChangeEntry } from '../../../../entities/blocks/stores/version-history';
 
 const CHANGE_PHRASE_PREFIX = 'BIZPROCDESIGNER_EDITOR_HISTORY_CHANGE_';
 const UNTITLED_ELEMENT_PHRASE = 'BIZPROCDESIGNER_EDITOR_HISTORY_ELEMENT_UNTITLED';
@@ -48,7 +40,7 @@ function upperSnake(value: string): string
  * The values come from the template a person edits, so they are filled into the phrase in a single
  * pass: a value carrying a placeholder of its own must not take the slot of another value.
  */
-export function buildChangePhrase(entry: TemplateChangeEntry): string
+export function buildChangePhrase(entry: TemplateChangeEntry, phrasePrefix: string = CHANGE_PHRASE_PREFIX): string
 {
 	const element = upperSnake(entry.elementType);
 	const kind = upperSnake(entry.kind);
@@ -83,7 +75,7 @@ export function buildChangePhrase(entry: TemplateChangeEntry): string
 		return template.replaceAll(/#[A-Z_]+#/g, (placeholder) => replacements[placeholder] ?? placeholder);
 	};
 
-	return fillPhrase(`${CHANGE_PHRASE_PREFIX}${element}_${kind}`)
-		?? fillPhrase(`${CHANGE_PHRASE_PREFIX}${element}_FALLBACK`)
+	return fillPhrase(`${phrasePrefix}${element}_${kind}`)
+		?? fillPhrase(`${phrasePrefix}${element}_FALLBACK`)
 		?? untitled;
 }

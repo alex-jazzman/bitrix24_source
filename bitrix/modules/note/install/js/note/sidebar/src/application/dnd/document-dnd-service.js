@@ -1,14 +1,23 @@
-import { EventEmitter, BaseEvent } from 'main.core.events';
-import { NoteEvent } from '../../services/note-events';
+import { DocumentMoveUseCase } from '../use-cases/document-move-use-case';
+import { MoveOperationRegistry } from '../use-cases/move-operation-registry';
 import { captureRowTravel, markSectionMotion } from '../../utils/drop-motion';
 import type { SidebarDocument, Collection } from '../../type';
 import type { SidebarApi } from '../../services/sidebar-api';
+
+// The branch of the favorites block a nested row was picked up in: the key of its top-level row, the base
+// and the root of the branch (null for a base, the article for an article). A drag of the tree has none.
+export type DragBoundary = {
+	scope: string,
+	collectionId: number,
+	parentId: number | null,
+};
 
 type DocDragTarget = {
 	collectionId: number,
 	parentId: number | null,
 	targetId: number | null,
 	placement: string,
+	scope?: string | null,
 };
 
 type BranchDragPayload = {
@@ -16,6 +25,7 @@ type BranchDragPayload = {
 	collectionId: number | string,
 	parentId: number | string | null,
 	nativeEvent: DragEvent,
+	scope?: string | null,
 };
 
 type CachedRect = {
@@ -29,16 +39,12 @@ export class DocumentDndService
 {
 	#dragState: Object;
 	#store: Object;
-	#api: SidebarApi;
 	#onFail: (error: mixed) => void;
 	#uiState: Object;
+	#moveUseCase: DocumentMoveUseCase;
 	#autoExpandDelayMs: number;
-	#prefetchCooldownMs: number = 300;
 	#autoExpandTimer: number | null = null;
 	#autoExpandKey: string | null = null;
-	#dragPrefetchedKeys: Set<string> = new Set();
-	#dragPrefetchInFlight: Map<string, Promise<void>> = new Map();
-	#dragPrefetchAt: Map<string, number> = new Map();
 	#cachedBranchElement: HTMLElement | null = null;
 	#cachedRects: CachedRect[] | null = null;
 
@@ -48,6 +54,7 @@ export class DocumentDndService
 		api,
 		onFail,
 		uiState,
+		moveUseCase = null,
 		autoExpandDelayMs = 500,
 	}: {
 		dragState: Object,
@@ -55,21 +62,27 @@ export class DocumentDndService
 		api: SidebarApi,
 		onFail: (error: mixed) => void,
 		uiState: Object,
+		// The move of the page, shared with the dialog and the store; a service of its own otherwise.
+		moveUseCase?: DocumentMoveUseCase | null,
 		autoExpandDelayMs?: number,
 	})
 	{
 		this.#dragState = dragState;
 		this.#store = store;
-		this.#api = api;
 		this.#onFail = onFail;
 		this.#uiState = uiState;
+		this.#moveUseCase = moveUseCase ?? new DocumentMoveUseCase({
+			api,
+			store,
+			uiState,
+			operations: new MoveOperationRegistry(),
+		});
 		this.#autoExpandDelayMs = autoExpandDelayMs;
 	}
 
-	startDrag(doc: SidebarDocument, event: DragEvent): void
+	startDrag(doc: SidebarDocument, event: DragEvent, boundary: DragBoundary | null = null): void
 	{
 		this.#clearAutoExpand();
-		this.#clearDragPrefetchState();
 		this.#invalidateRectCache();
 		this.#dragState.docItem = {
 			id: Number(doc.id),
@@ -78,6 +91,7 @@ export class DocumentDndService
 			title: String(doc.title || ''),
 			hasChildren: Boolean(doc.hasChildren),
 			position: Number(doc.position || 0),
+			boundary: this.#normalizeBoundary(boundary),
 		};
 		this.#dragState.docTarget = null;
 
@@ -96,6 +110,13 @@ export class DocumentDndService
 			return;
 		}
 
+		if (!this.#acceptsScope(payload.scope))
+		{
+			this.#refuseTarget();
+
+			return;
+		}
+
 		payload.nativeEvent.preventDefault();
 		this.#cacheBranchRects(payload.branchElement);
 	}
@@ -107,7 +128,12 @@ export class DocumentDndService
 			return;
 		}
 
-		payload.nativeEvent.preventDefault();
+		if (!this.#acceptsScope(payload.scope))
+		{
+			this.#refuseTarget();
+
+			return;
+		}
 
 		if (this.#cachedBranchElement !== payload.branchElement)
 		{
@@ -117,6 +143,15 @@ export class DocumentDndService
 		const collectionId = Number(payload.collectionId);
 		const parentId = this.#toNullableInt(payload.parentId);
 		const target = this.#resolveGapTarget(collectionId, parentId, payload.nativeEvent);
+		if (this.#isOutOfBoundary(target))
+		{
+			this.#refuseTarget();
+
+			return;
+		}
+
+		payload.nativeEvent.preventDefault();
+
 		if (!target)
 		{
 			return;
@@ -165,6 +200,13 @@ export class DocumentDndService
 			return;
 		}
 
+		if (!this.#acceptsScope(payload.scope))
+		{
+			this.#refuseTarget();
+
+			return;
+		}
+
 		payload.nativeEvent.preventDefault();
 		payload.nativeEvent.stopPropagation();
 		this.#clearAutoExpand();
@@ -184,6 +226,14 @@ export class DocumentDndService
 	{
 		if (!this.#dragState.docItem)
 		{
+			return;
+		}
+
+		// Here only from outside of its own branch, a foreign one included: its own stops the event.
+		if (this.#isBounded())
+		{
+			this.#refuseTarget();
+
 			return;
 		}
 
@@ -241,6 +291,13 @@ export class DocumentDndService
 			return;
 		}
 
+		if (this.#isBounded())
+		{
+			this.#refuseTarget();
+
+			return;
+		}
+
 		if (event.target instanceof HTMLElement && event.target.closest('.tree-branch'))
 		{
 			return;
@@ -265,6 +322,13 @@ export class DocumentDndService
 	{
 		if (!this.#dragState.docItem || !collection)
 		{
+			return;
+		}
+
+		if (this.#isBounded())
+		{
+			this.#refuseTarget();
+
 			return;
 		}
 
@@ -298,6 +362,13 @@ export class DocumentDndService
 			return;
 		}
 
+		if (this.#isBounded())
+		{
+			this.#refuseTarget();
+
+			return;
+		}
+
 		event.preventDefault();
 		event.stopPropagation();
 		this.#clearAutoExpand();
@@ -311,13 +382,69 @@ export class DocumentDndService
 		await this.#moveDocumentWithTarget(target);
 	}
 
+	#isBounded(): boolean
+	{
+		return Boolean(this.#dragState.docItem?.boundary);
+	}
+
+	// The one gate of the drag: a place is taken only by a drag of its scope - a branch of the tree and a drag
+	// of the tree have none.
+	#acceptsScope(scope: string | null | undefined): boolean
+	{
+		return (this.#dragState.docItem?.boundary?.scope ?? null) === (scope ?? null);
+	}
+
+	// Inside the root of a branch of the block is a drop on its top-level row, which is not in the branch.
+	#isOutOfBoundary(target: DocDragTarget | null): boolean
+	{
+		return Boolean(target)
+			&& this.#isBounded()
+			&& target.placement === 'inside'
+			&& target.targetId === null
+		;
+	}
+
+	// A refused place takes no drop: the event is not claimed, so the browser shows no drop there.
+	#refuseTarget(): void
+	{
+		this.#dragState.docTarget = null;
+		this.#clearAutoExpand();
+	}
+
+	#normalizeBoundary(boundary: DragBoundary | null): DragBoundary | null
+	{
+		if (!boundary)
+		{
+			return null;
+		}
+
+		return {
+			scope: String(boundary.scope),
+			collectionId: Number(boundary.collectionId),
+			parentId: this.#toNullableInt(boundary.parentId),
+		};
+	}
+
 	clearDrag(): void
 	{
 		this.#clearAutoExpand();
-		this.#clearDragPrefetchState();
 		this.#invalidateRectCache();
 		this.#dragState.docItem = null;
 		this.#dragState.docTarget = null;
+	}
+
+	// The branch a bounded drag came from is unmounted with the favorites mode and sends no dragend.
+	// A drag of the tree keeps its rows and is not touched.
+	resetBoundedDrag(): boolean
+	{
+		if (!this.#isBounded())
+		{
+			return false;
+		}
+
+		this.clearDrag();
+
+		return true;
 	}
 
 	async #moveDocumentWithTarget(target: DocDragTarget): Promise<void>
@@ -328,18 +455,29 @@ export class DocumentDndService
 			return;
 		}
 
-		if (target.targetId === dragItem.id)
+		try
+		{
+			await this.moveDocument(dragItem, target);
+		}
+		finally
 		{
 			this.clearDrag();
+		}
+	}
 
-			return;
+	// The move itself, told apart from the gesture that asks for it: the mouse comes here with the
+	// row it dragged, the keyboard with the row the focus stands on, and both get the same checks,
+	// the same request and the same repair of the state.
+	async moveDocument(dragItem: Object, target: DocDragTarget): Promise<boolean>
+	{
+		if (target.targetId === dragItem.id)
+		{
+			return false;
 		}
 
 		if (this.#isInvalidDocMoveTarget(dragItem, target))
 		{
-			this.clearDrag();
-
-			return;
+			return false;
 		}
 
 		// Read while the row still stands where it was picked up, before anything is awaited: the move is a
@@ -347,71 +485,48 @@ export class DocumentDndService
 		// spends where it was.
 		const travel = captureRowTravel(dragItem.id);
 
+		const destination = {
+			collectionId: target.collectionId,
+			parentId: target.placement === 'inside' ? target.targetId : target.parentId,
+			placement: target.placement,
+			targetId: target.targetId,
+			position: this.#resolveDocumentPosition(dragItem, target),
+		};
+		if (target.scope)
+		{
+			destination.scope = target.scope;
+		}
+
 		try
 		{
-			const position = this.#resolveDocumentPosition(dragItem, target);
-			const nextParentId = target.placement === 'inside' ? target.targetId : target.parentId;
-
-			if (this.#shouldGuardPrefetchTarget(target, nextParentId))
-			{
-				await this.#guardPrefetchTarget(target.collectionId, nextParentId);
-			}
-
-			const response = await this.#api.moveDocument(dragItem.id, target.collectionId, nextParentId, position);
-
-			this.#store.actions.moveDocumentLocal({
-				docId: dragItem.id,
-				fromCollectionId: dragItem.collectionId,
-				fromParentId: dragItem.parentId,
-				toCollectionId: target.collectionId,
-				toParentId: nextParentId,
-				placement: target.placement,
-				targetId: target.targetId,
-				fallbackDoc: {
-					id: dragItem.id,
-					collectionId: target.collectionId,
-					parentId: nextParentId,
-					title: dragItem.title,
-					hasChildren: dragItem.hasChildren,
-					position: dragItem.position,
+			const result = await this.#moveUseCase.moveTo(
+				dragItem,
+				destination,
+				{
+					// After the patch, before the reloads the events of the move set off: what the row has to
+					// travel is the distance to where the move itself put it, and what the sections have to move
+					// by is what the two branches now hold.
+					onApplied: () => {
+						travel?.play();
+						markSectionMotion(document.querySelector('.sidebar'));
+					},
 				},
-			});
-			this.#store.actions.applyDocumentPositions(response.affectedPositions);
-
-			// After the patch, before the reloads the events below set off: what the row has to travel is the
-			// distance to where the move itself put it, and what the sections have to move by is what the two
-			// branches now hold.
-			travel?.play();
-			markSectionMotion(document.querySelector('.sidebar'));
-
-			const changedParents = new Set();
-
-			if (dragItem.parentId !== null)
+			);
+			if (!result.moved)
 			{
-				changedParents.add(`${dragItem.collectionId}:${dragItem.parentId}`);
-			}
+				this.#onFail(result.error);
 
-			if (nextParentId !== null)
-			{
-				changedParents.add(`${target.collectionId}:${nextParentId}`);
-			}
-
-			for (const key of changedParents)
-			{
-				const [colId, parId] = key.split(':').map(Number);
-				EventEmitter.emit(NoteEvent.DOCUMENT_CHILDREN_CHANGED, new BaseEvent({
-					data: { parentId: parId, collectionId: colId },
-				}));
+				return false;
 			}
 		}
 		catch (error)
 		{
 			this.#onFail(error);
+
+			return false;
 		}
-		finally
-		{
-			this.clearDrag();
-		}
+
+		return true;
 	}
 
 	#resolveDocumentPosition(dragItem: Object, target: DocDragTarget): number | null
@@ -475,22 +590,47 @@ export class DocumentDndService
 		const rects = this.#cachedRects;
 		if (!rects || rects.length === 0)
 		{
-			return {
+			return this.#withDragScope({
 				collectionId,
 				parentId,
 				targetId: null,
 				placement: 'inside',
-			};
+			});
 		}
 
 		const result = this.#findGapPlacement(rects, event.clientY);
 
-		return {
+		return this.#withDragScope({
 			collectionId,
 			parentId,
 			targetId: result.docId,
 			placement: result.placement,
-		};
+		});
+	}
+
+	#withDragScope(target: DocDragTarget): DocDragTarget
+	{
+		const scope = this.#dragScope();
+
+		return scope === null ? target : { ...target, scope };
+	}
+
+	#dragScope(): string | null
+	{
+		return this.#dragState.docItem?.boundary?.scope ?? null;
+	}
+
+	// A drag of the tree measures with the expansion of the tree, a drag bounded by a branch of the block with
+	// the expansion of that branch's scope: the same article may be open in one and closed in the other.
+	#isDocExpanded(docId: number): boolean
+	{
+		const scope = this.#dragScope();
+		if (scope === null)
+		{
+			return Boolean(this.#store.state.expandedDocs[docId]);
+		}
+
+		return this.#store.state.favoritesExpandedDocs.value[scope]?.[docId] === true;
 	}
 
 	#findGapPlacement(
@@ -517,7 +657,7 @@ export class DocumentDndService
 				return { docId, placement: 'inside' };
 			}
 
-			if (this.#store.state.expandedDocs[docId] && pointerY < top + height)
+			if (this.#isDocExpanded(docId) && pointerY < top + height)
 			{
 				return { docId, placement: 'inside' };
 			}
@@ -530,75 +670,6 @@ export class DocumentDndService
 		}
 
 		return { docId: rects[rects.length - 1].docId, placement: 'after' };
-	}
-
-	#shouldGuardPrefetchTarget(target: DocDragTarget, nextParentId: number | null): boolean
-	{
-		if (target.placement !== 'inside')
-		{
-			return false;
-		}
-
-		const collectionId = Number(target.collectionId);
-		const parentId = this.#toNullableInt(nextParentId);
-		if (!Number.isFinite(collectionId) || collectionId <= 0)
-		{
-			return false;
-		}
-
-		if (parentId === null)
-		{
-			return (
-				Boolean(this.#uiState.expandedCollections[collectionId])
-				&& !this.#store.queries.isBranchLoaded(collectionId, null)
-			);
-		}
-
-		if (!this.#store.state.expandedDocs[parentId])
-		{
-			return false;
-		}
-
-		return !this.#store.queries.isBranchLoaded(collectionId, parentId);
-	}
-
-	async #guardPrefetchTarget(collectionId: number, parentId: number | null): Promise<void>
-	{
-		const key = `${Number(collectionId)}:${parentId === null ? 'root' : Number(parentId)}`;
-		if (this.#dragPrefetchedKeys.has(key))
-		{
-			return;
-		}
-
-		const inFlight = this.#dragPrefetchInFlight.get(key);
-		if (inFlight)
-		{
-			await inFlight;
-
-			return;
-		}
-
-		const lastAttemptAt = this.#dragPrefetchAt.get(key);
-		if (Number.isFinite(lastAttemptAt) && (Date.now() - lastAttemptAt) < this.#prefetchCooldownMs)
-		{
-			return;
-		}
-
-		this.#dragPrefetchAt.set(key, Date.now());
-		const request = this.#store.actions.ensureChildrenLoaded(collectionId, parentId);
-		this.#dragPrefetchInFlight.set(key, request);
-		try
-		{
-			await request;
-			this.#dragPrefetchedKeys.add(key);
-		}
-		finally
-		{
-			if (this.#dragPrefetchInFlight.get(key) === request)
-			{
-				this.#dragPrefetchInFlight.delete(key);
-			}
-		}
 	}
 
 	#scheduleDocAutoExpand(doc: SidebarDocument | null): void
@@ -627,33 +698,52 @@ export class DocumentDndService
 			return;
 		}
 
-		if (this.#store.state.expandedDocs[docId])
+		if (this.#isDocExpanded(docId))
 		{
 			this.#clearAutoExpand();
 
 			return;
 		}
 
-		this.#scheduleAutoExpand(`doc:${collectionId}:${docId}`, async () => {
+		const scope = this.#dragScope();
+		const keyScope = scope === null ? '' : `${scope}/`;
+		this.#scheduleAutoExpand(`doc:${keyScope}${collectionId}:${docId}`, async () => {
 			const target = this.#dragState.docTarget;
 			if (
 				!target
 				|| target.placement !== 'inside'
 				|| Number(target.collectionId) !== collectionId
 				|| Number(target.targetId) !== docId
+				|| (target.scope ?? null) !== scope
 			)
 			{
 				return;
 			}
 
-			if (this.#store.state.expandedDocs[docId])
+			if (this.#isDocExpanded(docId))
 			{
 				return;
 			}
 
-			this.#store.state.expandedDocs[docId] = true;
+			if (scope === null)
+			{
+				this.#store.state.expandedDocs[docId] = true;
+				this.#invalidateRectCache();
+				await this.#store.actions.ensureChildrenLoaded(collectionId, docId);
+
+				return;
+			}
+
+			// Opened in the block alone: the tree keeps its own expansion of the same article.
+			const opening = this.#store.actions.expandFavoriteNested({
+				entityType: 'document',
+				entityId: docId,
+				collectionId,
+				expandVia: 'tree',
+				scope,
+			});
 			this.#invalidateRectCache();
-			await this.#store.actions.ensureChildrenLoaded(collectionId, docId);
+			await opening;
 		});
 	}
 
@@ -736,13 +826,6 @@ export class DocumentDndService
 		}
 
 		this.#autoExpandKey = null;
-	}
-
-	#clearDragPrefetchState(): void
-	{
-		this.#dragPrefetchedKeys.clear();
-		this.#dragPrefetchInFlight.clear();
-		this.#dragPrefetchAt.clear();
 	}
 
 	#isInvalidDocMoveTarget(dragItem: Object, target: DocDragTarget): boolean

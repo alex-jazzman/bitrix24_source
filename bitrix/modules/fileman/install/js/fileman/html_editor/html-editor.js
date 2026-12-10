@@ -835,16 +835,14 @@
 			}
 		},
 
-		ShowCopilotAtTheBottom: function()
+		ShowCopilotAtTheBottom: function(bindElement)
 		{
 			if (!this.iframeView.isCopilotInitialized())
 			{
 				return false;
 			}
 
-			this.iframeView.copilot.showAtTheBottom();
-
-			return true;
+			return this.iframeView.copilot.showAtTheBottom(bindElement);
 		},
 
 		BuildToolbar: function()

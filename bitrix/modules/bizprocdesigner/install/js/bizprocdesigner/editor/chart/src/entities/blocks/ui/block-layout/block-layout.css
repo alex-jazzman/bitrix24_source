@@ -30,6 +30,16 @@
 	height: 27px;
 	white-space: nowrap;
 	z-index: -2;
+	/*
+	 * The strip stands above the card and is invisible while the menu is hidden: it takes no pointer
+	 * then, so what lies under it - the caption of a lane, another block - stays reachable. A title of
+	 * the block drawn in the strip takes it all the same.
+	 */
+	pointer-events: none;
+}
+
+.editor-chart-block-layout__top-menu-title:not(:empty) {
+	pointer-events: auto;
 }
 
 .editor-chart-block-layout__top-menu-title {
@@ -62,9 +72,38 @@
 	--editor-chart-top-menu-gap: 15px;
 }
 
+/*
+ * A button focused from the keyboard keeps the buttons too: a closed menu returns the focus to its button,
+ * and hiding that button once the pointer is gone would drop the focus out of the page. A rule of its own:
+ * a browser without :has() drops the whole selector list it stands in.
+ */
+.editor-chart-block-layout:has(.editor-chart-block-layout__top-menu-content :focus-visible) {
+	--editor-chart-top-menu-content-display: flex;
+	--editor-chart-top-menu-gap: 15px;
+}
+
+/*
+ * While the menu is shown the whole strip takes the pointer again: the pointer crosses it from the
+ * card to the buttons, and the hover that shows them holds on the way.
+ */
+.editor-chart-block-layout.--opened-menu .editor-chart-block-layout__top-menu,
+.editor-chart-block-layout.--hoverable:hover .editor-chart-block-layout__top-menu,
+.editor-chart-block-container.--hoverable:hover .editor-chart-block-layout__top-menu {
+	pointer-events: auto;
+}
+
+.editor-chart-block-layout:has(.editor-chart-block-layout__top-menu-content :focus-visible)
+	.editor-chart-block-layout__top-menu {
+	pointer-events: auto;
+}
+
 .editor-chart-block-layout.--hoverable:hover .editor-chart-block-layout__top-menu.--hide,
 .editor-chart-block-container.--hoverable:hover .editor-chart-block-layout__top-menu.--hide .editor-chart-block-layout__top-menu-content,
 .editor-chart-block-layout__top-menu.--hide .editor-chart-block-layout__top-menu-title {
+	display: none;
+}
+
+.editor-chart-block-layout__top-menu.--hide-content .editor-chart-block-layout__top-menu-content {
 	display: none;
 }
 
@@ -138,4 +177,32 @@
 
 .editor-chart-block-layout .editor-chart-block-layout__status.--hide {
 	display: none;
+}
+
+.editor-chart-block-layout .editor-chart-block-layout__mark {
+	position: absolute;
+	top: 0;
+	right: var(--ui-space-inline-xs);
+	z-index: 101;
+	display: flex;
+	transform: translateY(-50%);
+	pointer-events: none;
+}
+
+.editor-chart-block-layout .editor-chart-block-layout__mark.--hide {
+	display: none;
+}
+
+.editor-chart-block-layout.--version-diff-new,
+.editor-chart-block-layout.--version-diff-changed {
+	outline: 3px solid var(--editor-chart-version-diff-color);
+	outline-offset: var(--ui-space-inline-3xs);
+}
+
+.editor-chart-block-layout.--version-diff-new {
+	--editor-chart-version-diff-color: var(--ui-color-accent-main-success);
+}
+
+.editor-chart-block-layout.--version-diff-changed {
+	--editor-chart-version-diff-color: var(--ui-color-accent-main-warning);
 }

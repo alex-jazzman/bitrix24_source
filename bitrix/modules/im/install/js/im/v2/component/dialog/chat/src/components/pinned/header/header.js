@@ -19,6 +19,10 @@ export const PinnedHeader = {
 			type: Object,
 			required: true,
 		},
+		isPersonalPin: {
+			type: Boolean,
+			required: true,
+		},
 		messagePosition: {
 			type: Number,
 			required: true,
@@ -27,11 +31,39 @@ export const PinnedHeader = {
 			type: Boolean,
 			required: true,
 		},
-		totalPinCounter: {
+		listPinCounter: {
 			type: Number,
 			required: true,
 		},
+		isSingleEntry: {
+			type: Boolean,
+			required: true,
+		},
 		isListOpened: {
+			type: Boolean,
+			required: true,
+		},
+		isSearchOpened: {
+			type: Boolean,
+			required: true,
+		},
+		searchQuery: {
+			type: String,
+			required: true,
+		},
+		commonCounter: {
+			type: Number,
+			required: true,
+		},
+		personalCounter: {
+			type: Number,
+			required: true,
+		},
+		filter: {
+			type: String,
+			required: true,
+		},
+		isScrolled: {
 			type: Boolean,
 			required: true,
 		},
@@ -39,8 +71,14 @@ export const PinnedHeader = {
 			type: String,
 			required: true,
 		},
+		// Passed on to both halves of the header: while the set of the chat is being read neither the
+		// bar nor the panel counts over it.
+		isSetComplete: {
+			type: Boolean,
+			default: true,
+		},
 	},
-	emits: ['toggleList', 'messageUnpin', 'messageClick'],
+	emits: ['toggleList', 'toggleSearch', 'update:searchQuery', 'update:filter', 'messageUnpin', 'messageClick'],
 	computed:
 	{
 		typedMessage(): ImModelMessage
@@ -49,19 +87,33 @@ export const PinnedHeader = {
 		},
 	},
 	template: `
-		<div class="bx-im-dialog-chat__pinned_header">
+		<div class="bx-im-dialog-chat__pinned_header" data-testid="im-pinned-header">
 			<HeaderTitle
 				v-if="isListOpened"
-				:totalPinCounter="totalPinCounter"
+				:totalPinCounter="listPinCounter"
+				:isSetComplete="isSetComplete"
+				:isSearchOpened="isSearchOpened"
+				:searchQuery="searchQuery"
+				:commonCounter="commonCounter"
+				:personalCounter="personalCounter"
+				:filter="filter"
+				:isScrolled="isScrolled"
+				@update:filter="$emit('update:filter', $event)"
 				@toggleList="$emit('toggleList')"
+				@toggleSearch="$emit('toggleSearch')"
+				@update:searchQuery="$emit('update:searchQuery', $event)"
 			/>
 			<HeaderPin
 				v-else
 				:message="typedMessage"
 				:contextDialogId="contextDialogId"
+				:isPersonalPin="isPersonalPin"
 				:messagePosition="messagePosition"
-				:totalPinCounter="totalPinCounter"
+				:totalPinCounter="listPinCounter"
+				:isSingleEntry="isSingleEntry"
 				:showUnpinIcon="showUnpinIcon"
+				:isListOpened="isListOpened"
+				:isSetComplete="isSetComplete"
 				@toggleList="$emit('toggleList')"
 				@messageUnpin="$emit('messageUnpin', typedMessage.id)"
 				@messageClick="$emit('messageClick', typedMessage.id)"

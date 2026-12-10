@@ -11,7 +11,7 @@ export default class Queue
 
 	push(tour: TourInterface): void
 	{
-		this.#stack.set(tour.getGuide().getId(), tour);
+		this.#stack.set(tour.getId(), tour);
 	}
 
 	pop(): TourInterface | null
@@ -22,7 +22,7 @@ export default class Queue
 			return null;
 		}
 
-		this.delete(lastTour.getGuide().getId());
+		this.delete(lastTour.getId());
 
 		return lastTour;
 	}
@@ -35,7 +35,7 @@ export default class Queue
 			return null;
 		}
 
-		this.delete(firstTour.getGuide().getId());
+		this.delete(firstTour.getId());
 
 		return firstTour;
 	}
@@ -47,6 +47,6 @@ export default class Queue
 
 	size(): number
 	{
-		return this.#stack.size();
+		return this.#stack.size;
 	}
 }

@@ -133,13 +133,7 @@ class ScrumManager
 
 				$scrumItem = self::$listScrumItems[$parentTaskData['ID']];
 
-				$parentTasks[$item['parentId']] = [
-					'id' => $parentTaskData['ID'],
-					'name' => $parentTaskData['TITLE'],
-					'completed' => ((int)$parentTaskData['STATUS'] === Status::COMPLETED ? 'Y' : 'N'),
-					'storyPoints' => $scrumItem->getStoryPoints(),
-					'isVisibilitySubtasks' => $scrumItem->getInfo()->isVisibilitySubtasks() ? 'Y' : 'N',
-				];
+				$parentTasks[$item['parentId']] = $this->buildParentTaskHeader($parentTaskData, $scrumItem);
 				$parentTasks[$item['parentId']]['columns'] = $columns;
 				$parentTasks[$item['parentId']]['items'] = [];
 			}
@@ -152,6 +146,31 @@ class ScrumManager
 		}
 
 		return [$updatedItems, $updatedColumns, $parentTasks];
+	}
+
+	public function getParentTaskHeader(int $taskId, TaskRegistry $taskRegistry): array
+	{
+		$parentTaskData = $taskRegistry->get($taskId);
+		if (!$parentTaskData || (int)$parentTaskData['GROUP_ID'] !== $this->groupId)
+		{
+			return [];
+		}
+
+		return $this->buildParentTaskHeader(
+			$parentTaskData,
+			(new ItemService())->getItemBySourceId($taskId),
+		);
+	}
+
+	private function buildParentTaskHeader(array $parentTaskData, $scrumItem): array
+	{
+		return [
+			'id' => $parentTaskData['ID'],
+			'name' => $parentTaskData['TITLE'],
+			'completed' => ((int)$parentTaskData['STATUS'] === Status::COMPLETED ? 'Y' : 'N'),
+			'storyPoints' => $scrumItem->getStoryPoints(),
+			'isVisibilitySubtasks' => $scrumItem->getInfo()->isVisibilitySubtasks() ? 'Y' : 'N',
+		];
 	}
 
 	private function extractSubTasksItems(array $inputItems, array $columns): array

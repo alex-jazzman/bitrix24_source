@@ -34,8 +34,8 @@
 	display: flex;
 }
 
-.tag-title-wrapper__item a i:hover {
-	--ui-icon-set__icon-color: var(--ui-color-palette-gray-60) !important;
+.tag-title-wrapper__item :is(.editable-column-pencil, .editable-column-apply, .editable-column-cancel) i:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-2) !important;
 	transition: .2s !important;
 }
 
@@ -43,7 +43,7 @@
 	border-color: var(--ui-field-color-danger, #FF5752) !important;
 }
 
-.tag-title-wrapper a i {
+.tag-title-wrapper :is(.editable-column-pencil, .editable-column-apply, .editable-column-cancel) i {
 	display: block;
 	cursor: pointer;
 }
@@ -81,7 +81,7 @@
 }
 
 .main-grid-row:hover i {
-	--ui-icon-set__icon-color: var(--ui-color-palette-gray-40) !important;
+	--ui-icon-set__icon-color: var(--ui-color-base-3) !important;
 }
 
 @keyframes rotate {

@@ -1,11 +1,17 @@
 BX.namespace('BX.Disk');
 BX.Disk.FolderListClass = (function() {
+	const folderInfoButtons = new WeakMap();
+	// Snapshots taken by the Delete key of the tile: the panel passes its own item node to the same method.
+	const tileDeleteSnapshots = new WeakSet();
+
 	const FolderListClass = function(parameters)
 	{
 		this.layout = parameters.layout || {};
 		this.errors = parameters.errors || [];
 		this.showSearchNotice = parameters.showSearchNotice;
 		this.information = parameters.information || '';
+		// BX.Disk.RightsPopup, built on the first opening of the rights
+		this.rightsPopup = null;
 
 		this.currentFolder = parameters.currentFolder || {};
 		this.gridId = parameters.gridId;
@@ -21,14 +27,19 @@ BX.Disk.FolderListClass = (function() {
 		{
 			this.commonGrid = new BX.Disk.Model.FolderList.CommonGrid({
 				instance: BX.Main.gridManager.getById(this.gridId).instance,
+				getReloadUrl: this.buildGridPageUrl.bind(this),
 			});
 		}
 		else
 		{
 			this.commonGrid = new BX.Disk.Model.FolderList.CommonGrid({
 				instance: BX.Main.tileGridManager.getById(this.gridId).instance,
+				getReloadUrl: this.buildGridPageUrl.bind(this),
 			});
 		}
+
+		this.destinationPickerSession = 0;
+		this.makeGridContainerFocusable();
 
 		this.filter = BX.Main.filterManager.getById(this.filterId);
 
@@ -44,6 +55,12 @@ BX.Disk.FolderListClass = (function() {
 		this.enabledModZip = parameters.enabledModZip || false;
 		this.enabledExternalLink = parameters.enabledExternalLink;
 		this.enabledObjectLock = parameters.enabledObjectLock;
+		this.destinationPickerEnabled = parameters.destinationPickerEnabled === true;
+		this.enabledDockedUploader = parameters.enabledDockedUploader || false;
+		// Server-built action opening the tariff limit popup; set only when the common
+		// storage is blocked, i.e. when the "Add" button leads to that popup too.
+		this.uploadBlocker = BX.type.isFunction(parameters.uploadBlocker) ? parameters.uploadBlocker : null;
+		this.componentId = parameters.componentId;
 		this.getFilesCountAndSize = parameters.getFilesCountAndSize || {};
 		this.cacheExternalLinks = {};
 		this.createBlankFileUrl = parameters.createBlankFileUrl;
@@ -77,7 +94,9 @@ BX.Disk.FolderListClass = (function() {
 		BX.Disk.Page.changeStorage(this.storage);
 
 		this.setEvents();
+		this.initFolderInfoButtons();
 		this.initActionPanel();
+		this.initFavorites(parameters.favorites);
 
 		if (this.shouldUseHistory())
 		{
@@ -136,6 +155,570 @@ BX.Disk.FolderListClass = (function() {
 		}
 
 		this.isViewByUnifiedLink = parameters.isViewByUnifiedLink ?? false;
+
+		// The folder this instance shows. BX.Disk.Page is document-wide and every instance
+		// (page + sliders) overwrites it, so the docked context is kept per instance.
+		this.dockedUploaderFolderId = this.currentFolder.id ?? null;
+
+		this.mountDockedUploader();
+		this.wireDockedUploaderTriggers();
+	};
+
+	FolderListClass.prototype.getDockedUploaderContext = function()
+	{
+		return {
+			storageId: this.storage.id,
+			folderId: this.dockedUploaderFolderId,
+			componentId: this.componentId,
+		};
+	};
+
+	// Follows the navigation of this instance only: a folder opened in a slider must not
+	// move the target of the page instance (AC-068).
+	FolderListClass.prototype.changeDockedUploaderFolder = function(folderId)
+	{
+		this.dockedUploaderFolderId = folderId ?? null;
+
+		if (this.enabledDockedUploader && BX.Disk.DockedUploader)
+		{
+			BX.Disk.DockedUploader.routeContext(this.getDockedUploaderContext());
+		}
+	};
+
+	// Mounts the document-level singleton widget (idempotent). Repeated calls from
+	// other folder.list instances (page + sliders) only route the default target.
+	FolderListClass.prototype.mountDockedUploader = function()
+	{
+		if (!this.enabledDockedUploader || !BX.Disk.DockedUploader)
+		{
+			return;
+		}
+
+		BX.Disk.DockedUploader.mount(this.getDockedUploaderContext());
+	};
+
+	// The widget itself is loaded on demand, so waiting for the gesture would delay the
+	// first row ("Analysing content...", AC-013). The points that precede the gesture -
+	// the "Upload file" trigger opening the system picker, a file drag entering the
+	// container - pull the bundle in beforehand. This is a prefetch and not an execution
+	// path: the result is dropped, and a stand serving a bundle without the method simply
+	// keeps loading on the gesture.
+	FolderListClass.prototype.warmUpDockedUploader = function()
+	{
+		if (!BX.Disk.DockedUploader || !BX.type.isFunction(BX.Disk.DockedUploader.warmUp))
+		{
+			return;
+		}
+
+		Promise.resolve(BX.Disk.DockedUploader.warmUp()).catch(() => {
+			// The gesture reports a failed load itself, so nothing is left to report here.
+		});
+	};
+
+	// The showcase answers a failed load of the widget bundle with this code and with no
+	// other (disk.docked-uploader, LOAD_FAILED_CODE). It is not a rejected upload: main.core
+	// keeps the rejected promise of the extension for the rest of the visit, so every later
+	// gesture of this page is answered from that memory and only a reload brings the widget
+	// back - which is what the phrase asks for.
+	const DOCKED_UPLOADER_BUNDLE_UNAVAILABLE = 'DISK_DOCKED_BUNDLE_UNAVAILABLE';
+
+	// Refusals of the whole REQUEST, each with the phrase that names its reason. They are
+	// the ones the widget cannot explain: the queue chain rolls its optimistic queue back on
+	// them, so there is no row left to carry the explanation and this notification is the
+	// only thing the user sees. Per-row domain refusals are deliberately absent - the widget
+	// shows those in the row they belong to - and so are the two request-level codes that
+	// name a programming error rather than something the user can act on
+	// (DISK_DOCKED_MISSING_TARGET, DISK_DOCKED_ROOT_DENIED).
+	//
+	// Three different conversations live here and are worded apart: a ceiling that is full
+	// (wait for the running uploads / send fewer at a time), a pace that is too fast (wait a
+	// minute), and a feature that is switched off portal-wide (reload, the classic uploader
+	// takes over).
+	const DOCKED_UPLOADER_REFUSAL_PHRASES = new Map([
+		[DOCKED_UPLOADER_BUNDLE_UNAVAILABLE, 'DISK_FOLDER_LIST_DOCKED_LOAD_FAILED'],
+		['DISK_DOCKED_LIMIT_USER', 'DISK_FOLDER_LIST_DOCKED_LIMIT_USER'],
+		['DISK_DOCKED_LIMIT_USER_RETAINED', 'DISK_FOLDER_LIST_DOCKED_LIMIT_USER_RETAINED'],
+		['DISK_DOCKED_LIMIT_BATCH', 'DISK_FOLDER_LIST_DOCKED_LIMIT_BATCH'],
+		['DISK_DOCKED_LIMIT_PATH', 'DISK_FOLDER_LIST_DOCKED_LIMIT_PATH'],
+		['DISK_DOCKED_RATE_LIMIT', 'DISK_FOLDER_LIST_DOCKED_RATE_LIMIT'],
+		['DISK_DOCKED_DISABLED', 'DISK_FOLDER_LIST_DOCKED_DISABLED'],
+	]);
+
+	// Instances with wired triggers, in wiring order (page first, then sliders). Only used
+	// to route triggers of surfaces that name no owner.
+	const dockedUploaderInstances = [];
+
+	// Nothing tells the component that an instance is gone - a slider is destroyed with
+	// everything inside it - so the registry is swept where it is read. filter() hands the
+	// sweep a copy, so the entries take themselves off it as they go.
+	const sweepDeadDockedUploaderInstances = function()
+	{
+		dockedUploaderInstances
+			.filter((instance) => instance.isDockedUploaderDetached())
+			.forEach((instance) => instance.unwireDockedUploaderTriggers());
+	};
+
+	// Wires the user-facing upload triggers to the docked widget (AC-057): the "Upload
+	// file" menu/empty-state entry (reusing the same onDiskUploadPopupShow signal the
+	// legacy input listened to) and drag&drop onto the Disk container. The widget itself is
+	// a document-level singleton, but the triggers are not: each instance (page, slider)
+	// wires its own container and menu and enqueues with its own context (AC-068/AC-070).
+	// When the flag is off nothing is wired and the legacy input/DnD stay in charge -
+	// folder_list.php owns that ownership boundary, so at most one uploader is ever mounted.
+	FolderListClass.prototype.wireDockedUploaderTriggers = function()
+	{
+		if (!this.enabledDockedUploader || !BX.Disk.DockedUploader)
+		{
+			return;
+		}
+
+		this.dockedUploaderContainer = this.findDockedUploaderContainer();
+		// What says the instance is still here. The grid container is the one node every
+		// layout has - the trashcan included, where no drop zone is bound at all - and it
+		// leaves the document with the markup of its own instance. A reload does not take
+		// it away: the core replaces the rows inside it, not the node.
+		this.dockedUploaderGridNode = this.commonGrid.getContainer();
+		dockedUploaderInstances.push(this);
+
+		this.dockedUploaderInput = this.createDockedUploaderFileTrigger();
+		this.dockedUploaderInputHolder = BX.create('div', { style: { display: 'none' } });
+		document.body.appendChild(this.dockedUploaderInputHolder);
+		this.dockedUploaderInputHolder.appendChild(this.dockedUploaderInput);
+
+		// window outlives the instance, so both handlers are kept: bind() answers with
+		// another function every time, and one that is not kept can never be taken off.
+		this.dockedUploaderPopupShowHandler = this.showDockedUploaderFileTrigger.bind(this);
+		this.dockedUploaderPopupCloseHandler = this.hideDockedUploaderFileTrigger.bind(this);
+
+		BX.addCustomEvent(window, 'onDiskUploadPopupShow', this.dockedUploaderPopupShowHandler);
+		BX.addCustomEvent(window, 'onDiskUploadPopupClose', this.dockedUploaderPopupCloseHandler);
+
+		this.bindDockedUploaderDropZone();
+	};
+
+	// A closed slider that the panel keeps for reuse stays in the document and is opened
+	// again with the very same instance, so being closed is not what makes an instance
+	// dead - being taken out of the document is.
+	FolderListClass.prototype.isDockedUploaderDetached = function()
+	{
+		return Boolean(this.dockedUploaderGridNode) && !document.contains(this.dockedUploaderGridNode);
+	};
+
+	// Takes off everything wireDockedUploaderTriggers put on. The drop zone handlers are
+	// left to the detached container: main.core holds them in a WeakMap keyed by the node,
+	// so letting go of the node is what releases them - and the zone of a dead instance
+	// receives no events anyway.
+	FolderListClass.prototype.unwireDockedUploaderTriggers = function()
+	{
+		const index = dockedUploaderInstances.indexOf(this);
+		if (index === -1)
+		{
+			return;
+		}
+
+		dockedUploaderInstances.splice(index, 1);
+
+		BX.removeCustomEvent(window, 'onDiskUploadPopupShow', this.dockedUploaderPopupShowHandler);
+		BX.removeCustomEvent(window, 'onDiskUploadPopupClose', this.dockedUploaderPopupCloseHandler);
+
+		if (this.dockedUploaderDropCueHideTimer)
+		{
+			clearTimeout(this.dockedUploaderDropCueHideTimer);
+			this.dockedUploaderDropCueHideTimer = null;
+		}
+
+		this.unbindDockedUploaderTriggerActivation();
+
+		// A shown trigger holds the input instead of the holder, so it is taken off itself.
+		BX.remove(this.dockedUploaderInput);
+		BX.remove(this.dockedUploaderInputHolder);
+
+		this.dockedUploaderPopupShowHandler = null;
+		this.dockedUploaderPopupCloseHandler = null;
+		this.dockedUploaderInput = null;
+		this.dockedUploaderInputHolder = null;
+		this.dockedUploaderContainer = null;
+		this.dockedUploaderDropZone = null;
+		this.dockedUploaderGridNode = null;
+	};
+
+	// The Disk container of this instance: on a page the site template wraps the component
+	// in #bx-disk-container, in a slider the template prints its own around the grid. It is
+	// looked up from the grid of this instance, because getElementById would hand every
+	// instance the first container in the document.
+	//
+	// Spaces wraps the component in markup of its own and prints no such container at all,
+	// so there the zone falls back to the file list of only_grid.php - one node per
+	// instance, reached by the same walk up from its own grid. The container is tried first
+	// and the two are deliberately not merged into one closest() selector list: the file
+	// list is the nearer ancestor, so a list would shrink the zone of the Disk page from
+	// the whole container to the grid alone.
+	//
+	// The fallback stops at the trashcan, where there is no folder to upload into. Its page
+	// prints no #bx-disk-container either, so today it has no zone by accident of the
+	// markup; the gate keeps that, deliberately, instead of handing the trashcan a working
+	// drop zone. A trashcan that does have the container (a slider) keeps what it has -
+	// the gate belongs to the fallback, not to the binding.
+	FolderListClass.prototype.findDockedUploaderContainer = function()
+	{
+		const grid = this.commonGrid.getContainer();
+		if (!grid)
+		{
+			return null;
+		}
+
+		const container = grid.closest('#bx-disk-container');
+		if (container)
+		{
+			return container;
+		}
+
+		return this.isTrashMode ? null : grid.closest('.bx-disk-interface-filelist');
+	};
+
+	// Which instance a trigger belongs to. Our own surfaces name their component; a surface
+	// that names none (spaces toolbar, disk.documents) is matched by the container holding
+	// its node, and a node outside every container falls to the first instance still wired -
+	// the legacy single-owner behaviour, so exactly one instance answers such a trigger.
+	FolderListClass.prototype.ownsDockedUploaderTrigger = function(node, componentId)
+	{
+		sweepDeadDockedUploaderInstances();
+
+		// A dead instance answers nothing, whoever the trigger names: componentId is one
+		// constant for the whole document, so it cannot tell a dead instance from a live one
+		// either.
+		if (!dockedUploaderInstances.includes(this))
+		{
+			return false;
+		}
+
+		if (componentId)
+		{
+			return componentId === this.componentId;
+		}
+
+		const owner = dockedUploaderInstances.find((instance) => instance.containsDockedUploaderNode(node));
+
+		return owner ? owner === this : dockedUploaderInstances[0] === this;
+	};
+
+	FolderListClass.prototype.containsDockedUploaderNode = function(node)
+	{
+		return Boolean(node && this.dockedUploaderContainer && this.dockedUploaderContainer.contains(node));
+	};
+
+	// A transparent file input overlaid over the "Upload file" node: a click on the node
+	// lands on the input and opens the native picker, then the selection goes straight
+	// into the docked queue.
+	//
+	// It is a pointer target and nothing else. Left in the tab order it puts an invisible
+	// control (opacity 0, no focus ring) on the way of a keyboard user, and being announced
+	// inside the menu item it overlays it doubles the name of that item ("File File", with a
+	// focusable button nested in a menuitem). Out of both trees, the item alone is what the
+	// user meets - and what carries the gesture to the input, see the activation below.
+	FolderListClass.prototype.createDockedUploaderFileTrigger = function()
+	{
+		const input = BX.create('input', {
+			props: { type: 'file', multiple: true },
+			attrs: { tabindex: '-1', 'aria-hidden': 'true' },
+			dataset: { testid: 'disk-docked-uploader-file-input' },
+			style: {
+				position: 'absolute',
+				top: '0',
+				left: '0',
+				width: '100%',
+				height: '100%',
+				margin: '0',
+				padding: '0',
+				opacity: '0',
+				cursor: 'pointer',
+			},
+		});
+
+		BX.bind(input, 'change', this.onDockedUploaderInputChange.bind(this));
+
+		return input;
+	};
+
+	FolderListClass.prototype.onDockedUploaderInputChange = function(event)
+	{
+		const input = event.target;
+		if (!input || !input.files || input.files.length === 0)
+		{
+			return;
+		}
+
+		this.handleDockedUploaderResult(
+			BX.Disk.DockedUploader.pickFromInput(input.files, this.getDockedUploaderContext()),
+		);
+
+		// Reset so re-picking the same file fires change again (LBS section 2 U1 parity).
+		input.value = '';
+	};
+
+	FolderListClass.prototype.showDockedUploaderFileTrigger = function(node, componentId)
+	{
+		if (!node || !this.dockedUploaderInput || !this.ownsDockedUploaderTrigger(node, componentId))
+		{
+			return;
+		}
+
+		// The user is picking a file in the system dialog right now.
+		this.warmUpDockedUploader();
+
+		BX.style(node, 'position', 'relative');
+		node.appendChild(this.dockedUploaderInput);
+		this.bindDockedUploaderTriggerActivation(node);
+	};
+
+	// Carries a keyboard activation of the trigger down to the input. A pointer click needs
+	// nothing: the input covers the node and receives the click itself. A keyboard one lands
+	// on the menu item (main.popup activates the focused item by click()ing its container),
+	// which is an ANCESTOR of the input, so the event never reaches it on its own.
+	FolderListClass.prototype.bindDockedUploaderTriggerActivation = function(node)
+	{
+		this.unbindDockedUploaderTriggerActivation();
+
+		// The item is what the menu focuses and clicks; a surface with no menu around it
+		// (the empty-state block) forwards from the node itself.
+		const trigger = node.closest('.menu-popup-item') || node;
+
+		this.dockedUploaderTriggerNode = trigger;
+		this.dockedUploaderTriggerClickHandler = (event) => {
+			// The click of a pointer already went to the input, and forwarding it back would
+			// open the system dialog a second time.
+			if (this.dockedUploaderInput && event.target !== this.dockedUploaderInput)
+			{
+				this.dockedUploaderInput.click();
+			}
+		};
+
+		BX.bind(trigger, 'click', this.dockedUploaderTriggerClickHandler);
+	};
+
+	FolderListClass.prototype.unbindDockedUploaderTriggerActivation = function()
+	{
+		if (this.dockedUploaderTriggerNode && this.dockedUploaderTriggerClickHandler)
+		{
+			BX.unbind(this.dockedUploaderTriggerNode, 'click', this.dockedUploaderTriggerClickHandler);
+		}
+
+		this.dockedUploaderTriggerNode = null;
+		this.dockedUploaderTriggerClickHandler = null;
+	};
+
+	FolderListClass.prototype.hideDockedUploaderFileTrigger = function(node, componentId)
+	{
+		if (!this.dockedUploaderInputHolder || !this.dockedUploaderInput)
+		{
+			return;
+		}
+
+		if (!this.ownsDockedUploaderTrigger(node, componentId))
+		{
+			return;
+		}
+
+		this.unbindDockedUploaderTriggerActivation();
+		this.dockedUploaderInputHolder.appendChild(this.dockedUploaderInput);
+	};
+
+	FolderListClass.prototype.bindDockedUploaderDropZone = function()
+	{
+		const zone = this.dockedUploaderContainer;
+		if (!zone)
+		{
+			return;
+		}
+
+		this.dockedUploaderDropZone = zone;
+		this.dockedUploaderDropCueHideTimer = null;
+
+		// The cue is positioned against the zone, and the file list Spaces falls back to is
+		// no containing block of its own, unlike #bx-disk-container.
+		BX.addClass(zone, 'disk-folder-list-drop-zone');
+		zone.appendChild(this.createDockedUploaderDropOverlay());
+
+		BX.bind(zone, 'dragenter', this.onDockedUploaderDragEnter.bind(this));
+		BX.bind(zone, 'dragover', this.onDockedUploaderDragOver.bind(this));
+		BX.bind(zone, 'dragleave', this.onDockedUploaderDragLeave.bind(this));
+		BX.bind(zone, 'drop', this.onDockedUploaderDrop.bind(this));
+	};
+
+	// Full-container drop cue shown while an OS file drag hovers the Disk grid. The inner
+	// block sticks to the viewport so the hint stays visible when the container is taller
+	// than the screen. Visibility is driven by the disk-folder-list-drop-target class.
+	FolderListClass.prototype.createDockedUploaderDropOverlay = function()
+	{
+		return BX.create('div', {
+			props: { className: 'disk-folder-list-drop-overlay' },
+			dataset: { testid: 'disk-docked-uploader-drop-overlay' },
+			children: [
+				BX.create('div', {
+					props: { className: 'disk-folder-list-drop-overlay__content' },
+					children: [
+						BX.create('div', {
+							props: { className: 'disk-folder-list-drop-overlay__title' },
+							text: BX.message('DISK_FOLDER_LIST_DOCKED_DROPZONE_TITLE'),
+						}),
+						BX.create('div', {
+							props: { className: 'disk-folder-list-drop-overlay__descr' },
+							text: BX.message('DISK_FOLDER_LIST_DOCKED_DROPZONE_DESCR'),
+						}),
+					],
+				}),
+			],
+		});
+	};
+
+	// Only OS file drags carry a "Files" data type; internal grid item drags (move/copy)
+	// do not, so they are left untouched (no preventDefault, no capture).
+	FolderListClass.prototype.isDockedUploaderFileDrag = function(event)
+	{
+		const transfer = event.dataTransfer;
+		if (!transfer || !transfer.types)
+		{
+			return false;
+		}
+
+		return Array.prototype.indexOf.call(transfer.types, 'Files') !== -1;
+	};
+
+	FolderListClass.prototype.onDockedUploaderDragEnter = function(event)
+	{
+		if (!this.isDockedUploaderFileDrag(event))
+		{
+			return;
+		}
+
+		// A blocked storage still intercepts the drag, otherwise the browser would open the
+		// dropped file; the cue stays hidden because nothing will be queued.
+		event.preventDefault();
+		if (this.uploadBlocker)
+		{
+			return;
+		}
+
+		// Hundreds of milliseconds are left until the drop - enough for the bundle to arrive.
+		this.warmUpDockedUploader();
+
+		this.showDockedUploaderDropCue();
+	};
+
+	FolderListClass.prototype.onDockedUploaderDragOver = function(event)
+	{
+		if (!this.isDockedUploaderFileDrag(event))
+		{
+			return;
+		}
+
+		event.preventDefault();
+		if (event.dataTransfer)
+		{
+			// dropEffect 'none' would suppress the drop event itself, so the blocked branch
+			// keeps 'copy' and answers the drop with the limit popup.
+			event.dataTransfer.dropEffect = 'copy';
+		}
+
+		if (this.uploadBlocker)
+		{
+			return;
+		}
+
+		this.showDockedUploaderDropCue();
+	};
+
+	FolderListClass.prototype.onDockedUploaderDragLeave = function()
+	{
+		// Moving the pointer between the container and its children fires a leave immediately
+		// followed by an enter/over, so hiding is debounced and gets cancelled by the next
+		// enter/over (legacy _prepareLeave/_cancelLeave behaviour).
+		this.scheduleDockedUploaderDropCueHide();
+	};
+
+	FolderListClass.prototype.onDockedUploaderDrop = function(event)
+	{
+		if (!this.isDockedUploaderFileDrag(event))
+		{
+			return;
+		}
+
+		event.preventDefault();
+		this.hideDockedUploaderDropCue();
+
+		// Tariff parity with the "Add" button (ERR-016): on a blocked common storage the drop
+		// opens the same limit popup instead of queueing bytes that the commit would reject.
+		if (this.uploadBlocker)
+		{
+			this.uploadBlocker();
+
+			return;
+		}
+
+		this.handleDockedUploaderResult(
+			BX.Disk.DockedUploader.pickFromDrop(event.dataTransfer, this.getDockedUploaderContext()),
+		);
+	};
+
+	FolderListClass.prototype.showDockedUploaderDropCue = function()
+	{
+		if (this.dockedUploaderDropCueHideTimer)
+		{
+			clearTimeout(this.dockedUploaderDropCueHideTimer);
+			this.dockedUploaderDropCueHideTimer = null;
+		}
+
+		BX.addClass(this.dockedUploaderDropZone, 'disk-folder-list-drop-target');
+	};
+
+	FolderListClass.prototype.scheduleDockedUploaderDropCueHide = function()
+	{
+		if (this.dockedUploaderDropCueHideTimer)
+		{
+			clearTimeout(this.dockedUploaderDropCueHideTimer);
+		}
+
+		this.dockedUploaderDropCueHideTimer = setTimeout(this.hideDockedUploaderDropCue.bind(this), 100);
+	};
+
+	FolderListClass.prototype.hideDockedUploaderDropCue = function()
+	{
+		if (this.dockedUploaderDropCueHideTimer)
+		{
+			clearTimeout(this.dockedUploaderDropCueHideTimer);
+			this.dockedUploaderDropCueHideTimer = null;
+		}
+
+		BX.removeClass(this.dockedUploaderDropZone, 'disk-folder-list-drop-target');
+	};
+
+	FolderListClass.prototype.handleDockedUploaderResult = function(result)
+	{
+		Promise.resolve(result)
+			.then((errorCode) => {
+				if (errorCode)
+				{
+					this.notifyDockedUploaderError(errorCode);
+				}
+			})
+			.catch(() => {
+				this.notifyDockedUploaderError();
+			});
+	};
+
+	FolderListClass.prototype.notifyDockedUploaderError = function(errorCode)
+	{
+		if (!BX.Disk || !BX.type.isFunction(BX.Disk.showModalWithStatusAction))
+		{
+			return;
+		}
+
+		// Every other code is a domain refusal the widget itself shows in the row it belongs
+		// to, so those keep the generic notification the empty message stands for.
+		const phrase = DOCKED_UPLOADER_REFUSAL_PHRASES.get(errorCode);
+		const message = phrase ? BX.message(phrase) : '';
+
+		BX.Disk.showModalWithStatusAction({ status: 'error', message });
 	};
 
 	FolderListClass.prototype.openSharingPopup = function(params)
@@ -160,6 +743,21 @@ BX.Disk.FolderListClass = (function() {
 			.catch((error) => {
 				console.error('Failed to open disk.sharing-access-popup', error);
 			});
+	};
+
+	FolderListClass.prototype.closeRowActionsMenu = function(objectId)
+	{
+		const id = String(objectId);
+
+		if (BX.Main.gridManager)
+		{
+			BX.Main.gridManager.getById(this.gridId)?.instance?.getRows().getById(id)?.closeActionsMenu();
+		}
+
+		if (BX.Main.tileGridManager)
+		{
+			BX.Main.tileGridManager.getInstanceById(this.gridId)?.getItem(id)?.destroyActionsMenu();
+		}
 	};
 
 	FolderListClass.prototype.rerunFilter = function()
@@ -202,15 +800,23 @@ BX.Disk.FolderListClass = (function() {
 						this.runCommandOnObjectId(command, number[1]);
 					}
 					else if (command // we didn't find object on current page. May be it will be shown after reload :)
-						&& window.BXIM && BXIM.isOpenNotify())
+						&& window.BXIM && BX.type.isFunction(BXIM.isOpenNotify) && BXIM.isOpenNotify())
 					{
 						document.location.reload();
-						BXIM.closeMessenger();
+						if (BX.type.isFunction(BXIM.closeMessenger))
+						{
+							BXIM.closeMessenger();
+						}
 					}
 				}
 			}
 
-			if (window.BXIM && BXIM.isOpenNotify())
+			if (
+				window.BXIM
+				&& BX.type.isFunction(BXIM.isOpenNotify)
+				&& BX.type.isFunction(BXIM.closeMessenger)
+				&& BXIM.isOpenNotify()
+			)
 			{
 				BXIM.closeMessenger();
 			}
@@ -245,9 +851,18 @@ BX.Disk.FolderListClass = (function() {
 
 	FolderListClass.prototype.setEvents = function()
 	{
+		this.bindPrivateSharingRefresh();
 		BX.bind(this.getFilesCountAndSize.button, 'click', BX.proxy(this.onClickGetFilesCountAndSizeButtonButton, this));
 		BX.bind(window, 'hashchange', BX.proxy(this.onHashChange, this));
 		BX.bindDelegate(this.commonGrid.getContainer(), 'click', { className: 'js-disk-grid-open-folder' }, this.openGridFolder.bind(this));
+		['click', 'dblclick', 'mousedown', 'keydown'].forEach((eventName) => {
+			BX.bind(
+				this.commonGrid.getContainer(),
+				eventName,
+				this.handleFolderInfoEvent.bind(this),
+				true,
+			);
+		});
 		BX.bind(this.sort.layout.label, 'click', this.showGridSortingMenu.bind(this));
 
 		for (let i = 0; i < this.layout.changeViewButtons.length; ++i)
@@ -290,12 +905,106 @@ BX.Disk.FolderListClass = (function() {
 		BX.addCustomEvent('Disk.Breadcrumbs:onClickBreadcrumb', this.handleClickOnBreadcrumb.bind(this));
 		BX.addCustomEvent(this.commonGrid.instance, 'TileGrid.Grid:onItemRemove', this.handleItemRemoveByTileGrid.bind(this));
 		BX.addCustomEvent(this.commonGrid.instance, 'TileGrid.Grid:onItemMove', this.onItemMove.bind(this));
+		this.bindTileDeleteKey();
 
 		BX.addCustomEvent('Disk:onChangeDocumentService', this.onChangeDocumentService.bind(this));
 		BX.addCustomEvent('Disk.FolderListClass:onFolderBeforeOpen', this.updateViewControlsHref.bind(this));
 		BX.addCustomEvent('Disk.FolderListClass:onPopState', this.updateViewControlsHref.bind(this));
 
 		BX.addCustomEvent(window, 'onDiskUploadAgentInitialized', this.onDiskUploadAgentInitialized.bind(this));
+		// Every show: an item whose look failed to load on the first one is tried again on the next one.
+		BX.addCustomEvent('onPopupShow', this.onBitrixGptMenuShow.bind(this));
+	};
+
+	FolderListClass.prepareBitrixGptAction = async function(action, surface)
+	{
+		if (!action || action.id !== 'bitrixgpt')
+		{
+			return false;
+		}
+
+		try
+		{
+			// Only the look and the click handler: the chat itself is prepared by the click.
+			const { fileChatCoordinator, applyFileChatMenuItemLook } = await BX.Runtime.loadExtension('disk.aiassistant');
+			Object.assign(action, {
+				className: 'disk-folder-list-context-menu-item',
+				onclick: () => {
+					// The coordinator prepares the chat and shows its error itself, and only this click asks for it.
+					fileChatCoordinator.open({
+						entryPoint: 'disk.file-chat',
+						fileId: action.fileId,
+						surface,
+					}).catch(() => {});
+				},
+			});
+			applyFileChatMenuItemLook(action);
+
+			return true;
+		}
+		catch
+		{
+			// The menu is being opened, nobody has asked for BitrixGPT yet: it goes without the item.
+			return false;
+		}
+	};
+
+	// The item stands right above Delete, or last when the menu has no Delete.
+	FolderListClass.addBitrixGptMenuItem = function(menu, action)
+	{
+		if (menu && action && !menu.getMenuItem('bitrixgpt'))
+		{
+			menu.addMenuItem(action, 'delete');
+		}
+	};
+
+	// The item goes to the menu it was prepared for, and only while that menu is on screen: the
+	// menu may close or be dropped while the look loads, and its next show offers the item again.
+	FolderListClass.offerBitrixGptMenuItem = function(menu, action, prepare)
+	{
+		if (!menu || !action || menu.getMenuItem('bitrixgpt'))
+		{
+			return Promise.resolve(false);
+		}
+
+		return prepare().then((isReady) => {
+			if (!isReady || !menu.getPopupWindow().isShown())
+			{
+				return false;
+			}
+
+			FolderListClass.addBitrixGptMenuItem(menu, action);
+
+			return true;
+		});
+	};
+
+	FolderListClass.prototype.prepareBitrixGptAction = function(action, surface = 'disk.folder.list')
+	{
+		return FolderListClass.prepareBitrixGptAction(action, surface);
+	};
+
+	FolderListClass.prototype.onBitrixGptMenuShow = function(popup)
+	{
+		const popupId = String(popup.getId());
+		const rowMenuPrefix = 'menu-popup-main-grid-actions-menu-';
+		if (!this.commonGrid.isGrid() || !popupId.startsWith(rowMenuPrefix))
+		{
+			return Promise.resolve(false);
+		}
+
+		// The menu is taken by the popup on screen: once the grid redraws the row, the row hands
+		// out a new menu that nobody sees.
+		const menu = BX.Main.MenuManager.getMenuById(popupId.replace(/^menu-popup-/, ''));
+		if (menu?.getPopupWindow() !== popup)
+		{
+			return Promise.resolve(false);
+		}
+
+		const row = this.commonGrid.instance.getRows().getById(popupId.slice(rowMenuPrefix.length));
+		const action = (row?.getActions() || []).find((item) => item.id === 'bitrixgpt');
+
+		return FolderListClass.offerBitrixGptMenuItem(menu, action, () => this.prepareBitrixGptAction(action));
 	};
 
 	FolderListClass.prototype.initActionPanel = function()
@@ -324,6 +1033,7 @@ BX.Disk.FolderListClass = (function() {
 			return;
 		}
 
+		this.invalidatePrivateSharingRefresh();
 		this.cancelSearchSession();
 		this.isFiltetedFolderList = true;
 		promise.then(() => {
@@ -344,7 +1054,7 @@ BX.Disk.FolderListClass = (function() {
 		{
 			this.commonGrid.instance.blockSorting();
 		}
-		this.sort.layout.label.style.pointerEvents = 'none';
+		this.sort.layout.label.disabled = true;
 	};
 
 	FolderListClass.prototype.unblockSorting = function()
@@ -353,7 +1063,7 @@ BX.Disk.FolderListClass = (function() {
 		{
 			this.commonGrid.instance.unblockSorting();
 		}
-		this.sort.layout.label.style.pointerEvents = null;
+		this.sort.layout.label.disabled = false;
 	};
 
 	const _getSymlinksUnderObjectId = [];
@@ -450,25 +1160,47 @@ BX.Disk.FolderListClass = (function() {
 			return;
 		}
 
+		if (this.favorites)
+		{
+			this.favorites.setFilterActive(this.isFavoritesFilterApplied(filter));
+		}
+
+		this.invalidatePrivateSharingRefresh();
 		this.cancelSearchSession();
+		let session = null;
+		let folder = null;
+		if (this.needRunFilterUnderLinks())
+		{
+			this.runAfterFilterOpenFolder = this.resetFilter.bind(this);
+			folder = BX.Disk.Page.getFolder();
+			folder.link = window.location.pathname.toString();
+			session = this.beginSearchSession(folder);
+		}
 
 		if (this.commonGrid.isTile())
 		{
 			promise = promise.then(() => {
-				return this.commonGrid.reload();
+				const reloadData = {};
+				if (this.isCurrentSearchSession(session))
+				{
+					session.requestData = reloadData;
+				}
+
+				return this.commonGrid.reload(null, reloadData);
 			});
+
+			if (this.favorites)
+			{
+				promise.then(() => {
+					this.mountFavoriteStars();
+				});
+			}
 		}
 
-		if (!this.needRunFilterUnderLinks())
+		if (!session)
 		{
 			return;
 		}
-
-		this.runAfterFilterOpenFolder = this.resetFilter.bind(this);
-
-		const folder = BX.Disk.Page.getFolder();
-		folder.link = window.location.pathname.toString();
-		const session = this.beginSearchSession(folder);
 
 		promise.then(() => {
 			if (!this.isCurrentSearchSession(session))
@@ -512,12 +1244,13 @@ BX.Disk.FolderListClass = (function() {
 			});
 		});
 
-		const finishSearch = () => {
-			this.finishSearchSession(session);
-		};
 		queue.then(
-			finishSearch,
-			finishSearch,
+			() => {
+				this.finishSearchSession(session, true);
+			},
+			() => {
+				this.finishSearchSession(session);
+			},
 		);
 
 		startPromise.fulfill();
@@ -536,6 +1269,18 @@ BX.Disk.FolderListClass = (function() {
 		const grid = this.commonGrid.instance;
 		const data = {
 			viewGridStorageId: BX.Disk.Page.getStorage().id,
+		};
+		const source = { url: symlink.link, data };
+		this.activeSearchSession.requestData = data;
+		const rememberSource = () => {
+			if (this.isCurrentSearchSession(session))
+			{
+				this.privateSharingSearchSources = this.privateSharingSearchSources || [];
+				if (!this.privateSharingSearchSources.some((entry) => entry.url === source.url))
+				{
+					this.privateSharingSearchSources.push(source);
+				}
+			}
 		};
 
 		if (!isLast && this.commonGrid.countItems() > 0)
@@ -557,6 +1302,7 @@ BX.Disk.FolderListClass = (function() {
 						if (this.isCurrentSearchSession(session))
 						{
 							this.applySearchResponse(session, gridData.getResponse());
+							rememberSource();
 						}
 
 						requestPromise.fulfill();
@@ -588,6 +1334,7 @@ BX.Disk.FolderListClass = (function() {
 						if (this.isCurrentSearchSession(session))
 						{
 							this.applySearchResponse(session, response);
+							rememberSource();
 						}
 
 						requestPromise.fulfill();
@@ -622,24 +1369,25 @@ BX.Disk.FolderListClass = (function() {
 				throw new TypeError('Invalid connected folder search response');
 			}
 
-			if (
-				bodyRows.length === 0
-				|| (
-					bodyRows.length === 1
-					&& BX.hasClass(bodyRows[0], grid.settings.get('classEmptyRows'))
-				)
-			)
+			// an empty answer still carries the template row next to the empty stub
+			const dataRows = bodyRows.filter((row) => {
+				return BX.Dom.attr(row, 'data-id') !== 'template_0'
+					&& !BX.hasClass(row, grid.settings.get('classEmptyRows'));
+			});
+
+			if (dataRows.length === 0)
 			{
 				return true;
 			}
 
 			BX.remove(BX.Grid.Utils.getByClass(grid.getContainer(), grid.settings.get('classEmptyRows'), true));
-			grid.adjustEmptyTable(bodyRows);
-			grid.getUpdater().appendBodyRows(bodyRows);
+			grid.adjustEmptyTable(dataRows);
+			grid.getUpdater().appendBodyRows(dataRows);
 			grid.getRows().reset();
 			grid.bindOnRowEvents();
 			grid.updateCounterDisplayed();
 			grid.updateCounterSelected();
+			this.initFolderInfoButtons();
 
 			return true;
 		}
@@ -703,21 +1451,19 @@ BX.Disk.FolderListClass = (function() {
 
 		if (!uls) return;
 
-		const viewControls = document.querySelectorAll('.disk-folder-list-view .disk-folder-list-view-item');
-
-		for (const viewControl of viewControls)
+		for (const viewButton of this.layout.changeViewButtons)
 		{
-			if (!viewControl.href) continue;
+			if (!viewButton.dataset.viewUrl) continue;
 
-			const viewControlUrl = new URL(viewControl.href);
-			const viewControlSearchParams = new URLSearchParams(viewControlUrl.search);
-			const viewControlUls = viewControlSearchParams.get('_uls');
+			const viewButtonUrl = new URL(viewButton.dataset.viewUrl, document.location.href);
+			const viewButtonSearchParams = new URLSearchParams(viewButtonUrl.search);
+			const viewButtonUls = viewButtonSearchParams.get('_uls');
 
-			if (!viewControlUls || viewControlUls === uls) continue;
+			if (!viewButtonUls || viewButtonUls === uls) continue;
 
-			viewControlSearchParams.set('_uls', uls);
+			viewButtonSearchParams.set('_uls', uls);
 
-			viewControl.href = `?${viewControlSearchParams.toString()}`;
+			viewButton.dataset.viewUrl = `?${viewButtonSearchParams.toString()}`;
 		}
 	};
 
@@ -733,24 +1479,229 @@ BX.Disk.FolderListClass = (function() {
 		fileUpload.updateUls(uls);
 	};
 
-	FolderListClass.prototype.onItemMove = function(sourceItem, destinationItem)
+	const TILE_MOVE_FAILURES_SHOWN = 5;
+	const TILE_MOVE_NOTIFICATION_DELAY = 6000;
+
+	FolderListClass.prototype.onItemMove = function(sourceItem, destinationItem, grid)
 	{
 		if (this.isTrashMode)
 		{}
 		else
 		{
+			const batch = this.getTileMoveBatch(destinationItem);
+			const index = batch.start();
+			// The card taken out still fades in the document, with the focus it may hold.
+			const heldFocus = this.tileHoldsFocus(sourceItem);
+
 			BX.ajax.runAction('disk.api.commonActions.move', {
 				analyticsLabel: 'folder.list.dd',
 				data: {
 					objectId: sourceItem.getId(),
 					toFolderId: destinationItem.getId(),
 				},
-			});
+			}).then(
+				() => this.finishTileMove(batch),
+				(response) => {
+					// BX.Promise swallows the exceptions of the handlers: the drop is closed whatever happens.
+					try
+					{
+						batch.fail(index, sourceItem.title, this.getTileMoveErrorReason(response));
+						this.restoreRejectedTile(batch, grid, sourceItem, heldFocus);
+					}
+					finally
+					{
+						this.finishTileMove(batch);
+					}
+				},
+			);
 		}
+	};
+
+	/**
+	 * The grid moves every selected card of one drop in a synchronous loop, so the moves of one drop are the ones
+	 * started before the next microtask; their failures go in one notification.
+	 */
+	FolderListClass.prototype.getTileMoveBatch = function(destinationItem)
+	{
+		if (this.tileMoveBatch)
+		{
+			return this.tileMoveBatch;
+		}
+
+		const batch = {
+			destination: destinationItem.title,
+			count: 0,
+			pending: 0,
+			failures: [],
+			open: true,
+			reloaded: false,
+			notified: false,
+			start()
+			{
+				this.pending += 1;
+
+				return this.count++;
+			},
+			fail(index, name, reason)
+			{
+				this.failures.push({ index, name, reason });
+			},
+			finish()
+			{
+				this.pending -= 1;
+			},
+			close()
+			{
+				this.open = false;
+			},
+			// true only for the first call: the notification and the reload are made once per drop
+			markNotified()
+			{
+				const isFirst = !this.notified;
+				this.notified = true;
+
+				return isFirst;
+			},
+			markReloaded()
+			{
+				const isFirst = !this.reloaded;
+				this.reloaded = true;
+
+				return isFirst;
+			},
+		};
+		this.tileMoveBatch = batch;
+
+		queueMicrotask(() => {
+			batch.close();
+			if (this.tileMoveBatch === batch)
+			{
+				this.tileMoveBatch = null;
+			}
+			this.flushTileMoveBatch(batch);
+		});
+
+		return batch;
+	};
+
+	FolderListClass.prototype.finishTileMove = function(batch)
+	{
+		batch.finish();
+		this.flushTileMoveBatch(batch);
+	};
+
+	FolderListClass.prototype.flushTileMoveBatch = function(batch)
+	{
+		if (batch.open || batch.pending > 0 || batch.failures.length === 0 || !batch.markNotified())
+		{
+			return;
+		}
+
+		this.showTileMoveErrorNotification(batch);
+	};
+
+	/**
+	 * The card was taken out when it was dropped: it comes back with the favorite mark of the store, which the star
+	 * of the card may have changed after the card was drawn.
+	 */
+	FolderListClass.prototype.syncTileBeforeRestore = function(item)
+	{
+		const state = this.favorites?.isFavorite?.(Number(item.getId()));
+		if (BX.type.isBoolean(state) && BX.type.isBoolean(item.isFavorite))
+		{
+			// eslint-disable-next-line no-param-reassign -- the card taken out keeps its fields and comes back with them
+			item.isFavorite = state;
+		}
+	};
+
+	FolderListClass.prototype.tileHoldsFocus = function(item)
+	{
+		const container = item?.layout?.container;
+
+		return BX.type.isElementNode(container) && container.contains(document.activeElement);
+	};
+
+	FolderListClass.prototype.restoreRejectedTile = function(batch, grid, item, heldFocus = false)
+	{
+		const tileGrid = grid || this.commonGrid.instance;
+		if (BX.type.isFunction(tileGrid.restoreItem))
+		{
+			this.syncTileBeforeRestore(item);
+			// false: the list has changed meanwhile and no longer has the place of the card
+			const restored = tileGrid.restoreItem(item);
+			// The card comes back in a new node, and the focus its old node held fell on the body:
+			// it goes to the actions button of the card, unless the user has put it elsewhere (WCAG 2.4.3).
+			if (restored && heldFocus && this.focusFellNowhere())
+			{
+				const button = this.getDestinationPickerInitiator(item.getId());
+				if (button)
+				{
+					BX.focus(button);
+				}
+			}
+		}
+		else if (batch.markReloaded())
+		{
+			this.commonGrid.reload();
+		}
+	};
+
+	/**
+	 * The message of the server, or null when the answer has none to show: an aborted request, an answer that is
+	 * not JSON or a network error.
+	 */
+	FolderListClass.prototype.getTileMoveErrorReason = function(response)
+	{
+		const errors = BX.type.isArray(response?.errors) ? response.errors : [];
+		const error = errors.find((candidate) => {
+			return BX.type.isPlainObject(candidate)
+				&& candidate.code !== 'NETWORK_ERROR'
+				&& BX.type.isStringFilled(candidate.message)
+			;
+		});
+
+		return error ? error.message : null;
+	};
+
+	FolderListClass.prototype.showTileMoveErrorNotification = function(batch)
+	{
+		const failures = [...batch.failures].sort((a, b) => a.index - b.index);
+		const lines = [
+			BX.Loc.getMessage('DISK_FOLDER_LIST_TILE_MOVE_FAILED', { '#TARGET_FOLDER#': batch.destination }),
+		];
+		failures.slice(0, TILE_MOVE_FAILURES_SHOWN).forEach((failure) => {
+			lines.push(
+				failure.reason === null
+					? BX.Loc.getMessage('DISK_FOLDER_LIST_TILE_MOVE_FAILURE_UNKNOWN', { '#NAME#': failure.name })
+					: BX.Loc.getMessage('DISK_FOLDER_LIST_TILE_MOVE_FAILURE', {
+						'#NAME#': failure.name,
+						'#REASON#': failure.reason,
+					}),
+			);
+		});
+
+		const rest = failures.length - TILE_MOVE_FAILURES_SHOWN;
+		if (rest > 0)
+		{
+			lines.push(BX.Loc.getMessage('DISK_FOLDER_LIST_TILE_MOVE_FAILURES_MORE', { '#COUNT#': rest }));
+		}
+
+		BX.UI.Notification.Center.notify({
+			content: BX.create('span', {
+				attrs: { 'data-testid': 'disk-tile-move-error-notification' },
+				children: lines.map((line) => BX.create('div', { text: line })),
+			}),
+			autoHideDelay: TILE_MOVE_NOTIFICATION_DELAY,
+		});
 	};
 
 	FolderListClass.prototype.handleItemRemoveByTileGrid = function(item)
 	{
+		if (this.commonGrid.isInternalRemoval())
+		{
+			return;
+		}
+
 		if (!this.isTrashMode)
 		{
 			BX.ajax.runAction('disk.api.commonActions.markDeleted', {
@@ -762,10 +1713,199 @@ BX.Disk.FolderListClass = (function() {
 		}
 	};
 
+	/**
+	 * Delete of ui.tilegrid takes the cards out at once and moves each object to the trashcan one by one.
+	 * An own property shadows the method of the prototype for this grid only: the grid calls it on Delete
+	 * before any node is removed, so the key goes the way of the group delete of the panel instead.
+	 */
+	FolderListClass.prototype.bindTileDeleteKey = function()
+	{
+		if (this.commonGrid.isGrid())
+		{
+			return;
+		}
+
+		const instance = this.commonGrid.instance;
+		this.tileDeletePending = false;
+		this.tilePageIds = this.readTilePageIds(instance);
+
+		// The page of the address is what the last redraw drew: the portions loaded on scroll are appended.
+		BX.addCustomEvent('BX.TileGrid.Grid:redraw', (grid) => {
+			if (grid === instance)
+			{
+				this.tilePageIds = this.readTilePageIds(instance);
+			}
+		});
+
+		instance.removeSelectedItems = () => this.handleTileDeleteKey(instance);
+	};
+
+	FolderListClass.prototype.readTilePageIds = function(instance)
+	{
+		return new Set((instance.items || []).map((item) => String(item.id)));
+	};
+
+	FolderListClass.prototype.canDeleteByGroup = function()
+	{
+		const groups = this.actionPanel?.groupActions?.GROUPS || [];
+		const items = (groups[0] && groups[0].ITEMS) || [];
+
+		return items.some((item) => item.VALUE === 'delete');
+	};
+
+	FolderListClass.prototype.handleTileDeleteKey = function(instance)
+	{
+		if (
+			this.isTrashMode
+			|| this.tileDeletePending
+			|| !this.canDeleteByGroup()
+			|| instance.getSelectedItems().length === 0
+			|| !document.contains(this.commonGrid.getContainer())
+			|| instance !== BX.Main.tileGridManager?.getById(this.gridId)?.instance
+		)
+		{
+			return;
+		}
+
+		this.tileDeletePending = true;
+		const snapshot = this.createTileDeleteSnapshot(instance);
+
+		// The dialog is built in a promise of its own: a failure there has to release the key as well.
+		BX.Runtime.loadExtension('ui.dialogs.messagebox').then(() => {
+			return this.openConfirmDeleteGroup(snapshot);
+		}).catch(() => {
+			this.tileDeletePending = false;
+		});
+	};
+
+	/**
+	 * What the Delete key saw: Escape and a click in the dialog reset the selection of the grid before
+	 * the dialog is answered.
+	 *
+	 * @returns {{
+	 *     focused: ?Element,
+	 *     selectedIds: Array<number|string>,
+	 *     selectedUniqueCodes: Array<string>,
+	 *     firstSelectedId: number|string,
+	 *     neighbourId: ?(number|string),
+	 *     pageIds: Set<string>,
+	 *     confirmed: boolean,
+	 *     closed: boolean,
+	 * }}
+	 */
+	FolderListClass.prototype.createTileDeleteSnapshot = function(instance)
+	{
+		const items = instance.items || [];
+		const selected = instance.getSelectedItems();
+		const first = items.indexOf(selected[0]);
+		const last = items.indexOf(selected[selected.length - 1]);
+		const neighbour = items.slice(last + 1).find((item) => !item.selected)
+			|| items.slice(0, Math.max(first, 0)).reverse().find((item) => !item.selected)
+			|| null
+		;
+
+		const snapshot = {
+			focused: document.activeElement || null,
+			selectedIds: selected.map((item) => item.getId()),
+			selectedUniqueCodes: selected
+				.map((item) => item.uniqueCode)
+				.filter((uniqueCode) => BX.type.isStringFilled(uniqueCode)),
+			firstSelectedId: selected[0].getId(),
+			neighbourId: neighbour ? neighbour.getId() : null,
+			pageIds: new Set(this.tilePageIds),
+			confirmed: false,
+			closed: false,
+		};
+		tileDeleteSnapshots.add(snapshot);
+
+		return snapshot;
+	};
+
+	FolderListClass.prototype.getTileFocusTarget = function(objectId)
+	{
+		if (objectId === null || objectId === undefined || this.commonGrid.isGrid())
+		{
+			return null;
+		}
+
+		const item = this.commonGrid.instance.getItem(objectId);
+		const link = item?.item?.titleLink;
+		if (BX.type.isElementNode(link) && document.contains(link))
+		{
+			return link;
+		}
+
+		const card = item?.item?.container;
+
+		return BX.type.isElementNode(card) && document.contains(card) ? card.querySelector(FOCUSABLE_CONTROL) : null;
+	};
+
+	// The dialog is closed without a deletion: the focus goes back to where Delete was pressed.
+	FolderListClass.prototype.cancelTileDelete = function(snapshot)
+	{
+		this.tileDeletePending = false;
+
+		const focused = snapshot.focused;
+		const restore = () => {
+			const target = BX.type.isElementNode(focused) && focused !== document.body && document.contains(focused)
+				? focused
+				: this.getTileFocusTarget(snapshot.firstSelectedId)
+			;
+			if (target)
+			{
+				target.focus();
+			}
+		};
+
+		// The focus trap of the dialog keeps the page inert until it is deactivated right after onClose.
+		restore();
+		queueMicrotask(restore);
+	};
+
+	FolderListClass.prototype.getTileDeletedIds = function(snapshot)
+	{
+		const remaining = new Set(this.commonGrid.getIds().map(String));
+
+		return snapshot.selectedIds.filter((id) => snapshot.pageIds.has(String(id)) && !remaining.has(String(id)));
+	};
+
+	FolderListClass.prototype.finishTileDelete = function(snapshot, deletedIds)
+	{
+		this.tileDeletePending = false;
+
+		const container = this.commonGrid.getContainer();
+		const target = this.getTileFocusTarget(snapshot.neighbourId)
+			|| (BX.type.isElementNode(container) ? container : null)
+		;
+		if (target)
+		{
+			target.focus();
+		}
+
+		if (BX.type.isArray(deletedIds) && deletedIds.length > 0)
+		{
+			announceSearchState(BX.Loc.getMessage('DISK_FOLDER_LIST_INF_AFTER_ACTION_DELETE'));
+		}
+	};
+
+	// A request of the dialog failed: an open dialog stays for another try, a closed one gives the focus back.
+	FolderListClass.prototype.failTileDelete = function(snapshot)
+	{
+		if (snapshot && snapshot.closed)
+		{
+			this.cancelTileDelete(snapshot);
+		}
+	};
+
 	FolderListClass.prototype.onItemDblClick = function(item)
 	{
 		if (item.isFolder)
 		{
+			if (!item.item.titleLink.getAttribute('href'))
+			{
+				return;
+			}
+
 			this.onOpenFolder({
 				id: item.getId(),
 				name: item.name,
@@ -808,8 +1948,320 @@ BX.Disk.FolderListClass = (function() {
 		}
 	};
 
-	FolderListClass.prototype.onGridUpdated = function()
-	{};
+	FolderListClass.prototype.onGridUpdated = function(grid)
+	{
+		this.initFolderInfoButtons();
+		this.readFavoritesLoadError(grid);
+		this.mountFavoriteStars();
+	};
+
+	// The favorites data of the page is not redrawn over ajax: a failed list of the redraw is told by its answer.
+	const FAVORITES_LOAD_ERROR_HEADER = 'X-Disk-Favorites-Load-Error';
+
+	FolderListClass.prototype.readFavoritesLoadError = function(grid)
+	{
+		if (!this.favorites || !grid || !BX.type.isFunction(grid.getId) || grid.getId() !== this.gridId)
+		{
+			return;
+		}
+
+		const xhr = BX.type.isFunction(grid.getData) ? grid.getData()?.xhr : null;
+		if (!xhr || !BX.type.isFunction(xhr.getResponseHeader))
+		{
+			return;
+		}
+
+		this.favorites.setLoadError(xhr.getResponseHeader(FAVORITES_LOAD_ERROR_HEADER) === 'Y');
+	};
+
+	// BX.Disk.FolderListFavorites of the lists of the page by the id of their grid: the cards of the tile
+	// are drawn by the tile grid, which knows nothing of the list.
+	const favoritesByGridId = new Map();
+
+	FolderListClass.prototype.initFavorites = function(favorites)
+	{
+		this.favorites = null;
+		if (!favorites || favorites.enabled !== true || !BX.Disk.FolderListFavorites)
+		{
+			return;
+		}
+
+		favoritesByGridId.get(this.gridId)?.destroy();
+
+		const container = document.querySelector(
+			`[data-role="disk-favorites-state-${CSS.escape(String(this.componentId))}"]`,
+		);
+		this.favorites = BX.Disk.FolderListFavorites.create({
+			componentId: this.componentId,
+			enabled: true,
+			filterActive: favorites.filterActive === true,
+			loadError: favorites.loadError === true,
+			showOnboarding: favorites.showOnboarding === true,
+			container: container || this.commonGrid.getContainer().parentNode,
+			removeRow: (objectId) => this.removeRow(objectId),
+			getRowCount: () => this.commonGrid.countItems(),
+			reload: () => this.commonGrid.reload(),
+		});
+		favoritesByGridId.set(this.gridId, this.favorites);
+
+		this.mountFavoriteStars();
+	};
+
+	FolderListClass.prototype.mountFavoriteStars = function()
+	{
+		if (!this.favorites)
+		{
+			return;
+		}
+
+		this.favorites.mountGridStars(this.commonGrid.getContainer());
+		if (this.commonGrid.isTile())
+		{
+			(this.commonGrid.instance.items || []).forEach((item) => FolderListClass.mountTileFavoriteStar(item));
+		}
+	};
+
+	FolderListClass.mountTileFavoriteStar = function(item)
+	{
+		if (typeof item.isFavorite !== 'boolean' || !item.item?.container || !item.gridTile)
+		{
+			return;
+		}
+
+		favoritesByGridId.get(item.gridTile.getId())?.mountTileStar(
+			Number(item.getId()),
+			item.isFolder === true,
+			item.isFavorite,
+			item.item.container,
+			item.title,
+		);
+	};
+
+	// An inline rename of a card changes its title in place, without a redraw that would remount the star.
+	FolderListClass.updateFavoriteName = function(item, name)
+	{
+		if (!item.gridTile)
+		{
+			return;
+		}
+
+		favoritesByGridId.get(item.gridTile.getId())?.updateName(Number(item.getId()), name);
+	};
+
+	FolderListClass.prototype.isFavoritesFilterApplied = function(filter)
+	{
+		const values = filter && BX.type.isFunction(filter.getFilterFieldsValues) ? filter.getFilterFieldsValues() : {};
+		const value = values ? values.FAVORITE : null;
+
+		return Array.isArray(value) ? value.includes('Y') : value === 'Y';
+	};
+
+	FolderListClass.prototype.getSelectedObjectIds = function()
+	{
+		return this.commonGrid.getSelectedIds().map(Number).filter((id) => id > 0);
+	};
+
+	FolderListClass.prototype.addSelectedToFavorites = function()
+	{
+		return this.favorites?.addSelected(this.getSelectedObjectIds());
+	};
+
+	FolderListClass.prototype.removeSelectedFromFavorites = function()
+	{
+		return this.favorites?.removeSelected(this.getSelectedObjectIds());
+	};
+
+	FolderListClass.createFolderInfoButton = function(uniqueCode, size = BX.UI.ButtonSize.EXTRA_EXTRA_SMALL)
+	{
+		const button = new BX.UI.Button({
+			useAirDesign: true,
+			style: BX.UI.AirButtonStyle.PLAIN_NO_ACCENT,
+			size,
+			icon: BX.UI.ButtonIcon.INFO,
+			className: 'disk-folder-info__button js-disk-folder-info',
+			props: {
+				'data-testid': 'disk-folder-info-button',
+				'aria-label': BX.message('DISK_FOLDER_LIST_FOLDER_INFO'),
+				'aria-haspopup': 'dialog',
+				'aria-expanded': 'false',
+			},
+			dataset: { uniqueCode },
+		});
+		const container = button.getContainer();
+		folderInfoButtons.set(container, button);
+
+		return container;
+	};
+
+	FolderListClass.prototype.initFolderInfoButtons = function()
+	{
+		this.commonGrid.getContainer().querySelectorAll('.js-disk-folder-info-placeholder').forEach((anchor) => {
+			anchor.replaceWith(FolderListClass.createFolderInfoButton(anchor.dataset.uniqueCode, BX.UI.ButtonSize.SMALL));
+		});
+	};
+
+	FolderListClass.prototype.handleFolderInfoEvent = function(event)
+	{
+		const button = event.target.closest('.js-disk-folder-info');
+		if (!button)
+		{
+			return;
+		}
+
+		if (event.type === 'keydown' && !['Enter', ' '].includes(event.key))
+		{
+			return;
+		}
+
+		event.stopPropagation();
+		if (event.type === 'click')
+		{
+			event.preventDefault();
+			this.showFolderInfo(button, button.dataset.uniqueCode);
+		}
+	};
+
+	FolderListClass.prototype.buildFolderInfoContent = function(data)
+	{
+		const fields = [
+			['DISK_FOLDER_LIST_FOLDER_INFO_NAME', data.name],
+			['DISK_FOLDER_LIST_FOLDER_INFO_SIZE', data.directFilesSizeFormatted],
+			['DISK_FOLDER_LIST_FOLDER_INFO_FILES', data.directFilesCount],
+			['DISK_FOLDER_LIST_FOLDER_INFO_FOLDERS', data.directFoldersCount],
+		];
+
+		return BX.create('div', {
+			props: { className: 'disk-folder-info' },
+			attrs: { 'data-testid': 'disk-folder-info-content' },
+			children: fields.map(([phrase, value]) => BX.create('div', {
+				props: { className: 'disk-folder-info__field' },
+				children: [
+					BX.create('span', {
+						props: { className: 'disk-folder-info__label' },
+						text: `${BX.message(phrase)}: `,
+					}),
+					BX.create('span', {
+						props: { className: 'disk-folder-info__value' },
+						text: String(value),
+					}),
+				],
+			})),
+		});
+	};
+
+	FolderListClass.prototype.cancelFolderInfoRequest = function()
+	{
+		if (!this.folderInfoRequest)
+		{
+			return;
+		}
+
+		const { button, uiButton, loader } = this.folderInfoRequest;
+		loader.destroy();
+		uiButton.setIcon(BX.UI.ButtonIcon.INFO);
+		uiButton.setProps({ disabled: null });
+		BX.removeClass(button, '--loading');
+		button.removeAttribute('aria-busy');
+		button.setAttribute('aria-label', BX.message('DISK_FOLDER_LIST_FOLDER_INFO'));
+		this.folderInfoRequest = null;
+	};
+
+	FolderListClass.prototype.showFolderInfo = function(button, uniqueCode)
+	{
+		if (this.folderInfoRequest?.button === button)
+		{
+			return;
+		}
+
+		if (button.getAttribute('aria-expanded') === 'true')
+		{
+			this.folderInfoPopup?.close();
+
+			return;
+		}
+
+		this.folderInfoPopup?.destroy();
+		this.cancelFolderInfoRequest();
+		const uiButton = folderInfoButtons.get(button);
+		const loader = new BX.Loader({
+			target: button,
+			size: uiButton.getSize() === BX.UI.ButtonSize.SMALL ? 20 : 14,
+			strokeWidth: 4,
+		});
+		const request = { button, uiButton, loader };
+		this.folderInfoRequest = request;
+		uiButton.setIcon(null);
+		uiButton.setProps({ disabled: true });
+		BX.addClass(button, '--loading');
+		button.setAttribute('aria-busy', 'true');
+		button.setAttribute('aria-label', BX.message('DISK_FOLDER_LIST_FOLDER_INFO_LOADING'));
+		loader.show();
+
+		const showError = () => {
+			if (this.folderInfoRequest === request)
+			{
+				this.cancelFolderInfoRequest();
+				BX.UI.Notification.Center.notify({
+					content: BX.message('DISK_FOLDER_LIST_FOLDER_INFO_ERROR'),
+				});
+			}
+		};
+		BX.ajax.runAction('disk.api.unifiedlinkactions.getFolderInfo', {
+			data: { uniqueCode },
+		}).then((response) => {
+			if (this.folderInfoRequest !== request)
+			{
+				return;
+			}
+			if (!button.isConnected)
+			{
+				this.cancelFolderInfoRequest();
+
+				return;
+			}
+			const data = response?.data;
+			if (
+				!data
+				|| typeof data.name !== 'string'
+				|| typeof data.directFilesSizeFormatted !== 'string'
+				|| !Number.isInteger(data.directFilesCount)
+				|| !Number.isInteger(data.directFoldersCount)
+			)
+			{
+				showError();
+
+				return;
+			}
+			this.cancelFolderInfoRequest();
+			const popup = new BX.PopupWindow(`disk-folder-info-${this.componentId}`, button, {
+				content: this.buildFolderInfoContent(data),
+				className: 'disk-folder-info-popup',
+				ariaLabel: BX.message('DISK_FOLDER_LIST_FOLDER_INFO'),
+				focusTrap: { restoreFocus: button },
+				autoHide: true,
+				closeByEsc: true,
+				closeIcon: false,
+				contentNoPaddings: true,
+				events: {
+					onPopupClose: () => popup.destroy(),
+					onPopupDestroy: () => {
+						button.setAttribute('aria-expanded', 'false');
+						if (button.isConnected)
+						{
+							button.focus({ preventScroll: true });
+						}
+						if (this.folderInfoPopup === popup)
+						{
+							this.folderInfoPopup = null;
+						}
+					},
+				},
+			});
+			this.folderInfoPopup = popup;
+			button.setAttribute('aria-expanded', 'true');
+			popup.show();
+		}).catch(showError);
+	};
 
 	FolderListClass.prototype.onGridOptionsChanged = function(grid)
 	{
@@ -817,28 +2269,61 @@ BX.Disk.FolderListClass = (function() {
 		this.sort.sortBy = options.last_sort_by;
 		this.sort.direction = options.last_sort_order;
 
-		const sortByItem = this.sortFields.find(function(item) {
-			return item.field === this.sort.sortBy;
-		}, this);
-
-		if (sortByItem)
-		{
-			BX.adjust(this.sort.layout.label, {
-				text: sortByItem.label,
-			});
-		}
+		this.setSortingLabel(this.sort.sortBy);
 	};
 
 	FolderListClass.prototype.onBeforeGridRequest = function(ctx, requestParams)
 	{
-		if (this.gridId !== requestParams.gridId)
+		if (this.gridId !== requestParams.gridId || this.privateSharingDisposed)
 		{
 			return;
 		}
 
+		if (requestParams.data !== this.commonGrid.privateSharingRequestData)
+		{
+			const searchRequest = this.activeSearchSession?.requestData === requestParams.data;
+			const pending = searchRequest && (this.privateSharingPending || this.privateSharingReload);
+			this.invalidatePrivateSharingRefresh(false);
+			this.privateSharingPending = Boolean(pending);
+			// The pending refresh lost its ids with the invalidation, so only the full cycle can cover it.
+			this.privateSharingFullCycle = Boolean(pending);
+			if (!searchRequest)
+			{
+				this.cancelSearchSession(false);
+			}
+		}
+
+		this.cancelFolderInfoRequest();
+		this.folderInfoPopup?.destroy();
+
 		if (!requestParams.url)
 		{
-			requestParams.url = this.baseGridPageUrl;
+			requestParams.url = this.buildGridPageUrl(requestParams.data);
+		}
+		else
+		{
+			// The grid builds the sort url from window.location, which stays at the opening folder
+			// inside a slider iframe (no pushState there), so the sort is moved onto the current folder.
+			const sortParams = new URL(requestParams.url, window.location.href).searchParams;
+			if (sortParams.has('by') || sortParams.has('order'))
+			{
+				const sort = {};
+				['by', 'order'].forEach((name) => {
+					if (sortParams.has(name))
+					{
+						sort[name] = sortParams.get(name);
+					}
+				});
+				requestParams.url = BX.util.add_url_param(this.buildGridPageUrl({ clear_nav: 'Y' }), sort);
+			}
+		}
+
+		if (this.commonGrid.isTile() && requestParams.data !== this.commonGrid.privateSharingRequestData)
+		{
+			const page = new URL(requestParams.url, window.location.href)
+				.searchParams.get(`nav-${this.gridId}`)?.match(/^page-(\d+)$/)
+			;
+			this.commonGrid.firstTilePage = requestParams.data.clear_nav === 'Y' ? 1 : Number(page?.[1]) || 1;
 		}
 
 		if (requestParams.data.controls)
@@ -876,6 +2361,46 @@ BX.Disk.FolderListClass = (function() {
 				requestParams.data.controls = BX.mergeEx(requestParams.data.controls, BX.clone(requestParams.data));
 			}
 		}
+	};
+
+	/**
+	 * The grid does not keep the page number in the address, so a request without an explicit url
+	 * has to carry the current page on its own.
+	 * @param {Object} [requestData]
+	 * @returns {string}
+	 */
+	FolderListClass.prototype.buildGridPageUrl = function(requestData)
+	{
+		const navParam = `nav-${this.gridId}`;
+		const currentPage = this.getCurrentGridPage();
+
+		if (currentPage <= 1 || (requestData && requestData.clear_nav === 'Y'))
+		{
+			return BX.util.remove_url_param(this.baseGridPageUrl, navParam);
+		}
+
+		return BX.util.add_url_param(this.baseGridPageUrl, {
+			[navParam]: `page-${currentPage}`,
+		});
+	};
+
+	/**
+	 * @returns {number} Zero when the view has no paged navigation.
+	 */
+	FolderListClass.prototype.getCurrentGridPage = function()
+	{
+		const instance = this.commonGrid.instance;
+		if (this.commonGrid.isTile())
+		{
+			return instance.navigation ? instance.navigation.currentPage : 0;
+		}
+
+		if (!this.commonGrid.isGrid() || !BX.type.isFunction(instance.getCurrentPage))
+		{
+			return 0;
+		}
+
+		return instance.getCurrentPage();
 	};
 
 	FolderListClass.prototype.runCommandOnObjectId = function(command, objectId)
@@ -1059,7 +2584,14 @@ BX.Disk.FolderListClass = (function() {
 		}).show();
 	};
 
-	FolderListClass.prototype.runCreatingFile = function(documentType, service, popupItem, onSuccess = null, byUnifiedLink = false) {
+	FolderListClass.prototype.runCreatingFile = function(
+		documentType,
+		service,
+		popupItem,
+		onSuccess = null,
+		byUnifiedLink = false,
+		onFailure = null
+	) {
 		if (BX.message('disk_restriction'))
 		{
 			this.blockFeatures();
@@ -1087,6 +2619,8 @@ BX.Disk.FolderListClass = (function() {
 				{
 					onSuccess(response);
 				}
+			}, () => {
+				onFailure?.();
 			});
 
 			return;
@@ -1137,19 +2671,17 @@ BX.Disk.FolderListClass = (function() {
 
 	FolderListClass.prototype.changeView = function(event)
 	{
-		const link = BX.getEventTarget(event);
-		if (link && this.commonGrid.isTile())
+		const button = event.currentTarget;
+		if (button.getAttribute('aria-pressed') === 'true')
 		{
-			event.preventDefault();
+			return;
+		}
 
-			this.commonGrid.instance.changeTileSize(link.dataset.viewTileSize);
-
-			for (let i = 0; i < this.layout.changeViewButtons.length; ++i)
-			{
-				this.layout.changeViewButtons[i].classList.remove('disk-folder-list-view-item-active');
-			}
-
-			link.classList.toggle('disk-folder-list-view-item-active');
+		const tileSize = button.dataset.viewTileSize;
+		if (this.commonGrid.isTile() && tileSize)
+		{
+			this.commonGrid.instance.changeTileSize(tileSize);
+			this.setPressedViewButton(button);
 
 			if (this.shouldUseHistory())
 			{
@@ -1157,14 +2689,28 @@ BX.Disk.FolderListClass = (function() {
 			}
 
 			BX.ajax.runComponentAction('bitrix:disk.folder.list', 'saveViewOptions', {
-				analyticsLabel: `tile.${link.dataset.viewTileSize}`,
+				analyticsLabel: `tile.${tileSize}`,
 				mode: 'class',
 				data: {
 					storageId: BX.Disk.Page.getStorage().id,
 					viewMode: 'tile',
-					viewSize: link.dataset.viewTileSize,
+					viewSize: tileSize,
 				},
 			});
+
+			return;
+		}
+
+		window.location.assign(new URL(button.dataset.viewUrl, document.location.href));
+	};
+
+	FolderListClass.prototype.setPressedViewButton = function(pressedButton)
+	{
+		for (const button of this.layout.changeViewButtons)
+		{
+			const isPressed = button === pressedButton;
+			button.setAttribute('aria-pressed', isPressed ? 'true' : 'false');
+			button.classList.toggle('disk-folder-list-view-item-active', isPressed);
 		}
 	};
 
@@ -1288,6 +2834,12 @@ BX.Disk.FolderListClass = (function() {
 						showError();
 
 						return;
+					}
+
+					const createItemsMenu = BX.PopupMenu.getMenuById('popupMenuAdd');
+					if (createItemsMenu && createItemsMenu.popupWindow)
+					{
+						createItemsMenu.popupWindow.close();
 					}
 
 					submitting = true;
@@ -1586,8 +3138,178 @@ BX.Disk.FolderListClass = (function() {
 
 		if (event.getEventId() === 'Disk.File:onAddSharing')
 		{
-			this.showSharingIcon(eventData.objectId);
+			this.onPrivateSharingChanged(eventData);
 		}
+	};
+
+	FolderListClass.prototype.bindPrivateSharingRefresh = function()
+	{
+		if (this.unsubscribePrivateSharing)
+		{
+			return;
+		}
+
+		this.privateSharingDisposed = false;
+		this.privateSharingEventIds = new Set();
+		this.privateSharingObjectIds = new Set();
+		this.privateSharingFullCycle = false;
+		this.privateSharingHandler = this.onPrivateSharingChanged.bind(this);
+		this.unsubscribePrivateSharing = BX.Disk.SharingEvents.subscribePrivateSharingChanged(this.privateSharingHandler);
+		this.privateSharingPageHideHandler = (event) => {
+			if (event.persisted)
+			{
+				this.privateSharingSuspended = true;
+				this.invalidatePrivateSharingRefresh();
+			}
+			else
+			{
+				this.unbindPrivateSharingRefresh();
+			}
+		};
+
+		this.privateSharingPageShowHandler = (event) => {
+			if (event.persisted && this.privateSharingSuspended && !this.privateSharingDisposed)
+			{
+				this.privateSharingSuspended = false;
+				this.privateSharingPending = true;
+				this.privateSharingFullCycle = true;
+				this.schedulePrivateSharingRefresh();
+			}
+		};
+		BX.Event.bind(window, 'pagehide', this.privateSharingPageHideHandler);
+		BX.Event.bind(window, 'pageshow', this.privateSharingPageShowHandler);
+		this.privateSharingContainer = this.commonGrid.getContainer();
+		this.privateSharingObserver = new MutationObserver(() => {
+			if (!document.contains(this.privateSharingContainer))
+			{
+				this.unbindPrivateSharingRefresh();
+			}
+		});
+		this.privateSharingObserver.observe(document.body, { childList: true, subtree: true });
+	};
+
+	FolderListClass.prototype.cancelPrivateSharingRefresh = function()
+	{
+		clearTimeout(this.privateSharingTimer);
+		this.privateSharingTimer = null;
+		this.privateSharingPending = false;
+	};
+
+	FolderListClass.prototype.invalidatePrivateSharingRefresh = function(clearLoading = true)
+	{
+		this.cancelPrivateSharingRefresh();
+		this.privateSharingObjectIds = new Set();
+		this.privateSharingFullCycle = false;
+		if (this.commonGrid.cancelPrivateSharingReload)
+		{
+			this.commonGrid.cancelPrivateSharingReload(clearLoading);
+		}
+	};
+
+	FolderListClass.prototype.unbindPrivateSharingRefresh = function()
+	{
+		this.privateSharingDisposed = true;
+		this.invalidatePrivateSharingRefresh();
+
+		if (this.unsubscribePrivateSharing)
+		{
+			this.unsubscribePrivateSharing();
+			this.unsubscribePrivateSharing = null;
+			BX.Event.unbind(window, 'pagehide', this.privateSharingPageHideHandler);
+			BX.Event.unbind(window, 'pageshow', this.privateSharingPageShowHandler);
+			this.privateSharingObserver.disconnect();
+		}
+	};
+
+	FolderListClass.prototype.onPrivateSharingChanged = function(change)
+	{
+		if (this.privateSharingDisposed || !document.contains(this.privateSharingContainer))
+		{
+			this.unbindPrivateSharingRefresh();
+
+			return;
+		}
+
+		const objectId = Number(change && change.objectId);
+		if (!Number.isSafeInteger(objectId) || objectId <= 0 || !this.isPrivateSharingObjectVisible(objectId))
+		{
+			return;
+		}
+
+		if (change.eventId)
+		{
+			if (this.privateSharingEventIds.has(change.eventId))
+			{
+				return;
+			}
+			this.privateSharingEventIds.add(change.eventId);
+			if (this.privateSharingEventIds.size > 256)
+			{
+				this.privateSharingEventIds.delete(this.privateSharingEventIds.values().next().value);
+			}
+		}
+
+		this.privateSharingObjectIds.add(objectId);
+		this.privateSharingPending = true;
+		this.schedulePrivateSharingRefresh();
+	};
+
+	FolderListClass.prototype.isPrivateSharingObjectVisible = function(objectId)
+	{
+		return this.commonGrid.getIds().some((id) => {
+			if (Number(id) === objectId)
+			{
+				return true;
+			}
+			const item = this.commonGrid.getItemById(id);
+			const realObjectId = item.realObjectId || (item.node && item.node.dataset.realObjectId);
+			if (realObjectId)
+			{
+				return Number(realObjectId) === objectId;
+			}
+
+			// Table rows do not expose the link target; isSymlink also includes ordinary sharing.
+			return this.commonGrid.isGrid() || item.isSymlink;
+		});
+	};
+
+	FolderListClass.prototype.schedulePrivateSharingRefresh = function()
+	{
+		if (this.privateSharingSuspended || this.privateSharingReload || this.activeSearchSession
+			|| (this.privateSharingTimer !== null && this.privateSharingTimer !== undefined))
+		{
+			return;
+		}
+		this.privateSharingTimer = setTimeout(() => {
+			this.privateSharingTimer = null;
+			if (!this.privateSharingPending || this.privateSharingDisposed || this.activeSearchSession)
+			{
+				return;
+			}
+			this.privateSharingPending = false;
+			const objectIds = [...this.privateSharingObjectIds];
+			const fullCycle = this.privateSharingFullCycle;
+			this.privateSharingObjectIds = new Set();
+			this.privateSharingFullCycle = false;
+			this.privateSharingReload = Promise.resolve().then(() => this.commonGrid.reload(null, null, {
+				sharingRefresh: true,
+				searchSources: this.privateSharingSearchSources || [],
+				objectIds,
+				fullCycle,
+				onRangeChanged: () => {
+					this.privateSharingPending = true;
+					this.privateSharingFullCycle = true;
+				},
+			}));
+			const settled = () => {
+				this.privateSharingReload = null;
+				if (this.privateSharingPending && !this.privateSharingDisposed)
+				{
+					this.schedulePrivateSharingRefresh();
+				}
+			};
+			this.privateSharingReload.then(settled).catch(settled);
+		}, 0);
 	};
 
 	FolderListClass.prototype.onPopState = function(e)
@@ -1643,6 +3365,11 @@ BX.Disk.FolderListClass = (function() {
 
 	FolderListClass.prototype.onOpenFolderByAnchor = function(anchor)
 	{
+		if (!anchor.getAttribute('href'))
+		{
+			return false;
+		}
+
 		const canAdd = anchor.dataset.canAdd;
 		const folder = {
 			id: anchor.dataset.objectId,
@@ -1721,8 +3448,41 @@ BX.Disk.FolderListClass = (function() {
 	 */
 	FolderListClass.prototype.openFolder = function(folderId, folder)
 	{
+		this.cancelPrivateSharingRefresh();
+		if (this.privateSharingReload)
+		{
+			const alreadyQueued = Boolean(this.privateSharingNavigation);
+			this.privateSharingNavigation = { folderId, folder };
+			if (alreadyQueued)
+			{
+				return this.privateSharingReload;
+			}
+
+			// TileGrid redraws before settling; finish it before requesting another folder.
+			const navigate = () => {
+				const navigation = this.privateSharingNavigation;
+				this.privateSharingNavigation = null;
+				if (!this.privateSharingDisposed)
+				{
+					this.openFolder(navigation.folderId, navigation.folder);
+				}
+			};
+
+			return this.privateSharingReload.then(navigate, navigate);
+		}
 		this.cancelSearchSession();
-		this.commonGrid.reload(folder.link, {
+		this.baseGridPageUrl = folder.link;
+
+		// The favorites filter spans the whole storage: walking its folders must not silently reset it
+		// while the filter pane still shows the preset as applied.
+		const keepFavoritesFilter = Boolean(this.favorites) && this.isFavoritesFilterApplied(this.filter);
+		if (keepFavoritesFilter)
+		{
+			// A pane reset deferred by an earlier search would clear the pane while the server keeps the filter.
+			this.runAfterFilterOpenFolder = null;
+		}
+
+		return this.commonGrid.reload(folder.link, keepFavoritesFilter ? {} : {
 			resetFilter: 1,
 		}).then(() => {
 			BX.onCustomEvent('Disk.FolderListClass:onFolderOpen', [folder, this.isFiltetedFolderList]);
@@ -1738,6 +3498,7 @@ BX.Disk.FolderListClass = (function() {
 			this.currentFolder.name = folder.name;
 			this.currentFolder.uniqueCode = folder.uniqueCode;
 			this.currentFolder.uls = folder.uls;
+			this.changeDockedUploaderFolder(folder.id);
 
 			if (folder.canAdd === undefined)
 			{
@@ -1781,9 +3542,9 @@ BX.Disk.FolderListClass = (function() {
 		return false;
 	};
 
-	FolderListClass.prototype.removeRow = function(objectId)
+	FolderListClass.prototype.removeRow = function(objectId, onRemoved)
 	{
-		this.commonGrid.removeItemById(objectId);
+		this.commonGrid.removeItemById(objectId, onRemoved);
 
 		BX.onCustomEvent('onRemoveRowFromDiskList', [objectId]);
 	};
@@ -1853,15 +3614,8 @@ BX.Disk.FolderListClass = (function() {
 			this.layout.createItemsButton.classList.add('ui-btn-disabled');
 		}
 
-		if (this.layout.emptyBlockUploadFileButtonId)
-		{
-			BX.addClass(BX(this.layout.emptyBlockUploadFileButtonId), 'disk-folder-list-no-data-disabled');
-		}
-
-		if (this.layout.emptyBlockCreateFolderButtonId)
-		{
-			BX.addClass(BX(this.layout.emptyBlockCreateFolderButtonId), 'disk-folder-list-no-data-disabled');
-		}
+		this.isCreateItemsBlocked = true;
+		this.setEmptyBlockDisabled(true);
 	};
 
 	FolderListClass.prototype.unblockCreateItemsButton = function()
@@ -1871,14 +3625,139 @@ BX.Disk.FolderListClass = (function() {
 			this.layout.createItemsButton.classList.remove('ui-btn-disabled');
 		}
 
-		if (this.layout.emptyBlockUploadFileButtonId)
-		{
-			BX.removeClass(BX(this.layout.emptyBlockUploadFileButtonId), 'disk-folder-list-no-data-disabled');
-		}
+		this.isCreateItemsBlocked = false;
+		this.setEmptyBlockDisabled(false);
+	};
 
-		if (this.layout.emptyBlockCreateFolderButtonId)
+	FolderListClass.prototype.setEmptyBlockDisabled = function(disabled)
+	{
+		const nodeIds = [this.layout.emptyBlockUploadFileButtonId, this.layout.emptyBlockCreateFolderButtonId];
+		nodeIds.forEach((nodeId) => {
+			const node = nodeId ? document.getElementById(nodeId) : null;
+			if (!node)
+			{
+				return;
+			}
+
+			node.classList.toggle('disk-folder-list-no-data-disabled', disabled);
+
+			// the upload one is the box around its button, the folder one is the button itself
+			const button = node.matches('button') ? node : node.querySelector('button');
+			if (button)
+			{
+				button.disabled = disabled;
+			}
+		});
+	};
+
+	FolderListClass.buildEmptyBlock = function(componentId)
+	{
+		const isDisabled = (node) => node.classList.contains('disk-folder-list-no-data-disabled');
+		// the grid rebuilds the block on its own (sorting, cancelled search), so the ban is taken over here
+		const isAddBlocked = BX.Disk[`FolderListClass_${componentId}`]?.isCreateItemsBlocked === true;
+		const disabledClass = isAddBlocked ? ' disk-folder-list-no-data-disabled' : '';
+
+		// the upload overlay of disk.file.upload lands in the box, next to the button, never inside it
+		const uploadBox = BX.create('div', {
+			attrs: {
+				'data-testid': 'disk-folder-list-empty-upload-box',
+			},
+			props: {
+				id: 'disk-folder-list-no-data-upload-file',
+				className: `disk-folder-list-no-data-inner-upload${disabledClass}`,
+			},
+			events: {
+				mouseenter: () => {
+					if (!isDisabled(uploadBox))
+					{
+						FolderListClass.openEmptyBlockUpload(uploadBox, componentId, false);
+					}
+				},
+				mouseleave: () => {
+					BX.onCustomEvent(window, 'onDiskUploadPopupClose', [uploadBox, componentId]);
+				},
+			},
+			children: [
+				BX.create('button', {
+					attrs: {
+						type: 'button',
+						'data-testid': 'disk-folder-list-empty-upload',
+					},
+					props: {
+						className: 'disk-folder-list-no-data-inner-create-file',
+						disabled: isAddBlocked,
+					},
+					text: BX.message('DISK_FOLDER_LIST_EMPTY_BLOCK_CREATE_FILE'),
+					events: {
+						click: () => {
+							if (!isDisabled(uploadBox))
+							{
+								FolderListClass.openEmptyBlockUpload(uploadBox, componentId, true);
+							}
+						},
+					},
+				}),
+			],
+		});
+
+		const folderButton = BX.create('button', {
+			attrs: {
+				type: 'button',
+				'data-testid': 'disk-folder-list-empty-create-folder',
+			},
+			props: {
+				id: 'disk-folder-list-no-data-create-folder',
+				className: `disk-folder-list-no-data-inner-create-folder${disabledClass}`,
+				disabled: isAddBlocked,
+			},
+			text: BX.message('DISK_FOLDER_LIST_EMPTY_BLOCK_CREATE_FOLDER'),
+			events: {
+				click: () => {
+					if (!isDisabled(folderButton))
+					{
+						BX.Disk[`FolderListClass_${componentId}`].createFolder();
+					}
+				},
+			},
+		});
+
+		return BX.create('div', {
+			attrs: {
+				'data-testid': 'disk-folder-list-empty',
+			},
+			props: {
+				className: 'disk-folder-list-no-data-inner',
+			},
+			children: [
+				BX.create('div', {
+					props: {
+						className: 'disk-folder-list-no-data-inner-message',
+					},
+					text: BX.message('DISK_FOLDER_LIST_EMPTY_BLOCK_MESSAGE'),
+				}),
+				BX.create('div', {
+					props: {
+						className: 'disk-folder-list-no-data-inner-variable',
+					},
+					children: [uploadBox, folderButton],
+				}),
+			],
+		});
+	};
+
+	// componentId routes the trigger to its own docked uploader instance (page or slider)
+	FolderListClass.openEmptyBlockUpload = function(box, componentId, byActivation)
+	{
+		BX.onCustomEvent(window, 'onDiskUploadPopupShow', [box, componentId]);
+
+		// the overlay carries a title of its own and would be read out as a second button
+		box.querySelector('label')?.setAttribute('aria-hidden', 'true');
+
+		if (byActivation)
 		{
-			BX.removeClass(BX(this.layout.emptyBlockCreateFolderButtonId), 'disk-folder-list-no-data-disabled');
+			// synchronous: the browser opens the file dialog only in answer to an action of the user.
+			// The docked uploader has no such input: its trigger on the box takes the bubbling click.
+			document.getElementById('inputContainerFolderList')?.click();
 		}
 	};
 
@@ -1936,10 +3815,36 @@ BX.Disk.FolderListClass = (function() {
 
 		if (input)
 		{
-			// editSelectedCancel() may blur the input (e.g. in Chrome), which triggers the
-			// 'blur' handler below and would call editSelectedSave() with the new value,
-			// overriding the cancel. This flag tells 'blur' that a cancel is in progress.
-			let cancelling = false;
+			// The field is left once: the save of Enter reloads the table and the cancel of Escape
+			// may blur the input (e.g. in Chrome), and that blur would save again. So the first of
+			// Enter, Escape and blur decides, the rest are ignored. A name left as it was is not
+			// sent: saving it would only rename the object to itself and reload the table.
+			const initialValue = input.value;
+			let left = false;
+			const leave = (save) => {
+				if (left)
+				{
+					return;
+				}
+
+				left = true;
+				if (save && input.value !== initialValue)
+				{
+					this.commonGrid.instance.editSelectedSave();
+				}
+				else
+				{
+					// The selection was swapped above for the edited row silently, and no reload comes
+					// to set the counter and the panel right, so the list is left unselected as a
+					// reload of a save would leave it.
+					const grid = this.commonGrid.instance;
+					grid.editSelectedCancel();
+					row.unselect();
+					grid.adjustCheckAllCheckboxes();
+					grid.updateCounterSelected();
+					BX.onCustomEvent(window, 'Grid::allRowsUnselected', [grid]);
+				}
+			};
 
 			BX.bind(input, 'keydown', (event) => {
 				if (event.key === 'Enter')
@@ -1947,7 +3852,7 @@ BX.Disk.FolderListClass = (function() {
 					event.stopPropagation();
 					event.preventDefault();
 
-					this.commonGrid.instance.editSelectedSave();
+					leave(true);
 				}
 
 				if (event.key === 'Escape')
@@ -1955,23 +3860,28 @@ BX.Disk.FolderListClass = (function() {
 					event.stopPropagation();
 					event.preventDefault();
 
-					cancelling = true;
-					this.commonGrid.instance.editSelectedCancel();
+					leave(false);
 				}
 			});
 			BX.bind(input, 'blur', (event) => {
 				event.stopPropagation();
 				event.preventDefault();
 
-				if (cancelling)
-				{
-					return;
-				}
-
-				this.commonGrid.instance.editSelectedSave();
+				leave(true);
 			});
 
-			this.keepFocusThroughMenuClose(() => BX.focus(input));
+			this.keepFocusThroughMenuClose(() => {
+				BX.focus(input);
+
+				let selectionEnd = input.value.length;
+				if (row.getNode().dataset.isFile === 'true')
+				{
+					const extensionPosition = input.value.lastIndexOf('.');
+					selectionEnd = extensionPosition > 0 ? extensionPosition : input.value.length;
+				}
+
+				input.setSelectionRange(0, selectionEnd);
+			});
 		}
 	};
 
@@ -2067,8 +3977,9 @@ BX.Disk.FolderListClass = (function() {
 								}
 
 								messageBox.close();
-							}, () => {
-								button.setWaiting(false);
+							}, (response) => {
+								messageBox.close();
+								this.showRestoreFailure(response);
 							});
 						},
 					}),
@@ -2121,10 +4032,36 @@ BX.Disk.FolderListClass = (function() {
 			}
 
 			messageBox.close();
-		}).catch(response => {
-			button.setWaiting(false);
-			BX.Disk.showModalWithStatusAction(response);
+		}).catch((response) => {
+			messageBox.close();
+			this.showRestoreFailure(response);
 		});
+	};
+
+	/**
+	 * A folder may come back only in part: the files the format policy refuses stay in the trash,
+	 * and the answer is an error. So every refusal is shown and the grid is read anew.
+	 */
+	FolderListClass.prototype.showRestoreFailure = function(response)
+	{
+		const messages = [...new Set(
+			(response?.errors ?? [])
+				.map((error) => error?.message)
+				.filter((message) => BX.type.isStringFilled(message)),
+		)];
+
+		if (messages.length === 0)
+		{
+			messages.push(BX.message('DISK_JS_STATUS_ACTION_ERROR'));
+		}
+
+		BX.UI.Notification.Center.notify({
+			content: BX.create('div', {
+				children: messages.map((message) => BX.create('div', { text: message })),
+			}),
+		});
+
+		this.commonGrid.reload();
 	};
 
 	FolderListClass.prototype.openConfirmRestore = function(parameters)
@@ -2195,8 +4132,9 @@ BX.Disk.FolderListClass = (function() {
 									response.data.object.id,
 									reloadUrlParams,
 								);
-							}, () => {
-								button.setWaiting(false);
+							}, (response) => {
+								messageBox.close();
+								this.showRestoreFailure(response);
 							});
 						},
 					}),
@@ -2248,7 +4186,7 @@ BX.Disk.FolderListClass = (function() {
 
 	FolderListClass.prototype.showAirMessageBox = function(options)
 	{
-		BX.Runtime.loadExtension('ui.dialogs.messagebox').then(() => {
+		return BX.Runtime.loadExtension('ui.dialogs.messagebox').then(() => {
 			const maxWidth = options.maxWidth || 650;
 			const messageBox = BX.UI.Dialogs.MessageBox.create({
 				title: options.title,
@@ -2296,8 +4234,27 @@ BX.Disk.FolderListClass = (function() {
 
 	FolderListClass.prototype.openConfirmDelete = function(parameters)
 	{
-		const name = parameters.object.name;
+		let name = parameters.object.name;
 		const objectId = parameters.object.id;
+		if (this.commonGrid.isTile())
+		{
+			// The menu item carries the name from the page load, while an inline rename
+			// in the tile mode updates only the card without reloading it.
+			const item = this.commonGrid.instance.getItem(objectId);
+			if (item && item.pendingRename)
+			{
+				// The card title is optimistic until the server answers, so the popup waits for the saved name.
+				item.pendingRename.then(() => this.openConfirmDelete(parameters));
+
+				return;
+			}
+
+			if (item && BX.type.isStringFilled(item.title))
+			{
+				name = item.title;
+			}
+		}
+
 		const isFolder = parameters.object.isFolder;
 		const isDeleted = parameters.object.isDeleted;
 		const uniqueCode = parameters.object.uniqueCode;
@@ -2585,50 +4542,86 @@ BX.Disk.FolderListClass = (function() {
 		});
 	};
 
-	FolderListClass.prototype.openConfirmDeleteGroup = function()
+	FolderListClass.prototype.openConfirmDeleteGroup = function(tileContext = null)
 	{
+		// The panel passes its own item node here, the Delete key of the tile its snapshot.
+		const snapshot = tileDeleteSnapshots.has(tileContext) ? tileContext : null;
 		const messageDescription = BX.message('DISK_FOLDER_LIST_TRASH_DELETE_GROUP_CONFIRM');
-		this.showAirMessageBox({
+		let deleteButton = null;
+
+		return this.showAirMessageBox({
 			title: BX.message('DISK_FOLDER_LIST_TRASH_DELETE_TITLE'),
-			message: messageDescription,
+			message: `<span data-role="disk-delete-group-question">${messageDescription}</span>`,
+			popupOptions: {
+				closeByEsc: true,
+				events: {
+					onShow: (event) => {
+						this.describeDeleteGroupDialog(event.getTarget());
+						deleteButton?.getContainer()?.focus();
+					},
+					onClose: () => {
+						if (!snapshot || snapshot.confirmed)
+						{
+							return;
+						}
+
+						snapshot.closed = true;
+						// A request in flight decides the outcome itself.
+						if (!deleteButton?.isWaiting())
+						{
+							this.cancelTileDelete(snapshot);
+						}
+					},
+				},
+			},
 			buttonsFactory: (messageBox) => {
 				const cancelButton = messageBox.getCancelButton({
 					style: BX.UI.AirButtonStyle.PLAIN_NO_ACCENT,
 				});
 				cancelButton.setText(BX.message('DISK_FOLDER_LIST_TRASH_CANCEL_DELETE_BUTTON'));
 				cancelButton.setWide(true);
-				const buttons = [
-					new BX.UI.Button({
-						text: BX.message('DISK_FOLDER_LIST_TRASH_DELETE_BUTTON'),
-						useAirDesign: true,
-						style: BX.UI.AirButtonStyle.FILLED,
-						wide: true,
-						onclick: (button) => {
-							button.setWaiting(true);
+				deleteButton = new BX.UI.Button({
+					text: BX.message('DISK_FOLDER_LIST_TRASH_DELETE_BUTTON'),
+					useAirDesign: true,
+					style: BX.UI.AirButtonStyle.FILLED,
+					wide: true,
+					onclick: (button) => {
+						button.setWaiting(true);
 
-							if (this.isViewByUnifiedLink)
+						if (this.isViewByUnifiedLink)
+						{
+							this.markDeletedGroupByUnifiedLink(button, messageBox, snapshot);
+
+							return;
+						}
+
+						const values = {};
+						values[this.commonGrid.getActionKey()] = 'delete';
+
+						const data = {
+							// A click in the dialog resets the selection of the tile grid.
+							rows: snapshot ? [...snapshot.selectedIds] : this.commonGrid.getSelectedIds(),
+							controls: values,
+						};
+
+						this.commonGrid.reload(null, data).then(() => {
+							if (!snapshot)
 							{
-								this.markDeletedGroupByUnifiedLink(button, messageBox);
+								messageBox.close();
 
 								return;
 							}
 
-							const values = {};
-							values[this.commonGrid.getActionKey()] = 'delete';
-
-							const data = {
-								rows: this.commonGrid.getSelectedIds(),
-								controls: values,
-							};
-
-							this.commonGrid.reload(null, data).then(() => {
-								messageBox.close();
-							}, () => {
-								button.setWaiting(false);
-							});
-						},
-					}),
-				];
+							snapshot.confirmed = true;
+							messageBox.close();
+							this.finishTileDelete(snapshot, this.getTileDeletedIds(snapshot));
+						}, () => {
+							button.setWaiting(false);
+							this.failTileDelete(snapshot);
+						});
+					},
+				});
+				const buttons = [deleteButton];
 
 				const canWeDestroyAll = false;
 				// this.commonGrid.instance.getRows().getSelected().forEach(function(row) {
@@ -2674,10 +4667,13 @@ BX.Disk.FolderListClass = (function() {
 		});
 	};
 
-	FolderListClass.prototype.markDeletedGroupByUnifiedLink = function(button, messageBox)
+	FolderListClass.prototype.markDeletedGroupByUnifiedLink = function(button, messageBox, tileContext = null)
 	{
-		const selectedRows = this.commonGrid.getSelectedIds();
-		const selectedUniqueCodes = this.commonGrid.getSelectedUniqueCodes();
+		const selectedRows = tileContext ? tileContext.selectedIds : this.commonGrid.getSelectedIds();
+		const selectedUniqueCodes = tileContext
+			? tileContext.selectedUniqueCodes
+			: this.commonGrid.getSelectedUniqueCodes()
+		;
 
 		if (
 			selectedRows.length === 0
@@ -2697,13 +4693,53 @@ BX.Disk.FolderListClass = (function() {
 				uniqueCode: this.currentFolder.uniqueCode,
 				uniqueCodes: selectedUniqueCodes,
 			},
-		}).then(() => {
+		}).then((response) => {
+			if (!tileContext)
+			{
+				messageBox.close();
+				this.commonGrid.reload();
+
+				return;
+			}
+
+			const snapshot = tileContext;
+			snapshot.confirmed = true;
 			messageBox.close();
-			this.commonGrid.reload();
+			// The focus goes to a card of the redrawn grid, so it waits for the reload.
+			const finish = () => {
+				this.finishTileDelete(snapshot, response?.data?.markedDeletedObjectIds || []);
+			};
+			this.commonGrid.reload().then(finish).catch(finish);
 		}).catch(response => {
 			button.setWaiting(false);
 			BX.Disk.showModalWithStatusAction(response);
+			this.failTileDelete(tileContext);
 		});
+	};
+
+	/**
+	 * The popup names the dialog by its title on its own; the question becomes its description.
+	 *
+	 * @param {BX.Main.Popup} popup
+	 */
+	FolderListClass.prototype.describeDeleteGroupDialog = function(popup)
+	{
+		const container = popup.getPopupContainer();
+		const question = popup.getContentContainer().querySelector('[data-role="disk-delete-group-question"]');
+		if (question)
+		{
+			question.id = `disk-folder-list-delete-group-question-${popup.getId()}`;
+			container.setAttribute('aria-describedby', question.id);
+		}
+
+		if (!container.hasAttribute('aria-label') && !container.hasAttribute('aria-labelledby'))
+		{
+			const title = document.getElementById(`popup-window-titlebar-text-${popup.getId()}`);
+			if (title)
+			{
+				container.setAttribute('aria-labelledby', title.id);
+			}
+		}
 	};
 
 	FolderListClass.prototype.canDestroySelected = function()
@@ -2856,6 +4892,7 @@ BX.Disk.FolderListClass = (function() {
 					},
 				}).then((responseSecond) => {
 					this.downloadFile(responseSecond.data.downloadArchiveUri);
+					this.showArchiveSkippedFilesNotification(responseSecond.data.skippedCount);
 				}).catch((responseSecond) => {
 					BX.Disk.showModalWithStatusAction(responseSecond);
 				});
@@ -2898,6 +4935,7 @@ BX.Disk.FolderListClass = (function() {
 					data,
 				}).then(responseSecond => {
 					this.downloadFile(responseSecond.data.downloadArchiveUri);
+					this.showArchiveSkippedFilesNotification(responseSecond.data.skippedCount);
 				}).catch(responseSecond => {
 					BX.Disk.showModalWithStatusAction(responseSecond);
 				});
@@ -2924,6 +4962,7 @@ BX.Disk.FolderListClass = (function() {
 			if (response.data.isFileLimitExceeded === false)
 			{
 				this.downloadFile(downloadArchiveUri);
+				this.showArchiveSkippedFilesNotification(response.data.skippedCount);
 			}
 			else
 			{
@@ -2961,6 +5000,7 @@ BX.Disk.FolderListClass = (function() {
 					data,
 				}).then(responseSecond => {
 					this.downloadFile(responseSecond.data.downloadArchiveUri);
+					this.showArchiveSkippedFilesNotification(responseSecond.data.skippedCount);
 				}).catch(responseSecond => {
 					BX.Disk.showModalWithStatusAction(responseSecond);
 				});
@@ -2995,12 +5035,17 @@ BX.Disk.FolderListClass = (function() {
 		window.location.href = url;
 	};
 
-	FolderListClass.prototype.openConfirmCopyGroup = function()
+	FolderListClass.prototype.openConfirmCopyGroup = function(initiator)
 	{
+		if (this.openDestinationPickerForGroup('copy', initiator))
+		{
+			return;
+		}
+
 		let destinationFolderId;
 		const self = this;
 		const buttons = [
-			new BX.PopupWindowCustomButton({
+			new BX.PopupWindowButton({
 				text: BX.message('DISK_FOLDER_LIST_TITLE_GRID_TOOLBAR_COPY_BUTTON'),
 				className: 'ui-btn ui-btn-success',
 				events: {
@@ -3016,10 +5061,11 @@ BX.Disk.FolderListClass = (function() {
 						{
 							self.copyGroupByUnifiedLink(destinationFolderId)
 								.then(() => {
-									BX.PopupWindowManager.getCurrentPopup().destroy();
+									BX.PopupWindowManager.getCurrentPopup().close();
 								})
 								.catch((response) => {
 									this.removeClassName('ui-btn-clock');
+									BX.PopupWindowManager.getCurrentPopup()?.close();
 									BX.Disk.showModalWithStatusAction(response);
 								})
 							;
@@ -3027,31 +5073,43 @@ BX.Disk.FolderListClass = (function() {
 							return;
 						}
 
-						const values = {};
-						values[self.commonGrid.getActionKey()] = 'copy';
-						values.destinationFolderId = destinationFolderId;
+						const popup = BX.PopupWindowManager.getCurrentPopup();
+						const finish = (response) => {
+							if (popup)
+							{
+								popup.close();
+							}
 
-						const data = {
-							rows: self.commonGrid.getSelectedIds(),
-							controls: values,
+							// the write node may still refuse a file of the selection the quota allowed
+							self.commonGrid.reload();
+							BX.Disk.showModalWithStatusAction(response);
 						};
 
-						self.commonGrid.reload(null, data).then(() => {
-							BX.PopupWindowManager.getCurrentPopup().destroy();
+						BX.ajax.runComponentAction('bitrix:disk.folder.list', 'copyObjects', {
+							mode: 'class',
+							data: {
+								objectIds: self.commonGrid.getSelectedIds(),
+								destinationFolderId,
+							},
+						}).then((response) => {
+							finish({ status: 'success', message: response.data.message });
+						}).catch((response) => {
+							finish(response);
 						});
 					},
 				},
 			}),
-			new BX.PopupWindowCustomButton({
+			new BX.PopupWindowButton({
 				text: BX.message('DISK_JS_BTN_CANCEL'),
 				className: 'ui-btn ui-btn-link',
 				events: {
 					click(e) {
-						BX.PopupWindowManager.getCurrentPopup().destroy();
+						BX.PopupWindowManager.getCurrentPopup().close();
 					},
 				},
 			}),
 		];
+		buttons.forEach((button) => button.removeClassName('popup-window-button'));
 
 		this.showTree({
 			title: BX.message('DISK_FOLDER_LIST_TITLE_MODAL_MANY_COPY_TO'),
@@ -3107,15 +5165,25 @@ BX.Disk.FolderListClass = (function() {
 			data,
 		}).then(() => {
 			return this.commonGrid.reload();
+		}).catch((response) => {
+			// a refusal may hold for a part of the selection only, and the rest is copied already
+			this.commonGrid.reload();
+
+			throw response;
 		});
 	};
 
-	FolderListClass.prototype.openConfirmMoveGroup = function()
+	FolderListClass.prototype.openConfirmMoveGroup = function(initiator)
 	{
+		if (this.openDestinationPickerForGroup('move', initiator))
+		{
+			return;
+		}
+
 		let destinationFolderId;
 		const self = this;
 		const buttons = [
-			new BX.PopupWindowCustomButton({
+			new BX.PopupWindowButton({
 				text: BX.message('DISK_FOLDER_LIST_TITLE_GRID_TOOLBAR_MOVE_BUTTON'),
 				className: 'ui-btn ui-btn-success',
 				events: {
@@ -3131,7 +5199,7 @@ BX.Disk.FolderListClass = (function() {
 						{
 							self.moveGroupByUnifiedLink(destinationFolderId)
 								.then(() => {
-									BX.PopupWindowManager.getCurrentPopup().destroy();
+									BX.PopupWindowManager.getCurrentPopup().close();
 								})
 								.catch((response) => {
 									this.removeClassName('ui-btn-clock');
@@ -3152,21 +5220,22 @@ BX.Disk.FolderListClass = (function() {
 						};
 
 						self.commonGrid.reload(null, data).then(() => {
-							BX.PopupWindowManager.getCurrentPopup().destroy();
+							BX.PopupWindowManager.getCurrentPopup().close();
 						});
 					},
 				},
 			}),
-			new BX.PopupWindowCustomButton({
+			new BX.PopupWindowButton({
 				text: BX.message('DISK_JS_BTN_CANCEL'),
 				className: 'ui-btn ui-btn-link',
 				events: {
 					click(e) {
-						BX.PopupWindowManager.getCurrentPopup().destroy();
+						BX.PopupWindowManager.getCurrentPopup().close();
 					},
 				},
 			}),
 		];
+		buttons.forEach((button) => button.removeClassName('popup-window-button'));
 
 		this.showTree({
 			title: BX.message('DISK_FOLDER_LIST_TITLE_MODAL_MANY_MOVE_TO'),
@@ -3372,7 +5441,11 @@ BX.Disk.FolderListClass = (function() {
 		else
 		{
 			const item = this.commonGrid.instance.getItem(objectId);
-			item.lock();
+			// a card taken out by a drag that is not answered yet is not in the grid
+			if (item)
+			{
+				item.lock();
+			}
 		}
 	};
 
@@ -3390,7 +5463,11 @@ BX.Disk.FolderListClass = (function() {
 		else
 		{
 			const item = this.commonGrid.instance.getItem(objectId);
-			item.unlock();
+			// a card taken out by a drag that is not answered yet is not in the grid
+			if (item)
+			{
+				item.unlock();
+			}
 		}
 	};
 
@@ -3407,21 +5484,19 @@ BX.Disk.FolderListClass = (function() {
 		});
 	};
 
-	FolderListClass.prototype.showGridSortingMenu = function(event)
+	FolderListClass.prototype.showGridSortingMenu = function()
 	{
-		const bindElement = BX.getEventTarget(event);
-		const updateLabel = function(item) {
-			if (bindElement)
-			{
-				BX.adjust(bindElement, {
-					text: item.text,
-				});
-			}
-		};
+		const button = this.sort.layout.label;
+		if (button.disabled)
+		{
+			return;
+		}
 
 		const toggleActiveMark = function(item) {
-			item.layout.item.classList.toggle('menu-popup-item-accept');
-			item.layout.item.classList.toggle('menu-popup-no-icon');
+			const node = item.getLayout().item;
+			node.classList.toggle('menu-popup-item-accept');
+			node.classList.toggle('menu-popup-no-icon');
+			node.setAttribute('aria-checked', node.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
 		};
 
 		const items = [];
@@ -3431,17 +5506,11 @@ BX.Disk.FolderListClass = (function() {
 				title: item.label,
 				text: item.label,
 				field: item.field,
+				dataset: { sortKind: 'field', field: item.field },
 				className: item.active ? 'menu-popup-item menu-popup-item-accept' : '',
 				onclick: function(event, item) {
-					this.sortFields.forEach((menuItem) => menuItem.active = false);
-					const clickedField = this.sortFields.find((menuItem) => menuItem.field === item.field);
-					if (clickedField)
-					{
-						clickedField.active = true;
-					}
-
 					this.sortByColumn(item.field, this.sort.direction);
-					updateLabel(item);
+					this.setSortingLabel(item.field);
 					item.menuWindow.close();
 				}.bind(this),
 			});
@@ -3454,6 +5523,7 @@ BX.Disk.FolderListClass = (function() {
 			{
 				title: BX.message('DISK_FOLDER_LIST_LABEL_SORT_INVERSE_DIRECTION'),
 				text: BX.message('DISK_FOLDER_LIST_LABEL_SORT_INVERSE_DIRECTION'),
+				dataset: { sortKind: 'direction' },
 				className: this.sort.direction === 'desc' ? 'menu-popup-item menu-popup-item-accept' : '',
 				onclick: function(event, item) {
 					this.inverseSortByColumn();
@@ -3467,6 +5537,7 @@ BX.Disk.FolderListClass = (function() {
 			{
 				title: BX.message('DISK_FOLDER_LIST_LABEL_SORT_MIX_MODE'),
 				text: BX.message('DISK_FOLDER_LIST_LABEL_SORT_MIX_MODE'),
+				dataset: { sortKind: 'mix' },
 				className: this.sort.mix ? 'menu-popup-item menu-popup-item-accept' : '',
 				onclick: function(event, item) {
 					this.toggleMixSort();
@@ -3476,9 +5547,13 @@ BX.Disk.FolderListClass = (function() {
 			},
 		);
 
+		const setExpanded = (isExpanded) => {
+			button.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+		};
+
 		const menu = BX.PopupMenu.create(
 			'disk-folder-list-sorting-menu',
-			this.sort.layout.label,
+			button,
 			items,
 			{
 				autoHide: true,
@@ -3488,16 +5563,71 @@ BX.Disk.FolderListClass = (function() {
 				angle: {
 					offset: 45,
 				},
+				ariaLabel: BX.message('DISK_FOLDER_LIST_LABEL_SORT_BY'),
+				// The trap of ui.a11y brings the focus back to the button; main.popup adds it by
+				// default only when the portal option asks for it.
+				focusTrap: { initialFocus: 'container' },
 				events: {
+					onPopupShow: () => setExpanded(true),
 					onPopupClose()
 					{
+						setExpanded(false);
 						BX.PopupMenu.destroy('disk-folder-list-sorting-menu');
 						this.destroy();
 					},
+					onPopupDestroy: () => setExpanded(false),
 				},
 			},
 		);
+
+		// main.popup stamps role="menuitem" over the attrs of an item, so the roles of choice are set afterwards
+		menu.getMenuItems().forEach((item) => {
+			if (item.isDelimiter())
+			{
+				return;
+			}
+
+			const node = item.getLayout().item;
+			const kind = node.dataset.sortKind;
+			node.setAttribute('role', kind === 'field' ? 'menuitemradio' : 'menuitemcheckbox');
+			node.setAttribute('aria-checked', this.isSortItemChecked(kind, node.dataset.field) ? 'true' : 'false');
+		});
+
 		menu.show();
+	};
+
+	FolderListClass.prototype.isSortItemChecked = function(kind, field)
+	{
+		if (kind === 'field')
+		{
+			const activeField = this.sortFields.find((item) => item.active);
+
+			return Boolean(activeField) && activeField.field === field;
+		}
+
+		if (kind === 'direction')
+		{
+			return this.sort.direction === 'desc';
+		}
+
+		return Boolean(this.sort.mix);
+	};
+
+	FolderListClass.prototype.setSortingLabel = function(field)
+	{
+		const sortField = this.sortFields.find((item) => item.field === field);
+		if (!sortField)
+		{
+			return;
+		}
+
+		this.sortFields.forEach((item) => {
+			item.active = item === sortField;
+		});
+
+		BX.adjust(this.sort.layout.label, {
+			text: sortField.label,
+		});
 	};
 
 	FolderListClass.prototype.inverseSortByColumn = function()
@@ -3783,12 +5913,658 @@ BX.Disk.FolderListClass = (function() {
 		});
 	};
 
+	const DESTINATION_PICKER_NOTIFICATION_DELAY = 6000;
+
+	const DESTINATION_PICKER_MESSAGES = {
+		move: {
+			file: 'DISK_FOLDER_LIST_DESTINATION_PICKER_FILE_MOVED',
+			folder: 'DISK_FOLDER_LIST_DESTINATION_PICKER_FOLDER_MOVED',
+		},
+		copy: {
+			file: 'DISK_FOLDER_LIST_DESTINATION_PICKER_FILE_COPIED',
+			folder: 'DISK_FOLDER_LIST_DESTINATION_PICKER_FOLDER_COPIED',
+		},
+	};
+
+	// The popup is opened from the row menu, which is destroyed before the popup shows,
+	// so the focus goes back to the control the menu itself was opened from: the actions
+	// button of the row (WCAG 2.4.3). The button keeps its own tab stop, so it stays
+	// in the Tab order after the popup closes (WCAG 2.1.1).
+	FolderListClass.prototype.getDestinationPickerInitiator = function(objectId)
+	{
+		const item = this.commonGrid.getItemById(objectId);
+		let button = null;
+		if (BX.type.isFunction(item?.getActionsButton))
+		{
+			button = item.getActionsButton();
+		}
+		else if (BX.type.isFunction(item?.getActionBlock))
+		{
+			button = item.getActionBlock();
+		}
+
+		if (!BX.type.isElementNode(button))
+		{
+			return null;
+		}
+
+		// A native control or a node with its own tabindex already takes the focus and is left
+		// as is. Only a node that cannot take the focus by itself gets a programmatic stop,
+		// which lets the focus come back without putting it into the Tab order.
+		if (!button.hasAttribute('tabindex') && !button.matches(FOCUSABLE_CONTROL))
+		{
+			button.setAttribute('tabindex', '-1');
+		}
+
+		return button;
+	};
+
+	// The cards standing next to this one when the popup opens: one of them takes over its
+	// place in the reading order if the row itself does not survive the operation.
+	FolderListClass.prototype.getDestinationPickerNeighbours = function(objectId)
+	{
+		const ids = this.commonGrid.getIds();
+		const index = ids.findIndex((id) => String(id) === String(objectId));
+		if (index === -1)
+		{
+			return [];
+		}
+
+		return [ids[index + 1], ids[index - 1]].filter((id) => id !== undefined);
+	};
+
+	// Where the focus goes once the popup is closed. The node the picker captured at open()
+	// leaves the document whenever the level is redrawn or the row is dropped, and the picker
+	// then restores nothing at all, so the target is looked up again: the same card, a card
+	// next to it, the list itself as the last stop (WCAG 2.4.3).
+	FolderListClass.prototype.getDestinationPickerFocusTarget = function(objectId, neighbourIds)
+	{
+		for (const id of [objectId, ...neighbourIds])
+		{
+			const button = this.getDestinationPickerInitiator(id);
+			if (button)
+			{
+				return button;
+			}
+		}
+
+		const container = this.commonGrid.getContainer();
+
+		return BX.type.isElementNode(container) ? container : null;
+	};
+
+	// The container carries no tab stop of its own; a programmatic one lets it serve as the last
+	// stop of the focus without joining the Tab order.
+	FolderListClass.prototype.makeGridContainerFocusable = function()
+	{
+		const container = this.commonGrid.getContainer();
+		if (BX.type.isElementNode(container) && !container.hasAttribute('tabindex'))
+		{
+			container.setAttribute('tabindex', '-1');
+		}
+	};
+
+	FolderListClass.prototype.restoreDestinationPickerFocus = function(objectId, neighbourIds)
+	{
+		BX.focus(this.getDestinationPickerFocusTarget(objectId, neighbourIds));
+	};
+
+	FolderListClass.prototype.holdsDestinationPickerFocus = function()
+	{
+		const container = this.commonGrid.getContainer();
+
+		return BX.type.isElementNode(container) && container.contains(document.activeElement);
+	};
+
+	const FOCUSABLE_CONTROL = 'a[href], button, input, select, textarea, summary, '
+		+ '[contenteditable]:not([contenteditable="false"])'
+	;
+	const MODAL_SURFACE = '[role="dialog"], [role="alertdialog"], [aria-modal="true"]';
+
+	// Whether the focus is held by nothing: a node that leaves the document with the old level drops
+	// it on the body or on the page container, neither of which is a tab stop of its own. A control
+	// the user gave the focus to themselves is their choice and must not be taken back (WCAG 2.4.3).
+	FolderListClass.prototype.focusFellNowhere = function()
+	{
+		const active = document.activeElement;
+		if (!BX.type.isElementNode(active) || active === document.body || active === document.documentElement)
+		{
+			return true;
+		}
+
+		// A dialog gives the focus to its own root, which is no tab stop either, so it looks exactly
+		// like the page container - and taking the focus from there drops the user out of the dialog.
+		if (active.closest(MODAL_SURFACE))
+		{
+			return false;
+		}
+
+		const tabIndex = Number.parseInt(active.getAttribute('tabindex'), 10);
+
+		return !active.matches(FOCUSABLE_CONTROL) && (Number.isNaN(tabIndex) || tabIndex < 0);
+	};
+
+	FolderListClass.prototype.openDestinationPicker = function(objectToMove, operation)
+	{
+		const neighbourIds = this.getDestinationPickerNeighbours(objectToMove.id);
+		this.destinationPickerSession += 1;
+		const session = this.destinationPickerSession;
+		let pickerOpen = true;
+		let folderCreatedHere = false;
+		let applied = false;
+
+		// A redraw of the level is asynchronous and may land after the popup is gone, taking the
+		// node the focus was given back to away with the old level. Only a focus the redraw itself
+		// dropped is repaired here: the one the user moved away stays where they put it, and the
+		// focus of a popup opened since belongs to that newer session.
+		const keepFocusAfter = BX.delegate(function(redrawn) {
+			if (!BX.type.isFunction(redrawn?.then))
+			{
+				return;
+			}
+
+			redrawn.then(BX.delegate(function() {
+				if (
+					!pickerOpen
+					&& session === this.destinationPickerSession
+					&& !this.holdsDestinationPickerFocus()
+					&& this.focusFellNowhere()
+				)
+				{
+					this.restoreDestinationPickerFocus(objectToMove.id, neighbourIds);
+				}
+			}, this));
+		}, this);
+
+		new BX.Disk.DestinationPicker.DestinationPicker().open({
+			objectId: objectToMove.id,
+			operation,
+			objectName: objectToMove.name,
+			initiator: this.getDestinationPickerInitiator(objectToMove.id),
+			onApply: BX.delegate(function(result) {
+				applied = true;
+				keepFocusAfter(this.applyDestinationPickerResult(objectToMove, operation, result, folderCreatedHere));
+			}, this),
+			onFolderCreated: BX.delegate(function(payload) {
+				folderCreatedHere = folderCreatedHere || this.isCurrentFolderId(payload.parentFolderId);
+			}, this),
+			// The chosen destination is gone, so the level on screen may be stale as well. A bare
+			// reload redraws whatever level the list stands on now, on its current page, and takes
+			// no item off the grid; the refusal itself is already shown by the popup.
+			onTargetGone: BX.delegate(function() {
+				keepFocusAfter(this.commonGrid.reload());
+			}, this),
+			// The picker gives the focus back to the node it captured at open(), and that node is
+			// gone once the level has been redrawn or the row dropped. onClose is the last step of
+			// the closing, so the list has the final say about where the focus lands.
+			onClose: BX.delegate(function() {
+				pickerOpen = false;
+				this.restoreDestinationPickerFocus(objectToMove.id, neighbourIds);
+				// A folder created in the level on screen stays there without an apply as well.
+				if (folderCreatedHere && !applied)
+				{
+					keepFocusAfter(this.commonGrid.reload());
+				}
+			}, this),
+			onError(error) {
+				console.error('Disk folder list: destination picker did not open', error);
+			},
+		});
+	};
+
+	FolderListClass.prototype.isCurrentFolderId = function(folderId)
+	{
+		return Boolean(this.currentFolder) && String(folderId) === String(this.currentFolder.id);
+	};
+
+	// The list is updated from the operation response: the side effects of the model are
+	// partly asynchronous, and the moved row has to leave at once. A folder created in the
+	// popup inside the level on screen is not in that response, so the level is read again.
+	// Returns the redraw it started, if any, so the caller can wait for the level to settle.
+	FolderListClass.prototype.applyDestinationPickerResult = function(
+		objectToMove,
+		operation,
+		result,
+		folderCreatedHere = false,
+	)
+	{
+		let redrawn = null;
+		if (operation === 'move')
+		{
+			// A move to another storage answers with a newly created object, so the row is
+			// dropped by the id the popup was opened with, not by the id that came back.
+			// The grid redraws the table with the answer of the server, after the popup is gone,
+			// and the node the focus was given back to leaves with the old rows.
+			const removed = this.commonGrid.isGrid() ? new BX.Promise() : null;
+			this.removeRow(objectToMove.id, removed ? () => removed.fulfill() : undefined);
+			redrawn = removed;
+			// A row of the grid is removed by a request that redraws the whole table already.
+			if (folderCreatedHere && this.commonGrid.isTile())
+			{
+				redrawn = this.commonGrid.reload();
+			}
+		}
+		else if (folderCreatedHere || this.isCurrentFolderId(result.destination.id))
+		{
+			redrawn = this.commonGrid.reload();
+		}
+
+		this.showDestinationPickerNotification(operation, result);
+		this.showCopySkippedFilesNotification(result);
+
+		return redrawn;
+	};
+
+	FolderListClass.prototype.showArchiveSkippedFilesNotification = function(skippedCount)
+	{
+		if (!skippedCount)
+		{
+			return;
+		}
+
+		BX.UI.Notification.Center.notify({
+			content: BX.create('span', {
+				attrs: {
+					'data-testid': 'disk-archive-skipped-files-notification',
+				},
+				text: BX.Loc.getMessagePlural('DISK_FOLDER_LIST_ARCHIVE_SKIPPED_FILES', skippedCount, {
+					'#COUNT#': skippedCount,
+				}),
+			}),
+			autoHideDelay: DESTINATION_PICKER_NOTIFICATION_DELAY,
+		});
+	};
+
+	FolderListClass.prototype.showCopySkippedFilesNotification = function(result)
+	{
+		if (!result.skippedFilesCount)
+		{
+			return;
+		}
+
+		BX.UI.Notification.Center.notify({
+			content: BX.create('span', {
+				attrs: {
+					'data-testid': 'disk-copy-skipped-files-notification',
+				},
+				text: BX.Loc.getMessagePlural('DISK_FOLDER_LIST_COPY_SKIPPED_FILES', result.skippedFilesCount, {
+					'#COUNT#': result.skippedFilesCount,
+				}),
+			}),
+			autoHideDelay: DESTINATION_PICKER_NOTIFICATION_DELAY,
+		});
+	};
+
+	FolderListClass.prototype.showDestinationPickerNotification = function(operation, result)
+	{
+		const messages = DESTINATION_PICKER_MESSAGES[operation];
+		const message = BX.Loc.getMessage(result.object.isFolder ? messages.folder : messages.file);
+
+		BX.UI.Notification.Center.notify({
+			content: BX.create('span', {
+				attrs: {
+					'data-testid': 'disk-move-copy-notification',
+				},
+				text: message.replace('#TARGET_FOLDER#', result.destination.name),
+			}),
+			autoHideDelay: DESTINATION_PICKER_NOTIFICATION_DELAY,
+		});
+	};
+
+	// Fallback for a page that has not loaded the facade: the limit the picker refuses above.
+	const DESTINATION_PICKER_MAX_SELECTION = 100;
+
+	const DESTINATION_PICKER_SELECTION_MESSAGES = {
+		move: 'DISK_FOLDER_LIST_DESTINATION_PICKER_SELECTION_MOVED',
+		copy: 'DISK_FOLDER_LIST_DESTINATION_PICKER_SELECTION_COPIED',
+	};
+
+	FolderListClass.prototype.getDestinationPickerMaxSelection = function()
+	{
+		const limit = BX.Disk.DestinationPicker?.DESTINATION_PICKER_MAX_SELECTION;
+
+		return BX.type.isNumber(limit) ? limit : DESTINATION_PICKER_MAX_SELECTION;
+	};
+
+	/**
+	 * Routes a group action of the panel to the new popup. Returns false when the old tree has to
+	 * open instead: the popup is turned off, or the list is viewed by a unified link, which the
+	 * popup does not serve. One selected row is the single scenario, named by its row.
+	 */
+	FolderListClass.prototype.openDestinationPickerForGroup = function(operation, initiator)
+	{
+		if (!this.destinationPickerEnabled || this.isViewByUnifiedLink)
+		{
+			return false;
+		}
+
+		const ids = this.commonGrid.getSelectedIds().map((id) => Number(id));
+		if (ids.length === 0)
+		{
+			return true;
+		}
+
+		if (ids.length === 1)
+		{
+			this.openDestinationPicker({ id: ids[0], name: this.getObjectNameById(ids[0]) }, operation);
+
+			return true;
+		}
+
+		const limit = this.getDestinationPickerMaxSelection();
+		if (ids.length > limit)
+		{
+			BX.UI.Notification.Center.notify({
+				content: BX.create('span', {
+					attrs: {
+						'data-testid': 'disk-move-copy-selection-limit-notification',
+					},
+					text: BX.Loc.getMessage('DISK_FOLDER_LIST_DESTINATION_PICKER_SELECTION_LIMIT', {
+						'#LIMIT#': String(limit),
+					}),
+				}),
+				autoHideDelay: DESTINATION_PICKER_NOTIFICATION_DELAY,
+			});
+
+			return true;
+		}
+
+		this.openDestinationPickerForSelection(ids, operation, initiator);
+
+		return true;
+	};
+
+	// The name the popup quotes in its header: a tile carries it, a row of the grid draws it in its title.
+	FolderListClass.prototype.getObjectNameById = function(objectId)
+	{
+		if (this.commonGrid.isTile())
+		{
+			const name = this.commonGrid.getItemById(objectId)?.name;
+
+			return BX.type.isStringFilled(name) ? name : '';
+		}
+
+		const title = document.getElementById(`disk_obj_${objectId}`);
+
+		return title ? title.textContent.trim() : '';
+	};
+
+	// The control of the panel the popup was opened from, while the panel is still there: it
+	// goes with the selection, and the moved rows take the selection with them.
+	FolderListClass.prototype.getSelectionPickerFocusTarget = function(initiator)
+	{
+		if (
+			BX.type.isElementNode(initiator)
+			&& document.body.contains(initiator)
+			&& initiator.offsetParent !== null
+			&& this.commonGrid.getSelectedIds().length > 0
+		)
+		{
+			return initiator;
+		}
+
+		const container = this.commonGrid.getContainer();
+
+		return BX.type.isElementNode(container) ? container : null;
+	};
+
+	FolderListClass.prototype.openDestinationPickerForSelection = function(objectIds, operation, initiator)
+	{
+		this.destinationPickerSession += 1;
+		const session = this.destinationPickerSession;
+		let pickerOpen = true;
+		let folderCreatedHere = false;
+		let applied = false;
+
+		// The same repair as for a single object: a redraw landing after the popup is gone may take
+		// the node the focus was given back to, and only a focus the redraw dropped is put back.
+		const keepFocusAfter = BX.delegate(function(redrawn) {
+			if (!BX.type.isFunction(redrawn?.then))
+			{
+				return;
+			}
+
+			redrawn.then(BX.delegate(function() {
+				if (
+					!pickerOpen
+					&& session === this.destinationPickerSession
+					&& !this.holdsDestinationPickerFocus()
+					&& this.focusFellNowhere()
+				)
+				{
+					BX.focus(this.getSelectionPickerFocusTarget(initiator));
+				}
+			}, this));
+		}, this);
+
+		new BX.Disk.DestinationPicker.DestinationPicker().open({
+			objectIds,
+			operation,
+			initiator: BX.type.isElementNode(initiator) ? initiator : null,
+			onApply: BX.delegate(function(result) {
+				applied = true;
+				keepFocusAfter(
+					this.applyDestinationPickerSelectionResult(objectIds, operation, result, folderCreatedHere),
+				);
+			}, this),
+			onFolderCreated: BX.delegate(function(payload) {
+				folderCreatedHere = folderCreatedHere || this.isCurrentFolderId(payload.parentFolderId);
+			}, this),
+			// The list is read again on its current page, the popup stays open with its refusal.
+			onTargetGone: BX.delegate(function() {
+				keepFocusAfter(this.commonGrid.reload());
+			}, this),
+			onClose: BX.delegate(function() {
+				pickerOpen = false;
+				BX.focus(this.getSelectionPickerFocusTarget(initiator));
+				if (folderCreatedHere && !applied)
+				{
+					keepFocusAfter(this.commonGrid.reload());
+				}
+
+				// The click that closed the popup is not over yet: the tile grid reads it as a click
+				// outside and drops the selection, and the panel control the focus was given to goes
+				// with it. Once the click is done, a focus left on nothing goes to the list.
+				setTimeout(() => {
+					if (session === this.destinationPickerSession && this.focusFellNowhere())
+					{
+						BX.focus(this.getSelectionPickerFocusTarget(initiator));
+					}
+				});
+			}, this),
+			onError(error) {
+				console.error('Disk folder list: destination picker did not open', error);
+			},
+		});
+	};
+
+	// Every requested row leaves on a move: a descendant chosen together with its folder (a search
+	// shows both) went along with it. A copy changes the list only when it lands in the folder on
+	// screen.
+	FolderListClass.prototype.applyDestinationPickerSelectionResult = function(
+		objectIds,
+		operation,
+		result,
+		folderCreatedHere = false,
+	)
+	{
+		this.showCopySkippedFilesNotification(result);
+
+		if (result.failures.length > 0)
+		{
+			this.showDestinationPickerPartialNotification(operation, result);
+
+			// Which rows stayed is known by the failures, but a descendant moved along with its
+			// folder or a copy landing here is not: the list is read again as a whole.
+			return this.commonGrid.reload();
+		}
+
+		let redrawn = null;
+		if (operation === 'move' && this.commonGrid.isGrid())
+		{
+			// A row of the grid is removed by a request of its own that redraws the whole table, so
+			// the table is read once instead, and only the listeners of the list hear of every row.
+			objectIds.forEach((id) => BX.onCustomEvent('onRemoveRowFromDiskList', [id]));
+			redrawn = this.commonGrid.reload();
+		}
+		else if (operation === 'move')
+		{
+			objectIds.forEach((id) => this.removeRow(id));
+			if (folderCreatedHere)
+			{
+				redrawn = this.commonGrid.reload();
+			}
+		}
+		else if (folderCreatedHere || this.isCurrentFolderId(result.destination.id))
+		{
+			redrawn = this.commonGrid.reload();
+		}
+
+		const count = result.objects.length;
+		BX.UI.Notification.Center.notify({
+			content: BX.create('span', {
+				attrs: {
+					'data-testid': 'disk-move-copy-notification',
+				},
+				text: BX.Loc.getMessagePlural(DESTINATION_PICKER_SELECTION_MESSAGES[operation], count, {
+					'#COUNT#': String(count),
+					'#TARGET_FOLDER#': result.destination.name,
+				}),
+			}),
+			autoHideDelay: DESTINATION_PICKER_NOTIFICATION_DELAY,
+		});
+
+		return redrawn;
+	};
+
+	// Refusals named one a line before the rest is only counted: the notification must not
+	// grow past the screen.
+	const DESTINATION_PICKER_FAILURES_SHOWN = 5;
+
+	const DESTINATION_PICKER_PARTIAL_MESSAGES = {
+		move: 'DISK_FOLDER_LIST_DESTINATION_PICKER_SELECTION_MOVED_PARTIAL',
+		copy: 'DISK_FOLDER_LIST_DESTINATION_PICKER_SELECTION_COPIED_PARTIAL',
+	};
+
+	// "N of M" and why the rest was refused. Names and reasons come from the disk and from the
+	// server, so they go in as text, never as markup.
+	FolderListClass.prototype.showDestinationPickerPartialNotification = function(operation, result)
+	{
+		const lines = [
+			BX.Loc.getMessage(DESTINATION_PICKER_PARTIAL_MESSAGES[operation], {
+				'#COUNT#': String(result.objects.length),
+				'#TOTAL#': String(result.total),
+				'#TARGET_FOLDER#': result.destination.name,
+			}),
+			...result.failures.slice(0, DESTINATION_PICKER_FAILURES_SHOWN).map((failure) => {
+				return BX.Loc.getMessage('DISK_FOLDER_LIST_DESTINATION_PICKER_SELECTION_FAILURE', {
+					'#NAME#': failure.name,
+					'#REASON#': failure.message,
+				});
+			}),
+		];
+
+		const rest = result.failures.length - DESTINATION_PICKER_FAILURES_SHOWN;
+		if (rest > 0)
+		{
+			lines.push(BX.Loc.getMessage('DISK_FOLDER_LIST_DESTINATION_PICKER_SELECTION_FAILURES_MORE', {
+				'#COUNT#': String(rest),
+			}));
+		}
+
+		BX.UI.Notification.Center.notify({
+			content: BX.create('span', {
+				attrs: {
+					'data-testid': 'disk-move-copy-notification-partial',
+				},
+				children: lines.map((line) => BX.create('div', { text: line })),
+			}),
+			autoHideDelay: DESTINATION_PICKER_NOTIFICATION_DELAY,
+		});
+	};
+
 	FolderListClass.prototype.openCopyModalWindow = function(rootObject, objectToMove)
 	{
+		if (this.destinationPickerEnabled)
+		{
+			this.openDestinationPicker(objectToMove, 'copy');
+
+			return;
+		}
+
 		let targetObjectId = null;
 		let targetObjectNode = null;
 
+		const buttons = [
+			new BX.PopupWindowButton({
+				text: BX.message('DISK_FOLDER_LIST_TITLE_MODAL_COPY_TO_BUTTON'),
+				className: 'ui-btn ui-btn-success',
+				events: {
+					click: BX.delegate(function(e) {
+						if (!targetObjectId)
+						{
+							BX.PreventDefault(e);
+
+							return false;
+						}
+
+						BX.PopupWindowManager.getCurrentPopup().close();
+						BX.PreventDefault(e);
+
+						BX.Disk.ajax({
+							method: 'POST',
+							dataType: 'json',
+							url: BX.Disk.addToLinkParam(this.ajaxUrl, 'action', 'copyTo'),
+							data: {
+								objectId: objectToMove.id,
+								targetObjectId,
+								uls: objectToMove.uls || null,
+							},
+							onsuccess(data) {
+								if (!data)
+								{
+									return;
+								}
+
+								if (data.status == 'success')
+								{
+									if (data.isFolder)
+									{
+										data.message = BX.message('DISK_FOLDER_LIST_OK_FOLDER_COPIED').replace('#FOLDER#', data.name);
+									}
+									else
+									{
+										data.message = BX.message('DISK_FOLDER_LIST_OK_FILE_COPIED').replace('#FILE#', data.name);
+									}
+									data.message = data.message.replace('#TARGET_FOLDER#', data.destination.name);
+
+									BX.Disk.showModalWithStatusAction(data);
+
+									return;
+								}
+								BX.Disk.showModalWithStatusAction(data);
+							},
+						});
+
+						return false;
+					}, this),
+				},
+			}),
+			new BX.PopupWindowButton({
+				text: BX.message('DISK_JS_BTN_CANCEL'),
+				className: 'ui-btn ui-btn-link',
+				events: {
+					click(e)
+					{
+						BX.PopupWindowManager.getCurrentPopup().close();
+					},
+				},
+			}),
+		];
+		buttons.forEach((button) => button.removeClassName('popup-window-button'));
+
 		const modalTree = new BX.Disk.Tree.Modal(rootObject || this.destinationRootObject, {
+			returnFocusTo: this.getDestinationPickerInitiator(objectToMove.id),
 			events: {
 				onSelectFolder(node, objectId) {
 					if (!node.getAttribute('data-can-add'))
@@ -3813,84 +6589,146 @@ BX.Disk.FolderListClass = (function() {
 			modalParameters: {
 				title: BX.message('DISK_FOLDER_LIST_TITLE_MODAL_TREE'),
 				contentTitle: BX.message('DISK_FOLDER_LIST_TITLE_MODAL_COPY_TO').replace('#NAME#', objectToMove.name),
-				buttons: [
-					new BX.PopupWindowCustomButton({
-						text: BX.message('DISK_FOLDER_LIST_TITLE_MODAL_COPY_TO_BUTTON'),
-						className: 'ui-btn ui-btn-success',
-						events: {
-							click: BX.delegate(function(e) {
-								if (!targetObjectId)
-								{
-									BX.PreventDefault(e);
-
-									return false;
-								}
-
-								BX.PopupWindowManager.getCurrentPopup().close();
-								BX.PreventDefault(e);
-
-								BX.Disk.ajax({
-									method: 'POST',
-									dataType: 'json',
-									url: BX.Disk.addToLinkParam(this.ajaxUrl, 'action', 'copyTo'),
-									data: {
-										objectId: objectToMove.id,
-										targetObjectId,
-										uls: objectToMove.uls || null,
-									},
-									onsuccess(data) {
-										if (!data)
-										{
-											return;
-										}
-
-										if (data.status == 'success')
-										{
-											if (data.isFolder)
-											{
-												data.message = BX.message('DISK_FOLDER_LIST_OK_FOLDER_COPIED').replace('#FOLDER#', data.name);
-											}
-											else
-											{
-												data.message = BX.message('DISK_FOLDER_LIST_OK_FILE_COPIED').replace('#FILE#', data.name);
-											}
-											data.message = data.message.replace('#TARGET_FOLDER#', data.destination.name);
-
-											BX.Disk.showModalWithStatusAction(data);
-
-											return;
-										}
-										BX.Disk.showModalWithStatusAction(data);
-									},
-								});
-
-								return false;
-							}, this),
-						},
-					}),
-					new BX.PopupWindowCustomButton({
-						text: BX.message('DISK_JS_BTN_CANCEL'),
-						className: 'ui-btn ui-btn-link',
-						events: {
-							click(e)
-							{
-								BX.PopupWindowManager.getCurrentPopup().destroy();
-							},
-						},
-					}),
-
-				],
+				buttons,
 			},
 		});
 		modalTree.show();
 	};
 
+	// The legacy window has given the focus back to the "…" of the row already, and the reload
+	// replaces every row node: a focus dropped with them is repaired before the page puts it
+	// anywhere else (WCAG 2.4.3), by the same rule as after the destination picker.
+	FolderListClass.prototype.keepMoveModalFocusAfter = function(redrawn, objectId, neighbourIds)
+	{
+		return redrawn.then(() => {
+			if (this.holdsDestinationPickerFocus() || !this.focusFellNowhere())
+			{
+				return;
+			}
+
+			const target = this.getDestinationPickerFocusTarget(objectId, neighbourIds);
+			BX.focus(target);
+			if (BX.type.isElementNode(target) && document.activeElement !== target)
+			{
+				this.focusOnceGridShown(target);
+			}
+		});
+	};
+
+	// The first reload of the page gives the grid container a short load animation that starts
+	// hidden, so nothing in the list takes the focus until it is over, and the page may park the lost
+	// focus elsewhere meanwhile. That is no choice of the user: the focus goes to the list once the
+	// grid is shown, unless the user has pressed a key or a pointer since, or a window holds the focus.
+	FolderListClass.prototype.focusOnceGridShown = function(target)
+	{
+		const container = this.commonGrid.getContainer();
+		let userActed = false;
+		let timer = null;
+		const onUserAction = () => {
+			userActed = true;
+		};
+
+		const onShown = (event) => {
+			if (event && event.target !== container)
+			{
+				return;
+			}
+
+			BX.Event.unbind(container, 'animationend', onShown);
+			BX.Event.unbind(document, 'keydown', onUserAction, true);
+			BX.Event.unbind(document, 'pointerdown', onUserAction, true);
+			clearTimeout(timer);
+
+			if (!userActed && target.isConnected && !document.activeElement?.closest(MODAL_SURFACE))
+			{
+				BX.focus(target);
+			}
+		};
+
+		BX.Event.bind(container, 'animationend', onShown);
+		BX.Event.bind(document, 'keydown', onUserAction, true);
+		BX.Event.bind(document, 'pointerdown', onUserAction, true);
+		timer = setTimeout(onShown, 500);
+	};
+
 	FolderListClass.prototype.openMoveModalWindow = function(rootObject, objectToMove)
 	{
+		if (this.destinationPickerEnabled)
+		{
+			this.openDestinationPicker(objectToMove, 'move');
+
+			return;
+		}
+
 		let targetObjectId = null;
 		let targetObjectNode = null;
+		const neighbourIds = this.getDestinationPickerNeighbours(objectToMove.id);
+
+		const buttons = [
+			new BX.PopupWindowButton({
+				text: BX.message('DISK_FOLDER_LIST_TITLE_MODAL_MOVE_TO_BUTTON'),
+				className: 'ui-btn ui-btn-success',
+				events: {
+					click: BX.delegate(function(e) {
+						if (!targetObjectId)
+						{
+							BX.PreventDefault(e);
+
+							return false;
+						}
+
+						BX.PopupWindowManager.getCurrentPopup().close();
+						BX.PreventDefault(e);
+
+						BX.Disk.ajaxPromise({
+							method: 'POST',
+							dataType: 'json',
+							url: BX.Disk.addToLinkParam(this.ajaxUrl, 'action', 'moveTo'),
+							data: {
+								objectId: objectToMove.id,
+								targetObjectId,
+								uls: objectToMove.uls || null,
+							},
+						}).then((response) => {
+							if (this.commonGrid.isGrid())
+							{
+								this.commonGrid.instance.getRows().unselectAll();
+							}
+							this.commonGrid.selectItemById(objectToMove.id);
+							this.keepMoveModalFocusAfter(this.commonGrid.reload(), objectToMove.id, neighbourIds);
+
+							if (response.isFolder)
+							{
+								response.message = BX.message('DISK_FOLDER_LIST_OK_FOLDER_MOVED').replace('#FOLDER#', response.name);
+							}
+							else
+							{
+								response.message = BX.message('DISK_FOLDER_LIST_OK_FILE_MOVED').replace('#FILE#', response.name);
+							}
+							response.message = response.message.replace('#TARGET_FOLDER#', response.destination.name);
+
+							BX.Disk.showModalWithStatusAction(response);
+						});
+
+						return false;
+					}, this),
+				},
+			}),
+			new BX.PopupWindowButton({
+				text: BX.message('DISK_JS_BTN_CANCEL'),
+				className: 'ui-btn ui-btn-link',
+				events: {
+					click(e)
+					{
+						BX.PopupWindowManager.getCurrentPopup().close();
+					},
+				},
+			}),
+		];
+		buttons.forEach((button) => button.removeClassName('popup-window-button'));
 
 		const modalTree = new BX.Disk.Tree.Modal(rootObject || this.destinationRootObject, {
+			returnFocusTo: this.getDestinationPickerInitiator(objectToMove.id),
 			events: {
 				onSelectFolder(node, objectId) {
 					if (!node.getAttribute('data-can-add'))
@@ -3916,67 +6754,7 @@ BX.Disk.FolderListClass = (function() {
 			modalParameters: {
 				title: BX.message('DISK_FOLDER_LIST_TITLE_MODAL_TREE'),
 				contentTitle: BX.message('DISK_FOLDER_LIST_TITLE_MODAL_MOVE_TO').replace('#NAME#', objectToMove.name),
-				buttons: [
-					new BX.PopupWindowCustomButton({
-						text: BX.message('DISK_FOLDER_LIST_TITLE_MODAL_MOVE_TO_BUTTON'),
-						className: 'ui-btn ui-btn-success',
-						events: {
-							click: BX.delegate(function(e) {
-								if (!targetObjectId)
-								{
-									BX.PreventDefault(e);
-
-									return false;
-								}
-
-								BX.PopupWindowManager.getCurrentPopup().close();
-								BX.PreventDefault(e);
-
-								BX.Disk.ajaxPromise({
-									method: 'POST',
-									dataType: 'json',
-									url: BX.Disk.addToLinkParam(this.ajaxUrl, 'action', 'moveTo'),
-									data: {
-										objectId: objectToMove.id,
-										targetObjectId,
-										uls: objectToMove.uls || null,
-									},
-								}).then((response) => {
-									if (this.commonGrid.isGrid())
-									{
-										this.commonGrid.instance.getRows().unselectAll();
-									}
-									this.commonGrid.selectItemById(objectToMove.id);
-									this.commonGrid.reload();
-
-									if (response.isFolder)
-									{
-										response.message = BX.message('DISK_FOLDER_LIST_OK_FOLDER_MOVED').replace('#FOLDER#', response.name);
-									}
-									else
-									{
-										response.message = BX.message('DISK_FOLDER_LIST_OK_FILE_MOVED').replace('#FILE#', response.name);
-									}
-									response.message = response.message.replace('#TARGET_FOLDER#', response.destination.name);
-
-									BX.Disk.showModalWithStatusAction(response);
-								});
-
-								return false;
-							}, this),
-						},
-					}),
-					new BX.PopupWindowCustomButton({
-						text: BX.message('DISK_JS_BTN_CANCEL'),
-						className: 'ui-btn ui-btn-link',
-						events: {
-							click(e)
-							{
-								BX.PopupWindowManager.getCurrentPopup().destroy();
-							},
-						},
-					}),
-				],
+				buttons,
 			},
 		});
 		modalTree.show();
@@ -3997,173 +6775,6 @@ BX.Disk.FolderListClass = (function() {
 		return (item.provider ? `${item.provider}: ` : '') + item.name;
 	}
 
-	let rightsSelectorDialog = null;
-
-	// The recipient selector and its announcements live inside the rights window only, so these
-	// extensions are loaded with the window, not with the page.
-	function withRightsSelectorExtensions(handler)
-	{
-		const loading = BX.Runtime.loadExtension(['ui.entity-selector', 'disk.rights-access-codes', 'ui.a11y']);
-
-		return function(response, windowLoader) {
-			loading.then(
-				() => handler.call(this, response, windowLoader),
-				() => {
-					windowLoader && windowLoader.close();
-					BX.Disk.showModalWithStatusAction({
-						status: 'error',
-						message: BX.message('DISK_FOLDER_LIST_RIGHTS_SELECTOR_LOAD_ERROR'),
-					});
-				},
-			);
-		};
-	}
-
-	// Repeats the filter of BX.Disk.appendSystemRight: in the cloud a G* right has no row in the list.
-	function isHiddenInRightsList(accessCode, isBitrix24)
-	{
-		return isBitrix24 && accessCode.indexOf('G') === 0 && accessCode !== 'G2';
-	}
-
-	function getRightsSelectorPreselection(isBitrix24)
-	{
-		const preselectedItems = [];
-		const undeselectedItems = [];
-
-		for (const accessCode in storageNewRights)
-		{
-			if (!storageNewRights.hasOwnProperty(accessCode) || isHiddenInRightsList(accessCode, isBitrix24))
-			{
-				continue;
-			}
-
-			const itemId = BX.Disk.Rights.getItemIdByAccessCode(accessCode);
-			if (!itemId)
-			{
-				continue;
-			}
-
-			preselectedItems.push(itemId);
-
-			if (storageNewRights[accessCode].readOnly)
-			{
-				undeselectedItems.push(itemId);
-			}
-		}
-
-		return { preselectedItems, undeselectedItems };
-	}
-
-	function openRightsSelector(folderList)
-	{
-		const targetNode = BX('feed-add-post-destination-container');
-		if (!targetNode)
-		{
-			return;
-		}
-
-		if (!rightsSelectorDialog)
-		{
-			const preselection = getRightsSelectorPreselection(folderList.isBitrix24);
-
-			rightsSelectorDialog = new BX.UI.EntitySelector.Dialog({
-				id: BX.Disk.rightsSelectorDialogId,
-				targetNode,
-				context: 'DISK_RIGHTS',
-				multiple: true,
-				enableSearch: true,
-				entities: BX.Disk.Rights.getDialogEntities(folderList.isBitrix24),
-				preselectedItems: preselection.preselectedItems,
-				// The dialog locks an item while adding it, so the list has to be known before items are loaded.
-				undeselectedItems: preselection.undeselectedItems,
-				events: {
-					'Item:onSelect': (event) => {
-						folderList.onSelectSystemRight(event.getData().item);
-					},
-					'Item:onDeselect': (event) => {
-						folderList.onDeselectSystemRight(event.getData().item);
-					},
-				},
-			});
-		}
-
-		focusRightsSelectorInitiator();
-		rightsSelectorDialog.show();
-	}
-
-	function bindRightsSelectorOpener(folderList)
-	{
-		// The window is built anew on every open, so a dialog bound to the previous one cannot be reused.
-		destroyRightsSelector();
-
-		BX.bind(BX('feed-add-post-destination-container'), 'click', (e) => {
-			openRightsSelector(folderList);
-
-			return BX.PreventDefault(e);
-		});
-
-		// The window presses its first button on any Enter, so the initiator has to handle its own activation.
-		BX.bind(BX('bx-destination-tag'), 'keydown', (e) => {
-			if (e.keyCode !== 13)
-			{
-				return;
-			}
-
-			e.stopPropagation();
-			openRightsSelector(folderList);
-
-			return BX.PreventDefault(e);
-		});
-	}
-
-	// The selector restores focus to the element active on show, so the initiator has to hold it beforehand.
-	function focusRightsSelectorInitiator()
-	{
-		const initiator = BX('bx-destination-tag');
-		if (initiator && document.activeElement !== initiator)
-		{
-			initiator.focus();
-		}
-	}
-
-	function destroyRightsSelector()
-	{
-		if (rightsSelectorDialog)
-		{
-			rightsSelectorDialog.destroy();
-			rightsSelectorDialog = null;
-		}
-	}
-
-	function deselectRightInSelector(accessCode)
-	{
-		if (!rightsSelectorDialog)
-		{
-			return;
-		}
-
-		const itemId = BX.Disk.Rights.getItemIdByAccessCode(accessCode);
-		const item = itemId ? rightsSelectorDialog.getItem(itemId) : null;
-		if (item)
-		{
-			item.deselect({ emitEvents: false });
-		}
-	}
-
-	function removeSystemRightRow(accessCode)
-	{
-		const row = BX.findChild(
-			BX('bx-disk-popup-shared-people-list'),
-			{ attribute: { 'data-dest-id': String(accessCode) } },
-			true,
-		);
-
-		if (row)
-		{
-			BX.remove(row);
-		}
-	}
-
 	function announceRightsChange(messageId, item)
 	{
 		BX.UI.Accessibility.LiveAnnouncer.announce(
@@ -4172,281 +6783,87 @@ BX.Disk.FolderListClass = (function() {
 		);
 	}
 
+	// one popup per list: its own counter of openings drops a repeated click and replaces an open window
+	function openRightsPopup(folderList, params)
+	{
+		BX.Runtime.loadExtension('disk.rights-popup')
+			.then(({ RightsPopup }) => {
+				if (!folderList.rightsPopup)
+				{
+					folderList.rightsPopup = new RightsPopup();
+				}
+
+				folderList.rightsPopup.open(params);
+			})
+			.catch(() => {
+				BX.Disk.showModalWithStatusAction({
+					status: 'error',
+					message: BX.message('DISK_FOLDER_LIST_RIGHTS_SELECTOR_LOAD_ERROR'),
+				});
+			});
+	}
+
 	FolderListClass.prototype.showRightsOnStorage = function()
 	{
-		storageNewRights = {};
-		const storageId = this.storage.id;
-		const rights = {};
-
-		BX.Disk.modalWindowLoader(
-			BX.Disk.addToLinkParam(this.ajaxUrl, 'action', 'showRightsOnStorageDetail'),
-			{
-				id: `folder_list_rights_detail_storage_${storageId}`,
-				responseType: 'json',
-				postData: {
-					storageId,
-				},
-				afterSuccessLoad: withRightsSelectorExtensions(BX.delegate(function(response, windowLoader)
+		openRightsPopup(this, {
+			mode: 'storage',
+			storageId: this.storage.id,
+			isBitrix24: this.isBitrix24,
+			// the menu of the files offers the rights of an object by the extended rights of the storage
+			onClosed: ({ isExtendedRightsChanged }) => {
+				if (isExtendedRightsChanged)
 				{
-					windowLoader && windowLoader.close();
-
-					if (response.status !== 'success')
-					{
-						response.errors = response.errors || [{}];
-						BX.Disk.showModalWithStatusAction({
-							status: 'error',
-							message: response.errors.pop().message,
-						});
-
-						return;
-					}
-
-					if (BX.Disk.isEmptyObject(moduleTasks))
-					{
-						moduleTasks = BX.clone(response.tasks, true);
-						BX.Disk.setModuleTasks(moduleTasks);
-					}
-
-					for (const i in response.rights)
-					{
-						if (!response.rights.hasOwnProperty(i))
-						{
-							continue;
-						}
-						const rightsByAccessCode = response.rights[i];
-						for (const j in rightsByAccessCode)
-						{
-							if (!rightsByAccessCode.hasOwnProperty(j))
-							{
-								continue;
-							}
-
-							rights[i] = {
-								readOnly: Boolean(rightsByAccessCode[j].READ_ONLY),
-								item: {
-									id: i,
-									name: showAccessCodeFullName(response.accessCodeNames[i]),
-									avatar: null,
-								},
-								type: 'group',
-								right: {
-									title: rightsByAccessCode[j].TASK.TITLE,
-									id: rightsByAccessCode[j].TASK.ID,
-								},
-							};
-						}
-					}
-					const showExtendedRights = Boolean(response.showExtendedRights);
-					const showSystemFolderCheckbox = response.systemFolders.show;
-					var modalWindow = BX.Disk.modalWindow({
-						modalId: 'bx-disk-detail-sharing-folder-change-right',
-						title: BX.message('DISK_FOLDER_LIST_RIGHTS_TITLE_MODAL_WITH_NAME').replace('#OBJECT#', response.storage.name),
-						withoutWindowManager: true,
-						contentClassName: '',
-						contentStyle: {
-							// paddingTop: '30px',
-							// paddingBottom: '70px'
-						},
-						events: {
-							onAfterPopupShow: BX.delegate(function() {
-								storageNewRights = BX.clone(rights, true);
-								detachedRights = {};
-								isChangedRights = false;
-
-								for (const key in storageNewRights)
-								{
-									if (!storageNewRights.hasOwnProperty(key))
-
-									{ continue;
-									}
-
-									storageNewRights[key].isBitrix24 = this.isBitrix24;
-									BX.Disk.appendSystemRight(storageNewRights[key]);
-								}
-
-								BX.addCustomEvent('onChangeSystemRight', BX.proxy(this.onChangeSystemRight, this));
-								BX.addCustomEvent('onDetachSystemRight', BX.proxy(this.onDetachSystemRight, this));
-
-								bindRightsSelectorOpener(this);
-							}, this),
-							onPopupClose: BX.delegate(function() {
-								destroyRightsSelector();
-								BX.removeCustomEvent('onChangeSystemRight', BX.proxy(this.onChangeRight, this));
-							}, this),
-						},
-						content: [
-							BX.create('div', {
-								props: {
-									className: 'bx-disk-popup-content',
-								},
-								children: [
-									BX.create('table', {
-										props: {
-											id: 'bx-disk-popup-shared-people-list',
-											className: 'bx-disk-popup-shared-people-list',
-										},
-										children: [
-											BX.create('thead', {
-												html: '<tr>'
-													+ `<td class="bx-disk-popup-shared-people-list-head-col1">${BX.message('DISK_FOLDER_LIST_SHARING_LABEL_NAME_RIGHTS_USER')}</td>`
-													+ `<td class="bx-disk-popup-shared-people-list-head-col2">${BX.message('DISK_FOLDER_LIST_SHARING_LABEL_NAME_RIGHTS')}</td>`
-													+ '<td class="bx-disk-popup-shared-people-list-head-col3"></td>'
-												+ '</tr>',
-											}),
-										],
-									}),
-									BX.create('div', {
-										props: {
-											id: 'feed-add-post-destination-container',
-											className: 'feed-add-post-destination-wrap',
-										},
-										attrs: {
-											'data-testid': 'disk-rights-recipient-field',
-										},
-										children: [
-											BX.create('span', {
-												props: {
-													className: 'feed-add-post-destination-item',
-												},
-											}),
-											BX.create('span', {
-												props: {
-													id: 'feed-add-post-destination-input-box',
-													className: 'feed-add-destination-input-box',
-												},
-												style: {
-													background: 'transparent',
-												},
-												children: [
-													BX.create('input', {
-														props: {
-															type: 'text',
-															value: '',
-															id: 'feed-add-post-destination-input',
-															className: 'feed-add-destination-inp',
-														},
-													}),
-												],
-											}),
-											BX.create('a', {
-												props: {
-													href: '#',
-													id: 'bx-destination-tag',
-													className: 'feed-add-destination-link',
-												},
-												attrs: {
-													'data-testid': 'disk-rights-recipient-add',
-												},
-												style: {
-													background: 'transparent',
-												},
-												text: BX.message('DISK_FOLDER_LIST_SHARING_LABEL_NAME_ADD_RIGHTS_USER'),
-												events: {
-													click: BX.delegate(() => {}, this),
-												},
-											}),
-										],
-									}),
-									BX.create('div', {
-										style: {
-											marginTop: '27px',
-											marginBottom: '20px',
-										},
-										html:
-											`<div><input type="checkbox" ${showExtendedRights ? 'checked="checked"' : ''} id="showExtendedRights"/><label for="showExtendedRights">${BX.message('DISK_FOLDER_LIST_LABEL_SHOW_EXTENDED_RIGHTS')}</label></div>${
-											showSystemFolderCheckbox ? `<div><input type="checkbox" id="setRightsOnPseudoSystemFolders"/><label for="setRightsOnPseudoSystemFolders">${BX.message('DISK_FOLDER_LIST_LABEL_CHANGE_SYSTEM_FOLDERS').replace('#FOLDERS#', response.systemFolders.names.join(', '))}</label></div>` : ''}`,
-									}),
-								],
-							}),
-						],
-						buttons: [
-							new BX.PopupWindowCustomButton({
-								text: BX.message('DISK_FOLDER_LIST_BTN_SAVE'),
-								className: 'ui-btn ui-btn-success',
-								events: {
-									click: BX.delegate(function() {
-										BX.Disk.ajax({
-											method: 'POST',
-											dataType: 'json',
-											url: BX.Disk.addToLinkParam(this.ajaxUrl, 'action', 'saveRightsOnStorage'),
-											data: {
-												isChangedRights: isChangedRights ? 1 : 0,
-												showExtendedRights: BX('showExtendedRights').checked ? 1 : 0,
-												setRightsOnPseudoSystemFolders: BX('setRightsOnPseudoSystemFolders')?.checked ? 1 : 0,
-												storageId,
-												storageNewRights,
-											},
-											onsuccess: BX.delegate((response) => {
-												if (!response)
-												{
-													return;
-												}
-												BX.Disk.showModalWithStatusAction(response);
-												document.location.reload();
-											}, this),
-										});
-
-										if (modalWindow)
-										{
-											modalWindow.close();
-										}
-									}, this),
-								},
-							}),
-							new BX.PopupWindowCustomButton({
-								text: BX.message('DISK_JS_BTN_CANCEL'),
-								className: 'ui-btn ui-btn-link',
-								events: {
-									click(e)
-									{
-										if (modalWindow)
-										{
-											modalWindow.close();
-										}
-									},
-								},
-							}),
-						],
-					});
-				}, this)),
+					document.location.reload();
+				}
 			},
-		);
+		});
 	};
 
 	FolderListClass.prototype.showRightsOnObjectDetail = function(params)
 	{
-		storageNewRights = {};
-		const storageId = this.storage.id;
-		const rights = {};
-
 		params = params || {};
-		const objectId = params.object.id;
+
+		openRightsPopup(this, {
+			mode: 'object',
+			storageId: this.storage.id,
+			objectId: params.object.id,
+			objectName: params.object.name,
+			isFolder: params.object.isFolder,
+			isBitrix24: this.isBitrix24,
+		});
+	};
+
+	FolderListClass.prototype.openSlider = function(url)
+	{
+		BX.SidePanel.Instance.open(url, {
+			allowChangeHistory: false,
+		});
+	};
+
+	FolderListClass.prototype.showSettingsOnBizproc = function()
+	{
+		const storageId = this.storage.id;
+		let activationBizProc = '';
 
 		BX.Disk.modalWindowLoader(
-			BX.Disk.addToLinkParam(this.ajaxUrl, 'action', 'showRightsOnObjectDetail'),
+			BX.Disk.addToLinkParam(this.ajaxUrl, 'action', 'showSettingsOnBizproc'),
 			{
-				id: `folder_list_rights_detail_object_${objectId}`,
 				responseType: 'json',
 				postData: {
-					objectId,
 					storageId,
 				},
-				afterSuccessLoad: withRightsSelectorExtensions(BX.delegate(function(response, windowLoader)
+				afterSuccessLoad: BX.delegate(function(response)
 				{
-					windowLoader && windowLoader.close();
-
-					if (response.status !== 'success')
+					if (response.status != 'success')
 					{
 						response.errors = response.errors || [{}];
 						BX.Disk.showModalWithStatusAction({
 							status: 'error',
 							message: response.errors.pop().message,
 						});
-
-						return;
 					}
 
-					if (BX.Disk.isEmptyObject(moduleTasks))
+					if (response.statusBizProc)
 					{
 						moduleTasks = BX.clone(response.tasks, true);
 						BX.Disk.setModuleTasks(moduleTasks);
@@ -4495,10 +6912,13 @@ BX.Disk.FolderListClass = (function() {
 								originalRights = BX.clone(rights, true);
 								detachedRights = {};
 
+								BX.Access.Init({
+									groups: { disabled: this.isBitrix24 },
+								});
 								for (const key in storageNewRights)
 								{
 									if (!storageNewRights.hasOwnProperty(key))
-
+									
 									{ continue;
 									}
 
@@ -4509,10 +6929,37 @@ BX.Disk.FolderListClass = (function() {
 								BX.addCustomEvent('onChangeSystemRight', BX.proxy(this.onChangeSystemRight, this));
 								BX.addCustomEvent('onDetachSystemRight', BX.proxy(this.onDetachSystemRight, this));
 
-								bindRightsSelectorOpener(this);
+								BX.bind(BX('feed-add-post-destination-container'), 'click', BX.delegate(function(e) {
+									const startValue = {};
+									for (const key in storageNewRights)
+									{
+										if (!storageNewRights.hasOwnProperty(key))
+										
+										{ continue;
+										}
+										startValue[key] = true;
+									}
+									BX.Access.SetSelected(startValue);
+
+									BX.Access.ShowForm({
+										showSelected: true,
+										callback: BX.delegate(function(arRights) {
+											const res = [];
+											for (const provider in arRights)
+											{
+												for (const id in arRights[provider])
+												{
+													res.push(arRights[provider][id]);
+													this.onSelectSystemRight(arRights[provider][id], provider);
+												}
+											}
+										}, this),
+									});
+
+									return BX.PreventDefault(e);
+								}, this));
 							}, this),
 							onPopupClose: BX.delegate(function() {
-								destroyRightsSelector();
 								BX.removeCustomEvent('onChangeSystemRight', BX.proxy(this.onChangeRight, this));
 							}, this),
 						},
@@ -4541,9 +6988,6 @@ BX.Disk.FolderListClass = (function() {
 										props: {
 											id: 'feed-add-post-destination-container',
 											className: 'feed-add-post-destination-wrap',
-										},
-										attrs: {
-											'data-testid': 'disk-rights-recipient-field',
 										},
 										children: [
 											BX.create('span', {
@@ -4575,9 +7019,6 @@ BX.Disk.FolderListClass = (function() {
 													href: '#',
 													id: 'bx-destination-tag',
 													className: 'feed-add-destination-link',
-												},
-												attrs: {
-													'data-testid': 'disk-rights-recipient-add',
 												},
 												style: {
 													background: 'transparent',
@@ -4648,16 +7089,16 @@ BX.Disk.FolderListClass = (function() {
 							}),
 						],
 					});
-				}, this)),
+				}, this),
 			},
 		);
 	};
 
-	FolderListClass.prototype.openSlider = function(url)
+	FolderListClass.prototype.openSlider = function(url, options)
 	{
-		BX.SidePanel.Instance.open(url, {
+		BX.SidePanel.Instance.open(url, Object.assign({
 			allowChangeHistory: false,
-		});
+		}, options || {}));
 	};
 
 	FolderListClass.prototype.showSettingsOnBizproc = function()
@@ -4794,6 +7235,8 @@ BX.Disk.FolderListClass = (function() {
 						text: `${BX.message('DISK_FOLDER_LIST_PAGE_TITLE_NETWORK_DRIVE_DESCR_MODAL')} :`,
 						props: {
 							className: 'bx-disk-popup-label',
+						},
+						attrs: {
 							for: 'disk-get-network-drive-link',
 						},
 					}),
@@ -4820,6 +7263,11 @@ BX.Disk.FolderListClass = (function() {
 					},
 					onPopupClose() {
 						hide(BX('bx-disk-network-drive'));
+						const networkDriveLink = BX('bx-disk-network-drive-link');
+						if (networkDriveLink)
+						{
+							networkDriveLink.setAttribute('aria-expanded', 'false');
+						}
 						hide(BX('bx-disk-network-drive-full'));
 						document.body.appendChild(BX('bx-disk-network-drive-full'));
 						this.destroy();
@@ -4956,14 +7404,18 @@ BX.Disk.FolderListClass = (function() {
 								BX.bind(BX('feed-add-post-destination-input'), 'keyup', BX.proxy(this.onKeyUpDestination, this));
 								BX.bind(BX('feed-add-post-destination-input'), 'keydown', BX.proxy(this.onKeyDownDestination, this));
 							}, this),
-							onPopupClose: BX.delegate(function() {
+							onPopupClose: BX.delegate(() => {
 								if (BX.SocNetLogDestination && BX.SocNetLogDestination.isOpenDialog())
 								{
 									BX.SocNetLogDestination.closeDialog();
 								}
 
-								BX.removeCustomEvent('onChangeRight', BX.proxy(this.onChangeRight, this));
 								BX.proxy_context.destroy();
+							}, this),
+							onPopupDestroy: BX.delegate(function() {
+								BX.removeCustomEvent('onChangeRightOfSharing', BX.proxy(this.onChangeRightOfSharing, this));
+								BX.removeCustomEvent('onChangeRight', BX.proxy(this.onChangeRight, this));
+								BX.removeCustomEvent('onDetachRight', BX.proxy(this.onDetachRight, this));
 							}, this),
 						},
 						content: [
@@ -5158,19 +7610,6 @@ BX.Disk.FolderListClass = (function() {
 		announceRightsChange('DISK_FOLDER_LIST_RIGHTS_ANNOUNCE_ADDED', item);
 	};
 
-	FolderListClass.prototype.onDeselectSystemRight = function(item)
-	{
-		const accessCode = BX.Disk.Rights.getAccessCodeByItem(item);
-		if (!accessCode || !storageNewRights[accessCode] || storageNewRights[accessCode].readOnly)
-		{
-			return;
-		}
-
-		this.onDetachSystemRight(accessCode);
-		removeSystemRightRow(accessCode);
-		announceRightsChange('DISK_FOLDER_LIST_RIGHTS_ANNOUNCE_REMOVED', item);
-	};
-
 	FolderListClass.prototype.onSelectRightDestination = function(item, type, search)
 	{
 		storageNewRights[item.id] = storageNewRights[item.id] || {};
@@ -5222,7 +7661,6 @@ BX.Disk.FolderListClass = (function() {
 			detachedRights[entityId] = storageNewRights[entityId];
 
 			delete storageNewRights[entityId];
-			deselectRightInSelector(entityId);
 		}
 	};
 
@@ -5400,14 +7838,15 @@ BX.Disk.FolderListClass = (function() {
 		return session;
 	};
 
-	FolderListClass.prototype.cancelSearchSession = function()
+	FolderListClass.prototype.cancelSearchSession = function(clearLoading = true)
 	{
 		const session = this.activeSearchSession;
 		this.activeSearchSession = null;
-		this.tearDownSearchSession(session);
+		this.privateSharingSearchSources = [];
+		this.tearDownSearchSession(session, clearLoading);
 	};
 
-	FolderListClass.prototype.finishSearchSession = function(session)
+	FolderListClass.prototype.finishSearchSession = function(session, succeeded)
 	{
 		if (!this.isCurrentSearchSession(session))
 		{
@@ -5415,7 +7854,17 @@ BX.Disk.FolderListClass = (function() {
 		}
 
 		this.activeSearchSession = null;
+		if (this.privateSharingPending)
+		{
+			this.privateSharingFullCycle = true;
+		}
+		this.schedulePrivateSharingRefresh();
 		this.tearDownSearchSession(session);
+
+		if (succeeded === true && session.progressAnnounced)
+		{
+			announceSearchState(BX.message('DISK_FOLDER_LIST_SEARCH_CONNECTED_DONE_ARIA'));
+		}
 	};
 
 	FolderListClass.prototype.isCurrentSearchSession = function(session)
@@ -5427,7 +7876,7 @@ BX.Disk.FolderListClass = (function() {
 		);
 	};
 
-	FolderListClass.prototype.tearDownSearchSession = function(session)
+	FolderListClass.prototype.tearDownSearchSession = function(session, clearLoading = true)
 	{
 		if (!session)
 		{
@@ -5441,7 +7890,10 @@ BX.Disk.FolderListClass = (function() {
 		if (searchSession.faded)
 		{
 			searchSession.faded = false;
-			this.commonGrid.unFade();
+			if (clearLoading)
+			{
+				this.commonGrid.unFade();
+			}
 		}
 
 		this.restoreTileEmptyState();
@@ -5497,6 +7949,15 @@ BX.Disk.FolderListClass = (function() {
 
 		loader.show(searchSession.loaderWrapper);
 		BX.append(searchSession.loader, host);
+
+		if (!searchSession.progressAnnounced)
+		{
+			announceSearchState(BX.message('DISK_FOLDER_LIST_SEARCH_PROGRESS_LABEL'));
+			searchSession.progressAnnounced = true;
+		}
+
+		host.setAttribute('aria-busy', 'true');
+		searchSession.busyNode = host;
 	};
 
 	FolderListClass.prototype.removeSearchProcessInConnectedFolders = function(session)
@@ -5514,7 +7975,23 @@ BX.Disk.FolderListClass = (function() {
 
 		searchSession.loader = null;
 		searchSession.loaderWrapper = null;
+
+		if (searchSession.busyNode)
+		{
+			searchSession.busyNode.removeAttribute('aria-busy');
+			searchSession.busyNode = null;
+		}
 	};
+
+	// the search keeps working without the announcer: it is only loaded through ui.action-panel
+	function announceSearchState(text)
+	{
+		const announcer = BX.UI && BX.UI.Accessibility && BX.UI.Accessibility.LiveAnnouncer;
+		if (announcer && BX.type.isFunction(announcer.announce))
+		{
+			announcer.announce(text, 'polite');
+		}
+	}
 
 	return FolderListClass;
 })();
@@ -5560,6 +8037,9 @@ BX.Disk.FolderListClass = (function() {
 	BX.Disk.Model.FolderList.CommonGrid = function(parameters)
 	{
 		this.instance = parameters.instance;
+		this.getReloadUrl = parameters.getReloadUrl;
+		this.firstTilePage = this.isTile() ? Number(this.instance.navigation.currentPage) || 1 : 1;
+		this.internalRemoval = false;
 	};
 
 	BX.Disk.Model.FolderList.CommonGrid.prototype =	{
@@ -5685,26 +8165,699 @@ BX.Disk.FolderListClass = (function() {
 			return this.instance.countItems();
 		},
 
-		reload(url, data)
+		reload(url, data, options = {})
 		{
 			data = data || {};
+			const reloadUrl = !url && this.getReloadUrl && (this.isGrid() || options.sharingRefresh)
+				? this.getReloadUrl(data) : url || undefined;
+			if (options.sharingRefresh)
+			{
+				this.privateSharingRequestData = data;
+			}
 
 			if (this.isGrid())
 			{
 				const promise = new BX.Promise();
-				this.instance.reloadTable(
-					'POST',
-					data,
-					() => {
-						promise.fulfill();
-					},
-					url,
-				);
+				const instance = this.instance;
+				let settled = false;
+				let watchdog = null;
+				let searchRows = [];
+				const finish = (successful, result) => {
+					if (settled)
+					{
+						return;
+					}
+					settled = true;
+					clearTimeout(watchdog);
+					if (this.cancelPrivateSharingReload === cancel)
+					{
+						this.cancelPrivateSharingReload = null;
+						this.privateSharingRequestData = null;
+					}
+
+					if (successful)
+					{
+						promise.fulfill(result);
+					}
+					else
+					{
+						promise.reject(result);
+					}
+				};
+
+				const cancel = (clearLoading = true) => {
+					if (clearLoading)
+					{
+						instance.tableUnfade();
+					}
+
+					finish(false, { reason: 'sharing-refresh-cancelled' });
+				};
+
+				if (options.sharingRefresh)
+				{
+					this.cancelPrivateSharingReload = cancel;
+					// The legacy transport has no finite default timeout; bound this refresh queue to 60 seconds.
+					watchdog = setTimeout(() => cancel(), 60000);
+				}
+
+				const render = () => {
+					if (settled)
+					{
+						return;
+					}
+
+					try
+					{
+						this.reloadTableResponse(reloadUrl, data, options, searchRows, () => !settled, finish);
+					}
+					catch (error)
+					{
+						clearTimeout(watchdog);
+						this.cancelPrivateSharingReload = null;
+						this.privateSharingRequestData = null;
+						throw error;
+					}
+				};
+
+				if (options.searchSources?.length > 0)
+				{
+					instance.tableFade();
+					this.readSharingSearchRows(options.searchSources, () => !settled).then((rows) => {
+						searchRows = rows;
+						render();
+					}).catch(() => {
+						if (!settled)
+						{
+							cancel();
+						}
+					});
+				}
+				else
+				{
+					render();
+				}
 
 				return promise;
 			}
 
-			return this.instance.reload(url, data);
+			return options.sharingRefresh
+				? this.reloadTileSharingItems(reloadUrl, data, options)
+				: this.instance.reload(reloadUrl, data)
+			;
+		},
+
+		reloadTableResponse(reloadUrl, data, options, searchRows, isCurrent, finish)
+		{
+			const instance = this.instance;
+			const gridData = instance.getData();
+			const request = gridData.request;
+			let intercepted = false;
+			let view = null;
+			const ownRequest = (requestUrl, method, requestData, action, success, error) => {
+				if (intercepted || method !== 'POST' || requestData !== data)
+				{
+					return request.call(gridData, requestUrl, method, requestData, action, success, error);
+				}
+				intercepted = true;
+
+				const onSuccess = (...args) => {
+					if (isCurrent())
+					{
+						if (options.sharingRefresh)
+						{
+							view = {
+								selectedIds: instance.getRows().getSelectedIds?.() || [],
+								scrollTop: instance.getContainer().scrollTop,
+							};
+							if (searchRows.length > 0)
+							{
+								const rows = [...gridData.getBodyRows().filter((row) => {
+									return !BX.hasClass(row, instance.settings.get('classEmptyRows'))
+										&& row.dataset.id !== 'template_0';
+								}), ...searchRows];
+								gridData.bodyRows = [...new Map(rows.map((row) => [row.dataset.id, row])).values()];
+							}
+						}
+						success.apply(gridData, args);
+					}
+				};
+
+				const onError = (...args) => {
+					if (!isCurrent())
+					{
+						return;
+					}
+					instance.tableUnfade();
+					try
+					{
+						if (BX.type.isFunction(error))
+						{
+							error.apply(gridData, args);
+						}
+					}
+					finally
+					{
+						finish(false, args);
+					}
+				};
+
+				return options.sharingRefresh
+					? this.requestSharingTableResponse(requestUrl, requestData, onSuccess, onError, isCurrent, finish)
+					: request.call(gridData, requestUrl, method, requestData, action, onSuccess, onError)
+				;
+			};
+
+			if (!isCurrent())
+			{
+				return;
+			}
+			gridData.request = ownRequest;
+			try
+			{
+				instance.reloadTable('POST', data, () => {
+					if (isCurrent() && view)
+					{
+						view.selectedIds.forEach((id) => instance.getRows().getById(id)?.select());
+						instance.getContainer().scrollTop = view.scrollTop;
+						instance.updateCounterSelected?.();
+						instance.adjustRows?.();
+						instance.adjustCheckAllCheckboxes?.();
+					}
+
+					if (!options.sharingRefresh)
+					{
+						finish(true);
+					}
+				}, reloadUrl);
+			}
+			finally
+			{
+				gridData.request = request;
+			}
+		},
+
+		requestSharingTableResponse(url, body, success, error, isCurrent, finish)
+		{
+			const grid = this.instance;
+			const data = grid.getData();
+			const eventArgs = { gridId: grid.getId(), url, method: 'POST', data: body };
+			grid.disableCheckAllCheckboxes();
+			BX.onCustomEvent(window, 'Grid::beforeRequest', [data, eventArgs]);
+			if (eventArgs.cancelRequest || !isCurrent())
+			{
+				finish(false);
+
+				return null;
+			}
+			const requestUrl = BX.Grid.Utils.addUrlParams(eventArgs.url || grid.baseUrl, {
+				sessid: BX.bitrix_sessid(), internal: 'true', grid_id: grid.getId(), grid_action: 'showpage',
+			});
+			const xhr = BX.ajax({
+				url: BX.Grid.Utils.ajaxUrl(requestUrl, grid.getAjaxId()),
+				data: BX.Http.Data.convertObjectToFormData(eventArgs.data),
+				method: eventArgs.method,
+				dataType: 'html',
+				processData: false,
+				preparePost: false,
+				headers: [
+					{ name: 'X-Ajax-Grid-UID', value: grid.getAjaxId() },
+					{ name: 'X-Ajax-Grid-Req', value: JSON.stringify({ action: 'showpage' }) },
+				],
+				onsuccess: (response) => {
+					if (isCurrent())
+					{
+						try
+						{
+							this.applySharingTableResponse(response, xhr, success, error, isCurrent, finish);
+						}
+						catch (failure)
+						{
+							error(xhr, failure);
+						}
+					}
+				},
+				onerror: error,
+			});
+
+			return xhr;
+		},
+
+		applySharingTableResponse(response, xhr, success, error, isCurrent, finish)
+		{
+			const grid = this.instance;
+			if (grid.getParam('HANDLE_RESPONSE_ERRORS'))
+			{
+				let result = { messages: [] };
+				try
+				{
+					result = JSON.parse(response);
+				}
+				catch
+				{
+					result = { messages: [] };
+				}
+
+				if (result.messages.length > 0)
+				{
+					grid.arParams.MESSAGES = result.messages;
+					grid.messages.show();
+					error(xhr);
+
+					return;
+				}
+			}
+			const parsed = BX.processHTML(response);
+			const container = BX.create('div', { html: parsed.HTML });
+			const snapshot = container.querySelector(`#${grid.getContainerId()}`);
+			if (!snapshot)
+			{
+				error(xhr, 'Invalid sharing refresh response');
+
+				return;
+			}
+			const scripts = parsed.SCRIPT.filter((script) => script.isInternal);
+			const external = parsed.SCRIPT.filter((script) => !script.isInternal).map((script) => script.JS);
+			const render = () => {
+				if (!isCurrent())
+				{
+					return;
+				}
+
+				try
+				{
+					const data = grid.getData();
+					data.reset();
+					data.response = snapshot;
+					data.xhr = xhr;
+					BX.loadCSS(parsed.STYLE);
+					BX.ajax.processScripts(scripts, true);
+					if (!isCurrent())
+					{
+						return;
+					}
+					grid.enableCheckAllCheckboxes();
+					success.call(data, parsed.HTML, xhr);
+					if (isCurrent())
+					{
+						BX.ajax.processScripts(scripts, false);
+						finish(true);
+					}
+				}
+				catch (failure)
+				{
+					error(xhr, failure);
+				}
+			};
+
+			if (external.length > 0)
+			{
+				BX.load(external, render);
+			}
+			else
+			{
+				render();
+			}
+		},
+
+		readSharingSearchRows(sources, isCurrent)
+		{
+			const grid = this.instance;
+			const snapshots = [];
+			let next = 0;
+			let failed = false;
+			const read = () => {
+				if (next >= sources.length || failed || !isCurrent())
+				{
+					return Promise.resolve();
+				}
+				const index = next++;
+				const source = sources[index];
+
+				return new Promise((resolve, reject) => {
+					const url = BX.Grid.Utils.addUrlParams(source.url, {
+						sessid: BX.bitrix_sessid(), internal: 'true', grid_id: grid.getId(), grid_action: 'showpage',
+					});
+					BX.ajax({
+						url: BX.Grid.Utils.ajaxUrl(url, grid.getAjaxId()),
+						data: BX.Http.Data.convertObjectToFormData(source.data),
+						method: 'POST',
+						dataType: 'html',
+						processData: false,
+						preparePost: false,
+						headers: [
+							{ name: 'X-Ajax-Grid-UID', value: grid.getAjaxId() },
+							{ name: 'X-Ajax-Grid-Req', value: JSON.stringify({ action: 'showpage' }) },
+						],
+						onsuccess: resolve,
+						onfailure: reject,
+					});
+				}).then((response) => {
+					if (!isCurrent())
+					{
+						return null;
+					}
+					const container = BX.create('div', { html: BX.processHTML(response).HTML });
+					const data = new BX.Grid.Data(grid);
+					data.response = container.querySelector(`#${grid.getContainerId()}`);
+					if (!data.response)
+					{
+						throw new Error('Invalid sharing search refresh response');
+					}
+					snapshots[index] = data.getBodyRows().filter((row) => row.dataset.id !== 'template_0'
+						&& !BX.hasClass(row, grid.settings.get('classEmptyRows')));
+
+					return read();
+				}).catch((error) => {
+					failed = true;
+					throw error;
+				});
+			};
+
+			return Promise.all([read(), read()]).then(() => snapshots.flat());
+		},
+
+		reloadTileSharingItems(url, data, options)
+		{
+			const instance = this.instance;
+			const ids = options.objectIds || [];
+			// The limit of 10 ids mirrors TILE_ITEM_IDS_LIMIT in class.php; more ids go to the full cycle.
+			if (options.fullCycle || ids.length === 0 || ids.length > 10 || (options.searchSources || []).length > 0
+				|| !ids.every((id) => instance.getItem(id)))
+			{
+				return this.reloadTileSharing(url, data, options);
+			}
+
+			const gate = new BX.Promise();
+			let watchdog = null;
+			const settle = (successful, result) => {
+				clearTimeout(watchdog);
+				if (this.cancelPrivateSharingReload === cancel)
+				{
+					this.cancelPrivateSharingReload = null;
+					this.privateSharingRequestData = null;
+				}
+
+				if (successful)
+				{
+					gate.fulfill(result);
+				}
+				else
+				{
+					gate.reject(result);
+				}
+			};
+
+			const cancel = () => {
+				if (gate.state === null)
+				{
+					settle(false, { reason: 'sharing-refresh-cancelled' });
+				}
+			};
+
+			const isCurrent = () => gate.state === null && this.cancelPrivateSharingReload === cancel;
+			// A late failure after the cancel is dropped; otherwise the full cycle takes over the same gate.
+			const fallback = () => {
+				if (!isCurrent())
+				{
+					return;
+				}
+
+				clearTimeout(watchdog);
+				this.privateSharingRequestData = data;
+				gate.resolve(this.reloadTileSharing(url, data, options));
+			};
+
+			this.cancelPrivateSharingReload = cancel;
+			// The legacy transport has no finite default timeout; bound this refresh queue to 60 seconds.
+			watchdog = setTimeout(cancel, 60000);
+			// BX.TileGrid.Grid:beforeReload is intentionally not emitted: this request does not reload the grid.
+			BX.ajax.promise({
+				url: BX.util.add_url_param(this.getReloadUrl({ clear_nav: 'Y' }), {
+					grid_id: instance.getId(),
+					internal: true,
+				}),
+				method: 'POST',
+				dataType: 'json',
+				data: { sessid: BX.bitrix_sessid(), SITE_ID: BX.Loc.getMessage('SITE_ID'), tileItemIds: ids },
+			}).then((response) => {
+				if (!isCurrent())
+				{
+					return;
+				}
+
+				const items = response?.data?.tileGrid?.items;
+				const receivedIds = new Set(BX.type.isArray(items) ? items.map((info) => String(info.id)) : []);
+				if (!ids.every((id) => receivedIds.has(String(id))))
+				{
+					fallback();
+
+					return;
+				}
+
+				this.applySharingTileItems(items);
+				settle(true, response);
+			}, fallback).catch(fallback);
+
+			return gate;
+		},
+
+		applySharingTileItems(items)
+		{
+			items.forEach((info) => {
+				const item = this.instance.getItem(info.id);
+				if (!item)
+				{
+					return;
+				}
+
+				if (Boolean(info.isSymlink) !== Boolean(item.isSymlink))
+				{
+					if (info.isSymlink)
+					{
+						item.markAsShared();
+					}
+					else
+					{
+						item.unmarkAsShared();
+					}
+				}
+				item.actions = info.actions;
+				// An open menu keeps the old items until it closes, so the focus stays where the user is.
+				if (item.actionsMenu?.popupWindow?.isShown())
+				{
+					item.actionsStale = true;
+				}
+				else
+				{
+					item.destroyActionsMenu();
+				}
+			});
+		},
+
+		reloadTileSharing(url, data, options)
+		{
+			const instance = this.instance;
+			const lastPage = Number(instance.navigation.currentPage) || 1;
+			const loadedCount = instance.items.length;
+			const firstPage = Math.min(this.firstTilePage, lastPage);
+			const gate = new BX.Promise();
+			const ajaxPromise = BX.ajax.promise;
+			let cancelled = false;
+			let watchdog = null;
+			const cleanup = () => {
+				clearTimeout(watchdog);
+				if (this.cancelPrivateSharingReload === cancel)
+				{
+					this.cancelPrivateSharingReload = null;
+					this.privateSharingRequestData = null;
+				}
+			};
+
+			const fail = (reason, clearLoading = true) => {
+				if (gate.state === null)
+				{
+					cleanup();
+					if (clearLoading && instance.loader)
+					{
+						instance.loader.destroy();
+					}
+
+					if (clearLoading)
+					{
+						instance.unSetFadeContainer();
+						instance.unSetHeightContainer();
+					}
+					gate.reject(reason);
+				}
+			};
+
+			const cancel = (clearLoading = true) => {
+				cancelled = true;
+				fail({ reason: 'sharing-refresh-cancelled' }, clearLoading);
+			};
+
+			this.cancelPrivateSharingReload = cancel;
+			watchdog = setTimeout(() => cancel(), 60000);
+			BX.ajax.promise = (requestOptions) => {
+				if (requestOptions.data !== data)
+				{
+					return ajaxPromise(requestOptions);
+				}
+
+				BX.ajax.promise = ajaxPromise;
+
+				return this.readSharingTilePages(
+					ajaxPromise,
+					requestOptions,
+					options,
+					firstPage,
+					lastPage,
+					loadedCount,
+					gate,
+					cleanup,
+					fail,
+					() => !cancelled,
+				);
+			};
+
+			try
+			{
+				instance.reload(url, data);
+			}
+			catch (error)
+			{
+				fail(error);
+			}
+			finally
+			{
+				BX.ajax.promise = ajaxPromise;
+			}
+
+			return gate;
+		},
+
+		readSharingTilePages(
+			ajaxPromise,
+			requestOptions,
+			options,
+			firstPage,
+			lastPage,
+			loadedCount,
+			gate,
+			cleanup,
+			fail,
+			isActive,
+		)
+		{
+			const instance = this.instance;
+			const responses = [];
+			const searchResponses = [];
+			const sources = options.searchSources || [];
+			let nextSource = 0;
+			let nextPage = firstPage;
+			const isCurrent = () => {
+				if (gate.state !== null)
+				{
+					return false;
+				}
+
+				if (loadedCount !== instance.items.length || lastPage !== Number(instance.navigation.currentPage))
+				{
+					options.onRangeChanged();
+					fail({ reason: 'sharing-refresh-range-changed' });
+
+					return false;
+				}
+
+				return true;
+			};
+
+			const readPages = () => {
+				if (!isCurrent() || (nextPage > lastPage && nextSource >= sources.length))
+				{
+					return Promise.resolve();
+				}
+				const page = nextPage <= lastPage ? nextPage++ : null;
+				const sourceIndex = page === null ? nextSource++ : null;
+				const source = sources[sourceIndex];
+
+				return Promise.resolve(ajaxPromise({
+					...requestOptions,
+					url: source ? BX.util.add_url_param(source.url, { grid_id: instance.getId(), internal: true })
+						: BX.util.add_url_param(requestOptions.url, { [`nav-${instance.getId()}`]: `page-${page}` }),
+					data: source ? source.data : requestOptions.data,
+				})).then((response) => {
+					if (source)
+					{
+						searchResponses[sourceIndex] = response;
+					}
+					else
+					{
+						responses[page - firstPage] = response;
+					}
+
+					return readPages();
+				}, fail);
+			};
+			Promise.all([readPages().catch(fail), readPages().catch(fail)]).then(() => {
+				if (!isCurrent())
+				{
+					return;
+				}
+
+				if ([...responses, ...searchResponses].some((response) => !BX.type.isArray(response?.data?.tileGrid?.items)))
+				{
+					fail({ reason: 'sharing-refresh-invalid-response' });
+
+					return;
+				}
+				const response = responses[responses.length - 1];
+				const items = [...responses, ...searchResponses]
+					.flatMap((snapshot) => snapshot.data.tileGrid.items);
+				response.data.tileGrid.items = sources.length > 0
+					? [...new Map(items.map((item) => [item.id, item])).values()] : items;
+				this.applySharingTileResponse(response, gate, cleanup, isActive);
+			}).catch(fail);
+
+			return gate;
+		},
+
+		applySharingTileResponse(response, gate, cleanup, isActive)
+		{
+			const instance = this.instance;
+			const selectedIds = instance.getSelectedItems().map((item) => item.id);
+			const multiSelect = instance.isMultiSelectMode();
+			const redraw = instance.redraw;
+			instance.redraw = (...args) => {
+				instance.redraw = redraw;
+				redraw.apply(instance, args);
+				if (isActive())
+				{
+					const selectedItems = selectedIds.map((id) => instance.getItem(id)).filter(Boolean);
+					if (multiSelect && selectedItems.length > 0)
+					{
+						instance.setMultiSelectMode();
+					}
+					selectedItems.forEach((item) => {
+						if (multiSelect)
+						{
+							instance.checkItem(item);
+						}
+						instance.selectItem(item);
+					});
+				}
+			};
+
+			try
+			{
+				gate.fulfill(response);
+			}
+			finally
+			{
+				instance.redraw = redraw;
+				cleanup();
+			}
 		},
 
 		getActionsMenu(itemId)
@@ -5785,20 +8938,37 @@ BX.Disk.FolderListClass = (function() {
 			return null;
 		},
 
-		removeItemById(itemId)
+		isInternalRemoval()
+		{
+			return this.internalRemoval;
+		},
+
+		// onRemoved is called by the grid only: it drops a row once the server has redrawn the table,
+		// while the tile grid drops the item at once.
+		removeItemById(itemId, onRemoved)
 		{
 			BX.fireEvent(document.body, 'click');
 
 			if (this.isGrid())
 			{
-				this.instance.removeRow(itemId);
+				this.instance.removeRow(itemId, undefined, undefined, onRemoved);
 			}
 			else
 			{
 				const item = this.instance.getItem(itemId);
 				if (item)
 				{
-					this.instance.removeItem(item);
+					// The tile grid announces every removal as a deletion, so the flag tells
+					// the subscriber that this one comes from the list code, not from a person.
+					this.internalRemoval = true;
+					try
+					{
+						this.instance.removeItem(item);
+					}
+					finally
+					{
+						this.internalRemoval = false;
+					}
 				}
 			}
 		},
@@ -5859,7 +9029,11 @@ BX.Disk.FolderListClass = (function() {
 		this.dblClickDelay = 0;
 		this.title = options.name;
 		this.uniqueCode = options.uniqueCode;
+		this.isViewByUnifiedLink = options.isViewByUnifiedLink === true;
 		this.isFolder = options.isFolder;
+		// set only when the list shows the favorites
+		this.isFavorite = options.isFavorite;
+		this.showFolderInfo = options.showFolderInfo === true;
 		this.isFile = options.isFile;
 		this.canDownload = options.canDownload;
 		this.isMailAttachments = options.isMailAttachments;
@@ -5877,25 +9051,51 @@ BX.Disk.FolderListClass = (function() {
 			title: null,
 			titleWrapper: null,
 			titleLink: null,
+			renameBlock: null,
 			titleInput: null,
 			lock: null,
 			symlink: null,
+			bottom: null,
 			imageBlock: null,
 			picture: null,
 			fileType: null,
 			icons: null,
 		};
 		this.actionsMenu = null;
-		this.imageItemHandler = null;
-
-		BX.addCustomEvent(window, 'TileGrid.Grid:onItemDragStart', () => {
-			if (this.actionsMenu)
-
-
-     { this.actionsMenu.popupWindow.close();
-			}
-		});
+		this.actionsStale = false;
 	};
+
+	(function() {
+		// One subscription per page, not per card: a card never unsubscribes, so subscriptions of its own
+		// would pile up with every card and every redraw of the grid.
+		const forEachCard = (grid, callback) => {
+			(grid?.items || []).forEach((item) => {
+				if (typeof item.cancelRenaming === 'function')
+				{
+					callback(item);
+				}
+			});
+		};
+
+		// The grid takes every card out of the renaming at once, and the field of a card lives only
+		// while it is being renamed.
+		//
+		// What was typed is saved on the way out. The events reach a card whose field still holds
+		// the focus, so there is no blur to save it: the list drops a card of its own or picks one
+		// while the field is open. A card nobody renamed answers null, and a name nobody changed
+		// goes no further than runRename, so neither costs a request.
+		const leaveRenaming = (card) => card.runRename(card.cancelRenaming());
+
+		BX.addCustomEvent(window, 'TileGrid.Grid:onItemDragStart', (dragDrop) => {
+			forEachCard(dragDrop?.gridTile, (card) => card.actionsMenu?.popupWindow.close());
+		});
+		BX.addCustomEvent(window, 'BX.TileGrid.Grid:resetSelectAllItems', (grid) => {
+			forEachCard(grid, leaveRenaming);
+		});
+		BX.addCustomEvent(window, 'BX.TileGrid.Grid:selectItem', (item, grid) => {
+			forEachCard(grid, leaveRenaming);
+		});
+	})();
 
 	BX.Disk.TileGrid.Item.prototype =	{
 		__proto__: BX.TileGrid.Item.prototype,
@@ -5917,22 +9117,26 @@ BX.Disk.FolderListClass = (function() {
 		 */
 		getContent()
 		{
+			this.item.bottom = BX.create('div', {
+				props: {
+					className: 'disk-folder-list-item-bottom',
+				},
+				children: [
+					this.getTitle(),
+					this.getIconsContainer(),
+				],
+			});
+			this.updateBottomStateClass();
+
 			this.item.container = BX.create('div', {
 				attrs: {
 					className: this.isFile ? 'disk-folder-list-item' : 'disk-folder-list-item disk-folder-list-item-folder',
+					'data-testid': `disk-folder-list-tile-item-${this.getId()}`,
 				},
 				children: [
 					this.getImage(),
 					this.getActionBlock(),
-					BX.create('div', {
-						props: {
-							className: (!this.getLocked() && !this.getSymlink()) ? 'disk-folder-list-item-bottom disk-folder-list-item-bottom-without-icons' : 'disk-folder-list-item-bottom',
-						},
-						children: [
-							this.getTitle(),
-							this.getIconsContainer(),
-						],
-					}),
+					this.item.bottom,
 				],
 				events: {
 					contextmenu: function(event) {
@@ -5949,79 +9153,117 @@ BX.Disk.FolderListClass = (function() {
 				},
 			});
 
-			if (this.image)
+			if (this.showFolderInfo)
 			{
-				this.imageItemHandler = BX.throttle(this.appendImageItem, 20, this);
-				BX.bind(window, 'resize', this.imageItemHandler);
-				BX.bind(window, 'scroll', this.imageItemHandler);
+				BX.addClass(this.item.container, 'disk-folder-list-item-with-info');
+				const button = BX.Disk.FolderListClass.createFolderInfoButton(this.uniqueCode);
+				BX.addClass(button, 'disk-folder-info__button--tile --ui-context-content-light');
+				this.item.icons.insertBefore(button, this.item.symlink);
 			}
+
+			BX.Disk.FolderListClass.mountTileFavoriteStar(this);
 
 			return this.item.container;
 		},
 
-		appendImageItem()
-		{
-			if (this.isVisibleOnFolderList())
-			{
-				this.item.picture.setAttribute('src', this.image);
-				BX.bind(this.item.container, 'animationend', BX.proxy(this.appendImageItem, this));
-				BX.unbind(this.item.container, 'animationend', BX.proxy(this.appendImageItem, this));
-				BX.unbind(window, 'resize', this.imageItemHandler);
-				BX.unbind(window, 'scroll', this.imageItemHandler);
-			}
-		},
-
 		lock()
 		{
-			this.item.lock.style.display = null;
+			this.isLocked = true;
+			this.showStateIcon(this.item.lock, true, 'DISK_FOLDER_LIST_TILE_STATE_LOCKED');
 		},
 
 		unlock()
 		{
-			this.item.lock.style.display = 'none';
+			this.isLocked = false;
+			this.showStateIcon(this.item.lock, false, 'DISK_FOLDER_LIST_TILE_STATE_LOCKED');
+		},
+
+		/**
+		 * The icons are background images of the stylesheet, so their text alternative goes on the
+		 * node itself. A hidden icon loses the label with the state: the card has nothing to tell.
+		 * A null phrase leaves the icon a decoration: the state is named elsewhere on the card.
+		 */
+		showStateIcon(icon, shown, phrase)
+		{
+			icon.style.display = shown ? null : 'none';
+
+			if (shown && phrase)
+			{
+				icon.setAttribute('role', 'img');
+				icon.setAttribute('aria-label', BX.message(phrase));
+			}
+			else
+			{
+				icon.removeAttribute('role');
+				icon.removeAttribute('aria-label');
+			}
+
+			this.updateBottomStateClass();
+		},
+
+		/**
+		 * The renaming field takes the room the state icons leave, so the bottom block says whether
+		 * a card carries any. The icons are shown and hidden long after the render, and the nodes
+		 * themselves are the only place the answer stays current.
+		 */
+		updateBottomStateClass()
+		{
+			if (!this.item.bottom)
+			{
+				return;
+			}
+
+			const hasStateIcons = [this.item.lock, this.item.symlink].some(
+				(icon) => icon !== null && icon.style.display !== 'none',
+			);
+
+			this.item.bottom.classList.toggle('disk-folder-list-item-bottom-without-icons', !hasStateIcons);
 		},
 
 		getIconsContainer()
 		{
+			this.item.lock = this.buildLockedIcon();
+			this.item.symlink = this.buildSymlinkIcon();
+
 			this.item.icons = BX.create('div', {
 				props: {
 					className: 'disk-folder-list-item-icons',
 				},
 				children: [
-					this.getLocked(),
-					this.getSymlink(),
+					this.item.lock,
+					this.item.symlink,
 				],
 			});
 
 			return this.item.icons;
 		},
 
-		getLocked()
+		buildLockedIcon()
 		{
-			this.item.lock = BX.create('div', {
+			const icon = BX.create('div', {
 				attrs: {
 					className: 'disk-folder-list-item-locked',
 				},
-				style: {
-					display: this.isLocked ? null : 'none',
-				},
 			});
 
-			return this.item.lock;
+			this.showStateIcon(icon, this.isLocked, 'DISK_FOLDER_LIST_TILE_STATE_LOCKED');
+
+			return icon;
 		},
 
-		getSymlink()
+		buildSymlinkIcon()
 		{
-			this.item.symlink = BX.create('div', {
+			const icon = BX.create('div', {
 				attrs: {
 					className: 'disk-folder-list-item-shared',
-				},
-				style: {
-					display: this.isSymlink ? null : 'none',
+					'data-testid': 'disk-folder-list-tile-sharing-icon',
 				},
 			});
 
-			return this.item.symlink;
+			// A shared folder is named by its type icon, so its own badge stays a decoration.
+			this.showStateIcon(icon, this.isSymlink, this.isFolder ? null : 'DISK_FOLDER_LIST_TILE_STATE_SHARED');
+
+			return icon;
 		},
 
 		/**
@@ -6040,7 +9282,6 @@ BX.Disk.FolderListClass = (function() {
 							className: 'disk-folder-list-item-title-wrapper',
 						},
 						 children: [
-						 	this.getTitleInput(),
 							this.item.titleLink = BX.create('a', {
 								attrs: {
 						 			className: 'disk-folder-list-item-title-link',
@@ -6069,11 +9310,19 @@ BX.Disk.FolderListClass = (function() {
 			BX.onCustomEvent('Disk.TileItem.Item:onTitleClick', [this, event]);
 		},
 
-		getTitleInput()
+		/**
+		 * The field and its label live only while the card is being renamed.
+		 *
+		 * @returns {Element}
+		 */
+		createRenameBlock()
 		{
+			const inputId = `disk-folder-list-tile-rename-input-${this.getId()}`;
+
 			this.item.titleInput = BX.create('input', {
 				attrs: {
 					className: 'disk-folder-list-item-title-input',
+					id: inputId,
 					type: 'text',
 					value: this.title,
 				},
@@ -6083,16 +9332,10 @@ BX.Disk.FolderListClass = (function() {
 				event.stopPropagation();
 			});
 
-			BX.addCustomEvent(window, 'BX.TileGrid.Grid:resetSelectAllItems', this.cancelRenaming.bind(this));
-			BX.addCustomEvent(window, 'BX.TileGrid.Grid:selectItem', this.cancelRenaming.bind(this));
-
 			BX.bind(this.item.titleInput, 'keydown', (event) => {
 				if (event.key === 'Escape')
 				{
-					// cancelRenaming() blurs the input, which triggers the 'blur' handler below
-					// and would call runRename() with the new value. Restore the original title
-					// first, so runRename()'s early-return (value === this.title) makes it a no-op.
-					this.item.titleInput.value = this.title;
+					// The value goes away with the node, so there is nothing left to save.
 					this.cancelRenaming();
 
 					event.preventDefault();
@@ -6100,8 +9343,7 @@ BX.Disk.FolderListClass = (function() {
 
 				if (event.key === 'Enter')
 				{
-					this.cancelRenaming();
-					this.runRename();
+					this.runRename(this.cancelRenaming());
 
 					event.preventDefault();
 				}
@@ -6109,25 +9351,48 @@ BX.Disk.FolderListClass = (function() {
 				event.stopPropagation();
 			});
 
-			BX.bind(this.item.titleInput, 'blur', (event) => {
-				this.cancelRenaming();
-				this.runRename();
+			BX.bind(this.item.titleInput, 'blur', () => {
+				this.runRename(this.cancelRenaming());
 			});
 
-			return this.item.titleInput;
+			return BX.create('span', {
+				children: [
+					BX.create('label', {
+						props: {
+							className: 'disk-folder-list-item-title-input-label',
+						},
+						attrs: {
+							for: inputId,
+						},
+						text: BX.message('DISK_FOLDER_LIST_TILE_RENAME_INPUT_LABEL'),
+					}),
+					this.item.titleInput,
+				],
+			});
 		},
 
 		onRename()
 		{
+			if (this.item.titleInput)
+			{
+				return;
+			}
+
+			// resetSelection() emits the grid event this card cancels renaming by, so it runs
+			// before the field exists, not after.
 			this.gridTile.resetSelection();
 			jsDD.Disable();
 
-			this.item.titleInput.value = this.title;
+			this.item.renameBlock = this.createRenameBlock();
+			this.item.titleWrapper.prepend(this.item.renameBlock);
+
 			BX.addClass(this.item.title, 'disk-folder-list-item-title-rename');
 			this.item.titleInput.focus();
 			if (this.isFile)
 			{
-				this.item.titleInput.setSelectionRange(0, this.title.lastIndexOf('.'));
+				const lastDot = this.title.lastIndexOf('.');
+				const selectionEnd = lastDot > 0 ? lastDot : this.title.length;
+				this.item.titleInput.setSelectionRange(0, selectionEnd);
 			}
 			else
 			{
@@ -6135,12 +9400,44 @@ BX.Disk.FolderListClass = (function() {
 			}
 		},
 
+		/**
+		 * Leaves the renaming mode and reports the typed value, which the node itself does not
+		 * outlive. Cards nobody renamed answer null: the grid cancels renaming for all of them.
+		 *
+		 * @returns {?string}
+		 */
 		cancelRenaming()
 		{
+			if (!this.item.titleInput)
+			{
+				return null;
+			}
+
+			const value = this.item.titleInput.value;
+			const renameBlock = this.item.renameBlock;
+			// The field carries the focus only when the mode is left from the keyboard: a click
+			// elsewhere has taken the focus away already, and taking it back would fight the user
+			// for it. Without this the focus of a keyboard user falls to the body of the document.
+			const keepsFocus = document.activeElement === this.item.titleInput;
+
+			// Dropping the node may blur it, and the blur handler leaves the mode again: the
+			// references go first, so the second pass finds nothing to save.
+			this.item.titleInput = null;
+			this.item.renameBlock = null;
+
 			BX.removeClass(this.item.title, 'disk-folder-list-item-title-rename');
-			this.item.titleInput.blur();
+			renameBlock.remove();
+
+			// The title takes the place the field held, so the focus stays where the eye is.
+			const focusTarget = this.item.titleLink || this.item.action;
+			if (keepsFocus && focusTarget)
+			{
+				focusTarget.focus();
+			}
 
 			jsDD.Enable();
+
+			return value;
 		},
 
 		rename(newName)
@@ -6154,6 +9451,16 @@ BX.Disk.FolderListClass = (function() {
 			this.item.titleLink.textContent = newName;
 			this.item.titleLink.setAttribute('title', newName);
 			this.title = newName;
+			BX.Disk.FolderListClass.updateFavoriteName(this, newName);
+			this.getActionBlock().setAttribute('aria-label', this.getActionsButtonName());
+
+			// The preview carries the name of the object as its alternative, so it follows the
+			// renaming too; a card without a preview has no node to update.
+			if (this.item.picture)
+			{
+				this.item.picture.setAttribute('alt', newName);
+			}
+
 			this.rebuildLinkAfterRename(newName);
 
 			jsDD.Enable();
@@ -6184,15 +9491,15 @@ BX.Disk.FolderListClass = (function() {
 			this.destroyActionsMenu();
 		},
 
-		runRename()
+		runRename(value)
 		{
-			if (this.item.titleInput.value === this.title)
+			if (value === null || value === this.title)
 			{
 				return;
 			}
 
 			const oldTitle = this.title;
-			this.rename(this.item.titleInput.value);
+			this.rename(value);
 
 			let action = 'disk.api.commonActions.rename';
 
@@ -6202,7 +9509,7 @@ BX.Disk.FolderListClass = (function() {
 				autoCorrect: true,
 			};
 
-			if (BX.type.isStringFilled(this.uniqueCode))
+			if (this.isViewByUnifiedLink && BX.type.isStringFilled(this.uniqueCode))
 			{
 				action = 'disk.api.unifiedlinkactions.rename';
 
@@ -6213,6 +9520,19 @@ BX.Disk.FolderListClass = (function() {
 				};
 			}
 
+			let settle = null;
+			const pendingRename = new Promise((resolve) => {
+				settle = resolve;
+			});
+			this.pendingRename = pendingRename;
+			const onSettled = () => {
+				if (this.pendingRename === pendingRename)
+				{
+					this.pendingRename = null;
+				}
+				settle();
+			};
+
 			BX.ajax.runAction(action, {
 				analyticsLabel: 'folder.list',
 				data,
@@ -6221,47 +9541,38 @@ BX.Disk.FolderListClass = (function() {
 				{
 					this.rename(response.data.object.name);
 				}
+				onSettled();
 			}).catch((response) => {
 				BX.Disk.showModalWithStatusAction(response);
 				this.rename(oldTitle);
+				onSettled();
 			});
 		},
 
 		afterRender()
 		{
 			if (!this.item.picture)
-
-
-     { return;
-			}
-
-			if (this.isVisibleOnFolderList())
 			{
-				this.appendImageItem();
+				return;
 			}
-
-			BX.bind(this.item.container, 'animationend', BX.proxy(this.appendImageItem, this));
 
 			this.item.picture.onload = function()
 			{
 				BX.show(this.item.picture);
 				BX.hide(this.item.fileType);
 			}.bind(this);
+
+			BX.Disk.imageLazyLoader.observe(this.item.imageBlock, this.item.picture, this.image);
 		},
 
-		isVisibleOnFolderList()
+		removeNode(withAnimation)
 		{
-			const rect = this.layout.container.getBoundingClientRect();
-			const rectBody = document.body.getBoundingClientRect();
-			const itemHeight = this.layout.container.offsetHeight * 2;
-
-			if (rect.top < 0 || rect.bottom < 0)
-
-
-     { return false;
+			if (this.item.picture)
+			{
+				BX.Disk.imageLazyLoader.unobserve(this.item.imageBlock);
 			}
 
-			return rectBody.height > (rect.top - itemHeight) && rectBody.height >= (rect.bottom - itemHeight);
+			BX.TileGrid.Item.prototype.removeNode.call(this, withAnimation);
 		},
 
 		getImage()
@@ -6276,15 +9587,22 @@ BX.Disk.FolderListClass = (function() {
 					this.item.fileType = BX.create('div', {
 						attrs: {
 							className: `ui-icon ui-icon-file ui-icon-file-${fileExtension}`,
+							// The type of the object is a decoration: its name is on the title link.
+							'aria-hidden': 'true',
 						},
 						style: {
 							width: this.isFolder ? '85%' : '70%',
 						},
 						html: '<i></i>',
 					}),
+					// The source arrives later, when the card comes into view; the alternative is
+					// known from the start and goes in as an attribute, never as markup.
 					this.item.picture = (this.image ? BX.create('img', {
 						attrs: {
 							className: 'disk-folder-list-item-image-img',
+							alt: this.title,
+							'data-testid': 'disk-folder-list-tile-preview',
+							decoding: 'async',
 							// src: this.image
 						},
 						style: {
@@ -6294,7 +9612,34 @@ BX.Disk.FolderListClass = (function() {
 				],
 			});
 
+			this.showFolderSharedState(this.isSymlink);
+
 			return this.item.imageBlock;
+		},
+
+		/**
+		 * A folder carries its shared state on the type icon, the node whose class the sharing
+		 * togglers change, so the label lives there too, instead of the decoration.
+		 */
+		showFolderSharedState(shared)
+		{
+			if (!this.isFolder)
+			{
+				return;
+			}
+
+			if (shared)
+			{
+				this.item.fileType.removeAttribute('aria-hidden');
+				this.item.fileType.setAttribute('role', 'img');
+				this.item.fileType.setAttribute('aria-label', BX.message('DISK_FOLDER_LIST_TILE_STATE_SHARED'));
+			}
+			else
+			{
+				this.item.fileType.removeAttribute('role');
+				this.item.fileType.removeAttribute('aria-label');
+				this.item.fileType.setAttribute('aria-hidden', 'true');
+			}
 		},
 
 		markAsShared()
@@ -6306,10 +9651,16 @@ BX.Disk.FolderListClass = (function() {
 				this.item.fileType.classList.add(
 					this.isMailAttachments ? 'ui-icon-file-folder-mail-shared' : 'ui-icon-file-folder-shared'
 				);
+				this.showFolderSharedState(true);
+				if (this.item.symlink)
+				{
+					// The badge of a folder is a decoration: its type icon already names the state.
+					this.showStateIcon(this.item.symlink, true, null);
+				}
 			}
 			else if (this.item.symlink)
 			{
-				this.item.symlink.style.display = null;
+				this.showStateIcon(this.item.symlink, true, 'DISK_FOLDER_LIST_TILE_STATE_SHARED');
 			}
 		},
 
@@ -6322,10 +9673,15 @@ BX.Disk.FolderListClass = (function() {
 				this.item.fileType.classList.remove(
 					this.isMailAttachments ? 'ui-icon-file-folder-mail-shared' : 'ui-icon-file-folder-shared'
 				);
+				this.showFolderSharedState(false);
+				if (this.item.symlink)
+				{
+					this.showStateIcon(this.item.symlink, false, null);
+				}
 			}
 			else if (this.item.symlink)
 			{
-				this.item.symlink.style.display = 'none';
+				this.showStateIcon(this.item.symlink, false, 'DISK_FOLDER_LIST_TILE_STATE_SHARED');
 			}
 		},
 
@@ -6439,14 +9795,28 @@ BX.Disk.FolderListClass = (function() {
 		{
 			if (!this.item.action)
 			{
-				this.item.action = BX.create('div', {
+				this.item.action = BX.create('button', {
 					attrs: {
 						className: 'disk-folder-list-item-action',
+						type: 'button',
+						'data-testid': 'disk-folder-list-tile-actions-btn',
+						'aria-label': this.getActionsButtonName(),
+						'aria-haspopup': 'true',
+						'aria-expanded': 'false',
 					},
 					events: {
 						click: function(event) {
 							this.showActionsMenu(event, BX.getEventTarget(event));
 						}.bind(this),
+						keydown: function(event) {
+							// The grid opens its current card on Enter pressed anywhere inside the
+							// tile, and the button lives inside one. The keys the button acts on
+							// itself stop here; its activation stays native.
+							if (event.key === 'Enter' || event.key === ' ')
+							{
+								event.stopPropagation();
+							}
+						},
 					},
 				});
 			}
@@ -6454,13 +9824,37 @@ BX.Disk.FolderListClass = (function() {
 			return this.item.action;
 		},
 
+		getActionsButtonName()
+		{
+			const phrase = this.isFile
+				? 'DISK_FOLDER_LIST_TILE_ACTIONS_BUTTON_FILE'
+				: 'DISK_FOLDER_LIST_TILE_ACTIONS_BUTTON_FOLDER';
+
+			// A replacer function puts the name in as it is: a string replacement would expand
+			// $&, $` and the like, and the name of an object comes from the user.
+			return BX.message(phrase).replace('#NAME#', () => this.title);
+		},
+
+		setActionsExpanded(expanded)
+		{
+			this.getActionBlock().setAttribute('aria-expanded', expanded ? 'true' : 'false');
+		},
+
 		getActions()
 		{
 			return this.actions;
 		},
 
+		prepareBitrixGptAction()
+		{
+			const action = (this.actions || []).find((item) => item.id === 'bitrixgpt');
+
+			return BX.Disk.FolderListClass.prepareBitrixGptAction(action, 'disk.folder.list');
+		},
+
 		destroyActionsMenu()
 		{
+			this.actionsStale = false;
 			if (this.actionsMenu)
 			{
 				this.actionsMenu.destroy();
@@ -6470,6 +9864,13 @@ BX.Disk.FolderListClass = (function() {
 
 		getActionsMenu(target)
 		{
+			// A refresh that lands while the menu fades out comes after its close event, so the
+			// stale menu is dropped on the next request instead.
+			if (this.actionsStale && this.actionsMenu && !this.actionsMenu.popupWindow.isShown())
+			{
+				this.destroyActionsMenu();
+			}
+
 			if (this.actionsMenu)
 			{
 				return this.actionsMenu;
@@ -6479,6 +9880,28 @@ BX.Disk.FolderListClass = (function() {
 				autoHide: true,
 				offsetLeft: 20,
 				angle: true,
+				// Five cards of the list look alike, so the menu names the object it belongs to.
+				// The option reaches the popup through the menu and lands on the node holding
+				// role="menu"; the menu is dropped on renaming, so the name never goes stale.
+				ariaLabel: this.getActionsButtonName(),
+				// The trap of ui.a11y brings the focus back to the button that opened the menu.
+				// Passed explicitly: by default main.popup adds it only when the portal keeps
+				// useFocusTrapInDialogs on, and without the trap there is no way back.
+				focusTrap: { initialFocus: 'container' },
+				// The menu closes by a click outside, by an item and by Escape alike, so the
+				// popup itself is the only place that knows whether it is open.
+				events: {
+					onPopupShow: () => this.setActionsExpanded(true),
+					onPopupClose: () => {
+						this.setActionsExpanded(false);
+						if (this.actionsStale)
+						{
+							this.actionsStale = false;
+							setTimeout(() => this.destroyActionsMenu(), 0);
+						}
+					},
+					onPopupDestroy: () => this.setActionsExpanded(false),
+				},
 			});
 
 			BX.bind(this.actionsMenu.popupWindow.popupContainer, 'click', (event) => {
@@ -6506,6 +9929,11 @@ BX.Disk.FolderListClass = (function() {
 
 			const actionsMenu = this.getActionsMenu(bindElement);
 			actionsMenu.show();
+			BX.Disk.FolderListClass.offerBitrixGptMenuItem(
+				actionsMenu,
+				(this.actions || []).find((item) => item.id === 'bitrixgpt'),
+				() => this.prepareBitrixGptAction(),
+			).catch(() => {});
 
 			if (!bindElement)
 			{
@@ -6555,6 +9983,7 @@ BX.Disk.FolderListClass = (function() {
 		ui_icon_actionpanel_lock: 'lock-m',
 		ui_icon_actionpanel_move: 'o-move-to',
 		ui_icon_actionpanel_open: 'o-info-circle',
+		ui_icon_actionpanel_recover: 'o-refresh',
 		ui_icon_actionpanel_remove: 'o-trashcan',
 		ui_icon_actionpanel_rename: 'edit-m',
 		ui_icon_actionpanel_share: 'o-share',
@@ -6781,6 +10210,7 @@ BX.Disk.FolderListClass = (function() {
 
 		destroy()
 		{
+			this.destroyed = true;
 			this.unbindEvents();
 			// Takes the inert attribute off the toolbar and the class off the body.
 			this.hide();
@@ -6806,29 +10236,82 @@ BX.Disk.FolderListClass = (function() {
 
 		handleTileSelect(item, tileGrid)
 		{
-			const selected = tileGrid.getSelectedItems();
-
-			this.panel.setTotalSelectedItems(selected.length);
-
-			if (tileGrid.isMultiSelectMode() && selected.length > 1)
-			{
-				this.buildByGroup();
-			}
-			else
-			{
-				this.buildByItem(item);
-			}
+			this.pendingTileGrid = tileGrid || this.commonGrid.instance;
+			this.pendingTileSelected = true;
+			this.pendingTileItem = item;
+			this.scheduleTileFlush();
 		},
 
 		handleTileUnSelect(item, tileGrid)
 		{
-			const selected = tileGrid.getSelectedItems();
+			this.pendingTileGrid = tileGrid || this.commonGrid.instance;
+			this.pendingTileUnSelected = true;
+			this.scheduleTileFlush();
+		},
 
-			this.panel.setTotalSelectedItems(selected.length);
-
-			if (selected.length === 1)
+		/**
+		 * Select all and a shift range fire an event per tile in one synchronous run, so the panel
+		 * waits for the run to end and follows the final selection once. Not queueMicrotask():
+		 * sinon fake timers replace it by default, and the pass would then wait for the clock.
+		 */
+		scheduleTileFlush()
+		{
+			if (this.tileFlushScheduled)
 			{
-				this.buildByItem(selected.pop());
+				return;
+			}
+
+			this.tileFlushScheduled = true;
+			// A failed pass stays an unhandled rejection on purpose, so it is not swallowed.
+			void Promise.resolve().then(() => this.flushTileSelection());
+		},
+
+		flushTileSelection()
+		{
+			const tileGrid = this.pendingTileGrid || this.commonGrid.instance;
+			const wasSelected = this.pendingTileSelected === true;
+			const wasUnSelected = this.pendingTileUnSelected === true;
+			const lastItem = this.pendingTileItem;
+
+			// Taken before the pass, so an event fired inside it schedules the next pass.
+			this.pendingTileGrid = undefined;
+			this.pendingTileSelected = undefined;
+			this.pendingTileUnSelected = undefined;
+			this.pendingTileItem = undefined;
+			this.tileFlushScheduled = undefined;
+
+			if (this.destroyed)
+			{
+				return;
+			}
+
+			const selected = tileGrid.getSelectedItems();
+			const total = selected.length;
+
+			this.panel.setTotalSelectedItems(total);
+
+			// Nothing selected, or a hide() came after the last events of the run.
+			if (total === 0 || (!wasSelected && !wasUnSelected))
+			{
+				return;
+			}
+
+			if (total === 1)
+			{
+				this.buildByItem(selected[0]);
+			}
+			else if (wasSelected && tileGrid.isMultiSelectMode())
+			{
+				this.buildByGroup();
+			}
+			else if (wasSelected)
+			{
+				this.buildByItem(selected.includes(lastItem) ? lastItem : selected[total - 1]);
+			}
+			else
+			{
+				// Only unselections: the group stays as it is, the destroy action follows the rest.
+				this.folderList.refreshDestroyGroupAction();
 			}
 		},
 
@@ -6858,7 +10341,7 @@ BX.Disk.FolderListClass = (function() {
 				return;
 			}
 
-			const actions = (item.getActions() || []).filter((action) => !action.hideInActionPanel);
+			const actions = (item.getActions() || []).filter((action) => !action.hideInActionPanel && action.id !== 'bitrixgpt');
 			// A submenu handler gets no arguments, so the node of its own item is resolved lazily.
 			const triggers = [];
 			const options = actions.map((action, index) => this.mapRowAction(action, () => triggers[index]));
@@ -6909,8 +10392,9 @@ BX.Disk.FolderListClass = (function() {
 					iconOnly: item.ICON_ONLY,
 					icon: known ? known.icon : null,
 					disabled: item.DISABLED === true,
+					// The item of the panel is where the focus goes back once a popup it opened closes.
 					onclick: known
-						? () => this.folderList[known.method]()
+						? (event, panelItem) => this.folderList[known.method](panelItem?.getContainer?.() ?? null)
 						: this.buildSourceHandler(this.extractGroupItemSource(item)),
 				});
 
@@ -7047,6 +10531,11 @@ BX.Disk.FolderListClass = (function() {
 
 		hide()
 		{
+			// A pass already scheduled by the events before it updates the counter only.
+			this.pendingTileSelected = undefined;
+			this.pendingTileUnSelected = undefined;
+			this.pendingTileItem = undefined;
+
 			// The toolbar leaves the inert state first: the panel gives the focus back to the control
 			// that raised it, and a focus check counts everything inside [inert] as unreachable.
 			this.setToolbarInert(false);
@@ -7107,6 +10596,13 @@ BX.Disk.FolderListClass = (function() {
 			}
 
 			const target = BX.getEventTarget(event);
+			// Clicks inside the picker can bubble here before bindAutoHide runs on its 100 ms timer.
+			const operationDialog = BX('bx-disk-toolbar-tree');
+			if (operationDialog && operationDialog.contains(target))
+			{
+				return;
+			}
+
 			const isOwnClick = OWN_CLICK_PARENTS.some((className) => {
 				return BX.hasClass(target, className) || BX.findParent(target, { className }) !== null;
 			});

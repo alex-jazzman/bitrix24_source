@@ -8,7 +8,9 @@ jn.define('im/messenger/controller/recent/service/vuex/vibecode-app', (require, 
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { AnchorMutationHandler } = require('im/messenger/controller/recent/service/vuex/lib/handlers/anchor');
 	const { CounterMutationHandler } = require('im/messenger/controller/recent/service/vuex/lib/handlers/counter');
+	const { FolderPinMutationHandler } = require('im/messenger/controller/recent/service/vuex/lib/handlers/folder-pin');
 	const { RecentFilteredSync } = require('im/messenger/controller/recent/service/vuex/lib/sync/filter');
+	const { createFolderPinSorter } = require('im/messenger/controller/recent/service/lib/folder-pin');
 
 	const RECENT_SECTION = RecentTab.vibecodeApp;
 
@@ -24,6 +26,9 @@ jn.define('im/messenger/controller/recent/service/vuex/vibecode-app', (require, 
 
 			this.anchor = new AnchorMutationHandler(this.recentLocator, this.logger);
 			this.counter = new CounterMutationHandler(this.recentLocator, this.logger, {
+				recentSection: RECENT_SECTION,
+			});
+			this.folderPin = new FolderPinMutationHandler(this.recentLocator, this.logger, {
 				recentSection: RECENT_SECTION,
 			});
 			this.recentFilteredSync = new RecentFilteredSync(this.recentLocator, this.logger, RECENT_SECTION);
@@ -56,11 +61,13 @@ jn.define('im/messenger/controller/recent/service/vuex/vibecode-app', (require, 
 
 		subscribeEvents()
 		{
+			super.subscribeEvents();
 			this.#subscribeStoreMutation();
 		}
 
 		unsubscribeEvents()
 		{
+			super.unsubscribeEvents();
 			this.#unsubscribeStoreMutation();
 		}
 
@@ -84,6 +91,9 @@ jn.define('im/messenger/controller/recent/service/vuex/vibecode-app', (require, 
 				.on('anchorModel/add', this.anchor.addHandler)
 				.on('anchorModel/delete', this.anchor.deleteHandler)
 				.on('anchorModel/deleteMany', this.anchor.deleteManyHandler)
+				.on('folderPinModel/add', this.folderPin.addHandler)
+				.on('folderPinModel/delete', this.folderPin.deleteHandler)
+				.on('folderPinModel/set', this.folderPin.setHandler)
 			;
 		}
 
@@ -107,6 +117,9 @@ jn.define('im/messenger/controller/recent/service/vuex/vibecode-app', (require, 
 				.off('anchorModel/add', this.anchor.addHandler)
 				.off('anchorModel/delete', this.anchor.deleteHandler)
 				.off('anchorModel/deleteMany', this.anchor.deleteManyHandler)
+				.off('folderPinModel/add', this.folderPin.addHandler)
+				.off('folderPinModel/delete', this.folderPin.deleteHandler)
+				.off('folderPinModel/set', this.folderPin.setHandler)
 			;
 		}
 
@@ -142,11 +155,18 @@ jn.define('im/messenger/controller/recent/service/vuex/vibecode-app', (require, 
 		}
 
 		/**
+		 * The first page of the tab, ordered by the pin set of the folder behind it while the list
+		 * has a folder-scoped source of the pin. Without such a source the sorter is null and the page
+		 * query keeps ordering by the general pin flag of the row.
+		 *
 		 * @return {Array<RecentModelState>}
 		 */
 		#getFirstPage()
 		{
-			return this.storeManager.store.getters['recentModel/getFirstPageByIdCollection'](this.#getIdCollection());
+			return this.storeManager.store.getters['recentModel/getFirstPageByIdCollection'](
+				this.#getIdCollection(),
+				createFolderPinSorter(this.recentLocator),
+			);
 		}
 
 		/**

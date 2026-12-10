@@ -4,4 +4,5 @@ $MESS["UI_MAP_OPENER_APPLE_TITLE"] = "Apple Maps";
 $MESS["UI_MAP_OPENER_BACKDROP_TITLE"] = "View on map";
 $MESS["UI_MAP_OPENER_GEO_TITLE"] = "Select application";
 $MESS["UI_MAP_OPENER_GOOGLE_TITLE"] = "Google Maps";
+$MESS['UI_MAP_OPENER_ROUTE_BACKDROP_TITLE'] = 'Select app';
 $MESS["UI_MAP_OPENER_YANDEX_TITLE"] = "Yandex.Maps";

@@ -88,17 +88,10 @@ export class NoteAnalytics
 		this.#send('change_document', success, { c_element: 'access_rights' });
 	}
 
-	// search_result: "show all results" gesture from quick search.
-	static searchResult(success: boolean): void
+	// click_search: intent to search.
+	static searchClicked(): void
 	{
-		this.#send('search_result', success, { c_sub_section: 'show_all_results' });
-	}
-
-	// click_search: intent to search (focus into a search input). c_sub_section='search_page'
-	// only on the full-page search; the sidebar quick search omits it entirely.
-	static searchClicked(onSearchPage: boolean = false): void
-	{
-		this.#send('click_search', true, onSearchPage ? { c_sub_section: 'search_page' } : {});
+		this.#send('click_search', true);
 	}
 
 	static #send(event: string, success: boolean, additionalData: AnalyticsOptions = {}): void

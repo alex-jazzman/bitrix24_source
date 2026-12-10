@@ -5,7 +5,8 @@ import 'calendar.sliderloader';
 import { type RestClient } from 'rest.client';
 
 import { Core } from 'im.v2.application.core';
-import { RestMethod } from 'im.v2.const';
+import { ActionByRole, ActionByUserType, RestMethod } from 'im.v2.const';
+import { PermissionManager } from 'im.v2.lib.permission';
 import { runAction } from 'im.v2.lib.rest';
 
 export type TaskV2Params = {
@@ -27,6 +28,7 @@ type FlowParams = {
 const TaskAnalyticsSection = Object.freeze({
 	chat: 'chat',
 	taskChats: 'chat_tasks',
+	createMenu: 'create_menu',
 });
 
 export class EntityCreator
@@ -35,6 +37,28 @@ export class EntityCreator
 	#restClient: RestClient;
 
 	#onCalendarEntrySaveHandler: ?Function;
+
+	static canCreateTask(): boolean
+	{
+		return PermissionManager.getInstance().canPerformActionByUserType(ActionByUserType.createAnyTask);
+	}
+
+	static canCreateMeeting(): boolean
+	{
+		return PermissionManager.getInstance().canPerformActionByUserType(ActionByUserType.createCalendarEvent);
+	}
+
+	static canCreateTaskForChat(dialogId: string): boolean
+	{
+		return EntityCreator.canCreateTask()
+			&& PermissionManager.getInstance().canPerformActionByRole(ActionByRole.createTask, dialogId);
+	}
+
+	static canCreateMeetingForChat(dialogId: string): boolean
+	{
+		return EntityCreator.canCreateMeeting()
+			&& PermissionManager.getInstance().canPerformActionByRole(ActionByRole.createMeeting, dialogId);
+	}
 
 	constructor(chatId: number)
 	{
@@ -52,9 +76,19 @@ export class EntityCreator
 		this.#openCalendarSlider({ type: 'group', ownerId: collabId });
 	}
 
+	openMeetingCreationSlider(focusReturnTarget: HTMLElement): void
+	{
+		this.#openCalendarSlider({ type: 'user', ownerId: Core.getUserId(), focusReturnTarget });
+	}
+
 	openTaskCreationFormInTaskChats(): Promise
 	{
 		return this.openTaskCreationForm({}, TaskAnalyticsSection.taskChats);
+	}
+
+	openTaskCreationFormInCreateMenu(): Promise
+	{
+		return this.openTaskCreationForm({}, TaskAnalyticsSection.createMenu);
 	}
 
 	openTaskCreationForm(additionalParams: JsonObject = {}, section: string = TaskAnalyticsSection.chat): Promise

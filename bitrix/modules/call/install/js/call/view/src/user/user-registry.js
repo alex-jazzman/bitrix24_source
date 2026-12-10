@@ -16,6 +16,7 @@ export const UserModelField = Object.freeze({
 	screenState: 'screenState',
 	videoPaused: 'videoPaused',
 	floorRequestState: 'floorRequestState',
+	reactionState: 'reactionState',
 	permissionToSpeak: 'permissionToSpeak',
 	localUser: 'localUser',
 	centralUser: 'centralUser',
@@ -44,6 +45,8 @@ export class UserModel
 	screenState: boolean
 	videoPaused: boolean
 	floorRequestState: boolean
+	// transient {reactionId, startedAt, expiresAt, renderIcon} of the reaction just sent, or null
+	reactionState: ?Object
 	permissionToSpeak: boolean
 	localUser: boolean
 	centralUser: boolean
@@ -71,6 +74,7 @@ export class UserModel
 			screenState: BX.prop.getBoolean(config, "screenState", false),
 			videoPaused: BX.prop.getBoolean(config, "videoPaused", false),
 			floorRequestState: BX.prop.getBoolean(config, "floorRequestState", false),
+			reactionState: null,
 			permissionToSpeak: BX.prop.getBoolean(config, "permissionToSpeak", false),
 			localUser: BX.prop.getBoolean(config, "localUser", false),
 			centralUser: BX.prop.getBoolean(config, "centralUser", false),

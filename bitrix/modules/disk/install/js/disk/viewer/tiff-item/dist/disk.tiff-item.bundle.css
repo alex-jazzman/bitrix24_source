@@ -4,7 +4,7 @@
 	height: 100%;
 	padding: 28px;
 	overflow: auto;
-	background: rgba(0, 0, 0, 0.12);
+	background: var(--ui-color-raw-bg-000-a1, rgba(0, 0, 0, 0.12));
 }
 
 .disk-viewer-tiff__content {
@@ -41,8 +41,8 @@
 	width: 44px;
 	height: 44px;
 	margin-bottom: 20px;
-	border: 3px solid rgba(255, 255, 255, 0.35);
-	border-top-color: #fff;
+	border: 3px solid var(--ui-color-raw-border-fff-a5, rgba(255, 255, 255, 0.35));
+	border-top-color: var(--ui-color-raw-border-fff, #fff);
 	border-radius: 50%;
 	animation: disk-viewer-tiff-spin 0.9s linear infinite;
 }
@@ -68,10 +68,10 @@
 	height: 39px;
 	margin-top: 24px;
 	padding: 0 18px;
-	border: 1px solid rgba(255, 255, 255, 0.55);
+	border: 1px solid var(--ui-color-raw-border-fff-a8, rgba(255, 255, 255, 0.55));
 	border-radius: 2px;
 	background-color: transparent;
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	font-family: var(--ui-font-family-system, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
 	font-size: var(--ui-font-size-xs, 12px);
 	font-weight: var(--ui-font-weight-semi-bold, 600);
@@ -82,18 +82,18 @@
 }
 
 .disk-viewer-tiff__download-link:hover {
-	border-color: #fff;
-	background-color: rgba(255, 255, 255, 0.12);
-	color: #fff;
+	border-color: var(--ui-color-raw-border-fff, #fff);
+	background-color: var(--ui-color-raw-bg-fff-a1, rgba(255, 255, 255, 0.12));
+	color: var(--ui-color-raw-text-fff, #fff);
 	text-decoration: none;
 }
 
 .disk-viewer-tiff__download-link:active {
-	background-color: rgba(255, 255, 255, 0.24);
+	background-color: var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, 0.24));
 }
 
 .disk-viewer-tiff__download-link:focus-visible {
-	outline: 2px solid #fff;
+	outline: 2px solid var(--ui-color-raw-border-fff, #fff);
 	outline-offset: 2px;
 }
 

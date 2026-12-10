@@ -1,0 +1,2 @@
+<?php
+$MESS['CRM_SETTINGS_POLICY_UNIVERSAL_ACTIVITY_SCENARIO_DISABLED_DENIED'] = 'Универсальный сценарий дел включен';

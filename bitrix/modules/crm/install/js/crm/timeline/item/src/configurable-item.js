@@ -19,6 +19,7 @@ declare type ConfigurableItemParams = {
 	ownerId: number,
 	data: ConfigurableItemData,
 	streamType: number;
+	isCommentTextEditorEnabled: boolean,
 };
 
 declare type ConfigurableItemData = {
@@ -50,6 +51,7 @@ export default class ConfigurableItem extends TimelineItem
 	#layout: ?Layout = null;
 	#streamType: number = null;
 	#color: ?Object = null;
+	#isCommentTextEditorEnabled: boolean = false;
 
 	initialize(id, settings: ConfigurableItemParams): void
 	{
@@ -69,6 +71,7 @@ export default class ConfigurableItem extends TimelineItem
 			this.#ownerTypeId = settings.ownerTypeId;
 			this.#ownerId = settings.ownerId;
 			this.#streamType = settings.streamType || StreamType.history;
+			this.#isCommentTextEditorEnabled = settings.isCommentTextEditorEnabled === true;
 		}
 
 		this.#controllers = ControllerManager.getInstance(this.#timelineId).getItemControllers(this);
@@ -188,7 +191,7 @@ export default class ConfigurableItem extends TimelineItem
 			}
 			this.#layoutComponent.showLoader(false);
 		}
-		else
+		else if (!this.getWrapper())
 		{
 			super.refreshLayout();
 		}
@@ -293,6 +296,7 @@ export default class ConfigurableItem extends TimelineItem
 			isReadOnly: this.isReadOnly(),
 			currentUser: this.getCurrentUser(),
 			streamType: this.#streamType,
+			isCommentTextEditorEnabled: this.#isCommentTextEditorEnabled,
 			onAction: this.#onLayoutAppAction.bind(this),
 		};
 	}
@@ -356,6 +360,11 @@ export default class ConfigurableItem extends TimelineItem
 		return this.#ownerTypeId;
 	}
 
+	isCommentTextEditorEnabled(): boolean
+	{
+		return this.#isCommentTextEditorEnabled;
+	}
+
 	clone(): ConfigurableItem
 	{
 		return ConfigurableItem.create(this.getId(), {
@@ -366,6 +375,7 @@ export default class ConfigurableItem extends TimelineItem
 			isReadOnly: this.#isReadOnly,
 			currentUser: this.#currentUser,
 			streamType: this.#streamType,
+			isCommentTextEditorEnabled: this.#isCommentTextEditorEnabled,
 			data: {
 				type: this.#type,
 				timestamp: this.#timestamp,

@@ -1,4 +1,4 @@
-import { type RecentTypeItem } from 'im.v2.const';
+import { type ParentChatIdType, type RecentTypeItem } from 'im.v2.const';
 import {
 	type RawChat,
 	type RawFile,
@@ -10,6 +10,13 @@ import {
 	type RawCopilot,
 	type RawCollabInfo,
 } from 'im.v2.provider.service.types';
+
+export type BaseRecentServiceParams = {
+	unreadMode?: boolean,
+	parentChatId?: ParentChatIdType,
+	// A service loading a folder tail passes its folder here: the pin write rule reads it from the base class
+	folderId?: ?number,
+};
 
 export type BaseRecentQueryParams = {
 	limit: number,

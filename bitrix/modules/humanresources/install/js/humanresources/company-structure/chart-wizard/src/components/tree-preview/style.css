@@ -193,9 +193,9 @@
 .chart-wizard-tree-preview__node_head-rest {
 	background-color: var(--ui-color-palette-gray-10);
 	border-radius: 32px;
-	padding: 2px 8px 3px 8px;
+	padding: 2px 8px;
 	color: var(--ui-color-palette-gray-90);
-	font: var(--ui-font-weight-semi-bold) 10px/10px var(--ui-font-family-primary, var(--ui-font-family-system));
+	font: var(--ui-font-weight-medium) var(--ui-font-size-3xs)/var(--ui-font-size-3xs) var(--ui-font-family-primary, var(--ui-font-family-system));
 	cursor: pointer;
 }
 

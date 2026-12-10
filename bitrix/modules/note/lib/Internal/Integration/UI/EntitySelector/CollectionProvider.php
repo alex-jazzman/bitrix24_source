@@ -12,13 +12,19 @@ use Bitrix\Note\Internal\Access\PortalAdmin;
 use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
 use Bitrix\Note\Internal\Model\CollectionTable;
 use Bitrix\Note\Internal\Service\License\LicenseService;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 use Bitrix\UI\EntitySelector\BaseProvider;
 use Bitrix\UI\EntitySelector\Dialog;
 use Bitrix\UI\EntitySelector\Item;
 use Bitrix\UI\EntitySelector\SearchQuery;
 use Bitrix\UI\EntitySelector\Tab;
 
-// Not final: unit tests subclass to override the LicenseService seam.
+/**
+ * A deleted base is out of the dialog for the same reason an archived one is: nothing new is written
+ * pointing at it.
+ *
+ * Not final: unit tests subclass to override the LicenseService seam.
+ */
 class CollectionProvider extends BaseProvider
 {
 	public const ENTITY_ID = 'note-collection';
@@ -73,18 +79,21 @@ class CollectionProvider extends BaseProvider
 			return [];
 		}
 
-		$rows = CollectionTable::query()
-			->setSelect(['ID', 'NAME'])
+		$query = CollectionTable::query()
+			->setSelect(['ID', 'NAME', 'EMOJI'])
 			->whereIn('ID', $allowedIds)
 			->where('IS_ARCHIVED', 'N')
+			->whereNull('TRASHED_AT')
+			->where('ID', '!=', TemplatesCollection::id())
 			->setOrder(['NAME' => 'ASC'])
-			->exec()
 		;
+
+		$rows = $query->exec();
 
 		$items = [];
 		while ($row = $rows->fetch())
 		{
-			$items[] = $this->makeItem((int)$row['ID'], (string)$row['NAME']);
+			$items[] = $this->makeItem((int)$row['ID'], (string)$row['NAME'], (string)$row['EMOJI']);
 		}
 
 		return $items;
@@ -103,8 +112,10 @@ class CollectionProvider extends BaseProvider
 		$dialog->loadPreselectedItems();
 
 		$query = CollectionTable::query()
-			->setSelect(['ID', 'NAME'])
+			->setSelect(['ID', 'NAME', 'EMOJI'])
 			->where('IS_ARCHIVED', 'N')
+			->whereNull('TRASHED_AT')
+			->where('ID', '!=', TemplatesCollection::id())
 			->setOrder(['UPDATED_AT' => 'DESC', 'ID' => 'DESC'])
 			->setLimit(self::RECENT_LIMIT)
 		;
@@ -122,7 +133,7 @@ class CollectionProvider extends BaseProvider
 		$rows = $query->exec();
 		while ($row = $rows->fetch())
 		{
-			$dialog->addRecentItem($this->makeItem((int)$row['ID'], (string)$row['NAME']));
+			$dialog->addRecentItem($this->makeItem((int)$row['ID'], (string)$row['NAME'], (string)$row['EMOJI']));
 		}
 	}
 
@@ -138,8 +149,10 @@ class CollectionProvider extends BaseProvider
 
 		// Left-anchored LIKE so the index can be used.
 		$query = CollectionTable::query()
-			->setSelect(['ID', 'NAME'])
+			->setSelect(['ID', 'NAME', 'EMOJI'])
 			->where('IS_ARCHIVED', 'N')
+			->whereNull('TRASHED_AT')
+			->where('ID', '!=', TemplatesCollection::id())
 			->whereLike('NAME', $queryText . '%')
 			->setOrder(['NAME' => 'ASC'])
 			->setLimit(self::SEARCH_LIMIT)
@@ -159,7 +172,7 @@ class CollectionProvider extends BaseProvider
 		$count = 0;
 		while ($row = $rows->fetch())
 		{
-			$dialog->addItem($this->makeItem((int)$row['ID'], (string)$row['NAME']));
+			$dialog->addItem($this->makeItem((int)$row['ID'], (string)$row['NAME'], (string)$row['EMOJI']));
 			$count++;
 		}
 
@@ -169,13 +182,14 @@ class CollectionProvider extends BaseProvider
 		}
 	}
 
-	private function makeItem(int $id, string $title): Item
+	private function makeItem(int $id, string $title, string $emoji): Item
 	{
 		return new Item([
 			'id' => $id,
 			'entityId' => self::ENTITY_ID,
 			'tabs' => [self::COLLECTION_TAB_ID],
 			'title' => $title,
+			'customData' => ['emoji' => $emoji],
 			'supertitle' => Loc::getMessage('NOTE_MENTION_SELECTOR_CATEGORY_COLLECTION'),
 			'avatar' => self::collectionItemIconDataUri(),
 			'avatarOptions' => [

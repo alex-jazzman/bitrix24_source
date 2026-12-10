@@ -1,4 +1,7 @@
 <?php
+$MESS['LANDING_AI_ASSISTANT_PANEL_ARIA_SITE_STATUS'] = 'Site chat connection';
 $MESS["LANDING_AI_ASSISTANT_PANEL_CHAT_LABEL"] = "Chat with AI assistant";
+$MESS['LANDING_AI_ASSISTANT_PANEL_RETURN_TO_SITE_CHAT'] = 'Back to site chat';
+$MESS['LANDING_AI_ASSISTANT_PANEL_STATUS_UNBOUND'] = 'This chat is not linked to this site';
 $MESS["LANDING_AI_ASSISTANT_WIDGET_LOADING"] = "AI assistant loading";
 $MESS["LANDING_AI_ASSISTANT_WIDGET_READY"] = "AI assistant ready";

@@ -6,7 +6,7 @@ import { type ImModelChat, type ImModelLayout } from 'im.v2.model';
 import { ChatService } from 'im.v2.provider.service.chat';
 
 const SUPPORTED_CHAT_TYPES = new Set([ChatType.collab]);
-const EXCLUDED_LAYOUTS = new Set([Layout.taskComments]);
+const EXCLUDED_LAYOUTS = new Set([Layout.taskComments, Layout.meeting]);
 
 export class NestedListManager
 {

@@ -1,0 +1,42 @@
+.ui-typography-heading-h1,
+.ui-typography-heading-h2,
+.ui-typography-heading-h3,
+.ui-typography-heading-h4,
+.ui-typography-heading-h5,
+.ui-typography-heading-h6 {
+	margin-top: var(--ui-typography-block-space-stack);
+	margin-bottom: var(--ui-typography-block-space-stack);
+	padding: 0;
+
+	font-family: var(--ui-typography-font-family), sans-serif;
+	font-weight: var(--ui-font-weight-bold);
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-typography-color-text);
+
+	white-space: break-spaces;
+	overflow-wrap: anywhere;
+}
+
+.ui-typography-heading-h1 {
+	font-size: var(--ui-font-size-5xl);
+}
+
+.ui-typography-heading-h2 {
+	font-size: var(--ui-font-size-4xl);
+}
+
+.ui-typography-heading-h3 {
+	font-size: var(--ui-font-size-3xl);
+}
+
+.ui-typography-heading-h4 {
+	font-size: var(--ui-font-size-2xl);
+}
+
+.ui-typography-heading-h5 {
+	font-size: var(--ui-font-size-xl);
+}
+
+.ui-typography-heading-h6 {
+	font-size: var(--ui-font-size-lg);
+}

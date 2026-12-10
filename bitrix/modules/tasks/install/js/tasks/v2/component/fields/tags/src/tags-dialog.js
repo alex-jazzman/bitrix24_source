@@ -2,7 +2,8 @@ import { EventEmitter, type BaseEvent } from 'main.core.events';
 
 import { Footer } from 'tasks.entity-selector';
 import { Core } from 'tasks.v2.core';
-import { EntitySelectorEntity, EventName } from 'tasks.v2.const';
+import { Endpoint, EntitySelectorEntity, EventName, GroupType, Model } from 'tasks.v2.const';
+import { analytics, type AnalyticsContext } from 'tasks.v2.lib.analytics';
 import { EntitySelectorDialog, type Item, type ItemId } from 'tasks.v2.lib.entity-selector-dialog';
 import { idUtils, type TaskId } from 'tasks.v2.lib.id-utils';
 import { taskService } from 'tasks.v2.provider.service.task-service';
@@ -11,6 +12,7 @@ type Params = {
 	targetNode: HTMLElement,
 	taskId: TaskId,
 	onClose: Function,
+	analyticsContext?: AnalyticsContext,
 };
 
 const dialogs: { [key: string]: EntitySelectorDialog } = {};
@@ -18,6 +20,7 @@ const dialogs: { [key: string]: EntitySelectorDialog } = {};
 export const tagsDialog = new class
 {
 	#onClose: Function | null;
+	#analyticsContext: AnalyticsContext | null;
 
 	constructor()
 	{
@@ -37,6 +40,7 @@ export const tagsDialog = new class
 	show(params: Params): void
 	{
 		this.#onClose = params.onClose;
+		this.#analyticsContext = params.analyticsContext ?? null;
 
 		this.#fillDialog(params.taskId);
 		this.#getDialog(params.taskId).showTo(params.targetNode);
@@ -77,9 +81,27 @@ export const tagsDialog = new class
 			popupOptions: {
 				events: {
 					onClose: (): void => {
+						const tagsBefore = taskService.getStoreTask(taskId)?.tags ?? [];
 						const tags = this.#getDialog(taskId).getSelectedItems().map((item: Item) => item.getTitle());
 
-						void taskService.update(taskId, { tags });
+						const updatePromise = taskService.update(taskId, { tags });
+
+						if (this.#hasNewItems(tagsBefore, tags))
+						{
+							const analyticsContext = this.#analyticsContext;
+
+							void updatePromise
+								.then((result: Object) => {
+									this.#sendAnalytics(
+										analyticsContext,
+										taskId,
+										taskService.isUpdateConfirmed(taskId, result, Endpoint.TaskUpdate),
+									);
+								})
+								.catch(() => {
+									this.#sendAnalytics(analyticsContext, taskId, false);
+								});
+						}
 
 						this.#onClose?.(tags);
 					},
@@ -88,6 +110,34 @@ export const tagsDialog = new class
 		});
 
 		return dialogs[key];
+	}
+
+	#hasNewItems(before: string[], after: string[]): boolean
+	{
+		const known = new Set(before);
+
+		return after.some((tag: string) => !known.has(tag));
+	}
+
+	#sendAnalytics(context: ?AnalyticsContext, taskId: TaskId, isSuccess: boolean): void
+	{
+		if (!context)
+		{
+			return;
+		}
+
+		const task = taskService.getStoreTask(taskId);
+		const group = Core.getStore().getters[`${Model.Groups}/getById`](task?.groupId);
+
+		analytics.sendTagAdd(context.params, {
+			cardType: context.cardType,
+			embedded: context.embedded,
+			isSuccess,
+			taskId,
+			viewersCount: task?.auditorsIds?.length ?? 0,
+			coexecutorsCount: task?.accomplicesIds?.length ?? 0,
+			collabId: group?.type === GroupType.Collab ? group.id : null,
+		});
 	}
 
 	#fillDialog(taskId: TaskId): void

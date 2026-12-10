@@ -13,7 +13,7 @@ export const getNextGroupIndex = (
 	titleTemplate: string,
 ): number => {
 	const escapedTemplate = titleTemplate
-		.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+		.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)
 		.replace(GROUP_INDEX_MARKER, String.raw`(\d+)`);
 	const titleRegExp = new RegExp(`^${escapedTemplate}$`);
 

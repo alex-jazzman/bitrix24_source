@@ -1,20 +1,62 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Call = this.BX.Call || {};
-(function (exports, main_core, main_core_events, ui_vue3, ui_vue3_directives_hint, im_public, im_v2_const, im_v2_lib_localStorage, im_v2_lib_promo, im_v2_lib_feature, call_const, call_core, call_lib_analytics, call_lib_callManager, ui_infoHelper, ui_notification, ui_system_menu, im_v2_application_core, im_v2_lib_menu, im_v2_lib_permission, im_v2_lib_rest, call_legacy_component_elements) {
+(function (exports, main_core, main_core_events, ui_vue3, ui_vue3_directives_hint, im_public, im_v2_const, im_v2_lib_promo, im_v2_lib_feature, call_const, call_core, call_lib_analytics, call_lib_callManager, ui_infoHelper, ui_notification, ui_system_menu, im_v2_application_core, im_v2_lib_menu, im_v2_lib_permission, im_v2_lib_rest, call_legacy_component_elements) {
 	'use strict';
+
+	const EXTENSION_NAME = 'call.widget.call-button';
+	const SYNC_CALL_STARTER = 'BX.SyncConnector.startCall';
+	class SyncCall {
+		static isMenuItemEnabled() {
+			return SyncCall.#isSettingEnabled('syncCallEnabled') && SyncCall.#getStarter() !== null;
+		}
+		static isPrimary(chat) {
+			return chat.type !== im_v2_const.ChatType.user && SyncCall.#isSettingEnabled('syncPrimaryCallEnabled') && SyncCall.#getStarter() !== null;
+		}
+		static start(chat) {
+			const startCall = SyncCall.#getStarter();
+			if (startCall === null) {
+				SyncCall.#notifyStartError();
+				return;
+			}
+			void startCall(SyncCall.#getTarget(chat)).catch(error => {
+				if (error?.reasonSentToTab === true) {
+					return;
+				}
+				SyncCall.#notifyStartError();
+			});
+		}
+		static #isSettingEnabled(name) {
+			return main_core.Extension.getSettings(EXTENSION_NAME).get(name, false) === true;
+		}
+		static #getStarter() {
+			const starter = main_core.Reflection.getClass(SYNC_CALL_STARTER);
+			return main_core.Type.isFunction(starter) ? starter : null;
+		}
+		static #getTarget(chat) {
+			if (chat.type === im_v2_const.ChatType.user) {
+				return {
+					type: 'user',
+					userId: chat.dialogId
+				};
+			}
+			return {
+				type: 'chat',
+				chatId: chat.chatId
+			};
+		}
+		static #notifyStartError() {
+			ui_notification.Center.notify({
+				content: main_core.Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_SYNC_START_ERROR') ?? ''
+			});
+		}
+	}
 
 	const MenuSectionCode = Object.freeze({
 		main: 'main',
 		phone: 'phone'
 	});
-	const EXTENSION_NAME = 'call.widget.call-button';
-	const SYNC_CALL_STARTER = 'BX.SyncConnector.startCall';
 	class CallMenu extends im_v2_lib_menu.BaseMenu {
-		static events = {
-			...im_v2_lib_menu.BaseMenu.events,
-			onMenuItemClick: 'onMenuItemClick'
-		};
 		constructor() {
 			super();
 			this.id = 'bx-im-chat-header-call-menu';
@@ -32,7 +74,14 @@ this.BX.Call = this.BX.Call || {};
 			return 'bx-im-messenger__scope bx-call-chat-header-call-button__scope';
 		}
 		getMenuItems() {
-			return [...this.groupItems([this.#getVideoCallItem(), this.#getAudioCallItem(), this.#getSyncCallItem(), this.#getZoomItem()], MenuSectionCode.main), ...this.groupItems([this.#getPersonalPhoneItem(), this.#getWorkPhoneItem(), this.#getInnerPhoneItem()], MenuSectionCode.phone)];
+			return [...this.groupItems(this.#getCallItems(), MenuSectionCode.main), ...this.groupItems([this.#getPersonalPhoneItem(), this.#getWorkPhoneItem(), this.#getInnerPhoneItem()], MenuSectionCode.phone)];
+		}
+		hasMenuItems(context) {
+			const openedContext = this.context;
+			this.context = context;
+			const hasItems = this.getMenuItems().length > 0;
+			this.context = openedContext;
+			return hasItems;
 		}
 		getMenuGroups() {
 			return [{
@@ -41,91 +90,28 @@ this.BX.Call = this.BX.Call || {};
 				code: MenuSectionCode.phone
 			}];
 		}
-		#getVideoCallItem() {
-			const isAvailable = this.#isCallAvailable(this.context.dialogId);
-			return {
-				title: main_core.Loc.getMessage('CALL_CONTENT_CHAT_HEADER_VIDEOCALL') ?? '',
-				design: isAvailable ? ui_system_menu.MenuItemDesign.Default : ui_system_menu.MenuItemDesign.Disabled,
-				onClick: () => {
-					if (!isAvailable) {
-						return;
-					}
-					this.#analyticsOnStartCallClick(call_const.CallTypes.video.id);
-					call_const.CallTypes.video.start(this.context.dialogId);
-					this.emit(CallMenu.events.onMenuItemClick, call_const.CallTypes.video);
-					this.menuInstance.close();
-				}
-			};
-		}
-		#getAudioCallItem() {
-			const isAvailable = this.#isCallAvailable(this.context.dialogId);
-			return {
-				title: main_core.Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_AUDIO') ?? '',
-				design: isAvailable ? ui_system_menu.MenuItemDesign.Default : ui_system_menu.MenuItemDesign.Disabled,
-				onClick: () => {
-					if (!isAvailable) {
-						return;
-					}
-					this.#analyticsOnStartCallClick(call_const.CallTypes.audio.id);
-					call_const.CallTypes.audio.start(this.context.dialogId);
-					this.emit(CallMenu.events.onMenuItemClick, call_const.CallTypes.audio);
-					this.menuInstance.close();
-				}
-			};
+		#getCallItems() {
+			if (SyncCall.isPrimary(this.context)) {
+				return [this.#getZoomItem()];
+			}
+			return [this.#getSyncCallItem(), this.#getZoomItem()];
 		}
 		#getSyncCallItem() {
-			if (!this.#isSyncCallEnabled()) {
-				return null;
-			}
-			const startCall = this.#getSyncCallStarter();
-			if (startCall === null) {
+			if (!SyncCall.isMenuItemEnabled()) {
 				return null;
 			}
 			const isAvailable = this.#isCallAvailable(this.context.dialogId);
-			const target = this.#getSyncCallTarget();
 			return {
-				title: main_core.Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_SYNC') ?? '',
+				title: main_core.Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_SYNC_MSGVER_1') ?? '',
 				design: isAvailable ? ui_system_menu.MenuItemDesign.Default : ui_system_menu.MenuItemDesign.Disabled,
 				onClick: () => {
 					if (!isAvailable) {
 						return;
 					}
-					void startCall(target).catch(error => {
-						if (error?.reasonSentToTab === true) {
-							return;
-						}
-						ui_notification.Center.notify({
-							content: main_core.Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_SYNC_START_ERROR') ?? ''
-						});
-					});
+					SyncCall.start(this.context);
 					this.menuInstance.close();
 				}
 			};
-		}
-		#isSyncCallEnabled() {
-			return main_core.Extension.getSettings(EXTENSION_NAME).get('syncCallEnabled', false) === true;
-		}
-		#getSyncCallStarter() {
-			const starter = main_core.Reflection.getClass(SYNC_CALL_STARTER);
-			return main_core.Type.isFunction(starter) ? starter : null;
-		}
-		#getSyncCallTarget() {
-			if (this.#isUser()) {
-				return {
-					type: 'user',
-					userId: this.context.dialogId
-				};
-			}
-			return {
-				type: 'chat',
-				chatId: this.context.chatId
-			};
-		}
-		#analyticsOnStartCallClick(callType) {
-			call_lib_analytics.Analytics.getInstance().onContextMenuStartCallClick({
-				context: this.context,
-				callType
-			});
 		}
 		#getPersonalPhoneItem() {
 			const user = this.#getUser();
@@ -143,7 +129,7 @@ this.BX.Call = this.BX.Call || {};
 				title,
 				subtitle: phones.personalMobile,
 				onClick: () => {
-					void im_public.Messenger.startPhoneCall(phones.personalMobile);
+					void im_public.Messenger.startPhoneCall(phones.personalMobile, {});
 					this.menuInstance.close();
 				}
 			};
@@ -163,7 +149,7 @@ this.BX.Call = this.BX.Call || {};
 				title: main_core.Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_WORK_PHONE') ?? '',
 				subtitle: phones.workPhone,
 				onClick: () => {
-					void im_public.Messenger.startPhoneCall(phones.workPhone);
+					void im_public.Messenger.startPhoneCall(phones.workPhone, {});
 					this.menuInstance.close();
 				}
 			};
@@ -183,7 +169,7 @@ this.BX.Call = this.BX.Call || {};
 				title: main_core.Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_INNER_PHONE_MSGVER_1') ?? '',
 				subtitle: phones.innerPhone,
 				onClick: () => {
-					void im_public.Messenger.startPhoneCall(phones.innerPhone);
+					void im_public.Messenger.startPhoneCall(phones.innerPhone, {});
 					this.menuInstance.close();
 				}
 			};
@@ -396,7 +382,6 @@ this.BX.Call = this.BX.Call || {};
 		},
 		data() {
 			return {
-				lastCallType: '',
 				isMenuOpen: false,
 				copilotMinUserLimit: call_core.CallAI.recordingMinUsers,
 				isCopilotActive: call_core.CallAI.serviceEnabled,
@@ -421,8 +406,11 @@ this.BX.Call = this.BX.Call || {};
 			isConference() {
 				return this.dialog.type === im_v2_const.ChatType.videoconf;
 			},
+			isSyncPrimaryCall() {
+				return SyncCall.isPrimary(this.dialog);
+			},
 			callButtonText() {
-				let locCode = call_const.CallTypes[this.lastCallType].locCode;
+				let locCode = call_const.CallTypes.video.locCode;
 				if (this.hasActiveCurrentCall) {
 					locCode = 'CALL_CHAT_HEADER_BUTTON_RETURN_TO_CALL_TEXT';
 				}
@@ -451,6 +439,12 @@ this.BX.Call = this.BX.Call || {};
 			},
 			shouldShowMenu() {
 				return this.isActive;
+			},
+			hasMenuButton() {
+				if (this.hasActiveCurrentCall) {
+					return false;
+				}
+				return this.getCallMenu().hasMenuItems(this.dialog);
 			},
 			limitHintText() {
 				return this.loc('CALL_LIB_CALL_USER_LIMIT_EXCEEDED_TOOLTIP', {
@@ -486,7 +480,7 @@ this.BX.Call = this.BX.Call || {};
 				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isAirDesignEnabled);
 			},
 			callButtonContainerClasses() {
-				return ['--ui-context-content-light', 'bx-call-chat-header-call-button__scope', 'bx-call-chat-header-call-button__container', ...(this.isAirDesignEnabled ? ['--air'] : []), ...(this.isConference ? ['--conference'] : []), ...(this.isCopilotCall && !this.hasActiveCurrentCall ? ['--copilot'] : []), ...(this.isActive ? [] : ['--disabled']), ...(this.hasActiveCurrentCall ? ['--return'] : [])];
+				return ['--ui-context-content-light', 'bx-call-chat-header-call-button__scope', 'bx-call-chat-header-call-button__container', ...(this.isAirDesignEnabled ? ['--air'] : []), ...(this.isConference ? ['--conference'] : []), ...(this.isCopilotCall && !this.hasActiveCurrentCall ? ['--copilot'] : []), ...(this.isActive ? [] : ['--disabled']), ...(this.hasActiveCurrentCall ? ['--return'] : []), ...(this.hasActiveCurrentCall || this.hasMenuButton ? [] : ['--no-menu'])];
 			},
 			canShowPromo() {
 				return this.isCopilotCall && im_v2_lib_promo.PromoManager.getInstance().needToShow(this.promoId) && !this.hasActiveCurrentCall && this.isActive;
@@ -503,7 +497,6 @@ this.BX.Call = this.BX.Call || {};
 			}
 		},
 		created() {
-			this.lastCallType = this.getLastCallChoice();
 			this.subscribeToMenuEvents();
 			main_core_events.EventEmitter.subscribe('BX.Call.View:onShow', this.onShowCallView);
 		},
@@ -526,12 +519,6 @@ this.BX.Call = this.BX.Call || {};
 			},
 			subscribeToMenuEvents() {
 				const menu = this.getCallMenu();
-				menu.subscribe(CallMenu.events.onMenuItemClick, event => {
-					const {
-						id: callTypeId
-					} = event.getData();
-					this.saveLastCallChoice(callTypeId);
-				});
 				menu.subscribe(CallMenu.events.close, () => {
 					this.isMenuOpen = false;
 				});
@@ -546,11 +533,15 @@ this.BX.Call = this.BX.Call || {};
 				if (this.isCopilotCall) {
 					this.onClosePromo();
 				}
+				if (this.isSyncPrimaryCall && !this.hasActiveCurrentCall) {
+					SyncCall.start(this.dialog);
+					return;
+				}
 				call_lib_analytics.Analytics.getInstance().onChatHeaderStartCallClick({
 					dialog: this.dialog,
-					callType: this.lastCallType
+					callType: call_const.CallTypes.video.id
 				});
-				call_const.CallTypes[this.lastCallType].start(this.dialogId);
+				call_const.CallTypes.video.start(this.dialogId);
 			},
 			onMenuClick() {
 				if (!this.shouldShowMenu) {
@@ -572,13 +563,6 @@ this.BX.Call = this.BX.Call || {};
 				void im_public.Messenger.openConference({
 					code: this.dialog.public.code
 				});
-			},
-			getLastCallChoice() {
-				return im_v2_lib_localStorage.LocalStorageManager.getInstance().get(im_v2_const.LocalStorageKey.lastCallType, call_const.CallTypes.video.id);
-			},
-			saveLastCallChoice(callTypeId) {
-				this.lastCallType = callTypeId;
-				im_v2_lib_localStorage.LocalStorageManager.getInstance().set(im_v2_const.LocalStorageKey.lastCallType, callTypeId);
 			},
 			getCallMenu() {
 				if (!this.callMenu) {
@@ -639,9 +623,9 @@ this.BX.Call = this.BX.Call || {};
 				>
 					<CallButtonTitle :showIcon="!hasActiveCurrentCall" :compactMode="compactMode" :copilotMode="isCopilotCall" :text="callButtonText" />
 				</button>
-				<div v-if="!hasActiveCurrentCall" class="bx-call-chat-header-call-button__separator"></div>
+				<div v-if="hasMenuButton" class="bx-call-chat-header-call-button__separator"></div>
 				<button
-					v-if="!hasActiveCurrentCall"
+					v-if="hasMenuButton"
 					type="button"
 					tabindex="0"
 					class="bx-call-chat-header-call-button__chevron_button"
@@ -672,5 +656,5 @@ this.BX.Call = this.BX.Call || {};
 
 	exports.CallButton = CallButton;
 
-})(this.BX.Call.Widget = this.BX.Call.Widget || {}, BX, BX.Event, BX.Vue3, BX.Vue3.Directives, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Call.Const, BX.Call, BX.Call.Lib, BX.Call.Lib, BX.UI, BX.UI.Notification, BX.UI.System, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Call.Legacy.Component.Elements);
+})(this.BX.Call.Widget = this.BX.Call.Widget || {}, BX, BX.Event, BX.Vue3, BX.Vue3.Directives, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Call.Const, BX.Call, BX.Call.Lib, BX.Call.Lib, BX.UI, BX.UI.Notification, BX.UI.System, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Call.Legacy.Component.Elements);
 //# sourceMappingURL=call-button.bundle.js.map

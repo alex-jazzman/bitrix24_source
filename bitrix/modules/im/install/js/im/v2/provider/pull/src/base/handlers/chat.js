@@ -1,18 +1,19 @@
 import { type Store } from 'ui.vue3.vuex';
+import { Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 
 import { Messenger } from 'im.public';
 import { Core } from 'im.v2.application.core';
-import { ChatType, UserRole, type Relation, EventType } from 'im.v2.const';
+import { ChatType, UserRole, UserType, type Relation, EventType } from 'im.v2.const';
 import { Analytics } from 'im.v2.lib.analytics';
 import { CallManager } from 'im.v2.lib.call';
 import { InputActionListener } from 'im.v2.lib.input-action';
 import { Logger } from 'im.v2.lib.logger';
 import { Notifier } from 'im.v2.lib.notifier';
-import { PlaybackService } from 'im.v2.lib.playback';
+import { PlaybackQueue, PlaybackService } from 'im.v2.lib.playback';
 import { getChatRoleForUser } from 'im.v2.lib.role-manager';
 import { UserManager } from 'im.v2.lib.user';
-import { type ImModelChat } from 'im.v2.model';
+import { type ImModelChat, type ImModelUser } from 'im.v2.model';
 import { CommandService } from 'im.v2.provider.service.command';
 
 import {
@@ -28,8 +29,12 @@ import {
 	type ChatConvertParams,
 	type ChatDeleteParams,
 	type MessagesAutoDeleteDelayParams,
+	type ChatHistoryDeletedParams,
 } from '../../types/chat';
 import { type RawUser, type RawChat } from '../../types/common';
+
+// the server grants these chats by their own entity, so they stay readable without their parent chat
+const CHAT_TYPES_WITH_OWN_ACCESS = new Set([ChatType.taskComments, ChatType.calendar]);
 
 export class ChatPullHandler
 {
@@ -153,7 +158,29 @@ export class ChatPullHandler
 		void this.#store.dispatch('messages/clearChatCollection', { chatId });
 		void this.#store.dispatch('counters/clearByParentId', { parentChatId: chatId });
 
-		this.#onChatAccessLost(dialogId);
+		// the server lets an internal user read an open chat without the membership, so the playback goes on
+		if (this.#staysAccessibleAfterLeave(dialogId))
+		{
+			this.#closeChat(dialogId);
+
+			return;
+		}
+
+		this.#onChatAccessLost(dialogId, chatId);
+	}
+
+	handleChatHistoryDeletedForSelf(params: ChatHistoryDeletedParams)
+	{
+		Logger.warn('ChatPullHandler: handleChatHistoryDeletedForSelf', params);
+
+		this.#clearChat(params);
+	}
+
+	handleChatHistoryDeletedForAll(params: ChatHistoryDeletedParams)
+	{
+		Logger.warn('ChatPullHandler: handleChatHistoryDeletedForAll', params);
+
+		this.#clearChat(params);
 	}
 
 	handleInputActionNotify(params: InputActionNotifyParams)
@@ -310,7 +337,7 @@ export class ChatPullHandler
 			Notifier.chat.onNotFoundError();
 		}
 
-		this.#onChatAccessLost(dialogId);
+		this.#onChatAccessLost(dialogId, chatId);
 	}
 
 	handleMessagesAutoDeleteDelayChanged(params: MessagesAutoDeleteDelayParams)
@@ -365,7 +392,26 @@ export class ChatPullHandler
 		return false;
 	}
 
-	#onChatAccessLost(dialogId: string)
+	#staysAccessibleAfterLeave(dialogId: string): boolean
+	{
+		const { type }: ImModelChat = this.#store.getters['chats/get'](dialogId, true);
+		if (type !== ChatType.open)
+		{
+			return false;
+		}
+
+		const currentUser: ?ImModelUser = this.#store.getters['users/get'](Core.getUserId());
+
+		return currentUser?.type === UserType.user;
+	}
+
+	#onChatAccessLost(dialogId: string, chatId: number)
+	{
+		this.#closeChat(dialogId);
+		this.#stopPlayback(dialogId, chatId);
+	}
+
+	#closeChat(dialogId: string)
 	{
 		if (this.#isChatOpen(dialogId))
 		{
@@ -380,8 +426,90 @@ export class ChatPullHandler
 		{
 			CallManager.getInstance().leaveCurrentCall();
 		}
+	}
 
-		PlaybackService.getInstanceIfCreated()?.handleChatAccessLost(dialogId);
+	// the server reports the chat alone, while the chats nested in it lose the access through it as well
+	#stopPlayback(dialogId: string, chatId: number)
+	{
+		const playbackService = PlaybackService.getInstanceIfCreated();
+		const playbackQueue = PlaybackQueue.getInstanceIfCreated();
+		if (!playbackService && !playbackQueue)
+		{
+			return;
+		}
+
+		[dialogId, ...this.#getNestedDialogIdsLostWith(chatId)].forEach((lostDialogId) => {
+			playbackService?.handleChatAccessLost(lostDialogId);
+			playbackQueue?.handleChatAccessLost(lostDialogId);
+		});
+	}
+
+	#getNestedDialogIdsLostWith(chatId: number): string[]
+	{
+		const lostDialogIds = [];
+		const visitedChatIds = new Set([chatId]);
+		const parentChatIds = [chatId];
+
+		while (parentChatIds.length > 0)
+		{
+			const parentChatId = parentChatIds.pop();
+			const children: ImModelChat[] = this.#store.getters['chats/getCollectionByParentChatId'](parentChatId);
+			children.forEach((child) => {
+				if (visitedChatIds.has(child.chatId) || CHAT_TYPES_WITH_OWN_ACCESS.has(child.type))
+				{
+					return;
+				}
+
+				visitedChatIds.add(child.chatId);
+				lostDialogIds.push(child.dialogId);
+				parentChatIds.push(child.chatId);
+			});
+		}
+
+		return lostDialogIds;
+	}
+
+	// lastId is the border the server cleared up to: a message that arrived above it is still there,
+	// so it keeps its place in the collection and stays the last message of the chat.
+	#clearChat(params: ChatHistoryDeletedParams)
+	{
+		const { chatId, dialogId, lastId, counter } = params;
+		const chat: ImModelChat = this.#store.getters['chats/get'](dialogId, true);
+		const keptLastMessageId = chat.lastMessageId > lastId ? chat.lastMessageId : 0;
+		const chatIsEmptyNow = keptLastMessageId === 0;
+
+		void this.#store.dispatch('chats/update', { dialogId, fields: { lastMessageId: keptLastMessageId } });
+
+		this.#updateCounterAfterClear(chatId, counter, chatIsEmptyNow);
+
+		void this.#store.dispatch('messages/clearChatCollection', { chatId, lastId });
+		void this.#store.dispatch('messages/pin/clear', { chatId, lastId });
+		void this.#store.dispatch('messages/anchors/removeChatAnchorsUpToBorder', { chatId, lastId });
+
+		EventEmitter.emit(EventType.dialog.onHistoryCleared, { chatId, lastId });
+	}
+
+	/**
+	 * The cleanup deletes the unread rows up to the border, so the counter of the event is what the
+	 * recipient has left unread above it. Without the field - a recipient who has no counter row of
+	 * their own - only an emptied chat is known to have nothing unread left.
+	 */
+	#updateCounterAfterClear(chatId: number, counter: ?number, chatIsEmptyNow: boolean)
+	{
+		if (Type.isNumber(counter))
+		{
+			void this.#store.dispatch('counters/setCounter', { chatId, counter });
+		}
+		else if (chatIsEmptyNow)
+		{
+			void this.#store.dispatch('counters/setCounter', { chatId, counter: 0 });
+		}
+
+		// the mark is put on the chat by hand and outlives its messages, so only an emptied chat drops it
+		if (chatIsEmptyNow)
+		{
+			void this.#store.dispatch('counters/setUnreadStatus', { chatId, status: false });
+		}
 	}
 
 	#updateChatUsers(params: {

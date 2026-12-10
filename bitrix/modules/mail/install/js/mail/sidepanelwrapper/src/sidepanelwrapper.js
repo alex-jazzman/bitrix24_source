@@ -6,7 +6,7 @@ import 'ui.fonts.opensans';
 
 export class SidePanelWrapper
 {
-	static open(config = {
+	static open(config: { [key: string]: any } = {
 		id: '',
 		content: '',
 		titleText: '',
@@ -27,7 +27,11 @@ export class SidePanelWrapper
 		`;
 		let footer = Tag.render`<div></div>`;
 
-		if (config['footerIsActive'])
+		if (config.footer)
+		{
+			footer = config.footer;
+		}
+		else if (config.footerIsActive)
 		{
 			footer = Tag.render`<div class="mail-slider-wrapper-footer-fixed"></div>`;
 
@@ -86,7 +90,8 @@ export class SidePanelWrapper
 		BX.SidePanel.Instance.open(config['id'], {
 			id: config['id'],
 			contentCallback: () => new Promise(resolve => resolve(wrapper)),
-			width: 735,
+			width: config.width ?? 735,
+			events: config.events,
 			cacheable: false,
 		});
 	}

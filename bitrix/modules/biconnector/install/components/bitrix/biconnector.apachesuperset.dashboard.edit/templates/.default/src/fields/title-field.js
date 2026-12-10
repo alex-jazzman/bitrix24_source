@@ -1,4 +1,7 @@
-import { Dom, Loc, Tag, Type } from 'main.core';
+import { Dom, Event, Loc, Tag, Text, Type } from 'main.core';
+import { VisuallyHidden } from 'ui.a11y';
+
+const HINT_DESCRIPTION_ID = 'dashboard-title-field-hint';
 
 export class TitleField
 {
@@ -6,6 +9,7 @@ export class TitleField
 	#fieldNode: ?HTMLInputElement;
 	#labelNode: ?HTMLElement;
 	#hintNode: ?HTMLElement;
+	#hintDescriptionNode: ?HTMLElement;
 
 	constructor(defaultValue: string = '')
 	{
@@ -13,6 +17,7 @@ export class TitleField
 		this.#fieldNode = null;
 		this.#labelNode = null;
 		this.#hintNode = null;
+		this.#hintDescriptionNode = null;
 	}
 
 	render(): HTMLElement
@@ -21,7 +26,7 @@ export class TitleField
 			<div>
 				<div class="dashboard-params-title-container">
 					<div class="dashboard-params-title">
-						${Loc.getMessage('DASHBOARD_EDIT_NAME')}
+						<label for="dashboard-title-field">${Loc.getMessage('DASHBOARD_EDIT_NAME')}</label>
 					</div>
 				</div>
 				<div class="ui-ctl ui-ctl-textbox ui-ctl-w100 dashboard-title-wrapper">
@@ -65,24 +70,103 @@ export class TitleField
 
 	#showHint(): void
 	{
+		const hintText = Loc.getMessage('DASHBOARD_EDIT_TITLE_ATTACH_HINT') ?? '';
+		this.#showHintDescription(hintText);
+
 		if (this.#hintNode || !Type.isDomNode(this.#labelNode))
 		{
 			return;
 		}
 
-		if (!BX?.UI?.Hint || !Type.isFunction(BX.UI.Hint.createNode))
+		if (!BX?.UI?.Hint || !Type.isFunction(BX.UI.Hint.initNode))
 		{
 			return;
 		}
 
-		const hintText = Loc.getMessage('DASHBOARD_EDIT_TITLE_ATTACH_HINT') ?? '';
-		this.#hintNode = BX.UI.Hint.createNode(hintText);
-		Dom.addClass(this.#hintNode, 'dashboard-title-hint');
+		this.#hintNode = this.#renderHintButton(hintText);
 		Dom.append(this.#hintNode, this.#labelNode);
+	}
+
+	/**
+	 * The "?" of the name is a button, as the "?" of the groups and the parameters: the focus from the keyboard,
+	 * Enter and Space show the hint too; blur and Esc hide it, and Esc then goes no further.
+	 */
+	#renderHintButton(hintText: string): HTMLElement
+	{
+		const button: HTMLElement = Tag.render`
+			<button
+				type="button"
+				class="dashboard-params-hint-button dashboard-title-hint"
+				data-hint="${Text.encode(hintText)}"
+				aria-label="${Text.encode(Loc.getMessage('DASHBOARD_EDIT_TITLE_HINT_ARIA') ?? '')}"
+				aria-describedby="${HINT_DESCRIPTION_ID}"
+			></button>
+		`;
+		BX.UI.Hint.initNode(button);
+
+		let isShownByKeyboard = false;
+		const show = (): void => {
+			isShownByKeyboard = true;
+			BX.UI.Hint.show(button, Text.encode(hintText), false);
+		};
+
+		const hide = (): void => {
+			if (isShownByKeyboard)
+			{
+				isShownByKeyboard = false;
+				BX.UI.Hint.hide(button);
+			}
+		};
+
+		Event.bind(button, 'focus', () => {
+			if (button.matches(':focus-visible'))
+			{
+				show();
+			}
+		});
+		Event.bind(button, 'blur', hide);
+		Event.bind(button, 'click', (event: MouseEvent) => {
+			if (event.detail === 0)
+			{
+				show();
+			}
+		});
+		Event.bind(button, 'keydown', (event: KeyboardEvent) => {
+			if (event.key === 'Escape' && isShownByKeyboard)
+			{
+				event.preventDefault();
+				event.stopPropagation();
+				hide();
+			}
+		});
+
+		return Tag.render`<span class="dashboard-params-hint">${button}</span>`;
+	}
+
+	/** The hint opens by the pointer only, so the field is described by a hidden copy of its text. */
+	#showHintDescription(hintText: string): void
+	{
+		if (this.#hintDescriptionNode || !Type.isDomNode(this.#fieldNode) || hintText === '')
+		{
+			return;
+		}
+
+		this.#hintDescriptionNode = new VisuallyHidden();
+		this.#hintDescriptionNode.id = HINT_DESCRIPTION_ID;
+		this.#hintDescriptionNode.textContent = hintText;
+		Dom.insertAfter(this.#hintDescriptionNode, this.#fieldNode);
+		Dom.attr(this.#fieldNode, 'aria-describedby', HINT_DESCRIPTION_ID);
 	}
 
 	#hideHint(): void
 	{
+		if (this.#hintDescriptionNode)
+		{
+			Dom.remove(this.#hintDescriptionNode);
+			this.#hintDescriptionNode = null;
+			Dom.attr(this.#fieldNode, 'aria-describedby', null);
+		}
+
 		if (!this.#hintNode)
 		{
 			return;

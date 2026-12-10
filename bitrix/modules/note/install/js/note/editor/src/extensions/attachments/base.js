@@ -20,6 +20,9 @@ type NodeConfig = {
 	dataAttributes?: ((attrs: Object) => Object) | Object,
 	parseHTMLTags?: string[],
 	resizable?: boolean,
+	viewModes?: boolean,
+	// Commands of the node beyond the insert one (`commandName`).
+	createCommands?: () => Object,
 };
 
 type BaseAttrs = {
@@ -63,13 +66,35 @@ function buildBaseAttributes(config: NodeConfig): Object
 		showUrl: {
 			default: null,
 		},
+		// What the viewer of the portal needs to open this file. It is per-reader data the server
+		// hands back on resolve, not content of the document: an object cannot be an HTML attribute -
+		// it serialises as "[object Object]" and parses back as that very string, which is what a copy
+		// used to carry between documents. Nothing is lost by leaving it out: a pasted node is resolved
+		// by its reader, and that is where this comes from in the first place.
 		viewerAttrs: {
 			default: null,
+			rendered: false,
+			parseHTML: () => null,
 		},
 		// Set when the backend reports the fileId as unresolvable (not linked / missing source).
 		// Session-transient: cleared on a successful re-resolve, so access granted later recovers.
 		unavailable: {
 			default: false,
+		},
+		uploadToken: {
+			default: null,
+			rendered: false,
+			parseHTML: () => null,
+		},
+		uploadStatus: {
+			default: null,
+			rendered: false,
+			parseHTML: () => null,
+		},
+		uploadError: {
+			default: '',
+			rendered: false,
+			parseHTML: () => null,
 		},
 		// NOTE: what the server says about a Disk file — name, size, links, trash state — is NOT a
 		// node attribute. It is per-reader data and lives in DiskAttachmentStore; the node view merges
@@ -93,6 +118,51 @@ function buildBaseAttributes(config: NodeConfig): Object
 			default: null,
 		},
 	};
+}
+
+// Display mode of an own file and the frame height it is shown with when expanded. The size stays
+// while the block is folded back into a plaque, so expanding it again restores the same frame.
+function buildViewModeAttributes(config: NodeConfig): Object
+{
+	if (config.viewModes !== true)
+	{
+		return {};
+	}
+
+	return {
+		// 'full' = expanded frame, null = compact plaque. Persisted as `view=full`.
+		view: {
+			default: null,
+		},
+		// Frame height, px (160..2000). Persisted as `height=N`.
+		height: {
+			default: null,
+		},
+	};
+}
+
+function isOwnFile(attrs: Object): boolean
+{
+	const fileId = Number(attrs?.fileId);
+
+	return Number.isInteger(fileId) && fileId > 0 && !(Number(attrs?.diskObjectId) > 0);
+}
+
+// Fixed order view, width, height, align; center is the default and is not written, as for an image.
+function renderViewModeMarkdown(config: NodeConfig, attrs: Object): string
+{
+	const view = attrs?.view === 'full' ? ' view=full' : '';
+
+	const width = Number(attrs?.width);
+	const widthAttr = (Number.isFinite(width) && width > 0 && width <= 100) ? ` width=${width}` : '';
+
+	const height = Number(attrs?.height);
+	const heightAttr = (Number.isInteger(height) && height >= 160 && height <= 2000) ? ` height=${height}` : '';
+
+	const align = attrs?.align;
+	const alignAttr = (align === 'left' || align === 'right') ? ` align=${align}` : '';
+
+	return `[[${config.assetType} fileId=${Number(attrs.fileId)}${view}${widthAttr}${heightAttr}${alignAttr}]]`;
 }
 
 function resolveExtraAttributes(config: NodeConfig): Object
@@ -140,12 +210,14 @@ function createCommandFactory(config: NodeConfig): () => Object
 {
 	return function commandFactory()
 	{
+		const nodeCommands = Type.isFunction(config.createCommands) ? config.createCommands() : {};
 		if (!config.commandName)
 		{
-			return {};
+			return nodeCommands;
 		}
 
 		return {
+			...nodeCommands,
 			[config.commandName]: (attrs) => ({ commands }) => commands.insertContent({
 				type: config.name,
 				attrs,
@@ -176,6 +248,7 @@ export class FileAssetNodeFactory
 			{
 				return {
 					...buildBaseAttributes(config),
+					...buildViewModeAttributes(config),
 					...resolveExtraAttributes(config),
 				};
 			},
@@ -212,6 +285,8 @@ export class FileAssetNodeFactory
 					getDocumentId: () => 0,
 					// Enables resize/align/float-stacking for this node type (image, video).
 					resizable: config.resizable === true,
+					// A file node shown as a frame (view=full) is resizable on both axes (see node-view.js).
+					viewModes: config.viewModes === true,
 				};
 			},
 			addNodeView()
@@ -271,6 +346,11 @@ export class FileAssetNodeFactory
 			addCommands: createCommandFactory(config),
 			renderMarkdown(node)
 			{
+				if (config.viewModes === true && isOwnFile(node?.attrs))
+				{
+					return renderViewModeMarkdown(config, node.attrs);
+				}
+
 				// width is a percentage (>0..100, fractional allowed); serialize as a bare number.
 				const width = Number(node?.attrs?.width);
 				const widthAttr = (Number.isFinite(width) && width > 0 && width <= 100) ? ` width=${width}` : '';

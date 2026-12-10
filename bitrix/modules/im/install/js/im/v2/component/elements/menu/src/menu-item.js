@@ -13,8 +13,12 @@ export const MenuItemIcon = {
 	conference: 'conference',
 	upload: 'upload',
 	file: 'file',
+	// One drawing in two palettes: the attach menu takes the grey icon, the create menu the
+	// coloured one.
 	task: 'task',
+	taskColored: 'task-colored',
 	meeting: 'meeting',
+	meetingColored: 'meeting-colored',
 	summary: 'summary',
 	vote: 'vote',
 	aiText: 'ai-text',
@@ -26,6 +30,7 @@ export const MenuItemIcon = {
 	aiAssistant: 'ai-assistant',
 	lock: 'lock',
 	folder: 'folder',
+	checkIn: 'check-in',
 };
 
 // @vue/component

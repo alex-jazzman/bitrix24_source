@@ -49,7 +49,7 @@ export class Tour extends EventEmitter
 			this.firstProject.start();
 		}
 
-		if (firstScrumData.show)
+		if (firstScrumData.show && document.getElementById(firstScrumData.targetNodeId))
 		{
 			this.firstScrum = new FirstScrum({
 				targetNodeId: firstScrumData.targetNodeId,

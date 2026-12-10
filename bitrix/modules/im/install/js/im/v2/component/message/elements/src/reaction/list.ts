@@ -1,13 +1,12 @@
-import { EventEmitter, type BaseEvent } from 'main.core.events';
+import { EventEmitter } from 'main.core.events';
 import { ReactionName } from 'ui.reaction.item';
 import { defineComponent } from 'ui.vue3';
 
-import { DialogScrollThreshold, EventType, ActionByRole } from 'im.v2.const';
+import { DialogScrollThreshold, EventType } from 'im.v2.const';
 import { ChannelManager } from 'im.v2.lib.channel';
-import { PermissionManager } from 'im.v2.lib.permission';
+import { ReactionManager } from 'im.v2.lib.reaction';
 import { type ImModelReactions, type ImModelMessage, type ImModelChat } from 'im.v2.model';
 
-import { ReactionService } from './classes/reaction-service';
 import { ReactionItem } from './components/item';
 
 import './list.css';
@@ -21,12 +20,6 @@ export const ReactionList = defineComponent({
 			type: [String, Number],
 			required: true,
 		},
-	},
-	setup(): { reactionService: ReactionService | null }
-	{
-		return {
-			reactionService: null,
-		};
 	},
 	data(): { reactionsToAnimate: Set<string> }
 	{
@@ -54,6 +47,10 @@ export const ReactionList = defineComponent({
 		ownReactions(): Set<string>
 		{
 			return this.reactionsData?.ownReactions ?? new Set();
+		},
+		ownReactionsList(): string[]
+		{
+			return [...this.ownReactions];
 		},
 		reactionListToShow(): string[]
 		{
@@ -88,6 +85,18 @@ export const ReactionList = defineComponent({
 				}
 			}
 		},
+		// The panel and the context menu choose a reaction without this list, so an own reaction of a kind
+		// that others already put is the only sign that its plate has to play the animation.
+		ownReactionsList(newReactions: string[], oldReactions: string[])
+		{
+			for (const reaction of newReactions)
+			{
+				if (!oldReactions.includes(reaction))
+				{
+					this.reactionsToAnimate.add(reaction);
+				}
+			}
+		},
 		needToShowReactionsContainer(newValue, oldValue)
 		{
 			if (!oldValue && newValue)
@@ -100,44 +109,15 @@ export const ReactionList = defineComponent({
 			}
 		},
 	},
-	mounted()
-	{
-		const MAX_LISTENERS = 500;
-		this.getEmitter().setMaxListeners(EventType.reaction.onReactionSelected, MAX_LISTENERS);
-		this.getEmitter().subscribe(EventType.reaction.onReactionSelected, this.onPickerReactionSelected);
-	},
-	beforeUnmount()
-	{
-		this.getEmitter().unsubscribe(EventType.reaction.onReactionSelected, this.onPickerReactionSelected);
-	},
 	methods: {
 		onReactionClick(reaction: string)
 		{
-			const permissionManager = PermissionManager.getInstance();
-			if (!permissionManager.canPerformActionByRole(ActionByRole.setReaction, this.dialog.dialogId))
+			if (!this.ownReactions.has(reaction) && ReactionManager.canSetReactions(this.messageId as number))
 			{
-				return;
+				this.reactionsToAnimate.add(reaction);
 			}
 
-			if (this.ownReactions.has(reaction))
-			{
-				this.getReactionService().removeReaction(this.messageId as number, reaction);
-
-				return;
-			}
-
-			this.reactionsToAnimate.add(reaction);
-			this.getReactionService().setReaction(this.messageId as number, reaction);
-		},
-		async onPickerReactionSelected(event: BaseEvent<{ messageId: number; reaction: string }>)
-		{
-			const { messageId, reaction } = event.getData()!;
-			if (this.messageId !== messageId)
-			{
-				return;
-			}
-
-			this.onReactionClick(reaction);
+			ReactionManager.toggleReaction(this.messageId as number, reaction);
 		},
 		getReactionUsers(reaction: string): number[]
 		{
@@ -148,19 +128,6 @@ export const ReactionList = defineComponent({
 			}
 
 			return [...users];
-		},
-		getReactionService(): ReactionService
-		{
-			if (!this.reactionService)
-			{
-				this.reactionService = new ReactionService();
-			}
-
-			return this.reactionService;
-		},
-		getEmitter(): EventEmitter
-		{
-			return this.$Bitrix.eventEmitter;
 		},
 	},
 	template: `

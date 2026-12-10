@@ -8,15 +8,15 @@ function bindOnce<K extends keyof GlobalEventMap>(
 	target: EventTarget,
 	eventName: K,
 	listener: (event: GlobalEventMap[K]) => void,
-	options?: boolean | AddEventListenerOptions
-): void
+	options?: boolean | AddEventListenerOptions,
+): void;
 
 function bindOnce(
 	target: EventTarget,
 	eventName: string,
 	handler: EventListenerOrEventListenerObject | null,
 	options?: AddEventListenerOptions | boolean,
-): void
+): void;
 
 function bindOnce(
 	target: EventTarget,
@@ -48,4 +48,3 @@ function bindOnce(
 }
 
 export default bindOnce;
-

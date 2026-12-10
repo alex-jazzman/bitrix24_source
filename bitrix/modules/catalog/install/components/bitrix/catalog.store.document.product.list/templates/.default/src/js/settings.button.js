@@ -1,5 +1,6 @@
-import {Popup} from 'main.popup';
-import {ajax, Cache, Event, Loc, Tag, Type} from 'main.core';
+import { Popup } from 'main.popup';
+import { ajax, Cache, Dom, Event, Loc, Tag, Type } from 'main.core';
+import { withMenuDefaults } from 'catalog.store-a11y';
 import type {BaseEvent} from 'main.core.events';
 import type {Editor} from './product.list.editor';
 
@@ -20,27 +21,139 @@ export default class SettingsPopup
 	show()
 	{
 		this.getPopup().show();
+		this.#focusItem(0);
+	}
+
+	isShown(): boolean
+	{
+		return this.#cache.has('settings-popup') && this.getPopup().isShown();
 	}
 
 	getPopup()
 	{
 		return this.#cache.remember('settings-popup', () => {
-			return new Popup(
+			const popup = new Popup(
 				this.#editor.getId() + '_' + Math.random() * 100,
 				this.#target,
-				{
-					autoHide: true,
-					draggable: false,
-					offsetLeft: 0,
-					offsetTop: 0,
-					angle: {position: 'top', offset: 43},
-					noAllPaddings: true,
-					bindOptions: {forceBindPosition: true},
-					closeByEsc: true,
-					content: this.#prepareSettingsContent()
-				}
+				withMenuDefaults(
+					{
+						autoHide: true,
+						draggable: false,
+						offsetLeft: 0,
+						offsetTop: 0,
+						angle: { position: 'top', offset: 43 },
+						noAllPaddings: true,
+						bindOptions: { forceBindPosition: true },
+						closeByEsc: true,
+						focusTrap: false,
+						content: this.#prepareSettingsContent(),
+						events: {
+							onShow: () => this.#setExpanded(true),
+							onClose: () => this.#onClose(),
+						},
+					},
+					Loc.getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_SETTINGS_ARIA'),
+				),
 			);
+			Event.bind(popup.getPopupContainer(), 'keydown', this.#onMenuKeyDown.bind(this));
+
+			return popup;
 		});
+	}
+
+	#getBindElement(): ?HTMLElement
+	{
+		const bindElement = this.#cache.has('settings-popup') ? this.getPopup().bindElement : this.#target;
+
+		return Type.isElementNode(bindElement) ? bindElement : null;
+	}
+
+	#setExpanded(expanded: boolean): void
+	{
+		const button = this.#getBindElement();
+		if (button)
+		{
+			Dom.attr(button, 'aria-expanded', expanded ? 'true' : 'false');
+		}
+	}
+
+	#onClose(): void
+	{
+		this.#setExpanded(false);
+		const button = this.#getBindElement();
+		const active = document.activeElement;
+		const focusLost = !active || active === document.body
+			|| this.getPopup().getPopupContainer().contains(active)
+		;
+		if (button && focusLost)
+		{
+			button.focus();
+		}
+	}
+
+	#getItems(): HTMLElement[]
+	{
+		return [...this.getPopup().getContentContainer().querySelectorAll('[role="menuitemcheckbox"]')];
+	}
+
+	#focusItem(index: number): void
+	{
+		const items = this.#getItems();
+		if (items.length === 0)
+		{
+			return;
+		}
+
+		const nextIndex = (index + items.length) % items.length;
+		items.forEach((item, itemIndex) => {
+			Dom.attr(item, 'tabindex', itemIndex === nextIndex ? '0' : '-1');
+		});
+		items[nextIndex].focus();
+	}
+
+	#onMenuKeyDown(event: KeyboardEvent): void
+	{
+		const items = this.#getItems();
+		const index = items.indexOf(document.activeElement);
+		if (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+		{
+			event.preventDefault();
+			this.#focusItem(index + (event.key === 'ArrowDown' ? 1 : -1));
+		}
+		else if (event.key === 'Home' || event.key === 'End')
+		{
+			event.preventDefault();
+			this.#focusItem(event.key === 'Home' ? 0 : items.length - 1);
+		}
+		else if ((event.key === 'Enter' || event.key === ' ') && index !== -1)
+		{
+			event.preventDefault();
+			items[index].querySelector('input[type="checkbox"]')?.click();
+		}
+		else if (event.key === 'Tab')
+		{
+			const button = this.#getBindElement();
+			this.getPopup().close();
+			button?.focus();
+		}
+	}
+
+	handleButtonKeyDown(event: KeyboardEvent): void
+	{
+		if (event.key !== 'ArrowDown')
+		{
+			return;
+		}
+
+		event.preventDefault();
+		if (this.isShown())
+		{
+			this.#focusItem(0);
+		}
+		else
+		{
+			this.show();
+		}
 	}
 
 	#getSetting(id: string)
@@ -53,8 +166,9 @@ export default class SettingsPopup
 	#prepareSettingsContent(): HTMLElement
 	{
 		const content = Tag.render`
-			<div class='ui-entity-editor-popup-create-field-list'></div>
+			<div class='ui-entity-editor-popup-create-field-list' role="menu"></div>
 		`;
+		Dom.attr(content, 'aria-label', Loc.getMessage('CATALOG_DOCUMENT_PRODUCT_LIST_SETTINGS_ARIA'));
 
 		this.#settings.forEach(item => {
 			content.append(this.#getSettingItem(item));
@@ -66,7 +180,7 @@ export default class SettingsPopup
 	#getSettingItem(item): HTMLElement
 	{
 		const input = Tag.render`
-			<input type="checkbox">
+			<input type="checkbox" tabindex="-1" aria-hidden="true">
 		`;
 		input.checked = item.checked;
 		input.dataset.settingId = item.id;
@@ -78,7 +192,12 @@ export default class SettingsPopup
 		);
 
 		const setting = Tag.render`
-			<label class="ui-ctl-block ui-entity-editor-popup-create-field-item ui-ctl-w100">
+			<label
+				class="ui-ctl-block ui-entity-editor-popup-create-field-item ui-ctl-w100"
+				role="menuitemcheckbox"
+				tabindex="-1"
+				aria-checked="${item.checked ? 'true' : 'false'}"
+			>
 				<div class="ui-ctl-w10" style="text-align: center">${input}</div>
 				<div class="ui-ctl-w75">
 					<span class="ui-entity-editor-popup-create-field-item-title">${item.title}</span>
@@ -87,7 +206,10 @@ export default class SettingsPopup
 			</label>
 		`;
 
-		Event.bind(setting, 'change', this.#setSetting.bind(this));
+		Event.bind(setting, 'change', (event) => {
+			Dom.attr(setting, 'aria-checked', input.checked ? 'true' : 'false');
+			this.#setSetting(event);
+		});
 
 		return setting;
 	}
@@ -187,6 +309,11 @@ export default class SettingsPopup
 				if (Type.isDomNode(checkbox))
 				{
 					checkbox.checked = allColumnsExist;
+					const menuItem = checkbox.closest('[role="menuitemcheckbox"]');
+					if (menuItem)
+					{
+						Dom.attr(menuItem, 'aria-checked', allColumnsExist ? 'true' : 'false');
+					}
 				}
 			});
 	}

@@ -1,9 +1,13 @@
 <?php
+$MESS['EXTERNAL_CONNECTION_ACCESS_CONFIGURE'] = 'Configure access';
 $MESS["EXTERNAL_CONNECTION_CHECK_BUTTON"] = "Check connection";
 $MESS['EXTERNAL_CONNECTION_CHECK_FAILED_MSGVER_1'] = 'Could not connect. Check the host, port, user name, password and database.';
 $MESS["EXTERNAL_CONNECTION_CHECK_SUCCESS"] = "Connection established.";
 $MESS["EXTERNAL_CONNECTION_CLOSE"] = "Close";
 $MESS["EXTERNAL_CONNECTION_CREATE_DATASET_MSGVER_1"] = "Create table";
+$MESS['EXTERNAL_CONNECTION_CREATOR_ROLES_NOTICE_MANY'] = 'All members of the #ROLES# roles will be able to manage the new connection: change its settings, delete it and set up access.';
+$MESS['EXTERNAL_CONNECTION_CREATOR_ROLES_NOTICE_ONE'] = 'All members of the #ROLES# role will be able to manage the new connection: change its settings, delete it and configure access.';
+$MESS['EXTERNAL_CONNECTION_CREATOR_ROLES_NOTICE_ROLE_NAME'] = '"#ROLE_NAME#"';
 $MESS["EXTERNAL_CONNECTION_EDIT_SUCCESS"] = "Connection \"#CONNECTION_TITLE#\" modified";
 $MESS["EXTERNAL_CONNECTION_FIELD_NAME"] = "Name:";
 $MESS["EXTERNAL_CONNECTION_FIELD_NAME_PLACEHOLDER"] = "New connection";
@@ -13,3 +17,4 @@ $MESS["EXTERNAL_CONNECTION_NEW"] = "New connection";
 $MESS["EXTERNAL_CONNECTION_SAVE"] = "Create";
 $MESS["EXTERNAL_CONNECTION_SAVE_ERROR"] = "Could not save the connection. Please check your entry and try again.";
 $MESS["EXTERNAL_CONNECTION_SAVE_SUCCESS"] = "Connection \"#CONNECTION_TITLE#\" created.";
+$MESS['EXTERNAL_CONNECTION_VISIBLE_TO_ADMINS_ONLY'] = 'No roles have access to this connection yet. Configure permissions so employees can use it.';

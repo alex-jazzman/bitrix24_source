@@ -2,7 +2,7 @@ import 'ui.buttons';
 import 'ui.sidepanel-content';
 import 'ui.design-tokens';
 import { DateTimeFormat } from 'main.date';
-import { Tag, Dom, Loc, Text, Browser, Type, Event, Cache } from 'main.core';
+import { Tag, Dom, Loc, Text, Browser, Type, Event, Cache, Page } from 'main.core';
 import { Api } from 'sign.v2.api';
 import { SigningFrameEventHandler } from 'sign.v2.b2e.signing-frame-event-handler';
 import './sign-link.css';
@@ -37,6 +37,7 @@ type SignLinkSliderOptions = {
 };
 
 const signLinkSliderUrl = 'sign:stub:sign-link';
+const signLinkExtensionName = 'sign.v2.b2e.sign-link';
 
 export class SignLink
 {
@@ -64,8 +65,8 @@ export class SignLink
 	{
 		this.#api = new Api();
 		this.#memberId = options.memberId;
-		this.#requireBrowser = options?.requireBrowser || true;
-		this.#mobileAllowed = options?.mobileAllowed || true;
+		this.#requireBrowser = options?.requireBrowser ?? true;
+		this.#mobileAllowed = options?.mobileAllowed ?? true;
 		this.#slider = options?.slider || null;
 
 		this.#initializeSigningFrameEventHandler();
@@ -95,6 +96,7 @@ export class SignLink
 			await this.#loadData();
 		}
 
+		const assetsLoaded = this.#loadAssetsIntoSliderContext();
 		const signLink = this;
 
 		BX.SidePanel.Instance.open(signLinkSliderUrl, {
@@ -112,16 +114,32 @@ export class SignLink
 				bgColor: '#C48300',
 			},
 			contentCallback() {
-				return Promise.resolve(true)
-					.then(() => {
-						return signLink.render();
-					})
-				;
+				return assetsLoaded.then(() => signLink.render());
 			},
 			events: options?.events,
 		});
 
 		this.#slider = BX.SidePanel.Instance.getSlider(signLinkSliderUrl);
+	}
+
+	// a slider opened from inside another slider is created in the root window and the content node
+	// moves there, so the extension styles have to be loaded in that window as well
+	async #loadAssetsIntoSliderContext(): Promise<void>
+	{
+		const context = Page.getRootWindow();
+		if (context === window)
+		{
+			return;
+		}
+
+		try
+		{
+			await context.BX.Runtime.loadExtension(signLinkExtensionName);
+		}
+		catch (error)
+		{
+			console.error(error);
+		}
 	}
 
 	renderTo(node: HTMLElement): void

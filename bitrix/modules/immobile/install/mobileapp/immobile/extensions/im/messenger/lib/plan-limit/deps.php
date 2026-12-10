@@ -3,7 +3,9 @@
 return [
 	'extensions' => [
 		'analytics',
+		'require-lazy',
 		'tariff-plan-restriction',
+		'type',
 		'im:messenger/const',
 		'im:messenger/lib/feature',
 		'im:messenger/lib/logger',

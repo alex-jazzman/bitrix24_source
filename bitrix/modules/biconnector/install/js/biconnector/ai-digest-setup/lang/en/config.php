@@ -11,3 +11,4 @@ $MESS['BICONNECTOR_AI_DIGEST_ONBOARDING_SUBTITLE'] = 'Get a chat summary to trac
 $MESS['BICONNECTOR_AI_DIGEST_ONBOARDING_TITLE_MSGVER_1'] = 'Regular AI summaries of BI dashboards in chat';
 $MESS['BICONNECTOR_AI_DIGEST_ONBOARDING_TRY_MSGVER_1'] = 'Set up AI summary';
 $MESS['BICONNECTOR_AI_DIGEST_SETUP_ERROR'] = 'Couldn\'t open the AI summary settings. Please try again.';
+$MESS['BICONNECTOR_AI_DIGEST_SETUP_PREPARING_ARIA'] = 'Loading AI summary settings';

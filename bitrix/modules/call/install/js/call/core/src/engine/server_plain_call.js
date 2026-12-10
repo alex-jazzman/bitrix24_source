@@ -1,7 +1,7 @@
 import { Event, Loc, Type, Runtime } from 'main.core';
 
 import {AbstractCall} from './abstract_call';
-import { CallState, CallEvent, UserState, Provider, DisconnectReason } from './types';
+import { CallState, CallEvent, UserState, Provider, DisconnectReason, createReactionEnvelope, parseReactionEnvelope } from './types';
 import { getPrimary } from './engine-registry';
 import { MediaRenderer } from '../view/media-renderer';
 import {SimpleVAD} from './simple_vad';
@@ -19,9 +19,10 @@ import {
 	RecorderStatus,
 	CloudRecordStatus,
 	ConnectionType,
+	LOG_LEVEL,
 } from '../call_api.js';
-import { CallLegacy } from '../call-api-legacy.js';
-import { CallStreamManager, STREAM_MANAGER_SUPERSEDED } from '../media-stream-manager';
+import { CallLegacy, REPUBLISH_REASON } from '../call-api-legacy.js';
+import { CallStreamManager, STREAM_MANAGER_SUPERSEDED, STREAM_MANAGER_WITHHELD } from '../media-stream-manager';
 import { CallCommonRecordState, CallCommonRecordType } from '../call_common_record';
 import { CallSettingsManager } from 'call.lib.settings-manager';
 import {
@@ -31,6 +32,15 @@ import {
 	type ReconnectTargetType,
 } from 'call.lib.reconnect-history';
 import { toPeerUserId } from '../utils/to-peer-user-id';
+import {
+	MediaKind,
+	MediaLog,
+	MediaLogEvent,
+	MediaLogLevel,
+	MediaReason,
+	MediaSource,
+	isSystemDeniedCaptureError,
+} from 'call.lib.media-log';
 
 const ajaxActions = {
 	decline: 'call.Call.decline',
@@ -49,6 +59,7 @@ const clientEvents = {
 	cameraState: 'Call::cameraState',
 	videoPaused: 'Call::videoPaused',
 	customMessage: 'Call::customMessage',
+	reaction: 'Call::reaction',
 	usersInvited: 'Call::usersInvited',
 	userInviteTimeout: 'Call::userInviteTimeout',
 };
@@ -106,6 +117,17 @@ export class ServerPlainCall extends AbstractCall
 	#keepStreams: boolean;
 
 	#screenShared: boolean;
+	#screenSharedAt: ?number = null;
+
+	// Set once the call has let go of its media, so a screen capture chosen after that is not taken up.
+	#hasLeftCall: boolean = false;
+
+	// Intent flags for sources whose capture is asynchronous (mic (re)capture, screen getDisplayMedia). They
+	// hold the source in the media-switch expected set from the moment the user asks to broadcast it until the
+	// capture settles, so a switch window cannot close subscribe-only mid-capture and leave the later offer
+	// without the switch answer-timeout.
+	#micUnmutePending: boolean = false;
+	#screenSharePending: boolean = false;
 
 	// Set while this engine keeps the camera button held for its own publishing. The button block is a
 	// plain flag without a hold counter, so a release must be addressed: an unconditional one would also
@@ -175,6 +197,7 @@ export class ServerPlainCall extends AbstractCall
 		this._reconnectionEventCount = 0;
 		this.waitForAnswerTimeout = null;
 		this.iceConnectionStateTimer = null;
+		this.mediaSwitchWatchdogTimer = null;
 
 		this.#isCloudRecordFeaturesEnabled = CallSettingsManager.plainCallCloudRecordingEnabled;
 
@@ -354,7 +377,14 @@ export class ServerPlainCall extends AbstractCall
 
 		const tag = 'main';
 		this.videoEnabled = event.data.isCameraOn;
+		this.#refreshMediaSwitchExpectedSources();
 		const hasVideoTracks = this.localStreams[tag] && this.localStreams[tag].getVideoTracks().length > 0;
+		this.#logMediaStateChanged(event.data, {
+			event: MediaLogEvent.CameraStateChanged,
+			kind: MediaKind.Camera,
+			requested: event.data.isCameraOn,
+			cameraReason: event.data.reason,
+		}, this.ready ? null : MediaReason.NotReady);
 
 		if (this.ready && hasVideoTracks !== this.videoEnabled)
 		{
@@ -383,6 +413,34 @@ export class ServerPlainCall extends AbstractCall
 		return !this.mediaMutedBySystem && !this.CallApi?.isMediaMutedBySystem;
 	}
 
+	#logMediaStateChanged(data, record, skipReason: ?string = null): void
+	{
+		// the initiator has already written the forced change or the join decision with its details
+		const recordedByInitiator = [
+			{ source: MediaSource.Background, reason: MediaReason.BackgroundRepublishFailed },
+			{ source: MediaSource.Join, reason: MediaReason.UserChoice },
+			{ source: MediaSource.Join, reason: MediaReason.AutoMuteManyParticipants },
+			{ source: MediaSource.System, reason: MediaReason.ResetMediaState },
+		];
+		const isRecordedByInitiator = recordedByInitiator.some(
+			({ source, reason }) => source === data.trace?.source && reason === data.trace?.reason,
+		);
+		if (isRecordedByInitiator)
+		{
+			return;
+		}
+
+		MediaLog.write({
+			level: MediaLogLevel.Info,
+			source: data.trace?.source ?? MediaSource.System,
+			reason: data.trace?.reason ?? MediaReason.Unspecified,
+			calledProgrammatically: Boolean(data.calledProgrammatically),
+			applied: !skipReason,
+			...(skipReason ? { skipped: true, skipReason } : {}),
+			...record,
+		});
+	}
+
 	setMuted = async (event) => {
 		if (this.muted === event.data.isMicrophoneMuted)
 		{
@@ -391,10 +449,35 @@ export class ServerPlainCall extends AbstractCall
 
 		const tag = 'main';
 		const audioTrack = this.localStreams[tag]?.getAudioTracks()?.[0];
+		this.#logMediaStateChanged(event.data, {
+			event: MediaLogEvent.MicStateChanged,
+			kind: MediaKind.Microphone,
+			requested: !event.data.isMicrophoneMuted,
+		});
 
 		if (!event.data.isMicrophoneMuted)
 		{
-			const permission = await navigator.permissions.query({ name: 'microphone' });
+			// Record the broadcast intent before the async (re)capture so an in-progress switch keeps its
+			// window open for the microphone; a subscribe-only close during capture would send the later mic
+			// offer without the switch answer-timeout and a lost answer would hang the latch again.
+			this.#micUnmutePending = true;
+			this.#refreshMediaSwitchExpectedSources();
+
+			let permission;
+			try
+			{
+				permission = await navigator.permissions.query({ name: 'microphone' });
+			}
+			catch (error)
+			{
+				// The Permissions API can be unavailable or reject; fall back to the capture path, which
+				// settles the pending intent (clears the flag on success or failure). Leaving it set would keep
+				// the microphone forever expected and hold the switch window open until the deadline recovers.
+				await this.#tryUnmute(tag);
+
+				return;
+			}
+
 			if (permission.state !== 'granted' || !audioTrack || audioTrack?.readyState === 'ended')
 			{
 				await this.#tryUnmute(tag);
@@ -404,6 +487,7 @@ export class ServerPlainCall extends AbstractCall
 		}
 
 		this.muted = event.data.isMicrophoneMuted;
+		this.#micUnmutePending = false;
 
 		if (this.muted && this.CallApi && this.CallApi.isAudioPublished())
 		{
@@ -419,9 +503,33 @@ export class ServerPlainCall extends AbstractCall
 			audioTrack.enabled = !this.muted;
 		}
 
-		this.signaling.sendMicrophoneState(this.users, !this.muted);
+		this.signaling.sendMicrophoneState(this.users, this.getOutgoingMicrophoneState());
 		this.sendTalkingState();
+		this.#refreshMediaSwitchExpectedSources();
 	};
+
+	applyMicrophoneMutedBySystem(muted: boolean): void
+	{
+		// a media system mute keeps the microphone off for the peer whatever the device input does
+		const mediaMutedBySystem = this.mediaMutedBySystem || Boolean(this.CallApi?.isMediaMutedBySystem);
+		this.signaling.sendMicrophoneState(this.users, !mediaMutedBySystem && this.getOutgoingMicrophoneState());
+		if (this.useMediaServer)
+		{
+			// Call from call_api.js (large rooms) is frozen and has no such method
+			this.CallApi?.setMicrophoneMutedBySystem?.(muted);
+		}
+	}
+
+	// While the call runs peer-to-peer the media server publication is not told about system mutes, so
+	// it may hold a stale one either way: sync the current state once the call goes through the media
+	// server again.
+	#reapplyMicrophoneMutedBySystem(): void
+	{
+		if (this.useMediaServer)
+		{
+			this.CallApi?.setMicrophoneMutedBySystem?.(this.microphoneMutedBySystem);
+		}
+	}
 
 	async #tryUnmute(tag)
 	{
@@ -442,12 +550,16 @@ export class ServerPlainCall extends AbstractCall
 				await this.CallApi.enableAudio({ calledFrom: 'setMuted' });
 			}
 
-			this.signaling.sendMicrophoneState(this.users, true);
+			this.signaling.sendMicrophoneState(this.users, this.getOutgoingMicrophoneState());
 			this.sendTalkingState();
+			this.#micUnmutePending = false;
+			this.#refreshMediaSwitchExpectedSources();
 		}
 		catch (error)
 		{
 			Hardware.isMicrophoneMuted = true;
+			this.#micUnmutePending = false;
+			this.#refreshMediaSwitchExpectedSources();
 		}
 	}
 
@@ -511,18 +623,34 @@ export class ServerPlainCall extends AbstractCall
 			return true;
 		}
 
+		this.CallApi?.setLog?.(
+			`Starting connection type switch to ${targetConnectionType} (peers: ${Object.keys(this.peers).length})`,
+			LOG_LEVEL.INFO,
+		);
+
 		// Announce the switch first. switchConnectionType is fire-and-forget over the signaling socket,
 		// so if the socket is already down the peer would never learn about the switch. Abort before
 		// destroying P2P to avoid a one-sided local latch; the caller retries instead.
 		if (this.CallApi && this.CallApi.switchConnectionType(targetConnectionType) === false)
 		{
+			this.CallApi.setLog?.(
+				`Connection type switch to ${targetConnectionType} aborted: signaling socket is down, P2P kept`,
+				LOG_LEVEL.WARNING,
+			);
+
 			return false;
 		}
 
 		this.#connectionType = targetConnectionType;
+		this.#reapplyMicrophoneMutedBySystem();
 
 		if (useMediaServer)
 		{
+			this.CallApi?.setLog?.(
+				`Tearing down ${Object.keys(this.peers).length} P2P connection(s) for the media server switch`,
+				LOG_LEVEL.INFO,
+			);
+
 			this.#raisePeerSeriesEscalated();
 
 			for (const peer of Object.values(this.peers))
@@ -539,20 +667,138 @@ export class ServerPlainCall extends AbstractCall
 
 		if (useMediaServer && this.CallApi && !Hardware.isMicrophoneMuted && this.CallApi.isAudioPublished())
 		{
+			this.CallApi.setLog?.('Republishing the microphone after the media server switch', LOG_LEVEL.INFO);
 			// On P2P->MediaServer switch the microphone was already published to CallApi during the P2P phase,
 			// so isAudioPublished() stays true and #updateMediaServerTracks skips it. Republish it proactively;
 			// otherwise it recovers only reactively after the peer's ~7.5s subscription timeout, delaying audio.
 			// Gate on isAudioPublished(): if audio is not yet published, #updateMediaServerTracks->enableAudio()
 			// establishes it, and a parallel republish would race that publication over the same source/cid.
-			this.CallApi.republishTrack(MediaStreamsKinds.Microphone);
+			this.CallApi.republishTrack(MediaStreamsKinds.Microphone, REPUBLISH_REASON.mediaServerSwitch);
 		}
 
-		if (!useMediaServer)
+		if (useMediaServer)
 		{
+			// Bound the whole switch: even if SDP answers arrive, the SFU media path may never come up
+			// (e.g. UDP to TURN blocked, ICE stuck at 'new' rather than 'failed'), which the answer-latch
+			// timeout does not catch. Escalate to the existing reconnect if it does not complete in time.
+			// Arm after the outgoing tracks were queued above: the readiness check run when the window
+			// opens must see the pending publications, otherwise it would read the still-empty publisher as
+			// subscribe-only and release the deadline before the publication even negotiates. The window
+			// flag is set synchronously here, before the queued offers reach their (async) answer-timer
+			// arming, so those offers stay protected.
+			this.#armMediaSwitchWatchdog();
+		}
+		else
+		{
+			this.#clearMediaSwitchWatchdog();
 			this.setRecorderState(RecorderStatus.PAUSED);
 		}
 
 		return true;
+	}
+
+	#armMediaSwitchWatchdog()
+	{
+		this.#clearMediaSwitchWatchdog();
+		// A fresh switch starts clean; a re-arm from #onCallReconnected has already consumed the flag.
+		this.mediaSwitchInterrupted = false;
+
+		// Bound the whole switch on real media connectivity, not on a publish acknowledgement. After the
+		// P2P teardown the participant depends on the SFU path (publisher for what it broadcasts,
+		// subscriber for incoming media), so arm unconditionally — a subscribe-only participant whose
+		// subscriber path never comes up must be recovered too. Released on the MediaConnected signal
+		// (publisher/subscriber ICE 'connected'); the deadline escalates to the existing reconnect otherwise.
+		//
+		// Arm the deadline before opening the window: setMediaSwitchInProgress(true) can synchronously emit
+		// MediaConnected when the transport is already connected, and its handler clears the deadline. If
+		// the timer were created afterwards it would outlive that release and fire a false reconnect.
+		const deadlineMs = Util.getMediaSwitchParams().deadlineMs ?? 15000;
+		this.mediaSwitchWatchdogTimer = setTimeout(() => this.#onMediaSwitchWatchdogTimeout(), deadlineMs);
+
+		// Which sources this participant is about to publish. #updateOutgoingTracks() enables the live,
+		// permitted sources asynchronously (camera/screen capture awaits getUserMedia/getDisplayMedia), so
+		// their sender tracks are not visible yet when the window opens. Tell the CallApi the full set so
+		// the switch counts as complete only once every expected source is actually published and
+		// connected: a partial media path (mic up while camera still capturing) must not release the
+		// deadline or close the window and leave the pending camera/screen offer without a lost-answer bound.
+		this.CallApi?.setMediaSwitchInProgress?.(true, this.#computeMediaSwitchExpectedSources());
+	}
+
+	#computeMediaSwitchExpectedSources(): Array
+	{
+		const expectedSources = [];
+		if ((!Hardware.isMicrophoneMuted && Util.havePermissionToBroadcast('mic')) || this.#micUnmutePending)
+		{
+			expectedSources.push(MediaStreamsKinds.Microphone);
+		}
+		if (Hardware.isCameraOn && Util.havePermissionToBroadcast('cam'))
+		{
+			expectedSources.push(MediaStreamsKinds.Camera);
+		}
+		if ((this.isScreenSharingStarted() && Util.havePermissionToBroadcast('screenshare')) || this.#screenSharePending)
+		{
+			expectedSources.push(MediaStreamsKinds.Screen);
+		}
+
+		return expectedSources;
+	}
+
+	#refreshMediaSwitchExpectedSources()
+	{
+		// The user changed what they broadcast (muted the mic, turned the camera off/on, started or stopped
+		// sharing) while the P2P->SFU switch window is still open. Recompute the expected set from the current
+		// hardware intent: a source the user deliberately dropped must leave the set so the switch can complete
+		// instead of waiting out the deadline on a publication that will never come, while an internal
+		// republication (hardware still on) keeps its source expected. A no-op unless a switch is in progress.
+		if (!this.CallApi?.isMediaSwitchInProgress?.())
+		{
+			return;
+		}
+
+		this.CallApi?.setMediaSwitchInProgress?.(true, this.#computeMediaSwitchExpectedSources());
+	}
+
+	#onMediaSwitchConnected = () => {
+		// The SFU media path is confirmed up (ICE 'connected'; the receiving path alone when nothing is
+		// broadcast). Release the overall deadline, but keep the switch window — and with it the per-offer
+		// answer timeout — open until the switch is fully over: a later offer in the same burst (e.g.
+		// screen audio after screen video) still needs its lost-answer protection.
+		this.#clearMediaSwitchDeadline();
+		// The switch reached its media path, so a later reconnect is no longer "interrupting a switch".
+		this.mediaSwitchInterrupted = false;
+	};
+
+	#clearMediaSwitchDeadline()
+	{
+		if (this.mediaSwitchWatchdogTimer)
+		{
+			clearTimeout(this.mediaSwitchWatchdogTimer);
+			this.mediaSwitchWatchdogTimer = null;
+		}
+	}
+
+	#clearMediaSwitchWatchdog()
+	{
+		this.CallApi?.setMediaSwitchInProgress?.(false);
+		this.#clearMediaSwitchDeadline();
+	}
+
+	#onMediaSwitchWatchdogTimeout()
+	{
+		this.mediaSwitchWatchdogTimer = null;
+
+		this.CallApi?.setLog?.(
+			'Media switch watchdog: the switch to the media server did not complete within the deadline, recovering',
+			LOG_LEVEL.WARNING,
+		);
+
+		this.CallApi?.reconnectAfterMediaSwitchTimeout?.();
+
+		// reconnectAfterMediaSwitchTimeout emits Reconnecting synchronously, but the timer was already
+		// nulled above, so #onCallReconnecting reads no armed switch and records mediaSwitchInterrupted =
+		// false. The switch is in fact still unconfirmed, so mark it interrupted here (after that handler
+		// ran) to have the watchdog re-armed once this recovery reconnects.
+		this.mediaSwitchInterrupted = true;
 	}
 
 	getCurrentMicrophoneId()
@@ -603,12 +849,39 @@ export class ServerPlainCall extends AbstractCall
 	};
 
 	/**
+	 * The journal delivers to the last attached CallApi: one that is let go keeps receiving records
+	 * nobody sends, so its sink is detached and the unsent queue goes back to the journal.
+	 */
+	#releaseMediaLogSink(): void
+	{
+		MediaLog.requeue(this.CallApi?.takeUnsentLogRecords?.());
+	}
+
+	#setMediaLogContext()
+	{
+		MediaLog.setContext({
+			callUuid: this.uuid,
+			userId: this.userId,
+			engine: 'serverPlain',
+			isDesktop: Util.isDesktop(),
+			desktopApi: window.BXDesktopSystem?.ApiVersion?.() ?? null,
+		});
+	}
+
+	/**
 	 * Invites users to participate in the call.
+	 *
+	 * This engine sends no invite request of its own - only `sendUsersInvited` - so there is no
+	 * refusal to report and the promise always resolves. The chain is returned all the same, to
+	 * keep the declared type of the contract honest.
 	 **/
-	inviteUsers(config: {users: number[], localStream: MediaStream, show?: boolean} = {})
+	inviteUsers(config: {users: number[], localStream: MediaStream, show?: boolean} = {}): Promise
 	{
 		const users = Type.isArray(config.users) ? config.users : Object.keys(this.peers);
-		this.ready = true;
+		// read before the entry into the conference, which marks the call connected
+		const isFirstInvite = this.state !== CallState.Connected;
+		this.beginParticipation();
+		this.#setMediaLogContext();
 
 		if (config.localStream instanceof MediaStream && !this.localStreams["main"])
 		{
@@ -617,7 +890,7 @@ export class ServerPlainCall extends AbstractCall
 
 		this.subscribeHardwareChanges();
 
-		this.getLocalMediaStream("main", true)
+		return this.getLocalMediaStream("main", true)
 			.then(() =>
 			{
 				return this.attachToConference();
@@ -643,6 +916,23 @@ export class ServerPlainCall extends AbstractCall
 					{
 						this.peers[userId] = this.createPeer(userId);
 					}
+
+					// The call shows up in the chat before the capture is over, so the user may have answered
+					// already: his answer found nothing to send, and inviting him again would drop it. A later
+					// invite of a user still marked ready is a way to bring back a lost connection - it goes on.
+					if (isFirstInvite && this.peers[userId].isReady())
+					{
+						// An answer given after the capture has sent media already: the connection is up or, when
+						// the other side leads it, the peer is waiting for its offer - asking again gets two offers.
+						const peer = this.peers[userId];
+						if (!peer.peerConnection && !peer.negotiationNeededReplyTimeout)
+						{
+							this.sendAllStreams(userId);
+						}
+
+						continue;
+					}
+
 					this.peers[userId].onInvited();
 				}
 
@@ -672,6 +962,7 @@ export class ServerPlainCall extends AbstractCall
 		{
 			try
 			{
+				this.#releaseMediaLogSink();
 				if (Util.canUseNewCallApi(this.connectionData.roomType))
 				{
 					this.CallApi = new Call(this.userId);
@@ -689,6 +980,7 @@ export class ServerPlainCall extends AbstractCall
 				}
 
 				this.bindCallEvents();
+				this.#reapplyMicrophoneMutedBySystem();
 
 				this.CallApi.on('Connected', () => {
 					if (this.isReconnecting && !this.#isAnyOneReconnecting())
@@ -786,6 +1078,8 @@ export class ServerPlainCall extends AbstractCall
 				this.CallApi = Util.canUseNewCallApi(this.connectionData.roomType)
 					? new Call(this.userId)
 					: new CallLegacy(this.userId);
+				// a short session only to close the room: the journal records of the new call must not leave through it
+				this.#releaseMediaLogSink();
 				this.CallApi.needToStopStreams = false;
 
 				this.CallApi.on('Connected', () => finish(null));
@@ -813,6 +1107,7 @@ export class ServerPlainCall extends AbstractCall
 		this.CallApi.on('ParticipantReconnected', this.#onParticipantReconnected);
 		this.CallApi.on('MessageReceived', this.#onCallMessageReceived);
 		this.CallApi.on('PublishSucceed', this.#onLocalMediaRendererAdded);
+		this.CallApi.on('MediaConnected', this.#onMediaSwitchConnected);
 		this.CallApi.on('PublishPaused', this.#onLocalMediaRendererMuteToggled);
 		this.CallApi.on('MediaMutedBySystem', this.#onMediaMutedBySystem);
 		this.CallApi.on('ToggleRemoteParticipantVideo', this.#onToggleRemoteParticipantVideo);
@@ -831,6 +1126,8 @@ export class ServerPlainCall extends AbstractCall
 		this.CallApi.on('Disconnected', this.#onCallDisconnected);
 		this.CallApi.on('CallStatsReceived', this.#onCallStatsReceived);
 		this.CallApi.on('ConnectionQualityChanged', this.#onConnectionQualityChanged);
+		this.CallApi.on('QoSStateChanged', this.#onQoSStateChanged);
+		this.CallApi.on('QoSNotifyRequested', this.#onQoSNotifyRequested);
 		this.CallApi.on('ConnectionTypeChanged', this.#onConnectionTypeChanged);
 	}
 
@@ -844,6 +1141,7 @@ export class ServerPlainCall extends AbstractCall
 			this.CallApi.on('ParticipantReconnected', BX.DoNothing);
 			this.CallApi.on('MessageReceived', BX.DoNothing);
 			this.CallApi.on('PublishSucceed', BX.DoNothing);
+			this.CallApi.on('MediaConnected', BX.DoNothing);
 			this.CallApi.on('PublishPaused', BX.DoNothing);
 			this.CallApi.on('MediaMutedBySystem', BX.DoNothing);
 			this.CallApi.on('ToggleRemoteParticipantVideo', BX.DoNothing);
@@ -862,6 +1160,8 @@ export class ServerPlainCall extends AbstractCall
 			this.CallApi.on('Disconnected', BX.DoNothing);
 			this.CallApi.on('CallStatsReceived', this.#onCallStatsReceived);
 			this.CallApi.on('ConnectionQualityChanged', BX.DoNothing);
+			this.CallApi.on('QoSStateChanged', BX.DoNothing);
+			this.CallApi.on('QoSNotifyRequested', BX.DoNothing);
 			this.CallApi.on('Failed', BX.DoNothing);
 			this.CallApi.on('ConnectionTypeChanged', BX.DoNothing);
 		}
@@ -947,11 +1247,13 @@ export class ServerPlainCall extends AbstractCall
 		}
 		catch (error)
 		{
-			if (error?.name === STREAM_MANAGER_SUPERSEDED)
+			if (error?.name === STREAM_MANAGER_SUPERSEDED || error?.name === STREAM_MANAGER_WITHHELD)
 			{
-				// Superseded by a newer device selection - not a media failure. Don't fall back through the
-				// remaining constraints; a fallback capture would register after the newest request and
-				// unseat the selected device. Rethrow: callers already handle a getUserMedia rejection.
+				// Superseded by a newer device selection, or withheld on purpose - neither is a media
+				// failure. Don't fall back through the remaining constraints: after a supersession a
+				// fallback capture would register behind the newest request and unseat the device it
+				// selected, and after a withholding it would open the camera for an attempt that ends the
+				// same way. Rethrow: callers already handle a getUserMedia rejection.
 				throw error;
 			}
 
@@ -977,6 +1279,11 @@ export class ServerPlainCall extends AbstractCall
 
 		if (this.localStreams[tag])
 		{
+			if (tag === 'main')
+			{
+				// a stream handed over by config.localStream never passes the capture below
+				this.watchLocalMicrophone(this.localStreams[tag].getAudioTracks()[0]);
+			}
 			const track = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
 			const kind = Util.MediaKind[MediaStreamsKinds.Camera];
 			const mediaRenderer = new MediaRenderer({ kind, track });
@@ -1020,6 +1327,7 @@ export class ServerPlainCall extends AbstractCall
 					if (tag === 'main')
 					{
 						this.attachVoiceDetection();
+						this.watchLocalMicrophone(this.localStreams[tag].getAudioTracks()[0]);
 						if (Hardware.isMicrophoneMuted)
 						{
 							const audioTracks = stream.getAudioTracks();
@@ -1139,11 +1447,15 @@ export class ServerPlainCall extends AbstractCall
 					mediaRenderer,
 					stream: mediaRenderer.stream,
 				});
-				this.setPublishingState(MediaStreamsKinds.Camera, true);
+				// the camera can be the one kind the capture did not hand over - an effect that could not
+				// start releases it and leaves the microphone - and then there is no publication to
+				// announce: the interface would light a camera the call has no video for
+				this.setPublishingState(MediaStreamsKinds.Camera, stream.getVideoTracks().length > 0);
 
 				if (tag === 'main')
 				{
 					this.attachVoiceDetection();
+					this.watchLocalMicrophone(this.localStreams[tag].getAudioTracks()[0]);
 					if (Hardware.isMicrophoneMuted)
 					{
 						const audioTracks = stream.getAudioTracks();
@@ -1241,6 +1553,7 @@ export class ServerPlainCall extends AbstractCall
 				if (tag === 'main')
 				{
 					this.attachVoiceDetection();
+					this.watchLocalMicrophone(publishedTrack);
 					if (this.muted)
 					{
 						publishedTrack.enabled = false;
@@ -1329,6 +1642,10 @@ export class ServerPlainCall extends AbstractCall
 
 		if (state === RecorderStatus.ENABLED && !this.useMediaServer)
 		{
+			this.CallApi.setLog?.(
+				`Follow-Up enabled: requesting switch to the media server (peers: ${Object.keys(this.peers).length})`,
+				LOG_LEVEL.INFO,
+			);
 			this.setUseMediaServer(true);
 		}
 
@@ -1449,20 +1766,105 @@ export class ServerPlainCall extends AbstractCall
 			return;
 		}
 
+		// Record the broadcast intent before the async capture so an in-progress switch keeps its window open
+		// for the screen source until getDisplayMedia settles.
+		this.#screenSharePending = true;
+		this.#refreshMediaSwitchExpectedSources();
+
+		const captureStartedAt = Date.now();
+		const cachedScreenTrack = CallStreamManager.getLocalStream(MediaStreamsKinds.Screen);
 		this.getDisplayMedia().then((mediaStream) => {
+			if (this.#hasLeftCall)
+			{
+				// The call ended while the user was still choosing what to share. A hand-over to a group
+				// call adopts only a share that has started, so this capture has no other owner.
+				MediaLog.write({
+					event: MediaLogEvent.ScreenshareCaptureAbandoned,
+					kind: MediaKind.Screen,
+					source: MediaSource.System,
+					level: MediaLogLevel.Info,
+					reason: 'call_ended',
+					captured: true,
+				});
+				this.#screenSharePending = false;
+				Util.stopMediaStream(mediaStream);
+
+				return;
+			}
+
+			this.#logScreenCaptured(mediaStream, captureStartedAt, cachedScreenTrack);
 			this.#applyScreenStream(mediaStream.clone());
 		}).catch((error) => {
+			this.#logScreenCaptureFailed(error, captureStartedAt);
+			this.#screenSharePending = false;
+			this.#refreshMediaSwitchExpectedSources();
 			this.log(error);
+		});
+	}
+
+	#logScreenCaptured(stream: MediaStream, startedAt: number, cachedScreenTrack: ?MediaStreamTrack): void
+	{
+		const videoTrack = stream?.getVideoTracks?.()[0];
+		// the stream manager hands out its live track without opening the picker
+		const reused = Boolean(videoTrack) && videoTrack === cachedScreenTrack;
+		let settings = {};
+		try
+		{
+			settings = videoTrack?.getSettings?.() ?? {};
+		}
+		catch
+		{
+			// the record goes without the settings
+		}
+
+		MediaLog.write({
+			event: MediaLogEvent.ScreenshareCaptureSucceeded,
+			level: MediaLogLevel.Info,
+			kind: MediaKind.Screen,
+			source: MediaSource.System,
+			displaySurface: settings.displaySurface ?? null,
+			label: MediaLog.describeDeviceId(videoTrack?.label),
+			width: settings.width ?? null,
+			height: settings.height ?? null,
+			frameRate: settings.frameRate ?? null,
+			withAudio: (stream?.getAudioTracks?.().length ?? 0) > 0,
+			captureApi: 'getDisplayMedia',
+			...(reused ? { reused: true } : { durationMs: Date.now() - startedAt }),
+		});
+	}
+
+	#logScreenCaptureFailed(error, startedAt: number): void
+	{
+		const isDeniedBySystem = isSystemDeniedCaptureError(error);
+		const isCancelled = !isDeniedBySystem && (error?.name === 'NotAllowedError' || error?.name === 'AbortError');
+		let level = isCancelled ? MediaLogLevel.Info : MediaLogLevel.Error;
+		if (isDeniedBySystem)
+		{
+			level = MediaLogLevel.Warning;
+		}
+
+		MediaLog.write({
+			event: isCancelled ? MediaLogEvent.ScreenshareCaptureCancelled : MediaLogEvent.ScreenshareCaptureFailed,
+			level,
+			kind: MediaKind.Screen,
+			source: MediaSource.System,
+			...(isDeniedBySystem ? { reason: MediaReason.SystemDenied } : {}),
+			captureApi: 'getDisplayMedia',
+			durationMs: Date.now() - startedAt,
+			error: MediaLog.describeError(error),
 		});
 	}
 
 	#applyScreenStream(stream: MediaStream): void
 	{
+		this.#screenSharedAt = Date.now();
 		this.#screenShared = true;
+		this.#screenSharePending = false;
+		this.#refreshMediaSwitchExpectedSources();
 		this.localStreams.screen = stream;
 
 		stream.getVideoTracks().forEach((track) => {
-			Event.bind(track, 'ended', () => this.stopScreenSharing());
+			Event.bind(track, 'ended', () => this.stopScreenSharing({ reason: MediaReason.TrackEnded }));
 		});
 
 		this.runCallback(CallEvent.onUserScreenState, {
@@ -1537,6 +1939,9 @@ export class ServerPlainCall extends AbstractCall
 
 	onLocalAudioTrackEnded()
 	{
+		// the local audio is gone without a new capture: nothing is left to watch
+		this.stopMicrophoneWatch();
+
 		if (!this.localStreams.main)
 		{
 			return;
@@ -1634,11 +2039,12 @@ export class ServerPlainCall extends AbstractCall
 		{
 			this.CallApi.clearScreenStream();
 		}
-		CallStreamManager.clearStream(MediaStreamsKinds.Screen);
-		CallStreamManager.clearStream(MediaStreamsKinds.ScreenAudio);
+		// The group call receives the copy of the engine; the capture itself would keep the browser sharing.
+		CallStreamManager.stopStream(MediaStreamsKinds.Screen);
+		CallStreamManager.stopStream(MediaStreamsKinds.ScreenAudio);
 	}
 
-	stopScreenSharing()
+	stopScreenSharing({ reason } = {})
 	{
 		const tag = 'screen';
 		const stream = this.localStreams[tag];
@@ -1648,7 +2054,9 @@ export class ServerPlainCall extends AbstractCall
 			return;
 		}
 
+		this.#logScreenShareStopped(reason ?? MediaReason.Unspecified, stream);
 		this.#screenShared = false;
+		this.#refreshMediaSwitchExpectedSources();
 		Util.stopMediaStream(stream);
 		CallStreamManager.stopStream(MediaStreamsKinds.Screen);
 		CallStreamManager.stopStream(MediaStreamsKinds.ScreenAudio);
@@ -1672,6 +2080,35 @@ export class ServerPlainCall extends AbstractCall
 	isScreenSharingStarted(): boolean
 	{
 		return this.#screenShared;
+	}
+
+	#logScreenShareStopped(reason: string, stream: ?MediaStream): void
+	{
+		const sources = {
+			[MediaReason.UserButton]: MediaSource.Button,
+			[MediaReason.Hotkey]: MediaSource.Hotkey,
+			[MediaReason.Pip]: MediaSource.Pip,
+			[MediaReason.Popup]: MediaSource.Popup,
+			[MediaReason.Floating]: MediaSource.DesktopFloating,
+			[MediaReason.AdminPersonal]: MediaSource.RemoteAdmin,
+			[MediaReason.AdminAll]: MediaSource.RemoteAll,
+			[MediaReason.RoomSettings]: MediaSource.RoomSettings,
+			[MediaReason.Hangup]: MediaSource.Leave,
+			[MediaReason.CallTransfer]: MediaSource.Transfer,
+			[MediaReason.Unspecified]: null,
+		};
+
+		MediaLog.write({
+			event: MediaLogEvent.ScreenshareStopped,
+			level: MediaLogLevel.Info,
+			kind: MediaKind.Screen,
+			source: reason in sources ? sources[reason] : MediaSource.System,
+			reason,
+			sharedForMs: this.#screenSharedAt === null ? null : Date.now() - this.#screenSharedAt,
+			withAudio: (stream?.getAudioTracks?.().length ?? 0) > 0,
+			pending: !this.#screenShared,
+		});
+		this.#screenSharedAt = null;
 	}
 
 	onLocalVoiceStarted()
@@ -1736,6 +2173,17 @@ export class ServerPlainCall extends AbstractCall
 		});
 	}
 
+	sendReaction(reactionId)
+	{
+		const author = Util.getUserCached(this.userId) ?? {};
+
+		this.signaling.sendReaction(createReactionEnvelope(reactionId, {
+			userId: this.userId,
+			firstName: author.first_name,
+			lastName: author.last_name,
+		}));
+	}
+
 	/**
 	 * @param {Object} config
 	 * @param {bool} [config.useVideo]
@@ -1753,7 +2201,8 @@ export class ServerPlainCall extends AbstractCall
 			throw new Error('Only incoming call could be answered');
 		}*/
 
-		this.ready = true;
+		this.beginParticipation();
+		this.#setMediaLogContext();
 		this.videoEnabled = Hardware.isCameraOn;
 		this.muted = Hardware.isMicrophoneMuted;
 		this.enableMicAutoParameters = (config.enableMicAutoParameters !== false);
@@ -1797,6 +2246,7 @@ export class ServerPlainCall extends AbstractCall
 		let data = {
 			callUuid: this.uuid,
 			callInstanceId: this.instanceId,
+			ringingDeviceId: this.ringingDeviceId,
 		};
 
 		if (typeof (code) != 'undefined')
@@ -1831,6 +2281,10 @@ export class ServerPlainCall extends AbstractCall
 		this.ready = false;
 		this.state = CallState.Proceeding;
 		this.connectionData = {};
+		if (this.#screenShared)
+		{
+			this.#logScreenShareStopped(MediaReason.Hangup, this.localStreams.screen);
+		}
 		this.#screenShared = false;
 
 		// Explicitly finish the call on the backend when "finish for all" was
@@ -2098,6 +2552,7 @@ export class ServerPlainCall extends AbstractCall
 			'Call::associatedEntityReplaced': this.#onPullEventAssociatedEntityReplaced.bind(this),
 			'Call::finish': this.#onPullEventFinish.bind(this),
 			'Call::customMessage': this.#onPullEventCallCustomMessage.bind(this),
+			'Call::reaction': this.#onReaction.bind(this),
 		};
 
 		if (handlers[command])
@@ -2106,7 +2561,7 @@ export class ServerPlainCall extends AbstractCall
 			{
 				this.log("Signaling: " + command + "; Parameters: " + JSON.stringify(params));
 			}
-			handlers[command].call(this, params);
+			handlers[command].call(this, params, extra);
 		}
 	};
 
@@ -2207,29 +2662,16 @@ export class ServerPlainCall extends AbstractCall
 		});
 	};
 
-	#onPullEventHangup(params)
+	#onPullEventHangup(params, extra)
 	{
-		const senderId = params.senderId;
+		const senderId = Number(params.senderId);
 
-		if (this.userId == senderId)
+		// Handled before the peer registry: it is built without the current user (initPeers), so
+		// an event about ourselves would fall through it and be taken for a stranger leaving.
+		if (this.userId === senderId)
 		{
-			if (this.instanceId != params.callInstanceId)
-			{
-				if (this.associatedEntity?.isDeviceScoped === true)
-				{
-					// Device-scoped (private 1-1 TYPE_INSTANT): self-decline from another device must not pull a
-					// still-ringing device out of the call — ending is driven solely
-					// by Call::finish (backend device-aware gate). Defense in depth.
-					return;
-				}
+			this.#onPullEventHangupSelf(params.callInstanceId, extra);
 
-				if (this.ready)
-				{
-					return;
-				}
-				// self hangup elsewhere
-				this.runCallback(CallEvent.onLeave, {local: false});
-			}
 			return;
 		}
 
@@ -2257,6 +2699,63 @@ export class ServerPlainCall extends AbstractCall
 			this.hangup().then(() => this.destroy()).catch(() => this.destroy());
 		}
 	};
+
+	/**
+	 * A hangup the server addressed to us. Eviction by the server and the echo of our own leave
+	 * are identical in shape, so the decision needs three traits: the session the event is about,
+	 * the participation episode it belongs to, and whose decision it was (`ready`).
+	 *
+	 * @param {string|undefined} callInstanceId
+	 * @param {object|undefined} extra pull envelope, carries the age of the event
+	 */
+	#onPullEventHangupSelf(callInstanceId, extra)
+	{
+		// An event with no session id is about the user as a whole, and the path that leaves it
+		// empty is a forced disconnect (`CallController::disconnectUser`), where leaving is
+		// correct - the user keeps their place among the recipients, only their state changes.
+		// Removal from the chat is not such a path: there the hangup is addressed after the user
+		// is dropped from the call, so it never reaches them, and their client is taken out of
+		// the call by `im` instead (ChatUserLeave -> onChatAccessLost -> leaveCurrentCall).
+		const isOwnSession = !callInstanceId || callInstanceId === this.instanceId;
+
+		if (!this.ready)
+		{
+			if (isOwnSession)
+			{
+				// Echo of our own leave.
+				return;
+			}
+
+			if (this.associatedEntity?.isDeviceScoped === true)
+			{
+				// Device-scoped (private 1-1 TYPE_INSTANT): a decline on another device must not pull
+				// this still-ringing device out of the call - ending is driven solely by Call::finish
+				// (backend device-aware gate). Defense in depth.
+				return;
+			}
+
+			// self hangup elsewhere
+			this.runCallback(CallEvent.onLeave, {local: false});
+
+			return;
+		}
+
+		if (!isOwnSession)
+		{
+			// Another device of ours left, this session stays.
+			return;
+		}
+
+		if (this.isOlderThanCurrentParticipation(extra))
+		{
+			return;
+		}
+
+		// The server evicted this session: leave through the regular disconnect scenario, which
+		// takes the peers down, resets `ready` - making repeated copies of the event idempotent -
+		// and only then reports the leave upwards.
+		this.#onCallDisconnected();
+	}
 
 	#onPullEventNegotiationNeeded(params)
 	{
@@ -2422,6 +2921,21 @@ export class ServerPlainCall extends AbstractCall
 		this.runCallback(CallEvent.onCustomMessage, {message: params.message});
 	}
 
+	// Reactions arrive over the media server and over pull alike, exactly like custom messages do.
+	#onReaction(message)
+	{
+		const reaction = parseReactionEnvelope(message);
+		if (!reaction)
+		{
+			return;
+		}
+
+		this.runCallback(CallEvent.onUserReaction, {
+			senderId: message.senderId,
+			...reaction,
+		});
+	}
+
 	#onPeerStateChanged(e)
 	{
 		this.runCallback(CallEvent.onUserStateChanged, e);
@@ -2440,7 +2954,7 @@ export class ServerPlainCall extends AbstractCall
 		}
 		else if (e.state == UserState.Connected)
 		{
-			this.signaling.sendMicrophoneState([e.userId], !Hardware.isMicrophoneMuted);
+			this.signaling.sendMicrophoneState([e.userId], this.getOutgoingMicrophoneState());
 			this.signaling.sendCameraState(e.userId, Hardware.isCameraOn);
 			this.wasConnected = true;
 
@@ -2678,6 +3192,10 @@ export class ServerPlainCall extends AbstractCall
 				});
 				break;
 
+			case clientEvents.reaction:
+				this.#onReaction(message);
+				break;
+
 			default:
 				this.log(`Unknown scenario event ${eventName}`);
 		}
@@ -2718,7 +3236,7 @@ export class ServerPlainCall extends AbstractCall
 	};
 
 	#onMediaMutedBySystem = (muted) => {
-		const microphoneState = muted ? false : !Hardware.isMicrophoneMuted;
+		const microphoneState = muted ? false : this.getOutgoingMicrophoneState();
 		const cameraState = muted ? false : Hardware.isCameraOn;
 		this.signaling.sendMicrophoneState(this.users, microphoneState);
 		this.signaling.sendCameraState(this.users, cameraState);
@@ -2941,6 +3459,16 @@ export class ServerPlainCall extends AbstractCall
 	};
 
 	#onCallReconnecting = (event): void => {
+		// A reconnect that interrupts an unconfirmed switch must re-arm protection after it completes: the
+		// post-reconnect republish happens outside this window, and a media path that still fails to come
+		// up would otherwise hang unrecovered. "Unconfirmed" means the deadline is still armed OR the switch
+		// window is still open on the CallApi — MediaConnected can release the deadline while publications
+		// (e.g. a pending camera/screen offer) are still in flight. Keep the flag sticky (OR): a reconnect
+		// chain (a second Reconnecting before Reconnected) must not clear an interruption already recorded.
+		this.mediaSwitchInterrupted = this.mediaSwitchInterrupted
+			|| this.mediaSwitchWatchdogTimer !== null
+			|| Boolean(this.CallApi?.isMediaSwitchInProgress?.());
+		this.#clearMediaSwitchWatchdog();
 		this.isReconnecting = true;
 		this._reconnectionEventCount++;
 		const data = Type.isObject(event) ? event : {};
@@ -2988,7 +3516,16 @@ export class ServerPlainCall extends AbstractCall
 		if (this.useMediaServer)
 		{
 			this.#updateOutgoingTracks();
+
+			if (this.mediaSwitchInterrupted)
+			{
+				// The reconnect interrupted an unconfirmed switch; the republish above is outside the
+				// original window. Re-arm so a media path that still fails to come up stays bounded.
+				this.#armMediaSwitchWatchdog();
+			}
 		}
+
+		this.mediaSwitchInterrupted = false;
 
 		if (this.commonRecordState.userId === this.userId)
 		{
@@ -3037,12 +3574,32 @@ export class ServerPlainCall extends AbstractCall
 	#onCallDisconnected = (e) => {
 		if (e?.leaveInformation?.reason === DisconnectReason.SecurityKeyChanged)
 		{
+			this.#releaseScreenShare();
+			this.#beforeLeaveCall();
 			this.runCallback(CallEvent.onCallFailure, { name: e.leaveInformation.reason });
 			return;
 		}
 
 		this.destroy();
 	};
+
+	/**
+	 * The controller unsubscribes as soon as it hears about the failure, so the event that hides
+	 * the "you are sharing your screen" popup has to go out before onCallFailure.
+	 */
+	#releaseScreenShare(): void
+	{
+		if (!this.#screenShared)
+		{
+			return;
+		}
+
+		this.#screenShared = false;
+		this.runCallback(CallEvent.onUserScreenState, {
+			userId: this.userId,
+			screenState: false,
+		});
+	}
 
 	#onCallStatsReceived = (stats) => {
 		if (!this.useMediaServer)
@@ -3108,6 +3665,27 @@ export class ServerPlainCall extends AbstractCall
 		});
 	};
 
+	// Forward server-evaluated QoS state to the view layer (QoS feature, Phase 1).
+	#onQoSStateChanged = (event) => {
+		this.runCallback(
+			CallEvent.onQoSStateChanged,
+			{
+				userId: event.participantId,
+				qosState: event.qosState,
+				qosReason: event.qosReason,
+				source: event.source,
+			},
+		);
+	};
+
+	// Forward server-requested QoS notification trigger to the controller.
+	#onQoSNotifyRequested = (event) => {
+		this.runCallback(
+			CallEvent.onQoSNotifyRequested,
+			{ userId: event.participantId },
+		);
+	};
+
 	#onConnectionTypeChanged = (event) => {
 		clearTimeout(this.iceConnectionStateTimer);
 		const userId = Number(event.fromUserId);
@@ -3118,7 +3696,13 @@ export class ServerPlainCall extends AbstractCall
 			return;
 		}
 
+		this.CallApi?.setLog?.(
+			`Received connection type switch to ${connectionType} from user ${userId}`,
+			LOG_LEVEL.INFO,
+		);
+
 		this.#connectionType = connectionType;
+		this.#reapplyMicrophoneMutedBySystem();
 
 		if (connectionType === ConnectionType.MediaServer)
 		{
@@ -3128,6 +3712,11 @@ export class ServerPlainCall extends AbstractCall
 		// A camera hold taken before the switch can no longer be released by the P2P negotiation it was
 		// waiting for, so drop it here as well.
 		this.#releaseCameraPublishingHold();
+
+		if (connectionType === ConnectionType.PeerToPeer)
+		{
+			this.#clearMediaSwitchWatchdog();
+		}
 
 		this.#updateOutgoingTracks();
 
@@ -3142,7 +3731,17 @@ export class ServerPlainCall extends AbstractCall
 			// is not proactively republished either; do it so the peer hears it without the ~7.5s reactive delay.
 			// Gate on isAudioPublished(): #updateOutgoingTracks() above runs enableAudio() when audio is not yet
 			// published, so republishing here too would race that fresh publication over the same source/cid.
-			this.CallApi.republishTrack(MediaStreamsKinds.Microphone);
+			this.CallApi.republishTrack(MediaStreamsKinds.Microphone, REPUBLISH_REASON.mediaServerSwitch);
+		}
+
+		// The receiving side takes the switch here rather than through setUseMediaServer(), so bound it with
+		// the same watchdog, released on the way back to P2P above. Arm after the outgoing tracks were
+		// queued so the readiness check sees the pending publications instead of reading the still-empty
+		// publisher as subscribe-only; the window flag is set synchronously before the queued offers reach
+		// their async answer-timer arming, so they stay protected.
+		if (connectionType === ConnectionType.MediaServer)
+		{
+			this.#armMediaSwitchWatchdog();
 		}
 
 		if (this.#recorderState === RecorderStatus.ENABLED && !this.useMediaServer)
@@ -3174,12 +3773,15 @@ export class ServerPlainCall extends AbstractCall
 
 	#beforeLeaveCall(finishCall = false)
 	{
+		this.#hasLeftCall = true;
 		this.removeCallEvents();
 		if (this.CallApi)
 		{
 			this.CallApi.hangup(finishCall);
+			this.#releaseMediaLogSink();
 			this.CallApi = null;
 		}
+		MediaLog.releaseContext(this.uuid);
 
 		// stop media streams
 		this.unsubscribeHardwareChanges();
@@ -3238,6 +3840,7 @@ export class ServerPlainCall extends AbstractCall
 		}
 		this.destroyed = true;
 
+		this.#clearMediaSwitchWatchdog();
 		this.ready = false;
 		const tempError = new Error();
 		tempError.name = "Call stack:";
@@ -3349,6 +3952,11 @@ class Signaling
 	sendCustomMessage(data)
 	{
 		return this.#sendMessage(clientEvents.customMessage, data);
+	};
+
+	sendReaction(reaction)
+	{
+		return this.#sendMessage(clientEvents.reaction, reaction);
 	};
 
 	#sendMessage(eventName, data)

@@ -1,0 +1,371 @@
+/* A section of the pane: the data of the block or a control port. It folds into its heading with a summary. */
+.bizprocdesigner-template-block-contract-section
+{
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.bizprocdesigner-template-block-contract-section__head
+{
+	display: flex;
+	align-items: center;
+	margin: 0;
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	gap: var(--ui-space-inline-sm);
+}
+
+.bizprocdesigner-template-block-contract-section__heading
+{
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+}
+
+.bizprocdesigner-template-block-contract-section__toggle
+{
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: center;
+	min-width: 0;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--ui-color-base-1);
+	text-align: left;
+	cursor: pointer;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-template-block-contract-section__toggle:focus-visible,
+.bizprocdesigner-template-block-contract-section__edit:focus-visible
+{
+	border-radius: var(--ui-border-radius-xs);
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.bizprocdesigner-template-block-contract-section__chevron
+{
+	flex-shrink: 0;
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-template-block-contract-section__icon
+{
+	flex-shrink: 0;
+	color: var(--bizprocdesigner-template-block-accent);
+}
+
+.bizprocdesigner-template-block-contract-section__title
+{
+	min-width: 0;
+}
+
+.bizprocdesigner-template-block-contract-section__badge
+{
+	padding: 0 var(--ui-space-inset-2xs);
+	border-radius: var(--ui-border-radius-xs);
+	background: var(--bizprocdesigner-template-block-accent-soft);
+	color: var(--ui-color-base-2);
+	white-space: nowrap;
+}
+
+.bizprocdesigner-template-block-contract-section__summary
+{
+	margin-left: auto;
+	color: var(--ui-color-base-3);
+	white-space: nowrap;
+}
+
+.bizprocdesigner-template-block-contract-section__body
+{
+	display: flex;
+	flex-direction: column;
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md) var(--ui-space-inset-md);
+	border-top: 1px solid var(--ui-color-divider-default);
+	gap: var(--ui-space-stack-sm);
+}
+
+.bizprocdesigner-template-block-contract-section__actions
+{
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-sm);
+}
+
+.bizprocdesigner-template-block-contract-section__empty,
+.bizprocdesigner-template-block-contract-section__subtitle
+{
+	margin: 0;
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-template-block-contract-section__rows
+{
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.bizprocdesigner-template-block-contract-section__row + .bizprocdesigner-template-block-contract-section__row
+{
+	border-top: 1px solid var(--ui-color-divider-default);
+}
+
+.bizprocdesigner-template-block-contract-section__line
+{
+	display: flex;
+	align-items: center;
+	min-height: 36px;
+	gap: var(--ui-space-inline-sm);
+}
+
+.bizprocdesigner-template-block-contract-section__edit
+{
+	display: flex;
+	flex: 1;
+	align-items: center;
+	min-width: 0;
+	padding: var(--ui-space-inset-2xs) 0;
+	border: none;
+	background: transparent;
+	color: var(--ui-color-base-1);
+	text-align: left;
+	cursor: pointer;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-template-block-contract-section__name
+{
+	min-width: 0;
+	font-weight: var(--ui-font-weight-medium);
+}
+
+.bizprocdesigner-template-block-contract-section__type,
+.bizprocdesigner-template-block-contract-section__required
+{
+	flex-shrink: 0;
+	color: var(--ui-color-base-3);
+	white-space: nowrap;
+}
+
+.bizprocdesigner-template-block-contract-section__row-actions
+{
+	display: flex;
+	flex-shrink: 0;
+	gap: var(--ui-space-inline-2xs);
+}
+
+/* Shared metadata uses compact label/control pairs, with description across both columns. */
+.bizprocdesigner-template-block-contract-section__card
+{
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+	align-items: end;
+	margin-bottom: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-secondary);
+	gap: var(--ui-space-stack-xs) var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-template-block-contract-section__field.--metadata
+{
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-template-block-contract-section__field.--metadata > :first-child
+{
+	flex-shrink: 0;
+}
+
+.bizprocdesigner-template-block-contract-section__field.--metadata > .ui-ctl
+{
+	flex: 1;
+	min-width: 0;
+}
+
+.bizprocdesigner-template-block-contract-section__field
+{
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.bizprocdesigner-template-block-contract-section__check
+{
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-template-block-contract-section__check input:focus-visible,
+.bizprocdesigner-template-block-contract-section__rule-settings .field-row select:focus-visible,
+.bizprocdesigner-template-block-contract-section__rule-settings .field-row textarea:focus-visible
+{
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.bizprocdesigner-template-block-contract-section__field.--wide,
+.bizprocdesigner-template-block-contract-section__check.--wide,
+.bizprocdesigner-template-block-contract-section__id.--wide
+{
+	grid-column: 1 / -1;
+}
+
+.bizprocdesigner-template-block-contract-section__id
+{
+	color: var(--ui-color-base-3);
+	overflow-wrap: anywhere;
+}
+
+/* A control port: its connections are read-only tokens. */
+.bizprocdesigner-template-block-contract-section__tokens
+{
+	display: flex;
+	flex-wrap: wrap;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-template-block-contract-section__token
+{
+	display: inline-flex;
+	align-items: center;
+	max-width: 100%;
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-xs);
+	border: 1px solid var(--bizprocdesigner-template-block-accent-border);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--bizprocdesigner-template-block-accent-soft);
+	color: var(--ui-color-base-1);
+	gap: var(--ui-space-inline-2xs);
+}
+
+.bizprocdesigner-template-block-contract-section__token-port
+{
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-template-block-contract-section__blocked
+{
+	margin: 0;
+	padding: 0 var(--ui-space-inset-md) var(--ui-space-inset-sm);
+	color: var(--ui-color-base-3);
+}
+
+@media (max-width: 720px)
+{
+	.bizprocdesigner-template-block-contract-section__card
+	{
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.bizprocdesigner-template-block-contract-section__line
+	{
+		flex-wrap: wrap;
+	}
+
+	/* The name takes a line of its own: shrunk beside the type and the buttons it would be cut to nothing. */
+	.bizprocdesigner-template-block-contract-section__edit
+	{
+		flex-basis: 100%;
+	}
+}
+
+/* Every rule lists shared fields; only its own requirement and value are edited here. */
+.bizprocdesigner-template-block-contract-section__rules,
+.bizprocdesigner-template-block-contract-section__rule
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.bizprocdesigner-template-block-contract-section__rule
+{
+	padding: var(--ui-space-inset-2xs) 0;
+}
+
+.bizprocdesigner-template-block-contract-section__rule-caption
+{
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--ui-space-stack-2xs) var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-template-block-contract-section__rule-head
+{
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	width: 100%;
+	max-width: 36rem;
+	gap: var(--ui-space-stack-2xs) var(--ui-space-inline-sm);
+}
+
+.bizprocdesigner-template-block-contract-section__rule-head
+> .bizprocdesigner-template-block-contract-section__check:first-child
+{
+	flex: 1 1 12rem;
+	min-width: 0;
+}
+
+.bizprocdesigner-template-block-contract-section__rule-head .bizprocdesigner-template-block-contract-section__check
+{
+	overflow-wrap: anywhere;
+}
+
+.bizprocdesigner-template-block-contract-section__rule-head input
+{
+	flex-shrink: 0;
+}
+
+.bizprocdesigner-template-block-contract-section__rule-settings
+{
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+	grid-auto-flow: dense;
+	align-items: center;
+	width: 100%;
+	max-width: 36rem;
+	gap: var(--ui-space-stack-2xs) var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-template-block-contract-section__rule-settings
+> .bizprocdesigner-template-block-contract-section__field
+{
+	display: contents;
+}
+
+.bizprocdesigner-template-block-contract-section__default-control
+{
+	grid-column: 1 / -1;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.bizprocdesigner-template-block-contract-section__unset-default
+{
+	justify-self: end;
+}
+
+.bizprocdesigner-template-block-contract-section__default-warning
+{
+	grid-column: 1 / -1;
+	margin: 0;
+	color: var(--ui-color-accent-main-warning);
+}

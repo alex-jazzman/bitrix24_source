@@ -1,624 +1,983 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Vote = this.BX.Vote || {};
-(function (exports,ui_notification,ui_vue3,main_core_events,main_core,ui_switcher,ui_forms,vote_analytics) {
+(function (exports, main_core, main_core_events, ui_notification, ui_vue3, ui_switcher, vote_component_deadlineSetting, ui_forms, vote_analytics) {
 	'use strict';
 
-	var borderWidth = 2;
-	var Resize = {
-	  mounted: function mounted(el) {
-	    main_core.Event.bind(el, 'input', function () {
-	      main_core.Dom.style(el, 'height', 0);
-	      main_core.Dom.style(el, 'height', "".concat(el.scrollHeight + borderWidth, "px"));
-	    });
-	  }
+	const borderWidth = 2;
+	const Resize = {
+		mounted(el) {
+			main_core.Event.bind(el, 'input', () => {
+				main_core.Dom.style(el, 'height', 0);
+				main_core.Dom.style(el, 'height', `${el.scrollHeight + borderWidth}px`);
+			});
+		}
 	};
 
 	// @vue/component
-	var Answer = {
-	  name: 'voteAnswer',
-	  directives: {
-	    resize: Resize
-	  },
-	  props: {
-	    id: {
-	      type: String,
-	      required: true
-	    },
-	    removable: {
-	      type: Boolean,
-	      required: true
-	    }
-	  },
-	  emits: ['removeAnswer', 'changeAnswer', 'onKeyDownEnter'],
-	  data: function data() {
-	    return {
-	      answerText: ''
-	    };
-	  },
-	  methods: {
-	    changeAnswer: function changeAnswer() {
-	      this.$emit('changeAnswer', this.answerText);
-	    },
-	    focus: function focus() {
-	      this.$refs.answerField.focus();
-	    },
-	    handleDeleteClick: function handleDeleteClick() {
-	      if (this.removable) {
-	        this.$emit('removeAnswer');
-	      } else {
-	        this.answerText = '';
-	        this.$emit('changeAnswer', this.answerText);
-	      }
-	    },
-	    handleEnterPress: function handleEnterPress() {
-	      this.$emit('onKeyDownEnter');
-	    }
-	  },
-	  template: "\n\t\t<div class=\"vote-creation-form__answer\" :data-id=\"id\">\n\t\t\t<div class=\"vote-creation-form__answer_dnd-icon ui-icon-set --more-points\"></div>\n\t\t\t<div class=\"ui-ctl ui-ctl-textarea ui-ctl-no-resize\">\n\t\t\t\t<textarea\n\t\t\t\t\tmaxlength=\"100\"\n\t\t\t\t\tautocomplete=\"off\"\n\t\t\t\t\tclass=\"ui-ctl-element\"\n\t\t\t\t\t:data-test-id=\"'vote_creation_form_' + id\"\n\t\t\t\t\tv-resize\n\t\t\t\t\tv-model.trim=\"answerText\"\n\t\t\t\t\t@input=\"changeAnswer\"\n\t\t\t\t\t@keydown.enter.prevent=\"handleEnterPress\"\n\t\t\t\t\tref=\"answerField\"\n\t\t\t\t></textarea>\n\t\t\t\t<span\n\t\t\t\t\t:data-test-id=\"'vote_creation_form_delete_' + id\"\n\t\t\t\t\tclass=\"vote-creation-form__answer_delete\"\n\t\t\t\t\t@click=\"handleDeleteClick\"\n\t\t\t\t>\n\t\t\t\t</span>\n\t\t\t</div>\n\t\t</div>\n\t"
+	const Answer = {
+		name: 'voteAnswer',
+		directives: {
+			resize: Resize
+		},
+		props: {
+			id: {
+				type: String,
+				required: true
+			},
+			removable: {
+				type: Boolean,
+				required: true
+			},
+			isInvalid: {
+				type: Boolean,
+				default: false
+			},
+			errorId: {
+				type: String,
+				default: ''
+			}
+		},
+		emits: ['removeAnswer', 'changeAnswer', 'onKeyDownEnter'],
+		data() {
+			return {
+				answerText: ''
+			};
+		},
+		methods: {
+			changeAnswer() {
+				this.$emit('changeAnswer', this.answerText);
+			},
+			focus() {
+				this.$refs.answerField.focus();
+			},
+			handleDeleteClick() {
+				if (this.removable) {
+					this.$emit('removeAnswer');
+				} else {
+					this.answerText = '';
+					this.$emit('changeAnswer', this.answerText);
+				}
+			},
+			handleEnterPress() {
+				this.$emit('onKeyDownEnter');
+			}
+		},
+		template: `
+		<div class="vote-creation-form__answer" :data-id="id">
+			<div class="vote-creation-form__answer_dnd-icon ui-icon-set --more-points"></div>
+			<div class="ui-ctl ui-ctl-textarea ui-ctl-no-resize">
+				<textarea
+					maxlength="100"
+					autocomplete="off"
+					class="ui-ctl-element"
+					:data-test-id="'vote_creation_form_' + id"
+					:aria-invalid="isInvalid ? 'true' : null"
+					:aria-describedby="isInvalid ? errorId : null"
+					v-resize
+					v-model.trim="answerText"
+					@input="changeAnswer"
+					@keydown.enter.prevent="handleEnterPress"
+					ref="answerField"
+				></textarea>
+				<span
+					:data-test-id="'vote_creation_form_delete_' + id"
+					class="vote-creation-form__answer_delete"
+					@click="handleDeleteClick"
+				>
+				</span>
+			</div>
+		</div>
+	`
 	};
 
-	var Loc = {
-	  methods: {
-	    loc: function loc(phraseCode) {
-	      return this.$Bitrix.Loc.getMessage(phraseCode);
-	    }
-	  }
+	const Loc = {
+		methods: {
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		}
 	};
 
-	var _templateObject;
-	var transform = function transform(element, value) {
-	  main_core.Dom.style(element, 'transform', "translate3d(0, ".concat(value, "px, 0)"));
+	const transform = (element, value) => {
+		main_core.Dom.style(element, 'transform', `translate3d(0, ${value}px, 0)`);
 	};
-	var transformGhost = function transformGhost(draggedNode, dragContainer, ghost, transformY) {
-	  var y = draggedNode.offsetTop + transformY;
-	  if (y < 0) {
-	    transform(ghost, 0);
-	  } else if (y + ghost.offsetHeight > dragContainer.offsetHeight) {
-	    transform(ghost, dragContainer.offsetHeight - ghost.offsetHeight);
-	  } else {
-	    transform(ghost, y);
-	  }
+	const transformGhost = (draggedNode, dragContainer, ghost, transformY) => {
+		const y = draggedNode.offsetTop + transformY;
+		if (y < 0) {
+			transform(ghost, 0);
+		} else if (y + ghost.offsetHeight > dragContainer.offsetHeight) {
+			transform(ghost, dragContainer.offsetHeight - ghost.offsetHeight);
+		} else {
+			transform(ghost, y);
+		}
 	};
-	var createGhost = function createGhost(draggedNode) {
-	  var ghost = draggedNode.cloneNode(true);
-	  main_core.Dom.addClass(ghost, 'vote-creation-form__answer_ghost');
-	  transform(ghost, draggedNode.offsetTop);
-	  main_core.Dom.prepend(ghost, draggedNode.parentElement);
-	  return ghost;
+	const createGhost = draggedNode => {
+		const ghost = draggedNode.cloneNode(true);
+		main_core.Dom.addClass(ghost, 'vote-creation-form__answer_ghost');
+		transform(ghost, draggedNode.offsetTop);
+		main_core.Dom.prepend(ghost, draggedNode.parentElement);
+		return ghost;
 	};
-	var createPositionPointer = function createPositionPointer(container) {
-	  var pointer = main_core.Tag.render(_templateObject || (_templateObject = babelHelpers.taggedTemplateLiteral(["<div class=\"vote-creation-form__answer_position-pointer\" hidden></div>"])));
-	  main_core.Dom.prepend(pointer, container);
-	  return pointer;
+	const createPositionPointer = container => {
+		const pointer = main_core.Tag.render`<div class="vote-creation-form__answer_position-pointer" hidden></div>`;
+		main_core.Dom.prepend(pointer, container);
+		return pointer;
 	};
-	var dragStartHandler = function dragStartHandler(_ref, order) {
-	  var target = _ref.target,
-	    dragContainer = _ref.currentTarget;
-	  if (!main_core.Dom.hasClass(target, 'vote-creation-form__answer_dnd-icon')) {
-	    return;
-	  }
-	  var transformY = 0;
-	  var targetNode = null;
-	  var prevScrollY = window.scrollY;
-	  var pointerOffset = 8;
-	  var borderWidth = 1;
-	  var draggedNode = target.closest('.vote-creation-form__answer');
-	  var ghost = createGhost(draggedNode);
-	  var positionPointer = createPositionPointer(dragContainer);
-	  var mouseMoveHandler = function mouseMoveHandler(_ref2) {
-	    var movementY = _ref2.movementY;
-	    main_core.Dom.style(document.body, 'userSelect', 'none');
-	    main_core.Dom.style(document.body, 'cursor', 'grabbing');
-	    main_core.Dom.addClass(dragContainer, '--pointer-events-disabled');
-	    transformY += movementY;
-	    transformGhost(draggedNode, dragContainer, ghost, transformY);
-	    main_core.Dom.removeClass(dragContainer, '--pointer-events-disabled');
-	    var _ghost$getBoundingCli = ghost.getBoundingClientRect(),
-	      x = _ghost$getBoundingCli.x,
-	      y = _ghost$getBoundingCli.y;
-	    var belowY = transformY > 0 ? y + ghost.offsetHeight - borderWidth : y;
-	    var belowNode = document.elementFromPoint(x, belowY);
-	    targetNode = belowNode === null || belowNode === void 0 ? void 0 : belowNode.closest('.vote-creation-form__answer');
-	    main_core.Dom.addClass(dragContainer, '--pointer-events-disabled');
-	    if (!targetNode || targetNode === draggedNode) {
-	      positionPointer.hidden = true;
-	      return;
-	    }
-	    var _targetNode = targetNode,
-	      offsetTop = _targetNode.offsetTop,
-	      offsetHeight = _targetNode.offsetHeight;
-	    var pointerPosition = transformY > 0 ? offsetTop + offsetHeight + pointerOffset : offsetTop - pointerOffset;
-	    positionPointer.hidden = false;
-	    transform(positionPointer, pointerPosition);
-	  };
-	  var mouseUpHandler = function mouseUpHandler() {
-	    main_core.Dom.style(document.body, 'userSelect', '');
-	    main_core.Dom.style(document.body, 'cursor', '');
-	    main_core.Dom.removeClass(dragContainer, '--pointer-events-disabled');
-	    main_core.Event.unbind(document, 'mousemove', mouseMoveHandler);
-	    main_core.Event.unbind(document, 'mouseup', mouseUpHandler);
-	    main_core.Event.unbind(document, 'scroll', scrollHandler);
-	    main_core.Dom.remove(ghost);
-	    main_core.Dom.remove(positionPointer);
-	    if (targetNode && targetNode !== draggedNode) {
-	      order(draggedNode.dataset.id, targetNode.dataset.id, transformY > 0);
-	    }
-	  };
-	  var scrollHandler = function scrollHandler() {
-	    var shift = window.scrollY - prevScrollY;
-	    prevScrollY = window.scrollY;
-	    transformY += shift;
-	    transformGhost(draggedNode, dragContainer, ghost, transformY);
-	  };
-	  main_core.Event.bind(document, 'mousemove', mouseMoveHandler);
-	  main_core.Event.bind(document, 'mouseup', mouseUpHandler);
-	  main_core.Event.bind(document, 'scroll', scrollHandler);
+	const dragStartHandler = ({
+		target,
+		currentTarget: dragContainer
+	}, order) => {
+		if (!main_core.Dom.hasClass(target, 'vote-creation-form__answer_dnd-icon')) {
+			return;
+		}
+		let transformY = 0;
+		let targetNode = null;
+		let prevScrollY = window.scrollY;
+		const pointerOffset = 8;
+		const borderWidth = 1;
+		const draggedNode = target.closest('.vote-creation-form__answer');
+		const ghost = createGhost(draggedNode);
+		const positionPointer = createPositionPointer(dragContainer);
+		const mouseMoveHandler = ({
+			movementY
+		}) => {
+			main_core.Dom.style(document.body, 'userSelect', 'none');
+			main_core.Dom.style(document.body, 'cursor', 'grabbing');
+			main_core.Dom.addClass(dragContainer, '--pointer-events-disabled');
+			transformY += movementY;
+			transformGhost(draggedNode, dragContainer, ghost, transformY);
+			main_core.Dom.removeClass(dragContainer, '--pointer-events-disabled');
+			const {
+				x,
+				y
+			} = ghost.getBoundingClientRect();
+			const belowY = transformY > 0 ? y + ghost.offsetHeight - borderWidth : y;
+			const belowNode = document.elementFromPoint(x, belowY);
+			targetNode = belowNode?.closest('.vote-creation-form__answer');
+			main_core.Dom.addClass(dragContainer, '--pointer-events-disabled');
+			if (!targetNode || targetNode === draggedNode) {
+				positionPointer.hidden = true;
+				return;
+			}
+			const {
+				offsetTop,
+				offsetHeight
+			} = targetNode;
+			const pointerPosition = transformY > 0 ? offsetTop + offsetHeight + pointerOffset : offsetTop - pointerOffset;
+			positionPointer.hidden = false;
+			transform(positionPointer, pointerPosition);
+		};
+		const mouseUpHandler = () => {
+			main_core.Dom.style(document.body, 'userSelect', '');
+			main_core.Dom.style(document.body, 'cursor', '');
+			main_core.Dom.removeClass(dragContainer, '--pointer-events-disabled');
+			main_core.Event.unbind(document, 'mousemove', mouseMoveHandler);
+			main_core.Event.unbind(document, 'mouseup', mouseUpHandler);
+			main_core.Event.unbind(document, 'scroll', scrollHandler);
+			main_core.Dom.remove(ghost);
+			main_core.Dom.remove(positionPointer);
+			if (targetNode && targetNode !== draggedNode) {
+				order(draggedNode.dataset.id, targetNode.dataset.id, transformY > 0);
+			}
+		};
+		const scrollHandler = () => {
+			const shift = window.scrollY - prevScrollY;
+			prevScrollY = window.scrollY;
+			transformY += shift;
+			transformGhost(draggedNode, dragContainer, ghost, transformY);
+		};
+		main_core.Event.bind(document, 'mousemove', mouseMoveHandler);
+		main_core.Event.bind(document, 'mouseup', mouseUpHandler);
+		main_core.Event.bind(document, 'scroll', scrollHandler);
 	};
-	var DragAndDrop = {
-	  mounted: function mounted(el, binding) {
-	    main_core.Event.bind(el, 'mousedown', function (event) {
-	      dragStartHandler(event, binding.value);
-	    });
-	  }
+	const DragAndDrop = {
+		mounted(el, binding) {
+			main_core.Event.bind(el, 'mousedown', event => {
+				dragStartHandler(event, binding.value);
+			});
+		}
 	};
 
-	function _regeneratorRuntime() { /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/facebook/regenerator/blob/main/LICENSE */ _regeneratorRuntime = function _regeneratorRuntime() { return exports; }; var exports = {}, Op = Object.prototype, hasOwn = Op.hasOwnProperty, defineProperty = Object.defineProperty || function (obj, key, desc) { obj[key] = desc.value; }, $Symbol = "function" == typeof Symbol ? Symbol : {}, iteratorSymbol = $Symbol.iterator || "@@iterator", asyncIteratorSymbol = $Symbol.asyncIterator || "@@asyncIterator", toStringTagSymbol = $Symbol.toStringTag || "@@toStringTag"; function define(obj, key, value) { return Object.defineProperty(obj, key, { value: value, enumerable: !0, configurable: !0, writable: !0 }), obj[key]; } try { define({}, ""); } catch (err) { define = function define(obj, key, value) { return obj[key] = value; }; } function wrap(innerFn, outerFn, self, tryLocsList) { var protoGenerator = outerFn && outerFn.prototype instanceof Generator ? outerFn : Generator, generator = Object.create(protoGenerator.prototype), context = new Context(tryLocsList || []); return defineProperty(generator, "_invoke", { value: makeInvokeMethod(innerFn, self, context) }), generator; } function tryCatch(fn, obj, arg) { try { return { type: "normal", arg: fn.call(obj, arg) }; } catch (err) { return { type: "throw", arg: err }; } } exports.wrap = wrap; var ContinueSentinel = {}; function Generator() {} function GeneratorFunction() {} function GeneratorFunctionPrototype() {} var IteratorPrototype = {}; define(IteratorPrototype, iteratorSymbol, function () { return this; }); var getProto = Object.getPrototypeOf, NativeIteratorPrototype = getProto && getProto(getProto(values([]))); NativeIteratorPrototype && NativeIteratorPrototype !== Op && hasOwn.call(NativeIteratorPrototype, iteratorSymbol) && (IteratorPrototype = NativeIteratorPrototype); var Gp = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(IteratorPrototype); function defineIteratorMethods(prototype) { ["next", "throw", "return"].forEach(function (method) { define(prototype, method, function (arg) { return this._invoke(method, arg); }); }); } function AsyncIterator(generator, PromiseImpl) { function invoke(method, arg, resolve, reject) { var record = tryCatch(generator[method], generator, arg); if ("throw" !== record.type) { var result = record.arg, value = result.value; return value && "object" == babelHelpers["typeof"](value) && hasOwn.call(value, "__await") ? PromiseImpl.resolve(value.__await).then(function (value) { invoke("next", value, resolve, reject); }, function (err) { invoke("throw", err, resolve, reject); }) : PromiseImpl.resolve(value).then(function (unwrapped) { result.value = unwrapped, resolve(result); }, function (error) { return invoke("throw", error, resolve, reject); }); } reject(record.arg); } var previousPromise; defineProperty(this, "_invoke", { value: function value(method, arg) { function callInvokeWithMethodAndArg() { return new PromiseImpl(function (resolve, reject) { invoke(method, arg, resolve, reject); }); } return previousPromise = previousPromise ? previousPromise.then(callInvokeWithMethodAndArg, callInvokeWithMethodAndArg) : callInvokeWithMethodAndArg(); } }); } function makeInvokeMethod(innerFn, self, context) { var state = "suspendedStart"; return function (method, arg) { if ("executing" === state) throw new Error("Generator is already running"); if ("completed" === state) { if ("throw" === method) throw arg; return doneResult(); } for (context.method = method, context.arg = arg;;) { var delegate = context.delegate; if (delegate) { var delegateResult = maybeInvokeDelegate(delegate, context); if (delegateResult) { if (delegateResult === ContinueSentinel) continue; return delegateResult; } } if ("next" === context.method) context.sent = context._sent = context.arg;else if ("throw" === context.method) { if ("suspendedStart" === state) throw state = "completed", context.arg; context.dispatchException(context.arg); } else "return" === context.method && context.abrupt("return", context.arg); state = "executing"; var record = tryCatch(innerFn, self, context); if ("normal" === record.type) { if (state = context.done ? "completed" : "suspendedYield", record.arg === ContinueSentinel) continue; return { value: record.arg, done: context.done }; } "throw" === record.type && (state = "completed", context.method = "throw", context.arg = record.arg); } }; } function maybeInvokeDelegate(delegate, context) { var methodName = context.method, method = delegate.iterator[methodName]; if (undefined === method) return context.delegate = null, "throw" === methodName && delegate.iterator["return"] && (context.method = "return", context.arg = undefined, maybeInvokeDelegate(delegate, context), "throw" === context.method) || "return" !== methodName && (context.method = "throw", context.arg = new TypeError("The iterator does not provide a '" + methodName + "' method")), ContinueSentinel; var record = tryCatch(method, delegate.iterator, context.arg); if ("throw" === record.type) return context.method = "throw", context.arg = record.arg, context.delegate = null, ContinueSentinel; var info = record.arg; return info ? info.done ? (context[delegate.resultName] = info.value, context.next = delegate.nextLoc, "return" !== context.method && (context.method = "next", context.arg = undefined), context.delegate = null, ContinueSentinel) : info : (context.method = "throw", context.arg = new TypeError("iterator result is not an object"), context.delegate = null, ContinueSentinel); } function pushTryEntry(locs) { var entry = { tryLoc: locs[0] }; 1 in locs && (entry.catchLoc = locs[1]), 2 in locs && (entry.finallyLoc = locs[2], entry.afterLoc = locs[3]), this.tryEntries.push(entry); } function resetTryEntry(entry) { var record = entry.completion || {}; record.type = "normal", delete record.arg, entry.completion = record; } function Context(tryLocsList) { this.tryEntries = [{ tryLoc: "root" }], tryLocsList.forEach(pushTryEntry, this), this.reset(!0); } function values(iterable) { if (iterable) { var iteratorMethod = iterable[iteratorSymbol]; if (iteratorMethod) return iteratorMethod.call(iterable); if ("function" == typeof iterable.next) return iterable; if (!isNaN(iterable.length)) { var i = -1, next = function next() { for (; ++i < iterable.length;) if (hasOwn.call(iterable, i)) return next.value = iterable[i], next.done = !1, next; return next.value = undefined, next.done = !0, next; }; return next.next = next; } } return { next: doneResult }; } function doneResult() { return { value: undefined, done: !0 }; } return GeneratorFunction.prototype = GeneratorFunctionPrototype, defineProperty(Gp, "constructor", { value: GeneratorFunctionPrototype, configurable: !0 }), defineProperty(GeneratorFunctionPrototype, "constructor", { value: GeneratorFunction, configurable: !0 }), GeneratorFunction.displayName = define(GeneratorFunctionPrototype, toStringTagSymbol, "GeneratorFunction"), exports.isGeneratorFunction = function (genFun) { var ctor = "function" == typeof genFun && genFun.constructor; return !!ctor && (ctor === GeneratorFunction || "GeneratorFunction" === (ctor.displayName || ctor.name)); }, exports.mark = function (genFun) { return Object.setPrototypeOf ? Object.setPrototypeOf(genFun, GeneratorFunctionPrototype) : (genFun.__proto__ = GeneratorFunctionPrototype, define(genFun, toStringTagSymbol, "GeneratorFunction")), genFun.prototype = Object.create(Gp), genFun; }, exports.awrap = function (arg) { return { __await: arg }; }, defineIteratorMethods(AsyncIterator.prototype), define(AsyncIterator.prototype, asyncIteratorSymbol, function () { return this; }), exports.AsyncIterator = AsyncIterator, exports.async = function (innerFn, outerFn, self, tryLocsList, PromiseImpl) { void 0 === PromiseImpl && (PromiseImpl = Promise); var iter = new AsyncIterator(wrap(innerFn, outerFn, self, tryLocsList), PromiseImpl); return exports.isGeneratorFunction(outerFn) ? iter : iter.next().then(function (result) { return result.done ? result.value : iter.next(); }); }, defineIteratorMethods(Gp), define(Gp, toStringTagSymbol, "Generator"), define(Gp, iteratorSymbol, function () { return this; }), define(Gp, "toString", function () { return "[object Generator]"; }), exports.keys = function (val) { var object = Object(val), keys = []; for (var key in object) keys.push(key); return keys.reverse(), function next() { for (; keys.length;) { var key = keys.pop(); if (key in object) return next.value = key, next.done = !1, next; } return next.done = !0, next; }; }, exports.values = values, Context.prototype = { constructor: Context, reset: function reset(skipTempReset) { if (this.prev = 0, this.next = 0, this.sent = this._sent = undefined, this.done = !1, this.delegate = null, this.method = "next", this.arg = undefined, this.tryEntries.forEach(resetTryEntry), !skipTempReset) for (var name in this) "t" === name.charAt(0) && hasOwn.call(this, name) && !isNaN(+name.slice(1)) && (this[name] = undefined); }, stop: function stop() { this.done = !0; var rootRecord = this.tryEntries[0].completion; if ("throw" === rootRecord.type) throw rootRecord.arg; return this.rval; }, dispatchException: function dispatchException(exception) { if (this.done) throw exception; var context = this; function handle(loc, caught) { return record.type = "throw", record.arg = exception, context.next = loc, caught && (context.method = "next", context.arg = undefined), !!caught; } for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i], record = entry.completion; if ("root" === entry.tryLoc) return handle("end"); if (entry.tryLoc <= this.prev) { var hasCatch = hasOwn.call(entry, "catchLoc"), hasFinally = hasOwn.call(entry, "finallyLoc"); if (hasCatch && hasFinally) { if (this.prev < entry.catchLoc) return handle(entry.catchLoc, !0); if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc); } else if (hasCatch) { if (this.prev < entry.catchLoc) return handle(entry.catchLoc, !0); } else { if (!hasFinally) throw new Error("try statement without catch or finally"); if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc); } } } }, abrupt: function abrupt(type, arg) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.tryLoc <= this.prev && hasOwn.call(entry, "finallyLoc") && this.prev < entry.finallyLoc) { var finallyEntry = entry; break; } } finallyEntry && ("break" === type || "continue" === type) && finallyEntry.tryLoc <= arg && arg <= finallyEntry.finallyLoc && (finallyEntry = null); var record = finallyEntry ? finallyEntry.completion : {}; return record.type = type, record.arg = arg, finallyEntry ? (this.method = "next", this.next = finallyEntry.finallyLoc, ContinueSentinel) : this.complete(record); }, complete: function complete(record, afterLoc) { if ("throw" === record.type) throw record.arg; return "break" === record.type || "continue" === record.type ? this.next = record.arg : "return" === record.type ? (this.rval = this.arg = record.arg, this.method = "return", this.next = "end") : "normal" === record.type && afterLoc && (this.next = afterLoc), ContinueSentinel; }, finish: function finish(finallyLoc) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.finallyLoc === finallyLoc) return this.complete(entry.completion, entry.afterLoc), resetTryEntry(entry), ContinueSentinel; } }, "catch": function _catch(tryLoc) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.tryLoc === tryLoc) { var record = entry.completion; if ("throw" === record.type) { var thrown = record.arg; resetTryEntry(entry); } return thrown; } } throw new Error("illegal catch attempt"); }, delegateYield: function delegateYield(iterable, resultName, nextLoc) { return this.delegate = { iterator: values(iterable), resultName: resultName, nextLoc: nextLoc }, "next" === this.method && (this.arg = undefined), ContinueSentinel; } }, exports; }
-	function ownKeys(object, enumerableOnly) { var keys = Object.keys(object); if (Object.getOwnPropertySymbols) { var symbols = Object.getOwnPropertySymbols(object); enumerableOnly && (symbols = symbols.filter(function (sym) { return Object.getOwnPropertyDescriptor(object, sym).enumerable; })), keys.push.apply(keys, symbols); } return keys; }
-	function _objectSpread(target) { for (var i = 1; i < arguments.length; i++) { var source = null != arguments[i] ? arguments[i] : {}; i % 2 ? ownKeys(Object(source), !0).forEach(function (key) { babelHelpers.defineProperty(target, key, source[key]); }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(target, Object.getOwnPropertyDescriptors(source)) : ownKeys(Object(source)).forEach(function (key) { Object.defineProperty(target, key, Object.getOwnPropertyDescriptor(source, key)); }); } return target; }
 	// @vue/component
-	var Question = {
-	  name: 'voteQuestion',
-	  directives: {
-	    dnd: DragAndDrop,
-	    resize: Resize
-	  },
-	  components: {
-	    Answer: Answer
-	  },
-	  mixins: [Loc],
-	  props: {
-	    id: {
-	      type: String,
-	      required: true
-	    },
-	    question: {
-	      type: Object,
-	      required: true
-	    },
-	    minAnswersCount: {
-	      type: Number,
-	      required: true
-	    },
-	    maxAnswersCount: {
-	      type: Number,
-	      required: true
-	    }
-	  },
-	  emits: ['addAnswer', 'removeAnswer', 'changeQuestion', 'validate'],
-	  data: function data() {
-	    return {
-	      questionText: ''
-	    };
-	  },
-	  computed: {
-	    answersCount: function answersCount() {
-	      return Object.keys(this.question.answers).length;
-	    },
-	    isValid: function isValid() {
-	      var answers = Object.values(this.question.answers);
-	      var filledAnswers = answers.filter(function (answer) {
-	        return answer !== '';
-	      });
-	      return this.question.questionText !== '' && filledAnswers.length >= this.minAnswersCount;
-	    },
-	    canAddMoreAnswers: function canAddMoreAnswers() {
-	      return this.answersCount < this.maxAnswersCount;
-	    },
-	    removable: function removable() {
-	      return this.answersCount > this.minAnswersCount;
-	    }
-	  },
-	  watch: {
-	    isValid: function isValid() {
-	      this.$emit('validate', this.isValid);
-	    }
-	  },
-	  mounted: function mounted() {
-	    var _this = this;
-	    var switcher = new ui_switcher.Switcher({
-	      node: this.$refs.multipleAnswersSwitcher,
-	      size: ui_switcher.SwitcherSize.small,
-	      checked: false,
-	      handlers: {
-	        toggled: function toggled() {
-	          _this.$emit('changeQuestion', _objectSpread(_objectSpread({}, _this.question), {}, {
-	            allowMultipleAnswers: switcher.checked
-	          }));
-	        }
-	      }
-	    });
-	    main_core.Dom.attr(switcher.node, 'data-test-id', "vote_creation_form_allow_multiple_answers_".concat(this.id));
-	  },
-	  methods: {
-	    changeText: function changeText() {
-	      var question = _objectSpread(_objectSpread({}, this.question), {}, {
-	        questionText: this.questionText
-	      });
-	      this.$emit('changeQuestion', question);
-	    },
-	    addAnswer: function addAnswer() {
-	      this.$emit('addAnswer');
-	    },
-	    removeAnswer: function removeAnswer(answerId) {
-	      this.$emit('removeAnswer', answerId);
-	    },
-	    changeAnswer: function changeAnswer(answerId, answerText) {
-	      var answers = this.question.answers;
-	      var question = _objectSpread(_objectSpread({}, this.question), {}, {
-	        answers: _objectSpread(_objectSpread({}, answers), {}, babelHelpers.defineProperty({}, answerId, answerText))
-	      });
-	      this.$emit('changeQuestion', question);
-	    },
-	    orderAnswer: function orderAnswer(draggedKey, targetKey, shouldInsertBelow) {
-	      var answers = this.question.answers;
-	      var newKeys = Object.keys(answers).filter(function (key) {
-	        return key !== draggedKey;
-	      });
-	      var targetIndex = newKeys.indexOf(targetKey);
-	      var insertionIndex = shouldInsertBelow ? targetIndex + 1 : targetIndex;
-	      newKeys.splice(insertionIndex, 0, draggedKey);
-	      var newAnswers = newKeys.reduce(function (acc, key) {
-	        acc[key] = answers[key];
-	        return acc;
-	      }, {});
-	      this.$emit('changeQuestion', _objectSpread(_objectSpread({}, this.question), {}, {
-	        answers: newAnswers
-	      }));
-	    },
-	    focusQuestionField: function focusQuestionField() {
-	      var textarea = this.$refs.questionField;
-	      textarea.focus();
-	    },
-	    getAnswerRefById: function getAnswerRefById(answerId) {
-	      var _this$$refs;
-	      return (_this$$refs = this.$refs["answer_".concat(answerId)]) === null || _this$$refs === void 0 ? void 0 : _this$$refs[0];
-	    },
-	    getAnswerIdByIndex: function getAnswerIdByIndex(index) {
-	      var _answerIds$index;
-	      var answerIds = Object.keys(this.question.answers);
-	      return (_answerIds$index = answerIds[index]) !== null && _answerIds$index !== void 0 ? _answerIds$index : null;
-	    },
-	    focusNewAnswer: function focusNewAnswer(newAnswerId) {
-	      var _this2 = this;
-	      return babelHelpers.asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee() {
-	        var newAnswer;
-	        return _regeneratorRuntime().wrap(function _callee$(_context) {
-	          while (1) switch (_context.prev = _context.next) {
-	            case 0:
-	              newAnswer = _this2.getAnswerRefById(newAnswerId);
-	              if (!newAnswer) {
-	                _context.next = 5;
-	                break;
-	              }
-	              _context.next = 4;
-	              return _this2.$nextTick();
-	            case 4:
-	              newAnswer.focus();
-	            case 5:
-	            case "end":
-	              return _context.stop();
-	          }
-	        }, _callee);
-	      }))();
-	    },
-	    focusNextAnswer: function focusNextAnswer(currentAnswerId) {
-	      var answerIds = Object.keys(this.question.answers);
-	      var currentIndex = answerIds.indexOf(currentAnswerId);
-	      if (currentIndex === -1) {
-	        return;
-	      }
-	      this.focusByIndex(currentIndex + 1);
-	    },
-	    handleQuestionEnter: function handleQuestionEnter() {
-	      this.focusByIndex(0);
-	    },
-	    focusByIndex: function focusByIndex(index) {
-	      var targetAnswerId = this.getAnswerIdByIndex(index);
-	      var answerElement = this.getAnswerRefById(targetAnswerId);
-	      if (answerElement) {
-	        answerElement.focus();
-	      } else if (this.canAddMoreAnswers) {
-	        this.addAnswer();
-	      }
-	    }
-	  },
-	  template: "\n\t\t<div class=\"vote-creation-form__question\" :data-id=\"id\">\n\t\t\t<p class=\"vote-creation-form__question_label\">\n\t\t\t\t{{loc('VOTE_QUESTION_LABEL')}}\n\t\t\t</p>\n\t\t\t<div class=\"ui-ctl ui-ctl-textarea ui-ctl-no-resize\">\n\t\t\t\t<textarea\n\t\t\t\t\tmaxlength=\"250\"\n\t\t\t\t\tclass=\"ui-ctl-element\"\n\t\t\t\t\t:data-test-id=\"'vote_creation_form_' + id\"\n\t\t\t\t\tv-model.trim=\"questionText\"\n\t\t\t\t\tv-resize\n\t\t\t\t\t@input=\"changeText\"\n\t\t\t\t\t@keydown.enter.prevent=\"handleQuestionEnter\"\n\t\t\t\t\tref=\"questionField\"\n\t\t\t\t></textarea>\n\t\t\t</div>\n\t\t\t<p class=\"vote-creation-form__question_answer-options\">\n\t\t\t\t{{loc('VOTE_QUESTION_ANSWER_OPTIONS')}}\n\t\t\t</p>\n\t\t\t<div\n\t\t\t\tclass=\"vote-creation-form__answers\"\n\t\t\t\t:class=\"{'--removable': removable}\"\n\t\t\t\tv-dnd=\"orderAnswer\"\n\t\t\t>\n\t\t\t\t<Answer\n\t\t\t\t\tv-for=\"(answer, id) in question.answers\"\n\t\t\t\t\t:key=\"id\"\n\t\t\t\t\t:id=\"id\"\n\t\t\t\t\t:ref=\"'answer_' + id\"\n\t\t\t\t\t:answer=\"answer\"\n\t\t\t\t\t:removable=\"removable\"\n\t\t\t\t\t@removeAnswer=\"removeAnswer(id)\"\n\t\t\t\t\t@changeAnswer=\"changeAnswer(id, $event)\"\n\t\t\t\t\t@onKeyDownEnter=\"focusNextAnswer(id)\"\n\t\t\t\t></Answer>\n\t\t\t</div>\n\t\t\t<div\n\t\t\t\tv-if=\"canAddMoreAnswers\"\n\t\t\t\t:data-test-id=\"'vote_creation_form_add_answer_' + id\"\n\t\t\t\tclass=\"vote-creation-form__question_add-answer\"\n\t\t\t\t@click=\"addAnswer\"\n\t\t\t>\n\t\t\t\t<div class=\"vote-creation-form__question_plus\"></div>\n\t\t\t\t<span>{{loc('VOTE_QUESTION_ADD_ANSWER')}}</span>\n\t\t\t</div>\n\t\t\t<div class=\"vote-creation-form__question_multiple-answers\">\n\t\t\t\t<span>{{loc('VOTE_QUESTION_MULTIPLE_ANSWERS')}}</span>\n\t\t\t\t<div ref=\"multipleAnswersSwitcher\"></div>\n\t\t\t</div>\n\t\t</div>\n\t"
+	const Question = {
+		name: 'voteQuestion',
+		directives: {
+			dnd: DragAndDrop,
+			resize: Resize
+		},
+		components: {
+			Answer
+		},
+		mixins: [Loc],
+		props: {
+			id: {
+				type: String,
+				required: true
+			},
+			question: {
+				type: Object,
+				required: true
+			},
+			minAnswersCount: {
+				type: Number,
+				required: true
+			},
+			maxAnswersCount: {
+				type: Number,
+				required: true
+			},
+			isPollsLifecycleEnabled: {
+				type: Boolean,
+				default: false
+			},
+			isValidationShown: {
+				type: Boolean,
+				default: false
+			}
+		},
+		emits: ['addAnswer', 'removeAnswer', 'changeQuestion', 'validate'],
+		data() {
+			return {
+				questionText: ''
+			};
+		},
+		computed: {
+			answersCount() {
+				return Object.keys(this.question.answers).length;
+			},
+			filledAnswersCount() {
+				return Object.values(this.question.answers).filter(answer => answer !== '').length;
+			},
+			isValid() {
+				return this.question.questionText !== '' && this.filledAnswersCount >= this.minAnswersCount;
+			},
+			questionError() {
+				if (!this.isValidationShown || this.question.questionText !== '') {
+					return '';
+				}
+				return this.loc('VOTE_QUESTION_ERROR_EMPTY');
+			},
+			answersError() {
+				if (!this.isValidationShown || this.filledAnswersCount >= this.minAnswersCount) {
+					return '';
+				}
+				return main_core.Loc.getMessagePlural('VOTE_QUESTION_ERROR_ANSWERS_MIN', this.minAnswersCount, {
+					'#COUNT#': this.minAnswersCount
+				});
+			},
+			questionErrorId() {
+				return `vote-creation-form-${this.id}-question-error`;
+			},
+			answersErrorId() {
+				return `vote-creation-form-${this.id}-answers-error`;
+			},
+			canAddMoreAnswers() {
+				return this.answersCount < this.maxAnswersCount;
+			},
+			removable() {
+				return this.answersCount > this.minAnswersCount;
+			}
+		},
+		watch: {
+			isValid() {
+				this.$emit('validate', this.isValid);
+			}
+		},
+		mounted() {
+			if (!this.$refs.multipleAnswersSwitcher) {
+				return;
+			}
+			const switcher = new ui_switcher.Switcher({
+				node: this.$refs.multipleAnswersSwitcher,
+				size: ui_switcher.SwitcherSize.small,
+				checked: false,
+				handlers: {
+					toggled: () => {
+						this.$emit('changeQuestion', {
+							...this.question,
+							allowMultipleAnswers: switcher.checked
+						});
+					}
+				}
+			});
+			main_core.Dom.attr(switcher.node, 'data-test-id', `vote_creation_form_allow_multiple_answers_${this.id}`);
+		},
+		methods: {
+			changeText() {
+				const question = {
+					...this.question,
+					questionText: this.questionText
+				};
+				this.$emit('changeQuestion', question);
+			},
+			addAnswer() {
+				this.$emit('addAnswer');
+			},
+			isAnswerInvalid(answerText) {
+				return this.answersError !== '' && answerText === '';
+			},
+			removeAnswer(answerId) {
+				this.$emit('removeAnswer', answerId);
+			},
+			changeAnswer(answerId, answerText) {
+				const answers = this.question.answers;
+				const question = {
+					...this.question,
+					answers: {
+						...answers,
+						[answerId]: answerText
+					}
+				};
+				this.$emit('changeQuestion', question);
+			},
+			orderAnswer(draggedKey, targetKey, shouldInsertBelow) {
+				const answers = this.question.answers;
+				const newKeys = Object.keys(answers).filter(key => key !== draggedKey);
+				const targetIndex = newKeys.indexOf(targetKey);
+				const insertionIndex = shouldInsertBelow ? targetIndex + 1 : targetIndex;
+				newKeys.splice(insertionIndex, 0, draggedKey);
+				const newAnswers = newKeys.reduce((acc, key) => {
+					acc[key] = answers[key];
+					return acc;
+				}, {});
+				this.$emit('changeQuestion', {
+					...this.question,
+					answers: newAnswers
+				});
+			},
+			focusQuestionField() {
+				const textarea = this.$refs.questionField;
+				textarea.focus();
+			},
+			getAnswerRefById(answerId) {
+				return this.$refs[`answer_${answerId}`]?.[0];
+			},
+			getAnswerIdByIndex(index) {
+				const answerIds = Object.keys(this.question.answers);
+				return answerIds[index] ?? null;
+			},
+			async focusNewAnswer(newAnswerId) {
+				const newAnswer = this.getAnswerRefById(newAnswerId);
+				if (newAnswer) {
+					await this.$nextTick();
+					newAnswer.focus();
+				}
+			},
+			focusNextAnswer(currentAnswerId) {
+				const answerIds = Object.keys(this.question.answers);
+				const currentIndex = answerIds.indexOf(currentAnswerId);
+				if (currentIndex === -1) {
+					return;
+				}
+				this.focusByIndex(currentIndex + 1);
+			},
+			handleQuestionEnter() {
+				this.focusByIndex(0);
+			},
+			focusByIndex(index) {
+				const targetAnswerId = this.getAnswerIdByIndex(index);
+				const answerElement = this.getAnswerRefById(targetAnswerId);
+				if (answerElement) {
+					answerElement.focus();
+				} else if (this.canAddMoreAnswers) {
+					this.addAnswer();
+				}
+			}
+		},
+		template: `
+		<div class="vote-creation-form__question" :data-id="id">
+			<p class="vote-creation-form__question_label">
+				{{loc('VOTE_QUESTION_LABEL')}}
+			</p>
+			<div class="ui-ctl ui-ctl-textarea ui-ctl-no-resize" :class="{'ui-ctl-warning': questionError}">
+				<textarea
+					maxlength="250"
+					class="ui-ctl-element"
+					:data-test-id="'vote_creation_form_' + id"
+					:aria-invalid="questionError ? 'true' : null"
+					:aria-describedby="questionError ? questionErrorId : null"
+					v-model.trim="questionText"
+					v-resize
+					@input="changeText"
+					@keydown.enter.prevent="handleQuestionEnter"
+					ref="questionField"
+				></textarea>
+			</div>
+			<p
+				v-if="questionError"
+				:id="questionErrorId"
+				role="alert"
+				class="vote-creation-form__error"
+			>
+				{{questionError}}
+			</p>
+			<p class="vote-creation-form__question_answer-options">
+				{{loc('VOTE_QUESTION_ANSWER_OPTIONS')}}
+			</p>
+			<div
+				class="vote-creation-form__answers"
+				:class="{'--removable': removable}"
+				v-dnd="orderAnswer"
+			>
+				<Answer
+					v-for="(answer, id) in question.answers"
+					:key="id"
+					:id="id"
+					:ref="'answer_' + id"
+					:answer="answer"
+					:removable="removable"
+					:isInvalid="isAnswerInvalid(answer)"
+					:errorId="answersErrorId"
+					@removeAnswer="removeAnswer(id)"
+					@changeAnswer="changeAnswer(id, $event)"
+					@onKeyDownEnter="focusNextAnswer(id)"
+				></Answer>
+			</div>
+			<p
+				v-if="answersError"
+				:id="answersErrorId"
+				role="alert"
+				class="vote-creation-form__error"
+			>
+				{{answersError}}
+			</p>
+			<div
+				v-if="canAddMoreAnswers"
+				:data-test-id="'vote_creation_form_add_answer_' + id"
+				class="vote-creation-form__question_add-answer"
+				@click="addAnswer"
+			>
+				<div class="vote-creation-form__question_plus"></div>
+				<span>{{loc('VOTE_QUESTION_ADD_ANSWER')}}</span>
+			</div>
+			<div v-if="!isPollsLifecycleEnabled" class="vote-creation-form__question_multiple-answers">
+				<span>{{loc('VOTE_QUESTION_MULTIPLE_ANSWERS')}}</span>
+				<div ref="multipleAnswersSwitcher"></div>
+			</div>
+		</div>
+	`
 	};
 
-	function ownKeys$1(object, enumerableOnly) { var keys = Object.keys(object); if (Object.getOwnPropertySymbols) { var symbols = Object.getOwnPropertySymbols(object); enumerableOnly && (symbols = symbols.filter(function (sym) { return Object.getOwnPropertyDescriptor(object, sym).enumerable; })), keys.push.apply(keys, symbols); } return keys; }
-	function _objectSpread$1(target) { for (var i = 1; i < arguments.length; i++) { var source = null != arguments[i] ? arguments[i] : {}; i % 2 ? ownKeys$1(Object(source), !0).forEach(function (key) { babelHelpers.defineProperty(target, key, source[key]); }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(target, Object.getOwnPropertyDescriptors(source)) : ownKeys$1(Object(source)).forEach(function (key) { Object.defineProperty(target, key, Object.getOwnPropertyDescriptor(source, key)); }); } return target; }
+	const SETTING_ID_PREFIX = 'vote-creation-form-setting';
+
 	// @vue/component
-	var VoteForm = {
-	  name: 'voteForm',
-	  components: {
-	    Question: Question
-	  },
-	  mixins: [Loc],
-	  props: {
-	    options: {
-	      type: Object,
-	      required: true
-	    }
-	  },
-	  data: function data() {
-	    return {
-	      questions: {},
-	      validatedQuestions: {}
-	    };
-	  },
-	  computed: {
-	    questionsCount: function questionsCount() {
-	      return Object.keys(this.questions).length;
-	    },
-	    isFormValid: function isFormValid() {
-	      var validationValues = Object.values(this.validatedQuestions);
-	      if (validationValues.length === 0) {
-	        return false;
-	      }
-	      return validationValues.every(function (value) {
-	        return value;
-	      });
-	    },
-	    canAddMoreQuestions: function canAddMoreQuestions() {
-	      return this.questionsCount < this.options.maxQuestionsCount;
-	    },
-	    firstQuestionId: function firstQuestionId() {
-	      var _Object$keys = Object.keys(this.questions),
-	        _Object$keys2 = babelHelpers.slicedToArray(_Object$keys, 1),
-	        firstQuestionId = _Object$keys2[0];
-	      return firstQuestionId || null;
-	    }
-	  },
-	  watch: {
-	    isFormValid: function isFormValid() {
-	      main_core_events.EventEmitter.emit('vote-creation-form-validate');
-	    }
-	  },
-	  created: function created() {
-	    this.questionIdCounter = 1;
-	    this.answerIdCounter = 1;
-	    this.settingsLabels = {
-	      anonymousVote: this.loc('VOTE_SETTING_ANONYMOUS'),
-	      allowRevoking: this.loc('VOTE_SETTING_ALLOW_REVOTING')
-	    };
-	    this.settings = {
-	      anonymousVote: false,
-	      allowRevoking: true
-	    };
-	    this.initQuestions();
-	  },
-	  mounted: function mounted() {
-	    var _this = this;
-	    Object.keys(this.settingsLabels).forEach(function (id) {
-	      var switcher = new ui_switcher.Switcher({
-	        node: _this.$refs[id][0],
-	        size: ui_switcher.SwitcherSize.small,
-	        checked: _this.settings[id],
-	        handlers: {
-	          toggled: function toggled() {
-	            _this.settings = _objectSpread$1(_objectSpread$1({}, _this.settings), {}, babelHelpers.defineProperty({}, id, switcher.checked));
-	          }
-	        }
-	      });
-	      main_core.Dom.attr(switcher.node, 'data-test-id', "vote_creation_form_setting_".concat(id));
-	    });
-	    this.$nextTick(function () {
-	      _this.focusFirstQuestion();
-	    });
-	  },
-	  methods: {
-	    initQuestions: function initQuestions() {
-	      var _this$options = this.options,
-	        minQuestionsCount = _this$options.minQuestionsCount,
-	        minAnswersCount = _this$options.minAnswersCount;
-	      var answersCount = minQuestionsCount * minAnswersCount;
-	      var answerIndex = 1;
-	      var questionId = "question_".concat(this.questionIdCounter);
-	      for (var i = 0; i < answersCount; i++) {
-	        if (answerIndex > minAnswersCount) {
-	          answerIndex = 1;
-	          questionId = "question_".concat(++this.questionIdCounter);
-	        }
-	        if (!this.questions[questionId]) {
-	          this.validatedQuestions[questionId] = false;
-	          this.questions[questionId] = {
-	            questionText: '',
-	            answers: {},
-	            allowMultipleAnswers: false
-	          };
-	        }
-	        var answerId = "answer_".concat(this.answerIdCounter++);
-	        this.questions[questionId].answers[answerId] = '';
-	        answerIndex += 1;
-	      }
-	    },
-	    addQuestion: function addQuestion() {
-	      var answers = {};
-	      var minAnswersCount = this.options.minAnswersCount;
-	      for (var i = 0; i < minAnswersCount; i++) {
-	        answers["answer_".concat(this.answerIdCounter++)] = '';
-	      }
-	      var questionId = "question_".concat(++this.questionIdCounter);
-	      this.questions[questionId] = {
-	        questionText: '',
-	        answers: answers,
-	        allowMultipleAnswers: false
-	      };
-	      this.validatedQuestions[questionId] = false;
-	    },
-	    addAnswer: function addAnswer(questionId) {
-	      var _this2 = this;
-	      var question = this.questions[questionId];
-	      var answers = question.answers;
-	      var newAnswerId = "answer_".concat(this.answerIdCounter++);
-	      answers[newAnswerId] = '';
-	      this.$nextTick(function () {
-	        var _this2$$refs;
-	        var questionRef = (_this2$$refs = _this2.$refs["question_".concat(questionId)]) === null || _this2$$refs === void 0 ? void 0 : _this2$$refs[0];
-	        questionRef === null || questionRef === void 0 ? void 0 : questionRef.focusNewAnswer(newAnswerId);
-	      });
-	    },
-	    removeAnswer: function removeAnswer(questionId, answerId) {
-	      var question = this.questions[questionId];
-	      delete question.answers[answerId];
-	    },
-	    changeQuestion: function changeQuestion(questionId, data) {
-	      this.questions[questionId] = data;
-	    },
-	    validate: function validate(questionId, value) {
-	      this.validatedQuestions[questionId] = value;
-	    },
-	    focusFirstQuestion: function focusFirstQuestion() {
-	      var _this$$refs;
-	      if (!this.firstQuestionId) {
-	        return;
-	      }
-	      var firstQuestionRef = (_this$$refs = this.$refs["question_".concat(this.firstQuestionId)]) === null || _this$$refs === void 0 ? void 0 : _this$$refs[0];
-	      firstQuestionRef === null || firstQuestionRef === void 0 ? void 0 : firstQuestionRef.focusQuestionField();
-	    }
-	  },
-	  template: "\n\t\t<div class=\"vote-creation-form\">\n\t\t\t<div class=\"vote-creation-form__questions\">\n\t\t\t\t<Question\n\t\t\t\t\tv-for=\"(question, id) in questions\"\n\t\t\t\t\t:key=\"id\"\n\t\t\t\t\t:id=\"id\"\n\t\t\t\t\t:question=\"question\"\n\t\t\t\t\t:maxAnswersCount=\"options.maxAnswersCount\"\n\t\t\t\t\t:minAnswersCount=\"options.minAnswersCount\"\n\t\t\t\t\t@addAnswer=\"addAnswer(id)\"\n\t\t\t\t\t@removeAnswer=\"removeAnswer(id, $event)\"\n\t\t\t\t\t@changeQuestion=\"changeQuestion(id, $event)\"\n\t\t\t\t\t@validate=\"validate(id, $event)\"\n\t\t\t\t\t:ref=\"'question_' + id\"\n\t\t\t\t></Question>\n\t\t\t\t<button\n\t\t\t\t\tv-if=\"canAddMoreQuestions\"\n\t\t\t\t\tclass=\"ui-btn ui-btn-light-border ui-btn-sm ui-btn-no-caps ui-btn-round vote-creation-form__add-question-btn\"\n\t\t\t\t\t@click=\"addQuestion\"\n\t\t\t\t>\n\t\t\t\t\t{{loc('VOTE_ADD_QUESTION')}}\n\t\t\t\t</button>\n\t\t\t</div>\n\t\t\t<div class=\"vote-creation-form__settings\">\n\t\t\t\t<p class=\"vote-creation-form__settings_title\">\n\t\t\t\t\t{{loc('VOTE_SETTINGS_TITLE')}}\n\t\t\t\t</p>\n\t\t\t\t<div\n\t\t\t\t\tv-for=\"(label, id) in settingsLabels\"\n\t\t\t\t\tclass=\"vote-creation-form__settings_setting\"\n\t\t\t\t>\n\t\t\t\t\t<span>{{label}}</span>\n\t\t\t\t\t<div :ref=\"id\"></div>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t</div>\n\t"
+	const VoteForm = {
+		name: 'voteForm',
+		components: {
+			Question,
+			DeadlineSetting: vote_component_deadlineSetting.DeadlineSetting
+		},
+		mixins: [Loc],
+		props: {
+			options: {
+				type: Object,
+				required: true
+			}
+		},
+		data() {
+			const settings = this.options.isPollsLifecycleEnabled === true ? {
+				allowMultipleAnswers: false,
+				allowOwnAnswer: false,
+				anonymousVote: false,
+				allowRevoking: true
+			} : {
+				anonymousVote: false,
+				allowRevoking: true
+			};
+			return {
+				questions: {},
+				validatedQuestions: {},
+				settings,
+				isValidationShown: false,
+				deadlineType: vote_component_deadlineSetting.DeadlineType.none,
+				deadlineCustomDate: null,
+				isDeadlineErrorShown: false
+			};
+		},
+		computed: {
+			isPollsLifecycleEnabled() {
+				return this.options.isPollsLifecycleEnabled === true;
+			},
+			isOwnAnswerWarningShown() {
+				return this.settings.allowOwnAnswer === true && this.settings.anonymousVote === true;
+			},
+			ownAnswerWarningId() {
+				return `${SETTING_ID_PREFIX}-allowOwnAnswer-warning`;
+			},
+			questionsCount() {
+				return Object.keys(this.questions).length;
+			},
+			isFormValid() {
+				const validationValues = Object.values(this.validatedQuestions);
+				if (validationValues.length === 0) {
+					return false;
+				}
+				return validationValues.every(value => value);
+			},
+			canAddMoreQuestions() {
+				return this.questionsCount < this.options.maxQuestionsCount;
+			},
+			firstQuestionId() {
+				const [firstQuestionId] = Object.keys(this.questions);
+				return firstQuestionId || null;
+			}
+		},
+		watch: {
+			isFormValid() {
+				main_core_events.EventEmitter.emit('vote-creation-form-validate');
+			}
+		},
+		created() {
+			this.questionIdCounter = 1;
+			this.answerIdCounter = 1;
+			this.settingsLabels = this.isPollsLifecycleEnabled ? {
+				allowMultipleAnswers: this.loc('VOTE_SETTING_MULTIPLE_ANSWERS'),
+				allowOwnAnswer: this.loc('VOTE_SETTING_OWN_ANSWER'),
+				anonymousVote: this.loc('VOTE_SETTING_ANONYMOUS_POLL'),
+				allowRevoking: this.loc('VOTE_SETTING_CAN_REVOTE')
+			} : {
+				anonymousVote: this.loc('VOTE_SETTING_ANONYMOUS'),
+				allowRevoking: this.loc('VOTE_SETTING_ALLOW_REVOTING')
+			};
+			this.settingsHints = this.isPollsLifecycleEnabled ? {
+				allowMultipleAnswers: this.loc('VOTE_SETTING_MULTIPLE_ANSWERS_HINT'),
+				allowOwnAnswer: this.loc('VOTE_SETTING_OWN_ANSWER_HINT')
+			} : {};
+			this.initQuestions();
+		},
+		mounted() {
+			Object.keys(this.settingsLabels).forEach(id => {
+				const switcher = new ui_switcher.Switcher({
+					node: this.$refs[id][0],
+					size: ui_switcher.SwitcherSize.small,
+					checked: this.settings[id],
+					accessible: this.isPollsLifecycleEnabled,
+					ariaLabelledBy: this.isPollsLifecycleEnabled ? this.getSettingLabelId(id) : '',
+					handlers: {
+						toggled: () => {
+							this.changeSetting(id, switcher.checked);
+						}
+					}
+				});
+				main_core.Dom.attr(switcher.node, 'data-test-id', `vote_creation_form_setting_${id}`);
+				const describedBy = this.getSettingDescriptionIds(id);
+				if (describedBy !== '') {
+					main_core.Dom.attr(switcher.node, 'aria-describedby', describedBy);
+				}
+			});
+			this.$nextTick(() => {
+				this.focusFirstQuestion();
+			});
+		},
+		methods: {
+			initQuestions() {
+				const {
+					minQuestionsCount,
+					minAnswersCount
+				} = this.options;
+				const answersCount = minQuestionsCount * minAnswersCount;
+				let answerIndex = 1;
+				let questionId = `question_${this.questionIdCounter}`;
+				for (let i = 0; i < answersCount; i++) {
+					if (answerIndex > minAnswersCount) {
+						answerIndex = 1;
+						questionId = `question_${++this.questionIdCounter}`;
+					}
+					if (!this.questions[questionId]) {
+						this.validatedQuestions[questionId] = false;
+						this.questions[questionId] = {
+							questionText: '',
+							answers: {},
+							allowMultipleAnswers: false
+						};
+					}
+					const answerId = `answer_${this.answerIdCounter++}`;
+					this.questions[questionId].answers[answerId] = '';
+					answerIndex += 1;
+				}
+			},
+			addQuestion() {
+				const answers = {};
+				const {
+					minAnswersCount
+				} = this.options;
+				for (let i = 0; i < minAnswersCount; i++) {
+					answers[`answer_${this.answerIdCounter++}`] = '';
+				}
+				const questionId = `question_${++this.questionIdCounter}`;
+				this.questions[questionId] = {
+					questionText: '',
+					answers,
+					allowMultipleAnswers: this.settings.allowMultipleAnswers === true
+				};
+				this.validatedQuestions[questionId] = false;
+			},
+			addAnswer(questionId) {
+				const question = this.questions[questionId];
+				const {
+					answers
+				} = question;
+				const newAnswerId = `answer_${this.answerIdCounter++}`;
+				answers[newAnswerId] = '';
+				this.$nextTick(() => {
+					const questionRef = this.$refs[`question_${questionId}`]?.[0];
+					questionRef?.focusNewAnswer(newAnswerId);
+				});
+			},
+			removeAnswer(questionId, answerId) {
+				const question = this.questions[questionId];
+				delete question.answers[answerId];
+			},
+			changeQuestion(questionId, data) {
+				this.questions[questionId] = data;
+			},
+			validate(questionId, value) {
+				this.validatedQuestions[questionId] = value;
+			},
+			focusFirstQuestion() {
+				if (!this.firstQuestionId) {
+					return;
+				}
+				const firstQuestionRef = this.$refs[`question_${this.firstQuestionId}`]?.[0];
+				firstQuestionRef?.focusQuestionField();
+			},
+			changeSetting(id, value) {
+				this.settings = {
+					...this.settings,
+					[id]: value
+				};
+				if (id !== 'allowMultipleAnswers') {
+					return;
+				}
+				Object.keys(this.questions).forEach(questionId => {
+					this.changeQuestion(questionId, {
+						...this.questions[questionId],
+						allowMultipleAnswers: value
+					});
+				});
+			},
+			getSettingLabelId(id) {
+				return `${SETTING_ID_PREFIX}-${id}-label`;
+			},
+			getSettingHintId(id) {
+				return `${SETTING_ID_PREFIX}-${id}-hint`;
+			},
+			getSettingDescriptionIds(id) {
+				const ids = [];
+				if (this.settingsHints[id]) {
+					ids.push(this.getSettingHintId(id));
+				}
+				if (this.isPollsLifecycleEnabled && id === 'allowOwnAnswer') {
+					ids.push(this.ownAnswerWarningId);
+				}
+				return ids.join(' ');
+			},
+			showValidation() {
+				this.isValidationShown = true;
+				this.$nextTick(() => {
+					this.focusFirstInvalidField();
+				});
+			},
+			showDeadlineError() {
+				this.isDeadlineErrorShown = true;
+				this.$nextTick(() => {
+					this.$refs.deadlineSetting?.[0]?.focus();
+				});
+			},
+			changeDeadlineType(type) {
+				this.deadlineType = type;
+				this.isDeadlineErrorShown = false;
+			},
+			changeDeadlineCustomDate(date) {
+				this.deadlineCustomDate = date;
+				this.isDeadlineErrorShown = false;
+			},
+			focusFirstInvalidField() {
+				const questionId = Object.keys(this.questions).find(id => this.validatedQuestions[id] !== true);
+				if (!questionId) {
+					return;
+				}
+				const questionRef = this.$refs[`question_${questionId}`]?.[0];
+				const {
+					questionText,
+					answers
+				} = this.questions[questionId];
+				if (questionText === '') {
+					questionRef?.focusQuestionField();
+					return;
+				}
+				const emptyAnswerIndex = Object.values(answers).indexOf('');
+				if (emptyAnswerIndex !== -1) {
+					questionRef?.focusByIndex(emptyAnswerIndex);
+				}
+			}
+		},
+		template: `
+		<div class="vote-creation-form">
+			<div class="vote-creation-form__questions">
+				<Question
+					v-for="(question, id) in questions"
+					:key="id"
+					:id="id"
+					:question="question"
+					:maxAnswersCount="options.maxAnswersCount"
+					:minAnswersCount="options.minAnswersCount"
+					:isPollsLifecycleEnabled="isPollsLifecycleEnabled"
+					:isValidationShown="isValidationShown"
+					@addAnswer="addAnswer(id)"
+					@removeAnswer="removeAnswer(id, $event)"
+					@changeQuestion="changeQuestion(id, $event)"
+					@validate="validate(id, $event)"
+					:ref="'question_' + id"
+				></Question>
+				<button
+					v-if="canAddMoreQuestions"
+					class="ui-btn ui-btn-light-border ui-btn-sm ui-btn-no-caps ui-btn-round vote-creation-form__add-question-btn"
+					@click="addQuestion"
+				>
+					{{loc('VOTE_ADD_QUESTION')}}
+				</button>
+			</div>
+			<div class="vote-creation-form__settings">
+				<p class="vote-creation-form__settings_title">
+					{{loc('VOTE_SETTINGS_TITLE')}}
+				</p>
+				<template v-if="isPollsLifecycleEnabled">
+					<template v-for="(label, id) in settingsLabels" :key="id">
+						<div class="vote-creation-form__settings_setting">
+							<div class="vote-creation-form__settings_text">
+								<span :id="getSettingLabelId(id)">{{label}}</span>
+								<p
+									v-if="settingsHints[id]"
+									:id="getSettingHintId(id)"
+									class="vote-creation-form__settings_hint"
+								>
+									{{settingsHints[id]}}
+								</p>
+							</div>
+							<div :ref="id"></div>
+						</div>
+						<div
+							v-if="id === 'allowOwnAnswer'"
+							:id="ownAnswerWarningId"
+							role="status"
+							class="vote-creation-form__settings_warning-region"
+						>
+							<p v-if="isOwnAnswerWarningShown" class="vote-creation-form__settings_warning">
+								{{loc('VOTE_SETTING_OWN_ANSWER_ANONYMOUS_WARNING')}}
+							</p>
+						</div>
+						<DeadlineSetting
+							v-if="id === 'allowOwnAnswer'"
+							idPrefix="vote-creation-form-deadline"
+							:type="deadlineType"
+							:isErrorShown="isDeadlineErrorShown"
+							@update:type="changeDeadlineType"
+							@update:customDate="changeDeadlineCustomDate"
+							ref="deadlineSetting"
+						></DeadlineSetting>
+					</template>
+				</template>
+				<template v-else>
+					<div
+						v-for="(label, id) in settingsLabels"
+						class="vote-creation-form__settings_setting"
+					>
+						<span>{{label}}</span>
+						<div :ref="id"></div>
+					</div>
+				</template>
+			</div>
+		</div>
+	`
 	};
 
-	var _excluded = ["containerId", "chatId"];
-	function ownKeys$2(object, enumerableOnly) { var keys = Object.keys(object); if (Object.getOwnPropertySymbols) { var symbols = Object.getOwnPropertySymbols(object); enumerableOnly && (symbols = symbols.filter(function (sym) { return Object.getOwnPropertyDescriptor(object, sym).enumerable; })), keys.push.apply(keys, symbols); } return keys; }
-	function _objectSpread$2(target) { for (var i = 1; i < arguments.length; i++) { var source = null != arguments[i] ? arguments[i] : {}; i % 2 ? ownKeys$2(Object(source), !0).forEach(function (key) { babelHelpers.defineProperty(target, key, source[key]); }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(target, Object.getOwnPropertyDescriptors(source)) : ownKeys$2(Object(source)).forEach(function (key) { Object.defineProperty(target, key, Object.getOwnPropertyDescriptor(source, key)); }); } return target; }
-	function _regeneratorRuntime$1() { /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/facebook/regenerator/blob/main/LICENSE */ _regeneratorRuntime$1 = function _regeneratorRuntime() { return exports; }; var exports = {}, Op = Object.prototype, hasOwn = Op.hasOwnProperty, defineProperty = Object.defineProperty || function (obj, key, desc) { obj[key] = desc.value; }, $Symbol = "function" == typeof Symbol ? Symbol : {}, iteratorSymbol = $Symbol.iterator || "@@iterator", asyncIteratorSymbol = $Symbol.asyncIterator || "@@asyncIterator", toStringTagSymbol = $Symbol.toStringTag || "@@toStringTag"; function define(obj, key, value) { return Object.defineProperty(obj, key, { value: value, enumerable: !0, configurable: !0, writable: !0 }), obj[key]; } try { define({}, ""); } catch (err) { define = function define(obj, key, value) { return obj[key] = value; }; } function wrap(innerFn, outerFn, self, tryLocsList) { var protoGenerator = outerFn && outerFn.prototype instanceof Generator ? outerFn : Generator, generator = Object.create(protoGenerator.prototype), context = new Context(tryLocsList || []); return defineProperty(generator, "_invoke", { value: makeInvokeMethod(innerFn, self, context) }), generator; } function tryCatch(fn, obj, arg) { try { return { type: "normal", arg: fn.call(obj, arg) }; } catch (err) { return { type: "throw", arg: err }; } } exports.wrap = wrap; var ContinueSentinel = {}; function Generator() {} function GeneratorFunction() {} function GeneratorFunctionPrototype() {} var IteratorPrototype = {}; define(IteratorPrototype, iteratorSymbol, function () { return this; }); var getProto = Object.getPrototypeOf, NativeIteratorPrototype = getProto && getProto(getProto(values([]))); NativeIteratorPrototype && NativeIteratorPrototype !== Op && hasOwn.call(NativeIteratorPrototype, iteratorSymbol) && (IteratorPrototype = NativeIteratorPrototype); var Gp = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(IteratorPrototype); function defineIteratorMethods(prototype) { ["next", "throw", "return"].forEach(function (method) { define(prototype, method, function (arg) { return this._invoke(method, arg); }); }); } function AsyncIterator(generator, PromiseImpl) { function invoke(method, arg, resolve, reject) { var record = tryCatch(generator[method], generator, arg); if ("throw" !== record.type) { var result = record.arg, value = result.value; return value && "object" == babelHelpers["typeof"](value) && hasOwn.call(value, "__await") ? PromiseImpl.resolve(value.__await).then(function (value) { invoke("next", value, resolve, reject); }, function (err) { invoke("throw", err, resolve, reject); }) : PromiseImpl.resolve(value).then(function (unwrapped) { result.value = unwrapped, resolve(result); }, function (error) { return invoke("throw", error, resolve, reject); }); } reject(record.arg); } var previousPromise; defineProperty(this, "_invoke", { value: function value(method, arg) { function callInvokeWithMethodAndArg() { return new PromiseImpl(function (resolve, reject) { invoke(method, arg, resolve, reject); }); } return previousPromise = previousPromise ? previousPromise.then(callInvokeWithMethodAndArg, callInvokeWithMethodAndArg) : callInvokeWithMethodAndArg(); } }); } function makeInvokeMethod(innerFn, self, context) { var state = "suspendedStart"; return function (method, arg) { if ("executing" === state) throw new Error("Generator is already running"); if ("completed" === state) { if ("throw" === method) throw arg; return doneResult(); } for (context.method = method, context.arg = arg;;) { var delegate = context.delegate; if (delegate) { var delegateResult = maybeInvokeDelegate(delegate, context); if (delegateResult) { if (delegateResult === ContinueSentinel) continue; return delegateResult; } } if ("next" === context.method) context.sent = context._sent = context.arg;else if ("throw" === context.method) { if ("suspendedStart" === state) throw state = "completed", context.arg; context.dispatchException(context.arg); } else "return" === context.method && context.abrupt("return", context.arg); state = "executing"; var record = tryCatch(innerFn, self, context); if ("normal" === record.type) { if (state = context.done ? "completed" : "suspendedYield", record.arg === ContinueSentinel) continue; return { value: record.arg, done: context.done }; } "throw" === record.type && (state = "completed", context.method = "throw", context.arg = record.arg); } }; } function maybeInvokeDelegate(delegate, context) { var methodName = context.method, method = delegate.iterator[methodName]; if (undefined === method) return context.delegate = null, "throw" === methodName && delegate.iterator["return"] && (context.method = "return", context.arg = undefined, maybeInvokeDelegate(delegate, context), "throw" === context.method) || "return" !== methodName && (context.method = "throw", context.arg = new TypeError("The iterator does not provide a '" + methodName + "' method")), ContinueSentinel; var record = tryCatch(method, delegate.iterator, context.arg); if ("throw" === record.type) return context.method = "throw", context.arg = record.arg, context.delegate = null, ContinueSentinel; var info = record.arg; return info ? info.done ? (context[delegate.resultName] = info.value, context.next = delegate.nextLoc, "return" !== context.method && (context.method = "next", context.arg = undefined), context.delegate = null, ContinueSentinel) : info : (context.method = "throw", context.arg = new TypeError("iterator result is not an object"), context.delegate = null, ContinueSentinel); } function pushTryEntry(locs) { var entry = { tryLoc: locs[0] }; 1 in locs && (entry.catchLoc = locs[1]), 2 in locs && (entry.finallyLoc = locs[2], entry.afterLoc = locs[3]), this.tryEntries.push(entry); } function resetTryEntry(entry) { var record = entry.completion || {}; record.type = "normal", delete record.arg, entry.completion = record; } function Context(tryLocsList) { this.tryEntries = [{ tryLoc: "root" }], tryLocsList.forEach(pushTryEntry, this), this.reset(!0); } function values(iterable) { if (iterable) { var iteratorMethod = iterable[iteratorSymbol]; if (iteratorMethod) return iteratorMethod.call(iterable); if ("function" == typeof iterable.next) return iterable; if (!isNaN(iterable.length)) { var i = -1, next = function next() { for (; ++i < iterable.length;) if (hasOwn.call(iterable, i)) return next.value = iterable[i], next.done = !1, next; return next.value = undefined, next.done = !0, next; }; return next.next = next; } } return { next: doneResult }; } function doneResult() { return { value: undefined, done: !0 }; } return GeneratorFunction.prototype = GeneratorFunctionPrototype, defineProperty(Gp, "constructor", { value: GeneratorFunctionPrototype, configurable: !0 }), defineProperty(GeneratorFunctionPrototype, "constructor", { value: GeneratorFunction, configurable: !0 }), GeneratorFunction.displayName = define(GeneratorFunctionPrototype, toStringTagSymbol, "GeneratorFunction"), exports.isGeneratorFunction = function (genFun) { var ctor = "function" == typeof genFun && genFun.constructor; return !!ctor && (ctor === GeneratorFunction || "GeneratorFunction" === (ctor.displayName || ctor.name)); }, exports.mark = function (genFun) { return Object.setPrototypeOf ? Object.setPrototypeOf(genFun, GeneratorFunctionPrototype) : (genFun.__proto__ = GeneratorFunctionPrototype, define(genFun, toStringTagSymbol, "GeneratorFunction")), genFun.prototype = Object.create(Gp), genFun; }, exports.awrap = function (arg) { return { __await: arg }; }, defineIteratorMethods(AsyncIterator.prototype), define(AsyncIterator.prototype, asyncIteratorSymbol, function () { return this; }), exports.AsyncIterator = AsyncIterator, exports.async = function (innerFn, outerFn, self, tryLocsList, PromiseImpl) { void 0 === PromiseImpl && (PromiseImpl = Promise); var iter = new AsyncIterator(wrap(innerFn, outerFn, self, tryLocsList), PromiseImpl); return exports.isGeneratorFunction(outerFn) ? iter : iter.next().then(function (result) { return result.done ? result.value : iter.next(); }); }, defineIteratorMethods(Gp), define(Gp, toStringTagSymbol, "Generator"), define(Gp, iteratorSymbol, function () { return this; }), define(Gp, "toString", function () { return "[object Generator]"; }), exports.keys = function (val) { var object = Object(val), keys = []; for (var key in object) keys.push(key); return keys.reverse(), function next() { for (; keys.length;) { var key = keys.pop(); if (key in object) return next.value = key, next.done = !1, next; } return next.done = !0, next; }; }, exports.values = values, Context.prototype = { constructor: Context, reset: function reset(skipTempReset) { if (this.prev = 0, this.next = 0, this.sent = this._sent = undefined, this.done = !1, this.delegate = null, this.method = "next", this.arg = undefined, this.tryEntries.forEach(resetTryEntry), !skipTempReset) for (var name in this) "t" === name.charAt(0) && hasOwn.call(this, name) && !isNaN(+name.slice(1)) && (this[name] = undefined); }, stop: function stop() { this.done = !0; var rootRecord = this.tryEntries[0].completion; if ("throw" === rootRecord.type) throw rootRecord.arg; return this.rval; }, dispatchException: function dispatchException(exception) { if (this.done) throw exception; var context = this; function handle(loc, caught) { return record.type = "throw", record.arg = exception, context.next = loc, caught && (context.method = "next", context.arg = undefined), !!caught; } for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i], record = entry.completion; if ("root" === entry.tryLoc) return handle("end"); if (entry.tryLoc <= this.prev) { var hasCatch = hasOwn.call(entry, "catchLoc"), hasFinally = hasOwn.call(entry, "finallyLoc"); if (hasCatch && hasFinally) { if (this.prev < entry.catchLoc) return handle(entry.catchLoc, !0); if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc); } else if (hasCatch) { if (this.prev < entry.catchLoc) return handle(entry.catchLoc, !0); } else { if (!hasFinally) throw new Error("try statement without catch or finally"); if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc); } } } }, abrupt: function abrupt(type, arg) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.tryLoc <= this.prev && hasOwn.call(entry, "finallyLoc") && this.prev < entry.finallyLoc) { var finallyEntry = entry; break; } } finallyEntry && ("break" === type || "continue" === type) && finallyEntry.tryLoc <= arg && arg <= finallyEntry.finallyLoc && (finallyEntry = null); var record = finallyEntry ? finallyEntry.completion : {}; return record.type = type, record.arg = arg, finallyEntry ? (this.method = "next", this.next = finallyEntry.finallyLoc, ContinueSentinel) : this.complete(record); }, complete: function complete(record, afterLoc) { if ("throw" === record.type) throw record.arg; return "break" === record.type || "continue" === record.type ? this.next = record.arg : "return" === record.type ? (this.rval = this.arg = record.arg, this.method = "return", this.next = "end") : "normal" === record.type && afterLoc && (this.next = afterLoc), ContinueSentinel; }, finish: function finish(finallyLoc) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.finallyLoc === finallyLoc) return this.complete(entry.completion, entry.afterLoc), resetTryEntry(entry), ContinueSentinel; } }, "catch": function _catch(tryLoc) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.tryLoc === tryLoc) { var record = entry.completion; if ("throw" === record.type) { var thrown = record.arg; resetTryEntry(entry); } return thrown; } } throw new Error("illegal catch attempt"); }, delegateYield: function delegateYield(iterable, resultName, nextLoc) { return this.delegate = { iterator: values(iterable), resultName: resultName, nextLoc: nextLoc }, "next" === this.method && (this.arg = undefined), ContinueSentinel; } }, exports; }
-	var indexStep = 10;
-	var calculateSortOrder = function calculateSortOrder(questionIndex) {
-	  return String(questionIndex * indexStep + indexStep);
+	const indexStep = 10;
+	const DEADLINE_INVALID_ERROR_CODE = 'DEADLINE_INVALID';
+	const calculateSortOrder = questionIndex => {
+		return String(questionIndex * indexStep + indexStep);
 	};
-	var parseData = function parseData(chatId) {
-	  var _App$voteForm = App.voteForm,
-	    questions = _App$voteForm.questions,
-	    settings = _App$voteForm.settings;
-	  var anonymousVote = settings.anonymousVote,
-	    allowRevoking = settings.allowRevoking;
-	  var data = {
-	    chatId: chatId,
-	    'IM_MESSAGE_VOTE_DATA[ANONYMITY]': anonymousVote ? '2' : '1',
-	    'IM_MESSAGE_VOTE_DATA[OPTIONS]': allowRevoking ? '1' : '0'
-	  };
-	  return Object.values(questions).reduce(function (acc, question, questionIndex) {
-	    var questionText = question.questionText,
-	      allowMultipleAnswers = question.allowMultipleAnswers,
-	      answers = question.answers;
-	    var questionKey = "IM_MESSAGE_VOTE_DATA[QUESTIONS][".concat(questionIndex, "]");
-	    acc["".concat(questionKey, "[QUESTION]")] = questionText;
-	    acc["".concat(questionKey, "[C_SORT]")] = calculateSortOrder(questionIndex);
-	    acc["".concat(questionKey, "[QUESTION_TYPE]")] = 'text';
-	    acc["".concat(questionKey, "[FIELD_TYPE]")] = allowMultipleAnswers ? '1' : '0';
-	    Object.values(answers).forEach(function (answer, answerIndex) {
-	      var answerKey = "".concat(questionKey, "[ANSWERS][").concat(answerIndex, "]");
-	      acc["".concat(answerKey, "[MESSAGE]")] = answer;
-	      acc["".concat(answerKey, "[MESSAGE_TYPE]")] = 'text';
-	      acc["".concat(answerKey, "[C_SORT]")] = String(answerIndex * 10 + 10);
-	      acc["".concat(answerKey, "[FIELD_TYPE]")] = '0';
-	    });
-	    return acc;
-	  }, data);
+	const parseData = (chatId, isPollsLifecycleEnabled = false, deadline = null) => {
+		const {
+			questions,
+			settings
+		} = App.voteForm;
+		const {
+			anonymousVote,
+			allowRevoking,
+			allowOwnAnswer
+		} = settings;
+		const data = {
+			chatId,
+			'IM_MESSAGE_VOTE_DATA[ANONYMITY]': anonymousVote ? '2' : '1',
+			'IM_MESSAGE_VOTE_DATA[OPTIONS]': allowRevoking ? '1' : '0'
+		};
+		if (isPollsLifecycleEnabled && allowOwnAnswer === true) {
+			data['IM_MESSAGE_VOTE_DATA[ALLOW_OWN_ANSWER]'] = 'Y';
+		}
+		if (isPollsLifecycleEnabled && deadline) {
+			data['IM_MESSAGE_VOTE_DATA[DEADLINE]'] = vote_component_deadlineSetting.toRfc3339(deadline);
+		}
+		return Object.values(questions).reduce((acc, question, questionIndex) => {
+			const {
+				questionText,
+				allowMultipleAnswers,
+				answers
+			} = question;
+			const questionKey = `IM_MESSAGE_VOTE_DATA[QUESTIONS][${questionIndex}]`;
+			acc[`${questionKey}[QUESTION]`] = questionText;
+			acc[`${questionKey}[C_SORT]`] = calculateSortOrder(questionIndex);
+			acc[`${questionKey}[QUESTION_TYPE]`] = 'text';
+			acc[`${questionKey}[FIELD_TYPE]`] = allowMultipleAnswers ? '1' : '0';
+			Object.values(answers).forEach((answer, answerIndex) => {
+				const answerKey = `${questionKey}[ANSWERS][${answerIndex}]`;
+				acc[`${answerKey}[MESSAGE]`] = answer;
+				acc[`${answerKey}[MESSAGE_TYPE]`] = 'text';
+				acc[`${answerKey}[C_SORT]`] = String(answerIndex * 10 + 10);
+				acc[`${answerKey}[FIELD_TYPE]`] = '0';
+			});
+			return acc;
+		}, data);
 	};
-	var createVote = /*#__PURE__*/function () {
-	  var _ref = babelHelpers.asyncToGenerator( /*#__PURE__*/_regeneratorRuntime$1().mark(function _callee(saveButton, chatId) {
-	    var parsedData, _App$voteForm2, settings, questions, anonymousVote, allowRevoking, _yield$ajax$runAction, data, messageId, _Object$values, _Object$values2, _Object$values2$, answers, allowMultipleAnswers, answersCount, _response$errors, errors, _errors, firstError;
-	    return _regeneratorRuntime$1().wrap(function _callee$(_context) {
-	      while (1) switch (_context.prev = _context.next) {
-	        case 0:
-	          parsedData = parseData(chatId);
-	          _context.prev = 1;
-	          _App$voteForm2 = App.voteForm, settings = _App$voteForm2.settings, questions = _App$voteForm2.questions;
-	          anonymousVote = settings.anonymousVote, allowRevoking = settings.allowRevoking;
-	          _context.next = 6;
-	          return main_core.ajax.runAction('bitrix:vote.Integration.Im.send', {
-	            data: parsedData
-	          });
-	        case 6:
-	          _yield$ajax$runAction = _context.sent;
-	          data = _yield$ajax$runAction.data;
-	          messageId = data.messageId;
-	          vote_analytics.VoteAnalytics.publishVote(anonymousVote, messageId);
-	          _Object$values = Object.values(questions), _Object$values2 = babelHelpers.slicedToArray(_Object$values, 1), _Object$values2$ = _Object$values2[0], answers = _Object$values2$.answers, allowMultipleAnswers = _Object$values2$.allowMultipleAnswers;
-	          answersCount = Object.keys(answers).length;
-	          vote_analytics.VoteAnalytics.setupVote(answersCount, vote_analytics.AnalyticsEvents.setOptions, messageId);
-	          vote_analytics.VoteAnalytics.setupVote(allowMultipleAnswers, vote_analytics.AnalyticsEvents.isMultipleChoice, messageId);
-	          vote_analytics.VoteAnalytics.setupVote(allowRevoking, vote_analytics.AnalyticsEvents.setCancelVote, messageId);
-	          BX.SidePanel.Instance.close();
-	          _context.next = 24;
-	          break;
-	        case 18:
-	          _context.prev = 18;
-	          _context.t0 = _context["catch"](1);
-	          main_core.Dom.removeClass(saveButton, 'ui-btn-wait');
-	          errors = (_response$errors = _context.t0 === null || _context.t0 === void 0 ? void 0 : _context.t0.errors) !== null && _response$errors !== void 0 ? _response$errors : [];
-	          _errors = babelHelpers.slicedToArray(errors, 1), firstError = _errors[0];
-	          if (firstError) {
-	            ui_notification.UI.Notification.Center.notify({
-	              content: firstError.message
-	            });
-	          }
-	        case 24:
-	        case "end":
-	          return _context.stop();
-	      }
-	    }, _callee, null, [[1, 18]]);
-	  }));
-	  return function createVote(_x, _x2) {
-	    return _ref.apply(this, arguments);
-	  };
-	}();
-	var toggleSaveButton = function toggleSaveButton(saveButton) {
-	  main_core.Dom.toggleClass(saveButton, 'ui-btn-disabled');
+	const getPublishErrorText = response => {
+		const [firstError] = response?.errors ?? [];
+		if (firstError?.message && firstError.code !== 'NETWORK_ERROR') {
+			return main_core.Text.encode(firstError.message);
+		}
+		return main_core.Loc.getMessage('VOTE_PUBLISH_ERROR');
 	};
-	var init = function init(chatId) {
-	  var saveButton = document.getElementById('vote-im-edit-slider-button-create');
-	  toggleSaveButton(saveButton);
-	  main_core.Event.bind(saveButton, 'click', function () {
-	    return createVote(saveButton, chatId);
-	  });
-	  var validateHandler = function validateHandler() {
-	    return toggleSaveButton(saveButton);
-	  };
-	  main_core_events.EventEmitter.subscribe('vote-creation-form-validate', validateHandler);
-	  main_core_events.EventEmitter.subscribeOnce('SidePanel.Slider:onDestroy', function () {
-	    main_core_events.EventEmitter.unsubscribe('vote-creation-form-validate', validateHandler);
-	  });
+	const createVote = async (saveButton, chatId, isPollsLifecycleEnabled = false, deadline = null) => {
+		const parsedData = parseData(chatId, isPollsLifecycleEnabled, deadline);
+		let isPublished = false;
+		try {
+			const {
+				settings,
+				questions,
+				deadlineType
+			} = App.voteForm;
+			const {
+				anonymousVote,
+				allowRevoking,
+				allowOwnAnswer
+			} = settings;
+			const {
+				data
+			} = await main_core.ajax.runAction('bitrix:vote.Integration.Im.send', {
+				data: parsedData
+			});
+			isPublished = true;
+			const {
+				messageId
+			} = data;
+			vote_analytics.VoteAnalytics.publishVote(anonymousVote, messageId);
+			const [{
+				answers,
+				allowMultipleAnswers
+			}] = Object.values(questions);
+			const answersCount = Object.keys(answers).length;
+			vote_analytics.VoteAnalytics.setupVote(answersCount, vote_analytics.AnalyticsEvents.setOptions, messageId);
+			vote_analytics.VoteAnalytics.setupVote(allowMultipleAnswers, vote_analytics.AnalyticsEvents.isMultipleChoice, messageId);
+			vote_analytics.VoteAnalytics.setupVote(allowRevoking, vote_analytics.AnalyticsEvents.setCancelVote, messageId);
+			if (isPollsLifecycleEnabled) {
+				vote_analytics.VoteAnalytics.setupVote(allowOwnAnswer === true, vote_analytics.AnalyticsEvents.setOwnAnswer, messageId);
+				vote_analytics.VoteAnalytics.setupVote(deadlineType, vote_analytics.AnalyticsEvents.setTimeLimit, messageId);
+			}
+			BX.SidePanel.Instance.close();
+		} catch (response) {
+			main_core.Dom.removeClass(saveButton, 'ui-btn-wait');
+			if (isPollsLifecycleEnabled && !isPublished) {
+				if (response?.errors?.[0]?.code === DEADLINE_INVALID_ERROR_CODE) {
+					App.voteForm.showDeadlineError();
+					return;
+				}
+				ui_notification.UI.Notification.Center.notify({
+					content: getPublishErrorText(response),
+					autoHide: false,
+					actions: [{
+						title: main_core.Loc.getMessage('VOTE_PUBLISH_RETRY'),
+						events: {
+							click: (event, balloon) => {
+								balloon.close();
+								main_core.Dom.addClass(saveButton, 'ui-btn-wait');
+								publishOrShowValidation(saveButton, chatId);
+							}
+						}
+					}]
+				});
+				return;
+			}
+			const errors = response?.errors ?? [];
+			const [firstError] = errors;
+			if (firstError) {
+				ui_notification.UI.Notification.Center.notify({
+					content: firstError.message
+				});
+			}
+		}
 	};
-	var App = /*#__PURE__*/function () {
-	  function App() {
-	    babelHelpers.classCallCheck(this, App);
-	  }
-	  babelHelpers.createClass(App, null, [{
-	    key: "mount",
-	    value: function mount(formOptions) {
-	      var containerId = formOptions.containerId,
-	        chatId = formOptions.chatId,
-	        rest = babelHelpers.objectWithoutProperties(formOptions, _excluded);
-	      var container = document.getElementById(containerId);
-	      var app = ui_vue3.BitrixVue.createApp(VoteForm, {
-	        options: _objectSpread$2(_objectSpread$2({}, rest), {}, {
-	          minQuestionsCount: 1
-	        })
-	      });
-	      App.voteForm = app.mount(container);
-	      main_core.ready(function () {
-	        return init(chatId);
-	      });
-	    }
-	  }]);
-	  return App;
-	}();
+	const publishOrShowValidation = (saveButton, chatId) => {
+		const {
+			isFormValid,
+			deadlineType,
+			deadlineCustomDate
+		} = App.voteForm;
+		const now = new Date();
+		const isDeadlineValid = deadlineType !== vote_component_deadlineSetting.DeadlineType.custom || vote_component_deadlineSetting.isCustomDeadlineValid(deadlineCustomDate, now);
+		if (isFormValid && isDeadlineValid) {
+			void createVote(saveButton, chatId, true, vote_component_deadlineSetting.calculateDeadline(deadlineType, now, deadlineCustomDate));
+			return;
+		}
+
+		// Both move the focus on the next tick, so the question field, which goes first in the form, is focused last.
+		if (!isDeadlineValid) {
+			App.voteForm.showDeadlineError();
+		}
+		if (!isFormValid) {
+			App.voteForm.showValidation();
+		}
+
+		// The button panel may mark the button as waiting in its own click handler, after this one.
+		setTimeout(() => {
+			main_core.Dom.removeClass(saveButton, 'ui-btn-wait');
+		});
+	};
+	const toggleSaveButton = saveButton => {
+		main_core.Dom.toggleClass(saveButton, 'ui-btn-disabled');
+	};
+	const init = (chatId, isPollsLifecycleEnabled = false) => {
+		const saveButton = document.getElementById('vote-im-edit-slider-button-create');
+		if (isPollsLifecycleEnabled) {
+			main_core.Event.bind(saveButton, 'click', () => publishOrShowValidation(saveButton, chatId));
+			return;
+		}
+		toggleSaveButton(saveButton);
+		main_core.Event.bind(saveButton, 'click', () => createVote(saveButton, chatId));
+		const validateHandler = () => toggleSaveButton(saveButton);
+		main_core_events.EventEmitter.subscribe('vote-creation-form-validate', validateHandler);
+		main_core_events.EventEmitter.subscribeOnce('SidePanel.Slider:onDestroy', () => {
+			main_core_events.EventEmitter.unsubscribe('vote-creation-form-validate', validateHandler);
+		});
+	};
+	class App {
+		static mount(formOptions) {
+			const {
+				containerId,
+				chatId,
+				...rest
+			} = formOptions;
+			const container = document.getElementById(containerId);
+			const app = ui_vue3.BitrixVue.createApp(VoteForm, {
+				options: {
+					...rest,
+					minQuestionsCount: 1
+				}
+			});
+			App.voteForm = app.mount(container);
+			main_core.ready(() => init(chatId, rest.isPollsLifecycleEnabled === true));
+		}
+	}
 
 	exports.App = App;
 
-}((this.BX.Vote.Component = this.BX.Vote.Component || {}),BX,BX.Vue3,BX.Event,BX,BX.UI,BX,BX.Vote));
+})(this.BX.Vote.Component = this.BX.Vote.Component || {}, BX, BX.Event, BX.UI.Notification, BX.Vue3, BX.UI, BX.Vote.Component.Deadline, BX, BX.Vote);

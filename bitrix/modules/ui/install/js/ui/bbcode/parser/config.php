@@ -12,7 +12,7 @@ return [
 		'ui.bbcode.ast-processor',
 		'ui.bbcode.encoder',
 		'ui.bbcode.model',
-		'ui.linkify',
+		'ui.link-parser',
 	],
 	'skip_core' => false,
 ];

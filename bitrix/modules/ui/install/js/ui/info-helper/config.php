@@ -14,6 +14,7 @@ $isCP = Loader::includeModule('intranet');
 return [
 	'css' => 'dist/info-helper.bundle.css',
 	'js' => 'dist/info-helper.bundle.js',
+	'namespace' => 'BX.UI',
 	'rel' => [
 		'main.core',
 		'main.loader',

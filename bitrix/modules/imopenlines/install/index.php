@@ -190,6 +190,8 @@ final class imopenlines extends \CModule
 		$eventManager->registerEventHandler('imopenlines', '\Bitrix\Imopenlines\Model\Queue::OnAfterAdd', 'imopenlines', '\Bitrix\Imopenlines\Widget\Config', 'clearCache');
 		$eventManager->registerEventHandler('imopenlines', '\Bitrix\Imopenlines\Model\Queue::OnAfterDelete', 'imopenlines', '\Bitrix\Imopenlines\Widget\Config', 'clearCache');
 		$eventManager->registerEventHandler('imopenlines', '\Bitrix\Imopenlines\Model\Queue::OnAfterUpdate', 'imopenlines', '\Bitrix\Imopenlines\Widget\Config', 'clearCache');
+		$eventManager->registerEventHandler('main', '\Bitrix\Main\UserConsent\Internals\Agreement::OnAfterUpdate', 'imopenlines', '\Bitrix\Imopenlines\Widget\Config', 'clearCacheByAgreement');
+		$eventManager->registerEventHandler('main', '\Bitrix\Main\UserConsent\Internals\Agreement::OnAfterDelete', 'imopenlines', '\Bitrix\Imopenlines\Widget\Config', 'clearCacheByAgreement');
 
 		//visual constructor
 		$eventManager->registerEventHandler('report', 'onReportCategoryCollect', 'imopenlines', '\Bitrix\ImOpenLines\Integrations\Report\EventHandler', 'onCategoriesCollect');
@@ -582,6 +584,8 @@ final class imopenlines extends \CModule
 		$eventManager->unRegisterEventHandler('imopenlines', '\Bitrix\Imopenlines\Model\Queue::OnAfterAdd', 'imopenlines', '\Bitrix\Imopenlines\Widget\Config', 'clearCache');
 		$eventManager->unRegisterEventHandler('imopenlines', '\Bitrix\Imopenlines\Model\Queue::OnAfterDelete', 'imopenlines', '\Bitrix\Imopenlines\Widget\Config', 'clearCache');
 		$eventManager->unRegisterEventHandler('imopenlines', '\Bitrix\Imopenlines\Model\Queue::OnAfterUpdate', 'imopenlines', '\Bitrix\Imopenlines\Widget\Config', 'clearCache');
+		$eventManager->unRegisterEventHandler('main', '\Bitrix\Main\UserConsent\Internals\Agreement::OnAfterUpdate', 'imopenlines', '\Bitrix\Imopenlines\Widget\Config', 'clearCacheByAgreement');
+		$eventManager->unRegisterEventHandler('main', '\Bitrix\Main\UserConsent\Internals\Agreement::OnAfterDelete', 'imopenlines', '\Bitrix\Imopenlines\Widget\Config', 'clearCacheByAgreement');
 		/** @see AiAssistantAgentActivity::onCollectCustomContext() */
 		$eventManager->unRegisterEventHandler('aiassistant', 'AiAssistantAgentActivity::onCollectCustomContext', 'imopenlines', AiAssistantAgentActivity::class, 'onCollectCustomContext');
 		/** @see SetupTemplateActivity::onProvideSelectors() */

@@ -351,7 +351,7 @@ if (isset($message['__type']))
 			{
 				draftRevisionNode.value = '';
 			}
-			mailForm.showError(BX.Loc.getMessage(wasRestoring ? 'MAIL_DRAFT_RESTORE_ERROR' : 'MAIL_DRAFT_SAVE_ERROR'));
+			mailForm.showError(BX.Loc.getMessage(wasRestoring ? 'MAIL_DRAFT_RESTORE_ERROR' : 'MAIL_DRAFT_SAVE_ERROR_CONTACT_ADMIN'));
 			if (wasRestoring)
 			{
 				mailForm.setDraftLoading(true);
@@ -395,15 +395,22 @@ if (isset($message['__type']))
 
 			if (sendButton)
 			{
-				const initiallyDisabled = sendButton.disabled === true;
 				const initialTitle = sendButton.getAttribute('title');
 				let migrationActive = false;
 				let unsubscribeMigration = null;
 				let selectionRevision = 0;
+				// The button has one shared disabled flag: the draft restore and a running send close it
+				// while they last, so the migration reason is kept here and all three are applied together.
+				const applySendAvailability = function()
+				{
+					sendButton.disabled = migrationActive
+						|| mailForm.__draftBlocked === true
+						|| BX.hasClass(sendButton, 'ui-btn-wait');
+				};
 				const setMigrationActive = function(active)
 				{
 					migrationActive = active === true;
-					sendButton.disabled = migrationActive || initiallyDisabled;
+					applySendAvailability();
 					if (migrationActive)
 					{
 						sendButton.setAttribute('title', BX.Loc.getMessage('MAIL_MIGRATION_ACTION_UNAVAILABLE') || '');
@@ -438,14 +445,15 @@ if (isset($message['__type']))
 					}
 					if (!BX.Mail || !BX.Mail.getMigrationState)
 					{
-						setMigrationActive(true);
+						setMigrationActive(false);
 
 						return;
 					}
 
-					// A local sender stays unavailable until its migration status is read successfully.
-					setMigrationActive(true);
+					// Sending stays available until a migration is known to be active: the server
+					// checks the migration on send anyway, and an unread status must not lock the form.
 					const migrationState = BX.Mail.getMigrationState(mailboxId);
+					setMigrationActive(migrationState.isInitialized() && migrationState.isActive());
 					unsubscribeMigration = migrationState.subscribe(function(change) {
 						if (revision === selectionRevision)
 						{
@@ -462,6 +470,8 @@ if (isset($message['__type']))
 
 				BX.addCustomEvent(mailForm, 'MailForm::from::change', subscribeToSelectedMailbox);
 				subscribeToSelectedMailbox();
+				// The draft restore re-enables the button when it finishes; re-apply the migration reason.
+				draftBootstrapPromise.then(applySendAvailability, applySendAvailability);
 
 				form.addEventListener('submit', function(event) {
 					if (!migrationActive)

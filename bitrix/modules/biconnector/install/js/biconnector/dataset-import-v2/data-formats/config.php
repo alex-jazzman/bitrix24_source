@@ -10,6 +10,7 @@ return [
     'rel' => [
 		'main.core',
 		'main.core.events',
+		'ui.a11y',
 		'ui.sidepanel',
 		'ui.vue3',
 	],

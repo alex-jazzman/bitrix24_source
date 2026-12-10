@@ -6,13 +6,11 @@ const TRAVEL_FRAMES = 6;
 // while it is. A drop is a share change with no transition of its own - the branch it left and the branch
 // it joined are not the same height - so the window is opened by hand around it. Same name the section
 // transition uses (ExpandTransition), one panel to a page.
+// Transformed rows extend the scrollable overflow, so the scrollbar is hidden while they move.
+const TRAVELING_CLASS = 'is-row-traveling';
 const PANEL_ANIMATING_CLASS = 'is-section-animating';
 const BRANCH_ANIMATING_CLASS = 'is-expand-animating';
 const MOTION_MS = 320;
-
-// While the rows are in flight the area they scroll is longer than the list it holds - a transform counts
-// towards the scrollable overflow - and the vertical thumb would appear for the length of the flight.
-const TRAVELING_CLASS = 'is-row-traveling';
 
 let motionTimer = 0;
 
@@ -277,6 +275,9 @@ function playTravel(area: ?HTMLElement, id: number | null, before: Map, framesLe
 	const moved = [];
 	const arrived = [];
 	const levelChanged = [];
+	// Every row is measured before any of them is sent back: a style written between two reads made each
+	// read lay the whole tree out again, once per row of a branch that changed its level.
+	const sent = [];
 	for (const row of scope.querySelectorAll(TRAVELLING_ROWS))
 	{
 		if (!(row instanceof HTMLElement))
@@ -309,36 +310,42 @@ function playTravel(area: ?HTMLElement, id: number | null, before: Map, framesLe
 		// slides under its new parent over the same time a row takes to travel.
 		const spacer = row.querySelector('.tree-row__indent');
 		const indent = spacer instanceof HTMLElement ? spacer.getBoundingClientRect().width : null;
-		if (
-			spacer instanceof HTMLElement
+		const isLevelChanged = spacer instanceof HTMLElement
 			&& typeof indent === 'number'
 			&& typeof previous.indent === 'number'
 			&& Math.abs(previous.indent - indent) >= 1
-		)
-		{
-			spacer.style.transition = 'none';
-			spacer.style.width = `${previous.indent}px`;
-			levelChanged.push({ spacer, to: indent });
-		}
+		;
 
 		const rect = row.getBoundingClientRect();
 		const dx = previous.left - rect.left;
 		const dy = previous.top - rect.top;
-		if (Math.abs(dx) < 1 && Math.abs(dy) < 1)
-		{
-			continue;
-		}
-
+		const isStill = Math.abs(dx) < 1 && Math.abs(dy) < 1;
 		// Where a row came from off screen - a branch that had to be scrolled to, a section of its own -
 		// there is no travel to show, only a row flying in from beyond the edge.
-		if (Math.abs(dx) > limit || Math.abs(dy) > limit)
+		const isOffScreen = Math.abs(dx) > limit || Math.abs(dy) > limit;
+
+		sent.push({
+			row,
+			level: isLevelChanged ? { spacer, from: previous.indent, to: indent } : null,
+			offset: isStill || isOffScreen ? null : { dx, dy },
+		});
+	}
+
+	for (const { row, level, offset } of sent)
+	{
+		if (level !== null)
 		{
-			continue;
+			level.spacer.style.transition = 'none';
+			level.spacer.style.width = `${level.from}px`;
+			levelChanged.push({ spacer: level.spacer, to: level.to });
 		}
 
-		row.style.transition = 'none';
-		row.style.transform = `translate(${dx}px, ${dy}px)`;
-		moved.push(row);
+		if (offset !== null)
+		{
+			row.style.transition = 'none';
+			row.style.transform = `translate(${offset.dx}px, ${offset.dy}px)`;
+			moved.push(row);
+		}
 	}
 
 	// A level changed with no row moving anywhere is motion too, and the only motion this drop has.

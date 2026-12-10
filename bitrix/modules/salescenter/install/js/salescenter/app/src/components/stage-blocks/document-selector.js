@@ -2,6 +2,7 @@ import {Loc, Uri} from 'main.core';
 import {StatusTypes as Status} from 'salescenter.component.stage-block';
 import {MenuManager} from "main.popup";
 import {Manager} from 'salescenter.manager';
+import { bindMenuButton, withMenuDefaults } from 'salescenter.a11y';
 import {Block} from 'salescenter.component.stage-block';
 import {StageMixin} from "./stage-mixin";
 import "ui.icons.disk";
@@ -22,6 +23,12 @@ const DocumentSelector = {
 	mixins: [StageMixin],
 	components: {
 		'stage-block-item':	Block,
+	},
+	data()
+	{
+		return {
+			isMenuOpened: false,
+		};
 	},
 	computed: {
 		status()
@@ -91,6 +98,10 @@ const DocumentSelector = {
 
 			return isWithStamps;
 		},
+		hasMenu(): boolean
+		{
+			return this.getCurrentDocument() !== null;
+		},
 		hasData()
 		{
 			const document = this.getCurrentDocument();
@@ -102,29 +113,51 @@ const DocumentSelector = {
 		})
 	},
 	methods: {
-		handleDocumentClick({target})
+		handleDocumentClick()
 		{
 			if (this.getCurrentDocument() !== null)
 			{
-				this.openSelectorMenu(target);
+				this.openSelectorMenu(this.$refs.selectorNode);
 			}
 			else
 			{
 				this.openTemplatesList();
 			}
 		},
+		handleDocumentKeydown(event: KeyboardEvent)
+		{
+			if (['Enter', ' ', 'ArrowDown'].includes(event.key))
+			{
+				event.preventDefault();
+				this.handleDocumentClick();
+			}
+		},
 		openSelectorMenu(bindElement)
 		{
-			MenuManager.show({
-				id: 'payment-document-selector',
-				bindElement,
-				items: this.prepareSelectorMenuItems(),
-				closeByEsc: true,
-				cacheable: false,
+			this.closeSelectorMenu();
+
+			const menu = MenuManager.create(withMenuDefaults(
+				{
+					id: 'payment-document-selector',
+					bindElement,
+					items: this.prepareSelectorMenuItems(),
+					closeByEsc: true,
+					cacheable: false,
+				},
+				Loc.getMessage('SALESCENTER_A11Y_DOCUMENT_MENU_ARIA'),
+			));
+			bindMenuButton(bindElement, menu);
+			menu.subscribe('onShow', () => {
+				this.isMenuOpened = true;
 			});
+			menu.subscribe('onClose', () => {
+				this.isMenuOpened = false;
+			});
+			menu.show();
 		},
 		closeSelectorMenu()
 		{
+			MenuManager.getMenuById('payment-document-selector')?.close();
 			MenuManager.destroy('payment-document-selector');
 		},
 		prepareSelectorMenuItems()
@@ -320,7 +353,12 @@ const DocumentSelector = {
 								<div 
 									ref="selectorNode"
 									class="salescenter-app-payment-item-container-document-selector-title-button"
+									role="button"
+									tabindex="0"
+									:aria-haspopup="hasMenu ? 'menu' : null"
+									:aria-expanded="hasMenu ? String(isMenuOpened) : null"
 									@click="handleDocumentClick"
+									@keydown="handleDocumentKeydown"
 								>{{getDocumentTitle}}</div>
 								<div class="salescenter-app-payment-item-container-document-selector-title-sign">{{withStamps}}</div>
 							</div>

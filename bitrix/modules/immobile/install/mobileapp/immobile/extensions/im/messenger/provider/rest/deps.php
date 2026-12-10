@@ -22,6 +22,7 @@ return [
 		'./src/user',
 		'./src/openlines',
 		'./src/copilot',
+		'./src/comment',
 		'./src/onboarding',
 		'./src/ai-task',
 	],

@@ -1,3 +1,16 @@
+/*
+ * Third-party notice
+ *
+ * Derived from Jitsi Meet, react/features/base/util/math.ts
+ * https://github.com/jitsi/jitsi-meet
+ * Jitsi project contributors (8x8, Inc.). Copyright (c) 2013 ESTOS GmbH. Copyright (c) 2013 BlueJimp SARL.
+ * Licensed under the Apache License, Version 2.0:
+ * https://raw.githubusercontent.com/jitsi/jitsi-meet/master/LICENSE
+ *
+ * Modified by Bitrix24: ported from TypeScript to JavaScript.
+ *
+ * Full notices: /bitrix/js/call/THIRD_PARTY_NOTICES.txt
+ */
 /**
  * Compute the greatest common divisor using Euclid's algorithm.
  *

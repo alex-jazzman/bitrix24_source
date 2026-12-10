@@ -15,6 +15,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			hint: ui_vue3_directives_hint.hint
 		},
 		inject: {
+			task: {
+				default: null
+			},
 			taskId: {}
 		},
 		props: {
@@ -66,7 +69,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					return;
 				}
 				main_core_events.EventEmitter.emit(tasks_v2_const.EventName.OpenTemplateHistory, {
-					templateId: this.templateId
+					templateId: this.templateId,
+					templateName: this.task?.title ?? ''
 				});
 			},
 			handleKeydown(event) {

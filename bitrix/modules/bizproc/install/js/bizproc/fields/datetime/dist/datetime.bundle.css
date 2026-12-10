@@ -1,7 +1,12 @@
+/* The row holds the pair of insert buttons, and the pair stands in the reserve of the field: the
+   padding is what keeps the control of this type ending on the boundary of that reserve whether
+   the buttons are drawn there or not (see fields/src/style.css). */
 .bizproc-fields-datetime-row {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: var(--ui-space-inline-xs);
+	padding-right: var(--bizproc-fields-insert-reserve);
 }
 
 .bizproc-fields-datetime {
@@ -9,17 +14,23 @@
 	display: flex;
 	align-items: center;
 	box-sizing: border-box;
-	/* 32px: mockup control height; DS has no control-height size token. */
-	height: 32px;
+	/* The frame holds two inputs and shrinks with the field: without this the flex minimum of its
+	   content would hold the row open, and the zone select behind it would be pushed out of the
+	   reserve the field keeps on its right (the frame of `date` resets the same). */
+	min-width: 0;
+	/* 34px: the M size of ui.system.input, the one control height of every field type; DS has no
+	   control-height size token. */
+	height: 34px;
 	padding: 0 10px;
-	border: 1px solid var(--ui-color-base-6);
+	border: 1px solid var(--ui-color-base-5);
 	border-radius: var(--ui-border-radius-sm);
 	background: var(--ui-color-bg-content-primary);
 	transition: border-color .15s ease;
 }
 
+/* Focus as on ui.system.input: the frame alone, in the active colour of the input. */
 .bizproc-fields-datetime:focus-within {
-	border-color: var(--ui-color-accent-main-primary);
+	border-color: var(--ui-color-accent-main-link);
 }
 
 .bizproc-fields-datetime__input {
@@ -32,11 +43,11 @@
 	/* N-1 exception: font-family is required to reset browser default for <input>;
 	   --ui-font-family-primary is not a standard DS token - inherit is the DS-compliant fallback. */
 	font-family: inherit;
-	font-size: var(--ui-font-size-sm);
+	font-size: var(--ui-font-size-md);
 	font-weight: var(--ui-font-weight-normal);
-	/* 20px: --ui-font-line-height-* are unitless ratios, none of which yields 20px on a 13px font. */
-	line-height: 20px;
-	color: var(--ui-color-base-2);
+	/* Font, line and colour of the value of ui.system.input, size M. */
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-base-1);
 	cursor: pointer;
 }
 
@@ -58,6 +69,16 @@
 	cursor: pointer;
 }
 
+/* The hover of an action button inside ui.system.input (.--ui-hoverable-overlay): the icon colour
+   mixed with the hover overlay of the design tokens. */
+.bizproc-fields-datetime__calendar:hover {
+	--ui-icon-set__icon-color: color-mix(
+		in srgb,
+		var(--ui-color-design-outline-content-icon-secondary) 100%,
+		var(--ui-color-bg-state-hover-default-overlay-hex) var(--ui-color-bg-state-hover-default-overlay-opacity)
+	);
+}
+
 .bizproc-fields-datetime__calendar .ui-icon-set {
 	--ui-icon-set__icon-size: 20px;
 }
@@ -69,26 +90,67 @@
 .bizproc-fields-datetime-row .bizproc-type-control-date-lc {
 	flex: 0 1 auto;
 	box-sizing: border-box;
+	/* The legacy stylesheet gives this select a 155px minimum too, and a flex item does not shrink
+	   below its minimum: left as it is, the select would stand past the right edge of the field. */
+	min-width: 0;
+	/* The legacy stylesheet of the module gives this select a 10px right margin
+	   (bizproc/install/js/bizproc/css/fieldtype.css), and the select is the carrier of the right
+	   edge of this type: the margin would leave it short of the reserve the field holds. */
+	margin-right: 0;
 	max-width: 240px;
-	height: 32px;
-	padding: 0 10px;
-	border: 1px solid var(--ui-color-base-6);
+	height: 34px;
+	/* Room on the right for the chevron laid over the select (see below). */
+	padding: 0 calc(var(--ui-space-inset-xs) + 20px + var(--ui-space-inline-2xs)) 0 10px;
+	border: 1px solid var(--ui-color-base-5);
 	border-radius: var(--ui-border-radius-sm);
 	background: var(--ui-color-bg-content-primary);
-	font-size: var(--ui-font-size-sm);
-	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-md);
+	color: var(--ui-color-base-1);
 	cursor: pointer;
 }
 
-.bizproc-fields-datetime--readonly {
-	background: var(--ui-color-design-disabled-bg);
-	border-color: var(--ui-color-design-disabled-stroke);
+/* The chevron of the dropdown of ui.system.input, the one the select field draws: base-2, laid over
+   the right end of the zone select - the select is the last control of the row and ends on the
+   boundary of the reserve. Clicks pass through to the select. */
+.bizproc-fields-datetime__zone-chevron {
+	position: absolute;
+	top: 50%;
+	right: calc(var(--bizproc-fields-insert-reserve) + var(--ui-space-inset-xs));
+	transform: translateY(-50%);
+	/* 20px: DS icon glyph size, as the chevron of the select field. */
+	--ui-icon-set__icon-size: 20px;
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+	pointer-events: none;
 }
 
-.bizproc-fields-datetime--readonly:focus-within {
-	border-color: var(--ui-color-accent-main-primary);
+.bizproc-type-control-date-lc.--disabled + .bizproc-fields-datetime__zone-chevron {
+	--ui-icon-set__icon-color: var(--ui-color-base-5);
 }
 
+/* Read-only looks like an editable field, as the read-only state of ui.system.input does: no fill
+   and no frame of its own, focus showing on the border the same way. Only the cursor tells it apart. */
 .bizproc-fields-datetime--readonly .bizproc-fields-datetime__input {
 	cursor: default;
+}
+
+/* The time zone select stands outside the box of the date, so the states of the box do not reach
+   it: it takes the same two of ui.system.input on its own (see fields/src/style.css). */
+/* A read-only field takes its time zone select `disabled` (see lib/timezone), and the browser dims a
+   disabled select on its own: read-only looks like an editable field, as ui.system.input does. */
+.bizproc-fields-datetime-row .bizproc-type-control-date-lc:disabled:not(.--disabled) {
+	opacity: 1;
+	color: var(--ui-color-base-1);
+	cursor: default;
+}
+
+.bizproc-fields-datetime-row .bizproc-type-control-date-lc.--error {
+	border-color: var(--ui-color-accent-main-alert);
+}
+
+.bizproc-fields-datetime-row .bizproc-type-control-date-lc.--disabled {
+	border-color: var(--ui-color-base-6);
+	opacity: 1;
+	background: var(--ui-color-accent-soft-grey-2);
+	color: var(--ui-color-base-5);
+	pointer-events: none;
 }

@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, ui_vue, main_core, salescenter_manager, ui_ears, location_core, location_widget, ui_notification, main_popup, salescenter_component_stageBlock_hint) {
+(function (exports, ui_vue, main_core, salescenter_manager, ui_ears, main_core_events, salescenter_a11y, location_core, location_widget, ui_notification, main_popup, salescenter_component_stageBlock_hint) {
 	'use strict';
 
 	var StringControl = {
@@ -17,6 +17,11 @@ this.BX = this.BX || {};
 			},
 			options: {
 				required: false
+			},
+			disabled: {
+				required: false,
+				type: Boolean,
+				default: false
 			}
 		},
 		created() {
@@ -40,8 +45,23 @@ this.BX = this.BX || {};
 		},
 		template: `
 		<div class="ui-ctl ui-ctl-w100">
-			<textarea v-if="isMultiline" @input="onInput" :name="name" class="ui-ctl-element salescenter-delivery-comment-textarea" rows="1">{{value}}</textarea>
-			<input v-else @input="onInput" type="text" :name="name" :value="value" class="ui-ctl-element ui-ctl-textbox" />
+			<textarea
+				v-if="isMultiline"
+				@input="onInput"
+				:name="name"
+				:disabled="disabled"
+				class="ui-ctl-element salescenter-delivery-comment-textarea"
+				rows="1"
+			>{{value}}</textarea>
+			<input
+				v-else
+				@input="onInput"
+				type="text"
+				:name="name"
+				:value="value"
+				:disabled="disabled"
+				class="ui-ctl-element ui-ctl-textbox"
+			/>
 		</div>					
 	`
 	};
@@ -104,6 +124,11 @@ this.BX = this.BX || {};
 			isStartMarker: {
 				type: Boolean,
 				required: true
+			},
+			disabled: {
+				required: false,
+				type: Boolean,
+				default: false
 			}
 		},
 		data() {
@@ -115,13 +140,28 @@ this.BX = this.BX || {};
 				isLoading: false,
 				editMode: false,
 				addressWidgetState: null,
-				enteredAddresses: []
+				enteredAddresses: [],
+				labelId: null,
+				viewId: `salescenter-delivery-address-view-${main_core.Text.getRandom(8)}`
 			};
 		},
 		methods: {
 			switchToEditMode() {
+				if (this.disabled) {
+					return;
+				}
 				this.showMap();
 				this.editMode = true;
+			},
+			switchToEditModeByKeyboard() {
+				if (this.disabled) {
+					return;
+				}
+				this.switchToEditMode();
+				// the view node is hidden after the switch, so the focus goes to the revealed input
+				this.$nextTick(() => {
+					this.$refs['input-node'].focus();
+				});
 			},
 			clarifyAddress() {
 				setTimeout(() => {
@@ -189,6 +229,100 @@ this.BX = this.BX || {};
 				};
 			},
 			/**
+			 * Combobox Methods
+			 */
+			initCombobox() {
+				const input = this.$refs['input-node'];
+				main_core.Dom.attr(input, {
+					role: 'combobox',
+					'aria-autocomplete': 'list',
+					'aria-expanded': 'false'
+				});
+				const labelNode = this.$el.closest('.salescenter-delivery-path-item')?.querySelector('.salescenter-delivery-path-title');
+				if (labelNode) {
+					if (!labelNode.id) {
+						labelNode.id = `salescenter-delivery-address-label-${main_core.Text.getRandom(8)}`;
+					}
+					main_core.Dom.attr(input, 'aria-labelledby', labelNode.id);
+					this.labelId = labelNode.id;
+				}
+				this.promptMenu = null;
+				this.isOpeningByKeyboard = false;
+				this.onPromptMenuShow = event => this.syncPromptMenuState(event.getTarget(), true);
+				this.onPromptMenuClose = event => this.syncPromptMenuState(event.getTarget(), false);
+				main_core_events.EventEmitter.subscribe('BX.Main.Menu:onShow', this.onPromptMenuShow);
+				main_core_events.EventEmitter.subscribe('BX.Main.Menu:onClose', this.onPromptMenuClose);
+				main_core_events.EventEmitter.subscribe('BX.Main.Menu:onDestroy', this.onPromptMenuClose);
+				this.onComboboxKeyDown = this.handleComboboxKeyDown.bind(this);
+				this.onComboboxKeyUp = this.handleComboboxKeyUp.bind(this);
+				main_core.Event.bind(input, 'keydown', this.onComboboxKeyDown);
+				// the capture phase on the wrapper runs before the widget handlers of the input
+				main_core.Event.bind(this.$refs['autocomplete-menu'], 'keyup', this.onComboboxKeyUp, true);
+			},
+			destroyCombobox() {
+				if (!this.onComboboxKeyDown) {
+					return;
+				}
+				main_core_events.EventEmitter.unsubscribe('BX.Main.Menu:onShow', this.onPromptMenuShow);
+				main_core_events.EventEmitter.unsubscribe('BX.Main.Menu:onClose', this.onPromptMenuClose);
+				main_core_events.EventEmitter.unsubscribe('BX.Main.Menu:onDestroy', this.onPromptMenuClose);
+				main_core.Event.unbind(this.$refs['input-node'], 'keydown', this.onComboboxKeyDown);
+				main_core.Event.unbind(this.$refs['autocomplete-menu'], 'keyup', this.onComboboxKeyUp, true);
+				this.onComboboxKeyDown = null;
+			},
+			syncPromptMenuState(menu, isShown) {
+				if (!menu || menu.bindElement !== this.$refs['autocomplete-menu']) {
+					return;
+				}
+				const input = this.$refs['input-node'];
+				if (isShown) {
+					this.promptMenu = menu;
+					main_core.Dom.attr(input, {
+						'aria-expanded': 'true',
+						'aria-controls': menu.getPopupWindow().getPopupContainer().id || null
+					});
+					return;
+				}
+				main_core.Dom.attr(input, {
+					'aria-expanded': 'false',
+					'aria-controls': null
+				});
+			},
+			isPromptMenuShown() {
+				return Boolean(this.promptMenu) && !this.promptMenu.getPopupWindow().isDestroyed() && this.promptMenu.isShown();
+			},
+			handleComboboxKeyDown(event) {
+				if (event.key === 'ArrowDown' && !this.isPromptMenuShown()) {
+					event.preventDefault();
+					this.isOpeningByKeyboard = true;
+					this.openPromptMenu();
+					return;
+				}
+				if (event.key === 'Enter' && this.isPromptMenuShown()) {
+					// Enter picks the option on keyup in the widget and must not submit the form
+					event.preventDefault();
+					event.stopPropagation();
+				}
+			},
+			handleComboboxKeyUp(event) {
+				if (event.key === 'ArrowDown' && this.isOpeningByKeyboard) {
+					// the key that opened the list must not move the choice in the widget
+					this.isOpeningByKeyboard = false;
+					event.stopPropagation();
+				}
+			},
+			openPromptMenu() {
+				if (this.$refs['input-node'].value.length === 0) {
+					// the widget itself offers the preset addresses on a key released in the empty input
+					this.isOpeningByKeyboard = false;
+					return;
+				}
+				const menu = this.promptMenu;
+				if (menu && !menu.getPopupWindow().isDestroyed() && menu.menuItems.length > 0) {
+					menu.show();
+				}
+			},
+			/**
 			 * Map Feature Methods
 			 */
 			getMap() {
@@ -229,6 +363,9 @@ this.BX = this.BX || {};
 			isEditMode() {
 				return this.editMode || !this.value;
 			},
+			viewLabelledBy() {
+				return this.labelId ? `${this.labelId} ${this.viewId}` : null;
+			},
 			wrapperClass() {
 				return {
 					'ui-ctl': true,
@@ -255,6 +392,13 @@ this.BX = this.BX || {};
 			},
 			localize() {
 				return ui_vue.Vue.getFilteredPhrases('SALE_DELIVERY_SERVICE_SELECTOR_');
+			}
+		},
+		watch: {
+			needsClarification(value, oldValue) {
+				if (value && !oldValue) {
+					salescenter_a11y.announceError(this.localize.SALE_DELIVERY_SERVICE_SELECTOR_CLARIFY_ADDRESS);
+				}
 			}
 		},
 		mounted() {
@@ -360,6 +504,10 @@ this.BX = this.BX || {};
 				controlWrapper: this.$refs['autocomplete-menu']
 			});
 			this.syncRightIcon();
+			this.initCombobox();
+		},
+		beforeDestroy() {
+			this.destroyCombobox();
 		},
 		template: `
 		<div class="salescenter-delivery-path-control">
@@ -382,6 +530,7 @@ this.BX = this.BX || {};
 									@click="onControlClicked"
 									@focus="onControlFocus"
 									ref="input-node"
+									:disabled="disabled"
 									type="text"
 									class="ui-ctl-element"
 									:class="{ '--error': needsClarification }"
@@ -409,8 +558,15 @@ this.BX = this.BX || {};
 						<div v-show="!isEditMode" class="sale-address-control-path-input-wrapper">
 							<span
 								@click="switchToEditMode"
-								type="text"
-								class="ui-ctl-element ui-ctl-textbox sale-address-control-path-input"
+								@keydown.enter.prevent="switchToEditModeByKeyboard"
+								@keydown.space.prevent="switchToEditModeByKeyboard"
+								:id="viewId"
+								:aria-labelledby="viewLabelledBy"
+								role="button"
+								:tabindex="disabled ? -1 : 0"
+								:aria-disabled="disabled ? 'true' : null"
+								class="ui-ctl-element ui-ctl-textbox sale-address-control-path-input
+									salescenter-a11y-focusable"
 								contenteditable="false"
 								v-html="addressFormatted"
 							></span>
@@ -430,6 +586,11 @@ this.BX = this.BX || {};
 			},
 			initValue: {
 				required: false
+			},
+			disabled: {
+				required: false,
+				type: Boolean,
+				default: false
 			}
 		},
 		created() {
@@ -448,12 +609,19 @@ this.BX = this.BX || {};
 		},
 		template: `
 		<label class="salescenter-delivery-selector salescenter-delivery-selector--hover salescenter-delivery-selector--checkbox">
-			<input @change="onChange" :checked="value == 'Y' ? true : false" type="checkbox" value="Y" />
+			<input
+				@change="onChange"
+				:checked="value == 'Y' ? true : false"
+				:disabled="disabled"
+				type="checkbox"
+				value="Y"
+			/>
 			<span class="salescenter-delivery-selector-text">{{name}}</span>
 		</label>
 	`
 	};
 
+	const OPEN_KEYS = new Set(['Enter', ' ', 'Spacebar', 'ArrowDown']);
 	var DropdownService = {
 		props: {
 			name: {
@@ -465,10 +633,18 @@ this.BX = this.BX || {};
 			options: {
 				required: true,
 				type: Array
+			},
+			disabled: {
+				required: false,
+				type: Boolean,
+				default: false
 			}
 		},
 		created() {
 			this.value = this.initValue;
+		},
+		beforeDestroy() {
+			this.popupMenu?.destroy();
 		},
 		data() {
 			return {
@@ -483,6 +659,13 @@ this.BX = this.BX || {};
 				}
 				return selectedItem.title;
 			},
+			getButtonLabel() {
+				const selectedItem = this.getSelectedItem();
+				if (!this.name || !selectedItem || selectedItem.id === 'null') {
+					return null;
+				}
+				return `${this.name}: ${selectedItem.title}`;
+			},
 			getSelectedItem() {
 				for (let option of this.options) {
 					if (option.id === this.value) {
@@ -491,7 +674,18 @@ this.BX = this.BX || {};
 				}
 				return null;
 			},
-			showPopupMenu(e) {
+			onKeyDown(event) {
+				if (this.disabled || !OPEN_KEYS.has(event.key)) {
+					return;
+				}
+				event.preventDefault();
+				this.showPopupMenu();
+				this.popupMenu.getNavigation()?.focusFirst();
+			},
+			showPopupMenu() {
+				if (this.disabled) {
+					return;
+				}
 				let menuItems = [];
 				for (let option of this.options) {
 					menuItems.push({
@@ -503,23 +697,74 @@ this.BX = this.BX || {};
 						}
 					});
 				}
-				this.popupMenu = new main_popup.Menu({
-					bindElement: e.target,
+				this.popupMenu?.destroy();
+				this.popupMenu = new main_popup.Menu(salescenter_a11y.withMenuDefaults({
+					bindElement: this.$el,
 					items: menuItems,
 					angle: true,
 					closeByEsc: true,
 					offsetLeft: 40
-				});
+				}, main_core.Loc.getMessage('SALESCENTER_A11Y_DELIVERY_SERVICE_MENU_ARIA')));
+				salescenter_a11y.bindMenuButton(this.$el, this.popupMenu);
 				this.popupMenu.show();
 			}
 		},
 		template: `
-		<div @click="showPopupMenu($event)" class="salescenter-delivery-selector salescenter-delivery-selector--dropdown">
+		<div
+			@click="showPopupMenu"
+			@keydown="onKeyDown"
+			role="button"
+			:tabindex="disabled ? -1 : 0"
+			:aria-disabled="disabled ? 'true' : null"
+			:aria-label="getButtonLabel()"
+			aria-haspopup="menu"
+			aria-expanded="false"
+			class="salescenter-delivery-selector salescenter-delivery-selector--dropdown"
+		>
 			<span class="salescenter-delivery-selector-text">{{getSelectedItemTitle()}}</span>
 		</div>
 	`
 	};
 
+	// Room around a card for its focus ring: ring width, ring offset and a selected card's thicker border.
+	const FOCUS_RING_ROOM = 6;
+
+	/**
+	 * Scrolls a horizontal ui.ears carousel so that the focused card and its focus ring are not hidden
+	 * by the edges of the carousel or by its ears. Does nothing when the carousel does not scroll.
+	 */
+	function revealCarouselItem(container, item) {
+		const viewWidth = container.clientWidth;
+		const maxScroll = container.scrollWidth - viewWidth;
+		if (maxScroll <= 0) {
+			return;
+		}
+		const containerRect = container.getBoundingClientRect();
+		const itemRect = item.getBoundingClientRect();
+		const left = itemRect.left - containerRect.left - container.clientLeft;
+		const right = left + itemRect.width;
+		const ear = container.parentElement?.querySelector(':scope > .ui-ear');
+		let inset = FOCUS_RING_ROOM + (ear ? ear.offsetWidth : 0);
+		if (itemRect.width + 2 * inset > viewWidth) {
+			inset = FOCUS_RING_ROOM;
+		}
+		let target = container.scrollLeft;
+		if (left < inset) {
+			target += left - inset;
+		} else if (right > viewWidth - inset) {
+			target += right - viewWidth + inset;
+		}
+		target = Math.min(Math.max(Math.round(target), 0), maxScroll);
+		if (target !== container.scrollLeft) {
+			container.scrollTo({
+				left: target
+			});
+		}
+	}
+
+	// An option chosen by a click or a key is applied at once; the price is calculated after the choices stop.
+	const CHOICE_CALCULATION_DELAY = 500;
+	let instanceCounter = 0;
 	const DeliverySelector = {
 		components: {
 			/**
@@ -612,6 +857,7 @@ this.BX = this.BX || {};
 				 */
 				estimatedDeliveryPrice: null,
 				enteredDeliveryPrice: null,
+				loadErrors: [],
 				/**
 				 * Responsible User
 				 */
@@ -622,6 +868,8 @@ this.BX = this.BX || {};
 				isCalculated: false,
 				isCalculating: false,
 				calculateErrors: [],
+				announcedDeliveryPrice: null,
+				isChoiceCalculationPending: false,
 				restrictionsHintPopup: null
 			};
 		},
@@ -722,11 +970,19 @@ this.BX = this.BX || {};
 					}).init();
 					this.emitChange();
 					this.recalculateRelatedServiceAvailabilities();
+				}).catch(result => {
+					this.loadErrors = (result?.errors ?? []).map(item => item.message).filter(Boolean);
+					salescenter_a11y.announceError(this.loadErrors.join(' '));
 				});
 			},
 			calculate() {
 				if (!this.isCalculatingAllowed) {
 					return;
+				}
+				const calculateButton = this.$refs?.calculateButton;
+				if (calculateButton && document.activeElement === calculateButton) {
+					// the button is hidden while the price is calculated, so the focus is returned to it afterwards
+					this.shouldRestoreCalculateButtonFocus = true;
 				}
 				this.isCalculating = true;
 				let calculationFinallyCallback = (status, payload) => {
@@ -743,19 +999,75 @@ this.BX = this.BX || {};
 				main_core.ajax.runAction(this.action, {
 					data: actionData
 				}).then(result => {
+					if (this.isChoiceCalculationPending) {
+						// a newer choice is waiting: the price of the previous option must not be shown or announced
+						this.isCalculating = false;
+						this.runPendingChoiceCalculation();
+						return;
+					}
 					let deliveryPrice = result.data.deliveryPrice;
 					this.estimatedDeliveryPrice = deliveryPrice;
 					this.enteredDeliveryPrice = deliveryPrice;
 					this.calculateErrors = [];
 					calculationFinallyCallback();
+					this.announceDeliveryPrice(deliveryPrice);
 				}).catch(result => {
+					if (this.isChoiceCalculationPending) {
+						this.isCalculating = false;
+						this.runPendingChoiceCalculation();
+						return;
+					}
 					this.estimatedDeliveryPrice = null;
 					this.enteredDeliveryPrice = 0.00;
 					this.calculateErrors = result.errors.map(item => item.message);
 					calculationFinallyCallback();
+					this.announcedDeliveryPrice = null;
+					salescenter_a11y.announceError(this.calculateErrors.join(' '));
 				});
 			},
+			scheduleChoiceCalculation() {
+				clearTimeout(this.choiceCalculationTimer);
+				this.isChoiceCalculationPending = true;
+				this.choiceCalculationTimer = setTimeout(() => {
+					this.choiceCalculationTimer = null;
+					if (!this.isCalculating) {
+						this.runPendingChoiceCalculation();
+					}
+				}, CHOICE_CALCULATION_DELAY);
+			},
+			runPendingChoiceCalculation() {
+				if (this.choiceCalculationTimer) {
+					return;
+				}
+				this.isChoiceCalculationPending = false;
+				this.calculate();
+			},
+			onEnteredDeliveryPriceCommitted() {
+				this.announceDeliveryPrice(this.deliveryPrice);
+			},
+			announceDeliveryPrice(price) {
+				if (price === null || price === undefined || price === '') {
+					return;
+				}
+				const priceValue = Number(price);
+				if (Number.isNaN(priceValue) || priceValue === this.announcedDeliveryPrice) {
+					return;
+				}
+				this.announcedDeliveryPrice = priceValue;
+				const formattedPrice = this.toPlainText(`${this.formatMoney(priceValue)} ${this.currencySymbol}`);
+				salescenter_a11y.announceValue(main_core.Loc.getMessage('SALESCENTER_A11Y_DELIVERY_PRICE_ARIA', {
+					'#PRICE#': formattedPrice
+				}));
+			},
+			toPlainText(html) {
+				// the money format and the currency symbol may contain entities and markup
+				const text = new DOMParser().parseFromString(html, 'text/html').body.textContent;
+				return text.replaceAll(/\s+/g, ' ').trim();
+			},
 			openChangeResponsibleDialog(event) {
+				if (this.isSelectorDisabled()) {
+					return;
+				}
 				let self = this;
 				if (typeof this._userEditor === 'undefined') {
 					this._userEditor = new BX.Crm.EntityEditorUserSelector();
@@ -773,7 +1085,7 @@ this.BX = this.BX || {};
 				this._userEditor.open(event.target.parentElement);
 			},
 			onDeliveryServiceChanged(deliveryService, selfCall = false) {
-				if (!this.isServiceAvailable(deliveryService) && !selfCall) {
+				if (!selfCall && !this.isServiceSelectable(deliveryService)) {
 					return;
 				}
 				if (!deliveryService.parentId && deliveryService.profiles.length > 0) {
@@ -795,11 +1107,72 @@ this.BX = this.BX || {};
 					this.emitServiceChanged();
 				}
 			},
+			onOptionChosen(option) {
+				const previous = this.selectedDeliveryService;
+				this.onDeliveryServiceChanged(option);
+				if (this.selectedDeliveryService !== previous) {
+					this.scheduleChoiceCalculation();
+				}
+			},
 			isNoDeliveryService(service) {
 				return service['code'] === 'NO_DELIVERY';
 			},
 			isServiceAvailable(service) {
 				return this.availableServices.hasOwnProperty(service.id);
+			},
+			isServiceSelectable(service) {
+				return !this.isSelectorDisabled() && this.isServiceAvailable(service);
+			},
+			getRovingTabStop(options, isChecked) {
+				const selectable = options.filter(option => this.isServiceSelectable(option));
+				return selectable.find(option => isChecked(option)) ?? selectable[0] ?? null;
+			},
+			getMethodTabIndex(deliveryService) {
+				const tabStop = this.getRovingTabStop(this.deliveryServices, service => this.isParentDeliveryServiceSelected(service));
+				return tabStop === deliveryService ? 0 : -1;
+			},
+			getProfileTabStop() {
+				return this.getRovingTabStop(this.selectedParentServiceProfiles, item => this.isProfileSelected(item));
+			},
+			getProfileTabIndex(profile) {
+				return this.getProfileTabStop() === profile ? 0 : -1;
+			},
+			getCarouselTabIndex(hasTabStop) {
+				// Chrome turns a scroll container without keyboard-focusable content into a Tab stop
+				return hasTabStop ? null : -1;
+			},
+			onOptionKeydown(event, options, option) {
+				const steps = {
+					ArrowRight: 1,
+					ArrowDown: 1,
+					ArrowLeft: -1,
+					ArrowUp: -1
+				};
+				const step = steps[event.key];
+				// Leave browser and system shortcuts such as Alt+ArrowLeft ("back") alone
+				if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+					return;
+				}
+				event.preventDefault();
+				if (this.isSelectorDisabled()) {
+					return;
+				}
+				const start = options.indexOf(option);
+				let next = null;
+				for (let shift = 1; shift <= options.length; shift++) {
+					const position = (start + step * shift) % options.length;
+					const candidate = options[position < 0 ? position + options.length : position];
+					if (this.isServiceSelectable(candidate)) {
+						next = candidate;
+						break;
+					}
+				}
+				if (!next || next === option) {
+					return;
+				}
+				this.onDeliveryServiceChanged(next);
+				this.scheduleChoiceCalculation();
+				event.currentTarget.parentElement.children[options.indexOf(next)]?.focus();
 			},
 			isServiceProfitable(service) {
 				return service.hasOwnProperty('tags') && Array.isArray(service.tags) && service.tags.includes('profitable');
@@ -816,6 +1189,9 @@ this.BX = this.BX || {};
 				this.emitChange();
 			},
 			responsibleUserClicked() {
+				if (this.isSelectorDisabled()) {
+					return;
+				}
 				salescenter_manager.Manager.openSlider(this.responsibleUserLink);
 			},
 			emitChange() {
@@ -868,6 +1244,9 @@ this.BX = this.BX || {};
 				return this.relatedServicesValues.hasOwnProperty(relatedService.id) ? this.relatedServicesValues[relatedService.id] : null;
 			},
 			onAddMoreClicked() {
+				if (this.isSelectorDisabled()) {
+					return;
+				}
 				salescenter_manager.Manager.openSlider(this._deliverySettingsUrl).then(() => {
 					this.initialize();
 					this.$emit('settings-changed');
@@ -888,8 +1267,36 @@ this.BX = this.BX || {};
 				return this.selectedParentDeliveryService.id == deliveryService.id;
 			},
 			onRestrictionsHintShow(e, profile) {
+				this.onRestrictionsHintHide();
 				this.restrictionsHintPopup = new salescenter_component_stageBlock_hint.Popup();
 				this.restrictionsHintPopup.show(e.target, this.buildRestrictionsNode(profile));
+			},
+			onCarouselItemFocus(e) {
+				const container = e.currentTarget;
+				let item = e.target;
+				// the cards may sit in an inline radio group wrapper inside the carousel
+				while (item && item.parentElement !== container && item.parentElement?.getAttribute('role') !== 'radiogroup') {
+					item = item.parentElement;
+				}
+				if (item) {
+					revealCarouselItem(container, item);
+				}
+			},
+			onProfileFocus(e, profile) {
+				const profileNode = e.currentTarget;
+				if (!this.isVisibleProfileRestriction(profile) || !profileNode.matches(':focus-visible')) {
+					return;
+				}
+				const anchor = profileNode.querySelector('.salescenter-delivery-car-title-info') ?? profileNode;
+				this.onRestrictionsHintShow({
+					target: anchor
+				}, profile);
+			},
+			getRestrictionsHintId(profile) {
+				return `salescenter-delivery-restrictions-${profile.id}`;
+			},
+			getRestrictionsText(profile) {
+				return this.isVisibleProfileRestriction(profile) ? profile.restrictions.join('. ') : '';
 			},
 			isVisibleProfileRestriction(profile) {
 				return profile.restrictions && Array.isArray(profile.restrictions) && profile.restrictions.length > 0;
@@ -955,7 +1362,25 @@ this.BX = this.BX || {};
 			}
 		},
 		created() {
+			this.choiceCalculationTimer = null;
+			this.shouldRestoreCalculateButtonFocus = false;
+			instanceCounter++;
+			this.groupIdPrefix = `salescenter-delivery-selector-${instanceCounter}`;
 			this.initialize();
+		},
+		updated() {
+			if (!this.shouldRestoreCalculateButtonFocus || this.isCalculating) {
+				return;
+			}
+			this.shouldRestoreCalculateButtonFocus = false;
+			const calculateButton = this.$refs.calculateButton;
+			const active = document.activeElement;
+			if (calculateButton && (!active || active === document.body || active === document.documentElement)) {
+				calculateButton.focus();
+			}
+		},
+		beforeDestroy() {
+			clearTimeout(this.choiceCalculationTimer);
 		},
 		watch: {
 			enteredDeliveryPrice(value) {
@@ -1116,7 +1541,8 @@ this.BX = this.BX || {};
 					'ui-btn': true,
 					'ui-btn-light-border': true,
 					'salescenter-delivery-bottom-update-icon': true,
-					'ui-btn-disabled': !this.isCalculatingAllowed
+					'ui-btn-disabled': !this.isCalculatingAllowed,
+					'salescenter-a11y-focusable': true
 				};
 			},
 			localize() {
@@ -1175,31 +1601,67 @@ this.BX = this.BX || {};
 			data-testid="salescenter-delivery-selector"
 		>
 			<div class="salescenter-delivery-header">
-				<div class="salescenter-delivery-car-title--sm">{{localize.SALE_DELIVERY_SERVICE_SELECTOR_DELIVERY_METHOD}}</div>
-				<div class="salescenter-delivery-method" ref="delivery-methods">
+				<div
+					class="salescenter-delivery-car-title--sm"
+					:id="groupIdPrefix + '-methods-title'"
+				>{{localize.SALE_DELIVERY_SERVICE_SELECTOR_DELIVERY_METHOD}}</div>
+				<div
+					class="salescenter-delivery-method"
+					ref="delivery-methods"
+					:tabindex="getCarouselTabIndex(!isSelectorDisabled())"
+					@focus.capture="onCarouselItemFocus"
+				>
 					<div
-						v-for="deliveryService in deliveryServices"
-						@click="onDeliveryServiceChanged(deliveryService)"
-						:class="{
-							'salescenter-delivery-method-item': true,
-							'salescenter-delivery-method-item--selected': isParentDeliveryServiceSelected(deliveryService)
-						}"
-						:data-role="isParentDeliveryServiceSelected(deliveryService) ? 'ui-ears-active' : ''"
-						:data-testid="'salescenter-delivery-selector-method-' + deliveryService.id"
+						class="salescenter-delivery-method-group"
+						role="radiogroup"
+						:aria-labelledby="groupIdPrefix + '-methods-title'"
+						:aria-disabled="isSelectorDisabled() ? 'true' : null"
 					>
-						<div class="salescenter-delivery-method-image">
-							<img v-if="deliveryService.logo" :src="deliveryService.logo.src">
-							<div v-else-if="!isNoDeliveryService(deliveryService)" class="salescenter-delivery-method-image-blank"></div>
-						</div>
-						<div class="salescenter-delivery-method-info">
-							<div v-if="deliveryService.title" class="salescenter-delivery-method-title">{{deliveryService.title}}</div>
-							<div v-else="deliveryService.title" class="salescenter-delivery-method-title"></div>
-							<div class="salescenter-delivery-method-name">{{deliveryService.name}}</div>
+						<div
+							v-for="deliveryService in deliveryServices"
+							@click="onOptionChosen(deliveryService)"
+							@keydown.enter.prevent="onOptionChosen(deliveryService)"
+							@keydown.space.prevent="onOptionChosen(deliveryService)"
+							@keydown="onOptionKeydown($event, deliveryServices, deliveryService)"
+							:class="{
+								'salescenter-delivery-method-item': true,
+								'salescenter-delivery-method-item--selected':
+									isParentDeliveryServiceSelected(deliveryService),
+								'salescenter-a11y-focusable': true,
+							}"
+							role="radio"
+							:tabindex="getMethodTabIndex(deliveryService)"
+							:aria-checked="String(isParentDeliveryServiceSelected(deliveryService))"
+							:aria-disabled="isServiceSelectable(deliveryService) ? null : 'true'"
+							:data-role="isParentDeliveryServiceSelected(deliveryService) ? 'ui-ears-active' : ''"
+							:data-testid="'salescenter-delivery-selector-method-' + deliveryService.id"
+						>
+							<div class="salescenter-delivery-method-image">
+								<img v-if="deliveryService.logo" :src="deliveryService.logo.src" alt="">
+								<div
+									v-else-if="!isNoDeliveryService(deliveryService)"
+									class="salescenter-delivery-method-image-blank"
+								></div>
+							</div>
+							<div class="salescenter-delivery-method-info">
+								<div
+									v-if="deliveryService.title"
+									class="salescenter-delivery-method-title"
+								>{{deliveryService.title}}</div>
+								<div v-else="deliveryService.title" class="salescenter-delivery-method-title"></div>
+								<div class="salescenter-delivery-method-name">{{deliveryService.name}}</div>
+							</div>
 						</div>
 					</div>
 					<div
 						@click="onAddMoreClicked"
-						class="salescenter-delivery-method-item salescenter-delivery-method-item--add"
+						@keydown.enter.prevent="onAddMoreClicked"
+						@keydown.space.prevent="onAddMoreClicked"
+						class="salescenter-delivery-method-item salescenter-delivery-method-item--add
+							salescenter-a11y-focusable"
+						role="button"
+						:tabindex="isSelectorDisabled() ? -1 : 0"
+						:aria-disabled="isSelectorDisabled() ? 'true' : null"
 						data-testid="salescenter-delivery-selector-add-more"
 					>
 						<div class="salescenter-delivery-method-image-more"></div>
@@ -1212,14 +1674,40 @@ this.BX = this.BX || {};
 				</div>
 			</div>
 			<div v-show="areProfilesVisible">
-				<div class="salescenter-delivery-car-title--sm">{{selectedParentServiceName}}: {{localize.SALE_DELIVERY_SERVICE_SELECTOR_SHIPPING_SERVICES}}</div>
-				<div ref="delivery-profiles" class="salescenter-delivery-car salescenter-delivery-car--ya-delivery">
+				<div
+					class="salescenter-delivery-car-title--sm"
+					:id="groupIdPrefix + '-profiles-title'"
+				>{{selectedParentServiceName}}: {{localize.SALE_DELIVERY_SERVICE_SELECTOR_SHIPPING_SERVICES}}</div>
+				<div
+					ref="delivery-profiles"
+					class="salescenter-delivery-car salescenter-delivery-car--ya-delivery"
+					role="radiogroup"
+					:aria-labelledby="groupIdPrefix + '-profiles-title'"
+					:aria-disabled="isSelectorDisabled() ? 'true' : null"
+					:tabindex="getCarouselTabIndex(getProfileTabStop() !== null)"
+					@focus.capture="onCarouselItemFocus"
+				>
 					<div
 						v-for="(profile, index) in selectedParentServiceProfiles"
-						@click="onDeliveryServiceChanged(profile)"
-						:class="getProfileClass(profile)"
+						@click="onOptionChosen(profile)"
+						@keydown.enter.prevent="onOptionChosen(profile)"
+						@keydown.space.prevent="onOptionChosen(profile)"
+						@keydown="onOptionKeydown($event, selectedParentServiceProfiles, profile)"
+						@focus="onProfileFocus($event, profile)"
+						@blur="onRestrictionsHintHide($event)"
+						:class="[getProfileClass(profile), 'salescenter-a11y-focusable']"
+						role="radio"
+						:aria-describedby="isVisibleProfileRestriction(profile) ? getRestrictionsHintId(profile) : null"
+						:tabindex="getProfileTabIndex(profile)"
+						:aria-checked="String(isProfileSelected(profile))"
+						:aria-disabled="isServiceSelectable(profile) ? null : 'true'"
 						:data-role="selectedDeliveryService.id == profile.id ? 'ui-ears-active' : ''"
 					>
+						<span
+							v-if="isVisibleProfileRestriction(profile)"
+							:id="getRestrictionsHintId(profile)"
+							hidden
+						>{{getRestrictionsText(profile)}}</span>
 						<div v-show="isServiceProfitable(profile)" class="salescenter-delivery-car-lable">
 							{{localize.SALE_DELIVERY_SERVICE_SELECTOR_PROFITABLE}}
 						</div>
@@ -1254,6 +1742,7 @@ this.BX = this.BX || {};
 						:name="relatedService.name"
 						:initValue="getServiceValue(relatedService)"						
 						:options="relatedService.options"
+						:disabled="isSelectorDisabled() || !isRelatedServiceAvailable(relatedService)"
 						:style="getRelatedServiceStyle(relatedService)"
 						@change="onServiceValueChanged($event, relatedService)"
 					>
@@ -1277,6 +1766,7 @@ this.BX = this.BX || {};
 						:initValue="getPropValue(relatedProp)"
 						:options="getPropOptions(relatedProp)"
 						:isStartMarker="relatedProp.isAddressFrom"
+						:disabled="isSelectorDisabled()"
 						@change="onPropValueChanged($event, relatedProp)"
 					></component>
 				</div>
@@ -1297,19 +1787,48 @@ this.BX = this.BX || {};
 							:initValue="getPropValue(relatedProp)"
 							:settings="relatedProp.settings"
 							:options="getPropOptions(relatedProp)"
+							:disabled="isSelectorDisabled()"
 							@change="onPropValueChanged($event, relatedProp)"
 						></component>
 					</div>
 				</div>
 			</div>
+			<div
+				v-for="(error, index) in loadErrors"
+				:key="index"
+				class="ui-alert ui-alert-danger ui-alert-icon-danger salescenter-delivery-errors-container-alert"
+			>
+				<span class="ui-alert-message">{{error}}</span>
+			</div>
 			<div v-if="isResponsibleUserSectionVisible" class="salescenter-delivery-manager-wrapper">
-				<div class="ui-ctl-label-text">{{localize.SALE_DELIVERY_SERVICE_SELECTOR_RESPONSIBLE_MANAGER}}</div>
+				<div
+					class="ui-ctl-label-text salescenter-delivery-manager-label"
+				>{{localize.SALE_DELIVERY_SERVICE_SELECTOR_RESPONSIBLE_MANAGER}}</div>
 				<div class="salescenter-delivery-manager">
 					<div class="salescenter-delivery-manager-avatar" :style="responsibleUser.photo ? {'background-image': 'url(' + responsibleUser.photo + ')'} : {}"></div>
+					<!--
+						the change control is placed on the top border of the card,
+						so it goes first in the Tab order
+					-->
+					<div
+						@click="openChangeResponsibleDialog"
+						@keydown.enter.prevent="openChangeResponsibleDialog"
+						@keydown.space.prevent="openChangeResponsibleDialog"
+						class="salescenter-delivery-manager-edit salescenter-a11y-focusable"
+						role="button"
+						:tabindex="isSelectorDisabled() ? -1 : 0"
+						:aria-disabled="isSelectorDisabled() ? 'true' : null"
+					>{{localize.SALE_DELIVERY_SERVICE_SELECTOR_CHANGE_RESPONSIBLE}}</div>
 					<div class="salescenter-delivery-manager-content">
-						<div @click="responsibleUserClicked" class="salescenter-delivery-manager-name">{{responsibleUser.name}}</div>
+						<div
+							@click="responsibleUserClicked"
+							@keydown.enter.prevent="responsibleUserClicked"
+							class="salescenter-delivery-manager-name salescenter-a11y-focusable"
+							role="link"
+							:tabindex="isSelectorDisabled() ? -1 : 0"
+							:aria-disabled="isSelectorDisabled() ? 'true' : null"
+						>{{responsibleUser.name}}</div>
 					</div>
-					<div @click="openChangeResponsibleDialog" class="salescenter-delivery-manager-edit">{{localize.SALE_DELIVERY_SERVICE_SELECTOR_CHANGE_RESPONSIBLE}}</div>
 				</div>
 			</div>
 					
@@ -1322,7 +1841,22 @@ this.BX = this.BX || {};
 				<div class="salescenter-delivery-bottom">
 					<div class="salescenter-delivery-bottom-row">					
 						<div class="salescenter-delivery-bottom-col">
-							<span v-show="!isCalculating" @click="calculate" :class="calculateDeliveryPriceButtonClass">{{isCalculated ? localize.SALE_DELIVERY_SERVICE_SELECTOR_CALCULATE_UPDATE : localize.SALE_DELIVERY_SERVICE_SELECTOR_CALCULATE}}</span>
+							<span
+								v-show="!isCalculating"
+								ref="calculateButton"
+								@click="calculate"
+								@keydown.enter.prevent="calculate"
+								@keydown.space.prevent="calculate"
+								:class="calculateDeliveryPriceButtonClass"
+								role="button"
+								:tabindex="isSelectorDisabled() ? -1 : 0"
+								:aria-disabled="isSelectorDisabled() || !isCalculatingAllowed ? 'true' : null"
+								data-testid="salescenter-delivery-selector-calculate"
+							>{{
+								isCalculated
+									? localize.SALE_DELIVERY_SERVICE_SELECTOR_CALCULATE_UPDATE
+									: localize.SALE_DELIVERY_SERVICE_SELECTOR_CALCULATE
+							}}</span>
 							
 							<span v-show="isCalculating" class="salescenter-delivery-waiter">
 								<span class="salescenter-delivery-waiter-alert">{{localize.SALE_DELIVERY_SERVICE_SELECTOR_CALCULATING_LABEL}}</span>
@@ -1344,7 +1878,14 @@ this.BX = this.BX || {};
 									<td>{{localize.SALE_DELIVERY_SERVICE_SELECTOR_CLIENT_DELIVERY_PRICE}}:</td>
 									<td>
 										<div class="ui-ctl ui-ctl-md ui-ctl-wa salescenter-delivery-bottom-input-symbol">
-											<input v-model="enteredDeliveryPrice" @keypress="isNumber($event)" type="text" class="ui-ctl-element ui-ctl-textbox">
+											<input
+												v-model="enteredDeliveryPrice"
+												@keypress="isNumber($event)"
+												@change="onEnteredDeliveryPriceCommitted"
+												:disabled="isSelectorDisabled()"
+												type="text"
+												class="ui-ctl-element ui-ctl-textbox"
+											>
 											<span v-html="currencySymbol"></span>
 										</div>
 									</td>
@@ -1385,5 +1926,5 @@ this.BX = this.BX || {};
 
 	exports.DeliverySelector = DeliverySelector;
 
-})(this.BX.Salescenter = this.BX.Salescenter || {}, BX, BX, BX.Salescenter, BX.UI, BX.Location.Core, BX.Location.Widget, BX.UI.Notification, BX.Main, BX.Salescenter.Component.StageBlock);
+})(this.BX.Salescenter = this.BX.Salescenter || {}, BX, BX, BX.Salescenter, BX.UI, BX.Event, BX.Salescenter.A11y, BX.Location.Core, BX.Location.Widget, BX.UI.Notification, BX.Main, BX.Salescenter.Component.StageBlock);
 //# sourceMappingURL=deliveryselector.bundle.js.map

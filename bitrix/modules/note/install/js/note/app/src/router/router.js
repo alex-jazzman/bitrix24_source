@@ -1,15 +1,33 @@
 import { createRouter, createWebHistory } from 'ui.vue3.router';
-import { routes } from './routes';
+import { createRoutes } from './routes';
+import { ROUTE_NAME_TREE } from './route-names';
+import { DEFAULT_ROUTER_BASE, resolveRouterBase } from '../public/public-mode';
 
-const DEFAULT_BASE = '/note/';
-
-export function createNoteRouter(): Object
+// The base is a mount parameter, not a constant: the public circuit runs the same application under
+// /pub/note/{token}/, and holding the token in the base is what keeps it in the address of every
+// internal screen - a reload, a step back through history and a saved bookmark all carry the access
+// with them, with no separate store of state.
+export function createNoteRouter(
+	{
+		base = DEFAULT_ROUTER_BASE,
+		publicMode = false,
+		publicCollectionId = 0,
+		isMobileLayout = () => false,
+	}: Object = {},
+): Object
 {
 	return createRouter({
-		history: createWebHistory(DEFAULT_BASE),
-		routes,
+		history: createWebHistory(resolveRouterBase(base)),
+		routes: createRoutes(publicMode, Number(publicCollectionId) || 0, { isMobileLayout }),
 		scrollBehavior(to, from, savedPosition)
 		{
+			// The tree screen keeps its own scroll positions: the tree and the findings are restored by the
+			// screen itself, not by the router.
+			if (to.name === ROUTE_NAME_TREE)
+			{
+				return false;
+			}
+
 			if (savedPosition)
 			{
 				return savedPosition;

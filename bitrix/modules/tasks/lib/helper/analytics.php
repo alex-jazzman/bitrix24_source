@@ -60,6 +60,9 @@ class Analytics extends Common
 		'notification_sent' => 'notification_sent',
 		'pattern_task_create' => 'pattern_task_create',
 		'time_tracking' => 'time_tracking',
+		'link_task_create' => 'link_task_create',
+		'link_task_click' => 'link_task_click',
+		'link_remove' => 'link_remove',
 	];
 
 	public const SECTION = [
@@ -140,6 +143,9 @@ class Analytics extends Common
 		'context_menu_templatetask' => 'context_menu_templatetask',
 		'auto' => 'auto',
 		'multi_action' => 'multi_action',
+		'checklist_item_panel' => 'checklist_item_panel',
+		'checklist_item_chip' => 'checklist_item_chip',
+		'related_task_block' => 'related_task_block',
 	];
 
 	/**
@@ -790,6 +796,11 @@ class Analytics extends Common
 			->setType($type)
 			->setStatus($status ? self::STATUS_SUCCESS : self::STATUS_ERROR)
 		;
+
+		if ($this->getUserId() > 0)
+		{
+			$analyticsEvent->setUserId($this->getUserId());
+		}
 
 		if (in_array($section, self::SECTION, true))
 		{

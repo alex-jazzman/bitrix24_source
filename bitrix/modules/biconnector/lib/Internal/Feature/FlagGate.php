@@ -7,8 +7,8 @@ use Bitrix\Main\Config\Feature\AbstractFlag;
 use Bitrix\Main\Config\Feature\Context;
 
 /**
- * Answers for the delivery flags of the builder on behalf of an entry point. Operations never
- * read a flag: the entry point asks here and hands them a ready policy.
+ * Answers for the delivery flags of the builder on behalf of an entry point. Operations receive
+ * a ready policy; the guide reader also checks flags to select optional presentation parts.
  *
  * Answers "off" when the kernel has no flag API, the flag class is gone or fails to load, unlike
  * the kernel, which treats a removed flag as enabled.
@@ -20,6 +20,7 @@ class FlagGate
 	public const BUILDER_MCP_ALIGNMENT = 'Bitrix\\BIConnector\\Public\\Features\\BuilderMcpAlignment';
 	public const BUILDER_REST = 'Bitrix\\BIConnector\\Public\\Features\\BuilderRest';
 	public const REST_SOURCE_DIAGNOSTICS = 'Bitrix\\BIConnector\\Public\\Features\\RestSourceDiagnostics';
+	public const BUILDER_AGENT_SKILL = 'Bitrix\\BIConnector\\Public\\Features\\BuilderAgentSkill';
 
 	private readonly FeatureFlagChecker $flagChecker;
 

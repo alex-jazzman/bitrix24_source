@@ -22,6 +22,11 @@ export const TitleEditor: BitrixVueComponentProps = {
 	directives: {
 		hint,
 	},
+	inject: {
+		escapeLock: {
+			default: () => ({ lock: (): void => {}, unlock: (): void => {} }),
+		},
+	},
 	props: {
 		canEdit: {
 			type: Boolean,
@@ -86,19 +91,21 @@ export const TitleEditor: BitrixVueComponentProps = {
 		{
 			this.nameBeforeEdit = this.groupName;
 			this.editMode = true;
+			this.escapeLock.lock();
 			this.$nextTick(() => {
 				this.$refs.nameInput.focus();
 			});
 		},
-		setViewMode(): void
+		setViewMode({ byEscape = false }: { byEscape?: boolean } = {}): boolean
 		{
 			// Enter leaves the edit mode, the blur of the removed input follows: the second call has nothing to do.
 			if (!this.editMode)
 			{
-				return;
+				return false;
 			}
 
 			this.editMode = false;
+			this.escapeLock.unlock({ byEscape });
 			if (this.groupName === '')
 			{
 				this.restoreName();
@@ -107,6 +114,25 @@ export const TitleEditor: BitrixVueComponentProps = {
 			if (this.groupName !== this.nameBeforeEdit)
 			{
 				this.$emit('onNameUpdate');
+			}
+
+			return true;
+		},
+		handleNameKeyDown(event: KeyboardEvent): void
+		{
+			// Enter and Esc of an input method finish its composition, not the editing of the name.
+			if ((event.key !== 'Enter' && event.key !== 'Escape') || event.isComposing)
+			{
+				return;
+			}
+
+			event.preventDefault();
+			// Esc leaves the field with what was typed: the window closes on the next Esc, not on this one.
+			if (this.setViewMode({ byEscape: event.key === 'Escape' }))
+			{
+				this.$nextTick(() => {
+					this.$refs.editButton?.focus();
+				});
 			}
 		},
 		restoreName(): void
@@ -133,19 +159,27 @@ export const TitleEditor: BitrixVueComponentProps = {
 					ref="nameInput"
 					:value="groupName"
 					:placeholder="namePlaceholder"
+					:aria-label="$Bitrix.Loc.getMessage('BI_TABLE_GROUP_NAME_INPUT_ARIA')"
 					@input="handleNameInput"
-					@blur="setViewMode"
-					@keyup.enter="setViewMode"
+					@blur="setViewMode()"
+					@keydown="handleNameKeyDown"
 				>
 				<template v-else>
 					<div class="biconnector-table-group-title-editor__name">{{ displayedName }}</div>
-					<BIcon
-						:name="iconSet.EDIT_L"
-						:size="20"
-						color="var(--ui-color-base-4)"
+					<button
+						type="button"
 						class="biconnector-table-group-title-editor__edit-icon"
+						:aria-label="$Bitrix.Loc.getMessage('BI_TABLE_GROUP_NAME_EDIT_ARIA')"
+						ref="editButton"
 						@click="setEditMode"
-					/>
+					>
+						<BIcon
+							:name="iconSet.EDIT_L"
+							:size="20"
+							color="var(--ui-color-base-4)"
+							aria-hidden="true"
+						/>
+					</button>
 				</template>
 			</template>
 			<div class="biconnector-table-group-title-editor__name" v-hint="systemNameHint" v-else>

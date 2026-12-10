@@ -26,7 +26,9 @@ if ($options === null)
 }
 
 Extension::load([
-	'bizproc.config-permissions',
+	'main.core',
+	'ui.accessrights.v2',
+	'ui.dialogs.messagebox',
 	'ui.buttons',
 	'ui.icon-set.api.vue',
 	'ui.icon-set.actions',
@@ -42,6 +44,7 @@ $APPLICATION->SetPageProperty('BodyClass', ($bodyClass ? $bodyClass . ' ' : '') 
 ></div>
 
 <script>
+	BX.message(<?= Json::encode(Loc::loadLanguageFile(__FILE__)) ?>);
 	const bizprocAccessRightsApp = new BX.Bizproc.ConfigPermissions(<?= Json::encode($options) ?>).draw();
 </script>
 

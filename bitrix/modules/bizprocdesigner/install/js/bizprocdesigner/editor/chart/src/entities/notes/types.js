@@ -103,9 +103,35 @@ export type NotesState = {
 	limits: TemplateNoteLimits,
 	openedNoteId: number | null,
 	isLoading: boolean,
+	// The note whose thread is being opened: a conversation read for a preview raises no loader of
+	// its own, and the card of the preview is where that reading is waited out.
 	loadingThreadId: number | null,
 	lastFetchId: number,
 	// ERR-005. The right to the template is gone: what is on the screen stays readable, and nothing
 	// is written from here any more.
 	isAccessLost: boolean,
+	/**
+	 * The notes somebody wrote into while they were closed here, within this session of the editor.
+	 *
+	 * TODO (server): this is a stand-in for what the server does not keep yet. Whether a message is
+	 * new belongs to the pair (message, reader) and has to outlive a reload: the note needs a record
+	 * of what each editor has read - the last message of the note they saw, or the moment they saw
+	 * it - answered with the list of the notes (API-01, DTO-01) and written by opening a thread
+	 * (API-07). Until then the mark lives in this tab alone: it appears on a live signal about a note
+	 * that is not open (EVENT-01) and is gone with a reload, and a note read in another tab still
+	 * looks unread here.
+	 */
+	unseenNoteIds: number[],
+	/**
+	 * How many messages written from this tab are still waiting for their live echo, by note. The
+	 * signal of a new message names neither its author nor the message itself (EVENT-01), so the
+	 * count is what tells one's own echo from a stranger's message: while this tab has a message of
+	 * its own unanswered in a note, the next signal about that note is taken for its echo and raises
+	 * no mark of an unread message.
+	 *
+	 * One echo is awaited per message written, so a stranger's message arriving in the same burst
+	 * marks the note all the same. An echo that never comes - the live channel is off, the
+	 * connection was lost - is forgotten when the thread is read next (`markSeen`).
+	 */
+	awaitedEchoCounts: { [noteId: number]: number },
 };

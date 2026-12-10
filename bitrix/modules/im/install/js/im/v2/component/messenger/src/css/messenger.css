@@ -33,9 +33,24 @@
 
 .bx-im-messenger__layout_content {
 	display: flex;
+	position: relative;
 	width: 100%;
 	height: 100%;
 	box-sizing: border-box;
+}
+
+.bx-im-messenger__layout_content > .bx-im-player-bar__container {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	/* above the nested chat list of the column and the content of a section without a column */
+	z-index: 2;
+	width: var(--im-messenger__list_width);
+	height: var(--im-messenger__player-bar_height);
+}
+
+.bx-im-messenger__layout_content.--with-folder-panel > .bx-im-player-bar__container {
+	left: var(--im-messenger__folder-panel_width);
 }
 
 .bx-im-messenger__list_container {
@@ -47,6 +62,10 @@
 	position: relative;
 	border-right: 1px solid var(--im-messenger__list_border-color);
 	overflow: hidden;
+}
+
+.bx-im-messenger__layout_content.--with-player-bar .bx-im-messenger__list_container {
+	height: calc(100% - var(--im-messenger__player-bar_height));
 }
 
 .bx-im-messenger__content_container {

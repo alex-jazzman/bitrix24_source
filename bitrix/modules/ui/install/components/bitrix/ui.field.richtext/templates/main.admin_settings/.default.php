@@ -32,6 +32,18 @@ $size = (int)($settings['SIZE'] ?? 0);
 $minLength = (int)($settings['MIN_LENGTH'] ?? 0);
 $maxLength = (int)($settings['MAX_LENGTH'] ?? 0);
 $defaultValue = (string)($settings['DEFAULT_VALUE'] ?? '');
+$maxAllowedSize = (int)($settings['MAX_ALLOWED_SIZE'] ?? 0);
+$extensions = $settings['EXTENSIONS'] ?? [];
+if (is_array($extensions))
+{
+	$normalizedExtensions = [];
+	foreach ($extensions as $key => $extension)
+	{
+		$normalizedExtensions[] = $extension === true ? (string)$key : (string)$extension;
+	}
+	$extensions = implode(', ', $normalizedExtensions);
+}
+$extensions = (string)$extensions;
 
 if ($rows < 1)
 {
@@ -72,3 +84,28 @@ if ($size < 1)
 		<textarea id="<?= $name ?>_DEFAULT_VALUE" name="<?= $name ?>[DEFAULT_VALUE]" cols="40" rows="3"><?= HtmlFilter::encode($defaultValue) ?></textarea>
 	</td>
 </tr>
+
+<?php if (RichTextUfComponent::supportsFileSettings($arResult['userField']['ENTITY_ID'] ?? null)): ?>
+<tr>
+	<td>
+		<label for="<?= $name ?>_MAX_ALLOWED_SIZE">
+			<?= Loc::getMessage('UI_FIELD_RICH_TEXT_SETTINGS_MAX_ALLOWED_SIZE') ?>
+		</label>
+	</td>
+	<td>
+		<input type="text" id="<?= $name ?>_MAX_ALLOWED_SIZE" name="<?= $name ?>[MAX_ALLOWED_SIZE]"
+			size="20" maxlength="20" value="<?= $maxAllowedSize ?>">
+	</td>
+</tr>
+<tr>
+	<td>
+		<label for="<?= $name ?>_EXTENSIONS">
+			<?= Loc::getMessage('UI_FIELD_RICH_TEXT_SETTINGS_EXTENSIONS') ?>
+		</label>
+	</td>
+	<td>
+		<input type="text" id="<?= $name ?>_EXTENSIONS" name="<?= $name ?>[EXTENSIONS]"
+			size="40" value="<?= HtmlFilter::encode($extensions) ?>">
+	</td>
+</tr>
+<?php endif; ?>

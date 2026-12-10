@@ -1,11 +1,11 @@
 import { Loc } from 'main.core';
 import { DateTimeFormat } from 'main.date';
 
-import { ReplicationYearlyWeekDayIndex, ReplicationYearlyType } from 'tasks.v2.const';
+import { ReplicationYearlyType } from 'tasks.v2.const';
 import type { TaskReplicateParams } from 'tasks.v2.model.tasks';
 
-import { getWeekDayGender } from './get-locale-postfix';
 import type { PeriodRuleGenerator } from '../types';
+import { getOrdinalWeekDay } from './ordinal-weekday';
 
 export class PeriodRuleYearlyGenerator implements PeriodRuleGenerator
 {
@@ -16,63 +16,56 @@ export class PeriodRuleYearlyGenerator implements PeriodRuleGenerator
 		this.#replicateParams = replicateParams;
 	}
 
-	generate(): string
+	generateSchedule(time: string): string
 	{
-		return this.#replicateParams.yearlyType === ReplicationYearlyType.Absolute
-			? this.#generateAbsolute()
-			: this.#generateRelative();
+		return this.#isAbsolute
+			? Loc.getMessage('TASKS_V2_REPLICATION_RULE3_SCH_YEARLY_ABS', {
+				'#DATE#': this.#dayMonthLabel,
+				'#TIME#': time,
+			})
+			: Loc.getMessage('TASKS_V2_REPLICATION_RULE3_SCH_YEARLY_REL', {
+				'#WEEKDAY_ORDINAL#': this.#weekDayOrdinal,
+				'#MONTH#': this.#monthNominativeLabel,
+				'#TIME#': time,
+			});
 	}
 
-	#generateAbsolute(): string
+	generateDeadlineRhythm(): string
 	{
-		const yearlyDayNum = this.#replicateParams.yearlyDayNum || 1;
-		const yearlyMonth = this.#replicateParams.yearlyMonth1 || 1;
-
-		return Loc.getMessage(
-			'TASKS_V2_REPLICATION_YEARLY_1',
-			{
-				'#NUMBER#': ` ${yearlyDayNum}`,
-				'#MONTH#': DateTimeFormat.format('F', new Date().setMonth(yearlyMonth - 1) / 1000),
-			},
-		);
+		return this.#isAbsolute
+			? Loc.getMessage('TASKS_V2_REPLICATION_RULE3_DL_YEARLY_ABS', {
+				'#DATE#': this.#dayMonthLabel,
+			})
+			: Loc.getMessage('TASKS_V2_REPLICATION_RULE3_DL_YEARLY_REL', {
+				'#WEEKDAY_ORDINAL#': this.#weekDayOrdinal,
+				'#MONTH#': this.#monthNominativeLabel,
+			});
 	}
 
-	#generateRelative(): string
+	get #isAbsolute(): boolean
 	{
-		const yearlyWeekDayNum = this.#replicateParams.yearlyWeekDayNum || 0;
-		const yearlyWeekDay = this.#replicateParams.yearlyWeekDay || 0;
-		const yearlyMonth = this.#replicateParams.yearlyMonth2 || 1;
-
-		const dayNumberLabel = Loc.getMessage(`TASKS_V2_REPLICATION_NUMBER_${yearlyWeekDayNum}${getWeekDayGender(
-			yearlyWeekDay - 1,
-		)}`);
-
-		return Loc.getMessage(
-			`TASKS_V2_REPLICATION_YEARLY_2${this.#getLocaleType2Alt()}`,
-			{
-				'#DAY_NUMBER#': dayNumberLabel,
-				'#WEEK_DAY#': Loc.getMessage(`TASKS_V2_REPLICATION_WD_ALT_${yearlyWeekDay}`),
-				'#MONTH#': DateTimeFormat.format('F', new Date().setMonth(yearlyMonth - 1) / 1000),
-			},
-		);
+		return this.#replicateParams.yearlyType === ReplicationYearlyType.Absolute;
 	}
 
-	#getLocaleType2Alt(): '_ALT_0' | '_ALT_1' | ''
+	get #dayMonthLabel(): string
 	{
-		const weekDay = this.#replicateParams.yearlyWeekDay;
+		const day = this.#replicateParams.yearlyDayNum || 1;
+		const month = this.#replicateParams.yearlyMonth1 || 1;
+		const date = new Date(2000, month - 1, day);
 
-		if (weekDay === ReplicationYearlyWeekDayIndex.Sunday)
-		{
-			return '_ALT_1';
-		}
+		return DateTimeFormat.format(DateTimeFormat.getFormat('DAY_MONTH_FORMAT'), date.getTime() / 1000);
+	}
 
-		if (weekDay === ReplicationYearlyWeekDayIndex.Wednesday
-			|| weekDay === ReplicationYearlyWeekDayIndex.Saturday
-			|| weekDay === ReplicationYearlyWeekDayIndex.Friday)
-		{
-			return '_ALT_0';
-		}
+	get #monthNominativeLabel(): string
+	{
+		const month = this.#replicateParams.yearlyMonth2 || 1;
+		const date = new Date(2000, month - 1, 1);
 
-		return '';
+		return DateTimeFormat.format('f', date.getTime() / 1000);
+	}
+
+	get #weekDayOrdinal(): string
+	{
+		return getOrdinalWeekDay(this.#replicateParams.yearlyWeekDayNum || 0, this.#replicateParams.yearlyWeekDay || 1);
 	}
 }

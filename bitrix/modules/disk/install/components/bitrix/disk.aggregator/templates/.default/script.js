@@ -41,6 +41,11 @@ BX.Disk.AggregatorClass = (function ()
 				},
 				onPopupClose: function () {
 					hide(BX('bx-disk-network-drive'));
+					var networkDriveLink = BX('bx-disk-network-drive-link');
+					if (networkDriveLink)
+					{
+						networkDriveLink.setAttribute('aria-expanded', 'false');
+					}
 					hide(BX('bx-disk-network-drive-full'));
 					document.body.appendChild(BX('bx-disk-network-drive-full'));
 					this.destroy();
@@ -50,7 +55,9 @@ BX.Disk.AggregatorClass = (function ()
 				BX.create('label', {
 					text: BX.message('DISK_AGGREGATOR_TITLE_NETWORK_DRIVE_DESCR_MODAL') + ' :',
 					props: {
-						className: 'bx-disk-popup-label',
+						className: 'bx-disk-popup-label'
+					},
+					attrs: {
 						"for": 'disk-get-network-drive-link'
 					}
 				}),
@@ -97,9 +104,18 @@ BX.Disk.AggregatorClass = (function ()
 			siteDir = BX('bx-disk-da-site-dir').value;
 		}
 		var showHiddenContent = this.showHiddenContent,
-			idDiv = 'bx-disk-'+proxyType+'-div';
+			idDiv = 'bx-disk-'+proxyType+'-div',
+			sectionLink = BX('bx-disk-aggregator-' + proxyType + '-link');
+		var syncExpanded = function ()
+		{
+			if(sectionLink)
+			{
+				sectionLink.setAttribute('aria-expanded', BX(idDiv).style.display === 'none' ? 'false' : 'true');
+			}
+		};
 		if(!BX(idDiv).getElementsByTagName('ul').length)
 		{
+			BX(idDiv).setAttribute('aria-busy', 'true');
 			BX.ajax({
 				method: 'POST',
 				dataType: 'json',
@@ -119,28 +135,44 @@ BX.Disk.AggregatorClass = (function ()
 						for(var k in result.listStorage)
 						{
 							html += '<li class="bx-disk-aggregator-list">';
-							html += '<img style="vertical-align:middle" src="'+result.listStorage[k]["ICON"]+'" class="bx-disk-aggregator-icon" />';
-							html += '<a class="bx-disk-aggregator-a-link" href="'+result.listStorage[k]["URL"]+'">'+BX.util.htmlspecialchars(result.listStorage[k]["TITLE"])+'</a>';
+							html += '<img style="vertical-align:middle" src="'+BX.util.htmlspecialchars(result.listStorage[k]["ICON"])+'" class="bx-disk-aggregator-icon" alt="" />';
+							html += '<a class="bx-disk-aggregator-a-link" href="'+BX.util.htmlspecialchars(result.listStorage[k]["URL"])+'">'+BX.util.htmlspecialchars(result.listStorage[k]["TITLE"])+'</a>';
 							html += '</li>';
 						}
 						html += '</ul>';
 						BX(idDiv).innerHTML = html;
 						showHiddenContent(BX(idDiv));
+						BX(idDiv).removeAttribute('aria-busy');
+						syncExpanded();
+
+						if(sectionLink && BX.UI && BX.UI.Accessibility && BX.UI.Accessibility.LiveAnnouncer)
+						{
+							BX.UI.Accessibility.LiveAnnouncer.announce(
+								BX.message('DISK_AGGREGATOR_SECTION_LOADED_ARIA')
+									.replace('#NAME#', BX.util.trim(sectionLink.textContent)),
+								'polite'
+							);
+						}
 					}
 					else
 					{
+						BX(idDiv).removeAttribute('aria-busy');
 						result.errors = result.errors || [{}];
 						BX.Disk.showModalWithStatusAction({
 							status: 'error',
 							message: result.errors.pop().message
 						})
 					}
+				},
+				onfailure: function () {
+					BX(idDiv).removeAttribute('aria-busy');
 				}
 			});
 		}
 		else
 		{
 			showHiddenContent(BX(idDiv));
+			syncExpanded();
 		}
 
 	};

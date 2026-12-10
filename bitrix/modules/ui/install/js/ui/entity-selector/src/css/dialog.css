@@ -127,6 +127,10 @@
 	text-overflow: ellipsis;
 }
 
+.ui-selector-footer .ui-selector-footer-link[hidden] {
+	display: none;
+}
+
 .ui-selector-footer .ui-selector-footer-link:hover,
 .ui-selector-footer .ui-selector-footer-link-with-icon:hover .ui-selector-footer-link-text {
 	border-bottom-color: rgba(82, 92, 105, 0.8);

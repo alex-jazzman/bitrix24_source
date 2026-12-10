@@ -14,6 +14,11 @@ export const CardBoxTrait = {
 			required: true,
 			default: false,
 		},
+		isTabStop: {
+			type: Boolean,
+			required: false,
+			default: false,
+		},
 	},
 	components: {
 		CardBoxHelp,
@@ -49,6 +54,14 @@ export const CardBoxTrait = {
 		mouseleave()
 		{
 			this.$emit('leave');
+		},
+		onRadioKeydown(event: KeyboardEvent)
+		{
+			if (event.key === ' ' || event.key === 'Enter')
+			{
+				event.preventDefault();
+				this.onClick();
+			}
 		},
 	},
 };

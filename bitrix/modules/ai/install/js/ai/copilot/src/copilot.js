@@ -23,6 +23,7 @@ export const CopilotMode = Object.freeze({
 
 export type CopilotOptions = {
 	category: string;
+	/** @deprecated Not read by Copilot. */
 	menu: CopilotMenuOption;
 	selectedText?: string;
 	context?: string;
@@ -31,17 +32,24 @@ export type CopilotOptions = {
 	contextParameters: any;
 	autoHide: boolean;
 	preventAutoHide: Function;
+	/** @deprecated Not read by Copilot: prompts come from ai.engine tooling. */
 	prompts: Prompt[];
 	menuForceTop: boolean;
 	readonly: boolean;
+	/** @deprecated Not read by Copilot: use useText and useImage. */
 	withImage: boolean;
+	/** @deprecated Not read by Copilot: use useText and useImage. */
 	onlyImage: boolean;
+	/** @deprecated Not read by Copilot: use useText and useImage. */
 	mode: CopilotMode.TEXT | CopilotMode.IMAGE | CopilotMode.TEXT_AND_IMAGE;
+	/** Enables the text mode, true by default. */
 	useText: boolean;
+	/** Enables the image mode, false by default. */
 	useImage: boolean;
 	responseFormat?: string;
 	extraMarkers: {[string]: string};
 	showResultInCopilot?: boolean;
+	feature?: string;
 };
 
 export type CopilotMenuOption = {
@@ -70,6 +78,7 @@ type InitEngineOptions = {
 	contextParameters: any;
 	category: string;
 	extraMarkers: {[string]: string};
+	feature?: string;
 }
 
 type InitCopilotTextControllerOptions = {
@@ -81,10 +90,21 @@ type InitCopilotTextControllerOptions = {
 	responseFormat: ?string,
 }
 
+/**
+ * Events of Copilot (namespace AI.Copilot). Event data:
+ * - TEXT_SAVE, TEXT_PLACE_BELOW: { result: string, code: string } (result text and the last command code);
+ * - TEXT_COMPLETION_RESULT: { result: string }, only when the result is not shown inside Copilot:
+ *   Copilot is not readonly and showResultInCopilot is not true (if it is undefined, only without selectedText);
+ *   the legacy 'aiResult' event is emitted along with it;
+ * - IMAGE_SAVE, IMAGE_COMPLETION_RESULT: { imageUrl: ?string };
+ * - SHOW: emitted right after the popup is shown, before the text or image controller starts;
+ * - the rest carry no data.
+ */
 export const CopilotEvents = {
 	START_INIT: 'start-init',
 	FINISH_INIT: 'finish-init',
 	FAILED_INIT: 'failed-init',
+	SHOW: 'show',
 	HIDE: 'hide',
 	IMAGE_SAVE: 'save-image',
 	TEXT_SAVE: 'save',
@@ -205,6 +225,7 @@ export class Copilot extends EventEmitter
 			moduleId: options.moduleId,
 			contextParameters: options.contextParameters,
 			extraMarkers: options.extraMarkers,
+			feature: options.feature,
 		});
 
 		this.#inputField = new CopilotInput({
@@ -315,6 +336,7 @@ export class Copilot extends EventEmitter
 		});
 
 		this.#copilotPopup.show();
+		this.emit(CopilotEvents.SHOW);
 
 		if (this.#useText)
 		{
@@ -477,6 +499,7 @@ export class Copilot extends EventEmitter
 					this.#copilotTextController?.finish();
 					this.#copilotImageController?.finish();
 					this.#inputField.stopRecording();
+					this.#inputField.clear();
 					this.#getBaasPopup()?.close();
 					this.emit(CopilotEvents.HIDE);
 					Event.unbind(window, 'resize', this.#windowResizeHandler);
@@ -500,6 +523,12 @@ export class Copilot extends EventEmitter
 			.setParameters({
 				promptCategory: initEngineOptions.category,
 			});
+
+		// ai.engine loaded before the feature code was introduced has no setter
+		if (Type.isFunction(this.#engine.setFeatureCode))
+		{
+			this.#engine.setFeatureCode(initEngineOptions.feature);
+		}
 
 		this.setExtraMarkers(initEngineOptions.extraMarkers);
 	}

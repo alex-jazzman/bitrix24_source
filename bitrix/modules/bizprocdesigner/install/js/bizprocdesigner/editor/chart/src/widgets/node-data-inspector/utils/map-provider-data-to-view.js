@@ -1,8 +1,9 @@
 import { Loc } from 'main.core';
 import { Feature, FeatureCode } from 'bizprocdesigner.feature';
 
-import { PROPERTY_TYPES, TEMPLATE_DATA_TEMPLATE_SOURCE_TYPE } from '../../../shared/constants';
+import { BLOCK_TYPES, PROPERTY_TYPES, TEMPLATE_DATA_TEMPLATE_SOURCE_TYPE } from '../../../shared/constants';
 import { documentFieldsCache } from '../../../shared/utils/document-fields-cache';
+import { getBlockUserTitle } from '../../../shared/utils/block-title';
 import {
 	type TemplateDataGeneralGroup,
 	type TemplateDataNodeGroup,
@@ -21,18 +22,27 @@ import {
 	type InspectorViewItemType,
 } from '../../../entities/node-data-inspector';
 import { type LastRunValue } from '../../../shared/stores/node-data-inspector-store';
+import { type NodeFilterFoundItems } from '../../../shared/api';
 
 import { formatLastValue } from './format-last-value';
 
 type LastValuesMap = { [expression: string]: LastRunValue };
+type FoundItemsMap = { [expression: string]: NodeFilterFoundItems };
+type CheckedFiltersMap = { [expression: string]: true };
 
 type NodeItem = {
+	id: string,
 	type: InspectorViewItemType,
 	text: string,
+	userText?: ?string,
+	outputPortId?: ?PortId,
+	activityName?: ?string,
 	icon: string,
 	items: Array<InspectorViewItemData | InspectorViewFoundItemsItem>,
 	relatedPortsIds: Array<PortId>,
 };
+
+type RelatedPortsIds = Array<PortId> | Set<PortId>;
 
 type GroupedNode = {
 	id: PortId,
@@ -54,12 +64,19 @@ const GroupPortLabels = {
 	OUTGOING: Loc.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_BLOCK_RULES_OUTPUT_TITLE'),
 };
 
-export function mapTemplateGroupsToView(items: {
-	templateItems: Array<TemplateDataTemplateGroup>,
-	incomingItems: Array<TemplateDataNodeGroup>,
-	filterItems: Array<TemplateDataNodeGroup>,
-	outgoingItems: Array<TemplateDataNodeGroup>
-}, ports: Array<Port>, lastValues: ?LastValuesMap = null): Array
+export function mapTemplateGroupsToView(
+	items: {
+		templateItems: Array<TemplateDataTemplateGroup>,
+		incomingItems: Array<TemplateDataNodeGroup>,
+		filterItems: Array<TemplateDataNodeGroup>,
+		outgoingItems: Array<TemplateDataNodeGroup>
+	},
+	ports: Array<Port>,
+	lastValues: ?LastValuesMap = null,
+	block: ?Object = null,
+	foundItems: ?FoundItemsMap = null,
+	checkedFilters: CheckedFiltersMap = {},
+): Array
 {
 	const templateSections = (Array.isArray(items?.templateItems) ? items.templateItems : [])
 		.map((group) => createTemplateSection(group, lastValues))
@@ -70,20 +87,24 @@ export function mapTemplateGroupsToView(items: {
 		.filter(Boolean)
 	;
 	const areUntitledPorts = ports.every((port) => !port.title);
+	const filteredIncomingNodes = filterNodesByPorts(incomingNodes, ports);
 	const groupedIncomingNodes = areUntitledPorts
-		? incomingNodes
-		: groupNodesByPort(incomingNodes, ports, GroupPortLabels.INCOMING);
-	const filterNodes = (Array.isArray(items?.filterItems) ? items.filterItems : [])
-		.map((group) => createFilterNodeItem(group, lastValues))
+		? filteredIncomingNodes
+		: groupNodesByPort(filteredIncomingNodes, ports, GroupPortLabels.INCOMING);
+	const filterGroups = Array.isArray(items?.filterItems) ? items.filterItems : [];
+	const filterNodes = addUnsavedCheckedFilters(filterGroups, block, checkedFilters)
+		.map((group) => createFilterNodeItem(group, lastValues, foundItems, checkedFilters))
 		.filter(Boolean)
 	;
 	const outgoingNodes = (Array.isArray(items?.outgoingItems) ? items.outgoingItems : [])
-		.map((group) => createNodeItem(group, lastValues))
+		.map((group) => createNodeItem(group, lastValues, true))
 		.filter(Boolean)
 	;
-	const groupedOutgoingNodes = areUntitledPorts
-		? outgoingNodes
-		: groupNodesByPort(outgoingNodes, ports, GroupPortLabels.OUTGOING);
+	const filteredOutgoingNodes = filterNodesByPorts(outgoingNodes, ports);
+	const groupOutgoingByPort = block ? block.type === BLOCK_TYPES.COMPLEX : !areUntitledPorts;
+	const groupedOutgoingNodes = groupOutgoingByPort
+		? groupNodesByPort(filteredOutgoingNodes, ports, GroupPortLabels.OUTGOING, true)
+		: filteredOutgoingNodes;
 	const groups = [
 		createGroup(SchemeViewGroupConfig[SchemeViewGroupKey.GLOBAL], templateSections, SchemeViewGroupKey.GLOBAL),
 		createGroup(
@@ -102,11 +123,39 @@ export function mapTemplateGroupsToView(items: {
 	return groups.filter(Boolean);
 }
 
-function groupNodesByPort(nodes: Array<NodeItem>, ports: Array<Port>, label: string): Map<PortId, GroupedNode>
+function filterNodesByPorts(nodes: Array<NodeItem>, ports: Array<Port>): Array<NodeItem>
+{
+	const portIds = getPortIds(ports);
+	if (portIds.size === 0)
+	{
+		return nodes.filter((node) => node.relatedPortsIds.length === 0);
+	}
+
+	return nodes
+		.map((node) => ({
+			...node,
+			relatedPortsIds: node.relatedPortsIds.filter((relatedPortId) => portIds.has(relatedPortId)),
+		}))
+		.filter((node) => node.relatedPortsIds.length > 0)
+	;
+}
+
+function groupNodesByPort(
+	nodes: Array<NodeItem>,
+	ports: Array<Port>,
+	label: string,
+	selectable: boolean = false,
+): Map<PortId, GroupedNode>
 {
 	const groupedNodes = new Map();
+	const portIds = getPortIds(ports);
 	nodes.forEach((node) => {
 		node.relatedPortsIds.forEach((relatedPortId) => {
+			if (!portIds.has(relatedPortId))
+			{
+				return;
+			}
+
 			if (!groupedNodes.has(relatedPortId))
 			{
 				groupedNodes.set(relatedPortId, {
@@ -123,11 +172,30 @@ function groupNodesByPort(nodes: Array<NodeItem>, ports: Array<Port>, label: str
 		const groupedNode = groupedNodes.get(port.id);
 		if (groupedNode)
 		{
-			groupedNode.text = `${label} ${port.title}`;
+			groupedNode.text = `${label} ${port.title ?? port.id}`;
+			if (selectable)
+			{
+				const selections = groupedNode.items.map((item) => item.outputSelection).filter(Boolean);
+				groupedNode.outputSelection = {
+					keys: selections.flatMap((selection) => selection.keys),
+					state: selections.every((selection) => selection.state === 'all')
+						? 'all' : (selections.every((selection) => selection.state === 'none') ? 'none' : 'partial'),
+				};
+			}
 		}
 	});
 
 	return groupedNodes;
+}
+
+function getPortIds(ports: Array<Port>): Set<PortId>
+{
+	return new Set(ports.map((port) => port.id));
+}
+
+function normalizeRelatedPortIds(relatedPortsIds: ?RelatedPortsIds): Array<PortId>
+{
+	return relatedPortsIds ? [...relatedPortsIds] : [];
 }
 
 function createTemplateSection(group: TemplateDataTemplateGroup, lastValues: ?LastValuesMap): ?Object
@@ -153,14 +221,32 @@ function getTemplateGroupTitle(type: ?string): string
 	return '';
 }
 
-function createNodeItem(nodeGroup: TemplateDataNodeGroup, lastValues: ?LastValuesMap): NodeItem | null
+function createNodeItem(
+	nodeGroup: TemplateDataNodeGroup,
+	lastValues: ?LastValuesMap,
+	selectable: boolean = false,
+): NodeItem | null
 {
-	return buildNodeItem(nodeGroup, mapTemplateItems(nodeGroup?.items ?? [], lastValues));
+	const item = buildNodeItem(nodeGroup, mapTemplateItems(nodeGroup?.items ?? [], lastValues, selectable));
+	if (item && selectable && nodeGroup.outputSelection)
+	{
+		item.outputSelection = nodeGroup.outputSelection;
+	}
+
+	return item;
 }
 
-function createFilterNodeItem(nodeGroup: TemplateDataNodeGroup, lastValues: ?LastValuesMap): NodeItem | null
+function createFilterNodeItem(
+	nodeGroup: TemplateDataNodeGroup,
+	lastValues: ?LastValuesMap,
+	foundItems: ?FoundItemsMap,
+	checkedFilters: CheckedFiltersMap,
+): NodeItem | null
 {
-	return buildNodeItem(nodeGroup, mapFilterResultItems(nodeGroup?.items ?? [], lastValues));
+	return buildNodeItem(
+		nodeGroup,
+		mapFilterResultItems(nodeGroup?.items ?? [], lastValues, foundItems, checkedFilters),
+	);
 }
 
 function buildNodeItem(
@@ -179,32 +265,88 @@ function buildNodeItem(
 		id: nodeGroup?.nodeId ?? '',
 		type: SchemeItemType.NODE,
 		text: nodeTitle,
+		userText: nodeGroup?.userName ?? null,
+		outputPortId: nodeGroup?.outputPortId ?? null,
+		activityName: nodeGroup?.activityName ?? null,
 		icon: nodeGroup?.icon ?? '',
 		items: dataItems,
-		relatedPortsIds: nodeGroup?.relatedPortsIds ?? null,
+		relatedPortsIds: normalizeRelatedPortIds(nodeGroup?.relatedPortsIds),
 	};
+}
+
+function addUnsavedCheckedFilters(
+	groups: Array<TemplateDataNodeGroup>,
+	block: ?Object,
+	checkedFilters: CheckedFiltersMap,
+): Array<TemplateDataNodeGroup>
+{
+	if (!block)
+	{
+		return groups;
+	}
+
+	const prefix = `{=${block.id}:`;
+	const knownExpressions = new Set(
+		groups.flatMap((group) => group.items ?? []).map((item) => makeFilterResultExpression(item)),
+	);
+	const items = Object.keys(checkedFilters)
+		.filter((expression) => expression.startsWith(prefix) && !knownExpressions.has(expression))
+		.flatMap((expression) => {
+			const collectionId = expression.slice(prefix.length, -1);
+			const firstItemId = collectionId.slice(0, -FILTER_RESULT_ALL_SUFFIX.length);
+
+			return [
+				{ id: firstItemId, name: '', type: PROPERTY_TYPES.DOCUMENT, blockId: block.id },
+				{
+					id: collectionId,
+					name: Loc.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_FILTER_CHECK_FOUND_ITEMS') ?? '',
+					type: PROPERTY_TYPES.DOCUMENT,
+					blockId: block.id,
+				},
+			];
+		})
+	;
+	if (items.length === 0)
+	{
+		return groups;
+	}
+
+	const ownGroup = groups.find((group) => group.nodeId === block.id);
+	if (ownGroup)
+	{
+		return groups.map((group) => (group === ownGroup ? { ...group, items: [...group.items, ...items] } : group));
+	}
+
+	return [...groups, {
+		nodeId: block.id,
+		name: block.node?.title ?? block.activity?.Properties?.Title ?? block.id,
+		userName: getBlockUserTitle(block),
+		icon: block.node?.icon ?? '',
+		items,
+	}];
 }
 
 /**
  * The filter group is the only one built this way: the pair of filter result properties of a node - the
  * first found document and the whole collection - collapses into a single found items node.
  *
- * Only while the last run values are available. Without them the node has no list to walk and no values
- * to show, and the pair it replaces would be gone from the panel with nothing in its place: the two
- * expressions of the filter result would stop being draggable at all.
+ * Only while the last run values are available or the filter is being checked. Otherwise the node has
+ * no list to walk and no values to show, and the pair it replaces would be gone from the panel with nothing
+ * in its place: the two expressions of the filter result would stop being draggable at all.
  */
 function mapFilterResultItems(
 	items: Array<Object>,
 	lastValues: ?LastValuesMap,
+	foundItems: ?FoundItemsMap,
+	checkedFilters: CheckedFiltersMap,
 ): Array<InspectorViewItemData | InspectorViewFoundItemsItem>
 {
-	if (!Feature.instance().isAvailable(FeatureCode.lastRunValues))
-	{
-		return mapTemplateItems(items, lastValues);
-	}
-
+	const isLastRunAvailable = Feature.instance().isAvailable(FeatureCode.lastRunValues);
 	const collectionIds = new Set(
-		items.filter((item) => isFilterResultCollection(item)).map((item) => item.id),
+		items
+			.filter((item) => isFilterResultCollection(item))
+			.filter((item) => isLastRunAvailable || checkedFilters[makeFilterResultExpression(item)])
+			.map((item) => item.id),
 	);
 
 	return items.flatMap((item) => {
@@ -218,7 +360,7 @@ function mapFilterResultItems(
 
 		if (collectionIds.has(propertyId))
 		{
-			return [createFoundItemsItem(item, findFirstItemProperty(items, propertyId))];
+			return [createFoundItemsItem(item, findFirstItemProperty(items, propertyId), foundItems)];
 		}
 
 		return mapTemplateItems([item], lastValues);
@@ -239,9 +381,17 @@ function findFirstItemProperty(items: Array<Object>, collectionPropertyId: strin
 	return items.find((item) => item?.id === firstItemPropertyId) ?? null;
 }
 
-function createFoundItemsItem(collectionProperty: Object, firstItemProperty: ?Object): InspectorViewFoundItemsItem
+function createFoundItemsItem(
+	collectionProperty: Object,
+	firstItemProperty: ?Object,
+	foundItems: ?FoundItemsMap,
+): InspectorViewFoundItemsItem
 {
-	const documentType = collectionProperty?.documentType ?? firstItemProperty?.documentType;
+	const collectionExpression = makeFilterResultExpression(collectionProperty);
+	const checkedDocumentType = foundItems?.[collectionExpression]?.documentType;
+	const documentType = checkedDocumentType
+		?? collectionProperty?.documentType
+		?? firstItemProperty?.documentType;
 	const fields = documentFieldsCache.get(documentType) ?? [];
 	const firstItemExpressionPrefix = makeFilterResultExpression(firstItemProperty);
 
@@ -252,7 +402,7 @@ function createFoundItemsItem(collectionProperty: Object, firstItemProperty: ?Ob
 		text: collectionProperty?.name ?? firstItemProperty?.name ?? '',
 		// collapsible before the list arrives, otherwise the chevron appears and goes as it loads
 		hasChildren: true,
-		collectionExpression: makeFilterResultExpression(collectionProperty),
+		collectionExpression,
 		firstItemExpressionPrefix,
 		// the schema cache is addressed by document type, so the node carries it: that is how the
 		// panel tells a refused schema from a document without fields
@@ -330,6 +480,7 @@ function createSection(
 function mapTemplateItems(
 	items: TemplateDataGeneralGroup | Array<TemplateDataItem>,
 	lastValues: ?LastValuesMap,
+	selectable: boolean = false,
 ): Array<InspectorViewItemData>
 {
 	return (Array.isArray(items) ? items : [])
@@ -340,13 +491,23 @@ function mapTemplateItems(
 					...item,
 					text: item.name,
 					items: mapTemplateItems(item.items, lastValues),
+					...getItemOutputSelection(item, selectable),
 				};
 			}
 
-			return createDataItem(item, lastValues);
+			const dataItem = createDataItem(item, lastValues);
+
+			return dataItem ? { ...dataItem, ...getItemOutputSelection(item, selectable) } : null;
 		})
 		.filter(Boolean)
 	;
+}
+
+function getItemOutputSelection(item: TemplateDataItem, selectable: boolean): Object
+{
+	return selectable && item.outputKey
+		? { outputSelection: { keys: [item.outputKey], state: item.selected === false ? 'none' : 'all' } }
+		: {};
 }
 
 function createDataItem(item: TemplateDataItem, lastValues: ?LastValuesMap): ?InspectorViewItemData

@@ -176,7 +176,7 @@ this.BX.Disk = this.BX.Disk || {};
 	}
 
 	class CustomErrorControl {
-		showWhenTooLarge(fileName, container, targetNode, linkToDownload, downloadSizeValue) {
+		showWhenTooLarge(fileName, container, targetNode, linkToDownload, downloadSizeValue, overlay = false) {
 			this.showCommonWarning({
 				container: container,
 				targetNode: targetNode,
@@ -184,7 +184,8 @@ this.BX.Disk = this.BX.Disk || {};
 				description: main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_CUSTOM_ERROR_LARGE_FILE_DESCR'),
 				fileName: fileName,
 				linkToDownload: linkToDownload,
-				downloadSizeValue: downloadSizeValue
+				downloadSizeValue: downloadSizeValue,
+				overlay
 			});
 		}
 		showWhenNotFound(container, targetNode) {
@@ -225,12 +226,16 @@ this.BX.Disk = this.BX.Disk || {};
 				downloadButtonNode = downloadButton.render();
 				downloadButton.setText(`${main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_HEADER_BTN_DOWNLOAD')} ${downloadSize}`);
 			}
+			if (options.overlay === true) {
+				this.#showOverlay(options, fileNameNode, downloadButtonNode);
+				return;
+			}
 			const errorControl = main_core.Tag.render`
 			<div class="disk-fe-office-warning-wrap">
 				<div class="disk-fe-office-warning-overlay"></div>
-				<div class="disk-fe-office-warning-box">
+				<div class="disk-fe-office-warning-box" role="alert">
 					<div class="disk-fe-office-warning-icon"></div>
-					<div class="disk-fe-office-warning-title">${options.title}</div>				
+					<h1 class="disk-fe-office-warning-title">${options.title}</h1>
 					<div class="disk-fe-office-warning-desc">${options.description}</div>
 					${fileNameNode}
 					${downloadButtonNode}
@@ -239,6 +244,86 @@ this.BX.Disk = this.BX.Disk || {};
 		`;
 			main_core.Dom.addClass(options.container, containerClass);
 			main_core.Dom.prepend(errorControl, options.targetNode);
+		}
+		#showOverlay(options, fileNameNode, downloadButtonNode) {
+			const containerClass = 'disk-fe-office-warning--popup';
+			const {
+				container,
+				targetNode,
+				title,
+				description
+			} = options;
+			const activeElement = document.activeElement;
+			const savedNode = activeElement && activeElement !== document.body ? activeElement : targetNode;
+			const getRestoreTarget = () => savedNode.isConnected ? savedNode : targetNode;
+			const idSuffix = main_core.Text.getRandom(8).toLowerCase();
+			const titleId = `disk-fe-office-warning-title-${idSuffix}`;
+			const descriptionId = `disk-fe-office-warning-desc-${idSuffix}`;
+			const hasDescription = Boolean(description);
+			const closeButton = main_core.Tag.render`<button type="button" class="disk-fe-office-warning-btn-close"></button>`;
+			main_core.Dom.attr(closeButton, 'aria-label', main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_CUSTOM_ERROR_BTN_CLOSE'));
+			const titleNode = main_core.Tag.render`<h1 class="disk-fe-office-warning-title">${title}</h1>`;
+			main_core.Dom.attr(titleNode, 'id', titleId);
+			const descriptionNode = main_core.Tag.render`<div class="disk-fe-office-warning-desc">${description}</div>`;
+			const box = main_core.Tag.render`
+			<div class="disk-fe-office-warning-box" role="alertdialog" aria-modal="true">
+				${closeButton}
+				<div class="disk-fe-office-warning-icon"></div>
+				${titleNode}
+				${descriptionNode}
+				${fileNameNode}
+				${downloadButtonNode}
+			</div>
+		`;
+			main_core.Dom.attr(box, 'aria-labelledby', titleId);
+			if (hasDescription) {
+				main_core.Dom.attr(descriptionNode, 'id', descriptionId);
+				main_core.Dom.attr(box, 'aria-describedby', descriptionId);
+			}
+			const errorControl = main_core.Tag.render`
+			<div class="disk-fe-office-warning-wrap">
+				<div class="disk-fe-office-warning-overlay"></div>
+				${box}
+			</div>
+		`;
+			const FocusTrap = BX.UI?.Accessibility?.FocusTrap;
+			let focusTrap = null;
+			if (FocusTrap) {
+				focusTrap = new FocusTrap(box, {
+					initialFocus: () => closeButton,
+					restoreFocus: getRestoreTarget
+				});
+			}
+			let closed = false;
+			const close = () => {
+				if (closed) {
+					return;
+				}
+				closed = true;
+				if (focusTrap) {
+					focusTrap.deactivate();
+				} else {
+					getRestoreTarget().focus();
+				}
+				main_core.Dom.remove(errorControl);
+				main_core.Dom.removeClass(container, containerClass);
+			};
+			main_core.Event.bind(closeButton, 'click', close);
+			main_core.Event.bind(box, 'keydown', event => {
+				if (event.key === 'Escape') {
+					// The editor slider closes itself on Escape without checking defaultPrevented.
+					event.preventDefault();
+					event.stopPropagation();
+					close();
+				}
+			});
+			main_core.Dom.addClass(container, containerClass);
+			main_core.Dom.prepend(errorControl, targetNode);
+			if (focusTrap) {
+				focusTrap.activate();
+			} else {
+				closeButton.focus();
+			}
 		}
 	}
 
@@ -713,6 +798,106 @@ this.BX.Disk = this.BX.Disk || {};
 		}
 	}
 
+	/** The proof of holding the unified link, under the name the server prints it into the address by. */
+	const UNIFIED_LINK_SIGNATURE_PARAMETER = '_uls';
+
+	/**
+	 * The proof of holding the unified link, taken out of the address of the download the server printed
+	 * into this page: an opening let in by the link carries the proof there, and an opening standing on
+	 * rights of its own carries no such parameter at all.
+	 *
+	 * Absence is `undefined` and never `null`, because the header tells an absent field of the mount
+	 * context from a field carrying something it cannot use, and refuses to mount on the second.
+	 *
+	 * The address is relative, so it is read by the parser of the module, which asks for no origin. An
+	 * address that describes nothing usable is an address without the proof rather than a reason to leave
+	 * the page headerless.
+	 */
+	function readUnifiedLinkSignature(url) {
+		if (!main_core.Type.isStringFilled(url)) {
+			return undefined;
+		}
+		const signature = new main_core.Uri(url).getQueryParam(UNIFIED_LINK_SIGNATURE_PARAMETER);
+		return main_core.Type.isStringFilled(signature) ? signature : undefined;
+	}
+
+	/** What the page tells about the short public address the opening stays on. */
+
+	/**
+	 * The fields the switch to editing of a short opening is posted with to its own address: the code once more,
+	 * the operation the server chose for the visitor and the mode. An employee moves by the transition with the CSRF
+	 * token the server asks him for; a guest goes on by the continuation, which the server answers by the mode of
+	 * the link. The mode never goes into the address itself.
+	 *
+	 * Absence is `undefined`, as for every optional field of the mount context of the header: any other opening
+	 * is navigated to the address of the switch, as before.
+	 */
+	function readShortLinkEditForm(shortLink) {
+		if (!main_core.Type.isPlainObject(shortLink) || !main_core.Type.isStringFilled(shortLink.code)) {
+			return undefined;
+		}
+		if (shortLink.editOperation === 'continue') {
+			return {
+				shortLinkCode: shortLink.code,
+				operation: 'continue',
+				requestedMode: 'edit'
+			};
+		}
+		if (!main_core.Type.isStringFilled(shortLink.sessid)) {
+			return undefined;
+		}
+		return {
+			shortLinkCode: shortLink.code,
+			operation: 'modeTransition',
+			requestedMode: 'edit',
+			sessid: shortLink.sessid
+		};
+	}
+
+	/**
+	 * The continuation of a short opening: the fields posted to its own address, which resolves the link again and
+	 * goes on in the mode of the source, lowered to the requested one when asked. It carries no CSRF token: the mode
+	 * is never raised by it.
+	 */
+
+	/** The continuation of the short opening the page tells about, in the given mode; absent for any other opening. */
+	function shortLinkContinuationOf(shortLink, requestedMode) {
+		if (!main_core.Type.isPlainObject(shortLink) || !main_core.Type.isStringFilled(shortLink.url) || !main_core.Type.isStringFilled(shortLink.code)) {
+			return null;
+		}
+		return {
+			url: shortLink.url,
+			fields: {
+				shortLinkCode: shortLink.code,
+				operation: 'continue',
+				requestedMode
+			}
+		};
+	}
+
+	/**
+	 * Posts the continuation to the short address. Returns false and does nothing when there is none, so that any
+	 * other opening goes where it went before.
+	 */
+	function submitShortLinkContinuation(continuation) {
+		if (!main_core.Type.isPlainObject(continuation) || !main_core.Type.isStringFilled(continuation.url) || !main_core.Type.isPlainObject(continuation.fields)) {
+			return false;
+		}
+		const form = document.createElement('form');
+		form.method = 'post';
+		form.action = continuation.url;
+		Object.entries(continuation.fields).forEach(([name, value]) => {
+			const input = document.createElement('input');
+			input.type = 'hidden';
+			input.name = name;
+			input.value = String(value);
+			form.append(input);
+		});
+		document.body.append(form);
+		form.submit();
+		return true;
+	}
+
 	const SECONDS_TO_MARK_AS_STILL_WORKING = 60;
 
 	/** The component serving the presence requests of this shell. */
@@ -731,6 +916,7 @@ this.BX.Disk = this.BX.Disk || {};
 		linkToEdit = null;
 		linkToView = null;
 		linkToDownload = null;
+		shortLink = null;
 		downloadSizeValue = null;
 		pullConfig = null;
 		pullUserConfig = null;
@@ -759,6 +945,7 @@ this.BX.Disk = this.BX.Disk || {};
 			this.linkToEdit = options.linkToEdit;
 			this.linkToView = options.linkToView;
 			this.linkToDownload = options.linkToDownload;
+			this.shortLink = options.shortLink ?? null;
 			this.downloadSizeValue = options.downloadSizeValue;
 			this.targetNode = options.targetNode;
 			this.editorNode = options.editorNode;
@@ -803,10 +990,13 @@ this.BX.Disk = this.BX.Disk || {};
 			}
 			this.documentHeader = new disk_documentHeader.DocumentHeader(options.headerContainerNode, {
 				documentSessionHash: this.documentSession.hash,
+				unifiedLinkSignature: readUnifiedLinkSignature(this.linkToDownload),
 				adapter: this.getSaveAdapter(),
 				boostContainerId: BOOST_BUTTON_CONTAINER_ID,
 				logoUrl: main_core.Type.isString(options.logoUrl) ? options.logoUrl : '',
 				editUrl: main_core.Type.isString(this.linkToEdit) ? this.linkToEdit : '',
+				editForm: readShortLinkEditForm(options.shortLink),
+				shortLinkCode: readShortLinkEditForm(options.shortLink)?.shortLinkCode,
 				sessionBoost: mapSessionBoost(options.sessionBoostOptions),
 				shouldShowPromoImmediately: options.promoShowImmediately === true,
 				composition: options.headerComposition ?? null
@@ -1030,6 +1220,10 @@ this.BX.Disk = this.BX.Disk || {};
 		}
 		reloadView() {
 			if (this.isViewMode()) {
+				// A GET of a short address chooses the mode of the source again, so viewing is posted to it.
+				if (submitShortLinkContinuation(shortLinkContinuationOf(this.shortLink, 'view'))) {
+					return;
+				}
 				document.location = this.linkToView;
 			}
 		}
@@ -1050,7 +1244,7 @@ this.BX.Disk = this.BX.Disk || {};
 				this.processBrokenDocument();
 			} else if (d.data.errorCode === -84) {
 				setTimeout(() => {
-					new CustomErrorControl().showWhenTooLarge(this.context.object.name, this.getEditorWrapperNode(), this.getContainer(), this.linkToDownload, this.downloadSizeValue);
+					new CustomErrorControl().showWhenTooLarge(this.context.object.name, this.getEditorWrapperNode(), this.getContainer(), this.linkToDownload, this.downloadSizeValue, true);
 				}, 100);
 			}
 		}
@@ -1088,7 +1282,9 @@ this.BX.Disk = this.BX.Disk || {};
 			if (!this.context.documentSession.id || !this.brokenDocumentOpened) {
 				return;
 			}
-			const key = `oo_broken_doc_${this.context.documentSession.id}`;
+
+			// the recovery opens a new session of the same document, so the attempt belongs to the document
+			const key = `oo_broken_object_${this.context.object.id}`;
 			const lastTime = cache.get(key);
 			if (lastTime && Date.now() - lastTime < 1000 * 60) {
 				return;
@@ -1102,6 +1298,11 @@ this.BX.Disk = this.BX.Disk || {};
 				}
 			}).then(response => {
 				if (response.status === 'success') {
+					// A short opening is recovered at its own address, in the mode it had.
+					const continuation = shortLinkContinuationOf(this.shortLink, this.isEditMode() ? 'edit' : 'view');
+					if (submitShortLinkContinuation(continuation)) {
+						return;
+					}
 					document.location.href = response.data.link;
 				}
 			});
@@ -1129,7 +1330,9 @@ this.BX.Disk = this.BX.Disk || {};
 		 * the header is already answered by then and a live event never overtakes it. An opening the server
 		 * gave no presence configuration to - a public external link among them - simply keeps no channel.
 		 * The roster comes to the private channel of the user, which this page already listens to, so the
-		 * header is given that client instead of opening a second connection to the same channel.
+		 * header is given that client instead of opening a second connection to the same channel. The
+		 * confirmations travel a channel of their own, which no page listens to, and the header connects to
+		 * that one itself.
 		 */
 		startPresence() {
 			if (this.presenceChannel !== null || this.presenceConfig?.enabled !== true) {
@@ -1185,17 +1388,27 @@ this.BX.Disk = this.BX.Disk || {};
 		documentSession = null;
 		object = null;
 		unifiedLinkMode = false;
+		shortLinkContinuation = null;
 		constructor(waitingOptions) {
 			const options = main_core.Type.isPlainObject(waitingOptions) ? waitingOptions : {};
 			this.documentSession = options.documentSession;
 			this.object = options.object;
 			this.unifiedLinkMode = options.unifiedLinkMode;
+			this.shortLinkContinuation = options.shortLinkContinuation ?? null;
 			const loader = new BX.Loader({
 				target: options.targetNode
 			});
 			loader.show();
+			if (loader.layout) {
+				main_core.Dom.attr(loader.layout, 'aria-hidden', 'true');
+			}
+			this.announceTitle();
 			this.bindEvents();
 			this.handleSavedDocument({});
+		}
+		announceTitle() {
+			// ui.a11y is loaded by the page (saving.php), not imported, so the bundle does not depend on it
+			BX.UI?.Accessibility?.LiveAnnouncer?.announce(main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_WAITING_NEW_VERSION_TITLE'));
 		}
 		bindEvents() {
 			pull_client.PULL.subscribe({
@@ -1215,6 +1428,10 @@ this.BX.Disk = this.BX.Disk || {};
 				}
 			}).then(response => {
 				if (response.status === 'success') {
+					// A short opening goes on at its own address, which resolves the link again.
+					if (submitShortLinkContinuation(this.shortLinkContinuation)) {
+						return;
+					}
 					if (this.unifiedLinkMode) {
 						window.location.reload();
 					} else {

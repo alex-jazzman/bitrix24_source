@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, ui_vue, ui_vue_vuex, main_core, ui_notification, ui_designTokens, ui_fonts_opensans, catalog_productCalculator, currency_currencyCore, currency, ui_layoutForm, ui_forms, ui_buttons, main_core_events, catalog_productSelector, ui_common, ui_alerts, main_popup, catalog_productModel, main_loader, ui_messagecard, ui_vue_components_hint, ui_infoHelper, main_qrcode, clipboard, helper, ui_hint, ui_dialogs_messagebox) {
+(function (exports, ui_vue, ui_vue_vuex, main_core, ui_notification, ui_designTokens, ui_fonts_opensans, catalog_productCalculator, currency_currencyCore, currency, ui_layoutForm, ui_forms, ui_buttons, main_core_events, catalog_productSelector, ui_common, ui_alerts, main_popup, catalog_productModel, main_loader, ui_messagecard, ui_iconSet_api_core, ui_iconSet_outline, ui_vue_components_hint, ui_infoHelper, main_qrcode, clipboard, helper, ui_hint, ui_dialogs_messagebox, ui_a11y) {
 	'use strict';
 
 	class FormElementPosition {
@@ -277,6 +277,30 @@ this.BX = this.BX || {};
 			hasError: Boolean,
 			options: Object
 		},
+		data() {
+			return {
+				isMenuOpened: false
+			};
+		},
+		computed: {
+			localize() {
+				return ui_vue.Vue.getFilteredPhrases('CATALOG_');
+			},
+			isMeasureSelectable() {
+				return this.editable && main_core.Type.isArrayFilled(this.options?.measures);
+			},
+			measureAriaLabel() {
+				if (!this.isMeasureSelectable) {
+					return null;
+				}
+				return main_core.Loc.getMessage('CATALOG_FORM_MEASURE_ARIA', {
+					'#VALUE#': this.measureName
+				});
+			}
+		},
+		beforeDestroy() {
+			this.popupMenu?.destroy();
+		},
 		created() {
 			this.onInputQuantityHandler = main_core.Runtime.debounce(this.onInputQuantity, 500, this);
 		},
@@ -322,7 +346,7 @@ this.BX = this.BX || {};
 			changeQuantity(value) {
 				this.$emit('onChangeQuantity', value);
 			},
-			showPopupMenu(target) {
+			showPopupMenu(target, isKeyboard = false) {
 				if (!this.editable || !main_core.Type.isArray(this.options.measures)) {
 					return;
 				}
@@ -334,10 +358,31 @@ this.BX = this.BX || {};
 						onclick: this.selectMeasure
 					});
 				});
+				const selectedIndex = this.options.measures.findIndex(item => main_core.Text.toNumber(item.CODE) === main_core.Text.toNumber(this.measureCode));
 				if (menuItems.length > 0) {
+					this.popupMenu?.destroy();
 					this.popupMenu = new main_popup.Menu({
 						bindElement: target,
-						items: menuItems
+						items: menuItems,
+						// Destroy the menu after it closes, otherwise every opening leaves its DOM nodes behind.
+						cacheable: false,
+						// Menu navigation moves focus into the menu only when it has a focus trap,
+						// which is disabled by default unless the dialog focus trap setting is on.
+						focusTrap: isKeyboard ? {
+							initialFocus: 'container'
+						} : undefined,
+						events: {
+							onShow: () => {
+								this.isMenuOpened = true;
+								if (isKeyboard) {
+									// The menu focuses its first item; move focus to the current value.
+									this.popupMenu?.getMenuItems()[selectedIndex]?.focus(true);
+								}
+							},
+							onClose: () => {
+								this.isMenuOpened = false;
+							}
+						}
 					});
 					this.popupMenu.show();
 				}
@@ -361,12 +406,19 @@ this.BX = this.BX || {};
 				:value="quantity"
 				@input="onInputQuantityHandler"
 				:disabled="!editable"
+				:aria-label="localize.CATALOG_FORM_QUANTITY"
 				data-name="quantity"
 				:data-value="quantity"
 			>
-			<div 
-				class="catalog-pf-product-input-info catalog-pf-product-input-info--action" 
+			<div
+				class="catalog-pf-product-input-info catalog-pf-product-input-info--action"
+				:role="isMeasureSelectable ? 'button' : null"
+				:tabindex="isMeasureSelectable ? 0 : null"
+				:aria-label="measureAriaLabel"
+				:aria-haspopup="isMeasureSelectable ? 'menu' : null"
+				:aria-expanded="isMeasureSelectable ? String(isMenuOpened) : null"
 				@click="showPopupMenu($event.target)"
+				@keydown.enter.space.down.prevent="showPopupMenu($event.currentTarget, true)"
 			>
 				<span :title="measureName">{{ measureName }}</span>
 			</div>
@@ -582,6 +634,7 @@ this.BX = this.BX || {};
 					@focus="onFocus"
 					@blur="onBlur"
 					:disabled="!editable"
+					:aria-label="localize.CATALOG_FORM_PRICE"
 					data-name="price"
 					:data-value="price"
 			>
@@ -606,6 +659,7 @@ this.BX = this.BX || {};
 		data() {
 			return {
 				isFocused: false,
+				isMenuOpened: false,
 				isPointerFocus: false,
 				hasInputChanges: false,
 				inputValue: '',
@@ -616,6 +670,7 @@ this.BX = this.BX || {};
 			this.currencySymbol = this.options.currencySymbol;
 		},
 		beforeDestroy() {
+			this.popupMenu?.destroy();
 			this.clearPublishTimer();
 		},
 		mounted() {
@@ -711,7 +766,7 @@ this.BX = this.BX || {};
 				const isPercent = main_core.Text.toNumber(type) === catalog_productCalculator.DiscountType.PERCENTAGE;
 				return isPercent ? main_core.Text.toNumber(this.discountRate) : main_core.Text.toNumber(this.discount);
 			},
-			showPopupMenu(target) {
+			showPopupMenu(target, isKeyboard = false) {
 				if (!this.editable || !main_core.Type.isArray(this.options.allowedDiscountTypes)) {
 					return;
 				}
@@ -730,16 +785,40 @@ this.BX = this.BX || {};
 						type: catalog_productCalculator.DiscountType.MONETARY
 					});
 				}
+				const selectedIndex = menuItems.findIndex(item => item.type === main_core.Text.toNumber(this.discountType));
 				if (menuItems.length > 0) {
+					this.popupMenu?.destroy();
 					this.popupMenu = new main_popup.Menu({
 						bindElement: target,
-						items: menuItems
+						items: menuItems,
+						// Destroy the menu after it closes, otherwise every opening leaves its DOM nodes behind.
+						cacheable: false,
+						// Menu navigation moves focus into the menu only when it has a focus trap,
+						// which is disabled by default unless the dialog focus trap setting is on.
+						focusTrap: isKeyboard ? {
+							initialFocus: 'container'
+						} : undefined,
+						events: {
+							onShow: () => {
+								this.isMenuOpened = true;
+								if (isKeyboard) {
+									// The menu focuses its first item; move focus to the current value.
+									this.popupMenu?.getMenuItems()[selectedIndex]?.focus(true);
+								}
+							},
+							onClose: () => {
+								this.isMenuOpened = false;
+							}
+						}
 					});
 					this.popupMenu.show();
 				}
 			}
 		},
 		computed: {
+			isTypeSelectable() {
+				return this.editable && main_core.Type.isArrayFilled(this.options?.allowedDiscountTypes);
+			},
 			getDiscountInputValue() {
 				if (this.isFocused) {
 					return this.inputValue;
@@ -761,6 +840,14 @@ this.BX = this.BX || {};
 			},
 			getDiscountSymbol() {
 				return main_core.Text.toNumber(this.discountType) === catalog_productCalculator.DiscountType.PERCENTAGE ? '%' : this.currencySymbol;
+			},
+			typeAriaLabel() {
+				if (!this.isTypeSelectable) {
+					return null;
+				}
+				return main_core.Loc.getMessage('CATALOG_FORM_DISCOUNT_TYPE_ARIA', {
+					'#VALUE#': main_core.Text.decode(this.getDiscountSymbol)
+				});
 			},
 			wrapperClasses() {
 				return {
@@ -798,7 +885,13 @@ this.BX = this.BX || {};
 				:data-value="getDiscountInputValue"
 			/>
 			<div class="catalog-pf-product-input-info catalog-pf-product-input-info--action"
-				@click="showPopupMenu">
+				:role="isTypeSelectable ? 'button' : null"
+				:tabindex="isTypeSelectable ? 0 : null"
+				:aria-label="typeAriaLabel"
+				:aria-haspopup="isTypeSelectable ? 'menu' : null"
+				:aria-expanded="isTypeSelectable ? String(isMenuOpened) : null"
+				@click="showPopupMenu"
+				@keydown.enter.space.down.prevent="showPopupMenu($event.currentTarget, true)">
 				<span v-html="getDiscountSymbol"></span>
 			</div>
 		</div>
@@ -835,12 +928,31 @@ this.BX = this.BX || {};
 				default: ''
 			}
 		},
+		data() {
+			return {
+				isMenuOpened: false
+			};
+		},
+		beforeDestroy() {
+			this.popupMenu?.destroy();
+		},
 		computed: {
+			isRateSelectable() {
+				return this.editable && main_core.Type.isArrayFilled(this.options?.taxRateList);
+			},
 			taxValue() {
 				return main_core.Text.toNumber(this.taxRateItem ? this.taxRateItem.value : this.taxRate);
 			},
 			taxLabel() {
 				return this.formatTaxRate(this.taxRateItem ? this.taxRateItem.value : this.taxRate);
+			},
+			taxAriaLabel() {
+				if (!this.isRateSelectable) {
+					return null;
+				}
+				return main_core.Loc.getMessage('CATALOG_FORM_TAX_RATE_ARIA', {
+					'#VALUE#': this.taxLabel
+				});
 			},
 			taxRateItem() {
 				return this.getTaxRateItem(this.taxId);
@@ -897,7 +1009,7 @@ this.BX = this.BX || {};
 				}
 				return main_core.Text.toNumber(value) + '%';
 			},
-			showPopupMenu(target) {
+			showPopupMenu(target, isKeyboard = false) {
 				if (!this.editable || !main_core.Type.isArray(this.options.taxRateList)) {
 					return;
 				}
@@ -916,10 +1028,31 @@ this.BX = this.BX || {};
 						onclick: this.onChangeValue
 					});
 				});
+				const selectedIndex = this.options.taxRateList.indexOf(this.taxRateItem);
 				if (menuItems.length > 0) {
+					this.popupMenu?.destroy();
 					this.popupMenu = new main_popup.Menu({
 						bindElement: target,
-						items: menuItems
+						items: menuItems,
+						// Destroy the menu after it closes, otherwise every opening leaves its DOM nodes behind.
+						cacheable: false,
+						// Menu navigation moves focus into the menu only when it has a focus trap,
+						// which is disabled by default unless the dialog focus trap setting is on.
+						focusTrap: isKeyboard ? {
+							initialFocus: 'container'
+						} : undefined,
+						events: {
+							onShow: () => {
+								this.isMenuOpened = true;
+								if (isKeyboard) {
+									// The menu focuses its first item; move focus to the current value.
+									this.popupMenu?.getMenuItems()[selectedIndex]?.focus(true);
+								}
+							},
+							onClose: () => {
+								this.isMenuOpened = false;
+							}
+						}
 					});
 					this.popupMenu.show();
 				}
@@ -932,7 +1065,13 @@ this.BX = this.BX || {};
 				class="catalog-pf-product-input-wrapper catalog-pf-product-input-wrapper--right"
 				:class="{ 'catalog-pf-product-input-wrapper--disabled': !editable }"
 				data-testid="catalog-product-form-tax-rate-trigger"
+				:role="isRateSelectable ? 'button' : null"
+				:tabindex="isRateSelectable ? 0 : null"
+				:aria-label="taxAriaLabel"
+				:aria-haspopup="isRateSelectable ? 'menu' : null"
+				:aria-expanded="isRateSelectable ? String(isMenuOpened) : null"
 				@click="showPopupMenu"
+				@keydown.enter.space.down.prevent="showPopupMenu($event.currentTarget, true)"
 			>
 				<div
 					class="catalog-pf-product-input"
@@ -1228,6 +1367,7 @@ this.BX = this.BX || {};
 					@focus="onFocus"
 					@blur="onBlur"
 					:disabled="!editable"
+					:aria-label="localize.CATALOG_FORM_RESULT"
 					data-name="sum"
 					:data-value="sum"
 			>
@@ -1898,8 +2038,24 @@ this.BX = this.BX || {};
 						<div v-else class="catalog-product-error">{{localize.CATALOG_FORM_ERROR_EMPTY_PRICE_FILL_IN_CARD}}</div>
 					</div>
 					<div v-if="showDiscountBlock" class="catalog-pf-product-item-section">
-						<div v-if="showDiscount" class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--hide" @click="toggleDiscount('N')">{{localize.CATALOG_FORM_DISCOUNT_TITLE}}</div>
-						<div v-else class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--show" @click="toggleDiscount('Y')">{{localize.CATALOG_FORM_DISCOUNT_TITLE}}</div>
+						<div
+							v-if="showDiscount"
+							class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--hide"
+							role="button"
+							tabindex="0"
+							aria-expanded="true"
+							@click="toggleDiscount('N')"
+							@keydown.enter.space.prevent="toggleDiscount('N')"
+						>{{localize.CATALOG_FORM_DISCOUNT_TITLE}}</div>
+						<div
+							v-else
+							class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--show"
+							role="button"
+							tabindex="0"
+							aria-expanded="false"
+							@click="toggleDiscount('Y')"
+							@keydown.enter.space.prevent="toggleDiscount('Y')"
+						>{{localize.CATALOG_FORM_DISCOUNT_TITLE}}</div>
 					</div>
 	
 					<div v-if="showDiscount" class="catalog-pf-product-item-section">
@@ -1916,8 +2072,26 @@ this.BX = this.BX || {};
 					</div>
 	
 					<div v-if="showTaxBlock" class="catalog-pf-product-item-section catalog-pf-product-item-section--dashed">
-						<div v-if="showTaxSelector" data-testid="catalog-product-form-tax-toggle" class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--hide" @click="toggleTax('N')">{{localize.CATALOG_FORM_TAX_TITLE}}</div>
-						<div v-else data-testid="catalog-product-form-tax-toggle" class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--show" @click="toggleTax('Y')">{{localize.CATALOG_FORM_TAX_TITLE}}</div>
+						<div
+							v-if="showTaxSelector"
+							data-testid="catalog-product-form-tax-toggle"
+							class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--hide"
+							role="button"
+							tabindex="0"
+							aria-expanded="true"
+							@click="toggleTax('N')"
+							@keydown.enter.space.prevent="toggleTax('N')"
+						>{{localize.CATALOG_FORM_TAX_TITLE}}</div>
+						<div
+							v-else
+							data-testid="catalog-product-form-tax-toggle"
+							class="catalog-pf-product-link-toggler catalog-pf-product-link-toggler--show"
+							role="button"
+							tabindex="0"
+							aria-expanded="false"
+							@click="toggleTax('Y')"
+							@keydown.enter.space.prevent="toggleTax('Y')"
+						>{{localize.CATALOG_FORM_TAX_TITLE}}</div>
 					</div>
 					<div v-if="showTaxSelector && showTaxBlock" class="catalog-pf-product-item-section">
 						<${config.templateFieldTax}
@@ -1977,11 +2151,18 @@ this.BX = this.BX || {};
 			main_core_events.EventEmitter.subscribe(this.message, 'onClose', this.hideMessage);
 		},
 		mounted() {
+			const hintIcon = new ui_iconSet_api_core.Icon({
+				icon: ui_iconSet_api_core.Outline.QUESTION
+			}).render();
+			main_core.Dom.addClass(hintIcon, 'ui-hint-icon');
+			main_core.Dom.attr(hintIcon, 'aria-hidden', 'true');
+			main_core.Dom.replace(this.$refs.hintGlyph, hintIcon);
 			this.$refs.message.appendChild(this.message.getLayout());
 		},
 		data() {
 			return {
-				compilationLink: null
+				compilationLink: null,
+				isMessageShown: false
 			};
 		},
 		methods: {
@@ -2137,10 +2318,18 @@ this.BX = this.BX || {};
 					this.showMessage();
 				}
 			},
+			onEscapeHint(event) {
+				if (this.message?.isShown()) {
+					event.preventDefault();
+					event.stopPropagation();
+					this.hideMessage();
+				}
+			},
 			showMessage() {
 				if (this.message) {
 					main_core.Dom.addClass(this.$refs.hintIcon, 'catalog-pf-product-panel-message-arrow-target');
 					this.message.show();
+					this.isMessageShown = true;
 				}
 			},
 			hideMessage() {
@@ -2148,6 +2337,7 @@ this.BX = this.BX || {};
 					main_core.Dom.removeClass(this.$refs.hintIcon, 'catalog-pf-product-panel-message-arrow-target');
 				}
 				this.message.hide();
+				this.isMessageShown = false;
 			}
 		},
 		computed: {
@@ -2175,18 +2365,31 @@ this.BX = this.BX || {};
 							data-setting-id="isCompilationMode"
 						>
 						<div class="ui-ctl-label-text">{{localize.CATALOG_FORM_COMPILATION_PRODUCT_SWITCHER_2}}</div>
-						<div ref="hintIcon">
-							<div data-hint-init="vue" class="ui-hint" @click="onClickHint">
-								<span class="ui-hint-icon"></span>
-							</div>
-						</div>
 						<div class="tariff-lock" v-if="compilationOptions.isLimitedStore"></div>
 					</label>
+					<div ref="hintIcon">
+						<div
+							data-hint-init="vue"
+							class="ui-hint"
+							role="button"
+							tabindex="0"
+							:aria-label="localize.CATALOG_FORM_COMPILATION_INFO_MESSAGE_TITLE"
+							:aria-expanded="isMessageShown ? 'true' : 'false'"
+							@click="onClickHint"
+							@keydown.enter.space="onClickHint"
+							@keydown.esc="onEscapeHint"
+						>
+							<span ref="hintGlyph" class="ui-hint-icon"></span>
+						</div>
+					</div>
 				</div>
 				<div
 					v-if="showQrLink"
 					class="catalog-pf-product-panel-compilation-link --icon-qr"
+					role="button"
+					tabindex="0"
 					@click="showPopup"
+					@keydown.enter.space.prevent="showPopup"
 					ref="qrLink"
 				>
 					{{localize.CATALOG_FORM_COMPILATION_QR_LINK}}
@@ -2210,7 +2413,9 @@ this.BX = this.BX || {};
 			mode: String
 		},
 		data() {
-			return {};
+			return {
+				isConfigPopupOpened: false
+			};
 		},
 		methods: {
 			refreshBasket() {
@@ -2221,6 +2426,19 @@ this.BX = this.BX || {};
 			},
 			addBasketItemForm() {
 				this.$emit('addItem');
+				this.focusAddedRow();
+			},
+			focusAddedRow() {
+				const basket = this.$store.getters['productList/getBasket']();
+				const addedItem = this.options.newItemPosition === FormElementPosition.BOTTOM ? basket[basket.length - 1] : basket[0];
+				if (!addedItem?.selectorId) {
+					return;
+				}
+
+				// The row is rendered on the next tick; the name input exists only after that.
+				this.$nextTick(() => {
+					catalog_productSelector.ProductSelector.getById(addedItem.selectorId)?.focusName();
+				});
 			},
 			getInternalIndexByProductId(skuId) {
 				const basket = this.$store.getters['productList/getBasket']();
@@ -2312,6 +2530,7 @@ this.BX = this.BX || {};
 					newItem = Object.assign(newItem, productData);
 					newItem.sum = basePrice;
 					this.$root.$app.addProduct(newItem);
+					this.catalogAddedSelectorId = newItem.selectorId;
 				}
 			},
 			onUpdateBasketItem(inx, item) {
@@ -2367,21 +2586,89 @@ this.BX = this.BX || {};
 			},
 			showDialogProductSearch() {
 				const funcName = 'addBasketItemFromDialogProductSearch';
-				window[funcName] = params => this.modifyBasketItem(params);
+				const addFromDialog = params => this.modifyBasketItem(params);
+				window[funcName] = addFromDialog;
+				this.catalogAddedSelectorId = null;
+				const size = this.getProductSearchDialogSize();
 				const popup = new BX.CDialog({
 					content_url: '/bitrix/tools/sale/product_search_dialog.php?' +
 					//todo: 'lang='+this._settings.languageId+
 					//todo: '&LID='+this._settings.siteId+
 					'&caller=order_edit' + '&func_name=' + funcName + '&STORE_FROM_ID=0' + '&public_mode=Y',
-					height: Math.max(500, window.innerHeight - 400),
-					width: Math.max(800, window.innerWidth - 400),
+					height: size.height,
+					width: size.width,
 					draggable: true,
 					resizable: true,
-					min_height: 500,
-					min_width: 800,
+					min_height: Math.min(500, size.height),
+					min_width: Math.min(800, size.width),
 					zIndex: 3100
 				});
+
+				// A size kept from a previous resize of the window may not fit the current viewport.
+				const contentSize = popup.GetInnerPos();
+				if (contentSize.width > size.width || contentSize.height > size.height) {
+					popup.SetSize({
+						width: Math.min(contentSize.width, size.width),
+						height: Math.min(contentSize.height, size.height)
+					});
+				}
+
+				// The title is filled by the loaded content; SetTitle keeps the same node, so the id persists.
+				const titleId = `catalog-pf-product-search-dialog-title-${main_core.Text.getRandom(8).toLowerCase()}`;
+				popup.PARTS.TITLE_CONTAINER.id = titleId;
+				main_core.Dom.attr(popup.DIV, {
+					role: 'dialog',
+					'aria-modal': 'true',
+					'aria-labelledby': titleId
+				});
+
+				// The window is registered once its content is loaded; Tab must not leave it for the page
+				// or the slider underneath while it is open.
+				const focusTrap = new ui_a11y.FocusTrap(popup.DIV, {
+					initialFocus: ['input[id$="_query"]', true],
+					suppressFocusOnRestore: false
+				});
+				focusTrap.captureActiveElement();
+				const compatOptions = {
+					compatMode: true
+				};
+				const onWindowRegister = () => focusTrap.activate();
+				const onWindowClose = () => {
+					main_core_events.EventEmitter.unsubscribe(popup, 'onWindowRegister', onWindowRegister, compatOptions);
+					main_core_events.EventEmitter.unsubscribe(popup, 'onWindowClose', onWindowClose, compatOptions);
+					if (window[funcName] === addFromDialog) {
+						delete window[funcName];
+					}
+					focusTrap.destroy();
+					this.focusRowAddedFromCatalog();
+				};
+				main_core_events.EventEmitter.subscribe(popup, 'onWindowRegister', onWindowRegister, compatOptions);
+				main_core_events.EventEmitter.subscribe(popup, 'onWindowClose', onWindowClose, compatOptions);
 				popup.Show();
+			},
+			// The content size of the window: the usual size on wide screens, never larger than the viewport
+			// minus the frame of BX.CDialog (paddings, borders, title bar), so the whole window stays visible.
+			getProductSearchDialogSize() {
+				const frameWidth = 26;
+				const frameHeight = 94;
+				return {
+					width: Math.max(0, Math.min(Math.max(800, window.innerWidth - 400), window.innerWidth - frameWidth)),
+					height: Math.max(0, Math.min(Math.max(500, window.innerHeight - 400), window.innerHeight - frameHeight))
+				};
+			},
+			// The focus trap has already returned the focus to the opener, so the focus is never lost
+			// while the added row is moved to.
+			focusRowAddedFromCatalog() {
+				const selectorId = this.catalogAddedSelectorId;
+				this.catalogAddedSelectorId = null;
+				if (!selectorId) {
+					return;
+				}
+
+				// The row may still be rendering when the window is closed right after the product is added.
+				this.$nextTick(() => {
+					catalog_productSelector.ProductSelector.getById(selectorId)?.focusName();
+				});
 			},
 			setSetting(event) {
 				if (event.target.dataset.settingId === 'taxIncludedOption') {
@@ -2455,11 +2742,34 @@ this.BX = this.BX || {};
 						forceBindPosition: true
 					},
 					closeByEsc: true,
+					focusTrap: true,
+					ariaLabel: this.localize.CATALOG_FORM_DISCOUNT_EDIT_PAGE_URL_TITLE,
+					events: {
+						onShow: () => {
+							this.isConfigPopupOpened = true;
+						},
+						onClose: () => {
+							this.isConfigPopupOpened = false;
+						}
+					},
 					content: this.prepareSettingsContent()
 				});
 				// }
 
 				this.popupMenu.show();
+			},
+			showConfigPopupFromKeyboard(event) {
+				const trigger = event.currentTarget;
+				this.showConfigPopup(event);
+				const popup = this.popupMenu;
+				const content = popup.getContentContainer();
+				content?.querySelector('input:not([disabled])')?.focus();
+				popup.subscribeOnce('onClose', () => {
+					const focused = document.activeElement;
+					if (!focused || focused === document.body || content?.contains(focused)) {
+						trigger.focus();
+					}
+				});
 			},
 			openSlider(url, options) {
 				if (!main_core.Type.isPlainObject(options)) {
@@ -2510,20 +2820,38 @@ this.BX = this.BX || {};
 		<div>
 			<div class="catalog-pf-product-add">
 				<div class="catalog-pf-product-add-wrapper">
-					<span class="catalog-pf-product-add-link" @click="addBasketItemForm">{{localize.CATALOG_FORM_ADD_PRODUCT}}</span>
-					<span
+					<button
+						type="button"
+						class="catalog-pf-product-add-link"
+						@click="addBasketItemForm"
+						@keydown.enter.space.prevent="addBasketItemForm"
+					>{{localize.CATALOG_FORM_ADD_PRODUCT}}</button>
+					<button
 						v-if="hasAccessToCatalog && !isCatalogHidden"
+						type="button"
 						class="catalog-pf-product-add-link catalog-pf-product-add-link--gray"
+						aria-haspopup="dialog"
 						@click="showDialogProductSearch"
-					>{{localize.CATALOG_FORM_ADD_PRODUCT_FROM_CATALOG}}</span>
-					<span
+						@keydown.enter.space.prevent="showDialogProductSearch"
+					>{{localize.CATALOG_FORM_ADD_PRODUCT_FROM_CATALOG}}</button>
+					<button
 						v-else-if="!isCatalogHidden"
+						type="button"
 						class="catalog-pf-product-add-link catalog-pf-product-add-link--gray catalog-pf-product-add-link--disabled"
+						tabindex="-1"
+						aria-disabled="true"
 						:data-hint="localize.CATALOG_FORM_ADD_PRODUCT_FROM_CATALOG_DENIED_HINT"
 						data-hint-no-icon
-					>{{localize.CATALOG_FORM_ADD_PRODUCT_FROM_CATALOG}}</span>
+					>{{localize.CATALOG_FORM_ADD_PRODUCT_FROM_CATALOG}}</button>
 				</div>
-				<div class="catalog-pf-product-configure-link" @click="showConfigPopup">{{localize.CATALOG_FORM_DISCOUNT_EDIT_PAGE_URL_TITLE}}</div>
+				<button
+					type="button"
+					class="catalog-pf-product-configure-link"
+					aria-haspopup="dialog"
+					:aria-expanded="String(isConfigPopupOpened)"
+					@click="showConfigPopup"
+					@keydown.enter.space.prevent="showConfigPopupFromKeyboard"
+				>{{localize.CATALOG_FORM_DISCOUNT_EDIT_PAGE_URL_TITLE}}</button>
 			</div>
 		</div>
 	`
@@ -3086,5 +3414,5 @@ this.BX = this.BX || {};
 	exports.FormMode = FormMode;
 	exports.ProductForm = ProductForm;
 
-})(this.BX.Catalog = this.BX.Catalog || {}, BX, BX, BX, BX.UI.Notification, window, BX, BX.Catalog, BX.Currency, BX, BX.UI, BX, BX.UI, BX.Event, BX.Catalog, BX, BX.UI, BX.Main, BX.Catalog, BX, BX.UI, window, BX.UI, BX, BX, BX, BX.UI, BX.UI.Dialogs);
+})(this.BX.Catalog = this.BX.Catalog || {}, BX, BX, BX, BX.UI.Notification, window, BX, BX.Catalog, BX.Currency, BX, BX.UI, BX, BX.UI, BX.Event, BX.Catalog, BX, BX.UI, BX.Main, BX.Catalog, BX, BX.UI, BX.UI.IconSet, window, window, BX.UI, BX, BX, BX, BX.UI, BX.UI.Dialogs, BX.UI.Accessibility);
 //# sourceMappingURL=product-form.bundle.js.map

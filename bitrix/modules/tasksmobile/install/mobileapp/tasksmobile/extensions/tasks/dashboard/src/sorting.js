@@ -2,11 +2,48 @@
  * @module tasks/dashboard/src/sorting
  */
 jn.define('tasks/dashboard/src/sorting', (require, exports, module) => {
+	const { Type } = require('type');
 	const { Views } = require('tasks/statemanager/redux/types');
 	const { BaseListSorting } = require('layout/ui/list/base-sorting');
 
 	/**
-	 * @class TasksDashboardSorting
+	 * Orders a task list can be shown in, as the list action names them. Not every list offers every
+	 * one of them - the two sets below say which - and the direction of each is fixed, so the type is
+	 * the whole answer about the order.
+	 *
+	 * @type {Readonly<Record<string, string>>}
+	 */
+	const TaskSortType = Object.freeze({
+		ACTIVITY: 'ACTIVITY',
+		CREATED_DATE: 'CREATED_DATE',
+		DEADLINE: 'DEADLINE',
+		NAME: 'NAME',
+		PRIORITY: 'PRIORITY',
+	});
+
+	/** Types of the legacy "---" menu. */
+	const LEGACY_TYPES = Object.freeze({
+		ACTIVITY: TaskSortType.ACTIVITY,
+		DEADLINE: TaskSortType.DEADLINE,
+		NAME: TaskSortType.NAME,
+	});
+
+	/** Types of the unified filter drawer, in the order they are shown there. */
+	const UNIFIED_TYPES = Object.freeze({
+		ACTIVITY: TaskSortType.ACTIVITY,
+		CREATED_DATE: TaskSortType.CREATED_DATE,
+		DEADLINE: TaskSortType.DEADLINE,
+		PRIORITY: TaskSortType.PRIORITY,
+	});
+
+	/** The orders that read from the newest down; the rest read from the earliest up. */
+	const DESCENDING_TYPES = new Set([
+		TaskSortType.ACTIVITY,
+		TaskSortType.CREATED_DATE,
+		TaskSortType.PRIORITY,
+	]);
+
+	/**
 	 * @extends BaseListSorting
 	 */
 	class TasksDashboardSorting extends BaseListSorting
@@ -18,11 +55,33 @@ jn.define('tasks/dashboard/src/sorting', (require, exports, module) => {
 		 */
 		static get types()
 		{
-			return {
-				ACTIVITY: 'ACTIVITY',
-				DEADLINE: 'DEADLINE',
-				NAME: 'NAME',
-			};
+			return LEGACY_TYPES;
+		}
+
+		/**
+		 * Sorting by name has no row of its own here.
+		 *
+		 * @public
+		 * @static
+		 * @returns {Object}
+		 */
+		static get unifiedTypes()
+		{
+			return UNIFIED_TYPES;
+		}
+
+		/**
+		 * Direction is not offered to the user: every type has the single order that makes
+		 * sense for it, so it is derived from the type instead of being kept independently.
+		 *
+		 * @public
+		 * @static
+		 * @param {string} type
+		 * @returns {boolean}
+		 */
+		static isASCByDefault(type)
+		{
+			return !DESCENDING_TYPES.has(type);
 		}
 
 		/**
@@ -31,15 +90,27 @@ jn.define('tasks/dashboard/src/sorting', (require, exports, module) => {
 		constructor(data = {})
 		{
 			super({
-				types: TasksDashboardSorting.types,
+				types: (data.isUnifiedFilters === true ? UNIFIED_TYPES : LEGACY_TYPES),
 				type: data.type,
-				isASC: !(data.type === TasksDashboardSorting.types.ACTIVITY),
 				noPropertyValue: data.noPropertyValue ?? Infinity,
 			});
+
+			this.setIsASC(TasksDashboardSorting.isASCByDefault(this.getType()));
 
 			this.view = data.view;
 			this.isProject = data.isProject ?? false;
 			this.ownerId = Number(data.ownerId ?? env.userId);
+		}
+
+		/**
+		 * @public
+		 * @param {string} type
+		 */
+		setType(type)
+		{
+			super.setType(type);
+
+			this.setIsASC(TasksDashboardSorting.isASCByDefault(this.getType()));
 		}
 
 		/**
@@ -70,12 +141,16 @@ jn.define('tasks/dashboard/src/sorting', (require, exports, module) => {
 		{
 			switch (this.type)
 			{
-				case TasksDashboardSorting.types.ACTIVITY:
+				case TaskSortType.ACTIVITY:
 					return 'activityDate';
-				case TasksDashboardSorting.types.DEADLINE:
+				case TaskSortType.DEADLINE:
 					return 'deadline';
-				case TasksDashboardSorting.types.NAME:
+				case TaskSortType.NAME:
 					return 'name';
+				case TaskSortType.CREATED_DATE:
+					return 'createdDate';
+				case TaskSortType.PRIORITY:
+					return 'priority';
 				default:
 					return null;
 			}
@@ -89,9 +164,14 @@ jn.define('tasks/dashboard/src/sorting', (require, exports, module) => {
 		getPropertyValue = (item) => {
 			const value = item[this.getConvertedType()];
 
-			if (this.getType() === TasksDashboardSorting.types.NAME)
+			if (this.getType() === TaskSortType.NAME)
 			{
 				return String(value ?? '').toLowerCase();
+			}
+
+			if (this.getType() === TaskSortType.PRIORITY)
+			{
+				return (Type.isNil(value) ? undefined : Number(value));
 			}
 
 			return value === null ? undefined : (new Date(value)).getTime();
@@ -163,7 +243,7 @@ jn.define('tasks/dashboard/src/sorting', (require, exports, module) => {
 
 			if (aSortProperty !== bSortProperty)
 			{
-				if (this.getType() === TasksDashboardSorting.types.DEADLINE)
+				if (this.getType() === TaskSortType.DEADLINE)
 				{
 					if (aSortProperty === this.noPropertyValue && bSortProperty !== this.noPropertyValue)
 					{
@@ -176,7 +256,7 @@ jn.define('tasks/dashboard/src/sorting', (require, exports, module) => {
 					}
 				}
 
-				if (this.getType() === TasksDashboardSorting.types.NAME)
+				if (this.getType() === TaskSortType.NAME)
 				{
 					return aSortProperty.localeCompare(bSortProperty, 'en', { numeric: true }) * (this.isASC ? 1 : -1);
 				}
@@ -184,7 +264,7 @@ jn.define('tasks/dashboard/src/sorting', (require, exports, module) => {
 				return (aSortProperty < bSortProperty ? -1 : 1) * (this.isASC ? 1 : -1);
 			}
 
-			if (this.getType() !== TasksDashboardSorting.types.NAME)
+			if (this.getType() !== TaskSortType.NAME)
 			{
 				const nameComparison = compareByName();
 

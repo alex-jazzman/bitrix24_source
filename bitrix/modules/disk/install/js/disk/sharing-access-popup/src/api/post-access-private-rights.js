@@ -1,4 +1,5 @@
 import { ajax } from 'main.core';
+import { emitPrivateSharingChanged } from 'disk.sharing-events';
 
 export async function postAccessPrivateRights(objectId, payload)
 {
@@ -13,6 +14,7 @@ export async function postAccessPrivateRights(objectId, payload)
 			...payload,
 		},
 	});
+	emitPrivateSharingChanged(Number(objectId));
 
 	return response.data;
 }

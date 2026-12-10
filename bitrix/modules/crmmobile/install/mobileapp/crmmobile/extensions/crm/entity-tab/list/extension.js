@@ -31,6 +31,7 @@ jn.define('crm/entity-tab/list', (require, exports, module) => {
 
 			return new StatefulList({
 				testId,
+				bannerSlot: this.getBannerSlot(),
 				actions: this.props.actions || {},
 				actionParams: this.prepareActionParams(),
 				actionCallbacks: this.props.actionCallbacks,

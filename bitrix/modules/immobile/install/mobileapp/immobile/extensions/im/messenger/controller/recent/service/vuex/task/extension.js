@@ -8,7 +8,9 @@ jn.define('im/messenger/controller/recent/service/vuex/task', (require, exports,
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { AnchorMutationHandler } = require('im/messenger/controller/recent/service/vuex/lib/handlers/anchor');
 	const { CounterMutationHandler } = require('im/messenger/controller/recent/service/vuex/lib/handlers/counter');
+	const { FolderPinMutationHandler } = require('im/messenger/controller/recent/service/vuex/lib/handlers/folder-pin');
 	const { RecentFilteredSync } = require('im/messenger/controller/recent/service/vuex/lib/sync/filter');
+	const { createFolderPinSorter } = require('im/messenger/controller/recent/service/lib/folder-pin');
 	const { isOnline } = require('device/connection');
 
 	/**
@@ -23,6 +25,7 @@ jn.define('im/messenger/controller/recent/service/vuex/task', (require, exports,
 
 			this.anchor = new AnchorMutationHandler(this.recentLocator, this.logger);
 			this.counter = new CounterMutationHandler(this.recentLocator, this.logger);
+			this.folderPin = new FolderPinMutationHandler(this.recentLocator, this.logger);
 			this.recentFilteredSync = new RecentFilteredSync(this.recentLocator, this.logger);
 			this.subscribeEvents();
 		}
@@ -37,11 +40,13 @@ jn.define('im/messenger/controller/recent/service/vuex/task', (require, exports,
 
 		subscribeEvents()
 		{
+			super.subscribeEvents();
 			this.#subscribeStoreMutation();
 		}
 
 		unsubscribeEvents()
 		{
+			super.unsubscribeEvents();
 			this.#unsubscribeStoreMutation();
 		}
 
@@ -65,6 +70,9 @@ jn.define('im/messenger/controller/recent/service/vuex/task', (require, exports,
 				.on('anchorModel/add', this.anchor.addHandler)
 				.on('anchorModel/delete', this.anchor.deleteHandler)
 				.on('anchorModel/deleteMany', this.anchor.deleteManyHandler)
+				.on('folderPinModel/add', this.folderPin.addHandler)
+				.on('folderPinModel/delete', this.folderPin.deleteHandler)
+				.on('folderPinModel/set', this.folderPin.setHandler)
 			;
 		}
 
@@ -89,6 +97,9 @@ jn.define('im/messenger/controller/recent/service/vuex/task', (require, exports,
 				.off('anchorModel/add', this.anchor.addHandler)
 				.off('anchorModel/delete', this.anchor.deleteHandler)
 				.off('anchorModel/deleteMany', this.anchor.deleteManyHandler)
+				.off('folderPinModel/add', this.folderPin.addHandler)
+				.off('folderPinModel/delete', this.folderPin.deleteHandler)
+				.off('folderPinModel/set', this.folderPin.setHandler)
 		}
 
 		/**
@@ -201,7 +212,7 @@ jn.define('im/messenger/controller/recent/service/vuex/task', (require, exports,
 				return;
 			}
 
-			const firstPageItems = this.storeManager.store.getters['recentModel/getTaskFirstPage']();
+			const firstPageItems = this.#getFirstPageItems();
 			if (firstPageItems.length === 0)
 			{
 				this.logger.log('recentFirstPageHandler: firstPageItems is empty');
@@ -235,9 +246,25 @@ jn.define('im/messenger/controller/recent/service/vuex/task', (require, exports,
 		 */
 		#setFirstPageToRender()
 		{
-			const firstPageItems = this.storeManager.store.getters['recentModel/getTaskFirstPage']();
+			this.recentLocator.get('render').setItems(this.#getFirstPageItems());
+		}
 
-			this.recentLocator.get('render').setItems(firstPageItems);
+		/**
+		 * The first page of the tab, ordered by the pin set of the folder behind it while the list
+		 * has a folder-scoped source of the pin. The page query of the model is called directly and
+		 * not through recentModel/getTaskFirstPage: that getter is shared with the forward selector,
+		 * which stays on the general pin flag.
+		 *
+		 * @return {Array<RecentModelState>}
+		 */
+		#getFirstPageItems()
+		{
+			const idCollection = this.storeManager.store.getters['recentModel/getTaskIdCollection']();
+
+			return this.storeManager.store.getters['recentModel/getFirstPageByIdCollection'](
+				idCollection,
+				createFolderPinSorter(this.recentLocator),
+			);
 		}
 
 		/**

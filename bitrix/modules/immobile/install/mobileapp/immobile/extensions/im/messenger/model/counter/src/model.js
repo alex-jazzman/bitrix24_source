@@ -7,6 +7,7 @@ jn.define('im/messenger/model/counter/src/model', (require, exports, module) => 
 	const { Type } = require('type');
 	const { uniqBy } = require('utils/array');
 	const { RecentTab } = require('im/messenger/const');
+	const { MuteManager } = require('im/messenger/lib/mute');
 	const { counterDefaultElement } = require('im/messenger/model/counter/src/default-element');
 	const { normalize } = require('im/messenger/model/counter/src/normalizer');
 
@@ -73,15 +74,23 @@ jn.define('im/messenger/model/counter/src/model', (require, exports, module) => 
 			},
 
 			/**
+			 * Sum of the counters of the descendants that are not muted. Without a rule set the
+			 * answer is the own mute of the chat alone, exactly as it was before the folders
+			 * learned to carry a rule: the callers that draw a number of their own - the comments of
+			 * a channel, the posts of a collab - keep asking that question and get the old answer.
+			 * The unread filter passes the rules and gets the whole answer.
+			 *
 			 * @function counterModel/getNumberChildCounters
+			 * @param {number} parentChatId
+			 * @param {?MuteRuleSet} [ruleSet]
 			 * @return {number}
 			 */
-			getNumberChildCounters: (state) => (parentChatId) => {
+			getNumberChildCounters: (state) => (parentChatId, ruleSet = null) => {
 				const descendantIds = getDescendantChatIds(state.childrenIndex, parentChatId);
 
 				return Object.values(state.collection)
 					.filter((counterState) => {
-						return descendantIds.has(counterState.chatId) && !counterState.isMuted;
+						return descendantIds.has(counterState.chatId) && !isMutedRow(counterState, ruleSet);
 					})
 					.reduce((counter, counterState) => {
 						if (counterState.counter > 0)
@@ -174,17 +183,44 @@ jn.define('im/messenger/model/counter/src/model', (require, exports, module) => 
 			},
 
 			/**
+			 * @function counterModel/belongsToAnyDefinition
+			 * Whether a counter row is inside the composition of a folder. A definition is the pair
+			 * the folder is described by - the name of the recent list and the frame of nesting -
+			 * and a row is inside it on one of two grounds: the row matches the pair itself, or a
+			 * chat above it does. The second ground is what the folder holds a whole branch by: the
+			 * folder holds a project, so everything hanging under that project comes with it, and a
+			 * chat with no list name of its own - a discussion under a post of a channel - comes in
+			 * the same way.
+			 *
+			 * Every pair of the folder is asked at once, and not one pair per call, so the chain of
+			 * parents is walked once per row: the badges of up to twenty folders are recounted over
+			 * up to a thousand rows, and a walk per pair would build that chain twenty times for a
+			 * row that matches none of them directly.
+			 * @param {CounterModelState} counterState
+			 * @param {Array<FolderDefinitionState>} definitions
+			 * @return {boolean}
+			 */
+			belongsToAnyDefinition: (state) => (counterState, definitions) => {
+				return belongsToAnyDefinition(state.collection, counterState, definitions);
+			},
+
+			/**
 			 * @function counterModel/hasMutedAncestor
 			 * Walks up the parentChatId chain and checks whether any ancestor
 			 * counter is muted. An ancestor without a counter record is treated
-			 * as not muted.
+			 * as not muted. Every step asks the same question as a row of its own does, so an
+			 * ancestor covered by a folder rule mutes the chain exactly as an ancestor the
+			 * person muted by hand.
+			 * @param {number} chatId
+			 * @param {?MuteRuleSet} [ruleSet]
 			 * @return {boolean}
 			 */
-			hasMutedAncestor: (state) => (chatId) => {
+			hasMutedAncestor: (state) => (chatId, ruleSet = null) => {
 				const ancestorIds = getAncestorChatIds(state.collection, chatId);
 				for (const ancestorId of ancestorIds)
 				{
-					if (state.collection[ancestorId]?.isMuted)
+					const ancestorState = state.collection[ancestorId];
+					if (ancestorState && isMutedRow(ancestorState, ruleSet))
 					{
 						return true;
 					}
@@ -559,6 +595,25 @@ jn.define('im/messenger/model/counter/src/model', (require, exports, module) => 
 	}
 
 	/**
+	 * Whether the row of the counter is muted. The single place the two halves of the answer meet
+	 * inside this model: the field of the row is the own mute of the chat, the rule set brings the
+	 * folder half, and a missing rule set leaves the field alone.
+	 *
+	 * @param {CounterModelState} counterState
+	 * @param {?MuteRuleSet} ruleSet
+	 * @return {boolean}
+	 */
+	function isMutedRow(counterState, ruleSet)
+	{
+		return MuteManager.isMutedInRuleSet(ruleSet, {
+			chatId: counterState.chatId,
+			recentSections: counterState.recentSections,
+			parentChatId: counterState.parentChatId,
+			hasOwnMute: counterState.isMuted,
+		});
+	}
+
+	/**
 	 * BFS: collects chatIds of descendants of rootChatId.
 	 * Uses childrenIndex for O(D) traversal where D is the number of visited descendants.
 	 * @param {Map<number, Set<number>>} childrenIndex
@@ -661,6 +716,66 @@ jn.define('im/messenger/model/counter/src/model', (require, exports, module) => 
 		}
 
 		return false;
+	}
+
+	/**
+	 * Whether a row is inside the composition of a folder, by itself or through a chat above it.
+	 * The direct answer is tried for every pair first, and only a row that matched none of them
+	 * makes the chain of parents worth building.
+	 *
+	 * @param {Record<number, CounterModelState>} collection
+	 * @param {CounterModelState} counterState
+	 * @param {Array<FolderDefinitionState>} definitions
+	 * @return {boolean}
+	 */
+	function belongsToAnyDefinition(collection, counterState, definitions)
+	{
+		for (const definition of definitions)
+		{
+			if (matchesDefinition(counterState, definition))
+			{
+				return true;
+			}
+		}
+
+		if (!(counterState.parentChatId > 0))
+		{
+			return false;
+		}
+
+		for (const ancestorId of getAncestorChatIds(collection, counterState.chatId))
+		{
+			const ancestor = collection[ancestorId];
+			if (!ancestor)
+			{
+				continue;
+			}
+
+			for (const definition of definitions)
+			{
+				if (matchesDefinition(ancestor, definition))
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The row against one definition on its own: the name of the list has to be among its own, and
+	 * the frame of the folder has to reach the level the row hangs at.
+	 *
+	 * @param {CounterModelState} counterState
+	 * @param {FolderDefinitionState} definition
+	 * @return {boolean}
+	 */
+	function matchesDefinition(counterState, definition)
+	{
+		return counterState.recentSections.includes(definition.recentSection)
+			&& MuteManager.isInsideFrame(definition.parentChatId, counterState.parentChatId)
+		;
 	}
 
 	module.exports = {

@@ -10,9 +10,10 @@ import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
 
 import { Core } from 'tasks.v2.core';
-import { Endpoint } from 'tasks.v2.const';
+import { Endpoint, GroupType, Model } from 'tasks.v2.const';
 import { BottomSheet } from 'tasks.v2.component.elements.bottom-sheet';
 import { Duration } from 'tasks.v2.component.elements.duration';
+import { analytics } from 'tasks.v2.lib.analytics';
 import { fieldHighlighter } from 'tasks.v2.lib.field-highlighter';
 import { calendar } from 'tasks.v2.lib.calendar';
 import { timezone } from 'tasks.v2.lib.timezone';
@@ -25,7 +26,7 @@ import { DatePlanSwitcher } from './components/date-plan-switcher';
 import './date-plan.css';
 
 const MAX_INT = 2 ** 31;
-const OPEN_KEYS = ['Enter', ' ', 'ArrowDown'];
+const OPEN_KEYS = new Set(['Enter', ' ', 'ArrowDown']);
 const VISIBLE_LABEL_SELECTOR = '.ui-system-input-label:not(.--error)';
 
 type Trigger = {
@@ -51,6 +52,9 @@ export const DatePlanSheet = {
 		Duration,
 	},
 	inject: {
+		analytics: {},
+		cardType: {},
+		embedded: { default: false },
 		task: {},
 		taskId: {},
 		isTemplate: {},
@@ -219,10 +223,10 @@ export const DatePlanSheet = {
 		{
 			if (this.isTemplate)
 			{
-				return this.loc('TASKS_V2_DATE_PLAN_MATCH_WORK_TIME_HINT_TEMPLATE');
+				return this.loc('TASKS_V2_DATE_PLAN_MATCH_WORK_TIME_HINT_TEMPLATE_MSGVER_1');
 			}
 
-			return this.loc('TASKS_V2_DATE_PLAN_MATCH_WORK_TIME_HINT');
+			return this.loc('TASKS_V2_DATE_PLAN_MATCH_WORK_TIME_HINT_MSGVER_1');
 		},
 		isDisabled(): boolean
 		{
@@ -321,7 +325,7 @@ export const DatePlanSheet = {
 		},
 		handleKeydown(event: KeyboardEvent, ref: string): void
 		{
-			if (this.isDisabled || !OPEN_KEYS.includes(event.key))
+			if (this.isDisabled || !OPEN_KEYS.has(event.key))
 			{
 				return;
 			}
@@ -358,12 +362,12 @@ export const DatePlanSheet = {
 		},
 		clearStart(): void
 		{
-			this.duration = 0;
+			this.durationTs = 0;
 			this.updatePlan(null, this.endTs);
 		},
 		clearEnd(): void
 		{
-			this.duration = 0;
+			this.durationTs = 0;
 			this.updatePlan(this.startTs, null);
 		},
 		handleDateClick({ currentTarget }: { currentTarget: HTMLElement }, { isEnd }: { isEnd: boolean }): void
@@ -572,16 +576,20 @@ export const DatePlanSheet = {
 		},
 		async handleTaskUpdate(): void
 		{
+			const fields = this.getPlanFields();
+			const isPlanChanged = this.hasPlanChanges(fields);
+
 			taskService.setSilentErrorMode(true);
 
-			const result = await taskService.update(this.taskId, Object.fromEntries(Object.entries({
-				startPlanTs: this.matchesSubTasksTime ? undefined : Number(this.startTs),
-				endPlanTs: this.matchesSubTasksTime ? undefined : Number(this.endTs),
-				matchesWorkTime: this.matchesWorkTime,
-				matchesSubTasksTime: this.matchesSubTasksTime,
-			}).filter(([, value]) => !Type.isUndefined(value))));
+			const result = await taskService.update(this.taskId, fields);
 
 			taskService.setSilentErrorMode(false);
+
+			// Closing the sheet without touching the plan is not an action to report.
+			if (isPlanChanged)
+			{
+				this.sendAnalytics(result);
+			}
 
 			if (result[Endpoint.TaskPlanUpdate]?.length)
 			{
@@ -589,6 +597,42 @@ export const DatePlanSheet = {
 
 				this.showErrorDebounced(error);
 			}
+		},
+		getPlanFields(): Object
+		{
+			return Object.fromEntries(Object.entries({
+				startPlanTs: this.matchesSubTasksTime ? undefined : Number(this.startTs),
+				endPlanTs: this.matchesSubTasksTime ? undefined : Number(this.endTs),
+				matchesWorkTime: this.matchesWorkTime,
+				matchesSubTasksTime: this.matchesSubTasksTime,
+			}).filter(([, value]) => !Type.isUndefined(value)));
+		},
+		hasPlanChanges(fields: Object): boolean
+		{
+			// The task keeps an empty plan as null and an unset switcher as undefined, while the
+			// fields above are always normalized: the plan is compared in the normalized shape.
+			const plan = {
+				startPlanTs: Number(this.task.startPlanTs),
+				endPlanTs: Number(this.task.endPlanTs),
+				matchesWorkTime: this.task.matchesWorkTime ?? false,
+				matchesSubTasksTime: this.task.matchesSubTasksTime ?? false,
+			};
+
+			return taskService.hasChanges(plan, fields);
+		},
+		sendAnalytics(result: Object): void
+		{
+			const group = this.$store.getters[`${Model.Groups}/getById`](this.task.groupId);
+
+			analytics.sendTimelinePlanning(this.analytics, {
+				cardType: this.cardType,
+				embedded: this.embedded,
+				isSuccess: !result?.[Endpoint.TaskPlanUpdate]?.length,
+				taskId: this.taskId,
+				viewersCount: this.task.auditorsIds?.length ?? 0,
+				coexecutorsCount: this.task.accomplicesIds?.length ?? 0,
+				collabId: group?.type === GroupType.Collab ? group.id : null,
+			});
 		},
 		showError(error): void
 		{
@@ -693,7 +737,7 @@ export const DatePlanSheet = {
 					/>
 					<DatePlanSwitcher
 						v-model="matchesWorkTime"
-						:text="loc('TASKS_V2_DATE_PLAN_MATCH_WORK_TIME')"
+						:text="loc('TASKS_V2_DATE_PLAN_MATCH_WORK_TIME_MSGVER_1')"
 						:hint="matchWorkTimeHint"
 						:lock="isMatchesWorkTimeLocked"
 						data-testid="tasks-date-plan-match-work-time-switcher"

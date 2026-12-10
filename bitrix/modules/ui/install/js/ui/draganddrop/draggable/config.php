@@ -8,8 +8,8 @@ return [
 	'css' => 'dist/draggable.bundle.css',
 	'js' => 'dist/draggable.bundle.js',
 	'rel' => [
-		'main.core.events',
 		'main.core',
+		'main.core.events',
 	],
 	'skip_core' => false,
 ];

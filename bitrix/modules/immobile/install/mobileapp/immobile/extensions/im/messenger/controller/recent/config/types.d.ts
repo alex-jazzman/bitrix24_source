@@ -51,13 +51,13 @@ declare type RecentConfig = {
 			extension: string,
 			props: ItemButtonServiceProps,
 		},
-		'external'?: {
-			extension: string,
-			props?: object,
-		},
 		'invite-banner'?: {
 			extension: string,
 			props?: object,
-		}
+		},
+		'active-call'?: {
+			extension: string,
+			props?: object,
+		},
 	},
 };

@@ -13,11 +13,13 @@ jn.define('selector/providers/tree-providers/nested-department-provider', (requi
 	const ScopesIds = {
 		RECENT: 'recent',
 		DEPARTMENT: 'department',
+		TEAM: 'team',
 		PROJECT: 'project',
 	};
 	const DEPARTMENT_TAB_ID = 'departments';
 	const RESTRICTED_VIRTUAL_ROOT_ID = 'restricted-virtual-root';
 	const SUBORDINATE_DEPARTMENTS_ROOT = 'subordinate-departments-root';
+	const TEAMS_ROOT = 'teams-root';
 
 	class NestedDepartmentProvider extends CommonSelectorProvider
 	{
@@ -39,6 +41,14 @@ jn.define('selector/providers/tree-providers/nested-department-provider', (requi
 		getDepartmentEntityId()
 		{
 			return this.options.onlyManagedHierarchy ? StructureNodeEntity.getId() : DepartmentEntity.getId();
+		}
+
+		getNodeEntityId(scopeId = this.options.getScopeId?.())
+		{
+			return scopeId === ScopesIds.TEAM
+				? StructureNodeEntity.getId()
+				: this.getDepartmentEntityId()
+			;
 		}
 
 		/**
@@ -75,6 +85,15 @@ jn.define('selector/providers/tree-providers/nested-department-provider', (requi
 					}
 					case ScopesIds.PROJECT:
 						return new ProjectEntity();
+					case ScopesIds.TEAM:
+						return new StructureNodeEntity({
+							shouldAddCounters: () => this.options.getScopeId() === ScopesIds.TEAM,
+							allowFlatDepartments: this.options.allowFlatDepartments,
+							allowSelectRootDepartment: this.options.allowSelectRootDepartment,
+							includedNodeEntityTypes: ['team'],
+							restricted: 'view',
+							useMultipleTabs: true,
+						});
 					default:
 						return null;
 				}
@@ -138,12 +157,12 @@ jn.define('selector/providers/tree-providers/nested-department-provider', (requi
 		}
 
 		/**
-		 * @param {NestedDepartmentSelectorItem} department
+		 * @param {NestedDepartmentSelectorItem} node
 		 * @return {Promise<Array<NestedDepartmentSelectorItem>>}
 		 */
-		async loadChildren(department)
+		async loadChildren(node)
 		{
-			if (this.isRestrictedVirtualRoot(department))
+			if (this.isRestrictedVirtualRoot(node))
 			{
 				return this.getRestrictedVirtualRootChildren();
 			}
@@ -151,7 +170,7 @@ jn.define('selector/providers/tree-providers/nested-department-provider', (requi
 			const response = await BX.ajax.runAction('ui.entityselector.getChildren', {
 				json: {
 					dialog: this.getAjaxDialog(),
-					parentItem: { id: department.id, entityId: this.getDepartmentEntityId() },
+					parentItem: { id: node.id, entityId: node.entityId },
 				},
 				getParameters: {
 					context: this.context,
@@ -167,7 +186,7 @@ jn.define('selector/providers/tree-providers/nested-department-provider', (requi
 
 			children = children.map((child) => ({
 				...child,
-				type: child.entityId === this.getDepartmentEntityId() ? 'button' : 'selectable',
+				type: child.entityId === node.entityId ? 'button' : 'selectable',
 			}));
 
 			return children;
@@ -185,16 +204,24 @@ jn.define('selector/providers/tree-providers/nested-department-provider', (requi
 		 */
 		getDepartmentRoot(items, departmentEntityId = this.getDepartmentEntityId())
 		{
-			if (this.getRestrictedVirtualRoot())
+			const restrictedVirtualRoot = this.getRestrictedVirtualRoot();
+			if (restrictedVirtualRoot?.entityId === departmentEntityId)
 			{
-				return this.getRestrictedVirtualRoot();
+				return restrictedVirtualRoot;
 			}
 
 			const rootDepartments = items.filter(({ entityId }) => entityId === departmentEntityId);
-			if (this.options.onlyManagedHierarchy && rootDepartments.length > 1)
+			const isTeamsRoot = departmentEntityId === StructureNodeEntity.getId()
+				&& Object.prototype.hasOwnProperty.call(this.options.enabledTabs, ScopesIds.TEAM)
+			;
+
+			if (
+				(isTeamsRoot && rootDepartments.length > 0)
+				|| (this.options.onlyManagedHierarchy && rootDepartments.length > 1)
+			)
 			{
 				return {
-					id: SUBORDINATE_DEPARTMENTS_ROOT,
+					id: isTeamsRoot ? TEAMS_ROOT : SUBORDINATE_DEPARTMENTS_ROOT,
 					entityId: departmentEntityId,
 					children: rootDepartments,
 				};
@@ -268,13 +295,13 @@ jn.define('selector/providers/tree-providers/nested-department-provider', (requi
 				preselectedItems: preselectedItemsIds = [],
 			} = dialog;
 
-			const departmentEntityId = this.getDepartmentEntityId();
-			const departmentEntity = this.resolveEntity(departmentEntityId);
-
-			if (departmentEntity)
-			{
-				departmentEntity.setRoot(this.getDepartmentRoot(items, departmentEntityId));
-			}
+			this.entities
+				.filter((entity) => entity instanceof DepartmentEntity)
+				.forEach((entity) => {
+					const entityId = entity.constructor.getId();
+					entity.setRoot(this.getDepartmentRoot(items, entityId));
+				})
+			;
 
 			let metaUser = false;
 
@@ -455,7 +482,7 @@ jn.define('selector/providers/tree-providers/nested-department-provider', (requi
 			const preparedItems = items.map((item) => {
 				const { subdepartmentsCount, usersCount } = (item.customData || {});
 
-				if (item.type !== 'button' || item.entityId !== this.getDepartmentEntityId())
+				if (item.type !== 'button' || item.entityId !== this.getNodeEntityId())
 				{
 					return item;
 				}

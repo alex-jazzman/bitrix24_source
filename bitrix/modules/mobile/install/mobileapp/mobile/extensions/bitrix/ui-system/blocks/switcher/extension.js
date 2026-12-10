@@ -9,22 +9,58 @@ jn.define('ui-system/blocks/switcher', (require, exports, module) => {
 	const { TestIdWrapper } = require('ui-system/blocks/switcher/src/test-id-wrapper');
 
 	/**
-	 * @typedef {Object} SwitcherProps
-	 * @property {string} testId
-	 * @property {boolean} [checked=false]
-	 * @property {boolean} [disabled=false]
-	 * @property {boolean} [useState=true]
-	 * @property {boolean} [checked=false]
-	 * @property {SwitcherMode} [mode=SwitcherMode.SOLID]
-	 * @property {SwitcherSize} [size=SwitcherSize.M]
-	 * @property {Object} [trackColor]
-	 * @property {Object} [thumbColor]
-	 * @property {Function} [onClick]
+	 * Keys of a track style that the border layer draws instead of the track: every border key
+	 * except the radius ones, which shape the fill of the track and which the layer repeats.
+	 * Android lays out a border of the track and shifts the absolute thumb by its width, iOS does not,
+	 * so no border key may stay on the track.
 	 *
-	 * class Switcher
+	 * @param {string} key
+	 * @returns {boolean}
+	 */
+	const isTrackBorderKey = (key) => key.startsWith('border') && !key.endsWith('Radius');
+
+	const isTrackRadiusKey = (key) => key.startsWith('border') && key.endsWith('Radius');
+
+	const isDrawnBorder = (border) => Object.entries(border).some(([key, value]) => key.endsWith('Width') && value > 0);
+
+	/**
+	 * Splits a track style into the fill that stays on the track, the border of its layer
+	 * (see isTrackBorderKey) and the corners of the fill, which the layer repeats to keep its outline.
+	 *
+	 * @param {Object} [style]
+	 * @returns {{ fill: Object, border: Object | null, radii: Object }} border is null when the style draws no border
+	 */
+	const splitTrackStyle = (style) => {
+		const fill = {};
+		const border = {};
+		const radii = {};
+
+		Object.entries(style ?? {}).forEach(([key, value]) => {
+			if (isTrackBorderKey(key))
+			{
+				border[key] = value;
+
+				return;
+			}
+
+			fill[key] = value;
+			if (isTrackRadiusKey(key))
+			{
+				radii[key] = value;
+			}
+		});
+
+		return { fill, border: isDrawnBorder(border) ? border : null, radii };
+	};
+
+	/**
+	 * @extends {LayoutComponent<SwitcherProps, SwitcherState>}
 	 */
 	class Switcher extends LayoutComponent
 	{
+		/**
+		 * @param {SwitcherProps} props
+		 */
 		constructor(props)
 		{
 			super(props);
@@ -72,9 +108,10 @@ jn.define('ui-system/blocks/switcher', (require, exports, module) => {
 						left: this.#getThumbPosition(),
 						...this.getThumbColor(this.isChecked()),
 					}),
+					// the style of the state only: a switch does not change the size of the track
 					transition(this.trackRef, {
 						duration: 200,
-						...this.getTrackColor(this.isChecked()),
+						...splitTrackStyle(this.getTrackColor(this.isChecked())).fill,
 					}),
 				);
 
@@ -94,12 +131,14 @@ jn.define('ui-system/blocks/switcher', (require, exports, module) => {
 
 		render()
 		{
+			const { fill, border, radii } = splitTrackStyle(this.#getFullTrackStyle());
+
 			return View(
 				{
 					ref: (ref) => {
 						this.trackRef = ref;
 					},
-					style: this.getTrackStyle(),
+					style: fill,
 					clickable: this.#hasOnClick(),
 					onClick: this.handleOnClick,
 				},
@@ -112,7 +151,41 @@ jn.define('ui-system/blocks/switcher', (require, exports, module) => {
 						style: this.getThumbStyle(),
 					},
 				),
+				this.#renderTrackBorder(border, radii),
 			);
+		}
+
+		/**
+		 * The track border is drawn by a separate absolute view over the track (see isTrackBorderKey),
+		 * with the border of the state the track is rendered in and the corners of the rendered track.
+		 * A switch does not re-render the track (shouldComponentUpdate) and native animate() ignores
+		 * border keys, so a border that differs between the states stays from the previous state until
+		 * the next render, as it did in the style of the track.
+		 *
+		 * @param {Object | null} border see splitTrackStyle
+		 * @param {Object} radii see splitTrackStyle
+		 */
+		#renderTrackBorder(border, radii)
+		{
+			if (!border)
+			{
+				return null;
+			}
+
+			const { width, height } = this.#getSize().getTrackStyle();
+
+			return View({
+				clickable: false,
+				style: {
+					position: 'absolute',
+					top: 0,
+					left: 0,
+					width,
+					height,
+					...radii,
+					...border,
+				},
+			});
 		}
 
 		handleOnClick = async () => {
@@ -169,7 +242,22 @@ jn.define('ui-system/blocks/switcher', (require, exports, module) => {
 			return color[checked];
 		}
 
+		/**
+		 * The style of the track without its border, which the layer draws (see splitTrackStyle).
+		 *
+		 * @returns {Object}
+		 */
 		getTrackStyle()
+		{
+			return splitTrackStyle(this.#getFullTrackStyle()).fill;
+		}
+
+		/**
+		 * The style of the track in the current state, the border included.
+		 *
+		 * @returns {Object}
+		 */
+		#getFullTrackStyle()
 		{
 			return {
 				position: 'relative',

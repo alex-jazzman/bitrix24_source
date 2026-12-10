@@ -5,7 +5,7 @@
 }
 
 .bx-im-market-app-item__container {
-	width: 120px;
+	width: var(--im-market-apps-panel__width_item);
 	height: 40px;
 	padding: 6px 8px;
 	display: flex;
@@ -15,7 +15,7 @@
 }
 
 .bx-im-market-app-item__container.--short {
-	width: 40px;
+	width: var(--im-market-apps-panel__width_item-short);
 	padding: 6px;
 }
 
@@ -47,6 +47,9 @@
 	font: var(--im-font-size-xs)/var(--im-font-line-height-2xs) var(--im-font-family-system);
 	color: var(--im-market-app-item__color_item-text);
 	overflow: hidden;
+	/* without a floor of its own the title holds the whole pill at the width of the name and the row
+	   is cut instead of yielding */
+	min-width: 0;
 }
 
 .bx-im-market-app-item__title-text {

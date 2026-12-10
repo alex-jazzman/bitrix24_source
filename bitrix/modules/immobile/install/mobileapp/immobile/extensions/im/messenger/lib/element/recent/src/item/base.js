@@ -10,6 +10,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 	const { merge } = require('utils/object');
 	const { Icon } = require('assets/icons');
 	const { Feature } = require('im/messenger/lib/feature');
+	const { MuteManager } = require('im/messenger/lib/mute');
 	const { FolderEligibility } = require('im/messenger/lib/folder-eligibility');
 	const { DraftType, MessageComponent } = require('im/messenger/const');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
@@ -72,6 +73,20 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 	];
 
 	/**
+	 * The chain both the ordering date and the shown date walk: a draft outranks a file being
+	 * sent, and the last step belongs to the caller. Kept outside the class on purpose - the
+	 * ordering date passes its own last step here, so no override can reach it.
+	 * @param {RecentItem} recentItem
+	 * @param {function(): Date} resolveLastStep
+	 * @return {Date}
+	 */
+	const resolveDateChain = (recentItem, resolveLastStep) => (
+		recentItem.getDraftModel()?.lastActivityDate
+			?? recentItem.getModelItem().uploadingState?.lastActivityDate
+			?? resolveLastStep()
+	);
+
+	/**
 	 * @class RecentItem
 	 */
 	class RecentItem
@@ -84,6 +99,14 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 
 		/** @type {?RecentWidgetItemButton} */
 		#button = null;
+
+		/**
+		 * The rules of the muted folders the batch of the row was built with. Kept for the build only:
+		 * a row asked later goes for the rules as they are then.
+		 *
+		 * @type {?MuteRuleSet}
+		 */
+		#muteRuleSet = null;
 
 		/**
 		 * @param {RecentModelState} modelItem
@@ -164,6 +187,8 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 				.createPinnedStyle()
 				.createCounterTestId()
 			;
+
+			this.#muteRuleSet = null;
 		}
 
 		/**
@@ -206,11 +231,71 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 		}
 
 		/**
-		 * @return Boolean
+		 * The own mute of the chat: the person switched the sound off for this chat by hand. The
+		 * menu item and the icon next to the title are about this half of the answer alone, and a
+		 * folder rule never reaches them.
+		 *
+		 * @return {boolean}
 		 */
-		get isMute()
+		get hasOwnMute()
 		{
 			return Boolean(this.getDialogItem()?.muteList?.includes(serviceLocator.get('core').getUserId()));
+		}
+
+		/**
+		 * Whether the chat is muted for any reason at all - by its own mute or by the rule of a
+		 * folder it lies in. The colour of the badge and the test id that names that colour are
+		 * about this whole answer.
+		 *
+		 * While the row is built from a batch, the folder half is answered by the rules of the batch,
+		 * with the same fields MuteManager.isMutedByFolder takes from the store.
+		 *
+		 * @return {boolean}
+		 */
+		get isMuted()
+		{
+			const dialogId = this.getModelItem().id;
+			if (!this.#muteRuleSet)
+			{
+				return MuteManager.isMuted(dialogId);
+			}
+
+			if (MuteManager.hasOwnMute(dialogId))
+			{
+				return true;
+			}
+
+			const chatId = this.getDialogItem()?.chatId;
+			if (!Type.isNumber(chatId))
+			{
+				return false;
+			}
+
+			const counterState = this.params.model.counterState;
+
+			return MuteManager.isMutedInRuleSet(this.#muteRuleSet, {
+				chatId,
+				recentSections: counterState?.recentSections,
+				parentChatId: counterState?.parentChatId,
+				hasOwnMute: false,
+			});
+		}
+
+		/**
+		 * Whether the row counts as pinned in the list it is rendered in: in the set of the folder
+		 * behind the list when the render service handed a predicate over, by the general flag of the
+		 * row otherwise. The section, the pin icon of the date line, the pinned style and the swipe
+		 * action all read the pin here - a swipe offering to unpin a row the list keeps in the general
+		 * section is visible to the user and invisible to a test of the section alone.
+		 *
+		 * @return {boolean}
+		 */
+		get isPinned()
+		{
+			const item = this.getModelItem();
+			const isPinnedInFolder = this.getRenderProperty('isPinnedInFolder');
+
+			return isPinnedInFolder ? isPinnedInFolder(item.id) : Boolean(item.pinned);
 		}
 
 		/**
@@ -220,7 +305,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 		 */
 		initParams(modelItem, options)
 		{
-			const { button, ...nativeOptions } = options;
+			const { button, muteRuleSet, ...nativeOptions } = options;
 			const dialog = this.getDialogById(modelItem.id);
 			const store = serviceLocator.get('core').getStore();
 			const counterState = store.getters['counterModel/getByChatId'](dialog?.chatId);
@@ -228,6 +313,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 			const anchors = store.getters['anchorModel/getByChatId'](dialog?.chatId);
 
 			this.#button = this.#isValidButton(button) ? button : null;
+			this.#muteRuleSet = muteRuleSet ?? null;
 
 			this.params = {
 				model: {
@@ -516,7 +602,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 				return this;
 			}
 
-			const date = DateHelper.cast(this.getItemDate(), null);
+			const date = DateHelper.cast(this.getDisplayedItemDate(), null);
 			this.displayedDate = DateFormatter.getRecentFormat(date);
 
 			return this;
@@ -565,7 +651,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 		 */
 		createSectionCode()
 		{
-			this.sectionCode = this.getModelItem().pinned
+			this.sectionCode = this.isPinned
 				? RecentItemSectionCode.pinned
 				: RecentItemSectionCode.general
 			;
@@ -650,9 +736,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 		 */
 		createMutedTitleStyle()
 		{
-			const isMuted = this.getDialogHelper()?.isMuted;
-
-			if (isMuted)
+			if (this.hasOwnMute)
 			{
 				this.styles.title = merge(this.styles.title, {
 					additionalImage: {
@@ -729,7 +813,6 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 		 */
 		createDateStyle()
 		{
-			const item = this.getModelItem();
 			const message = this.getItemMessage();
 			const isMessageFromCurrentUser = message.senderId === serviceLocator.get('core').getUserId();
 
@@ -770,7 +853,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 
 					default:
 					{
-						if (item.pinned && !Feature.isPinInRecentStyleAvailable)
+						if (this.isPinned && !Feature.isPinInRecentStyleAvailable)
 						{
 							name = Icon.PIN.getIconName();
 							sizeMultiplier = 0.9;
@@ -778,7 +861,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 					}
 				}
 			}
-			else if (item.pinned && !Feature.isPinInRecentStyleAvailable)
+			else if (this.isPinned && !Feature.isPinInRecentStyleAvailable)
 			{
 				name = Icon.PIN.getIconName();
 				sizeMultiplier = 0.9;
@@ -872,7 +955,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 		 */
 		createCounterStyle()
 		{
-			this.styles.counter.backgroundColor = this.isMute ? Theme.colors.base5 : Theme.colors.accentMainPrimaryalt;
+			this.styles.counter.backgroundColor = this.isMuted ? Theme.colors.base5 : Theme.colors.accentMainPrimaryalt;
 
 			return this;
 		}
@@ -882,8 +965,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 		 */
 		createPinnedStyle()
 		{
-			const item = this.getModelItem();
-			if (Feature.isPinInRecentStyleAvailable && item.pinned)
+			if (Feature.isPinInRecentStyleAvailable && this.isPinned)
 			{
 				this.styles.pin = {
 					image: {
@@ -912,7 +994,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 			const dialogId = this.getModelItem().id;
 			const suffix = CounterSuffix.messages;
 			const value = this.messageCount > 0 ? this.messageCount : CounterValue.unread;
-			const postfix = this.isMute ? CounterPostfix.muted : CounterPostfix.unmuted;
+			const postfix = this.isMuted ? CounterPostfix.muted : CounterPostfix.unmuted;
 
 			this.counterTestId = `${prefix}-${dialogId}-${suffix}-${value}-${postfix}`;
 
@@ -1023,15 +1105,36 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 		}
 
 		/**
+		 * The date the rows are ordered by. Its last step stays inline, so a subclass has no
+		 * method to override here and the order is out of its reach.
 		 * @returns {Date}
 		 */
 		getItemDate()
 		{
-			const item = this.getModelItem();
-			const uploadingLastActivityDate = item.uploadingState?.lastActivityDate;
-			const draftLastActivityDate = this.getDraftModel()?.lastActivityDate;
+			return resolveDateChain(this, () => this.getModelItem().lastActivityDate);
+		}
 
-			return draftLastActivityDate ?? uploadingLastActivityDate ?? item.lastActivityDate;
+		/**
+		 * The date the row shows. Walks the same chain as the ordering date and parts from
+		 * it only at the last step. Never affects createDate().
+		 * @returns {Date}
+		 */
+		getDisplayedItemDate()
+		{
+			return resolveDateChain(this, () => this.getDisplayedMessageDate());
+		}
+
+		/**
+		 * The last step of the shown date chain: the date of the message the row shows. An
+		 * ordinary row shows the row message, whose date the row activity carries, so the
+		 * shown date stays equal to the ordering one. Rows that show a message of their own
+		 * override this step and only it. The override runs from the constructor, so it has
+		 * to stay a prototype method.
+		 * @returns {Date}
+		 */
+		getDisplayedMessageDate()
+		{
+			return this.getModelItem().lastActivityDate;
 		}
 
 		/**
@@ -1166,7 +1269,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 		 */
 		getMuteAction()
 		{
-			return this.isMute ? UnmuteAction : MuteAction;
+			return this.hasOwnMute ? UnmuteAction : MuteAction;
 		}
 
 		/**
@@ -1182,9 +1285,7 @@ jn.define('im/messenger/lib/element/recent/item/base', (require, exports, module
 		 */
 		getPinAction()
 		{
-			const item = this.getModelItem();
-
-			return item.pinned === true ? UnpinAction : PinAction;
+			return this.isPinned ? UnpinAction : PinAction;
 		}
 
 		/**

@@ -1,139 +1,152 @@
-import { Dom, Loc, Type } from 'main.core';
-import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
+import { Type } from 'main.core';
 import {
 	type PerformerTask,
 	type PerformerTaskButton,
 } from 'bizproc.task.performer';
 
+// the values of the panel items the server builds (`fillGridActions`): a status is `CBPTaskUserStatus`
+export const ACTION_PERFORM_GROUP = 'perform_group';
+export const ACTION_SET_STATUS_PREFIX = 'set_status_';
+// the items the browser adds for the answers of tasks of one kind: the index of the button of the task
+export const ACTION_DECISION_PREFIX = 'decision_';
+
+const USER_STATUS_YES = 1;
+const USER_STATUS_NO = 2;
+
+// the buttons an approval posts (`ApproveActivity`, `RpaApproveActivity`): a task node answers Yes/No too, by
+// the slots of its buttons, but under a control of its own and with the captions of its author
+const APPROVAL_BUTTON_STATUSES = Object.freeze({
+	approve: USER_STATUS_YES,
+	nonapprove: USER_STATUS_NO,
+});
+
+export const ACTION_APPROVE = `${ACTION_SET_STATUS_PREFIX}${USER_STATUS_YES}`;
+const ACTION_REJECT = `${ACTION_SET_STATUS_PREFIX}${USER_STATUS_NO}`;
+
+export type PanelItem = {
+	NAME: string,
+	VALUE: string,
+	ONCHANGE?: Array<Object>,
+};
+
+export type GroupOffer = {
+	items: Array<PanelItem>,
+	// none: nothing is chosen for the person, the answer is theirs to pick
+	action: ?string,
+};
+
 /**
- * The decision a homogeneous selection is performed by. The server leaves the item of the panel
- * empty: which decisions the selection offers is known from the checked rows only, so the list fills
- * the container itself. Nothing chosen is not a decision by default - approving and rejecting look
- * alike in a menu, and neither may happen just because a menu had a first item.
+ * The action the panel starts with for the checked tasks. Tasks that all ask for an approval are
+ * approved - the decision is the item itself and nothing else is asked; anything else is performed,
+ * and the pass finds the way through the tasks on its own.
  */
-export class DecisionControl
+export function pickGroupAction(tasks: Array<PerformerTask>): string
 {
-	#container: ?HTMLElement = null;
-	#button: ?Button = null;
-	#buttons: Array<PerformerTaskButton> = [];
-	#selected: ?PerformerTaskButton = null;
+	return Type.isArrayFilled(tasks) && tasks.every((task) => isApprovalTask(task))
+		? ACTION_APPROVE
+		: ACTION_PERFORM_GROUP
+	;
+}
 
-	/** Takes over the container of the panel item. The panel is rebuilt with the grid, and so is this. */
-	renderTo(container: ?HTMLElement): void
+/**
+ * What the dropdown of the panel offers for the checked tasks, and the item it stands on.
+ *
+ * Tasks of one kind with a choice of answers are decided right in the dropdown: performing them would
+ * decide nothing - the pass repeats a decision for such a set and never asks for one - so performing is
+ * not offered at all. Approvals keep the items of the statuses the server built; any other answers come
+ * as items of their own, named the way the task names its buttons, and none of them is chosen up front:
+ * the person picks the answer. Everything else is offered the items of the server as they are.
+ *
+ * @param baseItems The items of the server. A panel without performing is not the own list of the
+ *   person, and nothing is offered in it beside what the server built.
+ */
+export function buildGroupOffer(tasks: Array<PerformerTask>, baseItems: Array<PanelItem>): GroupOffer
+{
+	const action = pickGroupAction(tasks);
+	const performItem = baseItems.find((item) => item.VALUE === ACTION_PERFORM_GROUP);
+	const buttons = readDecisionButtons(tasks);
+	if (Type.isNil(performItem) || buttons.length < 2)
 	{
-		this.#dropButton();
-		// the offer belongs to the container it was drawn in, and this is another one
-		this.#buttons = [];
-		this.#selected = null;
-		this.#container = Type.isDomNode(container) ? container : null;
-
-		if (this.#container === null)
-		{
-			return;
-		}
-
-		Dom.clean(this.#container);
-		Dom.attr(this.#container, {
-			role: 'group',
-			'aria-label': Loc.getMessage('BIZPROC_USER_PROCESSES_TEMPLATE_DECISION_LABEL'),
-		});
-		Dom.hide(this.#container);
+		return { items: baseItems, action };
 	}
 
-	/**
-	 * @param tasks The tasks of the selection the pass would start with. A selection that offers no
-	 *   single decision leaves the container empty: the decision is then made inside the pass.
-	 */
-	update(tasks: Array<PerformerTask>): void
+	const otherItems = baseItems.filter((item) => item.VALUE !== ACTION_PERFORM_GROUP && !isStatusItem(item));
+	if (action === ACTION_APPROVE)
 	{
-		const buttons = readDecisionButtons(tasks);
-
-		// the same offer is the same control: a selection grown by a row of the same kind of task must
-		// not take away the decision the person has already chosen
-		if (isSameOffer(buttons, this.#buttons))
-		{
-			return;
-		}
-
-		// another offer is another kind of task, and the previous choice says nothing about it
-		this.#buttons = buttons;
-		this.#selected = null;
-
-		this.#render();
+		return {
+			items: [...baseItems.filter((item) => isStatusItem(item)), ...otherItems],
+			action,
+		};
 	}
 
-	/** The task request the pass starts with, or nothing while no decision is chosen. */
-	get decision(): ?Object
+	return {
+		items: [
+			...buttons.map((button, index) => ({
+				NAME: button.TEXT,
+				VALUE: `${ACTION_DECISION_PREFIX}${index}`,
+				ONCHANGE: performItem.ONCHANGE,
+			})),
+			...otherItems,
+		],
+		action: null,
+	};
+}
+
+/** The decision an item added for an answer stands for, while the tasks still offer that answer. */
+export function readOfferedDecision(tasks: Array<PerformerTask>, action: string): ?Object
+{
+	if (!action.startsWith(ACTION_DECISION_PREFIX))
 	{
-		return this.#selected === null ? null : { [this.#selected.NAME]: this.#selected.VALUE };
+		return null;
 	}
 
-	#render(): void
+	const button = readDecisionButtons(tasks)[Number(action.slice(ACTION_DECISION_PREFIX.length))];
+
+	return Type.isNil(button) ? null : toDecision(button);
+}
+
+/**
+ * The item of the new items of the dropdown that stands for the item picked among the old ones, if the
+ * new items still offer it. An item is matched by its value and its caption both: an answer of tasks is
+ * valued by the place of its button, so the same value under another caption is another answer.
+ */
+export function findKeptItem(newItems: Array<PanelItem>, oldItems: Array<PanelItem>, value: ?string): ?PanelItem
+{
+	const picked = oldItems.find((item) => String(item.VALUE) === value);
+	if (Type.isNil(picked))
 	{
-		if (this.#container === null)
-		{
-			return;
-		}
-
-		this.#dropButton();
-		Dom.clean(this.#container);
-
-		if (this.#buttons.length === 0)
-		{
-			Dom.hide(this.#container);
-
-			return;
-		}
-
-		this.#button = new Button({
-			text: this.#getText(),
-			useAirDesign: true,
-			size: ButtonSize.SMALL,
-			style: AirButtonStyle.OUTLINE,
-			dropdown: true,
-			dataset: { testid: 'bizproc-user-processes-decision-selector' },
-			systemMenu: { items: this.#getMenuItems() },
-		});
-		this.#button.renderTo(this.#container);
-		// the panel of the grid lives inside the form of the grid, and a button element with no type of
-		// its own submits it: the answer of the form rebuilds the grid, which drops the checked rows and
-		// the menu of decisions along with them
-		Dom.attr(this.#button.getContainer(), 'type', 'button');
-		// the menu of the button writes aria-haspopup on it the moment it first opens, so until then
-		// nothing tells that the button offers a choice of decisions at all
-		Dom.attr(this.#button.getContainer(), 'aria-haspopup', 'menu');
-		Dom.show(this.#container);
+		return null;
 	}
 
-	#getMenuItems(): Array<Object>
-	{
-		return this.#buttons.map((button) => ({
-			title: button.TEXT,
-			dataset: { testid: `bizproc-user-processes-decision-${button.NAME}` },
-			onClick: () => this.#choose(button),
-		}));
-	}
+	return newItems.find((item) => String(item.VALUE) === value && item.NAME === picked.NAME) ?? null;
+}
 
-	#choose(button: PerformerTaskButton): void
-	{
-		this.#selected = button;
-		this.#button?.setText(this.#getText());
-	}
+function isStatusItem(item: PanelItem): boolean
+{
+	return item.VALUE === ACTION_APPROVE || item.VALUE === ACTION_REJECT;
+}
 
-	#getText(): string
-	{
-		return this.#selected === null
-			? Loc.getMessage('BIZPROC_USER_PROCESSES_TEMPLATE_DECISION_PLACEHOLDER')
-			: this.#selected.TEXT
-		;
-	}
+/**
+ * The decision a status of the panel stands for: the button of that status, when the tasks are of one
+ * kind and so one request is enough for all of them. Tasks of different kinds have no single button,
+ * and the status is then set without a pass.
+ */
+export function readStatusDecision(tasks: Array<PerformerTask>, status: number): ?Object
+{
+	const button = readDecisionButtons(tasks).find((decision) => Number(decision.TARGET_USER_STATUS) === status);
 
-	/** The menu of the previous offer owns a popup: dropping the button alone would leave it behind. */
-	#dropButton(): void
-	{
-		this.#button?.setSystemMenu(false);
-		this.#button = null;
-	}
+	return Type.isNil(button) ? null : toDecision(button);
+}
+
+/**
+ * The decision a selection is performed by without asking: the only one its tasks offer. Where there
+ * is a choice, the person makes it inside the pass - a first item of a list is no decision.
+ */
+export function readSingleDecision(tasks: Array<PerformerTask>): ?Object
+{
+	const buttons = readDecisionButtons(tasks);
+
+	return buttons.length === 1 ? toDecision(buttons[0]) : null;
 }
 
 /**
@@ -148,40 +161,41 @@ export function isSingleDecisionSelection(tasks: Array<PerformerTask>): boolean
 	return Type.isStringFilled(hash) && tasks.every((task) => task.isInline === true && task.hash === hash);
 }
 
+/**
+ * A task decided right in the list by approving or rejecting it: an approval, which posts the buttons of
+ * approving and rejecting and nothing else. Statuses alone tell nothing - any task node with buttons in the
+ * slots of Yes and No has them - so the buttons are known by the names an approval posts them under.
+ */
+function isApprovalTask(task: PerformerTask): boolean
+{
+	const buttons = readTaskButtons(task);
+	const names = new Set(buttons.map((button) => button.NAME));
+
+	return (
+		task.isInline === true
+		&& names.size === Object.keys(APPROVAL_BUTTON_STATUSES).length
+		&& buttons.every((button) => APPROVAL_BUTTON_STATUSES[button.NAME] === Number(button.TARGET_USER_STATUS))
+	);
+}
+
 /** The decisions the selection offers: the buttons of its task, since every task of it is the same. */
 function readDecisionButtons(tasks: Array<PerformerTask>): Array<PerformerTaskButton>
 {
-	if (!isSingleDecisionSelection(tasks))
-	{
-		return [];
-	}
-
-	const buttons = tasks[0].controls?.buttons;
-
-	return Type.isArrayFilled(buttons) ? buttons.filter((button) => isDecisionButton(button)) : [];
+	return isSingleDecisionSelection(tasks) ? readTaskButtons(tasks[0]) : [];
 }
 
 /** A button with nothing to send or nothing to read is not a decision the person can be offered. */
-function isDecisionButton(button: ?Object): boolean
+function readTaskButtons(task: ?PerformerTask): Array<PerformerTaskButton>
 {
-	return Type.isStringFilled(button?.NAME) && Type.isStringFilled(button?.TEXT);
-}
+	const buttons = task?.controls?.buttons;
 
-/**
- * The label is part of the decision, not a look of it: two templates naming the same decisions with
- * different words are different offers, and the menu must not keep the words of the previous one.
- */
-function isSameDecision(button: PerformerTaskButton, other: ?PerformerTaskButton): boolean
-{
-	return button.NAME === other?.NAME
-		&& button.VALUE === other?.VALUE
-		&& button.TEXT === other?.TEXT
+	return Type.isArrayFilled(buttons)
+		? buttons.filter((button) => Type.isStringFilled(button?.NAME) && Type.isStringFilled(button?.TEXT))
+		: []
 	;
 }
 
-/** Whether the selection offers the very same decisions in the very same order. */
-function isSameOffer(buttons: Array<PerformerTaskButton>, other: Array<PerformerTaskButton>): boolean
+function toDecision(button: PerformerTaskButton): Object
 {
-	return buttons.length === other.length
-		&& buttons.every((button, index) => isSameDecision(button, other[index]));
+	return { [button.NAME]: button.VALUE };
 }

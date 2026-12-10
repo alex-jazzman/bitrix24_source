@@ -17,6 +17,8 @@ use Bitrix\Sign\Repository\BlockRepository;
 use Bitrix\Sign\Service\Container;
 use Bitrix\Sign\Service\Document;
 use Bitrix\Sign\Service\Integration\HumanResources\HcmLinkFieldService;
+use Bitrix\Sign\Service\Placeholder\Restriction\PlaceholderRestrictionService;
+use Bitrix\Sign\Service\Placeholder\Restriction\ScenarioContext;
 use Bitrix\Sign\Service\Providers\LegalInfoProvider;
 use Bitrix\Sign\Service\Providers\MemberDynamicFieldInfoProvider;
 use Bitrix\Sign\Service\Result\Sign\Block\B2eRequiredFieldsResult;
@@ -43,11 +45,6 @@ final class Field
 	private const NOT_REQUIRED_FIELD_TYPES = [
 		FieldType::PATRONYMIC,
 		FieldType::POSITION,
-	];
-
-	private const EMPLOYEE_INITIATED_UNSUPPORTED_USER_FIELD_TYPES = [
-		FieldType::ADDRESS,
-		FieldType::URL,
 	];
 
 	private const ADDRESS_SUBFIELD_CODES = [
@@ -79,12 +76,28 @@ final class Field
 	private readonly HcmLinkFieldService $hcmLinkFieldService;
 	private readonly \Bitrix\Sign\Blanks\Block\Factory $blockFactory;
 	private readonly Document\FieldService $fieldService;
+	private readonly PlaceholderRestrictionService $placeholderRestrictionService;
+
+	public static function getRequiredFieldName(string $blockCode, string $fieldType, int $party, ?string $sourceName = null): string
+	{
+		if (in_array($blockCode, [BlockCode::B2E_REFERENCE, BlockCode::B2E_MY_REFERENCE], true) && $sourceName !== null)
+		{
+			$sourceName = UserFieldCodeHelper::addPrefix($sourceName);
+		}
+		if (in_array($blockCode, [BlockCode::B2E_EXTERNAL_ID, BlockCode::B2E_EXTERNAL_DATE_CREATE], true))
+		{
+			$sourceName = null;
+		}
+
+		return NameHelper::create($blockCode, $fieldType, $party, $sourceName);
+	}
 
 	public function __construct(
 		?BlockRepository $blockRepository = null,
 		?HcmLinkFieldService $hcmLinkFieldService = null,
 		?\Bitrix\Sign\Blanks\Block\Factory $blockFactory = null,
 		?Document\FieldService $fieldService = null,
+		?PlaceholderRestrictionService $placeholderRestrictionService = null,
 	)
 	{
 		$this->memberConnectorFactory = new MemberConnectorFactory();
@@ -93,6 +106,8 @@ final class Field
 		$this->hcmLinkFieldService = $hcmLinkFieldService ?? Container::instance()->getHcmLinkFieldService();
 		$this->blockFactory = $blockFactory ?? new \Bitrix\Sign\Blanks\Block\Factory();
 		$this->fieldService = $fieldService ?? Container::instance()->getDocumentFieldService();
+		$this->placeholderRestrictionService = $placeholderRestrictionService
+			?? Container::instance()->getPlaceholderRestrictionService();
 	}
 
 	/**
@@ -134,7 +149,7 @@ final class Field
 
 			return implode(', ', $userFieldCollection);
 		}
-		elseif (
+		if (
 			$field['type'] === 'address'
 			&& Main\Loader::includeModule('fileman')
 			&& Main\Loader::includeModule('location')
@@ -433,8 +448,7 @@ final class Field
 			$fieldName = NameHelper::create($block->code, $fieldType, $member->party, $requisiteField->name);
 			$fieldEntityType = $fieldCode->getEntityTypeName() === \CCrmOwnerType::SmartDocumentName
 				? EntityType::DOCUMENT
-				: EntityType::MEMBER
-			;
+				: EntityType::MEMBER;
 			$field = new Item\Field(
 				0,
 				$member->party,
@@ -502,7 +516,7 @@ final class Field
 		Item\FieldCollection $registeredFields,
 	): Item\FieldCollection
 	{
-		if (!Type\DocumentScenario::isB2EScenario($document->scenario))
+		if (!$this->carriesEmployeeFields($document))
 		{
 			return new Item\FieldCollection();
 		}
@@ -551,7 +565,7 @@ final class Field
 
 		$fieldCodeWithPrefix = UserFieldCodeHelper::addPrefix($fieldCode);
 
-		$fieldName = NameHelper::create($block->code, $fieldType, $member->party, $fieldCodeWithPrefix);
+		$fieldName = self::getRequiredFieldName($block->code, $fieldType, $member->party, $fieldCodeWithPrefix);
 
 		return $this->makeFieldsByUserFieldDescription(
 			$fieldName,
@@ -575,7 +589,7 @@ final class Field
 	): Item\FieldCollection
 	{
 		$result = new Item\FieldCollection();
-		if (!Type\DocumentScenario::isB2EScenario($document->scenario))
+		if (!$this->carriesEmployeeFields($document))
 		{
 			return $result;
 		}
@@ -598,6 +612,21 @@ final class Field
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Whether the fields of the document are those of an employee.
+	 *
+	 * A document of a hand-out answers yes while carrying a B2B scenario: it has no company, so a B2E
+	 * one would make the service look for a provider its recipients do not have (see
+	 * `Operation\HandOut\ConfigureDocument`). Read by the scenario alone it looked like a document of
+	 * two companies, its employee blocks were left without fields, and every placeholder of every copy
+	 * was printed as the dash of the unresolved filler, whatever stood in the profile.
+	 */
+	private function carriesEmployeeFields(Item\Document $document): bool
+	{
+		return Type\DocumentScenario::isB2EScenario($document->scenario)
+			|| Container::instance()->getHandOutDocumentService()->isHandOutDocument($document);
 	}
 
 	/**
@@ -808,9 +837,8 @@ final class Field
 		// Don't show trusted fields, and never offer the full name: it is a derived field whose
 		// value is built only by sign from the legal parts, so it is not filled in the send wizards.
 		return $fields->filter(
-			static fn(Item\Field $field) =>
-				$field->type !== FieldType::FULL_NAME
-				&& !$field->values?->getFirst()?->trusted
+			static fn(Item\Field $field) => $field->type !== FieldType::FULL_NAME
+				&& !$field->values?->getFirst()?->trusted,
 		);
 	}
 
@@ -866,7 +894,7 @@ final class Field
 		if (
 			empty($fieldDescription['items'])
 			|| !is_array($fieldDescription['items'])
-			&& FieldType::LIST !== $this->fieldService->convertUserFieldType($fieldDescription['type'] ?? '')
+			&& $this->fieldService->convertUserFieldType($fieldDescription['type'] ?? '') !== FieldType::LIST
 		)
 		{
 			return null;
@@ -947,7 +975,7 @@ final class Field
 		}
 
 		$fieldType = $this->hcmLinkFieldService->getFieldTypeByName($fieldCode);
-		$fieldName = NameHelper::create($block->code, $fieldType, $member->party, $fieldCode);
+		$fieldName = self::getRequiredFieldName($block->code, $fieldType, $member->party, $fieldCode);
 
 		$field = $registeredFields->getFirstFieldByName($fieldName);
 		if ($field !== null)
@@ -979,18 +1007,22 @@ final class Field
 		return in_array($fieldType, self::NOT_REQUIRED_FIELD_TYPES, true) ? false : null;
 	}
 
+	/**
+	 * The restriction config owns the set of types the signer of an employee-initiated document cannot be
+	 * given. It is asked with the raw user field type, before convertUserFieldType() turns a url into a
+	 * plain string and the restriction stops seeing it.
+	 */
 	private function shouldSkipUnsupportedEmployeeInitiatedFieldType(
 		Item\Document $document,
 		Item\Member $member,
 		string $sourceFieldType,
 	): bool
 	{
-		if ($member->role !== Type\Member\Role::SIGNER || !$document->isInitiatedByEmployee())
-		{
-			return false;
-		}
-
-		return in_array(strtolower($sourceFieldType), self::EMPLOYEE_INITIATED_UNSUPPORTED_USER_FIELD_TYPES, true);
+		return $this->placeholderRestrictionService->isFieldTypeUnsupported(
+			$sourceFieldType,
+			$member->role,
+			ScenarioContext::fromAxes(initiatedByType: $document->initiatedByType),
+		);
 	}
 
 	private function createB2eRegionalFields(
@@ -1000,13 +1032,14 @@ final class Field
 		Item\FieldCollection $registeredFields,
 	): Item\FieldCollection
 	{
-		if (!Type\DocumentScenario::isB2EScenario($document->scenario))
+		// a hand-out copy carries the number and the date its template was given
+		if (!$this->carriesEmployeeFields($document))
 		{
 			return new Item\FieldCollection();
 		}
 
 		$fieldType = $this->fieldService->getB2eRegionalFieldTypeByBlockCode($block->code);
-		$fieldName = NameHelper::create($block->code, $fieldType, $member->party);
+		$fieldName = self::getRequiredFieldName($block->code, $fieldType, $member->party);
 
 		$field = $registeredFields->getFirstFieldByName($fieldName);
 		if ($field !== null)

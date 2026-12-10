@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.UI = this.BX.UI || {};
-(function (exports, ui_designTokens, ui_designTokens_air, ui_forms, ui_typography, ui_lexical_core, ui_lexical_table, main_core, ui_lexical_link, ui_codeParser, ui_iconSet_api_core, ui_lexical_clipboard, ui_lexical_selection, ui_lexical_utils, ui_bbcode_model, ui_bbcode_parser, ui_lexical_extension, main_core_events, main_core_cache, ui_a11y, main_popup, ui_smiley, ui_videoService, ui_lexical_html, main_core_collections, ui_lexical_text, ui_lexical_history, ui_lexical_list, ui_lexical_richText) {
+(function (exports, ui_designTokens, ui_designTokens_air, ui_forms, ui_typography, ui_lexical_core, ui_lexical_table, main_core, ui_lexical_link, ui_bbcode_parser, ui_codeParser, ui_iconSet_api_core, ui_lexical_clipboard, ui_lexical_selection, ui_lexical_utils, ui_bbcode_model, ui_lexical_extension, main_core_events, ui_lexical_richText, main_core_cache, ui_a11y, main_popup, ui_smiley, ui_videoService, ui_linkParser, ui_lexical_html, main_core_collections, ui_lexical_text, ui_lexical_list, ui_lexical_history) {
 	'use strict';
 
 	const HIDE_DIALOG_COMMAND = ui_lexical_core.createCommand('HIDE_DIALOG_COMMAND');
@@ -20,6 +20,7 @@ this.BX.UI = this.BX.UI || {};
 	const UNFORMATTED = 1;
 	const SLIDER_IGNORE_AUTOBINDING_ATTRIBUTE = 'data-slider-ignore-autobinding';
 	const TRANSPARENT_GIF_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+	const SET_TEXT_TAG = 'set-text';
 	const NewLineMode = {
 		LINE_BREAK: 'line-break',
 		PARAGRAPH: 'paragraph',
@@ -29,6 +30,7 @@ this.BX.UI = this.BX.UI || {};
 	var AllConstants = Object.freeze({
 		__proto__: null,
 		NewLineMode: NewLineMode,
+		SET_TEXT_TAG: SET_TEXT_TAG,
 		SLIDER_IGNORE_AUTOBINDING_ATTRIBUTE: SLIDER_IGNORE_AUTOBINDING_ATTRIBUTE,
 		TRANSPARENT_GIF_SRC: TRANSPARENT_GIF_SRC,
 		UNFORMATTED: UNFORMATTED
@@ -60,7 +62,8 @@ this.BX.UI = this.BX.UI || {};
 		del: 'strikethrough',
 		u: 'underline',
 		sub: 'subscript',
-		sup: 'superscript'
+		sup: 'superscript',
+		icode: 'code'
 	};
 	function convertTextFormatElement(node) {
 		const format = nodeNameToTextFormat[node.getName()];
@@ -84,6 +87,32 @@ this.BX.UI = this.BX.UI || {};
 		return scheme.createElement(options);
 	}
 
+	const TAG_REGEX = /\[(\/)?((?!\d)\w+|\*)(?=]|=|\s)(.*?)]/gs;
+	const TAG_OR_BLANKS_REGEX = new RegExp(`${TAG_REGEX.source}|[ \\t]+`, 'gs');
+	const LINE_BREAKS = new Set(['\n', '\r', '\u2028', '\u2029']);
+	function replaceTabsOutsideCode(bbcode) {
+		if (!bbcode.includes('\t')) {
+			return bbcode;
+		}
+		const replaceTabs = text => {
+			return text.replaceAll(TAG_OR_BLANKS_REGEX, (match, ...args) => {
+				const offset = args.at(-2);
+				const isLineEdge = offset === 0 || LINE_BREAKS.has(text[offset - 1]) || offset + match.length === text.length || LINE_BREAKS.has(text[offset + match.length]);
+				return match.startsWith('[') || isLineEdge ? match : match.replaceAll('\t', ' ');
+			});
+		};
+		let result = '';
+		let lastIndex = 0;
+		for (const {
+			start,
+			end
+		} of ui_bbcode_parser.findRawContents(bbcode)) {
+			result += replaceTabs(bbcode.slice(lastIndex, start)) + bbcode.slice(start, end);
+			lastIndex = end;
+		}
+		return result + replaceTabs(bbcode.slice(lastIndex));
+	}
+
 	function $importFromBBCode(bbcode, editor, normalize = true) {
 		const scheme = editor.getBBCodeScheme();
 		const linkify = editor.getBBCodeImportMap().has('url');
@@ -91,7 +120,7 @@ this.BX.UI = this.BX.UI || {};
 			scheme,
 			linkify
 		});
-		const ast = parser.parse(bbcode);
+		const ast = parser.parse(replaceTabsOutsideCode(bbcode));
 		const elements = ast.getChildren();
 		let lexicalNodes = [];
 		for (const element of elements) {
@@ -222,9 +251,18 @@ this.BX.UI = this.BX.UI || {};
 			if (nodeName === '#text') {
 				return convertTextNode;
 			}
+			if (HEADING_TAG_NAMES.has(nodeName.toLowerCase())) {
+				return convertHeadingToParagraph;
+			}
 			return null;
 		}
 		return currentConversion.conversion;
+	}
+	const HEADING_TAG_NAMES = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+	function convertHeadingToParagraph() {
+		return {
+			node: ui_lexical_core.$createParagraphNode()
+		};
 	}
 	function convertTextNode(textNode) {
 		let textContent = textNode.getContent();
@@ -271,11 +309,11 @@ this.BX.UI = this.BX.UI || {};
 		}
 		return root;
 	}
-	function $appendNodesToBBCode(currentNode, parentNode, editor) {
+	function $appendNodesToBBCode(currentNode, parentNode, editor, parentElement = parentNode) {
 		const {
 			node,
 			after
-		} = getExportFunction(currentNode, editor);
+		} = getExportFunction(currentNode, editor, parentElement);
 		if (!node) {
 			return;
 		}
@@ -283,9 +321,12 @@ this.BX.UI = this.BX.UI || {};
 		const fragment = scheme.createFragment();
 		const children = ui_lexical_core.$isElementNode(currentNode) ? currentNode.getChildren() : [];
 		for (const childNode of children) {
-			$appendNodesToBBCode(childNode, fragment, editor);
+			$appendNodesToBBCode(childNode, fragment, editor, node);
 		}
 		node.appendChild(fragment);
+		if (!main_core.Type.isFunction(after) && $appendToPreviousFormatted(currentNode, node, parentNode)) {
+			return;
+		}
 		parentNode.appendChild(node);
 		if (main_core.Type.isFunction(after)) {
 			const newElement = after.call(currentNode, node);
@@ -294,13 +335,50 @@ this.BX.UI = this.BX.UI || {};
 			}
 		}
 	}
-	const formats = ['bold', 'italic', 'strikethrough', 'underline'];
-	function getExportFunction(lexicalNode, editor) {
+	function $appendToPreviousFormatted(lexicalNode, node, parentNode) {
+		const previousSibling = lexicalNode.getPreviousSibling();
+		if (!ui_lexical_core.$isTextNode(lexicalNode) || lexicalNode.getFormat() === 0 || !ui_lexical_core.$isTextNode(previousSibling) || previousSibling.getFormat() !== lexicalNode.getFormat()) {
+			return false;
+		}
+		let target = parentNode.getLastChild();
+		let source = node;
+		while (target && source && source.getName() !== '#text' && target.getName() === source.getName()) {
+			const sourceChild = source.getFirstChild();
+			if (sourceChild?.getName() === '#text') {
+				target.appendChild(...source.getChildren());
+				return true;
+			}
+			target = target.getLastChild();
+			source = sourceChild;
+		}
+		return false;
+	}
+	const formats = ['code', 'bold', 'italic', 'strikethrough', 'underline'];
+	function applyFormats(lexicalNode, node, exportMap) {
+		if (lexicalNode.getFormat() === 0) {
+			return node;
+		}
+		let currentNode = node;
+		formats.forEach(format => {
+			const formatFn = exportMap.get(`text:${format}`);
+			if (main_core.Type.isFunction(formatFn)) {
+				currentNode = formatFn(lexicalNode, currentNode) || currentNode;
+			}
+		});
+		return currentNode;
+	}
+	function getExportFunction(lexicalNode, editor, parentElement) {
 		const type = lexicalNode.getType();
 		const exportMap = editor.getBBCodeExportMap();
 		const exportFn = exportMap.get(type);
 		if (main_core.Type.isFunction(exportFn)) {
-			return exportFn(lexicalNode);
+			const output = exportFn(lexicalNode);
+			if (ui_lexical_core.$isTextNode(lexicalNode) && output.node?.getName() === '#text' && !main_core.Type.isFunction(output.after)) {
+				return {
+					node: applyFormats(lexicalNode, output.node, exportMap)
+				};
+			}
+			return output;
 		}
 		const scheme = editor.getBBCodeScheme();
 		if (ui_lexical_core.$isTextNode(lexicalNode) && lexicalNode.getType() === 'text') {
@@ -308,20 +386,8 @@ this.BX.UI = this.BX.UI || {};
 				encode: false,
 				content: lexicalNode.getTextContent()
 			});
-			if (lexicalNode.getFormat() === 0) {
-				return {
-					node: node
-				};
-			}
-			let currentNode = node;
-			formats.forEach(format => {
-				const formatFn = exportMap.get(`text:${format}`);
-				if (main_core.Type.isFunction(formatFn)) {
-					currentNode = formatFn(lexicalNode, currentNode) || currentNode;
-				}
-			});
 			return {
-				node: currentNode
+				node: applyFormats(lexicalNode, node, exportMap)
 			};
 		}
 		if (ui_lexical_core.$isLineBreakNode(lexicalNode)) {
@@ -330,8 +396,12 @@ this.BX.UI = this.BX.UI || {};
 			};
 		}
 		if (ui_lexical_core.$isTabNode(lexicalNode)) {
+			const node = scheme.isChildAllowed(parentElement, '#tab') ? scheme.createTab() : scheme.createText({
+				content: ' ',
+				encode: false
+			});
 			return {
-				node: scheme.createTab()
+				node: node
 			};
 		}
 		if (ui_lexical_core.$isTextNode(lexicalNode) || ui_lexical_core.$isElementNode(lexicalNode)) {
@@ -396,12 +466,14 @@ this.BX.UI = this.BX.UI || {};
 		#container = null;
 		#disabledSource = null;
 		#disposers = [];
+		#chevron = null;
 		setContent(content) {
 			if (main_core.Type.isString(content)) {
 				this.getContainer().innerHTML = content;
 			} else if (main_core.Type.isElementNode(content)) {
 				this.getContainer().append(content);
 			}
+			this.#syncChevron();
 		}
 		setIcon(icon) {
 			this.setContent(`<span class="ui-icon-set --${main_core.Text.encode(icon)}"></span>`);
@@ -431,6 +503,12 @@ this.BX.UI = this.BX.UI || {};
 		}
 		setHasPopup(type) {
 			main_core.Dom.attr(this.getContainer(), 'aria-haspopup', type);
+			this.#syncChevron();
+			if (this.#isMenuButton()) {
+				main_core.Dom.attr(this.getContainer(), 'aria-pressed', null);
+			} else if (this.#isToggle()) {
+				this.#markAsToggle();
+			}
 		}
 		setExpanded(expanded) {
 			main_core.Dom.attr(this.getContainer(), 'aria-expanded', expanded ? 'true' : 'false');
@@ -531,9 +609,34 @@ this.BX.UI = this.BX.UI || {};
 			this.emit('onClick');
 		}
 		#isToggle() {
-			return this.#format !== null || this.#blockType !== null;
+			return (this.#format !== null || this.#blockType !== null) && !this.#isMenuButton();
+		}
+		#isMenuButton() {
+			return this.getContainer().getAttribute('aria-haspopup') === 'menu';
+		}
+		#syncChevron() {
+			if (!this.#isMenuButton()) {
+				if (this.#chevron !== null) {
+					main_core.Dom.remove(this.#chevron);
+				}
+				return;
+			}
+			if (this.#chevron === null) {
+				this.#chevron = main_core.Tag.render`
+				<span
+					class="ui-icon-set --${ui_iconSet_api_core.Outline.CHEVRON_DOWN_S} ui-text-editor-toolbar-button-chevron"
+					aria-hidden="true"
+				></span>
+			`;
+			}
+			if (this.getContainer().lastElementChild !== this.#chevron) {
+				main_core.Dom.append(this.#chevron, this.getContainer());
+			}
 		}
 		#markAsToggle() {
+			if (this.#isMenuButton()) {
+				return;
+			}
 			main_core.Dom.attr(this.getContainer(), 'aria-pressed', this.#active ? 'true' : 'false');
 		}
 	}
@@ -645,16 +748,10 @@ this.BX.UI = this.BX.UI || {};
 		return ui_lexical_core.$isElementNode(node) && node.isEscapableBlock?.() === true;
 	}
 
-	function wrapTextInParagraph(text) {
-		let result = '';
-		const parts = text.split(/((?:\r?\n){2})/);
-		for (const part of parts) {
-			if (part === '\n\n' || part === '\r\n\r\n') {
-				continue;
-			}
-			result += `<p>${part.replaceAll(/(\r?\n)/g, '<br>')}</p>`;
-		}
-		return result;
+	function $createParagraphsFromText(text) {
+		return text.split(/(?:\r?\n){2}/).map(part => {
+			return ui_lexical_core.$createParagraphNode().append(...ui_lexical_core.$generateNodesFromRawText(part));
+		});
 	}
 
 	class CustomParagraphNode extends ui_lexical_core.ParagraphNode {
@@ -688,9 +785,31 @@ this.BX.UI = this.BX.UI || {};
 				if (ui_lexical_core.$hasUpdateTag('paste')) {
 					return super.insertNewAfter(selection, restoreSelection);
 				}
+				const lineBreak = this.#getLineBreakBeforeCaret(selection);
+				if (lineBreak !== null) {
+					lineBreak.remove();
+					return super.insertNewAfter(selection, restoreSelection);
+				}
 			}
 			selection.insertLineBreak();
 			return null;
+		}
+		#getLineBreakBeforeCaret(selection) {
+			if (!selection.isCollapsed()) {
+				return null;
+			}
+			const previous = this.#getNodeBeforePoint(selection.anchor);
+			return ui_lexical_core.$isLineBreakNode(previous) && this.is(previous.getParent()) ? previous : null;
+		}
+		#getNodeBeforePoint(point) {
+			if (point.offset > 0) {
+				return point.type === 'element' ? point.getNode().getChildAtIndex(point.offset - 1) : null;
+			}
+			let node = point.getNode();
+			while (node !== null && !this.is(node) && node.getPreviousSibling() === null) {
+				node = node.getParent();
+			}
+			return node === null || this.is(node) ? null : node.getPreviousSibling();
 		}
 		exportJSON() {
 			return {
@@ -708,30 +827,12 @@ this.BX.UI = this.BX.UI || {};
 					},
 					priority: 1
 				}),
-				h1: node => ({
-					conversion: convertHeadingElement,
-					priority: 1
-				}),
-				h2: node => ({
-					conversion: convertHeadingElement,
-					priority: 1
-				}),
-				h3: node => ({
-					conversion: convertHeadingElement,
-					priority: 1
-				}),
-				h4: node => ({
-					conversion: convertHeadingElement,
-					priority: 1
-				}),
-				h5: node => ({
-					conversion: convertHeadingElement,
-					priority: 1
-				}),
-				h6: node => ({
-					conversion: convertHeadingElement,
-					priority: 1
-				})
+				h1: node => headingConversion(),
+				h2: node => headingConversion(),
+				h3: node => headingConversion(),
+				h4: node => headingConversion(),
+				h5: node => headingConversion(),
+				h6: node => headingConversion()
 			};
 		}
 		collapseAtStart() {
@@ -759,6 +860,15 @@ this.BX.UI = this.BX.UI || {};
 		static importJSON(serializedParagraphNode) {
 			return ui_lexical_core.$createParagraphNode().updateFromJSON(serializedParagraphNode);
 		}
+	}
+	function headingConversion() {
+		if (ui_lexical_core.$getEditor().hasNode(ui_lexical_richText.HeadingNode)) {
+			return null;
+		}
+		return {
+			conversion: convertHeadingElement,
+			priority: 1
+		};
 	}
 	function convertHeadingElement(element) {
 		return {
@@ -908,20 +1018,14 @@ this.BX.UI = this.BX.UI || {};
 			}
 			event.preventDefault();
 			event.stopPropagation();
-			const html = wrapTextInParagraph(text);
-			const dataTransfer = new DataTransfer();
-			dataTransfer.setData('text/plain', clipboardData.getData('text/plain'));
-			dataTransfer.setData('text/html', html);
-			const pasteEvent = new ClipboardEvent('paste', {
-				clipboardData: dataTransfer,
-				bubbles: true,
-				cancelable: true
+			this.getEditor().update(() => {
+				const selection = ui_lexical_core.$getSelection();
+				if (ui_lexical_core.$isRangeSelection(selection)) {
+					ui_lexical_clipboard.$insertGeneratedNodes(this.getLexicalEditor(), $createParagraphsFromText(text), selection);
+				}
+			}, {
+				tag: 'paste'
 			});
-			if (pasteEvent.clipboardData.items.length === 0) {
-				pasteEvent.clipboardData.setData('text/plain', clipboardData.getData('text/plain'));
-				pasteEvent.clipboardData.setData('text/html', html);
-			}
-			this.getEditor().getEditableContainer().dispatchEvent(pasteEvent);
 			return true;
 		}
 		#handleEscapeUp(event) {
@@ -1024,10 +1128,37 @@ this.BX.UI = this.BX.UI || {};
 
 	class CodeNode extends ui_lexical_core.ElementNode {
 		__language = 'lexical-hack';
+		__codeLanguage;
+		constructor(codeLanguage = '', key) {
+			super(key);
+			this.__codeLanguage = codeLanguage;
+		}
 		$config() {
 			return this.config('code', {
 				extends: ui_lexical_core.ElementNode
 			});
+		}
+		afterCloneFrom(prevNode) {
+			super.afterCloneFrom(prevNode);
+			this.__codeLanguage = prevNode.__codeLanguage;
+		}
+		updateFromJSON(serializedNode) {
+			const node = super.updateFromJSON(serializedNode);
+			return node.setCodeLanguage(main_core.Type.isString(serializedNode.language) ? serializedNode.language : '');
+		}
+		exportJSON() {
+			return {
+				...super.exportJSON(),
+				language: this.__codeLanguage
+			};
+		}
+		getCodeLanguage() {
+			return this.getLatest().__codeLanguage;
+		}
+		setCodeLanguage(codeLanguage) {
+			const writable = this.getWritable();
+			writable.__codeLanguage = codeLanguage;
+			return writable;
 		}
 		isUnformatted() {
 			return true;
@@ -1051,6 +1182,10 @@ this.BX.UI = this.BX.UI || {};
 			element.setAttribute('spellcheck', 'false');
 			if (main_core.Type.isStringFilled(editor._config?.theme?.code)) {
 				main_core.Dom.addClass(element, editor._config.theme.code);
+			}
+			const language = this.getCodeLanguage();
+			if (ui_bbcode_parser.CODE_LANGUAGE_REGEX.test(language)) {
+				element.dataset.language = language;
 			}
 			return {
 				element
@@ -1195,16 +1330,26 @@ this.BX.UI = this.BX.UI || {};
 			return null;
 		}
 	}
-	function $createCodeNode() {
-		return ui_lexical_core.$applyNodeReplacement(new CodeNode());
+	function $createCodeNode(codeLanguage = '') {
+		return ui_lexical_core.$applyNodeReplacement(new CodeNode(codeLanguage));
 	}
 	function $isCodeNode(node) {
 		return node instanceof CodeNode;
 	}
 	function convertPreElement(domNode) {
 		return {
-			node: $createCodeNode()
+			node: $createCodeNode(readCodeLanguage$1(domNode))
 		};
+	}
+	function readCodeLanguage$1(element) {
+		const [child, ...rest] = element.children;
+		const code = rest.length === 0 && child?.localName === 'code' ? child : null;
+		const candidates = [element.dataset.language, classLanguage(element), code ? classLanguage(code) : ''];
+		return candidates.find(language => main_core.Type.isString(language) && ui_bbcode_parser.CODE_LANGUAGE_REGEX.test(language)) ?? '';
+	}
+	function classLanguage(element) {
+		const token = [...element.classList].find(name => name.startsWith('language-'));
+		return token ? token.slice('language-'.length) : '';
 	}
 	function convertDivElement(domNode) {
 		const div = domNode;
@@ -1311,7 +1456,7 @@ this.BX.UI = this.BX.UI || {};
 				code: () => ({
 					conversion: node => {
 						return {
-							node: $createCodeNode(),
+							node: $createCodeNode(readCodeLanguage(node)),
 							after: childLexicalNodes => {
 								const content = childLexicalNodes.map(childNode => childNode.getTextContent()).join('');
 								return [ui_lexical_core.$createTextNode(content)];
@@ -1356,8 +1501,8 @@ this.BX.UI = this.BX.UI || {};
 		#registerComponents() {
 			this.getEditor().getComponentRegistry().register('code', () => {
 				const button = new Button();
-				button.setIcon(ui_iconSet_api_core.Outline.DEVELOPER_RESOURCES);
-				button.setTooltip(main_core.Loc.getMessage('TEXT_EDITOR_BTN_CODE'));
+				button.setIcon(ui_iconSet_api_core.Outline.BLOCK_INSERTION);
+				button.setTooltip(main_core.Loc.getMessage('TEXT_EDITOR_BTN_CODE_BLOCK'));
 				button.setBlockType('code');
 				button.subscribe('onClick', () => {
 					this.getEditor().focus();
@@ -1598,6 +1743,12 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return true;
 		}
+	}
+	function readCodeLanguage(node) {
+		const attribute = node.getAttribute('lang');
+		const candidate = main_core.Type.isStringFilled(attribute) ? attribute : node.getValue();
+		const language = main_core.Type.isString(candidate) ? candidate.trim() : '';
+		return ui_bbcode_parser.CODE_LANGUAGE_REGEX.test(language) ? language : '';
 	}
 	function $isSelectionInCode(selection) {
 		if (!ui_lexical_core.$isRangeSelection(selection)) {
@@ -3321,10 +3472,6 @@ this.BX.UI = this.BX.UI || {};
 		REMOVE_FILE_COMMAND: REMOVE_FILE_COMMAND
 	});
 
-	function validateImageUrl(url) {
-		return /^(http:|https:|ftp:|blob:|\/)/i.test(url);
-	}
-
 	function normalizeMaxWidth(maxWidth) {
 		return main_core.Type.isNumber(maxWidth) ? maxWidth : 'none';
 	}
@@ -3463,7 +3610,7 @@ this.BX.UI = this.BX.UI || {};
 		__maxWidth = 'none';
 		constructor(src = '', width, height, maxWidth, alt, key) {
 			super(key);
-			if (validateImageUrl(src)) {
+			if (ui_bbcode_parser.validateImageUrl(src)) {
 				this.__src = src;
 			} else {
 				this.__src = TRANSPARENT_GIF_SRC;
@@ -3517,7 +3664,7 @@ this.BX.UI = this.BX.UI || {};
 			return {
 				img: node => ({
 					conversion: domNode => {
-						if (domNode instanceof HTMLImageElement && validateImageUrl(domNode.src)) {
+						if (domNode instanceof HTMLImageElement && ui_bbcode_parser.validateImageUrl(domNode.src)) {
 							const {
 								src,
 								alt,
@@ -3552,7 +3699,7 @@ this.BX.UI = this.BX.UI || {};
 		}
 		setSrc(src) {
 			const writable = this.getWritable();
-			writable.__src = validateImageUrl(src) ? src : TRANSPARENT_GIF_SRC;
+			writable.__src = ui_bbcode_parser.validateImageUrl(src) ? src : TRANSPARENT_GIF_SRC;
 			return writable;
 		}
 		setAlt(alt) {
@@ -3963,16 +4110,6 @@ this.BX.UI = this.BX.UI || {};
 		return button;
 	}
 
-	const ATTRIBUTE_WHITESPACES = /[\u0000-\u0020\u00A0\u1680\u180E\u2000-\u2029\u205F\u3000]/g;
-	const SAFE_URL = /^(?:(?:https?|ftps?|mailto):|[^a-z]|[+.a-z-]+(?:[^+.:a-z-]|$))/i;
-	function sanitizeUrl(url) {
-		if (!main_core.Type.isStringFilled(url)) {
-			return '';
-		}
-		const normalizedUrl = url.replaceAll(ATTRIBUTE_WHITESPACES, '');
-		return SAFE_URL.test(normalizedUrl) ? normalizedUrl : '';
-	}
-
 	const DIALOG_FOCUS_TRAP = {
 		initialFocus: 'first-tabbable',
 		restoreFocus: false
@@ -4075,7 +4212,7 @@ this.BX.UI = this.BX.UI || {};
 		}
 		setImageUrl(url) {
 			if (main_core.Type.isString(url)) {
-				this.#imageUrl = sanitizeUrl(url);
+				this.#imageUrl = ui_bbcode_parser.sanitizeUrl(url);
 			}
 		}
 		getImageUrl() {
@@ -4219,12 +4356,14 @@ this.BX.UI = this.BX.UI || {};
 						const src = node.getContent().trim();
 						const width = Number(node.getAttribute('width'));
 						const height = Number(node.getAttribute('height'));
-						if (validateImageUrl(src)) {
+						const alt = node.getAttribute('alt');
+						if (ui_bbcode_parser.validateImageUrl(src)) {
 							return {
 								node: $createImageNode({
 									src,
 									width,
-									height
+									height,
+									alt: main_core.Type.isString(alt) ? alt : undefined
 								})
 							};
 						}
@@ -4245,6 +4384,10 @@ this.BX.UI = this.BX.UI || {};
 					if (main_core.Type.isNumber(width) && main_core.Type.isNumber(height)) {
 						attributes.width = width;
 						attributes.height = height;
+					}
+					const alt = lexicalNode.getAlt();
+					if (main_core.Type.isStringFilled(alt)) {
+						attributes.alt = alt;
 					}
 					const scheme = this.getEditor().getBBCodeScheme();
 					return {
@@ -4272,7 +4415,7 @@ this.BX.UI = this.BX.UI || {};
 		}
 		#registerCommands() {
 			return ui_lexical_utils.mergeRegister(this.getEditor().registerCommand(INSERT_IMAGE_COMMAND, payload => {
-				if (!validateImageUrl(payload?.src)) {
+				if (!ui_bbcode_parser.validateImageUrl(payload?.src)) {
 					return false;
 				}
 				const imageNode = $createImageNode(payload);
@@ -4975,6 +5118,8 @@ this.BX.UI = this.BX.UI || {};
 		return ui_lexical_utils.$findMatchingParent(node, $isUnformatted) !== null;
 	}
 
+	const MARKDOWN_PASTE_SOURCE_TAG = 'markdown-paste-source';
+
 	function centerPopupOnTarget(popup, targetWidth, popupWidth) {
 		const angleLeftOffset = main_popup.Popup.getOption('angleLeftOffset');
 		const angleShift = angleLeftOffset - main_popup.Popup.getOption('angleMinTop');
@@ -5221,10 +5366,10 @@ this.BX.UI = this.BX.UI || {};
 		#registerTypingTransform() {
 			const handledTextNodes = new Set();
 			this.cleanUpRegister(this.getEditor().registerNodeTransform(ui_lexical_core.TextNode, node => {
-				if (!node.isSimpleText() || handledTextNodes.has(node.getKey())) {
+				if (!node.isSimpleText() || handledTextNodes.has(node.getKey()) || ui_lexical_core.$hasUpdateTag(MARKDOWN_PASTE_SOURCE_TAG)) {
 					return;
 				}
-				if ($isInsideUnformatted(node)) {
+				if ($isInsideUnformatted(node) || node.hasFormat('code')) {
 					return;
 				}
 				const splits = this.#smileyParser.parse(node.getTextContent());
@@ -5606,10 +5751,6 @@ this.BX.UI = this.BX.UI || {};
 		return node instanceof VideoNode;
 	}
 
-	function validateVideoUrl(url) {
-		return /^(http:|https:|\/)/i.test(url);
-	}
-
 	const BUTTON_CLASS$1 = 'ui-text-editor-video-dialog-button';
 	class VideoDialog extends BaseDialog {
 		#videoUrl = '';
@@ -5623,7 +5764,7 @@ this.BX.UI = this.BX.UI || {};
 		}
 		setVideoUrl(url) {
 			if (main_core.Type.isString(url)) {
-				this.#videoUrl = sanitizeUrl(url);
+				this.#videoUrl = ui_bbcode_parser.sanitizeUrl(url);
 			}
 		}
 		getVideoUrl() {
@@ -5753,10 +5894,10 @@ this.BX.UI = this.BX.UI || {};
 						const src = node.getContent().trim();
 						const width = Number(node.getAttribute('width'));
 						const height = Number(node.getAttribute('height'));
-						if (validateVideoUrl(src)) {
+						if (ui_bbcode_parser.validateVideoUrl(src)) {
 							return {
 								node: $createVideoNode({
-									src: sanitizeUrl(src),
+									src: ui_bbcode_parser.sanitizeUrl(src),
 									width,
 									height
 								})
@@ -5822,7 +5963,7 @@ this.BX.UI = this.BX.UI || {};
 							this.getDialog().hide();
 							return;
 						}
-						if (!validateVideoUrl(url)) {
+						if (!ui_bbcode_parser.validateVideoUrl(url)) {
 							this.getDialog().showError(main_core.Loc.getMessage('TEXT_EDITOR_INVALID_URL'));
 							return;
 						}
@@ -5852,7 +5993,7 @@ this.BX.UI = this.BX.UI || {};
 		}
 		#registerCommands() {
 			this.cleanUpRegister(this.getEditor().registerCommand(INSERT_VIDEO_COMMAND, payload => {
-				if (main_core.Type.isPlainObject(payload) && validateVideoUrl(payload.src)) {
+				if (main_core.Type.isPlainObject(payload) && ui_bbcode_parser.validateVideoUrl(payload.src)) {
 					const videoNode = $createVideoNode({
 						src: ui_videoService.VideoService.getEmbeddedUrl(payload.src) || payload.src,
 						width: payload.width,
@@ -6142,14 +6283,6 @@ this.BX.UI = this.BX.UI || {};
 		return [start + numNonSingleWidthCharBeforeSelection, end + numNonSingleWidthCharBeforeSelection + numNonSingleWidthCharInSelection];
 	}
 
-	function validateUrl(url, allowDomainRelativeUrl = true) {
-		if (allowDomainRelativeUrl) {
-			return /^(http:|https:|mailto:|tel:|sms:|\/)/i.test(url);
-		}
-		return /^(http:|https:|mailto:|tel:|sms:)/i.test(url);
-	}
-	const URL_REGEX = /^((https?:\/\/(www\.)?)|(www\.))[\w#%+.:=@~-]{1,256}\.[\d()A-Za-z]{1,6}\b([\w#%&()+./:=?@[\]~-]*)(?<![%()+.:\]-])$/;
-
 	function isApplePlatform() {
 		return main_core.Browser.isMac() || main_core.Browser.isIPad() || main_core.Browser.isIPhone();
 	}
@@ -6158,6 +6291,13 @@ this.BX.UI = this.BX.UI || {};
 	}
 	function hasCommandModifier(event) {
 		return event.ctrlKey || event.metaKey;
+	}
+
+	function sanitizeLinkUrl(url, lexicalHref) {
+		if (lexicalHref === 'about:blank' && ui_bbcode_parser.isAllowedUrl(url) && ui_bbcode_parser.sanitizeUrl(url) === url) {
+			return url;
+		}
+		return lexicalHref;
 	}
 
 	class CustomLinkNode extends ui_lexical_link.LinkNode {
@@ -6173,6 +6313,9 @@ this.BX.UI = this.BX.UI || {};
 			const element = super.createDOM(config);
 			element.setAttribute(SLIDER_IGNORE_AUTOBINDING_ATTRIBUTE, 'true');
 			return element;
+		}
+		sanitizeUrl(url) {
+			return sanitizeLinkUrl(url, super.sanitizeUrl(url));
 		}
 	}
 	function $createCustomLinkNode(url = '', attributes = {}) {
@@ -6227,7 +6370,7 @@ this.BX.UI = this.BX.UI || {};
 		}
 		setLinkUrl(url) {
 			if (main_core.Type.isString(url)) {
-				this.#linkUrl = sanitizeUrl(url);
+				this.#linkUrl = ui_bbcode_parser.sanitizeUrl(url);
 				this.getLinkTextBox().value = this.#linkUrl;
 				this.getLinkLabel().textContent = this.#linkUrl;
 				this.getLinkLabel().href = this.#linkUrl;
@@ -6369,16 +6512,16 @@ this.BX.UI = this.BX.UI || {};
 				url: () => ({
 					conversion: node => {
 						let url = node.getValue();
-						if (!validateUrl(url)) {
+						if (!ui_bbcode_parser.validateUrl(url)) {
 							url = node.toPlainText();
-							if (!validateUrl(url)) {
+							if (!ui_bbcode_parser.validateUrl(url)) {
 								return {
 									node: null
 								};
 							}
 						}
 						return {
-							node: ui_lexical_link.$createLinkNode(sanitizeUrl(url), {
+							node: ui_lexical_link.$createLinkNode(ui_bbcode_parser.sanitizeUrl(url), {
 								target: '_blank'
 							})
 						};
@@ -6450,7 +6593,7 @@ this.BX.UI = this.BX.UI || {};
 					if (!main_core.Type.isStringFilled(attributes.target)) {
 						attributes.target = '_blank';
 					}
-					if (validateUrl(url)) {
+					if (ui_bbcode_parser.validateUrl(url)) {
 						if (selection.isCollapsed() && !this.#isLinkSelected(selection)) {
 							this.#insertLink(selection, url, attributes, originalUrl);
 						} else {
@@ -6547,7 +6690,7 @@ this.BX.UI = this.BX.UI || {};
 			}
 			const protocol = main_core.Validation.isEmail(url) ? 'mailto:' : 'https://';
 			const originalUrl = url;
-			if (!validateUrl(url)) {
+			if (!ui_bbcode_parser.validateUrl(url)) {
 				url = `${protocol}${url}`;
 				linkEditor.setLinkUrl(url);
 			}
@@ -6606,7 +6749,7 @@ this.BX.UI = this.BX.UI || {};
 					return false;
 				}
 				const clipboardText = event.clipboardData.getData('text');
-				if (!URL_REGEX.test(clipboardText)) {
+				if (!ui_bbcode_parser.isUrl(clipboardText)) {
 					return false;
 				}
 				const url = clipboardText.startsWith('http') ? clipboardText : `https://${clipboardText}`;
@@ -6627,7 +6770,7 @@ this.BX.UI = this.BX.UI || {};
 			}, ui_lexical_core.COMMAND_PRIORITY_NORMAL);
 		}
 		#insertLink(selection, url, attributes, originalUrl) {
-			const linkUrl = sanitizeUrl(url);
+			const linkUrl = ui_bbcode_parser.sanitizeUrl(url);
 			const linkNode = ui_lexical_link.$createLinkNode(linkUrl, attributes);
 			linkNode.append(ui_lexical_core.$createTextNode(main_core.Type.isStringFilled(originalUrl) ? originalUrl : linkUrl));
 			const anchor = selection.anchor;
@@ -6735,16 +6878,213 @@ this.BX.UI = this.BX.UI || {};
 			element.setAttribute(SLIDER_IGNORE_AUTOBINDING_ATTRIBUTE, 'true');
 			return element;
 		}
+		sanitizeUrl(url) {
+			return sanitizeLinkUrl(url, super.sanitizeUrl(url));
+		}
 	}
 	function $createCustomAutoLinkNode(url = '', attributes = {}) {
 		return ui_lexical_core.$applyNodeReplacement(new CustomAutoLinkNode(url, attributes));
 	}
 
-	const MATCHERS = [ui_lexical_link.autoLinkUrlMatcher, ui_lexical_link.autoLinkEmailMatcher].map(matcher => openingInNewTab(matcher));
-	const SEPARATOR = /[\s(),.;[\]]/;
+	function toMatch(token, offset) {
+		return {
+			index: token.start - offset,
+			length: token.value.length,
+			text: token.value,
+			url: token.href,
+			attributes: {
+				target: '_blank'
+			}
+		};
+	}
+
+	class RunReading {
+		text;
+		#readings;
+		#tokens = null;
+		#lastOffset = -1;
+		#lastIndex = 0;
+		constructor(text, readings) {
+			this.text = text;
+			this.#readings = readings;
+		}
+		linkFrom(offset, isOutside, end = Infinity) {
+			const tokens = this.#getTokens();
+			let index = offset >= this.#lastOffset && this.#lastOffset !== -1 ? this.#advance(tokens, this.#lastIndex, offset) : firstStartingAt(tokens, offset);
+			this.#lastOffset = offset;
+			this.#lastIndex = index;
+			for (; index < tokens.length && tokens[index].start < end; index++) {
+				const token = tokens[index];
+				if (this.#readings.isLink(token) && (isOutside === undefined || isOutside(token.start, token.end))) {
+					return toMatch(token, offset);
+				}
+			}
+			return null;
+		}
+		#advance(tokens, from, offset) {
+			let index = from;
+			while (index < tokens.length && tokens[index].start < offset) {
+				index++;
+			}
+			return index;
+		}
+		#getTokens() {
+			if (this.#tokens === null) {
+				this.#tokens = this.#readings.tokensOf(this.text);
+			}
+			return this.#tokens;
+		}
+	}
+	function firstStartingAt(tokens, offset) {
+		let low = 0;
+		let high = tokens.length;
+		while (low < high) {
+			const middle = Math.floor((low + high) / 2);
+			if (tokens[middle].start < offset) {
+				low = middle + 1;
+			} else {
+				high = middle;
+			}
+		}
+		return low;
+	}
+
+	const SEPARATOR = /[\s(),.;[\]!?:"'«»“”„<>*_~|…]/;
+	const parser = new ui_linkParser.LinkParser();
+	function isAcceptedHref(href) {
+		return ui_bbcode_parser.isAllowedUrl(href) && ui_bbcode_parser.sanitizeUrl(href) === href;
+	}
+	function isLinkToken(token) {
+		return token.type === 'url' || token.type === 'email';
+	}
+	class TextReadings {
+		#tokens = new Map();
+		#isLink = new WeakMap();
+		alone(text) {
+			const token = this.tokensOf(text).find(candidate => this.isLink(candidate));
+			return token === undefined ? null : toMatch(token, 0);
+		}
+		tokens(text) {
+			return this.tokensOf(text).map(token => toMatch(token, 0));
+		}
+		run(text) {
+			return new RunReading(text, this);
+		}
+		clear() {
+			this.#tokens.clear();
+		}
+		isLink(token) {
+			let isLink = this.#isLink.get(token);
+			if (isLink === undefined) {
+				const own = isAcceptedHref(token.href) ? this.tokensOf(token.value).find(candidate => isAcceptedHref(candidate.href)) : undefined;
+				isLink = own !== undefined && own.start === 0 && own.end === token.value.length && own.href === token.href;
+				this.#isLink.set(token, isLink);
+			}
+			return isLink;
+		}
+		tokensOf(text) {
+			let tokens = this.#tokens.get(text);
+			if (tokens === undefined) {
+				tokens = parser.parse(text).filter(token => isLinkToken(token));
+				this.#tokens.set(text, tokens);
+			}
+			return tokens;
+		}
+	}
+
+	const SPACE = /\s/;
+	function $reconcileLinkWithWord(textNode, readings) {
+		if (!textNode.isSimpleText() || ui_lexical_link.$isAutoLinkNode(textNode.getParent())) {
+			return;
+		}
+		const text = textNode.getTextContent();
+		const previous = textNode.getPreviousSibling();
+		if (isLiveAutoLink(previous) && text.split(SPACE, 1)[0] !== '') {
+			$reconcile(previous, readings);
+		}
+		const next = textNode.getNextSibling();
+		if (isLiveAutoLink(next) && lastSpaceEnd(text) < text.length) {
+			$reconcile(next, readings);
+		}
+	}
+	function isLiveAutoLink(node) {
+		return ui_lexical_link.$isAutoLinkNode(node) && !node.getIsUnlinked();
+	}
+	function lastSpaceEnd(text) {
+		for (let index = text.length - 1; index >= 0; index--) {
+			if (SPACE.test(text[index])) {
+				return index + 1;
+			}
+		}
+		return 0;
+	}
+	function $reconcile(link, readings) {
+		const linkText = link.getTextContent();
+		const before = wordBefore(link);
+		const word = before + linkText + wordAfter(link);
+		const start = before.length;
+		const end = start + linkText.length;
+		const token = readings.tokens(word).find(match => {
+			return match.index < end && match.index + match.length > start;
+		});
+		if (token === undefined) {
+			return;
+		}
+		if (token.index !== start || token.length !== linkText.length || token.url !== link.getURL()) {
+			for (const child of link.getChildren().reverse()) {
+				link.insertAfter(child);
+			}
+			link.remove();
+		}
+	}
+	function wordBefore(link) {
+		const first = link.getFirstChild();
+		if (!ui_lexical_core.$isTextNode(first)) {
+			return '';
+		}
+		let word = '';
+		let sibling = link.getPreviousSibling();
+		while (ui_lexical_core.$isTextNode(sibling) && sibling.isSimpleText() && sibling.getFormat() === first.getFormat() && sibling.getStyle() === first.getStyle()) {
+			const text = sibling.getTextContent();
+			const start = lastSpaceEnd(text);
+			word = text.slice(start) + word;
+			if (start > 0) {
+				break;
+			}
+			sibling = sibling.getPreviousSibling();
+		}
+		return word;
+	}
+	function wordAfter(node) {
+		let word = '';
+		let sibling = node.getNextSibling();
+		while (ui_lexical_core.$isTextNode(sibling) && sibling.isSimpleText()) {
+			const text = sibling.getTextContent();
+			const fragment = text.split(SPACE, 1)[0];
+			word += fragment;
+			if (fragment.length < text.length) {
+				break;
+			}
+			sibling = sibling.getNextSibling();
+		}
+		return word;
+	}
+
+	const linkCreationListeners = new WeakMap();
 	class AutoLinkPlugin extends BasePlugin {
+		#readings = new TextReadings();
+		#matchContext = null;
+		#remainders = new Map();
+		#lastLinkKey = null;
 		constructor(editor) {
 			super(editor);
+			const lexicalEditor = editor.getLexicalEditor();
+			linkCreationListeners.set(lexicalEditor, link => {
+				this.#lastLinkKey = link.getKey();
+			});
+			this.cleanUpRegister(() => {
+				linkCreationListeners.delete(lexicalEditor);
+			});
 			this.#registerListeners();
 		}
 		static getName() {
@@ -6754,12 +7094,14 @@ this.BX.UI = this.BX.UI || {};
 			return [ui_lexical_link.AutoLinkNode, CustomAutoLinkNode, {
 				replace: ui_lexical_link.AutoLinkNode,
 				with: node => {
-					return $createCustomAutoLinkNode(node.__url, {
+					const link = $createCustomAutoLinkNode(node.__url, {
 						isUnlinked: node.__isUnlinked,
 						rel: node.__rel,
 						target: node.__target,
 						title: node.__title
 					});
+					linkCreationListeners.get(ui_lexical_core.$getEditor())?.(link);
+					return link;
 				},
 				withKlass: CustomAutoLinkNode
 			}];
@@ -6786,31 +7128,164 @@ this.BX.UI = this.BX.UI || {};
 			};
 		}
 		#registerListeners() {
-			this.cleanUpRegister(ui_lexical_link.registerAutoLink(this.getEditor().getLexicalEditor(), {
-				matchers: MATCHERS,
-				changeHandlers: [],
+			const editor = this.getEditor();
+			this.cleanUpRegister(
+			editor.registerNodeTransform(ui_lexical_core.TextNode, textNode => {
+				const parent = textNode.getParent();
+				if (parent instanceof CustomAutoLinkNode) {
+					$unwrapIfInlineCode(parent);
+				}
+				const remainder = this.#findRemainder(textNode);
+				if (remainder === null) {
+					$reconcileLinkWithWord(textNode, this.#readings);
+				}
+				this.#matchContext = $prepareMatchContext(textNode, remainder);
+			}), ui_lexical_link.registerAutoLink(editor.getLexicalEditor(), {
+				matchers: [text => this.#match(text)],
+				changeHandlers: [(url, previousUrl) => {
+					if (url !== null && previousUrl === null) {
+						this.#onLinkCreated();
+					}
+				}],
 				excludeParents: [$isInsideUnformatted],
 				separatorRegex: SEPARATOR
+			}),
+			editor.registerUpdateListener(() => {
+				this.#matchContext = null;
+				this.#lastLinkKey = null;
+				this.#remainders.clear();
+				this.#readings.clear();
+			}), editor.registerNodeTransform(CustomAutoLinkNode, link => {
+				$unwrapIfInlineCode(link);
 			}));
 		}
-	}
-	function openingInNewTab(matcher) {
-		return text => {
-			const match = matcher(text);
-			if (match === null) {
+		#match(text) {
+			const context = this.#matchContext;
+			const tail = context === null ? -1 : tailOffset(context, text);
+			if (context === null || tail === -1) {
+				return this.#readings.alone(text);
+			}
+			context.reading ??= this.#readings.run(context.text);
+			const offset = context.offset + tail;
+			const runEnd = context.offset + context.text.length;
+			const isOutside = (start, end) => {
+				return end <= runEnd && !isInCode(context.code, start - context.offset, end - context.offset);
+			};
+			const match = context.reading.linkFrom(offset, isOutside, runEnd);
+			const end = match === null ? -1 : tail + match.index + match.length;
+			context.nextTail = match === null ? -1 : context.text.length - end;
+			context.lastEnd = end;
+			context.lastUrl = match === null ? '' : match.url;
+			return match;
+		}
+		#onLinkCreated() {
+			const context = this.#matchContext;
+			if (context === null || context.reading === null || context.lastEnd === -1 || this.#lastLinkKey === null) {
+				return;
+			}
+			const end = context.offset + context.lastEnd;
+			this.#remainders.set(this.#lastLinkKey, {
+				reading: context.reading,
+				end,
+				url: context.lastUrl
+			});
+			this.#lastLinkKey = null;
+		}
+		#findRemainder(textNode) {
+			const previous = textNode.getPreviousSibling();
+			if (!ui_lexical_link.$isAutoLinkNode(previous)) {
 				return null;
 			}
-			const attributes = {
-				...match.attributes
-			};
-			if (!main_core.Type.isStringFilled(attributes.target)) {
-				attributes.target = '_blank';
+			const remainder = this.#remainders.get(previous.getKey());
+			if (remainder === undefined) {
+				return null;
 			}
-			return {
-				...match,
-				attributes
-			};
+			const {
+				reading,
+				end
+			} = remainder;
+			const linkText = previous.getTextContent();
+			const isSameLink = linkText === reading.text.slice(end - linkText.length, end) && previous.getURL() === remainder.url;
+			return isSameLink && reading.text.startsWith(runText(textNode), end) ? remainder : null;
+		}
+	}
+	function runNodes(textNode) {
+		const nodes = [textNode.getLatest()];
+		let next = textNode.getNextSibling();
+		while (ui_lexical_core.$isTextNode(next) && next.isSimpleText()) {
+			nodes.push(next);
+			if (/\s/.test(next.getTextContent())) {
+				break;
+			}
+			next = next.getNextSibling();
+		}
+		return nodes;
+	}
+	function runText(textNode) {
+		return runNodes(textNode).map(node => node.getTextContent()).join('');
+	}
+	function $prepareMatchContext(textNode, remainder) {
+		if (textNode.getParent() instanceof ui_lexical_link.LinkNode || $isInsideUnformatted(textNode)) {
+			return null;
+		}
+		const context = {
+			text: '',
+			reading: remainder === null ? null : remainder.reading,
+			offset: remainder === null ? 0 : remainder.end,
+			nextTail: -1,
+			lastEnd: -1,
+			lastUrl: '',
+			code: []
 		};
+		for (const node of runNodes(textNode)) {
+			const start = context.text.length;
+			context.text += node.getTextContent();
+			const end = context.text.length;
+			if (!node.hasFormat('code') || start === end) {
+				continue;
+			}
+			const last = context.code.at(-1);
+			if (last !== undefined && last[1] === start) {
+				last[1] = end;
+			} else {
+				context.code.push([start, end]);
+			}
+		}
+		context.nextTail = context.text.length;
+		return context;
+	}
+	function isInCode(code, start, end) {
+		let low = 0;
+		let high = code.length;
+		while (low < high) {
+			const middle = Math.floor((low + high) / 2);
+			if (code[middle][0] <= start) {
+				low = middle + 1;
+			} else {
+				high = middle;
+			}
+		}
+		return low > 0 && end <= code[low - 1][1];
+	}
+	const TAIL_EDGE_LENGTH = 16;
+	function tailOffset(context, text) {
+		const offset = context.text.length - text.length;
+		if (offset < 0 || text.length !== context.nextTail) {
+			return -1;
+		}
+		const edge = Math.min(text.length, TAIL_EDGE_LENGTH);
+		const isTail = context.text.startsWith(text.slice(0, edge), offset) && context.text.endsWith(text.slice(text.length - edge));
+		return isTail ? offset : -1;
+	}
+	function $unwrapIfInlineCode(link) {
+		const texts = link.getAllTextNodes();
+		if (texts.length === 0 || !texts.every(text => text.hasFormat('code'))) {
+			return;
+		}
+		for (const child of link.getChildren().reverse()) {
+			link.insertAfter(child);
+		}
+		link.remove();
 	}
 
 	var AutoLink = Object.freeze({
@@ -7179,16 +7654,17 @@ this.BX.UI = this.BX.UI || {};
 		#registerComponents() {
 			const {
 				format,
+				toolbarItem,
 				icon,
 				tooltipMessage,
 				keystroke
 			} = this.getFormatConfig();
-			this.getEditor().getComponentRegistry().register(format, () => {
+			this.getEditor().getComponentRegistry().register(toolbarItem ?? format, () => {
 				const button = new Button();
 				button.setIcon(icon);
 				button.setFormat(format);
 				button.disableInsideUnformatted();
-				button.setTooltip(main_core.Loc.getMessage(tooltipMessage, {
+				button.setTooltip(keystroke === undefined ? main_core.Loc.getMessage(tooltipMessage) : main_core.Loc.getMessage(tooltipMessage, {
 					'#keystroke#': getKeystrokeCaption(keystroke)
 				}));
 				button.subscribe('onClick', () => {
@@ -7958,6 +8434,7 @@ this.BX.UI = this.BX.UI || {};
 	}
 
 	class HashtagPlugin extends BasePlugin {
+		#matchContext = null;
 		constructor(editor) {
 			super(editor);
 			this.#registerListeners();
@@ -7993,7 +8470,7 @@ this.BX.UI = this.BX.UI || {};
 				return $createHashtagNode(textNode.getTextContent());
 			};
 			const getHashtagMatch = text => {
-				const match = /(?<=\s+|^)#([^\s,.<>[\]]+)/is.exec(text);
+				const match = /(?<=\s|^)#([^\s,.<>[\]]+)/is.exec(text);
 				if (match === null) {
 					return null;
 				}
@@ -8005,8 +8482,54 @@ this.BX.UI = this.BX.UI || {};
 					start: startOffset
 				};
 			};
-			this.cleanUpRegister(...ui_lexical_text.registerLexicalTextEntity(this.getLexicalEditor(), getHashtagMatch, HashtagNode, createHashtagNode));
+			const prepareMatchContext = node => {
+				const previous = node.getPreviousSibling();
+				const next = node.getNextSibling();
+				const context = {
+					previous: ui_lexical_core.$isTextNode(previous) ? toSegment(previous) : null,
+					node: toSegment(node),
+					next: ui_lexical_core.$isTextNode(next) ? toSegment(next) : null
+				};
+				const hasCode = [context.previous, context.node, context.next].some(segment => segment?.code === true);
+				this.#matchContext = hasCode ? context : null;
+			};
+			this.cleanUpRegister(this.getEditor().registerNodeTransform(ui_lexical_core.TextNode, prepareMatchContext), this.getEditor().registerNodeTransform(HashtagNode, prepareMatchContext), ...ui_lexical_text.registerLexicalTextEntity(this.getLexicalEditor(), text => this.#outsideInlineCode(text, getHashtagMatch), HashtagNode, createHashtagNode),
+			this.getEditor().registerUpdateListener(() => {
+				this.#matchContext = null;
+			}));
 		}
+		#outsideInlineCode(text, getMatch) {
+			const context = this.#matchContext;
+			if (context === null) {
+				return getMatch(text);
+			}
+			const {
+				previous,
+				node,
+				next
+			} = context;
+			const through = (previous?.text ?? '') + node.text;
+			if (through.endsWith(text)) {
+				return getMatch((blankIfCode(previous) + blankIfCode(node)).slice(through.length - text.length));
+			}
+			const ahead = node.text + (next?.text ?? '');
+			if (next !== null && text.length > next.text.length && ahead.endsWith(text)) {
+				return getMatch((blankIfCode(node) + blankIfCode(next)).slice(ahead.length - text.length));
+			}
+			return getMatch(text);
+		}
+	}
+	function toSegment(node) {
+		return {
+			text: node.getTextContent(),
+			code: node.hasFormat('code')
+		};
+	}
+	function blankIfCode(segment) {
+		if (segment === null) {
+			return '';
+		}
+		return segment.code ? ' '.repeat(segment.text.length) : segment.text;
 	}
 
 	var Hashtag = Object.freeze({
@@ -8015,6 +8538,593 @@ this.BX.UI = this.BX.UI || {};
 		$isHashtagNode: $isHashtagNode,
 		HashtagNode: HashtagNode,
 		HashtagPlugin: HashtagPlugin
+	});
+
+	function getAriaKeyShortcuts(level) {
+		const digit = level.slice(1);
+		return isApplePlatform() ? `Control+Alt+${digit}` : `Alt+Shift+${digit}`;
+	}
+	class HeadingMenu {
+		#editor;
+		#button;
+		#levels;
+		#describeSelection;
+		#getIcon;
+		#format;
+		#menu = null;
+		#selection = new RememberedSelection();
+		#openPending = false;
+		#destroyed = false;
+		constructor(options) {
+			this.#editor = options.editor;
+			this.#button = options.button;
+			this.#levels = options.levels;
+			this.#describeSelection = options.$describeSelection;
+			this.#getIcon = options.getIcon;
+			this.#format = options.format;
+		}
+		isShown() {
+			return this.#menu?.getPopup()?.isShown() === true;
+		}
+		close(keepPending = false) {
+			if (!keepPending) {
+				this.#openPending = false;
+			}
+			this.#menu?.close();
+		}
+		toggle() {
+			if (this.isShown() || this.#openPending) {
+				this.close();
+			} else {
+				this.show();
+			}
+		}
+		show() {
+			if (this.#menu !== null) {
+				this.#open(this.#menu);
+				return;
+			}
+			if (this.#openPending) {
+				return;
+			}
+			this.#openPending = true;
+			main_core.Runtime.loadExtension('ui.system.menu').then(({
+				Menu: LoadedMenu
+			}) => {
+				if (!this.#openPending || this.#destroyed) {
+					return;
+				}
+				this.#openPending = false;
+				this.#menu = this.#createMenu(LoadedMenu);
+				this.#open(this.#menu);
+			}).catch(error => {
+				this.#openPending = false;
+				console.error('TextEditor: HeadingMenu: ui.system.menu failed to load', error);
+			});
+		}
+		destroy() {
+			this.#destroyed = true;
+			this.#openPending = false;
+			this.#menu?.destroy();
+			this.#menu = null;
+			this.#selection.forget();
+		}
+		#open(menu) {
+			menu.updateItems(this.#createItems(this.#readSelection()));
+			menu.show(this.#button.getContainer());
+		}
+		#readSelection() {
+			return this.#editor.getEditorState().read(() => {
+				const selection = ui_lexical_core.$getSelection();
+				if (ui_lexical_core.$isRangeSelection(selection)) {
+					this.#selection.remember(selection);
+				} else {
+					this.#selection.forget();
+				}
+				return this.#describeSelection(selection);
+			});
+		}
+		#createMenu(LoadedMenu) {
+			const button = this.#button.getContainer();
+			return new LoadedMenu({
+				ariaLabel: main_core.Loc.getMessage('TEXT_EDITOR_HEADING_MENU_ARIA') ?? '',
+				items: [],
+				autoHideHandler: event => {
+					const target = event.target;
+					return !button.contains(target) && !this.#menu?.getPopupContainer().contains(target);
+				},
+				events: {
+					onBeforeShow: () => {
+						this.#stampKeyShortcuts();
+					}
+				}
+			});
+		}
+		#createItems(summary) {
+			const levels = ['paragraph', ...this.#levels];
+			return levels.map(level => {
+				const title = level === 'paragraph' ? main_core.Loc.getMessage('TEXT_EDITOR_HEADING_PARAGRAPH') : main_core.Loc.getMessage('TEXT_EDITOR_HEADING_LEVEL', {
+					'#level#': level.slice(1)
+				});
+				return {
+					id: level,
+					dataset: {
+						testid: `ui-text-editor-heading-menu-${level}`,
+						headingLevel: level
+					},
+					title: title ?? '',
+					icon: this.#getIcon(level),
+					isSelected: summary.level === level,
+					disabled: summary.disabled,
+					onClick: () => {
+						this.#choose(level, summary.disabled);
+					}
+				};
+			});
+		}
+		#stampKeyShortcuts() {
+			const items = this.#menu?.getPopupContainer().querySelectorAll('[data-heading-level]') ?? [];
+			items.forEach(item => {
+				const level = item.dataset.headingLevel;
+				if (level !== 'paragraph') {
+					item.setAttribute('aria-keyshortcuts', getAriaKeyShortcuts(level));
+				}
+			});
+		}
+		#choose(level, disabled) {
+			if (disabled || !this.#editor.isEditable()) {
+				return;
+			}
+			returnFocusToEditor(this.#editor);
+			let focusAfterwards = false;
+			this.#editor.update(() => {
+				this.#selection.restore();
+				if (ui_lexical_core.$getSelection() === null) {
+					ui_lexical_core.$getRoot().selectStart();
+					focusAfterwards = true;
+				}
+				this.#format(level);
+			}, {
+				onUpdate: () => {
+					if (focusAfterwards) {
+						this.#editor.focus();
+					}
+				}
+			});
+		}
+	}
+
+	const FORMAT_HEADING_COMMAND = ui_lexical_core.createCommand('FORMAT_HEADING_COMMAND');
+	const TOGGLE_HEADING_COMMAND = ui_lexical_core.createCommand('TOGGLE_HEADING_COMMAND');
+	const HEADING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
+	const DEFAULT_MAX_LEVEL = 6;
+	const LEVEL_ICONS = {
+		h1: ui_iconSet_api_core.Outline.HEADLINES_H1,
+		h2: ui_iconSet_api_core.Outline.HEADLINES_H2,
+		h3: ui_iconSet_api_core.Outline.HEADLINES_H3,
+		h4: ui_iconSet_api_core.Outline.HEADLINES_H4,
+		h5: ui_iconSet_api_core.Outline.HEADLINES_H5
+	};
+	function getHeadingMenuIcon(level) {
+		if (level === 'paragraph') {
+			return ui_iconSet_api_core.Outline.TEXT;
+		}
+		return LEVEL_ICONS[level] ?? ui_iconSet_api_core.Outline.HEADLINES;
+	}
+	const APPLE_SHORTCUT_MASK = {
+		ctrlKey: true,
+		altKey: true
+	};
+	const OTHER_SHORTCUT_MASK = {
+		altKey: true,
+		shiftKey: true
+	};
+	function getHeadingKeystrokeCaption(level) {
+		const digit = level.slice(1);
+		return getKeystrokeCaption({
+			mac: `⌃⌥${digit}`,
+			other: `Alt+Shift+${digit}`
+		});
+	}
+	function getLevelsKeystrokeCaption(maxLevel) {
+		const digits = maxLevel === 1 ? '1' : `1–${maxLevel}`;
+		return getKeystrokeCaption({
+			mac: `⌃⌥${digits}`,
+			other: `Alt+Shift+${digits}`
+		});
+	}
+	function getShortcutLevel(event) {
+		const match = /^Digit([1-6])$/.exec(event.code);
+		if (match === null) {
+			return null;
+		}
+		const mask = isApplePlatform() ? APPLE_SHORTCUT_MASK : OTHER_SHORTCUT_MASK;
+		return ui_lexical_core.isModifierMatch(event, mask) ? `h${match[1]}` : null;
+	}
+	function $isInsideHeading(node) {
+		return ui_lexical_utils.$findMatchingParent(node, ui_lexical_richText.$isHeadingNode) !== null;
+	}
+	function $unwrap(node) {
+		node.getChildren().forEach(child => {
+			node.insertBefore(child);
+		});
+		node.remove();
+	}
+	function $isConvertibleBlock(node) {
+		if (!ui_lexical_core.$isElementNode(node) || node.isInline() || ui_lexical_core.$isRootOrShadowRoot(node) || node.canBeEmpty() === false) {
+			return false;
+		}
+		const firstChild = node.getFirstChild();
+		return firstChild === null || ui_lexical_core.$isTextNode(firstChild) || ui_lexical_core.$isLineBreakNode(firstChild) || firstChild.isInline();
+	}
+	function $isMerelyTouched(point, block, edge) {
+		const node = point.getNode();
+		return $isConvertibleBlock(block) && !(ui_lexical_core.$isElementNode(node) && node.isEmpty()) && ui_lexical_selection.$isAtEdgeOfElement(point, block, edge);
+	}
+	function $getSelectedBlocks(selection) {
+		const [start, end] = selection.isBackward() ? [selection.focus, selection.anchor] : [selection.anchor, selection.focus];
+		const startBlock = ui_lexical_utils.$findMatchingParent(start.getNode(), $isConvertibleBlock);
+		const endBlock = ui_lexical_utils.$findMatchingParent(end.getNode(), $isConvertibleBlock);
+		const isMultiBlock = !main_core.Type.isNull(startBlock) && !startBlock.is(endBlock);
+		const skipped = isMultiBlock ? [$isMerelyTouched(start, startBlock, 'next') ? startBlock : null, $isMerelyTouched(end, endBlock, 'previous') ? endBlock : null] : [];
+		const blocks = new Map();
+		[startBlock, endBlock, ...selection.getNodes()].forEach(node => {
+			if ($isConvertibleBlock(node) && !skipped.some(block => node.is(block))) {
+				blocks.set(node.getKey(), node);
+			}
+		});
+		const selected = [...blocks.values()];
+		const kept = selected.filter(block => {
+			return !(ui_lexical_core.$isParagraphNode(block) && block.isEmpty());
+		});
+		return kept.length > 0 ? kept : selected;
+	}
+	function $canFormatBlocks(blocks) {
+		return blocks.length > 0 && blocks.every(block => {
+			return !ui_lexical_list.$isListItemNode(block) && !$isInsideUnformatted(block);
+		});
+	}
+	function $canFormatHeading(selection) {
+		return ui_lexical_core.$isRangeSelection(selection) && $canFormatBlocks($getSelectedBlocks(selection));
+	}
+	function $isHeadingAvailable(selection) {
+		return selection === null || $canFormatHeading(selection);
+	}
+	function $isSelectionOfLevel(selection, level) {
+		const blocks = $getSelectedBlocks(selection);
+		return blocks.length > 0 && blocks.every(block => {
+			return ui_lexical_richText.$isHeadingNode(block) && block.getTag() === level;
+		});
+	}
+	function $getSelectionHeadingLevel(selection) {
+		if (!ui_lexical_core.$isRangeSelection(selection)) {
+			return null;
+		}
+		const levels = new Set();
+		$getSelectedBlocks(selection).forEach(block => {
+			if (ui_lexical_richText.$isHeadingNode(block)) {
+				levels.add(block.getTag());
+			} else if (ui_lexical_core.$isParagraphNode(block)) {
+				levels.add('paragraph');
+			} else {
+				levels.add(null);
+			}
+		});
+		return levels.size === 1 ? [...levels][0] : null;
+	}
+	function $getLineOfPoint(block, point) {
+		const children = block.getChildren();
+		const node = point.getNode();
+		const child = node.is(block) ? null : ui_lexical_utils.$findMatchingParent(node, parent => block.is(parent.getParent()));
+		const before = child === null ? children.slice(0, point.offset) : children.slice(0, child.getIndexWithinParent());
+		return before.filter(sibling => ui_lexical_core.$isLineBreakNode(sibling)).length;
+	}
+	function $isAtEdgeOfLine(block, point, edge) {
+		const node = point.getNode();
+		if (node.is(block)) {
+			const neighbour = block.getChildAtIndex(edge === 'previous' ? point.offset - 1 : point.offset);
+			return neighbour === null || ui_lexical_core.$isLineBreakNode(neighbour);
+		}
+		let current = node;
+		if (ui_lexical_core.$isTextNode(node) && point.offset !== (edge === 'previous' ? 0 : node.getTextContentSize())) {
+			return false;
+		}
+		while (!block.is(current.getParent())) {
+			const sibling = edge === 'previous' ? current.getPreviousSibling() : current.getNextSibling();
+			if (sibling !== null) {
+				return false;
+			}
+			current = current.getParentOrThrow();
+		}
+		const sibling = edge === 'previous' ? current.getPreviousSibling() : current.getNextSibling();
+		return sibling === null || ui_lexical_core.$isLineBreakNode(sibling);
+	}
+	function $detachSelectedLines(block, selection) {
+		const children = block.getChildren();
+		const breaks = children.filter(child => ui_lexical_core.$isLineBreakNode(child));
+		if (breaks.length === 0) {
+			return;
+		}
+		const [start, end] = selection.isBackward() ? [selection.focus, selection.anchor] : [selection.anchor, selection.focus];
+		const startsHere = ui_lexical_utils.$findMatchingParent(start.getNode(), $isConvertibleBlock)?.is(block) === true;
+		const endsHere = ui_lexical_utils.$findMatchingParent(end.getNode(), $isConvertibleBlock)?.is(block) === true;
+		let firstLine = startsHere ? $getLineOfPoint(block, start) : 0;
+		let lastLine = endsHere ? $getLineOfPoint(block, end) : breaks.length;
+		if (!selection.isCollapsed()) {
+			if (endsHere && lastLine > firstLine && $isAtEdgeOfLine(block, end, 'previous')) {
+				lastLine--;
+			}
+			if (startsHere && firstLine < lastLine && $isAtEdgeOfLine(block, start, 'next')) {
+				firstLine++;
+			}
+		}
+		const points = [selection.anchor, selection.focus].filter(point => point.getNode().is(block));
+		const offsets = points.map(point => point.offset);
+		const removedBefore = firstLine > 0 ? breaks[firstLine - 1].getIndexWithinParent() + 1 : 0;
+		if (lastLine < breaks.length) {
+			const tail = ui_lexical_core.$createParagraphNode();
+			ui_lexical_selection.$copyBlockFormatIndent(block, tail);
+			tail.append(...children.slice(breaks[lastLine].getIndexWithinParent() + 1));
+			breaks[lastLine].remove();
+			block.insertAfter(tail);
+		}
+		if (firstLine > 0) {
+			const head = ui_lexical_core.$createParagraphNode();
+			ui_lexical_selection.$copyBlockFormatIndent(block, head);
+			head.append(...children.slice(0, removedBefore - 1));
+			breaks[firstLine - 1].remove();
+			block.insertBefore(head);
+		}
+		points.forEach((point, index) => {
+			const offset = Math.min(Math.max(offsets[index] - removedBefore, 0), block.getChildrenSize());
+			point.set(block.getKey(), offset, 'element');
+		});
+	}
+	function $formatHeading(level) {
+		const selection = ui_lexical_core.$getSelection();
+		if (!ui_lexical_core.$isRangeSelection(selection)) {
+			return false;
+		}
+		const blocks = $getSelectedBlocks(selection);
+		if (!$canFormatBlocks(blocks)) {
+			return false;
+		}
+		blocks.forEach(block => {
+			if (ui_lexical_core.$isParagraphNode(block) && level !== 'paragraph') {
+				$detachSelectedLines(block, selection);
+			}
+			const element = level === 'paragraph' ? ui_lexical_core.$createParagraphNode() : ui_lexical_richText.$createHeadingNode(level);
+			ui_lexical_selection.$copyBlockFormatIndent(block, element);
+			block.replace(element, true);
+		});
+		return true;
+	}
+	function readMaxLevel(editor) {
+		const maxLevel = editor.getOption('heading.maxLevel', DEFAULT_MAX_LEVEL);
+		if (Number.isInteger(maxLevel) && maxLevel >= 1 && maxLevel <= DEFAULT_MAX_LEVEL) {
+			return maxLevel;
+		}
+		console.warn(`TextEditor: heading.maxLevel must be an integer from 1 to ${DEFAULT_MAX_LEVEL}, ` + `got "${String(maxLevel)}". Falling back to ${DEFAULT_MAX_LEVEL}.`);
+		return DEFAULT_MAX_LEVEL;
+	}
+	class HeadingPlugin extends BasePlugin {
+		#maxLevel;
+		#menus = new Set();
+		constructor(editor) {
+			super(editor);
+			this.#maxLevel = readMaxLevel(editor);
+			this.#registerTransforms();
+			this.#registerCommands();
+			this.#registerComponents();
+		}
+		static getName() {
+			return 'Heading';
+		}
+		static getDefaultOptions() {
+			return {
+				heading: {
+					maxLevel: DEFAULT_MAX_LEVEL
+				}
+			};
+		}
+		static getNodes(editor) {
+			return [ui_lexical_richText.HeadingNode];
+		}
+		getLevels() {
+			return HEADING_TAGS.slice(0, this.#maxLevel);
+		}
+		#isAllowedLevel(level) {
+			return level === 'paragraph' || this.getLevels().includes(level);
+		}
+		#bringDown(tag) {
+			return this.getLevels().includes(tag) ? tag : HEADING_TAGS[this.#maxLevel - 1];
+		}
+		#bringDownLevels(node) {
+			if (ui_lexical_richText.$isHeadingNode(node)) {
+				const tag = this.#bringDown(node.getTag());
+				if (tag !== node.getTag()) {
+					node.setTag(tag);
+				}
+			}
+			if (ui_lexical_core.$isElementNode(node)) {
+				node.getChildren().forEach(child => this.#bringDownLevels(child));
+			}
+		}
+		importBBCode() {
+			const conversions = {};
+			HEADING_TAGS.forEach(tag => {
+				conversions[tag] = () => ({
+					conversion: node => {
+						return {
+							node: ui_lexical_richText.$createHeadingNode(ui_lexical_core.$hasUpdateTag(SET_TEXT_TAG) ? tag : this.#bringDown(tag))
+						};
+					},
+					priority: 0
+				});
+			});
+			return conversions;
+		}
+		exportBBCode() {
+			return {
+				heading: lexicalNode => {
+					const scheme = this.getEditor().getBBCodeScheme();
+					return {
+						node: scheme.createElement({
+							name: lexicalNode.getTag()
+						})
+					};
+				}
+			};
+		}
+		validateScheme() {
+			const nodes = [{
+				nodeClass: ui_lexical_richText.HeadingNode,
+				validate: node => ui_lexical_list.$isListItemNode(node.getParent())
+			}];
+			if (this.getLexicalEditor().hasNode(MentionNode)) {
+				nodes.push({
+					nodeClass: MentionNode,
+					validate: node => {
+						if (!$isInsideHeading(node)) {
+							return false;
+						}
+						$unwrap(node);
+						return true;
+					}
+				});
+			}
+			if (this.getLexicalEditor().hasNode(FileNode) && this.getEditor().getPlugin(FilePlugin)?.isEnabled()) {
+				[FileNode, FileImageNode, FileVideoNode].forEach(nodeClass => {
+					nodes.push({
+						nodeClass,
+						validate: node => !$isInsideHeading(node)
+					});
+				});
+			}
+			return {
+				nodes,
+				bbcodeMap: {
+					heading: 'h1'
+				}
+			};
+		}
+		#registerComponents() {
+			this.getEditor().getComponentRegistry().register('heading', () => {
+				const button = new Button();
+				button.setIcon(ui_iconSet_api_core.Outline.HEADLINES);
+				button.setTooltip(main_core.Loc.getMessage('TEXT_EDITOR_BTN_HEADING', {
+					'#keystroke#': getLevelsKeystrokeCaption(this.#maxLevel)
+				}));
+				button.setBlockType('heading');
+				button.setHasPopup('menu');
+				button.setExpanded(false);
+				const menu = new HeadingMenu({
+					editor: this.getEditor(),
+					button,
+					levels: this.getLevels(),
+					$describeSelection: selection => ({
+						level: $getSelectionHeadingLevel(selection),
+						disabled: !$isHeadingAvailable(selection)
+					}),
+					getIcon: getHeadingMenuIcon,
+					format: level => {
+						if (level === 'paragraph') {
+							this.getEditor().dispatchCommand(FORMAT_HEADING_COMMAND, level);
+						} else {
+							this.getEditor().dispatchCommand(TOGGLE_HEADING_COMMAND, level);
+						}
+					}
+				});
+				this.#menus.add(menu);
+				this.cleanUpRegister(() => {
+					this.#menus.delete(menu);
+					menu.destroy();
+				});
+				button.subscribe('onClick', () => {
+					menu.toggle();
+				});
+				return button;
+			});
+			this.getLevels().forEach(level => {
+				const icon = LEVEL_ICONS[level];
+				if (icon === undefined) {
+					return;
+				}
+				this.getEditor().getComponentRegistry().register(`heading-${level.slice(1)}`, () => this.#createLevelButton(level, icon));
+			});
+		}
+		#createLevelButton(level, icon) {
+			const button = new Button();
+			button.setIcon(icon);
+			button.setTooltip(main_core.Loc.getMessage('TEXT_EDITOR_BTN_HEADING_LEVEL', {
+				'#level#': level.slice(1),
+				'#keystroke#': getHeadingKeystrokeCaption(level)
+			}));
+			button.setBlockType(level);
+			button.setDisableCallback(() => {
+				return !this.getLexicalEditor().isEditable() || !$isHeadingAvailable(ui_lexical_core.$getSelection());
+			});
+			button.subscribe('onClick', () => {
+				this.getEditor().focus();
+				this.getEditor().update(() => {
+					this.getEditor().dispatchCommand(TOGGLE_HEADING_COMMAND, level);
+				});
+			});
+			return button;
+		}
+		#registerTransforms() {
+			this.cleanUpRegister(this.getEditor().registerNodeTransform(ui_lexical_richText.HeadingNode, heading => {
+				if (ui_lexical_list.$isListItemNode(heading.getParent())) {
+					$unwrap(heading);
+					return;
+				}
+				if (heading.getFormatType() !== '') {
+					heading.setFormat('');
+				}
+				if (heading.getIndent() !== 0) {
+					heading.setIndent(0);
+				}
+			}));
+		}
+		#registerCommands() {
+			this.cleanUpRegister(
+			this.getEditor().registerCommand(HIDE_DIALOG_COMMAND, payload => {
+				const keepPending = payload?.context === 'resize';
+				this.#menus.forEach(menu => menu.close(keepPending));
+				return false;
+			}, ui_lexical_core.COMMAND_PRIORITY_LOW),
+			this.getEditor().registerCommand(ui_lexical_core.SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, ({
+				nodes
+			}) => {
+				nodes.forEach(node => this.#bringDownLevels(node));
+				return false;
+			}, ui_lexical_core.COMMAND_PRIORITY_HIGH), this.getEditor().registerCommand(DIALOG_VISIBILITY_COMMAND, () => [...this.#menus].some(menu => menu.isShown()), ui_lexical_core.COMMAND_PRIORITY_LOW), this.getEditor().registerCommand(FORMAT_HEADING_COMMAND, level => {
+				return this.#isAllowedLevel(level) && $formatHeading(level);
+			}, ui_lexical_core.COMMAND_PRIORITY_LOW), this.getEditor().registerCommand(TOGGLE_HEADING_COMMAND, level => {
+				const selection = ui_lexical_core.$getSelection();
+				if (!this.#isAllowedLevel(level) || !ui_lexical_core.$isRangeSelection(selection)) {
+					return false;
+				}
+				return $formatHeading($isSelectionOfLevel(selection, level) ? 'paragraph' : level);
+			}, ui_lexical_core.COMMAND_PRIORITY_LOW), this.getEditor().registerCommand(ui_lexical_core.KEY_DOWN_COMMAND, event => {
+				const level = getShortcutLevel(event);
+				if (level === null || !this.#isAllowedLevel(level) || !this.getLexicalEditor().isEditable() || !$canFormatHeading(ui_lexical_core.$getSelection())) {
+					return false;
+				}
+				event.preventDefault();
+				return this.getEditor().dispatchCommand(TOGGLE_HEADING_COMMAND, level);
+			}, ui_lexical_core.COMMAND_PRIORITY_LOW));
+		}
+	}
+
+	var Heading = Object.freeze({
+		__proto__: null,
+		$canFormatHeading: $canFormatHeading,
+		$getSelectionHeadingLevel: $getSelectionHeadingLevel,
+		FORMAT_HEADING_COMMAND: FORMAT_HEADING_COMMAND,
+		HeadingPlugin: HeadingPlugin,
+		TOGGLE_HEADING_COMMAND: TOGGLE_HEADING_COMMAND,
+		getHeadingKeystrokeCaption: getHeadingKeystrokeCaption
 	});
 
 	const MERGE_DELAY = 1000;
@@ -8086,6 +9196,154 @@ this.BX.UI = this.BX.UI || {};
 		HistoryPlugin: HistoryPlugin
 	});
 
+	class HorizontalRuleNode extends ui_lexical_core.DecoratorNode {
+		static useDecoratorComponent = true;
+		$config() {
+			return this.config('horizontal-rule', {
+				extends: ui_lexical_core.DecoratorNode
+			});
+		}
+		createDOM(config) {
+			return main_core.Tag.render`<hr class="ui-typography-hr">`;
+		}
+		updateDOM() {
+			return false;
+		}
+		decorate() {
+			return {
+				componentClass: DecoratorComponent,
+				options: {}
+			};
+		}
+		static importDOM() {
+			return {
+				hr: () => ({
+					conversion: () => ({
+						node: $createHorizontalRuleNode()
+					}),
+					priority: 0
+				})
+			};
+		}
+		getTextContent() {
+			return '';
+		}
+		isInline() {
+			return false;
+		}
+	}
+	function $createHorizontalRuleNode() {
+		return ui_lexical_core.$applyNodeReplacement(new HorizontalRuleNode());
+	}
+	function $isHorizontalRuleNode(node) {
+		return node instanceof HorizontalRuleNode;
+	}
+
+	const INSERT_HORIZONTAL_RULE_COMMAND = ui_lexical_core.createCommand('INSERT_HORIZONTAL_RULE_COMMAND');
+	class HorizontalRulePlugin extends BasePlugin {
+		constructor(editor) {
+			super(editor);
+			this.cleanUpRegister(editor.registerCommand(INSERT_HORIZONTAL_RULE_COMMAND, () => {
+				const selection = ui_lexical_core.$getSelection();
+				if (!ui_lexical_core.$isRangeSelection(selection)) {
+					ui_lexical_utils.$insertNodeToNearestRoot($createHorizontalRuleNode());
+					return true;
+				}
+				if ($isInsideUnformatted(selection.anchor.getNode()) || $isInsideUnformatted(selection.focus.getNode())) {
+					return false;
+				}
+				const block = ui_lexical_utils.$getNearestBlockElementAncestorOrThrow(selection.focus.getNode());
+				if (ui_lexical_utils.$isAtStartOfNode(selection.focus, block)) {
+					ui_lexical_core.$insertNodeToNearestRootAtCaret($createHorizontalRuleNode(), ui_lexical_core.$caretFromPoint(selection.focus, 'next'), {
+						$shouldSplit: () => false
+					});
+				} else {
+					ui_lexical_utils.$insertNodeToNearestRoot($createHorizontalRuleNode());
+				}
+				return true;
+			}, ui_lexical_core.COMMAND_PRIORITY_LOW));
+			this.#registerComponents();
+		}
+		static getName() {
+			return 'HorizontalRule';
+		}
+		static getNodes(editor) {
+			return [HorizontalRuleNode];
+		}
+		#registerComponents() {
+			this.getEditor().getComponentRegistry().register('horizontalRule', () => {
+				const button = new Button();
+				button.setIcon(ui_iconSet_api_core.Outline.MINUS_M);
+				button.setTooltip(main_core.Loc.getMessage('TEXT_EDITOR_BTN_HORIZONTAL_RULE'));
+				button.disableInsideUnformatted();
+				button.subscribe('onClick', () => {
+					this.getEditor().focus();
+					this.getEditor().update(() => {
+						this.getEditor().dispatchCommand(INSERT_HORIZONTAL_RULE_COMMAND);
+					});
+				});
+				return button;
+			});
+		}
+		importBBCode() {
+			return {
+				hr: () => ({
+					conversion: () => ({
+						node: $createHorizontalRuleNode()
+					}),
+					priority: 0
+				})
+			};
+		}
+		exportBBCode() {
+			return {
+				'horizontal-rule': lexicalNode => ({
+					node: this.getEditor().getBBCodeScheme().createElement({
+						name: 'hr'
+					})
+				})
+			};
+		}
+		validateScheme() {
+			return {
+				nodes: [{
+					nodeClass: HorizontalRuleNode
+				}],
+				bbcodeMap: {
+					'horizontal-rule': 'hr'
+				}
+			};
+		}
+	}
+
+	var HorizontalRule = Object.freeze({
+		__proto__: null,
+		$createHorizontalRuleNode: $createHorizontalRuleNode,
+		$isHorizontalRuleNode: $isHorizontalRuleNode,
+		HorizontalRuleNode: HorizontalRuleNode,
+		HorizontalRulePlugin: HorizontalRulePlugin,
+		INSERT_HORIZONTAL_RULE_COMMAND: INSERT_HORIZONTAL_RULE_COMMAND
+	});
+
+	class InlineCodePlugin extends TextFormatPlugin {
+		static getFormatConfig() {
+			return {
+				name: 'InlineCode',
+				format: 'code',
+				toolbarItem: 'inline-code',
+				icon: ui_iconSet_api_core.Outline.DEVELOPER_RESOURCES,
+				tooltipMessage: 'TEXT_EDITOR_BTN_INLINE_CODE',
+				importTags: ['icode'],
+				exportTag: 'icode'
+			};
+		}
+	}
+
+	var InlineCode = Object.freeze({
+		__proto__: null,
+		InlineCodePlugin: InlineCodePlugin
+	});
+
 	class ItalicPlugin extends TextFormatPlugin {
 		static getFormatConfig() {
 			return {
@@ -8135,7 +9393,10 @@ this.BX.UI = this.BX.UI || {};
 				list: () => ({
 					conversion: node => {
 						return {
-							node: node.getValue() === '1' ? ui_lexical_list.$createListNode('number', 1) : ui_lexical_list.$createListNode('bullet')
+							node: node.getValue() === '1' ? ui_lexical_list.$createListNode('number', 1) : ui_lexical_list.$createListNode('bullet'),
+							after: childLexicalNodes => {
+								return childLexicalNodes.flatMap(child => $moveSublistToItemOfItsOwn(child));
+							}
 						};
 					},
 					priority: 0
@@ -8161,7 +9422,11 @@ this.BX.UI = this.BX.UI || {};
 						node.setValue('1');
 					}
 					return {
-						node
+						node,
+						after: () => {
+							moveSublistsBackIntoItems(node);
+							return null;
+						}
 					};
 				},
 				listitem: lexicalNode => {
@@ -8270,10 +9535,455 @@ this.BX.UI = this.BX.UI || {};
 			return new Set(nodesInSelection.map(n => ui_lexical_core.$isElementNode(n) ? n : ui_lexical_utils.$findMatchingParent(n, predicate)));
 		}
 	}
+	function $moveSublistToItemOfItsOwn(node) {
+		if (!ui_lexical_list.$isListItemNode(node)) {
+			return [node];
+		}
+		const children = node.getChildren();
+		const sublistIndex = children.findIndex(child => ui_lexical_list.$isListNode(child));
+		if (sublistIndex === -1) {
+			return [node];
+		}
+		const lead = children.slice(0, sublistIndex);
+		while (lead.length > 0 && ui_lexical_core.$isLineBreakNode(lead[lead.length - 1])) {
+			lead.pop().remove();
+		}
+		if (lead.length === 0) {
+			return [node];
+		}
+		return [node, ui_lexical_list.$createListItemNode().append(...children.slice(sublistIndex))];
+	}
+	function moveSublistsBackIntoItems(listNode) {
+		let previous = null;
+		for (const child of listNode.getChildren()) {
+			if (child.getName() !== '*') {
+				continue;
+			}
+			if (previous !== null && child.getFirstChild()?.getName() === 'list') {
+				previous.appendChild(...child.getChildren());
+				child.remove();
+			} else {
+				previous = child;
+			}
+		}
+	}
 
 	var List = Object.freeze({
 		__proto__: null,
 		ListPlugin: ListPlugin
+	});
+
+	const LEXICAL_NODES_PER_BBCODE_NODE = 2;
+	const markdownPasteLimits = {
+		maxSourceLength: ui_bbcode_parser.conversionBudget.maxCharactersRead,
+		maxBBCodeLength: ui_bbcode_parser.conversionBudget.maxCharactersWritten,
+		maxLexicalNodes: ui_bbcode_parser.conversionBudget.maxTreeNodes * LEXICAL_NODES_PER_BBCODE_NODE
+	};
+
+	function $insertMarkdownSource(selection, source) {
+		const nodes = ui_lexical_core.$generateNodesFromRawText(source);
+		selection.insertNodes(nodes);
+		const inserted = ui_lexical_core.$getSelection();
+		const first = nodes[0];
+		if (ui_lexical_core.$isRangeSelection(inserted) && first?.isAttached()) {
+			if (ui_lexical_core.$isTextNode(first)) {
+				inserted.anchor.set(first.getKey(), 0, 'text');
+			} else {
+				inserted.anchor.set(first.getParentOrThrow().getKey(), first.getIndexWithinParent(), 'element');
+			}
+		}
+	}
+
+	const CONTAINER_TYPES = new Set(['root', 'listitem', 'quote', 'spoiler-content', 'tablecell']);
+	function getTargetTag(node, scheme) {
+		if (ui_lexical_table.$isTableCellNode(node)) {
+			return node.hasHeader() ? 'th' : 'td';
+		}
+		return scheme.getBBCodeType(node.getType());
+	}
+	function getTarget(container, scheme) {
+		const landing = ui_lexical_list.$isListItemNode(container) ? container.getParent()?.getParent() : container;
+		if (!landing || !CONTAINER_TYPES.has(landing.getType())) {
+			return null;
+		}
+		const targetTag = getTargetTag(landing, scheme);
+		return targetTag === undefined ? null : {
+			targetTag,
+			allowBlocks: !ui_lexical_table.$isTableCellNode(landing)
+		};
+	}
+	function getContext(node, scheme) {
+		let container = null;
+		let current = node;
+		while (current) {
+			const type = current.getType();
+			if (type === 'code' || type === 'spoiler-title' || ui_lexical_core.$isDecoratorNode(current)) {
+				return null;
+			}
+			if (!container && CONTAINER_TYPES.has(type)) {
+				const target = getTarget(current, scheme);
+				if (!target) {
+					return null;
+				}
+				container = {
+					key: current.getKey(),
+					...target
+				};
+			} else if (!container && ui_lexical_core.$isElementNode(current) && current.isShadowRoot()) {
+				return null;
+			}
+			current = current.getParent();
+		}
+		return container;
+	}
+	function $getMarkdownPasteContext(selection, scheme) {
+		const context = getContext(selection.anchor.getNode(), scheme);
+		if (!context) {
+			return null;
+		}
+		const nodes = [...selection.getNodes(), selection.focus.getNode()];
+		return nodes.every(node => getContext(node, scheme)?.key === context.key) ? context : null;
+	}
+
+	function isWholeUrl(source) {
+		return ui_bbcode_parser.isUrl(source);
+	}
+
+	function targetsNestedField(event, editor) {
+		if (!main_core.Type.isElementNode(event.target)) {
+			return false;
+		}
+		const field = event.target.closest('input, textarea, [contenteditable]');
+		return field !== null && field !== editor.getRootElement();
+	}
+	function $prepareMarkdownPaste(event, editor, options) {
+		const data = event.clipboardData;
+		const mode = editor.getNewLineMode();
+		if (event.defaultPrevented || !data || mode === 'line-break' || !editor.isEditable() || editor.isComposing() || targetsNestedField(event, editor)) {
+			return null;
+		}
+		if (data.files.length > 0 || data.types.includes('text/html') || data.types.includes('application/x-lexical-editor') || [...data.items].some(item => item.kind === 'file')) {
+			return null;
+		}
+		const source = data.getData('text/plain').replaceAll(/\r\n?/g, '\n');
+		if (!source || source.length > options.maxSourceLength || isWholeUrl(source)) {
+			return null;
+		}
+		const selection = ui_lexical_core.$getSelection();
+		if (!ui_lexical_core.$isRangeSelection(selection) || selection.hasFormat('code')) {
+			return null;
+		}
+		const snapshot = selection.clone();
+		const context = $getMarkdownPasteContext(selection, editor.getSchemeValidation());
+		if (!context) {
+			return null;
+		}
+		const result = options.converter.convert({
+			source,
+			supportedTags: [...editor.getBBCodeImportMap().keys()].filter(tag => !tag.startsWith('#')),
+			targetTag: context.targetTag,
+			allowBlocks: context.allowBlocks
+		});
+		const current = ui_lexical_core.$getSelection();
+		if (!result || result.status !== 'converted' || result.hasFormatting !== true || !main_core.Type.isStringFilled(result.bbcode) || result.bbcode.length > markdownPasteLimits.maxBBCodeLength || !['inline', 'block'].includes(result.kind) || !context.allowBlocks && result.kind !== 'inline' || !ui_lexical_core.$isRangeSelection(current) || !snapshot.is(current)) {
+			return null;
+		}
+		return {
+			source,
+			bbcode: result.bbcode,
+			kind: result.kind
+		};
+	}
+
+	const PLAIN_TEXT_PASTE_WINDOW = 1000;
+	function $collapseSource(operation) {
+		const selection = ui_lexical_core.$getSelection();
+		if (!ui_lexical_core.$isRangeSelection(selection) || selection.isCollapsed() || selection.getTextContent() !== operation.prepared.source) {
+			return;
+		}
+		selection.getNodes().forEach(node => {
+			if (ui_lexical_core.$isTextNode(node)) {
+				node.markDirty();
+			}
+		});
+		const {
+			key,
+			offset,
+			type
+		} = selection.isBackward() ? selection.anchor : selection.focus;
+		selection.anchor.set(key, offset, type);
+		selection.focus.set(key, offset, type);
+	}
+	class MarkdownPlugin extends BasePlugin {
+		#operation = null;
+		#plainTextPasteAt = 0;
+		static getName() {
+			return 'Markdown';
+		}
+		static getPeerDependencies() {
+			return ['Code', 'Spoiler', 'Link', 'History'];
+		}
+		afterInit() {
+			const options = this.#getOptions();
+			if (!options) {
+				return;
+			}
+			const lexical = this.getLexicalEditor();
+			this.cleanUpRegister(
+			lexical.registerCommand(ui_lexical_core.KEY_DOWN_COMMAND, event => {
+				this.#plainTextPasteAt = this.#isPlainTextPasteShortcut(event) ? Date.now() : 0;
+				return false;
+			}, ui_lexical_core.COMMAND_PRIORITY_CRITICAL), lexical.registerCommand(ui_lexical_core.PASTE_COMMAND, event => {
+				const plainTextPaste = Date.now() - this.#plainTextPasteAt < PLAIN_TEXT_PASTE_WINDOW;
+				this.#plainTextPasteAt = 0;
+				if (this.#operation) {
+					this.#releaseSourceWithinPaste(this.#operation);
+				}
+				this.#cancel();
+				if (this.isDestroyed()) {
+					return false;
+				}
+				if (plainTextPaste) {
+					return false;
+				}
+				if (!ui_lexical_utils.objectKlassEquals(event, ClipboardEvent)) {
+					return false;
+				}
+				let prepared = null;
+				try {
+					prepared = $prepareMarkdownPaste(event, this.getEditor(), options);
+				} catch (error) {
+					console.error('TextEditor: MarkdownPlugin: prepare-failed', error);
+					return false;
+				}
+				return prepared ? this.#insert(event, prepared) : false;
+			}, ui_lexical_core.COMMAND_PRIORITY_NORMAL), lexical.registerUpdateListener(({
+				editorState,
+				tags,
+				dirtyElements,
+				dirtyLeaves
+			}) => {
+				if (this.#operation && tags.has(MARKDOWN_PASTE_SOURCE_TAG)) {
+					this.#operation.state = editorState;
+				} else if (this.#operation?.state && dirtyElements.size === 0 && dirtyLeaves.size === 0) {
+					const previous = this.#operation.state.read(() => ui_lexical_core.$getSelection());
+					const current = editorState.read(() => ui_lexical_core.$getSelection());
+					if (previous && current && previous.is(current)) {
+						this.#operation.state = editorState;
+					} else {
+						this.#operation.state = null;
+					}
+				} else if (this.#operation) {
+					this.#operation.state = null;
+				}
+			}), lexical.registerCommand(ui_lexical_core.BLUR_COMMAND, () => {
+				this.#invalidate();
+				return false;
+			}, ui_lexical_core.COMMAND_PRIORITY_CRITICAL), ...[ui_lexical_core.UNDO_COMMAND, ui_lexical_core.REDO_COMMAND, ui_lexical_core.CLEAR_HISTORY_COMMAND].map(command => {
+				return lexical.registerCommand(command, () => {
+					this.#invalidate();
+					return false;
+				}, ui_lexical_core.COMMAND_PRIORITY_CRITICAL);
+			}), () => this.#cancel());
+		}
+		#isPlainTextPasteShortcut(event) {
+			return hasCommandModifier(event) && (ui_lexical_core.isExactShortcutMatch(event, 'v', {
+				ctrlKey: true,
+				shiftKey: true
+			}) || ui_lexical_core.isExactShortcutMatch(event, 'v', {
+				metaKey: true,
+				shiftKey: true
+			}) || ui_lexical_core.isExactShortcutMatch(event, 'v', {
+				metaKey: true,
+				shiftKey: true,
+				altKey: true
+			}));
+		}
+		#getOptions() {
+			const options = this.getEditor().getOption('markdown', {});
+			if (!main_core.Type.isPlainObject(options) || options.enabled !== true) {
+				return null;
+			}
+			const maxSourceLength = options.maxSourceLength ?? markdownPasteLimits.maxSourceLength;
+			if (!main_core.Type.isInteger(maxSourceLength) || maxSourceLength < 1 || maxSourceLength > markdownPasteLimits.maxSourceLength) {
+				console.error('TextEditor: MarkdownPlugin: invalid-source-limit');
+				return null;
+			}
+			if (!main_core.Type.isFunction(options.converter?.convert) || !this.getEditor().getPlugin('History')) {
+				console.error('TextEditor: MarkdownPlugin: converter-or-history-missing');
+				return null;
+			}
+			return {
+				enabled: true,
+				maxSourceLength,
+				converter: options.converter
+			};
+		}
+		#insert(event, prepared) {
+			const finish = this.getEditor().beginContentChangeBatch();
+			if (!finish) {
+				return false;
+			}
+			if (!this.#commitSource(prepared)) {
+				finish();
+				return false;
+			}
+			const operation = {
+				prepared,
+				finish,
+				state: null
+			};
+			this.#operation = operation;
+			event.preventDefault();
+			this.registerTimeout(() => this.#convert(operation), 0);
+			return true;
+		}
+		#commitSource(prepared) {
+			try {
+				const selection = ui_lexical_core.$getSelection();
+				if (!ui_lexical_core.$isRangeSelection(selection)) {
+					return false;
+				}
+				ui_lexical_core.$addUpdateTag(ui_lexical_core.PASTE_TAG);
+				ui_lexical_core.$addUpdateTag(ui_lexical_core.HISTORY_PUSH_TAG);
+				ui_lexical_core.$addUpdateTag(MARKDOWN_PASTE_SOURCE_TAG);
+				ui_lexical_core.$flushSyncAfterUpdate();
+				$insertMarkdownSource(selection, prepared.source);
+				return true;
+			} catch (error) {
+				console.error('TextEditor: MarkdownPlugin: insert-failed', error);
+				return false;
+			}
+		}
+		#convert(operation) {
+			if (this.#operation !== operation) {
+				return;
+			}
+			const editor = this.getEditor();
+			const lexical = this.getLexicalEditor();
+			if (!editor.isEditable() || editor.isComposing() || lexical.getEditorState() !== operation.state) {
+				this.#releaseSource(operation);
+				this.#cancel();
+				return;
+			}
+			let converted = false;
+			try {
+				lexical.update(() => {
+					const selection = ui_lexical_core.$getSelection();
+					if (!ui_lexical_core.$isRangeSelection(selection) || selection.getTextContent() !== operation.prepared.source) {
+						return;
+					}
+					const context = $getMarkdownPasteContext(selection, editor.getSchemeValidation());
+					if (!context) {
+						return;
+					}
+					const nodes = $importFromBBCode(operation.prepared.bbcode, editor, operation.prepared.kind === 'block');
+					this.#preserveTrailingParagraph(nodes, selection, operation.prepared.source);
+					if (this.#acceptNodes(nodes, context.targetTag)) {
+						ui_lexical_clipboard.$insertGeneratedNodes(lexical, nodes, this.#separateHead(nodes, selection, operation.prepared.source));
+						converted = true;
+					}
+				}, {
+					discrete: true,
+					tag: [ui_lexical_core.PASTE_TAG, ui_lexical_core.HISTORY_PUSH_TAG, 'markdown-paste-converted']
+				});
+			} catch (error) {
+				console.error('TextEditor: MarkdownPlugin: convert-failed', error);
+			}
+			if (!converted) {
+				this.#releaseSource(operation);
+			}
+			this.registerTimeout(() => {
+				if (this.#operation === operation) {
+					this.#cancel();
+				}
+			}, 0);
+		}
+		#releaseSource(operation) {
+			this.getLexicalEditor().update(() => $collapseSource(operation), {
+				tag: ui_lexical_core.HISTORY_MERGE_TAG
+			});
+		}
+		#releaseSourceWithinPaste(operation) {
+			$collapseSource(operation);
+		}
+		#separateHead(nodes, selection, source) {
+			const start = selection.isBackward() ? selection.focus : selection.anchor;
+			const node = start.getNode();
+			const hasHead = ui_lexical_core.$isTextNode(node) ? start.offset > 0 || Boolean(node.getPreviousSibling()) : ui_lexical_core.$isElementNode(node) && start.offset > 0;
+			if (!hasHead) {
+				return selection;
+			}
+			const [first] = nodes;
+			const isLeafBlock = ui_lexical_core.$isElementNode(first) && !first.isInline() && !ui_lexical_core.$isParagraphNode(first) && first.getChildren().every(child => !ui_lexical_core.$isElementNode(child) || child.isInline());
+			if (isLeafBlock || /^(?:[\t ]*\n){2}/.test(source)) {
+				selection.removeText();
+				selection.insertParagraph();
+			} else if (/^[\t ]*\n/.test(source)) {
+				selection.removeText();
+				selection.insertLineBreak();
+			}
+			return ui_lexical_core.$getSelection();
+		}
+		#preserveTrailingParagraph(nodes, selection, source) {
+			const last = nodes[nodes.length - 1];
+			const isBlock = (ui_lexical_core.$isElementNode(last) || ui_lexical_core.$isDecoratorNode(last)) && !last.isInline();
+			const endsWithBlankLine = /(?:\n[\t ]*){2}$/.test(source);
+			if ((!isBlock || ui_lexical_core.$isParagraphNode(last)) && !endsWithBlankLine) {
+				return;
+			}
+			const end = selection.isBackward() ? selection.anchor : selection.focus;
+			const node = end.getNode();
+			const hasTail = ui_lexical_core.$isTextNode(node) ? end.offset < node.getTextContentSize() || Boolean(node.getNextSibling()) : ui_lexical_core.$isElementNode(node) && end.offset < node.getChildrenSize();
+			if (!hasTail) {
+				return;
+			}
+			if (!isBlock) {
+				nodes.splice(0, nodes.length, ui_lexical_core.$createParagraphNode().append(...nodes));
+			}
+			nodes.push(ui_lexical_core.$createParagraphNode());
+		}
+		#acceptNodes(nodes, targetTag) {
+			const scheme = this.getEditor().getSchemeValidation();
+			if (nodes.some(node => ui_lexical_core.$isElementNode(node) && !node.isInline() && !scheme.isNodeAllowed(targetTag, node))) {
+				return false;
+			}
+			const pending = [...nodes];
+			let count = 0;
+			while (pending.length > 0) {
+				const node = pending.pop();
+				if (++count > markdownPasteLimits.maxLexicalNodes) {
+					return false;
+				}
+				if (ui_lexical_core.$isElementNode(node)) {
+					const children = node.getChildren();
+					if (count + pending.length + children.length > markdownPasteLimits.maxLexicalNodes) {
+						return false;
+					}
+					for (const child of children) {
+						pending.push(child);
+					}
+				}
+			}
+			return nodes.length > 0;
+		}
+		#invalidate() {
+			if (this.#operation) {
+				this.#operation.state = null;
+			}
+		}
+		#cancel() {
+			const operation = this.#operation;
+			this.#operation = null;
+			if (operation && !operation.finish() && !this.isDestroyed()) {
+				console.warn('TextEditor: MarkdownPlugin: the batch of the paste was closed by the editor itself; ' + 'the unconverted source has been published as a change of its own.');
+			}
+		}
+	}
+
+	var Markdown = Object.freeze({
+		__proto__: null,
+		MarkdownPlugin: MarkdownPlugin
 	});
 
 	class PlaceholderPlugin extends BasePlugin {
@@ -8400,10 +10110,15 @@ this.BX.UI = this.BX.UI || {};
 	class PluginCollection {
 		#pluginConstructors = new Map();
 		#plugins = new Map();
-		constructor(builtinPlugins = [], plugins = [], pluginsToRemove = []) {
+		constructor(builtinPlugins = [], plugins = [], pluginsToRemove = [], optionalPlugins = []) {
 			const availablePlugins = new Map();
 			for (const pluginConstructor of builtinPlugins) {
 				if (pluginConstructor.getName()) {
+					availablePlugins.set(pluginConstructor.getName(), pluginConstructor);
+				}
+			}
+			for (const pluginConstructor of optionalPlugins) {
+				if (pluginConstructor.getName() && !availablePlugins.has(pluginConstructor.getName())) {
 					availablePlugins.set(pluginConstructor.getName(), pluginConstructor);
 				}
 			}
@@ -9037,10 +10752,11 @@ this.BX.UI = this.BX.UI || {};
 					const titleNode = spoilerNode.getChildren()[0];
 					const title = trimSpoilerTitle(titleNode.getTextContent());
 					const value = title === main_core.Loc.getMessage('TEXT_EDITOR_SPOILER_TITLE') ? '' : title;
+					const protectedValue = ui_bbcode_parser.WRAPPING_QUOTES_REGEX.test(value) ? `"${value}"` : value;
 					return {
 						node: createBBCodeElement(scheme, {
 							name: 'spoiler',
-							value
+							value: protectedValue
 						})
 					};
 				},
@@ -10199,6 +11915,9 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return this.#editor.getBBCodeScheme().isChildAllowed(parentCode, childCode);
 		}
+		getBBCodeType(nodeType) {
+			return this.#nodeTypeToBBCodeType.get(nodeType);
+		}
 		findAllowedParent(node) {
 			let parent = node.getParent();
 			while (parent !== null) {
@@ -10503,6 +12222,9 @@ this.BX.UI = this.BX.UI || {};
 			let currentNode = rangeSelection.anchor.getNode();
 			while (currentNode !== root && currentNode !== null) {
 				blockTypes.add(this.#getBlockType(currentNode));
+				if (ui_lexical_richText.$isHeadingNode(currentNode)) {
+					blockTypes.add(currentNode.getTag());
+				}
 				if ($isUnformatted(currentNode)) {
 					insideUnformatted = true;
 				}
@@ -10523,12 +12245,17 @@ this.BX.UI = this.BX.UI || {};
 		}
 	}
 
+	const CONTENT_CHANGE_BATCH_TIMEOUT = 5000;
 	const CollapsingState = {
 		COLLAPSED: 'collapsed',
 		COLLAPSING: 'collapsing',
 		EXPANDED: 'expanded',
 		EXPANDING: 'expanding'
 	};
+	function nodeMap(state) {
+		const map = state._nodeMap;
+		return main_core.Type.isMap(map) ? map : null;
+	}
 	class TextEditor extends main_core_events.EventEmitter {
 		#lexicalEditor = null;
 		#editable = null;
@@ -10557,6 +12284,7 @@ this.BX.UI = this.BX.UI || {};
 		#paragraphHeight = null;
 		#resizeObserver = null;
 		#destroying = false;
+		#contentChangeBatch = null;
 		#rendered = false;
 		#prevEmptyStatus = true;
 		constructor(editorOptions) {
@@ -10566,11 +12294,12 @@ this.BX.UI = this.BX.UI || {};
 			const options = main_core.Type.isPlainObject(editorOptions) ? editorOptions : {};
 			const resolvedOptions = mergeOptions(presetDefaults, options);
 			const builtinPlugins = [...this.constructor.getBuiltinPlugins()];
+			const optionalPlugins = [...this.constructor.getOptionalPlugins()];
 			const plugins = resolvedOptions.plugins ?? builtinPlugins;
 			const extraPlugins = resolvedOptions.extraPlugins ?? [];
 			const pluginsToRemove = resolvedOptions.removePlugins ?? [];
 			this.#themeClasses = defaultTheme;
-			this.#plugins = new PluginCollection(builtinPlugins, [...plugins, ...extraPlugins], pluginsToRemove);
+			this.#plugins = new PluginCollection(builtinPlugins, [...plugins, ...extraPlugins], pluginsToRemove, optionalPlugins);
 			this.#options = new main_core_collections.SettingsCollection(mergeOptions(mergeOptions(this.#plugins.getDefaultOptions(), presetDefaults), options));
 			const newLineMode = this.#options.get('newLineMode');
 			if ([NewLineMode.LINE_BREAK, NewLineMode.PARAGRAPH].includes(newLineMode)) {
@@ -10605,7 +12334,10 @@ this.BX.UI = this.BX.UI || {};
 			this.subscribeFromOptions(options.events ?? {});
 		}
 		static getBuiltinPlugins() {
-			return [RichTextPlugin, ParagraphPlugin, ClipboardPlugin, BoldPlugin, UnderlinePlugin, ItalicPlugin, StrikethroughPlugin, ClearFormatPlugin, TabIndentPlugin, CodePlugin, QuotePlugin, ListPlugin, MentionPlugin, LinkPlugin, AutoLinkPlugin, ImagePlugin, VideoPlugin, SmileyPlugin, SpoilerPlugin, TablePlugin, HashtagPlugin, CopilotPlugin, HistoryPlugin, BlockToolbarPlugin, FloatingToolbarPlugin, ToolbarPlugin, PlaceholderPlugin, FilePlugin];
+			return [RichTextPlugin, ParagraphPlugin, ClipboardPlugin, BoldPlugin, UnderlinePlugin, ItalicPlugin, StrikethroughPlugin, InlineCodePlugin, ClearFormatPlugin, TabIndentPlugin, CodePlugin, QuotePlugin, ListPlugin, MentionPlugin, LinkPlugin, AutoLinkPlugin, ImagePlugin, VideoPlugin, SmileyPlugin, SpoilerPlugin, TablePlugin, HorizontalRulePlugin, HashtagPlugin, CopilotPlugin, HistoryPlugin, MarkdownPlugin, BlockToolbarPlugin, FloatingToolbarPlugin, ToolbarPlugin, PlaceholderPlugin, FilePlugin];
+		}
+		static getOptionalPlugins() {
+			return [HeadingPlugin];
 		}
 		static getDefaultOptions() {
 			return {};
@@ -10775,17 +12507,15 @@ this.BX.UI = this.BX.UI || {};
 				if (!isInitialChange && tags.has('history-merge')) {
 					return;
 				}
-				this.emit('onChange', {
-					isInitialChange,
-					tags
-				});
-				const isEmpty = this.isEmpty();
-				if (this.#prevEmptyStatus !== isEmpty) {
-					this.#prevEmptyStatus = isEmpty;
-					this.emit('onEmptyContentToggle', {
-						isEmpty,
-						isInitialChange
-					});
+				if (this.#contentChangeBatch) {
+					const batch = this.#contentChangeBatch;
+					if (!batch.changed) {
+						batch.isInitialChange = isInitialChange;
+					}
+					batch.changed = true;
+					tags.forEach(tag => batch.tags.add(tag));
+				} else {
+					this.#emitContentChange(isInitialChange, tags);
 				}
 			}), this.registerEditableListener(isEditable => {
 				this.#editable.value = isEditable;
@@ -10803,8 +12533,83 @@ this.BX.UI = this.BX.UI || {};
 				});
 			}));
 		}
+		beginContentChangeBatch() {
+			if (this.#contentChangeBatch || this.#destroying) {
+				const reason = this.#contentChangeBatch ? 'another one is already open' : 'the editor is being destroyed';
+				console.warn(`TextEditor: no content change batch is given out: ${reason}.`);
+				return null;
+			}
+			const finish = () => {
+				if (this.#contentChangeBatch !== batch) {
+					return false;
+				}
+				clearTimeout(batch.watchdog);
+				this.#contentChangeBatch = null;
+				const publish = () => {
+					if (batch.changed && !this.#holdsSameContent(batch.initialState)) {
+						this.#emitContentChange(batch.isInitialChange, batch.tags);
+					}
+				};
+				if (this.#isCommitPending()) {
+					ui_lexical_core.$onUpdate(publish);
+				} else {
+					publish();
+				}
+				return true;
+			};
+			const batch = {
+				tags: new Set(),
+				changed: false,
+				isInitialChange: false,
+				initialState: this.getEditorState(),
+				watchdog: setTimeout(() => {
+					console.warn(`TextEditor: a content change batch stayed open for ${CONTENT_CHANGE_BATCH_TIMEOUT} ms; closing it.`);
+					finish();
+				}, CONTENT_CHANGE_BATCH_TIMEOUT)
+			};
+			this.#contentChangeBatch = batch;
+			return finish;
+		}
+		#isCommitPending() {
+			const editor = this.#lexicalEditor;
+			return editor._updating === true && editor._pendingEditorState !== null && ui_lexical_core.$getEditor() === editor;
+		}
+		#holdsSameContent(state) {
+			const current = this.getEditorState();
+			if (current === state) {
+				return true;
+			}
+			const nodes = nodeMap(current);
+			const previous = nodeMap(state);
+			if (nodes === null || previous === null || nodes.size !== previous.size) {
+				return false;
+			}
+			for (const [key, node] of previous) {
+				if (nodes.get(key) !== node) {
+					return false;
+				}
+			}
+			return true;
+		}
+		#emitContentChange(isInitialChange, tags) {
+			this.emit('onChange', {
+				isInitialChange,
+				tags
+			});
+			if (this.#destroying) {
+				return;
+			}
+			const isEmpty = this.isEmpty();
+			if (this.#prevEmptyStatus !== isEmpty) {
+				this.#prevEmptyStatus = isEmpty;
+				this.emit('onEmptyContentToggle', {
+					isEmpty,
+					isInitialChange
+				});
+			}
+		}
 		#createNamespace(plugins) {
-			const hashCode = createHashCode(plugins.map(node => node.getName()).sort().join('-'));
+			const hashCode = createHashCode(plugins.map(node => node.getName()).filter(name => name !== MarkdownPlugin.getName()).sort().join('-'));
 			return String(hashCode);
 		}
 		getBBCodeScheme() {
@@ -10854,7 +12659,8 @@ this.BX.UI = this.BX.UI || {};
 		setText(text, options) {
 			if (main_core.Type.isString(text)) {
 				const updateOptions = {
-					discrete: main_core.Type.isPlainObject(options) && options.discrete === true
+					discrete: main_core.Type.isPlainObject(options) && options.discrete === true,
+					tag: SET_TEXT_TAG
 				};
 				this.#lexicalEditor.update(() => {
 					const lexicalNodes = $importFromBBCode(text, this);
@@ -11373,8 +13179,27 @@ this.BX.UI = this.BX.UI || {};
 			if (this.#destroying) {
 				return;
 			}
+			const batch = this.#contentChangeBatch;
+			if (batch) {
+				clearTimeout(batch.watchdog);
+				this.#contentChangeBatch = null;
+				if (batch.changed && !this.#holdsSameContent(batch.initialState)) {
+					try {
+						this.#emitContentChange(batch.isInitialChange, batch.tags);
+					} catch (error) {
+						console.error('TextEditor: an onChange subscriber threw on the last change of the editor.', error);
+					}
+				}
+				if (this.#destroying) {
+					return;
+				}
+			}
 			this.#destroying = true;
-			this.emit('onDestroy');
+			try {
+				this.emit('onDestroy');
+			} catch (error) {
+				console.error('TextEditor: an onDestroy subscriber threw while the editor was being destroyed.', error);
+			}
 			this.#plugins.destroy();
 			for (const [nodeKey, component] of this.#decoratorComponents) {
 				try {
@@ -11404,6 +13229,108 @@ this.BX.UI = this.BX.UI || {};
 		}
 	}
 
+	function $prepareCopilotMarkdown(source, editor, selection, converter) {
+		try {
+			if (!main_core.Type.isFunction(converter?.convert) || !editor.isEditable() || editor.isComposing() || editor.getNewLineMode() === 'line-break' || !ui_lexical_core.$isRangeSelection(selection) || selection.hasFormat('code')) {
+				return null;
+			}
+			const candidate = source.replaceAll(/\r\n?/g, '\n');
+			if (!candidate || candidate.length > markdownPasteLimits.maxSourceLength || isWholeUrl(candidate)) {
+				return null;
+			}
+			const snapshot = selection.clone();
+			const context = $getMarkdownPasteContext(selection, editor.getSchemeValidation());
+			if (!context) {
+				return null;
+			}
+			const result = converter.convert({
+				source: candidate,
+				supportedTags: [...editor.getBBCodeImportMap().keys()].filter(tag => !tag.startsWith('#')),
+				targetTag: context.targetTag,
+				allowBlocks: context.allowBlocks
+			});
+			const current = ui_lexical_core.$getSelection();
+			if (!result || result.status !== 'converted' || result.hasFormatting !== true || !main_core.Type.isStringFilled(result.bbcode) || result.bbcode.length > markdownPasteLimits.maxBBCodeLength || !['inline', 'block'].includes(result.kind) || !context.allowBlocks && result.kind !== 'inline' || !ui_lexical_core.$isRangeSelection(current) || !snapshot.is(current)) {
+				return null;
+			}
+			const nodes = $importFromBBCode(result.bbcode, editor, result.kind === 'block');
+			$preserveTrailingParagraph(nodes, selection, candidate);
+			if (!$acceptNodes(nodes, editor, context.targetTag)) {
+				return null;
+			}
+			return {
+				source: candidate,
+				kind: result.kind,
+				nodes
+			};
+		} catch {
+			return null;
+		}
+	}
+	function $insertCopilotMarkdown(editor, selection, prepared) {
+		ui_lexical_clipboard.$insertGeneratedNodes(editor.getLexicalEditor(), prepared.nodes, $separateHead(prepared.nodes, selection, prepared.source));
+	}
+	function $separateHead(nodes, selection, source) {
+		const start = selection.isBackward() ? selection.focus : selection.anchor;
+		const node = start.getNode();
+		const hasHead = ui_lexical_core.$isTextNode(node) ? start.offset > 0 || Boolean(node.getPreviousSibling()) : ui_lexical_core.$isElementNode(node) && start.offset > 0;
+		if (!hasHead) {
+			return selection;
+		}
+		const [first] = nodes;
+		const isLeafBlock = ui_lexical_core.$isElementNode(first) && !first.isInline() && !ui_lexical_core.$isParagraphNode(first) && first.getChildren().every(child => !ui_lexical_core.$isElementNode(child) || child.isInline());
+		if (isLeafBlock || /^(?:[\t ]*\n){2}/.test(source)) {
+			selection.removeText();
+			selection.insertParagraph();
+		} else if (/^[\t ]*\n/.test(source)) {
+			selection.removeText();
+			selection.insertLineBreak();
+		}
+		return ui_lexical_core.$getSelection();
+	}
+	function $preserveTrailingParagraph(nodes, selection, source) {
+		const last = nodes[nodes.length - 1];
+		const isBlock = (ui_lexical_core.$isElementNode(last) || ui_lexical_core.$isDecoratorNode(last)) && !last.isInline();
+		const endsWithBlankLine = /(?:\n[\t ]*){2}$/.test(source);
+		if ((!isBlock || ui_lexical_core.$isParagraphNode(last)) && !endsWithBlankLine) {
+			return;
+		}
+		const end = selection.isBackward() ? selection.anchor : selection.focus;
+		const node = end.getNode();
+		const hasTail = ui_lexical_core.$isTextNode(node) ? end.offset < node.getTextContentSize() || Boolean(node.getNextSibling()) : ui_lexical_core.$isElementNode(node) && end.offset < node.getChildrenSize();
+		if (!hasTail) {
+			return;
+		}
+		if (!isBlock) {
+			nodes.splice(0, nodes.length, ui_lexical_core.$createParagraphNode().append(...nodes));
+		}
+		nodes.push(ui_lexical_core.$createParagraphNode());
+	}
+	function $acceptNodes(nodes, editor, targetTag) {
+		const scheme = editor.getSchemeValidation();
+		if (nodes.some(node => ui_lexical_core.$isElementNode(node) && !node.isInline() && !scheme.isNodeAllowed(targetTag, node))) {
+			return false;
+		}
+		const pending = [...nodes];
+		let count = 0;
+		while (pending.length > 0) {
+			const node = pending.pop();
+			if (++count > markdownPasteLimits.maxLexicalNodes) {
+				return false;
+			}
+			if (ui_lexical_core.$isElementNode(node)) {
+				const children = node.getChildren();
+				if (count + pending.length + children.length > markdownPasteLimits.maxLexicalNodes) {
+					return false;
+				}
+				for (const child of children) {
+					pending.push(child);
+				}
+			}
+		}
+		return nodes.length > 0;
+	}
+
 	const INSERT_COPILOT_DIALOG_COMMAND = ui_lexical_core.createCommand('INSERT_COPILOT_DIALOG_COMMAND');
 	const CopilotStatus = {
 		INIT: 'init',
@@ -11418,6 +13345,8 @@ this.BX.UI = this.BX.UI || {};
 		#lastSelection = new RememberedSelection();
 		#onEditorScroll = this.#handleEditorScroll.bind(this);
 		#triggerBySpace = false;
+		#markdownConverter = null;
+		#markdownConverterPromise = null;
 		constructor(editor) {
 			super(editor);
 			this.#copilotOptions = editor.getOption('copilot.copilotOptions');
@@ -11551,6 +13480,9 @@ this.BX.UI = this.BX.UI || {};
 			} else if (!this.isCopilotLoading()) {
 				this.#setBusy(true);
 				this.#createCopilot().then(() => {
+					if (this.isDestroyed()) {
+						return;
+					}
 					this.#setBusy(false);
 					this.#show({
 						onShow
@@ -11560,7 +13492,9 @@ this.BX.UI = this.BX.UI || {};
 						return;
 					}
 					this.#setBusy(false);
-					const failureMessage = getAriaMessage('TEXT_EDITOR_COPILOT_ERROR');
+					const failureMessage = getAriaMessage('TEXT_EDITOR_COPILOT_ERROR_BITRIX_GPT', {
+						'#COPILOT_NAME#': this.getCopilotName()
+					});
 					if (failureMessage !== null) {
 						ui_a11y.LiveAnnouncer.announce(failureMessage, 'assertive');
 					}
@@ -11636,13 +13570,16 @@ this.BX.UI = this.BX.UI || {};
 						...this.#copilotOptions,
 						autoHide: true
 					});
+					const converterReady = this.#isHtmlResponseFormat() ? Promise.resolve() : this.#loadMarkdownConverter();
 					this.#copilot.subscribe(CopilotEvents.FINISH_INIT, () => {
-						if (this.isDestroyed()) {
-							reject(new Error('Copilot plugin was destroyed.'));
-							return;
-						}
-						this.#copilotStatus = CopilotStatus.LOADED;
-						resolve();
+						void converterReady.then(() => {
+							if (this.isDestroyed()) {
+								reject(new Error('Copilot plugin was destroyed.'));
+								return;
+							}
+							this.#copilotStatus = CopilotStatus.LOADED;
+							resolve();
+						});
 					});
 					this.#copilot.subscribe(CopilotEvents.TEXT_SAVE, this.#handleCopilotSave.bind(this));
 					this.#copilot.subscribe(CopilotEvents.TEXT_PLACE_BELOW, this.#handleCopilotAddBelow.bind(this));
@@ -11653,6 +13590,29 @@ this.BX.UI = this.BX.UI || {};
 					reject();
 				});
 			});
+		}
+		#loadMarkdownConverter() {
+			if (!this.#markdownConverterPromise) {
+				this.#markdownConverterPromise = (async () => {
+					try {
+						const exports = await main_core.Runtime.loadExtension('ui.markdown.to-bbcode');
+						if (!this.isDestroyed() && main_core.Type.isFunction(exports?.MarkdownPasteConversionProvider)) {
+							this.#markdownConverter = new exports.MarkdownPasteConversionProvider();
+						}
+					} catch {
+						this.#markdownConverter = null;
+					}
+				})();
+			}
+			return this.#markdownConverterPromise;
+		}
+		#tryInsertMarkdown(result, selection) {
+			const prepared = $prepareCopilotMarkdown(result, this.getEditor(), selection, this.#markdownConverter);
+			if (!prepared) {
+				return false;
+			}
+			$insertCopilotMarkdown(this.getEditor(), selection, prepared);
+			return true;
 		}
 		#resetLoader() {
 			if (this.#targetParagraph) {
@@ -11710,9 +13670,8 @@ this.BX.UI = this.BX.UI || {};
 				if (ui_lexical_core.$isRangeSelection(selection)) {
 					if (this.#isHtmlResponseFormat()) {
 						selection.removeText();
-						const nodes = this.#createNodesFromHtml(result);
-						ui_lexical_core.$insertNodes(nodes);
-					} else {
+						ui_lexical_clipboard.$insertGeneratedNodes(this.getLexicalEditor(), this.#createNodesFromHtml(result), selection);
+					} else if (!this.#tryInsertMarkdown(result, selection)) {
 						selection.insertRawText(result);
 					}
 				}
@@ -11732,30 +13691,38 @@ this.BX.UI = this.BX.UI || {};
 					if (!selection.isCollapsed()) {
 						focusNode.selectEnd();
 					}
-					const parentNode = focusNode.getParent();
-					if (ui_lexical_core.$isParagraphNode(parentNode)) {
-						if (this.#isHtmlResponseFormat()) {
-							const nodes = this.#createNodesFromHtml(result);
-							const wrapper = ui_lexical_core.$createParagraphNode();
-							wrapper.append(...nodes);
-							parentNode.insertAfter(wrapper);
-						} else {
-							const paragraph = ui_lexical_core.$createParagraphNode();
-							paragraph.append(...$createNodesFromText(result));
-							parentNode.insertAfter(paragraph);
-						}
-					} else {
+					const block = ui_lexical_utils.$findMatchingParent(focusNode, node => {
+						return ui_lexical_core.$isParagraphNode(node) || ui_lexical_richText.$isHeadingNode(node);
+					});
+					if (block === null) {
 						selection.insertLineBreak();
 						if (this.#isHtmlResponseFormat()) {
-							const nodes = this.#createNodesFromHtml(result);
-							ui_lexical_core.$insertNodes(nodes);
+							ui_lexical_clipboard.$insertGeneratedNodes(this.getLexicalEditor(), this.#createNodesFromHtml(result), selection);
 						} else {
-							selection.insertRawText(result);
+							const current = ui_lexical_core.$getSelection();
+							if (ui_lexical_core.$isRangeSelection(current) && !this.#tryInsertMarkdown(result, current)) {
+								current.insertRawText(result);
+							}
 						}
+					} else {
+						this.#insertBelow(block, result);
 					}
 				}
 				this.#hide();
 			});
+		}
+		#insertBelow(block, result) {
+			const paragraph = ui_lexical_core.$createParagraphNode();
+			block.insertAfter(paragraph);
+			if (this.#isHtmlResponseFormat()) {
+				ui_lexical_clipboard.$insertGeneratedNodes(this.getLexicalEditor(), this.#createNodesFromHtml(result), paragraph.select());
+			} else {
+				const selection = ui_lexical_core.$getSelection()?.clone() ?? null;
+				if (!this.#tryInsertMarkdown(result, paragraph.select())) {
+					ui_lexical_core.$setSelection(selection);
+					paragraph.append(...$createNodesFromText(result));
+				}
+			}
 		}
 		#handleCopilotHide() {
 			main_core.Event.unbind(this.getEditor().getScrollerContainer(), 'scroll', this.#onEditorScroll);
@@ -11790,7 +13757,7 @@ this.BX.UI = this.BX.UI || {};
 	class BasicEditor extends TextEditor {
 		static getDefaultOptions() {
 			return {
-				plugins: [RichTextPlugin, ParagraphPlugin, ClipboardPlugin, BoldPlugin, UnderlinePlugin, ItalicPlugin, StrikethroughPlugin, TabIndentPlugin, ListPlugin, MentionPlugin, LinkPlugin, AutoLinkPlugin, ImagePlugin, CopilotPlugin, HistoryPlugin, BlockToolbarPlugin, FloatingToolbarPlugin, ToolbarPlugin, PlaceholderPlugin, FilePlugin],
+				plugins: [RichTextPlugin, ParagraphPlugin, ClipboardPlugin, BoldPlugin, UnderlinePlugin, ItalicPlugin, StrikethroughPlugin, TabIndentPlugin, ListPlugin, MentionPlugin, LinkPlugin, AutoLinkPlugin, ImagePlugin, CopilotPlugin, HistoryPlugin, MarkdownPlugin, BlockToolbarPlugin, FloatingToolbarPlugin, ToolbarPlugin, PlaceholderPlugin, FilePlugin],
 				toolbar: ['bold', 'italic', 'underline', 'strikethrough', '|', 'numbered-list', 'bulleted-list', '|', 'link', 'copilot'],
 				newLineMode: NewLineMode.MIXED
 			};
@@ -11809,7 +13776,7 @@ this.BX.UI = this.BX.UI || {};
 			},
 			events: {
 				type: Object,
-				default: {}
+				default: () => ({})
 			},
 			editable: {
 				type: Boolean,
@@ -11887,7 +13854,7 @@ this.BX.UI = this.BX.UI || {};
 	class RichText extends TextEditor {
 		static getDefaultOptions() {
 			return {
-				plugins: [RichTextPlugin, ParagraphPlugin, ClipboardPlugin, BoldPlugin, ItalicPlugin, UnderlinePlugin, StrikethroughPlugin, ListPlugin, LinkPlugin, AutoLinkPlugin, ImagePlugin, VideoPlugin, SmileyPlugin, CopilotPlugin, ClearFormatPlugin, HistoryPlugin, ToolbarPlugin, PlaceholderPlugin],
+				plugins: [RichTextPlugin, ParagraphPlugin, ClipboardPlugin, BoldPlugin, ItalicPlugin, UnderlinePlugin, StrikethroughPlugin, ListPlugin, LinkPlugin, AutoLinkPlugin, ImagePlugin, VideoPlugin, SmileyPlugin, CopilotPlugin, ClearFormatPlugin, HistoryPlugin, MarkdownPlugin, ToolbarPlugin, PlaceholderPlugin],
 				toolbar: ['bold', 'italic', 'underline', 'strikethrough', '|', 'numbered-list', 'bulleted-list', '|', 'link', 'image', 'video', 'smileys', '|', 'clear-format'],
 				newLineMode: NewLineMode.MIXED
 			};
@@ -11902,11 +13869,14 @@ this.BX.UI = this.BX.UI || {};
 		Code,
 		FloatingToolbar,
 		History,
+		HorizontalRule,
 		Image,
+		InlineCode,
 		Italic,
 		Link,
 		List,
 		Mention,
+		Markdown,
 		Quote,
 		Strikethrough,
 		TabIndent,
@@ -11917,6 +13887,7 @@ this.BX.UI = this.BX.UI || {};
 		Smiley,
 		Table,
 		Hashtag,
+		Heading,
 		File,
 		Copilot
 	};
@@ -11942,5 +13913,5 @@ this.BX.UI = this.BX.UI || {};
 	exports.TextEditor = TextEditor;
 	exports.TextEditorComponent = TextEditorComponent;
 
-})(this.BX.UI.TextEditor = this.BX.UI.TextEditor || {}, window, window, BX, window, BX.UI.Lexical.Core, BX.UI.Lexical.Table, BX, BX.UI.Lexical.Link, BX.UI.CodeParser, BX.UI.IconSet, BX.UI.Lexical.Clipboard, BX.UI.Lexical.Selection, BX.UI.Lexical.Utils, BX.UI.BBCode, BX.UI.BBCode, BX.UI.Lexical.Extension, BX.Event, BX.Cache, BX.UI.Accessibility, BX.Main, BX.UI.Smiley, BX.UI.VideoService, BX.UI.Lexical.Html, BX.Collections, BX.UI.Lexical.Text, BX.UI.Lexical.History, BX.UI.Lexical.List, BX.UI.Lexical.RichText);
+})(this.BX.UI.TextEditor = this.BX.UI.TextEditor || {}, window, window, BX, window, BX.UI.Lexical.Core, BX.UI.Lexical.Table, BX, BX.UI.Lexical.Link, BX.UI.BBCode, BX.UI.CodeParser, BX.UI.IconSet, BX.UI.Lexical.Clipboard, BX.UI.Lexical.Selection, BX.UI.Lexical.Utils, BX.UI.BBCode, BX.UI.Lexical.Extension, BX.Event, BX.UI.Lexical.RichText, BX.Cache, BX.UI.Accessibility, BX.Main, BX.UI.Smiley, BX.UI.VideoService, BX.UI.LinkParser, BX.UI.Lexical.Html, BX.Collections, BX.UI.Lexical.Text, BX.UI.Lexical.List, BX.UI.Lexical.History);
 //# sourceMappingURL=text-editor.bundle.js.map

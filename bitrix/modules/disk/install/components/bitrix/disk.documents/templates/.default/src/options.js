@@ -5,7 +5,7 @@ export class Options
 {
 	static gridId: String = 'diskDocumentsGrid'; // $arParams['GRID_ID']
 	static filterId: String = 'diskDocumentsFilter'; // $arParams['GRID_ID']
-	static editableExt = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'xodt'];
+	static editableExt = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'xodt', 'flp', 'board'];
 
 	static getGridId()
 	{
@@ -38,6 +38,11 @@ export class Options
 	static getFilterId()
 	{
 		return Options.filterId;
+	}
+
+	static setFilterId(filterId: ?String)
+	{
+		Options.filterId = filterId;
 	}
 
 	static getEditableExt()

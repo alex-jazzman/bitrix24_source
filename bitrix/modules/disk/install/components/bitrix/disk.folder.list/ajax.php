@@ -4,6 +4,7 @@ use Bitrix\Disk\Analytics\DiskAnalytics;
 use Bitrix\Disk\Configuration;
 use Bitrix\Disk\Document\SessionTerminationServiceFactory;
 use Bitrix\Disk\Driver;
+use Bitrix\Disk\UrlManager;
 use Bitrix\Disk\ExternalLink;
 use Bitrix\Disk\File;
 use Bitrix\Disk\FileLink;
@@ -21,6 +22,7 @@ use Bitrix\Disk\BaseObject;
 use Bitrix\Disk\Internals\SimpleRightTable;
 use Bitrix\Disk\ProxyType;
 use Bitrix\Disk\Public\Provider\ExternalLinkProvider;
+use Bitrix\Disk\Public\Provider\ExternalLinkTariffProvider;
 use Bitrix\Disk\Security\SecurityContext;
 use Bitrix\Disk\Sharing;
 use Bitrix\Disk\Storage;
@@ -68,12 +70,15 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 	const ERROR_COULD_NOT_MOVE_OBJECT          = 'DISK_FLAC_22003';
 	const ERROR_COULD_NOT_CREATE_FIND_EXT_LINK = 'DISK_FLAC_22004';
 	const ERROR_DISK_QUOTA                     = 'DISK_FLAC_22005';
+	const ERROR_EXTERNAL_LINK_DISABLED_ON_PORTAL = 'DISK_FLAC_22006';
+	const ERROR_EXTERNAL_LINK_DISABLED_BY_TARIFF = 'DISK_FLAC_22007';
 
 	private ?array $prevRightsOnStorage = null;
 	private ServiceLocator $serviceLocator;
 	private ExternalLinkProvider $externalLinkProvider;
 	private UnifiedLinkAccessService $unifiedLinkAccessService;
 	private ExternalLinkAccessService $externalLinkAccessService;
+	private ExternalLinkTariffProvider $externalLinkTariffProvider;
 
 	public function __construct()
 	{
@@ -83,6 +88,7 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 		$this->externalLinkProvider = $this->serviceLocator->get(ExternalLinkProvider::class);
 		$this->unifiedLinkAccessService = $this->serviceLocator->get(UnifiedLinkAccessService::class);
 		$this->externalLinkAccessService = $this->serviceLocator->get(ExternalLinkAccessService::class);
+		$this->externalLinkTariffProvider = $this->serviceLocator->get(ExternalLinkTariffProvider::class);
 	}
 
 	protected function listActions()
@@ -719,7 +725,8 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 			$this->sendJsonAccessDeniedResponse();
 		}
 
-		$specificRights = new DataSetOfRights($rightsManager->getSpecificRights($object));
+		$specificRightRows = $rightsManager->getSpecificRights($object);
+		$specificRights = new DataSetOfRights($specificRightRows);
 		$specificOnlyNegativeRights = $specificRights->filterNegative();
 
 		$inheritedRights = DataSetOfRights::createByArray($rightsManager->getAllListNormalizeRights($object))
@@ -836,6 +843,26 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 			}
 		}
 
+		$postedAccessCodes = [];
+		if (!empty($objectNewRights) && is_array($objectNewRights))
+		{
+			foreach ($objectNewRights as $accessCode => $right)
+			{
+				if (!empty($right['right']['id']))
+				{
+					$postedAccessCodes[] = (string)$accessCode;
+				}
+			}
+		}
+
+		// Withdrawn before set(): decline() drops the rights of the sharing domain itself,
+		// which recalculates simple rights and publishes the change to sync.
+		$sharingsOfRemovedMembers = $this->getSharingsOfRemovedMembers($object, $specificRightRows, $postedAccessCodes);
+		if (!$this->revokeSharings($sharingsOfRemovedMembers, (int)$this->getUser()->getId()))
+		{
+			$this->sendJsonErrorResponse();
+		}
+
 		$changedDomainRights = $this->getChangedDomainRights($specificRights, $newRights);
 		$newRights = $this->addDomainToNewRights($changedDomainRights, $newRights);
 		if($rightsManager->set($object, array_merge($newRights, $detachedRights, $specificOnlyNegativeRights->toArray())))
@@ -912,6 +939,77 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 			}
 
 		}
+	}
+
+	/**
+	 * Root sharings of the object whose member was taken out of the posted list.
+	 *
+	 * @return Sharing[]
+	 */
+	private function getSharingsOfRemovedMembers(
+		BaseObject $object,
+		array $specificRights,
+		array $postedAccessCodes
+	): array
+	{
+		$rightsManager = Driver::getInstance()->getRightsManager();
+		$domainPattern = '/^' . preg_quote($rightsManager::DOMAIN_SHARING . '-', '/') . '(\d+)$/';
+
+		$sharings = [];
+		foreach ($specificRights as $right)
+		{
+			if (!empty($right['NEGATIVE']))
+			{
+				continue;
+			}
+			if (!preg_match($domainPattern, (string)($right['DOMAIN'] ?? ''), $matches))
+			{
+				continue;
+			}
+			if (in_array((string)$right['ACCESS_CODE'], $postedAccessCodes, true))
+			{
+				continue;
+			}
+
+			$sharingId = (int)$matches[1];
+			if (isset($sharings[$sharingId]))
+			{
+				continue;
+			}
+
+			$sharing = Sharing::loadById($sharingId);
+			if (
+				!$sharing
+				|| (int)$sharing->getRealObjectId() !== (int)$object->getId()
+				|| !empty($sharing->getParentId())
+				|| $sharing->isDeclined()
+			)
+			{
+				continue;
+			}
+
+			$sharings[$sharingId] = $sharing;
+		}
+
+		return array_values($sharings);
+	}
+
+	/**
+	 * @param Sharing[] $sharings
+	 */
+	private function revokeSharings(array $sharings, int $currentUserId): bool
+	{
+		foreach ($sharings as $sharing)
+		{
+			if (!$sharing->delete($currentUserId, true))
+			{
+				$this->errorCollection->add($sharing->getErrors());
+
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	private function getChangedDomainRights($specificRights, array $newRights)
@@ -1452,7 +1550,7 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 		$objectsInFolder = $object->getDescendants($securityContext, [
 			'filter' => [
 				'=TYPE' => ObjectTable::TYPE_FILE,
-				'=TYPE_FILE' => TypeFile::FLIPCHART,
+				'@TYPE_FILE' => [TypeFile::FLIPCHART, TypeFile::DOCUMENT, TypeFile::PDF],
 			],
 		]);
 
@@ -1504,7 +1602,7 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 		;
 
 		$securityContext = $object->getStorage()->getCurrentUserSecurityContext($shouldCheckUnifiedLink);
-		if(!$object->canRead($securityContext))
+		if(!$object->canRead($securityContext) || !$object->canDownload($securityContext))
 		{
 			$this->sendJsonAccessDeniedResponse();
 		}
@@ -1531,17 +1629,25 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 			$this->sendJsonErrorResponse();
 		}
 
-		if ($object->isLink())
+		// a link is copied by its real object, and it is that object which answers for the copy
+		$copiedObject = $object->isLink()? $object->getRealObject() : $object;
+
+		// what is under a folder is reached by the unified link only when the folder itself is
+		$copiedStorage = $copiedObject->getStorage();
+		$newCopy = $shouldCheckUnifiedLink
+			&& $copiedObject instanceof Folder
+			&& !$copiedObject->canRead($copiedStorage->getCurrentUserSecurityContext())
+			? $copiedObject->copyTo(
+				$targetObject,
+				$this->getUser()->getId(),
+				true,
+				$copiedStorage->getCurrentUserSecurityContext(true),
+			)
+			: $copiedObject->copyTo($targetObject, $this->getUser()->getId(), true)
+		;
+		if ($newCopy && $object->isLink())
 		{
-			$newCopy = $object->getRealObject()->copyTo($targetObject, $this->getUser()->getId(), true);
-			if ($newCopy)
-			{
-				$newCopy->rename($object->getName(), true);
-			}
-		}
-		else
-		{
-			$newCopy = $object->copyTo($targetObject, $this->getUser()->getId(), true);
+			$newCopy->rename($object->getName(), true);
 		}
 
 		if(!$newCopy)
@@ -1550,11 +1656,11 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 				array_filter(
 					array_merge(
 						[
-							$object->getErrorByCode(File::ERROR_SIZE_RESTRICTION),
+							$copiedObject->getErrorByCode(File::ERROR_SIZE_RESTRICTION),
 						],
-						$object->getErrors(),
+						$copiedObject->getErrors(),
 						[
-							$object->getErrorByCode(File::ERROR_SIZE_RESTRICTION),
+							$copiedObject->getErrorByCode(File::ERROR_SIZE_RESTRICTION),
 							new Error(
 								Loc::getMessage('DISK_FOLDER_LIST_ERROR_COULD_NOT_COPY_OBJECT'),
 								self::ERROR_COULD_NOT_COPY_OBJECT
@@ -1671,6 +1777,10 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 				{
 					$sharingModel = $existingSharing;
 				}
+				else
+				{
+					$this->errorCollection->add($existingSharing->getErrors());
+				}
 			}
 			else
 			{
@@ -1698,11 +1808,28 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 		}
 		else
 		{
-			$sharingModel = Sharing::connectObjectToSelfUserStorage(
-				$this->getUser()->getId(),
-				$object,
-				$this->errorCollection
-			);
+			$sharingModel = null;
+			// a share to the user already holds the only record allowed for the user and the object
+			$existingSharing = Sharing::getExisting($this->getUser()->getId(), $object);
+			if ($existingSharing)
+			{
+				if ($existingSharing->approve())
+				{
+					$sharingModel = $existingSharing;
+				}
+				else
+				{
+					$this->errorCollection->add($existingSharing->getErrors());
+				}
+			}
+			else
+			{
+				$sharingModel = Sharing::connectObjectToSelfUserStorage(
+					$this->getUser()->getId(),
+					$object,
+					$this->errorCollection
+				);
+			}
 		}
 
 		if($sharingModel === null)
@@ -1756,7 +1883,7 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 		/** @var ExternalLink $extLink */
 		[$object, $extLink] = $this->getObjectAndExternalLink($objectId);
 
-		if(!$extLink)
+		if(!$extLink || !$this->externalLinkAccessService->canManageExternalLink($object))
 		{
 			$this->sendJsonSuccessResponse(array(
 				'hash' => null,
@@ -1765,9 +1892,10 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 		}
 		$this->sendJsonSuccessResponse(array(
 			'hash' => $extLink->getHash(),
-			'link' => Driver::getInstance()->getUrlManager()->getPublicExternalLink(
-				object: $object,
-				hash: $extLink->getHash(),
+			'link' => Driver::getInstance()->getUrlManager()->getCopyablePublicExternalLinkForConsumer(
+				$extLink,
+				UrlManager::PUBLIC_LINK_CONSUMER_UNMARKED_COPY,
+				$object,
 			),
 		));
 	}
@@ -1790,6 +1918,17 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 				$this->sendJsonAccessDeniedResponse();
 			}
 
+			if (!$this->externalLinkAccessService->isExternalLinkEnabledOnPortal())
+			{
+				$this->errorCollection[] = new Error(
+					Loc::getMessage('DISK_FOLDER_LIST_ERROR_EXTERNAL_LINK_DISABLED_ON_PORTAL'),
+					self::ERROR_EXTERNAL_LINK_DISABLED_ON_PORTAL,
+				);
+				$this->sendJsonErrorResponse();
+			}
+
+			$this->checkExternalLinkCreationByTariff($object);
+
 			$extLink = $object->getRealObject()->addExternalLink(array(
 				'CREATED_BY' => $this->getUser()->getId(),
 				'TYPE' => ExternalLinkTable::TYPE_MANUAL,
@@ -1799,6 +1938,11 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 		if(!$extLink)
 		{
 			$this->sendJsonErrorResponse();
+		}
+
+		if(!$this->externalLinkAccessService->canManageExternalLink($object))
+		{
+			$this->sendJsonAccessDeniedResponse();
 		}
 
 		$size = 0;
@@ -1823,12 +1967,25 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 				'canEditSettings' => $extLink->canEditSettings(),
 				'deathTime' => $extLink->hasDeathTime()? (string)$extLink->getDeathTime() : null,
 				'hash' => $extLink->getHash(),
-				'link' => Driver::getInstance()->getUrlManager()->getPublicExternalLink(
-					object: $object,
-					hash: $extLink->getHash(),
+				'link' => Driver::getInstance()->getUrlManager()->getCopyablePublicExternalLinkForConsumer(
+					$extLink,
+					UrlManager::PUBLIC_LINK_CONSUMER_UNMARKED_COPY,
+					$object,
 				),
 			),
 		));
+	}
+
+	private function checkExternalLinkCreationByTariff(BaseObject $object): void
+	{
+		if (!$this->externalLinkTariffProvider->isManualLinkCreationAllowed($object))
+		{
+			$this->errorCollection[] = new Error(
+				Loc::getMessage('DISK_FOLDER_LIST_ERROR_EXTERNAL_LINK_DISABLED_BY_TARIFF'),
+				self::ERROR_EXTERNAL_LINK_DISABLED_BY_TARIFF,
+			);
+			$this->sendJsonErrorResponse();
+		}
 	}
 
 	protected function processActionSaveSettingsExternalLink($objectId)
@@ -1882,9 +2039,10 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 				'hasDeathTime' => $extLink->hasDeathTime(),
 				'canEditSettings' => $extLink->canEditSettings(),
 				'hash' => $extLink->getHash(),
-				'link' => Driver::getInstance()->getUrlManager()->getPublicExternalLink(
-					object: $object,
-					hash: $extLink->getHash(),
+				'link' => Driver::getInstance()->getUrlManager()->getCopyablePublicExternalLinkForConsumer(
+					$extLink,
+					UrlManager::PUBLIC_LINK_CONSUMER_UNMARKED_COPY,
+					$object,
 				),
 			),
 		));
@@ -1914,12 +2072,14 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 	{
 		/** @var File|Folder $object */
 		[$object, $extLink] = $this->getObjectAndExternalLink($objectId);
+		if(!$this->externalLinkAccessService->canManageExternalLink($object))
+		{
+			$this->sendJsonAccessDeniedResponse();
+		}
+
 		if(!$extLink)
 		{
-			if(!$this->externalLinkAccessService->canManageExternalLink($object))
-			{
-				$this->sendJsonAccessDeniedResponse();
-			}
+			$this->checkExternalLinkCreationByTariff($object);
 
 			$extLink = $object->getRealObject()->addExternalLink(array(
 				'CREATED_BY' => $this->getUser()->getId(),
@@ -1935,7 +2095,11 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 
 		$this->sendJsonSuccessResponse(array(
 			'hash' => $extLink->getHash(),
-			'link' => Driver::getInstance()->getUrlManager()->getPublicExternalLink($object, $extLink->getHash()),
+			'link' => Driver::getInstance()->getUrlManager()->getCopyablePublicExternalLinkForConsumer(
+				$extLink,
+				UrlManager::PUBLIC_LINK_CONSUMER_UNMARKED_COPY,
+				$object,
+			),
 		));
 	}
 
@@ -2156,8 +2320,8 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 
 		$parameters = array(
 			'filter' => array(
-				'PARENT_ID' => $folder->getRealObjectId(),
-				'DELETED_TYPE' => ObjectTable::DELETED_TYPE_NONE,
+				'=PARENT_ID' => $folder->getRealObjectId(),
+				'=DELETED_TYPE' => ObjectTable::DELETED_TYPE_NONE,
 			),
 		);
 		$parameters = Driver::getInstance()->getRightsManager()->addRightsCheck(
@@ -2181,6 +2345,7 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 		$this->sendJsonSuccessResponse(array(
 			'size' => \CFile::formatSize($totalData['FILE_SIZE']),
 			'count' => (int)$totalData['CNT'],
+			'name' => $folder->getName(),
 		));
 	}
 

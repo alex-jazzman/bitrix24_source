@@ -1,0 +1,1 @@
+{"version":3,"file":"extension.map.js","names":["jn","define","require","exports","module","isEntryPath","isPortalUrl","toViewerFileName"],"sources":["extension.js"],"mappings":"AAGAA,GAAGC,OAAO,qBAAqB,CAACC,EAASC,EAASC,KACjD,MAAMC,YAAEA,EAAWC,YAAEA,EAAWC,iBAAEA,GAAqBL,EAAQ,mCAE/DE,EAAOD,QAAU,CAAEE,cAAaC,cAAaC,mBAAkB","ignoreList":[]}

@@ -2,6 +2,7 @@
  * @module layout/ui/jn-list
  */
 jn.define('layout/ui/jn-list', (require, exports, module) => {
+	const { Uuid } = require('utils/uuid');
 	const { mergeImmutable } = require('utils/object');
 	const { Color, Indent } = require('tokens');
 	const { Loc } = require('loc');
@@ -67,6 +68,7 @@ jn.define('layout/ui/jn-list', (require, exports, module) => {
 		{
 			return new Promise((resolve) => {
 				const config = mergeImmutable({
+					code: `jn-list-${Uuid.getV4()}`,
 					enableNavigationBarBorder: false,
 					titleParams: {
 						text: title,
@@ -75,6 +77,7 @@ jn.define('layout/ui/jn-list', (require, exports, module) => {
 						const listInstance = new JnList({
 							layout: readyLayout,
 							...restParams,
+							getVoiceContext: () => ({ ...restParams.getVoiceContext?.(), widgetCode: config.code }),
 						});
 						if (Array.isArray(widgetRightButtons) && widgetRightButtons.length > 0)
 						{
@@ -144,7 +147,20 @@ jn.define('layout/ui/jn-list', (require, exports, module) => {
 				onClick,
 				onLongClick,
 				layout,
+				getVoiceContext: () => this.getVoiceContext(),
 			});
+		}
+
+		getVoiceContext()
+		{
+			const { testId, searchString, selectedScopeId, getVoiceContext } = this.props;
+
+			return {
+				screen: 'mobile.list',
+				listId: testId,
+				filter: { search: searchString ?? '', scopeId: selectedScopeId },
+				...getVoiceContext?.(),
+			};
 		}
 
 		actualizeFloatingActionButton(props)

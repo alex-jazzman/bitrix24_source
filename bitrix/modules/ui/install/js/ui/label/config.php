@@ -10,10 +10,10 @@ return [
 	'rel' => [
 		'main.core',
 		'main.loader',
+		'ui.design-tokens',
+		'ui.fonts.opensans',
 		'ui.icon-set.api.core',
 		'ui.icon-set.main',
-		'ui.fonts.opensans',
-		'ui.design-tokens',
 	],
 	'skip_core' => false,
 ];

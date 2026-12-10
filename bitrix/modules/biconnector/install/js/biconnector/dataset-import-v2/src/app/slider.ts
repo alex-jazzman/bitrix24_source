@@ -1,4 +1,6 @@
+import { Type } from 'main.core';
 import { SidePanel } from 'main.sidepanel';
+import { FocusMonitor } from 'ui.a11y';
 
 type ConnectionParams = {
 	connectionId?: number,
@@ -9,6 +11,14 @@ type ConnectionParams = {
 
 type SectionsConfig = Record<string, Record<string, boolean | string>>;
 
+type SliderOpenOptions = {
+	/**
+	 * Where the focus goes once the slider has closed, when the element that opened it is gone by then
+	 * (the window and the slider of a new connection close before the import opens).
+	 */
+	onCloseComplete?: () => HTMLElement | null,
+};
+
 const COMPONENT_LINK = '/bitrix/components/bitrix/biconnector.dataset.import.v2/slider.php';
 
 export class Slider
@@ -18,6 +28,7 @@ export class Slider
 		datasetId: number = 0,
 		connection: ConnectionParams = {},
 		sectionsConfig: SectionsConfig = {},
+		options: SliderOpenOptions = {},
 	): void
 	{
 		const params: Record<string, string> = { sourceId };
@@ -49,10 +60,33 @@ export class Slider
 
 		const url = query.length > 0 ? `${COMPONENT_LINK}?${query.join('&')}` : COMPONENT_LINK;
 
+		const getReturnTarget = options?.onCloseComplete;
 		SidePanel.Instance.open(url, {
 			allowChangeHistory: false,
 			cacheable: false,
 			customLeftBoundary: 0,
+			...(Type.isFunction(getReturnTarget)
+				? { events: { onCloseComplete: () => Slider.restoreFocus(getReturnTarget()) } }
+				: {}
+			),
 		});
+	}
+
+	/**
+	 * A focus the page still holds stays where it is; a lost one goes to the target. The mouse keeps the page as is.
+	 */
+	private static restoreFocus(target: HTMLElement | null): void
+	{
+		if (!target || !target.isConnected || FocusMonitor.Instance.getLastInputModality() === 'pointer')
+		{
+			return;
+		}
+
+		const active = target.ownerDocument.activeElement;
+		const isLost = !active || active === target.ownerDocument.body || !active.isConnected;
+		if (isLost)
+		{
+			target.focus();
+		}
 	}
 }

@@ -33,6 +33,11 @@ export type RecentPinChatParams = {
 	copilot: RawCopilot,
 	dialogId: string,
 	files: RawFile[],
+	// Both facts are optional (EVENT-01): folderId names the folder whose pin set moved,
+	// globalPinned is the new value of the overall flag. A missing field means that fact did
+	// not change, so neither is derived from the other and neither has a default.
+	folderId?: number,
+	globalPinned?: boolean,
 	message: RawMessage,
 	recentConfig: {
 		chatId: number,

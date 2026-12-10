@@ -22,6 +22,8 @@ jn.define('im/messenger/db/table', (require, exports, module) => {
 	const { SmileTable } = require('im/messenger/db/table/smile');
 	const { LinkPinTable } = require('im/messenger/db/table/link-pin');
 	const { LinkPinMessageTable } = require('im/messenger/db/table/link-pin-message');
+	const { LinkPersonalPinTable } = require('im/messenger/db/table/link-personal-pin');
+	const { LinkPersonalPinMessageTable } = require('im/messenger/db/table/link-personal-pin-message');
 	const { CopilotTable } = require('im/messenger/db/table/copilot');
 	const { SidebarFileTable } = require('im/messenger/db/table/sidebar/file');
 	const { VoteTable } = require('im/messenger/db/table/vote');
@@ -49,6 +51,8 @@ jn.define('im/messenger/db/table', (require, exports, module) => {
 		SmileTable,
 		LinkPinTable,
 		LinkPinMessageTable,
+		LinkPersonalPinTable,
+		LinkPersonalPinMessageTable,
 		CopilotTable,
 		SidebarFileTable,
 		VoteTable,

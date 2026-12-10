@@ -71,6 +71,7 @@ export type HeadingEntry = {
 	containerKey: number,
 	containerEnd: number,
 	slug: string,
+	text: string,
 };
 
 // Block types whose nested headings are "plain": no gutter controls, no part in
@@ -160,7 +161,8 @@ export function computeHeadingEntries(doc: Object): HeadingEntry[]
 			return undefined;
 		}
 
-		const base = slugify(node.textContent);
+		const text = node.textContent;
+		const base = slugify(text);
 		let slug = base;
 		if (used.has(slug))
 		{
@@ -191,6 +193,7 @@ export function computeHeadingEntries(doc: Object): HeadingEntry[]
 			containerKey,
 			containerEnd,
 			slug,
+			text,
 		});
 
 		// Headings only hold inline content — no need to descend.
@@ -209,4 +212,18 @@ export function assignAnchorIds(doc: Object): Map<number, string>
 	}
 
 	return map;
+}
+
+// The anchor of the heading at `pos`, or '' when it has none to link to: no heading there, or a plain one
+// in a table, a quote or a callout, which gets no link button either.
+export function headingAnchorSlug(doc: Object, pos: number): string
+{
+	if (doc.nodeAt(pos)?.type?.name !== 'heading')
+	{
+		return '';
+	}
+
+	const entry = computeHeadingEntries(doc).find((candidate) => candidate.pos === pos);
+
+	return entry && !entry.plain ? entry.slug : '';
 }

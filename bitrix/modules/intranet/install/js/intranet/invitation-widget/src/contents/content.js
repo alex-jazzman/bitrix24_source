@@ -101,7 +101,7 @@ export class Content extends EventEmitter
 	{
 		if (this.getOptions().isInvitationAvailable)
 		{
-			this.showInvitationSlider(type);
+			this.showInvitationSlider(type, element);
 		}
 		else
 		{
@@ -109,7 +109,7 @@ export class Content extends EventEmitter
 		}
 	}
 
-	showInvitationSlider(type: string): void
+	showInvitationSlider(type: string, restoreFocus: HTMLElement): void
 	{
 		let link = this.getOptions().invitationLink;
 
@@ -123,7 +123,7 @@ export class Content extends EventEmitter
 			allowChangeHistory: false,
 			width: 1100,
 			focusTrap: {
-				restoreFocus: this.getOptions().button,
+				restoreFocus,
 			},
 		});
 	}

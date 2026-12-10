@@ -96,6 +96,7 @@ $APPLICATION->IncludeComponent("bitrix:ui.sidepanel.wrappermenu", "", [
 				'SHOW_TEMPLATE_PROPERTIES_MENU_ON_SELECTING' => 'Y',
 				'MESSAGES' => [
 					'BIZPROC_AUTOMATION_CMP_ROBOT_HELP' => \Bitrix\Main\Localization\Loc::getMessage('BIZPROC_SCRIPT_EDIT_ROBOT_HELP'),
+					'BIZPROC_AUTOMATION_CMP_ROBOT_HELP_MSGVER_1' => \Bitrix\Main\Localization\Loc::getMessage('BIZPROC_SCRIPT_EDIT_ROBOT_HELP'),
 					'BIZPROC_AUTOMATION_CMP_DELAY_NOW_HELP' => \Bitrix\Main\Localization\Loc::getMessage('BIZPROC_SCRIPT_EDIT_DELAY_NOW_HELP'),
 					'BIZPROC_AUTOMATION_CMP_DELAY_AFTER_HELP' => \Bitrix\Main\Localization\Loc::getMessage('BIZPROC_SCRIPT_EDIT_DELAY_AFTER_HELP'),
 				]

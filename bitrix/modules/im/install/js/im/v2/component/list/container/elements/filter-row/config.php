@@ -11,6 +11,7 @@ return [
 		'main.polyfill.core',
 		'im.v2.css.classes',
 		'im.v2.lib.counter',
+		'im.v2.lib.feature',
 		'im.v2.lib.menu',
 		'ui.cnt',
 		'ui.system.chip.vue',

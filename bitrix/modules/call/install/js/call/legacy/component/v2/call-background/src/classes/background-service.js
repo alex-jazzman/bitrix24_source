@@ -1,9 +1,10 @@
+import { ajax as Ajax } from 'main.core';
 import { rest as RestClient } from 'rest.client';
 
 import { Logger } from 'call.adapter.logger';
 import { RestMethod } from 'call.adapter.im-const';
 
-import type { BackgroundListRestResult } from '../types/rest';
+import type { BackgroundListRestResult, BackgroundRestResult } from '../types/rest';
 
 type ElementsListRestResult = {
 	[RestMethod.imCallBackgroundGet]: RestResult,
@@ -44,6 +45,17 @@ export class BackgroundService
 				});
 			});
 		});
+	}
+
+	// The web gallery is the standard static images only: no disk uploads, no masks, no limits
+	getWebBackgroundList(): Promise<BackgroundRestResult[]>
+	{
+		return Ajax.runAction('call.Desktop.Background.getWeb', {})
+			.then((response) => {
+				Logger.warn('BackgroundService: getWebBackgroundList result', response);
+
+				return response.data?.backgrounds ?? [];
+			});
 	}
 
 	commitBackground(fileId: string): void

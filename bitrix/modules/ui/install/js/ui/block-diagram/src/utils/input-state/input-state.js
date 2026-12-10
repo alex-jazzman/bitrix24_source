@@ -34,6 +34,10 @@ export type HoldHandler = (isPressed: boolean, event: KeyboardEvent | PointerEve
 type ComboSubscription = {
 	handler: InputStateHandler,
 	preventDefault: boolean,
+	// A record opts in when its handler has to see the press even while an editable field holds the
+	// focus, and then the handler decides which fields give the press up. False by default: an
+	// editable field keeps every press, as it always did.
+	allowInInputs: boolean,
 };
 
 type SubscriptionRegistry = Map<string, Array<ComboSubscription | HoldHandler | InputStateHandler>>;
@@ -363,7 +367,7 @@ export class InputState
 	on(
 		combo: string | Array<string>,
 		handler: InputStateHandler,
-		options: { preventDefault?: boolean } = {},
+		options: { preventDefault?: boolean, allowInInputs?: boolean } = {},
 	): () => void
 	{
 		this.#autoAttach();
@@ -378,6 +382,7 @@ export class InputState
 		const subscription: ComboSubscription = {
 			handler,
 			preventDefault: Type.isBoolean(options?.preventDefault) ? options.preventDefault : true,
+			allowInInputs: Type.isBoolean(options?.allowInInputs) ? options.allowInInputs : false,
 		};
 		this.#addSubscription(this.#comboSubscriptions, key, subscription);
 
@@ -392,12 +397,12 @@ export class InputState
 	 * lives. A state with no registry behind it never resolves an action and this channel stays
 	 * silent. The channels are independent - the same press reaches a record of each - and the rules
 	 * of `on()` hold here too: an input field with the focus takes the key, and the browser action is
-	 * suppressed unless the record opts out.
+	 * suppressed unless the record opts out - `allowInInputs` included.
 	 */
 	onAction(
 		actionId: string,
 		handler: InputStateHandler,
-		options: { preventDefault?: boolean } = {},
+		options: { preventDefault?: boolean, allowInInputs?: boolean } = {},
 	): () => void
 	{
 		this.#autoAttach();
@@ -410,6 +415,7 @@ export class InputState
 		const subscription: ComboSubscription = {
 			handler,
 			preventDefault: Type.isBoolean(options?.preventDefault) ? options.preventDefault : true,
+			allowInInputs: Type.isBoolean(options?.allowInInputs) ? options.allowInInputs : false,
 		};
 		this.#addSubscription(this.#actionSubscriptions, actionId, subscription);
 
@@ -482,16 +488,12 @@ export class InputState
 			this.#press(token);
 		});
 
-		if (isInputEventTarget(event))
-		{
-			return;
-		}
-
+		const isInputTarget = isInputEventTarget(event);
 		const combo = this.#comboFromEvent(event, token);
 		// The action channel answers first: a record that named what it does must not depend on
 		// whether a neighbour still names the keys.
-		this.#trigger(this.#actionSubscriptions, this.#resolveAction(combo), event);
-		this.#trigger(this.#comboSubscriptions, combo, event);
+		this.#trigger(this.#actionSubscriptions, this.#resolveAction(combo), event, isInputTarget);
+		this.#trigger(this.#comboSubscriptions, combo, event, isInputTarget);
 	};
 
 	// The exclusive channel. It runs before everything above the canvas, so the bookkeeping comes
@@ -721,6 +723,7 @@ export class InputState
 		registry: Map<string, Array<ComboSubscription>>,
 		key: string | null,
 		event: KeyboardEvent | PointerEvent,
+		isInputTarget: boolean = false,
 	): void
 	{
 		const subscriptions = Type.isStringFilled(key) ? registry.get(key) : null;
@@ -731,6 +734,11 @@ export class InputState
 		}
 
 		[...subscriptions].forEach((subscription) => {
+			if (isInputTarget && subscription.allowInInputs !== true)
+			{
+				return;
+			}
+
 			if (subscription.preventDefault)
 			{
 				event.preventDefault();

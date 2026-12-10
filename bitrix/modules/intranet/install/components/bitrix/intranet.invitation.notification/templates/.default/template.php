@@ -25,11 +25,12 @@ if ($arResult['SHOW_DEMO_POPUP'])
 	<script>
 		BX.ready(() => {
 			const canInvite = <?= Json::encode($arResult['CAN_INVITE']) ?>;
+			const variant = <?= Json::encode($arResult['DEMO_POPUP_VARIANT']) ?>;
 			BX.loadExt(['bitrix24.demo-invite-popup', 'ui.banner-dispatcher'])
 				.then((exports) => {
 					const { DemoInvitePopup, BannerDispatcher } = exports;
 					BannerDispatcher.critical.toQueue(async (onDone) => {
-						const popup = (new DemoInvitePopup(canInvite)).show();
+						const popup = (new DemoInvitePopup({ canInvite, variant })).show();
 						popup.subscribe('onClose', () => {
 							onDone();
 						});

@@ -4,6 +4,7 @@ return [
 	'extensions' => [
 		'type',
 		'layout/ui/field-filter/icons',
+		'layout/ui/field-filter/analytics',
 		'layout/ui/field-filter/values',
 		'utils/date',
 		'utils/type',

@@ -62,8 +62,8 @@ class Tree extends RestController
 		return new DocumentTreeListResponse($items);
 	}
 
-	// Wrap the root node in a typed DTO; nested children stay as the arrays TreeProvider built
-	// and serialize verbatim, so the nested shape is preserved without a recursive mapper.
+	// Children are copied through a white list: TreeProvider nodes also carry web-tree fields
+	// (emoji) that the REST contract does not publish.
 	private function toTreeDto(array $node): DocumentTreeItemDto
 	{
 		$dto = new DocumentTreeItemDto();
@@ -72,8 +72,26 @@ class Tree extends RestController
 		$dto->parentId = $node['parentId'] !== null ? (int)$node['parentId'] : null;
 		$dto->title = (string)$node['title'];
 		$dto->position = (int)$node['position'];
-		$dto->children = $node['children'];
+		$dto->children = $this->toTreeChildren($node['children']);
 
 		return $dto;
+	}
+
+	private function toTreeChildren(array $children): array
+	{
+		$result = [];
+		foreach ($children as $child)
+		{
+			$result[] = [
+				'id' => $child['id'],
+				'collectionId' => $child['collectionId'],
+				'parentId' => $child['parentId'],
+				'title' => $child['title'],
+				'position' => $child['position'],
+				'children' => $this->toTreeChildren($child['children'] ?? []),
+			];
+		}
+
+		return $result;
 	}
 }

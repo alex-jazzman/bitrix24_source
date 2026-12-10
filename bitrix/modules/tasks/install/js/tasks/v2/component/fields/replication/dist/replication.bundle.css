@@ -17,6 +17,12 @@
 }
 
 .tasks-field-replication-history {
+	appearance: none;
+	width: 100%;
+	border: 0;
+	background: none;
+	font: inherit;
+	text-align: left;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -25,16 +31,6 @@
 	padding: 8px 16px;
 	cursor: pointer;
 }
-
-/* history button reset */
-.tasks-field-replication-history {
-	width: 100%;
-	font: inherit;
-	color: inherit;
-	background-color: transparent;
-	border: none;
-}
-/* history button reset end */
 
 .tasks-field-replication-history:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);
@@ -82,21 +78,17 @@
 }
 
 .tasks-replication-content-element {
+	appearance: none;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
 	display: flex;
 	align-items: center;
 	cursor: pointer;
 	color: var(--ui-color-base-4);
 	gap: var(--ui-space-inline-2xs);
 }
-
-/* content control button reset */
-.tasks-replication-content-element {
-	padding: 0;
-	font: inherit;
-	background-color: transparent;
-	border: none;
-}
-/* content control button reset end */
 
 .tasks-replication-content-element:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);
@@ -110,6 +102,24 @@
 
 .tasks-replication-content-element-text:hover {
 	color: var(--ui-color-base-3);
+}
+
+.tasks-replication-content-element.--static {
+	margin-left: 4px;
+	cursor: default;
+}
+
+.tasks-replication-content-element.--static .tasks-replication-content-element-text:hover {
+	color: var(--ui-color-base-4);
+}
+
+.tasks-field-replication-disabled-add {
+	align-self: flex-start;
+}
+
+.tasks-field-replication-disabled-add:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	border-radius: var(--ui-border-radius-pill);
 }
 
 .tasks-field-replication-row {
@@ -145,6 +155,14 @@
 	height: 100%;
 }
 
+/* History sheet host: fill the sheet so the agenda's own scroll area is bounded */
+.tasks-field-replication-sheet__history-agenda-container {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
 .tasks-field-replication-sheet-body {
 	display: flex;
 	flex: 1;
@@ -153,31 +171,6 @@
 	padding-bottom: var(--ui-space-stack-md2);
 	overflow-y: auto;
 	scrollbar-width: thin;
-}
-
-.tasks-field-replication-sheet-description-text {
-	color: var(--ui-color-base-3);
-	line-height: var(--ui-font-size-2xl);
-	font-size: var(--ui-font-size-lg);
-}
-
-/* helpdesk button reset */
-.tasks-field-replication-helpdesk {
-	display: inline;
-	font: inherit;
-	color: inherit;
-	text-align: left;
-	background-color: transparent;
-	padding: 0;
-	border: none;
-	cursor: pointer;
-}
-/* helpdesk button reset end */
-
-.tasks-field-replication-helpdesk:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
-	border-radius: 4px;
 }
 
 .tasks-field-replication-section {
@@ -269,11 +262,361 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-inline-sm);
+}
+
+/* Section card — white rounded block with a title (like the task card sections) */
+.tasks-field-replication-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-inline-sm);
+	font-size: 15px;
 	background: var(--ui-color-bg-content-primary);
 	padding: 18px;
 	border-radius: var(--ui-border-radius-lg);
 	box-shadow: 0px 1px 1px 0px var(--ui-color-area-box-shadow-default-color);
+	/* the card an opener points at is scrolled to its top - keep it off the sheet's edge */
+	scroll-margin-top: var(--ui-space-stack-xs);
 }
+
+.tasks-field-replication-card-title {
+	color: var(--ui-color-base-1);
+}
+
+/* Card the opener pointed at. The highlighter paints the gradient behind the element and masks
+   it into a ring with ::before, so the card has to hand its own background over to that mask -
+   an opaque card background would hide the ring completely. Offsets keep the ring on the card
+   edge instead of outside it: the sheet body scrolls and would clip it on the sides. */
+.tasks-field-replication-card.element-highlight {
+	position: relative;
+	background: transparent;
+	--highlight-background: var(--ui-color-bg-content-primary);
+	--highlight-offset-x: var(--ui-border-width-thick);
+	--highlight-offset-y: var(--ui-border-width-thick);
+	--border-radius: calc(var(--ui-border-radius-lg) - var(--ui-border-width-thick));
+}
+
+/* The mask is a positioned ::before overlay, so the card content has to be lifted above it -
+   otherwise the highlight blanks the card out. */
+.tasks-field-replication-card.element-highlight > * {
+	position: relative;
+}
+
+/* Sheet header: title/subtitle left, close button right */
+.tasks-field-replication-sheet-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+	margin-bottom: var(--ui-space-stack-md2);
+}
+
+.tasks-field-replication-sheet-close {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	background: none;
+	border: none;
+	cursor: pointer;
+}
+
+.tasks-field-replication-sheet-close:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+/* Header: title + subtitle column */
+.tasks-field-replication-sheet-header-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.tasks-field-replication-sheet-subtitle {
+	color: var(--ui-color-base-3);
+}
+
+/* Setting rows (general settings) — icon + label left, value right, dividers */
+.tasks-field-replication-rows {
+	display: flex;
+	flex-direction: column;
+}
+
+.tasks-field-replication-setting-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+	min-height: 56px;
+}
+
+.tasks-field-replication-rows > .tasks-field-replication-setting-row + .tasks-field-replication-setting-row {
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+}
+
+.tasks-field-replication-setting-row-label {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.tasks-field-replication-setting-row-icon {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+	flex: 0 0 auto;
+}
+
+.tasks-field-replication-setting-row-label-text {
+	color: var(--ui-color-base-3);
+}
+
+.tasks-field-replication-setting-row-value {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	margin-left: auto;
+	flex: 0 0 auto;
+	color: var(--ui-color-base-1);
+}
+
+.tasks-field-replication-rich-value {
+	display: inline-flex;
+	align-items: center;
+	gap: inherit;
+}
+
+.tasks-field-replication-work-time-control {
+	display: inline-flex;
+	border-radius: var(--ui-border-radius-pill);
+	cursor: pointer;
+}
+
+.tasks-field-replication-work-time-control:focus-visible {
+	outline: 2px solid var(--ui-color-design-outline-a1-content-divider);
+	outline-offset: 2px;
+}
+
+/* Naked select-style value (finish/deadline/start/time): hug content, flush right */
+.tasks-field-replication-value-select .ui-system-input-container {
+	gap: var(--ui-space-inline-2xs);
+	cursor: pointer;
+}
+
+.tasks-field-replication-value-select .ui-system-input-value {
+	field-sizing: content;
+	text-align: right;
+	cursor: pointer;
+}
+
+/* Datepicker mount node is a non-visual placeholder — its popup renders in body */
+.tasks-field-replication-value-picker {
+	display: none;
+}
+
+.tasks-field-replication-type {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: var(--ui-space-inline-xs);
+}
+
+.tasks-field-replication-type-card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 6px;
+	border: var(--ui-border-width-thin) solid transparent;
+	border-radius: var(--ui-border-radius-lg);
+	cursor: pointer;
+	transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.tasks-field-replication-type-card.--active {
+	border-color: var(--ui-color-accent-main-primary-alt);
+	background-color: var(--ui-color-blue-06);
+}
+
+.tasks-field-replication-type-card.--disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+.tasks-field-replication-type-card:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 1px;
+}
+
+.tasks-field-replication-type-card-media {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 68px;
+	border-radius: 12px;
+	overflow: hidden;
+}
+
+.tasks-field-replication-type-card.--schedule .tasks-field-replication-type-card-media {
+	background-image: linear-gradient(135deg, var(--ui-color-accent-soft-blue-3), var(--ui-color-accent-soft-blue-1));
+}
+
+.tasks-field-replication-type-card.--deadline .tasks-field-replication-type-card-media {
+	background-image: linear-gradient(135deg, var(--ui-color-accent-soft-orange-3), var(--ui-color-accent-soft-orange-1));
+}
+
+.tasks-field-replication-type-card.--after .tasks-field-replication-type-card-media {
+	background-image: linear-gradient(135deg, var(--ui-color-accent-soft-green-3), var(--ui-color-accent-soft-green-1));
+}
+
+/* Illustrations inside the media box */
+.tasks-field-replication-type-viz {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	width: 100%;
+	height: 100%;
+	padding: 0 18px;
+	box-sizing: border-box;
+}
+
+/* Schedule — evenly spaced dots on a line */
+.tasks-field-replication-type-viz.--schedule {
+	justify-content: space-between;
+}
+
+.tasks-field-replication-type-viz.--schedule::before {
+	content: "";
+	position: absolute;
+	left: 22px;
+	right: 22px;
+	top: 50%;
+	height: 2px;
+	margin-top: -1px;
+	border-radius: 2px;
+	background-color: var(--ui-color-accent-soft-element-blue);
+	opacity: 0.25;
+}
+
+.tasks-field-replication-type-viz-dot {
+	position: relative;
+	flex: 0 0 auto;
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background-color: var(--ui-color-accent-soft-element-blue);
+}
+
+/* Deadline — dot, dashed countdown, flag */
+.tasks-field-replication-type-viz.--deadline .tasks-field-replication-type-viz-dot {
+	background-color: var(--ui-color-accent-soft-element-orange);
+}
+
+.tasks-field-replication-type-viz-dash {
+	flex: 1 1 auto;
+	height: 0;
+	border-top: 2px dashed var(--ui-color-accent-soft-element-orange);
+	opacity: 0.5;
+}
+
+.tasks-field-replication-type-viz-icon {
+	flex: 0 0 auto;
+	--ui-icon-set__icon-color: var(--ui-color-accent-soft-element-orange);
+}
+
+/* After completion — filled check box, arrow, dashed empty box */
+.tasks-field-replication-type-viz-box {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 26px;
+	height: 26px;
+	border-radius: 8px;
+	box-sizing: border-box;
+}
+
+.tasks-field-replication-type-viz-box.--filled {
+	background-color: var(--ui-color-accent-soft-element-green);
+	--ui-icon-set__icon-color: var(--ui-color-base-white-fixed);
+}
+
+.tasks-field-replication-type-viz-box.--dashed {
+	border: 2px dashed var(--ui-color-accent-soft-element-green);
+	opacity: 0.7;
+}
+
+.tasks-field-replication-type-viz-arrow {
+	flex: 0 0 auto;
+	opacity: 0.7;
+	--ui-icon-set__icon-color: var(--ui-color-accent-soft-element-green);
+}
+
+.tasks-field-replication-type-card-text {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 2px 4px 4px;
+}
+
+.tasks-field-replication-type-card-title {
+	color: var(--ui-color-base-1);
+}
+
+.tasks-field-replication-type-card-description {
+	color: var(--ui-color-base-3);
+}
+
+.tasks-field-replication-deadline-type {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md2);
+}
+
+.tasks-field-replication-deadline-type-hint {
+	color: var(--ui-color-base-3);
+}
+
+.tasks-field-replication-deadline-type-error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.tasks-field-replication-deadline-type-warning {
+	padding: 12px 16px;
+	color: var(--ui-color-base-1);
+	background-color: var(--ui-color-design-tinted-warning-bg);
+	border: 1px solid var(--ui-color-design-tinted-warning-stroke-alt);
+	border-radius: var(--ui-border-radius-lg);
+}
+
+.tasks-field-replication-create-offset .ui-system-input-wrapper {
+	padding-bottom: 0;
+}
+
+.tasks-field-replication-create-offset-text {
+	color: var(--ui-color-base-3);
+}
+
+.tasks-field-replication-create-offset-chips {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	margin: var(--ui-space-stack-sm) 0;
+}
+
+.tasks-field-replication-create-offset-custom {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.tasks-field-replication-create-offset-phrase {
+	color: var(--ui-color-base-3);
+}
+
 .tasks-field-replication-repeat-select {
 	display: flex;
 	flex-wrap: wrap;
@@ -281,8 +624,11 @@
 	row-gap: var(--ui-space-stack-xs);
 }
 
-.tasks-field-replication-secondary {
-	margin-right: 16px;
+.tasks-field-replication-repeat-phrase {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--ui-space-inline-md);
 }
 
 .tasks-field-replication-period-select {
@@ -293,6 +639,7 @@
 .tasks-field-replication-period-select .ui-system-input {
 	padding-bottom: 0;
 }
+
 .tasks-field-replication-row-grow {
 	flex-grow: 1;
 }
@@ -332,41 +679,11 @@
 
 .tasks-field-replication-sheet-footer {
 	display: flex;
-	justify-content: flex-end;
+	justify-content: flex-start;
 	gap: 12px;
 	margin-top: auto;
-	padding-right: 4px;
 	padding-top: var(--ui-space-inline-xl);
 	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
-}
-
-.tasks-field-replication-sheet-header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	margin-bottom: var(--ui-space-stack-md2);
-}
-
-.tasks-field-replication-sheet-close {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
-	cursor: pointer;
-}
-
-/* sheet close button reset */
-.tasks-field-replication-sheet-close {
-	display: inline-flex;
-	font: inherit;
-	color: inherit;
-	background-color: transparent;
-	padding: 0;
-	border: none;
-}
-/* sheet close button reset end */
-
-.tasks-field-replication-sheet-close:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
-	border-radius: 4px;
 }
 
 .tasks-field-replication-error-icon {

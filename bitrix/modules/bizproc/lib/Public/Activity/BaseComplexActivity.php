@@ -35,6 +35,17 @@ abstract class BaseComplexActivity extends FlowDirectedActivity implements
 	protected const OUTPUT_ACTIVITY_NAMES = 'OutputNames';
 	protected const NOT_FILLED_MARK = 'NotFilled';
 
+	/**
+	 * Values the mark takes when the panel names the block it was left in, so the refusal of the
+	 * publication names it too ({@see self::getNotFilledMessage()}). Any other non-empty value is a mark
+	 * all the same - a node marked before the block was named carries a plain `Y`.
+	 */
+	public const NOT_FILLED_RULES = 'Rules';
+	public const NOT_FILLED_RELATIONS = 'Relations';
+
+	private const FILLED_MARK = 'N';
+	private const LOOP_ACTIVITY_CODE = 'nodeloopactivity';
+
 	protected array $queuePortIds = [];
 
 	protected function __construct($name)
@@ -64,6 +75,7 @@ abstract class BaseComplexActivity extends FlowDirectedActivity implements
 
 	public function executeWithPayload(ExecutionPayload $payload): int
 	{
+		$this->clearNodeErrorMessage();
 		$this->queuePortIds[] = $payload->getInputPort();
 
 		return $this->execute();
@@ -90,6 +102,61 @@ abstract class BaseComplexActivity extends FlowDirectedActivity implements
 			...static::validateUnifiedPanelChild(static::getActivityName(), $childActivity),
 			...parent::validateChild($childActivity, $bFirstChild),
 		];
+	}
+
+	/**
+	 * The children of a loop owned by a complex node, answered by the white list of that node: the loop knows
+	 * nothing of the node it lives in. Asked by the template loader next to validateChild() and not from it -
+	 * nodes of other modules override validateChild() and do not hand the child further, while this check
+	 * must not depend on any of them.
+	 *
+	 * @param string $nodeType Type of the activity the child is given to; any activity but a complex node is
+	 *     answered with no error.
+	 * @param array $childActivityData The child in the shape a template carries it.
+	 * @return list<array{code: string, message: string}>
+	 */
+	final public static function validateLoopChildrenOfNode(string $nodeType, array $childActivityData): array
+	{
+		$searcher = Container::instance()->getActivitySearcherService();
+		if ($searcher->normalizeActivityCode((string)($childActivityData['Type'] ?? '')) !== self::LOOP_ACTIVITY_CODE)
+		{
+			return [];
+		}
+
+		$nodeClass = 'CBP' . $searcher->normalizeActivityCode($nodeType);
+		if (!class_exists($nodeClass, false) || !is_subclass_of($nodeClass, self::class))
+		{
+			return [];
+		}
+
+		return self::validateLoopChildren($nodeClass::getActivityName(), $childActivityData);
+	}
+
+	/** @return list<array{code: string, message: string}> */
+	private static function validateLoopChildren(string $nodeCode, array $loopData): array
+	{
+		if (!is_array($loopData['Children'] ?? null))
+		{
+			return [];
+		}
+
+		$searcher = Container::instance()->getActivitySearcherService();
+		$errors = [];
+		foreach ($loopData['Children'] as $loopChild)
+		{
+			if (!is_array($loopChild) || ($loopChild['Activated'] ?? 'Y') === 'N')
+			{
+				continue;
+			}
+
+			$errors[] = self::validateUnifiedPanelChild($nodeCode, $loopChild['Type'] ?? '');
+			if ($searcher->normalizeActivityCode((string)($loopChild['Type'] ?? '')) === self::LOOP_ACTIVITY_CODE)
+			{
+				$errors[] = self::validateLoopChildren($nodeCode, $loopChild);
+			}
+		}
+
+		return array_merge(...$errors);
 	}
 
 	/**
@@ -176,14 +243,11 @@ abstract class BaseComplexActivity extends FlowDirectedActivity implements
 	{
 		$outputNames = $this->getRawProperty(static::OUTPUT_ACTIVITY_NAMES);
 
-		$portId = 0;
 		$nameWithPort = static::createOutputName($lastActivity->getName(), $lastActivity->getOutputPortId());
 		if (isset($outputNames[$nameWithPort]))
 		{
-			$portId = (int)$outputNames[$nameWithPort];
+			$this->outputPortId = (int)$outputNames[$nameWithPort];
 		}
-
-		$this->outputPortId = $portId;
 
 		return [];
 	}
@@ -207,15 +271,42 @@ abstract class BaseComplexActivity extends FlowDirectedActivity implements
 			];
 		}
 
-		if (($arTestProperties[static::NOT_FILLED_MARK] ?? 'N') === 'Y')
+		$notFilledMark = (string)($arTestProperties[static::NOT_FILLED_MARK] ?? self::FILLED_MARK);
+		if ($notFilledMark !== self::FILLED_MARK && $notFilledMark !== '')
 		{
-			$arErrors[] = [
+			$error = [
 				'code' => 'NotExist',
-				'message' => Loc::getMessage('BIZPROC_PUBLIC_ACTIVITY_BCA_NOT_FILLED'),
+				'message' => self::getNotFilledMessage($notFilledMark),
 			];
+			if ($notFilledMark !== self::NOT_FILLED_RELATIONS && isset($arTestProperties['Title']))
+			{
+				$error['messageWithoutPrefix'] = $error['message'];
+				$error['message'] = (string)Loc::getMessage(
+					'BIZPROC_PUBLIC_ACTIVITY_BCA_NOT_FILLED_WITH_TITLE',
+					['#TITLE#' => $arTestProperties['Title']],
+				);
+				$error['completeMessage'] = true;
+			}
+			$arErrors[] = $error;
 		}
 
 		return array_merge($arErrors, parent::validateProperties($arTestProperties, $user));
+	}
+
+	/**
+	 * What the publication says of a node the panel marked unfinished. A mark naming the block it was left
+	 * in names that block to the person as well; the rules are what the message speaks of by default, so a
+	 * mark of the rules and one written before the block was named say the same thing.
+	 */
+	private static function getNotFilledMessage(string $notFilledMark): string
+	{
+		$messageId = match ($notFilledMark)
+		{
+			self::NOT_FILLED_RELATIONS => 'BIZPROC_PUBLIC_ACTIVITY_BCA_NOT_FILLED_RELATIONS',
+			default => 'BIZPROC_PUBLIC_ACTIVITY_BCA_NOT_FILLED',
+		};
+
+		return (string)Loc::getMessage($messageId);
 	}
 
 	protected static function getPropertiesMap(array $documentType, array $context = []): array

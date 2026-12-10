@@ -23,6 +23,7 @@ if (Loader::includeModule('intranet'))
 $extensions = [
 	'ui.buttons',
 	'ui.design-tokens',
+	'ui.a11y',
 ];
 
 if ($isAdmin)
@@ -37,9 +38,9 @@ if ($isAdmin)
 <div class="biconnector-link-superset-wrapper" data-testid="biconnector-dashboard-rebind-required">
 	<div class="biconnector-link-superset-content">
 		<div class="biconnector-link-superset-icon"></div>
-		<div class="biconnector-link-superset-title">
+		<h2 class="biconnector-link-superset-title">
 			<?= Loc::getMessage('BICONNECTOR_SUPERSET_DASHBOARD_CONTROLLER_REBIND_SUPERSET_TITLE') ?>
-		</div>
+		</h2>
 		<?php
 			if ($isAdmin):
 		?>
@@ -62,6 +63,16 @@ if ($isAdmin)
 		?>
 	</div>
 </div>
+
+<script>
+	BX.ready(() => {
+		BX.UI.Accessibility.LiveAnnouncer.announce(
+			<?= \Bitrix\Main\Web\Json::encode(
+				(string)Loc::getMessage('BICONNECTOR_SUPERSET_DASHBOARD_CONTROLLER_REBIND_SUPERSET_TITLE'),
+			) ?>,
+		);
+	});
+</script>
 
 <?php
 	if ($isAdmin):

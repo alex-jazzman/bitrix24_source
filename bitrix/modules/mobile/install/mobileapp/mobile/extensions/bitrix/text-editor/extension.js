@@ -3,6 +3,7 @@
  */
 jn.define('text-editor', (require, exports, module) => {
 	const { Type } = require('type');
+	const { createAttachmentActions, getAttachmentFileId } = require('text-editor/src/attachment-actions');
 	const { TextInputComponent } = require('text-editor/components/text-input');
 	const { ToolbarComponent } = require('text-editor/components/toolbar');
 	const { EntitySelector } = require('text-editor/entity-selector');
@@ -652,9 +653,11 @@ jn.define('text-editor', (require, exports, module) => {
 		{
 			if (Type.isPlainObject(file))
 			{
-				const fileId = file.id.startsWith('mobile')
-					? (file.token || file.serverFileId || file.id)
-					: file.id;
+				const fileId = getAttachmentFileId(file);
+				if (Type.isNil(fileId))
+				{
+					return;
+				}
 
 				const sourceNode = scheme.createElement({
 					name: 'disk',
@@ -855,37 +858,11 @@ jn.define('text-editor', (require, exports, module) => {
 		{
 			const menu = new ContextMenu({
 				title: Loc.getMessage('MOBILEAPP_TEXT_EDITOR_FILE_MENU_TITLE'),
-				actions: [
-					this.isInsertToTextAllowed() && {
-						id: 'insert-to-text',
-						title: Loc.getMessage('MOBILEAPP_TEXT_EDITOR_FILE_INSERT_TO_TEXT'),
-						onClickCallback: () => {
-							const currentFile = file.files.find((item) => {
-								return item.id === file.id;
-							});
-
-							void this.onInsertAttachmentIntoText(currentFile);
-						},
-					},
-					{
-						id: 'show-file',
-						title: Loc.getMessage('MOBILEAPP_TEXT_EDITOR_FILE_SHOW'),
-						onClickCallback: () => {
-							void TextEditor.openFileViewer({
-								path: file.url,
-								name: file.name,
-								type: file.fileType,
-							});
-						},
-					},
-					!file.readOnly && {
-						id: 'remove',
-						title: Loc.getMessage('MOBILEAPP_TEXT_EDITOR_FILE_REMOVE'),
-						onClickCallback: () => {
-							file.onDeleteAttachmentItem();
-						},
-					},
-				].filter(Boolean),
+				actions: createAttachmentActions(file, {
+					allowInsertToText: this.isInsertToTextAllowed(),
+					onInsertAttachmentIntoText: (currentFile) => this.onInsertAttachmentIntoText(currentFile),
+					openFileViewer: (currentFile) => TextEditor.openFileViewer(currentFile),
+				}),
 				onClose: () => {
 					this.getTextInput().focus();
 				},

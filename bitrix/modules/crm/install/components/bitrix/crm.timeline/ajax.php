@@ -310,31 +310,18 @@ elseif($action == 'COMPLETE_WAIT')
 		__CrmTimelineEndResponse(array('ERROR' => GetMessage('CRM_WAIT_ACTION_INVALID_REQUEST_DATA')));
 	}
 
-	$ownerTypeID = isset($data['OWNER_TYPE']) ? (int)$data['OWNER_TYPE_ID'] : 0;
-	$ownerID = isset($data['OWNER_ID']) ? (int)$data['OWNER_ID'] : 0;
-
-	if(!CCrmOwnerType::IsDefined($ownerTypeID) || $ownerID < 0)
+	$fields = \Bitrix\Crm\Pseudoactivity\WaitEntry::getByID($ID);
+	if(!is_array($fields))
 	{
-		$fields = \Bitrix\Crm\Pseudoactivity\WaitEntry::getByID($ID);
-		if(!is_array($fields))
-		{
-			__CrmTimelineEndResponse(array('ERROR' => GetMessage('CRM_WAIT_ACTION_ITEM_NOT_FOUND')));
-		}
-
-		$ownerTypeID = isset($fields['OWNER_TYPE_ID']) ? (int)$fields['OWNER_TYPE_ID'] : 0;
-		$ownerID = isset($data['OWNER_ID']) ? (int)$data['OWNER_ID'] : 0;
+		__CrmTimelineEndResponse(array('ERROR' => GetMessage('CRM_WAIT_ACTION_ITEM_NOT_FOUND')));
 	}
 
-	$userPermissions = CCrmPerms::GetCurrentUserPermissions();
-	if(!\Bitrix\Crm\Security\EntityAuthorization::checkUpdatePermission($ownerTypeID, $ownerID))
+	$ownerTypeID = isset($fields['OWNER_TYPE_ID']) ? intval($fields['OWNER_TYPE_ID']) : CCrmOwnerType::Undefined;
+	$ownerID = isset($fields['OWNER_ID']) ? intval($fields['OWNER_ID']) : 0;
+
+	if(!CCrmOwnerType::IsDefined($ownerTypeID) || $ownerID <= 0)
 	{
 		__CrmTimelineEndResponse(array('ERROR' => GetMessage('CRM_PERMISSION_DENIED')));
-	}
-
-	if(!CCrmOwnerType::IsDefined($ownerTypeID) || $ownerID > 0)
-	{
-		$ownerTypeID = isset($fields['OWNER_TYPE_ID']) ? intval($fields['OWNER_TYPE_ID']) : CCrmOwnerType::Undefined;
-		$ownerID = isset($fields['OWNER_ID']) ? intval($fields['OWNER_ID']) : 0;
 	}
 
 	$userPermissions = CCrmPerms::GetCurrentUserPermissions();
@@ -371,19 +358,18 @@ elseif($action == 'POSTPONE_WAIT')
 		__CrmTimelineEndResponse(array('ERROR' => 'Invalid data!'));
 	}
 
-	$ownerTypeID = isset($data['OWNER_TYPE']) ? (int)$data['OWNER_TYPE_ID'] : 0;
-	$ownerID = isset($data['OWNER_ID']) ? (int)$data['OWNER_ID'] : 0;
-
-	if(!CCrmOwnerType::IsDefined($ownerTypeID) || $ownerID < 0)
+	$fields = \Bitrix\Crm\Pseudoactivity\WaitEntry::getByID($ID);
+	if(!is_array($fields))
 	{
-		$fields = \Bitrix\Crm\Pseudoactivity\WaitEntry::getByID($ID);
-		if(!is_array($fields))
-		{
-			__CrmTimelineEndResponse(array('ERROR' => GetMessage('CRM_WAIT_ACTION_ITEM_NOT_FOUND')));
-		}
+		__CrmTimelineEndResponse(array('ERROR' => GetMessage('CRM_WAIT_ACTION_ITEM_NOT_FOUND')));
+	}
 
-		$ownerTypeID = isset($fields['OWNER_TYPE_ID']) ? (int)$fields['OWNER_TYPE_ID'] : 0;
-		$ownerID = isset($data['OWNER_ID']) ? (int)$data['OWNER_ID'] : 0;
+	$ownerTypeID = isset($fields['OWNER_TYPE_ID']) ? (int)$fields['OWNER_TYPE_ID'] : CCrmOwnerType::Undefined;
+	$ownerID = isset($fields['OWNER_ID']) ? (int)$fields['OWNER_ID'] : 0;
+
+	if(!CCrmOwnerType::IsDefined($ownerTypeID) || $ownerID <= 0)
+	{
+		__CrmTimelineEndResponse(array('ERROR' => GetMessage('CRM_PERMISSION_DENIED')));
 	}
 
 	$userPermissions = CCrmPerms::GetCurrentUserPermissions();

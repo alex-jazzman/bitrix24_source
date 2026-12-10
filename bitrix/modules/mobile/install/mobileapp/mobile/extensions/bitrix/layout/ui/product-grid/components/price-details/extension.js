@@ -5,6 +5,7 @@ jn.define('layout/ui/product-grid/components/price-details', (require, exports, 
 	const { Loc } = require('loc');
 	const AppTheme = require('apptheme');
 	const { Money, MoneyView } = require('layout/ui/money');
+	const { Typography } = require('tokens');
 
 	class PriceDetails extends LayoutComponent
 	{
@@ -100,14 +101,14 @@ jn.define('layout/ui/product-grid/components/price-details', (require, exports, 
 					renderAmount: (formattedAmount) => Text({
 						text: formattedAmount,
 						style: {
-							fontSize: 18,
+							...Typography.text1Accent.getValue(),
 							color: AppTheme.colors.base2,
 						},
 					}),
 					renderCurrency: (formattedCurrency) => Text({
 						text: formattedCurrency,
 						style: {
-							fontSize: 18,
+							...Typography.text1Accent.getValue(),
 							color: AppTheme.colors.base3,
 						},
 					}),
@@ -150,7 +151,7 @@ jn.define('layout/ui/product-grid/components/price-details', (require, exports, 
 	{
 		style = {
 			color: AppTheme.colors.base4,
-			fontSize: 18,
+			...Typography.text1Accent.getValue(),
 			...style,
 		};
 

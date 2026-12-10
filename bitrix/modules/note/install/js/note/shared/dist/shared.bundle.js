@@ -1,56 +1,40 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_core_events, ui_notification, note_ui_documentList, note_sidebar) {
+(function (exports, main_core, main_core_events, ui_notification, note_ui_documentList, note_sidebar, note_ui_notify, note_ui_mobileBridge, note_client) {
 	'use strict';
 
 	const ACTION_LIST = 'note.infrastructure.DocumentController.listSharedWithMe';
 	class SharedService {
+		// The page builds the service itself, so the client comes from the module point of note.client.
+		#client = note_client.getNoteClient();
 		async list({
 			limit = 50,
 			afterCursor = null
 		} = {}) {
-			try {
-				const response = await main_core.ajax.runAction(ACTION_LIST, {
-					data: {
-						limit,
-						afterCursor: afterCursor || null
-					}
-				});
-				const data = response?.data ?? {};
-				const documents = Array.isArray(data.documents) ? data.documents : [];
-				return {
-					items: documents.map(doc => ({
-						id: Number(doc.id) || 0,
-						parentId: doc.parentId == null ? null : Number(doc.parentId),
-						title: String(doc.title || ''),
-						position: Number(doc.position) || 0,
-						updatedAt: doc.updatedAt ? String(doc.updatedAt) : null,
-						hasChildren: Boolean(doc.hasChildren),
-						excerpt: String(doc.excerpt || ''),
-						author: main_core.Type.isPlainObject(doc.author) ? {
-							id: Number(doc.author.id) || 0,
-							name: String(doc.author.name || ''),
-							photoUrl: doc.author.photoUrl ? String(doc.author.photoUrl) : null,
-							isSystem: doc.author.isSystem === true
-						} : null
-					})),
-					nextCursor: main_core.Type.isPlainObject(data.nextCursor) ? data.nextCursor : null
-				};
-			} catch (error) {
-				throw new Error(this.#extractErrorMessage(error));
-			}
-		}
-		#extractErrorMessage(error) {
-			if (main_core.Type.isPlainObject(error)) {
-				const firstError = error?.errors?.[0]?.message;
-				if (main_core.Type.isStringFilled(firstError)) {
-					return firstError;
-				}
-				if (main_core.Type.isStringFilled(error.message)) {
-					return error.message;
-				}
-			}
-			return 'Shared list request failed';
+			const data = await this.#client.run(ACTION_LIST, {
+				limit,
+				afterCursor: afterCursor || null
+			});
+			const documents = main_core.Type.isPlainObject(data) && Array.isArray(data.documents) ? data.documents : [];
+			return {
+				items: documents.map(doc => ({
+					id: Number(doc.id) || 0,
+					parentId: doc.parentId == null ? null : Number(doc.parentId),
+					title: String(doc.title || ''),
+					position: Number(doc.position) || 0,
+					updatedAt: doc.updatedAt ? String(doc.updatedAt) : null,
+					hasChildren: Boolean(doc.hasChildren),
+					excerpt: String(doc.excerpt || ''),
+					author: main_core.Type.isPlainObject(doc.author) ? {
+						id: Number(doc.author.id) || 0,
+						name: String(doc.author.name || ''),
+						photoUrl: doc.author.photoUrl ? String(doc.author.photoUrl) : null,
+						color: doc.author.color ? String(doc.author.color) : null,
+						isSystem: doc.author.isSystem === true
+					} : null
+				})),
+				nextCursor: main_core.Type.isPlainObject(data?.nextCursor) ? data.nextCursor : null
+			};
 		}
 	}
 
@@ -97,6 +81,13 @@ this.BX = this.BX || {};
 			},
 			emptyHint() {
 				return main_core.Loc.getMessage('NOTE_SHARED_PAGE_EMPTY_HINT') || '';
+			},
+			// The page has no buttons: its only crumb leads to itself and is hidden on the phone.
+			shellHeaderInput() {
+				return {
+					title: this.titleText,
+					buttons: []
+				};
 			}
 		},
 		created() {
@@ -105,6 +96,8 @@ this.BX = this.BX || {};
 			this.handlePullEvent = event => this.onPullEvent(event);
 			main_core_events.EventEmitter.subscribe(note_sidebar.NoteEvent.PULL_EVENT, this.handlePullEvent);
 			void this.loadPage(false);
+			this.shellHeader = note_ui_mobileBridge.createPageShellHeader('shared');
+			this.shellHeader.apply(this.shellHeaderInput);
 		},
 		beforeUnmount() {
 			if (this.refetchTimer) {
@@ -115,6 +108,8 @@ this.BX = this.BX || {};
 				main_core_events.EventEmitter.unsubscribe(note_sidebar.NoteEvent.PULL_EVENT, this.handlePullEvent);
 				this.handlePullEvent = null;
 			}
+			this.shellHeader?.release();
+			this.shellHeader = null;
 		},
 		methods: {
 			goRoot() {
@@ -189,7 +184,7 @@ this.BX = this.BX || {};
 				if (!main_core.Type.isStringFilled(message)) {
 					return;
 				}
-				BX.UI.Notification.Center.notify({
+				note_ui_notify.notifyError({
 					content: message,
 					position: 'top-right'
 				});
@@ -233,5 +228,5 @@ this.BX = this.BX || {};
 
 	exports.NoteSharedPageComponent = NoteSharedPageComponent;
 
-})(this.BX.Note = this.BX.Note || {}, BX, BX.Event, BX.UI.Notification, BX.Note.Ui, BX.Note.Sidebar);
+})(this.BX.Note = this.BX.Note || {}, BX, BX.Event, BX.UI.Notification, BX.Note.Ui, BX.Note.Sidebar, BX.Note.Ui, BX.Note.Ui, BX.Note);
 //# sourceMappingURL=shared.bundle.js.map

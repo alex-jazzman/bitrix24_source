@@ -8,3 +8,6 @@ export type RequestButtonMetaData = {
 export type UrlButtonMetaData = {
 	callback: () => void,
 }
+export type ActionButtonMetaData = {
+	callback: (arg: object) => Promise<{ status: string }> | null,
+}

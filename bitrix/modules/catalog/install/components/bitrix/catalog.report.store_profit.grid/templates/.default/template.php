@@ -12,7 +12,10 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
-\Bitrix\Main\UI\Extension::load(['ui.design-tokens']);
+use Bitrix\Main\Localization\Loc;
+use Bitrix\Main\Web\Json;
+
+\Bitrix\Main\UI\Extension::load(['ui.design-tokens', 'catalog.store-a11y']);
 
 if (!empty($arResult['ERROR_MESSAGES']) && is_array($arResult['ERROR_MESSAGES'])): ?>
 	<?php foreach($arResult['ERROR_MESSAGES'] as $error):?>
@@ -30,9 +33,10 @@ foreach ($arResult['GRID']['ROWS'] as &$row)
 	{
 		$storeId = (int)($row['columns']['STORE_ID'] ?? 0);
 		$row['columns']['TITLE'] =
-			'<a class="store-report-link" onclick="BX.Catalog.Report.StoreProfit.StoreGrid.Instance.openStoreProductListGrid('
+			'<a href="#" class="store-report-link"'
+			. ' onclick="BX.Catalog.Report.StoreProfit.StoreGrid.Instance.openStoreProductListGrid('
 			. $storeId
-			. ')">'
+			. '); return false;">'
 			. $row['columns']['TITLE']
 			. '</a>'
 		;
@@ -51,9 +55,14 @@ $storeGridParams = [
 	'productListSliderUrl' => $arResult['PRODUCT_LIST_SLIDER_URL'],
 	'gridId' => $arResult['GRID']['GRID_ID'],
 ];
+$sliderTitleCode = 'CATALOG_REPORT_STORE_PROFIT_PRODUCTS_SLIDER_ARIA';
 ?>
 
 <script>
+	BX.message(<?= Json::encode([
+		$sliderTitleCode => Loc::getMessage($sliderTitleCode),
+	]) ?>);
+
 	function onBeforeDialogSearch(event)
 	{
 		const dialog = event.target;

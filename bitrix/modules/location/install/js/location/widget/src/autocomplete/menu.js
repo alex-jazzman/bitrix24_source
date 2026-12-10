@@ -1,4 +1,6 @@
 import {Menu as MainMenu} from 'main.popup';
+import {Dom} from 'main.core';
+import type {MenuItem} from 'main.popup';
 import './css/menu.css';
 import MenuBottom from './menubottom';
 
@@ -6,6 +8,7 @@ export default class Menu extends MainMenu
 {
 	choseItemIdx = -1;
 	#bottom;
+	#activeDescendantOwner = null;
 
 	constructor(options)
 	{
@@ -17,6 +20,55 @@ export default class Menu extends MainMenu
 		this.layout.menuContainer.appendChild(
 			this.#bottom.render()
 		);
+
+		// The suggestions are the popup list of a combobox, which is a listbox rather than a menu
+		Dom.attr(this.getPopupWindow().getPopupContainer(), 'role', 'listbox');
+
+		this.getPopupWindow().subscribe('onShow', () => this.#setActiveDescendant(this.#getChosenItemNode()));
+		this.getPopupWindow().subscribe('onClose', () => this.#setActiveDescendant(null));
+		this.getPopupWindow().subscribe('onDestroy', () => this.#setActiveDescendant(null));
+	}
+
+	/**
+	 * DOM focus stays in this node while the arrows move the highlight,
+	 * so the highlighted option is exposed through its aria-activedescendant.
+	 */
+	setActiveDescendantOwner(node: ?Element): void
+	{
+		this.#setActiveDescendant(null);
+		this.#activeDescendantOwner = node || null;
+	}
+
+	#setActiveDescendant(optionNode: ?Element): void
+	{
+		if (this.#activeDescendantOwner)
+		{
+			Dom.attr(this.#activeDescendantOwner, 'aria-activedescendant', optionNode?.id || null);
+		}
+	}
+
+	#getChosenItemNode(): ?Element
+	{
+		const node = this.getChosenItem()?.layout.item;
+
+		// the chosen index survives clearItems(), so only a still highlighted option counts
+		return node?.getAttribute('aria-selected') === 'true' ? node : null;
+	}
+
+	addMenuItem(menuItemJson: Object, targetItemId: ?string): ?MenuItem
+	{
+		const menuItem = super.addMenuItem(menuItemJson, targetItemId);
+		const node = menuItem && !menuItem.delimiter ? menuItem.getLayout().item : null;
+
+		if (node)
+		{
+			Dom.attr(node, {
+				role: 'option',
+				id: node.id || `${this.getPopupWindow().getPopupContainer().id}-option-${menuItem.getId()}`,
+			});
+		}
+
+		return menuItem;
 	}
 
 	isMenuEmpty(): boolean
@@ -90,7 +142,10 @@ export default class Menu extends MainMenu
 			if(item && item.layout.item)
 			{
 				item.layout.item.classList.add('highlighted');
+				Dom.attr(item.layout.item, 'aria-selected', item.delimiter ? null : 'true');
 			}
+
+			this.#setActiveDescendant(this.#getChosenItemNode());
 		}
 	}
 
@@ -103,7 +158,10 @@ export default class Menu extends MainMenu
 			if(item && item.layout.item)
 			{
 				item.layout.item.classList.remove('highlighted');
+				Dom.attr(item.layout.item, 'aria-selected', null);
 			}
+
+			this.#setActiveDescendant(null);
 		}
 	}
 
@@ -131,6 +189,8 @@ export default class Menu extends MainMenu
 		{
 			this.removeMenuItem(this.menuItems[0].id);
 		}
+
+		this.#setActiveDescendant(null);
 	}
 
 	isShown(): boolean

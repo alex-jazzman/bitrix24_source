@@ -19,6 +19,7 @@ class UserOtpStatusService
 	private OtpSettings $otpSettings;
 	private OtpUserProvider $otpUserProvider;
 	private UserRepository $userRepository;
+	private OtpGraceDeadlineResolver $graceDeadlineResolver;
 	private bool $isMandatory;
 	private bool $isMandatoryPush;
 	private PromoteMode $promoteMode;
@@ -36,7 +37,9 @@ class UserOtpStatusService
 
 		$this->isMandatory = $this->otpSettings->isMandatoryUsing();
 		$this->isMandatoryPush = $this->isMandatory && $this->otpSettings->isDefaultTypePush();
-		$this->promoteMode = ($mobilePush ?? MobilePush::createByDefault())->getPromoteMode();
+		$mobilePush ??= MobilePush::createByDefault();
+		$this->promoteMode = $mobilePush->getPromoteMode();
+		$this->graceDeadlineResolver = new OtpGraceDeadlineResolver($mobilePush);
 	}
 
 	public function getStatus(UserOtp $otpInfo, bool $isActiveUser = true, bool $isMandatoryForUser = false): UserOtpStatus
@@ -74,17 +77,29 @@ class UserOtpStatusService
 			return UserOtpStatus::Enabled;
 		}
 
-		if ($isMandatoryForUser)
+		if ($this->isMandatoryExempted($otpInfo, $isActiveUser, $isMandatoryForUser))
 		{
-			if ($otpInfo->isMandatorySkipped && $otpInfo->dateDeactivate === null)
-			{
-				return UserOtpStatus::Disabled;
-			}
+			return UserOtpStatus::MandatoryExempted;
+		}
 
+		if ($this->isMandatory && $isMandatoryForUser)
+		{
 			return UserOtpStatus::EnableRequired;
 		}
 
 		return UserOtpStatus::Disabled;
+	}
+
+	private function isMandatoryExempted(UserOtp $otpInfo, bool $isActiveUser, bool $isMandatoryForUser): bool
+	{
+		return $this->otpSettings->isAvailable()
+			&& $isActiveUser
+			&& $this->isMandatory
+			&& $isMandatoryForUser
+			&& !$otpInfo->isActive
+			&& $otpInfo->isMandatorySkipped === true
+			&& $otpInfo->dateDeactivate === null
+		;
 	}
 
 	/**
@@ -119,7 +134,7 @@ class UserOtpStatusService
 			$isMandatory = isset($mandatoryUserIds[$userId]);
 
 			$status = $this->getStatus($otpInfo, $isActive, $isMandatory);
-			$graceDate = $this->resolveEffectiveGraceDate($status, $globalGraceDate, $otpInfo->dateDeactivate);
+			$graceDate = $this->resolveEffectiveGraceDate($status, $globalGraceDate, $otpInfo);
 
 			$result[$userId] = new UserOtpStatusInfo($status, $graceDate);
 		}
@@ -138,13 +153,20 @@ class UserOtpStatusService
 	private function resolveEffectiveGraceDate(
 		UserOtpStatus $status,
 		?DateTime $globalGraceDate,
-		?DateTime $personalGraceDate,
+		UserOtp $otpInfo,
 	): ?DateTime
 	{
 		if (!in_array($status, [UserOtpStatus::UpdateRequired, UserOtpStatus::EnableRequired], true))
 		{
 			return null;
 		}
+
+		if ($status === UserOtpStatus::EnableRequired && !$otpInfo->isInitialized)
+		{
+			return $this->graceDeadlineResolver->resolve($otpInfo);
+		}
+
+		$personalGraceDate = $otpInfo->dateDeactivate;
 
 		if ($status === UserOtpStatus::EnableRequired && $personalGraceDate === null)
 		{
@@ -195,6 +217,7 @@ class UserOtpStatusService
 		if ($this->isMandatory)
 		{
 			$statuses[] = UserOtpStatus::EnableRequired;
+			$statuses[] = UserOtpStatus::MandatoryExempted;
 		}
 
 		$statuses[] = UserOtpStatus::Disabled;
@@ -229,7 +252,29 @@ class UserOtpStatusService
 			return 0;
 		}
 
-		return count($this->userRepository->getActiveConfirmedUserIds($needAttention));
+		$activeUserIds = $this->userRepository->getActiveConfirmedUserIds($needAttention);
+		if (empty($activeUserIds))
+		{
+			return 0;
+		}
+
+		$otpByUserId = $this->otpUserProvider->getOtpDataByUserIds($activeUserIds);
+		$count = 0;
+		foreach ($activeUserIds as $userId)
+		{
+			$otpInfo = $otpByUserId[$userId] ?? new UserOtp(
+				userId: $userId,
+				isActive: false,
+				isInitialized: false,
+			);
+
+			if ($this->getStatus($otpInfo, isActiveUser: true, isMandatoryForUser: true) !== UserOtpStatus::MandatoryExempted)
+			{
+				$count++;
+			}
+		}
+
+		return $count;
 	}
 
 	private function getAllMandatoryUserIds(): array

@@ -12,45 +12,57 @@ import {RequestSender} from '../utility/request.sender';
 import {TagSearcher} from '../utility/tag.searcher';
 
 import {Entity} from '../entity/entity';
+import type {PlanBuilder} from '../view/plan/plan.builder';
 
 type Params = {
 	requestSender: RequestSender,
+	planBuilder: PlanBuilder,
 	entityStorage: EntityStorage,
 	entityCounters: EntityCounters,
 	tagSearcher: TagSearcher,
 	itemMover: ItemMover,
 	currentUserId: number,
-	groupId: number,
-	requestPlacementResync: (force?: boolean) => void,
+	groupId: number
 }
 
 type PushParams = {
 	id: number,
 	groupId: number,
-	tmpId?: string
+	tmpId?: string,
+	requestId?: string,
 }
+
+const REQUEST_ID_TO_SKIP_UPDATE_TTL = 10000;
 
 export class PullItem
 {
+	#pendingItemUpdates: Map<number, number> = new Map();
+
 	constructor(params: Params)
 	{
 		this.requestSender = params.requestSender;
+		this.planBuilder = params.planBuilder;
 		this.entityStorage = params.entityStorage;
 		this.entityCounters = params.entityCounters;
 		this.tagSearcher = params.tagSearcher;
 		this.itemMover = params.itemMover;
 		this.currentUserId = params.currentUserId;
 		this.groupId = params.groupId;
-		this.requestPlacementResync = params.requestPlacementResync;
 
 		this.listToAddAfterUpdate = new Set();
 
 		this.listIdsToSkipAdding = new Set();
 		this.listIdsToSkipUpdating = new Set();
+		this.itemRequestIdsToSkipUpdating = new Map();
+		this.itemUpdateRevisions = new Map();
 		this.listIdsToSkipRemoving = new Set();
 		this.listIdsToSkipSorting = new Set();
+		this.itemDataRequestIds = new Map();
+		this.itemSortRequestIds = new Map();
+		this.itemDataRequestCounter = 0;
 		this.pendingHierarchyRequests = new Map();
 		this.pendingParentDataRequests = new Map();
+		this.pendingFamilyRecoveries = new Map();
 
 		this.itemMover.subscribe('calculateSort', this.onCalculateSort.bind(this));
 	}
@@ -66,18 +78,9 @@ export class PullItem
 			itemAdded: this.onItemAdded.bind(this),
 			itemUpdated: this.onItemUpdated.bind(this),
 			itemRemoved: this.onItemRemoved.bind(this),
-			itemPlacementChanged: this.onPlacementChanged.bind(this),
 			itemSortUpdated: this.onItemSortUpdated.bind(this),
 			comment_add: this.onCommentAdd.bind(this)
 		};
-	}
-
-	onPlacementChanged(params: PushParams): void
-	{
-		if (this.groupId === params.groupId)
-		{
-			this.requestPlacementResync();
-		}
 	}
 
 	onItemAdded(params: PushParams)
@@ -87,11 +90,13 @@ export class PullItem
 			return;
 		}
 
+		this.invalidateItemsLoad([this.entityStorage.findEntityByItemId(params.id)]);
+		const requestId = this.registerItemDataRequest([params.id]);
 		this.invalidatePendingHierarchyRequest(params.id);
 		const parentRequest = this.beginParentDataRequest(params.id);
 		this.setDelayedAdd(params.id);
 
-		this.externalAdd(params.id)
+		return this.externalAdd(params.id)
 			.finally(() => this.cleanDelayedAdd(params.id))
 			.then(() => {
 				if (!this.isCurrentParentDataRequest(params.id, parentRequest))
@@ -103,7 +108,10 @@ export class PullItem
 					itemIds: [params.id]
 				})
 					.then((response) => {
-						if (!this.isCurrentParentDataRequest(params.id, parentRequest))
+						if (
+							!this.isLatestItemDataRequest(params.id, requestId)
+							|| !this.isCurrentParentDataRequest(params.id, parentRequest)
+						)
 						{
 							return;
 						}
@@ -112,7 +120,7 @@ export class PullItem
 							.find((itemData: ItemParams) => itemData.id === params.id)
 						;
 						const item = Item.buildItem(itemData);
-						this.addItemToEntity(item);
+						return this.addItemToEntity(item, parentRequest);
 					})
 					.catch((response) => {})
 				;
@@ -124,55 +132,134 @@ export class PullItem
 
 	onItemUpdated(params: PushParams)
 	{
-		if (this.groupId !== params.groupId)
+		return this.onItemsUpdated([params]);
+	}
+
+	onItemsUpdated(items: Array<PushParams>)
+	{
+		const groupItems = items.filter((params: PushParams) => this.groupId === params.groupId);
+		if (groupItems.length === 0)
 		{
-			return;
+			return Promise.resolve();
 		}
 
-		this.invalidatePendingHierarchyRequest(params.id);
-		const parentRequest = this.beginParentDataRequest(params.id);
-		this.requestSender.getItemData({
-			itemIds: [params.id]
+		this.invalidateItemsLoad(
+			groupItems.map((params: PushParams) => this.entityStorage.findEntityByItemId(params.id)),
+		);
+
+		const updates = new Map();
+		groupItems.forEach((params: PushParams) => {
+			if (this.needSkipRequestUpdate(params))
+			{
+				return;
+			}
+			this.invalidatePendingHierarchyRequest(params.id);
+			const parentRequest = this.beginParentDataRequest(params.id);
+
+			const skipUpdate = this.listIdsToSkipUpdating.delete(params.id) && !this.#pendingItemUpdates.has(params.id);
+			const revision = this.increaseItemUpdateRevision(params.id);
+			if (!skipUpdate)
+			{
+				this.#pendingItemUpdates.set(params.id, revision);
+			}
+
+			updates.set(params.id, {
+				params,
+				parentRequest,
+				revision,
+				skipUpdate,
+			});
+		});
+
+		if (updates.size === 0)
+		{
+			return Promise.resolve();
+		}
+
+		const itemIds = [...updates.keys()];
+		const requestId = this.registerItemDataRequest(itemIds);
+		const batch = updates.size > 1 ? { invalidatedItemIds: new Set() } : null;
+		if (batch)
+		{
+			this.pendingSortHierarchyBatches = this.pendingSortHierarchyBatches || new Set();
+			this.pendingSortHierarchyBatches.add(batch);
+		}
+
+		return this.requestSender.getItemData({
+			itemIds,
 		})
 			.then((response) => {
-				if (!this.isCurrentParentDataRequest(params.id, parentRequest))
-				{
-					return;
-				}
+			const pendingItemOperations = [];
 
-				const itemData = response.data
-					.find((itemData: ItemParams) => itemData.id === params.id)
-				;
-				const item = Item.buildItem(itemData);
-
-				if (this.isDelayedAdd(item.getId()))
-				{
-					this.cleanDelayedAdd(item.getId());
-
-					if (this.needSkipAdd(params.tmpId))
+				const parentsToReconcile = [];
+				response.data.forEach((itemData: ItemParams) => {
+					if (!this.isLatestItemDataRequest(itemData.id, requestId))
 					{
-						this.cleanSkipAdd(params.tmpId);
+						return;
+					}
+
+					const update = updates.get(itemData.id);
+					if (
+						!update
+						|| this.getItemUpdateRevision(itemData.id) !== update.revision
+						|| !this.isCurrentParentDataRequest(itemData.id, update.parentRequest)
+					)
+					{
+						return;
+					}
+
+					const item = Item.buildItem(itemData);
+					if (this.isDelayedAdd(item.getId()))
+					{
+						this.cleanDelayedAdd(item.getId());
+
+						if (this.needSkipAdd(update.params.tmpId))
+						{
+							this.cleanSkipAdd(update.params.tmpId);
+
+							return;
+						}
+
+						pendingItemOperations.push(this.addItemToEntity(item, update.parentRequest));
 
 						return;
 					}
 
-					this.addItemToEntity(item);
+					const visibleItem = this.entityStorage.findItemByItemId(item.getId());
+					const visibleParent = Boolean(visibleItem && !visibleItem.isSubTask() && !item.isSubTask());
+					const batchHierarchy = Boolean(batch && visibleParent);
+					if (!update.skipUpdate)
+					{
+						pendingItemOperations.push(this.updateItem(item, visibleItem, !batchHierarchy, update.parentRequest));
+					}
+					if (batchHierarchy)
+					{
+						parentsToReconcile.push(item);
+					}
+					else if (update.skipUpdate && visibleParent)
+					{
+						pendingItemOperations.push(this.reconcileVisibleSubTasks(item));
+					}
+				});
 
-					return;
-				}
-
-				if (this.needSkipUpdate(item))
-				{
-					this.cleanSkipUpdate(item);
-					this.reconcileVisibleSubTasks(item);
-
-					return;
-				}
-
-				this.updateItem(item);
+				return Promise.all(pendingItemOperations).then(() => (
+					batch ? this.reconcileVisibleSubTasksBatch(parentsToReconcile, batch) : undefined
+				));
 			})
 			.catch((response) => {})
-			.finally(() => this.finishParentDataRequest(params.id, parentRequest))
+			.finally(() => {
+				if (batch)
+				{
+					this.pendingSortHierarchyBatches.delete(batch);
+				}
+				updates.forEach((update, itemId: number) => {
+					this.finishParentDataRequest(itemId, update.parentRequest);
+					if (this.#pendingItemUpdates.get(itemId) === update.revision)
+					{
+						this.#pendingItemUpdates.delete(itemId);
+					}
+				});
+			})
 		;
 	}
 
@@ -183,6 +270,9 @@ export class PullItem
 			return;
 		}
 
+		this.registerItemDataRequest([params.id]);
+		this.registerItemSortRequest([params.id]);
+		this.invalidateItemsLoad([this.entityStorage.findEntityByItemId(params.id)]);
 		this.invalidatePendingHierarchyRequest(params.id);
 		if (this.needSkipRemove(params.id))
 		{
@@ -192,104 +282,196 @@ export class PullItem
 		}
 
 		const item = this.entityStorage.findItemByItemId(params.id);
-		const wasParentTask = item?.isParentTask() ?? false;
 		if (item)
 		{
 			const entity = this.entityStorage.findEntityByItemId(item.getId());
+			const focusSnapshot = this.itemMover.takeFocusedItemSnapshot(item, entity);
+			if (!item.isSubTask())
+			{
+				entity.adjustNumberTasks(-1);
+			}
 			entity.removeItem(item);
 			item.removeYourself();
+			this.itemMover.restoreFocusAfterExternalChange(focusSnapshot);
 
 			this.updateEntityCounters(entity);
 		}
-		this.requestPlacementResync(wasParentTask);
 	}
 
 	onItemSortUpdated(itemsSortInfo: ItemsSortInfo)
 	{
+		const itemIdsToSort = Object.entries(itemsSortInfo)
+			.filter(([, info]) => !this.needSkipSort(info.tmpId) && !info.normalized)
+			.map(([itemId]) => parseInt(itemId, 10))
+		;
+		const requestId = this.registerItemSortRequest(itemIdsToSort);
+		const parentRequests = new Map();
+		itemIdsToSort.forEach((itemId) => {
+			this.invalidatePendingHierarchyRequest(itemId);
+			parentRequests.set(itemId, this.beginParentDataRequest(itemId));
+		});
+		const normalizationEntityIds = new Set();
+		Object.values(itemsSortInfo).forEach((info) => {
+			if (
+				!this.needSkipSort(info.tmpId)
+				&& info.normalizationRequired
+				&& !Type.isUndefined(info.entityId)
+			)
+			{
+				normalizationEntityIds.add(info.entityId);
+			}
+		});
+
+		const normalizationEntities = [...normalizationEntityIds]
+			.map((entityId: number) => this.entityStorage.findEntityByEntityId(entityId))
+			.filter((entity: ?Entity) => Boolean(entity))
+		;
+		const syncLoadedItemsSort = () => Promise.all(
+			normalizationEntities.map((entity: Entity) => this.itemMover.syncLoadedItemsSort(entity))
+		);
+		const retryLoadedItemsSortSync = () => Promise.all(
+			normalizationEntities.map((entity: Entity) => this.itemMover.retryLoadedItemsSortSync(entity))
+		);
+
+		return syncLoadedItemsSort().then(
+			() => this.applyItemSortUpdated(itemsSortInfo, requestId, parentRequests),
+			() => {
+				return retryLoadedItemsSortSync()
+					.then(() => this.applyItemSortUpdated(itemsSortInfo, requestId, parentRequests))
+					.catch(() => {
+						this.clearItemSortRequest(itemIdsToSort, requestId);
+						parentRequests.forEach((request, itemId) => this.finishParentDataRequest(itemId, request));
+					})
+				;
+			}
+		)
+		;
+	}
+
+	applyItemSortUpdated(itemsSortInfo: ItemsSortInfo, requestId: ?number = null, parentRequests: ?Map = null)
+	{
+		if (!parentRequests)
+		{
+			parentRequests = new Map();
+			Object.entries(itemsSortInfo).forEach(([itemId, info]) => {
+				if (this.needSkipSort(info.tmpId) || info.normalized)
+				{
+					return;
+				}
+
+				const parsedItemId = parseInt(itemId, 10);
+				this.invalidatePendingHierarchyRequest(parsedItemId);
+				parentRequests.set(parsedItemId, this.beginParentDataRequest(parsedItemId));
+			});
+		}
 		const itemsInfoToSort = new Map();
 
 		Object.entries(itemsSortInfo).forEach(([itemId, info]) => {
 			if (!this.needSkipSort(info.tmpId))
 			{
-				itemsInfoToSort.set(parseInt(itemId, 10), info);
+				const parsedItemId = parseInt(itemId, 10);
+				if (info.normalized)
+				{
+					const loadedItem = this.entityStorage.findItemByItemId(parsedItemId);
+					if (loadedItem && !Type.isUndefined(info.sort))
+					{
+						loadedItem.setSort(info.sort);
+					}
+				}
+				else if (
+					parentRequests.has(parsedItemId)
+					&& this.isCurrentParentDataRequest(parsedItemId, parentRequests.get(parsedItemId))
+				)
+				{
+					itemsInfoToSort.set(parsedItemId, info);
+				}
 			}
-			this.cleanSkipRemove(info.tmpId);
+			this.cleanSkipSort(info.tmpId);
 		});
 
 		if (itemsInfoToSort.size === 0)
 		{
+			parentRequests.forEach((request, itemId) => this.finishParentDataRequest(itemId, request));
+
 			return;
 		}
 
+		this.invalidateItemsLoad(this.getEntitiesAffectedBySort(itemsInfoToSort));
+		const itemSortRequestId = requestId ?? this.registerItemSortRequest([...itemsInfoToSort.keys()]);
 		this.pendingSortHierarchyBatches = this.pendingSortHierarchyBatches || new Set();
-		const parentRequests = new Map();
-		itemsInfoToSort.forEach((info, itemId) => {
-			this.invalidatePendingHierarchyRequest(itemId);
-			parentRequests.set(itemId, this.beginParentDataRequest(itemId));
-		});
 		const batch = { invalidatedItemIds: new Set() };
 		this.pendingSortHierarchyBatches.add(batch);
 
-		this.requestSender.getItemData({
+		return this.requestSender.getItemData({
 			itemIds: [...itemsInfoToSort.keys()]
 		})
 			.then((response) => {
+				const pendingItemOperations = [];
+
 				const itemsToSort = new Map();
 				const freshItems = new Map();
-				const newItems = new Set();
 				response.data
 					.forEach((itemData: ItemParams) => {
 						if (
-							batch.invalidatedItemIds.has(String(itemData.id))
+							!this.isLatestItemSortRequest(itemData.id, itemSortRequestId)
+							|| batch.invalidatedItemIds.has(String(itemData.id))
+							|| !parentRequests.has(itemData.id)
 							|| !this.isCurrentParentDataRequest(itemData.id, parentRequests.get(itemData.id))
 						)
 						{
 							return;
 						}
+
 						const freshItem = Item.buildItem(itemData);
 						let item = this.entityStorage.findItemByItemId(itemData.id);
 						if (!item)
 						{
-							item = freshItem;
-							newItems.add(item.getId());
+							pendingItemOperations.push(this.addItemToEntity(freshItem, parentRequests.get(itemData.id)));
+
+							return;
+						}
+						else if (item.isSubTask() !== freshItem.isSubTask())
+						{
+							pendingItemOperations.push(this.updateItem(freshItem, item, false, parentRequests.get(item.getId())));
+							freshItems.set(freshItem.getId(), freshItem);
+
+							return;
+						}
+						else
+						{
+							item.updateYourself(freshItem);
 						}
 						itemsToSort.set(item.getId(), item);
 						freshItems.set(item.getId(), freshItem);
 					})
 				;
 				itemsToSort.forEach((item: Item) => {
-					const itemInfoToSort = itemsInfoToSort.get(item.getId());
 					if (item.isParentTask() && item.isShownSubTasks())
 					{
 						item.hideSubTasks();
 					}
-					item.setSort(itemInfoToSort.sort);
-
-					const sourceEntity = this.entityStorage.findEntityByEntityId(item.getEntityId());
+					const sourceEntity = this.entityStorage.findEntityByItemId(item.getId())
+						?? this.entityStorage.findEntityByEntityId(item.getEntityId());
 					if (sourceEntity)
 					{
-						const targetEntityId = (
-							Type.isUndefined(itemInfoToSort.entityId)
-								? item.getEntityId()
-								: itemInfoToSort.entityId
-						);
-						let targetEntity = this.entityStorage.findEntityByEntityId(targetEntityId);
+						let targetEntity = this.entityStorage.findEntityByEntityId(item.getEntityId());
 						if (!targetEntity || sourceEntity.getId() === targetEntity.getId())
 						{
 							targetEntity = sourceEntity;
 						}
+						const focusSnapshot = this.itemMover.takeFocusedItemSnapshot(item, sourceEntity);
 						this.itemMover.moveToPosition(sourceEntity, targetEntity, item);
+						this.itemMover.restoreFocusAfterExternalChange(focusSnapshot);
 					}
 
 					const freshItem = freshItems.get(item.getId());
 					if (item !== freshItem && freshItem.getSubTasksInfo())
 					{
 						item.setSubTasksInfo(freshItem.getSubTasksInfo());
-						item.setParentTask(freshItem.isParentTask() ? 'Y' : 'N');
 					}
 				});
 
-				return this.reconcileVisibleSubTasksBatch([...freshItems.values()], batch);
+				return Promise.all(pendingItemOperations).then(() => this.reconcileVisibleSubTasksBatch([...freshItems.values()], batch));
 			})
 			.catch((response) => {})
 			.finally(() => {
@@ -297,6 +479,43 @@ export class PullItem
 				parentRequests.forEach((request, itemId) => this.finishParentDataRequest(itemId, request));
 			})
 		;
+	}
+
+	registerItemDataRequest(itemIds: Array<number>): number
+	{
+		const requestId = ++this.itemDataRequestCounter;
+		itemIds.forEach((itemId) => this.itemDataRequestIds.set(Number(itemId), requestId));
+
+		return requestId;
+	}
+
+	registerItemSortRequest(itemIds: Array<number>): number
+	{
+		const requestId = ++this.itemDataRequestCounter;
+		itemIds.forEach((itemId) => this.itemSortRequestIds.set(Number(itemId), requestId));
+
+		return requestId;
+	}
+
+	clearItemSortRequest(itemIds: Array<number>, requestId: number)
+	{
+		itemIds.forEach((itemId) => {
+			const normalizedItemId = Number(itemId);
+			if (this.itemSortRequestIds.get(normalizedItemId) === requestId)
+			{
+				this.itemSortRequestIds.delete(normalizedItemId);
+			}
+		});
+	}
+
+	isLatestItemDataRequest(itemId: number, requestId: number): boolean
+	{
+		return this.itemDataRequestIds.get(Number(itemId)) === requestId;
+	}
+
+	isLatestItemSortRequest(itemId: number, requestId: number): boolean
+	{
+		return this.itemSortRequestIds.get(Number(itemId)) === requestId;
 	}
 
 	onCommentAdd(params)
@@ -326,7 +545,37 @@ export class PullItem
 		}
 	}
 
-	addItemToEntity(item: Item)
+	invalidateItemsLoad(entities: Array<?Entity>)
+	{
+		if (entities.length === 0 || entities.some((entity: ?Entity) => !entity))
+		{
+			this.planBuilder.invalidateAllItemsLoadRequests();
+
+			return;
+		}
+
+		new Map(entities.map((entity: Entity) => [entity.getId(), entity]))
+			.forEach((entity: Entity) => this.planBuilder.invalidateItemsLoadRequests(entity))
+		;
+	}
+
+	getEntitiesAffectedBySort(itemsInfoToSort: Map<number, Object>): Array<?Entity>
+	{
+		const entities = [];
+
+		itemsInfoToSort.forEach((info: Object, itemId: number) => {
+			entities.push(this.entityStorage.findEntityByItemId(itemId));
+
+			if (!Type.isUndefined(info.entityId))
+			{
+				entities.push(this.entityStorage.findEntityByEntityId(info.entityId));
+			}
+		});
+
+		return entities;
+	}
+
+	addItemToEntity(item: Item, parentRequest = null, isOriginRequestCurrent = null)
 	{
 		if (item.isSubTask())
 		{
@@ -337,13 +586,27 @@ export class PullItem
 				parentItem.hideSubTasks();
 				parentItem.cleanSubTasks();
 			}
+			else if (!parentItem)
+			{
+				return this.loadMissingParent(item, parentRequest, isOriginRequestCurrent);
+			}
 
 			return;
 		}
 
-		this.requestSender.hasTaskInFilter({
+		return this.requestSender.hasTaskInFilter({
 			taskId: item.getSourceId()
 		}).then((response) => {
+			if (parentRequest && !this.isCurrentParentDataRequest(item.getId(), parentRequest))
+			{
+				return;
+			}
+
+			if (isOriginRequestCurrent && !isOriginRequestCurrent())
+			{
+				return;
+			}
+
 			if (!response.data.has)
 			{
 				return;
@@ -358,20 +621,103 @@ export class PullItem
 			const existingItem = this.entityStorage.findItemBySourceId(item.getSourceId());
 			if (existingItem)
 			{
-				this.updateItem(item, existingItem);
+				this.updateEntityCounters(entity);
+				return this.updateItem(item, existingItem, true, parentRequest);
 
 				return;
 			}
 
+			entity.adjustNumberTasks(1);
 			this.itemMover.moveToPosition(entity, entity, item);
-			this.reconcileVisibleSubTasks(item);
+			return this.reconcileVisibleSubTasks(item);
 		}).catch((response) => {
 			this.requestSender.showErrorAlert(response);
 		});
 	}
 
-	updateItem(tmpItem: Item, item?: Item)
+	loadMissingParent(item: Item, itemRequest = null, isOriginRequestCurrent = null): Promise
 	{
+		const parentTaskId = item.getParentTaskId();
+		const isCurrentOrigin = () => (
+			(!itemRequest || this.isCurrentParentDataRequest(item.getId(), itemRequest))
+			&& (!isOriginRequestCurrent || isOriginRequestCurrent())
+		);
+		if (!isCurrentOrigin() || this.entityStorage.findItemBySourceId(parentTaskId))
+		{
+			return Promise.resolve();
+		}
+
+		const pendingRecovery = this.pendingFamilyRecoveries.get(parentTaskId);
+		if (pendingRecovery)
+		{
+			pendingRecovery.origins.add(isCurrentOrigin);
+
+			return pendingRecovery.promise;
+		}
+
+		const recovery = { origins: new Set([isCurrentOrigin]), promise: null };
+		const hasCurrentOrigin = () => [...recovery.origins].some((isCurrent) => isCurrent());
+		const requestId = this.itemDataRequestCounter;
+		this.pendingFamilyRecoveries.set(parentTaskId, recovery);
+
+		recovery.promise = Promise.resolve()
+			.then(() => this.requestSender.getCurrentState({ taskId: parentTaskId }))
+			.then((response) => {
+				if (!hasCurrentOrigin())
+				{
+					return;
+				}
+
+				const parentData = response.data.itemData;
+				if (
+					!parentData
+					|| parentData.sourceId !== parentTaskId
+					|| parentData.groupId !== this.groupId
+					|| this.entityStorage.findItemBySourceId(parentTaskId)
+					|| (this.itemDataRequestIds.get(Number(parentData.id)) ?? 0) > requestId
+					|| (this.itemSortRequestIds.get(Number(parentData.id)) ?? 0) > requestId
+				)
+				{
+					return;
+				}
+
+				const parentEntity = this.entityStorage.findEntityByEntityId(parentData.entityId);
+				if (!parentEntity || parentEntity.isCompleted())
+				{
+					return;
+				}
+
+				const parentItem = Item.buildItem(parentData);
+				const parentRequest = this.beginParentDataRequest(parentData.id);
+				const isCurrentRecovery = () => (
+					this.isCurrentParentDataRequest(parentData.id, parentRequest) && hasCurrentOrigin()
+				);
+
+				return Promise.resolve(parentItem.isSubTask()
+					? this.loadMissingParent(parentItem, parentRequest, isCurrentRecovery)
+					: this.addItemToEntity(parentItem, parentRequest, isCurrentRecovery))
+					.finally(() => this.finishParentDataRequest(parentData.id, parentRequest))
+				;
+			})
+			.catch((response) => {})
+			.finally(() => {
+				if (this.pendingFamilyRecoveries.get(parentTaskId) === recovery)
+				{
+					this.pendingFamilyRecoveries.delete(parentTaskId);
+				}
+			})
+		;
+
+		return recovery.promise;
+	}
+
+	updateItem(tmpItem: Item, item?: Item, reconcileHierarchy: boolean = true, parentRequest = null)
+	{
+		if (parentRequest && !this.isCurrentParentDataRequest(tmpItem.getId(), parentRequest))
+		{
+			return;
+		}
+
 		if (!item)
 		{
 			item = this.entityStorage.findItemByItemId(tmpItem.getId());
@@ -382,52 +728,112 @@ export class PullItem
 			const isParentChangeAction = tmpItem.isSubTask() !== item.isSubTask();
 			if (isParentChangeAction)
 			{
-				if (tmpItem.isSubTask())
+				const entity = this.entityStorage.findEntityByItemId(item.getId());
+				if (!entity)
 				{
-					const entity = this.entityStorage.findEntityByItemId(item.getId());
-					entity.removeItem(item);
-					item.removeYourself();
+					return;
 				}
 
-				return;
+				const focusSnapshot = this.itemMover.takeFocusedItemSnapshot(item, entity);
+				if (tmpItem.isSubTask())
+				{
+					entity.removeItems([item], true);
+					this.itemMover.restoreFocusAfterExternalChange(focusSnapshot);
+					this.updateEntityCounters(entity);
+
+					return this.addItemToEntity(tmpItem, parentRequest);
+				}
+
+				const parentItem = this.entityStorage.findItemBySourceId(item.getParentTaskId());
+				if (parentItem && parentItem !== item && parentItem.isParentTask())
+				{
+					parentItem.getSubTasks().getList().delete(item.getId());
+				}
+
+				entity.removeItem(item);
+				item.removeYourself();
+
+				return Promise.resolve(this.addItemToEntity(tmpItem, parentRequest)).finally(() => {
+					this.itemMover.restoreFocusAfterExternalChange(focusSnapshot);
+					this.updateEntityCounters(entity);
+				});
 			}
 
 			const targetEntityId = tmpItem.getEntityId();
 			const sourceEntityId = item.getEntityId();
 			const targetEntity = this.entityStorage.findEntityByEntityId(targetEntityId);
 			const sourceEntity = this.entityStorage.findEntityByEntityId(sourceEntityId);
+			const tmpItemSort = tmpItem.getSort();
+			const sortChanged = Number.isFinite(tmpItemSort) && item.getSort() !== tmpItemSort;
+			if (sortChanged)
+			{
+				item.setSort(tmpItemSort);
+				if (item.isParentTask() && item.isShownSubTasks())
+				{
+					item.hideSubTasks();
+				}
+			}
 
 			if (tmpItem.getEntityId() !== item.getEntityId())
 			{
 				if (targetEntity && sourceEntity)
 				{
+					const focusSnapshot = this.itemMover.takeFocusedItemSnapshot(item, sourceEntity);
 					this.itemMover.moveToPosition(sourceEntity, targetEntity, item);
+					this.itemMover.restoreFocusAfterExternalChange(focusSnapshot);
 				}
 			}
 			else
 			{
-				this.updateEntityCounters(targetEntity);
+				if (sortChanged && !item.isSubTask() && sourceEntity && targetEntity)
+				{
+					const focusSnapshot = this.itemMover.takeFocusedItemSnapshot(item, sourceEntity);
+					this.itemMover.moveToPosition(sourceEntity, targetEntity, item);
+					this.itemMover.restoreFocusAfterExternalChange(focusSnapshot);
+				}
+				else
+				{
+					this.updateEntityCounters(targetEntity);
+				}
 			}
 
+			const itemEntity = this.entityStorage.findEntityByItemId(item.getId());
+			const listItems = itemEntity ? itemEntity.getListItems() : null;
+			const focusSnapshot = listItems ? listItems.takeItemUpdateFocusSnapshot(item) : null;
+
 			item.updateYourself(tmpItem);
+			if (listItems)
+			{
+				listItems.restoreItemUpdateFocus(item, focusSnapshot);
+			}
 			if (tmpItem.getSubTasksInfo())
 			{
 				item.setSubTasksInfo(tmpItem.getSubTasksInfo());
 			}
-			this.reconcileVisibleSubTasks(tmpItem);
+			if (reconcileHierarchy)
+			{
+				return this.reconcileVisibleSubTasks(tmpItem);
+			}
 		}
 		else
 		{
 			if (tmpItem.isSubTask())
 			{
-				const targetEntityId = tmpItem.getEntityId();
-				const targetEntity = this.entityStorage.findEntityByEntityId(targetEntityId);
+				// Loaded subtasks belong to their parent, not to the root item index.
+				const targetEntity = this.entityStorage.findEntityByEntityId(tmpItem.getEntityId());
+				if (targetEntity)
+				{
+					this.updateEntityCounters(targetEntity);
+				}
 
-				this.updateEntityCounters(targetEntity);
+				if (!this.entityStorage.findItemBySourceId(tmpItem.getParentTaskId()))
+				{
+					return this.loadMissingParent(tmpItem, parentRequest);
+				}
 			}
 			else
 			{
-				this.addItemToEntity(tmpItem);
+				return this.addItemToEntity(tmpItem, parentRequest);
 			}
 		}
 	}
@@ -520,6 +926,10 @@ export class PullItem
 			return;
 		}
 
+		const requestedItems = new Map(itemIds.map((itemId) => [
+			String(itemId),
+			this.entityStorage.findItemByItemId(itemId),
+		]));
 		const request = {
 			itemIds,
 			invalidated: false,
@@ -527,7 +937,7 @@ export class PullItem
 		};
 		this.pendingHierarchyRequests.set(parentItemId, request);
 
-		this.requestSender.getItemData({ itemIds })
+		return this.requestSender.getItemData({ itemIds })
 			.then((response) => {
 				if (request.invalidated)
 				{
@@ -535,12 +945,12 @@ export class PullItem
 				}
 
 				const currentParent = this.entityStorage.findItemByItemId(parentItemId);
-				if (!currentParent || currentParent.getSourceId() !== parentItem.getSourceId())
+				if (currentParent !== visibleParent || currentParent.getSourceId() !== parentItem.getSourceId())
 				{
 					return;
 				}
 				const currentParentEntity = this.entityStorage.findEntityByItemId(parentItemId);
-				if (!currentParentEntity || currentParentEntity.isCompleted())
+				if (currentParentEntity !== parentEntity || currentParentEntity.isCompleted())
 				{
 					return;
 				}
@@ -548,6 +958,12 @@ export class PullItem
 				const removals = new Map();
 
 				response.data.forEach((itemData: ItemParams) => {
+					const requestedItem = requestedItems.get(String(itemData.id));
+					if (!requestedItem || this.entityStorage.findItemByItemId(itemData.id) !== requestedItem)
+					{
+						return;
+					}
+
 					this.collectReconciledChild(removals, parentItem, currentSubTasksInfo, itemData);
 				});
 				this.removeReconciledChildren(removals);
@@ -562,7 +978,7 @@ export class PullItem
 				this.pendingHierarchyRequests.delete(parentItemId);
 				if (request.invalidated && request.nextParentItem)
 				{
-					this.reconcileVisibleSubTasks(request.nextParentItem);
+					return this.reconcileVisibleSubTasks(request.nextParentItem);
 				}
 			})
 		;
@@ -732,37 +1148,18 @@ export class PullItem
 	{
 		removals.forEach((items, entity) => {
 			const itemsToRemove = [...items];
-			const activeElement = document.activeElement;
 			const focusedItem = itemsToRemove.find((item) => {
 				const node = item.getNode ? item.getNode() : null;
 
-				return node && node.contains(activeElement);
+				return node && node.contains(document.activeElement);
 			});
-			let focusTarget = null;
-			if (focusedItem)
-			{
-				const focusedNode = focusedItem.getNode();
-				const remainingNodes = [...entity.getItems().values()]
-					.filter((item) => !items.has(item) && !item.isSubTask())
-					.map((item) => item.getNode ? item.getNode() : null)
-					.filter((node) => node && node.isConnected)
-				;
-				focusTarget = remainingNodes.find((node) => (
-					focusedNode.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING
-				)) ?? remainingNodes.at(-1) ?? entity.getListItemsNode();
-			}
-
+			const focusSnapshot = focusedItem
+				? this.itemMover.takeFocusedItemSnapshot(focusedItem, entity)
+				: null
+			;
 			if (entity.removeItems(itemsToRemove, true) > 0)
 			{
-				if (focusTarget && !activeElement.isConnected && document.activeElement === document.body)
-				{
-					if (!focusTarget.hasAttribute('tabindex'))
-					{
-						focusTarget.setAttribute('tabindex', '-1');
-						focusTarget.addEventListener('blur', () => focusTarget.removeAttribute('tabindex'), { once: true });
-					}
-					focusTarget.focus({ preventScroll: true });
-				}
+				this.itemMover.restoreFocusAfterExternalChange(focusSnapshot);
 				this.updateEntityCounters(entity);
 			}
 		});
@@ -798,9 +1195,50 @@ export class PullItem
 		this.listIdsToSkipAdding.add(tmpId);
 	}
 
-	addIdToSkipUpdating(itemId: string)
+	addIdToSkipUpdating(itemId: number)
 	{
 		this.listIdsToSkipUpdating.add(itemId);
+		this.invalidatePendingHierarchyRequest(itemId);
+		if (this.#pendingItemUpdates.has(itemId))
+		{
+			this.#pendingItemUpdates.set(itemId, this.increaseItemUpdateRevision(itemId));
+		}
+	}
+
+	addRequestIdToSkipUpdating(itemId: number | string, requestId: string)
+	{
+		const itemKey = String(itemId);
+		if (!this.itemRequestIdsToSkipUpdating.has(itemKey))
+		{
+			this.itemRequestIdsToSkipUpdating.set(itemKey, new Set());
+		}
+
+		this.itemRequestIdsToSkipUpdating.get(itemKey).add(requestId);
+		setTimeout(
+			() => this.cleanRequestIdToSkipUpdating(itemId, requestId),
+			REQUEST_ID_TO_SKIP_UPDATE_TTL,
+		);
+	}
+
+	cleanRequestIdToSkipUpdating(itemId: number | string, requestId: string)
+	{
+		const itemKey = String(itemId);
+		const requestIds = this.itemRequestIdsToSkipUpdating.get(itemKey);
+		if (!requestIds)
+		{
+			return;
+		}
+
+		requestIds.delete(requestId);
+		if (requestIds.size === 0)
+		{
+			this.itemRequestIdsToSkipUpdating.delete(itemKey);
+		}
+	}
+
+	getItemUpdateRevision(itemId: number | string): number
+	{
+		return this.itemUpdateRevisions.get(String(itemId)) ?? 0;
 	}
 
 	addIdToSkipRemoving(itemId: number)
@@ -848,6 +1286,33 @@ export class PullItem
 	needSkipUpdate(item: Item): boolean
 	{
 		return this.listIdsToSkipUpdating.has(item.getId());
+	}
+
+	needSkipRequestUpdate(params: PushParams): boolean
+	{
+		if (!Type.isString(params.requestId))
+		{
+			return false;
+		}
+
+		const itemKey = String(params.id);
+		const requestIds = this.itemRequestIdsToSkipUpdating.get(itemKey);
+		if (!requestIds || !requestIds.has(params.requestId))
+		{
+			return false;
+		}
+
+		this.cleanRequestIdToSkipUpdating(params.id, params.requestId);
+
+		return true;
+	}
+
+	increaseItemUpdateRevision(itemId: number | string): number
+	{
+		const revision = this.getItemUpdateRevision(itemId) + 1;
+		this.itemUpdateRevisions.set(String(itemId), revision);
+
+		return revision;
 	}
 
 	cleanSkipUpdate(item: Item)

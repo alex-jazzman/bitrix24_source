@@ -6,6 +6,8 @@ import {
 	type SerializedBBCodeNode,
 	privateMap,
 	detachFromParents,
+	appendChildrenSymbol,
+	propagateChildrenSymbol,
 } from './node';
 import { typeof BBCodeFragmentNode } from './fragment-node';
 import { type BBCodeNodeStringifier } from '../scheme/node-schemes/node-scheme';
@@ -31,6 +33,11 @@ export type FilteredChildren = {
 };
 
 const voidSymbol: Symbol = Symbol('void');
+// A value with these characters is written in quotes, so that it survives tokenizing
+const QUOTED_VALUE_REGEX: RegExp = /[\s"']/;
+// & in front of an entity that the parser or the server decodes is written as &#38;,
+// so that literal text like &#34; or &quot; survives
+const ENTITY_AMPERSAND_REGEX: RegExp = /&(?=(?:#(?:34|38|60|62|91|93)|quot|amp|lt|gt|apos);)/g;
 
 export class BBCodeElementNode extends BBCodeNode
 {
@@ -40,7 +47,8 @@ export class BBCodeElementNode extends BBCodeNode
 
 	constructor(options: BBCodeElementNodeOptions = {})
 	{
-		super(options);
+		// the children come last: the tag converts them by its rules, and a rule may depend on the value
+		super({ ...options, children: undefined });
 		privateMap.get(this).type = BBCodeNode.ELEMENT_NODE;
 
 		const tagScheme: BBCodeTagScheme = this.getTagScheme();
@@ -49,6 +57,7 @@ export class BBCodeElementNode extends BBCodeNode
 
 		this.setValue(options.value);
 		this.setAttributes(options.attributes);
+		this.setChildren(options.children);
 	}
 
 	setScheme(scheme: BBCodeScheme, onUnknown: (node: BBCodeContentNode) => any)
@@ -101,8 +110,16 @@ export class BBCodeElementNode extends BBCodeNode
 		{
 			const scheme: BBCodeScheme = this.getScheme();
 
-			return children.map((child: BBCodeNode) => {
-				return childConverter(child, scheme);
+			// a converter may give a child up for what it holds: an array or a fragment takes
+			// its place, null drops it
+			return children.flatMap((child: BBCodeNode) => {
+				const converted = childConverter(child, scheme, this);
+				if (Type.isNil(converted))
+				{
+					return [];
+				}
+
+				return BBCodeNode.flattenChildren(Type.isArray(converted) ? converted : [converted]);
 			});
 		}
 
@@ -180,7 +197,7 @@ export class BBCodeElementNode extends BBCodeNode
 		return { ...this.attributes };
 	}
 
-	appendChild(...children: Array<BBCodeContentNode | BBCodeFragmentNode>)
+	[appendChildrenSymbol](children: Array<BBCodeContentNode | BBCodeFragmentNode>)
 	{
 		const flattenedChildren: Array<BBCodeContentNode> = BBCodeNode.flattenChildren(children);
 		const convertedChildren: Array<BBCodeContentNode> = this.convertChildren(flattenedChildren);
@@ -207,7 +224,7 @@ export class BBCodeElementNode extends BBCodeNode
 			}
 			else if (this.getScheme().isAllowedUnresolvedNodesHoisting())
 			{
-				this.propagateChild(...filteredChildren.unresolved);
+				this[propagateChildrenSymbol](filteredChildren.unresolved);
 			}
 			else
 			{
@@ -243,7 +260,7 @@ export class BBCodeElementNode extends BBCodeNode
 			}
 			else if (this.getScheme().isAllowedUnresolvedNodesHoisting())
 			{
-				this.propagateChild(...filteredChildren.unresolved);
+				this[propagateChildrenSymbol](filteredChildren.unresolved);
 			}
 			else
 			{
@@ -296,9 +313,22 @@ export class BBCodeElementNode extends BBCodeNode
 			.entries(this.getAttributes())
 			.map(([key: string, attrValue: string]) => {
 				const preparedKey: string = this.prepareCase(key);
-				const encodedValue: string = this.getEncoder().encodeAttribute(attrValue);
+				if (!attrValue)
+				{
+					return preparedKey;
+				}
 
-				return attrValue ? `${preparedKey}=${encodedValue}` : preparedKey;
+				// < and > are written as entities, so that a server parser does not turn the text into a tag
+				const encodedValue: string = this.getEncoder()
+					.encodeAttribute(String(attrValue).replaceAll(ENTITY_AMPERSAND_REGEX, '&#38;'))
+					.replaceAll('<', '&#60;')
+					.replaceAll('>', '&#62;');
+				if (QUOTED_VALUE_REGEX.test(encodedValue))
+				{
+					return `${preparedKey}="${encodedValue.replaceAll('"', '&#34;')}"`;
+				}
+
+				return `${preparedKey}=${encodedValue}`;
 			})
 			.join(' ');
 	}

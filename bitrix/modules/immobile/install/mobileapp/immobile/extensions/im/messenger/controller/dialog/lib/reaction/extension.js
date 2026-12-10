@@ -7,7 +7,12 @@ jn.define('im/messenger/controller/dialog/lib/reaction', (require, exports, modu
 	const { clone } = require('utils/object');
 	const { ReactionPicker, ReactionPack, OrderType } = require('layout/ui/reaction/picker');
 
-	const { EventType, ReactionType, DialogViewUpdatingBlocksType } = require('im/messenger/const');
+	const {
+		Analytics,
+		EventType,
+		ReactionType,
+		DialogViewUpdatingBlocksType,
+	} = require('im/messenger/const');
 	const { Loc } = require('im/messenger/loc');
 	const { ReactionViewerController } = require('im/messenger/controller/reaction-viewer');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
@@ -255,7 +260,10 @@ jn.define('im/messenger/controller/dialog/lib/reaction', (require, exports, modu
 
 			await ReactionPicker.open(options);
 
-			AnalyticsService.getInstance().sendAnalyticsExpandReactionList(this.dialogId);
+			AnalyticsService.getInstance().sendAnalyticsExpandReactionList(
+				this.dialogId,
+				Analytics.SubSection.contextMenu,
+			);
 		}
 
 		/**

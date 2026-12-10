@@ -14,6 +14,10 @@ export type ApplicationModelState = {
 			sync: boolean,
 			running: boolean,
 		},
+		/** grows on every transition to online, never on the first status of the start */
+		connectionGeneration: number,
+		/** renewal of the threads watch by chatId, in memory only */
+		watchRenewal: Record<number, ApplicationWatchRenewal>,
 	},
 	settings: {
 		audioRate: AudioRate,
@@ -40,12 +44,36 @@ export type ApplicationModelActions =
 	| 'applicationModel/setAudioRateSetting'
 	| 'applicationModel/setRecordMediaType'
 	| 'applicationModel/setDefaultReaction'
+	| 'applicationModel/bumpConnectionGeneration'
+	| 'applicationModel/setWatchRenewed'
+	| 'applicationModel/setWatchRenewalFailed'
 
 export type ApplicationModelMutation =
 	'applicationModel/openDialogId'
 	| 'applicationModel/closeDialogId'
 	| 'applicationModel/setStatus'
 	| 'applicationModel/setSettings'
+	| 'applicationModel/bumpConnectionGeneration'
+	| 'applicationModel/setWatchRenewal'
+
+export type ApplicationWatchRenewal = {
+	/** the moment of sending of the last successful renewal, 0 - none */
+	lastWatchRenewedAt: number,
+	lastWatchRenewalFailed: boolean,
+};
+
+export type ApplicationSetWatchRenewalActions = 'setWatchRenewed' | 'setWatchRenewalFailed';
+
+export interface ApplicationSetWatchRenewalData extends PayloadData
+{
+	chatId: number;
+	fields: Partial<ApplicationWatchRenewal>;
+}
+
+export type ApplicationBumpGenerationActions = 'bumpConnectionGeneration';
+
+export interface ApplicationBumpGenerationData extends PayloadData
+{}
 
 export type ApplicationSetStatusActions = 'setStatus';
 

@@ -1,3 +1,4 @@
+import { MediaSource } from 'call.lib.media-log';
 import './css/floating-video.css'
 
 const Events = {
@@ -85,7 +86,8 @@ export class FloatingVideo
 	{
 		this.callbacks.onButtonClick({
 			buttonName: "toggleMute",
-			muted: !this.audioMuted
+			muted: !this.audioMuted,
+			origin: MediaSource.DesktopFloating,
 		})
 	}
 

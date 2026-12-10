@@ -21,6 +21,10 @@ export const SerialNumberSelect = {
 			type: Number,
 			default: null,
 		},
+		ariaLabel: {
+			type: String,
+			default: '',
+		},
 	},
 	emits: ['update:modelValue'],
 	computed: {
@@ -56,13 +60,17 @@ export const SerialNumberSelect = {
 		{
 			return this.items.find(({ id }) => id === this.modelValue);
 		},
+		selectAriaLabel(): string
+		{
+			return this.ariaLabel || this.loc('TASKS_V2_REPLICATION_SERIAL_NUMBER_SELECT_ARIA_LABEL');
+		},
 	},
 	template: `
 		<UiSelect
 			:item
 			:items
 			:disabled
-			:ariaLabel="loc('TASKS_V2_REPLICATION_SERIAL_NUMBER_SELECT_ARIA_LABEL')"
+			:ariaLabel="selectAriaLabel"
 			@update:item="$emit('update:modelValue', $event.id)"
 		/>
 	`,

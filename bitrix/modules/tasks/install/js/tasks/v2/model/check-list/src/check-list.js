@@ -32,6 +32,7 @@ export class CheckList extends BuilderEntityModel<CheckListModelState, CheckList
 				remove: true,
 				toggle: true,
 			},
+			link: null,
 			panelIsShown: false,
 			myFilterActive: false,
 			collapsed: false,

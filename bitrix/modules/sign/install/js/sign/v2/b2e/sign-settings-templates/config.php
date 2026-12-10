@@ -15,6 +15,7 @@ return [
 		'main.date',
 		'main.sidepanel',
 		'sign.v2.api',
+		'sign.v2.b2e.document-send',
 		'sign.v2.b2e.document-template-filling',
 		'sign.v2.b2e.document-template-send',
 		'sign.v2.b2e.document-template-user-party',

@@ -31,9 +31,9 @@ $MESS["TASKS_EXCEL_ADD_IN_REPORT"] = "В отчете";
 $MESS["TASKS_EXCEL_GROUP_ID"] = "Проект";
 $MESS["TASKS_EXCEL_GROUP_NAME"] = "Проект";
 $MESS["TASKS_EXCEL_TAG"] = "Теги";
+$MESS["TASKS_EXCEL_CHECKLIST_EXPORT"] = "Чек-лист";
 
 $MESS["TASKS_EXCEL_CHANGED_DATE"] = "Дата изменения";
-$MESS["TASKS_EXCEL_ACTIVITY_DATE"] = "Активность";
 $MESS["TASKS_EXCEL_ALLOW_TIME_TRACKING"] = "Учитывать рабочее время";
 $MESS["TASKS_EXCEL_ALLOW_CHANGE_DEADLINE_MSGVER_1"] = "Разрешено изменять крайний срок";
 $MESS["TASKS_EXCEL_UF_CRM_TASK"] = "CRM";
@@ -57,3 +57,4 @@ $MESS['TASKS_EXCEL_A'] = 'Соисполнители';
 $MESS['TASKS_EXCEL_BASE_ID'] = 'ID базовой задачи';
 $MESS['TASKS_EXCEL_BASE_TITLE'] = 'Название базовой задачи';
 $MESS['TASKS_EXCEL_FLOW'] = 'Поток';
+$MESS['TASKS_EXCEL_STAGE_ID'] = 'Стадия канбана';

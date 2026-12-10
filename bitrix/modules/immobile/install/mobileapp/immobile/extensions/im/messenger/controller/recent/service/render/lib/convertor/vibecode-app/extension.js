@@ -11,6 +11,7 @@ jn.define('im/messenger/controller/recent/service/render/lib/convertor/vibecode-
 		ReadAction,
 		UnreadAction,
 		AddToFolderAction,
+		HideAction,
 	} = require('im/messenger/lib/element/recent/item/action/action');
 
 	const allowedActionIds = new Set([
@@ -21,6 +22,7 @@ jn.define('im/messenger/controller/recent/service/render/lib/convertor/vibecode-
 		ReadAction.identifier,
 		UnreadAction.identifier,
 		AddToFolderAction.identifier,
+		HideAction.identifier,
 	]);
 
 	function retainAllowedActions(item)

@@ -11,7 +11,10 @@ jn.define('im/messenger/model/folder/src/default-element', (require, exports, mo
 		title: '',
 		description: '', // server-filled subtitle; empty for personal folders
 		sort: 0,
-		visible: true,
+		hiddenBySystem: false, // hidden by the portal: no tab, no row on the folder list screen
+		hiddenByUser: false,
+		canHide: false, // server-resolved permission; not stored locally, so a restored folder starts here
+		isMuted: false, // notification rule of the folder; a folder that told nothing sounds
 		chatIds: [], // membership — personal folders only
 		recentSection: null, // 'default' | 'copilot' | ... — system folders only
 		sourceFolders: [], // source folder codes - composite 'all' folder only

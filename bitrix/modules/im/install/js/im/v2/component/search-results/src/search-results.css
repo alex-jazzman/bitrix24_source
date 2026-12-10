@@ -1,0 +1,73 @@
+/* Outside the composite mode the layer puts no box of its own between the container of the list and the
+   chat search: the scroll of the chat search stays where it is today and sizes exactly as it does today.
+   The node that carries the listbox is boxless in both modes. Inside the composite results that is what
+   lets the two blocks of rows be laid out by the container itself, so a section header can stand between
+   them on the screen while staying outside the listbox in the markup. */
+.bx-im-search-results__container,
+.bx-im-search-results__block,
+.bx-im-search-results__listbox {
+	display: contents;
+}
+
+.bx-im-search-results__container.--composite {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	padding-top: var(--ui-space-inset-2xs);
+	overflow-y: auto;
+}
+
+.bx-im-search-results__container.--composite .bx-im-search-results__block {
+	display: flex;
+	flex-direction: column;
+	padding-bottom: var(--ui-space-inset-xs);
+}
+
+/* The headers and the panel of ERR-009 are siblings of the listbox and not of the rows they belong to, so
+   the column is ordered here: header of the chats, its rows, header of the messages, its rows, the panel
+   of the error -- and the empty state, which is only ever on the screen alone. */
+.bx-im-search-results__container.--composite .bx-im-search-results__header.--chats {
+	order: 1;
+}
+
+.bx-im-search-results__container.--composite .bx-im-search-results__block.--chats {
+	order: 2;
+}
+
+.bx-im-search-results__container.--composite .bx-im-search-results__header.--messages {
+	order: 3;
+}
+
+.bx-im-search-results__container.--composite .bx-im-search-results__block.--messages {
+	order: 4;
+}
+
+/* The panel used to live inside the list of the block, so it keeps the horizontal inset that list gave it
+   and takes over the bottom gap of the section - which the block gives up while the panel is on screen.
+   Together the two rules keep every distance around the panel exactly as it was. */
+.bx-im-search-results__container.--composite .bx-im-search-results__error-panel {
+	order: 5;
+	padding: 0 var(--ui-space-inset-xs) var(--ui-space-inset-xs);
+}
+
+.bx-im-search-results__container.--composite.--message-error .bx-im-search-results__block.--messages {
+	padding-bottom: 0;
+}
+
+.bx-im-search-results__container.--composite .bx-im-search-results__empty-state {
+	order: 6;
+}
+
+.bx-im-search-results__header {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	/* Stands where the top padding of the block held it while the header was a child of that block. */
+	margin-top: var(--ui-space-stack-xs);
+	padding: 0 var(--ui-space-inset-xs2);
+}
+
+.bx-im-search-results__title {
+	color: var(--ui-color-base-4);
+}

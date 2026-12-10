@@ -123,8 +123,8 @@ export const ConstantProject = {
 					preselectedItems: this.getPreselectedItems(),
 				},
 				events: {
-					onAfterTagAdd: this.syncValue,
-					onAfterTagRemove: this.syncValue,
+					onTagAdd: this.syncValue,
+					onTagRemove: this.syncValue,
 				},
 			});
 
@@ -186,6 +186,6 @@ export const ConstantProject = {
 		},
 	},
 	template: `
-		<div ref="container" data-test-id="bizproc-setup-template__form-project"></div>
+		<div ref="container" data-testid="bizproc-setup-template-form-project"></div>
 	`,
 };

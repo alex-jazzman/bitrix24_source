@@ -1,5 +1,6 @@
 <?php
 $MESS['BICONNECTOR_SHARE_REGISTRY_CANCEL'] = 'Cancel';
+$MESS['BICONNECTOR_SHARE_REGISTRY_DISABLED_ARIA'] = 'Public link disabled';
 $MESS['BICONNECTOR_SHARE_REGISTRY_DISABLE_BUTTON'] = 'Disable';
 $MESS['BICONNECTOR_SHARE_REGISTRY_DISABLE_CONFIRM_BAN_HINT'] = 'The author will be notified and can enable the link again. To prevent this, block public links in the dashboard settings.';
 $MESS['BICONNECTOR_SHARE_REGISTRY_DISABLE_CONFIRM_MANY_PLURAL_0'] = 'Disable #COUNT# public link?';

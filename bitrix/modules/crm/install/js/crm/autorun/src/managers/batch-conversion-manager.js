@@ -35,6 +35,7 @@ export class BatchConversionManager
 	_succeededItemCount = 0;
 	_failedItemCount = 0;
 	_isRunning = false;
+	_isCancelledBeforeRun = false;
 	_messages = null;
 
 	_progressChangeHandler = this.onProgress.bind(this);
@@ -43,6 +44,10 @@ export class BatchConversionManager
 	static messages = {};
 
 	static items = {};
+
+	// The runs of one grid share the state of the server, so a stop that answers late would delete the state of
+	// the next run. Keyed by the grid id: a run may be started again by a new manager.
+	static #stopRequests = new Map();
 
 	static getItem(id): ?BatchConversionManager
 	{
@@ -218,6 +223,19 @@ export class BatchConversionManager
 
 	execute()
 	{
+		this._isCancelledBeforeRun = false;
+
+		const stopRequest = BatchConversionManager.#stopRequests.get(this._gridId) ?? Promise.resolve();
+		void stopRequest.then(() => {
+			if (!this._isCancelledBeforeRun)
+			{
+				this.#prepare();
+			}
+		});
+	}
+
+	#prepare(): void
+	{
 		const params = {
 			GRID_ID: this._gridId,
 			CONFIG: this._config,
@@ -296,6 +314,11 @@ export class BatchConversionManager
 
 	onPrepare(result)
 	{
+		if (this._isCancelledBeforeRun)
+		{
+			return;
+		}
+
 		const data = Type.isPlainObject(result.DATA) ? result.DATA : {};
 
 		const status = BX.prop.getString(data, 'STATUS', '');
@@ -362,21 +385,38 @@ export class BatchConversionManager
 	{
 		if (!this._isRunning)
 		{
+			// The preparation answers later and would start the conversion nobody waits for any more
+			this._isCancelledBeforeRun = true;
+
 			return;
 		}
 		this._isRunning = false;
+		this._progress.stop();
 
 		this.#sendAnalyticsData('cancel');
 
-		Ajax(
+		const stopRequest = new Promise((resolve) => {
+			Ajax(
+				{
+					url: this._serviceUrl,
+					method: 'POST',
+					dataType: 'json',
+					data: { ACTION: 'STOP_BATCH_CONVERSION', PARAMS: { GRID_ID: this._gridId } },
+					onsuccess: (result) => {
+						resolve();
+						this.onStop(result);
+					},
+					onfailure: resolve,
+				},
+			);
+		});
+		BatchConversionManager.#stopRequests.set(this._gridId, stopRequest);
+		void stopRequest.then(() => {
+			if (BatchConversionManager.#stopRequests.get(this._gridId) === stopRequest)
 			{
-				url: this._serviceUrl,
-				method: 'POST',
-				dataType: 'json',
-				data: { ACTION: 'STOP_BATCH_CONVERSION', PARAMS: { GRID_ID: this._gridId } },
-				onsuccess: this.onStop.bind(this),
-			},
-		);
+				BatchConversionManager.#stopRequests.delete(this._gridId);
+			}
+		});
 	}
 
 	onStop(result)
@@ -455,6 +495,11 @@ export class BatchConversionManager
 
 			this.clearLayout();
 
+			return;
+		}
+
+		if (this._isCancelledBeforeRun)
+		{
 			return;
 		}
 

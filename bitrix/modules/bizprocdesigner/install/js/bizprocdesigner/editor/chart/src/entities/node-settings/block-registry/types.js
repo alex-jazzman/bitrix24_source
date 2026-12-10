@@ -10,6 +10,7 @@ export const NODE_BLOCK_TYPES = Object.freeze({
 	GROUP: 'group',
 	RELATIONS: 'relations',
 	STORAGES: 'storages',
+	LOOP: 'loop',
 });
 
 export type NodeBlockType = $Values<typeof NODE_BLOCK_TYPES>;
@@ -22,7 +23,7 @@ export type BlockDescriptor = {
 	type: NodeBlockType,
 	// surfaces to render on: 'rules' (Settings toolbar) and/or 'basic' (Basic tab)
 	surfaces: Array<'rules' | 'basic'>,
-	// sort order of the Settings toolbar row: condition < action < output < filter
+	// sort order of the Settings toolbar row: condition < loop < action < output < filter
 	sort: number,
 	// how to add from the Settings toolbar (optional; absent means the block has no toolbar button)
 	toolbar?: {

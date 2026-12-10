@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Call = this.BX.Call || {};
-(function (exports, main_core, ui_vue3, ui_vue3_directives_hint, im_public, im_v2_component_message_base, im_v2_component_message_elements, im_v2_const, im_v2_lib_dateFormatter, call_lib_analytics, call_lib_callManager) {
+(function (exports, main_core, ui_vue3, ui_vue3_directives_hint, im_public, im_v2_component_message_base, im_v2_component_message_elements, im_v2_const, im_v2_lib_dateFormatter, call_lib_analytics, call_lib_callManager, main_core_events) {
 	'use strict';
 
 	const CallMessageBody = ui_vue3.defineComponent({
@@ -29,6 +29,164 @@ this.BX.Call = this.BX.Call || {};
 	`
 	});
 
+	const GET_CONNECTION = 'BX.SyncConnector.getConnection';
+	const JOIN_CALL = 'BX.SyncConnector.joinCall';
+	const SyncEmbedEvent = Object.freeze({
+		Connected: 'BX.SyncConnector.Embed:connected',
+		Disconnected: 'BX.SyncConnector.Embed:disconnected'
+	});
+	const MESSAGE_TYPE_START = 'START';
+	const ROOM_URL_PATTERN = /^https?:\/\//i;
+	class SyncCallEntry {
+		static actionOf(params, chat) {
+			if (params.messageType !== MESSAGE_TYPE_START) {
+				return null;
+			}
+			if (chat.hasSession && main_core.Type.isStringFilled(params.syncCallKey)) {
+				return {
+					kind: 'sdk',
+					callKey: params.syncCallKey
+				};
+			}
+			if (!chat.isPrivateChat && main_core.Type.isStringFilled(params.roomUrl) && ROOM_URL_PATTERN.test(params.roomUrl)) {
+				return {
+					kind: 'link',
+					url: params.roomUrl
+				};
+			}
+			return null;
+		}
+		static hasSession() {
+			const getConnection = main_core.Reflection.getClass(GET_CONNECTION);
+			return main_core.Type.isFunction(getConnection) && main_core.Type.isFunction(main_core.Reflection.getClass(JOIN_CALL)) && getConnection() !== null;
+		}
+		static run(action) {
+			if (action.kind === 'link') {
+				window.open(action.url, '_blank', 'noopener,noreferrer');
+				return;
+			}
+			const joinCall = main_core.Reflection.getClass(JOIN_CALL);
+			if (!main_core.Type.isFunction(joinCall)) {
+				return;
+			}
+			void joinCall(action.callKey).catch(() => {
+			});
+		}
+	}
+
+	const ICON_MODIFIERS = {
+		START: 'bx-call-message__icon--secondary',
+		FINISH: 'bx-call-message__icon--primary',
+		MISSED: 'bx-call-message__icon--danger',
+		DECLINED: 'bx-call-message__icon--danger'
+	};
+	const SyncCallMessage = ui_vue3.defineComponent({
+		name: 'SyncCallMessage',
+		components: {
+			BaseMessage: im_v2_component_message_base.BaseMessage,
+			MessageHeader: im_v2_component_message_elements.MessageHeader,
+			CallMessageBody
+		},
+		props: {
+			item: {
+				type: Object,
+				required: true
+			},
+			dialogId: {
+				type: String,
+				required: true
+			},
+			withTitle: {
+				type: Boolean,
+				default: true
+			}
+		},
+		data() {
+			return {
+				hasSession: SyncCallEntry.hasSession()
+			};
+		},
+		computed: {
+			componentParams() {
+				return this.item.componentParams;
+			},
+			dialog() {
+				return this.$store.getters['chats/get'](this.dialogId, true);
+			},
+			isSystemMessage() {
+				return this.item.authorId === 0;
+			},
+			action() {
+				return SyncCallEntry.actionOf(this.componentParams, {
+					isPrivateChat: this.dialog.type === im_v2_const.ChatType.user,
+					hasSession: this.hasSession
+				});
+			},
+			iconClasses() {
+				const modifier = ICON_MODIFIERS[String(this.componentParams.messageType)] ?? ICON_MODIFIERS.START;
+				return ['bx-call-message__icon', modifier];
+			},
+			messageText() {
+				return this.componentParams.messageText;
+			},
+			formattedDate() {
+				return im_v2_lib_dateFormatter.DateFormatter.formatByCode(this.item.date, im_v2_lib_dateFormatter.DateCode.shortTimeFormat);
+			},
+			accessibleName() {
+				return `${this.messageText}. ${main_core.Loc.getMessage('CALL_MESSAGE_JOIN_CALL_ARIA') ?? ''}`;
+			}
+		},
+		mounted() {
+			main_core_events.EventEmitter.subscribe(SyncEmbedEvent.Connected, this.onSessionChange);
+			main_core_events.EventEmitter.subscribe(SyncEmbedEvent.Disconnected, this.onSessionChange);
+		},
+		beforeUnmount() {
+			main_core_events.EventEmitter.unsubscribe(SyncEmbedEvent.Connected, this.onSessionChange);
+			main_core_events.EventEmitter.unsubscribe(SyncEmbedEvent.Disconnected, this.onSessionChange);
+		},
+		methods: {
+			onSessionChange() {
+				this.hasSession = SyncCallEntry.hasSession();
+			},
+			onClick() {
+				if (this.action === null) {
+					return;
+				}
+				SyncCallEntry.run(this.action);
+			}
+		},
+		template: `
+		<BaseMessage
+			:dialogId="dialogId"
+			:item="item"
+			:withContextMenu="false"
+			:withBackground="true"
+			:withReactions="false"
+			class="bx-call-message__scope"
+		>
+			<div class="bx-call-message__container" :class="{'--system': isSystemMessage}">
+				<div class="bx-call-message__content-wrapper">
+					<MessageHeader :withTitle="withTitle" :item="item" />
+					<button
+						v-if="action !== null"
+						type="button"
+						class="bx-call-message__button"
+						:aria-label="accessibleName"
+						@click="onClick"
+					>
+						<span class="bx-call-message__content">
+							<CallMessageBody :iconClasses="iconClasses" :text="messageText" :date="formattedDate" />
+						</span>
+					</button>
+					<div v-else class="bx-call-message__content">
+						<CallMessageBody :iconClasses="iconClasses" :text="messageText" :date="formattedDate" />
+					</div>
+				</div>
+			</div>
+		</BaseMessage>
+	`
+	});
+
 	const MESSAGE_TYPE = {
 		start: 'START',
 		finish: 'FINISH',
@@ -37,12 +195,14 @@ this.BX.Call = this.BX.Call || {};
 		missed: 'MISSED',
 		cancelled: 'CANCELLED'
 	};
+	const SYNC_PROVIDER = 'Sync';
 	const CallMessage = ui_vue3.defineComponent({
 		name: 'CallMessage',
 		components: {
 			BaseMessage: im_v2_component_message_base.BaseMessage,
 			MessageHeader: im_v2_component_message_elements.MessageHeader,
-			CallMessageBody
+			CallMessageBody,
+			SyncCallMessage
 		},
 		directives: {
 			hint: ui_vue3_directives_hint.hint
@@ -77,6 +237,9 @@ this.BX.Call = this.BX.Call || {};
 			},
 			componentParams() {
 				return this.item.componentParams;
+			},
+			isSyncMessage() {
+				return this.componentParams.provider === SYNC_PROVIDER;
 			},
 			messageIconClasses() {
 				const result = ['bx-call-message__icon'];
@@ -200,7 +363,9 @@ this.BX.Call = this.BX.Call || {};
 			}
 		},
 		template: `
+		<SyncCallMessage v-if="isSyncMessage" :item="item" :dialogId="dialogId" :withTitle="withTitle" />
 		<BaseMessage
+			v-else
 			:dialogId="dialogId"
 			:item="item"
 			:withContextMenu="false"
@@ -238,5 +403,5 @@ this.BX.Call = this.BX.Call || {};
 
 	exports.CallMessage = CallMessage;
 
-})(this.BX.Call.Widget = this.BX.Call.Widget || {}, BX, BX.Vue3, BX.Vue3.Directives, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Message, BX.Messenger.v2.Component.Message, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Call.Lib, BX.Call.Lib);
+})(this.BX.Call.Widget = this.BX.Call.Widget || {}, BX, BX.Vue3, BX.Vue3.Directives, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Message, BX.Messenger.v2.Component.Message, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Call.Lib, BX.Call.Lib, BX.Event);
 //# sourceMappingURL=call-message.bundle.js.map

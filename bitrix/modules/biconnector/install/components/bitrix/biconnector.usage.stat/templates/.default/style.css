@@ -13,7 +13,9 @@
 	margin: 0;
 	border: none;
 	border-bottom: 1px dashed;
+	font: inherit;
 	color: var(--ui-color-link-primary-base);
+	text-align: inherit;
 	cursor: pointer;
 	transition: 170ms linear all;
 }
@@ -24,9 +26,37 @@
 }
 
 .biconnector-usage-stat-link {
+	margin: 0;
+	padding: 0;
+	background: none;
+	font: inherit;
 	color: var(--ui-color-link-primary-base);
+	text-align: inherit;
 	cursor: pointer;
 	border: none;
+}
+
+/* The rest of the fields takes the focus from "More" that is gone: the grid draws no ring on a tabindex of -1. */
+.biconnector-usage-stat-more-fields:focus {
+	outline: none;
+}
+
+.biconnector-usage-stat-more-fields:focus-visible,
+html[data-input-modality="keyboard"] .biconnector-usage-stat-more-fields:focus:not(:focus-visible) {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+html[data-input-modality="pointer"] .biconnector-usage-stat-more-fields:focus-visible {
+	outline: none;
+}
+
+/* The carrier of the load factors wraps the chip, a block: as an inline box it has no shape for the ring of the
+   grid to follow. Sized like the chip, so the cell looks the same without the focus. */
+td[data-column-id="LOAD_LEVEL"] [data-bic-focus-role="load-factors"] {
+	display: block;
+	max-width: max-content;
+	border-radius: var(--ui-border-radius-pill);
 }
 
 .biconnector-usage-stat-link__icon {
@@ -65,4 +95,11 @@
 #ui-page-slider-content .ui-page-slider-workarea
 {
 	margin-top: var(--ui-space-stack-xs);
+}
+
+@media (forced-colors: active) {
+	.biconnector-usage-stat-more-fields:focus-visible,
+	html[data-input-modality="keyboard"] .biconnector-usage-stat-more-fields:focus:not(:focus-visible) {
+		outline-color: Highlight;
+	}
 }

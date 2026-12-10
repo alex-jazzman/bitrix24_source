@@ -1,0 +1,17 @@
+.bx-im-scheduled-message-picker {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.bx-im-scheduled-message-picker__actions {
+	display: flex;
+	flex-direction: row;
+	justify-content: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bx-im-scheduled-message-picker .--bx-im-unavailable {
+	color: var(--ui-color-base-4);
+	cursor: default;
+}

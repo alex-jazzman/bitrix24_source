@@ -15,10 +15,6 @@ export const NotificationSection = {
 	components: { CheckboxOption, RadioOption, SimpleNotificationList, ExpertNotificationList },
 	computed:
 	{
-		enableSound(): boolean
-		{
-			return this.$store.getters['application/settings/get'](Settings.notification.enableSound);
-		},
 		enableAutoRead(): boolean
 		{
 			return this.$store.getters['application/settings/get'](Settings.notification.enableAutoRead);
@@ -53,10 +49,6 @@ export const NotificationSection = {
 	},
 	methods:
 	{
-		onEnableSoundChange(newValue: boolean): void
-		{
-			this.getSettingsService().changeSetting(Settings.notification.enableSound, newValue);
-		},
 		onEnableAutoReadChange(newValue: boolean): void
 		{
 			this.getSettingsService().changeSetting(Settings.notification.enableAutoRead, newValue);
@@ -109,11 +101,6 @@ export const NotificationSection = {
 				<div class="bx-im-settings-section-content__block_title">
 					{{ loc('IM_CONTENT_SETTINGS_OPTION_NOTIFICATION_BLOCK_FOCUS_MSGVER_1') }}
 				</div>
-				<CheckboxOption
-					:value="enableSound"
-					:text="loc('IM_CONTENT_SETTINGS_OPTION_NOTIFICATION_ENABLE_SOUND_MSGVER_1')"
-					@change="onEnableSoundChange"
-				/>
 				<CheckboxOption
 					:value="enableAutoRead"
 					:text="loc('IM_CONTENT_SETTINGS_OPTION_NOTIFICATION_AUTO_READ_MSGVER_1')"

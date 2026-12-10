@@ -43,6 +43,10 @@ export {
 	useCopyPaste,
 	useActionShortcut,
 	useCanvasFocus,
+	useSelectionContainer,
+	SELECTION_CONTAINER_STATUS,
+	isSelectionModifier,
+	useSelectionModifier,
 } from './composables';
 export type {
 	UseCopyPaste,
@@ -50,8 +54,32 @@ export type {
 	CopyPasteMenuItem,
 	DiagramFragmentCloner,
 	DiagramPasteBlocksPayload,
+	UseSelectionContainer,
+	UseSelectionContainerOptions,
+	SelectionContainerResult,
 } from './composables';
+export {
+	runGraphArrange,
+	ARRANGE_STATUS,
+	ARRANGE_UNCHANGED_REASON,
+	ARRANGE_REJECTED_REASON,
+	POSITION_EPSILON,
+	MAX_SAFE_ARRANGE_VALUE,
+	isSafeArrangeValue,
+	normalizeCoordinate,
+} from './utils';
 export type { DiagramBlockIdFactory, DiagramBlockIdMap } from './utils';
+export type {
+	ArrangeEdge,
+	ArrangeGroup,
+	ArrangeNode,
+	ArrangeNodeId,
+	ArrangeRect,
+	ArrangeRejectedReason,
+	ArrangeResult,
+	ArrangeSnapshot,
+	ArrangeUnchangedReason,
+} from './utils';
 export type { InputState, InputStateHandler } from './utils';
 export { DragBlock } from './directives';
 export type {

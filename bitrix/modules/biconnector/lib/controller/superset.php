@@ -9,6 +9,7 @@ use Bitrix\BIConnector\Access\Role\RoleTable;
 use Bitrix\BIConnector\Integration\Superset\Integrator\ProxyIntegrator;
 use Bitrix\BIConnector\Integration\Superset\Registrar;
 use Bitrix\BIConnector\Integration\Superset\SupersetInitializer;
+use Bitrix\BIConnector\Superset\ActionFilter\BIConstructorAccess;
 use Bitrix\BIConnector\Superset\Cache\CacheManager;
 use Bitrix\BIConnector\Superset\DomainLinkService;
 use Bitrix\BIConnector\Superset\Error\IntegrationErrorPresenter;
@@ -31,6 +32,18 @@ class Superset extends Controller
 		return $prefilters;
 	}
 
+	public function configureActions(): array
+	{
+		$configureActions = parent::configureActions();
+		$configureActions['getUpdatingState'] = [
+			'+prefilters' => [
+				new BIConstructorAccess(),
+			],
+		];
+
+		return $configureActions;
+	}
+
 	public function onStartupMetricSendAction(): void
 	{
 		\Bitrix\Main\Config\Option::set('biconnector', 'superset_startup_metric_send', true);
@@ -40,6 +53,19 @@ class Superset extends Controller
 	{
 		return [
 			'isNeeded' => SupersetInitializer::isSupersetPendingDelete() && SupersetInitializer::isSupersetInstanceExists(),
+		];
+	}
+
+	/**
+	 * Polled by the update stub of the section. The status check is made here and not only read: a frozen
+	 * instance leaves the update only after a request to the proxy, which a page render would make otherwise.
+	 */
+	public function getUpdatingStateAction(): array
+	{
+		SupersetInitializer::initializeOrCheckSupersetStatus();
+
+		return [
+			'updating' => SupersetInitializer::isSupersetUpdating(),
 		];
 	}
 
@@ -110,7 +136,7 @@ class Superset extends Controller
 		}
 	}
 
-	public function rebindSupersetAction(): void
+	public function rebindSupersetAction(bool $confirmed = false): void
 	{
 		if (!AccessController::getCurrent()->getUser()->isAdmin())
 		{
@@ -128,13 +154,23 @@ class Superset extends Controller
 			return;
 		}
 
-		$rebindResult = Registrar::getRegistrar()->rebind();
+		$rebindResult = null;
+		$isRegistrationLocked = SupersetInitializer::withRebindRegistrationLock(
+			static function () use (&$rebindResult, $confirmed): void {
+				$rebindResult = Registrar::getRegistrar()->rebind($confirmed);
+			},
+			__FUNCTION__,
+		);
+		if (!$isRegistrationLocked)
+		{
+			$this->addError(new UserFacingError(Loc::getMessage('BICONNECTOR_CONTROLLER_SUPERSET_REBIND_ERROR')));
+
+			return;
+		}
+
 		if (!$rebindResult->isSuccess())
 		{
-			$this->addError(IntegrationErrorPresenter::present(
-				$rebindResult->getErrors(),
-				Loc::getMessage('BICONNECTOR_CONTROLLER_SUPERSET_REBIND_ERROR'),
-			));
+			$this->addError(self::presentRebindError($rebindResult->getErrors()));
 
 			return;
 		}
@@ -153,6 +189,28 @@ class Superset extends Controller
 		}
 
 		SupersetInitializer::clearRebindRequired();
+	}
+
+	/**
+	 * @param \Bitrix\Main\Error[] $errors
+	 */
+	private static function presentRebindError(array $errors): UserFacingError
+	{
+		foreach ($errors as $error)
+		{
+			if ($error->getCode() === Registrar::ERROR_GENERATION_CONFIRMATION_REQUIRED)
+			{
+				return new UserFacingError(
+					Loc::getMessage('BICONNECTOR_CONTROLLER_SUPERSET_REBIND_CONFIRMATION_REQUIRED'),
+					Registrar::ERROR_GENERATION_CONFIRMATION_REQUIRED,
+				);
+			}
+		}
+
+		return IntegrationErrorPresenter::present(
+			$errors,
+			Loc::getMessage('BICONNECTOR_CONTROLLER_SUPERSET_REBIND_ERROR'),
+		);
 	}
 
 	public function linkAddressAction(): void

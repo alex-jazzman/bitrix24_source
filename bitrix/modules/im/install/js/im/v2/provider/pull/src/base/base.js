@@ -121,6 +121,16 @@ export class BasePullHandler
 		this.#messageHandler.handlePinDelete(params);
 	}
 
+	handlePersonalPinAdd(params)
+	{
+		this.#messageHandler.handlePersonalPinAdd(params);
+	}
+
+	handlePersonalPinDelete(params)
+	{
+		this.#messageHandler.handlePersonalPinDelete(params);
+	}
+
 	handleMessageBlockElementAppend(params)
 	{
 		this.#messageHandler.handleMessageBlockElementAppend(params);
@@ -176,6 +186,16 @@ export class BasePullHandler
 	handleChatRename(params)
 	{
 		this.#chatHandler.handleChatRename(params);
+	}
+
+	handleChatHistoryDeletedForSelf(params)
+	{
+		this.#chatHandler.handleChatHistoryDeletedForSelf(params);
+	}
+
+	handleChatHistoryDeletedForAll(params)
+	{
+		this.#chatHandler.handleChatHistoryDeletedForAll(params);
 	}
 
 	handleChatAvatar(params)
@@ -239,9 +259,9 @@ export class BasePullHandler
 	// endregion 'desktop'
 
 	// region 'settings'
-	handleSettingsUpdate(params)
+	handleSettingsUpdate(params, extra)
 	{
-		this.#settingsHandler.handleSettingsUpdate(params);
+		this.#settingsHandler.handleSettingsUpdate(params, extra);
 	}
 	// endregion 'settings'
 

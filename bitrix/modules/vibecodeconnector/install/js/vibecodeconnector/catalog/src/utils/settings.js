@@ -20,3 +20,13 @@ export function isItemClickOpensChatEnabled(): boolean
 {
 	return Extension.getSettings(EXTENSION_NAME).get('itemClickOpensChat', false) === true;
 }
+
+export function isTabCountersEnabled(): boolean
+{
+	return Extension.getSettings(EXTENSION_NAME).get('tabCounters', false) === true;
+}
+
+export function isMarketplaceName(): boolean
+{
+	return Extension.getSettings(EXTENSION_NAME).get('isMarketplaceName', false) === true;
+}

@@ -34,6 +34,7 @@ return [
 		'main.core.events',
 		'main.polyfill.intersectionobserver',
 		'main.popup',
+		'ui.design-tokens.air',
 		'ui.entity-catalog',
 		'ui.vue3.pinia',
 	],

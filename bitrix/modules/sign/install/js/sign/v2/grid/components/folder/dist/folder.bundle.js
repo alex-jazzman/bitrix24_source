@@ -112,36 +112,170 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 		}
 	}
 
-	class DeleteConfirmationPopup {
+	class UsagesBlock {
 		#options;
 		constructor(options) {
 			this.#options = options;
 		}
+		render() {
+			const data = this.#options.data;
+			const folder = data.folder ?? null;
+			const placesPending = Boolean(data.placesPending);
+			const hasPlaces = data.placesChecked && data.places.length > 0;
+			const placesIncomplete = data.placesChecked && !data.placesComplete;
+			const placesFailed = !placesPending && Boolean(data.placesAttempted) && !data.placesChecked;
+			const showAdvice = folder !== null || hasPlaces || placesIncomplete;
+			if (folder === null && !placesPending && !hasPlaces && !placesIncomplete && !placesFailed) {
+				return null;
+			}
+			const block = main_core.Tag.render`
+			<div class="sign-folder-usages" data-test-id="sign-folder-usages"></div>
+		`;
+			if (folder !== null) {
+				main_core.Dom.append(this.#renderFolder(folder), block);
+			}
+			if (placesPending) {
+				main_core.Dom.append(this.#renderPlacesChecking(), block);
+			} else if (placesFailed) {
+				main_core.Dom.append(this.#renderPlacesFailed(), block);
+			} else if (hasPlaces || placesIncomplete) {
+				if (hasPlaces) {
+					main_core.Dom.append(this.#renderPlaces(data.places), block);
+				}
+				if (placesIncomplete) {
+					main_core.Dom.append(this.#renderPlacesIncomplete(), block);
+				}
+			}
+			if (showAdvice) {
+				main_core.Dom.append(this.#renderAdvice(), block);
+			}
+			return block;
+		}
+		#renderFolder(folder) {
+			const link = main_core.Tag.render`
+			<a
+				class="sign-folder-usages__link"
+				data-test-id="sign-folder-usages-folder-link"
+				role="link"
+				tabindex="0"
+			>
+				${main_core.Text.encode(folder.title)}
+			</a>
+		`;
+			const open = () => {
+				this.#options.onFolderClick?.(folder.id);
+			};
+			main_core.Event.bind(link, 'click', open);
+			main_core.Event.bind(link, 'keydown', event => {
+				if (event.key === 'Enter' || event.key === ' ') {
+					event.preventDefault();
+					open();
+				}
+			});
+			return main_core.Tag.render`
+			<div class="sign-folder-usages__item" data-test-id="sign-folder-usages-folder">
+				<span>${main_core.Text.encode(main_core.Loc.getMessage('SIGN_V2_GRID_COMPONENTS_FOLDER_USAGES_FOLDER_LABEL') ?? '')}</span>
+				${link}
+			</div>
+		`;
+		}
+		#renderPlacesChecking() {
+			return main_core.Tag.render`
+			<div
+				class="sign-folder-usages__places-checking"
+				data-test-id="sign-folder-usages-places-checking"
+				aria-busy="true"
+			>
+				<span class="sign-folder-usages__places-checking-text">
+					${main_core.Text.encode(main_core.Loc.getMessage('SIGN_V2_GRID_COMPONENTS_FOLDER_USAGES_PLACES_CHECKING') ?? '')}
+				</span>
+				<span
+					class="sign-folder-usages__places-checking-loader"
+					data-test-id="sign-folder-usages-places-checking-loader"
+				></span>
+			</div>
+		`;
+		}
+		#renderPlaces(places) {
+			const list = main_core.Tag.render`
+			<ul class="sign-folder-usages__places-list" data-test-id="sign-folder-usages-places"></ul>
+		`;
+			places.forEach(place => {
+				main_core.Dom.append(this.#renderPlace(place), list);
+			});
+			return main_core.Tag.render`
+			<div class="sign-folder-usages__places">
+				<div class="sign-folder-usages__places-label">
+					${main_core.Text.encode(main_core.Loc.getMessage('SIGN_V2_GRID_COMPONENTS_FOLDER_USAGES_PLACES_LABEL') ?? '')}
+				</div>
+				${list}
+			</div>
+		`;
+		}
+		#renderPlace(place) {
+			const title = `${place.processTitle} — ${place.stageTitle}`;
+			const content = place.url ? main_core.Tag.render`
+				<a
+					class="sign-folder-usages__link"
+					data-test-id="sign-folder-usages-place-link"
+					href="${main_core.Text.encode(place.url)}"
+					target="_blank"
+					rel="noopener noreferrer"
+				>${main_core.Text.encode(title)}</a>
+			` : main_core.Tag.render`
+				<span data-test-id="sign-folder-usages-place-text">${main_core.Text.encode(title)}</span>
+			`;
+			return main_core.Tag.render`
+			<li class="sign-folder-usages__places-item" data-test-id="sign-folder-usages-place">
+				${content}
+			</li>
+		`;
+		}
+		#renderPlacesIncomplete() {
+			return main_core.Tag.render`
+			<div class="sign-folder-usages__note" data-test-id="sign-folder-usages-places-incomplete">
+				${main_core.Text.encode(main_core.Loc.getMessage('SIGN_V2_GRID_COMPONENTS_FOLDER_USAGES_PLACES_INCOMPLETE') ?? '')}
+			</div>
+		`;
+		}
+		#renderPlacesFailed() {
+			return main_core.Tag.render`
+			<div class="sign-folder-usages__note" data-test-id="sign-folder-usages-places-failed">
+				${main_core.Text.encode(main_core.Loc.getMessage('SIGN_V2_GRID_COMPONENTS_FOLDER_USAGES_PLACES_FAILED') ?? '')}
+			</div>
+		`;
+		}
+		#renderAdvice() {
+			return main_core.Tag.render`
+			<div class="sign-folder-usages__advice" data-test-id="sign-folder-usages-advice">
+				${main_core.Text.encode(main_core.Loc.getMessage('SIGN_V2_GRID_COMPONENTS_FOLDER_USAGES_ADVICE') ?? '')}
+			</div>
+		`;
+		}
+	}
+
+	class DeleteConfirmationPopup {
+		static #USAGES_TIMEOUT_MS = 5000;
+		#options;
+		#messageBox = null;
+		#confirmButton = null;
+		#content = null;
+		constructor(options) {
+			this.#options = options;
+		}
+		static #noUsages = {
+			folder: null,
+			places: [],
+			placesComplete: false,
+			placesChecked: false
+		};
 		show() {
-			ui_dialogs_messagebox.MessageBox.show({
+			const load = this.#options.usages;
+			this.#messageBox = ui_dialogs_messagebox.MessageBox.create({
 				title: this.#options.title,
-				message: this.#renderMessage(),
+				message: this.#renderContent(load ? null : DeleteConfirmationPopup.#noUsages),
 				modal: true,
-				buttons: [new ui_buttons.Button({
-					useAirDesign: true,
-					style: ui_buttons.AirButtonStyle.FILLED_ALERT,
-					size: ui_buttons.ButtonSize.LARGE,
-					collapsedIcon: ui_buttons.ButtonIcon.REMOVE,
-					text: this.#options.confirmButtonText,
-					dataset: {
-						testid: 'sign-folder-delete-confirmation-confirm-button'
-					},
-					onclick: async baseButton => {
-						const button = baseButton;
-						button.setWaiting(true);
-						try {
-							await this.#options.onConfirm();
-							button.getContext().close();
-						} catch {
-							button.setWaiting(false);
-						}
-					}
-				}), new ui_buttons.Button({
+				buttons: [this.#createConfirmButton(Boolean(load)), new ui_buttons.Button({
 					useAirDesign: true,
 					style: ui_buttons.AirButtonStyle.PLAIN,
 					size: ui_buttons.ButtonSize.LARGE,
@@ -156,16 +290,108 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 					}
 				})]
 			});
+			this.#messageBox.show();
+			if (load) {
+				void this.#loadUsages(load);
+			}
 		}
-		#renderMessage() {
-			return main_core.Tag.render`
+		#createConfirmButton(waitsForUsages) {
+			const button = new ui_buttons.Button({
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.FILLED_ALERT,
+				size: ui_buttons.ButtonSize.LARGE,
+				collapsedIcon: ui_buttons.ButtonIcon.REMOVE,
+				text: this.#options.confirmButtonText,
+				dataset: {
+					testid: 'sign-folder-delete-confirmation-confirm-button'
+				},
+				onclick: async baseButton => {
+					const clicked = baseButton;
+					clicked.setWaiting(true);
+					try {
+						await this.#options.onConfirm();
+						clicked.getContext().close();
+					} catch {
+						clicked.setWaiting(false);
+					}
+				}
+			});
+			if (waitsForUsages) {
+				button.setDisabled(true);
+			}
+			this.#confirmButton = button;
+			return button;
+		}
+		async #loadUsages(load) {
+			let timedOut = false;
+			const timeoutId = setTimeout(() => {
+				timedOut = true;
+				this.#applyUsagesResult(null);
+			}, DeleteConfirmationPopup.#USAGES_TIMEOUT_MS);
+			let data = null;
+			try {
+				data = await load();
+			} catch {
+				data = null;
+			} finally {
+				clearTimeout(timeoutId);
+			}
+			if (timedOut) {
+				return;
+			}
+			this.#applyUsagesResult(data);
+		}
+		#applyUsagesResult(data) {
+			this.#fillContent(data === null ? {
+				...DeleteConfirmationPopup.#noUsages,
+				placesAttempted: true
+			} : {
+				...data,
+				placesAttempted: true
+			});
+			this.#confirmButton?.setDisabled(false);
+			this.#adjustPopupPosition();
+		}
+		#adjustPopupPosition() {
+			const popupWindow = this.#messageBox?.getPopupWindow();
+			if (popupWindow && !popupWindow.isDestroyed()) {
+				popupWindow.adjustPosition();
+			}
+		}
+		#renderContent(data) {
+			const content = main_core.Tag.render`
 			<div
 				class="sign-folder-delete-confirmation__message"
 				data-test-id="sign-folder-delete-confirmation"
-			>
-				<span>${main_core.Text.encode(this.#options.message)}</span>
-			</div>
+			></div>
 		`;
+			this.#content = content;
+			if (data === null) {
+				this.#fillContent({
+					...DeleteConfirmationPopup.#noUsages,
+					placesPending: true
+				});
+			} else {
+				this.#fillContent(data);
+			}
+			return content;
+		}
+		#fillContent(data) {
+			if (this.#content === null) {
+				return;
+			}
+			main_core.Dom.clean(this.#content);
+			main_core.Dom.attr(this.#content, 'aria-busy', data.placesPending ? 'true' : 'false');
+			main_core.Dom.append(main_core.Tag.render`<span>${main_core.Text.encode(this.#options.message)}</span>`, this.#content);
+			const usagesBlock = new UsagesBlock({
+				data,
+				onFolderClick: folderId => {
+					this.#options.onUsagesFolderClick?.(folderId);
+				}
+			}).render();
+			if (usagesBlock !== null) {
+				main_core.Dom.append(usagesBlock, this.#content);
+			}
 		}
 	}
 

@@ -61,6 +61,16 @@ return [
 			'group' => 'menu_link_bottom',
 			'skipContent' => true,
 		],
+		'bitrix:sale.basket.basket.line' => [
+			'type' => 'component',
+			'extra' => [
+				'showIf' => 'showCart',
+			],
+		],
+	],
+	'envelopes' => [
+		'basket-inline' => 'showCart',
+		'basket-float' => 'showCartOutsideOrder',
 	],
 	'style' => [
 		'block' => [

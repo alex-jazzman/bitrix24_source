@@ -211,6 +211,7 @@ jn.define('im/messenger/controller/navigation/manager', (require, exports, modul
 				context.widget,
 				context.chatId,
 				context.sessionId,
+				context.widgetCode,
 			);
 
 			const dialogId = `chat${context.chatId}`;
@@ -298,7 +299,13 @@ jn.define('im/messenger/controller/navigation/manager', (require, exports, modul
 			const recentManager = serviceLocator.get('recent-manager');
 			if (isFirstInit)
 			{
-				recentManager.initControllerForWidget(tabId, context.widget, context.chatId, context.sessionId);
+				recentManager.initControllerForWidget(
+					tabId,
+					context.widget,
+					context.chatId,
+					context.sessionId,
+					context.widgetCode,
+				);
 			}
 			else
 			{

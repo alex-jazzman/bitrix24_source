@@ -1386,6 +1386,7 @@ else
 										moduleId: 'socialnetwork',
 										contextId: 'socialnetwork_blog_post_<?= $postId ?>',
 										category: 'readonly_livefeed',
+										feature: 'socialnetwork_blog_post',
 									},
 									blogId: 'BLOG_<?= $postId ?>',
 									pathToPostCreate: '<?= $pathToPostCreate?>',

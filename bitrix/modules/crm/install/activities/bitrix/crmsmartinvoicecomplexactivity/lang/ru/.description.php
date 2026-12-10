@@ -4,5 +4,5 @@ $MESS['CRM_COMPLEX_ACTIVITY_SMART_INVOICE_DESCRIPTION_NODE_ACTION_CHANGE'] = 'И
 $MESS['CRM_COMPLEX_ACTIVITY_SMART_INVOICE_DESCRIPTION_NODE_ACTION_DELETE'] = 'Удалить счёт';
 $MESS['CRM_COMPLEX_ACTIVITY_SMART_INVOICE_DESCRIPTION_NODE_ACTION_SET_COMPANY'] = 'Изменить связанную компанию';
 $MESS['CRM_COMPLEX_ACTIVITY_SMART_INVOICE_DESCRIPTION_NODE_ACTION_SET_CONTACT'] = 'Изменить связанный контакт';
-$MESS['CRM_COMPLEX_ACTIVITY_SMART_INVOICE_DESCRIPTION_1'] = 'Создаёт и изменяет счета: меняет стадию, назначает ответственного, редактирует товары, привязывает клиента и формирует документы';
+$MESS['CRM_COMPLEX_ACTIVITY_SMART_INVOICE_DESCRIPTION_1'] = 'Помогает выбрать действие со счётом в CRM: создать или изменить данные';
 $MESS['CRM_COMPLEX_ACTIVITY_SMART_INVOICE_DESCRIPTION_NODE_ACTION_ADD_COMMENT'] = 'Добавить комментарий';

@@ -12,14 +12,19 @@ this.BX.UI.System = this.BX.UI.System || {};
 		tintedAlert: 'tinted-alert'
 	});
 
+	function toCssUrl(url) {
+		const escaped = url.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll(/\r\n|\r|\n/g, '\\a ');
+		return `url("${escaped}")`;
+	}
+
 	let Alert$1 = class Alert {
 		#design;
 		#leftImage;
 		#hasCloseButton;
 		#content;
-		#container;
+		#container = null;
 		#onCloseButtonClick;
-		#closeButton;
+		#closeButton = null;
 		constructor(options = {}) {
 			this.#design = AlertDesign.tinted;
 			if (options.design) {
@@ -34,7 +39,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 			if (this.#container) {
 				return this.#container.root;
 			}
-			this.#container = main_core.Tag.render`
+			const container = main_core.Tag.render`
 			<div class="ui-system-alert ui-system-alert__scope">
 				<div class="ui-system-alert-inner">
 					<div class="ui-system-alert__left-image"></div>
@@ -42,11 +47,12 @@ this.BX.UI.System = this.BX.UI.System || {};
 				</div>
 			</div>
 		`;
+			this.#container = container;
 			this.design = this.#design;
 			this.leftImage = this.#leftImage;
 			this.hasCloseButton = this.#hasCloseButton;
 			this.content = this.#content;
-			return this.#container.root;
+			return container.root;
 		}
 		destroy() {
 			if (this.#closeButton && this.#onCloseButtonClick) {
@@ -92,7 +98,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 		set leftImage(image) {
 			if (this.#container?.root) {
 				if (image) {
-					main_core.Dom.style(this.#container.root, '--ui-alert-left-image', `url(${main_core.Text.encode(image)})`);
+					main_core.Dom.style(this.#container.root, '--ui-alert-left-image', toCssUrl(image));
 					main_core.Dom.addClass(this.#container.root, '--has-left-image');
 				} else {
 					main_core.Dom.style(this.#container.root, '--ui-alert-left-image', 'none');
@@ -147,11 +153,13 @@ this.BX.UI.System = this.BX.UI.System || {};
 				icon: ui_iconSet_api_core.Outline.CROSS_S,
 				size: 24
 			});
+			const label = main_core.Text.encode(main_core.Loc.getMessage('UI_SYSTEM_ALERT_CLOSE_BUTTON_LABEL_ARIA') ?? '');
 			const button = main_core.Tag.render`
 			<button
+				type="button"
 				class="ui-system-alert__close-button --ui-hoverable"
-				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('UI_SYSTEM_ALERT_CLOSE_BUTTON_LABEL_ARIA'))}"
-				title="${main_core.Text.encode(main_core.Loc.getMessage('UI_SYSTEM_ALERT_CLOSE_BUTTON_LABEL_ARIA'))}"
+				aria-label="${label}"
+				title="${label}"
 			>${icon.render()}</button>
 		`;
 			if (this.#onCloseButtonClick) {
@@ -172,9 +180,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 				type: String,
 				required: false,
 				default: AlertDesign.tinted,
-				validator: value => {
-					return Object.values(AlertDesign).includes(value);
-				}
+				validator: value => Object.values(AlertDesign).includes(value)
 			},
 			hasCloseButton: {
 				type: Boolean,
@@ -192,6 +198,9 @@ this.BX.UI.System = this.BX.UI.System || {};
 			closeIcon() {
 				return ui_iconSet_api_vue.Outline.CROSS_S;
 			},
+			closeButtonLabel() {
+				return this.$Bitrix.Loc.getMessage('UI_SYSTEM_ALERT_CLOSE_BUTTON_LABEL_ARIA');
+			},
 			rootClasses() {
 				return ['ui-system-alert', 'ui-system-alert__scope', `--${this.design}`, {
 					'--has-close-button': this.hasCloseButton,
@@ -203,7 +212,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 					return {};
 				}
 				return {
-					'--ui-alert-left-image': `url(${this.leftImage})`
+					'--ui-alert-left-image': toCssUrl(this.leftImage)
 				};
 			}
 		},
@@ -224,8 +233,9 @@ this.BX.UI.System = this.BX.UI.System || {};
 			</div>
 			<button
 				v-if="hasCloseButton"
+				type="button"
 				class="ui-system-alert__close-button --ui-hoverable"
-				:aria-label="$Bitrix.Loc.getMessage('UI_SYSTEM_ALERT_CLOSE_BUTTON_LABEL_ARIA')"
+				:aria-label="closeButtonLabel"
 				:title="closeButtonLabel"
 				@click="handleCloseClick"
 			>
@@ -235,7 +245,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 	`
 	};
 
-	var vue = /*#__PURE__*/Object.freeze({
+	var vue = Object.freeze({
 		__proto__: null,
 		Alert: Alert
 	});

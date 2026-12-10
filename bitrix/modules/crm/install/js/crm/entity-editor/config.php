@@ -71,6 +71,7 @@ return [
 		'crm.router',
 		'ui.forms',
 		'ui.icon-set.outline',
+		'ui.icon-set.animated',
 		'ui.entity-editor',
 		'ui.entity-selector',
 		'ui.dialogs.messagebox',

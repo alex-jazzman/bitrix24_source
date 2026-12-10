@@ -3,8 +3,9 @@ import { MenuItemDesign, type MenuItemOptions, type MenuOptions } from 'ui.syste
 
 import { ActionByRole, ActionByUserType, ChatType, Layout, type ApplicationContext } from 'im.v2.const';
 import { Analytics } from 'im.v2.lib.analytics';
+import { ThreadManager } from 'im.v2.lib.channel';
 import { ChatManager } from 'im.v2.lib.chat';
-import { showDeleteChatConfirm } from 'im.v2.lib.confirm';
+import { showDeleteChatConfirm, showClearChatHistoryConfirm } from 'im.v2.lib.confirm';
 import { CopilotManager } from 'im.v2.lib.copilot';
 import { Feature, FeatureManager, TariffManager } from 'im.v2.lib.feature';
 import { LayoutManager } from 'im.v2.lib.layout';
@@ -15,6 +16,32 @@ import { Utils } from 'im.v2.lib.utils';
 import { ChatService } from 'im.v2.provider.service.chat';
 import { Core } from 'im.v2.application.core';
 import { type ImModelChat } from 'im.v2.model';
+
+type ClearHistoryActionConfig = {
+	action: string,
+	phraseCode: string,
+	testId: string,
+	clearHistory: (dialogId: string) => Promise<void>,
+};
+
+const SERVER_PRIVATE_CHAT_TYPE = 'private';
+const DEFAULT_CHAT_TYPE = 'default';
+
+// Everything that tells the two items of the clear history submenu apart; the rest they share.
+const CLEAR_HISTORY_ACTIONS: ClearHistoryActionConfig[] = [
+	{
+		action: ActionByRole.deleteHistoryForSelf,
+		phraseCode: 'IM_SIDEBAR_MENU_CLEAR_CHAT_FOR_SELF',
+		testId: 'im-sidebar-menu-clear-history-for-self',
+		clearHistory: (dialogId: string) => (new ChatService()).clearChatHistoryForSelf(dialogId),
+	},
+	{
+		action: ActionByRole.deleteHistoryForAll,
+		phraseCode: 'IM_SIDEBAR_MENU_CLEAR_CHAT_FOR_ALL',
+		testId: 'im-sidebar-menu-clear-history-for-all',
+		clearHistory: (dialogId: string) => (new ChatService()).clearChatHistoryForAll(dialogId),
+	},
+];
 
 export class MainMenu extends RecentMenu
 {
@@ -45,6 +72,13 @@ export class MainMenu extends RecentMenu
 
 	getMenuItems(): MenuItemOptions[]
 	{
+		// Q-2: the sidebar of a thread offers the identifier of its chat and nothing else - the rest of
+		// the chat menu addresses the parent and has no meaning for a discussion (AC-031).
+		if (ThreadManager.isThread(this.context.dialogId))
+		{
+			return [this.getCopyThreadIdItem()];
+		}
+
 		return [
 			this.getPinMessageItem(),
 			this.getEditItem(),
@@ -57,6 +91,7 @@ export class MainMenu extends RecentMenu
 			this.getCopyDialogIdItem(),
 			this.getAttachToCollabV2Item(),
 			this.getHideItem(),
+			this.getClearHistoryItem(),
 			this.getLeaveItem(),
 			this.getDeleteItem(),
 		];
@@ -103,13 +138,21 @@ export class MainMenu extends RecentMenu
 			return null;
 		}
 
-		return {
-			title: Loc.getMessage('IM_SIDEBAR_MENU_COPY_DIALOG_ID'),
-			onClick: async () => {
-				await Utils.text.copyToClipboard(this.context.dialogId);
+		return this.#buildCopyIdItem(Loc.getMessage('IM_SIDEBAR_MENU_COPY_DIALOG_ID'));
+	}
 
-				Notifier.chat.onCopyIdComplete();
-			},
+	// The sharing-link feature does not gate this one: it decides how a chat is shared by link, while a
+	// thread has no link of its own, and AC-031 asks for the action in the sidebar of every thread.
+	getCopyThreadIdItem(): ?MenuItemOptions
+	{
+		if (this.#isCurrentUserGuest())
+		{
+			return null;
+		}
+
+		return {
+			...this.#buildCopyIdItem(Loc.getMessage('IM_SIDEBAR_MENU_COPY_THREAD_ID')),
+			dataset: { testid: 'im-sidebar-menu-copy-thread-id' },
 		};
 	}
 
@@ -291,9 +334,96 @@ export class MainMenu extends RecentMenu
 		};
 	}
 
+	#buildCopyIdItem(title: string): MenuItemOptions
+	{
+		return {
+			title,
+			onClick: async () => {
+				await Utils.text.copyToClipboard(this.context.dialogId);
+
+				Notifier.chat.onCopyIdComplete();
+			},
+		};
+	}
+
 	#isCurrentUserGuest(): boolean
 	{
 		return this.store.getters['users/isGuest'](this.getCurrentUserId());
+	}
+
+	getClearHistoryItem(): ?MenuItemOptions
+	{
+		if (this.isChatWithCurrentUser() || this.isBot())
+		{
+			return null;
+		}
+
+		const nestedItems = CLEAR_HISTORY_ACTIONS.map((actionConfig: ClearHistoryActionConfig) => {
+			return this.#getClearHistoryActionItem(actionConfig);
+		});
+
+		const canPerformAnyAction = nestedItems.some(Boolean);
+		if (!canPerformAnyAction)
+		{
+			return null;
+		}
+
+		return {
+			title: Loc.getMessage('IM_SIDEBAR_MENU_CLEAR_CHAT'),
+			dataset: { testid: 'im-sidebar-menu-clear-history' },
+			subMenu: {
+				items: nestedItems,
+			},
+		};
+	}
+
+	#getClearHistoryActionItem(actionConfig: ClearHistoryActionConfig): ?MenuItemOptions
+	{
+		const { action, phraseCode, testId, clearHistory } = actionConfig;
+		const { dialogId } = this.context;
+
+		const hasPermission = this.#hasServerRuleForAction(action)
+			&& this.permissionManager.canPerformActionByRole(action, dialogId);
+		if (!hasPermission)
+		{
+			return null;
+		}
+
+		return {
+			title: Loc.getMessage(phraseCode),
+			dataset: { testid: testId },
+			onClick: async () => {
+				Analytics.getInstance().chatClearHistory.onClick(dialogId);
+
+				const userChoice = await showClearChatHistoryConfirm(action);
+				if (!userChoice)
+				{
+					return;
+				}
+
+				await clearHistory(dialogId);
+			},
+		};
+	}
+
+	/**
+	 * A missing rule means the permission map of the server never arrived, and PermissionManager
+	 * reads a missing rule as an allowance. History deletion is irreversible, so here it is a denial.
+	 */
+	#hasServerRuleForAction(action: string): boolean
+	{
+		const { permissions } = Core.getApplicationData();
+		const rulesByChatType = permissions?.byChatType;
+		if (!rulesByChatType)
+		{
+			return false;
+		}
+
+		const { type }: ImModelChat = this.store.getters['chats/get'](this.context.dialogId, true);
+		const chatType = type === ChatType.user ? SERVER_PRIVATE_CHAT_TYPE : type;
+		const rulesForChatType = rulesByChatType[chatType] ?? rulesByChatType[DEFAULT_CHAT_TYPE];
+
+		return Boolean(rulesForChatType?.[action]);
 	}
 
 	async #deleteChat(): Promise<void>

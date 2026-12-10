@@ -87,7 +87,7 @@ type AppParams = {
 	reservedNames: Array<string>;
 	connections: Array<ExternalConnection>;
 	isSupersetReady: boolean;
-	isTablePermissionsEnabled?: boolean;
+	canAddExternalData?: boolean;
 	tableGroups?: Array<TableGroupItem>;
 };
 
@@ -130,12 +130,24 @@ type ConnectionParams = {
 
 type SectionsConfig = Record<string, Record<string, boolean | string>>;
 
+type SliderOpenOptions = {
+	/**
+	 * Where the focus goes once the slider has closed, when the element that opened it is gone by then
+	 * (the window and the slider of a new connection close before the import opens).
+	 */
+	onCloseComplete?: () => HTMLElement | null;
+};
+
 declare namespace BX.BIConnector.DatasetImportV2 {
 	class AppFactory {
 		static getApp(sourceId: string, initialData?: InitialData, appParams?: AppParams, extra?: ExtraAppOptions): ReturnType<typeof BX.Vue3.BitrixVue.createApp>;
 	}
 
 	class Slider {
-		static open(sourceId: string, datasetId?: number, connection?: ConnectionParams, sectionsConfig?: SectionsConfig): void;
+		static open(sourceId: string, datasetId?: number, connection?: ConnectionParams, sectionsConfig?: SectionsConfig, options?: SliderOpenOptions): void;
+		/**
+		 * A focus the page still holds stays where it is; a lost one goes to the target. The mouse keeps the page as is.
+		 */
+		private static restoreFocus;
 	}
 }

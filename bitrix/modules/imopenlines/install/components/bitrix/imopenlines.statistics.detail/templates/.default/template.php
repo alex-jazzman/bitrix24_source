@@ -18,7 +18,17 @@ use \Bitrix\Main\UI;
 
 \Bitrix\Main\UI\Extension::load([
 	'ui.design-tokens',
+	'ui.icon-set.main',
+	'im.public.iframe',
+	'imopenlines.v2.application.statistics-grid',
 ]);
+?>
+<script>
+	BX.ready(() => {
+		new BX.OpenLines.v2.Application.StatisticsGridApplication().start();
+	});
+</script>
+<?php
 
 if (!empty($arResult['LINE_NAME']))
 {

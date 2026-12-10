@@ -33,6 +33,7 @@ Extension::load([
 	'ui.buttons',
 	'ui.lottie',
 	'ui.icon-set.outline',
+	'ui.a11y',
 	'main.core',
 ]);
 
@@ -76,14 +77,22 @@ $APPLICATION->SetTitle($pageTitle);
 	}
 </style>
 
-<div id="dashboard">
+<div id="dashboard" role="main">
 	<div class="dashboard-header">
 		<div class="dashboard-header-title-section">
 			<div class="dashboard-header-logo">
 				<img src="<?= $portalLogo ?>" alt="">
 				<img src="<?= $biBuilderLogo ?>" alt="">
 			</div>
-			<div class="dashboard-header-selector-text" title="<?= $dashboardTitle ?>"><?= $dashboardTitle ?></div>
+			<?php if ($dashboardTitle !== ''): ?>
+				<h1
+					class="dashboard-header-selector-text"
+					tabindex="-1"
+					title="<?= $dashboardTitle ?>"
+				><?= $dashboardTitle ?></h1>
+			<?php else: ?>
+				<div class="dashboard-header-selector-text" title=""></div>
+			<?php endif; ?>
 		</div>
 	</div>
 	<div class="biconnector-dashboard__loader"></div>
@@ -95,6 +104,7 @@ $APPLICATION->SetTitle($pageTitle);
 		new BX.BIConnector.ApacheSuperset.Dashboard.Share(
 			<?= Json::encode([
 				'status' => $arResult['STATUS'],
+				'state' => $arResult['STATE'] ?? null,
 				'token' => $arResult['TOKEN'],
 				'dashboardTitle' => $arResult['DASHBOARD_TITLE'] ?? '',
 				'embeddedParams' => $arResult['EMBEDDED_PARAMS'] ?? null,

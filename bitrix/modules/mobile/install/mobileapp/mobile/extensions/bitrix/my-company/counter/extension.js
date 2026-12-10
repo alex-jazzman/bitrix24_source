@@ -15,7 +15,7 @@ jn.define('my-company/counter', (require, exports, module) => {
 	 * @return {number}
 	 */
 	const getMyCompanyCounter = (counters = {}, whatsNewCounter = 0) => (
-		getPositiveCounter(counters.total_invitation)
+		getPositiveCounter(counters.wait_confirmation)
 		+ getPositiveCounter(counters.menu_invite)
 		+ getPositiveCounter(whatsNewCounter)
 	);

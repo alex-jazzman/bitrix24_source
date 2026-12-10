@@ -15,3 +15,7 @@
 .bitrix24-light-theme .crm-recyclebin-list-info-text {
     color: #fff;
 }
+
+.crm-recyclebin-list-error {
+    padding: 17px 20px;
+}

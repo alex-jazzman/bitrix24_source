@@ -2,26 +2,34 @@ import { Type } from 'main.core';
 import { BuilderModel } from 'ui.vue3.vuex';
 
 import { Core } from 'im.v2.application.core';
+import { CommentsLayout } from 'im.v2.const';
 import { formatFieldsWithConfig } from 'im.v2.model';
 
 import { commentFieldsConfig } from './format/field-config';
 
 import type { JsonObject } from 'main.core';
 import type { ActionTree, MutationTree, GetterTree } from 'ui.vue3.vuex';
+import type { CommentsLayoutType } from 'im.v2.const';
 import type { ImModelCommentInfo, ImModelMessage } from 'im.v2.model';
 import type { RawCommentInfo } from 'im.v2.provider.service.types';
 
 const LAST_USERS_TO_SHOW = 3;
 
+type CommentsLayoutState = {
+	mode: CommentsLayoutType,
+	parentDialogId: string,
+	postId: number,
+	// The thread has one surface - the panel of the sidebar - and two widths. This says which of the
+	// two it is at; the overlay of the channel comments has no second width and stays false.
+	expanded: boolean,
+};
+
 type CommentsState = {
 	collection: {
 		[messageId: string]: ImModelCommentInfo
 	},
-	layout: {
-		opened: boolean,
-		channelDialogId: string,
-		postId: number,
-	}
+	messageIdByChatId: Map<number, number>,
+	layout: CommentsLayoutState
 };
 
 export class CommentsModel extends BuilderModel
@@ -30,11 +38,8 @@ export class CommentsModel extends BuilderModel
 	{
 		return {
 			collection: {},
-			layout: {
-				opened: false,
-				channelDialogId: '',
-				postId: 0,
-			},
+			messageIdByChatId: new Map(),
+			layout: this.#getClosedLayout(),
 		};
 	}
 
@@ -44,6 +49,7 @@ export class CommentsModel extends BuilderModel
 			chatId: 0,
 			lastUserIds: [],
 			messageCount: 0,
+			replyCount: 0,
 			messageId: 0,
 			isUserSubscribed: false,
 		};
@@ -58,12 +64,16 @@ export class CommentsModel extends BuilderModel
 			},
 			/** @function messages/comments/getMessageIdByChatId */
 			getMessageIdByChatId: (state: CommentsState) => (chatId: number): ?number => {
-				const collection = Object.values(state.collection);
-				const foundItem = collection.find((item) => {
-					return item.chatId === chatId;
-				});
+				if (chatId > 0)
+				{
+					return state.messageIdByChatId.get(chatId);
+				}
 
-				return foundItem?.messageId;
+				// A cell of a post without a discussion carries chatId 0 - a subscription flag alone
+				// creates one. The walk answered with the first of them, and so does this branch.
+				return Object.values(state.collection).find((item: ImModelCommentInfo) => {
+					return item.chatId === chatId;
+				})?.messageId;
 			},
 			/** @function messages/comments/isUserSubscribed */
 			isUserSubscribed: (state: CommentsState) => (messageId: number): boolean => {
@@ -77,19 +87,58 @@ export class CommentsModel extends BuilderModel
 			},
 			/** @function messages/comments/areOpened */
 			areOpened: (state: CommentsState): boolean => {
-				return state.layout.opened;
+				return state.layout.mode === CommentsLayout.channelOverlay;
 			},
 			/** @function messages/comments/areOpenedForChannel */
 			areOpenedForChannel: (state: CommentsState) => (channelDialogId: string): boolean => {
-				return state.layout.channelDialogId === channelDialogId;
+				return state.layout.mode === CommentsLayout.channelOverlay
+					&& state.layout.parentDialogId === channelDialogId;
 			},
 			/** @function messages/comments/areOpenedForChannelPost */
 			areOpenedForChannelPost: (state: CommentsState) => (postId: number): boolean => {
-				return state.layout.postId === postId;
+				return state.layout.mode !== CommentsLayout.none && state.layout.postId === postId;
 			},
 			/** @function messages/comments/getOpenedChannelId */
 			getOpenedChannelId: (state: CommentsState): string => {
-				return state.layout.channelDialogId ?? '';
+				if (state.layout.mode !== CommentsLayout.channelOverlay)
+				{
+					return '';
+				}
+
+				return state.layout.parentDialogId;
+			},
+			/** @function messages/comments/isThreadPanelOpened */
+			isThreadPanelOpened: (state: CommentsState): boolean => {
+				return state.layout.mode === CommentsLayout.threadPanel;
+			},
+			/** @function messages/comments/isThreadPanelOpenedForParent */
+			isThreadPanelOpenedForParent: (state: CommentsState) => (parentDialogId: string): boolean => {
+				return state.layout.mode === CommentsLayout.threadPanel
+					&& state.layout.parentDialogId === parentDialogId;
+			},
+			/** @function messages/comments/getOpenedThreadPostId */
+			getOpenedThreadPostId: (state: CommentsState): number => {
+				if (state.layout.mode !== CommentsLayout.threadPanel)
+				{
+					return 0;
+				}
+
+				return state.layout.postId;
+			},
+			/** @function messages/comments/isThreadPanelExpanded */
+			isThreadPanelExpanded: (state: CommentsState): boolean => {
+				return state.layout.mode === CommentsLayout.threadPanel && state.layout.expanded;
+			},
+			/**
+			 * Asked by the layout of a chat: the panel widens over the feed of its own parent, and every
+			 * other chat on the page keeps its ordinary two columns.
+			 *
+			 * @function messages/comments/isThreadPanelExpandedForParent
+			 */
+			isThreadPanelExpandedForParent: (state: CommentsState) => (parentDialogId: string): boolean => {
+				return state.layout.mode === CommentsLayout.threadPanel
+					&& state.layout.parentDialogId === parentDialogId
+					&& state.layout.expanded;
 			},
 		};
 	}
@@ -152,12 +201,39 @@ export class CommentsModel extends BuilderModel
 				});
 			},
 			/** @function messages/comments/setOpened */
-			setOpened: (store, payload: { channelDialogId: string }) => {
+			setOpened: (store, payload: { channelDialogId: string, commentsPostId: number }) => {
 				store.commit('setOpened', payload);
 			},
 			/** @function messages/comments/setClosed */
 			setClosed: (store) => {
+				if (store.state.layout.mode !== CommentsLayout.channelOverlay)
+				{
+					return;
+				}
+
 				store.commit('setClosed');
+			},
+			/** @function messages/comments/setThreadPanelOpened */
+			setThreadPanelOpened: (store, payload: { parentDialogId: string, postId: number }) => {
+				store.commit('setThreadPanelOpened', payload);
+			},
+			/** @function messages/comments/setThreadPanelClosed */
+			setThreadPanelClosed: (store) => {
+				if (store.state.layout.mode !== CommentsLayout.threadPanel)
+				{
+					return;
+				}
+
+				store.commit('setClosed');
+			},
+			/** @function messages/comments/setThreadPanelExpanded */
+			setThreadPanelExpanded: (store, expanded: boolean) => {
+				if (store.state.layout.mode !== CommentsLayout.threadPanel)
+				{
+					return;
+				}
+
+				store.commit('setThreadPanelExpanded', expanded);
 			},
 		};
 	}
@@ -168,7 +244,19 @@ export class CommentsModel extends BuilderModel
 		return {
 			set: (state: CommentsState, payload: RawCommentInfo[]) => {
 				payload.forEach((item) => {
+					const previousChatId = state.collection[item.messageId]?.chatId;
 					state.collection[item.messageId] = item;
+
+					// the chat of a discussion is known only from the moment the server names it
+					if (previousChatId > 0 && previousChatId !== item.chatId)
+					{
+						state.messageIdByChatId.delete(previousChatId);
+					}
+
+					if (item.chatId > 0)
+					{
+						state.messageIdByChatId.set(item.chatId, item.messageId);
+					}
 				});
 			},
 			setLastUser: (state: CommentsState, payload: { messageId: number, newUserId: number }) => {
@@ -193,18 +281,39 @@ export class CommentsModel extends BuilderModel
 				const { channelDialogId, commentsPostId } = payload;
 
 				state.layout = {
-					opened: true,
-					channelDialogId,
+					mode: CommentsLayout.channelOverlay,
+					parentDialogId: channelDialogId,
 					postId: commentsPostId,
+					expanded: false,
 				};
+			},
+			setThreadPanelOpened: (state: CommentsState, payload: { parentDialogId: string, postId: number }) => {
+				const { parentDialogId, postId } = payload;
+
+				state.layout = {
+					mode: CommentsLayout.threadPanel,
+					parentDialogId,
+					postId,
+					// a thread just opened is the narrow panel, whatever width the previous one was at
+					expanded: false,
+				};
+			},
+			setThreadPanelExpanded: (state: CommentsState, expanded: boolean) => {
+				state.layout = { ...state.layout, expanded };
 			},
 			setClosed: (state: CommentsState) => {
-				state.layout = {
-					opened: false,
-					channelDialogId: '',
-					commentsPostId: 0,
-				};
+				state.layout = this.#getClosedLayout();
 			},
+		};
+	}
+
+	#getClosedLayout(): CommentsLayoutState
+	{
+		return {
+			mode: CommentsLayout.none,
+			parentDialogId: '',
+			postId: 0,
+			expanded: false,
 		};
 	}
 

@@ -167,7 +167,7 @@ export function openBulkRestorePopup(options: BulkRestorePopupOptions): Promise<
 
 function buildHeadline(total: number): string
 {
-	return (Loc.getMessage('NOTE_RECYCLEBIN_BULK_POPUP_TEXT') || '')
+	return (Loc.getMessage('NOTE_RECYCLEBIN_BULK_POPUP_TEXT_MSGVER_1') || '')
 		.replace('#COUNT#', String(total))
 	;
 }

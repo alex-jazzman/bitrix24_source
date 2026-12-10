@@ -5,7 +5,6 @@ import { MenuItem, PopupManager } from 'main.popup';
 import { AirButtonStyle, Button } from 'ui.buttons';
 import PresetCustomController from './controllers/preset-custom-controller';
 import PresetDefaultController from './controllers/preset-default-controller';
-import { MainToolInitialShow } from './controllers/main-tool-initial-show';
 import SettingsController from './controllers/settings-controller';
 import Options from './options';
 import Backend from './backend';
@@ -46,8 +45,6 @@ export default class Menu
 	narrowViewportQuery = null;
 	#mainToolSettingsRequest = 0;
 	#mainToolSettingsLoading = false;
-	#mainToolSettingsError = false;
-	#mainToolInitialShow: ?MainToolInitialShow = null;
 
 	constructor(params)
 	{
@@ -91,7 +88,6 @@ export default class Menu
 		// Emulate document scroll because init() can be invoked after page load scroll
 		// (a hard reload with script at the bottom).
 		// this.handleDocumentScroll();
-		this.#scheduleMainToolInitialShow();
 	}
 
 	initAndBindNodes()
@@ -208,10 +204,8 @@ export default class Menu
 				{
 					events: {
 						onGettingSettingMenuItems: this.onGettingSettingMenuItems.bind(this),
-						onShow: () => {
-							this.isMenuMouseLeaveBlocked.push('settings');
-							this.refreshMainToolSettings();
-						},
+						onBeforeShow: () => { this.refreshMainToolSettings(); },
+						onShow: () => { this.isMenuMouseLeaveBlocked.push('settings'); },
 						onClose: () => { this.isMenuMouseLeaveBlocked.pop(); },
 					}
 				}
@@ -259,7 +253,6 @@ export default class Menu
 				this.menuContainer,
 				{
 					events: {
-						onMainToolPickerAutoRequested: () => this.#scheduleMainToolInitialShow(),
 						onMainToolPickerShown: ({ data: { openingReason } }) => {
 							this.analytics.sendMainToolPickerShown(openingReason);
 						},
@@ -321,42 +314,22 @@ export default class Menu
 	{
 		if (Options.isMainToolPickerEnabled !== (enabled === true))
 		{
-			this.#mainToolInitialShow?.destroy();
-			this.#mainToolInitialShow = null;
 			Options.setMainToolPickerEnabled(enabled);
 			this.#updateMainToolSettingsItem();
-			this.#scheduleMainToolInitialShow();
 		}
-	}
-
-	#scheduleMainToolInitialShow(): void
-	{
-		const bootstrapRevision = Options.mainToolPickerBootstrapRevision;
-		BX.ready(() => {
-			// BX.ready may run before the global menu instance is assigned.
-			Promise.resolve().then(() => {
-				if (
-					BX.Intranet.LeftMenu !== this
-					|| !Options.isMainToolPickerEnabled
-					|| bootstrapRevision !== Options.mainToolPickerBootstrapRevision
-				)
-				{
-					return;
-				}
-
-				this.#mainToolInitialShow ??= new MainToolInitialShow(
-					this.getDefaultPresetController(),
-					this.menuContainer.ownerDocument,
-				);
-				void this.#mainToolInitialShow.start();
-			});
-		});
 	}
 
 	refreshMainToolSettings(): void
 	{
-		if (!Options.isMainToolPickerEnabled)
+		if (!Options.isMainToolPickerEnabled || Options.isExtranet)
 		{
+			return;
+		}
+
+		if (Options.mainToolState !== null)
+		{
+			this.#updateMainToolSettingsItem();
+
 			return;
 		}
 
@@ -368,24 +341,18 @@ export default class Menu
 			&& this.menuContainer === document.getElementById('menu-items-block')
 		);
 		this.#mainToolSettingsLoading = true;
-		this.#mainToolSettingsError = false;
 		this.#updateMainToolSettingsItem();
 		Backend.getMainToolState()
-			.then(({ data }) => {
+			.then((data) => {
 				if (!isCurrent())
 				{
 					return;
 				}
 
-				if (!Type.isPlainObject(data))
-				{
-					throw new Error('Invalid main tool state.');
-				}
-
 				Options.mainToolState = data;
 				this.#mainToolSettingsLoading = false;
 				this.#updateMainToolSettingsItem();
-			})
+		})
 			.catch((response) => {
 				if (!isCurrent())
 				{
@@ -394,71 +361,45 @@ export default class Menu
 
 				Options.mainToolState = null;
 				this.#mainToolSettingsLoading = false;
-				this.#mainToolSettingsError = true;
-				PresetDefaultController.notifyMainToolError(response);
+				if (response?.errors?.[0]?.code === 'MAIN_TOOL_FEATURE_DISABLED')
+				{
+					this.setMainToolPickerEnabled(false);
+				}
 				this.#updateMainToolSettingsItem();
-			})
+		})
 		;
 	}
 
 	#getMainToolSettingsItem()
 	{
-		if (!Options.isMainToolPickerEnabled)
-		{
-			return {
-				text: Loc.getMessage('MENU_SET_DEFAULT2'),
-				onclick: () => this.getDefaultPresetController().show('personal'),
-			};
-		}
-
-		const isWaitingForState = !this.#mainToolSettingsError
-			&& (this.#mainToolSettingsLoading || !Options.mainToolState)
-		;
-		const canChange = !this.#mainToolSettingsLoading && Options.canChangeMainTool();
-		let reason = Loc.getMessage('MENU_MAIN_TOOL_PICKER_ACCESS_DENIED');
-		if (this.#mainToolSettingsError)
-		{
-			reason = Loc.getMessage('MENU_MAIN_TOOL_PICKER_ERROR');
-		}
-		else if (Options.mainToolState?.forced)
-		{
-			reason = Loc.getMessage('MENU_MAIN_TOOL_PICKER_FORCED');
-		}
-
-		const title = Loc.getMessage('MENU_SET_DEFAULT2');
+		const disabled = Options.isMainToolPickerEnabled && (
+			this.#mainToolSettingsLoading
+			|| !Options.canChangeMainTool()
+			|| !Type.isArrayFilled(Options.mainToolState?.availablePresets)
+		);
 
 		return {
 			id: 'main-tool-picker',
-			text: canChange || isWaitingForState ? title : `${title}: ${reason}`,
-			disabled: !canChange,
-			onclick: () => {
-				if (!Options.isMainToolPickerEnabled || (!this.#mainToolSettingsLoading && Options.canChangeMainTool()))
-				{
-					this.getDefaultPresetController().show('personal');
-				}
-			},
+			text: Loc.getMessage('MENU_SET_DEFAULT2'),
+			disabled,
+			onclick: () => { this.getDefaultPresetController().show('personal'); },
 		};
 	}
 
 	#updateMainToolSettingsItem(): void
 	{
-		const item = this.getSettingsController()?.getMenuItem('main-tool-picker');
-		if (!item)
+		if (Options.isExtranet)
 		{
 			return;
 		}
 
-		const data = this.#getMainToolSettingsItem();
-		item.setText(data.text);
-		if (data.disabled)
-		{
-			item.disable();
-		}
-		else
-		{
-			item.enable();
-		}
+		this.getSettingsController()?.setMenuItem(
+			'main-tool-picker',
+			this.#getMainToolSettingsItem(),
+			['main-tool-next-invite', 'main-tool-next-divider', 'main-tool-next-settings'],
+		);
 	}
+
 	// endregion
 
 	bindEvents(): void
@@ -938,15 +879,18 @@ export default class Menu
 			} : null,
 			Options.isExtranet ? null : this.#getMainToolSettingsItem(),
 			!Options.inviteDialogLink ? null : {
+				id: 'main-tool-next-invite',
 				text: Loc.getMessage('MENU_INVITE_USERS'),
 				onclick: () => {
 					BX.SidePanel.Instance.open(Options.inviteDialogLink, {cacheable: false, allowChangeHistory: false, width: 1100});
 				},
 			},
 			!Options.isAdmin && Options.isExtranet ? null : {
+				id: 'main-tool-next-divider',
 				delimiter: true,
 			},
 			{
+				id: 'main-tool-next-settings',
 				text: Loc.getMessage('LEFT_MENU_SETTINGS_ITEM_MENU_SETTINGS'),
 				items: leftMenuSettingItems,
 			},

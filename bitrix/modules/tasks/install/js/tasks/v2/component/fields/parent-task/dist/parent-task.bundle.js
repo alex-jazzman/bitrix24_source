@@ -3,12 +3,14 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, ui_vue3_directives_hint, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_component_taskList, tasks_v2_component_elements_hint, tasks_v2_provider_service_relationService, tasks_v2_lib_entitySelectorDialog, tasks_v2_lib_idUtils, tasks_v2_const, main_core, tasks_v2_lib_relationError, tasks_v2_provider_service_taskService, ui_system_chip_vue, tasks_v2_lib_fieldHighlighter) {
+(function (exports, ui_vue3_directives_hint, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_component_taskList, tasks_v2_component_elements_hint, tasks_v2_provider_service_relationService, tasks_v2_lib_entitySelectorDialog, tasks_v2_lib_idUtils, tasks_v2_const, main_core, tasks_v2_core, tasks_v2_lib_analytics, tasks_v2_lib_relationError, tasks_v2_provider_service_taskService, ui_system_chip_vue, tasks_v2_lib_fieldHighlighter) {
 	'use strict';
 
 	const parentTaskMeta = Object.freeze({
 		id: tasks_v2_const.TaskField.Parent
 	});
+
+	var emptyStateImageUrl = "/bitrix/js/tasks/v2/component/fields/parent-task/dist/assets/empty-state.webp";
 
 	const dialogs = {};
 	const parentTaskDialog = new class {
@@ -16,10 +18,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		#withTemplates;
 		#onClose;
 		#templateEntity;
+		#analyticsContext;
 		show(params) {
 			this.#taskId = params.taskId;
 			this.#withTemplates = params.withTemplates ?? true;
 			this.#onClose = params.onClose;
+			this.#analyticsContext = params.analyticsContext ?? null;
 			this.#dialog.selectItemsByIds(this.#items);
 			this.#dialog.showTo(params.targetNode);
 			this.#updateTemplatesVisibility();
@@ -39,7 +43,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				entities: [{
 					id: tasks_v2_const.EntitySelectorEntity.Task,
 					options: {
-						withTab: true
+						withTab: true,
+						groupId: tasks_v2_provider_service_taskService.taskService.getStoreTask(this.#taskId)?.groupId,
+						excludeIds: [this.#taskId],
+						selectorKind: tasks_v2_const.RelationKind.Parent
 					}
 				}, this.#isTemplate && {
 					id: tasks_v2_const.EntitySelectorEntity.Template,
@@ -49,6 +56,14 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					}
 				}].filter(it => it),
 				preselectedItems: this.#items,
+				recentTabOptions: {
+					stubOptions: {
+						title: main_core.Loc.getMessage('TASKS_V2_PARENT_TASK_DIALOG_EMPTY_TITLE'),
+						subtitle: main_core.Loc.getMessage('TASKS_V2_PARENT_TASK_DIALOG_EMPTY_SUBTITLE'),
+						icon: emptyStateImageUrl,
+						iconOpacity: 100
+					}
+				},
 				events: {
 					onLoad: this.#updateTemplatesVisibility,
 					'Item:onSelect': onItemChange,
@@ -67,10 +82,37 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			const item = this.#dialog.getSelectedItems()[0];
 			const isTemplate = item?.getEntityId() === tasks_v2_const.EntitySelectorEntity.Template;
 			const selectedTaskId = isTemplate ? tasks_v2_lib_idUtils.idUtils.boxTemplate(item.getId()) : item?.getId() ?? 0;
-			const error = await tasks_v2_provider_service_relationService.subTasksService.setParent(this.#taskId, selectedTaskId);
+			const {
+				error,
+				result
+			} = await tasks_v2_provider_service_relationService.subTasksService.setParent(this.#taskId, selectedTaskId);
 			if (error) {
 				void tasks_v2_lib_relationError.relationError.setTaskId(this.#taskId).showError(error, tasks_v2_const.TaskField.Parent);
 			}
+
+			// Only linking is an event: dropping the parent is not reported.
+			if (selectedTaskId) {
+				// A template parent is saved through Template.update, so its rejection lives in the save result.
+				const isConfirmed = tasks_v2_provider_service_taskService.taskService.isUpdateConfirmed(this.#taskId, result, tasks_v2_const.Endpoint.TemplateUpdate);
+				this.#sendAnalytics(!error && isConfirmed);
+			}
+		}
+		#sendAnalytics(isSuccess) {
+			const context = this.#analyticsContext;
+			if (!context) {
+				return;
+			}
+			const task = tasks_v2_provider_service_taskService.taskService.getStoreTask(this.#taskId);
+			const group = tasks_v2_core.Core.getStore().getters[`${tasks_v2_const.Model.Groups}/getById`](task?.groupId);
+			tasks_v2_lib_analytics.analytics.sendParentLinked(context.params, {
+				cardType: context.cardType,
+				embedded: context.embedded,
+				isSuccess,
+				taskId: this.#taskId,
+				viewersCount: task?.auditorsIds?.length ?? 0,
+				coexecutorsCount: task?.accomplicesIds?.length ?? 0,
+				collabId: group?.type === tasks_v2_const.GroupType.Collab ? group.id : null
+			});
 		}
 		#updateTemplatesVisibility = () => {
 			if (!this.#isTemplate || !this.#dialog.isLoaded()) {
@@ -125,6 +167,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			hint: ui_vue3_directives_hint.hint
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			taskId: {}
 		},
@@ -182,7 +229,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					targetNode: this.$refs.add,
 					taskId: this.taskId,
 					withTemplates: !this.task.replicate && !this.task.isForNewUser,
-					onClose: this.handleDialogClose
+					onClose: this.handleDialogClose,
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
+					}
 				});
 			},
 			handleDialogClose() {
@@ -233,6 +285,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			Chip: ui_system_chip_vue.Chip
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			taskId: {}
 		},
@@ -289,7 +346,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					targetNode: this.$refs.chip.$el,
 					taskId: this.taskId,
 					withTemplates: !this.task.replicate && !this.task.isForNewUser,
-					onClose: this.handleDialogClose
+					onClose: this.handleDialogClose,
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
+					}
 				});
 			},
 			handleDialogClose() {
@@ -328,5 +390,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.ParentTaskChip = ParentTaskChip;
 	exports.parentTaskMeta = parentTaskMeta;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX.Vue3.Directives, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Const, BX, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX.Vue3.Directives, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Const, BX, BX.Tasks.V2, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib);
 //# sourceMappingURL=parent-task.bundle.js.map

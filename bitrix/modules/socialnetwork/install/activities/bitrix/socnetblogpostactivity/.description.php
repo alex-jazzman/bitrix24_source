@@ -45,5 +45,26 @@ $arActivityDescription = (new ActivityDescription(
 	->setGroups([ ActivityGroup::INTERNAL_COMMUNICATION->value ])
 	->setColorIndex(ActivityColorIndex::BLUE->value)
 	->setIcon(Outline::NEWSFEED->name)
+	->set('NODE_DESCRIPTION', Loc::getMessage('SNBPA_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'author',
+			'path' => ['OwnerId'],
+			'field' => 'OwnerId',
+			'emptyValue' => [],
+			'source' => 'owner',
+		],
+		[
+			'id' => 'audience',
+			'path' => ['UsersTo'],
+			'field' => 'UsersTo',
+			'emptyValue' => [],
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

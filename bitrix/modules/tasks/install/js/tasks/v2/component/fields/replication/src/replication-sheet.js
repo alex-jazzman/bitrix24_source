@@ -24,6 +24,10 @@ export const ReplicationSheet = {
 			type: Object,
 			required: true,
 		},
+		highlightSection: {
+			type: String,
+			default: '',
+		},
 	},
 	emits: ['close'],
 	setup(): { Outline: typeof Outline } & Inject
@@ -39,7 +43,7 @@ export const ReplicationSheet = {
 			customClass="tasks-bottom-sheet-replicate-content"
 			@close="$emit('close')"
 		>
-			<ReplicationSheetContent @close="$emit('close')"/>
+			<ReplicationSheetContent :highlightSection @close="$emit('close')"/>
 		</BottomSheet>
 	`,
 };

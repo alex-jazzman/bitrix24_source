@@ -1,10 +1,12 @@
 export { showDeleteChatConfirm } from './chat/chat-delete';
+export { showClearChatHistoryConfirm } from './chat/chat-clear-history';
 export { showLeaveChatConfirm } from './chat/chat-leave';
 export { showUpdateGuestLinkConfirm } from './chat/chat-invitation.js';
 export { showExitUpdateChatConfirm } from './chat-forms/chat-forms';
 export { showDesktopRestartConfirm, showDesktopConfirm, showDesktopDeleteConfirm } from './desktop/desktop';
 export {
 	showDeleteChannelPostConfirm,
+	showDeleteMessageWithThreadConfirm,
 	showDeleteEmptyMessageConfirm,
 	showDeleteMessagesConfirm,
 } from './message/message-delete';

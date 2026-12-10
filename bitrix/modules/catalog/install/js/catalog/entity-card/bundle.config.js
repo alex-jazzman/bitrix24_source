@@ -2,5 +2,5 @@ module.exports = {
 	input: 'src/entity-card.js',
 	output: 'dist/entity-card.bundle.js',
 	namespace: 'BX.Catalog.EntityCard',
-	transformClasses: ['BaseCard', 'EntityCard'],
+	transformClasses: ['BaseCard', 'EntityCard', 'IblockFieldConfigurator'],
 };

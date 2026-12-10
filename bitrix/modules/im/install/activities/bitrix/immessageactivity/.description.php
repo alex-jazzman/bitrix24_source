@@ -31,5 +31,6 @@ $arActivityDescription = (new ActivityDescription(
 	->setGroups([ ActivityGroup::INTERNAL_COMMUNICATION->value ])
 	->setColorIndex(ActivityColorIndex::ORANGE->value)
 	->setIcon(Outline::CLIENT_CHAT->name)
+	->set('NODE_DESCRIPTION', Loc::getMessage('BPIMMA_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;

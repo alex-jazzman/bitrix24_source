@@ -5,6 +5,7 @@ if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED !== true)
 }
 
 $companies = \Bitrix\Main\Web\Json::encode($arResult['COMPANIES'] ?? []);
+$canDisconnect = \Bitrix\Main\Web\Json::encode((bool)($arResult['CAN_DISCONNECT'] ?? false));
 
 \Bitrix\Main\UI\Extension::load([
 	'humanresources.hcmlink.companies-manager',
@@ -20,5 +21,6 @@ $companies = \Bitrix\Main\Web\Json::encode($arResult['COMPANIES'] ?? []);
 	const container = document.querySelector('.hr-hcmlink-company-list-container');
 	(new BX.HumanResources.HcmLink.CompaniesManager({
 		companies: <?= $companies ?>,
+		canDisconnect: <?= $canDisconnect ?>,
 	})).renderTo(container);
 </script>

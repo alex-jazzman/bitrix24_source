@@ -1,0 +1,18 @@
+.ui-data-grid-user-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.ui-data-grid-user-cell__lines {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.ui-data-grid-user-cell__position {
+	display: block;
+	min-width: 0;
+	color: var(--ui-color-base-3);
+}

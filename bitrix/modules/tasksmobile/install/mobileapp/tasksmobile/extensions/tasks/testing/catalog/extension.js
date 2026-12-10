@@ -5,8 +5,10 @@ jn.define('tasks/testing/catalog', (require, exports, module) => {
 	const { testingCatalog } = require('testing/catalog');
 
 	const featureTitles = {
+		'tasks.avatar': 'Аватары проектов',
 		'tasks.checklist': 'Чек-листы',
 		'tasks.deadline-picker': 'Сроки задач',
+		'tasks.email': 'Письмо в карточке задачи',
 		'tasks.filter': 'Фильтр задач',
 		'tasks.in-app-url': 'Внутренние ссылки',
 		'tasks.redux': 'Состояние задач',
@@ -24,6 +26,7 @@ jn.define('tasks/testing/catalog', (require, exports, module) => {
 		'items-reducer',
 		'model',
 		'move-to-checklist',
+		'on-close-uploading',
 		'open-by-server-id',
 		'optimistic-rollback',
 		'presenter/checklist',
@@ -44,7 +47,13 @@ jn.define('tasks/testing/catalog', (require, exports, module) => {
 	]);
 
 	const tests = [
+		[
+			'tasks.avatar.project-avatar-redux',
+			'tasks:testing/tests/ui/avatars/project-avatar',
+			'tasks.avatar',
+		],
 		['tasks.checklist.text-field', 'tasks:testing/tests/checklist/text-field', 'tasks.checklist'],
+		['tasks.checklist.focus-intent', 'tasks:testing/tests/checklist/focus-intent', 'tasks.checklist'],
 		...checklistReduxTests,
 		[
 			'tasks.checklist.redux.templates-summary',
@@ -52,7 +61,17 @@ jn.define('tasks/testing/catalog', (require, exports, module) => {
 			'tasks.checklist',
 		],
 		['tasks.deadline-picker.base', 'tasks:testing/tests/deadline-picker', 'tasks.deadline-picker'],
+		['tasks.email.redux-model', 'tasks:testing/tests/task-email/redux-model', 'tasks.email'],
+		['tasks.email.field', 'tasks:testing/tests/task-email/field', 'tasks.email'],
+		['tasks.email.edit-form', 'tasks:testing/tests/task-email/edit-form', 'tasks.email'],
+		['tasks.email.loading', 'tasks:testing/tests/task-email/loading', 'tasks.email'],
 		['tasks.filter.task', 'tasks:testing/tests/filter/task', 'tasks.filter'],
+		['tasks.filter.dashboard-sorting', 'tasks:testing/tests/dashboard/sorting', 'tasks.filter'],
+		['tasks.filter.dashboard-unified', 'tasks:testing/tests/dashboard/unified-filter', 'tasks.filter'],
+		['tasks.filter.task-matching', 'tasks:testing/tests/task-matching', 'tasks.filter'],
+		['tasks.filter.dashboard-mode', 'tasks:testing/tests/dashboard/filter-mode', 'tasks.filter'],
+		['tasks.filter.project-list-mode', 'tasks:testing/tests/project-list/filter-mode', 'tasks.filter'],
+		['tasks.filter.project-list-mode-sync', 'tasks:testing/tests/project-list/mode-sync', 'tasks.filter'],
 		['tasks.in-app-url.routes', 'tasks:testing/tests/in-app-url/routes', 'tasks.in-app-url'],
 		[
 			'tasks.redux.field-change-registry',

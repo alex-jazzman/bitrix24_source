@@ -282,6 +282,7 @@ jn.define('intranet/simple-list/items/user-redux/user-view', (require, exports, 
 						justifyContent: 'space-between',
 						flexDirection: 'row',
 						alignContent: 'center',
+						alignItems: 'center',
 					},
 				},
 				View(

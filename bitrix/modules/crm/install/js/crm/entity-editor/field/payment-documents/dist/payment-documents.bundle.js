@@ -65,7 +65,7 @@ this.BX = this.BX || {};
 		}
 	}
 
-	const SPECIFIC_REALIZATION_ERROR_CODES = ['REALIZATION_ACCESS_DENIED', 'REALIZATION_CANNOT_DELETE', 'REALIZATION_ALREADY_DEDUCTED', 'REALIZATION_NOT_DEDUCTED', 'REALIZATION_PRODUCT_NOT_FOUND', 'SHIPMENT_ACCESS_DENIED', 'PAYMENT_ACCESS_DENIED'];
+	const SPECIFIC_REALIZATION_ERROR_CODES = ['REALIZATION_ACCESS_DENIED', 'REALIZATION_CANNOT_DELETE', 'REALIZATION_ALREADY_DEDUCTED', 'REALIZATION_NOT_DEDUCTED', 'REALIZATION_PRODUCT_NOT_FOUND', 'REALIZATION_STORE_DELETED', 'SHIPMENT_ACCESS_DENIED', 'PAYMENT_ACCESS_DENIED'];
 	const SPECIFIC_ERROR_CODES = [...SPECIFIC_REALIZATION_ERROR_CODES, 'DEDUCTION_STORE_ERROR1', 'SALE_PROVIDER_SHIPMENT_QUANTITY_NOT_ENOUGH', 'SALE_SHIPMENT_EXIST_SHIPPED', 'SALE_PAYMENT_DELETE_EXIST_PAID', 'DDCT_DEDUCTION_QUANTITY_STORE_ERROR', 'CRM_REALIZATION_NOT_ENOUGH_PRODUCTS', 'BX_ERROR'];
 	class EntityEditorPaymentDocuments {
 		static _rootNodeClass = 'crm-entity-widget-inner crm-entity-widget-inner--payment';
@@ -1015,6 +1015,9 @@ this.BX = this.BX || {};
 			});
 			this.render();
 			const callEventOnSuccess = response => {
+				if (this._isUsedInventoryManagement) {
+					this._showRealizationWarnings(response);
+				}
 				main_core_events.EventEmitter.emit('PaymentDocuments.EntityEditor:changeShipmentShippedStatus', {
 					entityTypeId: this._options.OWNER_TYPE_ID,
 					entityId: this._options.OWNER_ID
@@ -1048,6 +1051,7 @@ this.BX = this.BX || {};
 			});
 			this.render();
 			const callEventOnSuccess = response => {
+				this._showRealizationWarnings(response);
 				main_core_events.EventEmitter.emit('PaymentDocuments.EntityEditor:changeRealizationDeductedStatus', {
 					entityTypeId: this._options.OWNER_TYPE_ID,
 					entityId: this._options.OWNER_ID
@@ -1110,7 +1114,7 @@ this.BX = this.BX || {};
 			let showCommonError = true;
 			if (this._isUsedInventoryManagement) {
 				response.errors.forEach(error => {
-					if (SPECIFIC_ERROR_CODES.has(error.code)) {
+					if (SPECIFIC_ERROR_CODES.includes(error.code)) {
 						showCommonError = false;
 						let notifyMessage = error.message;
 						if (!SPECIFIC_REALIZATION_ERROR_CODES.includes(error.code)) {
@@ -1135,6 +1139,19 @@ this.BX = this.BX || {};
 			if (showCommonError) {
 				this._showCommonError();
 			}
+		}
+		_showRealizationWarnings(response) {
+			const warnings = response?.data?.warnings;
+			if (!main_core.Type.isArray(warnings)) {
+				return;
+			}
+			warnings.forEach(warning => {
+				if (main_core.Type.isStringFilled(warning)) {
+					BX.UI.Notification.Center.notify({
+						content: main_core.Text.encode(warning)
+					});
+				}
+			});
 		}
 		_showErrorOnAction(response) {
 			let showCommonError = true;

@@ -77,3 +77,16 @@ if (
 }
 
 $arActivityDescription = $description->toArray();
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'responsible',
+			'path' => ['Responsible'],
+			'field' => 'Responsible',
+			'emptyValue' => [],
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

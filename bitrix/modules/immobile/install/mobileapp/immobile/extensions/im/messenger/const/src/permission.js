@@ -33,6 +33,8 @@ jn.define('im/messenger/const/permission', (require, exports, module) => {
 		manageSettings: 'manageSettings',
 		manageMessages: 'manageMessages',
 		manageGuestInvites: 'manageGuestInvites',
+		manageThreadCreate: 'manageThreadCreate',
+		manageThreadPost: 'manageThreadPost',
 	});
 
 	const RightsLevel = Object.freeze({

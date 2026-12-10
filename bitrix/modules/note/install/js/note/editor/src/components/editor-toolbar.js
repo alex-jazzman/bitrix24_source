@@ -1,7 +1,10 @@
 import { reactive } from 'vue';
 import { syncPopoverPositions, clearPopoverOffsets } from '../utils/popover-position';
 import { LinkEditingState } from '../services/link-editing-state';
-import { Event, Type } from 'main.core';
+import { findLinkMarkRangeAtPos } from '../services/link-editing';
+import { applyHighlightColor, applyTextColor, toggleHeadingLevel } from '../utils/editor-commands';
+import { Event, Loc, Type } from 'main.core';
+import { FocusZone, FocusKeys, FocusNavigator } from 'ui.a11y';
 import {
 	ToolbarHistoryGroupComponent,
 	ToolbarHeadingGroupComponent,
@@ -12,6 +15,7 @@ import {
 	ToolbarInsertGroupComponent,
 	ToolbarHighlightLinkGroupComponent,
 	ToolbarCalloutGroupComponent,
+	ToolbarCopilotGroupComponent,
 	ToolbarMoreGroupComponent,
 } from './toolbar';
 
@@ -29,6 +33,7 @@ export const EditorToolbarComponent = {
 		ToolbarInsertGroupComponent,
 		ToolbarHighlightLinkGroupComponent,
 		ToolbarCalloutGroupComponent,
+		ToolbarCopilotGroupComponent,
 		ToolbarMoreGroupComponent,
 	},
 	props: {
@@ -77,8 +82,41 @@ export const EditorToolbarComponent = {
 			type: Boolean,
 			default: false,
 		},
+		// Whether the four ways of attaching a file have become one: inside the native shell the picker
+		// of the app answers for every kind of file, so the row keeps a single entry point.
+		nativeFileEntry: {
+			type: Boolean,
+			default: false,
+		},
+		// Whether the video row offers the second entry point — the one that turns a link into a player.
+		videoEmbedLinkEnabled: {
+			type: Boolean,
+			default: false,
+		},
+		// Whether the "Insert" menu offers the interactive block.
+		interactiveBlockEnabled: {
+			type: Boolean,
+			default: false,
+		},
+		// DTO-01: whether the row carries the AI entry point at all, and the product name that is the
+		// button's only text. A refused verdict draws no button — a disabled one would show off a
+		// feature the server has denied.
+		aiEditorEnabled: {
+			type: Boolean,
+			default: false,
+		},
+		aiEditorName: {
+			type: String,
+			default: '',
+		},
+		// Opens the AI dialog; resolves once it is on screen. Owned by the editor component, because
+		// the same single adapter serves the button next to a selection.
+		onOpenAi: {
+			type: Function,
+			default: null,
+		},
 	},
-	emits: ['insertFileStub', 'insertImageStub', 'insertVideoStub', 'pickDiskFile', 'insertDate'],
+	emits: ['insertFileStub', 'insertImageStub', 'insertVideoStub', 'insertVideoLinkStub', 'pickDiskFile', 'insertDate', 'insertInteractiveBlockStub'],
 	data()
 	{
 		return {
@@ -86,6 +124,9 @@ export const EditorToolbarComponent = {
 			moreSubMode: 'menu',
 			// True only while the link form was summoned by Mod+K (see setMoreSubMode).
 			linkAutofocus: false,
+			// True only while the video list was entered from the keyboard (see setMoreSubMode): the
+			// row the author was standing on is gone, so the focus in the popover is ours to give back.
+			videoAutofocus: false,
 			popoverSyncFrame: null,
 			toolbarId: `note-editor-toolbar-${++toolbarSequence}`,
 		};
@@ -97,6 +138,10 @@ export const EditorToolbarComponent = {
 		}));
 	},
 	computed: {
+		toolbarLabel(): string
+		{
+			return Loc.getMessage('NOTE_EDITOR_TOOLBAR_LANDMARK');
+		},
 		linkValue(): string
 		{
 			return this.linkState?.linkValue ?? '';
@@ -122,7 +167,9 @@ export const EditorToolbarComponent = {
 			void editorTick;
 			const href = this.editor?.getAttributes('link')?.href;
 
-			return Boolean(this.editor?.isActive('link') || href);
+			// The caret on the link's end boundary still stands in the link for the author: the form
+			// shows its address there, so "Remove link" must be theirs to press as well.
+			return Boolean(this.editor?.isActive('link') || href || this.linkRangeAtCaret());
 		},
 		highlightIsActive(): boolean
 		{
@@ -165,8 +212,12 @@ export const EditorToolbarComponent = {
 		{
 			if (nextOpenMenu !== 'more')
 			{
+				// Before the popover leaves the DOM: a keyboard author standing inside it would be
+				// dropped on body, with the whole document to Tab through to get back to the toolbar.
+				this.releaseSubModeFocus();
 				this.moreSubMode = 'menu';
 				this.linkAutofocus = false;
+				this.videoAutofocus = false;
 				// Auto-apply the link on close (no explicit "Apply" button); commit is a no-op if unchanged.
 				this.linkState.commit();
 				this.linkState.close();
@@ -187,7 +238,7 @@ export const EditorToolbarComponent = {
 		{
 			if (nextMode === 'link')
 			{
-				this.linkState.open();
+				this.linkState.open(this.linkRangeAtCaret());
 			}
 			else
 			{
@@ -220,6 +271,19 @@ export const EditorToolbarComponent = {
 	},
 	mounted()
 	{
+		this.focusZone = new FocusZone(this.$refs.toolbarScroll, {
+			bindKeys: FocusKeys.ArrowHorizontal | FocusKeys.HomeAndEnd,
+			focusOutBehavior: 'stop',
+			focusInStrategy: 'previous',
+		});
+		this.focusZone.activate();
+		// The row is mounted faded out and revealed by a class on the wrap (animateToolbar in
+		// note-editor.js). A faded button is not focusable, so the set collected at mount is empty
+		// and has to be recollected once the row is really on screen: at the end of the fade, or
+		// right when the class lands if there is no fade to wait for (reduced motion).
+		this.visibilityObserver = new MutationObserver(this.refreshFocusZone);
+		this.visibilityObserver.observe(this.$el, { attributes: true, attributeFilter: ['class'] });
+		Event.bind(this.$el, 'transitionend', this.handleToolbarTransitionEnd);
 		Event.bind(document, 'click', this.handleDocumentClick, true);
 		Event.bind(document, 'keydown', this.handleDocumentKeydown, true);
 		Event.bind(window, 'resize', this.handleWindowResize, { passive: true });
@@ -228,6 +292,11 @@ export const EditorToolbarComponent = {
 	},
 	beforeUnmount()
 	{
+		this.visibilityObserver?.disconnect();
+		this.visibilityObserver = null;
+		Event.unbind(this.$el, 'transitionend', this.handleToolbarTransitionEnd);
+		this.focusZone?.deactivate();
+		this.focusZone = null;
 		Event.unbind(document, 'click', this.handleDocumentClick, true);
 		Event.unbind(document, 'keydown', this.handleDocumentKeydown, true);
 		Event.unbind(window, 'resize', this.handleWindowResize);
@@ -243,8 +312,44 @@ export const EditorToolbarComponent = {
 		}
 		this.linkState.commit();
 		this.linkState.close();
+		this.returnFocusToDocument();
 	},
 	methods: {
+		// The form opens on the link the caret stands in, not on the caret itself: a collapsed
+		// caret on the link's non-inclusive boundary reads empty by selection, so the address
+		// would be lost and the link could neither be opened nor removed from the keyboard.
+		linkRangeAtCaret(): ?Object
+		{
+			const selection = this.editor?.state?.selection;
+			if (!selection?.empty)
+			{
+				return null;
+			}
+
+			return findLinkMarkRangeAtPos(this.editor, selection.from);
+		},
+		// A11Y (WCAG 2.4.3): the panel leaves with the editing mode, and it can leave while the
+		// keyboard stands on one of its buttons or inside an open popover. Dropped on <body>, the
+		// next Tab would start the page over; the text the author was writing is where it belongs.
+		returnFocusToDocument(): void
+		{
+			const root = this.$refs.toolbarRoot;
+			const active = FocusNavigator.getActiveElement(root ?? null);
+			const popover = active?.closest?.('[data-note-toolbar-owner]') ?? null;
+			const insidePanel = active !== null
+				&& (root?.contains(active) === true
+					|| popover?.dataset.noteToolbarOwner === this.toolbarId);
+			if (!insidePanel)
+			{
+				return;
+			}
+
+			const content = this.editor?.view?.dom;
+			if (content instanceof HTMLElement)
+			{
+				FocusNavigator.focusTarget(content, { preventScroll: true });
+			}
+		},
 		schedulePopoverPositionSync(): void
 		{
 			if (this.popoverSyncFrame !== null)
@@ -267,6 +372,17 @@ export const EditorToolbarComponent = {
 		clearOpenPopoverOffsets(): void
 		{
 			clearPopoverOffsets(this.toolbarId);
+		},
+		refreshFocusZone(): void
+		{
+			this.focusZone?.refreshElements();
+		},
+		handleToolbarTransitionEnd(event: TransitionEvent): void
+		{
+			if (event.target === this.$el && event.propertyName === 'opacity')
+			{
+				this.refreshFocusZone();
+			}
 		},
 		handleToolbarScroll(): void
 		{
@@ -339,76 +455,31 @@ export const EditorToolbarComponent = {
 		},
 		toggleHeading(level: number): void
 		{
-			if (!this.editor)
-			{
-				return;
-			}
-
-			if (level === 0)
-			{
-				this.editor.commands.setParagraph();
-			}
-			else
-			{
-				this.editor.commands.toggleHeading({ level });
-			}
+			toggleHeadingLevel(this.editor, level);
 		},
 		setHighlightColor(value: string | null): void
 		{
-			if (!this.editor)
-			{
-				return;
-			}
-
-			if (!value)
-			{
-				if (this.editor.isActive('table'))
-				{
-					this.editor.commands.setCellAttribute('backgroundColor', null);
-				}
-				else
-				{
-					this.editor.commands.unsetHighlight();
-				}
-
-				return;
-			}
-
-			if (this.editor.isActive('table'))
-			{
-				this.editor.commands.setCellAttribute('backgroundColor', value);
-			}
-			else
-			{
-				this.editor.commands.setHighlight({ color: value });
-			}
+			applyHighlightColor(this.editor, value);
 		},
 		setTextColor(value: string | null): void
 		{
-			if (!this.editor)
-			{
-				return;
-			}
-
-			if (!value)
-			{
-				this.editor.commands.unsetColor();
-
-				return;
-			}
-
-			this.editor.commands.setColor(value);
+			applyTextColor(this.editor, value);
 		},
+		// Both finish a job in the text, not in the menu: the author goes on typing. The caret goes
+		// back before the popover leaves, so the menu sees a focus that is no longer standing inside
+		// it and leaves it where it is instead of giving it to the button that opened the form.
 		applyLink(): void
 		{
 			if (this.linkState.apply())
 			{
+				this.editor?.commands?.focus();
 				this.closeMenu();
 			}
 		},
 		unsetLink(): void
 		{
 			this.linkState.unset();
+			this.editor?.commands?.focus();
 			this.closeMenu();
 		},
 		toggleMenu(name: string): void
@@ -424,12 +495,33 @@ export const EditorToolbarComponent = {
 		{
 			this.openMenu = null;
 		},
-		// autofocus is opt-in per call: only the keyboard path asks for it, so a click on the link
-		// button keeps focus where the user put it.
+		// autofocus is opt-in per call: the link form always asks for it (its row leaves the DOM,
+		// so a focus left behind would be dropped), the video list only on the keyboard path.
 		setMoreSubMode(mode: string, autofocus: boolean = false): void
 		{
 			this.linkAutofocus = mode === 'link' && autofocus;
+			this.videoAutofocus = mode === 'video' && autofocus;
 			this.moreSubMode = mode;
+		},
+		// Gives the popover's focus back to the button that opens it, but only when the focus there
+		// is ours to give: an author who moved it themselves (a click past the menu, an item that
+		// opened a card of its own and took the focus into it) keeps it where they put it.
+		releaseSubModeFocus(): void
+		{
+			if (!this.videoAutofocus)
+			{
+				return;
+			}
+
+			const root = this.$refs.toolbarRoot;
+			const active = root?.ownerDocument?.activeElement;
+			const popoverSelector = `.note-editor-popover[data-note-toolbar-owner="${this.toolbarId}"]`;
+			if (!active?.closest?.(popoverSelector))
+			{
+				return;
+			}
+
+			root.querySelector(`[data-note-toolbar-owner="${this.toolbarId}"][data-note-menu-anchor="more"]`)?.focus?.();
 		},
 		handleDocumentClick(event: Event): void
 		{
@@ -457,10 +549,15 @@ export const EditorToolbarComponent = {
 		},
 		handleDocumentKeydown(event: KeyboardEvent): void
 		{
-			if (event.key === 'Escape')
+			if (event.key !== 'Escape' || this.openMenu === null)
 			{
-				this.openMenu = null;
+				return;
 			}
+
+			// The press is answered here and marked as answered: the mobile drawer closes on an
+			// Escape nobody has taken, and one press should close one thing.
+			event.preventDefault();
+			this.openMenu = null;
 		},
 		// The link hotkey opens the same "more" popover the `+` button opens, in link sub-mode
 		// (a link needs a URL typed in). Attachments are handled in note-editor.js instead — that
@@ -513,9 +610,17 @@ export const EditorToolbarComponent = {
 			// and file-upload-service.js). The file intent stopped passing it, this one follows.
 			void this.$emit?.('insertVideoStub');
 		},
+		insertVideoLinkStub(): void
+		{
+			void this.$emit?.('insertVideoLinkStub');
+		},
 		insertDate(): void
 		{
 			void this.$emit?.('insertDate');
+		},
+		insertInteractiveBlockStub(): void
+		{
+			void this.$emit?.('insertInteractiveBlockStub');
 		},
 	},
 	// language=Vue
@@ -530,9 +635,26 @@ export const EditorToolbarComponent = {
 			:style="toolbarStyle"
 			@mousedown="handleToolbarMouseDown"
 		>
-			<div ref="toolbarScroll" class="note-editor-toolbar" @scroll.passive="handleToolbarScroll">
+			<div
+				ref="toolbarScroll"
+				class="note-editor-toolbar"
+				role="toolbar"
+				aria-orientation="horizontal"
+				:aria-label="toolbarLabel"
+				@scroll.passive="handleToolbarScroll"
+			>
 			<ToolbarHistoryGroupComponent :can-undo="canUndo" :can-redo="canRedo" :on-undo="undo" :on-redo="redo" />
 			<div class="note-editor-toolbar-separator"></div>
+
+			<template v-if="aiEditorEnabled">
+				<ToolbarCopilotGroupComponent
+					:editor="editor"
+					:editor-tick="editorTick"
+					:ai-name="aiEditorName"
+					:on-open="onOpenAi"
+				/>
+				<div class="note-editor-toolbar-separator"></div>
+			</template>
 
 				<ToolbarHeadingGroupComponent
 					:editor="editor"
@@ -598,6 +720,7 @@ export const EditorToolbarComponent = {
 				:link-value="linkValue"
 				:link-is-active="linkIsActive"
 				:link-autofocus="linkAutofocus"
+				:video-autofocus="videoAutofocus"
 				:popover-owner-id="toolbarId"
 				:on-toggle-menu="toggleMenu"
 				:on-close-menu="closeMenu"
@@ -608,9 +731,14 @@ export const EditorToolbarComponent = {
 				:on-insert-file="insertFileStub"
 				:on-insert-image="insertImageStub"
 				:on-insert-video="insertVideoStub"
+				:on-insert-video-link="insertVideoLinkStub"
 				:on-insert-date="insertDate"
 				:disk-attachments-enabled="diskAttachmentsEnabled"
+				:native-file-entry="nativeFileEntry"
+				:video-embed-link-enabled="videoEmbedLinkEnabled"
 				:on-pick-disk-file="pickDiskFile"
+				:interactive-block-enabled="interactiveBlockEnabled"
+				:on-insert-interactive-block="insertInteractiveBlockStub"
 			/>
 			</div>
 			<div class="note-editor-toolbar-thumb" aria-hidden="true" @pointerdown="handleThumbPointerDown"></div>

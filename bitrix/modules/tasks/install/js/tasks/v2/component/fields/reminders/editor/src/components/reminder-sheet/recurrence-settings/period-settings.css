@@ -1,0 +1,177 @@
+.tasks-field-reminder-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+}
+
+.tasks-field-reminder-secondary {
+	margin-right: 16px;
+	color: var(--ui-color-base-2);
+}
+
+.tasks-field-reminder-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.tasks-field-reminder-sheet__stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.tasks-field-reminder-sheet__stack + .tasks-field-reminder-sheet__stack {
+	margin: var(--ui-space-stack-xs) 0 0 0;
+}
+
+.tasks-field-reminder-action-row {
+	display: flex;
+	flex-flow: row nowrap;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-height: 28px;
+}
+
+.tasks-field-reminder-action-row.--selectable {
+	cursor: pointer;
+}
+
+.tasks-field-reminder-action-row:not(.--active) .tasks-field-reminder-row.--text,
+.tasks-field-reminder-action-row:not(.--active) .tasks-field-reminder-action-row__text,
+.tasks-field-reminder-action-row:not(.--active) {
+	color: var(--ui-color-base-3);
+}
+
+.tasks-field-reminder-action-row .tasks-card-checkbox {
+	margin: 0;
+	line-height: 0;
+}
+
+.tasks-field-reminder-action-row input.tasks-elements-radio[type="radio"] {
+	display: block;
+}
+
+.tasks-field-reminder-period-settings {
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	gap: var(--ui-space-stack-md);
+	background: var(--ui-color-bg-content-primary);
+	padding: var(--ui-space-inset-lg);
+	border-radius: var(--ui-border-radius-2xl);
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+.tasks-field-reminder-repeat-select {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	min-width: 0;
+}
+
+.tasks-field-reminder-period-settings .tasks-field-reminder-secondary {
+	flex: 0 0 auto;
+	margin-right: 0;
+}
+
+.tasks-field-reminder-period-select {
+	flex: 0 0 116px;
+	width: 116px;
+}
+
+.tasks-field-reminder-period-select .ui-system-input {
+	padding-bottom: 0;
+}
+
+.tasks-field-reminder-interval {
+	flex: 0 0 64px;
+	width: 64px;
+	margin-right: 0;
+}
+
+.tasks-field-reminder-interval .ui-system-input {
+	padding-bottom: 0;
+}
+
+.tasks-field-reminder-week {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs2);
+}
+
+.tasks-field-reminder-week-title {
+	color: var(--ui-color-base-4);
+	text-transform: uppercase;
+}
+
+.tasks-field-reminder-weekdays {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-xs);
+}
+
+.tasks-field-reminder-weekday-chip {
+	flex: 0 0 auto;
+	text-transform: lowercase;
+}
+
+.tasks-field-reminder-month {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.tasks-field-reminder-period-settings .tasks-field-reminder-action-row {
+	gap: var(--ui-space-inline-2xs2);
+	min-height: 34px;
+}
+
+.tasks-field-reminder-period-settings .tasks-field-reminder-action-row:not(.--active) {
+	color: var(--ui-color-base-5);
+}
+
+.tasks-field-reminder-period-settings .tasks-field-reminder-action-row.--active {
+	color: var(--ui-color-base-1);
+}
+
+.tasks-field-reminder-period-settings input.tasks-elements-radio[type="radio"] {
+	flex: 0 0 18px;
+	width: 18px;
+	height: 18px;
+}
+
+.tasks-field-reminder-period-settings .tasks-field-reminder-row {
+	gap: var(--ui-space-inline-2xs2);
+}
+
+.tasks-field-reminder-period-settings .tasks-field-reminder-row-number {
+	box-sizing: border-box;
+	flex: 0 0 64px;
+	width: 64px;
+	max-width: 64px;
+}
+
+.tasks-field-reminder-month-relative-prefix {
+	flex: 0 0 auto;
+}
+
+.tasks-field-reminder-monthly-select {
+	flex: 0 0 auto;
+}
+
+.tasks-field-reminder-monthly-select.--number {
+	width: 140px;
+}
+
+.tasks-field-reminder-monthly-select.--weekday {
+	width: 160px;
+}
+
+.tasks-field-reminder-monthly-select .ui-system-input-value {
+	text-transform: lowercase;
+}

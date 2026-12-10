@@ -149,7 +149,8 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/files/src/content', (require,
 		{
 			const { id, chatId: eventChatId } = mutation.payload.data;
 
-			if (eventChatId !== this.props.chatId)
+			// deleteFilesGroupedByChatId takes the chat id from the keys of an object
+			if (String(eventChatId) !== String(this.chatId))
 			{
 				return;
 			}

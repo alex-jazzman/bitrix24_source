@@ -94,6 +94,8 @@ jn.define('calendar/event-view-form/data-loader', (require, exports, module) => 
 				permissions: data.permissions,
 				files: data.files,
 				entityRelation: data?.entityRelation,
+				guestLinkAvailable: data.guestLinkAvailable ?? false,
+				guestLinkUrl: data.guestLinkUrl ?? null,
 			};
 
 			if (requestCollabs && Type.isArrayFilled(data.sections))

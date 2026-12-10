@@ -1,16 +1,18 @@
 import { Dom, Event, Loc, Runtime, Tag, Text, Type } from 'main.core';
+import { FocusMonitor } from 'ui.a11y';
 import type { BitrixVue, Component } from 'ui.vue3';
 import { type Section } from 'bizprocdesigner.expression-builder';
-import { isExpressionValue, type Property, type SelectionContext, type SelectionProvider } from 'bizproc.fields';
+import {
+	isExpressionValue,
+	writeApplied,
+	type OpenSelectionOptions,
+	type Property,
+	type SelectionContext,
+	type SelectionProvider,
+	type WriteTarget,
+} from 'bizproc.fields';
 
 import 'ui.icon-set.outline';
-
-import {
-	type WriteTarget,
-	declaresWriteOver,
-	insertAtCaret,
-	writeOver,
-} from '../../../lib/value-write/value-write';
 
 /**
  * What a source collection may answer with: the sections it has, a promise of them, or the staged
@@ -48,16 +50,35 @@ export type BuilderProps = {
 	onClose: () => void,
 };
 
+/** The application of the window, as much of it as this file uses. */
+type BuilderApp = {
+	mount: (container: HTMLElement) => void,
+	unmount: () => void,
+};
+
 /**
- * The mounted window: whoever created the application unmounts it, the button it stands over, and
- * the observer watching for that button to leave the document - the window lives exactly as long as
- * its own button does (see showWindow).
+ * The mounted window: whoever created the application unmounts it, the button it stands over, the
+ * observer watching for that button to leave the document - the window lives exactly as long as its
+ * own button does (see showWindow) - and where the focus stands while it is open.
  */
 type BuilderWindow = {
-	app: { unmount: () => void },
+	app: BuilderApp,
 	container: HTMLElement,
 	bindElement: HTMLElement,
 	observer: MutationObserver,
+	focusWatch: FocusWatch,
+};
+
+/**
+ * The last place the focus stood while the window was open, kept as it moves rather than read at
+ * the teardown. The window is taken down from a MutationObserver, which reports on a microtask
+ * after the removal: by then the focus that stood on the button - or on anything inside the field
+ * carried out with it - has already dropped onto the body, and the page asked there answers that
+ * nothing was focused (see closeWindowFollowingAnchor).
+ */
+type FocusWatch = {
+	getLastFocused: () => Element | null,
+	release: () => void,
 };
 
 /**
@@ -172,21 +193,38 @@ export function buildBuilderProps(params: {
 }
 
 /**
- * The control is asked and not the type of the field: only the control knows the shape it has. A
- * date, a file and a dropdown showing the caption of an option carry no text an expression could be
- * appended to, and each of them says so on the node it declared for the write - the type declares,
- * the provider writes.
+ * A window is the whole answer either way in gives, so a load that never arrived has to say
+ * somewhere what went wrong instead of leaving the opening silent.
  */
-function writeApplied(target: WriteTarget, value: string): void
+function reportFailedOpening(error: unknown): void
 {
-	if (declaresWriteOver(target))
-	{
-		writeOver(target, value);
+	console.error(
+		'[bizprocdesigner.fields-selection] the value constructor could not be loaded, '
+		+ 'the click opened nothing',
+		error,
+	);
+}
 
-		return;
-	}
+/**
+ * Follows the focus for as long as the window stands, in the capture phase so that a surface
+ * stopping the event on its way up is followed too. Seeded with the focus of the opening: the
+ * constructor takes none of its own on mounting, so the person is still standing on the button that
+ * opened it until they move into the window themselves - and no event announces that.
+ */
+function watchFocus(): FocusWatch
+{
+	let lastFocused: Element | null = document.activeElement;
 
-	insertAtCaret(target, value);
+	const onFocusIn = (event: FocusEvent): void => {
+		lastFocused = event.target as Element;
+	};
+
+	Event.bind(document, 'focusin', onFocusIn, true);
+
+	return {
+		getLastFocused: (): Element | null => lastFocused,
+		release: (): void => Event.unbind(document, 'focusin', onFocusIn, true),
+	};
 }
 
 /**
@@ -260,6 +298,13 @@ export class DesignerSelectionProvider implements SelectionProvider
 			return controlNode;
 		}
 
+		// An older bizproc.fields installed alongside this adapter has no writeApplied, and applying a
+		// value would throw there: such a field is left without the button.
+		if (!Type.isFunction(writeApplied))
+		{
+			return controlNode;
+		}
+
 		const button = this.#renderInsertButton(fieldName);
 		const wrapper: HTMLElement = Tag.render`
 			<div class="${WRAPPER_CLASS}" data-testid="${WRAPPER_TESTID}"></div>
@@ -275,15 +320,7 @@ export class DesignerSelectionProvider implements SelectionProvider
 			// into the wrapper above instead of being copied, so the reference is still the live one.
 			// The property and the context travel with it: they are what the host is asked for its
 			// sources with, and they describe this decoration and no later one.
-			this.#showWindow(button, target, property, context).catch((error: unknown) => {
-				// The window is the whole answer the button gives: a load that never arrived would
-				// leave the click silent and say nowhere what went wrong.
-				console.error(
-					'[bizprocdesigner.fields-selection] the value constructor could not be loaded, '
-					+ 'the click opened nothing',
-					error,
-				);
-			});
+			this.#showWindow(button, target, property, context).catch(reportFailedOpening);
 		});
 
 		return wrapper;
@@ -302,6 +339,51 @@ export class DesignerSelectionProvider implements SelectionProvider
 	): HTMLElement
 	{
 		return this.decorate(controlNode, property, context);
+	}
+
+	/**
+	 * Opens the value constructor over an anchor the field drew itself, writing into no node of that
+	 * field: the value the window opens on is handed in, and the value applied travels back through
+	 * `options.onApply` alone (see `SelectionProvider.openSelection`).
+	 *
+	 * The window is the same one the decoration opens, and it lives by the same rules - one to an
+	 * adapter, down with the anchor it stands over.
+	 */
+	openSelection(
+		anchor: HTMLElement,
+		property: Property,
+		context: SelectionContext,
+		options: OpenSelectionOptions,
+	): void
+	{
+		this.#mountWindow(anchor, (close: () => void) => {
+			const closeAndRestoreFocus = (): void => {
+				close();
+
+				// The person was in the window, and this way in writes into no control to hand the
+				// focus on to - the decoration path has the write into the carrier do it. The anchor is
+				// gone where the field was re-rendered or released under the open window, and focusing a
+				// detached node would drop the focus onto the body instead.
+				if (anchor.isConnected)
+				{
+					anchor.focus();
+				}
+			};
+
+			return {
+				bindElement: anchor,
+				// Handed in by the field: there is no node of the field here to read a value off, which
+				// is where the decoration takes its own (see buildBuilderProps).
+				initialValue: options.initialValue,
+				// Bound to the field of this opening, as on the decoration path (CONTRACT-01).
+				sourcesProvider: () => this.#sourcesProvider(property, context),
+				onApply: (value: string): void => {
+					options.onApply(value);
+					closeAndRestoreFocus();
+				},
+				onClose: closeAndRestoreFocus,
+			};
+		}).catch(reportFailedOpening);
 	}
 
 	/**
@@ -327,6 +409,28 @@ export class DesignerSelectionProvider implements SelectionProvider
 		context: SelectionContext,
 	): Promise<void>
 	{
+		await this.#mountWindow(bindElement, (close: () => void) => buildBuilderProps({
+			bindElement,
+			target,
+			// Bound to the field of this opening: the constructor asks for the sources with nothing
+			// (CONTRACT-01), so the field the host decides on is carried in from here.
+			sourcesProvider: () => this.#sourcesProvider(property, context),
+			close,
+		}));
+	}
+
+	/**
+	 * The window itself, the same one for both ways in: the constructor is fetched, the opening is
+	 * checked against the one that stands now, the application is mounted in the body and watched
+	 * for its anchor to leave the document. What differs between the two is only what the
+	 * constructor is opened with, which is what buildProps answers - it is handed the way to close
+	 * the window this mounting made.
+	 */
+	async #mountWindow(
+		bindElement: HTMLElement,
+		buildProps: (close: () => void) => BuilderProps,
+	): Promise<void>
+	{
 		const request = this.#cancelOpening();
 		this.#closeWindow();
 
@@ -341,42 +445,54 @@ export class DesignerSelectionProvider implements SelectionProvider
 			return;
 		}
 
+		// Started ahead of the mounting, so that the focus of the opening is the one it stands on:
+		// what the teardown needs is where the person was, and by the time it runs the page no
+		// longer says (see closeWindowFollowingAnchor).
+		const focusWatch = watchFocus();
+
 		const container = document.createElement('div');
 		Dom.append(container, document.body);
 
-		const app = builder.BitrixVue.createApp(builder.ExpressionBuilder, buildBuilderProps({
-			bindElement,
-			target,
-			// Bound to the field of this opening: the constructor asks for the sources with nothing
-			// (CONTRACT-01), so the field the host decides on is carried in from here.
-			sourcesProvider: () => this.#sourcesProvider(property, context),
-			close: () => {
+		// The watch and the container stand before the application does, so a window that never
+		// comes up leaves the two of them behind with nothing assigned for the teardown to find:
+		// they are taken down here or never. The failure goes on to whoever opened the window (see
+		// reportFailedOpening).
+		try
+		{
+			const app = builder.BitrixVue.createApp(builder.ExpressionBuilder, buildProps(() => {
 				this.#closeWindow();
-			},
-		}));
+			}));
 
-		app.mount(container);
+			app.mount(container);
 
-		// The button says whether what it opens stands open now (WCAG 4.1.2).
-		Dom.attr(bindElement, 'aria-expanded', 'true');
+			// The button says whether what it opens stands open now (WCAG 4.1.2).
+			Dom.attr(bindElement, 'aria-expanded', 'true');
 
-		// The window lives as long as the button it stands over, so it watches for that button to
-		// leave the document. Every way a field can go covers itself that way and none has to be
-		// reported: its property re-rendered (FieldManager.applyProperty), the field released or
-		// remounted (releaseField, the Vue wrapper around it), the whole host destroyed. Matching a
-		// field by name instead cannot do it - the manager addresses fields by id and allows two of
-		// one name - and it never hears of a release at all. The cost is one check per mutation of
-		// the document, and only while a window stands open.
-		const observer = new MutationObserver(() => {
-			if (!bindElement.isConnected)
-			{
-				this.#closeWindow();
-			}
-		});
+			// The window lives as long as the button it stands over, so it watches for that button
+			// to leave the document. Every way a field can go covers itself that way and none has to
+			// be reported: its property re-rendered (FieldManager.applyProperty), the field released
+			// or remounted (releaseField, the Vue wrapper around it), the whole host destroyed.
+			// Matching a field by name instead cannot do it - the manager addresses fields by id and
+			// allows two of one name - and it never hears of a release at all. The cost is one check
+			// per mutation of the document, and only while a window stands open.
+			const observer = new MutationObserver(() => {
+				if (!bindElement.isConnected)
+				{
+					this.#closeWindowFollowingAnchor();
+				}
+			});
 
-		observer.observe(document.body, { childList: true, subtree: true });
+			observer.observe(document.body, { childList: true, subtree: true });
 
-		this.#window = { app, container, bindElement, observer };
+			this.#window = { app, container, bindElement, observer, focusWatch };
+		}
+		catch (error)
+		{
+			focusWatch.release();
+			Dom.remove(container);
+
+			throw error;
+		}
 	}
 
 	/**
@@ -390,6 +506,78 @@ export class DesignerSelectionProvider implements SelectionProvider
 		return this.#openRequest;
 	}
 
+	/**
+	 * The window taken down after its own button left the document, with the focus handed on.
+	 *
+	 * `closeAndRestoreFocus` cannot serve here: it puts the focus back on the anchor, and the anchor
+	 * is gone - that is what brought us here. Left alone, a person standing inside the window has
+	 * the focus dropped on the body by `app.unmount()`, with nothing named around it (WCAG 2.4.3),
+	 * so it goes to the last live place the focus came from instead.
+	 *
+	 * Where the person stood is the watch's answer where the page has none: the observer reports on
+	 * a microtask after the removal, so a focus that stood on the button itself - which is where the
+	 * opening leaves it - has already dropped onto the body by now, and asking the page would answer
+	 * that nothing was focused for the one case that needs the answer most (see focusBeforeClosing).
+	 */
+	#closeWindowFollowingAnchor(): void
+	{
+		if (Type.isNull(this.#window))
+		{
+			return;
+		}
+
+		const focusedBeforeClosing = this.#focusBeforeClosing(this.#window.focusWatch);
+
+		this.#closeWindow();
+
+		if (this.#closingDroppedFocus(focusedBeforeClosing))
+		{
+			FocusMonitor.Instance.restoreFocus();
+		}
+	}
+
+	/**
+	 * Where the focus stood as the anchor left. The watch is trusted for the one case the page
+	 * cannot answer: the node it remembers has left the document itself, which is the removal that
+	 * brought us here, and the focus that stood on it has already dropped onto the body by now.
+	 *
+	 * A remembered node still in the document says nothing about where the focus stands: a click on
+	 * an area that takes no focus drops it onto the body and announces nothing, leaving the watch
+	 * naming a place the person let go of themselves. The page is asked for that.
+	 */
+	#focusBeforeClosing(focusWatch: FocusWatch): Element | null
+	{
+		const lastFocused = focusWatch.getLastFocused();
+
+		if (Type.isElementNode(lastFocused) && !lastFocused.isConnected)
+		{
+			return lastFocused;
+		}
+
+		return document.activeElement;
+	}
+
+	/**
+	 * Whether taking the window down is what left the page with nothing focused. Answered by what
+	 * became of the focus rather than by what the container of the window holds: the window is a
+	 * popup of main.popup and its content is teleported into a layer of its own in document.body
+	 * (ui.vue3.components.popup), as is every surface opened from inside it - a menu, a selector of
+	 * its own. None of that sits inside the container the application is mounted into, so a focus
+	 * looked for there alone would never be found.
+	 *
+	 * A focus standing anywhere else is not this window's to move, and this answers no for it: a
+	 * click into another field while the window stands open leaves that field focused through the
+	 * teardown.
+	 */
+	#closingDroppedFocus(focusedBeforeClosing: Element | null): boolean
+	{
+		const wasHeld = Type.isElementNode(focusedBeforeClosing) && focusedBeforeClosing !== document.body;
+		const focused = document.activeElement;
+		const isHeldNow = Type.isElementNode(focused) && focused !== document.body;
+
+		return wasHeld && !isHeldNow;
+	}
+
 	/** Idempotent: with no window open there is nothing to take down and nothing left watching. */
 	#closeWindow(): void
 	{
@@ -398,11 +586,13 @@ export class DesignerSelectionProvider implements SelectionProvider
 			return;
 		}
 
-		const { app, container, bindElement, observer } = this.#window;
+		const { app, container, bindElement, observer, focusWatch } = this.#window;
 		this.#window = null;
 		// Ahead of the removal below: that removal is a mutation of the document too, and an observer
-		// still connected would be called over the window it has just taken down.
+		// still connected would be called over the window it has just taken down. The watch stops
+		// here for the same reason - the teardown moves the focus itself, and the window is gone.
 		observer.disconnect();
+		focusWatch.release();
 		// Written on a button already out of the document too: no effect there, and no branch here.
 		Dom.attr(bindElement, 'aria-expanded', 'false');
 		app.unmount();
@@ -411,8 +601,10 @@ export class DesignerSelectionProvider implements SelectionProvider
 
 	/**
 	 * The entry into the constructor: a button with a role and an accessible name, reachable from
-	 * the keyboard (WCAG 2.1.1 and 4.1.2). Mirrors the fallback button of the framework
-	 * (BaseField.renderInsertButton), which is not drawn where this adapter decorates the field.
+	 * the keyboard (WCAG 2.1.1 and 4.1.2). The same glyph and the same name the framework gives its
+	 * own `sigma-A` button (BaseField.#buildBuilderButton): this one is drawn where the framework
+	 * draws none - over a field the backend rendered - and the two open the very same window, so
+	 * telling them apart by look or by name would be telling apart nothing.
 	 */
 	#renderInsertButton(fieldName: string): HTMLElement
 	{
@@ -422,12 +614,12 @@ export class DesignerSelectionProvider implements SelectionProvider
 			<button
 				type="button"
 				class="${INSERT_BUTTON_CLASS}"
-				aria-label="${Text.encode(Loc.getMessage('BIZPROCDESIGNER_FIELDS_SELECTION_INSERT_VALUE') ?? '')}"
+				aria-label="${Text.encode(Loc.getMessage('BIZPROCDESIGNER_FIELDS_SELECTION_BUILD_VALUE') ?? '')}"
 				aria-haspopup="dialog"
 				aria-expanded="false"
 				data-testid="${Text.encode(testId)}"
 			>
-				<div class="ui-icon-set --more-l" aria-hidden="true"></div>
+				<div class="ui-icon-set --o-sigma-summ" aria-hidden="true"></div>
 			</button>
 		`;
 

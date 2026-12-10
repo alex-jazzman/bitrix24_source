@@ -19,18 +19,17 @@ final class DocumentVersion implements EntityInterface
 		private readonly int $documentId,
 		private readonly string $markdown,
 		private readonly string $title,
-		private readonly int $createdBy,
 		private readonly DateTime $createdAt,
 	) {}
 
-	public static function create(int $documentId, string $markdown, string $title, int $createdBy): self
+	public static function create(int $documentId, string $markdown, string $title): self
 	{
-		return new self(null, $documentId, $markdown, $title, $createdBy, new DateTime());
+		return new self(null, $documentId, $markdown, $title, new DateTime());
 	}
 
 	public function withId(int $id): self
 	{
-		return new self($id, $this->documentId, $this->markdown, $this->title, $this->createdBy, $this->createdAt);
+		return new self($id, $this->documentId, $this->markdown, $this->title, $this->createdAt);
 	}
 
 	public function getId(): ?int
@@ -51,11 +50,6 @@ final class DocumentVersion implements EntityInterface
 	public function getTitle(): string
 	{
 		return $this->title;
-	}
-
-	public function getCreatedBy(): int
-	{
-		return $this->createdBy;
 	}
 
 	public function getCreatedAt(): DateTime

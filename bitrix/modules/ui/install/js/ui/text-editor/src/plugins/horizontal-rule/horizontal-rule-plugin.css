@@ -1,0 +1,17 @@
+/* the line is one pixel high: a band around it takes the click that selects the rule */
+[data-lexical-editor] .ui-typography-hr {
+	position: relative;
+	overflow: visible;
+	cursor: default;
+}
+
+[data-lexical-editor] .ui-typography-hr::before {
+	content: '';
+	position: absolute;
+	inset: -6px 0;
+}
+
+.ui-typography-hr.--selected {
+	outline: 2px solid var(--ui-color-accent-main-primary, var(--ui-color-primary));
+	outline-offset: 2px;
+}

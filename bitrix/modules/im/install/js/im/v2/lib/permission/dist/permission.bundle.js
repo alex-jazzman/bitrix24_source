@@ -11,8 +11,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		[im_v2_const.ActionByRole.openMessageMenu]: im_v2_const.UserRole.member,
 		[im_v2_const.ActionByRole.openAvatarMenu]: im_v2_const.UserRole.member,
 		[im_v2_const.ActionByRole.subscribeToComments]: im_v2_const.UserRole.member,
+		// a thread rule is never below MEMBER on the server, so the floor never argues with the threshold
+		// the chat sends - it refuses a reader with no membership where the group check does not run
+		[im_v2_const.ActionByRole.createThread]: im_v2_const.UserRole.member,
+		[im_v2_const.ActionByRole.postInThread]: im_v2_const.UserRole.member,
 		[im_v2_const.ActionByRole.openComments]: im_v2_const.UserRole.guest,
-		[im_v2_const.ActionByRole.openSidebar]: im_v2_const.UserRole.guest
+		[im_v2_const.ActionByRole.openSidebar]: im_v2_const.UserRole.guest,
+		[im_v2_const.ActionByRole.deleteHistoryForSelf]: im_v2_const.UserRole.member,
+		[im_v2_const.ActionByRole.deleteHistoryForAll]: im_v2_const.UserRole.member
 	};
 
 	const DEFAULT_TYPE = 'default';

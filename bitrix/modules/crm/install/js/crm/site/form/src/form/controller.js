@@ -18,9 +18,12 @@ const DefaultOptions: Type.Options = {
 	view: 'inline',
 };
 
+let legalDocumentInstanceCounter = 0;
+
 class Controller extends Event
 {
 	#id: string;
+	#legalDocumentInstanceId: number = ++legalDocumentInstanceCounter;
 	identification: Type.Identification = {};
 	view: Type.View = { type: 'inline' };
 	provider: Object = {};
@@ -32,9 +35,12 @@ class Controller extends Event
 	editMode: boolean;
 
 	#fields: Array<Field.BaseField> = [];
+	#legalFieldLabels: ?string = null;
+	#legalConfigSignature: ?string = null;
 	#dependence: Dependence;
 	#properties: Object = {};
 	agreements: Array<Field.AgreementField.Controller> = [];
+	legalDocumentsService: Object | null = null;
 	basket: Basket;
 	analytics: Analytics;
 	recaptcha: ReCaptcha;
@@ -220,8 +226,40 @@ class Controller extends Event
 
 	submit(): boolean
 	{
+		const legalErrorMessages = {
+			STALE_PRESENTATION: 'legalPresentationStale',
+			POLICY_UNAVAILABLE: 'legalPolicyUnavailable',
+			FEATURE_UNAVAILABLE: 'legalFeatureUnavailable',
+		};
+		if (this.loading && this.legalDocumentsService)
+		{
+			return false;
+		}
+
 		this.error = false;
 		this.sent = false;
+		if (this.legalDocumentsService && !this.legalDocumentsService.canSubmit())
+		{
+			this.error = true;
+			const errorCode = this.legalDocumentsService.getLoadErrorCode?.();
+			const messageKey = legalErrorMessages[errorCode] || 'legalFeatureUnavailable';
+			this.stateText = this.messages.get(messageKey) || this.messages.get('stateError');
+
+			return false;
+		}
+		const legalDocumentsService = this.legalDocumentsService;
+		const presentationGeneration = legalDocumentsService?.getPresentationGeneration();
+		const requireCurrentPresentation = () => {
+			if (
+				this.legalDocumentsService !== legalDocumentsService
+				|| (legalDocumentsService && !legalDocumentsService.isPresentationCurrent(presentationGeneration))
+			)
+			{
+				const error = new Error('Legal presentation changed');
+				error.code = 'STALE_PRESENTATION';
+				throw error;
+			}
+		};
 
 		if (!this.valid())
 		{
@@ -276,11 +314,12 @@ class Controller extends Event
 		if (this.uploader.hasFilesToSend())
 		{
 			promise = promise.then(() => {
+				requireCurrentPresentation();
 				return this.uploader.upload();
 			});
 		}
 
-		const consents = this.agreements.reduce((acc, field) => {
+		const consents = this.agreements.filter((field) => !field.isLegalDocument()).reduce((acc, field) => {
 			acc[field.name] = field.value();
 
 			return acc;
@@ -293,26 +332,29 @@ class Controller extends Event
 		formData.set('yandexSmartCaptcha', this.yandexCaptcha.getResponse());
 		formData.set('timeZoneOffset', new Date().getTimezoneOffset());
 
-		// eslint-disable-next-line promise/catch-or-return
-		promise.then(() => {
+		promise = promise.then(() => {
 			formData.set('values', JSON.stringify(this.values()));
 		});
 
 		if (typeof this.provider.submit === 'string')
 		{
-			promise = promise.then(() => window.fetch(this.provider.submit, {
-				method: 'POST',
-				mode: 'cors',
-				cache: 'no-cache',
-				headers: {
-					'Origin': window.location.origin,
-				},
-				body: formData,
-			}));
+			promise = promise.then(() => {
+				requireCurrentPresentation();
+				return window.fetch(this.provider.submit, {
+					method: 'POST',
+					mode: 'cors',
+					cache: 'no-cache',
+					headers: {
+						'Origin': window.location.origin,
+					},
+					body: formData,
+				});
+			});
 		}
 		else if (typeof this.provider.submit === 'function')
 		{
 			promise = promise.then(() => {
+				requireCurrentPresentation();
 				formData.set('properties', JSON.stringify(this.#properties));
 
 				return this.provider.submit(this, formData);
@@ -320,6 +362,16 @@ class Controller extends Event
 		}
 
 		promise.then((data: Type.SubmitResponse) => {
+			if (legalDocumentsService)
+			{
+				requireCurrentPresentation();
+				if (!data?.resultId)
+				{
+					throw new Error('Invalid legal submission response');
+				}
+				legalDocumentsService.beginNewAttempt();
+			}
+
 			this.sent = true;
 			this.loading = false;
 
@@ -353,7 +405,7 @@ class Controller extends Event
 
 				setTimeout(handler, (redirect.delay || 0) * 1000);
 			}
-			else if (data.refill.active)
+			else if (data.refill?.active)
 			{
 				this.stateButton.text = data.refill.caption;
 				this.stateButton.handler = () => {
@@ -362,9 +414,13 @@ class Controller extends Event
 				};
 			}
 		}).catch(e => {
+			if (e?.code === 'STALE_PRESENTATION')
+			{
+				legalDocumentsService?.invalidate();
+			}
 			this.error = true;
 			this.loading = false;
-			this.stateText = this.messages.get('stateError');
+			this.stateText = this.messages.get(legalErrorMessages[e?.code]) || this.messages.get('stateError');
 			this.emit(Type.EventTypes.sendError, e);
 		});
 
@@ -418,6 +474,52 @@ class Controller extends Event
 	adjust(options: Type.Options = DefaultOptions)
 	{
 		options = Object.assign({}, DefaultOptions, options);
+		const nextIdentification = options.identification
+			? { ...this.identification, ...options.identification }
+			: this.identification;
+		const identificationChanged = ['id', 'sec', 'address'].some(
+			(key) => nextIdentification[key] !== this.identification[key],
+		);
+		const fieldLabels = Array.isArray(options.fields)
+			? JSON.stringify(options.fields.map((field) => field.label ?? ''))
+			: null;
+		const fieldsChanged = fieldLabels !== null && fieldLabels !== this.#legalFieldLabels;
+		if (fieldLabels !== null) { this.#legalFieldLabels = fieldLabels; }
+		const legalConfig = Object.prototype.hasOwnProperty.call(options, 'legalDocuments')
+			? JSON.stringify(options.legalDocuments)
+			: null;
+		const legalConfigChanged = legalConfig !== null && legalConfig !== this.#legalConfigSignature;
+		if (legalConfig !== null) { this.#legalConfigSignature = legalConfig; }
+		if (this.legalDocumentsService && (identificationChanged || fieldsChanged || legalConfigChanged))
+		{
+			const legalDocumentsService = this.legalDocumentsService;
+			this.replaceLegalDocuments(null);
+			if (identificationChanged)
+			{
+				legalDocumentsService.changeForm(Number(nextIdentification.id), {
+					sec: nextIdentification.sec,
+					address: nextIdentification.address,
+				});
+			}
+			else
+			{
+				legalDocumentsService.invalidate();
+			}
+			const loadingPresentation = legalDocumentsService.load();
+			const presentationGeneration = legalDocumentsService.getGeneration();
+			void loadingPresentation
+				.then((presentation) => {
+					if (
+						presentation
+						&& this.legalDocumentsService === legalDocumentsService
+						&& legalDocumentsService.isPresentationCurrent(presentationGeneration)
+					)
+					{
+						this.replaceLegalDocuments(presentation);
+					}
+				})
+				.catch(() => {});
+		}
 
 		if (typeof options.identification === 'object')
 		{
@@ -483,13 +585,17 @@ class Controller extends Event
 		}
 		if (Array.isArray(options.agreements))
 		{
-			this.agreements.forEach((field) => field.resetAgreementNotice());
+			const legalDocuments = this.agreements.filter((field) => field.isLegalDocument());
+			this.agreements.filter((field) => !field.isLegalDocument())
+				.forEach((field) => field.resetAgreementNotice());
 			this.agreements = [];
 			options.agreements.forEach(fieldOptions => {
+				if (this.legalDocumentsService && fieldOptions.kind === 'legalDocument') { return; }
 				fieldOptions.messages = this.messages;
 				fieldOptions.design = this.design;
 				this.agreements.push(new Field.AgreementField.Controller(fieldOptions));
 			});
+			this.agreements.push(...legalDocuments);
 		}
 
 		this.setView(options.view);
@@ -681,6 +787,42 @@ class Controller extends Event
 		return this.#id;
 	}
 
+	setLegalDocumentsService(service: Object): void
+	{
+		this.legalDocumentsService?.destroy();
+		this.replaceLegalDocuments(null);
+		this.legalDocumentsService = service;
+	}
+
+	replaceLegalDocuments(presentation: Object | null): void
+	{
+		this.#vue?.$emit('legalDocuments:replace');
+		this.agreements
+			.filter((field) => field.isLegalDocument())
+			.forEach((field) => field.resetAgreementNotice());
+		const legacy = this.agreements.filter((field) => !field.isLegalDocument());
+		const documents = presentation?.items.map((item) => new Field.AgreementField.Controller({
+			id: `legal-${this.#legalDocumentInstanceId}-${item.documentId}-${item.versionId}`,
+			name: `LEGAL_DOCUMENT_${item.documentId}_${item.versionId}`,
+			kind: 'legalDocument',
+			documentId: item.documentId,
+			versionId: item.versionId,
+			bindingRevision: item.bindingRevision,
+			label: item.label,
+			value: 'Y',
+			checked: item.checked,
+			required: item.required,
+			acceptBySubmit: false,
+			effectiveText: item.text,
+			notice: item.notice,
+			content: { title: item.label, text: '', html: '', url: '' },
+			messages: this.messages,
+			design: this.design,
+		})) || [];
+		this.agreements = [...legacy, ...documents];
+		this.#vue?.$emit('legalDocuments:replaced');
+	}
+
 	#focusFirstInvalidField(field: Field.BaseField): void
 	{
 		setTimeout(() => {
@@ -777,6 +919,7 @@ class Controller extends Event
 	destroy()
 	{
 		this.agreements.forEach((field) => field.resetAgreementNotice());
+		this.legalDocumentsService?.destroy();
 		this.emit(Type.EventTypes.destroy);
 		this.unsubscribeAll();
 		this.#vue.$destroy();

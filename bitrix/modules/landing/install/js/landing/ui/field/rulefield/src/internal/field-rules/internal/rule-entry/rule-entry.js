@@ -224,6 +224,7 @@ export class RuleEntry extends EventEmitter
 				content: popupContent,
 				width: 228,
 				autoHide: true,
+				closeByEsc: true,
 				offsetLeft: 8,
 				offsetTop: 1,
 				maxHeight: 200,

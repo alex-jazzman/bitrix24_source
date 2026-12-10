@@ -1,0 +1,468 @@
+/* ── Shared agenda component (CMP-AG1): panel / popover / drawer ──────── */
+.tasks-replication-agenda {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	background: var(--ui-color-bg-content-primary);
+	font-variant-numeric: tabular-nums;
+}
+
+.tasks-replication-agenda.--panel {
+	width: 100%;
+	height: 100%;
+	border-radius: var(--ui-border-radius-lg);
+	box-shadow: var(--ui-shadow-bottom-l, 0 7px 21px rgba(83, 92, 105, .12));
+	overflow: hidden;
+}
+
+.tasks-replication-agenda.--popover {
+	width: 360px;
+	max-height: 480px;
+	overflow: hidden;
+}
+
+.tasks-replication-agenda.--drawer {
+	width: 100%;
+	height: 100%;
+	background: none;
+}
+
+/* ── Header ────────────────────────────────────────────────────── */
+.tasks-replication-agenda__head {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-md);
+	flex: 0 0 auto;
+	border-bottom: 1px solid var(--ui-color-divider-less);
+}
+
+.tasks-replication-agenda__head.--popover {
+	flex-direction: row;
+	align-items: baseline;
+}
+
+.tasks-replication-agenda__head.--drawer {
+	align-items: flex-start;
+	gap: var(--ui-space-inline-md);
+	padding: var(--ui-space-inset-lg) var(--ui-space-inset-md) var(--ui-space-inset-md);
+	border-bottom: none;
+}
+
+.tasks-replication-agenda__head-titles {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+	flex: 1;
+}
+
+.tasks-replication-agenda__subtitle {
+	color: var(--ui-color-base-3);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tasks-replication-agenda__summary {
+	color: var(--ui-color-base-4);
+}
+
+.tasks-replication-agenda__badge {
+	margin-left: auto;
+	color: var(--ui-color-accent-main-primary);
+	background: var(--ui-color-accent-soft-blue-2);
+	border-radius: var(--ui-border-radius-sm);
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-xs);
+	font-size: 11px;
+	font-weight: var(--ui-font-weight-bold);
+	white-space: nowrap;
+}
+
+.tasks-replication-agenda__close {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 0;
+	background: none;
+	margin-left: auto;
+	flex: 0 0 auto;
+	cursor: pointer;
+}
+
+.tasks-replication-agenda__badge + .tasks-replication-agenda__close {
+	margin-left: var(--ui-space-inline-sm);
+}
+
+/* ── Scrollable area ───────────────────────────────────────────── */
+.tasks-replication-agenda__scroll {
+	overflow-y: auto;
+	overflow-x: hidden;
+	flex: 1;
+	min-height: 0;
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md) var(--ui-space-inset-md);
+}
+
+/* Align the popover rows with its heading while preserving the list bleed. */
+.tasks-replication-agenda.--popover .tasks-replication-agenda__scroll {
+	max-height: 280px;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs) var(--ui-space-inset-sm);
+}
+
+.tasks-replication-agenda.--drawer .tasks-replication-agenda__scroll {
+	padding: 0 var(--ui-space-inset-md) var(--ui-space-inset-md);
+}
+
+.tasks-replication-agenda__loader {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	padding-top: var(--ui-space-inset-xs);
+}
+
+.tasks-replication-agenda__loader-status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.tasks-replication-agenda__error {
+	margin-bottom: var(--ui-space-stack-sm);
+}
+
+.tasks-replication-agenda__error-content {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+	flex-wrap: wrap;
+}
+
+.tasks-replication-agenda__empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-sm);
+	padding: var(--ui-space-inset-3xl) var(--ui-space-inset-md);
+	text-align: center;
+	color: var(--ui-color-base-4);
+}
+
+.tasks-replication-agenda__scroll.--panel-empty {
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+}
+
+.tasks-replication-agenda__panel-empty {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 440px;
+	max-width: 100%;
+	margin: 0 auto;
+	padding: var(--ui-space-inset-xl);
+	gap: var(--ui-space-stack-sm);
+}
+
+.tasks-replication-agenda__panel-empty-title {
+	color: var(--ui-color-base-1);
+}
+
+.tasks-replication-agenda__panel-empty-description {
+	color: var(--ui-color-base-2);
+}
+
+.tasks-replication-agenda__section-title {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-3xs);
+	color: var(--ui-color-accent-main-primary);
+}
+
+.tasks-replication-agenda__section-count {
+	color: var(--ui-color-base-4);
+}
+
+/* ── Group (day / week) ────────────────────────────────────────── */
+.tasks-replication-agenda-group {
+	margin-bottom: var(--ui-space-stack-sm);
+}
+
+.tasks-replication-agenda-group__header {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-3xs);
+}
+
+.tasks-replication-agenda-group__count {
+	color: var(--ui-color-base-4);
+}
+
+.tasks-replication-agenda-group.--card .tasks-replication-agenda-group__list {
+	background: var(--ui-color-bg-content-primary);
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-lg);
+	overflow: hidden;
+}
+
+/* ── Task row ──────────────────────────────────────────────────── */
+.tasks-replication-agenda-item {
+	appearance: none;
+	box-sizing: border-box;
+	width: 100%;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	display: grid;
+	grid-template-columns: 30px minmax(0, 1fr) 22px 16px;
+	align-items: center;
+	column-gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	border-radius: var(--ui-border-radius-sm);
+	cursor: default;
+	transition: background-color 90ms ease;
+}
+
+.tasks-replication-agenda-item.--section {
+	grid-template-columns: 26px minmax(0, 1fr) 22px 16px;
+	column-gap: var(--ui-space-inline-xs);
+	padding: var(--ui-space-inset-xs);
+}
+
+.tasks-replication-agenda-group.--card .tasks-replication-agenda-item {
+	border-radius: 0;
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+.tasks-replication-agenda-group.--card .tasks-replication-agenda-item:last-child {
+	border-bottom: none;
+}
+
+.tasks-replication-agenda-item.--clickable {
+	cursor: pointer;
+}
+
+.tasks-replication-agenda-item.--clickable:hover {
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.tasks-replication-agenda-item.--clickable:focus-visible,
+.tasks-replication-agenda__close:focus-visible,
+.tasks-replication-agenda-controls__reset:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.tasks-replication-agenda-item__node {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	grid-column: 1;
+	width: 30px;
+	height: 30px;
+	border-radius: var(--ui-border-radius-circle);
+	transition: background-color 90ms ease;
+}
+
+.tasks-replication-agenda-item.--section .tasks-replication-agenda-item__node {
+	width: 26px;
+	height: 26px;
+}
+
+.tasks-replication-agenda-item__node.--completed {
+	background: var(--ui-color-accent-soft-green-3);
+}
+
+.tasks-replication-agenda-item__node.--created {
+	background: var(--ui-color-accent-soft-blue-2);
+}
+
+.tasks-replication-agenda-item__node.--planned {
+	background: var(--ui-color-bg-content-tertiary);
+}
+
+.tasks-replication-agenda-item__node.--error {
+	background: var(--ui-color-accent-soft-red-2);
+}
+
+.tasks-replication-agenda-item.--clickable:hover .tasks-replication-agenda-item__node.--planned {
+	background: var(--ui-color-bg-content-primary);
+}
+
+.tasks-replication-agenda-item__body {
+	display: flex;
+	grid-column: 2;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+}
+
+.tasks-replication-agenda-item.--section .tasks-replication-agenda-item__body {
+	gap: 0;
+}
+
+.tasks-replication-agenda-item__name,
+.tasks-replication-agenda-item__date {
+	min-width: 0;
+	color: var(--ui-color-base-1);
+}
+
+.tasks-replication-agenda-item__date {
+	color: var(--ui-color-base-1);
+	white-space: nowrap;
+}
+
+.tasks-replication-agenda-item__time {
+	color: var(--ui-color-base-4);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.tasks-replication-agenda-item__meta {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+.tasks-replication-agenda-item__avatar {
+	grid-column: 3;
+}
+
+.tasks-replication-agenda-item__chevron {
+	display: inline-flex;
+	grid-column: 4;
+	align-items: center;
+	--ui-icon-set__icon-color: var(--ui-color-base-5);
+}
+
+.tasks-replication-agenda-item.--clickable:hover .tasks-replication-agenda-item__chevron {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+/* ── Popover row: date, time and status ────────────────────────── */
+.tasks-replication-agenda.--popover .tasks-replication-agenda-group {
+	margin-bottom: 0;
+}
+
+.tasks-replication-agenda.--popover .tasks-replication-agenda-group__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.tasks-replication-agenda.--popover .tasks-replication-agenda-item {
+	display: flex;
+	column-gap: var(--ui-space-inline-xs);
+	padding: var(--ui-space-inset-xs);
+}
+
+.tasks-replication-agenda-item__link {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+/* Keep times aligned by giving the date column a fixed width. The column already separates
+   date from time, so the row carries no separator glyph between them. */
+.tasks-replication-agenda.--popover .tasks-replication-agenda-item__date {
+	min-width: 104px;
+}
+
+/* Date and time take the free width, so the status and the chevron sit at the right edge.
+   The chevron keeps its slot on non-interactive rows to hold the status column in place. */
+.tasks-replication-agenda.--popover .tasks-replication-agenda-item__link {
+	flex: 1;
+}
+
+.tasks-replication-agenda-item__dot {
+	width: 8px;
+	height: 8px;
+	border-radius: var(--ui-border-radius-circle);
+	flex: 0 0 auto;
+}
+
+.tasks-replication-agenda.--popover .tasks-replication-agenda-item__status {
+	white-space: nowrap;
+	flex: 0 0 auto;
+	color: var(--ui-color-base-1);
+}
+
+.tasks-replication-agenda.--popover .tasks-replication-agenda-item__chevron {
+	justify-content: flex-end;
+	width: 16px;
+	flex: 0 0 auto;
+}
+
+/* ── Controls (period + filter) ────────────────────────────────── */
+.tasks-replication-agenda-controls {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-md) var(--ui-space-inset-md);
+	flex: 0 0 auto;
+}
+
+.tasks-replication-agenda-controls__period-label {
+	color: var(--ui-color-base-4);
+	flex: 0 0 auto;
+}
+
+.tasks-replication-agenda-controls__date {
+	flex: 0 1 130px;
+	min-width: 0;
+}
+
+.tasks-replication-agenda-controls__dash {
+	color: var(--ui-color-base-4);
+}
+
+.tasks-replication-agenda-controls__reset {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	flex: 0 0 auto;
+	margin-left: var(--ui-space-inline-2xs);
+}
+
+.tasks-replication-agenda-controls__funnel {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	margin-left: auto;
+	flex: 0 0 auto;
+}
+
+.tasks-replication-agenda-controls__funnel-dot {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	width: 6px;
+	height: 6px;
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-base-white-fixed);
+	pointer-events: none;
+}
+

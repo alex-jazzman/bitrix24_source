@@ -31,7 +31,7 @@ export class ChannelMessageMenu extends MessageMenu
 	getNestedItems(): MenuItemOptions[]
 	{
 		const firstGroupItems = [
-			this.getPinItem(),
+			...this.getPinItems(),
 			this.getCopyLinkItem(),
 			this.getCopyFileItem(),
 			this.getMarkItem(),

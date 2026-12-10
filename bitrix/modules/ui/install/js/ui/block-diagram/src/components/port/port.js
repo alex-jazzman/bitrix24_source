@@ -77,7 +77,7 @@ export const Port = {
 			type: Boolean,
 			default: false,
 		},
-		/** Opt-in: a placeholder port that is a valid drop target but never a source. */
+		/** Opt-in: a placeholder port that can be materialized when a connection starts or ends on it. */
 		isVirtual: {
 			type: Boolean,
 			default: false,

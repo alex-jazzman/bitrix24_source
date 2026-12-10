@@ -211,6 +211,12 @@
 
 					this.calendar.reload();
 					resolve(isEntrySavedSuccessfully);
+				}, () => {
+					this.sentRequests.pop();
+					this.removeMovedEntry(entry);
+					alert(this.calendar.saveErrorMessage);
+					this.calendar.reload();
+					resolve(false);
 				});
 			});
 		},

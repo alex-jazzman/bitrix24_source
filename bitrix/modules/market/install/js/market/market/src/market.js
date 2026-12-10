@@ -76,6 +76,8 @@ export class Market
 					canChangeHistory: true,
 
 					firstPageHistory: false,
+
+					aiSearchEnabled: false,
 				};
 			},
 			computed: {
@@ -111,6 +113,7 @@ export class Market
 				this.marketSlider = this.result.MARKET_SLIDER;
 				this.marketAction = this.result.ADDITIONAL_MARKET_ACTION;
 				this.searchAction = this.result.ADDITIONAL_SEARCH_ACTION;
+				this.aiSearchEnabled = this.result?.AI_SEARCH_ENABLED === 'Y';
 
 				if (this.params.CURRENT_PAGE && this.params.CURRENT_PAGE.length > 0) {
 					this.currentUri = this.params.CURRENT_PAGE;
@@ -254,6 +257,7 @@ export class Market
 						:menuInfo="result.MENU_INFO"
 						:marketAction="marketAction"
 						:searchAction="searchAction"
+						:aiSearchEnabled="aiSearchEnabled"
 						v-if="!hideToolbar"
 					/>
 					<Main

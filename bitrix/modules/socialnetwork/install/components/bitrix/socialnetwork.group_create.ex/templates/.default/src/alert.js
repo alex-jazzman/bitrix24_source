@@ -32,15 +32,21 @@ export class AlertManager
 
 
 		const textAlert = new Alert({
+			text,
 			color: Alert.Color.DANGER,
 			animate: true,
 		});
+		const alertContainer = textAlert.getContainer();
 
 		this.nodeAlerts.set(targetNode, textAlert);
 
 		setTimeout(() => {
-			targetNode.parentNode.insertBefore(textAlert.getContainer(), targetNode.nextSibling);
-			textAlert.setText(text);
+			if (this.nodeAlerts.get(targetNode) !== textAlert)
+			{
+				return;
+			}
+
+			Dom.insertAfter(alertContainer, targetNode);
 
 			window.scrollTo({
 				top: Dom.getPosition(targetNode).top,
@@ -48,6 +54,28 @@ export class AlertManager
 			});
 		}, 500);
 
+		return textAlert;
+	}
+
+	updateAlert(alert, text)
+	{
+		this.nodeAlerts.forEach((textAlert, targetNode) => {
+			if (textAlert !== alert)
+			{
+				return;
+			}
+
+			if (Type.isStringFilled(text))
+			{
+				textAlert.setText(text);
+
+				return;
+			}
+
+			Dom.remove(textAlert.getContainer());
+			Dom.removeClass(targetNode, 'ui-ctl-danger');
+			this.nodeAlerts.delete(targetNode);
+		});
 	}
 
 	hideAllAlerts()

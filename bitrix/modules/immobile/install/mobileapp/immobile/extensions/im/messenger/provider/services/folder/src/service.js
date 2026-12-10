@@ -22,6 +22,9 @@ jn.define('im/messenger/provider/services/folder/src/service', (require, exports
 	{
 		#dataProvider = null;
 		#dataProviderCore = null;
+		#muteRevisionByFolderId = new Map();
+		#muteRequestByFolderId = new Map();
+		#muteChainByFolderId = new Map();
 
 		get core()
 		{
@@ -244,32 +247,289 @@ jn.define('im/messenger/provider/services/folder/src/service', (require, exports
 		}
 
 		/**
+		 * Saves the order of the navigation together with the folders coming back to it and leaving it,
+		 * written by the server as one step. The answer is the whole folder list after the save, applied
+		 * as a snapshot through the same setList() the hide goes through: the client does not know the
+		 * slot a folder brought back is going to take, and the new composition of the general list rides
+		 * inside the ordinary object of "All". The model is only touched after the answer.
+		 *
 		 * @param {object} options
-		 * @param {Array<number>} options.folderIds
-		 * @return {Promise<void>}
+		 * @param {Array<number>} options.folderIds - the folders of the navigation in the order to store
+		 * @param {Array<number>} [options.foldersToShow]
+		 * @param {Array<number>} [options.foldersToHide]
+		 * @return {Promise<Array<object>>} the folders the server answered with
 		 */
-		async sortFolders(options = {})
+		async saveFolderList(options = {})
 		{
-			const sortedIds = this.#normalizeNumberList(options.folderIds);
+			this.#assertCoreReady();
 
+			// A missing order would reach the server as "the navigation is empty" and come back as a
+			// refusal of a stale screen, so it is a caller error rather than an empty set to send.
+			if (!Type.isArray(options.folderIds))
+			{
+				throw new TypeError(`${this.constructor.name}.saveFolderList: folderIds must be an array.`);
+			}
+
+			let folders = [];
 			try
 			{
-				await runAction(RestMethod.imV2FolderSort, {
-					data: { folderIds: sortedIds },
+				const response = await runAction(RestMethod.imV2FolderSaveList, {
+					data: {
+						folderIds: this.#normalizeNumberList(options.folderIds),
+						showFolderIds: this.#normalizeNumberList(options.foldersToShow),
+						hideFolderIds: this.#normalizeNumberList(options.foldersToHide),
+					},
 				});
-
-				const sortedFolders = this.#createSortedFolderList(
-					sortedIds,
-					this.store.getters['folderModel/getList'](),
-				);
-				await this.dataProvider.setList(sortedFolders);
+				folders = Type.isArray(response?.folders) ? response.folders : [];
 			}
 			catch (error)
 			{
-				logger.error('sortFolders error', error);
+				logger.error('saveFolderList error', error);
 
 				throw error;
 			}
+
+			// An empty set is never a legal answer, for the same reason it is not one in hideFolder():
+			// applying it would empty the model and with it the whole tab bar.
+			if (folders.length === 0)
+			{
+				logger.error('saveFolderList: the answer carries no folders');
+
+				return folders;
+			}
+
+			await this.dataProvider.setList(folders);
+
+			return folders;
+		}
+
+		/**
+		 * Hides one folder from the navigation. The answer is the whole folder list after the hide,
+		 * applied as a snapshot through the same setList() the screen save goes through: a folder
+		 * missing from it leaves the model, and the new composition of the general list rides inside
+		 * the ordinary object of "All", with no separate field about it. The domain has no optimistic
+		 * update, so the model is only touched after the answer.
+		 *
+		 * @param {object} options
+		 * @param {number} options.folderId
+		 * @return {Promise<Array<object>>} the folders the server answered with
+		 */
+		async hideFolder(options = {})
+		{
+			this.#assertCoreReady();
+
+			const folderId = Number(options.folderId);
+			if (!Type.isInteger(folderId) || folderId <= 0)
+			{
+				throw new TypeError(`${this.constructor.name}.hideFolder: folderId is required.`);
+			}
+
+			let folders = [];
+			try
+			{
+				const response = await runAction(RestMethod.imV2FolderHide, {
+					data: { folderId },
+				});
+				folders = Type.isArray(response?.folders) ? response.folders : [];
+			}
+			catch (error)
+			{
+				logger.error('hideFolder error', error);
+
+				throw error;
+			}
+
+			// An empty set is never a legal answer: the user keeps at least the folders of the system
+			// sections. Applying it would empty the model and with it the whole tab bar, so a broken
+			// answer is logged and left behind - the next snapshot brings the list back.
+			if (folders.length === 0)
+			{
+				logger.error('hideFolder: the answer carries no folders', folderId);
+
+				return folders;
+			}
+
+			await this.dataProvider.setList(folders);
+
+			return folders;
+		}
+
+		/**
+		 * Switches the notification rule of one folder. The model is edited before the request and
+		 * put back when it fails: the mark of the folder has to move under the finger rather than a
+		 * round trip later, and a refused request must leave the stored rule as it was.
+		 *
+		 * The answer of a successful call is not applied. The server sends the folder back with the
+		 * folder update event anyway, and the pull handler writes the whole snapshot from it; a
+		 * second write here would race that one for no gain.
+		 *
+		 * @param {object} options
+		 * @param {number} options.folderId
+		 * @param {boolean} options.isMuted target state of the rule
+		 * @return {Promise<void>}
+		 */
+		async setMuted(options = {})
+		{
+			this.#assertCoreReady();
+
+			const folderId = Number(options.folderId);
+			if (!Type.isInteger(folderId) || folderId <= 0)
+			{
+				throw new TypeError(`${this.constructor.name}.setMuted: folderId is required.`);
+			}
+
+			if (!Type.isBoolean(options.isMuted))
+			{
+				throw new TypeError(`${this.constructor.name}.setMuted: isMuted must be a boolean.`);
+			}
+
+			const currentFolder = this.#getFolderById(folderId);
+			if (!currentFolder)
+			{
+				throw [{ code: 'FOLDER_NOT_FOUND' }];
+			}
+
+			// A folder that told nothing sounds, so a missing rule and a false one are one state here.
+			const currentIsMuted = currentFolder.isMuted === true;
+
+			// The server answers a repeated call with the state it already holds and sends no event,
+			// so the client spends no round trip on it either.
+			if (currentIsMuted === options.isMuted)
+			{
+				return;
+			}
+
+			const revision = (this.#muteRevisionByFolderId.get(folderId) ?? 0) + 1;
+			this.#muteRevisionByFolderId.set(folderId, revision);
+
+			// The value a refusal returns to is the one the server holds, not the one the model shows:
+			// while an earlier gesture is in flight the model carries its optimistic rule. The entry
+			// is taken over only when nothing but this chain wrote the folder since its last gesture.
+			const chain = this.#muteChainByFolderId.get(folderId);
+			const settledIsMuted = chain?.optimisticEntry === this.#getStoredFolder(folderId)
+				? chain.settledIsMuted
+				: currentIsMuted
+			;
+
+			// The server holds the rule and the local base is only its copy, so a failed SQLite write
+			// does not stop the request: its answer decides what the model keeps, and the folder update
+			// event writes the row again after a success.
+			const persistencePromise = this.#storeMuted(folderId, options.isMuted)
+				.catch((error) => logger.error('setMuted persistence error', error))
+			;
+			// FolderDataProvider commits to the store before awaiting SQLite, and every commit of the
+			// folder model puts a new object in place of the entry. So the entry taken right now marks
+			// this write: once a pull or any other write lands, the model holds a different one.
+			const muteChain = {
+				settledIsMuted,
+				optimisticEntry: this.#getStoredFolder(folderId),
+			};
+			this.#muteChainByFolderId.set(folderId, muteChain);
+			// Keep requests of one folder in gesture order. Otherwise a slower mute can be applied by the
+			// server after a later unmute and leave the remote rule opposite to the last local intent.
+			const previousRequest = this.#muteRequestByFolderId.get(folderId) ?? Promise.resolve();
+			const requestPromise = previousRequest
+				.catch(() => {})
+				.then(async () => {
+					await persistencePromise;
+
+					return runAction(
+						options.isMuted ? RestMethod.imV2FolderMute : RestMethod.imV2FolderUnmute,
+						{ data: { folderId } },
+					);
+				})
+			;
+			this.#muteRequestByFolderId.set(folderId, requestPromise);
+
+			try
+			{
+				await requestPromise;
+				const settledChain = this.#muteChainByFolderId.get(folderId);
+				if (settledChain)
+				{
+					settledChain.settledIsMuted = options.isMuted;
+				}
+			}
+			catch (error)
+			{
+				logger.error('setMuted error', error);
+				// A later gesture owns the rule shown; a later write came from the server or the base.
+				// Either way the model already holds what it should, and a rollback would erase it.
+				const isLatestGesture = this.#muteRevisionByFolderId.get(folderId) === revision;
+				const isOptimisticEntryCurrent = this.#getStoredFolder(folderId) === muteChain.optimisticEntry;
+				if (isLatestGesture && isOptimisticEntryCurrent)
+				{
+					// The refusal of the request is what the caller has to see, so a local write failing
+					// on top of it is logged and left behind rather than raised in its place. The folder
+					// is read again here: a rollback changes the rule alone and never writes the stale
+					// title, composition or sources captured before the request.
+					await this.#storeMuted(folderId, muteChain.settledIsMuted)
+						.catch((rollbackError) => logger.error('setMuted rollback error', rollbackError))
+					;
+				}
+
+				throw error;
+			}
+			finally
+			{
+				if (this.#muteRequestByFolderId.get(folderId) === requestPromise)
+				{
+					this.#muteRequestByFolderId.delete(folderId);
+					this.#muteChainByFolderId.delete(folderId);
+				}
+			}
+		}
+
+		/**
+		 * Writes the rule to the model and the local base. The whole folder goes to the provider and
+		 * not the rule alone: the row is persisted with insertOrReplace, so every field left out
+		 * would be recreated with its schema default. The default element covers an incomplete
+		 * folder in the model.
+		 *
+		 * @param {number} folderId
+		 * @param {boolean} isMuted
+		 * @return {Promise<void>}
+		 */
+		async #storeMuted(folderId, isMuted)
+		{
+			const currentFolder = this.#getFolderById(folderId);
+			if (!currentFolder)
+			{
+				return;
+			}
+
+			await this.dataProvider.update(folderId, {
+				...folderDefaultElement,
+				...currentFolder,
+				isMuted,
+			});
+		}
+
+		/**
+		 * Re-reads the whole folder snapshot and applies it to the model. The refusal of the access
+		 * invariant says the canHide the screen was built against is not the one the server holds, and
+		 * the fetch answers with the whole collection anyway - so it is taken as one and applied through
+		 * the same setList() the answers of the hide and of the screen save go through.
+		 *
+		 * @return {Promise<void>}
+		 */
+		async reloadList()
+		{
+			this.#assertCoreReady();
+
+			const response = await runAction(RestMethod.imV2FolderList, {});
+			const folders = Type.isArray(response?.folders) ? response.folders : [];
+
+			// An empty set is never a legal answer, for the same reason it is not one in hideFolder():
+			// applying it would empty the model and with it the whole tab bar.
+			if (folders.length === 0)
+			{
+				logger.error('reloadList: the answer carries no folders');
+
+				return;
+			}
+
+			await this.dataProvider.setList(folders);
 		}
 
 		/**
@@ -520,9 +780,21 @@ jn.define('im/messenger/provider/services/folder/src/service', (require, exports
 			}
 		}
 
+		/**
+		 * The entry of the model itself, not a copy: its identity tells one write of the folder from
+		 * another, since every mutation of the folder model replaces the entry.
+		 *
+		 * @param {number} folderId
+		 * @return {FolderModelState|null}
+		 */
+		#getStoredFolder(folderId)
+		{
+			return this.store.getters['folderModel/getById'](folderId);
+		}
+
 		#getFolderById(folderId)
 		{
-			const folder = this.store.getters['folderModel/getById'](folderId);
+			const folder = this.#getStoredFolder(folderId);
 			if (!folder)
 			{
 				return null;
@@ -562,40 +834,6 @@ jn.define('im/messenger/provider/services/folder/src/service', (require, exports
 					.map((id) => Number(id))
 					.filter((id) => Type.isInteger(id) && id > 0),
 			)];
-		}
-
-		#createSortedFolderList(sortedIds, snapshot)
-		{
-			const byId = new Map(snapshot.map((folder) => [folder.id, folder]));
-			const usedIds = new Set();
-			const result = [];
-
-			sortedIds.forEach((id, index) => {
-				const folder = byId.get(id);
-				if (!folder)
-				{
-					return;
-				}
-
-				usedIds.add(id);
-				result.push({
-					...folder,
-					sort: index,
-				});
-			});
-
-			for (const folder of snapshot)
-			{
-				if (!usedIds.has(folder.id))
-				{
-					result.push({
-						...folder,
-						sort: result.length,
-					});
-				}
-			}
-
-			return result;
 		}
 	}
 

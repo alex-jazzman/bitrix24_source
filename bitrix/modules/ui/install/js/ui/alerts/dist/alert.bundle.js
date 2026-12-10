@@ -1,377 +1,407 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports,main_core) {
+(function (exports, ui_designTokens, main_core) {
 	'use strict';
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	class AlertColor {}
-	AlertColor.DEFAULT = 'ui-alert-default';
-	AlertColor.DANGER = 'ui-alert-danger';
-	AlertColor.SUCCESS = 'ui-alert-success';
-	AlertColor.WARNING = 'ui-alert-warning';
-	AlertColor.PRIMARY = 'ui-alert-primary';
-	AlertColor.INFO = 'ui-alert-info';
+	class AlertColor {
+		static DEFAULT = 'ui-alert-default';
+		static DANGER = 'ui-alert-danger';
+		static SUCCESS = 'ui-alert-success';
+		static WARNING = 'ui-alert-warning';
+		static PRIMARY = 'ui-alert-primary';
+		static INFO = 'ui-alert-info';
+	}
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	class AlertSize {}
-	AlertSize.MD = 'ui-alert-md';
-	AlertSize.XS = 'ui-alert-xs';
+	class AlertSize {
+		static MD = 'ui-alert-md';
+		static XS = 'ui-alert-xs';
+	}
 
-	/**
-	 * @namespace {BX.UI}
-	 */
-	class AlertIcon {}
-	AlertIcon.NONE = '';
-	AlertIcon.INFO = 'ui-alert-icon-info';
-	AlertIcon.WARNING = 'ui-alert-icon-warning';
-	AlertIcon.DANGER = 'ui-alert-icon-danger';
-	AlertIcon.FORBIDDEN = 'ui-alert-icon-forbidden';
+	class AlertIcon {
+		static NONE = '';
+		static INFO = 'ui-alert-icon-info';
+		static WARNING = 'ui-alert-icon-warning';
+		static DANGER = 'ui-alert-icon-danger';
+		static FORBIDDEN = 'ui-alert-icon-forbidden';
+	}
 
-	let _ = t => t,
-	  _t;
-	var _text = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("text");
-	var _color = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("color");
-	var _size = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("size");
-	var _icon = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("icon");
-	var _closeBtn = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("closeBtn");
-	var _animated = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("animated");
-	var _customClass = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("customClass");
-	var _beforeMessageHtml = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("beforeMessageHtml");
-	var _afterMessageHtml = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("afterMessageHtml");
-	var _container = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("container");
-	var _textContainer = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("textContainer");
-	var _classList = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("classList");
-	var _closeNode = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("closeNode");
-	var _handleCloseBtnClick = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("handleCloseBtnClick");
-	var _setClassList = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("setClassList");
-	var _getClassList = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("getClassList");
+	const ANIMATED_STYLES = ['overflow', 'height', 'paddingTop', 'paddingBottom', 'marginBottom', 'opacity'];
 	class Alert {
-	  constructor(options) {
-	    Object.defineProperty(this, _getClassList, {
-	      value: _getClassList2
-	    });
-	    Object.defineProperty(this, _setClassList, {
-	      value: _setClassList2
-	    });
-	    Object.defineProperty(this, _handleCloseBtnClick, {
-	      value: _handleCloseBtnClick2
-	    });
-	    Object.defineProperty(this, _text, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _color, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _size, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _icon, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _closeBtn, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _animated, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _customClass, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _beforeMessageHtml, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _afterMessageHtml, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _container, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _textContainer, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _classList, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _closeNode, {
-	      writable: true,
-	      value: void 0
-	    });
-	    babelHelpers.classPrivateFieldLooseBase(this, _text)[_text] = options.text;
-	    babelHelpers.classPrivateFieldLooseBase(this, _color)[_color] = options.color;
-	    babelHelpers.classPrivateFieldLooseBase(this, _size)[_size] = options.size;
-	    babelHelpers.classPrivateFieldLooseBase(this, _icon)[_icon] = options.icon;
-	    babelHelpers.classPrivateFieldLooseBase(this, _closeBtn)[_closeBtn] = options.closeBtn === true;
-	    babelHelpers.classPrivateFieldLooseBase(this, _animated)[_animated] = options.animated === true;
-	    babelHelpers.classPrivateFieldLooseBase(this, _customClass)[_customClass] = options.customClass;
-	    babelHelpers.classPrivateFieldLooseBase(this, _beforeMessageHtml)[_beforeMessageHtml] = main_core.Type.isElementNode(options.beforeMessageHtml) ? options.beforeMessageHtml : undefined;
-	    babelHelpers.classPrivateFieldLooseBase(this, _afterMessageHtml)[_afterMessageHtml] = main_core.Type.isElementNode(options.afterMessageHtml) ? options.afterMessageHtml : undefined;
-	    this.setText(babelHelpers.classPrivateFieldLooseBase(this, _text)[_text]);
-	    this.setSize(babelHelpers.classPrivateFieldLooseBase(this, _size)[_size]);
-	    this.setIcon(babelHelpers.classPrivateFieldLooseBase(this, _icon)[_icon]);
-	    this.setColor(babelHelpers.classPrivateFieldLooseBase(this, _color)[_color]);
-	    this.setCloseBtn(babelHelpers.classPrivateFieldLooseBase(this, _closeBtn)[_closeBtn]);
-	    this.setCustomClass(babelHelpers.classPrivateFieldLooseBase(this, _customClass)[_customClass]);
-	  }
-
-	  // region COLOR
-	  setColor(color) {
-	    babelHelpers.classPrivateFieldLooseBase(this, _color)[_color] = color;
-	    babelHelpers.classPrivateFieldLooseBase(this, _setClassList)[_setClassList]();
-	  }
-	  getColor() {
-	    return babelHelpers.classPrivateFieldLooseBase(this, _color)[_color];
-	  }
-
-	  // endregion
-
-	  // region SIZE
-	  setSize(size) {
-	    babelHelpers.classPrivateFieldLooseBase(this, _size)[_size] = size;
-	    babelHelpers.classPrivateFieldLooseBase(this, _setClassList)[_setClassList]();
-	  }
-	  getSize() {
-	    return babelHelpers.classPrivateFieldLooseBase(this, _size)[_size];
-	  }
-
-	  // endregion
-
-	  // region ICON
-	  setIcon(icon) {
-	    babelHelpers.classPrivateFieldLooseBase(this, _icon)[_icon] = icon;
-	    babelHelpers.classPrivateFieldLooseBase(this, _setClassList)[_setClassList]();
-	  }
-	  getIcon() {
-	    return babelHelpers.classPrivateFieldLooseBase(this, _icon)[_icon];
-	  }
-
-	  // endregion
-
-	  // region TEXT
-	  setText(text) {
-	    if (main_core.Type.isStringFilled(text)) {
-	      babelHelpers.classPrivateFieldLooseBase(this, _text)[_text] = text;
-	      this.getTextContainer().innerHTML = text;
-	    }
-	  }
-	  getText() {
-	    return babelHelpers.classPrivateFieldLooseBase(this, _text)[_text];
-	  }
-	  getTextContainer() {
-	    if (!babelHelpers.classPrivateFieldLooseBase(this, _textContainer)[_textContainer]) {
-	      babelHelpers.classPrivateFieldLooseBase(this, _textContainer)[_textContainer] = main_core.Dom.create('span', {
-	        props: {
-	          className: 'ui-alert-message'
-	        },
-	        html: babelHelpers.classPrivateFieldLooseBase(this, _text)[_text]
-	      });
-	    }
-	    return babelHelpers.classPrivateFieldLooseBase(this, _textContainer)[_textContainer];
-	  }
-
-	  // endregion
-
-	  // region CLOSE BTN
-	  setCloseBtn(closeBtn) {
-	    babelHelpers.classPrivateFieldLooseBase(this, _closeBtn)[_closeBtn] = closeBtn;
-	  }
-	  getCloseBtn() {
-	    if (babelHelpers.classPrivateFieldLooseBase(this, _closeBtn)[_closeBtn] !== true) {
-	      return undefined;
-	    }
-	    if (!babelHelpers.classPrivateFieldLooseBase(this, _closeNode)[_closeNode] && babelHelpers.classPrivateFieldLooseBase(this, _closeBtn)[_closeBtn] === true) {
-	      babelHelpers.classPrivateFieldLooseBase(this, _closeNode)[_closeNode] = main_core.Dom.create('span', {
-	        props: {
-	          className: 'ui-alert-close-btn'
-	        },
-	        events: {
-	          click: babelHelpers.classPrivateFieldLooseBase(this, _handleCloseBtnClick)[_handleCloseBtnClick].bind(this)
-	        }
-	      });
-	    }
-	    return babelHelpers.classPrivateFieldLooseBase(this, _closeNode)[_closeNode];
-	  }
-	  // endregion
-
-	  // region Custom HTML
-	  setBeforeMessageHtml(element) {
-	    if (main_core.Type.isElementNode(element) && element !== false) {
-	      babelHelpers.classPrivateFieldLooseBase(this, _beforeMessageHtml)[_beforeMessageHtml] = element;
-	    }
-	  }
-	  getBeforeMessageHtml() {
-	    return babelHelpers.classPrivateFieldLooseBase(this, _beforeMessageHtml)[_beforeMessageHtml];
-	  }
-	  setAfterMessageHtml(element) {
-	    if (main_core.Type.isElementNode(element) && element !== false) {
-	      babelHelpers.classPrivateFieldLooseBase(this, _afterMessageHtml)[_afterMessageHtml] = element;
-	    }
-	  }
-	  getAfterMessageHtml() {
-	    return babelHelpers.classPrivateFieldLooseBase(this, _afterMessageHtml)[_afterMessageHtml];
-	  }
-
-	  // endregion
-
-	  // region CUSTOM CLASS
-	  setCustomClass(customClass) {
-	    babelHelpers.classPrivateFieldLooseBase(this, _customClass)[_customClass] = customClass;
-	    this.updateClassList();
-	  }
-	  getCustomClass() {
-	    return babelHelpers.classPrivateFieldLooseBase(this, _customClass)[_customClass];
-	  }
-
-	  // endregion
-
-	  // region CLASS LIST
-
-	  updateClassList() {
-	    if (!babelHelpers.classPrivateFieldLooseBase(this, _container)[_container]) {
-	      this.getContainer();
-	    }
-	    babelHelpers.classPrivateFieldLooseBase(this, _container)[_container].setAttribute('class', babelHelpers.classPrivateFieldLooseBase(this, _classList)[_classList]);
-	  }
-
-	  // endregion
-
-	  // region ANIMATION
-	  animateOpening() {
-	    main_core.Dom.style(babelHelpers.classPrivateFieldLooseBase(this, _container)[_container], {
-	      overflow: 'hidden',
-	      height: 0,
-	      paddingTop: 0,
-	      paddingBottom: 0,
-	      marginBottom: 0,
-	      opacity: 0
-	    });
-	    setTimeout(() => {
-	      main_core.Dom.style(babelHelpers.classPrivateFieldLooseBase(this, _container)[_container], {
-	        overflow: 'hidden',
-	        height: `${babelHelpers.classPrivateFieldLooseBase(this, _container)[_container].scrollHeight}px`,
-	        paddingTop: null,
-	        paddingBottom: null,
-	        marginBottom: null,
-	        opacity: null
-	      });
-	      main_core.Dom.style(babelHelpers.classPrivateFieldLooseBase(this, _container)[_container], {
-	        height: null
-	      });
-	    }, 10);
-	    setTimeout(() => {
-	      main_core.Dom.style(babelHelpers.classPrivateFieldLooseBase(this, _container)[_container], {
-	        height: null
-	      });
-	    }, 200);
-	  }
-	  animateClosing() {
-	    main_core.Dom.style(babelHelpers.classPrivateFieldLooseBase(this, _container)[_container], {
-	      overflow: 'hidden'
-	    });
-	    const alertWrapPos = main_core.Dom.getPosition(babelHelpers.classPrivateFieldLooseBase(this, _container)[_container]);
-	    main_core.Dom.style(babelHelpers.classPrivateFieldLooseBase(this, _container)[_container], {
-	      height: `${alertWrapPos.height}px`
-	    });
-	    setTimeout(() => {
-	      main_core.Dom.style(babelHelpers.classPrivateFieldLooseBase(this, _container)[_container], {
-	        height: 0,
-	        paddingTop: 0,
-	        paddingBottom: 0,
-	        marginBottom: 0,
-	        opacity: 0
-	      });
-	    }, 10);
-	    setTimeout(() => {
-	      main_core.Dom.remove(babelHelpers.classPrivateFieldLooseBase(this, _container)[_container]);
-	    }, 260);
-	  }
-
-	  // endregion
-
-	  show() {
-	    this.animateOpening();
-	  }
-	  hide() {
-	    this.animateClosing();
-	  }
-	  getContainer() {
-	    if (!babelHelpers.classPrivateFieldLooseBase(this, _container)[_container]) {
-	      babelHelpers.classPrivateFieldLooseBase(this, _container)[_container] = main_core.Tag.render(_t || (_t = _`<div class="${0}">${0}</div>`), babelHelpers.classPrivateFieldLooseBase(this, _getClassList)[_getClassList](), this.getTextContainer());
-	    }
-	    if (babelHelpers.classPrivateFieldLooseBase(this, _animated)[_animated] === true) {
-	      this.animateOpening();
-	    }
-	    if (babelHelpers.classPrivateFieldLooseBase(this, _closeBtn)[_closeBtn] === true) {
-	      main_core.Dom.append(this.getCloseBtn(), babelHelpers.classPrivateFieldLooseBase(this, _container)[_container]);
-	    }
-	    if (main_core.Type.isElementNode(babelHelpers.classPrivateFieldLooseBase(this, _beforeMessageHtml)[_beforeMessageHtml])) {
-	      main_core.Dom.prepend(this.getBeforeMessageHtml(), this.getTextContainer());
-	    }
-	    if (main_core.Type.isElementNode(babelHelpers.classPrivateFieldLooseBase(this, _afterMessageHtml)[_afterMessageHtml])) {
-	      main_core.Dom.append(this.getAfterMessageHtml(), this.getTextContainer());
-	    }
-	    return babelHelpers.classPrivateFieldLooseBase(this, _container)[_container];
-	  }
-	  render() {
-	    return this.getContainer();
-	  }
-	  renderTo(node) {
-	    if (main_core.Type.isDomNode(node)) {
-	      main_core.Dom.append(this.getContainer(), node);
-	      return this.getContainer();
-	    }
-	    return null;
-	  }
-	  destroy() {
-	    main_core.Dom.remove(babelHelpers.classPrivateFieldLooseBase(this, _container)[_container]);
-	    babelHelpers.classPrivateFieldLooseBase(this, _container)[_container] = null;
-	    babelHelpers.classPrivateFieldLooseBase(this, _textContainer)[_textContainer] = null;
-	    babelHelpers.classPrivateFieldLooseBase(this, _closeNode)[_closeNode] = null;
-	    babelHelpers.classPrivateFieldLooseBase(this, _beforeMessageHtml)[_beforeMessageHtml] = null;
-	    babelHelpers.classPrivateFieldLooseBase(this, _afterMessageHtml)[_afterMessageHtml] = null;
-	    babelHelpers.classPrivateFieldLooseBase(this, _classList)[_classList] = null;
-	    babelHelpers.classPrivateFieldLooseBase(this, _text)[_text] = null;
-	  }
+		static Color = AlertColor;
+		static Size = AlertSize;
+		static Icon = AlertIcon;
+		#text = '';
+		#color;
+		#size;
+		#icon;
+		#closeBtn;
+		#animated;
+		#customClass;
+		#beforeMessageHtml;
+		#afterMessageHtml;
+		#container = null;
+		#textContainer = null;
+		#classList = '';
+		#closeNode = null;
+		#isOpeningAnimated = false;
+		#closingTimers = [];
+		#openingTimers = [];
+		#savedStyles = null;
+		#lastPlace = null;
+		constructor(options = {}) {
+			this.#color = options.color;
+			this.#size = options.size;
+			this.#icon = options.icon;
+			this.#closeBtn = options.closeBtn === true;
+			this.#animated = options.animated === true;
+			this.#customClass = options.customClass;
+			this.#beforeMessageHtml = main_core.Type.isElementNode(options.beforeMessageHtml) ? options.beforeMessageHtml : undefined;
+			this.#afterMessageHtml = main_core.Type.isElementNode(options.afterMessageHtml) ? options.afterMessageHtml : undefined;
+			this.setText(options.text);
+			this.#setClassList();
+		}
+		setColor(color) {
+			this.#color = color;
+			this.#setClassList();
+		}
+		getColor() {
+			return this.#color;
+		}
+		setSize(size) {
+			this.#size = size;
+			this.#setClassList();
+		}
+		getSize() {
+			return this.#size;
+		}
+		setIcon(icon) {
+			this.#icon = icon;
+			this.#setClassList();
+		}
+		getIcon() {
+			return this.#icon;
+		}
+		setText(text) {
+			this.#text = Alert.#normalizeText(text);
+			this.getTextContainer().innerHTML = this.#text;
+			this.#syncContainer();
+		}
+		static #normalizeText(text) {
+			if (main_core.Type.isString(text)) {
+				return text;
+			}
+			return main_core.Type.isNumber(text) ? String(text) : '';
+		}
+		getText() {
+			return this.#text;
+		}
+		getTextContainer() {
+			if (!this.#textContainer) {
+				this.#textContainer = main_core.Dom.create('span', {
+					props: {
+						className: 'ui-alert-message'
+					}
+				});
+			}
+			return this.#textContainer;
+		}
+		setCloseBtn(closeBtn) {
+			this.#closeBtn = closeBtn === true;
+			if (this.#closeBtn) {
+				this.#syncContainer();
+			} else {
+				main_core.Dom.remove(this.#closeNode);
+			}
+		}
+		getCloseBtn() {
+			if (!this.#closeBtn) {
+				return null;
+			}
+			if (!this.#closeNode) {
+				this.#closeNode = main_core.Dom.create('span', {
+					props: {
+						className: 'ui-alert-close-btn'
+					},
+					attrs: {
+						role: 'button',
+						tabindex: '0',
+						'aria-label': main_core.Loc.getMessage('JS_CORE_WINDOW_CLOSE') ?? ''
+					},
+					events: {
+						click: this.#handleCloseBtnClick.bind(this),
+						keydown: this.#handleCloseBtnKeyDown.bind(this)
+					}
+				});
+			}
+			return this.#closeNode;
+		}
+		#handleCloseBtnClick() {
+			if (this.#animated === true) {
+				this.animateClosing();
+				return;
+			}
+			if (this.#isClosing()) {
+				this.#cancelClosing();
+				this.#restoreStyles();
+			}
+			this.#removeContainer();
+		}
+		#handleCloseBtnKeyDown(event) {
+			const {
+				key
+			} = event;
+			if (key === 'Enter' || key === ' ') {
+				event.preventDefault();
+				this.#handleCloseBtnClick();
+			}
+		}
+		setBeforeMessageHtml(element) {
+			if (!main_core.Type.isElementNode(element)) {
+				return;
+			}
+			this.#replaceMessageNode(this.#beforeMessageHtml, element);
+			this.#beforeMessageHtml = element;
+			this.#syncContainer();
+		}
+		getBeforeMessageHtml() {
+			return this.#beforeMessageHtml;
+		}
+		setAfterMessageHtml(element) {
+			if (!main_core.Type.isElementNode(element)) {
+				return;
+			}
+			this.#replaceMessageNode(this.#afterMessageHtml, element);
+			this.#afterMessageHtml = element;
+			this.#syncContainer();
+		}
+		#replaceMessageNode(previous, next) {
+			if (previous && previous !== next && previous.parentNode === this.#textContainer) {
+				main_core.Dom.remove(previous);
+			}
+		}
+		#syncContainer() {
+			if (this.#container) {
+				this.#getOrCreateContainer();
+			}
+		}
+		getAfterMessageHtml() {
+			return this.#afterMessageHtml;
+		}
+		setCustomClass(customClass) {
+			this.#customClass = customClass;
+			this.#setClassList();
+		}
+		getCustomClass() {
+			return this.#customClass;
+		}
+		#setClassList() {
+			this.#classList = ['ui-alert', this.#color, this.#size, this.#icon, this.#customClass].filter(Boolean).join(' ');
+			this.updateClassList();
+		}
+		updateClassList() {
+			this.#container?.setAttribute('class', this.#classList);
+		}
+		#style(props) {
+			main_core.Dom.style(this.#container, props);
+		}
+		animateOpening() {
+			this.#cancelClosing();
+			this.#saveStyles();
+			this.#style({
+				overflow: 'hidden',
+				height: 0,
+				paddingTop: 0,
+				paddingBottom: 0,
+				marginBottom: 0,
+				opacity: 0
+			});
+			this.#cancelOpening();
+			this.#openingTimers = [setTimeout(() => {
+				this.#restoreStyles(ANIMATED_STYLES.filter(name => name !== 'overflow'));
+			}, 10),
+			setTimeout(() => {
+				this.#openingTimers = [];
+				this.#restoreStyles();
+			}, 200)];
+		}
+		animateClosing() {
+			this.#cancelOpening();
+			this.#cancelClosing();
+			if (!this.#container) {
+				return;
+			}
+			this.#saveStyles();
+			this.#style({
+				overflow: 'hidden'
+			});
+			const alertWrapPos = main_core.Dom.getPosition(this.#container);
+			this.#style({
+				height: `${alertWrapPos.height}px`
+			});
+			this.#closingTimers = [setTimeout(() => {
+				this.#style({
+					height: 0,
+					paddingTop: 0,
+					paddingBottom: 0,
+					marginBottom: 0,
+					opacity: 0
+				});
+			}, 10), setTimeout(() => {
+				this.#closingTimers = [];
+				this.#restoreStyles();
+				this.#removeContainer();
+			}, 260)];
+		}
+		#cancelOpening() {
+			this.#openingTimers.forEach(timer => clearTimeout(timer));
+			this.#openingTimers = [];
+		}
+		#isClosing() {
+			return this.#closingTimers.length > 0;
+		}
+		#cancelClosing() {
+			this.#closingTimers.forEach(timer => clearTimeout(timer));
+			this.#closingTimers = [];
+		}
+		#resumeCancelledClosing() {
+			if (!this.#isClosing()) {
+				return;
+			}
+			this.#cancelClosing();
+			if (this.#animated) {
+				this.animateOpening();
+			} else {
+				this.#restoreStyles();
+			}
+		}
+		#saveStyles() {
+			const container = this.#container;
+			if (!container || this.#savedStyles) {
+				return;
+			}
+			const inlineStyle = container.style;
+			this.#savedStyles = Object.fromEntries(ANIMATED_STYLES.map(name => [name, inlineStyle[name]]));
+		}
+		#restoreStyles(names = ANIMATED_STYLES) {
+			const saved = this.#savedStyles ?? {};
+			this.#style(Object.fromEntries(names.map(name => [name, saved[name] || null])));
+			if (names.length === ANIMATED_STYLES.length) {
+				this.#savedStyles = null;
+			}
+		}
+		show() {
+			const container = this.#container;
+			if (container?.isConnected && !this.#isClosing()) {
+				return;
+			}
+			if (this.#restoreToLastPlace()) {
+				this.#isOpeningAnimated = true;
+			}
+			this.animateOpening();
+		}
+		#restoreToLastPlace() {
+			const container = this.#container;
+			const place = this.#lastPlace;
+			const parent = place?.parent.deref();
+			if (!container || container.isConnected || !place || !parent?.isConnected) {
+				return false;
+			}
+			const next = place.next?.deref();
+			const previous = place.previous?.deref();
+			if (next?.parentNode === parent) {
+				main_core.Dom.insertBefore(container, next);
+			} else if (previous?.parentNode === parent) {
+				main_core.Dom.insertAfter(container, previous);
+			} else if (place.previous === null) {
+				main_core.Dom.prepend(container, parent);
+			} else {
+				main_core.Dom.append(container, parent);
+			}
+			return true;
+		}
+		hide() {
+			this.animateClosing();
+		}
+		getContainer() {
+			const container = this.#getOrCreateContainer();
+			if (this.#animated === true && !this.#isOpeningAnimated) {
+				this.#isOpeningAnimated = true;
+				this.animateOpening();
+			}
+			return container;
+		}
+		#getOrCreateContainer() {
+			if (!this.#container) {
+				this.#container = main_core.Tag.render`<div class="${this.#classList}">${this.getTextContainer()}</div>`;
+			}
+			const container = this.#container;
+			const textContainer = this.getTextContainer();
+			const closeNode = this.getCloseBtn();
+			const before = this.#beforeMessageHtml;
+			const after = this.#afterMessageHtml;
+			if (closeNode && closeNode.parentNode !== container) {
+				main_core.Dom.append(closeNode, container);
+			}
+			if (main_core.Type.isElementNode(before) && textContainer.firstChild !== before) {
+				main_core.Dom.prepend(before, textContainer);
+			}
+			if (main_core.Type.isElementNode(after) && textContainer.lastChild !== after) {
+				main_core.Dom.append(after, textContainer);
+			}
+			return container;
+		}
+		#removeContainer() {
+			const container = this.#container;
+			const parent = container?.parentElement;
+			if (container && parent) {
+				const {
+					previousSibling,
+					nextSibling
+				} = container;
+				this.#lastPlace = {
+					parent: new WeakRef(parent),
+					previous: previousSibling ? new WeakRef(previousSibling) : null,
+					next: nextSibling ? new WeakRef(nextSibling) : null
+				};
+			}
+			main_core.Dom.remove(container);
+			this.#isOpeningAnimated = false;
+		}
+		render() {
+			return this.getContainer();
+		}
+		renderTo(node) {
+			if (!main_core.Type.isDomNode(node)) {
+				return null;
+			}
+			this.#resumeCancelledClosing();
+			this.#lastPlace = null;
+			if (this.#container && !this.#container.isConnected) {
+				this.#isOpeningAnimated = false;
+			}
+			const container = this.getContainer();
+			main_core.Dom.append(container, node);
+			return container;
+		}
+		destroy() {
+			this.#cancelOpening();
+			this.#cancelClosing();
+			this.#removeContainer();
+			this.#lastPlace = null;
+			this.#savedStyles = null;
+			this.#container = null;
+			this.#textContainer = null;
+			this.#closeNode = null;
+			this.#beforeMessageHtml = null;
+			this.#afterMessageHtml = null;
+			this.#text = '';
+		}
 	}
-	function _handleCloseBtnClick2() {
-	  if (babelHelpers.classPrivateFieldLooseBase(this, _animated)[_animated] === true) {
-	    this.animateClosing();
-	  } else {
-	    main_core.Dom.remove(babelHelpers.classPrivateFieldLooseBase(this, _container)[_container]);
-	  }
-	}
-	function _setClassList2() {
-	  const classList = ['ui-alert'];
-	  classList.push(this.getColor(), this.getSize(), this.getIcon(), this.getCustomClass());
-	  babelHelpers.classPrivateFieldLooseBase(this, _classList)[_classList] = classList.filter(val => val).join(' ').trim();
-	  this.updateClassList();
-	}
-	function _getClassList2() {
-	  return babelHelpers.classPrivateFieldLooseBase(this, _classList)[_classList];
-	}
-	Alert.Color = AlertColor;
-	Alert.Size = AlertSize;
-	Alert.Icon = AlertIcon;
 
 	exports.Alert = Alert;
 	exports.AlertColor = AlertColor;
-	exports.AlertSize = AlertSize;
 	exports.AlertIcon = AlertIcon;
+	exports.AlertSize = AlertSize;
 
-}((this.BX.UI = this.BX.UI || {}),BX));
+})(this.BX.UI = this.BX.UI || {}, window, BX);
 //# sourceMappingURL=alert.bundle.js.map

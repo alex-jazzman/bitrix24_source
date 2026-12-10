@@ -296,6 +296,17 @@ BX.Voximplant.Start = {
 		});
 	},
 
+	showIntegrationForm: function()
+	{
+		BX.Runtime.loadExtension('ui.feedback.partnerform').then(function(exports)
+		{
+			exports.PartnerForm.show({
+				id: 'voximplant-integration',
+				source: 'voximplant',
+			});
+		});
+	},
+
 	openRestAppLayout: function(applicationId, appCode)
 	{
 		BX.ajax.runComponentAction("bitrix:voximplant.start", "getRestApp", {

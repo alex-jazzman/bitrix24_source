@@ -28,8 +28,6 @@ this.BX = this.BX || {};
 			this.#inputField.clear();
 			this.#inputField.enable();
 			main_core.Dom.removeClass(this.#copilotContainer, '--error');
-			// this.#selectedCommand = null;
-			// this.#resultStack = [];
 			this.#inputField.focus();
 			this.copilotImageController.getAnalytics().sendEventCancel();
 		}
@@ -796,7 +794,7 @@ this.BX = this.BX || {};
 				},
 				isBitrixGptV2Available: this.#isBitrixGptV2Available
 			});
-			if (!this.#inputField.getValue()) {
+			if (!this.#inputField.getValue()?.trim()) {
 				this.#imageConfiguratorPopup.disableSubmitButton();
 			}
 			this.#imageConfiguratorPopup.subscribe(ImageConfiguratorPopupEvents.completions, e => {
@@ -891,9 +889,9 @@ this.BX = this.BX || {};
 			this.destroyAllMenus();
 			main_core.Dom.removeClass(this.#copilotContainer, '--error');
 			this.#inputField.startGenerating();
+			const id = Math.round(Math.random() * 10000);
+			this.#currentGenerateRequestId = id;
 			try {
-				const id = Math.round(Math.random() * 10000);
-				this.#currentGenerateRequestId = id;
 				const res = await this.#engine.imageCompletions();
 				if (this.#currentGenerateRequestId !== id) {
 					return;
@@ -907,6 +905,9 @@ this.BX = this.BX || {};
 					}
 				}));
 			} catch (error) {
+				if (this.#currentGenerateRequestId !== id) {
+					return;
+				}
 				this.#inputField.finishGenerating();
 				this.#handleCompletionsError(error);
 			}
@@ -914,7 +915,7 @@ this.BX = this.BX || {};
 		#subscribeToInputFieldEvents() {
 			this.#inputField.subscribe(this.#copilotInputEvents.input, event => {
 				const inputFieldValue = event.getData();
-				if (inputFieldValue) {
+				if (inputFieldValue?.trim()) {
 					this.#imageConfiguratorPopup?.enableSubmitButton();
 				} else {
 					this.#imageConfiguratorPopup?.disableSubmitButton();

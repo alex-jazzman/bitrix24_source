@@ -1,7 +1,6 @@
 import { Analytics } from 'im.v2.lib.analytics';
 import { EntityCreator } from 'im.v2.lib.entity-creator';
-import { EventType, SidebarDetailBlock, ActionByRole } from 'im.v2.const';
-import { PermissionManager } from 'im.v2.lib.permission';
+import { EventType, SidebarDetailBlock } from 'im.v2.const';
 import { ChatButton, ButtonColor, ButtonSize } from 'im.v2.component.elements.button';
 
 import { TaskMenu } from '../../../../classes/context-menu/task/task-menu';
@@ -35,7 +34,7 @@ export const TaskListPreview = {
 		},
 		showAddButton(): boolean
 		{
-			return PermissionManager.getInstance().canPerformActionByRole(ActionByRole.createTask, this.dialogId);
+			return EntityCreator.canCreateTaskForChat(this.dialogId);
 		},
 		dialog(): ImModelChat
 		{
@@ -124,6 +123,7 @@ export const TaskListPreview = {
 							icon="plus"
 							@click="onAddClick"
 							class="bx-im-sidebar-task-list-preview__title-button"
+							data-testid="im-sidebar-task-list-add-button"
 						/>
 					</transition>
 				</div>

@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 namespace Bitrix\Landing\Copilot\Generation;
 
+use Bitrix\Landing\Copilot\Connector\AI\BaseConnector;
 use Bitrix\Landing\Copilot\Connector\AI\IConnector;
 use Bitrix\Landing\Copilot\Connector\AI\Prompt;
+use Bitrix\Landing\Copilot\Connector\AI\ProviderRefusal;
 use Bitrix\Landing\Copilot\Connector\AI\RequestLimiter;
 use Bitrix\Landing\Copilot\Converter;
 use Bitrix\Landing\Copilot\Generation;
@@ -75,6 +77,12 @@ class Request
 		{
 			return false;
 		}
+		$error = self::findCompanyQuotaError($this->generationId)
+			?? \Bitrix\Landing\Agent::getPendingCompanyQuotaRefusal($this->generationId);
+		if ($error !== null)
+		{
+			Generation\Error::fromArray($error)->throwIfCompanyQuotaExceeded();
+		}
 
 		if ($this->status->value >= Type\RequestStatus::Sent->value)
 		{
@@ -92,7 +100,7 @@ class Request
 		$result = $connector->request($prompt);
 		if (!$result->isSuccess())
 		{
-			$this->processError($result->getError());
+			$this->processError($result->getError(), $connector);
 		}
 
 		$this->status = Type\RequestStatus::Sent;
@@ -183,19 +191,23 @@ class Request
 	 * Processes an error from the AI provider and throws a GenerationException.
 	 *
 	 * @param Main\Error|null $error The error object from the provider.
+	 * @param IConnector $connector The connector that sent the request: it names the refused engine.
 	 *
 	 * @return void
 	 *
 	 * @throws GenerationException Always throws; either for quota exceeded or generic request error.
 	 */
-	private function processError(?Main\Error $error): void
+	private function processError(?Main\Error $error, IConnector $connector): void
 	{
 		if ($error === null)
 		{
 			throw new GenerationException(GenerationErrors::notSendRequest);
 		}
 
-		if ($this->getRequestLimiter()->checkError($error))
+		Generation\Error::fromArray($error->jsonSerialize())->throwIfCompanyQuotaExceeded();
+
+		$isLimit = $this->getRequestLimiter()->checkError($error);
+		if ($isLimit)
 		{
 			$message = $this->getRequestLimiter()->getCheckResultMessage();
 			if (is_string($message))
@@ -211,7 +223,16 @@ class Request
 			}
 		}
 
-		throw new GenerationException(GenerationErrors::errorInRequest, $error->getMessage());
+		$params = [];
+		if (!$isLimit && ProviderRefusal::isRefusal($error))
+		{
+			$params = [
+				ProviderRefusal::PARAM_REFUSED => true,
+				ProviderRefusal::PARAM_PROVIDER => $connector instanceof BaseConnector ? $connector->getEngineName() : '',
+			];
+		}
+
+		throw new GenerationException(GenerationErrors::errorInRequest, $error->getMessage(), $params);
 	}
 
 	/**
@@ -458,6 +479,42 @@ class Request
 		return self::getExists($filter);
 	}
 
+	public static function throwIfStepHasCompanyQuotaError(int $generationId, int $stepId): void
+	{
+		$errors = RequestsTable::query()
+			->setSelect(['ERROR'])
+			->where('GENERATION_ID', $generationId)
+			->where('STEP_REF.STEP', $stepId)
+			->where('DELETED', 'N')
+			->whereNotNull('ERROR')
+			->exec()
+		;
+		while ($row = $errors->fetch())
+		{
+			Generation\Error::fromArray($row['ERROR'])->throwIfCompanyQuotaExceeded();
+		}
+	}
+
+	public static function findCompanyQuotaError(int $generationId): ?array
+	{
+		$errors = RequestsTable::query()
+			->setSelect(['ERROR'])
+			->where('GENERATION_ID', $generationId)
+			->whereNotNull('ERROR')
+			->exec()
+		;
+		while ($row = $errors->fetch())
+		{
+			$error = Generation\Error::fromArray($row['ERROR']);
+			if ($error->isCompanyQuota())
+			{
+				return $error->toArray();
+			}
+		}
+
+		return null;
+	}
+
 	/**
 	 * Returns the request by its hash, or null if not found.
 	 *
@@ -465,13 +522,13 @@ class Request
 	 *
 	 * @return Request|null The found Request object or null.
 	 */
-	public static function getByHash(string $hash): ?self
+	public static function getByHash(string $hash, bool $includeDeleted = false): ?self
 	{
-		$filter =
-			Query::filter()
-				->where('HASH', '=', $hash)
-				->where('DELETED', '=', 'N')
-		;
+		$filter = Query::filter()->where('HASH', $hash);
+		if (!$includeDeleted)
+		{
+			$filter->where('DELETED', 'N');
+		}
 		$exists = self::getExists($filter);
 
 		return array_shift($exists);

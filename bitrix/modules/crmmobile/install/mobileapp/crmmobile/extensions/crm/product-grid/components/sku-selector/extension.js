@@ -14,8 +14,14 @@ jn.define('crm/product-grid/components/sku-selector', (require, exports, module)
 	const AppTheme = require('apptheme');
 	const { Money } = require('money');
 
+	/**
+	 * @extends {LayoutComponent<CrmSkuSelectorProps, SkuSelectorState>}
+	 */
 	class SkuSelector extends BaseSkuSelector
 	{
+		/**
+		 * @returns {Promise<Record<number, CrmSkuSelectorVariation>>}
+		 */
 		preloadSkuCollection()
 		{
 			return new Promise((resolve, reject) => {
@@ -52,6 +58,9 @@ jn.define('crm/product-grid/components/sku-selector', (require, exports, module)
 			});
 		}
 
+		/**
+		 * @returns {BottomToolbar}
+		 */
 		renderSavePanel()
 		{
 			const saveButtonCaption = this.props.saveButtonCaption || Loc.getMessage('PRODUCT_GRID_CONTROL_SKU_SELECTOR_SAVE');
@@ -64,6 +73,9 @@ jn.define('crm/product-grid/components/sku-selector', (require, exports, module)
 			});
 		}
 
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		renderBottomPanelPrice()
 		{
 			return Price({
@@ -75,6 +87,9 @@ jn.define('crm/product-grid/components/sku-selector', (require, exports, module)
 			});
 		}
 
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		renderBottomPanelQuantity()
 		{
 			const value = this.state.quantity;
@@ -128,6 +143,9 @@ jn.define('crm/product-grid/components/sku-selector', (require, exports, module)
 			);
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		showPriceInfo()
 		{
 			const backdrop = {

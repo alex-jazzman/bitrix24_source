@@ -1,14 +1,19 @@
 .tasks-scrum__item-side-panel {
+	display: grid;
+	position: relative;
+	z-index: 3;
+	width: 100%;
 	box-sizing: border-box;
 	padding: 12px 0;
+	border: none;
 	border-radius: var(--ui-border-radius-xs, 3px);
 	margin-top: 10px;
 	color: var(--tasks_scrum_completion-light-grey);
-	position: relative;
-	display: grid;
+	font: inherit;
+	text-align: inherit;
+	background: none;
 	grid-gap: 0;
 	grid-template-columns: 10px calc(100% - 10px - 19% - 64px) 19% 64px;
-	z-index: 3;
 	user-select: none;
 	cursor: pointer;
 }
@@ -56,6 +61,7 @@
 }
 
 .tasks-scrum__item-side-panel--title {
+	display: block;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -68,6 +74,15 @@
 .tasks-scrum__item-side-panel:hover .tasks-scrum__item-side-panel--title {
 	cursor: pointer;
 	color: #2067b0;
+}
+
+.tasks-scrum__item-side-panel:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link, #2067b0);
+	outline-offset: 2px;
+}
+
+.tasks-scrum__item-side-panel:focus-visible .tasks-scrum__item-side-panel--title {
+	color: var(--ui-color-accent-main-link, #2067b0);
 }
 
 .tasks-scrum__item-side-panel--tags {
@@ -158,6 +173,7 @@
 }
 
 .tasks-scrum__item-side-panel--story-points-element {
+	display: block;
 	background: var(--tasks_scrum_completion-blue_alpha_20);
 	border-radius: var(--ui-border-radius-pill, 9.5px);
 	padding: 2px 5px;
@@ -171,4 +187,54 @@
 
 .tasks-scrum__item-side-panel--story-points.--empty .tasks-scrum__item-side-panel--story-points-element {
 	background: var(--tasks_scrum_completion-dark-grey_alpha_15);
+}
+
+@media (max-width: 540px) {
+	.tasks-scrum__item-side-panel {
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 8px;
+		padding: 12px;
+	}
+
+	.tasks-scrum__item-side-panel--info {
+		min-width: 0;
+		padding-left: 0;
+		margin-right: 0;
+		grid-column: 1 / -1;
+	}
+
+	.tasks-scrum__item-side-panel--main-info {
+		min-width: 0;
+	}
+
+	.tasks-scrum__item-side-panel--title {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	.tasks-scrum__item-side-panel--tags {
+		flex-wrap: wrap;
+		min-width: 0;
+	}
+
+	.tasks-scrum__item-side-panel--epic,
+	.tasks-scrum__item-side-panel--hashtag {
+		max-width: 100%;
+		min-width: 0;
+	}
+
+	.tasks-scrum__item-side-panel--responsible {
+		min-width: 0;
+		margin: 0;
+		grid-column: 1 / 2;
+	}
+
+	.tasks-scrum__item-side-panel--responsible span {
+		min-width: 0;
+	}
+
+	.tasks-scrum__item-side-panel--story-points {
+		padding: 0;
+		grid-column: 2 / 3;
+	}
 }

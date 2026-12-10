@@ -39,3 +39,6 @@ $MESS['TASKS_V2_RESULT_BUTTON_SEND'] = 'Отправить';
 $MESS['TASKS_V2_RESULT_BUTTON_SAVE'] = 'Сохранить';
 $MESS['TASKS_V2_RESULT_BUTTON_ENABLED_ANNOUNCE'] = 'Кнопка «#BUTTON#» доступна';
 $MESS['TASKS_V2_RESULT_EMPTY_CLOSE_ERROR'] = 'Результат не может быть пустым';
+$MESS['TASKS_V2_RESULT_LOAD_ERROR'] = 'Не удалось загрузить результат';
+$MESS['TASKS_V2_RESULT_LOAD_RETRY'] = 'Повторить';
+$MESS['TASKS_V2_RESULT_LOAD_ERROR_ANNOUNCE'] = 'Не удалось загрузить результат. Нажмите «Повторить» в уведомлении';

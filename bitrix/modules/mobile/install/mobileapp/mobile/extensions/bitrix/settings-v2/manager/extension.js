@@ -5,8 +5,16 @@ jn.define('settings-v2/manager', (require, exports, module) => {
 	const { Pages } = require('settings-v2/structure');
 	const { SettingsPageId } = require('settings-v2/const');
 	const { SettingsPage } = require('settings-v2/ui/page');
+	const { Type } = require('type');
 	const { Presentation } = require('in-app-url/presentation');
 	const { WidgetPresenter } = require('in-app-url/widget-presenter');
+
+	const createSettingsPageComponent = ({ settingsPage, currentWidget, openPage }) => {
+		return Type.isFunction(settingsPage.componentFactory)
+			? settingsPage.componentFactory({ ...settingsPage, layout: currentWidget, openPage })
+			: new SettingsPage({ ...settingsPage, openPage })
+		;
+	};
 
 	/**
 	 * @class SettingsManager
@@ -42,8 +50,13 @@ jn.define('settings-v2/manager', (require, exports, module) => {
 
 		async preparePage(settingsPage, pageParams)
 		{
+			const loadedPage = Type.isFunction(settingsPage.load)
+				? await settingsPage.load()
+				: settingsPage
+			;
+
 			return {
-				...settingsPage,
+				...loadedPage,
 				...pageParams,
 			};
 		}
@@ -59,8 +72,9 @@ jn.define('settings-v2/manager', (require, exports, module) => {
 					text: title,
 					type: 'dialog',
 				})
-				.setComponent((currentWidget) => new SettingsPage({
-					...settingsPage,
+				.setComponent((currentWidget) => createSettingsPageComponent({
+					settingsPage,
+					currentWidget,
 					openPage: this.openPage(currentWidget),
 				}))
 				.open();
@@ -80,9 +94,10 @@ jn.define('settings-v2/manager', (require, exports, module) => {
 	}
 
 	module.exports = {
-		openSettings: ({ settingsPageId, parentWidget, presentation }) => (new SettingsManager()).open({
+		openSettings: ({ settingsPageId, parentWidget, pageParams, presentation }) => (new SettingsManager()).open({
 			settingsPageId,
 			parentWidget,
+			pageParams,
 			presentation,
 		}),
 	};

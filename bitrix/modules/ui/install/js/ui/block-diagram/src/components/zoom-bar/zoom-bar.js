@@ -1,4 +1,4 @@
-import { Event, Text } from 'main.core';
+import { Event, Text, Type } from 'main.core';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import {
 	computed,
@@ -25,9 +25,12 @@ import { type DiagramViewportInsets } from '../../types';
 import {
 	CANVAS_ACTION_ID,
 	isFocusOnAnyOf,
+	isInputEventTarget,
 	isKeyboardBusyByOverlay,
+	isValidBackdropBlockTypes,
 	isValidColorPalette,
 	KEY_TOKEN,
+	MAP_DEFAULT_BACKDROP_BLOCK_TYPES,
 } from '../../utils';
 import { CanvasMapBtn } from '../canvas-map-btn/canvas-map-btn';
 import { CanvasMap } from '../canvas-map/canvas-map';
@@ -170,6 +173,20 @@ export const ZoomBar = {
 			},
 		},
 		/**
+		 * Block types the map draws as a background: before the rest of the blocks, in the order
+		 * of the model, and with the fill of a frame (`frameColors` by `frameColorName`, otherwise
+		 * the neutral one). The order follows the block type, the color - the type of its node.
+		 * Only the frame by default.
+		 */
+		backdropBlockTypes: {
+			type: Array,
+			default: () => [...MAP_DEFAULT_BACKDROP_BLOCK_TYPES],
+			validator(value): boolean
+			{
+				return isValidBackdropBlockTypes(value);
+			},
+		},
+		/**
 		 * Edges of the viewport the panels of the consumer cover: the canvas is drawn under them and
 		 * cannot measure them itself. The fit keeps the scheme out of the covered edges. Reactive: a
 		 * panel that opens or closes changes the value without remounting the bar.
@@ -192,6 +209,16 @@ export const ZoomBar = {
 		flat: {
 			type: Boolean,
 			default: false,
+		},
+		/**
+		 * The editable fields of the consumer the zoom shortcuts answer from, as a CSS selector the
+		 * focused field has to match. Empty by default: every field keeps `Mod +`/`Mod -` to itself
+		 * and to the browser zoom, so a consumer names only the fields where the canvas zoom is what
+		 * the user expects - a search over the canvas content, not a form read at a larger page zoom.
+		 */
+		zoomShortcutFieldSelector: {
+			type: String,
+			default: '',
 		},
 	},
 	emits: ['update:modelValue'],
@@ -382,11 +409,25 @@ export const ZoomBar = {
 			onToggleMap(keyboardFocusTarget());
 		}
 
+		function isZoomAllowedFromTarget(event: KeyboardEvent): boolean
+		{
+			if (!isInputEventTarget(event))
+			{
+				return true;
+			}
+
+			const selector = props.zoomShortcutFieldSelector;
+
+			return Type.isStringFilled(selector)
+				&& event.target instanceof Element
+				&& event.target.matches(selector);
+		}
+
 		// The range is the camera's own business: it clamps on every path, and a second check here
 		// would be a second source of truth about the same limits.
 		function zoomInFromKeyboard(event: KeyboardEvent): void
 		{
-			if (!isKeyboardFree())
+			if (!isKeyboardFree() || !isZoomAllowedFromTarget(event))
 			{
 				return;
 			}
@@ -397,7 +438,7 @@ export const ZoomBar = {
 
 		function zoomOutFromKeyboard(event: KeyboardEvent): void
 		{
-			if (!isKeyboardFree())
+			if (!isKeyboardFree() || !isZoomAllowedFromTarget(event))
 			{
 				return;
 			}
@@ -433,9 +474,13 @@ export const ZoomBar = {
 				preventDefault: false,
 			},
 			{
+				// The press reaches the handler from any field, and the handler takes it only from the
+				// fields the consumer named in `zoomShortcutFieldSelector`: any other field keeps the
+				// press and the browser zoom, as it always did.
 				actionId: CANVAS_ACTION_ID.ZOOM_IN,
 				handler: zoomInFromKeyboard,
 				preventDefault: false,
+				allowInInputs: true,
 			},
 			{
 				// On the layouts where plus is typed with Shift the modifier joins the combo - a second
@@ -444,11 +489,13 @@ export const ZoomBar = {
 				keys: ['Mod', 'Shift', 'Equal'],
 				handler: zoomInFromKeyboard,
 				preventDefault: false,
+				allowInInputs: true,
 			},
 			{
 				actionId: CANVAS_ACTION_ID.ZOOM_OUT,
 				handler: zoomOutFromKeyboard,
 				preventDefault: false,
+				allowInInputs: true,
 			},
 		]);
 
@@ -508,7 +555,7 @@ export const ZoomBar = {
 			class="ui-block-diagram-canvas-zoom-bar"
 			:class="{ '--flat': flat }"
 			:aria-keyshortcuts="fitToViewKeyshortcuts"
-			:data-test-id="$blockDiagramTestId('zoomBar')"
+			:data-testid="$blockDiagramTestId('zoomBar')"
 		>
 			<div class="ui-block-diagram-canvas-zoom-bar__locate">
 				<CanvasMapBtn
@@ -518,14 +565,14 @@ export const ZoomBar = {
 					:aria-expanded="isShowMap"
 					:aria-controls="canvasMapPanelId"
 					:aria-keyshortcuts="mapKeyshortcuts"
-					:data-test-id="$blockDiagramTestId('zoomOpenMapBtn')"
+					:data-testid="$blockDiagramTestId('zoomOpenMapBtn')"
 					@click="onToggleMap()"
 				/>
 				<transition name="editor-large-map-fade" mode="in-out">
 					<div
 						v-if="isShowMap"
 						:id="canvasMapPanelId"
-						:data-test-id="$blockDiagramTestId('zoomMapPanel')"
+						:data-testid="$blockDiagramTestId('zoomMapPanel')"
 						class="ui-block-diagram-canvas-zoom-bar__map"
 						:class="mapPositionClasses"
 					>
@@ -534,7 +581,7 @@ export const ZoomBar = {
 								type="button"
 								class="ui-block-diagram-canvas-zoom-bar__map-close-button"
 								:aria-label="closeMapLabel"
-								:data-test-id="$blockDiagramTestId('zoomCloseMapBtn')"
+								:data-testid="$blockDiagramTestId('zoomCloseMapBtn')"
 								@click="onCloseMap"
 							>
 								<BIcon
@@ -552,6 +599,7 @@ export const ZoomBar = {
 							:mapHeight="183"
 							:blockColors="blockColors"
 							:frameColors="frameColors"
+							:backdropBlockTypes="backdropBlockTypes"
 						/>
 					</div>
 				</transition>

@@ -1,0 +1,16 @@
+.bx-imol-vote-head__stars {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.bx-imol-vote-head__star {
+	--ui-icon-set__icon-color: var(--ui-color-base-6);
+
+	display: inline-flex;
+	cursor: pointer;
+}
+
+.bx-imol-vote-head__star.--active {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-warning);
+}

@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Bitrix\Note\Internal\Service\License;
 
 use Bitrix\Intranet\Settings\Tools\ToolsManager;
+use Bitrix\Main\Config\Feature;
+use Bitrix\Main\Config\Feature\Context;
 use Bitrix\Main\Loader;
+use Bitrix\Note\Internal\Config\Feature\AnyTariffFlag;
 
 class LicenseService
 {
@@ -20,6 +23,11 @@ class LicenseService
 	public function isModuleAvailable(): bool
 	{
 		if (!$this->isBitrix24Available())
+		{
+			return true;
+		}
+
+		if ($this->isAnyTariffEnabled())
 		{
 			return true;
 		}
@@ -75,6 +83,12 @@ class LicenseService
 	protected function isBitrix24Available(): bool
 	{
 		return Loader::includeModule('bitrix24');
+	}
+
+	protected function isAnyTariffEnabled(): bool
+	{
+		// An anonymous context: the verdict is the same for every viewer, a public link included.
+		return Feature::isEnabled(AnyTariffFlag::class, new Context());
 	}
 
 	protected function isFeatureEnabled(string $featureId): bool

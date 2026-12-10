@@ -10,7 +10,9 @@ use Bitrix\Intranet\Entity\UserOtp;
 use Bitrix\Intranet\Internal\Integration\Main\OtpSigner;
 use Bitrix\Intranet\Internal\Integration\Main\VerifyEmailService;
 use Bitrix\Intranet\Internal\Integration\Main\VerifyPhoneService;
+use Bitrix\Intranet\Internal\Service\Otp\ConfirmationCallAvailability;
 use Bitrix\Intranet\Internal\Service\Otp\MobilePush;
+use Bitrix\Intranet\Internal\Service\Otp\OtpGraceDeadlineResolver;
 use Bitrix\Intranet\Internal\Service\Otp\RecoverAccessRequestService;
 use Bitrix\Intranet\Internal\Service\Otp\TrustDeviceConfirmation;
 use Bitrix\Main\Analytics\AnalyticsEvent;
@@ -196,6 +198,15 @@ class PersonalOtp
 
 	public function getGracePeriod(): ?DateTime
 	{
+		if ($this->isMandatoryUnconfigured())
+		{
+			$deadline = (new OtpGraceDeadlineResolver())->resolve($this->otpInfo);
+			if ($deadline !== null)
+			{
+				return $deadline;
+			}
+		}
+
 		$personalDate = $this->getDeactivateUntil();
 		if ($personalDate !== null)
 		{
@@ -214,12 +225,14 @@ class PersonalOtp
 	public function getOtpConfig(): array
 	{
 		$config = PushOtp::getPullConfig();
+		$canConfirmByCall = $this->canConfirmByCall();
 		$config['canSkipDeviceConnect'] = Option::get('intranet', 'allow_skip_device_connect', 'Y') === 'Y'
 			&& $this->canSkipDeviceConnect()
 			&& \Bitrix\Security\Mfa\Otp::isPushPossible()
 			&& (
 				(new VerifyPhoneService($this->user))->canSendSms()
 				|| (new VerifyEmailService($this->user))->canSendEmail()
+				|| $canConfirmByCall
 			);
 		$intent = 'pushOtpInit/' . $config['channelTag'];
 		$phoneConfirmed = false;
@@ -241,6 +254,7 @@ class PersonalOtp
 			'canSkipDeviceConnect' => $config['canSkipDeviceConnect'],
 			'canSendSms' => (new VerifyPhoneService($this->user))->canSendSms(),
 			'canSendEmail' => (new VerifyEmailService($this->user))->canSendEmail(),
+			'canConfirmByCall' => $canConfirmByCall,
 			'ttl' => 600,
 			'intent' => $intent,
 			'email' => $this->getBackupEmail(),
@@ -253,6 +267,41 @@ class PersonalOtp
 	public function getBackupEmail(): ?string
 	{
 		return $this->getOtpByUser()->getEmail();
+	}
+
+	protected function createConfirmationCallAvailability(): ConfirmationCallAvailability
+	{
+		return new ConfirmationCallAvailability();
+	}
+
+	/**
+	 * The confirmation call of the setup scenario is driven by the actions the owner alone may call,
+	 * so a profile opened by an admin or an editor never offers it. The number is entered inside the
+	 * popup, so its confirmation is not a precondition here, unlike the login scenario.
+	 */
+	private function canConfirmByCall(): bool
+	{
+		return $this->user->isCurrent()
+			&& $this->createConfirmationCallAvailability()->forSetup((int)$this->user->getId())
+		;
+	}
+
+	/**
+	 * @throws OtpException
+	 * @throws ArgumentTypeException
+	 */
+	public function removeBackupEmail(): void
+	{
+		$isSaved = $this->getOtpByUser()
+			->setEmail(null)
+			->setDateSentEmail(null)
+			->save()
+		;
+
+		if (!$isSaved)
+		{
+			throw new OtpException('Unable to clear backup email');
+		}
 	}
 
 	public function getDeeplink(string $intent, int $ttl = 600): string
@@ -286,6 +335,17 @@ class PersonalOtp
 	public function isRequired(): bool
 	{
 		return !$this->canSkipMandatoryByRights();
+	}
+
+	/**
+	 * @throws ArgumentTypeException
+	 */
+	public function isMandatoryUnconfigured(): bool
+	{
+		return !$this->otpInfo->isInitialized
+			&& (new OtpSettings())->isMandatoryUsing()
+			&& $this->isRequired()
+		;
 	}
 
 	public function getOtpInfo(): UserOtp

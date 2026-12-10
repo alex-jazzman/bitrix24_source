@@ -12,8 +12,10 @@ jn.define('im/messenger/controller/recent/service/search/common', (require, expo
 		UserLocalSearchStrategy,
 		CompositeLocalSearchStrategy,
 		DefaultServerSearchStrategy,
+		MessageServerSearchStrategy,
 	} = require('im/messenger/lib/chat-search');
 	const { EventType } = require('im/messenger/const');
+	const { Feature } = require('im/messenger/lib/feature');
 
 	const { BaseUiRecentService } = require('im/messenger/controller/recent/service/base');
 	const { FolderComposition } = require('im/messenger/controller/recent/service/lib/folder-composition');
@@ -25,6 +27,9 @@ jn.define('im/messenger/controller/recent/service/search/common', (require, expo
 	 */
 	class CommonSearchService extends BaseUiRecentService
 	{
+		/** @type {MessageServerSearchStrategy | null} */
+		#messageSearchStrategy = null;
+
 		onInit()
 		{
 			this.logger.log('onInit');
@@ -43,9 +48,11 @@ jn.define('im/messenger/controller/recent/service/search/common', (require, expo
 			this.logger.log('onUiReady');
 
 			this.ui = ui;
+			this.searchProvider = this.#createSearchProvider();
 			this.searchSelector = new ChatSearchSelector(ui, {
-				provider: this.#createSearchProvider(),
+				provider: this.searchProvider,
 				sections: this.props.sections,
+				withMessageSection: this.props.withMessageSection,
 			});
 
 			this.subscribeEvents(ui);
@@ -64,7 +71,43 @@ jn.define('im/messenger/controller/recent/service/search/common', (require, expo
 					recentTab: this.#resolveServerSection(),
 					dynamicOptions: () => this.#getServerSearchOptions(),
 				}),
+				...this.#createMessageSearchParams(),
 			});
+		}
+
+		/**
+		 * The factory is consulted on every server search tick and reads the feature flag at that
+		 * moment: the provider is built once, on onUiReady(), and has to survive the flag being
+		 * turned on while the screen is alive. The scope of the messages section is global (AC-002),
+		 * so no configuration props reach the strategy.
+		 *
+		 * The strategy it answers with is kept: the provider holds on to the first one it is given
+		 * and drops every later answer, so building one on each tick would cost a strategy and its
+		 * store updater for nothing. The accumulated portions are dropped by reset(), not by a new
+		 * instance, so the flag going off and on again finds the same strategy in place.
+		 *
+		 * @private
+		 * @return {object}
+		 */
+		#createMessageSearchParams()
+		{
+			if (!this.props.withMessageSection)
+			{
+				return {};
+			}
+
+			return {
+				messageStrategyFactory: () => {
+					if (!Feature.isMessageSearchAvailable)
+					{
+						return null;
+					}
+
+					this.#messageSearchStrategy ??= new MessageServerSearchStrategy();
+
+					return this.#messageSearchStrategy;
+				},
+			};
 		}
 
 		/**
@@ -209,6 +252,7 @@ jn.define('im/messenger/controller/recent/service/search/common', (require, expo
 			try
 			{
 				await this.uiReadyPromise;
+				this.searchProvider.resetMessageSearch();
 				this.searchSelector.open();
 			}
 			catch (error)
@@ -222,6 +266,11 @@ jn.define('im/messenger/controller/recent/service/search/common', (require, expo
 
 			try
 			{
+				// only the requests of the closed session are dropped: the accumulated section
+				// survives the screen going into the stack, whether or not the list raises this
+				// event (AC-005)
+				this.searchProvider.cancelDelayedSearch();
+				this.searchProvider.abortMessageSearch();
 				this.searchSelector.close();
 			}
 			catch (error)
@@ -230,21 +279,44 @@ jn.define('im/messenger/controller/recent/service/search/common', (require, expo
 			}
 		};
 
+		/**
+		 * The list leaves the search mode when a chat opened from the results is pushed over it
+		 * ([P1.T11]): on the way back the accumulated search is drawn again.
+		 */
+		viewShownHandler = () => {
+			try
+			{
+				this.searchSelector.restoreSearch();
+			}
+			catch (error)
+			{
+				this.logger.error('viewShownHandler error: ', error);
+			}
+		};
+
 		subscribeEvents(ui)
 		{
 			ui?.on(EventType.recent.searchHide, this.closeSearchHandler);
+
+			if (this.props.withMessageSection)
+			{
+				ui?.on(EventType.view.show, this.viewShownHandler);
+			}
 		}
 
+		/**
+		 * The widget is taken from the field filled in onUiReady(), not from the locator:
+		 * RecentController.destroy() clears the locator right after this call, and an unsubscribe
+		 * awaiting a promise loses the race. The selector is unsubscribed here as well — it is not
+		 * registered in the subscription manager, and one left on a live widget keeps answering
+		 * the events of a destroyed screen.
+		 */
 		unsubscribeEvents()
 		{
-			this.recentLocator.get('ui')
-				.then((ui) => {
-					ui?.off(EventType.recent.searchHide, this.closeSearchHandler);
-				})
-				.catch((error) => {
-					this.logger.error('unsubscribeEvents error', error);
-				})
-			;
+			this.ui?.off(EventType.recent.searchHide, this.closeSearchHandler);
+			this.ui?.off(EventType.view.show, this.viewShownHandler);
+
+			this.searchSelector?.unsubscribeEvents();
 		}
 	}
 

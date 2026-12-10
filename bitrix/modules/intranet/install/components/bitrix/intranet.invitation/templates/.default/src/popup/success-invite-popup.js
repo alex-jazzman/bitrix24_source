@@ -18,8 +18,8 @@ export class SuccessInvitePopup
 		};
 
 		const notify = BX.UI.Notification.Center.notify(notificationOptions);
-		notify.show();
-		notify.activateAutoHide();
+		notify?.show();
+		notify?.activateAutoHide();
 
 		const resultContent = notificationContent.querySelector('.invite-email-notification__content')
 			?? notificationContent

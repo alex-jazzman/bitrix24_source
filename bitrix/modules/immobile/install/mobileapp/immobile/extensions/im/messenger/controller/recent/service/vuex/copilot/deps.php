@@ -10,5 +10,7 @@ return [
 		'im:messenger/controller/recent/service/base',
 		'im:messenger/controller/recent/service/vuex/lib/handlers/anchor',
 		'im:messenger/controller/recent/service/vuex/lib/handlers/counter',
+		'im:messenger/controller/recent/service/vuex/lib/handlers/folder-pin',
+		'im:messenger/controller/recent/service/lib/folder-pin',
 	],
 ];

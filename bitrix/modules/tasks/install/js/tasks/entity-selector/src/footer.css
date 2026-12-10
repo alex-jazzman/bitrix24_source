@@ -27,6 +27,11 @@
 	text-overflow: ellipsis;
 }
 
+.tags-widget-custom-footer .ui-selector-footer-link:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, #0075ff);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
 .tags-widget-custom-footer-hint {
 	flex: 0 0 auto;
 	color: var(--ui-color-base-4);

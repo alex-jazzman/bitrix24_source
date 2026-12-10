@@ -115,7 +115,7 @@
 									if (isSameHost && !isIframe)
 									{
 										const isDifferentPath = url.pathname !== window.location.pathname;
-										if (isDifferentPath)
+										if (isDifferentPath && !isWikiSliderNavigation(linkOptions))
 										{
 											BX.addClass(document.body, 'landing-page-transition');
 											linkOptions.href = url.href;
@@ -131,7 +131,7 @@
 											onBlockLinkClick(event);
 										}
 									}
-									else
+									else if (!isSameHost || !isWikiSliderNavigation(linkOptions))
 									{
 										openPseudoLinks(linkOptions, event);
 									}
@@ -278,6 +278,30 @@
 				return false;
 			}
 
+			/**
+			 * landing.wiki.public handles a _self pseudo-link inside the knowledge
+			 * base slider itself: it reloads the slider frame and keeps the top panel
+			 * history. Opening the link here as well navigates the top window away
+			 * from the slider and the history (the back button) is lost
+			 * @param {object} linkOptions
+			 * @returns {boolean}
+			 */
+			function isWikiSliderNavigation(linkOptions)
+			{
+				if (
+					linkOptions.target !== '_self'
+					|| typeof BXMobileApp !== 'undefined'
+					|| !document.querySelector('.landing-pub-top-panel')
+					|| !BX.SidePanel
+					|| !BX.SidePanel.Instance
+				)
+				{
+					return false;
+				}
+
+				return Boolean(BX.SidePanel.Instance.getSliderByWindow(window));
+			}
+
 			function isValidURL(url, base)
 			{
 				try
@@ -365,11 +389,7 @@
 					else if (link.hasAttribute('data-pseudo-url'))
 					{
 						const linkOptions = BX.Landing.Utils.data(link, "data-pseudo-url");
-						if (isValidAnchor(linkOptions.href))
-						{
-							linkOptions.href = window.location.origin + window.location.pathname + linkOptions.href;
-						}
-						const urlObj = new URL(linkOptions.href);
+						const urlObj = new URL(linkOptions.href, document.location);
 						targetSelector = urlObj.hash;
 						urlForHistory = urlObj.href;
 					}
@@ -492,7 +512,7 @@
 				{
 					return false;
 				}
-				const regex = /^[\w-]+$/;
+				const regex = /^[\w.:-]+$/;
 
 				return regex.test(anchor.slice(1));
 			}

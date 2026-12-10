@@ -9,6 +9,7 @@ return [
 	'css' => './dist/process-data.bundle.css',
 	'rel' => [
 		'bizprocdesigner.editor.chart',
+		'bizprocdesigner.lib.search',
 		'main.core',
 		'ui.a11y',
 		'ui.buttons',

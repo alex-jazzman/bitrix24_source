@@ -11,3 +11,5 @@ $MESS['BICONNECTOR_SHARE_BAN_DIALOG_ERROR_SUMMARY'] = 'Не удалось за�
 $MESS['BICONNECTOR_SHARE_BAN_DIALOG_ERROR_BAN'] = 'Не удалось запретить публичные ссылки на отчёт';
 $MESS['BICONNECTOR_SHARE_BAN_DIALOG_ERROR_UNBAN'] = 'Не удалось разрешить публичные ссылки на отчёт';
 $MESS['BICONNECTOR_SHARE_BAN_DIALOG_RETRY'] = 'Повторить';
+$MESS['BICONNECTOR_SHARE_BAN_DIALOG_NAME_ARIA'] = 'Запретить публичные ссылки на отчёт?';
+$MESS['BICONNECTOR_SHARE_BAN_DIALOG_LOADING_ARIA'] = 'Данные загружаются';

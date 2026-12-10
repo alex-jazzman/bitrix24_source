@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
-(function (exports, main_core, tasks_v2_const, tasks_v2_core, tasks_v2_lib_idUtils, tasks_v2_provider_service_deadlineService, tasks_v2_provider_service_taskService) {
+(function (exports, main_core, tasks_v2_const, tasks_v2_core, tasks_v2_lib_deadlineOffset, tasks_v2_lib_idUtils, tasks_v2_provider_service_deadlineService, tasks_v2_provider_service_taskService) {
 	'use strict';
 
 	const DeadlineSaveStatus = Object.freeze({
@@ -35,7 +35,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		}
 		canChangeWithoutLimitation(taskId) {
 			const task = this.#getTask(taskId);
-			const isCreator = tasks_v2_core.Core.getParams().currentUser.id === task?.creatorId;
+			const creatorId = task?.creator?.id;
+			const currentUserId = tasks_v2_core.Core.getParams().currentUser.id;
+			const isCreator = creatorId !== null && creatorId !== undefined && currentUserId !== null && currentUserId !== undefined && currentUserId === creatorId;
 			return !tasks_v2_lib_idUtils.idUtils.isReal(taskId) || isCreator || task?.rights.edit || tasks_v2_core.Core.getParams().rights.user.admin;
 		}
 		hasRepeatRule(taskId) {
@@ -48,10 +50,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			}
 
 			// The DEADLINE_AFTER column cannot hold an empty value — the ORM reads NULL back as 0 —
-			// so a repeat rule keeps its own offset, where "no deadline" and "on the creation day"
-			// stay distinct.
+			// so a repeat rule keeps its own offset and type: a zero offset means "on the creation day"
+			// only with the explicit creation_day type, a legacy zero alone is "no deadline".
 			if (this.hasRepeatRule(taskId)) {
-				const deadlineOffset = task.replicateParams.deadlineOffset;
+				const deadlineOffset = tasks_v2_lib_deadlineOffset.getEffectiveDeadlineOffset(task.replicateParams);
 				return main_core.Type.isNumber(deadlineOffset) ? deadlineOffset * 1000 : null;
 			}
 			return task?.deadlineAfter;
@@ -130,10 +132,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				// The offset lives in the repeat rule, so it has to travel with the update —
 				// otherwise the rule keeps the previous value and the field reverts on reread.
 				if (this.hasRepeatRule(taskId)) {
-					fields.replicateParams = {
-						...this.#getTask(taskId).replicateParams,
-						deadlineOffset: main_core.Type.isNumber(deadlineTs) ? deadlineTs / 1000 : null
-					};
+					fields.replicateParams = tasks_v2_lib_deadlineOffset.withDeadlineOffset(this.#getTask(taskId).replicateParams, main_core.Type.isNumber(deadlineTs) ? deadlineTs / 1000 : null);
 				}
 				await tasks_v2_provider_service_taskService.taskService.update(taskId, fields);
 				return null;
@@ -160,5 +159,5 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	exports.DeadlineSaveStatus = DeadlineSaveStatus;
 	exports.deadlineRules = deadlineRules;
 
-})(this.BX.Tasks.V2.Lib = this.BX.Tasks.V2.Lib || {}, BX, BX.Tasks.V2.Const, BX.Tasks.V2, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service);
+})(this.BX.Tasks.V2.Lib = this.BX.Tasks.V2.Lib || {}, BX, BX.Tasks.V2.Const, BX.Tasks.V2, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service);
 //# sourceMappingURL=deadline-rules.bundle.js.map

@@ -1,44 +1,90 @@
+/* The overlay takes the place of the canvas, so it carries the ground of the canvas and the shape of
+   every other empty state of the editor - see template-not-found-state, whose layout this follows. */
 .bizprocdesigner-editor-template-busy-overlay {
+	position: relative;
 	display: flex;
-	align-items: center;
-	justify-content: center;
+	box-sizing: border-box;
 	width: 100%;
 	height: 100%;
 	min-height: 320px;
-	padding: var(--ui-space-inset-2xl);
-	box-sizing: border-box;
-	background: var(--ui-color-bg-content-primary);
+	padding: var(--ui-space-inset-md);
+	overflow: auto;
+	background-color: var(--ui-color-designer-bp-background, #ecf0f2);
+	background-image:
+		linear-gradient(to right, rgba(161, 184, 217, 0.06) 1px, transparent 1px),
+		linear-gradient(to bottom, rgba(161, 184, 217, 0.06) 1px, transparent 1px);
+	background-size: 15px 15px, 15px 15px;
 }
 
+/* Auto margins centre the content and collapse to zero once the area becomes too short for it, so
+   the content is scrolled to instead of being clipped on both sides as align-items would do. */
 .bizprocdesigner-editor-template-busy-overlay__content {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	max-width: 620px;
+	margin: auto;
+	gap: var(--ui-space-stack-6xl);
+}
+
+/* The icon sits this close to the text, while the action keeps the wider gap of the content */
+.bizprocdesigner-editor-template-busy-overlay__head {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-lg);
+}
+
+.bizprocdesigner-editor-template-busy-overlay__text {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-sm);
+	max-width: 420px;
 	text-align: center;
 }
 
 .bizprocdesigner-editor-template-busy-overlay__title {
-	margin: 0;
-	color: var(--ui-color-text-primary);
-	font-family: var(--ui-font-family-system);
-	font-size: var(--ui-font-size-3xl);
-	font-weight: var(--ui-font-weight-semi-bold);
-	line-height: var(--ui-font-line-height-3xs);
+	color: var(--ui-color-base-1);
+}
+
+/* Set apart from the line of the holder: the title and the name are one sentence, the description
+   is a remark about it, and the gap of the text column alone reads as if all three were one block. */
+.bizprocdesigner-editor-template-busy-overlay__description {
+	margin-top: var(--ui-space-stack-lg);
+	color: var(--ui-color-base-3);
+}
+
+/* The holder stands under the title on a line of their own: the avatar and the name are one whole,
+   and the line belongs to the title group the region is named by. */
+.bizprocdesigner-editor-template-busy-overlay__owner-line,
+.bizprocdesigner-editor-template-busy-overlay__owner-placeholder {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-editor-template-busy-overlay__owner-name {
+	color: var(--ui-color-base-1);
 }
 
 .bizprocdesigner-editor-template-busy-overlay__owner {
 	color: var(--ui-color-link-primary-base);
 }
 
-.bizprocdesigner-editor-template-busy-overlay__description {
-	margin: var(--ui-space-stack-lg) 0 var(--ui-space-stack-xl);
-	color: var(--ui-color-text-secondary);
-	font-family: var(--ui-font-family-system);
-	font-size: var(--ui-font-size-lg);
-	line-height: var(--ui-font-line-height-md);
+.bizprocdesigner-editor-template-busy-overlay__actions {
+	display: flex;
+	/* Wraps instead of being clipped by the overflow of the state on narrow viewports */
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-md2);
 }
 
+/* The wording the bar used to show in full, kept off the screen and out of the accessibility tree
+   alike: the eye reads the same thing from the title and the line of the holder, and the screen reader
+   hears it from the name of the region. The node itself stays as the contract of the unit set and of
+   the end-to-end spec, which read it by its data-testid. */
 .bizprocdesigner-editor-template-busy-overlay__legacy-text {
 	position: absolute;
 	width: 1px;
@@ -49,18 +95,6 @@
 	clip: rect(0, 0, 0, 0);
 	white-space: nowrap;
 	border: 0;
-}
-
-.bizprocdesigner-editor-template-busy-overlay__owner-avatar,
-.bizprocdesigner-editor-template-busy-overlay__owner-placeholder {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--ui-space-inline-xs);
-	vertical-align: middle;
-}
-
-.bizprocdesigner-editor-template-busy-overlay__owner-avatar {
-	margin-right: var(--ui-space-inline-xs);
 }
 
 /* The waiting itself is drawn by the design system; the cursor is the one thing it leaves to the

@@ -1,0 +1,2 @@
+})(this.BX.UI.LinkParser = this.BX.UI.LinkParser || {}, BX, BX.UI.TextParser);
+//# sourceMappingURL=link-parser.bundle.js.map

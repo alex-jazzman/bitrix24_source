@@ -19,13 +19,19 @@ class IdFieldAssembler extends DetailLinkFieldAssembler
 			$sliderCode = DashboardTariffConfigurator::getSliderRestrictionCodeByAppId($value['APP_ID']);
 			if (!empty($sliderCode))
 			{
-				$onclick = "onclick=\"top.BX.UI.InfoHelper.show('{$sliderCode}');\"";
+				$script = "top.BX.UI.InfoHelper.show('" . \CUtil::JSEscape($sliderCode) . "');";
+				$onclick = 'onclick="' . htmlspecialcharsbx($script) . '"';
 			}
+			// No link to the detail page: a restricted report opens only the tariff slider.
+			$onkeydown = "if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }";
 
 			$link = "
 				<a 
 					style='cursor: pointer' 
+					role='button'
+					tabindex='0'
 					{$onclick}
+					onkeydown=\"{$onkeydown}\"
 				>
 					<span class='tariff-lock'></span> {$id}
 				</a>
@@ -34,16 +40,25 @@ class IdFieldAssembler extends DetailLinkFieldAssembler
 		elseif ($value['ENTITY_TYPE'] === DashboardGroupRepository::TYPE_GROUP)
 		{
 			$ormFilter = $this->getSettings()->getOrmFilter();
+			$isFiltered = isset($ormFilter['GROUPS.ID']) && in_array((int)$value['ID'], $ormFilter['GROUPS.ID']);
 			$eventGroup = Json::encode([
 				'ID' => (int)$value['ID'],
 				'TITLE' => $value['TITLE'],
-				'IS_FILTERED' => isset($ormFilter['GROUPS.ID']) && in_array((int)$value['ID'], $ormFilter['GROUPS.ID']),
+				'IS_FILTERED' => $isFiltered,
 			]);
+			$isPressed = $isFiltered ? 'true' : 'false';
+			// The id enters the group the way its name does; the anchor is kept for the look of the id of a report.
+			$onkeydown = "if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }";
 
 			$link = "
 				<a 
 					style='cursor: pointer'
+					role='button'
+					tabindex='0'
+					aria-pressed='{$isPressed}'
+					data-bic-focus-role='group-id'
 					onclick='BX.BIConnector.SupersetDashboardGridManager.Instance.handleGroupTitleClick($eventGroup)'
+					onkeydown=\"{$onkeydown}\"
 				>
 					{$id}
 				</a>

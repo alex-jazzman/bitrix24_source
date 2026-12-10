@@ -22,6 +22,9 @@ export type TypeModelData = {
 	isRecyclebinEnabled?: boolean,
 	isAutomationEnabled?: boolean,
 	isBizProcEnabled?: boolean,
+	isStartCatalogEnabled?: boolean,
+	startCatalogFormId?: ?number,
+	isCreateByFormEnabled?: boolean,
 	isSetOpenPermissions?: boolean,
 	conversionMap?: {
 		//we can't send an empty array via ajax. therefore, it's stored as 'false'
@@ -82,6 +85,11 @@ export class TypeModel extends Model
 		}
 		data.relations = this.getRelations();
 		data.customSections = this.getCustomSections();
+		if (Object.prototype.hasOwnProperty.call(data, 'startCatalogFormId'))
+		{
+			// ajax drops null values, so an emptied choice is sent as 0 to reach the server at all
+			data.startCatalogFormId = this.getStartCatalogFormId() ?? 0;
+		}
 
 		return data;
 	}
@@ -268,6 +276,43 @@ export class TypeModel extends Model
 		this.data.isBizProcEnabled = (isBizProcEnabled === true);
 	}
 
+	getIsStartCatalogEnabled(): boolean
+	{
+		return this.data.isStartCatalogEnabled === true;
+	}
+
+	setIsStartCatalogEnabled(isStartCatalogEnabled: boolean)
+	{
+		this.data.isStartCatalogEnabled = (isStartCatalogEnabled === true);
+	}
+
+	getStartCatalogFormId(): ?number
+	{
+		const formId = Text.toInteger(this.data.startCatalogFormId);
+
+		return formId > 0 ? formId : null;
+	}
+
+	/**
+	 * The setting and the bound form are independent: a switched off setting keeps the chosen form,
+	 * so switching the catalog back on does not ask for the form again.
+	 */
+	setStartCatalogFormId(startCatalogFormId: ?number)
+	{
+		const formId = Text.toInteger(startCatalogFormId);
+		this.data.startCatalogFormId = formId > 0 ? formId : null;
+	}
+
+	getIsCreateByFormEnabled(): boolean
+	{
+		return this.data.isCreateByFormEnabled === true;
+	}
+
+	setIsCreateByFormEnabled(isCreateByFormEnabled: boolean)
+	{
+		this.data.isCreateByFormEnabled = (isCreateByFormEnabled === true);
+	}
+
 	getIsSetOpenPermissions(): boolean
 	{
 		return this.data.isSetOpenPermissions;
@@ -434,6 +479,8 @@ export class TypeModel extends Model
 			'isRecyclebinEnabled',
 			'isAutomationEnabled',
 			'isBizProcEnabled',
+			'isStartCatalogEnabled',
+			'isCreateByFormEnabled',
 			'isSetOpenPermissions',
 			'isCountersEnabled',
 		];

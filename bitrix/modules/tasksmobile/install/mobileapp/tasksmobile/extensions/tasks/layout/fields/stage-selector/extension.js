@@ -126,8 +126,18 @@ jn.define('tasks/layout/fields/stage-selector', (require, exports, module) => {
 			if (actionParams.selectedStatusId === 'FINISH')
 			{
 				const completeActionMeta = ActionMeta[ActionId.COMPLETE];
+				const { parentWidget } = this.getConfig();
 
-				return completeActionMeta.handleAction({ taskId: this.taskId });
+				return completeActionMeta.handleAction({
+					taskId: this.taskId,
+					layout: parentWidget,
+					options: { callbacks: this.props.completionCallbacks },
+				}).then((outcome) => {
+					if (outcome?.action !== 'complete')
+					{
+						return Promise.reject();
+					}
+				});
 			}
 
 			return Promise.resolve();

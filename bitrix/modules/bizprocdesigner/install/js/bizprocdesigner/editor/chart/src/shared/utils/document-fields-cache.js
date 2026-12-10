@@ -1,4 +1,4 @@
-import { Cache, Type } from 'main.core';
+import { Cache, Reflection, Type } from 'main.core';
 import { shallowReactive } from 'ui.vue3';
 
 import { editorAPI } from '../api';
@@ -131,7 +131,9 @@ export const documentFieldsCache = {
 		return pendingRequests.remember(key, async () => {
 			try
 			{
-				const items = await editorAPI.fetchDocumentFields(documentType);
+				// One template per page, so the key of the cache leaves the template out.
+				const templateId = Reflection.getClass('BX.Bizproc.EditorTemplateContext')?.get() ?? 0;
+				const items = await editorAPI.fetchDocumentFields(documentType, templateId);
 
 				return handleFetchSuccess(key, items);
 			}

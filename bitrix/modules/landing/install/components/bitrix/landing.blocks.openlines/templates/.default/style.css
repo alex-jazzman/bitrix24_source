@@ -26,12 +26,32 @@
    of the text are already set there, and a repeat would win by the tag and change them. */
 button.landing-b24-widget-button-social-item {
 	appearance: none;
-	background-color: transparent;
 	border: none;
 	font-family: inherit;
 	font-weight: inherit;
 	line-height: inherit;
 	text-align: inherit;
+}
+
+:where(button.landing-b24-widget-button-social-item) {
+	background-color: transparent;
+}
+
+html :is(a, button):where(.landing-b24-widget-button-social-item[class*="ui-icon-service-"]):not(:where(
+	.ui-icon-service-light-apple,
+	.ui-icon-service-light-vk,
+	.ui-icon-service-light-vkontakte,
+	.ui-icon-service-light-fb,
+	.ui-icon-service-light-facebook,
+	.ui-icon-service-light-fb-comments,
+	.ui-icon-service-light-instagram-fb,
+	.ui-icon-service-light-instagram,
+	.ui-icon-service-light-slack,
+	.ui-icon-service-light-office365,
+	.ui-icon-service-light-ok
+)) {
+	background-color: var(--ui-color-base-black-fixed, #333);
+	background-image: url(/bitrix/js/ui/icons/service/images/ui-service-other.svg);
 }
 
 /* The reset above takes away the ring the browser draws around a focused button together with the
@@ -93,7 +113,8 @@ button.landing-b24-widget-button-social-item:focus-visible {
 	background-image: url(/bitrix/js/ui/icons/service/images/ui-service-fb-messenger.svg);
 }
 
-.landing-b24-widget-button-social-item.ui-icon-service-telegram {
+.landing-b24-widget-button-social-item.ui-icon-service-telegram,
+.landing-b24-widget-button-social-item:where([class*="ui-icon-service-"])[class*="telegram"] {
 	background-color: #2fc6f6;
 	background-image: url(/bitrix/js/ui/icons/service/images/ui-service-telegram.svg);
 }

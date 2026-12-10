@@ -1,6 +1,6 @@
-<?
+<?php
 $MESS["MAIN_UI_FILTER__AFTER"] = "After";
-$MESS["MAIN_UI_FILTER__AND_MORE"] = "and #N# more";
+$MESS["MAIN_UI_FILTER__AND_MORE"] = "#N# more";
 $MESS["MAIN_UI_FILTER__BEFORE"] = "Before";
 $MESS["MAIN_UI_FILTER__CONFIRM_APPLY_FOR_ALL"] = "Set for all";
 $MESS["MAIN_UI_FILTER__CONFIRM_MESSAGE_FOR_ALL"] = "This action will update filter preferences for all users. <br>Existing saved filters and fields will be changed as well.";
@@ -38,4 +38,3 @@ $MESS["MAIN_UI_FILTER__TODAY"] = "Today";
 $MESS["MAIN_UI_FILTER__VALUE_REQUIRED"] = "This field is required";
 $MESS["MAIN_UI_FILTER__YES"] = "Yes";
 $MESS["MAIN_UI_FILTER__YESTERDAY"] = "Yesterday";
-?>

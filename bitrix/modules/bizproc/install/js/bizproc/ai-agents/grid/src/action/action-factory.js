@@ -1,4 +1,4 @@
-import type { BaseAction } from './base-action';
+import { type BaseAction } from './base-action';
 import { actionMap, groupActionMap } from './action-map';
 
 export class ActionFactory

@@ -10,6 +10,7 @@ $MESS["BIZPROC_SDA_FILTER_FIELDS_COLLAPSED_TEXT"] = "Filter applied, click Expan
 $MESS["BIZPROC_SDA_FILTER_FIELDS_PROPERTY"] = "Field filter";
 $MESS["BIZPROC_SDA_INVALID_DELETE_MODE"] = "Incorrect delete mode selected.";
 $MESS["BIZPROC_SDA_ITEM_NOT_FOUND"] = "Could not find record to be deleted.";
+$MESS['BIZPROC_SDA_NODE_PRECONDITION_FAILED'] = 'Could not delete storage records. Check the settings.';
 $MESS["BIZPROC_SDA_STORAGE_CODE_DESCRIPTION"] = "Storage symbolic code";
 $MESS["BIZPROC_SDA_STORAGE_ID_PROPERTY"] = "Select storage";
 $MESS["BIZPROC_SDA_STORAGE_NOT_FOUND"] = "Could not find storage.";

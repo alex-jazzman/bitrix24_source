@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, crm_ai_nameService, main_core, ui_textEditor, ui_vue3, pull_queuemanager, ui_notification, ui_buttons, ui_iconSet_main, ui_bbcode_parser, main_core_events, ui_entitySelector, ui_infoHelper, ui_forms, crm_timeline_tools, main_date, ui_datePicker) {
+(function (exports, crm_ai_nameService, main_core, ui_textEditor, ui_vue3, pull_queuemanager, ui_notification, ui_buttons, ui_iconSet_main, ui_bbcode_parser, main_core_events, ui_entitySelector, ui_infoHelper) {
 	'use strict';
 
 	const BreadcrumbsEvents = {
@@ -83,7 +83,7 @@ this.BX.Crm = this.BX.Crm || {};
 	const ButtonEvents = {
 		click: 'crm:copilot:call-assessment:navigation-button-click'
 	};
-	const Button$1 = {
+	const Button = {
 		props: {
 			id: {
 				type: String,
@@ -150,7 +150,7 @@ this.BX.Crm = this.BX.Crm || {};
 	const ARTICLE_CODE = '23240682';
 	const Navigation = {
 		components: {
-			Button: Button$1
+			Button
 		},
 		props: {
 			activeTabId: {
@@ -1017,626 +1017,8 @@ this.BX.Crm = this.BX.Crm || {};
 	`
 	};
 
-	const Button = {
-		props: {
-			action: {
-				type: String,
-				required: true
-			},
-			index: {
-				type: Number,
-				required: true
-			}
-		},
-		computed: {
-			classList() {
-				return {
-					'crm-copilot__call-assessment-availability-selector-button': true,
-					'--add': this.action === 'add',
-					'--remove': this.action !== 'add'
-				};
-			}
-		},
-		methods: {
-			onClick() {
-				const {
-					action,
-					index
-				} = this;
-				this.$emit('button-click', {
-					index,
-					action
-				});
-			}
-		},
-		template: `
-		<div :class="classList" @click="onClick"></div>
-	`
-	};
-
-	const Chevron = {
-		props: {
-			isExpanded: {
-				type: Boolean,
-				default: false
-			}
-		},
-		computed: {
-			classList() {
-				return {
-					'crm-copilot__call-assessment-availability-selector-chevron': true,
-					'--expanded': this.isExpanded
-				};
-			}
-		},
-		template: `
-		<div :class="classList"></div>
-	`
-	};
-
-	const PeriodRow = {
-		components: {
-			Chevron
-		},
-		props: {
-			startPoint: {
-				type: String,
-				required: true
-			},
-			endPoint: {
-				type: String,
-				required: true
-			},
-			modelValue: {
-				type: Object,
-				default: {}
-			}
-		},
-		emits: ['update:modelValue'],
-		data() {
-			return {
-				currentStartPoint: this.startPoint,
-				currentEndPoint: this.endPoint,
-				isExpanded: false
-			};
-		},
-		created() {
-			this.datePicker = new ui_datePicker.DatePicker({
-				rangeStartInput: this.$refs.start,
-				rangeEndInput: this.$refs.end,
-				selectionMode: 'range',
-				defaultTime: '08:00',
-				dateFormat: crm_timeline_tools.DatetimeConverter.getSiteDateTimeFormat(true),
-				timeFormat: crm_timeline_tools.DatetimeConverter.getSiteShortTimeFormat(),
-				selectedDates: [this.currentStartPoint, this.currentEndPoint],
-				enableTime: true,
-				events: {
-					onSelectChange: event => {
-						const dates = event.getTarget().getSelectedDates().map(date => event.getTarget().formatDate(date, crm_timeline_tools.DatetimeConverter.getSiteDateTimeFormat(true)));
-						if (dates[0]) {
-							this.currentStartPoint = dates[0];
-						}
-						if (dates[1]) {
-							this.currentEndPoint = dates[1];
-						}
-						this.$emit('update:modelValue', {
-							startPoint: this.currentStartPoint,
-							endPoint: this.currentEndPoint
-						});
-					},
-					onShow: () => {
-						this.isExpanded = true;
-					},
-					onHide: () => {
-						this.isExpanded = false;
-					}
-				}
-			});
-		},
-		mounted() {
-			this.datePicker.setTargetNode(this.$refs.wrapper);
-			this.datePicker.selectRange(this.currentStartPoint, this.currentEndPoint);
-		},
-		beforeUnmount() {
-			this.datePicker.destroy();
-		},
-		methods: {
-			showPicker(event) {
-				event.preventDefault();
-				event.stopPropagation();
-				this.datePicker.show();
-			}
-		},
-		template: `
-		<div
-			class="crm-copilot__call-assessment-availability-selector-row"
-			ref="wrapper"
-		>
-			<div class="crm-copilot__call-assessment-availability-selector-row-wrapper">
-				<input
-					type="text"
-					ref="start"
-					class="crm-copilot__call-assessment-availability-selector-input"
-					autocomplete="off"
-					readonly="readonly"
-					@click="showPicker"
-					:value="currentStartPoint"
-				>
-				<Chevron 
-					:isExpanded="isExpanded"
-					@click="showPicker"
-				/>
-			</div>
-			<div class="crm-copilot__call-assessment-availability-selector-delimiter"></div>
-			<div class="crm-copilot__call-assessment-availability-selector-row-wrapper">
-				<input
-					type="text"
-					ref="end"
-					class="crm-copilot__call-assessment-availability-selector-input"
-					autocomplete="off"
-					readonly="readonly"
-					@click="showPicker"
-					:value="currentEndPoint"
-				>
-				<Chevron 
-					:isExpanded="isExpanded"
-					@click="showPicker"
-				/>
-			</div>
-		</div>
-	`
-	};
-
-	const weekdayType = Object.freeze({
-		monday: 'monday',
-		tuesday: 'tuesday',
-		wednesday: 'wednesday',
-		thursday: 'thursday',
-		friday: 'friday',
-		saturday: 'saturday',
-		sunday: 'sunday',
-		working: 'working',
-		weekends: 'weekends'
-	});
-
-	class TimePeriod {
-		#errorMessage = null;
-		validate(startTime, endTime) {
-			const parseTime = dateTimeStr => {
-				const [, time] = dateTimeStr.split(' ');
-				const [hours, minutes] = time.split(':').map(Number);
-				return new Date(9999, 11, 31, hours, minutes);
-			};
-			const start = parseTime(startTime);
-			const end = parseTime(endTime);
-			if (Number.isNaN(start) || Number.isNaN(end)) {
-				this.#errorMessage = main_core.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PAGE_SETTINGS_VALIDATION_TIME_ERROR_1');
-				return false;
-			}
-			if (start.getTime() >= end.getTime()) {
-				this.#errorMessage = main_core.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PAGE_SETTINGS_VALIDATION_TIME_ERROR_2');
-				return false;
-			}
-			this.#errorMessage = null;
-			return true;
-		}
-		getError() {
-			return this.#errorMessage;
-		}
-	}
-
-	const CustomRow = {
-		components: {
-			Chevron
-		},
-		props: {
-			weekdayType: {
-				type: String,
-				required: true
-			},
-			startPoint: {
-				type: String,
-				required: true
-			},
-			endPoint: {
-				type: String,
-				required: true
-			},
-			modelValue: {
-				type: Object,
-				default: {}
-			}
-		},
-		emits: ['update:modelValue'],
-		timePeriodValidator: null,
-		data() {
-			return {
-				currentWeekdayType: this.weekdayType ?? weekdayType.working,
-				currentStartPoint: this.startPoint,
-				currentEndPoint: this.endPoint,
-				isExpandedStartPoint: false,
-				isExpandedEndPoint: false
-			};
-		},
-		created() {
-			this.timePeriodValidator = new TimePeriod();
-			this.datePicker = new ui_datePicker.DatePicker({
-				type: 'time',
-				dateFormat: crm_timeline_tools.DatetimeConverter.getSiteDateTimeFormat(true),
-				timeFormat: crm_timeline_tools.DatetimeConverter.getSiteShortTimeFormat(),
-				minuteStep: 5,
-				events: {
-					onSelectChange: event => {
-						const wrapper = event.getTarget().getInputField().parentNode;
-						if (!main_core.Type.isDomNode(wrapper)) {
-							return;
-						}
-						const dates = event.getTarget().getSelectedDates().map(date => event.getTarget().formatDate(date, crm_timeline_tools.DatetimeConverter.getSiteDateTimeFormat(true)));
-						if (!dates[0]) {
-							return;
-						}
-						if (wrapper?.getAttribute('id') === 'start-point-selector') {
-							this.currentStartPoint = dates[0];
-						} else if (wrapper?.getAttribute('id') === 'end-point-selector') {
-							this.currentEndPoint = dates[0];
-						}
-						const isValidRow = this.timePeriodValidator.validate(this.currentStartPoint, this.currentEndPoint);
-						if (isValidRow) {
-							main_core.Dom.removeClass(this.$refs.start, '--invalid');
-							main_core.Dom.removeClass(this.$refs.end, '--invalid');
-						} else {
-							main_core.Dom.addClass(this.$refs.start, '--invalid');
-							main_core.Dom.addClass(this.$refs.end, '--invalid');
-						}
-						this.$emit('update:modelValue', {
-							weekdayType: this.currentWeekdayType,
-							startPoint: this.currentStartPoint,
-							endPoint: this.currentEndPoint
-						});
-					},
-					onHide: () => {
-						this.isExpandedStartPoint = false;
-						this.isExpandedEndPoint = false;
-					}
-				}
-			});
-		},
-		beforeUnmount() {
-			this.datePicker.destroy();
-		},
-		computed: {
-			weekdayTypeList() {
-				return [{
-					value: weekdayType.monday,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PERIOD_SELECTOR_PERIOD_MONDAY')
-				}, {
-					value: weekdayType.tuesday,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PERIOD_SELECTOR_PERIOD_TUESDAY')
-				}, {
-					value: weekdayType.wednesday,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PERIOD_SELECTOR_PERIOD_WEDNESDAY')
-				}, {
-					value: weekdayType.thursday,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PERIOD_SELECTOR_PERIOD_THURSDAY')
-				}, {
-					value: weekdayType.friday,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PERIOD_SELECTOR_PERIOD_FRIDAY')
-				}, {
-					value: weekdayType.saturday,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PERIOD_SELECTOR_PERIOD_SATURDAY')
-				}, {
-					value: weekdayType.sunday,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PERIOD_SELECTOR_PERIOD_SUNDAY')
-				}, {
-					value: weekdayType.working,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PERIOD_SELECTOR_PERIOD_WORKING_DAYS')
-				}, {
-					value: weekdayType.weekends,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PERIOD_SELECTOR_PERIOD_WEEKENDS')
-				}];
-			},
-			startTimeString() {
-				return this.currentStartPoint.split(' ')[1];
-			},
-			endTimeString() {
-				return this.currentEndPoint.split(' ')[1];
-			}
-		},
-		watch: {
-			currentWeekdayType(weekdayType) {
-				this.currentWeekdayType = weekdayType;
-				this.$emit('update:modelValue', {
-					weekdayType: this.currentWeekdayType,
-					startPoint: this.currentStartPoint,
-					endPoint: this.currentEndPoint
-				});
-			}
-		},
-		methods: {
-			showPicker(event) {
-				event.preventDefault();
-				event.stopPropagation();
-				const wrapper = event.target.parentNode;
-				if (!main_core.Type.isDomNode(wrapper)) {
-					return;
-				}
-				this.datePicker.setTargetNode(wrapper);
-				if (wrapper?.getAttribute('id') === 'start-point-selector') {
-					this.datePicker.setInputField(this.$refs.start);
-					this.datePicker.selectDate(this.currentStartPoint);
-					this.isExpandedStartPoint = true;
-				} else if (wrapper?.getAttribute('id') === 'end-point-selector') {
-					this.datePicker.setInputField(this.$refs.end);
-					this.datePicker.selectDate(this.currentEndPoint);
-					this.isExpandedEndPoint = true;
-				}
-				this.datePicker.show();
-			}
-		},
-		template: `
-		<div class="crm-copilot__call-assessment-availability-selector-row">
-			<div 
-				class="crm-copilot__call-assessment-availability-selector-row-wrapper"
-				style="padding-right: 15px;"
-			>
-				<div class="ui-ctl ui-ctl-w100 ui-ctl-after-icon ui-ctl-dropdown">
-					<div class="ui-ctl-after ui-ctl-icon-angle"></div>
-					<select
-						class="ui-ctl-element crm-copilot__call-assessment-availability-selector-input  --weekday-type"
-						v-model="currentWeekdayType"
-						:value="currentWeekdayType"
-					>
-						<option
-							v-for="typeItem in weekdayTypeList"
-							:value="typeItem.value"
-							:disabled="currentWeekdayType === typeItem.value"
-						>
-							{{typeItem.title}}
-						</option>
-					</select>
-				</div>
-			</div>
-			<div 
-				id="start-point-selector"
-				class="crm-copilot__call-assessment-availability-selector-row-wrapper"
-			>
-				<input 
-					type="text"
-					ref="start"
-					class="crm-copilot__call-assessment-availability-selector-input --time"
-					autocomplete="off"
-					readonly="readonly"
-					@click="showPicker"
-					:value="startTimeString"
-				>
-				<Chevron
-					:isExpanded="isExpandedStartPoint"
-					@click="showPicker"
-				/>
-			</div>
-			<div class="crm-copilot__call-assessment-availability-selector-delimiter"></div>
-			<div
-				id="end-point-selector"
-				class="crm-copilot__call-assessment-availability-selector-row-wrapper"
-			>
-				<input
-					type="text"
-					ref="end"
-					class="crm-copilot__call-assessment-availability-selector-input --time"
-					autocomplete="off"
-					readonly="readonly"
-					@click="showPicker"
-					:value="endTimeString"
-				>
-				<Chevron
-					:isExpanded="isExpandedEndPoint"
-					@click="showPicker"
-				/>
-			</div>
-		</div>
-	`
-	};
-
-	const availabilityType = Object.freeze({
-		always_active: 'always_active',
-		inactive: 'inactive',
-		period: 'period',
-		custom: 'custom'
-	});
-
-	const TypeSelector = {
-		components: {
-			Button,
-			PeriodRow,
-			CustomRow
-		},
-		props: {
-			availabilityType: {
-				type: String,
-				required: true
-			},
-			readOnly: {
-				type: Boolean
-			}
-		},
-		data() {
-			return {
-				currentAvailabilityType: this.availabilityType,
-				availabilityTypeData: {}
-			};
-		},
-		beforeCreate() {
-			this.availabilityTypeList = availabilityType;
-			this.dateTimeFormat = crm_timeline_tools.DatetimeConverter.getSiteDateTimeFormat(true);
-		},
-		computed: {
-			typeList() {
-				return [{
-					value: availabilityType.always_active,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_AVAILABILITY_SELECTOR_ALWAYS_ACTIVE')
-				}, {
-					value: availabilityType.period,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_AVAILABILITY_SELECTOR_PERIOD')
-				}, {
-					value: availabilityType.custom,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_AVAILABILITY_SELECTOR_CUSTOM')
-				}, {
-					value: availabilityType.inactive,
-					title: this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_AVAILABILITY_SELECTOR_INACTIVE')
-				}];
-			},
-			hasRows() {
-				return main_core.Type.isArrayFilled(this.availabilityTypeData[this.currentAvailabilityType]);
-			},
-			rowsForCurrentType() {
-				return this.availabilityTypeData[this.currentAvailabilityType] ?? [];
-			},
-			isExtendedAvailabilityType() {
-				return this.currentAvailabilityType !== availabilityType.always_active && this.currentAvailabilityType !== availabilityType.inactive;
-			}
-		},
-		watch: {
-			currentAvailabilityType(availabilityType) {
-				this.$emit('type-change', {
-					availabilityType
-				});
-			}
-		},
-		methods: {
-			onActionButtonClick({
-				action,
-				index
-			}) {
-				if (this.currentAvailabilityType === availabilityType.always_active || this.currentAvailabilityType === availabilityType.inactive) {
-					return;
-				}
-				if (action === 'add') {
-					const item = this.currentAvailabilityType === availabilityType.period ? this.getDefaultDatePeriodItem() : this.getDefaultCustomItem();
-					this.rowsForCurrentType.push(item);
-				} else
-					// remove
-					{
-						this.rowsForCurrentType.splice(index, 1);
-					}
-			},
-			onUpdateCustomRow(row) {
-				this.$emit('data-change', {
-					availabilityType: this.currentAvailabilityType,
-					availabilityTypeData: this.getAvailabilityData(),
-					updatedRow: row
-				});
-			},
-			getDefaultDatePeriodItem() {
-				const startPointDate = this.getRoundedToNearestMinuteDate(new Date(), 15);
-				const endPointDate = this.getRoundedToNearestMinuteDate(new Date(), 15);
-				endPointDate.setDate(endPointDate.getDate() + 7); // 1 week by default
-
-				return {
-					startPoint: main_date.DateTimeFormat.format(this.dateTimeFormat, startPointDate),
-					endPoint: main_date.DateTimeFormat.format(this.dateTimeFormat, endPointDate)
-				};
-			},
-			getDefaultCustomItem() {
-				const startPointDate = Math.round(new Date().setHours(8, 0, 0, 0) / 1000);
-				const endPointDate = Math.round(new Date().setHours(18, 0, 0, 0) / 1000);
-				return {
-					weekdayType: weekdayType.working,
-					startPoint: main_date.DateTimeFormat.format(this.dateTimeFormat, startPointDate),
-					endPoint: main_date.DateTimeFormat.format(this.dateTimeFormat, endPointDate)
-				};
-			},
-			getRoundedToNearestMinuteDate(date, minutes) {
-				const currentTime = date.getTime();
-				const ms = minutes * 60 * 1000;
-				const roundedTime = Math.round(currentTime / ms) * ms;
-				return new Date(roundedTime);
-			},
-			getAvailabilityData() {
-				return this.availabilityTypeData[this.currentAvailabilityType] ?? [];
-			},
-			setAvailabilityData(availabilityData) {
-				if (main_core.Type.isArrayFilled(availabilityData)) {
-					this.availabilityTypeData[this.currentAvailabilityType] = availabilityData;
-					if (this.currentAvailabilityType === this.availabilityTypeList.period) {
-						this.availabilityTypeData[this.availabilityTypeList.custom] = [this.getDefaultCustomItem()];
-					} else if (this.currentAvailabilityType === this.availabilityTypeList.custom) {
-						this.availabilityTypeData[this.availabilityTypeList.period] = [this.getDefaultDatePeriodItem()];
-					}
-					return;
-				}
-				this.availabilityTypeData = {
-					[this.availabilityTypeList.period]: [this.getDefaultDatePeriodItem()],
-					[this.availabilityTypeList.custom]: [this.getDefaultCustomItem()]
-				};
-			}
-		},
-		template: `
-		<div class="crm-copilot__call-assessment-availability-selector">
-			<div class="ui-ctl ui-ctl-w100 ui-ctl-after-icon ui-ctl-dropdown">
-				<div class="ui-ctl-after ui-ctl-icon-angle"></div>
-				<select
-					class="ui-ctl-element"
-					v-model="currentAvailabilityType"
-					:value="currentAvailabilityType"
-				>
-					<option
-						v-for="typeItem in typeList"
-						:value="typeItem.value"
-						:disabled="readOnly && currentAvailabilityType !== typeItem.value"
-					>
-						{{typeItem.title}}
-					</option>
-				</select>
-			</div>
-			<div 
-				class="crm-copilot__call-assessment-availability-rows"
-				v-if="isExtendedAvailabilityType"
-			>
-				<div
-					class="crm-copilot__call-assessment-availability-row"
-					v-if="currentAvailabilityType === availabilityTypeList.period"
-					v-for="(row, index) in rowsForCurrentType"
-				>
-					<PeriodRow
-						:start-point="row.startPoint"
-						:end-point="row.endPoint"
-						v-model="availabilityTypeData[availabilityTypeList.period][index]"
-					/>
-					<Button
-						:action="(index < rowsForCurrentType.length - 1 ? 'remove' : 'add')"
-						:index="index"
-						@button-click="onActionButtonClick"
-					/>
-				</div>
-				<div
-					class="crm-copilot__call-assessment-availability-row"
-					v-if="currentAvailabilityType === availabilityTypeList.custom"
-					v-for="(row, index) in rowsForCurrentType"
-				>
-					<CustomRow
-						:weekday-type="row.weekdayType"
-						:start-point="row.startPoint"
-						:end-point="row.endPoint"
-						v-model="availabilityTypeData[availabilityTypeList.custom][index]"
-						v-on:update:modelValue="onUpdateCustomRow"
-					/>
-					<Button
-						:action="(index < rowsForCurrentType.length - 1 ? 'remove' : 'add')"
-						:index="index"
-						@button-click="onActionButtonClick"
-					/>
-				</div>
-			</div>
-		</div>
-	`
-	};
-
 	const SettingsPage = {
 		extends: BasePage,
-		components: {
-			TypeSelector
-		},
-		timePeriodValidator: null,
 		data() {
 			let currentAutoCheckTypeId = 0;
 			if (this.settings.baas?.hasPackage) {
@@ -1645,22 +1027,14 @@ this.BX.Crm = this.BX.Crm || {};
 			return {
 				id: 'settings',
 				callTypeId: this.data.callTypeId ?? 1,
-				autoCheckTypeId: currentAutoCheckTypeId,
-				availabilityType: this.data.availabilityType ?? availabilityType.always_active,
-				availabilityData: this.data.availabilityData ?? [],
-				timePeriodError: null
+				autoCheckTypeId: currentAutoCheckTypeId
 			};
-		},
-		created() {
-			this.timePeriodValidator = new TimePeriod();
 		},
 		methods: {
 			getData() {
 				return {
 					callTypeId: this.callTypeId,
-					autoCheckTypeId: this.autoCheckTypeId,
-					availabilityType: this.availabilityType,
-					availabilityData: this.$refs.typeSelector?.getAvailabilityData() ?? []
+					autoCheckTypeId: this.autoCheckTypeId
 				};
 			},
 			onAutoCheckTypeIdChange(event) {
@@ -1678,37 +1052,7 @@ this.BX.Crm = this.BX.Crm || {};
 						this.autoCheckTypeId = 0;
 					});
 				}
-			},
-			onAvailabilityTypeChange(data) {
-				this.availabilityType = data.availabilityType;
-				this.timePeriodError = null;
-			},
-			onAvailabilityDataChange(data) {
-				// @todo: setup "availabilityData" data here in the future if needed
-				// const { availabilityType, availabilityTypeData, updatedRow } = data;
-
-				this.validate();
-				this.onValidationFailed();
-			},
-			validate() {
-				if (this.availabilityType === availabilityType.custom) {
-					const data = this.$refs.typeSelector?.getAvailabilityData() ?? [];
-					const invalidItems = data.filter(item => {
-						return !this.timePeriodValidator.validate(item.startPoint, item.endPoint);
-					});
-					return invalidItems.length === 0;
-				}
-				return true;
-			},
-			onValidationFailed() {
-				this.timePeriodError = this.timePeriodValidator.getError();
 			}
-		},
-		created() {
-			this.timePeriodValidator = new TimePeriod();
-		},
-		mounted() {
-			this.$refs.typeSelector?.setAvailabilityData(this.availabilityData);
 		},
 		computed: {
 			pageTitle() {
@@ -1767,15 +1111,6 @@ this.BX.Crm = this.BX.Crm || {};
 			},
 			packageEmptySliderCode() {
 				return this.settings.baas?.aiPackagesEmptySliderCode ?? null;
-			},
-			pageSectionSettingsAvailability() {
-				return this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PAGE_SETTINGS_AVAILABILITY');
-			},
-			pageSectionSettingsAvailabilityDescription() {
-				return this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PAGE_SETTINGS_AVAILABILITY_DESCRIPTION', crm_ai_nameService.NameService.copilotNameReplacement());
-			},
-			isCallAssessmentAvailabilityEnabled() {
-				return main_core.Extension.getSettings('crm.copilot.call-assessment').get('callAssessmentAvailabilityEnabled');
 			}
 		},
 		// language=Vue
@@ -1841,28 +1176,6 @@ this.BX.Crm = this.BX.Crm || {};
 						</div>
 					</div>
 				</div>
-
-				<div
-					v-if="isCallAssessmentAvailabilityEnabled"
-					class="crm-copilot__call-assessment_page-section-body"
-				>
-					<div class="crm-copilot__call-assessment_page-section-body-field">
-						<label>{{ pageSectionSettingsAvailability }}</label>
-						<TypeSelector
-							ref="typeSelector"
-							:availabilityType="availabilityType"
-							:readOnly="readOnly"
-							@typeChange="onAvailabilityTypeChange"
-							@dataChange="onAvailabilityDataChange"
-						/>
-						<div class="crm-copilot__call-assessment_page-section-body-field-description">
-							{{ pageSectionSettingsAvailabilityDescription }}
-						</div>
-						<div v-if="timePeriodError" class="crm-copilot__call-assessment_page-section-body-field-error">
-							{{ timePeriodError }}
-						</div>
-					</div>
-				</div>
 			</div>
 		</div>
 	`
@@ -1903,6 +1216,7 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			return {
 				id,
+				scriptIsEnabled: data.isEnabled ?? true,
 				pagesData: this.initPagesData(data),
 				activePageId: 'about',
 				title: data.title ?? null,
@@ -1928,9 +1242,7 @@ this.BX.Crm = this.BX.Crm || {};
 					settings: {
 						data: {
 							callTypeId: data?.callTypeId,
-							autoCheckTypeId: data?.autoCheckTypeId,
-							availabilityType: data?.availabilityType ?? availabilityType.always_active,
-							availabilityData: data?.availabilityData ?? []
+							autoCheckTypeId: data?.autoCheckTypeId
 						}
 					},
 					control: {
@@ -1983,6 +1295,9 @@ this.BX.Crm = this.BX.Crm || {};
 						...this.$refs[pageId]?.getData()
 					};
 				});
+				if (!this.id) {
+					data.isEnabled = this.scriptIsEnabled;
+				}
 				const dataParams = {
 					id: this.id,
 					data,
@@ -2239,5 +1554,5 @@ this.BX.Crm = this.BX.Crm || {};
 
 	exports.CallAssessment = CallAssessment;
 
-})(this.BX.Crm.Copilot = this.BX.Crm.Copilot || {}, BX.Crm.AI, BX, BX.UI.TextEditor, BX.Vue3, BX.Pull, BX.UI.Notification, BX.UI, window, BX.UI.BBCode, BX.Event, BX.UI.EntitySelector, BX.UI, BX, BX.Crm.Timeline, BX.Main, BX.UI.DatePicker);
+})(this.BX.Crm.Copilot = this.BX.Crm.Copilot || {}, BX.Crm.AI, BX, BX.UI.TextEditor, BX.Vue3, BX.Pull, BX.UI.Notification, BX.UI, window, BX.UI.BBCode, BX.Event, BX.UI.EntitySelector, BX.UI);
 //# sourceMappingURL=call-assessment.bundle.js.map

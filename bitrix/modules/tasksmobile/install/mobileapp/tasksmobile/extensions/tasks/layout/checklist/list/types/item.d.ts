@@ -7,6 +7,8 @@ export type ChecklistItemSelectedOptions = ChecklistConditions;
 export type BaseChecklistItemProps = {
 	item: ChecklistItemView,
 	isFocused?: boolean,
+	shouldRestoreFocus?: boolean,
+	onFocusRestored?: () => void,
 	parentWidget?: LayoutWidget,
 	showToastNoRights?: () => void,
 	onChange?: (shouldSave: boolean) => void,

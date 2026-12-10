@@ -12,4 +12,5 @@ $MESS["DISK_UF_FILE_STATUS_FAIL_LOADING"] = "Во время загрузки п
 $MESS["DISK_UF_FILE_DISABLE_AUTO_COMMENT"] = "Не добавлять автоматический комментарий";
 $MESS["DISK_UF_FILE_ENABLE_AUTO_COMMENT"] = "Добавлять автоматический комментарий";
 $MESS["DISK_UF_FILE_DOWNLOAD_ALL_FILES_BY_ARCHIVE"] = "Скачать все файлы одним архивом";
+$MESS["DISK_UF_COMMENTS_ATTACHED_MORE_ACTIONS_LABEL"] = "Ещё: действия с файлом «#FILE_NAME#»";
 ?>

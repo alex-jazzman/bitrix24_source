@@ -456,6 +456,21 @@
 	border-bottom-color: rgba(var(--ui-color-link-primary-base-rgb), 1);
 }
 
+/*
+	The legacy controls are native buttons on their former classes, and these classes stay on spans,
+	links and labels elsewhere. Each class drops here only what the browser gives a button and the
+	class leaves unset; zero specificity keeps every rule of the class and of its contexts winning.
+*/
+:where(button.bizproc-automation-popup-settings-link) {
+	border: 0;
+	font: inherit;
+	letter-spacing: inherit;
+	text-align: inherit;
+	text-transform: inherit;
+	background: none;
+	appearance: none;
+}
+
 .bizproc-automation-popup-select-block {
 	display: block;
 	overflow: hidden;
@@ -520,6 +535,12 @@
 	text-overflow: ellipsis;
 }
 
+/* The class above already resets the box, the font and the look of a button. */
+:where(button.bizproc-automation-popup-settings-dropdown) {
+	letter-spacing: inherit;
+	text-transform: inherit;
+}
+
 .bizproc-automation-popup-settings__condition-content {
 	min-height: 54px;
 	margin-bottom: 12px;
@@ -540,6 +561,18 @@
 	--ui-icon-set__icon-color: var(--ui-color-text-subtle);
 	cursor: pointer;
 	transition: .2s;
+}
+
+:where(button.bizproc-automation-popup-settings__btn-toggle) {
+	padding: 0;
+	border: 0;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	text-align: inherit;
+	text-transform: inherit;
+	background: none;
+	appearance: none;
 }
 
 .bizproc-automation-popup-settings__btn-toggle.--disabled {
@@ -625,6 +658,16 @@
 	--ui-icon-set__icon-color: var(--ui-color-base-35);
 }
 
+/* The cross is painted by the background of the inner icon, not by the button. */
+:where(button.bizproc-automation-popup-settings__condition-item_close) {
+	padding: 0;
+	border: 0;
+	font: inherit;
+	background: none;
+	cursor: pointer;
+	appearance: none;
+}
+
 .bizproc-automation-popup-settings__condition-text {
 	overflow: hidden;
 	padding: 0 3px;
@@ -648,6 +691,21 @@
 	flex: 1;
 	margin: 0 3px;
 	overflow: hidden;
+}
+
+/* A button lays its flex items out from the start of the cross axis; the former block stretched them. */
+:where(button.bizproc-automation-popup-settings__condition-item_content) {
+	align-items: normal;
+	padding: 0;
+	border: 0;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	text-align: inherit;
+	text-transform: inherit;
+	background: none;
+	cursor: pointer;
+	appearance: none;
 }
 
 .bizproc-automation-popup-settings__condition-switcher {
@@ -678,6 +736,15 @@
 	transition: .2s;
 }
 
+:where(button.bizproc-automation-popup-settings__condition-switcher_btn) {
+	border: 0;
+	font: inherit;
+	letter-spacing: inherit;
+	text-align: inherit;
+	cursor: pointer;
+	appearance: none;
+}
+
 .bizproc-automation-popup-settings__condition-switcher_btn.--active {
 	color: var(--ui-color-on-primary);
 	background: var(--ui-color-primary);
@@ -685,6 +752,92 @@
 
 .bizproc-automation-popup-settings__condition-selector:last-of-type .bizproc-automation-popup-settings__condition-switcher {
 	display: none;
+}
+
+/*
+	Focus ring of the legacy controls and of the fields of the condition window, on the same tokens as
+	the robot cards. The condition block, its folding box and the rows of the window clip whatever
+	sticks out of them: the controls flush with their edges draw the ring inside their box, the row
+	label and the "and/or" chips draw it right at their edge, in the room their margins leave. The
+	exact time disclosure of the delay popup draws it outside, in the padding of its option card.
+	The transitions of these controls would grow the ring out of the default medium outline, so it
+	appears and goes away at once.
+*/
+button.bizproc-automation-popup-settings-link:focus-visible,
+button.bizproc-automation-popup-settings__btn-toggle:focus-visible,
+button.bizproc-automation-popup-settings__condition-item_content:focus-visible,
+button.bizproc-automation-popup-settings__condition-item_close:focus-visible,
+button.bizproc-automation-popup-settings__condition-switcher_btn:focus-visible,
+button.bizproc-automation-popup-settings-dropdown:focus-visible,
+button.bizproc-automation-popup-select__chevron:focus-visible,
+.bizproc-automation-condition-form :is(input:not([type="hidden"]), select, textarea):focus-visible {
+	outline-width: var(--ui-focus-outline-width, 2px);
+	outline-style: solid;
+	outline-color: var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+	transition: none;
+}
+
+.bizproc-automation-popup-settings__transition-height-content .bizproc-automation-popup-settings-link:focus-visible,
+button.bizproc-automation-popup-settings__btn-toggle:focus-visible,
+button.bizproc-automation-popup-settings__condition-item_close:focus-visible,
+button.bizproc-automation-popup-settings-dropdown:focus-visible,
+.bizproc-automation-condition-form :is(input:not([type="hidden"]), select, textarea):focus-visible {
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+}
+
+/* An inset ring would cover the chips of the row and blend into the filled "and/or" chip. */
+button.bizproc-automation-popup-settings__condition-item_content:focus-visible,
+button.bizproc-automation-popup-settings__condition-switcher_btn:focus-visible {
+	outline-offset: 0;
+}
+
+/*
+	Fields of the delay popup: the text fields are flush with the clipping exact time row and the work
+	time checkboxes with the clipping edge of the form, so their ring is drawn inside, where it reads as
+	the frame of the checkbox. An inset ring would hide inside a radio; the radios sit in padded option
+	cards and get the outer one. The ring appears and goes away at once, as on the legacy controls.
+*/
+.bizproc-automation-delay-interval-form :is(input:not([type="hidden"]), select, textarea):focus-visible {
+	outline-width: var(--ui-focus-outline-width, 2px);
+	outline-style: solid;
+	outline-color: var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0));
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+	transition: none;
+}
+
+.bizproc-automation-delay-interval-form input[type="radio"]:focus-visible {
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+/*
+	The delay handle of a robot is a link-styled node made a button by DelayIntervalSelector. Its rows
+	clip whatever sticks out of them and leave no room around it, so the ring is drawn inside; while it
+	is shown, the handle takes side padding out of its margin, which keeps the ring off the text and
+	the handle where and as wide as it was. Its own transition would animate the ring and the padding.
+*/
+.bizproc-automation-popup-settings-link.bizproc-automation-delay-interval-basis[role="button"]:focus-visible {
+	margin: 0 2px;
+	padding: 0 4px 2px;
+	outline-width: var(--ui-focus-outline-width, 2px);
+	outline-style: solid;
+	outline-color: var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0));
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+	transition: none;
+}
+
+/*
+	The insert value handle is a span made a button by the inline selectors and the condition window. It
+	stands flush with the edge of the settings rows, which clip whatever sticks out of them, so the ring
+	is drawn inside its box, clear of the dots. The renderers of some activities turn its outline off and
+	animate the handle: the rule outweighs them, and the ring appears at once.
+*/
+.bizproc-automation-popup-select-dotted[role="button"]:focus-visible {
+	outline-width: var(--ui-focus-outline-width, 2px);
+	outline-style: solid;
+	outline-color: var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0));
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+	transition: none;
 }
 
 .bizproc-automation-popup-select-item {
@@ -695,6 +848,11 @@
 
 .bizproc-automation-popup-select-item:last-child {
 	margin: 0;
+}
+
+/* The options of the delay popup stand in a group: it keeps the gap the last of them had to the settings below. */
+.bizproc-automation-delay-interval-types:not(:last-child) {
+	margin-bottom: 4px;
 }
 
 .bizproc-automation-popup-select-item .bizproc-automation-popup-settings-title {
@@ -757,20 +915,45 @@
 .bizproc-automation-popup-select__chevron {
 	order: 9;
 	margin-left: auto;
-	opacity: 0.6;
 	cursor: pointer;
+}
+
+/*
+	The disclosure is a native button around the icon. Its opacity and turn live on the icon, so the
+	focus ring of the button is drawn at full strength; bizproc.automation repeats the former rules of
+	the icon on this class, hence the button keeps itself opaque and unturned explicitly.
+*/
+button.bizproc-automation-popup-select__chevron {
+	display: flex;
+	padding: 0;
+	border: 0;
+	color: inherit;
+	line-height: 1;
+	background: none;
+	opacity: 1;
+	transform: none;
+	appearance: none;
+}
+
+button.bizproc-automation-popup-select__chevron:is(:hover, .--active, .--disabled) {
+	opacity: 1;
+	transform: none;
+}
+
+.bizproc-automation-popup-select__chevron > .ui-icon-set {
+	opacity: 0.6;
 	transition: .2s;
 }
 
-.bizproc-automation-popup-select__chevron:hover {
+.bizproc-automation-popup-select__chevron:hover > .ui-icon-set {
 	opacity: 1;
 }
 
-.bizproc-automation-popup-select__chevron.--active {
+.bizproc-automation-popup-select__chevron.--active > .ui-icon-set {
 	transform: rotate(180deg);
 }
 
-.bizproc-automation-popup-select__chevron.--disabled {
+.bizproc-automation-popup-select__chevron.--disabled > .ui-icon-set {
 	opacity: 0.2;
 }
 

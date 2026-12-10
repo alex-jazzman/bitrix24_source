@@ -201,11 +201,10 @@ declare namespace BX.Call.Component.Ui {
 		onClick?: ((...args: any[]) => any) | undefined;
 		"onCorner-click"?: ((...args: any[]) => any) | undefined;
 	}>, {
-		size: number;
-		label: string;
 		testId: string;
 		testState: string;
 		testMeta: string;
+		label: string;
 		labelPosition: string;
 		disabled: boolean;
 		cornerDisabled: boolean;
@@ -213,6 +212,7 @@ declare namespace BX.Call.Component.Ui {
 		cornerReadonly: boolean;
 		square: boolean;
 		hug: boolean;
+		size: number;
 		width: number;
 		corner: boolean;
 		circle: boolean;
@@ -241,9 +241,9 @@ declare namespace BX.Call.Component.Ui {
 
 	const CallButtonSizes: Set<20 | 24 | 28 | 34 | 38 | 46 | 54>;
 
-	const CallButtonColors: Set<"none" | "blue" | "red" | "green" | "purple" | "transparent" | "transparent-blue" | "transparent-yellow" | "transparent-red" | "transparent-black" | "gradient" | "copilot" | "hangup">;
+	const CallButtonColors: Set<"blue" | "copilot" | "gradient" | "green" | "hangup" | "none" | "purple" | "red" | "transparent" | "transparent-black" | "transparent-blue" | "transparent-red" | "transparent-yellow">;
 
-	const CallButtonVariants: Set<"primary" | "tine" | "outline">;
+	const CallButtonVariants: Set<"outline" | "primary" | "tine">;
 
-	const CallButtonLabelPositions: Set<"inline" | "bottom" | "bottom-block">;
+	const CallButtonLabelPositions: Set<"bottom" | "bottom-block" | "inline">;
 }

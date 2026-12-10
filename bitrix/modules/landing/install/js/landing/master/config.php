@@ -180,7 +180,6 @@ return [
 		'main.core',
 		'ui.fonts.opensans',
 		'ui.design-tokens',
-		'main.polyfill.intersectionobserver',
 		'main.polyfill.customevent',
 		'ui.buttons',
 		'ui.common',

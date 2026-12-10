@@ -1664,9 +1664,11 @@ if (isset($arResult['QUOTE_ID']) && !empty($arResult['QUOTE_ID']))
 
 	// checkig access for operation
 	$userPermissionsService->item()->preloadPermissionAttributes(CCrmOwnerType::Quote, $arResult['QUOTE_ID']);
+	$canAddQuote = $userPermissionsService->entityType()->canAddItems(CCrmOwnerType::Quote);
 	foreach ($arResult['QUOTE_ID'] as $iQuoteId)
 	{
 		$arResult['QUOTE'][$iQuoteId]['EDIT'] = $userPermissionsService->item()->canUpdate(CCrmOwnerType::Quote, $iQuoteId);
+		$arResult['QUOTE'][$iQuoteId]['COPY'] = $arResult['QUOTE'][$iQuoteId]['EDIT'] && $canAddQuote;
 		$arResult['QUOTE'][$iQuoteId]['DELETE'] = $userPermissionsService->item()->canDelete(CCrmOwnerType::Quote, $iQuoteId);
 	}
 

@@ -20,13 +20,15 @@ import { TextStyle, Color } from '@tiptap/extension-text-style';
 import { Link } from '@tiptap/extension-link';
 import { InputRule } from '@tiptap/core';
 import { sanitizeUrl } from '../utils/url';
+import { rebaseInternalNoteLink } from '../utils/internal-link';
+import { withIndexedInlineStart } from './marked-run-index';
 import { Lexer } from 'marked';
 
-// Single `[text](url)` markdown link, not the `[[image ...]]` asset syntax (double bracket) —
+// Single `[text](url "title")` markdown link, not the `[[image ...]]` asset syntax (double bracket) —
 // the lookbehind rejects a `[` immediately before ours without consuming it (range.from must stay
 // exactly at the opening `[`, see @tiptap/core InputRule.ts `range.from = from - (match[0].length - text.length)`).
 // URL group stops at the first ')' or whitespace — full parenthesized URLs are handled on paste (P3.T2).
-const LINK_MD_INPUT_RULE = /(?<!\[)\[([^[\]\n]+)\]\(([^)\s]+)\)$/;
+const LINK_MD_INPUT_RULE = /(?<!\[)\[([^[\]\n]+)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)$/;
 
 function isInsideCodeBlock(state: Object): boolean
 {
@@ -57,11 +59,33 @@ function rangeHasCodeMark(state: Object, from: number, to: number): boolean
 }
 
 const LinkWithInputRule = Link.extend({
+	addOptions()
+	{
+		return {
+			...this.parent?.(),
+			// The router base of the circuit the document is being read in. See renderHTML below.
+			routerBase: '/note/',
+		};
+	},
 	// Base Link is inclusive when autolink is on, which makes typing at a link's end grow the link
 	// and traps the caret. Force non-inclusive: autolink still works via appendTransaction on whitespace.
 	inclusive()
 	{
 		return false;
+	},
+	// A link to a neighbouring article is saved as the combat address `/note/document/{id}/`, and the
+	// click handler of the editor turns it into a route of the SPA whatever the circuit. The address
+	// itself, though, is what the browser shows on hover, opens in a new tab and copies - and outside
+	// the workspace it leads a visitor to the login page. So under a public base the rendered anchor
+	// carries the address of that base. Only the rendering changes: the document keeps the combat
+	// address, which is the one the workspace saved and the one a moderator sees.
+	renderHTML({ HTMLAttributes })
+	{
+		const rebased = rebaseInternalNoteLink(HTMLAttributes.href, this.options.routerBase);
+
+		return this.parent?.({
+			HTMLAttributes: rebased === null ? HTMLAttributes : { ...HTMLAttributes, href: rebased },
+		});
 	},
 	// One-shot handoff to the floating popup: the range of a link just created by the markdown
 	// input rule. The popup consumes and clears it to suppress its own auto-open (see
@@ -81,6 +105,7 @@ const LinkWithInputRule = Link.extend({
 				handler: ({ state, range, match }) => {
 					const text = match[1];
 					const raw = match[2];
+					const title = match[3];
 					if (!text)
 					{
 						return null;
@@ -106,7 +131,9 @@ const LinkWithInputRule = Link.extend({
 					const { tr } = state;
 					const linkMarkType = state.schema.marks.link;
 					tr.insertText(text, range.from, range.to);
-					tr.addMark(range.from, range.from + text.length, linkMarkType.create({ href }));
+					tr.addMark(range.from, range.from + text.length, linkMarkType.create(
+						title === undefined ? { href } : { href, title },
+					));
 					tr.removeStoredMark(linkMarkType);
 					extension.storage.suppressPopupRange = { from: range.from, to: range.from + text.length };
 				},
@@ -228,6 +255,23 @@ const CleanOrderedList = OrderedList.extend({
 	},
 });
 
+// The first non-blank line of a task list, as the item pattern of the library sees it.
+const TASK_LIST_START = /^(?:[^\S\n]*\n)*[^\S\n]*[-+*][^\S\n]+\[[ xX]\][^\S\n]+/;
+const taskListTokenizer = TaskList.config.markdownTokenizer;
+
+// The library tokenizer splits the whole rest of the document into lines before it looks at the
+// first one, at every block: a large paste or import took seconds. A source that does not start
+// with a task item is refused before that, as the tokenizer would refuse it after.
+const LinearTaskList = TaskList.extend({
+	markdownTokenizer: {
+		...taskListTokenizer,
+		tokenize(src, tokens, lexer)
+		{
+			return TASK_LIST_START.test(src) ? taskListTokenizer.tokenize(src, tokens, lexer) : undefined;
+		},
+	},
+});
+
 const CustomHorizontalRule = HorizontalRule.extend({
 	renderHTML({ HTMLAttributes })
 	{
@@ -281,61 +325,288 @@ function isSafeColor(value): boolean
 	return false;
 }
 
+const COLOR_VALUE_MAX_LENGTH = 32;
+
+type ColorMarkerIndex = {
+	text: string,
+	length: number,
+	positions: Int32Array,
+	closes: Uint8Array,
+	matches: Int32Array,
+	tokenStarts: ?Int32Array,
+};
+
+/**
+ * Indexes every `{color:` / `{/color}` marker of `src` and, for each marker, the first closing marker
+ * at or after it that brings the nesting depth back to where it was before that marker. A token
+ * scanned from any point of the text closes exactly there, so one linear pass answers every later
+ * scan. Positions are stored as offsets from the end of the text: marked hands a tokenizer shrinking
+ * suffixes of one source, and an offset from the end stays the same in every one of them.
+ */
+function buildColorMarkerIndex(src: string): ColorMarkerIndex
+{
+	const positions = [];
+	const closes = [];
+	let at = src.indexOf('{');
+	while (at !== -1)
+	{
+		// Markers never overlap: each has its only `{` in front, so this walk sees the same markers
+		// as a char-by-char scan started anywhere outside a marker.
+		if (src.startsWith(COLOR_CLOSE, at))
+		{
+			positions.push(src.length - at);
+			closes.push(true);
+			at = src.indexOf('{', at + COLOR_CLOSE.length);
+		}
+		else if (src.startsWith(COLOR_OPEN, at))
+		{
+			positions.push(src.length - at);
+			closes.push(false);
+			at = src.indexOf('{', at + COLOR_OPEN.length);
+		}
+		else
+		{
+			at = src.indexOf('{', at + 1);
+		}
+	}
+
+	// Walking from the end, `balance` is (closing - opening) markers from marker k to the end. A scan
+	// that starts right before marker k closes on the nearest closing marker whose own balance equals
+	// the balance at k: past it the depth drops to zero for the first time.
+	const matches = new Int32Array(positions.length);
+	const nearestCloseByBalance = new Map();
+	let balance = 0;
+	for (let k = positions.length - 1; k >= 0; k--)
+	{
+		balance += closes[k] ? 1 : -1;
+		if (closes[k])
+		{
+			nearestCloseByBalance.set(balance, k);
+		}
+		matches[k] = nearestCloseByBalance.get(balance) ?? -1;
+	}
+
+	return {
+		text: src,
+		length: src.length,
+		positions: Int32Array.from(positions),
+		closes: Uint8Array.from(closes, Number),
+		matches,
+		tokenStarts: null,
+	};
+}
+
+// One index per marked token list: inside one inlineTokens() run every call gets a suffix of the same
+// text, so the index built on the first call serves the whole run.
+const colorMarkerIndexByTokens: WeakMap<Object, ColorMarkerIndex> = new WeakMap();
+
+function getColorMarkerIndex(src: string, tokens: ?Object): ColorMarkerIndex
+{
+	const canCache = Boolean(tokens) && typeof tokens === 'object';
+	const cached = canCache ? colorMarkerIndexByTokens.get(tokens) : null;
+	if (cached && cached.length >= src.length)
+	{
+		return cached;
+	}
+
+	const index = buildColorMarkerIndex(src);
+	if (canCache)
+	{
+		colorMarkerIndexByTokens.set(tokens, index);
+	}
+
+	return index;
+}
+
+// Offsets from the end decrease along the text: the first marker at or after `fromEnd` from the end.
+function findFirstMarker(index: ColorMarkerIndex, fromEnd: number): number
+{
+	let low = 0;
+	let high = index.positions.length;
+	while (low < high)
+	{
+		const middle = (low + high) >> 1;
+		if (index.positions[middle] > fromEnd)
+		{
+			low = middle + 1;
+		}
+		else
+		{
+			high = middle;
+		}
+	}
+
+	return low;
+}
+
+/**
+ * Position in `src` of the `{/color}` that closes a token whose inner text starts at `innerStart`,
+ * or -1 when the token is never closed.
+ */
+function findColorClose(src: string, innerStart: number, index: ColorMarkerIndex): number
+{
+	const first = findFirstMarker(index, src.length - innerStart);
+	if (first === index.positions.length || index.matches[first] === -1)
+	{
+		return -1;
+	}
+
+	return src.length - index.positions[index.matches[first]];
+}
+
+/**
+ * Index of the `}` that ends the color value of the `{color:` at the start of `src`, or -1 when there is
+ * none or the trimmed value is already longer than allowed. The length is checked while walking, so a
+ * run of openers with no `}` costs a short look-ahead per opener, not a scan to the end of the text.
+ */
+function findColorValueEnd(src: string, from: number = 0): number
+{
+	let firstVisible = -1;
+	for (let i = from + COLOR_OPEN.length; i < src.length; i++)
+	{
+		const char = src[i];
+		if (char === '}')
+		{
+			return i;
+		}
+
+		if (/\s/.test(char))
+		{
+			continue;
+		}
+
+		if (firstVisible === -1)
+		{
+			firstVisible = i;
+		}
+		else if (i - firstVisible >= COLOR_VALUE_MAX_LENGTH)
+		{
+			return -1;
+		}
+	}
+
+	return -1;
+}
+
+/**
+ * For every marker of the index, the first `{color:` at or after it that starts a token which really
+ * tokenizes, or -1. Built once per text, on the first start() that needs it.
+ */
+function getColorTokenStarts(index: ColorMarkerIndex): Int32Array
+{
+	if (index.tokenStarts)
+	{
+		return index.tokenStarts;
+	}
+
+	const { text } = index;
+	const tokenStarts = new Int32Array(index.positions.length);
+	let next = -1;
+	for (let k = index.positions.length - 1; k >= 0; k--)
+	{
+		if (!index.closes[k])
+		{
+			const at = text.length - index.positions[k];
+			const closeBrace = findColorValueEnd(text, at);
+			if (
+				closeBrace !== -1
+				&& text.slice(at + COLOR_OPEN.length, closeBrace).trim() !== ''
+				&& findColorClose(text, closeBrace + 1, index) !== -1
+			)
+			{
+				next = k;
+			}
+		}
+		tokenStarts[k] = next;
+	}
+	index.tokenStarts = tokenStarts;
+
+	return tokenStarts;
+}
+
+// The text and token list of the last tokenize() call. marked calls start() right after the
+// tokenizers failed on the same step, with that text minus its first char, so start() can reuse the
+// marker index of the run.
+let lastTokenizedText: ?string = null;
+let lastTokenizedTokens: ?Object = null;
+
+/**
+ * Where the next color token starts in `src`, or -1. Only an opener that really tokenizes is reported:
+ * cutting the text at an unclosed one changes nothing in the result, but makes marked run every inline
+ * start() over the rest of the text once per opener, which is quadratic on a long run of them.
+ */
+function findColorTokenStart(src: string): number
+{
+	// Not cleared here: the same tokenizer may be registered on the shared instance more than once, and
+	// each registration asks start() on the same step.
+	const previousText = lastTokenizedText;
+	const tokens = lastTokenizedTokens;
+	const isSameRun = previousText !== null
+		&& Boolean(tokens) && typeof tokens === 'object'
+		&& previousText.length === src.length + 1
+		&& previousText.charCodeAt(1) === src.charCodeAt(0)
+		&& previousText.charCodeAt(previousText.length - 1) === src.charCodeAt(src.length - 1);
+	if (!isSameRun)
+	{
+		return src.indexOf(COLOR_OPEN);
+	}
+
+	const index = getColorMarkerIndex(src, tokens);
+	const first = findFirstMarker(index, src.length);
+	const next = first === index.positions.length ? -1 : getColorTokenStarts(index)[first];
+	if (next === -1)
+	{
+		return -1;
+	}
+
+	const start = src.length - index.positions[next];
+
+	return src.startsWith(COLOR_OPEN, start) ? start : src.indexOf(COLOR_OPEN);
+}
+
 /**
  * Scans a `{color:VALUE}...{/color}` token at the start of `src`, matching the closing marker with
  * nesting support (a colored run may contain another colored run). Returns the color value, the raw
  * matched text and the inner markdown, or null when `src` does not start a balanced color token.
+ * `tokens` is the token list marked passes to the tokenizer; it keys the marker index of the text.
  */
-function scanColorToken(src): ?Object
+function scanColorToken(src: string, tokens: ?Object = null): ?Object
 {
 	if (!src.startsWith(COLOR_OPEN))
 	{
 		return null;
 	}
 
-	const closeBrace = src.indexOf('}', COLOR_OPEN.length);
+	const closeBrace = findColorValueEnd(src);
 	if (closeBrace === -1)
 	{
 		return null;
 	}
 
 	const color = src.slice(COLOR_OPEN.length, closeBrace).trim();
-	if (color === '' || color.length > 32)
+	if (color === '' || color.length > COLOR_VALUE_MAX_LENGTH)
 	{
 		return null;
 	}
 
 	const innerStart = closeBrace + 1;
-	let depth = 1;
-	let i = innerStart;
-	while (i < src.length)
+	let close = findColorClose(src, innerStart, getColorMarkerIndex(src, tokens));
+	if (close !== -1 && !src.startsWith(COLOR_CLOSE, close))
 	{
-		if (src.startsWith(COLOR_CLOSE, i))
-		{
-			depth -= 1;
-			if (depth === 0)
-			{
-				return {
-					color,
-					inner: src.slice(innerStart, i),
-					raw: src.slice(0, i + COLOR_CLOSE.length),
-				};
-			}
-			i += COLOR_CLOSE.length;
-			continue;
-		}
-
-		if (src.startsWith(COLOR_OPEN, i))
-		{
-			depth += 1;
-			i += COLOR_OPEN.length;
-			continue;
-		}
-
-		i += 1;
+		// The cached index belongs to another text: the token list was reused outside marked's contract.
+		close = findColorClose(src, innerStart, getColorMarkerIndex(src, null));
 	}
 
-	return null;
+	if (close === -1)
+	{
+		return null;
+	}
+
+	return {
+		color,
+		inner: src.slice(innerStart, close),
+		raw: src.slice(0, close + COLOR_CLOSE.length),
+	};
 }
 
 /**
@@ -378,12 +649,14 @@ const ColorTextStyle = TextStyle.extend({
 
 		start(src)
 		{
-			return src.indexOf(COLOR_OPEN);
+			return findColorTokenStart(src);
 		},
 
 		tokenize(src, tokens, helpers)
 		{
-			const parsed = scanColorToken(src);
+			lastTokenizedText = src;
+			lastTokenizedTokens = tokens;
+			const parsed = scanColorToken(src, tokens);
 			if (!parsed)
 			{
 				return null;
@@ -430,19 +703,30 @@ const ColorTextStyle = TextStyle.extend({
 	},
 });
 
-export function createFormattingExtensions(): Object[]
+// The stock start() of `++` and `==` searches the rest of the paragraph on every inline step.
+const IndexedUnderline = Underline.extend({
+	markdownTokenizer: withIndexedInlineStart(Underline.config.markdownTokenizer, '++'),
+});
+
+const IndexedHighlight = Highlight.extend({
+	markdownTokenizer: withIndexedInlineStart(Highlight.config.markdownTokenizer, '=='),
+});
+
+export function createFormattingExtensions({ routerBase = '/note/' }: { routerBase?: string } = {}): Object[]
 {
 	return [
 		Bold,
 		Italic,
 		Strike,
-		Underline,
+		IndexedUnderline,
+		// Inline code opts out of spellcheck: tokens, passwords and connection strings are what
+		// it usually holds.
 		Code.extend({
 			// Allow bold, italic, strike etc. to coexist with code mark (like GitHub).
 			// Default '_' excludes ALL marks; 'code link' only prevents code-in-code
 			// and link inside code (autolink would otherwise linkify URLs in code spans).
 			excludes: 'code link',
-		}),
+		}).configure({ HTMLAttributes: { spellcheck: 'false' } }),
 		CodeBlock,
 		Blockquote,
 		Callout,
@@ -450,16 +734,17 @@ export function createFormattingExtensions(): Object[]
 		BulletList,
 		CleanOrderedList,
 		SafeListItem,
-		TaskList,
+		LinearTaskList,
 		TaskItem.configure({ nested: true }),
 		CustomHorizontalRule,
 		ColorTextStyle,
 		Color.configure({ types: ['textStyle'] }),
-		Highlight.configure({ multicolor: true }),
+		IndexedHighlight.configure({ multicolor: true }),
 		Subscript,
 		Superscript,
 		Typography,
 		LinkWithInputRule.configure({
+			routerBase,
 			openOnClick: false,
 			autolink: true,
 			enableClickSelection: false,

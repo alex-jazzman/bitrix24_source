@@ -42,8 +42,8 @@ export class SpoilerNodeFormatter extends NodeFormatter
 			after({ element }: AfterCallbackOptions): HTMLElement {
 				const [summary, ...content] = element.children;
 
-				element.appendChild(summary);
-				element.appendChild(
+				Dom.append(summary, element);
+				Dom.append(
 					Dom.create({
 						tag: 'div',
 						attrs: {
@@ -56,6 +56,7 @@ export class SpoilerNodeFormatter extends NodeFormatter
 							...content,
 						],
 					}),
+					element,
 				);
 
 				return element;

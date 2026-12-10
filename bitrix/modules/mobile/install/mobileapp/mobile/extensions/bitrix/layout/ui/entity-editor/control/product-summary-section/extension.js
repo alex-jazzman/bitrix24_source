@@ -6,6 +6,7 @@ jn.define('layout/ui/entity-editor/control/product-summary-section', (require, e
 	const { isEqual } = require('utils/object');
 	const { EntityEditorBaseControl } = require('layout/ui/entity-editor/control/base');
 	const { Money } = require('money');
+	const { Typography } = require('tokens');
 
 	/**
 	 * @class ProductSummarySection
@@ -123,7 +124,7 @@ jn.define('layout/ui/entity-editor/control/product-summary-section', (require, e
 					Text({
 						text: Money.create(this.state.total).formatted,
 						style: {
-							fontSize: 16,
+							fontSize: Typography.text3.getValue().fontSize,
 							fontWeight: 'bold',
 							color: AppTheme.colors.base1,
 						},
@@ -253,8 +254,7 @@ jn.define('layout/ui/entity-editor/control/product-summary-section', (require, e
 				},
 				addButtonText: {
 					color: AppTheme.colors.base2,
-					fontSize: 16,
-					fontWeight: '500',
+					...Typography.text3Accent.getValue(),
 				},
 				productWrapper: (readOnly) => ({
 					paddingTop: readOnly ? 8 : 12,
@@ -269,11 +269,11 @@ jn.define('layout/ui/entity-editor/control/product-summary-section', (require, e
 				},
 				productTitle: {
 					color: AppTheme.colors.base5,
-					fontSize: 10,
+					...Typography.text7.getValue(),
 				},
 				productPriceTitle: {
 					color: AppTheme.colors.base5,
-					fontSize: 10,
+					...Typography.text7.getValue(),
 				},
 				productContent: {
 					flexDirection: 'row',
@@ -289,7 +289,7 @@ jn.define('layout/ui/entity-editor/control/product-summary-section', (require, e
 				},
 				productCountText: {
 					color: AppTheme.colors.accentMainLinks,
-					fontSize: 16,
+					...Typography.text3.getValue(),
 				},
 				separator: {
 					flex: 1,
@@ -300,7 +300,7 @@ jn.define('layout/ui/entity-editor/control/product-summary-section', (require, e
 				},
 				productCurrency: {
 					color: AppTheme.colors.base4,
-					fontSize: 16,
+					...Typography.text3.getValue(),
 				},
 			};
 		}

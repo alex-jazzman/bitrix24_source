@@ -25,6 +25,8 @@
 .tasks-compact-card-container {
 	position: relative;
 	padding: 24px;
+	container-type: inline-size;
+	container-name: tasks-card;
 }
 
 .tasks-compact-card {
@@ -113,17 +115,17 @@
 	pointer-events: none;
 }
 
-/* Reflow for narrow viewports (WCAG 1.4.10): override main.popup inline width and
-   let footer, chips and field rows wrap/stack so nothing overflows the popup. */
+/* Reflow for narrow viewports (WCAG 1.4.10): the popup is not inside the card container,
+   so its main.popup inline width still has to be overridden by the viewport. */
 @media (max-width: 600px) {
 	.tasks-compact-card-popup {
 		width: min(580px, calc(100vw - 20px)) !important;
 	}
+}
 
-	.tasks-compact-card-popup .b24-field-list {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
+/* Reflow inside a narrow card (WCAG 1.4.10): let footer chips and buttons wrap
+   so nothing overflows the popup. */
+@container tasks-card (max-width: 520px) {
 	.tasks-compact-card-chips {
 		flex-wrap: wrap;
 	}

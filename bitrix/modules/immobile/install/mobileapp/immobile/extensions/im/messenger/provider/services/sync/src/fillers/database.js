@@ -6,6 +6,7 @@ jn.define('im/messenger/provider/services/sync/fillers/database', (require, expo
 	const { clone } = require('utils/object');
 	const { PerfPoint } = require('debug/prism');
 	const { EventType, ComponentCode, WaitingEntity } = require('im/messenger/const');
+	const { Feature } = require('im/messenger/lib/feature');
 	const { MessengerEmitter } = require('im/messenger/lib/emitter');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { ChatDataProvider } = require('im/messenger/provider/data');
@@ -105,8 +106,15 @@ jn.define('im/messenger/provider/services/sync/fillers/database', (require, expo
 			await this.fillDialogues(syncListResult);
 			await this.fillReactions(syncListResult);
 			await this.fillMessages(syncListResult);
+			// ORDER INVARIANT: processClearChatHistory must run strictly AFTER fillFiles and fillMessages.
+			// The clear picks its path by what the chat keeps above the border, and a message this very
+			// answer brings counts: run before the answer is written, a chat that survives is taken for an
+			// emptied one, and the whole path takes down the attachment of the message about to arrive.
+			// Do not reorder these calls.
+			await this.processClearChatHistory(syncListResult.chatSync.hiddenHistoryChats, syncListResult);
 			await this.fillCommentInfo(syncListResult);
 			await this.fillPins(syncListResult);
+			await this.fillPersonalPins(syncListResult);
 			await this.fillRecent(syncListResult);
 			await this.fillCopilot(syncListResult);
 		}
@@ -381,6 +389,85 @@ jn.define('im/messenger/provider/services/sync/fillers/database', (require, expo
 			if (!Type.isArray(completeDeletedMessagesIds))
 			{
 				await this.pinMessageRepository.deleteByMessageIdList(Object.values(completeDeletedMessagesIds));
+			}
+		}
+
+		/**
+		 * The personal rows lie in tables of their own, so the shared set is never touched from here
+		 * and the other way round (CONTRACT-DTO-03).
+		 *
+		 * @param {SyncListResult} syncListResult
+		 * @return {Promise<void>}
+		 */
+		async fillPersonalPins(syncListResult)
+		{
+			// boundary of the personal pin switch (CONTRACT-FEAT-01): with the flag down nothing
+			// personal is written, and nothing personal is deleted either - the rows already stored
+			// wait for the flag to come back up
+			if (!Feature.isPersonalPinAvailable)
+			{
+				return;
+			}
+
+			const { personalPins, personalPinSync, additionalMessages, messageSync } = syncListResult;
+			if (Type.isNil(personalPinSync))
+			{
+				return;
+			}
+
+			await this.fillAddedPersonalPins(personalPins, personalPinSync.addedPins, additionalMessages);
+			await this.fillDeletedPersonalPins(personalPinSync.deletedPins, messageSync?.completeDeletedMessages);
+		}
+
+		/**
+		 * @param {Array<SyncRawPin> | undefined} personalPins
+		 * @param {Array<number> | Record<number, number> | undefined} addedPinsIds
+		 * @param {Array<SyncRawMessage> | undefined} additionalMessages
+		 * @return {Promise<void>}
+		 */
+		async fillAddedPersonalPins(personalPins, addedPinsIds, additionalMessages)
+		{
+			if (!Type.isArrayFilled(personalPins) || Type.isNil(addedPinsIds))
+			{
+				return;
+			}
+
+			const { addedPins, additionalPinMessages } = this.prepareAddedPins(
+				personalPins,
+				addedPinsIds,
+				additionalMessages ?? [],
+			);
+
+			if (!Type.isArrayFilled(addedPins))
+			{
+				return;
+			}
+
+			await this.personalPinMessageRepository.saveFromRest(addedPins, additionalPinMessages);
+		}
+
+		/**
+		 * @param {Array<number> | Record<number, number> | undefined} deletedPinsIds
+		 * @param {Array<number> | Record<number, number> | undefined} completeDeletedMessagesIds
+		 * @return {Promise<void>}
+		 */
+		async fillDeletedPersonalPins(deletedPinsIds, completeDeletedMessagesIds)
+		{
+			const pinIdList = Type.isNil(deletedPinsIds) ? [] : Object.values(deletedPinsIds);
+			if (Type.isArrayFilled(pinIdList))
+			{
+				await this.personalPinMessageRepository.deletePinsByIdList(pinIdList);
+			}
+
+			// a message gone for everybody takes the personal marks on it along, whether or not their
+			// own rows of the journal made it into this page
+			const deletedMessageIdList = Type.isNil(completeDeletedMessagesIds)
+				? []
+				: Object.values(completeDeletedMessagesIds)
+			;
+			if (Type.isArrayFilled(deletedMessageIdList))
+			{
+				await this.personalPinMessageRepository.deleteByMessageIdList(deletedMessageIdList);
 			}
 		}
 

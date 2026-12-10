@@ -8,13 +8,22 @@ use Bitrix\Disk\AttachedObject;
 use Bitrix\Disk\Configuration as DiskConfiguration;
 use Bitrix\Disk\Driver;
 use Bitrix\Disk\File;
+use Bitrix\Disk\FilePicker\FileTypeClassifier;
+use Bitrix\Disk\FilePicker\Filter;
 use Bitrix\Disk\FilePicker\SignedConfig;
 use Bitrix\Disk\FilePicker\SignedConfigBuilder;
+use Bitrix\Disk\Internals\ObjectTable;
+use Bitrix\Disk\Internals\StorageTable;
+use Bitrix\Disk\QuickAccess\FileDataParameterService;
 use Bitrix\Disk\Uf\FileUserType;
 use Bitrix\Disk\Uf\Integration\DiskUploaderController;
 use Bitrix\Disk\UrlManager;
 use Bitrix\Main\Loader;
 use Bitrix\Main\ObjectException;
+use Bitrix\Main\ORM\Fields\Relations\Reference;
+use Bitrix\Main\ORM\Query\Join;
+use Bitrix\Note\Internal\Integration\Disk\Mirror\NoteMirrorProxyType;
+use Bitrix\Main\Type\DateTime;
 
 /**
  * The module's only door to Disk files: everything about picking, attaching and describing a Disk
@@ -24,8 +33,11 @@ use Bitrix\Main\ObjectException;
  * Nothing here decides anything about access. Rights on the file are always Disk's answer — either
  * through {@see DocumentConnector} for an attached file, or through the file's own security context
  * for one that is not attached yet.
+ *
+ * Not final for the sake of one seam, {@see attachObject()}: Disk's attachToEntity() is final itself, and
+ * a refused attach cannot be produced against a real Disk on demand.
  */
-final class DiskGateway
+class DiskGateway
 {
 	/**
 	 * How long a signed picker config stays usable. Disk enforces it on redemption; without one the
@@ -46,10 +58,23 @@ final class DiskGateway
 	 */
 	public const MAX_ATTACHMENTS_PER_DOCUMENT = 500;
 
+	/**
+	 * Fallback name of Disk's quick-access parameter, for the case their class is not there to be
+	 * asked. The name is only ever used to REMOVE the parameter, so a stale literal cannot widen
+	 * access - it would leave the parameter in place, and the test asserting its absence says so.
+	 */
+	private const QUICK_ACCESS_PARAMETER_FALLBACK = '_efd';
+
+	/** Leaves out the attachments of note mirrors, see {@see mirrorStorageReferences()}. */
+	private const MIRROR_EXCLUSION_FILTER = ['!=NOTE_MIRROR_STORAGE.ENTITY_TYPE' => NoteMirrorProxyType::class];
+
 	public function __construct(
 		// A default rather than a constant used directly, so it can be lowered where creating five
 		// hundred files to reach it is not an option.
 		private readonly int $maxAttachmentsPerDocument = self::MAX_ATTACHMENTS_PER_DOCUMENT,
+		// Whether the urls of an attachment may carry Disk's quick-access descriptor.
+		// Off for the public circuit, see stripQuickAccessParameter().
+		private readonly bool $quickAccessAllowed = true,
 	)
 	{
 	}
@@ -72,9 +97,10 @@ final class DiskGateway
 	 * Signed picker configuration bound to the user and the current site. The scope is decided here,
 	 * on the server, so the client cannot widen it.
 	 *
+	 * @param bool $single One file and no more, whatever $maxItems says.
 	 * @return array<string, mixed>|null Null when Disk refused to sign the payload.
 	 */
-	public function buildPickerConfig(int $userId, int $maxItems): ?array
+	public function buildPickerConfig(int $userId, int $maxItems, bool $single = false): ?array
 	{
 		if (!$this->isAvailable())
 		{
@@ -82,8 +108,8 @@ final class DiskGateway
 		}
 
 		$result = SignedConfigBuilder::create()
-			->setSelectionMode(SignedConfig::SELECTION_MODE_MULTIPLE)
-			->setMaxItems($maxItems)
+			->setSelectionMode($single ? SignedConfig::SELECTION_MODE_SINGLE : SignedConfig::SELECTION_MODE_MULTIPLE)
+			->setMaxItems($single ? 1 : $maxItems)
 			->setExpiresAt(time() + self::PICKER_CONFIG_TTL_SEC)
 			// No file-type filter of our own: which sources and formats are offered is the picker's
 			// behaviour, and narrowing it here would silently diverge from Disk.
@@ -141,9 +167,15 @@ final class DiskGateway
 		{
 			$filter['@OBJECT_ID'] = $objectIds;
 		}
+		$filter += self::MIRROR_EXCLUSION_FILTER;
 
 		$attachments = [];
-		foreach (AttachedObject::getModelList(['select' => ['*'], 'filter' => $filter]) as $attachedObject)
+		$attachedObjects = AttachedObject::getModelList([
+			'select' => ['*'],
+			'filter' => $filter,
+			'runtime' => $this->mirrorStorageReferences(),
+		]);
+		foreach ($attachedObjects as $attachedObject)
 		{
 			// A document may hold several attachments of the same file (the same token pasted twice).
 			// They answer the permission question identically, so any of them will do for reading.
@@ -151,6 +183,89 @@ final class DiskGateway
 		}
 
 		return $attachments;
+	}
+
+	/**
+	 * Attachments of the document made at the moment given or later.
+	 *
+	 * @return list<int> attachedObjectIds
+	 */
+	public function attachedSince(int $documentId, DateTime $since): array
+	{
+		if ($documentId <= 0 || !$this->isAvailable())
+		{
+			return [];
+		}
+
+		$ids = [];
+		$attachments = AttachedObject::getModelList([
+			'select' => ['ID'],
+			'filter' => [
+				'=ENTITY_TYPE' => $this->resolveStoredEntityType(),
+				'=ENTITY_ID' => $documentId,
+				'>=CREATE_TIME' => $since,
+			] + self::MIRROR_EXCLUSION_FILTER,
+			'runtime' => $this->mirrorStorageReferences(),
+		]);
+		foreach ($attachments as $attachedObject)
+		{
+			$ids[] = (int)$attachedObject->getId();
+		}
+
+		return $ids;
+	}
+
+	/**
+	 * The objects the user may read on Disk, of those asked about. No more than a document may hold attached are
+	 * looked at: the rest are not readable for the answer, whatever Disk would say about them.
+	 *
+	 * @param int[] $objectIds
+	 * @return list<int>
+	 */
+	public function readableBy(int $userId, array $objectIds): array
+	{
+		if ($objectIds === [] || $userId <= 0 || !$this->isAvailable())
+		{
+			return [];
+		}
+
+		$asked = array_slice(array_values(array_unique($objectIds)), 0, $this->maxAttachmentsPerDocument);
+		$readable = [];
+		foreach ($this->loadFiles($asked) as $objectId => $file)
+		{
+			$storage = $file->getStorage();
+			if ($storage !== null && $file->canRead($storage->getSecurityContext($userId)))
+			{
+				$readable[] = $objectId;
+			}
+		}
+
+		return $readable;
+	}
+
+	/**
+	 * The Disk file to import, when the user may download it. The import hands over the file's bytes, so
+	 * the right asked is the one Disk's own download asks, not reading: a file shared for viewing only stays
+	 * out of reach.
+	 *
+	 * @return DiskImportFile|null Null when Disk is not there, the object is not a file or the user may not
+	 *   download it.
+	 */
+	public function findImportFile(int $userId, int $objectId): ?DiskImportFile
+	{
+		if ($userId <= 0 || $objectId <= 0 || !$this->isAvailable())
+		{
+			return null;
+		}
+
+		$file = $this->loadFiles([$objectId])[$objectId] ?? null;
+		$storage = $file?->getStorage();
+		if ($storage === null || !$file->canDownload($storage->getSecurityContext($userId)))
+		{
+			return null;
+		}
+
+		return new DiskImportFile((int)$file->getFileId(), (string)$file->getName());
 	}
 
 	/**
@@ -230,7 +345,66 @@ final class DiskGateway
 			];
 		}
 
+		return $this->quickAccessAllowed ? $attributes : $this->stripQuickAccessParameter($attributes);
+	}
+
+	/**
+	 * Removes Disk's quick-access descriptor from every url of the described attachments.
+	 *
+	 * The descriptor is a signed self-sufficient pass to the bytes of the file: it is intercepted
+	 * before the prologue (disk/tools/uf.php), lives about a week and is never asked whether the
+	 * link that produced it still works. Left in place, "a revoke takes effect at once" would stop
+	 * being true for files - a saved address would keep serving them for days after the link was
+	 * put out.
+	 *
+	 * Stripping is done here, on the consumer side, and does not rely on a setting of the stand: the
+	 * parameter is added by Disk unconditionally for an attached object, and nothing in their api
+	 * asks for a description without it.
+	 *
+	 * Every string is walked, not just the three url fields: the same address is repeated inside
+	 * viewerAttrs (the viewer builds its own download button from it), and one place left carrying
+	 * the descriptor is the whole removal undone.
+	 *
+	 * @param array<int, array<string, mixed>> $attributes
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function stripQuickAccessParameter(array $attributes): array
+	{
+		$pattern = '/([?&])' . preg_quote($this->getQuickAccessParameterName(), '/') . '=[^&#]*/';
+
+		array_walk_recursive(
+			$attributes,
+			static function (&$value) use ($pattern): void {
+				if (!is_string($value) || $value === '')
+				{
+					return;
+				}
+
+				// The separator of the removed parameter is kept when it opened the query, so the
+				// parameter following it does not lose its '?'.
+				$stripped = preg_replace_callback(
+					$pattern,
+					static fn(array $matches): string => $matches[1] === '?' ? '?' : '',
+					$value,
+				);
+				if ($stripped === null)
+				{
+					return;
+				}
+
+				$value = rtrim((string)preg_replace(['/\?&+/', '/&{2,}/'], ['?', '&'], $stripped), '?&');
+			},
+		);
+
 		return $attributes;
+	}
+
+	private function getQuickAccessParameterName(): string
+	{
+		return $this->isAvailable() && defined(FileDataParameterService::class . '::PARAMETER_NAME')
+			? (string)FileDataParameterService::PARAMETER_NAME
+			: self::QUICK_ACCESS_PARAMETER_FALLBACK
+		;
 	}
 
 	/**
@@ -247,29 +421,75 @@ final class DiskGateway
 	 * The document's ceiling ({@see MAX_ATTACHMENTS_PER_DOCUMENT}) is held here for the same reason: it
 	 * is the one place both callers pass through.
 	 *
+	 * Reports what the document actually holds of what was asked for — an object attached here and an
+	 * object that was already attached alike, each with the kind of block it belongs in. The picker
+	 * needs that report to build the blocks, and the kind is Disk's own answer, read by the very
+	 * classifier their picker sorts its files with. An object the actor cannot read, and one the ceiling
+	 * left no room for, is absent from the report exactly as it is absent from the attachments. The
+	 * projection sync asks for the same work and ignores the report.
+	 *
+	 * An attach Disk refused is absent from the report too. Of those, the ones the actor could read are
+	 * named in $failed: for them the refusal is a failure, not the ordinary "unavailable" answer.
+	 *
 	 * @param int[] $objectIds
+	 * @param int[]|null $failed Filled with the readable objects Disk did not attach.
+	 * @return array<int, array{objectId: int, assetType: string}>
 	 */
-	public function attach(int $documentId, array $objectIds, int $actorId): void
+	public function attach(int $documentId, array $objectIds, int $actorId, ?array &$failed = null): array
 	{
+		$failed = [];
+
 		if ($objectIds === [] || $documentId <= 0 || $actorId <= 0 || !$this->isAvailable())
 		{
-			return;
+			return [];
 		}
 
 		// Every attachment of the document, not just the ones asked about: what is already there is what
 		// decides how much room is left. The row set is bounded by the ceiling itself.
 		$existing = $this->listAttachments($documentId);
-		$objectIds = array_values(array_diff($objectIds, array_keys($existing)));
 		$room = $this->maxAttachmentsPerDocument - count($existing);
-		if ($objectIds === [] || $room <= 0)
-		{
-			return;
-		}
+		$classifier = new FileTypeClassifier();
+		$attached = [];
 
-		$objectIds = array_slice($objectIds, 0, $room);
+		$requested = array_values(array_unique($objectIds));
 
-		foreach ($this->loadFiles($objectIds) as $file)
+		// What is loaded is bounded before the query, not inside the loop: the projection sync asks with
+		// whatever the document's text holds, and an import or a REST write can put thousands of tokens
+		// there. Already attached ids are bounded by the document's ceiling, new ones by the room left.
+		$known = array_values(array_intersect($requested, array_keys($existing)));
+		$fresh = array_slice(array_values(array_diff($requested, array_keys($existing))), 0, max($room, 0));
+		$files = $this->loadFiles([...$known, ...$fresh]);
+
+		// The order of the report is the order that was asked for: the picker builds the blocks in it,
+		// and the order the files come back from Disk in is not the order the reader chose them in.
+		foreach ($requested as $objectId)
 		{
+			$file = $files[$objectId] ?? null;
+			if ($file === null)
+			{
+				continue;
+			}
+
+			// Already attached: nothing to do and nothing to spend room on, but the document holds the
+			// file, so the block for it is as good as any other.
+			if (isset($existing[$objectId]))
+			{
+				$attached[] = ['objectId' => $objectId, 'assetType' => $this->resolveAssetType($classifier, $file)];
+
+				continue;
+			}
+
+			// A mirror is attached by its own gateway only: a token naming it is as unavailable as any unreadable file.
+			if ($this->isMirrorObject($file))
+			{
+				continue;
+			}
+
+			if ($room <= 0)
+			{
+				continue;
+			}
+
 			$storage = $file->getStorage();
 			if ($storage === null)
 			{
@@ -282,26 +502,144 @@ final class DiskGateway
 				continue;
 			}
 
-			$file->attachToEntity(
-				[
-					'id' => $documentId,
-					'type' => DocumentConnector::ENTITY_TYPE,
-				],
-				[
-					// Read access is what a document needs from an attachment, and it is all this grants.
-					// Both write flags stay off, and `isEditable` is the one that matters more than it looks:
-					// Disk reads it before it reads `createdBy` (see AttachedObject::canUpdate), so writing
-					// down "the person attaching could edit this file" would keep answering yes long after
-					// that stopped being true — the owner revokes their rights on Disk, and the attachment
-					// still lets them write to the file, for as long as the document holds it. `allowEdit` is
-					// the other half of the same question: it would hand writing to everyone with EDIT on the
-					// document. Editing a Disk file happens in Disk, where the rights are asked as they are.
-					'isEditable' => false,
-					'allowEdit' => false,
-					'createdBy' => $actorId,
-				],
-			);
+			if (!$this->attachObject($file, $documentId, $actorId))
+			{
+				$failed[] = $objectId;
+
+				continue;
+			}
+
+			$room--;
+			$attached[] = ['objectId' => $objectId, 'assetType' => $this->resolveAssetType($classifier, $file)];
 		}
+
+		return $attached;
+	}
+
+	/**
+	 * Attaches to a copy of a document the Disk objects its original holds, without asking the actor's
+	 * rights on the files.
+	 *
+	 * The audience is not wider than before: the copy gets the access of the very place the original
+	 * lives in, and anyone who may copy the original may already edit it and so hand the same files to the
+	 * same readers. What makes that hold is the narrowing here - only an object attached to the original
+	 * by our own connector is lent, and with both write flags off, as in {@see attach()}.
+	 *
+	 * Shares the document's ceiling with {@see attach()} and is idempotent the same way.
+	 *
+	 * @param int[] $objectIds
+	 * @param bool $isNewDocument The copy was created in this transaction and holds nothing yet, so its
+	 *   attachments are not read before attaching.
+	 * @return int[] The asked-for objects the copy holds after the call, in the order asked.
+	 */
+	public function attachBorrowed(
+		int $documentId,
+		int $sourceDocumentId,
+		array $objectIds,
+		int $actorId,
+		bool $isNewDocument = false,
+	): array
+	{
+		if ($objectIds === [] || $documentId <= 0 || $sourceDocumentId <= 0 || $actorId <= 0 || !$this->isAvailable())
+		{
+			return [];
+		}
+
+		$requested = array_values(array_unique(array_map('intval', $objectIds)));
+		$existing = $isNewDocument ? [] : $this->listAttachments($documentId);
+		$lendable = array_keys($this->listAttachments($sourceDocumentId, $requested));
+		$room = $this->maxAttachmentsPerDocument - count($existing);
+
+		$fresh = array_slice(
+			array_values(array_diff(array_intersect($requested, $lendable), array_keys($existing))),
+			0,
+			max($room, 0),
+		);
+		foreach ($this->loadFiles($fresh) as $file)
+		{
+			if (!$this->isMirrorObject($file))
+			{
+				$this->attachObject($file, $documentId, $actorId);
+			}
+		}
+
+		$held = $this->listAttachments($documentId, $requested);
+
+		return array_values(array_filter(
+			$requested,
+			static fn(int $objectId): bool => isset($held[$objectId]),
+		));
+	}
+
+	/**
+	 * Mirrors of note files are attached on behalf of the system user and are not attachments of the text:
+	 * the sync must neither count nor detach them, and nothing else may lend or attach them.
+	 *
+	 * The storage is told by its type inside the very query rather than by an id looked up first: the storage
+	 * may be created by a concurrent request between the lookup and the query. The join is a left one, so an
+	 * attachment whose object is gone is still listed and can be detached.
+	 *
+	 * @return list<Reference>
+	 */
+	private function mirrorStorageReferences(): array
+	{
+		return [
+			(new Reference('NOTE_MIRROR_OBJECT', ObjectTable::class, Join::on('this.OBJECT_ID', 'ref.ID')))
+				->configureJoinType(Join::TYPE_LEFT),
+			(new Reference(
+				'NOTE_MIRROR_STORAGE',
+				StorageTable::class,
+				Join::on('this.NOTE_MIRROR_OBJECT.STORAGE_ID', 'ref.ID'),
+			))->configureJoinType(Join::TYPE_LEFT),
+		];
+	}
+
+	private function isMirrorObject(File $file): bool
+	{
+		return $file->getStorage()?->getEntityType() === NoteMirrorProxyType::class;
+	}
+
+	/**
+	 * The one place a Disk object gets attached to a document.
+	 */
+	protected function attachObject(File $file, int $documentId, int $actorId): bool
+	{
+		$attachedObject = $file->attachToEntity(
+			[
+				'id' => $documentId,
+				'type' => DocumentConnector::ENTITY_TYPE,
+			],
+			[
+				// Read access is what a document needs from an attachment, and it is all this grants.
+				// Both write flags stay off, and `isEditable` is the one that matters more than it looks:
+				// Disk reads it before it reads `createdBy` (see AttachedObject::canUpdate), so writing
+				// down "the person attaching could edit this file" would keep answering yes long after
+				// that stopped being true: the owner revokes their rights on Disk, and the attachment
+				// still lets them write to the file, for as long as the document holds it. `allowEdit` is
+				// the other half of the same question: it would hand writing to everyone with EDIT on the
+				// document. Editing a Disk file happens in Disk, where the rights are asked as they are.
+				'isEditable' => false,
+				'allowEdit' => false,
+				'createdBy' => $actorId,
+			],
+		);
+
+		return $attachedObject !== null;
+	}
+
+	/**
+	 * Which kind of block a Disk file belongs in. The map lives here and nowhere else: the web picker
+	 * used to hold one of its own, and two maps of the same thing drift apart the moment Disk adds a
+	 * kind. Everything Disk does not call a picture or a video is a plain file block.
+	 */
+	private function resolveAssetType(FileTypeClassifier $classifier, File $file): string
+	{
+		return match ($classifier->classify($file))
+		{
+			Filter::TYPE_IMAGE => 'image',
+			Filter::TYPE_VIDEO => 'video',
+			default => 'file',
+		};
 	}
 
 	/**
@@ -336,7 +674,7 @@ final class DiskGateway
 
 		$attachedObjectIds = [];
 		$attachments = AttachedObject::getModelList([
-			'select' => ['*'],
+			'select' => ['ID'],
 			'filter' => [
 				'=ENTITY_TYPE' => $this->resolveStoredEntityType(),
 				'@ENTITY_ID' => $documentIds,

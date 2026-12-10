@@ -126,6 +126,12 @@ $userGroups = $user->GetUserGroupArray();
 $currentUserId = (int)$user->getId();
 $startRequestParameters = array_merge($request->getPostList()->toArray(), $request->getFileList()->toArray());
 
+$manualStartContext = \Bitrix\Bizproc\Starter\Dto\ContextDto::manualWebEntry(
+	'bizproc',
+	\Bitrix\Bizproc\Starter\Enum\ManualStartSurface::StartForm,
+);
+$manualStartAccess = new \Bitrix\Bizproc\Internal\Service\WorkflowTemplate\ManualStartAccessService();
+
 switch ($action)
 {
 	case 'GET_TEMPLATES':
@@ -133,27 +139,41 @@ switch ($action)
 			$currentUserId,
 			$documentType,
 			$documentId,
-			['UserGroups' => $userGroups, 'DocumentStates' => $documentStates]
+			['UserGroups' => $userGroups, 'DocumentStates' => $documentStates],
+			$manualStartContext,
 		);
 		$sendData(['templates' => $templates]);
 		break;
 
 	case 'START_WORKFLOW':
 		$templateId = (int)$request->getPost('template_id');
+		$startCheckParameters = [
+			'UserGroups' => $userGroups,
+			'DocumentStates' => $documentStates,
+			'WorkflowTemplateId' => $templateId,
+		];
 
-		if (
-			$templateId <= 0
-			|| !CBPDocument::CanUserOperateDocument(
-				CBPCanUserOperateOperation::StartWorkflow,
-				$currentUserId,
-				$documentId,
-				[
-					'UserGroups' => $userGroups,
-					'DocumentStates' => $documentStates,
-					'WorkflowTemplateId' => $templateId,
-				]
+		$isStartAllowed =
+			$templateId > 0
+			&& (
+				$manualStartAccess->isPolicyApplied($templateId, $documentType, $manualStartContext)
+					? $manualStartAccess->canStart(
+						$currentUserId,
+						$templateId,
+						$documentType,
+						$documentId,
+						$startCheckParameters,
+					)
+					: CBPDocument::CanUserOperateDocument(
+						CBPCanUserOperateOperation::StartWorkflow,
+						$currentUserId,
+						$documentId,
+						$startCheckParameters,
+					)
 			)
-		)
+		;
+
+		if (!$isStartAllowed)
 		{
 			$sendError('Access Denied!');
 		}

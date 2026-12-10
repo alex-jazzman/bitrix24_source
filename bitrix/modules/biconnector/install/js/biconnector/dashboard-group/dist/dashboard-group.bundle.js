@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core_events, main_popup, ui_vue3, main_core, ui_vue3_vuex, ui_iconSet_api_vue, ui_notification, biconnector_errorMessage, ui_entitySelector, ui_iconSet_api_core, ui_vue3_components_button, ui_vue3_directives_hint) {
+(function (exports, main_core, main_core_events, main_popup, ui_vue3, ui_a11y, ui_vue3_vuex, ui_iconSet_api_vue, ui_notification, biconnector_errorMessage, ui_entitySelector, ui_iconSet_api_core, ui_vue3_components_button, ui_vue3_directives_hint) {
 	'use strict';
 
 	const GroupType = {
@@ -218,8 +218,815 @@ this.BX = this.BX || {};
 		}
 	}
 
+	const DIALOG_HEIGHT$2 = 370;
+	const ADD_BUTTON_ID = 'biconnector-dashboard-group-add-dashboard';
+	// The gap the popup keeps under its button and above the bottom edge of the screen.
+	const SCREEN_MARGIN = 16;
+	const MIN_DIALOG_HEIGHT = 120;
+
+	/**
+	 * The selector opens under its button and is never moved above it, so on a low or zoomed screen
+	 * its height is the room left below the button.
+	 */
+	function fitDialogHeight(targetNode, maxHeight) {
+		const room = window.innerHeight - targetNode.getBoundingClientRect().bottom - SCREEN_MARGIN * 2;
+		return Math.max(Math.min(maxHeight, Math.floor(room)), Math.min(maxHeight, MIN_DIALOG_HEIGHT));
+	}
+
+	/**
+	 * A selector moves the focus into its search when it has opened and when its items have loaded, even while it is
+	 * being closed, and one closed before its focus trap is on does not give the focus back: the focus would die with
+	 * the hidden field, so while the selector closes it goes back to the element the selector was opened from.
+	 */
+	function keepFocusOffClosingSelector(getDialog, getOpener) {
+		let closing = false;
+		let watchedContainer = null;
+		const returnFocus = () => {
+			const container = getDialog()?.getPopup().getPopupContainer();
+			if (closing && container?.contains(document.activeElement)) {
+				getOpener()?.focus({
+					preventScroll: true
+				});
+			}
+		};
+		return {
+			onShow: () => {
+				closing = false;
+			},
+			onClose: () => {
+				closing = true;
+				const container = getDialog()?.getPopup().getPopupContainer();
+				if (container && container !== watchedContainer) {
+					watchedContainer = container;
+					main_core.Event.bind(container, 'focusin', returnFocus);
+				}
+				setTimeout(returnFocus);
+			}
+		};
+	}
+	const DashboardSelector = {
+		props: {
+			dashboards: {
+				/** @type Dashboard[] */
+				type: Array,
+				required: true
+			}
+		},
+		data() {
+			return {
+				initialDashboardIds: [],
+				bypassDeselectHandler: false,
+				addButtonId: ADD_BUTTON_ID
+			};
+		},
+		mounted() {
+			this.initDialog();
+		},
+		methods: {
+			onAddDashboardClick() {
+				this.initialDashboardIds = this.dashboards.map(dashboard => dashboard.id);
+				void this.dialog.setHeight(fitDialogHeight(this.$refs.addDashboardButton, DIALOG_HEIGHT$2));
+				this.dialog.show();
+			},
+			initDialog() {
+				const preselectedItems = [];
+				for (const dashboard of this.dashboards) {
+					preselectedItems.push(['biconnector-superset-dashboard', dashboard.id]);
+				}
+				const focusGuard = keepFocusOffClosingSelector(() => this.dialog, () => this.$refs.addDashboardButton);
+				this.dialog = new ui_entitySelector.Dialog({
+					id: 'group-dashboard-selector',
+					targetNode: this.$refs.addDashboardButton,
+					width: 400,
+					height: DIALOG_HEIGHT$2,
+					dropdownMode: true,
+					popupOptions: {
+						ariaLabelledBy: ADD_BUTTON_ID,
+						className: 'biconnector-dashboard-group-selector-dialog',
+						events: focusGuard
+					},
+					enableSearch: true,
+					preload: true,
+					preselectedItems,
+					entities: [{
+						id: 'biconnector-superset-dashboard',
+						dynamicLoad: true,
+						dynamicSearch: true,
+						options: {
+							loadProxyData: false,
+							checkAccessRights: this.$store.getters.isSaveEnabled
+						}
+					}],
+					tagSelectorOptions: {
+						events: {
+							onBeforeTagRemove: event => {
+								this.askBeforeRemoval(event, event.data.tag.getId(), 'tag');
+							}
+						}
+					},
+					events: {
+						'Item:onSelect': event => {
+							const item = event.data.item;
+							const dashboard = {
+								id: item.getId(),
+								name: item.getTitle(),
+								type: item.getCustomData().get('type') ?? DashboardType.system,
+								createdById: item.getCustomData().get('createdById'),
+								scopes: item.getCustomData().get('scopes') ?? []
+							};
+							this.$store.commit('addDashboard', dashboard);
+							this.$emit('onDashboardsChange');
+						},
+						'Item:onBeforeDeselect': event => {
+							this.askBeforeRemoval(event, event.data.item.getId(), 'item');
+						},
+						'Item:onDeselect': event => {
+							const item = event.data.item;
+							this.$store.commit('removeDashboard', item.getId());
+							this.$emit('onDashboardsChange');
+						},
+						onHide: event => {
+							const wasChanged = !Store.areSetsEqual(new Set(this.initialDashboardIds), new Set(this.dashboards.map(dashboard => dashboard.id)));
+							main_core_events.EventEmitter.emit('BIConnector.GroupPopup.DashboardSelector:onDialogHide', {
+								isDashboardListEdited: wasChanged
+							});
+						}
+					}
+				});
+			},
+			askBeforeRemoval(event, dashboardId, source) {
+				if (this.bypassDeselectHandler) {
+					return;
+				}
+				if (this.$store.getters.isSaveEnabled && this.$store.getters.shouldShowDeleteWarning(dashboardId)) {
+					event.preventDefault();
+					this.dialog.setAutoHide(false);
+					this.$emit('onBeforeRemoveConfirmation', {
+						dashboardId,
+						source
+					});
+				}
+			},
+			deselect(dashboardId) {
+				this.bypassDeselectHandler = true;
+				this.dialog.getItem({
+					entityId: 'biconnector-superset-dashboard',
+					id: dashboardId
+				})?.deselect();
+			},
+			resetDialog() {
+				this.dialog.setAutoHide(true);
+				this.bypassDeselectHandler = false;
+			}
+		},
+		emits: ['onBeforeRemoveConfirmation', 'onDashboardsChange'],
+		watch: {
+			dashboards(newValue, oldValue) {
+				const dialog = this.dialog;
+				for (const oldItem of oldValue) {
+					if (!newValue.includes(oldItem)) {
+						dialog.getItem(['biconnector-superset-dashboard', oldItem.id])?.deselect();
+					}
+				}
+			}
+		},
+		template: `
+		<button
+			type="button"
+			class="ui-btn --air ui-btn-md ui-btn-icon-add ui-icon-set__scope --with-left-icon --style-tinted ui-btn-no-caps"
+			:id="addButtonId"
+			:aria-label="$Bitrix.Loc.getMessage('BI_GROUP_ADD_DASHBOARD')"
+			@click="onAddDashboardClick"
+			ref="addDashboardButton"
+		>
+			<span class="ui-btn-text">
+				{{ $Bitrix.Loc.getMessage('BI_GROUP_ADD_DASHBOARD') }}
+			</span>
+		</button>
+	`
+	};
+
+	const DIALOG_HEIGHT$1 = 370;
+	const TITLE_ID = 'biconnector-dashboard-group-scope-title';
+	const QUESTION_HINT_ID = 'biconnector-dashboard-group-scope-question-hint';
+	const QUESTION_HINT_TEXT_ID = 'biconnector-dashboard-group-scope-question-hint-text';
+	const SCOPE_NAMES_ID = 'biconnector-dashboard-group-scope-names';
+	const SYSTEM_SCOPE_REASON_ID = 'biconnector-dashboard-group-system-scope-reason';
+	const POPUP_ANGLE_HALF_WIDTH = 17;
+	// The pointer may cross the gap between "?" and its hint without hiding it.
+	const QUESTION_HINT_HIDE_DELAY = 100;
+	const MORE_SCOPES_HINT = {
+		id: 'group-scope-hint',
+		popupParameters: {
+			bindOptions: {
+				position: 'bottom'
+			},
+			width: 190,
+			offsetLeft: -80,
+			angle: {
+				position: 'top',
+				offset: 130
+			},
+			cacheable: false
+		}
+	};
+	const SYSTEM_SCOPE_HINT = {
+		id: 'system-scope-hint',
+		popupParameters: {
+			bindOptions: {
+				position: 'bottom'
+			},
+			width: 244,
+			offsetLeft: -140,
+			angle: {
+				position: 'top',
+				offset: 180
+			},
+			cacheable: false
+		}
+	};
+
+	/**
+	 * A hint closed once is destroyed, and its manager keeps showing the dead popup, so every showing gets
+	 * a manager of its own; a hint of the same id still fading out goes at once.
+	 */
+	function createScopesHint({
+		id,
+		popupParameters
+	}) {
+		main_popup.PopupManager.getPopupById(id)?.destroy();
+		return main_core.UI.Hint.createInstance({
+			id,
+			popupParameters
+		});
+	}
+
+	/** The phrases of the scopes carry their title in `[title]...[/title]`; the scopes themselves follow it. */
+	function splitTitle(message) {
+		const match = message.match(/\[title](.*?)\[\/title]/);
+		return {
+			title: match ? match[1].trim() : '',
+			rest: (match ? message.replace(match[0], '') : message).trim()
+		};
+	}
+	function isKeyboardFocus(element) {
+		return element.matches(':focus-visible');
+	}
+
+	/**
+	 * A hint shown inside a scrolled window stays in it, the way the hints of ui.vue3 place themselves;
+	 * otherwise it goes into the window around it, so the focus put into the hint stays in the modal window.
+	 */
+	function getHintTargetContainer(element) {
+		let parent = element.parentElement;
+		while (parent && parent !== element.ownerDocument.body) {
+			if (main_core.Dom.hasClass(parent, 'popup-window')) {
+				return parent;
+			}
+			const {
+				overflowY,
+				position
+			} = getComputedStyle(parent);
+			if (['auto', 'scroll', 'overlay'].includes(overflowY) && parent.scrollHeight > parent.clientHeight) {
+				if (position === 'static') {
+					main_core.Dom.style(parent, 'position', 'relative');
+				}
+				return parent;
+			}
+			parent = parent.parentElement;
+		}
+		return element.ownerDocument.body;
+	}
+	const GroupScopeSelector = {
+		props: {
+			canEdit: {
+				type: Boolean,
+				required: true
+			}
+		},
+		inject: ['escapeLock'],
+		compilerOptions: {
+			// <visually-hidden> comes from ui.a11y as a custom element, so it is not looked up among components.
+			isCustomElement: tag => tag === 'visually-hidden'
+		},
+		data() {
+			return {
+				initialScopedIds: [],
+				isDialogOpen: false,
+				isQuestionHintShown: false,
+				titleId: TITLE_ID,
+				questionHintTextId: QUESTION_HINT_TEXT_ID,
+				scopeNamesId: SCOPE_NAMES_ID,
+				systemScopeReasonId: SYSTEM_SCOPE_REASON_ID
+			};
+		},
+		computed: {
+			scopes() {
+				return this.$store.getters.groupScopes;
+			},
+			scopeMessage() {
+				if (this.scopes.length === 0) {
+					return this.$Bitrix.Loc.getMessage('BI_GROUP_SCOPES_GROUP_EMPTY_MSGVER_1');
+				}
+				if (this.scopes.length === 1) {
+					return this.$Bitrix.Loc.getMessage('BI_GROUP_SCOPES_GROUP_MSGVER_1');
+				}
+				return this.$Bitrix.Loc.getMessage('BI_GROUP_SCOPES_GROUP_MANY_MSGVER_1');
+			},
+			scopeTitle() {
+				return splitTitle(this.scopeMessage).title;
+			},
+			hasMoreScopes() {
+				return this.scopes.length > 1;
+			},
+			scopeNames() {
+				return this.scopes.map(scope => scope.name).join(', ');
+			},
+			scopeButtonDescribedBy() {
+				return this.hasMoreScopes ? `${this.titleId} ${this.scopeNamesId}` : this.titleId;
+			},
+			systemScopeReason() {
+				return this.$Bitrix.Loc.getMessage('BI_GROUP_SYSTEM_SCOPES_HINT');
+			},
+			scopeElement() {
+				if (this.scopes.length === 0) {
+					return '';
+				}
+				const name = main_core.Text.encode(this.scopes[0].name);
+				if (this.canEdit) {
+					return `<span class="scope-name" title="${name}">${name}</span>`;
+				}
+
+				// The scope of a system group cannot be changed: it is no button, but its hint is reached by Tab.
+				// Its name carries every scope, the ones behind "+N" too.
+				const label = main_core.Text.encode(`${this.scopeTitle} ${this.scopeNames}`);
+				return `
+				<span
+					class="scope-name scope-list-system"
+					title="${name}"
+					tabindex="0"
+					role="group"
+					aria-label="${label}"
+					aria-describedby="${SYSTEM_SCOPE_REASON_ID}"
+				>${name}</span>
+			`;
+			},
+			scopeButtonHtml() {
+				return this.formatScopes(splitTitle(this.scopeMessage).rest);
+			},
+			scopeText() {
+				return this.formatScopes(this.scopeMessage.replace('[title]', '<span class="group-scope-title">').replace('[/title]', '</span>'));
+			},
+			set() {
+				return ui_iconSet_api_vue.Outline;
+			}
+		},
+		methods: {
+			formatScopes(message) {
+				return message.replace('#SCOPE#', this.scopeElement).replace('#FIRST_SCOPES#', this.scopeElement).replace('[hint]', '<span class="scope-list scope-list-more group-scope-hint">').replace('[/hint]', '</span>').replace('#NUMBER#', this.scopes.length - 1);
+			},
+			openScopeSelector() {
+				if (!this.canEdit) {
+					return;
+				}
+				if (!this.dialog) {
+					this.initDialog();
+				}
+				this.hideMoreScopesHint();
+				this.initialScopedIds = this.scopes.map(scope => scope.code);
+				void this.dialog.setHeight(fitDialogHeight(this.$refs.groupScopes, DIALOG_HEIGHT$1));
+				this.dialog.show();
+			},
+			initDialog() {
+				const preselectedItems = [];
+				for (const scope of this.scopes) {
+					preselectedItems.push(['biconnector-superset-scope', scope.code]);
+				}
+				const focusGuard = keepFocusOffClosingSelector(() => this.dialog, () => this.$refs.scopeButton);
+				this.dialog = new ui_entitySelector.Dialog({
+					id: 'group-scope-selector',
+					targetNode: this.$refs.groupScopes,
+					width: 350,
+					height: DIALOG_HEIGHT$1,
+					dropdownMode: true,
+					compactView: true,
+					showAvatars: false,
+					enableSearch: true,
+					preload: true,
+					preselectedItems,
+					popupOptions: {
+						ariaLabel: this.$Bitrix.Loc.getMessage('BI_GROUP_SCOPE_DIALOG_ARIA'),
+						className: 'biconnector-dashboard-group-scope-dialog',
+						events: {
+							onShow: () => {
+								focusGuard.onShow();
+								this.isDialogOpen = true;
+							},
+							onClose: () => {
+								focusGuard.onClose();
+								this.isDialogOpen = false;
+							}
+						}
+					},
+					entities: [{
+						id: 'biconnector-superset-scope',
+						dynamicLoad: true,
+						dynamicSearch: true
+					}],
+					events: {
+						'Item:onSelect': this.onGroupScopeAdd,
+						'Item:onDeselect': this.onGroupScopeRemove,
+						onHide: this.onDialogHide
+					}
+				});
+				this.dialog.getPopup().setOffset({
+					offsetLeft: -320
+				});
+				this.dialog.adjustPosition();
+				main_core.Dom.addClass(this.dialog.getContainer(), 'biconnector-scope-selector');
+			},
+			onGroupScopeAdd(event) {
+				const item = event.getData().item;
+				const scope = {
+					code: item.getId(),
+					name: item.getTitle()
+				};
+				this.$emit('onGroupScopeAdd', scope);
+			},
+			onGroupScopeRemove(event) {
+				const item = event.getData().item;
+				const scope = {
+					code: item.getId(),
+					name: item.getTitle()
+				};
+				this.$emit('onGroupScopeRemove', scope);
+			},
+			onDialogHide(event) {
+				const wasChanged = !Store.areSetsEqual(new Set(this.initialScopedIds), new Set(this.scopes.map(scope => scope.code)));
+				main_core_events.EventEmitter.emit('BIConnector.GroupPopup.ScopeSelector:onDialogHide', {
+					isScopeListEdited: wasChanged
+				});
+			},
+			onScopeButtonFocus(event) {
+				if (isKeyboardFocus(event.currentTarget) && !this.isDialogOpen) {
+					this.showMoreScopesHint({
+						byKeyboard: true
+					});
+				}
+			},
+			onScopeButtonKeyDown(event) {
+				if (event.key === 'Escape' && this.isScopesHintHoldingEscape) {
+					this.hideMoreScopesHint({
+						byEscape: true
+					});
+				}
+			},
+			showMoreScopesHint({
+				byKeyboard = false
+			} = {}) {
+				const hintNode = this.$el.querySelector('.group-scope-hint');
+				if (hintNode) {
+					if (byKeyboard) {
+						this.holdScopesHintEscape();
+					}
+					const names = this.scopes.slice(1).map(scope => main_core.Text.encode(scope.name)).join(', ');
+					this.hintManager = createScopesHint(MORE_SCOPES_HINT);
+					this.hintManager.show(hintNode, names, false);
+				}
+			},
+			hideMoreScopesHint({
+				byEscape = false
+			} = {}) {
+				this.hintManager?.hide();
+				this.releaseScopesHintEscape({
+					byEscape
+				});
+			},
+			onSystemScopeFocus(event) {
+				if (isKeyboardFocus(event.currentTarget)) {
+					this.showSystemScopesHint({
+						byKeyboard: true
+					});
+				}
+			},
+			onSystemScopeKeyDown(event) {
+				if (event.key === 'Escape' && this.isScopesHintHoldingEscape) {
+					this.hideSystemScopesHint({
+						byEscape: true
+					});
+				}
+			},
+			showSystemScopesHint({
+				byKeyboard = false
+			} = {}) {
+				const hintNode = this.$el.querySelector('.scope-list-system');
+				let text = main_core.Text.encode(this.systemScopeReason);
+				if (byKeyboard) {
+					this.holdScopesHintEscape();
+					// "+N" cannot be focused in a system group, so the keyboard gets its scopes in this hint.
+					if (this.hasMoreScopes) {
+						const names = this.scopes.slice(1).map(scope => scope.name).join(', ');
+						text += `<br>${main_core.Text.encode(this.$Bitrix.Loc.getMessage('BI_GROUP_SYSTEM_SCOPES_MORE_HINT', {
+						'#SCOPES#': names
+					}))}`;
+					}
+				}
+				this.systemScopeHintManager = createScopesHint(SYSTEM_SCOPE_HINT);
+				this.systemScopeHintManager.show(hintNode, text, false);
+			},
+			hideSystemScopesHint({
+				byEscape = false
+			} = {}) {
+				this.systemScopeHintManager?.hide();
+				this.releaseScopesHintEscape({
+					byEscape
+				});
+			},
+			/** A hint of the scopes shown by the keyboard is hidden by Esc, which must not close the window then. */
+			holdScopesHintEscape() {
+				if (!this.isScopesHintHoldingEscape) {
+					this.isScopesHintHoldingEscape = true;
+					this.escapeLock.lock();
+				}
+			},
+			releaseScopesHintEscape({
+				byEscape = false
+			} = {}) {
+				if (this.isScopesHintHoldingEscape) {
+					this.isScopesHintHoldingEscape = false;
+					this.escapeLock.unlock({
+						byEscape
+					});
+				}
+			},
+			attachHintHandlers() {
+				const node = this.$el.querySelector('.group-scope-hint');
+				if (node) {
+					main_core.Event.unbindAll(node);
+					main_core.Event.bind(node, 'mouseenter', () => this.showMoreScopesHint());
+					main_core.Event.bind(node, 'mouseleave', () => this.hideMoreScopesHint());
+				}
+				if (!this.canEdit) {
+					const scopeName = this.$el.querySelector('.scope-list-system');
+					if (scopeName) {
+						main_core.Event.unbindAll(scopeName);
+						main_core.Event.bind(scopeName, 'mouseenter', () => this.showSystemScopesHint());
+						main_core.Event.bind(scopeName, 'mouseleave', () => this.hideSystemScopesHint());
+						main_core.Event.bind(scopeName, 'focus', this.onSystemScopeFocus);
+						main_core.Event.bind(scopeName, 'blur', () => this.hideSystemScopesHint());
+						main_core.Event.bind(scopeName, 'keydown', this.onSystemScopeKeyDown);
+					}
+				}
+			},
+			renderQuestionHintContent() {
+				const content = main_core.Dom.create('span', {
+					props: {
+						className: 'ui-hint-content',
+						id: QUESTION_HINT_TEXT_ID
+					}
+				});
+				content.innerHTML = this.$Bitrix.Loc.getMessage('BI_GROUP_SCOPE_HINT_MSGVER_1').replace('[link]', '<button type="button" class="scope-hint-link">').replace('[/link]', '</button>');
+				const link = content.querySelector('.scope-hint-link');
+				if (link) {
+					main_core.Event.bind(link, 'click', () => top.BX.Helper.show('redirect=detail&code=25556500'));
+					main_core.Event.bind(link, 'keydown', this.onQuestionHintLinkKeyDown);
+					main_core.Event.bind(link, 'blur', this.onQuestionHintBlur);
+				}
+				return content;
+			},
+			showQuestionHint({
+				byKeyboard = false
+			} = {}) {
+				clearTimeout(this.questionHintHideTimeout);
+				if (byKeyboard) {
+					this.holdEscape();
+				}
+				if (this.questionHint) {
+					return;
+				}
+				const anchor = this.$refs.groupScopes;
+				this.questionHint = new main_popup.Popup({
+					id: QUESTION_HINT_ID,
+					className: 'ui-hint-popup ui-hint-popup-interactivity',
+					ariaLabel: this.$Bitrix.Loc.getMessage('BI_GROUP_SCOPE_HINT_BUTTON_ARIA'),
+					bindElement: anchor,
+					bindOptions: {
+						position: 'bottom'
+					},
+					targetContainer: getHintTargetContainer(anchor),
+					content: this.renderQuestionHintContent(),
+					darkMode: true,
+					autoHide: false,
+					closeByEsc: false,
+					cacheable: false,
+					focusTrap: false,
+					animation: 'fading',
+					angle: true,
+					width: 244,
+					offsetTop: -4,
+					events: {
+						onDestroy: () => {
+							this.questionHint = null;
+							this.isQuestionHintShown = false;
+						}
+					}
+				});
+				this.questionHint.show();
+				this.isQuestionHintShown = true;
+				this.alignQuestionHintAngle(anchor);
+				const container = this.questionHint.getPopupContainer();
+				main_core.Event.bind(container, 'mouseenter', () => {
+					this.isCursorOnQuestionHint = true;
+				});
+				main_core.Event.bind(container, 'mouseleave', () => {
+					this.isCursorOnQuestionHint = false;
+					this.hideQuestionHintLater();
+				});
+			},
+			alignQuestionHintAngle(anchor) {
+				const anchorRect = anchor.getBoundingClientRect();
+				const popupRect = this.questionHint.getPopupContainer().getBoundingClientRect();
+				this.questionHint.setAngle({
+					offset: anchorRect.left + anchorRect.width / 2 - popupRect.left - POPUP_ANGLE_HALF_WIDTH
+				});
+			},
+			hideQuestionHint({
+				byEscape = false
+			} = {}) {
+				clearTimeout(this.questionHintHideTimeout);
+				this.isCursorOnQuestionHint = false;
+				// The state is reset first: removing the focused link blurs it, and the blur comes back here.
+				const questionHint = this.questionHint;
+				this.questionHint = null;
+				this.isQuestionHintShown = false;
+				if (this.isQuestionHintHoldingEscape) {
+					this.isQuestionHintHoldingEscape = false;
+					this.escapeLock.unlock({
+						byEscape
+					});
+				}
+				questionHint?.destroy();
+			},
+			hideQuestionHintLater() {
+				clearTimeout(this.questionHintHideTimeout);
+				this.questionHintHideTimeout = setTimeout(() => {
+					if (!this.isCursorOnQuestionHint && !this.isQuestionHintFocused()) {
+						this.hideQuestionHint();
+					}
+				}, QUESTION_HINT_HIDE_DELAY);
+			},
+			isQuestionHintFocused() {
+				const active = document.activeElement;
+				return active === this.$refs.groupScopes || Boolean(this.questionHint?.getPopupContainer().contains(active));
+			},
+			focusQuestionQuietly() {
+				this.isQuestionFocusQuiet = true;
+				this.$refs.groupScopes.focus();
+				this.isQuestionFocusQuiet = false;
+			},
+			onQuestionFocus(event) {
+				if (!this.isQuestionFocusQuiet && isKeyboardFocus(event.currentTarget)) {
+					this.showQuestionHint({
+						byKeyboard: true
+					});
+				}
+			},
+			onQuestionHintBlur(event) {
+				const next = event.relatedTarget;
+				const isInside = next === this.$refs.groupScopes || this.questionHint?.getPopupContainer().contains(next);
+				if (!isInside && !this.isCursorOnQuestionHint) {
+					this.hideQuestionHint();
+				}
+			},
+			onQuestionKeyDown(event) {
+				if (event.key === 'Enter') {
+					// Enter takes the focus to the link of the hint instead of the click that hides it.
+					event.preventDefault();
+					this.showQuestionHint({
+						byKeyboard: true
+					});
+					this.questionHint?.getPopupContainer().querySelector('.scope-hint-link')?.focus();
+					return;
+				}
+				if (event.key === 'Escape' && this.questionHint) {
+					this.holdEscape();
+					this.hideQuestionHint({
+						byEscape: true
+					});
+				}
+			},
+			/** The Esc that hides the hint is released later; the window must not close on it. */
+			holdEscape() {
+				if (!this.isQuestionHintHoldingEscape) {
+					this.isQuestionHintHoldingEscape = true;
+					this.escapeLock.lock();
+				}
+			},
+			onQuestionHintLinkKeyDown(event) {
+				if (event.key === 'Escape') {
+					this.holdEscape();
+					this.hideQuestionHint({
+						byEscape: true
+					});
+					this.focusQuestionQuietly();
+					return;
+				}
+				if (event.key !== 'Tab') {
+					return;
+				}
+
+				// The hint lies outside the order of the window: Tab leaves it for the controls around "?".
+				event.preventDefault();
+				this.hideQuestionHint();
+				if (event.shiftKey) {
+					this.focusQuestionQuietly();
+					return;
+				}
+				ui_a11y.FocusNavigator.focusNext(this.$el.closest('.popup-window') ?? document.body, {
+					from: this.$refs.groupScopes,
+					wrap: true
+				});
+			}
+		},
+		mounted() {
+			this.attachHintHandlers();
+		},
+		updated() {
+			this.attachHintHandlers();
+		},
+		beforeUnmount() {
+			if (this.dialog) {
+				this.dialog.destroy();
+			}
+			this.dialog = null;
+			this.hideQuestionHint();
+			this.hideMoreScopesHint();
+			this.hideSystemScopesHint();
+			const node = this.$el.querySelector('.group-scope-hint');
+			if (node) {
+				main_core.Event.unbindAll(node);
+			}
+			const scopeName = this.$el.querySelector('.scope-list-system');
+			if (scopeName) {
+				main_core.Event.unbindAll(scopeName);
+			}
+		},
+		emits: ['onGroupScopeAdd', 'onGroupScopeRemove'],
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon
+		},
+		template: `
+		<div class="group-scope-selector">
+			<template v-if="canEdit">
+				<span class="group-scope-title" :id="titleId">{{ scopeTitle }}</span>
+				<button
+					type="button"
+					class="scope-list scope-list-group"
+					:aria-expanded="isDialogOpen ? 'true' : 'false'"
+					:aria-describedby="scopeButtonDescribedBy"
+					ref="scopeButton"
+					@click="openScopeSelector"
+					@focus="onScopeButtonFocus"
+					@blur="hideMoreScopesHint()"
+					@keydown="onScopeButtonKeyDown"
+					v-html="scopeButtonHtml"
+				></button>
+				<visually-hidden v-if="hasMoreScopes" :id="scopeNamesId">{{ scopeNames }}</visually-hidden>
+			</template>
+			<template v-else>
+				<span
+					class="scope-list scope-list-group"
+					v-html="scopeText"
+				></span>
+				<visually-hidden :id="systemScopeReasonId">{{ systemScopeReason }}</visually-hidden>
+			</template>
+			<button
+				type="button"
+				class="group-scope-list-hint"
+				ref="groupScopes"
+				:aria-label="$Bitrix.Loc.getMessage('BI_GROUP_SCOPE_HINT_BUTTON_ARIA')"
+				:aria-describedby="isQuestionHintShown ? questionHintTextId : null"
+				@mouseenter="showQuestionHint()"
+				@mouseleave="hideQuestionHintLater"
+				@click="hideQuestionHint()"
+				@focus="onQuestionFocus"
+				@blur="onQuestionHintBlur"
+				@keydown="onQuestionKeyDown"
+			>
+				<BIcon
+					:name="set.QUESTION"
+					:size="20"
+					color="var(--ui-color-base-4)"
+					aria-hidden="true"
+				></BIcon>
+			</button>
+		</div>
+	`
+	};
+
 	// eslint-disable-next-line no-unused-vars
 
+	const DIALOG_HEIGHT = 370;
 	const DashboardScopeSelector = {
 		props: {
 			dashboard: {
@@ -228,9 +1035,22 @@ this.BX = this.BX || {};
 				required: true
 			}
 		},
+		inject: {
+			escapeLock: {
+				default: () => ({
+					lock: () => {},
+					unlock: () => {}
+				})
+			}
+		},
+		compilerOptions: {
+			// <visually-hidden> comes from ui.a11y as a custom element, so it is not looked up among components.
+			isCustomElement: tag => tag === 'visually-hidden'
+		},
 		data() {
 			return {
-				initialScopedIds: []
+				initialScopedIds: [],
+				isDialogOpen: false
 			};
 		},
 		beforeUnmount() {
@@ -238,6 +1058,7 @@ this.BX = this.BX || {};
 				this.dialog.destroy();
 			}
 			this.dialog = null;
+			this.hideMoreScopesHint();
 			if (this.hintManagers) {
 				this.hintManagers.forEach(manager => {
 					if (manager.popup) {
@@ -257,6 +1078,15 @@ this.BX = this.BX || {};
 			},
 			scopes() {
 				return [...this.dashboard.scopes];
+			},
+			hasMoreScopes() {
+				return this.scopes.length > 3;
+			},
+			scopeNames() {
+				return this.scopes.map(scope => scope.name).join(', ');
+			},
+			scopeNamesId() {
+				return `biconnector-dashboard-group-row-scope-names-${this.dashboard.id}`;
 			},
 			isGroupScope() {
 				return scopeCode => this.$store.getters.isGroupScope(this.dashboard.id, scopeCode);
@@ -288,7 +1118,9 @@ this.BX = this.BX || {};
 				if (!this.dialog) {
 					this.initDialog();
 				}
+				this.hideMoreScopesHint();
 				this.initialScopedIds = this.dashboard.scopes.map(scope => scope.code);
+				void this.dialog.setHeight(fitDialogHeight(this.$refs.dashboardScopes, DIALOG_HEIGHT));
 				this.dialog.show();
 			},
 			initDialog() {
@@ -300,11 +1132,12 @@ this.BX = this.BX || {};
 						undeselectedItems.push(['biconnector-superset-scope', scope.code]);
 					}
 				}
+				const focusGuard = keepFocusOffClosingSelector(() => this.dialog, () => this.$refs.scopeButton);
 				this.dialog = new ui_entitySelector.Dialog({
 					id: 'dashboard-scope-selector',
 					targetNode: this.$refs.dashboardScopes,
 					width: 350,
-					height: 370,
+					height: DIALOG_HEIGHT,
 					dropdownMode: true,
 					compactView: true,
 					showAvatars: false,
@@ -312,6 +1145,20 @@ this.BX = this.BX || {};
 					preload: true,
 					preselectedItems,
 					undeselectedItems,
+					popupOptions: {
+						ariaLabel: this.$Bitrix.Loc.getMessage('BI_GROUP_SCOPE_DIALOG_ARIA'),
+						className: 'biconnector-dashboard-group-scope-dialog',
+						events: {
+							onShow: () => {
+								focusGuard.onShow();
+								this.isDialogOpen = true;
+							},
+							onClose: () => {
+								focusGuard.onClose();
+								this.isDialogOpen = false;
+							}
+						}
+					},
 					entities: [{
 						id: 'biconnector-superset-scope',
 						dynamicLoad: true,
@@ -380,24 +1227,62 @@ this.BX = this.BX || {};
 					isScopeListEdited: wasChanged
 				});
 			},
-			showMoreScopesHint() {
+			showMoreScopesHint({
+				byKeyboard = false
+			} = {}) {
 				const hintNode = this.$el.querySelector('.scope-hint');
-				this.hintManager.show(hintNode, this.scopes.slice(3).map(scope => scope.name).join(', '), false);
+				if (hintNode) {
+					if (byKeyboard) {
+						this.holdScopesHintEscape();
+					}
+					const names = this.scopes.slice(3).map(scope => main_core.Text.encode(scope.name)).join(', ');
+					this.hintManager = createScopesHint(this.moreScopesHint);
+					this.hintManager.show(hintNode, names, false);
+				}
 			},
-			hideMoreScopesHint() {
-				this.hintManager.hide();
-				this.hintManager.popup = null;
+			hideMoreScopesHint({
+				byEscape = false
+			} = {}) {
+				this.hintManager?.hide();
+				if (this.isScopesHintHoldingEscape) {
+					this.isScopesHintHoldingEscape = false;
+					this.escapeLock.unlock({
+						byEscape
+					});
+				}
+			},
+			/** The hint shown by the keyboard is hidden by Esc, which must not close the window then. */
+			holdScopesHintEscape() {
+				if (!this.isScopesHintHoldingEscape) {
+					this.isScopesHintHoldingEscape = true;
+					this.escapeLock.lock();
+				}
+			},
+			onScopeButtonKeyDown(event) {
+				if (event.key === 'Escape' && this.isScopesHintHoldingEscape) {
+					this.hideMoreScopesHint({
+						byEscape: true
+					});
+				}
 			},
 			onGroupScopeChanged() {
 				this.dialog?.destroy();
 				this.dialog = null;
+				this.isDialogOpen = false;
+			},
+			onScopeButtonFocus(event) {
+				if (event.currentTarget.matches(':focus-visible') && !this.isDialogOpen) {
+					this.showMoreScopesHint({
+						byKeyboard: true
+					});
+				}
 			},
 			attachHintHandlers() {
 				const node = this.$el.querySelector('.scope-hint');
 				if (node) {
 					main_core.Event.unbindAll(node);
-					main_core.Event.bind(node, 'mouseenter', this.showMoreScopesHint);
-					main_core.Event.bind(node, 'mouseleave', this.hideMoreScopesHint);
+					main_core.Event.bind(node, 'mouseenter', () => this.showMoreScopesHint());
+					main_core.Event.bind(node, 'mouseleave', () => this.hideMoreScopesHint());
 				}
 			},
 			createHintForUndeselectebleScope(scopeName, groupNameList) {
@@ -448,8 +1333,8 @@ this.BX = this.BX || {};
 			}
 		},
 		mounted() {
-			this.hintManager = main_core.UI.Hint.createInstance({
-				id: `dashboard-scope-hint-${Date.now()}`,
+			this.moreScopesHint = {
+				id: `dashboard-scope-hint-${this.dashboard.id}`,
 				popupParameters: {
 					bindOptions: {
 						position: 'bottom'
@@ -462,7 +1347,7 @@ this.BX = this.BX || {};
 					},
 					cacheable: false
 				}
-			});
+			};
 			this.attachHintHandlers();
 		},
 		updated() {
@@ -470,20 +1355,30 @@ this.BX = this.BX || {};
 		},
 		template: `
 		<div class="group-dashboard-scopes-container">
-			<span 
+			<button
+				type="button"
 				class="scope-list scope-list-dashboard"
+				:aria-expanded="isDialogOpen ? 'true' : 'false'"
+				:aria-describedby="hasMoreScopes ? scopeNamesId : null"
+				ref="scopeButton"
 				@click="openSelector"
+				@focus="onScopeButtonFocus"
+				@blur="hideMoreScopesHint()"
+				@keydown="onScopeButtonKeyDown"
 				v-if="scopes.length > 0"
 				v-html="scopeText"
-			>
-			</span>
-			<span
+			></button>
+			<button
+				type="button"
 				class="scope-list-empty"
+				:aria-expanded="isDialogOpen ? 'true' : 'false'"
+				ref="scopeButton"
 				@click="openSelector"
 				v-else
 			>
 				{{$Bitrix.Loc.getMessage('BI_GROUP_DASHBOARD_SCOPES_EMPTY')}}
-			</span>
+			</button>
+			<visually-hidden v-if="hasMoreScopes" :id="scopeNamesId">{{ scopeNames }}</visually-hidden>
 			<span ref="dashboardScopes"></span>
 		</div>
 	`
@@ -509,6 +1404,11 @@ this.BX = this.BX || {};
 			},
 			set() {
 				return ui_iconSet_api_vue.Outline;
+			},
+			removeLabel() {
+				return this.$Bitrix.Loc.getMessage('BI_GROUP_DASHBOARD_REMOVE_ARIA', {
+					'#NAME#': this.dashboard.name
+				});
 			}
 		},
 		methods: {
@@ -538,159 +1438,32 @@ this.BX = this.BX || {};
 			<img class="group-dashboard-icon" :src="iconPath" width="32" height="32" alt="Dashboard icon">
 			<div class="group-dashboard-name" :title="dashboard.name">{{dashboard.name}}</div>
 			<DashboardScopeSelector :dashboard="dashboard" ref="scopeSelector" @on-scope-change="emitDashboardChange"/>
-			<BIcon
-				:name="set.CROSS_L"
-				:size="20"
-				color="var(--ui-color-base-4)"
-				:class="'group-dashboard-remove-icon'"
+			<button
+				type="button"
+				class="group-dashboard-remove-icon"
+				:aria-label="removeLabel"
 				@click="onRemoveClick"
-			></BIcon>
-		</div>
-	`
-	};
-
-	const DashboardSelector = {
-		props: {
-			dashboards: {
-				/** @type Dashboard[] */
-				type: Array,
-				required: true
-			}
-		},
-		data() {
-			return {
-				initialDashboardIds: [],
-				bypassDeselectHandler: false
-			};
-		},
-		mounted() {
-			this.initDialog();
-		},
-		methods: {
-			onAddDashboardClick() {
-				this.initialDashboardIds = this.dashboards.map(dashboard => dashboard.id);
-				this.dialog.show();
-			},
-			initDialog() {
-				const preselectedItems = [];
-				for (const dashboard of this.dashboards) {
-					preselectedItems.push(['biconnector-superset-dashboard', dashboard.id]);
-				}
-				this.dialog = new ui_entitySelector.Dialog({
-					id: 'group-dashboard-selector',
-					targetNode: this.$refs.addDashboardButton,
-					width: 400,
-					height: 370,
-					dropdownMode: true,
-					enableSearch: true,
-					preload: true,
-					preselectedItems,
-					entities: [{
-						id: 'biconnector-superset-dashboard',
-						dynamicLoad: true,
-						dynamicSearch: true,
-						options: {
-							loadProxyData: false,
-							checkAccessRights: this.$store.getters.isSaveEnabled
-						}
-					}],
-					tagSelectorOptions: {
-						events: {
-							onBeforeTagRemove: event => {
-								if (this.bypassDeselectHandler) {
-									return;
-								}
-								const tag = event.data.tag;
-								const dashboardId = tag.getId();
-								if (this.$store.getters.isSaveEnabled && this.$store.getters.shouldShowDeleteWarning(dashboardId)) {
-									event.preventDefault();
-									this.dialog.setAutoHide(false);
-									this.$emit('onBeforeRemoveConfirmation', {
-										dashboardId
-									});
-								}
-							}
-						}
-					},
-					events: {
-						'Item:onSelect': event => {
-							const item = event.data.item;
-							const dashboard = {
-								id: item.getId(),
-								name: item.getTitle(),
-								type: item.getCustomData().get('type') ?? DashboardType.system,
-								createdById: item.getCustomData().get('createdById'),
-								scopes: item.getCustomData().get('scopes') ?? []
-							};
-							this.$store.commit('addDashboard', dashboard);
-							this.$emit('onDashboardsChange');
-						},
-						'Item:onBeforeDeselect': event => {
-							if (this.bypassDeselectHandler) {
-								return;
-							}
-							const item = event.data.item;
-							const dashboardId = item.getId();
-							if (this.$store.getters.isSaveEnabled && this.$store.getters.shouldShowDeleteWarning(dashboardId)) {
-								event.preventDefault();
-								this.dialog.setAutoHide(false);
-								this.$emit('onBeforeRemoveConfirmation', {
-									dashboardId
-								});
-							}
-						},
-						'Item:onDeselect': event => {
-							const item = event.data.item;
-							this.$store.commit('removeDashboard', item.getId());
-							this.$emit('onDashboardsChange');
-						},
-						onHide: event => {
-							const wasChanged = !Store.areSetsEqual(new Set(this.initialDashboardIds), new Set(this.dashboards.map(dashboard => dashboard.id)));
-							main_core_events.EventEmitter.emit('BIConnector.GroupPopup.DashboardSelector:onDialogHide', {
-								isDashboardListEdited: wasChanged
-							});
-						}
-					}
-				});
-			},
-			deselect(dashboardId) {
-				this.bypassDeselectHandler = true;
-				this.dialog.getItem({
-					entityId: 'biconnector-superset-dashboard',
-					id: dashboardId
-				})?.deselect();
-			},
-			resetDialog() {
-				this.dialog.setAutoHide(true);
-				this.bypassDeselectHandler = false;
-			}
-		},
-		emits: ['onBeforeRemoveConfirmation', 'onDashboardsChange'],
-		watch: {
-			dashboards(newValue, oldValue) {
-				const dialog = this.dialog;
-				for (const oldItem of oldValue) {
-					if (!newValue.includes(oldItem)) {
-						dialog.getItem(['biconnector-superset-dashboard', oldItem.id])?.deselect();
-					}
-				}
-			}
-		},
-		template: `
-		<div class="ui-btn --air ui-btn-md ui-btn-icon-add ui-icon-set__scope --with-left-icon --style-tinted ui-btn-no-caps"
-			@click="onAddDashboardClick"
-			ref="addDashboardButton"
-		>
-			<span class="ui-btn-text">
-				{{ $Bitrix.Loc.getMessage('BI_GROUP_ADD_DASHBOARD') }}
-			</span>
+			>
+				<BIcon
+					:name="set.CROSS_L"
+					:size="20"
+					color="var(--ui-color-base-4)"
+					aria-hidden="true"
+				></BIcon>
+			</button>
 		</div>
 	`
 	};
 
 	const DeletionWarningPopup = {
 		emits: ['confirm', 'close'],
-		props: {},
+		props: {
+			// The removal confirmed in the selector keeps its item, so the focus may go back to it.
+			restoreFocusOnConfirm: {
+				type: Boolean,
+				default: false
+			}
+		},
 		setup() {
 			return {
 				ButtonSize: ui_vue3_components_button.ButtonSize,
@@ -700,15 +1473,22 @@ this.BX = this.BX || {};
 		},
 		data() {
 			return {
-				popupInstance: null,
 				popupId: 'biconnector-dashboard-deletion',
-				dontShow: false
+				titleId: 'biconnector-dashboard-deletion-title',
+				textId: 'biconnector-dashboard-deletion-text',
+				dontShow: false,
+				confirmed: false
 			};
 		},
 		computed: {
 			popupOptions() {
 				return {
 					id: this.popupId,
+					className: 'biconnector-dashboard-group-confirm-popup',
+					ariaLabelledBy: this.titleId,
+					ariaDescribedBy: this.textId,
+					focusTrap: true,
+					closeByEsc: true,
 					content: this.$refs.content,
 					width: 410,
 					padding: 12,
@@ -724,13 +1504,25 @@ this.BX = this.BX || {};
 		},
 		methods: {
 			closePopup() {
-				if (this.popupInstance) {
-					main_popup.PopupManager.getPopupById(this.popupId)?.destroy();
-					this.popupInstance = null;
-					this.$emit('close');
+				if (!this.popupInstance) {
+					return;
 				}
+				const popup = this.popupInstance;
+				this.popupInstance = null;
+				if (this.confirmed && !this.restoreFocusOnConfirm) {
+					// The removed element is gone, so the owner of the list puts the focus itself.
+					popup.getFocusTrap()?.setRestoreFocus(false);
+				}
+				popup.destroy();
+				this.$emit('close', {
+					confirmed: this.confirmed
+				});
 			},
 			onConfirm() {
+				if (!this.popupInstance) {
+					return;
+				}
+				this.confirmed = true;
 				this.$emit('confirm', {
 					dontShow: this.dontShow
 				});
@@ -741,9 +1533,8 @@ this.BX = this.BX || {};
 			}
 		},
 		mounted() {
-			if (!this.popupInstance) {
-				this.popupInstance = new main_popup.Popup(this.popupOptions);
-			}
+			// Kept out of the reactive data: a proxy of the popup cannot reach its private fields.
+			this.popupInstance = new main_popup.Popup(this.popupOptions);
 			this.popupInstance.show();
 		},
 		beforeUnmount() {
@@ -756,16 +1547,24 @@ this.BX = this.BX || {};
 		template: `
 		<div ref="content" class="group-warn-popup">
 			<div class="group-warn-popup-title-block">
-				<div class="group-warn-popup-title">{{ $Bitrix.Loc.getMessage('BI_GROUP_SAVE_WARN_TITLE') }}</div>
-				<BIcon
-					:name="Outline.CROSS_L"
-					:size="24"
-					color="#A7A7A7"
-					:class="'group-warn-popup-close'"
+				<div class="group-warn-popup-title" :id="titleId">
+					{{ $Bitrix.Loc.getMessage('BI_GROUP_SAVE_WARN_TITLE') }}
+				</div>
+				<button
+					type="button"
+					class="group-warn-popup-close"
+					:aria-label="$Bitrix.Loc.getMessage('BI_GROUP_CLOSE_ARIA')"
 					@click="closePopup"
-				></BIcon>
+				>
+					<BIcon
+						:name="Outline.CROSS_L"
+						:size="24"
+						color="#A7A7A7"
+						aria-hidden="true"
+					></BIcon>
+				</button>
 			</div>
-			<div class="group-warn-popup-box" v-html="getPopupText()"></div>
+			<div class="group-warn-popup-box" :id="textId" v-html="getPopupText()"></div>
 			<div class="group-warn-popup-buttons">
 				<UiButton
 					:text="$Bitrix.Loc.getMessage('BI_GROUP_SAVE_WARN_YES')"
@@ -784,242 +1583,6 @@ this.BX = this.BX || {};
 	`
 	};
 
-	const GroupScopeSelector = {
-		props: {
-			canEdit: {
-				type: Boolean,
-				required: true
-			}
-		},
-		directives: {
-			hint: ui_vue3_directives_hint.hint
-		},
-		data() {
-			return {
-				initialScopedIds: []
-			};
-		},
-		computed: {
-			scopes() {
-				return this.$store.getters.groupScopes;
-			},
-			hintOptions() {
-				return {
-					html: this.$Bitrix.Loc.getMessage('BI_GROUP_SCOPE_HINT_MSGVER_1').replace('[link]', '<a class="scope-hint-link" onclick="top.BX.Helper.show(`redirect=detail&code=25556500`)">').replace('[/link]', '</a>'),
-					interactivity: true,
-					popupOptions: {
-						bindOptions: {
-							position: 'bottom'
-						},
-						autoHide: false,
-						width: 244,
-						offsetTop: -4,
-						angle: {
-							position: 'top',
-							offset: 34
-						}
-					}
-				};
-			},
-			scopeText() {
-				const element = `
-				<span
-					class="scope-name ${this.canEdit ? '' : 'scope-list-system'}"
-					title="${main_core.Text.encode(this.scopes[0].name)}"
-				>
-					${main_core.Text.encode(this.scopes[0].name)}
-				</span>
-			`;
-				if (this.scopes.length <= 1) {
-					return this.$Bitrix.Loc.getMessage('BI_GROUP_SCOPES_GROUP_MSGVER_1').replace('[title]', '<span class="group-scope-title">').replace('[/title]', '</span>').replace('#SCOPE#', element);
-				}
-				return this.$Bitrix.Loc.getMessage('BI_GROUP_SCOPES_GROUP_MANY_MSGVER_1').replace('[title]', '<span class="group-scope-title">').replace('[/title]', '</span>').replace('#FIRST_SCOPES#', element).replace('[hint]', '<span class="scope-list scope-list-more group-scope-hint">').replace('[/hint]', '</span>').replace('#NUMBER#', this.scopes.length - 1);
-			},
-			emptyScopesText() {
-				return this.$Bitrix.Loc.getMessage('BI_GROUP_SCOPES_GROUP_EMPTY_MSGVER_1').replace('[title]', '<span class="group-scope-title">').replace('[/title]', '</span>');
-			},
-			set() {
-				return ui_iconSet_api_vue.Outline;
-			}
-		},
-		methods: {
-			openScopeSelector() {
-				if (!this.canEdit) {
-					return;
-				}
-				if (!this.dialog) {
-					this.initDialog();
-				}
-				this.initialScopedIds = this.scopes.map(scope => scope.code);
-				this.dialog.show();
-			},
-			initDialog() {
-				const preselectedItems = [];
-				for (const scope of this.scopes) {
-					preselectedItems.push(['biconnector-superset-scope', scope.code]);
-				}
-				this.dialog = new ui_entitySelector.Dialog({
-					id: 'group-scope-selector',
-					targetNode: this.$refs.groupScopes,
-					width: 350,
-					height: 370,
-					dropdownMode: true,
-					compactView: true,
-					showAvatars: false,
-					enableSearch: true,
-					preload: true,
-					preselectedItems,
-					entities: [{
-						id: 'biconnector-superset-scope',
-						dynamicLoad: true,
-						dynamicSearch: true
-					}],
-					events: {
-						'Item:onSelect': this.onGroupScopeAdd,
-						'Item:onDeselect': this.onGroupScopeRemove,
-						onHide: this.onDialogHide
-					}
-				});
-				this.dialog.getPopup().setOffset({
-					offsetLeft: -320
-				});
-				this.dialog.adjustPosition();
-				main_core.Dom.addClass(this.dialog.getContainer(), 'biconnector-scope-selector');
-			},
-			onGroupScopeAdd(event) {
-				const item = event.getData().item;
-				const scope = {
-					code: item.getId(),
-					name: item.getTitle()
-				};
-				this.$emit('onGroupScopeAdd', scope);
-			},
-			onGroupScopeRemove(event) {
-				const item = event.getData().item;
-				const scope = {
-					code: item.getId(),
-					name: item.getTitle()
-				};
-				this.$emit('onGroupScopeRemove', scope);
-			},
-			onDialogHide(event) {
-				const wasChanged = !Store.areSetsEqual(new Set(this.initialScopedIds), new Set(this.scopes.map(scope => scope.code)));
-				main_core_events.EventEmitter.emit('BIConnector.GroupPopup.ScopeSelector:onDialogHide', {
-					isScopeListEdited: wasChanged
-				});
-			},
-			showMoreScopesHint() {
-				const hintNode = this.$el.querySelector('.group-scope-hint');
-				this.hintManager.show(hintNode, this.scopes.slice(1).map(scope => scope.name).join(', '), false);
-			},
-			hideMoreScopesHint() {
-				this.hintManager.hide();
-				this.hintManager.popup = null;
-			},
-			showSystemScopesHint() {
-				const hintNode = this.$el.querySelector('.scope-list-system');
-				this.systemScopeHintManager.show(hintNode, this.$Bitrix.Loc.getMessage('BI_GROUP_SYSTEM_SCOPES_HINT'), false);
-			},
-			hideSystemScopesHint() {
-				this.systemScopeHintManager.hide();
-				this.systemScopeHintManager.popup = null;
-			},
-			attachHintHandlers() {
-				const node = this.$el.querySelector('.group-scope-hint');
-				if (node) {
-					main_core.Event.unbindAll(node);
-					main_core.Event.bind(node, 'mouseenter', this.showMoreScopesHint);
-					main_core.Event.bind(node, 'mouseleave', this.hideMoreScopesHint);
-				}
-				if (!this.canEdit) {
-					const scopeName = this.$el.querySelector('.scope-list-system');
-					if (scopeName) {
-						main_core.Event.unbindAll(scopeName);
-						main_core.Event.bind(scopeName, 'mouseenter', this.showSystemScopesHint);
-						main_core.Event.bind(scopeName, 'mouseleave', this.hideSystemScopesHint);
-					}
-				}
-			}
-		},
-		mounted() {
-			this.hintManager = main_core.UI.Hint.createInstance({
-				id: 'group-scope-hint',
-				popupParameters: {
-					bindOptions: {
-						position: 'bottom'
-					},
-					width: 190,
-					offsetLeft: -80,
-					angle: {
-						position: 'top',
-						offset: 130
-					},
-					cacheable: false
-				}
-			});
-			this.systemScopeHintManager = main_core.UI.Hint.createInstance({
-				id: 'system-scope-hint',
-				popupParameters: {
-					bindOptions: {
-						position: 'bottom'
-					},
-					width: 244,
-					offsetLeft: -140,
-					angle: {
-						position: 'top',
-						offset: 180
-					},
-					cacheable: false
-				}
-			});
-			this.attachHintHandlers();
-		},
-		updated() {
-			this.attachHintHandlers();
-		},
-		beforeUnmount() {
-			if (this.dialog) {
-				this.dialog.destroy();
-			}
-			this.dialog = null;
-			const node = this.$el.querySelector('.group-scope-hint');
-			if (node) {
-				main_core.Event.unbindAll(node);
-			}
-			const scopeName = this.$el.querySelector('.scope-list-system');
-			if (scopeName) {
-				main_core.Event.unbindAll(scopeName);
-			}
-		},
-		emits: ['onGroupScopeAdd', 'onGroupScopeRemove'],
-		components: {
-			BIcon: ui_iconSet_api_vue.BIcon
-		},
-		template: `
-		<div class="group-scope-selector">
-			<span
-				v-if="scopes.length > 0"
-				@click="openScopeSelector"
-				class="scope-list scope-list-group"
-				v-html="scopeText"
-			></span>
-			<span
-				v-else
-				@click="openScopeSelector"
-				class="scope-list scope-list-group"
-				v-html="emptyScopesText"
-			></span>
-			<div class="group-scope-list-hint" ref="groupScopes" v-hint="hintOptions">
-				<BIcon
-					:name="set.QUESTION"
-					:size="20"
-					color="var(--ui-color-base-4)"
-				></BIcon>
-			</div>
-		</div>
-	`
-	};
-
 	const TitleEditor = {
 		props: {
 			canEdit: {
@@ -1031,6 +1594,14 @@ this.BX = this.BX || {};
 			return {
 				editMode: false
 			};
+		},
+		inject: {
+			escapeLock: {
+				default: () => ({
+					lock: () => {},
+					unlock: () => {}
+				})
+			}
 		},
 		directives: {
 			hint: ui_vue3_directives_hint.hint
@@ -1079,13 +1650,38 @@ this.BX = this.BX || {};
 		methods: {
 			setEditMode() {
 				this.editMode = true;
+				this.escapeLock.lock();
 				this.$nextTick(() => {
 					this.$refs.nameInput.focus();
 				});
 			},
-			setViewMode() {
+			setViewMode({
+				byEscape = false
+			} = {}) {
+				// The field removed by the keydown still sends its blur: the edit is left once.
+				if (!this.editMode) {
+					return false;
+				}
 				this.editMode = false;
+				this.escapeLock.unlock({
+					byEscape
+				});
 				this.$emit('onNameUpdate');
+				return true;
+			},
+			onNameKeyDown(event) {
+				// Enter and Esc of an input method finish its composition, not the editing of the name.
+				if (event.key !== 'Enter' && event.key !== 'Escape' || event.isComposing) {
+					return;
+				}
+				event.preventDefault();
+				if (this.setViewMode({
+					byEscape: event.key === 'Escape'
+				})) {
+					this.$nextTick(() => {
+						this.$refs.editButton?.focus();
+					});
+				}
 			}
 		},
 		emits: ['onNameUpdate'],
@@ -1099,22 +1695,30 @@ this.BX = this.BX || {};
 					v-if="editMode"
 					class="group-name-input"
 					data-testid="biconnector-dashboard-group-name-input"
-					@blur="setViewMode"
-					@keyup.enter="setViewMode"
+					:aria-label="$Bitrix.Loc.getMessage('BI_GROUP_NAME_INPUT_ARIA')"
+					@blur="setViewMode()"
+					@keydown="onNameKeyDown"
 					v-model="groupName"
 					ref="nameInput"
 					:placeholder="namePlaceholder"
 				>
 				<template v-else>
 					<div class="group-name" data-testid="biconnector-dashboard-group-name">{{displayedGroupName}}</div>
-					<BIcon
-						:name="set.EDIT_L"
-						:size="20"
-						color="var(--ui-color-base-4)"
-						:class="'group-name-edit-icon'"
+					<button
+						type="button"
+						class="group-name-edit-icon"
 						data-testid="biconnector-dashboard-group-name-edit"
+						:aria-label="$Bitrix.Loc.getMessage('BI_GROUP_NAME_EDIT_ARIA')"
+						ref="editButton"
 						@click="setEditMode"
-					></BIcon>
+					>
+						<BIcon
+							:name="set.EDIT_L"
+							:size="20"
+							color="var(--ui-color-base-4)"
+							aria-hidden="true"
+						></BIcon>
+					</button>
 				</template>
 			</template>
 			<template v-else>
@@ -1141,7 +1745,9 @@ this.BX = this.BX || {};
 			return {
 				deletionWarning: {
 					popupShown: false,
-					dashboardId: null
+					dashboardId: null,
+					source: null,
+					index: -1
 				}
 			};
 		},
@@ -1174,6 +1780,7 @@ this.BX = this.BX || {};
 		methods: {
 			handleDeletionConfirmationRequest(event) {
 				this.deletionWarning.dashboardId = event.dashboardId;
+				this.deletionWarning.source = event.source;
 				this.deletionWarning.popupShown = true;
 			},
 			updateRight() {
@@ -1199,26 +1806,71 @@ this.BX = this.BX || {};
 			onDashboardRemove(event) {
 				const dashboardId = event.dashboardId;
 				if (this.isSaveEnabled && this.$store.getters.shouldShowDeleteWarning(dashboardId)) {
-					this.deletionWarning.dashboardId = dashboardId;
-					this.deletionWarning.popupShown = true;
+					this.handleDeletionConfirmationRequest({
+						dashboardId,
+						source: 'row'
+					});
 				} else {
+					const index = this.dashboards.findIndex(dashboard => dashboard.id === dashboardId);
 					this.$store.commit('removeDashboard', dashboardId);
 					this.updateRight();
+					this.focusAfterRemoval(index);
 				}
 			},
+			focusAfterRemoval(index) {
+				this.$nextTick(() => {
+					// The selector of the reports keeps the focus while it is open.
+					if (this.$refs.dashboardSelector?.dialog?.isOpen()) {
+						return;
+					}
+					const removeButtons = this.$refs.dashboardList?.querySelectorAll('.group-dashboard-remove-icon') ?? [];
+					const target = removeButtons[index] ?? removeButtons[index - 1] ?? this.$refs.dashboardSelector?.$refs.addDashboardButton;
+					target?.focus({
+						preventScroll: true
+					});
+				});
+			},
 			confirmDashboardDeletion() {
-				this.$store.commit('removeDashboard', this.deletionWarning.dashboardId);
-				this.$refs.dashboardSelector.deselect(this.deletionWarning.dashboardId);
+				const {
+					dashboardId,
+					source
+				} = this.deletionWarning;
+				// A tag is removed once the confirmation is closed: the selector then moves the focus off it.
+				if (source === 'tag') {
+					return;
+				}
+				this.deletionWarning.index = this.dashboards.findIndex(dashboard => dashboard.id === dashboardId);
+				this.removeConfirmedDashboard(dashboardId);
+			},
+			onDeletionWarningClose({
+				confirmed
+			}) {
+				const {
+					dashboardId,
+					source,
+					index
+				} = this.deletionWarning;
+				if (confirmed && source === 'tag') {
+					this.removeConfirmedDashboard(dashboardId);
+				}
+				this.$refs.dashboardSelector?.resetDialog();
 				this.deletionWarning.dashboardId = null;
+				this.deletionWarning.source = null;
+				this.deletionWarning.index = -1;
 				this.deletionWarning.popupShown = false;
+				if (confirmed && source === 'row') {
+					this.focusAfterRemoval(index);
+				}
+			},
+			removeConfirmedDashboard(dashboardId) {
+				this.$store.commit('removeDashboard', dashboardId);
+				this.$refs.dashboardSelector?.deselect(dashboardId);
 				this.updateRight();
 			},
-			cancelDashboardDeletion() {
-				this.$refs.dashboardSelector.resetDialog();
-				this.deletionWarning.dashboardId = null;
-				this.deletionWarning.popupShown = false;
-			},
 			saveGroup() {
+				if (this.isLoading) {
+					return;
+				}
 				this.ensureNewGroupName();
 				this.$store.commit('setIsLoading', true);
 				main_core.ajax.runAction('biconnector.group.save', {
@@ -1229,6 +1881,7 @@ this.BX = this.BX || {};
 				}).then(() => {
 					this.$store.commit('setIsLoading', false);
 					this.closePopup();
+					ui_a11y.LiveAnnouncer.announce(this.$Bitrix.Loc.getMessage('BI_GROUP_SAVED_ARIA'));
 					main_core_events.EventEmitter.emit('BIConnector.GroupPopup:onGroupSaved', {
 						group: main_core.Runtime.clone(this.$store.getters.groupData),
 						dashboards: main_core.Runtime.clone(this.$store.getters.dashboards),
@@ -1273,14 +1926,20 @@ this.BX = this.BX || {};
 		<div class="group-header">
 			<TitleEditor @on-name-update="updateRight" :can-edit="!isSystemGroup"/>
 			<div class="group-header-controls">
-				<BIcon
-					:name="set.CROSS_L"
-					:size="20"
-					color="var(--ui-color-base-4)"
-					:class="'group-close'"
+				<button
+					type="button"
+					class="group-close"
 					data-testid="biconnector-dashboard-group-close"
+					:aria-label="$Bitrix.Loc.getMessage('BI_GROUP_CLOSE_ARIA')"
 					@click="closePopup"
-				></BIcon>
+				>
+					<BIcon
+						:name="set.CROSS_L"
+						:size="20"
+						color="var(--ui-color-base-4)"
+						aria-hidden="true"
+					></BIcon>
+				</button>
 			</div>
 		</div>
 		<div class="group-button-panel">
@@ -1299,7 +1958,12 @@ this.BX = this.BX || {};
 			<div class="group-dashboard-empty-title">{{ $Bitrix.Loc.getMessage('BI_GROUP_EMPTY_TITLE') }}</div>
 			<div class="group-dashboard-empty-subtitle">{{ $Bitrix.Loc.getMessage('BI_GROUP_EMPTY_SUBTITLE') }}</div>
 		</div>
-		<div class="group-dashboard-list" :class="{'group-dashboard-list-scroll': isDashboardListScrollable}" v-else>
+		<div
+			class="group-dashboard-list"
+			:class="{'group-dashboard-list-scroll': isDashboardListScrollable}"
+			ref="dashboardList"
+			v-else
+		>
 			<DashboardItem
 				v-for="dashboard of dashboards"
 				:key="dashboard.id"
@@ -1310,24 +1974,29 @@ this.BX = this.BX || {};
 			/>
 		</div>
 		<div class="group-footer" v-if="isSaveEnabled">
-			<div
-				:class="['ui-btn --air ui-btn-lg --style-filled ui-btn-no-caps', {'ui-btn-disabled ui-btn-wait': isLoading}]" 
+			<button
+				type="button"
+				:class="['ui-btn --air ui-btn-lg --style-filled ui-btn-no-caps', {'ui-btn-disabled ui-btn-wait': isLoading}]"
+				:aria-disabled="isLoading ? 'true' : null"
+				ref="saveButton"
 				@click="saveGroup"
 			>
 				{{ $Bitrix.Loc.getMessage('BI_GROUP_SAVE') }}
-			</div>
-			<div
+			</button>
+			<button
+				type="button"
 				class="ui-btn --air ui-btn-lg --style-plain ui-btn-no-caps"
 				@click="closePopup"
 			>
 				{{ $Bitrix.Loc.getMessage('BI_GROUP_SAVE_CANCEL_MSGVER_1') }}
-			</div>
+			</button>
 		</div>
 		<div class="group-loader" v-if="isLoading"></div>
-		<DeletionWarningPopup 
-			v-if="deletionWarning.popupShown" 
-			@confirm="confirmDashboardDeletion" 
-			@close="cancelDashboardDeletion"
+		<DeletionWarningPopup
+			v-if="deletionWarning.popupShown"
+			:restore-focus-on-confirm="deletionWarning.source === 'item'"
+			@confirm="confirmDashboardDeletion"
+			@close="onDeletionWarningClose"
 		/>
 	`
 	};
@@ -1341,6 +2010,12 @@ this.BX = this.BX || {};
 			const app = this.getApp(appParams);
 			const popup = new main_popup.Popup({
 				id: GROUP_POPUP_ID,
+				className: 'biconnector-dashboard-group-popup',
+				ariaLabel: main_core.Loc.getMessage('BI_GROUP_POPUP_ARIA'),
+				focusTrap: {
+					initialFocus: () => DashboardGroup.focusOnOpen(popup.getContentContainer())
+				},
+				closeByEsc: true,
 				width: 800,
 				height: 560,
 				overlay: true,
@@ -1356,8 +2031,59 @@ this.BX = this.BX || {};
 					}
 				}
 			});
+			// Mounted first: the focus trap of a popup with no animation looks for the first control within show().
+			app.mount(popup.getContentContainer().querySelector('#app'));
 			popup.show();
-			app.mount('#app');
+		}
+
+		/**
+		 * The window opened by the pointer still shows where the focus has landed: the browser draws no
+		 * :focus-visible after a click, so the first control carries a mark of its own until it loses the focus.
+		 */
+		static focusOnOpen(container) {
+			const target = ui_a11y.FocusNavigator.getFirst(container);
+			if (!target) {
+				return null;
+			}
+			main_core.Dom.attr(target, 'data-bic-initial-focus', 'true');
+			main_core.Event.bind(target, 'blur', () => main_core.Dom.attr(target, 'data-bic-initial-focus', null), {
+				once: true
+			});
+			target.focus({
+				preventScroll: true
+			});
+			return target;
+		}
+
+		/**
+		 * Keeps the window open on Esc while a nested state of it, such as the editing of the name, owns the key.
+		 */
+		static lockEscape() {
+			main_popup.PopupManager.getPopupById(GROUP_POPUP_ID)?.setClosingByEsc(false);
+		}
+
+		/**
+		 * The window closes on the keyup of Esc, so a nested state left by the keydown of Esc gives the key back
+		 * to the window only once that Esc is released.
+		 */
+		static unlockEscape({
+			byEscape = false
+		} = {}) {
+			const unlock = () => {
+				main_popup.PopupManager.getPopupById(GROUP_POPUP_ID)?.setClosingByEsc(true);
+			};
+			if (!byEscape) {
+				unlock();
+				return;
+			}
+			const onKeyUp = event => {
+				if (event.key !== 'Escape') {
+					return;
+				}
+				main_core.Event.unbind(document, 'keyup', onKeyUp, true);
+				unlock();
+			};
+			main_core.Event.bind(document, 'keyup', onKeyUp, true);
 		}
 		static getApp(appParams = {}) {
 			let group = appParams.groups.find(item => item.id === appParams.groupId);
@@ -1398,6 +2124,10 @@ this.BX = this.BX || {};
 			});
 			const store = Store.buildStore(state);
 			app.use(store);
+			app.provide('escapeLock', {
+				lock: () => DashboardGroup.lockEscape(),
+				unlock: options => DashboardGroup.unlockEscape(options)
+			});
 			return app;
 		}
 	}
@@ -1405,5 +2135,5 @@ this.BX = this.BX || {};
 	exports.DashboardGroup = DashboardGroup;
 	exports.GroupType = GroupType;
 
-})(this.BX.BIConnector = this.BX.BIConnector || {}, BX.Event, BX.Main, BX.Vue3, BX, BX.Vue3.Vuex, BX.UI.IconSet, BX.UI.Notification, BX.BIConnector, BX.UI.EntitySelector, BX.UI.IconSet, BX.Vue3.Components, BX.Vue3.Directives);
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Event, BX.Main, BX.Vue3, BX.UI.Accessibility, BX.Vue3.Vuex, BX.UI.IconSet, BX.UI.Notification, BX.BIConnector, BX.UI.EntitySelector, BX.UI.IconSet, BX.Vue3.Components, BX.Vue3.Directives);
 //# sourceMappingURL=dashboard-group.bundle.js.map

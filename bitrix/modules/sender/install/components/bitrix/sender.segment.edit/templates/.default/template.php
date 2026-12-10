@@ -16,12 +16,30 @@ use Bitrix\UI\Toolbar\Facade\Toolbar;
 /** @var array $arResult */
 $containerId = 'bx-sender-segment-edit';
 
-Extension::load([
+$snapshot = $arResult['SNAPSHOT'];
+
+$extensions = [
 	"pull.client",
 	'ui.notification',
 	'ui',
 	'ui.alerts',
-]);
+];
+
+// The refresh button is the only thing on this form that ui.buttons has to paint before the panel
+// of form buttons loads the extension for itself, and the states of the refresh are the only thing
+// this form announces. A form that shows no button and walks in on no build needs neither: it
+// announces nothing, and the button whose classes would be missing is not on the page at all.
+if ($snapshot['CAN_REFRESH'])
+{
+	$extensions[] = 'ui.buttons';
+}
+
+if ($snapshot['CAN_REFRESH'] || $snapshot['IS_BUILDING'])
+{
+	$extensions[] = 'ui.a11y';
+}
+
+Extension::load($extensions);
 if(
 	($arParams['IFRAME'] === true)
 	&& \Bitrix\Main\Loader::includeModule('ui')
@@ -61,7 +79,26 @@ if(
 			</div>
 		</div>
 
-		<?php if (!$arResult['PREPARED']): ?>
+		<?php
+		// the alert is rendered whatever the state of the segment: a build that ends while the form
+		// is open has to take it off the screen, and the script only shows and hides what the
+		// server has already put there
+		$isSegmentBusy = $snapshot['IS_BUILDING'] || $snapshot['IS_IN_QUEUE'];
+		?>
+		<div class="ui-alert ui-alert-warning"
+			data-bx-segment-busy-alert=""
+			data-testid="sender-segment-edit-busy-alert"
+			<?=$isSegmentBusy ? '' : 'hidden'?>
+		>
+			<span class="ui-alert-message" data-bx-segment-busy-text=""><?php
+				echo Loc::getMessage(
+					$snapshot['IS_IN_QUEUE']
+						? 'SENDER_SEGMENT_EDIT_TMPL_IN_QUEUE'
+						: 'SENDER_SEGMENT_EDIT_TMPL_BUILDING'
+				)
+			?></span>
+		</div>
+		<?php if (!$isSegmentBusy && !$arResult['PREPARED']): ?>
 		<div class="ui-alert ui-alert-warning">
 			<span class="ui-alert-message"><?php echo Loc::getMessage('SENDER_SEGMENT_NOT_PREPARED') ?></span>
 		</div>
@@ -95,9 +132,6 @@ if(
 
 			</div>
 		</div>
-
-
-
 
 		<script type="text/template" id="connector-template-filter">
 			<?
@@ -241,9 +275,32 @@ if(
 				}
 				?>
 			</div>
-			<div class="sender-box-informer">
-				<div class="sender-box-informer-text"><?=Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_DYNAMIC_DESC')?></div>
-				<div data-hint="<?=Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_DYNAMIC_HINT')?>"></div>
+			<?php
+			// closing row of the connector card: the date of the snapshot on the left, the refresh
+			// on the right. Both the row and the date live here whatever the state of the segment -
+			// a build that ends while the form is open writes the date into the node below.
+			$lastBuildText = $snapshot['LAST_BUILD_DATE'] === ''
+				? ''
+				: Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_LAST_BUILD', [
+					'%date%' => htmlspecialcharsbx($snapshot['LAST_BUILD_DATE']),
+				]);
+			?>
+			<div class="sender-segment-edit-refresh" data-testid="sender-segment-edit-refresh">
+				<span class="sender-segment-edit-last-build"
+					data-bx-segment-last-build=""
+					data-testid="sender-segment-edit-last-build"
+					<?=$lastBuildText === '' ? 'hidden' : ''?>
+				>
+					<span data-bx-segment-last-build-text=""><?=$lastBuildText?></span>
+					<span data-hint="<?=Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_DYNAMIC_HINT')?>"></span>
+				</span>
+				<?php if ($snapshot['CAN_REFRESH']): ?>
+					<button type="button"
+						data-bx-segment-refresh=""
+						data-testid="sender-segment-edit-refresh-btn"
+						class="ui-btn ui-btn-link ui-btn-no-caps"
+					><?=Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_BTN_REFRESH')?></button>
+				<?php endif; ?>
 			</div>
 		</div>
 		<?if($arResult['CAN_ADD_PERSONAL_CONTACTS']):?>
@@ -330,6 +387,9 @@ if(
 				'availableConnectors' => array_values($arResult['CONNECTOR']['AVAILABLE']),
 				'prettyDateFormat' => PrettyDate::getDateFormat(),
 				'filterCounterTag' => SegmentDataBuilder::FILTER_COUNTER_TAG,
+				'refreshFilterIds' => $snapshot['ACTIVE_FILTER_IDS'],
+				'isBuilding' => $snapshot['IS_BUILDING'],
+				'isInQueue' => $snapshot['IS_IN_QUEUE'],
 				'mess' => [
 					'patternTitle' => Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_PATTERN_TITLE1') ?: Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_PATTERN_TITLE'),
 					'newTitle' => Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_NEW_TITLE'),
@@ -337,6 +397,11 @@ if(
 					'filterPlaceholderCrmLead' => Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_FLT_PLACEHOLDER_CRM_LEAD'),
 					'filterPlaceholderCrmClient' => Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_FLT_PLACEHOLDER_CRM_CLIENT'),
 					'contactSearchTitle' => Loc::getMessage('SENDER_SEGMENT_EDIT_CONTACT_SEARCHER_TITLE'),
+					'refreshStarted' => Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_BUILDING'),
+					'refreshHeld' => Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_IN_QUEUE'),
+					'lastBuild' => Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_LAST_BUILD'),
+					'refreshDone' => Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_REFRESH_DONE'),
+					'refreshReload' => Loc::getMessage('SENDER_SEGMENT_EDIT_TMPL_REFRESH_RELOAD'),
 				]
 			])?>);
 		});

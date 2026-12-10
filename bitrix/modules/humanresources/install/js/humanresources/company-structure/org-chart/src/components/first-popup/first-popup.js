@@ -65,7 +65,7 @@ export const FirstPopup = {
 	},
 
 	template: `
-		<div v-if="show" class="first-popup">
+		<div v-if="show" class="first-popup" data-testid="hr-org-chart-first-popup">
 			<div class="first-popup-overlay" @click="closePopup"></div>
 			<div class="first-popup-content">
 				<div class="title">{{ title }}</div>
@@ -78,7 +78,11 @@ export const FirstPopup = {
 							<div class="first-popup-list-item-feature">{{ feature }}</div>
 						</div>
 					</div>
-					<button class="ui-btn ui-btn-success first-popup-ui-btn" @click="closePopup">
+					<button
+						class="ui-btn ui-btn-success first-popup-ui-btn"
+						data-testid="hr-org-chart-first-popup-start-button"
+						@click="closePopup"
+					>
 						{{ loc('HUMANRESOURCES_COMPANY_STRUCTURE_FIRST_OPEN_BUTTON_START') }}
 					</button>
 				</div>

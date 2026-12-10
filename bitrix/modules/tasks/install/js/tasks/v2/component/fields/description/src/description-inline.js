@@ -5,14 +5,16 @@ import type { TextEditorOptions } from 'ui.text-editor';
 import { Core } from 'tasks.v2.core';
 import { taskService } from 'tasks.v2.provider.service.task-service';
 import { fileService } from 'tasks.v2.provider.service.file-service';
-import { DefaultEditorOptions } from 'tasks.v2.component.entity-text';
+import { DefaultEditorOptions, filterUnavailableToolbarItems } from 'tasks.v2.component.entity-text';
 import type { TaskModel } from 'tasks.v2.model.tasks';
+import { focusVisible } from 'tasks.v2.lib.focus-visible';
 
 import './description.css';
 
 // @vue/component
 export const DescriptionInline = {
 	name: 'TaskDescriptionInline',
+	directives: { focusVisible },
 	components: {
 		TextEditorComponent,
 	},
@@ -75,7 +77,8 @@ export const DescriptionInline = {
 			copilot: this.copilotParams,
 		};
 
-		this.editor = new TextEditor({ ...DefaultEditorOptions, ...additionalEditorOptions });
+		const editorOptions = { ...DefaultEditorOptions, ...additionalEditorOptions };
+		this.editor = new TextEditor(filterUnavailableToolbarItems(editorOptions));
 	},
 	mounted(): void
 	{
@@ -119,6 +122,7 @@ export const DescriptionInline = {
 	},
 	template: `
 		<div
+			v-focus-visible
 			class="tasks-card-description-inline"
 			:class="{ '--bottom-shadow': !isScrolledToBottom, '--top-shadow': !isScrolledToTop }"
 			:data-task-id="taskId"

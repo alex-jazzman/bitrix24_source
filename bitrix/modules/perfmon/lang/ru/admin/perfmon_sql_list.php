@@ -11,6 +11,7 @@ $MESS['PERFMON_SQL_COMPONENT_NAME'] = "Компонент";
 $MESS['PERFMON_SQL_SQL_TEXT'] = "Запрос";
 $MESS['PERFMON_SQL_EXPLAIN'] = "План исполнения";
 $MESS['PERFMON_SQL_COMPONENT_ID'] = "Компонент";
+$MESS['PERFMON_SQL_AGENT'] = "Агент";
 $MESS['PERFMON_SQL_FILE'] = "Файл";
 $MESS['PERFMON_SQL_LINE_NUMBER'] = "Строка";
 $MESS['PERFMON_SQL_FUNCTION'] = "Функция";

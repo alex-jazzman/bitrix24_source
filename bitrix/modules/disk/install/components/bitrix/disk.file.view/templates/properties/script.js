@@ -99,16 +99,23 @@ BX.Disk.FileViewClass = (function ()
 
 	FileViewClass.prototype.createExternalLinkPopupControl = function(className)
 	{
-		const link = BX.create('div', {
+		// a native button: the control opens the sharing access window, so it announces a dialog
+		// and serves Enter and Space by itself
+		const control = BX.create('button', {
 			props: {
-				className: className,
+				className,
+				type: 'button',
+			},
+			attrs: {
+				'aria-haspopup': 'dialog',
+				'data-testid': 'disk-detail-access-by-link',
 			},
 			text: BX.message('DISK_FILE_VIEW_ACCESS_BY_LINK'),
 		});
 
-		BX.bind(link, 'click', this.openExternalLinkPopup.bind(this));
+		BX.bind(control, 'click', this.openExternalLinkPopup.bind(this));
 
-		return link;
+		return control;
 	};
 
 	FileViewClass.prototype.openExternalLinkPopup = function()
@@ -739,7 +746,7 @@ BX.Disk.FileViewClass = (function ()
 				fileId: this.object.id
 			},
 			onsuccess: BX.delegate(function (response) {
-				if(response)
+				if(response && response.status === 'success')
 				{
 					BX.remove(BX(idBizProc));
 				}
@@ -758,7 +765,7 @@ BX.Disk.FileViewClass = (function ()
 				fileId: this.object.id
 			},
 			onsuccess: BX.delegate(function (response) {
-				if(response.status == 'success')
+				if(response && response.status == 'success')
 				{
 					var url = document.location.href.replace("#tab-bp", '');
 					url += "#tab-bp";
@@ -767,10 +774,14 @@ BX.Disk.FileViewClass = (function ()
 				}
 				else
 				{
-					response.errors = response.errors || [{}];
+					var message = BX.message('DISK_FILE_VIEW_ACTION_DENIED');
+					if (response && response.status === 'error' && response.errors && response.errors.length)
+					{
+						message = response.errors[response.errors.length - 1].message || message;
+					}
 					BX.Disk.showModalWithStatusAction({
 						status: 'error',
-						message: response.errors.pop().message
+						message: message
 					})
 				}
 			}, this)
@@ -915,7 +926,13 @@ BX.Disk.FileViewClass = (function ()
 			preselectedItems: this.getPreselectedItems(entities),
 			// access is revoked from anyone: no recipient is kept from being deselected
 			undeselectedItems: [],
+			// otherwise the slider moves the popup into its own scroll container as wide as the panel
+			popupOptions: {
+				targetContainer: document.body
+			},
 			events: {
+				// the tags inside the dialog have just added their height to it
+				'onShow': this.fitSelectorDialogHeight.bind(this),
 				'Item:onSelect': function (event) {
 					this.onSelectSelectorItem(event.getData().item);
 				}.bind(this),
@@ -926,6 +943,16 @@ BX.Disk.FileViewClass = (function ()
 		});
 
 		this.bindToCurrentSlider();
+		this.selectorDialogHeight = this.selectorDialog.getHeight();
+		this.fitSelectorDialogHeight();
+
+		// the dialog grows by a new line of tags only after the tag is shown, so the fit follows it
+		var tagSelector = this.selectorDialog.getTagSelector();
+		if (tagSelector)
+		{
+			tagSelector.subscribe('onAfterTagAdd', this.fitSelectorDialogHeight.bind(this));
+			tagSelector.subscribe('onAfterTagRemove', this.fitSelectorDialogHeight.bind(this));
+		}
 
 		this.selectorDialog.show();
 		// the panel lives in a slider, and the dialog is a layer of the document above it
@@ -934,6 +961,54 @@ BX.Disk.FileViewClass = (function ()
 		// the dialog lies outside the root of this surface, so a test cannot reach it through that
 		// root: the mark tells the dialog of the panel from the one the card of the same file opens
 		this.selectorDialog.getContainer().setAttribute('data-testid', 'disk-detail-properties-sharing-selector');
+	};
+
+	// the popup goes above the button only when the whole dialog fits there, otherwise it stays below
+	// and hangs off the bottom edge of the window: the page under the slider does not scroll to reach it
+	FileViewClass.prototype.fitSelectorDialogHeight = function ()
+	{
+		var dialog = this.selectorDialog;
+		if (!dialog)
+		{
+			return;
+		}
+
+		var buttonRect = this.layout.addSharingButton.getBoundingClientRect();
+		// above the button the popup is shifted up by 11px more (positionTopXOffset of main.popup)
+		var spaceAbove = Math.floor(buttonRect.top - Math.max(dialog.getOffsetTop(), 11));
+		var spaceBelow = Math.floor(window.innerHeight - buttonRect.bottom - dialog.getOffsetTop());
+
+		// the height the dialog would take by itself: the tags inside it add every new line of theirs
+		var height = this.selectorDialogHeight;
+		var tagSelector = dialog.getTagSelector();
+		if (tagSelector && tagSelector.isRendered())
+		{
+			height += Math.max(tagSelector.calcHeight() - tagSelector.getMinHeight(), 0);
+		}
+
+		if (spaceAbove < height && spaceBelow < height)
+		{
+			height = Math.max(spaceAbove, spaceBelow);
+		}
+
+		if (height <= 0 || height === dialog.getHeight())
+		{
+			return;
+		}
+
+		if (!dialog.isOpen())
+		{
+			dialog.setHeight(height);
+
+			return;
+		}
+
+		dialog.setHeight(height).then(function () {
+			if (dialog.isOpen())
+			{
+				dialog.adjustPosition();
+			}
+		});
 	};
 
 	FileViewClass.prototype.destroySelectorDialog = function ()

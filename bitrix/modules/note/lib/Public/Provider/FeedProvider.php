@@ -18,6 +18,7 @@ use Bitrix\Note\Internal\Service\History\AuthorResolver;
 use Bitrix\Note\Internal\Service\History\EventLogService;
 use Bitrix\Note\Internal\Service\History\EventVisibilityPolicy;
 use Bitrix\Note\Internal\Service\User\IdentityColor;
+use Bitrix\Note\Internal\Util\CursorDate;
 
 /**
  * Reads the activity feed of one document. Role visibility
@@ -55,9 +56,11 @@ final class FeedProvider
 	 * applies to a paginated read) — the tile is broadcast as-is to every tag watcher.
 	 *
 	 * @return array{
-	 *   id: int, type: string, actor: array{id:int,name:string,avatar:?string,color:string},
+	 *   id: int, type: string, actor: ?array{id:int,name:string,avatar:?string,color:string},
 	 *   createdAt: string, versionId: ?int, versionAvailable: bool,
-	 *   authors?: array<int, array{id:int,name:string,avatar:?string,color:string}>
+	 *   restoredFrom: ?array{versionId:int, createdAt:string},
+	 *   authors?: array<int, array{id:int,name:string,avatar:?string,color:string}>,
+	 *   source?: array{type: string, id?: int}
 	 * }
 	 */
 	public function enrichOne(Event $event): array
@@ -73,9 +76,11 @@ final class FeedProvider
 	 *                         from a previous nextCursor
 	 * @return array{
 	 *   events: array<int, array{
-	 *     id: int, type: string, actor: array{id:int,name:string,avatar:?string,color:string},
+	 *     id: int, type: string, actor: ?array{id:int,name:string,avatar:?string,color:string},
 	 *     createdAt: string, versionId: ?int, versionAvailable: bool,
-	 *     authors?: array<int, array{id:int,name:string,avatar:?string,color:string}>
+	 *     restoredFrom: ?array{versionId:int, createdAt:string},
+	 *     authors?: array<int, array{id:int,name:string,avatar:?string,color:string}>,
+	 *     source?: array{type: string, id?: int}
 	 *   }>,
 	 *   nextCursor: ?array{createdAt: string, id: int},
 	 *   allowedTypes: string[]
@@ -91,7 +96,11 @@ final class FeedProvider
 			throw new DocumentNotFoundException();
 		}
 
-		$snapshot = DocumentAccessService::getCurrentUserSnapshot($documentId, $ownership['collectionId']);
+		$snapshot = DocumentAccessService::getCurrentUserSnapshot(
+			$documentId,
+			$ownership['collectionId'],
+			allowStates: [DocumentAccessService::STATE_ARCHIVED],
+		);
 		if (!$snapshot['canView'])
 		{
 			throw new AccessDeniedException();
@@ -177,21 +186,7 @@ final class FeedProvider
 			return [null, null];
 		}
 
-		$createdAt = null;
-		$rawCreatedAt = $afterCursor['createdAt'] ?? null;
-		if (is_string($rawCreatedAt) && $rawCreatedAt !== '')
-		{
-			try
-			{
-				$createdAt = DateTime::createFromPhp(new \DateTime($rawCreatedAt));
-			}
-			catch (\Throwable)
-			{
-				$createdAt = null;
-			}
-		}
-
-		return [$createdAt, $id];
+		return [CursorDate::parse($afterCursor['createdAt'] ?? null), $id];
 	}
 
 	private function backfillCreatedEvent(int $documentId, array $ownership): void
@@ -229,7 +224,8 @@ final class FeedProvider
 
 	/**
 	 * actor + co-authors resolved batched for the whole page (one query
-	 * for users, one for co-author rows), plus a batched versionAvailable check.
+	 * for users, one for co-author rows), plus a batched read of version dates that serves both
+	 * versionAvailable and the restore signature.
 	 *
 	 * @param Event[] $events
 	 * @return array<int, array>
@@ -244,7 +240,14 @@ final class FeedProvider
 		$eventIds = array_map(static fn(Event $event): int => (int)$event->getId(), $events);
 		$authorIdsByEvent = $this->eventAuthorRepository->getAuthorIdsByEventIds($eventIds);
 
-		$userIds = array_map(static fn(Event $event): int => $event->getUserId(), $events);
+		$userIds = [];
+		foreach ($events as $event)
+		{
+			if ($event->getEventType() !== self::EVENT_TYPE_CONTENT_CHANGED)
+			{
+				$userIds[] = (int)$event->getUserId();
+			}
+		}
 		foreach ($authorIdsByEvent as $ids)
 		{
 			array_push($userIds, ...$ids);
@@ -254,29 +257,56 @@ final class FeedProvider
 		$versionIds = [];
 		foreach ($events as $event)
 		{
-			if ($event->getEventType() === self::EVENT_TYPE_CONTENT_CHANGED && $event->getVersionId() !== null)
+			if ($event->getEventType() !== self::EVENT_TYPE_CONTENT_CHANGED)
+			{
+				continue;
+			}
+
+			if ($event->getVersionId() !== null)
 			{
 				$versionIds[] = $event->getVersionId();
 			}
+
+			if ($event->getRestoredFromVersionId() !== null)
+			{
+				$versionIds[] = $event->getRestoredFromVersionId();
+			}
 		}
-		$existingVersionIds = empty($versionIds)
-			? []
-			: array_flip($this->versionRepository->existingIds($versionIds))
-		;
+		// enrich() always gets events of one document: a page of its feed or a single pushed event.
+		$documentId = (int)$events[array_key_first($events)]->getEntityId();
+		$versionDates = $this->versionRepository->createdAtByIds($documentId, $versionIds);
+
+		$serviceMoments = [];
+		foreach ($events as $event)
+		{
+			if ($event->getEventType() !== self::EVENT_TYPE_CONTENT_CHANGED)
+			{
+				$serviceMoments[(int)$event->getId()] = $event->getCreatedAt();
+			}
+		}
+		$serviceStates = [];
+		if ($serviceMoments !== [])
+		{
+			$serviceStates = $this->resolveServiceStates($documentId, $serviceMoments, count($events));
+		}
 
 		$result = [];
 		foreach ($events as $event)
 		{
 			$eventId = (int)$event->getId();
 			$versionId = $event->getVersionId();
+			$openVersion = $this->resolveOpenVersion($event, $versionId, $versionDates, $serviceStates);
 
 			$item = [
 				'id' => $eventId,
 				'type' => $event->getEventType(),
-				'actor' => $resolvedUsers[$event->getUserId()] ?? $this->fallbackActor($event->getUserId()),
+				'actor' => $this->resolveActor($event, $resolvedUsers),
 				'createdAt' => $event->getCreatedAt()->format('c'),
 				'versionId' => $versionId,
-				'versionAvailable' => $versionId !== null && isset($existingVersionIds[$versionId]),
+				'versionAvailable' => $versionId !== null && isset($versionDates[$versionId]),
+				'openVersionId' => $openVersion['id'],
+				'openVersionCreatedAt' => $openVersion['createdAt'],
+				'restoredFrom' => $this->resolveRestoredFrom($event, $versionDates),
 			];
 
 			if ($event->getEventType() === self::EVENT_TYPE_CONTENT_CHANGED)
@@ -288,10 +318,161 @@ final class FeedProvider
 				));
 			}
 
+			if ($event->getSource() !== null)
+			{
+				$item['source'] = $event->getSource()->toArray();
+			}
+
 			$result[] = $item;
 		}
 
 		return $result;
+	}
+
+	/**
+	 * The snapshot each service event opens: the state of the document at the moment of the event.
+	 *
+	 * The content change logged last before the event says where to look. A clearing there means the
+	 * document was empty then, and an empty state has no snapshot to open; otherwise its snapshot is the
+	 * start of the search, which keeps it off the number of versions the document has. A change dated
+	 * after the event (the event was backfilled with a past date) says nothing about it.
+	 *
+	 * @param array<int, DateTime> $serviceMoments event id => its date
+	 * @return array<int, array{id: int, createdAt: DateTime}>
+	 */
+	private function resolveServiceStates(int $documentId, array $serviceMoments, int $pageSize): array
+	{
+		// The changes between the page's events are on the page too: one read of as many reaches them all.
+		$latestChanges = $this->eventRepository->getLatestOfTypeBefore(
+			EventTable::SCOPE_DOCUMENT,
+			$documentId,
+			self::EVENT_TYPE_CONTENT_CHANGED,
+			array_keys($serviceMoments),
+			$pageSize + 1,
+		);
+
+		$moments = [];
+		$startVersionIds = [];
+		foreach ($serviceMoments as $eventId => $moment)
+		{
+			$change = $latestChanges[$eventId] ?? null;
+			if ($change !== null && $change['createdAt']->getTimestamp() <= $moment->getTimestamp())
+			{
+				if ($change['versionId'] === null)
+				{
+					continue;
+				}
+
+				$startVersionIds[$eventId] = $change['versionId'];
+			}
+
+			$moments[$eventId] = $moment;
+		}
+
+		return $this->versionRepository->versionStateAtMoments($documentId, $moments, $startVersionIds);
+	}
+
+	/**
+	 * The snapshot a row opens, and its date — the one the plate above the document names, so the
+	 * caption never announces a time other than the one on screen.
+	 *
+	 * A content change opens the snapshot it wrote itself, and only while that snapshot is still
+	 * there: once the TTL agent has cleaned it the row carries an error and must stay shut rather
+	 * than quietly show the neighbouring version instead. Any other event opens the state the
+	 * document stood on when it happened, which is a snapshot written by some earlier change.
+	 *
+	 * Both come back null when there is nothing to open — an event older than the document's first
+	 * snapshot, or a content change whose own snapshot is gone.
+	 *
+	 * @param array<int, DateTime> $versionDates
+	 * @param array<int, array{id: int, createdAt: DateTime}> $serviceStates
+	 * @return array{id: ?int, createdAt: ?string}
+	 */
+	private function resolveOpenVersion(
+		Event $event,
+		?int $versionId,
+		array $versionDates,
+		array $serviceStates,
+	): array
+	{
+		if ($event->getEventType() === self::EVENT_TYPE_CONTENT_CHANGED)
+		{
+			if ($versionId === null || !isset($versionDates[$versionId]))
+			{
+				return ['id' => null, 'createdAt' => null];
+			}
+
+			return [
+				'id' => $versionId,
+				'createdAt' => $versionDates[$versionId]->format('c'),
+			];
+		}
+
+		$state = $serviceStates[(int)$event->getId()] ?? null;
+		if ($state === null)
+		{
+			return ['id' => null, 'createdAt' => null];
+		}
+
+		return [
+			'id' => $state['id'],
+			'createdAt' => $state['createdAt']->format('c'),
+		];
+	}
+
+	/**
+	 * The source version of a restore, for the "restored the version of {date}" signature. Only an
+	 * event of a content change can carry it, and only the restore path ever writes it.
+	 *
+	 * The date comes from the source version's own row while it lives, and from the event once the
+	 * TTL agent has cleaned that row: a restore stays a restore for as long as its event does. Events
+	 * written before the date was kept with them lose the signature together with the version.
+	 *
+	 * @param array<int, DateTime> $versionDates
+	 * @return array{versionId: int, createdAt: string}|null
+	 */
+	private function resolveRestoredFrom(Event $event, array $versionDates): ?array
+	{
+		if ($event->getEventType() !== self::EVENT_TYPE_CONTENT_CHANGED)
+		{
+			return null;
+		}
+
+		$sourceVersionId = $event->getRestoredFromVersionId();
+		if ($sourceVersionId === null)
+		{
+			return null;
+		}
+
+		$sourceCreatedAt = $versionDates[$sourceVersionId] ?? $event->getRestoredFromCreatedAt();
+		if ($sourceCreatedAt === null)
+		{
+			return null;
+		}
+
+		return [
+			'versionId' => $sourceVersionId,
+			'createdAt' => $sourceCreatedAt->format('c'),
+		];
+	}
+
+	/**
+	 * A content change is described by its authors alone, events written before that rule included:
+	 * their USER_ID is whoever compacted or saved, who may have edited nothing.
+	 *
+	 * @param array<int, array{id:int,name:string,avatar:?string,color:string}> $resolvedUsers
+	 * @return array{id:int,name:string,avatar:?string,color:string}|null
+	 */
+	private function resolveActor(Event $event, array $resolvedUsers): ?array
+	{
+		if ($event->getEventType() === self::EVENT_TYPE_CONTENT_CHANGED)
+		{
+			return null;
+		}
+
+		$userId = (int)$event->getUserId();
+
+		return $resolvedUsers[$userId] ?? $this->fallbackActor($userId);
 	}
 
 	/**
@@ -302,6 +483,6 @@ final class FeedProvider
 	 */
 	private function fallbackActor(int $id): array
 	{
-		return ['id' => $id, 'name' => '', 'avatar' => null, 'color' => IdentityColor::forUser($id)];
+		return ['id' => $id, 'name' => '', 'avatar' => null, 'color' => IdentityColor::forAuthor($id)];
 	}
 }

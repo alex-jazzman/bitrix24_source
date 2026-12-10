@@ -21,6 +21,7 @@ jn.define('more-menu/block/header/check-in', (require, exports, module) => {
 	const { isEqual } = require('utils/object');
 
 	const CHECK_IN_ANALYTICS_EXTENSION = 'stafftrack:check-in-v3/analytics';
+	const OFFICES_ONBOARDING_EXTENSION = 'stafftrack:check-in-v3/offices-onboarding';
 	// a value of CheckinSentElementEnum, the vocabulary the markup provider owns: it is spelled out here
 	// because the core must not depend on stafftrackmobile
 	const CHECK_IN_ANALYTICS_ELEMENT = 'workday_widget';
@@ -79,7 +80,15 @@ jn.define('more-menu/block/header/check-in', (require, exports, module) => {
 			if (this.state.isNewCheckInEnabled)
 			{
 				this.unsubscribeStore = store.subscribe(this.handleStoreChange);
+				void this.watchOfficesOnboarding();
 			}
+		}
+
+		async watchOfficesOnboarding()
+		{
+			const { OfficesOnboarding } = await requireLazy(OFFICES_ONBOARDING_EXTENSION, false) || {};
+
+			OfficesOnboarding?.watchMenuForGeneralAha();
 		}
 
 		componentWillReceiveProps(props)

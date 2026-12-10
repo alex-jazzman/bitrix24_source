@@ -35,3 +35,4 @@ $MESS['LANDING_TABLE_ERROR_LD_ACCESS_DENIED_ACTIVE'] = 'Доступ на пуб
 $MESS['LANDING_TABLE_ERROR_LD_CANT_DELETE_MAIN'] = 'Нельзя удалить страницу, установленную как главную в настройках сайта.';
 $MESS['LANDING_TABLE_ERROR_WRONG_CODE_FORMAT'] = 'Недопустимый адрес страницы';
 $MESS['LANDING_TABLE_ERROR_FOLDER_NOT_FOUND'] = 'Папка не найдена';
+$MESS['LANDING_TABLE_ERROR_LD_SITE_CHANGE_ACCESS_DENIED'] = 'Недостаточно прав для перемещения страницы на другой сайт.';

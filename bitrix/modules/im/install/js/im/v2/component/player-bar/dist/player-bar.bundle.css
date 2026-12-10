@@ -1,69 +1,282 @@
+/* the messenger layout gives the bar its place, width and height; the rows stand centred in it */
 .bx-im-player-bar__container {
 	display: flex;
 	align-items: center;
-	gap: var(--im-space-inline-xs);
-	padding: var(--im-space-inset-2xs) var(--im-space-inset-sm);
+	gap: var(--ui-space-inline-sm);
 	box-sizing: border-box;
-	background: var(--ui-color-bg-content-primary);
-	border-bottom: 1px solid var(--ui-color-divider-less);
+	padding: 0 var(--ui-space-inset-sm);
+	background: var(--ui-color-accent-soft-blue-3);
 }
 
-.bx-im-player-bar__controls {
+/*
+ * The track lies on the top edge of the positioned bar and doubles as its divider. The line is 3px,
+ * the padding below it is the grab area, which stops 2px above the first row.
+ */
+.bx-im-player-bar__progress {
+	--im-player-bar__progress_thumb: 16px;
+
+	position: absolute;
+	top: 0;
+	left: 0;
+	box-sizing: content-box;
+	width: 100%;
+	height: 3px;
+	margin: 0;
+	padding: 0 0 8px;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	appearance: none;
+	-webkit-appearance: none;
+}
+
+.bx-im-player-bar__progress:disabled {
+	cursor: default;
+}
+
+.bx-im-player-bar__progress::-webkit-slider-runnable-track {
+	height: 3px;
+	background:
+		linear-gradient(var(--ui-color-accent-main-primary), var(--ui-color-accent-main-primary))
+			0 / calc(var(--im-player-bar__progress_filled, 0) * 100%) 100% no-repeat,
+		var(--ui-color-accent-soft-blue-1);
+	-webkit-transition: height 120ms ease;
+	transition: height 120ms ease;
+}
+
+.bx-im-player-bar__progress::-moz-range-track {
+	height: 3px;
+	background:
+		linear-gradient(var(--ui-color-accent-main-primary), var(--ui-color-accent-main-primary))
+			0 / calc(var(--im-player-bar__progress_filled, 0) * 100%) 100% no-repeat,
+		var(--ui-color-accent-soft-blue-1);
+	-moz-transition: height 120ms ease;
+	transition: height 120ms ease;
+}
+
+/* the track draws the fill itself */
+.bx-im-player-bar__progress::-moz-range-progress {
+	background: transparent;
+}
+
+/* the handle shows up on hover, on focus and while dragging */
+.bx-im-player-bar__progress::-webkit-slider-thumb {
+	box-sizing: content-box;
+	width: 12px;
+	height: 12px;
+	margin-top: -6.5px;
+	border: 2px solid var(--ui-color-bg-content-primary);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-accent-main-primary);
+	transform: scale(0);
+	-webkit-transition: transform 120ms ease;
+	transition: transform 120ms ease;
+	appearance: none;
+	-webkit-appearance: none;
+}
+
+.bx-im-player-bar__progress::-moz-range-thumb {
+	box-sizing: content-box;
+	width: 12px;
+	height: 12px;
+	border: 2px solid var(--ui-color-bg-content-primary);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-accent-main-primary);
+	transform: scale(0);
+	-moz-transition: transform 120ms ease;
+	transition: transform 120ms ease;
+}
+
+.bx-im-player-bar__container:hover .bx-im-player-bar__progress:enabled::-webkit-slider-runnable-track,
+.bx-im-player-bar__progress:active::-webkit-slider-runnable-track {
+	height: 5px;
+}
+
+.bx-im-player-bar__container:hover .bx-im-player-bar__progress:enabled::-moz-range-track,
+.bx-im-player-bar__progress:active::-moz-range-track {
+	height: 5px;
+}
+
+.bx-im-player-bar__container:hover .bx-im-player-bar__progress:enabled::-webkit-slider-thumb,
+.bx-im-player-bar__progress:active::-webkit-slider-thumb,
+.bx-im-player-bar__progress:focus-visible::-webkit-slider-thumb {
+	transform: scale(1);
+	margin-top: -7.5px;
+}
+
+/*
+ * The handle never reaches the edges of the track, so while it is shown the fill runs to its
+ * centre. An idle track has no handle, and there the fill runs from edge to edge.
+ */
+.bx-im-player-bar__container:hover .bx-im-player-bar__progress:enabled::-webkit-slider-runnable-track,
+.bx-im-player-bar__progress:active::-webkit-slider-runnable-track,
+.bx-im-player-bar__progress:focus-visible::-webkit-slider-runnable-track,
+.bx-im-player-bar__container:hover .bx-im-player-bar__progress:enabled::-moz-range-track,
+.bx-im-player-bar__progress:active::-moz-range-track,
+.bx-im-player-bar__progress:focus-visible::-moz-range-track {
+	background:
+		linear-gradient(var(--ui-color-accent-main-primary), var(--ui-color-accent-main-primary))
+			0 / calc(
+				var(--im-player-bar__progress_thumb) / 2
+				+ var(--im-player-bar__progress_filled, 0) * (100% - var(--im-player-bar__progress_thumb))
+			) 100% no-repeat,
+		var(--ui-color-accent-soft-blue-1);
+}
+
+.bx-im-player-bar__container:hover .bx-im-player-bar__progress:enabled::-moz-range-thumb,
+.bx-im-player-bar__progress:active::-moz-range-thumb,
+.bx-im-player-bar__progress:focus-visible::-moz-range-thumb {
+	transform: scale(1);
+}
+
+/* a round icon button of its own: the design system has none */
+.bx-im-player-bar__play {
+	--ui-color: var(--ui-color-accent-main-primary);
+	--ui-icon-set__icon-color: var(--ui-color-base-white-fixed);
+
 	display: flex;
 	align-items: center;
-	gap: var(--im-space-inline-2xs);
+	justify-content: center;
+	box-sizing: border-box;
 	flex: 0 0 auto;
+	width: var(--ui-size-4xl);
+	height: var(--ui-size-4xl);
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color);
+	cursor: pointer;
+	transition: background-color 120ms ease;
 }
 
-.bx-im-player-bar__controls > button {
-	flex: 0 0 auto;
+.bx-im-player-bar__play:enabled:hover {
+	background: var(--ui-color-hover);
 }
 
-.bx-im-player-bar__track-info {
+.bx-im-player-bar__play:disabled {
+	--ui-color: var(--ui-color-design-disabled-bg);
+	--ui-icon-set__icon-color: var(--ui-color-design-disabled-content-icon);
+
+	cursor: default;
+}
+
+.bx-im-player-bar__rows {
 	display: flex;
-	align-items: baseline;
-	gap: var(--im-space-inline-2xs);
-	flex: 0 1 auto;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	flex: 1 1 auto;
 	min-width: 0;
 }
 
-.bx-im-player-bar__track-info_author {
-	flex: 0 1 auto;
+/* the hover fill reaches past the row into the insets, the names keep the left edge of the row below */
+.bx-im-player-bar__source {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	box-sizing: border-box;
 	min-width: 0;
-	color: var(--ui-color-base-1);
+	margin: 0 calc(var(--ui-space-inline-2xs) * -1);
+	padding: 0 var(--ui-space-inset-2xs);
+	border: 0;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 120ms ease;
 }
 
-.bx-im-player-bar__track-info_chat {
-	flex: 0 4 auto;
-	min-width: 0;
+.bx-im-player-bar__source:disabled {
+	cursor: default;
+}
+
+/* the names carry the colour of their typography, so the row paints them one by one */
+.bx-im-player-bar__source:disabled .bx-im-player-bar__source_author,
+.bx-im-player-bar__source:disabled .bx-im-player-bar__source_chat {
 	color: var(--ui-color-base-3);
 }
 
-.bx-im-player-bar__playback {
-	display: flex;
-	align-items: center;
-	flex: 1 1 240px;
-	min-width: 64px;
+.bx-im-player-bar__source:enabled:hover {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
-.bx-im-player-bar__progress {
+.bx-im-player-bar__source:enabled:active {
+	background: var(--ui-color-bg-state-click-default);
+}
+
+/*
+ * The chat title gives way first and the author only after it. Flexbox shares a shortage between
+ * items at once, so the title grows from a zero base instead of shrinking: the author is cut only
+ * when the title has shrunk to nothing.
+ */
+.bx-im-player-bar__source_author {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.bx-im-player-bar__source_preposition {
+	flex: 0 0 auto;
+	color: var(--ui-color-base-3);
+}
+
+.bx-im-player-bar__source_chat {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.bx-im-player-bar__meta {
 	display: flex;
 	align-items: center;
-	flex: 1 1 auto;
+	gap: var(--ui-space-inline-xs);
 	min-width: 0;
-	border-radius: var(--im-border-radius-2xs);
+}
+
+/* the smallest target the accessibility requirements allow, whatever the glyph inside */
+.bx-im-player-bar__action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	flex: 0 0 auto;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+
+/* wide enough for any rate, so a click does not push the controls beside it */
+.bx-im-player-bar__action.--rate {
+	width: var(--ui-size-3xl);
+}
+
+.bx-im-player-bar__action.--close {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+
+	margin-left: auto;
 }
 
 .bx-im-player-bar__time {
-	flex: 0 0 auto;
-	color: var(--ui-color-base-3);
-	font-variant-numeric: tabular-nums;
-}
-
-.bx-im-player-bar__track-state {
 	display: flex;
 	align-items: center;
-	gap: var(--im-space-inline-2xs);
+	flex: 0 0 auto;
+	font-variant-numeric: tabular-nums;
+	white-space: pre;
+}
+
+.bx-im-player-bar__time_position {
+	color: var(--ui-color-base-1);
+}
+
+.bx-im-player-bar__time_duration {
+	color: var(--ui-color-base-3);
+}
+
+/* the notice and its action are texts of different sizes and line up by the baseline */
+.bx-im-player-bar__track-state {
+	display: flex;
+	align-items: baseline;
+	gap: var(--ui-space-inline-2xs);
 	min-width: 0;
 }
 

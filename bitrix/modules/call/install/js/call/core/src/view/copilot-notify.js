@@ -17,6 +17,7 @@ export const CopilotNotifyType = {
 	AI_MODULE_ERROR: 'AI_MODULE_ERROR',
 	ENABLE_AI_INTERNAL_ERROR: 'ENABLE_AI_INTERNAL_ERROR',
 	DISABLE_AI_INTERNAL_ERROR: 'DISABLE_AI_INTERNAL_ERROR',
+	TRACK_ERROR: 'TRACK_ERROR',
 };
 
 export class CopilotNotify
@@ -128,6 +129,14 @@ export class CopilotNotify
 					'#ERROR_CODE#',
 					this.code,
 				);
+				this.notifyColor = '#FF5752';
+				break;
+			// The recording broke mid-call, so the analysis will never arrive. There is no phrase of its
+			// own for that yet, so this reuses the enabling-error one: unlike a new phrase it exists in
+			// every language from day one. The branch stays because the failure needs a named type -
+			// the view falls back to it for a code it cannot resolve, and a proper phrase later is one line.
+			case CopilotNotifyType.TRACK_ERROR:
+				this.notifyText = Loc.getMessage('CALL_POPUP_ENABLE_AI_INTERNAL_ERROR_MSGVER_1');
 				this.notifyColor = '#FF5752';
 				break;
 			default:

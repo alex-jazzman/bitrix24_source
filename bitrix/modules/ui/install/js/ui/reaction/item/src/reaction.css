@@ -221,6 +221,50 @@
 	background-image: url(../images/hundred-points.svg);
 }
 
+.ui-reaction__inner.--saluteFace {
+	background-image: url(../images/saluting-face.svg);
+}
+
+.ui-reaction__inner.--sunny {
+	background-image: url(../images/sunny.svg);
+}
+
+.ui-reaction__inner.--newMoonFace {
+	background-image: url(../images/new-moon-face.svg);
+}
+
+.ui-reaction__inner.--brokenHeart {
+	background-image: url(../images/broken-heart.svg);
+}
+
+.ui-reaction__inner.--nailPolish {
+	background-image: url(../images/nail-polish.svg);
+}
+
+.ui-reaction__inner.--nailPolish.--alternative {
+	background-image: url(../images/nail-polish-without-brush.svg);
+}
+
+.ui-reaction__inner.--meltingFace {
+	background-image: url(../images/melting-face.svg);
+}
+
+.ui-reaction__inner.--plusOne {
+	background-image: url(../images/plus-one.svg);
+}
+
+.ui-reaction__inner.--smilingFaceWithTear {
+	background-image: url(../images/smiling-face-with-tear.svg);
+}
+
+.ui-reaction__inner.--wiltedFlower {
+	background-image: url(../images/wilted-flower.svg);
+}
+
+.ui-reaction__inner.--smilingFaceWithHalo {
+	background-image: url(../images/smiling-face-with-halo.svg);
+}
+
 .ui-reaction__inner.--eyes {
 	background-image: url(../images/eyes.svg);
 }

@@ -9,6 +9,7 @@ import {
 	checkListCompletionPromptRunner,
 	CompletionStates,
 	type CheckListCompletionSnapshot,
+	type CompletionActions,
 	type CompletionResult,
 } from 'tasks.v2.lib.check-list-completion-prompt';
 
@@ -18,6 +19,7 @@ export type CompletionRunOptions = {
 	taskId: number,
 	complete: () => Promise<unknown | null>,
 	completeWithChecklist: () => Promise<unknown | null>,
+	completeAsIs?: () => Promise<unknown | null>,
 	beforeComplete?: () => Promise<boolean>,
 };
 
@@ -27,22 +29,23 @@ export class CheckListCompletionService
 
 	async run(options: CompletionRunOptions): Promise<CompletionResult>
 	{
-		const { taskId, complete, completeWithChecklist, beforeComplete } = options;
+		const { taskId, complete, completeWithChecklist, completeAsIs, beforeComplete } = options;
 		let snapshot: CheckListCompletionSnapshot | null = null;
 		try
 		{
 			await checkListService.forceSavePending(taskId, { rejectOnError: true });
-			await checkListService.ensureLoaded(taskId);
+			await this.#refreshChecklist(taskId);
 			snapshot = this.#snapshotBuilder.build(taskId);
 		}
 		catch (error)
 		{
 			console.error('CheckListCompletionService: run error', error);
+			this.#showPreparationErrorNotification(taskId);
 
 			return Object.freeze({ state: CompletionStates.Failed, error, snapshot: null });
 		}
 
-		return checkListCompletionPromptRunner.run(snapshot, {
+		const actions: CompletionActions = {
 			complete: () => this.#runAction(complete),
 			completeWithChecklist: async () => {
 				const error = await this.#runAction(completeWithChecklist);
@@ -54,7 +57,36 @@ export class CheckListCompletionService
 
 				return error;
 			},
-		}, { beforeComplete });
+		};
+		if (completeAsIs)
+		{
+			actions.completeAsIs = async () => {
+				const error = await this.#runAction(completeAsIs);
+				if (!error)
+				{
+					this.#showSuccessNotification(taskId);
+				}
+
+				return error;
+			};
+		}
+
+		return checkListCompletionPromptRunner.run(snapshot, actions, { beforeComplete });
+	}
+
+	async #refreshChecklist(taskId: number): Promise<void>
+	{
+		const task = taskService.getStoreTask(taskId);
+
+		await checkListService.refresh(taskId, task?.checklist ?? []);
+	}
+
+	#showPreparationErrorNotification(taskId: number): void
+	{
+		Notifier.notifyViaBrowserProvider({
+			id: `tasks-checklist-on-complete-error-${taskId}`,
+			text: Loc.getMessage('TASKS_V2_CHECKLIST_COMPLETION_PREPARING_ERROR') ?? '',
+		});
 	}
 
 	async #runAction(action: () => Promise<unknown | null>): Promise<unknown | null>

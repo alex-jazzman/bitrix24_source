@@ -239,6 +239,13 @@ jn.define('im/messenger/model/sidebar/src/files/model', (require, exports, modul
 				const { filesGroupedByChatId } = payload;
 
 				Object.keys(filesGroupedByChatId).forEach((chatId) => {
+					// a chat whose files tab was never opened holds no collection here, and the delete of
+					// the messages this cascade belongs to must not fail on it
+					if (!store.state.collection[chatId])
+					{
+						return;
+					}
+
 					const fileIds = filesGroupedByChatId[chatId];
 
 					fileIds.forEach((id) => {
@@ -249,6 +256,49 @@ jn.define('im/messenger/model/sidebar/src/files/model', (require, exports, modul
 								id,
 							},
 						});
+					});
+				});
+			},
+
+			/**
+			 * A cleared range of history takes the sidebar records of its messages by the border of the
+			 * clear. The records go one by one through the delete mutation: that is the mutation every
+			 * files tab redraws its rows on.
+			 *
+			 * @function sidebarModel/sidebarFilesModel/deleteByChatIdUpTo
+			 * @param {Object} store
+			 * @param {{ chatId: number, border: ?number }} payload the border the clear went up to;
+			 * without one the whole history of the chat is gone, and every record with it
+			 */
+			deleteByChatIdUpTo: (store, payload) => {
+				const { chatId, border } = payload;
+				const chatCollection = store.state.collection[chatId];
+				if (!Type.isNumber(chatId) || !chatCollection)
+				{
+					return;
+				}
+
+				const isUnderBorder = (file) => !Type.isNumber(border) || file.messageId <= border;
+
+				// a tab keeps its collection by the whole subtype set it asked for, so one record can sit
+				// in several of them; the delete mutation walks them all by the id
+				const idSet = new Set();
+				Object.values(chatCollection).forEach((subTypeItem) => {
+					subTypeItem?.items?.forEach((file, id) => {
+						if (isUnderBorder(file))
+						{
+							idSet.add(id);
+						}
+					});
+				});
+
+				idSet.forEach((id) => {
+					store.commit('delete', {
+						actionName: 'deleteByChatIdUpTo',
+						data: {
+							chatId,
+							id,
+						},
 					});
 				});
 			},
@@ -324,6 +374,11 @@ jn.define('im/messenger/model/sidebar/src/files/model', (require, exports, modul
 				logger.log('sidebarFilesModel: delete mutation', payload);
 
 				const { chatId, id } = payload.data;
+
+				if (!state.collection[chatId])
+				{
+					return;
+				}
 
 				const subtypesInCollection = Object.keys(state.collection[chatId]);
 

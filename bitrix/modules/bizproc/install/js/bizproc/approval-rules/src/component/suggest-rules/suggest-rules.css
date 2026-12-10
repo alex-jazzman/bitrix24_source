@@ -1,0 +1,35 @@
+.bizproc-approval-rules-suggest {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+/* The button and the cancel that takes its place stand in the same row, so nothing jumps on a press. */
+.bizproc-approval-rules-suggest__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	min-height: var(--ui-size-4xl);
+}
+
+.bizproc-approval-rules-suggest__waiting,
+.bizproc-approval-rules-suggest__message {
+	color: var(--ui-color-base-2);
+}
+
+.bizproc-approval-rules-suggest__status.--error .bizproc-approval-rules-suggest__message {
+	color: var(--ui-color-accent-main-alert);
+}
+
+/* Read by a screen reader, never drawn. */
+.bizproc-approval-rules-suggest__sr-only {
+	position: absolute;
+	overflow: hidden;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	white-space: nowrap;
+	clip: rect(0, 0, 0, 0);
+}

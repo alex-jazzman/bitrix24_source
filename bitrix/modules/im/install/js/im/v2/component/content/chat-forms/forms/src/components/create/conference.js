@@ -83,6 +83,8 @@ export const ConferenceCreation = {
 	},
 	beforeUnmount()
 	{
+		EventEmitter.unsubscribe(EventType.layout.onLayoutChange, this.onLayoutChange);
+
 		if (this.exitByCancel || this.exitByChatTypeSwitch)
 		{
 			return;

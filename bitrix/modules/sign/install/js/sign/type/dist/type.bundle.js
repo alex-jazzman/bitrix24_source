@@ -47,7 +47,8 @@ this.BX = this.BX || {};
 	const EntityType = Object.freeze({
 		USER: 'user',
 		STRUCTURE_NODE_ROLE: 'structure-node-role',
-		COMPANY: 'company'
+		COMPANY: 'company',
+		SIGNERS_LIST: 'signers-list'
 	});
 	const BlankScenario = Object.freeze({
 		b2b: 'b2b',

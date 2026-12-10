@@ -1,12 +1,16 @@
-import { Analytics } from 'im.v2.lib.analytics';
+import { EventEmitter } from 'main.core.events';
+import { Core } from 'im.v2.application.core';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 
 import { ModeButton } from './components/mode-button';
 import { CopilotMcpIntegration } from './components/copilot-mcp-integration';
 import { SearchButton } from './components/search-button';
+import { RequestTemplateButton } from './components/request-template-button';
 import { AgentModeButton } from '../agent-mode-button';
 
 import '../../css/toolbar-buttons.css';
+
+const CATALOG_DISABLED_EVENT = 'AiAssistant.RequestTemplateLibrary:catalogDisabled';
 
 const COMPACT_MODE_BREAKPOINT = 400;
 
@@ -20,17 +24,18 @@ const DEFAULT_EXPANDED = ButtonKey.search;
 // @vue/component
 export const ToolbarButtons = {
 	name: 'ToolbarButtons',
-	components: { ModeButton, CopilotMcpIntegration, SearchButton, AgentModeButton },
+	components: { ModeButton, CopilotMcpIntegration, SearchButton, AgentModeButton, RequestTemplateButton },
 	props: {
 		dialogId: {
 			type: String,
 			required: true,
 		},
 	},
-	data(): { isCompact: boolean }
+	data(): { isCompact: boolean, isRequestTemplateAvailable: boolean }
 	{
 		return {
 			isCompact: false,
+			isRequestTemplateAvailable: FeatureManager.isFeatureAvailable(Feature.isAiRequestTemplatesAvailable),
 		};
 	},
 	computed: {
@@ -45,7 +50,7 @@ export const ToolbarButtons = {
 				return null;
 			}
 
-			if (this.isReasoningEnabled)
+			if (this.isResearchEnabled)
 			{
 				return ButtonKey.mode;
 			}
@@ -64,6 +69,10 @@ export const ToolbarButtons = {
 		{
 			return !this.isCompact;
 		},
+		isRequestTemplateExpanded(): boolean
+		{
+			return !this.isCompact;
+		},
 		isSearchAvailable(): boolean
 		{
 			return FeatureManager.isFeatureAvailable(Feature.isCopilotForceSearchAvailable);
@@ -72,20 +81,33 @@ export const ToolbarButtons = {
 		{
 			return FeatureManager.isFeatureAvailable(Feature.isAiAssistantAgentModeAvailable);
 		},
-		isReasoningEnabled(): boolean
+		isResearchEnabled(): boolean
 		{
-			return this.$store.getters['copilot/chats/isReasoningEnabled'](this.dialogId);
+			return FeatureManager.isFeatureAvailable(Feature.isBitrixGptResearchAvailable)
+				&& this.$store.getters['copilot/chats/isResearchEnabled'](this.dialogId);
 		},
 	},
 	mounted()
 	{
+		EventEmitter.subscribe(CATALOG_DISABLED_EVENT, this.onCatalogDisabled);
 		this.initResizeObserver();
 	},
 	beforeUnmount()
 	{
+		EventEmitter.unsubscribe(CATALOG_DISABLED_EVENT, this.onCatalogDisabled);
 		this.getResizeObserver().disconnect();
 	},
 	methods: {
+		onCatalogDisabled(): void
+		{
+			this.isRequestTemplateAvailable = false;
+			Core.setApplicationData({
+				featureOptions: {
+					...Core.getApplicationData().featureOptions,
+					isAiRequestTemplatesAvailable: false,
+				},
+			});
+		},
 		initResizeObserver()
 		{
 			this.resizeObserver = new ResizeObserver(([entry]) => {
@@ -104,9 +126,10 @@ export const ToolbarButtons = {
 				return;
 			}
 
-			this.$store.dispatch('copilot/chats/toggleReasoning', this.dialogId);
-			Analytics.getInstance().copilot.onToggleReasoning(this.dialogId);
-			Analytics.getInstance().copilot.onChangeReasoning(this.dialogId);
+			if (this.isResearchEnabled)
+			{
+				this.$store.dispatch('copilot/chats/toggleResearch', this.dialogId);
+			}
 		},
 		getResizeObserver(): ResizeObserver
 		{
@@ -118,7 +141,7 @@ export const ToolbarButtons = {
 		>
 			<ModeButton
 				:dialogId="dialogId"
-				:isActive="isReasoningEnabled"
+				:isActive="isResearchEnabled"
 				:isExpanded="isModeExpanded"
 				@clearMode="onClearMode"
 			/>
@@ -130,6 +153,11 @@ export const ToolbarButtons = {
 				v-if="isSearchAvailable"
 				:dialogId="dialogId"
 				:isExpanded="isSearchExpanded"
+			/>
+			<RequestTemplateButton
+				v-if="isRequestTemplateAvailable"
+				:dialogId="dialogId"
+				:isExpanded="isRequestTemplateExpanded"
 			/>
 			<AgentModeButton
 				v-if="isAgentModeAvailable"

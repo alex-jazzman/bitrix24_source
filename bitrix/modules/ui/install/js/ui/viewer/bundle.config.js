@@ -1,8 +1,10 @@
 module.exports = {
-	input: './src/index.js',
+	input: './src/index.ts',
 	output: './dist/viewer.bundle.js',
 	namespace: 'BX.UI.Viewer',
-	adjustConfigPhp: false,
+	adjustConfigPhp: true,
 	browserslist: true,
-	transformClasses: false,
+	// Consumers inherit the base classes through Item.apply(this, arguments) and Controller.apply(this, arguments),
+	// so they stay functions; the item types and InlineController are inherited with extends
+	transformClasses: ['Item', 'Controller'],
 };

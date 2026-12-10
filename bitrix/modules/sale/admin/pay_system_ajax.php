@@ -217,7 +217,11 @@ if($arResult["ERROR"] === '' && $saleModulePermissions >= "W" && check_bitrix_se
 						);
 					}
 
-					if ($isOrderHandler && Loader::includeModule('crm'))
+					if (
+						$isOrderHandler
+						&& Loader::includeModule('crm')
+						&& Loader::includeModule('documentgenerator')
+					)
 					{
 						$arResult["PAYMENT_MODE_TITLE"] = Loc::getMessage('SALE_PS_PS_MODE_DOCUMENT_TITLE');
 
@@ -273,11 +277,12 @@ if($arResult["ERROR"] === '' && $saleModulePermissions >= "W" && check_bitrix_se
 					)
 					)
 					{
-						$tariffBlock .= CSaleHelper::getAdminMultilineControl($arMultiControlQuery);
+						$tariffBlock .= CSaleHelper::getAdminMultilineControl($arMultiControlQuery, 'TARIF');
 						$arMultiControlQuery = array();
 					}
 
-					$controlHtml = CSaleHelper::getAdminHtml($fieldId, $arField, 'TARIF', 'pay_sys_form');
+					$controlId = CSaleHelper::getAdminControlId('TARIF', $fieldId);
+					$controlHtml = CSaleHelper::getAdminHtml($fieldId, $arField, 'TARIF', 'pay_sys_form', $controlId);
 
 					if($arField["TYPE"] == 'MULTI_CONTROL_STRING')
 					{
@@ -290,11 +295,11 @@ if($arResult["ERROR"] === '' && $saleModulePermissions >= "W" && check_bitrix_se
 						continue;
 					}
 
-					$tariffBlock .= CSaleHelper::wrapAdminHtml($controlHtml, $arField);
+					$tariffBlock .= CSaleHelper::wrapAdminHtml($controlHtml, $arField, $controlId);
 				}
 
 				if(!empty($arMultiControlQuery))
-					$tariffBlock .= CSaleHelper::getAdminMultilineControl($arMultiControlQuery);
+					$tariffBlock .= CSaleHelper::getAdminMultilineControl($arMultiControlQuery, 'TARIF');
 			}
 
 			$arResult["TARIF"] = $tariffBlock;

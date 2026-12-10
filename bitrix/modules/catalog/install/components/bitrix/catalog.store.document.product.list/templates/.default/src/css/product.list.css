@@ -217,16 +217,30 @@
 .catalog-document-product-list-add-block {
 	background: #fff;
 	margin-bottom: 4px;
-	height: 57px;
-	padding: 0 9px;
+	box-sizing: border-box;
+	min-height: 57px;
+	padding: 9px;
 	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
 	align-items: center;
 	justify-content: space-between;
 	border-radius: var(--ui-border-radius-md);
 }
 
+.catalog-document-product-list-add-block-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	min-width: 0;
+}
+
 .catalog-document-product-list-add-block .ui-btn + .ui-btn {
 	margin-left: 6px;
+}
+
+.catalog-document-product-list-add-block-buttons .ui-btn + .ui-btn {
+	margin-left: 0;
 }
 
 .catalog-document-product-list-add-block-bottom {
@@ -307,7 +321,8 @@ select.catalog-document-product-control-select-field:hover {
 .main-grid-row-edit .main-grid-row-number {
 	vertical-align: top;
 	padding-top: 12px;
-	padding-right: 10px;
+	padding-right: 4px;
+	margin-right: 6px;
 	width: 20px;
 	text-align: right;
 }
@@ -369,3 +384,9 @@ select.catalog-document-product-control-select-field:hover {
 	color: var(--ui-color-palette-red-70, #e92f2a);
 }
 
+
+/* The icons of the selectors sit over the field: a transparent field keeps their focus ring visible. */
+.catalog-document-product-list-wrapper .catalog-product-field-input .ui-ctl-element,
+.catalog-document-product-list-wrapper .catalog-store-field-input .ui-ctl-element {
+	background-color: transparent;
+}

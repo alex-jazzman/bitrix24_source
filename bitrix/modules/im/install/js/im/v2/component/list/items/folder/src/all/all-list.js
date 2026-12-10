@@ -10,6 +10,7 @@ import { EventType } from 'im.v2.const';
 import { CreateChatManager } from 'im.v2.lib.create-chat';
 import { DraftManager } from 'im.v2.lib.draft';
 import { RecentMenu } from 'im.v2.lib.menu';
+import { RecentManager } from 'im.v2.lib.recent';
 import { type ImModelCallItem, type ImModelRecentItem } from 'im.v2.model';
 
 import { AllFolderRecentService } from './classes/all-folder-recent-service';
@@ -40,6 +41,10 @@ export const AllFolderList = {
 		collection(): ImModelRecentItem[]
 		{
 			return this.service.getCollection();
+		},
+		pinnedIds(): Set<string>
+		{
+			return RecentManager.getPinnedIds(this.collection, this.folderId);
 		},
 	},
 	async created()
@@ -121,6 +126,7 @@ export const AllFolderList = {
 			const context = {
 				dialogId: item.dialogId,
 				recentItem: item,
+				folderId: this.folderId,
 			};
 
 			this.contextMenuManager.openMenu(context, {
@@ -189,6 +195,8 @@ export const AllFolderList = {
 	template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"

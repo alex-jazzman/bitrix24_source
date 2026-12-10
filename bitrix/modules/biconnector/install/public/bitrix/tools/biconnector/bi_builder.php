@@ -205,6 +205,18 @@ unset($input['superset_key']);
 
 $biKey = $input['key'] ?? '';
 unset($input['key']);
+
+// The login and its signature come in the JSON body next to the key, not in the query string: the signature
+// is checked with the key, and an address is what gets written to access logs. Every command may carry them,
+// for the row level security to come, so they leave the parameters right here, before a data command writes
+// the parameters to the query log or hands them to a source. Not a cast: a value of another JSON type is
+// a broken caller, and casting an array prints a PHP warning ahead of the answer - so a login of the wrong type
+// is BAD_REQUEST, a signature of the wrong type is a signature that fails.
+$login = is_string($input['login'] ?? null) ? $input['login'] : null;
+$loginSign = is_string($input['login_sign'] ?? null) ? $input['login_sign'] : null;
+unset($input['login'], $input['login_sign']);
+// The row rules capability and the expected fingerprint leave the parameters for the same reason.
+$rlsRequest = BIConnector\Access\Table\RlsProtocolRequest::fromInput($input);
 $languageCode = BIConnector\Integration\Superset\CultureFormatter::getLanguageCode();
 $biKey = substr($biKey, 0, 32);
 
@@ -228,16 +240,6 @@ if (!$manager->checkAccessKey($biKey))
 // overloaded.
 $isPermissionSetRequest = isset($_GET['permissions']);
 
-$lockFileName = null;
-$lockFile = null;
-$isLocked = false;
-if (!$isLoadProtectionEnabled && !$isPermissionSetRequest)
-{
-	$lockFileName = CTempFile::GetAbsoluteRoot() . '/' . md5($biKey) . '-bi.lock';
-	$lockFile = fopen($lockFileName, 'w');
-	$isLocked = $lockFile ? flock($lockFile, LOCK_EX) : false;
-}
-
 $service = $manager->createService(BIConnector\Services\ApacheSuperset::getServiceId());
 $service->setLanguage($languageCode);
 // One snapshot per request: the description this request answers with must not be inherited from an
@@ -246,14 +248,35 @@ $service->beginRequest();
 $service->setLoadProtectionEnabled($isLoadProtectionEnabled);
 $service->setSqlTimeLimitSeconds($sqlTimeLimit);
 
+$tableName = isset($_GET['table']) ? (string)$_GET['table'] : null;
+
+// A table served by an external server does not load the database of the portal, so it takes neither the
+// lock per BI key nor a slot of the portal: it would queue every other report of the portal behind a slow
+// external query. Its own small pool of slots below bounds how many such answers are spooled at once.
+$isExternalDataRequest =
+	!$isPermissionSetRequest
+	&& !isset($_GET['show_tables'])
+	&& $tableName !== null
+	&& $tableName !== ''
+	&& !$service->isPortalDataLockRequired($tableName)
+;
+
+$lockFileName = null;
+$lockFile = null;
+$isLocked = false;
+if (!$isLoadProtectionEnabled && !$isPermissionSetRequest && !$isExternalDataRequest)
+{
+	$lockFileName = CTempFile::GetAbsoluteRoot() . '/' . md5($biKey) . '-bi.lock';
+	$lockFile = fopen($lockFileName, 'w');
+	$isLocked = $lockFile ? flock($lockFile, LOCK_EX) : false;
+}
+
 $limitManager = BIConnector\LimitManager::getInstance();
 $limitManager->setService($service);
 if (!$limitManager->checkLimit())
 {
 	$limitManager->releaseLock();
 }
-
-$tableName = isset($_GET['table']) ? (string)$_GET['table'] : null;
 
 if (!$limitManager->isSuperset())
 {
@@ -289,12 +312,14 @@ elseif (SelfHostedAvailability::getInstance()->isBlocked())
 // about the axis" from "the axis is off".
 elseif ($isPermissionSetRequest)
 {
-	// Not a cast: `login[]=x` arrives as an array, and casting one prints a PHP warning ahead of the
-	// answer, so the consumer gets text before the JSON instead of an error it can read. A parameter of
-	// the wrong type is a broken caller, and the answer for a broken caller is BAD_REQUEST.
-	$login = is_string($_GET['login'] ?? null) ? $_GET['login'] : null;
-
-	echo Json::encode((new BIConnector\Access\Table\PermissionSetService())->getResponse($login));
+	echo Json::encode(
+		(new BIConnector\Access\Table\PermissionSetService())->getResponse(
+			$login,
+			$loginSign,
+			$biKey,
+			$rlsRequest->getVersion(),
+		)
+	);
 }
 else
 {
@@ -302,7 +327,16 @@ else
 	$slotManager = null;
 	$isSlotAcquired = true;
 
-	if ($isLoadProtectionEnabled)
+	if ($isExternalDataRequest)
+	{
+		$slotManager = new QuerySlotManager(
+			Main\Application::getInstance()->getConnection(),
+			QuerySlotManager::EXTERNAL_SLOT_COUNT,
+			QuerySlotManager::EXTERNAL_SLOT_NAME_PREFIX,
+		);
+		$isSlotAcquired = $slotManager->acquire() !== null;
+	}
+	elseif ($isLoadProtectionEnabled)
 	{
 		$slotConnection = Main\Application::getInstance()->getConnection();
 
@@ -351,6 +385,27 @@ else
 			});
 		}
 
+		// The gate also marks the hit and records the checked access of the table for the reading of the rows.
+		$checkRlsAccess = static function (string $tableName) use (
+			$login,
+			$loginSign,
+			$biKey,
+			$rlsRequest,
+		): BIConnector\Access\Table\RlsAccessDecision {
+			return (new BIConnector\Access\Table\RlsAccessGate())
+				->check($tableName, $login, $loginSign, $biKey, $rlsRequest)
+			;
+		};
+		// Sent only on the branches that go on to serve rows: an error found before them goes without it. An error
+		// of the query found while the rows are printed comes after the headers, this one included.
+		$sendRowFingerprint = static function (BIConnector\Access\Table\RlsAccessDecision $decision): void {
+			$rowFingerprint = $decision->getHeaderFingerprint();
+			if ($decision->isAllowed() && $rowFingerprint !== null)
+			{
+				header('X-Bitrix-Bi-Row-Fp: ' . $rowFingerprint);
+			}
+		};
+
 		try
 		{
 			if (isset($_GET['show_tables']))
@@ -377,6 +432,17 @@ else
 					echo Json::encode(array_values($tableFields), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 				}
 			}
+			// Explain and data read the rows, so they pass the row rules first: the portal computes the access of
+			// the viewer itself and compares it with the fingerprint the plugin planned the query with.
+			elseif (!($rlsDecision = $checkRlsAccess($tableName))->isAllowed())
+			{
+				if (array_key_exists('aggregation', $input))
+				{
+					header('X-Bitrix-Bi-Aggregation-Applied: N');
+				}
+
+				echo Json::encode(['error' => $rlsDecision->getErrorCode()]);
+			}
 			elseif (isset($_GET['explain']))
 			{
 				$limit = (int)($_GET['limit'] ?? 0);
@@ -391,21 +457,44 @@ else
 				}
 				elseif (!empty($result['sql']))
 				{
-					echo $result['sql'] . "\n";
-
 					$explainConnection = $manager->getDatabaseConnection();
-					$printExplain = static function () use ($explainConnection, $result) {
+					// The values of the condition on the rows leave neither in the SQL, nor in the plan, nor in
+					// an error of the database.
+					$rlsMasker = $result['rlsMasker'] ?? null;
+					$printedSql = $result['sql'];
+					$explainSql = 'explain ';
+					$planMasker = null;
+					if ($rlsMasker !== null)
+					{
+						$printedSql = $rlsMasker->maskSql($printedSql);
+						if ($explainConnection instanceof Main\DB\PgsqlConnection)
+						{
+							$planMasker = $rlsMasker;
+						}
+						else
+						{
+							// The traditional table names no literals, whatever explain_format the server prefers.
+							$explainSql = 'explain format=traditional ';
+						}
+					}
+					$printExplain = static function () use (
+						$explainConnection,
+						$result,
+						$rlsMasker,
+						$explainSql,
+						$planMasker,
+					) {
 						try
 						{
-							$res = $explainConnection->query('explain ' . $result['sql']);
+							$res = $explainConnection->query($explainSql . $result['sql']);
 							if (is_object($res))
 							{
-								\Bitrix\BIConnector\PrettyPrinter::printQueryResult($res);
+								\Bitrix\BIConnector\PrettyPrinter::printQueryResult($res, $planMasker);
 							}
 						}
 						catch (\Bitrix\Main\DB\SqlQueryException $e)
 						{
-							echo $e->getMessage();
+							echo $rlsMasker !== null ? $rlsMasker->maskErrorText($e->getMessage()) : $e->getMessage();
 						}
 					};
 
@@ -417,10 +506,13 @@ else
 						{
 							if (!SqlTimeLimit::apply($explainConnection, $sqlTimeLimit))
 							{
+								echo $printedSql . "\n";
 								echo Json::encode(['error' => 'SQL_ERROR']);
 							}
 							else
 							{
+								$sendRowFingerprint($rlsDecision);
+								echo $printedSql . "\n";
 								$printExplain();
 							}
 						}
@@ -431,6 +523,8 @@ else
 					}
 					else
 					{
+						$sendRowFingerprint($rlsDecision);
+						echo $printedSql . "\n";
 						$printExplain();
 					}
 				}
@@ -470,6 +564,7 @@ else
 					// affected. Correctness does not depend on it either: a client that delegates a filter is
 					// still expected to re-check the condition on its side.
 					header('X-Bitrix-Bi-Filters-Applied: ' . (!empty($result['filtersApplied']) ? 'Y' : 'N'));
+					$sendRowFingerprint($rlsDecision);
 
 					// Fingerprint of the WHERE that actually compiled, on both the raw and the aggregated path.
 					// `Filters-Applied` is one boolean for the whole set and stays `Y` even when a rule was skipped

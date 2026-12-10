@@ -1,7 +1,7 @@
 import { BInput, InputSize, InputDesign, PasswordField } from 'ui.system.input.vue';
 import { TextSm, Text2Xs } from 'ui.system.typography.vue';
 import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
-import { Loc } from 'main.core';
+import { Loc, Text } from 'main.core';
 
 // @vue/component
 export const PublicAccessPassword = {
@@ -18,6 +18,9 @@ export const PublicAccessPassword = {
 	{
 		return {
 			isPasswordStubCleared: false,
+			passwordFieldKey: 0,
+			passwordCheckboxId: `disk-sharing-public-password-checkbox-${Text.getRandom()}`,
+			passwordWarningId: `disk-sharing-public-password-warning-${Text.getRandom()}`,
 		};
 	},
 	computed: {
@@ -26,6 +29,11 @@ export const PublicAccessPassword = {
 		AirButtonStyle: () => AirButtonStyle,
 		ButtonSize: () => ButtonSize,
 		passwordPlaceholder: () => Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_PASSWORD_PLACEHOLDER'),
+		passwordAriaLabel: () => Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_PASSWORD_FIELD'),
+		hasPasswordWarning()
+		{
+			return this.password.length > 0;
+		},
 		isSaveDisabled()
 		{
 			return this.isSaving || this.password.trim().length < 8;
@@ -36,6 +44,14 @@ export const PublicAccessPassword = {
 		},
 	},
 	watch: {
+		showPasswordStub(next)
+		{
+			if (next)
+			{
+				// recreate the field to reset its inner "password visible" state
+				this.passwordFieldKey++;
+			}
+		},
 		hasSavedPassword(next)
 		{
 			if (next)
@@ -60,7 +76,44 @@ export const PublicAccessPassword = {
 			this.isPasswordStubCleared = false;
 		},
 	},
+	mounted()
+	{
+		this.syncPasswordDescription();
+		this.syncPasswordToggle();
+	},
+	updated()
+	{
+		this.syncPasswordDescription();
+		this.syncPasswordToggle();
+	},
 	methods: {
+		syncPasswordToggle()
+		{
+			// PasswordField has no prop to disable its show/hide button alone
+			const toggle = this.$refs.passwordInputWrap?.querySelector('button');
+			if (toggle)
+			{
+				toggle.disabled = this.showPasswordStub;
+			}
+		},
+		syncPasswordDescription()
+		{
+			// PasswordField has no prop for aria-describedby of its inner input
+			const input = this.$refs.passwordInputWrap?.querySelector('input');
+			if (!input)
+			{
+				return;
+			}
+
+			if (this.hasPasswordWarning)
+			{
+				input.setAttribute('aria-describedby', this.passwordWarningId);
+			}
+			else
+			{
+				input.removeAttribute('aria-describedby');
+			}
+		},
 		onToggle(event)
 		{
 			if (this.isSaving)
@@ -95,6 +148,7 @@ export const PublicAccessPassword = {
 				<input
 					class="ui-ctl-element"
 					type="checkbox"
+					:id="passwordCheckboxId"
 					:checked="isPassword"
 					:disabled="isSaving"
 					data-testid="disk-sharing-access-public-password-toggle"
@@ -102,6 +156,8 @@ export const PublicAccessPassword = {
 				>
 				<TextSm
 					tag="label"
+					:for="passwordCheckboxId"
+					data-testid="disk-sharing-access-public-password-label"
 					className="access-public-block__password-label"
 				>
 					${Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_SET_PASSWORD')}
@@ -109,7 +165,7 @@ export const PublicAccessPassword = {
 			</div>
 			<div class="access-public-block__save-wrapper" v-if="isPassword">
 				<div class="access-public-block__save-container">
-					<div class="access-public-block__password-unput-wrapper">
+					<div class="access-public-block__password-unput-wrapper" ref="passwordInputWrap">
 						<span
 							v-if="showPasswordStub"
 							class="access-public-block__password-stub"
@@ -118,6 +174,7 @@ export const PublicAccessPassword = {
 							••••••••
 						</span>
 						<PasswordField
+							:key="passwordFieldKey"
 							:modelValue="password"
 							@update:modelValue="onPasswordChange"
 							@focus="onPasswordFocus"
@@ -127,6 +184,7 @@ export const PublicAccessPassword = {
 							:stretched="true"
 							:disabled="isSaving"
 							:placeholder="showPasswordStub ? '' : passwordPlaceholder"
+							:ariaLabel="passwordAriaLabel"
 							data-testid="disk-sharing-access-public-password-input"
 						/>
 					</div>
@@ -141,9 +199,10 @@ export const PublicAccessPassword = {
 					/>
 				</div>
 				<Text2Xs
-					tag="label"
+					tag="span"
+					:id="passwordWarningId"
 					className="access-public-block__password-warning"
-					v-if="password.length > 0"
+					v-if="hasPasswordWarning"
 				>
 					${Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_PASSWORD_LABEL')}
 				</Text2Xs>

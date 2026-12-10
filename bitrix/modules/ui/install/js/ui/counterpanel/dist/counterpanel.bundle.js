@@ -3,18 +3,28 @@ this.BX = this.BX || {};
 (function (exports, ui_actionsBar, ui_designTokens, ui_designTokens_air, main_core, main_core_events, ui_cnt, ui_a11y, ui_system_menu) {
 	'use strict';
 
+	function getCounterStyleByColor(color) {
+		if (color === ui_cnt.CounterColor.DANGER) {
+			return ui_cnt.CounterStyle.FILLED_ALERT;
+		}
+		if (color === ui_cnt.CounterColor.SUCCESS) {
+			return ui_cnt.CounterStyle.FILLED_SUCCESS;
+		}
+		return ui_cnt.CounterStyle.OUTLINE_NO_ACCENT;
+	}
+
 	function _classPrivateMethodInitSpec$1(e, a) { _checkPrivateRedeclaration$1(e, a), a.add(e); }
 	function _classPrivateFieldInitSpec$1(e, t, a) { _checkPrivateRedeclaration$1(e, t), t.set(e, a); }
 	function _checkPrivateRedeclaration$1(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
 	function _classPrivateFieldGet$1(s, a) { return s.get(_assertClassBrand$1(s, a)); }
 	function _classPrivateFieldSet$1(s, a, r) { return s.set(_assertClassBrand$1(s, a), r), r; }
 	function _assertClassBrand$1(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
-	var _collapsedIcon = /*#__PURE__*/new WeakMap();
-	var _collapsed = /*#__PURE__*/new WeakMap();
-	var _dataAttributes = /*#__PURE__*/new WeakMap();
-	var _useAirDesign = /*#__PURE__*/new WeakMap();
-	var _CounterItem_brand = /*#__PURE__*/new WeakSet();
-	let CounterItem = /*#__PURE__*/function () {
+	var _collapsedIcon = new WeakMap();
+	var _collapsed = new WeakMap();
+	var _dataAttributes = new WeakMap();
+	var _useAirDesign = new WeakMap();
+	var _CounterItem_brand = new WeakSet();
+	let CounterItem = function () {
 		function CounterItem(args) {
 			babelHelpers.classCallCheck(this, CounterItem);
 			_classPrivateMethodInitSpec$1(this, _CounterItem_brand);
@@ -29,8 +39,8 @@ this.BX = this.BX || {};
 			this.isActive = main_core.Type.isBoolean(args.isActive) ? args.isActive : false;
 			this.isRestricted = main_core.Type.isBoolean(args.isRestricted) ? args.isRestricted : false;
 			this.panel = args.panel ?? null;
-			this.title = args.title ?? null;
-			this.value = main_core.Type.isNumber(args.value) && args.value !== undefined ? args.value : null;
+			this.title = main_core.Type.isObject(args.title) ? args.title.value ?? null : args.title ?? null;
+			this.value = main_core.Type.isNumber(args.value) ? args.value : null;
 			this.titleOrder = null;
 			this.valueOrder = null;
 			this.color = args.color ?? null;
@@ -46,7 +56,6 @@ this.BX = this.BX || {};
 			_classPrivateFieldSet$1(_dataAttributes, this, main_core.Type.isPlainObject(args.dataAttributes) ? args.dataAttributes : {});
 			_classPrivateFieldSet$1(_useAirDesign, this, args.useAirDesign === true);
 			if (main_core.Type.isObject(args.title)) {
-				this.title = args.title.value ?? null;
 				this.titleOrder = main_core.Type.isNumber(args.title.order) ? args.title.order : null;
 			}
 			if (main_core.Type.isObject(args.value)) {
@@ -96,12 +105,7 @@ this.BX = this.BX || {};
 				if (main_core.Type.isNumber(param)) {
 					this.value = param;
 					_assertClassBrand$1(_CounterItem_brand, this, _getCounter).call(this).update(param);
-					if (param === 0) {
-						this.updateColor(this.parentId ? 'GRAY' : 'THEME');
-						main_core.Dom.addClass(this.layout.container, _assertClassBrand$1(_CounterItem_brand, this, _getZeroItemClassModifier).call(this));
-					} else {
-						main_core.Dom.removeClass(this.layout.container, _assertClassBrand$1(_CounterItem_brand, this, _getZeroItemClassModifier).call(this));
-					}
+					_assertClassBrand$1(_CounterItem_brand, this, _refreshZeroState).call(this, param);
 					_assertClassBrand$1(_CounterItem_brand, this, _refreshAccessibleName).call(this);
 				}
 			}
@@ -112,11 +116,7 @@ this.BX = this.BX || {};
 					this.value = param;
 					_assertClassBrand$1(_CounterItem_brand, this, _getCounter).call(this).update(param);
 					_assertClassBrand$1(_CounterItem_brand, this, _getCounter).call(this).show();
-					if (param === 0) {
-						const color = this.parentId ? 'GRAY' : 'THEME';
-						this.updateColor(color);
-						_assertClassBrand$1(_CounterItem_brand, this, _getCounter).call(this).setStyle(_assertClassBrand$1(_CounterItem_brand, this, _getCounterStyleByColor).call(this, ui_cnt.Counter.Color[color]));
-					}
+					_assertClassBrand$1(_CounterItem_brand, this, _refreshZeroState).call(this, param);
 					_assertClassBrand$1(_CounterItem_brand, this, _refreshAccessibleName).call(this);
 				}
 			}
@@ -124,9 +124,10 @@ this.BX = this.BX || {};
 			key: "updateColor",
 			value: function updateColor(param) {
 				if (main_core.Type.isString(param)) {
+					const color = ui_cnt.Counter.Color[param.toUpperCase()];
 					this.color = param;
-					_assertClassBrand$1(_CounterItem_brand, this, _getCounter).call(this).setColor(ui_cnt.Counter.Color[param]);
-					_assertClassBrand$1(_CounterItem_brand, this, _getCounter).call(this).setStyle(_assertClassBrand$1(_CounterItem_brand, this, _getCounterStyleByColor).call(this, ui_cnt.Counter.Color[param]));
+					_assertClassBrand$1(_CounterItem_brand, this, _getCounter).call(this).setColor(color);
+					_assertClassBrand$1(_CounterItem_brand, this, _getCounter).call(this).setStyle(getCounterStyleByColor(color));
 				}
 			}
 		}, {
@@ -176,9 +177,9 @@ this.BX = this.BX || {};
 				return {
 					color: counterColor,
 					value: this.value,
-					animation: false,
+					animate: false,
 					useAirDesign: _classPrivateFieldGet$1(_useAirDesign, this),
-					style: _assertClassBrand$1(_CounterItem_brand, this, _getCounterStyleByColor).call(this, counterColor)
+					style: getCounterStyleByColor(counterColor)
 				};
 			}
 		}, {
@@ -232,27 +233,19 @@ this.BX = this.BX || {};
 				_assertClassBrand$1(_CounterItem_brand, this, _refreshDisabledState).call(this);
 				_assertClassBrand$1(_CounterItem_brand, this, _refreshAccessibleName).call(this);
 			}
-
-			// Air renders an interactive item as a native button, so unavailability is exposed via the disabled
-			// state. The panel's FocusZone observes the attribute and rebuilds the roving set on its own; the
-			// panel itself is told about the transition by the event, as only it may move real focus.
 		}, {
 			key: "isInteractive",
 			value:
-			// Only an item that reacts to a click deserves the button role: a filter with a counter, a menu
-			// trigger or an item with consumer events. The rest are plain labels inside the toolbar.
 			function isInteractive() {
 				return this.parent === true || main_core.Type.isNumber(this.value) || Object.keys(this.eventsForActive).length > 0 || Object.keys(this.eventsForUnActive).length > 0;
 			}
-
-			// Mirrors the --active class, but only on truly toggleable filters. The gate matches the toggle-click
-			// binding (numeric value, no children, not a parent) so non-interactive titles stay unpressed. A parent
-			// item is a menu trigger: its state is aria-expanded, not aria-pressed.
 		}, {
 			key: "getArrowDropdown",
 			value: function getArrowDropdown() {
 				if (!this.layout.dropdownArrow) {
-					this.layout.dropdownArrow = _classPrivateFieldGet$1(_useAirDesign, this) ? main_core.Tag.render`<span class="ui-counter-panel__item-dropdown" aria-hidden="true"><i></i></span>` : main_core.Tag.render`
+					this.layout.dropdownArrow = _classPrivateFieldGet$1(_useAirDesign, this) ? main_core.Tag.render`
+					<span class="ui-counter-panel__item-dropdown" aria-hidden="true"><i></i></span>
+				` : main_core.Tag.render`
 					<div class="ui-counter-panel__item-dropdown">
 						<i></i>
 					</div>
@@ -260,9 +253,6 @@ this.BX = this.BX || {};
 				}
 				return this.layout.dropdownArrow;
 			}
-
-			// A non-interactive item stays a plain span: a native button without an action is announced as a
-			// button, joins the roving set and adds an empty step to the arrow navigation.
 		}, {
 			key: "getContainer",
 			value: function getContainer() {
@@ -277,18 +267,35 @@ this.BX = this.BX || {};
 		}, {
 			key: "setDataAttributes",
 			value: function setDataAttributes(attributes) {
-				_classPrivateFieldSet$1(_dataAttributes, this, main_core.Type.isPlainObject(attributes) || {});
-				_assertClassBrand$1(_CounterItem_brand, this, _setElementDataAttributes).call(this, this.getContainer());
+				const container = this.layout.container;
+				if (container) {
+					Object.keys(_classPrivateFieldGet$1(_dataAttributes, this)).forEach(key => {
+						main_core.Dom.attr(container, `data-${key}`, null);
+					});
+				}
+				_classPrivateFieldSet$1(_dataAttributes, this, main_core.Type.isPlainObject(attributes) ? attributes : {});
+				_assertClassBrand$1(_CounterItem_brand, this, _setElementDataAttributes).call(this, container ?? undefined);
 			}
 		}]);
 	}();
 	function _bindEvents() {
 		main_core_events.EventEmitter.subscribe('BX.UI.CounterPanel.Item:activate', item => {
-			const isLinkedItems = item.data.parentId === this.id;
+			if (item.data.panel !== this.panel) {
+				return;
+			}
+			const isLinkedItems = this.id !== null && item.data.parentId === this.id;
 			if (item.data !== this && !isLinkedItems) {
 				this.deactivate();
 			}
 		});
+	}
+	function _refreshZeroState(value) {
+		if (value === 0) {
+			this.updateColor(this.parentId ? 'GRAY' : 'THEME');
+			main_core.Dom.addClass(this.layout.container, _assertClassBrand$1(_CounterItem_brand, this, _getZeroItemClassModifier).call(this));
+		} else {
+			main_core.Dom.removeClass(this.layout.container, _assertClassBrand$1(_CounterItem_brand, this, _getZeroItemClassModifier).call(this));
+		}
 	}
 	function _getPanel() {
 		return this.panel;
@@ -311,13 +318,17 @@ this.BX = this.BX || {};
 		}
 		return this.layout.value;
 	}
-	// The lock replaces the counter value, so it carries meaning and needs a text alternative
 	function _getLockIcon() {
 		if (!_classPrivateFieldGet$1(_useAirDesign, this)) {
 			return main_core.Tag.render`<div class="ui-counter-panel__item-lock"></div>`;
 		}
 		const label = main_core.Loc.getMessage('UI_COUNTER_PANEL_ITEM_RESTRICTED');
-		return main_core.Tag.render`<span class="ui-counter-panel__item-lock" role="img" aria-label="${label}"></span>`;
+		return main_core.Tag.render`
+			<span class="ui-counter-panel__item-lock" role="img" aria-label="${label}"></span>
+		`;
+	}
+	function _hasTitle() {
+		return this.title !== null && this.title !== '';
 	}
 	function _getTitle() {
 		if (!this.layout.title) {
@@ -343,17 +354,14 @@ this.BX = this.BX || {};
 		return this.layout.cross;
 	}
 	function _refreshDisabledState() {
-		if (!_classPrivateFieldGet$1(_useAirDesign, this) || !this.isInteractive()) {
+		const button = this.layout.container;
+		if (!_classPrivateFieldGet$1(_useAirDesign, this) || !(button instanceof HTMLButtonElement)) {
 			return;
 		}
-		const button = this.getContainer();
 		const isDisabled = this.locked || this.isRestricted;
 		if (button.disabled === isDisabled) {
 			return;
 		}
-
-		// Read the focus holder BEFORE the flag: afterwards Chrome has already dropped focus to <body>,
-		// while Firefox keeps document.activeElement on the unusable button and fires no focusout.
 		const hadFocus = document.activeElement === button;
 		button.disabled = isDisabled;
 		if (isDisabled) {
@@ -364,25 +372,25 @@ this.BX = this.BX || {};
 		}
 	}
 	function _refreshPressedState() {
-		if (_assertClassBrand$1(_CounterItem_brand, this, _isToggleFilter).call(this)) {
+		if (_assertClassBrand$1(_CounterItem_brand, this, _isToggleFilter).call(this) && _assertClassBrand$1(_CounterItem_brand, this, _isRenderedAsButton).call(this)) {
 			main_core.Dom.attr(this.getContainer(), 'aria-pressed', this.isActive ? 'true' : 'false');
 		}
 	}
 	function _isToggleFilter() {
 		return _classPrivateFieldGet$1(_useAirDesign, this) && !this.parentId && !this.parent && main_core.Type.isNumber(this.value) && this.items.length === 0;
 	}
-	// The button name is composed as "title, value" so a screen reader reads the label before the count,
-	// regardless of the DOM order of the badge and title nodes. An explicit aria-label overrides the child
-	// nodes, so it must carry both the number and, when unavailable, the lock phrase itself.
 	function _refreshAccessibleName() {
-		if (!_classPrivateFieldGet$1(_useAirDesign, this) || this.parent || !this.layout.container || !this.isInteractive()) {
+		if (!_classPrivateFieldGet$1(_useAirDesign, this) || this.parent || !_assertClassBrand$1(_CounterItem_brand, this, _isRenderedAsButton).call(this)) {
 			return;
 		}
 		main_core.Dom.attr(this.layout.container, 'aria-label', _assertClassBrand$1(_CounterItem_brand, this, _composeAccessibleName).call(this));
 	}
+	function _isRenderedAsButton() {
+		return this.layout.container instanceof HTMLButtonElement;
+	}
 	function _composeAccessibleName() {
 		const parts = [];
-		if (this.title) {
+		if (_assertClassBrand$1(_CounterItem_brand, this, _hasTitle).call(this)) {
 			parts.push(String(this.title));
 		}
 		const valueLabel = _assertClassBrand$1(_CounterItem_brand, this, _getAccessibleValueLabel).call(this);
@@ -401,7 +409,7 @@ this.BX = this.BX || {};
 		return String(this.value);
 	}
 	function _renderAirContainer(className, isValue) {
-		const content = [_classPrivateFieldGet$1(_collapsedIcon, this) ? _assertClassBrand$1(_CounterItem_brand, this, _getCollapsedIcon).call(this) : '', isValue && !this.hideValue ? _assertClassBrand$1(_CounterItem_brand, this, _getValue).call(this) : '', this.title ? _assertClassBrand$1(_CounterItem_brand, this, _getTitle).call(this) : '', isValue ? _assertClassBrand$1(_CounterItem_brand, this, _getCross).call(this) : ''];
+		const content = [_classPrivateFieldGet$1(_collapsedIcon, this) ? _assertClassBrand$1(_CounterItem_brand, this, _getCollapsedIcon).call(this) : '', isValue && !this.hideValue ? _assertClassBrand$1(_CounterItem_brand, this, _getValue).call(this) : '', _assertClassBrand$1(_CounterItem_brand, this, _hasTitle).call(this) ? _assertClassBrand$1(_CounterItem_brand, this, _getTitle).call(this) : '', isValue ? _assertClassBrand$1(_CounterItem_brand, this, _getCross).call(this) : ''];
 		return this.isInteractive() ? main_core.Tag.render`<button type="button" class="${className}">${content}</button>` : main_core.Tag.render`<span class="${className}">${content}</span>`;
 	}
 	function _buildContainerNode(isValue) {
@@ -411,25 +419,23 @@ this.BX = this.BX || {};
 				<div ${type} class="${className}">
 					${_classPrivateFieldGet$1(_collapsedIcon, this) ? _assertClassBrand$1(_CounterItem_brand, this, _getCollapsedIcon).call(this) : ''}
 					${isValue && !this.hideValue ? _assertClassBrand$1(_CounterItem_brand, this, _getValue).call(this) : ''}
-					${this.title ? _assertClassBrand$1(_CounterItem_brand, this, _getTitle).call(this) : ''}
+					${_assertClassBrand$1(_CounterItem_brand, this, _hasTitle).call(this) ? _assertClassBrand$1(_CounterItem_brand, this, _getTitle).call(this) : ''}
 					${isValue ? _assertClassBrand$1(_CounterItem_brand, this, _getCross).call(this) : ''}
 				</div>
 			`;
-
-		// Air replaces the non-unique id: several panels may render the same item type on a page
 		if (_classPrivateFieldGet$1(_useAirDesign, this) && this.type) {
 			main_core.Dom.attr(container, 'data-type', this.type);
 		}
 		if (this.parent) {
 			container = _classPrivateFieldGet$1(_useAirDesign, this) ? main_core.Tag.render`
 					<button type="button" class="ui-counter-panel__item">
-						${this.title ? _assertClassBrand$1(_CounterItem_brand, this, _getTitle).call(this) : ''}
+						${_assertClassBrand$1(_CounterItem_brand, this, _hasTitle).call(this) ? _assertClassBrand$1(_CounterItem_brand, this, _getTitle).call(this) : ''}
 						${isValue ? _assertClassBrand$1(_CounterItem_brand, this, _getValue).call(this) : ''}
 						${_assertClassBrand$1(_CounterItem_brand, this, _getCross).call(this)}
 					</button>
 				` : main_core.Tag.render`
 					<div class="ui-counter-panel__item">
-						${this.title ? _assertClassBrand$1(_CounterItem_brand, this, _getTitle).call(this) : ''}
+						${_assertClassBrand$1(_CounterItem_brand, this, _hasTitle).call(this) ? _assertClassBrand$1(_CounterItem_brand, this, _getTitle).call(this) : ''}
 						${isValue ? _assertClassBrand$1(_CounterItem_brand, this, _getValue).call(this) : ''}
 						${_assertClassBrand$1(_CounterItem_brand, this, _getCross).call(this)}
 					</div>
@@ -512,15 +518,6 @@ this.BX = this.BX || {};
 			main_core.Dom.attr(element, `data-${key}`, value);
 		});
 	}
-	function _getCounterStyleByColor(color) {
-		if (color === ui_cnt.CounterColor.DANGER) {
-			return ui_cnt.CounterStyle.FILLED_ALERT;
-		}
-		if (color === ui_cnt.CounterColor.SUCCESS) {
-			return ui_cnt.CounterStyle.FILLED_SUCCESS;
-		}
-		return ui_cnt.CounterStyle.OUTLINE_NO_ACCENT;
-	}
 	function _getItemClassModifierByValue(value) {
 		return value === 0 ? _assertClassBrand$1(_CounterItem_brand, this, _getZeroItemClassModifier).call(this) : '';
 	}
@@ -535,20 +532,18 @@ this.BX = this.BX || {};
 	function _classPrivateFieldGet(s, a) { return s.get(_assertClassBrand(s, a)); }
 	function _assertClassBrand(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
 	const instanceMap = new WeakMap();
-	var _focusZone = /*#__PURE__*/new WeakMap();
-	var _focusIntentKey = /*#__PURE__*/new WeakMap();
-	var _suppressFocusIntent = /*#__PURE__*/new WeakMap();
-	var _CounterPanel_brand = /*#__PURE__*/new WeakSet();
-	var _onChildActivityChange = /*#__PURE__*/new WeakMap();
-	var _onFocusIn = /*#__PURE__*/new WeakMap();
-	var _onChildDisable = /*#__PURE__*/new WeakMap();
-	let CounterPanel = /*#__PURE__*/function () {
+	var _focusZone = new WeakMap();
+	var _focusIntentKey = new WeakMap();
+	var _suppressFocusIntent = new WeakMap();
+	var _CounterPanel_brand = new WeakSet();
+	var _onChildActivityChange = new WeakMap();
+	var _onFocusIn = new WeakMap();
+	var _onChildDisable = new WeakMap();
+	let CounterPanel = function () {
 		function CounterPanel(options) {
 			babelHelpers.classCallCheck(this, CounterPanel);
 			_classPrivateMethodInitSpec(this, _CounterPanel_brand);
 			_classPrivateFieldInitSpec(this, _focusZone, null);
-			// The user's intended entry point: a stable item id (or '__more__'), so it survives the
-			// frequent full DOM rebuilds that leave FocusZone with dead element references.
 			_classPrivateFieldInitSpec(this, _focusIntentKey, null);
 			_classPrivateFieldInitSpec(this, _suppressFocusIntent, false);
 			_classPrivateFieldInitSpec(this, _onChildActivityChange, event => {
@@ -571,11 +566,6 @@ this.BX = this.BX || {};
 					_classPrivateFieldSet(_focusIntentKey, this, _assertClassBrand(_CounterPanel_brand, this, _rovingKeyOf).call(this, button));
 				}
 			});
-			// Locking an item disables its button, and the browsers disagree on what happens to the focus:
-			// Chrome drops it to <body>, Firefox leaves it on the unusable button. FocusZone rebuilds the
-			// roving set on the same change but never moves real focus, so the keyboard user is handed to
-			// the neighbouring button here. The item reports who held the focus before the disable, which is
-			// the only moment when the answer is the same in both browsers.
 			_classPrivateFieldInitSpec(this, _onChildDisable, event => {
 				const {
 					item,
@@ -586,7 +576,6 @@ this.BX = this.BX || {};
 				}
 				const target = _assertClassBrand(_CounterPanel_brand, this, _nextRovingButton).call(this, item.getContainer()) ?? this.container;
 				if (target === this.container) {
-					// The container is not in the Tab order; -1 only makes it programmatically focusable.
 					main_core.Dom.attr(this.container, 'tabindex', '-1');
 				}
 				target?.focus();
@@ -675,7 +664,9 @@ this.BX = this.BX || {};
 		}]);
 	}();
 	function _adjustData() {
-		this.items = this.items.map(item => {
+		this.keys = [];
+		this.hasParent = [];
+		const items = this.items.map(item => {
 			this.keys.push(item.id);
 			if (item.parentId) {
 				this.hasParent.push(item.parentId);
@@ -686,14 +677,12 @@ this.BX = this.BX || {};
 				panel: this
 			});
 		});
-		this.hasParent.forEach(item => {
-			const index = this.keys.indexOf(item);
-			this.items[index].parent = true;
-		});
-		this.items.forEach(item => {
-			if (item.parentId) {
-				const index = this.keys.indexOf(item.parentId);
-				this.items[index].items.push(item.id);
+		this.items = items;
+		items.forEach(item => {
+			const parent = item.parentId ? this.getItemById(item.parentId) : undefined;
+			if (parent) {
+				parent.parent = true;
+				parent.items.push(item.id);
 			}
 		});
 	}
@@ -708,13 +697,11 @@ this.BX = this.BX || {};
 		return this.collapsedState ? _assertClassBrand(_CounterPanel_brand, this, _getRootItems).call(this).slice(1) : [];
 	}
 	function _flattenParents(items) {
-		// Replace each parent item with its children so a hidden user "More"
-		// surfaces its contents directly in the popup, not as a nested entry.
 		return items.flatMap(item => {
 			if (item.parent !== true) {
 				return [item];
 			}
-			return item.getItems().map(childId => this.getItemById(childId)).filter(Boolean);
+			return item.getItems().map(childId => this.getItemById(childId)).filter(child => Boolean(child));
 		});
 	}
 	function _getContainer() {
@@ -731,9 +718,6 @@ this.BX = this.BX || {};
 					main_core.Dom.attr(this.container, 'aria-label', accessibleName);
 				}
 				main_core.Event.bind(this.container, 'focusin', _classPrivateFieldGet(_onFocusIn, this));
-
-				// FocusZone owns the roving tabindex: arrow/Home/End navigation and, through its
-				// mutation observer, resynchronisation of the set on lock/unlock and on rebuilds.
 				_classPrivateFieldSet(_focusZone, this, new ui_a11y.FocusZone(this.container, {
 					bindKeys: ui_a11y.FocusKeys.ArrowHorizontal | ui_a11y.FocusKeys.HomeAndEnd,
 					focusOutBehavior: 'stop',
@@ -789,8 +773,6 @@ this.BX = this.BX || {};
 		}
 	}
 	function _tagRovingKey(button, key) {
-		// Skip empty keys: a blank data-roving-key would collide across id-less items and mislead
-		// focus restore (#findRovingButton). Without a key such a button falls back cleanly.
 		if (this.hasAirDesign() && main_core.Type.isStringFilled(key)) {
 			main_core.Dom.attr(button, 'data-roving-key', key);
 		}
@@ -805,7 +787,7 @@ this.BX = this.BX || {};
 			if (_assertClassBrand(_CounterPanel_brand, this, _toggleActiveMenu).call(this, item.getContainer())) {
 				return;
 			}
-			const childItems = item.getItems().map(childId => this.getItemById(childId)).filter(Boolean);
+			const childItems = item.getItems().map(childId => this.getItemById(childId)).filter(child => Boolean(child));
 			_assertClassBrand(_CounterPanel_brand, this, _showItemsPopup).call(this, childItems, item.getContainer(), item.getContainer(), {
 				onShow: () => {
 					main_core.Dom.addClass(item.getContainer(), '--hover');
@@ -830,12 +812,9 @@ this.BX = this.BX || {};
 	function _buildPopupItem(item) {
 		const isDisabled = item.isLocked() || item.isRestricted;
 		const isSelectable = item.isInteractive() && !isDisabled;
-
-		// Unavailable and non-interactive entries are non-clickable disabled items: the panel and its
-		// collapsed menu share one interactivity model.
 		return {
 			id: item.getId() ?? undefined,
-			title: main_core.Type.isString(item.title) ? item.title : '',
+			title: main_core.Type.isString(item.title) || main_core.Type.isNumber(item.title) ? String(item.title) : '',
 			design: isSelectable ? undefined : ui_system_menu.MenuItemDesign.Disabled,
 			isLocked: item.isRestricted,
 			isSelected: isSelectable ? item.isActive : undefined,
@@ -856,14 +835,15 @@ this.BX = this.BX || {};
 	}
 	function _getMenuItemCounterOptions(item) {
 		if (!main_core.Type.isNumber(item.value) || item.hideValue) {
-			return null;
+			return undefined;
 		}
-		return item.getCounterOptions();
+		return {
+			...item.getCounterOptions(),
+			value: item.value
+		};
 	}
 	function _render() {
 		if (this.target && this.items.length > 0) {
-			// Attach before filling: FocusZone only manages elements that are already in the
-			// document, so the buttons must be connected by the time they are rendered.
 			main_core.Dom.clean(this.target);
 			main_core.Dom.append(_assertClassBrand(_CounterPanel_brand, this, _getContainer).call(this), this.target);
 			_assertClassBrand(_CounterPanel_brand, this, _rerender).call(this);
@@ -885,8 +865,6 @@ this.BX = this.BX || {};
 		main_core.Dom[hasActive ? 'addClass' : 'removeClass'](this.moreButton, '--active');
 	}
 	function _rerender() {
-		// Capture focus BEFORE Dom.clean wipes the buttons - a rebuild triggered by updateValue()
-		// or ui.actions-bar must not steal focus from a user working elsewhere on the page.
 		const hadFocusInside = _assertClassBrand(_CounterPanel_brand, this, _hasFocusInside).call(this) || _assertClassBrand(_CounterPanel_brand, this, _captureMenuFocusIntent).call(this);
 		this.activeMenu?.close();
 		const container = _assertClassBrand(_CounterPanel_brand, this, _getContainer).call(this);
@@ -902,9 +880,6 @@ this.BX = this.BX || {};
 			}
 		}
 		_assertClassBrand(_CounterPanel_brand, this, _renderItems).call(this);
-
-		// The observer inside FocusZone is debounced by a frame, and a rebuild must leave the
-		// toolbar with a valid entry point right away.
 		_classPrivateFieldGet(_focusZone, this)?.refreshElements();
 		_assertClassBrand(_CounterPanel_brand, this, _restoreFocusIntent).call(this, hadFocusInside);
 	}
@@ -923,8 +898,6 @@ this.BX = this.BX || {};
 		const active = document.activeElement;
 		return Boolean(popupContainer) && Boolean(active) && popupContainer.contains(active);
 	}
-	// Focus inside an open menu (a popup in <body>) - the imminent close() would drop it to <body>;
-	// remember the trigger's key so the rebuild returns focus to the initiator or the nearest button.
 	function _captureMenuFocusIntent() {
 		if (!this.hasAirDesign() || !_assertClassBrand(_CounterPanel_brand, this, _hasFocusInMenu).call(this)) {
 			return false;
@@ -937,8 +910,6 @@ this.BX = this.BX || {};
 		}
 		return true;
 	}
-	// A rebuild replaces every node, so FocusZone can only fall back to the first button. Only if
-	// focus was inside before the rebuild, move it back to the intended element (by key, not index).
 	function _restoreFocusIntent(hadFocusInside) {
 		if (!hadFocusInside) {
 			return;
@@ -946,8 +917,6 @@ this.BX = this.BX || {};
 		const buttons = _assertClassBrand(_CounterPanel_brand, this, _getRovingButtons).call(this);
 		const target = _assertClassBrand(_CounterPanel_brand, this, _findRovingButton).call(this, _classPrivateFieldGet(_focusIntentKey, this), buttons) ?? _assertClassBrand(_CounterPanel_brand, this, _fallbackRovingButton).call(this, buttons);
 		if (target) {
-			// Programmatic restore preserves the user's intended key, so after an
-			// expand/collapse/expand burst focus returns to the original item.
 			_classPrivateFieldSet(_suppressFocusIntent, this, true);
 			target.focus();
 			_classPrivateFieldSet(_suppressFocusIntent, this, false);
@@ -984,9 +953,10 @@ this.BX = this.BX || {};
 			const hiddenItems = _assertClassBrand(_CounterPanel_brand, this, _getHiddenRootItems).call(this);
 			const totalValue = _assertClassBrand(_CounterPanel_brand, this, _getTotalValue).call(this, hiddenItems);
 			const counterContainer = totalValue > 0 ? _assertClassBrand(_CounterPanel_brand, this, _getMoreCounterContainer).call(this, hiddenItems) : '';
+			const moreLabel = main_core.Loc.getMessage('UI_COUNTER_PANEL_MORE_BUTTON');
 			this.moreButton = this.hasAirDesign() ? main_core.Tag.render`
 					<button type="button" class="ui-counter-panel__item ui-counter-panel__item--more-trigger">
-						<span class="ui-counter-panel__visually-hidden">${main_core.Loc.getMessage('UI_COUNTER_PANEL_MORE_BUTTON')}</span>
+						<span class="ui-counter-panel__visually-hidden">${moreLabel}</span>
 						${counterContainer}
 						<span class="ui-counter-panel__item-dropdown" aria-hidden="true"><i></i></span>
 					</button>
@@ -1035,16 +1005,10 @@ this.BX = this.BX || {};
 		return new ui_cnt.Counter({
 			color,
 			value: _assertClassBrand(_CounterPanel_brand, this, _getTotalValue).call(this, items),
-			animation: false,
+			animate: false,
 			useAirDesign: this.hasAirDesign(),
-			style: _assertClassBrand(_CounterPanel_brand, this, _getAggregateCounterStyle).call(this, color)
+			style: getCounterStyleByColor(color)
 		});
-	}
-	function _getAggregateCounterStyle(color) {
-		if (color === ui_cnt.CounterColor.DANGER) {
-			return ui_cnt.CounterStyle.FILLED_ALERT;
-		}
-		return ui_cnt.CounterStyle.OUTLINE_NO_ACCENT;
 	}
 	function _showMorePopup() {
 		_assertClassBrand(_CounterPanel_brand, this, _showItemsPopup).call(this, _assertClassBrand(_CounterPanel_brand, this, _getHiddenRootItems).call(this), this.moreButton, this.moreButton, {
@@ -1098,13 +1062,12 @@ this.BX = this.BX || {};
 	var _rovingMoreKey = {
 		_: '__more__'
 	};
-	// Native buttons only: non-interactive items are rendered as spans and stay out of the roving set.
 	var _rovingButtonSelector = {
 		_: 'button.ui-counter-panel__item'
 	};
 
 	const CounterItemCollapsedIcon = Object.freeze({
-		CHAT_CHECK: 'chat-chek'
+		CHAT_CHECK: 'chat-check'
 	});
 
 	exports.CounterItem = CounterItem;

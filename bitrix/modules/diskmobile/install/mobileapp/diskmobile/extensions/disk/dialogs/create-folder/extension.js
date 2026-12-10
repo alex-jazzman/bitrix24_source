@@ -77,8 +77,9 @@ jn.define('disk/dialogs/create-folder', (require, exports, module) => {
 			this.setState({ name }, this.#updatePreventDismiss);
 		};
 
+		// The server drops the outer spaces and the trailing dots, so a name made of them alone reaches it empty.
 		#isValidName = () => {
-			return this.state.name.length > 0;
+			return this.state.name.trim().replace(/\.+$/, '').length > 0;
 		};
 
 		#hasChanges = () => {
@@ -181,6 +182,7 @@ jn.define('disk/dialogs/create-folder', (require, exports, module) => {
 				data: {
 					id: parentFolderId,
 					name: this.state.name,
+					autoCorrect: true,
 				},
 			});
 		}

@@ -7,7 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 $culture = \Bitrix\Main\Application::getInstance()->getContext()->getCulture();
 
 return [
-	'js' => '/bitrix/js/main/date/main.date.js',
+	'js' => '/bitrix/js/main/date/dist/main.date.bundle.js',
 	'rel' => [
 		'main.core',
 	],

@@ -24,4 +24,5 @@ declare type CommonSearchServiceProps = {
 	sections?: string[],
 	searchUsers?: boolean,
 	parentId?: number | null,
+	withMessageSection?: boolean,
 };

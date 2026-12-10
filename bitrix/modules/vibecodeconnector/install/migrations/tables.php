@@ -18,6 +18,7 @@ $catalogTable->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableB
 	$columns->varchar('TYPE', 50)->notNull();
 	$columns->varchar('EDIT_URL', 512);
 	$columns->varchar('VIEW_URL', 512);
+	$columns->varchar('EXTERNAL_API_URL', 512);
 	$columns->datetime('CREATED_AT')->notNull();
 	$columns->datetime('UPDATED_AT')->notNull();
 	$columns->varchar('ACCESS_TYPE', 50)->notNull();
@@ -63,9 +64,13 @@ $migration->table('b_vibecodeconnector_catalog_user')->create(function (\Bitrix\
 	$columns->int('CATALOG_ITEM_ID')->notNull();
 	$columns->datetime('LEFT_AT');
 	$columns->datetime('ARRIVAL_PENDING_AT');
+	$columns->datetime('FIRST_AVAILABLE_AT');
+	$columns->char('IS_REACTED', 1)->notNull()->default('N');
 	$table->addPrimaryKey('ID');
 	$table->addUniqueIndex('ux_vibecodeconnector_catalog_user_user_item', ['USER_ID', 'CATALOG_ITEM_ID']);
 	$table->addIndex('ix_vibecodeconnector_catalog_user_item_left', ['CATALOG_ITEM_ID', 'LEFT_AT']);
+	$table->addIndex('ix_vibecodeconnector_catalog_user_user_available', ['USER_ID', 'FIRST_AVAILABLE_AT']);
+	$table->addIndex('ix_vibecodeconnector_catalog_user_item_reacted', ['CATALOG_ITEM_ID', 'IS_REACTED']);
 });
 
 $migration->table('b_vibecodeconnector_catalog_last_opened')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -78,6 +83,7 @@ $migration->table('b_vibecodeconnector_catalog_last_opened')->create(function (\
 	$table->addUniqueIndex('ux_vcc_catalog_lastopen_user_item', ['USER_ID', 'CATALOG_ITEM_ID']);
 	$table->addIndex('ix_vcc_catalog_lastopen_user_opened', ['USER_ID', 'OPENED_AT']);
 	$table->addIndex('ix_vcc_catalog_lastopen_item', ['CATALOG_ITEM_ID']);
+	$table->addIndex('ix_vibecodeconnector_catalog_last_opened_item_opened', ['CATALOG_ITEM_ID', 'OPENED_AT']);
 });
 
 $migration->table('b_vibecodeconnector_catalog_access')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -171,6 +177,16 @@ $migration->table('b_vibecodeconnector_catalog_viewed')->create(function (\Bitri
 	$table->addIndex('ix_vcc_catalog_viewed_item', ['CATALOG_ITEM_ID']);
 });
 
+$migration->table('b_vibecodeconnector_top_up_request')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull()->autoincrement();
+	$columns->int('USER_ID')->notNull();
+	$columns->varchar('STATUS', 16)->notNull();
+	$table->addPrimaryKey('ID');
+	$table->addUniqueIndex('ux_vibecodeconnector_top_up_request_user', ['USER_ID']);
+	$table->addIndex('ix_vibecodeconnector_top_up_request_status', ['STATUS']);
+});
+
 $migration->table('b_vibecodeconnector_user_attributes')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
 	$columns = $table->addColumn();
 	$columns->int('ID')->notNull()->autoincrement();
@@ -180,6 +196,23 @@ $migration->table('b_vibecodeconnector_user_attributes')->create(function (\Bitr
 	$columns->int('GROUP_EVENT_SEQUENCE')->notNull()->default('0');
 	$table->addPrimaryKey('ID');
 	$table->addUniqueIndex('ux_vcc_user_attributes_user_id', ['USER_ID']);
+});
+
+$migration->table('b_vibecodeconnector_catalog_external_token')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull()->autoincrement();
+	$columns->int('USER_ID')->notNull();
+	$columns->int('CATALOG_ITEM_ID')->notNull();
+	$columns->text('TOKEN')->notNull();
+	$columns->int('KEY_VERSION')->notNull();
+	$columns->char('FINGERPRINT', 64)->notNull();
+	$columns->varchar('LAST_CHARS', 4)->notNull();
+	$columns->int('SAVED_BY')->notNull();
+	$columns->datetime('SAVED_AT')->notNull();
+	$table->addPrimaryKey('ID');
+	$table->addUniqueIndex('ux_vibecodeconnector_catalog_external_token_user_item', ['USER_ID', 'CATALOG_ITEM_ID']);
+	$table->addIndex('ix_vibecodeconnector_catalog_external_token_item', ['CATALOG_ITEM_ID']);
+	$table->addIndex('ix_vibecodeconnector_catalog_external_token_fingerprint', ['FINGERPRINT']);
 });
 
 $databaseUpdateMode = $migration->context()->getDatabaseUpdateMode();
@@ -194,5 +227,11 @@ if (
 	if ($connection->isTableExists($accessTable) && !$connection->isIndexExists($accessTable, $grantIndexColumns))
 	{
 		$connection->createIndex($accessTable, 'ix_vcc_catalog_access_grant', $grantIndexColumns);
+	}
+	$lastOpenedTable = 'b_vibecodeconnector_catalog_last_opened';
+	$itemOpenedIndexColumns = ['CATALOG_ITEM_ID', 'OPENED_AT'];
+	if ($connection->isTableExists($lastOpenedTable) && !$connection->isIndexExists($lastOpenedTable, $itemOpenedIndexColumns))
+	{
+		$connection->createIndex($lastOpenedTable, 'ix_vibecodeconnector_catalog_last_opened_item_opened', $itemOpenedIndexColumns);
 	}
 }

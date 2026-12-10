@@ -11,6 +11,7 @@ import { ImagePlugin } from '../plugins/image';
 import { ItalicPlugin } from '../plugins/italic';
 import { LinkPlugin } from '../plugins/link';
 import { ListPlugin } from '../plugins/list';
+import { MarkdownPlugin } from '../plugins/markdown';
 import { MentionPlugin } from '../plugins/mention';
 import { ParagraphPlugin } from '../plugins/paragraph';
 import { PlaceholderPlugin } from '../plugins/placeholder';
@@ -46,6 +47,7 @@ export class BasicEditor extends TextEditor
 				ImagePlugin,
 				CopilotPlugin,
 				HistoryPlugin,
+				MarkdownPlugin,
 				BlockToolbarPlugin,
 				FloatingToolbarPlugin,
 				ToolbarPlugin,

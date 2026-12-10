@@ -6,13 +6,14 @@ namespace Bitrix\Note\Public\Command;
 
 use Bitrix\Main\Application;
 use Bitrix\Main\Command\AbstractCommand;
+use Bitrix\Main\Error;
 use Bitrix\Main\Result;
 use Bitrix\Main\Type\DateTime;
+use Bitrix\Note\Internal\Access\Service\DocumentAccessService;
 use Bitrix\Note\Internal\Model\SubscriptionTable;
-use Bitrix\Note\Internal\Repository\FavoriteRepository;
+use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Repository\SubscriptionRepository;
 use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
-use Bitrix\Note\Internal\Service\Favorite\FavoriteLockService;
 
 /**
  * Subscribe / change scope. Idempotent upsert on
@@ -20,12 +21,14 @@ use Bitrix\Note\Internal\Service\Favorite\FavoriteLockService;
  * target" permission are the controller's responsibility (per MODULE.md,
  * commands do not re-check ACL); this command only persists the row.
  *
- * Positive modes additionally require an existing favorite row on the same object: the
- * subscription is a property of a favorite, not a standalone entity.
+ * A subscription is a row of its own: it needs no favorite on the same object,
+ * and unstarring that object does not take it away.
+ *
+ * A template is refused: it is no article, nothing about it is ever delivered.
  */
 class SetSubscriptionCommand extends AbstractCommand
 {
-	public const ERROR_FAVORITE_REQUIRED = 'FAVORITE_REQUIRED';
+	public const ERROR_TEMPLATE_NOT_ALLOWED = 'NOTE_SUBSCRIPTION_TEMPLATE_NOT_ALLOWED';
 
 	public function __construct(
 		private readonly int $userId,
@@ -33,66 +36,31 @@ class SetSubscriptionCommand extends AbstractCommand
 		private readonly int $entityId,
 		private readonly string $mode,
 		private readonly SubscriptionRepository $repository = new SubscriptionRepository(),
-		private readonly FavoriteRepository $favoriteRepository = new FavoriteRepository(),
 		private readonly PushNotificationService $pushService = new PushNotificationService(),
-		private readonly FavoriteLockService $lockService = new FavoriteLockService(),
+		private readonly DocumentRepository $documentRepository = new DocumentRepository(),
 	) {}
 
+	/**
+	 * The transaction covers the two rows this command may touch (the subscription itself and the
+	 * per-document rows it makes redundant), so a reader never sees one without the other.
+	 */
 	protected function execute(): Result
 	{
-		// A mute takes part in no invariant - it is a negative override that outlives the star itself,
-		// so it writes without waiting for anyone.
-		$guarded = $this->mode !== SubscriptionTable::MODE_MUTED;
-		if ($guarded && !$this->lockService->acquire($this->userId, $this->scope, $this->entityId))
+		if (
+			$this->scope === SubscriptionTable::SCOPE_DOCUMENT
+			&& DocumentAccessService::resolveKind($this->entityId) === DocumentAccessService::KIND_TEMPLATE
+		)
 		{
-			throw new \RuntimeException('Failed to acquire the favorite lock of the subscription target');
+			return (new Result())->addError(
+				new Error('A template cannot be subscribed to.', self::ERROR_TEMPLATE_NOT_ALLOWED),
+			);
 		}
 
-		try
-		{
-			return $this->write($guarded);
-		}
-		finally
-		{
-			if ($guarded)
-			{
-				$this->lockService->release($this->userId, $this->scope, $this->entityId);
-			}
-		}
-	}
-
-	/**
-	 * @param bool $guarded whether the caller holds the favorite lock of the target
-	 */
-	private function write(bool $guarded): Result
-	{
 		$connection = Application::getConnection();
 		$connection->startTransaction();
 
 		try
 		{
-			// Refusal, not an implicit write: the user's list must never grow as a side effect of another
-			// action. Muting is the exception - it is a negative override and needs no favorite row.
-			// The transaction is no barrier by itself: this read takes no lock, and under REPEATABLE READ
-			// it answers from the snapshot, so a concurrent unstar committed meanwhile stays invisible and
-			// the upsert below would leave a positive subscription with no favorite row behind it. What
-			// makes the pair atomic is the lock taken in execute() and held by the unstar as well.
-			if (
-				$guarded
-				&& $this->favoriteRepository->findRow($this->userId, $this->scope, $this->entityId) === null
-			)
-			{
-				// Committed, not rolled back: nothing has been written yet, and a nested rollback rolls
-				// back to the savepoint AND throws, which would turn a refusal into a failure and unbalance
-				// the caller's transaction.
-				$connection->commitTransaction();
-
-				return $this->createResult([
-					'success' => false,
-					'errorCode' => self::ERROR_FAVORITE_REQUIRED,
-				]);
-			}
-
 			$this->repository->upsert($this->userId, $this->scope, $this->entityId, $this->mode, new DateTime());
 			// Subscribing to the whole collection makes per-document self/subtree rows redundant — drop
 			// them so every document reads uniformly as "covered by the knowledge base" (mutes kept).

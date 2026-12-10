@@ -19,7 +19,6 @@ return [
 		'main.date',
 		'ui.date-picker',
 		'ui.design-tokens',
-		'ui.icon-set.main',
 		'ui.icon-set.outline',
 	],
 	'settings' => [

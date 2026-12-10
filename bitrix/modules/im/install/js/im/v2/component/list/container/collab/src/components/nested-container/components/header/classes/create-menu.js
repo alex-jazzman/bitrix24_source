@@ -71,11 +71,17 @@ export class CreateMenu extends BaseMenu
 		};
 	}
 
-	getTaskItem(): MenuItemOptions
+	getTaskItem(): ?MenuItemOptions
 	{
+		if (!EntityCreator.canCreateTask())
+		{
+			return null;
+		}
+
 		return {
 			title: Loc.getMessage('IM_LIST_CONTAINER_COLLAB_CREATE_TASK_MSGVER_1'),
 			icon: OutlineIcons.TASK,
+			dataset: { testid: 'im-collab-create-menu-item-task' },
 			onClick: () => {
 				Analytics.getInstance().projectTab.onCreateTaskClick();
 				(new EntityCreator()).openCollabTaskCreationForm(this.context.collabId);
@@ -83,11 +89,17 @@ export class CreateMenu extends BaseMenu
 		};
 	}
 
-	getMeetingItem(): MenuItemOptions
+	getMeetingItem(): ?MenuItemOptions
 	{
+		if (!EntityCreator.canCreateMeeting())
+		{
+			return null;
+		}
+
 		return {
 			title: Loc.getMessage('IM_LIST_CONTAINER_COLLAB_CREATE_MEETING_MSGVER_1'),
 			icon: OutlineIcons.CALENDAR_WITH_SLOTS,
+			dataset: { testid: 'im-collab-create-menu-item-meeting' },
 			onClick: () => {
 				Analytics.getInstance().projectTab.onCreateEventClick();
 				void (new EntityCreator()).openCollabMeetingCreationSlider(this.context.collabId);

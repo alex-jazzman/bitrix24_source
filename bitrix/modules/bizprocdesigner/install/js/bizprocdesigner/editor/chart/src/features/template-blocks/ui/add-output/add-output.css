@@ -1,0 +1,42 @@
+.bizprocdesigner-template-block-add-output {
+	display: inline-flex;
+	align-items: center;
+	max-width: 220px;
+	box-sizing: border-box;
+	padding: 0 var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-xs);
+	background: var(--bizprocdesigner-template-block-accent-soft);
+}
+
+.bizprocdesigner-template-block-add-output .ui-btn {
+	min-width: 0;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--bizprocdesigner-template-block-accent);
+}
+
+.bizprocdesigner-template-block-add-output.--exported .ui-btn {
+	opacity: 1;
+}
+
+.bizprocdesigner-template-block-add-output.--exported .ui-btn-text {
+	color: var(--bizprocdesigner-template-block-accent);
+}
+
+.inspector-scheme-view__data-item-title-container:has(> .bizprocdesigner-template-block-add-output) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 16px;
+	gap: var(--ui-space-stack-xs) var(--ui-space-inline-2xs);
+}
+
+.inspector-scheme-view__data-item-title-container > .bizprocdesigner-template-block-add-output {
+	grid-column: 1 / -1;
+	grid-row: 2;
+}
+
+.inspector-scheme-view__data-item-title-container:has(> .bizprocdesigner-template-block-add-output)
+.inspector-scheme-view__data-item-copy-button {
+	grid-column: 2;
+	grid-row: 1;
+}

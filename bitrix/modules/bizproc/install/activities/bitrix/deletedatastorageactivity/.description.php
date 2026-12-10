@@ -18,7 +18,7 @@ use Bitrix\Ui\Public\Enum\IconSet\Outline;
 $arActivityDescription =
 	(new ActivityDescription(
 		Loc::getMessage('BIZPROC_DELETE_DATA_ACTIVITY_NAME') ?? '',
-		Loc::getMessage('BIZPROC_DELETE_DATA_ACTIVITY_DESCRIPTION') ?? '',
+		Loc::getMessage('BIZPROC_DELETE_DATA_ACTIVITY_DESCRIPTION_1') ?? '',
 		[ ActivityType::NODE->value ]
 	))
 	->setClass('DeleteDataStorageActivity')
@@ -29,5 +29,6 @@ $arActivityDescription =
 	->setColorIndex(ActivityColorIndex::CYAN->value)
 	->setIcon(Outline::TRASHCAN->name)
 	->setSort(400)
+	->setNodeFailureReporter()
 	->toArray()
 ;

@@ -174,6 +174,7 @@ BX.ready(function() {
 			moduleId: 'socialnetwork',
 			contextId: 'socialnetwork_blog_post_<?= $arResult["Post"]["ID"] ?>',
 			category: 'readonly_livefeed',
+			feature: 'socialnetwork_blog_post',
 		} : null;
 		checkForQuote(e, this, '<?=$arParams["ENTITY_XML_ID"]?>', 'bp_<?=$arResult["Post"]["ID"]?>', { copilotParams });
 	});

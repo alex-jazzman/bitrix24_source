@@ -48,6 +48,7 @@ export const TimeTrackingListHeader = {
 					:style="AirButtonStyle.OUTLINE_ACCENT_2"
 					:size="ButtonSize.SMALL"
 					:disabled="addBtnDisabled"
+					:dataset="{ testid: 'tasks-time-tracking-add-btn' }"
 					@click="$emit('add')"
 				/>
 			</div>

@@ -18,6 +18,7 @@ return [
 	'js' => 'dist/disk.b24-documents-client-registration.bundle.js',
 	'rel' => [
 		'main.core',
+		'main.date',
 		'main.popup',
 		'ui.dialogs.messagebox',
 		'ui.forms',

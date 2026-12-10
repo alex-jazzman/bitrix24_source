@@ -7,6 +7,9 @@ global $USER;
 /** @global CMain $APPLICATION */
 global $APPLICATION;
 
+/** @var \Bitrix\Main\HttpRequest $request */
+$request = \Bitrix\Main\Context::getCurrent()->getRequest();
+
 if (!$USER->CanDoOperation('clouds_browse'))
 {
 	$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
@@ -29,7 +32,7 @@ $oSort = new CAdminSorting($sTableID, 'NAME', 'asc');
 /** @var string $order */
 $lAdmin = new CAdminList($sTableID, $oSort);
 
-$find_name = '';
+$find_name = (string)$request->get('find_name');
 $arFilterFields = [
 	'find_name',
 ];
@@ -49,16 +52,15 @@ else
 }
 
 if (
-	isset($_REQUEST['act'])
-	&& ($_REQUEST['act'] == 'listing')
+	($request->get('act') == 'listing')
 	&& check_bitrix_sessid()
 )
 {
 	require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_js.php';
 
 	$hasFinished = null;
-	$lastKey = $_REQUEST['lastKey'];
-	$obBucket = new CCloudStorageBucket(intval($_REQUEST['bucket']), false);
+	$lastKey = $request->get('lastKey');
+	$obBucket = new CCloudStorageBucket(intval($request->get('bucket')), false);
 	$obBucket->Init();
 	$isOk = ListFiles_admin($obBucket, $path, true, $hasFinished, $lastKey);
 
@@ -113,7 +115,7 @@ $CLOchunkSize = $obBucket->getService()->GetMinUploadPartSize();
 
 if ($arID = $lAdmin->GroupAction())
 {
-	if ($_REQUEST['action_target'] == 'selected')
+	if ($request->get('action_target') === 'selected')
 	{
 		$arFiles = $obBucket->ListFiles($path);
 		if (is_array($arFiles))
@@ -136,7 +138,7 @@ if ($arID = $lAdmin->GroupAction())
 	}
 }
 
-$action = isset($_REQUEST['action']) && is_string($_REQUEST['action']) ? $_REQUEST['action'] : '';
+$action = (string)$request->get('action');
 if ($USER->CanDoOperation('clouds_upload') && is_array($arID))
 {
 	foreach ($arID as $ID)
@@ -146,7 +148,7 @@ if ($USER->CanDoOperation('clouds_upload') && is_array($arID))
 			continue;
 		}
 
-		if (is_array($_REQUEST['ID']))
+		if (is_array($request->get('ID')))
 		{
 			$ID = rawurldecode($ID);
 		}
@@ -263,16 +265,16 @@ if ($USER->CanDoOperation('clouds_upload') && is_array($arID))
 			$strError = '';
 			$bytes = 0;
 			$moveResult = null;
-			$fileSize = doubleval($_REQUEST['file_size']);
+			$fileSize = doubleval($request->get('file_size'));
 			$tempDir = CTempFile::GetDirectoryName(6, 'clouds_ipload');
 			$absPath = $tempDir . 'tmp_name';
-			if (isset($_REQUEST['file_name']))
+			if ($request->get('file_name') !== null)
 			{
-				$filePath = $_REQUEST['file_name'];
-				$filePath = '/' . $_REQUEST['path_to_upload'] . '/' . $filePath;
+				$filePath = $request->get('file_name');
+				$filePath = '/' . $request->get('path_to_upload') . '/' . $filePath;
 				$filePath = preg_replace('#[\\\\/]+#', '/', $filePath);
 
-				if (isset($_REQUEST['chunk_start']) && $_REQUEST['chunk_start'] == 0)
+				if ($request->get('chunk_start') !== null && $request->get('chunk_start') == 0)
 				{
 					if ($obBucket->FileExists($filePath))
 					{
@@ -281,7 +283,7 @@ if ($USER->CanDoOperation('clouds_upload') && is_array($arID))
 				}
 			}
 
-			if (isset($_REQUEST['chunk_start']))
+			if ($request->get('chunk_start') !== null)
 			{
 				CheckDirPath($tempDir);
 
@@ -355,7 +357,7 @@ if ($USER->CanDoOperation('clouds_upload') && is_array($arID))
 					$obUpload = new CCloudStorageUpload($filePath);
 					if (!$obUpload->isStarted())
 					{
-						if ($obUpload->Start($obBucket->ID, $fileSize, $_REQUEST['file_type']))
+						if ($obUpload->Start($obBucket->ID, $fileSize, $request->get('file_type')))
 						{
 							$moveResult = CCloudStorage::FILE_PARTLY_UPLOADED;
 							?><script>
@@ -506,7 +508,7 @@ if ($USER->CanDoOperation('clouds_upload') && is_array($arID))
 				if ($_FILES['upload']['error'] == 0)
 				{
 					$filePath = $_FILES['upload']['name'];
-					$filePath = '/' . $_REQUEST['path_to_upload'] . '/' . $filePath;
+					$filePath = '/' . $request->get('path_to_upload') . '/' . $filePath;
 					$filePath = preg_replace('#[\\\\/]+#', '/', $filePath);
 
 					$f = $io->GetFile($_FILES['upload']['tmp_name']);
@@ -524,14 +526,14 @@ if ($USER->CanDoOperation('clouds_upload') && is_array($arID))
 				$filePath = preg_replace('#[\\\\/]+#', '/', $filePath);
 
 				$f = $io->GetFile(preg_replace('#[\\\\/]+#', '/', $_SERVER['DOCUMENT_ROOT'] . '/' . $path . '/' . mb_substr($ID, 1)));
-				if ($f && !$f->IsExists())
+				if (!$f->IsExists())
 				{
 					break;
 				}
 			}
-			elseif (isset($_REQUEST['filePath']))
+			elseif ($request->get('filePath') !== null)
 			{
-				$obUpload = new CCloudStorageUpload($_REQUEST['filePath']);
+				$obUpload = new CCloudStorageUpload($request->get('filePath'));
 				if ($obUpload->isStarted())
 				{
 					$tempFile = $obUpload->getTempFileName();

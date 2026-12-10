@@ -358,7 +358,15 @@ if (empty($_REQUEST['GROUP_ID']) && $_REQUEST['MODE'] == 'EMPLOYEES'
 }
 elseif($groupId = (int)$_REQUEST['GROUP_ID'])
 {
-	if(!CModule::IncludeModule("socialnetwork"))
+	$groupAccess = CModule::IncludeModule('socialnetwork')
+		? \Bitrix\Socialnetwork\Permission\GroupAccessController::getAccessibleGroups(
+			(int)$USER->GetID(),
+			\Bitrix\Socialnetwork\Permission\GroupDictionary::VIEW,
+			[$groupId],
+		)
+		: []
+	;
+	if (!($groupAccess[$groupId]->canView ?? false))
 	{
 		$APPLICATION->RestartBuffer();
 		Header('Content-Type: application/x-javascript; charset='.LANG_CHARSET);

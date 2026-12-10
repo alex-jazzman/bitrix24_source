@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Bizproc = this.BX.Bizproc || {};
-(function (exports, main_core, main_core_events, main_popup, bizproc_automation, bizproc_localSettings, main_polyfill_intersectionobserver, ui_entityCatalog, ui_vue3_pinia) {
+(function (exports, main_core, main_core_events, main_popup, bizproc_automation, bizproc_localSettings, main_polyfill_intersectionobserver, ui_designTokens_air, ui_entityCatalog, ui_vue3_pinia) {
 	'use strict';
 
 	class GroupIcon {
@@ -773,6 +773,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		static VIEWED_NEW_ROBOT_IDS_CACHE_KEY = 'viewedNewRobotIds';
 		static PENDING_VIEWED_NEW_ROBOT_IDS_CACHE_KEY = 'pendingViewedNewRobotIds';
 		static MAX_SIZE_OF_RECENT_GROUP = 10;
+		static #STAGE_MENU_ID = 'bizproc-automation-robot-selector-menu-stages';
 		#context;
 		#stageId;
 		#catalog;
@@ -1012,10 +1013,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				}
 				const isRestRobot = robot['CATEGORY'] && robot['CATEGORY']['ID'] && robot['CATEGORY']['ID'] === 'rest';
 				const robotItem = this.#getRobotItemData(robot);
-				robotItem.button = {
-					action: getButtonHandler(robot),
-					locked: !!robot.LOCKED
-				};
+				robotItem.button = this.#getItemButtonData(getButtonHandler(robot), !!robot.LOCKED);
 				const isNewRobot = newRobotIds.includes(String(robotItem.id).toLowerCase());
 				if (isNewRobot) {
 					robotItem.customData.topText = main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_NEW_ROBOT_ITEM_TOP_TEXT');
@@ -1121,6 +1119,16 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			}
 			return ['trigger_category'];
 		}
+		#getItemButtonData(action, locked) {
+			const button = {
+				action,
+				locked
+			};
+			if (locked) {
+				button.text = main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_ITEM_BUTTON_TEXT_LOCKED');
+			}
+			return button;
+		}
 		#getRobotItemData(robot) {
 			const settings = main_core.Type.isPlainObject(robot['ROBOT_SETTINGS']) ? robot['ROBOT_SETTINGS'] : {};
 			const title = settings['TITLE'] ?? robot['NAME'];
@@ -1209,10 +1217,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 							owner: 'bitrix24',
 							sort: null
 						},
-						button: {
-							action: getButtonHandler(trigger),
-							locked: !!trigger.LOCKED
-						}
+						button: this.#getItemButtonData(getButtonHandler(trigger), !!trigger.LOCKED)
 					};
 					continue;
 				}
@@ -1286,12 +1291,18 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				[ui_entityCatalog.EntityCatalog.SLOT_MAIN_CONTENT_FILTERS_STUB_TITLE]: main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_EMPTY_GROUP_STUB_TITLE')
 			};
 		}
+
+		// the hint icon carries no text, so assistive technologies get the role and the name explicitly
+		#getHeaderHint(text) {
+			const encodedText = main_core.Text.encode(text);
+			return `<Hint text="${encodedText}" role="img" aria-label="${encodedText}"/>`;
+		}
 		#getGroupsHeader() {
 			return `
 			<div class="bizproc-creating-robot__head">
 				<div class="bizproc-creating-robot__head_title">
 					<div class="bizproc-creating-robot__head_name">${main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_GROUPS_HEADER_TITLE')}</div>
-					<Hint text="${main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_GROUPS_HEADER_TITLE_HINT')}"/>
+					${this.#getHeaderHint(main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_GROUPS_HEADER_TITLE_HINT'))}
 				</div>
 			</div>
 		`;
@@ -1308,10 +1319,14 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			return `
 			<div class="bizproc-creating-robot__head_title">
 				<div class="bizproc-creating-robot__head_name">${main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_ITEMS_HEADER_TITLE_1')}</div>
-				<Hint text="${main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_ITEMS_HEADER_TITLE_HINT_1')}"/>
-				<a class="bizproc-creating-robot__help-link" v-feedback="${main_core.Text.encode(JSON.stringify(helpFeedbackParams))}" href="javascipt:none">
+				${this.#getHeaderHint(main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_ITEMS_HEADER_TITLE_HINT_1'))}
+				<button
+					type="button"
+					class="bizproc-creating-robot__help-link"
+					v-feedback="${main_core.Text.encode(JSON.stringify(helpFeedbackParams))}"
+				>
 					${main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_HELP_SET_UP_AUTOMATION')}
-				</a>
+				</button>
 			</div>
 		`;
 		}
@@ -1361,7 +1376,11 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 					sec: 'etg2n4'
 				}]
 			};
-			msg = msg.replace('#A1#', `<a v-feedback="${main_core.Text.encode(JSON.stringify(feedbackParams))}" href="#feedback">`).replace('#A2#', '</a>');
+			msg = msg.replace('#A1#', `<button
+					type="button"
+					class="bizproc-creating-robot__search-feedback-link"
+					v-feedback="${main_core.Text.encode(JSON.stringify(feedbackParams))}"
+				>`).replace('#A2#', '</button>');
 			return `<b>${title}</b><br/>${msg}`;
 		}
 		#getGroupsFooter() {
@@ -1375,7 +1394,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			return `
 			<a class="bizproc-creating-robot__menu-market" href="${url}">
 				<div class='bizproc-creating-robot__menu_item-market'>
-					<span class="bizproc-creating-robot__menu_item-icon-market">
+					<span class="bizproc-creating-robot__menu_item-icon-market" aria-hidden="true">
 						${GroupIcon.COMMERCE}
 					</span>
 					<span class="bizproc-creating-robot__menu_item-text-market">${main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_GROUP_MARKETPLACE_MSGVER_1')}</span>
@@ -1408,25 +1427,32 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 					const currentStageColor = this.constructor.#getColor(statusList[key]['COLOR']);
 					const currentStageName = statusList[key]['NAME'] ?? statusList[key]['TITLE'];
 					const stageBlock = main_core.Tag.render`
-					<div class="bizproc-creating-robot__stage-block" data-role="bp-robot-selector-stage-block">
-						<div class="bizproc-creating-robot__stage-block_title">
+					<button
+						type="button"
+						class="bizproc-creating-robot__stage-block"
+						data-role="bp-robot-selector-stage-block"
+						aria-haspopup="true"
+						aria-expanded="false"
+						aria-label="${main_core.Text.encode(this.#getStageSwitcherLabel(currentStageName))}"
+					>
+						<span class="bizproc-creating-robot__stage-block_title">
 							${this.#createTitleBarStageBlockColor(currentStageColor, {
 					width: 13,
 					height: 12
 				})}
-							<div class="bizproc-creating-robot__stage-block_title-block">
+							<span class="bizproc-creating-robot__stage-block_title-block">
 								<span
 									class="bizproc-creating-robot__stage-block_title-text"
 									data-role="bp-robot-selector-stage-block-title"
 								>
 									${main_core.Text.encode(currentStageName)}
 								</span>
-							</div>
-						</div>
-						<div class="bizproc-creating-robot__stage-block_bg">
+							</span>
+						</span>
+						<span class="bizproc-creating-robot__stage-block_bg">
 							<span class="bizproc-creating-robot__stage-block_bg-arrow"></span>
-						</div>
-					</div>
+						</span>
+					</button>
 				`;
 					main_core.Event.bind(stageBlock, 'click', this.#onTitleBarStageBlockClick.bind(this));
 					return stageBlock;
@@ -1434,7 +1460,15 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			}
 			return null;
 		}
+		#getStageSwitcherLabel(stageName) {
+			return main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_STAGE_SWITCHER_ARIA_LABEL', {
+				'#STAGE#': stageName
+			});
+		}
 		#onTitleBarStageBlockClick(event) {
+			// captured before the menu is created: inside onShow and onClose the event is
+			// already over and currentTarget reads null
+			const stageBlock = event.currentTarget;
 			const statusList = this.#context.document.statusList;
 			const stageMenuItems = [];
 			for (const key in statusList) {
@@ -1459,14 +1493,18 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				});
 			}
 			main_popup.MenuManager.create({
-				id: 'bizproc-automation-robot-selector-menu-stages',
-				bindElement: event.target,
+				id: RobotSelector.#STAGE_MENU_ID,
+				bindElement: stageBlock,
 				items: stageMenuItems,
 				minWidth: 228,
 				autoHide: true,
 				contentColor: 'white',
 				draggable: false,
-				cacheable: false
+				cacheable: false,
+				events: {
+					onShow: () => stageBlock.setAttribute('aria-expanded', 'true'),
+					onClose: () => stageBlock.setAttribute('aria-expanded', 'false')
+				}
 			}).show();
 		}
 		#onStageIdChanged() {
@@ -1481,10 +1519,12 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			if (stageColorBlock) {
 				main_core.Dom.replace(stageColorBlock, main_core.Tag.render`${this.#createTitleBarStageBlockColor(status['COLOR'])}`);
 			}
+			const stageName = status['NAME'] ?? status['TITLE'];
 			const stageBlockTitle = stageBlock.querySelector('[data-role="bp-robot-selector-stage-block-title"]');
 			if (stageBlockTitle) {
-				stageBlockTitle.innerText = status['NAME'] ?? status['TITLE'];
+				stageBlockTitle.innerText = stageName;
 			}
+			stageBlock.setAttribute('aria-label', this.#getStageSwitcherLabel(stageName));
 		}
 		#createTitleBarStageBlockColor(color, size = {
 			width: 13,
@@ -1498,6 +1538,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				height="${size.height}"
 				viewBox="0 0 13 12"
 				fill="none"
+				aria-hidden="true"
 				xmlns="http://www.w3.org/2000/svg"
 				data-role="bp-robot-selector-stage-block-color-block"
 			>
@@ -1517,11 +1558,16 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 		#getPopupOptions() {
 			return {
+				ariaLabel: main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SELECTOR_POPUP_ARIA_LABEL'),
 				overlay: {
 					backgroundColor: 'transparent'
 				},
 				events: {
 					onPopupAfterClose: () => {
+						// the stage menu is a separate popup and does not close together with the catalog;
+						// these options are reapplied to every popup the catalog creates, while a subscription
+						// would only ever reach the first one
+						main_popup.MenuManager.getMenuById(RobotSelector.#STAGE_MENU_ID)?.close();
 						this.emit('onAfterClose');
 					}
 				},
@@ -1761,5 +1807,5 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 
 	exports.RobotSelector = RobotSelector;
 
-})(this.BX.Bizproc.Automation = this.BX.Bizproc.Automation || {}, BX, BX.Event, BX.Main, BX.Bizproc.Automation, BX.Bizproc.LocalSettings, BX, BX.UI, BX.Vue3.Pinia);
+})(this.BX.Bizproc.Automation = this.BX.Bizproc.Automation || {}, BX, BX.Event, BX.Main, BX.Bizproc.Automation, BX.Bizproc.LocalSettings, BX, window, BX.UI, BX.Vue3.Pinia);
 //# sourceMappingURL=robot-selector.bundle.js.map

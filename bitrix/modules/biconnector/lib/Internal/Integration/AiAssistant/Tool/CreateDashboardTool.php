@@ -11,6 +11,7 @@ use Bitrix\BIConnector\Integration\Superset\Model\SupersetDashboardTable;
 use Bitrix\BIConnector\Integration\Superset\SupersetInitializer;
 use Bitrix\BIConnector\Internal\Feature\FlagGate;
 use Bitrix\BIConnector\Internal\Integration\AiAssistant\Operation\OperationImpact;
+use Bitrix\BIConnector\Internal\Operation\Builder\Argument\BuilderArgumentContract;
 use Bitrix\BIConnector\Internal\Operation\Builder\Actor;
 use Bitrix\BIConnector\Internal\Operation\Builder\Channel;
 use Bitrix\BIConnector\Internal\Operation\Builder\Dashboard\CreateDashboardOperation;
@@ -45,18 +46,13 @@ final class CreateDashboardTool extends BaseBiTool
 
 	public function getInputSchema(): array
 	{
-		return [
-			'type' => 'object',
-			'properties' => [
-				'name' => [
-					'type' => 'string',
-					'minLength' => 1,
-					'description' => 'Dashboard display name. Must be non-empty.',
-				],
+		return BuilderArgumentContract::schema(
+			BuilderArgumentContract::methodForTool($this->getName()),
+			'mcp',
+			['name' => 'Dashboard display name. Must be non-empty after trim; maximum 128 characters before trim.',
+				'description' => 'Optional dashboard description, as in "About the report". Maximum 2000 characters.',
 			],
-			'required' => ['name'],
-			'additionalProperties' => false,
-		];
+		);
 	}
 
 	protected function executeStructured(int $userId, ...$args): array
@@ -72,6 +68,7 @@ final class CreateDashboardTool extends BaseBiTool
 		$result = ServiceLocator::getInstance()->get(CreateDashboardOperation::class)->execute(
 			(string)($args['name'] ?? ''),
 			new Actor($userId, Channel::Mcp),
+			description: isset($args['description']) ? (string)$args['description'] : null,
 		);
 		if (!$result->isSuccess())
 		{

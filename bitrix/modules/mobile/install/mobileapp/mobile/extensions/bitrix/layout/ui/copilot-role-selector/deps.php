@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
+		'utils/uuid',
 		'rest/run-action-executor',
 		'layout/pure-component',
 		'loc',

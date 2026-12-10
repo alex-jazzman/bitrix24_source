@@ -184,3 +184,12 @@ export function getUserMediaFailurePhrase({ errorName, errorMessage, options })
 
 	return phrases[getRequestedDevices(options)] ?? '';
 }
+
+/**
+ * The camera recovery series is over and the camera is still not broadcasting: one text and the
+ * label of the single action, which repeats what the camera button does.
+ */
+export const CAMERA_RECOVERY_FAILED_PHRASES = Object.freeze({
+	text: 'CALL_CAMERA_RECOVERY_FAILED_HINT',
+	turnOnCamera: 'CALL_CAMERA_RECOVERY_TURN_ON_CAMERA',
+});

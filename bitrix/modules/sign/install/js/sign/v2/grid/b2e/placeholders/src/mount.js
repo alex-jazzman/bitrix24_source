@@ -6,6 +6,14 @@ import { PlaceholdersApp } from './app';
 export type PlaceholdersMountOptions = {
 	container: HTMLElement,
 	showHeader?: boolean,
+	documentUid?: string | null,
+	api?: PlaceholderListApi,
+};
+
+type PlaceholderListApi = {
+	placeholder: {
+		list: (clearCache?: boolean, uid?: string | null) => Promise<any>,
+	},
 };
 
 /**
@@ -14,7 +22,7 @@ export type PlaceholdersMountOptions = {
  */
 export class PlaceholdersMount
 {
-	#api = new Api();
+	#api: PlaceholderListApi;
 	#options: PlaceholdersMountOptions;
 	#loader: Loader;
 	#app = null;
@@ -23,6 +31,7 @@ export class PlaceholdersMount
 	constructor(options: PlaceholdersMountOptions)
 	{
 		this.#options = options;
+		this.#api = options.api ?? new Api();
 		this.#loader = new Loader({ target: options.container });
 	}
 
@@ -37,7 +46,10 @@ export class PlaceholdersMount
 
 		try
 		{
-			const placeholdersData = await this.#api.placeholder.list(clearCache);
+			const placeholdersData = await this.#api.placeholder.list(
+				clearCache,
+				this.#options.documentUid ?? null,
+			);
 			this.mount(placeholdersData, restoreFocus);
 		}
 		catch (error)
@@ -59,6 +71,7 @@ export class PlaceholdersMount
 		this.#app = BitrixVue.createApp(PlaceholdersApp, {
 			sectionsData: placeholdersData,
 			showHeader: this.#options.showHeader ?? true,
+			documentUid: this.#options.documentUid ?? null,
 			restoreFocus,
 			onListUpdate: (options?: { restoreFocus?: boolean }) => {
 				void this.load(true, options?.restoreFocus === true);

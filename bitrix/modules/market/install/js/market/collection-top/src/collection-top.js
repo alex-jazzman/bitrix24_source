@@ -208,11 +208,14 @@ export const CollectionTop = {
 								 v-html="appItem.SHORT_DESC"
 							></div>
 							<div class="market-topset-item-info">
-								<div class="market-rating__container">
+								<div class="market-rating__container --list-rating">
 									<RatingStars
 										v-if="!isSiteTemplate(appItem)"
+										:ratingFloat="appItem.RATING_FLOAT"
 										:rating="appItem.RATING"
 										:reviewsNumber="appItem.REVIEWS_NUMBER"
+										:datePublicTimestamp="appItem.DATE_PUBLIC_TS"
+										:listRatingMode="true"
 									/>
 									
 									<div class="market-rating__download">

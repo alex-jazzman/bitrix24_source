@@ -51,6 +51,7 @@ export type CopilotGenerationStateParams = {
 	chatId: number,
 	status: 'generating' | 'stopped' | 'completed' | 'error',
 	initiatorId: number,
+	messageId?: number,
 };
 
 type CopilotChatData = {

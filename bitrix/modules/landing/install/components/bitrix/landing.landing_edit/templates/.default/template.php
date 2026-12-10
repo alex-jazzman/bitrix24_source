@@ -245,6 +245,7 @@ if ($arParams['SUCCESS_SAVE'])
 		method="post"
 		class="landing-form landing-form-gray-padding landing-form-collapsed landing-page-set-form"
 		id="landing-page-set-form"
+		data-copilot-site-id="<?= (int)$row['SITE_ID']['CURRENT'] ?>"
 	>
 		<?= bitrix_sessid_post()?>
 		<input type="hidden" name="fields[SAVE_FORM]" value="Y" />
@@ -425,9 +426,11 @@ if ($arParams['SUCCESS_SAVE'])
 								}
 								$template->showPictureJS(
 									$pageFields['METAOG_IMAGE'],
-									Manager::isB24()
-										? 'https://' . $domainName . '/preview.jpg'
-										: $imgPath,
+									$isIntranet
+										? Manager::getUrlFromFile('/bitrix/images/landing/nopreview.jpg')
+										: (Manager::isB24()
+											? 'https://' . $domainName . '/preview.jpg'
+											: $imgPath),
 									[
 										'imgEdit' => true,
 										'width' => 520,

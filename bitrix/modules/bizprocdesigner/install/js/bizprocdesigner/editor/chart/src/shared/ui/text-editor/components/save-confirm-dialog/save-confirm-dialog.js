@@ -1,4 +1,3 @@
-import { Type } from 'main.core';
 import { AirButtonStyle, Button } from 'ui.buttons';
 import { Dialog } from 'ui.system.dialog';
 

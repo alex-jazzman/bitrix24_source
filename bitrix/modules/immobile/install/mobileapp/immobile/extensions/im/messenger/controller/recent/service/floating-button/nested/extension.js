@@ -7,8 +7,11 @@ jn.define('im/messenger/controller/recent/service/floating-button/nested', (requ
 	const { isEqual } = require('utils/object');
 	const { Icon } = require('ui-system/blocks/icon');
 	const { RecentEventType } = require('im/messenger/controller/recent/const');
+	const { EventType } = require('im/messenger/const');
+	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { BaseUiRecentService } = require('im/messenger/controller/recent/service/base');
 	const { CollabEntityCreationController } = require('im/messenger/controller/collab-entity-creation-selector');
+	const { requireLazy } = require('require-lazy');
 
 	/**
 	 * @implements {IFloatingButtonService}
@@ -24,6 +27,14 @@ jn.define('im/messenger/controller/recent/service/floating-button/nested', (requ
 			this.isTapProcessing = false;
 			this.renderedButton = {};
 			this.itemCollectionSize = null;
+			this.voiceButtonRevision = 0;
+			// iOS may drop or leave stale the voice button of a tab that has left the screen.
+			this.recheckVoiceButton = () => {
+				if (this.ui)
+				{
+					this.registerVoiceButton(this.ui);
+				}
+			};
 
 			this.checkShouldShowButton = Type.isFunction(this.props.checkShouldShowButton)
 				? this.props.checkShouldShowButton
@@ -85,10 +96,41 @@ jn.define('im/messenger/controller/recent/service/floating-button/nested', (requ
 		{
 			this.logger.log('onUiReady');
 			this.ui = ui;
+			ui.on('onViewRemoved', () => this.voiceButtonRevision++);
+			this.registerVoiceButton(ui);
+		}
+
+		/**
+		 * @private
+		 * @param {BaseList} ui
+		 */
+		registerVoiceButton(ui)
+		{
+			const revision = ++this.voiceButtonRevision;
+			void requireLazy('bitrix-gpt/button', false).then((voiceButton) => {
+				if (revision !== this.voiceButtonRevision || this.ui !== ui || !this.recentLocator.has('ui'))
+				{
+					return;
+				}
+
+				voiceButton?.setVoiceButton(ui, true, () => ({
+					screen: 'im.recent.nested',
+					module: 'im',
+					tabId: this.recentLocator.get('id'),
+					recentSection: this.recentLocator.get('recentSection'),
+					filter: { id: this.recentLocator.get('filter')?.getCurrentFilterId() },
+					parentChatId: this.recentLocator.get('parentChatId'),
+					...this.recentLocator.get('getVoiceContext')(),
+				}));
+			}).catch((error) => this.logger.error('voice button load failed', error));
 		}
 
 		subscribeEvents()
 		{
+			this.unsubscribeRecentActivation();
+			const emitter = serviceLocator.get('emitter');
+			emitter.on(EventType.recentManager.initController, this.recheckVoiceButton);
+			emitter.on(EventType.recentManager.resumeController, this.recheckVoiceButton);
 			this.recentLocator.get('emitter')
 				.on(
 					RecentEventType.render.itemCollectionSizeChanged,
@@ -99,12 +141,23 @@ jn.define('im/messenger/controller/recent/service/floating-button/nested', (requ
 
 		unsubscribeEvents()
 		{
+			this.unsubscribeRecentActivation();
 			this.recentLocator.get('emitter')
 				.off(
 					RecentEventType.render.itemCollectionSizeChanged,
 					this.itemCollectionSizeChangedHandler,
 				)
 			;
+		}
+
+		/**
+		 * @private
+		 */
+		unsubscribeRecentActivation()
+		{
+			const emitter = serviceLocator.get('emitter');
+			emitter.off(EventType.recentManager.initController, this.recheckVoiceButton);
+			emitter.off(EventType.recentManager.resumeController, this.recheckVoiceButton);
 		}
 
 		redraw()

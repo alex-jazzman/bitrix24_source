@@ -9,8 +9,11 @@ return [
 	'js' => './dist/expression-builder.bundle.js',
 	'rel' => [
 		'main.core',
+		'main.popup',
 		'ui.a11y',
 		'ui.design-tokens',
+		'ui.entity-selector',
+		'ui.hint',
 		'ui.icon-set.api.vue',
 		'ui.icon-set.outline',
 		'ui.system.chip.vue',

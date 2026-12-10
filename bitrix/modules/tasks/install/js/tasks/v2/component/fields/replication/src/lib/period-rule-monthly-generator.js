@@ -1,9 +1,9 @@
 import { Loc } from 'main.core';
-import { ReplicationMonthlyType, ReplicationWeekDayIndex } from 'tasks.v2.const';
+import { ReplicationMonthlyType } from 'tasks.v2.const';
 import type { TaskReplicateParams } from 'tasks.v2.model.tasks';
 
 import type { PeriodRuleGenerator } from '../types';
-import { getWeekDayGender } from './get-locale-postfix';
+import { getOrdinalWeekDay } from './ordinal-weekday';
 
 export class PeriodRuleMonthlyGenerator implements PeriodRuleGenerator
 {
@@ -14,63 +14,67 @@ export class PeriodRuleMonthlyGenerator implements PeriodRuleGenerator
 		this.#replicateParams = replicateParams;
 	}
 
-	generate(): string
+	generateSchedule(time: string): string
 	{
-		return this.#replicateParams.monthlyType === ReplicationMonthlyType.Absolute
-			? this.#generateAbsolute()
-			: this.#generateRelative();
+		return this.#isAbsolute
+			? Loc.getMessagePlural(
+				'TASKS_V2_REPLICATION_RULE3_SCH_MONTHLY_ABS',
+				this.#monthNum1,
+				{
+					'#NUMBER#': this.#monthNum1,
+					'#DAY#': this.#replicateParams.monthlyDayNum,
+					'#TIME#': time,
+				},
+			)
+			: Loc.getMessagePlural(
+				'TASKS_V2_REPLICATION_RULE3_SCH_MONTHLY_REL',
+				this.#monthNum2,
+				{
+					'#NUMBER#': this.#monthNum2,
+					'#WEEKDAY_ORDINAL#': this.#weekDayOrdinal,
+					'#TIME#': time,
+				},
+			);
 	}
 
-	#generateAbsolute(): string
+	generateDeadlineRhythm(): string
 	{
-		const monthlyMonthNum = this.#replicateParams.monthlyMonthNum1 || 1;
-
-		return Loc.getMessagePlural(
-			'TASKS_V2_REPLICATION_MONTHLY_1',
-			monthlyMonthNum,
-			{
-				'#NUMBER#': monthlyMonthNum > 1 ? ` ${monthlyMonthNum}` : '',
-				'#DAY_NUMBER#': this.#replicateParams.monthlyDayNum,
-			},
-		);
+		return this.#isAbsolute
+			? Loc.getMessagePlural(
+				'TASKS_V2_REPLICATION_RULE3_DL_MONTHLY_ABS',
+				this.#monthNum1,
+				{
+					'#NUMBER#': this.#monthNum1,
+					'#DAY#': this.#replicateParams.monthlyDayNum,
+				},
+			)
+			: Loc.getMessagePlural(
+				'TASKS_V2_REPLICATION_RULE3_DL_MONTHLY_REL',
+				this.#monthNum2,
+				{
+					'#NUMBER#': this.#monthNum2,
+					'#WEEKDAY_ORDINAL#': this.#weekDayOrdinal,
+				},
+			);
 	}
 
-	#generateRelative(): string
+	get #isAbsolute(): boolean
 	{
-		const monthlyWeekDay = this.#replicateParams.monthlyWeekDay;
-		const weekDayNum = this.#replicateParams.monthlyWeekDayNum;
-		const localePostfix = getWeekDayGender(monthlyWeekDay);
-
-		const dayNumber = Loc.getMessage(`TASKS_V2_REPLICATION_NUMBER_${weekDayNum}${localePostfix}`);
-		const weekDay = Loc.getMessage(`TASKS_V2_REPLICATION_WD_ALT_${monthlyWeekDay + 1}`);
-		const monthlyMonthNum = this.#replicateParams.monthlyMonthNum2 || 1;
-
-		return Loc.getMessage(
-			`TASKS_V2_REPLICATION_MONTHLY_2${this.#getLocaleMonthlyOfDayType2Alt()}`,
-			{
-				'#DAY_NUMBER#': dayNumber,
-				'#WEEKDAY_NAME#': weekDay,
-				'#NUMBER#': monthlyMonthNum > 1 ? ` ${monthlyMonthNum}` : '',
-			},
-		);
+		return this.#replicateParams.monthlyType === ReplicationMonthlyType.Absolute;
 	}
 
-	#getLocaleMonthlyOfDayType2Alt(): '_ALT_0' | '_ALT_1' | ''
+	get #monthNum1(): number
 	{
-		const weekDay = this.#replicateParams.monthlyWeekDay;
+		return this.#replicateParams.monthlyMonthNum1 || 1;
+	}
 
-		if (weekDay === ReplicationWeekDayIndex.Sunday)
-		{
-			return '_ALT_1';
-		}
+	get #monthNum2(): number
+	{
+		return this.#replicateParams.monthlyMonthNum2 || 1;
+	}
 
-		if (weekDay === ReplicationWeekDayIndex.Wednesday
-			|| weekDay === ReplicationWeekDayIndex.Friday
-			|| weekDay === ReplicationWeekDayIndex.Saturday)
-		{
-			return '_ALT_0';
-		}
-
-		return '';
+	get #weekDayOrdinal(): string
+	{
+		return getOrdinalWeekDay(this.#replicateParams.monthlyWeekDayNum, this.#replicateParams.monthlyWeekDay + 1);
 	}
 }

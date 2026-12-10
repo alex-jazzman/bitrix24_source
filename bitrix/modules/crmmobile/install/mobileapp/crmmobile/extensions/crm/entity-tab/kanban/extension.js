@@ -243,6 +243,7 @@ jn.define('crm/entity-tab/kanban', (require, exports, module) => {
 
 			return new Kanban({
 				id: this.getKanbanId(),
+				bannerSlot: this.getBannerSlot(),
 				stagesProvider: () => {
 					const stages = selectStagesIdsBySemantics(
 						store.getState(),

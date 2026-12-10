@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Bizproc = this.BX.Bizproc || {};
 this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
-(function (exports, ui_designTokens, ui_iconSet_outline, ui_iconSet_main, main_date, main_core, bizproc_fields, ui_datePicker) {
+(function (exports, ui_designTokens, ui_iconSet_outline, main_date, main_core, bizproc_fields, ui_datePicker) {
 	'use strict';
 
 	const NUMERIC_OFFSET = /^-?\d+$/;
@@ -41,7 +41,7 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 				value: this.#stripSeconds(datetimeValue),
 				nonEditable: true,
 				writeOver: true,
-				rowNodes: [this.#renderTimezone(offset)]
+				rowNodes: this.#renderTimezone(offset)
 			});
 			this.#rememberFullValue(valueNode, datetimeValue);
 			if (!readOnly) {
@@ -52,7 +52,7 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 					aria-label="${main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_FIELDS_DATETIME_OPEN_CALENDAR') ?? '')}"
 					data-testid="${main_core.Text.encode(`bizproc-field-calendar-${this.getFieldName()}`)}"
 				>
-					<div class="ui-icon-set --calendar-2" aria-hidden="true"></div>
+					<div class="ui-icon-set --o-clock" aria-hidden="true"></div>
 				</button>
 			`;
 				main_core.Dom.append(calendarButton, control);
@@ -140,11 +140,18 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 		}
 		#renderTimezone(offset) {
 			const timezones = this.getTimezones(TIMEZONE_SETTINGS_ID);
-			return this.renderTimezoneSelect({
+			const select = this.renderTimezoneSelect({
 				timezones,
 				selected: this.findTimezone(timezones, offset, ZONE_MATCH),
 				ariaLabel: main_core.Loc.getMessage('BIZPROC_FIELDS_DATETIME_TIMEZONE') ?? ''
 			});
+			if (main_core.Type.isNull(select)) {
+				return [];
+			}
+			const chevron = main_core.Tag.render`
+			<div class="ui-icon-set --chevron-down-m bizproc-fields-datetime__zone-chevron" aria-hidden="true"></div>
+		`;
+			return [select, chevron];
 		}
 		#stripSeconds(value) {
 			if (!main_core.Type.isStringFilled(value) || !/\d{1,2}:\d{2}/.test(value)) {
@@ -220,5 +227,5 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 
 	exports.DatetimeField = DatetimeField;
 
-})(this.BX.Bizproc.Fields.Datetime = this.BX.Bizproc.Fields.Datetime || {}, window, window, window, BX.Main, BX, BX.Bizproc.Fields, BX.UI.DatePicker);
+})(this.BX.Bizproc.Fields.Datetime = this.BX.Bizproc.Fields.Datetime || {}, window, window, BX.Main, BX, BX.Bizproc.Fields, BX.UI.DatePicker);
 //# sourceMappingURL=datetime.bundle.js.map

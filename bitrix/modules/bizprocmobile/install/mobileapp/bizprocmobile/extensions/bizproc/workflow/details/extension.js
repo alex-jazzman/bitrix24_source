@@ -5,17 +5,30 @@ jn.define('bizproc/workflow/details', (require, exports, module) => {
 	const { Color } = require('tokens');
 	const AppTheme = require('apptheme');
 	const { Alert } = require('alert');
+	const { ajaxPublicErrorHandler } = require('error');
 	const { Loc } = require('loc');
-	const { NotifyManager } = require('notify-manager');
 	const { EventEmitter } = require('event-emitter');
 	const { Haptics } = require('haptics');
+	const { showErrorToast } = require('toast');
 	const { PureComponent } = require('layout/pure-component');
 	const { FocusManager } = require('layout/ui/fields/focus-manager');
 	const { handleNetworkError } = require('bizproc/helper/network-error');
-	const { WorkflowComments } = require('bizproc/workflow/comments');
+	const {
+		WorkflowComments,
+		isWorkflowChatKnown,
+		readWorkflowChatPayload,
+		renderLegacyCommentsEntry: renderLegacyEntryRow,
+		shouldShowLegacyCommentsEntry,
+		unknownWorkflowChatPayload,
+	} = require('bizproc/workflow/comments');
 	const { WorkflowDetailsContent } = require('bizproc/workflow/details/content');
 	const { WorkflowDetailsSkeleton } = require('bizproc/skeleton');
 	const { Random } = require('utils/random');
+	const { readObserversPayload } = require('bizproc/workflow/details/src/observers-model');
+	const { createObserversApi } = require('bizproc/workflow/details/src/observers-api');
+	const { openObserversSelector } = require('bizproc/workflow/details/src/observers-selector');
+	const { createObserversScenario } = require('bizproc/workflow/details/src/observers-scenario');
+	const { ObserversSection } = require('bizproc/workflow/details/src/observers-section');
 
 	class WorkflowDetails extends PureComponent
 	{
@@ -55,8 +68,10 @@ jn.define('bizproc/workflow/details', (require, exports, module) => {
 				editorConfig: null,
 				taskCount: 0,
 				commentCounter: null,
+				workflowChat: unknownWorkflowChatPayload(),
 				canView: false,
 				showTimeline: false,
+				observers: null,
 
 				additionalContent: null,
 				additionalContentIsLoaded: false,
@@ -64,6 +79,7 @@ jn.define('bizproc/workflow/details', (require, exports, module) => {
 			};
 
 			this.workflowId = props.workflowId;
+			this.observersScenario = null;
 
 			this.isClosing = false;
 			this.isChanged = false;
@@ -209,6 +225,9 @@ jn.define('bizproc/workflow/details', (require, exports, module) => {
 					const taskCount = response.data.taskCount || 0;
 					const commentCounter = response.data.commentCounter;
 					const canView = response.data.canViewWorkflow || false;
+					const workflowChat = readWorkflowChatPayload(response.data);
+					const observers = readObserversPayload(response.data);
+					this.observersScenario = this.createObserversScenario(response.data);
 
 					if (isLiveFeedProcess)
 					{
@@ -218,9 +237,11 @@ jn.define('bizproc/workflow/details', (require, exports, module) => {
 						this.state.processEditor = processEditor;
 						this.state.taskCount = taskCount;
 						this.state.commentCounter = commentCounter;
+						this.state.workflowChat = workflowChat;
 						this.state.canView = canView;
 						this.state.showTimeline = true;
 						this.state.showRightError = false;
+						this.state.observers = observers;
 
 						this.loadListsDetails(response.data.documentId);
 					}
@@ -241,28 +262,57 @@ jn.define('bizproc/workflow/details', (require, exports, module) => {
 							editorConfig,
 							taskCount,
 							commentCounter,
+							workflowChat,
 							canView,
+							observers,
 							additionalContentIsLoaded: true,
 							showTimeline: true,
 						});
 					}
 				})
-				.catch((response) => {
-					console.error(response.errors);
-
+				.catch(async (response) => {
+					this.observersScenario = null;
 					const isNetworkErrorHandled = handleNetworkError(response.errors, this.layout);
-					if (!isNetworkErrorHandled && Array.isArray(response.errors))
-					{
-						NotifyManager.showErrors(response.errors);
-					}
 
+					// The screen was never answered about the discussion, and says so instead of taking the
+					// answer of a portal without the feature: the entry to the discussion is not drawn at all
+					// until the screen is opened anew.
 					this.setState({
 						workflow: {},
+						workflowChat: unknownWorkflowChatPayload(),
+						observers: null,
 						additionalContentIsLoaded: true,
 						canView: true,
 					});
+
+					if (!isNetworkErrorHandled && Array.isArray(response.errors))
+					{
+						await ajaxPublicErrorHandler(response);
+					}
+					else
+					{
+						console.error(response.errors);
+					}
 				})
 			;
+		}
+
+		/**
+		 * The scenario is created once per answer of loadDetails and outlives the re-renders of the screen:
+		 * the section re-renders only itself on every change of the observers.
+		 */
+		createObserversScenario(responseData)
+		{
+			return createObserversScenario({
+				responseData,
+				workflowId: this.workflowId,
+				api: createObserversApi(BX.ajax.runAction),
+				selectUsers: () => openObserversSelector({
+					layout: this.layout,
+					title: Loc.getMessage('M_BP_WORKFLOW_DETAILS_OBSERVERS_TITLE'),
+				}),
+				onError: (message) => showErrorToast({ message }, this.layout),
+			});
 		}
 
 		loadListsDetails(documentId)
@@ -354,16 +404,51 @@ jn.define('bizproc/workflow/details', (require, exports, module) => {
 									showRightError: this.state.showRightError,
 								}),
 							),
+							this.renderObservers(),
 							this.state.showTimeline && this.renderTimelineButton(),
+							this.renderLegacyCommentsEntry(),
 						),
 						View({ style: { height: 100 } }),
 					),
 				),
-				this.isLoaded && new WorkflowComments({
+				this.isLoaded && isWorkflowChatKnown(this.state.workflowChat) && new WorkflowComments({
 					workflowId: this.workflowId,
 					commentCounter: this.state.commentCounter,
+					isWorkflowChatEnabled: this.state.workflowChat.isWorkflowChatEnabled,
+					chatId: this.state.workflowChat.chatId,
 				}),
 			);
+		}
+
+		/**
+		 * The comments a process accumulated before the discussion moved to the chat. The screen carries no
+		 * menu of its own, so the entry stands where the screen keeps its other secondary entry - the row
+		 * of the protocol. The row itself belongs to the module of the button: the discussion keeps both of
+		 * its ways in one place.
+		 */
+		renderLegacyCommentsEntry()
+		{
+			if (!shouldShowLegacyCommentsEntry(this.state.workflowChat))
+			{
+				return null;
+			}
+
+			return renderLegacyEntryRow(this.workflowId);
+		}
+
+		renderObservers()
+		{
+			if (!this.observersScenario)
+			{
+				return null;
+			}
+
+			return ObserversSection({
+				scenario: this.observersScenario,
+				title: Loc.getMessage('M_BP_WORKFLOW_DETAILS_OBSERVERS_TITLE'),
+				addText: Loc.getMessage('M_BP_WORKFLOW_DETAILS_OBSERVERS_ADD'),
+				removeText: Loc.getMessage('M_BP_WORKFLOW_DETAILS_OBSERVERS_REMOVE'),
+			});
 		}
 
 		renderTimelineButton()

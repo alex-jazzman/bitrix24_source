@@ -5,21 +5,27 @@ declare(strict_types=1);
 namespace Bitrix\BizprocDesigner\Infrastructure\Controller\Activity;
 
 use Bitrix\Bizproc\Activity\ActivityDescription;
+use Bitrix\Bizproc\Activity\ContentBlockResolver;
+use Bitrix\Bizproc\Activity\Dto\ContentBlockContext;
 use Bitrix\Bizproc\Activity\Enum\NodeBlockType;
 use Bitrix\Bizproc\Api\Enum\ErrorMessage;
 use Bitrix\Bizproc\FieldType;
 use Bitrix\Bizproc\Internal\Service\Activity\ComplexActivityService;
 use Bitrix\Bizproc\Internal\Service\Container;
+use Bitrix\Bizproc\Public\Activity\BaseComplexActivity;
 use Bitrix\Bizproc\Public\Activity\Configurator;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\AvailableBlocksDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\CapabilityCatalogResponseDto;
+use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\ConditionDocumentTypeResponseDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\SaveSettingsRequestDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\ActionExpressionDto;
+use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\Rule\BaseSettingsExpressionDto;
 use Bitrix\BizprocDesigner\Infrastructure\Enum\ConstructionType;
 use Bitrix\BizprocDesigner\Internal\Exception\CommandValidateException;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\ActionDictionaryEntryDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\LoadSettingsResponseDto;
 use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\PortRuleDto;
+use Bitrix\BizprocDesigner\Infrastructure\Dto\Activity\Complex\RuleDto;
 use Bitrix\BizprocDesigner\Internal\Command\Activity\Complex\ConvertRuleCommand;
 use Bitrix\BizprocDesigner\Internal\Command\Activity\Complex\ConvertRuleCommandResult;
 use Bitrix\BizprocDesigner\Internal\Command\Activity\Complex\SaveSingleRuleCommand;
@@ -27,11 +33,29 @@ use Bitrix\BizprocDesigner\Internal\Command\Activity\Complex\SaveSingleRuleComma
 use Bitrix\BizprocDesigner\Internal\Command\Activity\Complex\ValidateSingleRuleCommand;
 use Bitrix\BizprocDesigner\Internal\Config\Feature;
 use Bitrix\BizprocDesigner\Internal\Entity\ActivityData;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\AuthoredPropertiesValidator;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\BaseSettingsSummary\BaseSettingsPropertiesMap;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\BaseSettingsSummary\BaseSettingsSummary;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\BaseSettingsSummary\CallLineValueResolver;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\BaseSettingsSummary\ScheduleValueResolver;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\BaseSettingsSummary\SummaryCatalog;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\NodeConditionDocumentResolver;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\NodeLoopAvailability;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\NodeSettingsAccess;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\NodeSettingsAccessMode;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\NodeSettingsDecision;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\NodeSettingsGrant;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\UnifiedPanelSurfaceAvailability;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\BaseSettingsPayload;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\LoopActivityData;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\ReadableExpressionContextFactory;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\RelationCreateTargetType;
 use Bitrix\BizprocDesigner\Internal\Service\Activity\RuleContentBlock;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\SettingsAccess;
 use Bitrix\BizprocDesigner\Internal\Service\Container as DesignerContainer;
 use Bitrix\BizprocDesigner\Internal\Service\RelationAutofillMatcher;
 use Bitrix\BizprocDesigner\Internal\Service\TemplateEditAccess;
-use Bitrix\BizprocDesigner\Public\Service\Activity\TriggerUpgradeResolver;
+use Bitrix\BizprocDesigner\Internal\Trait\NodeActionResolver;
 use Bitrix\Main\Engine\AutoWire\ExactParameter;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Error;
@@ -44,16 +68,23 @@ use Exception;
 
 class Complex extends \Bitrix\Main\Engine\JsonController
 {
+	use NodeActionResolver;
+
 	private const MAX_AUTOFILL_SOURCES = 50;
 	private const MAX_AUTOFILL_OUTPUTS_PER_SOURCE = 500;
 	private const MAX_AUTOFILL_PACKAGE_ENTRIES_PER_SOURCE = 500;
 	private const MAX_AUTOFILL_IDENTIFIER_LENGTH = 128;
 	private const MAX_AUTOFILL_FIELD_ID_LENGTH = 128;
+	private const MAX_AUTOFILL_SOURCE_DISTANCE = 1000;
 	private const MAX_DOCUMENT_TYPE_PART_LENGTH = 128;
 
 	// Field of the settings form that is edited on the basic tab of the panel and never counted among the
 	// base settings, exactly as the form of those settings leaves it out (EditBaseSettings.prepareNodeControls).
 	private const TITLE_FIELD_NAME = 'title';
+
+	private ?ReadableExpressionContextFactory $readableExpressionContextFactory = null;
+	private ?NodeSettingsAccess $nodeSettingsAccess = null;
+	private ?BaseSettingsPropertiesMap $baseSettingsPropertiesMap = null;
 
 	protected function init()
 	{
@@ -83,6 +114,77 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 	}
 
 	/**
+	 * One instance per request, so the schema of the template is read at most once and the labels it
+	 * resolved are shared by every construction. Also the seam a test replaces with a context of its own.
+	 */
+	protected function readableExpressionContextFactory(): ReadableExpressionContextFactory
+	{
+		return $this->readableExpressionContextFactory ??= new ReadableExpressionContextFactory();
+	}
+
+	/**
+	 * Summary of the values of the base settings of a node, display-only (it is never stored). Also the seam a
+	 * test replaces.
+	 */
+	protected function createBaseSettingsSummary(?ContentBlockContext $context): BaseSettingsSummary
+	{
+		return new BaseSettingsSummary(
+			$context,
+			new SummaryCatalog(),
+			new CallLineValueResolver(),
+			new ScheduleValueResolver(),
+		);
+	}
+
+	/**
+	 * One instance per request: the property map of a node is built once, whether the answer about fillable
+	 * fields or the summary of the row asks for it. Also the seam a test replaces.
+	 */
+	protected function baseSettingsPropertiesMap(): BaseSettingsPropertiesMap
+	{
+		return $this->baseSettingsPropertiesMap ??= new BaseSettingsPropertiesMap();
+	}
+
+	/**
+	 * One instance per request: its answers are memoized. Also the seam a test replaces.
+	 */
+	protected function nodeSettingsAccess(): NodeSettingsAccess
+	{
+		return $this->nodeSettingsAccess ??= new NodeSettingsAccess();
+	}
+
+	/**
+	 * Every operation of the panel works in the type of the template only, so a Nodes template is asked in the
+	 * strict mode. A grant is handed to the factory of readable expressions of this request at once.
+	 *
+	 * @param string[] $activityTypes Activities the operation configures: the template right admits only those
+	 *   of the Nodes catalog.
+	 */
+	private function decideNodeSettings(
+		int $templateId,
+		array $documentType,
+		array $activityTypes,
+	): NodeSettingsDecision
+	{
+		$decision = $this->nodeSettingsAccess()->decide(
+			$templateId,
+			$documentType,
+			(int)($this->getCurrentUser()?->getId() ?? 0),
+			NodeSettingsAccessMode::Strict,
+			$activityTypes,
+		);
+		if ($decision->grant !== null)
+		{
+			$this->readableExpressionContextFactory()->useGrant(
+				$decision->grant,
+				$documentType ?: $decision->grant->getDocumentType(),
+			);
+		}
+
+		return $decision;
+	}
+
+	/**
 	 * @param ActivityData $activity Target complex node whose settings are loaded.
 	 * @param array $sources Relation ancestors of the target node (canonical source shape, owned here):
 	 *   list of {
@@ -95,7 +197,9 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 	 *       fieldId: string,
 	 *       targetDocumentType: array[moduleId, entity, documentType],
 	 *       required?: bool
-	 *     }
+	 *     },
+	 *     distance?: int,            // shortest number of connections from the ancestor to the node; nearer
+	 *                                // sources win the field, absent keeps all sources equal
 	 *   }.
 	 *   `outputs` are the ancestor's real normalized ReturnProperties, held by the frontend on the canvas
 	 *   (same data ValueSelector uses to build {=block.id:property.Id}). `documentOutput` is the accessor
@@ -106,13 +210,17 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 	 * @param array $documentType Edited template document type ([moduleId, entity, documentType]). Used as the
 	 *   node's effective document type when it has no fixed one, feeding node-action resolution and the
 	 *   available-blocks lookup. Legacy loads omit it and stay unaffected.
-	 * @param int $templateId Edited template identifier for requests with relation sources; zero for a new template.
+	 * @param int $templateId Edited template identifier; arrives with every load. Its declarations name the
+	 *   references a rule preview resolves its labels by, and with non-empty `$sources` it also takes part in
+	 *   the access check of the relation autofill. Zero for a new template.
 	 */
 	public function loadSettingsAction(
 		ActivityData $activity,
 		array $sources = [],
 		array $documentType = [],
 		int $templateId = 0,
+		int $draftId = 0,
+		array $authoringDocumentType = [],
 	): ?LoadSettingsResponseDto
 	{
 		if (empty($activity->type))
@@ -120,8 +228,33 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 			return null;
 		}
 
+		$decision = $this->decideNodeSettings($templateId, $documentType, [$activity->type]);
+		if ($decision->refused)
+		{
+			$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
+
+			return null;
+		}
+
+		$grant = $decision->grant;
+		if (!$this->authorizeSettingsContext(
+			$templateId, $draftId, $authoringDocumentType, $documentType, $activity, $grant, true,
+		))
+		{
+			return null;
+		}
+		if ($grant !== null)
+		{
+			$documentType = $grant->getDocumentType();
+		}
+
 		$isTemplateAutofillRequest = $sources !== [] && ($templateId > 0 || $documentType !== []);
-		if ($isTemplateAutofillRequest && !$this->canLoadRelationAutofill($templateId, $documentType))
+		if (
+			$grant === null
+			&& ($templateId === 0 || ($draftId === 0 && $authoringDocumentType === []))
+			&& $isTemplateAutofillRequest
+			&& !$this->canLoadRelationAutofill($templateId, $documentType)
+		)
 		{
 			$this->addError(ErrorMessage::ACCESS_DENIED->getError());
 
@@ -131,7 +264,7 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		// The template document type is authorized first for ordinary loads, as in the catalog and save actions:
 		// without it a node publishing that very type would slip past the resolved-type check below as
 		// "the one and same". A legacy load carries no document type and keeps its pre-gate behaviour.
-		if (!$isTemplateAutofillRequest && $documentType !== [])
+		if ($grant === null && $templateId === 0 && !$isTemplateAutofillRequest && $documentType !== [])
 		{
 			$result = $this->validateCurrentUserOperateDocument(
 				operation: CBPCanUserOperateOperation::CreateWorkflow,
@@ -145,6 +278,39 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 			}
 		}
 
+		return $this->buildLoadSettings($activity, $sources, $documentType, $templateId, $grant);
+	}
+
+	/** Called only with the stored context admitted by the system-template view controller. */
+	public function loadSystemTemplateSettings(array $context): ?LoadSettingsResponseDto
+	{
+		$schema = [];
+		foreach (['TEMPLATE', 'PARAMETERS', 'VARIABLES', 'CONSTANTS'] as $key)
+		{
+			$workflowKey = 'workflow' . ucfirst(strtolower($key));
+			$schema[$key] = Json::decode($context['workflow'][$workflowKey]);
+		}
+
+		return $this->buildLoadSettings(
+			ActivityData::createFromArray($context['activity']),
+			[],
+			$context['documentType'],
+			0,
+			null,
+			$schema,
+		);
+	}
+
+	private function buildLoadSettings(
+		ActivityData $activity,
+		array $sources,
+		array $documentType,
+		int $templateId,
+		?NodeSettingsGrant $grant,
+		?array $viewSchema = null,
+	): ?LoadSettingsResponseDto
+	{
+		$isTemplateAutofillRequest = $sources !== [] && ($templateId > 0 || $documentType !== []);
 		$complexActivityService = Container::instance()->getComplexActivityService();
 		$complexActivityName = strtolower($activity->type);
 
@@ -173,7 +339,10 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		// Unconditional, autofill request included: the template right the autofill branch is gated by answers
 		// about the template, not about the type a foreign node publishes, so skipping this would turn that
 		// branch into a general bypass of the document rights of the controller.
-		$accessResult = $this->validateResolvedDocumentTypeAccess($publishedDocumentType, $documentType);
+		$accessResult = $viewSchema === null
+			? $this->validateResolvedDocumentTypeAccess($publishedDocumentType, $documentType, $grant)
+			: new Result()
+		;
 		if (!$accessResult->isSuccess())
 		{
 			$this->addErrors($accessResult->getErrors());
@@ -197,6 +366,12 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 
 			return null;
 		}
+
+		$conditionDocumentSourceFields = $complexActivityService->getConditionDocumentSourceFieldNames($activity->type);
+		$conditionDocumentType = $complexActivityService->getConditionDocumentTypeForNode(
+			$activity->type,
+			$this->extractConditionDocumentProperties($activity, $portRuleDtoDictionary, $conditionDocumentSourceFields),
+		);
 
 		$searcher = Container::instance()->getActivitySearcherService();
 		$actionCatalogMap = Container::instance()->getActionCatalogMapService();
@@ -275,39 +450,59 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 			filterModuleSupported: $filterAvailability->supportsModule($fixedDocumentType, $documentType),
 		);
 
+		$loopSupported = $availableBlocks?->isAvailable(NodeBlockType::LOOP) ?? false;
+
+		if ($availableBlocks !== null && $viewSchema === null)
+		{
+			$availableBlocks = $filterAvailability->hideFilterUntilRolledOut($availableBlocks);
+			$availableBlocks = (new NodeLoopAvailability())->hideLoopUntilRolledOut($availableBlocks);
+		}
+
 		$availableBlocksDto = $availableBlocks !== null
-			? AvailableBlocksDto::fromBlockAvailability($filterAvailability->hideFilterUntilRolledOut($availableBlocks))
+			? AvailableBlocksDto::fromBlockAvailability($availableBlocks)
 			: null;
 
-		// filterSupported is a mirror of availableBlocks.filter.available, as its DTO promises: the two
-		// cannot disagree, so the client never shows a filter the save path would reject and never hides
-		// one it would accept.
+		// The rollout limits adding blocks; the read-only view retains access to declared filters.
 		$filterSupported = $filterAvailability->isAvailableForNode($availableBlocks, $filterRuntimeAvailable);
 
-		// The target type always comes from the node declaration.
+		// The type the node creates, which is the declared one only while the creating sub-action carries
+		// no type of its own. The surfaces above keep asking the declaration: there it answers for the
+		// node itself rather than for what the node creates.
 		$autofillMap = [];
 		$autofillRequiredFields = [];
 		$autofillConflicts = [];
-		if (
-			$relationsAvailable
-			&& $hasRelationCreateAction
-			&& $sources
-			&& is_array($fixedDocumentType)
-		)
+		$targetDocumentType = $relationsAvailable && $hasRelationCreateAction && $sources
+			? (new RelationCreateTargetType())->resolveTargetDocumentType($activity, $fixedDocumentType)
+			: null;
+		if (is_array($targetDocumentType))
 		{
-			$accessGranted = $isTemplateAutofillRequest;
-			if (!$accessGranted)
+			if ($grant !== null)
 			{
-				try
+				$accessGranted = $this->isSameDocumentType($targetDocumentType, $grant->getDocumentType())
+					|| $grant->allowsForeignDocumentType($targetDocumentType)
+				;
+			}
+			else
+			{
+				$accessGranted = $this->isAutofillTargetAlreadyAuthorized(
+					$targetDocumentType,
+					$isTemplateAutofillRequest,
+					$templateId,
+					$documentType,
+				);
+				if (!$accessGranted)
 				{
-					$accessGranted = $this->validateCurrentUserOperateDocument(
-						operation: CBPCanUserOperateOperation::CreateWorkflow,
-						documentType: $fixedDocumentType,
-					)->isSuccess();
-				}
-				catch (\Throwable)
-				{
-					$accessGranted = false;
+					try
+					{
+						$accessGranted = $this->validateCurrentUserOperateDocument(
+							operation: CBPCanUserOperateOperation::CreateWorkflow,
+							documentType: $targetDocumentType,
+						)->isSuccess();
+					}
+					catch (\Throwable)
+					{
+						$accessGranted = false;
+					}
 				}
 			}
 
@@ -316,8 +511,8 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 				$autofillResult
 					= (new RelationAutofillMatcher(Container::instance()->getRelationFieldResolverRegistry()))
 						->buildAutofillResult(
-							$this->buildSourceCandidates($sources, $fixedDocumentType),
-							$fixedDocumentType,
+							$this->buildSourceCandidates($sources, $targetDocumentType),
+							$targetDocumentType,
 						)
 				;
 				$autofillMap = $autofillResult->autofillMap;
@@ -332,8 +527,21 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		// Only the actions this very node offers are admitted, which is what keeps the client from naming
 		// an arbitrary activity of the product and having its provider called. The relation container is
 		// drawn by the same preview and admits the single action the node declares for relations - the only
-		// one its cards may carry. One instance for both: the budget of recalculations is per request.
-		$ruleContentBlock = new RuleContentBlock();
+		// one its cards may carry. One instance for both: the budget of recalculations is per request, and so
+		// is the context the readable form of an expression is resolved against. That context is built for the
+		// template this request names and only for a user who may edit it; that the node being edited belongs
+		// to that very template is not checked.
+		// A document field is named in the document type this very node works in - the one it publishes, since
+		// that is the document its nested actions act on - and the type is authorized above.
+		$readableContext = $viewSchema === null
+			? $this->readableExpressionContextFactory()->createForTemplateActivity(
+				$templateId, $documentType, $activity->name,
+			)
+			: $this->readableExpressionContextFactory()->createForAuthorizedActivitySchema(
+				$viewSchema, $documentType, $activity->name,
+			)
+		;
+		$ruleContentBlock = new RuleContentBlock($readableContext, $effectiveDocumentType);
 		$ruleContentBlock->resolveForNode($portRuleDtoDictionary, $actionDictionary);
 		$ruleContentBlock->resolveForNode(
 			$relationPortRuleDtoDictionary,
@@ -349,6 +557,15 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 			: $documentType
 		;
 
+		// Both the edit and the read-only view: the summary is built of the values the node carries, the very ones
+		// the form of its base settings shows.
+		$baseSettingsSummary = $this->applyBaseSettingsSummary(
+			$portRuleDtoDictionary,
+			$activity,
+			$baseSettingsDocumentType,
+			$readableContext,
+		);
+
 		return new LoadSettingsResponseDto(
 			title: $activity->properties['Title'] ?? '',
 			description: $activity->properties['EditorComment'] ?? '',
@@ -362,11 +579,171 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 			autofillConflicts: $autofillConflicts,
 			relationAction: $relationActionDto,
 			relationPortRuleDtoDictionary: $relationPortRuleDtoDictionary,
+			conditionDocumentType: $conditionDocumentType,
+			conditionDocumentSourceFields: $conditionDocumentSourceFields,
 			baseSettingsHasFillableFields: $this->hasFillableBaseSettingsFields(
 				$activity,
 				$baseSettingsDocumentType,
 			),
+			loopReturnProperties: $loopSupported
+				? LoopActivityData::resolveReturnProperties()
+				: [],
+			baseSettingsSummary: $baseSettingsSummary,
 		);
+	}
+
+	/**
+	 * Puts the display-only summary on the unbound base settings of the rules of a node, while the summary is
+	 * rolled out. The relations are not summarized: the base settings of a relation are bound to its action.
+	 * Rules holding no such construction get none, and the summary is returned instead: the client seeds the
+	 * block on open (a node saved before the block was seeded there) and puts it on that block.
+	 *
+	 * @param array<string, PortRuleDto> $portRuleDtoDictionary Mutated in place.
+	 * @param ActivityData $activity The node hosting the rules: its properties are the values the base settings
+	 *     are merged into.
+	 * @param array $documentType The type the form of the base settings is built in.
+	 * @return array|null The summary of the block the client seeds (items of {@see BaseSettingsSummary::build()});
+	 *     null when the rules carry the summary themselves or there is none.
+	 */
+	private function applyBaseSettingsSummary(
+		array $portRuleDtoDictionary,
+		ActivityData $activity,
+		array $documentType,
+		?ContentBlockContext $context,
+	): ?array
+	{
+		if (!Feature::instance()->isRulesSummaryAvailable())
+		{
+			return null;
+		}
+
+		// Either way the map is the one the answer about fillable fields reads, so it is built once per load.
+		$resolved = $this->baseSettingsPropertiesMap()->resolve($activity->type, $activity->properties, $documentType);
+		if ($resolved === null)
+		{
+			return null;
+		}
+
+		$summary = $this->createBaseSettingsSummary(
+			count($documentType) === 3 ? $context?->forDocumentType($documentType) : $context,
+		);
+		if (!BaseSettingsSummary::hasUnboundBaseSettings($portRuleDtoDictionary))
+		{
+			return $summary->buildForHost($resolved, $activity->properties, $documentType);
+		}
+
+		$summary->applyToRules(
+			$portRuleDtoDictionary,
+			$resolved,
+			$activity->properties,
+			$documentType,
+			false,
+		);
+
+		return null;
+	}
+
+	/**
+	 * The summary of a rule saved on its own. Each unbound base-settings construction is summarized as the node
+	 * it makes: the properties of the host with the values just submitted. The map, the document type it is built
+	 * in and the readable context are read off those very properties, because the map of a node follows them
+	 * (the options of a trigger follow its document). A published type they name passes the gate the type of the
+	 * host passes; a refused one leaves the construction without a summary.
+	 *
+	 * @param array $documentType The authorized document type of the request.
+	 */
+	private function applySavedRuleBaseSettingsSummary(
+		PortRuleDto $portRuleDto,
+		ActivityData $activity,
+		array $documentType,
+		?NodeSettingsGrant $grant,
+		?ContentBlockContext $context,
+	): void
+	{
+		if (!Feature::instance()->isRulesSummaryAvailable())
+		{
+			return;
+		}
+
+		$complexActivityService = Container::instance()->getComplexActivityService();
+		foreach (BaseSettingsSummary::collectUnboundBaseSettings([$portRuleDto]) as $expression)
+		{
+			$properties = array_replace(
+				$activity->properties,
+				BaseSettingsPayload::extractHostMergedProperties($expression),
+			);
+			$formDocumentType = $documentType;
+			$publishedDocumentType = $complexActivityService->getPublishedDocumentTypeForNode(
+				$activity->type,
+				$properties,
+			);
+			if (count($publishedDocumentType ?? []) === 3)
+			{
+				$accessResult = $this->validateResolvedDocumentTypeAccess($publishedDocumentType, $documentType, $grant);
+				if (!$accessResult->isSuccess())
+				{
+					continue;
+				}
+				$formDocumentType = $publishedDocumentType;
+			}
+
+			$resolved = $this->baseSettingsPropertiesMap()->resolve($activity->type, $properties, $formDocumentType);
+			if ($resolved === null)
+			{
+				continue;
+			}
+
+			$expression->summary = $this->createBaseSettingsSummary($context?->forDocumentType($formDocumentType))
+				->build($resolved, $resolved->properties, $formDocumentType)
+			;
+		}
+	}
+
+	/** @param array<string, PortRuleDto> $portRuleDtoDictionary */
+	private function extractConditionDocumentProperties(
+		ActivityData $activity,
+		array $portRuleDtoDictionary,
+		array $sourceFields,
+	): array
+	{
+		$properties = $activity->properties;
+		if ($sourceFields === [])
+		{
+			return $properties;
+		}
+
+		foreach ($portRuleDtoDictionary as $portRule)
+		{
+			foreach ($portRule->rules as $rule)
+			{
+				foreach ($rule->constructions as $construction)
+				{
+					$expression = $construction->expression;
+					if (
+						!$expression instanceof BaseSettingsExpressionDto
+						|| !$this->isHostOwnBaseSettings(
+							$expression,
+							(string)($expression->activityData['Type'] ?? ''),
+							$activity->type,
+						)
+					)
+					{
+						continue;
+					}
+
+					$ownProperties = BaseSettingsPayload::extractHostMergedProperties($expression);
+					foreach ($sourceFields as $sourceField)
+					{
+						if (array_key_exists($sourceField, $ownProperties))
+						{
+							$properties[$sourceField] = $ownProperties[$sourceField];
+						}
+					}
+				}
+			}
+		}
+
+		return $properties;
 	}
 
 	private function canLoadRelationAutofill(int $templateId, array $documentType): bool
@@ -378,9 +755,18 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 				$access = new TemplateEditAccess();
 				$template = $access->resolve($templateId);
 
-				return $template !== null
+				$isAllowed = $template !== null
 					&& ($documentType === [] || $this->isSameDocumentType($template->getDocumentComplexType(), $documentType))
 					&& $access->canEdit($template, (int)($this->getCurrentUser()?->getId() ?? 0));
+
+				// Told the answer of this very check, the factory does not walk the rights of the template again.
+				$this->readableExpressionContextFactory()->declareAuthorizedDocumentType(
+					$templateId,
+					$documentType,
+					$isAllowed ? $template?->getDocumentComplexType() : null,
+				);
+
+				return $isAllowed;
 			}
 
 			return $documentType !== [] && $this->validateCurrentUserOperateDocument(
@@ -392,6 +778,41 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		{
 			return false;
 		}
+	}
+
+	private function isAutofillTargetAlreadyAuthorized(
+		array $targetDocumentType,
+		bool $isTemplateAutofillRequest,
+		int $templateId,
+		array $documentType,
+	): bool
+	{
+		if (!$isTemplateAutofillRequest)
+		{
+			return false;
+		}
+
+		if ($documentType !== [])
+		{
+			return $this->isSameDocumentType($targetDocumentType, $documentType);
+		}
+
+		if ($templateId <= 0)
+		{
+			return false;
+		}
+
+		try
+		{
+			$template = (new TemplateEditAccess())->resolve($templateId);
+		}
+		catch (\Throwable)
+		{
+			return false;
+		}
+
+		return $template !== null
+			&& $this->isSameDocumentType($targetDocumentType, $template->getDocumentComplexType());
 	}
 
 	/**
@@ -432,53 +853,26 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 	 */
 	private function hasFillableBaseSettingsFields(ActivityData $activity, array $documentType): ?bool
 	{
-		if (count($documentType) !== 3)
+		$resolved = $this->baseSettingsPropertiesMap()->resolve($activity->type, $activity->properties, $documentType);
+		if ($resolved === null)
 		{
 			return null;
 		}
 
-		try
+		foreach ($resolved->map as $propertyName => $property)
 		{
-			// Same candidate order as the form: a trigger keeps its target in its own Document property, and
-			// the document type the panel works in closes the list.
-			$upgradeResolver = new TriggerUpgradeResolver();
-			$upgrade = $upgradeResolver->resolveUpgradedType(
-				$activity->type,
-				$upgradeResolver->resolveNodeDocumentType(
-					[$activity->properties['Document'] ?? null],
-					$documentType,
-				),
-			);
-
-			$configurator = \CBPActivity::createConfigurator(
-				$upgrade['type'],
-				$upgradeResolver->applyUpgradeProperties($activity->properties, $upgrade['properties']),
-				$documentType,
-			);
-			if (!$configurator->getActivityType())
+			if (!is_array($property) || ($property['Type'] ?? '') === FieldType::RULES)
 			{
-				return null;
+				continue;
 			}
 
-			foreach ($configurator->getPropertiesMap() as $propertyName => $property)
+			$fieldName = (string)($property['FieldName'] ?? $propertyName);
+			if ($fieldName === '' || $fieldName === self::TITLE_FIELD_NAME || !empty($property['Hidden']))
 			{
-				if (!is_array($property) || ($property['Type'] ?? '') === FieldType::RULES)
-				{
-					continue;
-				}
-
-				$fieldName = (string)($property['FieldName'] ?? $propertyName);
-				if ($fieldName === '' || $fieldName === self::TITLE_FIELD_NAME || !empty($property['Hidden']))
-				{
-					continue;
-				}
-
-				return true;
+				continue;
 			}
-		}
-		catch (\Throwable)
-		{
-			return null;
+
+			return true;
 		}
 
 		return false;
@@ -492,7 +886,8 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 	 *   outputs: list<string>,
 	 *   outputSet: array<string, true>,
 	 *   documentOutput: string,
-	 *   package: list<array{id: string, fieldId: string, targetDocumentType: array{string, string, string}, required: bool}>
+	 *   package: list<array{id: string, fieldId: string, targetDocumentType: array{string, string, string}, required: bool}>,
+	 *   distance: int|null
 	 * }>
 	 */
 	private function buildSourceCandidates(array $sources, array $targetDocumentType): array
@@ -549,10 +944,22 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 					$outputSet,
 					$targetDocumentType,
 				),
+				'distance' => $this->normalizeSourceDistance($source['distance'] ?? null),
 			];
 		}
 
 		return $candidates;
+	}
+
+	/**
+	 * The distance only ranks a source, it never admits one: a value outside the range is read as unknown
+	 * and its source still takes part in the autofill.
+	 */
+	private function normalizeSourceDistance(mixed $distance): ?int
+	{
+		return is_int($distance) && $distance >= 1 && $distance <= self::MAX_AUTOFILL_SOURCE_DISTANCE
+			? $distance
+			: null;
 	}
 
 	/**
@@ -689,22 +1096,71 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		return $normalized;
 	}
 
+	/**
+	 * @param int $templateId Edited template identifier: a Nodes template is authorized by the right on it.
+	 */
 	public function getCapabilityCatalogAction(
 		ActivityData $activity,
 		array $documentType,
+		int $templateId = 0,
+		int $draftId = 0,
+		array $authoringDocumentType = [],
 	): ?CapabilityCatalogResponseDto
 	{
-		$result = $this->validateCurrentUserOperateDocument(
-			operation: CBPCanUserOperateOperation::CreateWorkflow,
-			documentType: $documentType,
-		);
-		if (!$result->isSuccess())
+		$decision = $this->decideNodeSettings($templateId, $documentType, [$activity->type]);
+		if ($decision->refused)
 		{
-			$this->addErrors($result->getErrors());
+			$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
 
 			return null;
 		}
 
+		$grant = $decision->grant;
+		if (!$this->authorizeSettingsContext(
+			$templateId, $draftId, $authoringDocumentType, $documentType, $activity, $grant,
+		))
+		{
+			return null;
+		}
+		if ($grant !== null)
+		{
+			$documentType = $grant->getDocumentType();
+		}
+		elseif ($templateId === 0)
+		{
+			$result = $this->validateCurrentUserOperateDocument(
+				operation: CBPCanUserOperateOperation::CreateWorkflow,
+				documentType: $documentType,
+			);
+			if (!$result->isSuccess())
+			{
+				$this->addErrors($result->getErrors());
+
+				return null;
+			}
+		}
+
+		return $this->buildCapabilityCatalog($activity, $documentType, $grant);
+	}
+
+	/** Called only with the stored context admitted by the system-template view controller. */
+	public function getSystemTemplateCapabilityCatalog(array $context): ?CapabilityCatalogResponseDto
+	{
+		return $this->buildCapabilityCatalog(
+			ActivityData::createFromArray($context['activity']),
+			$context['documentType'],
+			null,
+			true,
+		);
+	}
+
+	private function buildCapabilityCatalog(
+		ActivityData $activity,
+		array $documentType,
+		?NodeSettingsGrant $grant,
+		bool $isSystemTemplateView = false,
+	): ?CapabilityCatalogResponseDto
+	{
 		if (empty($activity->type))
 		{
 			$this->addError(ErrorMessage::ACTIVITY_NOT_FOUND->getError());
@@ -721,9 +1177,11 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 			$activity->properties,
 		);
 
-		// The published type is client-resolved, so being authorized for $documentType is not enough to be
-		// handed the catalog this node is served in.
-		$accessResult = $this->validateResolvedDocumentTypeAccess($publishedDocumentType, $documentType);
+		// The view gets the node from its authorized stored schema, never from client properties.
+		$accessResult = $isSystemTemplateView
+			? new Result()
+			: $this->validateResolvedDocumentTypeAccess($publishedDocumentType, $documentType, $grant)
+		;
 		if (!$accessResult->isSuccess())
 		{
 			$this->addErrors($accessResult->getErrors());
@@ -752,21 +1210,145 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		return CapabilityCatalogResponseDto::fromNodeCapabilityCatalog($catalog);
 	}
 
+	/**
+	 * Document type the condition of a node is decided on, by the raw values of the form of its general
+	 * settings - the question the panel re-asks while that form is being edited, and the reason its answer
+	 * cannot be read off the saved node: the document has not been saved yet.
+	 *
+	 * Two gates, and both are needed. The document type of the edited template is authorized first, the same
+	 * way every neighbouring action authorizes it. The settings surface of the node is gated second, which is
+	 * the asymmetry with the neighbouring read request this action does not repeat: a node the panel does not
+	 * serve is not answered about its panel. A third gate, on the resolved condition document type, is
+	 * deliberately absent - the data of that document is protected by the provider of its fields, which
+	 * authorizes the reader itself.
+	 *
+	 * Read-only: neither the template nor its draft is touched.
+	 *
+	 * @param ActivityData $activity Node being edited; only its `Type` is read.
+	 * @param array $formData Raw values of the form of the general settings, the same payload the save of a
+	 *     rule is sent. `formData.activityType` is ignored - the type comes from `activity.Type` alone.
+	 * @param array $documentType Document type of the edited template, required: the first gate runs on it.
+	 * @param int $templateId Edited template identifier: a Nodes template is authorized by the right on it.
+	 */
+	public function getConditionDocumentTypeAction(
+		ActivityData $activity,
+		array $formData,
+		array $documentType,
+		int $templateId = 0,
+		int $draftId = 0,
+		array $authoringDocumentType = [],
+	): ?ConditionDocumentTypeResponseDto
+	{
+		$decision = $this->decideNodeSettings($templateId, $documentType, [$activity->type]);
+		if ($documentType === [] && $decision->grant === null)
+		{
+			$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
+
+			return null;
+		}
+
+		if (!$this->authorizeSettingsContext(
+			$templateId, $draftId, $authoringDocumentType, $documentType, $activity, $decision->grant,
+			codedErrors: true,
+		))
+		{
+			return null;
+		}
+		if ($decision->grant !== null)
+		{
+			$documentType = $decision->grant->getDocumentType();
+		}
+
+		// Every refusal of this action carries the code of its own error, the three `API-01` names among them:
+		// the answer is machine-read, and a shared gate reporting an uncoded refusal would leave two of them
+		// indistinguishable. An empty document type is refused here and not by the gate below - the gate is
+		// asked about a document, and an empty value names none.
+		$accessGranted = !$decision->refused && (
+			$decision->grant !== null
+			|| $documentType !== [] && ($templateId > 0 || $this->validateCurrentUserOperateDocument(
+				operation: CBPCanUserOperateOperation::CreateWorkflow,
+				documentType: $documentType,
+			)->isSuccess())
+		);
+		if (!$accessGranted)
+		{
+			$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
+
+			return null;
+		}
+
+		$resolveResult = (new NodeConditionDocumentResolver())
+			->resolveByFormData($activity->type, $formData, $documentType)
+		;
+		if (!$resolveResult->isSuccess())
+		{
+			$this->addErrors($resolveResult->getErrors());
+
+			return null;
+		}
+
+		// The configurator comes back from the resolver, so the gate below reads a properties map that was
+		// built once for this request.
+		$complexActivityName = strtolower($activity->type);
+		$surfaceAvailable = $this->isNodeSettingsSurfaceAvailable(
+			$complexActivityName,
+			$resolveResult->getData()['configurator'],
+			Container::instance()->getComplexActivityService()->getActivityDescriptionByCode($complexActivityName),
+		);
+		if (!$surfaceAvailable)
+		{
+			$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
+
+			return null;
+		}
+
+		return new ConditionDocumentTypeResponseDto($resolveResult->getData()['conditionDocumentType']);
+	}
+
+	/**
+	 * @param int $templateId Edited template identifier the declarations of the node are named by; zero for a
+	 *   new template.
+	 */
 	public function saveSettingsAction(
 		SaveSettingsRequestDto $saveSettingsRequest,
 		ActivityData $activity,
 		array $documentType,
+		int $templateId = 0,
+		int $draftId = 0,
+		array $authoringDocumentType = [],
 	): ?array
 	{
-		$result = $this->validateCurrentUserOperateDocument(
-			operation: CBPCanUserOperateOperation::CreateWorkflow,
-			documentType: $documentType,
-		);
-		if (!$result->isSuccess())
+		$decision = $this->decideNodeSettings($templateId, $documentType, [$activity->type]);
+		if ($decision->refused)
 		{
-			$this->addErrors($result->getErrors());
+			$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
 
 			return null;
+		}
+
+		$grant = $decision->grant;
+		if (!$this->authorizeSettingsContext(
+			$templateId, $draftId, $authoringDocumentType, $documentType, $activity, $grant,
+		))
+		{
+			return null;
+		}
+		if ($grant !== null)
+		{
+			$documentType = $grant->getDocumentType();
+		}
+		elseif ($templateId === 0)
+		{
+			$result = $this->validateCurrentUserOperateDocument(
+				operation: CBPCanUserOperateOperation::CreateWorkflow,
+				documentType: $documentType,
+			);
+			if (!$result->isSuccess())
+			{
+				$this->addErrors($result->getErrors());
+
+				return null;
+			}
 		}
 
 		$complexActivityService = Container::instance()->getComplexActivityService();
@@ -799,6 +1381,7 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		$accessResult = $this->validateResolvedDocumentTypeAccess(
 			$complexActivityService->getPublishedDocumentTypeForNode($activity->type, $activity->properties),
 			$documentType,
+			$grant,
 		);
 		if (!$accessResult->isSuccess())
 		{
@@ -839,8 +1422,7 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		$availableBlocks = $nodeDescription->getComplexActivitySettings()?->availableBlocks;
 		$maxItems = $availableBlocks !== null && method_exists($availableBlocks, 'getMaxItems')
 			? $availableBlocks->getMaxItems(NodeBlockType::RELATIONS)
-			: null
-		;
+			: null;
 		if ($maxItems !== null)
 		{
 			// Counted on the set the node ends up with, not on the submitted one: while the surface is
@@ -941,7 +1523,14 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 						continue;
 					}
 
-					$saveRuleResult = (new SaveSingleRuleCommand($relationPortRuleDto, $documentType))->run();
+					// The host node travels with the rule: the property map of the relation action reads its
+					// filter to learn the actual source type, exactly as it does when the form is loaded.
+					$saveRuleResult = (new SaveSingleRuleCommand(
+						$relationPortRuleDto,
+						$documentType,
+						[$activity->toArray()],
+						$grant,
+					))->run();
 				}
 				catch (Exception)
 				{
@@ -957,13 +1546,27 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 					return null;
 				}
 
+				// Asked of the normalised port and not of the submitted one: the form of the block arrives
+				// as rawActivityData and becomes activityData.Properties only here, so its contents cannot
+				// be read before the command above.
+				if (self::standsOnEmptyBaseSettingsAlone($saveRuleResult->portRuleDto))
+				{
+					$hasUnfilledRelationCard = true;
+
+					continue;
+				}
+
 				$relationPortRuleDtoDictionary[$portId] = $saveRuleResult->portRuleDto;
 			}
 
 			if ($hasUnfilledRelationCard)
 			{
 				return [
-					'activity' => $this->markActivityFilled($activity, isFilled: false),
+					'activity' => $this->markActivityFilled(
+						$activity,
+						isFilled: false,
+						unfilledBlock: BaseComplexActivity::NOT_FILLED_RELATIONS,
+					),
 				];
 			}
 
@@ -982,7 +1585,11 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		catch (CommandValidateException $e)
 		{
 			return [
-				'activity' => $this->markActivityFilled($activity, isFilled: false),
+				'activity' => $this->markActivityFilled(
+					$activity,
+					isFilled: false,
+					unfilledBlock: self::resolveUnfilledBlock($e->errors),
+				),
 			];
 		}
 		catch (Exception)
@@ -1002,6 +1609,7 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		$convertedActivity = $relationsSurfaceAvailable
 			? $result->activityData
 			: $this->restoreUnavailableRelations($originalActivity, $result->activityData);
+		$convertedActivity = $this->writeLoopActivityDataIntoRules($configurator, $convertedActivity, $portRuleDtoDictionary);
 
 		// Once more on the merged properties: a base-settings construction is host-merged into the node by
 		// ConvertRuleCommand, and for a trigger those very properties are what its published document type is
@@ -1012,6 +1620,7 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 				$convertedActivity->properties,
 			),
 			$documentType,
+			$grant,
 		);
 		if (!$mergedAccessResult->isSuccess())
 		{
@@ -1020,29 +1629,116 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 			return null;
 		}
 
-		return [
-			'activity' => $this->markActivityFilled($convertedActivity),
-		];
-	}
-
-	public function saveRuleAction(
-		PortRuleDto $portRule,
-		array $documentType,
-	): ?PortRuleDto {
-		$result = $this->validateCurrentUserOperateDocument(
-			operation: CBPCanUserOperateOperation::CreateWorkflow,
-			documentType: $documentType,
-		);
-		if (!$result->isSuccess())
+		// The border of the authored restriction, and the only place on this route where it can stand: the
+		// properties of the node arrive here whole from the client - already normalised, with rawActivityData
+		// spent - and nothing ties them to a save of a card having happened on the server. Asked of the
+		// converted node, because a host-merged block becomes a property of the node itself while an action
+		// construction becomes an element of its Children, and the walk has to see both. Not moved into
+		// ConvertRuleCommand on purpose: the same command converts a draft of the AI assistant, which is no
+		// authored submission of a form.
+		$authoredResult = (new AuthoredPropertiesValidator())->validateTree($convertedActivity);
+		if (!$authoredResult->isSuccess())
 		{
-			$this->addErrors($result->getErrors());
+			$this->addErrors($authoredResult->getErrors());
 
 			return null;
 		}
 
+		// Display data derived from the properties this very save wrote, so the copy the request carried is
+		// dropped whatever it held: a node whose provider answers nothing is answered without the key at all.
+		$savedActivity = $convertedActivity->toArray();
+		unset($savedActivity['ContentBlock']);
+		$contentBlock = ContentBlockResolver::resolve(
+			$convertedActivity->type,
+			$convertedActivity->properties,
+			$this->readableExpressionContextFactory()->createForTemplateActivity(
+				$templateId, $documentType, $activity->name,
+			),
+		)?->toArray();
+		if ($contentBlock !== null)
+		{
+			$savedActivity['ContentBlock'] = $contentBlock;
+		}
+
+		return [
+			'activity' => $this->markActivityFilled(ActivityData::createFromArray($savedActivity)),
+		];
+	}
+
+	/**
+	 * @param int $templateId Edited template identifier the declarations of the rule are named by; zero for a
+	 *   new template.
+	 */
+	public function saveRuleAction(
+		PortRuleDto $portRule,
+		array $documentType,
+		int $templateId = 0,
+		?ActivityData $activity = null,
+		int $draftId = 0,
+		array $authoringDocumentType = [],
+	): ?PortRuleDto {
+		$decision = $this->decideNodeSettings(
+			$templateId,
+			$documentType,
+			$this->collectSubmittedActivityTypes($portRule, $activity),
+		);
+		if ($decision->refused)
+		{
+			$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
+
+			return null;
+		}
+
+		$grant = $decision->grant;
+		if (!$this->authorizeSettingsContext(
+			$templateId, $draftId, $authoringDocumentType, $documentType, $activity, $grant,
+		))
+		{
+			return null;
+		}
+		if ($grant !== null)
+		{
+			$documentType = $grant->getDocumentType();
+		}
+		elseif ($templateId === 0)
+		{
+			$result = $this->validateCurrentUserOperateDocument(
+				operation: CBPCanUserOperateOperation::CreateWorkflow,
+				documentType: $documentType,
+			);
+			if (!$result->isSuccess())
+			{
+				$this->addErrors($result->getErrors());
+
+				return null;
+			}
+		}
+
+		if ($templateId > 0 && $activity !== null)
+		{
+			$accessResult = $this->validateResolvedDocumentTypeAccess(
+				Container::instance()->getComplexActivityService()->getPublishedDocumentTypeForNode(
+					$activity->type, $activity->properties,
+				),
+				$documentType,
+				$grant,
+			);
+			if (!$accessResult->isSuccess())
+			{
+				$this->addErrors($accessResult->getErrors());
+
+				return null;
+			}
+		}
+
 		try
 		{
-			$result = (new SaveSingleRuleCommand($portRule, $documentType))->run();
+			$result = (new SaveSingleRuleCommand(
+				$portRule,
+				$documentType,
+				$activity === null ? [] : [$activity->toArray()],
+				$grant,
+			))->run();
 		}
 		catch (Exception)
 		{
@@ -1058,12 +1754,120 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 			return null;
 		}
 
+		$inputConsumers = [];
+		foreach ($result->portRuleDto->rules as $rule)
+		{
+			foreach ($rule->constructions as $construction)
+			{
+				$expression = $construction->expression;
+				if ($expression instanceof ActionExpressionDto || $expression instanceof BaseSettingsExpressionDto)
+				{
+					$inputConsumers[] = $expression->activityData;
+				}
+			}
+		}
+		$writeService = new \Bitrix\Bizproc\Public\Service\TemplateBlock\TemplateBlockWriteService();
+		if ($templateId > 0 && !$writeService->validateInputReferences($inputConsumers, [])->isSuccess())
+		{
+			$draft = \Bitrix\Bizproc\Workflow\Template\WorkflowTemplateDraftTable::getLatestDraftWithDataByTemplateId(
+				$templateId,
+			);
+			$pilot = (new \Bitrix\Bizproc\Public\Service\WorkflowTemplate\PilotEditorStateService())
+				->getEditorState($templateId);
+			$row = \Bitrix\Bizproc\Workflow\Template\Entity\WorkflowTemplateTable::getByPrimary(
+				$templateId, ['select' => ['TEMPLATE']],
+			)->fetch();
+			$template = $draft['TEMPLATE_DATA']['TEMPLATE'] ?? $pilot->executableFields['TEMPLATE']
+				?? $row['TEMPLATE'] ?? [];
+			$inputs = (new \Bitrix\Bizproc\Public\Service\TemplateBlock\TemplateBlockEditService())
+				->definitionInputs($template, $activity?->name ?? '');
+			$scope = $writeService->validateInputReferences($inputConsumers, $inputs);
+			if (!$scope->isSuccess())
+			{
+				$this->addErrors($scope->getErrors());
+
+				return null;
+			}
+		}
+
 		// The rule returns to the panel with the preview of its action recalculated from the values the save
 		// has just normalised. Admitted are the actions of the node the container names as its host, the same
 		// set the load path admits; the document type is the authorized argument of this request.
-		(new RuleContentBlock())->resolveForRule($result->portRuleDto, $documentType);
+		//
+		// The readable form of an expression is resolved against the template this request names. The factory
+		// admits it only to someone who may edit it and only while it carries the document type authorized
+		// above; that the rule being saved belongs to that very template is not checked. A refused template is
+		// answered like one naming none: a reference to a declaration stays as it is.
+		// A document field is named in the document type of the node hosting the rule, as the read path names it.
+		// The node is the one the payload carries, so a type it publishes is named only under the right to
+		// author workflows on it - the gate the factory applies to every type it has not authorized itself.
+		$readableContext = $this->readableExpressionContextFactory()->createForTemplateActivity(
+			$templateId, $documentType, $activity?->name ?? '',
+		);
+		$publishedDocumentType = $activity === null
+			? null
+			: Container::instance()->getComplexActivityService()->getPublishedDocumentTypeForNode(
+				$activity->type,
+				$activity->properties,
+			)
+		;
+		(new RuleContentBlock($readableContext, $publishedDocumentType))
+			->resolveForRule($result->portRuleDto, $documentType)
+		;
+
+		// Without the host node there is nothing the base settings are merged into: no summary, and the panel
+		// keeps its verdict. The values of the saved construction win over the ones the node still carries.
+		// The type the node publishes comes from the payload, and not every path above authorizes it (a new
+		// template, a draft): a type refused as the load refuses it gets no summary, as if there were no host.
+		$hasPublishedDocumentType = count($publishedDocumentType ?? []) === 3;
+		if (
+			$activity !== null
+			&& (
+				!$hasPublishedDocumentType
+				|| $this->validateResolvedDocumentTypeAccess($publishedDocumentType, $documentType, $grant)->isSuccess()
+			)
+		)
+		{
+			$this->applySavedRuleBaseSettingsSummary(
+				$result->portRuleDto,
+				$activity,
+				$documentType,
+				$grant,
+				$readableContext,
+			);
+		}
 
 		return $result->portRuleDto;
+	}
+
+	/**
+	 * Every activity a rule save configures: the host node, when the payload names it, and each submitted form
+	 * the save turns into settings. An already normalised construction is not one of them.
+	 *
+	 * @return string[]
+	 */
+	private function collectSubmittedActivityTypes(PortRuleDto $portRule, ?ActivityData $activity): array
+	{
+		$activityTypes = $activity === null ? [] : [$activity->type];
+		foreach ($portRule->rules as $rule)
+		{
+			foreach ($rule->constructions as $construction)
+			{
+				$expression = $construction->expression;
+				if (
+					!($expression instanceof ActionExpressionDto || $expression instanceof BaseSettingsExpressionDto)
+					|| empty($expression->rawActivityData)
+				)
+				{
+					continue;
+				}
+
+				$activityType = $expression->rawActivityData['activityType'] ?? null;
+				$activityTypes[] = is_string($activityType) ? $activityType : '';
+			}
+		}
+
+		return $activityTypes;
 	}
 
 	/**
@@ -1088,8 +1892,13 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 	 * No rule card may carry an action other than the expected relation action, nor a construction
 	 * type outside the relation-port allowlist. The type check runs here, before any NotFilled
 	 * return, because those returns persist the activity while ConvertRuleCommand (the allowlist's
-	 * other enforcement point) never runs on them — a base-settings/filter smuggled next to an
-	 * unfinished card would otherwise reach Properties.Relations.
+	 * other enforcement point) never runs on them - a filter smuggled next to an unfinished card
+	 * would otherwise reach Properties.Relations.
+	 *
+	 * The general-settings block of the input answers to the very same check: it is the head block of the
+	 * relation input and describes the action the node declares for its relations, so it becomes a child of
+	 * that class exactly as the "Action" card does. `activityType` is not submitted for relations, so this
+	 * is the only contour bounding the class of a relation child on this layer.
 	 */
 	private function isRelationActionAllowed(PortRuleDto $portRuleDto, string $expectedActionClass): bool
 	{
@@ -1108,13 +1917,22 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 					return false;
 				}
 
-				if ($construction->constructionType !== ConstructionType::ACTION)
+				if (
+					$construction->constructionType !== ConstructionType::ACTION
+					&& $construction->constructionType !== ConstructionType::BASE_SETTINGS
+				)
 				{
 					continue;
 				}
 
 				$expression = $construction->expression;
-				if (!$expression instanceof ActionExpressionDto || $expression->actionId !== $expectedActionClass)
+				if (
+					(
+						!$expression instanceof ActionExpressionDto
+						&& !$expression instanceof BaseSettingsExpressionDto
+					)
+					|| $expression->actionId !== $expectedActionClass
+				)
 				{
 					return false;
 				}
@@ -1136,37 +1954,140 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 	}
 
 	/**
-	 * A relation card without an action is an unfinished card, whatever else it carries: the port only
-	 * makes sense once its relation action is chosen. An empty port and an empty card are the extreme
-	 * cases of the same state — ValidateSingleRuleCommand treats an empty rule list as filled, so they
-	 * would otherwise save without the NotFilled marker.
+	 * A relation card without an action is an unfinished card, whatever else it carries: the card only
+	 * makes sense once its relation action is chosen. What is weakened here is the demand on the input as
+	 * a whole, not the demand on a card: an input whose only card is a head one asks for no action at all,
+	 * because the general settings of the input already describe the relation and build their own chain.
+	 *
+	 * An empty port and an empty card stay the extreme cases of the same unfinished state -
+	 * ValidateSingleRuleCommand treats an empty rule list as filled, so they would otherwise save without
+	 * the NotFilled marker. Hence no "at least one card per input" clause here: it belongs to the limit
+	 * ({@see self::countRelationCards()}) and would make this answer true for an input with no card at all.
 	 */
 	private function hasRuleMissingRelationAction(PortRuleDto $portRuleDto): bool
 	{
-		if ($portRuleDto->rules === [])
+		$relationCards = array_filter($portRuleDto->rules, self::isRelationCard(...));
+
+		if ($relationCards === [] && !self::hasBaseSettingsBlock($portRuleDto))
 		{
 			return true;
 		}
 
-		foreach ($portRuleDto->rules as $rule)
+		foreach ($relationCards as $relationCard)
 		{
-			if (empty($rule->constructions))
+			if (!self::carriesAction($relationCard))
 			{
 				return true;
 			}
-
-			foreach ($rule->constructions as $construction)
-			{
-				if ($construction->constructionType === ConstructionType::ACTION)
-				{
-					continue 2;
-				}
-			}
-
-			return true;
 		}
 
 		return false;
+	}
+
+	/**
+	 * A card carrying no block that asks for a relation action beside it speaks for the input itself and is
+	 * not a relation card. An empty card still is one: it is a card the user started and left, not a head of
+	 * the input.
+	 */
+	private static function isRelationCard(RuleDto $ruleCard): bool
+	{
+		if ($ruleCard->constructions === [])
+		{
+			return true;
+		}
+
+		foreach ($ruleCard->constructions as $construction)
+		{
+			if (!self::isActionlessConstructionType($construction->constructionType))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * A block that never asks for a relation action beside it: the head blocks of the input (general
+	 * settings, filter), and an output, which wires the end of a chain to an output port and builds a stub
+	 * child of its own when it stands alone ({@see ConvertRuleCommand::processRuleCollection()}). A card of
+	 * such blocks alone is finished as it is - held to an action, it would mark the whole node unfilled.
+	 */
+	private static function isActionlessConstructionType(?ConstructionType $constructionType): bool
+	{
+		return self::isHeadConstructionType($constructionType)
+			|| $constructionType === ConstructionType::OUTPUT
+		;
+	}
+
+	private static function carriesAction(RuleDto $ruleCard): bool
+	{
+		foreach ($ruleCard->constructions as $construction)
+		{
+			if ($construction->constructionType === ConstructionType::ACTION)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static function hasBaseSettingsBlock(PortRuleDto $portRuleDto): bool
+	{
+		foreach ($portRuleDto->rules as $ruleCard)
+		{
+			foreach ($ruleCard->constructions as $construction)
+			{
+				if ($construction->constructionType === ConstructionType::BASE_SETTINGS)
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * An input whose only block is an untouched general-settings form is as unfinished as an input with no
+	 * card at all. The editor puts that block on every input it opens (initBaseSettingsIfNeeded), so its
+	 * presence says nothing of the user; and ConvertRuleCommand builds no child of a form nobody filled
+	 * ({@see BaseSettingsPayload::isFormEmpty()}), which would leave the input without a child action,
+	 * without InputNames and without a data package - while the save path cleared NotFilled off the node.
+	 * Hence the same emptiness rule the converter follows, asked on this layer too.
+	 */
+	private static function standsOnEmptyBaseSettingsAlone(PortRuleDto $portRuleDto): bool
+	{
+		if (array_filter($portRuleDto->rules, self::isRelationCard(...)) !== [])
+		{
+			return false;
+		}
+
+		foreach ($portRuleDto->rules as $ruleCard)
+		{
+			foreach ($ruleCard->constructions as $construction)
+			{
+				$expression = $construction->expression;
+				if (
+					$construction->constructionType === ConstructionType::BASE_SETTINGS
+					&& $expression instanceof BaseSettingsExpressionDto
+					&& !BaseSettingsPayload::isFormEmpty($expression)
+				)
+				{
+					return false;
+				}
+			}
+		}
+
+		return true;
+	}
+
+	private static function isHeadConstructionType(?ConstructionType $constructionType): bool
+	{
+		return $constructionType === ConstructionType::BASE_SETTINGS
+			|| $constructionType === ConstructionType::FILTER
+		;
 	}
 
 	/**
@@ -1255,6 +2176,14 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 	 * One relation port is one card to the user, so a port counts as at least one even before it holds a rule:
 	 * the same arithmetic the panel counts the add button by (`relationRuleCardsCount` of node-settings-store).
 	 * A server answer below it would let the interface offer a card the save path then refuses.
+	 *
+	 * The head card of an input is not one of them. It is a card of the interface, not a relation the user
+	 * asked for, and the editor puts it there by itself the moment the node is opened - counted, it would
+	 * spend the only unit of a node whose limit is one and take the whole node down.
+	 *
+	 * This runs on the raw request payload, before any of it has become a DTO, so the same notion of a
+	 * relation card is read here off plain arrays ({@see self::hasRuleMissingRelationAction()} reads it off
+	 * the DTO). Whatever carries a block asking for an action of its own counts as a relation card.
 	 */
 	private function countRelationCards(mixed $portRuleCollectionDictionary): int
 	{
@@ -1267,10 +2196,40 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		foreach ($portRuleCollectionDictionary as $ruleCollection)
 		{
 			$ruleCards = is_array($ruleCollection) ? ($ruleCollection['ruleCards'] ?? []) : [];
-			$count += max(1, is_array($ruleCards) ? count($ruleCards) : 0);
+			$relationCards = is_array($ruleCards)
+				? array_filter($ruleCards, self::isRawRelationCard(...))
+				: []
+			;
+
+			$count += max(1, count($relationCards));
 		}
 
 		return $count;
+	}
+
+	/**
+	 * {@see self::isRelationCard()} on the raw request payload.
+	 */
+	private static function isRawRelationCard(mixed $ruleCard): bool
+	{
+		$constructions = is_array($ruleCard) ? ($ruleCard['constructions'] ?? []) : [];
+		if (!is_array($constructions) || $constructions === [])
+		{
+			return true;
+		}
+
+		foreach ($constructions as $construction)
+		{
+			$type = is_array($construction) ? ($construction['type'] ?? null) : null;
+			$constructionType = is_string($type) ? ConstructionType::tryFrom($type) : null;
+
+			if (!self::isActionlessConstructionType($constructionType))
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -1300,7 +2259,7 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 	 * A node with a descriptor is answered by the rollout gate of the panel alone and never by its configurator:
 	 * a translated node with the feature rolled back has to be refused even though its class renders a form of
 	 * its own, otherwise the very settings the panel is not offering could still be sent in
-	 * ({@see self::isUnifiedPanelSurfaceAvailable()}).
+	 * ({@see UnifiedPanelSurfaceAvailability::isAvailableForNode()}).
 	 *
 	 * @param ?ActivityDescription $nodeDescription Description of the node, already gated on owning a
 	 *     complex-settings descriptor by {@see ComplexActivityService::getActivityDescriptionByCode()}, so a
@@ -1314,30 +2273,10 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 	{
 		if ($nodeDescription !== null)
 		{
-			return $this->isUnifiedPanelSurfaceAvailable($activityCode, $nodeDescription);
+			return UnifiedPanelSurfaceAvailability::isAvailableForNode($activityCode, $nodeDescription);
 		}
 
 		return !empty($configurator->getActivityType());
-	}
-
-	/**
-	 * Rollout gate of the panel, applied to every surface of it alike: a node whose complex-settings descriptor
-	 * was completed for it - a trigger, a base node - is served by the panel only while the feature is rolled
-	 * out, so with the flag off the editor stays on the legacy form of that node and the server refuses the
-	 * unified settings a client would send for it. A complex node, declaring its descriptor itself, is not what
-	 * the flag decides about, and settings the panel saved earlier keep running and keep publishing either way
-	 * ({@see \Bitrix\Bizproc\Internal\Service\Activity\UnifiedPanelDescriptorProvider::isSurfaceAvailableForNode()}).
-	 */
-	private function isUnifiedPanelSurfaceAvailable(
-		string $activityCode,
-		ActivityDescription $nodeDescription,
-	): bool
-	{
-		return Container::instance()->getUnifiedPanelDescriptorProvider()->isSurfaceAvailableForNode(
-			$activityCode,
-			$nodeDescription,
-			Feature::instance()->areComplexNodeConnectionsAvailable(),
-		);
 	}
 
 	/**
@@ -1661,6 +2600,31 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 	 * @return array<string, PortRuleDto>|null Null when the node carries no rules property at all, which is
 	 *     what tells the caller the node is not served by the unified settings panel.
 	 */
+	/**
+	 * The conversion renames a loop whose name another group of the node already took; the rules the panel is
+	 * opened from again have to carry that name too.
+	 *
+	 * @param array<string, PortRuleDto> $portRuleDtoDictionary The rules of the node as the conversion normalised them.
+	 */
+	private function writeLoopActivityDataIntoRules(
+		Configurator $configurator,
+		ActivityData $activity,
+		array $portRuleDtoDictionary,
+	): ActivityData
+	{
+		$rulePropertyName = $this->resolveRuleProperty($configurator, $activity->type)['FieldName'] ?? null;
+		$rules = $rulePropertyName ? ($activity->properties[$rulePropertyName] ?? null) : null;
+		if (!is_array($rules))
+		{
+			return $activity;
+		}
+
+		$activityArray = $activity->toArray();
+		$activityArray['Properties'][$rulePropertyName] = LoopActivityData::writeIntoRules($rules, $portRuleDtoDictionary);
+
+		return ActivityData::createFromArray($activityArray);
+	}
+
 	private function extractRulePropertyValue(Configurator $configurator, ActivityData $activity): ?array
 	{
 		$ruleProperty = $this->resolveRuleProperty($configurator, $activity->type);
@@ -1694,6 +2658,128 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		return $portRuleDtoDictionary === [] ? null : $portRuleDtoDictionary;
 	}
 
+	protected function settingsAccess(): SettingsAccess
+	{
+		return new SettingsAccess();
+	}
+
+	private function authorizeSettingsContext(
+		int $templateId,
+		int $draftId,
+		array $authoringDocumentType,
+		array $documentType,
+		?ActivityData $activity,
+		?NodeSettingsGrant $grant = null,
+		bool $allowEmptyDocumentType = false,
+		bool $codedErrors = false,
+	): bool
+	{
+		if ($grant !== null && $draftId === 0 && $authoringDocumentType === [])
+		{
+			return true;
+		}
+		if ($grant !== null && $authoringDocumentType === [])
+		{
+			$authoringDocumentType = $grant->getDocumentType();
+		}
+
+		if ($grant === null && $draftId === 0 && $authoringDocumentType === [])
+		{
+			if ($allowEmptyDocumentType && $documentType === [])
+			{
+				return true;
+			}
+
+			try
+			{
+				$result = $this->validateCurrentUserOperateDocument(
+					operation: CBPCanUserOperateOperation::CreateWorkflow,
+					documentType: $documentType,
+				);
+			}
+			catch (\Throwable)
+			{
+				$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
+
+				return false;
+			}
+			if (!$result->isSuccess())
+			{
+				$this->addErrors(
+					$codedErrors ? [ErrorMessage::ACCESS_DENIED->getCodedError()] : $result->getErrors(),
+				);
+
+				return false;
+			}
+
+			return true;
+		}
+
+		try
+		{
+			$result = $this->settingsAccess()->authorize(
+				$templateId,
+				(int)($this->getCurrentUser()?->getId() ?? 0),
+				$authoringDocumentType,
+				$draftId,
+			);
+			if ($result->isSuccess())
+			{
+				$trustedDocumentType = $result->getData()['documentType'];
+				if ($grant === null && !$this->isSameDocumentType($trustedDocumentType, $documentType))
+				{
+					$publishedDocumentType = $activity === null ? null
+						: Container::instance()->getComplexActivityService()->getPublishedDocumentTypeForNode(
+							$activity->type, $activity->properties,
+						);
+					if (
+						$publishedDocumentType === null
+						|| !$this->isSameDocumentType($publishedDocumentType, $documentType)
+					)
+					{
+						$result->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
+					}
+					else
+					{
+						$result = $this->validateCurrentUserOperateDocument(
+							CBPCanUserOperateOperation::CreateWorkflow, $documentType,
+						);
+					}
+				}
+				if (
+					$result->isSuccess()
+					&& $grant === null
+					&& $this->isSameDocumentType($trustedDocumentType, $documentType)
+				)
+				{
+					$result = $this->validateCurrentUserOperateDocument(
+						CBPCanUserOperateOperation::CreateWorkflow, $documentType,
+					);
+				}
+				if ($result->isSuccess())
+				{
+					if ($grant === null)
+					{
+						$this->readableExpressionContextFactory()->declareAuthorizedDocumentType(
+							$templateId, $documentType, $trustedDocumentType,
+						);
+					}
+
+					return true;
+				}
+			}
+			$this->addErrors(
+				$codedErrors ? [ErrorMessage::ACCESS_DENIED->getCodedError()] : $result->getErrors(),
+			);
+		}
+		catch (\Throwable)
+		{
+			$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
+		}
+
+		return false;
+	}
+
 	/**
 	 * The document type a node publishes is a second document context the request works in, and it is resolved
 	 * from properties the client fully owns - a trigger names the document type of its event in them. Being
@@ -1708,15 +2794,29 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 	 * @param array|null $publishedDocumentType Resolved by
 	 *     {@see ComplexActivityService::getPublishedDocumentTypeForNode()} from the properties the request
 	 *     carries - and, on the save path, resolved once more from the merged ones.
+	 * @param ?NodeSettingsGrant $grant Admission of a Nodes template: a foreign published type is admitted by it
+	 *     instead of CreateWorkflow.
 	 */
 	private function validateResolvedDocumentTypeAccess(
 		?array $publishedDocumentType,
 		array $documentType,
+		?NodeSettingsGrant $grant = null,
 	): Result
 	{
 		if ($publishedDocumentType === null || $this->isSameDocumentType($publishedDocumentType, $documentType))
 		{
 			return new Result();
+		}
+
+		if ($grant !== null)
+		{
+			$result = new Result();
+			if (!$grant->allowsForeignDocumentType($publishedDocumentType))
+			{
+				$result->addError(ErrorMessage::ACCESS_DENIED->getError());
+			}
+
+			return $result;
 		}
 
 		try
@@ -1769,7 +2869,16 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		return $result;
 	}
 
-	private function markActivityFilled(ActivityData $activityData, bool $isFilled = true): ActivityData
+	/**
+	 * @param string|null $unfilledBlock Block the node was left unfinished in, named to the person by the
+	 *     refusal of the publication. Null where the save path cannot tell which one it was: the mark is
+	 *     then the plain one of a node unfinished as a whole.
+	 */
+	private function markActivityFilled(
+		ActivityData $activityData,
+		bool $isFilled = true,
+		?string $unfilledBlock = null,
+	): ActivityData
 	{
 		$activityData = $activityData->toArray();
 		if ($isFilled)
@@ -1778,9 +2887,35 @@ class Complex extends \Bitrix\Main\Engine\JsonController
 		}
 		else
 		{
-			$activityData['Properties']['NotFilled'] = 'Y';
+			$activityData['Properties']['NotFilled'] = $unfilledBlock ?? 'Y';
 		}
 
 		return ActivityData::createFromArray($activityData);
+	}
+
+	/**
+	 * Which block the conversion refused, read off the code of its refusal and off nothing else: a refusal
+	 * of another kind leaves the block unnamed instead of guessing one.
+	 *
+	 * @param Error[] $errors
+	 */
+	private static function resolveUnfilledBlock(array $errors): ?string
+	{
+		foreach ($errors as $error)
+		{
+			$block = match ($error->getCode())
+			{
+				ConvertRuleCommand::ERR_RULES_NOT_FILLED => BaseComplexActivity::NOT_FILLED_RULES,
+				ConvertRuleCommand::ERR_RELATION_RULES_NOT_FILLED => BaseComplexActivity::NOT_FILLED_RELATIONS,
+				default => null,
+			};
+
+			if ($block !== null)
+			{
+				return $block;
+			}
+		}
+
+		return null;
 	}
 }

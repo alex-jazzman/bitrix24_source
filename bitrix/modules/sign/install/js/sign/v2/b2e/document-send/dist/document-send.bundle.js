@@ -194,6 +194,481 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		}
 	}
 
+	const REQUEST_NOT_FOUND = 'SIGN_WIZARD_REQUEST_NOT_FOUND';
+	const COMPOSITION_CHANGED = 'SIGN_WIZARD_COMPOSITION_CHANGED';
+	const CLIENT_CONNECTION_ERROR = 'SIGN_CLIENT_CONNECTION_ERROR';
+	const OPERATION_STALE = 'SIGN_WIZARD_OPERATION_STALE';
+	const DEFAULT_POLL_MAX_INTERVAL_MS = 15_000;
+
+	function createStaleOperationError()
+	{
+		return Object.assign(new Error('Wizard operation is no longer active'), { code: OPERATION_STALE });
+	}
+
+	function createRequestId()
+	{
+		if (typeof globalThis.crypto.randomUUID === 'function')
+		{
+			return globalThis.crypto.randomUUID();
+		}
+
+		const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+		bytes[6] = (bytes[6] & 0x0F) | 0x40;
+		bytes[8] = (bytes[8] & 0x3F) | 0x80;
+		const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+		return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+	}
+
+	function hasErrorCode(error, code)
+	{
+		return error?.code === code
+			|| error?.errors?.some((item) => item.code === code) === true
+		;
+	}
+
+	function isDeterministicServerError(error)
+	{
+		return Array.isArray(error?.errors)
+			&& error.errors.length > 0
+			&& !hasErrorCode(error, CLIENT_CONNECTION_ERROR)
+		;
+	}
+
+	function copyInput(input, requestId)
+	{
+		return {
+			...input,
+			documentIds: [...input.documentIds],
+			signers: input.signers.map((selection) => ({ ...selection })),
+			recipients: input.recipients.map((selection) => ({ ...selection })),
+			deliveryMethods: [...input.deliveryMethods],
+			requestId,
+		};
+	}
+
+	function createDocumentIdsKey(documentIds)
+	{
+		return [...documentIds].sort((left, right) => left - right).join(':');
+	}
+
+	function createProgressKey(response)
+	{
+		return [
+			response.signing.state,
+			response.signing.sentCount,
+			response.signing.failedCount,
+			response.handOut.state,
+			response.handOut.issuedCount,
+			response.handOut.deliveredCount,
+			response.handOut.failedCount,
+		].join(':');
+	}
+
+	class WizardOperation
+	{
+		#api;
+		#requestIdFactory;
+		#payload = null;
+		#requestId = null;
+		#documentIdsKey = null;
+		#restoredRequestId = null;
+		#restoredRequestNotFound = false;
+		#response = null;
+		#attempted = false;
+		#disposed = false;
+		#generation = 0;
+		#restoreGeneration = 0;
+		#inFlight = null;
+		#statusThrottleMs;
+		#pollMaxIntervalMs;
+		#lastStatusAt = 0;
+		#now;
+		#sleep;
+
+		constructor(options = {})
+		{
+			this.#api = options.api ?? new sign_v2_api.Api().wizardRecipients;
+			this.#requestIdFactory = options.requestIdFactory ?? createRequestId;
+			this.#statusThrottleMs = Math.max(0, options.statusThrottleMs ?? 1000);
+			this.#pollMaxIntervalMs = Math.max(
+				this.#statusThrottleMs,
+				options.pollMaxIntervalMs ?? DEFAULT_POLL_MAX_INTERVAL_MS,
+			);
+			this.#now = options.now ?? (() => Date.now());
+			this.#sleep = options.sleep ?? ((delay) => new Promise((resolve) => {
+				setTimeout(resolve, delay);
+			}));
+		}
+
+		run(input)
+		{
+			if (this.#disposed)
+			{
+				return Promise.reject(new Error('Wizard operation is disposed'));
+			}
+
+			this.#selectDocumentContext(input.documentIds);
+
+			if (this.#inFlight)
+			{
+				return this.#inFlight;
+			}
+
+			if (!this.#attempted && this.#payload === null)
+			{
+				this.#requestId = this.#requestIdFactory();
+				this.#payload = copyInput(input, this.#requestId);
+			}
+			const generation = this.#generation;
+			this.#inFlight = this.#executeRun(generation).finally(() => {
+				if (generation === this.#generation)
+				{
+					this.#inFlight = null;
+				}
+			});
+
+			return this.#inFlight;
+		}
+
+		refresh()
+		{
+			if (this.#disposed || !this.#getStatusRequestId())
+			{
+				return Promise.reject(new Error('Wizard operation is not available'));
+			}
+
+			if (this.#inFlight)
+			{
+				return this.#inFlight;
+			}
+
+			if (this.#response && this.#now() - this.#lastStatusAt < this.#statusThrottleMs)
+			{
+				return Promise.resolve(this.#response);
+			}
+
+			const generation = this.#generation;
+			this.#inFlight = this.#readStatus(generation).finally(() => {
+				if (generation === this.#generation)
+				{
+					this.#inFlight = null;
+				}
+			});
+
+			return this.#inFlight;
+		}
+
+		async restore(documentIds)
+		{
+			if (this.#disposed)
+			{
+				return null;
+			}
+
+			this.#selectDocumentContext(documentIds);
+			this.#generation += 1;
+			this.#inFlight = null;
+			const generation = this.#generation;
+			const restoreGeneration = ++this.#restoreGeneration;
+			const response = await this.#api.findByDocuments([...documentIds]);
+			if (!this.#isCurrentRestore(generation, restoreGeneration))
+			{
+				return null;
+			}
+
+			if (response === null)
+			{
+				return response;
+			}
+
+			this.#restoredRequestId = response.requestId;
+			this.#restoredRequestNotFound = false;
+			this.#response = response;
+			this.#attempted = true;
+
+			try
+			{
+				const statusResponse = await this.#api.status(response.requestId);
+				if (!this.#isCurrentRestore(generation, restoreGeneration))
+				{
+					return null;
+				}
+
+				this.#restoredRequestNotFound = false;
+				this.#lastStatusAt = this.#now();
+				this.#setResponse(statusResponse, generation);
+
+				return statusResponse;
+			}
+			catch (error)
+			{
+				if (!this.#isCurrentRestore(generation, restoreGeneration))
+				{
+					return null;
+				}
+
+				if (hasErrorCode(error, REQUEST_NOT_FOUND))
+				{
+					this.#restoredRequestNotFound = true;
+
+					return response;
+				}
+
+				throw error;
+			}
+		}
+
+		async waitForCompletion(initialResponse, onUpdate, shouldContinue = () => true)
+		{
+			let response = initialResponse;
+			let progressKey = createProgressKey(response);
+			let pollIntervalMs = this.#statusThrottleMs;
+			this.#assertWaitAvailable(shouldContinue);
+			await onUpdate(response);
+			this.#assertWaitAvailable(shouldContinue);
+			while (!this.#disposed && shouldContinue() && !this.#isTerminal(response))
+			{
+				// eslint-disable-next-line no-await-in-loop
+				await this.#sleep(pollIntervalMs);
+				this.#assertWaitAvailable(shouldContinue);
+				try
+				{
+					// eslint-disable-next-line no-await-in-loop
+					response = await this.refresh();
+				}
+				catch (error)
+				{
+					if (hasErrorCode(error, OPERATION_STALE))
+					{
+						throw createStaleOperationError();
+					}
+
+					throw error;
+				}
+				const nextProgressKey = createProgressKey(response);
+				pollIntervalMs = nextProgressKey === progressKey
+					? Math.min(this.#pollMaxIntervalMs, Math.max(this.#statusThrottleMs, pollIntervalMs * 2))
+					: this.#statusThrottleMs
+				;
+				progressKey = nextProgressKey;
+				this.#assertWaitAvailable(shouldContinue);
+				// eslint-disable-next-line no-await-in-loop
+				await onUpdate(response);
+				this.#assertWaitAvailable(shouldContinue);
+			}
+
+			return response;
+		}
+
+		dispose()
+		{
+			if (this.#disposed)
+			{
+				return;
+			}
+
+			this.#disposed = true;
+			this.#generation += 1;
+			this.#restoreGeneration += 1;
+			this.#inFlight = null;
+		}
+
+		getResponse()
+		{
+			return this.#response;
+		}
+
+		async #executeRun(generation)
+		{
+			try
+			{
+				if (this.#restoredRequestNotFound)
+				{
+					this.#restoredRequestId = null;
+					this.#restoredRequestNotFound = false;
+				}
+				else if (this.#attempted)
+				{
+					const statusResponse = await this.#readAttemptedStatus(generation);
+					if (statusResponse)
+					{
+						return statusResponse;
+					}
+				}
+
+				if (this.#payload === null)
+				{
+					throw new Error('Wizard operation payload is not available');
+				}
+
+				this.#attempted = true;
+				const response = await this.#api.run(this.#payload);
+				if (!this.#isCurrent(generation))
+				{
+					throw createStaleOperationError();
+				}
+
+				this.#restoredRequestId = null;
+				this.#restoredRequestNotFound = false;
+				this.#setResponse(response, generation);
+
+				return response;
+			}
+			catch (error)
+			{
+				if (
+					this.#isCurrent(generation)
+					&& (hasErrorCode(error, COMPOSITION_CHANGED) || isDeterministicServerError(error))
+				)
+				{
+					this.#resetAttempt();
+				}
+
+				throw error;
+			}
+		}
+
+		async #readAttemptedStatus(generation)
+		{
+			if (!this.#attempted)
+			{
+				return null;
+			}
+
+			try
+			{
+				return await this.#readStatus(generation);
+			}
+			catch (error)
+			{
+				if (!hasErrorCode(error, REQUEST_NOT_FOUND))
+				{
+					throw error;
+				}
+
+				if (this.#isCurrent(generation))
+				{
+					this.#restoredRequestId = null;
+				}
+
+				return null;
+			}
+		}
+
+		async #readStatus(generation)
+		{
+			const response = await this.#api.status(this.#getStatusRequestId());
+			if (!this.#isCurrent(generation))
+			{
+				throw createStaleOperationError();
+			}
+
+			this.#restoredRequestNotFound = false;
+			this.#lastStatusAt = this.#now();
+			this.#setResponse(response, generation);
+
+			return response;
+		}
+
+		#getStatusRequestId()
+		{
+			return this.#restoredRequestId ?? this.#requestId;
+		}
+
+		#selectDocumentContext(documentIds)
+		{
+			const documentIdsKey = createDocumentIdsKey(documentIds);
+			if (this.#documentIdsKey !== null && documentIdsKey !== this.#documentIdsKey)
+			{
+				this.#generation += 1;
+				this.#restoreGeneration += 1;
+				this.#inFlight = null;
+				this.#payload = null;
+				this.#requestId = null;
+				this.#restoredRequestId = null;
+				this.#restoredRequestNotFound = false;
+				this.#response = null;
+				this.#attempted = false;
+				this.#lastStatusAt = 0;
+			}
+
+			this.#documentIdsKey = documentIdsKey;
+		}
+
+		#resetAttempt()
+		{
+			this.#payload = null;
+			this.#requestId = null;
+			this.#restoredRequestId = null;
+			this.#restoredRequestNotFound = false;
+			this.#response = null;
+			this.#attempted = false;
+			this.#lastStatusAt = 0;
+		}
+
+		#setResponse(response, generation)
+		{
+			if (this.#isCurrent(generation))
+			{
+				this.#response = response;
+			}
+		}
+
+		#isCurrent(generation)
+		{
+			return !this.#disposed && generation === this.#generation;
+		}
+
+		#isCurrentRestore(generation, restoreGeneration)
+		{
+			return this.#isCurrent(generation) && restoreGeneration === this.#restoreGeneration;
+		}
+
+		#isTerminal(response)
+		{
+			const terminal = new Set(['done', 'error', 'skipped']);
+
+			return terminal.has(response.signing.state) && terminal.has(response.handOut.state);
+		}
+
+		#assertWaitAvailable(shouldContinue)
+		{
+			if (this.#disposed || !shouldContinue())
+			{
+				throw createStaleOperationError();
+			}
+		}
+	}
+
+	function hasWizardErrorCode(error, code) {
+		return error?.code === code || error?.errors?.some(item => item.code === code) === true;
+	}
+	async function runWizardOrLegacy(operation, input, legacyRun) {
+		if (!input.enabled) {
+			await legacyRun();
+			return null;
+		}
+		return operation.run(input);
+	}
+	function isWizardOperationSuccessful(response) {
+		const terminalStates = new Set(['done', 'skipped']);
+		return terminalStates.has(response.signing.state) && terminalStates.has(response.handOut.state) && response.signing.failedCount === 0 && response.handOut.failedCount === 0;
+	}
+	const wizardOperationProgressByState = Object.freeze({
+		pending: 0,
+		running: 50,
+		done: 100,
+		error: 100
+	});
+	function getWizardOperationProgress(response) {
+		const activeStates = [response.signing.state, response.handOut.state].filter(state => state !== 'skipped');
+		if (activeStates.length === 0) {
+			return 100;
+		}
+		const progress = activeStates.reduce((sum, state) => sum + (wizardOperationProgressByState[state] ?? 0), 0);
+		return Math.round(progress / activeStates.length);
+	}
 	const ReminderSelectorOptionsByRole = {
 		[sign_type.MemberRole.assignee]: {
 			preSelectedType: sign_type.Reminder.oncePerDay
@@ -213,7 +688,8 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 	const CompletionBlocker = Object.freeze({
 		dateSignUntil: 'dateSignUntil',
 		hcmLink: 'hcmLink',
-		documentMessage: 'documentMessage'
+		documentMessage: 'documentMessage',
+		operationFailure: 'operationFailure'
 	});
 	class DocumentSend extends main_core_events.EventEmitter {
 		events = Object.freeze({
@@ -274,7 +750,16 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		#analytics;
 		#hcmLinkPartyChecker = null;
 		#provider = null;
-		constructor(documentSendConfig) {
+		#wizardOperation;
+		#restorePromise = Promise.resolve(null);
+		#restoreDocumentIdsKey = null;
+		#restoreDocumentIds = [];
+		#restoreGeneration = 0;
+		#restoreError = null;
+		#hasRestoredOperation = false;
+		#failedOperationRequestId = null;
+		#recipientSelection = null;
+		constructor(documentSendConfig, dependencies = {}) {
 			super();
 			this.setEventNamespace('BX.Sign.V2.B2e.DocumentSend');
 			this.#items.company = new Item({
@@ -325,6 +810,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.#documentMode = documentMode;
 			this.#initiatedByType = initiatedByType;
 			this.#templateFolderId = templateFolderId;
+			this.#wizardOperation = dependencies.wizardOperation ?? new WizardOperation();
 			this.#ui.employeesTitle = main_core.Tag.render`
 			<p class="sign-b2e-send__party_signing-employees">
 				${main_core.Loc.getMessage('SIGN_SEND_SIGNING_EMPLOYEES', {
@@ -345,6 +831,8 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					api: new sign_v2_api.Api()
 				});
 				this.#hcmLinkPartyChecker.subscribe('updateValidation', event => this.#onHcmLinkCheckerUpdateValidation(event));
+				// The composition of the members belongs to the wizard above, so the request is passed on.
+				this.#hcmLinkPartyChecker.subscribe('memberRemovedFromSigning', event => this.emit('memberRemovedFromSigning', event.getData()));
 			}
 			if (!this.#isTemplateMode()) {
 				this.#dateTimeLimitSelector = new sign_v2_datetimeLimitSelector.DatetimeLimitSelector();
@@ -387,6 +875,17 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				});
 			});
 			this.#documentData = documentData;
+			if (!this.#isTemplateMode()) {
+				const documentIds = [...documentData.values()].map(({
+					id
+				}) => id);
+				const documentIdsKey = [...documentIds].sort((left, right) => left - right).join(':');
+				if (documentIdsKey !== this.#restoreDocumentIdsKey) {
+					this.#restoreDocumentIdsKey = documentIdsKey;
+					this.#restoreDocumentIds = [...documentIds];
+					this.#startRestore();
+				}
+			}
 			const uids = [...documentData.values()].map(data => data.uid);
 			const lastUid = [...documentData.values()].pop().uid;
 			const documentGroupUids = [...documentData.keys()];
@@ -501,7 +1000,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			let usersLayout = null;
 			if (!this.#isTemplateMode()) {
 				usersLayout = main_core.Tag.render`
-				<div class="sign-b2e-settings__item">
+				<div class="sign-b2e-settings__item" data-testid="sign-document-send-party-employees">
 					<p class="sign-b2e-settings__item_title">
 						${main_core.Loc.getMessage('SIGN_DOCUMENT_SEND_SECOND_PARTY')}
 					</p>
@@ -517,8 +1016,10 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				this.#itemsToHide.push(usersLayout);
 			}
 			const itemTitleText = this.#isTemplateMode() ? main_core.Loc.getMessage('SIGN_DOCUMENT_SEND_FIRST_PARTY_TEMPLATE') : main_core.Loc.getMessage('SIGN_DOCUMENT_SEND_FIRST_PARTY');
+			const representativeLayout = this.#items.representative.getLayout();
+			representativeLayout.dataset.testid = 'sign-document-send-party-representative';
 			const companyLayout = main_core.Tag.render`
-			<div class="sign-b2e-settings__item">
+			<div class="sign-b2e-settings__item" data-testid="sign-document-send-party-company">
 				<p class="sign-b2e-settings__item_title">
 					${itemTitleText}
 				</p>
@@ -537,7 +1038,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 						<span class="sign-b2e-send__company-items_shrunk sign-b2e-send__party-item-separator">
 							&#43;
 						</span>
-						${this.#items.representative.getLayout()}
+						${representativeLayout}
 					</div>
 				</div>
 				<div class="sign-b2e-send__config-container">
@@ -569,7 +1070,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					hint,
 					header
 				} = validationTitles[role];
-				const validationLayout = this.#getPartyLayout(header, hint, roleBlockLayout);
+				const validationLayout = this.#getPartyLayout(header, hint, roleBlockLayout, `sign-document-send-party-${role}`);
 				this.#itemsToHide.push(validationLayout);
 				main_core.Dom.append(validationLayout, layout);
 			});
@@ -579,7 +1080,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					${this.#items.reviewers.getLayout()}
 				</div>
 			`;
-				const reviewersLayout = this.#getPartyLayout(reviewerHeaderText, main_core.Loc.getMessage('SIGN_SEND_SIGNING_VALIDATION_TITLE_REVIEWER_MSGVER_1'), reviewerListLayout);
+				const reviewersLayout = this.#getPartyLayout(reviewerHeaderText, main_core.Loc.getMessage('SIGN_SEND_SIGNING_VALIDATION_TITLE_REVIEWER_MSGVER_1'), reviewerListLayout, 'sign-document-send-party-reviewers');
 				this.#itemsToHide.push(reviewersLayout);
 				main_core.Dom.append(reviewersLayout, layout);
 			}
@@ -591,19 +1092,27 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			if (!main_core.Type.isNull(documentMessageLayout)) {
 				main_core.Dom.append(documentMessageLayout, layout);
 			}
-			this.#progressContainer = main_core.Tag.render`<div class="send-b2e-progress-container"></div>`;
-			this.#progress.renderTo(this.#progressContainer);
-			this.#progressOverlay = this.#isTemplateMode() ? this.#getTemplateProgressOverlay() : this.#getProgressOverlay();
-			main_core.Dom.style(this.#progressOverlay, 'display', 'none');
-			this.emit('appendOverlay', {
-				overlay: this.#progressOverlay
-			});
+			this.prepareProgressOverlay();
 			sign_v2_helper.Hint.create(layout);
 			return layout;
 		}
-		#getPartyLayout(header, hint, layout) {
+		prepareProgressOverlay() {
+			if (!main_core.Type.isElementNode(this.#progressOverlay)) {
+				this.#progressContainer = main_core.Tag.render`<div class="send-b2e-progress-container"></div>`;
+				this.#progress.renderTo(this.#progressContainer);
+				this.#progressOverlay = this.#isTemplateMode() ? this.#getTemplateProgressOverlay() : this.#getProgressOverlay();
+				main_core.Dom.style(this.#progressOverlay, 'display', 'none');
+				this.emit('appendOverlay', {
+					overlay: this.#progressOverlay
+				});
+			}
+			if (this.#hasRestoredOperation) {
+				this.#showRestoredOperation();
+			}
+		}
+		#getPartyLayout(header, hint, layout, testId) {
 			return main_core.Tag.render`
-			<div class="sign-b2e-settings__item">
+			<div class="sign-b2e-settings__item" data-testid="${testId}">
 				<p class="sign-b2e-settings__item_title">
 					${header}
 				</p>
@@ -815,14 +1324,12 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					entityType: parties?.representative?.entityType
 				});
 			}
-			if (main_core.Type.isArrayFilled(parties?.employees)) {
-				this.#items.employees.setUserIds(parties?.employees.map(employee => {
-					return {
-						entityId: employee.entityId,
-						entityType: employee.entityType
-					};
-				}));
-			}
+			void this.#items.employees.setUserIds((parties?.employees ?? []).map(employee => {
+				return {
+					entityId: employee.entityId,
+					entityType: employee.entityType
+				};
+			}));
 			if (main_core.Type.isArrayFilled(parties?.validation)) {
 				const reviewerIdList = [];
 				parties.validation.forEach(party => {
@@ -850,6 +1357,23 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.#refreshView();
 			return this;
 		}
+
+		/**
+		 * The composition of the members changed under an open send step - somebody was removed from the
+		 * document while the step was on the screen. The list of the employees is built out of what the
+		 * server answers, so asking it again is enough whichever way the member was picked.
+		 *
+		 * Unlike setPartiesData(), an empty selection is a valid state here: it has to clear the list
+		 * instead of leaving it as it was.
+		 */
+		async refreshEmployees(employees) {
+			this.#partiesData = {
+				...this.#partiesData,
+				employees
+			};
+			await this.#items.employees.setUserIds(employees);
+			this.#refreshView();
+		}
 		async sendForSign() {
 			const api = new sign_v2_api.Api();
 			try {
@@ -861,36 +1385,159 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 
 				// the message must be stored before configure, otherwise invitations are sent without it
 				await this.#saveDocumentMessage(api);
-				this.#showProgressOverlay();
-				if (this.#isTemplateMode()) {
-					const documentTemplateId = this.documentData.values().next().value.templateUid;
-					const {
-						template: {
-							id: templateId
-						}
-					} = await api.template.completeTemplate(documentTemplateId, this.#templateFolderId);
-					this.emit('onTemplateComplete', {
-						templateId,
-						templateUid: documentTemplateId
-					});
-				} else if (this.#isGroupDocuments()) {
-					const groupId = this.#getGroupIdFromGroup();
-					const configureDocumentGroupPromise = api.configureDocumentGroup(groupId);
-					const groupCheckFillAndStartProgressPromise = this.#groupCheckFillAndStartProgress(groupId);
-					await Promise.all([configureDocumentGroupPromise, groupCheckFillAndStartProgressPromise]);
-				} else {
-					for (const [uid] of this.documentData) {
-						const configureDocumentPromise = api.configureDocument(uid);
-						const checkFillAndStartProgressPromise = this.#checkFillAndStartProgress(uid);
-						await Promise.all([configureDocumentPromise, checkFillAndStartProgressPromise]);
+				let restoredResponse = await this.#restorePromise;
+				if (this.#restoreError) {
+					this.#startRestore();
+					restoredResponse = await this.#restorePromise;
+				}
+				if (this.#restoreError) {
+					throw this.#restoreError;
+				}
+				if (restoredResponse) {
+					const successful = isWizardOperationSuccessful(restoredResponse);
+					if (successful) {
+						this.#showRestoredOperation();
+						return true;
 					}
+					return this.#handleWizardOperationResult(restoredResponse);
+				}
+				this.#showProgressOverlay();
+				const response = await runWizardOrLegacy(this.#wizardOperation, this.#getWizardOperationInput(), () => this.#runLegacyConfigure(api));
+				if (response) {
+					const result = await this.#wizardOperation.waitForCompletion(response, value => this.#progress.update(getWizardOperationProgress(value)));
+					return this.#handleWizardOperationResult(result);
 				}
 				return true;
 			} catch (ex) {
 				console.error(ex);
+				if (hasWizardErrorCode(ex, 'SIGN_WIZARD_COMPOSITION_CHANGED')) {
+					this.emit('compositionChanged');
+				}
 				this.#hideProgressOverlay();
 				this.emit('enableBack');
 				return false;
+			}
+		}
+		#handleWizardOperationResult(response) {
+			if (isWizardOperationSuccessful(response)) {
+				return true;
+			}
+			const shouldNotify = this.#failedOperationRequestId !== response.requestId;
+			this.#failedOperationRequestId = response.requestId;
+			this.#hasRestoredOperation = false;
+			this.#setCompletionBlocker(CompletionBlocker.operationFailure, true);
+			if (main_core.Type.isElementNode(this.#progressOverlay)) {
+				this.#hideProgressOverlay();
+			}
+			this.emit('enableBack');
+			if (shouldNotify) {
+				window.top.BX.UI.Notification.Center.notify({
+					content: main_core.Loc.getMessage('SIGN_JS_V2_API_ERROR_COMMON')
+				});
+			}
+			return false;
+		}
+		setRecipientComposition(selection) {
+			this.#recipientSelection = selection === null ? null : {
+				...selection,
+				signers: selection.signers.map(item => ({
+					...item
+				})),
+				recipients: selection.recipients.map(item => ({
+					...item
+				})),
+				deliveryMethods: [...selection.deliveryMethods]
+			};
+		}
+		cancelWizardOperation() {
+			this.#restoreGeneration += 1;
+			const disposeOperation = this.#wizardOperation.dispose;
+			disposeOperation.call(this.#wizardOperation);
+		}
+		#startRestore() {
+			this.#restoreGeneration += 1;
+			this.#restoreError = null;
+			this.#hasRestoredOperation = false;
+			this.#failedOperationRequestId = null;
+			if (this.#completionBlockers.has(CompletionBlocker.operationFailure)) {
+				this.#setCompletionBlocker(CompletionBlocker.operationFailure, false);
+			}
+			this.#restorePromise = this.#restoreWizardOperation([...this.#restoreDocumentIds], this.#restoreGeneration);
+		}
+		async #restoreWizardOperation(documentIds, generation) {
+			if (!sign_featureStorage.FeatureStorage.isHandOutWizardEnabled() || !main_core.Type.isFunction(this.#wizardOperation.restore)) {
+				return null;
+			}
+			try {
+				const response = await this.#wizardOperation.restore(documentIds);
+				if (generation !== this.#restoreGeneration) {
+					return null;
+				}
+				if (response) {
+					this.#hasRestoredOperation = true;
+					this.#showRestoredOperation();
+					const result = await this.#wizardOperation.waitForCompletion(response, value => this.#progress.update(getWizardOperationProgress(value)), () => generation === this.#restoreGeneration);
+					if (generation !== this.#restoreGeneration) {
+						return null;
+					}
+					this.#handleWizardOperationResult(result);
+					return result;
+				}
+				return null;
+			} catch (error) {
+				if (generation !== this.#restoreGeneration) {
+					return null;
+				}
+				this.#restoreError = error;
+				console.error(error);
+				return null;
+			}
+		}
+		#showRestoredOperation() {
+			if (!main_core.Type.isElementNode(this.#progressOverlay)) {
+				return;
+			}
+			this.emit('disableBack');
+			this.#showProgressOverlay(false);
+		}
+		#getWizardOperationInput() {
+			return {
+				documentIds: this.#getDocumentIds(),
+				signers: this.#recipientSelection?.signers ?? [],
+				recipients: this.#recipientSelection?.recipients ?? [],
+				excludeRejected: this.#recipientSelection?.excludeRejected ?? false,
+				includeExcluded: this.#recipientSelection?.includeExcluded ?? false,
+				enabled: this.#recipientSelection?.enabled === true,
+				deliveryMethods: this.#recipientSelection?.deliveryMethods ?? []
+			};
+		}
+		async #runLegacyConfigure(api) {
+			if (this.#isTemplateMode()) {
+				const documentTemplateId = this.documentData.values().next().value.templateUid;
+				const {
+					template: {
+						id: templateId
+					}
+				} = await api.template.completeTemplate(documentTemplateId, this.#templateFolderId);
+				this.emit('onTemplateComplete', {
+					templateId,
+					templateUid: documentTemplateId
+				});
+				return;
+			}
+			if (this.#isGroupDocuments()) {
+				const groupId = this.#getGroupIdFromGroup();
+				const configureDocumentGroupPromise = api.configureDocumentGroup(groupId);
+				const groupCheckFillAndStartProgressPromise = this.#groupCheckFillAndStartProgress(groupId);
+				await Promise.all([configureDocumentGroupPromise, groupCheckFillAndStartProgressPromise]);
+				return;
+			}
+			for (const [uid] of this.documentData) {
+				const configureDocumentPromise = api.configureDocument(uid);
+				const checkFillAndStartProgressPromise = this.#checkFillAndStartProgress(uid);
+
+				// eslint-disable-next-line no-await-in-loop
+				await Promise.all([configureDocumentPromise, checkFillAndStartProgressPromise]);
 			}
 		}
 		async #saveDocumentMessage(api) {
@@ -978,8 +1625,10 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			</div>
 		`;
 		}
-		#showProgressOverlay() {
-			this.#progress.update(0);
+		#showProgressOverlay(resetProgress = true) {
+			if (resetProgress) {
+				this.#progress.update(0);
+			}
 			this.emit('hidePreview');
 			this.#itemsToHide.forEach(item => main_core.Dom.hide(item));
 			main_core.Dom.style(this.#progressOverlay, 'display', 'flex');
@@ -1037,6 +1686,10 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 	}
 
 	exports.DocumentSend = DocumentSend;
+	exports.WizardOperation = WizardOperation;
+	exports.getWizardOperationProgress = getWizardOperationProgress;
+	exports.isWizardOperationSuccessful = isWizardOperationSuccessful;
+	exports.runWizardOrLegacy = runWizardOrLegacy;
 
 })(this.BX.Sign.V2.B2e = this.BX.Sign.V2.B2e || {}, BX, BX.Event, BX.Main, BX.Sign.V2, BX.Sign.V2.B2e, BX.Sign.V2.B2e, BX.Sign, BX, BX.UI.EntitySelector, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2, BX.Sign.V2, BX.UI, BX.UI.System.Input, BX.Sign, BX.Sign.V2.B2e);
 //# sourceMappingURL=document-send.bundle.js.map

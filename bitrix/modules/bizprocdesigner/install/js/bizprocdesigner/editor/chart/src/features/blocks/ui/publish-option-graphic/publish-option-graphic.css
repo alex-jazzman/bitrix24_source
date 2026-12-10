@@ -1,0 +1,11 @@
+/*
+ * The glyph of an item of the publish menu: an outline glyph in a column of its own, left of the text.
+ *
+ * Painted through the mask of the set: the glyph is filled by the background of the element, and the set
+ * takes that background from `--ui-icon-set__icon-color`. The colour is one and the same for the three
+ * cards - the items are told apart by their words and by the mark of the mode in force, not by the colour
+ * of a picture.
+ */
+.editor-chart-publish-option-graphic__icon {
+	--ui-icon-set__icon-color: var(--ui-color-accent-extra-darkblue);
+}

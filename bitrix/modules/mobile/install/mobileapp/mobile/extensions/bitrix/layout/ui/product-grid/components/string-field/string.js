@@ -7,6 +7,7 @@ jn.define('layout/ui/product-grid/components/string-field/string', (require, exp
 	const { stringify } = require('utils/string');
 	const { FocusContext } = require('layout/ui/product-grid/services/focus-context');
 	const { Haptics } = require('haptics');
+	const { Typography } = require('tokens');
 
 	/**
 	 * @class ProductGridStringField
@@ -140,7 +141,7 @@ jn.define('layout/ui/product-grid/components/string-field/string', (require, exp
 					style: {
 						flexDirection: 'row',
 						flexGrow: 1,
-						paddingTop: 11,
+						paddingTop: 15,
 					},
 					onClick: () => this.onClick(),
 					testId: this.testId,
@@ -185,7 +186,7 @@ jn.define('layout/ui/product-grid/components/string-field/string', (require, exp
 					text,
 					numberOfLines: 1,
 					style: {
-						fontSize: 17,
+						fontSize: Typography.text2.getValue().fontSize,
 						textAlign: this.textPosition,
 						color: AppTheme.colors.base3,
 						fontWeight: this.style.fontWeight || 'normal',
@@ -212,7 +213,7 @@ jn.define('layout/ui/product-grid/components/string-field/string', (require, exp
 				placeholder: this.props.placeholder || '',
 				keyboardType: this.props.keyboardType || 'default',
 				style: {
-					fontSize: 17,
+					fontSize: Typography.text2.getValue().fontSize,
 					textAlign: this.textPosition,
 					flexGrow: 1,
 					fontWeight: this.style.fontWeight || 'normal',
@@ -301,7 +302,7 @@ jn.define('layout/ui/product-grid/components/string-field/string', (require, exp
 						text: this.props.label,
 						style: {
 							color: AppTheme.colors.base4,
-							fontSize: 12,
+							...Typography.text6.getValue(),
 						},
 					}),
 				),

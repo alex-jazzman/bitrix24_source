@@ -135,28 +135,32 @@ export function insertExpression(input: ?HTMLElement, value: string): boolean
 
 /**
  * A value the window lifts into its own state whole: a chain of the flat model or a reference on its
- * own, both of which the calculator is prefilled with, or a reference carrying an output modifier,
- * which the modification mode is. These are what prefillFromValue reads back, so these are what the
- * user sees before Apply. Everything else - text around a formula, two formulas in a row, a function
- * call, a reference carrying a second modifier - the window shows as it is and never rewrites.
+ * own, both of which the calculator is prefilled with, a reference carrying an output modifier,
+ * which the modification mode is, or a call the tree of the Functions mode reads back. These are
+ * what prefillFromValue reads, so these are what the user sees before Apply. Everything else - text
+ * around a formula, two formulas in a row, a call the tree cannot express (`tree: null`), a
+ * reference carrying a second modifier - the window shows as it is and never rewrites.
  */
 function isBuilderValue(value: string): boolean
 {
 	const recognized = recognizeFieldValue(value);
 
-	return recognized.kind === 'draft' || recognized.kind === 'reference';
+	return (
+		recognized.kind === 'draft'
+		|| recognized.kind === 'reference'
+		|| (recognized.kind === 'function' && recognized.tree !== null)
+	);
 }
 
 /**
  * Write what the builder assembled into the field. The whole value is replaced when the window has
  * lifted both sides into its own state: applying a second time then leaves the field with the one
- * formula instead of appending another one after it, and a chain grown out of the reference the
- * value picker left in the field takes the place of that reference instead of standing next to it.
- * Both of those are values no mode could read back, and where the second one lands would be decided
- * by the caret of a field nobody has typed in.
- * Otherwise the value is inserted at the caret: a field holding text of its own must keep it, and
- * a function call of the Functions mode goes where the caret stands, wherever the field value came
- * from.
+ * formula instead of appending another one after it, and a formula grown out of the reference the
+ * value picker left in the field - a chain of the calculator or a call of the tree - takes the place
+ * of that reference instead of standing next to it. Both of those are values no mode could read
+ * back, and where the second one lands would be decided by the caret of a field nobody has typed in.
+ * Otherwise the value is inserted at the caret: a field holding text of its own must keep it, and so
+ * must a formula the window could only show as it is.
  * Returns true when the value was written.
  */
 export function applyExpression(input: ?HTMLElement, value: string): boolean

@@ -1,6 +1,6 @@
 <?php
-$MESS["M_DISK_COLLAB_FILES_EMPTY_DESCRIPTION"] = "This view will show the files sent to the collab's chat, tasks and calendar.";
-$MESS["M_DISK_COLLAB_FILES_EMPTY_TITLE"] = "Collab files";
+$MESS["M_DISK_COLLAB_FILES_EMPTY_DESCRIPTION"] = "This view will show the files sent to the project's chat, tasks and calendar.";
+$MESS["M_DISK_COLLAB_FILES_EMPTY_TITLE"] = "Project files";
 $MESS["M_DISK_COMMON_ERROR_OK"] = "OK";
 $MESS["M_DISK_COMMON_READ_MORE"] = "Learn more";
 $MESS["M_DISK_EMPTY_FOLDER_TITLE"] = "No files here";
@@ -21,5 +21,5 @@ $MESS["M_DISK_SHARED_FILES_EMPTY_DESCRIPTION"] = "This view will show company fi
 $MESS["M_DISK_SHARED_FILES_EMPTY_TITLE"] = "Company files";
 $MESS["M_DISK_STORAGE_LOAD_ERROR_TEXT"] = "Please try again later. If the problem persists, contact your Bitrix24 administrator.";
 $MESS["M_DISK_STORAGE_LOAD_ERROR_TITLE"] = "Storage is temporarily unavailable";
-$MESS["M_DISK_UPLOAD_BUTTON_FOR_COLLABER_AHA_MOMENT"] = "Add files and discuss them \nwith collab members";
-$MESS["M_DISK_UPLOAD_IS_POSSIBLE_ONLY_TO_COLLAB_DIR"] = "Open the collab folder to add files.";
+$MESS["M_DISK_UPLOAD_BUTTON_FOR_COLLABER_AHA_MOMENT"] = "Add files and discuss them \nwith project members";
+$MESS["M_DISK_UPLOAD_IS_POSSIBLE_ONLY_TO_COLLAB_DIR"] = "Open the project folder to add files.";

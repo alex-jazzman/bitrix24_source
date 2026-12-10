@@ -36,9 +36,14 @@ export const DropArea = {
 		{
 			return this.$store.getters['chats/get'](this.dialogId, true);
 		},
+		// the panel shows up for a chat that only carries personal marks too, so the offset counts both
 		hasPinnedMessages(): boolean
 		{
-			return this.$store.getters['messages/pin/getPinned'](this.dialog.chatId).length > 0;
+			const { chatId } = this.dialog;
+			const hasCommonPins = this.$store.getters['messages/pin/hasPinned'](chatId);
+			const hasPersonalPins = this.$store.getters['messages/pin/hasPersonalPinned'](chatId);
+
+			return hasCommonPins || hasPersonalPins;
 		},
 		dropAreaStyles(): {[top: string]: string}
 		{

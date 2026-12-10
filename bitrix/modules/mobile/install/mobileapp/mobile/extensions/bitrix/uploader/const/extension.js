@@ -6,6 +6,7 @@ jn.define('uploader/const', (require, exports, module) => {
 		FILE_CREATED: 'onfilecreated',
 		FILE_CREATED_FAILED: 'onerrorfilecreate',
 		FILE_UPLOAD_PROGRESS: 'onprogress',
+		FILE_PROCESSING_PROGRESS: 'onfileprocessingprogress',
 		FILE_UPLOAD_START: 'onloadstart',
 		FILE_UPLOAD_FAILED: 'onfileuploadfailed',
 		FILE_READ_ERROR: 'onfilereaderror',

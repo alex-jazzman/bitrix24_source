@@ -3,6 +3,7 @@ import { BuilderModel } from 'ui.vue3.vuex';
 
 import { Core } from 'im.v2.application.core';
 
+import { clearPanelChat, isStaleAfterHistoryCleanup, revertHistoryBorder } from '../../../utils/history-border';
 import { formatFieldsWithConfig } from '../../../utils/validate';
 import { sidebarMeetingFieldsConfig } from './format/field-config';
 
@@ -38,6 +39,7 @@ export class MeetingsModel extends BuilderModel
 			collection: {},
 			collectionSearch: {},
 			historyLimitExceededCollection: {},
+			historyBorderCollection: {},
 		};
 	}
 
@@ -144,7 +146,13 @@ export class MeetingsModel extends BuilderModel
 			/** @function sidebar/meetings/set */
 			set: (store, payload) => {
 				const { chatId, meetings, hasNextPage, lastId, isHistoryLimitExceeded = false } = payload;
-				if (!Type.isNumber(chatId))
+				if (!Type.isArray(meetings) || !Type.isNumber(chatId))
+				{
+					return;
+				}
+
+				const preparedMeetings = this.prepareMeetings(meetings);
+				if (isStaleAfterHistoryCleanup(store.state, chatId, preparedMeetings))
 				{
 					return;
 				}
@@ -160,15 +168,20 @@ export class MeetingsModel extends BuilderModel
 					store.commit('setLastId', { chatId, lastId });
 				}
 
-				meetings.forEach((meeting) => {
-					const preparedMeeting = { ...this.getElementState(), ...this.formatFields(meeting) };
-					store.commit('add', { chatId, meeting: preparedMeeting });
+				preparedMeetings.forEach((meeting) => {
+					store.commit('add', { chatId, meeting });
 				});
 			},
 			/** @function sidebar/meetings/setSearch */
 			setSearch: (store, payload: MeetingsPayload) => {
 				const { chatId, meetings, hasNextPage, lastId, isHistoryLimitExceeded = false } = payload;
 				if (!Type.isNumber(chatId))
+				{
+					return;
+				}
+
+				const preparedMeetings = this.prepareMeetings(meetings);
+				if (isStaleAfterHistoryCleanup(store.state, chatId, preparedMeetings))
 				{
 					return;
 				}
@@ -184,9 +197,8 @@ export class MeetingsModel extends BuilderModel
 					store.commit('setLastIdSearch', { chatId, lastId });
 				}
 
-				meetings.forEach((meeting) => {
-					const preparedMeeting = { ...this.getElementState(), ...this.formatFields(meeting) };
-					store.commit('addSearch', { chatId, meeting: preparedMeeting });
+				preparedMeetings.forEach((meeting) => {
+					store.commit('addSearch', { chatId, meeting });
 				});
 			},
 			/** @function sidebar/meetings/delete */
@@ -207,6 +219,16 @@ export class MeetingsModel extends BuilderModel
 			/** @function sidebar/meetings/clearSearch */
 			clearSearch: (store) => {
 				store.commit('clearSearch', {});
+			},
+			/** @function sidebar/meetings/revertHistoryBorder */
+			revertHistoryBorder: (store, payload: {chatId: number, expectedLastId: number, lastId: ?number}) => {
+				store.commit('revertHistoryBorder', payload);
+			},
+			/** @function sidebar/meetings/clear */
+			clear: (store, payload: {chatId: number, lastId?: number}) => {
+				const { chatId, lastId } = payload;
+
+				store.commit('clear', { chatId, lastId });
 			},
 		};
 	}
@@ -301,7 +323,22 @@ export class MeetingsModel extends BuilderModel
 
 				state.historyLimitExceededCollection[chatId] = isHistoryLimitExceeded;
 			},
+			revertHistoryBorder: (state, payload: {chatId: number, expectedLastId: number, lastId: ?number}) => {
+				const { chatId, expectedLastId, lastId } = payload;
+
+				revertHistoryBorder(state, chatId, expectedLastId, lastId);
+			},
+			clear: (state, payload: {chatId: number, lastId?: number}) => {
+				clearPanelChat(state, payload);
+			},
 		};
+	}
+
+	prepareMeetings(meetings: JsonObject[]): ImModelSidebarMeetingItem[]
+	{
+		return meetings.map((meeting) => {
+			return { ...this.getElementState(), ...this.formatFields(meeting) };
+		});
 	}
 
 	formatFields(fields: JsonObject): JsonObject

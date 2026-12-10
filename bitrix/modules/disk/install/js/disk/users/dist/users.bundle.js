@@ -130,12 +130,14 @@ this.BX = this.BX || {};
 		items = new Map();
 		options = {};
 		observationReleases = new Set();
+		lastPageRows = [];
 		constructor(data, paginationCallback, options) {
 			this.options = options || {};
 			data.forEach(this.addItem.bind(this));
 			this.renderFirst();
 			this.pagination = new Pagination(paginationCallback);
-			this.pagination.subscribe('onGetPage', this.onGetPage.bind(this));
+			// the emitter wraps the page into an event, and onGetPage() expects the page itself
+			this.pagination.subscribe('onGetPage', event => this.onGetPage(event.getData()));
 			this.pagination.subscribe('onEndPage', this.onEndPage.bind(this));
 			repo.push(this);
 		}
@@ -355,12 +357,15 @@ this.BX = this.BX || {};
 				if (this.pagination.isFinished()) {
 					return res;
 				}
+				const button = document.createElement('button');
 				const onclick = this.getNextPage.bind(this);
-				res.className = 'disk-active-user-popup-box-pagination-loader';
-				res.innerHTML = main_core.Loc.getMessage('JS_DISK_USERS_PAGINATION');
-				res.addEventListener('click', onclick);
-				this.observeOnce(res, onclick);
-				return res;
+				button.type = 'button';
+				button.className = 'disk-active-user-popup-box-pagination-loader';
+				button.dataset.testid = 'disk-active-user-popup-more';
+				button.textContent = main_core.Loc.getMessage('JS_DISK_USERS_PAGINATION');
+				button.addEventListener('click', onclick);
+				this.observeOnce(button, onclick);
+				return button;
 			});
 		}
 		/**
@@ -380,10 +385,13 @@ this.BX = this.BX || {};
 		onGetPage({
 			data
 		}) {
+			this.lastPageRows = [];
 			if (main_core.Type.isArray(data)) {
 				data.forEach(item => {
 					const user = this.addItem(item);
-					this.getPopupUsersContainer().appendChild(this.renderPopupUser(user));
+					const row = this.renderPopupUser(user);
+					this.lastPageRows.push(row);
+					this.getPopupUsersContainer().appendChild(row);
 				});
 			}
 		}
@@ -394,7 +402,26 @@ this.BX = this.BX || {};
 			if (this.loader) {
 				this.loader.hide();
 			}
-			this.getPopupUsersEndBlock().style.display = 'none';
+			const endBlock = this.getPopupUsersEndBlock();
+			if (endBlock.contains(document.activeElement)) {
+				this.focusLastPage();
+			}
+			endBlock.style.display = 'none';
+		}
+		/**
+		 * The "more" button hides itself after the last page, so the focus it holds would fall to the body.
+		 *
+		 * @private
+		 */
+		focusLastPage() {
+			const firstLink = this.lastPageRows.find(row => row.tagName === 'A');
+			if (firstLink) {
+				firstLink.focus();
+				return;
+			}
+			const container = this.getPopupUsersContainer();
+			container.setAttribute('tabindex', '-1');
+			container.focus();
 		}
 		/**
 		 * @public

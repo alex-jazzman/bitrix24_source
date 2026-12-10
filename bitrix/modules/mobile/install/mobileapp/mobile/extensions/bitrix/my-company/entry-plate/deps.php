@@ -7,6 +7,7 @@ return [
 		'loc',
 		'more-menu/ref-registry',
 		'my-company',
+		'my-company/analytics',
 		'tokens',
 		'ui-system/blocks/badges/counter',
 		'ui-system/blocks/icon',

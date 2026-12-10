@@ -437,7 +437,11 @@ $splitExpandLeftSuffix = [
 			continue;
 		}
 		?><div data-tab-id="<?=htmlspecialcharsbx($tabID)?>" class="<?=$className?>" <?=$styleString?>>
-			<div class="crm-entity-card-container"><?=$mainTabHTML?></div>
+			<div class="crm-entity-card-container"><?=$mainTabHTML?><?
+				// The sales intelligence banner belongs to the fields column: printed under both columns,
+				// it followed the timeline down as activities were added (Mantis 152096).
+				$APPLICATION->IncludeComponent('bitrix:crm.tracking.entity.details', '', []);
+			?></div>
 			<div class="crm-entity-stream-container"><?
 				$APPLICATION->IncludeComponent(
 					"bitrix:crm.timeline",
@@ -461,7 +465,6 @@ $splitExpandLeftSuffix = [
 
 			?></div>
 			<div style="clear: both;"></div>
-			<?$APPLICATION->IncludeComponent('bitrix:crm.tracking.entity.details', '', []);?>
 		</div><?
 	}
 	?></div><?
@@ -501,6 +504,7 @@ $tabs = array_map(static function(array $tab) {
 
 			BX.Crm.EntityDetailManager.entityListUrls = <?=CUtil::PhpToJSObject($arResult['ENTITY_LIST_URLS'])?>;
 			BX.CrmEntityManager.entityCreateUrls = <?=CUtil::PhpToJSObject($arResult['ENTITY_CREATE_URLS'])?>;
+			BX.CrmEntityManager.entityCreateByForm = <?=CUtil::PhpToJSObject($arResult['ENTITY_CREATE_BY_FORM'])?>;
 
 			BX.Crm.EntityDetailFactory.create(
 				"<?=CUtil::JSEscape($guid)?>",

@@ -18,7 +18,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				templateUserFieldScheme: params.templateUserFieldScheme,
 				fullCardWidth: params.userOptions.fullCard?.cardWidth,
 				taskListOptions: params.userOptions.fullCard?.taskListOptions ? JSON.parse(params.userOptions.fullCard.taskListOptions) : undefined,
-				filesViewMode: params.userOptions.filesViewMode || 'tile'
+				filesViewMode: params.userOptions.filesViewMode || 'tile',
+				hideCompleted: {
+					task: params.userOptions.hideCompleted?.task ?? false,
+					template: params.userOptions.hideCompleted?.template ?? false
+				}
 			});
 		}
 		getName() {
@@ -59,7 +63,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					showSubTasks: true,
 					showSubTemplates: true
 				}),
-				filesViewMode: this.getVariable('filesViewMode', 'tile')
+				filesViewMode: this.getVariable('filesViewMode', 'tile'),
+				hideCompleted: this.getVariable('hideCompleted', {
+					task: false,
+					template: false
+				})
 			};
 		}
 		getGetters() {
@@ -109,7 +117,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				/** @function interface/taskListOptions */
 				taskListOptions: state => state.taskListOptions,
 				/** @function interface/filesViewMode */
-				filesViewMode: state => state.filesViewMode
+				filesViewMode: state => state.filesViewMode,
+				/** @function interface/hideCompleted */
+				hideCompleted: state => state.hideCompleted
 			};
 		}
 		getActions() {
@@ -184,6 +194,16 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				/** @function interface/updateFilesViewMode */
 				updateFilesViewMode: (store, filesViewMode) => {
 					store.commit('setFilesViewMode', filesViewMode);
+				},
+				/** @function interface/setHideCompleted */
+				setHideCompleted: (store, {
+					entityType,
+					hide
+				}) => {
+					store.commit('setHideCompleted', {
+						entityType,
+						hide
+					});
 				}
 			};
 		}
@@ -253,6 +273,15 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				},
 				setFilesViewMode: (state, filesViewMode) => {
 					state.filesViewMode = filesViewMode;
+				},
+				setHideCompleted: (state, {
+					entityType,
+					hide
+				}) => {
+					state.hideCompleted = {
+						...state.hideCompleted,
+						[entityType]: hide
+					};
 				}
 			};
 		}

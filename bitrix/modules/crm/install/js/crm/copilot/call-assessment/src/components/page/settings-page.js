@@ -1,22 +1,13 @@
 import { NameService } from 'crm.ai.name-service';
-import { Extension } from 'main.core';
 import { BaseEvent } from 'main.core.events';
 import { InfoHelper } from 'ui.info-helper';
 
 import 'ui.forms';
-import { TypeSelector } from '../common/availability/type-selector';
-import { availabilityType as availabilityTypeList } from '../enum/availability-type';
-import { TimePeriod as TimePeriodValidator } from './../../validator/time-period';
 
 import { BasePage } from './base-page';
 
 export const SettingsPage = {
 	extends: BasePage,
-	components: {
-		TypeSelector,
-	},
-
-	timePeriodValidator: null,
 	data(): Object
 	{
 		let currentAutoCheckTypeId = 0;
@@ -29,15 +20,7 @@ export const SettingsPage = {
 			id: 'settings',
 			callTypeId: this.data.callTypeId ?? 1,
 			autoCheckTypeId: currentAutoCheckTypeId,
-			availabilityType: this.data.availabilityType ?? availabilityTypeList.always_active,
-			availabilityData: this.data.availabilityData ?? [],
-			timePeriodError: null,
 		};
-	},
-
-	created(): void
-	{
-		this.timePeriodValidator = new TimePeriodValidator();
 	},
 
 	methods: {
@@ -46,8 +29,6 @@ export const SettingsPage = {
 			return {
 				callTypeId: this.callTypeId,
 				autoCheckTypeId: this.autoCheckTypeId,
-				availabilityType: this.availabilityType,
-				availabilityData: this.$refs.typeSelector?.getAvailabilityData() ?? [],
 			};
 		},
 
@@ -71,52 +52,6 @@ export const SettingsPage = {
 				});
 			}
 		},
-
-		onAvailabilityTypeChange(data: Object): void
-		{
-			this.availabilityType = data.availabilityType;
-
-			this.timePeriodError = null;
-		},
-
-		onAvailabilityDataChange(data: Object): void
-		{
-			// @todo: setup "availabilityData" data here in the future if needed
-			// const { availabilityType, availabilityTypeData, updatedRow } = data;
-
-			this.validate();
-			this.onValidationFailed();
-		},
-
-		validate(): boolean
-		{
-			if (this.availabilityType === availabilityTypeList.custom)
-			{
-				const data = this.$refs.typeSelector?.getAvailabilityData() ?? [];
-				const invalidItems = data.filter((item: Object) => {
-					return !this.timePeriodValidator.validate(item.startPoint, item.endPoint);
-				});
-
-				return invalidItems.length === 0;
-			}
-
-			return true;
-		},
-
-		onValidationFailed(): void
-		{
-			this.timePeriodError = this.timePeriodValidator.getError();
-		},
-	},
-
-	created()
-	{
-		this.timePeriodValidator = new TimePeriodValidator();
-	},
-
-	mounted()
-	{
-		this.$refs.typeSelector?.setAvailabilityData(this.availabilityData);
 	},
 
 	computed: {
@@ -208,21 +143,6 @@ export const SettingsPage = {
 		{
 			return this.settings.baas?.aiPackagesEmptySliderCode ?? null;
 		},
-
-		pageSectionSettingsAvailability(): string
-		{
-			return this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PAGE_SETTINGS_AVAILABILITY');
-		},
-
-		pageSectionSettingsAvailabilityDescription(): string
-		{
-			return this.$Bitrix.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PAGE_SETTINGS_AVAILABILITY_DESCRIPTION', NameService.copilotNameReplacement());
-		},
-
-		isCallAssessmentAvailabilityEnabled(): boolean
-		{
-			return Extension.getSettings('crm.copilot.call-assessment').get('callAssessmentAvailabilityEnabled');
-		},
 	},
 
 	// language=Vue
@@ -285,28 +205,6 @@ export const SettingsPage = {
 						</div>
 						<div class="crm-copilot__call-assessment_page-section-body-field-description">
 							{{ pageSectionSettingsCheckDescription }}
-						</div>
-					</div>
-				</div>
-
-				<div
-					v-if="isCallAssessmentAvailabilityEnabled"
-					class="crm-copilot__call-assessment_page-section-body"
-				>
-					<div class="crm-copilot__call-assessment_page-section-body-field">
-						<label>{{ pageSectionSettingsAvailability }}</label>
-						<TypeSelector
-							ref="typeSelector"
-							:availabilityType="availabilityType"
-							:readOnly="readOnly"
-							@typeChange="onAvailabilityTypeChange"
-							@dataChange="onAvailabilityDataChange"
-						/>
-						<div class="crm-copilot__call-assessment_page-section-body-field-description">
-							{{ pageSectionSettingsAvailabilityDescription }}
-						</div>
-						<div v-if="timePeriodError" class="crm-copilot__call-assessment_page-section-body-field-error">
-							{{ timePeriodError }}
 						</div>
 					</div>
 				</div>

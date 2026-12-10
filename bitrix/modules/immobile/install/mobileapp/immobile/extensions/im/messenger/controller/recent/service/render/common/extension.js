@@ -17,6 +17,7 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 	const { RecentEventType } = require('im/messenger/controller/recent/const');
 	const { RecentSection } = require('im/messenger/controller/recent/service/render/lib/section');
 	const { RecentItemType } = require('im/messenger/controller/recent/service/render/lib/convertor/const');
+	const { createFolderPinPredicate } = require('im/messenger/controller/recent/service/lib/folder-pin');
 
 	/**
 	 * Upper bound of idling under an active coalescing scope: even without composition changes the
@@ -27,18 +28,39 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 
 	/**
 	 * @desc Types of the rows the list injects into the collection itself and which never arrive in
-	 * a content set: the pagination loader and the invite banner. Both must leave both sides of the
-	 * ALG-05 comparison, otherwise the collection differs from an incoming set by their number alone
-	 * and the full replace is performed on every pass.
-	 * The active call row and the parent pseudo row are deliberately not here: both do arrive in the
-	 * incoming set (`vuex/chat` prepends the call list, `vuex/nested-list` the parent row), so
-	 * dropping them would hide changes of their own content.
-	 * The invite type is spelled out here the same way `cache/shared-storage/recent` spells it, and
-	 * for the same reason: neither file may take a dependency on a sibling service of the recent
-	 * controller. Keep the two lists in step.
+	 * a content set: the pagination loader, the invite banner, the active call row and the empty
+	 * state row. All of them must leave both sides of the ALG-05 comparison, otherwise the
+	 * collection differs from an incoming set by their number alone and the full replace is
+	 * performed on every pass.
+	 * The call rows reach every full replace from the provider the `active-call` service of the tab
+	 * registers, and the `empty-state` service puts its row back after `fullReplaceCompleted`, so no
+	 * incoming set carries them either.
+	 * The parent pseudo row is deliberately not here: it does arrive in the incoming set
+	 * (`vuex/nested-list` prepends it), so dropping it would hide changes of its own content.
+	 * The snapshot of the quick start gets the collection without the rows of this set. The cache
+	 * `cache/shared-storage/recent` drops the loader, the call row and the invite banner once more
+	 * by itself and spells the invite type out the same way, for the same reason: neither file may
+	 * take a dependency on a sibling service of the recent controller.
 	 * @type {Set<string>}
 	 */
-	const SELF_INJECTED_ROW_TYPES = new Set([RecentItemType.loader, 'invite']);
+	const SELF_INJECTED_ROW_TYPES = new Set([
+		RecentItemType.loader,
+		RecentItemType.call,
+		RecentItemType.emptyState,
+		'invite',
+	]);
+
+	/**
+	 * @desc Types of the self-injected rows whose operations outlive a replaced queue: their owners
+	 * send an operation once, so a dropped one would never show the row of a call that has started or
+	 * would leave the row of a finished one on the screen. The loader and the invite banner are not
+	 * kept: their owners put them in again on the next page and on the next size change.
+	 * @type {Set<string>}
+	 */
+	const KEPT_ROW_TYPES = new Set([
+		RecentItemType.call,
+		RecentItemType.emptyState,
+	]);
 
 	/**
 	 * @desc Ids of the items of one queue operation, in the form both the queue index and the
@@ -47,6 +69,12 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 	 * @return {Array<string>}
 	 */
 	const getItemIds = (itemList) => itemList.map((item) => String(item.id));
+
+	/**
+	 * @param {RecentQueueItem} queueItem an upsert of prepared rows or a removal
+	 * @return {Array<string>}
+	 */
+	const getOperationIds = (queueItem) => queueItem.ids ?? getItemIds(queueItem.preparedItems ?? queueItem.items);
 
 	/**
 	 * @param {object} target
@@ -115,6 +143,26 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 		 * @type {Set<string>}
 		 */
 		#queuedItemIds = new Set();
+		/**
+		 * @desc Ids of the active call rows in the collection. The helpers that change the collection
+		 * keep it in step, so the size without these rows is read without walking the collection.
+		 * @type {Set<string>}
+		 */
+		#callRowIds = new Set();
+		/**
+		 * @desc Ids of the empty state rows in the collection, kept in step the same way: the row
+		 * stands in for the absent content, so it must never be read as content itself.
+		 * @type {Set<string>}
+		 */
+		#emptyStateRowIds = new Set();
+		/** @type {Set<SelfInjectedRowProvider>} */
+		#selfInjectedRowProviders = new Set();
+		/** @type {boolean} the native set has been replaced whole in the current pass */
+		#hasReplacedNativeSet = false;
+		/** @type {number|null} */
+		#lastEmittedSizeWithoutCallRows = null;
+		/** @type {number|null} */
+		#lastEmittedCallRowCount = null;
 		#idleGuardTimerId = null;
 		#coalescingIdleLimitMs = COALESCING_IDLE_LIMIT_MS;
 		/** @type {Promise<void>} */
@@ -139,7 +187,7 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 		{
 			this.sections = this.props.sections ?? [];
 			this.defaultSection = this.props.defaultSection ?? '';
-			this.itemOptions = this.props.itemOptions ?? {};
+			this.itemOptions = this.#createItemOptions();
 			this.#coalescingIdleLimitMs = this.props.coalescingIdleLimitMs ?? COALESCING_IDLE_LIMIT_MS;
 			this.#convertToRecentItems = require(this.props.convertorExtension);
 			this.#serviceRowIds = new Set(
@@ -165,6 +213,59 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 			/** @type {Array<Function>} */
 			this.afterRenderCallbackList = [];
 			this.lastEmittedItemCollectionSize = null;
+		}
+
+		/**
+		 * Converts a batch, rebuilding the options first: the folder behind the tab is resolved from
+		 * the store, and the layout of folders changes while the list lives. Resolved once per batch
+		 * and not per row - the elements of one batch must answer the pin by one and the same source.
+		 *
+		 * @param {Array<RecentModelState>} items
+		 * @return {Array<RecentItem>}
+		 */
+		#convert(items)
+		{
+			this.refreshItemOptions();
+
+			return this.#convertToRecentItems(items);
+		}
+
+		/**
+		 * Rebuilds the options of the conversion from the current state of the store. Called before
+		 * every conversion and not once at init: the layout of folders arrives after the services of
+		 * the tab are built on every cold start, and options fixed at init would keep handing over
+		 * "no folder" long after the folder is there.
+		 */
+		refreshItemOptions()
+		{
+			this.itemOptions = this.#createItemOptions();
+		}
+
+		/**
+		 * The options the tab declares, plus the folder pin predicate when the list of the tab has a
+		 * folder-scoped source of the pin. Without the predicate a row keeps reading its general pin
+		 * flag, so this is the only place where the source of the pin is decided.
+		 *
+		 * The predicate closes over the folder of the tab, and the layout of folders can arrive later
+		 * than the services of the tab are built - the usual cold start. So "no predicate" must mean
+		 * "no folder yet" and not "no folder ever": #convert rebuilds this before every conversion.
+		 *
+		 * The rules of the muted folders go along as a snapshot taken once per batch: every row asks
+		 * whether it is muted, and building the rules walks all the folders. The row takes the snapshot
+		 * out of its options, so it never reaches the native item.
+		 *
+		 * @return {CommonRenderServiceProps['itemOptions']}
+		 */
+		#createItemOptions()
+		{
+			const muteRuleSet = serviceLocator.get('core').getStore().getters['folderModel/getMuteRuleSet']();
+			const isPinnedInFolder = createFolderPinPredicate(this.props.folderId);
+			if (!isPinnedInFolder)
+			{
+				return { ...this.props.itemOptions, muteRuleSet };
+			}
+
+			return { ...this.props.itemOptions, isPinnedInFolder, muteRuleSet };
 		}
 
 		async onUiReady(ui)
@@ -307,6 +408,29 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 		}
 
 		/**
+		 * @desc Leaves out the active call rows and the empty state row: a call in progress is shown
+		 * in every tab and says nothing about the content of this one, and the empty state row only
+		 * stands in for the absent content - counted, it would make the empty state service see
+		 * content of its own making. The loaders and the invite banner stay counted, the same way
+		 * getItemCollectionSize counts them.
+		 * @return {number}
+		 */
+		getItemCollectionSizeWithoutCallRows()
+		{
+			return this.itemCollection.size - this.#callRowIds.size - this.#emptyStateRowIds.size;
+		}
+
+		/**
+		 * @desc The empty state service picks between the overlay and its row by this number: the
+		 * native list keeps no overlay over rows.
+		 * @return {number}
+		 */
+		getCallRowCount()
+		{
+			return this.#callRowIds.size;
+		}
+
+		/**
 		 * @param {Array<RecentModelState|CallItemData|{id: string}>} itemList
 		 * @param {DeleteItemsOptions} [options]
 		 */
@@ -336,14 +460,35 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 
 		setItems(itemList, options)
 		{
-			this.queue.setItems(itemList, options);
-			this.#resetQueuedIds(getItemIds(itemList));
+			const keptOperations = this.#collectKeptOperations();
+			this.queue.setItems(itemList, options, keptOperations);
+			this.#resetQueuedIds(itemList, keptOperations);
 		}
 
 		setPreparedItems(itemList, options)
 		{
-			this.queue.setPreparedItems(itemList, options);
-			this.#resetQueuedIds(getItemIds(itemList));
+			const keptOperations = this.#collectKeptOperations();
+			this.queue.setPreparedItems(itemList, options, keptOperations);
+			this.#resetQueuedIds(itemList, keptOperations);
+		}
+
+		/**
+		 * @desc The rows of the provider go to the native list with every full replace, in the same
+		 * native call as the content: a row put back by a pass of its own would leave the screen in
+		 * between.
+		 * @param {SelfInjectedRowProvider} provider
+		 */
+		registerSelfInjectedRowProvider(provider)
+		{
+			this.#selfInjectedRowProviders.add(provider);
+		}
+
+		/**
+		 * @param {SelfInjectedRowProvider} provider
+		 */
+		unregisterSelfInjectedRowProvider(provider)
+		{
+			this.#selfInjectedRowProviders.delete(provider);
 		}
 
 		upsertItems(itemList, options)
@@ -557,12 +702,65 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 
 		/**
 		 * @desc The operation replaced the queue instead of joining it: setItems and setPreparedItems
-		 * drop everything standing there, so the ids of the dropped operations leave the index too.
-		 * @param {Array<string>} ids
+		 * drop everything standing there but the kept operations, so the ids of the dropped operations
+		 * leave the index too.
+		 * @param {Array<{id: string|number}>} itemList the rows of the replacing set
+		 * @param {Array<RecentQueueItem>} keptOperations
 		 */
-		#resetQueuedIds(ids)
+		#resetQueuedIds(itemList, keptOperations)
 		{
-			this.#queuedItemIds = new Set(ids);
+			const keptIds = keptOperations.flatMap((operation) => getOperationIds(operation));
+			this.#queuedItemIds = new Set([...getItemIds(itemList), ...keptIds]);
+		}
+
+		/**
+		 * @desc The operations of the rows of KEPT_ROW_TYPES in the queue about to be replaced, narrowed
+		 * to those rows. They go on after the set: a skipped full replace leaves the screen as it was,
+		 * so they still apply, and a native one supersedes them.
+		 * @return {Array<RecentQueueItem>}
+		 */
+		#collectKeptOperations()
+		{
+			return this.queue.getValues()
+				.map((queueItem) => this.#narrowToKeptRows(queueItem))
+				.filter(Boolean)
+			;
+		}
+
+		/**
+		 * @desc A removal is kept for a rendered row only: a row that is merely queued leaves with the
+		 * replaced queue anyway.
+		 * @param {RecentQueueItem} queueItem
+		 * @return {RecentQueueItem|null}
+		 */
+		#narrowToKeptRows(queueItem)
+		{
+			const keptItem = { ...queueItem, keptThroughReplace: true };
+			switch (queueItem.operation)
+			{
+				case QueueOperation.upsertPreparedItems:
+					keptItem.preparedItems = queueItem.preparedItems.filter((item) => KEPT_ROW_TYPES.has(item.type));
+					break;
+				case QueueOperation.removeItemsByIds:
+					keptItem.ids = queueItem.ids.filter((id) => this.#isKeptRowRendered(id));
+					break;
+				case QueueOperation.removeItems:
+					keptItem.items = queueItem.items.filter((item) => this.#isKeptRowRendered(String(item.id)));
+					break;
+				default:
+					return null;
+			}
+
+			return Type.isArrayFilled(getOperationIds(keptItem)) ? keptItem : null;
+		}
+
+		/**
+		 * @param {string} id
+		 * @return {boolean}
+		 */
+		#isKeptRowRendered(id)
+		{
+			return this.#callRowIds.has(id) || this.#emptyStateRowIds.has(id);
 		}
 
 		/**
@@ -604,7 +802,7 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 			if (!Type.isArrayFilled(queue))
 			{
 				this.#executeCallbackList(afterRenderCallbackList);
-				this.#emitItemCollectionSizeIfChanged();
+				this.#emitSizeSignalsIfChanged();
 
 				this.startWorker();
 
@@ -613,8 +811,16 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 
 			this.logger.log('renderItemsFromQueue: current queue', [...queue]);
 
+			this.#hasReplacedNativeSet = false;
 			for (const queueItem of queue)
 			{
+				// the call rows came with the replaced set from their provider, and the empty state row
+				// is decided anew after fullReplaceCompleted
+				if (queueItem.keptThroughReplace && this.#hasReplacedNativeSet)
+				{
+					continue;
+				}
+
 				const handler = this.handlerCollection[queueItem.operation];
 				if (!Type.isFunction(handler))
 				{
@@ -634,8 +840,13 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 				}
 			}
 
+			if (this.#hasReplacedNativeSet)
+			{
+				this.#emitFullReplaceCompleted();
+			}
+
 			this.#executeCallbackList(afterRenderCallbackList);
-			this.#emitItemCollectionSizeIfChanged();
+			this.#emitSizeSignalsIfChanged();
 
 			this.#updateQuickRecent();
 			this.startWorker();
@@ -663,6 +874,24 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 		#resetCollection()
 		{
 			this.itemCollection.clear();
+			this.#callRowIds.clear();
+			this.#emptyStateRowIds.clear();
+		}
+
+		/**
+		 * @param {Map<string, RecentItem>} collection
+		 */
+		#restoreCollection(collection)
+		{
+			this.#resetCollection();
+			this.#setItemsInCollection([...collection.values()]);
+		}
+
+		#emitSizeSignalsIfChanged()
+		{
+			this.#emitItemCollectionSizeIfChanged();
+			this.#emitItemCollectionSizeWithoutCallRowsIfChanged();
+			this.#emitCallRowCountIfChanged();
 		}
 
 		#emitItemCollectionSizeIfChanged()
@@ -679,13 +908,54 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 		}
 
 		/**
+		 * @desc Tracked apart from the raw size: one pass may add a call row and remove the last chat,
+		 * leaving the raw size as it was.
+		 */
+		#emitItemCollectionSizeWithoutCallRowsIfChanged()
+		{
+			const size = this.getItemCollectionSizeWithoutCallRows();
+			if (size !== this.#lastEmittedSizeWithoutCallRows)
+			{
+				this.logger.log('#emitItemCollectionSizeWithoutCallRowsIfChanged emit: ', size);
+
+				this.recentLocator.get('emitter')
+					.emit(RecentEventType.render.itemCollectionSizeWithoutCallRowsChanged, [size])
+				;
+
+				this.#lastEmittedSizeWithoutCallRows = size;
+			}
+		}
+
+		#emitCallRowCountIfChanged()
+		{
+			const count = this.getCallRowCount();
+			if (count !== this.#lastEmittedCallRowCount)
+			{
+				this.logger.log('#emitCallRowCountIfChanged emit: ', count);
+
+				this.recentLocator.get('emitter').emit(RecentEventType.render.callRowCountChanged, [count]);
+
+				this.#lastEmittedCallRowCount = count;
+			}
+		}
+
+		/**
 		 * @param {Array<RecentItem>} itemList
 		 */
 		#setItemsInCollection(itemList)
 		{
 			for (const item of itemList)
 			{
-				this.itemCollection.set(String(item.id), item);
+				const id = String(item.id);
+				this.itemCollection.set(id, item);
+				if (item.type === RecentItemType.call)
+				{
+					this.#callRowIds.add(id);
+				}
+				else if (item.type === RecentItemType.emptyState)
+				{
+					this.#emptyStateRowIds.add(id);
+				}
 			}
 		}
 
@@ -697,6 +967,8 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 			for (const id of itemIdList)
 			{
 				this.itemCollection.delete(id);
+				this.#callRowIds.delete(id);
+				this.#emptyStateRowIds.delete(id);
 			}
 		}
 
@@ -734,8 +1006,8 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 
 		/**
 		 * @desc A row the list injects into the collection itself and never receives in a content
-		 * set: the pagination loader and the invite banner. Such a row leaves both sides of the
-		 * ALG-05 comparison; every other row, the active call one included, stays in it.
+		 * set: the pagination loader, the invite banner, the active call row and the empty state row.
+		 * Such a row leaves both sides of the ALG-05 comparison; every other row stays in it.
 		 * Not the same question as the `isServiceRow` option of deleteItems (ALG-03): the parent
 		 * pseudo row of a nested tab is a service row for the composition safety valve and a content
 		 * row here, because it does arrive in the incoming set.
@@ -813,7 +1085,7 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 			} = queueItem;
 			this.logger.log('setItemsHandler', queueItem);
 
-			await this.#handleFullReplace(this.#convertToRecentItems(items));
+			await this.#handleFullReplace(this.#convert(items));
 		};
 
 		/**
@@ -831,7 +1103,9 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 
 		/**
 		 * @desc ALG-05: picks one of two branches - skip the native call or replace the whole native
-		 * set.
+		 * set. The rows of the providers join a replaced set but stay out of the comparison, like every
+		 * self-injected row: their owners add and remove them one by one, so a difference in them alone
+		 * is no reason to replace the whole list.
 		 * @param {Array<RecentItem>} preparedItems
 		 * @return {Promise<void>}
 		 */
@@ -842,12 +1116,13 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 			const renderedKeys = this.#renderedContentKeys();
 
 			const isSameAsRendered = this.#isRenderedEqualTo(renderedKeys, widgetItems);
+			const serviceRows = isSameAsRendered ? this.#getRenderedServiceRows() : this.#collectProvidedRows();
 
 			// the mirror is filled before the native call and not after it: the queue is already taken by
 			// this pass, so between the two the collection is the only answer the delete and update gates
 			// of the vuex services have, and they ask it from outside the pass at any moment
 			const previousCollection = new Map(this.itemCollection);
-			this.#applyCollection(contentItems, isSameAsRendered);
+			this.#applyCollection(contentItems, serviceRows);
 
 			if (isSameAsRendered)
 			{
@@ -859,32 +1134,69 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 
 			try
 			{
-				await this.#callSetItemsNative(widgetItems);
+				await this.#callSetItemsNative([...this.#buildWidgetItems(serviceRows), ...widgetItems]);
 			}
 			catch (error)
 			{
 				// the screen kept the previous rows, so the mirror goes back to them: describing rows
 				// nobody sees, it would read the next attempt with the same set as identical, skip the
 				// native call and leave the screen stale until the set differs
-				this.itemCollection = previousCollection;
+				this.#restoreCollection(previousCollection);
 				this.logger.error('handleFullReplace: the native call failed, the collection is rolled back', error);
 
 				throw error;
 			}
+
+			this.#hasReplacedNativeSet = true;
+		}
+
+		/**
+		 * @desc The pass has replaced the native set whole, so the self-injected rows no provider
+		 * brought with it are gone from the screen and their owners have to put them back. Sent when
+		 * the operations of the pass are over, like the size signals: a subscriber decides over the
+		 * list the pass has left, not over one it is still changing. Carries no payload: every
+		 * subscriber reads its own state itself. Neither the skipped branch nor a failed native call
+		 * sends it - there the rows on the screen are the ones the subscribers already know about. Not
+		 * awaited: a subscriber renders through the queue, and its own pass is chained after this one.
+		 */
+		#emitFullReplaceCompleted()
+		{
+			this.logger.log('#emitFullReplaceCompleted');
+
+			this.recentLocator.get('emitter').emit(RecentEventType.render.fullReplaceCompleted, []);
+		}
+
+		/**
+		 * @desc Asked synchronously, right before the native call of a full replace. A provider that
+		 * fails loses its own rows only: the content still reaches the screen.
+		 * @return {Array<RecentItem>}
+		 */
+		#collectProvidedRows()
+		{
+			return [...this.#selfInjectedRowProviders].flatMap((provider) => {
+				try
+				{
+					return provider();
+				}
+				catch (error)
+				{
+					this.logger.error('collectProvidedRows: the provider failed', error);
+
+					return [];
+				}
+			});
 		}
 
 		/**
 		 * @desc The collection mirrors the native list: it takes the whole incoming set in both
-		 * branches and keeps the service rows exactly while the branch leaves them on the screen. A
-		 * full replace wipes them natively, so it wipes them here too; the skipped branch keeps them,
-		 * otherwise `hideLoader()` would never find its own row again.
+		 * branches and exactly the service rows the branch leaves on the screen. The skipped branch
+		 * keeps the rendered ones, otherwise `hideLoader()` would never find its own row again; a full
+		 * replace wipes them natively and brings the rows of the providers instead.
 		 * @param {Array<RecentItem>} contentItems
-		 * @param {boolean} keepServiceRows
+		 * @param {Array<RecentItem>} serviceRows
 		 */
-		#applyCollection(contentItems, keepServiceRows)
+		#applyCollection(contentItems, serviceRows)
 		{
-			const serviceRows = keepServiceRows ? this.#getRenderedServiceRows() : [];
-
 			this.#resetCollection();
 			this.#setItemsInCollection(contentItems);
 			this.#setItemsInCollection(serviceRows);
@@ -901,7 +1213,7 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 			} = queueItem;
 			this.logger.log('upsertItemsHandler', queueItem);
 
-			const convertedItems = this.#convertToRecentItems(items);
+			const convertedItems = this.#convert(items);
 
 			return this.#upsert(convertedItems, {
 				findItemMethod: this.findItemMethods[options.findItemMethod] ?? this.findItemMethods.findInCollection,
@@ -1213,7 +1525,11 @@ jn.define('im/messenger/controller/recent/service/render/common', (require, expo
 
 			try
 			{
-				const recentWidgetItems = this.getItemList().map((item) => this.#prepareElementToRecentWidgetItem(item));
+				// a service row has no place in the snapshot: its owner puts it back on the next start,
+				// and the empty state row alone would make an empty tab read as a filled one
+				const recentWidgetItems = this.#excludeServiceRows(this.getItemList())
+					.map((item) => this.#prepareElementToRecentWidgetItem(item))
+				;
 				this.recentLocator.get('quick-recent').save(this.getSectionsData(), recentWidgetItems);
 			}
 			catch (error)

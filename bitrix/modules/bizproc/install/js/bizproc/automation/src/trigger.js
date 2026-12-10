@@ -1,7 +1,30 @@
 import {clone, Type, Dom, Loc, Event, Tag} from "main.core";
 import { EventEmitter } from "main.core.events";
 import { ViewMode } from "./view-mode";
+import {
+	createCardControlButton,
+	getCardControlAriaLabel,
+	removeCardControlsFromTabOrder,
+	restoreCardControlsTabOrder,
+} from "./card-control";
 import { getGlobalContext, ConditionGroup, TrackingStatus, HelpHint } from "bizproc.automation";
+
+const ADD_CONTROL_ROLE = 'trigger-add-insertion';
+const ADD_CONTROL_BUTTON_ROLE = 'trigger-add-insertion-button';
+const CARD_ROLE = 'trigger-container';
+const FOCUSABLE_SELECTOR = 'a[href], button, input, select, textarea, [tabindex]';
+
+/**
+ * Card controls: a stable role to find the control in the markup, and the phrase
+ * its accessible name is built from.
+ */
+const CONTROLS = {
+	SETTINGS: { role: 'trigger-settings', message: 'BIZPROC_AUTOMATION_TRIGGER_SETTINGS_BUTTON_ARIA' },
+	COPY: { role: 'trigger-copy', message: 'BIZPROC_AUTOMATION_TRIGGER_COPY_BUTTON_ARIA' },
+	// the delete role is older than TPL-01 and is looked up by the manage mode, so it is kept as is
+	DELETE: { role: 'btn-delete-trigger', message: 'BIZPROC_AUTOMATION_TRIGGER_DELETE_BUTTON_ARIA' },
+	SELECT: { role: 'trigger-select', message: 'BIZPROC_AUTOMATION_TRIGGER_SELECT_CHECKBOX_ARIA' },
+};
 
 export class Trigger extends EventEmitter
 {
@@ -12,6 +35,7 @@ export class Trigger extends EventEmitter
 	#viewMode: ViewMode;
 	#condition: ConditionGroup;
 	#node: ?HTMLDivElement;
+	#searchMismatch: boolean = false;
 	#draggableItem: ?HTMLElement;
 	#droppableItem: ?HTMLElement;
 	#droppableColumn: ?HTMLElement;
@@ -75,6 +99,8 @@ export class Trigger extends EventEmitter
 	{
 		const node = this.#node;
 		this.#node = this.createNode();
+		this.#applySearchMismatch();
+		this.#applyManageMode();
 		if (node.parentNode)
 		{
 			node.parentNode.replaceChild(this.#node, node);
@@ -84,13 +110,7 @@ export class Trigger extends EventEmitter
 
 	#updateAddControlAriaLabel(): void
 	{
-		const control = this.#node.previousElementSibling;
-		if (control?.dataset.role !== 'trigger-add-insertion')
-		{
-			return;
-		}
-
-		const button = control.querySelector('[data-role="trigger-add-insertion-button"]');
+		const button = Trigger.#getInsertionButton(this.#node.previousElementSibling);
 		if (!button)
 		{
 			return;
@@ -208,22 +228,57 @@ export class Trigger extends EventEmitter
 	enableManageMode(isActive: boolean): void
 	{
 		this.#viewMode = ViewMode.manage().setProperty('isActive', isActive);
+		this.#applyManageMode();
+	}
 
-		// const checkboxNode = Tag.render`<div class="bizproc-automation-trigger-checkbox"></div>`
-		const checkboxNode = Tag.render`<div class="ui-ctl ui-ctl-inline bizproc-automation-trigger-checkbox">
-			<input class="ui-ctl-checkbox" type="checkbox" name="name">
-		</div>`;
-		const deleteButton = this.#node.querySelector('[data-role="btn-delete-trigger"]');
-		Dom.hide(deleteButton);
-
-		if (isActive && deleteButton)
+	/**
+	 * The manage mode belongs to the trigger, not to the node: reInit builds a new node, which would
+	 * otherwise bring the card controls back into the tab order and lose both the selection checkbox
+	 * and the card handler that selects the trigger.
+	 */
+	#applyManageMode(): void
+	{
+		if (!this.#node || !this.#viewMode.isManage())
 		{
-			Dom.append(checkboxNode, this.#node);
+			return;
+		}
+
+		Dom.hide(this.#node.querySelector(`[data-role="${CONTROLS.DELETE.role}"]`));
+
+		removeCardControlsFromTabOrder(this.#node);
+
+		if (this.#isSelectionAvailable())
+		{
+			if (!this.#node.querySelector('.bizproc-automation-trigger-checkbox'))
+			{
+				Dom.append(this.#createCheckbox(), this.#node);
+			}
 		}
 		else
 		{
 			Dom.addClass(this.#node, '--locked-node');
 		}
+
+		this.#node.onclick = () => {
+			if (!this.#isSelectionAvailable())
+			{
+				return;
+			}
+
+			if (this.isSelected())
+			{
+				this.unselectNode();
+			}
+			else
+			{
+				this.selectNode();
+			}
+		};
+	}
+
+	#isSelectionAvailable(): boolean
+	{
+		return this.#viewMode.isManage() && this.#viewMode.getProperty('isActive', false);
 	}
 
 	disableManageMode()
@@ -231,7 +286,7 @@ export class Trigger extends EventEmitter
 		this.#viewMode = ViewMode.edit();
 
 		const checkboxNode = this.#node.querySelector('.bizproc-automation-trigger-checkbox');
-		const deleteButton = this.#node.querySelector('[data-role="btn-delete-trigger"]');
+		const deleteButton = this.#node.querySelector(`[data-role="${CONTROLS.DELETE.role}"]`);
 
 		this.#node.onclick = undefined;
 
@@ -241,6 +296,34 @@ export class Trigger extends EventEmitter
 		Dom.removeClass(this.#node, '--locked-node');
 		Dom.remove(checkboxNode);
 		Dom.show(deleteButton);
+		restoreCardControlsTabOrder(this.#node);
+	}
+
+	#createCheckbox(): HTMLElement
+	{
+		const checkbox = Tag.render`
+			<div class="ui-ctl ui-ctl-inline bizproc-automation-trigger-checkbox">
+				<input class="ui-ctl-checkbox" type="checkbox" name="name" data-role="${CONTROLS.SELECT.role}"/>
+			</div>
+		`;
+
+		const input = checkbox.querySelector('input');
+		Dom.attr(input, 'aria-label', this.#getControlAriaLabel(CONTROLS.SELECT));
+
+		// without this the card handler would invert the selection a second time
+		Event.bind(input, 'click', (event) => event.stopPropagation());
+		Event.bind(input, 'change', () => {
+			if (input.checked)
+			{
+				this.selectNode();
+			}
+			else
+			{
+				this.unselectNode();
+			}
+		});
+
+		return checkbox;
 	}
 
 	selectNode()
@@ -293,18 +376,26 @@ export class Trigger extends EventEmitter
 		let copyBtn = null;
 		if (this.#viewMode.isEdit())
 		{
-			settingsBtn = Dom.create("div", {
-				attrs: {
-					className: "bizproc-automation-trigger-item-wrapper-edit"
-				},
-				text: Loc.getMessage('BIZPROC_AUTOMATION_CMP_EDIT')
+			settingsBtn = this.#createControl(CONTROLS.SETTINGS, {
+				className: 'bizproc-automation-trigger-item-wrapper-edit',
+				content: Loc.getMessage('BIZPROC_AUTOMATION_CMP_EDIT'),
 			});
 
-			copyBtn = Dom.create('div', {
-				attrs: {
-					className: 'bizproc-automation-trigger-btn-copy'
-				},
-				text: Loc.getMessage('BIZPROC_AUTOMATION_CMP_COPY') || 'copy'
+			// the card keeps its own handler for the non-interactive parts, and in manage mode
+			// the card click toggles the selection, so the event is let through there
+			Event.bind(settingsBtn, 'click', (event) => {
+				if (this.#viewMode.isManage())
+				{
+					return;
+				}
+
+				event.stopPropagation();
+				this.onSettingsButtonClick(settingsBtn);
+			});
+
+			copyBtn = this.#createControl(CONTROLS.COPY, {
+				className: 'bizproc-automation-trigger-btn-copy',
+				content: Loc.getMessage('BIZPROC_AUTOMATION_CMP_COPY') || 'copy',
 			});
 
 			Event.bind(copyBtn, 'click', this.onCopyButtonClick.bind(this, copyBtn));
@@ -334,7 +425,7 @@ export class Trigger extends EventEmitter
 
 		const div = Dom.create('DIV', {
 			attrs: {
-				'data-role': 'trigger-container',
+				'data-role': CARD_ROLE,
 				'className': containerClass,
 				'data-type': 'item-trigger'
 			},
@@ -368,11 +459,8 @@ export class Trigger extends EventEmitter
 			this.registerItem(div);
 		}
 
-		const deleteBtn = Dom.create('SPAN', {
-			attrs: {
-				'data-role': 'btn-delete-trigger',
-				'className': 'bizproc-automation-trigger-btn-delete',
-			}
+		const deleteBtn = this.#createControl(CONTROLS.DELETE, {
+			className: 'bizproc-automation-trigger-btn-delete',
 		});
 
 		Event.bind(deleteBtn, 'click', this.onDeleteButtonClick.bind(this, deleteBtn));
@@ -384,21 +472,26 @@ export class Trigger extends EventEmitter
 			Event.bind(div, 'click', this.onSettingsButtonClick.bind(this, div));
 		}
 
-		Event.bind(div, 'click', () => {
-			if (this.#viewMode.isManage() && this.#viewMode.getProperty('isActive', false))
-			{
-				if (!this.isSelected())
-				{
-					this.selectNode();
-				}
-				else
-				{
-					this.unselectNode();
-				}
-			}
-		});
-
 		return div;
+	}
+
+	#createControl(
+		control: { role: string, message: string },
+		params: { className: string, content?: string },
+	): HTMLElement
+	{
+		return createCardControlButton({
+			role: control.role,
+			className: params.className,
+			ariaLabel: this.#getControlAriaLabel(control),
+			content: params.content,
+			isDisabled: !this.canEdit(),
+		});
+	}
+
+	#getControlAriaLabel(control: { role: string, message: string }): string
+	{
+		return getCardControlAriaLabel(control.message, this.getName());
 	}
 
 	onSettingsButtonClick(button)
@@ -448,7 +541,24 @@ export class Trigger extends EventEmitter
 		const query = event.getData().queryString;
 		const match = !query || this.getName().toLowerCase().indexOf(query) >= 0;
 
-		Dom[match ? 'removeClass' : 'addClass'](this.#node, '--search-mismatch');
+		this.#searchMismatch = !match;
+		this.#applySearchMismatch();
+	}
+
+	/**
+	 * A card filtered out by the search is dimmed by a class and taken out of the tab order and of
+	 * the accessibility tree by `inert`. The state belongs to the trigger, not to the node: reInit
+	 * builds a new node and would otherwise bring the card back into both.
+	 */
+	#applySearchMismatch(): void
+	{
+		if (!this.#node)
+		{
+			return;
+		}
+
+		Dom[this.#searchMismatch ? 'addClass' : 'removeClass'](this.#node, '--search-mismatch');
+		Dom.attr(this.#node, 'inert', this.#searchMismatch ? true : null);
 	}
 
 	registerItem(object)
@@ -615,12 +725,155 @@ export class Trigger extends EventEmitter
 		if (!this.canEdit())
 		{
 			HelpHint.showNoPermissionsHint(button);
+
+			return;
 		}
-		else if (!this.#viewMode.isManage())
+
+		if (this.#viewMode.isManage())
 		{
-			Dom.remove(button.parentNode);
-			this.emit('Trigger:deleted', {trigger: this});
+			return;
 		}
+
+		const listNode = this.#node.parentNode;
+		const nextCardNode = Trigger.#findNextCardNode(this.#node);
+		const nextPageStop = Trigger.#findNextPageStop(this.#node);
+
+		// ALG-01: focus leaves the card while the card is still in the document
+		this.#findRemovalFocusTarget()?.focus();
+
+		Dom.remove(this.#node);
+		this.emit('Trigger:deleted', {trigger: this});
+
+		// the manager rebuilds the insertion controls, so the button focused above no longer exists
+		const target = (
+			Trigger.#findFirstCardControl(nextCardNode)
+			?? Trigger.#findFirstCardControl(Trigger.#findLastCardNode(listNode))
+			?? (Trigger.#isFocusable(nextPageStop) ? nextPageStop : null)
+			?? Trigger.#findInsertionButtonAt(listNode, nextCardNode)
+			?? Trigger.#asFocusableContainer(listNode)
+		);
+
+		target?.focus();
+	}
+
+	/**
+	 * An insertion control of a trigger list is invisible until something inside it is focused, so
+	 * the focus left on it after a deletion reads as lost. It goes to the next stop instead: the card
+	 * that took the place of the removed one, then the last card left, then out of the emptied list.
+	 */
+	static #findFirstCardControl(cardNode: ?Element): ?HTMLElement
+	{
+		if (!Trigger.#isFocusable(cardNode))
+		{
+			return null;
+		}
+
+		return cardNode.querySelector('button[data-role]');
+	}
+
+	/**
+	 * A card filtered out by the search stays in the list under `inert`, and `focus()` inside an
+	 * inert subtree does nothing, so such a node is no stop at all and the focus would fall to `body`.
+	 */
+	static #isFocusable(node: ?Element): boolean
+	{
+		return Boolean(node?.isConnected) && node.closest('[inert]') === null;
+	}
+
+	static #findLastCardNode(listNode: ?Element): ?Element
+	{
+		const cards = listNode?.querySelectorAll(`[data-role="${CARD_ROLE}"]`) ?? [];
+
+		return cards[cards.length - 1] ?? null;
+	}
+
+	static #findNextPageStop(card: HTMLElement): ?HTMLElement
+	{
+		const root = card.closest('.automation-base-node') ?? card.ownerDocument.body;
+		const stops = [...root.querySelectorAll(FOCUSABLE_SELECTOR)].filter(
+			(node) => (
+				!card.contains(node)
+				&& node.tabIndex >= 0
+				&& node.offsetParent !== null
+				&& Trigger.#isFocusable(node)
+			),
+		);
+
+		return stops.find(
+			(node) => (card.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) > 0,
+		) ?? null;
+	}
+
+	#findRemovalFocusTarget(): ?HTMLElement
+	{
+		return (
+			Trigger.#getInsertionButton(this.#node.previousElementSibling)
+			?? Trigger.#getInsertionButton(this.#node.nextElementSibling)
+			?? Trigger.#asFocusableContainer(this.#node.parentNode)
+		);
+	}
+
+	static #getInsertionButton(control: ?Element): ?HTMLElement
+	{
+		if (control?.dataset.role !== ADD_CONTROL_ROLE)
+		{
+			return null;
+		}
+
+		return control.querySelector(`[data-role="${ADD_CONTROL_BUTTON_ROLE}"]`);
+	}
+
+	static #findNextCardNode(card: HTMLElement): ?Element
+	{
+		let node = card.nextElementSibling;
+		while (node && node.dataset.role !== CARD_ROLE)
+		{
+			node = node.nextElementSibling;
+		}
+
+		return node;
+	}
+
+	/**
+	 * The insertion button left on the place of the removed card: the one before the trigger
+	 * that moved up, or the trailing one when the removed card was the last.
+	 */
+	static #findInsertionButtonAt(listNode: ?Element, nextCardNode: ?Element): ?HTMLElement
+	{
+		if (!listNode)
+		{
+			return null;
+		}
+
+		if (nextCardNode?.parentNode === listNode)
+		{
+			return Trigger.#getInsertionButton(nextCardNode.previousElementSibling);
+		}
+
+		const controls = listNode.querySelectorAll(`[data-role="${ADD_CONTROL_ROLE}"]`);
+
+		return Trigger.#getInsertionButton(controls[controls.length - 1]);
+	}
+
+	static #asFocusableContainer(listNode: ?Element): ?HTMLElement
+	{
+		if (!listNode)
+		{
+			return null;
+		}
+
+		if (listNode.hasAttribute('tabindex'))
+		{
+			return listNode;
+		}
+
+		// last resort of ALG-01: the stage container takes focus from code, never from Tab
+		Dom.attr(listNode, 'tabindex', '-1');
+		Event.bindOnce(listNode, 'blur', () => {
+			Dom.attr(listNode, 'tabindex', null);
+		});
+
+		return listNode;
 	}
 
 	updateData(data: Object<string, any>): void

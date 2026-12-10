@@ -37,6 +37,7 @@ jn.define('calendar/data-managers/settings-manager', (require, exports, module) 
 			this.setUserTimezoneName(settings.userTimezoneName);
 			this.setIsCollabCalendar(settings.isCollabCalendar);
 			this.setIsNewProjects(settings.isNewProjectsOn);
+			this.setGuestLinkAvailable(settings.guestLinkAvailable);
 		}
 
 		setFirstWeekday(firstWeekday)
@@ -108,6 +109,17 @@ jn.define('calendar/data-managers/settings-manager', (require, exports, module) 
 			this.isNewProjects = isNewProjects;
 		}
 
+		/**
+		 * Per-user pre-gate of the guest link, warmed from the bootstrap of the list screen.
+		 * Per-event availability is a separate question the view form asks the backend.
+		 *
+		 * @param {boolean} guestLinkAvailable
+		 */
+		setGuestLinkAvailable(guestLinkAvailable)
+		{
+			this.guestLinkAvailable = Boolean(guestLinkAvailable);
+		}
+
 		getFirstWeekday()
 		{
 			return this.firstWeekday;
@@ -171,6 +183,11 @@ jn.define('calendar/data-managers/settings-manager', (require, exports, module) 
 		isNewProjectsOn()
 		{
 			return this.isNewProjects;
+		}
+
+		isGuestLinkAvailable()
+		{
+			return Boolean(this.guestLinkAvailable);
 		}
 
 		/**

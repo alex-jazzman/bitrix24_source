@@ -1,0 +1,8 @@
+.crm-timeline-comment-text-area.--locked {
+	pointer-events: none;
+}
+
+/* ui spaces the drop area only after the tile list, without files it stood right under the disk panel */
+.crm-timeline-comment-text-area .disk-user-field-panel + .ui-tile-uploader-drop-area {
+	margin-top: 24px;
+}

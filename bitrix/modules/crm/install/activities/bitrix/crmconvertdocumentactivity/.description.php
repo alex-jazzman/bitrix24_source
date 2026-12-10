@@ -97,3 +97,16 @@ if (isset($documentType) && $documentType[2] === 'LEAD')
 		],
 	];
 }
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'responsible',
+			'path' => ['Responsible'],
+			'field' => 'Responsible',
+			'emptyValue' => [],
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

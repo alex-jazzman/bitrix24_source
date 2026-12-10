@@ -23,17 +23,20 @@ jn.define('tasks/layout/dod', (require, exports, module) => {
 	/**
 	 * @typedef {Object} DodProps
 	 * @property {Object} parentWidget
-	 * @property {Function} completeAction
 	 * @property {Array} [dodTypes]
 	 * @property {number} groupId
 	 * @property {number} taskId
 	 * @property {number} userId
 	 * @property {Function} onComplete
+	 * @property {Function} [onClose]
 	 *
 	 * @class Dod
 	 */
 	class Dod extends LayoutComponent
 	{
+		#isCompletionStarted = false;
+		#isCloseHandled = false;
+
 		/**
 		 * @param {DodProps} props
 		 */
@@ -80,10 +83,16 @@ jn.define('tasks/layout/dod', (require, exports, module) => {
 
 		static async show(props)
 		{
-			const { completeAction, ...restProps } = props;
-			const component = new Dod(restProps);
+			const component = new Dod(props);
 
-			const entityBottomSheet = new BottomSheet({ component });
+			const entityBottomSheet = new BottomSheet({
+				component: (widget) => {
+					widget.on('onViewHidden', component.#handleOnClose);
+					widget.on('onViewRemoved', component.#handleOnClose);
+
+					return component;
+				},
+			});
 			const dodBottomSheet = entityBottomSheet
 				.setParentWidget(component.getParentWidget())
 				.setBackgroundColor(Color.bgSecondary.toHex())
@@ -98,10 +107,20 @@ jn.define('tasks/layout/dod', (require, exports, module) => {
 					type: 'dialog',
 				});
 
-			const layoutWidget = await dodBottomSheet.open();
+			const layoutWidget = await dodBottomSheet.openOrThrow();
 			component.setParentWidget(layoutWidget);
 			component.setBottomSheet(dodBottomSheet);
 		}
+
+		#handleOnClose = () => {
+			if (this.#isCompletionStarted || this.#isCloseHandled)
+			{
+				return;
+			}
+
+			this.#isCloseHandled = true;
+			this.props.onClose?.();
+		};
 
 		#getDodTypes()
 		{
@@ -345,17 +364,23 @@ jn.define('tasks/layout/dod', (require, exports, module) => {
 		}
 
 		#handleOnCompleteDodChecklist = () => {
-			const { onComplete } = this.props;
+			if (this.#isCompletionStarted)
+			{
+				return;
+			}
 
-			const complete = () => {
-				this.dodBottomSheet?.close();
+			const { onComplete } = this.props;
+			this.#isCompletionStarted = true;
+
+			const complete = async () => {
+				await this.dodBottomSheet?.close();
 				if (onComplete)
 				{
 					onComplete();
 				}
 			};
 
-			complete();
+			void complete();
 			void this.#saveDod();
 		};
 
@@ -475,6 +500,7 @@ jn.define('tasks/layout/dod', (require, exports, module) => {
 	Dod.propTypes = {
 		parentWidget: PropTypes.object,
 		onComplete: PropTypes.func.isRequired,
+		onClose: PropTypes.func,
 		dodTypes: PropTypes.arrayOf(PropTypes.object).isRequired,
 		groupId: PropTypes.number.isRequired,
 		taskId: PropTypes.number.isRequired,

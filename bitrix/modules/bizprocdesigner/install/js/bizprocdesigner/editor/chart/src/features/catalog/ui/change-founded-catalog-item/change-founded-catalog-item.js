@@ -2,12 +2,7 @@ import { mapActions } from 'ui.vue3.pinia';
 import {
 	CatalogItem,
 	useCatalogStore,
-	getDragItemSlotName,
-} from '../../../../entities/catalog';
-import type {
-	GetDragItemSlotName,
-	// eslint-disable-next-line no-unused-vars
-	CatalogMenuItem,
+	getDragItemSlotName, type GetDragItemSlotName,
 } from '../../../../entities/catalog';
 
 // @vue/component
@@ -27,7 +22,8 @@ export const ChangeFoundedCatalogItem = {
 			default: false,
 		},
 	},
-	setup(): Record<string, GetDragItemSlotName>
+	emits: ['addNode'],
+	setup(): { [string]: GetDragItemSlotName }
 	{
 		return {
 			getDragItemSlotName,
@@ -51,6 +47,7 @@ export const ChangeFoundedCatalogItem = {
 			:item="item"
 			:dragDisabled="dragDisabled"
 			@dblclick="onChangeItem"
+			@keydown.enter.stop.prevent="$emit('addNode', item)"
 		>
 			<template #[getDragItemSlotName(item.type)]="{ item }">
 				<slot

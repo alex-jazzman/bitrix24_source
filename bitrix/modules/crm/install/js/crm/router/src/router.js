@@ -429,6 +429,11 @@ class Router
 			return null;
 		}
 
+		if (scenario === 'call-assessment' && ['summary', 'transcription'].includes(drawerRequest.targetBlock))
+		{
+			queryParams.targetBlock = drawerRequest.targetBlock;
+		}
+
 		return new Uri(`/crm/ai-report-drawer/${scenario}/`).setQueryParams(queryParams);
 	}
 

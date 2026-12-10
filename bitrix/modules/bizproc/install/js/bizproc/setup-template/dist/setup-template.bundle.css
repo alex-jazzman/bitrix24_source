@@ -373,6 +373,23 @@
 	border-color: var(--ui-field-color-warning);
 }
 
+/* A soft warning under a field: it tells what the value costs, so it neither colours the control
+   nor takes the shape of the error text above it. */
+.bizproc-setup-template__warning {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	margin-top: 3px;
+}
+
+.bizproc-setup-template__warning-icon {
+	flex: 0 0 auto;
+}
+
+.bizproc-setup-template__warning-text {
+	color: var(--ui-color-accent-main-warning);
+}
+
 .bizproc-setup-template__error-text .ui-icon-set.--warning {
 	--ui-icon-set__icon-size: 20px;
 	--ui-icon-set__icon-color: var(--ui-field-color-warning);
@@ -500,3 +517,28 @@
 .bizproc-setup-template__form .ui-tile-uploader-item.--selected .ui-tile-uploader-item-remove {
 	width: auto;
 }
+
+/* region Members of a launched copy */
+
+.bizproc-setup-template__members-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	margin: var(--ui-space-stack-sm) 0;
+}
+
+.bizproc-setup-template__members-item {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-setup-template__members-name {
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-setup-template__members-role {
+	color: var(--ui-color-base-3);
+}
+
+/* endregion */

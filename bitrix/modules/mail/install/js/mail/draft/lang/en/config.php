@@ -9,4 +9,4 @@ $MESS['MAIL_DRAFT_RESTORE_START_NEW'] = 'Start a new email';
 $MESS['MAIL_DRAFT_RESTORE_TEXT'] = 'Do you want to continue composing the message draft, or start a new email?';
 $MESS['MAIL_DRAFT_RESTORE_TITLE'] = 'Message draft found';
 $MESS['MAIL_DRAFT_SAVED_NOTIFICATION'] = 'Message has been saved as a draft.';
-$MESS['MAIL_DRAFT_SAVE_ERROR'] = 'Could not save the draft. Check your connection and try again.';
+$MESS['MAIL_DRAFT_SAVE_ERROR_CONTACT_ADMIN'] = 'Could not save the draft. Please contact your Bitrix24 administrator.';

@@ -1,11 +1,19 @@
 /* eslint-disable */
-(function (biconnector_errorMessage, biconnector_grid_editableColumns, main_core, ui_notification, ui_dialogs_messagebox, main_sidepanel) {
+(function (biconnector_errorMessage, biconnector_grid_editableColumns, main_core, ui_notification, ui_dialogs_messagebox, main_sidepanel, biconnector_focusKeeper) {
 	'use strict';
 
 	class SupersetDashboardTagGridManager {
 		#grid;
+		#filter;
+		#focusKeeper;
 		constructor(props) {
 			this.#grid = BX.Main.gridManager.getById(props.gridId)?.instance;
+			this.#filter = BX.Main.filterManager?.getById(props.gridId) ?? null;
+			this.#focusKeeper = new biconnector_focusKeeper.FocusKeeper({
+				grid: this.#grid,
+				getFilterSearch: () => this.#filter?.getSearch?.()?.getInput?.() ?? null
+			});
+			this.#focusKeeper.attach();
 			biconnector_grid_editableColumns.EditableColumnManager.init(props.gridId, [{
 				name: 'TITLE',
 				saveEndpoint: 'biconnector.dashboardTag.rename',
@@ -36,6 +44,8 @@
 			const grid = this.getGrid();
 			const row = grid.getRows().getById(tagId);
 			const count = row.getEditData().DASHBOARD_COUNT;
+			// The deleted row hands the focus to «...» of its neighbour, or to the search when no row is left.
+			this.#focusKeeper.setRowActionsTarget(String(tagId));
 			if (!count) {
 				this.#delete(tagId);
 				return;
@@ -44,6 +54,10 @@
 				this.#delete(tagId);
 				messageBox.close();
 			}, main_core.Loc.getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_TAG_LIST_DELETE_POPUP_YES'));
+			const popup = messageBox.getPopupWindow();
+			popup.subscribe('onAfterClose', () => {
+				this.#focusKeeper.restore('dialog', popup.getPopupContainer());
+			});
 		}
 		#delete(tagId) {
 			return main_core.ajax.runAction('biconnector.dashboardTag.delete', {
@@ -51,6 +65,7 @@
 					id: tagId
 				}
 			}).then(() => {
+				this.#focusKeeper.snapshot();
 				this.getGrid().removeRow(tagId, null, null, () => {
 					this.#sendDeleteEventMessage(tagId);
 				});
@@ -82,5 +97,5 @@
 	}
 	main_core.Reflection.namespace('BX.BIConnector').SupersetDashboardTagGridManager = SupersetDashboardTagGridManager;
 
-})(BX.BIConnector, BX.BIConnector.Grid, BX, BX.UI.Notification, BX.UI.Dialogs, BX.SidePanel);
+})(BX.BIConnector, BX.BIConnector.Grid, BX, BX.UI.Notification, BX.UI.Dialogs, BX.SidePanel, BX.BIConnector);
 //# sourceMappingURL=script.js.map

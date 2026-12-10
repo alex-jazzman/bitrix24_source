@@ -80,16 +80,29 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		...DefaultEditorOptions,
 		floatingToolbar: ['bold', 'italic', 'underline', 'strikethrough', '|', 'numbered-list', 'bulleted-list', '|', CHECK_LIST_BUTTON, 'link', 'spoiler', 'quote', 'code', 'copilot']
 	});
+	function filterUnavailableToolbarItems(editorOptions) {
+		if (main_core.Type.isPlainObject(editorOptions.copilot?.copilotOptions)) {
+			return editorOptions;
+		}
+		return {
+			...editorOptions,
+			floatingToolbar: editorOptions.floatingToolbar.filter(item => item !== 'copilot')
+		};
+	}
 
 	const EntityTextTypes = Object.freeze({
 		Task: 'task',
 		Result: 'result'
 	});
+	const CHANGE_EMIT_DELAY = 500;
+	const HIGHLIGHT_SYNC_DELAY = 500;
 	class EntityTextEditor extends main_core_events.EventEmitter {
 		#editor;
 		#fileService;
 		#uploaderAdapter;
 		#syncHighlightsDebounced;
+		#changeTimeoutId = null;
+		#changePending = false;
 		#entityId;
 		#entityType;
 		constructor(entityId, entityType = EntityTextTypes.Task, options = {}) {
@@ -100,7 +113,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			this.initEditor(options);
 			this.#subscribeToEvents();
 			this.#registerCommands();
-			this.#syncHighlightsDebounced = main_core.Runtime.debounce(this.#syncHighlights, 500, this);
+			this.#syncHighlightsDebounced = main_core.Runtime.debounce(this.#syncHighlights, HIGHLIGHT_SYNC_DELAY, this);
 			this.isTabHidden = false;
 		}
 		setEntityId(entityId, entityType) {
@@ -170,7 +183,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				// Remove the button in sync with the plugin, else the toolbar references an unregistered component.
 				editorOptions.floatingToolbar = ExtendedEditorOptions.floatingToolbar.filter(item => item !== CHECK_LIST_BUTTON);
 			}
-			this.#editor = new ui_textEditor.TextEditor(editorOptions);
+			this.#editor = new ui_textEditor.TextEditor(filterUnavailableToolbarItems(editorOptions));
 		}
 		setEditorText(content) {
 			this.#editor.setText(content);
@@ -183,7 +196,18 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		getFiles() {
 			return this.#uploaderAdapter.getItems();
 		}
+
+		// 'editorChanged' is deferred by CHANGE_EMIT_DELAY: flush before reading state that it feeds.
+		flushChanges() {
+			if (!this.#changePending) {
+				return;
+			}
+			clearTimeout(this.#changeTimeoutId);
+			this.#emitChange();
+		}
 		destroy() {
+			clearTimeout(this.#changeTimeoutId);
+			this.#changePending = false;
 			this.#unsubscribeToEvents();
 			this.#editor?.destroy();
 			this.#editor = null;
@@ -208,6 +232,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		}
 		#registerCommands() {
 			this.#editor.registerCommand(ui_lexical_core.PASTE_COMMAND, clipboardEvent => {
+				if (!(clipboardEvent instanceof ClipboardEvent)) {
+					return false;
+				}
 				const clipboardData = clipboardEvent.clipboardData;
 				if (!clipboardData || !ui_uploader_core.isFilePasted(clipboardData)) {
 					return false;
@@ -231,6 +258,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				});
 				return true;
 			}, ui_lexical_core.COMMAND_PRIORITY_NORMAL);
+		}
+		#emitChange() {
+			this.#changeTimeoutId = null;
+			this.#changePending = false;
+			this.emit('editorChanged');
 		}
 		#syncHighlights() {
 			if (!this.#editor) {
@@ -294,7 +326,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		}
 		handleEditorChange = () => {
 			this.#syncHighlightsDebounced();
-			this.emit('editorChanged');
+			this.#changePending = true;
+			clearTimeout(this.#changeTimeoutId);
+			this.#changeTimeoutId = setTimeout(() => this.#emitChange(), CHANGE_EMIT_DELAY);
 		};
 		handleEditorBlur = () => {
 			if (this.isTabHidden) {
@@ -349,6 +383,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				instances[key].setEditorText(options.content);
 			}
 			return instances[key];
+		},
+		peek(entityId, entityType = EntityTextTypes.Task) {
+			return instances[getKey(entityId, entityType)] ?? null;
 		},
 		replace(tempId, entityId, entityType = EntityTextTypes.Task) {
 			const oldKey = getKey(tempId, entityType);
@@ -1274,6 +1311,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	exports.MoreButton = MoreButton;
 	exports.NumberListButton = NumberListButton;
 	exports.entityTextEditor = entityTextEditor;
+	exports.filterUnavailableToolbarItems = filterUnavailableToolbarItems;
 
 })(this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {}, BX, BX.Event, BX.Vue3, BX.UI.Uploader, BX.UI.Lexical.Core, BX.UI.TextEditor, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Elements, BX.UI.BBCode.Formatter, BX.UI.IconSet, window, BX.UI.System.Typography.Vue, BX.Vue3.Directives, BX.Tasks.V2.Component.Elements, BX.UI.System.Menu, window, BX.UI.Lexical.List);
 //# sourceMappingURL=entity-text.bundle.js.map

@@ -734,6 +734,7 @@ this.BX.Crm = this.BX.Crm || {};
 		_progress = null;
 		_hasLayout = false;
 		_isRunning = false;
+		#isRunStateReported = false;
 		_progressChangeHandler = this.onProgress.bind(this);
 		_documentUnloadHandler = this.onDocumentUnload.bind(this);
 		_summaryLayoutHandler = this.onSummaryLayout.bind(this);
@@ -810,6 +811,9 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		getId() {
 			return this._id;
+		}
+		getGridId() {
+			return this._gridId;
 		}
 		getEntityIds() {
 			return this._entityIds;
@@ -893,6 +897,7 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			this._isRunning = true;
 			ProcessRegistry.Instance.registerProcessRun(this._gridId);
+			this.#reportRunState(true);
 			BX.bind(window, 'beforeunload', this._documentUnloadHandler);
 			this.enableGridFilter(false);
 			main_core.ajax.runAction(this.getPrepareActionName(), {
@@ -956,6 +961,21 @@ this.BX.Crm = this.BX.Crm || {};
 			if (enableGridReload) {
 				BX.Main.gridManager?.reload(this._gridId);
 			}
+			if (this.#isRunStateReported) {
+				this.#reportRunState(false);
+			}
+		}
+
+		/**
+		 * The event stays in the window of the manager: the process registry is shared with window.top,
+		 * and the grids of the cards of one type have the same id, so it can't tell whose process runs.
+		 */
+		#reportRunState(isRunning) {
+			this.#isRunStateReported = isRunning;
+
+			// the subscribers listen with BX.addCustomEvent, as to the other events of the managers
+			// eslint-disable-next-line @bitrix24/bitrix24-rules/no-bx
+			BX.onCustomEvent(window, 'BX.Crm.Autorun.BatchManager:onRunStateChange', [this, isRunning]);
 		}
 		enableGridFilter(enable) {
 			const container = this._gridId === '' ? null : BX(`${this._gridId}_search_container`);
@@ -1082,6 +1102,72 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 	}
 
+	/**
+	 * Unbinds the checked contacts (companies) from the owner of a client tab of a card.
+	 * settings.extras = {ownerEntityTypeId, ownerEntityId}.
+	 *
+	 * The server cuts the ids into portions itself, so all the ids checked on the page are sent at once.
+	 * There is no "for all": without the checked ids nothing is sent.
+	 * Errors of the server, the last required client and the denied update of an item among them,
+	 * come one per id and are shown by the standard summary panel.
+	 */
+	class BatchClientUnbindManager extends BatchManager {
+		static get messages() {
+			return {
+				title: main_core.Loc.getMessage('CRM_AUTORUN_BATCH_CLIENT_UNBIND_TITLE'),
+				summaryCaption: main_core.Loc.getMessage('CRM_AUTORUN_BATCH_CLIENT_UNBIND_SUMMARY_CAPTION'),
+				summarySucceeded: main_core.Loc.getMessage('CRM_AUTORUN_BATCH_CLIENT_UNBIND_SUMMARY_SUCCEEDED'),
+				summaryFailed: main_core.Loc.getMessage('CRM_AUTORUN_BATCH_CLIENT_UNBIND_SUMMARY_FAILED')
+			};
+		}
+		static items = {};
+		static getItem(id) {
+			return BatchClientUnbindManager.items[id] ?? null;
+		}
+		static create(id, settings) {
+			const self = new BatchClientUnbindManager(id, settings);
+			BatchClientUnbindManager.items[self.getId()] = self;
+			return self;
+		}
+		execute() {
+			if (!this.#hasEntityIds()) {
+				return;
+			}
+			super.execute();
+		}
+		run() {
+			if (!this.#hasEntityIds()) {
+				return;
+			}
+			super.run();
+		}
+		#hasEntityIds() {
+			const entityIds = this.getEntityIds();
+			if (main_core.Type.isArrayFilled(entityIds)) {
+				return true;
+			}
+
+			// eslint-disable-next-line no-console
+			console.warn(`${this.getEventNamespace()}: nothing to unbind, the checked ids are not set`);
+			return false;
+		}
+		getEventNamespacePostfix() {
+			return 'BatchClientUnbindManager';
+		}
+		getIdPrefix() {
+			return 'crm_batch_client_unbind_mgr';
+		}
+		getPrepareActionName() {
+			return 'crm.api.clienttab.unbind.prepare';
+		}
+		getProcessActionName() {
+			return 'crm.api.clienttab.unbind.process';
+		}
+		getCancelActionName() {
+			return 'crm.api.clienttab.unbind.cancel';
+		}
+	}
+
 	/* eslint-disable @bitrix24/bitrix24-rules/no-pseudo-private,no-underscore-dangle,no-throw-literal */
 
 	/**
@@ -1105,11 +1191,16 @@ this.BX.Crm = this.BX.Crm || {};
 		_succeededItemCount = 0;
 		_failedItemCount = 0;
 		_isRunning = false;
+		_isCancelledBeforeRun = false;
 		_messages = null;
 		_progressChangeHandler = this.onProgress.bind(this);
 		_documentUnloadHandler = this.onDocumentUnload.bind(this);
 		static messages = {};
 		static items = {};
+
+		// The runs of one grid share the state of the server, so a stop that answers late would delete the state of
+		// the next run. Keyed by the grid id: a run may be started again by a new manager.
+		static #stopRequests = new Map();
 		static getItem(id) {
 			return BX.prop.get(BatchConversionManager.items, id, null);
 		}
@@ -1221,6 +1312,15 @@ this.BX.Crm = this.BX.Crm || {};
 			return this._progress.getTotalItemCount();
 		}
 		execute() {
+			this._isCancelledBeforeRun = false;
+			const stopRequest = BatchConversionManager.#stopRequests.get(this._gridId) ?? Promise.resolve();
+			void stopRequest.then(() => {
+				if (!this._isCancelledBeforeRun) {
+					this.#prepare();
+				}
+			});
+		}
+		#prepare() {
 			const params = {
 				GRID_ID: this._gridId,
 				CONFIG: this._config,
@@ -1270,6 +1370,9 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		}
 		onPrepare(result) {
+			if (this._isCancelledBeforeRun) {
+				return;
+			}
 			const data = main_core.Type.isPlainObject(result.DATA) ? result.DATA : {};
 			const status = BX.prop.getString(data, 'STATUS', '');
 			this._config = BX.prop.getObject(data, 'CONFIG', {});
@@ -1311,21 +1414,36 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		stop() {
 			if (!this._isRunning) {
+				// The preparation answers later and would start the conversion nobody waits for any more
+				this._isCancelledBeforeRun = true;
 				return;
 			}
 			this._isRunning = false;
+			this._progress.stop();
 			this.#sendAnalyticsData('cancel');
-			main_core.ajax({
-				url: this._serviceUrl,
-				method: 'POST',
-				dataType: 'json',
-				data: {
-					ACTION: 'STOP_BATCH_CONVERSION',
-					PARAMS: {
-						GRID_ID: this._gridId
-					}
-				},
-				onsuccess: this.onStop.bind(this)
+			const stopRequest = new Promise(resolve => {
+				main_core.ajax({
+					url: this._serviceUrl,
+					method: 'POST',
+					dataType: 'json',
+					data: {
+						ACTION: 'STOP_BATCH_CONVERSION',
+						PARAMS: {
+							GRID_ID: this._gridId
+						}
+					},
+					onsuccess: result => {
+						resolve();
+						this.onStop(result);
+					},
+					onfailure: resolve
+				});
+			});
+			BatchConversionManager.#stopRequests.set(this._gridId, stopRequest);
+			void stopRequest.then(() => {
+				if (BatchConversionManager.#stopRequests.get(this._gridId) === stopRequest) {
+					BatchConversionManager.#stopRequests.delete(this._gridId);
+				}
 			});
 		}
 		onStop(result) {
@@ -1374,6 +1492,9 @@ this.BX.Crm = this.BX.Crm || {};
 			if (BX.prop.getBoolean(args, 'isCanceled', false)) {
 				this.#sendAnalyticsData('cancel');
 				this.clearLayout();
+				return;
+			}
+			if (this._isCancelledBeforeRun) {
 				return;
 			}
 			this._config = sender.getConfig();
@@ -1987,6 +2108,7 @@ this.BX.Crm = this.BX.Crm || {};
 	bxCrmNamespace.BatchConversionManager = BatchConversionManager;
 
 	exports.BatchAssignmentManager = BatchAssignmentManager;
+	exports.BatchClientUnbindManager = BatchClientUnbindManager;
 	exports.BatchConversionManager = BatchConversionManager;
 	exports.BatchDeletionManager = BatchDeletionManager;
 	exports.BatchExclusionManager = BatchExclusionManager;

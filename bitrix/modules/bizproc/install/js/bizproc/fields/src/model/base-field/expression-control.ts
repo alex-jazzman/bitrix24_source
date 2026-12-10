@@ -25,7 +25,11 @@ export type ExpressionControlOptions = {
 export type ExpressionControlParams = ExpressionControlOptions & {
 	fieldName: string,
 	readOnly: boolean,
-	insertButton: HTMLElement | null,
+	/**
+	 * The buttons of the row, asked for with the companion input once it exists: they are built by
+	 * the field, which alone knows what stands behind each of them, and they fill in that input.
+	 */
+	insertButtons: (target: HTMLElement) => HTMLElement[],
 };
 
 /**
@@ -84,10 +88,7 @@ export function buildExpressionControl(params: ExpressionControlParams): Express
 		</div>
 	`;
 
-	if (!Type.isNull(params.insertButton))
-	{
-		Dom.append(params.insertButton, node);
-	}
+	params.insertButtons(input).forEach((button) => Dom.append(button, node));
 
 	return {node, input};
 }

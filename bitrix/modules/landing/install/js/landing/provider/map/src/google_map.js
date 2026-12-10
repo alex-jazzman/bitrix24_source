@@ -87,7 +87,8 @@ export class GoogleMap extends BaseProvider
 	 */
 	isApiLoaded()
 	{
-		return (typeof google !== "undefined");
+		// With `loading=async` the bootstrap defines `google.maps` before `main.js` has arrived
+		return typeof google !== 'undefined' && Type.isFunction(google.maps?.Map);
 	}
 
 	/**

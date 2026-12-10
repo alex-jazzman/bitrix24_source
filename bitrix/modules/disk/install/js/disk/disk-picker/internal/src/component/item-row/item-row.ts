@@ -48,6 +48,16 @@ export const ItemRow = defineComponent({
 			type: Number,
 			default: -1,
 		},
+		// The 1-based place of the row in its group and the size of that group, -1 while
+		// more pages may follow: the window renders only a slice of the group.
+		positionInSet: {
+			type: Number,
+			default: null,
+		},
+		setSize: {
+			type: Number,
+			default: null,
+		},
 	},
 	computed: {
 		disabled(): boolean
@@ -109,7 +119,13 @@ export const ItemRow = defineComponent({
 		},
 	},
 	template: `
-		<div class="disk-picker-item-row-wrap" :class="rowClass">
+		<div
+			class="disk-picker-item-row-wrap"
+			:class="rowClass"
+			role="listitem"
+			:aria-posinset="positionInSet"
+			:aria-setsize="setSize"
+		>
 			<button
 				type="button"
 				class="disk-picker-item-row"

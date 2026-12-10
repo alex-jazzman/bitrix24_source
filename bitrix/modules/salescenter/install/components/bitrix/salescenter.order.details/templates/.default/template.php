@@ -23,6 +23,8 @@ $APPLICATION->SetTitle("");
 // the dark theme of the template is a dark surface: the context makes the colour tokens resolve dark
 $themeClass = ($arParams['TEMPLATE_MODE'] === 'darkmode') ? 'bx-dark' : '';
 $contextClass = ($themeClass === '') ? '' : '--ui-context-content-dark';
+// without the company name the title is empty, and an empty heading is still announced as one
+$headerHeadingRole = (trim((string)$arParams['HEADER_TITLE']) !== '') ? ' role="heading" aria-level="1"' : '';
 
 if (!empty($arResult['ERRORS']['FATAL']))
 {
@@ -30,7 +32,7 @@ if (!empty($arResult['ERRORS']['FATAL']))
 	foreach ($arResult['ERRORS']['FATAL'] as $code => $error)
 	{
 		?>
-		<div class="page-description <?= $contextClass ?>"><?= $error ?></div>
+		<div class="page-description <?= $contextClass ?>" role="alert"><?= $error ?></div>
 		<?php
 	}
 }
@@ -41,7 +43,7 @@ else
 		foreach ($arResult['ERRORS']['NONFATAL'] as $error)
 		{
 			?>
-			<div class="page-description <?= $contextClass ?>"><?= $error ?></div>
+			<div class="page-description <?= $contextClass ?>" role="alert"><?= $error ?></div>
 			<?php
 		}
 	}
@@ -50,7 +52,7 @@ else
 		<div class="col p-0">
 			<?php if ($arParams['SHOW_HEADER'] === 'Y'): ?>
 				<div class="order-list-header d-flex justify-content-between align-items-center">
-					<div class="order-list-header-title" role="heading" aria-level="1">
+					<div class="order-list-header-title"<?= $headerHeadingRole ?>>
 						<?= $arParams['HEADER_TITLE'] ?>
 					</div>
 					<div class="order-list-header-order">
@@ -87,7 +89,7 @@ else
 								<img class="order-item-image" src="<?= $src ?>" alt="">
 							</div>
 							<div class="col order-item-title">
-								<span role="heading" aria-level="3"><?= htmlspecialcharsbx($basketItem['NAME']) ?></span>
+								<span role="heading" aria-level="2"><?= htmlspecialcharsbx($basketItem['NAME']) ?></span>
 								<?php if (isset($basketItem['PROPERTIES']) && count($basketItem['PROPERTIES']) > 0):?>
 									<div class="order-item-properties" role="list">
 										<?php foreach ($basketItem['PROPERTIES'] as $property):?>

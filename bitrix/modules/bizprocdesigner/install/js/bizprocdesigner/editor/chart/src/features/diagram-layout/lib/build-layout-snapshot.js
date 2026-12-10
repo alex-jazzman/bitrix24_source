@@ -8,18 +8,31 @@
 
 import { Type } from 'main.core';
 
-import { BLOCK_TYPES, PORT_TYPES } from '../../../shared/constants';
-import type { Block, BlockId, Connection, Port, PortId } from '../../../shared/types';
-import { LAYOUT_REJECTED_REASON, LAYOUT_STATUS, isSafeLayoutValue, layoutRejected } from '../model/types';
-import type {
-	LayoutBlock,
-	LayoutEdge,
-	LayoutRect,
-	LayoutRejectedReason,
-	LayoutSnapshot,
-	LayoutSnapshotResult,
-	MeasuredBlocksGeometry,
-	PlacementGroup,
+import { assignFrameOwnership, buildHiddenBlocks } from '../../../entities/blocks/lib/frame-membership.ts';
+import { readFrameState } from '../../../entities/blocks/utils/frame-state';
+import { BLOCK_TYPES, PORT_TYPES, isBackdropBlockType } from '../../../shared/constants';
+import {
+	type Block,
+	type BlockId,
+	type BlockPosition,
+	type Connection,
+	type Port,
+	type PortId,
+} from '../../../shared/types';
+import { standingPoolIds } from '../../pool-lanes';
+import {
+	LAYOUT_REJECTED_REASON,
+	LAYOUT_STATUS,
+	isSafeArrangeValue,
+	layoutRejected,
+	type LayoutBlock,
+	type LayoutEdge,
+	type LayoutRect,
+	type LayoutRejectedReason,
+	type LayoutSnapshot,
+	type LayoutSnapshotResult,
+	type MeasuredBlocksGeometry,
+	type PlacementGroup,
 } from '../model/types';
 
 /** The trigger switcher is drawn to the left of the block box (block-diagram.js SWITCHER_WIDTH). */
@@ -82,10 +95,14 @@ const EDGE_KEY_SEPARATOR = '|';
 const EDGE_KEY_ESCAPE = '\\';
 const EDGE_KEY_ESCAPABLE = /[\\|]/g;
 
-/** Main-flow port pairs (validate-connection-rules.js), without the aux and the reverse ones. */
+/**
+ * Main-flow port pairs (validate-connection-rules.js), without the aux and the reverse ones. Mirror
+ * of MATCHING_PORT_TYPES: a pair the editor lets the user draw has to be laid out as a branch of the
+ * process, so a new allowance there has to be added here too.
+ */
 const PRIMARY_TARGET_PORT_TYPES = new Map([
 	[PORT_TYPES.output, new Set([PORT_TYPES.input, PORT_TYPES.inputRelation])],
-	[PORT_TYPES.outputRelation, new Set([PORT_TYPES.inputRelation])],
+	[PORT_TYPES.outputRelation, new Set([PORT_TYPES.inputRelation, PORT_TYPES.input])],
 ]);
 
 type Size = { +width: number, +height: number };
@@ -107,19 +124,35 @@ type ValidatedEdges = {
 	+aux: LayoutEdge[],
 };
 
-type FrameMembership = {
+type FrameBox = {
+	+rect: LayoutRect,
+	+index: number,
+};
+
+type OwnershipFrame = {
+	+id: BlockId,
+	+rect: LayoutRect,
+	+zOrder: number,
+	+index: number,
+	+collapsedMembers: BlockId[] | null,
+};
+
+type ContainerMembership = {
+	+containerIdByBlockId: Map<BlockId, BlockId>,
+	+memberIdsByContainerId: Map<BlockId, BlockId[]>,
 	+frameIdByBlockId: Map<BlockId, BlockId>,
-	+memberIdsByFrameId: Map<BlockId, BlockId[]>,
+	/** Every frame to the frames it travels with: the ones it shares area with, directly or not. */
+	+stackByFrameId: Map<BlockId, BlockId[]>,
 };
 
 type ComposedBlocks = {
 	+blocks: LayoutBlock[],
-	+blockById: Map<BlockId, LayoutBlock>,
+	+nodeById: Map<BlockId, LayoutBlock>,
 };
 
 type GroupedBlocks = {
 	+groups: PlacementGroup[],
-	+groupByBlockId: Map<BlockId, PlacementGroup>,
+	+groupByNodeId: Map<BlockId, PlacementGroup>,
 };
 
 type Fallible<T> =
@@ -129,11 +162,19 @@ type Fallible<T> =
 /**
  * Validates the model and derives everything the automatic layout needs from it. Any unexpected
  * input rejects the whole layout.
+ *
+ * A collapsed frame is an ordinary block of the size of its plate, and the blocks it hides are left
+ * out: a connection to one of them is a connection to the plate standing in for it. The hidden blocks
+ * follow the plate afterwards, see withHiddenBlocksFollowing.
+ *
+ * The owners the canvas shows, when given, are kept while their frame still contains the block: a node
+ * carried in with its frame over another one is laid out with the frame that carried it.
  */
 export function buildLayoutSnapshot(
 	blocks: $ReadOnlyArray<Block>,
 	connections: $ReadOnlyArray<Connection>,
 	geometry: MeasuredBlocksGeometry | null | void,
+	canvasOwners: Map<BlockId, BlockId> | null = null,
 ): LayoutSnapshotResult
 {
 	const indexed = indexBlocks(blocks);
@@ -142,26 +183,28 @@ export function buildLayoutSnapshot(
 		return layoutRejected(indexed.reason);
 	}
 
-	const edges = buildEdges(connections, indexed.value);
+	const hidden = buildHiddenBlocks([...indexed.value.values()].map(({ block }) => block));
+
+	const edges = buildEdges(connections, indexed.value, hidden);
 	if (!edges.ok)
 	{
 		return layoutRejected(edges.reason);
 	}
 
-	const placed = placeBlocks(indexed.value, geometry);
+	const placed = placeBlocks(indexed.value, geometry, hidden);
 	if (!placed.ok)
 	{
 		return layoutRejected(placed.reason);
 	}
 
-	const membership = deriveFrameMembership(placed.value);
+	const membership = deriveContainerMembership(placed.value, canvasOwners);
 	if (!membership.ok)
 	{
 		return layoutRejected(membership.reason);
 	}
 
-	const composed = composeBlocks(placed.value, membership.value.frameIdByBlockId);
-	const grouped = buildGroups(composed, membership.value.memberIdsByFrameId);
+	const composed = composeBlocks(placed.value, membership.value);
+	const grouped = buildGroups(composed, membership.value);
 	if (!grouped.ok)
 	{
 		return layoutRejected(grouped.reason);
@@ -169,15 +212,66 @@ export function buildLayoutSnapshot(
 
 	const snapshot: LayoutSnapshot = {
 		blocks: Object.freeze(composed.blocks),
-		blockById: composed.blockById,
+		nodeById: composed.nodeById,
 		groups: Object.freeze(grouped.value.groups),
-		groupByBlockId: grouped.value.groupByBlockId,
+		groupByNodeId: grouped.value.groupByNodeId,
 		edges: Object.freeze(edges.value.all),
 		primaryEdges: Object.freeze(edges.value.primary),
 		auxEdges: Object.freeze(edges.value.aux),
 	};
 
 	return Object.freeze({ status: LAYOUT_STATUS.ok, snapshot: Object.freeze(snapshot) });
+}
+
+/**
+ * The positions of a layout with the blocks hidden by a collapsed frame moved by the offset of the
+ * plate standing in for them. The same map comes back when no plate moved.
+ */
+export function withHiddenBlocksFollowing(
+	blocks: $ReadOnlyArray<Block>,
+	positions: $ReadOnlyMap<BlockId, BlockPosition>,
+): $ReadOnlyMap<BlockId, BlockPosition>
+{
+	const hidden = buildHiddenBlocks(blocks);
+	if (hidden.size === 0)
+	{
+		return positions;
+	}
+
+	const positionById: Map<BlockId, BlockPosition> = new Map(blocks.map((block) => [block.id, block.position]));
+	const followed: Map<BlockId, BlockPosition> = new Map(positions);
+
+	for (const [blockId, proxyId] of hidden)
+	{
+		const proxyTo = positions.get(proxyId);
+		const proxyFrom = positionById.get(proxyId);
+		const from = positionById.get(blockId);
+		if (!proxyTo || !proxyFrom || !from)
+		{
+			continue;
+		}
+
+		followed.set(blockId, { x: from.x + proxyTo.x - proxyFrom.x, y: from.y + proxyTo.y - proxyFrom.y });
+	}
+
+	return followed.size === positions.size ? positions : followed;
+}
+
+function isCollapsedFrame(block: Block): boolean
+{
+	return block.type === BLOCK_TYPES.FRAME && readFrameState(block.node).collapsed;
+}
+
+/** A frame drawn at its full size: a collapsed one is a plate and holds no blocks. */
+function isExpandedFrame(block: Block): boolean
+{
+	return block.type === BLOCK_TYPES.FRAME && !isCollapsedFrame(block);
+}
+
+/** A container of the layout: a pool or an expanded frame; the plate of a collapsed frame is a block. */
+function isLayoutContainer(block: Block): boolean
+{
+	return isBackdropBlockType(block.type) && !isCollapsedFrame(block);
 }
 
 function indexBlocks(blocks: $ReadOnlyArray<Block>): Fallible<Map<BlockId, IndexedBlock>>
@@ -196,7 +290,7 @@ function indexBlocks(blocks: $ReadOnlyArray<Block>): Fallible<Map<BlockId, Index
 			return fail(LAYOUT_REJECTED_REASON.invalidGraph);
 		}
 
-		if (!isRecord(block.position) || !isSafeLayoutValue(block.position.x) || !isSafeLayoutValue(block.position.y))
+		if (!isRecord(block.position) || !isSafeArrangeValue(block.position.x) || !isSafeArrangeValue(block.position.y))
 		{
 			return fail(LAYOUT_REJECTED_REASON.unsafeGeometry);
 		}
@@ -244,6 +338,7 @@ function indexPorts(block: Block): Fallible<Map<PortId, Port>>
 function buildEdges(
 	connections: $ReadOnlyArray<Connection>,
 	index: Map<BlockId, IndexedBlock>,
+	hidden: Map<BlockId, BlockId>,
 ): Fallible<ValidatedEdges>
 {
 	if (!Array.isArray(connections))
@@ -274,14 +369,22 @@ function buildEdges(
 			return fail(LAYOUT_REJECTED_REASON.invalidGraph);
 		}
 
-		const identity = edgeIdentity(sourceBlockId, sourcePortId, targetBlockId, targetPortId);
+		const sourceNodeId = hidden.get(sourceBlockId) ?? sourceBlockId;
+		const targetNodeId = hidden.get(targetBlockId) ?? targetBlockId;
+		// A connection inside the content of one plate is no connection of the layout at all.
+		if (sourceNodeId === targetNodeId && sourceBlockId !== targetBlockId)
+		{
+			continue;
+		}
+
+		const identity = edgeIdentity(sourceNodeId, sourcePortId, targetNodeId, targetPortId);
 		if (seen.has(identity))
 		{
 			continue;
 		}
 		seen.add(identity);
 
-		const edge = { sourceBlockId, sourcePortId, targetBlockId, targetPortId };
+		const edge = { sourceNodeId, targetNodeId };
 		all.push(edge);
 
 		if (isPrimaryEdge(connection, sourcePort, targetPort))
@@ -315,7 +418,7 @@ function escapeEdgeKeyPart(value: string): string
 		return value;
 	}
 
-	return value.replace(EDGE_KEY_ESCAPABLE, `${EDGE_KEY_ESCAPE}$&`);
+	return value.replaceAll(EDGE_KEY_ESCAPABLE, `${EDGE_KEY_ESCAPE}$&`);
 }
 
 function isPrimaryEdge(connection: Connection, sourcePort: Port, targetPort: Port): boolean
@@ -340,7 +443,7 @@ function isPrimaryEdge(connection: Connection, sourcePort: Port, targetPort: Por
  */
 function auxAttachment(edge: LayoutEdge, sourcePort: Port, targetPort: Port): LayoutEdge | null
 {
-	if (edge.sourceBlockId === edge.targetBlockId || sourcePort.isActive === false || targetPort.isActive === false)
+	if (edge.sourceNodeId === edge.targetNodeId || sourcePort.isActive === false || targetPort.isActive === false)
 	{
 		return null;
 	}
@@ -352,12 +455,7 @@ function auxAttachment(edge: LayoutEdge, sourcePort: Port, targetPort: Port): La
 
 	if (sourcePort.type === PORT_TYPES.topAux && targetPort.type === PORT_TYPES.aux)
 	{
-		return {
-			sourceBlockId: edge.targetBlockId,
-			sourcePortId: edge.targetPortId,
-			targetBlockId: edge.sourceBlockId,
-			targetPortId: edge.sourcePortId,
-		};
+		return { sourceNodeId: edge.targetNodeId, targetNodeId: edge.sourceNodeId };
 	}
 
 	return null;
@@ -366,6 +464,7 @@ function auxAttachment(edge: LayoutEdge, sourcePort: Port, targetPort: Port): La
 function placeBlocks(
 	index: Map<BlockId, IndexedBlock>,
 	geometry: MeasuredBlocksGeometry | null | void,
+	hidden: Map<BlockId, BlockId>,
 ): Fallible<PlacedBlock[]>
 {
 	const measured = copyMeasuredSizes(geometry, index);
@@ -373,6 +472,11 @@ function placeBlocks(
 
 	for (const [id, entry] of index)
 	{
+		if (hidden.has(id))
+		{
+			continue;
+		}
+
 		const size = resolveSize(entry, measured.get(id));
 		if (!size.ok)
 		{
@@ -425,9 +529,9 @@ function copyMeasuredSizes(
 
 function resolveSize(entry: IndexedBlock, measured: Size | void): Fallible<Size>
 {
-	if (entry.block.type === BLOCK_TYPES.FRAME)
+	if (isBackdropBlockType(entry.block.type))
 	{
-		return frameSize(entry.block);
+		return containerSize(entry.block);
 	}
 
 	if (measured)
@@ -440,8 +544,11 @@ function resolveSize(entry: IndexedBlock, measured: Size | void): Fallible<Size>
 	return fallback === null ? fail(LAYOUT_REJECTED_REASON.invalidGraph) : succeed(fallback);
 }
 
-/** A frame keeps the size it was resized to; it is never measured and never recomputed. */
-function frameSize(block: Block): Fallible<Size>
+/**
+ * A container - a frame or a pool - keeps the size it was resized to; it is never measured and never
+ * recomputed. A collapsed frame keeps the size of its plate.
+ */
+function containerSize(block: Block): Fallible<Size>
 {
 	const dimensions = block.dimensions;
 
@@ -488,6 +595,16 @@ function fallbackSize(entry: IndexedBlock): Size | null
 				? FALLBACK.setupTemplateServiceHeight
 				: FALLBACK.serviceHeight,
 		};
+	}
+
+	if (block.type === BLOCK_TYPES.COMMENT)
+	{
+		// A comment is an ordinary rectangle without ports; it keeps the size it is drawn at.
+		const { dimensions } = block;
+
+		return isRecord(dimensions) && isPositiveSafeValue(dimensions.width) && isPositiveSafeValue(dimensions.height)
+			? { width: dimensions.width, height: dimensions.height }
+			: null;
 	}
 
 	return null;
@@ -553,18 +670,35 @@ function toVisualRect(block: Block, size: Size): LayoutRect
 }
 
 /**
- * Membership mirrors the server hit-test: coordinates are truncated the way PHP casts to int, the
- * centre comes from the type-only base size and the frame boundary counts as inside.
+ * A container - a frame or a pool - holds a rigid group of blocks, and the two kinds decide their
+ * members by their own rules.
+ *
+ * Frame membership follows the ownership rule the canvas and the server share (assignFrameOwnership,
+ * FrameOwnership): a block belongs to the holder containing it entirely - the nested one before its
+ * container, the lower one of the stack where frames cross, the earlier one in the model on a tie. A frame
+ * raised above the nodes holds nothing. The rectangles are the server's: coordinates truncated the way
+ * PHP casts to int, a block sized by its type only, the frame boundary counted as inside, a collapsed
+ * frame by its expanded size. A block the canvas gives an owner is sized by its own dimensions, as the
+ * canvas sizes it: a node narrower than its type stays with the frame that holds it on the canvas.
+ * Only an expanded frame holds members in the layout: a block a collapsed
+ * frame owns without hiding it stays free, as on the server. No frame is a member, the plate of a
+ * collapsed one included: a frame is never owned by another frame, on the canvas and on the server alike.
+ *
+ * A pool holds the activities whose centre stands in one of its lanes, the rule of its lane lists
+ * (`standingPoolIds`); a pool whose lanes cannot be read holds nothing.
  *
  * What the members are to each other is not asked. A frame is an annotation the author draws over a
- * region of the canvas, so it may hold several unrelated flows or nothing at all, and neither makes
- * the grouping undecidable. Only an undecidable one is refused: a block claimed by two frames.
+ * region of the canvas, so it may hold several unrelated flows or nothing at all. Frames sharing area
+ * travel together as one stack. Only an undecidable grouping is refused: a pool sharing area with another
+ * container, or a block claimed by a frame and a pool at once. A container is never a member of another one.
  *
- * Both passes over the frames are plain nested loops - every frame against every other one, then
- * every block against every frame. A frame is drawn by hand over a region of the canvas, so their
- * number stays in the units and an interval index over them would cost more than it saves.
+ * The passes over the containers are plain nested loops. Containers are drawn by hand over regions of the
+ * canvas, so their number stays in the units and an interval index over them would cost more than it saves.
  */
-function deriveFrameMembership(placed: $ReadOnlyArray<PlacedBlock>): Fallible<FrameMembership>
+function deriveContainerMembership(
+	placed: $ReadOnlyArray<PlacedBlock>,
+	canvasOwners: Map<BlockId, BlockId> | null,
+): Fallible<ContainerMembership>
 {
 	const boxes = collectFrameBoxes(placed);
 	if (!boxes.ok)
@@ -572,46 +706,152 @@ function deriveFrameMembership(placed: $ReadOnlyArray<PlacedBlock>): Fallible<Fr
 		return boxes;
 	}
 
-	const violation = validateFrames(boxes.value);
+	const poolBoxes = collectPoolBoxes(placed);
+	if (!poolBoxes.ok)
+	{
+		return poolBoxes;
+	}
+
+	const violation = validatePools(poolBoxes.value, boxes.value);
 	if (violation !== null)
 	{
 		return fail(violation);
 	}
 
-	const frameIdByBlockId: Map<BlockId, BlockId> = new Map();
-	const memberIdsByFrameId: Map<BlockId, BlockId[]> = new Map();
+	const preferredOwners = canvasOwners instanceof Map ? canvasOwners : null;
+	const ownerOf = assignFrameOwnership(
+		collectOwnershipFrames(placed),
+		collectOwnershipRects(placed, preferredOwners),
+		preferredOwners,
+	);
+	const poolIdByBlockId = standingPoolIds(placed.map(({ entry }) => entry.block));
 
-	for (const frameId of boxes.value.keys())
+	const containerIdByBlockId: Map<BlockId, BlockId> = new Map();
+	const memberIdsByContainerId: Map<BlockId, BlockId[]> = new Map();
+	const frameIdByBlockId: Map<BlockId, BlockId> = new Map();
+
+	for (const containerId of [...boxes.value.keys(), ...poolBoxes.value.keys()])
 	{
-		memberIdsByFrameId.set(frameId, []);
+		memberIdsByContainerId.set(containerId, []);
 	}
 
 	for (const { entry } of placed)
 	{
-		if (entry.block.type === BLOCK_TYPES.FRAME)
+		if (isLayoutContainer(entry.block))
 		{
 			continue;
 		}
 
-		const owner = findOwningFrame(entry, boxes.value);
-		if (!owner.ok)
+		const frameOwner = ownerOf.get(entry.block.id);
+		const frameId = frameOwner !== undefined && boxes.value.has(frameOwner) ? frameOwner : null;
+		const poolId = poolIdByBlockId.get(entry.block.id) ?? null;
+		// A block claimed by a frame and by a pool at once is as undecidable as two pools sharing area.
+		if (frameId !== null && poolId !== null)
 		{
-			return owner;
+			return fail(LAYOUT_REJECTED_REASON.rigidGroupOverlap);
 		}
 
-		if (owner.value !== null)
+		const owner = frameId ?? poolId;
+		if (owner === null || !memberIdsByContainerId.has(owner))
 		{
-			frameIdByBlockId.set(entry.block.id, owner.value);
-			memberIdsByFrameId.get(owner.value)?.push(entry.block.id);
+			continue;
+		}
+
+		containerIdByBlockId.set(entry.block.id, owner);
+		memberIdsByContainerId.get(owner)?.push(entry.block.id);
+
+		if (frameId !== null)
+		{
+			frameIdByBlockId.set(entry.block.id, frameId);
 		}
 	}
 
-	return succeed({ frameIdByBlockId, memberIdsByFrameId });
+	return succeed({
+		containerIdByBlockId,
+		memberIdsByContainerId,
+		frameIdByBlockId,
+		stackByFrameId: collectFrameStacks(boxes.value),
+	});
 }
 
-function collectFrameBoxes(placed: $ReadOnlyArray<PlacedBlock>): Fallible<Map<BlockId, LayoutRect>>
+function collectPoolBoxes(placed: $ReadOnlyArray<PlacedBlock>): Fallible<Map<BlockId, LayoutRect>>
 {
 	const boxes: Map<BlockId, LayoutRect> = new Map();
+
+	for (const { entry } of placed)
+	{
+		if (!isLayoutContainer(entry.block) || entry.block.type === BLOCK_TYPES.FRAME)
+		{
+			continue;
+		}
+
+		const size = containerSize(entry.block);
+		if (!size.ok)
+		{
+			return size;
+		}
+
+		boxes.set(entry.block.id, truncatedRect(entry.block, size.value));
+	}
+
+	return succeed(boxes);
+}
+
+/**
+ * A pool is a rigid container: sharing area with another pool or with an expanded frame leaves the
+ * membership of the blocks between them undecidable. Frames sharing area with each other form a stack.
+ */
+function validatePools(
+	poolBoxes: Map<BlockId, LayoutRect>,
+	frameBoxes: Map<BlockId, FrameBox>,
+): LayoutRejectedReason | null
+{
+	const others = [
+		...[...poolBoxes].map(([id, rect]) => ({ id, rect })),
+		...[...frameBoxes].map(([id, box]) => ({ id, rect: box.rect })),
+	];
+
+	for (const [poolId, poolRect] of poolBoxes)
+	{
+		if (others.some((other) => other.id !== poolId && rectsShareArea(poolRect, other.rect)))
+		{
+			return LAYOUT_REJECTED_REASON.rigidGroupOverlap;
+		}
+	}
+
+	return null;
+}
+
+function collectFrameBoxes(placed: $ReadOnlyArray<PlacedBlock>): Fallible<Map<BlockId, FrameBox>>
+{
+	const boxes: Map<BlockId, FrameBox> = new Map();
+
+	for (const { entry } of placed)
+	{
+		if (!isExpandedFrame(entry.block))
+		{
+			continue;
+		}
+
+		const size = containerSize(entry.block);
+		if (!size.ok)
+		{
+			return size;
+		}
+
+		boxes.set(entry.block.id, {
+			rect: truncatedRect(entry.block, size.value),
+			index: entry.index,
+		});
+	}
+
+	return succeed(boxes);
+}
+
+/** Every frame of the layout as the ownership rule reads it; containerSize has validated the sizes. */
+function collectOwnershipFrames(placed: $ReadOnlyArray<PlacedBlock>): Array<OwnershipFrame>
+{
+	const frames = [];
 
 	for (const { entry } of placed)
 	{
@@ -620,56 +860,72 @@ function collectFrameBoxes(placed: $ReadOnlyArray<PlacedBlock>): Fallible<Map<Bl
 			continue;
 		}
 
-		const size = frameSize(entry.block);
-		if (!size.ok)
-		{
-			return size;
-		}
-
-		boxes.set(entry.block.id, {
-			x: Math.trunc(entry.block.position.x),
-			y: Math.trunc(entry.block.position.y),
-			width: Math.trunc(size.value.width),
-			height: Math.trunc(size.value.height),
+		const { collapsed, zOrder, expandedSize, collapsedMembers } = readFrameState(entry.block.node);
+		frames.push({
+			id: entry.block.id,
+			rect: truncatedRect(
+				entry.block,
+				collapsed && expandedSize !== null ? expandedSize : hitTestSize(entry.block),
+			),
+			zOrder,
+			index: entry.index,
+			collapsedMembers: collapsed ? collapsedMembers : null,
 		});
 	}
 
-	return succeed(boxes);
+	return frames;
 }
 
-function findOwningFrame(entry: IndexedBlock, boxes: Map<BlockId, LayoutRect>): Fallible<BlockId | null>
+/** The blocks that may be members: every placed block but a container, a frame expanded or collapsed. */
+function collectOwnershipRects(
+	placed: $ReadOnlyArray<PlacedBlock>,
+	canvasOwners: Map<BlockId, BlockId> | null,
+): Map<BlockId, LayoutRect>
 {
-	const size = hitTestSize(entry.block);
-	const centerX = Math.trunc(entry.block.position.x) + Math.trunc(size.width / 2);
-	const centerY = Math.trunc(entry.block.position.y) + Math.trunc(size.height / 2);
+	const rects: Map<BlockId, LayoutRect> = new Map();
 
-	let owner: BlockId | null = null;
-
-	for (const [frameId, box] of boxes)
+	for (const { entry } of placed)
 	{
-		const inside = centerX >= box.x
-			&& centerX <= box.x + box.width
-			&& centerY >= box.y
-			&& centerY <= box.y + box.height;
-
-		if (!inside)
+		if (!isBackdropBlockType(entry.block.type))
 		{
-			continue;
+			const size = canvasOwners?.has(entry.block.id) ? canvasSize(entry.block) : hitTestSize(entry.block);
+			rects.set(entry.block.id, truncatedRect(entry.block, size));
 		}
-
-		if (owner !== null)
-		{
-			return fail(LAYOUT_REJECTED_REASON.invalidFrame);
-		}
-
-		owner = frameId;
 	}
 
-	return succeed(owner);
+	return rects;
+}
+
+/** The size the ownership of the canvas reads a block by (frame-membership.ts): its own dimensions. */
+function canvasSize(block: Block): Size
+{
+	const { dimensions } = block;
+	if (isRecord(dimensions) && isPositiveSafeValue(dimensions.width) && isPositiveSafeValue(dimensions.height))
+	{
+		return { width: dimensions.width, height: dimensions.height };
+	}
+
+	return hitTestSize(block);
+}
+
+function truncatedRect(block: Block, size: Size): LayoutRect
+{
+	return {
+		x: Math.trunc(block.position.x),
+		y: Math.trunc(block.position.y),
+		width: Math.trunc(size.width),
+		height: Math.trunc(size.height),
+	};
 }
 
 function hitTestSize(block: Block): Size
 {
+	// The plate of a collapsed frame is drawn at the size it carries; containerSize has validated it.
+	if (block.type === BLOCK_TYPES.FRAME)
+	{
+		return { width: block.dimensions.width, height: block.dimensions.height };
+	}
+
 	if (block.type === BLOCK_TYPES.COMPLEX)
 	{
 		return isSwitchNode(block) ? HIT_TEST_SIZE.switchNode : HIT_TEST_SIZE.complex;
@@ -678,54 +934,57 @@ function hitTestSize(block: Block): Size
 	return block.type === BLOCK_TYPES.OPERATORS ? HIT_TEST_SIZE.operators : HIT_TEST_SIZE.simple;
 }
 
-/** Two frames sharing area leave the membership of the blocks between them undecidable. */
-function validateFrames(boxes: Map<BlockId, LayoutRect>): LayoutRejectedReason | null
+/**
+ * The frames sharing area, directly or through another frame, travel together: moved apart, a frame
+ * lying over another one would be pulled off it. Each stack lists its frames in the model order.
+ */
+function collectFrameStacks(boxes: Map<BlockId, FrameBox>): Map<BlockId, BlockId[]>
 {
+	const stackByFrameId: Map<BlockId, BlockId[]> = new Map();
+
 	for (const frameId of boxes.keys())
 	{
-		if (overlapsAnotherFrame(frameId, boxes))
-		{
-			return LAYOUT_REJECTED_REASON.invalidFrame;
-		}
-	}
-
-	return null;
-}
-
-/** Nesting and crossing are both a positive-area overlap; touching along a border is not. */
-function overlapsAnotherFrame(frameId: BlockId, boxes: Map<BlockId, LayoutRect>): boolean
-{
-	const box = boxes.get(frameId);
-	if (!box)
-	{
-		return false;
-	}
-
-	for (const [otherId, other] of boxes)
-	{
-		if (otherId === frameId)
+		if (stackByFrameId.has(frameId))
 		{
 			continue;
 		}
 
-		const overlaps = box.x < other.x + other.width
-			&& other.x < box.x + box.width
-			&& box.y < other.y + other.height
-			&& other.y < box.y + box.height;
+		const stack = [frameId];
+		stackByFrameId.set(frameId, stack);
 
-		if (overlaps)
+		for (let cursor = 0; cursor < stack.length; cursor++)
 		{
-			return true;
+			const box = boxes.get(stack[cursor]);
+
+			for (const [otherId, other] of boxes)
+			{
+				if (!stackByFrameId.has(otherId) && box && rectsShareArea(box.rect, other.rect))
+				{
+					stack.push(otherId);
+					stackByFrameId.set(otherId, stack);
+				}
+			}
 		}
+
+		stack.sort((first, second) => (boxes.get(first)?.index ?? 0) - (boxes.get(second)?.index ?? 0));
 	}
 
-	return false;
+	return stackByFrameId;
 }
 
-function composeBlocks(placed: $ReadOnlyArray<PlacedBlock>, frameIdByBlockId: Map<BlockId, BlockId>): ComposedBlocks
+/** Nesting and crossing are both a positive-area overlap; touching along a border is not. */
+function rectsShareArea(box: LayoutRect, other: LayoutRect): boolean
+{
+	return box.x < other.x + other.width
+		&& other.x < box.x + box.width
+		&& box.y < other.y + other.height
+		&& other.y < box.y + box.height;
+}
+
+function composeBlocks(placed: $ReadOnlyArray<PlacedBlock>, membership: ContainerMembership): ComposedBlocks
 {
 	const blocks: LayoutBlock[] = [];
-	const blockById: Map<BlockId, LayoutBlock> = new Map();
+	const nodeById: Map<BlockId, LayoutBlock> = new Map();
 
 	for (const { entry, rect } of placed)
 	{
@@ -733,68 +992,88 @@ function composeBlocks(placed: $ReadOnlyArray<PlacedBlock>, frameIdByBlockId: Ma
 			id: entry.block.id,
 			index: entry.index,
 			type: entry.block.type,
-			isFrame: entry.block.type === BLOCK_TYPES.FRAME,
-			frameId: frameIdByBlockId.get(entry.block.id) ?? null,
+			isFrame: isExpandedFrame(entry.block),
+			frameId: membership.frameIdByBlockId.get(entry.block.id) ?? null,
+			isContainer: isLayoutContainer(entry.block),
+			containerId: membership.containerIdByBlockId.get(entry.block.id) ?? null,
 			position: { x: entry.block.position.x, y: entry.block.position.y },
 			rect,
 		};
 
 		blocks.push(layoutBlock);
-		blockById.set(layoutBlock.id, layoutBlock);
+		nodeById.set(layoutBlock.id, layoutBlock);
 	}
 
-	return { blocks, blockById };
+	return { blocks, nodeById };
 }
 
 /**
- * One rigid group per frame and one per remaining block. The group index follows the model order of
- * its earliest block, so every later pass has a stable tiebreaker.
+ * One rigid group per pool, one per stack of frames and one per remaining block. The group index follows
+ * the model order of its earliest block, so every later pass has a stable tiebreaker.
  */
-function buildGroups(composed: ComposedBlocks, memberIdsByFrameId: Map<BlockId, BlockId[]>): Fallible<GroupedBlocks>
+function buildGroups(composed: ComposedBlocks, membership: ContainerMembership): Fallible<GroupedBlocks>
 {
+	const { memberIdsByContainerId, stackByFrameId } = membership;
+
 	const groups: PlacementGroup[] = [];
-	const groupByBlockId: Map<BlockId, PlacementGroup> = new Map();
+	const groupByNodeId: Map<BlockId, PlacementGroup> = new Map();
 
 	for (const block of composed.blocks)
 	{
-		if (groupByBlockId.has(block.id))
+		if (groupByNodeId.has(block.id))
 		{
 			continue;
 		}
 
-		const frameId = block.isFrame ? block.id : block.frameId;
-		const blockIds = frameId === null
+		const containerId = block.isContainer ? block.id : block.containerId;
+		const nodeIds = containerId === null
 			? [block.id]
-			: [frameId, ...(memberIdsByFrameId.get(frameId) ?? [])];
+			: stackNodeIds(stackByFrameId.get(containerId) ?? [containerId], memberIdsByContainerId, composed.nodeById);
 
-		const bounds = unionBounds(blockIds, composed.blockById);
+		const bounds = unionBounds(nodeIds, composed.nodeById);
 		if (bounds === null)
 		{
 			return fail(LAYOUT_REJECTED_REASON.unsafeGeometry);
 		}
 
-		const group: PlacementGroup = { index: groups.length, frameId, blockIds, bounds };
+		const group: PlacementGroup = { index: groups.length, isRigid: containerId !== null, nodeIds, bounds };
 		groups.push(group);
 
-		for (const id of blockIds)
+		for (const id of nodeIds)
 		{
-			groupByBlockId.set(id, group);
+			groupByNodeId.set(id, group);
 		}
 	}
 
-	return succeed({ groups, groupByBlockId });
+	return succeed({ groups, groupByNodeId });
 }
 
-function unionBounds(blockIds: $ReadOnlyArray<BlockId>, blockById: Map<BlockId, LayoutBlock>): LayoutRect | null
+/** The containers of the stack first - a pool stands alone - then their members in the model order. */
+function stackNodeIds(
+	frameIds: $ReadOnlyArray<BlockId>,
+	memberIdsByFrameId: Map<BlockId, BlockId[]>,
+	nodeById: Map<BlockId, LayoutBlock>,
+): BlockId[]
+{
+	const memberIds = frameIds.flatMap((frameId) => memberIdsByFrameId.get(frameId) ?? []);
+	if (frameIds.length > 1)
+	{
+		memberIds.sort((first, second) => (nodeById.get(first)?.index ?? 0) - (nodeById.get(second)?.index ?? 0));
+	}
+
+	return [...frameIds, ...memberIds];
+}
+
+function unionBounds(nodeIds: $ReadOnlyArray<BlockId>, nodeById: Map<BlockId, LayoutBlock>): LayoutRect | null
 {
 	let minX = Number.POSITIVE_INFINITY;
 	let minY = Number.POSITIVE_INFINITY;
 	let maxX = Number.NEGATIVE_INFINITY;
 	let maxY = Number.NEGATIVE_INFINITY;
 
-	for (const id of blockIds)
+	for (const id of nodeIds)
 	{
-		const rect = blockById.get(id)?.rect;
+		const rect = nodeById.get(id)?.rect;
 		if (!rect)
 		{
 			return null;
@@ -828,17 +1107,17 @@ function isFilledString(value: mixed): boolean
 
 function isPositiveSafeValue(value: mixed): boolean
 {
-	return isSafeLayoutValue(value) && value > 0;
+	return isSafeArrangeValue(value) && value > 0;
 }
 
 function isSafeRect(rect: LayoutRect): boolean
 {
-	return isSafeLayoutValue(rect.x)
-		&& isSafeLayoutValue(rect.y)
+	return isSafeArrangeValue(rect.x)
+		&& isSafeArrangeValue(rect.y)
 		&& isPositiveSafeValue(rect.width)
 		&& isPositiveSafeValue(rect.height)
-		&& isSafeLayoutValue(rect.x + rect.width)
-		&& isSafeLayoutValue(rect.y + rect.height);
+		&& isSafeArrangeValue(rect.x + rect.width)
+		&& isSafeArrangeValue(rect.y + rect.height);
 }
 
 function succeed<T>(value: T): Fallible<T>

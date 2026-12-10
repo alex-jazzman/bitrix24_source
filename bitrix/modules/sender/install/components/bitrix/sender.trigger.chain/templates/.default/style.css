@@ -119,13 +119,13 @@
 	top: 0px;
 	bottom: 0px;
 	margin: auto;
-	background: url("images/bx-admin-sprite-small-2.png") no-repeat 0 -4642px!important;
+	background: url("images/bx-admin-sprite-small-2.webp") no-repeat 0 -4642px!important;
 }
 .sender-mailing-group-container.sender-mailing-group-del .sender-mailing-group-container-title:before {
-	background: url("images/bx-admin-sprite-small-2.png") no-repeat 0 -4672px!important;
+	background: url("images/bx-admin-sprite-small-2.webp") no-repeat 0 -4672px!important;
 }
 .sender-mailing-group-container.sender-mailing-group-ok .sender-mailing-group-container-title:before {
-	background: url("images/bx-admin-sprite-small-2.png") no-repeat 0 -4702px!important;
+	background: url("images/bx-admin-sprite-small-2.webp") no-repeat 0 -4702px!important;
 }
 
 .sender-mailing-group-container .adm-white-container-p {
@@ -223,7 +223,7 @@
 	content: '';
 	width: 12px;
 	height: 30px;
-	background: #fff url("images/bx-admin-sprite-small-2.png") no-repeat 0 -4726px;
+	background: #fff url("images/bx-admin-sprite-small-2.webp") no-repeat 0 -4726px;
 	position: absolute;
 	left: -30px;
 	top: 10px;
@@ -396,11 +396,11 @@
 	font-size: 19px;
 	color: #576166;
 	font-weight: var(--ui-font-weight-bold);
-	background: url("images/bx-admin-sprite-small-2.png") no-repeat 0 -2446px;
+	background: url("images/bx-admin-sprite-small-2.webp") no-repeat 0 -2446px;
 }
 
 .sender_letter_container_button_delete:hover {
-	background: url("images/bx-admin-sprite-small-2.png") no-repeat -4px -2987px;
+	background: url("images/bx-admin-sprite-small-2.webp") no-repeat -4px -2987px;
 }
 
 .sender_letter_container_body {

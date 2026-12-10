@@ -47,6 +47,7 @@ if ($bizprocPerms >= "R") :
 			1 => GetMessage("BIZPROC_LOG_SKIP_TYPES_1_1"),
 			2 => GetMessage("BIZPROC_LOG_SKIP_TYPES_2_1"),
 		]]],
+		['log_nodes_progress', GetMessage('BIZPROC_LOG_NODES_PROGRESS'), 'Y', ['checkbox']],
 		["automation_no_forced_tracking", GetMessage("BIZPROC_AUTOMATION_NO_FORCED_TRACKING"), "N", ["checkbox"]],
 		["limit_simultaneous_processes", GetMessage("BIZPROC_LIMIT_SIMULTANEOUS_PROCESSES"), "", ["text", 3]],
 		["employee_compatible_mode", GetMessage("BIZPROC_EMPLOYEE_COMPATIBLE_MODE"), "N", ["checkbox"]],
@@ -88,6 +89,11 @@ if ($bizprocPerms >= "R") :
 		COption::SetOptionString("bizproc", "limit_simultaneous_processes", ($_REQUEST['limit_simultaneous_processes'] ?? 0) ? $_REQUEST['limit_simultaneous_processes'] : 0);
 		COption::SetOptionString("bizproc", "limit_while_iterations", ($_REQUEST['limit_while_iterations'] ?? 1000));
 		COption::SetOptionString("bizproc", "log_skip_types", ($_REQUEST['log_skip_types'] ?? '') ? implode(',', (array)$_REQUEST['log_skip_types']) : "");
+		COption::SetOptionString(
+			'bizproc',
+			'log_nodes_progress',
+			($_REQUEST['log_nodes_progress'] ?? 'N') === 'Y' ? 'Y' : 'N',
+		);
 		COption::SetOptionString("bizproc", "automation_no_forced_tracking", ($_REQUEST['automation_no_forced_tracking'] ?? 'N') === "Y" ? "Y" : "N");
 		COption::SetOptionString('bizproc', 'enable_getdocument_select', ($_REQUEST['enable_getdocument_select'] ?? 'N') === 'Y' ? 'Y' : 'N');
 		COption::SetOptionString('bizproc', 'storage_item_data_limit', (string)(int)($_REQUEST['storage_item_data_limit'] ?? 1));

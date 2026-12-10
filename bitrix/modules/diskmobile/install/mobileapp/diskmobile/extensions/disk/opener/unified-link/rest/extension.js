@@ -24,9 +24,10 @@ jn.define('disk/opener/unified-link/rest', (require, exports, module) => {
 	 * @param {string} uniqueCode
 	 * @param {string} [attachedId]
 	 * @param {string|number} [versionId]
+	 * @param {string} [shortLinkCode] the server resolves the short link again and checks the file against it
 	 * @return {Promise<UnifiedLinkObjectResponse>}
 	 */
-	function getUnifiedLinkData(uniqueCode, attachedId, versionId)
+	function getUnifiedLinkData(uniqueCode, attachedId, versionId, shortLinkCode)
 	{
 		if (!Type.isStringFilled(uniqueCode))
 		{
@@ -38,12 +39,31 @@ jn.define('disk/opener/unified-link/rest', (require, exports, module) => {
 				versionId,
 				uniqueCode,
 				attachedObjectId: attachedId,
+				shortLinkCode,
 			}).filter(([_, value]) => Boolean(value)),
 		);
 
 		return BX.ajax.runAction(
 			'disk.api.UnifiedLinkActions.get',
 			{ data },
+		);
+	}
+
+	/**
+	 * The code travels in the body of the request only.
+	 * @param {string} code
+	 * @return {Promise<UnifiedLinkResponse<{ uniqueCode: string }>>}
+	 */
+	function getShortLinkNativeOpening(code)
+	{
+		if (!Type.isStringFilled(code))
+		{
+			return Promise.reject(new Error('code is required'));
+		}
+
+		return BX.ajax.runAction(
+			'disk.api.ShortLink.getNativeOpening',
+			{ data: { code } },
 		);
 	}
 
@@ -96,7 +116,7 @@ jn.define('disk/opener/unified-link/rest', (require, exports, module) => {
 	 * @param {boolean} [autoCorrect]
 	 * @return {Promise<UnifiedLinkObjectResponse>}
 	 */
-	function renameByUnifiedLink(uniqueCode, newName, autoCorrect = false)
+	function renameByUnifiedLink(uniqueCode, newName, autoCorrect = true)
 	{
 		if (!Type.isStringFilled(newName?.trim()))
 		{
@@ -215,9 +235,10 @@ jn.define('disk/opener/unified-link/rest', (require, exports, module) => {
 	 * @param {string} uniqueCode
 	 * @param {string} name
 	 * @param {boolean} [generateUniqueName]
+	 * @param {boolean} [autoCorrect]
 	 * @return {Promise<UnifiedLinkObjectResponse>}
 	 */
-	function addSubFolderByUnifiedLink(uniqueCode, name, generateUniqueName = false)
+	function addSubFolderByUnifiedLink(uniqueCode, name, generateUniqueName = false, autoCorrect = true)
 	{
 		if (!Type.isStringFilled(name?.trim()))
 		{
@@ -227,12 +248,13 @@ jn.define('disk/opener/unified-link/rest', (require, exports, module) => {
 		return runUnifiedLinkAction(
 			'disk.api.UnifiedLinkActions.addSubFolder',
 			uniqueCode,
-			{ name, generateUniqueName },
+			{ name, generateUniqueName, autoCorrect },
 		);
 	}
 
 	module.exports = {
 		getUnifiedLinkData,
+		getShortLinkNativeOpening,
 		getUnifiedLinkDataWithRights,
 		validateUnifiedLinkPassword,
 		renameByUnifiedLink,

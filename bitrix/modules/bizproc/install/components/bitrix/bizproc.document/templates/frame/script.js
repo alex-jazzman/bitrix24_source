@@ -117,9 +117,9 @@
 				{
 					var task = workflow['TASKS'][i], taskLink = BX.create('a', {
 						props: {
-							href: '#'
+							href: this.getTaskUrl(task['ID'])
 						},
-						text: BX.util.htmlspecialcharsback(task['NAME'])
+						text: BX.util.htmlspecialcharsback(task['NAME']).replace(/&nbsp;/g, '\u00A0')
 					});
 
 					BX.bind(taskLink, 'click', this.onTaskLinkClick.bind(this, task));
@@ -183,26 +183,41 @@
 
 		onAfterStartWorkflow(event)
 		{
-			this.reloadWorkflows();
-
+			const reloadWorkflows = () => {
+				if (!this.isDocumentDetached())
+				{
+					this.reloadWorkflows();
+				}
+			};
 			if (
 				!event
 				|| !BX.Type.isFunction(event.getData)
 				|| !BX.Type.isStringFilled(event.getData.workflowId))
 			{
+				setTimeout(reloadWorkflows, 1000);
+
 				return;
 			}
 
-			this.callAction(
-				'get_completed_workflow',
-				{ offset: 0, workflowId: event.getData().workflowId },
-				(data) => {
-					if (data.workflow)
-					{
-						this.prependCompletedWorkflows([data.workflow]);
-					}
-				},
-			);
+			const workflowId = event.getData().workflowId;
+			setTimeout(() => {
+				if (this.isDocumentDetached())
+				{
+					return;
+				}
+
+				this.reloadWorkflows();
+				this.callAction(
+					'get_completed_workflow',
+					{ offset: 0, workflowId },
+					(data) => {
+						if (data.workflow)
+						{
+							this.prependCompletedWorkflows([data.workflow]);
+						}
+					},
+				);
+			}, 1000);
 		},
 
 		initCompletedListButton: function()
@@ -334,11 +349,27 @@
 
 		onTaskLinkClick: function(task, e)
 		{
-			e.preventDefault();
-			if (BX.Bizproc && BX.Bizproc.showTaskPopup)
+			if (!(top.BX && top.BX.SidePanel && top.BX.SidePanel.Instance))
 			{
-				BX.Bizproc.showTaskPopup(task['ID'], this.reloadWorkflows.bind(this));
+				return;
 			}
+
+			e.preventDefault();
+			top.BX.SidePanel.Instance.open(
+				this.getTaskUrl(task['ID']),
+				{
+					cacheable: false,
+					loader: 'bizproc:workflow-info',
+					events: {
+						onCloseComplete: this.reloadWorkflows.bind(this),
+					},
+				},
+			);
+		},
+
+		getTaskUrl: function(taskId)
+		{
+			return '/company/personal/bizproc/' + encodeURIComponent(taskId) + '/';
 		},
 
 		onLogClick: function(workflowId, e)
@@ -369,8 +400,37 @@
 			});
 		},
 
+		isDocumentDetached: function()
+		{
+			if (
+				!document.documentElement
+				|| !document.documentElement.isConnected
+				|| (window.frameElement && !window.frameElement.isConnected)
+			)
+			{
+				return true;
+			}
+
+			try
+			{
+				return Boolean(
+					top.document.querySelector('.crm-entity-details-error-close-button')
+					|| top.document.documentElement && !top.document.documentElement.isConnected
+				);
+			}
+			catch (error)
+			{
+				return true;
+			}
+		},
+
 		callAction: function(actionName, params, callback)
 		{
+			if (this.isDocumentDetached())
+			{
+				return;
+			}
+
 			this.showWait();
 			params['sessid'] = BX.bitrix_sessid();
 			params['site'] = BX.message('SITE_ID');
@@ -379,6 +439,12 @@
 			params['entity'] = this.config.entity;
 			params['document_type'] = this.config.documentType;
 			params['document_id'] = this.config.documentId;
+
+			if (this.isDocumentDetached())
+			{
+				this.hideWait();
+				return;
+			}
 
 			var me = this;
 			BX.ajax({

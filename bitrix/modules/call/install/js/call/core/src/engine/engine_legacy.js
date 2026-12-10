@@ -117,6 +117,8 @@ export const CallEvent = {
 	onRemoteMediaStopped: 'onRemoteMediaStopped',
 	onBadNetworkIndicator: 'onBadNetworkIndicator',
 	onConnectionQualityChanged: 'onConnectionQualityChanged',
+	onQoSStateChanged: 'onQoSStateChanged',
+	onQoSNotifyRequested: 'onQoSNotifyRequested',
 	onNetworkProblem: 'onNetworkProblem',
 	onReconnecting: 'onReconnecting',
 	onReconnected: 'onReconnected',
@@ -511,6 +513,18 @@ class EngineLegacy
 		return Object.values(this.calls).find((call) => call.associatedEntity?.id == dialogId);
 	}
 
+	/**
+	 * True while the registry holds a real call object for this id. A destroyed call leaves a
+	 * CallStub behind for two more minutes (see #onCallDestroy), and that placeholder must not
+	 * pass for a live call.
+	 */
+	hasLiveCall(callId): boolean
+	{
+		const call = this.calls[callId];
+
+		return Boolean(call) && !(call instanceof CallStub);
+	}
+
 	#onPullEvent(command: string, params, extra)
 	{
 		if (params?.call?.SCHEME !== CallScheme.classic)
@@ -558,6 +572,11 @@ class EngineLegacy
 		else if (command.startsWith('Call::') && (params['call'] || params['callId']))
 		{
 			const callId = params['call'] ? params['call']['ID'] : params['callId'];
+			if (command === 'Call::finish')
+			{
+				this.finishedCalls.add(parseInt(callId, 10));
+			}
+
 			if (this.calls[callId])
 			{
 				this.calls[callId].__onPullEvent(command, params, extra);
@@ -565,7 +584,6 @@ class EngineLegacy
 			else if (command === 'Call::finish')
 			{
 				this.log(callId, 'Got "Call::finish" before "Call::incoming"');
-				this.finishedCalls.add(callId);
 			}
 			else if (command === 'Call::ping')
 			{
@@ -605,7 +623,10 @@ class EngineLegacy
 	#onPullIncomingCall(params, extra)
 	{
 		console.log('#onPullIncomingCall', location.href);
-		if (extra.server_time_ago > 30)
+		const isManualInvite = extra.manualInvite === true || params.isManualInvite === true;
+		const incomingEventTimestamp = Date.now()
+			- (Type.isNumber(extra.server_time_ago) ? extra.server_time_ago * 1000 : 0);
+		if (extra.server_time_ago > 30 && !isManualInvite)
 		{
 			console.error("Call was started too long time ago");
 			return;
@@ -642,6 +663,7 @@ class EngineLegacy
 				id: callId,
 				uuid: callFields.UUID,
 				instanceId: Util.getUuidv4(),
+				ringingDeviceId: Util.getRingingDeviceId(),
 				parentId: callFields.PARENT_ID || null,
 				callFromMobile: params.isLegacyMobile === true,
 				direction: Direction.Incoming,
@@ -679,7 +701,15 @@ class EngineLegacy
 				call: call,
 				video: params.video === true,
 				isLegacyMobile: params.isLegacyMobile === true,
+				isManualInvite: isManualInvite,
 				isRepeated: params.isRepeated === true,
+				incomingEventTimestamp,
+				inviteId: params.inviteId,
+				inviteGenerationId: params.inviteGenerationId,
+				inviteTimestamp: params.inviteTimestamp,
+				// The classic payload has carried the invite sender as `senderId` all along
+				// (Signaling::sendInviteToUser, Signaling::sendInvite).
+				inviteSenderId: params.senderId,
 			}]);
 		}
 		this.log(call.id, "Incoming call " + call.id);
@@ -702,6 +732,7 @@ class EngineLegacy
 			data: {
 				callUuid: call.uuid,
 				callInstanceId: call.instanceId,
+				ringingDeviceId: call.ringingDeviceId,
 			},
 		}).catch(() => {
 			call.ringingDeviceRegistered = false;

@@ -3,27 +3,25 @@
 return [
 	'extensions' => [
 		'apptheme',
-		'assets/common',
 		'feature-flag',
-		'layout/socialnetwork/project/edit',
-		'layout/socialnetwork/project/view',
+		// the `ProjectViewManager` global the screen opens a project with
+		'layout/socialnetwork/project/view', // @keep
 		'layout/socialnetwork/project-v2/create',
 		'loc',
 		'new-projects-promo/trigger',
 		'notify',
 		'project/member-list',
-		'project/member.list',
 		'project/opener',
-		'pull/client/events',
-		'reload/listeners',
+		// the pull client itself: the screen subscribes to `BX.PULL` for its live updates
+		'pull/client/events', // @keep
 		'require-lazy',
 		'rest',
 		'rest/run-action-executor',
 		'storage-cache',
 		'ui-system/form/buttons/floating-action-button',
-		'utils/function',
 		'utils/logger',
-		'tasks:layout/presetList',
+		'tasks:project-list/filter-mode',
+		'tasks:unified-filter',
 		'tasks:project',
 	],
 ];

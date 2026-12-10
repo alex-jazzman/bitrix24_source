@@ -146,12 +146,12 @@ export class Notification extends EventEmitter
 	{
 		return `
 			<div>
-				${Loc.getMessage('TASKS_DEADLINE_NOTIFICATION_DEFAULT_DEADLINE_CHECKER')}
+				${Loc.getMessage('TASKS_DEADLINE_NOTIFICATION_DEFAULT_DEADLINE_CHECKER_MSGVER_1')}
 			</div>
 			<span
 				data-id="defaultDeadlineHint"
 				class="ui-hint"
-				data-hint="${Loc.getMessage('TASKS_DEADLINE_NOTIFICATION_DEFAULT_DEADLINE_HINT')}"
+				data-hint="${Loc.getMessage('TASKS_DEADLINE_NOTIFICATION_DEFAULT_DEADLINE_HINT_MSGVER_1')}"
 				data-hint-no-icon
 			>
 				<span class="ui-hint-icon">

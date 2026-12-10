@@ -5,5 +5,4 @@ import BaseCache from './base-cache';
  * alias kept for the public API (`BX.Cache.MemoryCache`).
  */
 export default class MemoryCache<T = unknown> extends BaseCache<T>
-{
-}
+{}

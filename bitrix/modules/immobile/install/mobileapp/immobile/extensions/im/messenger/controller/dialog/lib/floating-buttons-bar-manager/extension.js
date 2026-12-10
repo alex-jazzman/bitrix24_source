@@ -211,7 +211,7 @@ jn.define('im/messenger/controller/dialog/lib/floating-buttons-bar-manager', (re
 
 		getCommentsButton = () => {
 			const helper = DialogHelper.createByDialogId(this.dialogId);
-			if (!helper?.isChannel)
+			if (!helper?.hostsDiscussions)
 			{
 				return null;
 			}
@@ -481,11 +481,19 @@ jn.define('im/messenger/controller/dialog/lib/floating-buttons-bar-manager', (re
 		};
 
 		#onCommentsTap = () => {
-			this.lastScrolledCommentChatId = this.#getNextCommentChatIdToJump();
+			const commentChatId = this.#getNextCommentChatIdToJump();
+			// An empty list of unread discussions leaves nothing to jump to: the context manager
+			// would reject such a call with a TypeError.
+			if (!Type.isNumber(commentChatId))
+			{
+				return;
+			}
+
+			this.lastScrolledCommentChatId = commentChatId;
 
 			void this.contextManager?.goToMessageContextByCommentChatId({
 				dialogId: this.dialogId,
-				commentChatId: this.lastScrolledCommentChatId,
+				commentChatId,
 			});
 		};
 

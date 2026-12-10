@@ -1,0 +1,53 @@
+.ui-data-grid-skeleton-row__content {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	height: var(--ui-size-lg);
+	overflow: hidden;
+}
+
+.ui-data-grid-skeleton-row__content.--tall {
+	height: var(--ui-size-xl);
+}
+
+.ui-data-grid-skeleton-row__content.--multiline {
+	height: calc(var(--ui-data-grid-lines, 2) * var(--ui-data-grid-text-line-height));
+}
+
+/* A name of three lines has gaps between its lines (title-cell.css). */
+.ui-data-grid-skeleton-row__content.--title-three-lines {
+	height: var(--ui-data-grid-title-three-lines-height);
+}
+
+.ui-data-grid-skeleton-row__lines {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-around;
+	height: 100%;
+}
+
+.ui-data-grid-skeleton-row__content.--right {
+	justify-content: flex-end;
+}
+
+.ui-data-grid-skeleton-row__content.--center {
+	justify-content: center;
+}
+
+.ui-data-grid-skeleton-row__content.--dots {
+	gap: var(--ui-space-inline-3xs);
+}
+
+.ui-data-grid-skeleton-row__stage {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.ui-data-grid-skeleton-row__stack {
+	display: flex;
+}
+
+.ui-data-grid-skeleton-row__stack > * + * {
+	margin-left: calc(-1 * var(--ui-space-inline-2xs));
+}

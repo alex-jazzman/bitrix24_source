@@ -1,3 +1,5 @@
+import { Type } from 'main.core';
+
 import { TextMd, Text2Xs } from 'ui.system.typography.vue';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 
@@ -102,6 +104,13 @@ export const DeadlineDefaultView = {
 		{
 			return this.$refs.deadlineIcon?.$el ?? this.$refs.deadline?.$el;
 		},
+		// Under a repeat rule 0 is the "on the creation day" offset, so it is clearable too.
+		withClear(): boolean
+		{
+			return this.isTemplate && Type.isObject(this.task.replicateParams || null)
+				? Type.isNumber(this.deadlineTs)
+				: Boolean(this.deadlineTs);
+		},
 		ariaLabel(): string
 		{
 			if (this.readonly)
@@ -132,7 +141,7 @@ export const DeadlineDefaultView = {
 		>
 			<div class="tasks-field-deadline-inner">
 				<HoverPill
-					:withClear="Boolean(deadlineTs)"
+					:withClear
 					:readonly="readonly"
 					:textOnly="false"
 					:noOffset="false"

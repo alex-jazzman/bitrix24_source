@@ -1,6 +1,7 @@
 import Type from '../type';
+import { getAbortReason } from './abort-reason';
 import { HttpClientError, HttpError, NetworkError, ParseError, TimeoutError } from './errors';
-import type { HttpResponse, HttpResponseType } from './types';
+import { type HttpResponse, type HttpResponseType } from './types';
 
 /**
  * Options of one cross-tab serialized call, read from the effective request
@@ -24,18 +25,31 @@ type ResponseSnapshot = {
 	data: unknown;
 };
 
-type LeaderMessage =
-	| ({ outcome: 'response' } & ResponseSnapshot)
+type LeaderMessage = ({ outcome: 'response' } & ResponseSnapshot)
 	| { outcome: 'error'; errorKind: 'http'; message: string; response: ResponseSnapshot }
 	| { outcome: 'error'; errorKind: 'network' | 'timeout' | 'parse'; message: string }
 	| { outcome: 'leaderGone' };
+
+// a waiting tab settled by a message tells the leader so, naming the contention window the
+// message closed: a late confirmation of an earlier window must not be counted for this one
+type Confirmation = {
+	confirms: string;
+};
+
+// how long the leader keeps the lock for the confirmations at most: a tab of the previous
+// version never sends one, nor does a tab whose guard fired while the message was on the way
+const confirmationTimeout = 1000;
 
 // `formData` is the one parsed body that is not reliably structured-cloneable, so a
 // request asking for it is left out of the mechanism instead of failing at broadcast time
 const transferableResponseTypes: ReadonlySet<HttpResponseType> = new Set(['json', 'text', 'blob']);
 
 // only these headers travel to the waiting tabs: a `Headers` instance is not cloneable and
-// a fixed set keeps the restored response predictable instead of "whatever the leader saw"
+// a fixed set keeps the restored response predictable instead of "whatever the leader saw".
+// `x-process-assets` travels as a marker only: with no url the restored response never
+// drives the asset pipeline, the marker merely tells the action path of a waiting tab that
+// the response is incomplete without its assets (see `ActionRunner`). A tab of the previous
+// version drops a name outside its own set, so the message stays readable for it
 const transferableHeaderNames: readonly string[] = [
 	'content-type',
 	'content-language',
@@ -43,7 +57,12 @@ const transferableHeaderNames: readonly string[] = [
 	'etag',
 	'last-modified',
 	'x-bitrix-composite',
+	'x-process-assets',
 ];
+
+// the raw responses rebuilt out of a channel message. The rebuilt `raw` is the one part of
+// a response the response interceptors usually pass on untouched, so it carries the mark
+const relayedResponses: WeakSet<Response> = new WeakSet();
 
 function isLocksApiAvailable(): boolean
 {
@@ -109,6 +128,7 @@ function fromSnapshot<T>(snapshot: ResponseSnapshot): HttpResponse<T>
 		status: snapshot.status,
 		headers,
 	});
+	relayedResponses.add(raw);
 
 	return {
 		status: snapshot.status,
@@ -120,6 +140,16 @@ function fromSnapshot<T>(snapshot: ResponseSnapshot): HttpResponse<T>
 		// reporting them here would tell the caller about attempts it never made
 		retryCount: 0,
 	};
+}
+
+/**
+ * Tells whether the response was rebuilt out of a channel message rather than received
+ * by this tab: its content is whatever a script of the origin posted, so a decision that
+ * only a real exchange may drive must not rest on it.
+ */
+export function isRelayedResponse(response: HttpResponse): boolean
+{
+	return !Type.isNil(response.raw) && relayedResponses.has(response.raw);
 }
 
 /**
@@ -294,11 +324,6 @@ function createSettled(): Settled
 	};
 }
 
-function abortReason(signal: AbortSignal): unknown
-{
-	return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
-}
-
 /**
  * Serializes concurrent requests of the tabs of one origin that pass the same key:
  * one tab acquires the lock and goes to the network, the others wait and settle
@@ -356,6 +381,7 @@ async function runCoordinated<T>(
 		if (delivered.accept(data))
 		{
 			done.mark();
+			confirm(channel, data);
 		}
 	};
 
@@ -389,8 +415,11 @@ async function runCoordinated<T>(
  * Being granted the lock is therefore the follower's proof that nobody else is
  * going to answer; the lock is held for the whole request, so the next grant opens
  * a new contention window instead of a parallel request.
+ *
+ * The outcome is handed to the caller as soon as the request settles, while the lock
+ * stays held until the waiting tabs have the message (see `broadcast`).
  */
-async function lead<T>(
+function lead<T>(
 	key: string,
 	channel: BroadcastChannel,
 	execute: () => Promise<HttpResponse<T>>,
@@ -399,10 +428,10 @@ async function lead<T>(
 	stopGuard: () => void,
 ): Promise<Outcome<T>>
 {
-	let outcome: Outcome<T> | null = null;
-	try
-	{
-		await globalThis.navigator.locks.request(key, { signal: settled }, async () => {
+	// the waiting never ends unless this tab leads: a tab that lost the race to a message,
+	// to the guard or to the caller's abort leaves the result to the winner of the race
+	return new Promise<Outcome<T>>((resolve) => {
+		globalThis.navigator.locks.request(key, { signal: settled }, async () => {
 			if (settled.aborted || done.value)
 			{
 				return;
@@ -413,24 +442,21 @@ async function lead<T>(
 			// this tab has only just been cleared to make
 			stopGuard();
 
-			outcome = await runAsLeader<T>(channel, execute);
+			await runAsLeader<T>(key, channel, execute, resolve);
+		}).catch(() => {
+			// the queued request was dropped because the call had already settled elsewhere
 		});
-	}
-	catch
-	{
-		// the queued request was dropped because the call had already settled elsewhere
-	}
-
-	// the waiting never ends here: this tab lost the race to a message, to the guard
-	// or to the caller's abort, and the winner of the race owns the result
-	return outcome ?? new Promise<Outcome<T>>(() => {});
+	});
 }
 
 async function runAsLeader<T>(
+	key: string,
 	channel: BroadcastChannel,
 	execute: () => Promise<HttpResponse<T>>,
-): Promise<Outcome<T>>
+	settle: (outcome: Outcome<T>) => void,
+): Promise<void>
 {
+	// eslint-disable-next-line init-declarations -- assigned in try; the catch always leaves
 	let response: HttpResponse<T>;
 	try
 	{
@@ -440,26 +466,141 @@ async function runAsLeader<T>(
 	{
 		// an outcome of this tab alone (an abort, a programmer error) travels as
 		// `leaderGone`, so the waiting tabs elect a new leader instead of inheriting it
-		channel.postMessage(toMessage(error));
-		await settleBroadcast();
+		const handover = await broadcast(key, channel, toMessage(error));
+		settle(() => Promise.reject(error));
+		await handover();
 
-		return () => Promise.reject(error);
+		return;
 	}
 
-	channel.postMessage({ outcome: 'response', ...toSnapshot(response) });
-	await settleBroadcast();
+	// posted before the call settles: the channel of the call is closed as soon as it does
+	const handover = await broadcast(key, channel, { outcome: 'response', ...toSnapshot(response) });
+	settle(() => Promise.resolve(response));
+	await handover();
+}
 
-	return () => Promise.resolve(response);
+type Handover = () => Promise<void>;
+
+/**
+ * Posts the outcome and tells how long to hold the lock: until the waiting tabs have it.
+ * A grant is handed over as soon as the lock is released and a message is not: released
+ * any earlier, the lock wakes a waiting tab whose message is still on the way, and that
+ * tab repeats a request that is already answered. Browsers running the tabs in separate
+ * processes deliver a message to another tab well after the task that posted it, so only
+ * the confirmations of the waiting tabs tell that it got there.
+ */
+async function broadcast(key: string, channel: BroadcastChannel, message: LeaderMessage): Promise<Handover>
+{
+	if (message.outcome === 'leaderGone')
+	{
+		// it settles nobody: the waiting tabs are meant to take the lock
+		channel.postMessage(message);
+
+		return () => Promise.resolve();
+	}
+
+	// counted before posting: a tab queued by now subscribed before it queued, so the message
+	// reaches it, while one arriving after the count opens a window of its own
+	const waiting = await countWaiting(key);
+	if (Type.isNull(waiting))
+	{
+		channel.postMessage(message);
+
+		return nextTask;
+	}
+
+	const windowId = createWindowId();
+	const confirmed = waitForConfirmations(key, windowId, waiting);
+	channel.postMessage({ ...message, windowId });
+
+	return () => confirmed;
 }
 
 /**
- * Holds the lock until the broadcast has been delivered. Posting a message and
- * releasing the lock in the same turn is a race the waiting tab loses either way:
- * a grant is handed over synchronously, a message is not, so the queued tab wakes
- * up as the new leader and repeats a request that is already answered. One task
- * boundary is enough — delivery to the contexts of an origin is queued before it.
+ * The number of calls queued for the lock in all the tabs of the origin, or `null` when
+ * the primitive cannot tell it.
  */
-function settleBroadcast(): Promise<void>
+async function countWaiting(key: string): Promise<number | null>
+{
+	const locks: LockManager = globalThis.navigator.locks;
+	if (!Type.isFunction(locks.query))
+	{
+		return null;
+	}
+
+	try
+	{
+		const { pending = [] } = await locks.query();
+
+		return pending.filter((request) => request.name === key).length;
+	}
+	catch
+	{
+		return null;
+	}
+}
+
+function waitForConfirmations(key: string, windowId: string, expected: number): Promise<void>
+{
+	if (expected === 0)
+	{
+		return Promise.resolve();
+	}
+
+	return new Promise((resolve) => {
+		// a channel of its own: the one of the call is closed as soon as the call settles
+		const replies = new BroadcastChannel(key);
+		let received = 0;
+		let timer = 0;
+		const finish = () => {
+			globalThis.clearTimeout(timer);
+			replies.close();
+			resolve();
+		};
+
+		replies.onmessage = ({ data }: MessageEvent<unknown>) => {
+			if (isConfirmationOf(data, windowId))
+			{
+				received += 1;
+				if (received >= expected)
+				{
+					finish();
+				}
+			}
+		};
+		timer = globalThis.setTimeout(finish, confirmationTimeout);
+	});
+}
+
+function isConfirmationOf(raw: unknown, windowId: string): boolean
+{
+	return Type.isPlainObject(raw) && (raw as Partial<Confirmation>).confirms === windowId;
+}
+
+/**
+ * Confirms the message that settled this call, if its leader waits for it: a leader of the
+ * previous version names no window and expects nothing.
+ */
+function confirm(channel: BroadcastChannel, raw: unknown): void
+{
+	const windowId = (raw as Record<string, unknown>).windowId;
+	if (Type.isStringFilled(windowId))
+	{
+		const confirmation: Confirmation = { confirms: windowId };
+		channel.postMessage(confirmation);
+	}
+}
+
+function createWindowId(): string
+{
+	return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+/**
+ * The fallback of a primitive that cannot list the queue: one task boundary, after which
+ * the message is queued for the tabs of a browser that runs them in one process.
+ */
+function nextTask(): Promise<void>
 {
 	return new Promise((resolve) => {
 		globalThis.setTimeout(resolve, 0);
@@ -475,6 +616,7 @@ class Delivery<T>
 {
 	readonly promise: Promise<Outcome<T>>;
 	#resolve: (outcome: Outcome<T>) => void = () => {};
+	#accepted: boolean = false;
 
 	constructor()
 	{
@@ -486,10 +628,11 @@ class Delivery<T>
 	/**
 	 * Tells whether this message settled the call: the caller raises the settled flag
 	 * on a `true`, synchronously, while the browser may already be handing over the lock.
+	 * Only the first such message does, so the call confirms one window and no other.
 	 */
 	accept(raw: unknown): boolean
 	{
-		const message = parseMessage(raw);
+		const message = this.#accepted ? null : parseMessage(raw);
 		if (message === null)
 		{
 			return false;
@@ -497,6 +640,7 @@ class Delivery<T>
 
 		if (message.outcome === 'response')
 		{
+			this.#accepted = true;
 			this.#resolve(() => Promise.resolve(fromSnapshot<T>(message)));
 
 			return true;
@@ -505,6 +649,7 @@ class Delivery<T>
 		if (message.outcome === 'error')
 		{
 			const error = rebuildError(message);
+			this.#accepted = true;
 			this.#resolve(() => Promise.reject(error));
 
 			return true;
@@ -525,6 +670,7 @@ type Watch<T> = {
  */
 function createGuard<T>(key: string, guardTimeout: number, done: Settled): Watch<T>
 {
+	// eslint-disable-next-line sonarjs/no-inverted-boolean-check -- NaN and undefined must disable the guard
 	if (!(guardTimeout > 0))
 	{
 		return { promise: new Promise(() => {}), cancel: () => {} };
@@ -558,16 +704,17 @@ function createAbortWatch<T>(signal: AbortSignal | null, done: Settled): Watch<T
 
 	if (signal.aborted)
 	{
-		const reason = abortReason(signal);
+		const reason = getAbortReason(signal);
 		done.mark();
 
+		// eslint-disable-next-line promise/no-return-wrap -- the outcome must be a rejected promise, not a throw
 		return { promise: Promise.resolve(() => Promise.reject(reason)), cancel: () => {} };
 	}
 
 	let listener: () => void = () => {};
 	const promise = new Promise<Outcome<T>>((resolve) => {
 		listener = () => {
-			const reason = abortReason(signal);
+			const reason = getAbortReason(signal);
 			done.mark();
 			resolve(() => Promise.reject(reason));
 		};

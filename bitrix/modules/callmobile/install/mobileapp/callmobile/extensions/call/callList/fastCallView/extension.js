@@ -14,6 +14,8 @@ jn.define('call/callList/fastCallView', (require, exports, module) => {
 	const { restCall } = require('call/callList/utils');
 	const { RecentSearchController } = require('call/callList/recentSearchController');
 	const { CallListAnalyticsController } = require('call/callList/analyticsController');
+	const { getMediumHeight } = require('utils/page-manager');
+	const { getImageUri } = require('call/imageFormat');
 
 	const isAndroid = Application.getPlatform() === 'android';
 
@@ -25,8 +27,27 @@ jn.define('call/callList/fastCallView', (require, exports, module) => {
 		`,
 	};
 
-	const SMALL_BACKDROP_HEIGHT_PERCENT = 20;
 	const MEDIUM_BACKDROP_HEIGHT_PERCENT = 85;
+
+	// see renderConferenceSection(): FastCallButton icon (50) + paddingVertical (10 on both sides)
+	const MENU_ROW_HEIGHT = 70;
+	const MENU_ROW_SEPARATOR_HEIGHT = 0.5;
+	const MENU_ROW_COUNT = 2;
+	// render() marginTop (8) + section marginTop (6) + section marginBottom (10)
+	const MENU_SECTION_INDENTS_HEIGHT = 24;
+
+	/**
+	 * @desc Returns the sheet height for the empty recent list: section indents + menu rows with separators.
+	 * The native side adds the widget title height on top of this value itself.
+	 * @return {number}
+	 */
+	function getMenuOnlyHeight()
+	{
+		const rowsHeight = MENU_ROW_COUNT * (MENU_ROW_HEIGHT + MENU_ROW_SEPARATOR_HEIGHT);
+
+		return getMediumHeight({ height: MENU_SECTION_INDENTS_HEIGHT + rowsHeight });
+	}
+
 	class FastCallViewComponent extends LayoutComponent
 	{
 		constructor(props)
@@ -34,6 +55,7 @@ jn.define('call/callList/fastCallView', (require, exports, module) => {
 			super(props);
 
 			this.layoutWidget = null;
+			this.isGroupCallOpening = false;
 			this.searchController = new RecentSearchController(this);
 
 			this.state = {
@@ -63,9 +85,9 @@ jn.define('call/callList/fastCallView', (require, exports, module) => {
 			}
 
 			const hasItems = this.state.items.length > 0;
-			const percent = hasItems ? MEDIUM_BACKDROP_HEIGHT_PERCENT : SMALL_BACKDROP_HEIGHT_PERCENT;
-			const screenHeight = device.screen.height;
-			const height = Math.floor((screenHeight * percent) / 100);
+			const height = hasItems
+				? Math.floor((device.screen.height * MEDIUM_BACKDROP_HEIGHT_PERCENT) / 100)
+				: getMenuOnlyHeight();
 
 			this.layoutWidget.setBottomSheetHeight(height);
 		}
@@ -120,7 +142,12 @@ jn.define('call/callList/fastCallView', (require, exports, module) => {
 			});
 		}
 
-		async onUserClick(item)
+		onUserClick(item)
+		{
+			void this.startPreviousCall(item);
+		}
+
+		async startPreviousCall(item)
 		{
 			CallListAnalyticsController.sendClickRecentFromCreation(item);
 
@@ -145,7 +172,7 @@ jn.define('call/callList/fastCallView', (require, exports, module) => {
 				}
 				catch (error)
 				{
-					console.error('[FastCallView][onUserClick] Failed to get chatId:', error);
+					console.error('[FastCallView][startPreviousCall] Failed to get chatId:', error);
 
 					return;
 				}
@@ -153,7 +180,7 @@ jn.define('call/callList/fastCallView', (require, exports, module) => {
 
 			const eventData = {
 				userId,
-				video: false,
+				video: true,
 				chatData: {
 					dialogId: item.dialogId,
 					chatId,
@@ -169,16 +196,20 @@ jn.define('call/callList/fastCallView', (require, exports, module) => {
 				},
 			};
 
+			this.closeAndRun(() => BX.postComponentEvent('onCallInvite', [eventData], 'calls'));
+		}
+
+		// iOS starts the call once the sheet is closed, Android at once, without waiting for it.
+		closeAndRun(run)
+		{
 			if (this.props.layout)
 			{
-				this.props.layout.close(isAndroid ? undefined : () => {
-					BX.postComponentEvent('onCallInvite', [eventData], 'calls');
-				});
+				this.props.layout.close(isAndroid ? undefined : run);
 			}
 
 			if (isAndroid || !this.props.layout)
 			{
-				BX.postComponentEvent('onCallInvite', [eventData], 'calls');
+				run();
 			}
 		}
 
@@ -202,13 +233,27 @@ jn.define('call/callList/fastCallView', (require, exports, module) => {
 
 		onGroupCallClick()
 		{
+			// the sheet keeps receiving taps while it animates away, and the selector now lands
+			// on the call list stack: a second tap would leave an extra selector page under the first one
+			if (this.isGroupCallOpening)
+			{
+				return;
+			}
+
+			this.isGroupCallOpening = true;
+
+			const parentWidget = this.props.parentWidget || PageManager;
+
 			if (this.props.layout)
 			{
-				openCreateGroupCallView(this.props.layout);
+				this.props.layout.close(isAndroid ? undefined : () => {
+					openCreateGroupCallView(parentWidget);
+				});
 			}
-			else
+
+			if (isAndroid || !this.props.layout)
 			{
-				openCreateGroupCallView(PageManager);
+				openCreateGroupCallView(parentWidget);
 			}
 		}
 
@@ -237,8 +282,8 @@ jn.define('call/callList/fastCallView', (require, exports, module) => {
 		renderConferenceSection()
 		{
 			const pathToImg = '/bitrix/mobileapp/callmobile/extensions/call/callList/fastCallView/img/';
-			const conferenceIcon = `${currentDomain}${pathToImg}conference.png`;
-			const groupIcon = `${currentDomain}${pathToImg}group.png`;
+			const conferenceIcon = getImageUri(`${currentDomain}${pathToImg}conference.png`);
+			const groupIcon = getImageUri(`${currentDomain}${pathToImg}group.png`);
 
 			return View(
 				{
@@ -391,7 +436,7 @@ jn.define('call/callList/fastCallView', (require, exports, module) => {
 	{
 		let componentInstance = null;
 		const component = (layout) => {
-			componentInstance = new FastCallViewComponent({ layout });
+			componentInstance = new FastCallViewComponent({ layout, parentWidget });
 
 			return componentInstance;
 		};

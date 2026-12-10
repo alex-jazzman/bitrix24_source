@@ -237,11 +237,7 @@ else
 	{
 		if(CModule::IncludeModule("socialservices"))
 		{
-			$arPerm = array();
-			if(is_array($_POST["SPERM"]) && isset($_POST["USER_ID_TWITTER"]) && !empty($_POST["USER_ID_TWITTER"]))
-				$arPerm = $_POST["SPERM"];
-
-			$arFields = array("PERMISSIONS" => serialize($arPerm));
+			$arFields = array();
 			$arFields['SEND_ACTIVITY'] = 'N';
 			$arFields['USER_ID'] = $SONET_USER_ID;
 			if(isset($_POST["ss-send-my-actives"]) && $_POST["ss-send-my-actives"] == 'Y')

@@ -1,0 +1,22 @@
+<?php
+$MESS['DISK_DESTINATION_ERROR_ACCESS_DENIED'] = 'Нет доступа к файлу или папке';
+$MESS['DISK_DESTINATION_ERROR_ALREADY_HERE'] = 'Файл или папка уже есть в выбранной папке';
+$MESS['DISK_DESTINATION_ERROR_FEATURE_DISABLED'] = 'Выбор папки для перемещения и копирования отключён в Битрикс24';
+$MESS['DISK_DESTINATION_ERROR_FOLDER_GONE'] = 'Выбранная папка удалена или скрыта';
+$MESS['DISK_DESTINATION_ERROR_INVALID_CONFLICT_POLICY'] = 'Неизвестное действие при совпадении имён';
+$MESS['DISK_DESTINATION_ERROR_INVALID_OPERATION'] = 'Неизвестное действие с файлом или папкой';
+$MESS['DISK_DESTINATION_ERROR_INVALID_QUERY'] = 'Некорректный поисковый запрос';
+$MESS['DISK_DESTINATION_ERROR_INVALID_SELECTION'] = 'Не удалось распознать выбранные файлы и папки. Попробуйте ещё раз';
+$MESS['DISK_DESTINATION_ERROR_LINK_UNSUPPORTED'] = 'Подключённый файл или папку нельзя переместить или скопировать в выбранную папку';
+$MESS['DISK_DESTINATION_ERROR_NAME_CONFLICT'] = 'В выбранной папке уже есть файл или папка с таким именем';
+$MESS['DISK_DESTINATION_ERROR_NO_RIGHTS'] = 'Недостаточно прав для этого действия';
+$MESS['DISK_DESTINATION_ERROR_NO_SPACE'] = 'На диске нет свободного места';
+$MESS['DISK_DESTINATION_ERROR_OBJECT_GONE'] = 'Исходного файла или папки больше нет';
+$MESS['DISK_DESTINATION_ERROR_OPERATION_FAILED'] = 'Не удалось выполнить действие с файлом или папкой';
+$MESS['DISK_DESTINATION_ERROR_SOURCE_SUBTREE'] = 'Папку нельзя переместить или скопировать внутрь себя';
+$MESS['DISK_DESTINATION_ERROR_STORAGE_GONE'] = 'Диск недоступен';
+$MESS['DISK_DESTINATION_ERROR_STORAGE_RESTRICTED'] = 'Диск недоступен на вашем тарифе';
+$MESS['DISK_DESTINATION_GROUP_COLLAB'] = 'Диски коллаб';
+$MESS['DISK_DESTINATION_GROUP_COMMON'] = 'Диски компании';
+$MESS['DISK_DESTINATION_GROUP_GROUP'] = 'Диски групп и проектов';
+$MESS['DISK_DESTINATION_GROUP_USER'] = 'Мой диск';

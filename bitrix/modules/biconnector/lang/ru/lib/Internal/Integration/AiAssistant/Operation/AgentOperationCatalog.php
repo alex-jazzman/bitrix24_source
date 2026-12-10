@@ -1,4 +1,6 @@
 <?php
+$MESS['BIC_AI_OP_APPLY_DASHBOARD_LAYOUT'] = 'Изменение раскладки отчёта';
+$MESS['BIC_AI_OP_APPLY_DASHBOARD_LAYOUT_WARNING'] = 'При изменении раскладки прежняя будет перезаписана. Перед применением пакета отдельного подтверждения не будет';
 $MESS['BIC_AI_OP_CREATE_CHART'] = 'Создание графика';
 $MESS['BIC_AI_OP_CREATE_DASHBOARD'] = 'Создание отчёта';
 $MESS['BIC_AI_OP_CREATE_DATASET_FROM_SQL'] = 'Создание датасета по SQL-запросу';
@@ -13,6 +15,7 @@ $MESS['BIC_AI_OP_EXECUTE_SQL'] = 'Выполнение SQL-запроса на �
 $MESS['BIC_AI_OP_GET_BI_TABLE_SCHEMA'] = 'Просмотр колонок таблицы';
 $MESS['BIC_AI_OP_GET_CHART'] = 'Просмотр настроек графика';
 $MESS['BIC_AI_OP_GET_CHART_DATA'] = 'Просмотр данных графиков отчёта';
+$MESS['BIC_AI_OP_GET_DASHBOARD_LAYOUT'] = 'Просмотр раскладки отчёта';
 $MESS['BIC_AI_OP_GET_DASHBOARD_META'] = 'Просмотр структуры отчёта';
 $MESS['BIC_AI_OP_GET_DATASET'] = 'Просмотр датасета';
 $MESS['BIC_AI_OP_GET_FILTER_VALUES'] = 'Просмотр значений фильтров отчёта';
@@ -32,3 +35,8 @@ $MESS['BIC_AI_OP_UPDATE_CHART_METADATA'] = 'Изменение названия 
 $MESS['BIC_AI_OP_UPDATE_DASHBOARD_METADATA'] = 'Изменение названия и описания отчёта';
 $MESS['BIC_AI_OP_UPDATE_DATASET'] = 'Изменение состава колонок датасета';
 $MESS['BIC_AI_OP_UPDATE_DATASET_WARNING'] = 'Прежний состав колонок датасета будет заменён. Графики, построенные на удалённых колонках, перестанут работать';
+
+$MESS['BIC_AI_OP_GET_DASHBOARD_PLACEMENT'] = 'Просмотр групп и областей видимости отчёта';
+$MESS['BIC_AI_OP_LIST_DASHBOARD_PLACEMENT_OPTIONS'] = 'Просмотр вариантов размещения отчёта';
+$MESS['BIC_AI_OP_SET_DASHBOARD_PLACEMENT'] = 'Изменение размещения отчёта';
+$MESS['BIC_AI_OP_SET_DASHBOARD_PLACEMENT_WARNING'] = 'Размещение отчёта изменится. Нужно подтверждение';

@@ -1,9 +1,12 @@
-import { Event, Loc, Tag } from 'main.core';
+import { Dom, Event, Loc, Tag } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { Popup } from 'main.popup';
+import { withDialogDefaults } from 'catalog.store-a11y';
 import { Button } from 'ui.buttons';
 import { BaseSettingsPage, SettingsSection, SettingsRow, SettingsField } from 'ui.form-elements.field';
 import { Checker, Selector } from 'ui.form-elements.view';
+import { makeCheckerAccessible } from '../fields/accessible-checker';
+import { helperLink, helperLinkOpenTag } from '../fields/helper-link';
 
 export default class Products
 {
@@ -30,7 +33,7 @@ export default class Products
 		new SettingsRow({
 			parent: productsSection,
 			child: new SettingsField({
-				fieldView: (new Checker({
+				fieldView: makeCheckerAccessible(new Checker({
 					inputName: 'defaultSubscribe',
 					title: Loc.getMessage('CAT_CONFIG_SETTINGS_DEFAULT_SUBSCRIBE'),
 					checked: this.#values.defaultSubscribe === 'Y',
@@ -48,14 +51,14 @@ export default class Products
 			new SettingsRow({
 				parent: productsSection,
 				child: new SettingsField({
-					fieldView: (new Checker({
+					fieldView: makeCheckerAccessible(new Checker({
 						inputName: 'checkRightsOnDecreaseStoreAmount',
 						title: Loc.getMessage('CAT_CONFIG_SETTINGS_DEFAULT_CAN_BUY_ZERO_IN_DOCS'),
 						checked: this.#values.checkRightsOnDecreaseStoreAmount === 'Y',
 						hintOn:
 							Loc
 								.getMessage('CAT_CONFIG_SETTINGS_DEFAULT_CAN_BUY_ZERO_IN_DOCS_HINT')
-								.replace('[link]', '<a class="ui-section__link" onclick="top.BX.Helper.show(\'redirect=detail&code=15706692&anchor=products\')">')
+								.replace('[link]', helperLinkOpenTag('redirect=detail&code=15706692&anchor=products'))
 								.replace('[/link]', '</a>')
 						,
 					})),
@@ -66,7 +69,7 @@ export default class Products
 		new SettingsRow({
 			parent: productsSection,
 			child: new SettingsField({
-				fieldView: (new Checker({
+				fieldView: makeCheckerAccessible(new Checker({
 					inputName: 'defaultProductVatIncluded',
 					title: Loc.getMessage('CAT_CONFIG_SETTINGS_SET_VAT_IN_PRICE_FOR_NEW_PRODUCTS'),
 					checked: this.#values.defaultProductVatIncluded === 'Y',
@@ -80,7 +83,7 @@ export default class Products
 			new SettingsRow({
 				parent: productsSection,
 				child: new SettingsField({
-					fieldView: (new Checker({
+					fieldView: makeCheckerAccessible(new Checker({
 						inputName: 'defaultCanBuyZero',
 						title: Loc.getMessage('CAT_CONFIG_SETTINGS_DEFAULT_CAN_BUY_ZERO'),
 						checked: this.#values.defaultCanBuyZero === 'Y',
@@ -94,7 +97,7 @@ export default class Products
 		const isDefaultQuantityTraceVisible = initDefaultQuantityTrace === 'Y' && !isInventoryManagementEnabled;
 		if (isDefaultQuantityTraceVisible)
 		{
-			const defaultQuantityTraceChecker = (new Checker({
+			const defaultQuantityTraceChecker = makeCheckerAccessible(new Checker({
 				inputName: 'defaultQuantityTrace',
 				title: Loc.getMessage('CAT_CONFIG_SETTINGS_DEFAULT_QUANTITY_TRACE'),
 				checked: this.#values.defaultQuantityTrace === 'Y',
@@ -123,7 +126,7 @@ export default class Products
 
 		if (this.#values.canEnableProductCardSlider)
 		{
-			const canEnableProductCardSliderChecker = (new Checker({
+			const canEnableProductCardSliderChecker = makeCheckerAccessible(new Checker({
 				inputName: 'productCardSliderEnabled',
 				title: Loc.getMessage('CAT_CONFIG_SETTINGS_PRODUCT_CARD_ENABLE_NEW_CARD'),
 				checked: this.#values.productCardSliderEnabled === 'Y',
@@ -152,8 +155,7 @@ export default class Products
 
 		Object.keys(this.#values.vats.hints).forEach((hint) => {
 			this.#values.vats.hints[hint] = this.#values.vats.hints[hint].replace('#MORE_DETAILS#', `
-				<a class="ui-section__link"
-					onclick="top.BX.Helper.show('redirect=detail&code=15706692&anchor=products')">${Loc.getMessage('CAT_CONFIG_SETTINGS_MODE_HELP')}</a>
+				${helperLink('redirect=detail&code=15706692&anchor=products', Loc.getMessage('CAT_CONFIG_SETTINGS_MODE_HELP'))}
 			`);
 		});
 
@@ -163,6 +165,7 @@ export default class Products
 			items: this.#values.vats.items,
 			hints: this.#values.vats.hints,
 		});
+		vatSelector.getInputNode().id = vatSelector.getName();
 
 		new SettingsRow({
 			parent: productsSection,
@@ -176,7 +179,7 @@ export default class Products
 
 	#showQuantityTracePopup()
 	{
-		const warnPopup = new Popup(null, null, {
+		const warnPopup = new Popup(null, null, withDialogDefaults({
 			events: {
 				onPopupClose: () => warnPopup.destroy(),
 			},
@@ -199,7 +202,7 @@ export default class Products
 					onclick: () => warnPopup.close(),
 				}),
 			],
-		});
+		}, Loc.getMessage('CAT_CONFIG_SETTINGS_TURN_OFF_QUANTITY_TRACE_TITLE')));
 		warnPopup.show();
 	}
 
@@ -235,7 +238,13 @@ export default class Products
 					const helpdeskLink = document.getElementById('catalog-settings-new-productcard-popup-helpdesk');
 					if (helpdeskLink)
 					{
-						Event.bind(helpdeskLink, 'click', () => top.BX.Helper.show('redirect=detail&code=11657084'));
+						// The link comes from the phrase without href and would get no focus.
+						helpdeskLink.setAttribute('href', '#');
+						Dom.addClass(helpdeskLink, 'catalog-store-a11y-focusable');
+						Event.bind(helpdeskLink, 'click', (event) => {
+							event.preventDefault();
+							top.BX.Helper.show('redirect=detail&code=11657084');
+						});
 					}
 				},
 			},
@@ -287,7 +296,7 @@ export default class Products
 			buttons,
 		};
 
-		const askPopup = new Popup(null, null, popupParams);
+		const askPopup = new Popup(null, null, withDialogDefaults(popupParams, popupParams.titleBar));
 
 		return askPopup;
 	}

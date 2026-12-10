@@ -4,7 +4,7 @@
 	--report-card-background: var(--ui-color-bg-content-primary, rgba(255, 255, 255, 0.16));
 	--report-text-primary: var(--ui-color-base-1, #333);
 	--report-text-secondary: var(--ui-color-base-2, #525c69);
-	--report-text-muted: var(--ui-color-base-3, #828b95);
+	--report-text-muted: var(--ui-color-gray-80);
 	--report-link-color: var(--ui-color-accent-main-link, #0154c8);
 	--report-link-border-color: var(--ui-color-accent-main-link-underline, rgba(1, 84, 200, 0.3));
 	--report-icon-color: var(--ui-color-base-2, #525c69);
@@ -30,7 +30,6 @@
 	gap: 12px;
 	align-items: center;
 	font-size: 14px;
-	opacity: 0.9;
 }
 
 .report__meta span {
@@ -51,6 +50,18 @@
 .report__actions {
 	display: flex;
 	gap: 8px;
+}
+
+/* The slider work area clips anything outside the buttons, so the focus ring is drawn inside them. */
+.report__actions .ui-btn:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+/* On the blue button the ring is two-tone: dark at the edge, white inside, so it reads on the page and on blue. */
+.report__actions .ui-btn-primary:focus-visible {
+	outline-color: var(--ui-color-base-solid, #000);
+	box-shadow: inset 0 0 0 3px var(--ui-color-palette-white-base, #fff);
 }
 
 .report__row--overview {
@@ -158,6 +169,12 @@
 	justify-content: center;
 	align-items: center;
 	gap: 4px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: inherit;
 	cursor: pointer;
 }
 
@@ -223,6 +240,16 @@
 	gap: 2px;
 }
 
+.report-info__rating-stars-input{
+	display: contents;
+}
+
+.report-info__rating-stars:focus-visible{
+	border-radius: 4px;
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
 .report-info__star{
 	font-size: 14px;
 	line-height: 1;
@@ -238,13 +265,39 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 2px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font-family: inherit;
 	font-size: 12px;
 	font-style: normal;
+	line-height: inherit;
 	opacity: 0.7;
 	text-align: right;
 	max-width: 180px;
 	color: var(--report-text-primary);
 	font-weight: 400;
+	cursor: inherit;
+}
+
+.report-info__rating:focus-visible,
+.report-info__hint:focus-visible{
+	border-radius: 4px;
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.report-info__visually-hidden{
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
 }
 
 .report-info__list{
@@ -331,6 +384,31 @@
 	}
 }
 
+@media (max-width: 480px){
+	.report__info{
+		height: auto;
+	}
+
+	.report-info__header{
+		padding: 18px 16px 16px;
+	}
+
+	.report-info__list{
+		padding: 18px 16px;
+	}
+
+	.report-info__row{
+		grid-template-columns: minmax(0, 1fr);
+		gap: 4px;
+	}
+
+	.report-info__value{
+		flex-wrap: wrap;
+		white-space: normal;
+		min-width: 0;
+	}
+}
+
 .report__gallery {
 	position: relative;
 	border-radius: 20px;
@@ -404,6 +482,13 @@
 	background-position: 50%;
 	background-size: cover;
 	background-repeat: no-repeat;
+}
+
+/* The strip clips its frames, so the focus ring of a frame and of the strip is drawn inside them. */
+.report-gallery__viewport:focus-visible,
+.report-gallery__item:focus-visible{
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset-inset);
 }
 
 .report-gallery__img{
@@ -570,11 +655,11 @@
 }
 
 .report-more-menu-item--danger {
-	color: var(--ui-color-palette-red-60);
+	color: var(--ui-color-red-80);
 }
 
 .report-more-menu-item--danger .ui-icon-set {
-	--ui-icon-set__icon-color: var(--ui-color-palette-red-60);
+	--ui-icon-set__icon-color: var(--ui-color-red-80);
 }
 
 .report .report__views .ui-icon-set.--o-observer{
@@ -598,3 +683,13 @@ body.ui-page-slider-wrapper.ui-system-dialog__disable-scrolling {
 	right: 0;
 }
 
+@media (forced-colors: active) {
+	.report__actions .ui-btn:focus-visible,
+	.report-info__rating-stars:focus-visible,
+	.report-info__rating:focus-visible,
+	.report-info__hint:focus-visible,
+	.report-gallery__viewport:focus-visible,
+	.report-gallery__item:focus-visible {
+		outline-color: Highlight;
+	}
+}

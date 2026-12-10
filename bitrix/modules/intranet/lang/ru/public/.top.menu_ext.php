@@ -57,3 +57,4 @@ $MESS["TOP_MENU_AI_AGENTS"] = "AI-агенты";
 $MESS["TOP_MENU_NOTE_BASE"] = "База знаний 2.0";
 $MESS["TOP_MENU_PERFORMAN_MANAGEMENT"] = "Performance Management";
 $MESS["TOP_MENU_PERFORMAN_LIBRARY"] = "PRO Развитие";
+$MESS["TOP_MENU_MCP_INTEGRATIONS"] = "MCP-подключения";

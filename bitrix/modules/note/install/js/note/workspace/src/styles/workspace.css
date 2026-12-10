@@ -4,15 +4,23 @@
 	min-height: 100%;
 }
 
+/* The content column spans the whole area with shrinking gutters (mockup 2026-08-05): 6.25vw
+   hits the target 80px at 1280px and bottoms out at 16px on a narrow window (WCAG 1.4.10).
+   The same formula holds on every page of the section — the column must not change width when
+   you walk from the knowledge base to the recycle bin. */
 .note-workspace-page__body {
-	width: min(100%, 1000px);
-	margin: 0 auto;
-	padding: 24px 24px 48px;
+	padding: 24px clamp(16px, 6.25vw, 80px) 48px;
 	display: flex;
 	flex-direction: column;
 	gap: 24px;
 	flex: 1 1 auto;
 	min-width: 0;
+}
+
+/* Mobile keeps the gutter it had: the new formula is a desktop-layout change only. */
+html.note-mobile .note-workspace-page__body {
+	padding-left: 24px;
+	padding-right: 24px;
 }
 
 .note-workspace-page__title {
@@ -27,7 +35,90 @@
 }
 
 .note-workspace-page__title-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 4px;
 	min-width: 0;
+	--note-workspace-title-line: 36.8px;
+}
+
+.note-workspace-page__title-row > .note-workspace-page__title,
+.note-workspace-page__title-row > .note-workspace-page__title-input {
+	flex: 1 1 auto;
+}
+
+/* The emoji slot is sized to the heading and stands on its first line however many lines it takes. */
+.note-workspace-page__title-row .note-emoji-slot {
+	--note-emoji-slot-size: 32px;
+	--note-emoji-slot-font: 28px;
+}
+
+.note-workspace-page__title-row .note-emoji-slot.--readonly {
+	min-height: var(--note-workspace-title-line);
+	/* An emoji is drawn slightly wider than its box; without the arrow it would touch the title. */
+	margin-right: 4px;
+}
+
+/* The 40px button overhangs the line evenly, and its inner field goes into the gutter, so the emoji
+   stands at the edge of the column whether it can be changed or not. */
+.note-workspace-page__title-row .note-emoji-slot.--editable {
+	margin: calc((var(--note-workspace-title-line) - 40px) / 2) 0 calc((var(--note-workspace-title-line) - 40px) / 2) -4px;
+}
+
+html.note-mobile .note-workspace-page__title-row .note-emoji-slot.--editable {
+	margin-top: calc((var(--note-workspace-title-line) - 44px) / 2);
+	margin-bottom: calc((var(--note-workspace-title-line) - 44px) / 2);
+}
+
+/* Same arrow as at the title of a document: the picker's own is drawn for a sidebar row. */
+.note-workspace-page__title-row .note-emoji-slot__arrow {
+	--ui-icon-set__icon-size: 24px;
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+	margin-left: -6px;
+}
+
+.note-workspace-page__crumb-emoji {
+	margin-right: 4px;
+}
+
+/* Warning of a base in the bin - above the name, the first thing on the page. Drawn exactly as the
+   warning above a document in the bin (note-editor-document-notice): one state, one look on both
+   surfaces. It only tells; what may be done about the base lives in the more menu. */
+.note-workspace-page__trash-notice {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 16px;
+	padding: 8px 12px;
+	border: 1px solid var(--ui-color-accent-soft-orange-1);
+	border-radius: var(--ui-border-radius-sm, 8px);
+	background: var(--ui-color-accent-soft-orange-3);
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--ui-color-base-1);
+}
+
+.note-workspace-page__trash-notice-icon {
+	flex: 0 0 auto;
+	display: inline-flex;
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-warning);
+}
+
+.note-workspace-page__trash-notice-text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* On a phone the last word of the title and the buttons after it go to the next line together: the buttons
+   never stand on a line of their own. The block is as wide as the line at most, so a word too long for a
+   line still breaks inside it; the buttons do not part between themselves. */
+html.note-mobile .note-workspace-page__title-tail {
+	display: inline-block;
+	max-width: 100%;
+}
+
+html.note-mobile .note-workspace-page__title-actions {
+	white-space: nowrap;
 }
 
 .note-workspace-page__favorite,
@@ -120,6 +211,12 @@
 	gap: 4px;
 }
 
+/* While cards are picked the bulk actions panel stands in the place of the tab row (art director
+   review of task 722907). The row keeps its room so the list does not move, and leaves the tab order. */
+.note-workspace-page__tabs--covered {
+	visibility: hidden;
+}
+
 .note-workspace-page__tab {
 	background: transparent;
 	border: 0;
@@ -143,6 +240,17 @@
 	background: color-mix(in srgb, var(--ui-color-accent-main-primary) 12%, transparent);
 	color: var(--ui-color-accent-main-primary);
 	font-weight: 500;
+}
+
+/* The panel of the tabs is a box only so that the tabs have something to point at: it repeats the
+   column of the body it stands in, so what grew under the tabs before keeps growing inside it. */
+.note-workspace-page__tabpanel {
+	display: flex;
+	flex-direction: column;
+	gap: 24px;
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 0;
 }
 
 .note-workspace-page__empty {
@@ -264,6 +372,11 @@
 	color: var(--ui-color-base-1);
 	font-size: 14px;
 	line-height: 1.5;
+}
+
+/* The explanation of a confirm lives under its volume, never instead of it. */
+.note-workspace-bulk-confirm-text.--body {
+	margin-top: var(--ui-space-stack-2xs2);
 }
 
 .note-workspace-bulk-confirm-toggle {

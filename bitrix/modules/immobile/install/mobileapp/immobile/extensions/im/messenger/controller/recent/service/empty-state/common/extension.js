@@ -7,8 +7,14 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 	const { RecentEventType } = require('im/messenger/controller/recent/const');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { Feature } = require('im/messenger/lib/feature');
+	const { MessengerIcon, IconType } = require('im/messenger/assets/icon');
 	const { BaseUiRecentService } = require('im/messenger/controller/recent/service/base');
+	const { RecentItemType } = require('im/messenger/controller/recent/service/render/lib/convertor/const');
 	const CommonFilterEmptyScreen = require('im/messenger/controller/recent/service/empty-state/lib/filter/common');
+
+	const EMPTY_STATE_ROW_ID = 'empty-state';
+	// the section of the ordinary rows of every tab with the call rows: the call section heads the list
+	const EMPTY_STATE_ROW_SECTION = 'general';
 
 	/**
 	 * @implements {IEmptyStateService}
@@ -17,12 +23,15 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 	 */
 	class CommonEmptyStateService extends BaseUiRecentService
 	{
+		/** @type {Promise<void>} */
+		#updateChain = Promise.resolve();
+		#isSubscribed = false;
+
 		onInit()
 		{
 			this.logger.log('onInit');
 
 			this.WelcomeScreenClass = require(this.props.welcomeScreenExtension);
-			this.itemCollectionSize = null;
 		}
 
 		/**
@@ -36,31 +45,46 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 			this.renderedWelcomeScreen = null;
 		}
 
+		/**
+		 * @desc The controller calls it on every first server page - a filter switch, a reload of the
+		 * list - so a repeated call keeps the one subscription.
+		 */
 		subscribeEvents()
 		{
-			this.recentLocator.get('emitter')
-				.on(
-					RecentEventType.render.itemCollectionSizeChanged,
-					this.itemCollectionSizeChangedHandler,
-				)
-			;
+			if (this.#isSubscribed)
+			{
+				return;
+			}
+			this.#isSubscribed = true;
+
+			const emitter = this.recentLocator.get('emitter');
+
+			emitter.on(RecentEventType.render.itemCollectionSizeWithoutCallRowsChanged, this.#onCollectionChanged);
+			emitter.on(RecentEventType.render.callRowCountChanged, this.#onCollectionChanged);
+			emitter.on(RecentEventType.render.fullReplaceCompleted, this.#onFullReplaceCompleted);
 		}
 
 		unsubscribeEvents()
 		{
-			this.recentLocator.get('emitter')
-				.off(
-					RecentEventType.render.itemCollectionSizeChanged,
-					this.itemCollectionSizeChangedHandler,
-				)
-			;
+			if (!this.#isSubscribed)
+			{
+				return;
+			}
+			this.#isSubscribed = false;
+
+			const emitter = this.recentLocator.get('emitter');
+
+			emitter.off(RecentEventType.render.itemCollectionSizeWithoutCallRowsChanged, this.#onCollectionChanged);
+			emitter.off(RecentEventType.render.callRowCountChanged, this.#onCollectionChanged);
+			emitter.off(RecentEventType.render.fullReplaceCompleted, this.#onFullReplaceCompleted);
 		}
 
+		/**
+		 * @desc Builds the shown empty state anew: the filter, and with it the texts, may have changed.
+		 */
 		redraw()
 		{
-			this.itemCollectionSize = null;
-			const size = this.recentLocator.get('render').getItemCollectionSize();
-			void this.itemCollectionSizeChangedHandler(size);
+			this.#scheduleUpdate(true);
 		}
 
 		/**
@@ -83,10 +107,11 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 
 		/**
 		 * @desc Fires the optional onActivatedWhenEmpty callback if the recent list is currently
-		 * empty (the empty-state condition: no items and no selected filter). Called on tab
-		 * activation only — it does NOT render anything, so switching tabs does not re-render the
-		 * welcome screen, and a spontaneous size change (e.g. hiding the last chat) does not
-		 * trigger it. Used e.g. to auto-open the copilot draft chat when entering an empty tab.
+		 * empty (the empty-state condition: no items besides the active call rows and the empty
+		 * state row, and no selected filter). Called on tab activation only - it does NOT render
+		 * anything, so switching tabs does not re-render the welcome screen, and a spontaneous size
+		 * change (e.g. hiding the last chat) does not trigger it. Used e.g. to auto-open the copilot
+		 * draft chat when entering an empty tab.
 		 */
 		notifyActivatedWhenEmpty()
 		{
@@ -95,7 +120,7 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 				return;
 			}
 
-			if (this.recentLocator.get('render').getItemCollectionSize() !== 0)
+			if (this.recentLocator.get('render').getItemCollectionSizeWithoutCallRows() !== 0)
 			{
 				return;
 			}
@@ -139,34 +164,157 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 			return this.recentLocator.get('filter').hasSelectedFilter();
 		}
 
+		#onCollectionChanged = () => {
+			this.#scheduleUpdate(false);
+		};
+
 		/**
-		 * @private
+		 * @desc The full replace has wiped the empty state row, and no size signal tells about it: the
+		 * sizes the service reads leave that row out. The call rows came with the replaced set, and the
+		 * signal comes at the end of its pass, so the decision is taken over the list the pass has left.
+		 * It needs no rebuild: the wiped row and an overlay that was not needed before the replace are
+		 * built anew anyway.
+		 */
+		#onFullReplaceCompleted = () => {
+			this.#scheduleUpdate(false);
+		};
+
+		/**
+		 * @desc The decisions await the passes of their own rows, so they go one by one: a decision
+		 * taken over the list another one is still changing could put the overlay over the row.
+		 * @param {boolean} isRebuild
+		 */
+		#scheduleUpdate(isRebuild)
+		{
+			this.#updateChain = this.#updateChain
+				.then(() => this.#update(isRebuild))
+				.catch((error) => this.logger.error('update error', error))
+			;
+		}
+
+		/**
+		 * @desc One decision per change of the inputs, idempotent: content rows leave neither the
+		 * overlay nor the row, call rows alone get the row under them, and an empty tab gets the
+		 * overlay. The overlay leaves before the row comes and the row leaves before the overlay
+		 * comes, so the two are never on the screen together.
+		 * @param {boolean} isRebuild
 		 * @return {Promise<void>}
 		 */
-		itemCollectionSizeChangedHandler = async (itemCollectionSize) => {
-			this.logger.log('itemCollectionSizeChangedHandler', itemCollectionSize);
-
-			const needWelcomeScreen = itemCollectionSize === 0;
-			const isWelcomeScreenShown = this.isWelcomeScreenShown;
-			if (itemCollectionSize === this.itemCollectionSize && needWelcomeScreen === isWelcomeScreenShown)
+		async #update(isRebuild)
+		{
+			const render = this.recentLocator.get('render');
+			if (render.getItemCollectionSizeWithoutCallRows() > 0)
 			{
-				this.logger.log('itemCollectionSizeChangedHandler skipped', this.itemCollectionSize, isWelcomeScreenShown, itemCollectionSize, needWelcomeScreen);
+				await this.#removeRow();
+				await this.hide();
 
 				return;
 			}
 
-			if (needWelcomeScreen)
+			if (render.getCallRowCount() > 0)
+			{
+				// explicitly: the native list hides the overlay by itself when rows come, and the
+				// service would go on describing an overlay nobody sees
+				await this.hide();
+				await this.#putRow(isRebuild);
+
+				return;
+			}
+
+			await this.#removeRow();
+			if (isRebuild || !this.isWelcomeScreenShown)
 			{
 				await this.show();
 			}
-			else
+		}
+
+		/**
+		 * @param {boolean} isRebuild
+		 * @return {Promise<void>}
+		 */
+		async #putRow(isRebuild)
+		{
+			const render = this.recentLocator.get('render');
+			if (render.hasItemRendered(EMPTY_STATE_ROW_ID) && !isRebuild)
 			{
-				await this.hide();
+				return;
 			}
 
-			this.itemCollectionSize = itemCollectionSize;
-			this.logger.log('itemCollectionSizeChangedHandler complete', this.itemCollectionSize, isWelcomeScreenShown, itemCollectionSize, needWelcomeScreen);
-		};
+			// only upsertPreparedItems: setPreparedItems leads into the full replace, where the service
+			// rows are dropped from the incoming set, and the row would erase itself. An unchanged row
+			// reaches no native call: the upsert skips a row equal to the rendered one
+			render.upsertPreparedItems([this.#createRow()]);
+			// force is mandatory: without it an active coalescing scope suppresses the pass
+			await render.renderInstant({ force: true });
+		}
+
+		/**
+		 * @return {Promise<void>}
+		 */
+		async #removeRow()
+		{
+			const render = this.recentLocator.get('render');
+			if (!render.hasItemRendered(EMPTY_STATE_ROW_ID))
+			{
+				return;
+			}
+
+			// a service row: its removal is not a change of the tab composition
+			render.deleteItems([{ id: EMPTY_STATE_ROW_ID }], { isServiceRow: true });
+			await render.renderInstant({ force: true });
+		}
+
+		/**
+		 * @desc The compact form of the welcome screen: its texts and picture, no tap, no selection
+		 * and no swipe actions.
+		 * @return {EmptyStateRow}
+		 */
+		#createRow()
+		{
+			const { title, description, iconType } = this.#getWelcomeScreenContent(this.#getWelcomeScreen());
+
+			return {
+				id: EMPTY_STATE_ROW_ID,
+				type: RecentItemType.emptyState,
+				sectionCode: EMPTY_STATE_ROW_SECTION,
+				title,
+				subtitle: description,
+				imageUrl: MessengerIcon.getByType(iconType),
+				useLetterImage: true,
+				unselectable: true,
+				params: {
+					disableTap: true,
+				},
+				styles: {
+					image: {
+						backgroundColor: '#00000000',
+						image: {
+							borderRadius: 0,
+						},
+					},
+				},
+			};
+		}
+
+		/**
+		 * @desc What the overlay would show on this device. The widget presentation names a native
+		 * icon instead of a picture, so the row takes the picture of the empty chat list there.
+		 * @param {IWelcomeScreen} welcomeScreen
+		 * @return {WelcomeScreenContent}
+		 */
+		#getWelcomeScreenContent(welcomeScreen)
+		{
+			if (this.#isLayoutUsed(welcomeScreen))
+			{
+				const { title, description, iconType } = welcomeScreen.getLayoutProps();
+
+				return { title, description, iconType };
+			}
+
+			const { upperText, lowerText } = welcomeScreen.toChatRecentWidgetItem();
+
+			return { title: upperText, description: lowerText, iconType: IconType.chatEmptyState };
+		}
 
 		/**
 		 * @private
@@ -192,10 +340,7 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 		 */
 		#showWelcomeScreen(welcomeScreen)
 		{
-			const useLayout = Feature.isWelcomeScreenLayoutComponentSupported
-				&& welcomeScreen.isLayoutComponentSupported?.();
-
-			if (useLayout)
+			if (this.#isLayoutUsed(welcomeScreen))
 			{
 				this.ui.welcomeScreen.showLayout(welcomeScreen.toLayoutComponent());
 
@@ -203,6 +348,16 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 			}
 
 			this.ui.welcomeScreen.show(welcomeScreen.toChatRecentWidgetItem());
+		}
+
+		/**
+		 * @param {IWelcomeScreen} welcomeScreen
+		 * @return {boolean}
+		 */
+		#isLayoutUsed(welcomeScreen)
+		{
+			return Feature.isWelcomeScreenLayoutComponentSupported
+				&& welcomeScreen.isLayoutComponentSupported?.() === true;
 		}
 
 		/**

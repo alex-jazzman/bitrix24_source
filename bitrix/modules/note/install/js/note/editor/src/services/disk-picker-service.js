@@ -1,6 +1,6 @@
-import { Runtime, Type, ajax } from 'main.core';
+import { Event, Runtime, Type } from 'main.core';
+import { getNoteClient } from 'note.client';
 import { NoteThemeContext } from 'note.ui.theme-context';
-import { extractErrorMessage } from '../utils/error-message';
 import { toPositiveInt } from '../utils/normalize';
 
 type PickedFile = {
@@ -8,13 +8,77 @@ type PickedFile = {
 	assetType: 'image' | 'video' | 'file',
 };
 
-// Disk classifies a file into one of these; anything not visual becomes a plain file block. The
-// block a document shows is decided by the KIND of file, never by where it came from — an image
-// from Disk is the same image block as an uploaded one.
-const DISK_FILE_TYPE_TO_ASSET_TYPE: { [string]: string } = {
-	image: 'image',
-	video: 'video',
+// A file of Disk to import into an article: the server hands it by its id, the name and size are checked first.
+export type DiskImportItem = {
+	objectId: number,
+	name: string,
+	size: number,
 };
+
+// `fileType` is the kind Disk's classifier gives the file, as the attachment answers ('image', 'video', ...).
+type PickerItem = { objectId: number, name: string, size: number, fileType: string };
+
+const ASSET_TYPES = Object.freeze(['image', 'video', 'file']);
+
+// Disk's own picker is a popup with a hard minimum of this size, so a screen it does not fit is a
+// screen it must not be offered on — a phone browser included, where it would open wider than the
+// window. Inside the native shell the picker of the app stands in its place.
+const DISK_PICKER_MIN_WIDTH = 980;
+const DISK_PICKER_MIN_HEIGHT = 538;
+
+export function fitsDiskPickerWindow(): boolean
+{
+	const view = globalThis.window;
+
+	return Boolean(view)
+		&& view.innerWidth >= DISK_PICKER_MIN_WIDTH
+		&& view.innerHeight >= DISK_PICKER_MIN_HEIGHT
+	;
+}
+
+/**
+ * Whether files may be taken from the Disk picker here: the portal lets Disk files into articles, the app does not
+ * pick them through its own shell, and the window of the picker fits. One rule for the source button of the editor
+ * and for the import window; `fits` is passed by the one who follows the size of the window itself.
+ */
+type DiskPickerConditions = {
+	diskAttachmentsEnabled: boolean,
+	nativeShell: boolean,
+	fits?: boolean,
+};
+
+export function isDiskPickerAvailable({ diskAttachmentsEnabled, nativeShell, fits }: DiskPickerConditions): boolean
+{
+	return Boolean(diskAttachmentsEnabled) && !nativeShell && (fits ?? fitsDiskPickerWindow());
+}
+
+/**
+ * [API-01] What the document actually holds of what was asked for, each with the kind of block it
+ * belongs in. The kind is the server's answer and nobody else's: it reads it with Disk's own
+ * classifier, and a second map of the same thing here would drift apart the moment Disk learns a new
+ * kind. The block a document shows is decided by the KIND of file, never by where it came from — an
+ * image from Disk is the same image block as an uploaded one.
+ */
+function toPickedFiles(items: mixed): Array<PickedFile>
+{
+	if (!Type.isArrayFilled(items))
+	{
+		return [];
+	}
+
+	return items
+		.map((item: mixed) => {
+			const diskObjectId = Type.isPlainObject(item) ? toPositiveInt(item.objectId) : null;
+			const assetType = Type.isPlainObject(item) ? String(item.assetType ?? '') : '';
+
+			return (diskObjectId !== null && ASSET_TYPES.includes(assetType))
+				? { diskObjectId, assetType }
+				: null
+			;
+		})
+		.filter(Boolean)
+	;
+}
 
 /**
  * A failure of this service itself: there was no document to pick for, or the picker could not be
@@ -28,6 +92,16 @@ export class DiskPickerServiceError extends Error
 	{
 		super(message);
 		this.name = 'DiskPickerServiceError';
+	}
+}
+
+// A file of Disk over the limit of the field that asked for it.
+export class DiskFileTooLargeError extends DiskPickerServiceError
+{
+	constructor()
+	{
+		super('Disk file is too large');
+		this.name = 'DiskFileTooLargeError';
 	}
 }
 
@@ -45,16 +119,14 @@ export function resolveDiskPickerErrorMessage(error: mixed, fallback: string): s
 		return fallback;
 	}
 
-	const firstError = Type.isPlainObject(error) && Type.isArrayFilled(error.errors)
-		? error.errors[0]
-		: null
-	;
-	const isTransportFailure = Type.isPlainObject(firstError) && firstError.code === 'NETWORK_ERROR';
+	// A request that never reached the controller carries no text written for a user (it is marked
+	// with isRequestFailure), so it gets the localized fallback instead of its English wording.
+	if (error?.isRequestFailure === true)
+	{
+		return fallback;
+	}
 
-	return isTransportFailure
-		? fallback
-		: extractErrorMessage(error, fallback)
-	;
+	return Type.isStringFilled(error?.message) ? error.message : fallback;
 }
 
 /**
@@ -76,7 +148,12 @@ export class DiskPickerService
 	 *   gone, no edit right) — its message is meant to be shown to the user as it came.
 	 * @throws DiskPickerServiceError when the refusal is ours and has no such message.
 	 */
-	static async fetchSignedConfig(documentId: number): Promise<Object>
+	static fetchSignedConfig(documentId: number): Promise<Object>
+	{
+		return this.#fetchConfig('note.infrastructure.FileController.getDiskPickerConfig', documentId);
+	}
+
+	static async #fetchConfig(action: string, documentId: number): Promise<Object>
 	{
 		const id = toPositiveInt(documentId);
 		if (id === null)
@@ -84,11 +161,9 @@ export class DiskPickerService
 			throw new DiskPickerServiceError('Document context is required');
 		}
 
-		const response = await ajax.runAction('note.infrastructure.FileController.getDiskPickerConfig', {
-			data: { documentId: id },
-		});
+		const response = await getNoteClient().run(action, { documentId: id });
 
-		const signedConfig = response?.data?.signedConfig;
+		const signedConfig = response?.signedConfig;
 		if (!Type.isPlainObject(signedConfig))
 		{
 			throw new DiskPickerServiceError('Disk picker config is unavailable');
@@ -101,66 +176,147 @@ export class DiskPickerService
 	 * Resolves with the picked files, or with an empty array when the user cancelled or the picker
 	 * failed to open. Cancelling must leave the document exactly as it was.
 	 *
-	 * What comes back is already attached to the document — see #attachPicked. The caller cannot be
-	 * left to remember that: it is what decides whether the other readers of the document can open the
-	 * file at all, and the block is inserted right after.
+	 * What comes back is already attached to the document — see attach(). The caller cannot be left to
+	 * remember that: it is what decides whether the other readers of the document can open the file at
+	 * all, and the block is inserted right after.
 	 */
 	static async pick(documentId: number): Promise<Array<PickedFile>>
 	{
-		const picked = await this.#openPicker(documentId);
-		await this.#attachPicked(documentId, picked);
+		const items = await this.#openPicker(await this.fetchSignedConfig(documentId));
 
-		return picked;
+		return this.attach(documentId, items.map((item: PickerItem) => item.objectId));
 	}
 
-	static async #openPicker(documentId: number): Promise<Array<PickedFile>>
+	/**
+	 * The files chosen in the picker for the document, not attached yet: the upload field checks them against
+	 * what it takes first. Empty when the user cancelled. A refusal to issue the config is thrown as by
+	 * fetchSignedConfig.
+	 */
+	static async pickItems(documentId: number): Promise<Array<PickerItem>>
 	{
-		const signedConfig = await this.fetchSignedConfig(documentId);
+		return this.#openPicker(await this.fetchSignedConfig(documentId));
+	}
+
+	/**
+	 * The content of a file of Disk, read on the rights of the current user: the HTML field puts it through its
+	 * own upload, as a file chosen on the computer. A file that has grown past `maxSize` since it was picked is
+	 * refused by its length before it is read.
+	 */
+	static async download(objectId: number, { maxSize = 0 }: { maxSize?: number } = {}): Promise<Blob>
+	{
+		const id = toPositiveInt(objectId);
+		if (id === null)
+		{
+			throw new DiskPickerServiceError('Disk object is required');
+		}
+
+		const response = await fetch(`/bitrix/services/main/ajax.php?action=disk.api.file.download&fileId=${id}`, {
+			credentials: 'same-origin',
+		});
+		// A refusal of Disk comes as JSON in place of the file.
+		const type = String(response.headers.get('content-type') ?? '');
+		if (!response.ok || type.includes('application/json'))
+		{
+			throw new DiskPickerServiceError('Disk file is unavailable');
+		}
+
+		const length = Number(response.headers.get('content-length'));
+		if (maxSize > 0 && length > maxSize)
+		{
+			response.body?.cancel?.();
+			throw new DiskFileTooLargeError();
+		}
+
+		return response.blob();
+	}
+
+	/**
+	 * One file of Disk for the import into an article, or null when the user cancelled. The config is the one of
+	 * the import, for a single file; the file is not attached to the article — the import reads it, it does not
+	 * become a block. A refusal to issue the config is thrown as by fetchSignedConfig.
+	 */
+	// An aborted signal stands for a window closed meanwhile: no picker opens and no choice is handed.
+	static async pickForImport(documentId: number, { signal }: { signal?: ?AbortSignal } = {}): Promise<?DiskImportItem>
+	{
+		const signedConfig = await this.#fetchConfig(
+			'note.infrastructure.ArticleImportController.getDiskPickerConfig',
+			documentId,
+		);
+		if (signal?.aborted)
+		{
+			return null;
+		}
+
+		const [item] = await this.#openPicker(signedConfig, signal);
+
+		return signal?.aborted ? null : (item ?? null);
+	}
+
+	// An aborted signal keeps the picker shut, and closes it while it is being set up or is open.
+	static async #openPicker(signedConfig: Object, signal: ?AbortSignal = null): Promise<Array<PickerItem>>
+	{
 		const { DiskPicker } = await Runtime.loadExtension('disk.disk-picker');
 		if (!DiskPicker)
 		{
 			throw new DiskPickerServiceError('Disk picker extension is unavailable');
 		}
 
+		if (signal?.aborted)
+		{
+			return [];
+		}
+
 		return new Promise((resolve) => {
 			let picked = [];
 			let detachTheme = null;
+			const picker = new DiskPicker();
+			const onAbort = (): void => picker.close();
+			const settle = (items: Array<PickerItem>): void => {
+				if (signal)
+				{
+					Event.unbind(signal, 'abort', onAbort);
+				}
+				detachTheme?.();
+				detachTheme = null;
+				resolve(items);
+			};
+			if (signal)
+			{
+				Event.bind(signal, 'abort', onAbort);
+			}
 
-			new DiskPicker().open({
+			picker.open({
 				signedConfig,
 				onOpen: ({ container }) => {
 					detachTheme = NoteThemeContext.themeForeignContainer(container);
 				},
 				onSelect: (result) => {
 					picked = (result?.items ?? [])
-						.map((item) => this.#toPickedFile(item))
-						.filter(Boolean)
+						.map((item) => ({
+							objectId: toPositiveInt(item?.objectId),
+							name: Type.isString(item?.name) ? item.name : '',
+							size: Math.max(0, Number(item?.size) || 0),
+							fileType: Type.isString(item?.fileType) ? item.fileType : '',
+						}))
+						.filter((item) => item.objectId !== null)
 					;
 				},
 				// onClose fires for every outcome the picker actually opened for — selection and cancel —
 				// so the theme subscription is dropped in exactly one place and repeated opens cannot
 				// pile them up.
-				onClose: () => {
-					detachTheme?.();
-					detachTheme = null;
-					resolve(picked);
-				},
+				onClose: () => settle(picked),
 				// A picker that never opened (its bootstrap failed, or a session is already running)
 				// reports the failure here and never reaches onClose. Without this the promise would
 				// hang forever and every click would leave another one pending. The picker has already
 				// told the user what happened; we only make sure the document stays as it was.
-				onError: () => {
-					detachTheme?.();
-					detachTheme = null;
-					resolve([]);
-				},
+				onError: () => settle([]),
 			});
 		});
 	}
 
 	/**
-	 * Attaches the picked files to the document at once, without waiting for their tokens to reach the
-	 * stored text.
+	 * Attaches the chosen files to the document at once, without waiting for their tokens to reach the
+	 * stored text, and answers with what the document actually holds of them.
 	 *
 	 * The attachment is what routes the permission question to the document: until it exists, Disk asks
 	 * whether the reader may read somebody else's file and answers no, so every reader but the person
@@ -169,44 +325,38 @@ export class DiskPickerService
 	 *
 	 * Done before the nodes are inserted, and awaited: the batch resolve is triggered by a block
 	 * appearing, and its answer is remembered per object — resolved a moment too early, the block would
-	 * keep the url that only its picker can open until something dropped that cache.
+	 * keep the url that only its picker can open until something dropped that cache. It is also what
+	 * says which kind of block each file belongs in, so there is nothing to insert before it answers.
 	 *
-	 * A failure is silent and changes nothing for the user: the file still goes into the text, and the
-	 * server brings the attachment in line with the text on the next materialization. All that is lost
-	 * is the speed at which the other readers get access.
+	 * An object the server left out — unreadable to this reader, or past the document's own ceiling —
+	 * gets no block and no word about it, exactly as before. A request that never reached the server is
+	 * a different matter and is thrown on: nothing is inserted either way, but the reader who picked the
+	 * files is told why nothing happened. Guessing a kind of block for such a file would be worse than
+	 * the wait — for a file of Disk nothing ever recomputes it, and the wrong block would stay wrong.
+	 *
+	 * Both ways of picking pass through here: the picker of the browser above, and the picker of the
+	 * app through the shell.
+	 *
+	 * @param objectIds ids of Disk objects, as the picker of either side reports them.
 	 */
-	static async #attachPicked(documentId: number, picked: Array<PickedFile>): Promise<void>
+	static async attach(documentId: number, objectIds: Array<number>): Promise<Array<PickedFile>>
 	{
 		const id = toPositiveInt(documentId);
-		const objectIds = [...new Set(picked.map((file) => file.diskObjectId))];
-		if (id === null || objectIds.length === 0)
+		const ids = [...new Set(
+			(Array.isArray(objectIds) ? objectIds : [])
+				.map((objectId) => toPositiveInt(objectId))
+				.filter((objectId) => objectId !== null),
+		)];
+		if (id === null || ids.length === 0)
 		{
-			return;
+			return [];
 		}
 
-		try
-		{
-			await ajax.runAction('note.infrastructure.FileController.attachDiskObjects', {
-				data: { documentId: id, objectIds },
-			});
-		}
-		catch
-		{
-			// See above: the projection sync on the server is the fallback, there is nothing to say here.
-		}
-	}
+		const response = await getNoteClient().run('note.infrastructure.FileController.attachDiskObjects', {
+			documentId: id,
+			objectIds: ids,
+		});
 
-	static #toPickedFile(item: Object): PickedFile | null
-	{
-		const diskObjectId = toPositiveInt(item?.objectId);
-		if (diskObjectId === null)
-		{
-			return null;
-		}
-
-		return {
-			diskObjectId,
-			assetType: DISK_FILE_TYPE_TO_ASSET_TYPE[item?.fileType] ?? 'file',
-		};
+		return toPickedFiles(response?.items);
 	}
 }

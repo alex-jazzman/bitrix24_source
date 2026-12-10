@@ -3,13 +3,25 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_core, main_core_events, ui_a11y, ui_vue3_vuex, ui_vue3, ui_vue3_components_button, ui_system_menu_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_const, tasks_v2_core, tasks_v2_provider_service_taskService, tasks_v2_provider_service_checkListService, tasks_v2_provider_service_fileService, tasks_v2_lib_highlighter, tasks_v2_lib_checkListBbCode, ui_vue3_components_popup, tasks_v2_component_elements_bottomSheet, tasks_v2_lib_bottomSheetAria, ui_vue3_directives_hint, ui_iconSet_animated, tasks_v2_component_elements_hint, ui_draganddrop_draggable, ui_iconSet_actions, tasks_v2_component_elements_userAvatarList, tasks_v2_component_elements_userCheckbox, tasks_v2_component_elements_progressBar, tasks_v2_component_elements_growingTextArea, tasks_v2_lib_userSelectorDialog, ui_system_skeleton_vue, tasks_v2_component_elements_userFieldWidgetComponent, tasks_v2_component_elements_checkbox, ui_forms, ui_notification, tasks_v2_lib_pluralPhrase, ui_textEditor, ui_lexical_core, ui_lexical_link, ui_lexical_selection, ui_lexical_utils, ui_system_chip_vue, tasks_v2_lib_fieldHighlighter) {
+(function (exports, main_core, main_core_events, ui_a11y, ui_vue3_vuex, ui_vue3, ui_vue3_components_button, ui_system_menu_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_const, tasks_v2_core, tasks_v2_application_taskCard, tasks_v2_lib_analytics, tasks_v2_provider_service_taskService, tasks_v2_provider_service_checkListService, tasks_v2_provider_service_fileService, tasks_v2_lib_checkListBbCode, tasks_v2_lib_highlighter, ui_vue3_components_popup, tasks_v2_component_elements_bottomSheet, tasks_v2_lib_bottomSheetAria, ui_vue3_directives_hint, ui_iconSet_animated, tasks_v2_component_elements_hint, ui_notification, tasks_v2_lib_pluralPhrase, ui_draganddrop_draggable, ui_iconSet_actions, tasks_v2_component_elements_userCheckbox, tasks_v2_component_elements_progressBar, tasks_v2_component_elements_growingTextArea, tasks_v2_lib_userSelectorDialog, tasks_v2_component_elements_userAvatarList, ui_system_skeleton_vue, tasks_v2_component_elements_userFieldWidgetComponent, main_sidepanel, ui_system_chip_vue, tasks_v2_lib_calendar, tasks_v2_component_elements_checkbox, ui_forms, ui_lexical_core, ui_lexical_link, ui_lexical_selection, ui_lexical_utils, ui_textEditor, ui_system_typography_vue, tasks_v2_lib_ahaMoments, tasks_v2_lib_fieldHighlighter) {
 	'use strict';
 
 	const checkListMeta = Object.freeze({
 		id: tasks_v2_const.TaskField.CheckList,
 		title: main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_TITLE')
 	});
+
+	/**
+	 * Extensions the checklist needs on an action rather than on render: they stay out of the required graph of the field
+	 * and are fetched on the first call, which is when the user has already earned them. Repeated calls cost nothing:
+	 * Runtime keeps one promise per extension name.
+	 */
+	function loadMessageBox() {
+		return main_core.Runtime.loadExtension('ui.dialogs.messagebox');
+	}
+	function loadAutoLaunch() {
+		return main_core.Runtime.loadExtension('ui.auto-launch');
+	}
 
 	/**
 	 * Builds picker menu items: one per checklist (minus the excluded one) plus a "create new" item.
@@ -382,11 +394,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			};
 			collectChildren(itemId);
 			return result;
-		}
-		getAllCompletedChildren(itemId) {
-			return this.getAllChildren(itemId).filter(item => {
-				return (item.localCompleteState ?? item.isComplete) === true;
-			});
 		}
 		getChildren(itemId) {
 			return this.#getCheckLists().filter(item => {
@@ -817,6 +824,159 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		}
 	}
 
+	class CheckListNotifier extends main_core_events.EventEmitter {
+		/**
+		 * Toast for a finished add: one whole phrase per outcome, also announced politely to screen
+		 * readers. Zero never reaches the plural forms: each zero boundary picks a different sentence
+		 * instead of leaving a part of one out.
+		 */
+		static notifyItemsAdded(added, skipped) {
+			// Contract guard: the only caller today returns earlier, showing the all-duplicates toast itself.
+			if (added === 0) {
+				CheckListNotifier.notifyAllDuplicates();
+				return;
+			}
+			if (skipped === 0) {
+				CheckListNotifier.#notifyAddedOnly(added);
+				return;
+			}
+			const content = tasks_v2_lib_pluralPhrase.formatPluralPhrase('TASKS_V2_CHECK_LIST_ADD_RESULT_ADDED_SKIPPED', [added, skipped], {
+				'#added#': added,
+				'#skipped#': skipped
+			});
+			if (content !== null) {
+				CheckListNotifier.#notifyResult(content, 'polite');
+				return;
+			}
+
+			// Last resort: every shipped locale carries the key, so this only keeps the toast
+			// non-empty if one of them ever loses it.
+			CheckListNotifier.#notifyAddedOnly(added);
+		}
+		static notifyAllDuplicates() {
+			CheckListNotifier.#notifyResult(main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_ADD_RESULT_ALL_DUPLICATES'), 'polite');
+		}
+
+		/**
+		 * Error toast with a "Retry" action, announced assertively. Retry renders as a non-focusable
+		 * span, so screen readers are told the action can be re-triggered rather than reading the toast.
+		 */
+		static notifyServerError(onRetry) {
+			const content = main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_ADD_RESULT_ERROR');
+			ui_notification.UI.Notification.Center.notify({
+				content,
+				actions: [{
+					title: main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_ADD_RESULT_RETRY'),
+					events: {
+						mouseup: (event, balloon) => {
+							balloon.close();
+							onRetry();
+						}
+					}
+				}]
+			});
+			ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_ADD_RESULT_ERROR_ANNOUNCE'), 'assertive');
+		}
+
+		/**
+		 * Panel actions in the task card body save on their own, with no closing save behind them, so
+		 * a save that did not go through is announced assertively: the row keeps showing the change
+		 * the server never took, and only a reload would reveal the loss.
+		 */
+		static notifySaveFailed() {
+			CheckListNotifier.#notifyResult(main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_SAVE_FAILED'), 'assertive');
+		}
+		static notifySaveBlockedByEmptyItem() {
+			CheckListNotifier.#notifyResult(main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_SAVE_BLOCKED_EMPTY_ITEM'), 'assertive');
+		}
+		static #notifyAddedOnly(added) {
+			CheckListNotifier.#notifyResult(main_core.Loc.getMessagePlural('TASKS_V2_CHECK_LIST_ADD_RESULT_ADDED', added, {
+				'#added#': added
+			}), 'polite');
+		}
+		static #notifyResult(content, politeness) {
+			ui_notification.UI.Notification.Center.notify({
+				content
+			});
+			ui_a11y.LiveAnnouncer.announce(content, politeness);
+		}
+		#interval = null;
+		#timerValue = 5;
+		#counter = 5;
+		#content = '';
+		#completed = false;
+		#balloonWithTimer = null;
+		constructor(params) {
+			super();
+			this.setEventNamespace('Tasks.V2.CheckList.CheckListNotifier');
+			this.#content = params.content;
+			this.#timerValue = main_core.Type.isUndefined(params.timerValue) ? this.#timerValue : params.timerValue;
+		}
+		showBalloonWithTimer() {
+			if (this.#balloonWithTimer !== null) {
+				return;
+			}
+			this.#counter = this.#timerValue;
+			const balloonId = `check-list-balloon-${main_core.Text.getRandom()}`;
+			this.#balloonWithTimer = ui_notification.UI.Notification.Center.notify({
+				id: balloonId,
+				content: this.#getBalloonContent(),
+				actions: [{
+					title: main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_BALLOON_CANCEL'),
+					events: {
+						mouseup: this.#handleCancelClick.bind(this)
+					}
+				}]
+			});
+			const handler = baseEvent => {
+				const closingBalloon = baseEvent.getTarget();
+				if (closingBalloon.getId() === balloonId) {
+					this.#handleClosingBalloon();
+					main_core_events.EventEmitter.unsubscribe('UI.Notification.Balloon:onClose', handler);
+				}
+			};
+			main_core_events.EventEmitter.subscribe('UI.Notification.Balloon:onClose', handler);
+			this.#startTimer();
+		}
+		stopTimer() {
+			if (this.#complete(true)) {
+				this.#balloonWithTimer?.close();
+			}
+		}
+		#startTimer() {
+			this.#interval = setInterval(() => {
+				this.#counter--;
+				this.#balloonWithTimer.update({
+					content: this.#getBalloonContent()
+				});
+				if (this.#counter <= 0) {
+					this.stopTimer();
+				}
+			}, 1000);
+		}
+		#handleCancelClick() {
+			if (this.#complete(false)) {
+				this.#balloonWithTimer?.close();
+			}
+		}
+		#handleClosingBalloon() {
+			this.#complete(true);
+		}
+		#complete(timerHasEnded) {
+			if (this.#completed) {
+				return false;
+			}
+			this.#completed = true;
+			clearInterval(this.#interval);
+			this.#interval = null;
+			this.emit('complete', timerHasEnded);
+			return true;
+		}
+		#getBalloonContent() {
+			return this.#content.replace('#countdown#', this.#counter);
+		}
+	}
+
 	// @vue/component
 	const CheckListList = {
 		name: 'TaskCheckListList',
@@ -895,23 +1055,44 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				});
 			}
 		},
-		async created() {
+		watch: {
+			containsChecklist: {
+				handler(containsChecklist) {
+					if (containsChecklist) {
+						void this.loadDataIfNeeded();
+					}
+				}
+			}
+		},
+		created() {
 			this.checkListManager = new CheckListManager({
 				computed: {
 					checkLists: () => this.checkLists
 				}
 			});
 			const checkLists = this.checkLists;
-			if (checkLists.length === this.task.checklist.length && (checkLists.length > 0 || !this.containsChecklist)) {
+			if (checkLists.length === this.task.checklist.length && checkLists.length > 0) {
 				tasks_v2_provider_service_checkListService.checkListService.initializeFromStore(this.taskId, checkLists);
 			}
-			if (this.containsChecklist && !tasks_v2_provider_service_checkListService.checkListService.hasServerTree(this.taskId)) {
-				this.isLoading = true;
-				await this.loadData();
-				this.isLoading = false;
-			}
+			void this.loadDataIfNeeded();
 		},
 		methods: {
+			async loadDataIfNeeded() {
+				if (!this.containsChecklist || tasks_v2_provider_service_checkListService.checkListService.hasServerTree(this.taskId)) {
+					return;
+				}
+				this.isLoading = true;
+				try {
+					await this.loadData();
+				} catch (error) {
+					console.error('tasks: check-list load failed', error);
+					CheckListNotifier.notifyServerError(() => {
+						void this.loadDataIfNeeded();
+					});
+				} finally {
+					this.isLoading = false;
+				}
+			},
 			async loadData() {
 				await tasks_v2_provider_service_checkListService.checkListService.load(this.taskId);
 			}
@@ -1022,6 +1203,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		};
 	}
 
+	const AutoScrollEdgeThreshold = 48;
+	const AutoScrollMaxStep = 12;
 	class CheckListDragManager extends main_core_events.EventEmitter {
 		#store;
 		#checkListManager;
@@ -1031,6 +1214,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		#ghost = null;
 		#offsetFrameId = null;
 		#offsetCompensationY = 0;
+		#autoScrollFrameId = null;
+		#autoScrollStep = 0;
+		#lastDragMoveData = null;
+		#lastReplayedOver = null;
+		#lastReplayedInsertFromBottom = null;
+		#isReplayingAutoScrollMove = false;
 		#handleScroll = () => {
 			if (this.#offsetFrameId !== null) {
 				return;
@@ -1049,6 +1238,14 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				capture: true
 			});
 		};
+		#handleDragMove = event => {
+			const data = event.getData();
+			this.#lastDragMoveData = data;
+			if (this.#isReplayingAutoScrollMove) {
+				return;
+			}
+			this.updateAutoScroll(data.clientY, data.clientX);
+		};
 		#handleDragEnd = () => {
 			this.stopGhostOffsetTracking();
 			this.#offsetCompensationY = 0;
@@ -1064,17 +1261,175 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			this.#draggable = draggable;
 			this.#container = container;
 			draggable.subscribe('start', this.#handleDragStart);
+			draggable.subscribe('move', this.#handleDragMove);
 			draggable.subscribe('end', this.#handleDragEnd);
 		}
 		stopGhostOffsetTracking() {
 			main_core.Event.unbind(document, 'scroll', this.#handleScroll, {
 				capture: true
 			});
+			this.stopAutoScroll();
 			if (this.#offsetFrameId !== null) {
 				cancelAnimationFrame(this.#offsetFrameId);
 				this.#offsetFrameId = null;
 			}
 			this.#ghost = null;
+		}
+		updateAutoScroll(clientY, clientX) {
+			if (!this.#container || !main_core.Type.isNumber(clientY)) {
+				this.stopAutoScroll();
+				return;
+			}
+			this.#autoScrollStep = this.#calculateAutoScrollStep(clientY, clientX);
+			if (this.#autoScrollStep === 0 || this.#isAutoScrollEdgeReached()) {
+				this.stopAutoScroll();
+				return;
+			}
+			if (this.#autoScrollFrameId !== null) {
+				return;
+			}
+			this.#autoScrollFrameId = requestAnimationFrame(() => {
+				this.#autoScrollFrameId = null;
+				this.#autoScroll();
+			});
+		}
+		stopAutoScroll() {
+			this.#autoScrollStep = 0;
+			this.#lastDragMoveData = null;
+			this.#lastReplayedOver = null;
+			this.#lastReplayedInsertFromBottom = null;
+			if (this.#autoScrollFrameId !== null) {
+				cancelAnimationFrame(this.#autoScrollFrameId);
+				this.#autoScrollFrameId = null;
+			}
+		}
+		#autoScroll() {
+			if (this.#autoScrollStep === 0 || this.#isAutoScrollEdgeReached()) {
+				this.stopAutoScroll();
+				return;
+			}
+			const scrollTop = this.#container.scrollTop;
+			this.#container.scrollTop += this.#autoScrollStep;
+			if (this.#container.scrollTop === scrollTop) {
+				this.stopAutoScroll();
+				return;
+			}
+			this.#replayDragMove();
+			if (this.#isAutoScrollEdgeReached()) {
+				this.stopAutoScroll();
+				return;
+			}
+			this.#autoScrollFrameId = requestAnimationFrame(() => {
+				this.#autoScrollFrameId = null;
+				this.#autoScroll();
+			});
+		}
+		#replayDragMove() {
+			if (this.#isReplayingAutoScrollMove || !this.#lastDragMoveData) {
+				return;
+			}
+			const {
+				clientX,
+				clientY
+			} = this.#lastDragMoveData;
+			if (!main_core.Type.isNumber(clientX) || !main_core.Type.isNumber(clientY)) {
+				return;
+			}
+			const {
+				x,
+				y
+			} = this.#getAutoScrollHitPoint(clientX, clientY);
+			const over = document.elementFromPoint(x, y);
+			const insertFromBottom = this.#getInsertFromBottom(over, clientY);
+			if (over === this.#lastReplayedOver && insertFromBottom === this.#lastReplayedInsertFromBottom) {
+				return;
+			}
+			this.#lastReplayedOver = over;
+			this.#lastReplayedInsertFromBottom = insertFromBottom;
+			this.#isReplayingAutoScrollMove = true;
+			try {
+				this.#draggable.onDragMove({
+					data: {
+						...this.#lastDragMoveData,
+						over
+					},
+					preventDefault: () => {}
+				});
+			} finally {
+				this.#isReplayingAutoScrollMove = false;
+			}
+		}
+		#getInsertFromBottom(over, clientY) {
+			if (!main_core.Type.isElementNode(over)) {
+				return null;
+			}
+			const row = this.#draggable.getDraggableElementByChild(over) ?? over;
+			if (!main_core.Type.isElementNode(row)) {
+				return null;
+			}
+			const {
+				top,
+				height
+			} = row.getBoundingClientRect();
+			return clientY > top + height / 2;
+		}
+		#getAutoScrollHitPoint(clientX, clientY) {
+			const {
+				left,
+				top,
+				right,
+				bottom
+			} = this.#container.getBoundingClientRect();
+			const minX = left + 1;
+			const maxX = right - 1;
+			const minY = top + 1;
+			const maxY = bottom - 1;
+			return {
+				x: maxX >= minX ? Math.min(Math.max(clientX, minX), maxX) : (left + right) / 2,
+				y: maxY >= minY ? Math.min(Math.max(clientY, minY), maxY) : (top + bottom) / 2
+			};
+		}
+		#calculateAutoScrollStep(clientY, clientX) {
+			const {
+				left,
+				top,
+				right,
+				bottom
+			} = this.#container.getBoundingClientRect();
+			if (main_core.Type.isNumber(clientX)) {
+				const isOutsideHorizontalBand = clientX < left - AutoScrollEdgeThreshold || clientX > right + AutoScrollEdgeThreshold;
+				if (isOutsideHorizontalBand) {
+					return 0;
+				}
+			}
+			const edgeThreshold = Math.min(AutoScrollEdgeThreshold, (bottom - top) / 2);
+			const distanceToTop = clientY - top;
+			const distanceToBottom = bottom - clientY;
+			if (clientY < top) {
+				return -AutoScrollMaxStep;
+			}
+			if (clientY > bottom) {
+				return AutoScrollMaxStep;
+			}
+			if (distanceToTop >= 0 && distanceToTop < edgeThreshold) {
+				return -this.#calculateAutoScrollSpeed(edgeThreshold - distanceToTop, edgeThreshold);
+			}
+			if (distanceToBottom >= 0 && distanceToBottom < edgeThreshold) {
+				return this.#calculateAutoScrollSpeed(edgeThreshold - distanceToBottom, edgeThreshold);
+			}
+			return 0;
+		}
+		#calculateAutoScrollSpeed(distanceInsideEdge, edgeThreshold) {
+			return AutoScrollMaxStep * distanceInsideEdge / edgeThreshold;
+		}
+		#isAutoScrollEdgeReached() {
+			if (this.#autoScrollStep < 0) {
+				return this.#container.scrollTop <= 0;
+			}
+			if (this.#autoScrollStep > 0) {
+				return this.#container.scrollTop + this.#container.clientHeight >= this.#container.scrollHeight;
+			}
+			return true;
 		}
 		setGhostOffsetCompensationY(compensationY) {
 			this.#offsetCompensationY = compensationY;
@@ -1268,6 +1623,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				const draggedItemId = this.#checkListManager.prepareItemId(dataset.id);
 				const draggedItem = this.#checkListManager.getItem(draggedItemId);
 				this.#draggedItem.item = draggedItem;
+				if (overedItem.parentId === draggedItem.id || this.#draggedItem.childrenIds.includes(overedItem.parentId)) {
+					event.preventDefault();
+					return;
+				}
 				const overedRootParent = this.#checkListManager.getRootParentByChildId(overedItem.id);
 				const draggedRootParent = this.#checkListManager.getRootParentByChildId(draggedItem.id);
 				const overedRootParentId = isOverStubItem ? overedItem.parentId : overedRootParent.id;
@@ -1570,6 +1929,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				type: String,
 				default: ''
 			},
+			hasTitleOverride: {
+				type: Boolean,
+				default: null
+			},
 			placeholder: {
 				type: String,
 				default: ''
@@ -1630,7 +1993,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				};
 			},
 			hasTitle() {
-				return this.modelValue.trim() !== '';
+				return this.hasTitleOverride ?? this.modelValue.trim() !== '';
 			},
 			isReadonlyRender() {
 				return this.readonly && this.hasTitle;
@@ -1674,22 +2037,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				});
 			}
 		},
-		created() {
-			this.activationPoint = null;
-		},
-		mounted() {
-			requestAnimationFrame(() => {
-				this.updateReadonlyOverflowing();
-			});
-			this.observeReadonlyOverflow();
-		},
-		unmounted() {
-			if (this.checkListEditor?.isActive(this.checkListEditorItem?.getId())) {
-				const session = this.checkListEditor.deactivate?.('layer-unmount');
-				this.commitEditorSession(session);
-			}
-			this.unobserveReadonlyOverflow();
-		},
 		watch: {
 			readonly(value) {
 				if (!value || !this.isEditorActive) {
@@ -1715,6 +2062,22 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					this.scheduleReadonlyOverflowCheck();
 				}
 			}
+		},
+		created() {
+			this.activationPoint = null;
+		},
+		mounted() {
+			requestAnimationFrame(() => {
+				this.updateReadonlyOverflowing();
+			});
+			this.observeReadonlyOverflow();
+		},
+		unmounted() {
+			if (this.checkListEditor?.isActive(this.checkListEditorItem?.getId())) {
+				const session = this.checkListEditor.deactivate?.('layer-unmount');
+				this.commitEditorSession(session);
+			}
+			this.unobserveReadonlyOverflow();
 		},
 		methods: {
 			updateReadonlyOverflowing() {
@@ -1810,8 +2173,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					this.checkListEditor.restoreSelection(selection);
 					return;
 				}
-				const start = typeof selection === 'object' ? selection.start : selection;
-				const end = typeof selection === 'object' ? selection.end : legacyEnd;
+				const start = main_core.Type.isObject(selection) ? selection.start : selection;
+				const end = main_core.Type.isObject(selection) ? selection.end : legacyEnd;
 				getTextarea(this.$refs.growingTextArea)?.setSelectionRange(start, end);
 			},
 			applyFormatting(action, url = '') {
@@ -2348,9 +2711,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		}
 	}
 
-	/* global Partial */
-
-
 	// @vue/component
 	const CheckListItemMixin = {
 		inject: {
@@ -2384,7 +2744,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			return {
 				isHovered: false,
 				scrollContainer: null,
-				isDragEnabled: false
+				isDragEnabled: false,
+				draftTitle: null
 			};
 		},
 		computed: {
@@ -2397,6 +2758,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			item() {
 				return this.$store.getters[`${tasks_v2_const.Model.CheckList}/getById`](this.id);
+			},
+			editorTitle() {
+				return this.draftTitle ?? this.item.title;
 			},
 			plainTitle() {
 				return tasks_v2_lib_checkListBbCode.CheckListBbCode.toPlainText(this.item.title);
@@ -2461,10 +2825,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.item.attachments;
 			},
 			textColor() {
-				return this.completed ? 'var(--ui-color-base-4)' : 'var(--ui-color-base-1)';
+				return this.completed ? 'var(--tasks-check-list-completed-text-color)' : 'var(--tasks-check-list-text-color)';
 			},
 			linkColor() {
-				return this.completed ? 'var(--ui-color-base-4)' : 'var(--ui-color-accent-main-link)';
+				return 'var(--tasks-check-list-link-color)';
 			},
 			groupMode() {
 				return this.item.groupMode?.active === true;
@@ -2533,10 +2897,14 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.registeredActiveFields.delete(field);
 			},
 			handleFocus() {
+				if (this.draftTitle === null) {
+					this.draftTitle = this.item.title;
+				}
 				this.registerActiveField('title');
 				this.$emit('focus', this.id);
 			},
 			handleBlur() {
+				this.draftTitle = null;
 				this.releaseActiveField('title');
 				this.$emit('blur', this.id);
 			},
@@ -2564,13 +2932,17 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.$store.dispatch(`${tasks_v2_const.Model.CheckList}/upsertMany`, items);
 			},
 			updateTitle(title = '') {
+				const wasEmpty = this.item.title === '';
+				const isEmpty = title === '';
 				this.$store.dispatch(`${tasks_v2_const.Model.CheckList}/update`, {
 					id: this.id,
 					fields: {
 						title
 					}
 				});
-				this.$emit('update', this.id);
+				if (wasEmpty !== isEmpty) {
+					this.$emit('update', this.id);
+				}
 			},
 			applyFormatting(action, node = null, url = '') {
 				if (this.textReadOnly) {
@@ -2599,12 +2971,15 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					localCompleteState: isComplete
 				});
 				const listParents = new Map();
+				const parentUpdates = [];
 				this.checkListManager.syncParentCompletionState(this.id, (id, fields) => {
 					listParents.set(id, fields);
-					this.updateCheckList(id, {
+					parentUpdates.push(this.updateCheckList(id, {
 						localCompleteState: fields.isComplete
-					});
+					}));
 				});
+				await Promise.all(parentUpdates);
+				await tasks_v2_provider_service_checkListService.checkListService.recomputeVisibility(this.taskId);
 				this.$emit('update', this.id);
 				const completionCallback = () => {
 					this.updateCheckList(this.id, {
@@ -2648,8 +3023,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				});
 			},
 			handleInput(value) {
-				const currentTitle = this.item.title;
-				this.updateTitle(value);
+				const currentTitle = this.draftTitle ?? this.item.title;
+				this.draftTitle = value;
+				tasks_v2_provider_service_checkListService.activeFieldRegistry.setValue?.(this.id, 'title', value);
 				const currentPlainTitle = tasks_v2_lib_checkListBbCode.CheckListBbCode.toPlainText(currentTitle);
 				const nextPlainTitle = tasks_v2_lib_checkListBbCode.CheckListBbCode.toPlainText(value);
 				const formattingLayer = this.$refs.growingTextArea;
@@ -2674,6 +3050,125 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		}
 	};
 
+	const participantTypes = Object.freeze({
+		accomplices: {
+			icon: ui_iconSet_api_vue.Outline.GROUP,
+			iconHint: 'TASKS_V2_CHECK_LIST_ITEM_ACCOMPLICES_ICON_HINT',
+			label: 'TASKS_V2_CHECK_LIST_ITEM_ACCOMPLICES_EDIT_LABEL',
+			testId: 'tasks-check-list-item-accomplices',
+			buttonTestId: 'tasks-check-list-item-accomplices-btn'
+		},
+		auditors: {
+			icon: ui_iconSet_api_vue.Outline.OBSERVER,
+			iconHint: 'TASKS_V2_CHECK_LIST_ITEM_AUDITORS_ICON_HINT',
+			label: 'TASKS_V2_CHECK_LIST_ITEM_AUDITORS_EDIT_LABEL',
+			testId: 'tasks-check-list-item-auditors',
+			buttonTestId: 'tasks-check-list-item-auditors-btn'
+		}
+	});
+
+	// @vue/component
+	const CheckListItemParticipants = {
+		name: 'CheckListItemParticipants',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			UserAvatarList: tasks_v2_component_elements_userAvatarList.UserAvatarList
+		},
+		directives: {
+			hint: ui_vue3_directives_hint.hint
+		},
+		inject: {
+			checkListItemParticipants: {
+				default: null
+			}
+		},
+		props: {
+			/** @type {import('tasks.v2.model.check-list').CheckListModel} */
+			item: {
+				type: Object,
+				required: true
+			},
+			/** @type {import('../../../lib/check-list-participant-service').ParticipantType} */
+			type: {
+				type: String,
+				required: true
+			}
+		},
+		computed: {
+			typeMeta() {
+				return participantTypes[this.type];
+			},
+			users() {
+				return this.item[this.type] ?? [];
+			},
+			interactive() {
+				if (this.item.groupMode?.active === true) {
+					return false;
+				}
+				return this.checkListItemParticipants?.isAvailable(this.item, this.type) === true;
+			},
+			testId() {
+				return this.interactive ? this.typeMeta.buttonTestId : this.typeMeta.testId;
+			},
+			isSelectorOpen() {
+				return this.checkListItemParticipants?.isSelectorOpen(this.item.id, this.type) === true;
+			},
+			ariaLabel() {
+				return this.loc(this.typeMeta.label, {
+					'#USERS#': this.users.map(user => user.name).join(', ')
+				});
+			},
+			roleName() {
+				return this.loc(this.typeMeta.iconHint);
+			},
+			iconTooltip() {
+				return () => tasks_v2_component_elements_hint.tooltip({
+					text: this.roleName,
+					popupOptions: {
+						offsetLeft: this.$refs.iconZone.offsetWidth / 2,
+						offsetTop: 0
+					}
+				});
+			}
+		},
+		methods: {
+			handleClick(event) {
+				if (!this.interactive) {
+					return;
+				}
+				event.stopPropagation();
+				this.checkListItemParticipants.open({
+					itemId: this.item.id,
+					type: this.type,
+					node: this.$el
+				});
+			}
+		},
+		template: `
+		<component
+			:is="interactive ? 'button' : 'div'"
+			class="check-list-widget-item-attach-users-list"
+			:class="{ '--interactive': interactive }"
+			:type="interactive ? 'button' : null"
+			:data-testid="testId"
+			:aria-haspopup="interactive ? 'dialog' : null"
+			:aria-expanded="interactive ? String(isSelectorOpen) : null"
+			:aria-label="interactive ? ariaLabel : null"
+			@click="handleClick"
+		>
+			<span class="check-list-widget-item-attach-users-icon" ref="iconZone" v-hint="iconTooltip">
+				<BIcon
+					:name="typeMeta.icon"
+					:role="interactive ? null : 'img'"
+					:aria-label="interactive ? null : roleName"
+					:aria-hidden="interactive ? 'true' : null"
+				/>
+			</span>
+			<UserAvatarList :users :withPopup="!interactive"/>
+		</component>
+	`
+	};
+
 	// @vue/component
 	const CheckListParentItem = {
 		name: 'CheckListParentItem',
@@ -2681,7 +3176,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			BIcon: ui_iconSet_api_vue.BIcon,
 			BMenu: ui_system_menu_vue.BMenu,
 			CheckListFormattingLayer,
-			UserAvatarList: tasks_v2_component_elements_userAvatarList.UserAvatarList,
+			CheckListItemParticipants,
 			UserCheckbox: tasks_v2_component_elements_userCheckbox.UserCheckbox,
 			ProgressBar: tasks_v2_component_elements_progressBar.ProgressBar
 		},
@@ -2741,7 +3236,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						void this.updateCheckList(this.id, {
 							areCompletedCollapsed: newValue
 						});
-						this.toggleCompleted(this.id, newValue);
+						this.toggleCompleted(newValue);
 					}
 				};
 				const groupActionsItem = {
@@ -2836,6 +3331,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		watch: {
+			async isMenuShown() {
+				await this.$nextTick();
+				this.syncMenuExpandedState();
+			},
 			myFilterActive(value) {
 				this.handleMyFilter(value);
 			},
@@ -2846,7 +3345,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 			}
 		},
+		created() {
+			this.menuAriaObserver = null;
+			this.menuAriaTrigger = null;
+		},
 		mounted() {
+			this.startMenuAriaSynchronization();
 			this.scrollContainer = this.$parent.$el?.closest('[data-list]');
 			if (this.setItemsRef) {
 				this.setItemsRef(this.id, this);
@@ -2867,6 +3371,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		beforeUnmount() {
+			this.stopMenuAriaSynchronization();
 			if (this.scrollContainer) {
 				main_core.Event.unbind(this.scrollContainer, 'scroll', this.handleScroll);
 			}
@@ -2882,6 +3387,37 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		methods: {
+			startMenuAriaSynchronization() {
+				this.menuAriaObserver = new MutationObserver(() => {
+					this.syncMenuExpandedState();
+				});
+				this.syncMenuExpandedState();
+			},
+			stopMenuAriaSynchronization() {
+				this.menuAriaObserver?.disconnect();
+				this.menuAriaObserver = null;
+				this.menuAriaTrigger = null;
+			},
+			syncMenuExpandedState() {
+				const trigger = this.$refs.more;
+				if (this.menuAriaTrigger !== trigger) {
+					this.menuAriaObserver?.disconnect();
+					this.menuAriaTrigger = trigger ?? null;
+					if (trigger) {
+						this.menuAriaObserver?.observe(trigger, {
+							attributes: true,
+							attributeFilter: ['aria-expanded']
+						});
+					}
+				}
+				if (!trigger) {
+					return;
+				}
+				const expanded = this.isMenuShown ? 'true' : 'false';
+				if (trigger.getAttribute('aria-expanded') !== expanded) {
+					trigger.setAttribute('aria-expanded', expanded);
+				}
+			},
 			handleScroll() {
 				this.checkSticky();
 			},
@@ -2915,23 +3451,43 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					event
 				});
 			},
-			handleMyFilter(checked) {
-				const myItemIds = this.checkListManager.findItemIdsWithUser(this.id, this.currentUserId);
-				this.$store.dispatch(`${tasks_v2_const.Model.CheckList}/update`, {
+			async handleMyFilter(checked) {
+				await this.$store.dispatch(`${tasks_v2_const.Model.CheckList}/update`, {
 					id: this.id,
 					fields: {
 						myFilterActive: checked
 					}
 				});
-				if (checked === true) {
-					const idsToHide = this.checkListManager.getAllChildren(this.id).filter(item => !myItemIds.has(item.id)).map(item => item.id);
-					this.checkListManager.hideItems(idsToHide, updates => this.upsertCheckLists(updates));
-				} else {
-					const childrenIds = this.checkListManager.getAllChildren(this.id).filter(item => {
-						const completed = item.localCompleteState ?? item.isComplete;
-						return !this.item.areCompletedCollapsed || !completed;
-					}).map(item => item.id);
-					this.checkListManager.showItems(childrenIds, updates => this.upsertCheckLists(updates));
+				await tasks_v2_provider_service_checkListService.checkListService.recomputeVisibility(this.taskId);
+			},
+			toggleCompleted(collapsed) {
+				const checkListItems = [this.item, ...this.checkListManager.getAllChildren(this.id)];
+				const currentUserItemIds = this.checkListManager.findItemIdsWithUser(this.id, this.currentUserId);
+				const deletingMap = this.$store.getters[`${tasks_v2_const.Model.Interface}/deletingCheckListIds`] ?? {};
+				const forceHiddenItemIds = new Set(Object.values(deletingMap));
+				const itemsById = new Map(checkListItems.map(item => [item.id, item]));
+				const changed = checkListItems.map(item => {
+					let currentItem = item;
+					let isHiddenByCollapsedParent = false;
+					let isForceHidden = false;
+					const visitedItemIds = new Set();
+					while (currentItem && !visitedItemIds.has(currentItem.id)) {
+						visitedItemIds.add(currentItem.id);
+						isForceHidden = isForceHidden || forceHiddenItemIds.has(currentItem.id);
+						if (currentItem.id !== item.id) {
+							isHiddenByCollapsedParent = isHiddenByCollapsedParent || currentItem.localCollapsedState === true;
+						}
+						currentItem = itemsById.get(currentItem.parentId);
+					}
+					const isRoot = item.id === this.id;
+					const hidden = isForceHidden || isHiddenByCollapsedParent || !isRoot && collapsed && this.checkListManager.isItemCompleted(item) || !isRoot && this.myFilterActive === true && !currentUserItemIds.has(item.id);
+					return item.hidden === hidden ? null : {
+						...item,
+						hidden
+					};
+				}).filter(item => item !== null);
+				if (changed.length > 0) {
+					void this.upsertCheckLists(changed);
 				}
 			},
 			handleCompleteState() {
@@ -2969,10 +3525,17 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						void tasks_v2_provider_service_checkListService.checkListService.expand(this.taskId, this.id);
 					}
 				}
-				this.$store.dispatch(`${tasks_v2_const.Model.CheckList}/update`, {
+
+				// Recompute only on expand (after the store reflects localCollapsedState): collapsing hides
+				// descendants via `v-if`, but expanding must clear the `hidden` flag they kept while collapsed.
+				void this.$store.dispatch(`${tasks_v2_const.Model.CheckList}/update`, {
 					id: this.id,
 					fields: {
 						localCollapsedState
+					}
+				}).then(() => {
+					if (!localCollapsedState) {
+						void tasks_v2_provider_service_checkListService.checkListService.recomputeVisibility(this.taskId);
 					}
 				});
 			},
@@ -2981,18 +3544,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					id: this.id,
 					fields: {
 						localCollapsedState: true
-					}
-				});
-			},
-			toggleCompleted(itemId, collapsed) {
-				const myItemIds = this.checkListManager.findItemIdsWithUser(this.id, this.currentUserId);
-				this.checkListManager.getAllCompletedChildren(itemId).filter(item => {
-					return !this.myFilterActive || myItemIds.has(item.id);
-				}).forEach(item => {
-					if (collapsed === false) {
-						this.checkListManager.showItems([item.id], updates => this.upsertCheckLists(updates));
-					} else {
-						this.checkListManager.hideItems([item.id], updates => this.upsertCheckLists(updates));
 					}
 				});
 			}
@@ -3036,6 +3587,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					class="check-list-widget-parent-item-title"
 					:data-check-list-id="'check-list-parent-item-title-' + id"
 					:modelValue="item.title"
+					:hasTitleOverride="editorTitle.trim() !== ''"
 					:placeholder="loc('TASKS_V2_CHECK_LIST_LIST_PLACEHOLDER')"
 					:readonly="textReadOnly"
 					:fontColor="textColor"
@@ -3060,16 +3612,14 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				<template v-if="hasAttachments">
 					<div class="check-list-widget-item-attach --parent">
 						<div v-if="hasUsers" class="check-list-widget-item-attach-users">
-							<div v-if="hasAccomplices" class="check-list-widget-item-attach-users-list">
-								<BIcon :name="Outline.GROUP" aria-hidden="true"/>
-								<UserAvatarList :users="accomplices"/>
-							</div>
-							<div v-if="hasAuditors" class="check-list-widget-item-attach-users-list">
-								<BIcon :name="Outline.OBSERVER" aria-hidden="true"/>
-								<UserAvatarList :users="auditors"/>
-							</div>
+							<CheckListItemParticipants v-if="hasAccomplices" :item type="accomplices"/>
+							<CheckListItemParticipants v-if="hasAuditors" :item type="auditors"/>
 						</div>
-						<div v-if="hasUsers" class="check-list-widget-item-attach-users-print">
+						<div
+							v-if="hasUsers"
+							class="check-list-widget-item-attach-users-print"
+							data-testid="tasks-check-list-item-participants-print"
+						>
 							<div v-if="hasAccomplices" class="check-list-widget-item-attach-users-print-group">{{ accomplicesLabel }}</div>
 							<div v-if="hasAuditors" class="check-list-widget-item-attach-users-print-group">{{ auditorsLabel }}</div>
 						</div>
@@ -3113,14 +3663,15 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							type="button"
 							class="check-list-widget-parent-item-action-btn"
 							aria-haspopup="menu"
+							aria-expanded="false"
 							data-testid="tasks-check-list-parent-item-menu-btn"
-							:aria-expanded="isMenuShown ? 'true' : 'false'"
 							:aria-label="loc('TASKS_V2_CHECK_LIST_ACTIONS_MENU_LABEL')"
 							@click="showMenu"
 						>
 							<BIcon
 								:name="Outline.MORE_L"
 								:size="isPreview ? 20 : 24"
+								color="var(--tasks-check-list-action-icon-color)"
 								aria-hidden="true"
 							/>
 						</button>
@@ -3137,6 +3688,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							<BIcon
 								:name="collapsed ? Outline.CHEVRON_DOWN_L : Outline.CHEVRON_TOP_L"
 								:size="isPreview ? 20 : 24"
+								color="var(--tasks-check-list-action-icon-color)"
 								aria-hidden="true"
 							/>
 						</button>
@@ -3151,6 +3703,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							<BIcon
 								:name="Outline.CROSS_L"
 								:size="isPreview ? 20 : 24"
+								color="var(--tasks-check-list-action-icon-color)"
 								data-testid="tasks-check-list-close-btn"
 								aria-hidden="true"
 							/>
@@ -3164,6 +3717,247 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			</div>
 			<BMenu v-if="isMenuShown" :options="menuOptions" @close="isMenuShown = false"/>
 		</div>
+	`
+	};
+
+	const LinkChipState = Object.freeze({
+		Overdue: 'overdue',
+		NoAccess: 'no-access'
+	});
+	const knownStatuses = new Set(Object.values(tasks_v2_const.TaskStatus));
+
+	/**
+	 * The statuses of a task work is still expected of. Only such a task can be late, and only such a task is told by
+	 * its deadline: for the rest the status is the whole answer.
+	 */
+	const statusesExpectingWork = new Set([tasks_v2_const.TaskStatus.Pending, tasks_v2_const.TaskStatus.InProgress]);
+
+	/**
+	 * Both link.deadlineTs and nowTs are seconds.
+	 */
+	function resolveLinkChipState(link, nowTs) {
+		if (!link) {
+			return null;
+		}
+
+		// An empty status on a live link is the whole sign of a closed access: the identifier of the derived task
+		// reaches everyone who sees the checklist, its status only the one allowed to read the task.
+		if (!main_core.Type.isStringFilled(link.status)) {
+			return LinkChipState.NoAccess;
+		}
+		const deadlineTs = link.deadlineTs ?? null;
+		if (statusesExpectingWork.has(link.status) && deadlineTs !== null && deadlineTs < nowTs) {
+			return LinkChipState.Overdue;
+		}
+		if (knownStatuses.has(link.status)) {
+			return link.status;
+		}
+
+		// A status outside the dictionary names no state the chip could show, so it shows none.
+		return null;
+	}
+
+	// The deadline of a task is set to the minute, so a finer step would only redraw the chip for nothing.
+	const nowRefreshIntervalMs = 60 * 1000;
+	const currentTs = () => Math.floor(Date.now() / 1000);
+
+	// One status, one look across the product: the designs repeat the deadline chip of the task, state for state --
+	// a completed task is muted, a deferred one plain, an overdue one filled with the alert colour.
+	const designs = {
+		[tasks_v2_const.TaskStatus.Pending]: ui_system_chip_vue.ChipDesign.Outline,
+		[tasks_v2_const.TaskStatus.InProgress]: ui_system_chip_vue.ChipDesign.Outline,
+		[tasks_v2_const.TaskStatus.SupposedlyCompleted]: ui_system_chip_vue.ChipDesign.OutlineWarning,
+		[tasks_v2_const.TaskStatus.Completed]: ui_system_chip_vue.ChipDesign.OutlineNoAccent,
+		[tasks_v2_const.TaskStatus.Deferred]: ui_system_chip_vue.ChipDesign.Outline,
+		[tasks_v2_const.TaskStatus.Declined]: ui_system_chip_vue.ChipDesign.OutlineWarning,
+		[LinkChipState.Overdue]: ui_system_chip_vue.ChipDesign.TintedAlert,
+		[LinkChipState.NoAccess]: ui_system_chip_vue.ChipDesign.OutlineNoAccent
+	};
+
+	// The chip carries one glyph for them all -- the connection of the related tasks: the state is told by the design
+	// and by the text, and the glyph says what the pill is about. A closed access adds the lock on top of it.
+
+	// A state the chip cannot name is left unlabelled on purpose: it must not be announced as a wrong one.
+	const labels = {
+		[tasks_v2_const.TaskStatus.Pending]: 'TASKS_V2_CHECK_LIST_LINK_STATUS_PENDING',
+		[tasks_v2_const.TaskStatus.InProgress]: 'TASKS_V2_CHECK_LIST_LINK_STATUS_IN_PROGRESS',
+		[tasks_v2_const.TaskStatus.SupposedlyCompleted]: 'TASKS_V2_CHECK_LIST_LINK_STATUS_SUPPOSEDLY_COMPLETED',
+		[tasks_v2_const.TaskStatus.Completed]: 'TASKS_V2_CHECK_LIST_LINK_STATUS_COMPLETED',
+		[tasks_v2_const.TaskStatus.Deferred]: 'TASKS_V2_CHECK_LIST_LINK_STATUS_DEFERRED',
+		[tasks_v2_const.TaskStatus.Declined]: 'TASKS_V2_CHECK_LIST_LINK_STATUS_DECLINED',
+		[LinkChipState.Overdue]: 'TASKS_V2_CHECK_LIST_LINK_STATUS_OVERDUE',
+		[LinkChipState.NoAccess]: 'TASKS_V2_CHECK_LIST_LINK_NO_ACCESS'
+	};
+
+	// @vue/component
+	const CheckListLinkChip = {
+		name: 'CheckListLinkChip',
+		components: {
+			Chip: ui_system_chip_vue.Chip
+		},
+		inject: {
+			analytics: {
+				default: () => ({})
+			}
+		},
+		props: {
+			link: {
+				/** @type CheckListItemLink */
+				type: Object,
+				required: true
+			},
+			// The row turns interaction off where its own click owns the row: the group mode selects the item.
+			interactive: {
+				type: Boolean,
+				default: true
+			}
+		},
+		setup() {
+			return {
+				ChipSize: ui_system_chip_vue.ChipSize
+			};
+		},
+		data() {
+			return {
+				nowTs: currentTs()
+			};
+		},
+		computed: {
+			state() {
+				return resolveLinkChipState(this.link, this.nowTs);
+			},
+			design() {
+				// The deadline speaks by its words alone: the look of the chip stays the look of the state of the
+				// task, so a green pill never says "all is well" about a task that is merely due tomorrow.
+				return designs[this.state] ?? ui_system_chip_vue.ChipDesign.OutlineNoAccent;
+			},
+			// The words of the date: today and tomorrow are named as the deadline of the card names them, everything
+			// else is a plain date. A deadline already gone by is named by its date too -- that it is late is the
+			// business of the status beside it.
+			deadlineText() {
+				// A deadline speaks only while the work is still expected: a completed, deferred, declined or
+				// awaiting-control task is told by its status, and its own deadline says nothing any more.
+				// The absence of a deadline is read the way the state reads it, so the two never disagree.
+				const deadlineTs = this.link.deadlineTs ?? null;
+				if (!statusesExpectingWork.has(this.link.status) || deadlineTs === null) {
+					return '';
+				}
+				const deadlineMs = deadlineTs * 1000;
+				if (deadlineTs >= this.nowTs) {
+					if (tasks_v2_lib_calendar.calendar.isToday(deadlineMs)) {
+						return this.loc('TASKS_V2_CHECK_LIST_LINK_DEADLINE_TODAY', {
+							'#TIME#': tasks_v2_lib_calendar.calendar.formatTime(deadlineMs)
+						});
+					}
+					if (tasks_v2_lib_calendar.calendar.isTomorrow(deadlineMs)) {
+						return this.loc('TASKS_V2_CHECK_LIST_LINK_DEADLINE_TOMORROW', {
+							'#TIME#': tasks_v2_lib_calendar.calendar.formatTime(deadlineMs)
+						});
+					}
+				}
+				return tasks_v2_lib_calendar.calendar.formatDateTime(deadlineMs);
+			},
+			icon() {
+				// The same glyph the block of related tasks wears, so both places read as one kind of link.
+				return ui_iconSet_api_vue.Actions.CONNECTION;
+			},
+			locked() {
+				return this.state === LinkChipState.NoAccess;
+			},
+			statusText() {
+				const label = labels[this.state];
+				return label ? this.loc(label) : '';
+			},
+			text() {
+				// The chip names the derived task itself: a bare status reads as a status of the item, not of a task.
+				if (this.statusText === '') {
+					return this.loc('TASKS_V2_CHECK_LIST_LINK_CHIP');
+				}
+				if (this.deadlineText === '') {
+					return this.loc('TASKS_V2_CHECK_LIST_LINK_CHIP_STATUS', {
+						'#STATUS#': this.statusText
+					});
+				}
+				return this.loc('TASKS_V2_CHECK_LIST_LINK_CHIP_STATUS_DEADLINE', {
+					'#STATUS#': this.statusText,
+					'#DEADLINE#': this.deadlineText
+				});
+			},
+			ariaLabel() {
+				// A closed access is not a status of the task, so it never goes into the template of the status.
+				if (this.state === LinkChipState.NoAccess) {
+					return this.loc('TASKS_V2_CHECK_LIST_LINK_ARIA_LABEL_NO_ACCESS');
+				}
+				if (this.statusText === '') {
+					return this.loc('TASKS_V2_CHECK_LIST_LINK_ARIA_LABEL');
+				}
+				if (this.deadlineText === '') {
+					return this.loc('TASKS_V2_CHECK_LIST_LINK_ARIA_LABEL_STATUS', {
+						'#STATUS#': this.statusText
+					});
+				}
+				return this.loc('TASKS_V2_CHECK_LIST_LINK_ARIA_LABEL_STATUS_DEADLINE', {
+					'#STATUS#': this.statusText,
+					'#DEADLINE#': this.deadlineText
+				});
+			},
+			role() {
+				return this.interactive ? 'button' : 'img';
+			},
+			// The base chip always keeps tabindex="0" and a click handler of its own, so the chip of the group mode is
+			// taken out of the tab order by attributes falling through to its root and by carrying no click listener.
+			tabIndex() {
+				return this.interactive ? '0' : '-1';
+			},
+			events() {
+				return this.interactive ? {
+					click: this.openTask
+				} : {};
+			}
+		},
+		mounted() {
+			// A deadline passes with no event from the server, so the chip follows the clock on its own.
+			this.nowTsInterval = setInterval(() => {
+				this.nowTs = currentTs();
+			}, nowRefreshIntervalMs);
+		},
+		beforeUnmount() {
+			clearInterval(this.nowTsInterval);
+		},
+		methods: {
+			openTask() {
+				// The event tells what the user did, not how it ended: one click of the chip, one event, either way of
+				// opening the task.
+				tasks_v2_lib_analytics.analytics.sendLinkTaskClick(this.analytics, {
+					taskId: this.link.taskId
+				});
+				if (this.state === LinkChipState.NoAccess) {
+					// The full card of V2 has no screen of a refused access: a failed load tears the slider down. The
+					// plain page of the task gives the standard one, as the link from the message in the chat does.
+					main_sidepanel.SidePanel.Instance.open(tasks_v2_application_taskCard.TaskCard.getUrl(this.link.taskId));
+					return;
+				}
+				tasks_v2_application_taskCard.TaskCard.showFullCard({
+					taskId: this.link.taskId
+				});
+			}
+		},
+		template: `
+		<Chip
+			class="print-ignore"
+			:class="{ '--non-interactive': !interactive }"
+			data-testid="tasks-check-list-link-chip"
+			:size="ChipSize.Sm"
+			:icon
+			:text
+			:design
+			:lock="locked"
+			:role
+			:tabindex="tabIndex"
+			:aria-label="ariaLabel"
+			rounded
+			v-on="events"
+		/>
 	`
 	};
 
@@ -3216,9 +4010,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			BIcon: ui_iconSet_api_vue.BIcon,
 			BLine: ui_system_skeleton_vue.BLine,
 			CheckListFormattingLayer,
-			UserAvatarList: tasks_v2_component_elements_userAvatarList.UserAvatarList,
+			CheckListLinkChip,
+			CheckListItemParticipants,
 			CheckListCheckbox,
 			UserFieldWidgetComponent: tasks_v2_component_elements_userFieldWidgetComponent.DiskUserFieldWidgetComponent
+		},
+		directives: {
+			hint: ui_vue3_directives_hint.hint
 		},
 		mixins: [CheckListItemMixin],
 		inject: ['setItemsRef', 'getItemsRef'],
@@ -3236,7 +4034,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				default: false
 			}
 		},
-		emits: ['toggleGroupModeSelected', 'openCheckList', 'indent', 'outdent', 'itemPointerEnter', 'itemPointerLeave', 'panelTab'],
+		emits: ['toggleGroupModeSelected', 'openCheckList', 'indent', 'outdent', 'itemPointerEnter', 'itemPointerLeave', 'panelTab', 'unlinkTask'],
 		setup(props) {
 			// eslint-disable-next-line vue/no-setup-props-reactivity-loss
 			const fileServiceInstance = tasks_v2_provider_service_fileService.fileService.get(props.id, tasks_v2_provider_service_fileService.EntityTypes.CheckListItem, {
@@ -3273,6 +4071,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			hasAttachments() {
 				return this.hasUsers || this.hasFilesAttach;
 			},
+			hasAttachRow() {
+				return this.hasAttachments || this.link !== null;
+			},
+			hasAttachMeta() {
+				return this.hasUsers || this.link !== null;
+			},
 			hasFilesAttach() {
 				return this.hasFiles || this.fileService.isUploading() || this.fileService.hasUploadingError();
 			},
@@ -3284,6 +4088,33 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					return 0;
 				}
 				return this.files.length;
+			},
+			link() {
+				return this.item?.link ?? null;
+			},
+			// The flag is the right of the server, the client recalculates none of it; the group mode owns the row click.
+			// The preview keeps the button: the entity panel that used to carry this action is raised there too, and the
+			// click of the row it would otherwise open is stopped at the button itself.
+			canUnlinkTask() {
+				return this.link !== null && this.item?.actions?.unlink === true && !this.groupMode;
+			},
+			unlinkTooltip() {
+				return () => ({
+					text: this.loc('TASKS_V2_CHECK_LIST_ITEM_UNLINK_HINT'),
+					timeout: 500,
+					popupOptions: {
+						className: 'tasks-hint',
+						background: 'var(--ui-color-bg-content-inapp)',
+						darkMode: false,
+						padding: 6,
+						bindOptions: {
+							forceBindPosition: true,
+							forceTop: true,
+							position: 'top'
+						},
+						targetContainer: document.body
+					}
+				});
 			},
 			toggleable() {
 				if (this.isPreview) {
@@ -3311,7 +4142,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 				const removedIds = prevIds.filter(id => !nextIdSet.has(id));
 				if (removedIds.length > 0) {
-					this.fileService.remove(removedIds);
+					this.fileService.remove(removedIds, {
+						synchronize: true
+					});
 				}
 			}
 		},
@@ -3411,6 +4244,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				if (this.isClickInsideFilesWidget(filesWidget?.$el, event.target)) {
 					return;
 				}
+
+				// The chip opens the derived task itself, so the row must not react to the same click.
+				if (this.$refs.linkChip?.$el?.contains(event.target)) {
+					return;
+				}
 				if (this.groupMode) {
 					this.toggleGroupModeSelected();
 				}
@@ -3481,13 +4319,18 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					v-if="item.isImportant"
 					class="check-list-widget-child-item-important"
 				>
-					<BIcon :name="Outline.FIRE_SOLID" aria-hidden="true"/>
+					<BIcon
+						:name="Outline.FIRE_SOLID"
+						color="var(--tasks-check-list-important-icon-color)"
+						aria-hidden="true"
+					/>
 				</div>
 				<CheckListFormattingLayer
 					ref="growingTextArea"
 					class="check-list-widget-child-item-title"
 					:data-check-list-id="'check-list-child-item-title-' + item.id"
 					:modelValue="item.title"
+					:hasTitleOverride="editorTitle.trim() !== ''"
 					:placeholder="loc('TASKS_V2_CHECK_LIST_ITEM_PLACEHOLDER')"
 					:keyboardInstructions="loc('TASKS_V2_CHECK_LIST_ITEM_KEYBOARD_INSTRUCTIONS')"
 					:readonly="textReadOnly"
@@ -3519,19 +4362,44 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				</template>
 				<div v-else class="check-list-widget-child-item-action-stub"/>
 			</div>
-			<template v-if="hasAttachments">
-				<div class="check-list-widget-item-attach">
-					<div v-if="hasUsers" class="check-list-widget-item-attach-users">
-						<div v-if="hasAccomplices" class="check-list-widget-item-attach-users-list">
-							<BIcon :name="Outline.GROUP" aria-hidden="true"/>
-							<UserAvatarList :users="accomplices"/>
+			<template v-if="hasAttachRow">
+				<div
+					class="check-list-widget-item-attach"
+					:class="{
+						'--no-drag': readOnly,
+						'--important': item.isImportant,
+					}"
+				>
+					<div v-if="hasAttachMeta" class="check-list-widget-item-attach-meta print-ignore">
+						<div v-if="link" class="check-list-widget-item-attach-link">
+							<CheckListLinkChip
+								ref="linkChip"
+								class="check-list-widget-child-item-link"
+								:link
+								:interactive="!groupMode"
+							/>
+							<button
+								v-if="canUnlinkTask"
+								v-hint="unlinkTooltip"
+								type="button"
+								class="check-list-widget-child-item-unlink"
+								data-testid="tasks-check-list-link-unlink"
+								:aria-label="loc('TASKS_V2_CHECK_LIST_ITEM_UNLINK_HINT')"
+								@click.stop="$emit('unlinkTask', id)"
+							>
+								<BIcon :name="Outline.UNLINK" :size="20"/>
+							</button>
 						</div>
-						<div v-if="hasAuditors" class="check-list-widget-item-attach-users-list">
-							<BIcon :name="Outline.OBSERVER" aria-hidden="true"/>
-							<UserAvatarList :users="auditors"/>
+						<div v-if="hasUsers" class="check-list-widget-item-attach-users">
+							<CheckListItemParticipants v-if="hasAccomplices" :item type="accomplices"/>
+							<CheckListItemParticipants v-if="hasAuditors" :item type="auditors"/>
 						</div>
 					</div>
-					<div v-if="hasUsers" class="check-list-widget-item-attach-users-print">
+					<div
+						v-if="hasUsers"
+						class="check-list-widget-item-attach-users-print"
+						data-testid="tasks-check-list-item-participants-print"
+					>
 						<div v-if="hasAccomplices" class="check-list-widget-item-attach-users-print-group">{{ accomplicesLabel }}</div>
 						<div v-if="hasAuditors" class="check-list-widget-item-attach-users-print-group">{{ auditorsLabel }}</div>
 					</div>
@@ -3689,7 +4557,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				default: false
 			}
 		},
-		emits: ['show', 'update', 'addItem', 'addItemFromBtn', 'removeItem', 'focus', 'blur', 'emptyBlur', 'formattingSelectionChange', 'startGroupMode', 'toggleGroupModeSelected', 'openCheckList', 'itemPointerEnter', 'itemPointerLeave', 'panelTab', 'close'],
+		emits: ['show', 'update', 'addItem', 'addItemFromBtn', 'removeItem', 'focus', 'blur', 'emptyBlur', 'formattingSelectionChange', 'startGroupMode', 'toggleGroupModeSelected', 'openCheckList', 'itemPointerEnter', 'itemPointerLeave', 'panelTab', 'unlinkTask', 'close'],
 		setup() {},
 		data() {
 			return {
@@ -3802,10 +4670,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			subscribeToEvents() {
 				main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.ShowCheckList, this.handleShowCheckListEvent);
 				main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.ShowCheckListItems, this.handleShowCheckListItemsEvent);
+				main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.RevealCheckListItems, this.handleRevealCheckListItemsEvent);
 			},
 			unsubscribeFromEvents() {
 				main_core_events.EventEmitter.unsubscribe(tasks_v2_const.EventName.ShowCheckList, this.handleShowCheckListEvent);
 				main_core_events.EventEmitter.unsubscribe(tasks_v2_const.EventName.ShowCheckListItems, this.handleShowCheckListItemsEvent);
+				main_core_events.EventEmitter.unsubscribe(tasks_v2_const.EventName.RevealCheckListItems, this.handleRevealCheckListItemsEvent);
 			},
 			focusTo(checkListId) {
 				const focusedItem = this.checkListManager.getItem(checkListId);
@@ -3916,6 +4786,57 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.focusTo(firstItemId);
 				this.$emit('openCheckList', firstItemId);
 				await this.$nextTick();
+				this.highlightItems(checkListItemIds);
+			},
+			// Shows the item where the card is showing its check lists right now. The preview and the sheet never
+			// live at the same time, so the mounted one answers: the sheet scrolls to the item and keeps standing,
+			// the preview unfolds the list of the item in place. A completed list is not rendered in the preview at
+			// all, so its item is still shown through the sheet.
+			async handleRevealCheckListItemsEvent(event) {
+				const {
+					checkListItemIds
+				} = event.getData();
+				if (!main_core.Type.isArrayFilled(checkListItemIds)) {
+					return;
+				}
+				const firstItemId = checkListItemIds[0];
+				const rootItem = this.checkListManager.getRootParentByChildId(firstItemId);
+
+				// A hidden item is kept out of the render by both the preview and the sheet, so it has no row to
+				// scroll to and no mounted component to highlight. The link lands on the list holding it instead.
+				if (rootItem && this.checkListManager.getItem(firstItemId)?.hidden) {
+					this.focusTo(rootItem.id);
+					if (this.isPreview) {
+						this.$emit('openCheckList', rootItem.id);
+					}
+					return;
+				}
+				if (!this.isPreview) {
+					this.focusTo(firstItemId);
+					await this.$nextTick();
+					this.highlightItems(checkListItemIds);
+					return;
+				}
+				if (!rootItem || rootItem.isComplete) {
+					await this.handleShowCheckListItemsEvent(event);
+					return;
+				}
+
+				// In the card preview every list but the first one is collapsed, so the item would stay hidden.
+				await this.$store.dispatch(`${tasks_v2_const.Model.CheckList}/update`, {
+					id: rootItem.id,
+					fields: {
+						localCollapsedState: false
+					}
+				});
+
+				// Expanding must clear the `hidden` flag the descendants kept while collapsed.
+				await tasks_v2_provider_service_checkListService.checkListService.recomputeVisibility(this.taskId);
+				await this.$nextTick();
+				this.checkListManager.scrollToCheckList(this.$root.$el, firstItemId, 'smooth');
+				this.highlightItems(checkListItemIds);
+			},
+			highlightItems(checkListItemIds) {
 				checkListItemIds.forEach(itemId => {
 					main_core_events.EventEmitter.emit(tasks_v2_const.EventName.HighlightCheckListItem + itemId);
 				});
@@ -4045,6 +4966,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 									@itemPointerEnter="(data) => $emit('itemPointerEnter', data)"
 									@itemPointerLeave="(data) => $emit('itemPointerLeave', data)"
 									@panelTab="(data) => $emit('panelTab', data)"
+									@unlinkTask="(id) => $emit('unlinkTask', id)"
 								/>
 							</template>
 						</li>
@@ -4084,11 +5006,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		Movement: 'movement',
 		Accomplice: 'accomplice',
 		Auditor: 'auditor',
+		LinkedTask: 'linkedTask',
 		Forward: 'forward',
 		Delete: 'delete',
 		Cancel: 'cancel'
 	});
-	const PanelAction = Object.freeze({
+	const PanelAction = {
 		Bold: 'bold',
 		Italic: 'italic',
 		Underline: 'underline',
@@ -4102,11 +5025,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		MoveItemDown: 'moveItemDown',
 		AssignAccomplice: 'assignAccomplice',
 		AssignAuditor: 'assignAuditor',
+		CreateTask: 'createTask',
+		DeleteTask: 'deleteTask',
 		Forward: 'forward',
 		Delete: 'delete',
 		Cancel: 'cancel'
-	});
-	const PanelMeta = Object.freeze({
+	};
+	const PanelMeta = {
 		defaultSections: [{
 			name: PanelSection.Important,
 			items: [{
@@ -4182,6 +5107,18 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				hint: 'TASKS_V2_CHECK_LIST_ITEM_AUDITOR_HINT'
 			}]
 		}, {
+			name: PanelSection.LinkedTask,
+			items: [{
+				icon: ui_iconSet_api_vue.Outline.LIST_TASKS_ADD,
+				action: PanelAction.CreateTask,
+				hint: 'TASKS_V2_CHECK_LIST_ITEM_CREATE_TASK_HINT'
+			}, {
+				icon: ui_iconSet_api_vue.Outline.TASK,
+				iconColor: 'var(--ui-color-accent-main-alert)',
+				action: PanelAction.DeleteTask,
+				hint: 'TASKS_V2_CHECK_LIST_ITEM_DELETE_TASK_HINT'
+			}]
+		}, {
 			name: PanelSection.Forward,
 			items: [{
 				icon: ui_iconSet_api_vue.Outline.FORWARD,
@@ -4204,12 +5141,22 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				hint: 'TASKS_V2_CHECK_LIST_ITEM_CANCEL_HINT'
 			}]
 		}].filter(Boolean)
-	});
+	};
 
 	const FormattingActions = Object.freeze([PanelAction.Bold, PanelAction.Italic, PanelAction.Underline, PanelAction.Strikethrough, PanelAction.Link]);
-	const DefaultActions = Object.freeze([PanelAction.SetImportant, PanelAction.MoveRight, PanelAction.MoveLeft, PanelAction.AssignAccomplice, PanelAction.AssignAuditor, PanelAction.Forward, PanelAction.Delete]);
+	const DefaultActions = [PanelAction.SetImportant, PanelAction.MoveRight, PanelAction.MoveLeft, PanelAction.AssignAccomplice, PanelAction.AssignAuditor, PanelAction.CreateTask, PanelAction.DeleteTask, PanelAction.Forward, PanelAction.Delete];
 	const RootItemActions = Object.freeze([PanelAction.AssignAccomplice, PanelAction.AssignAuditor]);
 	const StakeholderActions = Object.freeze([PanelAction.AssignAccomplice, PanelAction.AssignAuditor]);
+	const LinkActionFlags = {
+		[PanelAction.CreateTask]: {
+			flag: 'createTask',
+			link: false
+		},
+		[PanelAction.DeleteTask]: {
+			flag: 'deleteTask',
+			link: true
+		}
+	};
 
 	// The panel keeps the icon color in a CSS variable so hover can darken it: BIcon writes the color prop inline.
 	const DefaultIconColor = 'var(--tasks-check-list-panel-icon-color, var(--ui-color-design-plain-content-icon))';
@@ -4219,19 +5166,19 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		Entity: 'entity',
 		Keyboard: 'keyboard'
 	});
-	const EntityActionOrder = Object.freeze({
+	const EntityActionOrder = {
 		Important: 10,
+		AttachFile: 15,
 		Accomplice: 20,
 		Auditor: 30,
 		CreateTask: 40,
-		AttachFile: 45,
+		DeleteTask: 42,
 		Forward: 50,
-		Copy: 60,
 		MoveRight: 65,
 		MoveLeft: 66,
 		Delete: 70,
 		Cancel: 80
-	});
+	};
 	const canModify = ({
 		item
 	}) => item.actions?.modify === true;
@@ -4254,10 +5201,27 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			dispatch
 		}) => dispatch(action, item, trigger);
 	}
+	const LinkState = Object.freeze({
+		Absent: false,
+		Present: true
+	});
+	const hasLink = item => (item.link ?? null) !== null;
+
+	// A link action needs the flag and the link of the item to agree. The flag remains the right, and
+	// the client never recalculates it; but the server computes it while reading the card, so a link that arrived or
+	// left through push would leave behind an action the server already refuses. An unavailable action is hidden,
+	// never disabled. The group mode is excluded explicitly -- an entity action stays in the entity placement there,
+	// and a link belongs to a single item.
+	function canRunLinkAction(flag, expectedLink) {
+		return ({
+			item,
+			isGroupMode
+		}) => item.actions?.[flag] === true && hasLink(item) === expectedLink && !isGroupMode;
+	}
 	const descriptors = [{
 		id: PanelAction.AttachFile,
-		placement: ActionPlacement.Text,
-		order: 10,
+		placement: ActionPlacement.Entity,
+		order: EntityActionOrder.AttachFile,
 		section: PanelSection.Attachments,
 		icon: ui_iconSet_api_vue.Outline.ATTACH,
 		hint: 'TASKS_V2_CHECK_LIST_ITEM_ATTACH_HINT',
@@ -4372,6 +5336,37 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		isSelected: neverSelected,
 		handle: dispatchRegisteredAction(PanelAction.AssignAuditor),
 		interaction: popupInteraction
+	}, {
+		id: PanelAction.CreateTask,
+		placement: ActionPlacement.Entity,
+		order: EntityActionOrder.CreateTask,
+		section: PanelSection.LinkedTask,
+		icon: ui_iconSet_api_vue.Outline.LIST_TASKS_ADD,
+		hint: 'TASKS_V2_CHECK_LIST_ITEM_CREATE_TASK_HINT',
+		isAvailable: canRunLinkAction('createTask', LinkState.Absent),
+		isSelected: neverSelected,
+		handle: dispatchRegisteredAction(PanelAction.CreateTask),
+		// The handler hides the panel and opens the create form in a slider: nothing here holds the panel,
+		// and the button the focus would return to is gone with it, so focus goes back to the item row.
+		interaction: {
+			holdPanel: false,
+			returnFocus: 'item'
+		}
+	}, {
+		id: PanelAction.DeleteTask,
+		placement: ActionPlacement.Entity,
+		order: EntityActionOrder.DeleteTask,
+		section: PanelSection.LinkedTask,
+		icon: ui_iconSet_api_vue.Outline.TASK,
+		iconColor: 'var(--ui-color-accent-main-alert)',
+		hint: 'TASKS_V2_CHECK_LIST_ITEM_DELETE_TASK_HINT',
+		isAvailable: canRunLinkAction('deleteTask', LinkState.Present),
+		isSelected: neverSelected,
+		handle: dispatchRegisteredAction(PanelAction.DeleteTask),
+		interaction: {
+			holdPanel: false,
+			returnFocus: 'item'
+		}
 	}, {
 		id: PanelAction.Forward,
 		placement: ActionPlacement.Entity,
@@ -4584,7 +5579,15 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 				return actions.filter(action => {
 					const isDisabledStakeholders = StakeholderActions.includes(action) && this.isStakeholdersRestricted;
-					return !isDisabledStakeholders;
+					if (isDisabledStakeholders) {
+						return false;
+					}
+					const linkAction = LinkActionFlags[action];
+					if (linkAction === undefined) {
+						return true;
+					}
+					const hasLink = (this.currentItem.link ?? null) !== null;
+					return this.currentItem.actions?.[linkAction.flag] === true && hasLink === linkAction.link && !this.itemGroupModeSelected;
 				});
 			},
 			disabledActions() {
@@ -4712,6 +5715,16 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			syncFocusZone() {
 				const container = this.$el?.nodeType === Node.ELEMENT_NODE ? this.$el : null;
 				if (container === this.focusZoneContainer) {
+					// The zone takes only the elements visible at collection time, and the toolbar
+					// is never visible at the moment it mounts -- the checklist around it is still
+					// hidden, or the panel itself is still display:none. Becoming visible changes
+					// nothing INSIDE the toolbar, so the zone's own observer cannot see it: every
+					// moment the toolbar may have become usable re-collects the set from here.
+					// Only an empty set needs that: a non-empty one is kept current by the zone's own
+					// observer, and a re-render happens on every scroll frame.
+					if (this.focusZone?.getCurrentFocusedElement() === null) {
+						this.focusZone.refreshElements();
+					}
 					return;
 				}
 				this.destroyFocusZone();
@@ -4816,6 +5829,25 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					});
 				}
 			},
+			handleFocusIn(event) {
+				// Entering the toolbar is where the arrows start being used, and a re-render
+				// between the checklist becoming visible and that entry is not guaranteed.
+				if (this.$el?.contains(event.relatedTarget) === false) {
+					this.syncFocusZone();
+				}
+				this.$emit('focusEnter');
+			},
+			handleAnimationEnd(event) {
+				// animationend bubbles, so an animation of any button inside would land here too.
+				if (event.target !== this.$el) {
+					return;
+				}
+
+				// The entity panel fades in from opacity 0, and an element at zero opacity does not
+				// count as visible: every collection inside that window comes back empty, the focus
+				// entry included. The end of the appearance is where the buttons become collectable.
+				this.syncFocusZone();
+			},
 			handleFocusOut(event) {
 				if ((this.actions?.length ?? 0) > 0) {
 					if (!this.$el?.contains(event.relatedTarget)) {
@@ -4872,7 +5904,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					});
 				}
 			},
-			handleItemMouseEnter(event, item) {
+			handleItemHintTarget(event, item) {
 				this.currentHintElement = event.currentTarget;
 				this.currentHintText = item.hint ? this.loc(item.hint) : null;
 			},
@@ -4886,7 +5918,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		template: `
 		<div
 			v-if="sections.length > 0"
-			class="check-list-widget-item-panel"
+			class="check-list-widget-item-panel --ui-context-content-light"
 			:class="{ '--entity': isEntityPlacement }"
 			role="toolbar"
 			:aria-label="ariaLabel || loc('TASKS_V2_CHECK_LIST_ITEM_PANEL_LABEL')"
@@ -4896,7 +5928,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			@mousedown="handleMouseDown"
 			@pointerenter="$emit('pointerEnter', $event)"
 			@pointerleave="$emit('pointerLeave', $event)"
-			@focusin="$emit('focusEnter')"
+			@focusin="handleFocusIn"
+			@animationend="handleAnimationEnd"
 			@keydown="handleKeydown"
 			@focusout="handleFocusOut"
 		>
@@ -4922,7 +5955,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							:aria-pressed="item.isToggle ? String(item.active) : null"
 							:data-testid="getItemTestId(item)"
 							@click="handleItemClick($event, item)"
-							@mouseenter="handleItemMouseEnter($event, item)"
+							@mouseenter="handleItemHintTarget($event, item)"
+							@focus="handleItemHintTarget($event, item)"
 						>
 							<BIcon
 								:name="getItemIcon(item)"
@@ -5058,168 +6092,17 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		Preview: 'preview'
 	});
 
-	class CheckListNotifier extends main_core_events.EventEmitter {
-		/**
-		 * Toast for a finished add: one whole phrase per outcome, also announced politely to screen
-		 * readers. Zero never reaches the plural forms: each zero boundary picks a different sentence
-		 * instead of leaving a part of one out.
-		 */
-		static notifyItemsAdded(added, skipped) {
-			// Contract guard: the only caller today returns earlier, showing the all-duplicates toast itself.
-			if (added === 0) {
-				CheckListNotifier.notifyAllDuplicates();
-				return;
-			}
-			if (skipped === 0) {
-				CheckListNotifier.#notifyAddedOnly(added);
-				return;
-			}
-			const content = tasks_v2_lib_pluralPhrase.formatPluralPhrase('TASKS_V2_CHECK_LIST_ADD_RESULT_ADDED_SKIPPED', [added, skipped], {
-				'#added#': added,
-				'#skipped#': skipped
-			});
-			if (content !== null) {
-				CheckListNotifier.#notifyResult(content, 'polite');
-				return;
-			}
-
-			// Last resort: every shipped locale carries the key, so this only keeps the toast
-			// non-empty if one of them ever loses it.
-			CheckListNotifier.#notifyAddedOnly(added);
-		}
-		static notifyAllDuplicates() {
-			CheckListNotifier.#notifyResult(main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_ADD_RESULT_ALL_DUPLICATES'), 'polite');
-		}
-
-		/**
-		 * Error toast with a "Retry" action, announced assertively. Retry renders as a non-focusable
-		 * span, so screen readers are told the action can be re-triggered rather than reading the toast.
-		 */
-		static notifyServerError(onRetry) {
-			const content = main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_ADD_RESULT_ERROR');
-			ui_notification.UI.Notification.Center.notify({
-				content,
-				actions: [{
-					title: main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_ADD_RESULT_RETRY'),
-					events: {
-						mouseup: (event, balloon) => {
-							balloon.close();
-							onRetry();
-						}
-					}
-				}]
-			});
-			ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_ADD_RESULT_ERROR_ANNOUNCE'), 'assertive');
-		}
-
-		/**
-		 * Panel actions in the task card body save on their own, with no closing save behind them, so
-		 * a save that did not go through is announced assertively: the row keeps showing the change
-		 * the server never took, and only a reload would reveal the loss.
-		 */
-		static notifySaveFailed() {
-			CheckListNotifier.#notifyResult(main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_SAVE_FAILED'), 'assertive');
-		}
-		static notifySaveBlockedByEmptyItem() {
-			CheckListNotifier.#notifyResult(main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_SAVE_BLOCKED_EMPTY_ITEM'), 'assertive');
-		}
-		static #notifyAddedOnly(added) {
-			CheckListNotifier.#notifyResult(main_core.Loc.getMessagePlural('TASKS_V2_CHECK_LIST_ADD_RESULT_ADDED', added, {
-				'#added#': added
-			}), 'polite');
-		}
-		static #notifyResult(content, politeness) {
-			ui_notification.UI.Notification.Center.notify({
-				content
-			});
-			ui_a11y.LiveAnnouncer.announce(content, politeness);
-		}
-		#interval = null;
-		#timerValue = 5;
-		#counter = 5;
-		#content = '';
-		#completed = false;
-		#balloonWithTimer = null;
-		constructor(params) {
-			super();
-			this.setEventNamespace('Tasks.V2.CheckList.CheckListNotifier');
-			this.#content = params.content;
-			this.#timerValue = main_core.Type.isUndefined(params.timerValue) ? this.#timerValue : params.timerValue;
-		}
-		showBalloonWithTimer() {
-			if (this.#balloonWithTimer !== null) {
-				return;
-			}
-			this.#counter = this.#timerValue;
-			const balloonId = `check-list-balloon-${main_core.Text.getRandom()}`;
-			this.#balloonWithTimer = ui_notification.UI.Notification.Center.notify({
-				id: balloonId,
-				content: this.#getBalloonContent(),
-				actions: [{
-					title: main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_BALLOON_CANCEL'),
-					events: {
-						mouseup: this.#handleCancelClick.bind(this)
-					}
-				}]
-			});
-			const handler = baseEvent => {
-				const closingBalloon = baseEvent.getTarget();
-				if (closingBalloon.getId() === balloonId) {
-					this.#handleClosingBalloon();
-					main_core_events.EventEmitter.unsubscribe('UI.Notification.Balloon:onClose', handler);
-				}
-			};
-			main_core_events.EventEmitter.subscribe('UI.Notification.Balloon:onClose', handler);
-			this.#startTimer();
-		}
-		stopTimer() {
-			if (this.#complete(true)) {
-				this.#balloonWithTimer?.close();
-			}
-		}
-		#startTimer() {
-			this.#interval = setInterval(() => {
-				this.#counter--;
-				this.#balloonWithTimer.update({
-					content: this.#getBalloonContent()
-				});
-				if (this.#counter <= 0) {
-					this.stopTimer();
-				}
-			}, 1000);
-		}
-		#handleCancelClick() {
-			if (this.#complete(false)) {
-				this.#balloonWithTimer?.close();
-			}
-		}
-		#handleClosingBalloon() {
-			this.#complete(true);
-		}
-		#complete(timerHasEnded) {
-			if (this.#completed) {
-				return false;
-			}
-			this.#completed = true;
-			clearInterval(this.#interval);
-			this.#interval = null;
-			this.emit('complete', timerHasEnded);
-			return true;
-		}
-		#getBalloonContent() {
-			return this.#content.replace('#countdown#', this.#counter);
-		}
-	}
-
 	class CheckListChangeTracker {
 		#params;
 		#initialSnapshot = new Map();
+		#reportedRootIds = new Set();
 		#isInitialized = false;
 		constructor(params) {
 			this.#params = params;
 		}
 		createSnapshot() {
 			this.#initialSnapshot.clear();
+			this.#reportedRootIds.clear();
 			const checkLists = this.#getCheckLists();
 			checkLists.forEach(item => {
 				const children = this.#getCheckLists().filter(child => child.parentId === item.id).map(child => child.id);
@@ -5230,6 +6113,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					sortIndex: item.sortIndex || 0,
 					isImportant: item.isImportant || false,
 					isComplete: item.isComplete || false,
+					areCompletedCollapsed: item.areCompletedCollapsed || false,
 					accomplices: [...(item.accomplices || [])],
 					auditors: [...(item.auditors || [])],
 					attachments: [...(item.attachments || [])],
@@ -5264,6 +6148,30 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 			return false;
 		}
+
+		// A root check list is the list itself; its children are items inside it.
+		hasAddedRootCheckLists() {
+			if (!this.#isInitialized) {
+				return false;
+			}
+			return this.#getAddedRootCheckLists().length > 0;
+		}
+
+		/**
+		 * Marks the check lists added so far as already reported. Unlike a new snapshot this keeps
+		 * every unsaved change of the sheet visible, so nothing added by the user gets lost.
+		 */
+		acknowledgeAddedRootCheckLists() {
+			this.#getAddedRootCheckLists().forEach(item => this.#reportedRootIds.add(item.id));
+		}
+		#getAddedRootCheckLists() {
+			if (!this.#isInitialized) {
+				return [];
+			}
+			return this.#getCheckLists().filter(item => {
+				return !item.parentId && !this.#initialSnapshot.has(item.id) && !this.#reportedRootIds.has(item.id);
+			});
+		}
 		getLastUpdatedCheckListId(getRootParentByChildId) {
 			if (!this.hasChanges()) {
 				return 0;
@@ -5282,7 +6190,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			return this.#isInitialized;
 		}
 		#hasItemChanged(currentItem, initialItem) {
-			if (currentItem.title !== initialItem.title || currentItem.parentId !== initialItem.parentId || currentItem.sortIndex !== initialItem.sortIndex || currentItem.isImportant !== initialItem.isImportant || currentItem.isComplete !== initialItem.isComplete) {
+			if (currentItem.title !== initialItem.title || currentItem.parentId !== initialItem.parentId || currentItem.sortIndex !== initialItem.sortIndex || currentItem.isImportant !== initialItem.isImportant || currentItem.isComplete !== initialItem.isComplete || Boolean(currentItem.areCompletedCollapsed) !== initialItem.areCompletedCollapsed) {
 				return true;
 			}
 			if (this.#arraysChanged(currentItem.accomplices || [], initialItem.accomplices)) {
@@ -5405,7 +6313,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				ui_lexical_link.$toggleLink(null);
 				return true;
 			}
-			const sourceUrl = typeof payload === 'string' ? payload : payload?.url;
+			const sourceUrl = main_core.Type.isString(payload) ? payload : payload?.url;
 			const safeUrl = tasks_v2_lib_checkListBbCode.CheckListBbCode.sanitizeUrl(sourceUrl);
 			if (!safeUrl) {
 				return false;
@@ -5432,6 +6340,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				const selectionOffset = anchor.offset;
 				const splitNodes = anchorNode.splitText(selectionOffset);
 				if (selectionOffset === 0) {
+					// LexicalNode.insertBefore updates the editor tree, not the DOM.
+					// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods
 					splitNodes[0].insertBefore(linkNode);
 				} else {
 					splitNodes[0].insertAfter(linkNode);
@@ -6295,6 +7205,47 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		return hasGeometry && getComputedStyle(node).visibility === 'visible';
 	}
 
+	// The text toolbar stands in the header area on purpose, but the header keeps its own controls there
+	// once the action row runs out of width and wraps onto a line of its own: that line then sits right
+	// above the first row, exactly where the toolbar is drawn, and a toolbar over it takes the pointer
+	// events meant for the header buttons. Then, and only then, the toolbar stops at the action row top.
+	// The buttons fill that row and are hit-tested at their centres, so the row centre is the line that
+	// decides who gets the pointer: a row left on the title line stays above the toolbar band and keeps
+	// its clicks even where the two boxes touch, and the toolbar holds the position of its own row.
+	function getTextPanelPlacement(rowPanelTop, panelHeight, rowTopLimit, itemRef, list) {
+		const rowPlacement = {
+			top: rowPanelTop,
+			topLimit: rowTopLimit
+		};
+		const actions = itemRef.closest('.check-list-widget-item.--parent')?.querySelector('.check-list-widget-parent-item-action');
+		if (!(actions instanceof HTMLElement)) {
+			return rowPlacement;
+		}
+		const actionsRect = main_core.Dom.getRelativePosition(actions, list);
+		const actionsCentre = actionsRect.top + actionsRect.height / 2;
+		const covers = rowPanelTop < actionsCentre && rowPanelTop + panelHeight > actionsCentre;
+		const clearTop = actionsRect.top - panelHeight;
+
+		// Above the action row and out of the list is no place for the toolbar: there the row wins.
+		if (!covers || clearTop <= 0) {
+			return rowPlacement;
+		}
+
+		// Standing above the action row is the point of the move, so the list's own top band, which
+		// otherwise hides the toolbar of a row the header swallowed, does not veto it there.
+		return {
+			top: clearTop,
+			topLimit: 0
+		};
+	}
+	const participantPanelActions = Object.freeze({
+		accomplices: PanelAction.AssignAccomplice,
+		auditors: PanelAction.AssignAuditor
+	});
+	function getParticipantActionPlacement(item) {
+		return item.parentId === 0 ? ActionPlacement.Text : ActionPlacement.Entity;
+	}
+
 	// @vue/component
 	const CheckList = {
 		name: 'TaskCheckList',
@@ -6333,10 +7284,22 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					setParticipantSelectorOpen: open => this.setParticipantSelectorOpen(open),
 					focus: point => this.focusItemEditor(point),
 					isActive: itemId => this.editorAdapter.isActive(itemId)
+				},
+				checkListItemParticipants: {
+					isAvailable: (item, type) => this.canAssignItemParticipants(item, type),
+					isSelectorOpen: (itemId, type) => this.isItemParticipantSelectorOpen(itemId, type),
+					open: options => this.openItemParticipantSelector(options)
 				}
 			};
 		},
 		inject: {
+			analytics: {
+				default: () => ({})
+			},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			taskId: {},
 			isEdit: {}
@@ -6373,6 +7336,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				shownPopups: new Set(),
 				resizeObserver: null,
 				notifiers: ui_vue3.markRaw(new Map()),
+				fileServiceSubscriptions: ui_vue3.markRaw(new Map()),
+				pendingPreviewFileSaves: ui_vue3.markRaw(new Set()),
 				linkPopupId: `tasks-check-list-link-popup-${main_core.Text.getRandom()}`,
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
 				ButtonSize: ui_vue3_components_button.ButtonSize,
@@ -6399,6 +7364,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				},
 				isItemPanelFreeze: false,
 				isItemPanelActionPopupShown: false,
+				participantSelectorSource: null,
 				isFocusInItemPanel: false,
 				isUploadingItemFiles: false,
 				itemsRefs: {},
@@ -6413,6 +7379,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				forwardSelectedItemIds: [],
 				linkPopupBindElement: null,
 				linkPopupItemId: null,
+				unlinkingItemIds: new Set(),
 				selectedFormattingActions: [],
 				suppressTitlePanelItemId: null,
 				isFreeze: false,
@@ -6569,6 +7536,21 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		watch: {
+			// The toolbar keeps the coordinates of its last placement while it is hidden, and they are
+			// measured against the width the list had back then. Reopening the sheet at another width
+			// would otherwise show it where it belonged before -- outside the list, and at reflow widths
+			// outside the screen -- until something else happens to schedule an update.
+			async itemPanelIsShown(value) {
+				if (!value) {
+					return;
+				}
+				await this.$nextTick();
+				this.schedulePanelPositionUpdate();
+			},
+			async textPanelActions() {
+				await this.$nextTick();
+				this.schedulePanelPositionUpdate();
+			},
 			async entityPanelActions() {
 				await this.$nextTick();
 				this.schedulePanelPositionUpdate();
@@ -6599,17 +7581,23 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				void this.$nextTick(() => {
 					if (value) {
 						this.subscribeToEvents();
+						this.restoreFileServiceSubscriptions();
+						void this.savePendingPreviewFileChanges();
 						if (this.checkListId && this.checkListManager.getItem(this.checkListId) && this.$refs.list) {
 							this.scrollToCheckList(this.checkListId);
 						}
 					} else {
-						this.unsubscribeFromEvents();
+						this.unsubscribeFromEvents(true);
 					}
 				});
 			},
 			checkLists: {
 				handler() {
 					this.syncActiveEditorSource?.();
+					if (this.closing && this.closingCheckListChangeTracker?.hasChanges() && !tasks_v2_provider_service_checkListService.checkListService.getPullConflicts().some(conflict => conflict.taskId === this.taskId)) {
+						this.closingCheckListChangeTracker.reset();
+						void this.saveCheckList().catch(() => null);
+					}
 					if (this.checkListChangeTracker && !this.checkListChangeTracker.isInitialized()) {
 						void this.$nextTick(() => {
 							this.checkListChangeTracker.createSnapshot();
@@ -6625,24 +7613,19 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					checkLists: () => this.checkLists
 				}
 			});
-			this.checkListChangeTracker = new CheckListChangeTracker({
-				computed: {
-					checkLists: () => this.checkLists.filter(item => {
-						return !this.deletingCheckListIds[item.id];
-					})
-				}
-			});
+			this.checkListChangeTracker = this.createCheckListChangeTracker();
+			this.closingCheckListChangeTracker = null;
 			this.shownPopups = new Set();
 			this.checkListParticipantService = new CheckListParticipantService(this.taskId);
 			this.entityPanelHideTimer = null;
 			this.panelPositionFrameId = null;
+			this.observedList = null;
 			this.linkPopupFocusFrameId = null;
 			this.linkPopupFocusGeneration = 0;
 			this.isUnmounted = false;
 			this.escapeKeyUpTarget = null;
 			this.escapeKeyUpHandler = null;
 			this.escapeKeyUpBlurHandler = null;
-			this.escapeClosingByEscTimer = null;
 			this.savedRange = null;
 			this.lastSelectionAnchor = null;
 			this.isSelectingWithPointer = false;
@@ -6662,14 +7645,15 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.subscribeToEvents();
 			}
 			main_core_events.EventEmitter.subscribe('tasks:checkList:manualConflicts', this.handleManualConflicts);
-			if (main_core.Type.isFunction(window.ResizeObserver) && this.$refs.list) {
-				this.resizeObserver = new window.ResizeObserver(this.schedulePanelPositionUpdate);
-				this.resizeObserver.observe(this.$refs.list);
-			}
+			this.$bitrix.eventEmitter.subscribe(tasks_v2_const.EventName.CheckListAddFromTextSaved, this.handleCheckListAddFromTextSaved);
+			this.observeListResize();
 		},
 		async beforeUnmount() {
+			const activeEditorLayer = this.activeEditorLayer;
+			const activeEditorSession = this.deactivateItemEditor('unmount');
+			activeEditorLayer?.commitEditorSession?.(activeEditorSession);
 			this.editorAdapter?.destroy();
-			this.releaseEscapeKeyUpSuppression(false);
+			this.releaseEscapeKeyUpSuppression();
 			this.releasePointerSelection();
 			this.isUnmounted = true;
 			this.linkPopupFocusGeneration++;
@@ -6682,8 +7666,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			this.closeActivePanel();
 			this.resizeObserver?.disconnect();
 			this.resizeObserver = null;
+			this.observedList = null;
 			this.cleanNotifiers();
 			main_core_events.EventEmitter.unsubscribe('tasks:checkList:manualConflicts', this.handleManualConflicts);
+			this.$bitrix.eventEmitter.unsubscribe(tasks_v2_const.EventName.CheckListAddFromTextSaved, this.handleCheckListAddFromTextSaved);
 			const wasConflictOwner = this.conflicts !== null;
 			const remainingViews = releaseTaskView(this.taskId);
 			if (remainingViews <= 0) {
@@ -6697,6 +7683,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 			if (this.isAutonomous || this.isPreview) {
 				this.unsubscribeFromEvents();
+			} else {
+				this.clearFileServiceSubscriptions();
 			}
 			if (this.isPreview) {
 				this.executeCheckListCompletionCallbacks();
@@ -6828,7 +7816,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			applyPanelState(nextState) {
 				this.panelState = nextState;
 			},
-			releaseEscapeKeyUpSuppression(restoreClosingByEsc = true) {
+			releaseEscapeKeyUpSuppression() {
 				if (this.escapeKeyUpTarget && this.escapeKeyUpHandler) {
 					main_core.Event.unbind(this.escapeKeyUpTarget, 'keyup', this.escapeKeyUpHandler, {
 						capture: true
@@ -6840,26 +7828,18 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.escapeKeyUpTarget = null;
 				this.escapeKeyUpHandler = null;
 				this.escapeKeyUpBlurHandler = null;
-				clearTimeout(this.escapeClosingByEscTimer);
-				this.escapeClosingByEscTimer = null;
-				if (restoreClosingByEsc) {
-					this.escapeClosingByEscTimer = setTimeout(() => {
-						this.$refs.childComponent?.setClosingByEsc?.(true);
-						this.escapeClosingByEscTimer = null;
-					}, 0);
-				}
 			},
 			suppressNextEscapeKeyUp() {
-				this.releaseEscapeKeyUpSuppression(false);
-				this.$refs.childComponent?.setClosingByEsc?.(false);
+				this.releaseEscapeKeyUpSuppression();
 				const ownerWindow = this.$refs.list?.ownerDocument?.defaultView ?? window;
 				this.escapeKeyUpTarget = ownerWindow;
 				this.escapeKeyUpHandler = event => {
-					this.releaseEscapeKeyUpSuppression();
-					if (event.key === 'Escape') {
-						event.preventDefault();
-						event.stopPropagation();
+					if (event.key !== 'Escape') {
+						return;
 					}
+					this.releaseEscapeKeyUpSuppression();
+					event.preventDefault();
+					event.stopImmediatePropagation();
 				};
 				this.escapeKeyUpBlurHandler = () => this.releaseEscapeKeyUpSuppression();
 				main_core.Event.bind(ownerWindow, 'keyup', this.escapeKeyUpHandler, {
@@ -7002,11 +7982,88 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				main_core_events.EventEmitter.subscribe('BX.Main.Popup:onClose', this.handleClosePopup);
 				main_core_events.EventEmitter.subscribe('BX.Main.Popup:onDestroy', this.handleClosePopup);
 			},
-			unsubscribeFromEvents() {
+			subscribeFileServiceEvents(itemId) {
+				const subscription = this.fileServiceSubscriptions?.get(itemId);
+				if (!subscription) {
+					return;
+				}
+				if (!subscription.events.has('onFileAdd')) {
+					subscription.fileServiceInstance.subscribe('onFileAdd', subscription.handlers.onFileAdd);
+					subscription.events.add('onFileAdd');
+				}
+				if (!subscription.events.has('onFileComplete')) {
+					subscription.fileServiceInstance.subscribe('onFileComplete', subscription.handlers.onFileComplete);
+					subscription.events.add('onFileComplete');
+				}
+				if (!subscription.events.has('onFileError')) {
+					subscription.fileServiceInstance.subscribe('onFileError', subscription.handlers.onFileError);
+					subscription.events.add('onFileError');
+				}
+				if (!subscription.events.has('onFileRemove')) {
+					subscription.fileServiceInstance.subscribe('onFileRemove', subscription.handlers.onFileRemove);
+					subscription.events.add('onFileRemove');
+				}
+			},
+			unsubscribeFileServiceEvent(itemId, event) {
+				const subscription = this.fileServiceSubscriptions?.get(itemId);
+				if (!subscription?.events.has(event)) {
+					return;
+				}
+				subscription.fileServiceInstance.unsubscribe(event, subscription.handlers[event]);
+				subscription.events.delete(event);
+			},
+			removeFileServiceSubscription(itemId) {
+				this.unsubscribeFileServiceEvent(itemId, 'onFileAdd');
+				this.unsubscribeFileServiceEvent(itemId, 'onFileComplete');
+				this.unsubscribeFileServiceEvent(itemId, 'onFileError');
+				this.unsubscribeFileServiceEvent(itemId, 'onFileRemove');
+				this.fileServiceSubscriptions?.delete(itemId);
+			},
+			deactivateFileServiceSubscriptions() {
+				// Keep terminal upload listeners; their changes are saved after the preview returns.
+				this.fileServiceSubscriptions?.forEach(({
+					fileServiceInstance
+				}, itemId) => {
+					this.unsubscribeFileServiceEvent(itemId, 'onFileAdd');
+					this.unsubscribeFileServiceEvent(itemId, 'onFileRemove');
+					if (!fileServiceInstance.isUploading()) {
+						this.removeFileServiceSubscription(itemId);
+					}
+				});
+				this.isItemPanelFreeze = false;
+				this.unfreeze();
+			},
+			restoreFileServiceSubscriptions() {
+				this.fileServiceSubscriptions?.forEach((_, itemId) => {
+					this.subscribeFileServiceEvents(itemId);
+				});
+			},
+			clearFileServiceSubscriptions() {
+				this.fileServiceSubscriptions?.forEach((_, itemId) => {
+					this.removeFileServiceSubscription(itemId);
+				});
+				this.fileServiceSubscriptions?.clear();
+				this.isItemPanelFreeze = false;
+				this.unfreeze();
+			},
+			async savePendingPreviewFileChanges() {
+				if (!this.isPreview || !this.componentShown || this.pendingPreviewFileSaves.size === 0) {
+					return;
+				}
+				if (await this.savePreviewChanges()) {
+					this.pendingPreviewFileSaves.clear();
+				}
+			},
+			unsubscribeFromEvents(preservePendingUploads = false) {
 				main_core.Event.unbind(this.$refs.list, 'scroll', this.handleScroll);
 				main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onShow', this.handleShowPopup);
 				main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onClose', this.handleClosePopup);
 				main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onDestroy', this.handleClosePopup);
+				if (preservePendingUploads) {
+					this.deactivateFileServiceSubscriptions();
+				} else {
+					this.clearFileServiceSubscriptions();
+				}
 			},
 			scrollToCheckList(checkListId) {
 				this.checkListManager.scrollToCheckList(this.$refs.list, checkListId);
@@ -7036,10 +8093,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					const timerHasEnded = baseEvent.getData();
 					if (timerHasEnded) {
 						this.removeItem(itemId);
-					} else {
-						this.checkListManager.showItems([itemId], updates => this.upsertCheckLists(updates));
 					}
 					this.removeItemFromDelete(itemId);
+					if (!timerHasEnded) {
+						this.restoreItemsVisibility([itemId]);
+					}
 					this.unfreeze();
 					this.notifiers.delete(itemId);
 				});
@@ -7286,20 +8344,18 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					right: previousRight,
 					visibility
 				} = panel.style;
-				let entityRect;
 				try {
-					panel.style.display = 'flex';
-					panel.style.top = `${top}px`;
+					main_core.Dom.style(panel, 'display', 'flex');
+					main_core.Dom.style(panel, 'top', `${top}px`);
 					main_core.Dom.style(panel, 'right', `${right}px`);
-					panel.style.visibility = 'hidden';
-					entityRect = panel.getBoundingClientRect();
+					main_core.Dom.style(panel, 'visibility', 'hidden');
+					return panel.getBoundingClientRect();
 				} finally {
-					panel.style.display = display;
-					panel.style.top = previousTop;
+					main_core.Dom.style(panel, 'display', display);
+					main_core.Dom.style(panel, 'top', previousTop);
 					main_core.Dom.style(panel, 'right', previousRight);
-					panel.style.visibility = visibility;
+					main_core.Dom.style(panel, 'visibility', visibility);
 				}
-				return entityRect;
 			},
 			doesEntityPanelOverlapTextPanel(entityRect) {
 				const textPanel = this.$refs.panel?.$el;
@@ -7333,9 +8389,24 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			handleShow(data) {
 				this.$emit('show', data);
+				this.observeListResize();
 				if (this.isAutonomous) {
 					this.focusCheckListTarget();
 				}
+			},
+			// The list lives in the slot of a sheet that renders only while it is open, so a field
+			// mounted with the sheet closed -- the create form, every time -- had nothing to observe and
+			// never asked again. Its toolbar then kept whatever placement it was last given, measured
+			// against whatever width the list had back then.
+			observeListResize() {
+				const list = this.$refs.list;
+				if (!main_core.Type.isFunction(window.ResizeObserver) || !list || this.observedList === list) {
+					return;
+				}
+				this.resizeObserver?.disconnect();
+				this.resizeObserver = new window.ResizeObserver(this.schedulePanelPositionUpdate);
+				this.resizeObserver.observe(list);
+				this.observedList = list;
 			},
 			async handleClose() {
 				if (this.closing) {
@@ -7359,6 +8430,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					return;
 				}
 				this.cleanEmptyItems();
+				this.closingCheckListChangeTracker = this.createCheckListChangeTracker();
+				this.closingCheckListChangeTracker.createSnapshot();
 				const lastUpdatedId = this.checkListChangeTracker.hasChanges() ? this.checkListChangeTracker.getLastUpdatedCheckListId(id => this.checkListManager.getRootParentByChildId(id)) : 0;
 				const checkListId = lastUpdatedId === 0 ? this.checkListId : lastUpdatedId;
 				try {
@@ -7366,6 +8439,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				} catch {
 					// Save errors are surfaced through pull-conflict state below.
 				} finally {
+					this.closingCheckListChangeTracker = null;
 					this.closing = false;
 				}
 				const hasUnresolvedConflicts = tasks_v2_provider_service_checkListService.checkListService.getPullConflicts().some(conflict => conflict.taskId === this.taskId);
@@ -7376,6 +8450,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			handleIsShown(isShown) {
 				if (isShown) {
+					this.observeListResize();
 					this.subscribeToEvents();
 					this.focusCheckListTarget();
 				} else {
@@ -7416,7 +8491,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			async handleGroupRemove(itemId, selectedItemsSnapshot = null) {
 				this.itemId = itemId;
 				this.freeze();
-				this.addItemToDelete(itemId);
 				this.closeActivePanel();
 				const allSelectedItems = selectedItemsSnapshot ?? this.checkListManager.getAllSelectedItems();
 				const nearestItem = this.checkListManager.findNearestItem(this.currentItem, false);
@@ -7432,6 +8506,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					}, 0);
 				}
 				const allSelectedItemIds = allSelectedItems.map(item => item.id);
+
+				// The whole hidden selection is registered, not just the anchor: a visibility recompute keeps
+				// hidden only the subtrees listed in deletingCheckListIds.
+				allSelectedItemIds.forEach(selectedItemId => this.addItemToDelete(selectedItemId));
 				this.checkListManager.hideItems(allSelectedItemIds, updates => this.upsertCheckLists(updates));
 				const messageKey = allSelectedItems.length > 1 ? 'TASKS_V2_CHECK_LIST_ITEM_REMOVE_BALLOON_CHILDREN' : 'TASKS_V2_CHECK_LIST_ITEM_REMOVE_BALLOON_CHILD';
 				const notifier = new CheckListNotifier({
@@ -7448,7 +8526,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						}
 						this.removeItemFromDelete(item.id);
 					});
-					this.checkListManager.showItems(idsToShow, updates => this.upsertCheckLists(updates));
+					this.restoreItemsVisibility(idsToShow);
 					if (timerHasEnded) {
 						if (nearestItem && !this.deletingCheckListIds[nearestItem.id]) {
 							this.showEntityPanelProgrammatically(nearestItem.id);
@@ -7654,31 +8732,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 				const direction = event?.shiftKey ? 'backward' : 'forward';
 				if (item?.groupMode?.selected === true) {
-					if (!event) {
-						return false;
-					}
-					if (event.shiftKey) {
-						this.closeActivePanel();
-						this.focusTabStopBeforeGroupModeCheckbox(itemId);
-						return true;
-					}
-					const anchor = this.getItemEntityAnchor(itemId);
-					const checkbox = this.getGroupModeCheckbox(itemId);
-					this.openEntityPanel(itemId, PanelOpenSource.Keyboard, anchor, checkbox);
-					this.applyPanelState(setPanelHold(this.panelState, 'focusInside', true));
-					void this.$nextTick(() => {
-						this.updateEntityPanelPosition();
-						void this.$nextTick(() => {
-							if (this.$refs.entityPanel?.focusFirstAction()) {
-								return;
-							}
-							this.applyPanelState(setPanelHold(this.panelState, 'focusInside', false));
-							const nextTarget = this.getTabStopAfterItemPanel(itemId);
-							this.closeActivePanel();
-							nextTarget?.focus();
-						});
-					});
-					return true;
+					const queueGroupModePanelFocus = this.queueGroupModePanelFocus ?? CheckList.methods.queueGroupModePanelFocus;
+					return queueGroupModePanelFocus.call(this, itemId, event);
 				}
 				if (this.isPreview) {
 					if (!item || this.resolvePanelActions(item, ActionPlacement.Entity).length === 0) {
@@ -7728,6 +8783,33 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							return;
 						}
 						const nextTarget = direction === 'backward' ? this.getTabStopBeforeItem(itemId) : this.getTabStopAfterItem(itemId);
+						this.closeActivePanel();
+						nextTarget?.focus();
+					});
+				});
+				return true;
+			},
+			queueGroupModePanelFocus(itemId, event) {
+				if (!event) {
+					return false;
+				}
+				if (event.shiftKey) {
+					this.closeActivePanel();
+					this.focusTabStopBeforeGroupModeCheckbox(itemId);
+					return true;
+				}
+				const anchor = this.getItemEntityAnchor(itemId);
+				const checkbox = this.getGroupModeCheckbox(itemId);
+				this.openEntityPanel(itemId, PanelOpenSource.Keyboard, anchor, checkbox);
+				this.applyPanelState(setPanelHold(this.panelState, 'focusInside', true));
+				void this.$nextTick(() => {
+					this.updateEntityPanelPosition();
+					void this.$nextTick(() => {
+						if (this.$refs.entityPanel?.focusFirstAction()) {
+							return;
+						}
+						this.applyPanelState(setPanelHold(this.panelState, 'focusInside', false));
+						const nextTarget = this.getTabStopAfterItemPanel(itemId);
 						this.closeActivePanel();
 						nextTarget?.focus();
 					});
@@ -7999,9 +9081,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			findTabStopBefore(origin) {
 				const candidates = [...document.querySelectorAll(ui_a11y.FocusNavigator.FOCUSABLE_SELECTOR)];
-				return candidates.filter(node => {
+				return candidates.findLast(node => {
 					return (node.compareDocumentPosition(origin) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 && !node.contains(origin) && node.closest('.check-list-widget-item-panel') === null && node.closest('[aria-hidden="true"]') === null && node.offsetParent !== null && this.isTreeTabStop(node);
-				}).at(-1) ?? null;
+				}) ?? null;
 			},
 			findTabStopBeyondWidget(origin) {
 				const wrapper = this.$refs.wrapper;
@@ -8178,9 +9260,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			focusTabStopBeforeGroupModeCheckbox(itemId) {
 				const checkbox = this.getGroupModeCheckbox(itemId);
 				const candidates = [...(this.$refs.wrapper?.querySelectorAll(ui_a11y.FocusNavigator.FOCUSABLE_SELECTOR) ?? [])];
-				const previous = candidates.filter(node => {
+				const previous = candidates.findLast(node => {
 					return checkbox && (node.compareDocumentPosition(checkbox) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 && node.closest('.check-list-widget-item-panel') === null && node.closest('[aria-hidden="true"]') === null && this.isTreeTabStop(node);
-				}).at(-1);
+				});
 				const fallback = this.getItemRowNode(itemId)?.closest('.check-list-widget-item.--parent')?.querySelector('[data-testid="tasks-check-list-parent-item-menu-btn"]');
 				(previous ?? fallback)?.focus({
 					preventScroll: true
@@ -8251,6 +9333,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							this.showParticipantDialog(n, 'auditors', item, selectedItems);
 						}
 					},
+					[PanelAction.CreateTask]: () => this.createTaskFromItem(item),
+					[PanelAction.DeleteTask]: () => this.deleteLinkedTask(item),
 					[PanelAction.Forward]: n => this.forward(n, item, selectedItems),
 					[PanelAction.Delete]: () => this.delete(item, selectedItems),
 					[PanelAction.Cancel]: () => this.cancelGroupMode(item)
@@ -8268,33 +9352,29 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return [PanelAction.Bold, PanelAction.Italic, PanelAction.Underline, PanelAction.Strikethrough, PanelAction.Link].includes(action);
 			},
 			handleFormattingAction(action, item, node) {
-				if (item instanceof HTMLElement) {
-					node = item;
-					item = this.currentItem;
-				}
-				if (!item) {
+				const targetNode = item instanceof HTMLElement ? item : node;
+				const targetItem = item instanceof HTMLElement ? this.currentItem : item;
+				if (!targetItem) {
 					return;
 				}
 				if (action === PanelAction.Link) {
-					this.savedRange = this.getItemsRef(item.id)?.$refs.growingTextArea?.getTextareaSelectionRange() ?? null;
+					this.savedRange = this.getItemsRef(targetItem.id)?.$refs.growingTextArea?.getTextareaSelectionRange() ?? null;
 					this.isItemPanelActionPopupShown = true;
-					this.linkPopupBindElement = node;
-					this.linkPopupItemId = item.id;
+					this.linkPopupBindElement = targetNode;
+					this.linkPopupItemId = targetItem.id;
 					this.applyPanelState(setPanelHold(this.panelState, 'popupOpen', true));
 					return;
 				}
-				this.applyFormatting(action, item, node);
+				this.applyFormatting(action, targetItem, targetNode);
 			},
 			applyFormatting(action, item, node = null, url = '') {
-				if (item instanceof HTMLElement) {
-					url = node ?? '';
-					node = item;
-					item = this.currentItem;
-				}
-				if (!item || item.actions?.modify !== true || item.groupMode?.selected === true) {
+				const targetNode = item instanceof HTMLElement ? item : node;
+				const targetItem = item instanceof HTMLElement ? this.currentItem : item;
+				const targetUrl = item instanceof HTMLElement ? node ?? '' : url;
+				if (!targetItem || targetItem.actions?.modify !== true || targetItem.groupMode?.selected === true) {
 					return;
 				}
-				this.getItemsRef(item.id)?.applyFormatting(action, node, url);
+				this.getItemsRef(targetItem.id)?.applyFormatting(action, targetNode, targetUrl);
 			},
 			handleLinkPopupApply(url) {
 				this.restoreSavedRange();
@@ -8475,22 +9555,59 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			deleteCheckList(id) {
 				return this.$store.dispatch(`${tasks_v2_const.Model.CheckList}/delete`, id);
 			},
+			createCheckListChangeTracker() {
+				return new CheckListChangeTracker({
+					computed: {
+						checkLists: () => this.checkLists.filter(item => {
+							return !this.deletingCheckListIds[item.id];
+						})
+					}
+				});
+			},
+			/**
+			 * Adding a check list from text saves the whole collection and reports the add itself,
+			 * so the added list must not be counted as new by the next save of the sheet. The snapshot
+			 * is left untouched: the sheet must keep seeing every change the user has not saved yet.
+			 */
+			handleCheckListAddFromTextSaved() {
+				if (this.isEdit) {
+					this.checkListChangeTracker.acknowledgeAddedRootCheckLists();
+				}
+			},
 			async saveCheckList() {
 				if (!this.isDemoCheckListModified()) {
 					this.removeChecklists();
 				}
 				if (this.checkListChangeTracker.hasChanges() && this.isEdit) {
+					const hasAddedCheckLists = this.checkListChangeTracker.hasAddedRootCheckLists();
+
 					// Deleting items and their children are filtered inside checkListService.save() (#excludeDeletingItems)
-					const saveResult = await tasks_v2_provider_service_checkListService.checkListService.save(this.taskId, this.checkLists);
-					const hasUnresolvedConflicts = tasks_v2_provider_service_checkListService.checkListService.getPullConflicts().some(conflict => conflict.taskId === this.taskId);
-					if (hasUnresolvedConflicts) {
+					const saveResult = await tasks_v2_provider_service_checkListService.checkListService.save(this.taskId, this.checkLists).catch(error => {
+						if (hasAddedCheckLists) {
+							this.sendAnalytics(false);
+						}
+						throw error;
+					});
+					if (!tasks_v2_provider_service_checkListService.checkListService.isSaveConfirmed(this.taskId, saveResult)) {
 						return;
 					}
-					if (saveResult?.hasDeferred) {
-						return;
+					if (hasAddedCheckLists) {
+						this.sendAnalytics(true);
 					}
 				}
 				this.checkListChangeTracker.reset();
+			},
+			sendAnalytics(isSuccess) {
+				const group = this.$store.getters[`${tasks_v2_const.Model.Groups}/getById`](this.task.groupId);
+				tasks_v2_lib_analytics.analytics.sendCheckListAdd(this.analytics, {
+					cardType: this.cardType,
+					embedded: this.embedded,
+					isSuccess,
+					taskId: this.taskId,
+					viewersCount: this.task.auditorsIds?.length ?? 0,
+					coexecutorsCount: this.task.accomplicesIds?.length ?? 0,
+					collabId: group?.type === tasks_v2_const.GroupType.Collab ? group.id : null
+				});
 			},
 			async savePreviewChanges() {
 				if (!this.isPreview || !this.isEdit) {
@@ -8780,6 +9897,16 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					CheckListNotifier.notifySaveFailed();
 				});
 			},
+			restoreItemsVisibility(itemIds) {
+				if (itemIds.length === 0) {
+					return;
+				}
+				this.checkListManager.showItems(itemIds, updates => this.upsertCheckLists(updates));
+
+				// showItems() reveals the whole subtree, so the canon re-hides what must stay hidden:
+				// completed items under "hide completed", collapsed branches and items dropped by myFilter.
+				void tasks_v2_provider_service_checkListService.checkListService.recomputeVisibility(this.taskId);
+			},
 			hasUnfilledCheckListItems() {
 				return this.checkLists.some(item => !main_core.Type.isStringFilled(item.title));
 			},
@@ -8817,6 +9944,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						'#total#': result.total
 					}), 'polite');
 					void this.$nextTick(() => {
+						this.scrollItemIntoView(item.id);
 						this.updatePanelPosition();
 						this.updateEntityPanelPosition();
 					});
@@ -8824,6 +9952,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				} catch (error) {
 					console.error('tasks: check-list reorder failed', error);
 				}
+			},
+			scrollItemIntoView(itemId) {
+				this.getItemRowNode(itemId)?.scrollIntoView({
+					block: 'nearest'
+				});
 			},
 			showItemPanel(itemId, source = PanelOpenSource.Programmatic, returnFocusElement = null) {
 				if (this.isPreview) {
@@ -8977,10 +10110,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				const listVisibleBottom = list.scrollTop + list.clientHeight;
 				const rowPanelTop = itemRect.top - panelBox.height + textPanelRowInset;
 				const rowTopLimitValue = isParentItem ? -42 : 28;
-				const placement = {
-					top: rowPanelTop,
-					topLimit: rowTopLimitValue
-				};
+				const placement = getTextPanelPlacement(rowPanelTop, panelBox.height, rowTopLimitValue, itemRef, list);
 				const panelTop = placement.top;
 				const panelTopLimit = listVisibleBottom - panelBox.height;
 				const topPopupLimitValue = isParentItem ? -12 : 58;
@@ -9030,6 +10160,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						this.unfreeze();
 					}
 				};
+				const isViewActive = () => this.isPreview ? this.componentShown === true : this.isAutonomous || this.isShown;
 				handleFreeze(true);
 				fileServiceInstance.browse({
 					bindElement: node,
@@ -9051,14 +10182,57 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						}
 					}
 				});
-				fileServiceInstance.subscribe('onFileAdd', () => {
-					handleFreeze(true);
-				});
-				fileServiceInstance.subscribe('onFileComplete', () => {
-					this.isItemPanelFreeze = fileServiceInstance.isUploading();
-					handleFreeze(this.isItemPanelFreeze || this.hasEmptyItem());
-					this.focusToItem(item.id);
-				});
+				this.fileServiceSubscriptions ??= new Map();
+				const existingSubscription = this.fileServiceSubscriptions.get(item.id);
+				if (existingSubscription && existingSubscription.fileServiceInstance !== fileServiceInstance) {
+					this.removeFileServiceSubscription(item.id);
+				}
+				if (!this.fileServiceSubscriptions.has(item.id)) {
+					const handleFileUploadEnd = async focusAfterUpload => {
+						if (!isViewActive()) {
+							if (this.isPreview && !fileServiceInstance.isUploading()) {
+								this.pendingPreviewFileSaves.add(item.id);
+								this.removeFileServiceSubscription(item.id);
+								handleFreeze(this.hasEmptyItem());
+							}
+							return;
+						}
+						this.isItemPanelFreeze = fileServiceInstance.isUploading();
+						handleFreeze(this.isItemPanelFreeze || this.hasEmptyItem());
+						if (this.isPreview) {
+							if (!this.isItemPanelFreeze) {
+								await this.savePreviewChanges();
+							}
+							if (focusAfterUpload && isViewActive()) {
+								this.focusItemRow(item.id);
+							}
+							return;
+						}
+						if (focusAfterUpload) {
+							this.focusToItem(item.id);
+						}
+					};
+					const handlers = {
+						onFileAdd: () => {
+							if (isViewActive()) {
+								handleFreeze(true);
+							}
+						},
+						onFileComplete: () => handleFileUploadEnd(true),
+						onFileError: () => handleFileUploadEnd(false),
+						onFileRemove: async () => {
+							if (this.isPreview && isViewActive()) {
+								await this.savePreviewChanges();
+							}
+						}
+					};
+					this.fileServiceSubscriptions.set(item.id, {
+						fileServiceInstance,
+						handlers,
+						events: new Set()
+					});
+				}
+				this.subscribeFileServiceEvents(item.id);
 			},
 			getCurrentFileService(item = this.currentItem) {
 				if (!item) {
@@ -9118,9 +10292,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}), 'polite');
 			},
 			moveGroupToRight(item = this.currentItem, selectedItems = null) {
-				selectedItems ??= item?.groupMode?.selected === true ? this.checkListManager.getAllSelectedItems() : [];
-				if (item.groupMode?.selected === true && selectedItems.length > 0) {
-					selectedItems.sort((a, b) => a.sortIndex - b.sortIndex).forEach(selectedItem => {
+				const itemsToMove = selectedItems ?? (item?.groupMode?.selected === true ? this.checkListManager.getAllSelectedItems() : []);
+				if (item.groupMode?.selected === true && itemsToMove.length > 0) {
+					itemsToMove.sort((a, b) => a.sortIndex - b.sortIndex).forEach(selectedItem => {
 						this.moveRight(selectedItem);
 					});
 				} else {
@@ -9302,6 +10476,158 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					}
 				}
 			},
+			async createTaskFromItem(item = this.currentItem) {
+				if (!item) {
+					return;
+				}
+				const activeItemId = this.editorAdapter?.getActiveItemId?.();
+				if (activeItemId !== null && activeItemId !== undefined && String(activeItemId) === String(item.id)) {
+					const activeEditorLayer = this.activeEditorLayer;
+					const session = this.deactivateItemEditor('create-task');
+					activeEditorLayer?.commitEditorSession?.(session);
+					item = this.checkListManager?.getItem?.(item.id) ?? item;
+				}
+				this.hideItemPanel(item.id);
+
+				// The origin quote is composed by the server alone, and the form has to show it before the task exists.
+				// A refusal costs the form nothing: the same quote is composed again when the task is created.
+				const description = await tasks_v2_provider_service_checkListService.checkListService.getTaskDraftDescription(item.id);
+				tasks_v2_application_taskCard.TaskCard.showCompactCard({
+					checkListItemId: item.id,
+					analytics: {
+						...this.analytics,
+						element: tasks_v2_const.Analytics.Element.CheckListItemPanel
+					},
+					// The task title carries no formatting, so the form gets the item as it is read in the check list.
+					title: tasks_v2_lib_checkListBbCode.CheckListBbCode.toPlainText(item.title),
+					description,
+					groupId: this.task.groupId,
+					accomplicesIds: (item.accomplices ?? []).map(({
+						id
+					}) => id),
+					auditorsIds: (item.auditors ?? []).map(({
+						id
+					}) => id),
+					fileIds: (item.attachments ?? []).map(({
+						fileId
+					}) => `n${fileId}`),
+					isImportant: item.isImportant === true
+				});
+			},
+			async deleteLinkedTask(item = this.currentItem) {
+				const taskId = item?.link?.taskId;
+				if (!taskId) {
+					return;
+				}
+				this.hideItemPanel(item.id);
+				if (!(await this.askLinkAction({
+					title: 'TASKS_V2_CHECK_LIST_LINK_DELETE_TASK_TITLE',
+					message: 'TASKS_V2_CHECK_LIST_LINK_DELETE_TASK_MESSAGE',
+					yes: 'TASKS_V2_CHECK_LIST_LINK_DELETE_TASK_YES'
+				}))) {
+					return;
+				}
+				const detached = tasks_v2_provider_service_checkListService.checkListService.detachLinkOfTask(item.id, taskId);
+				const deleted = await tasks_v2_provider_service_taskService.taskService.delete(taskId, {
+					...this.analytics,
+					element: tasks_v2_const.Analytics.Element.CheckListItemPanel
+				});
+				if (!deleted && detached) {
+					tasks_v2_provider_service_checkListService.checkListService.restoreLink(item.id, detached);
+				}
+				if (!deleted) {
+					CheckListNotifier.notifySaveFailed();
+				}
+			},
+			handleUnlinkTask(itemId) {
+				const item = this.$store.getters[`${tasks_v2_const.Model.CheckList}/getById`](itemId);
+				void this.unlinkFromTask(item).catch(error => {
+					console.error('tasks: check-list unlink failed', error);
+				});
+			},
+			async unlinkFromTask(item = this.currentItem) {
+				if (!item) {
+					return;
+				}
+
+				// The confirmation is fetched before it can be shown, and the button of the row outlives that wait --
+				// unlike the panel button, which went down with the panel. A second press during the wait would raise
+				// a second dialog and send a second request against the link the first one has already released: the
+				// item would then report a failure for work that went through.
+				if (this.unlinkingItemIds.has(item.id)) {
+					return;
+				}
+				this.unlinkingItemIds.add(item.id);
+				try {
+					// The panel closes below and the item loses its link, so the analytics identifier is taken while it is here.
+					const linkedTaskId = item.link?.taskId;
+					// Where focus stood is read now, while the pressed button still holds it: the confirmation takes
+					// focus over and hands it back on its own schedule, so a later reading proves nothing.
+					const keyboardStandsOnItem = this.belongsToItem(document.activeElement, item.id);
+					this.hideItemPanel(item.id);
+					if (!(await this.askLinkAction({
+						title: 'TASKS_V2_CHECK_LIST_LINK_UNLINK_TITLE',
+						message: 'TASKS_V2_CHECK_LIST_LINK_UNLINK_MESSAGE',
+						yes: 'TASKS_V2_CHECK_LIST_LINK_UNLINK_YES'
+					}))) {
+						return;
+					}
+					const detached = tasks_v2_provider_service_checkListService.checkListService.detachLinkOfTask(item.id, linkedTaskId);
+					const error = await tasks_v2_provider_service_checkListService.checkListService.unlink(item.id);
+					if (error) {
+						if (detached) {
+							tasks_v2_provider_service_checkListService.checkListService.restoreLink(item.id, detached);
+							if (keyboardStandsOnItem) {
+								this.focusItemRow(item.id);
+							}
+						}
+						console.error('tasks: check-list unlink failed', error);
+						CheckListNotifier.notifySaveFailed();
+						return;
+					}
+
+					// The released item drops the button, and focus would fall to the body with it. The row takes focus
+					// instead, as the panel action did with `returnFocus: 'item'`.
+					if (keyboardStandsOnItem) {
+						this.focusItemRow(item.id);
+					}
+					tasks_v2_lib_analytics.analytics.sendLinkRemove(this.analytics, {
+						taskId: linkedTaskId,
+						element: tasks_v2_const.Analytics.Element.CheckListItemPanel
+					});
+				} finally {
+					this.unlinkingItemIds.delete(item.id);
+				}
+			},
+			async askLinkAction({
+				title,
+				message,
+				yes
+			}) {
+				const {
+					MessageBox,
+					MessageBoxButtons
+				} = await loadMessageBox();
+				return new Promise(resolve => {
+					let confirmed = false;
+					MessageBox.show({
+						useAirDesign: true,
+						title: this.loc(title),
+						message: this.loc(message),
+						buttons: MessageBoxButtons.YES_CANCEL,
+						yesCaption: this.loc(yes),
+						onYes: box => {
+							confirmed = true;
+							box.close();
+						},
+						popupOptions: {
+							events: {
+								onClose: () => resolve(confirmed)
+							}
+						}
+					});
+				});
+			},
 			cancelGroupMode(item = null) {
 				this.deactivateGroupMode();
 				if (item) {
@@ -9322,10 +10648,47 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					this.removeItem(item.id);
 				});
 			},
+			canAssignItemParticipants(item, type) {
+				const actionId = participantPanelActions[type];
+				if (!item || !actionId) {
+					return false;
+				}
+				const actions = this.resolvePanelActions(item, getParticipantActionPlacement(item));
+				return actions.some(resolved => resolved.id === actionId);
+			},
+			isItemParticipantSelectorOpen(itemId, type) {
+				const source = this.participantSelectorSource;
+				return source !== null && source.type === type && String(source.itemId) === String(itemId);
+			},
+			openItemParticipantSelector({
+				itemId,
+				type,
+				node
+			}) {
+				const action = participantPanelActions[type];
+				const item = this.checkListManager?.getItem?.(itemId) ?? null;
+				if (!action || !item) {
+					return;
+				}
+				const wasSelectorOpen = this.isItemPanelActionPopupShown;
+				this.handlePanelAction({
+					action,
+					itemId,
+					node,
+					placement: getParticipantActionPlacement(item)
+				});
+				if (!wasSelectorOpen && this.isItemPanelActionPopupShown) {
+					this.participantSelectorSource = {
+						itemId,
+						type
+					};
+				}
+			},
 			showParticipantDialog(targetNode, type, item = this.currentItem, selectedItems = []) {
 				const handleClose = async () => {
 					this.isItemPanelFreeze = false;
 					this.isItemPanelActionPopupShown = false;
+					this.participantSelectorSource = null;
 					if (this.panelState) {
 						this.applyPanelState(setPanelHold(this.panelState, 'popupOpen', false));
 					}
@@ -9455,7 +10818,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					:class="contextClass"
 					data-field-container
 					:data-task-field-id="checkListMeta.id"
-					data-testid="task-check-list-wrapper"
 				>
 					<button
 						v-if="showInlineCloseButton"
@@ -9466,7 +10828,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						:aria-label="loc('TASKS_V2_CHECK_LIST_CLOSE_LABEL')"
 						@click="$emit('close')"
 					>
-						<BIcon :name="Outline.CROSS_L" data-testid="tasks-check-list-close-btn" aria-hidden="true" size="24"/>
+						<BIcon
+							:name="Outline.CROSS_L"
+							color="var(--tasks-check-list-action-icon-color)"
+							data-testid="tasks-check-list-close-btn"
+							aria-hidden="true"
+							size="24"
+						/>
 					</button>
 					<div
 						ref="list"
@@ -9500,6 +10868,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							@itemPointerEnter="handleItemPointerEnter"
 							@itemPointerLeave="handleItemPointerLeave"
 							@panelTab="handlePanelTab"
+							@unlinkTask="handleUnlinkTask"
 							@close="$emit('close')"
 						/>
 						<CheckListStub v-if="stub && !isPreview" @click="addCheckList"/>
@@ -9749,19 +11118,39 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 
 	const PICKER_MENU_CREATE_SECTION = 'createSection';
 
+	// Let the field settle before the hint points at it, same delay and same reason as the files onboarding.
+	const LINK_HINT_SHOW_DELAY = 1500;
+
 	// @vue/component
 	const CheckListChip = {
 		components: {
 			Chip: ui_system_chip_vue.Chip,
-			BMenu: ui_system_menu_vue.BMenu
+			BMenu: ui_system_menu_vue.BMenu,
+			Hint: tasks_v2_component_elements_hint.Hint,
+			TextMd: ui_system_typography_vue.TextMd,
+			TextSm: ui_system_typography_vue.TextSm,
+			TextXs: ui_system_typography_vue.TextXs
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			taskId: {},
-			isEdit: {}
+			isEdit: {},
+			// The mini form of creation knows no templates and provides no such key.
+			isTemplate: {
+				default: false
+			}
 		},
 		props: {
 			isAutonomous: {
+				type: Boolean,
+				default: false
+			},
+			isAnySheetShown: {
 				type: Boolean,
 				default: false
 			}
@@ -9777,7 +11166,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				isOpen: false,
 				isPickerMenuShown: false,
 				pickerAnchor: null,
-				pickerText: ''
+				pickerText: '',
+				isLinkHintShown: false,
+				linkHintAnchor: null
 			};
 		},
 		computed: {
@@ -9885,6 +11276,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		watch: {
+			checkLists() {
+				// The field is drawn only once the checklists arrive, so the attempt from mounted() may find no
+				// anchor yet; this brings it back. A second popup is ruled out by the dedup of the session.
+				void this.tryShowLinkHint();
+			},
 			isOpen() {
 				this.syncChipAria();
 			},
@@ -9899,15 +11295,24 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 			});
 			this.checkListAddFromText = new CheckListAddFromText(this.taskId);
+			this.linkHintTimer = null;
+			this.isUnmounted = false;
 		},
 		mounted() {
 			this.$bitrix.eventEmitter.subscribe(tasks_v2_const.EventName.AddCheckListFromText, this.handleAddFromText);
 			this.$bitrix.eventEmitter.subscribe(tasks_v2_const.EventName.CloseCheckList, this.handleFieldClose);
+			void this.tryShowLinkHint();
 			this.syncChipAria();
 		},
 		beforeUnmount() {
 			this.$bitrix.eventEmitter.unsubscribe(tasks_v2_const.EventName.AddCheckListFromText, this.handleAddFromText);
 			this.$bitrix.eventEmitter.unsubscribe(tasks_v2_const.EventName.CloseCheckList, this.handleFieldClose);
+			this.isUnmounted = true;
+			clearTimeout(this.linkHintTimer);
+
+			// Unmounting between setActive() and the close of the popup would keep every other
+			// aha moment of the page suppressed, so the slot is released here as well.
+			tasks_v2_lib_ahaMoments.ahaMoments.setInactive(tasks_v2_const.Option.AhaCheckListItemTaskPopup);
 		},
 		methods: {
 			handleClick() {
@@ -9941,6 +11346,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.isPickerMenuShown = true;
 			},
 			async handleSelectExistingCheckList(checkList, text) {
+				// Appending items to an existing list is not the addition of a check list, so nothing
+				// is reported here: the sheet counts only a new root list as an addition too.
 				const outcome = await this.checkListAddFromText.addToCheckList(checkList, text, this.isEdit);
 				this.emitCheckListAddResolved();
 
@@ -9958,7 +11365,21 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					return;
 				}
 				if (this.isEdit) {
-					tasks_v2_provider_service_checkListService.checkListService.save(this.taskId, this.checkLists).then(() => this.persistExpandedStateByNodeId(checkListId)).catch(() => {});
+					tasks_v2_provider_service_checkListService.checkListService.save(this.taskId, this.checkLists).then(saveResult => {
+						this.persistExpandedStateByNodeId(checkListId);
+
+						// An unconfirmed save leaves the addition to the save that stores it.
+						if (!tasks_v2_provider_service_checkListService.checkListService.isSaveConfirmed(this.taskId, saveResult)) {
+							return;
+						}
+						this.sendAnalytics(true);
+						this.emitCheckListAddSaved();
+					}).catch(() => {
+						this.sendAnalytics(false);
+					});
+				} else {
+					// Create mode: checklists are saved with the task, so the list is already added.
+					this.sendAnalytics(true);
 				}
 				this.emitCheckListAddResolved();
 				await this.showAddedCheckList(checkListId);
@@ -10031,6 +11452,21 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					};
 					check();
 				});
+			},
+			sendAnalytics(isSuccess) {
+				const group = this.$store.getters[`${tasks_v2_const.Model.Groups}/getById`](this.task.groupId);
+				tasks_v2_lib_analytics.analytics.sendCheckListAdd(this.analytics, {
+					cardType: this.cardType,
+					embedded: this.embedded,
+					isSuccess,
+					taskId: this.taskId,
+					viewersCount: this.task.auditorsIds?.length ?? 0,
+					coexecutorsCount: this.task.accomplicesIds?.length ?? 0,
+					collabId: group?.type === tasks_v2_const.GroupType.Collab ? group.id : null
+				});
+			},
+			emitCheckListAddSaved() {
+				this.$bitrix.eventEmitter.emit(tasks_v2_const.EventName.CheckListAddFromTextSaved);
 			},
 			emitCheckListAddResolved() {
 				this.$bitrix.eventEmitter.emit(tasks_v2_const.EventName.CheckListAddFromTextResolved);
@@ -10142,6 +11578,96 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			getCheckListsNumber() {
 				return this.checkLists.filter(checklist => checklist.parentId === 0).length;
 			},
+			/**
+			 * The hint goes by the scenario of the card and not through the queue of banners: under the open slider of
+			 * the card the promos of the portal are suppressed anyway, so there is nobody left to take turns with, and
+			 * the neighbouring aha moments are kept apart by their shared slot instead. What the queue did give — the
+			 * right to appear on top — is asked for by hand below. Every check is a way out that spends nothing.
+			 */
+			async tryShowLinkHint() {
+				// A template has no action to create a task from an item, so the single show must not be spent there.
+				if (this.isTemplate) {
+					return;
+				}
+
+				// Whether the user is due the hint at all is decided by the server: the client only reads its answer.
+				if (!tasks_v2_lib_ahaMoments.ahaMoments.shouldShow(tasks_v2_const.Option.AhaCheckListItemTaskPopup)) {
+					return;
+				}
+				await this.$nextTick();
+				const anchor = this.getLinkHintAnchor();
+				if (anchor === null) {
+					return;
+				}
+				const {
+					Launcher
+				} = await loadAutoLaunch();
+
+				// The card may be gone by the time the extension arrives: an unmounted chip shows nothing.
+				if (this.isUnmounted) {
+					return;
+				}
+				if (!Launcher.canShowOnTop({
+					slider: this.getAnchorSlider(anchor)
+				})) {
+					return;
+				}
+
+				// A sheet of the card covers the anchor.
+				if (this.isAnySheetShown) {
+					return;
+				}
+
+				// A neighbouring aha moment could have taken the slot while the extension was on its way.
+				if (!tasks_v2_lib_ahaMoments.ahaMoments.shouldShow(tasks_v2_const.Option.AhaCheckListItemTaskPopup)) {
+					return;
+				}
+				this.showLinkHint(anchor);
+			},
+			showLinkHint(anchor) {
+				this.linkHintAnchor = anchor;
+				tasks_v2_lib_ahaMoments.ahaMoments.setActive(tasks_v2_const.Option.AhaCheckListItemTaskPopup);
+
+				// In-session dedup so a re-firing trigger does not open a second popup.
+				tasks_v2_lib_ahaMoments.ahaMoments.setPopupShown(tasks_v2_const.Option.AhaCheckListItemTaskPopup);
+				this.linkHintTimer = setTimeout(() => {
+					this.isLinkHintShown = true;
+				}, LINK_HINT_SHOW_DELAY);
+			},
+			handleLinkHintClose() {
+				this.spendLinkHint();
+			},
+			handleLinkHintUnderstood() {
+				this.spendLinkHint();
+			},
+			/**
+			 * The hint is shown exactly once (AC-043), so every deliberate way out of it — the cross, Esc, the answer —
+			 * spends the show. A click beside the hint is not one of them: the popup keeps autoHide off.
+			 */
+			spendLinkHint() {
+				tasks_v2_lib_ahaMoments.ahaMoments.setShown(tasks_v2_const.Option.AhaCheckListItemTaskPopup);
+				this.hideLinkHint();
+			},
+			hideLinkHint() {
+				this.isLinkHintShown = false;
+				tasks_v2_lib_ahaMoments.ahaMoments.setInactive(tasks_v2_const.Option.AhaCheckListItemTaskPopup);
+			},
+			getLinkHintAnchor() {
+				// A card that has checklists must point at the field itself (AC-044) and waits for it to be drawn;
+				// the chip is a legitimate anchor only where there are none: an empty card and the create form.
+				if (main_core.Type.isArrayFilled(this.task.checklist)) {
+					return this.$root.$el?.querySelector?.(`[data-task-field-id="${checkListMeta.id}"]`) ?? null;
+				}
+				return this.getChipElement();
+			},
+			getAnchorSlider(anchor) {
+				// The card lives inside an open slider of the same document, so the hint hands its own slider over as
+				// the context of the check: only the surfaces opened above that slider must suppress the hint.
+				const sidePanel = main_core.Reflection.getClass('BX.SidePanel.Instance');
+				return sidePanel?.getOpenSliders().find(slider => {
+					return slider.getContainer()?.contains(anchor);
+				}) ?? null;
+			},
 			getCompletedCount() {
 				return this.checkLists.filter(checklist => {
 					return checklist.isComplete && checklist.parentId !== 0;
@@ -10164,6 +11690,33 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			:options="pickerMenuOptions"
 			@close="isPickerMenuShown = false"
 		/>
+		<Hint
+			v-if="isLinkHintShown"
+			:bindElement="linkHintAnchor"
+			:options="{
+				closeIcon: true,
+				autoHide: false,
+				minWidth: 340,
+				maxWidth: 340,
+				bindOptions: { forceBindPosition: true },
+			}"
+			@close="handleLinkHintClose"
+		>
+			<div class="tasks-check-list-link-hint">
+				<TextMd className="tasks-check-list-link-hint-text" accent>
+					{{ loc('TASKS_V2_CHECK_LIST_LINK_AHA_TITLE') }}
+				</TextMd>
+				<TextSm className="tasks-check-list-link-hint-text">
+					{{ loc('TASKS_V2_CHECK_LIST_LINK_AHA_TEXT') }}
+				</TextSm>
+				<TextXs
+					className="tasks-check-list-link-hint-action"
+					@click.stop="handleLinkHintUnderstood"
+				>
+					{{ loc('TASKS_V2_CHECK_LIST_LINK_AHA_UNDERSTOOD') }}
+				</TextXs>
+			</div>
+		</Hint>
 	`
 	};
 
@@ -10175,5 +11728,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.getActionDescriptors = getActionDescriptors;
 	exports.registerAction = registerAction;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Event, BX.UI.Accessibility, BX.Vue3.Vuex, BX.Vue3, BX.Vue3.Components, BX.UI.System.Menu, BX.UI.IconSet, window, BX.Tasks.V2.Const, BX.Tasks.V2, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Vue3.Directives, window, BX.Tasks.V2.Component.Elements, BX.UI.DragAndDrop, window, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.UI.System.Skeleton.Vue, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX, BX.UI.Notification, BX.Tasks.V2.Lib, BX.UI.TextEditor, BX.UI.Lexical.Core, BX.UI.Lexical.Link, BX.UI.Lexical.Selection, BX.UI.Lexical.Utils, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Event, BX.UI.Accessibility, BX.Vue3.Vuex, BX.Vue3, BX.Vue3.Components, BX.UI.System.Menu, BX.UI.IconSet, window, BX.Tasks.V2.Const, BX.Tasks.V2, BX.Tasks.V2.Application, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Vue3.Directives, window, BX.Tasks.V2.Component.Elements, BX.UI.Notification, BX.Tasks.V2.Lib, BX.UI.DragAndDrop, window, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.UI.System.Skeleton.Vue, BX.Tasks.V2.Component.Elements, BX.SidePanel, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX, BX.UI.Lexical.Core, BX.UI.Lexical.Link, BX.UI.Lexical.Selection, BX.UI.Lexical.Utils, BX.UI.TextEditor, BX.UI.System.Typography.Vue, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib);
 //# sourceMappingURL=check-list.bundle.js.map

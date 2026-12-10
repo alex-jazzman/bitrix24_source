@@ -17,6 +17,7 @@ use Bitrix\Bizproc\Api\Service\TaskService;
 use Bitrix\Bizproc\Api\Service\TaskAccessService;
 use Bitrix\Bizproc\Api\Request\TaskService\DelegateTasksRequest;
 use Bitrix\Bizproc\Workflow\WorkflowUserCounters;
+use Bitrix\Bizproc\UI\Helpers\TaskListWorkflowFields;
 
 global $USER, $APPLICATION;
 
@@ -37,7 +38,18 @@ if (
 	&& !CBPHelper::checkUserSubordination($currentUserId, $targetUserId)
 )
 {
-	ShowError(Loc::getMessage('BPATL_ERROR_SUBORDINATION'));
+	if ($this->resolveAirDesign())
+	{
+		// the template prints the refusal as an Air alert and its script mounts it
+		$arResult['viewData']['useAirDesign'] = true;
+		$arResult['FatalErrorMessage'] = Loc::getMessage('BPATL_ERROR_SUBORDINATION');
+		$arResult['GRID_ID'] = '';
+		$this->IncludeComponentTemplate();
+	}
+	else
+	{
+		ShowError(Loc::getMessage('BPATL_ERROR_SUBORDINATION'));
+	}
 
 	return false;
 }
@@ -483,12 +495,13 @@ if ($arResult['FatalErrorMessage'] == '' && !$arParams['COUNTERS_ONLY'])
 		}
 	}
 
+	$deferredFields = TaskListWorkflowFields::getDeferred($arSelectFields, $gridSort['sort'], $arFilter);
 	$dbRecordsList = CBPTaskService::GetList(
 		$gridSort["sort"],
 		$arFilter,
 		false,
 		$gridOptions->GetNavParams(),
-		$arSelectFields
+		array_values(array_diff($arSelectFields, $deferredFields))
 	);
 	$arResult['IS_MY_TASKS'] = $currentUserId == $targetUserId;
 	$arResult['TARGET_USER_ID'] = (int)$targetUserId;
@@ -496,7 +509,13 @@ if ($arResult['FatalErrorMessage'] == '' && !$arParams['COUNTERS_ONLY'])
 	$useComments = CModule::IncludeModule("forum");
 	$workflows = array();
 
+	$records = [];
 	while ($arRecord = $dbRecordsList->getNext())
+	{
+		$records[] = $arRecord;
+	}
+
+	foreach (TaskListWorkflowFields::fill($records, $deferredFields) as $arRecord)
 	{
 		if ($useComments)
 			$workflows[] = 'WF_'.$arRecord['WORKFLOW_ID'];
@@ -701,5 +720,7 @@ elseif (!$arParams['COUNTERS_ONLY'])
 	if ($arParams["SET_NAV_CHAIN"] == "Y")
 		$APPLICATION->AddChainItem(Loc::getMessage("BPWC_WLC_ERROR"));
 }
+
+$arResult['viewData']['useAirDesign'] = $this->resolveAirDesign();
 
 $this->IncludeComponentTemplate();

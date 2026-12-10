@@ -9,6 +9,7 @@ import { ImagePlugin } from '../plugins/image';
 import { ItalicPlugin } from '../plugins/italic';
 import { LinkPlugin } from '../plugins/link';
 import { ListPlugin } from '../plugins/list';
+import { MarkdownPlugin } from '../plugins/markdown';
 import { ParagraphPlugin } from '../plugins/paragraph';
 import { PlaceholderPlugin } from '../plugins/placeholder';
 import { RichTextPlugin } from '../plugins/rich-text';
@@ -45,6 +46,7 @@ export class RichText extends TextEditor
 				CopilotPlugin,
 				ClearFormatPlugin,
 				HistoryPlugin,
+				MarkdownPlugin,
 				ToolbarPlugin,
 				PlaceholderPlugin,
 			],

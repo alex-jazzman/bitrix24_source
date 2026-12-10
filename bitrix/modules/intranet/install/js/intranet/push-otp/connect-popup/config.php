@@ -18,6 +18,7 @@ return [
 	'js' => 'dist/connect-popup.bundle.js',
 	'rel' => [
 		'intranet.design-tokens',
+		'intranet.phone-confirmation',
 		'main.core',
 		'main.core.cache',
 		'main.core.events',
@@ -27,6 +28,7 @@ return [
 		'main.qrcode',
 		'main.sidepanel',
 		'pull.client',
+		'ui.a11y',
 		'ui.analytics',
 		'ui.buttons',
 		'ui.confetti',

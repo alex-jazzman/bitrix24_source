@@ -8,12 +8,13 @@ return [
 	'css' => 'dist/vue-util.bundle.css',
 	'js' => 'dist/vue-util.bundle.js',
 	'rel' => [
-		'main.date',
-		'ui.date-picker',
-		'sign.v2.b2e.sign-dropdown',
 		'main.core',
-		'ui.vue3.components.rich-menu',
+		'main.date',
+		'main.loader',
+		'sign.v2.b2e.sign-dropdown',
+		'ui.date-picker',
 		'ui.icon-set.api.vue',
+		'ui.vue3.components.rich-menu',
 	],
 	'skip_core' => false,
 ];

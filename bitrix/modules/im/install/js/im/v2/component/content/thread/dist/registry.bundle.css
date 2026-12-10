@@ -1,0 +1,350 @@
+.bx-im-content-thread-dialog .bx-im-message-list-author-group__container {
+	--im-message-list-author-group__width_select-button: 34px;
+}
+
+.bx-im-content-thread-dialog
+	.bx-im-message-list-author-group__container.--is-bulk-actions-mode.--has-avatar {
+	grid-template-columns: var(--im-message-list-author-group__width_select-button) auto minmax(0, 1fr);
+}
+
+.bx-im-content-thread-dialog .bx-im-message-list-select-button__container {
+	margin-left: calc(-1 * var(--ui-space-inline-2xs));
+}
+
+.bx-im-content-thread-message-list__root {
+	padding-bottom: var(--ui-space-inset-xs);
+}
+
+/* The panel stands where the reply card stands, so it is seated and shaped like that card. The
+   wallpaper of a thread lies on the root of the panel, and a hint with no ground of its own reads as
+   a stray line of text dropped on it rather than as the place the field used to be (ERR-002). */
+.bx-im-content-thread-disabled-panel__container {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	margin: var(--ui-space-inset-xs) var(--ui-space-inset-md) var(--ui-space-inset-xl);
+	padding: var(--ui-space-inset-md);
+	border-radius: var(--im-border-radius-lg);
+	background-color: var(--im-color-palette-white-base);
+	box-shadow: 0 1px 1px 0 rgb(0 0 0 / 5%);
+}
+
+/* The hint is the only content of the card and the only explanation of a field that is gone, so it is
+   read at the weight of a sentence, not of a caption: base-3 at 12px sits at ~3.5:1 on the white of the
+   card and reads as disabled text. */
+.bx-im-content-thread-disabled-panel__hint {
+	text-align: center;
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.bx-im-content-thread-header__container {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	flex-shrink: 0;
+	height: 64px;
+	/* the leading action is an icon on a 36px pad, so the left inset is the smaller one */
+	padding: var(--ui-space-inset-none) var(--ui-space-inset-sm) var(--ui-space-inset-none) var(--ui-space-inset-xs);
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+/* The heading and the count of replies under it are one column, and it takes every pixel the actions
+   leave behind - so everything after it sits at the right edge of the header. */
+.bx-im-content-thread-header__title-box {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-width: 0;
+	/* the pad of the leading icon already carries the gap the title needs */
+	margin-left: -4px;
+}
+
+.bx-im-content-thread-header__title {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-lg);
+	font-weight: var(--im-font-weight-semi-bold);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.bx-im-content-thread-header__reply-count {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--ui-color-base-4);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+/* The chip carries text, so it is the one element of the header that would give width away first.
+   No hover of its own on purpose: the mockup gives the chip only a transition on the switch of state
+   (`.follow-chip, .follow-chip * { transition: … 280ms }`) and leaves the answer under the pointer to
+   the design of the DS chip - which speaks while unfollowed and stays quiet while followed. */
+.bx-im-content-thread-header__follow-chip {
+	flex-shrink: 0;
+	transition: background-color 280ms ease, border-color 280ms ease, color 280ms ease;
+}
+
+/* The `outline` design accents the glyph under the pointer, and in the header of a thread that blue
+   reads as a state already switched: here the chip only darkens, like every other control of the row.
+   The DS chip has no public way to quiet the accent, so its variable is set directly - remove this once
+   `ui.system.chip` offers one. The root class and the design are in the selector because a single class
+   of ours does not outweigh `.ui-chip.--outline`. */
+.bx-im-content-thread-header__follow-chip.ui-chip.--outline {
+	--icon-color-hover: var(--ui-color-base-1);
+}
+
+.bx-im-content-thread-header__divider {
+	flex-shrink: 0;
+	width: 1px;
+	height: 20px;
+	background: var(--ui-color-divider-default);
+}
+
+/* The actions of the header: a 24px icon centred on a 36px pad. Under the pointer the glyph darkens
+   and nothing else - the mockup gives these buttons no wash of their own
+   (`.panel-icon-btn { color: base-4 }` → `:hover { color: base-2 }`, 160ms). The pad keeps its radius
+   for the focus ring below. */
+.bx-im-content-thread-header__action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 36px;
+	height: 36px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	cursor: pointer;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.bx-im-content-thread-header__action:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+/* The width switch hints its action by scale, as the mockup does: folded (`⤢`) the glyph grows under
+   the pointer, unfolded (`⤡`) it already stands larger and shrinks under it. */
+.bx-im-content-thread-header__action.--width .ui-icon-set {
+	transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+	transform-origin: center;
+}
+
+.bx-im-content-thread-header__action.--width.--grow:hover .ui-icon-set {
+	transform: scale(1.18);
+}
+
+.bx-im-content-thread-header__action.--width.--shrink .ui-icon-set {
+	transform: scale(1.16);
+}
+
+.bx-im-content-thread-header__action.--width.--shrink:hover .ui-icon-set {
+	transform: scale(0.9);
+}
+
+/* Reduced motion takes away the growth, the way the mockup does - the shrink of the unfolded state
+   stays: without a transition it is a state of the glyph, not a motion. */
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-content-thread-header__action.--width .ui-icon-set {
+		transition: none;
+	}
+
+	.bx-im-content-thread-header__action.--width.--grow:hover .ui-icon-set {
+		transform: none;
+	}
+}
+
+.bx-im-content-thread-header__action:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+}
+
+/* The follow action says its state by colour, and the accent stays on while the thread is followed. */
+.bx-im-content-thread-header__action.--follow.--following {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+/* Following in the narrow header is the same eye the plate carries, and the mockup answers it alike:
+   a circle of 31px under the pointer while the glyph itself keeps its tone (`.follow-eye::before`).
+   Hence the darkening of `__action:hover` is taken back for this one button. */
+.bx-im-content-thread-header__action.--follow {
+	position: relative;
+}
+
+.bx-im-content-thread-header__action.--follow::before {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 31px;
+	height: 31px;
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
+	background-color: transparent;
+	transition: background-color 160ms ease;
+	pointer-events: none;
+}
+
+.bx-im-content-thread-header__action.--follow:hover::before {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+.bx-im-content-thread-header__action.--follow:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.bx-im-content-thread-header__action.--follow.--following:hover {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.bx-im-content-thread-participants__container {
+	display: flex;
+	align-items: center;
+	flex-shrink: 0;
+}
+
+/* Button reset: the stack is the control that opens the follower list, so it keeps the geometry of
+   the bare avatar row it used to be. */
+.bx-im-content-thread-participants__stack {
+	display: flex;
+	align-items: center;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	cursor: pointer;
+}
+
+.bx-im-content-thread-participants__stack:disabled {
+	cursor: default;
+}
+
+/* The stack opens the follower list, and the mockup answers the pointer with a soft pill that fades
+   in and out, held while the popup of participants stays open (its own stylesheet:
+   `.participants-stack-btn:hover, .participants-stack-btn.is-open`). Disabled the stack opens
+   nothing and stays silent. */
+.bx-im-content-thread-participants__stack:not(:disabled) {
+	border-radius: var(--ui-border-radius-pill);
+	transition: background-color 240ms ease;
+}
+
+.bx-im-content-thread-participants__stack:not(:disabled):hover,
+.bx-im-content-thread-participants__stack.--open {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-content-thread-participants__stack:not(:disabled) {
+		transition: none;
+	}
+}
+
+.bx-im-content-thread-participants__stack:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/* The stack overlaps: the mockup steps 18px between 24px avatars, so a quarter of each one hides
+   under the previous. The ring in the colour of the header is what keeps the edges apart - without
+   it the faces merge into one blot. The leftmost avatar lies on top, the way the stack of the plate
+   in the feed is ordered.
+   The ring takes the very variable the panel around it is painted with (`sidebar-panel.css`) rather
+   than the Air token of the same colour: the chrome of the messenger is still hard-wired to white,
+   so a token would turn the ring dark under a dark context and draw black outlines on a white
+   header. */
+.bx-im-content-thread-participants__avatar {
+	position: relative;
+	display: flex;
+	border-radius: var(--ui-border-radius-circle);
+	box-shadow: 0 0 0 var(--ui-border-width-thin) var(--im-color-palette-white-base);
+}
+
+/* The row assembles itself instead of appearing at once: every avatar pops from half its size with a
+   small slide, staggered by index (`participant-pop`, 360ms; the delay comes inline from the
+   component). */
+@keyframes bx-im-content-thread-participant-pop {
+	from {
+		opacity: 0;
+		transform: scale(0.5) translateX(6px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.bx-im-content-thread-participants__avatar {
+	animation: bx-im-content-thread-participant-pop 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-content-thread-participants__avatar {
+		animation: none;
+	}
+}
+
+.bx-im-content-thread-participants__avatar:nth-child(1) {
+	z-index: 3;
+}
+
+.bx-im-content-thread-participants__avatar:nth-child(2) {
+	z-index: 2;
+}
+
+.bx-im-content-thread-participants__avatar:nth-child(3) {
+	z-index: 1;
+}
+
+.bx-im-content-thread-participants__avatar:not(:first-child) {
+	margin-left: var(--ui-space-inline-2xs2-neg);
+}
+
+.bx-im-content-thread-participants__counter {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-width: 32px;
+	height: 24px;
+	margin-left: var(--ui-space-inline-3xs);
+	padding: var(--ui-space-inset-none) var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-pill);
+	/* the palette the rendered mockup measures on the pill: the secondary content background under a
+	   base-2 number. The DS counter the mockup names by design ("tinted-na") sits one step lighter on
+	   both, and its own plus goes after the number instead of before it. */
+	background: var(--ui-color-bg-content-secondary);
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-3xs);
+	font-weight: var(--im-font-weight-semi-bold);
+	line-height: 1;
+}
+
+
+.bx-im-content-thread-subscribe-panel__container {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-stack-xs);
+	flex-shrink: 0;
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	border-top: 1px solid var(--ui-color-divider-less);
+}
+
+.bx-im-content-thread-subscribe-panel__hint {
+	text-align: center;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-md);
+}

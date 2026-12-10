@@ -1,14 +1,15 @@
 import { Type, Event } from 'main.core';
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
-import { DocumentService } from '../application/document-service';
+import { getDocumentService } from '../application/document-service';
 import { AwarenessManager } from './awareness-manager';
-import { createYDoc } from './ydoc-factory';
+import { createYDoc, CorruptedCollaborationStateError } from './ydoc-factory';
 import { FlushManager, PersistedQueueOutcome } from './flush-manager';
 import { PullTransport } from './pull-transport';
 import { CompactManager } from './compact-manager';
 import { MaterializeManager } from './materialize-manager';
 import { resolveAppliedCursor } from './applied-cursor';
+import { detectRestEditTargets } from './rest-edit-detector';
 import { readBaselineCursor } from './baseline-cursor';
 import { uint8ArrayToBase64, base64ToUint8Array } from '../utils/binary';
 import { crc32Utf8 } from '../utils/checksum';
@@ -23,6 +24,28 @@ const GenesisOutcome = Object.freeze({
 	FAILED: 'failed',
 });
 
+type SnapshotRefusalReason = 'destroyed' | 'public' | 'offline' | 'replaced' | 'lineage-changed'
+	| 'not-settled' | 'pending' | 'recovering';
+
+type SnapshotReadiness = { ok: true } | { ok: false, reason: SnapshotRefusalReason };
+
+export type RestEditEvent = {
+	patchId: number,
+	source: 'rest' | 'bitrixgpt',
+	author: { id: number, name: string, avatar: string | null, color: string },
+	inserted: Array<Y.AbstractType>,
+	removedIndexes: number[],
+	consistent: boolean,
+};
+
+type PatchContinuity = 'stale' | 'unverified' | 'continues' | 'gap';
+
+const REST_EDIT_PLAYED_LIMIT = 50;
+
+// Patch ids whose edit was already shown, per document. Kept outside the provider so a provider rebuilt
+// for the same document (reconnect, remount) does not show the same edit again.
+const playedRestEdits: Map<number, number[]> = new Map();
+
 export class PushPullYjsProvider
 {
 	documentId: number;
@@ -32,6 +55,8 @@ export class PushPullYjsProvider
 	#userColor: string;
 	#userAvatar: string | null;
 	#mode: string;
+	// The right to edit, not the screen mode: an editor who is only viewing still compacts.
+	#canEdit: boolean;
 	#schema: Object;
 
 	document: Object | null;
@@ -47,6 +72,7 @@ export class PushPullYjsProvider
 	#recoveryQueued: boolean;
 	#hasLocalEdits: boolean;
 	#pendingPullPatches: Array<Object> | null;
+	#restEditListeners: Set<(event: RestEditEvent) => void>;
 	// Which lineage this session's Y.Doc belongs to: the document's waterline as the server reported it,
 	// and the checksum of the state the Y.Doc was built from. Stored with a queue that goes into local
 	// storage and weighed against the document on the next open - see FlushManager.
@@ -66,6 +92,7 @@ export class PushPullYjsProvider
 	onRemoteContentOverwritten: Function | null;
 	onGenesisRefused: Function | null;
 	onGenesisFailed: Function | null;
+	onDocumentCorrupted: ((params: { documentId: number, yjsStateChecksum: string }) => void) | null;
 	onSaveRefused: Function | null;
 	onRemoteCapabilities: Function | null;
 	onParticipants: Function | null;
@@ -82,6 +109,10 @@ export class PushPullYjsProvider
 	#compactSuggestTimer: number | null;
 	#awarenessManager: Object | null;
 	#isDestroyed: boolean;
+	#isPublicMode: boolean;
+	// The server refused this connection's lineage (an overwrite replaced the text); nothing typed into it
+	// is saved any more. Cleared only by a fresh connect().
+	#isReplaced: boolean;
 
 	constructor({
 		documentId,
@@ -90,8 +121,10 @@ export class PushPullYjsProvider
 		userColor,
 		userAvatar = null,
 		mode = 'view',
+		canEdit = true,
 		schema,
 		getEditorMarkdown = null,
+		publicMode = false,
 	}: {
 		documentId: number,
 		userId: number,
@@ -99,8 +132,10 @@ export class PushPullYjsProvider
 		userColor: string,
 		userAvatar?: string | null,
 		mode?: string,
+		canEdit?: boolean,
 		schema: Object,
 		getEditorMarkdown?: (() => string | null) | null,
+		publicMode?: boolean,
 	})
 	{
 		this.documentId = documentId;
@@ -110,6 +145,7 @@ export class PushPullYjsProvider
 		this.#userColor = userColor;
 		this.#userAvatar = userAvatar;
 		this.#mode = mode === 'edit' ? 'edit' : 'view';
+		this.#canEdit = canEdit !== false;
 		this.#schema = schema;
 
 		this.document = null;
@@ -124,6 +160,7 @@ export class PushPullYjsProvider
 		this.#recoveryQueued = false;
 		this.#hasLocalEdits = false;
 		this.#pendingPullPatches = null;
+		this.#restEditListeners = new Set();
 		this.#materializedUptoId = null;
 		this.#baselineChecksum = '';
 
@@ -140,18 +177,16 @@ export class PushPullYjsProvider
 		this.onRemoteContentOverwritten = null;
 		this.onGenesisRefused = null;
 		this.onGenesisFailed = null;
+		this.onDocumentCorrupted = null;
 		this.onSaveRefused = null;
 		this.onRemoteCapabilities = null;
 		this.onParticipants = null;
 
-		this.#flushManager = new FlushManager({ documentId });
-		this.#pullTransport = new PullTransport({ documentId });
+		this.#flushManager = new FlushManager({ documentId, publicMode });
+		// Handed straight to the transport: the channel rules of the public circuit live there.
+		this.#pullTransport = new PullTransport({ documentId, publicMode });
 		this.#compactManager = new CompactManager({ documentId });
-		// Read through a getter: collectionId is still zero here and only arrives with the loaded document.
-		this.#materializeManager = new MaterializeManager({
-			documentId,
-			getCollectionId: () => Number(this.collectionId) || 0,
-		});
+		this.#materializeManager = new MaterializeManager({ documentId });
 		this.#getEditorMarkdown = typeof getEditorMarkdown === 'function' ? getEditorMarkdown : null;
 		this.#materializeDebounceTimer = null;
 		this.#materializeMaxTimer = null;
@@ -160,6 +195,13 @@ export class PushPullYjsProvider
 		this.#compactSuggestTimer = null;
 		this.#awarenessManager = null;
 		this.#isDestroyed = false;
+		this.#isPublicMode = publicMode === true;
+		this.#isReplaced = false;
+	}
+
+	hasPendingUpdates(): boolean
+	{
+		return this.#flushManager.hasPendingUpdates();
 	}
 
 	async connect(collaborationData: Object | null = null): Promise<void>
@@ -170,6 +212,7 @@ export class PushPullYjsProvider
 		}
 
 		this.#cleanupBeforeReconnect();
+		this.#isReplaced = false;
 		this.#emitStatus('connecting');
 
 		// Pull is subscribed to BEFORE the state is read, never after. The server puts this tab into the
@@ -184,12 +227,23 @@ export class PushPullYjsProvider
 		let data = collaborationData;
 		if (data === null || data === undefined)
 		{
+			// A visitor gets the state from the response that mounted the document and from nowhere else:
+			// there is no public collaboration read to fall back on. Nothing to connect to, so the
+			// provider says so quietly - no request, and no error for a reader who did nothing wrong.
+			if (this.#isPublicMode)
+			{
+				this.#pendingPullPatches = null;
+				this.#emitStatus('disconnected');
+
+				return;
+			}
+
 			try
 			{
-				const response = await DocumentService.loadForCollaboration({
+				const response = await getDocumentService().loadForCollaboration({
 					documentId: this.documentId,
 				});
-				data = response?.data ?? {};
+				data = response ?? {};
 			}
 			catch (error)
 			{
@@ -228,16 +282,14 @@ export class PushPullYjsProvider
 		// compaction is due - the journal then grows with nobody left to cut it.
 		this.#compactedUpToId = 0;
 
-		this.document = createYDoc({
-			yjsState,
-			markdown,
-			patches,
-			schema: this.#schema,
-		});
+		if (!this.#buildDocument(yjsState, markdown, patches))
+		{
+			return;
+		}
 
 		// Skip genesis save when server holds raw markdown — ydoc-factory has no MD parser,
 		// so the Y.Doc would be empty and would clobber the real content in DB.
-		if (yjsState === null && this.document && !Type.isString(markdown))
+		if (yjsState === null && this.document && !Type.isString(markdown) && !this.#isPublicMode)
 		{
 			// Anything but an accepted genesis ends the connection here, before awareness, flushing and
 			// the materialize triggers are wired to a Y.Doc the server will not accept anything for.
@@ -309,9 +361,57 @@ export class PushPullYjsProvider
 		}
 	}
 
+	// Unreadable stored state, not a transport failure: the checksum names the snapshot it was built
+	// from, so the server resets only that one.
+	#buildDocument(yjsState: mixed, markdown: mixed, patches: Array<Object>): boolean
+	{
+		try
+		{
+			this.document = createYDoc({
+				yjsState,
+				markdown,
+				patches,
+				schema: this.#schema,
+			});
+
+			return true;
+		}
+		catch (error)
+		{
+			if (!(error instanceof CorruptedCollaborationStateError))
+			{
+				console.error('note.editor: failed to build the collaborative document', error);
+
+				throw error;
+			}
+
+			console.error('note.editor: stored collaboration state is unreadable', error);
+
+			this.document = null;
+			this.#pendingPullPatches = null;
+			this.#emitStatus('disconnected');
+			if (this.onDocumentCorrupted)
+			{
+				this.onDocumentCorrupted({
+					documentId: this.documentId,
+					yjsStateChecksum: crc32Utf8(Type.isString(yjsState) ? yjsState : ''),
+				});
+			}
+
+			return false;
+		}
+	}
+
 	async sync(): Promise<void>
 	{
 		if (this.#isDestroyed || !this.document)
+		{
+			return;
+		}
+
+		// A resync reads the server state and then sends what waited. A visitor has neither: no public
+		// collaboration read and no right to send at all.
+		if (this.#isPublicMode)
 		{
 			return;
 		}
@@ -330,11 +430,11 @@ export class PushPullYjsProvider
 		let data = null;
 		try
 		{
-			const response = await DocumentService.loadForCollaboration({
+			const response = await getDocumentService().loadForCollaboration({
 				documentId: this.documentId,
 			});
 
-			data = response?.data ?? {};
+			data = response ?? {};
 		}
 		catch (error)
 		{
@@ -402,6 +502,100 @@ export class PushPullYjsProvider
 		this.#emitStatus('connected');
 	}
 
+	/**
+	 * Whether the text this session holds may be taken as the document right now - the snapshot a copy
+	 * of the article is made from. sync() leaves quietly on most of the ways it can fail, so every one of
+	 * them is checked here and named: a quiet return would be taken for a snapshot that is ready.
+	 *
+	 * The lineage is fixed right after the resync, not before it: the resync itself adopts the server
+	 * state, and a compaction since the connection is no reason to refuse. What may not happen is the
+	 * state moving again while the journal is being settled.
+	 */
+	async prepareSnapshot(): Promise<SnapshotReadiness>
+	{
+		const refusal = this.#snapshotRefusal();
+		if (refusal !== null)
+		{
+			return refusal;
+		}
+
+		try
+		{
+			await this.sync();
+		}
+		catch
+		{
+			// There is no separate sign of the network: a resync that could not read the document is the
+			// one way this session learns it is cut off.
+			return { ok: false, reason: 'offline' };
+		}
+
+		const refusalAfterSync = this.#snapshotRefusal();
+		if (refusalAfterSync !== null)
+		{
+			return refusalAfterSync;
+		}
+
+		const document = this.document;
+		const baselineChecksum = this.#baselineChecksum;
+
+		if (!await this.#settleQuietly())
+		{
+			return { ok: false, reason: 'not-settled' };
+		}
+
+		await this.#awaitAllRecoveries();
+
+		const refusalAfterSettle = this.#snapshotRefusal();
+		if (refusalAfterSettle !== null)
+		{
+			return refusalAfterSettle;
+		}
+
+		if (this.#hasJournalGap)
+		{
+			return { ok: false, reason: 'recovering' };
+		}
+
+		if (this.document !== document || this.#baselineChecksum !== baselineChecksum)
+		{
+			return { ok: false, reason: 'lineage-changed' };
+		}
+
+		if (this.hasPendingUpdates())
+		{
+			return { ok: false, reason: 'pending' };
+		}
+
+		return { ok: true };
+	}
+
+	#snapshotRefusal(): SnapshotReadiness | null
+	{
+		if (this.#isDestroyed)
+		{
+			return { ok: false, reason: 'destroyed' };
+		}
+
+		if (this.#isPublicMode)
+		{
+			return { ok: false, reason: 'public' };
+		}
+
+		if (this.#isReplaced)
+		{
+			return { ok: false, reason: 'replaced' };
+		}
+
+		// Never connected, or the connection was torn down: there is no state to read the snapshot from.
+		if (!this.document)
+		{
+			return { ok: false, reason: 'offline' };
+		}
+
+		return null;
+	}
+
 	setMode(mode: string): void
 	{
 		const normalized = mode === 'edit' ? 'edit' : 'view';
@@ -429,6 +623,11 @@ export class PushPullYjsProvider
 		{
 			this.#awarenessManager.broadcastMode();
 		}
+	}
+
+	setCanEdit(canEdit: boolean): void
+	{
+		this.#canEdit = canEdit !== false;
 	}
 
 	clearCursor(): void
@@ -519,6 +718,17 @@ export class PushPullYjsProvider
 			this.document.destroy();
 			this.document = null;
 		}
+	}
+
+	// Reports a REST edit that reached this tab live and continues what it holds - the only case in
+	// which the change can be shown as it happens. Buffered, replayed and journal patches carry no event.
+	onRestEdit(listener: (event: RestEditEvent) => void): () => void
+	{
+		this.#restEditListeners.add(listener);
+
+		return () => {
+			this.#restEditListeners.delete(listener);
+		};
 	}
 
 	freezeWrites(): void
@@ -649,8 +859,37 @@ export class PushPullYjsProvider
 
 		if (isCompacted)
 		{
-			this.#compactedUpToId = processedUpToId;
+			// Another editor's cut may have been announced while this request was in the air, and it may
+			// reach further than the window this one was sent for.
+			this.#compactedUpToId = Math.max(this.#compactedUpToId, processedUpToId);
 			this.#isCompactionForced = false;
+		}
+	}
+
+	// The server announces every journal cut it accepted, whoever sent it. The cut is taken as this
+	// editor's own: the cursor moves and nothing else happens, so the next tick finds the window
+	// already drained. Edits made after it still open the window again through the gate.
+	#handleDocumentCompacted(params: Object): void
+	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
+		const uptoId = Number(params?.uptoId);
+		if (!Number.isInteger(uptoId) || uptoId <= 0)
+		{
+			return;
+		}
+
+		this.#compactedUpToId = Math.max(this.#compactedUpToId, uptoId);
+
+		// The backstop demand is covered only by a cut reaching everything this editor has applied and
+		// sent; a shorter one leaves the journal as long as the server complained about.
+		if (uptoId >= this.#lastAppliedPatchId && !this.#flushManager.hasPendingUpdates())
+		{
+			this.#isCompactionForced = false;
+			this.#clearCompactSuggestTimer();
 		}
 	}
 
@@ -660,6 +899,13 @@ export class PushPullYjsProvider
 	// by the two clauses around it.
 	#hasSomethingToCompact(): boolean
 	{
+		// The server refuses a compaction from anyone without the right to edit, and the attempt is paid
+		// in full before it says so: a read of the server state and a snapshot of the Y.Doc.
+		if (!this.#canEdit)
+		{
+			return false;
+		}
+
 		// The server backstop outranks the cursor. compactSuggested rides on a savePatch response and
 		// says the journal has already grown past what the server is willing to keep, so that demand has
 		// to reach compact() whatever the cursor looks like: standing down here would leave the journal
@@ -888,7 +1134,7 @@ export class PushPullYjsProvider
 		}
 	}
 
-	// Journal backstop (P4): the server raised compactSuggested in a savePatch response, so the
+	// Journal backstop: the server raised compactSuggested in a savePatch response, so the
 	// journal is piling up. Debounce so a burst of flagged flushes collapses into one compaction; the
 	// server 'compact' lock resolves any race between editors.
 	#handleCompactSuggested(): void
@@ -1010,7 +1256,7 @@ export class PushPullYjsProvider
 			const fullState = Y.encodeStateAsUpdate(this.document);
 			const yjsState = uint8ArrayToBase64(fullState);
 
-			const response = await DocumentService.saveYjsState({
+			const response = await getDocumentService().saveYjsState({
 				documentId: this.documentId,
 				yjsState,
 				rebuiltFromMarkdown,
@@ -1024,8 +1270,8 @@ export class PushPullYjsProvider
 				return GenesisOutcome.FAILED;
 			}
 
-			const applied = response?.data?.applied;
-			const serverState = response?.data?.yjsState ?? null;
+			const applied = response?.applied;
+			const serverState = response?.yjsState ?? null;
 			if (applied === false && Type.isStringFilled(serverState))
 			{
 				// Lost the genesis race: discard our orphan baseline and rebuild from the
@@ -1112,6 +1358,8 @@ export class PushPullYjsProvider
 	// layer's call, the same as for a refused genesis.
 	#handleSaveRefused(): void
 	{
+		this.#isReplaced = true;
+
 		if (this.#isDestroyed)
 		{
 			return;
@@ -1133,6 +1381,14 @@ export class PushPullYjsProvider
 			avatar: this.#userAvatar,
 			mode: this.#mode,
 		});
+
+		// A visitor is not a participant: presence is neither shown to anybody nor sent anywhere, so the
+		// manager with its heartbeat and cursor timers is not built at all. The local Awareness above
+		// stays - the editor binds its cursor extension to it.
+		if (this.#isPublicMode)
+		{
+			return;
+		}
 
 		this.#awarenessManager = new AwarenessManager({
 			awareness: this.awareness,
@@ -1168,18 +1424,29 @@ export class PushPullYjsProvider
 
 		for (const { update, params } of buffered)
 		{
-			this.#applyPulledPatch(update, params);
+			this.#applyPulledPatch(update, params, false);
 		}
 	}
 
-	#applyPulledPatch(update: Uint8Array, params: ?Object): void
+	#applyPulledPatch(update: Uint8Array, params: ?Object, isLive: boolean): void
 	{
 		if (!this.document || this.#isDestroyed)
 		{
 			return;
 		}
 
+		const fragment = this.#shouldReportRestEdit(params, isLive)
+			? this.document.getXmlFragment('prosemirror')
+			: null;
+		const before = fragment ? fragment.toArray() : null;
+
 		Y.applyUpdate(this.document, update, 'remote');
+
+		if (fragment)
+		{
+			this.#reportRestEdit(params, before, fragment.toArray());
+		}
+
 		this.#trackAppliedPatch(params);
 
 		if (this.#awarenessManager)
@@ -1213,6 +1480,69 @@ export class PushPullYjsProvider
 		}
 	}
 
+	#shouldReportRestEdit(params: ?Object, isLive: boolean): boolean
+	{
+		if (!isLive || this.#restEditListeners.size === 0 || !Type.isPlainObject(params?.edit))
+		{
+			return false;
+		}
+
+		// The same continuity the cursor goes by: a patch that follows what this tab holds - right after
+		// the previous one, or first after a compaction that cut only what was applied. A duplicate, a
+		// gap or an unverified patch plays no effect.
+		if (this.#patchContinuity(params.patchId, params.prevPatchId, params.journalBaseId) !== 'continues')
+		{
+			return false;
+		}
+
+		const patchId = Number(params.patchId);
+		if (playedRestEdits.get(this.documentId)?.includes(patchId))
+		{
+			return false;
+		}
+
+		return typeof document !== 'undefined' && document.visibilityState === 'visible';
+	}
+
+	#reportRestEdit(params: Object, before: Array<Object>, after: Array<Object>): void
+	{
+		const patchId = Number(params.patchId);
+		const played = playedRestEdits.get(this.documentId) ?? [];
+		played.push(patchId);
+		if (played.length > REST_EDIT_PLAYED_LIMIT)
+		{
+			played.splice(0, played.length - REST_EDIT_PLAYED_LIMIT);
+		}
+		playedRestEdits.set(this.documentId, played);
+
+		const edit = params.edit;
+		const author = Type.isPlainObject(edit.author) ? edit.author : {};
+		const targets = detectRestEditTargets(before, after, edit.blocks);
+		const event: RestEditEvent = {
+			patchId,
+			source: edit.source === 'bitrixgpt' ? 'bitrixgpt' : 'rest',
+			author: {
+				id: Number(author.id) || 0,
+				name: Type.isString(author.name) ? author.name : '',
+				avatar: Type.isStringFilled(author.avatar) ? author.avatar : null,
+				color: Type.isString(author.color) ? author.color : '',
+			},
+			...targets,
+		};
+
+		for (const listener of this.#restEditListeners)
+		{
+			try
+			{
+				listener(event);
+			}
+			catch (error)
+			{
+				console.error('note.editor: a rest edit listener failed', error);
+			}
+		}
+	}
+
 	#startPullTransport(): void
 	{
 		this.#pullTransport.start({
@@ -1231,13 +1561,16 @@ export class PushPullYjsProvider
 					return;
 				}
 
-				this.#applyPulledPatch(update, params);
+				this.#applyPulledPatch(update, params, true);
 			},
 			onAwareness: (params) => {
 				if (this.#awarenessManager)
 				{
 					this.#awarenessManager.handleRemoteAwareness(params);
 				}
+			},
+			onCompacted: (params) => {
+				this.#handleDocumentCompacted(params);
 			},
 			onOffline: () => {
 				if (this.isConnected)
@@ -1358,31 +1691,42 @@ export class PushPullYjsProvider
 	// the whole journal each time.
 	#applyPatchCursor(patchId: mixed, prevPatchId: mixed, journalBaseId: mixed = null): void
 	{
-		if (patchId === null || patchId === undefined)
-		{
-			return;
-		}
-
-		const id = Number(patchId);
-		if (!Number.isInteger(id) || id <= this.#lastAppliedPatchId)
+		const continuity = this.#patchContinuity(patchId, prevPatchId, journalBaseId);
+		if (continuity === 'stale')
 		{
 			return; // duplicate / reordered — CRDT is idempotent, cursor must not roll back
 		}
 
-		// A server that does not send prevPatchId leaves nothing to verify: trust the id, as before.
-		if (prevPatchId === null || prevPatchId === undefined)
+		if (continuity === 'gap')
 		{
-			this.#lastAppliedPatchId = id;
+			this.#recoverFromGap();
 
 			return;
+		}
+
+		this.#lastAppliedPatchId = Number(patchId);
+	}
+
+	// How a patch stands to the applied cursor: 'stale' - no id, or one the cursor has passed;
+	// 'unverified' - a server that does not send prevPatchId leaves nothing to check, the id is trusted
+	// as before; 'continues' - the patch follows what we hold; 'gap' - something never reached us.
+	#patchContinuity(patchId: mixed, prevPatchId: mixed, journalBaseId: mixed): PatchContinuity
+	{
+		const id = Number(patchId);
+		if (patchId === null || patchId === undefined || !Number.isInteger(id) || id <= this.#lastAppliedPatchId)
+		{
+			return 'stale';
+		}
+
+		if (prevPatchId === null || prevPatchId === undefined)
+		{
+			return 'unverified';
 		}
 
 		const previousId = Number(prevPatchId);
 		if (previousId === this.#lastAppliedPatchId)
 		{
-			this.#lastAppliedPatchId = id;
-
-			return;
+			return 'continues';
 		}
 
 		// prevPatchId === 0 says the journal holds nothing before this patch, and our cursor is above
@@ -1399,18 +1743,11 @@ export class PushPullYjsProvider
 			const waterline = Number(journalBaseId);
 			if (Number.isInteger(waterline) && waterline > 0 && this.#lastAppliedPatchId >= waterline)
 			{
-				this.#lastAppliedPatchId = id;
-
-				return;
+				return 'continues';
 			}
-
-			this.#recoverFromGap();
-
-			return;
 		}
 
-		// The patch does not continue what we hold - something never reached us.
-		this.#recoverFromGap();
+		return 'gap';
 	}
 
 	// A hole in the applied patches. It cannot be closed from the journal alone: whatever is missing may
@@ -1453,15 +1790,22 @@ export class PushPullYjsProvider
 			return false;
 		}
 
+		// No public collaboration read: for a visitor there is no authoritative state to be had, and the
+		// callers treat a false the way they treat a read that did not go through.
+		if (this.#isPublicMode)
+		{
+			return false;
+		}
+
 		try
 		{
-			const response = await DocumentService.loadForCollaboration({ documentId: this.documentId });
+			const response = await getDocumentService().loadForCollaboration({ documentId: this.documentId });
 			if (!this.document || this.#isDestroyed)
 			{
 				return false;
 			}
 
-			this.#applyServerState(response?.data ?? {});
+			this.#applyServerState(response ?? {});
 
 			return true;
 		}
@@ -1482,6 +1826,18 @@ export class PushPullYjsProvider
 		if (recovery !== null)
 		{
 			await recovery;
+		}
+	}
+
+	// Unlike #awaitRecovery, waits out the passes queued behind the running one as well: a recovery
+	// starts the next pass from its own completion, so the field is read again after each of them.
+	async #awaitAllRecoveries(): Promise<void>
+	{
+		const recovery = this.#recovery;
+		if (recovery !== null)
+		{
+			await recovery;
+			await this.#awaitAllRecoveries();
 		}
 	}
 

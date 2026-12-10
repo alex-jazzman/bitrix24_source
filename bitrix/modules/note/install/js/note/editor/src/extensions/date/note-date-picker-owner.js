@@ -1,16 +1,16 @@
-import { DatePicker, DatePickerEvent } from 'ui.date-picker';
+import { Runtime, Type } from 'main.core';
 import { NodeSelection } from '@tiptap/pm/state';
-import { NoteThemeContext } from 'note.ui.theme-context';
+import { NOTE_DATE_PICKER_POPUP_CLASS, NoteThemeContext } from 'note.ui.theme-context';
 import { normalizeDateString, normalizeDateValue } from './note-date-parser';
 
 const NODE_NAME = 'noteDate';
+const EXTENSION = 'ui.date-picker';
 
-// Same class the color popup already uses for its own scoped dark-theme overrides
-// (highlight-link-group.js) - the widget it decorates is foreign the same way.
-// Paired by hand with the dark-theme rules in note.ui.theme-context (theme-context.css): a stylesheet
-// cannot import this constant, so renaming it here without renaming it there silently drops the dark
-// theme of the calendar - and nothing but the eye would notice.
-const POPUP_CLASS = 'note-editor-date-picker-popup';
+// Described here rather than imported: a static import of the extension would make it a dependency of the editor.
+type DatePickerExtension = {
+	DatePicker: Function,
+	DatePickerEvent: { SELECT: string },
+};
 
 /**
  * Builds the local calendar-midnight Date the picker expects for a `YYYY-MM-DD` value.
@@ -52,11 +52,19 @@ function valueFromPickerDate(date: Date | null): string | null
  * an existing selection through every following transaction on its own - the same guarantee
  * note-mention-node.js already leans on for its diff decorations. A selection that stops pointing
  * at a `noteDate` node (the node got deleted from under the open popup) makes both a silent no-op.
+ *
+ * `ui.date-picker` itself is loaded on the first open, not with the editor. Whatever happened while
+ * it was loading wins over the open that asked for it: a later open, another selection or the
+ * editor going away leave the calendar shut.
  */
 export class NoteDatePickerOwner
 {
 	#editor: Object;
-	#picker: DatePicker | null = null;
+	#picker: Object | null = null;
+	#extension: DatePickerExtension | null = null;
+	#extensionLoad: Promise<DatePickerExtension> | null = null;
+	#requestSeq: number = 0;
+	#isDestroyed: boolean = false;
 
 	constructor(editor: Object)
 	{
@@ -67,10 +75,87 @@ export class NoteDatePickerOwner
 	 * Opens the calendar on the node currently held by a `NodeSelection`, preselecting its value.
 	 * Does nothing if the selection is not one - see the class doc for why this is the contract
 	 * instead of taking a position.
+	 *
+	 * Never rejects: a calendar that failed to load leaves the document as it was, and the next
+	 * open loads it again.
 	 */
-	open(): void
+	async open(): Promise<void>
 	{
 		const target = this.#selectedDateNode();
+		if (target === null)
+		{
+			return;
+		}
+
+		const token = ++this.#requestSeq;
+		if (this.#extension === null)
+		{
+			try
+			{
+				await this.#loadDatePicker();
+			}
+			catch
+			{
+				return;
+			}
+
+			if (!this.#isCurrent(token, target.node))
+			{
+				return;
+			}
+		}
+
+		this.#openOn(this.#selectedDateNode());
+	}
+
+	/**
+	 * Releases the calendar instance. The popup is cached by its own manager and would otherwise
+	 * outlive the document that opened it.
+	 */
+	destroy(): void
+	{
+		this.#isDestroyed = true;
+		this.#requestSeq++;
+		this.#picker?.destroy();
+		this.#picker = null;
+	}
+
+	#loadDatePicker(): Promise<DatePickerExtension>
+	{
+		if (this.#extensionLoad === null)
+		{
+			// `loadExtension` hands back the merged namespace of the extensions it was asked for.
+			this.#extensionLoad = Runtime.loadExtension(EXTENSION).then((exports: Object) => {
+				if (!Type.isFunction(exports?.DatePicker) || !Type.isPlainObject(exports?.DatePickerEvent))
+				{
+					throw new TypeError(`${EXTENSION} extension API is not available`);
+				}
+
+				this.#extension = exports;
+
+				return exports;
+			}).catch((error: Error) => {
+				this.#extensionLoad = null;
+
+				throw error;
+			});
+		}
+
+		return this.#extensionLoad;
+	}
+
+	// The node is compared by identity: an untouched node keeps its object across transactions, while
+	// another selection, a removed node or a changed value all give a different one.
+	#isCurrent(token: number, node: Object): boolean
+	{
+		return token === this.#requestSeq
+			&& !this.#isDestroyed
+			&& !this.#editor.isDestroyed
+			&& this.#selectedDateNode()?.node === node;
+	}
+
+	#openOn(target: { pos: number, node: Object } | null): void
+	{
 		if (target === null)
 		{
 			return;
@@ -109,27 +194,28 @@ export class NoteDatePickerOwner
 		picker.show();
 	}
 
-	/**
-	 * Releases the calendar instance. The popup is cached by its own manager and would otherwise
-	 * outlive the document that opened it.
-	 */
-	destroy(): void
-	{
-		this.#picker?.destroy();
-		this.#picker = null;
-	}
-
-	#ensurePicker(): DatePicker
+	#ensurePicker(): Object
 	{
 		if (this.#picker !== null)
 		{
 			return this.#picker;
 		}
 
+		const { DatePicker, DatePickerEvent } = this.#extension;
 		this.#picker = new DatePicker({
 			type: 'date',
 			popupOptions: {
-				className: POPUP_CLASS,
+				className: NOTE_DATE_PICKER_POPUP_CLASS,
+				// An open calendar isolates the page behind it (ui.date-picker builds its focus trap
+				// with `isolateOutside`), and an isolated node takes no click at all - the move of the
+				// calendar from one date to another would never reach open(). The exception is the
+				// editor root and not the date nodes themselves: FocusTrap marks the siblings of every
+				// ancestor of an exception as inert, so an exception inside the root would put `inert`
+				// on the neighbouring paragraphs, ProseMirror would read that attribute change as a DOM
+				// edit and swap the date's NodeSelection for a TextSelection, and the pick would be lost.
+				focusTrap: {
+					outsideExceptionSelectors: ['.note-editor-prose'],
+				},
 			},
 		});
 
@@ -143,7 +229,7 @@ export class NoteDatePickerOwner
 		return this.#picker;
 	}
 
-	#preselect(picker: DatePicker, value: string | null): void
+	#preselect(picker: Object, value: string | null): void
 	{
 		[...picker.getSelectedDates()].forEach((date) => picker.deselectDate(date, { emitEvents: false, render: false }));
 		if (value !== null)

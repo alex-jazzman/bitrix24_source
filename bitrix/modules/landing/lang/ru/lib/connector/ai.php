@@ -10,5 +10,8 @@ $MESS['LANDING_CONNECTOR_AI_SITE_UNAVAILABLE_MESSAGE'] = 'Это доступн�
 
 $MESS['LANDING_CONNECTOR_AI_ALLOW_TITLE'] = 'Тексты и изображения в готовых блоках';
 $MESS['LANDING_CONNECTOR_AI_ALLOW_DESC_MSGVER_1'] = '#COPILOT_NAME# создаст или отредактирует тексты на вашем сайте, предложит идеи заголовков, поможет создать уникальные изображения внутри готовых блоков';
+$MESS['LANDING_CONNECTOR_AI_GROUP_DESC_AGENT'] = 'Создавайте и редактируйте сайты с Агентом Коворк/Код в считанные минуты.';
+$MESS['LANDING_CONNECTOR_AI_GROUP_TITLE_AGENT'] = 'Создание сайтов с Агентом Коворк/Код';
 $MESS['LANDING_CONNECTOR_AI_IMAGE_PROVIDER_TITLE'] = 'Выберите модель AI для создания изображений';
+$MESS['LANDING_CONNECTOR_AI_SITE_QUOTA_UNAVAILABLE_MESSAGE'] = 'Не удалось проверить AI-лимиты. [retry_link]Повторить попытку[/retry_link]';
 $MESS['LANDING_CONNECTOR_AI_TEXT_PROVIDER_TITLE'] = 'Выберите модель AI для создания текстов';

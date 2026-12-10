@@ -82,7 +82,8 @@ this.BX.Call.EngineProviders = this.BX.Call.EngineProviders || {};
 	function createLegacyCapabilities(util) {
 		return {
 			getUserLimit: () => util.getUserLimit(),
-			isWebRTCSupported: () => util.isWebRTCSupported()
+			isWebRTCSupported: () => util.isWebRTCSupported(),
+			isClassicChatCall: () => util.isLegacyCall(util.getConferenceProvider())
 		};
 	}
 

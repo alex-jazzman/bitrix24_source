@@ -1,0 +1,23 @@
+.disk-restrictions-onboarding {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-sm);
+}
+
+.disk-restrictions-onboarding__title {
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-xl);
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.disk-restrictions-onboarding__text {
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-lg);
+}
+
+.disk-restrictions-onboarding__action {
+	margin-top: var(--ui-space-stack-xs);
+}

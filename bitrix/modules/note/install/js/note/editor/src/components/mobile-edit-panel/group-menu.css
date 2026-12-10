@@ -1,0 +1,87 @@
+/* The list of a group: rows of 44 with an icon, a label and a check at the current one; 208 wide, put over its
+   button by the script, and scrolled when the screen is too low for all of it. */
+.note-mobile-group-menu {
+	position: absolute;
+	bottom: 100%;
+	left: 12px;
+	box-sizing: border-box;
+	width: 208px;
+	margin-bottom: 8px;
+	padding: 4px;
+	overflow-y: auto;
+	border-radius: var(--ui-border-radius-xl, 16px);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--note-mobile-edit-panel-shadow);
+	pointer-events: auto;
+}
+
+.note-mobile-group-menu__items {
+	display: flex;
+	flex-direction: column;
+}
+
+.note-mobile-group-menu__item {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 12px;
+	height: 44px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 10px;
+	background: none;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md, 15px);
+	line-height: 20px;
+	text-align: left;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.note-mobile-group-menu__item:active {
+	background: var(--ui-color-bg-content-secondary);
+}
+
+/* The current variant is lit the way the button of its group is. */
+.note-mobile-group-menu__item.--active {
+	background: color-mix(in srgb, var(--ui-color-accent-main-primary) 8%, transparent);
+}
+
+.note-mobile-group-menu__item.--active:active {
+	background: color-mix(in srgb, var(--ui-color-accent-main-primary) 16%, transparent);
+}
+
+.note-mobile-group-menu__item.--active .note-mobile-group-menu__icon {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.note-mobile-group-menu__icon {
+	display: inline-flex;
+	flex: none;
+	width: 24px;
+	height: 24px;
+	color: var(--ui-color-base-3);
+}
+
+.note-mobile-group-menu__label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.note-mobile-group-menu__item:disabled {
+	opacity: 0.3;
+	cursor: default;
+}
+
+.note-mobile-group-menu__check {
+	flex: none;
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.note-mobile-group-menu__item:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}

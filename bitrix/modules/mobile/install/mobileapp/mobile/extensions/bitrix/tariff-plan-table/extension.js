@@ -5,20 +5,9 @@ jn.define('tariff-plan-table', (require, exports, module) => {
 	const AppTheme = require('apptheme');
 	const { Loc } = require('loc');
 	const { BaseTariffPlanWindowComponent, openTariffPlanCheckout, BridgeEvent } = require('tariff-plan-checkout');
+	const { normalizeTableScenario, buildTableQuery } = require('tariff-plan-table/src/scenario');
 
 	const WINDOW_TITLE = Loc.getMessage('TARIFF_PLAN_TABLE_WINDOW_TITLE');
-	const TARIFF_FOCUS_UPSELL = 'upsell';
-
-	function tableUrlFor(tariffFocus)
-	{
-		let query = `theme=${encodeURIComponent(AppTheme.id || '')}`;
-		if (tariffFocus === TARIFF_FOCUS_UPSELL)
-		{
-			query += `&tariffFocus=${TARIFF_FOCUS_UPSELL}`;
-		}
-
-		return `${currentDomain}/mobile/bitrix24/index.php?${query}`;
-	}
 
 	/**
 	 * @typedef {import('./types').TariffPlanTableProps} TariffPlanTableProps
@@ -30,11 +19,11 @@ jn.define('tariff-plan-table', (require, exports, module) => {
 	 */
 	class TariffPlanTableComponent extends BaseTariffPlanWindowComponent
 	{
-		// The table URL is built from the allowlisted focus intent and current theme,
+		// The table URL is built from the allowlisted scenario and current theme,
 		// unlike checkout's URL supplied directly in props.
 		getUrl()
 		{
-			return tableUrlFor(this.props.tariffFocus);
+			return `${currentDomain}/mobile/bitrix24/index.php?${buildTableQuery(AppTheme.id || '', this.props)}`;
 		}
 
 		handleEvent({ name, payload })
@@ -53,10 +42,10 @@ jn.define('tariff-plan-table', (require, exports, module) => {
 
 	// parentWidget is required when the caller itself lives in an opened widget; entry
 	// points calling this directly pass nothing and open from PageManager.
-	function openTariffPlanTable({ parentWidget, tariffFocus } = {})
+	function openTariffPlanTable({ parentWidget, tariffSelection, purchaseAction, tariffFocus } = {})
 	{
 		const opener = parentWidget || PageManager;
-		const normalizedTariffFocus = tariffFocus === TARIFF_FOCUS_UPSELL ? TARIFF_FOCUS_UPSELL : null;
+		const scenario = normalizeTableScenario({ tariffSelection, purchaseAction, tariffFocus });
 
 		return opener.openWidget('layout', {
 			modal: true,
@@ -75,7 +64,9 @@ jn.define('tariff-plan-table', (require, exports, module) => {
 			widget.showComponent(new TariffPlanTableComponent({
 				layout: widget,
 				testId: 'tariff-plan-table',
-				tariffFocus: normalizedTariffFocus,
+				tariffSelection: scenario.tariffSelection,
+				purchaseAction: scenario.purchaseAction,
+				tariffFocus: scenario.tariffFocus,
 			}));
 		}).catch(console.error);
 	}

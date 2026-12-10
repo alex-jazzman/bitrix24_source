@@ -2,7 +2,7 @@
 (function (exports) {
 	'use strict';
 
-	const currentBaseline = {"date":"01.09.2026","versions":{"chrome":109,"edge":109,"firefox":115,"safari":16}};
+	const currentBaseline = {"date":"12.11.2026","versions":{"chrome":[124,0],"edge":[124,0],"firefox":[125,0],"safari":[17,4]}};
 
 	const DISMISS_KEY = 'bx-baseline-dismiss';
 	const ANALYTICS_KEY = 'bx-baseline-analytics-sent';
@@ -31,10 +31,23 @@
 			};
 		}
 	}
-	function msg(key) {
-		return typeof BX !== 'undefined' && BX.message && BX.message[key] || '';
+	function readMessagesBlocks(key) {
+		const blocks = document.querySelectorAll('script[type="extension/messages"]');
+		for (let i = blocks.length - 1; i >= 0; i--) {
+			try {
+				const messages = JSON.parse(blocks[i].textContent || '');
+				if (messages && typeof messages[key] === 'string') {
+					return messages[key];
+				}
+			} catch {
+			}
+		}
+		return '';
 	}
-	function detect() {
+	function msg(key) {
+		return typeof BX !== 'undefined' && BX.message && BX.message[key] || readMessagesBlocks(key);
+	}
+	function parseUserAgent() {
 		const uaData = navigator.userAgentData;
 		if (uaData && uaData.brands) {
 			for (let i = 0; i < uaData.brands.length; i++) {
@@ -76,20 +89,14 @@
 			};
 		}
 		if (/(?:CriOS|FxiOS)\//.test(ua)) {
-			const webkitVersion = ua.match(/Version\/(\d+)/) || ua.match(/(?:iPhone )?OS (\d+)[\d_]*/);
-			return webkitVersion ? {
-				name: 'safari',
-				version: Number(webkitVersion[1])
-			} : null;
+			const webkitVersion = ua.match(/Version\/(\d+)(?:\.(\d+))?/) || ua.match(/(?:iPhone )?OS (\d+)(?:_(\d+))?/);
+			return webkitVersion ? createSafariInfo(webkitVersion) : null;
 		}
 		const isChromiumBased = /Chrome\/|Chromium\//.test(ua);
-		if (!isChromiumBased && /Safari\//.test(ua)) {
-			const safariVersion = ua.match(/Version\/(\d+)/);
+		if (!isChromiumBased && !ua.includes('Android') && /Safari\//.test(ua)) {
+			const safariVersion = ua.match(/Version\/(\d+)(?:\.(\d+))?/);
 			if (safariVersion) {
-				return {
-					name: 'safari',
-					version: Number(safariVersion[1])
-				};
+				return createSafariInfo(safariVersion);
 			}
 		}
 		const chromium = ua.match(/Chrome\/(\d+)/);
@@ -100,6 +107,17 @@
 			};
 		}
 		return null;
+	}
+	function createSafariInfo(versionMatch) {
+		return {
+			name: 'safari',
+			version: Number(versionMatch[1]),
+			minor: Number(versionMatch[2] || 0)
+		};
+	}
+	function detect() {
+		const browser = parseUserAgent();
+		return browser && browser.version > 0 ? browser : null;
 	}
 	const DISCONTINUED_BROWSERS = new Set(['ie', 'edge_legacy']);
 	function computeStatus(browser) {
@@ -114,35 +132,54 @@
 		if (!minVersion) {
 			return 'unknown';
 		}
-		return browser.version < minVersion ? 'unsupported' : 'supported';
+		return isBelow(browser, minVersion) ? 'unsupported' : 'supported';
+	}
+	function isBelow(browser, [minMajor, minMinor]) {
+		if (browser.version !== minMajor) {
+			return browser.version < minMajor;
+		}
+		return (browser.minor || 0) < minMinor;
 	}
 	const DISMISS_TTL = 7 * 24 * 60 * 60 * 1000;
-	function isDismissed() {
+	function hasPlanMark(key, isFresh) {
 		try {
-			const raw = localStorage.getItem(DISMISS_KEY);
+			const raw = localStorage.getItem(key);
 			if (!raw) {
 				return false;
 			}
 			const data = JSON.parse(raw);
-			return data.plan === PLAN_KEY && Date.now() - data.ts < DISMISS_TTL;
+			return Boolean(data) && data.plan === PLAN_KEY && isFresh(data.ts);
 		} catch {
 			return false;
 		}
 	}
-	function dismiss() {
+	function isCurrentMonth(ts) {
+		const sent = new Date(ts);
+		const now = new Date();
+		return sent.getFullYear() === now.getFullYear() && sent.getMonth() === now.getMonth();
+	}
+	function setPlanMark(key) {
 		try {
-			localStorage.setItem(DISMISS_KEY, JSON.stringify({
+			localStorage.setItem(key, JSON.stringify({
 				plan: PLAN_KEY,
 				ts: Date.now()
 			}));
 		} catch {}
 	}
+	function isDismissed() {
+		return hasPlanMark(DISMISS_KEY, ts => Date.now() - ts < DISMISS_TTL);
+	}
+	function dismiss() {
+		setPlanMark(DISMISS_KEY);
+	}
 	function isAnalyticsSent() {
-		try {
-			return localStorage.getItem(ANALYTICS_KEY) === '1';
-		} catch {
-			return false;
+		return hasPlanMark(ANALYTICS_KEY, isCurrentMonth);
+	}
+	function getClientType() {
+		if (navigator.userAgent.includes('BitrixDesktop')) {
+			return 'desktop';
 		}
+		return isWebView() ? 'webview' : 'browser';
 	}
 	function sendAnalytics(result, settings) {
 		if (!settings.collectData || isAnalyticsSent()) {
@@ -157,10 +194,9 @@
 		params.set('st[category]', 'outdated_browser');
 		params.set('st[p1]', result.browser ? result.browser.name : 'unknown');
 		params.set('st[p2]', result.browser ? String(result.browser.version) : '0');
+		params.set('st[p3]', getClientType());
 		navigator.sendBeacon(`/_analytics/?${params}`);
-		try {
-			localStorage.setItem(ANALYTICS_KEY, '1');
-		} catch {}
+		setPlanMark(ANALYTICS_KEY);
 	}
 	function isWebView() {
 		if (typeof window.BXMobileApp !== 'undefined') {

@@ -17,6 +17,11 @@
 	// search box out of sight: the button that opens the list of items is the only node of such a field
 	// the keyboard reaches
 	const TAG_SELECTOR_BUTTON_SELECTOR = '.ui-tag-selector-add-button-caption';
+	// the dropzone of a file tile (lists.element.file-field): an input of ui.uploader.tile-widget that is the
+	// only control of such a field, the value lives in hidden inputs of the tile
+	const FILE_DROP_INPUT_SELECTOR = '[data-role="lists-file-field"] input.ui-tile-uploader-drop-input';
+	// keeps the description a dropzone had before it was marked invalid, to give it back on cleanup
+	const FILE_KEPT_DESCRIPTION_ATTR = 'data-lists-a11y-kept-describedby';
 	const GENERATED_ID_PREFIX = 'lists-element-creation-guide-a11y';
 	const STEP_HEADING_LEVEL = '2';
 	// the pass repeats on every mutation of the form, so an already processed node has to be skipped:
@@ -31,6 +36,8 @@
 	});
 
 	// a control of an erroneous field, resolved to the form of the step it belongs to
+
+	// the dropzones of the file tiles of a form, when the form has any
 
 	/**
 	 * The component requires the lists module only, bizproc stays optional for it. Without that module
@@ -150,6 +157,15 @@
 	}
 
 	/**
+	 * Speaks a change of the wizard that no move of the focus reports.
+	 */
+	function announce(message) {
+		if (main_core.Type.isStringFilled(message)) {
+			getA11yHelpers()?.announce(message);
+		}
+	}
+
+	/**
 	 * The wizard closes its slider right after a successful start, so the message has to outlive this
 	 * document: it is spoken by the live region of the top window. A polite message would be dropped
 	 * along the way, hence the assertive one.
@@ -162,12 +178,63 @@
 	}
 
 	/**
+	 * Marks the dropzone of a file tile the way the helpers mark a control of a field. The helpers find a
+	 * control by the name of the field, and a dropzone has no name, so the mark is put here.
+	 */
+	function markFileFieldInvalid(control, messageId) {
+		const describedBy = control.getAttribute('aria-describedby') ?? '';
+		if (!control.hasAttribute(FILE_KEPT_DESCRIPTION_ATTR)) {
+			main_core.Dom.attr(control, FILE_KEPT_DESCRIPTION_ATTR, describedBy);
+		}
+		const ids = describedBy.split(' ').filter(id => id !== '');
+		if (!ids.includes(messageId)) {
+			ids.push(messageId);
+		}
+		main_core.Dom.attr(control, {
+			'aria-invalid': 'true',
+			'aria-describedby': ids.join(' ')
+		});
+	}
+
+	/**
+	 * Has to run before the cleanup of the helpers: they take the mark off every control with aria-invalid,
+	 * and a dropzone they did not mark themselves would lose its whole description there - the keyboard hint
+	 * of the tile and the note of the requirement included.
+	 */
+	function clearFileFieldsInvalid(formRoot) {
+		formRoot.querySelectorAll(`[${FILE_KEPT_DESCRIPTION_ATTR}]`).forEach(control => {
+			const kept = control.getAttribute(FILE_KEPT_DESCRIPTION_ATTR);
+			main_core.Dom.attr(control, {
+				'aria-invalid': null,
+				'aria-describedby': kept === '' ? null : kept,
+				[FILE_KEPT_DESCRIPTION_ATTR]: null
+			});
+		});
+	}
+	function clearFormInvalidControls(formRoot, helpers) {
+		clearFileFieldsInvalid(formRoot);
+		helpers.clearInvalidControls(formRoot);
+	}
+
+	/**
+	 * Of two controls, the one that comes first in the document: the order the user walks the form in.
+	 */
+	function firstInDocument(first, second) {
+		if (!first || !second) {
+			return first ?? second ?? null;
+		}
+		return (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_PRECEDING) === 0 ? first : second;
+	}
+
+	/**
 	 * Takes the error mark off the controls of the step: cleaning the message container alone would
 	 * leave them with a description pointing at a node that no longer exists.
 	 */
 	function clearStepInvalidControls(stepNode) {
 		const helpers = getA11yHelpers();
-		getStepForms(stepNode).forEach(formRoot => helpers?.clearInvalidControls(formRoot));
+		if (helpers) {
+			getStepForms(stepNode).forEach(formRoot => clearFormInvalidControls(formRoot, helpers));
+		}
 	}
 
 	/**
@@ -184,26 +251,37 @@
 	 * on, and the alert carries the very text its live region announces at that moment, while the heading
 	 * would name a step that has not changed — the same speech a successful step change gives. The heading
 	 * is left as the last resort, for a step whose errors went to no alert node.
+	 *
+	 * A file tile keeps its value in hidden inputs under a name of its own, so a field shown as a tile has
+	 * no control by the name of the error: its dropzone is the control to mark and to focus. Nor is a
+	 * dropzone ever found as a required control left empty - its input holds no value whatever the tile
+	 * shows - so a required tile left without a file is looked up apart and weighed by its place in the form.
 	 */
-	function focusStepError(stepNode, fields, errorRegion, stepHeading) {
+	function focusStepError(stepNode, fields, errorRegion, stepHeading, fileFields = null) {
 		const helpers = getA11yHelpers();
 		if (helpers) {
 			const forms = getStepForms(stepNode);
-			forms.forEach(formRoot => helpers.clearInvalidControls(formRoot));
+			forms.forEach(formRoot => clearFormInvalidControls(formRoot, helpers));
 			let target = null;
 			fields.forEach(({
 				formRoot,
 				name,
 				messageId
 			}) => {
-				const marked = helpers.markInvalidControls(formRoot, [{
+				let marked = helpers.markInvalidControls(formRoot, [{
 					name,
 					messageId
 				}]);
+				if (!marked) {
+					marked = fileFields?.findByName(formRoot, name) ?? null;
+					if (marked) {
+						markFileFieldInvalid(marked, messageId);
+					}
+				}
 				target ??= marked;
 			});
 			forms.forEach(formRoot => {
-				target ??= helpers.findUnfilledRequiredControl(formRoot);
+				target ??= firstInDocument(helpers.findUnfilledRequiredControl(formRoot), fileFields?.findUnfilledRequired(formRoot));
 			});
 			target?.focus();
 		}
@@ -279,6 +357,7 @@
 			});
 			this.#markRequiredControls(formRoot);
 			this.#nameTagSelectorButtons(formRoot);
+			this.#nameFileDropzones(formRoot);
 			this.#activateCalendarIcons(stepNode, helpers);
 		}
 
@@ -336,6 +415,10 @@
 		 * The list of required fields is not passed to the bundle: the form names an element field
 		 * as FIELD_ID[key][VALUE], while the server knows FIELD_ID only. The label cell of the row
 		 * is the single mark that works for element fields, process parameters and constants alike.
+		 *
+		 * The dropzone of a file tile is left out: Chrome exposes it as a button, where aria-required is not
+		 * allowed, and its input stays empty whatever the tile holds, so a filled tile would pass for an empty
+		 * required field. The tile puts the requirement into the description of its dropzone itself.
 		 */
 		#markRequiredControls(formRoot) {
 			formRoot.querySelectorAll(ROW_SELECTOR).forEach(row => {
@@ -348,7 +431,9 @@
 					return;
 				}
 				valueCell.querySelectorAll(CONTROL_SELECTOR).forEach(control => {
-					main_core.Dom.attr(control, 'aria-required', 'true');
+					if (!control.matches(FILE_DROP_INPUT_SELECTOR)) {
+						main_core.Dom.attr(control, 'aria-required', 'true');
+					}
 				});
 			});
 		}
@@ -375,6 +460,30 @@
 				});
 			});
 		}
+
+		/**
+		 * Names the dropzone of a file tile by the label cell of its row. The dropzone has a label of its own -
+		 * the invitation to drop a file - so the naming pass of the helpers passes it by, and every dropzone of
+		 * the step used to be called the same. Both labels are referenced, the row ahead of the dropzone: the
+		 * text seen on the dropzone has to stay part of its name. The tile mounts the dropzone anew with every
+		 * remount of its Vue application, so a node already named is the only one skipped.
+		 */
+		#nameFileDropzones(formRoot) {
+			formRoot.querySelectorAll(ROW_SELECTOR).forEach(row => {
+				const labelCell = row.querySelector(LABEL_CELL_SELECTOR);
+				const valueCell = row.querySelector(VALUE_CELL_SELECTOR);
+				if (!labelCell || !valueCell) {
+					return;
+				}
+				valueCell.querySelectorAll(FILE_DROP_INPUT_SELECTOR).forEach(control => {
+					if (control.hasAttribute('aria-labelledby')) {
+						return;
+					}
+					const ownLabels = [...(control.labels ?? [])].map(label => ensureId(label));
+					main_core.Dom.attr(control, 'aria-labelledby', [ensureId(labelCell), ...ownLabels].join(' '));
+				});
+			});
+		}
 	}
 
 	const namespace = main_core.Reflection.namespace('BX.Lists.Component');
@@ -382,6 +491,9 @@
 	const BP_STATE_FORM_NAME = 'lists_element_creation_guide_bp';
 	const BP_STATE_CONSTANTS_FORM_NAME = 'lists_element_creation_guide_bp_constants';
 	const AJAX_COMPONENT = 'bitrix:lists.element.creation_guide';
+	const FILE_FIELD_NAMESPACE = 'BX.Lists.Element.FileField';
+	// the names of the marker and of the values of a file tile (NAME-01): the tiles are compared by their snapshots
+	const FILE_TILE_FIELD_PREFIX = 'LISTS_FILE_TILE';
 	const CLOSE_SLIDER_AFTER_SECONDS = 1;
 	const MIN_STEPS_COUNT = 2;
 
@@ -405,7 +517,12 @@
 		[STEPS.STATUS]: 'LISTS_ELEMENT_CREATION_GUIDE_CMP_STEP_STATUS'
 	});
 	const ERRORS = Object.freeze({
-		NETWORK_ERROR: 'LISTS_ELEMENT_CREATION_GUIDE_CMP_NETWORK_ERROR'
+		NETWORK_ERROR: 'LISTS_ELEMENT_CREATION_GUIDE_CMP_NETWORK_ERROR',
+		FILE_UPLOADING: 'LISTS_ELEMENT_CREATION_GUIDE_CMP_FILE_UPLOADING'
+	});
+	const FILE_UPLOAD_STATE_MESSAGES = Object.freeze({
+		BUSY: 'LISTS_ELEMENT_CREATION_GUIDE_CMP_FILE_UPLOAD_BUSY',
+		READY: 'LISTS_ELEMENT_CREATION_GUIDE_CMP_FILE_UPLOAD_READY'
 	});
 	const ERROR_MESSAGE_ID_PREFIX = `${HTML_ELEMENT_ID}-error`;
 	const ERROR_REGION_TEST_ID = `${HTML_ELEMENT_ID}-error-alert`;
@@ -444,6 +561,17 @@
 		return nodes.flatMap((node, index) => index === 0 ? [node] : [main_core.Tag.render`<br>`, node]);
 	}
 
+	// the part of the lists.element.file-field facade the wizard relies on
+
+	/**
+	 * The server loads lists.element.file-field together with the file tiles it draws, and a form without
+	 * tiles goes without it, so the extension is looked up instead of being imported.
+	 */
+	function getFileFieldGroup(root) {
+		const facade = main_core.Reflection.getClass(FILE_FIELD_NAMESPACE);
+		return main_core.Type.isFunction(facade?.getFileFieldGroup) ? facade.getFileFieldGroup(root) : null;
+	}
+
 	// the container a message goes to, together with the mark of the alert region of that container
 
 	class ElementCreationGuide {
@@ -466,6 +594,11 @@
 		#isLoading = false;
 		#stepsEnterTime = new Map();
 		#formData;
+		// the tile values of each form #formData is taken from, as they were at that moment
+		#fileFieldSnapshots = new Map();
+		#fileFields = null;
+		// the button moving the wizard on the focus stood on when an upload took it out of reach
+		#busyFocusedButton = null;
 		#messageBox;
 		#canClose = false;
 		#formsA11y = new StepFormsA11y({
@@ -488,6 +621,10 @@
 			}
 			this.#canUserTuningStates = main_core.Type.isBoolean(props.canUserTuningStates) ? props.canUserTuningStates : false;
 			this.#startTime = Math.round(Date.now() / 1000);
+			this.#fileFields = getFileFieldGroup(document);
+			this.#fileFields?.subscribe({
+				onUploadingChange: this.#handleFileUploadingChange.bind(this)
+			});
 			this.#setCurrentStep(STEPS.DESCRIPTION);
 			this.#fillSteps(props);
 			this.#markNavigationButtons();
@@ -662,6 +799,7 @@
 				this.#addNotTunedConstantsHint(createButton);
 				this.#addNotTunedConstantsHint(nextButton);
 			}
+			this.#disableSubmitWhileUploading();
 			if (this.#currentStep === STEPS.STATUS) {
 				main_core.Dom.remove(backButton);
 				main_core.Dom.remove(nextButton);
@@ -672,6 +810,75 @@
 				this.#removeWaitFromButton(nextButton);
 				this.#removeWaitFromButton(createButton);
 			}, 100);
+		}
+
+		/**
+		 * A file still uploading has no value for the form to send yet. The buttons come back once it is
+		 * uploaded, unless a request of the wizard is running: its end brings them back.
+		 *
+		 * A disabled button leaves the Tab order without a word of why, so the wizard says so when the buttons
+		 * go out of reach and when they come back. The focus a disabled button held falls to the body of the
+		 * document, so the button is remembered and takes the focus back once it is at hand again - unless the
+		 * focus has gone on to another node meanwhile.
+		 */
+		#handleFileUploadingChange(uploading) {
+			if (this.#isLoading || this.#currentStep === STEPS.STATUS) {
+				this.#busyFocusedButton = null;
+				return;
+			}
+			if (uploading) {
+				this.#busyFocusedButton = this.#getFocusedSubmitButton();
+			}
+			this.#toggleButtons();
+			announce(main_core.Loc.getMessage(uploading ? FILE_UPLOAD_STATE_MESSAGES.BUSY : FILE_UPLOAD_STATE_MESSAGES.READY));
+			if (!uploading) {
+				this.#restoreSubmitButtonFocus();
+			}
+		}
+		#getFocusedSubmitButton() {
+			const focused = document.activeElement;
+			const buttons = [document.getElementById(`${HTML_ELEMENT_ID}-next-button`), document.getElementById(`${HTML_ELEMENT_ID}-create-button`)];
+			return buttons.find(button => main_core.Type.isDomNode(button) && button.contains(focused)) ?? null;
+		}
+		#restoreSubmitButtonFocus() {
+			const button = this.#busyFocusedButton;
+			this.#busyFocusedButton = null;
+			if (!button || button.hasAttribute('disabled') || main_core.Dom.hasClass(button, '--hidden') || hasFocusedElement()) {
+				return;
+			}
+			button.focus();
+		}
+		#disableSubmitWhileUploading() {
+			if (this.#isFileUploading()) {
+				this.#disableButton(document.getElementById(`${HTML_ELEMENT_ID}-next-button`));
+				this.#disableButton(document.getElementById(`${HTML_ELEMENT_ID}-create-button`));
+			}
+		}
+		#isFileUploading() {
+			return this.#fileFields?.isUploading() === true;
+		}
+
+		/**
+		 * The buttons are disabled for the time of an upload already, this is the guard of the call itself.
+		 * The message is about no control, so the focus goes to the message: #showErrors would send the focus
+		 * of an error without a field key to a required field left empty.
+		 */
+		#rejectWhileFileUploading() {
+			if (!this.#isFileUploading()) {
+				return false;
+			}
+			this.#cleanErrors();
+			const {
+				errorRegion
+			} = this.#renderErrors([{
+				code: 'FILE_UPLOADING',
+				message: '',
+				customData: null
+			}]);
+			errorRegion?.focus({
+				preventScroll: true
+			});
+			return true;
 		}
 		#isFirstStep() {
 			return this.#currentStep === STEPS.DESCRIPTION;
@@ -991,7 +1198,7 @@
 			`, currentStep.contentNode);
 		}
 		next() {
-			if (this.#isLoading || this.#isLastStep()) {
+			if (this.#isLoading || this.#isLastStep() || this.#rejectWhileFileUploading()) {
 				return;
 			}
 			if (!this.#formData) {
@@ -999,6 +1206,7 @@
 				this.#formData = form ? new FormData(form) : new FormData();
 				this.#appendSectionFormData(this.#formData);
 				this.#appendBPFormData(this.#formData);
+				this.#fileFieldSnapshots = this.#takeFileFieldSnapshots();
 			}
 			const currentStep = this.#getCurrentStep();
 			const nextStep = this.#steps[this.#currentStepIndex + 1];
@@ -1168,7 +1376,7 @@
 			this.#toggleButtons();
 		}
 		async create() {
-			if (this.#isLoading || !this.#isLastStep() || this.#currentStep === STEPS.CONSTANTS && !this.#canUserTuningStates) {
+			if (this.#isLoading || !this.#isLastStep() || this.#currentStep === STEPS.CONSTANTS && !this.#canUserTuningStates || this.#rejectWhileFileUploading()) {
 				return;
 			}
 			if (this.#currentStep === STEPS.CONSTANTS) {
@@ -1378,7 +1586,12 @@
 					});
 				}
 			});
-			focusStepError(currentStep.contentNode, fields, errorRegion, currentStep.headingNode);
+			focusStepError(currentStep.contentNode, fields, errorRegion, currentStep.headingNode,
+			// the group of the form: constants and parameters of a template share their keys too
+			{
+				findByName: (formRoot, name) => getFileFieldGroup(formRoot)?.getFocusTarget(name) ?? null,
+				findUnfilledRequired: formRoot => getFileFieldGroup(formRoot)?.getUnfilledRequiredTarget() ?? null
+			});
 		}
 
 		// constants and parameters of a template are two different forms naming their controls alike
@@ -1409,6 +1622,7 @@
 		#finishLoading() {
 			this.#isLoading = false;
 			this.#enableAllButtons();
+			this.#disableSubmitWhileUploading();
 		}
 		#enableAllButtons() {
 			for (const button of document.getElementsByClassName('ui-btn')) {
@@ -1447,12 +1661,19 @@
 			if (!this.#formData) {
 				return false;
 			}
+			if (this.#isFileUploading() || this.#isFileFieldsChanged()) {
+				return true;
+			}
 			const form = document.forms.form_lists_element_creation_guide_element;
 			const formData = form ? new FormData(form) : new FormData();
 			this.#appendSectionFormData(formData);
 			this.#appendBPFormData(formData);
 			const originFormData = Object.fromEntries(this.#formData.entries());
 			for (const [key, value] of formData.entries()) {
+				// a removed tile leaves no entry to compare, so the tiles are compared by their snapshots
+				if (key.startsWith(FILE_TILE_FIELD_PREFIX)) {
+					continue;
+				}
 				if (main_core.Type.isFile(value)) {
 					if (!this.checkEqualFileField(value, originFormData[key])) {
 						return true;
@@ -1462,6 +1683,25 @@
 				}
 			}
 			return false;
+		}
+
+		/**
+		 * The forms #formData is taken from, and not the whole document: the constants are saved on a step
+		 * of their own, the same way their other fields are left out of the comparison.
+		 */
+		#takeFileFieldSnapshots() {
+			const snapshots = new Map();
+			const forms = [document.forms.form_lists_element_creation_guide_element, ...this.#templateIds.map(id => document.forms[`form_${BP_STATE_FORM_NAME}_${id}`])];
+			forms.forEach(form => {
+				const group = form ? getFileFieldGroup(form) : null;
+				if (group) {
+					snapshots.set(form, group.getSnapshot());
+				}
+			});
+			return snapshots;
+		}
+		#isFileFieldsChanged() {
+			return [...this.#fileFieldSnapshots].some(([form, snapshot]) => getFileFieldGroup(form)?.isSnapshotChanged(snapshot) === true);
 		}
 		checkEqualFileField(fileFieldA, fileFieldB) {
 			if (!fileFieldB) {

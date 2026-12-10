@@ -37,11 +37,48 @@ class CheckList extends Controller
 			new ExactParameter(
 				Nodes::class,
 				'nodes',
-				function(string $className, array $nodes = []) {
+				function(string $className, int $taskId, array $nodes = []) {
 
-					$items = [];
-					foreach ($nodes as $id => $item)
+					// the closure runs before the action body, so the addressed task is checked here,
+					// ahead of the items checked against it
+					if ($taskId <= 0)
 					{
+						return $this->buildErrorResponse('Wrong task');
+					}
+
+					// a task the caller may not read is refused the same way its foreign items are,
+					// so the errors of the response tell the two apart no more
+					if (!TaskAccessController::can($this->userId, ActionDictionary::ACTION_TASK_READ, $taskId))
+					{
+						return $this->buildErrorResponse('Access denied');
+					}
+
+					$ids = array_values(array_filter(array_map(static fn($item) => (int)($item['ID'] ?? 0), $nodes)));
+					if ($ids)
+					{
+						$ownItems = TaskCheckListFacade::getList(['ID'], ['TASK_ID' => $taskId, 'ID' => $ids]);
+						foreach ($ids as $itemId)
+						{
+							if (!isset($ownItems[$itemId]))
+							{
+								// the action declares non-nullable nodes, so null makes the binder reject the call
+								return $this->buildErrorResponse('Access denied');
+							}
+						}
+					}
+
+					$itemsByNodeId = [];
+					foreach ($nodes as $item)
+					{
+						if (
+							!is_array($item)
+							|| !is_scalar($item['NODE_ID'] ?? null)
+							|| (string)$item['NODE_ID'] === ''
+						)
+						{
+							return $this->buildErrorResponse('Access denied');
+						}
+
 						$item['ID'] = ((int)($item['ID'] ?? null) === 0 ? null : (int)$item['ID']);
 
 						$item['IS_COMPLETE'] = (
@@ -53,12 +90,16 @@ class CheckList extends Controller
 							|| ((int)$item['IS_IMPORTANT'] > 0)
 						);
 
-						$items[$item['NODE_ID']] = $item;
-						unset($items[$id]);
+						$itemsByNodeId[$item['NODE_ID']] = $item;
+					}
+
+					if (count($itemsByNodeId) !== count($nodes))
+					{
+						return $this->buildErrorResponse('Access denied');
 					}
 
 					/** @var $className Nodes */
-					$nodes = $className::createFromArray($items);
+					$nodes = $className::createFromArray($itemsByNodeId);
 					$nodes->validate();
 
 					return $nodes;
@@ -76,12 +117,7 @@ class CheckList extends Controller
 	 */
 	public function saveAction(int $taskId, Nodes $nodes): ?array
 	{
-		if ($taskId <= 0)
-		{
-			return $this->buildErrorResponse('Wrong task');
-		}
-
-		if (!TaskAccessController::can($this->userId, ActionDictionary::ACTION_CHECKLIST_SAVE, $taskId, $nodes->toArray()))
+		if (!TaskCheckListFacade::canMerge($taskId, $this->userId, $nodes->toArray()))
 		{
 			return $this->buildErrorResponse('Access denied');
 		}

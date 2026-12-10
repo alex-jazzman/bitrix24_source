@@ -1,0 +1,24 @@
+/* A link by affordance, a button by role: it opens a popup and navigates nowhere. */
+.disk-docked-uploader-status-banner__link {
+	padding: 0;
+	border: none;
+	background: none;
+	cursor: pointer;
+	transition: color 200ms ease;
+}
+
+/* Two classes on purpose: the typography component paints its own text color, and this
+   rule has to outweigh it without reaching into the design system's own class. */
+.disk-docked-uploader-status-banner__link .disk-docked-uploader-status-banner__link-text {
+	color: var(--ui-color-accent-main-link);
+}
+
+.disk-docked-uploader-status-banner__link:hover .disk-docked-uploader-status-banner__link-text {
+	text-decoration: underline;
+}
+
+.disk-docked-uploader-status-banner__link:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}

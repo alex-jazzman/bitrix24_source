@@ -10,6 +10,7 @@ type FolderSourceItemProps = {
 	description: string,
 	enabled: boolean,
 	togglable: boolean,
+	lockReason?: string,
 	isLast?: boolean,
 	onToggle?: (folderId: number) => void,
 };

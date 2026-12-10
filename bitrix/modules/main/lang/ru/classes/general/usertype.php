@@ -14,4 +14,5 @@ $MESS["USER_TYPE_TABLE_CREATION_ERROR"] = "Ошибка создания таб�
 $MESS["USER_TYPE_ADD_ERROR"] = "Ошибка добавления #FIELD_NAME# для объекта #ENTITY_ID#.";
 $MESS["USER_TYPE_UPDATE_ERROR"] = "Ошибка редактирования #FIELD_NAME# для объекта #ENTITY_ID#.";
 $MESS["USER_TYPE_DELETE_ERROR"] = "Ошибка удаления #FIELD_NAME# для объекта #ENTITY_ID#.";
+$MESS['USER_TYPE_FIELD_VALUE_TYPE_INVALID'] = 'Неверный тип значения поля #FIELD_NAME#.';
 ?>

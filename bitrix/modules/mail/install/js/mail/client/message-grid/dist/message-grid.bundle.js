@@ -1645,7 +1645,12 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			}
 		},
 		template: `
-		<span class="mail-message-grid-avatar" :class="modifierClass" :style="boxStyle" :data-testid="avatar.protected ? 'mail-list-sender-avatar-protected' : null">{{ initials }}<img
+		<span
+			class="mail-message-grid-avatar"
+			:class="modifierClass"
+			:style="boxStyle"
+			:data-testid="avatar.protected ? 'mail-list-sender-avatar-protected' : 'mail-list-sender-avatar'"
+		>{{ initials }}<img
 				v-if="avatar.protected && loadedSrc && !imageFailed"
 				class="mail-message-grid-avatar__image"
 				:src="loadedSrc"

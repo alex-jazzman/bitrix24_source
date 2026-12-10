@@ -1,0 +1,3 @@
+<?php
+$MESS['CRM_SETTINGS_HUB_AUTOMATIONLEAD_AUTOMATION_UNAVAILABLE'] = 'Автоматизация недоступна.';
+$MESS['CRM_SETTINGS_HUB_AUTOMATIONLEAD_ROBOTS_TOOL_OFF'] = 'Инструмент роботов выключен.';

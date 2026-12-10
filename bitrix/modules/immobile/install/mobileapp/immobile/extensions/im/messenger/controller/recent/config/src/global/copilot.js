@@ -4,10 +4,16 @@
 jn.define('im/messenger/controller/recent/config/src/global/copilot', (require, exports, module) => {
 	const {
 		DialogType,
+		NavigationTabId,
 		RecentTab,
 		ChatSearchSelectorSection,
 	} = require('im/messenger/const');
 	const { openChatCreateByActiveRecentTab, openCopilotDraftChatOnEmpty } = require('im/messenger/lib/open-chat-create');
+	const {
+		createFolderScopedServerLoad,
+		withFolderId,
+	} = require('im/messenger/controller/recent/config/src/lib/folder-scope');
+	const { createActiveCallServiceConfig } = require('im/messenger/controller/recent/config/src/lib/active-call');
 	const { RecentServiceName } = require('im/messenger/controller/recent/const');
 
 	const CopilotConfig = {
@@ -18,19 +24,19 @@ jn.define('im/messenger/controller/recent/config/src/global/copilot', (require, 
 			},
 			[RecentServiceName.databaseLoad]: {
 				extension: 'im/messenger/controller/recent/service/database-load/common',
-				props: {
+				props: withFolderId(NavigationTabId.copilot, {
 					savePageAction: 'recentModel/setCopilot',
 					filter: {
 						dialogTypes: [DialogType.copilot],
 						parentChatId: 0,
 						limit: 50,
 					},
-				},
+				}),
 			},
-			[RecentServiceName.serverLoad]: {
+			[RecentServiceName.serverLoad]: createFolderScopedServerLoad(NavigationTabId.copilot, {
 				extension: 'im/messenger/controller/recent/service/server-load/copilot',
 				props: {},
-			},
+			}),
 			[RecentServiceName.floatingButton]: {
 				extension: 'im/messenger/controller/recent/service/floating-button/common',
 				props: {
@@ -59,11 +65,11 @@ jn.define('im/messenger/controller/recent/config/src/global/copilot', (require, 
 			},
 			[RecentServiceName.render]: {
 				extension: 'im/messenger/controller/recent/service/render/common',
-				props: {
-					sections: ['pinned', 'general'],
+				props: withFolderId(NavigationTabId.copilot, {
+					sections: ['call', 'pinned', 'general'],
 					defaultSection: 'general',
 					convertorExtension: 'im/messenger/controller/recent/service/render/lib/convertor/common',
-				},
+				}),
 			},
 			[RecentServiceName.vuex]: {
 				extension: 'im/messenger/controller/recent/service/vuex/copilot',
@@ -77,6 +83,7 @@ jn.define('im/messenger/controller/recent/config/src/global/copilot', (require, 
 				extension: 'im/messenger/controller/recent/service/select/common',
 				props: {},
 			},
+			[RecentServiceName.activeCall]: createActiveCallServiceConfig(),
 		},
 	};
 

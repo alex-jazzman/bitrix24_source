@@ -1,8 +1,13 @@
 <?php
+use Bitrix\Bizproc\Public\Dto\ManualStartContext;
+use Bitrix\Bizproc\Public\Service\WorkflowTemplate\ManualStartPolicyService;
+use Bitrix\Bizproc\Starter\Enum\ManualStartSurface;
 use Bitrix\Disk\Configuration;
 use Bitrix\Disk\Document\LocalDocumentController;
 use Bitrix\Disk\Driver;
+use Bitrix\Disk\UrlManager;
 use Bitrix\Disk\Integration\Bitrix24Manager;
+use Bitrix\Disk\Internal\Service\ExternalLink\ExternalLinkAccessService;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkAccessService;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkUrl;
 use Bitrix\Disk\Internals\DiskComponent;
@@ -12,6 +17,7 @@ use Bitrix\Disk\TypeFile;
 use Bitrix\Disk\Ui\FileAttributes;
 use Bitrix\Disk\Ui\Icon;
 use Bitrix\Disk\Uf;
+use Bitrix\Disk\UserConfiguration;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Engine\Contract\Controllerable;
 use Bitrix\Main\Localization\Loc;
@@ -30,6 +36,7 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 	const ERROR_COULD_NOT_FIND_VERSION = 'DISK_FV_22003';
 
 	protected ExternalLinkProvider $externalLinkProvider;
+	protected ExternalLinkAccessService $externalLinkAccessService;
 	protected UnifiedLinkAccessService $unifiedLinkAccessService;
 	protected UnifiedLinkUrl $unifiedLinkUrl;
 	/** @var \Bitrix\Disk\File */
@@ -48,6 +55,7 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 
 		$serviceLocator = ServiceLocator::getInstance();
 		$this->externalLinkProvider = $serviceLocator->get(ExternalLinkProvider::class);
+		$this->externalLinkAccessService = $serviceLocator->get(ExternalLinkAccessService::class);
 		$this->unifiedLinkAccessService = $serviceLocator->get(UnifiedLinkAccessService::class);
 		$this->unifiedLinkUrl = $serviceLocator->get(UnifiedLinkUrl::class);
 	}
@@ -74,6 +82,13 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 	protected function processBeforeAction($actionName)
 	{
 		parent::processBeforeAction($actionName);
+
+		if (!$this->hasFileParameter())
+		{
+			$this->showAccessDenied();
+			return false;
+		}
+
 		$this->findFile();
 
 		if (!$this->file)
@@ -114,9 +129,10 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 			return $this;
 		}
 
-		if(!isset($this->arParams['FILE_ID']))
+		// A page of a foreign personal disk whose path is no file comes without FILE_ID and is refused.
+		if (!isset($this->arParams['FILE_ID']))
 		{
-			throw new \Bitrix\Main\ArgumentException('FILE_ID required');
+			return $this;
 		}
 		$this->arParams['FILE_ID'] = (int)$this->arParams['FILE_ID'];
 		if($this->arParams['FILE_ID'] <= 0)
@@ -199,10 +215,15 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 			$externalLinkData['DEATH_TIME_TIMESTAMP'] = $externalLink->hasDeathTime()? $externalLink->getDeathTime()->getTimestamp() : null;
 			$externalLinkData['DEATH_TIME'] = $externalLink->hasDeathTime()? $externalLink->getDeathTime()->toString() : null;
 
-			$externalLinkData['LINK'] = Driver::getInstance()->getUrlManager()->getPublicExternalLink(
-				object: $this->file,
-				hash: $externalLink->getHash(),
-			);
+			$externalLinkData['LINK'] = '';
+			if ($this->canHandOutExternalLink())
+			{
+				$externalLinkData['LINK'] = $urlManager->getCopyablePublicExternalLinkForConsumer(
+					$externalLink,
+					UrlManager::PUBLIC_LINK_CONSUMER_UNMARKED_COPY,
+					$this->file,
+				);
+			}
 		}
 
 		$createdByLink = \CComponentEngine::makePathFromTemplate($this->arParams['PATH_TO_USER'], array("user_id" => $this->file->getCreatedBy()));
@@ -212,7 +233,7 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 		{
 			$viewFile = CComponentEngine::makePathFromTemplate($this->arParams['PATH_TO_FILE_VIEW'], array(
 				'FILE_ID' => $this->file->getId(),
-				'FILE_PATH' => $this->arParams['RELATIVE_PATH'],
+				'FILE_PATH' => $this->encodePathSegments((string)$this->arParams['RELATIVE_PATH']),
 			));
 		}
 		else
@@ -257,11 +278,12 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 			->setUnifiedLinkOptions([
 				'noRedirect' => true,
 			])
+			->setMarkdownTabAllowed()
 		;
 
 		if ($canUpdate && \Bitrix\Disk\Document\DocumentHandler::isEditable($this->file->getExtension()))
 		{
-			if ($this->file->supportsUnifiedLink())
+			if ($this->file->supportsUnifiedLink() && !UserConfiguration::isSetLocalDocumentService())
 			{
 				$editUnifiedLink = $urlManager->getUnifiedEditLink($this->file);
 				$attr
@@ -278,12 +300,14 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 			else
 			{
 				$documentName = \CUtil::JSEscape($this->file->getName());
+				$editUls = $this->isViewByUnifiedLink ? $uls : null;
+				$editUlsJs = \CUtil::JSEscape($editUls ?? '');
 				$items = [];
 				foreach ($this->getDocumentHandlersForEditingFile() as $handlerData)
 				{
 					$items[] = [
 						'text' => $handlerData['name'],
-						'onclick' => "BX.Disk.Viewer.Actions.runActionEdit({name: '{$documentName}', objectId: {$this->file->getId()}, serviceCode: '{$handlerData['code']}'})",
+						'onclick' => "BX.Disk.Viewer.Actions.runActionEdit({name: '{$documentName}', objectId: {$this->file->getId()}, serviceCode: '{$handlerData['code']}', uls: '{$editUlsJs}'})",
 					];
 				}
 				$attr->addAction([
@@ -292,6 +316,7 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 					'params' => [
 						'objectId' => $this->file->getId(),
 						'name' => $documentName,
+						'uls' => $editUls,
 					],
 					'items' => $items,
 				]);
@@ -385,6 +410,8 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 			),
 			'CAN_UPDATE' => $canUpdate,
 			'CAN_DELETE' => $this->file->canDelete($securityContext),
+			// The markDeleted endpoint checks direct rights only, without unified link.
+			'CAN_MARK_DELETED' => $this->file->canMarkDeleted($this->storage->getCurrentUserSecurityContext()),
 			'CAN_RESTORE' => $this->file->canRestore($securityContext),
 			'CAN_SHARE' => $this->file->canShare($securityContext) && Bitrix24Manager::isFeatureEnabled('disk_file_sharing'),
 			'CAN_CHANGE_RIGHTS' => $this->file->canChangeRights($securityContext),
@@ -558,13 +585,21 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 		);
 	}
 
+	/**
+	 * Encodes each segment of the relative path for a URL: a name like "100% done.pdf" must not break the link.
+	 */
+	private function encodePathSegments(string $path): string
+	{
+		return implode('/', array_map('rawurlencode', explode('/', $path)));
+	}
+
 	protected function processActionShowBp()
 	{
 		$this->application->setTitle(htmlspecialcharsbx($this->storage->getProxyType()->getTitleForCurrentUser()));
 
 		$viewFile = CComponentEngine::makePathFromTemplate($this->arParams['PATH_TO_FILE_VIEW'], array(
 			'FILE_ID' => $this->file->getId(),
-			'FILE_PATH' => $this->arParams['RELATIVE_PATH'],
+			'FILE_PATH' => $this->encodePathSegments((string)$this->arParams['RELATIVE_PATH']),
 		));
 
 		$isBpStarterExists = Loader::includeModule('bizproc') && class_exists(\Bitrix\Bizproc\Starter\Starter::class);
@@ -626,6 +661,14 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 		$this->includeComponentTemplate('bp');
 	}
 
+	private function hasFileParameter(): bool
+	{
+		return
+			(isset($this->arParams['FILE']) && $this->arParams['FILE'] instanceof \Bitrix\Disk\File)
+			|| isset($this->arParams['FILE_ID'])
+		;
+	}
+
 	protected function findFile()
 	{
 		if (isset($this->arParams['FILE']) && $this->arParams['FILE'] instanceof \Bitrix\Disk\File)
@@ -646,6 +689,18 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 	protected function getExternalLink()
 	{
 		return $this->externalLinkProvider->getForUse($this->file->getRealObjectId());
+	}
+
+	/**
+	 * The address of an existing link is its secret: it goes to the page only for a user who may manage
+	 * the link. The tariff limits the creation of a link, not the reading of an existing one.
+	 */
+	private function canHandOutExternalLink(): bool
+	{
+		return
+			$this->externalLinkAccessService->isExternalLinkEnabledOnPortal()
+			&& $this->externalLinkAccessService->canManageExternalLink($this->file, $this->isViewByUnifiedLink)
+		;
 	}
 
 	protected function getBreadcrumbs()
@@ -669,25 +724,45 @@ class CDiskFileViewComponent extends DiskComponent implements Controllerable, Si
 		return $crumbs;
 	}
 
+	private function hasManualStartRight(array $documentType): bool
+	{
+		return
+			Loader::includeModule('bizproc')
+			&& method_exists(ManualStartPolicyService::class, 'hasAnyManualStartRight')
+			&& (new ManualStartPolicyService())->hasAnyManualStartRight(
+				(int)$this->getUser()->getId(),
+				$documentType,
+				ManualStartContext::webEntry(Driver::INTERNAL_MODULE_ID, ManualStartSurface::DiskFile),
+			)
+		;
+	}
+
 	protected function showBizProc($documentData)
 	{
-		$this->arResult['BIZPROC_PERMISSION'] = array();
-		$this->arResult['BIZPROC_PERMISSION']['START'] = CBPDocument::canUserOperateDocument(
+		$canStartByDocumentRight = CBPDocument::canUserOperateDocument(
 			CBPCanUserOperateOperation::StartWorkflow,
 			$this->getUser()->getId(),
 			$documentData['DISK']['DOCUMENT_ID']
 		);
+		$this->arResult['BIZPROC_PERMISSION'] = array();
+		$this->arResult['BIZPROC_PERMISSION']['START'] =
+			$canStartByDocumentRight
+			|| $this->hasManualStartRight($documentData['DISK']['DOCUMENT_TYPE'])
+		;
 		$this->arResult['BIZPROC_PERMISSION']['VIEW'] = CBPDocument::canUserOperateDocument(
 			CBPCanUserOperateOperation::ViewWorkflow,
 			$this->getUser()->getId(),
 			$documentData['DISK']['DOCUMENT_ID']
 		);
-		$this->arResult['BIZPROC_PERMISSION']['STOP'] = $this->arResult['BIZPROC_PERMISSION']['START'];
-		$this->arResult['BIZPROC_PERMISSION']['DROP'] = CBPDocument::canUserOperateDocument(
-			CBPCanUserOperateOperation::CreateWorkflow,
-			$this->getUser()->getId(),
-			$documentData['DISK']['DOCUMENT_ID']
-		);
+		$this->arResult['BIZPROC_PERMISSION']['STOP'] = $canStartByDocumentRight;
+		// Same rule as the deleteBizProc action: start rights on the file and create rights on the storage.
+		$this->arResult['BIZPROC_PERMISSION']['DROP'] = $canStartByDocumentRight
+			&& CBPDocument::canUserOperateDocument(
+				CBPCanUserOperateOperation::CreateWorkflow,
+				$this->getUser()->getId(),
+				$documentData['DISK']['DOCUMENT_ID']
+			)
+		;
 
 		foreach($documentData as $nameModuleId => $data)
 		{

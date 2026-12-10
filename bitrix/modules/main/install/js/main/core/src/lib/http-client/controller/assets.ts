@@ -1,7 +1,17 @@
 import Type from '../../type';
+import { normalizeMinUrl, normalizeUrl } from '../../../legacy/assets';
 import { AssetLoadError, maskUrl } from '../errors';
 import { isSameOrigin } from './internal/same-origin';
 import { type AssetType } from '../types';
+import { registerInActiveRuntime } from '../../runtime/loadextension/internal/register-extension';
+import { REGISTERED_EXTENSIONS_TYPE, parseRegisteredExtensions } from '../../assets/registered-extensions';
+import { MESSAGES_BLOCK_TYPE, applyMessages, parseMessagesBlock } from '../../assets/messages-block';
+import {
+	LOADED_ASSETS_TYPE,
+	type LoadedAssets,
+	applyLoadedAssets,
+	parseLoadedAssets,
+} from '../../assets/loaded-assets';
 
 /**
  * The `data.assets` payload of an envelope marked with the `X-Process-Assets` header.
@@ -25,6 +35,80 @@ const inFlightAssets: Map<string, Promise<void>> = new Map();
 // response must not re-execute an asset already delivered here. The legacy registries
 // are consulted too — this set covers the environments where the legacy core is absent
 const loadedAssets: Set<string> = new Set();
+
+// the outcome of every script element whose `load`/`error` has fired in the document since
+// this module was evaluated: neither event is replayed and a script element keeps no trace
+// of how its load ended, so a foreign tag found after its settlement could only be awaited
+// until the time limit. The events do not bubble; a capturing document listener sees them.
+// A synthetic event tells nothing about the load: a forged `error` would run an executed
+// script again, a forged `load` would accept a script still in flight.
+// The outcome keeps the url the element was prepared with: a script element runs at most
+// once, so a `src` changed afterwards is never fetched and the outcome says nothing about
+// the new url - even when the change came before the load and its events
+type ScriptOutcome = { state: 'loaded' | 'failed'; url: string };
+
+const scriptOutcomes: WeakMap<HTMLScriptElement, ScriptOutcome> = new WeakMap();
+
+// the url a script element in the document had before its `src` was first changed: the
+// element was prepared with it when inserted, and its `load`/`error` are about that url
+const preparedScriptUrls: WeakMap<HTMLScriptElement, string> = new WeakMap();
+
+function recordPreparedScriptUrls(mutations: Array<MutationRecord>): void
+{
+	mutations.forEach((mutation: MutationRecord) => {
+		const script = mutation.target;
+		if (
+			script instanceof HTMLScriptElement
+			&& Type.isStringFilled(mutation.oldValue)
+			&& !preparedScriptUrls.has(script)
+		)
+		{
+			preparedScriptUrls.set(script, toAbsoluteUrl(mutation.oldValue));
+		}
+	});
+}
+
+function toAbsoluteUrl(url: string): string
+{
+	try
+	{
+		return new URL(url, document.baseURI).toString();
+	}
+	catch
+	{
+		return url;
+	}
+}
+
+function getPreparedScriptUrl(script: HTMLScriptElement): string
+{
+	return preparedScriptUrls.get(script) ?? script.src;
+}
+
+function recordScriptOutcome(event: Event): void
+{
+	if (event.isTrusted && event.target instanceof HTMLScriptElement)
+	{
+		scriptOutcomes.set(event.target, {
+			state: event.type === 'load' ? 'loaded' : 'failed',
+			url: getPreparedScriptUrl(event.target),
+		});
+	}
+}
+
+if (typeof document !== 'undefined')
+{
+	document.addEventListener('load', recordScriptOutcome, true);
+	document.addEventListener('error', recordScriptOutcome, true);
+
+	// the mutation of `src` reaches the observer at the microtask checkpoint that follows it,
+	// before the `load`/`error` of the element, which are dispatched in a task of their own
+	new MutationObserver(recordPreparedScriptUrls).observe(document, {
+		subtree: true,
+		attributeFilter: ['src'],
+		attributeOldValue: true,
+	});
+}
 
 function loadOnce(url: string, load: (assetUrl: string) => Promise<void>): Promise<void>
 {
@@ -91,28 +175,14 @@ function findAssetElement(
 	selector: string,
 	urlProperty: 'href' | 'src',
 	url: string,
+	isUsable: (element: Element) => boolean = () => true,
 ): HTMLLinkElement | HTMLScriptElement | null
 {
 	const found = [...document.querySelectorAll(selector)].find((element) => {
-		return (element as HTMLLinkElement & HTMLScriptElement)[urlProperty] === url;
+		return (element as HTMLLinkElement & HTMLScriptElement)[urlProperty] === url && isUsable(element);
 	});
 
 	return (found as HTMLLinkElement | HTMLScriptElement | undefined) ?? null;
-}
-
-// the url form of the legacy loader registries (`normalizeUrl` of old/core.js):
-// a path-only url without the numeric query suffix
-function toLegacyRegistryUrl(url: string): string
-{
-	return url.replace(/^(?:https?:)?\/\/[^/]+/i, '').replace(/\?\d*$/, '');
-}
-
-// the second registry form (`normalizeMinUrl` of old/core.js): the ".min" marker dropped
-function dropMinMarker(url: string): string
-{
-	const minPosition = url.indexOf('.min');
-
-	return minPosition >= 0 ? url.slice(0, minPosition) + url.slice(minPosition + 4) : url;
 }
 
 const legacyRegistryGetters = { css: 'getCSSList', js: 'getJSList' } as const;
@@ -122,6 +192,8 @@ const legacyRegistrySetters = { css: 'setCSSList', js: 'setJSList' } as const;
  * Checks the legacy loader registries (`BX.getJSList`/`BX.getCSSList`): a file
  * listed there is a part of an already executed page bundle even when it has
  * no own tag in the document, so it must never be fetched and executed again.
+ * The lists are read through the global on purpose: the check follows whatever
+ * `BX.getJSList`/`BX.getCSSList` currently are and is a no-op without them.
  */
 function isInLegacyRegistry(url: string, assetType: AssetType): boolean
 {
@@ -138,8 +210,8 @@ function isInLegacyRegistry(url: string, assetType: AssetType): boolean
 		return false;
 	}
 
-	const normalized = toLegacyRegistryUrl(url);
-	const normalizedMin = dropMinMarker(normalized);
+	const normalized = normalizeUrl(url);
+	const normalizedMin = normalizeMinUrl(normalized);
 
 	return list.includes(normalized) || (normalized !== normalizedMin && list.includes(normalizedMin));
 }
@@ -157,7 +229,7 @@ function registerLoadedAsset(url: string, assetType: AssetType): void
 	const setList = bx?.[legacyRegistrySetters[assetType]];
 	if (Type.isFunction(setList))
 	{
-		(setList as (files: string[]) => void).call(bx, [dropMinMarker(toLegacyRegistryUrl(url))]);
+		(setList as (files: string[]) => void).call(bx, [normalizeMinUrl(normalizeUrl(url))]);
 	}
 }
 
@@ -234,10 +306,12 @@ function awaitAssetElement(
 
 /**
  * Coordinates with an asset element created by someone else — a parallel legacy
- * `BX.load`, a tag left behind by a failed foreign load: an element that merely
- * exists is not trusted to be settled. A stylesheet with an applied `sheet` is
- * complete; anything else is awaited over its own events and the shared time
- * limit. A foreign element is never removed, even on a failure.
+ * `BX.load`, a tag inserted by third-party code: an element that merely exists
+ * is not trusted to be settled. A stylesheet with an applied `sheet` and a script
+ * whose `load` has already fired (see `scriptOutcomes`) are complete; anything
+ * else is awaited over its own events and the shared time limit. A foreign script
+ * that settled before this module was evaluated has no recorded outcome and is
+ * awaited as well. A foreign element is never removed, even on a failure.
  *
  * The `sheet` check accepts a foreign stylesheet whose load actually failed: a
  * `link` that ended with an error still exposes a non-null `sheet` with zero
@@ -255,7 +329,11 @@ function awaitForeignAssetElement(
 	assetType: AssetType,
 ): Promise<void>
 {
-	if (assetType === 'css' && (element as HTMLLinkElement).sheet !== null)
+	const isComplete = assetType === 'css'
+		? (element as HTMLLinkElement).sheet !== null
+		: scriptOutcomes.get(element as HTMLScriptElement)?.state === 'loaded';
+
+	if (isComplete)
 	{
 		registerLoadedAsset(url, assetType);
 
@@ -263,6 +341,21 @@ function awaitForeignAssetElement(
 	}
 
 	return watchAssetElement(element, url, assetType, false);
+}
+
+// a script element never loads again: a tag whose load has failed, or whose `src` was
+// changed after it was prepared, is skipped and the url is loaded anew with an own element
+function isUsableScriptElement(element: Element): boolean
+{
+	const script = element as HTMLScriptElement;
+	if (getPreparedScriptUrl(script) !== script.src)
+	{
+		return false;
+	}
+
+	const outcome = scriptOutcomes.get(script);
+
+	return Type.isUndefined(outcome) || outcome.state === 'loaded';
 }
 
 function loadStyle(url: string): Promise<void>
@@ -292,7 +385,7 @@ function loadScript(url: string): Promise<void>
 		return Promise.resolve();
 	}
 
-	const existing = findAssetElement('script[src]', 'src', url);
+	const existing = findAssetElement('script[src]', 'src', url, isUsableScriptElement);
 	if (existing !== null)
 	{
 		return awaitForeignAssetElement(existing, url, 'js');
@@ -305,15 +398,10 @@ function loadScript(url: string): Promise<void>
 	return awaitAssetElement(script, url, 'js');
 }
 
-// the server-side asset registry calls emitted by `Asset::showFilesList()`:
-// a strict shape with a json array as the only argument, nothing else is accepted
-const assetListCallPattern = /^BX\.set(JS|CSS)List\((\[[\s\S]*\])\);?$/;
-
-type AssetListRegistry = 'setJSList' | 'setCSSList';
-
-type SettingsStringOperation =
-	| { insert: HTMLScriptElement }
-	| { registry: AssetListRegistry; files: string[] };
+type SettingsStringOperation = { insert: HTMLScriptElement }
+	| { loadedAssets: LoadedAssets }
+	| { registrations: Record<string, string> }
+	| { messages: Record<string, unknown> };
 
 /**
  * Rebuilds a `<script type="extension/settings">` element from scratch: only
@@ -338,46 +426,93 @@ function rebuildSettingsScript(source: HTMLScriptElement): HTMLScriptElement
 }
 
 /**
- * Extracts a `BX.setJSList([...])`/`BX.setCSSList([...])` registry call from
- * a plain `<script>` element without executing it: the argument is parsed as
- * json and must be an array of strings. Anything else is rejected.
+ * Reads a `<script type="assets/loaded">` element as data, the files `Asset::showFilesList()` marks
+ * as loaded: one that is not a JSON object rejects the whole string.
  */
-function parseAssetListCall(source: HTMLScriptElement): SettingsStringOperation | null
+function toLoadedAssetsOperation(node: HTMLScriptElement): SettingsStringOperation | null
 {
-	const match = assetListCallPattern.exec(source.textContent?.trim() ?? '');
-	if (match === null)
+	if ([...node.childNodes].some((child) => child.nodeType !== Node.TEXT_NODE))
 	{
 		return null;
 	}
 
-	let files: unknown;
-	try
-	{
-		files = JSON.parse(match[2]);
-	}
-	catch
+	const lists = parseLoadedAssets(node.textContent ?? '');
+
+	return lists === null ? null : { loadedAssets: lists };
+}
+
+/**
+ * Reads a `<script type="extension/messages">` element as data: one that is
+ * not a JSON object rejects the whole string.
+ */
+function toMessagesOperation(node: HTMLScriptElement): SettingsStringOperation | null
+{
+	if ([...node.childNodes].some((child) => child.nodeType !== Node.TEXT_NODE))
 	{
 		return null;
 	}
 
-	if (!Type.isArray(files) || files.some((file) => !Type.isString(file)))
+	const messages = parseMessagesBlock(node.textContent ?? '');
+
+	return messages === null ? null : { messages };
+}
+
+/**
+ * Maps one top-level node of a settings string: `undefined` skips
+ * whitespace-only text, `null` rejects the whole string.
+ */
+function toSettingsOperation(node: ChildNode): SettingsStringOperation | null | undefined
+{
+	if (node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() === '')
+	{
+		return undefined;
+	}
+
+	if (!(node instanceof HTMLScriptElement))
 	{
 		return null;
 	}
 
-	return {
-		registry: match[1] === 'JS' ? 'setJSList' : 'setCSSList',
-		files: files as string[],
-	};
+	if (node.getAttribute('type') === settingsScriptType)
+	{
+		if ([...node.childNodes].some((child) => child.nodeType !== Node.TEXT_NODE))
+		{
+			return null;
+		}
+
+		return { insert: rebuildSettingsScript(node) };
+	}
+
+	if (node.getAttribute('type') === REGISTERED_EXTENSIONS_TYPE)
+	{
+		if ([...node.childNodes].some((child) => child.nodeType !== Node.TEXT_NODE))
+		{
+			return null;
+		}
+
+		return { registrations: parseRegisteredExtensions(node.textContent ?? '') };
+	}
+
+	if (node.getAttribute('type') === MESSAGES_BLOCK_TYPE)
+	{
+		return toMessagesOperation(node);
+	}
+
+	if (node.getAttribute('type') === LOADED_ASSETS_TYPE)
+	{
+		return toLoadedAssetsOperation(node);
+	}
+
+	return null;
 }
 
 /**
  * Strictly parses one settings string inside a detached template (fragment
  * parsing, nothing can execute). The only top-level nodes accepted are
- * whitespace-only text, `<script type="extension/settings">` elements with
- * text-only content and plain `<script>` elements (no `type` attribute)
- * carrying a `BX.setJSList`/`BX.setCSSList` registry call. Any other node
- * rejects the string as a whole and nothing from it is applied.
+ * whitespace-only text and `<script type="extension/settings">`,
+ * `<script type="extension/registered">`, `<script type="extension/messages">` and
+ * `<script type="assets/loaded">` elements with text-only content. Any other node,
+ * a plain `<script>` among them, rejects the string as a whole and nothing from it is applied.
  */
 function parseSettingsString(item: string): SettingsStringOperation[] | null
 {
@@ -387,67 +522,35 @@ function parseSettingsString(item: string): SettingsStringOperation[] | null
 	const operations: SettingsStringOperation[] = [];
 	for (const node of template.content.childNodes)
 	{
-		if (node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() === '')
+		const operation = toSettingsOperation(node);
+		if (operation === undefined)
 		{
 			continue;
 		}
 
-		if (!(node instanceof HTMLScriptElement))
+		if (operation === null)
 		{
 			return null;
 		}
 
-		if (node.getAttribute('type') === settingsScriptType)
-		{
-			if ([...node.childNodes].some((child) => child.nodeType !== Node.TEXT_NODE))
-			{
-				return null;
-			}
-
-			operations.push({ insert: rebuildSettingsScript(node) });
-
-			continue;
-		}
-
-		if (node.hasAttribute('type'))
-		{
-			return null;
-		}
-
-		const call = parseAssetListCall(node);
-		if (call === null)
-		{
-			return null;
-		}
-
-		operations.push(call);
+		operations.push(operation);
 	}
 
 	return operations;
-}
-
-function applyAssetListCall(registry: AssetListRegistry, files: string[]): void
-{
-	const bx = (window as { BX?: Record<string, unknown> }).BX;
-	const register = bx?.[registry];
-	if (Type.isFunction(register))
-	{
-		// the registry receives the parsed data only, no code from the response runs
-		(register as (list: string[]) => void).call(bx, files);
-	}
 }
 
 type SettingsStringState = 'inserted' | 'applied';
 
 type PendingSettingsString = {
 	item: string;
-	registryCalls: Array<{ registry: AssetListRegistry; files: string[] }>;
+	loadedAssets: LoadedAssets[];
+	registrations: Array<Record<string, string>>;
 };
 
 // settings strings already handled, keyed by the exact string value: repeated action
 // responses deliver the same strings again and must not duplicate the inert settings
-// scripts or replay the registry calls. `inserted` means the settings scripts are in
-// the document, but the registry calls have not run (the loads of the same response
+// scripts or apply the loaded files again. `inserted` means the settings scripts are in
+// the document, but the loaded files have not been marked (the loads of the same response
 // failed) — such a string is retried with the next response without a second insert;
 // `applied` means every operation has run and the string is skipped silently.
 // Rejected (invalid) strings are never registered and are reported on every appearance.
@@ -456,9 +559,11 @@ const settingsStringStates: Map<string, SettingsStringState> = new Map();
 /**
  * Parses the settings strings of an action response and applies their inert
  * part: `<script type="extension/settings">` elements go into the document
- * head at once (a data container for the extension system), while the
- * server-side `BX.setJSList`/`BX.setCSSList` registry calls are only collected
- * and returned to be replayed after the asset loads. Any other inline string
+ * head at once (a data container for the extension system), the phrases of
+ * `<script type="extension/messages">` blocks are set at once too, while the
+ * lists of `<script type="assets/loaded">` blocks and the
+ * `<script type="extension/registered">` marks of loaded extensions are only
+ * collected and returned to be replayed after the asset loads. Any other inline string
  * is dropped as a whole: the library never executes code delivered in a
  * response body.
  */
@@ -492,15 +597,23 @@ function insertSettingsStrings(strings: unknown): PendingSettingsString[]
 				{
 					document.head.append(operation.insert);
 				}
+
+				if ('messages' in operation)
+				{
+					applyMessages(operation.messages);
+				}
 			});
 			settingsStringStates.set(item, 'inserted');
 		}
 
 		pending.push({
 			item,
-			registryCalls: operations.filter(
-				(operation): operation is { registry: AssetListRegistry; files: string[] } => 'registry' in operation,
-			),
+			loadedAssets: operations
+				.filter((operation): operation is { loadedAssets: LoadedAssets } => 'loadedAssets' in operation)
+				.map((operation) => operation.loadedAssets),
+			registrations: operations
+				.filter((operation): operation is { registrations: Record<string, string> } => 'registrations' in operation)
+				.map((operation) => operation.registrations),
 		});
 	});
 
@@ -508,19 +621,22 @@ function insertSettingsStrings(strings: unknown): PendingSettingsString[]
 }
 
 /**
- * Replays the collected registry calls once their files are actually loaded
- * and marks the strings as fully applied. A string applied by a parallel call
+ * Applies the collected lists of loaded files and extension registrations once their
+ * files are actually loaded and marks the strings as fully applied: an extension
+ * registered earlier would let `loadExtension` resolve before its code ran. A string applied by a parallel call
  * in the meantime is skipped, exactly as a repeated string of a new response.
  */
 function applySettingsRegistryCalls(pending: PendingSettingsString[]): void
 {
-	pending.forEach(({ item, registryCalls }) => {
+	pending.forEach(({ item, loadedAssets: loadedLists, registrations }) => {
 		if (settingsStringStates.get(item) === 'applied')
 		{
 			return;
 		}
 
-		registryCalls.forEach(({ registry, files }) => applyAssetListCall(registry, files));
+		// the lists go to the active registries as parsed data, no code from the response runs
+		loadedLists.forEach((lists) => applyLoadedAssets(lists));
+		registrations.forEach((namespaces) => registerInActiveRuntime(namespaces));
 		settingsStringStates.set(item, 'applied');
 	});
 }
@@ -528,10 +644,10 @@ function applySettingsRegistryCalls(pending: PendingSettingsString[]): void
 /**
  * Loads the assets delivered with an action response: styles first, then
  * scripts (in the listed order). Settings strings are parsed upfront and their
- * inert settings scripts are inserted at once, but the registry calls they
- * carry are replayed only after both asset waves have loaded — a parallel
+ * inert settings scripts are inserted at once, but the lists of loaded files they
+ * carry are applied only after both asset waves have loaded — a parallel
  * legacy `BX.load` must never treat a still-loading (or failed) file as ready.
- * A failed asset rejects the whole action call and skips the registry calls;
+ * A failed asset rejects the whole action call and skips the lists;
  * already applied assets are not rolled back.
  *
  * The loads are coordinated with the legacy loader in both directions: the

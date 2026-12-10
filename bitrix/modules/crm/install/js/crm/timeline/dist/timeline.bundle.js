@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, crm_timeline_item, main_core, main_date, crm_timeline_tools, ui_vue3, main_loader, ui_iconSet_api_vue, rest_client, ui_analytics, ui_notification, ui_infoHelper, ui_system_menu, ui_buttons, ui_vue3_directives_hint, main_popup, ui_iconSet_api_core, ui_vue3_components_button, crm_field_colorSelector, main_core_events, ui_designTokens, ui_system_label, ui_cnt, crm_timeline_dialog) {
+(function (exports, crm_timeline_item, main_core, main_core_events, main_date, crm_timeline_tools, ui_vue3, main_loader, ui_iconSet_api_vue, rest_client, ui_analytics, ui_notification, ui_infoHelper, ui_system_menu, ui_buttons, ui_vue3_directives_hint, main_popup, ui_iconSet_api_core, ui_vue3_components_button, crm_field_colorSelector, ui_designTokens, ui_system_label, ui_cnt, crm_timeline_dialog) {
 	'use strict';
 
 	/** @memberof BX.Crm.Timeline.Animation */
@@ -1214,6 +1214,11 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			this.#itemsQueueProcessing = true;
 			const actionParams = this.#itemsQueue.shift();
+			const navigationPromises = this.#processNavigationAction(actionParams);
+			if (navigationPromises !== null) {
+				Promise.all(navigationPromises).then(() => this.#processQueueItem());
+				return;
+			}
 			const stream = this.#getStreamByName(actionParams.stream);
 			const promises = [];
 			switch (actionParams.action) {
@@ -1250,6 +1255,22 @@ this.BX.Crm = this.BX.Crm || {};
 			Promise.all(promises).then(() => {
 				this.#processQueueItem();
 			});
+		}
+		#processNavigationAction(actionParams) {
+			if (!this.#historyStream.processNavigationPull?.(actionParams) || actionParams.action === 'changePinned') {
+				return null;
+			}
+			if (actionParams.action !== 'move') {
+				return [];
+			}
+			const fromStream = actionParams.params?.fromStream;
+			if (fromStream === 'scheduled' && actionParams.stream === 'history') {
+				return [this.#deleteItem(actionParams.params.fromId, this.#scheduleStream)];
+			}
+			if (fromStream === 'history' && actionParams.stream === 'scheduled') {
+				return [this.#addItem(actionParams.id, actionParams.item, this.#scheduleStream)];
+			}
+			return [];
 		}
 		async #addItem(id, itemData, stream) {
 			const existedStreamItem = stream.findItemById(id);
@@ -9014,6 +9035,7 @@ this.BX.Crm = this.BX.Crm || {};
 			this._history = this;
 			this._enableLoading = false;
 			this._navigation = null;
+			this._navigationDelegate = null;
 			this._scrollHandler = null;
 			this._loadingWaiter = null;
 			this._filterId = "";
@@ -9147,7 +9169,20 @@ this.BX.Crm = this.BX.Crm || {};
 			this._items[length - 1].markAsTerminated(true);
 		}
 		calculateItemIndex(item) {
-			return 0;
+			const sort = item.getSort();
+			for (let i = 0; i < this._items.length; i++) {
+				const currentSort = this._items[i].getSort();
+				for (let j = 0; j < Math.max(sort.length, currentSort.length); j++) {
+					if (sort[j] === currentSort[j]) {
+						continue;
+					}
+					if ((sort[j] ?? Number.NEGATIVE_INFINITY) > (currentSort[j] ?? Number.NEGATIVE_INFINITY)) {
+						return i;
+					}
+					break;
+				}
+			}
+			return this._items.length;
 		}
 		checkItemForTermination(item) {
 			return this.getLastItem() === item;
@@ -9334,9 +9369,12 @@ this.BX.Crm = this.BX.Crm || {};
 				})]
 			});
 		}
-		createAnchor(index) {
+		createAnchor(index, item = null) {
 			if (this._emptySection) {
 				this._emptySection = BX.remove(this._emptySection);
+			}
+			if (item) {
+				return this.createItemAnchor(index, item);
 			}
 			if (this._currentDaySection === null) {
 				this._currentDaySection = this.createCurrentDaySection();
@@ -9358,6 +9396,41 @@ this.BX.Crm = this.BX.Crm || {};
 					this._wrapper.appendChild(this._anchor);
 				}
 			}
+			return this._anchor;
+		}
+		createItemAnchor(index, item) {
+			const date = item.getCreatedDate();
+			const previousItem = index > 0 ? this._items[index - 1] : null;
+			const nextItem = index < this._items.length ? this._items[index] : null;
+			const isSameDay = candidate => candidate?.getCreatedDate().getTime() === date.getTime();
+			if (this._anchor === null) {
+				this._anchor = BX.create("DIV", {
+					attrs: {
+						className: "crm-entity-stream-section crm-entity-stream-section-shadow"
+					}
+				});
+			}
+			if (isSameDay(previousItem)) {
+				this._wrapper.insertBefore(this._anchor, previousItem.getWrapper().nextSibling);
+				return this._anchor;
+			}
+			if (isSameDay(nextItem)) {
+				this._wrapper.insertBefore(this._anchor, nextItem.getWrapper());
+				return this._anchor;
+			}
+			const now = BX.prop.extractDate(new Date());
+			const section = now.getTime() === date.getTime() ? this.createCurrentDaySection() : this.createDaySection(date);
+			if (nextItem) {
+				this._wrapper.insertBefore(section, this.findItemDaySection(nextItem));
+			} else {
+				this._wrapper.appendChild(section);
+				this._lastDaySection = section;
+				this._lastDate = date;
+			}
+			if (now.getTime() === date.getTime()) {
+				this._currentDaySection = section;
+			}
+			this._wrapper.insertBefore(this._anchor, section.nextSibling);
 			return this._anchor;
 		}
 		createActivityItem(data) {
@@ -9497,6 +9570,7 @@ this.BX.Crm = this.BX.Crm || {};
 					ownerTypeId: this._manager.getOwnerTypeId(),
 					ownerId: this._manager.getOwnerId(),
 					streamType: this.getStreamType(),
+					isCommentTextEditorEnabled: this.getManager().isCommentTextEditorEnabled(),
 					data: data
 				});
 			}
@@ -9631,6 +9705,83 @@ this.BX.Crm = this.BX.Crm || {};
 			this.refreshLayout();
 			this._manager.processHistoryLayoutChange();
 		}
+		refreshNavigationItem(item) {
+			const index = this.getItemIndex(item);
+			if (index < 0) {
+				return Promise.resolve();
+			}
+			const previousDaySection = this.isHistoryStream() ? this.findItemDaySection(item) : null;
+			this.removeItemByIndex(index);
+			const newIndex = this.calculateItemIndex(item);
+			item.refreshLayout();
+			const wrapper = item.getWrapper();
+			if (wrapper.parentNode) {
+				wrapper.parentNode.removeChild(wrapper);
+			}
+			if (previousDaySection) {
+				this.removeDaySectionIfEmpty(previousDaySection);
+			}
+			let anchor;
+			if (this.isFixedHistoryStream()) {
+				anchor = newIndex > 0 ? this._items[newIndex - 1].getWrapper() : this._anchor;
+			} else {
+				anchor = this.createItemAnchor(newIndex, item);
+			}
+			if (this.isFixedHistoryStream()) {
+				this.addItem(item, newIndex);
+			} else {
+				this._items.splice(newIndex, 0, item);
+			}
+			if (anchor?.nextSibling) {
+				this._wrapper.insertBefore(wrapper, anchor.nextSibling);
+			} else {
+				this._wrapper.appendChild(wrapper);
+			}
+			this.finalizeNavigationLayout();
+			return Promise.resolve();
+		}
+		deleteNavigationItem(item) {
+			const daySection = this.isHistoryStream() ? this.findItemDaySection(item) : null;
+			return Promise.resolve(this.deleteItemAnimated(item)).then(() => {
+				if (daySection) {
+					this.removeDaySectionIfEmpty(daySection);
+				}
+				this.finalizeNavigationLayout();
+			});
+		}
+		finalizeNavigationLayout() {
+			if (this.isHistoryStream()) {
+				const now = BX.prop.extractDate(new Date());
+				const currentItem = this._items.find(item => item.getCreatedDate().getTime() === now.getTime());
+				const lastItem = this.getLastItem();
+				this._currentDaySection = currentItem ? this.findItemDaySection(currentItem) : null;
+				this._lastDaySection = lastItem ? this.findItemDaySection(lastItem) : null;
+				this._lastDate = lastItem ? lastItem.getCreatedDate() : null;
+			}
+			this.enableLoading(this._enableLoading);
+			this.refreshLayout();
+			this._manager.processHistoryLayoutChange();
+		}
+		findItemDaySection(item) {
+			let node = item.getWrapper()?.previousElementSibling;
+			while (node && !this.isDaySection(node)) {
+				node = node.previousElementSibling;
+			}
+			return node;
+		}
+		isDaySection(node) {
+			return Boolean(node?.dataset?.day || node?.classList?.contains('crm-entity-stream-section-today-label') || node?.classList?.contains('crm-entity-stream-section-history-label'));
+		}
+		removeDaySectionIfEmpty(section) {
+			let node = section.nextElementSibling;
+			while (node && !this.isDaySection(node)) {
+				if (this._items.some(item => item.getWrapper() === node)) {
+					return;
+				}
+				node = node.nextElementSibling;
+			}
+			BX.remove(section);
+		}
 		resetLayout() {
 			let i;
 			for (i = this._items.length - 1; i >= 0; i--) {
@@ -9664,6 +9815,15 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		onFilterApply(id, data, ctx, promise, params) {
 			if (id !== this._filterId) {
+				return;
+			}
+			if (this._navigationDelegate) {
+				params.autoResolve = false;
+				this._navigationDelegate.onNativeApply({
+					data,
+					promise,
+					params
+				});
 				return;
 			}
 			params.autoResolve = false;
@@ -9724,6 +9884,10 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		}
 		loadItems() {
+			if (this._navigationDelegate) {
+				this._navigationDelegate.requestPage();
+				return;
+			}
 			this._isRequestRunning = true;
 			BX.CrmDataLoader.create(this._id, {
 				serviceUrl: this.getSetting("serviceUrl", ""),
@@ -9744,6 +9908,78 @@ this.BX.Crm = this.BX.Crm || {};
 				this._isRequestRunning = false;
 			}.bind(this));
 		}
+		setNavigationDelegate(delegate) {
+			this._navigationDelegate = delegate || null;
+		}
+		processNavigationPull(action) {
+			if (!this._navigationDelegate) {
+				return false;
+			}
+			return this._navigationDelegate.onHistoryPull(action) === true;
+		}
+		reconcileNavigationItem(id, itemData, fixedItemData, insertHistoryItem = true) {
+			return Promise.all([this.reconcileNavigationStreamItem(this, id, itemData, insertHistoryItem), this.reconcileNavigationStreamItem(this._fixedHistory, id, fixedItemData)]);
+		}
+		reconcileNavigationStreamItem(stream, id, itemData, insertItem = true) {
+			const item = stream.findItemById(id);
+			if (!itemData) {
+				return item ? stream.deleteNavigationItem(item) : Promise.resolve();
+			}
+			if (item) {
+				item.setData(itemData);
+				return stream.refreshNavigationItem(item);
+			}
+			if (!insertItem) {
+				return Promise.resolve();
+			}
+			const newItem = stream.createItem(itemData);
+			if (!newItem) {
+				return Promise.resolve();
+			}
+			const index = stream.calculateItemIndex(newItem);
+			const anchor = stream.createAnchor(index, newItem);
+			stream.addItem(newItem, index);
+			newItem.layout({
+				anchor
+			});
+			return stream.animateItemAdding(newItem);
+		}
+		replaceNavigationPage(items, fixedItems, cursor, hasMore) {
+			this.resetLayout();
+			this.bulkCreateItems(items);
+			this._navigation = {
+				CURSOR: cursor
+			};
+			this.enableLoading(hasMore === true);
+			this.refreshLayout();
+			if (Array.isArray(fixedItems)) {
+				this._fixedHistory.resetLayout();
+				this._fixedHistory.bulkCreateItems(fixedItems);
+				this._fixedHistory.refreshLayout();
+			}
+			this._manager.processHistoryLayoutChange();
+		}
+		appendNavigationPage(items, cursor, hasMore) {
+			this.bulkCreateItems(items);
+			this._navigation = {
+				CURSOR: cursor
+			};
+			this.enableLoading(hasMore === true);
+			this.refreshLayout();
+			this._manager.processHistoryLayoutChange();
+		}
+		enterNativeMode(payload) {
+			this.setNavigationDelegate(null);
+			this.resetLayout();
+			this.bulkCreateItems(payload.items || []);
+			this.setNavigation(payload.navigation || {});
+			this.refreshLayout();
+			if (Array.isArray(payload.fixedItems)) {
+				this._fixedHistory.resetLayout();
+				this._fixedHistory.bulkCreateItems(payload.fixedItems);
+				this._fixedHistory.refreshLayout();
+			}
+		}
 		getNavigation() {
 			return this._navigation;
 		}
@@ -9759,14 +9995,12 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		enableLoading(enable) {
 			enable = !!enable;
+			this._loadingWaiter = enable && this._items.length > 0 ? this._items[this._items.length - 1].getWrapper() : null;
 			if (this._enableLoading === enable) {
 				return;
 			}
 			this._enableLoading = enable;
 			if (this._enableLoading) {
-				if (this._items.length > 0) {
-					this._loadingWaiter = this._items[this._items.length - 1].getWrapper();
-				}
 				if (!this._scrollHandler) {
 					this._scrollHandler = BX.delegate(this.onWindowScroll, this);
 					BX.bind(window, "scroll", this._scrollHandler);
@@ -9798,8 +10032,11 @@ this.BX.Crm = this.BX.Crm || {};
 		static instances = {};
 	}
 
+	const PINNED_ITEMS_COUNT_CHANGE_EVENT = 'BX.Crm.Timeline:onPinnedItemsCountChange';
+
 	/** @memberof BX.Crm.Timeline.Streams */
 	class FixedHistory extends History {
+		#lastEmittedCount = null;
 		constructor() {
 			super();
 			this._items = [];
@@ -9838,6 +10075,20 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			this.refreshLayout();
 			this._manager.processHistoryLayoutChange();
+			this.#emitPinnedItemsCountChange();
+		}
+		#emitPinnedItemsCountChange() {
+			const count = this.getItems().length;
+			if (this.#lastEmittedCount === count) {
+				return;
+			}
+			this.#lastEmittedCount = count;
+			const manager = this.getSetting('manager');
+			main_core_events.EventEmitter.emit(PINNED_ITEMS_COUNT_CHANGE_EVENT, {
+				ownerTypeId: manager.getOwnerTypeId(),
+				ownerId: manager.getOwnerId(),
+				count
+			});
 		}
 		refreshLayout() {}
 		formatDate(date) {}
@@ -9864,11 +10115,35 @@ this.BX.Crm = this.BX.Crm || {};
 				}
 			}).load(BX.delegate(this.onItemsLoad, this));
 		}
+		bulkCreateItems(itemData) {
+			this.createAnchor();
+			for (const data of itemData) {
+				const itemId = BX.prop.getInteger(data, 'id', BX.prop.getInteger(data, 'ID', 0));
+				if (itemId <= 0 || this.findItemById(itemId) !== null) {
+					continue;
+				}
+				const item = this.createItem(data);
+				if (!item) {
+					continue;
+				}
+				if (item instanceof CompatibleItem) {
+					item._isFixed = true;
+				}
+				this._items.push(item);
+				item.layout();
+			}
+			this.#emitPinnedItemsCountChange();
+		}
 		addItem(item, index) {
 			super.addItem(item, index);
 			if (item instanceof CompatibleItem) {
 				item._isFixed = true;
 			}
+			this.#emitPinnedItemsCountChange();
+		}
+		setItems(items) {
+			super.setItems(items);
+			this.#emitPinnedItemsCountChange();
 		}
 		getItemClassName() {
 			return 'crm-entity-stream-section crm-entity-stream-section-history crm-entity-stream-section-top-fixed';
@@ -11350,6 +11625,7 @@ this.BX.Crm = this.BX.Crm || {};
 					ownerTypeId: this._manager.getOwnerTypeId(),
 					ownerId: this._manager.getOwnerId(),
 					streamType: this.getStreamType(),
+					isCommentTextEditorEnabled: this.getManager().isCommentTextEditorEnabled(),
 					data: data
 				});
 			}
@@ -11910,15 +12186,8 @@ this.BX.Crm = this.BX.Crm || {};
 			if (this._pullTagName !== "") {
 				BX.addCustomEvent("onPullEvent-crm", BX.delegate(this.onPullEvent, this));
 				this.extendWatch();
-				this.#itemPullActionProcessor = new PullActionProcessor({
-					scheduleStream: this._schedule,
-					fixedHistoryStream: this._fixedHistory,
-					historyStream: this._history,
-					ownerTypeId: this._ownerTypeId,
-					ownerId: this._ownerId,
-					userId: this._userId
-				});
 			}
+			main_core_events.EventEmitter.subscribe("BX.Crm.Timeline.Comment:onSaved", this.onCommentSaved.bind(this));
 			BX.addCustomEvent(window, "Crm.EntityProgress.Change", BX.delegate(this.onEntityProgressChange, this));
 			BX.ready(function () {
 				window.addEventListener("scroll", BX.throttle(function () {
@@ -11937,7 +12206,7 @@ this.BX.Crm = this.BX.Crm || {};
 				return;
 			}
 			if (command === 'timeline_item_action') {
-				this.#itemPullActionProcessor.processAction(params);
+				this.#getItemPullActionProcessor().processAction(params);
 				return;
 			}
 			if (command === "timeline_chat_create") {
@@ -11969,6 +12238,78 @@ this.BX.Crm = this.BX.Crm || {};
 			} else if (command === "timeline_scoring_add") {
 				this.processScoringExternalAdd(params);
 			}
+		}
+		#getItemPullActionProcessor() {
+			if (!this.#itemPullActionProcessor) {
+				this.#itemPullActionProcessor = new PullActionProcessor({
+					scheduleStream: this._schedule,
+					fixedHistoryStream: this._fixedHistory,
+					historyStream: this._history,
+					ownerTypeId: this._ownerTypeId,
+					ownerId: this._ownerId,
+					userId: this._userId
+				});
+			}
+			return this.#itemPullActionProcessor;
+		}
+		onCommentSaved(event) {
+			const data = event.getData();
+			if (BX.prop.getInteger(data, "ownerTypeId", 0) !== this._ownerTypeId || BX.prop.getInteger(data, "ownerId", 0) !== this._ownerId) {
+				return;
+			}
+
+			// commentId = 0 means a new comment from the add form, so a missing field must not be taken for it
+			const commentId = BX.prop.getInteger(data, "commentId", -1);
+			const savedCommentId = BX.prop.getInteger(data, "savedCommentId", 0);
+			if (commentId < 0 || savedCommentId <= 0) {
+				return;
+			}
+			main_core.ajax.runAction('crm.timeline.item.load', {
+				data: {
+					ownerTypeId: this._ownerTypeId,
+					ownerId: this._ownerId,
+					historyIds: [savedCommentId]
+				}
+			}).then(response => {
+				const item = response.data[savedCommentId];
+				if (!item) {
+					return;
+				}
+				const processor = this.#getItemPullActionProcessor();
+				if (commentId === 0) {
+					processor.processAction({
+						action: 'add',
+						id: savedCommentId,
+						stream: 'history',
+						item
+					});
+					return;
+				}
+				if (savedCommentId === commentId) {
+					processor.processAction({
+						action: 'update',
+						id: savedCommentId,
+						stream: 'history',
+						item
+					});
+					return;
+				}
+
+				// the comment was split from a multi-binding one and got a new id
+				processor.processAction({
+					action: 'delete',
+					id: commentId,
+					stream: 'history'
+				});
+				processor.processAction({
+					action: 'add',
+					id: savedCommentId,
+					stream: 'history',
+					item
+				});
+			}).catch(error => {
+				console.error(error);
+			});
 		}
 		processChatCreate(params) {
 			if (this._chat) {
@@ -12253,6 +12594,9 @@ this.BX.Crm = this.BX.Crm || {};
 		isStubCounterEnabled() {
 			return false;
 		}
+		isCommentTextEditorEnabled() {
+			return BX.prop.getBoolean(this._settings, "commentTextEditorEnabled", false);
+		}
 		getSchedule() {
 			return this._schedule;
 		}
@@ -12261,6 +12605,9 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		getFixedHistory() {
 			return this._fixedHistory;
+		}
+		getPinnedItemsCount() {
+			return this._fixedHistory ? this._fixedHistory.getItems().length : 0;
 		}
 		processSheduleLayoutChange() {}
 		processHistoryLayoutChange() {
@@ -12820,5 +13167,5 @@ this.BX.Crm = this.BX.Crm || {};
 	exports.Tools = Tools;
 	exports.Types = types;
 
-})(this.BX.Crm.Timeline = this.BX.Crm.Timeline || {}, BX.Crm.Timeline, BX, BX.Main, BX.Crm.Timeline, BX.Vue3, BX, BX.UI.IconSet, BX, BX.UI.Analytics, BX.UI.Notification, BX.UI, BX.UI.System, BX.UI, BX.Vue3.Directives, BX.Main, BX.UI.IconSet, BX.Vue3.Components, BX.Crm.Field, BX.Event, window, BX.UI.System.Label, BX.UI, BX.Crm.Timeline);
+})(this.BX.Crm.Timeline = this.BX.Crm.Timeline || {}, BX.Crm.Timeline, BX, BX.Event, BX.Main, BX.Crm.Timeline, BX.Vue3, BX, BX.UI.IconSet, BX, BX.UI.Analytics, BX.UI.Notification, BX.UI, BX.UI.System, BX.UI, BX.Vue3.Directives, BX.Main, BX.UI.IconSet, BX.Vue3.Components, BX.Crm.Field, window, BX.UI.System.Label, BX.UI, BX.Crm.Timeline);
 //# sourceMappingURL=timeline.bundle.js.map

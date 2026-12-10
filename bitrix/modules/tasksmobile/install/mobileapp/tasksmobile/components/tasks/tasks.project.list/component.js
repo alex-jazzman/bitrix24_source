@@ -4,12 +4,11 @@
 	const { Loc } = require('loc');
 	const { triggerNewProjectsPromo } = require('new-projects-promo/trigger');
 	const AppTheme = require('apptheme');
-	const { debounce } = require('utils/function');
 	const { Logger, LogType } = require('utils/logger');
-	const { PresetList } = require('tasks/layout/presetList');
 	const { Project } = require('tasks/project');
 	const { StorageCache } = require('storage-cache');
 	const { ProjectOpener } = require('project/opener');
+	const { Notify } = require('notify');
 	const { ProjectMemberList } = require('project/member-list');
 	const { ProjectCreateManager } = require('layout/socialnetwork/project-v2/create');
 	const { RequestExecutor } = require('rest');
@@ -17,13 +16,16 @@
 	const { FloatingActionButton } = require('ui-system/form/buttons/floating-action-button');
 	const { FeatureFlagType, checkFeatureFlag } = require('feature-flag');
 	const { requireLazy } = require('require-lazy');
+	const { UnifiedFiltersFeature } = require('tasks/unified-filter');
+	const {
+		ProjectListMode: Mode,
+		ProjectListPreset,
+		ProjectListCounter,
+		ProjectListPresetFilterMode,
+		ProjectListUnifiedFilterMode,
+	} = require('tasks/project-list/filter-mode');
 
 	const platform = Application.getPlatform();
-
-	const Mode = {
-		PROJECT: 'tasks_project',
-		SCRUM: 'tasks_scrum',
-	};
 
 	const logger = new Logger([LogType.LOG, LogType.ERROR]);
 
@@ -183,39 +185,25 @@
 	{
 		static get presetTypes()
 		{
-			return {
-				none: 'none',
-				default: 'my',
-			};
+			return ProjectListPreset;
 		}
 
 		static get counterTypes()
 		{
-			return {
-				none: 'none',
-				sonetTotalExpired: 'sonetTotalExpired',
-				sonetTotalComments: 'sonetTotalComments',
-				sonetForeignExpired: 'sonetForeignExpired',
-				sonetForeignComments: 'sonetForeignComments',
-				scrumTotalComments: 'scrumTotalComments',
-				scrumForeignComments: 'scrumForeignComments',
-			};
+			return ProjectListCounter;
 		}
 
 		/**
 		 * @param {ProjectList} list
-		 * @param {Integer} userId
 		 */
-		constructor(list, userId)
+		constructor(list)
 		{
 			this.list = list;
-			this.userId = userId;
 
 			this.preset = Filter.presetTypes.default;
 			this.counter = Filter.counterTypes.none;
 			this.counters = {};
 			this.searchText = '';
-			this.isShowMine = false;
 
 			this.cache = new StorageCache(this.list.mode, 'filterCounters');
 			this.total = this.cache.get().counterValue || 0;
@@ -280,44 +268,43 @@
 
 		get()
 		{
-			const filter = {};
+			const filter = { ...this.getCounterFilter() };
 
 			if (this.searchText)
 			{
 				filter.FIND = this.searchText;
 			}
 
-			if (this.isShowMine)
-			{
-				filter.MEMBER = this.userId;
-			}
+			return filter;
+		}
 
+		/**
+		 * The counter of the "---" menu as a condition of the list. It narrows the list next to the
+		 * filter and works the same way in both filter modes, so it is asked for on its own.
+		 *
+		 * @return {Object}
+		 */
+		getCounterFilter()
+		{
 			switch (this.counter)
 			{
 				case Filter.counterTypes.sonetTotalExpired:
-					filter.COUNTERS = 'EXPIRED';
-					break;
+					return { COUNTERS: 'EXPIRED' };
 
 				case Filter.counterTypes.sonetTotalComments:
 				case Filter.counterTypes.scrumTotalComments:
-					filter.COUNTERS = 'NEW_COMMENTS';
-					break;
+					return { COUNTERS: 'NEW_COMMENTS' };
 
 				case Filter.counterTypes.sonetForeignExpired:
-					filter.COUNTERS = 'PROJECT_EXPIRED';
-					break;
+					return { COUNTERS: 'PROJECT_EXPIRED' };
 
 				case Filter.counterTypes.sonetForeignComments:
 				case Filter.counterTypes.scrumForeignComments:
-					filter.COUNTERS = 'PROJECT_NEW_COMMENTS';
-					break;
+					return { COUNTERS: 'PROJECT_NEW_COMMENTS' };
 
-				case Filter.counterTypes.none:
 				default:
-					break;
+					return {};
 			}
-
-			return filter;
 		}
 
 		getCounterValue(type)
@@ -363,16 +350,6 @@
 		setCounter(counter)
 		{
 			this.counter = counter;
-		}
-
-		getIsShowMine()
-		{
-			return this.isShowMine;
-		}
-
-		setIsShowMine(isShowMine)
-		{
-			this.isShowMine = isShowMine;
 		}
 	}
 
@@ -520,10 +497,6 @@
 					this.onCounterChange(item.id);
 					break;
 
-				case 'toggleShowMine':
-					this.onToggleShowMineAction();
-					break;
-
 				case 'readAll':
 					this.onReadAllAction();
 					break;
@@ -537,14 +510,6 @@
 		{
 			const newCounter = (this.filter.getCounter() === counter ? Filter.counterTypes.none : counter);
 			this.filter.setCounter(newCounter);
-
-			this.list.setTopButtons();
-			this.list.reload(0, true);
-		}
-
-		onToggleShowMineAction()
-		{
-			this.filter.setIsShowMine(!this.filter.getIsShowMine());
 
 			this.list.setTopButtons();
 			this.list.reload(0, true);
@@ -1297,23 +1262,16 @@
 			this.projectList = new Map();
 
 			this.cache = new Cache(this.mode, `projectList_${this.userId}`);
-			this.filter = new Filter(this, this.userId);
+			this.filter = new Filter(this);
+			/** @type {ProjectListFilterMode} */
+			this.filterMode = this.createFilterMode(params.isUnifiedFiltersEnabled === true);
 			this.moreMenu = new MoreMenu(this);
 			this.welcomeScreen = new WelcomeScreen(this);
 			this.loading = new Loading(this, params.navigationTitle);
 			this.action = new Action(this);
 			this.pull = new Pull(this, this.userId);
 
-			this.debounceSearch = debounce(
-				(text) => {
-					this.filter.setSearchText(text);
-					this.setTopButtons();
-					this.reload(0, true);
-				},
-				500,
-				this,
-			);
-			this.getPresets();
+			this.filterMode.load();
 
 			BX.onViewLoaded(() => {
 				this.list.setItems([
@@ -1334,7 +1292,38 @@
 
 				this.loadProjectsFromCache();
 				this.reload();
+
 				triggerNewProjectsPromo();
+			});
+		}
+
+		/**
+		 * @param {boolean} unifiedFiltersEnabled
+		 * @return {ProjectListFilterMode} the one place the mode of the filter is chosen
+		 */
+		createFilterMode(unifiedFiltersEnabled)
+		{
+			const onApply = () => {
+				this.setTopButtons();
+				this.reload(0, true);
+			};
+
+			if (unifiedFiltersEnabled)
+			{
+				return new ProjectListUnifiedFilterMode({
+					layout: this.list,
+					mode: this.mode,
+					userId: this.userId,
+					getCounterFilter: () => this.filter.getCounterFilter(),
+					onApply,
+				});
+			}
+
+			return new ProjectListPresetFilterMode({
+				layout: this.list,
+				filter: this.filter,
+				mode: this.mode,
+				onApply,
 			});
 		}
 
@@ -1348,36 +1337,10 @@
 			return (this.isScrum() ? 'tasks.scrum.list' : 'tasks.project.list');
 		}
 
-		getPresets()
-		{
-			const methodName = (this.isScrum() ? 'getScrumListPresets' : 'getProjectListPresets');
-
-			new RunActionExecutor(`tasksmobile.Filter.${methodName}`)
-				.setHandler((response) => {
-					this.presets = response.data;
-					if (this.searchLayout)
-					{
-						this.searchLayout.updateState({
-							presets: this.presets,
-							currentPreset: this.filter.getPreset(),
-						});
-					}
-				})
-				.call(false)
-			;
-		}
-
 		setTopButtons()
 		{
-			const isDefaultSearch = (this.filter.getPreset() === Filter.presetTypes.default && !this.filter.getSearchText());
-
 			this.list.setRightButtons([
-				{
-					type: 'search',
-					badgeCode: `${this.mode}_SearchButton`,
-					accent: !isDefaultSearch,
-					callback: () => this.onSearchClick(),
-				},
+				...this.filterMode.getButtons(),
 				{
 					type: 'more',
 					accent: this.filter.getCounter() !== Filter.counterTypes.none,
@@ -1386,49 +1349,6 @@
 				},
 			]);
 			this.filter.setVisualCounters();
-		}
-
-		onSearchClick()
-		{
-			if (!this.isSearchInit)
-			{
-				this.isSearchInit = true;
-
-				this.list.search.mode = 'layout';
-				this.list.search.on('textChanged', ({ text }) => this.debounceSearch(text));
-				this.list.search.on('cancel', () => {
-					if (
-						this.filter.getSearchText()
-						|| this.filter.getPreset() !== Filter.presetTypes.default
-					)
-					{
-						this.filter.setSearchText('');
-						this.filter.setPreset(Filter.presetTypes.default);
-
-						this.setTopButtons();
-						this.reload(0, true);
-					}
-				});
-			}
-			this.searchLayout = new PresetList({
-				presets: this.presets,
-				currentPreset: this.filter.getPreset(),
-			});
-			this.searchLayout.on('presetSelected', (preset) => {
-				if (preset.id === this.filter.getPreset())
-				{
-					this.filter.setPreset(Filter.presetTypes.none);
-				}
-				else
-				{
-					this.filter.setPreset(preset.id);
-					this.filter.setCounter(Filter.counterTypes.none);
-				}
-				this.setTopButtons();
-				this.reload(0, true);
-			});
-			this.list.search.text = this.filter.getSearchText();
-			this.list.search.show(this.searchLayout, 46);
 		}
 
 		initFloatingButton()
@@ -1549,20 +1469,36 @@
 			};
 
 			params.siftThroughFilter = {
-				presetId: this.filter.getPreset(),
+				presetId: this.getRequestPresetId(),
 			};
 
 			BX.rest.callMethod(
 				'tasksmobile.Project.list',
 				{
 					select: ProjectList.select,
-					filter: this.filter.get(),
+					filter: this.getRequestFilter(),
 					order: ProjectList.order,
 					start: offset,
 					params,
 				},
 				(response) => this.onReloadSuccess(response, showLoading, offset),
 			);
+		}
+
+		/**
+		 * @return {Object}
+		 */
+		getRequestFilter()
+		{
+			return this.filterMode.getRequestFilter();
+		}
+
+		/**
+		 * @return {string}
+		 */
+		getRequestPresetId()
+		{
+			return this.filterMode.getRequestPresetId();
 		}
 
 		onReloadSuccess(response, showLoading, offset)
@@ -1605,11 +1541,7 @@
 
 		fillCache(list, isFirstPage)
 		{
-			if (
-				isFirstPage
-				&& this.filter.isDefaultPreset()
-				&& this.filter.isDefaultCounter()
-			)
+			if (isFirstPage && this.isDefaultListView())
 			{
 				const projects = {};
 				list.forEach((project) => {
@@ -1617,6 +1549,16 @@
 				});
 				this.cache.set(projects);
 			}
+		}
+
+		/**
+		 * Whether the answer is the plain list, the only shape worth caching.
+		 *
+		 * @return {boolean}
+		 */
+		isDefaultListView()
+		{
+			return this.filterMode.isPlainList() && this.filter.isDefaultCounter();
 		}
 
 		renderProjectListItems(items, isFirstPage, isNextPageExist)
@@ -1712,8 +1654,8 @@
 					const response = await (new RunActionExecutor('mobile.Project.getChatId', {
 						projectId: project.id,
 					}))
-					.enableJson()
-					.call(false);
+						.enableJson()
+						.call(false);
 
 					if (response?.errors?.length > 0)
 					{
@@ -1938,12 +1880,12 @@
 				};
 
 				params.siftThroughFilter = {
-					presetId: this.filter.getPreset(),
+					presetId: this.getRequestPresetId(),
 				};
 
 				(new RequestExecutor('tasksmobile.Project.list', {
 					select: ProjectList.select,
-					filter: { ...this.filter.get(), ID: projectIds },
+					filter: { ...this.getRequestFilter(), ID: projectIds },
 					params,
 				}))
 					.call()
@@ -2015,6 +1957,10 @@
 		}
 	}
 
+	// the mirrored value is read synchronously, so neither mode pays for a request before the
+	// list appears; a switch of the portal option arrives with the next opening of the tab
+	const isUnifiedFiltersEnabled = UnifiedFiltersFeature.isEnabled();
+
 	return new ProjectList(
 		list,
 		parseInt(BX.componentParameters.get('USER_ID', 0), 10),
@@ -2023,6 +1969,7 @@
 			projectNewsPathTemplate: BX.componentParameters.get('PROJECT_NEWS_PATH_TEMPLATE', ''),
 			projectCalendarWebPathTemplate: BX.componentParameters.get('PROJECT_CALENDAR_WEB_PATH_TEMPLATE', ''),
 			navigationTitle: BX.componentParameters.get('NAVIGATION_TITLE', null),
+			isUnifiedFiltersEnabled,
 		},
 	);
 })();

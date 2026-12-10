@@ -1,15 +1,8 @@
-import { BaseEvent, EventEmitter } from 'main.core.events';
+import { EventEmitter } from 'main.core.events';
 import { BIcon, Outline, Solid } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
 import 'ui.icon-set.solid';
-import { FavoriteApi } from './favorite-api';
-
-// Local bus of the page, shared with the sidebar (NoteEvent.FAVORITE_CHANGED there). A literal here on
-// purpose: note.sidebar already depends on this extension for the bell popover, so it cannot be
-// imported back.
-const FAVORITE_CHANGED_EVENT = 'Note:favoriteChanged';
-import { extractErrorMessage } from './error-message';
-import { showErrorToast } from './show-error-toast';
+import { FAVORITE_CHANGED_EVENT, toggleDocumentFavorite } from './favorite-toggle';
 
 // Star of the activity line: adds the open document to the personal favorites list and takes
 // it back out. Unlike the bell it is NOT gated by the notifications setting - the list exists on its
@@ -18,7 +11,7 @@ import { showErrorToast } from './show-error-toast';
 // State is one and the same as the sidebar's: when the sidebar is on the page its store is the owner
 // of the flag (optimistic toggles, EVENT-01 pushes, the loaded pages of the block all land there), so
 // a change made in a row of the sidebar shows up here without a reload. `initialFavorite` is the
-// bootstrap value (TPL-01) for the case where the store has never heard of this document; the local
+// bootstrap value for the case where the store has never heard of this document; the local
 // flag on top of both is what the user's own press flips this frame.
 export const FavoriteStarComponent = {
 	name: 'NoteDocumentHistoryFavoriteStar',
@@ -41,6 +34,10 @@ export const FavoriteStarComponent = {
 		documentTitle: {
 			type: String,
 			default: '',
+		},
+		documentEmoji: {
+			type: String,
+			default: null,
 		},
 		collectionId: {
 			type: Number,
@@ -101,6 +98,11 @@ export const FavoriteStarComponent = {
 			}
 
 			this.localFavorite = data.isFavorite === true;
+			// The answer releases the star in the frame it arrives, as the bell beside it is released.
+			if (data.confirmed === true)
+			{
+				this.isSaving = false;
+			}
 		};
 		EventEmitter.subscribe(FAVORITE_CHANGED_EVENT, this.favoriteEventHandler);
 	},
@@ -133,35 +135,6 @@ export const FavoriteStarComponent = {
 		},
 	},
 	methods: {
-		emitFavoriteChanged(isFavorite: boolean): void
-		{
-			EventEmitter.emit(FAVORITE_CHANGED_EVENT, new BaseEvent({
-				data: {
-					entityType: 'document',
-					entityId: Number(this.documentId),
-					isFavorite,
-					hint: this.favoriteHint(),
-				},
-			}));
-		},
-		// Second announcement of the same press, this one with the server's answer behind it -
-		// including the refusal that rolls the press back, which settles the state just as well. Until it
-		// arrives the sidebar holds the press against a page read of its own; `confirmed` is what releases
-		// it, the same convention the bell of the line follows. `item` is the finished row of the block: it
-		// is the only thing that can name the row drawn on the press (id, position, coverage), and a null
-		// one (an older server, an object the list does not hand out) leaves the block to re-read.
-		emitFavoriteConfirmed(isFavorite: boolean, item: Object | null): void
-		{
-			EventEmitter.emit(FAVORITE_CHANGED_EVENT, new BaseEvent({
-				data: {
-					entityType: 'document',
-					entityId: Number(this.documentId),
-					isFavorite,
-					confirmed: true,
-					item,
-				},
-			}));
-		},
 		// The open document as the sidebar's block would draw it. Nesting is left out: this page knows
 		// nothing about the children of the document, and the push of the add reports them.
 		favoriteHint(): Object | null
@@ -172,7 +145,13 @@ export const FavoriteStarComponent = {
 				return null;
 			}
 
-			return { title, collectionId: Number(this.collectionId) || 0 };
+			const hint = { title, collectionId: Number(this.collectionId) || 0 };
+			if (typeof this.documentEmoji === 'string' && this.documentEmoji !== '')
+			{
+				hint.emoji = this.documentEmoji;
+			}
+
+			return hint;
 		},
 		async toggle(): Promise<void>
 		{
@@ -182,37 +161,23 @@ export const FavoriteStarComponent = {
 				return;
 			}
 
-			// Optimistic: the star fills in this frame and falls back on failure. The announcement goes out
-			// with the optimistic flip, not after the answer - the row of the sidebar has to light up in
-			// the same frame as the star that was pressed.
+			// Optimistic: the star fills in this frame and falls back on failure.
 			const previous = this.isFavorite;
 			this.localFavorite = !previous;
-			this.emitFavoriteChanged(!previous);
 
 			this.isSaving = true;
 			try
 			{
-				if (previous)
+				const isFavorite = await toggleDocumentFavorite({
+					documentId,
+					isFavorite: previous,
+					hint: this.favoriteHint(),
+					messages: this.messages,
+				});
+				if (Number(this.documentId) === documentId)
 				{
-					await FavoriteApi.remove({ documentId });
-					this.emitFavoriteConfirmed(false, null);
+					this.localFavorite = isFavorite;
 				}
-				else
-				{
-					const response = await FavoriteApi.add({ documentId });
-					this.emitFavoriteConfirmed(true, response?.data?.item ?? null);
-				}
-			}
-			catch (error)
-			{
-				this.localFavorite = previous;
-				// A refused write leaves the server holding the state from before the press, so the
-				// roll-back is as settled as an answer: it releases the press instead of opening a new one.
-				this.emitFavoriteConfirmed(previous, null);
-				showErrorToast(extractErrorMessage(
-					error,
-					previous ? this.messages.favoriteRemoveError : this.messages.favoriteAddError,
-				));
 			}
 			finally
 			{
@@ -221,6 +186,10 @@ export const FavoriteStarComponent = {
 		},
 	},
 	// language=Vue
+	// The star reports a write of its own while it is on the wire, the way the bell beside it does: a
+	// press made in the meantime is dropped (see toggle), and dropped by a control that looks live it
+	// left the reader with nothing at all - on a slow portal the press that undoes the first one went
+	// missing, and the star stayed as the first press had left it.
 	template: `
 		<button
 			type="button"
@@ -229,6 +198,7 @@ export const FavoriteStarComponent = {
 			:title="starTitle"
 			:aria-label="messages.activityFavoriteState"
 			:aria-pressed="isFavorite ? 'true' : 'false'"
+			:disabled="isSaving"
 			data-testid="note-activity-favorite"
 			@click="toggle"
 		>

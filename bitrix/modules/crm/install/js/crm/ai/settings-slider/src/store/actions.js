@@ -2,7 +2,12 @@ import { Loc, userOptions as UserOptions } from 'main.core';
 import { UI } from 'ui.notification';
 
 import { openLanguageSelector } from '../services/language-selector';
-import { collectChangedChannelSelections, getAvailabilityReasonText, normalizeSavePayload } from './helpers';
+import {
+	collectChangedChannelSelections,
+	getAvailabilityReasonText,
+	isLanguageOnlyMode,
+	normalizeSavePayload,
+} from './helpers';
 
 const BUSY_RETRY_DELAY_MS = 1000;
 
@@ -48,12 +53,12 @@ export default {
 			}
 			else
 			{
-				commit('setErrorCode', 'invalid_response');
+				commit('setLoadErrorCode', 'invalid_response');
 			}
 		}
 		catch (error)
 		{
-			commit('setErrorCode', getErrorCode(error));
+			commit('setLoadErrorCode', getErrorCode(error));
 		}
 		finally
 		{
@@ -63,7 +68,7 @@ export default {
 
 	async saveSlider({ commit, state, getters, dispatch }): Promise
 	{
-		if (getters.isSaveDisabled)
+		if (isLanguageOnlyMode(state.slider.header) || getters.isSaveDisabled)
 		{
 			return;
 		}
@@ -94,6 +99,11 @@ export default {
 			{
 				const pendingSelections = collectChangedChannelSelections(state.slider.scenarios);
 				await dispatch('loadSlider');
+				if (isLanguageOnlyMode(state.slider.header))
+				{
+					return;
+				}
+
 				commit('reapplyChannelSelections', pendingSelections);
 				UI.Notification.Center.notify({
 					content: Loc.getMessage('CRM_AI_SETTINGS_SLIDER_CONFLICT_REAPPLIED'),
@@ -118,9 +128,27 @@ export default {
 		commit('setScenarioChannelSelection', payload);
 	},
 
-	toggleExpandedScenario({ commit }, scenarioCode): void
+	cancelChanges({ commit, getters }): void
 	{
-		commit('toggleExpandedScenario', scenarioCode);
+		// The pending save response would bring the cancelled changes back as saved.
+		if (getters.isSaving)
+		{
+			return;
+		}
+
+		commit('resetChannelSelections');
+
+		if (getters.errorCode)
+		{
+			if (getters.loadErrorCode)
+			{
+				commit('setLoadErrorCode', getters.loadErrorCode);
+			}
+			else
+			{
+				commit('setErrorCode', null);
+			}
+		}
 	},
 
 	openLanguageSelector({ state, commit }, event): void

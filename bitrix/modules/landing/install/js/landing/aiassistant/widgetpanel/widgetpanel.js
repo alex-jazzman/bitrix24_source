@@ -27,6 +27,7 @@
 	]);
 	const PAGE_CONTEXT_MODULE_ID = 'landing';
 	const PAGE_CONTEXT_AI_SITE_KEY = 'ai_site';
+	const SITE_STATUS_BALLOON_ID = 'landing-ai-assistant-panel-site-status';
 
 	class WidgetPanel
 	{
@@ -56,7 +57,12 @@
 			this.topPanelCompactClass = this.options.topPanelCompactClass || 'landing-ai-assistant-panel-top--compact';
 			this.topPanelCompactButtonClass = this.options.topPanelCompactButtonClass || 'ui-btn-sm';
 			this.chatLoadingClass = this.options.chatLoadingClass || 'landing-ai-assistant-panel__chat--loading';
+			this.handoffUrlParam = this.normalizeString(this.options.handoffUrlParam);
+			this.handoffUrlParams = Array.isArray(this.options.handoffUrlParams)
+				? this.options.handoffUrlParams.map((param) => this.normalizeString(param)).filter(Boolean)
+				: [this.handoffUrlParam].filter(Boolean);
 			this.isInitialized = false;
+			this.isSiteDialogResolved = false;
 			this.isInitialPromptApplied = false;
 			this._messageFeedLiveRegionApplied = false;
 			this._loadingAnnounced = false;
@@ -64,6 +70,45 @@
 			this.widgetLoaderContainer = null;
 			this.aiChatPanel = null;
 			this.topPanelSyncAttempts = 0;
+			this.isSiteChatBoundState = true;
+			this.isWidgetDialogWatched = false;
+			this.unwatchWidgetDialog = null;
+
+			this.removeHandoffParamFromUrl();
+		}
+
+		removeHandoffParamFromUrl()
+		{
+			if (this.handoffUrlParams.length === 0 || !window.history?.replaceState)
+			{
+				return;
+			}
+
+			let url = null;
+			try
+			{
+				url = new URL(window.location.href);
+			}
+			catch
+			{
+				return;
+			}
+
+			if (!this.handoffUrlParams.some((param) => url.searchParams.has(param)))
+			{
+				return;
+			}
+
+			this.handoffUrlParams.forEach((param) => url.searchParams.delete(param));
+
+			try
+			{
+				window.history.replaceState(window.history.state, '', url.toString());
+			}
+			catch (error)
+			{
+				console.warn(`${this.logPrefix}: failed to remove handoff parameter from address`, error);
+			}
 		}
 
 		init()
@@ -73,6 +118,8 @@
 				return this;
 			}
 
+			// the turn of the retouch editor reads the site chat of the panel of the page
+			WidgetPanel.instance = this;
 			this.chatContainer = this.rootContainer.querySelector('.landing-ai-assistant-panel__chat');
 			this.chatToggleButton = this.rootContainer.querySelector('.landing-ai-assistant-panel__toggle');
 			this.widgetContainer = this.rootContainer.querySelector('.landing-ai-assistant-panel__widget');
@@ -108,6 +155,7 @@
 						}
 
 						this.dialogId = dialogId;
+						this.isSiteDialogResolved = true;
 						if (!this.isTriggerMode())
 						{
 							this.resetDialogState();
@@ -233,7 +281,7 @@
 				return;
 			}
 
-			if (!this.isTriggerMode())
+			if (!this.isTriggerMode() || this.isSiteChatBoundState !== true)
 			{
 				PageContext.delete(PAGE_CONTEXT_MODULE_ID, PAGE_CONTEXT_AI_SITE_KEY);
 
@@ -241,7 +289,7 @@
 			}
 
 			const contextData = this.getTriggerContextData();
-			const bindingId = this.normalizePositiveInteger(contextData.bindingId ?? this.triggerOptions.entityId);
+			const bindingId = this.normalizePositiveInteger(contextData.bindingId);
 			if (bindingId <= 0)
 			{
 				PageContext.delete(PAGE_CONTEXT_MODULE_ID, PAGE_CONTEXT_AI_SITE_KEY);
@@ -297,9 +345,174 @@
 				{
 					aiSiteContext.pageTitle = pageTitle;
 				}
+
+				// the server sends only a true value, anything else must not mark the page as custom
+				if (contextData.isMarkupPage === true)
+				{
+					aiSiteContext.isMarkupPage = true;
+				}
 			}
 
 			PageContext.set(PAGE_CONTEXT_MODULE_ID, PAGE_CONTEXT_AI_SITE_KEY, aiSiteContext);
+		}
+
+		deleteAiSitePageContext()
+		{
+			const PageContext = this.getPageContext();
+			if (PageContext?.delete)
+			{
+				PageContext.delete(PAGE_CONTEXT_MODULE_ID, PAGE_CONTEXT_AI_SITE_KEY);
+			}
+		}
+
+		isSiteChatBound(widgetDialogId)
+		{
+			const normalizedDialogId = this.normalizeString(widgetDialogId);
+
+			// the widget has not chosen a chat yet
+			if (normalizedDialogId === '')
+			{
+				return true;
+			}
+
+			return normalizedDialogId === this.dialogId;
+		}
+
+		applySiteChatBinding(isBound)
+		{
+			this.isSiteChatBoundState = isBound === true;
+			this.updateSiteStatus();
+
+			if (this.isSiteChatBoundState)
+			{
+				this.syncAiSitePageContext();
+			}
+			else
+			{
+				this.deleteAiSitePageContext();
+			}
+		}
+
+		getMessengerStore(core)
+		{
+			const messengerApplication = BX.Reflection?.getClass?.('BX.Messenger.v2.Application')
+				|| BX.Messenger?.v2?.Application
+			;
+			const messengerCore = core || messengerApplication?.Core;
+
+			return messengerCore?.getStore?.() || null;
+		}
+
+		watchWidgetDialog(core)
+		{
+			if (!this.isTriggerMode() || this.isWidgetDialogWatched)
+			{
+				return;
+			}
+
+			const store = this.getMessengerStore(core);
+			if (typeof store?.watch !== 'function')
+			{
+				return;
+			}
+
+			this.isWidgetDialogWatched = true;
+
+			this.unwatchWidgetDialog = store.watch(
+				(state) => state?.copilot?.widgetDialogId,
+				(widgetDialogId) => {
+					this.applySiteChatBinding(this.isSiteChatBound(widgetDialogId));
+				},
+			);
+
+			this.applySiteChatBinding(this.isSiteChatBound(store.state?.copilot?.widgetDialogId));
+		}
+
+		/**
+		 * Stops following the chat of the widget; a panel created anew on the same page watches on its own.
+		 */
+		destroy()
+		{
+			if (typeof this.unwatchWidgetDialog === 'function')
+			{
+				this.unwatchWidgetDialog();
+			}
+			this.unwatchWidgetDialog = null;
+			this.isWidgetDialogWatched = false;
+			this.hideSiteStatus();
+		}
+
+		getNotificationCenter()
+		{
+			const center = BX.UI?.Notification?.Center;
+
+			return typeof center?.notify === 'function' ? center : null;
+		}
+
+		updateSiteStatus()
+		{
+			// only a chat known to be foreign is reported, an unknown state must not show the notification
+			if (this.isSiteChatBoundState === false)
+			{
+				this.showSiteStatus();
+			}
+			else
+			{
+				this.hideSiteStatus();
+			}
+		}
+
+		showSiteStatus()
+		{
+			const center = this.getNotificationCenter();
+			if (!center || !this.isTriggerMode())
+			{
+				return;
+			}
+
+			// a string content of the balloon is inserted as HTML
+			center.notify({
+				id: SITE_STATUS_BALLOON_ID,
+				content: BX.Text.encode(BX.Landing.Loc.getMessage('LANDING_AI_ASSISTANT_PANEL_STATUS_UNBOUND')),
+				actions: [
+					{
+						title: BX.Landing.Loc.getMessage('LANDING_AI_ASSISTANT_PANEL_RETURN_TO_SITE_CHAT'),
+						events: {
+							click: () => {
+								this.returnToSiteChat();
+							},
+						},
+					},
+				],
+			});
+		}
+
+		hideSiteStatus()
+		{
+			this.getNotificationCenter()?.getBalloonById?.(SITE_STATUS_BALLOON_ID)?.close();
+		}
+
+		returnToSiteChat()
+		{
+			if (typeof this.aiChatPanel?.changeDialog !== 'function' || this.dialogId === '')
+			{
+				return Promise.resolve();
+			}
+
+			return Promise.resolve()
+				.then(() => this.aiChatPanel.changeDialog(this.dialogId))
+				.catch((error) => {
+					console.error(`${this.logPrefix}: failed to return to the site chat`, error);
+				})
+			;
+		}
+
+		/**
+		 * The chat of the site once it is resolved, otherwise an empty string.
+		 */
+		getSiteDialogId()
+		{
+			return this.isSiteDialogResolved ? this.dialogId : '';
 		}
 
 		isTriggerMode()
@@ -515,7 +728,7 @@
 
 			if (this.chatToggleButton)
 			{
-				this.chatToggleButton.textContent = isMinimized ? this.openText : this.closeText;
+				this.syncToggleName(isMinimized ? this.openText : this.closeText);
 				this.chatToggleButton.setAttribute('aria-expanded', isMinimized ? 'false' : 'true');
 			}
 
@@ -523,6 +736,18 @@
 			{
 				this.chatContainer.focus({ preventScroll: true });
 			}
+		}
+
+		syncToggleName(name)
+		{
+			// the toggle keeps its avatar markup, so the name lives in attributes only
+			if (name === '')
+			{
+				return;
+			}
+
+			this.chatToggleButton.setAttribute('aria-label', name);
+			this.chatToggleButton.setAttribute('title', name);
 		}
 
 		syncMainChatState(isMinimized, options)
@@ -716,12 +941,14 @@
 		mountWidget()
 		{
 			this.showWidgetLoader();
+			let messengerCore = null;
 
 			return Promise.all([
 				BX.Runtime.loadExtension('im.v2.application.core'),
 				BX.Runtime.loadExtension('intranet.ai-chat-panel'),
 			])
 				.then(([coreExports, aiChatPanelExports]) => {
+					messengerCore = coreExports?.Core || null;
 					if (Object.keys(this.imApplicationData).length > 0)
 					{
 						coreExports.Core.setApplicationData(this.imApplicationData);
@@ -756,6 +983,8 @@
 					return this.aiChatPanel.mount(this.widgetContainer);
 				})
 				.then(() => {
+					this.watchWidgetDialog(messengerCore);
+
 					return this.waitForWidgetReady();
 				})
 				.then(() => {
@@ -981,6 +1210,8 @@
 		}
 
 	}
+
+	WidgetPanel.instance = null;
 
 	BX.namespace('BX.Landing.AiAssistant');
 	BX.Landing.AiAssistant.WidgetPanel = WidgetPanel;

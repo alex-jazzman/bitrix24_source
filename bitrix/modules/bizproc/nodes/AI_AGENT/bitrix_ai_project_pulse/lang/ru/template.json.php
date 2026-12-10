@@ -284,5 +284,4 @@ $MESS["BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_TITLE_22"] = "Уведомлени�
 $MESS["BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_STORAGE_TITLE"] = "Сводки агента по управлению проектом";
 $MESS["BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_STORAGE_ERROR"] = "Не удалось создать хранилище для результатов агента по управлению проектом. Попробуйте перезапустить агента.";
 $MESS["BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_FIELD_AI_RESULT"] = "Результат AI-анализа";
-$MESS["BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_FIELD_CREATED_AT"] = "Когда создано";
 $MESS["BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_FIELD_PROJECT_ID"] = "Проект";

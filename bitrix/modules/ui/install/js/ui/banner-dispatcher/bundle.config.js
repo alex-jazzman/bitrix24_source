@@ -1,7 +1,6 @@
 module.exports = {
-	input: 'src/index.js',
+	input: 'src/index.ts',
 	output: 'dist/banner-dispatcher.bundle.js',
 	namespace: 'BX.UI',
 	browserslist: true,
-	minification: true,
 };

@@ -83,6 +83,7 @@ if ($arParams['USE_GIFTS'] === 'Y')
 		'MESS_BTN_BUY' => $arParams['GIFTS_MESS_BTN_BUY'] ?? '',
 		'MESS_BTN_DETAIL' => $arParams['GIFTS_MESS_BTN_DETAIL'] ?? '',
 		'CONVERT_CURRENCY' => $arParams['GIFTS_CONVERT_CURRENCY'] ?? '',
+		'CURRENCY_ID' => $arParams['GIFTS_CURRENCY_ID'] ?? '',
 		'HIDE_NOT_AVAILABLE' => $arParams['GIFTS_HIDE_NOT_AVAILABLE'] ?? '',
 
 		'PRODUCT_ROW_VARIANTS' => '',

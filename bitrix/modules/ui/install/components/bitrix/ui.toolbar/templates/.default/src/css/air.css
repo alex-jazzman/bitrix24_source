@@ -2,7 +2,7 @@
 	width: 100%;
 	padding: 0;
 	min-height: 0;
-	gap: 0 12px;
+	gap: 12px;
 }
 
 .ui-toolbar.--air .ui-toolbar-title-box {
@@ -151,6 +151,10 @@
 	equal specificity, would override the rule from the base file.
 */
 @media (max-width: 768px) {
+	.ui-toolbar.--air .ui-toolbar-after-title-buttons {
+		max-width: 100%;
+	}
+
 	.ui-toolbar.--air .ui-toolbar-right-buttons,
 	.ui-toolbar.--air .ui-toolbar-after-title-buttons,
 	.ui-toolbar.--air.--multiline-title .ui-toolbar-right-buttons,

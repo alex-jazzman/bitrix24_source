@@ -1,0 +1,3 @@
+<?php
+$MESS['CRM_SETTINGS_HUB_NAVIGATION_SMS_MARKETPLACE_MODULES'] = 'Маркетплейс SMS-сервисов недоступен';
+$MESS['CRM_SETTINGS_HUB_NAVIGATION_SMS_MARKETPLACE_SMS'] = 'SMS-сервис недоступен';

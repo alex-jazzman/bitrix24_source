@@ -902,7 +902,9 @@ export class CopilotTextController extends EventEmitter
 			this.#engine.addParameter('response_format', this.#responseFormat);
 			const res = await this.#engine.textCompletions();
 
-			const result = res.data.result || res.data.last.data;
+			const result = this.#responseFormat === 'html'
+				? (Type.isString(res.data.result) ? res.data.result : '')
+				: (res.data.result || res.data.last.data);
 			if (this.#currentGenerateRequestId !== id)
 			{
 				return;
@@ -911,7 +913,7 @@ export class CopilotTextController extends EventEmitter
 			this.#inputField.finishGenerating();
 			this.#inputField.disable();
 
-			this.#generationResultText = res.data.result;
+			this.#generationResultText = this.#responseFormat === 'html' ? result : res.data.result;
 
 			if (
 				this.#showResultInCopilot === true
@@ -920,21 +922,7 @@ export class CopilotTextController extends EventEmitter
 			)
 			{
 				this.#resultField?.clearResult();
-				if (this.#responseFormat === 'plaintext')
-				{
-					this.#resultField?.addResult(this.#generationResultText.replaceAll('\n', '<br/>'));
-				}
-				else if (this.#responseFormat === 'default')
-				{
-					this.#resultField?.addResult(
-						this.#generationResultText,
-						this.#generationResultText.replaceAll(/(\r\n|\r|\n)/g, '<br>'),
-					);
-				}
-				else
-				{
-					this.#resultField?.addResult(this.#generationResultText);
-				}
+				this.#resultField?.addResult(this.#generationResultText, null, this.#responseFormat);
 			}
 			else
 			{
@@ -1102,7 +1090,7 @@ export class CopilotTextController extends EventEmitter
 			Dom.addClass(this.#copilotContainer, '--error');
 		}
 
-		const firstError = res?.errors?.[0]
+		const firstError = res?.errors?.[0];
 		AjaxErrorHandler.handleTextGenerateError({
 			baasOptions: {
 				bindElement: this.#inputField.getContainer().querySelector('.ai__copilot_input-field-baas-point'),

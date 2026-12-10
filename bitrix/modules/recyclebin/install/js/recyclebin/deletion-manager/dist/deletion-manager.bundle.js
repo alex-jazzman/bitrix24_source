@@ -1,692 +1,606 @@
+/* eslint-disable */
 this.BX = this.BX || {};
-(function (exports,main_core_cache,ui_progressbar,ui_designTokens,main_core,main_core_events) {
+(function (exports, main_core, main_core_cache, main_core_events, ui_progressbar) {
 	'use strict';
 
-	var _templateObject, _templateObject2;
-	function _classPrivateMethodInitSpec(obj, privateSet) { _checkPrivateRedeclaration(obj, privateSet); privateSet.add(obj); }
-	function _classPrivateFieldInitSpec(obj, privateMap, value) { _checkPrivateRedeclaration(obj, privateMap); privateMap.set(obj, value); }
-	function _checkPrivateRedeclaration(obj, privateCollection) { if (privateCollection.has(obj)) { throw new TypeError("Cannot initialize the same private elements twice on an object"); } }
-	function _classPrivateMethodGet(receiver, privateSet, fn) { if (!privateSet.has(receiver)) { throw new TypeError("attempted to get private field on non-instance"); } return fn; }
-	var _entityIds = /*#__PURE__*/new WeakMap();
-	var _containerId = /*#__PURE__*/new WeakMap();
-	var _progressBar = /*#__PURE__*/new WeakMap();
-	var _wrapper = /*#__PURE__*/new WeakMap();
-	var _messages = /*#__PURE__*/new WeakMap();
-	var _getProgressBarOptions = /*#__PURE__*/new WeakSet();
-	var _getWrapperElement = /*#__PURE__*/new WeakSet();
-	var _showErrors = /*#__PURE__*/new WeakSet();
-	var _createErrorElement = /*#__PURE__*/new WeakSet();
-	var _getContainerElement = /*#__PURE__*/new WeakSet();
-	var Panel = /*#__PURE__*/function () {
-	  function Panel(params) {
-	    babelHelpers.classCallCheck(this, Panel);
-	    _classPrivateMethodInitSpec(this, _getContainerElement);
-	    _classPrivateMethodInitSpec(this, _createErrorElement);
-	    _classPrivateMethodInitSpec(this, _showErrors);
-	    _classPrivateMethodInitSpec(this, _getWrapperElement);
-	    _classPrivateMethodInitSpec(this, _getProgressBarOptions);
-	    _classPrivateFieldInitSpec(this, _entityIds, {
-	      writable: true,
-	      value: []
-	    });
-	    _classPrivateFieldInitSpec(this, _containerId, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec(this, _progressBar, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec(this, _wrapper, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec(this, _messages, {
-	      writable: true,
-	      value: void 0
-	    });
-	    var entityIds = params.entityIds,
-	      containerId = params.containerId,
-	      onAfterTextClick = params.onAfterTextClick,
-	      messages = params.messages;
-	    babelHelpers.classPrivateFieldSet(this, _entityIds, entityIds);
-	    babelHelpers.classPrivateFieldSet(this, _containerId, containerId);
-	    babelHelpers.classPrivateFieldSet(this, _messages, messages);
-	    var _options = _classPrivateMethodGet(this, _getProgressBarOptions, _getProgressBarOptions2).call(this);
-	    if (main_core.Type.isFunction(onAfterTextClick)) {
-	      _options.clickAfterCallback = onAfterTextClick;
-	    }
-	    babelHelpers.classPrivateFieldSet(this, _progressBar, new ui_progressbar.ProgressBar(_options));
-	  }
-	  babelHelpers.createClass(Panel, [{
-	    key: "render",
-	    value: function render() {
-	      main_core.Dom.append(_classPrivateMethodGet(this, _getWrapperElement, _getWrapperElement2).call(this), _classPrivateMethodGet(this, _getContainerElement, _getContainerElement2).call(this));
-	      babelHelpers.classPrivateFieldGet(this, _progressBar).renderTo(babelHelpers.classPrivateFieldGet(this, _wrapper));
-	    }
-	  }, {
-	    key: "setProgress",
-	    value: function setProgress(value) {
-	      var maxValue = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : null;
-	      if (maxValue !== null) {
-	        babelHelpers.classPrivateFieldGet(this, _progressBar).setMaxValue(maxValue);
-	      }
-	      babelHelpers.classPrivateFieldGet(this, _progressBar).update(value);
-	      return this;
-	    }
-	  }, {
-	    key: "showResult",
-	    value: function showResult(errors) {
-	      var _this = this;
-	      var textBefore = '';
-	      var successCount = babelHelpers.classPrivateFieldGet(this, _progressBar).getValue() - errors.length;
-	      if (successCount > 0) {
-	        textBefore += main_core.Loc.getMessage(babelHelpers.classPrivateFieldGet(this, _messages).successCount, {
-	          '#COUNT#': successCount
-	        });
-	      }
-	      var failedCount = errors.length;
-	      if (failedCount > 0) {
-	        if (textBefore !== '') {
-	          textBefore += '. ';
-	        }
-	        textBefore += main_core.Loc.getMessage(babelHelpers.classPrivateFieldGet(this, _messages).failedCount, {
-	          '#COUNT#': failedCount
-	        });
-	        _classPrivateMethodGet(this, _showErrors, _showErrors2).call(this, errors);
-	      }
-	      babelHelpers.classPrivateFieldGet(this, _progressBar).setTextBefore(textBefore).setClickAfterCallback(function () {
-	        return _this.close();
-	      }).setTextAfter(main_core.Loc.getMessage('RECYCLEBIN_DM_PROGRESSBAR_CLOSE'));
-	      return this;
-	    }
-	  }, {
-	    key: "close",
-	    value: function close() {
-	      var _this2 = this;
-	      var force = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : false;
-	      this.hide();
-	      if (force) {
-	        this.remove();
-	        return;
-	      }
-	      setTimeout(function () {
-	        return _this2.remove();
-	      }, 400);
-	    }
-	  }, {
-	    key: "remove",
-	    value: function remove() {
-	      main_core.Dom.remove(babelHelpers.classPrivateFieldGet(this, _wrapper));
-	    }
-	  }, {
-	    key: "hide",
-	    value: function hide() {
-	      main_core.Dom.addClass(babelHelpers.classPrivateFieldGet(this, _wrapper), '--hidden');
-	    }
-	  }]);
-	  return Panel;
-	}();
-	function _getProgressBarOptions2() {
-	  var options = {
-	    value: 0,
-	    maxValue: 0,
-	    statusType: ui_progressbar.ProgressBar.Status.COUNTER,
-	    textBefore: main_core.Loc.getMessage(babelHelpers.classPrivateFieldGet(this, _messages).textBefore),
-	    textAfter: main_core.Loc.getMessage(babelHelpers.classPrivateFieldGet(this, _messages).textAfter),
-	    colorBar: '#ebcd2c',
-	    colorTrack: '#f2e59e'
-	  };
-	  if (main_core.Type.isArrayFilled(babelHelpers.classPrivateFieldGet(this, _entityIds))) {
-	    options.maxValue = babelHelpers.classPrivateFieldGet(this, _entityIds).length;
-	  }
-	  return options;
-	}
-	function _getWrapperElement2() {
-	  if (!babelHelpers.classPrivateFieldGet(this, _wrapper)) {
-	    babelHelpers.classPrivateFieldSet(this, _wrapper, main_core.Tag.render(_templateObject || (_templateObject = babelHelpers.taggedTemplateLiteral(["<div class=\"recyclebin-list-grid-panel\"></div>"]))));
-	  }
-	  return babelHelpers.classPrivateFieldGet(this, _wrapper);
-	}
-	function _showErrors2(errors) {
-	  var _this3 = this;
-	  errors.forEach(function (error) {
-	    main_core.Dom.append(_classPrivateMethodGet(_this3, _createErrorElement, _createErrorElement2).call(_this3, error), babelHelpers.classPrivateFieldGet(_this3, _wrapper));
-	  });
-	}
-	function _createErrorElement2(error) {
-	  var title = error.customData.info.title;
-	  var message = error.message;
-	  return main_core.Tag.render(_templateObject2 || (_templateObject2 = babelHelpers.taggedTemplateLiteral(["<div class=\"recyclebin-list-grid-panel-row\">", ": ", "</div>"])), main_core.Text.encode(title), main_core.Text.encode(message));
-	}
-	function _getContainerElement2() {
-	  return document.getElementById(babelHelpers.classPrivateFieldGet(this, _containerId));
+	class Panel {
+		#entityIds = [];
+		#containerId;
+		#progressBar;
+		#wrapper;
+		#messages;
+		constructor(params) {
+			const {
+				entityIds,
+				containerId,
+				onAfterTextClick,
+				messages
+			} = params;
+			this.#entityIds = entityIds;
+			this.#containerId = containerId;
+			this.#messages = messages;
+			const options = this.#getProgressBarOptions();
+			if (main_core.Type.isFunction(onAfterTextClick)) {
+				options.clickAfterCallback = onAfterTextClick;
+			}
+			this.#progressBar = new ui_progressbar.ProgressBar(options);
+		}
+		#getProgressBarOptions() {
+			const options = {
+				value: 0,
+				maxValue: 0,
+				statusType: ui_progressbar.ProgressBar.Status.COUNTER,
+				textBefore: main_core.Loc.getMessage(this.#messages.textBefore),
+				textAfter: main_core.Loc.getMessage(this.#messages.textAfter),
+				colorBar: '#ebcd2c',
+				colorTrack: '#f2e59e'
+			};
+			if (main_core.Type.isArrayFilled(this.#entityIds)) {
+				options.maxValue = this.#entityIds.length;
+			}
+			return options;
+		}
+		render() {
+			main_core.Dom.append(this.#getWrapperElement(), this.#getContainerElement());
+			this.#progressBar.renderTo(this.#wrapper);
+		}
+		#getWrapperElement() {
+			if (!this.#wrapper) {
+				// The progress panel is the whole of what a batch operation shows while it runs, so it
+				// carries an anchor of its own: an e2e test has no other way of telling a batch restore
+				// from two single ones, and the text inside it is a phrase of the portal language.
+				this.#wrapper = main_core.Tag.render`<div class="recyclebin-list-grid-panel" data-testid="recyclebin-deletion-manager-panel"></div>`;
+			}
+			return this.#wrapper;
+		}
+		setProgress(value, maxValue = null) {
+			if (maxValue !== null) {
+				this.#progressBar.setMaxValue(maxValue);
+			}
+			this.#progressBar.update(value);
+			return this;
+		}
+		showResult(errors, hasFailed = false) {
+			let textBefore = '';
+			const successCount = Math.max(this.#progressBar.getValue() - errors.length, 0);
+			if (!hasFailed && successCount > 0) {
+				textBefore += main_core.Loc.getMessage(this.#messages.successCount, {
+					'#COUNT#': successCount
+				});
+			}
+
+			// An operation that broke off is no result: every record it never confirmed stays where it was,
+			// so a failure counts the whole remainder of the operation among the ones it could not do. The
+			// count of the successful ones alone would read as a success even where the reasons are missing.
+			const failedCount = hasFailed ? Math.max(this.#progressBar.getMaxValue() - successCount, errors.length) : errors.length;
+			if (failedCount > 0) {
+				if (textBefore !== '') {
+					textBefore += '. ';
+				}
+				textBefore += main_core.Loc.getMessage(this.#messages.failedCount, {
+					'#COUNT#': failedCount
+				});
+				this.#showErrors(errors);
+			}
+			this.#progressBar.setTextBefore(textBefore).setClickAfterCallback(() => this.close()).setTextAfter(main_core.Loc.getMessage('RECYCLEBIN_DM_PROGRESSBAR_CLOSE'));
+			return this;
+		}
+		#showErrors(errors) {
+			errors.forEach(error => {
+				main_core.Dom.append(this.#createErrorElement(error), this.#wrapper);
+			});
+		}
+		#createErrorElement(error) {
+			// Tag.render glues the reason in as raw HTML and Text.encode lets a value that is no string
+			// through as it is, so only a filled string of the answer reaches the markup.
+			const reason = [error.customData?.info?.title, error.message].filter(part => main_core.Type.isStringFilled(part)).map(part => main_core.Text.encode(part)).join(': ');
+			return main_core.Tag.render`<div class="recyclebin-list-grid-panel-row">${reason}</div>`;
+		}
+		close(force = false) {
+			this.hide();
+			if (force) {
+				this.remove();
+				return;
+			}
+			setTimeout(() => this.remove(), 400);
+		}
+		remove() {
+			main_core.Dom.remove(this.#wrapper);
+		}
+		hide() {
+			main_core.Dom.addClass(this.#wrapper, '--hidden');
+		}
+		#getContainerElement() {
+			return document.getElementById(this.#containerId);
+		}
 	}
 
-	var State = {
-	  intermediate: 0,
-	  running: 1,
-	  completed: 2,
-	  stopped: 3,
-	  error: 4
+	const State = {
+		intermediate: 0,
+		running: 1,
+		completed: 2,
+		stopped: 3,
+		error: 4
 	};
 
-	function _classPrivateFieldInitSpec$1(obj, privateMap, value) { _checkPrivateRedeclaration$1(obj, privateMap); privateMap.set(obj, value); }
-	function _checkPrivateRedeclaration$1(obj, privateCollection) { if (privateCollection.has(obj)) { throw new TypeError("Cannot initialize the same private elements twice on an object"); } }
-	var _id = /*#__PURE__*/new WeakMap();
-	var _settings = /*#__PURE__*/new WeakMap();
-	var _params = /*#__PURE__*/new WeakMap();
-	var _requestIsRunning = /*#__PURE__*/new WeakMap();
-	var _state = /*#__PURE__*/new WeakMap();
-	var _errors = /*#__PURE__*/new WeakMap();
-	var _processedItemCount = /*#__PURE__*/new WeakMap();
-	var _totalItemCount = /*#__PURE__*/new WeakMap();
-	var _panel = /*#__PURE__*/new WeakMap();
-	var _action = /*#__PURE__*/new WeakMap();
-	var Progress = /*#__PURE__*/function () {
-	  function Progress(id, settings) {
-	    var _settings$params;
-	    babelHelpers.classCallCheck(this, Progress);
-	    _classPrivateFieldInitSpec$1(this, _id, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$1(this, _settings, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$1(this, _params, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$1(this, _requestIsRunning, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$1(this, _state, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$1(this, _errors, {
-	      writable: true,
-	      value: []
-	    });
-	    _classPrivateFieldInitSpec$1(this, _processedItemCount, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$1(this, _totalItemCount, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$1(this, _panel, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$1(this, _action, {
-	      writable: true,
-	      value: void 0
-	    });
-	    babelHelpers.classPrivateFieldSet(this, _id, id);
-	    babelHelpers.classPrivateFieldSet(this, _settings, settings);
-	    babelHelpers.classPrivateFieldSet(this, _action, settings.action);
-	    babelHelpers.classPrivateFieldSet(this, _panel, settings.panel);
-	    this.emitter = settings.emitter;
-	    babelHelpers.classPrivateFieldSet(this, _params, (_settings$params = settings.params) !== null && _settings$params !== void 0 ? _settings$params : {});
-	    this.startRequest = this.startRequest.bind(this);
-	    this.closePanel = this.closePanel.bind(this);
-	    this.onRequestSuccess = this.onRequestSuccess.bind(this);
-	    this.onRequestFailure = this.onRequestFailure.bind(this);
-	  }
-	  babelHelpers.createClass(Progress, [{
-	    key: "setParams",
-	    value: function setParams(params) {
-	      babelHelpers.classPrivateFieldSet(this, _params, main_core.Runtime.merge(babelHelpers.classPrivateFieldGet(this, _params), params));
-	      return this;
-	    }
-	  }, {
-	    key: "run",
-	    value: function run() {
-	      if (babelHelpers.classPrivateFieldGet(this, _state) === State.stopped) {
-	        babelHelpers.classPrivateFieldSet(this, _state, State.intermediate);
-	      }
-	      this.startRequest();
-	    }
-	  }, {
-	    key: "startRequest",
-	    value: function startRequest() {
-	      var _this = this;
-	      if (babelHelpers.classPrivateFieldGet(this, _state) === State.stopped) {
-	        return;
-	      }
-	      if (babelHelpers.classPrivateFieldGet(this, _requestIsRunning)) {
-	        return;
-	      }
-	      babelHelpers.classPrivateFieldSet(this, _requestIsRunning, true);
-	      babelHelpers.classPrivateFieldSet(this, _state, State.running);
-	      var data = {
-	        params: main_core.Type.isPlainObject(babelHelpers.classPrivateFieldGet(this, _params)) ? babelHelpers.classPrivateFieldGet(this, _params) : {}
-	      };
-	      main_core.ajax.runAction(babelHelpers.classPrivateFieldGet(this, _action), {
-	        data: data
-	      }).then(function (result) {
-	        var _result$data;
-	        return _this.onRequestSuccess((_result$data = result.data) !== null && _result$data !== void 0 ? _result$data : {});
-	      }, function (result) {
-	        var _result$data2;
-	        return _this.onRequestFailure((_result$data2 = result.data) !== null && _result$data2 !== void 0 ? _result$data2 : {});
-	      })["catch"](function (error) {
-	        console.error(error);
-	      });
-	    }
-	  }, {
-	    key: "onRequestSuccess",
-	    value: function onRequestSuccess(result) {
-	      babelHelpers.classPrivateFieldSet(this, _requestIsRunning, false);
-	      if (babelHelpers.classPrivateFieldGet(this, _state) === State.stopped) {
-	        return;
-	      }
-	      var status = result.status,
-	        errors = result.errors,
-	        processedItems = result.processedItems,
-	        totalItems = result.totalItems;
-	      if (status === 'ERROR') {
-	        babelHelpers.classPrivateFieldSet(this, _state, State.error);
-	      } else if (status === 'COMPLETED') {
-	        babelHelpers.classPrivateFieldSet(this, _state, State.completed);
-	      }
-	      if (babelHelpers.classPrivateFieldGet(this, _state) === State.error) {
-	        console.error(babelHelpers.classPrivateFieldGet(this, _errors));
-	      } else {
-	        babelHelpers.classPrivateFieldSet(this, _processedItemCount, processedItems !== null && processedItems !== void 0 ? processedItems : 0);
-	        babelHelpers.classPrivateFieldSet(this, _totalItemCount, totalItems !== null && totalItems !== void 0 ? totalItems : 0);
-	      }
-	      if (main_core.Type.isArrayFilled(errors)) {
-	        babelHelpers.classPrivateFieldSet(this, _errors, [].concat(babelHelpers.toConsumableArray(babelHelpers.classPrivateFieldGet(this, _errors)), babelHelpers.toConsumableArray(errors)));
-	      }
-	      this.refresh();
-	      if (babelHelpers.classPrivateFieldGet(this, _state) === State.running) {
-	        setTimeout(this.startRequest, this.getTimeout());
-	      } else if (babelHelpers.classPrivateFieldGet(this, _state) === State.completed && !main_core.Type.isArrayFilled(babelHelpers.classPrivateFieldGet(this, _errors))) {
-	        setTimeout(this.closePanel, this.getTimeout());
-	      }
-	      this.emitStateChange();
-	    }
-	  }, {
-	    key: "onRequestFailure",
-	    value: function onRequestFailure(data) {
-	      babelHelpers.classPrivateFieldSet(this, _requestIsRunning, false);
-	      babelHelpers.classPrivateFieldSet(this, _state, State.error);
-	      this.refresh();
-	      this.emitStateChange();
-	    }
-	  }, {
-	    key: "emitStateChange",
-	    value: function emitStateChange() {
-	      this.emitter.emit('ON_AUTORUN_PROCESS_STATE_CHANGE', new main_core_events.BaseEvent({
-	        data: {
-	          state: babelHelpers.classPrivateFieldGet(this, _state),
-	          processedItemCount: babelHelpers.classPrivateFieldGet(this, _processedItemCount),
-	          totalItemCount: babelHelpers.classPrivateFieldGet(this, _totalItemCount),
-	          errors: babelHelpers.classPrivateFieldGet(this, _errors)
-	        }
-	      }));
-	    }
-	  }, {
-	    key: "refresh",
-	    value: function refresh() {
-	      if (babelHelpers.classPrivateFieldGet(this, _state) === State.running) {
-	        babelHelpers.classPrivateFieldGet(this, _panel).setProgress(babelHelpers.classPrivateFieldGet(this, _processedItemCount), babelHelpers.classPrivateFieldGet(this, _totalItemCount));
-	      } else if (babelHelpers.classPrivateFieldGet(this, _state) === State.completed) {
-	        babelHelpers.classPrivateFieldGet(this, _panel).setProgress(babelHelpers.classPrivateFieldGet(this, _processedItemCount), babelHelpers.classPrivateFieldGet(this, _totalItemCount)).showResult(babelHelpers.classPrivateFieldGet(this, _errors));
-	      } else if (babelHelpers.classPrivateFieldGet(this, _state) === State.stopped) {
-	        this.closePanel();
-	      }
-	    }
-	  }, {
-	    key: "getTimeout",
-	    value: function getTimeout() {
-	      var DEFAULT_TIMEOUT = 2000;
-	      return main_core.Type.isNumber(babelHelpers.classPrivateFieldGet(this, _settings).timeout) ? babelHelpers.classPrivateFieldGet(this, _settings).timeout : DEFAULT_TIMEOUT;
-	    }
-	  }, {
-	    key: "reset",
-	    value: function reset() {
-	      babelHelpers.classPrivateFieldSet(this, _errors, []);
-	      babelHelpers.classPrivateFieldSet(this, _processedItemCount, 0);
-	      babelHelpers.classPrivateFieldSet(this, _totalItemCount, 0);
-	      this.refresh();
-	    }
-	  }, {
-	    key: "closePanel",
-	    value: function closePanel() {
-	      babelHelpers.classPrivateFieldGet(this, _panel).close();
-	    }
-	  }]);
-	  return Progress;
-	}();
+	class Progress {
+		#settings;
+		#params;
+		#requestIsRunning;
+		#state;
+		#errors = [];
+		#pollTimeoutId = null;
+		#processedItemCount;
+		#totalItemCount;
+		#panel;
+		#action;
+		constructor(id, settings) {
+			this.#settings = settings;
+			this.#action = settings.action;
+			this.#panel = settings.panel;
+			this.emitter = settings.emitter;
+			this.#params = settings.params ?? {};
+			this.startRequest = this.startRequest.bind(this);
+			this.closePanel = this.closePanel.bind(this);
+			this.onRequestSuccess = this.onRequestSuccess.bind(this);
+			this.onRequestFailure = this.onRequestFailure.bind(this);
+		}
+		setParams(params) {
+			this.#params = main_core.Runtime.merge(this.#params, params);
+			return this;
+		}
+		run() {
+			if (this.#state === State.stopped) {
+				this.#state = State.intermediate;
+			}
+			this.startRequest();
+		}
+		stop() {
+			this.#state = State.stopped;
+			this.#clearScheduledPoll();
+			this.emitStateChange();
+		}
+		startRequest() {
+			this.#clearScheduledPoll();
+			if (this.#state === State.stopped) {
+				return;
+			}
+			if (this.#requestIsRunning) {
+				return;
+			}
+			this.#requestIsRunning = true;
+			this.#state = State.running;
+			const data = {
+				params: main_core.Type.isPlainObject(this.#params) ? this.#params : {}
+			};
+			main_core.ajax.runAction(this.#action, {
+				data
+			}).then(result => this.onRequestSuccess(result.data ?? {}), result => this.onRequestFailure(result ?? {})).catch(error => {
+				console.error(error);
+			});
+		}
+		onRequestSuccess(result) {
+			this.#requestIsRunning = false;
+			if (this.#state === State.stopped) {
+				return;
+			}
+			const {
+				status,
+				errors,
+				processedItems,
+				totalItems
+			} = result;
+			if (status === 'ERROR') {
+				this.#state = State.error;
+			} else if (status === 'COMPLETED') {
+				this.#state = State.completed;
+			}
+			if (this.#state === State.error) {
+				console.error(this.#errors);
+			} else {
+				this.#processedItemCount = processedItems ?? 0;
+				this.#totalItemCount = totalItems ?? 0;
+			}
+			if (main_core.Type.isArrayFilled(errors)) {
+				this.#errors = [...this.#errors, ...errors];
+			}
+			this.refresh();
+			if (this.#state === State.running) {
+				this.#pollTimeoutId = setTimeout(this.startRequest, this.getTimeout());
+			} else if (this.#state === State.completed && !main_core.Type.isArrayFilled(this.#errors)) {
+				setTimeout(this.closePanel, this.getTimeout());
+			}
+			this.emitStateChange();
+		}
+		onRequestFailure(data) {
+			this.#requestIsRunning = false;
+			if (this.#state === State.stopped) {
+				return;
+			}
+			this.#state = State.error;
+			const {
+				errors
+			} = data;
+			if (main_core.Type.isArrayFilled(errors)) {
+				this.#errors = [...this.#errors, ...errors];
+			}
+			this.refresh();
+			this.emitStateChange();
+		}
+		emitStateChange() {
+			this.emitter.emit('ON_AUTORUN_PROCESS_STATE_CHANGE', new main_core_events.BaseEvent({
+				data: {
+					state: this.#state,
+					processedItemCount: this.#processedItemCount,
+					totalItemCount: this.#totalItemCount,
+					errors: this.#errors
+				}
+			}));
+		}
+		refresh() {
+			if (this.#state === State.running) {
+				this.#panel.setProgress(this.#processedItemCount, this.#totalItemCount);
+			} else if (this.#state === State.completed || this.#state === State.error) {
+				this.#panel.setProgress(this.#processedItemCount, this.#totalItemCount).showResult(this.#errors, this.#state === State.error);
+			}
+		}
+		#clearScheduledPoll() {
+			if (this.#pollTimeoutId === null) {
+				return;
+			}
+			clearTimeout(this.#pollTimeoutId);
+			this.#pollTimeoutId = null;
+		}
+		getTimeout() {
+			const DEFAULT_TIMEOUT = 2000;
+			return main_core.Type.isNumber(this.#settings.timeout) ? this.#settings.timeout : DEFAULT_TIMEOUT;
+		}
+		reset() {
+			this.#errors = [];
+			this.#processedItemCount = 0;
+			this.#totalItemCount = 0;
+			this.refresh();
+		}
+		closePanel() {
+			this.#panel.close();
+		}
+	}
 
-	function _classPrivateMethodInitSpec$1(obj, privateSet) { _checkPrivateRedeclaration$2(obj, privateSet); privateSet.add(obj); }
-	function _classPrivateFieldInitSpec$2(obj, privateMap, value) { _checkPrivateRedeclaration$2(obj, privateMap); privateMap.set(obj, value); }
-	function _checkPrivateRedeclaration$2(obj, privateCollection) { if (privateCollection.has(obj)) { throw new TypeError("Cannot initialize the same private elements twice on an object"); } }
-	function _classPrivateMethodGet$1(receiver, privateSet, fn) { if (!privateSet.has(receiver)) { throw new TypeError("attempted to get private field on non-instance"); } return fn; }
-	var _isRunning = /*#__PURE__*/new WeakMap();
-	var _entityIds$1 = /*#__PURE__*/new WeakMap();
-	var _hasLayout = /*#__PURE__*/new WeakMap();
-	var _progress = /*#__PURE__*/new WeakMap();
-	var _panel$1 = /*#__PURE__*/new WeakMap();
-	var _settings$1 = /*#__PURE__*/new WeakMap();
-	var _operationHash = /*#__PURE__*/new WeakMap();
-	var _messages$1 = /*#__PURE__*/new WeakMap();
-	var _action$1 = /*#__PURE__*/new WeakMap();
-	var _setAction = /*#__PURE__*/new WeakSet();
-	var _getPrepareActionPath = /*#__PURE__*/new WeakSet();
-	var _getProcessActionPath = /*#__PURE__*/new WeakSet();
-	var _getProgress = /*#__PURE__*/new WeakSet();
-	var _getPanel = /*#__PURE__*/new WeakSet();
 	/**
 	 * @memberOf BX.Recyclebin
 	 */
-	var DeletionManager = /*#__PURE__*/function () {
-	  babelHelpers.createClass(DeletionManager, null, [{
-	    key: "getInstance",
-	    value: function getInstance(id, settings) {
-	      if (!DeletionManager.items.has(id)) {
-	        var instance = new DeletionManager(id, settings);
-	        DeletionManager.items.set(id, instance);
-	      }
-	      return DeletionManager.items.get(id);
-	    }
-	  }]);
-	  function DeletionManager(id, settings) {
-	    babelHelpers.classCallCheck(this, DeletionManager);
-	    _classPrivateMethodInitSpec$1(this, _getPanel);
-	    _classPrivateMethodInitSpec$1(this, _getProgress);
-	    _classPrivateMethodInitSpec$1(this, _getProcessActionPath);
-	    _classPrivateMethodInitSpec$1(this, _getPrepareActionPath);
-	    _classPrivateMethodInitSpec$1(this, _setAction);
-	    babelHelpers.defineProperty(this, "id", null);
-	    _classPrivateFieldInitSpec$2(this, _isRunning, {
-	      writable: true,
-	      value: false
-	    });
-	    _classPrivateFieldInitSpec$2(this, _entityIds$1, {
-	      writable: true,
-	      value: []
-	    });
-	    _classPrivateFieldInitSpec$2(this, _hasLayout, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$2(this, _progress, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$2(this, _panel$1, {
-	      writable: true,
-	      value: null
-	    });
-	    _classPrivateFieldInitSpec$2(this, _settings$1, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$2(this, _operationHash, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$2(this, _messages$1, {
-	      writable: true,
-	      value: void 0
-	    });
-	    _classPrivateFieldInitSpec$2(this, _action$1, {
-	      writable: true,
-	      value: void 0
-	    });
-	    this.id = id;
-	    babelHelpers.classPrivateFieldSet(this, _settings$1, settings);
-	    this.emitter = new main_core_events.EventEmitter();
-	    this.emitter.setEventNamespace('Recyclebin.DeletionManager');
-	    this.progressChangeHandler = this.progressChangeHandler.bind(this);
-	  }
-	  babelHelpers.createClass(DeletionManager, [{
-	    key: "setMessages",
-	    value: function setMessages(messages) {
-	      babelHelpers.classPrivateFieldSet(this, _messages$1, messages);
-	    }
-	  }, {
-	    key: "getId",
-	    value: function getId() {
-	      return this.id;
-	    }
-	  }, {
-	    key: "setEntityIds",
-	    value: function setEntityIds(entityIds) {
-	      babelHelpers.classPrivateFieldSet(this, _entityIds$1, entityIds);
-	      return this;
-	    }
-	  }, {
-	    key: "executeRestore",
-	    value: function executeRestore() {
-	      if (this.isRunning()) {
-	        return;
-	      }
-	      _classPrivateMethodGet$1(this, _setAction, _setAction2).call(this, 'restore');
-	      this.layout();
-	      this.run();
-	    }
-	  }, {
-	    key: "executeDelete",
-	    value: function executeDelete() {
-	      var _this = this;
-	      if (this.isRunning()) {
-	        return;
-	      }
-	      BX.Recyclebin.confirm(main_core.Loc.getMessage('RECYCLEBIN_DM_CONFIRM_REMOVE_TITLE'), null, {
-	        buttonSet: [{
-	          text: main_core.Loc.getMessage('RECYCLEBIN_DM_CONFIRM_REMOVE_YES'),
-	          type: 'green',
-	          code: 'continue',
-	          "default": true
-	        }]
-	      }).then(function () {
-	        _classPrivateMethodGet$1(_this, _setAction, _setAction2).call(_this, 'delete');
-	        _this.layout();
-	        _this.run();
-	      });
-	    }
-	  }, {
-	    key: "isRunning",
-	    value: function isRunning() {
-	      return babelHelpers.classPrivateFieldGet(this, _isRunning);
-	    }
-	  }, {
-	    key: "layout",
-	    value: function layout() {
-	      if (babelHelpers.classPrivateFieldGet(this, _hasLayout)) {
-	        this.clearLayout();
-	      }
-	      _classPrivateMethodGet$1(this, _getPanel, _getPanel2).call(this).render();
-	      babelHelpers.classPrivateFieldSet(this, _hasLayout, true);
-	    }
-	  }, {
-	    key: "run",
-	    value: function run() {
-	      var _babelHelpers$classPr,
-	        _this2 = this;
-	      if (babelHelpers.classPrivateFieldGet(this, _isRunning)) {
-	        return;
-	      }
-	      (_babelHelpers$classPr = babelHelpers.classPrivateFieldGet(this, _progress)) === null || _babelHelpers$classPr === void 0 ? void 0 : _babelHelpers$classPr.reset();
-	      babelHelpers.classPrivateFieldSet(this, _isRunning, true);
-	      this.enableGridFilter(false);
-	      var params = {
-	        gridId: this.id
-	      };
-	      if (main_core.Type.isArrayFilled(babelHelpers.classPrivateFieldGet(this, _entityIds$1))) {
-	        params.entityIds = babelHelpers.classPrivateFieldGet(this, _entityIds$1);
-	      }
-	      main_core.ajax.runAction(_classPrivateMethodGet$1(this, _getPrepareActionPath, _getPrepareActionPath2).call(this), {
-	        data: {
-	          params: params
-	        }
-	      }).then(function (response) {
-	        var hash = response.data.hash;
-	        if (!main_core.Type.isStringFilled(hash)) {
-	          _this2.reset();
-	          return;
-	        }
-	        babelHelpers.classPrivateFieldSet(_this2, _operationHash, hash);
-	        _classPrivateMethodGet$1(_this2, _getProgress, _getProgress2).call(_this2).setParams({
-	          hash: hash
-	        }).run();
-	        _this2.emitter.subscribe('ON_AUTORUN_PROCESS_STATE_CHANGE', _this2.progressChangeHandler);
-	      })["catch"](function (error) {
-	        console.error(error);
-	      });
-	    }
-	  }, {
-	    key: "getCancelActionPath",
-	    value: function getCancelActionPath() {
-	      var path = 'recyclebin.api.DeletionManager';
-	      var action = babelHelpers.classPrivateFieldGet(this, _action$1);
-	      if (action === 'delete') {
-	        return "".concat(path, ".cancelDeletion");
-	      }
-	      if (action === 'restore') {
-	        return "".concat(path, ".cancelRestore");
-	      }
-	      throw new Error("Unknown action: ".concat(action));
-	    }
-	  }, {
-	    key: "getOperationHash",
-	    value: function getOperationHash() {
-	      return babelHelpers.classPrivateFieldGet(this, _operationHash);
-	    }
-	  }, {
-	    key: "reset",
-	    value: function reset() {
-	      var clearLayout = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : true;
-	      babelHelpers.classPrivateFieldSet(this, _operationHash, null);
-	      babelHelpers.classPrivateFieldSet(this, _isRunning, false);
-	      this.emitter.unsubscribe('ON_AUTORUN_PROCESS_STATE_CHANGE', this.progressChangeHandler);
-	      if (babelHelpers.classPrivateFieldGet(this, _hasLayout) && clearLayout) {
-	        window.setTimeout(this.clearLayout.bind(this), 2000);
-	      }
-	      this.enableGridFilter(true);
-	      BX.Main.gridManager.reload(this.getId());
-	    }
-	  }, {
-	    key: "clearLayout",
-	    value: function clearLayout() {
-	      babelHelpers.classPrivateFieldGet(this, _panel$1).close(true);
-	      babelHelpers.classPrivateFieldSet(this, _panel$1, null);
-	      babelHelpers.classPrivateFieldSet(this, _progress, null);
-	      babelHelpers.classPrivateFieldSet(this, _hasLayout, false);
-	    }
-	  }, {
-	    key: "cancel",
-	    value: function cancel() {
-	      var _this3 = this;
-	      var hash = this.getOperationHash();
-	      main_core.ajax.runAction(this.getCancelActionPath(), {
-	        data: {
-	          params: {
-	            hash: hash
-	          }
-	        }
-	      }).then(function () {
-	        _this3.clearLayout();
-	      })["catch"](function (error) {
-	        console.error(error);
-	      });
-	      _classPrivateMethodGet$1(this, _getPanel, _getPanel2).call(this).hide();
-	    }
-	  }, {
-	    key: "progressChangeHandler",
-	    value: function progressChangeHandler(_ref) {
-	      var data = _ref.data;
-	      var state = data.state,
-	        errors = data.errors;
-	      if (state === State.completed || state === State.stopped) {
-	        this.reset(!main_core.Type.isArrayFilled(errors));
-	      }
-	    }
-	  }, {
-	    key: "resetEntityIds",
-	    value: function resetEntityIds() {
-	      babelHelpers.classPrivateFieldSet(this, _entityIds$1, []);
-	    }
-	  }, {
-	    key: "enableGridFilter",
-	    value: function enableGridFilter(enable) {
-	      var container = document.getElementById("".concat(this.id, "_search_container"));
-	      if (!container) {
-	        return;
-	      }
-	      var className = 'main-ui-disable';
-	      if (enable) {
-	        main_core.Dom.removeClass(container, className);
-	      } else {
-	        main_core.Dom.addClass(container, className);
-	      }
-	    }
-	  }]);
-	  return DeletionManager;
-	}();
-	function _setAction2(action) {
-	  babelHelpers.classPrivateFieldSet(this, _action$1, action);
+	class DeletionManager {
+		static items = new main_core.Cache.MemoryCache();
+		id = null;
+		#isRunning = false;
+		#entityIds = [];
+		#hasLayout;
+		#progress;
+		#panel = null;
+		#clearLayoutTimeoutId = null;
+		#settings;
+		#operationHash;
+		#messages;
+		#action;
+		#runToken = 0;
+		#preparation = null;
+		#pendingCancellation = null;
+		static getInstance(id, settings) {
+			if (!DeletionManager.items.has(id)) {
+				const instance = new DeletionManager(id, settings);
+				DeletionManager.items.set(id, instance);
+			}
+			return DeletionManager.items.get(id);
+		}
+		constructor(id, settings) {
+			this.id = id;
+			this.#settings = settings;
+			this.emitter = new main_core_events.EventEmitter();
+			this.emitter.setEventNamespace('Recyclebin.DeletionManager');
+			this.progressChangeHandler = this.progressChangeHandler.bind(this);
+		}
+		setMessages(messages) {
+			this.#messages = messages;
+		}
+		#setAction(action) {
+			this.#action = action;
+		}
+		getId() {
+			return this.id;
+		}
+		setEntityIds(entityIds) {
+			this.#entityIds = entityIds;
+			return this;
+		}
+		executeRestore() {
+			if (this.isRunning()) {
+				return;
+			}
+			this.#setAction('restore');
+			this.layout();
+			this.run();
+		}
+		executeDelete() {
+			if (this.isRunning()) {
+				return;
+			}
+
+			// A declined confirmation is rejected without a reason, and BX.Promise passes such a rejection
+			// to no handler of the chain (core_promise.js), so a decline leaves the grid untouched by itself.
+			// eslint-disable-next-line promise/catch-or-return -- there is no rejection here to catch
+			BX.Recyclebin.confirm(main_core.Loc.getMessage('RECYCLEBIN_DM_CONFIRM_REMOVE_TITLE'), null, {
+				buttonSet: [{
+					text: main_core.Loc.getMessage('RECYCLEBIN_DM_CONFIRM_REMOVE_YES'),
+					type: 'green',
+					code: 'continue',
+					default: true
+				}]
+			}).then(() => {
+				this.#setAction('delete');
+				this.layout();
+				this.run();
+			});
+		}
+		isRunning() {
+			return this.#isRunning;
+		}
+		layout() {
+			this.#cancelScheduledClearLayout();
+			if (this.#hasLayout) {
+				this.clearLayout();
+			}
+			this.#getPanel().render();
+			this.#hasLayout = true;
+		}
+		run() {
+			if (this.#isRunning) {
+				return;
+			}
+			this.#progress?.reset();
+			this.#isRunning = true;
+			const runToken = ++this.#runToken;
+			this.enableGridFilter(false);
+			const params = {
+				gridId: this.id
+			};
+			if (main_core.Type.isArrayFilled(this.#entityIds)) {
+				params.entityIds = this.#entityIds;
+			}
+			const prepare = () => {
+				const preparation = main_core.ajax.runAction(this.#getPrepareActionPath(), {
+					data: {
+						params
+					}
+				});
+				this.#preparation = preparation;
+				preparation.then(response => {
+					// The operation may have been given up while the preparation was on its way; then there is
+					// no panel of its own left to poll into.
+					if (runToken !== this.#runToken || !this.#isRunning) {
+						return;
+					}
+					const {
+						data: {
+							hash
+						}
+					} = response;
+					if (!main_core.Type.isStringFilled(hash)) {
+						this.reset();
+						return;
+					}
+					this.#operationHash = hash;
+					this.#preparation = null;
+					this.#getProgress().setParams({
+						hash
+					}).run();
+					this.emitter.subscribe('ON_AUTORUN_PROCESS_STATE_CHANGE', this.progressChangeHandler);
+				}).catch(error => {
+					console.error(error);
+
+					// Same as above: an operation that was given up has had its interface back long ago.
+					if (runToken === this.#runToken && this.#isRunning) {
+						this.#preparation = null;
+						this.reset();
+					}
+				});
+			};
+			if (this.#pendingCancellation) {
+				this.#pendingCancellation.then(() => {
+					if (runToken === this.#runToken && this.#isRunning) {
+						prepare();
+					}
+				}).catch(error => {
+					console.error(error);
+				});
+			} else {
+				prepare();
+			}
+		}
+		#getPrepareActionPath() {
+			const path = 'recyclebin.api.DeletionManager';
+			const action = this.#action;
+			if (action === 'delete') {
+				return `${path}.prepareDeletion`;
+			}
+			if (action === 'restore') {
+				return `${path}.prepareRestore`;
+			}
+			throw new Error(`Unknown action: ${action}`);
+		}
+		#getProcessActionPath() {
+			const path = 'recyclebin.api.DeletionManager';
+			const action = this.#action;
+			if (action === 'delete') {
+				return `${path}.processDeletion`;
+			}
+			if (action === 'restore') {
+				return `${path}.processRestore`;
+			}
+			throw new Error(`Unknown action: ${action}`);
+		}
+		getCancelActionPath() {
+			const path = 'recyclebin.api.DeletionManager';
+			const action = this.#action;
+			if (action === 'delete') {
+				return `${path}.cancelDeletion`;
+			}
+			if (action === 'restore') {
+				return `${path}.cancelRestore`;
+			}
+			throw new Error(`Unknown action: ${action}`);
+		}
+		getOperationHash() {
+			return this.#operationHash;
+		}
+		reset(clearLayout = true) {
+			this.#runToken += 1;
+			this.#operationHash = null;
+			this.#isRunning = false;
+			this.emitter.unsubscribe('ON_AUTORUN_PROCESS_STATE_CHANGE', this.progressChangeHandler);
+			if (this.#hasLayout && clearLayout) {
+				this.#scheduleClearLayout();
+			}
+			this.enableGridFilter(true);
+			BX.Main.gridManager.reload(this.getId());
+		}
+		clearLayout() {
+			this.#cancelScheduledClearLayout();
+			if (!this.#panel) {
+				return;
+			}
+			this.#panel.close(true);
+			this.#panel = null;
+			this.#progress = null;
+			this.#hasLayout = false;
+		}
+		#scheduleClearLayout() {
+			this.#cancelScheduledClearLayout();
+			this.#clearLayoutTimeoutId = window.setTimeout(this.clearLayout.bind(this), 2000);
+		}
+		#cancelScheduledClearLayout() {
+			if (this.#clearLayoutTimeoutId === null) {
+				return;
+			}
+			window.clearTimeout(this.#clearLayoutTimeoutId);
+			this.#clearLayoutTimeoutId = null;
+		}
+		cancel() {
+			const hash = this.getOperationHash();
+			const preparation = this.#preparation;
+			const cancelActionPath = this.getCancelActionPath();
+			const panel = this.#panel;
+			this.#preparation = null;
+			this.#progress?.stop();
+
+			// The interface belongs to the manager, so the cancel gives it back itself: the progress of an
+			// operation whose preparation has not answered yet does not exist and emits nothing.
+			this.reset();
+			this.#getPanel().hide();
+
+			// No hash means no operation of the server to cancel, so there is nothing left to wait for.
+			if (!main_core.Type.isStringFilled(hash)) {
+				this.clearLayout();
+				if (preparation) {
+					this.#pendingCancellation = preparation.then(response => {
+						const preparedHash = response?.data?.hash;
+						if (main_core.Type.isStringFilled(preparedHash)) {
+							return main_core.ajax.runAction(cancelActionPath, {
+								data: {
+									params: {
+										hash: preparedHash
+									}
+								}
+							});
+						}
+						return null;
+					}).catch(error => {
+						console.error(error);
+					});
+				}
+				return;
+			}
+			this.#pendingCancellation = main_core.ajax.runAction(cancelActionPath, {
+				data: {
+					params: {
+						hash
+					}
+				}
+			}).then(() => {
+				if (this.#panel === panel) {
+					this.clearLayout();
+				}
+			}).catch(error => {
+				console.error(error);
+			});
+		}
+		progressChangeHandler({
+			data
+		}) {
+			const {
+				state,
+				errors
+			} = data;
+
+			// The panel keeps the reasons of the failure and the action that closes it, so it stays.
+			if (state === State.error) {
+				this.reset(false);
+				return;
+			}
+
+			// The stopped state belongs to the cancel, and the cancel gives the interface back on its own.
+			if (state === State.completed) {
+				this.reset(!main_core.Type.isArrayFilled(errors));
+			}
+		}
+		#getProgress() {
+			if (!this.#progress) {
+				const params = {
+					moduleId: this.#settings.moduleId
+				};
+
+				// A list narrowed to one type keeps the operation within the records of that type.
+				if (main_core.Type.isStringFilled(this.#settings.entityType)) {
+					params.entityType = this.#settings.entityType;
+				}
+				this.#progress = new Progress(this.id, {
+					action: this.#getProcessActionPath(),
+					panel: this.#getPanel(),
+					emitter: this.emitter,
+					params
+				});
+			}
+			return this.#progress;
+		}
+		#getPanel() {
+			if (!this.#panel) {
+				const params = {
+					entityIds: this.#entityIds,
+					containerId: this.#settings.containerId,
+					onAfterTextClick: this.cancel.bind(this),
+					messages: this.#messages ?? []
+				};
+				this.#panel = new Panel(params);
+			}
+			return this.#panel;
+		}
+		resetEntityIds() {
+			this.#entityIds = [];
+		}
+		enableGridFilter(enable) {
+			const container = document.getElementById(`${this.id}_search_container`);
+			if (!container) {
+				return;
+			}
+			const className = 'main-ui-disable';
+			if (enable) {
+				main_core.Dom.removeClass(container, className);
+			} else {
+				main_core.Dom.addClass(container, className);
+			}
+		}
 	}
-	function _getPrepareActionPath2() {
-	  var path = 'recyclebin.api.DeletionManager';
-	  var action = babelHelpers.classPrivateFieldGet(this, _action$1);
-	  if (action === 'delete') {
-	    return "".concat(path, ".prepareDeletion");
-	  }
-	  if (action === 'restore') {
-	    return "".concat(path, ".prepareRestore");
-	  }
-	  throw new Error("Unknown action: ".concat(action));
-	}
-	function _getProcessActionPath2() {
-	  var path = 'recyclebin.api.DeletionManager';
-	  var action = babelHelpers.classPrivateFieldGet(this, _action$1);
-	  if (action === 'delete') {
-	    return "".concat(path, ".processDeletion");
-	  }
-	  if (action === 'restore') {
-	    return "".concat(path, ".processRestore");
-	  }
-	  throw new Error("Unknown action: ".concat(action));
-	}
-	function _getProgress2() {
-	  if (!babelHelpers.classPrivateFieldGet(this, _progress)) {
-	    babelHelpers.classPrivateFieldSet(this, _progress, new Progress(this.id, {
-	      action: _classPrivateMethodGet$1(this, _getProcessActionPath, _getProcessActionPath2).call(this),
-	      panel: _classPrivateMethodGet$1(this, _getPanel, _getPanel2).call(this),
-	      emitter: this.emitter,
-	      params: {
-	        moduleId: babelHelpers.classPrivateFieldGet(this, _settings$1).moduleId
-	      }
-	    }));
-	  }
-	  return babelHelpers.classPrivateFieldGet(this, _progress);
-	}
-	function _getPanel2() {
-	  if (!babelHelpers.classPrivateFieldGet(this, _panel$1)) {
-	    var _babelHelpers$classPr2;
-	    var params = {
-	      entityIds: babelHelpers.classPrivateFieldGet(this, _entityIds$1),
-	      containerId: babelHelpers.classPrivateFieldGet(this, _settings$1).containerId,
-	      onAfterTextClick: this.cancel.bind(this),
-	      messages: (_babelHelpers$classPr2 = babelHelpers.classPrivateFieldGet(this, _messages$1)) !== null && _babelHelpers$classPr2 !== void 0 ? _babelHelpers$classPr2 : []
-	    };
-	    babelHelpers.classPrivateFieldSet(this, _panel$1, new Panel(params));
-	  }
-	  return babelHelpers.classPrivateFieldGet(this, _panel$1);
-	}
-	babelHelpers.defineProperty(DeletionManager, "items", new main_core.Cache.MemoryCache());
 
 	exports.DeletionManager = DeletionManager;
 
-}((this.BX.Recyclebin = this.BX.Recyclebin || {}),BX.Cache,BX.UI,BX,BX,BX.Event));
+})(this.BX.Recyclebin = this.BX.Recyclebin || {}, BX, BX.Cache, BX.Event, BX.UI);
 //# sourceMappingURL=deletion-manager.bundle.js.map

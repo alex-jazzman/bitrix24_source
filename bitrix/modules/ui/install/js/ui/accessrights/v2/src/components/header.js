@@ -30,12 +30,13 @@ export const Header = {
 		}),
 		...mapGetters({
 			isMaxVisibleUserGroupsReached: 'userGroups/isMaxVisibleUserGroupsReached',
+			isUserGroupManagementDisabled: 'application/isUserGroupManagementDisabled',
 		}),
 	},
 	methods: {
 		onCreateNewRoleClick(): void
 		{
-			if (this.isMaxVisibleUserGroupsReached)
+			if (this.isMaxVisibleUserGroupsReached || this.isUserGroupManagementDisabled)
 			{
 				return;
 			}
@@ -64,20 +65,22 @@ export const Header = {
 						</ColumnLayout>
 						<ColumnLayout>
 							<div class="ui-access-rights-v2-header-role-add">
-								<button class="ui-btn ui-btn-light-border ui-btn-round ui-btn-disabled"
-										v-if="isMaxVisibleUserGroupsReached"
-										v-hint="$Bitrix.Loc.getMessage(
-									 'JS_UI_ACCESSRIGHTS_V2_ROLE_ADDING_DISABLED', 
-									 {'#COUNT#': maxVisibleUserGroups,})"
-								>
-									<div class="ui-icon-set --plus-20"/>
-								</button>
-								<button class="ui-btn ui-btn-light-border ui-btn-round"
-										v-else
-										@click="onCreateNewRoleClick"
-								>
-									<div class="ui-icon-set --plus-20"/>
-								</button>
+								<template v-if="!isUserGroupManagementDisabled">
+									<button class="ui-btn ui-btn-light-border ui-btn-round ui-btn-disabled"
+											v-if="isMaxVisibleUserGroupsReached"
+											v-hint="$Bitrix.Loc.getMessage(
+										 'JS_UI_ACCESSRIGHTS_V2_ROLE_ADDING_DISABLED', 
+										 {'#COUNT#': maxVisibleUserGroups,})"
+									>
+										<div class="ui-icon-set --plus-20"/>
+									</button>
+									<button class="ui-btn ui-btn-light-border ui-btn-round"
+											v-else
+											@click="onCreateNewRoleClick"
+									>
+										<div class="ui-icon-set --plus-20"/>
+									</button>
+								</template>
 							</div>
 						</ColumnLayout>
 					</SyncHorizontalScroll>

@@ -380,6 +380,44 @@ input.pagetitle-item {
 }
 
 /*
+	The tag selectors of the card (ui.entity-selector: "Add" of the user and iblock bindings among
+	others) and the legacy tile selector (ui.tile.selector: "Add" of the CRM element binding) keep
+	their ring for Tab alone as well (#258090). The card script marks the search box, the tile input
+	and the "Add" button with --keyboard-focus (script.js, region "Focus mark of the tag
+	selectors"); a click on "Add", Enter or Space on it and a focus the selector returns on its own
+	after a pointer session leave them unmarked.
+
+	The search box and the tile input get the card's shadow by the mark only; input in the selector
+	brings the specificity level with the shadow rule above, so it wins by order.
+*/
+.crm-entity-wrap :is(.crm-entity-card-container, .crm-entity-stream-container, .crm-entity-section-status-container)
+	input:is(.ui-tag-selector-text-box, .ui-tile-selector-input):not(.--keyboard-focus):focus {
+	box-shadow: none;
+}
+
+/*
+	"Add" is framed once, by the selector item around it (ui.entity-selector draws
+	.ui-tag-selector-item:has(button:focus-visible)), so the card's outline on the button steps aside,
+	and the item's ring follows the mark instead of :focus-visible — the browser shows :focus-visible
+	on every focus the selector moves back to "Add" after the search box.
+*/
+.crm-entity-wrap :is(.crm-entity-card-container, .crm-entity-stream-container, .crm-entity-section-status-container)
+	.ui-tag-selector-add-button-caption:focus-visible {
+	outline: none;
+}
+
+.crm-entity-wrap :is(.crm-entity-card-container, .crm-entity-stream-container, .crm-entity-section-status-container)
+	.ui-tag-selector-add-button {
+	outline: none;
+}
+
+.crm-entity-wrap :is(.crm-entity-card-container, .crm-entity-stream-container, .crm-entity-section-status-container)
+	.ui-tag-selector-add-button:has(> .ui-tag-selector-add-button-caption.--keyboard-focus:focus) {
+	outline: 2px solid var(--ui-color-focus-outline, #4A9DFF);
+	border-radius: 4px;
+}
+
+/*
 	And it steps back where the field already answers focus on its own, so the two do not add up into
 	one border of double thickness: ui.forms recolours .ui-ctl-element on :focus and the legacy editor
 	fields recolour theirs, both in the plain state only. A single-line string field is exactly that
@@ -415,6 +453,38 @@ input.pagetitle-item {
 		.ui-ctl-link *, .ui-ctl-orange *, .ui-ctl-transp *, .ui-ctl-white *,
 		.ui-entity-editor-field-error *):focus {
 	box-shadow: none;
+}
+
+/*
+	A field in the error state keeps the shadow for the keyboard only (#257435). Its red border is
+	already on screen, and the blue frame inside it read as a second, unexplained state: a failed
+	save moves the focus to the first invalid field by script, and a click on that field focuses it
+	as well - neither is a keyboard user looking for where the focus went.
+
+	How the focus arrived is tracked by the card itself (the Focus source region in script.js):
+	a pointerdown marks the wrap "pointer", Tab and Shift+Tab alone mark it "keyboard". Not the
+	html[data-input-modality] of ui.a11y - that one turns "keyboard" on any key, so the frame would
+	come back with the first letter typed; and not :focus-visible - see the region above. Until the
+	first press or click the attribute is absent, and the shadow stays: better a frame too many than
+	a focus nobody can find.
+*/
+.crm-entity-wrap[data-crm-focus-source="pointer"] :is(.crm-entity-card-container, .crm-entity-stream-container, .crm-entity-section-status-container)
+	:is(.ui-entity-editor-field-error, .crm-entity-widget-content-error)
+	:is(textarea, [contenteditable], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="image"], [type="color"], [type="range"])):focus {
+	box-shadow: none;
+}
+
+/*
+	The red border itself, for the custom string field (#257435). The editors paint the error border
+	on ".fields input[type=text]" - an input inside a .fields element - while a custom string comes as
+	span.field-item > input.fields.string: the class is on the input, no ancestor carries it, and the
+	rule misses. The field stayed grey; the blue shadow above was the only frame it ever got, which is
+	how the ticket saw it. Taken by .field-item, the one wrapper every custom field renders; number,
+	date and money already match through their ".fields" wrappers, the same colour does no harm there.
+*/
+.crm-entity-wrap :is(.crm-entity-card-container, .crm-entity-stream-container, .crm-entity-section-status-container)
+	:is(.ui-entity-editor-field-error, .crm-entity-widget-content-error) .field-item input[type="text"] {
+	border-color: #ff5752 !important;
 }
 
 .crm-entity-wrap :is(.crm-entity-card-container, .crm-entity-stream-container, .crm-entity-section-status-container)

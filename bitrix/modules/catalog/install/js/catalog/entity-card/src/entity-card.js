@@ -15,6 +15,78 @@ import {Popup} from "main.popup";
 import {BaseCard} from "./base-card/base-card";
 import { ToolAvailabilityManager } from 'catalog.tool-availability-manager';
 
+function getImageDescriptions(element)
+{
+	return element?.closest('.ui-image-input-container')?.nextElementSibling
+		?.dataset.variationImageDescriptions;
+}
+
+EventEmitter.subscribe('onUploaderIsInited', (event) => {
+	const [id, uploader] = event.getCompatData();
+	const widget = document.getElementById(`${id}_block`);
+	const descriptions = getImageDescriptions(widget);
+	if (!descriptions)
+	{
+		return;
+	}
+
+	const descriptionsById = JSON.parse(descriptions);
+	// The legacy file input attaches its saved files after creating the uploader.
+	queueMicrotask(() => {
+		for (const item of Object.values(uploader.getItems().items))
+		{
+			const description = descriptionsById[item.file.fileId];
+			if (typeof description === 'string')
+			{
+				item.description = description;
+				const input = widget.ownerDocument.getElementById(`${item.id}Description`);
+				if (input)
+				{
+					input.value = description;
+				}
+			}
+		}
+	});
+});
+
+EventEmitter.subscribe('onActiveItemIsChanged', (event) => {
+	const [image] = event.getCompatData();
+	const editor = event.getTarget();
+	const input = editor?.description?.ownerDocument?.getElementById(`${image?.item?.id}Description`);
+	if (!getImageDescriptions(input))
+	{
+		return;
+	}
+
+	// The editor decodes HTML quotes while activating an item.
+	queueMicrotask(() => {
+		if (editor.activeItem === image && editor.description.isConnected)
+		{
+			editor.description.value = image.props.description;
+		}
+	});
+});
+
+EventEmitter.subscribe('BX.Main.Popup:onAfterShow', (event) => {
+	const popup = event.getTarget();
+	if (popup?.getId() !== 'popupFM')
+	{
+		return;
+	}
+
+	queueMicrotask(() => {
+		const container = popup.getPopupContainer();
+		const thumbnail = container.querySelector('.adm-photoeditor-preview-panel-container.active');
+		const itemId = thumbnail?.id.match(/^FM_(.+)EditorItem$/)?.[1];
+		const input = container.ownerDocument.getElementById(`${itemId}Description`);
+		const editor = container.querySelector('#FMeditorDescription');
+		if (editor && getImageDescriptions(input))
+		{
+			editor.value = input.value;
+		}
+	});
+});
+
 class EntityCard extends BaseCard
 {
 	stackWithOffset = null;

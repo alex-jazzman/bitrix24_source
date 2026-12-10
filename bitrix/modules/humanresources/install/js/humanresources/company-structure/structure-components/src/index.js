@@ -11,6 +11,7 @@ import {
 	getChatDialogEntity,
 	getChannelDialogEntity,
 	getCommunicationsRecentTabOptions,
+	getCompactSearchTabOptions,
 	getCollabDialogEntity,
 	CommunicationsTypeDict,
 } from './options/selectors';
@@ -31,6 +32,7 @@ export {
 	getChatDialogEntity,
 	getChannelDialogEntity,
 	getCommunicationsRecentTabOptions,
+	getCompactSearchTabOptions,
 	getCollabDialogEntity,
 	CommunicationsTypeDict,
 	ResponsiveHint,

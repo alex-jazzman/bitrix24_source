@@ -37,7 +37,7 @@ BitrixVue.component('salescenter-payment_pay-components-payment_system-pay_syste
 			</template>
 			<template v-else>
 				<div class="checkout-basket-section">
-					<div class="page-section-title">{{ localize.PAYMENT_PAY_PAYMENT_SYSTEM_COMPONENTS_1 }}</div>
+					<div class="page-section-title" role="heading" aria-level="2">{{ localize.PAYMENT_PAY_PAYMENT_SYSTEM_COMPONENTS_1 }}</div>
 					<div class="checkout-basket-personal-order-info" v-if="fields">
 						<div class="checkout-basket-personal-order-info-item" v-if="fields.SUM_WITH_CURRENCY">
 							<span>{{ localize.PAYMENT_PAY_PAYMENT_SYSTEM_COMPONENTS_2 }}</span> <strong v-html="fields.SUM_WITH_CURRENCY"></strong>

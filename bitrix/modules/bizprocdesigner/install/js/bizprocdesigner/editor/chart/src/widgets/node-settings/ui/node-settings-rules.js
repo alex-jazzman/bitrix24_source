@@ -3,7 +3,8 @@ import { EventEmitter } from 'main.core.events';
 import { mapState, mapWritableState, mapActions } from 'ui.vue3.pinia';
 
 import { useLoc } from '../../../shared/composables';
-import { isPortRulesAllowedBlockType } from '../../../shared/constants';
+import { handleResponseError } from '../../../shared/utils';
+import { isPortRulesAllowedBlockType, PORT_TYPES } from '../../../shared/constants';
 import { type Port } from '../../../shared/types';
 import { SaveSettingsButton, CancelSettingsButton } from '../../../shared/ui';
 
@@ -23,6 +24,7 @@ import {
 import {
 	EditActionExpression,
 	EditConditionExpression,
+	EditLoopExpression,
 	AddConstruction,
 	DeleteConstruction,
 	SelectBooleanType,
@@ -37,6 +39,11 @@ import {
 // Shared empty list of ports: a panel without a node loaded hands the layout this very array instead
 // of a fresh literal, so the prop keeps its identity across renders.
 const EMPTY_PORTS: Array<Port> = Object.freeze([]);
+const TOOL_NODES_WITH_RULES_HEADING = new Set([
+	'RagKnowledgeBaseNode',
+	'AiAssistantInternalMcpNode',
+	'AiAssistantExternalMcpNode',
+]);
 
 // @vue/component
 export const NodeSettingsRules = {
@@ -49,6 +56,7 @@ export const NodeSettingsRules = {
 		EditActionExpression,
 		EditOutputExpression,
 		EditConditionExpression,
+		EditLoopExpression,
 		AddConstruction,
 		DeleteConstruction,
 		RuleConstruction,
@@ -59,7 +67,7 @@ export const NodeSettingsRules = {
 		EditBaseSettings,
 		SelectRulePort,
 	},
-	setup(): { getMessage: () => string }
+	setup(): { getMessage: () => string; }
 	{
 		const { getMessage } = useLoc();
 
@@ -78,9 +86,10 @@ export const NodeSettingsRules = {
 			'collapsedRuleCardIds',
 			'revealedRulePortIds',
 			'isRelationsSurfaceShown',
+			'isRulesSurfaceAbsent',
 		]),
 		...mapWritableState(useNodeSettingsStore, ['isSaving']),
-		...mapState(useDiagramStore, ['documentType', 'template']),
+		...mapState(useDiagramStore, ['documentType', 'template', 'isViewMode']),
 		/**
 		 * Ports of the node as the layout takes them. The shared empty list keeps the identity of the
 		 * prop while the panel has no node loaded: a literal would be a new array on every render.
@@ -96,6 +105,10 @@ export const NodeSettingsRules = {
 		managesInputs(): boolean
 		{
 			return isPortRulesAllowedBlockType(this.block?.type);
+		},
+		showRulesHeadingWithoutSurface(): boolean
+		{
+			return this.isRulesSurfaceAbsent && TOOL_NODES_WITH_RULES_HEADING.has(this.block?.activity?.Type);
 		},
 		/**
 		 * Group whose add button waits for an addition in flight, or null. Only an action resolves
@@ -158,8 +171,21 @@ export const NodeSettingsRules = {
 			}
 
 			// The action form renders from the store, so what the action inherits must be in place
-			// before the construction is inserted.
-			const actionPrefill = await this.resolveActionPrefill();
+			// before the construction is inserted. It inherits from the input of its own card and from
+			// no other: the section the button was pressed in is the one named here, not the target of
+			// the toolbar and not a current rule the all-rules mode does not have (ALG-03).
+			let actionPrefill = null;
+			try
+			{
+				actionPrefill = await this.resolveActionPrefill(rulePort);
+			}
+			catch (error)
+			{
+				handleResponseError(error);
+
+				return;
+			}
+
 			if (!this.isInsertionTargetAlive(rulePort, ruleCard))
 			{
 				return;
@@ -233,6 +259,16 @@ export const NodeSettingsRules = {
 
 			return resolveRuleCollection(this.nodeSettings, rulePort)?.get(rulePort.id) ?? null;
 		},
+		/**
+		 * Whether the general-settings block of this section comes with an input of the node. The layout
+		 * renders the sections of the relations through the same slot, and the block of a relation is
+		 * created by the relation itself, so only the sections of the inputs - the ordinary ones and the
+		 * container of a node that has no input ports - answer yes.
+		 */
+		isBlockOfAnInput(rulePort: Port | null): boolean
+		{
+			return rulePort?.type !== PORT_TYPES.inputRelation;
+		},
 		onRenameRuleCard(ruleCard: TRuleCard, title: string, rulePort: Port): void
 		{
 			this.renameRuleCard(ruleCard, title, rulePort);
@@ -254,6 +290,8 @@ export const NodeSettingsRules = {
 			:revealedRulePortIds="revealedRulePortIds"
 			:managesInputs="managesInputs"
 			:isRelationsSurface="isRelationsSurfaceShown"
+			:hasRulesSurface="!isRulesSurfaceAbsent"
+			:showRulesHeadingWithoutSurface="showRulesHeadingWithoutSurface"
 			@drop="(payload, rulePort) => reorder(payload, rulePort)"
 			@scroll-layout="onScroll"
 			@select-rule-port="onSelectRulePort"
@@ -265,16 +303,19 @@ export const NodeSettingsRules = {
 			</template>
 
 			<template #addConstructionToolbar="{ rulePort }">
-				<AddConstruction :rulePort="rulePort" />
+				<AddConstruction v-if="!isViewMode" :rulePort="rulePort" />
 			</template>
 
 			<template #headConstruction="{ ruleCard, construction, rulePort, isLive }">
 				<RuleConstruction
 					:ruleCardId="ruleCard.id"
+					:readonly="isViewMode"
 					:construction="construction"
 				>
+					<!-- Without a rules surface there is no toolbar to bring a deleted block back -->
 					<template #deleteConstructionButton>
 						<DeleteConstruction
+							v-if="!isViewMode && !isRulesSurfaceAbsent"
 							:ruleCard="ruleCard"
 							:construction="construction"
 							:rulePort="rulePort"
@@ -298,12 +339,19 @@ export const NodeSettingsRules = {
 							:rulePort="rulePort"
 						>
 							<template #default="{ actionId, activityData, selectedDocument }">
+								<!-- The form is told that it renders the block of the general settings of this
+								input: it comes with the input itself, so until a real edit it keeps the state
+								of its record instead of committing what its own render put on screen. The
+								slot is one for every section the layout renders, relations included, and the
+								block of a relation is created by the relation instead of arriving with an
+								input - so it keeps the validation it has always had. -->
 								<EditExtendedAction
 									v-if="actionId"
 									:actionId="actionId"
 									:activityData="activityData"
 									:construction="construction"
 									:documentType="documentType"
+									:isBaseSettings="isBlockOfAnInput(rulePort)"
 									:rulePort="rulePort"
 									:template="template"
 									:selectedDocument="selectedDocument"
@@ -342,12 +390,14 @@ export const NodeSettingsRules = {
 					:ruleCard="ruleCard"
 					:isExpanded="isExpanded"
 					:pendingGroupName="pendingAddGroupName"
+					:readonly="isViewMode"
 					@addConstruction="(groupName) => onAddConstruction(groupName, ruleCard, rulePort)"
 					@renameRuleCard="(rc, title) => onRenameRuleCard(rc, title, rulePort)"
 					@toggle="onToggle"
 				>
 					<template #deleteRuleCard>
 						<DeleteRuleCard
+							v-if="!isViewMode"
 							:ruleCard="ruleCard"
 							:rulePort="rulePort"
 						/>
@@ -356,10 +406,12 @@ export const NodeSettingsRules = {
 					<template #construction="{ construction }">
 						<RuleConstruction
 							:ruleCardId="ruleCard.id"
+							:readonly="isViewMode"
 							:construction="construction"
 						>
 							<template #deleteConstructionButton>
 								<DeleteConstruction
+									v-if="!isViewMode"
 									:ruleCard="ruleCard"
 									:construction="construction"
 									:rulePort="rulePort"
@@ -369,10 +421,13 @@ export const NodeSettingsRules = {
 							<template #action="{ isExpertMode }">
 								<!-- The settings form of the action is the costliest block of a rule (one request
 								and one property dialog each), so it waits for the rule to be reached -->
+								<!-- The card is what the sources of the action are read from: a loop above the action
+								offers it its variables (collectSiblingBlocks) -->
 								<EditActionExpression
 									:construction="construction"
 									:isExpertMode="isExpertMode"
 									:isLive="isLive"
+									:ruleCard="ruleCard"
 									:rulePort="rulePort"
 								>
 									<template #default="{ actionId, activityData, selectedDocument }">
@@ -382,6 +437,7 @@ export const NodeSettingsRules = {
 											:activityData="activityData"
 											:construction="construction"
 											:documentType="documentType"
+											:ruleCard="ruleCard"
 											:rulePort="rulePort"
 											:template="template"
 											:selectedDocument="selectedDocument"
@@ -401,6 +457,16 @@ export const NodeSettingsRules = {
 								<EditConditionExpression
 									:construction="construction"
 									:isLive="isLive"
+									:rulePort="rulePort"
+								/>
+							</template>
+
+							<template #loop>
+								<EditLoopExpression
+									:construction="construction"
+									:isLive="isLive"
+									:readonly="isViewMode"
+									:ruleCard="ruleCard"
 									:rulePort="rulePort"
 								/>
 							</template>

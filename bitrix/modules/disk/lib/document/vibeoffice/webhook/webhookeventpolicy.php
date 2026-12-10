@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Bitrix\Disk\Document\Vibeoffice\Webhook;
 
+use Bitrix\Disk\Document\Vibeoffice\Filters\WebhookSignatureCheck;
+use Bitrix\Disk\Document\Vibeoffice\SaveRecoveryReference;
+use Bitrix\Disk\Document\Vibeoffice\SessionRegistry;
 use Bitrix\Main\Error;
 use Bitrix\Main\Result;
+use Bitrix\Main\Type\DateTime;
 
 final class WebhookEventPolicy
 {
@@ -76,6 +80,30 @@ final class WebhookEventPolicy
 		return $fallbackId;
 	}
 
+	public static function resolveSharedVersionAuthorId(
+		array $payload,
+		SessionRegistry $registry,
+		int $fallbackId,
+	): int
+	{
+		$users = $payload['users'] ?? null;
+		$subject = is_array($users) ? ($users[0] ?? null) : null;
+		if (!is_string($subject))
+		{
+			return $fallbackId;
+		}
+		$classification = (new self())->classify(WebhookProcessor::EVENT_SAVED, $payload);
+		$placement = $classification->getData();
+		if (!$classification->isSuccess() || !$placement['identityKnown'])
+		{
+			return $fallbackId;
+		}
+
+		return $registry->resolveActorForPlacement(
+			$placement['hostDocKey'], $subject, $placement['editorKey'], $placement['rev'],
+		) ?? $fallbackId;
+	}
+
 	public function classify(string $event, array $payload): Result
 	{
 		$key = $payload['host_doc_key'] ?? null;
@@ -86,6 +114,19 @@ final class WebhookEventPolicy
 		if (array_key_exists('origin_unknown', $payload) && !is_bool($payload['origin_unknown']))
 		{
 			return $this->invalid('Invalid origin_unknown.');
+		}
+		if (array_key_exists('restored', $payload) && !is_bool($payload['restored']))
+		{
+			return $this->invalid('Invalid restored flag.');
+		}
+		$occurredAt = null;
+		if (($payload['occurred_at'] ?? null) !== null)
+		{
+			$occurredAt = $this->occurredAt($payload['occurred_at']);
+			if (!$occurredAt)
+			{
+				return $this->invalid('Invalid occurred_at.');
+			}
 		}
 
 		$legacy = match ($event)
@@ -114,6 +155,18 @@ final class WebhookEventPolicy
 			'rev' => $rev,
 			'snapshotSeq' => null,
 			'finalization' => self::FINALIZATION_NONE,
+			// "There was nothing to restore": a known fact and not a lost identity. The platform
+			// omits `origin_unknown` instead of sending it as false, so the `restored` flag is the
+			// only sound discriminator of the empty key. An origin the platform does call unknown
+			// still wins over it: no verdict about the placement can be made of such a body. Without
+			// the frozen moment of the event there is no cut-off for a late delivery either, and the
+			// branch stays as it was.
+			'placementAbsent' => $event === WebhookProcessor::EVENT_FAILOVER
+				&& ($payload['restored'] ?? null) === false
+				&& !($payload['origin_unknown'] ?? false)
+				&& ($editorKey === null || $editorKey === '')
+				&& $occurredAt !== null,
+			'occurredAt' => $occurredAt,
 		];
 
 		return match ($event)
@@ -159,16 +212,38 @@ final class WebhookEventPolicy
 			$data['identityKnown'] = $data['identityKnown'] && $seq !== null;
 		}
 
+		if (array_key_exists('save_recovery_id', $payload) && (
+			$data['legacy'] || !$data['identityKnown'] || $source !== 'save'
+			|| $data['finalization'] === self::FINALIZATION_NONE
+			|| SaveRecoveryReference::fromWebhook(1, $payload) === null
+		))
+		{
+			return $this->invalid('Invalid save recovery reference.');
+		}
+
 		return (new Result())->setData($data);
+	}
+
+	public static function isNonFinalForgotten(array $payload): bool
+	{
+		return ($payload['source'] ?? null) === 'forgotten'
+			&& ($payload['session_finalization'] ?? null) === self::FINALIZATION_NONE;
 	}
 
 	private function closed(array $payload, array $data): Result
 	{
 		$data['terminated'] = [];
 		$data['retained'] = [];
+		$data['finalSave'] = null;
+		$hasFinalSave = array_key_exists('final_save_delivery_id', $payload)
+			|| array_key_exists('final_save_snapshot_seq', $payload)
+			|| array_key_exists('final_save_session_ids', $payload)
+		;
 		if ($data['legacy'])
 		{
-			return (new Result())->setData($data);
+			return $hasFinalSave
+				? $this->invalid('A final save reference requires an addressed close.')
+				: (new Result())->setData($data);
 		}
 
 		foreach (['terminated_sessions' => 'terminated', 'retained_sessions' => 'retained'] as $field => $target)
@@ -188,6 +263,29 @@ final class WebhookEventPolicy
 		if (array_intersect($data['terminated'], $data['retained']))
 		{
 			return $this->invalid('Closed session lists overlap.');
+		}
+
+		if ($hasFinalSave)
+		{
+			$deliveryId = $payload['final_save_delivery_id'] ?? null;
+			$snapshotSeq = $payload['final_save_snapshot_seq'] ?? null;
+			$sessionIds = $this->uuids($payload['final_save_session_ids'] ?? null);
+			if (
+				!$data['identityKnown']
+				|| ($payload['reason'] ?? null) !== 'saved'
+				|| !is_int($deliveryId) || $deliveryId <= 0
+				|| !is_int($snapshotSeq) || $snapshotSeq <= 0
+				|| !$sessionIds || array_diff($sessionIds, $data['terminated'])
+			)
+			{
+				return $this->invalid('Invalid final save reference.');
+			}
+			$data['finalSave'] = [
+				'deliveryId' => $deliveryId,
+				'snapshotSeq' => $snapshotSeq,
+				'editorKey' => $data['editorKey'],
+				'sessionIds' => $sessionIds,
+			];
 		}
 
 		return (new Result())->setData($data);
@@ -212,6 +310,32 @@ final class WebhookEventPolicy
 		}
 
 		return array_values($result);
+	}
+
+	/**
+	 * The moment the platform froze when it queued the delivery. It does not move between the
+	 * attempts of one event, which is what makes it usable as a cut-off for a late delivery.
+	 *
+	 * A moment ahead of now is not a frozen past: it would let the cut-off cover the rows of a
+	 * placement opened after the event, which is exactly what the cut-off exists to spare. The
+	 * bound is the window the signed transport already allows the platform clock to drift by
+	 * ({@see WebhookSignatureCheck::MAX_SKEW}) - a wider drift never gets past the signature
+	 * either - and beyond it the value is rejected like any other malformed one.
+	 */
+	private function occurredAt(mixed $value): ?DateTime
+	{
+		if (!is_string($value)
+			|| preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/Di', $value) !== 1)
+		{
+			return null;
+		}
+		$timestamp = strtotime($value);
+		if ($timestamp === false || $timestamp > time() + WebhookSignatureCheck::MAX_SKEW)
+		{
+			return null;
+		}
+
+		return DateTime::createFromTimestamp($timestamp);
 	}
 
 	private function hasAny(array $payload, array $keys): bool

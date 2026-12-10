@@ -246,7 +246,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 		sync: {
 			label: 'INTRANET_MAIN_TOOL_PICKER_SYNC_LABEL',
 			title: 'INTRANET_MAIN_TOOL_PICKER_SYNC_TITLE',
-			description: 'INTRANET_MAIN_TOOL_PICKER_SYNC_DESCRIPTION'
+			description: 'INTRANET_MAIN_TOOL_PICKER_SYNC_DESCRIPTION_MSGVER_1'
 		}
 	};
 	function getMainToolPresentation(presetId) {
@@ -372,11 +372,6 @@ this.BX.Intranet = this.BX.Intranet || {};
 			state: {
 				/** @type MainToolPickerState */
 				type: Object,
-				required: true
-			},
-			openingReason: {
-				/** @type MainToolOpeningReason */
-				type: String,
 				required: true
 			},
 			busy: {
@@ -513,6 +508,12 @@ this.BX.Intranet = this.BX.Intranet || {};
 			this.isPrepared = false;
 		},
 		methods: {
+			reset() {
+				this.closeHint();
+				this.selectedPresetId = this.state.forced ? this.state.forcedPresetId : this.state.hasPersonalChoice ? this.state.currentPresetId : null;
+				this.applyForAll = this.state.canManageAll && this.state.forced;
+				this.confirmationPending = false;
+			},
 			async prepareImages() {
 				if (!this.preparation.active || this.preparation.failed) {
 					return;
@@ -761,7 +762,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 							class="intranet-main-tool-picker__description"
 							data-testid="intranet-main-tool-picker-description"
 						>
-							{{ loc(presentation.description) }}
+							{{ loc(presentation.description, { '#COPILOT_NAME#': state.copilotName }) }}
 						</TextMd>
 					</div>
 				</div>
@@ -856,6 +857,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#status;
 		#content = null;
 		#application = null;
+		#component = null;
 		#destroyed = false;
 		#failed = false;
 		#ready = false;
@@ -877,8 +879,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			const content = main_core.Tag.render`<div class="intranet-main-tool-picker-application"></div>`;
 			this.#content = content;
 			const {
-				state,
-				openingReason
+				state
 			} = this.#options;
 			const status = this.#status;
 			try {
@@ -889,18 +890,20 @@ this.BX.Intranet = this.BX.Intranet || {};
 					},
 					data: () => ({
 						state,
-						openingReason,
 						status
 					}),
 					methods: {
 						handleConfirm: this.#handleConfirm,
 						handleReady: this.#handleReady,
-						handleCloseRequested: this.#handleCloseRequested
+						handleCloseRequested: this.#handleCloseRequested,
+						reset() {
+							this.$refs.picker.reset();
+						}
 					},
 					template: `
 					<MainToolPicker
+						ref="picker"
 						:state="state"
-						:openingReason="openingReason"
 						:busy="status.busy"
 						@confirm="handleConfirm"
 						@ready="handleReady"
@@ -910,7 +913,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 				}));
 				this.#application.mixin(ui_vue3_mixins_locMixin.locMixin);
 				this.#application.config.errorHandler = this.#handleError;
-				this.#application.mount(content);
+				this.#component = this.#application.mount(content);
 			} catch (error) {
 				void this.#handleError(error);
 			}
@@ -920,6 +923,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 			if (!this.#destroyed && this.#status) {
 				this.#status.busy = busy;
 			}
+		}
+		reset() {
+			this.#component?.reset();
 		}
 		subscribe(eventName, handler) {
 			if (!this.#destroyed) {
@@ -938,6 +944,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			const application = this.#application;
 			const content = this.#content;
 			this.#application = null;
+			this.#component = null;
 			this.#content = null;
 			this.#options = null;
 			this.#status = null;
@@ -994,6 +1001,52 @@ this.BX.Intranet = this.BX.Intranet || {};
 		return new MainToolPickerApplication(options);
 	}
 
+	class MainToolService {
+		static apply(selection) {
+			return main_core.ajax.runAction('intranet.v2.MainTool.apply', {
+				method: 'POST',
+				timeout: 30,
+				json: selection
+			});
+		}
+	}
+
+	class MainToolPickerController {
+		#state;
+		constructor(state) {
+			this.#state = state;
+		}
+		async apply(selection) {
+			const {
+				presetId,
+				applyForAll
+			} = selection ?? {};
+			const preset = this.#state.availablePresets.find(item => item.id === presetId);
+			if (!main_core.Type.isStringFilled(presetId) || !main_core.Type.isBoolean(applyForAll) || !preset || applyForAll && (!this.#state.canManageAll || !preset.canApplyForAll) || !applyForAll && !this.#state.canChangePersonal && !this.#state.canManageAll) {
+				throw Object.assign(new Error('Invalid main tool selection.'), {
+					errors: [{
+						code: 'MAIN_TOOL_INVALID_ARGUMENT'
+					}]
+				});
+			}
+			const response = await MainToolService.apply({
+				presetId,
+				applyForAll
+			});
+			if (!main_core.Type.isStringFilled(response?.data?.url)) {
+				throw new Error('Missing main tool URL.');
+			}
+			return response.data.url;
+		}
+		navigate(url) {
+			if (url === document.location.pathname + document.location.search) {
+				document.location.reload();
+			} else {
+				main_core.Page.redirect(url);
+			}
+		}
+	}
+
 	class MenuPreset {
 		#templateNode = null;
 		#application = null;
@@ -1015,6 +1068,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 	}
 
+	exports.MainToolPickerController = MainToolPickerController;
 	exports.MenuPreset = MenuPreset;
 	exports.createMainToolPicker = createMainToolPicker;
 

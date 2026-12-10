@@ -34,7 +34,7 @@ export default class Toolbar
 		}
 
 		let targetNode = null;
-		if (service === 'onlyoffice' && nodeToBind !== null)
+		if (BX.Disk.isOfficeEditorCode(service) && nodeToBind !== null)
 		{
 			targetNode = [...nodeToBind.children]
 				.find((el) => el.textContent.trim() === nodeName);
@@ -83,7 +83,7 @@ export default class Toolbar
 			return service;
 		}
 
-		if (BX.Disk.isAvailableOnlyOffice())
+		if (BX.Disk.isAvailableOfficeEditor())
 		{
 			return 'onlyoffice';
 		}
@@ -108,6 +108,29 @@ export default class Toolbar
 				}
 			},
 		});
+	}
+
+	/**
+	 * The only way to the file dialog: the hover of the box and the activation of the button both come
+	 * here, so the overlay of disk.file.upload is marked the same way whichever path was taken.
+	 *
+	 * Neither the overlay nor the file input belong to this template - they are created by
+	 * disk.file.upload, and the order the components initialize in is not ours to rely on.
+	 */
+	static openLocalUpload(box: HTMLElement, fromKeyboard: boolean = false): void
+	{
+		BX.onCustomEvent(window, 'onDiskUploadPopupShow', [box]);
+
+		// the overlay carries a title of its own and would be read out as a second button
+		box.querySelector('label')?.setAttribute('aria-hidden', 'true');
+
+		if (!fromKeyboard)
+		{
+			return;
+		}
+
+		// synchronous: the browser opens the file dialog only in answer to an action of the user
+		document.getElementById('inputContainerDiskDocuments')?.click();
 	}
 
 	static createDocx(service, element, nodeName, analytics)

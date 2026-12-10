@@ -410,6 +410,7 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 									this.showNotificationOnClose = true;
 								}
 								button.setState(ui_buttons.ButtonState.ACTIVE);
+								this.showCancelDeductWarnings(result);
 								editor.onSaveSuccess(result);
 							},
 							onFailure: result => {
@@ -491,6 +492,19 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 			} else {
 				this.setViewModeButtons(editor);
 			}
+		}
+		showCancelDeductWarnings(result) {
+			const warnings = result?.WARNINGS;
+			if (!main_core.Type.isArrayFilled(warnings)) {
+				return;
+			}
+			warnings.forEach(warning => {
+				if (main_core.Type.isStringFilled(warning)) {
+					window.top.BX.UI.Notification.Center.notify({
+						content: main_core.Text.encode(warning)
+					});
+				}
+			});
 		}
 		showPlanRestrictedSlider() {
 			if (this.isOnecMode) {
@@ -646,5 +660,5 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 
 	exports.Document = Document;
 
-})(this.BX.Crm.Store.DocumentCard = this.BX.Crm.Store.DocumentCard || {}, BX, BX, BX.Catalog.EntityCard, BX.Event, BX.Main, BX.UI, BX.UI, BX, BX.Catalog.Store, BX.Catalog);
+})(this.BX.Crm.Store.DocumentCard = this.BX.Crm.Store.DocumentCard || {}, window, BX, BX.Catalog.EntityCard, BX.Event, BX.Main, BX.UI, BX.UI, BX, BX.Catalog.Store, BX.Catalog);
 //# sourceMappingURL=script.js.map

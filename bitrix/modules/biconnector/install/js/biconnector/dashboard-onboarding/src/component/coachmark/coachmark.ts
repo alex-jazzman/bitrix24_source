@@ -1,4 +1,4 @@
-import { Dom, Event, Tag, Text, Type } from 'main.core';
+import { Dom, Event, Loc, Tag, Text, Type } from 'main.core';
 import { Popup } from 'main.popup';
 import { FocusNavigator, InteractivityChecker } from 'ui.a11y';
 import 'ui.design-tokens.air';
@@ -67,6 +67,7 @@ export class Coachmark
 	#title: HTMLElement | null = null;
 	#description: HTMLElement | null = null;
 	#counter: HTMLElement | null = null;
+	#counterLabel: HTMLElement | null = null;
 	#previousArrow: HTMLButtonElement | null = null;
 	#actions: HTMLElement | null = null;
 	#clipShape: SVGPathElement | null = null;
@@ -191,13 +192,28 @@ export class Coachmark
 		this.#options.onClose();
 	}
 
+	/**
+	 * The focus lands on the primary action, not on the dialog node: main.popup hides the outline
+	 * of its container, so a focused card shows no ring at all. The dialog still names itself to
+	 * the reader once the focus enters it.
+	 */
 	#focusCard(): void
 	{
 		const container = this.#popup?.getPopupContainer();
-		if (container)
+		if (!container)
 		{
-			FocusNavigator.focusContainer(container, { preventScroll: true });
+			return;
 		}
+
+		const primary = this.#actions?.querySelector<HTMLElement>('.biconnector-dashboard-onboarding__button.--filled');
+		if (primary)
+		{
+			FocusNavigator.focusTarget(primary, { preventScroll: true });
+
+			return;
+		}
+
+		FocusNavigator.focusContainer(container, { preventScroll: true });
 	}
 
 	/**
@@ -569,12 +585,15 @@ export class Coachmark
 			return '';
 		}
 
+		// The short "1 / 6" reads as a fraction, so the reader gets a worded label instead.
 		this.#counter = (Tag.render`
 			<span
 				class="biconnector-dashboard-onboarding__counter"
 				data-testid="biconnector-dashboard-onboarding-counter"
+				aria-hidden="true"
 			></span>
 		`) as HTMLElement;
+		this.#counterLabel = (Tag.render`<visually-hidden></visually-hidden>`) as HTMLElement;
 
 		this.#previousArrow = this.#renderArrow('prev');
 		const nextArrow = this.#renderArrow('next');
@@ -593,6 +612,7 @@ export class Coachmark
 			<div class="biconnector-dashboard-onboarding__pagination">
 				${this.#previousArrow}
 				${this.#counter}
+				${this.#counterLabel}
 				${nextArrow}
 			</div>
 		`) as HTMLElement;
@@ -615,6 +635,13 @@ export class Coachmark
 		}
 
 		this.#setText(this.#counter, `${pagination.current} / ${pagination.total}`);
+		this.#setText(
+			this.#counterLabel,
+			Loc.getMessage('BICONNECTOR_DASHBOARD_ONBOARDING_COUNTER_ARIA', {
+				'#CURRENT#': String(pagination.current),
+				'#TOTAL#': String(pagination.total),
+			}) ?? '',
+		);
 
 		if (this.#previousArrow)
 		{
@@ -756,6 +783,7 @@ export class Coachmark
 		this.#title = null;
 		this.#description = null;
 		this.#counter = null;
+		this.#counterLabel = null;
 		this.#previousArrow = null;
 		this.#actions = null;
 		this.#clipShape = null;

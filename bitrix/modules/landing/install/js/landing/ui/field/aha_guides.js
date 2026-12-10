@@ -229,6 +229,7 @@
 							},
 						],
 					});
+					guide.getPopup()?.setClosingByEsc?.(true);
 
 					guide.getPopup().setWidth(350);
 

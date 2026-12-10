@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_core, main_core_events, ui_a11y, tasks_v2_lib_showLimit, ui_vue3_vuex, ui_vue3_directives_hint, ui_vue3_components_menu, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_animated, ui_iconSet_outline, tasks_v2_core, tasks_v2_const, tasks_v2_lib_ahaMoments, tasks_v2_lib_fieldHighlighter, tasks_v2_component_elements_hint, tasks_v2_provider_service_resultService, tasks_v2_provider_service_taskService, tasks_v2_provider_service_stateService, ui_vue3, tasks_v2_component_tasksPopupButtonQuote, tasks_v2_lib_calendar, tasks_v2_component_elements_userAvatar, tasks_v2_component_entityText, tasks_v2_component_elements_userFieldWidgetComponent, tasks_v2_component_fields_files, tasks_v2_provider_service_userService, tasks_v2_provider_service_fileService, ui_vue3_components_button, tasks_v2_component_elements_bottomSheet, tasks_v2_lib_bottomSheetAria, tasks_v2_lib_highlighter, ui_system_skeleton_vue, tasks_v2_component_dropZone, ui_uploader_core, ui_notificationManager, tasks_v2_lib_analytics, ui_system_chip_vue) {
+(function (exports, main_core, main_core_events, ui_a11y, tasks_v2_lib_showLimit, ui_vue3_vuex, ui_vue3_directives_hint, ui_vue3_components_menu, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_animated, ui_iconSet_outline, tasks_v2_core, tasks_v2_const, tasks_v2_lib_ahaMoments, tasks_v2_lib_fieldHighlighter, tasks_v2_component_elements_hint, tasks_v2_provider_service_resultService, tasks_v2_provider_service_taskService, tasks_v2_provider_service_stateService, ui_notification, ui_vue3, tasks_v2_component_tasksPopupButtonQuote, tasks_v2_lib_calendar, tasks_v2_component_elements_userAvatar, tasks_v2_component_entityText, tasks_v2_component_elements_userFieldWidgetComponent, tasks_v2_component_fields_files, tasks_v2_provider_service_userService, tasks_v2_provider_service_fileService, ui_system_skeleton_vue, ui_vue3_components_button, tasks_v2_component_elements_bottomSheet, tasks_v2_lib_bottomSheetAria, tasks_v2_lib_highlighter, tasks_v2_component_dropZone, ui_uploader_core, ui_notificationManager, tasks_v2_lib_analytics, ui_system_chip_vue) {
 	'use strict';
 
 	const resultsMeta = Object.freeze({
@@ -138,6 +138,27 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	}
 	function isSameRect(rect, previousRect) {
 		return previousRect !== null && rect.left === previousRect.left && rect.top === previousRect.top && rect.width === previousRect.width && rect.height === previousRect.height;
+	}
+
+	function notifyResultLoadFailed(onRetry) {
+		// A single failed result leaves the field nothing to retry from,
+		// so the balloon stays until the user or the field closes it.
+		const balloon = ui_notification.UI.Notification.Center.notify({
+			content: main_core.Loc.getMessage('TASKS_V2_RESULT_LOAD_ERROR'),
+			autoHide: false,
+			closeButton: true,
+			actions: [{
+				title: main_core.Loc.getMessage('TASKS_V2_RESULT_LOAD_RETRY'),
+				events: {
+					click: (event, actionBalloon) => {
+						actionBalloon.close();
+						onRetry();
+					}
+				}
+			}]
+		});
+		ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TASKS_V2_RESULT_LOAD_ERROR_ANNOUNCE'), 'assertive');
+		return balloon;
 	}
 
 	const TYPES_QUOTE_ACTIONS$1 = {
@@ -484,6 +505,21 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				:elementScrollContainer="elementScrollContainerQuote"
 				:actions="actionsQuote"
 			/>
+		</div>
+	`
+	};
+
+	// @vue/component
+	const ResultSkeleton = {
+		components: {
+			BLine: ui_system_skeleton_vue.BLine
+		},
+		template: `
+		<div class="tasks-field-results-result-skeleton-container">
+			<BLine :width="460" :height="12" :radius="60"/>
+			<BLine :width="460" :height="12" :radius="60"/>
+			<BLine :width="460" :height="12" :radius="60"/>
+			<BLine :width="197" :height="12" :radius="60"/>
 		</div>
 	`
 	};
@@ -902,21 +938,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	`
 	};
 
-	// @vue/component
-	const ResultSkeleton = {
-		components: {
-			BLine: ui_system_skeleton_vue.BLine
-		},
-		template: `
-		<div class="tasks-field-results-result-skeleton-container">
-			<BLine :width="460" :height="12" :radius="60"/>
-			<BLine :width="460" :height="12" :radius="60"/>
-			<BLine :width="460" :height="12" :radius="60"/>
-			<BLine :width="197" :height="12" :radius="60"/>
-		</div>
-	`
-	};
-
 	// Each normalization pass peels one nesting level of empty blocks, so an unbounded walk costs
 	// O(length x depth) on crafted deep nesting. Mirrored in ResultService::assertNotEmpty().
 	const MAX_EMPTY_BLOCK_PASSES = 16;
@@ -1195,6 +1216,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			handleClose() {
 				if (this.isEdit) {
+					this.entityTextEditor.flushChanges();
+
 					// Keep the editor open only after an edit leaves it invalid (no text and no completed file).
 					if (this.hasEditorChanges && this.buttonDisabled) {
 						ui_notificationManager.Notifier.notifyViaBrowserProvider({
@@ -1243,6 +1266,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					:entityType="EntityTextTypes.Result"
 					:readonly
 					:removeFromServer="!isEdit"
+					data-testid="tasks-result-editor-text-area"
 					ref="resultTextArea"
 					@change="handleEditorChange"
 					@filesChange="handleFilesChange"
@@ -1680,6 +1704,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			TextMd: ui_system_typography_vue.TextMd,
 			TextXs: ui_system_typography_vue.TextXs,
 			ResultCardItem,
+			ResultSkeleton,
 			ResultRequiredAha,
 			ResultEditorSheet,
 			ResultListSheet
@@ -1725,7 +1750,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				showCreatorResultHint: false,
 				showResponsibleResultHint: false,
 				sheetResultId: 0,
-				sheetFocusTrigger: null
+				sheetFocusTrigger: null,
+				isLastResultLoading: false
 			};
 		},
 		computed: {
@@ -1737,7 +1763,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.task?.requireResult || false;
 			},
 			isCreator() {
-				return tasks_v2_core.Core.getParams().currentUser.id === this?.task.creatorId;
+				const creatorId = this.task?.creator?.id;
+				const currentUserId = tasks_v2_core.Core.getParams().currentUser.id;
+				return creatorId !== null && creatorId !== undefined && currentUserId !== null && currentUserId !== undefined && currentUserId === creatorId;
 			},
 			isResponsible() {
 				const userId = tasks_v2_core.Core.getParams().currentUser.id;
@@ -1757,6 +1785,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			lastResultId() {
 				return this.hasResults ? this.results[0] : null;
+			},
+			lastResult() {
+				return this.$store.getters[`${tasks_v2_const.Model.Results}/getById`](this.lastResultId);
+			},
+			isLastResultLoaded() {
+				return Boolean(this.lastResult);
 			},
 			moreText() {
 				const count = this.results.length - 1;
@@ -1836,14 +1870,29 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					}
 				},
 				deep: true
+			},
+			lastResultId() {
+				this.lastResultLoadRequestId++;
+				this.isLastResultLoading = false;
+				this.closeLastResultLoadNotification();
+				void this.ensureLastResultLoaded();
+			},
+			isLastResultLoaded(isLoaded) {
+				if (isLoaded) {
+					this.isLastResultLoading = false;
+					this.closeLastResultLoadNotification();
+				}
 			}
 		},
 		async created() {
 			this.responsibleHintRequestId = 0;
+			this.lastResultLoadRequestId = 0;
+			this.lastResultLoadBalloon = null;
 			this.responsibleHintRectWait = null;
 			this.responsibleHintTimeoutId = null;
 			this.ownsResponsibleAhaMoment = false;
 			this.isUnmounted = false;
+			void this.ensureLastResultLoaded();
 			if (!this.isEdit || !this.containsResults) {
 				return;
 			}
@@ -1864,6 +1913,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		beforeUnmount() {
 			this.isUnmounted = true;
 			this.responsibleHintRequestId++;
+			this.lastResultLoadRequestId++;
+			this.lastResultLoadBalloon?.close();
+			this.lastResultLoadBalloon = null;
 			clearTimeout(this.responsibleHintTimeoutId);
 			this.cancelResponsibleHintRectWait();
 			this.releaseResponsibleAhaMoment();
@@ -1873,6 +1925,36 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			main_core_events.EventEmitter.unsubscribe(tasks_v2_const.EventName.OpenResultFromChat, this.handleOpenResultFromMessage);
 		},
 		methods: {
+			async ensureLastResultLoaded() {
+				const resultId = this.lastResultId;
+				if (this.isUnmounted || !this.isEdit || this.isTemplate || !main_core.Type.isInteger(resultId) || resultId <= 0 || this.isLastResultLoaded) {
+					return;
+				}
+				const requestId = ++this.lastResultLoadRequestId;
+				this.isLastResultLoading = true;
+				const outcome = await tasks_v2_provider_service_resultService.resultService.loadMissing(resultId);
+				if (!this.isLastResultLoadAlive(requestId, resultId)) {
+					return;
+				}
+				this.isLastResultLoading = false;
+				if (outcome === tasks_v2_provider_service_resultService.ResultLoadOutcome.Unavailable && !this.isLastResultLoaded) {
+					this.lastResultLoadBalloon = notifyResultLoadFailed(() => this.retryLastResultLoad(resultId));
+				}
+			},
+			isLastResultLoadAlive(requestId, resultId) {
+				return !this.isUnmounted && this.lastResultLoadRequestId === requestId && this.lastResultId === resultId;
+			},
+			closeLastResultLoadNotification() {
+				const balloon = this.lastResultLoadBalloon;
+				this.lastResultLoadBalloon = null;
+				balloon?.close();
+			},
+			retryLastResultLoad(resultId) {
+				if (this.isUnmounted || this.lastResultId !== resultId || this.isLastResultLoaded) {
+					return;
+				}
+				void this.ensureLastResultLoaded();
+			},
 			openMore() {
 				this.openResultSheet(0);
 			},
@@ -2098,6 +2180,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		>
 			<template v-if="lastResultId">
 				<ResultCardItem
+					v-if="isLastResultLoaded"
 					:resultId="lastResultId"
 					:isAnySheetShown
 					@titleClick="openResultSheet"
@@ -2105,6 +2188,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					@edit="openEditSheet"
 					@highlightField="highlightField"
 				/>
+				<ResultSkeleton v-else-if="isLastResultLoading"/>
 				<div class="tasks-field-results-more-container">
 					<button
 						v-if="showMore"
@@ -2518,5 +2602,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.ResultsChip = ResultsChip;
 	exports.resultsMeta = resultsMeta;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Event, BX.UI.Accessibility, BX.Tasks.V2.Lib, BX.Vue3.Vuex, BX.Vue3.Directives, BX.UI.Vue3.Components, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, window, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Vue3, BX.Tasks.V2.Component, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.System.Skeleton.Vue, BX.Tasks.V2.Component, BX.UI.Uploader, BX.UI.NotificationManager, BX.Tasks.V2.Lib, BX.UI.System.Chip.Vue);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Event, BX.UI.Accessibility, BX.Tasks.V2.Lib, BX.Vue3.Vuex, BX.Vue3.Directives, BX.UI.Vue3.Components, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, window, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.UI.Notification, BX.Vue3, BX.Tasks.V2.Component, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.UI.System.Skeleton.Vue, BX.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Component, BX.UI.Uploader, BX.UI.NotificationManager, BX.Tasks.V2.Lib, BX.UI.System.Chip.Vue);
 //# sourceMappingURL=results.bundle.js.map

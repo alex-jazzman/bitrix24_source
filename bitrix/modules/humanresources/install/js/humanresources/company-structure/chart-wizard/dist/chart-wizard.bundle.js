@@ -854,6 +854,7 @@ this.BX.Humanresources = this.BX.Humanresources || {};
 								type="text"
 								maxlength="255"
 								class="ui-ctl-element"
+								data-testid="hr-chart-wizard-department-name-input"
 								ref="title"
 								:placeholder="namePlaceholder"
 								@input="applyData()"
@@ -874,6 +875,7 @@ this.BX.Humanresources = this.BX.Humanresources || {};
 					<div
 						v-if="shouldErrorHighlight && departmentName?.trim() === ''"
 						class="chart-wizard__department_item-error"
+						data-testid="hr-chart-wizard-department-name-error"
 					>
 						<div class="ui-icon-set --warning"></div>
 						<span class="chart-wizard__department_item-error-message">
@@ -1173,6 +1175,7 @@ this.BX.Humanresources = this.BX.Humanresources || {};
 								this.toggleUsers(dialog, roleKey);
 							}
 						},
+						searchTabOptions: humanresources_companyStructure_structureComponents.getCompactSearchTabOptions(),
 						height: 250,
 						width: 380,
 						entities: [{
@@ -2283,6 +2286,8 @@ this.BX.Humanresources = this.BX.Humanresources || {};
 					'--selected': entity.type === selectedEntityType, 
 					'--enabled': entity.isEnabled 
 				}"
+				:data-testid="'hr-chart-wizard-entity-' + entity.type.toLowerCase()"
+				:data-test-id="'hr-company-structure_chart-wizard__entity-' + entity.type.toLowerCase()"
 				@click="entity.isEnabled && applyData(entity.type)"
 			>
 				<div class="chart-wizard__entity_summary">
@@ -3528,21 +3533,26 @@ this.BX.Humanresources = this.BX.Humanresources || {};
 				this.memberRoles = humanresources_companyStructure_api.getMemberRoles(entityType);
 			},
 			move(buttonId = 'next') {
-				if (!this.isValidStep) {
-					this.shouldErrorHighlight = true;
-					return;
-				}
-				this.stepIndex = buttonId === 'back' ? this.stepIndex - 1 : this.stepIndex + 1;
-				if (!this.isEditMode) {
-					this.pickStepsAnalytics();
-				}
+				this.moveToStepIndex(buttonId === 'back' ? this.stepIndex - 1 : this.stepIndex + 1);
 			},
 			moveToStep(stepId) {
-				if (!this.isValidStep) {
+				this.moveToStepIndex(this.steps.indexOf(this.getStepById(stepId, true)));
+			},
+			// Validation guards the way forward and the save. Only in create mode the way
+			// back is free: nothing is stored until the last step, so an unfinished step
+			// must not trap the user on it. In edit mode "Save" lives on every step,
+			// so leaving an invalid step stays forbidden.
+			moveToStepIndex(targetIndex) {
+				const isMovingBack = targetIndex < this.stepIndex;
+				const isValidationSkipped = isMovingBack && !this.isEditMode;
+				if (!isValidationSkipped && !this.isValidStep) {
 					this.shouldErrorHighlight = true;
 					return;
 				}
-				this.stepIndex = this.steps.indexOf(this.getStepById(stepId, true));
+				if (isMovingBack) {
+					this.shouldErrorHighlight = false;
+				}
+				this.stepIndex = targetIndex;
 				if (!this.isEditMode) {
 					this.pickStepsAnalytics();
 				}
@@ -4200,6 +4210,7 @@ this.BX.Humanresources = this.BX.Humanresources || {};
 						 }"
 						@click="move()"
 						data-test-id="hr-company-structure_chart-wizard__next-button"
+						data-testid="hr-chart-wizard-next-button"
 					>
 						{{ loc('HUMANRESOURCES_COMPANY_STRUCTURE_WIZARD_NEXT_BTN') }}
 					</button>
@@ -4209,6 +4220,7 @@ this.BX.Humanresources = this.BX.Humanresources || {};
 						:class="{ 'ui-btn-wait': waiting, 'ui-btn-disabled': !isValidStep, }"
 						@click="create"
 						data-test-id="hr-company-structure_chart-wizard__create-button"
+						data-testid="hr-chart-wizard-create-button"
 					>
 						{{ createButtonText }}
 					</button>

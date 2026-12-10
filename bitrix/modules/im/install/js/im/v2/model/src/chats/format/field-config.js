@@ -58,6 +58,12 @@ export const chatFieldsConfig: FieldsConfig = [
 		targetFieldName: 'markedId',
 		checkFunction: Type.isNumber,
 	},
+	// written by the client alone - the server has no such field, so a loaded chat leaves it as it is
+	{
+		fieldName: 'localMarkedId',
+		targetFieldName: 'localMarkedId',
+		checkFunction: Type.isNumber,
+	},
 	{
 		fieldName: 'lastMessageId',
 		targetFieldName: 'lastMessageId',
@@ -213,6 +219,16 @@ export const chatFieldsConfig: FieldsConfig = [
 	{
 		fieldName: 'textFieldEnabled',
 		targetFieldName: 'isTextareaEnabled',
+		checkFunction: Type.isBoolean,
+	},
+	{
+		fieldName: 'canHaveThreads',
+		targetFieldName: 'canHaveThreads',
+		checkFunction: Type.isBoolean,
+	},
+	{
+		fieldName: 'threadsEnabled',
+		targetFieldName: 'threadsEnabled',
 		checkFunction: Type.isBoolean,
 	},
 ];

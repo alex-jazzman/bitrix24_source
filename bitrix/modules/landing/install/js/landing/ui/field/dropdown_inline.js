@@ -70,7 +70,8 @@
 
 				if (!this.contentRoot)
 				{
-					this.layout.appendChild(this.popup.popupWindow.popupContainer);
+					// Target container moves the Escape and autoHide listeners to the document of the field.
+					this.popup.popupWindow.setTargetContainer(this.layout);
 				}
 			}
 

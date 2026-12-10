@@ -1,9 +1,430 @@
 /* eslint-disable */
-(function (main_core, main_popup, biconnector_apacheSupersetDashboardManager, main_core_events, biconnector_apacheSupersetAnalytics, ui_entitySelector, ui_tour, biconnector_apacheSupersetMarketManager, biconnector_entitySelector, ui_buttons, ui_alerts, ui_forms, ui_system_dialog, ui_dialogs_messagebox, biconnector_ahaMoment, biconnector_sharePopup, biconnector_errorMessage) {
+(function (main_core, main_popup, biconnector_apacheSupersetDashboardManager, main_core_events, biconnector_apacheSupersetAnalytics, ui_entitySelector, ui_tour, biconnector_apacheSupersetMarketManager, biconnector_entitySelector, ui_buttons, ui_alerts, ui_forms, ui_system_dialog, ui_dialogs_messagebox, biconnector_dialogA11y, biconnector_ahaMoment, biconnector_sharePopup, biconnector_errorMessage, ui_a11y, biconnector_focusKeeper, biconnector_focusHint) {
 	'use strict';
+
+	const REPORT_ROW_SELECTOR = 'tr[data-bic-title]';
+
+	/**
+	 * main.ui.grid names every «+» of the tags alike; the name of the report tells the rows apart.
+	 * Only the button is named: a span the grid draws for a row added on the client has no role to carry a name.
+	 * The selector of the button comes from biconnector.focus-keeper through the caller: the test page of a template
+	 * loads no extensions.
+	 */
+	const labelTagAddButtons = (container, tagAddSelector) => {
+		for (const button of container.querySelectorAll(`${REPORT_ROW_SELECTOR} ${tagAddSelector}`)) {
+			const title = button.closest(REPORT_ROW_SELECTOR).dataset.bicTitle;
+			button.setAttribute('aria-label', main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_TAG_ADD_ARIA', {
+				'#TITLE#': title
+			}) ?? '');
+		}
+	};
+
+	const MESSAGE_PREFIX$1 = 'BICONNECTOR_SUPERSET_DASHBOARD_GRID_SHARE_LINK_';
+	const ACTIVE_CLASS = 'dashboard-share-link--active';
+	const INACTIVE_CLASS = 'dashboard-share-link--inactive';
+
+	/**
+	 * Shows the new state of the public link in its cell. The button of the cell is named by a whole phrase in a hidden
+	 * part and shows the state alone in a visible part: both change, the text of the button is not replaced.
+	 */
+	function paintShareLinkState(link, isActive) {
+		main_core.Dom.removeClass(link, isActive ? INACTIVE_CLASS : ACTIVE_CLASS);
+		main_core.Dom.addClass(link, isActive ? ACTIVE_CLASS : INACTIVE_CLASS);
+		const state = isActive ? 'ACTIVE' : 'INACTIVE';
+		const text = main_core.Loc.getMessage(`${MESSAGE_PREFIX$1}${state}`);
+		const visiblePart = link.querySelector('[aria-hidden="true"]');
+		const hiddenPart = link.querySelector('.biconnector-grid-sr-only');
+		if (!visiblePart || !hiddenPart) {
+			main_core.Dom.adjust(link, {
+				text
+			});
+			return;
+		}
+		visiblePart.textContent = text;
+		hiddenPart.textContent = main_core.Loc.getMessage(`${MESSAGE_PREFIX$1}CELL_${state}_ARIA`);
+	}
+
+	/**
+	 * Brings the focus to the opener of a menu that took it away when it closed.
+	 * The check of the focus comes from biconnector.focus-keeper through the caller: the test page of a template
+	 * loads no extensions.
+	 */
+	function bindMenuFocusReturn(popup, getOpener, isFocusLost) {
+		popup.subscribe('onAfterClose', () => {
+			if (!isFocusLost(popup.getPopupContainer())) {
+				return;
+			}
+			const opener = getOpener();
+			if (main_core.Type.isDomNode(opener) && opener.isConnected) {
+				opener.focus({
+					preventScroll: true
+				});
+			}
+		});
+	}
+
+	const MESSAGE_PREFIX = 'BICONNECTOR_SUPERSET_DASHBOARD_GRID_';
+	const TITLE_MESSAGES = {
+		loading: `${MESSAGE_PREFIX}ANNOUNCE_LOADING_ARIA`,
+		ready: `${MESSAGE_PREFIX}ANNOUNCE_READY_ARIA`,
+		failed: `${MESSAGE_PREFIX}ANNOUNCE_FAILED_ARIA`
+	};
+	const COUNT_MESSAGES = {
+		ready: `${MESSAGE_PREFIX}ANNOUNCE_READY_COUNT_ARIA`,
+		failed: `${MESSAGE_PREFIX}ANNOUNCE_FAILED_COUNT_ARIA`
+	};
+
+	/**
+	 * Gathers the changes of report statuses for a short window and says them as one polite record:
+	 * a mass push must not flood the screen reader. The caller passes only the rows of the current page.
+	 */
+	class StatusAnnouncer {
+		#windowMs;
+		#listLimit;
+		#announce;
+		#pending = new Map();
+		#kindOrder = [];
+		#timerId = null;
+		#restartedIds = new Set();
+		#supersetFailed = new Map();
+		constructor({
+			windowMs = 1000,
+			listLimit = 3,
+			announce
+		}) {
+			this.#windowMs = windowMs;
+			this.#listLimit = listLimit;
+			this.#announce = main_core.Type.isFunction(announce) ? announce : () => {};
+		}
+		noteRestart(id, title) {
+			const key = String(id);
+			if (this.#restartedIds.has(key)) {
+				return;
+			}
+			this.#restartedIds.add(key);
+			this.#add(key, title, 'loading');
+		}
+		noteStatus(id, title, kind) {
+			const key = String(id);
+			this.#restartedIds.delete(key);
+			this.#add(key, title, kind);
+		}
+		rememberSupersetFailed(id, title) {
+			this.#supersetFailed.set(String(id), title);
+		}
+		noteSupersetRecovered() {
+			const recovered = [...this.#supersetFailed.entries()];
+			this.#supersetFailed.clear();
+			for (const [key, title] of recovered) {
+				this.noteStatus(key, title, 'ready');
+			}
+		}
+		#add(key, title, kind) {
+			// A row is said once per record with its latest status. The start of the load is kept apart from it:
+			// a retry that fails at once is heard as started and failed, a new start keeps the status said before it.
+			if (kind === 'loading') {
+				this.#pending.set(`loading:${key}`, {
+					title,
+					kind
+				});
+			} else {
+				this.#pending.delete(key);
+				this.#pending.set(key, {
+					title,
+					kind
+				});
+			}
+			if (!this.#kindOrder.includes(kind)) {
+				this.#kindOrder.push(kind);
+			}
+			if (this.#timerId === null) {
+				this.#timerId = setTimeout(() => this.#flush(), this.#windowMs);
+			}
+		}
+		#flush() {
+			this.#timerId = null;
+			const entries = [...this.#pending.values()];
+			const kinds = this.#kindOrder;
+			this.#pending = new Map();
+			this.#kindOrder = [];
+			const parts = kinds.map(kind => this.#formatPart(kind, entries.filter(entry => entry.kind === kind))).filter(part => main_core.Type.isStringFilled(part));
+			if (parts.length > 0) {
+				this.#announce(parts.join('. '));
+			}
+		}
+		#formatPart(kind, entries) {
+			if (entries.length === 0) {
+				return '';
+			}
+			if (entries.length > this.#listLimit && COUNT_MESSAGES[kind]) {
+				return main_core.Loc.getMessagePlural(COUNT_MESSAGES[kind], entries.length, {
+					'#COUNT#': String(entries.length)
+				}) ?? '';
+			}
+			return main_core.Loc.getMessage(TITLE_MESSAGES[kind], {
+				'#TITLES#': entries.map(entry => entry.title).join(', ')
+			}) ?? '';
+		}
+	}
+	// The statuses of DashboardManager: the test page of the template has no extensions to read them from.
+	const STATUS_LOAD = 'L';
+	const STATUS_READY = 'R';
+	const STATUS_FAILED = 'F';
+	const STATUS_DRAFT = 'D';
+	const STATUS_COMPUTED_NOT_LOAD = 'NL';
+	const DASHBOARD_ROW_TYPE$1 = 'D';
+	const READY_REDRAW_DELAY_MS = 500;
+	const STATUS_WRAPPER_SELECTOR = '.dashboard-status-label-wrapper';
+	const RETRY_BUTTON_CLASS = 'dashboard-status-label-error-btn';
+	const RETRY_LOADING_CLASS = 'dashboard-status-label-error-btn__loading';
+	const READY_LABEL_CLASS = 'dashboard-status-label--ready';
+	const FAILED_LABEL_CLASS = 'ui-label-danger';
+	const ROLE_SELECTOR_TITLE = '[data-bic-focus-role="title"]';
+	const ACTIONS_BUTTON_SELECTOR = '.main-grid-row-action-button';
+	const LABEL_CLASSES = ['ui-label-lightgreen', 'ui-label-default', 'ui-label-primary', 'ui-label-danger'];
+	const STATUS_LABELS = {
+		[STATUS_DRAFT]: {
+			labelClass: 'ui-label-default',
+			messageId: 'STATUS_DRAFT'
+		},
+		[STATUS_LOAD]: {
+			labelClass: 'ui-label-primary',
+			messageId: 'STATUS_LOAD'
+		},
+		[STATUS_FAILED]: {
+			labelClass: FAILED_LABEL_CLASS,
+			messageId: 'STATUS_FAILED'
+		},
+		[STATUS_COMPUTED_NOT_LOAD]: {
+			labelClass: FAILED_LABEL_CLASS,
+			messageId: 'STATUS_NOT_LOAD'
+		}
+	};
+	const SUPERSET_STATUSES = {
+		LOAD: STATUS_LOAD,
+		ERROR: STATUS_COMPUTED_NOT_LOAD,
+		LIMIT_EXCEEDED: STATUS_COMPUTED_NOT_LOAD
+	};
+	const getTitle = row => row?.node?.dataset.bicTitle ?? '';
+
+	/**
+	 * A row added on the page, a copy of a report, lacks the attributes the server puts on report rows:
+	 * the group tells it from a group row with the same id, the title names it in the status announcements.
+	 */
+	const markDashboardRow = (node, title) => {
+		node.setAttribute('data-group-id', DASHBOARD_ROW_TYPE$1);
+		node.setAttribute('data-bic-title', title ?? '');
+	};
+	const focusTitle = row => {
+		const target = row.node.querySelector(ROLE_SELECTOR_TITLE) ?? row.node.querySelector(ACTIONS_BUTTON_SELECTOR);
+		target?.focus({
+			preventScroll: true
+		});
+	};
+	const getRetryButton = row => {
+		return row?.node?.querySelector(`${STATUS_WRAPPER_SELECTOR} .${RETRY_BUTTON_CLASS}`) ?? null;
+	};
+	const paintLabel = (label, labelClass, labelTitle) => {
+		main_core.Dom.addClass(label, labelClass);
+		main_core.Dom.removeClass(label, READY_LABEL_CLASS);
+		LABEL_CLASSES.forEach(uiStatus => {
+			if (uiStatus !== labelClass) {
+				main_core.Dom.removeClass(label, uiStatus);
+			}
+		});
+		const labelText = label.querySelector('span');
+		if (labelText) {
+			labelText.textContent = labelTitle;
+		}
+	};
+	const createReloadBtn = (dashboardId, title = '') => {
+		const id = Number.parseInt(dashboardId, 10);
+		const button = document.createElement('button');
+		button.setAttribute('type', 'button');
+		button.setAttribute('id', `restart-dashboard-load-btn-${id}`);
+		button.setAttribute('class', RETRY_BUTTON_CLASS);
+		button.setAttribute('data-bic-focus-role', 'retry');
+		button.setAttribute('aria-label', main_core.Loc.getMessage(`${MESSAGE_PREFIX}RETRY_ARIA`, {
+			'#TITLE#': title
+		}) ?? '');
+		button.setAttribute('onclick', `BX.BIConnector.SupersetDashboardGridManager.Instance.restartDashboardLoad(${id})`);
+		const icon = document.createElement('span');
+		icon.setAttribute('class', 'ui-icon-set --refresh-5 dashboard-status-label-error-icon');
+		icon.setAttribute('aria-hidden', 'true');
+		button.append(icon);
+		return button;
+	};
+	const findDashboardRow = (context, dashboardId) => {
+		const id = String(dashboardId);
+		return context.grid.getRows().getRowsByGroupId(DASHBOARD_ROW_TYPE$1).find(row => String(row.getId()) === id) ?? null;
+	};
+	const redrawReadyRow = (context, dashboardId) => {
+		const {
+			grid,
+			focusKeeper
+		} = context;
+		const id = String(dashboardId);
+		const hasGroupWithSameId = grid.getRows().getBodyChild().some(row => String(row.getId()) === id && row.node?.dataset.groupId !== DASHBOARD_ROW_TYPE$1);
+		focusKeeper.snapshot();
+		if (hasGroupWithSameId) {
+			// updateRow() finds the row by its id alone and could redraw the group instead of the report.
+			grid.reload();
+			return;
+		}
+		grid.updateRow(dashboardId, null, null, () => {
+			focusKeeper.restore('redraw');
+		});
+	};
+
+	// A retry button with the focus is replaced in place: the focus goes to the new one, else along the chain.
+	const replaceRetryButton = (context, labelWrapper, newButton) => {
+		const oldButton = labelWrapper.querySelector(`.${RETRY_BUTTON_CLASS}`);
+		const hadFocus = Boolean(oldButton?.contains(document.activeElement));
+		if (hadFocus) {
+			context.focusKeeper.snapshot();
+		}
+		if (oldButton) {
+			main_core.Dom.remove(oldButton);
+		}
+		if (newButton) {
+			main_core.Dom.append(newButton, labelWrapper);
+		}
+		if (hadFocus) {
+			context.focusKeeper.restore('redraw');
+		}
+	};
+	const updateDashboardStatus = (context, dashboardId, status, row = null) => {
+		const {
+			announcer
+		} = context;
+		const dashboardRow = row ?? findDashboardRow(context, dashboardId);
+		const labelWrapper = dashboardRow?.node?.querySelector(STATUS_WRAPPER_SELECTOR);
+		const label = labelWrapper?.querySelector('.dashboard-status-label');
+		if (!label) {
+			return;
+		}
+		const title = getTitle(dashboardRow);
+		if (status === STATUS_READY) {
+			if (!main_core.Dom.hasClass(label, READY_LABEL_CLASS)) {
+				announcer.noteStatus(dashboardId, title, 'ready');
+			}
+			setTimeout(() => redrawReadyRow(context, dashboardId), READY_REDRAW_DELAY_MS);
+			return;
+		}
+		const statusLabel = context.getSupersetStatus?.() === 'LIMIT_EXCEEDED' ? STATUS_LABELS[STATUS_COMPUTED_NOT_LOAD] : STATUS_LABELS[status];
+		if (!statusLabel) {
+			return;
+		}
+		if (statusLabel.labelClass === FAILED_LABEL_CLASS && !main_core.Dom.hasClass(label, FAILED_LABEL_CLASS)) {
+			announcer.noteStatus(dashboardId, title, 'failed');
+		}
+		replaceRetryButton(context, labelWrapper, status === STATUS_FAILED ? createReloadBtn(dashboardId, title) : null);
+		paintLabel(label, statusLabel.labelClass, main_core.Loc.getMessage(`${MESSAGE_PREFIX}${statusLabel.messageId}`));
+	};
+	const failRestart = (context, dashboardId, fallbackTitle) => {
+		const row = findDashboardRow(context, dashboardId);
+		const button = getRetryButton(row);
+		if (button) {
+			button.removeAttribute('aria-disabled');
+			main_core.Dom.removeClass(button, RETRY_LOADING_CLASS);
+		}
+		if (row && context.isFocusLost()) {
+			focusTitle(row);
+		}
+		context.announcer.noteStatus(dashboardId, row ? getTitle(row) : fallbackTitle, 'failed');
+	};
+	const restartDashboardLoad = (context, dashboardId) => {
+		const row = findDashboardRow(context, dashboardId);
+		const button = getRetryButton(row);
+		if (button?.getAttribute('aria-disabled') === 'true') {
+			return Promise.resolve();
+		}
+		if (button) {
+			button.setAttribute('aria-disabled', 'true');
+			main_core.Dom.addClass(button, RETRY_LOADING_CLASS);
+		}
+		const title = getTitle(row);
+		context.announcer.noteRestart(dashboardId, title);
+		if (row && (!button || button.contains(document.activeElement) || context.isFocusLost())) {
+			focusTitle(row);
+		}
+		const id = String(dashboardId);
+		const onFailure = () => failRestart(context, dashboardId, title);
+		return context.dashboardManager.restartDashboardImport(Number(dashboardId)).then(response => {
+			// The load status comes with the batch event of the manager; here only a refusal matters.
+			const restartedIds = response?.data?.restartedDashboardIds;
+			if (!main_core.Type.isArray(restartedIds) || !restartedIds.some(restartedId => String(restartedId) === id)) {
+				onFailure();
+			}
+		}).catch(onFailure);
+	};
+	const onSupersetStatusChange = (context, status) => {
+		const {
+			grid,
+			focusKeeper,
+			announcer,
+			state
+		} = context;
+		if (status === 'READY') {
+			state.isSupersetRecoveryPending = true;
+			focusKeeper.snapshot();
+			grid.reload();
+			return;
+		}
+		const dashboardStatus = SUPERSET_STATUSES[status];
+		if (!dashboardStatus) {
+			return;
+		}
+		for (const row of grid.getRows().getBodyChild()) {
+			const label = row.node?.querySelector(`${STATUS_WRAPPER_SELECTOR} .dashboard-status-label`);
+			if (!label) {
+				continue;
+			}
+			if (dashboardStatus === STATUS_COMPUTED_NOT_LOAD && !main_core.Dom.hasClass(label, FAILED_LABEL_CLASS)) {
+				announcer.rememberSupersetFailed(row.getId(), getTitle(row));
+			}
+			updateDashboardStatus(context, row.getId(), dashboardStatus, row);
+		}
+	};
+
+	// Every redraw of the own grid: the reports failed by Superset are ready once the grid is drawn again.
+	const onGridUpdated = context => {
+		if (!context.state.isSupersetRecoveryPending) {
+			return;
+		}
+		context.state.isSupersetRecoveryPending = false;
+		context.announcer.noteSupersetRecovered();
+	};
+
+	/**
+	 * Status cells of the report list: the label, the retry button and what the screen reader hears about them.
+	 * A report row is the pair of its id and the report group: a group may have the same id.
+	 */
+	function createDashboardStatusController(options) {
+		const context = {
+			...options,
+			state: {
+				isSupersetRecoveryPending: false
+			}
+		};
+		return {
+			findDashboardRow: dashboardId => findDashboardRow(context, dashboardId),
+			updateDashboardStatus: (dashboardId, status, row = null) => {
+				updateDashboardStatus(context, dashboardId, status, row);
+			},
+			restartDashboardLoad: dashboardId => restartDashboardLoad(context, dashboardId),
+			createReloadBtn,
+			onSupersetStatusChange: status => onSupersetStatusChange(context, status),
+			onGridUpdated: () => onGridUpdated(context)
+		};
+	}
 
 	// The grid stays visibility:hidden for the first 10ms of its load animation.
 	const CONSTRUCTOR_HINT_VISIBILITY_FRAMES = 5;
+	const HINT_CARRIER_SELECTOR = '[data-hint][tabindex="0"]';
+	const GROUP_ROW_TYPE = 'G';
+	const DASHBOARD_ROW_TYPE = 'D';
+	const GROUP_POPUP_ID = 'biconnector-dashboard-group';
 
 	/**
 	 * @namespace BX.BIConnector
@@ -20,12 +441,37 @@
 		#constructorHintFrameId = null;
 		#properties;
 		#sharePopups = new Map();
+		#focusKeeper;
+		#statusController;
+		#supersetStatus;
+		#isConstructorOpening = false;
 		constructor(props) {
 			this.#dashboardManager = new biconnector_apacheSupersetDashboardManager.DashboardManager();
 			this.#properties = props;
+			this.#supersetStatus = props.supersetStatus;
+			this.#syncConstructorButton();
 			this.#grid = BX.Main.gridManager.getById(props.gridId)?.instance;
 			this.#filter = BX.Main.filterManager.getById(props.gridId);
+			this.#focusKeeper = new biconnector_focusKeeper.FocusKeeper({
+				grid: this.#grid,
+				getFilterSearch: () => this.#filter?.getSearch?.()?.getInput?.() ?? null,
+				restoreFocusEvent: ui_a11y.RESTORE_FOCUS_EVENT
+			});
+			this.#statusController = createDashboardStatusController({
+				grid: this.#grid,
+				dashboardManager: this.#dashboardManager,
+				focusKeeper: this.#focusKeeper,
+				isFocusLost: () => biconnector_focusKeeper.isFocusLost(),
+				announcer: new StatusAnnouncer({
+					announce: message => ui_a11y.LiveAnnouncer.announce(message, 'polite')
+				}),
+				getSupersetStatus: () => this.#properties.supersetStatus
+			});
 			this.#subscribeToEvents();
+			this.#focusKeeper.attach();
+			// The settings of a report open from the menu of its row by a handler of the server, past this list.
+			this.#focusKeeper.watchRowMenuSliders();
+			this.#labelTagAddButtons();
 			this.#colorPinnedRows();
 			this.#initHints();
 			this.#showConstructorButtonHint();
@@ -39,6 +485,7 @@
 					return;
 				}
 				const filterApi = this.getFilter().getApi();
+				this.#focusKeeper.snapshot('filter');
 				filterApi.extendFilter(filterState);
 			});
 			main_core_events.EventEmitter.subscribe('SidePanel.Slider:onMessage', event => {
@@ -55,6 +502,7 @@
 					}
 					const filterTagValues = this.getFilter().getFilterFieldsValues();
 					if (main_core.Type.isUndefined(filterTagValues['TAGS.ID']) || filterTagValues['TAGS.ID'].length === 0) {
+						this.#focusKeeper.snapshot();
 						this.getGrid().reload();
 						return;
 					}
@@ -72,6 +520,7 @@
 						currentFilteredTagLabels[index] = title;
 					}
 					const filterApi = this.getFilter().getApi();
+					this.#focusKeeper.snapshot('filter');
 					filterApi.extendFilter({
 						'TAGS.ID': currentFilteredTags,
 						'TAGS.ID_label': currentFilteredTagLabels
@@ -99,13 +548,16 @@
 				}
 			});
 			main_core_events.EventEmitter.subscribe('BX.Rest.Configuration.Install:onFinish', () => {
+				this.#focusKeeper.snapshot();
 				this.#grid.reload();
 			});
 			main_core_events.EventEmitter.subscribe('Grid::updated', event => {
+				this.#labelTagAddButtons();
 				this.#initHints();
 				this.#colorPinnedRows();
 				this.#replaceHistoryState();
 				if (event.getData()?.[0]?.getId() === this.#grid?.getId()) {
+					this.#statusController.onGridUpdated();
 					this.#clearConstructorHintRow();
 					this.#showConstructorButtonHint();
 				}
@@ -113,13 +565,20 @@
 			main_core_events.EventEmitter.subscribe('BIConnector.ExportMaster:onDashboardDataLoaded', () => {
 				this.#grid.tableUnfade();
 			});
+
+			// The slider of the settings or of the form closes after its save: the focus waits for it.
 			main_core_events.EventEmitter.subscribe('BX.BIConnector.Settings:onAfterSave', () => {
+				this.#focusKeeper.snapshot();
 				this.#grid.reload();
+				this.#focusKeeper.restoreAfterSlider();
 			});
 			main_core_events.EventEmitter.subscribe('BIConnector.CreateForm:onDashboardCreated', () => {
+				this.#focusKeeper.snapshot();
 				this.#grid.reload();
+				this.#focusKeeper.restoreAfterSlider();
 			});
 			main_core_events.EventEmitter.subscribe('BIConnector.AccessRights:onRightsSaved', () => {
+				this.#focusKeeper.snapshot();
 				this.#grid.reload();
 			});
 			main_core_events.EventEmitter.subscribe('BIConnector.GroupPopup:onGroupSaved', event => {
@@ -131,6 +590,7 @@
 				if (groupId && (isTitleEdited || isDashboardListEdited || isScopeListEdited)) {
 					biconnector_apacheSupersetAnalytics.PermissionsAnalytics.sendGroupActionAnalytics(biconnector_apacheSupersetAnalytics.PermissionsAnalyticsSource.grid, main_core.Type.isString(groupId) ? groupId.startsWith('new_') : false, isDashboardListEdited, isScopeListEdited);
 				}
+				this.#focusKeeper.snapshot();
 				this.#grid.reload();
 			});
 			main_core_events.EventEmitter.subscribe('BIConnector.GroupPopup.DashboardScopeSelector:onDialogHide', event => {
@@ -169,40 +629,58 @@
 				// A cached popup keeps the link state from before the change.
 				this.#sharePopups.get(dashboardId)?.hide();
 				this.#sharePopups.delete(dashboardId);
+				this.#focusKeeper.snapshot();
 				this.getGrid().reload();
 			});
+
+			// The group window says it closes while its content is still in place; the global close is the fallback.
+			main_core_events.EventEmitter.subscribe('BIConnector.Internal.GroupPopup:onPopupClose', () => {
+				this.#restoreFocusAfterGroupPopup();
+			});
+			main_core_events.EventEmitter.subscribe('BX.Main.Popup:onAfterClose', event => {
+				const [popup] = event.getCompatData();
+				if (popup?.getId?.() === GROUP_POPUP_ID) {
+					this.#restoreFocusAfterGroupPopup(popup);
+				}
+			});
+		}
+		#restoreFocusAfterGroupPopup(popup = null) {
+			const groupPopup = popup ?? main_popup.PopupManager.getPopupById(GROUP_POPUP_ID);
+			this.#focusKeeper.restore('dialog', groupPopup?.getPopupContainer() ?? null);
+		}
+		#setRowActionsTarget(rowId, groupId = DASHBOARD_ROW_TYPE) {
+			this.#focusKeeper.setTarget({
+				rowId: String(rowId),
+				groupId,
+				role: biconnector_focusKeeper.ROLE_ACTIONS
+			});
+		}
+
+		/**
+		 * Where the focus goes after a window whose opener is gone: the «...» of the row, else the search of the filter.
+		 */
+		#getRowRestoreTarget(rowId, groupId = DASHBOARD_ROW_TYPE) {
+			return () => {
+				const row = this.#grid.getContainer()?.querySelector(`tr.main-grid-row-body[data-id="${rowId}"][data-group-id="${groupId}"]`);
+				return row?.querySelector('.main-grid-row-action-button') ?? this.#filter?.getSearch?.()?.getInput?.() ?? null;
+			};
 		}
 		#initHints() {
-			const manager = BX.UI.Hint.createInstance({
+			// The grid keeps its container on a redraw: the hints of the new rows come from the same manager.
+			biconnector_focusHint.FocusHint.bind(this.#grid.getContainer(), {
+				selector: HINT_CARRIER_SELECTOR,
 				popupParameters: {
 					autoHide: true
 				}
 			});
-			manager.init(this.#grid.getContainer());
 		}
 		#onSupersetStatusChange(status) {
-			if (status === 'READY') {
-				this.getGrid().reload();
-			}
-			if (status !== 'LOAD' && status !== 'ERROR' && status !== 'LIMIT_EXCEEDED') {
-				return;
-			}
-			const statusMap = {
-				LOAD: biconnector_apacheSupersetDashboardManager.DashboardManager.DASHBOARD_STATUS_LOAD,
-				ERROR: biconnector_apacheSupersetDashboardManager.DashboardManager.DASHBOARD_STATUS_COMPUTED_NOT_LOAD,
-				LIMIT_EXCEEDED: biconnector_apacheSupersetDashboardManager.DashboardManager.DASHBOARD_STATUS_COMPUTED_NOT_LOAD
-			};
-			const grid = this.getGrid();
-			const rows = grid.getRows().getBodyChild();
-			for (const row of rows) {
-				const dashboardId = row.getId();
-				const dashboardStatus = statusMap[status];
-				if (dashboardStatus) {
-					this.updateDashboardStatus(dashboardId, dashboardStatus);
-				}
-			}
+			this.#supersetStatus = status;
+			this.#syncConstructorButton();
+			this.#statusController.onSupersetStatusChange(status);
 		}
 		#onDashboardListChanged() {
+			this.#focusKeeper.snapshot();
 			this.getGrid().reload();
 		}
 
@@ -398,6 +876,12 @@
 				this.#constructorHintRowNode = null;
 			}
 		}
+		#labelTagAddButtons() {
+			const container = this.#grid?.getContainer?.();
+			if (main_core.Type.isDomNode(container)) {
+				labelTagAddButtons(container, biconnector_focusKeeper.TAG_ADD_SELECTOR);
+			}
+		}
 		#colorPinnedRows() {
 			this.#lastPinnedRowId = 0;
 			const rows = this.#grid.getRows().getBodyChild();
@@ -440,7 +924,8 @@
 				editLink: params.editUrl,
 				// The button leads to the constructor, so the copy opens ready for editing,
 				// the same way a custom report does.
-				openInEditMode: true
+				openInEditMode: true,
+				restoreTarget: this.#getRowRestoreTarget(params.dashboardId)
 			}, () => {
 				grid.tableUnfade();
 			}, popupType => {
@@ -499,15 +984,7 @@
 			if (!link || link.dataset.banned === 'Y') {
 				return;
 			}
-			if (isActive) {
-				main_core.Dom.removeClass(link, 'dashboard-share-link--inactive');
-				main_core.Dom.addClass(link, 'dashboard-share-link--active');
-				link.textContent = main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_SHARE_LINK_ACTIVE');
-			} else {
-				main_core.Dom.removeClass(link, 'dashboard-share-link--active');
-				main_core.Dom.addClass(link, 'dashboard-share-link--inactive');
-				link.textContent = main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_SHARE_LINK_INACTIVE');
-			}
+			paintShareLinkState(link, isActive);
 		}
 		#isActiveGroupIdFilter() {
 			const filterFieldsValues = this.getFilter().getFilterFieldsValues();
@@ -525,10 +1002,25 @@
 				return;
 			}
 			const items = [];
+			// The menu part renders no id of its own: it is the button whose onclick runs this handler.
+			const menuPartNode = main_core.Type.isDomNode(event?.currentTarget) ? event.currentTarget : event?.target?.closest?.('.ui-btn-menu') ?? null;
+			const getMenuPart = () => menuPartNode;
+			let isItemChosen = false;
+			// The window opened from the menu takes the focus, and brings it back to the menu part when it closes.
+			const setMenuPartTarget = () => {
+				isItemChosen = true;
+				const menuPart = getMenuPart();
+				if (menuPart) {
+					this.#focusKeeper.setTarget({
+						element: menuPart
+					});
+				}
+			};
 			if (this.#properties.isAvailableDashboardCreation) {
 				items.push({
 					text: main_core.Loc.getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_LIST_MENU_ITEM_NEW_DASHBOARD'),
 					onclick: () => {
+						setMenuPartTarget();
 						this.openCreationSlider();
 						creationMenu.close();
 					}
@@ -538,6 +1030,7 @@
 				items.push({
 					text: main_core.Loc.getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_LIST_MENU_ITEM_NEW_GROUP'),
 					onclick: () => {
+						setMenuPartTarget();
 						this.showCreationGroupPopup();
 						creationMenu.close();
 					},
@@ -547,19 +1040,29 @@
 			items.push({
 				text: main_core.Loc.getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_LIST_MENU_ITEM_CREATE_DASHBOARD'),
 				onclick: () => {
+					setMenuPartTarget();
 					this.showMarketSlider(this.#properties.isMarketExists, this.#properties.marketUrl);
 					creationMenu.close();
 				}
 			}, {
 				text: main_core.Loc.getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_LIST_MENU_ITEM_ORDER_DASHBOARD'),
 				onclick: () => {
+					setMenuPartTarget();
 					BX.BIConnector.ApacheSupersetFeedbackForm.requestIntegrationFormOpen();
 					creationMenu.close();
 				}
 			});
 			const creationMenu = main_popup.MenuManager.create({
 				id: 'biconnector-creation-menu',
-				closeByEsc: false,
+				closeByEsc: true,
+				// Set explicitly: by default main.popup traps the focus only where ui.a11y enables it, and without
+				// the trap the keyboard does not enter the menu and the arrows do not move in it.
+				focusTrap: {
+					initialFocus: 'container'
+				},
+				// While a popup fades in, main.popup keeps its trap idle, so a key pressed in that moment is lost.
+				// The fading is set back before the show for the mouse only.
+				animation: false,
 				closeIcon: false,
 				cacheable: false,
 				angle: true,
@@ -568,92 +1071,30 @@
 				autoHide: true,
 				bindElement: event.target
 			});
+			const creationPopup = creationMenu.getPopupWindow();
+			creationPopup.subscribe('onShow', () => {
+				main_core.Dom.attr(menuPartNode, 'aria-expanded', 'true');
+			});
+			creationPopup.subscribe('onClose', () => {
+				main_core.Dom.attr(menuPartNode, 'aria-expanded', 'false');
+			});
+			bindMenuFocusReturn(creationMenu.getPopupWindow(), () => isItemChosen ? null : getMenuPart(), biconnector_focusKeeper.isFocusLost);
+			const isKeyboard = ui_a11y.FocusMonitor.Instance.getLastInputModality() === 'keyboard';
+			creationPopup.setAnimation(isKeyboard ? false : 'fading');
 			creationMenu.show();
 		}
 		restartDashboardLoad(dashboardId) {
-			const row = this.#grid.getRows().getById(dashboardId);
-			if (row) {
-				const btn = row.node.querySelector('#restart-dashboard-load-btn');
-				if (main_core.Type.isDomNode(btn)) {
-					const isDisabled = btn.getAttribute('disabled');
-					if (isDisabled) {
-						return;
-					}
-					btn.setAttribute('disabled', 'true');
-					main_core.Dom.addClass(btn, 'dashboard-status-label-error-btn__loading');
-				}
-			}
-			this.#dashboardManager.restartDashboardImport(dashboardId).then(response => {
-				const dashboardIds = response?.data?.restartedDashboardIds;
-				if (!dashboardIds) {
-					return;
-				}
-				for (const restartedDashboardId of dashboardIds) {
-					this.updateDashboardStatus(restartedDashboardId, biconnector_apacheSupersetDashboardManager.DashboardManager.DASHBOARD_STATUS_LOAD);
-				}
-			}).catch();
+			// noinspection JSIgnoredPromiseFromCall
+			this.#statusController.restartDashboardLoad(dashboardId);
 		}
-		updateDashboardStatus(dashboardId, status) {
-			const row = this.#grid.getRows().getById(dashboardId);
-			if (row) {
-				const labelWrapper = row.node.querySelector('.dashboard-status-label-wrapper');
-				const label = labelWrapper.querySelector('.dashboard-status-label');
-				const reloadBtn = labelWrapper.querySelector('#restart-dashboard-load-btn');
-				let labelClass = '';
-				let labelTitle = '';
-				switch (status) {
-					case biconnector_apacheSupersetDashboardManager.DashboardManager.DASHBOARD_STATUS_READY:
-						setTimeout(() => this.#grid.updateRow(dashboardId), 500);
-						return;
-					case biconnector_apacheSupersetDashboardManager.DashboardManager.DASHBOARD_STATUS_DRAFT:
-						labelClass = 'ui-label-default';
-						labelTitle = main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_STATUS_DRAFT');
-						break;
-					case biconnector_apacheSupersetDashboardManager.DashboardManager.DASHBOARD_STATUS_LOAD:
-						labelClass = 'ui-label-primary';
-						labelTitle = main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_STATUS_LOAD');
-						break;
-					case biconnector_apacheSupersetDashboardManager.DashboardManager.DASHBOARD_STATUS_FAILED:
-						labelClass = 'ui-label-danger';
-						labelTitle = main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_STATUS_FAILED');
-						break;
-					case biconnector_apacheSupersetDashboardManager.DashboardManager.DASHBOARD_STATUS_COMPUTED_NOT_LOAD:
-						labelClass = 'ui-label-danger';
-						labelTitle = main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_STATUS_NOT_LOAD');
-						break;
-				}
-				if (this.#properties.supersetStatus === 'LIMIT_EXCEEDED') {
-					labelClass = 'ui-label-danger';
-					labelTitle = main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_STATUS_NOT_LOAD');
-				}
-				if (labelClass === '') {
-					return;
-				}
-				if (reloadBtn) {
-					reloadBtn.remove();
-				}
-				if (status === biconnector_apacheSupersetDashboardManager.DashboardManager.DASHBOARD_STATUS_FAILED) {
-					const createdReloadBtn = this.createReloadBtn(dashboardId);
-					main_core.Dom.append(createdReloadBtn, labelWrapper);
-				}
-				const labelStatuses = ['ui-label-lightgreen', 'ui-label-default', 'ui-label-primary', 'ui-label-danger'];
-				main_core.Dom.addClass(label, labelClass);
-				labelStatuses.forEach(uiStatus => {
-					if (uiStatus !== labelClass) {
-						main_core.Dom.removeClass(label, uiStatus);
-					}
-				});
-				label.querySelector('span').innerText = labelTitle;
-			}
+		updateDashboardStatus(dashboardId, status, row = null) {
+			this.#statusController.updateDashboardStatus(dashboardId, status, row);
 		}
-		createReloadBtn(dashboardId) {
-			return main_core.Tag.render`
-			<div id="restart-dashboard-load-btn" onclick="BX.BIConnector.SupersetDashboardGridManager.Instance.restartDashboardLoad(${dashboardId})" class="dashboard-status-label-error-btn">
-				<div class="ui-icon-set --refresh-5 dashboard-status-label-error-icon"></div>
-			</div>
-		`;
+		createReloadBtn(dashboardId, title = '') {
+			return this.#statusController.createReloadBtn(dashboardId, title);
 		}
 		duplicateDashboard(dashboardId, analyticInfo = null) {
+			this.#setRowActionsTarget(dashboardId);
 			const grid = this.getGrid();
 			grid.tableFade();
 			let copyFinished = false;
@@ -695,7 +1136,9 @@
 				}
 				gridRealtime.addRow(newRow);
 				const newRowNode = this.#grid.getRows().getById(newDashboard.id).node;
-				newRowNode.setAttribute('data-group-id', 'D');
+				markDashboardRow(newRowNode, newDashboard.title);
+				this.#labelTagAddButtons();
+				this.#focusKeeper.restore('redraw');
 				const editableData = grid.getParam('EDITABLE_DATA');
 				if (BX.type.isPlainObject(editableData)) {
 					editableData[newDashboard.id] = {
@@ -738,13 +1181,22 @@
 		exportDashboard(dashboardId) {
 			const grid = this.getGrid();
 			grid.tableFade();
-			return this.#dashboardManager.exportDashboard(dashboardId, 'grid_menu');
+			this.#setRowActionsTarget(dashboardId);
+
+			// The item of the row menu is gone by the time the window shows: the window returns to «...» of the row.
+			return this.#dashboardManager.exportDashboard(dashboardId, 'grid_menu', {
+				opener: this.#statusController.findDashboardRow(dashboardId)?.getActionsButton() ?? null,
+				restoreTarget: this.#getRowRestoreTarget(dashboardId)
+			});
 		}
 		publish(dashboardId, options = null) {
 			const publishOptions = main_core.Type.isPlainObject(options) ? options : {};
 			const dashboardType = publishOptions.type ?? 'CUSTOM';
+			this.#setRowActionsTarget(dashboardId);
 			this.#dashboardManager.toggleDraft(dashboardId, true).then(() => {
+				this.#focusKeeper.snapshot();
 				this.#grid.updateRow(dashboardId, null, null, () => {
+					this.#focusKeeper.restore('redraw');
 					this.#showPublishAhaMoment(dashboardId, dashboardType);
 				});
 			}).catch(() => {
@@ -754,10 +1206,13 @@
 			});
 		}
 		setDraft(dashboardId) {
+			this.#setRowActionsTarget(dashboardId);
 			this.#dashboardManager.toggleDraft(dashboardId, false).then(() => {
 				this.#sharePopups.delete(dashboardId);
 				this.updateDashboardStatus(dashboardId, biconnector_apacheSupersetDashboardManager.DashboardManager.DASHBOARD_STATUS_DRAFT);
+				this.#focusKeeper.snapshot();
 				this.#grid.updateRow(dashboardId, null, null, result => {
+					this.#focusKeeper.restore('redraw');
 					this.#showDraftGuide(this.#grid.getRows().getById(dashboardId).node);
 				});
 			}).catch(() => {
@@ -767,16 +1222,30 @@
 			});
 		}
 		deleteDashboard(dashboardId, dashboardType) {
+			this.#setRowActionsTarget(dashboardId);
 			this.#dashboardManager.showDeleteDashboardDialog({
 				dashboardId,
-				dashboardType
+				dashboardType,
+				opener: this.#statusController.findDashboardRow(dashboardId)?.getActionsButton() ?? null,
+				restoreTarget: this.#getRowRestoreTarget(dashboardId)
 			}).then(result => {
 				if (result.status === 'deleted') {
+					this.#focusKeeper.snapshot();
 					this.getGrid().reload();
 				}
 			}).catch(() => {});
 		}
 		deleteGroup(groupId) {
+			this.#setRowActionsTarget(groupId, GROUP_ROW_TYPE);
+
+			// The deletion cannot be undone, so the dialog opens with the focus on the safe answer.
+			const cancelButton = new ui_buttons.CancelButton({
+				text: main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_DELETE_GROUP_POPUP_CAPTION_NO'),
+				size: ui_buttons.ButtonSize.LARGE,
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.PLAIN,
+				onclick: () => deletePopup.hide()
+			});
 			const deletePopup = new ui_system_dialog.Dialog({
 				title: main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_DELETE_GROUP_POPUP_TITLE_MSGVER_1'),
 				subtitle: main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_DELETE_GROUP_POPUP_DESC'),
@@ -793,6 +1262,7 @@
 						biconnector_apacheSupersetAnalytics.PermissionsAnalytics.sendGroupDeleteAnalytics(biconnector_apacheSupersetAnalytics.PermissionsAnalyticsSource.grid);
 						button.setWaiting();
 						this.#dashboardManager.deleteGroup(groupId).then(() => {
+							this.#focusKeeper.snapshot();
 							this.getGrid().reload();
 							deletePopup.hide();
 						}).catch(response => {
@@ -800,17 +1270,53 @@
 							this.#notifyError(response, main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_DELETE_GROUP_ERROR'));
 						});
 					}
-				}), new ui_buttons.CancelButton({
-					text: main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_DELETE_GROUP_POPUP_CAPTION_NO'),
-					size: ui_buttons.ButtonSize.LARGE,
-					useAirDesign: true,
-					style: ui_buttons.AirButtonStyle.PLAIN,
-					onclick: button => deletePopup.hide()
-				})]
+				}), cancelButton],
+				events: {
+					onAfterHide: () => {
+						this.#focusKeeper.restore('dialog', cancelButton.getContainer());
+					}
+				}
+			});
+
+			// The window has a subtitle and no content: any node inside the window binds it. The keeper returns
+			// the focus first, so the window only names itself, traps Tab and starts on the safe answer.
+			biconnector_dialogA11y.DialogA11y.bind(deletePopup, cancelButton.getContainer(), {
+				initialFocus: () => cancelButton.getContainer(),
+				restoreTarget: this.#getRowRestoreTarget(groupId, GROUP_ROW_TYPE),
+				narrow: true
 			});
 			deletePopup.show();
 		}
+		#getConstructorUnavailableReason() {
+			return this.#properties.constructorButton?.unavailableReasons?.[this.#supersetStatus] ?? null;
+		}
+		#syncConstructorButton() {
+			const buttonId = this.#properties.constructorButton?.id;
+			const button = buttonId ? document.querySelector(`[data-btn-uniqid="${buttonId}"]`) : null;
+			if (!button) {
+				return;
+			}
+			const isUnavailable = this.#getConstructorUnavailableReason() !== null;
+			main_core.Dom.toggleClass(button, 'ui-btn-disabled', isUnavailable);
+			// ButtonManager turns the disabled class into the native attribute, which swallows the explaining click.
+			main_core.Dom.attr(button, {
+				disabled: null,
+				tabindex: '0',
+				'aria-disabled': isUnavailable ? 'true' : null
+			});
+		}
 		async openConstructorWorkspace() {
+			const unavailableReason = this.#getConstructorUnavailableReason();
+			if (unavailableReason) {
+				BX.UI.Notification.Center.notify({
+					content: main_core.Text.encode(unavailableReason)
+				});
+				return;
+			}
+			if (this.#isConstructorOpening) {
+				return;
+			}
+			this.#isConstructorOpening = true;
 			try {
 				await this.#dashboardManager.openConstructorWorkspace();
 				biconnector_apacheSupersetAnalytics.ApacheSupersetAnalytics.sendAnalytics('edit', 'constructor_open', {
@@ -822,6 +1328,8 @@
 					c_element: 'grid_toolbar',
 					status: 'error'
 				});
+			} finally {
+				this.#isConstructorOpening = false;
 			}
 		}
 		openCreationSlider() {
@@ -850,6 +1358,7 @@
 		}
 		showGroupSettingsPopup(groupId) {
 			biconnector_apacheSupersetAnalytics.PermissionsAnalytics.sendClickGroupActionAnalytics(biconnector_apacheSupersetAnalytics.PermissionsAnalyticsSource.grid, false);
+			this.#setRowActionsTarget(String(groupId).replace(/^G/, ''), GROUP_ROW_TYPE);
 			this.#grid.tableFade();
 			this.#dashboardManager.showGroupSettingsPopup(groupId).then(() => {
 				this.#grid.tableUnfade();
@@ -863,6 +1372,7 @@
 			// A group replaces the groups already in the filter instead of joining them, and a click on the group
 			// the list is filtered by takes the condition off. One extendFilter() applies the filter once.
 			const isFiltered = Boolean(groupJson.IS_FILTERED);
+			this.#focusKeeper.snapshot('filter');
 			this.getFilter().getApi().extendFilter({
 				'GROUPS.ID': isFiltered ? [] : [String(groupJson.ID)],
 				'GROUPS.ID_label': isFiltered ? [] : [groupJson.TITLE]
@@ -879,6 +1389,7 @@
 			const onTagsChange = () => {
 				const tags = this.#tagSelectorDialog.getSelectedItems().map(item => item.getId());
 				this.#dashboardManager.setDashboardTags(dashboardId, tags).then(() => {
+					this.#focusKeeper.snapshot();
 					this.getGrid().updateRow(dashboardId, null, null, () => {
 						const anchor = this.getGrid().getRows().getById(dashboardId)?.getCellById('TAGS');
 						if (anchor && this.#tagSelectorDialog) {
@@ -901,6 +1412,11 @@
 			const entityId = 'biconnector-superset-dashboard-tag';
 			const preselectedItems = [];
 			JSON.parse(preselectedIds).forEach(id => preselectedItems.push([entityId, id]));
+			this.#focusKeeper.setTarget({
+				rowId: String(dashboardId),
+				groupId: DASHBOARD_ROW_TYPE,
+				role: biconnector_focusKeeper.ROLE_TAG_ADD
+			});
 			this.#tagSelectorDialog = new ui_entitySelector.Dialog({
 				id: 'biconnector-superset-tag-widget',
 				targetNode: event.getData().button,
@@ -924,6 +1440,11 @@
 				},
 				footer: biconnector_entitySelector.TagFooter,
 				events: {
+					// destroy() sends no close event: then the redraw of the grid brings the focus back.
+					onHide: event => {
+						const container = event.getTarget().getPopup?.()?.getPopupContainer?.() ?? null;
+						this.#focusKeeper.restore('dialog', container);
+					},
 					onSearch: event => {
 						const query = event.getData().query;
 						const footer = this.#tagSelectorDialog.getFooter();
@@ -999,8 +1520,13 @@
 			let currentFilteredField = filterFieldsValues[fieldData.fieldId] ?? [];
 			let currentFilteredFieldLabel = filterFieldsValues[`${fieldData.fieldId}_label`] ?? [];
 			if (fieldData.IS_FILTERED) {
-				currentFilteredField = currentFilteredField.filter(value => parseInt(value, 10) !== fieldData.ID);
-				currentFilteredFieldLabel = currentFilteredFieldLabel.filter(value => value !== fieldData.TITLE);
+				const isKept = value => parseInt(value, 10) !== fieldData.ID;
+				// Values and labels are parallel arrays, so the label goes by the value position:
+				// a label saved before an update may differ from the current title.
+				if (currentFilteredFieldLabel.length === currentFilteredField.length) {
+					currentFilteredFieldLabel = currentFilteredFieldLabel.filter((label, index) => isKept(currentFilteredField[index]));
+				}
+				currentFilteredField = currentFilteredField.filter(value => isKept(value));
 			} else if (!currentFilteredField.includes(fieldData.ID)) {
 				currentFilteredField.push(fieldData.ID.toString());
 				currentFilteredFieldLabel.push(fieldData.TITLE);
@@ -1009,16 +1535,20 @@
 			const filterToExtend = {};
 			filterToExtend[fieldData.fieldId] = currentFilteredField;
 			filterToExtend[`${fieldData.fieldId}_label`] = currentFilteredFieldLabel;
+			this.#focusKeeper.snapshot('filter');
 			filterApi.extendFilter(filterToExtend);
 		}
 		addToTopMenu(dashboardId, url, restrictionCode = null) {
 			BX.UI.Notification.Center.notify({
 				content: main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_ADD_TO_TOP_MENU_SUCCESS')
 			});
+			this.#setRowActionsTarget(dashboardId);
 			this.#switchTopMenuAction(dashboardId, true, url, restrictionCode);
 			return this.#dashboardManager.addToTopMenu(dashboardId).then(response => {
+				this.#focusKeeper.snapshot();
 				this.#grid.updateRow(dashboardId);
 			}).catch(response => {
+				this.#focusKeeper.snapshot();
 				this.#grid.updateRow(dashboardId);
 				BX.UI.Notification.Center.notify({
 					content: main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_ADD_TO_TOP_MENU_ERROR')
@@ -1029,10 +1559,13 @@
 			BX.UI.Notification.Center.notify({
 				content: main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_DELETE_FROM_TOP_MENU_SUCCESS')
 			});
+			this.#setRowActionsTarget(dashboardId);
 			this.#switchTopMenuAction(dashboardId, false, url, restrictionCode);
 			return this.#dashboardManager.deleteFromTopMenu(dashboardId).then(response => {
+				this.#focusKeeper.snapshot();
 				this.#grid.updateRow(dashboardId);
 			}).catch(response => {
+				this.#focusKeeper.snapshot();
 				this.#grid.updateRow(dashboardId);
 				BX.UI.Notification.Center.notify({
 					content: main_core.Loc.getMessage('BICONNECTOR_SUPERSET_DASHBOARD_GRID_DELETE_FROM_TOP_MENU_ERROR')
@@ -1080,11 +1613,13 @@
 		}
 		pin(dashboardId) {
 			return this.#dashboardManager.pin(dashboardId).then(() => {
+				this.#focusKeeper.snapshot();
 				this.#grid.reload();
 			}).catch(() => {});
 		}
 		unpin(dashboardId) {
 			return this.#dashboardManager.unpin(dashboardId).then(() => {
+				this.#focusKeeper.snapshot();
 				this.#grid.reload();
 			}).catch(() => {});
 		}
@@ -1152,5 +1687,5 @@
 	}
 	main_core.Reflection.namespace('BX.BIConnector').SupersetDashboardGridManager = SupersetDashboardGridManager;
 
-})(BX, BX.Main, BX.BIConnector, BX.Event, BX.BIConnector, BX.UI.EntitySelector, BX.UI.Tour, BX.BIConnector, BX.BIConnector.EntitySelector, BX.UI, BX.UI, BX, BX.UI.System, BX.UI.Dialogs, BX.BIConnector, BX.BIConnector, BX.BIConnector);
+})(BX, BX.Main, BX.BIConnector, BX.Event, BX.BIConnector, BX.UI.EntitySelector, BX.UI.Tour, BX.BIConnector, BX.BIConnector.EntitySelector, BX.UI, BX.UI, BX, BX.UI.System, BX.UI.Dialogs, BX.BIConnector, BX.BIConnector, BX.BIConnector, BX.BIConnector, BX.UI.Accessibility, BX.BIConnector, BX.BIConnector);
 //# sourceMappingURL=script.js.map

@@ -5,6 +5,8 @@ import { DefaultBBCodeScheme, type BBCodeScheme, type DefaultBBCodeSchemeOptions
 import {
 	createEditor,
 	$getRoot,
+	$getEditor,
+	$onUpdate,
 	$createParagraphNode,
 	$getSelection,
 	$isRangeSelection,
@@ -51,7 +53,7 @@ import {
 } from './bbcode';
 import { HIDE_DIALOG_COMMAND } from './commands';
 import { ComponentRegistry } from './component-registry';
-import { NewLineMode } from './constants';
+import { NewLineMode, SET_TEXT_TAG } from './constants';
 import { type DecoratorComponent } from './decorator-component';
 import { getAriaMessage } from './helpers/aria-message';
 import { createHashCode } from './helpers/create-hash-code';
@@ -68,12 +70,16 @@ import { CopilotPlugin } from './plugins/copilot';
 import { FilePlugin } from './plugins/file';
 import { FloatingToolbarPlugin } from './plugins/floating-toolbar';
 import { HashtagPlugin } from './plugins/hashtag';
+import { HeadingPlugin } from './plugins/heading';
 import { HistoryPlugin } from './plugins/history';
+import { HorizontalRulePlugin } from './plugins/horizontal-rule';
 import { ImagePlugin } from './plugins/image';
+import { InlineCodePlugin } from './plugins/inline-code';
 import { ItalicPlugin } from './plugins/italic';
 import { LinkPlugin } from './plugins/link';
 import { ListPlugin } from './plugins/list';
 import { MentionPlugin } from './plugins/mention';
+import { MarkdownPlugin } from './plugins/markdown';
 import { ParagraphPlugin } from './plugins/paragraph';
 import { PlaceholderPlugin } from './plugins/placeholder';
 import { PluginCollection } from './plugins/plugin-collection';
@@ -100,6 +106,9 @@ import { type TextEditorOptions } from './types/text-editor-options';
 import './css/focus-ring.css';
 import './css/layout.css';
 
+// how long a content change batch may stay open before it is treated as abandoned and closed
+const CONTENT_CHANGE_BATCH_TIMEOUT = 5000;
+
 const CollapsingState = {
 	COLLAPSED: 'collapsed',
 	COLLAPSING: 'collapsing',
@@ -108,6 +117,16 @@ const CollapsingState = {
 };
 
 type TextEditorNodeKlass = Klass<LexicalNode> & { useDecoratorComponent?: boolean };
+
+// the node map of a committed state is private to lexical: a version that renames it answers null,
+// and the caller is left to decide rather than to throw
+function nodeMap(state: EditorState): Map<string, LexicalNode> | null
+{
+	// eslint-disable-next-line no-underscore-dangle
+	const map = state._nodeMap;
+
+	return Type.isMap<string, LexicalNode>(map) ? map : null;
+}
 
 /**
  * @memberof BX.UI.TextEditor
@@ -145,6 +164,14 @@ export class TextEditor extends EventEmitter
 
 	#resizeObserver: ResizeObserver = null!;
 	#destroying: boolean = false;
+	#contentChangeBatch: {
+		tags: Set<string>;
+		changed: boolean;
+		isInitialChange: boolean;
+		initialState: EditorState;
+		watchdog: ReturnType<typeof setTimeout>;
+	} | null = null;
+
 	#rendered: boolean = false;
 	#prevEmptyStatus: boolean = true;
 
@@ -158,6 +185,7 @@ export class TextEditor extends EventEmitter
 		const resolvedOptions: TextEditorOptions = mergeOptions(presetDefaults, options);
 
 		const builtinPlugins = [...(this.constructor as typeof TextEditor).getBuiltinPlugins()];
+		const optionalPlugins = [...(this.constructor as typeof TextEditor).getOptionalPlugins()];
 		const plugins: Array<string | PluginConstructor> = resolvedOptions.plugins ?? builtinPlugins;
 		const extraPlugins: Array<string | PluginConstructor> = resolvedOptions.extraPlugins ?? [];
 		const pluginsToRemove: Array<string | PluginConstructor> = resolvedOptions.removePlugins ?? [];
@@ -169,6 +197,7 @@ export class TextEditor extends EventEmitter
 			builtinPlugins,
 			[...plugins, ...extraPlugins],
 			pluginsToRemove,
+			optionalPlugins,
 		);
 
 		// plugin defaults are the bottom layer, so they are collected once the set of plugins is known
@@ -235,6 +264,7 @@ export class TextEditor extends EventEmitter
 			UnderlinePlugin,
 			ItalicPlugin,
 			StrikethroughPlugin,
+			InlineCodePlugin,
 			ClearFormatPlugin,
 			TabIndentPlugin,
 			CodePlugin,
@@ -248,14 +278,27 @@ export class TextEditor extends EventEmitter
 			SmileyPlugin,
 			SpoilerPlugin,
 			TablePlugin,
+			HorizontalRulePlugin,
 			HashtagPlugin,
 			CopilotPlugin,
 			HistoryPlugin,
+			MarkdownPlugin,
 			BlockToolbarPlugin,
 			FloatingToolbarPlugin,
 			ToolbarPlugin,
 			PlaceholderPlugin,
 			FilePlugin,
+		];
+	}
+
+	/**
+	 * Plugins that can be requested by name (plugins, extraPlugins, removePlugins)
+	 * but are not part of the default set.
+	 */
+	static getOptionalPlugins(): TypedPluginConstructor[]
+	{
+		return [
+			HeadingPlugin,
 		];
 	}
 
@@ -563,13 +606,19 @@ export class TextEditor extends EventEmitter
 					return;
 				}
 
-				this.emit('onChange', { isInitialChange, tags });
-
-				const isEmpty = this.isEmpty();
-				if (this.#prevEmptyStatus !== isEmpty)
+				if (this.#contentChangeBatch)
 				{
-					this.#prevEmptyStatus = isEmpty;
-					this.emit('onEmptyContentToggle', { isEmpty, isInitialChange });
+					const batch = this.#contentChangeBatch;
+					if (!batch.changed)
+					{
+						batch.isInitialChange = isInitialChange;
+					}
+					batch.changed = true;
+					tags.forEach((tag: string) => batch.tags.add(tag));
+				}
+				else
+				{
+					this.#emitContentChange(isInitialChange, tags);
 				}
 			}),
 
@@ -595,11 +644,143 @@ export class TextEditor extends EventEmitter
 		);
 	}
 
+	/**
+	 * Holds onChange until the returned terminator is called. A caller that loses its terminator would
+	 * otherwise silence the event for every subscriber of this editor for good, so a batch left open
+	 * this long closes itself: a batch of the editor's own lasts milliseconds.
+	 *
+	 * The terminator answers whether it closed the batch: false means the watchdog or the teardown
+	 * got there first, and whatever the caller still meant to cover has been published without it.
+	 */
+	beginContentChangeBatch(): (() => boolean) | null
+	{
+		if (this.#contentChangeBatch || this.#destroying)
+		{
+			// the caller falls back to a path of its own, and a silent null leaves that fallback
+			// indistinguishable both from the other reason to refuse and from a caller that never asked
+			const reason = this.#contentChangeBatch
+				? 'another one is already open'
+				: 'the editor is being destroyed';
+			// eslint-disable-next-line no-console
+			console.warn(`TextEditor: no content change batch is given out: ${reason}.`);
+
+			return null;
+		}
+
+		const finish = (): boolean => {
+			if (this.#contentChangeBatch !== batch)
+			{
+				return false;
+			}
+
+			clearTimeout(batch.watchdog);
+			this.#contentChangeBatch = null;
+			const publish = (): void => {
+				if (batch.changed && !this.#holdsSameContent(batch.initialState))
+				{
+					this.#emitContentChange(batch.isInitialChange, batch.tags);
+				}
+			};
+
+			// a batch closed from the middle of an update is the normal case for its owner, but the
+			// event belongs after the commit: until then the editor a subscriber reads still answers
+			// from the previous state, and anything the subscriber writes joins the commit under way
+			if (this.#isCommitPending())
+			{
+				$onUpdate(publish);
+			}
+			else
+			{
+				publish();
+			}
+
+			return true;
+		};
+
+		const batch = {
+			tags: new Set<string>(),
+			changed: false,
+			isInitialChange: false,
+			initialState: this.getEditorState(),
+			watchdog: setTimeout(() => {
+				// eslint-disable-next-line no-console
+				console.warn(
+					`TextEditor: a content change batch stayed open for ${CONTENT_CHANGE_BATCH_TIMEOUT} ms; closing it.`,
+				);
+				finish();
+			}, CONTENT_CHANGE_BATCH_TIMEOUT),
+		};
+		this.#contentChangeBatch = batch;
+
+		return finish;
+	}
+
+	// true while an update of this editor is still being built, so the document it would be read from
+	// is the one before that update
+	#isCommitPending(): boolean
+	{
+		const editor = this.#lexicalEditor;
+
+		/* eslint-disable no-underscore-dangle */
+		return editor._updating === true
+			&& editor._pendingEditorState !== null
+			&& $getEditor() === editor;
+		/* eslint-enable no-underscore-dangle */
+	}
+
+	/**
+	 * Lexical clones a node on every write and never mutates a committed one, so two states that map
+	 * the same keys to the same node objects hold the same content, formatting included.
+	 */
+	#holdsSameContent(state: EditorState): boolean
+	{
+		const current = this.getEditorState();
+		if (current === state)
+		{
+			return true;
+		}
+		const nodes = nodeMap(current);
+		const previous = nodeMap(state);
+		if (nodes === null || previous === null || nodes.size !== previous.size)
+		{
+			return false;
+		}
+
+		for (const [key, node] of previous)
+		{
+			if (nodes.get(key) !== node)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	#emitContentChange(isInitialChange: boolean, tags: Set<string>): void
+	{
+		this.emit('onChange', { isInitialChange, tags });
+		if (this.#destroying)
+		{
+			// a subscriber took the editor apart from inside the event; there is nothing left to read
+			return;
+		}
+
+		const isEmpty = this.isEmpty();
+		if (this.#prevEmptyStatus !== isEmpty)
+		{
+			this.#prevEmptyStatus = isEmpty;
+			this.emit('onEmptyContentToggle', { isEmpty, isInitialChange });
+		}
+	}
+
 	#createNamespace(plugins: PluginConstructor[]): string
 	{
+		// Markdown stays out of the hash to keep the namespace stable for cross-editor Lexical paste
 		const hashCode = createHashCode(
 			plugins
 				.map((node) => node.getName())
+				.filter((name) => name !== MarkdownPlugin.getName())
 				.sort()
 				.join('-'),
 		);
@@ -675,6 +856,7 @@ export class TextEditor extends EventEmitter
 		{
 			const updateOptions: EditorUpdateOptions = {
 				discrete: (Type.isPlainObject(options) && options.discrete === true) as true,
+				tag: SET_TEXT_TAG,
 			};
 
 			this.#lexicalEditor.update((): void => {
@@ -1489,8 +1671,45 @@ export class TextEditor extends EventEmitter
 			return;
 		}
 
+		const batch = this.#contentChangeBatch;
+		if (batch)
+		{
+			// what the batch holds is already committed to the document: dropping it would leave every
+			// subscriber believing the content never changed. The event goes out before the teardown
+			// begins, so it describes a whole editor, and a subscriber that answers it with a destroy()
+			// of its own gets the teardown it asked for rather than a no-op
+			clearTimeout(batch.watchdog);
+			this.#contentChangeBatch = null;
+			if (batch.changed && !this.#holdsSameContent(batch.initialState))
+			{
+				// a subscriber must not take the teardown with it
+				try
+				{
+					this.#emitContentChange(batch.isInitialChange, batch.tags);
+				}
+				catch (error)
+				{
+					console.error('TextEditor: an onChange subscriber threw on the last change of the editor.', error);
+				}
+			}
+
+			if (this.#destroying)
+			{
+				// a subscriber took the editor apart from inside that event, teardown included
+				return;
+			}
+		}
+
 		this.#destroying = true;
-		this.emit('onDestroy');
+
+		try
+		{
+			this.emit('onDestroy');
+		}
+		catch (error)
+		{
+			console.error('TextEditor: an onDestroy subscriber threw while the editor was being destroyed.', error);
+		}
 
 		this.#plugins.destroy();
 

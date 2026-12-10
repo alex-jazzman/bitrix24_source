@@ -1,5 +1,6 @@
-import {Tag, Dom} from 'main.core';
+import {Tag, Dom, Type} from 'main.core';
 import {BaseEvent, EventEmitter} from 'main.core.events';
+import {FocusNavigator} from 'ui.a11y';
 
 import {Sprint} from '../sprint';
 
@@ -26,6 +27,8 @@ export class Header extends EventEmitter
 		this.info = null;
 		this.button = null;
 		this.tick = null;
+
+		this.isNameUpdateDeferred = false;
 	}
 
 	static buildHeader(sprint: Sprint): Header
@@ -49,8 +52,21 @@ export class Header extends EventEmitter
 		return header;
 	}
 
+	// A rebuild throws away the editor together with its instance: the text the user has typed, the
+	// keydown and blur bindings and the editing flag all belong to the Name being replaced. While the
+	// editor is open the update waits instead; the sprint keeps the new data and the rebuild replays it
+	// the moment editing ends.
 	setName(sprint: Sprint)
 	{
+		if (this.name && this.name.isEditing())
+		{
+			this.isNameUpdateDeferred = true;
+
+			return;
+		}
+
+		this.isNameUpdateDeferred = false;
+
 		const name = new Name(sprint);
 
 		if (sprint.isPlanned())
@@ -65,12 +81,17 @@ export class Header extends EventEmitter
 
 		if (this.name)
 		{
-			Dom.replace(this.name.getNode(), name.render());
+			this.replaceKeepingFocus(this.name.getNode(), name.render());
 		}
 
 		this.name = name;
 
-		this.name.subscribe('editClick', (baseEvent) => {
+		this.name.subscribe('startEdit', () => this.activateEditMode());
+		this.name.subscribe('endEdit', () => {
+			this.deactivateEditMode();
+			this.applyDeferredNameUpdate();
+		});
+		this.name.subscribe('changeName', (baseEvent) => {
 			this.emit('changeName', baseEvent.getData());
 		});
 		this.name.subscribe('removeSprint', () => this.emit('removeSprint'));
@@ -84,6 +105,16 @@ export class Header extends EventEmitter
 		return this.name;
 	}
 
+	applyDeferredNameUpdate()
+	{
+		if (!this.isNameUpdateDeferred)
+		{
+			return;
+		}
+
+		this.setName(this.sprint);
+	}
+
 	setStats(sprint: Sprint)
 	{
 		if (!sprint.isCompleted())
@@ -95,7 +126,7 @@ export class Header extends EventEmitter
 
 		if (this.stats)
 		{
-			Dom.replace(this.stats.getNode(), stats.render());
+			this.replaceKeepingFocus(this.stats.getNode(), stats.render());
 		}
 
 		this.stats = stats;
@@ -107,7 +138,7 @@ export class Header extends EventEmitter
 
 		if (this.info)
 		{
-			Dom.replace(this.info.getNode(), info.render());
+			this.replaceKeepingFocus(this.info.getNode(), info.render());
 		}
 
 		this.info = info;
@@ -125,19 +156,21 @@ export class Header extends EventEmitter
 
 		if (this.button)
 		{
-			Dom.replace(this.button.getNode(), button.render());
+			this.replaceKeepingFocus(this.button.getNode(), button.render());
 		}
 
 		this.button = button;
 
 		this.button.subscribe('click', () => {
+			const opener = this.button.getNode();
+
 			if (this.sprint.isActive())
 			{
-				this.emit('completeSprint');
+				this.emit('completeSprint', opener);
 			}
 			else if (this.sprint.isPlanned())
 			{
-				this.emit('startSprint');
+				this.emit('startSprint', opener);
 			}
 		});
 	}
@@ -154,7 +187,7 @@ export class Header extends EventEmitter
 	render(): HTMLElement
 	{
 		this.node = Tag.render`
-			<div class="tasks-scrum__content-header ${this.getHeaderClass()}">
+			<div class="tasks-scrum__content-header ${this.getHeaderClass()}" data-testid="scrum-sprint-header">
 				${this.name ? this.name.render() : ''}
 				${this.stats ? this.stats.render() : ''}
 				${this.info ? this.info.render() : ''}
@@ -169,6 +202,42 @@ export class Header extends EventEmitter
 	getNode(): ?HTMLElement
 	{
 		return this.node;
+	}
+
+	// A push or a counter update rebuilds whole containers, and the control the user is standing
+	// on dies with them. The rebuilt subtree repeats the structure, so the same position gets the focus back.
+	// A container built but not rendered yet has nothing to replace, just as Dom.replace has nothing to do.
+	replaceKeepingFocus(currentNode: ?HTMLElement, newNode: HTMLElement)
+	{
+		if (!Type.isDomNode(currentNode))
+		{
+			return;
+		}
+
+		const currentControls = this.getFocusableControls(currentNode);
+		const focusedIndex = currentControls.indexOf(document.activeElement);
+
+		Dom.replace(currentNode, newNode);
+
+		if (focusedIndex === -1)
+		{
+			return;
+		}
+
+		const newControl = this.getFocusableControls(newNode)[focusedIndex];
+
+		if (newControl && newControl.className === currentControls[focusedIndex].className)
+		{
+			newControl.focus({preventScroll: true});
+		}
+	}
+
+	getFocusableControls(node: HTMLElement): Array<HTMLElement>
+	{
+		const selector = FocusNavigator.FOCUSABLE_SELECTOR;
+		const controls = [...node.querySelectorAll(selector)];
+
+		return (node.matches(selector) ? [node, ...controls] : controls);
 	}
 
 	getHeaderClass(): string

@@ -1,0 +1,26 @@
+<?php
+$MESS['DISK_FAVORITES_BULK_ADDED'] = 'Selected items have been added to Favorites.';
+$MESS['DISK_FAVORITES_BULK_FAILED'] = 'Could not update Favorites for the selected files and folders.';
+$MESS['DISK_FAVORITES_BULK_PARTIAL'] = 'Could not update Favorites for all files and folders. Success: #SUCCESS#, failed: #FAILED#.';
+$MESS['DISK_FAVORITES_BULK_REMOVED'] = 'Selected files and folders have been removed from Favorites';
+$MESS['DISK_FAVORITES_EMPTY_TEXT'] = 'No matching files or folders found in Favorites.';
+$MESS['DISK_FAVORITES_EMPTY_TITLE'] = 'No matches';
+$MESS['DISK_FAVORITES_ERROR_RETRY'] = 'Try again';
+$MESS['DISK_FAVORITES_ERROR_TEXT'] = 'Could not load files and folders.';
+$MESS['DISK_FAVORITES_NOTIFY_ADDED_FILE'] = 'File has been added to Favorites.';
+$MESS['DISK_FAVORITES_NOTIFY_ADDED_FILE_NAME'] = 'File "#NAME#" added to Favorites';
+$MESS['DISK_FAVORITES_NOTIFY_ADDED_FOLDER'] = 'Folder has been added to Favorites.';
+$MESS['DISK_FAVORITES_NOTIFY_ADDED_FOLDER_NAME'] = 'Folder "#NAME#" added to Favorites';
+$MESS['DISK_FAVORITES_NOTIFY_ERROR'] = 'Could not update Favorites.';
+$MESS['DISK_FAVORITES_NOTIFY_GONE'] = 'The file or folder was deleted or is no longer available.';
+$MESS['DISK_FAVORITES_NOTIFY_REMOVED_FILE'] = 'File has been removed from Favorites.';
+$MESS['DISK_FAVORITES_NOTIFY_REMOVED_FILE_NAME'] = 'File "#NAME#" removed from Favorites';
+$MESS['DISK_FAVORITES_NOTIFY_REMOVED_FOLDER'] = 'Folder has been removed from Favorites.';
+$MESS['DISK_FAVORITES_NOTIFY_REMOVED_FOLDER_NAME'] = 'Folder "#NAME#" removed from Favorites';
+$MESS['DISK_FAVORITES_NOTIFY_RETRY'] = 'Try again';
+$MESS['DISK_FAVORITES_ONBOARDING_ACTION'] = 'OK';
+$MESS['DISK_FAVORITES_ONBOARDING_CLOSE_ARIA'] = 'Close tip';
+$MESS['DISK_FAVORITES_ONBOARDING_TEXT'] = 'Star your frequently used files and folders. They will appear in the "Favorites" filter.';
+$MESS['DISK_FAVORITES_ONBOARDING_TITLE'] = 'Favorite files and folders';
+$MESS['DISK_FAVORITES_STAR_ADD_ARIA'] = 'Add to Favorites';
+$MESS['DISK_FAVORITES_STAR_REMOVE_ARIA'] = 'Remove from Favorites';

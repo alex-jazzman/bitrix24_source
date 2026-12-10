@@ -1,7 +1,8 @@
+/* The row spaces itself by the spacer, so the gap is what keeps the count off the last letter. */
 .bx-im-dialog-chat__pin-header_opened {
 	display: flex;
-	justify-content: space-between;
 	align-items: center;
+	gap: 6px;
 	width: 100%;
 	font-size: var(--ui-font-size-xl);
 	color: var(--im-dialog-chat__font-color_pinned-text);
@@ -10,4 +11,308 @@
 
 .bx-im-dialog-chat__pin-header_counter-total {
 	color: var(--im-dialog-chat__font-color_pinned-info);
+}
+
+.bx-im-dialog-chat__pin-header_spacer {
+	flex: 1 1 auto;
+}
+
+/* Set apart by colour alone: the weight comes from the same `accent` of the component, and a rule
+   of our own would lose to the typography of the design system. */
+.bx-im-dialog-chat__pin-header_counter-total {
+	color: var(--ui-color-base-4);
+}
+
+.bx-im-dialog-chat__pin-header_icon-button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: none;
+	background: none;
+	cursor: pointer;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.bx-im-dialog-chat__pin-header_list {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+}
+
+.bx-im-dialog-chat__pin-header_top {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+}
+
+/* 6px over the field and 4px under it, 44px in all with the M field of 34; the horizontal 18px are
+   carried by the header. The height is written out because only such a height can be transitioned. */
+.bx-im-dialog-chat__pin-header_search-row {
+	display: flex;
+	/* The field is held to the bottom edge of the row, so it comes out from under the name by one
+	   edge while the row unfolds. At the final height of 44 the place is the same as centred. */
+	align-items: flex-end;
+	box-sizing: border-box;
+	height: 44px;
+	padding: var(--ui-space-inset-2xs2) 0 var(--ui-space-inset-2xs);
+	overflow: hidden;
+	transition:
+		height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding-top 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding-bottom 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pin-search-row-enter-active,
+.pin-search-row-leave-active {
+	transition:
+		height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding-top 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding-bottom 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 160ms ease;
+}
+
+/* The focus arrives in the same frame as the row, and the design system changes the border colour
+   by a step: without the transition the border flashes grey before turning blue. */
+.bx-im-dialog-chat__pin-header_search-row .ui-system-input-container {
+	transition: border-color 150ms ease-in-out;
+}
+
+.bx-im-dialog-chat__pin-header_opened .bx-im-dialog-chat__pinned_search,
+.bx-im-dialog-chat__pin-header_search-row .bx-im-dialog-chat__pinned_search {
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 0;
+}
+
+.bx-im-dialog-chat__pin-header_icon-button.--active {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.bx-im-dialog-chat__pinned_item_match {
+	background-color: var(--ui-color-accent-soft-blue-2);
+	color: inherit;
+	border-radius: 2px;
+	padding: 0 1px;
+}
+
+.bx-im-dialog-chat__pinned_list_empty_image {
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+/* The field comes into the row of the name. Only the direction of the wrapper changes: the field
+   must never be built anew, the focus would leave with the old node. */
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_top {
+	flex-direction: row-reverse;
+	align-items: center;
+	gap: var(--ui-space-inset-xs);
+}
+
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_opened {
+	width: auto;
+	flex: 0 0 auto;
+}
+
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_search-row {
+	flex: 1 1 auto;
+	min-width: 0;
+	/* In the row of the header the row of the field is the field itself: 34px and no insets. The
+	   move between the two places rides the same height transition as the appearance. */
+	height: 34px;
+	padding: 0;
+}
+
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_spacer {
+	display: none;
+}
+
+/*
+ * Zero height at the enter and the leave of the row of the field. Two classes and a place after
+ * the `--inline` rule: that rule carries the same specificity and a height of its own, and would
+ * otherwise win over this zero.
+ */
+.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pin-header_search-row.pin-search-row-enter-from,
+.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pin-header_search-row.pin-search-row-leave-to {
+	height: 0;
+	padding-top: 0;
+	padding-bottom: 0;
+	/* The field comes out of transparency and goes back into it: on closing it loses the focus
+	   before it folds, and its border would turn from blue to grey in plain sight. */
+	opacity: 0;
+}
+
+/*
+ * In the row of the header the unfold starts at the height of the button row and not at zero: its
+ * first 24px are held by the buttons anyway, so only the growth past them reaches the height of
+ * the header.
+ */
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_search-row.pin-search-row-enter-from,
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_search-row.pin-search-row-leave-to {
+	height: 24px;
+}
+
+.bx-im-dialog-chat__pin-header_name {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	transform-origin: left center;
+	transition: opacity 180ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bx-im-dialog-chat__pin-header_name.--hidden {
+	opacity: 0;
+	transform: translateY(-8px) scale(0.92);
+	pointer-events: none;
+}
+
+/*
+ * Compact with the field in the row of the header: the name is already dissolved by `--hidden`,
+ * but its node stays in the layout while Vue plays the leave out and holds the width of the row.
+ * It is taken out of the layout whole and not shrunk - there is nothing left here to animate.
+ */
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_name {
+	display: none;
+}
+
+.pin-header-title-enter-active,
+.pin-header-title-leave-active {
+	transition: opacity 160ms ease, transform 160ms ease;
+}
+
+/* The chips fold their row by its height: dropped at once it would pull the records up in the same
+   frame as the row of the field pushes them down. */
+.pin-header-chips-enter-active,
+.pin-header-chips-leave-active {
+	transition:
+		height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding-top 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 160ms ease,
+		transform 160ms ease;
+	overflow: hidden;
+}
+
+.pin-header-title-enter-from,
+.pin-header-title-leave-to {
+	opacity: 0;
+	transform: translateY(-6px);
+}
+
+.pin-header-chips-enter-from,
+.pin-header-chips-leave-to {
+	opacity: 0;
+	transform: translateY(8px);
+}
+
+/* The base rule in list/css/list.css wins on source order, hence the address of two classes here.
+   The height is written out with the inset counted in: only then can it be transitioned. */
+.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pinned_filters {
+	position: relative;
+	z-index: 1;
+	box-sizing: border-box;
+	height: 32px;
+	margin-top: 0;
+	padding: var(--ui-space-inset-xs) 0 0;
+	/* In compact the row lies over the row of the name: only the chips catch the press. */
+	pointer-events: none;
+	transition:
+		height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding-top 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		margin-top 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bx-im-dialog-chat__pinned_filters_chips {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	pointer-events: auto;
+	transform-origin: left top;
+}
+
+/* The chip inherits its weight, and the header of the bar declares semi-bold over its whole block. */
+.bx-im-dialog-chat__pinned_filters .ui-chip-text {
+	font-weight: var(--im-font-weight-normal);
+}
+
+.bx-im-dialog-chat__pin-header_list.--with-field-row .bx-im-dialog-chat__pinned_filters {
+	height: 24px;
+	padding-top: 0;
+}
+
+.bx-im-dialog-chat__pin-header_list.--compact .bx-im-dialog-chat__pinned_filters {
+	height: 28px;
+}
+
+.bx-im-dialog-chat__pin-header_list.--compact .bx-im-dialog-chat__pinned_filters_chips {
+	gap: 6px;
+}
+
+/* Raised: the row lies over the 24px row of the name. */
+.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pinned_filters.--raised {
+	height: 24px;
+	margin-top: -24px;
+	padding-top: 2px;
+}
+
+/*
+ * Zero height at the enter and the leave of the row of the chips. Two classes and a place after
+ * the states of the row (--with-field-row, --compact, --raised): they carry the same specificity,
+ * and a height declared above would win over this zero.
+ */
+.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pinned_filters.pin-header-chips-enter-from,
+.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pinned_filters.pin-header-chips-leave-to {
+	height: 0;
+	padding-top: 0;
+}
+
+/*
+ * Compact: the row of the chips lies over the row of the header (24px against a margin-top of -24,
+ * so zero in the flow), and its enter and leave change no height at all. `--raised` is off by then,
+ * so the state is held by the compact class instead.
+ */
+.bx-im-dialog-chat__pin-header_list.--compact .bx-im-dialog-chat__pinned_filters.pin-header-chips-enter-from,
+.bx-im-dialog-chat__pin-header_list.--compact .bx-im-dialog-chat__pinned_filters.pin-header-chips-enter-active,
+.bx-im-dialog-chat__pin-header_list.--compact .bx-im-dialog-chat__pinned_filters.pin-header-chips-leave-active,
+.bx-im-dialog-chat__pin-header_list.--compact .bx-im-dialog-chat__pinned_filters.pin-header-chips-leave-to {
+	height: 24px;
+	margin-top: -24px;
+	padding-top: 2px;
+}
+
+/* S <-> XS is an honest step of the design system; the keyframe only smooths the jump between them. */
+@keyframes pin-chips-to-xs {
+	from { transform: scale(1.2); }
+	to { transform: scale(1); }
+}
+
+@keyframes pin-chips-to-s {
+	from { transform: scale(0.8333); }
+	to { transform: scale(1); }
+}
+
+.bx-im-dialog-chat__pinned_filters_chips.--to-xs {
+	animation: pin-chips-to-xs 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bx-im-dialog-chat__pinned_filters_chips.--to-s {
+	animation: pin-chips-to-s 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pin-search-row-enter-active,
+	.pin-search-row-leave-active,
+	.pin-header-chips-enter-active,
+	.pin-header-chips-leave-active,
+	.bx-im-dialog-chat__pin-header_search-row,
+	.bx-im-dialog-chat__pin-header_name,
+	.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pinned_filters {
+		transition: none;
+	}
+
+	.bx-im-dialog-chat__pinned_filters_chips.--to-xs,
+	.bx-im-dialog-chat__pinned_filters_chips.--to-s {
+		animation: none;
+	}
 }

@@ -5,11 +5,12 @@ namespace Bitrix\Sign\Blanks\Block;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Sign\Compatibility\Role;
 use Bitrix\Sign\Exception\SignException;
-use Bitrix\Sign\Helper\Field\NameHelper;
 use Bitrix\Sign\Repository\BlockRepository;
 use Bitrix\Sign\Repository\MemberRepository;
 use Bitrix\Sign\Service\Container;
 use Bitrix\Sign\Service\Integration\HumanResources\HcmLinkFieldService;
+use Bitrix\Sign\Service\Placeholder\Restriction\PlaceholderRestrictionService;
+use Bitrix\Sign\Service\Placeholder\Restriction\RequiredFieldDescriptorResolver;
 use Bitrix\Sign\Type;
 use Bitrix\Sign\Item;
 use Bitrix\Sign\Service;
@@ -22,10 +23,10 @@ class Factory
 	private readonly HcmLinkFieldService $hcmLinkFieldService;
 	private readonly LegalInfoProvider $legalInfoProvider;
 	private readonly BlockRepository $blockRepository;
+	private readonly PlaceholderRestrictionService $placeholderRestrictionService;
 	/** @var array<string, Item\MemberCollection> */
 	private array $membersByDocumentParty = [];
-	/** @var array<int, list<string>> */
-	private array $regionalBlockCodesByBlankId = [];
+	private readonly RequiredFieldDescriptorResolver $requiredFieldDescriptorResolver;
 
 	public function __construct(
 		?MemberRepository $memberRepository = null,
@@ -33,6 +34,8 @@ class Factory
 		?HcmLinkFieldService $hcmLinkFieldService = null,
 		?LegalInfoProvider $legalInfoProvider = null,
 		?BlockRepository $blockRepository = null,
+		?PlaceholderRestrictionService $placeholderRestrictionService = null,
+		?RequiredFieldDescriptorResolver $requiredFieldDescriptorResolver = null,
 	)
 	{
 		$this->memberRepository = $memberRepository ?? Container::instance()->getMemberRepository();
@@ -40,6 +43,14 @@ class Factory
 		$this->hcmLinkFieldService = $hcmLinkFieldService ?? Container::instance()->getHcmLinkFieldService();
 		$this->legalInfoProvider = $legalInfoProvider ?? Container::instance()->getLegalInfoProvider();
 		$this->blockRepository = $blockRepository ?? Container::instance()->getBlockRepository();
+		$this->placeholderRestrictionService = $placeholderRestrictionService
+			?? Container::instance()->getPlaceholderRestrictionService();
+		$this->requiredFieldDescriptorResolver = $requiredFieldDescriptorResolver ?? new RequiredFieldDescriptorResolver(
+			hcmLinkFieldService: $this->hcmLinkFieldService,
+			legalInfoProvider: $this->legalInfoProvider,
+			blockRepository: $this->blockRepository,
+			placeholderRestrictionService: $this->placeholderRestrictionService,
+		);
 	}
 
 	/**
@@ -169,45 +180,12 @@ class Factory
 		int $party,
 	): ?Item\Block
 	{
-		$name = null;
-		$code = null;
-		if ($document->hcmLinkCompanyId && $this->hcmLinkFieldService->isAvailable())
-		{
-			$name = $this->hcmLinkFieldService->getHcmRequiredFieldSelectorNameByType(
-				integrationId: $document->hcmLinkCompanyId,
-				fieldType: $requiredField->type,
-				party: $party,
-			);
-			$code = Type\BlockCode::B2E_HCMLINK_REFERENCE;
-		}
-
-		if (!$name)
-		{
-			$name = $this->legalInfoProvider->getFirstFieldNameByType($requiredField->type);
-			$code = Type\BlockCode::getB2eReferenceCodeByRole($requiredField->role);
-		}
-
-		if (Type\FieldType::isRegional($requiredField->type))
-		{
-			if ($this->shouldCreateRegionalBlock($document, $code, $requiredField->type))
-			{
-				$code = static::getB2eRegionalBlockCodeByFieldType($requiredField->type);
-				$name = NameHelper::create($code, $requiredField->type, $party);
-			}
-			elseif ($code !== Type\BlockCode::B2E_HCMLINK_REFERENCE)
-			{
-				// A declined regional field must produce nothing at all. Falling through to the legal
-				// branch would only stay harmless while LegalInfoProvider has no entry for the regional
-				// types: the moment it gains one, the field silently returns as a legal reference block.
-				// HCM keeps its own block, so it is the single exception here.
-				return null;
-			}
-		}
-
-		if (!$name)
+		$selection = $this->requiredFieldDescriptorResolver->resolveBlock($document, $requiredField, $party);
+		if ($selection === null)
 		{
 			return null;
 		}
+		['blockCode' => $code, 'sourceName' => $name] = $selection;
 
 		return $this->makeItem(
 			document: $document,
@@ -251,14 +229,10 @@ class Factory
 	 * Decides whether the regional external-field block (registration number / creation date)
 	 * must be produced for the given document.
 	 *
-	 * Company-initiated documents always get the regional block: the send wizard has a regional
-	 * settings step where the company supplies the values.
-	 * Employee-initiated documents get it only when the blank really holds the matching placeholder
-	 * block, and never when an HCM link reference block was already resolved above (HCM keeps
-	 * priority). Each regional field is decided on its own: a blank carrying only the registration
-	 * number code must not produce the creation date block. The blank-level "has placeholders" flag
-	 * is not a usable signal here: it is one flag per blank, so it neither tells the two codes apart
-	 * nor distinguishes a blank authored from the placeholder tile with no codes typed into it.
+	 * The scenario part of the decision belongs to the restriction config, which the template send
+	 * asks as well, so both paths cannot drift apart. What stays here is the state this factory alone
+	 * knows: which regional placeholder blocks the blank really holds, and the priority of an HCM link
+	 * reference block resolved above (HCM keeps the field for itself).
 	 */
 	private function shouldCreateRegionalBlock(
 		Item\Document $document,
@@ -266,36 +240,7 @@ class Factory
 		string $fieldType,
 	): bool
 	{
-		if (!$document->isInitiatedByEmployee())
-		{
-			return true;
-		}
-
-		if ($currentCode === Type\BlockCode::B2E_HCMLINK_REFERENCE)
-		{
-			return false;
-		}
-
-		$regionalCode = static::getB2eRegionalBlockCodeByFieldType($fieldType);
-
-		return $regionalCode !== null
-			&& in_array($regionalCode, $this->getExistingRegionalBlockCodes($document), true);
-	}
-
-	/**
-	 * @return list<string>
-	 */
-	private function getExistingRegionalBlockCodes(Item\Document $document): array
-	{
-		$blankId = $document->blankId;
-		if ($blankId === null)
-		{
-			return [];
-		}
-
-		return $this->regionalBlockCodesByBlankId[$blankId] ??= $this->blockRepository
-			->getExistingB2eRegionalBlockCodesByBlankId($blankId)
-		;
+		return $this->requiredFieldDescriptorResolver->shouldCreateRegionalBlock($document, $currentCode, $fieldType);
 	}
 
 	public static function getStaticLabelByBlockCode(string $blockCode): ?string
@@ -304,16 +249,6 @@ class Factory
 		{
 			Type\BlockCode::B2E_EXTERNAL_DATE_CREATE => Loc::getMessage('SIGN_BLANKS_BLOCK_FACTORY_B2E_EXTERNAL_DOCUMENT_DATE'),
 			Type\BlockCode::B2E_EXTERNAL_ID => Loc::getMessage('SIGN_BLANKS_BLOCK_FACTORY_B2E_EXTERNAL_ID'),
-			default => null,
-		};
-	}
-
-	private static function getB2eRegionalBlockCodeByFieldType(string $type): ?string
-	{
-		return match($type)
-		{
-			Type\FieldType::EXTERNAL_ID => Type\BlockCode::B2E_EXTERNAL_ID,
-			Type\FieldType::EXTERNAL_DATE => Type\BlockCode::B2E_EXTERNAL_DATE_CREATE,
 			default => null,
 		};
 	}

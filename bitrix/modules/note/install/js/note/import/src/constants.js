@@ -1,4 +1,4 @@
-import { Loc } from 'main.core';
+import { Loc, Type } from 'main.core';
 import type {
 	CheckConnectionRequest,
 	GetCollectionsRequest,
@@ -22,6 +22,7 @@ import type {
 	GetConvertedCollectionsRequest,
 	ImportDialogOptions,
 	ActiveSessionResponse,
+	MigratorOptions,
 } from './type';
 
 export const SOURCE_TYPE_OUTLINE = 'outline';
@@ -34,23 +35,30 @@ export const SOURCE_TYPES = Object.freeze([
 		id: SOURCE_TYPE_OUTLINE,
 		label: Loc.getMessage('NOTE_IMPORT_SOURCE_OUTLINE'),
 		enabled: true,
+		descriptionKey: '',
+		tileClass: '',
 	}),
 	Object.freeze({
 		id: SOURCE_TYPE_WIKI,
 		label: Loc.getMessage('NOTE_IMPORT_SOURCE_WIKI'),
 		enabled: true,
+		descriptionKey: 'NOTE_IMPORT_SOURCE_WIKI_DESCRIPTION',
+		tileClass: '--wiki',
 	}),
 	Object.freeze({
 		id: SOURCE_TYPE_LANDING,
 		label: Loc.getMessage('NOTE_IMPORT_SOURCE_LANDING'),
 		enabled: true,
+		descriptionKey: 'NOTE_IMPORT_SOURCE_LANDING_DESCRIPTION',
+		tileClass: '--landing',
 	}),
 ]);
 
-// A source that converts bases of this very portal is released behind an option of the portal, and
-// the answer of the server about it travels here as the dialog option named next to it. A source
-// absent from this map is offered to everyone.
+// A source is released behind a switch of the portal, and the answer of the server about it travels
+// here as the dialog option named next to it. Outline is hidden unless its feature is turned on. A
+// source absent from this map is offered to everyone.
 const RELEASE_OPTION_BY_SOURCE = Object.freeze({
+	[SOURCE_TYPE_OUTLINE]: 'outlineImportEnabled',
 	[SOURCE_TYPE_WIKI]: 'wikiImportEnabled',
 	[SOURCE_TYPE_LANDING]: 'landingImportEnabled',
 });
@@ -73,8 +81,36 @@ export function isLocalSource(sourceType: string): boolean
 	return sourceType === SOURCE_TYPE_LANDING || sourceType === SOURCE_TYPE_WIKI;
 }
 
+// The tiles of the first screen. Outline is in the past: a new run of it is never offered here,
+// whatever its feature says - an unfinished one is still finished from its restored session.
+export function resolveTileSources(options: ImportDialogOptions = {}): Array<Object>
+{
+	return resolveAvailableSources(options).filter((source) => isLocalSource(source.id));
+}
+
+// How the card of the migrator app is shown. The address comes from the server, yet it becomes a link
+// only while it stays on this portal: a path of its own, not one starting with "//".
+export function resolveMigratorLink(migrator: ?MigratorOptions): 'link' | 'ask' | 'none'
+{
+	if (migrator?.canOffer !== true)
+	{
+		return 'none';
+	}
+
+	const url = migrator.url;
+	// A backslash reads as a slash and tabs and line breaks are dropped: "/\host" leaves the portal like "//host".
+	const isPortalPath = Type.isStringFilled(url)
+		&& url.startsWith('/')
+		&& !url.startsWith('//')
+		// eslint-disable-next-line no-control-regex
+		&& !/[\\\u0000-\u001F\u007F]/.test(url);
+
+	return migrator.canInstall === true && isPortalPath ? 'link' : 'ask';
+}
+
 export const IMPORT_SCREEN = Object.freeze({
 	LOADING: 'loading',
+	SOURCES: 'sources',
 	CONNECTION: 'connection',
 	COLLECTIONS: 'collections',
 	OVERWRITE_CONFIRM: 'overwriteConfirm',
@@ -203,6 +239,7 @@ export const RETRY_ROUTE = Object.freeze({
 	BACK: 'back',
 	CHECK_OVERLAP: 'checkOverlap',
 	REPEAT: 'repeat',
+	NONE: 'none',
 });
 
 // Where the repeat of a stopped run goes. A run this dialog started remembers the screen it came
@@ -212,9 +249,19 @@ export const RETRY_ROUTE = Object.freeze({
 // repeating such a run as a plain start would turn an update into a fresh import - a duplicate base
 // beside the half-updated one. It goes through the check for bases converted before instead, and
 // that check asks the user again, the way the list of bases does. A run with no base picked has
-// nothing to repeat, so its button leads back rather than nowhere.
-export function resolveRetryRoute(startOriginScreen: string | null, pickedCollectionCount: number): string
+// nothing to repeat, so its button leads back rather than nowhere. A run of a source the picker no
+// longer offers is neither repeated nor led back: every way from it goes through that source.
+export function resolveRetryRoute(
+	startOriginScreen: string | null,
+	pickedCollectionCount: number,
+	sourceOffered: boolean = true,
+): string
 {
+	if (!sourceOffered)
+	{
+		return RETRY_ROUTE.NONE;
+	}
+
 	if (pickedCollectionCount === 0)
 	{
 		return RETRY_ROUTE.BACK;
@@ -242,10 +289,16 @@ export function resolveOverlapScreen(sourceType: string, overlap: CheckOverlapRe
 // the run it stands for: cancelling deletes the state of the run and keeps the row until the user
 // acknowledges the end, so the server calls active a session that has nothing left to report. Such an
 // answer says neither what the run did nor whether it is still going, and is read as no session at
-// all: the dialog opens on the connection screen, and the next start drops the row anyway.
+// all: the dialog opens on its first screen, and the next start drops the row anyway.
 export function shouldRestoreSession(session: ActiveSessionResponse | null): boolean
 {
 	return session?.active === true && Boolean(session.progress);
+}
+
+// The screen the dialog opens on once the active session is read: the run it restores, or the tiles.
+export function resolveOpeningScreen(session: ActiveSessionResponse | null): string
+{
+	return shouldRestoreSession(session) ? IMPORT_SCREEN.PROGRESS : IMPORT_SCREEN.SOURCES;
 }
 
 // Whether the run on the progress screen can be started again from what the dialog holds. A source of
@@ -253,9 +306,15 @@ export function shouldRestoreSession(session: ActiveSessionResponse | null): boo
 // Outline is reached with a token, and a session restored on opening the dialog carries none: the
 // server neither returns the token nor should. An empty token is not what a start is refused over,
 // so such a repeat would be accepted and then die at the first request to the source - it is not
-// offered at all instead.
-export function canRepeatImport(sourceType: string, sourceToken: string): boolean
+// offered at all instead. Nor is a run of a source the picker no longer offers: its progress and
+// result stay visible, but a new run of it is not what the dialog gives.
+export function canRepeatImport(sourceType: string, sourceToken: string, sourceOffered: boolean = true): boolean
 {
+	if (!sourceOffered)
+	{
+		return false;
+	}
+
 	return isLocalSource(sourceType) || String(sourceToken || '').trim() !== '';
 }
 
@@ -265,6 +324,20 @@ export function canRepeatImport(sourceType: string, sourceToken: string): boolea
 export function resolveStoppedImportBackScreen(sourceType: string, sourceToken: string): string
 {
 	return canRepeatImport(sourceType, sourceToken) ? IMPORT_SCREEN.COLLECTIONS : IMPORT_SCREEN.CONNECTION;
+}
+
+// Where "Назад" leads from the list of bases. A source of this portal was picked by a tile. Outline is
+// only ever here from a restored session, and its list was reached through the connection screen.
+export function resolveCollectionsBackScreen(sourceType: string): string
+{
+	return isLocalSource(sourceType) ? IMPORT_SCREEN.SOURCES : IMPORT_SCREEN.CONNECTION;
+}
+
+// Whether a stopped run offers a way back. The way back leads to the screens of its source - the list
+// of bases or the connection - and a source the picker no longer offers has none to lead to.
+export function canLeaveStoppedImportBack(sourceOffered: boolean): boolean
+{
+	return sourceOffered;
 }
 
 // Whether the button asking for a run may be pressed. A run already asked for refuses every such

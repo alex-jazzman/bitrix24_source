@@ -3,8 +3,8 @@ import Type from '../../../type';
 
 // Registers already-present assets as loaded so a later `load` skips them.
 // Legacy parity: CJSCore emitted setJSList/setCSSList for the files bundled inside core.js
-// right after core.js, keeping a direct `load` from re-executing the embedded core_ajax.js,
-// polyfills, etc.
+// right after core.js, keeping a direct `load` from fetching what core.js already holds: the
+// polyfills, and core_ajax.js, built from the same sources and a no-op once core.js has run.
 //
 // The registry used to be reached through `BX.*` and guarded by an isFunction check, because
 // it lives in the legacy layer and the layer was a separate bundle - absent from

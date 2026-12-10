@@ -1,0 +1,36 @@
+<?php
+
+return [
+	'extensions' => [
+		'alert',
+		'bottom-sheet',
+		'device/connection',
+		'haptics',
+		'tokens',
+		'type',
+		'ui-system/blocks/icon',
+		'ui-system/form/buttons/button',
+		'ui-system/form/inputs/input',
+		'ui-system/form/inputs/textarea',
+		'ui-system/layout/area',
+		'ui-system/layout/box',
+		'ui-system/layout/dialog-footer',
+		'utils/date',
+		'utils/string',
+		'utils/test',
+		'utils/uuid',
+		'utils/validation',
+		'im:messenger/const',
+		'im:messenger/lib/date-formatter',
+		'im:messenger/lib/logger',
+		'im:messenger/lib/params',
+		'im:messenger/lib/ui/notification',
+		'im:messenger/loc',
+		'im:messenger/provider/services/analytics',
+		'im:messenger/provider/services/scheduled-message',
+	],
+	'bundle' => [
+		'./src/time-picker',
+		'./src/sheet',
+	],
+];

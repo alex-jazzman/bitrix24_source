@@ -115,9 +115,7 @@ ul#vertical-multilevel-menu, #vertical-multilevel-menu ul
 
 /*Submenu hide*/
 #vertical-multilevel-menu li:hover ul ul,
-#vertical-multilevel-menu li.jsvhover ul ul,
-#vertical-multilevel-menu li:hover ul ul ul,
-#vertical-multilevel-menu li.jsvhover ul ul ul
+#vertical-multilevel-menu li:hover ul ul ul
 {
 	/*top:-999em;*/
 	display:none;
@@ -125,11 +123,8 @@ ul#vertical-multilevel-menu, #vertical-multilevel-menu ul
 
 /*Submenu show*/
 #vertical-multilevel-menu li:hover ul,
-#vertical-multilevel-menu li.jsvhover ul,
 #vertical-multilevel-menu li li:hover ul,
-#vertical-multilevel-menu li li.jsvhover ul,
-#vertical-multilevel-menu li li li:hover ul,
-#vertical-multilevel-menu li li li.jsvhover ul
+#vertical-multilevel-menu li li li:hover ul
 {
 	/*z-index:1000;
 	top:auto;*/

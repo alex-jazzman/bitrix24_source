@@ -14,7 +14,7 @@ export const Creator = {
 	inject: {
 		task: {},
 		taskId: {},
-		isEdit: {},
+		isTemplate: { default: false },
 	},
 	setup(): { task: TaskModel }
 	{
@@ -23,6 +23,10 @@ export const Creator = {
 		};
 	},
 	computed: {
+		isCreatorDeleted(): boolean
+		{
+			return this.task.creator?.isDeleted === true;
+		},
 		currentUserId(): number
 		{
 			return Core.getParams().currentUser.id;
@@ -46,7 +50,7 @@ export const Creator = {
 			return {
 				'data-task-id': this.taskId,
 				'data-task-field-id': creatorMeta.id,
-				'data-task-field-value': this.task.creatorId,
+				'data-task-field-value': this.task.creator?.id,
 			};
 		},
 		isAdmin(): boolean
@@ -57,23 +61,28 @@ export const Creator = {
 	methods: {
 		updateTask(userIds: number[]): void
 		{
-			const creatorId = userIds[0] || this.task.creatorId;
+			const creatorId = userIds[0] || this.task.creator?.id;
 
-			void taskService.update(this.taskId, { creatorId });
+			void taskService.update(this.taskId, { creator: { id: creatorId } });
 		},
-		handleHintClick(): void
+		async handleHintClick(): Promise<boolean>
 		{
-			void taskService.update(this.taskId, { responsibleIds: [this.currentUserId] });
+			const result = await taskService.update(this.taskId, { responsibleIds: [this.currentUserId] });
+
+			return Object.keys(result).length === 0;
 		},
 	},
 	template: `
+		<span v-if="isCreatorDeleted">{{ loc('TASKS_V2_CREATOR_DELETED_USER') }}</span>
 		<Participants
+			v-if="!isCreatorDeleted || task.rights.edit"
 			:taskId
 			:context="creatorMeta.id"
-			:userIds="[task.creatorId || currentUserId]"
+			:userIds="!isCreatorDeleted && task.creator?.id ? [task.creator.id] : []"
 			:canAdd="task.rights.edit"
 			:canRemove="task.rights.edit"
-			:withHint="!isAdmin && !isEdit && (task.responsibleIds.length > 1 || task.responsibleIds[0] !== currentUserId)"
+			:withHint="!isAdmin && !isTemplate && (task.responsibleIds.length > 1 || task.responsibleIds[0] !== currentUserId)"
+			:hintAction="handleHintClick"
 			:hintText
 			:ariaLabel="loc('TASKS_V2_CREATOR_TITLE')"
 			:ariaHaspopup="task.rights.edit ? 'dialog' : ''"
@@ -81,7 +90,6 @@ export const Creator = {
 			inline
 			:dataset
 			:showMenu="false"
-			@hintClick="handleHintClick"
 			@update="updateTask"
 		/>
 	`,

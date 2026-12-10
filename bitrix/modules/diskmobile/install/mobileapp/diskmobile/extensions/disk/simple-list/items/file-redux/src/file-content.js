@@ -16,7 +16,8 @@ jn.define('disk/simple-list/items/file-redux/file-content', (require, exports, m
 	const { withPressed } = require('utils/color');
 	const { Haptics } = require('haptics');
 
-	const { resolveFolderIcon, resolveFileIcon, FileType } = require('assets/icons');
+	const { FileType } = require('assets/icons');
+	const { resolveFolderIcon, resolveFileIcon } = require('assets/icons/disk');
 
 	const { Text5, Text6 } = require('ui-system/typography/text');
 	const { BBCodeText } = require('ui-system/typography/bbcodetext');

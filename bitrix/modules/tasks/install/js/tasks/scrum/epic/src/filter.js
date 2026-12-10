@@ -1,8 +1,9 @@
 import { Dom } from 'main.core';
-import { EventEmitter } from 'main.core.events';
+import { EventEmitter, type BaseEvent } from 'main.core.events';
 
 type Props = {
 	filterId: string,
+	onApply?: (event: BaseEvent) => void,
 };
 
 export class Filter
@@ -47,9 +48,10 @@ export class Filter
 		EventEmitter.subscribe('BX.Main.Filter:onGetStopBlur', this.#getStopBlur);
 	}
 
-	#applyFilterHandler()
+	#applyFilterHandler(event: BaseEvent)
 	{
 		this.#updateFields();
+		this.#props.onApply?.(event);
 	}
 
 	#onGetStopBlur(event)

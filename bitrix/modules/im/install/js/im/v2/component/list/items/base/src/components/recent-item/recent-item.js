@@ -6,12 +6,14 @@ import { EntityLink, EntityLinkAppearance, hasEntityLink } from 'im.v2.component
 import { InputActionIndicator } from 'im.v2.component.list.items.elements.input-action-indicator';
 import { ActionByRole, Settings, Layout, ChatType, ChatEntityLinkType } from 'im.v2.const';
 import 'im.v2.css.classes';
+import { showsNestedPreview } from 'im.v2.lib.collab';
 import { DateFormatter, DateTemplate } from 'im.v2.lib.date-formatter';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
+import { MuteManager } from 'im.v2.lib.mute';
 import { RecentManager } from 'im.v2.lib.recent';
 import { LayoutManager } from 'im.v2.lib.layout';
 import { PermissionManager } from 'im.v2.lib.permission';
-import { type ImModelRecentItem, type ImModelChat, type ImModelLayout } from 'im.v2.model';
+import { type ImModelRecentItem, type ImModelChat, type ImModelLayout, type ImModelMessage } from 'im.v2.model';
 
 import { AvatarCounter } from './components/avatar-counter';
 import { ItemCounters } from './components/item-counter';
@@ -60,6 +62,12 @@ export const BaseRecentItem = {
 			type: Boolean,
 			default: true,
 		},
+		// Told by the list, not read off the row: the same chat is pinned in one folder and loose
+		// in another, so the flag belongs to the block the row is rendered in.
+		isPinned: {
+			type: Boolean,
+			required: true,
+		},
 		withInputIndicator: {
 			type: Boolean,
 			default: true,
@@ -99,11 +107,55 @@ export const BaseRecentItem = {
 		},
 		itemDate(): ?Date
 		{
+			if (this.isDraftActive && this.recentItem.draft.date)
+			{
+				return this.recentItem.draft.date;
+			}
+
+			// Only a row forced to show its own message is dated by that message. Any other row keeps
+			// the date it is sorted by: dating it by the message it shows would put a row lifted by
+			// nested chat activity above rows with a date newer than the one it prints.
+			if (this.forceOwnMessage)
+			{
+				return this.displayedMessage?.date ?? this.recentItem.lastActivityDate;
+			}
+
 			return RecentManager.getSortDate(this.recentItem.dialogId);
+		},
+		// The single source of the message the row shows: the text and the delivery status icon
+		// both decide on it, so they can not drift apart.
+		displayedMessage(): ?ImModelMessage
+		{
+			if (this.forceOwnMessage)
+			{
+				return this.$store.getters['recent/getOwnMessage'](this.recentItem.dialogId);
+			}
+
+			return this.$store.getters['recent/getMessage'](this.recentItem.dialogId);
+		},
+		// The chat the shown message came from, when it is not the chat of the row itself.
+		// The row answers it for the text element: the caption follows the message the row shows.
+		previewSourceChat(): ?ImModelChat
+		{
+			if (this.forceOwnMessage || !showsNestedPreview(this.recentItem.dialogId))
+			{
+				return null;
+			}
+
+			const shownChatId = this.$store.getters['recent/getShownChatId'](this.recentItem.dialogId);
+
+			return this.$store.getters['chats/getByChatId'](shownChatId) ?? null;
 		},
 		isSelfChat(): boolean
 		{
 			return this.$store.getters['chats/isSelfChat'](this.recentItem.dialogId);
+		},
+		// The counter of the row is dimmed by the whole answer about the sound of the chat: the mute the
+		// person set on it and the rule of a folder it belongs to. The mark by the title keeps to the
+		// first half alone - it says "I turned this chat off", and a folder never turns it on again.
+		isChatMuted(): boolean
+		{
+			return MuteManager.isMutedByChatId(this.dialog.chatId);
 		},
 		avatarType(): string
 		{
@@ -186,7 +238,7 @@ export const BaseRecentItem = {
 		wrapClasses(): { [string]: boolean }
 		{
 			return {
-				'--pinned': this.recentItem.pinned,
+				'--pinned': this.isPinned,
 				'--selected': this.isChatSelected,
 				'--no-text': !this.showLastMessage,
 			};
@@ -235,7 +287,7 @@ export const BaseRecentItem = {
 					<AvatarCounter
 						v-if="avatarsOnly"
 						:item="recentItem"
-						:isChatMuted="dialog.isMuted"
+						:isChatMuted="isChatMuted"
 						:isSelected="isChatSelected"
 					/>
 				</div>
@@ -251,29 +303,32 @@ export const BaseRecentItem = {
 							/>
 						</slot>
 						<div class="bx-im-list-recent-item__date">
-							<MessageStatus 
-								v-if="withMessageStatus" 
-								:item="item" 
-								:isDraftActive="isDraftActive" 
-								:isSelected="isChatSelected" 
+							<MessageStatus
+								v-if="withMessageStatus"
+								:item="item"
+								:message="displayedMessage"
+								:isDraftActive="isDraftActive"
+								:isSelected="isChatSelected"
 							/>
-							<span>{{ formattedDate }}</span>
+							<span data-testid="recent-item-date">{{ formattedDate }}</span>
 						</div>
 					</div>
 					<div class="bx-im-list-recent-item__content_bottom">
 						<MessageText
 							:item="recentItem"
+							:message="displayedMessage"
+							:previewSourceChat="previewSourceChat"
 							:isDraftActive="isDraftActive"
-							:forceOwnMessage="forceOwnMessage"
 						/>
 						<ItemCounters
 							v-if="withCounter || showEntityLink"
 							:withCounter="withCounter"
 							:compactMode="showEntityLink"
 							:withPinStatus="withPinStatus && !showEntityLink"
+							:isPinned="isPinned"
 							:withChildrenCounter="withChildrenCounter"
 							:item="recentItem"
-							:isChatMuted="dialog.isMuted"
+							:isChatMuted="isChatMuted"
 							:isSelected="isChatSelected"
 						>
 							<template #default>

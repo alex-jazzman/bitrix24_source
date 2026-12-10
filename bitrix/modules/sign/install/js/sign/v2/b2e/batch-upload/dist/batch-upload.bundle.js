@@ -27,6 +27,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 
 	const UPLOAD_CONTROLLER = 'sign.upload.blankUploadController';
 	const DEFAULT_ACCEPTED_FILE_TYPES = ['.pdf', '.doc', '.docx', '.rtf', '.odt'];
+	const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png']);
 	const DEFAULT_MAX_FILE_SIZE = 50 * 1024 * 1024;
 	const PROGRESS_EMIT_INTERVAL = 100;
 	const PENDING_STATUSES = new Set([BatchFileStatus.pending, BatchFileStatus.uploading, BatchFileStatus.committing]);
@@ -34,11 +35,19 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		static events = Object.freeze({
 			itemsChange: 'itemsChange',
 			allUploaded: 'allUploaded',
-			rejected: 'rejected'
+			rejected: 'rejected',
+			documentRetryRequested: 'documentRetryRequested'
 		});
 		#uploader;
 		#limitTotal;
 		#resolveLimitLeft;
+		#autoDetectType;
+		#isDestroyed = false;
+		#selectionFiles = new Map();
+		#documentIdsByFile = new Map();
+		#addedSelectionId = null;
+		#addedPosition = null;
+		#lastPosition = 0;
 		#items = new Map();
 		#serverFileIds = new Map();
 		#spentIds = new Set();
@@ -52,11 +61,12 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			super();
 			this.setEventNamespace('BX.Sign.V2.B2e.BatchUploadService');
 			this.#limitTotal = options.limitTotal;
+			this.#autoDetectType = options.autoDetectType === true;
 			this.#resolveLimitLeft = options.resolveLimitLeft ?? null;
 			this.#uploader = new ui_uploader_core.Uploader({
 				id: 'sign-b2e-batch-upload',
 				controller: UPLOAD_CONTROLLER,
-				acceptedFileTypes: options.acceptedFileTypes ?? DEFAULT_ACCEPTED_FILE_TYPES,
+				acceptedFileTypes: options.acceptedFileTypes ?? (this.#autoDetectType ? [...DEFAULT_ACCEPTED_FILE_TYPES, '.jpg', '.jpeg', '.png'] : DEFAULT_ACCEPTED_FILE_TYPES),
 				multiple: true,
 				autoUpload: true,
 				maxFileSize: options.maxFileSize ?? DEFAULT_MAX_FILE_SIZE,
@@ -70,11 +80,31 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				}
 			});
 		}
-		addFiles(files, limitLeft, hasPlaceholders = false) {
-			const accepted = files.slice(0, Math.max(limitLeft, 0));
-			const rejected = files.slice(Math.max(limitLeft, 0));
+		addFiles(files, limitLeft, hasPlaceholders = false, selectionId = main_core.Text.getRandom()) {
+			if (this.#isDestroyed) {
+				return;
+			}
+			const accepted = [];
+			const rejected = [];
+			let placesLeft = Math.max(limitLeft, 0);
+			let acceptsImages = null;
+			files.forEach(file => {
+				const isImage = this.#autoDetectType && this.#isImage(file.name);
+				if (isImage && acceptsImages !== null) {
+					(acceptsImages ? accepted : rejected).push(file);
+					return;
+				}
+				const fits = placesLeft > 0;
+				(fits ? accepted : rejected).push(file);
+				if (fits) {
+					placesLeft--;
+				}
+				if (isImage) {
+					acceptsImages = fits;
+				}
+			});
 			if (accepted.length > 0) {
-				this.#addToUploader(accepted, hasPlaceholders);
+				this.#addToUploader(accepted, hasPlaceholders, selectionId);
 			}
 			if (rejected.length > 0) {
 				this.emit(BatchUploadService.events.rejected, {
@@ -83,6 +113,10 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			}
 		}
 		removeFile(id) {
+			const item = this.#items.get(id);
+			if (this.#isDestroyed || item?.status === BatchFileStatus.committing || item?.errorCode === DOCUMENT_ADD_FAILED_ERROR_CODE) {
+				return;
+			}
 			const file = this.#uploader.getFile(id);
 			if (file !== null) {
 				this.#uploader.removeFile(file, {
@@ -91,31 +125,66 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			}
 			this.#deleteItem(id);
 			this.#emitItemsChange();
+			if (this.#autoDetectType) {
+				this.#onUploadComplete();
+			}
 		}
 		retryFile(id) {
+			if (this.#isDestroyed || this.#autoDetectType && this.#items.get(id)?.status !== BatchFileStatus.error) {
+				return;
+			}
+			const selection = this.#selectionFiles.get(id);
+			if (this.#autoDetectType && this.#hasCreatedDocument(id)) {
+				const documentId = this.#documentIdsByFile.get(id);
+				if (documentId !== undefined && this.#items.get(id)?.errorCode === DOCUMENT_ADD_FAILED_ERROR_CODE) {
+					this.emit(BatchUploadService.events.documentRetryRequested, {
+						documentId
+					});
+				}
+				return;
+			}
+			const imageIds = selection?.isImage ? this.#getSelectionImageIds(selection.selectionId) : [];
+			const hasReservedPlace = imageIds.some(imageId => {
+				const item = this.#items.get(imageId);
+				return item !== undefined && PENDING_STATUSES.has(item.status);
+			});
+			if (this.#resolveLimitLeft !== null && this.#resolveLimitLeft() <= 0 && !hasReservedPlace) {
+				this.#failByLimit(id);
+				return;
+			}
+			const retryIds = imageIds.length > 0 ? imageIds.filter(imageId => this.#items.get(imageId)?.status === BatchFileStatus.error) : [id];
+			retryIds.forEach(retryId => this.#retryFile(retryId));
+		}
+		#retryFile(id) {
 			const file = this.#uploader.getFile(id);
 			const binary = file === null ? null : file.getBinary();
 			if (file === null || binary === null) {
 				return;
 			}
-			if (this.#resolveLimitLeft !== null && this.#resolveLimitLeft() <= 0) {
-				this.#failByLimit(id);
-				return;
-			}
 			const hasPlaceholders = this.#hasPlaceholders(id);
+			const selection = this.#selectionFiles.get(id);
 			this.#uploader.removeFile(file, {
 				removeFromServer: false
 			});
 			this.#deleteItem(id);
-			this.#addToUploader([binary], hasPlaceholders);
+			this.#addToUploader([binary], hasPlaceholders, selection?.selectionId, selection?.position);
 		}
 		getItems() {
-			return [...this.#items.values()];
+			const items = [...this.#items.values()];
+			if (this.#autoDetectType) {
+				items.sort((left, right) => {
+					return this.#selectionFiles.get(left.id).position - this.#selectionFiles.get(right.id).position;
+				});
+			}
+			return items;
 		}
 		getUploadedFileIds() {
 			return this.#getCommitCandidateIds().map(id => String(this.#serverFileIds.get(id)));
 		}
 		applyServerItems(serverItems) {
+			if (this.#isDestroyed) {
+				return;
+			}
 			const outcomeByServerFileId = new Map();
 			serverItems.forEach(serverItem => {
 				outcomeByServerFileId.set(String(serverItem.fileId), serverItem);
@@ -125,6 +194,10 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				const outcome = serverFileId === undefined ? null : outcomeByServerFileId.get(serverFileId);
 				if (!outcome) {
 					return;
+				}
+				this.#spentIds.add(id);
+				if (outcome.success && outcome.documentId !== null) {
+					this.#documentIdsByFile.set(id, outcome.documentId);
 				}
 				this.#setItem({
 					...item,
@@ -151,6 +224,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			});
 		}
 		applyCommitFailure() {
+			if (this.#isDestroyed) {
+				return;
+			}
 			[...this.#spentIds].forEach(id => {
 				const item = this.#items.get(id);
 				if (item === undefined || item.status !== BatchFileStatus.committing) {
@@ -168,6 +244,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.#finishCommit();
 		}
 		applyDocumentFailure(serverFileIds) {
+			if (this.#isDestroyed) {
+				return;
+			}
 			const failedIds = new Set(serverFileIds.map(fileId => String(fileId)));
 			let hasFailed = false;
 			this.#items.forEach((item, id) => {
@@ -187,11 +266,40 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				this.#emitItemsChange();
 			}
 		}
-		getPendingCount() {
-			return this.getItems().filter(item => PENDING_STATUSES.has(item.status)).length;
+		applyDocumentSuccess(documentId) {
+			if (this.#isDestroyed) {
+				return;
+			}
+			this.#items.forEach((item, id) => {
+				if (this.#documentIdsByFile.get(id) === documentId) {
+					this.#setItem({
+						...item,
+						status: BatchFileStatus.done,
+						progress: 100,
+						errorMessage: null,
+						errorCode: null
+					});
+				}
+			});
+			this.#emitItemsChange();
 		}
-		hasPending() {
-			return this.getPendingCount() > 0;
+		getPendingCount() {
+			const pendingItems = this.getItems().filter(item => PENDING_STATUSES.has(item.status));
+			if (!this.#autoDetectType) {
+				return pendingItems.length;
+			}
+			return new Set(pendingItems.map(item => {
+				const selection = this.#selectionFiles.get(item.id);
+				return selection?.isImage ? `images:${selection.selectionId}` : `file:${item.id}`;
+			})).size;
+		}
+		hasRunningWork() {
+			if (this.#isCommitting || this.#hasDeferredCommit) {
+				return true;
+			}
+			return this.getItems().some(item => {
+				return item.status === BatchFileStatus.pending || item.status === BatchFileStatus.committing || item.status === BatchFileStatus.uploading && !this.#serverFileIds.has(item.id);
+			});
 		}
 		getPendingSize() {
 			return this.getItems().filter(item => PENDING_STATUSES.has(item.status)).reduce((totalSize, item) => totalSize + item.size, 0);
@@ -202,12 +310,18 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		getDoneCount() {
 			return this.#doneCount;
 		}
+		getDocumentCount() {
+			return new Set(this.#documentIdsByFile.values()).size;
+		}
 		destroy() {
+			this.#isDestroyed = true;
 			this.#uploader.destroy();
 			this.#items.clear();
 			this.#serverFileIds.clear();
 			this.#spentIds.clear();
 			this.#hasPlaceholdersById.clear();
+			this.#selectionFiles.clear();
+			this.#documentIdsByFile.clear();
 			this.#doneCount = 0;
 			this.#isCommitting = false;
 			this.#hasDeferredCommit = false;
@@ -228,26 +342,85 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.#serverFileIds.delete(id);
 			this.#spentIds.delete(id);
 			this.#hasPlaceholdersById.delete(id);
+			if (!this.#documentIdsByFile.has(id)) {
+				this.#selectionFiles.delete(id);
+			}
 		}
-		#addToUploader(files, hasPlaceholders) {
+		#addToUploader(files, hasPlaceholders, selectionId = main_core.Text.getRandom(), position = null) {
 			this.#addedHasPlaceholders = hasPlaceholders;
+			this.#addedSelectionId = selectionId;
+			this.#addedPosition = position;
 			try {
 				this.#uploader.addFiles(files);
 			} finally {
 				this.#addedHasPlaceholders = false;
+				this.#addedSelectionId = null;
+				this.#addedPosition = null;
 			}
+			this.#emitItemsChange();
 		}
 		#onFileAddStart(event) {
+			if (this.#isDestroyed) {
+				return;
+			}
 			const file = event.getData().file;
 			this.#hasPlaceholdersById.set(file.getId(), this.#addedHasPlaceholders);
+			if (this.#autoDetectType) {
+				this.#selectionFiles.set(file.getId(), {
+					selectionId: this.#addedSelectionId ?? main_core.Text.getRandom(),
+					position: this.#addedPosition ?? ++this.#lastPosition,
+					isImage: this.#isImage(file.getName())
+				});
+				this.#setItem({
+					id: file.getId(),
+					name: file.getName(),
+					size: file.getSize(),
+					status: BatchFileStatus.pending,
+					progress: 0,
+					errorMessage: null,
+					errorCode: null
+				});
+			}
+		}
+		#isImage(name) {
+			return IMAGE_EXTENSIONS.has(name.slice(name.lastIndexOf('.') + 1).toLowerCase());
+		}
+		#getSelectionImageIds(selectionId) {
+			return this.getItems().filter(item => {
+				const selection = this.#selectionFiles.get(item.id);
+				return selection?.isImage && selection.selectionId === selectionId;
+			}).map(item => item.id);
+		}
+		#hasCreatedDocument(id) {
+			if (this.#documentIdsByFile.has(id)) {
+				return true;
+			}
+			const selection = this.#selectionFiles.get(id);
+			return selection?.isImage === true && [...this.#documentIdsByFile.keys()].some(fileId => {
+				const createdSelection = this.#selectionFiles.get(fileId);
+				return createdSelection?.isImage && createdSelection.selectionId === selection.selectionId;
+			});
 		}
 		#hasPlaceholders(id) {
 			return this.#hasPlaceholdersById.get(id) === true;
 		}
 		#getCommitCandidateIds() {
+			const blockedImageSelections = new Set();
+			this.#selectionFiles.forEach((selection, id) => {
+				if (selection.isImage && (this.#documentIdsByFile.has(id) || this.#items.has(id) && (!this.#serverFileIds.has(id) || this.#spentIds.has(id)))) {
+					blockedImageSelections.add(selection.selectionId);
+				}
+			});
 			const candidateIds = [];
-			this.#items.forEach((item, id) => {
+			this.getItems().forEach(item => {
+				const {
+					id
+				} = item;
 				if (this.#serverFileIds.has(id) && !this.#spentIds.has(id)) {
+					const selection = this.#selectionFiles.get(id);
+					if (selection?.isImage && blockedImageSelections.has(selection.selectionId)) {
+						return;
+					}
 					candidateIds.push(id);
 				}
 			});
@@ -267,7 +440,13 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.#emitItemsChange();
 		}
 		#onFileUploadStart(event) {
+			if (this.#isDestroyed) {
+				return;
+			}
 			const file = event.getData().file;
+			if (this.#autoDetectType && !this.#items.has(file.getId())) {
+				return;
+			}
 			this.#setItem({
 				id: file.getId(),
 				name: file.getName(),
@@ -309,8 +488,15 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.#emitItemsChange();
 		}
 		#onFileError(event) {
+			if (this.#isDestroyed) {
+				return;
+			}
 			const file = event.getData().file;
 			const item = this.#items.get(file.getId());
+			if (this.#autoDetectType && !item) {
+				return;
+			}
+			this.#serverFileIds.delete(file.getId());
 			this.#setItem({
 				id: file.getId(),
 				name: file.getName(),
@@ -323,6 +509,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.#emitItemsChange();
 		}
 		#onUploadComplete() {
+			if (this.#isDestroyed) {
+				return;
+			}
 			if (this.#isCommitting) {
 				this.#hasDeferredCommit = true;
 				return;
@@ -331,11 +520,17 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		}
 		#startCommit() {
 			const candidateIds = this.#getCommitCandidateIds();
-			if (candidateIds.length === 0) {
+			const headId = candidateIds.find(id => {
+				return this.#items.get(id)?.status !== BatchFileStatus.error;
+			});
+			if (headId === undefined) {
 				return;
 			}
-			const hasPlaceholders = this.#hasPlaceholders(candidateIds[0]);
-			const commitIds = candidateIds.filter(id => this.#hasPlaceholders(id) === hasPlaceholders);
+			const hasPlaceholders = this.#hasPlaceholders(headId);
+			const selectionId = this.#selectionFiles.get(headId)?.selectionId;
+			const commitIds = candidateIds.filter(id => {
+				return this.#autoDetectType ? this.#selectionFiles.get(id)?.selectionId === selectionId : this.#hasPlaceholders(id) === hasPlaceholders;
+			});
 			if (commitIds.length < candidateIds.length) {
 				this.#hasDeferredCommit = true;
 			}
@@ -360,7 +555,11 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.#emitItemsChange();
 			this.emit(BatchUploadService.events.allUploaded, {
 				fileIds,
-				hasPlaceholders
+				hasPlaceholders: this.#autoDetectType ? false : hasPlaceholders,
+				...(this.#autoDetectType ? {
+					autoDetectType: true,
+					selectionId
+				} : {})
 			});
 		}
 		#finishCommit() {
@@ -391,6 +590,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			return hasLeftover;
 		}
 		#emitItemsChange() {
+			if (this.#isDestroyed) {
+				return;
+			}
 			this.emit(BatchUploadService.events.itemsChange, {
 				items: this.getItems()
 			});
@@ -426,7 +628,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				return `--${this.item.status}`;
 			},
 			isRemoveHidden() {
-				return this.isCommitting || this.isDone;
+				return this.isCommitting || this.isDone || this.item.errorCode === DOCUMENT_ADD_FAILED_ERROR_CODE;
 			},
 			removeModifier() {
 				return this.isRemoveHidden ? '--hidden' : '';

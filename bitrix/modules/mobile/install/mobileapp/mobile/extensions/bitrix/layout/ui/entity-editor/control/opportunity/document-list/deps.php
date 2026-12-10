@@ -13,4 +13,5 @@ return [
 	'crm:multi-field-drawer',
 	'crm:type',
 	'utils/random',
+	'tokens',
 ];

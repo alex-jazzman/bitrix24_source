@@ -57,6 +57,18 @@
 	pointer-events: auto;
 }
 
+/* Inside a field a token never runs past the content box: its tail gives way to an ellipsis. The
+   tokens of the preview share the class and keep plain inline layout. */
+.bxr-veneer .bxr-tok {
+	display: inline-block;
+	flex-shrink: 0;
+	box-sizing: border-box;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	vertical-align: top;
+}
+
 /* The focus ring is drawn inside the token: the layer clips whatever goes past its own bounds, and
    a ring drawn outside the token would be cut off at the edges of the field. */
 .bxr-tok:focus-visible {

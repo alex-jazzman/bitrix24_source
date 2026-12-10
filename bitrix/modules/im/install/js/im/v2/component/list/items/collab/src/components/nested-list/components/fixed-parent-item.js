@@ -90,8 +90,11 @@ export const FixedParentItem = {
 	},
 	template: `
 		<FixedItemContainer  class="bx-im-collab-nested-list__fixed-items_container">
+			<!-- The parent chat row stands outside the pinned and general blocks, so it is never
+			a pinned row: it carries no pin status either. -->
 			<BaseRecentItem
 				:item="parentRecentItem"
+				:isPinned="false"
 				:withPinStatus="false"
 				:withChildrenCounter="false"
 				:forceOwnMessage="true"

@@ -9,7 +9,6 @@ use Bitrix\Sign\Access\Service\AccessService;
 use Bitrix\Sign\Access\Service\RolePermissionService;
 use Bitrix\Sign\Debug;
 use Bitrix\Sign\Factory\Access\AccessibleItemFactory;
-use Bitrix\Sign\Integration;
 use Bitrix\Sign\Repository;
 use Bitrix\Sign\Connector;
 use Bitrix\Sign\Service;
@@ -62,6 +61,11 @@ class Container
 	public function getUserService(): Service\UserService
 	{
 		return self::getService('sign.service.user');
+	}
+
+	public function getProcessingTaskService(): Service\Integration\Tasks\ProcessingTaskService
+	{
+		return self::getService('sign.service.integration.tasks.processingTask');
 	}
 
 	public function getCounterService(): CounterService
@@ -144,6 +148,11 @@ class Container
 		return self::getService('sign.service.api.external-sign-provider');
 	}
 
+	public function getSignFileArchiveService(): Service\Sign\FileArchiveService
+	{
+		return self::getService('sign.service.sign.file.archive');
+	}
+
 	public function getSignBlankArchiveService(): Service\Sign\BlankArchiveService
 	{
 		return self::getService('sign.service.sign.blank.archive');
@@ -187,11 +196,6 @@ class Container
 	public function getCrmProcessTypeService(): Service\Integration\Crm\ProcessTypeService
 	{
 		return self::getService('sign.service.integration.crm.processType');
-	}
-
-	public function getCrmProcessActivityHandler(): Integration\CRM\Activity\ProcessActivityHandler
-	{
-		return self::getService('sign.service.integration.crm.processActivity');
 	}
 
 	public function getBizprocProcessCatalogService(): Service\Integration\Bizproc\ProcessCatalogService
@@ -319,6 +323,31 @@ class Container
 		return static::getService('sign.service.api.document.signed.file.load');
 	}
 
+	public function getProtocolSignatureInfoService(): Service\Api\Document\ProtocolSignatureInfoService
+	{
+		return static::getService('sign.service.api.document.protocolSignatureInfo');
+	}
+
+	public function getProtocolSignatureInfoProvider(): Service\Sign\Protocol\SignatureInfoProvider
+	{
+		return static::getService('sign.service.sign.protocol.signatureInfoProvider');
+	}
+
+	public function getProtocolReadService(): Service\Sign\Protocol\ProtocolReadService
+	{
+		return static::getService('sign.service.sign.protocol.read');
+	}
+
+	public function getProtocolAvailabilityService(): Service\Sign\Protocol\ProtocolAvailabilityService
+	{
+		return static::getService('sign.service.sign.protocol.availability');
+	}
+
+	public function getFilledFileService(): Service\Api\Document\FilledFileService
+	{
+		return static::getService('sign.service.api.document.filled.file');
+	}
+
 	public function getDocumentFileNameService(): Service\Sign\DocumentFileNameService
 	{
 		return static::getService('sign.service.sign.document.filename');
@@ -382,6 +411,11 @@ class Container
 	public function getHcmLinkSignedFileService(): Service\Integration\HumanResources\HcmLinkSignedFileService
 	{
 		return static::getService('sign.service.integration.humanresources.hcmlink.signedFile');
+	}
+
+	public function getHcmLinkMonitoringPresenter(): Service\Integration\HumanResources\HcmLinkMonitoringPresenter
+	{
+		return static::getService('sign.service.integration.humanresources.hcmlink.monitoringPresenter');
 	}
 
 	public function getUrlGeneratorService(): Service\Sign\UrlGeneratorService
@@ -450,6 +484,21 @@ class Container
 	public function getDirectorSigningGuardService(): Service\Sign\Document\DirectorSigningGuardService
 	{
 		return static::getService('sign.service.sign.document.directorSigningGuard');
+	}
+
+	public function getCompanyInitiatedPartyPlanService(): Service\Sign\Document\CompanyInitiatedPartyPlanService
+	{
+		return static::getService('sign.service.sign.document.companyInitiatedPartyPlan');
+	}
+
+	public function getManualFillingDecisionProvider(): Contract\Document\ManualFillingDecisionProvider
+	{
+		$provider = static::getService(Contract\Document\ManualFillingDecisionProvider::class);
+
+		return $provider instanceof Contract\Document\ManualFillingDecisionProvider
+			? $provider
+			: new Service\Sign\Document\UnavailableManualFillingDecisionProvider()
+		;
 	}
 
 	public function getRequiredFieldRepository(): Repository\RequiredFieldRepository
@@ -567,6 +616,16 @@ class Container
 		return static::getService('sign.service.b2e.myDocumentsGrid.signedFile');
 	}
 
+	public function getMyDocumentsGridHandedOutDataService(): Service\B2e\MyDocumentsGrid\HandedOutDataService
+	{
+		return static::getService('sign.service.b2e.myDocumentsGrid.handedOutData');
+	}
+
+	public function getMyDocumentsBulkDownloadService(): Service\B2e\MyDocuments\BulkDownloadService
+	{
+		return static::getService('sign.service.b2e.myDocuments.bulkDownload');
+	}
+
 	public function getAnalyticService(): Service\Analytic\AnalyticService
 	{
 		return static::getService('sign.service.analytic.analytic');
@@ -585,6 +644,21 @@ class Container
 	public function getAliasRoleResolver(): Service\Placeholder\FieldAlias\AliasRoleResolver
 	{
 		return static::getService('sign.service.placeholder.aliasRoleResolver');
+	}
+
+	public function getPlaceholderRestrictionService(): Service\Placeholder\Restriction\PlaceholderRestrictionService
+	{
+		return static::getService('sign.service.placeholder.restriction');
+	}
+
+	public function getScenarioContextFactory(): Service\Placeholder\Restriction\ScenarioContextFactory
+	{
+		return static::getService('sign.service.placeholder.scenarioContextFactory');
+	}
+
+	public function getBrokenAliasResolver(): Service\Placeholder\Restriction\BrokenAliasResolver
+	{
+		return static::getService('sign.service.placeholder.brokenAliasResolver');
 	}
 
 	public function getLogger(string $channel = 'Default'): Debug\Logger
@@ -704,6 +778,21 @@ class Container
 		return static::getService('sign.service.document.template.templateFolderRelation');
 	}
 
+	public function getTemplateBlankDownloadService(): Service\Sign\Document\Template\BlankDownloadService
+	{
+		return static::getService('sign.service.document.template.blankDownload');
+	}
+
+	public function getTemplateUsageService(): Service\Sign\Document\Template\UsageService
+	{
+		return static::getService('sign.service.document.template.usage');
+	}
+
+	public function getTemplateUsagePlaceFinder(): Contract\Document\TemplateUsagePlaceFinderInterface
+	{
+		return static::getService('sign.service.document.template.usagePlaceFinder');
+	}
+
 	public function getSignUntilService(): Service\Sign\Document\SignUntilService
 	{
 		return self::getService('sign.service.sign.document.signUntil');
@@ -777,5 +866,80 @@ class Container
 	public function getDocumentPlaceholderCacheService(): Document\Placeholder\PlaceholderCacheService
 	{
 		return self::getService('sign.service.document.placeholder.placeholderCache');
+	}
+
+	public function getHandOutDocumentService(): Service\HandOut\HandOutDocumentService
+	{
+		return self::getService('sign.service.handOut.document');
+	}
+
+	public function getHandOutServiceDocumentService(): Service\HandOut\ServiceDocumentService
+	{
+		return self::getService('sign.service.handOut.serviceDocument');
+	}
+
+	public function getHandOutRecipientEligibilityService(): Service\HandOut\RecipientEligibilityService
+	{
+		return self::getService('sign.service.handOut.recipientEligibility');
+	}
+
+	public function getHandOutIssuedFileService(): Service\HandOut\IssuedFileService
+	{
+		return self::getService('sign.service.handOut.issuedFile');
+	}
+
+	public function getHandOutTemplateService(): Service\HandOut\HandOutTemplateService
+	{
+		return self::getService('sign.service.handOut.template');
+	}
+
+	public function getHandOutKitMetadataService(): Service\HandOut\KitMetadataService
+	{
+		return self::getService('sign.service.handOut.kitMetadata');
+	}
+
+	public function getHandOutOperationArchiveService(): Service\HandOut\OperationArchiveService
+	{
+		return self::getService('sign.service.handOut.operationArchive');
+	}
+
+	public function getHandOutRecipientKitArchiveService(): Service\HandOut\RecipientKitArchiveService
+	{
+		return self::getService('sign.service.handOut.recipientKitArchive');
+	}
+
+	public function getHandOutQueueService(): Service\HandOut\HandOutQueueService
+	{
+		return self::getService('sign.service.handOut.queue');
+	}
+
+	public function getWizardOperationService(): Service\Sign\Wizard\WizardOperationService
+	{
+		return self::getService('sign.service.sign.wizard.operation');
+	}
+
+	public function getHandOutChatMessageService(): Service\HandOut\ChatMessageService
+	{
+		return self::getService('sign.service.handOut.chatMessage');
+	}
+
+	public function getHandOutCompositionService(): Service\HandOut\CompositionService
+	{
+		return self::getService('sign.service.handOut.composition');
+	}
+
+	public function getHandOutResultService(): Service\HandOut\ResultService
+	{
+		return self::getService('sign.service.handOut.result');
+	}
+
+	public function getHandOutIssuedRecordService(): Service\HandOut\IssuedRecordService
+	{
+		return self::getService('sign.service.handOut.issuedRecord');
+	}
+
+	public function getHandOutRepository(): Repository\HandOut\HandOutRepository
+	{
+		return self::getService('sign.repository.handOut');
 	}
 }

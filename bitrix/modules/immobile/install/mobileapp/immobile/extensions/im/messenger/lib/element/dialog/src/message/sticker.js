@@ -24,7 +24,6 @@ jn.define('im/messenger/lib/element/dialog/message/sticker', (require, exports, 
 		{
 			super(modelMessage, options);
 
-			this.commentInfo = null;
 			this.sticker = null;
 			const stickerData = serviceLocator.get('core').getStore().getters['stickerPackModel/getStickerData'](modelMessage.stickerParams);
 

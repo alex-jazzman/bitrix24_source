@@ -23,6 +23,12 @@ export const RoleMasterBtn = {
 				round: true,
 			});
 
+			if (this.state === ButtonState.DISABLED)
+			{
+				button.setDisabled();
+				button.render().setAttribute('aria-disabled', 'true');
+			}
+
 			return button.render().outerHTML;
 		},
 		ButtonState(): ButtonState {

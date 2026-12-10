@@ -6,6 +6,7 @@ namespace Bitrix\Note\Internal\Service\Import\Transformer\Landing;
 
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Note\Internal\Service\Import\Source\LandingSource;
+use Bitrix\Note\Internal\Service\Import\Source\Landing\BindingLinks;
 use Bitrix\Note\Internal\Service\Import\Transformer\Landing\BlockConverter\BlockHtmlExtractor;
 use Bitrix\Note\Internal\Service\Import\Transformer\Landing\BlockConverter\VideoConverter;
 
@@ -17,7 +18,7 @@ use Bitrix\Note\Internal\Service\Import\Transformer\Landing\BlockConverter\Video
  * - a landing title/subtitle class on a block element -> heading of the same level the landing
  *   templates give that role to a heading tag (see CLASS_HEADING_LEVELS)
  * - <p> -> paragraph with surrounding blank lines
- * - <ul>/<li>, <ol>/<li> -> markdown list (nested lists indented by 2 spaces per level)
+ * - <ul>/<li>, <ol>/<li> -> markdown list (a nested list indented past the marker of its item)
  * - <table> -> markdown table via {@see TableRenderer}; a table nested in a table cell or a list
  *   item degrades to the text of its cells (markdown cannot express the nesting)
  * - <a href> -> [text](href) for a target the editor keeps (http/https) and for the landing bindings
@@ -70,6 +71,8 @@ final class HtmlToMarkdown
 	private const MAX_CLASS_HEADING_LENGTH = 120;
 	/** Characters markdown reads as markup wherever they stand in a line. */
 	private const INLINE_MARKUP_PATTERN = '/[\\\\`*_\[\]|~]/u';
+	/** Where markdown starts raw HTML or an autolink: `<` before a letter, `/`, `!` or `?`. */
+	private const TAG_START_PATTERN = '~(?=<[A-Za-z/!?])~';
 	/**
 	 * Landing substitutions, in the spelling the saved block content holds. Landing fills them in while
 	 * it renders a page - the CRM bindings of the contact blocks (`Landing::view()`), the system-page
@@ -90,16 +93,82 @@ final class HtmlToMarkdown
 	private const HREF_SCHEME_PATTERN = '~^[a-z][a-z0-9+.\-]*:~i';
 	/** The schemes a link may carry into the document, see {@see isLinkableHref()}. */
 	private const LINKABLE_HREF_PATTERN = '~^(?:https?://|(?:page|block|user|form|file):#)~i';
+	/** The targets a link of an imported file may keep, see {@see fileLinkOrText()}. */
+	private const FILE_HREF_PATTERN = '~^(?:https?://|mailto:|tel:)~i';
+	/** What surrounds the text of a page rather than belongs to it, see {@see convertPage()}. */
+	private const PAGE_CHROME_TAGS = ['nav', 'header', 'footer', 'noscript', 'template'];
+	/**
+	 * What a form holds besides text: its controls, their labels and values. The form itself stays - an ASP.NET
+	 * page wraps all its text in one.
+	 */
+	private const FORM_CONTROL_TAGS = ['input', 'button', 'select', 'textarea', 'label', 'datalist', 'output'];
+	/** What `\s` matches without `/u`: a byte of it ends the output with a space, see {@see renderNodes()}. */
+	private const ASCII_SPACES = " \t\n\r\v\f";
+	/** A start number of an ordered list that markdown can write - up to nine digits. */
+	private const LIST_START_PATTERN = '/^\d{1,9}$/';
+	/**
+	 * `HTML_PARSE_IGNORE_ENC` of libxml, which PHP has no constant of: the encoding a page declares in its markup is
+	 * not followed - a file is read in UTF-8 it is brought to.
+	 */
+	private const HTML_PARSE_IGNORE_ENC = 1 << 21;
 	/**
 	 * An image as this conversion writes one ({@see renderImage()} and the block converters). Prose
 	 * cannot be mistaken for one: a `[` of the page is escaped by then, and `!\[` is not `![`.
 	 */
 	private const IMAGE_MARKDOWN_PATTERN = '/!\[(?P<alt>[^\]\n]*)\]\([^)\n]*\)/';
+	/**
+	 * Containers a browser lays out as blocks of their own. In a file every one of them starts a new line, so the
+	 * text around one is not glued onto it - a news card puts its date and its rubric in sibling `<span>`s split by an
+	 * empty `<div>`. A landing block keeps its own reading of them.
+	 */
+	private const FILE_BLOCK_TAGS = [
+		'div', 'section', 'article', 'header', 'footer', 'main', 'nav', 'aside', 'figure', 'figcaption',
+		'address', 'details', 'summary', 'dl', 'dt', 'dd', 'center', 'fieldset', 'legend',
+	];
+	/** The label of a permalink a documentation page puts next to its headings (Sphinx `a.headerlink`). */
+	private const PERMALINK_LABEL_PATTERN = '/^(?:¶|§|#|🔗)$/u';
+	/** A block of rendered markdown that is a single plain paragraph line, see {@see renderBlockLink()}. */
+	private const NOT_PARAGRAPH_PATTERN = '/^(?:[-+>|`!{]|\d{1,9}[.)](?:\s|$)|#)|\n/u';
+	/** A block of rendered markdown that opens with a construct of its own, see {@see renderEmphasis()}. */
+	private const BLOCK_MARKER_PATTERN = '/^(?:#{1,6}(?:\s|$)|[-*+]\s|\d{1,9}[.)](?:\s|$)|>|```|\||!\[)/u';
 
+	/** How often a picture with no alt repeats on a page to be a placeholder, see {@see repeatedImageSources()}. */
+	private const PLACEHOLDER_IMAGE_REPEATS = 3;
+	/**
+	 * How deep the elements of a file imported into an article may nest: real pages stay within a few dozen. A quote
+	 * repeats its marker on every line of what it holds, so quotes nested hundreds deep multiply the text by that.
+	 */
+	public const MAX_FILE_DEPTH = 128;
+	/** How many nodes of a file are rendered between two looks at the clock. */
+	private const NODES_PER_TIME_CHECK = 256;
+
+	/** @var array<string, true> The `src` of the pictures a page repeats, see {@see renderPage()}. */
+	private array $repeatedImageSources = [];
 	/** Nesting depth of the table currently being rendered - see {@see renderTable()}. */
 	private int $tableDepth = 0;
 	/** Nesting depth of the label of a link that points somewhere real - see {@see renderLink()}. */
 	private int $liveLinkDepth = 0;
+	private int $renderedNodes = 0;
+
+	/**
+	 * @param HtmlImportPolicy|null $policy Set for a file imported into an article; without it the markup is
+	 * read as landing block content.
+	 * @param int $deadline With a policy: the time the reading of the file must end by, 0 - none.
+	 * @param int $maxBytes With a policy: how large the markdown of the file, or of any part of it, may grow while it
+	 * is rendered, 0 - unlimited.
+	 * @param \Closure(string): void|null $markupGuard With a policy: is given the very markup libxml is to parse, before
+	 * it is parsed, and throws to stop the reading.
+	 * Past a limit, and past {@see MAX_FILE_DEPTH}, the reading stops with {@see HtmlImportLimitException}; so it
+	 * does if a pattern gives up on the markup of a file.
+	 */
+	public function __construct(
+		private readonly ?HtmlImportPolicy $policy = null,
+		private readonly int $deadline = 0,
+		private readonly int $maxBytes = 0,
+		private readonly ?\Closure $markupGuard = null,
+	)
+	{
+	}
 
 	public function convert(string $html, ?BlockMediaContext $media = null): string
 	{
@@ -121,9 +190,139 @@ final class HtmlToMarkdown
 			return $this->fallbackText($html);
 		}
 
-		$markdown = $this->renderNodes($body->childNodes, 0, $media);
+		$this->assertFileDepth($body);
+		$markdown = $this->renderNodes($body->childNodes, '', $media);
 
 		return $this->normalizeWhitespace($markdown);
+	}
+
+	/**
+	 * Converts a whole HTML page of a file imported into an article: only its main region is read, and
+	 * the navigation, the header and footer, the controls of the forms around it are left out. The page is already
+	 * UTF-8: UTF-8 is stated, otherwise libxml reads a page without a declaration as Latin-1, and whatever charset
+	 * the markup of the page still declares is not followed.
+	 */
+	public function convertPage(string $utf8Html, HtmlImportPolicy $policy): string
+	{
+		$converter = $this->policy === $policy
+			? $this
+			: new self($policy, $this->deadline, $this->maxBytes, $this->markupGuard);
+
+		return $converter->renderPage($utf8Html);
+	}
+
+	private function renderPage(string $html): string
+	{
+		$html = $this->stripDangerous($html);
+		if (trim($html) === '')
+		{
+			return '';
+		}
+
+		$dom = $this->loadPageDom($html);
+		$body = $dom?->getElementsByTagName('body')->item(0);
+		if ($body === null)
+		{
+			return $this->fallbackText($html);
+		}
+
+		$this->assertFileDepth($body);
+		$this->repeatedImageSources = $this->repeatedImageSources($dom);
+		$region = $this->pageRegion($dom, $body);
+		foreach (self::PAGE_CHROME_TAGS as $tag)
+		{
+			foreach (iterator_to_array($region->getElementsByTagName($tag)) as $chrome)
+			{
+				$chrome->parentNode?->removeChild($chrome);
+			}
+		}
+		foreach (iterator_to_array($region->getElementsByTagName('form')) as $form)
+		{
+			foreach (self::FORM_CONTROL_TAGS as $tag)
+			{
+				foreach (iterator_to_array($form->getElementsByTagName($tag)) as $control)
+				{
+					$control->parentNode?->removeChild($control);
+				}
+			}
+		}
+
+		return $this->normalizeWhitespace($this->renderNodes($region->childNodes));
+	}
+
+	private function loadPageDom(string $html): ?\DOMDocument
+	{
+		$markup = '<?xml encoding="UTF-8"?>' . $this->unwrapHeadingParagraphs($html);
+		$this->guardMarkup($markup);
+
+		$dom = new \DOMDocument('1.0', 'UTF-8');
+		$previous = libxml_use_internal_errors(true);
+		try
+		{
+			$loaded = $dom->loadHTML(
+				$markup,
+				LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING | self::HTML_PARSE_IGNORE_ENC,
+			);
+		}
+		finally
+		{
+			libxml_clear_errors();
+			libxml_use_internal_errors($previous);
+		}
+
+		return $loaded ? $dom : null;
+	}
+
+	/**
+	 * The addresses the pictures of a page share at least {@see PLACEHOLDER_IMAGE_REPEATS} times. A picture with no
+	 * alt at such an address is the grey box a site shows while the real picture loads, a spacer or a divider: it is
+	 * not a picture of the text, and the article would show it before every card.
+	 *
+	 * @return array<string, true>
+	 */
+	private function repeatedImageSources(\DOMDocument $dom): array
+	{
+		$counts = [];
+		foreach ($dom->getElementsByTagName('img') as $image)
+		{
+			$src = trim($image->getAttribute('src'));
+			if ($src !== '')
+			{
+				$counts[$src] = ($counts[$src] ?? 0) + 1;
+			}
+		}
+
+		$repeated = array_filter($counts, static fn(int $count): bool => $count >= self::PLACEHOLDER_IMAGE_REPEATS);
+
+		return array_fill_keys(array_keys($repeated), true);
+	}
+
+	/** The element holding the text of the page, see {@see convertPage()}; the body when no region is marked. */
+	private function pageRegion(\DOMDocument $dom, \DOMElement $body): \DOMElement
+	{
+		$main = $dom->getElementsByTagName('main')->item(0);
+		if ($main !== null)
+		{
+			return $main;
+		}
+
+		$articles = $dom->getElementsByTagName('article');
+		if ($articles->length === 1)
+		{
+			return $articles->item(0);
+		}
+
+		$xpath = new \DOMXPath($dom);
+		foreach (['//*[@id="main-content"]', '//*[@role="main"]'] as $query)
+		{
+			$region = $xpath->query($query)?->item(0);
+			if ($region instanceof \DOMElement)
+			{
+				return $region;
+			}
+		}
+
+		return $body;
 	}
 
 	/**
@@ -154,25 +353,77 @@ final class HtmlToMarkdown
 		 * prose, so it goes the same way as a script or a style body. An unterminated opening tag runs
 		 * to the end of the content, as it does in PHP itself.
 		 */
-		$html = preg_replace('#<\?(?:php|=)?.*?(?:\?>|\z)#is', '', $html) ?? $html;
-		$html = preg_replace('#<script\b[^>]*>.*?</script>#is', '', $html) ?? $html;
-		$html = preg_replace('#<style\b[^>]*>.*?</style>#is', '', $html) ?? $html;
-		// Drop on*-attributes; keep core href/src/alt/title intact.
-		$html = preg_replace('#\son[a-z]+\s*=\s*"[^"]*"#is', '', $html) ?? $html;
-		$html = preg_replace("#\son[a-z]+\s*=\s*'[^']*'#is", '', $html) ?? $html;
+		$patterns = [
+			'#<\?(?:php|=)?.*?(?:\?>|\z)#is',
+			'#<script\b[^>]*>.*?</script>#is',
+			'#<style\b[^>]*>.*?</style>#is',
+			// Drop on*-attributes; keep core href/src/alt/title intact.
+			'#\son[a-z]+\s*=\s*"[^"]*"#is',
+			"#\son[a-z]+\s*=\s*'[^']*'#is",
+		];
+		foreach ($patterns as $pattern)
+		{
+			$stripped = preg_replace($pattern, '', $html);
+			if ($stripped === null)
+			{
+				$this->assertPatternOfLandingFailed();
+				continue;
+			}
+			$html = $stripped;
+		}
 
 		return $html;
+	}
+
+	private function unwrapHeadingParagraphs(string $html): string
+	{
+		$unwrapped = BlockHtmlExtractor::unwrapHeadingParagraphs($html, $isFailed);
+		if ($isFailed)
+		{
+			$this->assertPatternOfLandingFailed();
+		}
+
+		return $unwrapped;
+	}
+
+	/**
+	 * Landing content a pattern gives up on goes on as it is; a file is not read further, since what a pattern did
+	 * not strip or unwrap is what the parser gets.
+	 *
+	 * @throws HtmlImportLimitException
+	 */
+	private function assertPatternOfLandingFailed(): void
+	{
+		if ($this->policy !== null)
+		{
+			throw new HtmlImportLimitException(HtmlImportLimitException::PATTERN);
+		}
+	}
+
+	private function guardMarkup(string $markup): void
+	{
+		if ($this->policy !== null && $this->markupGuard !== null)
+		{
+			($this->markupGuard)($markup);
+		}
 	}
 
 	private function loadDom(string $html): ?\DOMDocument
 	{
 		$dom = new \DOMDocument('1.0', 'UTF-8');
-		$wrapped = '<?xml encoding="UTF-8"?><html><body>' . $html . '</body></html>';
+		$wrapped = '<?xml encoding="UTF-8"?><html><body>'
+			. $this->unwrapHeadingParagraphs($html)
+			. '</body></html>';
+		$this->guardMarkup($wrapped);
 
 		$previous = libxml_use_internal_errors(true);
 		try
 		{
-			$loaded = $dom->loadHTML($wrapped, LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+			$loaded = $dom->loadHTML(
+				$wrapped,
+				LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD
+					| ($this->policy !== null ? self::HTML_PARSE_IGNORE_ENC : 0),
+			);
 		}
 		finally
 		{
@@ -183,22 +434,117 @@ final class HtmlToMarkdown
 		return $loaded ? $dom : null;
 	}
 
-	private function renderNodes(\DOMNodeList $nodes, int $listDepth = 0, ?BlockMediaContext $media = null): string
+	private function renderNodes(\DOMNodeList $nodes, string $listIndent = '', ?BlockMediaContext $media = null): string
 	{
 		$out = '';
 		foreach ($nodes as $node)
 		{
-			$out .= $this->renderNode($node, $listDepth, $media);
+			$this->append($out, $node, $this->renderNode($node, $listIndent, $media), $listIndent);
+			if ($this->policy !== null)
+			{
+				$this->checkFileLimits(strlen($out));
+			}
 		}
 
 		return $out;
 	}
 
-	private function renderNode(\DOMNode $node, int $listDepth, ?BlockMediaContext $media = null): string
+	/**
+	 * Of a file: the time and the size of the markdown, see {@see __construct()}.
+	 *
+	 * @throws HtmlImportLimitException
+	 */
+	private function checkFileLimits(int $bytes): void
+	{
+		if ($this->maxBytes > 0 && $bytes > $this->maxBytes)
+		{
+			throw new HtmlImportLimitException(HtmlImportLimitException::SIZE);
+		}
+		if (
+			$this->deadline > 0
+			&& ++$this->renderedNodes % self::NODES_PER_TIME_CHECK === 0
+			&& time() > $this->deadline
+		)
+		{
+			throw new HtmlImportLimitException(HtmlImportLimitException::TIME);
+		}
+	}
+
+	/**
+	 * Of a file: elements nested past {@see MAX_FILE_DEPTH} are refused before anything is rendered.
+	 *
+	 * @throws HtmlImportLimitException
+	 */
+	private function assertFileDepth(\DOMElement $body): void
+	{
+		if ($this->policy === null)
+		{
+			return;
+		}
+
+		$node = $body;
+		$depth = 0;
+		while (true)
+		{
+			$this->checkFileLimits(0);
+			if ($node->firstChild !== null)
+			{
+				$node = $node->firstChild;
+				if (++$depth > self::MAX_FILE_DEPTH && $node instanceof \DOMElement)
+				{
+					throw new HtmlImportLimitException(HtmlImportLimitException::DEPTH);
+				}
+
+				continue;
+			}
+
+			while ($depth > 0 && $node->nextSibling === null)
+			{
+				$node = $node->parentNode;
+				$depth--;
+			}
+			if ($depth === 0)
+			{
+				return;
+			}
+			$node = $node->nextSibling;
+		}
+	}
+
+	/**
+	 * In a file a space next to a space or a line break is no space of its own, as on the page - it would only turn
+	 * the end of a line into a line break of markdown. A block of a list item stands apart by a space of the same
+	 * kind ({@see renderContainer()}).
+	 */
+	private function append(string &$out, \DOMNode $node, string $rendered, string $listIndent): void
+	{
+		if (
+			$this->policy !== null
+			&& ($node->nodeType === XML_TEXT_NODE || ($listIndent !== '' && $this->isFileBlock($node)))
+			&& str_starts_with($rendered, ' ')
+			&& $out !== ''
+			&& str_contains(self::ASCII_SPACES, $out[-1])
+		)
+		{
+			$rendered = ltrim($rendered, ' ');
+		}
+
+		$out .= $rendered;
+	}
+
+	private function renderNode(\DOMNode $node, string $listIndent, ?BlockMediaContext $media = null): string
 	{
 		if ($node->nodeType === XML_TEXT_NODE)
 		{
-			return $this->escapeInline($node->nodeValue ?? '');
+			$text = $node->nodeValue ?? '';
+			if ($this->policy !== null)
+			{
+				// A line break of the source is a space of the page: only `<pre>` and `<code>` keep them,
+				// and those read their text raw.
+				$text = preg_replace('/[ \t\n\r\f]+/', ' ', $text) ?? $text;
+			}
+
+			return $this->escapeInline($text);
 		}
 
 		if ($node->nodeType !== XML_ELEMENT_NODE)
@@ -274,38 +620,35 @@ final class HtmlToMarkdown
 				return "\n\n---\n\n";
 
 			case 'blockquote':
-				return $this->renderBlockquote($node, $listDepth, $media);
+				return $this->renderBlockquote($node, $listIndent, $media);
 
 			case 'pre':
 				return $this->renderPre($node);
 
 			case 'ul':
-				return $this->renderList($node, $listDepth, false, $media);
+				return $this->renderList($node, $listIndent, false, $media);
 
 			case 'ol':
-				return $this->renderList($node, $listDepth, true, $media);
+				return $this->renderList($node, $listIndent, true, $media);
 
 			case 'table':
-				return $this->renderTable($node, $listDepth, $media);
+				return $this->renderTable($node, $listIndent, $media);
 
 			case 'a':
 				return $this->renderLink($node, $media);
 
 			case 'strong':
 			case 'b':
-				$inner = trim($this->renderInline($node, $media));
-				return $inner === '' ? '' : '**' . $inner . '**';
+				return $this->renderEmphasis($node, '**', $listIndent, $media);
 
 			case 'em':
 			case 'i':
-				$inner = trim($this->renderInline($node, $media));
-				return $inner === '' ? '' : '*' . $inner . '*';
+				return $this->renderEmphasis($node, '*', $listIndent, $media);
 
 			case 's':
 			case 'del':
 			case 'strike':
-				$inner = trim($this->renderInline($node, $media));
-				return $inner === '' ? '' : '~~' . $inner . '~~';
+				return $this->renderEmphasis($node, '~~', $listIndent, $media);
 
 			case 'code':
 				$inner = $this->getRawText($node);
@@ -322,23 +665,81 @@ final class HtmlToMarkdown
 				// Inline runs with an explicit color (`<span style="color:#fe541e">`, `<font color="...">`)
 				// carry a text color the user set by hand in landing; wrap the inner markdown in a
 				// `{color:..}` token when a safe explicit color is present, otherwise just flatten.
-				return $this->wrapColor($node, $this->renderNodes($node->childNodes, $listDepth, $media));
-
-			case 'div':
-			case 'section':
-			case 'article':
-			case 'header':
-			case 'footer':
-			case 'main':
-			case 'nav':
-			case 'aside':
-			case 'figure':
-			case 'figcaption':
-				return $this->renderNodes($node->childNodes, $listDepth, $media);
+				return $this->wrapColor($node, $this->renderNodes($node->childNodes, $listIndent, $media));
 
 			default:
-				return $this->renderNodes($node->childNodes, $listDepth, $media);
+				return $this->renderContainer($node, $tag, $listIndent, $media);
 		}
+	}
+
+	/**
+	 * The children of an element with no markdown of its own. In a file a block container stands on its own lines
+	 * ({@see FILE_BLOCK_TAGS}), even an empty one; in a list item it stays inline, as there a paragraph break would
+	 * end the item, set apart from its neighbours by a space ({@see renderNodes()} keeps one of two).
+	 */
+	private function renderContainer(
+		\DOMElement $node,
+		string $tag,
+		string $listIndent,
+		?BlockMediaContext $media,
+	): string
+	{
+		$inner = $this->renderNodes($node->childNodes, $listIndent, $media);
+		if ($this->policy === null || !in_array($tag, self::FILE_BLOCK_TAGS, true))
+		{
+			return $inner;
+		}
+		if ($listIndent !== '')
+		{
+			return ' ' . trim($inner) . ' ';
+		}
+
+		$inner = trim($inner);
+
+		return $inner === '' ? "\n\n" : "\n\n" . $inner . "\n\n";
+	}
+
+	/**
+	 * Emphasis of markdown spans a single paragraph, while in a file it may wrap blocks ({@see renderContainer()}) -
+	 * old sites put a whole section in `<b>`. Each paragraph then gets the marks of its own; a block that opens
+	 * with a construct of its own (a heading, a list, a quote, code, a table, a picture) stays as it is.
+	 */
+	private function renderEmphasis(
+		\DOMElement $node,
+		string $mark,
+		string $listIndent,
+		?BlockMediaContext $media,
+	): string
+	{
+		// In a list item the blocks of a file stay inline ({@see renderContainer()}).
+		$inner = trim(
+			$this->policy === null
+				? $this->renderInline($node, $media)
+				: $this->renderNodes($node->childNodes, $listIndent, $media),
+		);
+		if ($this->policy === null || !str_contains($inner, "\n\n"))
+		{
+			return $inner === '' ? '' : $mark . $inner . $mark;
+		}
+
+		$blocks = [];
+		foreach (preg_split('/\n{2,}/', $inner) ?: [$inner] as $block)
+		{
+			// An indented block goes on the block above it, as a nested list of an item does.
+			if (trim($block) !== '')
+			{
+				$blocks[] = preg_match(self::BLOCK_MARKER_PATTERN, $block) || preg_match('/^\h/', $block)
+					? rtrim($block)
+					: $mark . trim($block) . $mark;
+			}
+		}
+
+		return "\n\n" . implode("\n\n", $blocks) . "\n\n";
+	}
+
+	private function isFileBlock(\DOMNode $node): bool
+	{
+		return $node instanceof \DOMElement && in_array(strtolower($node->nodeName), self::FILE_BLOCK_TAGS, true);
 	}
 
 	private function renderInline(\DOMNode $node, ?BlockMediaContext $media = null): string
@@ -346,7 +747,7 @@ final class HtmlToMarkdown
 		$out = '';
 		foreach ($node->childNodes as $child)
 		{
-			$out .= $this->renderNode($child, 0, $media);
+			$out .= $this->renderNode($child, '', $media);
 		}
 
 		return $out;
@@ -355,13 +756,21 @@ final class HtmlToMarkdown
 	/**
 	 * Inline content of a heading, folded onto a single line. A markdown heading ends at the line
 	 * break, so a break inside it would leave the tail of the title behind as a paragraph - and
-	 * landing templates wrap a long title across lines and put a `<br>` in it by hand.
+	 * landing templates wrap a long title across lines and put a `<br>` in it by hand. A paragraph
+	 * unwrapped out of the heading leaves a space next to one of the text's own (`&nbsp;` included),
+	 * folded here too.
 	 */
 	private function headingText(\DOMElement $node, ?BlockMediaContext $media): string
 	{
 		$inner = $this->renderInline($node, $media);
 
-		return trim(preg_replace('/\s*\R\s*/u', ' ', $inner) ?? $inner);
+		return $this->trimHeading(preg_replace('/\s*\R\s*|\h{2,}/u', ' ', $inner) ?? $inner);
+	}
+
+	/** Trims a title, `&nbsp;` (U+00A0) included - it would stand as a second space after the marker. */
+	private function trimHeading(string $text): string
+	{
+		return preg_replace('/^[\pZ\s]+|[\pZ\s]+$/u', '', $text) ?? trim($text);
 	}
 
 	/**
@@ -392,7 +801,7 @@ final class HtmlToMarkdown
 			return null;
 		}
 
-		$inner = trim($this->renderInline($node, $media));
+		$inner = $this->trimHeading($this->renderInline($node, $media));
 		if ($this->isBlank($inner))
 		{
 			return '';
@@ -425,10 +834,10 @@ final class HtmlToMarkdown
 	 * inside a table cell or a list item, so the nesting degrades to the cell texts instead of
 	 * emitting pipe rows that would break the row or the list around them.
 	 */
-	private function renderTable(\DOMElement $node, int $listDepth, ?BlockMediaContext $media): string
+	private function renderTable(\DOMElement $node, string $listIndent, ?BlockMediaContext $media): string
 	{
-		$nested = $listDepth > 0 || $this->tableDepth > 0;
-		$renderCell = fn(\DOMElement $cell): string => $this->renderNodes($cell->childNodes, 0, $media);
+		$nested = $listIndent !== '' || $this->tableDepth > 0;
+		$renderCell = fn(\DOMElement $cell): string => $this->renderNodes($cell->childNodes, '', $media);
 
 		$this->tableDepth++;
 		try
@@ -442,7 +851,7 @@ final class HtmlToMarkdown
 				return $flat === '' ? '' : ' ' . $flat . ' ';
 			}
 
-			$table = TableRenderer::render($node, $renderCell);
+			$table = TableRenderer::render($node, $renderCell, $this->policy !== null);
 
 			return $table === '' ? '' : "\n\n" . $table . "\n\n";
 		}
@@ -464,8 +873,18 @@ final class HtmlToMarkdown
 	private function renderLink(\DOMElement $node, ?BlockMediaContext $media = null): string
 	{
 		$href = trim($node->getAttribute('href'));
+		if ($this->isFilePermalink($node, $href))
+		{
+			return '';
+		}
+
 		$dead = $this->isDeadHref($href);
-		$text = trim($dead ? $this->renderInline($node, $media) : $this->renderLiveLinkLabel($node, $media));
+		$label = $dead ? $this->renderInline($node, $media) : $this->renderLiveLinkLabel($node, $media);
+		$text = trim($label);
+		if ($this->policy !== null && $text !== '' && str_contains($label, "\n\n"))
+		{
+			return $this->renderBlockLink($text, $dead ? '' : $href);
+		}
 
 		// Dead target: empty / bare `#` / an unresolved landing binding (`tel:#crmPhone1`,
 		// `#system_mainpage`). Empty social icons, unbound phone/email buttons and the store menus carry
@@ -476,7 +895,77 @@ final class HtmlToMarkdown
 			return $this->wrapColor($node, $text);
 		}
 
-		return $this->wrapColor($node, self::linkOrText($text, $href));
+		return $this->wrapColor($node, $this->fileLinkOrText($text, $href));
+	}
+
+	/**
+	 * A link of a file wrapped around blocks - a news card is one `<a>` around its picture, title, lead and date.
+	 * Markdown has no link across paragraphs, so the blocks stay blocks and the link goes to the title of the card:
+	 * its first heading, else its first plain paragraph. With neither, or with a target the article cannot keep, the
+	 * blocks are left as text.
+	 */
+	private function renderBlockLink(string $blocksMarkdown, string $href): string
+	{
+		$blocks = preg_split("/\n{2,}/", $blocksMarkdown) ?: [$blocksMarkdown];
+		if ($href !== '')
+		{
+			$target = null;
+			foreach ($blocks as $index => $block)
+			{
+				if (preg_match('/^#{1,6} [^\n]+$/u', $block))
+				{
+					$target = $index;
+					break;
+				}
+			}
+			if ($target === null)
+			{
+				foreach ($blocks as $index => $block)
+				{
+					if (!preg_match(self::NOT_PARAGRAPH_PATTERN, $block))
+					{
+						$target = $index;
+						break;
+					}
+				}
+			}
+
+			if ($target !== null && !str_contains($blocks[$target], ']('))
+			{
+				$block = $blocks[$target];
+				$marker = preg_match('/^#{1,6} /', $block, $m) ? $m[0] : '';
+				$blocks[$target] = $marker . $this->fileLinkOrText(substr($block, strlen($marker)), $href);
+			}
+		}
+
+		return "\n\n" . implode("\n\n", $blocks) . "\n\n";
+	}
+
+	/** A permalink of a heading of a file: a jump to the page's own anchor labelled by a sign, not by words. */
+	private function isFilePermalink(\DOMElement $node, string $href): bool
+	{
+		if ($this->policy === null)
+		{
+			return false;
+		}
+
+		return $this->hasCssClass($node, 'headerlink')
+			|| (str_starts_with($href, '#') && preg_match(self::PERMALINK_LABEL_PATTERN, trim($node->textContent)));
+	}
+
+	/**
+	 * {@see linkOrText()} for the markup at hand. A file has no landing bindings and no pages of its own
+	 * next to the article, so under a policy only an `http(s)` link and a `mailto:`/`tel:` contact keep
+	 * their meaning; a relative address or a fragment leaves the label alone.
+	 */
+	private function fileLinkOrText(string $label, string $href): string
+	{
+		if ($this->policy !== null && !preg_match(self::FILE_HREF_PATTERN, $href))
+		{
+			return $label;
+		}
+
+		return self::linkOrText($label, $href);
 	}
 
 	/**
@@ -881,23 +1370,29 @@ final class HtmlToMarkdown
 			return '';
 		}
 
+		if ($this->policy !== null)
+		{
+			if (isset($this->repeatedImageSources[$src]) && trim($node->getAttribute('alt')) === '')
+			{
+				return '';
+			}
+
+			return $this->policy->image($src, $alt);
+		}
+
 		$suffix = BlockHtmlExtractor::positionQuerySuffix(
 			BlockHtmlExtractor::extractWidthPercent($node),
 			BlockHtmlExtractor::extractAlign($node),
 		);
 
-		// The <img>'s own file id is authoritative. Prefer the retina `data-fileid2x` when present -
-		// it is the highest-resolution managed copy, so avatars/photos import at the sharpest size
-		// ("максимального размера") rather than the down-scaled @1x. Landing lists a block's @2x files
-		// alongside the @1x ones, so a block with N images can expose 2N file ids; resolving straight
-		// from the attribute (and never advancing the positional cursor - both ids are excluded from
-		// the pool, see BlockMediaContext::forContent) keeps every card on its own picture.
-		$dataFileId = (int)$node->getAttribute('data-fileid2x');
-		if ($dataFileId <= 0)
-		{
-			$dataFileId = (int)$node->getAttribute('data-fileid');
-		}
-		if ($dataFileId > 0)
+		// The <img>'s own file id is authoritative ({@see BlockHtmlExtractor::imageFileId()}), the
+		// retina copy first, so avatars/photos import at the sharpest size rather than the down-scaled
+		// @1x. Landing lists a block's @2x files alongside the @1x ones, so a block with N images can
+		// expose 2N file ids; resolving straight from the attribute (and never advancing the positional
+		// cursor - both ids are excluded from the pool, see BlockMediaContext::forContent) keeps every
+		// card on its own picture.
+		$dataFileId = BlockHtmlExtractor::imageFileId($node);
+		if ($dataFileId !== null)
 		{
 			return '![' . $alt . '](' . LandingSource::ATTACHMENT_SCHEME . $dataFileId . $suffix . ')';
 		}
@@ -940,7 +1435,7 @@ final class HtmlToMarkdown
 			return "\n\n" . $src . "\n\n";
 		}
 
-		return self::linkOrText(self::escapeInlineMarkup($src), $src);
+		return $this->fileLinkOrText(self::escapeInlineMarkup($src), $src);
 	}
 
 	/**
@@ -975,7 +1470,7 @@ final class HtmlToMarkdown
 
 	/**
 	 * Landing inline CRM-form embed marker (`<div data-b24form="#crmForm{Inline|Popup}<id>">`): emit a
-	 * link carrying the `form:#...` binding scheme so {@see LandingSource::resolveBodyInternalLinks()}
+	 * link carrying the `form:#...` binding scheme so {@see BindingLinks::resolveBodyInternalLinks()}
 	 * can turn it into the form's public URL (or drop it to plain text when unresolvable). Bindings
 	 * that are not a recognizable `#crmForm{Inline|Popup}<id>` token are dropped - nothing to link to.
 	 */
@@ -991,7 +1486,7 @@ final class HtmlToMarkdown
 		if ($label === '')
 		{
 			// An empty label is not merely ugly here: the binding resolver matches a non-empty
-			// label only ({@see LandingSource::resolveBodyInternalLinks()}), so `[](form:#...)`
+			// label only ({@see BindingLinks::resolveBodyInternalLinks()}), so `[](form:#...)`
 			// would carry the raw binding href into the editor, which rejects it. Nothing to
 			// name it with, nothing to link - the same answer as for an unreadable binding.
 			return '';
@@ -1007,12 +1502,24 @@ final class HtmlToMarkdown
 		return in_array($class, $classes, true);
 	}
 
-	private function renderBlockquote(\DOMElement $node, int $listDepth, ?BlockMediaContext $media = null): string
+	private function renderBlockquote(\DOMElement $node, string $listIndent, ?BlockMediaContext $media = null): string
 	{
-		$inner = trim($this->renderNodes($node->childNodes, $listDepth, $media));
+		$inner = trim($this->renderNodes($node->childNodes, $listIndent, $media));
 		if ($inner === '')
 		{
 			return '';
+		}
+
+		if ($this->policy !== null)
+		{
+			// Every line gets the marker: what the quote makes is checked before it is made.
+			$this->checkFileLimits(strlen($inner) + 2 * (substr_count($inner, "\n") + 1));
+		}
+		if ($this->policy !== null && !str_contains($inner, '```'))
+		{
+			// The blocks of a file stand apart by blank lines of their own; one between two is enough. A code block
+			// keeps its blank lines.
+			$inner = preg_replace("/\n(?:[ \t]*\n)+/", "\n\n", $inner) ?? $inner;
 		}
 
 		$lines = preg_split("/\r?\n/", $inner) ?: [];
@@ -1052,13 +1559,17 @@ final class HtmlToMarkdown
 		return "\n\n```" . $language . "\n" . rtrim($inner, "\n") . "\n```\n\n";
 	}
 
-	private function renderList(\DOMElement $node, int $listDepth, bool $ordered, ?BlockMediaContext $media = null): string
+	private function renderList(
+		\DOMElement $node,
+		string $listIndent,
+		bool $ordered,
+		?BlockMediaContext $media = null,
+	): string
 	{
 		$marker = static fn(int $idx): string => $ordered ? ($idx . '.') : '-';
-		$indent = str_repeat('  ', $listDepth);
 
 		$lines = [];
-		$index = 1;
+		$index = $ordered ? $this->listStart($node) : 1;
 		foreach ($node->childNodes as $child)
 		{
 			if (!($child instanceof \DOMElement) || strtolower($child->nodeName) !== 'li')
@@ -1066,17 +1577,22 @@ final class HtmlToMarkdown
 				continue;
 			}
 
+			// The content of an item starts past its marker, and a nested list has to start there too:
+			// two spaces under `1.` leave the nested list outside the item, flattening the nesting.
+			$itemMarker = $marker($index) . ' ';
+			$itemIndent = $listIndent . str_repeat(' ', strlen($itemMarker));
 			$itemBody = '';
 			$nestedLists = '';
 			foreach ($child->childNodes as $grand)
 			{
 				if ($grand instanceof \DOMElement && in_array(strtolower($grand->nodeName), ['ul', 'ol'], true))
 				{
-					$nestedLists .= "\n" . $this->renderList($grand, $listDepth + 1, strtolower($grand->nodeName) === 'ol', $media);
+					$nestedLists .= "\n" . $this->renderList($grand, $itemIndent, strtolower($grand->nodeName) === 'ol', $media);
 				}
 				else
 				{
-					$itemBody .= $this->renderNode($grand, $listDepth + 1, $media);
+					$rendered = $this->renderNode($grand, $itemIndent, $media);
+					$this->append($itemBody, $grand, $rendered, $itemIndent);
 				}
 			}
 
@@ -1089,7 +1605,7 @@ final class HtmlToMarkdown
 			{
 				continue;
 			}
-			$lines[] = $indent . $marker($index) . ' ' . $itemBody . $nestedLists;
+			$lines[] = $listIndent . $itemMarker . $itemBody . $nestedLists;
 			$index++;
 		}
 
@@ -1098,7 +1614,22 @@ final class HtmlToMarkdown
 			return '';
 		}
 
-		return ($listDepth === 0 ? "\n\n" : "\n") . implode("\n", $lines) . ($listDepth === 0 ? "\n\n" : '');
+		return ($listIndent === '' ? "\n\n" : "\n") . implode("\n", $lines) . ($listIndent === '' ? "\n\n" : '');
+	}
+
+	/**
+	 * An imported file numbers an ordered list from its `start`, as a DOCX list continued after a paragraph
+	 * does; a landing block list is numbered from one, as before.
+	 */
+	private function listStart(\DOMElement $list): int
+	{
+		$start = trim($list->getAttribute('start'));
+		if ($this->policy === null || !preg_match(self::LIST_START_PATTERN, $start))
+		{
+			return 1;
+		}
+
+		return (int)$start;
 	}
 
 	private function getRawText(\DOMNode $node): string
@@ -1121,13 +1652,14 @@ final class HtmlToMarkdown
 
 	/**
 	 * Text as it stood in a text node, made safe to sit in markdown: an unresolved landing substitution
-	 * is dropped, whitespace runs are folded and every character markdown would read as markup is
+	 * is dropped (of a landing only: an imported file has none, and its `#year#` is the author's text), whitespace
+	 * runs are folded and every character markdown would read as markup is
 	 * escaped. Only text goes through here - a link target, the verbatim body of a code block and the
 	 * markup this class builds itself never do.
 	 */
 	private function escapeInline(string $text): string
 	{
-		if ($this->liveLinkDepth === 0)
+		if ($this->policy === null && $this->liveLinkDepth === 0)
 		{
 			$text = self::dropSubstitutions($text);
 		}
@@ -1157,6 +1689,12 @@ final class HtmlToMarkdown
 			}
 		}
 		$text = implode('', $parts);
+		if ($this->policy !== null)
+		{
+			// A tag or an autolink written as text: markdown reads it as markup, and the editor cuts a table
+			// cell at every `<br>` not behind a backslash. A bare `<` of `1 < 2` opens nothing and is left alone.
+			$text = preg_replace(self::TAG_START_PATTERN, '\\\\', $text) ?? $text;
+		}
 
 		// Heading, bullet, quote and ordered-list markers.
 		$text = preg_replace('/^([ \t]*)(#{1,6})(?=[ \t]|$)/mu', '$1\\\\$2', $text) ?? $text;

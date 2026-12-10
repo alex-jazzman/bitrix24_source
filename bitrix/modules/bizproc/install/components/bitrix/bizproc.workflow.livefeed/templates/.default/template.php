@@ -124,12 +124,6 @@ $jsDoInlineTask = function (array $props) use ($jsCallback, $cmpId)
 			<span class="bp-btn-panel-inner">
 			<? if ($task['IS_INLINE'] == 'Y'):
 				foreach ($task['BUTTONS'] as $control):
-					$isDecline =
-						$control['TARGET_USER_STATUS'] == CBPTaskUserStatus::No
-						|| $control['TARGET_USER_STATUS'] == CBPTaskUserStatus::Cancel
-					;
-					$class = $isDecline ? 'danger' : 'success';
-					$icon = $isDecline ? 'cancel' : 'done';
 					$props = [
 						'TASK_ID' => $task['ID'],
 						$control['NAME'] => $control['VALUE'],
@@ -137,8 +131,8 @@ $jsDoInlineTask = function (array $props) use ($jsCallback, $cmpId)
 					];
 					?>
 					<a href="#" onclick="<?= $jsDoInlineTask($props) ?>"
-						class="ui-btn ui-btn-<?= $class ?> ui-btn-icon-<?= $icon ?>"
-						><?= $control['TEXT'] ?>
+						class="<?= \Bitrix\Bizproc\UI\Helpers\TaskButtonAppearance::classes($control) ?>"
+						><?= \Bitrix\Bizproc\UI\Helpers\TaskTextDecoder::toHtml($control['TEXT']) ?>
 					</a>
 				<?php
 				endforeach;

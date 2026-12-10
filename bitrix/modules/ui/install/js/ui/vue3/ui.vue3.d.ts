@@ -211,6 +211,11 @@ declare global
 			>;
 
 			type Component = import('vue').Component;
+			type FunctionalComponent<
+				P = {},
+				E extends import('vue').EmitsOptions | Record<string, any[]> = {},
+				S extends Record<string, any> = any,
+			> = import('vue').FunctionalComponent<P, E, S>;
 			type ComponentOptions = import('vue').ComponentOptions;
 			type ComponentOptionsMixin = import('vue').ComponentOptionsMixin;
 			type ComponentPublicInstance = import('vue').ComponentPublicInstance;

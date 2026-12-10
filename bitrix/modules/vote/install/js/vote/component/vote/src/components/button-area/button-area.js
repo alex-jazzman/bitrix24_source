@@ -37,6 +37,10 @@ export const ButtonArea = {
 			type: Boolean,
 			default: false,
 		},
+		isOwnAnswerSelected: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: ['onClickVoteButton', 'showResults'],
 	computed:
@@ -57,7 +61,7 @@ export const ButtonArea = {
 				return ButtonType.showResults;
 			}
 
-			if (this.isMultipleQuestion && !this.isCompleted)
+			if ((this.isMultipleQuestion || this.isOwnAnswerSelected) && !this.isCompleted)
 			{
 				return ButtonType.vote;
 			}
@@ -67,6 +71,10 @@ export const ButtonArea = {
 		isBtnAvailableToVote(): boolean
 		{
 			return this.isBtnActive && this.buttonType === ButtonType.vote;
+		},
+		isVoteButtonInactive(): boolean
+		{
+			return this.buttonType === ButtonType.vote && !this.isBtnActive;
 		},
 		buttonClass(): string
 		{
@@ -83,7 +91,7 @@ export const ButtonArea = {
 		},
 		buttonText(): string
 		{
-			if (this.isUserVoted || !this.isMultipleQuestion || this.isCompleted)
+			if (this.isUserVoted || this.isCompleted || (!this.isMultipleQuestion && !this.isOwnAnswerSelected))
 			{
 				return this.summaryText;
 			}
@@ -107,12 +115,18 @@ export const ButtonArea = {
 				this.$emit('showResults');
 			}
 		},
+		focus(): void
+		{
+			this.$refs.button?.focus({ preventScroll: true });
+		},
 	},
 	template: `
 		<div class="vote-display-btn-wrapper">
 			<button class="vote-display-btn"
+					ref="button"
 					@click="handleButtonClick"
 					:class="[buttonClass, { '--active': isBtnAvailableToVote }]"
+					:aria-disabled="isVoteButtonInactive ? 'true' : null"
 					type="button"
 			>
 				{{ buttonText }}

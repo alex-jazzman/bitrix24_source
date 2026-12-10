@@ -1,0 +1,6 @@
+.bx-im-sidebar-scheduled-detail__container {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-xs);
+}

@@ -43,12 +43,13 @@ $APPLICATION->SetAdditionalCSS("/bitrix/js/tasks/css/tasks.css");
 
 $isV2Form = \Bitrix\Tasks\V2\FormV2Feature::isOn('miniform', (int)$arParams['GROUP_ID']);
 
-Extension::load([
+$extensions = [
 	'ui.design-tokens',
 	'ui.icon-set.main',
 	'ui.icon-set.actions',
 	'ui.fonts.opensans',
 	'ui.counter',
+	'ui.buttons',
 	'ui.entity-selector',
 	'ui.a11y',
 	'ui.icons.b24',
@@ -57,13 +58,16 @@ Extension::load([
 	'ui.tour',
 	'ui.hint',
 	'ui.system.chip',
+	'main.popup',
 	'tasks.task-model',
 	'pull.queuemanager',
 	'ui.stepprocessing',
 	'tasks.group-actions-stepper',
 	'tasks.flow.entity-selector',
 	'socialnetwork.common',
-]);
+];
+
+Extension::load($extensions);
 
 $timeManagerData = [];
 if (Loader::includeModule('intranet'))
@@ -343,10 +347,9 @@ $arResult['EXPORT_EXCEL_PARAMS'] = [
 		'EXPORT_AS' => 'EXCEL',
 		'EXPORT_STEP' => '100',
 		'COMPONENT_NAME' => $componentName,
-		'signedParameters' => \Bitrix\Main\Component\ParameterSigner::signParameters(
-			$componentName,
-			$componentParams
-		),
+		'signedParameters' => method_exists(\Bitrix\Tasks\Rest\Controllers\Export::class, 'signExportParameters')
+			? \Bitrix\Tasks\Rest\Controllers\Export::signExportParameters($componentName, $componentParams)
+			: \Bitrix\Main\Component\ParameterSigner::signParameters($componentName, $componentParams),
 	],
 	'optionsFields' => [
 		'updateMethod' => [
@@ -377,6 +380,9 @@ if (ProjectLimit::canTurnOnTrial())
 	BX.ready(
 		function() {
 			BX.Tasks.GridActions.gridId = '<?=$arParams['GRID_ID']?>';
+			// The field mode manager is registered by the filter component under the filter id, which is built
+			// by its own helper and is not the grid id by contract.
+			BX.Tasks.GridActions.filterId = '<?= CUtil::JSEscape($arParams['FILTER_ID']) ?>';
 			BX.Tasks.GridActions.defaultPresetId = '<?=$arResult['DEFAULT_PRESET_KEY']?>';
 			BX.Tasks.GridActions.tagsAreConverting = '<?=$tagsAreConverting?>';
 			BX.Tasks.GridActions.restrictions.project = {
@@ -394,6 +400,8 @@ if (ProjectLimit::canTurnOnTrial())
 				TASKS_LIST_ACTION_COPY_LINK_NOTIFICATION: '<?= GetMessageJS('TASKS_LIST_ACTION_COPY_LINK_NOTIFICATION') ?>',
 				TASKS_LIST_CRM_BIND_ERROR: '<?= GetMessageJS('TASKS_LIST_CRM_BIND_ERROR') ?>',
 				TASKS_LIST_CRM_BIND_RETRY: '<?= GetMessageJS('TASKS_LIST_CRM_BIND_RETRY') ?>',
+				TASKS_GRID_MEMBER_LIST_LOAD_ERROR: '<?= GetMessageJS('TASKS_GRID_MEMBER_LIST_LOAD_ERROR') ?>',
+				TASKS_GRID_MEMBER_LIST_LOAD_RETRY: '<?= GetMessageJS('TASKS_GRID_MEMBER_LIST_LOAD_RETRY') ?>',
 				TASKS_MARK: '<?=GetMessageJS('TASKS_JS_MARK_MSGVER_1')?>',
 				TASKS_MARK_NONE: '<?=GetMessageJS('TASKS_JS_MARK_NONE')?>',
 				TASKS_MARK_N: '<?=GetMessageJS('TASKS_JS_MARK_N')?>',
@@ -433,7 +441,12 @@ if (ProjectLimit::canTurnOnTrial())
 				'sorting' => $arResult['SORTING'],
 				'groupByGroups' => ($arResult['GROUP_BY_PROJECT'] ? 'true' : 'false'),
 				'groupBySubTasks' => ($arResult['GROUP_BY_SUBTASK'] ? 'true' : 'false'),
-				'taskList' => $arResult['LIST'],
+				// The client reads task ids only. MEMBERS carries whole user profiles (e-mail, department,
+				// CRM binding) hydrated for the server-side cells, and must not ride along to the browser.
+				'taskList' => array_map(
+					static fn (array $task): array => array_diff_key($task, ['MEMBERS' => true]),
+					$arResult['LIST']
+				),
 				'arParams' => $arParams,
 				'calendarSettings' => $arResult['CALENDAR_SETTINGS'],
 				'lastGroupId' => $arResult['LAST_GROUP_ID'],
@@ -452,6 +465,16 @@ if (ProjectLimit::canTurnOnTrial())
 				'currentUserId' => $userId,
 				'isNewUser' => $isNewUser,
 			])?>);
+
+			<?php
+			// Gate by the member column being registered in this grid at all: registration already folds in
+			// both the feature toggle and the list scope, while a gate by the columns currently shown would
+			// never re-run, since switching a column on reloads the grid through its own ajax. Search by id
+			// rather than by key: the collab scope strategy re-indexes the header list.
+			if (in_array('A', array_column($arResult['HEADERS'] ?? [], 'id'), true)) :
+			?>
+				BX.Tasks.MemberListPopup.init();
+			<?php endif; ?>
 
 			new BX.Tasks.Grid.Sorting({
 				gridId: '<?=$arParams['GRID_ID']?>',

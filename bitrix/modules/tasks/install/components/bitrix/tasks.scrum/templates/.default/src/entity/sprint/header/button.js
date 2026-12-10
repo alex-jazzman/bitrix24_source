@@ -3,6 +3,8 @@ import {EventEmitter} from 'main.core.events';
 
 import {Sprint} from '../sprint';
 
+import {initMouseHint} from './hint';
+
 export class Button extends EventEmitter
 {
 	constructor(sprint: Sprint)
@@ -25,16 +27,26 @@ export class Button extends EventEmitter
 			return this.node;
 		}
 
-		const disableUiClass = (this.isAccessDenied() ? 'ui-btn-disabled' : '');
+		const buttonText = this.getButtonText();
 
 		this.node = Tag.render`
-			<div
-				class="tasks-scrum__sprint--btn-run ${this.getUiClasses()} ${disableUiClass}"
-				title="${this.getButtonText()}"
+			<button
+				type="button"
+				class="tasks-scrum__sprint--btn-run ${this.getUiClasses()}"
+				aria-label="${buttonText}"
+				data-hint="${buttonText}"
+				data-hint-no-icon
+				data-hint-interactivity
+				data-role="${this.getDataRole()}"
+				data-testid="tasks-scrum-sprint-header-${this.getDataRole()}-btn"
 			>
-				<span class="tasks-scrum__sprint--btn-run-text">${this.getButtonText()}</span>
-			</div>
+				<span class="tasks-scrum__sprint--btn-run-text">${buttonText}</span>
+			</button>
 		`;
+
+		initMouseHint(this.node);
+
+		this.updateDisabledState();
 
 		Event.bind(this.node, 'click', this.onClick.bind(this));
 
@@ -48,7 +60,7 @@ export class Button extends EventEmitter
 
 	onClick()
 	{
-		if (this.disabled || this.isAccessDenied())
+		if (this.isDisabled())
 		{
 			return;
 		}
@@ -66,24 +78,42 @@ export class Button extends EventEmitter
 		return Loc.getMessage('TASKS_SCRUM_SPRINT_HEADER_BUTTON_' + this.sprint.getStatus().toUpperCase());
 	}
 
+	getDataRole(): string
+	{
+		return this.sprint.isActive() ? 'complete-sprint' : 'start-sprint';
+	}
+
 	disable()
 	{
 		this.disabled = true;
 
-		if (this.node)
-		{
-			Dom.addClass(this.node, 'ui-btn-disabled');
-		}
+		this.updateDisabledState();
 	}
 
 	unDisable()
 	{
 		this.disabled = false;
 
-		if (this.node && !this.isAccessDenied())
+		this.updateDisabledState();
+	}
+
+	updateDisabledState()
+	{
+		if (!this.node)
 		{
-			Dom.removeClass(this.node, 'ui-btn-disabled');
+			return;
 		}
+
+		const isDisabled = this.isDisabled();
+
+		Dom.toggleClass(this.node, 'ui-btn-disabled', isDisabled);
+		this.node.disabled = isDisabled;
+		Dom.attr(this.node, 'aria-disabled', isDisabled ? 'true' : null);
+	}
+
+	isDisabled(): boolean
+	{
+		return (this.disabled || this.isAccessDenied());
 	}
 
 	isAccessDenied(): boolean

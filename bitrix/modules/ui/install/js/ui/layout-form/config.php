@@ -9,9 +9,9 @@ return [
 	'js' => 'dist/layout-form.bundle.js',
 	'rel' => [
 		'main.core',
+		'main.core.events',
 		'ui.design-tokens',
 		'ui.forms',
-		'main.core.events',
 	],
 	'skip_core' => false,
 ];

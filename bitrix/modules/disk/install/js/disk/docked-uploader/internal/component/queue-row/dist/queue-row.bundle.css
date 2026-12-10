@@ -1,0 +1,153 @@
+.disk-docked-uploader-queue-row {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-xs);
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-md);
+	/* The progress layer goes under the content without lifting every child above it. */
+	position: relative;
+	isolation: isolate;
+}
+
+.disk-docked-uploader-queue-row.--success {
+	background: linear-gradient(90deg, var(--ui-color-accent-soft-green-3), var(--ui-color-accent-soft-green-2));
+}
+
+.disk-docked-uploader-queue-row.--error {
+	background: linear-gradient(90deg, var(--ui-color-accent-soft-red-3), var(--ui-color-accent-soft-red-1));
+}
+
+.disk-docked-uploader-queue-row.--warning {
+	background: linear-gradient(90deg, var(--ui-color-accent-soft-orange-3), var(--ui-color-accent-soft-orange-1));
+}
+
+/* The byte progress of the file fills the row from its left edge. The layer sits inside the
+   border, so its corners follow the row radius less the border. */
+.disk-docked-uploader-queue-row__progress {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: calc(var(--ui-border-radius-md) - 1px);
+	overflow: hidden;
+}
+
+.disk-docked-uploader-queue-row__progress-fill {
+	height: 100%;
+	background: linear-gradient(90deg, var(--ui-color-accent-soft-blue-3), var(--ui-color-accent-soft-blue-1));
+	transition: width
+		var(--disk-docked-uploader-progress-duration, 600ms)
+		var(--disk-docked-uploader-progress-easing, ease-out);
+}
+
+.disk-docked-uploader-queue-row__glyph {
+	flex-shrink: 0;
+}
+
+.disk-docked-uploader-queue-row__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-none);
+	flex-grow: 1;
+	min-width: 0;
+}
+
+.disk-docked-uploader-queue-row__meta {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.disk-docked-uploader-queue-row__name {
+	overflow: hidden;
+	min-width: 0;
+}
+
+/* The name is cut in the middle (QA 257447): the head shrinks with an ellipsis, the tail with
+   the extension never does - the same layout as the file name of the Disk delete confirmation. */
+.disk-docked-uploader-queue-row__name-text {
+	display: flex;
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.disk-docked-uploader-queue-row__name-head {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.disk-docked-uploader-queue-row__name-tail {
+	flex: 0 0 auto;
+	max-width: 100%;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.disk-docked-uploader-queue-row__size {
+	flex-shrink: 0;
+}
+
+.disk-docked-uploader-queue-row__state {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+/* A link by affordance, a button by role: it opens a popup and navigates nowhere. */
+.disk-docked-uploader-queue-row__details {
+	flex-shrink: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	cursor: pointer;
+	transition: color 200ms ease;
+}
+
+/* Two classes on purpose: the typography component paints its own text color, and this
+   rule has to outweigh it without reaching into the design system's own class. */
+.disk-docked-uploader-queue-row__details .disk-docked-uploader-queue-row__details-text {
+	color: var(--ui-color-accent-main-link);
+}
+
+.disk-docked-uploader-queue-row__details:hover .disk-docked-uploader-queue-row__details-text {
+	text-decoration: underline;
+}
+
+.disk-docked-uploader-queue-row__details:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/* Rows in trouble carry no status glyph on screen: the tint of the row and its wording say it.
+   The glyph stays in the markup for the acceptance checks of AC-003. */
+.disk-docked-uploader-queue-row__state-icon.--hidden {
+	display: none;
+}
+
+/* The label is a box of its own: an inline wrapper would take the taller line of the row and
+   spread a wrapped label apart; as a flex container it keeps the line of the typography. */
+.disk-docked-uploader-queue-row__state-label {
+	display: flex;
+	min-width: 0;
+}
+
+/* Held back when the space ran out: nothing was sent, so the glyph of the file is faded, and
+   the reason is written in a soft alert - softer than a failure of the file itself. */
+.disk-docked-uploader-queue-row.--blocked .disk-docked-uploader-queue-row__glyph {
+	opacity: var(--ui-opacity-50);
+}
+
+.disk-docked-uploader-queue-row.--blocked .disk-docked-uploader-queue-row__state-label .disk-docked-uploader-text {
+	color: var(--ui-color-accent-main-alert);
+	opacity: var(--ui-opacity-70);
+}

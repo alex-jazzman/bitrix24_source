@@ -52,6 +52,9 @@ export class ApplicationInternalizer implements Transformer<Options, Readonly<Op
 				? externalSource.isSaveAccessRightsList
 				: false,
 			moduleId: Type.isString(externalSource.moduleId) ? externalSource.moduleId : '',
+			isUserGroupManagementDisabled: Type.isBoolean(externalSource.isUserGroupManagementDisabled)
+				? externalSource.isUserGroupManagementDisabled
+				: false,
 		});
 	}
 

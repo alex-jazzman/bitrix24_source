@@ -10,6 +10,7 @@ use Bitrix\Note\Internal\Access\Service\DocumentAccessService;
 use Bitrix\Note\Internal\Model\DocumentAccessTable;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
+use Bitrix\Note\Internal\Service\Search\SearchCache;
 
 /**
  * Reconciles the derived ACL rows of a source document R against R's CURRENT
@@ -243,6 +244,7 @@ class SubtreeAclReconciler
 		foreach (array_chunk($sourceIds, self::ID_CHUNK) as $chunk)
 		{
 			DocumentAccessTable::deleteByFilter(['@SOURCE_DOCUMENT_ID' => $chunk]);
+			SearchCache::invalidateWindows();
 		}
 	}
 
@@ -264,28 +266,47 @@ class SubtreeAclReconciler
 			return false;
 		}
 
-		$coveringSources = $this->collectCoveringSourceIdsUnderParent($targetParentId);
-		if (empty($coveringSources))
-		{
-			return false;
-		}
+		$coveringLevels = $this->coveringLevelsUnderParent($targetParentId);
 
-		// subject => the strongest positive level the covering sources would push down.
+		return !empty($coveringLevels) && $this->gainsAccess($subtreeIds, $coveringLevels);
+	}
+
+	/**
+	 * What the subtree shares above a node placed directly under $parentId would push down to it - the part of
+	 * {@see movementEscalatesAccess()} that does not depend on what moves, for a set move to read once.
+	 *
+	 * @return array<string, int> subject code => the strongest positive level; empty when nothing covers
+	 */
+	public function coveringLevelsUnderParent(?int $parentId): array
+	{
 		$coveringLevels = [];
-		foreach ($coveringSources as $sourceId)
+		foreach ($this->collectCoveringSourceIdsUnderParent($parentId) as $sourceId)
 		{
 			foreach ($this->loadTarget($sourceId) as $subjectCode => $level)
 			{
 				$coveringLevels[$subjectCode] = max($coveringLevels[$subjectCode] ?? 0, $level);
 			}
 		}
-		if (empty($coveringLevels))
+
+		return $coveringLevels;
+	}
+
+	/**
+	 * Whether any of the nodes would get more than it effectively has from the levels given by
+	 * {@see coveringLevelsUnderParent()}. Each node is judged on its own, so a set may be asked in portions.
+	 *
+	 * @param int[] $subtreeIds
+	 * @param array<string, int> $coveringLevels
+	 */
+	public function gainsAccess(array $subtreeIds, array $coveringLevels): bool
+	{
+		$subtreeIds = $this->normalizeIds($subtreeIds);
+		if (empty($subtreeIds) || empty($coveringLevels))
 		{
 			return false;
 		}
 
-		$subjects = array_keys($coveringLevels);
-		$rowsByNodeSubject = $this->loadEffectiveRows($subtreeIds, $subjects);
+		$rowsByNodeSubject = $this->loadEffectiveRows($subtreeIds, array_keys($coveringLevels));
 
 		foreach ($coveringLevels as $subjectCode => $coveringLevel)
 		{
@@ -505,6 +526,7 @@ class SubtreeAclReconciler
 					'=SOURCE_DOCUMENT_ID' => $sourceId,
 					'@DOCUMENT_ID' => $chunk,
 				]);
+				SearchCache::invalidateWindows();
 			}
 		}
 	}
@@ -687,6 +709,7 @@ class SubtreeAclReconciler
 				'!=DOCUMENT_ID' => $rootId,
 				'@SUBJECT_CODE' => $chunk,
 			]);
+			SearchCache::invalidateWindows();
 		}
 	}
 
@@ -725,6 +748,7 @@ class SubtreeAclReconciler
 		foreach (array_chunk($ids, self::ID_CHUNK) as $chunk)
 		{
 			DocumentAccessTable::updateMulti($chunk, ['LEVEL' => $targetLevel], true);
+			SearchCache::invalidateWindows();
 		}
 	}
 
@@ -791,6 +815,7 @@ class SubtreeAclReconciler
 		if ($sql !== '')
 		{
 			$connection->queryExecute($sql);
+			SearchCache::invalidateWindows();
 		}
 	}
 

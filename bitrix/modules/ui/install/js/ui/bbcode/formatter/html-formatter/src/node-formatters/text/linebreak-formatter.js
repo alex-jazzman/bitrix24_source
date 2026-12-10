@@ -2,7 +2,8 @@ import { NodeFormatter, type NodeFormatterOptions, type ConvertCallbackOptions }
 
 export class LinebreakNodeFormatter extends NodeFormatter
 {
-	constructor(options: NodeFormatterOptions = {}) {
+	constructor(options: NodeFormatterOptions = {})
+	{
 		super({
 			name: '#linebreak',
 			convert({ node }: ConvertCallbackOptions): Text | HTMLBRElement {

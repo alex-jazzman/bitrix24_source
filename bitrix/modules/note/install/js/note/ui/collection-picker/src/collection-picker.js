@@ -1,8 +1,15 @@
-import { Loc, Tag, Type } from 'main.core';
+import { Dom, Event, Loc, Tag, Type } from 'main.core';
 import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
 import { TagSelector } from 'ui.entity-selector';
 import { Dialog } from 'ui.system.dialog';
 import { NoteThemeContext } from 'note.ui.theme-context';
+
+// The application root sets note-mobile from the server flag or the window width (note-app.js);
+// it names the layout of the page, never the mobile application.
+function isMobileLayout(): boolean
+{
+	return Dom.hasClass(document.documentElement, 'note-mobile');
+}
 
 const ENTITY_ID = 'note-collection';
 
@@ -20,7 +27,73 @@ export type CollectionSelectorOptions = {
 	// Fired whenever the tag selection changes (add/remove/clear). Lets the host
 	// dialog keep its confirm button state in sync with the current selection.
 	onSelectionChange?: () => void,
+	// Shown as chosen from the start. The caller knows both the id and the title, so nothing is
+	// requested to draw it.
+	preselectedCollection?: { id: number, title: string } | null,
 };
+
+export type CollectionDialogOptionsParams = {
+	width?: number,
+	height?: number,
+	showAvatars?: boolean,
+	accessLevel?: 'view' | 'manage',
+	allowCreateItem?: boolean,
+	createFooterLabel?: string,
+	events?: { [string]: Function },
+	preselectedCollection?: { id: number, title: string } | null,
+};
+
+/**
+ * Options of the entity dialog behind the selector. A preselected collection is read from the server like
+ * any other item: its caption, icon and access come from the provider, not from the caller.
+ */
+export function buildCollectionDialogOptions(params: CollectionDialogOptionsParams = {}): Object
+{
+	const allowCreateItem = params?.allowCreateItem === true;
+	const options: Object = {
+		width: params?.width,
+		height: params?.height,
+		showAvatars: params?.showAvatars === true,
+		popupOptions: {
+			// Marker lets mobile.css trim this dropdown's width so its right edge lines up
+			// with the input; the left tab-rail gutter of the EntitySelector search rail is
+			// kept (inherited from the shared :has(.ui-selector-dialog) rule).
+			className: `${NoteThemeContext.getDesignSystemContext()} note-collection-picker-dropdown`,
+		},
+		entities: [
+			{
+				id: ENTITY_ID,
+				dynamicLoad: true,
+				dynamicSearch: true,
+				options: { accessLevel: params?.accessLevel === 'view' ? 'view' : 'manage' },
+			},
+		],
+		recentTabOptions: allowCreateItem
+			? undefined
+			: {
+				stubOptions: {
+					title: Loc.getMessage('UI_SELECTOR_SEARCH_STUB_TITLE') || '',
+				},
+			},
+		searchOptions: allowCreateItem
+			? {
+				allowCreateItem: true,
+				footerOptions: {
+					label: String(params?.createFooterLabel || ''),
+				},
+			}
+			: undefined,
+		events: params?.events,
+	};
+
+	const preselectedId = Number(params?.preselectedCollection?.id);
+	if (Number.isInteger(preselectedId) && preselectedId > 0)
+	{
+		options.preselectedItems = [[ENTITY_ID, preselectedId]];
+	}
+
+	return options;
+}
 
 export type CollectionSelector = {
 	node: HTMLElement,
@@ -47,6 +120,7 @@ export function createCollectionSelector(options: CollectionSelectorOptions = {}
 	const confirmAfterCreate = Boolean(options?.confirmAfterCreate);
 	const showAvatars = Boolean(options?.showAvatars);
 	const onSelectionChange = Type.isFunction(options?.onSelectionChange) ? options.onSelectionChange : () => {};
+	const preselectedCollection = options?.preselectedCollection ?? null;
 
 	const node = Tag.render`
 		<div
@@ -63,7 +137,7 @@ export function createCollectionSelector(options: CollectionSelectorOptions = {}
 			return;
 		}
 
-		const isMobile = document.documentElement.classList.contains('note-mobile');
+		const isMobile = isMobileLayout();
 		const targetWidth = node.offsetWidth || 432;
 
 		const dialogEvents: { [string]: Function } = {
@@ -130,41 +204,16 @@ export function createCollectionSelector(options: CollectionSelectorOptions = {}
 			multiple: false,
 			tagLimit: 1,
 			placeholder,
-			dialogOptions: {
+			dialogOptions: buildCollectionDialogOptions({
 				width: targetWidth,
 				height: isMobile ? mobileDropdownHeight : desktopDropdownHeight,
 				showAvatars,
-				popupOptions: {
-					// Marker lets mobile.css trim this dropdown's width so its right edge lines up
-					// with the input; the left tab-rail gutter of the EntitySelector search rail is
-					// kept (inherited from the shared :has(.ui-selector-dialog) rule).
-					className: `${NoteThemeContext.getDesignSystemContext()} note-collection-picker-dropdown`,
-				},
-				entities: [
-					{
-						id: ENTITY_ID,
-						dynamicLoad: true,
-						dynamicSearch: true,
-						options: { accessLevel },
-					},
-				],
-				recentTabOptions: allowCreateItem
-					? undefined
-					: {
-						stubOptions: {
-							title: Loc.getMessage('UI_SELECTOR_SEARCH_STUB_TITLE') || '',
-						},
-					},
-				searchOptions: allowCreateItem
-					? {
-						allowCreateItem: true,
-						footerOptions: {
-							label: createFooterLabel,
-						},
-					}
-					: undefined,
+				accessLevel,
+				allowCreateItem,
+				createFooterLabel,
 				events: dialogEvents,
-			},
+				preselectedCollection,
+			}),
 			events: {
 				onAfterTagAdd: () => onSelectionChange(),
 				onAfterTagRemove: () => onSelectionChange(),
@@ -175,6 +224,12 @@ export function createCollectionSelector(options: CollectionSelectorOptions = {}
 		NoteThemeContext.applyToTagSelector(selector);
 		selector.renderTo(node);
 		node.dataset.testid = 'note-collection-picker-selector';
+
+		// The preselected tag arrives before rendering, when the add caption is not refreshed yet.
+		if (selector.getTags().length > 0)
+		{
+			selector.toggleAddButtonCaption();
+		}
 
 		const entityDialog = Type.isFunction(selector.getDialog) ? selector.getDialog() : null;
 		if (entityDialog)
@@ -267,6 +322,8 @@ export type CollectionPickerOptions = {
 	// Keeps the picker open with the created collection selected.
 	confirmAfterCreate?: boolean,
 	mobileDropdownHeight?: number,
+	// Aborting closes the picker the way its cancel button does.
+	signal?: AbortSignal,
 };
 
 /**
@@ -286,6 +343,12 @@ export function openCollectionPicker(options: CollectionPickerOptions = {}): Pro
 	const onCreateCollection = Type.isFunction(options?.onCreateCollection) ? options.onCreateCollection : null;
 	const confirmAfterCreate = Boolean(options?.confirmAfterCreate);
 	const mobileDropdownHeight = Number(options?.mobileDropdownHeight) || 280;
+	const signal = options?.signal ?? null;
+
+	if (signal?.aborted)
+	{
+		return Promise.resolve(null);
+	}
 
 	return new Promise((resolve) => {
 		let isResolved = false;
@@ -398,11 +461,18 @@ export function openCollectionPicker(options: CollectionPickerOptions = {}): Pro
 					updatePrimaryState();
 				},
 				onHide: () => {
+					Event.unbind(signal, 'abort', onAbort);
 					picker.destroy();
 					finish(null);
 				},
 			},
 		});
+
+		const onAbort = () => {
+			finish(null);
+			dialog.hide();
+		};
+		Event.bind(signal, 'abort', onAbort);
 
 		NoteThemeContext.themeDialog(dialog, content);
 		dialog.show();

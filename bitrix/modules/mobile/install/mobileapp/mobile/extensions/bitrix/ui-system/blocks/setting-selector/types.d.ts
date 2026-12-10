@@ -49,6 +49,7 @@ interface SettingSelectorProps
 	switcherSize?: BaseEnum;
 	/** Shown below the title and the subtitle. */
 	additionalContent?: LayoutComponent<Record<string, unknown>, Record<string, unknown>>;
+	leftContent?: LayoutComponent<Record<string, unknown>, Record<string, unknown>>;
 	style?: Partial<ElementStyle>;
 	/** Takes the state of the switch, and of the row itself in the other modes. */
 	onClick?: (checked: boolean) => void;

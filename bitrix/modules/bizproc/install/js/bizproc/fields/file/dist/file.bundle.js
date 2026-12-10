@@ -7,6 +7,16 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 
 	const UPLOADER_CONTROLLER = 'bizproc.fileUploader.automationFieldUploaderController';
 	const DROP_INPUT_SELECTOR = 'input.ui-tile-uploader-drop-input';
+	const FileSizeLabel = {
+		name: 'BizprocFieldsFileSize',
+		props: {
+			item: {
+				type: Object,
+				required: true
+			}
+		},
+		template: '<span class="bizproc-fields-file__size">{{ item.sizeFormatted }}</span>'
+	};
 	const FileTileWidget = ui_uploader_tileWidget.TileWidget;
 	class FileField extends bizproc_fields.BaseField {
 		#widget = null;
@@ -83,18 +93,11 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 				root,
 				valueNode: hiddenFields,
 				namedNode: controlNode,
-				expressionNode: expressionControl.input,
-				insertAnchor: expressionControl.input
+				expressionNode: expressionControl.input
 			};
 		}
 		supportsExpressionMode() {
 			return true;
-		}
-		getValueModeLabels() {
-			return {
-				...super.getValueModeLabels(),
-				value: main_core.Loc.getMessage('BIZPROC_FIELDS_FILE_VALUE_MODE_FILE') ?? ''
-			};
 		}
 		onValueModeChanged(mode) {
 			this.#applySubmitState(mode);
@@ -208,7 +211,12 @@ this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {};
 			const readOnly = this.isReadOnly();
 			return {
 				readonly: readOnly,
-				hideDropArea: readOnly
+				hideDropArea: readOnly,
+				compact: true,
+				showItemMenuButton: false,
+				slots: {
+					[ui_uploader_tileWidget.TileWidgetSlot.ITEM_EXTRA_ACTION]: FileSizeLabel
+				}
 			};
 		}
 		#handleFileComplete(event, releaseFlag) {

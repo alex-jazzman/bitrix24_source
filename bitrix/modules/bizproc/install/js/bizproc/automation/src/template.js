@@ -19,11 +19,17 @@ import { UserOptions } from './user-options';
 import { ViewMode } from './view-mode';
 import { Helper } from './helper';
 import { HelpHint } from './help-hint';
+import {
+	createCardControlButton,
+	removeCardControlsFromTabOrder,
+	restoreCardControlsTabOrder,
+} from './card-control';
 import { DelayInterval } from 'bizproc.condition';
 import { Popup } from 'main.popup';
 
 import 'ui.hint';
 import showExecutionQueuePopup from './views/execution-queue-popup';
+import { labelSettingsFields } from './settings-field-labels';
 
 export class Template extends EventEmitter
 {
@@ -41,6 +47,7 @@ export class Template extends EventEmitter
 
 	#templateContainerNode: Element;
 	#templateNode: ?Element;
+	#searchMismatch: boolean = false;
 	#listNode: Element | undefined;
 	#buttonsNode: Element | undefined;
 	#robotAddControlMouseMoveHandler: ?(MouseEvent) => void;
@@ -120,10 +127,18 @@ export class Template extends EventEmitter
 			this.#listNode = this.#templateNode.querySelector('[data-role="robot-list"]');
 			this.#buttonsNode = this.#templateNode.querySelector('[data-role="buttons"]');
 
+			// initButtons replaces the template node of an external modified template with its locker card
+			const stageNode = this.#templateNode;
+
 			this.initRobots();
 			this.initButtons();
 
-			if (!this.isExternalModified() && this.canEdit())
+			const acceptsRobots = this.#acceptsRobots();
+
+			// TARGET-01: the stage announces on its node whether it takes a robot from another stage
+			Dom.attr(stageNode, 'data-accepts-robots', acceptsRobots ? 'Y' : null);
+
+			if (acceptsRobots)
 			{
 				// register DD
 				jsDD.registerDest(this.#templateNode, 10);
@@ -159,6 +174,16 @@ export class Template extends EventEmitter
 	canEdit(): boolean
 	{
 		return this.#context.canEdit;
+	}
+
+	/**
+	 * TARGET-01: the single criterion of a stage taking a robot from another stage. A drag
+	 * registers its drop zone by it, and the move item of the robot actions menu offers a stage
+	 * by the mark this criterion leaves on the stage node.
+	 */
+	#acceptsRobots(): boolean
+	{
+		return !this.isExternalModified() && this.canEdit();
 	}
 
 	initRobots()
@@ -302,6 +327,8 @@ export class Template extends EventEmitter
 			if (this.isExternalModified())
 			{
 				Dom.addClass(this.#listNode, '--locked-node');
+				// the template node of an external modified template is the locker card itself
+				removeCardControlsFromTabOrder(this.#templateNode);
 			}
 			else
 			{
@@ -328,6 +355,7 @@ export class Template extends EventEmitter
 			if (this.isExternalModified())
 			{
 				Dom.removeClass(this.#listNode, '--locked-node');
+				restoreCardControlsTabOrder(this.#templateNode);
 			}
 			else
 			{
@@ -651,13 +679,14 @@ export class Template extends EventEmitter
 			return;
 		}
 
-		const manageButton = Tag.render`
-			<a class="bizproc-automation-robot-btn-set" target="_top" style="cursor: pointer">
-				${Loc.getMessage('BIZPROC_AUTOMATION_CMP_MANAGE_ROBOTS_1')}
-			</a>
-		`;
-		Event.bind(manageButton, 'click', (event) => {
-			event.preventDefault();
+		const manageButton = createCardControlButton({
+			role: 'automation-manage-mode-button',
+			className: 'bizproc-automation-robot-btn-set',
+			ariaLabel: null,
+			content: Loc.getMessage('BIZPROC_AUTOMATION_CMP_MANAGE_ROBOTS_1'),
+			isDisabled: !this.canEdit(),
+		});
+		Event.bind(manageButton, 'click', () => {
 			this.onManageModeButtonClick(manageButton);
 		});
 
@@ -816,11 +845,20 @@ export class Template extends EventEmitter
 
 		if (this.#viewMode.isEdit())
 		{
-			const settingsBtn = Tag.render`
-				<div class="bizproc-automation-robot-btn-settings">
-					${Loc.getMessage('BIZPROC_AUTOMATION_CMP_EDIT')}
-				</div>
-			`;
+			const settingsBtn = createCardControlButton({
+				role: 'external-locker-edit',
+				className: 'bizproc-automation-robot-btn-settings',
+				ariaLabel: Loc.getMessage('BIZPROC_AUTOMATION_EXTERNAL_LOCKER_EDIT_BUTTON_ARIA'),
+				content: Loc.getMessage('BIZPROC_AUTOMATION_CMP_EDIT'),
+				isDisabled: !this.canEdit(),
+			});
+			Event.bind(settingsBtn, 'click', (event) => {
+				event.stopPropagation();
+				if (!this.#viewMode.isManage())
+				{
+					this.onExternalEditTemplateButtonClick(settingsBtn);
+				}
+			});
 			Event.bind(root, 'click', (event) => {
 				event.stopPropagation();
 				if (!this.#viewMode.isManage())
@@ -830,7 +868,12 @@ export class Template extends EventEmitter
 			});
 			Dom.append(settingsBtn, root);
 
-			const deleteBtn = Tag.render`<span class="bizproc-automation-robot-btn-delete"></span>`;
+			const deleteBtn = createCardControlButton({
+				role: 'external-locker-reset',
+				className: 'bizproc-automation-robot-btn-delete',
+				ariaLabel: Loc.getMessage('BIZPROC_AUTOMATION_EXTERNAL_LOCKER_RESET_BUTTON_ARIA'),
+				isDisabled: !this.canEdit(),
+			});
 			Event.bind(deleteBtn, 'click', (event) => {
 				event.stopPropagation();
 				if (!this.#viewMode.isManage())
@@ -838,11 +881,14 @@ export class Template extends EventEmitter
 					this.onUnsetExternalModifiedClick(deleteBtn);
 				}
 			});
-			Dom.append(deleteBtn, root.lastChild);
+			// not into `root.lastChild`: that is the edit control, and a button inside a button is
+			// invalid. The delete control is positioned against the card either way.
+			Dom.append(deleteBtn, root);
 		}
 
 		Dom.append(root, this.#listNode);
 		this.#templateNode = root;
+		this.#applySearchMismatch();
 	}
 
 	onSearch(event: BaseEvent)
@@ -859,11 +905,24 @@ export class Template extends EventEmitter
 
 	onExternalModifiedSearch(event)
 	{
-		if (this.#templateNode)
+		this.#searchMismatch = Type.isStringFilled(event.getData().queryString);
+		this.#applySearchMismatch();
+	}
+
+	/**
+	 * A card filtered out by the search is dimmed by a class and taken out of the tab order and of
+	 * the accessibility tree by `inert`. The state belongs to the template, not to the node:
+	 * createExternalLocker builds a new card and would otherwise bring it back into both.
+	 */
+	#applySearchMismatch(): void
+	{
+		if (!this.#templateNode)
 		{
-			const query = event.getData().queryString;
-			Dom[query ? 'addClass' : 'removeClass'](this.#templateNode, '--search-mismatch');
+			return;
 		}
+
+		Dom[this.#searchMismatch ? 'addClass' : 'removeClass'](this.#templateNode, '--search-mismatch');
+		Dom.attr(this.#templateNode, 'inert', this.#searchMismatch ? true : null);
 	}
 
 	onExternalEditTemplateButtonClick(button)
@@ -910,7 +969,14 @@ export class Template extends EventEmitter
 
 	openBizprocEditor(templateId)
 	{
-		top.window.location.href = this.#context.bizprocEditorUrl.replace('#ID#', templateId);
+		top.window.location.href = this.getBizprocEditorUrl(templateId);
+	}
+
+	getBizprocEditorUrl(templateId: number): string
+	{
+		const url = this.#context.bizprocEditorUrl.replace('#ID#', templateId);
+
+		return `${url}${url.includes('?') ? '&' : '?'}from=robots`;
 	}
 
 	addRobot(robotData, callback)
@@ -1078,7 +1144,7 @@ export class Template extends EventEmitter
 
 		const formName = 'bizproc_automation_robot_dialog';
 		const form = Tag.render`
-			<form name="${formName}">
+			<form name="${formName}" class="bizproc-automation-settings-form">
 				${this.#renderExecutionQueue(robot)}
 				${this.renderDelaySettings(robot)}
 				${this.renderConditionSettings(robot)}
@@ -1172,35 +1238,14 @@ export class Template extends EventEmitter
 			}
 		}
 
-		let robotTitle = Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SETTINGS_TITLE');
-		let descriptionTitle = Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SETTINGS_TITLE');
-
-		if (robot.hasTitle())
-		{
-			robotTitle = robot.getTitle();
-			descriptionTitle = robot.getDescriptionTitle();
-
-			if (descriptionTitle === 'untitled')
-			{
-				descriptionTitle = robotTitle;
-			}
-		}
-
-		const titleBarContent = Tag.render`
-			<div class="popup-window-titlebar-text bizproc-automation-robot-settings-popup-titlebar">
-				<span class="bizproc-automation-robot-settings-popup-titlebar-text">${Text.encode(robotTitle)}</span>
-				<div class="ui-hint">
-					<span class="ui-hint-icon" data-text="${Text.encode(descriptionTitle)}"></span>
-				</div>
-			</div>
-		`;
-		HelpHint.bindAll(titleBarContent);
+		const { titleBarTextId, titleBarContent } = this.#renderRobotSettingsTitleBar(robot);
 
 		const popup = new Popup({
 			id: Helper.generateUniqueId(),
 			bindElement: null,
 			content: form,
 			closeByEsc: true,
+			ariaLabelledBy: titleBarTextId,
 			buttons: [
 				new SaveButton({
 					onclick: (button: BaseButton) => {
@@ -1235,6 +1280,9 @@ export class Template extends EventEmitter
 			resizable: true,
 			closeIcon: true,
 			events: {
+				onAfterPopupShow: () => {
+					labelSettingsFields(form);
+				},
 				onPopupClose: () => {
 					Designer.getInstance().setRobotSettingsDialog(null);
 					this.destroyRobotSettingsControls();
@@ -1261,6 +1309,39 @@ export class Template extends EventEmitter
 		popup.show();
 	}
 
+	#renderRobotSettingsTitleBar(robot: Robot): { titleBarTextId: string, titleBarContent: HTMLElement }
+	{
+		let robotTitle = Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SETTINGS_TITLE');
+		let descriptionTitle = Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_SETTINGS_TITLE');
+
+		if (robot.hasTitle())
+		{
+			robotTitle = robot.getTitle();
+			descriptionTitle = robot.getDescriptionTitle();
+
+			if (descriptionTitle === 'untitled')
+			{
+				descriptionTitle = robotTitle;
+			}
+		}
+
+		const titleBarTextId = `${Helper.generateUniqueId()}-robot-settings-title`;
+		const titleBarContent = Tag.render`
+			<div class="popup-window-titlebar-text bizproc-automation-robot-settings-popup-titlebar">
+				<span
+					id="${titleBarTextId}"
+					class="bizproc-automation-robot-settings-popup-titlebar-text"
+				>${Text.encode(robotTitle)}</span>
+				<div class="ui-hint">
+					<span class="ui-hint-icon" data-text="${Text.encode(descriptionTitle)}"></span>
+				</div>
+			</div>
+		`;
+		HelpHint.bindAll(titleBarContent);
+
+		return { titleBarTextId, titleBarContent };
+	}
+
 	initRobotSettingsControls(robot, node)
 	{
 		if (!Type.isArray(this.robotSettingsControls))
@@ -1273,6 +1354,16 @@ export class Template extends EventEmitter
 		{
 			this.initRobotSettingsControl(robot, controlNode);
 		}
+
+		labelSettingsFields(node, { relabelOnInsert: !this.#isLabelledOnPopupShow(node) });
+	}
+
+	// The settings popup labels its whole form once it is shown.
+	#isLabelledOnPopupShow(node: HTMLElement): boolean
+	{
+		const dialog = Designer.getInstance().getRobotSettingsDialog();
+
+		return Boolean(dialog?.form?.contains(node)) && !dialog.popup?.isShown();
 	}
 
 	initRobotSettingsControl(robot, controlNode)
@@ -1619,15 +1710,25 @@ export class Template extends EventEmitter
 				: Loc.getMessage('BIZPROC_JS_AUTOMATION_EXECUTION_QUEUE_PARALLEL_TITLE')
 		);
 		const value = robot.isExecuteAfterPrevious() ? '1' : '0';
+		const titleId = Helper.generateUniqueId();
+		const buttonId = Helper.generateUniqueId();
 
 		const { root, executionQueueLink, input } = Tag.render`
 			<div class="bizproc-automation-popup-settings">
 				<div class="bizproc-automation-popup-settings-block">
-					<span class="bizproc-automation-popup-settings-title">
+					<span id="${titleId}" class="bizproc-automation-popup-settings-title">
 						${Loc.getMessage('BIZPROC_JS_AUTOMATION_EXECUTION_QUEUE_TITLE')}
 					</span>
 					<span class="bizproc-automation-popup-settings-link-wrapper">
-						<a ref="executionQueueLink" class="bizproc-automation-popup-settings-link">${title}</a>
+						<button
+							ref="executionQueueLink"
+							type="button"
+							id="${buttonId}"
+							class="bizproc-automation-popup-settings-link --padded-inset-ring"
+							aria-haspopup="dialog"
+							aria-labelledby="${titleId} ${buttonId}"
+							data-testid="bizproc-automation-execution-queue"
+						>${title}</button>
 					</span>
 					<input ref="input" type="hidden" value="${value}" name="execute_after_previous"/>
 				</div>

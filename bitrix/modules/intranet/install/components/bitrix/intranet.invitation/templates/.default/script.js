@@ -144,13 +144,14 @@ this.BX.Intranet = this.BX.Intranet || {};
 	function getFieldErrorMessageId(inputId) {
 		return `${inputId}-summary-error`;
 	}
-	function syncFieldErrorMessage(inputId, message, announce = true) {
+	function syncFieldErrorMessage(inputId, message, announce = true, link = null) {
 		const id = getFieldErrorMessageId(inputId);
 		const eventName = main_core.Type.isStringFilled(message) ? SHOW_FIELD_ERROR_EVENT : HIDE_FIELD_ERROR_EVENT;
 		main_core_events.EventEmitter.emit(main_core_events.EventEmitter.GLOBAL_TARGET, eventName, {
 			id,
 			message,
-			announce
+			announce,
+			link
 		});
 	}
 
@@ -190,7 +191,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			}
 			main_core.Dom.style(this.#errorContainer, 'display', 'block');
 		}
-		showFieldError(id, message, announce = true) {
+		showFieldError(id, message, announce = true, link = null) {
 			if (!this.#errorContainer || !main_core.Type.isStringFilled(id) || !main_core.Type.isStringFilled(message)) {
 				return;
 			}
@@ -198,15 +199,18 @@ this.BX.Intranet = this.BX.Intranet || {};
 			if (errorElement) {
 				errorElement.textContent = message;
 			} else {
-				errorElement = this.#wrapMessage(message);
+				errorElement = main_core.Tag.render`<span>${BX.util.htmlspecialchars(message)}</span>`;
 				main_core.Dom.attr(errorElement, {
 					id,
 					'data-testid': id
 				});
 				this.#fieldErrorElements.set(id, errorElement);
-				main_core.Dom.append(errorElement, this.#errorContainer);
+				main_core.Dom.append(main_core.Tag.render`<div class="ui-alert-message">${errorElement}</div>`, this.#errorContainer);
 			}
 			this.#syncAlertRole(errorElement, announce);
+			if (link && link.parentElement !== errorElement.parentElement) {
+				errorElement.after(' ', link);
+			}
 			main_core.Dom.style(this.#errorContainer, 'display', 'block');
 		}
 		hideFieldError(id) {
@@ -214,7 +218,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			if (!errorElement) {
 				return;
 			}
-			main_core.Dom.remove(errorElement);
+			main_core.Dom.remove(errorElement.parentElement);
 			this.#fieldErrorElements.delete(id);
 			this.#hideEmptyErrorContainer();
 		}
@@ -732,6 +736,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#lastNameInput;
 		#id;
 		#invitationErrors = [];
+		#invitationErrorLink = null;
 		constructor(options) {
 			this.#id = options.id;
 			this.#contactsInput = options.contactsInput;
@@ -791,13 +796,15 @@ this.BX.Intranet = this.BX.Intranet || {};
 		setContactsError(error) {
 			this.#contactsInput.setError(error);
 		}
-		setInvitationError(error) {
+		setInvitationError(error, link = null) {
 			if (!main_core.Type.isStringFilled(error)) {
 				this.#invitationErrors = [];
+				this.#invitationErrorLink = null;
 			} else if (!this.#invitationErrors.includes(error)) {
 				this.#invitationErrors.push(error);
+				this.#invitationErrorLink ??= link;
 			}
-			syncFieldErrorMessage(this.#getTestId(), this.#invitationErrors.join(' '), false);
+			syncFieldErrorMessage(this.#getTestId(), this.#invitationErrors.join(' '), false, this.#invitationErrorLink);
 			this.#syncInvitationErrorState();
 		}
 		hasInvitationError() {
@@ -810,7 +817,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			this.#contactsInput.restoreError();
 			this.#lastNameInput?.restoreError();
 			this.#nameInput?.restoreError();
-			syncFieldErrorMessage(this.#getTestId(), this.#invitationErrors.join(' '), false);
+			syncFieldErrorMessage(this.#getTestId(), this.#invitationErrors.join(' '), false, this.#invitationErrorLink);
 			this.#syncInvitationErrorState();
 		}
 		validate() {
@@ -1709,7 +1716,6 @@ this.BX.Intranet = this.BX.Intranet || {};
 					if (this.#inviteButton?.isWaiting()) {
 						return;
 					}
-					this.#inviteButton?.setState(ui_buttons.ButtonState.WAITING);
 					this.#getConfirmPopup().show();
 				}
 			});
@@ -1718,6 +1724,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#getConfirmPopup() {
 			this.#confirmPopup ??= new IntegratorInviteConfirmPopup({
 				onConfirm: () => {
+					this.#inviteButton?.setState(ui_buttons.ButtonState.WAITING);
 					this.#transport.sendAction({
 						action: 'intranet.v2.Integrator.Invitation.send',
 						data: {
@@ -1735,12 +1742,13 @@ this.BX.Intranet = this.BX.Intranet || {};
 						...this.#analytics.getDataForAction('default'),
 						INVITATION_TYPE: 'integrator'
 					}).then(response => {
+						this.#inviteButton?.setState(null);
 						if (!response) {
 							return;
 						}
 						main_core_events.EventEmitter.emit(main_core_events.EventEmitter.GLOBAL_TARGET, 'BX.Intranet.Invitation:showSuccessPopup');
-						this.#inviteButton?.setState(null);
 					}).catch(reject => {
+						this.#inviteButton?.setState(null);
 						top.console.error(reject);
 					});
 				},
@@ -1855,12 +1863,12 @@ this.BX.Intranet = this.BX.Intranet || {};
 			});
 			return handled;
 		}
-		setInvitationError(invitationIndex, error) {
+		setInvitationError(invitationIndex, error, link = null) {
 			const inputRow = this.#submittedInputRows[invitationIndex];
 			if (!inputRow) {
 				return false;
 			}
-			inputRow.setInvitationError(error);
+			inputRow.setInvitationError(error, link);
 			return true;
 		}
 		setFirstContactsError(error) {
@@ -1874,6 +1882,24 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#getFirstErrorInputRow() {
 			return this.#inputRows.find(inputRow => inputRow.hasError()) ?? null;
 		}
+	}
+
+	const EMAIL_ALIAS_NOT_ALLOWED_ERROR_CODE = 'EMAIL_ALIAS_NOT_ALLOWED';
+	const HELPDESK_ARTICLE_CODE = '29308848';
+	function createEmailRulesLink(error) {
+		if (error?.code !== EMAIL_ALIAS_NOT_ALLOWED_ERROR_CODE) {
+			return null;
+		}
+		const link = main_core.Tag.render`
+		<a href="#" class="ui-link ui-link-dashed" data-testid="invitation-email-rules-more">
+			${main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_EMAIL_RULES_MORE')}
+		</a>
+	`;
+		main_core.Event.bind(link, 'click', event => {
+			event.preventDefault();
+			top.BX.Helper?.show(`redirect=detail&code=${HELPDESK_ARTICLE_CODE}`);
+		});
+		return link;
 	}
 
 	class InviteEmailPopup {
@@ -2229,7 +2255,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 				}
 				const invitationIndex = error.customData?.invitationIndex;
 				if (main_core.Type.isStringFilled(error?.message) && Number.isInteger(invitationIndex)) {
-					handled = this.#inputsRowsContainer.setInvitationError(invitationIndex, error.message) || handled;
+					handled = this.#inputsRowsContainer.setInvitationError(invitationIndex, error.message, createEmailRulesLink(error)) || handled;
 				}
 			});
 			if (handled) {
@@ -3307,6 +3333,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#lastNameInput;
 		#inputGroup;
 		#inputGroupErrors = [];
+		#inputGroupErrorLink = null;
 		#checkboxInput;
 		#transport;
 		constructor(options) {
@@ -3352,7 +3379,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			const emailInput = this.#getEmailInput();
 			this.#renderInput(emailInput, this.#getEmailInputOptions());
 			syncFieldErrorMessage('invitation-register-page-email-input', emailInput.getError(), false);
-			syncFieldErrorMessage(this.#getInputGroupTestId(), this.#inputGroupErrors.join(' '), false);
+			this.#syncInputGroupErrorMessage();
 			this.#syncInputGroupErrorState();
 		}
 		#renderInputGroup() {
@@ -3607,7 +3634,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 				if (error?.customData?.field === 'email') {
 					this.#setEmailError(error.message);
 				} else {
-					this.#setInputGroupError(error.message);
+					this.#setInputGroupError(error.message, createEmailRulesLink(error));
 				}
 				hasHandledErrors = true;
 			});
@@ -3647,14 +3674,19 @@ this.BX.Intranet = this.BX.Intranet || {};
 			});
 			syncFieldErrorMessage('invitation-register-page-email-input', errorMessage);
 		}
-		#setInputGroupError(errorMessage) {
+		#setInputGroupError(errorMessage, link = null) {
 			if (!main_core.Type.isStringFilled(errorMessage)) {
 				this.#inputGroupErrors = [];
+				this.#inputGroupErrorLink = null;
 			} else if (!this.#inputGroupErrors.includes(errorMessage)) {
 				this.#inputGroupErrors.push(errorMessage);
+				this.#inputGroupErrorLink ??= link;
 			}
-			syncFieldErrorMessage(this.#getInputGroupTestId(), this.#inputGroupErrors.join(' '), false);
+			this.#syncInputGroupErrorMessage();
 			this.#syncInputGroupErrorState();
+		}
+		#syncInputGroupErrorMessage() {
+			syncFieldErrorMessage(this.#getInputGroupTestId(), this.#inputGroupErrors.join(' '), false, this.#inputGroupErrorLink);
 		}
 		#hasInputGroupError() {
 			return this.#inputGroupErrors.length > 0;
@@ -3859,8 +3891,8 @@ this.BX.Intranet = this.BX.Intranet || {};
 				useAirDesign: true
 			};
 			const notify = BX.UI.Notification.Center.notify(notificationOptions);
-			notify.show();
-			notify.activateAutoHide();
+			notify?.show();
+			notify?.activateAutoHide();
 			const resultContent = notificationContent.querySelector('.invite-email-notification__content') ?? notificationContent;
 			ui_a11y.LiveAnnouncer.announce((resultContent.textContent ?? '').replace(/\s+/g, ' ').trim(), 'polite');
 		}
@@ -3967,9 +3999,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 				const {
 					id,
 					message,
-					announce
+					announce,
+					link
 				} = event.getData();
-				this.messageBar.showFieldError(id, message, announce);
+				this.messageBar.showFieldError(id, message, announce, link);
 			});
 			main_core_events.EventEmitter.subscribe(HIDE_FIELD_ERROR_EVENT, event => {
 				this.messageBar.hideFieldError(event.getData().id);

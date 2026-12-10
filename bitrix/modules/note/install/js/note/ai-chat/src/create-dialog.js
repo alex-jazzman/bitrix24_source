@@ -1,4 +1,4 @@
-import { ajax } from 'main.core';
+import { getNoteClient } from 'note.client';
 
 // Copilot chat creation, pinned in one place so the parameter names are testable.
 //
@@ -13,16 +13,12 @@ export const COPILOT_MAIN_ROLE = 'copilot_assistant';
 
 // No `title`: CopilotChat::generateTitle() fills in a numbered name from im's own phrases.
 // No `parentChatId`: the knowledge-base panel is not tied to a project chat.
-export function buildCreateDialogConfig(): Object
+export function buildCreateDialogFields(): Object
 {
 	return {
-		// The fields must sit inside `data`: BX.ajax.runAction sends exactly config.data, which is
-		// also why im.v2.lib.rest rebuilds the config as { ...config, data: prepare(config.data) }.
-		data: {
-			fields: {
-				type: COPILOT_CHAT_TYPE,
-				copilotMainRole: COPILOT_MAIN_ROLE,
-			},
+		fields: {
+			type: COPILOT_CHAT_TYPE,
+			copilotMainRole: COPILOT_MAIN_ROLE,
 		},
 	};
 }
@@ -37,8 +33,9 @@ export function buildDialogId(chatId: mixed): string
  */
 export async function createCopilotDialog(): Promise<string>
 {
-	const response = await ajax.runAction('im.v2.Chat.add', buildCreateDialogConfig());
-	const chatId = Number(response?.data?.chatId ?? 0);
+	// A foreign action of another module: the client takes the name whole and glues no prefix.
+	const response = await getNoteClient().run('im.v2.Chat.add', buildCreateDialogFields());
+	const chatId = Number(response?.chatId ?? 0);
 	if (!Number.isInteger(chatId) || chatId <= 0)
 	{
 		throw new Error('note.ai-chat: im.v2.Chat.add returned no chatId');

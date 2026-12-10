@@ -2,7 +2,7 @@ import { Dom, Event, GetWindowInnerSize, GetWindowScrollPos, Reflection } from '
 import { EventEmitter } from 'main.core.events';
 
 const namespace = Reflection.namespace('BX.BizprocMobile');
-export default class Comments
+class Comments
 {
 	static get block(): Object
 	{
@@ -218,6 +218,8 @@ export default class Comments
 			data: {
 				workflowId: this.workflowId,
 				userId: this.userId,
+				// the page shows the forum alone, never the live chat
+				chatIncluded: 'N',
 			},
 		});
 	}

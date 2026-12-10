@@ -1,0 +1,24 @@
+.disk-vibeoffice-ended-notice {
+	position: fixed;
+	inset: 0;
+	z-index: 101;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-md);
+	box-sizing: border-box;
+	width: calc(100% - 2 * var(--ui-space-inset-md));
+	max-width: 480px;
+	height: fit-content;
+	max-height: calc(100% - 2 * var(--ui-space-inset-md));
+	margin: auto;
+	padding: var(--ui-space-inset-lg);
+	overflow: auto;
+	overflow-wrap: anywhere;
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-2xl);
+	line-height: var(--ui-font-line-height-md);
+	text-align: center;
+}

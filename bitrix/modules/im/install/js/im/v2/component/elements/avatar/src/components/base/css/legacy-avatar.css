@@ -285,13 +285,13 @@
 
 .bx-im-legacy-avatar__container.--general .bx-im-legacy-avatar__icon,
 .bx-im-legacy-avatar__container.--general .bx-im-legacy-avatar__special-type_icon {
-	background-image: url("./images/chat-type/general.png");
+	background-image: url("./images/chat-type/general.webp?no-inline");
 	background-size: cover;
 }
 
 .bx-im-legacy-avatar__container.--generalChannel .bx-im-legacy-avatar__icon,
 .bx-im-legacy-avatar__container.--generalChannel .bx-im-legacy-avatar__special-type_icon {
-	background-image: url("./images/chat-type/generalChannel.png");
+	background-image: url("./images/chat-type/generalChannel.webp?no-inline");
 	background-size: cover;
 }
 
@@ -312,7 +312,7 @@
 
 .bx-im-legacy-avatar__container.--support24Question .bx-im-legacy-avatar__icon,
 .bx-im-legacy-avatar__container.--support24Question .bx-im-legacy-avatar__special-type_icon {
-	background-image: url("./images/chat-type/support24Question.svg");
+	background-image: url("./images/chat-type/support24Question.webp?no-inline");
 	background-color: transparent !important;
 }
 

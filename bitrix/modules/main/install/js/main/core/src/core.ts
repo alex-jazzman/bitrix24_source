@@ -1,4 +1,6 @@
+import './internal/polyfill';
 import './internal/bx';
+import './legacy/promise/promise';
 
 import Type from './lib/type';
 import Reflection from './lib/reflection';
@@ -79,6 +81,11 @@ export type {
 	ActionOptions,
 	ActionOptionsWithBody,
 	BodylessActionOptions,
+	ComponentActionMode,
+	ComponentActionOptions,
+	SignedComponentActionOptions,
+	ComponentActionOptionsWithBody,
+	BodylessComponentActionOptions,
 	AjaxEnvelope,
 	AjaxEnvelopeStatus,
 	AjaxEnvelopeError,
@@ -113,3 +120,15 @@ export * from './core-compatibility';
 export type * from './lib/types/index';
 
 export * from './legacy/index';
+export { ajax } from './legacy/ajax/index';
+
+/**
+ * The neighbouring extensions `core.js` ships, each from the extension's own file and after the
+ * kernel: `LazyLoad` and `ParamBag` from their sources, and the hand-written dist of
+ * `main.fixfontsize`, which has no source and publishes `BX.FixFontSize` by assignment, so it is
+ * imported for that side effect once `BX` is set up. The extensions keep their dists for the pages
+ * that ask for them by name.
+ */
+export { LazyLoad } from '../../lazyload/src/lazyload';
+export { ParamBag } from '../../parambag/src/parambag.js';
+import '../../fixfontsize/dist/fixfontsize.bundle.js';

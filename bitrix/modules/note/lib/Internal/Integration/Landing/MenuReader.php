@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Internal\Integration\Landing;
 
+use Bitrix\Landing\Block;
 use Bitrix\Landing\Internals\BlockTable;
 use Bitrix\Landing\Internals\LandingTable;
 use Bitrix\Landing\Internals\TemplateRefTable;
@@ -22,6 +23,11 @@ use Bitrix\Main\Loader;
  */
 final class MenuReader
 {
+	private const MENU_SUBTYPE = 'menu';
+
+	/** @var array<string, bool> block code -> its manifest declares the menu subtype */
+	private array $menuCodes = [];
+
 	/**
 	 * @return array<int, array{title:string, pageId:int, href:string, depth:int}>
 	 */
@@ -94,6 +100,220 @@ final class MenuReader
 		return $result;
 	}
 
+	/**
+	 * Menu blocks of the site areas - blocks whose manifest declares the subtype `menu`, whatever their
+	 * code - each read as the tree of its list items. Areas go by AREA, then LANDING_ID; blocks of an
+	 * area by SORT, then ID. A block without items is left out.
+	 *
+	 * @return list<array{blockId:int, items:list<array{text:string, href:string, children:list<array>}>}>
+	 */
+	public function getMenuTreesForSite(int $siteId): array
+	{
+		if ($siteId <= 0 || !Loader::includeModule('landing'))
+		{
+			return [];
+		}
+
+		$areaLandingIds = $this->loadAreaLandingIds($siteId);
+		if (empty($areaLandingIds))
+		{
+			return [];
+		}
+
+		$blocksByLanding = $this->loadMenuBlocksByLanding($areaLandingIds);
+
+		$trees = [];
+		foreach ($areaLandingIds as $landingId)
+		{
+			foreach ($blocksByLanding[$landingId] ?? [] as $block)
+			{
+				$items = $this->readMenuItems($block['content']);
+				if ($items !== [])
+				{
+					$trees[] = [
+						'blockId' => $block['id'],
+						'items' => $items,
+					];
+				}
+			}
+		}
+
+		return $trees;
+	}
+
+	/**
+	 * @param int[] $landingIds
+	 * @return array<int, list<array{id:int, content:string}>> landing id -> its menu blocks by SORT, then ID
+	 */
+	private function loadMenuBlocksByLanding(array $landingIds): array
+	{
+		$rows = BlockTable::getList([
+			'select' => ['ID', 'LID', 'CODE', 'CONTENT'],
+			'filter' => [
+				'=LID' => $landingIds,
+				'=ACTIVE' => 'Y',
+				'=DELETED' => 'N',
+				'=PUBLIC' => 'N',
+			],
+			'order' => ['SORT' => 'ASC', 'ID' => 'ASC'],
+		])->fetchAll();
+
+		$blocks = [];
+		foreach ($rows as $row)
+		{
+			if ($this->isMenuCode((string)($row['CODE'] ?? '')))
+			{
+				$blocks[(int)$row['LID']][] = [
+					'id' => (int)$row['ID'],
+					'content' => (string)($row['CONTENT'] ?? ''),
+				];
+			}
+		}
+
+		return $blocks;
+	}
+
+	private function isMenuCode(string $code): bool
+	{
+		if (!isset($this->menuCodes[$code]))
+		{
+			$manifest = Block::getManifestFile($code);
+			$subtypes = is_array($manifest) ? (array)($manifest['block']['subtype'] ?? []) : [];
+			$this->menuCodes[$code] = in_array(self::MENU_SUBTYPE, $subtypes, true);
+		}
+
+		return $this->menuCodes[$code];
+	}
+
+	/**
+	 * Items of the outer lists of a block (a `ul`/`ol` outside any `li`), in document order.
+	 *
+	 * @return list<array{text:string, href:string, children:list<array>}>
+	 */
+	private function readMenuItems(string $content): array
+	{
+		if (trim($content) === '')
+		{
+			return [];
+		}
+
+		$dom = $this->loadDom($content);
+		if ($dom === null)
+		{
+			return [];
+		}
+
+		$lists = (new \DOMXPath($dom))->query(
+			'//*[(self::ul or self::ol) and not(ancestor::li or ancestor::ul or ancestor::ol)]',
+		);
+		if ($lists === false)
+		{
+			return [];
+		}
+
+		$items = [];
+		foreach ($lists as $list)
+		{
+			array_push($items, ...$this->readListItems($list));
+		}
+
+		return $items;
+	}
+
+	/**
+	 * @return list<array{text:string, href:string, children:list<array>}>
+	 */
+	private function readListItems(\DOMNode $list): array
+	{
+		$items = [];
+		foreach ($this->childElements($list, ['li']) as $listItem)
+		{
+			$link = $this->childElements($listItem, ['a'])[0] ?? null;
+
+			$children = [];
+			foreach ($this->childElements($listItem, ['ul', 'ol']) as $subList)
+			{
+				array_push($children, ...$this->readListItems($subList));
+			}
+
+			$items[] = [
+				'text' => $this->normaliseLabel(
+					$link !== null ? $link->textContent : $this->textWithoutLists($listItem),
+				),
+				'href' => $link !== null ? trim($link->getAttribute('href')) : '',
+				'children' => $children,
+			];
+		}
+
+		return $items;
+	}
+
+	/**
+	 * @param string[] $tagNames lower-case
+	 * @return list<\DOMElement>
+	 */
+	private function childElements(\DOMNode $node, array $tagNames): array
+	{
+		$elements = [];
+		foreach ($node->childNodes as $child)
+		{
+			if ($child instanceof \DOMElement && in_array(mb_strtolower($child->nodeName), $tagNames, true))
+			{
+				$elements[] = $child;
+			}
+		}
+
+		return $elements;
+	}
+
+	private function textWithoutLists(\DOMNode $node): string
+	{
+		$text = '';
+		foreach ($node->childNodes as $child)
+		{
+			if ($child instanceof \DOMText)
+			{
+				$text .= $child->data;
+			}
+			elseif ($child instanceof \DOMElement && !in_array(mb_strtolower($child->nodeName), ['ul', 'ol'], true))
+			{
+				$text .= $this->textWithoutLists($child);
+			}
+		}
+
+		return $text;
+	}
+
+	private function normaliseLabel(string $text): string
+	{
+		return trim(preg_replace('/[\s\p{Z}]+/u', ' ', $text) ?? $text);
+	}
+
+	private function loadDom(string $html): ?\DOMDocument
+	{
+		$dom = new \DOMDocument('1.0', 'UTF-8');
+		$wrapped = '<?xml encoding="UTF-8"?><html><body>' . $html . '</body></html>';
+
+		$previous = libxml_use_internal_errors(true);
+		try
+		{
+			$loaded = $dom->loadHTML(
+				$wrapped,
+				LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD,
+			);
+		}
+		finally
+		{
+			libxml_clear_errors();
+			libxml_use_internal_errors($previous);
+		}
+
+		return $loaded ? $dom : null;
+	}
+
+	/**
+	 * @return int[] area landing ids ordered by AREA, then LANDING_ID
+	 */
 	private function loadAreaLandingIds(int $siteId): array
 	{
 		$rows = TemplateRefTable::getList([
@@ -102,6 +322,7 @@ final class MenuReader
 				'=ENTITY_TYPE' => 'S',
 				'=ENTITY_ID' => $siteId,
 			],
+			'order' => ['AREA' => 'ASC', 'LANDING_ID' => 'ASC'],
 		])->fetchAll();
 
 		$ids = [];

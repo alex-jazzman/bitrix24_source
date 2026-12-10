@@ -91,7 +91,8 @@
 					}
 				});
 
-				this.input.parentNode.appendChild(this.popup.popupWindow.popupContainer);
+				// Target container moves the Escape and autoHide listeners to the document of the field.
+				this.popup.popupWindow.setTargetContainer(this.input.parentNode);
 			}
 
 			this.input.classList.add("landing-ui-active");

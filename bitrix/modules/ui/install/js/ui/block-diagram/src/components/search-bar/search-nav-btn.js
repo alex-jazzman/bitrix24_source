@@ -12,12 +12,22 @@ export const SearchNavBtn = {
 			type: String,
 			required: true,
 		},
+		// Without a name Vue leaves the attribute off rather than naming the button with nothing.
+		label: {
+			type: String,
+			default: '',
+		},
 	},
 	template: `
-		<button class="ui-block-diagram-search-nav-btn">
+		<button
+			type="button"
+			class="ui-block-diagram-search-nav-btn"
+			:aria-label="label || null"
+		>
 			<BIcon
 				:name="iconName"
 				:size="18"
+				aria-hidden="true"
 				class="ui-block-diagram-search-nav-btn__icon"
 			/>
 		</button>

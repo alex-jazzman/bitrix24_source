@@ -1,10 +1,11 @@
 <?php
-$MESS["REST_SCOPE_AI_ADMIN_MSGVER_1"] = "#COPILOT_NAME#";
 $MESS["REST_SCOPE_AI_ADMIN_DESCRIPTION"] = "full access: add and delete AI providers; get a list of existing providers";
+$MESS["REST_SCOPE_AI_ADMIN_MSGVER_1"] = "#COPILOT_NAME#";
 $MESS["REST_SCOPE_BICONNECTOR"] = "BI analytics connector";
 $MESS["REST_SCOPE_BICONNECTOR_DESCRIPTION"] = "add BI dashboards";
 $MESS["REST_SCOPE_BIZPROC"] = "Business Processes";
 $MESS["REST_SCOPE_BIZPROC_DESCRIPTION"] = "full access: view, create, edit and delete workflow actions, automation rules and triggers; view task list; run workflows";
+$MESS["REST_SCOPE_BOOKING"] = "Resource and appointment booking";
 $MESS["REST_SCOPE_CALENDAR"] = "Calendar";
 $MESS["REST_SCOPE_CALENDARMOBILE"] = "Mobile calendar";
 $MESS["REST_SCOPE_CALENDAR_DESCRIPTION"] = "full access: view, create, edit and delete calendars, calendar events, meetings, booking resources";
@@ -78,7 +79,7 @@ $MESS["REST_SCOPE_SALESCENTER"] = "Chat enabled sales";
 $MESS["REST_SCOPE_SALESCENTER_DESCRIPTION"] = "reserved for future use";
 $MESS["REST_SCOPE_SALE_DESCRIPTION"] = "full access: view, create, edit and delete orders, order properties; order, shipment and payment statuses; view, create, edit and delete shopping cart items etc.";
 $MESS["REST_SCOPE_SIGN.B2E"] = "e-Signature for HR";
-$MESS["REST_SCOPE_SIGN.B2E_DESCRIPTION"] = "Sending and receiving HR documents, viewing their statuses and events, downloading signed documents and managing signature providers.";
+$MESS["REST_SCOPE_SIGN.B2E_DESCRIPTION"] = "Send and receive HR documents; view document status and events; download signed documents; manage signature providers";
 $MESS["REST_SCOPE_SMILE"] = "Emoticons";
 $MESS["REST_SCOPE_SMILE_DESCRIPTION"] = "not used in applications";
 $MESS["REST_SCOPE_SOCIALNETWORK"] = "Social Network";
@@ -107,4 +108,3 @@ $MESS["REST_SCOPE_USER_BASIC_DESCRIPTION"] = "read user list and contact informa
 $MESS["REST_SCOPE_USER_BRIEF"] = "Users (minimum)";
 $MESS["REST_SCOPE_USER_BRIEF_DESCRIPTION"] = "read user list and names without contact information";
 $MESS["REST_SCOPE_USER_DESCRIPTION"] = "full access: view, create, edit and delete users";
-$MESS["REST_SCOPE_BOOKING"] = "Resource and appointment booking";

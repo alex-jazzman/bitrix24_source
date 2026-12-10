@@ -74,3 +74,6 @@ $MESS["CATALOG_INVENTORY_MANAGEMENT_SLIDER_TITLE_ENABLE_B24"] = "Bitrix24 Invent
 $MESS["CATALOG_INVENTORY_MANAGEMENT_TITLE_1C"] = "Inventory management[break]in 1C";
 $MESS["CATALOG_INVENTORY_MANAGEMENT_TITLE_B24"] = "Inventory management[break]in Bitrix24";
 $MESS['CATALOG_INVENTORY_MANAGEMENT_TITLE_B24_SOLO'] = "Inventory management";
+$MESS['CATALOG_STORE_ENABLE_WIZARD_HINT_ARIA'] = 'Show hint about the Inventory Management mode';
+$MESS['CATALOG_STORE_ENABLE_WIZARD_MODES_ARIA'] = 'Inventory tracking method';
+$MESS['CATALOG_STORE_ENABLE_WIZARD_SLIDER_ARIA'] = 'Inventory management';

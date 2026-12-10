@@ -22,6 +22,9 @@ export default class SettingsController extends DefaultController
 
 		this.#menu = menu;
 		const popup = menu.getPopupWindow();
+		popup.subscribe('onBeforeShow', () => {
+			EventEmitter.emit(this, Options.eventName('onBeforeShow'));
+		});
 		popup.subscribe('onDestroy', () => {
 			if (this.#menu === menu)
 			{
@@ -32,14 +35,37 @@ export default class SettingsController extends DefaultController
 		return popup;
 	}
 
-	getMenuItem(id: string): ?MenuItem
+	setMenuItem(id: string, data: ?MenuItemOptions, targetIds: string[]): void
 	{
 		if (!this.#menu || this.#menu.getPopupWindow() !== this.popup || this.popup.isDestroyed())
 		{
-			return null;
+			return;
 		}
 
-		return this.#menu.getMenuItem(id);
+		const item = this.#menu.getMenuItem(id);
+		if (!data)
+		{
+			if (item)
+			{
+				this.#menu.removeMenuItem(id);
+			}
+
+			return;
+		}
+
+		if (!item)
+		{
+			const targetId = targetIds.find((target) => this.#menu.getMenuItem(target));
+			this.#menu.addMenuItem(this.#getMenuItem(data), targetId ?? null);
+		}
+		else if (data.disabled)
+		{
+			item.disable();
+		}
+		else
+		{
+			item.enable();
+		}
 	}
 
 	getItems(): Array
@@ -79,6 +105,11 @@ export default class SettingsController extends DefaultController
 			disabled,
 			className: `menu-popup-no-icon ${className}`,
 			onclick: (event, item: MenuItem) => {
+				if (item.isDisabled())
+				{
+					return;
+				}
+
 				if (!Type.isArrayFilled(items))
 				{
 					item.getMenuWindow().close();

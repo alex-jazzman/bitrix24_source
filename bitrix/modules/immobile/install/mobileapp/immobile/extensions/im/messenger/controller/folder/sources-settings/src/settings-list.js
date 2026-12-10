@@ -71,7 +71,7 @@ jn.define('im/messenger/controller/folder/sources-settings/settings-list', (requ
 		{
 			return Text5({
 				testId: `${TEST_ID_PREFIX}-mandatory-note`,
-				text: Loc.getMessage('IMMOBILE_FOLDER_SOURCES_MANDATORY_NOTE'),
+				text: Loc.getMessage('IMMOBILE_FOLDER_SOURCES_MANDATORY_NOTE_MSGVER_1'),
 				color: Color.base3,
 				style: {
 					marginHorizontal: Indent.XL3.toNumber(),

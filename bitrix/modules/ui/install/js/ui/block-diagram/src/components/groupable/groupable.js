@@ -19,14 +19,24 @@ export const Groupable = {
 			type: Boolean,
 			default: true,
 		},
+		// Members the container names itself, on top of the nodes lying entirely inside its area:
+		// `(container, blocks) => id[]`. Culling keeps the function with the record of the block after
+		// this component unmounts, so it gets the block and the model from the diagram and must not
+		// close over the component.
+		/** @type DiagramContainerMembersResolver | null */
+		resolveMembers: {
+			type: Function,
+			default: null,
+		},
 	},
 	setup(props): void
 	{
-		const { block, enabled } = toRefs(props);
+		const { block, enabled, resolveMembers } = toRefs(props);
 		const {
 			registerGroupableBlock,
 			unregisterGroupableBlock,
-		} = useGroupable(block, enabled);
+			updateMembersResolver,
+		} = useGroupable(block, enabled, resolveMembers);
 
 		// The flag may go off without a reload, and a record left behind would keep the block a
 		// container for the rest of the session.
@@ -40,6 +50,8 @@ export const Groupable = {
 				unregisterGroupableBlock();
 			}
 		});
+
+		watch(resolveMembers, updateMembersResolver);
 
 		onMounted(registerGroupableBlock);
 		onUnmounted(unregisterGroupableBlock);

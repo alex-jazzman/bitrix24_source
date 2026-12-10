@@ -33,7 +33,7 @@ jn.define('im/messenger/controller/recent/service/vuex/nested-list', (require, e
 
 			this.#scheduleRefreshFirstPage = debounce(() => this.#refreshFirstPage(), REFRESH_DEBOUNCE_MS);
 			this.#hadPinnedChildren = this.#computeHasPinnedChildren();
-			this.#subscribeStoreMutation();
+			this.subscribeEvents();
 		}
 
 		/**
@@ -59,11 +59,13 @@ jn.define('im/messenger/controller/recent/service/vuex/nested-list', (require, e
 
 		subscribeEvents()
 		{
+			super.subscribeEvents();
 			this.#subscribeStoreMutation();
 		}
 
 		unsubscribeEvents()
 		{
+			super.unsubscribeEvents();
 			this.#unsubscribeStoreMutation();
 		}
 
@@ -205,6 +207,26 @@ jn.define('im/messenger/controller/recent/service/vuex/nested-list', (require, e
 		static shouldRenderParentFakeItem(_rootGetters, tabId, _parentChatId)
 		{
 			return tabId === NavigationTabId.collabDefault;
+		}
+
+		/**
+		 * Pure decision: which counters of a mutation may touch a row of this list.
+		 * A tab that flattens nested chats into its own root declares it with ignoreParentChatId -
+		 * the same flag its cold page and its server request read - and then holds rows of any parent,
+		 * so the parent match must not drop them. A wider set costs nothing: #updateItems narrows it
+		 * to the id collection of the tab anyway.
+		 *
+		 * @param {Array<CounterModelState>} counterList
+		 * @param {number} parentChatId
+		 * @param {boolean} ignoreParentChatId
+		 * @returns {Array<number>}
+		 */
+		static selectAffectedChatIds(counterList, parentChatId, ignoreParentChatId)
+		{
+			return counterList
+				.filter((counter) => ignoreParentChatId || counter.parentChatId === parentChatId)
+				.map((counter) => counter.chatId)
+			;
 		}
 
 		#computeHasPinnedChildren()
@@ -786,14 +808,15 @@ jn.define('im/messenger/controller/recent/service/vuex/nested-list', (require, e
 
 			const parentChatId = this.recentLocator.get('parentChatId');
 
-			const nestedChatIds = counterList
-				.filter((c) => c.parentChatId === parentChatId)
-				.map((c) => c.chatId)
-			;
+			const affectedChatIds = NestedListVuexService.selectAffectedChatIds(
+				counterList,
+				parentChatId,
+				this.props.ignoreParentChatId === true,
+			);
 
-			if (nestedChatIds.length > 0)
+			if (affectedChatIds.length > 0)
 			{
-				const items = this.storeManager.store.getters['recentModel/getByChatIdList'](nestedChatIds);
+				const items = this.storeManager.store.getters['recentModel/getByChatIdList'](affectedChatIds);
 				this.#updateItems(items);
 			}
 

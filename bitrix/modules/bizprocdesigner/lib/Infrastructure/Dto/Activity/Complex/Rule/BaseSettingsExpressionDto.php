@@ -51,6 +51,16 @@ class BaseSettingsExpressionDto extends BaseExpressionDto
 
 	public ?string $object;
 
+	/**
+	 * Display-only summary of the values of the base settings, put here by the server on the read and
+	 * save-rule paths
+	 * ({@see \Bitrix\BizprocDesigner\Internal\Service\Activity\BaseSettingsSummary\BaseSettingsSummary}).
+	 * Output only: never read from a request, so a client copy never reaches the template.
+	 *
+	 * @var list<\Bitrix\BizprocDesigner\Internal\Service\Activity\BaseSettingsSummary\SummaryItem>|null
+	 */
+	public ?array $summary = null;
+
 	public function __construct(
 		?array $rawActivityData,
 		?array $activityData,
@@ -74,16 +84,26 @@ class BaseSettingsExpressionDto extends BaseExpressionDto
 
 	public function jsonSerialize(): array
 	{
-		return [
+		$data = [
 			'actionId' => $this->actionId,
 			'rawActivityData' => $this->rawActivityData,
 			'activityData' => $this->activityData,
-			'document' => $this->document,
-			'auxPortId' => $this->auxPortId,
-			'auxPortTitle' => $this->auxPortTitle,
-			'area' => $this->area,
-			'object' => $this->object,
 		];
+
+		foreach (['document', 'auxPortId', 'auxPortTitle', 'area', 'object'] as $field)
+		{
+			if ($this->{$field} !== null)
+			{
+				$data[$field] = $this->{$field};
+			}
+		}
+
+		if ($this->summary !== null)
+		{
+			$data['summary'] = $this->summary;
+		}
+
+		return $data;
 	}
 
 	public static function fromArray(array $data): self

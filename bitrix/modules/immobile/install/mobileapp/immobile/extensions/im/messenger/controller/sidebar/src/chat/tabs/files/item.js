@@ -3,7 +3,7 @@
  */
 jn.define('im/messenger/controller/sidebar/chat/tabs/files/item', (require, exports, module) => {
 	const { Loc } = require('im/messenger/loc');
-	const { resolveFileIcon } = require('assets/icons');
+	const { resolveFileIcon } = require('assets/icons/disk');
 	const { Moment } = require('utils/date');
 	const { getExtension } = require('utils/file');
 	const { dayMonth, shortTime } = require('utils/date/formats');

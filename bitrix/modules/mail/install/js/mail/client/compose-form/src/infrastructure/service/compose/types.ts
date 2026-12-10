@@ -3,7 +3,7 @@ import {
 	type UndoSendOperationDto,
 } from 'mail.client.undo-send';
 
-import { type SignatureItemDto } from '../../../model/compose/types';
+import { type SenderDto, type SignatureItemDto } from '../../../model/compose/types';
 
 export type AjaxError = {
 	code?: string | number,
@@ -26,6 +26,11 @@ export type SendMessageResponseData = {
 export type SignaturesResponse = {
 	bySender?: Record<string, SignatureItemDto[]>,
 	choices?: Record<string, string>,
+};
+
+/** The list and the fields of the senders are those of `senders` of the initial data. */
+export type SendersResponse = {
+	senders?: SenderDto[],
 };
 
 /** The address comes with the flag turned on alone, so the flag is what the form checks. */

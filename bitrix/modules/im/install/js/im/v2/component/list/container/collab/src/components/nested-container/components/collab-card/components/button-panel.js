@@ -6,10 +6,13 @@ import { CollabEntityType } from 'im.v2.const';
 import { createFeatureMenu, type FeatureMenuInstance } from '../helpers/feature-menu.js';
 import { CollabCardButton } from './card-button';
 
-type CollabEntityTypeItem = $Values<typeof CollabEntityType>;
+type CollabEntityTypeItem =
+	| typeof CollabEntityType.tasks
+	| typeof CollabEntityType.files
+	| typeof CollabEntityType.calendar;
 
 type CollabButtonConfig = {
-	[CollabEntityTypeItem]: {
+	[key: CollabEntityTypeItem]: {
 		title: string,
 		url: string,
 		counter: number,

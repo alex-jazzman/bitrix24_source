@@ -2,6 +2,7 @@
 
 use Bitrix\BIConnector\Access\AccessController;
 use Bitrix\BIConnector\Access\ActionDictionary;
+use Bitrix\BIConnector\Integration\Superset\Integrator\ServiceLocation;
 use Bitrix\BIConnector\Integration\Superset\SupersetInitializer;
 use Bitrix\BIConnector\Integration\Superset\Stepper\DashboardOwner;
 use Bitrix\BIConnector\Superset;
@@ -86,6 +87,15 @@ class ApacheSupersetDashboardController extends CBitrixComponent
 			return;
 		}
 
+		// Must stay above the synchronous instance startup: the constructor button already starts it in the background.
+		if ($this->request->get('wait') === 'constructor')
+		{
+			$this->arResult['SERVICE_LOCATION'] = ServiceLocation::getCurrentDatacenterLocationRegion();
+			$this->includeComponentTemplate('constructor_wait');
+
+			return;
+		}
+
 		if (SupersetInitializer::isSupersetDeleted())
 		{
 			$this->includeComponentTemplate('create_superset');
@@ -119,6 +129,13 @@ class ApacheSupersetDashboardController extends CBitrixComponent
 		$superset = new SupersetController();
 		$superset->initializeOrCheckSupersetStatus();
 
+		if ($this->isSupersetUpdateStubRequired())
+		{
+			$this->includeComponentTemplate('superset_updating');
+
+			return;
+		}
+
 		if (SupersetInitializer::isRebindRequired())
 		{
 			$this->arResult['IS_ADMIN'] = AccessController::getCurrent()->getUser()->isAdmin();
@@ -132,6 +149,13 @@ class ApacheSupersetDashboardController extends CBitrixComponent
 			(new BIConnector\Access\Superset\Synchronizer(CurrentUser::get()->getId()))->sync();
 		}
 
+		if ($this->isSupersetUpdateStubRequired())
+		{
+			$this->includeComponentTemplate('superset_updating');
+
+			return;
+		}
+
 		if (!DashboardOwner::isFinished())
 		{
 			DashboardOwner::bind(60);
@@ -139,6 +163,15 @@ class ApacheSupersetDashboardController extends CBitrixComponent
 		Application::getInstance()->addBackgroundJob(fn() => Superset\Updater\ClientUpdater::update());
 
 		$this->includeComponentTemplate($template);
+	}
+
+	/**
+	 * An AJAX request of the open grid expects the grid markup, and the full-page stub would only empty it.
+	 * Such a request keeps the grid, and the stub is shown on the next page load.
+	 */
+	private function isSupersetUpdateStubRequired(): bool
+	{
+		return SupersetInitializer::isSupersetUpdating() && !$this->request->isAjaxRequest();
 	}
 
 	private static function canSendStartupSupersetMetric(): bool

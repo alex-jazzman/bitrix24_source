@@ -205,7 +205,7 @@
 .ui-selector-tab-default-stub-icon {
 	width: 180px;
 	min-height: 142px;
-	background-image: url(images/default-stub-icon-air.png);
+	background-image: url('./images/default-stub-icon-air-2x.webp?no-inline');
 	background-repeat: no-repeat;
 	background-size: contain;
 	background-position: center;

@@ -1,0 +1,216 @@
+/* The cells of the grid are printed by the server: their look is kept here, next to the section. */
+.disk-restrictions-settings-quota-cell__employee {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 200px;
+}
+
+.disk-restrictions-settings-quota-cell__avatar {
+	flex-shrink: 0;
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+	object-fit: cover;
+}
+
+.disk-restrictions-settings-quota-cell__avatar.--empty {
+	display: block;
+	background: var(--ui-color-base-6);
+}
+
+/* The name stands over the position, and the two are one column of the row. */
+.disk-restrictions-settings-quota-cell__identity {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+/* The name leads to the profile and reads as the name: the line under it comes with the pointer. */
+.disk-restrictions-settings-quota-cell__profile {
+	color: var(--ui-color-base-1);
+	text-decoration: none;
+}
+
+.disk-restrictions-settings-quota-cell__profile:hover {
+	text-decoration: underline;
+}
+
+.disk-restrictions-settings-quota-cell__name {
+	overflow-wrap: anywhere;
+}
+
+/* The position wraps like the name: cut short, the rest of it could not be read at any zoom. */
+.disk-restrictions-settings-quota-cell__position {
+	overflow-wrap: anywhere;
+	color: var(--ui-color-base-4);
+	font-size: var(--ui-text-2xs-font-size);
+	line-height: var(--ui-text-2xs-line-height);
+}
+
+.disk-restrictions-settings-quota-cell__department {
+	overflow-wrap: anywhere;
+	color: var(--ui-color-base-3);
+}
+
+.disk-restrictions-settings-quota-cell__limit {
+	white-space: nowrap;
+}
+
+.disk-restrictions-settings-quota-cell__used {
+	white-space: nowrap;
+}
+
+/* While the size is being counted the spinner stands beside the word, so the cell holds a pair. */
+.disk-restrictions-settings-quota-cell__used.--calculating {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	color: var(--ui-color-base-4);
+}
+
+.disk-restrictions-settings-quota-cell__used.--over {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.disk-restrictions-settings-quota-cell__spinner {
+	flex-shrink: 0;
+	box-sizing: border-box;
+	width: 16px;
+	height: 16px;
+	border: 2px solid var(--ui-color-accent-main-primary);
+	border-right-color: transparent;
+	border-radius: 50%;
+	animation: disk-restrictions-settings-quota-cell-spin 1s linear infinite;
+}
+
+@keyframes disk-restrictions-settings-quota-cell-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* The bar keeps the width of its column, and the skeleton of the calculating row is drawn to it. */
+.disk-restrictions-settings-quota-cell__bar {
+	--disk-restrictions-settings-quota-cell-bar-height: 10px;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	width: 240px;
+}
+
+.disk-restrictions-settings-quota-cell__skeleton {
+	position: relative;
+	overflow: hidden;
+	width: 240px;
+	height: var(--disk-restrictions-settings-quota-cell-bar-height);
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-base-6);
+}
+
+.disk-restrictions-settings-quota-cell__skeleton::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, #0000, var(--ui-color-base-7) 50%, #0000);
+	animation: disk-restrictions-settings-quota-cell-shimmer 1.5s infinite;
+}
+
+/* The counting goes on as long as it takes, so the motion stops for those who asked for less of it. */
+@media (prefers-reduced-motion: reduce) {
+	.disk-restrictions-settings-quota-cell__spinner,
+	.disk-restrictions-settings-quota-cell__skeleton::after {
+		animation: none;
+	}
+}
+
+@keyframes disk-restrictions-settings-quota-cell-shimmer {
+	0% {
+		transform: translateX(-100%);
+	}
+
+	to {
+		transform: translateX(100%);
+	}
+}
+
+/* The rail is broken at the limit: the zone of the limit, the gap, and the zone beyond it. The line
+   of the limit stands in that gap, so the rail is what it is placed against. */
+.disk-restrictions-settings-quota-cell__track {
+	position: relative;
+	display: flex;
+	flex-direction: row;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.disk-restrictions-settings-quota-cell__zone {
+	overflow: hidden;
+	flex-shrink: 0;
+	height: var(--disk-restrictions-settings-quota-cell-bar-height);
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-base-7);
+}
+
+/* What the limit covers and the room left to show an excess in, at the widths of the mockup. */
+.disk-restrictions-settings-quota-cell__zone.--limit {
+	width: 182px;
+}
+
+.disk-restrictions-settings-quota-cell__zone.--reserve {
+	width: 52px;
+}
+
+.disk-restrictions-settings-quota-cell__zone-fill {
+	height: 100%;
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-accent-main-success);
+}
+
+.disk-restrictions-settings-quota-cell__zone-fill.--alert {
+	background: var(--ui-color-accent-main-alert);
+}
+
+/* Where the limit ends. It stands in the gap and reaches past both zones, so the border is told by
+   the shape on the white of the card rather than by a colour inside a light track. */
+.disk-restrictions-settings-quota-cell__limit-line {
+	position: absolute;
+	top: -2px;
+	bottom: -2px;
+	left: 184px;
+	width: 1px;
+	background: var(--ui-color-gray-40);
+}
+
+/* The status ends where the limit does: its right edge stands at the line and not at the end of
+   the whole bar. */
+.disk-restrictions-settings-quota-cell__status {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--ui-space-inline-2xs);
+	width: 185px;
+	color: var(--ui-color-base-4);
+	font-size: var(--ui-text-2xs-font-size);
+	line-height: var(--ui-text-2xs-line-height);
+}
+
+/* The mark takes the colour of the word it stands beside. */
+.disk-restrictions-settings-quota-cell__status-icon {
+	flex-shrink: 0;
+	--ui-icon-set__icon-size: 14px;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.disk-restrictions-settings-quota-cell__status.--alert {
+	color: var(--ui-color-accent-main-alert);
+}
+
+/*
+ * The employee column is not to be hidden: the row without it is a row of nobody.
+ * The window is named after the grid, so the columns of other grids on the page stay as they are.
+ */
+#disk_restrictions_quota_filter-grid-settings-window .main-grid-settings-window-list-item[data-name="EMPLOYEE"] {
+	display: none;
+}

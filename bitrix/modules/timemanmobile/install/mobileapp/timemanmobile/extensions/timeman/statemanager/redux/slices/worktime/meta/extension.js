@@ -41,6 +41,12 @@ jn.define('timeman/statemanager/redux/slices/worktime/meta', (require, exports, 
 		fetchStatus: FetchStatus.IDLE,
 		actionStatus: ActionStatus.IDLE,
 		recommendedCloseTimestamp: null,
+		// The device time (ms) of the last successful answer of getCurrentRecord in the context.
+		answeredAt: null,
+		// The boundary of the local expiry and the record it is bound to: { recordId, startTime, timestamp }.
+		expiryBoundary: null,
+		// The device time (ms) the context last applied an update of pull (worktimeRecordSet).
+		pullAppliedAt: null,
 	};
 
 	module.exports = {

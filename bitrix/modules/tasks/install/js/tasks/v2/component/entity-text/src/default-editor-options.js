@@ -1,3 +1,5 @@
+import { Type } from 'main.core';
+
 import { EntitySelectorEntity } from 'tasks.v2.const';
 import type { TextEditorOptions } from 'ui.text-editor';
 
@@ -54,3 +56,16 @@ export const ExtendedEditorOptions: TextEditorOptions = Object.freeze({
 		CHECK_LIST_BUTTON, 'link', 'spoiler', 'quote', 'code', 'copilot',
 	],
 });
+
+export function filterUnavailableToolbarItems(editorOptions: TextEditorOptions): TextEditorOptions
+{
+	if (Type.isPlainObject(editorOptions.copilot?.copilotOptions))
+	{
+		return editorOptions;
+	}
+
+	return {
+		...editorOptions,
+		floatingToolbar: editorOptions.floatingToolbar.filter((item) => item !== 'copilot'),
+	};
+}

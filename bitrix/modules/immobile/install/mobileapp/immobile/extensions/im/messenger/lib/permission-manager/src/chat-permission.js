@@ -13,6 +13,12 @@ jn.define('im/messenger/lib/permission-manager/chat-permission', (require, expor
 		UserType,
 	} = require('im/messenger/const');
 
+	const SoloCallDialogTypes = new Set([
+		DialogType.chat,
+		DialogType.open,
+		DialogType.calendar,
+	]);
+
 	const MinimalRoleForAction = {
 		[DialogActionType.readMessage]: UserRole.member,
 		[DialogActionType.partialQuote]: UserRole.member,
@@ -21,6 +27,10 @@ jn.define('im/messenger/lib/permission-manager/chat-permission', (require, expor
 		[DialogActionType.openAvatarMenu]: UserRole.member,
 		[DialogActionType.openSidebarMenu]: UserRole.member,
 		[DialogActionType.followComments]: UserRole.member,
+		// a thread rule is never below MEMBER on the server, so the floor never argues with the
+		// threshold the chat sends - it refuses a reader with no membership
+		[DialogActionType.createThread]: UserRole.member,
+		[DialogActionType.postInThread]: UserRole.member,
 		[DialogActionType.reply]: UserRole.member,
 		[DialogActionType.mention]: UserRole.member,
 		[DialogActionType.mute]: UserRole.guest,
@@ -41,15 +51,15 @@ jn.define('im/messenger/lib/permission-manager/chat-permission', (require, expor
 
 		/**
 		 * @desc check is can call by dialog data (use id dialog "chat#" or dialog state object)
-		 * @desc a guest can never initiate a call, regardless of dialog data (verbose mode also returns a flat false)
+		 * @desc a guest starts a call only while the portal allows it (verbose mode then returns a flat false)
 		 * @param {DialoguesModelState|string} dialogData
 		 * @param {boolean} [verbose=false] - prop for verbose response, returns an object with a key
 		 * @return {boolean|object}
 		 */
 		canCall(dialogData, verbose = false)
 		{
-			// guest never initiates a call: client-side counterpart of the REST start-call whitelist gate
-			if (this.isCurrentUserGuest())
+			// client-side counterpart of the server-side guest start-call gate
+			if (this.isCurrentUserGuest() && !this.isGuestOutgoingCallAvailable())
 			{
 				return false;
 			}
@@ -59,11 +69,12 @@ jn.define('im/messenger/lib/permission-manager/chat-permission', (require, expor
 				return false;
 			}
 
+			const dialog = this.dialogData;
 			const userLimit = this.getCallUsersLimit();
-			const isMoreOne = this.dialogData.userCounter > 1;
-			const isLimit = this.dialogData.userCounter > userLimit;
-			const isEntityType = this.canCallByEntityType(this.dialogData.entityType);
-			const isDialogType = this.canCallByDialogType(this.dialogData.type);
+			const isLimit = dialog.userCounter > userLimit;
+			const isEntityType = this.canCallByEntityType(dialog.entityType);
+			const isDialogType = this.canCallByDialogType(dialog.type);
+			const isMoreOne = dialog.userCounter > 1 || this.canStartSoloCall(dialog);
 			const canCall = isMoreOne && !isLimit && isEntityType && isDialogType;
 
 			if (verbose)
@@ -81,12 +92,64 @@ jn.define('im/messenger/lib/permission-manager/chat-permission', (require, expor
 		}
 
 		/**
+		 * @desc Check a group call may start in a chat with the current user as its only member:
+		 * the starter shares the guest link and the call waits for the sync invite period
+		 * @param {DialoguesModelState|string} dialogData
+		 * @return {boolean}
+		 */
+		canStartSoloCall(dialogData)
+		{
+			if (!this.setDialogData(dialogData))
+			{
+				return false;
+			}
+
+			const dialog = this.dialogData;
+			if (dialog.userCounter !== 1 || dialog.parentChatId > 0)
+			{
+				return false;
+			}
+
+			if (!SoloCallDialogTypes.has(dialog.type))
+			{
+				return false;
+			}
+
+			if (this.isCurrentUserGuest() || !Feature.isChatWithGuestsAvailable)
+			{
+				return false;
+			}
+
+			return this.getSyncCallInvitePeriod() !== null && this.canInviteGuests(dialog);
+		}
+
+		/**
+		 * @desc Returns the time a call started by the only chat member waits for the invited, in ms
+		 * @return {?number}
+		 */
+		getSyncCallInvitePeriod()
+		{
+			const period = jnExtensionData.get('im:messenger/lib/permission-manager')?.call_sync_invite_period;
+
+			return Number.isInteger(period) && period > 0 ? period : null;
+		}
+
+		/**
 		 * @desc Check the current user (not the interlocutor) is a guest
 		 * @return {boolean}
 		 */
 		isCurrentUserGuest()
 		{
 			return MessengerParams.getUserInfo()?.type === UserType.guest;
+		}
+
+		/**
+		 * @desc Whether the portal lets a guest start a call
+		 * @return {boolean}
+		 */
+		isGuestOutgoingCallAvailable()
+		{
+			return MessengerParams.getImFeatures().isGuestOutgoingCallAvailable === true;
 		}
 
 		/**
@@ -816,6 +879,24 @@ jn.define('im/messenger/lib/permission-manager/chat-permission', (require, expor
 		 * @param {DialoguesModelState|string} dialogData
 		 * @return {boolean}
 		 */
+		canClearHistoryForSelf(dialogData)
+		{
+			return this.#canClearHistoryByType(dialogData, DialogActionType.deleteHistoryForSelf);
+		}
+
+		/**
+		 * @param {DialoguesModelState|string} dialogData
+		 * @return {boolean}
+		 */
+		canClearHistoryForAll(dialogData)
+		{
+			return this.#canClearHistoryByType(dialogData, DialogActionType.deleteHistoryForAll);
+		}
+
+		/**
+		 * @param {DialoguesModelState|string} dialogData
+		 * @return {boolean}
+		 */
 		canSetReaction(dialogData)
 		{
 			if (!this.setDialogData(dialogData))
@@ -840,6 +921,29 @@ jn.define('im/messenger/lib/permission-manager/chat-permission', (require, expor
 			const minimalRole = MinimalRoleForAction[DialogActionType.mute];
 
 			return this.#checkMinimalRole(minimalRole, this.dialogData.role);
+		}
+
+		/**
+		 * @param {DialoguesModelState|string} dialogData
+		 * @param {string} dialogActionType
+		 * @return {boolean}
+		 */
+		#canClearHistoryByType(dialogData, dialogActionType)
+		{
+			if (!this.setDialogData(dialogData))
+			{
+				return false;
+			}
+
+			const rolesByChatType = this.getDefaultRolesByChatType();
+			const installedMinimalRole = rolesByChatType[dialogActionType];
+			if (Type.isNil(installedMinimalRole))
+			{
+				// No role from the server means no right, whatever the role of the user: the server decides.
+				return false;
+			}
+
+			return this.getRightByLowRole(installedMinimalRole);
 		}
 
 		#checkMinimalRole(minimalRole, roleToCheck)

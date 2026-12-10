@@ -134,6 +134,16 @@
 	--menu-item-icon-active: url("../images/icons/menu-items/solid/sign.svg");
 }
 
+.menu-vibecode .menu-item-icon {
+	--menu-item-icon-default: var(--o-ui-icon-set__path_vibecode);
+	--menu-item-icon-active: var(--o-ui-icon-set__path_vibecode);
+}
+
+.menu-stafftrack-deliveries .menu-item-icon {
+	--menu-item-icon-default: var(--o-ui-icon-set__path_delivery);
+	--menu-item-icon-active: var(--o-ui-icon-set__path_delivery);
+}
+
 .menu-sign-b2e .menu-item-icon {
 	--menu-item-icon-default: url("../images/icons/menu-items/outline/sign-b2e.svg");
 	--menu-item-icon-active: url("../images/icons/menu-items/solid/sign-b2e.svg");

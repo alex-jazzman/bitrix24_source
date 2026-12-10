@@ -17,8 +17,8 @@ export const Rating = {
 		return {
 			application: {},
 			needInstallBeforeAdd: true,
-			ratingClickState: false, // клик по звёздам, когда не установлено
-			feedbackBlock: null, // блок с отзывами, чтобы прикрутить уши для прокрутки
+			ratingClickState: false,
+			feedbackBlock: null,
 			reviewPopup: null,
 		};
 	},
@@ -143,6 +143,8 @@ export const Rating = {
 
 			if (data && data.hasOwnProperty('rating') && data.rating.hasOwnProperty('RATING_DETAIL')) {
 				this.application.REVIEWS.RATING = data.rating;
+				this.application.RATING_FLOAT = data.rating.RATING_FLOAT ?? null;
+				this.application.RATING = data.rating.RATING ?? this.application.RATING;
 			}
 		},
 	},

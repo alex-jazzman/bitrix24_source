@@ -18,6 +18,7 @@ use Bitrix\Bizproc\Public\ProcessData\Service\ProcessDataMechanicsResolver;
 use Bitrix\Bizproc\Public\ProcessData\Service\ProcessDataWriteService;
 use Bitrix\Bizproc\Public\ProcessData\Service\SharedValueUsageService;
 use Bitrix\Bizproc\Public\Service\TemplateAccessService;
+use Bitrix\Bizproc\Public\Service\TemplateBlock\TemplateBlockEditService;
 use Bitrix\Bizproc\Workflow\Entity\WorkflowInstanceTable;
 use Bitrix\Bizproc\Workflow\Template\Converter\NodesToTemplate;
 use Bitrix\Bizproc\Workflow\Template\Converter\TemplateToNodes;
@@ -29,6 +30,7 @@ use Bitrix\Bizproc\Workflow\Type\GlobalConst;
 use Bitrix\Bizproc\Workflow\Type\GlobalVar;
 use Bitrix\Bizproc\Workflow\Type\GlobalsManager;
 use Bitrix\BizprocDesigner\Internal\Config\Feature;
+use Bitrix\BizprocDesigner\Internal\Service\Activity\ReadableExpressionContextFactory;
 use Bitrix\Main\DB\DuplicateEntryException;
 use Bitrix\Main\Engine\ActionFilter;
 use Bitrix\Main\Engine\JsonController;
@@ -49,6 +51,7 @@ use Bitrix\Main\Type\ParameterDictionary;
 class ProcessData extends JsonController
 {
 	private ?TemplateAccessService $accessService = null;
+	private ?ReadableExpressionContextFactory $readableExpressionContextFactory = null;
 
 	protected function init(): void
 	{
@@ -159,6 +162,7 @@ class ProcessData extends JsonController
 		return $this->answerChange(
 			$this->writeService($context)->rename($sourceType, $key, $newKey),
 			withNodes: true,
+			documentType: $context['documentType'],
 		);
 	}
 
@@ -201,6 +205,7 @@ class ProcessData extends JsonController
 			return $this->answerChange(
 				$this->moveToShared($context, $sourceType, $key, $property, $sharedSourceType),
 				withNodes: true,
+				documentType: $context['documentType'],
 			);
 		}
 
@@ -214,6 +219,7 @@ class ProcessData extends JsonController
 		return $this->answerChange(
 			$this->changeTemplatePurpose($context, $sourceType, $key, $targetPurpose, $property),
 			withNodes: true,
+			documentType: $context['documentType'],
 		);
 	}
 
@@ -263,8 +269,13 @@ class ProcessData extends JsonController
 		$manager = self::sharedManagerOfSourceType()[$sharedSourceType]
 			?? ($sourceType === SourceType::Constant ? GlobalConst::class : GlobalVar::class)
 		;
+		$sharedProperty = $property === [] ? $element->property : $property;
+		$visibility = $sharedProperty['Visibility'] ?? 'GLOBAL';
 
-		if (!$manager::canUserUpsert($context['documentType'], $context['userId']))
+		if (
+			!is_string($visibility)
+			|| !$manager::canUserCreate($context['documentType'], $context['userId'], $visibility)
+		)
 		{
 			return (new Result())->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
 		}
@@ -291,7 +302,7 @@ class ProcessData extends JsonController
 
 		$prepared = $this->prepareSharedProperty(
 			$context['documentType'],
-			$property === [] ? $element->property : $property,
+			$sharedProperty,
 			$element->property,
 		);
 		if (!$prepared->isSuccess())
@@ -366,7 +377,26 @@ class ProcessData extends JsonController
 			return $this->refuseInvalidParam('sourceType', $sourceType);
 		}
 
-		if (!$manager::canUserUpsert($context['documentType'], $context['userId']))
+		$stored = $manager::getById($id);
+		$visibility = $stored === null ? $property['Visibility'] ?? 'GLOBAL' : $stored['Visibility'] ?? null;
+		if ($stored === null && is_string($visibility))
+		{
+			$refusal = $this->refuseUnavailableVisibility($context['documentType'], $property, null);
+			if ($refusal !== null)
+			{
+				$this->addErrors($refusal->getErrors());
+
+				return null;
+			}
+		}
+
+		$canUpsert = $stored === null
+			? is_string($visibility)
+				&& $manager::canUserCreate($context['documentType'], $context['userId'], $visibility)
+			: is_string($visibility)
+				&& $manager::canUserUpdateByVisibility($context['documentType'], $context['userId'], $visibility)
+		;
+		if (!$canUpsert)
 		{
 			$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
 
@@ -383,14 +413,9 @@ class ProcessData extends JsonController
 			return null;
 		}
 
-		// A value of a scope this document type does not see belongs to somebody else: the identifier of the
-		// request must not reach it, neither to be rewritten nor to be answered about.
-		$stored = $manager::getVisibleById($id, $context['documentType']);
-		if ($stored === null && $manager::getById($id) !== null)
+		if ($stored !== null && ($property['Visibility'] ?? '') === '')
 		{
-			$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
-
-			return null;
+			$property['Visibility'] = $stored['Visibility'];
 		}
 
 		$refusal = $this->guardSharedProperty($id, $property, $stored);
@@ -411,7 +436,12 @@ class ProcessData extends JsonController
 
 		$written = $stored === null
 			? $this->insertShared($manager, $id, $prepared->getData()['property'], $context['userId'])
-			: $manager::upsertByProperty($id, $prepared->getData()['property'], $context['userId'])
+			: $manager::updateByPropertyIfVisibility(
+				$id,
+				$prepared->getData()['property'],
+				$visibility,
+				$context['userId'],
+			)
 		;
 		if (!$written->isSuccess())
 		{
@@ -445,16 +475,12 @@ class ProcessData extends JsonController
 			return $this->refuseInvalidParam('sourceType', $sourceType);
 		}
 
-		if (!$manager::canUserDelete($context['documentType'], $context['userId']))
-		{
-			$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
-
-			return null;
-		}
-
-		// The right of the document type opens the values it sees: a value of another scope is not deleted
-		// by its identifier alone.
-		if ($manager::getVisibleById($id, $context['documentType']) === null)
+		$field = $manager::getFieldAccessDataById($id);
+		$visibility = $field['Visibility'] ?? null;
+		if (
+			!is_string($visibility)
+			|| !$manager::canUserUpdateByVisibility($context['documentType'], $context['userId'], $visibility)
+		)
 		{
 			$this->addError(ErrorMessage::ACCESS_DENIED->getCodedError());
 
@@ -492,7 +518,7 @@ class ProcessData extends JsonController
 			return null;
 		}
 
-		if (!$manager::delete($id))
+		if (!$manager::deleteIfVisibility($id, $visibility))
 		{
 			$this->addError(ErrorMessage::ENTITY_NOT_EXISTS->getCodedError([], ['key' => $id]));
 
@@ -574,16 +600,34 @@ class ProcessData extends JsonController
 			return null;
 		}
 
+		$templateBlocks = $json->get('templateBlocks');
+		try
+		{
+			if ($templateBlocks !== null && !is_array($templateBlocks))
+			{
+				throw new \Bitrix\Main\ArgumentException('Invalid templateBlocks');
+			}
+			$template = (new NodesToTemplate(
+				(array)$json->get('blocks'), (array)$json->get('connections'), $templateBlocks,
+				purpose: 'structuralDraft',
+			))->convert();
+		}
+		catch (\Bitrix\Main\ArgumentException)
+		{
+			$this->addError(ErrorMessage::INVALID_PARAM_ARG->getCodedError([
+				'#PARAM#' => 'templateBlocks', '#VALUE#' => '',
+			]));
+
+			return null;
+		}
+
 		return [
 			'templateId' => $templateId,
 			'userId' => $userId,
 			'draftId' => $this->resolveDraftId((int)$json->get('draftId'), $templateId, $userId),
 			'documentType' => $documentType,
 			'fields' => $this->prepareFields($json, $templateId, $tpl),
-			'template' => static fn(): array => (new NodesToTemplate(
-				(array)$json->get('blocks'),
-				(array)$json->get('connections'),
-			))->convert(),
+			'template' => static fn(): array => $template,
 			'canEdit' => $canEdit,
 		];
 	}
@@ -689,21 +733,40 @@ class ProcessData extends JsonController
 	{
 		$fields = $context['fields'];
 
-		return (new ProcessDataCatalogService())->findUsages(
-			$this->readTemplate($context),
+		$template = $this->readTemplate($context);
+		$executable = $template;
+		unset($executable[0]['Properties']['TemplateBlocks']);
+		$usages = (new ProcessDataCatalogService())->findUsages(
+			$executable,
 			$sourceType,
 			$key,
 			$fields['PARAMETERS'],
 			$fields['VARIABLES'],
 			$fields['CONSTANTS'],
 		);
+		$blocks = new TemplateBlockEditService();
+		foreach ($usages as &$usage)
+		{
+			$location = $blocks->locateUsage($template, $usage['activityName']);
+			if ($location !== null)
+			{
+				$usage['activityName'] = $location['usage'];
+				$usage['innerActivityName'] = $location['inner'];
+			}
+		}
+		unset($usage);
+
+		return $usages;
 	}
 
 	/**
 	 * The answer of a changing action: the new blocks of the data and the rebuilt catalog. The nodes travel
 	 * back only where the references inside them were rewritten.
+	 *
+	 * @param array $documentType Document type of the request, its access already checked. Read only where
+	 *     the nodes travel back: their labels name the fields of that very type.
 	 */
-	private function answerChange(Result $result, bool $withNodes = false): ?array
+	private function answerChange(Result $result, bool $withNodes = false, array $documentType = []): ?array
 	{
 		if (!$result->isSuccess())
 		{
@@ -726,13 +789,23 @@ class ProcessData extends JsonController
 
 		if ($withNodes)
 		{
-			[$blocks, $connections] = (new TemplateToNodes(
+			[$blocks, $connections, $templateBlocks] = (new TemplateToNodes(
 				$fields['TEMPLATE'],
 				Feature::instance()->areComplexNodeConnectionsAvailable(),
+				// Named by the scheme the write has just produced, so a renamed declaration is named in the
+				// answer the way the nodes coming back reference it.
+				baseContentBlockContext: $this->readableExpressionContextFactory()
+					->createForAuthorizedSchema($fields, $documentType)
+				,
+				purpose: 'structuralDraft',
 			))->convert();
 
 			$answer['blocks'] = $blocks;
 			$answer['connections'] = $connections;
+			if (array_key_exists('TemplateBlocks', $fields['TEMPLATE'][0]['Properties'] ?? []))
+			{
+				$answer['templateBlocks'] = $templateBlocks;
+			}
 		}
 
 		return $answer;
@@ -966,5 +1039,11 @@ class ProcessData extends JsonController
 	private function accessService(): TemplateAccessService
 	{
 		return $this->accessService ??= new TemplateAccessService();
+	}
+
+	/** One instance per request, so the labels it resolves are shared by the whole answer. */
+	private function readableExpressionContextFactory(): ReadableExpressionContextFactory
+	{
+		return $this->readableExpressionContextFactory ??= new ReadableExpressionContextFactory();
 	}
 }

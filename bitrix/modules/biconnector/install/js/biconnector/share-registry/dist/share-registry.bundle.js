@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.BIConnector = this.BX.BIConnector || {};
-(function (exports, main_core, main_core_events, main_sidepanel, ui_buttons, ui_hint, ui_system_dialog, ui_notification, biconnector_errorMessage, biconnector_apacheSupersetDashboardManager) {
+(function (exports, main_core, main_core_events, main_sidepanel, ui_buttons, ui_hint, ui_system_dialog, ui_notification, ui_a11y, biconnector_errorMessage, biconnector_apacheSupersetDashboardManager, biconnector_dialogA11y, biconnector_focusKeeper) {
 	'use strict';
 
 	function showDisableSummary(result, total, options) {
@@ -46,10 +46,12 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 	const ACCESS_DENIED_ERROR = 'access_denied';
 	const AUTHOR_FILTER_FIELD = 'AUTHOR_ID';
 	const SHARE_SETTING_CHANGE_EVENT = 'BIConnector.ShareSetting:onChange';
+	const ROW_ACTIONS_SELECTOR = '.main-grid-row-action-button';
 	class GridManager {
 		static Instance = null;
 		#gridId;
 		#hint;
+		#focusKeeper = null;
 		constructor(options) {
 			this.#gridId = options.gridId;
 			this.#hint = ui_hint.Hint.createInstance({
@@ -84,6 +86,9 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 			if (shareIds.length === 0) {
 				return;
 			}
+			if (shareIds.length === 1) {
+				this.#getFocusKeeper()?.setRowActionsTarget(String(shareIds[0]));
+			}
 			if (await this.#confirmDisable(shareIds)) {
 				await this.#disable(shareIds);
 			}
@@ -114,6 +119,23 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 			const filterManager = main_core.Reflection.getClass('BX.Main.filterManager');
 			return filterManager?.getById(this.#gridId) ?? null;
 		}
+		#getFocusKeeper() {
+			const grid = this.#getGrid();
+			if (!this.#focusKeeper && grid) {
+				this.#focusKeeper = new biconnector_focusKeeper.FocusKeeper({
+					grid,
+					getFilterSearch: () => this.#getFilter()?.getSearch().getInput() ?? null,
+					restoreFocusEvent: ui_a11y.RESTORE_FOCUS_EVENT
+				});
+				this.#focusKeeper.attach();
+			}
+			return this.#focusKeeper;
+		}
+		#getRowActionsButton(shareId) {
+			const container = this.#getGrid()?.getContainer();
+			const row = container?.querySelector(`tr.main-grid-row-body[data-id="${shareId}"]`);
+			return row?.querySelector(ROW_ACTIONS_SELECTOR) ?? null;
+		}
 		#getGrid() {
 			const gridManager = main_core.Reflection.getClass('BX.Main.gridManager');
 			return gridManager?.getInstanceById(this.#gridId) ?? null;
@@ -129,15 +151,23 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 			const content = buildConfirmContent(shareIds.length);
 			return new Promise(resolve => {
 				let isConfirmed = false;
+				const contentNode = main_core.Tag.render`
+				<div class="biconnector-share-registry-disable-popup-content">${content.html}</div>
+			`;
+				const cancelButton = createButton(phrase('BICONNECTOR_SHARE_REGISTRY_CANCEL'), ui_buttons.AirButtonStyle.PLAIN, () => dialog.hide());
 				const dialog = new ui_system_dialog.Dialog({
 					title: content.title,
-					content: main_core.Tag.render`<div class="biconnector-share-registry-disable-popup-content">${content.html}</div>`,
+					content: contentNode,
 					centerButtons: [createButton(phrase('BICONNECTOR_SHARE_REGISTRY_DISABLE_BUTTON'), ui_buttons.AirButtonStyle.FILLED, () => {
 						isConfirmed = true;
 						dialog.hide();
-					}), createButton(phrase('BICONNECTOR_SHARE_REGISTRY_CANCEL'), ui_buttons.AirButtonStyle.PLAIN, () => dialog.hide())],
+					}), cancelButton],
 					hasOverlay: true,
 					width: 400
+				});
+				biconnector_dialogA11y.DialogA11y.bind(dialog, contentNode, {
+					initialFocus: () => cancelButton.getContainer(),
+					restoreTarget: () => (shareIds.length === 1 ? this.#getRowActionsButton(shareIds[0]) : null) ?? this.#getFilter()?.getSearch().getInput() ?? null
 				});
 				dialog.subscribe('onHide', () => resolve(isConfirmed));
 				dialog.show();
@@ -156,7 +186,11 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 						ids: shareIds
 					}
 				});
+				this.#getFocusKeeper()?.snapshot('redraw');
 				this.#getGrid()?.reload();
+				if (shareIds.length === 1 && (response.data.failed ?? []).length === 0) {
+					ui_a11y.LiveAnnouncer.announce(phrase('BICONNECTOR_SHARE_REGISTRY_DISABLED_ARIA'), 'polite');
+				}
 				showDisableSummary(response.data, shareIds.length, {
 					getDashboardTitle: id => dashboardTitles.get(id) ?? null,
 					onRetry: failedIds => this.#disable(failedIds)
@@ -236,5 +270,5 @@ this.BX.BIConnector = this.BX.BIConnector || {};
 
 	exports.GridManager = GridManager;
 
-})(this.BX.BIConnector.ShareRegistry = this.BX.BIConnector.ShareRegistry || {}, BX, BX.Event, BX.SidePanel, BX.UI, BX.UI, BX.UI.System, BX.UI.Notification, BX.BIConnector, BX.BIConnector);
+})(this.BX.BIConnector.ShareRegistry = this.BX.BIConnector.ShareRegistry || {}, BX, BX.Event, BX.SidePanel, BX.UI, BX.UI, BX.UI.System, BX.UI.Notification, BX.UI.Accessibility, BX.BIConnector, BX.BIConnector, BX.BIConnector, BX.BIConnector);
 //# sourceMappingURL=share-registry.bundle.js.map

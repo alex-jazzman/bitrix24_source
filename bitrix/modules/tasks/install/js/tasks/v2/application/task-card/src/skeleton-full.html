@@ -67,6 +67,34 @@
 		}
 	}
 
+	@media (max-width: 960px) {
+		.card {
+			position: relative;
+			flex-direction: column;
+			overflow-y: auto;
+		}
+
+		.main {
+			width: auto;
+			min-width: 0;
+			max-width: none;
+		}
+
+		.main > d {
+			min-width: 0;
+		}
+
+		.ui-skeleton {
+			max-width: 100%;
+		}
+
+		.chat {
+			width: auto;
+			min-width: 0;
+			min-height: 60vh;
+		}
+	}
+
 	.title {
 		justify-content: space-between;
 	}

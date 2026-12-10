@@ -4,7 +4,7 @@
 jn.define('im/messenger/provider/rest/message', (require, exports, module) => {
 	const { Type } = require('type');
 	const { RestMethod } = require('im/messenger/const');
-	const { runAction } = require('im/messenger/lib/rest');
+	const { runAction, callMethod } = require('im/messenger/lib/rest');
 
 	/**
 	 * @class MessageRest
@@ -66,6 +66,27 @@ jn.define('im/messenger/provider/rest/message', (require, exports, module) => {
 			);
 		}
 
+		/**
+		 * Marks the chat unread starting from the message inclusive (API-05). Unlike
+		 * im.v2.Chat.Message.mark it creates real unread messages instead of the recent flag and
+		 * works in a chat that has no recent row, which is the case of every discussion
+		 * (CONTRACT-UNREAD-01).
+		 *
+		 * @param {{ messageId: number }} options
+		 * @return {Promise}
+		 */
+		unread(options = {})
+		{
+			if (!Type.isNumber(options.messageId))
+			{
+				throw new TypeError('MessageRest: options.messageId is invalid.');
+			}
+
+			return runAction(RestMethod.imV2ChatMessageUnread, {
+				data: { id: options.messageId },
+			});
+		}
+
 		like(options = {})
 		{
 			if (!options.messageId)
@@ -83,7 +104,39 @@ jn.define('im/messenger/provider/rest/message', (require, exports, module) => {
 				ACTION: ['auto', 'plus', 'minus'].includes(options.action) ? options.action : 'auto',
 			};
 
-			return BX.rest.callMethod(RestMethod.imMessageLike, messageLikeParams);
+			return callMethod(RestMethod.imMessageLike, messageLikeParams);
+		}
+
+		/**
+		 * A tap on an element of a message block (API-01): an element of the footer or a submit
+		 * button of a form block. The server resolves the element by `blockId` and `buttonId`,
+		 * so the behaviour behind it stays on the server side.
+		 *
+		 * @param {{
+		 *     messageId: string|number,
+		 *     blockId: string,
+		 *     buttonId: string,
+		 *     values?: Record<string, string | Array<string>>,
+		 *     actionUuid?: string,
+		 * }} options
+		 * @return {Promise<{status: string}>}
+		 */
+		runBlockAction(options = {})
+		{
+			const requestData = {
+				messageId: options.messageId,
+				blockId: options.blockId,
+				buttonId: options.buttonId,
+				values: options.values ?? {},
+				actionUuid: options.actionUuid,
+			};
+
+			// the user input must not reach the device log (only field ids)
+			return runAction(
+				RestMethod.imV2ChatMessageBlockActionRun,
+				{ data: requestData },
+				{ maskDataKeysInLog: ['values'] },
+			);
 		}
 	}
 

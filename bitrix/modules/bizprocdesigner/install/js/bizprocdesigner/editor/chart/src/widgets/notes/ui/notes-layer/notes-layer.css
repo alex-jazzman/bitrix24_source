@@ -8,3 +8,33 @@
 	overflow: hidden;
 	pointer-events: none;
 }
+
+/*
+ * The hand mode of the editor: a press on a marker or on the card moves the view like a press anywhere
+ * else, so neither takes the pointer back from the layer.
+ */
+.editor-chart-notes-layer.--inert .editor-chart-note-marker,
+.editor-chart-notes-layer.--inert .editor-chart-note-preview {
+	pointer-events: none;
+}
+
+/*
+ * The capture of the note mode: while the mode is on it covers the canvas and answers a click with a
+ * draft instead of the schema below. It stands before the markers, so a note already written is above
+ * it and still opens by a click.
+ *
+ * The pointer is the outline of the marker to come: the same drop, the same sharp corner, and the
+ * schema seen through it. The hotspot sits in that corner, so the note lands where the tip points and
+ * not under the middle of the picture. crosshair at the end is the fallback for a system that refuses
+ * to draw the image.
+ *
+ * A cursor image cannot be drawn from tokens, so the two colours are written out: the white of the
+ * surface and accent-main-primary of the light theme. The editor has no dark context anywhere, so a
+ * second drawing is not needed yet; when it gets one, this rule gains a dark twin.
+ */
+.editor-chart-notes-capture {
+	position: absolute;
+	inset: 0;
+	pointer-events: auto;
+	cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cpath d='M17 1.5c8.6 0 15.5 6.9 15.5 15.5 0 8.6-6.9 15.5-15.5 15.5H2.7A1.2 1.2 0 0 1 1.5 31.3V17C1.5 8.4 8.4 1.5 17 1.5z' fill='%23FFFFFF' fill-opacity='.75' stroke='%230075FF' stroke-width='1.5'/%3E%3Cpath d='M17 11.5v11M11.5 17h11' stroke='%230075FF' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 2 32, crosshair;
+}

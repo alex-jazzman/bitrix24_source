@@ -106,6 +106,10 @@ type FocusZoneDirection = 'previous' | 'next' | 'start' | 'end';
 
 type AriaLivePoliteness = 'polite' | 'assertive';
 
+type LiveAnnouncerAnnounceOptions = {
+	preserveDuplicates?: boolean;
+};
+
 type LiveAnnouncerOptions = {
 	politeness?: AriaLivePoliteness;
 	container?: HTMLElement;
@@ -269,10 +273,10 @@ declare namespace BX.UI.Accessibility {
 	class LiveAnnouncer {
 		static enableDebug(): void;
 		static disableDebug(): void;
-		static announce(message: string, politeness?: AriaLivePoliteness): void;
+		static announce(message: string, politeness?: AriaLivePoliteness, options?: LiveAnnouncerAnnounceOptions): void;
 		static destroy(): void;
 		constructor(options?: LiveAnnouncerOptions);
-		announce(message: string, politeness?: AriaLivePoliteness): void;
+		announce(message: string, politeness?: AriaLivePoliteness, options?: LiveAnnouncerAnnounceOptions): void;
 		destroy(): void;
 	}
 

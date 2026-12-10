@@ -3,7 +3,7 @@
  */
 jn.define('bizproc/workflow/list/simple-list/item', (require, exports, module) => {
 	const AppTheme = require('apptheme');
-	const { Alert } = require('alert');
+	const { ajaxPublicErrorHandler } = require('error');
 	const { EventEmitter } = require('event-emitter');
 	const { Loc } = require('loc');
 	const { mergeImmutable, get } = require('utils/object');
@@ -348,7 +348,7 @@ jn.define('bizproc/workflow/list/simple-list/item', (require, exports, module) =
 			}
 		}
 
-		onDoTaskFailed(errors)
+		async onDoTaskFailed(errors)
 		{
 			if (Array.isArray(errors) && errors.length > 0 && !this.isLayoutHidden)
 			{
@@ -357,11 +357,12 @@ jn.define('bizproc/workflow/list/simple-list/item', (require, exports, module) =
 					return;
 				}
 
-				const error = errors.pop();
-				if (!TaskErrorCode.isTaskNotFoundErrorCode(error.code))
+				if (TaskErrorCode.isTaskNotFoundErrorCode(errors[0].code))
 				{
-					Alert.alert(error.message);
+					return;
 				}
+
+				await ajaxPublicErrorHandler({ errors });
 			}
 		}
 

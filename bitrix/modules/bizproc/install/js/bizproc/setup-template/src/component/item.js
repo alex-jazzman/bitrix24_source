@@ -39,8 +39,16 @@ export const FormElement = {
 			type: Object,
 			required: true,
 		},
+		/**
+		 * Warning lines by constant id, for the fields the form has something soft to say about.
+		 * @type { [key: string]: Array<string> }
+		 */
+		warnings: {
+			type: Object,
+			default: () => ({}),
+		},
 	},
-	emits: ['constantUpdate', 'constantDateMissing'],
+	emits: ['constantUpdate', 'constantDateMissing', 'constantProvisions', 'constantRecipients'],
 	computed: {
 		componentName(): ?string
 		{
@@ -65,6 +73,18 @@ export const FormElement = {
 		{
 			this.$emit('constantDateMissing', constantId, isDateMissing);
 		},
+		constantProvisions(constantId: string, provided: ?Array<string>): void
+		{
+			this.$emit('constantProvisions', constantId, provided);
+		},
+		constantRecipients(
+			constantId: string,
+			recipients: Array<{ id: number, name: string }>,
+			departments: Array<{ id: number, withSubdepartments: boolean, title: string }>,
+		): void
+		{
+			this.$emit('constantRecipients', constantId, recipients, departments);
+		},
 	},
 	template: `
 		<component
@@ -73,8 +93,11 @@ export const FormElement = {
 			:item="item"
 			:formData="constantFormData"
 			:error="errors[item.id]"
+			:warnings="warnings[item.id]"
 			@constantUpdate="constantUpdate"
 			@constantDateMissing="constantDateMissing"
+			@constantProvisions="constantProvisions"
+			@constantRecipients="constantRecipients"
 		/>
 	`,
 };

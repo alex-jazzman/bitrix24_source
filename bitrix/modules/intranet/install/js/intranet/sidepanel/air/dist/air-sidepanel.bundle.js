@@ -8,6 +8,13 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#slider = null;
 		#container = null;
 		#loaded = false;
+		#opened = false;
+		#openComplete = false;
+		#placement = null;
+		#chatMenu = null;
+		#handlers = new Map();
+		#onFrameDataProcessed = null;
+		static #owner = null;
 		#onZIndexChangeHandler = null;
 		#onOpeningSliderHandler = null;
 		#onClosingSliderHandler = null;
@@ -15,36 +22,57 @@ this.BX.Intranet = this.BX.Intranet || {};
 		constructor(slider) {
 			this.#slider = slider;
 			this.#container = document.getElementById('im-chat-menu');
-			if (!this.#container) {
-				console.warn('ChatMenu: container not found');
-				return;
+			const handlers = {
+				'SidePanel.Slider:onOpenStart': this.#handleSliderOpenStartOnce,
+				'SidePanel.Slider:onOpening': this.#handleSliderOpening,
+				'SidePanel.Slider:onOpenComplete': () => {
+					this.#openComplete = true;
+				},
+				'SidePanel.Slider:onClosing': this.#handleSliderClosing,
+				'SidePanel.Slider:onCloseComplete': this.#handleSliderCloseComplete,
+				'SidePanel.Slider:onDestroy': this.#handleSliderDestroy,
+				'SidePanel.Slider:onLayout': this.#handleSliderLayout
+			};
+			for (const [name, handler] of Object.entries(handlers)) {
+				const bound = handler.bind(this);
+				this.#handlers.set(name, bound);
+				main_core_events.EventEmitter.subscribe(this.#slider, name, bound);
 			}
-			main_core.Dom.append(this.#container, document.body);
-			main_core_events.EventEmitter.subscribeOnce(this.#slider, 'SidePanel.Slider:onOpenStart', this.#handleSliderOpenStartOnce.bind(this));
-			main_core_events.EventEmitter.subscribe(this.#slider, 'SidePanel.Slider:onOpening', this.#handleSliderOpening.bind(this));
-			main_core_events.EventEmitter.subscribe(this.#slider, 'SidePanel.Slider:onClosing', this.#handleSliderClosing.bind(this));
-			main_core_events.EventEmitter.subscribe(this.#slider, 'SidePanel.Slider:onCloseComplete', this.#handleSliderCloseComplete.bind(this));
-			main_core_events.EventEmitter.subscribe(this.#slider, 'SidePanel.Slider:onDestroy', this.#handleSliderDestroy.bind(this));
-			main_core_events.EventEmitter.subscribe(this.#slider, 'SidePanel.Slider:onLayout', this.#handleSliderLayout.bind(this));
+			this.#onFrameDataProcessed = () => {
+				if (this.#opened && ChatMenuBar.#owner === this) {
+					this.#prepareMenu();
+					if (this.#loaded) {
+						this.#showMenu();
+					}
+				}
+			};
+			main_core_events.EventEmitter.subscribe('onFrameDataProcessed', this.#onFrameDataProcessed);
 			this.#onOpeningSliderHandler = event => {
 				const [sliderEvent] = event.getData();
-				if (sliderEvent.getSlider() !== this.#slider) {
+				if (this.#opened && sliderEvent?.getSlider?.() !== this.#slider) {
 					main_core.Dom.style(this.getContainer(), 'background', this.#slider.getOverlayBgColor());
 					main_core.Dom.style(this.getContainer(), 'box-shadow', `-10px 0px 10px 3px ${this.#slider.getOverlayBgColor()}`);
 					main_core.Dom.attr(this.getContainer(), 'inert', 'true');
 				}
 			};
 			this.#onClosingSliderHandler = () => {
-				if (this.#slider === main_sidepanel.SidePanel.Instance.getPreviousSlider()) {
+				if (this.#opened && this.#slider === main_sidepanel.SidePanel.Instance.getPreviousSlider()) {
 					main_core.Dom.style(this.getContainer(), 'background', null);
 					main_core.Dom.style(this.getContainer(), 'box-shadow', null);
 					main_core.Dom.attr(this.getContainer(), 'inert', null);
 				}
 			};
-			this.#onImLayoutChange = () => {
-				if (!this.#loaded) {
+			this.#onImLayoutChange = event => {
+				const data = event.getData();
+				if (!main_core.Type.isPlainObject(data) || ![data.from, data.to].every(layout => {
+					return main_core.Type.isPlainObject(layout) && main_core.Type.isStringFilled(layout.name) && (main_core.Type.isNil(layout.entityId) || main_core.Type.isString(layout.entityId) || main_core.Type.isNumber(layout.entityId));
+				})) {
+					return;
+				}
+				if (this.#opened && this.#openComplete && !this.#loaded) {
 					this.#loaded = true;
 					main_core.Dom.addClass(this.getContainer(), '--loaded');
+					this.#showMenu();
 				}
 			};
 			main_core_events.EventEmitter.subscribe('SidePanel.Slider:onOpening', this.#onOpeningSliderHandler);
@@ -61,15 +89,75 @@ this.BX.Intranet = this.BX.Intranet || {};
 			this.getMenu()?.reset();
 		}
 		getMenu() {
-			/**
-			 *
-			 * @type {BX.Main.interfaceButtonsManager}
-			 */
-			const menuManager = main_core.Reflection.getClass('BX.Main.interfaceButtonsManager');
-			if (menuManager) {
-				return menuManager.getById('chat-menu');
+			const menuId = main_core.Dom.attr(this.getContainer(), 'data-menu-id') || 'chat-menu';
+			const manager = main_core.Reflection.getClass('BX.Main.interfaceButtonsManager');
+			const menu = main_core.Type.isFunction(manager?.getById) ? manager.getById(menuId) : null;
+			return menu?.itemsContainer?.isConnected ? menu : null;
+		}
+		#prepareMenu() {
+			const container = document.getElementById('im-chat-menu');
+			if (!container) {
+				this.#returnMenu();
+				return false;
 			}
-			return null;
+			const previousContainer = this.#container;
+			this.#container = container;
+			const menu = this.getMenu();
+			const widget = menu?.itemsContainer?.closest('.main-buttons');
+			const Template = main_core.Reflection.getClass('BX.Intranet.Bitrix24.Template');
+			const chatMenu = Template?.getChatMenu?.();
+			if (!widget || !main_core.Type.isFunction(chatMenu?.prepareForSlider) || !main_core.Type.isFunction(chatMenu?.finishSlider)) {
+				this.#returnMenu();
+				main_core.Dom.style(container, 'display', 'none');
+				return false;
+			}
+			if (this.#placement?.menu !== menu) {
+				this.#returnMenu();
+				this.#placement = {
+					menu,
+					widget,
+					parent: widget.parentNode,
+					next: widget.nextSibling,
+					pageOwned: !container.contains(widget),
+					menuId: main_core.Dom.attr(container, 'data-menu-id') || 'chat-menu'
+				};
+			}
+			main_core.Dom.append(container, document.body);
+			main_core.Dom.append(widget, container);
+			if (previousContainer && previousContainer !== container) {
+				main_core.Dom.remove(previousContainer);
+			}
+			this.#chatMenu = chatMenu;
+			chatMenu.prepareForSlider(this.#placement.menuId, main_core.Dom.attr(container, 'data-menu-mode') === 'collaboration');
+			menu.reset?.();
+			return true;
+		}
+		#returnMenu() {
+			this.#chatMenu?.finishSlider();
+			this.#chatMenu = null;
+			const placement = this.#placement;
+			this.#placement = null;
+			if (!placement) {
+				return;
+			}
+			const manager = main_core.Reflection.getClass('BX.Main.interfaceButtonsManager');
+			if (manager?.getById?.(placement.menuId) !== placement.menu) {
+				main_core.Dom.remove(placement.widget);
+				return;
+			}
+			if (!placement.pageOwned) {
+				return;
+			}
+			if (!placement.parent.isConnected) {
+				main_core.Dom.remove(placement.widget);
+				return;
+			}
+			if (placement.next?.parentNode === placement.parent) {
+				main_core.Dom.insertBefore(placement.widget, placement.next);
+			} else {
+				main_core.Dom.append(placement.widget, placement.parent);
+			}
+			placement.menu.reset?.();
 		}
 		#handleSliderOpenStartOnce() {
 			const zIndexComponent = this.#slider.getZIndexComponent();
@@ -79,30 +167,70 @@ this.BX.Intranet = this.BX.Intranet || {};
 			}
 		}
 		#handleSliderOpening() {
+			if (ChatMenuBar.#owner && ChatMenuBar.#owner !== this) {
+				return;
+			}
+			ChatMenuBar.#owner = this;
+			this.#opened = true;
+			this.#openComplete = false;
+			this.#loaded = false;
+			if (!this.#prepareMenu()) {
+				return;
+			}
+			main_core.Dom.style(this.getContainer(), 'background', null);
+			main_core.Dom.style(this.getContainer(), 'box-shadow', null);
+			main_core.Dom.attr(this.getContainer(), 'inert', null);
+			const LayoutManager = main_core.Reflection.getClass('BX.Messenger.v2.Lib.LayoutManager');
+			if (!main_core.Type.isFunction(LayoutManager?.getInstance)) {
+				this.#showMenu();
+			}
+		}
+		#showMenu() {
+			if (ChatMenuBar.#owner !== this || !this.#opened) {
+				return;
+			}
+			if ((!this.#placement || this.getMenu() !== this.#placement.menu) && !this.#prepareMenu()) {
+				return;
+			}
 			const zIndexComponent = this.#slider.getZIndexComponent();
 			if (zIndexComponent) {
 				this.setZIndex(zIndexComponent.getZIndex() + 1);
 			}
 			main_core.Dom.style(this.getContainer(), 'display', 'block');
-			main_core.Dom.style(this.getContainer(), 'background', null);
-			main_core.Dom.style(this.getContainer(), 'box-shadow', null);
-			main_core.Dom.attr(this.getContainer(), 'inert', null);
 			requestAnimationFrame(() => {
-				main_core.Dom.addClass(this.getContainer(), '--open');
+				if (this.#opened && ChatMenuBar.#owner === this) {
+					main_core.Dom.addClass(this.getContainer(), '--open');
+				}
 			});
 		}
 		#handleSliderClosing() {
-			this.reset();
-			main_core.Dom.removeClass(this.getContainer(), '--open');
+			if (ChatMenuBar.#owner === this) {
+				this.#opened = false;
+				this.reset();
+				main_core.Dom.removeClass(this.getContainer(), '--open');
+			}
 		}
 		#handleSliderCloseComplete() {
+			if (ChatMenuBar.#owner !== this) {
+				return;
+			}
+			this.#returnMenu();
+			ChatMenuBar.#owner = null;
+			this.#opened = false;
 			main_core.Dom.style(this.getContainer(), 'display', 'none');
 			main_core.Dom.style(this.getContainer(), 'background', null);
 			main_core.Dom.style(this.getContainer(), 'box-shadow', null);
 			main_core.Dom.attr(this.getContainer(), 'inert', null);
 		}
 		#handleSliderDestroy() {
-			this.reset();
+			this.#handleSliderCloseComplete();
+			this.#opened = false;
+			this.#returnMenu();
+			for (const [name, handler] of this.#handlers) {
+				main_core_events.EventEmitter.unsubscribe(this.#slider, name, handler);
+			}
+			this.#handlers.clear();
+			main_core_events.EventEmitter.unsubscribe('onFrameDataProcessed', this.#onFrameDataProcessed);
 			main_core_events.EventEmitter.unsubscribe('SidePanel.Slider:onOpening', this.#onOpeningSliderHandler);
 			main_core_events.EventEmitter.unsubscribe('SidePanel.Slider:onClosing', this.#onClosingSliderHandler);
 			main_core_events.EventEmitter.unsubscribe('IM.Layout:onLayoutChange', this.#onImLayoutChange);
@@ -119,6 +247,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 			}
 		}
 		#handleSliderLayout() {
+			if (!this.#opened || ChatMenuBar.#owner !== this) {
+				return;
+			}
 			main_core.Dom.style(this.getContainer(), 'width', `${this.#slider.getOverlay().offsetWidth}px`);
 		}
 	}

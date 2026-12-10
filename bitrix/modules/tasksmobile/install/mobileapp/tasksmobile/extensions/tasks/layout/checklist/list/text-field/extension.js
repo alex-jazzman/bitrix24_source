@@ -22,6 +22,8 @@ jn.define('tasks/layout/checklist/list/text-field', (require, exports, module) =
 		strikethrough: 'applyStrikethrough',
 	};
 
+	const FIRST_ITEM_FOCUS_DELAY = 500;
+
 	class ItemTextField extends LayoutComponent
 	{
 		#itemText = '';
@@ -170,6 +172,9 @@ jn.define('tasks/layout/checklist/list/text-field', (require, exports, module) =
 		};
 
 		/**
+		 * The field takes the focus on its own mount instead of waiting for an imperative call:
+		 * the row is remounted by any row update, so a call from the outside may land in the gap.
+		 *
 		 * @param {Object | null} ref
 		 * @return {void}
 		 */
@@ -181,20 +186,56 @@ jn.define('tasks/layout/checklist/list/text-field', (require, exports, module) =
 
 			this.textInputRef = ref;
 
-			const { isFocused, item } = this.props;
+			const { enable, isFocused, shouldRestoreFocus, item, onFocusRestored } = this.props;
 
-			if (isFocused && !item.hasTitle())
+			// the field cannot take the focus at all, so the intent has to outlive this mount
+			if (!enable)
 			{
-				if (item.getIndex() === 1)
+				return;
+			}
+
+			if (this.isFocused())
+			{
+				// the focus is already where the intent wanted it, so the intent is done
+				if (shouldRestoreFocus)
 				{
-					setTimeout(() => {
-						this.focus();
-					}, 500);
+					onFocusRestored?.();
 				}
-				else
-				{
+
+				return;
+			}
+
+			const isNewEmptyItem = Boolean(isFocused) && !item.hasTitle();
+
+			if (!isNewEmptyItem && !shouldRestoreFocus)
+			{
+				return;
+			}
+
+			if (isNewEmptyItem && item.getIndex() === 1)
+			{
+				setTimeout(() => {
 					this.focus();
-				}
+
+					if (shouldRestoreFocus)
+					{
+						onFocusRestored?.();
+					}
+				}, FIRST_ITEM_FOCUS_DELAY);
+
+				return;
+			}
+
+			this.focus();
+
+			if (shouldRestoreFocus)
+			{
+				// a remount loses the caret, and the end of the text is where the focus handler puts it anyway
+				this.setSelection();
+
+				// the intent is spent here, on the mount that used it - the list cannot tell from outside
+				// whether the row it rebuilt has already taken the focus back
+				onFocusRestored?.();
 			}
 		};
 

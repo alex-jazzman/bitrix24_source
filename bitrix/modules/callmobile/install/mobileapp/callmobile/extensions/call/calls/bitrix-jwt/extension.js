@@ -5,8 +5,19 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 	const { ActiveCallNotification } = require('call/calls/active-call-notification');
 	const { IncomingCallHider } = require('call/calls/incoming-call-hider');
 	const { SignalsBehavior, MediaStreamKind, StreamQuality } = require('call/const');
+	const { QoSConfig } = require('call/calls/qos/config');
+	const { QoSLogger } = require('call/calls/qos/logger');
+	const { PerfPoint } = require('debug/prism');
 	const { CallSettingsManager } = require('call/settings-manager');
 	const { NetworkQualityEvaluator } = require('call/network-quality-evaluator');
+	const {
+		buildChangeSettingsSignal,
+		buildMuteAllSignal,
+		buildMuteParticipantSignal,
+		buildGivePermissionsSignal,
+		wrapModerationEnvelope,
+	} = require('call/calls/bitrix-jwt/moderation-payload');
+	const { hasModerationTransport } = require('call/calls/bitrix-jwt/moderation-transport');
 
 	BX.DoNothing = function() {};
 
@@ -31,6 +42,7 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 		screenState: 'Call::screenState',
 		floorRequest: 'Call::floorRequest',
 		emotion: 'Call::emotion',
+		reaction: 'Call::reaction',
 		usersInvited: 'Call::usersInvited',
 		userInviteTimeout: 'Call::userInviteTimeout',
 		showUsers: 'Call::showUsers',
@@ -119,6 +131,12 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 
 			this.connectionData = params.connectionData || {};
 
+			this.monitoringServerUrl = this.connectionData.monitoringServerUrl || '';
+			this.monitoringLogsServerUrl = this.connectionData.monitoringLogsServerUrl || '';
+			this.monitoringJwtToken = this.connectionData.monitoringJwtToken || '';
+			this.monitoringEnvironment = this.connectionData.monitoringEnvironment || '';
+			this.monitoringRegion = this.connectionData.monitoringRegion || '';
+
 			this._recorderState = BX.Call.RecorderStatus.None;
 
 			this.bitrixCallDev = null;
@@ -129,6 +147,11 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 
 			this.peers = {};
 			this.audioTracks = new Map();
+			// Camera counterpart of audioTracks. trackMuted identifies a track by its short id, so
+			// this map is what tells a camera track from a microphone one at mute time; it also
+			// remembers the publisher from the join snapshot / trackCreated, which the trackMuted
+			// payload is not guaranteed to repeat.
+			this.videoTracks = new Map();
 			this._joinStatus = BX.Call.JoinStatus.None;
 			Object.defineProperty(this, 'joinStatus', {
 				get: this.getJoinStatus.bind(this),
@@ -200,6 +223,11 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 		{
 			this.connectionData = connectionData;
 			this.autoSubscribe = connectionData?.roomType === BX.Call.RoomType.Large ? 0 : 1;
+			this.monitoringServerUrl = connectionData?.monitoringServerUrl || '';
+			this.monitoringLogsServerUrl = connectionData?.monitoringLogsServerUrl || '';
+			this.monitoringJwtToken = connectionData?.monitoringJwtToken || '';
+			this.monitoringEnvironment = connectionData?.monitoringEnvironment || '';
+			this.monitoringRegion = connectionData?.monitoringRegion || '';
 		}
 
 		addLogToken(logToken)
@@ -273,6 +301,20 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 		repeatAnswerEvents()
 		{
 			this.signaling.sendRepeatAnswer({ userId: this.userId });
+		}
+
+		/**
+		 * Sends a ReportStats payload upstream via the Signaling layer (API-01).
+		 * Delegates to Signaling.sendReportStats which wraps the payload in the
+		 * correct wire envelope and calls bitrixCallDev.sendMessage.
+		 *
+		 * Only callable when QoSConfig.isSupported() is true (guard in controller).
+		 *
+		 * @param {object} report ReportStats payload (API-01)
+		 */
+		sendReportStats(report)
+		{
+			this.signaling.sendReportStats(report);
 		}
 
 		createPeer(userId, canChangeUI = true)
@@ -592,6 +634,17 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 			this.bitrixCallDev.raiseHand(requestActive);
 		}
 
+		sendReaction(reactionId)
+		{
+			const envelope = CallUtil.createReactionEnvelope(reactionId, this.userId);
+
+			// The iOS signaling bridge drops a message whose dictionary holds a non-string value.
+			// Reactions only: other events carry arrays and nested objects the receiver reads as they are.
+			const payload = CallUtil.isIos() ? CallUtil.stringifyObjectValues(envelope) : envelope;
+
+			return this.signaling.sendReaction(payload);
+		}
+
 		/**
 		 * Updates list of users,
 		 * @param {BX.Call.UserMnemonic | int[]} userList
@@ -645,24 +698,96 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 		}
 
 		/**
+		 * Moderation send-commands (mirror of the web `call_api.js` methods). Exposed on the call
+		 * object so `CallController` (P5) can invoke them; each just forwards to `Signaling`, which
+		 * gates, builds the DTO-01 payload and routes it over the native relay.
+		 *
+		 * @param {Object} options { mediaType: 'mic'|'cam'|'screenshare', settingEnabled: boolean }
+		 */
+		changeSettings(options)
+		{
+			return this.signaling.changeSettings(options);
+		}
+
+		/**
+		 * @param {Object} options { mediaType: 'mic'|'cam'|'screenshare' }
+		 */
+		turnOffAllParticipansStream(options)
+		{
+			return this.signaling.turnOffAllParticipansStream(options);
+		}
+
+		/**
+		 * @param {Object} options { mediaType: 'mic'|'cam'|'screenshare', userId: number }
+		 */
+		turnOffParticipantStream(options)
+		{
+			return this.signaling.turnOffParticipantStream(options);
+		}
+
+		/**
+		 * @param {Object} options { userId: number, allow: boolean }
+		 */
+		allowSpeakPermission(options)
+		{
+			return this.signaling.allowSpeakPermission(options);
+		}
+
+		/**
+		 * ERR-005: whether the build can deliver moderation commands (native `sendSignalingMessage`).
+		 * Read by `CallController` when the call is bound, so the availability gate reflects the
+		 * transport of this very call rather than the JWT-calls capability in general.
+		 *
+		 * @return {boolean}
+		 */
+		isModerationSupported()
+		{
+			return Boolean(this.signaling) && this.signaling.isModerationSupported();
+		}
+
+		/**
 		 * Invites users to participate in the call.
 		 *
 		 * @param {Object} config
 		 * @param {int[]} [config.users] Array of ids of the users to be invited.
+		 * @param {boolean} [config.nonFatal] Reject the returned promise instead of treating a failed
+		 *   invite as a fatal call error. Required when inviting into an ALREADY RUNNING call: the
+		 *   default path ends in `onFatalError`, which hangs the call up for everyone — acceptable
+		 *   for the initial invite (there is no call yet), destructive for a mid-call one.
+		 * @return {Promise}
 		 */
 		inviteUsers(config = {})
 		{
 			this.ready = true;
 			const users = BX.type.isArray(config.users) ? config.users : this.users;
+			// The server invites the initial participants itself when the call starts,
+			// so a REST invite goes out only for users passed explicitly.
+			const isManualInvite = BX.type.isArray(config.users) && users.length > 0;
 
-			this.attachToConference().then(() => {
-				if (users.length > 0)
+			return this.attachToConference().then(() => {
+				if (!isManualInvite)
 				{
-					return this.signaling.inviteUsers({
-						userIds: users,
-						video: this.videoEnabled ? 'Y' : 'N',
-					});
+					return null;
 				}
+
+				return this.signaling.inviteUsers({
+					users,
+					video: this.videoEnabled ? 'Y' : 'N',
+					manualInvite: 'Y',
+					show: 'Y',
+				}).then((response) => {
+					if (response.error())
+					{
+						const error = response.error().getError();
+
+						throw {
+							code: error.error,
+							message: error.error_description,
+						};
+					}
+
+					return response;
+				});
 			}).then((response) => {
 				clearTimeout(this.waitForAnswerTimeout);
 				this.waitForAnswerTimeout = setTimeout(() =>
@@ -684,7 +809,14 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 					}
 					this.peers[userId].onInvited();
 				}
-			}).catch(this.onFatalError.bind(this));
+			}).catch((error) => {
+				if (config.nonFatal === true)
+				{
+					throw error;
+				}
+
+				this.onFatalError(error);
+			});
 		}
 
 		/**
@@ -1172,12 +1304,24 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 
 			if (this.userId == senderId && this.instanceId != params.callInstanceId)
 			{
+				if (this.associatedEntity?.isDeviceScoped === true)
+				{
+					// Self-decline from another device in a device-scoped (private 1-1
+					// TYPE_INSTANT) call. While this device is still ringing (!this.ready)
+					// it keeps ringing:
+					// declining elsewhere no longer pulls a still-ringing device out
+					// of the call. Ending is driven solely by Call::finish. Mirrors
+					// the web client.
+					return;
+				}
+
 				if (this.ready)
 				{
 					return;
 				}
 
-				// Call declined by the same user elsewhere
+				// Group call: the server device-aware gate does not apply, so honor
+				// the self-decline from the other device, as before.
 				this.joinStatus = BX.Call.JoinStatus.None;
 				this.eventEmitter.emit(BX.Call.Event.onHangup);
 
@@ -1651,6 +1795,14 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 			}
 
 
+			// Security: QoSState is server-authoritative and MUST only be accepted when the
+			// message is explicitly typed as the QoS event (eventName === 'Call::qosState',
+			// handled by the switch case below). Accepting a bare `qosState` field on any
+			// scenario message let a peer piggy-back a spoofed state — including a
+			// notify=true for the recipient's own participantId, which fires the red toast
+			// without throttling. Routing by eventName keeps QoS at the same trust level as
+			// every other signaling event. (If backend ever omits the eventName — Q-1 — we
+			// revisit once the wire format is finalized with the server team.)
 			const eventName = message.eventName;
 			switch (eventName)
 			{
@@ -1689,6 +1841,8 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 						message.cameraState === 'Y',
 					]);
 
+					this.peers[message.senderId]?.onCameraStateReported(message.cameraState === 'Y');
+
 					break;
 				}
 
@@ -1719,6 +1873,23 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 						message.toUserId,
 						message.emotion,
 					]);
+
+					break;
+				}
+
+				case clientEvents.reaction:
+				{
+					const reaction = CallUtil.parseReactionEnvelope(message);
+					if (reaction)
+					{
+						this.eventEmitter.emit(BX.Call.Event.onUserReaction, [
+							message.senderId,
+							reaction.reactionId,
+							reaction.userId,
+							reaction.firstName,
+							reaction.lastName,
+						]);
+					}
 
 					break;
 				}
@@ -1766,6 +1937,44 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 			this.eventEmitter.emit(BX.Call.Event.onUsersLimitExceeded);
 		}
 
+		/**
+		 * Remembers a track the signaling has announced and collects its journal entry the first time
+		 * this sid is named. What is remembered always follows the latest announcement, while the
+		 * journal keeps one entry per sid, so a repeated join snapshot adds nothing to it.
+		 *
+		 * @param {Map} tracks audioTracks or videoTracks
+		 * @param {string} sid
+		 * @param {{source: number, publisher: number, muted: boolean}} track
+		 * @param {Array<string>} announced entries collected for the journal record
+		 */
+		#rememberAnnouncedTrack(tracks, sid, track, announced)
+		{
+			const isNew = !tracks.has(sid);
+
+			tracks.set(sid, track);
+
+			if (isNew)
+			{
+				announced.push(`sid=${sid}; source=${track.source}; publisher=${track.publisher}`);
+			}
+		}
+
+		/**
+		 * Writes the announced tracks down as a single record. The journal is the only place a support
+		 * investigation can read which sids this client was ever told about, and by whom; one record
+		 * per signaling message keeps entering a crowded room to one frame of the log socket instead of
+		 * one per announced track. Nothing here affects subscriptions.
+		 *
+		 * @param {Array<string>} announced
+		 */
+		#logAnnouncedTracks(announced)
+		{
+			if (announced.length > 0)
+			{
+				this.log(`Announced tracks: ${announced.join(' | ')}`);
+			}
+		}
+
 		__onSignalingResponseReceived(response)
 		{
 			if (response && response.response)
@@ -1799,6 +2008,8 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 
 				if (joinResponse)
 				{
+					const announcedTracks = [];
+
 					if (joinResponse.otherParticipants)
 					{
 						this.usersAfterReconnect = [Object.values(joinResponse.otherParticipants)];
@@ -1818,6 +2029,7 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 						}
 
 						const toggleList = [];
+						const cameraList = [];
 
 						Object.values(joinResponse.otherParticipants).forEach((participant) => {
 							const userId = Number(participant.userId);
@@ -1830,18 +2042,40 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 							Object.values(participant.participantTracks).forEach((track) => {
 								if (track.source === MediaStreamKind.Microphone)
 								{
-									this.audioTracks.set(track.sid, {
+									this.#rememberAnnouncedTrack(this.audioTracks, track.sid, {
 										source: track.source,
 										publisher: userId,
 										muted: track.muted,
-									});
+									}, announcedTracks);
 
 									if (!track.muted)
 									{
 										toggleList.push({ id: userId, subscribe: true });
 									}
 								}
+								else if (track.source === MediaStreamKind.Camera)
+								{
+									// Initial camera snapshot (web canon: call_api.js sets
+									// remoteParticipant.isMutedVideo from the same field). This is the
+									// only place that reports the camera of participants we never
+									// subscribe to, so tiles beyond the visible page can still be
+									// ordered video-first.
+									this.#rememberAnnouncedTrack(this.videoTracks, track.sid, {
+										source: track.source,
+										publisher: userId,
+										muted: track.muted,
+									}, announcedTracks);
+
+									cameraList.push({ id: userId, cameraOn: !track.muted });
+								}
 							});
+						});
+
+						cameraList.forEach(({ id, cameraOn }) => {
+							this.eventEmitter.emit(BX.Call.Event.onUserCameraState, [
+								id,
+								cameraOn,
+							]);
 						});
 
 						if (toggleList.length > 0)
@@ -1865,23 +2099,52 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 						CallUtil.setRoomPermissions(joinResponse.roomState);
 						CallUtil.setUserPermissionsByRoomPermissions(joinResponse.roomState);
 					}
+
+					this.#logAnnouncedTracks(announcedTracks);
 				}
 
 				if (data?.trackCreated)
 				{
+					const announcedTracks = [];
 					const track = data.trackCreated.track;
 					const trackId = track?.sid;
 
 					if (trackId && track.source === MediaStreamKind.Microphone)
 					{
-						this.audioTracks.set(trackId, {
+						this.#rememberAnnouncedTrack(this.audioTracks, trackId, {
 							source: track.source,
-							publisher: track.publisher,
+							publisher: Number(track.publisher ?? data.trackCreated.userId),
 							muted: data.trackCreated.muted,
-						});
+						}, announcedTracks);
+					}
+
+					else if (trackId && track.source === MediaStreamKind.Camera)
+					{
+						// A camera publication means the camera is on unless the track arrives muted.
+						// The publisher is read as in the audio branch above: track.publisher, falling
+						// back to the web canon field trackCreated.userId — call_api.js identifies the
+						// publisher of a created track by the latter.
+						const publisherId = Number(track.publisher ?? data.trackCreated.userId);
+						const isMuted = Boolean(data.trackCreated.muted ?? track.muted);
+
+						this.#rememberAnnouncedTrack(this.videoTracks, trackId, {
+							source: track.source,
+							publisher: publisherId,
+							muted: isMuted,
+						}, announcedTracks);
+
+						// Own publications are already reflected locally by setCameraState.
+						if (publisherId && publisherId != this.userId)
+						{
+							this.eventEmitter.emit(BX.Call.Event.onUserCameraState, [
+								publisherId,
+								!isMuted,
+							]);
+						}
 					}
 
 					this.eventEmitter.emit(BX.Call.Event.onRemoteTrackAdded);
+					this.#logAnnouncedTracks(announcedTracks);
 				}
 
 				if (data?.trackMuted)
@@ -1905,6 +2168,32 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 						if (publisherId && !isMuted)
 						{
 							this.toggleSubscriptionRemoteAudio([{ id: publisherId, subscribe: true }]);
+						}
+					}
+
+					const videoTrack = this.videoTracks.get(trackId);
+					const isVideoTrack = videoTrack?.source === MediaStreamKind.Camera;
+
+					// Camera mute/unmute (web canon: #cameraMuteUnmuteHandler). Reported for every
+					// publisher, subscribed or not, so it is the authoritative camera state.
+					if (isVideoTrack)
+					{
+						// trackMuted identifies the track by its short id; whether the payload also
+						// carries the publisher depends on the server build, which is the whole reason
+						// videoTracks remembers it from the join snapshot / trackCreated. Fall back to the
+						// remembered one so a payload without a publisher does not silently drop the
+						// camera event on Number(undefined) === NaN. The audio branch above keeps its own
+						// publisher resolution untouched.
+						const videoPublisherId = Number(data.trackMuted.track?.publisher ?? videoTrack.publisher);
+
+						videoTrack.muted = isMuted;
+
+						if (videoPublisherId && videoPublisherId != this.userId)
+						{
+							this.eventEmitter.emit(BX.Call.Event.onUserCameraState, [
+								videoPublisherId,
+								!isMuted,
+							]);
 						}
 					}
 				}
@@ -1934,6 +2223,36 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 						data?.participantReconnected?.userId,
 						BX.Call.UserState.Connected,
 					]);
+				}
+
+				// Downlink: server-authoritative QoSState (EVENT-01 / DTO-01) arrives on the
+				// signaling socket as data.qosState — the same server channel the web reads in
+				// socketOnMessageHandler (data.qosState). It must be handled here, NOT on the
+				// peer ReceiveMessage channel (__onCallMessageReceived): that channel is
+				// client-writable via bitrixCallDev.sendMessage and therefore spoofable.
+				// Gated by the QoS feature + capability gate (API >= 36).
+				if (data?.qosState && QoSConfig.isSupported())
+				{
+					// Perf: measure the downlink path from raw signaling message to parsed
+					// DTO-01 event emission (sync, but latency is meaningful for QoS analysis).
+					const qosDownlinkPoint = new PerfPoint('Call QoS State Downlink', 'qosState').start();
+
+					const payload = data.qosState;
+					if (payload && typeof payload === 'object')
+					{
+						const qosStateEvent = {
+							// participantId from DTO-01 equals the sessionID / userId; passed through as-is.
+							participantId: payload.participantId,
+							state: payload.state || 'neutral',
+							reason: payload.reason || 'none',
+							notify: payload.notify === true,
+						};
+
+						QoSLogger.logQoSStateReceived(qosStateEvent);
+						this.eventEmitter.emit(BX.Call.Event.onQoSStateChanged, [qosStateEvent]);
+					}
+
+					qosDownlinkPoint.end();
 				}
 
 				if (this.connectionData?.roomType === BX.Call.RoomType.Large && data?.onActionSent)
@@ -2518,6 +2837,47 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 			});
 		}
 
+		sendReaction(reaction)
+		{
+			return this.__sendMessage(clientEvents.reaction, reaction);
+		}
+
+		/**
+		 * Sends a ReportStats payload to the signaling server (uplink, API-01).
+		 *
+		 * Fire-and-forget: does not block on data-channel availability.
+		 * The wrapper key `reportStats` matches the server-side
+		 * `RequestToSignaling.reportStats` field (JSON, omitempty).
+		 *
+		 * Only called when QoSConfig.isSupported() is true.
+		 *
+		 * @param {object} report ReportStats payload (API-01)
+		 */
+		sendReportStats(report)
+		{
+			if (!report || typeof report !== 'object')
+			{
+				return;
+			}
+
+			// reportStats is a media-server signaling metric, not a peer scenario event. Mirror the web
+			// (#sendSignal) and sendModerationAction: deliver a bare signal via native sendSignalingMessage.
+			// __sendMessage('Call::reportStats', ...) would attach eventName/requestId and be peer-relayed,
+			// so the media-server never ingests it for QoS (dispatchReportStats reads top-level reportStats).
+			const relay = this.call.bitrixCallDev;
+			if (!relay || typeof relay.sendSignalingMessage !== 'function')
+			{
+				return;
+			}
+
+			// Large rooms wrap the signal in { event: ... } (dispatchReportStatsWrapped); small/1-1 send it flat.
+			const isLargeRoom = this.call.getRoomType() === BX.Call.RoomType.Large;
+			const out = isLargeRoom ? { event: { reportStats: report } } : { reportStats: report };
+			relay.sendSignalingMessage(JSON.stringify(out));
+
+			QoSLogger.logReportStatsSent(report);
+		}
+
 		sendShowUsers(users)
 		{
 			this.call.log(`Show video from users ${BX.type.isArray(users) ? users.join('; ') : users}`);
@@ -2546,6 +2906,137 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 		{
 			return this.__sendMessage(clientEvents.userInviteTimeout, {data});
 		}
+
+		// region moderation send-commands (mirror of web call_api.js:3340-3512)
+
+		// Method names mirror the web canon verbatim, including the historical spelling
+		// "turnOffAllParticipansStream" (ADR §3 flags the typo as the reference name), so the
+		// mapping to the web methods stays 1-to-1 for cross-platform paritet.
+
+		/**
+		 * change_settings — toggle a room-wide setting (web: changeSettings).
+		 *
+		 * @param {Object} options { mediaType: 'mic'|'cam'|'screenshare', settingEnabled: boolean }
+		 * @return {boolean} whether the command was routed to the relay
+		 */
+		changeSettings(options = {})
+		{
+			if (!CallUtil.canControlChangeSettings())
+			{
+				return false;
+			}
+
+			const signal = buildChangeSettingsSignal(options.mediaType, options.settingEnabled);
+
+			return signal ? this.sendModerationAction(signal) : false;
+		}
+
+		/**
+		 * mute_others / muteAllParticipantPayload — "mute everyone" (web: turnOffAllParticipansStream).
+		 *
+		 * @param {Object} options { mediaType: 'mic'|'cam'|'screenshare' }
+		 * @return {boolean} whether the command was routed to the relay
+		 */
+		turnOffAllParticipansStream(options = {})
+		{
+			if (!CallUtil.canControlChangeSettings())
+			{
+				return false;
+			}
+
+			const signal = buildMuteAllSignal(options.mediaType);
+
+			return signal ? this.sendModerationAction(signal) : false;
+		}
+
+		/**
+		 * mute_others / muteParticipantPayload — mute one participant (web: turnOffParticipantStream).
+		 *
+		 * @param {Object} options { mediaType: 'mic'|'cam'|'screenshare', userId: number }
+		 * @return {boolean} whether the command was routed to the relay
+		 */
+		turnOffParticipantStream(options = {})
+		{
+			if (!CallUtil.canControlChangeSettings())
+			{
+				return false;
+			}
+
+			const signal = buildMuteParticipantSignal(options.mediaType, options.userId);
+
+			return signal ? this.sendModerationAction(signal) : false;
+		}
+
+		/**
+		 * give_permissions — grant/revoke the right to broadcast (web: allowSpeakPermission).
+		 *
+		 * @param {Object} options { userId: number, allow: boolean }
+		 * @return {boolean} whether the command was routed to the relay
+		 */
+		allowSpeakPermission(options = {})
+		{
+			if (!CallUtil.canControlGiveSpeakPermission())
+			{
+				return false;
+			}
+
+			const signal = buildGivePermissionsSignal(options.userId, options.allow);
+
+			return this.sendModerationAction(signal);
+		}
+
+		/**
+		 * ERR-005: whether this build can deliver a moderation command at all — see
+		 * `hasModerationTransport`. Asked on every evaluation: the relay is created later than the
+		 * call, so the answer changes during the call's own lifetime.
+		 *
+		 * @return {boolean}
+		 */
+		isModerationSupported()
+		{
+			return hasModerationTransport(this.call && this.call.bitrixCallDev);
+		}
+
+		/**
+		 * Low-level routing for a moderation `act`-command (ALG-01). Mirrors the web `#sendSignal`:
+		 * sends the signal verbatim to the media-server signaling socket via the native
+		 * `bitrixCallDev.sendSignalingMessage`. Deliberately NOT `__sendMessage` (which would force an
+		 * `eventName`/`requestId` and corrupt the `sendAction` structure) and NOT the peer-relay
+		 * `sendMessage` (which the server relays as a chat message instead of executing). A build
+		 * whose JNBXCall predates `sendSignalingMessage` therefore has no way to deliver the command
+		 * at all — it reports a failed send (ERR-002) instead of silently dropping it behind a
+		 * success, so the caller shows the retry toast and skips the "action applied" analytics.
+		 *
+		 * Fire-and-forget with no buffer: like the web (`socketConnection.readyState === 1`) a command
+		 * sent before the channel is up is silently lost.
+		 *
+		 * @param {Object} signal DTO-01 `{ sendAction: { act, <payload> } }`
+		 * @return {boolean} whether the command was handed to the relay
+		 */
+		sendModerationAction(signal)
+		{
+			const relay = this.call.bitrixCallDev;
+			if (!relay)
+			{
+				return false;
+			}
+
+			if (typeof relay.sendSignalingMessage !== 'function')
+			{
+				CallUtil.error('sendModerationAction: native sendSignalingMessage is not available');
+
+				return false;
+			}
+
+			const isLargeRoom = this.call.getRoomType() === BX.Call.RoomType.Large;
+			const out = wrapModerationEnvelope(signal, isLargeRoom);
+
+			relay.sendSignalingMessage(JSON.stringify(out));
+
+			return true;
+		}
+
+		// endregion
 
 		getPublishingState()
 		{
@@ -2642,6 +3133,7 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 			this.busy = false;
 			this.inviteTimeout = false;
 			this.endpoint = null;
+			this.streamsClearedByCameraOff = false;
 
 			this.isIncomingVideoAllowed = params.isIncomingVideoAllowed !== false;
 			this.canChangeUI = params.canChangeUI;
@@ -2755,6 +3247,7 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 
 			if (this.endpoint.remoteVideoStreams.length > 0)
 			{
+				this.streamsClearedByCameraOff = false;
 				this.callbacks.onStreamReceived({
 					userId: this.userId,
 					stream: this.getStreams(),
@@ -2935,6 +3428,7 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 		__onEndpointRemoteMediaAdded(e)
 		{
 			this.log('RemoteMediaAdded', e);
+			this.streamsClearedByCameraOff = false;
 			this.callbacks.onStreamReceived({
 				userId: this.userId,
 				stream: this.getStreams(),
@@ -2947,6 +3441,7 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 		__onEndpointRemoteMediaRemoved(e)
 		{
 			this.log('Remote media removed', e);
+			this.streamsClearedByCameraOff = false;
 			this.callbacks.onStreamReceived({
 				userId: this.userId,
 				stream: this.getStreams(),
@@ -2998,6 +3493,39 @@ jn.define('call/calls/bitrix-jwt', (require, exports, module) => {
 				userId: this.userId,
 				isHandRaised: e.isHandRaised,
 				canChangeUI: this.canChangeUI
+			});
+		}
+
+		// Web reports off and on around a background switch without republishing, so native
+		// announces no new stream and the one cleared on "off" has to be restored on "on".
+		onCameraStateReported(cameraOn)
+		{
+			if (!cameraOn)
+			{
+				this.streamsClearedByCameraOff = true;
+
+				return;
+			}
+
+			if (this.streamsClearedByCameraOff)
+			{
+				this.reannounceStreams();
+			}
+		}
+
+		reannounceStreams()
+		{
+			this.streamsClearedByCameraOff = false;
+
+			if (!this.endpoint || this.endpoint.remoteVideoStreams.length === 0)
+			{
+				return;
+			}
+
+			this.callbacks.onStreamReceived({
+				userId: this.userId,
+				stream: this.getStreams(),
+				canChangeUI: this.canChangeUI,
 			});
 		}
 

@@ -23,7 +23,7 @@ export default class ClientRegistration
 
 	start()
 	{
-		const allowedServerPromise = Ajax.runAction('disk.api.integration.b24documents.listAllowedServers')
+		const allowedServerPromise = Ajax.runAction('disk.api.integration.b24boards.listAllowedServers')
 			.then(response => {
 					return response.data.servers;
 				}

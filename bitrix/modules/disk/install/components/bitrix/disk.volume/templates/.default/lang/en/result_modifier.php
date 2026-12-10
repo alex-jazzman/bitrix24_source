@@ -20,5 +20,6 @@ $MESS["DISK_VOLUME_IM_OPEN"] = "Public chat";
 $MESS["DISK_VOLUME_IM_CHAT"] = "Group chat";
 $MESS["DISK_VOLUME_IM_CHAT_2"] = "Private chat";
 $MESS["DISK_VOLUME_USING_CHAT"] = "Chat message";
+$MESS['DISK_VOLUME_PARENTS_PATH_ARIA'] = 'Location: #FOLDER_PATH#';
 $MESS["DISK_VOLUME_ROOT_FILES"] = "Files in the root folder";
 ?>

@@ -3,12 +3,11 @@
 return [
 	'extensions' => [
 		'alert',
-		'error',
 		'analytics',
 		'asset-manager',
 		'feature',
 		'haptics',
-		'notify-manager',
+		'require-lazy',
 		'utils/string',
 		'utils/function',
 		'utils/copy',
@@ -21,13 +20,10 @@ return [
 		'tasks:layout/online',
 		'tasks:layout/task/view-new/ui/extra-settings',
 		'tasks:loc',
-		'tasks:layout/dod',
 		'tasks:statemanager/redux/slices/groups',
 		'tasks:statemanager/redux/slices/tasks',
 		'toast',
 		'ui-system/blocks/icon',
-		'im:messenger/api/dialog-opener',
-		'tasks:app-rating-client',
 	],
 	'bundle' => [
 		'./src/error',

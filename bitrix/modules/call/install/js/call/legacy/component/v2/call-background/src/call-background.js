@@ -2,7 +2,10 @@ import 'ui.vue3';
 import 'ui.buttons';
 import 'ui.fonts.opensans';
 
+import { EventEmitter } from 'main.core.events';
+
 import { DesktopApi } from 'call.adapter.desktop-api';
+import { BackgroundBlurEvent, BackgroundDialogEvent, BlurMode, isAllowedBackgroundUrl } from 'call.lib.background-blur';
 
 import {Utils} from 'call.adapter.utils';
 import {Logger} from 'call.adapter.logger';
@@ -85,6 +88,12 @@ export const CallBackground = {
 				return this.loc('BX_IM_CALL_BG_DESCRIPTION_MASK_2', replaces);
 			}
 
+			// video backgrounds and own images are a desktop-only part of the gallery
+			if (!this.isDesktop)
+			{
+				return this.loc('BX_IM_CALL_BG_DESCRIPTION_BG_WEB', replaces);
+			}
+
 			return this.loc('BX_IM_CALL_BG_DESCRIPTION_BG', replaces);
 		},
 		isDesktop()
@@ -95,6 +104,13 @@ export const CallBackground = {
 	created()
 	{
 		this.initSelectedTab();
+
+		if (!this.isDesktop)
+		{
+			this.initWebElements();
+
+			return;
+		}
 
 		this.getBackgroundService().getElementsList().then((result: ElementListRestResult) => {
 			const {backgroundResult, maskResult} = result;
@@ -119,7 +135,25 @@ export const CallBackground = {
 	},
 	mounted()
 	{
+		if (!this.isDesktop)
+		{
+			// the selection shown here is the state of the service, including the mode it reverts to
+			// on its own after a failure
+			this.serviceModeChangeHandler = () => this.syncWebSelection();
+			EventEmitter.subscribe(BackgroundBlurEvent.onModeChange, this.serviceModeChangeHandler);
+
+			return;
+		}
+
 		this.initUploader();
+	},
+	beforeUnmount()
+	{
+		if (this.serviceModeChangeHandler)
+		{
+			EventEmitter.unsubscribe(BackgroundBlurEvent.onModeChange, this.serviceModeChangeHandler);
+			this.serviceModeChangeHandler = null;
+		}
 	},
 	methods:
 	{
@@ -182,10 +216,110 @@ export const CallBackground = {
 			}
 			else
 			{
-				this.previouslySelectedBackground = new Action(Action.type.none);
+				this.previouslySelectedBackground = this.resolveWebSelectedItem();
 			}
 
 			this.selectedBackgroundId = this.previouslySelectedBackground.id;
+		},
+		initWebElements()
+		{
+			this.getBackgroundService().getWebBackgroundList().then((backgrounds: BackgroundRestResult[]) => {
+				// An intranet theme is published through CFile, which honours a separate file
+				// server, and the composer only accepts portal assets. Such a picture used to
+				// reach the gallery and fail silently on click - the highlight went back to what
+				// was composing and nothing said why. What cannot be composed is not offered.
+				this.defaultBackgrounds = backgrounds
+					.filter((background: BackgroundRestResult) => isAllowedBackgroundUrl(background.background))
+					.map((background: BackgroundRestResult) => {
+						return Background.createDefaultFromRest(background);
+					});
+
+				this.initActions(false);
+				this.initPreviouslySelectedItem();
+				this.loadingItems = false;
+			}).catch((error) => {
+				// blur and "no background" are computed on the device and owe nothing to the
+				// endpoint, so a failed gallery must not take them down with it
+				console.error('CallBackground: could not load the web background list', error);
+				this.initActions(false);
+				this.initPreviouslySelectedItem();
+				this.loadingItems = false;
+			});
+		},
+		// the effect the service applies right now, expressed as an id of a gallery item or an action
+		getWebSelectedItemId(): string
+		{
+			const imageId = BX.Call.Hardware.backgroundImageId;
+			if (imageId)
+			{
+				return imageId;
+			}
+
+			return this.webBlurModeToActionType(BX.Call.Hardware.backgroundBlurMode);
+		},
+		/**
+		 * The item the dialog has to be able to go back to. Looking it up in the gallery alone was
+		 * not enough: a failed catalogue request - or a picture that has left the catalogue - left
+		 * "no background" as the thing Cancel restores, so cancelling switched the effect off
+		 * instead of putting the picture back. The service knows what it composes either way.
+		 */
+		resolveWebSelectedItem(): Background | Action
+		{
+			const itemId = this.getWebSelectedItemId();
+			const foundItem = [...this.actions, ...this.backgrounds].find((item) => item.id === itemId);
+			if (foundItem)
+			{
+				return foundItem;
+			}
+
+			const active = BX.Call.Hardware.backgroundImage;
+			if (active?.url)
+			{
+				return new Background({
+					id: active.id,
+					background: active.url,
+					preview: active.url,
+					title: '',
+					isVideo: active.isVideo === true,
+					isSupported: true,
+					isCustom: false,
+					canRemove: false,
+				});
+			}
+
+			return new Action(Action.type.none);
+		},
+		syncWebSelection()
+		{
+			this.selectedBackgroundId = this.getWebSelectedItemId();
+		},
+		webBlurModeToActionType(blurMode: string): string
+		{
+			if (blurMode === BlurMode.Soft)
+			{
+				return Action.type.gaussianBlur;
+			}
+
+			if (blurMode === BlurMode.Hard)
+			{
+				return Action.type.blur;
+			}
+
+			return Action.type.none;
+		},
+		webActionToBlurMode(action: Action): string
+		{
+			if (action.id === Action.type.gaussianBlur)
+			{
+				return BlurMode.Soft;
+			}
+
+			if (action.id === Action.type.blur)
+			{
+				return BlurMode.Hard;
+			}
+
+			return BlurMode.Off;
 		},
 		initActions(uploadActionIsAvailable: boolean)
 		{
@@ -279,7 +413,7 @@ export const CallBackground = {
 		// region component events
 		onActionClick(action: Action)
 		{
-			if (this.getLimitManager().isLimitedAction(action))
+			if (this.getLimitManager()?.isLimitedAction(action))
 			{
 				this.getLimitManager().showLimitSlider(LimitManager.limitCode.blur);
 				return;
@@ -304,7 +438,7 @@ export const CallBackground = {
 		},
 		onBackgroundClick(background: Background)
 		{
-			if (this.getLimitManager().isLimitedBackground())
+			if (this.getLimitManager()?.isLimitedBackground())
 			{
 				this.getLimitManager().showLimitSlider(LimitManager.limitCode.image);
 				return;
@@ -355,15 +489,49 @@ export const CallBackground = {
 		},
 		onSaveButtonClick()
 		{
-			window.close();
+			this.closeWindow();
 		},
 		onCancelButtonClick()
 		{
+			// the button is live while the gallery is still loading, and the initial selection is only
+			// recorded once it arrives: with nothing to revert to, cancel just closes
+			if (!this.previouslySelectedBackground || !this.previouslySelectedMask)
+			{
+				this.closeWindow();
+
+				return;
+			}
+
 			const backgroundWasChanged = this.previouslySelectedBackground.id !== this.selectedBackgroundId;
 			const maskWasChanged = this.previouslySelectedMask.id !== this.selectedMaskId;
 			if (!backgroundWasChanged && !maskWasChanged)
 			{
-				window.close();
+				this.closeWindow();
+				return;
+			}
+
+			if (!this.isDesktop)
+			{
+				if (!backgroundWasChanged)
+				{
+					this.closeWindow();
+
+					return;
+				}
+
+				this.revertWebBackground(this.previouslySelectedBackground).then((reverted) => {
+					// closing here would leave the change that Cancel promised to undo. The dialog
+					// stays open on what is actually applied, so the failure is visible and retriable.
+					if (reverted === false)
+					{
+						this.syncWebSelection();
+
+						return;
+					}
+
+					this.closeWindow();
+				});
+
 				return;
 			}
 
@@ -382,13 +550,35 @@ export const CallBackground = {
 				else if (this.previouslySelectedMask.isEmpty())
 				{
 					this.removeCallMask();
-					window.close();
+					this.closeWindow();
 				}
 				else
 				{
-					window.close();
+					this.closeWindow();
 				}
 			});
+		},
+		// an image and a blur are set through different service calls, so the revert follows the type
+		// of the item that was selected before the dialog was opened
+		revertWebBackground(item: Background | Action)
+		{
+			if (item instanceof Background)
+			{
+				return this.setCallBackground(item);
+			}
+
+			return this.setCallBlur(item);
+		},
+		closeWindow()
+		{
+			if (this.isDesktop)
+			{
+				window.close();
+
+				return;
+			}
+
+			EventEmitter.emit(BackgroundDialogEvent.requestClose);
 		},
 		onListScroll(event: Event)
 		{
@@ -415,7 +605,7 @@ export const CallBackground = {
 			Logger.warn('CallBackground: onMaskLoad', url);
 			if (this.isWaitingForMaskToCancel)
 			{
-				window.close();
+				this.closeWindow();
 				return;
 			}
 
@@ -454,7 +644,22 @@ export const CallBackground = {
 			Logger.warn('CallBackground: trying set background', backgroundInstance);
 			if (!this.isDesktop)
 			{
-				return;
+				return BX.Call.Hardware.setBackgroundImage({
+					url: backgroundInstance.background,
+					id: backgroundInstance.id,
+					isVideo: backgroundInstance.isVideo === true,
+				}).then((applied) => {
+					// the picture never arrived and the service kept what it was composing. The
+					// highlight has to follow it, or an unavailable picture keeps looking chosen and
+					// Save closes the dialog as if it had been applied. A click the user has already
+					// replaced with another one is left alone - that newer choice owns the selection.
+					if (!applied && this.selectedBackgroundId === backgroundInstance.id)
+					{
+						this.syncWebSelection();
+					}
+
+					return applied;
+				});
 			}
 
 			return this.onSetCallBackgroundHandle(backgroundInstance.id, backgroundInstance.background);
@@ -464,7 +669,10 @@ export const CallBackground = {
 			Logger.warn('CallBackground: trying set blur', action);
 			if (!this.isDesktop)
 			{
-				return;
+				BX.Call.Hardware.backgroundBlurMode = this.webActionToBlurMode(action);
+
+				// a mode switch is synchronous and has nothing to fail at
+				return Promise.resolve(true);
 			}
 
 			return this.onSetCallBackgroundHandle(action.id, action.background);
@@ -473,7 +681,9 @@ export const CallBackground = {
 		{
 			if (!this.isDesktop)
 			{
-				return;
+				BX.Call.Hardware.backgroundBlurMode = BlurMode.Off;
+
+				return Promise.resolve();
 			}
 
 			return this.onSetCallBackgroundHandle(Action.type.none, Action.type.none);
@@ -554,7 +764,7 @@ export const CallBackground = {
 					<div v-html="descriptionText" class="bx-im-call-background__description"></div>
 				</div>
 				<div :class="{'--scrolled': listIsScrolled}" class="bx-im-call-background__right">
-					<TabPanel :selectedTab="selectedTab" @tabChange="onTabChange" />
+					<TabPanel v-if="isDesktop" :selectedTab="selectedTab" @tabChange="onTabChange" />
 					<div v-if="selectedTab === TabId.background" @scroll="onListScroll" class="bx-im-call-background__list">
 						<ActionComponent
 							v-for="action in actions"
@@ -593,7 +803,7 @@ export const CallBackground = {
 				</button>
 			</div>
 		</div>
-		<div class="bx-im-call-background__upload-input">
+		<div v-if="isDesktop" class="bx-im-call-background__upload-input">
 			<input type="file" :accept="uploadTypes" ref="uploadInput"/>
 		</div>
 	`

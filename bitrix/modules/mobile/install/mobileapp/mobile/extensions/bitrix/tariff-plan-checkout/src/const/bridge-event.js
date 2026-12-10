@@ -13,6 +13,7 @@ jn.define('tariff-plan-checkout/src/const/bridge-event', (require, exports, modu
 		CLOSE_WINDOW: 'closeWindow', // web -> native; current widget asks to close
 		OPEN_CHECKOUT: 'openCheckout', // web -> native; table opens checkout
 		OPEN_EXTERNAL_URL: 'openExternalUrl', // web -> native; open an external app/url (СБП → system bank-app chooser)
+		SHARE_LINK: 'shareLink', // web -> native; share a link (e.g. the payment link) via the system share sheet
 		GO_BACK: 'goBack', // native -> web; checkout back button
 		REQUEST_CLOSE: 'requestClose', // native -> web; ask page whether checkout may close
 	};

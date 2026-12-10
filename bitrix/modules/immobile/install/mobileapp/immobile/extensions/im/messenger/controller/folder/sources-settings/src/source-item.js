@@ -13,6 +13,16 @@ jn.define('im/messenger/controller/folder/sources-settings/source-item', (requir
 	const ICON_SIZE = 32;
 	const TEST_ID_PREFIX = 'folder-sources-item';
 
+	// The reason of the lock comes with the source and picks the words the note is written in.
+	const LockedNotePhraseByReason = Object.freeze({
+		showcase: 'IMMOBILE_FOLDER_SOURCES_LOCKED_NOTE',
+		folder_hidden: 'IMMOBILE_FOLDER_SOURCES_LOCKED_FOLDER_HIDDEN_NOTE',
+	});
+
+	// A source locked with no reason given, and one locked for a reason the client does not know,
+	// keep the note of the showcase source: a reason added later needs no release of the client.
+	const DefaultLockedNotePhrase = LockedNotePhraseByReason.showcase;
+
 	/**
 	 * A row of the sources list: the glyph of the source, the title, the description the
 	 * server sent for it, the note of a locked source and a switcher the draft owns. The
@@ -118,9 +128,17 @@ jn.define('im/messenger/controller/folder/sources-settings/source-item', (requir
 		// touch, hence a line of the row and not a tooltip.
 		#renderLockedNote(code)
 		{
+			const { lockReason } = this.props;
+
+			// an inherited name is not a reason of the contract, so the map is asked about its
+			// own keys alone
+			const phrase = Object.hasOwn(LockedNotePhraseByReason, lockReason)
+				? LockedNotePhraseByReason[lockReason]
+				: DefaultLockedNotePhrase;
+
 			return Text5({
 				testId: `${TEST_ID_PREFIX}-locked-note-${code}`,
-				text: Loc.getMessage('IMMOBILE_FOLDER_SOURCES_LOCKED_NOTE'),
+				text: Loc.getMessage(phrase),
 				color: Color.base3,
 				style: {
 					marginTop: Indent.XS2.toNumber(),

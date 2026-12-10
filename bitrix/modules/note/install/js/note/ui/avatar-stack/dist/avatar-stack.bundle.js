@@ -12,27 +12,23 @@ this.BX.Note = this.BX.Note || {};
 	// component inventing its own (that mismatch is what made one person look differently colored
 	// in different parts of the hub). Deterministic by user id.
 	const AVATAR_FALLBACK_PALETTE = ['#1f86ff', '#f85e9e', '#37c5d8', '#19cc45', '#f5a623', '#8e6cef'];
-
-	// Legible text color (dark on light backgrounds, white otherwise) for an initial rendered over a
-	// fallback avatar background. The identity color now comes from the server (participant.color =
-	// awareness caret color, an md5-derived per-user hue), so the background can be any brightness —
-	// unlike the old curated palette, which was always dark enough for white text.
+	function linearizeSrgb(channel) {
+		const value = channel / 255;
+		return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+	}
 	function avatarInitialTextColor(background) {
-		const raw = typeof background === 'string' ? background.trim().replace('#', '') : '';
+		const raw = typeof background === 'string' ? background.trim().replace(/^#/, '') : '';
 		const hex = raw.length === 3 ? raw.split('').map(char => char + char).join('') : raw;
-		if (hex.length !== 6) {
+		if (!/^[0-9a-f]{6}$/i.test(hex)) {
 			return '#ffffff';
 		}
-		const r = parseInt(hex.slice(0, 2), 16);
-		const g = parseInt(hex.slice(2, 4), 16);
-		const b = parseInt(hex.slice(4, 6), 16);
-		if ([r, g, b].some(value => Number.isNaN(value))) {
-			return '#ffffff';
-		}
-
-		// Perceived luminance (ITU-R BT.601) — light backgrounds get dark text so the initial stays readable.
-		const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-		return luminance > 0.6 ? '#1a1a1a' : '#ffffff';
+		const r = linearizeSrgb(Number.parseInt(hex.slice(0, 2), 16));
+		const g = linearizeSrgb(Number.parseInt(hex.slice(2, 4), 16));
+		const b = linearizeSrgb(Number.parseInt(hex.slice(4, 6), 16));
+		const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+		const whiteContrast = 1.05 / (luminance + 0.05);
+		const blackContrast = (luminance + 0.05) / 0.05;
+		return blackContrast > whiteContrast ? '#000000' : '#ffffff';
 	}
 	function avatarFallbackColor(userId) {
 		const id = Math.trunc(Number(userId));
@@ -128,6 +124,10 @@ this.BX.Note = this.BX.Note || {};
 			this.refreshHints();
 		},
 		beforeUnmount() {
+			// A click that takes the stack away leaves the pointer over it: no mouseleave closes its hint.
+			if (this.$el instanceof HTMLElement && this.$el.matches(':hover')) {
+				ui_hint.Hint.hide();
+			}
 			this.detachOutsideClick();
 			this.appearingTimers?.forEach(timer => clearTimeout(timer));
 			this.appearingTimers?.clear();

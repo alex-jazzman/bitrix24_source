@@ -71,4 +71,6 @@ export type DocumentData = {
 	views?: DocumentViewsSnapshot | null,
 	backlinks?: DocumentBacklinksSnapshot | null,
 	lastChange?: DocumentLastChange | null,
+	// The module's own files of the document, `fileId -> payload` (see FileMetaStore).
+	files?: { [fileId: string]: Object } | null,
 };

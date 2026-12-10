@@ -9,6 +9,7 @@ $MESS["BIZPROC_AUTOMATION_CMP_ACTIONPANEL_DEACTIVATE"] = "DISABLE";
 $MESS["BIZPROC_AUTOMATION_CMP_ACTIONPANEL_DELETE_1"] = "DELETE";
 $MESS["BIZPROC_AUTOMATION_CMP_ACTIONPANEL_MOVE_1"] = "MOVE";
 $MESS["BIZPROC_AUTOMATION_CMP_ADD"] = "add";
+$MESS['BIZPROC_AUTOMATION_CMP_ADD_ROBOT_TO_STAGE_ARIA'] = 'Add automation rule to stage "#STAGE#"';
 $MESS["BIZPROC_AUTOMATION_CMP_CANCEL"] = "Cancel";
 $MESS["BIZPROC_AUTOMATION_CMP_CHOOSE"] = "select";
 $MESS["BIZPROC_AUTOMATION_CMP_CONSTANTS_LIST"] = "Constants";
@@ -37,6 +38,7 @@ $MESS["BIZPROC_AUTOMATION_CMP_GLOB_VAR_MENU"] = "Variables";
 $MESS["BIZPROC_AUTOMATION_CMP_NEED_SAVE"] = "The changes have not been saved.";
 $MESS["BIZPROC_AUTOMATION_CMP_ON_CLOSE_SLIDER_MESSAGE"] = "Are you sure you want to exit? The changes you have made will be lost.";
 $MESS["BIZPROC_AUTOMATION_CMP_ON_CLOSE_SLIDER_OK_TITLE"] = "Exit without saving";
+$MESS['BIZPROC_AUTOMATION_CMP_OPENS_IN_NEW_TAB_ARIA'] = '#NAME# (opens in a new tab)';
 $MESS["BIZPROC_AUTOMATION_CMP_PARAMETERS_LIST"] = "Parameters";
 $MESS["BIZPROC_AUTOMATION_CMP_ROBOTS_AND_TRIGGERS_COPIED"] = "Automation rules and triggers copied: #ACCEPTED_COUNT# out of #TOTAL_COUNT#.";
 $MESS["BIZPROC_AUTOMATION_CMP_ROBOTS_AND_TRIGGERS_DELETED"] = "Automation rules and triggers deleted: #ACCEPTED_COUNT# out of #TOTAL_COUNT#.";
@@ -44,18 +46,28 @@ $MESS["BIZPROC_AUTOMATION_CMP_ROBOTS_AND_TRIGGERS_MOVED"] = "Automation rules an
 $MESS["BIZPROC_AUTOMATION_CMP_ROBOTS_COPIED"] = "Automation rules copied: #ACCEPTED_COUNT# out of #TOTAL_COUNT#";
 $MESS["BIZPROC_AUTOMATION_CMP_ROBOTS_DELETED"] = "Automation rules deleted: #ACCEPTED_COUNT# out of #TOTAL_COUNT#";
 $MESS["BIZPROC_AUTOMATION_CMP_ROBOTS_MOVED"] = "Automation rules moved: #ACCEPTED_COUNT# out of #TOTAL_COUNT#";
+$MESS['BIZPROC_AUTOMATION_CMP_ROBOT_DELETED_ARIA'] = 'Automation rule "#ROBOT_NAME#" deleted';
 $MESS["BIZPROC_AUTOMATION_CMP_ROBOT_HELP"] = "Use automation rules to streamline client management process and help employees adhere to lead processing algorithm. Automation rules will perform actions in an unattended manner: send e-mails, make calls etc.
 
 An automation rule is linked to a specific status. As soon as a CRM entity moves to a new status, an automation rule specified for that status is activated. Automation rules can specify the activation time and an action: task, notification, e-mail, call or other action of your choice.";
+$MESS['BIZPROC_AUTOMATION_CMP_ROBOT_HELP_MSGVER_1'] = 'Use automation rules to streamline the customer management process and help sales personnel adhere to the established sequence of steps. Automation rules will perform actions in an unattended manner: create tasks, send notifications and emails, make calls etc.
+
+An automation rule is associated with a stage. When the item reaches the specified stage, the automation rule selected for that stage is activated. Automation rules can specify the activation time and an action: task, notification, email, call or other action of your choice.';
 $MESS["BIZPROC_AUTOMATION_CMP_ROBOT_LIST"] = "Automation rules";
 $MESS["BIZPROC_AUTOMATION_CMP_SAVE"] = "Save";
+$MESS['BIZPROC_AUTOMATION_CMP_SEARCH_CLEARED_ARIA'] = 'Search cleared';
+$MESS['BIZPROC_AUTOMATION_CMP_SEARCH_CLEAR_ARIA'] = 'Clear search';
+$MESS['BIZPROC_AUTOMATION_CMP_SEARCH_FIELD_ARIA'] = 'Search automation rules and triggers';
 $MESS["BIZPROC_AUTOMATION_CMP_SEARCH_PLACEHOLDER"] = "search";
+$MESS['BIZPROC_AUTOMATION_CMP_SEARCH_RESULT_ARIA'] = 'Automation rules and triggers found: #COUNT#';
+$MESS['BIZPROC_AUTOMATION_CMP_STATUSES_EDIT_ARIA'] = 'Configure stages';
 $MESS["BIZPROC_AUTOMATION_CMP_SUBTITLE"] = "Automation rules and triggers";
 $MESS["BIZPROC_AUTOMATION_CMP_TRIGGERS_COPIED"] = "Triggers copied: #ACCEPTED_COUNT# out of #TOTAL_COUNT#.";
 $MESS["BIZPROC_AUTOMATION_CMP_TRIGGERS_DELETED"] = "Triggers deleted: #ACCEPTED_COUNT# out of #TOTAL_COUNT#.";
 $MESS["BIZPROC_AUTOMATION_CMP_TRIGGERS_MOVED"] = "Triggers moved: #ACCEPTED_COUNT# out of #TOTAL_COUNT#.";
 $MESS["BIZPROC_AUTOMATION_CMP_TRIGGER_EXECUTE_BY"] = "Change stage as";
 $MESS["BIZPROC_AUTOMATION_CMP_TRIGGER_HELP_3"] = "Customer side activity that will bring status processing into motion. When a trigger sets off, the element will be brought to a required status, which in turn will activate assigned automation rules.";
+$MESS['BIZPROC_AUTOMATION_CMP_TRIGGER_HELP_3_MSGVER_1'] = 'Triggers on customer action and moves the item to the required stage, which will activate the automation rules selected for that stage.';
 $MESS["BIZPROC_AUTOMATION_CMP_TRIGGER_LIST"] = "Triggers";
 $MESS["BIZPROC_AUTOMATION_NEW_ENTITIES_BUTTON_AHA_MOMENT_DESCRIPTION"] = "Automate new workflows and watch your business reach new heights with new automation rules and triggers.";
 $MESS["BIZPROC_AUTOMATION_NEW_ENTITIES_BUTTON_TEXT"] = "New";

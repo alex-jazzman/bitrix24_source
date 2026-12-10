@@ -9,17 +9,19 @@ this.BX.Note = this.BX.Note || {};
 	 *
 	 * The two numbers below are copies, and they have to be: `--note-history-width` is declared locally
 	 * on `.note-version-timeline` and is not readable from outside, and the comfortable document width
-	 * is a literal repeated across the module. Keep them here, in one block, with their sources — if the
-	 * timeline's width ever changes, DOC_FLOOR must be recomputed by hand, there is no link in code.
-	 * (editor.css:2258 already duplicates 340px as a fallback, so the precedent exists.)
+	 * is a CSS variable of note.editor. Keep them here, in one block, with their sources — if the
+	 * column's width ever changes, DOC_COMFORT_WIDTH must be changed by hand, there is no link in code.
+	 * (editor.css duplicates the timeline width as the fallback of --note-rail-width, so the precedent
+	 * exists.)
 	 */
 
-	// editor.css:298 — width: min(100%, 1000px)
-	const DOC_COMFORT_WIDTH = 1000;
+	// editor.css — :root { --note-document-width: 680px }
+	const DOC_COMFORT_WIDTH = 680;
 
-	// document-history/src/style.css:416 (--note-history-width) and ui/hotkeys/src/style.css:7
-	// (--note-hotkeys-panel-width) — the two rail residents are the same width.
-	const RAIL_PANEL_WIDTH = 340;
+	// document-history/src/style.css (--note-history-width), the widest rail resident of a fixed width:
+	// ui/hotkeys/src/style.css (--note-hotkeys-panel-width) is narrower, so the document keeps more next
+	// to it.
+	const RAIL_PANEL_WIDTH = 380;
 	const PANEL_MIN_WIDTH = 320;
 
 	// Q-1: the width every open starts from. The panel is resizable, but the width is deliberately not
@@ -29,11 +31,13 @@ this.BX.Note = this.BX.Note || {};
 	const PANEL_WIDTH = 360;
 
 	/**
-	 * What the document keeps when a rail resident is open on a window where the document is exactly
-	 * comfortable. The panel's limit is derived from what is left after this guarantee — not as a share
-	 * of the window — which is why on a wide window the chat can go considerably wider than the timeline.
+	 * What the document keeps when a rail resident is open: its whole comfortable column. The column is
+	 * narrow enough that giving part of it to the panel would leave too short a line, so a window that
+	 * cannot hold both lays the panel over the document instead. The panel's limit is derived from what
+	 * is left after this guarantee — not as a share of the window — which is why on a wide window the
+	 * chat can go considerably wider than the timeline.
 	 */
-	const DOC_FLOOR = DOC_COMFORT_WIDTH - RAIL_PANEL_WIDTH;
+	const DOC_FLOOR = DOC_COMFORT_WIDTH;
 	function clamp(min, value, max) {
 		return Math.max(min, Math.min(max, value));
 	}

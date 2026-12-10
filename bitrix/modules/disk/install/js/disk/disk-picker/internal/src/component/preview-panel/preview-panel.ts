@@ -1,10 +1,12 @@
 import { Loc, Type } from 'main.core';
+import { LiveAnnouncer } from 'ui.a11y';
 import { BLine } from 'ui.system.skeleton.vue';
 import { HeadlineSm, TextXs } from 'ui.system.typography.vue';
 import { defineComponent } from 'ui.vue3';
 
 import { formatDate } from '../../lib/format-date/format-date';
 import { formatSize } from '../../lib/format-size/format-size';
+import { isCloudSelectionId, useCloudStore } from '../../model/cloud/cloud';
 import { useItemStore } from '../../model/item/item';
 import { type PickerItem } from '../../model/item/types';
 import { useSelectionStore } from '../../model/selection/selection';
@@ -64,6 +66,12 @@ export const PreviewPanel = defineComponent({
 		{
 			this.loadedPreviewUrl = null;
 		},
+		// The region is named after what it shows, and a change of that is said once; the panel
+		// is no live region, so a re-render or a rename of the shown file stays silent.
+		previewEventKey(): void
+		{
+			LiveAnnouncer.announce(this.regionLabel, 'polite');
+		},
 	},
 	computed: {
 		// The url the browser has finished with, compared against the one on screen: a flag alone
@@ -72,7 +80,8 @@ export const PreviewPanel = defineComponent({
 		{
 			return this.loadedPreviewUrl !== null && this.loadedPreviewUrl === this.activeItem?.previewUrl;
 		},
-		// getById returns null when the active id is not in the visible list; the panel
+		// A negative id is a file of an external drive and is described by the drive model.
+		// Both lookups return null when the active file is not on the visible level; the panel
 		// then falls back to the set summary or, with nothing to summarize, to the hint.
 		activeItem(): PickerItem | null
 		{
@@ -80,6 +89,11 @@ export const PreviewPanel = defineComponent({
 			if (activeObjectId === null)
 			{
 				return null;
+			}
+
+			if (isCloudSelectionId(activeObjectId))
+			{
+				return useCloudStore().fileBySelectionId(activeObjectId);
 			}
 
 			return useItemStore().getById(activeObjectId);
@@ -105,6 +119,32 @@ export const PreviewPanel = defineComponent({
 		showSingle(): boolean
 		{
 			return !this.showMulti && this.activeItem !== null;
+		},
+		previewEventKey(): string
+		{
+			if (this.showMulti)
+			{
+				return `multi:${this.count}`;
+			}
+
+			const item = this.activeItem;
+
+			return item === null ? 'empty' : `single:${item.objectId}`;
+		},
+		regionLabel(): string
+		{
+			if (this.showMulti)
+			{
+				return this.loc('DISK_PICKER_PREVIEW_REGION_MULTI', { '#COUNT#': String(this.count) });
+			}
+
+			const item = this.activeItem;
+			if (item === null)
+			{
+				return this.loc('DISK_PICKER_PREVIEW_REGION_EMPTY');
+			}
+
+			return this.loc('DISK_PICKER_PREVIEW_REGION_FILE', { '#NAME#': item.name });
 		},
 		previewImageAllowed(): boolean
 		{
@@ -170,11 +210,26 @@ export const PreviewPanel = defineComponent({
 				return [];
 			}
 
-			return [
-				{ key: 'size', label: this.loc('DISK_PICKER_PREVIEW_PROP_SIZE'), value: formatSize(item.size) },
-				{ key: 'created', label: this.loc('DISK_PICKER_PREVIEW_PROP_CREATED'), value: formatDate(item.createTime) },
-				{ key: 'changed', label: this.loc('DISK_PICKER_PREVIEW_PROP_CHANGED'), value: formatDate(item.updateTime) },
+			const props = [
+				{ key: 'size', raw: item.size, label: 'DISK_PICKER_PREVIEW_PROP_SIZE', value: formatSize(item.size) },
+				{
+					key: 'created',
+					raw: item.createTime,
+					label: 'DISK_PICKER_PREVIEW_PROP_CREATED',
+					value: formatDate(item.createTime),
+				},
+				{
+					key: 'changed',
+					raw: item.updateTime,
+					label: 'DISK_PICKER_PREVIEW_PROP_CHANGED',
+					value: formatDate(item.updateTime),
+				},
 			];
+			// A drive does not report every property (never the creation date); an unknown one is
+			// left out rather than shown empty. Disk files keep the full set.
+			const known = isCloudSelectionId(item.objectId) ? props.filter((prop) => prop.raw !== null) : props;
+
+			return known.map(({ key, label, value }) => ({ key, label: this.loc(label), value }));
 		},
 		originProps(): PreviewProp[]
 		{
@@ -200,7 +255,12 @@ export const PreviewPanel = defineComponent({
 		},
 	},
 	template: `
-		<div class="disk-picker-preview-panel" data-testid="universal-disk-picker-preview-pane">
+		<div
+			class="disk-picker-preview-panel"
+			role="region"
+			:aria-label="regionLabel"
+			data-testid="universal-disk-picker-preview-pane"
+		>
 			<div v-if="showEmpty" class="disk-picker-preview-panel__empty" data-testid="universal-disk-picker-preview-empty">
 				<div
 					class="disk-picker-preview-panel__empty-graphic"

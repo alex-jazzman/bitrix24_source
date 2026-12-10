@@ -63,6 +63,7 @@ export class TalkingPopup
 				contentBorderRadius: '18px',
 				borderRadius: '18px',
 				angle: false,
+				blockBackgroundEsc: false,
 				events: {
 					onClose: () => {
 						this.destroy();

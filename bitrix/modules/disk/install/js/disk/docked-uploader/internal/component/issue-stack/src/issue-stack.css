@@ -1,0 +1,45 @@
+/* The strip stands in the header, over the summary bar it explains; the header lays out the
+   spacing around it, and keeps it in sight however far the list is scrolled. */
+.disk-docked-uploader-issue-stack {
+	flex-shrink: 0;
+}
+
+.disk-docked-uploader-issue-stack__inner {
+	position: relative;
+}
+
+/* Room for the layers peeking out from under the strip; a lone block needs none. */
+.disk-docked-uploader-issue-stack__inner.--stacked {
+	margin-bottom: var(--ui-space-stack-sm);
+}
+
+/* Decorative only: the layers stand for the blocks still to come and carry neither content
+   nor a gesture of their own. They are sheets of the card itself fading as they go back - half
+   of it, then a quarter - so the stack reads as several sheets rather than as one thick strip. */
+.disk-docked-uploader-issue-stack__layer {
+	position: absolute;
+	top: 0;
+	background: var(--ui-color-accent-soft-red-3);
+	border-radius: var(--ui-border-radius-md);
+}
+
+.disk-docked-uploader-issue-stack__layer.--mid {
+	left: var(--ui-space-inset-xs);
+	right: var(--ui-space-inset-xs);
+	bottom: calc(-1 * var(--ui-space-stack-2xs2));
+	z-index: 1;
+	opacity: var(--ui-opacity-50);
+}
+
+.disk-docked-uploader-issue-stack__layer.--back {
+	left: var(--ui-space-inset-md);
+	right: var(--ui-space-inset-md);
+	bottom: calc(-1 * var(--ui-space-stack-sm));
+	z-index: 0;
+	opacity: calc(var(--ui-opacity-50) / 2);
+}
+
+.disk-docked-uploader-issue-stack__active {
+	position: relative;
+	z-index: 3;
+}

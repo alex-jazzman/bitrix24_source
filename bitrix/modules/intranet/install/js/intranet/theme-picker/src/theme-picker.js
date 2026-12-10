@@ -101,6 +101,8 @@ export class ThemePicker
 			this.#setVideoEventHandlers();
 		}
 
+		this.#watchVideoPlayback();
+
 		const iframeMode = window !== window.top;
 		if (iframeMode)
 		{
@@ -638,6 +640,39 @@ export class ThemePicker
 		const eventHandler = this.handleVisibilityChange.bind(this);
 		Event.bind(window, 'load', eventHandler);
 		Event.bind(document, 'visibilitychange', eventHandler);
+	}
+
+	#watchVideoPlayback(): void
+	{
+		// Until the video plays, the theme poster covers it: Safari in the macOS Low Power Mode
+		// delays autoplay and meanwhile draws its own Play button that cannot be clicked under the page.
+		// Media events do not bubble, so the capture phase also catches videos of themes applied later.
+		Event.bind(document, 'playing', this.#handleVideoPlaying.bind(this), true);
+
+		const video = this.getVideoElement();
+		if (video && !video.paused && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
+		{
+			this.#uncoverVideo(video);
+		}
+	}
+
+	#handleVideoPlaying(event: Event): void
+	{
+		// Safari in the Low Power Mode fires `playing` for the autoplay it has just denied, and the video stays paused.
+		const video = event.target;
+		if (video instanceof HTMLVideoElement && Dom.hasClass(video, 'theme-video') && !video.paused)
+		{
+			this.#uncoverVideo(video);
+		}
+	}
+
+	#uncoverVideo(video: HTMLVideoElement): void
+	{
+		const container = video.closest('.theme-video-container');
+		if (container)
+		{
+			Dom.addClass(container, '--playing');
+		}
 	}
 
 	#setPrintEventHandlers(): void

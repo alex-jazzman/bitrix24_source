@@ -17,6 +17,7 @@ export { AiTaskModel } from './ai-task/ai-task';
 export type { AiTaskOperation } from './ai-task/ai-task';
 export { StickersModel } from './stickers/stickers';
 export { CommandsModel } from './commands/commands';
+export { ScheduledMessagesModel } from './scheduled-messages/scheduled-messages';
 
 export { formatFieldsWithConfig } from './utils/validate';
 export type { FieldsConfig } from './utils/validate';
@@ -34,6 +35,7 @@ export type { File as ImModelFile } from './type/file';
 export type {
 	Message as ImModelMessage,
 	CommentInfo as ImModelCommentInfo,
+	PersonalPin as ImModelPersonalPin,
 } from './type/message';
 export type { CallItem as ImModelCallItem } from './type/call-item';
 export type {
@@ -47,6 +49,7 @@ export type { Reactions as ImModelReactions } from './type/reactions';
 export type { SidebarLinkItem as ImModelSidebarLinkItem } from './type/sidebar/links';
 export type { SidebarFavoriteItem as ImModelSidebarFavoriteItem } from './type/sidebar/favorites';
 export type { SidebarTaskItem as ImModelSidebarTaskItem } from './type/sidebar/tasks';
+export type { SidebarThreadItem as ImModelSidebarThreadItem } from './type/sidebar/threads';
 export type { SidebarMeetingItem as ImModelSidebarMeetingItem } from './type/sidebar/meetings';
 export type { SidebarFileItem as ImModelSidebarFileItem } from './type/sidebar/files';
 export type { SidebarSharedLinkItem as ImModelSidebarSharedLinkItem } from './type/sidebar/shared-link';
@@ -75,3 +78,4 @@ export type {
 } from './type/stickers';
 export type { CounterItem as ImModelCounter } from './type/counter';
 export type { Command as ImModelCommand } from './type/command';
+export type { ScheduledMessage as ImModelScheduledMessage } from './type/scheduled-message';

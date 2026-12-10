@@ -11,9 +11,12 @@ jn.define('im/messenger/db/repository/folder', (require, exports, module) => {
 		FolderSourceSchema,
 	} = require('im/messenger/db/table-schema');
 	const { validateFolder } = require('im/messenger/db/repository/validators/folder');
+	const { FolderPinRepository } = require('im/messenger/db/repository/folder-pin');
 
 	class FolderRepository
 	{
+		#folderPinRepository = new FolderPinRepository();
+
 		/**
 		 * Batch upsert folders + replace their membership in FolderChatSchema and
 		 * their source composition in FolderSourceSchema.
@@ -106,12 +109,18 @@ jn.define('im/messenger/db/repository/folder', (require, exports, module) => {
 			await Query.delete().from(FolderSourceSchema).execute();
 			await Query.delete().from(FolderSchema).execute();
 
+			const normalizedFolders = this.#normalizeFullFolderList(Type.isArray(folders) ? folders : []);
+
+			// The pin set lives in a table of its own and survives the folder it belongs to: a folder
+			// gone from the list has to take its pins along.
+			await this.#folderPinRepository.deleteExceptFolderIds(
+				normalizedFolders.map((folder) => folder.id),
+			);
+
 			if (!Type.isArrayFilled(folders))
 			{
 				return;
 			}
-
-			const normalizedFolders = this.#normalizeFullFolderList(folders);
 
 			await Query.insertOrReplace().from(FolderSchema).values(normalizedFolders).execute();
 			await Promise.all(normalizedFolders.map((folder) => this.saveChatIds(folder.id, folder.chatIds || [])));
@@ -246,6 +255,11 @@ jn.define('im/messenger/db/repository/folder', (require, exports, module) => {
 				.from(FolderSourceSchema)
 				.where(FolderSourceSchema.folderId.equal(folderId))
 				.execute();
+
+			// The pin set lives in a table of its own and survives the folder it belongs to, so both
+			// paths that remove a folder take its pins along - this one is the removal of a single
+			// folder by a push event.
+			await this.#folderPinRepository.saveChatIds(folderId, []);
 
 			await Query.delete()
 				.from(FolderSchema)

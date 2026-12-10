@@ -1,5 +1,5 @@
 <?php
-/* @var CMain APPLICATION */
+/** @var CMain $APPLICATION */
 IncludeModuleLangFile(__FILE__);
 ?>
 <p><?php echo GetMessage('PERFMON_INSTALL')?></p>

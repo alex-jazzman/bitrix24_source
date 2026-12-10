@@ -4,14 +4,68 @@
 jn.define('more-menu/block/company/support-banners', (require, exports, module) => {
 	const { CardList } = require('ui-system/layout/card-list');
 	const { Card } = require('ui-system/layout/card');
-	const { Component } = require('tokens');
+	const { Component, Color } = require('tokens');
 	const { Loc } = require('loc');
 	const { makeLibraryImagePath } = require('asset-manager');
 	const { FeedbackForm } = require('layout/ui/feedback-form-opener');
 	const { MoreMenuAnalytics, SupportBannerEvent } = require('more-menu/analytics');
+	const { RefRegistry } = require('more-menu/ref-registry');
+
+	/**
+	 * The name the campaign document calls the banner of the meetup by; the navigator of the
+	 * menu asks the registry for it when a final push of the campaign is tapped.
+	 */
+	const MEETUP_BANNER_REF_KEY = 'freeMeetupBanner';
+	const HIGHLIGHT_WIDTH = 2;
+	const BANNER_HEIGHT = 90;
 
 	class SupportBanners extends LayoutComponent
 	{
+		constructor(props)
+		{
+			super(props);
+
+			this.state = { isHighlighted: false };
+			this.bindMeetupRef = this.bindMeetupRef.bind(this);
+		}
+
+		componentDidMount()
+		{
+			RefRegistry.register(`${MEETUP_BANNER_REF_KEY}_component`, this);
+		}
+
+		componentWillUnmount()
+		{
+			RefRegistry.unregister(`${MEETUP_BANNER_REF_KEY}_component`, this);
+			RefRegistry.unregister(MEETUP_BANNER_REF_KEY, this.meetupRef);
+		}
+
+		/**
+		 * The reveal measures the frame and the highlight is drawn on it, so the frame goes into
+		 * the registry rather than the card inside it.
+		 *
+		 * @param {object} ref
+		 */
+		bindMeetupRef(ref)
+		{
+			this.meetupRef = ref;
+			RefRegistry.register(MEETUP_BANNER_REF_KEY, ref);
+		}
+
+		showHighlight()
+		{
+			return new Promise((resolve) => {
+				this.setState({ isHighlighted: true }, resolve);
+			});
+		}
+
+		hideHighlight()
+		{
+			return new Promise((resolve) => {
+				this.setState({ isHighlighted: false }, resolve);
+			});
+		}
+
 		render()
 		{
 			return CardList(
@@ -28,6 +82,15 @@ jn.define('more-menu/block/company/support-banners', (require, exports, module) 
 						marginTop: Component.cardListGap.toNumber(),
 					},
 				},
+				this.#renderMeetupBanner(),
+				Spacer(),
+				this.#renderConsultBanner(),
+			);
+		}
+
+		#renderMeetupBanner()
+		{
+			return this.#renderFrame(
 				Card(
 					{
 						testId: 'free-meetup-banner',
@@ -37,14 +100,22 @@ jn.define('more-menu/block/company/support-banners', (require, exports, module) 
 						},
 						excludePaddingSide: { all: true },
 						style: {
-							flexGrow: 1,
 							backgroundImage: makeLibraryImagePath('free-meetup-banner.png', 'more-menu'),
 							backgroundResizeMode: 'cover',
-							height: 90,
+							height: BANNER_HEIGHT,
 						},
 					},
 				),
-				Spacer(),
+				{
+					ref: this.bindMeetupRef,
+					highlighted: this.state.isHighlighted,
+				},
+			);
+		}
+
+		#renderConsultBanner()
+		{
+			return this.#renderFrame(
 				Card(
 					{
 						testId: 'free-integration-consult-banner',
@@ -59,13 +130,43 @@ jn.define('more-menu/block/company/support-banners', (require, exports, module) 
 						},
 						excludePaddingSide: { all: true },
 						style: {
-							flexGrow: 1,
 							backgroundImage: makeLibraryImagePath('free-integration-consult-banner.png', 'more-menu'),
 							backgroundResizeMode: 'cover',
-							height: 90,
+							height: BANNER_HEIGHT,
 						},
 					},
 				),
+			);
+		}
+
+		/**
+		 * Both banners are framed alike: the frame holds the room the highlight is drawn in, so
+		 * lighting one of them up does not move the row.
+		 *
+		 * @param {object} card
+		 * @param {object} [options]
+		 * @param {function} [options.ref]
+		 * @param {boolean} [options.highlighted]
+		 */
+		#renderFrame(card, { ref, highlighted = false } = {})
+		{
+			return View(
+				{
+					...(ref ? { ref } : {}),
+					style: {
+						flexGrow: 1,
+						padding: HIGHLIGHT_WIDTH,
+						borderRadius: Component.cardCornerL.toNumber() + HIGHLIGHT_WIDTH,
+						backgroundColorGradient: highlighted
+							? {
+								start: Color.accentMainPrimary.toHex(),
+								end: Color.accentSoftGreen1.toHex(),
+								angle: 90,
+							}
+							: {},
+					},
+				},
+				card,
 			);
 		}
 	}

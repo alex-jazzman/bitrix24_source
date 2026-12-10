@@ -3,11 +3,12 @@ type DialogFactory = (options: PromptDialogOptions) => PromptDialog | Promise<Pr
 
 type PromptDialogOptions = {
 	snapshot: CheckListCompletionSnapshot;
-	onComplete: () => Promise<void> | void;
+	onComplete: (variant?: CompletionVariant) => Promise<void> | void;
 	onReturn?: () => void;
 	onCancel: () => void;
 	onClosed?: () => void;
 	presentation?: CompletionPromptPresentation;
+	canCompleteAsIs?: boolean;
 };
 
 type CheckListCompletionSnapshot = Readonly<{
@@ -32,6 +33,8 @@ type CheckListCompletionItem = Readonly<{
 	isContext: boolean;
 }>;
 
+type CompletionVariant = (typeof BX.Tasks.V2.Lib.CompletionVariants)[keyof typeof BX.Tasks.V2.Lib.CompletionVariants];
+
 type CompletionPromptPresentation = Readonly<{
 	title?: string;
 	titleLink?: CompletionPromptTitleLink;
@@ -48,13 +51,14 @@ type CompletionPromptTitleLink = Readonly<{
 type PromptDialog = {
 	show: () => void;
 	close: () => void;
-	setLoading: (loading: boolean) => void;
+	setLoading: (loading: boolean, variant?: CompletionVariant) => void;
 	setError: () => void;
 };
 
 type CompletionActions = {
 	complete: () => Promise<unknown | null>;
 	completeWithChecklist: () => Promise<unknown | null>;
+	completeAsIs?: () => Promise<unknown | null>;
 };
 
 type CompletionPromptOptions = Readonly<{
@@ -81,6 +85,7 @@ type CheckListCompletionSourceItem = {
 type PromptDialogState = {
 	loading: boolean;
 	error: boolean;
+	variant: CompletionVariant;
 };
 
 declare namespace BX.Tasks.V2.Lib {
@@ -92,12 +97,24 @@ declare namespace BX.Tasks.V2.Lib {
 		run(snapshot: CheckListCompletionSnapshot, actions: CompletionActions, options?: CompletionPromptOptions): Promise<CompletionResult>;
 	}
 
-	const CompletionStates: Readonly<{
-		readonly Success: "success";
-		readonly Returned: "returned";
-		readonly Cancelled: "cancelled";
-		readonly Failed: "failed";
+	const CompletionVariants: Readonly<{
+		readonly Checklist: 'checklist';
+		readonly AsIs: 'asIs';
 	}>;
+
+	const CompletionStates: Readonly<{
+		readonly Success: 'success';
+		readonly Returned: 'returned';
+		readonly Cancelled: 'cancelled';
+		readonly Failed: 'failed';
+	}>;
+
+	const checkListSnapshotService: CheckListSnapshotService;
+
+	class CheckListSnapshotService {
+		getItems(taskId: number): Promise<CheckListCompletionSourceItem[]>;
+		getItemsBatch(taskIds: number[]): Promise<Map<number, CheckListCompletionSourceItem[]>>;
+	}
 
 	function buildCompletionSnapshot(source: ReadonlyArray<CheckListCompletionSourceItem>): CheckListCompletionSnapshot;
 }

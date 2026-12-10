@@ -19,7 +19,7 @@ $MESS["INTRANET_SETTINGS_FIELD_LABEL_SELECT_UNIFIED_LINK_FOLDER_DEFAULT_ACCESS"]
 $MESS["INTRANET_SETTINGS_FIELD_LABEL_MAX_FILE_LIMIT"] = 'Максимальное количество записей в истории документа';
 $MESS["INTRANET_SETTINGS_FIELD_LABEL_SECONDS_TO_JOIN_VERSION"] = 'Интервал объединения версий, мин.';
 $MESS["INTRANET_SETTINGS_FIELD_HINT_SECONDS_TO_JOIN_VERSION"] = 'Укажите интервал, через который будет создаваться новая версия файла. Все изменения в течение указанного интервала будут объединяться в эту версию. Если задать 0 минут, версии не будут объединяться';
-$MESS["INTRANET_SETTINGS_FIELD_LABEL_ALLOW_EDIT_DOC"] = 'Разрешить редактировать документы в ленте новостей, задачах, чатах или комментариях';
+$MESS["INTRANET_SETTINGS_FIELD_LABEL_ALLOW_EDIT_DOC"] = 'Разрешать редактирование документов в новых вложениях по умолчанию';
 $MESS["INTRANET_SETTINGS_FIELD_LABEL_ALLOW_AUTO_CONNECT_DISK"] = 'Автоматически подключать диск группы при вступлении сотрудника в группу';
 $MESS["INTRANET_SETTINGS_FIELD_LABEL_ALLOW_AUTO_CONNECT_DISK_V2"] = 'Подключать диск проекта к диску каждого участника';
 $MESS["INTRANET_SETTINGS_FIELD_LABEL_ALLOW_PUBLIC_LINK"] = 'Разрешить публичные ссылки на файлы';
@@ -37,7 +37,7 @@ $MESS["INTRANET_SETTINGS_FIELD_HINT_ALLOW_POST_GEN_CHANNEL"] = 'Выбранны
 $MESS["INTRANET_SETTINGS_FIELD_LABEL_ALLOW_POST_GEN_CHAT_LIST"] = 'Выберите, кто может отправлять сообщения в общий чат';
 $MESS["INTRANET_SETTINGS_FIELD_LABEL_ALLOW_POST_GEN_CHANNEL_LIST"] = 'Выберите, кто может добавлять публикации в канал';
 $MESS["INTRANET_SETTINGS_FIELD_HINT_URL_PREVIEW_ON"] = 'В ссылке показывается изображение и короткое описание сайта';
-$MESS["INTRANET_SETTINGS_FIELD_HINT_ALLOW_EDIT_DOC_ON"] = 'Сотрудники, у которых есть доступ к сообщению с документом, могут его редактировать. Вы можете отключить редактирование в каждом сообщении вручную';
+$MESS["INTRANET_SETTINGS_FIELD_HINT_ALLOW_EDIT_DOC_ON"] = 'Настройка действует для новых вложений с документами в ленте, задачах, чатах и комментариях. Разрешение можно изменить для каждого вложения отдельно. Разрешения ранее добавленных вложений не меняются';
 $MESS["INTRANET_SETTINGS_FIELD_HINT_ALLOW_AUTO_CONNECT_DISK_ON_MSGVER_1"] = 'После вступления в группу диск группы будет подключен к личному диску сотрудника. #MORE_DETAILS#';
 $MESS["INTRANET_SETTINGS_FIELD_HINT_ALLOW_AUTO_CONNECT_DISK_ON_V2"] = 'После того как сотрудник присоединится к проекту, диск проекта появится на его личном диске';
 $MESS["INTRANET_SETTINGS_FIELD_HINT_ALLOW_PUBLIC_LINK_ON_MSGVER_1"] = 'Сотрудники могут копировать публичные ссылки и отправлять их тем, кто не работает в вашей компании. #MORE_DETAILS#';

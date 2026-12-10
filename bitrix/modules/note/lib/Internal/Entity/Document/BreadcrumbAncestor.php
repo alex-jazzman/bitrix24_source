@@ -17,22 +17,24 @@ final readonly class BreadcrumbAncestor
 	public function __construct(
 		public int $id,
 		public string $title,
+		public ?string $emoji = null,
 	) {}
 
 	/**
-	 * @return array{id: int, title: string}
+	 * @return array{id: int, title: string, emoji: string|null}
 	 */
 	public function toArray(): array
 	{
 		return [
 			'id' => $this->id,
 			'title' => $this->title,
+			'emoji' => $this->emoji,
 		];
 	}
 
 	/**
 	 * @param self[] $ancestors
-	 * @return array<int, array{id: int, title: string}>
+	 * @return array<int, array{id: int, title: string, emoji: string|null}>
 	 */
 	public static function listToArray(array $ancestors): array
 	{

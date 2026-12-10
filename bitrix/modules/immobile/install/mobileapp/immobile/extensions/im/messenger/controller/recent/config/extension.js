@@ -9,6 +9,7 @@ jn.define('im/messenger/controller/recent/config', (require, exports, module) =>
 	const { ChatsConfig } = require('im/messenger/controller/recent/config/src/global/chats');
 	const { CopilotConfig } = require('im/messenger/controller/recent/config/src/global/copilot');
 	const { CollabConfig } = require('im/messenger/controller/recent/config/src/global/collab');
+	const { MeetingConfig } = require('im/messenger/controller/recent/config/src/global/meeting');
 	const { OpenlinesConfig } = require('im/messenger/controller/recent/config/src/global/openlines');
 	const { TaskConfig } = require('im/messenger/controller/recent/config/src/global/task');
 	const { VibecodeAppConfig } = require('im/messenger/controller/recent/config/src/global/vibecode-app');
@@ -32,6 +33,9 @@ jn.define('im/messenger/controller/recent/config', (require, exports, module) =>
 		[NavigationTabId.openlines]: OpenlinesConfig,
 		[NavigationTabId.task]: TaskConfig,
 		[NavigationTabId.vibecodeApp]: VibecodeAppConfig,
+		// the root meetings tab shares its id with the nested meetings tab of a project and is
+		// told apart by the map it is read from: NestedRecentConfig below keeps the nested one
+		[NavigationTabId.calendar]: MeetingConfig,
 	};
 
 	const NestedRecentConfig = {

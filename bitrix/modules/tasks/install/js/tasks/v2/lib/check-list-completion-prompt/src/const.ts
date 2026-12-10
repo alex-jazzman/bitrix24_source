@@ -4,3 +4,8 @@ export const CompletionStates = Object.freeze({
 	Cancelled: 'cancelled',
 	Failed: 'failed',
 } as const);
+
+export const CompletionVariants = Object.freeze({
+	Checklist: 'checklist',
+	AsIs: 'asIs',
+} as const);

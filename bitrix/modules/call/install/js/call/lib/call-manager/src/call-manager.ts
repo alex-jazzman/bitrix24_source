@@ -1,11 +1,12 @@
 // @ts-ignore
 // eslint-disable-next-line @bitrix24/bitrix24-rules/need-alias
 import 'im_call_compatible';
-import { type JsonObject, ajax } from 'main.core';
+import { type JsonObject, ajax, Extension } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 
 import { Core } from 'im.v2.application.core';
 import { RecentCallStatus, Layout, EventType, ChatType, UserType } from 'im.v2.const';
+import { GuestManager } from 'im.v2.lib.guest';
 import { Logger } from 'im.v2.lib.logger';
 import { type ImModelUser } from 'im.v2.model';
 import { ChatService } from 'im.v2.provider.service.chat';
@@ -20,6 +21,7 @@ import { CallSliderManager } from 'call.lib.call-slider-manager';
 import { createMessengerFacade } from './adapter/messenger-facade';
 import { ImUiAdapter } from './adapter/im-ui';
 import { ImStoreAdapter } from './adapter/im-store';
+import { createGuestLinkCheck } from './adapter/im-guest';
 import { tryJoinCall } from './service/try-join-call';
 import { openCallUserSelector } from './functions/open-call-user-selector';
 import { notifyCallInAnotherTab } from './functions/notify-call-in-another-tab';
@@ -29,8 +31,10 @@ import { RecentCallsSync } from './service/recent-calls-sync';
 import { RecentReconcile } from './service/recent-reconcile';
 import { GuestJoinHandler } from './service/guest-join-handler';
 import { ActiveCallStateSync } from './service/active-call-state-sync';
+import { SoloCallStart } from './service/solo-call-start';
 
 const RECONCILE_MIN_INTERVAL_MS = 3000;
+const RECONCILE_FRESH_PRELOAD_MS = 5000;
 
 export class CallManager
 {
@@ -45,6 +49,7 @@ export class CallManager
 	#recentReconcile: RecentReconcile;
 	#guestJoin: GuestJoinHandler;
 	#activeCallStateSync: ActiveCallStateSync;
+	#soloStart: SoloCallStart;
 	#nextCallOptions: Object | null = null;
 
 	static getInstance(): CallManager
@@ -72,11 +77,18 @@ export class CallManager
 			{ conference: ChatType.videoconf, user: ChatType.user },
 			(error) => Logger.error('Open chat error', error),
 		);
+		this.#soloStart = new SoloCallStart(
+			ImStoreAdapter,
+			createGuestLinkCheck(GuestManager),
+			() => this.#getSyncInvitePeriod(),
+			() => capabilities.isClassicChatCall(),
+		);
 		this.#availability = new CallAvailability(
 			ImStoreAdapter,
 			this.#chatInfoProvider,
 			capabilities,
 			{ bot: UserType.bot },
+			this.#soloStart,
 		);
 		this.#recentSync = new RecentCallsSync(ImStoreAdapter, {
 			events: EventEmitter,
@@ -125,6 +137,9 @@ export class CallManager
 			hasMissingActiveCalls: (calls) => this.#recentSync.hasMissingActiveCalls(calls),
 			addMissingActiveCalls: (calls) => this.#recentSync.addMissingActiveCalls(calls),
 			now: () => Date.now(),
+			// Monotonic time since navigation start; immune to system clock changes.
+			pageAge: () => performance.now(),
+			freshPreloadMs: RECONCILE_FRESH_PRELOAD_MS,
 			minIntervalMs: RECONCILE_MIN_INTERVAL_MS,
 			onWarn: (message, ...args) => Logger.warn(message, ...args),
 		});
@@ -186,6 +201,13 @@ export class CallManager
 		return events.filter(([, event]) => Boolean(event)).map(([, event]) => event);
 	}
 
+	#getSyncInvitePeriod(): number | null
+	{
+		const period = Extension.getSettings('call.lib.call-manager').get('syncCallInvitePeriod');
+
+		return Number.isInteger(period) && period > 0 ? period : null;
+	}
+
 	async sendBroadcastRequest(callUuid: string): Promise<boolean>
 	{
 		const activeCalls = await this.#engine.sendBroadcastRequest(callUuid, { silent: false });
@@ -229,8 +251,22 @@ export class CallManager
 		const startOptions: Record<string, unknown> = { ...callOptions };
 		// eslint-disable-next-line promise/catch-or-return
 		this.#chatInfoProvider.getChatInfo(dialogId).then((chatInfo) => {
-			const mergedOptions: Record<string, unknown> = { ...this.#nextCallOptions, ...startOptions };
+			// The sync and meeting card options are explicit, so they win over the solo start period.
+			const explicitOptions: Record<string, unknown> = { ...this.#nextCallOptions, ...startOptions };
 			this.#nextCallOptions = null;
+			// The scheme may have turned classic after the chat header was drawn: such a solo call would never end.
+			if (explicitOptions.invitePeriod === undefined && this.#soloStart.isRefusedByScheme(dialogId))
+			{
+				Logger.warn('CallManager: solo start refused, a chat call goes to the classic scheme', dialogId);
+
+				return;
+			}
+
+			const soloPeriod = this.#soloStart.getInvitePeriod(dialogId);
+			const mergedOptions: Record<string, unknown> = {
+				...(soloPeriod ? { invitePeriod: soloPeriod } : {}),
+				...explicitOptions,
+			};
 			this.#engine.startCall(dialogId, { withVideo, chatInfo, callOptions: mergedOptions });
 		});
 	}

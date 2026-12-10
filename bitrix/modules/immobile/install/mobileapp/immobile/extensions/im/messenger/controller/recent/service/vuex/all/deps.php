@@ -12,5 +12,6 @@ return [
 		'im:messenger/controller/recent/service/vuex/lib/handlers/anchor',
 		'im:messenger/controller/recent/service/vuex/lib/sync/filter',
 		'im:messenger/controller/recent/service/lib/folder-composition',
+		'im:messenger/controller/recent/service/lib/folder-pin',
 	],
 ];

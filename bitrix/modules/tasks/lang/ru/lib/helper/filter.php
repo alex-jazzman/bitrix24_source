@@ -1,4 +1,4 @@
-<?
+<?php
 $MESS["TASKS_FILTER_ID"] = "ID";
 $MESS["TASKS_FILTER_TITLE"] = "Название";
 $MESS["TASKS_FILTER_ORIGINATOR_NAME"] = "Постановщик";
@@ -54,7 +54,7 @@ $MESS['TASKS_HELPER_FLT_ASSIGNEE_ID'] = 'Исполнитель';
 $MESS["TASKS_HELPER_FLT_CREATED_BY"] = "Постановщик";
 $MESS["TASKS_HELPER_FLT_ACCOMPLICES"] = "Соисполнитель";
 $MESS["TASKS_HELPER_FLT_AUDITOR"] = "Наблюдатель";
-$MESS["TASKS_HELPER_FLT_GROUP"] = "Проект (группа)";
+$MESS["TASKS_HELPER_FLT_GROUP"] = "Проект";
 $MESS["TASKS_FILTER_TAG"] = "Тег";
 $MESS['TASKS_FILTER_FLOW'] = 'Поток';
 $MESS["TASKS_FILTER_ROLEID"] = "Роль";
@@ -68,3 +68,18 @@ $MESS["TASKS_FILTER_STORY_POINTS_Y"] = "С оценкой";
 $MESS["TASKS_FILTER_STORY_POINTS_N"] = "Без оценки";
 
 $MESS["TASKS_PRESET_IS_REGULAR"] = "Регулярные";
+
+$MESS["TASKS_FILTER_REGULARITY"] = "Регулярность";
+$MESS["TASKS_FILTER_REGULARITY_NOT_SET"] = "Не указана";
+$MESS["TASKS_FILTER_REGULARITY_ACTIVE"] = "Активный повтор";
+$MESS["TASKS_FILTER_REGULARITY_STOPPED"] = "Повтор остановлен или завершён";
+$MESS["TASKS_FILTER_REGULARITY_NONE"] = "Без повтора";
+$MESS["TASKS_FILTER_REPLICATE_TYPE"] = "Тип регулярности";
+$MESS["TASKS_FILTER_REPLICATE_TYPE_SCHEDULE"] = "По графику";
+$MESS["TASKS_FILTER_REPLICATE_TYPE_DEADLINE"] = "К крайнему сроку";
+$MESS["TASKS_FILTER_REPLICATE_TYPE_AFTER_COMPLETION"] = "После завершения предыдущей";
+$MESS["TASKS_FILTER_CRM_ITEM"] = "Элемент CRM";
+
+$MESS["TASKS_FILTER_MEMBER_UNION"] = "Совпадение по участникам";
+$MESS["TASKS_FILTER_MEMBER_UNION_AND"] = "Во всех выбранных полях участников";
+$MESS["TASKS_FILTER_MEMBER_UNION_OR"] = "В любом выбранном поле участника";

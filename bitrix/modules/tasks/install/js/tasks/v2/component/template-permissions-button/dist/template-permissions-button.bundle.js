@@ -47,8 +47,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		computed: {
 			isGranted() {
 				const grantedIds = new Set([this.settings.currentUser.id]);
+				const creatorId = this.task?.creator?.id;
 				if (!this.isEdit) {
-					grantedIds.add(this.task.creatorId);
+					if (creatorId !== null && creatorId !== undefined) {
+						grantedIds.add(creatorId);
+					}
 				}
 				return this.permission.entityType === tasks_v2_const.EntitySelectorEntity.User && grantedIds.has(this.permission.entityId);
 			},

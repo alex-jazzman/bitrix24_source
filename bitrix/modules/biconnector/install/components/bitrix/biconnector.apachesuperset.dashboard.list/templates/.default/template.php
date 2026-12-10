@@ -5,6 +5,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
+use Bitrix\BIConnector\Internal\Integration\AiAssistant\AiAgentsSection;
 use Bitrix\BIConnector\Superset\Import\DashboardReimportService;
 use Bitrix\BIConnector\Superset\Selfhost\License\SelfHostedLicenseView;
 use Bitrix\Main\Localization\Loc;
@@ -16,6 +17,7 @@ use Bitrix\BIConnector\Services\ApacheSuperset;
 /**
  * @var CMain $APPLICATION
  * @var array $arResult
+ * @var string $templateFolder
  */
 
 $APPLICATION->SetTitle(Loc::getMessage('BICONNECTOR_SUPERSET_DASHBOARD_LIST_TITLE'));
@@ -53,6 +55,9 @@ Extension::load([
 	'biconnector.dashboard-export-master',
 	'biconnector.dashboard-related-items-list',
 	'biconnector.error-message',
+	'biconnector.focus-hint',
+	'biconnector.focus-keeper',
+	'ui.a11y',
 	'ui.dialogs.messagebox',
 	'ui.hint',
 	'ui.notification',
@@ -60,6 +65,8 @@ Extension::load([
 	'pull.client',
 	'ui.icons',
 	'ui.icon-set.actions',
+	'ui.icon-set.outline',
+	'sidepanel',
 	'ui.feedback.form',
 	'ui.alerts',
 	'ui.tour',
@@ -98,19 +105,7 @@ if ($arResult['SHOW_DELETE_INSTANCE_WARNING']):
 </div>
 <?php endif; ?>
 
-<?php if ($arResult['SHOW_SECOND_DB_CONNECTION']): ?>
-	<div class="ui-alert ui-alert-warning">
-		<span class="ui-alert-message">
-			<?= Loc::getMessage(
-				'BICONNECTOR_SUPERSET_DASHBOARD_GRID_SECOND_DB_CONNECT_INFO',
-				[
-					'[link]' => "<a href=\"{$arResult['SECOND_DB_LINK_HELP']}\" target='_blank'>",
-					'[/link]' => '</a>',
-				],
-			)?>
-		</span>
-	</div>
-<?php elseif ($arResult['SHOW_SECOND_DB_KEY_UPDATE']): ?>
+<?php if ($arResult['SHOW_SECOND_DB_KEY_UPDATE']): ?>
 	<div class="ui-alert ui-alert-warning">
 		<span class="ui-alert-message">
 			<?= Loc::getMessage(
@@ -174,18 +169,65 @@ if ($arResult['SHOW_DELETE_INSTANCE_WARNING']):
 <?php endif; ?>
 
 <?php if (isset($arResult['AI_AGENTS_PROMO'])): ?>
-	<div class="ui-alert ui-alert-primary" data-testid="ai-agents-promo">
-		<span class="ui-alert-message">
-			<?= htmlspecialcharsbx(
-				Loc::getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_LIST_AI_AGENTS_PROMO_TEXT')
-			) ?>
-			<a
-				href="<?= htmlspecialcharsbx($arResult['AI_AGENTS_PROMO']['url']) ?>"
-				data-testid="ai-agents-promo-link"
-			><?= htmlspecialcharsbx(
-				Loc::getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_LIST_AI_AGENTS_PROMO_LINK')
-			) ?></a>
+	<div class="biconnector-ai-agents-promo" data-testid="ai-agents-promo">
+		<span class="biconnector-ai-agents-promo__icon" aria-hidden="true">
+			<img
+				class="biconnector-ai-agents-promo__logo"
+				src="<?= htmlspecialcharsbx($templateFolder . '/images/bitrix-gpt-logo.webp') ?>"
+				width="48"
+				height="48"
+				alt=""
+			>
+			<span class="biconnector-ai-agents-promo__sparkle --top"></span>
+			<span class="biconnector-ai-agents-promo__sparkle --side"></span>
+			<span class="biconnector-ai-agents-promo__sparkle --bottom"></span>
 		</span>
+		<div class="biconnector-ai-agents-promo__text">
+			<div class="ui-headline --sm --accent biconnector-ai-agents-promo__title">
+				<?= htmlspecialcharsbx(Loc::getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_LIST_AI_AGENTS_PROMO_TITLE')) ?>
+			</div>
+			<div class="ui-text --sm biconnector-ai-agents-promo__hint">
+				<?= htmlspecialcharsbx(Loc::getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_LIST_AI_AGENTS_PROMO_TEXT')) ?>
+			</div>
+		</div>
+		<a
+			class="ui-btn --air ui-btn-md --style-filled-bitrix-gpt ui-btn-no-caps biconnector-ai-agents-promo__link"
+			href="<?= htmlspecialcharsbx($arResult['AI_AGENTS_PROMO']['url']) ?>"
+			data-testid="ai-agents-promo-link"
+			onclick="BX.SidePanel.Instance.open(this.href, <?=
+				htmlspecialcharsbx(AiAgentsSection::getSliderOptions())
+			?>); return false;"
+		><span class="ui-btn-text"><span class="ui-btn-text-inner"><?=
+			htmlspecialcharsbx(Loc::getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_LIST_AI_AGENTS_PROMO_LINK'))
+		?></span></span></a>
+		<?php
+		// The cross hides the plate for good. A focus inside the plate would vanish with it, so it goes to the
+		// table of the reports first; a focus standing elsewhere is left alone.
+		$closeOption = $arResult['AI_AGENTS_PROMO']['closeOption'];
+		?>
+		<button
+			type="button"
+			class="biconnector-ai-agents-promo__close"
+			data-testid="ai-agents-promo-close"
+			title="<?= htmlspecialcharsbx(Loc::getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_LIST_AI_AGENTS_PROMO_CLOSE')) ?>"
+			aria-label="<?= htmlspecialcharsbx(Loc::getMessage('BICONNECTOR_APACHE_SUPERSET_DASHBOARD_LIST_AI_AGENTS_PROMO_CLOSE')) ?>"
+			onclick="BX.userOptions.save(<?= htmlspecialcharsbx(implode(', ', array_map(
+				static fn(string $value): string => \CUtil::PhpToJSObject($value),
+				[$closeOption['category'], $closeOption['name'], $closeOption['key'], 'Y'],
+			))) ?>);
+				var promo = this.closest('[data-testid=&quot;ai-agents-promo&quot;]');
+				var table = promo.contains(document.activeElement)
+					? document.querySelector('#biconnector-dashboard-grid .main-grid-table')
+					: null;
+				if (table)
+				{
+					table.tabIndex = -1;
+					table.focus();
+				}
+				BX.remove(promo);"
+		>
+			<span class="ui-icon-set --cross-m" aria-hidden="true"></span>
+		</button>
 	</div>
 <?php endif; ?>
 
@@ -230,6 +272,7 @@ if ($limitManager->isLimitByLicence() && !$limitManager->checkLimitWarning())
 			'isMarketExists' => $arParams['IS_MARKET_EXISTS'] ?? false,
 			'marketUrl' => $arParams['MARKET_URL'] ?? '',
 			'supersetStatus' => $arResult['SUPERSET_STATUS'],
+			'constructorButton' => $arResult['CONSTRUCTOR_BUTTON'] ?? null,
 		])?>);
 
 		<?php if ($canShowBitrixGptAnnouncement): ?>

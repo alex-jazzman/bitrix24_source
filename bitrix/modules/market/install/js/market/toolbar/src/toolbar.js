@@ -1,18 +1,25 @@
 import { MenuManager, Menu } from 'main.popup';
-import { Dom, Tag, Event } from 'main.core';
+import { Dom, Tag, Event, Type } from 'main.core';
 import { RatingStars } from "market.rating-stars";
 import { MarketLinks } from "market.market-links";
+import { AiSearchEventType, sendAiSearchEvent } from 'market.ai-search-event';
+import { buildSearchAction, createRequestCounter, appendUniqueApps } from './search-request';
+import { SearchCorrection } from './search-correction';
+import { BIcon, Set as IconSet } from 'ui.icon-set.api.vue';
 
 import 'ui.forms';
+import 'ui.icon-set.main';
 import 'ui.design-tokens';
 import "./toolbar.css";
 
 export const Toolbar = {
 	components: {
 		RatingStars,
+		SearchCorrection,
+		BIcon,
 	},
 	props: [
-		'categories', 'searchFilters', 'menuInfo', 'marketAction', 'searchAction',
+		'categories', 'searchFilters', 'menuInfo', 'marketAction', 'searchAction', 'aiSearchEnabled',
 	],
 	setup: function ()
 	{
@@ -21,6 +28,7 @@ export const Toolbar = {
 			moreMenu: null,
 			searchFilterMenu: null,
 			searchOrderMenu: null,
+			requestCounter: createRequestCounter(),
 		};
 	},
 	data() {
@@ -34,7 +42,7 @@ export const Toolbar = {
 				text: '',
 				notFoundText: '',
 				loader: false,
-				loader2: false,
+				nextPageLoader: false,
 				currentFilter: '',
 				order: {
 					currentValue: {},
@@ -45,11 +53,19 @@ export const Toolbar = {
 				pages: 1,
 				resultCount: '',
 				foundApps: [],
+				correctionMode: 'auto',
+				error: false,
+				correction: null,
+				searchContext: '',
 			},
 			MarketLinks: MarketLinks,
 		}
 	},
 	computed: {
+		searchIconName()
+		{
+			return IconSet.SEARCH_2;
+		},
 		getSearchLink: function () {
 			if (!this.categories.BANNER_INFO || !this.categories.BANNER_INFO.SEARCH_LINK) {
 				return '#';
@@ -76,8 +92,18 @@ export const Toolbar = {
 			return this.$root.marketToolbarTitle.length ? this.$root.marketToolbarTitle : this.$Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_MARKET_PLUS_TITLE_MSGVER_1');
 		},
 	},
+	watch: {
+		'search.text': function() {
+			this.search.correctionMode = 'auto';
+
+			if (this.aiSearchEnabled)
+			{
+				this.requestCounter.invalidate();
+			}
+		},
+	},
 	created: function () {
-		this.onSearch = BX.debounce(this.runSearch, 800, this);
+		this.onSearch = BX.debounce(this.runSearch, this.aiSearchEnabled ? 1000 : 800, this);
 	},
 	mounted: function () {
 		this.bindEvents();
@@ -103,7 +129,7 @@ export const Toolbar = {
 
 			Event.bind(this.$refs.searchAutoScroll, 'scroll', (event) => {
 				if (this.needLoadNextPage(event.currentTarget)) {
-					this.search.loader2 = true;
+					this.search.nextPageLoader = true;
 					this.search.currentPage++;
 					this.loadItems(true)
 				}
@@ -271,7 +297,7 @@ export const Toolbar = {
 				!el ||
 				!el.scrollHeight ||
 				this.search.currentPage >= this.search.pages ||
-				this.search.loader2
+				this.search.loader || this.search.nextPageLoader
 			) {
 				return false;
 			}
@@ -295,6 +321,55 @@ export const Toolbar = {
 			this.search.text = '';
 			this.search.foundApps = [];
 			this.searchResult = false;
+
+			if (this.aiSearchEnabled) {
+				this.resetAiRequest();
+			}
+		},
+		resetAiRequest: function () {
+			this.requestCounter.invalidate();
+			this.search.loader = false;
+			this.search.nextPageLoader = false;
+			this.search.error = false;
+			this.search.correction = null;
+			this.search.searchContext = '';
+		},
+		getDetailQuery() {
+			const query = { from: 'search', text: this.search.text };
+
+			if (this.search.searchContext)
+			{
+				query.search_context = this.search.searchContext;
+			}
+
+			return query;
+		},
+		getSearchItemPosition(appItem, index) {
+			const rawPosition = appItem.AI_POSITION;
+			const position = (Type.isString(rawPosition) && /^\d+$/.test(rawPosition))
+				? Number(rawPosition)
+				: rawPosition;
+
+			return (Number.isInteger(position) && position >= 1) ? position : index + 1;
+		},
+		onSearchItemClick(event, appItem, index) {
+			sendAiSearchEvent(
+				AiSearchEventType.SearchResultClicked,
+				appItem.CODE ?? appItem.APP_CODE,
+				this.search.searchContext,
+				this.getSearchItemPosition(appItem, index),
+			);
+
+			MarketLinks.openSiteTemplate(event, appItem.IS_SITE_TEMPLATE === 'Y');
+		},
+		buildSearchState: function () {
+			return {
+				text: this.search.text,
+				page: this.search.currentPage,
+				area: this.search.currentFilter,
+				order: this.search.order.currentValue,
+				correctionMode: this.search.correctionMode,
+			};
 		},
 		closeMoreMenu: function () {
 			if (this.moreMenu) {
@@ -418,20 +493,40 @@ export const Toolbar = {
 			this.catalogShown = false;
 		},
 		isEmptySearch: function () {
-			return this.searchResult && this.search.foundApps.length <= 0;
+			return !this.search.error && this.searchResult && this.search.foundApps.length <= 0;
 		},
 		showSearchResult: function () {
 			return this.searchResult && !this.search.loader;
 		},
 		runSearch: function () {
-			if (this.search.text.length <= 0) {
+			if (this.search.text.trim() === '') {
 				this.searchResult = false;
+
+				if (this.aiSearchEnabled) {
+					this.resetAiRequest();
+				}
+
 				return;
 			}
 
 			this.search.loader = true;
 			this.search.currentPage = 1;
+			this.search.pages = 1;
 			this.loadItems();
+		},
+		resetSearchOrder: function () {
+			if (this.searchOrderMenu) {
+				this.searchOrderMenu.destroy();
+			}
+
+			this.searchOrderMenu = null;
+			this.search.order.menuItems = [];
+			this.search.order.currentValue = {};
+			this.search.order.currentName = '';
+		},
+		searchOriginal: function () {
+			this.search.correctionMode = 'original';
+			this.runSearch();
 		},
 		loadItems: function (append) {
 			append = append || false;
@@ -439,15 +534,25 @@ export const Toolbar = {
 			const searchText = this.search.text;
 			this.search.notFoundText = searchText;
 
-			BX.ajax.runAction('market.Search.getApps', {
-				data: {
-					text: searchText,
-					page: this.search.currentPage,
-					area: this.search.currentFilter,
-					order: this.search.order.currentValue,
-				}
+			const request = buildSearchAction(this.aiSearchEnabled, this.buildSearchState());
+
+			if (!request) {
+				this.searchResult = false;
+				this.search.nextPageLoader = false;
+
+				return;
+			}
+
+			const requestId = this.aiSearchEnabled ? this.requestCounter.next() : null;
+
+			BX.ajax.runAction(request.action, {
+				data: request.data,
 			}).then(
 				response => {
+					if (this.aiSearchEnabled && !this.requestCounter.isLatest(requestId)) {
+						return;
+					}
+
 					this.defaultSearchProcess();
 					if (response.data && BX.type.isArray(response.data.apps)) {
 						this.search.currentPage = (response.data.apps.length > 0) ? parseInt(response.data.cur_page, 10) : 1;
@@ -455,14 +560,27 @@ export const Toolbar = {
 
 						if (!append) {
 							this.search.resultCount = (response.data.apps.length > 0) ? parseInt(response.data.result_count, 10) : '';
+							this.search.error = false;
+							this.search.searchContext = response.data.search_context ?? '';
 						}
 
 						if (append) {
-							this.search.foundApps = this.search.foundApps.concat(response.data.apps);
+							this.search.foundApps = this.aiSearchEnabled
+								? appendUniqueApps(this.search.foundApps, response.data.apps)
+								: this.search.foundApps.concat(response.data.apps);
 							return;
 						}
 
 						this.search.foundApps = response.data.apps;
+
+						if (response.data.query_correction) {
+							this.search.correction = {
+								correctedQuery: response.data.query_correction.corrected_query,
+								originalQuery: response.data.query_correction.original_query,
+							};
+						} else {
+							this.search.correction = null;
+						}
 
 						if (response.data.sort_info) {
 							if (this.searchOrderMenu) {
@@ -470,9 +588,11 @@ export const Toolbar = {
 							}
 
 							this.createSearchOrderMenu(response.data.sort_info);
+						} else if (this.aiSearchEnabled) {
+							this.resetSearchOrder();
 						}
 
-						if (this.searchAction.length > 0) {
+						if (!this.aiSearchEnabled && this.searchAction.length > 0) {
 							try {
 								eval(this.searchAction.replace('#SEARCH_TEXT#', searchText));
 							} catch (e) {}
@@ -480,6 +600,15 @@ export const Toolbar = {
 					}
 				},
 				response => {
+					if (this.aiSearchEnabled && !this.requestCounter.isLatest(requestId)) {
+						return;
+					}
+
+					if (this.aiSearchEnabled && !append) {
+						this.search.error = true;
+						this.search.foundApps = [];
+					}
+
 					this.defaultSearchProcess();
 				},
 			);
@@ -487,7 +616,7 @@ export const Toolbar = {
 		defaultSearchProcess: function () {
 			this.searchResult = true;
 			this.search.loader = false;
-			this.search.loader2 = false;
+			this.search.nextPageLoader = false;
 		},
 		getAppIcon: function (appItem) {
 			return appItem.IS_SITE_TEMPLATE === 'Y' ? appItem.SITE_PREVIEW : appItem.ICON;
@@ -633,6 +762,7 @@ export const Toolbar = {
 					</div>
 					<input type="text"
 						   id="market-search-input"
+						   data-testid="market-toolbar-search-input"
 						   ref="marketSearchInput"
 						   :placeholder="$Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_SEARCH_PLACEHOLDER_MSGVER_2'+ $root.marketNameMessageCode)"
 						   autocomplete="off"
@@ -794,9 +924,7 @@ export const Toolbar = {
 								<div class="market-menu-catalog__search-empty" 
 									 v-if="!searchResult && !search.loader"
 								>
-									<svg width="92" height="92" viewBox="0 0 92 92" fill="none" xmlns="http://www.w3.org/2000/svg">
-										<path fill-rule="evenodd" clip-rule="evenodd" d="M56.6536 62.8186C52.8102 65.3422 48.2117 66.8102 43.2703 66.8102C29.7864 66.8102 18.8555 55.8793 18.8555 42.3953C18.8555 28.9114 29.7864 17.9805 43.2703 17.9805C56.7543 17.9805 67.6852 28.9114 67.6852 42.3953C67.6852 47.3367 66.2172 51.9352 63.6936 55.7786L76.3834 68.4684C77.8804 69.9654 77.8804 72.3925 76.3834 73.8895L74.7645 75.5084C73.2675 77.0054 70.8404 77.0054 69.3434 75.5084L56.6536 62.8186ZM60.7095 42.3953C60.7095 52.0267 52.9017 59.8345 43.2703 59.8345C33.6389 59.8345 25.8311 52.0267 25.8311 42.3953C25.8311 32.7639 33.6389 24.9561 43.2703 24.9561C52.9017 24.9561 60.7095 32.7639 60.7095 42.3953Z" fill="#DFE0E3"/>
-									</svg>
+									<BIcon :name="searchIconName" :size="92" color="#DFE0E3"/>
 									<div class="market-menu-catalog__search-info">
 										{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_LOOKING_RIGHT_APPS') }}
 									</div>
@@ -806,12 +934,20 @@ export const Toolbar = {
 									 v-if="search.loader"
 								>
 								<template v-if="showSearchResult()">
-									<div class="market-menu-catalog__search-empty" v-if="isEmptySearch()">
-										<svg width="92" height="92" viewBox="0 0 92 92" fill="none" xmlns="http://www.w3.org/2000/svg">
-											<path fill-rule="evenodd" clip-rule="evenodd" d="M56.6536 62.8186C52.8102 65.3422 48.2117 66.8102 43.2703 66.8102C29.7864 66.8102 18.8555 55.8793 18.8555 42.3953C18.8555 28.9114 29.7864 17.9805 43.2703 17.9805C56.7543 17.9805 67.6852 28.9114 67.6852 42.3953C67.6852 47.3367 66.2172 51.9352 63.6936 55.7786L76.3834 68.4684C77.8804 69.9654 77.8804 72.3925 76.3834 73.8895L74.7645 75.5084C73.2675 77.0054 70.8404 77.0054 69.3434 75.5084L56.6536 62.8186ZM60.7095 42.3953C60.7095 52.0267 52.9017 59.8345 43.2703 59.8345C33.6389 59.8345 25.8311 52.0267 25.8311 42.3953C25.8311 32.7639 33.6389 24.9561 43.2703 24.9561C52.9017 24.9561 60.7095 32.7639 60.7095 42.3953Z" fill="#DFE0E3"/>
-										</svg>
+									<div class="market-menu-catalog__search-empty" v-if="search.error">
+										<BIcon :name="searchIconName" :size="92" color="#DFE0E3"/>
+										<div class="market-menu-catalog__search-title">{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_SEARCH_UNAVAILABLE_TITLE') }}</div>
+										<div class="market-menu-catalog__search-description">{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_SEARCH_UNAVAILABLE_DESCRIPTION') }}</div>
+									</div>
+									<div class="market-menu-catalog__search-empty" v-else-if="isEmptySearch()">
+										<BIcon :name="searchIconName" :size="92" color="#DFE0E3"/>
 										<div class="market-menu-catalog__search-title">{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_NO_SEARCH_RESULT_TITLE') }}</div>
 										<div class="market-menu-catalog__search-description">{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_NO_SEARCH_RESULT_DESCRIPTION') }}</div>
+										<SearchCorrection
+											v-if="search.correction"
+											:correction="search.correction"
+											@original="searchOriginal"
+										/>
 									</div>
 									<template v-else>
 										<div class="market-menu-catalog__search-head">
@@ -829,10 +965,17 @@ export const Toolbar = {
 												<div class="ui-ctl-element">{{ search.order.currentName }}</div>
 											</div>
 										</div>
+										<SearchCorrection
+											v-if="search.correction"
+											class="market-menu-catalog__search-correction--result"
+											:correction="search.correction"
+											@original="searchOriginal"
+										/>
 										<a class="market-menu-catalog__search-item"
-										   v-for="appItem in search.foundApps"
-										   :href="MarketLinks.appDetail(appItem, {from: 'search', text: search.text})"
-										   @click="MarketLinks.openSiteTemplate($event, appItem.IS_SITE_TEMPLATE === 'Y')"
+									   data-testid="market-toolbar-search-result-link"
+										   v-for="(appItem, index) in search.foundApps"
+										   :href="MarketLinks.appDetail(appItem, getDetailQuery())"
+										   @click="onSearchItemClick($event, appItem, index)"
 										>
 											<div class="market-menu-catalog__search-item_img-block">
 												<img class="market-menu-catalog__search-item_img"
@@ -851,10 +994,13 @@ export const Toolbar = {
 												<div class="market-menu-catalog__search-item_category">
 													{{ appItem.APP_SEARCH_TYPE }} &#183; {{ getAppDescription(appItem) }}
 												</div>
-												<div class="market-rating__container">
+												<div class="market-rating__container --list-rating">
 													<RatingStars
+														:ratingFloat="appItem.RATING_FLOAT"
 														:rating="appItem.RATING"
 														:reviewsNumber="appItem.REVIEWS_NUMBER"
+														:datePublicTimestamp="appItem.DATE_PUBLIC_TS"
+														:listRatingMode="true"
 													/>
 													
 													<div class="market-rating__download">
@@ -866,7 +1012,7 @@ export const Toolbar = {
 										</a>
 										<img class="market-search-skeleton-img"
 											 src="/bitrix/images/market/slider/search.svg"
-											 v-if="search.loader2"
+											 v-if="search.nextPageLoader"
 										>
 									</template>
 								</template>

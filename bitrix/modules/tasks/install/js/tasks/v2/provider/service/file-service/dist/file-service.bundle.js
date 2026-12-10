@@ -68,6 +68,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		#saveAttachedFilesDebounced;
 		#saveDetachedFilesDebounced;
 		#isDraftActive = false;
+		#isSynchronizing = false;
 		constructor(entityId, entityType = EntityTypes.Task) {
 			super();
 			this.setEventNamespace('Tasks.V2.Provider.Service.FileService');
@@ -109,12 +110,25 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					}
 					this.emit('onFileComplete', file);
 				},
+				'Item:onError': event => {
+					const {
+						item: file,
+						error
+					} = event.getData();
+					this.emit('onFileError', {
+						file,
+						error
+					});
+				},
 				'Item:onRemove': event => {
 					const {
 						item: file
 					} = event.getData();
 					const idsToRemove = new Set(this.#getIdsByObjectId(file.customData.objectId));
 					this.#removeLoadedObjectsIds(idsToRemove);
+					if (this.#isSynchronizing) {
+						return;
+					}
 					this.#detachFiles(this.#getEntityFileIds(idsToRemove), file);
 					this.emit('onFileRemove', {
 						file
@@ -155,7 +169,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		isUploading() {
 			return this.getFileItems().some(({
 				status
-			}) => [ui_uploader_core.FileStatus.UPLOADING, ui_uploader_core.FileStatus.LOADING].includes(status));
+			}) => [ui_uploader_core.FileStatus.LOADING, ui_uploader_core.FileStatus.PENDING, ui_uploader_core.FileStatus.PREPARING, ui_uploader_core.FileStatus.UPLOADING].includes(status));
 		}
 		hasUploadingError() {
 			return this.#getFailedFileItems().length > 0;
@@ -294,22 +308,23 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				console.error(tasks_v2_const.Endpoint.FileListObjects, error);
 			}
 		}
-		remove(idsToRemove) {
-			const uploaderFiles = this.getFileItems().map(({
-				id,
-				serverFileId
-			}) => ({
-				id,
-				serverFileId
-			}));
-			uploaderFiles.forEach(file => {
-				const fileIds = new Set([file.serverFileId]);
-				if (this.#isObjectId(file.serverFileId)) {
-					const objectId = Number(file.serverFileId.slice(1));
-					this.#getIdsByObjectId(objectId).forEach(id => fileIds.add(id));
+		remove(idsToRemove, {
+			synchronize = false
+		} = {}) {
+			const retainedIds = new Set(synchronize ? this.#entityFileIds.map(file => file?.id ?? file) : []);
+			[...this.getFileItems()].forEach(file => {
+				const fileIds = new Set([file.serverFileId, ...this.#getIdsByObjectId(file.customData.objectId)]);
+				if (![...fileIds].some(id => idsToRemove.includes(id)) || [...fileIds].some(id => retainedIds.has(id))) {
+					return;
 				}
-				if ([...fileIds].some(id => idsToRemove.includes(id))) {
-					this.#adapter.getUploader().removeFile(file.id);
+				const isAttached = [...fileIds].some(id => main_core.Type.isNumber(id) && id > 0);
+				this.#isSynchronizing = synchronize;
+				try {
+					this.#adapter.getUploader().removeFile(file.id, {
+						removeFromServer: !synchronize || !isAttached
+					});
+				} finally {
+					this.#isSynchronizing = false;
 				}
 			});
 		}
@@ -376,6 +391,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 							fileIds
 						});
 						if (this.#isDetachedErrorMode) {
+							this.#emitFileAttachComplete(attachedFile, true);
 							return;
 						}
 						if (tasks_v2_lib_idUtils.idUtils.isReal(id) && this.#isObjectId(attachedFile.serverFileId)) {
@@ -383,12 +399,17 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 							if (!this.isDraftActive()) {
 								this.#saveAttachedFilesDebounced();
 							}
+
+							// The link is confirmed by the attach request, not by the queueing.
+							break;
 						}
+						this.#emitFileAttachComplete(attachedFile, true);
 						break;
 					}
 				case EntityTypes.CheckListItem:
 					{
 						this.#processCheckListFileIds(fileIds);
+						this.#emitFileAttachComplete(attachedFile, true);
 						break;
 					}
 				case EntityTypes.Result:
@@ -399,9 +420,16 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 								fileIds
 							}
 						});
+						this.#emitFileAttachComplete(attachedFile, true);
 						break;
 					}
 			}
+		}
+		#emitFileAttachComplete(file, isSuccess) {
+			this.emit('onFileAttachComplete', {
+				file,
+				isSuccess
+			});
 		}
 		#detachFiles(fileIds, detachedFile) {
 			switch (this.#entityType) {
@@ -459,8 +487,9 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				return;
 			}
 			const id = tasks_v2_lib_idUtils.idUtils.unbox(this.#entityId);
+			const filesToAttach = this.#filesToAttach;
 			try {
-				const ids = this.#filesToAttach.map(file => file.serverFileId);
+				const ids = filesToAttach.map(file => file.serverFileId);
 				this.#filesToAttach = [];
 				if (tasks_v2_lib_idUtils.idUtils.isTemplate(this.#entityId)) {
 					await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TemplateUpdate, {
@@ -477,8 +506,10 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 						ids
 					});
 				}
+				filesToAttach.forEach(file => this.#emitFileAttachComplete(file, true));
 			} catch (error) {
 				console.error('FileService: saveAttachedFiles error', error);
+				filesToAttach.forEach(file => this.#emitFileAttachComplete(file, false));
 				this.notifyError(main_core.Loc.getMessage('TASKS_V2_NOTIFY_FILE_ATTACH_ERROR'));
 			}
 		}

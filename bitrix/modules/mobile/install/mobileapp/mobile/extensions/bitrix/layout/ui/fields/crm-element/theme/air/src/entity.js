@@ -38,9 +38,10 @@ jn.define('layout/ui/fields/crm-element/theme/air/src/entity', (require, exports
 		isFirst,
 		isLast,
 		customData,
+		hidden,
 	}) => {
 		const testId = `${field.testId}_CRM_ELEMENT_${id}`;
-		const onEntityClick = field.openEntity.bind(field, { id, type });
+		const onEntityClick = field.openEntity.bind(field, { id, type, hidden });
 		const typeNameTitle = customData?.entityInfo?.typeNameTitle || subtitle;
 
 		return View(

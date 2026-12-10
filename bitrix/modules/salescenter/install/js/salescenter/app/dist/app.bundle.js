@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, crm_messagesender_editor, main_core_events, main_loader, main_popup, rest_client, salescenter_manager, ui_buttons, bitrix24_phoneverify, ui_designTokens, ui_fonts_opensans, ui_notification, ui_dialogs_messagebox, ui_vue, ui_vue_vuex, salescenter_component_stageBlock, Tile, TimeLineItem, salescenter_marketplace, salescenter_component_stageBlock_tile, Hint, catalog_productForm, currency_currencyCore, salescenter_deliveryselector, ui_fonts_ruble, salescenter_component_stageBlock_smsMessage, salescenter_component_stageBlock_automation, AutomationStage, salescenter_component_stageBlock_timeline, ui_icons_disk, popup, ui_buttons_icons, ui_forms, ui_pinner, crm_integration_analytics, crm_router, salescenter_lib, ui_entitySelector, landing_backend, ui_iconSet_actions, ui_analytics) {
+(function (exports, main_core, crm_messagesender_editor, main_core_events, main_loader, main_popup, rest_client, salescenter_manager, ui_buttons, bitrix24_phoneverify, ui_designTokens, ui_fonts_opensans, ui_notification, ui_dialogs_messagebox, ui_vue, ui_vue_vuex, salescenter_component_stageBlock, Tile, TimeLineItem, salescenter_marketplace, salescenter_component_stageBlock_tile, Hint, catalog_productForm, currency_currencyCore, salescenter_a11y, salescenter_deliveryselector, ui_fonts_ruble, salescenter_component_stageBlock_smsMessage, salescenter_component_stageBlock_automation, AutomationStage, salescenter_component_stageBlock_timeline, ui_icons_disk, popup, ui_buttons_icons, ui_forms, ui_pinner, crm_integration_analytics, crm_router, salescenter_lib, ui_entitySelector, landing_backend, ui_iconSet_actions, ui_analytics) {
 	'use strict';
 
 	function _interopNamespaceDefault(e) {
@@ -33,6 +33,39 @@ this.BX = this.BX || {};
 				this.editable = value;
 			});
 		}
+	};
+
+	const ACTION_FILE_PARAM = 'ACTION_FILE';
+	function getSberB2bPromo(options) {
+		const promo = options?.paySystemList?.sberB2bPromo;
+		if (!main_core.Type.isPlainObject(promo) || promo.isVisible !== true || !main_core.Type.isStringFilled(promo.connectLink)) {
+			return null;
+		}
+		return {
+			isVisible: true,
+			canConnect: promo.canConnect === true,
+			connectLink: promo.connectLink
+		};
+	}
+	function isSberB2bConnectLink(link, promo) {
+		if (!main_core.Type.isStringFilled(link)) {
+			return false;
+		}
+		const actionFile = new main_core.Uri(promo.connectLink).getQueryParam(ACTION_FILE_PARAM);
+		return main_core.Type.isStringFilled(actionFile) && new main_core.Uri(link).getQueryParam(ACTION_FILE_PARAM) === actionFile;
+	}
+	const SberB2bPromoBanner = {
+		computed: {
+			text() {
+				return main_core.Loc.getMessage('SALESCENTER_APP_SBERB2B_PROMO_TEXT');
+			}
+		},
+		template: `
+		<span class="salescenter-app-sberb2b-promo__banner" data-testid="salescenter-app-sberb2b-promo">
+			<span class="salescenter-app-sberb2b-promo__icon" aria-hidden="true"></span>
+			<span class="salescenter-app-sberb2b-promo__text">{{ text }}</span>
+		</span>
+	`
 	};
 
 	let TileCollectionMixins = {
@@ -113,9 +146,50 @@ this.BX = this.BX || {};
 				return tile;
 			},
 			openSlider(inx) {
-				let slider = new salescenter_marketplace.AppSlider();
 				let tile = this.getTileByIndex(inx);
+				if (this.isSberB2bConnectTile(tile)) {
+					this.openSberB2bConnection(this.getSberB2bPromoData());
+					return;
+				}
+				let slider = new salescenter_marketplace.AppSlider();
 				slider.openAppLocal(tile, this.getOptionSlider);
+				slider.subscribe(salescenter_marketplace.EventTypes.AppSliderSliderClose, e => this.$emit('on-tile-slider-close', {
+					data: e.data
+				}));
+			},
+			getSberB2bPromoData() {
+				return getSberB2bPromo(this.$root?.$app?.options);
+			},
+			// Overridden by collections that render the promo banner on the "more" tile.
+			canShowSberB2bPromo() {
+				return false;
+			},
+			hasPaySystemTiles() {
+				return this.getCollectionTile().some(tile => tile.getType() === Tile__namespace.PaySystem.type());
+			},
+			isSberB2bPromoVisible() {
+				return this.canShowSberB2bPromo() && this.hasPaySystemTiles() && this.getSberB2bPromoData() !== null;
+			},
+			isSberB2bConnectTile(tile) {
+				if (!tile) {
+					return false;
+				}
+				const promo = this.getSberB2bPromoData();
+				if (promo === null) {
+					return false;
+				}
+				if (tile.getType() === Tile__namespace.More.type()) {
+					return this.isSberB2bPromoVisible();
+				}
+				return tile.getType() === Tile__namespace.PaySystem.type() && isSberB2bConnectLink(tile.link, promo);
+			},
+			openSberB2bConnection(promo) {
+				if (!promo.canConnect) {
+					ui_dialogs_messagebox.MessageBox.alert(main_core.Loc.getMessage('SALESCENTER_APP_SBERB2B_NO_ACCESS'));
+					return;
+				}
+				const slider = new salescenter_marketplace.AppSlider();
+				slider.openAppLocalLink(promo.connectLink, this.getOptionSlider);
 				slider.subscribe(salescenter_marketplace.EventTypes.AppSliderSliderClose, e => this.$emit('on-tile-slider-close', {
 					data: e.data
 				}));
@@ -159,6 +233,7 @@ this.BX = this.BX || {};
 					:src="tile.img"
 					:name="tile.name"
 					:caption="tile.name"
+					:connected="false"
 					v-on:tile-hint-bg-label-on-click="openSlider(index)"
 					v-on:tile-hint-bg-label-on-mouseenter="showHint(index, $event)"
 					v-on:tile-hint-bg-label-on-mouseleave="hideHint"
@@ -166,6 +241,7 @@ this.BX = this.BX || {};
 				<tile-hint-background-block		v-else-if="tile.img.length > 0"
 					:src="tile.img"
 					:name="tile.name"
+					:connected="false"
 					v-on:tile-hint-bg-on-click="openSlider(index)"
 					v-on:tile-label-bg-hint-on-mouseenter="showHint(index, $event)"
 					v-on:tile-label-bg-hint-on-mouseleave="hideHint"
@@ -187,6 +263,18 @@ this.BX = this.BX || {};
 			}
 		},
 		mixins: [TileCollectionMixins],
+		components: {
+			'sber-b2b-promo-banner': SberB2bPromoBanner
+		},
+		methods: {
+			canShowSberB2bPromo() {
+				return true;
+			},
+			onSberB2bPromoKeydown(event) {
+				event.preventDefault();
+				this.openSlider(this.getTileMoreFromCollection().index);
+			}
+		},
 		template: `	
 		<div class="salescenter-app-payment-by-sms-item-container-payment">
 			<div class="salescenter-app-payment-by-sms-item-container-payment-inline">
@@ -195,6 +283,7 @@ this.BX = this.BX || {};
 					v-bind:key="index"
 					v-if="isControlTile(tile) === false"
 					:name="tile.name" 
+					:connected="true"
 					v-on:tile-label-on-click="openSlider(index)"
 				/>
 				<br>
@@ -203,8 +292,22 @@ this.BX = this.BX || {};
 					:name="getTileOfferFromCollection().tile.name"
 					v-on:tile-label-on-click="openSlider(getTileOfferFromCollection().index)"
 				/>
+				<div class="salescenter-app-sberb2b-promo"
+					v-if="hasTileMoreFromCollection() === true && isSberB2bPromoVisible()"
+					role="button"
+					tabindex="0"
+					data-testid="salescenter-app-sberb2b-promo-more"
+					v-on:click="openSlider(getTileMoreFromCollection().index)"
+					v-on:keydown.enter="onSberB2bPromoKeydown"
+					v-on:keydown.space="onSberB2bPromoKeydown"
+				>
+					<tile-label-block class="salescenter-app-payment-by-sms-item-container-payment-item-text-add"
+						:name="getTileMoreFromCollection().tile.name"
+					/>
+					<sber-b2b-promo-banner/>
+				</div>
 				<tile-label-block class="salescenter-app-payment-by-sms-item-container-payment-item-text-add"
-					v-if="hasTileMoreFromCollection() === true"
+					v-else-if="hasTileMoreFromCollection() === true"
 					:name="getTileMoreFromCollection().tile.name"
 					v-on:tile-label-on-click="openSlider(getTileMoreFromCollection().index)"
 				/>
@@ -214,6 +317,11 @@ this.BX = this.BX || {};
 	};
 
 	const StageMixin = {
+		provide() {
+			return {
+				getStageStatus: () => this.status
+			};
+		},
 		computed: {
 			statusClassMixin() {
 				return {
@@ -339,6 +447,8 @@ this.BX = this.BX || {};
 		terminalPayment: 'terminal_payment'
 	});
 
+	// Covers the debounce of the form fields before the form recalculates its total.
+	const TOTAL_COMMIT_SETTLE_DELAY = 600;
 	var Product$1 = {
 		mixins: [MixinTemplatesType],
 		mounted() {
@@ -348,6 +458,8 @@ this.BX = this.BX || {};
 				this.productForm.setEditable(editable);
 				const formWrapper = this.$root.$el.querySelector('.salescenter-app-form-wrapper');
 				formWrapper.appendChild(this.productForm.layout());
+				// the form root is replaced on mount, so the edits are listened to on the stable wrapper
+				this.bindTotalCommit(formWrapper);
 			}
 		},
 		created() {
@@ -405,11 +517,18 @@ this.BX = this.BX || {};
 				productFormOptions.displayPrecision = displayPrecision;
 			}
 			this.productForm = new catalog_productForm.ProductForm(productFormOptions);
+			this.announcedProductErrorText = '';
+			this.subscribeOnSubmitBlocked();
+			this.initTotalAnnouncement();
 			this.checkProductErrors();
 			main_core_events.EventEmitter.subscribe(this.productForm, 'ProductForm:onBasketChange', main_core.Runtime.debounce(this.onBasketChange, 500, this));
 			main_core_events.EventEmitter.subscribe(this.productForm, 'ProductForm:onErrorsChange', main_core.Runtime.debounce(this.checkProductErrors, 500, this));
 			main_core_events.EventEmitter.subscribe(this.productForm, 'ProductForm:onModeChange', this.onProductFormModeChange);
 			main_core_events.EventEmitter.subscribe(this.productForm, 'ProductForm:onCompilationCreated', this.onProductFormCompilationCreated.bind(this));
+		},
+		beforeDestroy() {
+			this.unsubscribeOnSubmitBlocked();
+			this.unbindTotalCommit();
 		},
 		watch: {
 			messageDataSenderCode() {
@@ -462,6 +581,7 @@ this.BX = this.BX || {};
 						}
 						if (main_core.Type.isObject(data.total)) {
 							this.$store.commit('orderCreation/setTotal', data.total);
+							this.onTotalRecalculated();
 						}
 					}
 				};
@@ -536,6 +656,100 @@ this.BX = this.BX || {};
 					this.$store.commit('orderCreation/enableSubmit');
 					this.$store.commit('orderCreation/setHasAvailableProducts', true);
 				}
+				this.announceProductErrors();
+			},
+			subscribeOnSubmitBlocked() {
+				this.onSubmitBlocked = event => {
+					const blocked = event.getData() ?? {};
+					// Left unannounced when there is nothing to say, so that the fallback phrase is used.
+					blocked.isAnnounced = this.announceProductErrors(true, blocked.reasons ?? []);
+				};
+				main_core_events.EventEmitter.subscribe('BX.Salescenter.App::onSubmitBlocked', this.onSubmitBlocked);
+			},
+			unsubscribeOnSubmitBlocked() {
+				main_core_events.EventEmitter.unsubscribe('BX.Salescenter.App::onSubmitBlocked', this.onSubmitBlocked);
+			},
+			announceProductErrors(force = false, extraReasons = []) {
+				let isAnnounced = false;
+				const text = this.getProductErrorText();
+				// the same set of errors is announced once, unless the user tries to submit the form again
+				if (force || text !== this.announcedProductErrorText) {
+					const fullText = [text, ...extraReasons].filter(part => part !== '').join(' ');
+					if (fullText !== '') {
+						this.$root.$app.constructor.showError(fullText);
+						isAnnounced = true;
+					}
+				}
+				this.announcedProductErrorText = text;
+				return isAnnounced;
+			},
+			getProductErrorText() {
+				if (!this.productForm?.store) {
+					return '';
+				}
+				const messages = this.productForm.store.getters['productList/getBasket']().flatMap(item => main_core.Type.isArray(item.errors) ? item.errors : []).map(error => main_core.Type.isStringFilled(error?.message) ? error.message.trim() : '').filter(message => message !== '');
+				return [...new Set(messages)].join(' ');
+			},
+			initTotalAnnouncement() {
+				this.isTotalCommitPending = false;
+				this.totalCommitTimeout = null;
+				this.announcedTotal = this.getTotalResult();
+			},
+			bindTotalCommit(element) {
+				this.unbindTotalCommit();
+				this.totalCommitElement = element;
+				this.onTotalCommit = () => this.handleTotalCommit();
+				main_core.Event.bind(element, 'change', this.onTotalCommit);
+				main_core_events.EventEmitter.subscribe('SkuProperty::onChange', this.onTotalCommit);
+			},
+			unbindTotalCommit() {
+				clearTimeout(this.totalCommitTimeout);
+				if (!this.onTotalCommit) {
+					return;
+				}
+				if (this.totalCommitElement) {
+					main_core.Event.unbind(this.totalCommitElement, 'change', this.onTotalCommit);
+				}
+				main_core_events.EventEmitter.unsubscribe('SkuProperty::onChange', this.onTotalCommit);
+				this.totalCommitElement = null;
+				this.onTotalCommit = null;
+			},
+			handleTotalCommit() {
+				this.isTotalCommitPending = true;
+				clearTimeout(this.totalCommitTimeout);
+				// the form recalculates the shown total itself, the server answer may come much later or not at all
+				this.totalCommitTimeout = setTimeout(() => this.onTotalRecalculated(), TOTAL_COMMIT_SETTLE_DELAY);
+			},
+			onTotalRecalculated() {
+				if (!this.isTotalCommitPending) {
+					return;
+				}
+				this.isTotalCommitPending = false;
+				clearTimeout(this.totalCommitTimeout);
+				const total = this.getTotalResult();
+				if (total === null || total === this.announcedTotal) {
+					return;
+				}
+				this.announcedTotal = total;
+				salescenter_a11y.announceValue(main_core.Loc.getMessage('SALESCENTER_A11Y_TOTAL_ARIA', {
+					'#TOTAL#': this.formatTotal(total)
+				}));
+			},
+			getTotalResult() {
+				const formTotal = this.productForm?.store?.state?.productList?.total;
+				const result = (formTotal ?? this.$store.getters['orderCreation/getTotal'])?.result;
+				return main_core.Type.isNil(result) || result === '' ? null : main_core.Text.toNumber(result);
+			},
+			formatTotal(total) {
+				const currency = this.$root.$app.options.currencyCode || '';
+				const formatted = currency ? currency_currencyCore.CurrencyCore.currencyFormat(total, currency, true) : '';
+				if (!main_core.Type.isStringFilled(formatted)) {
+					return String(total);
+				}
+
+				// the currency template may contain entities and markup
+				const text = new DOMParser().parseFromString(formatted, 'text/html').body.textContent;
+				return text.replaceAll(/\s+/g, ' ').trim();
 			},
 			isNeedDisableSubmit() {
 				const basket = this.$store.getters['orderCreation/getBasket']();
@@ -1571,7 +1785,68 @@ this.BX = this.BX || {};
 	`
 	};
 
+	/**
+	 * An unavailable submit button stays clickable to announce the reasons of the block,
+	 * but leaves the Tab order: its state is reported by the name and the status of the step.
+	 */
+	function getSubmitButtonAttrs(isAllowed) {
+		return isAllowed ? {} : {
+			'aria-disabled': 'true',
+			tabindex: '-1'
+		};
+	}
+
+	/**
+	 * Reports the reasons of a blocked submit: the subscriber that owns the reasons (the product block)
+	 * announces them together with its own errors, otherwise they are announced here.
+	 * When there is nothing to announce at all, a generic phrase keeps the blocked button from being silent.
+	 */
+	function notifySubmitBlocked(app, reasons = []) {
+		const blocked = {
+			reasons,
+			isAnnounced: false
+		};
+		main_core_events.EventEmitter.emit('BX.Salescenter.App::onSubmitBlocked', blocked);
+		if (!blocked.isAnnounced) {
+			const text = reasons.join(' ');
+			app.constructor.showError(text !== '' ? text : main_core.Loc.getMessage('SALESCENTER_SUBMIT_BLOCKED_UNAVAILABLE_ARIA'));
+		}
+	}
+
+	/**
+	 * The final send block is shown as a step without a number and a visible title:
+	 * it is named by hidden text and reports the unavailable state of the step.
+	 * The unavailable button follows the submit button of the button panel: it is aria-disabled and out of the Tab order,
+	 * a click still reaches the form handler, which announces the reasons of the block instead of sending.
+	 */
+	const SendStageMixin = {
+		mixins: [salescenter_component_stageBlock.StageA11yMixin],
+		computed: {
+			stageStatus() {
+				return this.buttonEnabled === false ? salescenter_component_stageBlock.StatusTypes.disabled : null;
+			},
+			sendStageTitleId() {
+				return `${this.blockId}-title`;
+			},
+			sendStageTitle() {
+				return main_core.Loc.getMessage('SALESCENTER_A11Y_STAGE_SEND_TITLE_ARIA');
+			},
+			sendButtonAttrs() {
+				return getSubmitButtonAttrs(this.buttonEnabled !== false);
+			},
+			sendButtonClass() {
+				return {
+					'ui-btn-disabled': this.buttonEnabled === false
+				};
+			},
+			sendStageLabelledBy() {
+				return this.stageStatusText ? `${this.sendStageTitleId} ${this.statusId}` : this.sendStageTitleId;
+			}
+		}
+	};
+
 	var Send$2 = {
+		mixins: [SendStageMixin],
 		props: {
 			buttonLabel: {
 				type: String,
@@ -1605,26 +1880,37 @@ this.BX = this.BX || {};
 		<div
 			:class="buttonClass"
 			class="salescenter-app-payment-by-sms-item-show salescenter-app-payment-by-sms-item salescenter-app-payment-by-sms-item-send"
+			role="group"
+			:aria-labelledby="sendStageLabelledBy"
 		>
 			<div class="salescenter-app-payment-by-sms-item-counter">
 				<div class="salescenter-app-payment-by-sms-item-counter-rounder"></div>
 				<div class="salescenter-app-payment-by-sms-item-counter-line"></div>
 				<div class="salescenter-app-payment-by-sms-item-counter-number"></div>
 			</div>
+			<visually-hidden :id="sendStageTitleId">{{ sendStageTitle }}</visually-hidden>
+			<visually-hidden :id="statusId" v-if="stageStatusText">{{ stageStatusText }}</visually-hidden>
 			<div class="">
 				<div class="salescenter-app-payment-by-sms-item-container">
 					<div class="salescenter-app-payment-by-sms-item-container-payment">
 						<div class="salescenter-app-payment-by-sms-item-container-payment-inline">
-							<div
+							<button
+								type="button"
+								v-bind="sendButtonAttrs"
+								:class="sendButtonClass"
 								@click="submit($event)"
 								class="ui-btn ui-btn-lg ui-btn-success ui-btn-round"
 							>
 								{{buttonLabel}}
-							</div>
+							</button>
 							<div
 								v-if="showWhatClientSeesControl"
 								@click="showWhatClientSees"
-								class="salescenter-app-add-item-link"
+								@keydown.enter.prevent="showWhatClientSees"
+								@keydown.space.prevent="showWhatClientSees"
+								class="salescenter-app-add-item-link salescenter-a11y-focusable"
+								role="button"
+								tabindex="0"
 							>
 								${main_core.Loc.getMessage('SALESCENTER_SEND_ORDER_BY_SMS_SENDER_TEMPLATE_WHAT_DOES_CLIENT_SEE')}
 							</div>
@@ -1682,6 +1968,11 @@ this.BX = this.BX || {};
 		components: {
 			'stage-block-item': salescenter_component_stageBlock.Block
 		},
+		data() {
+			return {
+				isMenuOpened: false
+			};
+		},
 		computed: {
 			status() {
 				if (this.model && this.model.templates && this.model.templates.length || this.model.documents && this.model.documents.length) {
@@ -1722,6 +2013,9 @@ this.BX = this.BX || {};
 				}
 				return isWithStamps;
 			},
+			hasMenu() {
+				return this.getCurrentDocument() !== null;
+			},
 			hasData() {
 				const document = this.getCurrentDocument();
 				return document && document.detailUrl;
@@ -1731,25 +2025,39 @@ this.BX = this.BX || {};
 			})
 		},
 		methods: {
-			handleDocumentClick({
-				target
-			}) {
+			handleDocumentClick() {
 				if (this.getCurrentDocument() !== null) {
-					this.openSelectorMenu(target);
+					this.openSelectorMenu(this.$refs.selectorNode);
 				} else {
 					this.openTemplatesList();
 				}
 			},
+			handleDocumentKeydown(event) {
+				if (['Enter', ' ', 'ArrowDown'].includes(event.key)) {
+					event.preventDefault();
+					this.handleDocumentClick();
+				}
+			},
 			openSelectorMenu(bindElement) {
-				main_popup.MenuManager.show({
+				this.closeSelectorMenu();
+				const menu = main_popup.MenuManager.create(salescenter_a11y.withMenuDefaults({
 					id: 'payment-document-selector',
 					bindElement,
 					items: this.prepareSelectorMenuItems(),
 					closeByEsc: true,
 					cacheable: false
+				}, main_core.Loc.getMessage('SALESCENTER_A11Y_DOCUMENT_MENU_ARIA')));
+				salescenter_a11y.bindMenuButton(bindElement, menu);
+				menu.subscribe('onShow', () => {
+					this.isMenuOpened = true;
 				});
+				menu.subscribe('onClose', () => {
+					this.isMenuOpened = false;
+				});
+				menu.show();
 			},
 			closeSelectorMenu() {
+				main_popup.MenuManager.getMenuById('payment-document-selector')?.close();
 				main_popup.MenuManager.destroy('payment-document-selector');
 			},
 			prepareSelectorMenuItems() {
@@ -1923,7 +2231,12 @@ this.BX = this.BX || {};
 								<div 
 									ref="selectorNode"
 									class="salescenter-app-payment-item-container-document-selector-title-button"
+									role="button"
+									tabindex="0"
+									:aria-haspopup="hasMenu ? 'menu' : null"
+									:aria-expanded="hasMenu ? String(isMenuOpened) : null"
 									@click="handleDocumentClick"
+									@keydown="handleDocumentKeydown"
 								>{{getDocumentTitle}}</div>
 								<div class="salescenter-app-payment-item-container-document-selector-title-sign">{{withStamps}}</div>
 							</div>
@@ -2236,6 +2549,10 @@ this.BX = this.BX || {};
 		mounted() {
 			this.createPinner();
 		},
+		beforeDestroy() {
+			// The panel was moved out of $el by createPinner(), so Vue does not remove it on remount.
+			this.$refs.buttonsPanel?.remove();
+		},
 		created() {
 			this.$root.$on('on-start-progress', () => {
 				this.startFade();
@@ -2328,6 +2645,9 @@ this.BX = this.BX || {};
 			publishConnectedSite() {
 				this.$root.$app.publishShop();
 			},
+			openHowItWorks(event) {
+				salescenter_manager.Manager.openHowPayDealWorks(event);
+			},
 			confirmPhoneNumber() {
 				main_core_events.EventEmitter.subscribeOnce('BX.Salescenter.App::onPhoneConfirmed', () => this.$root.$app.publishShop());
 				this.$root.$app.confirmPhoneNumber();
@@ -2355,9 +2675,13 @@ this.BX = this.BX || {};
 					${main_core.Loc.getMessage('SALESCENTER_PHONE_CONFIRMATION_INFO_TEXT_BOTTOM_PUBLIC')}
 				</div>
 				<div style="padding-top: 5px;" class="ui-text-center">
-					<div class="ui-btn ui-btn-primary ui-btn-lg" @click="confirmPhoneNumber">
+					<button
+						type="button"
+						class="ui-btn ui-btn-primary ui-btn-lg salescenter-a11y-focusable"
+						@click="confirmPhoneNumber"
+					>
 						${main_core.Loc.getMessage('SALESCENTER_PHONE_CONFIRMATION_INFO_CONFIRM')}
-					</div>
+					</button>
 				</div>
 			</template>
 			<template v-else-if="isOrderPublicUrlExists">
@@ -2365,9 +2689,13 @@ this.BX = this.BX || {};
 					${main_core.Loc.getMessage('SALESCENTER_INFO_TEXT_BOTTOM_PUBLIC')}
 				</div>
 				<div style="padding-top: 5px;" class="ui-text-center">
-					<div class="ui-btn ui-btn-primary ui-btn-lg" @click="publishConnectedSite">
+					<button
+						type="button"
+						class="ui-btn ui-btn-primary ui-btn-lg salescenter-a11y-focusable"
+						@click="publishConnectedSite"
+					>
 						${main_core.Loc.getMessage('SALESCENTER_INFO_PUBLIC')}
-					</div>
+					</button>
 				</div>
 			</template>
 			<template v-else-if="isOrderPageDeleted">
@@ -2375,12 +2703,13 @@ this.BX = this.BX || {};
 					${main_core.Loc.getMessage('SALESCENTER_INFO_ORDER_PAGE_DELETED')}
 				</div>
 				<div style="padding-top: 5px;" class="ui-text-center">
-					<div
+					<button
+						type="button"
 						@click="checkRecycle"
-						class="ui-btn ui-btn-primary ui-btn-lg"
+						class="ui-btn ui-btn-primary ui-btn-lg salescenter-a11y-focusable"
 					>
 						${main_core.Loc.getMessage('SALESCENTER_CHECK_RECYCLE')}
-					</div>
+					</button>
 				</div>
 			</template>
 			<template v-else>
@@ -2388,20 +2717,22 @@ this.BX = this.BX || {};
 					${main_core.Loc.getMessage('SALESCENTER_INFO_TEXT_BOTTOM_2')}
 				</div>
 				<div style="padding-top: 5px;" class="ui-text-center">
-					<div
+					<button
+						type="button"
 						@click="connect"
-						class="ui-btn ui-btn-primary ui-btn-lg"
+						class="ui-btn ui-btn-primary ui-btn-lg salescenter-a11y-focusable"
 					>
 						${main_core.Loc.getMessage('SALESCENTER_INFO_CREATE')}
-					</div>
+					</button>
 				</div>
 				<div style="padding-top: 5px;" class="ui-text-center">
-					<div
-						@click="BX.Salescenter.Manager.openHowPayDealWorks(event)"
-						class="ui-btn ui-btn-link ui-btn-lg"
+					<button
+						type="button"
+						@click="openHowItWorks($event)"
+						class="ui-btn ui-btn-link ui-btn-lg salescenter-a11y-focusable"
 					>
 						${main_core.Loc.getMessage('SALESCENTER_HOW')}
-					</div>
+					</button>
 				</div>
 			</template>
 		</div>
@@ -2520,28 +2851,33 @@ this.BX = this.BX || {};
 					if (this.currentPage.landingId > 0) {
 						actions = [...actions, {
 							text: this.localize.SALESCENTER_RIGHT_ACTION_HIDE,
+							disabled: !this.canEditPages,
 							onclick: this.hidePage
 						}];
 					} else {
 						actions = [...actions, {
 							text: this.localize.SALESCENTER_RIGHT_ACTION_DELETE,
+							disabled: !this.canEditPages,
 							onclick: this.hidePage
 						}];
 					}
 				}
 				return [...actions, {
 					text: this.localize.SALESCENTER_RIGHT_ACTION_ADD,
+					disabled: !this.canEditPages,
 					items: this.getAddPageActions()
 				}];
 			},
 			getAddPageActions(isWebform = false) {
 				return [{
 					text: this.localize.SALESCENTER_RIGHT_ACTION_ADD_SITE_B24,
+					disabled: !this.canEditPages,
 					onclick: () => {
 						this.addSite(isWebform);
 					}
 				}, {
 					text: this.localize.SALESCENTER_RIGHT_ACTION_ADD_CUSTOM,
+					disabled: !this.canEditPages,
 					onclick: () => {
 						this.showAddUrlPopup({
 							isWebform: isWebform === true ? 'Y' : null
@@ -2620,6 +2956,9 @@ this.BX = this.BX || {};
 			showAddPageActionPopup({
 				target
 			}, isWebform = false) {
+				if (!this.canEditPages) {
+					return;
+				}
 				let menuId = 'salescenter-app-add-page-actions';
 				if (isWebform) {
 					menuId += '-forms';
@@ -2638,6 +2977,9 @@ this.BX = this.BX || {};
 				BX.PopupMenu.destroy('salescenter-app-add-page-actions');
 			},
 			addSite(isWebform = false) {
+				if (!this.canEditPages) {
+					return;
+				}
 				salescenter_manager.Manager.addSitePage(isWebform).then(result => {
 					let newPage = result.answer.result.page || false;
 					this.$root.$app.fillPages().then(() => {
@@ -2658,6 +3000,9 @@ this.BX = this.BX || {};
 				}
 			},
 			editPage() {
+				if (!this.canEditPages) {
+					return;
+				}
 				if (this.currentPage) {
 					if (this.currentPage.landingId && this.currentPage.landingId > 0) {
 						salescenter_manager.Manager.editLandingPage(this.currentPage.landingId, this.currentPage.siteId);
@@ -2668,6 +3013,9 @@ this.BX = this.BX || {};
 				}
 			},
 			hidePage() {
+				if (!this.canEditPages) {
+					return;
+				}
 				if (this.currentPage) {
 					this.$root.$app.hidePage(this.currentPage).then(() => {
 						this.openFirstPage();
@@ -2679,6 +3027,9 @@ this.BX = this.BX || {};
 				this.$root.$app.hideNoPaymentSystemsBanner();
 			},
 			showAddUrlPopup(newPage) {
+				if (!this.canEditPages) {
+					return;
+				}
 				if (!main_core.Type.isPlainObject(newPage)) {
 					newPage = {};
 				}
@@ -2771,8 +3122,13 @@ this.BX = this.BX || {};
 			isPageSelected(page) {
 				return this.currentPage && this.isShowPreview && this.currentPage.id === page.id;
 			},
+			getSubmitButtonAttrs(isAllowed) {
+				return getSubmitButtonAttrs(isAllowed);
+			},
 			send(event, skipPublicMessage = 'n') {
 				if (!this.isAllowedSubmitButton) {
+					// The chat has no reasons of its own: the product block announces its errors.
+					notifySubmitBlocked(this.$root.$app);
 					return;
 				}
 				if (this.isShowPayment && !this.isShowStartInfo) {
@@ -2887,12 +3243,18 @@ this.BX = this.BX || {};
 			},
 			editMenuItem(event, page) {
 				event.stopPropagation();
+				if (!this.canEditPages) {
+					return;
+				}
 				this.editedPageId = page.id;
 				setTimeout(() => {
 					event.target.parentNode.parentNode.querySelector('input').focus();
 				}, 50);
 			},
 			saveMenuItem(event) {
+				if (!this.canEditPages) {
+					return;
+				}
 				const pageId = this.editedPageId;
 				const name = event.target.value;
 				let oldName;
@@ -2927,6 +3289,9 @@ this.BX = this.BX || {};
 		},
 		computed: {
 			config: () => config,
+			canEditPages() {
+				return this.$root.$app.options.canEditPages === true;
+			},
 			currentPage() {
 				if (this.currentPageId > 0) {
 					let pages = this.application.pages.filter(page => {
@@ -3044,10 +3409,17 @@ this.BX = this.BX || {};
 									<input :data-testid="'salescenter-chat-page-name-' + page.id" class="ui-sidepanel-input" :value="page.name" v-on:keyup.enter="saveMenuItem($event)" @blur="saveMenuItem($event)" />
 									<div class="ui-sidepanel-menu-link-text">{{page.name}}</div>
 									<div v-if="lastAddedPages.includes(page.id)" class="ui-sidepanel-badge-new"></div>
-									<div class="ui-sidepanel-edit-btn"><span :data-testid="'salescenter-chat-page-edit-' + page.id" class="ui-sidepanel-edit-btn-icon" @click="editMenuItem($event, page);"></span></div>
+									<div class="ui-sidepanel-edit-btn"><span :data-testid="'salescenter-chat-page-edit-' + page.id" class="ui-sidepanel-edit-btn-icon"
+										:class="{'salescenter-app-page-write-disabled': !canEditPages}"
+										:aria-disabled="!canEditPages" :aria-label="localize.SALESCENTER_RIGHT_ACTION_EDIT"
+										role="button" tabindex="0"
+										@keydown.enter.stop.prevent="editMenuItem($event, page)"
+										@keydown.space.stop.prevent="editMenuItem($event, page)" @click="editMenuItem($event, page);"></span></div>
 								</a>
 							</li>
-							<li class="salescenter-app-helper-nav-item salescenter-app-menu-add-page" @click.stop="showAddPageActionPopup($event)">
+							<li class="salescenter-app-helper-nav-item salescenter-app-menu-add-page"
+								:class="{'salescenter-app-page-write-disabled': !canEditPages}"
+								:aria-disabled="!canEditPages" @click.stop="showAddPageActionPopup($event)">
 								<span class="salescenter-app-helper-nav-item-text salescenter-app-helper-nav-item-add">+</span><span class="salescenter-app-helper-nav-item-text">{{localize.SALESCENTER_RIGHT_ACTION_ADD}}</span>
 							</li>
 						</ul>
@@ -3089,10 +3461,17 @@ this.BX = this.BX || {};
 									<input class="ui-sidepanel-input" :value="page.name" v-on:keyup.enter="saveMenuItem($event)" @blur="saveMenuItem($event)" />
 									<div v-if="lastAddedPages.includes(page.id)" class="ui-sidepanel-badge-new"></div>
 									<div class="ui-sidepanel-menu-link-text">{{page.name}}</div>
-									<div class="ui-sidepanel-edit-btn"><span class="ui-sidepanel-edit-btn-icon" @click="editMenuItem($event, page);"></span></div>
+									<div class="ui-sidepanel-edit-btn"><span class="ui-sidepanel-edit-btn-icon"
+										:class="{'salescenter-app-page-write-disabled': !canEditPages}"
+										:aria-disabled="!canEditPages" :aria-label="localize.SALESCENTER_RIGHT_ACTION_EDIT"
+										role="button" tabindex="0"
+										@keydown.enter.stop.prevent="editMenuItem($event, page)"
+										@keydown.space.stop.prevent="editMenuItem($event, page)" @click="editMenuItem($event, page);"></span></div>
 								</a>
 							</li>
-							<li class="salescenter-app-helper-nav-item salescenter-app-menu-add-page" @click.stop="showAddPageActionPopup($event, true)">
+							<li class="salescenter-app-helper-nav-item salescenter-app-menu-add-page"
+								:class="{'salescenter-app-page-write-disabled': !canEditPages}"
+								:aria-disabled="!canEditPages" @click.stop="showAddPageActionPopup($event, true)">
 								<span class="salescenter-app-helper-nav-item-text salescenter-app-helper-nav-item-add">+</span><span class="salescenter-app-helper-nav-item-text">{{localize.SALESCENTER_RIGHT_ACTION_ADD}}</span>
 							</li>
 						</ul>
@@ -3103,7 +3482,8 @@ this.BX = this.BX || {};
 				<div class="salescenter-app-page-header" v-show="isShowPreview && !isShowStartInfo">
 					<div class="salescenter-btn-action ui-btn ui-btn-link ui-btn-dropdown ui-btn-xs" @click="showActionsPopup($event)">{{localize.SALESCENTER_RIGHT_ACTIONS_BUTTON}}</div>
 					<div class="salescenter-btn-delimiter salescenter-btn-action"></div>
-					<div class="salescenter-btn-action ui-btn ui-btn-link ui-btn-xs ui-btn-icon-edit" @click="editPage">{{localize.SALESCENTER_RIGHT_ACTION_EDIT}}</div>
+					<div class="salescenter-btn-action ui-btn ui-btn-link ui-btn-xs ui-btn-icon-edit"
+						:class="{'ui-btn-disabled': !canEditPages}" :aria-disabled="!canEditPages" @click="editPage">{{localize.SALESCENTER_RIGHT_ACTION_EDIT}}</div>
 				</div>
 				<start
 					v-if="isShowStartInfo && mode !== ModeDictionary.terminalPayment"
@@ -3142,7 +3522,12 @@ this.BX = this.BX || {};
 			</div>
 			<div class="ui-button-panel-wrapper salescenter-button-panel" ref="buttonsPanel">
 				<div class="ui-button-panel">
-					<button :class="{'ui-btn-disabled': !this.isAllowedSubmitButton}" class="ui-btn ui-btn-md ui-btn-success" @click="send($event)">{{sendButtonLabel}}</button>
+					<button
+						:class="{'ui-btn-disabled': !this.isAllowedSubmitButton}"
+						v-bind="getSubmitButtonAttrs(isAllowedSubmitButton)"
+						class="ui-btn ui-btn-md ui-btn-success"
+						@click="send($event)"
+					>{{sendButtonLabel}}</button>
 					<button class="ui-btn ui-btn-md ui-btn-link" @click="close">{{localize.SALESCENTER_CANCEL}}</button>
 					<button v-if="isShowPayment && !isShowStartInfo && !this.$root.$app.isPaymentsLimitReached && this.$root.$app.isWithOrdersMode" class="ui-btn ui-btn-md ui-btn-link btn-send-crm" @click="send($event, 'y')">{{localize.SALESCENTER_SAVE_ORDER}}</button>
 				</div>
@@ -3562,7 +3947,11 @@ this.BX = this.BX || {};
 						<div
 							v-show="!showMessageSenderEditor"
 							@click="openMessageSenderConnectionsSlider"
-							class="salescenter-app-payment-by-sms-message-sender-empty-state"
+							@keydown.enter.prevent="openMessageSenderConnectionsSlider"
+							@keydown.space.prevent="openMessageSenderConnectionsSlider"
+							class="salescenter-app-payment-by-sms-message-sender-empty-state salescenter-a11y-focusable"
+							role="button"
+							tabindex="0"
 						>
 							<div class="salescenter-app-payment-by-sms-message-sender-empty-state-image"></div>
 							<div class="salescenter-app-payment-by-sms-message-sender-empty-state-right-block">
@@ -3592,7 +3981,14 @@ this.BX = this.BX || {};
 							<template v-if="currentSenderCode === 'bitrix24'">
 								<div class="salescenter-app-payment-by-sms-item-container-sms-content-info">
 									${main_core.Loc.getMessage('SALESCENTER_SEND_ORDER_VIA_BITRIX24')}
-									<span @click="openBitrix24NotificationsWorks(event)">
+									<span
+										@click="openBitrix24NotificationsWorks(event)"
+										@keydown.enter.prevent="openBitrix24NotificationsWorks($event)"
+										@keydown.space.prevent="openBitrix24NotificationsWorks($event)"
+										class="salescenter-a11y-focusable"
+										role="button"
+										tabindex="0"
+									>
 										${main_core.Loc.getMessage('SALESCENTER_PRODUCT_SET_BLOCK_TITLE_SHORT')}
 									</span>
 								</div>
@@ -4181,6 +4577,7 @@ this.BX = this.BX || {};
 	};
 
 	var Send$1 = {
+		mixins: [SendStageMixin],
 		props: {
 			buttonEnabled: {
 				type: Boolean,
@@ -4203,22 +4600,29 @@ this.BX = this.BX || {};
 		<div
 			:class="buttonClass"
 			class="salescenter-app-payment-by-sms-item-show salescenter-app-payment-by-sms-item salescenter-app-payment-by-sms-item-send"
+			role="group"
+			:aria-labelledby="sendStageLabelledBy"
 		>
 			<div class="salescenter-app-payment-by-sms-item-counter">
 				<div class="salescenter-app-payment-by-sms-item-counter-rounder"></div>
 				<div class="salescenter-app-payment-by-sms-item-counter-line"></div>
 				<div class="salescenter-app-payment-by-sms-item-counter-number"></div>
 			</div>
+			<visually-hidden :id="sendStageTitleId">{{ sendStageTitle }}</visually-hidden>
+			<visually-hidden :id="statusId" v-if="stageStatusText">{{ stageStatusText }}</visually-hidden>
 			<div class="">
 				<div class="salescenter-app-payment-by-sms-item-container">
 					<div class="salescenter-app-payment-by-sms-item-container-payment">
 						<div class="salescenter-app-payment-by-sms-item-container-payment-inline">
-							<div
+							<button
+								type="button"
+								v-bind="sendButtonAttrs"
+								:class="sendButtonClass"
 								@click="submit($event)"
 								class="ui-btn ui-btn-lg ui-btn-success ui-btn-round"
 							>
 								${main_core.Loc.getMessage('SALESCENTER_CREATE_SHIPMENT')}
-							</div>
+							</button>
 						</div>
 					</div>
 				</div>
@@ -4440,7 +4844,7 @@ this.BX = this.BX || {};
 			},
 			addEmployee() {
 				return main_core.Loc.getMessage('SALESCENTER_PAYMENT_RESPONSIBLE_SELECTOR_BLOCK_ADD_EMPLOYEE', {
-					'[link]': '<span id="add-employee-link" class="salescenter-responsible-block-add-employee-link">',
+					'[link]': '<span id="add-employee-link" class="salescenter-responsible-block-add-employee-link' + ' salescenter-a11y-focusable" role="button" tabindex="0">',
 					'[/link]': '</span>'
 				});
 			},
@@ -4461,6 +4865,7 @@ this.BX = this.BX || {};
 				main_core.Event.bind(addEmployeeLink, 'click', event => {
 					this.$root.$app.openMobileAppPopup();
 				});
+				main_core.Event.bind(addEmployeeLink, 'keydown', this.onAddEmployeeLinkKeydown);
 			}
 			if (!this.editable) {
 				return;
@@ -4489,6 +4894,13 @@ this.BX = this.BX || {};
 			tagSelector.renderTo(selectorRoot);
 		},
 		methods: {
+			onAddEmployeeLinkKeydown(event) {
+				if (event.key !== 'Enter' && event.key !== ' ') {
+					return;
+				}
+				event.preventDefault();
+				this.$root.$app.openMobileAppPopup();
+			},
 			onResponsibleChanged(event) {
 				const {
 					item
@@ -4555,6 +4967,7 @@ this.BX = this.BX || {};
 	};
 
 	var Send = {
+		mixins: [SendStageMixin],
 		props: {
 			buttonLabel: {
 				type: String,
@@ -4581,22 +4994,29 @@ this.BX = this.BX || {};
 		<div
 			:class="buttonClass"
 			class="salescenter-app-payment-by-sms-item-show salescenter-app-payment-by-sms-item salescenter-app-payment-by-sms-item-send"
+			role="group"
+			:aria-labelledby="sendStageLabelledBy"
 		>
 			<div class="salescenter-app-payment-by-sms-item-counter">
 				<div class="salescenter-app-payment-by-sms-item-counter-rounder"></div>
 				<div class="salescenter-app-payment-by-sms-item-counter-line"></div>
 				<div class="salescenter-app-payment-by-sms-item-counter-number"></div>
 			</div>
+			<visually-hidden :id="sendStageTitleId">{{ sendStageTitle }}</visually-hidden>
+			<visually-hidden :id="statusId" v-if="stageStatusText">{{ stageStatusText }}</visually-hidden>
 			<div class="">
 				<div class="salescenter-app-payment-by-sms-item-container">
 					<div class="salescenter-app-payment-by-sms-item-container-payment">
 						<div class="salescenter-app-payment-by-sms-item-container-payment-inline">
-							<div
+							<button
+								type="button"
+								v-bind="sendButtonAttrs"
+								:class="sendButtonClass"
 								@click="submit($event)"
 								class="ui-btn ui-btn-lg ui-btn-success ui-btn-round"
 							>
 								{{buttonLabel}}
-							</div>
+							</button>
 						</div>
 					</div>
 				</div>
@@ -4953,6 +5373,8 @@ this.BX = this.BX || {};
 	`
 	};
 
+	// Ids come from different sources (string from the store, number from options), so compare them as strings.
+	const isSameId = (first, second) => String(first) === String(second);
 	var Deal = {
 		mixins: [MixinTemplatesType, ComponentMixin],
 		data() {
@@ -5000,6 +5422,7 @@ this.BX = this.BX || {};
 			},
 			sendPaymentDeliveryForm(event) {
 				if (!this.isAllowedPaymentDeliverySubmitButton) {
+					this.notifySubmitBlocked(this.getPaymentDeliveryBlockReasons());
 					return;
 				}
 				if (!this.$root.$app.isPhoneConfirmed) {
@@ -5015,14 +5438,44 @@ this.BX = this.BX || {};
 					this.$root.$app.resendPayment(event.target);
 				}
 			},
+			getSubmitButtonAttrs(isAllowed) {
+				return getSubmitButtonAttrs(isAllowed);
+			},
+			getPaymentDeliveryBlockReasons() {
+				const app = this.$root.$app;
+				if (app.options.messageSenderData) {
+					return [];
+				}
+				const reasons = [];
+				if (!app.hasClientContactInfo()) {
+					reasons.push(main_core.Loc.getMessage('SALESCENTER_SUBMIT_BLOCKED_NO_CONTACT_ARIA'));
+				}
+				if (!this.$store.getters['orderCreation/isSenderSelected']) {
+					reasons.push(main_core.Loc.getMessage('SALESCENTER_SUBMIT_BLOCKED_NO_SENDER_ARIA'));
+				}
+				return reasons;
+			},
+			getDeliveryBlockReasons() {
+				const deliveryId = this.$store.getters['orderCreation/getDeliveryId'];
+				if (!deliveryId || isSameId(deliveryId, this.$root.$app.options.emptyDeliveryServiceId)) {
+					return [main_core.Loc.getMessage('SALESCENTER_SUBMIT_BLOCKED_NO_DELIVERY_ARIA')];
+				}
+				return [];
+			},
+			notifySubmitBlocked(reasons = []) {
+				// Product errors are announced by the product block, which adds the reasons to its message.
+				notifySubmitBlocked(this.$root.$app, reasons);
+			},
 			sendDeliveryForm(event) {
 				if (!this.isAllowedDeliverySubmitButton) {
+					this.notifySubmitBlocked(this.getDeliveryBlockReasons());
 					return;
 				}
 				this.$root.$app.sendShipment(event.target);
 			},
 			sendTerminalPaymentForm(event) {
 				if (!this.isAllowedTerminalPaymentSubmitButton) {
+					this.notifySubmitBlocked();
 					return;
 				}
 				if (this.templateMode === 'view') {
@@ -5032,6 +5485,13 @@ this.BX = this.BX || {};
 				this.$root.$app.sendTerminalPayment(event.target);
 			},
 			// region menu item handlers
+			onMenuLinkKeydown(event) {
+				if (event.key !== 'Enter' && event.key !== ' ') {
+					return;
+				}
+				event.preventDefault();
+				event.currentTarget.click();
+			},
 			specifyCompanyContacts() {
 				BX.Salescenter.Manager.openSlider(this.$root.$app.options.urlSettingsCompanyContacts, {
 					width: 1200
@@ -5142,7 +5602,7 @@ this.BX = this.BX || {};
 				if (!this.$store.getters['orderCreation/isAllowedSubmit']) {
 					return false;
 				}
-				return deliveryId != this.$root.$app.options.emptyDeliveryServiceId;
+				return !isSameId(deliveryId, this.$root.$app.options.emptyDeliveryServiceId);
 			},
 			isSuggestScenarioMenuItemVisible() {
 				return this.$root.$app.options.isBitrix24;
@@ -5219,7 +5679,12 @@ this.BX = this.BX || {};
 					<ul class="ui-sidepanel-menu">
 						<template v-if="templateMode === 'view'">
 							<li class="ui-sidepanel-menu-item salescenter-app-sidebar-menu-active">
-								<a class="ui-sidepanel-menu-link">
+								<a
+									class="ui-sidepanel-menu-link salescenter-a11y-focusable
+										salescenter-app-sidebar-menu-link--static"
+									tabindex="0"
+									aria-current="page"
+								>
 									<div class="ui-sidepanel-menu-link-text">{{title}}</div>
 								</a>
 							</li>
@@ -5230,7 +5695,12 @@ this.BX = this.BX || {};
 									:class="deliveryMenuItemClass"
 									class="ui-sidepanel-menu-item"
 								>
-									<a class="ui-sidepanel-menu-link">
+									<a
+										class="ui-sidepanel-menu-link salescenter-a11y-focusable
+											salescenter-app-sidebar-menu-link--static"
+										:tabindex="activeMenuItem === ModeDictionary.delivery ? '0' : null"
+										:aria-current="activeMenuItem === ModeDictionary.delivery ? 'page' : null"
+									>
 										<div class="ui-sidepanel-menu-link-text">
 											${main_core.Loc.getMessage('SALESCENTER_LEFT_CREATE_SHIPMENT_MSGVER_1')}
 										</div>
@@ -5244,7 +5714,13 @@ this.BX = this.BX || {};
 									:class="paymentMenuItemClass"
 									class="ui-sidepanel-menu-item"
 								>
-									<a class="ui-sidepanel-menu-link">
+									<a
+										class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+										role="button"
+										tabindex="0"
+										:aria-current="activeMenuItem === ModeDictionary.payment ? 'page' : null"
+										@keydown="onMenuLinkKeydown"
+									>
 										<div class="ui-sidepanel-menu-link-text">
 											${main_core.Loc.getMessage('SALESCENTER_LEFT_TAKE_PAYMENT')}
 										</div>
@@ -5257,7 +5733,16 @@ this.BX = this.BX || {};
 									:class="paymentTerminalMenuItemClass"
 									class="ui-sidepanel-menu-item"
 								>
-									<a class="ui-sidepanel-menu-link salescenter-menu-terminal-payment">
+									<a
+										class="ui-sidepanel-menu-link salescenter-menu-terminal-payment
+											salescenter-a11y-focusable"
+										role="button"
+										tabindex="0"
+										:aria-current="activeMenuItem === ModeDictionary.terminalPayment
+											? 'page'
+											: null"
+										@keydown="onMenuLinkKeydown"
+									>
 										<div class="ui-sidepanel-menu-link-text">
 											${main_core.Loc.getMessage('SALESCENTER_LEFT_TERMINAL_PAYMENT')}
 										</div>
@@ -5270,7 +5755,15 @@ this.BX = this.BX || {};
 									:class="paymentDeliveryMenuItemClass"
 									class="ui-sidepanel-menu-item"
 								>
-									<a class="ui-sidepanel-menu-link">
+									<a
+										class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+										role="button"
+										tabindex="0"
+										:aria-current="activeMenuItem === ModeDictionary.paymentDelivery
+											? 'page'
+											: null"
+										@keydown="onMenuLinkKeydown"
+									>
 										<div class="ui-sidepanel-menu-link-text">
 											${main_core.Loc.getMessage('SALESCENTER_LEFT_TAKE_PAYMENT_AND_CREATE_SHIPMENT')}
 										</div>
@@ -5282,7 +5775,10 @@ this.BX = this.BX || {};
 						<li class="ui-sidepanel-menu-item ui-sidepanel-menu-item-sm ui-sidepanel-menu-item-separate">
 							<a
 								@click="specifyCompanyContacts"
-								class="ui-sidepanel-menu-link"
+								@keydown="onMenuLinkKeydown"
+								class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+								role="button"
+								tabindex="0"
 							>
 								<div class="ui-sidepanel-menu-link-text">
 									${main_core.Loc.getMessage('SALESCENTER_LEFT_PAYMENT_COMPANY_CONTACTS')}
@@ -5295,7 +5791,10 @@ this.BX = this.BX || {};
 						>
 							<a
 								@click="suggestScenario($event)"
-								class="ui-sidepanel-menu-link"
+								@keydown="onMenuLinkKeydown"
+								class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+								role="button"
+								tabindex="0"
 							>
 								<div class="ui-sidepanel-menu-link-text">
 									${main_core.Loc.getMessage('SALESCENTER_LEFT_PAYMENT_OFFER_SCRIPT')}
@@ -5305,7 +5804,10 @@ this.BX = this.BX || {};
 						<li class="ui-sidepanel-menu-item ui-sidepanel-menu-item-sm">
 							<a
 								@click="howItWorks($event)"
-								class="ui-sidepanel-menu-link"
+								@keydown="onMenuLinkKeydown"
+								class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+								role="button"
+								tabindex="0"
 							>
 								<div class="ui-sidepanel-menu-link-text">
 									${main_core.Loc.getMessage('SALESCENTER_LEFT_PAYMENT_HOW_WORKS')}
@@ -5318,7 +5820,10 @@ this.BX = this.BX || {};
 						>
 							<a
 								@click="freeMessages($event)"
-								class="ui-sidepanel-menu-link"
+								@keydown="onMenuLinkKeydown"
+								class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+								role="button"
+								tabindex="0"
 							>
 								<div class="ui-sidepanel-menu-link-text">
 									${main_core.Loc.getMessage('SALESCENTER_LEFT_PAYMENT_FREE_MESSAGES')}
@@ -5330,7 +5835,11 @@ this.BX = this.BX || {};
 							class="ui-sidepanel-menu-item ui-sidepanel-menu-item-sm">
 							<a
 								@click="openIntegrationWindow($event)"
-								class="ui-sidepanel-menu-link"
+								@keydown="onMenuLinkKeydown"
+								class="ui-sidepanel-menu-link salescenter-a11y-focusable"
+								role="button"
+								tabindex="0"
+								data-manager-openIntegrationRequestForm-params="sender_page:deal"
 							>
 								<div class="ui-sidepanel-menu-link-text"
 									 data-manager-openIntegrationRequestForm-params="sender_page:deal"
@@ -5379,6 +5888,7 @@ this.BX = this.BX || {};
 								<button
 									@click="sendPaymentDeliveryForm($event)"
 									:class="paymentDeliveryFormSubmitButtonClass"
+									v-bind="getSubmitButtonAttrs(isAllowedPaymentDeliverySubmitButton)"
 									class="ui-btn ui-btn-md ui-btn-success"
 								>
 									{{sendPaymentDeliveryFormButtonText}}
@@ -5395,6 +5905,7 @@ this.BX = this.BX || {};
 									v-if="editable"
 									@click="sendTerminalPaymentForm($event)"
 									:class="terminalPaymentFormSubmitButtonClass"
+									v-bind="getSubmitButtonAttrs(isAllowedTerminalPaymentSubmitButton)"
 									class="ui-btn ui-btn-md ui-btn-success"
 								>
 									${main_core.Loc.getMessage('SALESCENTER_CREATE_TERMINAL_PAYMENT')}
@@ -5403,6 +5914,7 @@ this.BX = this.BX || {};
 									v-if="isTerminalViewModeSaveAllowed"
 									@click="sendTerminalPaymentForm($event)"
 									:class="terminalPaymentFormSubmitButtonClass"
+									v-bind="getSubmitButtonAttrs(isAllowedTerminalPaymentSubmitButton)"
 									class="ui-btn ui-btn-md ui-btn-success"
 								>
 									${main_core.Loc.getMessage('SALESCENTER_SAVE')}
@@ -5419,6 +5931,7 @@ this.BX = this.BX || {};
 									<button
 										@click="sendDeliveryForm($event)"
 										:class="deliveryFormSubmitButtonClass"
+										v-bind="getSubmitButtonAttrs(isAllowedDeliverySubmitButton)"
 										class="ui-btn ui-btn-md ui-btn-success"
 									>
 										${main_core.Loc.getMessage('SALESCENTER_CREATE_SHIPMENT')}
@@ -5937,7 +6450,7 @@ this.BX = this.BX || {};
 					this.sendSms();
 				}
 			});
-			this.mainPopup = new main_popup.Popup({
+			this.mainPopup = new main_popup.Popup(salescenter_a11y.withDialogDefaults({
 				className: 'salescenter-popup-mobile',
 				overlay: true,
 				content: popupContent,
@@ -5949,7 +6462,7 @@ this.BX = this.BX || {};
 						this.root.closeApplication();
 					}
 				}
-			});
+			}, main_core.Loc.getMessage('SALESCENTER_A11Y_MOBILE_APP_DIALOG_ARIA')));
 			this.mainPopup.show();
 			this.bindCopyLink(linkButton);
 			this.bindSelectors();
@@ -5982,30 +6495,20 @@ this.BX = this.BX || {};
 		bindSendersSelector() {
 			const sendersSelector = document.getElementById('senders-selector');
 			if (this.selectedSender) {
-				main_core.Event.bind(sendersSelector, 'click', () => {
-					const menuItems = [];
-					this.senders.forEach(sender => {
-						menuItems.push({
-							text: main_core.Text.encode(sender.name),
-							onclick: () => {
-								this.selectedSender = sender;
-								sendersSelector.firstChild.innerText = main_core.Text.encode(this.selectedSender.name);
-								this.sendersMenu?.close();
-							}
-						});
-					});
-					BX.PopupMenu.show('sender-menu', sendersSelector, menuItems, {
-						offsetTop: 0,
-						offsetLeft: 36,
-						angle: {
-							position: 'top',
-							offset: 0
+				const menuItems = [];
+				this.senders.forEach(sender => {
+					menuItems.push({
+						text: main_core.Text.encode(sender.name),
+						onclick: () => {
+							this.selectedSender = sender;
+							sendersSelector.firstChild.innerText = main_core.Text.encode(this.selectedSender.name);
+							this.sendersMenu?.close();
 						}
 					});
-					this.sendersMenu = BX.PopupMenu.getCurrentMenu();
 				});
+				this.sendersMenu = this.createSelectorMenu('sender-menu', sendersSelector, menuItems, main_core.Loc.getMessage('SALESCENTER_A11Y_SENDER_MENU_ARIA'));
 			} else {
-				main_core.Event.bind(sendersSelector, 'click', () => {
+				this.bindSelectorButton(sendersSelector, () => {
 					BX.SidePanel.Instance.open(this.sendersConfig.connectUrl, {
 						events: {
 							onClose: () => {
@@ -6019,30 +6522,20 @@ this.BX = this.BX || {};
 		bindPhoneSelector() {
 			const phoneSelector = document.getElementById('phone-selector');
 			if (this.selectedPhoneNumber) {
-				main_core.Event.bind(phoneSelector, 'click', () => {
-					const menuItems = [];
-					this.phoneNumbers.forEach(phoneNumber => {
-						menuItems.push({
-							text: main_core.Text.encode(phoneNumber),
-							onclick: () => {
-								this.selectedPhoneNumber = phoneNumber;
-								phoneSelector.firstChild.innerText = main_core.Text.encode(this.selectedPhoneNumber);
-								this.phoneMenu?.close();
-							}
-						});
-					});
-					BX.PopupMenu.show('phone-menu', phoneSelector, menuItems, {
-						offsetTop: 0,
-						offsetLeft: 36,
-						angle: {
-							position: 'top',
-							offset: 0
+				const menuItems = [];
+				this.phoneNumbers.forEach(phoneNumber => {
+					menuItems.push({
+						text: main_core.Text.encode(phoneNumber),
+						onclick: () => {
+							this.selectedPhoneNumber = phoneNumber;
+							phoneSelector.firstChild.innerText = main_core.Text.encode(this.selectedPhoneNumber);
+							this.phoneMenu?.close();
 						}
 					});
-					this.phoneMenu = BX.PopupMenu.getCurrentMenu();
 				});
+				this.phoneMenu = this.createSelectorMenu('phone-menu', phoneSelector, menuItems, main_core.Loc.getMessage('SALESCENTER_A11Y_PHONE_MENU_ARIA'));
 			} else {
-				main_core.Event.bind(phoneSelector, 'click', () => {
+				this.bindSelectorButton(phoneSelector, () => {
 					BX.SidePanel.Instance.open(`/company/personal/user/${this.userId}/`, {
 						events: {
 							onClose: () => {
@@ -6050,6 +6543,57 @@ this.BX = this.BX || {};
 							}
 						}
 					});
+				});
+			}
+		}
+		createSelectorMenu(id, selector, menuItems, accessibleName) {
+			main_popup.MenuManager.destroy(id);
+			const menu = main_popup.MenuManager.create(salescenter_a11y.withMenuDefaults({
+				id,
+				bindElement: selector,
+				items: menuItems,
+				offsetTop: 0,
+				offsetLeft: 36,
+				angle: {
+					position: 'top',
+					offset: 0
+				}
+			}, accessibleName));
+			salescenter_a11y.bindMenuButton(selector, menu);
+			this.bindSelectorButton(selector, () => {
+				menu.show();
+			});
+			return menu;
+		}
+		bindSelectorButton(selector, handler) {
+			main_core.Dom.attr(selector, {
+				role: 'button',
+				tabindex: 0
+			});
+			this.bindSelectorName(selector);
+			main_core.Event.bind(selector, 'click', handler);
+			main_core.Event.bind(selector, 'keydown', event => {
+				if (['Enter', ' ', 'ArrowDown'].includes(event.key)) {
+					event.preventDefault();
+					handler();
+				}
+			});
+		}
+		bindSelectorName(selector) {
+			const nameNode = selector.parentNode?.querySelector('.salescenter-popup-mobile__service-name');
+			const valueNode = selector.querySelector('.salescenter-popup-mobile__service-value');
+			const ids = [];
+			[[nameNode, 'name'], [valueNode, 'value']].forEach(([node, suffix]) => {
+				if (node) {
+					main_core.Dom.attr(node, {
+						id: node.id || `${selector.id}-${suffix}`
+					});
+					ids.push(node.id);
+				}
+			});
+			if (ids.length > 0) {
+				main_core.Dom.attr(selector, {
+					'aria-labelledby': ids.join(' ')
 				});
 			}
 		}
@@ -6348,10 +6892,12 @@ this.BX = this.BX || {};
 						}
 					},
 					mounted() {
+						context.announceScreenReady();
 						resolve();
 					},
 					methods: {
 						reload(arParams) {
+							const shouldRestoreFocus = this.$root.$app.isFocusWithinApp(this.$el);
 							this.$root.$app.getLoader().show(document.body);
 							main_core.ajax.runComponentAction('bitrix:salescenter.app', 'getComponentResult', {
 								mode: 'class',
@@ -6362,16 +6908,23 @@ this.BX = this.BX || {};
 								if (response.data) {
 									this.$root.$app.options = response.data;
 									this.$root.$app.orderId = this.$root.$app.options.orderId;
-									this.componentKey += 1;
+									this.remount(shouldRestoreFocus);
 									this.$root.$app.getLoader().hide();
 								}
 							}.bind(this), () => {
-								this.componentKey += 1;
+								this.remount(shouldRestoreFocus);
 								this.$root.$app.getLoader().hide();
 								ui_notification.UI.Notification.Center.notify({
 									content: main_core.Loc.getMessage('SALESCENTER_DATA_UPDATE_ERROR')
 								});
 							});
+						},
+						remount(shouldRestoreFocus) {
+							this.componentKey += 1;
+							if (shouldRestoreFocus) {
+								// The focused element is removed together with the old content.
+								this.$nextTick(() => this.$root.$app.restoreFocusAfterReload(this.$el));
+							}
 						},
 						initOrderSelector() {
 							try {
@@ -6405,16 +6958,23 @@ this.BX = this.BX || {};
 										}
 									});
 								});
-								popupMenu = main_popup.MenuManager.create({
+								popupMenu = main_popup.MenuManager.create(salescenter_a11y.withMenuDefaults({
 									id: 'deal-order-selector',
 									bindElement: orderSelectorBtn,
 									items: menuItems
-								});
+								}, main_core.Loc.getMessage('SALESCENTER_A11Y_ORDER_MENU_ARIA')));
+								salescenter_a11y.bindMenuButton(orderSelectorBtn, popupMenu);
 								this.$nodes.orderSelector.classList.remove('is-hidden');
 								this.$nodes.orderSelector.addEventListener('click', e => {
 									e.preventDefault();
 									popupMenu.show();
 									BX.UI.Hint.hide();
+								});
+								main_core.Event.bind(orderSelectorBtn, 'keydown', event => {
+									if (['Enter', ' ', 'ArrowDown'].includes(event.key)) {
+										event.preventDefault();
+										popupMenu.show();
+									}
 								});
 								BX.UI.Hint.init(this.$nodes.orderSelector);
 							} catch (err) {
@@ -6460,8 +7020,84 @@ this.BX = this.BX || {};
 				}
 			});
 		}
+		announceScreenReady() {
+			// The slider is announced as a dialog while the application is still loading,
+			// so the moment it becomes usable is announced separately.
+			const title = (document.getElementById('pagetitle')?.textContent ?? '').trim();
+			salescenter_a11y.announceResult(title === '' ? main_core.Loc.getMessage('SALESCENTER_A11Y_SCREEN_READY_NO_TITLE_ARIA') : main_core.Loc.getMessage('SALESCENTER_A11Y_SCREEN_READY_ARIA', {
+				'#TITLE#': title
+			}));
+		}
+		isFocusWithinApp(container) {
+			const ownerDocument = container?.ownerDocument ?? document;
+			const activeElement = ownerDocument.activeElement;
+			if (!activeElement || activeElement === ownerDocument.body || activeElement === ownerDocument.documentElement) {
+				return true;
+			}
+			return main_core.Type.isElementNode(container) && container.contains(activeElement);
+		}
+		restoreFocusAfterReload(container) {
+			if (!main_core.Type.isElementNode(container)) {
+				return;
+			}
+			const ownerDocument = container.ownerDocument;
+			const activeElement = ownerDocument.activeElement;
+			const isFocusLost = !activeElement || !activeElement.isConnected || activeElement === ownerDocument.body || activeElement === ownerDocument.documentElement;
+			if (!isFocusLost) {
+				return;
+			}
+			const activeMenuLink = container.querySelector('.ui-sidepanel-menu-link[aria-current="page"]');
+			if (!activeMenuLink) {
+				return;
+			}
+			activeMenuLink.focus({
+				preventScroll: true
+			});
+			if (ownerDocument.activeElement !== activeMenuLink) {
+				return;
+			}
+
+			// ui.a11y noticed the removal of the focused element and may return the focus a frame later
+			// to an element remembered before the reload.
+			const onRestoreFocus = event => {
+				if (event.target !== activeMenuLink && ownerDocument.activeElement === activeMenuLink) {
+					event.preventDefault();
+				}
+			};
+			const onBlur = () => {
+				main_core.Event.unbind(ownerDocument, 'a11y:restore-focus', onRestoreFocus, {
+					capture: true
+				});
+				main_core.Event.unbind(activeMenuLink, 'blur', onBlur);
+			};
+			main_core.Event.bind(ownerDocument, 'a11y:restore-focus', onRestoreFocus, {
+				capture: true
+			});
+			main_core.Event.bind(activeMenuLink, 'blur', onBlur);
+		}
+		announceOrderResult(phraseCode, order) {
+			const orderNumber = order?.number || order?.id || this.orderId;
+			if (!orderNumber) {
+				return;
+			}
+			salescenter_a11y.announceResult(main_core.Loc.getMessage(phraseCode, {
+				'#ORDER#': orderNumber
+			}));
+		}
 		static showError(error) {
-			// console.error(error);
+			salescenter_a11y.announceError(App.getErrorText(error));
+		}
+		static getErrorText(error) {
+			if (main_core.Type.isString(error)) {
+				return error.trim();
+			}
+			if (error instanceof Error) {
+				return error.message.trim();
+			}
+			if (main_core.Type.isArray(error?.errors)) {
+				return error.errors.map(item => main_core.Type.isString(item?.message) ? item.message.trim() : '').filter(message => message !== '').join(' ');
+			}
+			return '';
 		}
 		getLoader() {
 			if (!this.loader) {
@@ -6758,6 +7394,7 @@ this.BX = this.BX || {};
 						this.slider.data.set('deal', result.data.deal);
 					}
 				}
+				this.announceOrderResult('SALESCENTER_A11Y_SHIPMENT_CREATED_ARIA', result.data?.order);
 				this.closeApplication();
 				this.emitGlobalEvent('salescenter.app:onshipmentcreated');
 			}).catch(data => {
@@ -6846,6 +7483,7 @@ this.BX = this.BX || {};
 						}
 					}];
 					BX.UI.Notification.Center.notify(notify);
+					this.announceOrderResult('SALESCENTER_A11Y_PAYMENT_CREATED_ARIA', result.data.order);
 					salescenter_manager.Manager.showOrdersList({
 						orderId: result.data.order.id,
 						ownerId: this.ownerId,
@@ -6861,13 +7499,16 @@ this.BX = this.BX || {};
 					if (result.data.entity) {
 						this.slider.data.set('entity', result.data.entity);
 					}
+					this.announceOrderResult('SALESCENTER_A11Y_PAYMENT_SENT_ARIA', result.data.order);
 					this.closeApplication();
 				}
 				this.emitGlobalEvent('salescenter.app:onpaymentcreated');
 			}).catch(data => {
 				data.errors.forEach(error => {
 					top.BX.UI.Notification.Center.notify({
-						content: main_core.Text.encode(error.message)
+						content: main_core.Text.encode(error.message),
+						// The error is announced once, by App.showError (assertive).
+						announce: false
 					});
 				});
 				this.stopProgress(buttonEvent);
@@ -6919,6 +7560,7 @@ this.BX = this.BX || {};
 				if (result.data.entity) {
 					this.slider.data.set('entity', result.data.entity);
 				}
+				this.announceOrderResult('SALESCENTER_A11Y_TERMINAL_PAYMENT_CREATED_ARIA', result.data.order);
 				if (isMobileInstalledForResponsible) {
 					this.closeApplication();
 				} else {
@@ -6928,7 +7570,9 @@ this.BX = this.BX || {};
 			}).catch(data => {
 				data.errors.forEach(error => {
 					top.BX.UI.Notification.Center.notify({
-						content: main_core.Text.encode(error.message)
+						content: main_core.Text.encode(error.message),
+						// The error is announced once, by App.showError (assertive).
+						announce: false
 					});
 				});
 				this.stopProgress(buttonEvent);
@@ -6980,7 +7624,9 @@ this.BX = this.BX || {};
 			}).catch(data => {
 				data.errors.forEach(error => {
 					top.BX.UI.Notification.Center.notify({
-						content: main_core.Text.encode(error.message)
+						content: main_core.Text.encode(error.message),
+						// The error is announced once, by App.showError (assertive).
+						announce: false
 					});
 				});
 				this.stopProgress(buttonEvent);
@@ -6992,11 +7638,15 @@ this.BX = this.BX || {};
 		}
 		openMobileAppPopup() {
 			const popupIconClass = this.options.currentLanguage === 'ru' ? 'salescenter-popup-qr__icon --ru' : 'salescenter-popup-qr__icon';
+			const titleId = `salescenter-popup-qr-title-${main_core.Text.getRandom()}`;
 
 			// the mobile app popup goes here
 			const popupContent = main_core.Tag.render`
 			<div class="salescenter-popup-qr__box">
-				<div class="salescenter-popup-qr__title">${main_core.Loc.getMessage('SALESCENTER_TERMINAL_QR_POPUP_TITLE')}</div>
+				<div
+					class="salescenter-popup-qr__title"
+					id="${titleId}"
+				>${main_core.Loc.getMessage('SALESCENTER_TERMINAL_QR_POPUP_TITLE')}</div>
 				<div class="salescenter-popup-qr__desc">${main_core.Loc.getMessage('SALESCENTER_TERMINAL_QR_POPUP_DESC')}</div>
 				<div class="salescenter-popup-qr__content">
 					<div class="salescenter-popup-qr__code"></div>
@@ -7012,8 +7662,9 @@ this.BX = this.BX || {};
 				</div>
 			</div>		
 		`;
-			const mobilePopup = new main_popup.Popup({
+			const mobilePopup = new main_popup.Popup(salescenter_a11y.withDialogDefaults({
 				className: 'salescenter-popup-qr__wrap',
+				ariaLabelledBy: titleId,
 				content: popupContent,
 				overlay: true,
 				closeIcon: true,
@@ -7033,7 +7684,7 @@ this.BX = this.BX || {};
 						salescenter_manager.Manager.openHowTerminalWorks();
 					}
 				})]
-			});
+			}));
 			mobilePopup.show();
 			this.getQRCode();
 		}
@@ -7158,5 +7809,5 @@ this.BX = this.BX || {};
 
 	exports.App = App;
 
-})(this.BX.Salescenter = this.BX.Salescenter || {}, BX, BX.Crm.MessageSender.Editor, BX.Event, BX, BX.Main, BX, BX.Salescenter, BX.UI, BX.Bitrix24, window, BX, BX.UI.Notification, BX.UI.Dialogs, BX, BX, BX.Salescenter.Component, BX.Salescenter.Tile, BX.Salescenter, BX.Salescenter, BX.Salescenter.Component.StageBlock, BX.Salescenter.Component.StageBlock, BX.Catalog, BX.Currency, BX.Salescenter, BX, BX.Salescenter.Component.StageBlock, BX.Salescenter.Component.StageBlock, BX.Salescenter.AutomationStage, BX.Salescenter.Component.StageBlock.TimeLine, BX, BX, BX, BX, BX, BX.Crm.Integration.Analytics, BX.Crm, BX.Salescenter, BX.UI.EntitySelector, BX.Landing, window, BX.UI.Analytics);
+})(this.BX.Salescenter = this.BX.Salescenter || {}, BX, BX.Crm.MessageSender.Editor, BX.Event, BX, BX.Main, BX, BX.Salescenter, BX.UI, BX.Bitrix24, window, BX, BX.UI.Notification, BX.UI.Dialogs, BX, BX, BX.Salescenter.Component, BX.Salescenter.Tile, BX.Salescenter, BX.Salescenter, BX.Salescenter.Component.StageBlock, BX.Salescenter.Component.StageBlock, BX.Catalog, BX.Currency, BX.Salescenter.A11y, BX.Salescenter, BX, BX.Salescenter.Component.StageBlock, BX.Salescenter.Component.StageBlock, BX.Salescenter.AutomationStage, BX.Salescenter.Component.StageBlock.TimeLine, BX, BX, BX, BX, BX, BX.Crm.Integration.Analytics, BX.Crm, BX.Salescenter, BX.UI.EntitySelector, BX.Landing, window, BX.UI.Analytics);
 //# sourceMappingURL=app.bundle.js.map

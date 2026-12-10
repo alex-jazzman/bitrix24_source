@@ -47,7 +47,10 @@ export class ConditionGroupSelector extends EventEmitter
 	#context: ConditionContext;
 
 	#options: ConditionGroupSelectorOptions = {};
-	#toggleButtonNode: HTMLDivElement;
+	#toggleButtonNode: ?HTMLButtonElement = null;
+	#bodyWrapperNode: ?HTMLElement = null;
+	#helpWrapperNode: ?HTMLElement = null;
+	#addButtonNode: ?HTMLButtonElement = null;
 	#draggableNode: HTMLDivElement;
 	#draggable: ?Object = null;
 	#conditionContentNode: ?HTMLElement = null;
@@ -149,13 +152,17 @@ export class ConditionGroupSelector extends EventEmitter
 		const hasConditions = this.#conditionGroup.items.length > 0;
 		const isCollapsed = this.#options.isExpanded !== true && hasConditions;
 
-		const collapseButtonTitle = (
-			isCollapsed
-				? Loc.getMessage('BIZPROC_JS_AUTOMATION_EXPAND_CONDITION')
-				: Loc.getMessage('BIZPROC_JS_AUTOMATION_COLLAPSE_CONDITION')
-		);
+		const bodyId = `bp-condition-group-body-${Text.getRandom()}`;
+		const btnToggleList = this.#createToggleButton(isCollapsed, bodyId);
 
-		const { root, conditionContent, btnToggleList, btnTextNode, addButton, draggableNode } = Tag.render`
+		const {
+			root,
+			conditionContent,
+			bodyWrapper,
+			helpWrapper,
+			addButton,
+			draggableNode,
+		} = Tag.render`
 			<div class="bizproc-automation-popup-settings" data-testid="bp-condition-group">
 				<div
 					ref="conditionContent"
@@ -165,33 +172,32 @@ export class ConditionGroupSelector extends EventEmitter
 						<span class="bizproc-automation-popup-settings-title">
 							${Text.encode(this.#options.caption?.head)}
 						</span>
-						<div
-							ref="btnToggleList"
-							class="bizproc-automation-popup-settings__btn-toggle ${hasConditions ? '' : '--disabled'}"
-							data-role="condition-toggle"
-							data-testid="bp-condition-group-toggle"
-						>
-							<span ref="btnTextNode" class="bizproc-automation-popup-settings-title">
-								${collapseButtonTitle}
-							</span>
-							<div class="ui-icon-set --chevron-down" style="--ui-icon-set__icon-size: 16px;"></div>
-						</div>
+						${btnToggleList}
 					</div>
-					<div class="bizproc-automation-popup-settings__transition-height-wrapper">
+					<div
+						ref="bodyWrapper"
+						id="${bodyId}"
+						class="bizproc-automation-popup-settings__transition-height-wrapper"
+					>
 						<div class="bizproc-automation-popup-settings__transition-height-content">
 							<div class="bizproc-automation-popup-settings__condition-body">
 								<div ref="draggableNode" class="bizproc-automation-popup-settings__condition">
 									${this.#itemSelectors.map((selector) => selector.createNode())}
 								</div>
 								<span class="bizproc-automation-popup-settings-link-wrapper">
-									<a ref="addButton" class="bizproc-automation-popup-settings-link" data-testid="bp-condition-group-add">
+									<button
+										ref="addButton"
+										type="button"
+										class="bizproc-automation-popup-settings-link"
+										data-testid="bp-condition-group-add"
+									>
 										${Text.encode(this.#options.caption?.add || Loc.getMessage('BIZPROC_JS_AUTOMATION_ADD_CONDITION'))}
-									</a>
+									</button>
 								</span>
 							</div>
 						</div>
 					</div>
-					<div class="bizproc-automation-popup-settings__transition-height-wrapper --revert">
+					<div ref="helpWrapper" class="bizproc-automation-popup-settings__transition-height-wrapper --revert">
 						<div class="bizproc-automation-popup-settings__transition-height-content">
 							<div class="bizproc-automation-popup-settings__condition-help">
 								${Text.encode(this.#options.caption?.collapsed || Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_COLLAPSED_TITLE_1'))}
@@ -204,7 +210,11 @@ export class ConditionGroupSelector extends EventEmitter
 		this.#toggleButtonNode = btnToggleList;
 		this.#draggableNode = draggableNode;
 		this.#conditionContentNode = conditionContent;
-		this.#toggleTextNode = btnTextNode;
+		this.#bodyWrapperNode = bodyWrapper;
+		this.#helpWrapperNode = helpWrapper;
+		this.#addButtonNode = addButton;
+		this.#paintExpandedState(!isCollapsed);
+		this.#setToggleDisabled(!hasConditions);
 
 		Event.bind(btnToggleList, 'click', this.#onToggleGroupViewClick.bind(this));
 		Event.bind(addButton, 'click', this.addItem.bind(this));
@@ -218,6 +228,37 @@ export class ConditionGroupSelector extends EventEmitter
 			`;
 			Dom.prepend(this.#expandedInputNode, root);
 		}
+
+		return root;
+	}
+
+	#createToggleButton(isCollapsed: boolean, bodyId: string): HTMLButtonElement
+	{
+		const collapseButtonTitle = (
+			isCollapsed
+				? Loc.getMessage('BIZPROC_JS_AUTOMATION_EXPAND_CONDITION')
+				: Loc.getMessage('BIZPROC_JS_AUTOMATION_COLLAPSE_CONDITION')
+		);
+
+		const { root, btnTextNode } = Tag.render`
+			<button
+				type="button"
+				class="bizproc-automation-popup-settings__btn-toggle"
+				data-role="condition-toggle"
+				data-testid="bp-condition-group-toggle"
+				aria-controls="${bodyId}"
+			>
+				<span ref="btnTextNode" class="bizproc-automation-popup-settings-title">
+					${collapseButtonTitle}
+				</span>
+				<span
+					class="ui-icon-set --chevron-down"
+					style="--ui-icon-set__icon-size: 16px;"
+					aria-hidden="true"
+				></span>
+			</button>
+		`;
+		this.#toggleTextNode = btnTextNode;
 
 		return root;
 	}
@@ -375,6 +416,8 @@ export class ConditionGroupSelector extends EventEmitter
 			this.#expandedInputNode.value = isExpanded ? 'Y' : 'N';
 		}
 
+		this.#paintExpandedState(isExpanded);
+
 		if (Type.isDomNode(this.#toggleTextNode))
 		{
 			Dom.adjust(this.#toggleTextNode, {
@@ -385,6 +428,39 @@ export class ConditionGroupSelector extends EventEmitter
 				),
 			});
 		}
+	}
+
+	// The part of the group that is folded away is visually gone, so it leaves the tab order and the
+	// accessibility tree as well: the conditions while collapsed, the hint about them while expanded.
+	#paintExpandedState(isExpanded: boolean)
+	{
+		if (Type.isDomNode(this.#toggleButtonNode))
+		{
+			Dom.attr(this.#toggleButtonNode, 'aria-expanded', isExpanded ? 'true' : 'false');
+		}
+
+		if (Type.isDomNode(this.#bodyWrapperNode))
+		{
+			this.#bodyWrapperNode.inert = !isExpanded;
+		}
+
+		if (Type.isDomNode(this.#helpWrapperNode))
+		{
+			this.#helpWrapperNode.inert = isExpanded;
+		}
+	}
+
+	// The class is what the theme paints the empty group with, the attribute is what takes the button
+	// out of the tab order and tells a screen reader there is nothing to fold - so both go together.
+	#setToggleDisabled(isDisabled: boolean)
+	{
+		if (!Type.isDomNode(this.#toggleButtonNode))
+		{
+			return;
+		}
+
+		Dom.toggleClass(this.#toggleButtonNode, '--disabled', isDisabled);
+		this.#toggleButtonNode.disabled = isDisabled;
 	}
 
 	#initDragNDrop()
@@ -454,6 +530,13 @@ export class ConditionGroupSelector extends EventEmitter
 
 	addItem()
 	{
+		// Only the user who pressed "add" is taken to the new row; a host adding rows from code keeps
+		// the focus where it was.
+		const shouldFocusNewRow = (
+			this.#viewMode === ConditionViewMode.Legacy
+			&& Type.isDomNode(this.#addButtonNode)
+			&& document.activeElement === this.#addButtonNode
+		);
 		const conditionSelector = this.#buildConditionSelector(new Condition({}, this.#conditionGroup));
 		this.#itemSelectors.push(conditionSelector);
 
@@ -461,9 +544,14 @@ export class ConditionGroupSelector extends EventEmitter
 			this.#createConditionNode(conditionSelector, this.#itemSelectors.length - 1),
 			this.#draggableNode,
 		);
-		if (this.#viewMode === ConditionViewMode.Legacy && Dom.hasClass(this.#toggleButtonNode, '--disabled'))
+		if (this.#viewMode === ConditionViewMode.Legacy)
 		{
-			Dom.removeClass(this.#toggleButtonNode, '--disabled');
+			this.#setToggleDisabled(false);
+		}
+
+		if (shouldFocusNewRow)
+		{
+			conditionSelector.getEditButton()?.focus();
 		}
 		this.#emitChange();
 	}
@@ -525,10 +613,7 @@ export class ConditionGroupSelector extends EventEmitter
 			this.#setExpanded(true);
 		}
 
-		if (Type.isDomNode(this.#toggleButtonNode) && !Dom.hasClass(this.#toggleButtonNode, '--disabled'))
-		{
-			Dom.addClass(this.#toggleButtonNode, '--disabled');
-		}
+		this.#setToggleDisabled(true);
 	}
 
 	#refreshItems()
@@ -563,6 +648,13 @@ export class ConditionGroupSelector extends EventEmitter
 	#onRemoveConditionClick(event: BaseEvent)
 	{
 		const conditionSelector = event.getData().conditionSelector;
+		// The row is still in the document here: it drops its node once the event is handled.
+		const hadFocus = (
+			this.#viewMode === ConditionViewMode.Legacy
+			&& Type.isDomNode(conditionSelector?.node)
+			&& conditionSelector.node.contains(document.activeElement)
+		);
+		let removedIndex = -1;
 		// Only the new view wraps a row into a card of its own; in the legacy view the class belongs
 		// to whatever the host painted around the group, and that must not be searched for.
 		if (this.#viewMode === ConditionViewMode.New)
@@ -575,24 +667,38 @@ export class ConditionGroupSelector extends EventEmitter
 		}
 		if (conditionSelector)
 		{
-			const index = this.#itemSelectors.indexOf(conditionSelector);
-			if (index > -1)
+			removedIndex = this.#itemSelectors.indexOf(conditionSelector);
+			if (removedIndex > -1)
 			{
-				this.#itemSelectors.splice(index, 1);
+				this.#itemSelectors.splice(removedIndex, 1);
 			}
 		}
 		this.#seedFirstRow();
 		this.#rerenderItems();
 
-		if (
-			this.#viewMode === ConditionViewMode.Legacy
-			&& this.#itemSelectors.length <= 0
-			&& !Dom.hasClass(this.#toggleButtonNode, '--disabled')
-		)
+		if (this.#viewMode === ConditionViewMode.Legacy && this.#itemSelectors.length <= 0)
 		{
-			Dom.addClass(this.#toggleButtonNode, '--disabled');
+			this.#setToggleDisabled(true);
+		}
+
+		if (hadFocus)
+		{
+			this.#focusAfterRemoval(removedIndex);
 		}
 		this.#emitChange();
+	}
+
+	// The focus of a removed row would fall to the page, so it goes to the row that took its place,
+	// to the one above when the last row went, and to "add" when no row is left.
+	#focusAfterRemoval(removedIndex: number)
+	{
+		const neighbour = (
+			removedIndex > -1
+				? (this.#itemSelectors[removedIndex] ?? this.#itemSelectors[removedIndex - 1])
+				: null
+		);
+		const target = neighbour ? neighbour.getEditButton() : this.#addButtonNode;
+		target?.focus();
 	}
 
 	getValue()

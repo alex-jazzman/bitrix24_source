@@ -1,0 +1,20 @@
+<?php
+$MESS['LANDING_MARKUP_VALIDATOR_BAD_FORM'] = 'Invalid description format for form "#TOKEN#".';
+$MESS['LANDING_MARKUP_VALIDATOR_BAD_KIND'] = 'Invalid image kind for token "#TOKEN#".';
+$MESS['LANDING_MARKUP_VALIDATOR_BAD_PATH'] = 'Invalid or duplicate file path: "#PATH#".';
+$MESS['LANDING_MARKUP_VALIDATOR_BAD_TOKEN'] = 'Invalid token format: "#TOKEN#".';
+$MESS['LANDING_MARKUP_VALIDATOR_BAD_TYPE'] = 'The file format of "#PATH#" is not supported or does not match the file content.';
+$MESS['LANDING_MARKUP_VALIDATOR_BAD_URL'] = 'Only HTTPS links are allowed for token "#TOKEN#".';
+$MESS['LANDING_MARKUP_VALIDATOR_ENTRY_TOO_BIG'] = 'The entry HTML document exceeds 1 MB.';
+$MESS['LANDING_MARKUP_VALIDATOR_FILE_TOO_BIG'] = 'The file "#PATH#" exceeds 5 MB.';
+$MESS['LANDING_MARKUP_VALIDATOR_FORBIDDEN_API'] = 'File "#PATH#" contains forbidden code. Rule: #RULE#.';
+$MESS['LANDING_MARKUP_VALIDATOR_NO_ENTRY'] = 'The package\'s entry HTML document is missing or empty.';
+$MESS['LANDING_MARKUP_VALIDATOR_PACKAGE_TOO_BIG'] = 'Total package size exceeds 15 MB.';
+$MESS['LANDING_MARKUP_VALIDATOR_REPAIRABLE_CODE'] = 'File "#PATH#" contains code that will not run on the page. Rule: #RULE#.';
+$MESS['LANDING_MARKUP_VALIDATOR_REPEATED_FORM'] = 'The "#TOKEN#" form has more than one definition in the package.';
+$MESS['LANDING_MARKUP_VALIDATOR_TOO_MANY_FILES'] = 'The package contains more than 50 files.';
+$MESS['LANDING_MARKUP_VALIDATOR_TOO_MANY_FORMS'] = 'The package contains more than 5 forms.';
+$MESS['LANDING_MARKUP_VALIDATOR_TOO_MANY_FORM_FIELDS'] = 'The "#TOKEN#" form has more than 15 fields.';
+$MESS['LANDING_MARKUP_VALIDATOR_TOO_MANY_VIDEO'] = 'The package contains more than one video file.';
+$MESS['LANDING_MARKUP_VALIDATOR_UNDECLARED_TOKEN'] = 'The "#TOKEN#" token in the "#PATH#" file is not declared in the package.';
+$MESS['LANDING_MARKUP_VALIDATOR_UNREFERENCED_FILE'] = 'File "#PATH#" is not referenced by any other file in the package.';

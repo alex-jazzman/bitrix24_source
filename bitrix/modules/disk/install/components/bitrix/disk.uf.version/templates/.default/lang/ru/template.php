@@ -2,4 +2,6 @@
 $MESS["DISK_UF_VERSION_HISTORY_FILE"] = "Версия #NUMBER#:";
 $MESS["DISK_UF_HEAD_VERSION_HISTORY_FILE"] = "Файл:";
 $MESS["DISK_UF_VERSION_MORE_ACTIONS"] = "Ещё";
+$MESS["DISK_UF_VERSION_MORE_ACTIONS_LABEL"] = "Ещё: действия с файлом «#FILE_NAME#»";
+$MESS["DISK_UF_VERSION_LOCKED_TEXT"] = "Редактирование заблокировано";
 ?>

@@ -1,0 +1,124 @@
+.bx-im-content-thread-participants__container {
+	display: flex;
+	align-items: center;
+	flex-shrink: 0;
+}
+
+/* Button reset: the stack is the control that opens the follower list, so it keeps the geometry of
+   the bare avatar row it used to be. */
+.bx-im-content-thread-participants__stack {
+	display: flex;
+	align-items: center;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	cursor: pointer;
+}
+
+.bx-im-content-thread-participants__stack:disabled {
+	cursor: default;
+}
+
+/* The stack opens the follower list, and the mockup answers the pointer with a soft pill that fades
+   in and out, held while the popup of participants stays open (its own stylesheet:
+   `.participants-stack-btn:hover, .participants-stack-btn.is-open`). Disabled the stack opens
+   nothing and stays silent. */
+.bx-im-content-thread-participants__stack:not(:disabled) {
+	border-radius: var(--ui-border-radius-pill);
+	transition: background-color 240ms ease;
+}
+
+.bx-im-content-thread-participants__stack:not(:disabled):hover,
+.bx-im-content-thread-participants__stack.--open {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-content-thread-participants__stack:not(:disabled) {
+		transition: none;
+	}
+}
+
+.bx-im-content-thread-participants__stack:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/* The stack overlaps: the mockup steps 18px between 24px avatars, so a quarter of each one hides
+   under the previous. The ring in the colour of the header is what keeps the edges apart - without
+   it the faces merge into one blot. The leftmost avatar lies on top, the way the stack of the plate
+   in the feed is ordered.
+   The ring takes the very variable the panel around it is painted with (`sidebar-panel.css`) rather
+   than the Air token of the same colour: the chrome of the messenger is still hard-wired to white,
+   so a token would turn the ring dark under a dark context and draw black outlines on a white
+   header. */
+.bx-im-content-thread-participants__avatar {
+	position: relative;
+	display: flex;
+	border-radius: var(--ui-border-radius-circle);
+	box-shadow: 0 0 0 var(--ui-border-width-thin) var(--im-color-palette-white-base);
+}
+
+/* The row assembles itself instead of appearing at once: every avatar pops from half its size with a
+   small slide, staggered by index (`participant-pop`, 360ms; the delay comes inline from the
+   component). */
+@keyframes bx-im-content-thread-participant-pop {
+	from {
+		opacity: 0;
+		transform: scale(0.5) translateX(6px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.bx-im-content-thread-participants__avatar {
+	animation: bx-im-content-thread-participant-pop 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-content-thread-participants__avatar {
+		animation: none;
+	}
+}
+
+.bx-im-content-thread-participants__avatar:nth-child(1) {
+	z-index: 3;
+}
+
+.bx-im-content-thread-participants__avatar:nth-child(2) {
+	z-index: 2;
+}
+
+.bx-im-content-thread-participants__avatar:nth-child(3) {
+	z-index: 1;
+}
+
+.bx-im-content-thread-participants__avatar:not(:first-child) {
+	margin-left: var(--ui-space-inline-2xs2-neg);
+}
+
+.bx-im-content-thread-participants__counter {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-width: 32px;
+	height: 24px;
+	margin-left: var(--ui-space-inline-3xs);
+	padding: var(--ui-space-inset-none) var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-pill);
+	/* the palette the rendered mockup measures on the pill: the secondary content background under a
+	   base-2 number. The DS counter the mockup names by design ("tinted-na") sits one step lighter on
+	   both, and its own plus goes after the number instead of before it. */
+	background: var(--ui-color-bg-content-secondary);
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-3xs);
+	font-weight: var(--im-font-weight-semi-bold);
+	line-height: 1;
+}
+

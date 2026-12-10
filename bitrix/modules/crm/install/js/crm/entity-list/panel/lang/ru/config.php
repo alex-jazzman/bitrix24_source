@@ -12,3 +12,5 @@ $MESS['CRM_ENTITY_LIST_PANEL_SHOW_DETAILS'] = 'Подробнее';
 $MESS['CRM_ENTITY_LIST_PANEL_ANOTHER_PROCESS_IN_PROGRESS'] = 'Дождитесь завершения другого процесса';
 
 $MESS['CRM_ENTITY_LIST_PANEL_SELECT_OBSERVERS_BY_ID'] = 'Выберите наблюдателей';
+
+$MESS['CRM_ENTITY_LIST_PANEL_HIDDEN_ITEMS_SKIPPED'] = 'Действие недоступно для скрытых элементов. Выберите элементы, к которым есть доступ';

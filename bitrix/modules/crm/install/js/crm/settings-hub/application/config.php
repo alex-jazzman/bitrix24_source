@@ -9,6 +9,7 @@ return [
     'css' => './dist/application.bundle.css',
     'rel' => [
 		'main.core',
+		'pull.client',
 		'ui.buttons',
 		'ui.icon-set.api.vue',
 		'ui.icon-set.outline',
@@ -21,6 +22,7 @@ return [
 		'ui.vue3.components.button',
 		'ui.vue3.components.popup',
 		'ui.vue3.components.switcher',
+		'ui.vue3.directives.hint',
 		'ui.vue3.mixins.loc-mixin',
 	],
     'skip_core' => false,

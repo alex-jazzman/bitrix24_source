@@ -52,7 +52,7 @@
 	white-space: nowrap;
 }
 .webform-field-upload-list li.uploading { color: #bbbbbb; }
-.webform-field-upload-list li.uploading a.upload-file-name { cursor: default; -ms-filter: "progid:DXImageTransform.Microsoft.Alpha(Opacity=50)"; filter: alpha(opacity=50); -moz-opacity: 0.5; -khtml-opacity: 0.5; opacity: 0.5; }
+.webform-field-upload-list li.uploading a.upload-file-name { cursor: default; -khtml-opacity: 0.5; opacity: 0.5; }
 .webform-field-upload-list li.uploading i {  display: inline-block; }
 
 .webform-field-upload-list li .upload-file-name {
@@ -74,8 +74,6 @@
 
 .file-input .webform-field-upload input[type=file],
 .file-input .webform-field-upload input[type=button] {
-	-moz-opacity: 0;
-	filter: alpha(opacity=0);
 	opacity: 0;
 	font-size: 150px;
 	position: absolute;

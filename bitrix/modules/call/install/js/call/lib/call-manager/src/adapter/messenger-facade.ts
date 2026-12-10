@@ -67,7 +67,7 @@ export const createMessengerFacade = (deps: MessengerFacadeDeps): MessengerFacad
 		getCurrentDialogId: () => deps.getCurrentDialogId(),
 		isPromoRequired: (code: string) => ui.isPromoRequired(code),
 		repeatSound: (type: string, timeout: number, force: boolean) => ui.playSoundLoop(type, timeout, force),
-		stopRepeatSound: (type: string) => ui.stopSound(type),
+		stopRepeatSound: (type: string, skipBroadcast: boolean = false) => ui.stopSound(type, skipBroadcast),
 		showUserSelector: deps.showUserSelector,
 		getCurrentUser: () => deps.getCurrentUser(),
 		isCallJoinedOnDevice: (callUuid: string): boolean => (deps.getRecentCalls() ?? [])

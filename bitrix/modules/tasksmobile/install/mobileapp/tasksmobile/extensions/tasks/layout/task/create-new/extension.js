@@ -455,6 +455,7 @@ jn.define('tasks/layout/task/create-new', (require, exports, module) => {
 			this.layoutWidget.on('onViewHidden', () => {
 				this.isLayoutWidgetClosed = true;
 			});
+			this.layoutWidget.on('onViewRemoved', () => this.checklistController?.destructor());
 
 			this.init();
 
@@ -513,6 +514,8 @@ jn.define('tasks/layout/task/create-new', (require, exports, module) => {
 
 		init()
 		{
+			this.checklistController?.destructor();
+
 			const { initialTaskData } = this.props;
 
 			this.guid = initialTaskData?.guid || getGuid();
@@ -603,6 +606,10 @@ jn.define('tasks/layout/task/create-new', (require, exports, module) => {
 			// task copy: sourceTaskData.checklist is the V2 flat format
 			this.checklistController.seedFromV2(this.sourceTaskData?.checklist);
 			this.#initialChecklistSize = this.#getChecklistSize();
+
+			// the draft has no checklist to load, so it never runs init() - but hideCompleted is a global
+			// user preference and has to be reconciled with the server here too
+			void this.checklistController.syncFilterFromServer();
 		}
 
 		refreshBottomPanel()

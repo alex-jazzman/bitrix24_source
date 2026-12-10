@@ -7,7 +7,12 @@ import { AiTaskStatus, CopilotGenerationStatus, type AiTaskStatusValue } from 'i
 import { CopilotManager } from 'im.v2.lib.copilot';
 import { Logger } from 'im.v2.lib.logger';
 import { Notifier } from 'im.v2.lib.notifier';
-import { type AiTaskOperation, type ImModelChat, type ImModelMessage } from 'im.v2.model';
+import {
+	type AiTaskOperation,
+	type ImModelChat,
+	type ImModelInputActions,
+	type ImModelMessage,
+} from 'im.v2.model';
 
 import {
 	type EngineUpdateParams,
@@ -133,22 +138,28 @@ export class AiPullHandler
 	handleCopilotGenerationState(params: CopilotGenerationStateParams)
 	{
 		Logger.warn('AiPullHandler: handleCopilotGenerationState', params);
-		const { dialogId, status, initiatorId } = params;
+		const { dialogId, status, initiatorId, messageId } = params;
 
 		if (!dialogId)
 		{
 			return;
 		}
 
-		// the model keeps only the active generation: any terminal status clears the state
+		const isTerminalStatus = status !== CopilotGenerationStatus.generating;
+		const expectedInputActions: ?ImModelInputActions = isTerminalStatus
+			? [...(this.#store.getters['chats/inputActions/getByDialogId'](dialogId) ?? [])]
+			: null;
+
+		// The model correlates terminal events with the active question.
 		void this.#store.dispatch('copilot/chats/setGenerationState', {
 			dialogId,
-			generationState: { status, initiatorId },
+			generationState: { status, initiatorId, messageId },
 		});
 
-		if (status !== CopilotGenerationStatus.generating)
+		if (isTerminalStatus
+			&& this.#store.getters['copilot/chats/getGenerationState'](dialogId) === null)
 		{
-			new CopilotManager().stopCopilotTyping(dialogId);
+			new CopilotManager().stopCopilotTyping(dialogId, expectedInputActions);
 		}
 	}
 
@@ -272,6 +283,12 @@ export class AiPullHandler
 
 		const operation: ?AiTaskOperation = this.#store.getters['aiTask/getForChat'](chatId);
 		if (!operation || operation.anchorMessageId !== triggerMessageId)
+		{
+			return;
+		}
+
+		// A card can belong to the first task of a batch whose other tasks are still being checked.
+		if (operation.status === AiTaskStatus.taskCreationStarted)
 		{
 			return;
 		}

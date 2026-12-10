@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, ui_cnt, ui_system_chip_vue, ui_vue3, ui_vue3_components_counter, im_v2_lib_counter, im_v2_lib_menu) {
+(function (exports, ui_cnt, ui_system_chip_vue, ui_vue3, ui_vue3_components_counter, im_v2_lib_counter, im_v2_lib_feature, im_v2_lib_menu) {
 	'use strict';
 
 	const FilterMode = {
@@ -26,8 +26,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				type: Number,
 				default: 0
 			},
-			readAllSection: {
-				type: String,
+			folderId: {
+				type: Number,
 				default: null
 			}
 		},
@@ -36,13 +36,20 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			return {
 				FilterMode,
 				ChipSize: ui_system_chip_vue.ChipSize,
-				CounterSize: ui_cnt.CounterSize,
-				unreadMenu: null
+				CounterSize: ui_cnt.CounterSize
+			};
+		},
+		data() {
+			return {
+				readAllMenu: null
 			};
 		},
 		computed: {
-			hasReadAllMenu() {
-				return im_v2_lib_menu.UnreadFilterMenu.isAvailableFor(this.readAllSection);
+			folder() {
+				return this.$store.getters['recent/folders/getById'](this.folderId) ?? null;
+			},
+			isReadAllMenuAvailable() {
+				return im_v2_lib_menu.ReadAllOperation.isAvailableFor(this.folder) && !im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isReadAllButtonAvailable);
 			},
 			showCounter() {
 				return this.counter > 0;
@@ -62,8 +69,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				});
 			}
 		},
+		created() {
+			this.readAllMenu = ui_vue3.markRaw(new im_v2_lib_menu.ReadAllMenu());
+		},
 		beforeUnmount() {
-			this.unreadMenu?.destroy();
+			this.readAllMenu?.destroy();
 		},
 		methods: {
 			isActive(mode) {
@@ -87,19 +97,23 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					this.handleSelect(mode);
 				}
 			},
-			handleContextMenu(event) {
-				if (!this.hasReadAllMenu) {
+			handleUnreadContextMenu(event) {
+				if (!this.isReadAllMenuAvailable) {
 					return;
 				}
 				event.preventDefault();
-				const target = event.button === 2 ? {
-					left: event.pageX,
-					top: event.pageY
-				} : event.currentTarget;
-				this.unreadMenu ??= new im_v2_lib_menu.UnreadFilterMenu();
-				this.unreadMenu.openMenu({
-					section: this.readAllSection
-				}, target);
+				const context = {
+					folder: this.folder
+				};
+				const raisedByPointer = event.button === 2;
+				if (raisedByPointer) {
+					this.readAllMenu?.openMenu(context, {
+						left: event.pageX,
+						top: event.pageY
+					});
+					return;
+				}
+				this.readAllMenu?.openMenuFromKeyboard(context, event.currentTarget);
 			},
 			loc(phraseCode, replacements = {}) {
 				return this.$Bitrix.Loc.getMessage(phraseCode, replacements);
@@ -134,11 +148,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					role="button"
 					:aria-pressed="ariaPressed(FilterMode.unread)"
 					:aria-label="unreadAriaLabel"
-					:aria-haspopup="hasReadAllMenu ? 'menu' : null"
+					:aria-haspopup="isReadAllMenuAvailable ? 'menu' : null"
 					data-testid="im-list-filter-unread"
 					@click="handleSelect(FilterMode.unread)"
 					@keydown="handleKeydown($event, FilterMode.unread)"
-					@contextmenu="handleContextMenu"
+					@contextmenu="handleUnreadContextMenu"
 				/>
 				<div
 					v-if="showCounter"
@@ -161,5 +175,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.FilterMode = FilterMode;
 	exports.FilterRow = FilterRow;
 
-})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.UI, BX.UI.System.Chip.Vue, BX.Vue3, BX.UI.Vue3.Components, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.UI, BX.UI.System.Chip.Vue, BX.Vue3, BX.UI.Vue3.Components, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=filter-row.bundle.js.map

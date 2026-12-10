@@ -37,13 +37,15 @@ export class RecordingUiService extends EventEmitter
 	/**
 	 * @param {object} config
 	 * @param {*} config.viewPort
+	 * @param {Function} [config.onRecordMenuOpen]
 	 */
-	constructor({ viewPort })
+	constructor({ viewPort, onRecordMenuOpen = () => {} })
 	{
 		super();
 		this.setEventNamespace('BX.Call.RecordingUiService');
 
 		this.viewPort = viewPort;
+		this.onRecordMenuOpen = onRecordMenuOpen;
 
 		/**
 		 * Tracks whether the local-record start notification has already been shown
@@ -95,6 +97,7 @@ export class RecordingUiService extends EventEmitter
 		switch (route)
 		{
 			case RecordRoute.Menu: {
+				this.onRecordMenuOpen();
 				this.viewPort.showCommonRecordMenuPopup(isDesktopRecord);
 				break;
 			}

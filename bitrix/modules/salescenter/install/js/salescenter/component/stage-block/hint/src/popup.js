@@ -23,6 +23,7 @@ class Popup
 				}
 			},
 			darkMode: true,
+			closeByEsc: true,
 			content: message,
 			offsetLeft: target.offsetWidth,
 		});

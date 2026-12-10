@@ -3,7 +3,14 @@ import { sendData } from 'ui.analytics';
 import { Core } from 'im.v2.application.core';
 import { ChatType, type ChatTypeItem } from 'im.v2.const';
 
-import { AnalyticsCategory, AnalyticsEvent, AnalyticsTool, CreateChatContext, PROJECT_CHAT_TYPE } from '../const';
+import {
+	AnalyticsCategory,
+	AnalyticsEvent,
+	AnalyticsSection,
+	AnalyticsTool,
+	CreateChatContext,
+	PROJECT_CHAT_TYPE,
+} from '../const';
 import { getCategoryByChatType } from '../helpers/get-category-by-chat-type';
 import { getFolderSection } from '../helpers/get-folder-section';
 import { getLayoutName } from '../helpers/get-layout-name';
@@ -47,6 +54,27 @@ export class ChatCreate
 			category: AnalyticsCategory.messenger,
 			event: AnalyticsEvent.openCreateMenu,
 			c_section: getFolderSection(currentLayout),
+		});
+	}
+
+	onCreateTaskClick(): void
+	{
+		this.#sendCreateMenuData(AnalyticsEvent.clickCreateTask);
+	}
+
+	onCreateEventClick(): void
+	{
+		this.#sendCreateMenuData(AnalyticsEvent.clickCreateEvent);
+	}
+
+	#sendCreateMenuData(event: $Values<typeof AnalyticsEvent>): void
+	{
+		sendData({
+			tool: AnalyticsTool.im,
+			category: AnalyticsCategory.messenger,
+			event,
+			c_section: AnalyticsSection.createMenu,
+			p2: getUserType(),
 		});
 	}
 }

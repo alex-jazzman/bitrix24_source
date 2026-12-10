@@ -3,10 +3,8 @@
  */
 jn.define('im/messenger/lib/element/dialog/message/element/file/file', (require, exports, module) => {
 	const { Type } = require('type');
-	const {
-		Icon,
-		resolveFileIcon,
-	} = require('assets/icons');
+	const { Icon } = require('assets/icons');
+	const { resolveFileIcon } = require('assets/icons/disk');
 
 	const {
 		formatFileSize,

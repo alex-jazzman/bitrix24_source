@@ -16,6 +16,7 @@ return [
 		'im.v2.const',
 		'im.v2.lib.date-formatter',
 		'main.core',
+		'main.core.events',
 		'ui.vue3',
 		'ui.vue3.directives.hint',
 	],

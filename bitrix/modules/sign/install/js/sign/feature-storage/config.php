@@ -22,6 +22,7 @@ $isDocumentsInSignersSelectorEnabled = $featureStorage?->isDocumentsInSignersSel
 $isTemplateFolderGroupingAllowed = $featureStorage?->isTemplateFolderGroupingAllowed() ?? false;
 $isDocumentMessageEnabled = $featureStorage?->isDocumentMessageEnabled() ?? false;
 $isKedoRunProcessEnabled = $featureStorage?->isKedoRunProcessEnabled() ?? false;
+$isHandOutWizardEnabled = $featureStorage?->isHandOutWizardEnabled() ?? false;
 
 return [
 	'css' => 'dist/feature-storage.bundle.css',
@@ -37,6 +38,7 @@ return [
 		'isTemplateFolderGroupingAllowed' => $isTemplateFolderGroupingAllowed,
 		'isDocumentMessageEnabled' => $isDocumentMessageEnabled,
 		'isKedoRunProcessEnabled' => $isKedoRunProcessEnabled,
+		'isHandOutWizardEnabled' => $isHandOutWizardEnabled,
 	],
 	'skip_core' => false,
 ];

@@ -16,6 +16,19 @@
 	filter: brightness(0) invert(1);
 }
 
+/* The ring goes inside the blue card (#0056BF): around it, on the page, it would be cut by the popup. */
+.popup-window.biconnector-aha-moment-popup:focus-visible {
+	border-radius: 16px;
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-base-white-fixed);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.popup-window.biconnector-aha-moment-popup .popup-window-close-icon:focus-visible {
+	border-radius: 4px;
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-base-white-fixed);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
 .popup-window.biconnector-aha-moment-popup .popup-window-close-icon:hover {
 	opacity: var(--ui-opacity-80);
 	background: transparent;
@@ -121,7 +134,6 @@
 
 .biconnector-aha-moment__content {
 	position: relative;
-	z-index: 1;
 	display: flex;
 	padding: 0 18px 4px 12px;
 	flex-direction: column;
@@ -174,6 +186,11 @@
 	transition: background-color .2s ease, box-shadow .2s ease, opacity .2s ease;
 }
 
+.biconnector-aha-moment__action:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-base-white-fixed);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
 .biconnector-aha-moment__action--secondary {
 	background: var(--ui-color-bg-state-click-alt);
 }
@@ -191,3 +208,10 @@
 	background: var(--ui-color-accent-main-primary-alt-2, var(--ui-color-accent-main-primary));
 }
 
+@media (forced-colors: active) {
+	.popup-window.biconnector-aha-moment-popup:focus-visible,
+	.popup-window.biconnector-aha-moment-popup .popup-window-close-icon:focus-visible,
+	.biconnector-aha-moment__action:focus-visible {
+		outline-color: Highlight;
+	}
+}

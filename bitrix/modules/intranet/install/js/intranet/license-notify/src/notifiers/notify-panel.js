@@ -1,12 +1,16 @@
-import { Cache, Tag, Loc, Dom } from 'main.core';
-import type { LicenseNotifyPanelParams } from '../types/options';
+import { Cache, Loc } from 'main.core';
 import { DateTimeFormat } from 'main.date';
+import { BannerDispatcher } from 'ui.banner-dispatcher';
+import { Icon, Main } from 'ui.icon-set.api.core';
+import { NotificationPanel } from 'ui.notification-panel';
+import 'ui.icon-set.main';
+
+import { type LicenseNotifyPanelParams } from '../types/options';
 import { LicenseNotifier } from './license-notifier';
 
 export class NotifyPanel extends LicenseNotifier
 {
 	#cache = new Cache.MemoryCache();
-	static #classActivity: string = 'bx24-tariff-notify-show';
 
 	constructor(options: LicenseNotifyPanelParams)
 	{
@@ -24,27 +28,22 @@ export class NotifyPanel extends LicenseNotifier
 		return this.#cache.get('options', null);
 	}
 
-	#getPanel(): HTMLElement
+	#getPanel(onDone: Function): NotificationPanel
 	{
-		const onclick = () => {
-			this.close();
-		};
-
-		return this.#cache.remember('panel-template', () => {
-			return Tag.render`
-				<div class="bx24-tariff-notify bx24-tariff-notify-show bx24-tariff-notify-panel">
-					<div class="bx24-tariff-notify-wrap bx24-tariff-notify-red">
-						<span class="bx24-tariff-notify-text">
-						 ${this.#getMessage()}
-						</span>
-						<span onclick="${onclick}" class="bx24-tariff-notify-text-reload">
-							<span class="bx24-tariff-notify-text-reload-title">
-								x
-							</span>
-						</span>
-					</div>
-				</div>
-			`;
+		return this.#cache.remember('panel', () => {
+			return new NotificationPanel({
+				styleClass: 'ui-notification-panel-red intranet-license-notify-panel',
+				content: `<span class="ui-notification-panel-text-padding">${this.#getMessage()}</span>`,
+				leftIcon: new Icon({
+					icon: Main.WARNING_ALARM,
+					color: '#FFFFFF',
+				}),
+				events: {
+					onHide: () => {
+						onDone();
+					},
+				},
+			});
 		});
 	}
 
@@ -69,19 +68,13 @@ export class NotifyPanel extends LicenseNotifier
 
 	show(): void
 	{
-		const mainTable = document.querySelector('.bx-layout-table');
-
-		if (mainTable)
-		{
-			Dom.insertBefore(this.#getPanel(), mainTable);
-		}
+		BannerDispatcher.critical.toQueue((onDone) => {
+			this.#getPanel(onDone).show();
+		});
 	}
 
 	close(): void
 	{
-		if (Dom.hasClass(this.#getPanel(), NotifyPanel.#classActivity))
-		{
-			Dom.removeClass(this.#getPanel(), NotifyPanel.#classActivity);
-		}
+		this.#cache.get('panel', null)?.hide();
 	}
 }

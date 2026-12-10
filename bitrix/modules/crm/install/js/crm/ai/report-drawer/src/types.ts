@@ -156,6 +156,7 @@ export type AnchorData = {
 
 export type AssessmentBlockData = {
 	blockId: string;
+	jobId?: number | null;
 	assessmentSettingId: null | number;
 	scriptName: string;
 	recommendation: string;
@@ -183,6 +184,7 @@ export type CriterionStatus = 'success' | 'failure' | 'unused'; // 'failure' is 
 
 type BaseBlockData = {
 	blockId: string;
+	jobId?: number | null;
 	title: string;
 	createdAt: null | number;
 	aiLanguage: null | string;
@@ -197,6 +199,23 @@ export type SummaryBlockData = BaseBlockData & {
 
 export type TranscriptionBlockData = BaseBlockData & {
 	blockType: 'transcription';
+	text: string;
+	segments?: TranscriptSegment[] | null;
+	speakerSource?: string | null;
+	canSeparateSpeakers?: boolean;
+};
+
+export type TranscriptSegment = {
+	startTime: string;
+	endTime: string;
+	text: string;
+	speaker: string | null;
+	trackId: string | null;
+};
+
+export type TranscriptTurn = {
+	participantNumber: number;
+	startTime: string;
 	text: string;
 };
 
@@ -240,6 +259,7 @@ export type DrawerRequest = {
 	ownerId: number;
 	jobId: null | number;
 	assessmentSettingsId: null | number;
+	targetBlock?: 'summary' | 'transcription' | null;
 };
 
 export type CallScoringPullData = {

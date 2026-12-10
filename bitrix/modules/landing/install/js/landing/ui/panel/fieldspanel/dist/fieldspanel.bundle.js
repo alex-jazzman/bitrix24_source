@@ -5,179 +5,486 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 (function (exports, main_core, landing_ui_panel_content, main_loader, landing_backend, landing_pageobject, landing_ui_button_sidebarbutton, landing_loc, landing_ui_form_formsettingsform, landing_ui_button_basebutton, landing_ui_field_textfield, landing_ui_panel_formsettingspanel, crm_form_client) {
 	'use strict';
 
+	var _templateObject, _templateObject2, _templateObject3;
+	function ownKeys(e, r) { var t = Object.keys(e); if (Object.getOwnPropertySymbols) { var o = Object.getOwnPropertySymbols(e); r && (o = o.filter(function (r) { return Object.getOwnPropertyDescriptor(e, r).enumerable; })), t.push.apply(t, o); } return t; }
+	function _objectSpread(e) { for (var r = 1; r < arguments.length; r++) { var t = null != arguments[r] ? arguments[r] : {}; r % 2 ? ownKeys(Object(t), true).forEach(function (r) { babelHelpers.defineProperty(e, r, t[r]); }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function (r) { Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r)); }); } return e; }
+	function _callSuper(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, o.apply(t, e) || t); }
+	// Patched after build: super() initialises the given `this`; legacy heirs steal these constructors via .apply().
+	function _superPropGet(t, o, e, r) { var p = babelHelpers.get(babelHelpers.getPrototypeOf(t.prototype ), o, e); return 2 & r && "function" == typeof p ? function (t) { return p.apply(e, t); } : p; }
+	function _classPrivateMethodInitSpec(e, a) { _checkPrivateRedeclaration(e, a), a.add(e); }
+	function _checkPrivateRedeclaration(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _assertClassBrand(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
+	var _FieldsPanel_brand = /*#__PURE__*/new WeakSet();
 	/**
 	 * @memberOf BX.Landing.UI.Panel
 	 */
-	class FieldsPanel extends landing_ui_panel_content.Content {
-		static staticCache = new main_core.Cache.MemoryCache();
-		static isEditorContext() {
-			return FieldsPanel.staticCache.remember('isEditorContext', () => {
-				const rootWindow = landing_pageobject.PageObject.getRootWindow();
-				const viewContainer = rootWindow.document.body.querySelector('.landing-ui-view');
-				return main_core.Type.isDomNode(viewContainer);
-			});
-		}
-		static getRootWindow() {
-			return FieldsPanel.staticCache.remember('rootWindow', () => {
-				if (FieldsPanel.isEditorContext()) {
-					return landing_pageobject.PageObject.getRootWindow();
-				}
-				return window;
-			});
-		}
-		static getInstance(options) {
-			const rootWindow = FieldsPanel.getRootWindow();
-			const rootWindowPanel = rootWindow.BX.Landing.UI.Panel.FieldsPanel;
-			if (!rootWindowPanel.instance && !FieldsPanel.instance) {
-				rootWindowPanel.instance = new FieldsPanel(options);
-			}
-			const instance = rootWindowPanel.instance || FieldsPanel.instance;
-			instance.options = options;
-			return instance;
-		}
-		adjustActionsPanels = false;
-		constructor(options = {}) {
-			super();
-			this.setEventNamespace('BX.Landing.UI.Panel.FieldsPanel');
-			this.setLayoutClass('landing-ui-panel-fields');
-			this.setOverlayClass('landing-ui-panel-fields-overlay');
-			this.setTitle(landing_loc.Loc.getMessage('LANDING_FIELDS_PANEL_TITLE'));
-			this.onSaveClick = this.onSaveClick.bind(this);
-			this.onCancelClick = this.onCancelClick.bind(this);
-			this.options = options;
-			this.cache = new main_core.Cache.MemoryCache();
-			main_core.Dom.append(this.layout, this.getViewContainer());
-			main_core.Dom.append(this.overlay, this.getViewContainer());
-			main_core.Dom.insertAfter(this.getSearchContainer(), this.header);
-			main_core.Dom.append(this.getCreateFieldLayout(), this.body);
-			this.appendFooterButton(new landing_ui_button_basebutton.BaseButton('save_settings', {
+	var FieldsPanel = /*#__PURE__*/function (_Content) {
+		function FieldsPanel() {
+			var _this;
+			var options = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+			babelHelpers.classCallCheck(this, FieldsPanel);
+			_this = _callSuper(this, FieldsPanel);
+			_classPrivateMethodInitSpec(_this, _FieldsPanel_brand);
+			babelHelpers.defineProperty(_this, "adjustActionsPanels", false);
+			_this.setEventNamespace('BX.Landing.UI.Panel.FieldsPanel');
+			_this.setLayoutClass('landing-ui-panel-fields');
+			_this.setOverlayClass('landing-ui-panel-fields-overlay');
+			_this.setTitle(landing_loc.Loc.getMessage('LANDING_FIELDS_PANEL_TITLE'));
+			_this.onSaveClick = _this.onSaveClick.bind(_this);
+			_this.onCancelClick = _this.onCancelClick.bind(_this);
+			_this.options = options;
+			_this.cache = new main_core.Cache.MemoryCache();
+			main_core.Dom.append(_this.layout, _this.getViewContainer());
+			main_core.Dom.append(_this.overlay, _this.getViewContainer());
+			main_core.Dom.insertAfter(_this.getSearchContainer(), _this.header);
+			main_core.Dom.append(_this.getCreateFieldLayout(), _this.body);
+			_this.appendFooterButton(new landing_ui_button_basebutton.BaseButton('save_settings', {
 				text: landing_loc.Loc.getMessage('LANDING_FIELDS_PANEL_ADD_SELECTED_BUTTON'),
-				onClick: this.onSaveClick,
+				onClick: _this.onSaveClick,
 				className: 'landing-ui-button-content-save',
 				attrs: {
 					title: landing_loc.Loc.getMessage('LANDING_TITLE_OF_SLIDER_SAVE')
 				}
 			}));
-			this.appendFooterButton(new landing_ui_button_basebutton.BaseButton('cancel_settings', {
+			_this.appendFooterButton(new landing_ui_button_basebutton.BaseButton('cancel_settings', {
 				text: landing_loc.Loc.getMessage('BLOCK_CANCEL'),
-				onClick: this.onCancelClick,
+				onClick: _this.onCancelClick,
 				className: 'landing-ui-button-content-cancel',
 				attrs: {
 					title: landing_loc.Loc.getMessage('LANDING_TITLE_OF_SLIDER_CANCEL')
 				}
 			}));
+			return _this;
 		}
-		isMultiple() {
-			return this.cache.get('multiple', true);
-		}
-		setMultiple(mode) {
-			this.cache.set('multiple', mode);
-		}
-		setAllowedTypes(types) {
-			this.cache.set('allowedTypes', types);
-		}
-		getAllowedTypes() {
-			return this.cache.get('allowedTypes', []);
-		}
-		setDisabledFields(fields) {
-			this.cache.set('disabledFields', fields);
-		}
-		getDisabledFields() {
-			return this.cache.get('disabledFields', []);
-		}
-		setAllowedCategories(categories) {
-			this.cache.set('allowedCategories', categories);
-		}
-		getAllowedCategories() {
-			return this.cache.get('allowedCategories', []);
-		}
-		setDisabledCategories(categories) {
-			this.cache.set('disabledCategories', categories);
-		}
-		getDisabledCategories() {
-			return this.cache.get('disabledCategories', []);
-		}
-		resetFactoriesCache() {
-			this.cache.keys().forEach(key => {
-				if (key.startsWith('userFieldFactory_')) {
-					this.cache.delete(key);
-				}
-			});
-		}
-		#setShowLock(value) {
-			this.cache.set('showLock', value);
-		}
-		#getShowLock() {
-			return this.cache.get('showLock', false);
-		}
-		setLoadOptions(options) {
-			this.cache.set('loadOptions', {
-				...options
-			});
-		}
-		getLoadOptions() {
-			return this.cache.get('loadOptions', {});
-		}
-		show(options = {}) {
-			if (this.#getShowLock()) {
-				return Promise.resolve();
+		babelHelpers.inherits(FieldsPanel, _Content);
+		return babelHelpers.createClass(FieldsPanel, [{
+			key: "isMultiple",
+			value: function isMultiple() {
+				return this.cache.get('multiple', true);
 			}
-			this.#setShowLock(true);
-			this.getSearchField().input.textContent = '';
-			this.setMultiple(true);
-			this.setAllowedTypes([]);
-			this.setDisabledFields([]);
-			this.setAllowedCategories([]);
-			this.setDisabledCategories([]);
-			this.resetFactoriesCache();
-			if (main_core.Type.isArrayFilled(options.disabledFields)) {
-				this.setDisabledFields(options.disabledFields);
+		}, {
+			key: "setMultiple",
+			value: function setMultiple(mode) {
+				this.cache.set('multiple', mode);
 			}
-			if (main_core.Type.isArrayFilled(options.allowedCategories)) {
-				this.setAllowedCategories(options.allowedCategories);
+		}, {
+			key: "setAllowedTypes",
+			value: function setAllowedTypes(types) {
+				this.cache.set('allowedTypes', types);
 			}
-			if (main_core.Type.isArrayFilled(options.disabledCategories)) {
-				this.setDisabledCategories(options.disabledCategories);
+		}, {
+			key: "getAllowedTypes",
+			value: function getAllowedTypes() {
+				return this.cache.get('allowedTypes', []);
 			}
-			if (main_core.Type.isArrayFilled(options.allowedTypes)) {
-				this.setAllowedTypes(options.allowedTypes);
+		}, {
+			key: "setDisabledFields",
+			value: function setDisabledFields(fields) {
+				this.cache.set('disabledFields', fields);
 			}
-			if (main_core.Type.isBoolean(options.multiple)) {
-				this.setMultiple(options.multiple);
+		}, {
+			key: "getDisabledFields",
+			value: function getDisabledFields() {
+				return this.cache.get('disabledFields', []);
 			}
-			main_core.Dom.style(this.layout, 'position', options.position ?? null);
-			const allowedLoadOptions = ['hideVirtual', 'hideRequisites', 'hideSmartDocument', 'presetId'];
-			const loadOptions = Object.entries(options).reduce((acc, [key, value]) => {
-				if (allowedLoadOptions.includes(key)) {
-					acc[key] = value;
-				}
-				return acc;
-			}, {});
-			this.setLoadOptions(loadOptions);
-			this.showLoader();
-			this.load(loadOptions).then(() => {
-				this.hideLoader();
-				this.clearSidebar();
-				Object.entries(this.getCrmFields()).forEach(([categoryId, category]) => {
-					if (categoryId !== 'CATALOG' && category !== 'BOOKING' && categoryId !== 'ACTIVITY' && categoryId !== 'INVOICE') {
-						if (main_core.Type.isPlainObject(this.options) && main_core.Type.isBoolean(this.options.isLeadEnabled) && !this.options.isLeadEnabled && categoryId === 'LEAD') {
-							return;
-						}
-						const button = new landing_ui_button_sidebarbutton.SidebarButton({
-							id: categoryId,
-							text: category.CAPTION,
-							child: true,
-							onClick: () => {
-								this.onSidebarButtonClick(button);
-							}
-						});
-						this.appendSidebarButton(button);
+		}, {
+			key: "setAllowedCategories",
+			value: function setAllowedCategories(categories) {
+				this.cache.set('allowedCategories', categories);
+			}
+		}, {
+			key: "getAllowedCategories",
+			value: function getAllowedCategories() {
+				return this.cache.get('allowedCategories', []);
+			}
+		}, {
+			key: "setDisabledCategories",
+			value: function setDisabledCategories(categories) {
+				this.cache.set('disabledCategories', categories);
+			}
+		}, {
+			key: "getDisabledCategories",
+			value: function getDisabledCategories() {
+				return this.cache.get('disabledCategories', []);
+			}
+		}, {
+			key: "resetFactoriesCache",
+			value: function resetFactoriesCache() {
+				var _this2 = this;
+				this.cache.keys().forEach(function (key) {
+					if (key.startsWith('userFieldFactory_')) {
+						_this2.cache.delete(key);
 					}
 				});
-			}).then(() => {
-				const filteredFieldsTree = this.getFilteredFieldsTree();
-				const categories = Object.keys(filteredFieldsTree);
-				this.sidebarButtons.forEach(button => {
+			}
+		}, {
+			key: "setLoadOptions",
+			value: function setLoadOptions(options) {
+				this.cache.set('loadOptions', _objectSpread({}, options));
+			}
+		}, {
+			key: "getLoadOptions",
+			value: function getLoadOptions() {
+				return this.cache.get('loadOptions', {});
+			}
+		}, {
+			key: "show",
+			value: function show() {
+				var _options$position,
+					_this3 = this;
+				var options = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+				if (_assertClassBrand(_FieldsPanel_brand, this, _getShowLock).call(this)) {
+					return Promise.resolve();
+				}
+				_assertClassBrand(_FieldsPanel_brand, this, _setShowLock).call(this, true);
+				this.getSearchField().input.textContent = '';
+				this.setMultiple(true);
+				this.setAllowedTypes([]);
+				this.setDisabledFields([]);
+				this.setAllowedCategories([]);
+				this.setDisabledCategories([]);
+				this.resetFactoriesCache();
+				if (main_core.Type.isArrayFilled(options.disabledFields)) {
+					this.setDisabledFields(options.disabledFields);
+				}
+				if (main_core.Type.isArrayFilled(options.allowedCategories)) {
+					this.setAllowedCategories(options.allowedCategories);
+				}
+				if (main_core.Type.isArrayFilled(options.disabledCategories)) {
+					this.setDisabledCategories(options.disabledCategories);
+				}
+				if (main_core.Type.isArrayFilled(options.allowedTypes)) {
+					this.setAllowedTypes(options.allowedTypes);
+				}
+				if (main_core.Type.isBoolean(options.multiple)) {
+					this.setMultiple(options.multiple);
+				}
+				main_core.Dom.style(this.layout, 'position', (_options$position = options.position) !== null && _options$position !== void 0 ? _options$position : null);
+				var allowedLoadOptions = ['hideVirtual', 'hideRequisites', 'hideSmartDocument', 'presetId'];
+				var loadOptions = Object.entries(options).reduce(function (acc, _ref) {
+					var _ref2 = babelHelpers.slicedToArray(_ref, 2),
+						key = _ref2[0],
+						value = _ref2[1];
+					if (allowedLoadOptions.includes(key)) {
+						acc[key] = value;
+					}
+					return acc;
+				}, {});
+				this.setLoadOptions(loadOptions);
+				this.showLoader();
+				this.load(loadOptions).then(function () {
+					_this3.hideLoader();
+					_this3.clearSidebar();
+					Object.entries(_this3.getCrmFields()).forEach(function (_ref3) {
+						var _ref4 = babelHelpers.slicedToArray(_ref3, 2),
+							categoryId = _ref4[0],
+							category = _ref4[1];
+						if (categoryId !== 'CATALOG' && category !== 'BOOKING' && categoryId !== 'ACTIVITY' && categoryId !== 'INVOICE') {
+							if (main_core.Type.isPlainObject(_this3.options) && main_core.Type.isBoolean(_this3.options.isLeadEnabled) && !_this3.options.isLeadEnabled && categoryId === 'LEAD') {
+								return;
+							}
+							var button = new landing_ui_button_sidebarbutton.SidebarButton({
+								id: categoryId,
+								text: category.CAPTION,
+								child: true,
+								onClick: function onClick() {
+									_this3.onSidebarButtonClick(button);
+								}
+							});
+							_this3.appendSidebarButton(button);
+						}
+					});
+				}).then(function () {
+					var filteredFieldsTree = _this3.getFilteredFieldsTree();
+					var categories = Object.keys(filteredFieldsTree);
+					_this3.sidebarButtons.forEach(function (button) {
+						button.deactivate();
+						if (categories.includes(button.id)) {
+							main_core.Dom.show(button.getLayout());
+						} else {
+							main_core.Dom.hide(button.getLayout());
+						}
+					});
+					if (_this3.sidebarButtons.length > 0) {
+						_this3.resetState();
+						var firstShowedButton = _this3.sidebarButtons.find(function (button) {
+							return button.getLayout().hidden !== true;
+						});
+						if (firstShowedButton) {
+							firstShowedButton.getLayout().click();
+						}
+					}
+				});
+				main_core.Dom.append(this.overlay, this.layout.parentElement);
+				_superPropGet(FieldsPanel, "show", this, 3)([options]).then(function () {
+					_assertClassBrand(_FieldsPanel_brand, _this3, _setShowLock).call(_this3, false);
+					_this3.getSearchField().enableEdit();
+					_this3.getSearchField().input.focus();
+				});
+				return new Promise(function (resolve) {
+					_this3.promiseResolver = resolve;
+				});
+			}
+		}, {
+			key: "hide",
+			value: function hide() {
+				this.setCrmFields(this.getOriginalCrmFields());
+				return _superPropGet(FieldsPanel, "hide", this, 3)([]);
+			}
+		}, {
+			key: "onSaveClick",
+			value: function onSaveClick() {
+				var selectedFields = Object.values(this.getState()).reduce(function (acc, fields) {
+					return [].concat(babelHelpers.toConsumableArray(acc), babelHelpers.toConsumableArray(fields));
+				}, []);
+				this.promiseResolver(selectedFields);
+				void this.hide();
+				this.resetState();
+			}
+		}, {
+			key: "onCancelClick",
+			value: function onCancelClick() {
+				void this.hide();
+				this.resetState();
+			}
+		}, {
+			key: "getViewContainer",
+			value: function getViewContainer() {
+				return this.cache.remember('viewContainer', function () {
+					if (FieldsPanel.isEditorContext()) {
+						var rootWindow = FieldsPanel.getRootWindow();
+						return rootWindow.document.querySelector('.landing-ui-view-container');
+					}
+					return document.body;
+				});
+			}
+		}, {
+			key: "getLoader",
+			value: function getLoader() {
+				var _this4 = this;
+				return this.cache.remember('loader', function () {
+					return new main_loader.Loader({
+						target: _this4.body
+					});
+				});
+			}
+		}, {
+			key: "showLoader",
+			value: function showLoader() {
+				this.hideCreateFieldButton();
+				void this.getLoader().show();
+			}
+		}, {
+			key: "hideLoader",
+			value: function hideLoader() {
+				this.showCreateFieldButton();
+				void this.getLoader().hide();
+			}
+		}, {
+			key: "setHideVirtual",
+			value: function setHideVirtual(value) {
+				this.cache.set('hideVirtual', value);
+			}
+		}, {
+			key: "getHideVirtual",
+			value: function getHideVirtual() {
+				return this.cache.get('hideVirtual', null);
+			}
+		}, {
+			key: "setHideRequisites",
+			value: function setHideRequisites(value) {
+				this.cache.set('hideRequisites', value);
+			}
+		}, {
+			key: "getHideRequisites",
+			value: function getHideRequisites() {
+				return this.cache.get('hideRequisites', null);
+			}
+		}, {
+			key: "setHideSmartDocuments",
+			value: function setHideSmartDocuments(value) {
+				this.cache.set('hideSmartDocument', value);
+			}
+		}, {
+			key: "getHideSmartDocuments",
+			value: function getHideSmartDocuments() {
+				return this.cache.get('hideSmartDocument', true);
+			}
+		}, {
+			key: "load",
+			value: function load() {
+				var _this5 = this;
+				var options = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+				return landing_backend.Backend.getInstance().action('Form::getCrmFields', {
+					options: options
+				}).then(function (result) {
+					_this5.setOriginalCrmFields(result);
+					_this5.setCrmFields(result);
+					if (FieldsPanel.isEditorContext()) {
+						Object.assign(landing_ui_panel_formsettingspanel.FormSettingsPanel.getInstance().getCrmFields(), result);
+					}
+					return crm_form_client.FormClient.getInstance().getDictionary().then(function (dictionary) {
+						_this5.setFormDictionary(dictionary);
+					});
+				});
+			}
+		}, {
+			key: "setFormDictionary",
+			value: function setFormDictionary(dictionary) {
+				this.cache.set('formDictionary', dictionary);
+			}
+		}, {
+			key: "getFormDictionary",
+			value: function getFormDictionary() {
+				return this.cache.get('formDictionary', {});
+			}
+		}, {
+			key: "setOriginalCrmFields",
+			value: function setOriginalCrmFields(fields) {
+				this.cache.set('originalFields', fields);
+			}
+		}, {
+			key: "getOriginalCrmFields",
+			value: function getOriginalCrmFields() {
+				return this.cache.get('originalFields') || {};
+			}
+		}, {
+			key: "setCrmFields",
+			value: function setCrmFields(fields) {
+				this.cache.set('fields', fields);
+			}
+		}, {
+			key: "getCrmFields",
+			value: function getCrmFields() {
+				return this.cache.get('fields') || {};
+			}
+		}, {
+			key: "setState",
+			value: function setState(state) {
+				this.cache.set('state', state);
+			}
+		}, {
+			key: "getState",
+			value: function getState() {
+				return this.cache.get('state') || {};
+			}
+		}, {
+			key: "resetState",
+			value: function resetState() {
+				this.cache.delete('state');
+			}
+		}, {
+			key: "onSidebarButtonClick",
+			value: function onSidebarButtonClick(button) {
+				var activeButton = this.sidebarButtons.getActive();
+				if (activeButton) {
+					activeButton.deactivate();
+				}
+				button.activate();
+				var activatedCategoryId = button.id;
+				if (this.shouldHideCreateButton(activatedCategoryId)) {
+					this.hideCreateFieldButton();
+				} else {
+					this.showCreateFieldButton();
+				}
+				var crmFields = this.getCrmFields();
+				if (Reflect.has(crmFields, button.id)) {
+					this.clearContent();
+					var form = this.createFieldsListForm(button.id);
+					this.appendForm(form);
+				}
+			}
+		}, {
+			key: "shouldHideCreateButton",
+			value: function shouldHideCreateButton(activatedCategoryId) {
+				var categoriesWithoutCreateButton = ['BOOKING'];
+				var hideCreateButtonForCategory = categoriesWithoutCreateButton.includes(activatedCategoryId);
+				if (hideCreateButtonForCategory) {
+					return true;
+				}
+				var hideCreateButton = this.getAllowedTypes().every(function (type) {
+					return main_core.Type.isPlainObject(type);
+				});
+				return main_core.Type.isArrayFilled(this.getAllowedTypes()) && hideCreateButton;
+			}
+		}, {
+			key: "getFilteredFieldsTree",
+			value: function getFilteredFieldsTree() {
+				var searchString = String(this.getSearchField().getValue()).toLowerCase().trim();
+				var allowedCategories = this.getAllowedCategories();
+				var disabledCategories = this.getDisabledCategories();
+				var allowedTypes = this.getAllowedTypes();
+				return Object.entries(this.getCrmFields()).reduce(function (acc, _ref5) {
+					var _ref6 = babelHelpers.slicedToArray(_ref5, 2),
+						categoryId = _ref6[0],
+						category = _ref6[1];
+					if (categoryId !== 'CATALOG' && categoryId !== 'ACTIVITY' && categoryId !== 'INVOICE' && (!main_core.Type.isArrayFilled(allowedCategories) || allowedCategories.includes(categoryId)) && !disabledCategories.includes(categoryId)) {
+						var filteredFields = category.FIELDS.filter(function (field) {
+							if (field.name === 'CONTACT_ORIGIN_VERSION' || field.name === 'CONTACT_LINK') {
+								return false;
+							}
+							var fieldCaption = String(field.caption).toLowerCase().trim();
+							if (main_core.Type.isArrayFilled(allowedTypes)) {
+								var isTypeAllowed = allowedTypes.some(function (allowedType) {
+									if (!main_core.Type.isPlainObject(allowedType)) {
+										allowedType = {
+											type: allowedType
+										};
+									}
+									if (allowedType.entityFieldName && allowedType.entityFieldName !== field.entity_field_name) {
+										return false;
+									}
+									if (main_core.Type.isBoolean(allowedType.multiple) && allowedType.multiple !== field.multiple) {
+										return false;
+									}
+									return field.type === allowedType.type;
+								});
+								if (!isTypeAllowed) {
+									return false;
+								}
+							}
+							return !main_core.Type.isStringFilled(searchString) || fieldCaption.includes(searchString);
+						});
+						if (main_core.Type.isArrayFilled(filteredFields)) {
+							acc[categoryId] = _objectSpread(_objectSpread({}, category), {}, {
+								FIELDS: filteredFields
+							});
+						}
+					}
+					return acc;
+				}, {});
+			}
+		}, {
+			key: "createFieldsListForm",
+			value: function createFieldsListForm(category) {
+				var _this6 = this;
+				var fieldsListTree = this.getFilteredFieldsTree();
+				var disabledFields = this.getDisabledFields();
+				var fieldOptions = {
+					items: fieldsListTree[category].FIELDS.map(function (field) {
+						return {
+							name: field.caption,
+							value: field.name,
+							disabled: main_core.Type.isArrayFilled(disabledFields) && disabledFields.includes(field.name)
+						};
+					}),
+					value: this.getState()[category] || [],
+					onValueChange: function onValueChange(checkbox) {
+						var state = _objectSpread({}, _this6.getState());
+						state[category] = checkbox.getValue();
+						_this6.setState(state);
+					}
+				};
+				return new landing_ui_form_formsettingsform.FormSettingsForm({
+					fields: [this.isMultiple() ? new BX.Landing.UI.Field.Checkbox(fieldOptions) : new BX.Landing.UI.Field.Radio(fieldOptions)]
+				});
+			}
+		}, {
+			key: "onSearchChange",
+			value: function onSearchChange() {
+				var filteredFieldsTree = this.getFilteredFieldsTree();
+				var categories = Object.keys(filteredFieldsTree);
+				this.sidebarButtons.forEach(function (button) {
 					button.deactivate();
 					if (categories.includes(button.id)) {
 						main_core.Dom.show(button.getLayout());
@@ -185,374 +492,191 @@ this.BX.Landing.UI = this.BX.Landing.UI || {};
 						main_core.Dom.hide(button.getLayout());
 					}
 				});
-				if (this.sidebarButtons.length > 0) {
-					this.resetState();
-					const firstShowedButton = this.sidebarButtons.find(button => {
-						return button.getLayout().hidden !== true;
-					});
-					if (firstShowedButton) {
-						firstShowedButton.getLayout().click();
-					}
-				}
-			});
-			main_core.Dom.append(this.overlay, this.layout.parentElement);
-			super.show(options).then(() => {
-				this.#setShowLock(false);
-				this.getSearchField().enableEdit();
-				this.getSearchField().input.focus();
-			});
-			return new Promise(resolve => {
-				this.promiseResolver = resolve;
-			});
-		}
-		#setHideLock(value) {
-			this.cache.set('hideLock', value);
-		}
-		#getHideLock() {
-			return this.cache.get('hideLock', false);
-		}
-		hide() {
-			this.setCrmFields(this.getOriginalCrmFields());
-			return super.hide();
-		}
-		onSaveClick() {
-			const selectedFields = Object.values(this.getState()).reduce((acc, fields) => {
-				return [...acc, ...fields];
-			}, []);
-			this.promiseResolver(selectedFields);
-			void this.hide();
-			this.resetState();
-		}
-		onCancelClick() {
-			void this.hide();
-			this.resetState();
-		}
-		getViewContainer() {
-			return this.cache.remember('viewContainer', () => {
-				if (FieldsPanel.isEditorContext()) {
-					const rootWindow = FieldsPanel.getRootWindow();
-					return rootWindow.document.querySelector('.landing-ui-view-container');
-				}
-				return document.body;
-			});
-		}
-		getLoader() {
-			return this.cache.remember('loader', () => {
-				return new main_loader.Loader({
-					target: this.body
-				});
-			});
-		}
-		showLoader() {
-			this.hideCreateFieldButton();
-			void this.getLoader().show();
-		}
-		hideLoader() {
-			this.showCreateFieldButton();
-			void this.getLoader().hide();
-		}
-		setHideVirtual(value) {
-			this.cache.set('hideVirtual', value);
-		}
-		getHideVirtual() {
-			return this.cache.get('hideVirtual', null);
-		}
-		setHideRequisites(value) {
-			this.cache.set('hideRequisites', value);
-		}
-		getHideRequisites() {
-			return this.cache.get('hideRequisites', null);
-		}
-		setHideSmartDocuments(value) {
-			this.cache.set('hideSmartDocument', value);
-		}
-		getHideSmartDocuments() {
-			return this.cache.get('hideSmartDocument', true);
-		}
-		load(options = {}) {
-			return landing_backend.Backend.getInstance().action('Form::getCrmFields', {
-				options
-			}).then(result => {
-				this.setOriginalCrmFields(result);
-				this.setCrmFields(result);
-				if (FieldsPanel.isEditorContext()) {
-					Object.assign(landing_ui_panel_formsettingspanel.FormSettingsPanel.getInstance().getCrmFields(), result);
-				}
-				return crm_form_client.FormClient.getInstance().getDictionary().then(dictionary => {
-					this.setFormDictionary(dictionary);
-				});
-			});
-		}
-		setFormDictionary(dictionary) {
-			this.cache.set('formDictionary', dictionary);
-		}
-		getFormDictionary() {
-			return this.cache.get('formDictionary', {});
-		}
-		setOriginalCrmFields(fields) {
-			this.cache.set('originalFields', fields);
-		}
-		getOriginalCrmFields() {
-			return this.cache.get('originalFields') || {};
-		}
-		setCrmFields(fields) {
-			this.cache.set('fields', fields);
-		}
-		getCrmFields() {
-			return this.cache.get('fields') || {};
-		}
-		setState(state) {
-			this.cache.set('state', state);
-		}
-		getState() {
-			return this.cache.get('state') || {};
-		}
-		resetState() {
-			this.cache.delete('state');
-		}
-		onSidebarButtonClick(button) {
-			const activeButton = this.sidebarButtons.getActive();
-			if (activeButton) {
-				activeButton.deactivate();
-			}
-			button.activate();
-			const activatedCategoryId = button.id;
-			if (this.shouldHideCreateButton(activatedCategoryId)) {
-				this.hideCreateFieldButton();
-			} else {
-				this.showCreateFieldButton();
-			}
-			const crmFields = this.getCrmFields();
-			if (Reflect.has(crmFields, button.id)) {
 				this.clearContent();
-				const form = this.createFieldsListForm(button.id);
-				this.appendForm(form);
-			}
-		}
-		shouldHideCreateButton(activatedCategoryId) {
-			const categoriesWithoutCreateButton = ['BOOKING'];
-			const hideCreateButtonForCategory = categoriesWithoutCreateButton.includes(activatedCategoryId);
-			if (hideCreateButtonForCategory) {
-				return true;
-			}
-			const hideCreateButton = this.getAllowedTypes().every(type => {
-				return main_core.Type.isPlainObject(type);
-			});
-			return main_core.Type.isArrayFilled(this.getAllowedTypes()) && hideCreateButton;
-		}
-		getFilteredFieldsTree() {
-			const searchString = String(this.getSearchField().getValue()).toLowerCase().trim();
-			const allowedCategories = this.getAllowedCategories();
-			const disabledCategories = this.getDisabledCategories();
-			const allowedTypes = this.getAllowedTypes();
-			return Object.entries(this.getCrmFields()).reduce((acc, [categoryId, category]) => {
-				if (categoryId !== 'CATALOG' && categoryId !== 'ACTIVITY' && categoryId !== 'INVOICE' && (!main_core.Type.isArrayFilled(allowedCategories) || allowedCategories.includes(categoryId)) && !disabledCategories.includes(categoryId)) {
-					const filteredFields = category.FIELDS.filter(field => {
-						if (field.name === 'CONTACT_ORIGIN_VERSION' || field.name === 'CONTACT_LINK') {
-							return false;
-						}
-						const fieldCaption = String(field.caption).toLowerCase().trim();
-						if (main_core.Type.isArrayFilled(allowedTypes)) {
-							const isTypeAllowed = allowedTypes.some(allowedType => {
-								if (!main_core.Type.isPlainObject(allowedType)) {
-									allowedType = {
-										type: allowedType
-									};
-								}
-								if (allowedType.entityFieldName && allowedType.entityFieldName !== field.entity_field_name) {
-									return false;
-								}
-								if (main_core.Type.isBoolean(allowedType.multiple) && allowedType.multiple !== field.multiple) {
-									return false;
-								}
-								return field.type === allowedType.type;
-							});
-							if (!isTypeAllowed) {
-								return false;
-							}
-						}
-						return !main_core.Type.isStringFilled(searchString) || fieldCaption.includes(searchString);
-					});
-					if (main_core.Type.isArrayFilled(filteredFields)) {
-						acc[categoryId] = {
-							...category,
-							FIELDS: filteredFields
-						};
+				var firstCategory = categories[0];
+				if (firstCategory) {
+					var firstCategoryButton = this.sidebarButtons.get(firstCategory);
+					if (firstCategoryButton) {
+						firstCategoryButton.activate();
 					}
-				}
-				return acc;
-			}, {});
-		}
-		createFieldsListForm(category) {
-			const fieldsListTree = this.getFilteredFieldsTree();
-			const disabledFields = this.getDisabledFields();
-			const fieldOptions = {
-				items: fieldsListTree[category].FIELDS.map(field => {
-					return {
-						name: field.caption,
-						value: field.name,
-						disabled: main_core.Type.isArrayFilled(disabledFields) && disabledFields.includes(field.name)
-					};
-				}),
-				value: this.getState()[category] || [],
-				onValueChange: checkbox => {
-					const state = {
-						...this.getState()
-					};
-					state[category] = checkbox.getValue();
-					this.setState(state);
-				}
-			};
-			return new landing_ui_form_formsettingsform.FormSettingsForm({
-				fields: [this.isMultiple() ? new BX.Landing.UI.Field.Checkbox(fieldOptions) : new BX.Landing.UI.Field.Radio(fieldOptions)]
-			});
-		}
-		onSearchChange() {
-			const filteredFieldsTree = this.getFilteredFieldsTree();
-			const categories = Object.keys(filteredFieldsTree);
-			this.sidebarButtons.forEach(button => {
-				button.deactivate();
-				if (categories.includes(button.id)) {
-					main_core.Dom.show(button.getLayout());
+					var form = this.createFieldsListForm(firstCategory);
+					this.showCreateFieldButton();
+					this.appendForm(form);
 				} else {
-					main_core.Dom.hide(button.getLayout());
+					this.hideCreateFieldButton();
 				}
-			});
-			this.clearContent();
-			const [firstCategory] = categories;
-			if (firstCategory) {
-				const firstCategoryButton = this.sidebarButtons.get(firstCategory);
-				if (firstCategoryButton) {
-					firstCategoryButton.activate();
+			}
+		}, {
+			key: "getSearchField",
+			value: function getSearchField() {
+				var _this7 = this;
+				return this.cache.remember('searchField', function () {
+					var rootWindow = FieldsPanel.getRootWindow();
+					return new rootWindow.BX.Landing.UI.Field.Text({
+						selector: 'search',
+						textOnly: true,
+						placeholder: landing_loc.Loc.getMessage('LANDING_FIELDS_PANEL_SEARCH'),
+						onChange: _this7.onSearchChange.bind(_this7)
+					});
+				});
+			}
+		}, {
+			key: "getSearchContainer",
+			value: function getSearchContainer() {
+				var _this8 = this;
+				return this.cache.remember('searchLayout', function () {
+					return main_core.Tag.render(_templateObject || (_templateObject = babelHelpers.taggedTemplateLiteral(["\n\t\t\t\t<div class=\"landing-ui-panel-content-element landing-ui-panel-content-search\">\n\t\t\t\t\t", "\n\t\t\t\t\t<div class=\"landing-ui-panel-content-search-icon\"></div>\n\t\t\t\t</div>\n\t\t\t"])), _this8.getSearchField().getLayout());
+				});
+			}
+		}, {
+			key: "getUserFieldFactory",
+			value: function getUserFieldFactory(entityId) {
+				var _this9 = this;
+				var factory = this.cache.remember("userFieldFactory_".concat(entityId), function () {
+					var rootWindow = window.top;
+					var preparedEntityId = function () {
+						if (entityId.startsWith('DYNAMIC_')) {
+							return _this9.getCrmFields()[entityId].DYNAMIC_ID;
+						}
+						return "CRM_".concat(entityId);
+					}();
+					var Factory = function () {
+						if (rootWindow.BX.UI.UserFieldFactory) {
+							return rootWindow.BX.UI.UserFieldFactory.Factory;
+						}
+						return BX.UI.UserFieldFactory.Factory;
+					}();
+					return new Factory(preparedEntityId, {
+						moduleId: 'crm',
+						bindElement: _this9.getCreateFieldButton()
+					});
+				});
+				if (main_core.Type.isArrayFilled(this.getAllowedTypes())) {
+					factory.types = factory.types.filter(function (type) {
+						return _this9.getAllowedTypes().includes(type.name);
+					});
+				} else {
+					factory.types = factory.types.filter(function (type) {
+						return type.name !== 'employee';
+					});
 				}
-				const form = this.createFieldsListForm(firstCategory);
-				this.showCreateFieldButton();
-				this.appendForm(form);
-			} else {
-				this.hideCreateFieldButton();
+				return factory;
 			}
-		}
-		getSearchField() {
-			return this.cache.remember('searchField', () => {
-				const rootWindow = FieldsPanel.getRootWindow();
-				return new rootWindow.BX.Landing.UI.Field.Text({
-					selector: 'search',
-					textOnly: true,
-					placeholder: landing_loc.Loc.getMessage('LANDING_FIELDS_PANEL_SEARCH'),
-					onChange: this.onSearchChange.bind(this)
+		}, {
+			key: "onCreateFieldClick",
+			value: function onCreateFieldClick(event) {
+				var _this0 = this;
+				event.preventDefault();
+				var dictionary = this.getFormDictionary();
+				if (main_core.Type.isPlainObject(dictionary.permissions) && main_core.Type.isPlainObject(dictionary.permissions.userField) && dictionary.permissions.userField.add === false) {
+					var rootWindow = FieldsPanel.getRootWindow();
+					rootWindow.BX.UI.Dialogs.MessageBox.show({
+						message: landing_loc.Loc.getMessage('LANDING_FORM_ADD_USER_FIELD_PERMISSION_DENIED'),
+						buttons: rootWindow.BX.UI.Dialogs.MessageBoxButtons.OK,
+						useAirDesign: true,
+						popupOptions: {
+							closeByEsc: true
+						}
+					});
+					return;
+				}
+				var activeButton = this.sidebarButtons.getActive();
+				var currentCategoryId = activeButton.id;
+				var factory = this.getUserFieldFactory(currentCategoryId);
+				var menu = factory.getMenu();
+				menu.open(function (type) {
+					var configurator = factory.getConfigurator({
+						userField: factory.createUserField(type),
+						onSave: function onSave(userField) {
+							userField.save().then(function () {
+								return _this0.load(_this0.getLoadOptions());
+							}).then(function () {
+								_this0.getSearchField().setValue(userField.getData().editFormLabel[landing_loc.Loc.getMessage('LANGUAGE_ID')]);
+								_this0.showCreateFieldButton();
+							});
+						},
+						onCancel: function onCancel() {
+							_this0.showCreateFieldButton();
+							_this0.sidebarButtons.getActive().getLayout().click();
+						}
+					});
+					_this0.clearContent();
+					main_core.Dom.append(configurator.render(), _this0.content);
+					_this0.hideCreateFieldButton();
 				});
-			});
-		}
-		getSearchContainer() {
-			return this.cache.remember('searchLayout', () => {
-				return main_core.Tag.render`
-				<div class="landing-ui-panel-content-element landing-ui-panel-content-search">
-					${this.getSearchField().getLayout()}
-					<div class="landing-ui-panel-content-search-icon"></div>
-				</div>
-			`;
-			});
-		}
-		getUserFieldFactory(entityId) {
-			const factory = this.cache.remember(`userFieldFactory_${entityId}`, () => {
-				const rootWindow = window.top;
-				const preparedEntityId = (() => {
-					if (entityId.startsWith('DYNAMIC_')) {
-						return this.getCrmFields()[entityId].DYNAMIC_ID;
-					}
-					return `CRM_${entityId}`;
-				})();
-				const Factory = (() => {
-					if (rootWindow.BX.UI.UserFieldFactory) {
-						return rootWindow.BX.UI.UserFieldFactory.Factory;
-					}
-					return BX.UI.UserFieldFactory.Factory;
-				})();
-				return new Factory(preparedEntityId, {
-					moduleId: 'crm',
-					bindElement: this.getCreateFieldButton()
-				});
-			});
-			if (main_core.Type.isArrayFilled(this.getAllowedTypes())) {
-				factory.types = factory.types.filter(type => {
-					return this.getAllowedTypes().includes(type.name);
-				});
-			} else {
-				factory.types = factory.types.filter(type => {
-					return type.name !== 'employee';
+				main_core.Dom.style(menu.getPopup().getPopupContainer(), 'z-index', 9999);
+			}
+		}, {
+			key: "getCreateFieldButton",
+			value: function getCreateFieldButton() {
+				var _this1 = this;
+				return this.cache.remember('getCreateFieldButton', function () {
+					return main_core.Tag.render(_templateObject2 || (_templateObject2 = babelHelpers.taggedTemplateLiteral(["\n\t\t\t\t<div\n\t\t\t\t\tclass=\"landing-ui-panel-content-create-field-button\"\n\t\t\t\t\tonclick=\"", "\"\n\t\t\t\t>\n\t\t\t\t\t", "\n\t\t\t\t</div>\n\t\t\t"])), _this1.onCreateFieldClick.bind(_this1), landing_loc.Loc.getMessage('LANDING_FIELDS_PANEL_CREATE_FIELD'));
 				});
 			}
-			return factory;
-		}
-		onCreateFieldClick(event) {
-			event.preventDefault();
-			const dictionary = this.getFormDictionary();
-			if (main_core.Type.isPlainObject(dictionary.permissions) && main_core.Type.isPlainObject(dictionary.permissions.userField) && dictionary.permissions.userField.add === false) {
-				const rootWindow = FieldsPanel.getRootWindow();
-				rootWindow.BX.UI.Dialogs.MessageBox.show({
-					message: landing_loc.Loc.getMessage('LANDING_FORM_ADD_USER_FIELD_PERMISSION_DENIED'),
-					buttons: rootWindow.BX.UI.Dialogs.MessageBoxButtons.OK,
-					useAirDesign: true
+		}, {
+			key: "getCreateFieldLayout",
+			value: function getCreateFieldLayout() {
+				var _this10 = this;
+				return this.cache.remember('createFieldLayout', function () {
+					return main_core.Tag.render(_templateObject3 || (_templateObject3 = babelHelpers.taggedTemplateLiteral(["\n\t\t\t\t<div class=\"landing-ui-panel-content-create-field\">\n\t\t\t\t\t", "\n\t\t\t\t</div>\n\t\t\t"])), _this10.getCreateFieldButton());
 				});
-				return;
 			}
-			const activeButton = this.sidebarButtons.getActive();
-			const currentCategoryId = activeButton.id;
-			const factory = this.getUserFieldFactory(currentCategoryId);
-			const menu = factory.getMenu();
-			menu.open(type => {
-				const configurator = factory.getConfigurator({
-					userField: factory.createUserField(type),
-					onSave: userField => {
-						userField.save().then(() => {
-							return this.load(this.getLoadOptions());
-						}).then(() => {
-							this.getSearchField().setValue(userField.getData().editFormLabel[landing_loc.Loc.getMessage('LANGUAGE_ID')]);
-							this.showCreateFieldButton();
-						});
-					},
-					onCancel: () => {
-						this.showCreateFieldButton();
-						this.sidebarButtons.getActive().getLayout().click();
-					}
+		}, {
+			key: "isUserFieldEditorShowed",
+			value: function isUserFieldEditorShowed() {
+				return main_core.Type.isDomNode(this.content.querySelector('.ui-userfieldfactory-configurator'));
+			}
+		}, {
+			key: "showCreateFieldButton",
+			value: function showCreateFieldButton() {
+				main_core.Dom.append(this.getCreateFieldLayout(), this.body);
+			}
+		}, {
+			key: "hideCreateFieldButton",
+			value: function hideCreateFieldButton() {
+				main_core.Dom.remove(this.getCreateFieldLayout(), this.body);
+			}
+		}], [{
+			key: "isEditorContext",
+			value: function isEditorContext() {
+				return FieldsPanel.staticCache.remember('isEditorContext', function () {
+					var rootWindow = landing_pageobject.PageObject.getRootWindow();
+					var viewContainer = rootWindow.document.body.querySelector('.landing-ui-view');
+					return main_core.Type.isDomNode(viewContainer);
 				});
-				this.clearContent();
-				main_core.Dom.append(configurator.render(), this.content);
-				this.hideCreateFieldButton();
-			});
-			main_core.Dom.style(menu.getPopup().getPopupContainer(), 'z-index', 9999);
-		}
-		getCreateFieldButton() {
-			return this.cache.remember('getCreateFieldButton', () => {
-				return main_core.Tag.render`
-				<div
-					class="landing-ui-panel-content-create-field-button"
-					onclick="${this.onCreateFieldClick.bind(this)}"
-				>
-					${landing_loc.Loc.getMessage('LANDING_FIELDS_PANEL_CREATE_FIELD')}
-				</div>
-			`;
-			});
-		}
-		getCreateFieldLayout() {
-			return this.cache.remember('createFieldLayout', () => {
-				return main_core.Tag.render`
-				<div class="landing-ui-panel-content-create-field">
-					${this.getCreateFieldButton()}
-				</div>
-			`;
-			});
-		}
-		isUserFieldEditorShowed() {
-			return main_core.Type.isDomNode(this.content.querySelector('.ui-userfieldfactory-configurator'));
-		}
-		showCreateFieldButton() {
-			main_core.Dom.append(this.getCreateFieldLayout(), this.body);
-		}
-		hideCreateFieldButton() {
-			main_core.Dom.remove(this.getCreateFieldLayout(), this.body);
-		}
+			}
+		}, {
+			key: "getRootWindow",
+			value: function getRootWindow() {
+				return FieldsPanel.staticCache.remember('rootWindow', function () {
+					if (FieldsPanel.isEditorContext()) {
+						return landing_pageobject.PageObject.getRootWindow();
+					}
+					return window;
+				});
+			}
+		}, {
+			key: "getInstance",
+			value: function getInstance(options) {
+				var rootWindow = FieldsPanel.getRootWindow();
+				var rootWindowPanel = rootWindow.BX.Landing.UI.Panel.FieldsPanel;
+				if (!rootWindowPanel.instance && !FieldsPanel.instance) {
+					rootWindowPanel.instance = new FieldsPanel(options);
+				}
+				var instance = rootWindowPanel.instance || FieldsPanel.instance;
+				instance.options = options;
+				return instance;
+			}
+		}]);
+	}(landing_ui_panel_content.Content);
+	function _setShowLock(value) {
+		this.cache.set('showLock', value);
 	}
+	function _getShowLock() {
+		return this.cache.get('showLock', false);
+	}
+	babelHelpers.defineProperty(FieldsPanel, "staticCache", new main_core.Cache.MemoryCache());
 
 	exports.FieldsPanel = FieldsPanel;
 

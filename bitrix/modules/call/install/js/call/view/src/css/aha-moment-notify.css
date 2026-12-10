@@ -32,25 +32,43 @@
 	letter-spacing: 0px;
 }
 
-.bx-call-aha-moment-line-top {
+.bx-call-aha-moment-line-top,
+.bx-call-aha-moment-line-bottom {
 	position: absolute;
     left: 0;
     right: 0;
-    top: 0;
     height: 20px;
     overflow: hidden;
-    border-radius: 10px;
     pointer-events: none;
 }
 
-.bx-call-aha-moment-line-top:after {
+/* the line is laid out against the popup window, so it is clipped by the window's own corners */
+.bx-call-aha-moment-line-top {
+	top: 0;
+	border-radius: 20px 20px 0 0;
+}
+
+.bx-call-aha-moment-line-bottom {
+	bottom: 0;
+	border-radius: 0 0 20px 20px;
+}
+
+.bx-call-aha-moment-line-top:after,
+.bx-call-aha-moment-line-bottom:after {
 	content: '';
     position: absolute;
     left: 0;
     right: 0;
-    top: 0;
     height: 2px;
     background: #1F86FF;
+}
+
+.bx-call-aha-moment-line-top:after {
+	top: 0;
+}
+
+.bx-call-aha-moment-line-bottom:after {
+	bottom: 0;
 }
 
 .bx-call-aha-moment-notify .popup-window-angly--arrow {
@@ -63,6 +81,31 @@
 
 .bx-call-aha-moment-notify .popup-window-angly-top {
 	top: -20px!important;
+}
+
+/* above the element: the angle points down, so its borders and the accent line move to the bottom */
+.bx-call-aha-moment-notify--above .popup-window-angly--arrow {
+	border-top: none;
+	border-left: none;
+	border-bottom: 2px solid #559BE6;
+	border-right: 2px solid #559BE6;
+	top: auto;
+	bottom: 13px;
+}
+
+.bx-call-aha-moment-notify--above .popup-window-angly-bottom {
+	bottom: -18px!important;
+}
+
+/* the same chevron for a hint that sits above its element: the borders move to the other two
+   sides so it points down, and the square is pulled up for its lower half to be the visible one.
+   Scoped to the modifier so hints that keep the old placement keep their old angle as well */
+.bx-call-aha-moment-notify--centered .popup-window-angly-bottom .popup-window-angly--arrow {
+	border-top: none;
+	border-left: none;
+	border-bottom: 2px solid #559BE6;
+	border-right: 2px solid #559BE6;
+	top: -11px;
 }
 
 .main-spot-light-white {

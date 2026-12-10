@@ -5,6 +5,67 @@ this.BX.Bizproc.Workflow = this.BX.Bizproc.Workflow || {};
 (function (exports, main_core, main_popup, ui_imageStackSteps, ui_label, main_date, bizproc_a11y) {
 	'use strict';
 
+	/**
+	 * The components of ui the Air widget is drawn with. Their extensions are not imported: the widget is drawn
+	 * without the Air view on most of its pages, which would pay for them on every load. A page with the Air view
+	 * loads them along with the widget, so the load answers without a request.
+	 */
+
+	const MAX_AVATARS = 3;
+	const AVATAR_SIZE = 28;
+	const AUTO_RUN_ICON_SIZE = 20;
+	function loadAirWidgetViews() {
+		// each extension is asked for apart: the exports of several are merged into one object, where a name of
+		// the shared namespace BX.UI could shadow another
+		return Promise.all([main_core.Runtime.loadExtension('ui.avatar'), main_core.Runtime.loadExtension('ui.icon-set.api.core'), main_core.Runtime.loadExtension('ui.system.typography'), main_core.Runtime.loadExtension('ui.icon-set.outline', 'ui.tooltip')]).then(([avatar, iconSet, typography]) => ({
+			AvatarRound: avatar.AvatarRound,
+			Icon: iconSet.Icon,
+			Outline: iconSet.Outline,
+			TypographyText: typography.Text
+		}));
+	}
+
+	// «В работе» in the Air design: avatars of ui instead of ui.image-stack-steps, the legacy caption under them
+	function renderAirStack(users, captionText, ui) {
+		const stack = main_core.Tag.render`<div class="bp-workflow-instances-widget__stack"></div>`;
+		users.slice(0, MAX_AVATARS).forEach(user => {
+			main_core.Dom.append(renderUser(user, ui), stack);
+		});
+		const caption = ui.TypographyText.render(captionText, {
+			tag: 'span',
+			size: 'xs',
+			className: 'bp-workflow-instances-widget__caption'
+		});
+		return [stack, caption];
+	}
+	function renderAirEmpty(text, ui) {
+		return ui.TypographyText.render(text, {
+			tag: 'div',
+			size: 'sm',
+			className: 'bp-workflow-instances-widget__empty'
+		});
+	}
+	function renderUser(user, ui) {
+		const userId = main_core.Text.toInteger(user.id);
+		if (userId <= 0) {
+			// a process started automatically has no author to show
+			const node = main_core.Tag.render`<div class="bp-workflow-instances-widget__auto-run"></div>`;
+			main_core.Dom.append(new ui.Icon({
+				icon: ui.Outline.BUSINESS_PROCESS,
+				size: AUTO_RUN_ICON_SIZE
+			}).render(), node);
+			return node;
+		}
+		const node = new ui.AvatarRound({
+			size: AVATAR_SIZE,
+			userpicPath: String(user.avatarUrl || '')
+		}).getContainer();
+		main_core.Dom.addClass(node, 'bp-workflow-instances-widget__avatar');
+		// the tooltip of the platform shows the user, as on the legacy stack
+		main_core.Dom.attr(node, 'bx-tooltip-user-id', userId);
+		return node;
+	}
+
 	const defaulFormatDuration = [['s', 'sdiff'], ['i', 'idiff'], ['H', 'Hdiff'], ['d', 'ddiff'], ['m', 'mdiff'], ['Y', 'Ydiff']];
 	const autoRunIconType = {
 		type: ui_imageStackSteps.imageTypeEnum.ICON,
@@ -15,17 +76,21 @@ this.BX.Bizproc.Workflow = this.BX.Bizproc.Workflow || {};
 	};
 	class Widget {
 		#params;
+		#useAirDesign = false;
 		#stack;
 		#popupInstance;
 		#popupListNode;
 		#listSkeleton;
 		#offset = 0;
-		constructor(params) {
+		constructor(params, options = {}) {
 			this.#params = params;
-			this.#initStack();
+			this.#useAirDesign = options?.useAirDesign === true;
+			if (!this.#useAirDesign) {
+				this.#initStack();
+			}
 		}
-		static renderTo(node) {
-			const instance = new Widget(JSON.parse(node.dataset.widget));
+		static renderTo(node, options = {}) {
+			const instance = new Widget(JSON.parse(node.dataset.widget), options);
 			main_core.Dom.replace(node, instance.render());
 		}
 		#initStack() {
@@ -101,7 +166,11 @@ this.BX.Bizproc.Workflow = this.BX.Bizproc.Workflow || {};
 				data-testid="bizproc-instances-widget"
 			></div>
 		`;
-			this.#stack.renderTo(node);
+			if (this.#useAirDesign) {
+				this.#renderAir(node, isEmpty);
+			} else {
+				this.#stack.renderTo(node);
+			}
 			if (!isEmpty) {
 				main_core.Dom.attr(node, {
 					'aria-label': this.#getStackText(this.#params.allCount),
@@ -110,6 +179,20 @@ this.BX.Bizproc.Workflow = this.BX.Bizproc.Workflow || {};
 				bizproc_a11y.makeActivatable(node, this.#handleClick.bind(this));
 			}
 			return node;
+		}
+
+		// the components of ui are loaded on demand, so the content is drawn into the node once they are there
+		#renderAir(node, isEmpty) {
+			main_core.Dom.addClass(node, '--air');
+			loadAirWidgetViews().then(ui => {
+				if (isEmpty) {
+					main_core.Dom.append(renderAirEmpty(this.#getStackText(this.#params.allCount), ui), node);
+					return;
+				}
+				const users = main_core.Type.isArrayFilled(this.#params.users) ? this.#params.users : [];
+				const caption = this.#getStackText(this.#params.allCount);
+				renderAirStack(users, caption, ui).forEach(part => main_core.Dom.append(part, node));
+			}).catch(error => console.error(error));
 		}
 		#handleClick(event) {
 			if (!this.#popupInstance) {

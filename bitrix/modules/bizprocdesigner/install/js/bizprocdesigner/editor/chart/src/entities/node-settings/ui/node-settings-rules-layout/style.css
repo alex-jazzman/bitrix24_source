@@ -37,6 +37,10 @@
 	box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.13); /* box-shadow-area-secondary (Figma); no ready-made --ui-shadow variable */
 }
 
+.editor-chart-node-settings-rules-layout__rules-card.--heading-only {
+	position: static;
+}
+
 /* pinned per mockup 1383:21594: flush edge-to-edge strip under the tabs header —
    drop side margins and radius, swap the soft card shadow for a 1px bottom hairline;
    18px side padding is inherited from the base card */
@@ -49,16 +53,14 @@
 	box-shadow: 0 1px 0 var(--ui-color-base-6);
 }
 
-/* Keep the measured head at the same width when the pinned card expands over its side margins. */
 .editor-chart-node-settings-rules-layout__rules-card-metrics {
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-md2);
-	transition:
-		margin-left 160ms ease,
-		margin-right 160ms ease;
 }
 
+/* Keep the measured head in the same visual column instantly: animating the compensation makes the
+   "Rules" text slide while the card itself snaps to the panel edges. */
 .editor-chart-node-settings-rules-layout__rules-card.--pinned .editor-chart-node-settings-rules-layout__rules-card-metrics {
 	margin-right: 18px;
 	margin-left: 18px;
@@ -391,20 +393,20 @@
 	margin-bottom: 18px;
 }
 
-/* Empty state per mockup 935:83190: centered text over the shared CircuitBackdrop */
+/* Empty state per mockup 935:83190: centered icon and text. The panel is lighter than the canvas,
+   so it hands its own surface to the icon: the tints keep the same distance from the background. */
 .editor-chart-node-settings-rules-layout__empty {
-	position: relative;
+	--designer-bp-empty-state-icon-surface: var(--ui-color-bg-content-secondary);
+
 	flex: 1;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	width: 100%;
-	overflow: hidden;
 }
 
-/* text block per node 935:83196: 339px column, 10px gap, 24px side insets */
+/* icon and text block per node 935:83196: 339px column, 10px gap, 24px side insets */
 .editor-chart-node-settings-rules-layout__empty-content {
-	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;

@@ -1,6 +1,5 @@
 import 'ui.design-tokens';
 import 'ui.icon-set.outline';
-import 'ui.icon-set.main';
 import 'main.date';
 
 import './style.css';
@@ -68,7 +67,7 @@ class DatetimeField extends BaseField
 			// The input shows one moment and nothing is typed into it, so an inserted expression
 			// takes the place of that moment instead of being appended to it.
 			writeOver: true,
-			rowNodes: [this.#renderTimezone(offset)],
+			rowNodes: this.#renderTimezone(offset),
 		});
 
 		this.#rememberFullValue(valueNode, datetimeValue);
@@ -82,7 +81,7 @@ class DatetimeField extends BaseField
 					aria-label="${Text.encode(Loc.getMessage('BIZPROC_FIELDS_DATETIME_OPEN_CALENDAR') ?? '')}"
 					data-testid="${Text.encode(`bizproc-field-calendar-${this.getFieldName()}`)}"
 				>
-					<div class="ui-icon-set --calendar-2" aria-hidden="true"></div>
+					<div class="ui-icon-set --o-clock" aria-hidden="true"></div>
 				</button>
 			`;
 
@@ -230,15 +229,28 @@ class DatetimeField extends BaseField
 		this.emitChange();
 	}
 
-	#renderTimezone(offset: string | null): HTMLElement | null
+	#renderTimezone(offset: string | null): HTMLElement[]
 	{
 		const timezones = this.getTimezones(TIMEZONE_SETTINGS_ID);
 
-		return this.renderTimezoneSelect({
+		const select = this.renderTimezoneSelect({
 			timezones,
 			selected: this.findTimezone(timezones, offset, ZONE_MATCH),
 			ariaLabel: Loc.getMessage('BIZPROC_FIELDS_DATETIME_TIMEZONE') ?? '',
 		});
+
+		if (Type.isNull(select))
+		{
+			return [];
+		}
+
+		// A native select takes no child, so the chevron of the dropdown stands next to it and is
+		// laid over its right end by the styles of the row.
+		const chevron: HTMLElement = Tag.render`
+			<div class="ui-icon-set --chevron-down-m bizproc-fields-datetime__zone-chevron" aria-hidden="true"></div>
+		`;
+
+		return [select, chevron];
 	}
 
 	/** Time is shown to the minute: the seconds of the culture mask are dropped for display. */

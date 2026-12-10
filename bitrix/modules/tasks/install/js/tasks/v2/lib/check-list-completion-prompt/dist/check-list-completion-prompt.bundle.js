@@ -6,12 +6,26 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	'use strict';
 
 	const CheckListGetAction = 'CheckList.get';
+	const CheckListGetBatchAction = 'CheckList.getBatch';
+	const CheckListBatchSize = 50;
 	class CheckListSnapshotService {
 		async getItems(taskId) {
 			const response = await tasks_v2_lib_apiClient.apiClient.post(CheckListGetAction, {
 				taskId
 			});
 			return Array.isArray(response) ? response : response?.checklist ?? [];
+		}
+		async getItemsBatch(taskIds) {
+			const normalizedTaskIds = [...new Set(taskIds.map(Number).filter(taskId => taskId > 0))];
+			const chunks = [];
+			for (let index = 0; index < normalizedTaskIds.length; index += CheckListBatchSize) {
+				chunks.push(normalizedTaskIds.slice(index, index + CheckListBatchSize));
+			}
+			const responses = await Promise.all(chunks.map(chunk => tasks_v2_lib_apiClient.apiClient.post(CheckListGetBatchAction, {
+				taskIds: chunk
+			})));
+			const checklists = Object.assign({}, ...responses.map(response => response?.checklists ?? {}));
+			return new Map(normalizedTaskIds.map(taskId => [taskId, Array.isArray(checklists[taskId]) ? checklists[taskId] : []]));
 		}
 	}
 	const checkListSnapshotService = new CheckListSnapshotService();
@@ -108,6 +122,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		Cancelled: 'cancelled',
 		Failed: 'failed'
 	});
+	const CompletionVariants = Object.freeze({
+		Checklist: 'checklist',
+		AsIs: 'asIs'
+	});
 
 	class CheckListCompletionPromptRunner {
 		#createDialog;
@@ -138,13 +156,16 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				const dialogOptions = {
 					snapshot,
 					presentation: options.presentation,
-					onComplete: async () => {
-						if (actionRunning || settled || dialog === null) {
+					canCompleteAsIs: Boolean(actions.completeAsIs),
+					onComplete: async variant => {
+						const pressedVariant = resolveVariant(variant);
+						const action = getVariantAction(actions, pressedVariant);
+						if (action === null || actionRunning || settled || dialog === null) {
 							return;
 						}
 						actionRunning = true;
-						dialog.setLoading(true);
-						const completionResult = await runAction(actions.completeWithChecklist, snapshot, options.beforeComplete);
+						dialog.setLoading(true, pressedVariant);
+						const completionResult = await runAction(action, snapshot, options.beforeComplete);
 						if (completionResult.state === CompletionStates.Success) {
 							settled = true;
 							dialog.close();
@@ -206,6 +227,15 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		const extension = await main_core.Runtime.loadExtension('tasks.v2.lib.check-list-completion-prompt-dialog');
 		return new extension.CheckListCompletionPromptDialog(options);
 	}
+	function resolveVariant(variant) {
+		return variant === CompletionVariants.AsIs ? CompletionVariants.AsIs : CompletionVariants.Checklist;
+	}
+	function getVariantAction(actions, variant) {
+		if (variant === CompletionVariants.AsIs) {
+			return actions.completeAsIs ?? null;
+		}
+		return actions.completeWithChecklist;
+	}
 	function isPromiseLike(dialog) {
 		return 'then' in dialog;
 	}
@@ -235,8 +265,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	const checkListCompletionPromptRunner = new CheckListCompletionPromptRunner();
 
 	exports.CompletionStates = CompletionStates;
+	exports.CompletionVariants = CompletionVariants;
 	exports.buildCompletionSnapshot = buildCompletionSnapshot;
 	exports.checkListCompletionPromptRunner = checkListCompletionPromptRunner;
+	exports.checkListSnapshotService = checkListSnapshotService;
 
 })(this.BX.Tasks.V2.Lib = this.BX.Tasks.V2.Lib || {}, BX, BX.Tasks.V2.Lib);
 //# sourceMappingURL=check-list-completion-prompt.bundle.js.map

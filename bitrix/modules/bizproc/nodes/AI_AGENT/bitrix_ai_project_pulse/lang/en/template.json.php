@@ -12,7 +12,6 @@ $MESS["BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_DESCRIPTION_1"] = "The agent will m
 
 With the aid of the agent, the project manager can easily see the present and potential bottlenecks, while the project participants get a perfect self-monitoring tool.";
 $MESS["BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_FIELD_AI_RESULT"] = "AI analysis result";
-$MESS["BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_FIELD_CREATED_AT"] = "Date created";
 $MESS["BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_FIELD_PROJECT_ID"] = "Project";
 $MESS["BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_MESSAGE_1"] = "Hello! I'm your project management assistant.
 I can advise you as to the tasks that will most affect the deadline, remind you of agreements reached in the task chats, and warn you of the potential road bumps ahead.";

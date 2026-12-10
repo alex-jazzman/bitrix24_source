@@ -10,6 +10,16 @@
 // strict `(image|file|video) fileId=` parser in note-asset-parser.js never claims it). The URL value
 // is `\S`-minus-`]` (video hosts don't use spaces or `]` in their URLs).
 
+import {
+	buildLineIndex,
+	createRunIndexCache,
+	findLineStart,
+	type LineIndex,
+	type RunIndexCache,
+	scanLines,
+} from '../marked-run-index';
+import { startsWithIndentedToken } from './note-asset-parser';
+
 type VideoEmbedAsset = {
 	url: string,
 	width: number | null,
@@ -116,29 +126,36 @@ export function matchVideoEmbedAsset(src: string): VideoEmbedAsset | null
 	};
 }
 
+function isVideoEmbedAssetLine(src: string, lineStart: number): boolean
+{
+	return startsWithIndentedToken(src, lineStart, '[[video-embed');
+}
+
+const videoEmbedAssetRuns: RunIndexCache<LineIndex> = createRunIndexCache(
+	(text: string) => buildLineIndex(text, isVideoEmbedAssetLine),
+);
+
+/**
+ * Remembers the text and token list the block tokenizer is asked on, so the start() of the same step
+ * answers from the index of the run instead of scanning the rest of the text.
+ */
+export function rememberVideoEmbedAssetRun(src: string, tokens: mixed): void
+{
+	videoEmbedAssetRuns.remember(src, tokens);
+}
+
 /**
  * Index of the first line that starts a `[[video-embed` token (<=3 leading spaces), or -1. Used as the
  * marked block tokenizer's `start()` hint.
  */
 export function findVideoEmbedAssetStart(src: string): number
 {
-	let from = 0;
-	while (from < src.length)
+	const run = videoEmbedAssetRuns.forStart(src);
+	const found = run ? findLineStart(src, run, isVideoEmbedAssetLine) : null;
+	if (found !== null && found !== undefined)
 	{
-		const idx = src.indexOf('[[video-embed', from);
-		if (idx === -1)
-		{
-			return -1;
-		}
-
-		const lineStart = idx === 0 ? 0 : src.lastIndexOf('\n', idx - 1) + 1;
-		if (/^ {0,3}$/.test(src.slice(lineStart, idx)))
-		{
-			return lineStart;
-		}
-
-		from = idx + 1;
+		return found;
 	}
 
-	return -1;
+	return scanLines(src, 0, isVideoEmbedAssetLine);
 }

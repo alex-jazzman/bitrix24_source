@@ -118,15 +118,14 @@ if (check_bitrix_sessid())
 				}
 
 				$bGannt = (isset($_POST['bGannt']) ? (bool)$_POST['bGannt'] : false);
-				if($bGannt)
+				// keep the guard: whereIn() with an empty array adds no condition and would select all direct links
+				if($bGannt && !empty($arTasksIDs))
 				{
-					$res = \Bitrix\Tasks\Internals\Task\ProjectDependenceTable::getListByLegacyTaskFilter($arFilter);
-					while($item = $res->fetch())
+					// same selection as in the gantt and calendar components, kept identical on purpose
+					foreach (\Bitrix\Tasks\Internals\Task\ProjectDependenceTable::getDirectLinksByTaskIds($arTasksIDs) as $link)
 					{
-						if(isset($arTasks[$item['TASK_ID']]))
-						{
-							$arTasks[$item['TASK_ID']]['LINKS'][] = array('from' => intval($item['DEPENDS_ON_ID']), 'to' => intval($item['TASK_ID']), 'type' => intval($item['TYPE']));
-						}
+						$taskId = intval($link['TASK_ID']);
+						$arTasks[$taskId]['LINKS'][] = array('from' => intval($link['DEPENDS_ON_ID']), 'to' => $taskId, 'type' => intval($link['TYPE']));
 					}
 				}
 
@@ -273,10 +272,10 @@ if (check_bitrix_sessid())
 				}
 				elseif ($_POST["mode"] == "reminders")
 				{
-					CTaskReminders::Delete(array(
-						"=TASK_ID" => intval($_POST["id"]),
-						"=USER_ID" => \Bitrix\Tasks\Util\User::getId()
-					));
+					CTaskReminders::DeleteCompatibleByTaskAndUser(
+						intval($_POST["id"]),
+						\Bitrix\Tasks\Util\User::getId(),
+					);
 					if (isset($_POST["reminders"]))
 					{
 						$obReminder = new CTaskReminders();

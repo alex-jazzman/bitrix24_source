@@ -1,37 +1,35 @@
 import { Extension } from 'main.core';
-import { EventEmitter, type BaseEvent } from 'main.core.events';
 import { BIcon, Outline as OutlineIcons } from 'ui.icon-set.api.vue';
-import { defineComponent } from 'ui.vue3';
+import { defineComponent, markRaw } from 'ui.vue3';
 
 import { Layout, type LayoutType } from 'im.v2.const';
+import { VibecodeCatalogWindow } from 'im.v2.lib.vibecode-catalog';
 
 import './vibe-code-catalog-button.css';
 
 type State = {
 	isActive: boolean;
+	isListActive: boolean;
 	counter: number;
+	catalogWindow: VibecodeCatalogWindow | null;
 };
-
-/** Event names of the cross-module contract documented on {@link VibeCodeCatalogButton}. */
-const CatalogEvent = {
-	request: 'im:vibe-code-catalog:request',
-	stateChanged: 'im:vibe-code-catalog:state-changed',
-} as const;
 
 const ICON_NAME = OutlineIcons.VIBECODE_CATALOG;
 const COUNTER_DISPLAY_LIMIT = 99;
 // The setup screen of the composite folder keeps that folder's list on the left, header and all.
-const AVAILABLE_LAYOUTS = new Set([Layout.chat, Layout.folderAll, Layout.folderAllSettings, Layout.notification]);
+const AVAILABLE_LAYOUTS = new Set([
+	Layout.chat,
+	Layout.folderAll,
+	Layout.folderAllSettings,
+	Layout.notification,
+	Layout.vibecodeApp,
+]);
 
 /**
- * Cross-module event contract consumed by the vibecodeconnector.im-button-binder
- * extension (feature vibecodeconnector.catalog). The event names below and the
- * `data-bx-vibe-code-catalog-events` DOM marker are mirrored on the vibecodeconnector
- * side -- rename them in lockstep or the integration breaks silently.
+ * The class and the events attribute of the button are the catalog icon markers of the contract
+ * with vibecodeconnector.im-button-binder and must match CatalogIconMarker.
  *
- * @emits 'im:vibe-code-catalog:request' {open: boolean, node: ?HTMLElement} -- handled by the binder to open/close the catalog
- * @listens 'im:vibe-code-catalog:state-changed' {active: boolean} -- emitted by the binder to sync the pressed state
- * @see vibecodeconnector/install/js/vibecodeconnector/im-button-binder/src/binder.js
+ * @see im/install/js/im/v2/lib/vibecode-catalog/src/vibecode-catalog.ts
  */
 // @vue/component
 export const VibeCodeCatalogButton = defineComponent({
@@ -41,7 +39,9 @@ export const VibeCodeCatalogButton = defineComponent({
 	{
 		return {
 			isActive: false,
+			isListActive: true,
 			counter: 0,
+			catalogWindow: null,
 		};
 	},
 	computed: {
@@ -52,7 +52,7 @@ export const VibeCodeCatalogButton = defineComponent({
 		},
 		shouldShow(): boolean
 		{
-			if (!this.isAvailable)
+			if (!this.isAvailable || !this.isListActive)
 			{
 				return false;
 			}
@@ -90,24 +90,32 @@ export const VibeCodeCatalogButton = defineComponent({
 	},
 	created(): void
 	{
-		EventEmitter.subscribe(CatalogEvent.stateChanged, this.onStateChanged);
+		this.catalogWindow = markRaw(new VibecodeCatalogWindow({
+			onStateChange: (isOpen: boolean): void => {
+				this.isActive = isOpen;
+			},
+		}));
+		this.isActive = this.catalogWindow.isOpen();
+	},
+	activated(): void
+	{
+		this.isListActive = true;
+	},
+	// Folder lists are kept alive and detached as a whole, while the binder watches only the children of the icon's
+	// parent: the icon of a hidden list leaves its parent, so the binder moves to the icon on the screen.
+	deactivated(): void
+	{
+		this.isListActive = false;
+		this.catalogWindow?.close();
 	},
 	beforeUnmount(): void
 	{
-		if (this.isActive)
-		{
-			EventEmitter.emit(CatalogEvent.request, { open: false, node: null });
-		}
-		EventEmitter.unsubscribe(CatalogEvent.stateChanged, this.onStateChanged);
+		this.catalogWindow?.destroy();
 	},
 	methods: {
 		onClick(): void
 		{
-			EventEmitter.emit(CatalogEvent.request, { open: !this.isActive, node: this.$el });
-		},
-		onStateChanged(event: BaseEvent): void
-		{
-			this.isActive = event.getData().active === true;
+			this.catalogWindow?.toggle(this.$el);
 		},
 		loc(phraseCode: string): string
 		{

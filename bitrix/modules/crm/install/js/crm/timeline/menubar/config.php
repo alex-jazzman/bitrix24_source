@@ -32,10 +32,14 @@ return [
 		'ui.icon-set.outline',
 		'ui.icon-set.social',
 		'ui.hint',
+		'ui.uploader.core',
 		'ui.tour',
 		'ui.forms',
 		'crm.timeline.dialog',
 		'ui.system.dialog',
+		'ui.system.chip',
+		'ui.system.skeleton',
+		'ui.vue3',
 	],
 	'oninit' => function() {
 		return [

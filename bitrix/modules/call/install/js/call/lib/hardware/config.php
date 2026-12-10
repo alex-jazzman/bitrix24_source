@@ -10,6 +10,7 @@ return [
 		'./dist/hardware.bundle.js',
 	],
 	'rel' => [
+		'call.lib.media-log',
 		'main.core',
 		'main.core.events',
 	],

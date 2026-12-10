@@ -120,7 +120,7 @@ export default class PullManager
 
 	#onBeforeQueueExecute(items: Object[]): Promise
 	{
-		items.forEach((item) => {
+		const itemsToLoad = items.filter((item) => {
 			const { data } = item;
 
 			const operation = PullOperation.createInstance({
@@ -130,8 +130,9 @@ export default class PullManager
 				actionParams: data.actionParams,
 			});
 
-			operation.execute(); // change to async and use Promise.all in return
+			return operation.execute();
 		});
+		items.splice(0, items.length, ...itemsToLoad);
 
 		return Promise.resolve();
 	}
@@ -348,7 +349,7 @@ export default class PullManager
 
 		if (params.eventName === EventName.itemUpdated)
 		{
-			this.#onPullItemUpdated(event);
+			this.onPullItemUpdated(event);
 
 			return;
 		}
@@ -387,7 +388,10 @@ export default class PullManager
 		}
 	}
 
-	#onPullItemUpdated(event: BaseEvent): void
+	/**
+	 * @internal reachable for tests: the mark of an outside stage change is made here
+	 */
+	onPullItemUpdated(event: BaseEvent): void
 	{
 		const { pullData: { params }, promises } = event.data;
 
@@ -395,6 +399,8 @@ export default class PullManager
 
 		if (item)
 		{
+			this.#markStageChangedOutside(item, params.item.data.columnId);
+
 			promises.push(Promise.resolve({
 				data: this.#getPullData('updateItem', params),
 			}));
@@ -405,6 +411,38 @@ export default class PullManager
 		// eslint-disable-next-line no-param-reassign
 		params.eventName = EventName.itemAdded;
 		this.#onPullItemAdded(event);
+	}
+
+	/**
+	 * The undo must leave alone a card whose stage somebody changed while the capture was holding it.
+	 * What makes a card a candidate is the capture itself, not the fact that the card is hidden: the
+	 * echo of this client's own move unhides the card long before an outside event arrives (the pull
+	 * path of the direct move returns the card to the grid), so a check on visibility would never
+	 * let a real outside change through.
+	 *
+	 * The decision is made by comparing stages, not by the presence of a column: the stage of a drop
+	 * zone may be a column of the grid as well (Kanban::isAlwaysShowInDropzone keeps WIN and LOOSE in
+	 * the drop zones, and the closed deals filter leaves them as columns), and then any event of a
+	 * captured card reports a stage that has a column. QueueManager has already discarded this
+	 * client's registered eventId before this handler runs, so only the target stage can be the echo
+	 * of the direct capture. A return to the source stage while the capture is still live belongs to
+	 * another request and must not be overwritten by undo.
+	 */
+	#markStageChangedOutside(item: BX.CRM.Kanban.Item, columnId: string): void
+	{
+		const captured = item.getCapturedStages();
+		if (!captured)
+		{
+			return;
+		}
+
+		const stageId = String(columnId);
+		if (stageId === captured.targetStageId)
+		{
+			return;
+		}
+
+		item.setStageChangedOutsideCapture();
 	}
 
 	#onPullItemAdded(event: BaseEvent): void

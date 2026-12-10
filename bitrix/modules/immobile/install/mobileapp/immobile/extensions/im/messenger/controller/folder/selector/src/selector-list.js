@@ -3,10 +3,19 @@
  */
 jn.define('im/messenger/controller/folder/selector/selector-list', (require, exports, module) => {
 	const { Loc } = require('im/messenger/loc');
-	const { Color } = require('tokens');
+	const { Color, Indent } = require('tokens');
+	const { Text3, Text5 } = require('ui-system/typography/text');
 	const { FolderLoadableButton } = require('im/messenger/controller/folder/lib/ui/loadable-button');
 	const { Checkbox } = require('ui-system/form/checkbox');
 
+	const ROW_HORIZONTAL_PADDING = 18;
+
+	const VISIBLE_GROUP_TEST_ID = 'folder-selector-visible-group';
+	const HIDDEN_GROUP_TEST_ID = 'folder-selector-hidden-group';
+
+	/**
+	 * @extends {LayoutComponent<FolderSelectorListProps, FolderSelectorListState>}
+	 */
 	class FolderSelectorList extends LayoutComponent
 	{
 		// JaNative doesn't propagate props to existing class-component children
@@ -16,16 +25,21 @@ jn.define('im/messenger/controller/folder/selector/selector-list', (require, exp
 			this.saveButton?.setEnabled(this.isChanged);
 		};
 
+		/**
+		 * @param {FolderSelectorListProps} props
+		 */
 		constructor(props)
 		{
 			super(props);
 
 			this.saveButton = null;
 			this.initialSelectedFolderIds = new Set(props.selectedFolderIds || []);
+			const hiddenFolderIds = new Set(props.hiddenFolderIds || []);
 			this.state = {
-				folders: (props.folders || []).map((f) => ({
-					...f,
-					isChecked: this.initialSelectedFolderIds.has(f.id),
+				folders: (props.folders || []).map((folder) => ({
+					...folder,
+					isChecked: this.initialSelectedFolderIds.has(folder.id),
+					isHidden: hiddenFolderIds.has(folder.id),
 				})),
 			};
 		}
@@ -45,7 +59,7 @@ jn.define('im/messenger/controller/folder/selector/selector-list', (require, exp
 					},
 					View(
 						{},
-						...this.state.folders.map((folder, index) => this.renderFolderItem(folder, index)),
+						...this.getFolderGroups().map((group) => this.renderFolderGroup(group)),
 						View({ style: { height: 80 } }),
 					),
 				),
@@ -53,13 +67,22 @@ jn.define('im/messenger/controller/folder/selector/selector-list', (require, exp
 			);
 		}
 
+		/**
+		 * What the save carries: the marks of the person, in the order of the list and regardless of the
+		 * group a row stands in.
+		 *
+		 * @return {Array<number>}
+		 */
+		get selectedFolderIds()
+		{
+			return this.state.folders
+				.filter((folder) => folder.isChecked)
+				.map((folder) => folder.id);
+		}
+
 		get isChanged()
 		{
-			const selectedFolderIds = new Set(
-				this.state.folders
-					.filter((folder) => folder.isChecked)
-					.map((folder) => folder.id),
-			);
+			const selectedFolderIds = new Set(this.selectedFolderIds);
 
 			if (selectedFolderIds.size !== this.initialSelectedFolderIds.size)
 			{
@@ -76,27 +99,105 @@ jn.define('im/messenger/controller/folder/selector/selector-list', (require, exp
 		 */
 		markSaved()
 		{
-			this.initialSelectedFolderIds = new Set(
-				this.state.folders
-					.filter((folder) => folder.isChecked)
-					.map((folder) => folder.id),
-			);
+			this.initialSelectedFolderIds = new Set(this.selectedFolderIds);
 			this.setState({}, this.#syncSaveEnabled);
 		}
 
-		renderFolderItem(folder, index)
+		/**
+		 * A folder the person hid stays a target of the selector, the model narrows nothing, and it only
+		 * travels to a group of its own, under a caption that says in words what it is. With nothing
+		 * hidden the list keeps its single unnamed group: a caption over the whole list names nothing.
+		 *
+		 * @return {Array<FolderSelectorGroup>}
+		 */
+		getFolderGroups()
+		{
+			const visibleFolders = this.state.folders.filter((folder) => !folder.isHidden);
+			const hiddenFolders = this.state.folders.filter((folder) => folder.isHidden);
+
+			if (hiddenFolders.length === 0)
+			{
+				return [{ testId: VISIBLE_GROUP_TEST_ID, folders: visibleFolders }];
+			}
+
+			const hiddenGroup = {
+				testId: HIDDEN_GROUP_TEST_ID,
+				title: Loc.getMessage('IMMOBILE_FOLDER_PICKER_HIDDEN_SECTION_TITLE'),
+				note: Loc.getMessage('IMMOBILE_FOLDER_PICKER_HIDDEN_SECTION_NOTE'),
+				folders: hiddenFolders,
+			};
+
+			if (visibleFolders.length === 0)
+			{
+				return [hiddenGroup];
+			}
+
+			return [
+				{
+					testId: VISIBLE_GROUP_TEST_ID,
+					title: Loc.getMessage('IMMOBILE_FOLDER_PICKER_VISIBLE_SECTION_TITLE'),
+					folders: visibleFolders,
+				},
+				hiddenGroup,
+			];
+		}
+
+		renderFolderGroup(group)
+		{
+			return View(
+				{
+					testId: group.testId,
+				},
+				this.renderGroupHeader(group),
+				...group.folders.map((folder) => this.renderFolderItem(folder)),
+			);
+		}
+
+		renderGroupHeader(group)
+		{
+			if (!group.title)
+			{
+				return null;
+			}
+
+			return View(
+				{
+					style: {
+						paddingHorizontal: ROW_HORIZONTAL_PADDING,
+						paddingTop: Indent.XL2.toNumber(),
+					},
+				},
+				Text3({
+					testId: `${group.testId}-title`,
+					text: group.title,
+					color: Color.base1,
+				}),
+				group.note
+					? Text5({
+						testId: `${group.testId}-note`,
+						text: group.note,
+						color: Color.base3,
+						style: {
+							marginTop: Indent.XS2.toNumber(),
+						},
+					})
+					: null,
+			);
+		}
+
+		renderFolderItem(folder)
 		{
 			return View(
 				{
 					style: {
 						flexDirection: 'row',
 						alignItems: 'center',
-						paddingLeft: 18,
-						paddingRight: 18,
+						paddingLeft: ROW_HORIZONTAL_PADDING,
+						paddingRight: ROW_HORIZONTAL_PADDING,
 						paddingTop: 14,
 						paddingBottom: 15,
 					},
-					onClick: () => this.toggleFolder(index),
+					onClick: () => this.toggleFolder(folder.id),
 				},
 				Image({
 					style: {
@@ -165,20 +266,21 @@ jn.define('im/messenger/controller/folder/selector/selector-list', (require, exp
 						this.saveButton = btn;
 					},
 					onClick: () => {
-						const selected = this.state.folders
-							.filter((f) => f.isChecked)
-							.map((f) => f.id);
-
-						this.props.onComplete?.(selected);
+						this.props.onComplete?.(this.selectedFolderIds);
 					},
 				}),
 			);
 		}
 
-		toggleFolder(index)
+		// The row is addressed by the folder behind it and not by its place in the list: with the list
+		// split into groups a position no longer points at one row.
+		toggleFolder(folderId)
 		{
-			const folders = [...this.state.folders];
-			folders[index] = { ...folders[index], isChecked: !folders[index].isChecked };
+			const folders = this.state.folders.map((folder) => (folder.id === folderId
+				? { ...folder, isChecked: !folder.isChecked }
+				: folder
+			));
+
 			this.setState({ folders }, this.#syncSaveEnabled);
 		}
 	}

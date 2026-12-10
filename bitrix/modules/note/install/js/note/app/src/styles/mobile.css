@@ -12,10 +12,8 @@
  *   color-gap:           palette cell gap
  *   color-container-pad: margin around palette
  *
- *   mobile-header-h:     compact header height (P3)
- *   drawer-w:            sidebar drawer width
- *   drawer-z:            drawer z-index (< PopupWindow baseIndex 1000, see main.popup ZIndexStack)
- *   backdrop-z:          backdrop z-index (just below drawer)
+ *   mobile-header-h:     compact header height
+ *   mobile-column-max:   widest column of the tree screen and its findings (a tablet, a phone on its side)
  */
 html.note-mobile {
 	--note-popup-gutter: 40px;
@@ -28,11 +26,18 @@ html.note-mobile {
 	--note-color-container-pad: 8px;
 
 	--note-mobile-header-h: 48px;
-	--note-drawer-w: 88vw;
-	--note-drawer-z: 991;
-	--note-backdrop-z: 990;
+	--note-mobile-column-max: 720px;
 
 	--note-popup-vh-gutter: 30px;
+}
+
+/* A tablet, or a phone on its side, inside the app: the article keeps the column of the tree screen, centred.
+   Set on the app root, over the personal "documents at full width" preference, which the mobile layout does
+   not offer. */
+@media (min-width: 641px) {
+	html.note-mobile .note-editor-app {
+		--note-document-width: var(--note-mobile-column-max);
+	}
 }
 
 html.note-mobile,
@@ -42,6 +47,12 @@ html.note-mobile body {
 	height: auto;
 	min-height: 100%;
 	overflow-x: hidden;
+	/* The elastic scroll of iOS pulls the content away from the edge and shows what lies under it -
+	   the root of the document, which the app never paints. Left to itself it is white, and in a dark
+	   theme the reader gets a white strip at the end of every page. The context of the theme reaches
+	   the root inside the shell (note-app's applyThemeClass), so the token resolves to the colour of
+	   the theme rather than to the light one. */
+	background-color: var(--ui-color-bg-content-primary);
 }
 
 html.note-mobile .popup-window-overlay {
@@ -59,22 +70,6 @@ html.note-mobile:has(> body .popup-window-overlay) body {
 	height: 100dvh !important;
 }
 
-/* The page under the open drawer stands still - see applyScrollLock in note-layout, which is what puts
-   this class on and reads the offset the body is pinned at. Fixed rather than merely unscrollable: a
-   document scroller told to stop scrolling loses the offset it stood at, and the reader came back to the
-   top of the article on closing the panel. */
-html.note-mobile.note-mobile-scroll-locked,
-html.note-mobile.note-mobile-scroll-locked body {
-	overflow: hidden;
-}
-
-html.note-mobile.note-mobile-scroll-locked body {
-	position: fixed;
-	left: 0;
-	right: 0;
-	width: 100%;
-}
-
 html.note-mobile .note-page {
 	height: auto;
 	min-height: 100dvh;
@@ -86,6 +81,12 @@ html.note-mobile .main-layout {
 	overflow: visible;
 }
 
+/* The whole page scrolls on the narrow layout, and `.content` stops being a scroller of its own.
+   Selector matched to `.note-page .main-layout > .content` of app.css on purpose: the shorter one
+   this rule used to carry weighed less than the desktop declaration and never applied, so the
+   content area stayed a scroll container that had nothing to scroll - and with
+   `overscroll-behavior: contain` on it the wheel died there instead of reaching the page. */
+html.note-mobile .note-page .main-layout > .content,
 html.note-mobile .content {
 	overflow: visible;
 	/* @chef-ignore */
@@ -98,6 +99,55 @@ html.note-mobile .content-body {
 	min-height: 100%;
 	max-width: 100vw;
 	overflow-x: hidden;
+}
+
+/* Inside the app the page scrolls in `.content`, as on a desktop, and the window stands still. A web view
+   scrolled natively has the voice button of the app capture the whole window, the page included, on
+   every frame of the scroll; a scroller inside the page is invisible to it. `.content` covers the
+   screen from the top edge, under the fixed header, so a sticky box inside it is measured from the same
+   origin as in the window. The room the header takes is a box at the start of the scroller rather than
+   padding: a padding of the scroller would move that origin in some engines. */
+html.note-mobile.note-mobile-shell,
+html.note-mobile.note-mobile-shell body {
+	height: 100%;
+	overflow: hidden;
+}
+
+html.note-mobile.note-mobile-shell .note-page {
+	height: 100dvh;
+	min-height: 0;
+	overflow: hidden;
+}
+
+html.note-mobile.note-mobile-shell .main-layout {
+	height: 100%;
+	padding-top: 0;
+	overflow: hidden;
+}
+
+html.note-mobile.note-mobile-shell .note-page .main-layout > .content {
+	overflow-x: hidden;
+	overflow-y: auto;
+	/* @chef-ignore */
+	scrollbar-gutter: auto;
+}
+
+/* Pulled past its end, a box of the app neither stretches the way iOS does nor hands the drag on. */
+html.note-mobile.note-mobile-shell .note-page .main-layout > .content,
+html.note-mobile.note-mobile-shell .sidebar-content,
+html.note-mobile.note-mobile-shell .tree-scroll {
+	/* @chef-ignore */
+	overscroll-behavior: none;
+}
+
+html.note-mobile.note-mobile-shell .note-page .main-layout > .content::before {
+	content: '';
+	display: block;
+	height: var(--note-mobile-header-h);
+}
+
+html.note-mobile.note-mobile-shell .content-body {
+	min-height: calc(100% - var(--note-mobile-header-h));
 }
 
 html.note-mobile .sidebar-resizer {
@@ -117,36 +167,61 @@ html.note-mobile .note-page-header {
 	height: var(--note-mobile-header-h);
 	padding: 0;
 	gap: 0;
-	transition: height 200ms ease;
+	transition: transform 200ms ease;
 }
 
 html.note-mobile .main-layout {
 	padding-top: var(--note-mobile-header-h);
-	transition: padding-top 200ms ease;
 }
 
-/* @chef-ignore */
-html.note-mobile:has(.note-page-header.is-compact) {
-	--note-mobile-header-h: 0px;
-}
-
+/* The header leaves the screen without touching the layout of the page under it. Collapsing it by
+   height carried `.main-layout`'s padding along, so the article moved 48px up under the finger on
+   every flip - and that jump, being larger than the 24px of movement that triggered it, was enough
+   to trigger the next flip on its own. The height also lived in a custom property redefined on the
+   root element, which put a style recalculation of the whole document (~90ms on a page of a
+   thousand nodes) inside the same frame as the scroll. */
 html.note-mobile .note-page-header.is-compact {
-	overflow: hidden;
+	transform: translateY(-100%);
 }
 
-/* The header carries no left block on mobile: the burger stands where the brand does on a desktop, and
-   the app names the knowledge base in its own bar above the page. Left in place the block held the width
-   of the panel - a width nothing shrinks - and the action icons of the document, pinned to the right,
-   were laid over its subtitle. It also has no boundary to draw here: the panel is an overlay, so there
-   is no edge for the header to continue. */
+/* The header carries no left block on mobile: the app names the knowledge base in its own bar above the
+   page. Left in place the block held the width of the panel - a width nothing shrinks - and the action
+   icons of the document, pinned to the right, were laid over its subtitle. It also has no boundary to
+   draw here: the panel is a screen of its own, so there is no edge for the header to continue. */
 html.note-mobile .note-page-brand {
 	display: none;
 }
 
-/* Mobile header is empty by default: the archive / recyclebin / shared /
- * workspace pages only teleport a breadcrumb into the slot, which we don't want
- * on mobile. The slot is revealed only on the document page, where it carries
- * the action icons (edit / more) next to the burger, pinned to the right. */
+/* The way back to the tree from the pages other than the article: the same 44px "←" as in the row of the
+   article, at the left edge. */
+html.note-mobile .note-page-back {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	align-self: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	margin: 0 0 0 4px;
+	background: transparent;
+	border: 0;
+	border-radius: var(--ui-border-radius-sm);
+	color: var(--ui-color-base-1);
+	--ui-icon-set__icon-color: var(--ui-color-base-1);
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+html.note-mobile .note-page-back:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+/* Mobile header is empty by default: the shared page only teleports a breadcrumb into the slot,
+ * which we don't want on mobile. The slot is revealed on the list pages - the archive, the recycle
+ * bin and the knowledge base - whose header carries the action icons, pinned to the right. The
+ * article has no page header on mobile (see is-reading-screen). */
 html.note-mobile .note-page-header-slot {
 	display: none;
 }
@@ -158,58 +233,193 @@ html.note-mobile .note-page-header-slot:has(.note-page-document-header) {
 	justify-content: flex-end;
 }
 
-html.note-mobile .note-page-mobile-burger {
+/* The row of the header the page draws itself is fixed at the top: on the article it takes the place of the
+   page header, which the article does not show, and the layout keeps the room of the row instead. Away from
+   the article it stands under the page header. Same z-index as the header, for the same reason. */
+html.note-mobile .note-shell-header-row-wrap {
+	position: fixed;
+	top: var(--note-mobile-header-h);
+	left: 0;
+	right: 0;
+	z-index: 110;
+}
+
+html.note-mobile .note-shell-header-row-wrap.is-reading-screen {
+	top: 0;
+}
+
+html.note-mobile .main-layout.is-reading-screen {
+	--note-shell-row-h: 0px;
+	padding-top: var(--note-shell-row-h);
+}
+
+html.note-mobile .main-layout.is-reading-screen.has-shell-row {
+	--note-shell-row-h: 44px;
+}
+
+html.note-mobile.note-mobile-shell .main-layout.is-reading-screen {
+	padding-top: 0;
+}
+
+html.note-mobile.note-mobile-shell .note-page .main-layout.is-reading-screen > .content::before {
+	height: var(--note-shell-row-h);
+}
+
+html.note-mobile.note-mobile-shell .main-layout.is-reading-screen .content-body {
+	min-height: calc(100% - var(--note-shell-row-h));
+}
+
+/* A list page whose header the shell draws natively keeps no room for the page header, hidden there. */
+html.note-mobile .main-layout.is-shell-list-screen {
+	padding-top: 0;
+}
+
+html.note-mobile.note-mobile-shell .note-page .main-layout.is-shell-list-screen > .content::before {
+	display: none;
+}
+
+html.note-mobile.note-mobile-shell .main-layout.is-shell-list-screen .content-body {
+	min-height: 100%;
+}
+
+html.note-mobile .note-shell-header-row {
+	display: flex;
+	align-items: center;
+	flex: 0 0 auto;
+	min-width: 0;
+	height: 44px;
+	padding: 0 4px;
+	background: var(--ui-color-bg-content-primary);
+	border-bottom: 1px solid var(--ui-color-divider-default);
+	box-sizing: border-box;
+}
+
+html.note-mobile .note-shell-header-row__title {
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 0 8px;
+	overflow: hidden;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-lg);
+	font-weight: var(--ui-font-weight-semi-bold);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+html.note-mobile .note-shell-header-row__buttons {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+}
+
+html.note-mobile .note-shell-header-row__control {
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	flex: 0 0 auto;
-	width: var(--note-mobile-header-h);
-	height: var(--note-mobile-header-h);
+	min-width: 44px;
+	height: 44px;
 	padding: 0;
 	margin: 0;
 	background: transparent;
 	border: 0;
+	border-radius: var(--ui-border-radius-sm);
 	color: var(--ui-color-base-1);
+	--ui-icon-set__icon-color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md);
 	cursor: pointer;
-	transition: width 200ms ease, height 200ms ease;
 }
 
-html.note-mobile .note-page-mobile-burger:focus-visible {
+html.note-mobile .note-shell-header-row__control.--text {
+	min-width: 64px;
+	padding: 0 8px;
+}
+
+/* Undo and redo stand apart from the contents and the menu. */
+html.note-mobile .note-shell-header-row__control.--group-end {
+	margin-right: 8px;
+}
+
+html.note-mobile .note-shell-header-row__control[aria-pressed="true"],
+html.note-mobile .note-shell-header-row__control.--accent {
+	color: var(--ui-color-accent-main-primary);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+/* A grey button gives no answer to a tap: no highlight of the tap, the touch goes past it. */
+html.note-mobile .note-shell-header-row__control:disabled {
+	pointer-events: none;
+	-webkit-tap-highlight-color: transparent;
+	cursor: default;
+	color: var(--ui-color-base-5);
+	--ui-icon-set__icon-color: var(--ui-color-base-5);
+}
+
+html.note-mobile .note-shell-header-row__control:focus-visible {
 	outline: 2px solid var(--ui-color-accent-main-primary);
 	outline-offset: -2px;
 }
 
+/* The panel is the tree screen (`tree`) and nothing else: elsewhere it is not drawn, but stays mounted, so the
+   branches and the scroll of the tree survive a trip to an article. */
 html.note-mobile .sidebar {
-	position: fixed;
-	top: 0;
-	left: 0;
-	width: var(--note-drawer-w);
-	max-width: var(--note-drawer-w);
+	display: none;
+	width: 100%;
+	max-width: var(--note-mobile-column-max);
 	min-width: 0;
-	height: 100dvh;
-	z-index: var(--note-drawer-z);
-	transform: translateX(-100%);
-	transition: transform 220ms ease;
-	box-shadow: 0 0 24px rgba(0, 0, 0, 0.25);
+	height: auto;
+	box-shadow: none;
 	flex: none;
+	transition: none;
 }
 
 html.note-mobile .sidebar:not(.is-collapsed) {
 	min-width: 0;
 }
 
-html.note-mobile .main-layout.is-mobile-sidebar-open .sidebar {
-	transform: translateX(0);
+/* The tree screen fills the viewport and the window stands still: the tree scrolls in `.sidebar-content`,
+   the findings in `.content` - in a browser and inside the app alike. The web header has nothing to carry
+   here (the app draws its own above the page), so it goes together with the room kept for it. */
+html.note-mobile.note-tree-screen,
+html.note-mobile.note-tree-screen body {
+	height: 100%;
+	overflow: hidden;
 }
 
-html.note-mobile .note-page-mobile-backdrop {
-	position: fixed;
-	inset: 0;
-	background: rgba(0, 0, 0, 0.4);
-	z-index: var(--note-backdrop-z);
-	border: 0;
-	padding: 0;
-	cursor: pointer;
+html.note-mobile.note-tree-screen .note-page {
+	height: 100dvh;
+	min-height: 0;
+	overflow: hidden;
+}
+
+html.note-mobile.note-tree-screen .note-page-header {
+	display: none;
+}
+
+html.note-mobile.note-tree-screen .main-layout {
+	flex-direction: column;
+	align-items: center;
+	height: 100%;
+	padding-top: 0;
+	overflow: hidden;
+}
+
+html.note-mobile.note-tree-screen .sidebar {
+	display: flex;
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+html.note-mobile.note-tree-screen .sidebar-content {
+	overflow-y: auto;
+}
+
+html.note-mobile.note-tree-screen .note-page .main-layout > .content {
+	display: none;
+}
+
+html.note-mobile.note-mobile-shell.note-tree-screen .note-page .main-layout > .content::before {
+	display: none;
 }
 
 html.note-mobile .popup-window {
@@ -317,8 +527,15 @@ html.note-mobile select {
 	font-size: max(16px, 1em);
 }
 
+/* iOS Safari zooms into a focused field set smaller than 16px and does not zoom back. The search field of a
+   TagSelector (the picker of a base) gets its size from a rule of ui.entity-selector that outweighs the one
+   above. */
+html.note-mobile .ui-tag-selector-outer-container .ui-tag-selector-text-box {
+	font-size: max(16px, 1em);
+}
+
 html.note-mobile .note-sidebar-search-row {
-	height: 40px;
+	height: 44px;
 }
 
 html.note-mobile .note-sidebar-search-input {
@@ -333,6 +550,23 @@ html.note-mobile .note-sidebar-search-input {
  * reads as a compact chip with a clear gutter instead of a full-width bar. */
 html.note-mobile .ui-notification-balloon {
 	max-width: min(320px, calc(100vw - 48px)) !important;
+}
+
+/* The balloon draws its content with an inline 400px width; under the cap above
+ * the actions ran off the screen and under the close button. */
+html.note-mobile .ui-notification-balloon-content {
+	max-width: 100%;
+}
+
+/* The action of a toast is a touch target: 44 pt at least. The balloon gives it
+ * content-box sizing with its own padding, so the minimum is set on the whole box. */
+html.note-mobile .ui-notification-balloon-action {
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	min-height: 44px;
 }
 
 /* ===== ui.viewer header on mobile =====

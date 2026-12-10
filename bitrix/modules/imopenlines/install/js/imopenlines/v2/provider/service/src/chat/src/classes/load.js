@@ -25,6 +25,8 @@ export class LoadServiceOl extends LoadService
 			{ path: 'openLines/connector/set', payload: { dialogId, data: extractor.getConnectorData() } },
 			{ path: 'openLines/crm/set', payload: { dialogId, data: extractor.getCrmData() } },
 			{ path: 'openLines/currentSession/set', payload: { dialogId, data: extractor.getCurrentSessionData() } },
+			// line settings are keyed by their own lineId, so the payload is the raw element
+			{ path: 'openLines/lineSettings/set', payload: extractor.getLineSettingsData() },
 		];
 
 		return actions.map(({ path, payload }) => store.dispatch(path, payload));

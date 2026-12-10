@@ -92,6 +92,7 @@ abstract class CBasePgWizardStep extends CWizardStep
 
 	public static function getNextTable()
 	{
+		/** @var \Bitrix\Main\DB\Connection $connection */
 		$connection = \Bitrix\Main\Application::getConnection();
 
 		$rs = $connection->query('SELECT * FROM b_perf_table ORDER BY ID LIMIT 1');
@@ -101,6 +102,7 @@ abstract class CBasePgWizardStep extends CWizardStep
 
 	public static function getTables()
 	{
+		/** @var \Bitrix\Main\DB\Connection $connection */
 		$connection = \Bitrix\Main\Application::getConnection();
 		$result = [];
 
@@ -115,6 +117,7 @@ abstract class CBasePgWizardStep extends CWizardStep
 
 	public static function MakeTables($next, $etime)
 	{
+		/** @var \Bitrix\Main\DB\Connection $connection */
 		$connection = \Bitrix\Main\Application::getConnection();
 		$helper = $connection->getSqlHelper();
 
@@ -202,6 +205,7 @@ abstract class CBasePgWizardStep extends CWizardStep
 class CPgCheckStep extends CBasePgWizardStep
 {
 	protected $modules = [];
+	protected $checkList = [];
 
 	public function InitStep()
 	{
@@ -235,6 +239,7 @@ class CPgCheckStep extends CBasePgWizardStep
 			'MESSAGE' => GetMessage('PGWIZ_REQUIRES_UTF8'),
 		];
 
+		/** @var \Bitrix\Main\DB\Connection $connection */
 		$connection = \Bitrix\Main\Application::getConnection();
 		if (is_a($connection, '\Bitrix\Main\DB\PgsqlConnection'))
 		{

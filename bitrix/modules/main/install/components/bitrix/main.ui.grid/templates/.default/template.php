@@ -23,11 +23,9 @@ Extension::load([
 	'popup',
 	'ui.a11y',
 	'ui',
-	'resize_observer',
 	'loader',
 	'ui.actionpanel',
 	'ui.dialogs.checkbox-list',
-	'ui.fonts.opensans',
 	'ui.buttons',
 	'ui.buttons.icons',
 	'dnd',
@@ -1004,6 +1002,19 @@ if (\Bitrix\Main\Grid\Context::isInternalRequest()) :
 		var Grid = BX.Main.gridManager.getById('<?=\CUtil::JSEscape($arParams["GRID_ID"])?>');
 		var messages = <?= Json::encode($arResult["MESSAGES"]) ?>;
 		var currentPage = '<?=\CUtil::JSEscape($arParams["CURRENT_PAGE"] ?? '')?>';
+		<?php
+			$columnsAllWithSections = $arResult['COLUMNS_ALL_WITH_SECTIONS'] ?? [];
+			$columnsAll = $arResult['COLUMNS_ALL'] ?? [];
+		?>
+		var columnsAll = <?= Json::encode($columnsAll) ?>;
+		var columnsAllWithSections = <?= Json::encode($columnsAllWithSections) ?>;
+		var checkboxListOptions = <?= Json::encode([
+			'sections' => array_values($arResult['HEADERS_SECTIONS'] ?? []),
+			'categories' => array_values($arResult['HEADERS_CATEGORIES'] ?? []),
+			'columnsWithSections' => $columnsAllWithSections,
+			'columns' => array_values($columnsAll),
+			'checked' => array_keys($arResult['COLUMNS']),
+		]) ?>;
 
 		Grid = Grid ? Grid.instance : null;
 
@@ -1013,11 +1024,19 @@ if (\Bitrix\Main\Grid\Context::isInternalRequest()) :
 			Grid.arParams.MESSAGES = messages;
 			Grid.arParams.CURRENT_PAGE = currentPage;
 
+			// The settings window is built from these once and then kept: without refreshing
+			// them it would keep showing the columns the page was first drawn with.
+			Grid.arParams.COLUMNS_ALL = columnsAll;
+			Grid.arParams.COLUMNS_ALL_WITH_SECTIONS = columnsAllWithSections;
+			Grid.arParams.CHECKBOX_LIST_OPTIONS = checkboxListOptions;
+
 			Object.keys(editableData).forEach(function(key) {
 				Grid.arParams.EDITABLE_DATA[key] = editableData[key];
 			});
 
-			BX.onCustomEvent(window, 'BX.Main.grid:paramsUpdated', []);
+			// The grid is passed on so that a page carrying several grids can tell whose
+			// params these are; the event itself stays where its listeners expect it.
+			BX.onCustomEvent(window, 'BX.Main.grid:paramsUpdated', [Grid]);
 		}
 	})();
 </script><?php
@@ -1033,6 +1052,7 @@ endif; ?>
 			'interface_grid_edit_mode_announce' => Loc::getMessage('interface_grid_edit_mode_announce'),
 			'interface_grid_row_actions' => Loc::getMessage('interface_grid_row_actions'),
 			'interface_grid_column_rename' => Loc::getMessage('interface_grid_column_rename'),
+			'interface_grid_columns_load_error' => Loc::getMessage('interface_grid_columns_load_error'),
 			'interface_grid_label_remove' => Loc::getMessage('interface_grid_label_remove'),
 		]) ?>);
 		BX(function() { BX.Main.dropdownManager.init(); });

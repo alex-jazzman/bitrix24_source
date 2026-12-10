@@ -21,6 +21,7 @@ return [
 		'main.core.events',
 		'main.popup',
 		'ui.analytics',
+		'ui.buttons',
 		'ui.dialogs.messagebox',
 	],
 	'skip_core' => false,

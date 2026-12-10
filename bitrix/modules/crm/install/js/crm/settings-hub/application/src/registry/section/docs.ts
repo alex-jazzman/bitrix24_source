@@ -24,6 +24,12 @@ import {
 import {
 	registration as numeratorQuotesRegistration,
 } from '../../setting/docs/numerator-quotes';
+import { registration as quoteDaysBeforeCloseRegistration } from '../../setting/docs/quote-days-before-close';
+import {
+	registration as smartInvoiceDaysBeforeCloseRegistration,
+} from '../../setting/docs/smart-invoice-days-before-close';
+import { registration as legacyInvoiceRegistration } from '../../setting/docs/legacy-invoice';
+import { registration as publicInvoiceSignatureRegistration } from '../../setting/docs/public-invoice-signature';
 import { type SettingsSectionRegistration } from '../../model/types';
 
 function getMessage(key: string): string
@@ -36,6 +42,17 @@ export const docsSection: SettingsSectionRegistration = {
 	title: getMessage('CRM_SETTINGS_HUB_SECTION_DOCS_TITLE'),
 	type: 'settings-group',
 	blocks: [
+		{
+			id: 'invoices_and_quotes',
+			title: getMessage('CRM_SETTINGS_HUB_BLOCK_INVOICES_AND_QUOTES_TITLE'),
+			icon: 'o-invoice',
+			settings: [
+				quoteDaysBeforeCloseRegistration,
+				smartInvoiceDaysBeforeCloseRegistration,
+				legacyInvoiceRegistration,
+				publicInvoiceSignatureRegistration,
+			],
+		},
 		{
 			id: 'payment',
 			title: getMessage('CRM_SETTINGS_HUB_BLOCK_PAYMENT_TITLE'),

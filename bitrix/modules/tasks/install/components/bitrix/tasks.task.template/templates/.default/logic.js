@@ -56,6 +56,8 @@ BX.namespace('Tasks.Component');
 				BX.Tasks.Util.hintManager.bindHelp(this.scope());
 
 				this.bindNestedControls();
+				BX.bind(this.scope(), 'input', this.onDeadlineInputChange.bind(this));
+				BX.bind(this.scope(), 'change', this.onDeadlineInputChange.bind(this));
 
 				// show alert on ajax errors
 				BX.addCustomEvent("TaskAjaxError", function(errors)
@@ -74,6 +76,27 @@ BX.namespace('Tasks.Component');
 
 					BX('checklistAnalyticsData').value = Object.keys(this.analyticsData).join(',');
 				}.bind(this));
+			},
+
+			onDeadlineInputChange: function(event)
+			{
+				var input = event.target;
+				if (!input || input.disabled || input.readOnly)
+				{
+					return;
+				}
+
+				var isDeadline = BX.hasClass(input, 'js-id-dateplanmanager-display')
+					&& this.control('deadline').contains(input);
+				if (isDeadline || BX.hasClass(input, 'js-id-regular-deadline'))
+				{
+					var deadlineType = this.control('deadline-type');
+					if (deadlineType)
+					{
+						deadlineType.disabled = true;
+						deadlineType.value = '';
+					}
+				}
 			},
 
 			toggleReplicationLock: function(way)

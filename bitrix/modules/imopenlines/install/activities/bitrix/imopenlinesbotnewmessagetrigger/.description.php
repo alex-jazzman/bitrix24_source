@@ -50,6 +50,10 @@ $arActivityDescription = (new ActivityDescription(
 			'NAME' => Loc::getMessage('IMOL_BOT_NEW_MESSAGE_TRIGGER_RETURN_CHAT_ID_NAME'),
 			'TYPE' => FieldType::STRING,
 		],
+		'configId' => [
+			'NAME' => Loc::getMessage('IMOL_BOT_NEW_MESSAGE_TRIGGER_RETURN_CONFIG_ID_NAME'),
+			'TYPE' => FieldType::INT,
+		],
 		'actualBotId' => [
 			'NAME' => Loc::getMessage('IMOL_BOT_NEW_MESSAGE_TRIGGER_RETURN_ACTUAL_BOT_ID_NAME'),
 			'TYPE' => FieldType::INT,
@@ -89,6 +93,11 @@ $arActivityDescription = (new ActivityDescription(
 		'isFirstMessage' => [
 			'NAME' => Loc::getMessage('IMOL_BOT_NEW_MESSAGE_TRIGGER_RETURN_IS_FIRST_MESSAGE_NAME'),
 			'TYPE' => FieldType::BOOL,
+		],
+		'EventDateTime' => [
+			'Name' => Loc::getMessage('IMOL_BOT_NEW_MESSAGE_TRIGGER_RETURN_EVENT_DATE_TIME_NAME') ?? '',
+			'Type' => FieldType::DATETIME,
+			'Default' => null,
 		],
 	])
 	->setGroups([

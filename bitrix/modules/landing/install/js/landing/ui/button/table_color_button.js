@@ -19,6 +19,7 @@
 		this.id = id;
 		this.options = options;
 		this.textNode = textNode;
+		this.backgroundColorChangeTimeout = null;
 		if (this.id !== 'tableBgColor')
 		{
 			BX.Dom.addClass(this.layout, 'landing-ui-button-editor-action-color');
@@ -106,9 +107,27 @@
 				this.applyColorInTableCells(color);
 			}
 
-			if (this.id === 'tableBgColor')
+			if (this.id === 'tableBgColor' && this.applyBgInTableCells(color))
 			{
-				this.applyBgInTableCells(color);
+				this.scheduleBackgroundColorChange();
+			}
+		},
+
+		scheduleBackgroundColorChange()
+		{
+			clearTimeout(this.backgroundColorChangeTimeout);
+			this.backgroundColorChangeTimeout = setTimeout(() => {
+				this.flushBackgroundColorChange();
+			}, 300);
+		},
+
+		flushBackgroundColorChange()
+		{
+			if (this.backgroundColorChangeTimeout)
+			{
+				clearTimeout(this.backgroundColorChangeTimeout);
+				this.backgroundColorChangeTimeout = null;
+				this.textNode.onChange(true);
 			}
 		},
 
@@ -125,6 +144,7 @@
 
 		onPopupClose()
 		{
+			this.flushBackgroundColorChange();
 			BX.Landing.UI.Panel.EditorPanel.getInstance().disableSimpleScrollMode();
 		},
 
@@ -164,6 +184,7 @@
 		 */
 		applyBgInTableCells(color)
 		{
+			let hasChanges = false;
 			const setTd = [...this.options.setTd];
 			setTd.forEach((td) => {
 				if (
@@ -173,13 +194,19 @@
 					&& !BX.Dom.hasClass(td, 'landing-table-th-select-all')
 				)
 				{
+					const previousColor = td.style.backgroundColor;
 					BX.Dom.style(td, 'background-color', color);
+					hasChanges = hasChanges || previousColor !== td.style.backgroundColor;
 				}
 			});
 			if (this.options.target === 'table')
 			{
+				const previousColor = this.options.table.getAttribute('bg-color');
 				this.options.table.setAttribute('bg-color', color);
+				hasChanges = hasChanges || previousColor !== this.options.table.getAttribute('bg-color');
 			}
+
+			return hasChanges;
 		},
 
 		/**

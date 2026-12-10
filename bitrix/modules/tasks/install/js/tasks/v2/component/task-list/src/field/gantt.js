@@ -59,11 +59,38 @@ export const Gantt = {
 				finish_finish: 'TASKS_V2_GANTT_FINISH_FINISH',
 			}[this.type]);
 		},
+		typeAriaLabel(): string
+		{
+			return this.loc('TASKS_V2_TASK_LINE_GANTT_TYPE_ARIA_LABEL', {
+				'#VALUE#': this.typeTitle,
+			});
+		},
+		ganttMenuId(): string
+		{
+			return `tasks-v2-task-list-gantt-type-menu-${this.taskId}`;
+		},
 	},
 	template: `
-		<HoverPill textOnly noOffset ref="type" @click="isMenuShown = true">
+		<!-- aria-expanded stays false: the menu stamps the open state itself and writes this value back on close. -->
+		<HoverPill
+			textOnly
+			noOffset
+			ref="type"
+			:data-testid="'tasks-task-list-gantt-' + taskId"
+			:triggerTestId="'tasks-task-list-gantt-type-btn-' + taskId"
+			:ariaLabel="typeAriaLabel"
+			ariaHaspopup="menu"
+			:ariaExpanded="false"
+			@click="isMenuShown = true"
+		>
 			<TextMd>{{ typeTitle }}</TextMd>
 		</HoverPill>
-		<GanttMenu v-if="isMenuShown" v-model:type="type" :bindElement="$refs.type.$el" @close="isMenuShown = false"/>
+		<GanttMenu
+			v-if="isMenuShown"
+			v-model:type="type"
+			:id="ganttMenuId"
+			:bindElement="$refs.type.getTriggerElement()"
+			@close="isMenuShown = false"
+		/>
 	`,
 };

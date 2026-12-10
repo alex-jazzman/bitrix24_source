@@ -9,6 +9,7 @@ final class NodeCatalogLayout
 	private const ORDER = [
 		'starter' => [
 			['ScheduledTrigger'],
+			['AutomationManualStartTrigger'],
 			['CrmEntityCreateTrigger', 'LEAD'],
 			['CrmEntityCreateTrigger', 'DEAL'],
 			['CrmEntityCreateTrigger', 'CONTACT'],
@@ -77,6 +78,7 @@ final class NodeCatalogLayout
 			['AbsenceLeaveSickTrigger'],
 			['AbsenceVacationTrigger'],
 			['NewEmployeeTrigger'],
+			['StructurePositionChangedTrigger'],
 			['CrmAutomationTrigger', 'automation_TASK_STATUS'],
 			['TasksExpiredTrigger'],
 			['BookingCreatedTrigger'],
@@ -85,6 +87,7 @@ final class NodeCatalogLayout
 			['BookingCanceledTrigger'],
 		],
 		'booking' => [
+			['BookingComplexActivity'],
 			['BookingCreatedTrigger'],
 			['BookingUpdatedTrigger'],
 			['BookingStatusChangedTrigger'],
@@ -93,7 +96,6 @@ final class NodeCatalogLayout
 			['BookingAiCallTrigger', 'booking_ai_call_reminder'],
 			['BookingAiCallTrigger', 'booking_ai_call_delayed'],
 			['BookingAiCallTrigger', 'booking_ai_call_cancellation'],
-			['BookingComplexActivity'],
 			['BookingAddActivity'],
 			['BookingUpdateActivity'],
 			['BookingSetStatusActivity'],
@@ -214,6 +216,7 @@ final class NodeCatalogLayout
 		],
 		'hr' => [
 			['NewEmployeeTrigger'],
+			['StructurePositionChangedTrigger'],
 			['StartWorkTimeTrigger'],
 			['StopWorkTimeTrigger'],
 			['SaveDayPlanActivity'],
@@ -228,6 +231,7 @@ final class NodeCatalogLayout
 		],
 		'team_management' => [
 			['NewEmployeeTrigger'],
+			['StructurePositionChangedTrigger'],
 			['SaveDayPlanActivity'],
 			['GetReportActivity'],
 			['SaveReportActivity'],
@@ -268,6 +272,8 @@ final class NodeCatalogLayout
 		],
 		'workflow' => [
 			['EmptyBlockActivity', 'FRAME'],
+			['PoolNode'],
+			['CommentNode'],
 			['SetupTemplateActivity'],
 			['IfElseBranchActivity'],
 			['SwitchNode'],
@@ -288,6 +294,16 @@ final class NodeCatalogLayout
 			['SetStateNode'],
 			['HandleExternalEventActivity'],
 			['DelayActivity'],
+		],
+		'process_control' => [
+			['ProcessPublishedTrigger'],
+			['ProcessCompletedTrigger'],
+			['ProcessErrorTrigger'],
+			['ProcessStoppedTrigger'],
+			['ProcessStartedTrigger'],
+			['ProcessStallTrigger'],
+			['ProcessRunTooLongTrigger'],
+			['ProcessTaskUnansweredTrigger'],
 		],
 		'storage' => [
 			['CreateStorageNode'],

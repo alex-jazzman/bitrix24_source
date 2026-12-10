@@ -89,6 +89,7 @@ $workflowIdInt = (int)$arResult['WORKFLOW']['ID_INT'];
 			'PERMISSION' => 'M',
 			'NAME_TEMPLATE' => $arResult['NAME_TEMPLATE'],
 			'SKIP_USER_READ' => 'Y',
+			'SHOW_POST_FORM' => $arResult['SHOW_POST_FORM'],
 		],
 		null,
 		['HIDE_ICONS' => 'Y']

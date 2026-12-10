@@ -1,5 +1,8 @@
-import {Dom, Tag, Text, Type} from "main.core";
+import {Dom, Event, Tag, Text, Type} from "main.core";
+import {EventEmitter} from "main.core.events";
 import TabManager from "../tab/manager";
+
+const EDITOR_CANCEL_EVENTS = ['BX.UI.EntityEditor:onCancel', 'BX.Crm.EntityEditor:onCancel'];
 
 export class BaseCard
 {
@@ -12,6 +15,7 @@ export class BaseCard
 
 		this.initializeTabManager();
 		this.checkFadeOverlay();
+		this.subscribeToEscapeCancel();
 	}
 
 	initializeTabManager()
@@ -36,5 +40,66 @@ export class BaseCard
 				this.overlay.style.top = this.overlay.style.left = this.overlay.style.right = '-15px';
 			}
 		}
+	}
+
+	/**
+	 * An always visible tool panel of the editor takes Esc for cancelling the changes and keeps it
+	 * from the slider even when there is nothing to cancel. Then Esc closes the slider.
+	 */
+	subscribeToEscapeCancel()
+	{
+		this.isEscapePressed = false;
+		Event.bind(window, 'keydown', (event: KeyboardEvent) => {
+			if (event.key !== 'Escape')
+			{
+				return;
+			}
+
+			this.isEscapePressed = true;
+			setTimeout(() => {
+				this.isEscapePressed = false;
+			});
+		}, { capture: true });
+
+		EDITOR_CANCEL_EVENTS.forEach((eventName) => {
+			EventEmitter.subscribe(eventName, (event) => {
+				const [editor, eventArgs] = event.getCompatData();
+				this.closeSliderOnEscapeCancel(editor, eventArgs);
+			});
+		});
+	}
+
+	closeSliderOnEscapeCancel(editor, eventArgs): boolean
+	{
+		if (!this.isEscapePressed || !Type.isObject(eventArgs) || !this.isNothingToCancel(editor))
+		{
+			return false;
+		}
+
+		const slider = top.BX?.SidePanel?.Instance?.getSliderByWindow(window);
+		if (!slider || !slider.isOpen() || !slider.canCloseByEsc())
+		{
+			return false;
+		}
+
+		eventArgs.cancel = true;
+		slider.close();
+
+		return true;
+	}
+
+	isNothingToCancel(editor): boolean
+	{
+		const editorContainer = Type.isFunction(editor?.getContainer) ? editor.getContainer() : null;
+		if (Type.isDomNode(this.container) && Type.isDomNode(editorContainer) && !this.container.contains(editorContainer))
+		{
+			return false;
+		}
+
+		return Type.isFunction(editor?.isToolPanelAlwaysVisible)
+			&& editor.isToolPanelAlwaysVisible()
+			&& !editor.hasChangedControls()
+			&& !editor.hasChangedControllers()
+		;
 	}
 }

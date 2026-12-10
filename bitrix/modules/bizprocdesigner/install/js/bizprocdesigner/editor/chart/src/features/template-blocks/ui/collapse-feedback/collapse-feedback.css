@@ -1,0 +1,23 @@
+.bizprocdesigner-template-block-collapse-feedback {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-template-block-collapse-feedback > [aria-hidden] {
+	flex-shrink: 0;
+}
+
+.bizprocdesigner-template-block-collapse-feedback__summary {
+	font-size: var(--ui-font-size-sm);
+	font-weight: var(--ui-font-weight-normal);
+}
+
+.bizprocdesigner-template-block-collapse-feedback__title {
+	font-size: var(--ui-font-size-lg);
+	font-weight: var(--ui-font-weight-semi-bold);
+}
+
+.bizprocdesigner-template-block-collapse-feedback__count {
+	font-weight: var(--ui-font-weight-semi-bold);
+}

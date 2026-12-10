@@ -1,202 +1,553 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Vote = this.BX.Vote || {};
-(function (exports,main_core,ui_notification,vote_application) {
+(function (exports, main_core, ui_notification, vote_application, vote_lib_deadline, vote_store_vote) {
 	'use strict';
 
 	const BackendModuleId = 'im';
 	const BackendEntityType = 'Bitrix\\Vote\\Attachment\\ImMessageConnector';
-	var _app = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("app");
-	var _load = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("load");
-	var _notifyAjaxError = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("notifyAjaxError");
-	var _getManyVotes = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("getManyVotes");
-	var _setLoading = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("setLoading");
-	var _sendVoteStopRequest = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("sendVoteStopRequest");
-	var _sendVoteRevokeRequest = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("sendVoteRevokeRequest");
-	var _sendBackendVote = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("sendBackendVote");
-	var _getEntityParams = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("getEntityParams");
-	var _updateStore = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("updateStore");
+	const LifecycleActionName = Object.freeze({
+		stop: 'stop',
+		resume: 'resume'
+	});
+
+	// The server has decided on these: the same operation is not sent again, a new action takes a new one.
+	const SETTLING_ERROR_CODES = new Set(['ACCESS_DENIED', 'DEADLINE_INVALID', 'POLL_CYCLE_CONFLICT', 'POLL_LIFECYCLE_DISABLED', 'POLL_OPERATION_CONFLICT', 'POLL_OPERATION_INVALID', 'POLL_STATE_CONFLICT']);
+	const RELOADING_ERROR_CODES = new Set(['POLL_CYCLE_CONFLICT', 'POLL_LIFECYCLE_DISABLED', 'POLL_STATE_CONFLICT']);
+	const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
+	const PENDING_ERROR_CODE = 'POLL_OPERATION_PENDING';
+	const DEADLINE_INVALID_ERROR_CODE = 'DEADLINE_INVALID';
+	const UNAVAILABLE_ERROR_CODE = 'POLL_LIFECYCLE_DISABLED';
 	class ImVoteService {
-	  static init() {
-	    return ImVoteService.getInstance();
-	  }
-	  static getInstance() {
-	    if (!ImVoteService.instance) {
-	      ImVoteService.instance = new ImVoteService();
-	    }
-	    return ImVoteService.instance;
-	  }
-	  constructor() {
-	    Object.defineProperty(this, _updateStore, {
-	      value: _updateStore2
-	    });
-	    Object.defineProperty(this, _getEntityParams, {
-	      value: _getEntityParams2
-	    });
-	    Object.defineProperty(this, _sendBackendVote, {
-	      value: _sendBackendVote2
-	    });
-	    Object.defineProperty(this, _sendVoteRevokeRequest, {
-	      value: _sendVoteRevokeRequest2
-	    });
-	    Object.defineProperty(this, _sendVoteStopRequest, {
-	      value: _sendVoteStopRequest2
-	    });
-	    Object.defineProperty(this, _setLoading, {
-	      value: _setLoading2
-	    });
-	    Object.defineProperty(this, _getManyVotes, {
-	      value: _getManyVotes2
-	    });
-	    Object.defineProperty(this, _notifyAjaxError, {
-	      value: _notifyAjaxError2
-	    });
-	    Object.defineProperty(this, _load, {
-	      value: _load2
-	    });
-	    Object.defineProperty(this, _app, {
-	      writable: true,
-	      value: null
-	    });
-	    babelHelpers.classPrivateFieldLooseBase(this, _app)[_app] = vote_application.VoteApplication.init();
-	    babelHelpers.classPrivateFieldLooseBase(this, _app)[_app].subscribe('loadVotes', ({
-	      data
-	    }) => {
-	      const {
-	        entityIds,
-	        voteIds
-	      } = data;
-	      babelHelpers.classPrivateFieldLooseBase(this, _load)[_load](entityIds, voteIds);
-	    });
-	  }
-	  async sendVote(ballot, voteId, entityId) {
-	    babelHelpers.classPrivateFieldLooseBase(this, _setLoading)[_setLoading]([voteId], true);
-	    try {
-	      var _response$data;
-	      const response = await babelHelpers.classPrivateFieldLooseBase(this, _sendBackendVote)[_sendBackendVote](ballot, entityId);
-	      if (!(response != null && (_response$data = response.data) != null && _response$data.attach)) {
-	        babelHelpers.classPrivateFieldLooseBase(this, _setLoading)[_setLoading]([voteId], false);
-	        return;
-	      }
-	      babelHelpers.classPrivateFieldLooseBase(this, _updateStore)[_updateStore](response.data.attach);
-	    } catch (ex) {
-	      babelHelpers.classPrivateFieldLooseBase(this, _setLoading)[_setLoading]([voteId], false);
-	      throw ex;
-	    }
-	  }
-	  async revokeVote(entityId, voteId) {
-	    babelHelpers.classPrivateFieldLooseBase(this, _setLoading)[_setLoading]([voteId], true);
-	    try {
-	      var _response$data2;
-	      const response = await babelHelpers.classPrivateFieldLooseBase(this, _sendVoteRevokeRequest)[_sendVoteRevokeRequest](entityId);
-	      babelHelpers.classPrivateFieldLooseBase(this, _updateStore)[_updateStore](response == null ? void 0 : (_response$data2 = response.data) == null ? void 0 : _response$data2.attach);
-	      return true;
-	    } catch (response) {
-	      babelHelpers.classPrivateFieldLooseBase(this, _setLoading)[_setLoading]([voteId], false);
-	      console.error(response.errors[0].code);
-	      throw response;
-	    }
-	  }
-	  completeVote(entityId) {
-	    return new Promise((resolve, reject) => {
-	      babelHelpers.classPrivateFieldLooseBase(this, _sendVoteStopRequest)[_sendVoteStopRequest](entityId).then(() => {
-	        resolve(true);
-	      }).catch(response => {
-	        console.error(response.errors[0].code);
-	        reject(response);
-	      });
-	    });
-	  }
-	}
-	async function _load2(entityIds, voteIds) {
-	  try {
-	    var _response$data3;
-	    const response = await babelHelpers.classPrivateFieldLooseBase(this, _getManyVotes)[_getManyVotes](entityIds);
-	    if (!(response != null && (_response$data3 = response.data) != null && _response$data3.items)) {
-	      babelHelpers.classPrivateFieldLooseBase(this, _setLoading)[_setLoading](voteIds, false);
-	      return;
-	    }
-	    response.data.items.forEach(item => {
-	      babelHelpers.classPrivateFieldLooseBase(this, _updateStore)[_updateStore](item);
-	    });
-	  } catch (ex) {
-	    babelHelpers.classPrivateFieldLooseBase(this, _app)[_app].handleLoadError(entityIds);
-	    babelHelpers.classPrivateFieldLooseBase(this, _notifyAjaxError)[_notifyAjaxError](ex);
-	    babelHelpers.classPrivateFieldLooseBase(this, _setLoading)[_setLoading](voteIds, false);
-	  }
-	}
-	function _notifyAjaxError2(ex) {
-	  if (main_core.Type.isObject(ex) && main_core.Type.isArrayFilled(ex.errors)) {
-	    var _ex$errors$0$message, _ex$errors$;
-	    const content = (_ex$errors$0$message = ex == null ? void 0 : (_ex$errors$ = ex.errors[0]) == null ? void 0 : _ex$errors$.message) != null ? _ex$errors$0$message : 'Unexpected error';
-	    ui_notification.UI.Notification.Center.notify({
-	      content,
-	      autoHideDelay: 4000
-	    });
-	  } else {
-	    console.error(ex);
-	  }
-	}
-	function _getManyVotes2(entityIds) {
-	  return main_core.ajax.runAction('vote.AttachedVote.getMany', {
-	    data: {
-	      ...babelHelpers.classPrivateFieldLooseBase(this, _getEntityParams)[_getEntityParams](),
-	      entityIds
-	    }
-	  });
-	}
-	function _setLoading2(voteIds, isLoading) {
-	  voteIds.forEach(voteId => {
-	    babelHelpers.classPrivateFieldLooseBase(this, _app)[_app].getStore().dispatch('vote/setLoadingStatus', {
-	      isLoading,
-	      voteId
-	    });
-	  });
-	}
-	function _sendVoteStopRequest2(entityId) {
-	  return main_core.ajax.runAction('vote.AttachedVote.stop', {
-	    data: {
-	      ...babelHelpers.classPrivateFieldLooseBase(this, _getEntityParams)[_getEntityParams](),
-	      entityId
-	    }
-	  });
-	}
-	function _sendVoteRevokeRequest2(entityId) {
-	  return main_core.ajax.runAction('vote.AttachedVote.recall', {
-	    data: {
-	      ...babelHelpers.classPrivateFieldLooseBase(this, _getEntityParams)[_getEntityParams](),
-	      entityId
-	    }
-	  });
-	}
-	function _sendBackendVote2(ballot, entityId) {
-	  return main_core.ajax.runAction('vote.AttachedVote.vote', {
-	    data: {
-	      ...babelHelpers.classPrivateFieldLooseBase(this, _getEntityParams)[_getEntityParams](),
-	      entityId,
-	      ballot
-	    }
-	  });
-	}
-	function _getEntityParams2() {
-	  return {
-	    moduleId: BackendModuleId,
-	    entityType: BackendEntityType
-	  };
-	}
-	function _updateStore2(payload) {
-	  if (!payload) {
-	    return;
-	  }
-	  babelHelpers.classPrivateFieldLooseBase(this, _app)[_app].getStore().dispatch('vote/setCurrentUserVotes', payload.userAnswerMap);
-	  babelHelpers.classPrivateFieldLooseBase(this, _app)[_app].getStore().dispatch('vote/addVote', payload);
-	  babelHelpers.classPrivateFieldLooseBase(this, _app)[_app].getStore().dispatch('vote/addQuestion', payload.QUESTIONS);
-	  babelHelpers.classPrivateFieldLooseBase(this, _app)[_app].getStore().dispatch('vote/addAnswer', payload.QUESTIONS);
+		#app = null;
+		#requestSequence = 0;
+		#unversionedReloads = new Set();
+		#pendingOperations = new Map();
+		#sendingOperations = new Map();
+		#confirmedOperationIds = new Set();
+		#unknownOutcomeIds = new Set();
+		#reconciledRevisions = new Map();
+		static init() {
+			return ImVoteService.getInstance();
+		}
+		static getInstance() {
+			if (!ImVoteService.instance) {
+				ImVoteService.instance = new ImVoteService();
+			}
+			return ImVoteService.instance;
+		}
+		constructor() {
+			this.#app = vote_application.VoteApplication.init();
+			// The application waits for the read to end: a poll has one read of its card on the way.
+			this.#app.subscribe('loadVotes', ({
+				data
+			}) => {
+				const {
+					entityIds,
+					voteIds,
+					isReload = false
+				} = data;
+				return this.#load(entityIds, voteIds, isReload);
+			});
+		}
+		async #load(entityIds, voteIds, isReload = false) {
+			const tickets = new Map();
+			voteIds.forEach(voteId => {
+				tickets.set(Number(voteId), this.#createTicket(voteId));
+			});
+			const fallbackTicket = {
+				requestEpoch: 0,
+				requestId: this.#nextRequestId()
+			};
+			try {
+				const response = await this.#getManyVotes(entityIds, isReload);
+				if (!response?.data?.items) {
+					this.#setLoading(voteIds, false);
+					return;
+				}
+				await Promise.all(response.data.items.map(item => {
+					const ticket = tickets.get(Number(item?.VOTE_ID)) ?? fallbackTicket;
+					return this.#updateStore(item, ticket, vote_store_vote.SnapshotKind.read);
+				}));
+			} catch (ex) {
+				// The application repeats a failed reload for the pulls it has taken over.
+				if (isReload) {
+					throw ex;
+				}
+				this.#app.handleLoadError(entityIds);
+				this.#notifyAjaxError(ex);
+				this.#setLoading(voteIds, false);
+			}
+		}
+		recordAuthorResultView(entityId) {
+			return main_core.ajax.runAction('vote.AttachedVote.recordAuthorResultView', {
+				data: {
+					...this.#getEntityParams(),
+					entityId
+				}
+			});
+		}
+		async reloadVote(entityId, voteId) {
+			this.#setLoading([voteId], true);
+			try {
+				const response = await this.#getManyVotes([entityId]);
+				const item = response?.data?.items?.find(attach => {
+					return Number(attach.voteId ?? attach.VOTE_ID) === Number(voteId);
+				});
+				if (!item) {
+					return false;
+				}
+				this.#updateStore(item);
+				return true;
+			} catch {
+				return false;
+			} finally {
+				this.#setLoading([voteId], false);
+			}
+		}
+		#notifyAjaxError(ex) {
+			if (main_core.Type.isObject(ex) && main_core.Type.isArrayFilled(ex.errors)) {
+				const content = ex?.errors[0]?.message ?? 'Unexpected error';
+				ui_notification.UI.Notification.Center.notify({
+					content,
+					autoHideDelay: 4000
+				});
+			} else {
+				console.error(ex);
+			}
+		}
+
+		// A reload ends its request by the time the application stops waiting for it: no read is left hanging.
+		#getManyVotes(entityIds, isReload = false) {
+			const config = {
+				data: {
+					...this.#getEntityParams(),
+					entityIds
+				}
+			};
+			if (isReload) {
+				config.timeout = vote_application.SNAPSHOT_READ_TIMEOUT_MS / 1000;
+			}
+			return main_core.ajax.runAction('vote.AttachedVote.getMany', config);
+		}
+		#setLoading(voteIds, isLoading) {
+			voteIds.forEach(voteId => {
+				this.#app.getStore().dispatch('vote/setLoadingStatus', {
+					isLoading,
+					voteId
+				});
+			});
+		}
+		async sendVote(ballot, voteId, entityId, message = {}) {
+			this.#setLoading([voteId], true);
+			const expectedCycleVersion = this.#getCycleVersion(voteId);
+			this.#invalidateReads(voteId);
+			const ticket = this.#createTicket(voteId);
+			try {
+				const response = await this.#sendBackendVote(ballot, entityId, message, expectedCycleVersion);
+				if (!response?.data?.attach) {
+					this.#setLoading([voteId], false);
+					return;
+				}
+				await this.#applyMutationSnapshot(response.data.attach, ticket, voteId);
+			} catch (ex) {
+				this.#setLoading([voteId], false);
+				await this.#applyErrorSnapshot(ex, ticket);
+				throw ex;
+			}
+		}
+		async revokeVote(entityId, voteId) {
+			this.#setLoading([voteId], true);
+			const expectedCycleVersion = this.#getCycleVersion(voteId);
+			this.#invalidateReads(voteId);
+			const ticket = this.#createTicket(voteId);
+			try {
+				const response = await this.#sendVoteRevokeRequest(entityId, expectedCycleVersion);
+				if (response?.data?.attach) {
+					await this.#applyMutationSnapshot(response.data.attach, ticket, voteId);
+				}
+				return true;
+			} catch (response) {
+				this.#setLoading([voteId], false);
+				await this.#applyErrorSnapshot(response, ticket);
+				console.error(response.errors[0].code);
+				throw response;
+			}
+		}
+
+		// The request of the old clients: neither an operation nor a cycle are sent.
+		completeVote(entityId) {
+			const voteId = this.#findVoteId(entityId);
+			const ticket = this.#createTicket(voteId);
+			return new Promise((resolve, reject) => {
+				this.#sendVoteStopRequest(entityId).then(async response => {
+					if (response?.data?.attach) {
+						await this.#applyMutationSnapshot(response.data.attach, ticket, voteId);
+					}
+					resolve(response?.data?.isStoppedByDeadline !== true);
+				}).catch(response => {
+					console.error(response.errors[0].code);
+					reject(response);
+				});
+			});
+		}
+		stopVote(entityId, voteId) {
+			return this.#startOperation(LifecycleActionName.stop, entityId, Number(voteId), null);
+		}
+		resumeVote(entityId, voteId, choice) {
+			return this.#startOperation(LifecycleActionName.resume, entityId, Number(voteId), choice);
+		}
+
+		// Sends the unresolved operation again with all its tokens: the server replays it if it has been done.
+		retryOperation(entityId) {
+			const pending = this.#pendingOperations.get(entityId);
+			if (!pending) {
+				return Promise.reject(this.#createLifecycleError([{
+					code: PENDING_ERROR_CODE
+				}], false, null));
+			}
+			return this.#sendOperation(pending);
+		}
+
+		// An operation of an unknown outcome, outdated by a new cycle or mode, is checked by the same request once
+		// per revision of the card: the server replays or refuses it, a new operation is never made of it.
+		// While the card is in the old mode nothing is sent: the check waits for the mode to be on again.
+		reconcileOperation(entityId) {
+			const pending = this.#pendingOperations.get(entityId);
+			if (!pending || !this.#unknownOutcomeIds.has(pending.operationId) || !this.#isSuperseded(pending) || this.#sendingOperations.has(entityId) || this.#app.getStore().getters['vote/getRevision'](pending.voteId)?.lifecycleEnabled !== true) {
+				return null;
+			}
+			const revisionKey = this.#getRevisionKey(pending.voteId);
+			if (this.#reconciledRevisions.get(pending.operationId) === revisionKey) {
+				return null;
+			}
+			this.#reconciledRevisions.set(pending.operationId, revisionKey);
+			return this.#sendOperation(pending);
+		}
+		getPendingOperation(entityId) {
+			const pending = this.#pendingOperations.get(entityId);
+			return pending ? this.#describePending(pending) : null;
+		}
+		#startOperation(action, entityId, voteId, choice) {
+			const pending = this.#pendingOperations.get(entityId);
+			if (pending && !this.#isSuperseded(pending)) {
+				if (this.#isSameIntent(pending, action, choice)) {
+					return this.#sendOperation(pending);
+				}
+				return Promise.reject(this.#createLifecycleError([{
+					code: PENDING_ERROR_CODE
+				}], false, this.#describePending(pending)));
+			}
+
+			// A new operation needs the cycle of a card in the new mode; it never falls back to the old request.
+			const revision = this.#app.getStore().getters['vote/getRevision'](voteId);
+			const expectedCycleVersion = this.#getCycleVersion(voteId);
+			if (!main_core.Type.isNumber(expectedCycleVersion) || revision.lifecycleEnabled !== true) {
+				return Promise.reject(this.#createLifecycleError([{
+					code: UNAVAILABLE_ERROR_CODE
+				}], false, null));
+			}
+			const deadline = action === LifecycleActionName.resume ? this.#calculateResumeDeadline(choice) : null;
+			if (deadline === undefined) {
+				return Promise.reject(this.#createLifecycleError([{
+					code: DEADLINE_INVALID_ERROR_CODE
+				}], false, null));
+			}
+			const operation = {
+				operationId: this.#createOperationId(),
+				expectedCycleVersion,
+				action,
+				deadline,
+				deadlineType: choice?.type ?? null,
+				customDate: choice?.type === vote_lib_deadline.DeadlineType.custom ? new Date(choice.customDate.getTime()) : null,
+				requestEpoch: this.#app.getStore().getters['vote/getRequestEpoch'](voteId),
+				lifecycleEnabled: revision.lifecycleEnabled,
+				entityId,
+				voteId
+			};
+			this.#pendingOperations.set(entityId, operation);
+			return this.#sendOperation(operation);
+		}
+
+		// The absolute moment is fixed once, when the author confirms the choice; undefined marks an invalid choice.
+		#calculateResumeDeadline(choice) {
+			const now = new Date();
+			const date = vote_lib_deadline.calculateDeadline(choice.type, now, choice.customDate ?? null);
+			const isKnownType = Object.values(vote_lib_deadline.DeadlineType).includes(choice.type);
+			if (!isKnownType || choice.type === vote_lib_deadline.DeadlineType.custom && !vote_lib_deadline.isCustomDeadlineValid(date, now)) {
+				return undefined;
+			}
+			return date ? vote_lib_deadline.toRfc3339(date) : null;
+		}
+		#isSameIntent(pending, action, choice) {
+			if (pending.action !== action) {
+				return false;
+			}
+			if (action !== LifecycleActionName.resume) {
+				return true;
+			}
+			if (pending.deadlineType !== choice?.type) {
+				return false;
+			}
+			return choice.type !== vote_lib_deadline.DeadlineType.custom || main_core.Type.isDate(choice.customDate) && choice.customDate.getTime() === pending.customDate?.getTime();
+		}
+
+		// A new cycle or mode of the card outdates the operation: it is only checked against the journal then.
+		#isSuperseded(pending) {
+			const revision = this.#app.getStore().getters['vote/getRevision'](pending.voteId);
+			if (!main_core.Type.isNumber(revision?.cycleVersion)) {
+				return false;
+			}
+			return revision.cycleVersion !== pending.expectedCycleVersion || pending.lifecycleEnabled !== null && revision.lifecycleEnabled !== pending.lifecycleEnabled;
+		}
+		#getRevisionKey(voteId) {
+			const revision = this.#app.getStore().getters['vote/getRevision'](voteId);
+			return `${revision?.cycleVersion}:${revision?.stateVersion}:${revision?.lifecycleEnabled}`;
+		}
+		#describePending(pending) {
+			return {
+				operationId: pending.operationId,
+				expectedCycleVersion: pending.expectedCycleVersion,
+				action: pending.action,
+				deadline: pending.deadline,
+				deadlineType: pending.deadlineType,
+				customDate: pending.customDate ? new Date(pending.customDate.getTime()) : null,
+				requestEpoch: pending.requestEpoch,
+				lifecycleEnabled: pending.lifecycleEnabled,
+				isOutcomeUnknown: this.#unknownOutcomeIds.has(pending.operationId),
+				isSuperseded: this.#isSuperseded(pending)
+			};
+		}
+
+		// A busy operation is not sent twice: the callers that join it get no confirmation of their own.
+		// Another operation of the poll on the way is waited for, so that each one gets its own outcome.
+		#sendOperation(pending) {
+			const sending = this.#sendingOperations.get(pending.entityId);
+			if (sending?.operationId === pending.operationId) {
+				return sending.request.then(result => ({
+					...result,
+					isFirstConfirmation: false
+				}));
+			}
+			const execute = () => this.#executeOperation(pending);
+			const request = (sending ? sending.request.then(execute, execute) : execute()).finally(() => {
+				if (this.#sendingOperations.get(pending.entityId)?.request === request) {
+					this.#sendingOperations.delete(pending.entityId);
+				}
+			});
+			this.#sendingOperations.set(pending.entityId, {
+				operationId: pending.operationId,
+				request
+			});
+			return request;
+		}
+		async #executeOperation(pending) {
+			const ticket = this.#createTicket(pending.voteId);
+			let response = null;
+			try {
+				response = await this.#sendLifecycleRequest(pending);
+			} catch (failure) {
+				throw await this.#handleOperationFailure(pending, failure, ticket);
+			}
+			const operation = response?.data?.operation;
+			const attach = response?.data?.attach;
+			const isConfirmed = operation?.applied === true && String(operation.id).toLowerCase() === pending.operationId;
+			if (attach) {
+				await this.#applyMutationSnapshot(attach, ticket, pending.voteId, isConfirmed);
+			}
+			if (!isConfirmed) {
+				this.#unknownOutcomeIds.add(pending.operationId);
+				this.#reloadSnapshot(pending.entityId, pending.voteId);
+				throw this.#createLifecycleError([], true, this.#describePending(pending));
+			}
+			this.#settlePending(pending);
+			const isFirstConfirmation = !this.#confirmedOperationIds.has(pending.operationId);
+			this.#confirmedOperationIds.add(pending.operationId);
+			const currentCycleVersion = this.#getCycleVersion(pending.voteId);
+			return {
+				operation: {
+					...operation
+				},
+				isFirstConfirmation,
+				isCurrentCycle: currentCycleVersion === operation.resultCycleVersion,
+				isStoppedByDeadline: response.data.isStoppedByDeadline === true
+			};
+		}
+		async #handleOperationFailure(pending, failure, ticket) {
+			const errors = main_core.Type.isArray(failure?.errors) ? failure.errors : [];
+			const [firstError] = errors;
+			const code = firstError?.code;
+			const isApplied = await this.#applyErrorSnapshot(failure, ticket);
+			if (SETTLING_ERROR_CODES.has(code)) {
+				this.#settlePending(pending);
+				if (!isApplied && RELOADING_ERROR_CODES.has(code)) {
+					this.#reloadSnapshot(pending.entityId, pending.voteId);
+				}
+				return this.#createLifecycleError(errors, false, null);
+			}
+			const isOutcomeUnknown = !code || code === NETWORK_ERROR_CODE;
+			if (isOutcomeUnknown) {
+				this.#unknownOutcomeIds.add(pending.operationId);
+			} else {
+				this.#unknownOutcomeIds.delete(pending.operationId);
+			}
+			return this.#createLifecycleError(errors, isOutcomeUnknown, this.#describePending(pending));
+		}
+		#settlePending(pending) {
+			this.#unknownOutcomeIds.delete(pending.operationId);
+			this.#reconciledRevisions.delete(pending.operationId);
+			if (this.#pendingOperations.get(pending.entityId) === pending) {
+				this.#pendingOperations.delete(pending.entityId);
+			}
+		}
+		#createLifecycleError(errors, isOutcomeUnknown, operation) {
+			return {
+				errors,
+				isOutcomeUnknown,
+				operation
+			};
+		}
+		#sendLifecycleRequest(pending) {
+			const data = {
+				...this.#getEntityParams(),
+				entityId: pending.entityId,
+				operationId: pending.operationId,
+				expectedCycleVersion: pending.expectedCycleVersion
+			};
+			if (pending.deadline !== null) {
+				data.deadline = pending.deadline;
+			}
+			return main_core.ajax.runAction(`vote.AttachedVote.${pending.action}`, {
+				data
+			});
+		}
+		#createOperationId() {
+			const bytes = crypto.getRandomValues(new Uint8Array(16));
+			bytes[6] = bytes[6] & 0x0F | 0x40;
+			bytes[8] = bytes[8] & 0x3F | 0x80;
+			const hex = [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
+			return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+		}
+		#sendVoteStopRequest(entityId) {
+			return main_core.ajax.runAction('vote.AttachedVote.stop', {
+				data: {
+					...this.#getEntityParams(),
+					entityId
+				}
+			});
+		}
+		#sendVoteRevokeRequest(entityId, expectedCycleVersion) {
+			const data = {
+				...this.#getEntityParams(),
+				entityId
+			};
+			if (main_core.Type.isNumber(expectedCycleVersion)) {
+				data.expectedCycleVersion = expectedCycleVersion;
+			}
+			return main_core.ajax.runAction('vote.AttachedVote.recall', {
+				data
+			});
+		}
+		#sendBackendVote(ballot, entityId, message, expectedCycleVersion) {
+			const data = {
+				...this.#getEntityParams(),
+				entityId,
+				ballot
+			};
+			if (main_core.Type.isPlainObject(message) && Object.keys(message).length > 0) {
+				data.message = message;
+			}
+			if (main_core.Type.isNumber(expectedCycleVersion)) {
+				data.expectedCycleVersion = expectedCycleVersion;
+			}
+			return main_core.ajax.runAction('vote.AttachedVote.vote', {
+				data
+			});
+		}
+		#getEntityParams() {
+			return {
+				moduleId: BackendModuleId,
+				entityType: BackendEntityType
+			};
+		}
+		#nextRequestId() {
+			this.#requestSequence++;
+			return this.#requestSequence;
+		}
+		#createTicket(voteId) {
+			const requestEpoch = main_core.Type.isNil(voteId) ? 0 : this.#app.getStore().getters['vote/getRequestEpoch'](voteId);
+			return {
+				requestEpoch,
+				requestId: this.#nextRequestId()
+			};
+		}
+		#invalidateReads(voteId) {
+			this.#app.getStore().dispatch('vote/invalidateReads', {
+				voteId: Number(voteId)
+			});
+		}
+		#getCycleVersion(voteId) {
+			const cycleVersion = this.#app.getStore().getters['vote/getRevision'](voteId)?.cycleVersion;
+			return main_core.Type.isNumber(cycleVersion) ? cycleVersion : null;
+		}
+		#findVoteId(entityId) {
+			const revisions = this.#app.getStore().state.vote?.revisionCollection ?? {};
+			const found = Object.entries(revisions).find(([, revision]) => revision.entityId === entityId);
+			return found ? Number(found[0]) : null;
+		}
+
+		// A committed change is a barrier for the reads started before it, whether its own answer is fresh or not.
+		async #applyMutationSnapshot(attach, ticket, voteId, barrier = true) {
+			const result = await this.#updateStore(attach, ticket, vote_store_vote.SnapshotKind.mutation, barrier);
+			if (result?.status !== vote_store_vote.SnapshotStatus.applied && !main_core.Type.isNil(voteId)) {
+				this.#setLoading([voteId], false);
+			}
+			return result?.status === vote_store_vote.SnapshotStatus.applied;
+		}
+
+		// The refusal of the server may bring the card it has checked the request against.
+		async #applyErrorSnapshot(failure, ticket) {
+			const attach = main_core.Type.isArray(failure?.errors) ? failure.errors[0]?.customData?.attach : null;
+			if (!main_core.Type.isPlainObject(attach)) {
+				return false;
+			}
+			const result = await this.#updateStore(attach, ticket, vote_store_vote.SnapshotKind.mutation);
+			return result?.status === vote_store_vote.SnapshotStatus.applied;
+		}
+		#reloadSnapshot(entityId, voteId) {
+			void this.#load([entityId], [voteId], true);
+		}
+		async #updateStore(payload, ticket = this.#createTicket(payload?.VOTE_ID), kind = vote_store_vote.SnapshotKind.read, barrier = false) {
+			if (!payload) {
+				return null;
+			}
+			const result = await this.#app.getStore().dispatch('vote/applySnapshot', {
+				attach: payload,
+				requestEpoch: ticket.requestEpoch,
+				requestId: ticket.requestId,
+				kind,
+				barrier
+			});
+			const voteId = result?.voteId;
+			if (main_core.Type.isNil(voteId)) {
+				return result;
+			}
+			if (result.status === vote_store_vote.SnapshotStatus.reload) {
+				if (!this.#unversionedReloads.has(voteId)) {
+					this.#unversionedReloads.add(voteId);
+					const entityId = this.#app.getStore().getters['vote/getRevision'](voteId)?.entityId;
+					this.#reloadSnapshot(entityId || Number(payload.entityId), voteId);
+				}
+			} else if (result.status === vote_store_vote.SnapshotStatus.applied) {
+				this.#unversionedReloads.delete(voteId);
+			}
+			return result;
+		}
 	}
 
-	exports.BackendModuleId = BackendModuleId;
 	exports.BackendEntityType = BackendEntityType;
+	exports.BackendModuleId = BackendModuleId;
 	exports.ImVoteService = ImVoteService;
 
-}((this.BX.Vote.Service = this.BX.Vote.Service || {}),BX,BX,BX.Vote));
+})(this.BX.Vote.Service = this.BX.Vote.Service || {}, BX, BX.UI.Notification, BX.Vote, BX.Vote.Lib.Deadline, BX.Vote.Store);
 //# sourceMappingURL=vote-service.bundle.js.map

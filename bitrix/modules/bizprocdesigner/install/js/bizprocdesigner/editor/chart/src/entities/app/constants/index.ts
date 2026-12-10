@@ -16,7 +16,7 @@ export const DATA_INSPECTOR_PANEL_WIDTH = 596;
 /**
  * Unlike the sizes above, this one mirrors no number of the layout: the layout states no height for
  * the toolbar rows at all - it only pins them to the edge of the canvas - and a row comes out as tall
- * as its own buttons (the 32px controls of `ui.block-diagram` inside the 2px inset of
+ * as its own buttons (the 32px controls of `bizprocdesigner.block-diagram` inside the 2px inset of
  * `.editor-chart-app-layout__diagram-controls`).
  *
  * It is therefore the clearance kept for a row rather than a measurement of one, and it only has to

@@ -1,0 +1,135 @@
+.bizproc-approval-rules-group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-sm);
+	border: 1px solid var(--ui-color-divider-less);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.bizproc-approval-rules-group.--over {
+	border-color: var(--ui-color-accent-main-primary);
+}
+
+.bizproc-approval-rules-group__header {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+/* The handle is the only place a drag of the group starts from. */
+.bizproc-approval-rules-group__drag-handle {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--ui-color-base-4);
+	cursor: grab;
+	transition: color 200ms ease;
+}
+
+.bizproc-approval-rules-group__drag-handle:hover {
+	color: var(--ui-color-base-2);
+}
+
+.bizproc-approval-rules-group__remove {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-left: auto;
+	padding: var(--ui-space-inset-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-approval-rules-group__remove:hover {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-approval-rules-group__conditions {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.bizproc-approval-rules-group__condition {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.bizproc-approval-rules-group__condition > :first-child {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+.bizproc-approval-rules-group__actions {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.bizproc-approval-rules-group__action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-inset-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-approval-rules-group__action:hover {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-approval-rules-group__action.--disabled {
+	color: var(--ui-color-base-4);
+	pointer-events: none;
+}
+
+.bizproc-approval-rules-group__empty {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-approval-rules-group__error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.bizproc-approval-rules-group__add {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-approval-rules-group__add-button {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-2xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-approval-rules-group__add-button:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-approval-rules-group__add-button.--disabled {
+	color: var(--ui-color-base-4);
+	cursor: default;
+}

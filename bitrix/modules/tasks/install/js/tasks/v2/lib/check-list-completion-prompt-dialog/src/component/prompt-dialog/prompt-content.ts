@@ -1,22 +1,31 @@
+import { Text } from 'main.core';
 import { LiveAnnouncer } from 'ui.a11y';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
 import { Vue as AlertVue } from 'ui.system.alert';
+import { Vue as CheckboxVue, CheckboxSize } from 'ui.system.checkbox';
 import { Vue as TypographyVue } from 'ui.system.typography';
 import { nextTick } from 'ui.vue3';
 import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
 import { RichLoc } from 'ui.vue3.components.rich-loc';
 
-import { type CheckListCompletionSnapshot, type CompletionPromptTitleLink, type PromptDialogState } from 'tasks.v2.lib.check-list-completion-prompt';
+import {
+	type CheckListCompletionSnapshot,
+	type CompletionPromptTitleLink,
+	type CompletionVariant,
+	type PromptDialogState,
+} from 'tasks.v2.lib.check-list-completion-prompt';
 
-import { TestId } from './const';
+import { TestId, Variant } from './const';
 import { PromptGroup } from './prompt-group';
 
 const { Alert } = AlertVue;
+const { Checkbox } = CheckboxVue;
 const { HeadlineMd, TextMd } = TypographyVue;
 
 type ComponentThis = {
 	hasOverflow: boolean,
+	markRemaining: boolean,
 	resizeObserver: ResizeObserver | null,
 	focusedBeforeLoading: HTMLElement | null,
 	snapshot: CheckListCompletionSnapshot,
@@ -27,8 +36,11 @@ type ComponentThis = {
 	subtitle: string,
 	completeButtonText: string,
 	returnButtonText: string,
-	onComplete: () => Promise<void> | void,
-	onLoadingChange: (loading: boolean) => void,
+	canCompleteAsIs: boolean,
+	selectedVariant: CompletionVariant,
+	errorText: string,
+	onComplete: (variant?: CompletionVariant) => Promise<void> | void,
+	onLoadingChange: (loading: boolean, variant?: CompletionVariant) => void,
 	onReturn: () => void,
 	onCancel: () => void,
 	focusDialog: () => void,
@@ -46,6 +58,7 @@ export const PromptContent = {
 	components: {
 		Alert,
 		BIcon,
+		Checkbox,
 		HeadlineMd,
 		PromptGroup,
 		RichLoc,
@@ -92,6 +105,10 @@ export const PromptContent = {
 			type: String,
 			default: '',
 		},
+		canCompleteAsIs: {
+			type: Boolean,
+			default: false,
+		},
 		onComplete: {
 			type: Function,
 			default: () => {},
@@ -118,6 +135,7 @@ export const PromptContent = {
 		return {
 			AirButtonStyle,
 			ButtonSize,
+			CheckboxSize,
 			TestId,
 			Outline,
 		};
@@ -126,9 +144,21 @@ export const PromptContent = {
 	{
 		return {
 			hasOverflow: false,
+			markRemaining: false,
+			markRemainingId: `tasks-check-list-completion-mark-remaining-${Text.getRandom()}`,
 		};
 	},
 	computed: {
+		selectedVariant(this: ComponentThis): CompletionVariant
+		{
+			return this.canCompleteAsIs && !this.markRemaining ? Variant.AsIs : Variant.Checklist;
+		},
+		markRemainingLabel(this: ComponentThis): string
+		{
+			return this.loc('TASKS_V2_CHECKLIST_MARK_REMAINING_CHECKBOX', {
+				'#COUNT#': this.snapshot.incompleteIds.length,
+			});
+		},
 		resolvedCompleteButtonText(this: ComponentThis): string
 		{
 			if (this.state.error)
@@ -141,6 +171,27 @@ export const PromptContent = {
 		resolvedReturnButtonText(this: ComponentThis): string
 		{
 			return this.returnButtonText || this.loc('TASKS_V2_CHECKLIST_RETURN_BUTTON');
+		},
+		resolvedSubtitle(this: ComponentThis): string
+		{
+			if (this.subtitle)
+			{
+				return this.subtitle;
+			}
+
+			return this.loc(
+				this.canCompleteAsIs
+					? 'TASKS_V2_CHECKLIST_COMPLETE_CHOICE_SUBTITLE'
+					: 'TASKS_V2_CHECKLIST_COMPLETE_SUBTITLE',
+			);
+		},
+		errorText(this: ComponentThis): string
+		{
+			return this.loc(
+				this.canCompleteAsIs && this.state.variant === Variant.AsIs
+					? 'TASKS_V2_CHECKLIST_COMPLETE_AS_IS_ERROR'
+					: 'TASKS_V2_CHECKLIST_COMPLETE_ERROR',
+			);
 		},
 	},
 	watch: {
@@ -163,7 +214,7 @@ export const PromptContent = {
 			{
 				if (hasError)
 				{
-					LiveAnnouncer.announce(this.loc('TASKS_V2_CHECKLIST_COMPLETE_ERROR'), 'assertive');
+					LiveAnnouncer.announce(this.errorText, 'assertive');
 				}
 			},
 		},
@@ -228,8 +279,9 @@ export const PromptContent = {
 				return;
 			}
 
-			this.onLoadingChange(true);
-			void this.onComplete();
+			const variant = this.selectedVariant;
+			this.onLoadingChange(true, variant);
+			void this.onComplete(variant);
 		},
 		handleReturn(this: ComponentThis): void
 		{
@@ -276,18 +328,29 @@ export const PromptContent = {
 					tag="h2"
 					accent
 					align="center"
+					wrap="break-words"
 					className="tasks-check-list-completion__title"
 					:id="titleId"
 					:data-testid="TestId.Title"
 				>
-					{{ title || loc('TASKS_V2_CHECKLIST_COMPLETE_TITLE') }}<template v-if="titleLink">{{ ' «' }}<a
-							class="tasks-check-list-completion__title-link"
-							href="#"
-							:aria-disabled="state.loading ? 'true' : 'false'"
-							:tabindex="state.loading ? -1 : 0"
-							:data-testid="TestId.TitleLink"
-							@click.prevent="handleTitleLinkClick"
-						>{{ titleLink.text }}</a>{{ '»?' }}</template>
+					<RichLoc
+						tag="span"
+						:text="title || loc('TASKS_V2_CHECKLIST_COMPLETE_TITLE')"
+						placeholder="[titleLink]"
+					>
+						<template #titleLink="{ text }">
+							<a
+								v-if="titleLink"
+								class="tasks-check-list-completion__title-link"
+								href="#"
+								:aria-disabled="state.loading ? 'true' : 'false'"
+								:tabindex="state.loading ? -1 : 0"
+								:data-testid="TestId.TitleLink"
+								@click.prevent="handleTitleLinkClick"
+							>{{ text }}</a>
+							<template v-else>{{ text }}</template>
+						</template>
+					</RichLoc>
 				</HeadlineMd>
 			</div>
 			<TextMd
@@ -298,7 +361,7 @@ export const PromptContent = {
 			>
 				<RichLoc
 					tag="span"
-					:text="subtitle || loc('TASKS_V2_CHECKLIST_COMPLETE_SUBTITLE')"
+					:text="resolvedSubtitle"
 					placeholder="[br/]"
 				>
 					<template #br><br></template>
@@ -314,7 +377,7 @@ export const PromptContent = {
 								color="var(--ui-color-accent-main-alert)"
 								aria-hidden="true"
 							/>
-							<span>{{ loc('TASKS_V2_CHECKLIST_COMPLETE_ERROR') }}</span>
+							<span>{{ errorText }}</span>
 						</span>
 				</Alert>
 			</div>
@@ -337,6 +400,26 @@ export const PromptContent = {
 				<div v-if="hasOverflow" class="tasks-check-list-completion__fade --bottom" aria-hidden="true"></div>
 			</div>
 			<div class="tasks-check-list-completion__footer">
+				<div
+					v-if="canCompleteAsIs"
+					class="tasks-check-list-completion__mark-remaining"
+					:class="{ '--disabled': state.loading, '--unchecked': !markRemaining }"
+				>
+					<Checkbox
+						v-model="markRemaining"
+						:id="markRemainingId"
+						:size="CheckboxSize.Md"
+						:disabled="state.loading"
+						:data-testid="TestId.MarkRemainingCheckbox"
+					/>
+					<TextMd
+						tag="label"
+						className="tasks-check-list-completion__mark-remaining-label"
+						:for="markRemainingId"
+					>
+						{{ markRemainingLabel }}
+					</TextMd>
+				</div>
 				<div class="tasks-check-list-completion__buttons">
 					<UiButton
 						class="tasks-check-list-completion__button"

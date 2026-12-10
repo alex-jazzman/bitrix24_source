@@ -98,6 +98,7 @@ type StartCallErrorParams = {
 	callId?: CallIdentifier;
 	errorCode: string;
 	errorMessage?: string;
+	errorName: string;
 	isVpnActive: boolean;
 	isOffline?: boolean;
 };
@@ -115,6 +116,7 @@ type JoinCallParams = BaseCallTypeParams & {
 
 type JoinCallErrorParams = Omit<CallErrorParams, 'callId'> & {
 	callId?: CallIdentifier;
+	errorName: string;
 	isRoomClosed?: boolean;
 	isOffline?: boolean;
 };
@@ -230,6 +232,26 @@ type SettingTypeParams = BaseCallTypeParams & {
 
 type StreamTypeParams = BaseCallTypeParams & {
 	typeOfStream: 'mic' | 'cam' | 'screenshare';
+};
+
+type BackgroundUnavailableParams = BackgroundBaseParams & {
+	reason: string;
+	rendererString?: string;
+	cores?: number;
+	memory?: number | null;
+	avgFrameMs?: number;
+};
+
+type BackgroundBaseParams = {
+	callId?: string;
+};
+
+type BackgroundEffectParams = BackgroundBaseParams & {
+	mode: string;
+};
+
+type BackgroundErrorParams = BackgroundBaseParams & {
+	errorType: string;
 };
 
 declare namespace BX.Call.Lib {
@@ -401,6 +423,12 @@ declare namespace BX.Call.Lib {
 		onTurnOffParticipantStream(params: SettingTypeParams): void;
 		onAllowPermissionToSpeakResponse(params: BaseCallTypeParams): void;
 		onDisallowPermissionToSpeakResponse(params: BaseCallTypeParams): void;
+		onBackgroundUnavailable(params: BackgroundUnavailableParams): void;
+		onBackgroundEffectChange(params: BackgroundEffectParams): void;
+		onBackgroundError(params: BackgroundErrorParams): void;
+		onBackgroundPromoShow(params?: BackgroundBaseParams): void;
+		onBackgroundPromoClose(params?: BackgroundBaseParams): void;
+		onBackgroundPromoSettingsOpen(params?: BackgroundBaseParams): void;
 	}
 
 	class Copilot {

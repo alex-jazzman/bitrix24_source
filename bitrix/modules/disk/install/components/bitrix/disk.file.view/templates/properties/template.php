@@ -59,21 +59,23 @@ foreach ($jsTemplates->getChildren() as $jsTemplate)
 	<div class="disk-detail-properties-title"><?= Loc::getMessage('DISK_FILE_VIEW_TAB_PROPERTIES') ?></div>
 	<div class="disk-detail-properties-block">
 		<div class="disk-detail-properties-file-info" data-testid="disk-detail-file-info">
-			<span class="disk-detail-properties-file-name" data-testid="disk-detail-file-name"><?= htmlspecialcharsbx($arResult['FILE']['NAME']) ?></span>
+			<h1 class="disk-detail-properties-file-name" data-testid="disk-detail-file-name"><?= htmlspecialcharsbx($arResult['FILE']['NAME']) ?></h1>
 			<table class="disk-detail-properties-table" data-testid="disk-detail-file-params">
 				<tr>
+					<th class="disk-detail-properties-table-param" scope="row"><span class="disk-detail-properties-table-param-sr-only"><?= Loc::getMessage('DISK_FILE_VIEW_FILE_SIZE') ?></span></th>
 					<td class="disk-detail-properties-table-value"><?= CFile::formatSize($arResult['FILE']['SIZE']) ?></td>
 				</tr>
 				<tr>
+					<th class="disk-detail-properties-table-param" scope="row"><span class="disk-detail-properties-table-param-sr-only"><?= Loc::getMessage('DISK_FILE_VIEW_FILE_UPDATE_TIME') ?></span></th>
 					<td class="disk-detail-properties-table-value"><?= $arResult['FILE']['UPDATE_TIME'] ?></td>
 				</tr>
 				<? if($arResult['FILE']['IS_DELETED'])
 				{
 					?>
 					<tr>
-						<td class="disk-detail-properties-table-param">
+						<th class="disk-detail-properties-table-param" scope="row">
 							<?= Loc::getMessage('DISK_FILE_VIEW_FILE_DELETE_TIME') ?>:
-						</td>
+						</th>
 						<td class="disk-detail-properties-table-value">
 							<?= $arResult['FILE']['DELETE_TIME'] ?>
 						</td>
@@ -83,7 +85,7 @@ foreach ($jsTemplates->getChildren() as $jsTemplate)
 				?>
 				<? if(!empty($arResult['EXTERNAL_LINK']['ID'])): ?>
 				<tr>
-					<td class="disk-detail-properties-table-param"><?= Loc::getMessage('DISK_FILE_VIEW_FILE_DOWNLOAD_COUNT_BY_EXT_LINK') ?>:</td>
+					<th class="disk-detail-properties-table-param" scope="row"><?= Loc::getMessage('DISK_FILE_VIEW_FILE_DOWNLOAD_COUNT_BY_EXT_LINK') ?>:</th>
 					<td class="disk-detail-properties-table-value"><?= $arResult['EXTERNAL_LINK']['DOWNLOAD_COUNT'] ?></td>
 				</tr>
 				<? endif; ?>
@@ -105,7 +107,7 @@ foreach ($jsTemplates->getChildren() as $jsTemplate)
 		</div>
 		<div class="disk-detail-properties-public-link" data-testid="disk-detail-internal-link">
 			<div class="disk-detail-properties-public-link-copy-link" id="<?= $surfaceId ?>-internal-link-copy" data-entity="internal-link-copy" data-testid="disk-detail-copy-internal-link" role="button" tabindex="0" title="<?= Loc::getMessage('DISK_FILE_VIEW_INTERNAL_LINK_COPY_HINT') ?>"><span class="ui-icon-set --o-copy" aria-hidden="true"></span><?= Loc::getMessage('DISK_FILE_VIEW_INTERNAL_LINK') ?></div>
-			<input class="bx-disk-sidebar-shared-inner-link-input" type="text" value="<?= $arResult['FILE']['SHOW_FILE_ABSOLUTE_URL'] ?>" id="<?= $surfaceId ?>-internal-link-input" data-entity="internal-link-input" data-testid="disk-detail-internal-link-input">
+			<input class="bx-disk-sidebar-shared-inner-link-input" type="text" value="<?= $arResult['FILE']['SHOW_FILE_ABSOLUTE_URL'] ?>" id="<?= $surfaceId ?>-internal-link-input" data-entity="internal-link-input" data-testid="disk-detail-internal-link-input" aria-labelledby="<?= $surfaceId ?>-internal-link-copy" tabindex="-1">
 		</div>
 		<div data-entity="external-link-place"></div>
 	</div>
@@ -183,20 +185,6 @@ foreach ($jsTemplates->getChildren() as $jsTemplate)
 	</div>
 	<? } ?>
 </div>
-<?
-$APPLICATION->IncludeComponent(
-	'bitrix:disk.file.upload',
-	'',
-	array(
-		'STORAGE' => $arResult['STORAGE'],
-		'FILE_ID' => $arResult['FILE']['ID'],
-		'CID' => 'FolderList',
-		'INPUT_CONTAINER' => 'BX("bx-disk-file-upload-btn")',
-		'DROP_ZONE' => 'BX("bx-disk-file-upload-btn")'
-	),
-	$component,
-	array("HIDE_ICONS" => "Y")
-);?>
 <script>
 (function () {
 // The panel is injected into the current document over the file card, so both surfaces live in

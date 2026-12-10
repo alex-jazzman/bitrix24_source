@@ -4,11 +4,36 @@
 	padding: 0 0 0 21px !important;
 }
 
+@media (max-width: 480px) {
+	.ui-slider-page:not(.--left-panel-resizable) {
+		flex-wrap: wrap;
+	}
+
+	.ui-slider-page:not(.--left-panel-resizable) > .ui-page-slider-left-panel {
+		flex: 1 1 100%;
+		max-width: none;
+		padding-right: 0;
+	}
+
+	.ui-slider-page:not(.--left-panel-resizable) > .ui-side-panel-content {
+		flex: 1 1 100%;
+		min-width: 0;
+	}
+}
+
+/* The menu is shifted to the frame edge, an outer focus ring would be clipped on the left side. */
+.ui-sidepanel-menu-link.salescenter-a11y-focusable:focus-visible {
+	outline-offset: -2px;
+}
+
 #workarea-content {
 	background-color: #EEF2F4 !important;
 }
 
-.salescenter-wrapper {}
+.salescenter-wrapper {
+	flex: 1 1 auto;
+	min-width: 0;
+}
 
 .salescenter-cashbox-wrapper {
 	display: -webkit-box;
@@ -24,9 +49,11 @@
 	display: -webkit-box;
 	display: -ms-flexbox;
 	display: flex;
+	flex-wrap: wrap;
 	-ms-flex-align: start;
 	-webkit-box-align: start;
 	align-items: flex-start;
+	row-gap: 15px;
 }
 
 .salescenter-main-header-left-block { padding-right: 45px; }
@@ -179,15 +206,21 @@
 	transform-origin: center;
 }
 
-.salescenter-main-header-right-block { }
+.salescenter-main-header-right-block {
+	flex: 1 1 200px;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
 
 .salescenter-main-header-title-container {
 	display: -webkit-box;
 	display: -ms-flexbox;
 	display: flex;
+	flex-wrap: wrap;
 	-webkit-box-align: center;
 	-ms-flex-align: center;
 	align-items: center;
+	gap: 10px 0;
 }
 
 .salescenter-main-header-feedback-container {
@@ -286,6 +319,7 @@
  	height: 0;
  	opacity: 0;
 	overflow: hidden;
+	visibility: hidden;
  	margin: 0;
  	padding: 0;
  }
@@ -494,4 +528,20 @@ select.salescenter-control-input {
 
 .salescenter-button-container {
 	padding-top: 5px;
+}
+
+.salescenter-cashbox-link-button {
+	padding: 0;
+	border-width: 0 0 1px;
+	border-radius: 0;
+	background: none;
+	text-align: inherit;
+}
+
+.salescenter-cashbox-link-button--inline {
+	border-width: 0;
+	color: var(--ui-color-link-primary-base);
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
 }

@@ -322,7 +322,7 @@ elseif($action === 'SAVE')
 	);
 	$clientRecentCategory = ServiceLocator::getInstance()
 		->get(ClientRecentCategoryResolver::class)
-		->resolve(CCrmOwnerType::Deal, 'crm.deal.details')
+		->resolve(CCrmOwnerType::Deal)
 	;
 
 	$companyID = 0;

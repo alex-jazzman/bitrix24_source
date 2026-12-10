@@ -370,7 +370,7 @@ import { EventEmitter } from 'main.core.events';
 				'data-html-entity': editObject.HTML_ENTITY,
 			};
 
-			return BX.create('div', {
+			const dropdown = BX.create('div', {
 				props: {
 					className: [
 						this.parent.settings.get('classEditor'),
@@ -385,6 +385,13 @@ import { EventEmitter } from 'main.core.events';
 					text: isHtmlEntity ? null : valueItemName,
 				})],
 			});
+
+			if (isEmptyValueCaptionSelected)
+			{
+				dropdown.setAttribute('data-value', '');
+			}
+
+			return dropdown;
 		},
 
 		createMultiselect(editObject)
@@ -547,7 +554,20 @@ import { EventEmitter } from 'main.core.events';
 						control = this.createTextarea(editObject, height);
 						BX.bind(control, 'click', (event) => { event.stopPropagation();
 						});
-						BX.bind(control, 'keydown', BX.delegate(this._onControlKeydown, this));
+						BX.bind(control, 'keydown', (event) => {
+							if (
+								editObject.ALLOW_LINE_BREAKS === true
+								&& event.code === 'Enter'
+								&& !event.ctrlKey
+								&& !event.altKey
+								&& !event.metaKey
+							)
+							{
+								return;
+							}
+
+							this._onControlKeydown(event);
+						});
 						break;
 					}
 

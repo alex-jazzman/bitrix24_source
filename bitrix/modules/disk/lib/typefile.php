@@ -441,6 +441,12 @@ final class TypeFile
 	 */
 	public static function normalizeMimeType($mimeType, $filename)
 	{
+		// WPS Office (e.g. on Astra Linux) uploads documents as "application/wps-office.docx" and so on
+		if (is_string($mimeType) && str_starts_with($mimeType, 'application/wps-office.'))
+		{
+			return self::getMimeTypeByFilename($filename);
+		}
+
 		switch($mimeType)
 		{
 			case '':
@@ -451,6 +457,15 @@ final class TypeFile
 					return self::getMimeTypeByFilename($filename);
 				}
 				break;
+		}
+
+		if (in_array($mimeType, ['', 'application/octet-stream', 'application/x-empty'], true))
+		{
+			$mimeTypeByFilename = self::getMimeTypeByFilename($filename);
+			if (str_starts_with($mimeTypeByFilename, 'video/'))
+			{
+				return $mimeTypeByFilename;
+			}
 		}
 
 		return $mimeType;

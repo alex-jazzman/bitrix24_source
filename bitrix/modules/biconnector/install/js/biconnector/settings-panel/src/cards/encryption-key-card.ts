@@ -1,6 +1,7 @@
 import { Dom, Tag, Loc } from 'main.core';
 import { Button, AirButtonStyle, ButtonSize } from 'ui.buttons';
 import { PasswordInput } from 'ui.system.input';
+import { LiveAnnouncer } from 'ui.a11y';
 import { CollapsibleCard } from '../card/collapsible-card';
 import { CardHint } from '../card/card-hint';
 import { SettingsApi } from '../api/settings-api';
@@ -55,6 +56,28 @@ export class EncryptionKeyCard
 			value: this.#key,
 			copyable: true,
 			stretched: true,
+			ariaLabel: Loc.getMessage('BICONNECTOR_SETTINGS_PANEL_KEY_TITLE') ?? '',
+			// The confirmation of the input is a hint a screen reader does not hear: the copying is said as well.
+			// The fallback copying selects a node of its own and leaves the pressed button without the focus.
+			onCopy: (event: MouseEvent): void => {
+				if (this.#key === '')
+				{
+					return;
+				}
+
+				const button = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+				const activeElement = document.activeElement;
+				if (button?.isConnected && (activeElement === null || activeElement === document.body))
+				{
+					button.focus({ preventScroll: true });
+				}
+
+				LiveAnnouncer.announce(
+					Loc.getMessage('BICONNECTOR_SETTINGS_PANEL_KEY_COPIED_ARIA') ?? '',
+					'polite',
+					{ preserveDuplicates: true },
+				);
+			},
 		});
 
 		const fieldElement = this.#keyField.render();

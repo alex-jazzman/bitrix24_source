@@ -7,6 +7,7 @@ jn.define('im/messenger/provider/services/analytics/src/reaction', (require, exp
 
 	const { Analytics } = require('im/messenger/const');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
+	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { AnalyticsHelper } = require('im/messenger/provider/services/analytics/helper');
 
 	/**
@@ -17,12 +18,14 @@ jn.define('im/messenger/provider/services/analytics/src/reaction', (require, exp
 		constructor()
 		{
 			this.store = serviceLocator.get('core').getStore();
+			this.logger = getLoggerWithContext('analytics-service', this);
 		}
 
 		/**
 		 * @param {string|number} dialogId
+		 * @param {string} source
 		 */
-		sendExpandReactionList(dialogId)
+		sendExpandReactionList(dialogId, source)
 		{
 			try
 			{
@@ -39,11 +42,19 @@ jn.define('im/messenger/provider/services/analytics/src/reaction', (require, exp
 					.setEvent(Analytics.Event.expandReactionList)
 					.setP1(AnalyticsHelper.getP1ByDialog(dialog));
 
+				if (source === Analytics.SubSection.contextMenu)
+				{
+					analytics
+						.setSection(Analytics.Section.chatWindow)
+						.setSubSection(Analytics.SubSection.contextMenu)
+					;
+				}
+
 				analytics.send();
 			}
 			catch (error)
 			{
-				console.error(`${this.constructor.name}.sendExpandReactionList.catch:`, error);
+				this.logger.error('sendExpandReactionList error', error);
 			}
 		}
 	}

@@ -77,7 +77,7 @@ abstract class BaseCheckListService
 		int $entityId,
 		array $entityItemsFields,
 		?Entity\CheckList $existingCheckList = null,
-		bool $useBatch = false,
+		bool $useBatch = true,
 	): CheckListStatusResult
 	{
 		$ids = $this->normalizeIds($ids);
@@ -155,7 +155,7 @@ abstract class BaseCheckListService
 		?Entity\CheckList $existingCheckList,
 		bool $stopOnError,
 		?int $expectedEntityId = null,
-		bool $useBatch = false,
+		bool $useBatch = true,
 	): CheckListStatusResult
 	{
 		$entityId = $this->resolveEntityId($itemsFieldsById);
@@ -235,21 +235,11 @@ abstract class BaseCheckListService
 					continue;
 				}
 
-				if ($stopOnError && !$useBatch && $this->getPersistedStatusIds($facade, [$id], $isComplete) !== [$id])
-				{
-					$result->addError(new Error(
-						self::ERROR_STATUS_UPDATE_FAILED,
-						self::ERROR_STATUS_UPDATE_FAILED_CODE,
-					));
-
-					break;
-				}
-
 				$changedIds[] = $id;
 			}
 		}
 
-		if ($stopOnError && $useBatch && !empty($changedIds))
+		if ($stopOnError && !empty($changedIds))
 		{
 			$persistedIds = $this->getPersistedStatusIds($facade, $changedIds, $isComplete);
 			if (count($persistedIds) !== count($changedIds))

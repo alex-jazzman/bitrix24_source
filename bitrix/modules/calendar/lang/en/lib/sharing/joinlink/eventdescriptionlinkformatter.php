@@ -1,0 +1,2 @@
+<?php
+$MESS['CALENDAR_SHARING_GUEST_LINK_HINT'] = 'Guest link: [URL=#MARKED_URL#]#URL#[/URL]';

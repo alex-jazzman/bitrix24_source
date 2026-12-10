@@ -204,16 +204,53 @@ export class CollectionDndService
 		}
 
 		this.#committed = true;
-		const position = this.#resolvePosition(dragItem.id, Number(target.id), target.placement);
-		this.#store.actions.moveCollectionLocal(dragItem.id, Number(target.id), target.placement);
-		void this.#sendMove(dragItem.id, position);
+		void this.#applyMove(dragItem.id, Number(target.id), target.placement);
 	}
 
-	async #sendMove(dragId: number, position: number | null): Promise<void>
+	// The keyboard counterpart of the drag: same local patch, same request, only the target is named
+	// outright instead of being found under the pointer.
+	async moveCollection(dragId: number, targetId: number, placement: 'before' | 'after'): Promise<boolean>
+	{
+		if (!Number.isFinite(dragId) || !Number.isFinite(targetId) || dragId === targetId)
+		{
+			return false;
+		}
+
+		return await this.#applyMove(dragId, targetId, placement);
+	}
+
+	async #applyMove(dragId: number, targetId: number, placement: 'before' | 'after'): Promise<boolean>
+	{
+		// The position the server last confirmed for this base. The local patch renumbers the moved
+		// base alone, so putting that one value back is what returns the order on a refusal.
+		const confirmedPosition = this.#confirmedPositionOf(dragId);
+		this.#store.actions.moveCollectionLocal(dragId, targetId, placement);
+
+		return await this.#sendMove(dragId, targetId, placement, confirmedPosition);
+	}
+
+	#confirmedPositionOf(dragId: number): number | null
+	{
+		const rows = this.#store.state?.collections?.value;
+		const row = Array.isArray(rows) ? rows.find((item) => Number(item?.id) === dragId) : null;
+		const position = row ? Number(row.position) : Number.NaN;
+
+		return Number.isFinite(position) ? position : null;
+	}
+
+	// The neighbour is named outright, not counted: the panel lists only the bases open to the
+	// person, while their order is one for the whole portal, so a place counted here would point at
+	// someone else's gap on the server.
+	async #sendMove(
+		dragId: number,
+		targetId: number,
+		placement: 'before' | 'after',
+		confirmedPosition: number | null = null,
+	): Promise<boolean>
 	{
 		try
 		{
-			const response = await this.#api.moveCollection(dragId, position);
+			const response = await this.#api.moveCollection(dragId, targetId, placement);
 			const affected = Array.isArray(response?.affectedPositions) ? response.affectedPositions : [];
 			if (affected.length > 0 && this.#store.actions.applyCollectionPositions)
 			{
@@ -222,25 +259,16 @@ export class CollectionDndService
 		}
 		catch (error)
 		{
+			if (confirmedPosition !== null && this.#store.actions.applyCollectionPositions)
+			{
+				this.#store.actions.applyCollectionPositions([{ id: dragId, position: confirmedPosition }]);
+			}
 			this.#onFail(error);
-		}
-	}
 
-	#resolvePosition(dragId: number, targetId: number, placement: string): number | null
-	{
-		const siblings = this.#store.state.collections.value
-			.map((item) => Number(item.id))
-			.filter((id) => id !== dragId)
-		;
-		const targetIndex = siblings.indexOf(targetId);
-		if (targetIndex < 0)
-		{
-			return null;
+			return false;
 		}
 
-		const insertIndex = placement === 'before' ? targetIndex : targetIndex + 1;
-
-		return insertIndex + 1;
+		return true;
 	}
 
 	#cacheListRects(listNode: HTMLElement): void

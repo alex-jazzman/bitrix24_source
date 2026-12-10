@@ -1,10 +1,13 @@
-import { Loc, Type } from 'main.core';
+import { Loc, Text, Type } from 'main.core';
 import { TagSelector } from 'ui.entity-selector';
 
 const ENTITY_TYPES = Object.freeze({
 	USER: 'user',
 	DEPARTMENT: 'structure-node',
 });
+
+// A department tag chosen without its subdepartments (HR) carries this mark, one with them (HRR) does not.
+const FLAT_DEPARTMENT_SUFFIX = ':F';
 
 const VALUE_PARSERS = [
 	{
@@ -34,7 +37,7 @@ export const ConstantUser = {
 			default: '',
 		},
 	},
-	emits: ['update:modelValue'],
+	emits: ['update:modelValue', 'constantRecipients'],
 	mounted(): void
 	{
 		this.initializeSelector();
@@ -68,9 +71,9 @@ export const ConstantUser = {
 
 				if (entityId === ENTITY_TYPES.DEPARTMENT)
 				{
-					if (Type.isString(rawId) && rawId.endsWith(':F'))
+					if (Type.isString(rawId) && rawId.endsWith(FLAT_DEPARTMENT_SUFFIX))
 					{
-						const id = rawId.replace(':F', '');
+						const id = rawId.replace(FLAT_DEPARTMENT_SUFFIX, '');
 
 						return `${title}[HR${id}]`;
 					}
@@ -89,6 +92,38 @@ export const ConstantUser = {
 			{
 				this.$emit('update:modelValue', newValues.length > 0 ? newValues[0] : '');
 			}
+
+			this.announceRecipients(tags);
+		},
+		/**
+		 * Who the value names, told to the form apart: people by id and name, departments by id, with
+		 * whether their subdepartments come along, and title. A department is checked as a whole rather
+		 * than unfolded into the people it holds today: its list changes by itself.
+		 */
+		announceRecipients(tags: Array): void
+		{
+			const recipients = tags
+				.filter((tag) => tag.getEntityId() === ENTITY_TYPES.USER)
+				.map((tag) => ({ id: Text.toInteger(tag.getId()), name: tag.getTitle() }))
+				.filter((recipient) => recipient.id > 0)
+			;
+
+			const departments = tags
+				.filter((tag) => tag.getEntityId() === ENTITY_TYPES.DEPARTMENT)
+				.map((tag) => {
+					const rawId = String(tag.getId());
+					const withSubdepartments = !rawId.endsWith(FLAT_DEPARTMENT_SUFFIX);
+
+					return {
+						id: Text.toInteger(withSubdepartments ? rawId : rawId.slice(0, -FLAT_DEPARTMENT_SUFFIX.length)),
+						withSubdepartments,
+						title: tag.getTitle(),
+					};
+				})
+				.filter((department) => department.id > 0)
+			;
+
+			this.$emit('constantRecipients', this.item.id, recipients, departments);
 		},
 		getPreselectedItems(): Array
 		{

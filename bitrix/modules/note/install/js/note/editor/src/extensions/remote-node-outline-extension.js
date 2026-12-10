@@ -166,13 +166,27 @@ const createRemoteNodeOutlinePlugin = (awareness) => new Plugin({
 	},
 	view(view)
 	{
+		let queued = false;
+		// The awareness changes inside the update of the views too (the caret plugin moves the local
+		// cursor after a remote change): a dispatch from here would run in the middle of that update and
+		// hand the views after it a state that is not the one they are updated for. A microtask runs
+		// after the update and before the paint, and it folds a burst of awareness changes into one.
 		const handler = () => {
-			if (view.isDestroyed)
+			if (queued)
 			{
 				return;
 			}
 
-			view.dispatch(view.state.tr.setMeta(remoteNodeOutlinePluginKey, { awarenessUpdate: true }));
+			queued = true;
+			queueMicrotask(() => {
+				queued = false;
+				if (view.isDestroyed)
+				{
+					return;
+				}
+
+				view.dispatch(view.state.tr.setMeta(remoteNodeOutlinePluginKey, { awarenessUpdate: true }));
+			});
 		};
 
 		awareness.on('update', handler);

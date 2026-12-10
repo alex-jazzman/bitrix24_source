@@ -1,7 +1,16 @@
 import { Runtime, Type, type JsonObject } from 'main.core';
 import { EventEmitter } from 'main.core.events';
+import { nextTick } from 'ui.vue3';
 
-import { EventType, GetParameter, Layout, NavigationMenuItem, type OpenCollabOptions } from 'im.v2.const';
+import {
+	ErrorCode,
+	EventType,
+	GetParameter,
+	Layout,
+	NavigationMenuItem,
+	type OpenCollabOptions,
+} from 'im.v2.const';
+import { MessageAccessManager } from 'im.v2.lib.access';
 import { CallManager } from 'im.v2.lib.call';
 import { CreateChatManager, type OpenChatCreationParams, type CreatableChatTypeItem } from 'im.v2.lib.create-chat';
 import { DesktopApi, DesktopFeature } from 'im.v2.lib.desktop-api';
@@ -13,6 +22,7 @@ import { type NavigationMenuItemParams, NavigationManager } from 'im.v2.lib.navi
 import { PhoneManager } from 'im.v2.lib.phone';
 import { MessengerSlider } from 'im.v2.lib.slider';
 import { Utils } from 'im.v2.lib.utils';
+import { type ImModelLayout } from 'im.v2.model';
 import { BotContextService } from 'im.v2.provider.service.bot';
 import { ChatService } from 'im.v2.provider.service.chat';
 
@@ -27,6 +37,9 @@ import {
 	shouldOpenNewTab,
 } from './functions/helpers';
 
+// One source of the layout for every regular chat opened by this module: the epic of folders replaces
+// it with the layout of the folder the user came from, and a second hardcoded constant would take them
+// out of that folder.
 export const Opener = {
 	async openChat(dialogId: string | number = '', messageId: number = 0): Promise
 	{
@@ -57,7 +70,7 @@ export const Opener = {
 		return this.openChat(preparedDialogId);
 	},
 
-	async openLines(dialogId: string = ''): Promise
+	async openLines(dialogId: string = '', messageId: number = 0): Promise
 	{
 		let preparedDialogId = dialogId.toString();
 		if (Utils.dialog.isLinesExternalId(preparedDialogId))
@@ -72,6 +85,7 @@ export const Opener = {
 		const config = {
 			navigationItem,
 			dialogId: preparedDialogId,
+			messageId,
 		};
 
 		await handleOpenTarget(config);
@@ -149,6 +163,46 @@ export const Opener = {
 		};
 
 		await handleOpenTarget(config);
+
+		return Promise.resolve();
+	},
+
+	// Opens a reply of a channel post: the parent channel goes on the screen the usual way, and the panel
+	// of comments gets the post to load and the reply to scroll to. Called from the message search of an
+	// already open messenger only, so neither the desktop redirect nor the new-tab address of `openChat`
+	// belongs here. A caller that has a section of its own - the message search of a section keeping the
+	// user where they are - names the layout of the channel; the rest land where regular chats live.
+	async openChannelComments(
+		channelDialogId: string = '',
+		postId: number = 0,
+		commentMessageId: number = 0,
+		layout: ?ImModelLayout = null,
+	): Promise
+	{
+		// The channel is opened without a message context, so the tariff check built into the opening of a
+		// chat never fires on this path: without this one a reply outside the history window would reach
+		// the panel past the upsell.
+		const { hasAccess, errorCode } = await MessageAccessManager.checkMessageAccess(commentMessageId);
+		if (!hasAccess && errorCode === ErrorCode.message.accessDeniedByTariff)
+		{
+			TariffManager.chatHistory.openFeatureSlider();
+
+			return Promise.resolve();
+		}
+
+		const channelLayout = layout ?? FolderManager.getRegularChatsLayout();
+
+		await handleOpenTarget({
+			navigationItem: channelLayout.name,
+			dialogId: channelDialogId.toString(),
+			layoutParams: channelLayout.params,
+		});
+
+		// The panel is closed by every change of the layout, and `ChatContent` does it by a watcher, that
+		// is on the next tick of the render -- the context goes out after it.
+		await nextTick();
+
+		LayoutManager.getInstance().openChannelComments(postId, commentMessageId);
 
 		return Promise.resolve();
 	},

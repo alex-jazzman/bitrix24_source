@@ -44,12 +44,23 @@ $MESS['NOTE_WORKSPACE_BULK_DELETE_TITLE'] = 'Удалить статьи?';
 $MESS['NOTE_WORKSPACE_BULK_DELETE_ACTION'] = 'Удалить';
 $MESS['NOTE_WORKSPACE_BULK_DELETE_ALL_CONFIRM'] = 'Все статьи базы знаний переместятся в корзину и удалятся через 30 дней';
 
-$MESS['NOTE_WORKSPACE_BULK_MOVE_TITLE'] = 'Переместить в базу знаний';
-$MESS['NOTE_WORKSPACE_BULK_MOVE_TEXT'] = 'Выбранные статьи переместятся в корень указанной базы знаний';
-$MESS['NOTE_WORKSPACE_BULK_MOVE_PLACEHOLDER'] = 'Выберите базу знаний';
-$MESS['NOTE_WORKSPACE_BULK_MOVE_PRIMARY'] = 'Переместить';
 
 $MESS['NOTE_WORKSPACE_BULK_INVALID_TARGET'] = 'Нельзя переместить статьи в выбранную базу знаний';
 
 $MESS['NOTE_WORKSPACE_FAVORITE_ON'] = 'Добавить в избранное';
+$MESS['NOTE_WORKSPACE_BULK_MOVE_DEFERRED_TAIL'] = 'Часть статей перемещена, остальные перемещаются в фоновом режиме';
+$MESS['NOTE_WORKSPACE_DESCRIPTION_LOAD_ERROR'] = 'Не удалось загрузить описание базы знаний, попробуйте обновить страницу';
 $MESS['NOTE_WORKSPACE_FAVORITE_OFF'] = 'Убрать из избранного';
+$MESS['NOTE_WORKSPACE_TRASHED_HARD_DELETE'] = 'Удалить навсегда';
+$MESS['NOTE_WORKSPACE_TRASHED_HARD_DELETED'] = 'База знаний «#NAME#» удалена навсегда';
+$MESS['NOTE_WORKSPACE_TRASHED_HARD_DELETE_CONFIRM'] = 'База знаний «#NAME#» и все её статьи будут удалены без возможности восстановить';
+$MESS['NOTE_WORKSPACE_TRASHED_HARD_DELETE_ERROR'] = 'Не удалось удалить базу знаний';
+$MESS['NOTE_WORKSPACE_TRASHED_HARD_DELETE_PARTIAL'] = 'Удалено статей: #COUNT#. База знаний «#NAME#» удалена не полностью — повторите удаление';
+$MESS['NOTE_WORKSPACE_TRASHED_HARD_DELETE_TITLE'] = 'Удалить базу знаний навсегда?';
+$MESS['NOTE_WORKSPACE_TRASHED_NOTICE'] = 'База знаний в корзине с #DATE#. Восстановить её можно в течение 30 дней';
+$MESS['NOTE_WORKSPACE_TRASHED_NOTICE_EXPIRES'] = 'База знаний в корзине с #DATE#. Будет удалена навсегда #EXPIRES_DATE#';
+$MESS['NOTE_WORKSPACE_TRASHED_NOTICE_RETENTION'] = 'База знаний в корзине. Восстановить её можно в течение 30 дней после удаления';
+$MESS['NOTE_WORKSPACE_TRASHED_RESTORE'] = 'Восстановить';
+$MESS['NOTE_WORKSPACE_TRASHED_RESTORED'] = 'База знаний «#NAME#» восстановлена';
+$MESS['NOTE_WORKSPACE_TRASHED_RESTORE_ERROR'] = 'Не удалось восстановить базу знаний';
+$MESS['NOTE_WORKSPACE_RENAME_COLLECTION'] = 'Переименовать базу знаний';

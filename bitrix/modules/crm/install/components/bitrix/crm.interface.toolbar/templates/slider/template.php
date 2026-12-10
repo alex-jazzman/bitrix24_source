@@ -7,6 +7,7 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 use Bitrix\Main\UI\Extension;
 use Bitrix\UI\Toolbar\ButtonLocation as ButtonLocation;
+use Bitrix\UI\Toolbar\Facade\Toolbar;
 use Bitrix\UI\Buttons;
 
 /** @var array $arParams */
@@ -36,6 +37,7 @@ $moreItems = [];
 $restAppButtons = [];
 $communicationPanel = null;
 $documentButton = null;
+$aiSummaryButton = null;
 $enableMoreButton = false;
 
 foreach($arParams['BUTTONS'] as $item)
@@ -58,6 +60,12 @@ foreach($arParams['BUTTONS'] as $item)
 		continue;
 	}
 
+	if(isset($item['TYPE']) && $item['TYPE'] === 'crm-ai-summary-button')
+	{
+		$aiSummaryButton = $item;
+		continue;
+	}
+
 	if(isset($item['TYPE']) && $item['TYPE'] === 'rest-app-toolbar')
 	{
 		$restAppButtons[] = $item;
@@ -75,6 +83,41 @@ foreach($arParams['BUTTONS'] as $item)
 }
 
 $buttons = [];
+
+if ($aiSummaryButton)
+{
+	// The place of the button is the head of the right group. It is given to the toolbar itself and
+	// not to the array below, because crm.toolbar prepends the panel of communications to that array.
+	$summaryButton = new Buttons\Button([
+		'text' => strip_tags($aiSummaryButton['TEXT'] ?? ''),
+	]);
+
+	// the options of a button know no title, so the hint of the header is worn as the attribute itself
+	$summaryButton->addAttribute('title', strip_tags($aiSummaryButton['TITLE'] ?? ''));
+
+	// the anchor of the end to end tests: the caption is renamed by a translation and the classes are
+	// the business of the design system, while this name is the contract of the button with the tests
+	$summaryButton->addAttribute('data-testid', 'crm-toolbar-client-summary-btn');
+
+	// The style of BitrixGPT is no value of the enum of ui.buttons, so it is worn as the class the
+	// design system draws it by; the color is dropped, or the toolbar would map it onto a style of its
+	// own and paint over the gradient. The AI icon is asked for the sake of its slot alone - the button
+	// manager rebuilds the node on load and keeps only an icon it knows - and the glyph in that slot is
+	// replaced by the one of BitrixGPT in the styles of crm.ai.summary-launch.
+	$summaryButton
+		->setColor(null)
+		->setIcon(Buttons\Icon::AI)
+		->addClass('--style-filled-bitrix-gpt')
+		->addClass('crm-ai-summary-toolbar-button')
+	;
+
+	if (!empty($aiSummaryButton['ONCLICK']))
+	{
+		$summaryButton->bindEvent('click', new Buttons\JsCode($aiSummaryButton['ONCLICK']));
+	}
+
+	Toolbar::addButton($summaryButton, ButtonLocation::RIGHT);
+}
 
 $bindingMenuMask = '/(lead|deal|invoice|quote|company|contact).*?([\d]+)/i';
 if (preg_match($bindingMenuMask, $arParams['TOOLBAR_ID'], $bindingMenuMatches) && Buttons\IntranetBindingMenu::isAvailable())

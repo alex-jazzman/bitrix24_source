@@ -11,6 +11,7 @@ jn.define('im/messenger/lib/element/dialog/message/copilot', (require, exports, 
 	} = require('im/messenger/const');
 	const { Color } = require('im/messenger/const');
 	const { DialogHelper } = require('im/messenger/lib/helper');
+	const { CopilotManager } = require('im/messenger/lib/copilot');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { TextMessage } = require('im/messenger/lib/element/dialog/message/text');
 	const { ActionButtons } = require('im/messenger/lib/element/dialog/message/element/actions/action-buttons');
@@ -34,7 +35,7 @@ jn.define('im/messenger/lib/element/dialog/message/copilot', (require, exports, 
 
 			this
 				.setButtons()
-				.setActions(dialogId, messageId)
+				.setActions(dialogId, messageId, options.isRegenerateAvailable)
 				.setFootNote()
 				.setCanBeQuoted(canBeQuoted)
 				.setCanBeChecked(true)
@@ -78,17 +79,28 @@ jn.define('im/messenger/lib/element/dialog/message/copilot', (require, exports, 
 		}
 
 		/**
+		 * The verdict of the display rule comes ready-made from the pass that builds the messages:
+		 * the rule is a check of the whole chat, and recomputing it per answer would walk the loaded
+		 * history again for every one of them. A single rebuild outside a pass has no predicate to
+		 * pass in and builds its own.
+		 *
 		 * @param {DialogId} dialogId
 		 * @param {number} messageId
+		 * @param {function(number|string): boolean} [isRegenerateAvailable]
 		 */
-		setActions(dialogId, messageId)
+		setActions(dialogId, messageId, isRegenerateAvailable)
 		{
 			const store = serviceLocator.get('core').getStore();
 			const vote = store.getters['dialoguesModel/copilotModel/getVoteByMessageId'](dialogId, Number(messageId));
+			const checkRegenerateAvailability = isRegenerateAvailable
+				?? CopilotManager.createRegenerateAvailabilityCheck(dialogId)
+			;
 
 			this.actions = ActionButtons.create({
 				isLiked: vote?.like,
 				isDisliked: vote?.dislike,
+				isRegenerateAvailable: checkRegenerateAvailability(messageId),
+				isRegenerateWaiting: CopilotManager.isRegenerateWaiting(dialogId, messageId),
 			}).toMessageFormat();
 
 			return this;

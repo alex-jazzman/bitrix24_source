@@ -179,7 +179,12 @@ class CompositeTreeItem extends TreeItem
 			return null;
 		}
 
-		if (this.getNodeId().toString() === nodeId.toString())
+		return this.findChildByKey(nodeId.toString());
+	}
+
+	findChildByKey(key)
+	{
+		if (this.getNodeId().toString() === key)
 		{
 			return this;
 		}
@@ -188,11 +193,24 @@ class CompositeTreeItem extends TreeItem
 		this.descendants.forEach((descendant) => {
 			if (found === null)
 			{
-				found = descendant.findChild(nodeId);
+				found = descendant.findChildByKey(key);
 			}
 		});
 
 		return found;
+	}
+
+	getNodesById(nodes = new Map())
+	{
+		const key = this.getNodeId().toString();
+		if (!nodes.has(key))
+		{
+			nodes.set(key, this);
+		}
+
+		this.descendants.forEach(descendant => descendant.getNodesById(nodes));
+
+		return nodes;
 	}
 
 	countTreeSize()

@@ -373,6 +373,10 @@ this.BX.AI.ShareRole = this.BX.AI.ShareRole || {};
 		static applyMultipleAction() {
 			const action = this.#grid.getActionsPanel().getPanel().querySelector('#action-menu span').dataset.value;
 			const actionWithoutQuotes = action.replaceAll('"', '');
+			if (this.#isActivityActionBlocked(actionWithoutQuotes)) {
+				this.#updateApplyButtonClassname();
+				return;
+			}
 			const message = this.#getNotificationMessageForMassAction(actionWithoutQuotes);
 			this.#sendRowAction(actionWithoutQuotes, {
 				selectedShareRolesCodes: this.#grid.getRows().getSelectedIds(),
@@ -420,6 +424,9 @@ this.BX.AI.ShareRole = this.BX.AI.ShareRole || {};
 			});
 			Controller.#updateApplyButtonClassname();
 			Controller.#observeSelectActionButtonValue();
+			for (const eventName of ['Grid::selectRow', 'Grid::unselectRow', 'Grid::selectRows', 'Grid::unselectRows', 'Grid::allRowsSelected', 'Grid::allRowsUnselected']) {
+				main_core.Event.EventEmitter.subscribe(eventName, () => Controller.#updateApplyButtonClassname());
+			}
 			main_core.Event.EventEmitter.subscribe('Grid::updated', () => {
 				Controller.#updateApplyButtonClassname();
 				Controller.#observeSelectActionButtonValue();
@@ -500,14 +507,38 @@ this.BX.AI.ShareRole = this.BX.AI.ShareRole || {};
 			}
 			const values = panel.getValues();
 			const btn = panel.getPanel().querySelector('#apply_button_control.ui-btn');
-			const action = values['action-menu'];
-			if (action === '"select-action"' || action === 'select-action') {
+			const action = (values['action-menu'] || '').replaceAll('"', '');
+			const activityBlocked = this.#isActivityActionBlocked(action);
+			const disabled = action === 'select-action' || activityBlocked;
+			main_core.Dom.attr(btn, 'aria-disabled', String(disabled));
+			let hint = panel.getPanel().querySelector('[data-role-activity-hint]');
+			if (!hint) {
+				hint = main_core.Dom.create('div', {
+					attrs: {
+						'data-role-activity-hint': 'true',
+						role: 'status',
+						class: 'ui-alert ui-alert-warning'
+					},
+					children: [main_core.Dom.create('span', {
+						attrs: {
+							class: 'ui-alert-message'
+						},
+						text: main_core.Loc.getMessage('ROLE_LIBRARY_GRID_ACTIVITY_NOT_AUTHOR')
+					})]
+				});
+				main_core.Dom.append(hint, panel.getPanel());
+			}
+			main_core.Dom.style(hint, 'display', activityBlocked ? '' : 'none');
+			if (disabled) {
 				main_core.Dom.addClass(btn, 'ui-btn-disabled');
 				main_core.Dom.addClass(btn, 'ai__role-library-grid_share-initials');
 			} else {
 				main_core.Dom.removeClass(btn, 'ui-btn-disabled');
 				main_core.Dom.removeClass(btn, 'ai__role-library-grid_share-initials');
 			}
+		}
+		static #isActivityActionBlocked(action) {
+			return ['multiple-activate', 'multiple-deactivate'].includes(action) && this.#grid.getRows().getSelected().some(row => row.getDataset().canChangeActivity !== 'true');
 		}
 		static #handleRoleSuccessSaving(event) {
 			this.#sendRowAction('edit-role', {

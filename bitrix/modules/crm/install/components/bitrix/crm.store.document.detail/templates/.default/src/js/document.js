@@ -448,6 +448,7 @@ export class Document extends BaseCard
 								}
 
 								button.setState(ButtonState.ACTIVE);
+								this.showCancelDeductWarnings(result);
 								editor.onSaveSuccess(result);
 							},
 							onFailure: (result) => {
@@ -554,6 +555,24 @@ export class Document extends BaseCard
 		{
 			this.setViewModeButtons(editor);
 		}
+	}
+
+	showCancelDeductWarnings(result: Object): void
+	{
+		const warnings = result?.WARNINGS;
+		if (!Type.isArrayFilled(warnings))
+		{
+			return;
+		}
+
+		warnings.forEach((warning) => {
+			if (Type.isStringFilled(warning))
+			{
+				window.top.BX.UI.Notification.Center.notify({
+					content: Text.encode(warning),
+				});
+			}
+		});
 	}
 
 	showPlanRestrictedSlider(): void

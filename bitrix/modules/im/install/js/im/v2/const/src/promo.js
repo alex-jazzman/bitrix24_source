@@ -23,5 +23,9 @@ export const PromoId = Object.freeze({
 	bitrixGptAgent: 'im:bitrix-gpt-agent:20052026:all',
 	folderAllOnboarding: 'im:folder-all-onboarding:12082026:all',
 	mainReactionOnboarding: 'im:main-reaction-onboarding:20072026:all',
+	scheduledMessage: 'im:scheduled-message:02092026:all',
 	voiceMessageRecording: 'im:voice-message-recording:26082026:old',
+	checkInFromChat: 'im:check-in-from-chat:28082026:all',
+	soundVolume: 'im:sound-volume:14092026:all',
+	folderAllSettingsBanner: 'im:folder-all-settings-banner:19102026:all',
 });

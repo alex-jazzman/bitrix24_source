@@ -1,0 +1,28 @@
+.bx-imol-add-to-chat-entity-selector__container {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+.bx-imol-add-to-chat-entity-selector__input {
+	padding: 0 16px 16px;
+}
+
+.bx-imol-add-to-chat-entity-selector__search-result-container {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	min-height: 0;
+	overflow: hidden auto;
+}
+
+.bx-imol-add-to-chat-entity-selector__buttons {
+	display: flex;
+	flex-shrink: 0;
+	justify-content: center;
+	align-items: center;
+	gap: 12px;
+	height: 63px;
+	padding: 12px 24px 24px;
+}

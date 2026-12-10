@@ -15,6 +15,8 @@ return [
 		'ui.a11y',
 		'ui.icon-set.api.vue',
 		'ui.icon-set.outline',
+		'ui.system.checkbox',
+		'ui.system.checkbox.vue',
 		'ui.system.chip.vue',
 		'ui.system.label',
 		'ui.system.label.vue',

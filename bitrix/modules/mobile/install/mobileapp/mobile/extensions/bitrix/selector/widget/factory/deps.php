@@ -14,6 +14,8 @@ return [
 		'selector/widget/entity/iblock/element-user-field',
 		'selector/widget/entity/iblock/section-user-field',
 
+		'selector/widget/entity/im/chat',
+
 		'selector/widget/entity/socialnetwork/project',
 		'selector/widget/entity/socialnetwork/project-tag',
 		'selector/widget/entity/socialnetwork/user',

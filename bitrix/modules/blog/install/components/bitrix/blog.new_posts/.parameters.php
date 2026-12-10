@@ -22,6 +22,12 @@ $arComponentParameters = Array(
 				"DEFAULT" => 6,
 				"PARENT" => "VISUAL",
 			),
+		"PERIOD_DAYS" => Array(
+				"NAME" => GetMessage("BMNP_PERIOD_DAYS"),
+				"TYPE" => "STRING",
+				"DEFAULT" => 30,
+				"PARENT" => "VISUAL",
+			),
 		"MESSAGE_LENGTH" => Array(
 				"NAME" => GetMessage("BMNP_MESSAGE_LENGTH"),
 				"TYPE" => "STRING",

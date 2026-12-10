@@ -16,6 +16,9 @@ import { CATEGORY_LIST_ACTION, RECYCLE_BIN_ACTION } from './action-keys';
 // ("layout beats record") is the mechanism that makes this a two-line change and keeps descriptor.ts
 // untouched.
 //
+// The catalog of processes is no longer a row of this section: it went to "CRM-форма" together with
+// the switch that creates items by the form and with the binding both of them read.
+//
 // sp-set-open-permissions is a row here, not a line of a grey block. Two reasons, both from the
 // design doc: production draws it and the funnels switch as independent controls, so gating it on
 // funnels would be a dependency invented by the mockup (D-18, criterion 5); and its subject is the

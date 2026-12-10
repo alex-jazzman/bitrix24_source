@@ -266,8 +266,20 @@ class StoreCatalogSectionsCarousel extends \Bitrix\Landing\LandingBlock
 		$this->params['SECTIONS_FILTER_NAME'] = 'sectionCarouselFilter';
 
 		$this->correctParams();
+		$this->params['SHOW_ELEMENT_SECTION'] = $this->isElementSectionShown();
 		$this->setElementCarouselFilter();
 		$this->setSectionCarouselFilter();
+	}
+
+	/**
+	 * Returns true when the section of the current element is shown apart from the section of the block.
+	 * @return bool
+	 */
+	private function isElementSectionShown(): bool
+	{
+		$sectionId = (int)$this->get('SECTION_ID');
+
+		return $sectionId > 0 && $sectionId !== (int)$this->get('LANDING_SECTION_ID');
 	}
 
 	/**

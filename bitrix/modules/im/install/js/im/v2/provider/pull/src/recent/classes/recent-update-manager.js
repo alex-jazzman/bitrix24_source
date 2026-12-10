@@ -4,10 +4,13 @@ import { UserManager } from 'im.v2.lib.user';
 import { Utils } from 'im.v2.lib.utils';
 import { type ImModelRecentItem } from 'im.v2.model';
 
+import { withKnownForwardTitle } from '../../classes/forward-source-title';
+import { type ChatUnreadParams } from '../../types/chat';
 import { type RecentPinChatParams, type RecentUpdateParams } from '../../types/recent';
-import { type RecentUnreadUpdateParams } from '../recent-unread';
 
-type RecentUpdateManagerParams = RecentUpdateParams | RecentPinChatParams | RecentUnreadUpdateParams;
+type RecentUpdateManagerParams = RecentUpdateParams
+	| RecentPinChatParams
+	| ChatUnreadParams;
 
 export class RecentUpdateManager
 {
@@ -132,17 +135,18 @@ export class RecentUpdateManager
 	{
 		if (this.#params.message)
 		{
+			const message = withKnownForwardTitle(this.#params.message, Core.getStore());
 			if (this.#isNestedPreview())
 			{
 				// Nested collab preview is a message of a child chat: keep it in the collection only,
 				// without chatCollection membership, so the following messageAdd sets its read state.
-				void Core.getStore().dispatch('messages/store', this.#params.message);
+				void Core.getStore().dispatch('messages/store', message);
 
 				return;
 			}
 
 			void Core.getStore().dispatch('messages/setChatCollection', {
-				messages: this.#params.message,
+				messages: message,
 			});
 
 			return;

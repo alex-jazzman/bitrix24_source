@@ -5,6 +5,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
+use Bitrix\Bizproc\Public\Provider\Approval\AutoDecisionProvider;
 use Bitrix\Bizproc\Workflow\Task\TaskTable;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
@@ -186,6 +187,11 @@ if ($arResult["TASK"]['STATUS'] > CBPTaskStatus::Running || $arResult["TASK"]['U
 	$arResult["ShowMode"] = "Success";
 	$arResult['IsComplete'] = true;
 }
+$arResult['TASK']['AUTO_DECISION'] =
+	$arResult['IsComplete']
+		? (new AutoDecisionProvider())->getForUser((int)$arResult['TASK']['ID'], $arParams['USER_ID'])
+		: null
+;
 if ($arResult['ReadOnly']
 	&& isset($arResult['TASK']['PARAMETERS']['AccessControl'])
 	&& $arResult['TASK']['PARAMETERS']['AccessControl'] == 'Y')

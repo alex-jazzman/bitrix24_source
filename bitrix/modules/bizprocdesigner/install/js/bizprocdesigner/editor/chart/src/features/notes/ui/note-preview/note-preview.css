@@ -1,0 +1,75 @@
+/*
+ * The card of the preview stands in the layer of the markers and is moved by the same translation they
+ * are, so it travels with its marker through every move of the canvas. It takes the pointer back from
+ * the layer (WCAG 1.4.13): the card has to survive the pointer coming onto it, and a card the pointer
+ * cannot reach is one that disappears as soon as it is aimed at.
+ */
+.editor-chart-note-preview {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	width: 264px;
+	padding: var(--ui-space-inset-sm);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-bottom-l);
+	box-sizing: border-box;
+	pointer-events: auto;
+}
+
+.editor-chart-note-preview__head {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+/* The name may be long enough to push the time out of the row on its own. */
+.editor-chart-note-preview__author {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--ui-color-base-1);
+}
+
+.editor-chart-note-preview__time {
+	flex: 0 0 auto;
+	color: var(--ui-color-base-4);
+}
+
+.editor-chart-note-preview__text {
+	overflow: hidden;
+	min-width: 0;
+	color: var(--ui-color-base-1);
+}
+
+/*
+ * Three lines of the message and no more: the card says enough to recognise the note, and the rest of
+ * it is what opening the conversation is for. The cut is made on the paragraph and not on the box
+ * around it - a box of this kind sizes its child to the text instead of to the card, and the message
+ * would stop wrapping and run off the side in one endless line.
+ *
+ * The margins go with it: a message is one block of text (DTO-03), and the paragraph it is drawn as
+ * carries the vertical margins of an article. Inside a card of three lines they fall through the
+ * editor and add an empty line above the text and another below it.
+ */
+.editor-chart-note-preview__text p {
+	margin: 0;
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.editor-chart-note-preview__skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.editor-chart-note-preview__more {
+	color: var(--ui-color-base-3);
+}

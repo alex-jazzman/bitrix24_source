@@ -23,9 +23,24 @@
  */
 export type LegacyGlobal = Record<string, any>;
 
-export const BX: LegacyGlobal = (window as any).BX;
+export let BX: LegacyGlobal = (window as any).BX;
 
 /**
  * The same object seen as the resolver function. Use it only for the `BX(...)` call form.
  */
-export const resolve = BX as unknown as (node?: any) => any;
+export let resolve = BX as unknown as (node?: any) => any;
+
+/**
+ * Re-read `window.BX` after `src/internal/bx.ts` has replaced it with a new object.
+ *
+ * The binding above is taken when this module is evaluated, and nothing in the module graph orders
+ * that after the replacement: the kernel entry imports `bx.ts` first, but `src/lib` imports the
+ * layer as well, so a graph entered through it - a unit test bundle - evaluates this module first
+ * and would keep the object that is thrown away a moment later. `bx.ts` calls this right after the
+ * replacement, so the layer reads the same object as everyone else in any graph.
+ */
+export function rebindGlobal(): void
+{
+	BX = (window as any).BX;
+	resolve = BX as unknown as (node?: any) => any;
+}

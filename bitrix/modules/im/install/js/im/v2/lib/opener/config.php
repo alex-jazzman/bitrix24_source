@@ -11,6 +11,7 @@ return [
 	'rel' => [
 		'im.v2.application.core',
 		'im.v2.const',
+		'im.v2.lib.access',
 		'im.v2.lib.call',
 		'im.v2.lib.create-chat',
 		'im.v2.lib.desktop-api',
@@ -28,6 +29,7 @@ return [
 		'main.core',
 		'main.core.events',
 		'main.sidepanel',
+		'ui.vue3',
 	],
 	'skip_core' => false,
 ];

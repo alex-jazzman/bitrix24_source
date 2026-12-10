@@ -135,6 +135,7 @@ $APPLICATION->IncludeComponent(
 		'SORT_VARS' => $arParams['~SORT_VARS'] ?? [],
 		'ROWS' => $arParams['~ROWS'] ?? [],
 		'ROW_LAYOUT' => $arParams['~ROW_LAYOUT'] ?? [],
+		'STUB' => $arParams['~STUB'] ?? null,
 		'AJAX_MODE' => $arParams['~AJAX_MODE'] ?? 'Y', //Strongly required
 		'FORM_ID' => $arParams['~FORM_ID'] ?? '',
 		'TAB_ID' => $arParams['~TAB_ID'] ?? '',

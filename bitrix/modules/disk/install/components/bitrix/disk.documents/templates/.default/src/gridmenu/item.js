@@ -16,7 +16,14 @@ export default class Item extends EventEmitter
 		this.trackedObjectId = trackedObjectId;
 		this.data = Object.assign({}, itemData);
 		this.data['className'] = (this.data['className'] || '') + ' disk-folder-list-context-menu-item';
-		if (!this.data['text'])
+		if (this.data['id'])
+		{
+			this.data['dataset'] = Object.assign(
+				{testid: `disk-documents-action-${this.data['id']}`},
+				this.data['dataset'],
+			);
+		}
+		if (!this.data['text'] && this.data.id !== 'bitrixgpt')
 		{
 			this.data['text'] = this.data['id'];
 		}
@@ -38,9 +45,9 @@ export default class Item extends EventEmitter
 		console.log('errors: ', errors);
 	}
 
-	addPopupMenuItem(popupMenu: Menu)
+	addPopupMenuItem(popupMenu: Menu, beforeItemId: ?string = null)
 	{
-		this.popupMenuItem = popupMenu.addMenuItem(this.data);
+		this.popupMenuItem = popupMenu.addMenuItem(this.data, beforeItemId);
 	}
 
 	showLoad()

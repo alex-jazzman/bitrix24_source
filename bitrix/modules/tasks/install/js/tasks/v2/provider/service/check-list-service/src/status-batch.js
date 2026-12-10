@@ -1,4 +1,5 @@
 import { Runtime } from 'main.core';
+import { idUtils, type TaskId } from 'tasks.v2.lib.id-utils';
 
 const DebounceDelay = 1500;
 
@@ -15,19 +16,19 @@ export type TakenBatch = {
  */
 export class StatusBatch
 {
-	#flush: (taskId: number) => Promise<void>;
-	#checkListIds: { [taskId: number]: Set<number> } = {};
-	#originalStates: { [taskId: number]: Map<number, boolean> } = {};
-	#promises: { [taskId: number]: Promise<void> } = {};
-	#inFlightPromises: { [taskId: number]: Promise<void> } = {};
-	#debounced: { [taskId: number]: Function } = {};
+	#flush: (taskId: TaskId) => Promise<void>;
+	#checkListIds: { [taskId: string]: Set<number> } = {};
+	#originalStates: { [taskId: string]: Map<number, boolean> } = {};
+	#promises: { [taskId: string]: Promise<void> } = {};
+	#inFlightPromises: { [taskId: string]: Promise<void> } = {};
+	#debounced: { [taskId: string]: Function } = {};
 
-	constructor(flush: (taskId: number) => Promise<void>)
+	constructor(flush: (taskId: TaskId) => Promise<void>)
 	{
 		this.#flush = flush;
 	}
 
-	add(taskId: number, checkListId: number, originalState: boolean): Promise<void>
+	add(taskId: TaskId, checkListId: number, originalState: boolean): Promise<void>
 	{
 		this.#checkListIds[taskId] ??= new Set();
 		this.#checkListIds[taskId].add(checkListId);
@@ -37,13 +38,13 @@ export class StatusBatch
 
 		this.#promises[taskId] ??= new Resolvable();
 
-		this.#debounced[taskId] ??= Runtime.debounce(this.#flush, DebounceDelay);
+		this.#debounced[taskId] ??= this.#createDebounced();
 		this.#debounced[taskId](taskId);
 
 		return this.#promises[taskId];
 	}
 
-	remove(taskId: number, checkListId: number): void
+	remove(taskId: TaskId, checkListId: number): void
 	{
 		const checkListIds = this.#checkListIds[taskId];
 		if (!checkListIds?.delete(checkListId))
@@ -68,7 +69,7 @@ export class StatusBatch
 		promise?.resolve();
 	}
 
-	takePending(taskId: number): TakenBatch
+	takePending(taskId: TaskId): TakenBatch
 	{
 		const checkListIds = this.#checkListIds[taskId];
 		delete this.#checkListIds[taskId];
@@ -82,27 +83,27 @@ export class StatusBatch
 		return { checkListIds, originalStates, promise };
 	}
 
-	getOriginalState(taskId: number, checkListId: number): ?boolean
+	getOriginalState(taskId: TaskId, checkListId: number): ?boolean
 	{
 		return this.#originalStates[taskId]?.get(checkListId);
 	}
 
-	getPendingSize(taskId: number): number
+	getPendingSize(taskId: TaskId): number
 	{
 		return this.#checkListIds[taskId]?.size ?? 0;
 	}
 
-	getPromise(taskId: number): ?Promise<void>
+	getPromise(taskId: TaskId): ?Promise<void>
 	{
 		return this.#promises[taskId];
 	}
 
-	markInFlight(taskId: number, promise: ?Promise<void>): void
+	markInFlight(taskId: TaskId, promise: ?Promise<void>): void
 	{
 		this.#inFlightPromises[taskId] = promise;
 	}
 
-	clearInFlight(taskId: number, promise: ?Promise<void>): void
+	clearInFlight(taskId: TaskId, promise: ?Promise<void>): void
 	{
 		if (this.#inFlightPromises[taskId] === promise)
 		{
@@ -110,14 +111,51 @@ export class StatusBatch
 		}
 	}
 
-	getInFlight(taskId: number): ?Promise<void>
+	getInFlight(taskId: TaskId): ?Promise<void>
 	{
 		return this.#inFlightPromises[taskId];
 	}
 
-	getTaskIds(): number[]
+	getTaskIds(): TaskId[]
 	{
-		return Object.keys(this.#checkListIds).map(Number);
+		const taskIds = new Set([
+			...Object.keys(this.#checkListIds),
+			...Object.keys(this.#inFlightPromises),
+		]);
+
+		return [...taskIds].map((taskId) => (
+			idUtils.isTemplate(taskId) ? taskId : Number(taskId)
+		));
+	}
+
+	clear(taskId: TaskId): void
+	{
+		delete this.#checkListIds[taskId];
+		delete this.#originalStates[taskId];
+		delete this.#inFlightPromises[taskId];
+
+		const promise = this.#promises[taskId];
+		delete this.#promises[taskId];
+		promise?.resolve();
+	}
+
+	#createDebounced(): Function
+	{
+		const debounced = Runtime.debounce(async (taskId: TaskId) => {
+			try
+			{
+				await this.#flush(taskId);
+			}
+			finally
+			{
+				if (this.#debounced[taskId] === debounced && !this.#checkListIds[taskId])
+				{
+					delete this.#debounced[taskId];
+				}
+			}
+		}, DebounceDelay);
+
+		return debounced;
 	}
 }
 

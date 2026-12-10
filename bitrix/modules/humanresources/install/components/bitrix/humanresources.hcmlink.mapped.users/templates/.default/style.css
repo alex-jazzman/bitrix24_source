@@ -70,3 +70,31 @@
 	line-height: var(--ui-font-line-height-md);
 	margin-bottom: 14px;
 }
+
+.humanresources_hcmlink_exclusion_alert {
+	align-items: center;
+	gap: 16px;
+	margin-bottom: 14px;
+	padding-right: 18px;
+}
+
+/* `ui-alert` declares `display: flex`, and that beats the `display: none` a browser gives `[hidden]`:
+   without this rule the panel stays on the screen with the attribute set. */
+.humanresources_hcmlink_exclusion_alert[hidden] {
+	display: none;
+}
+
+.humanresources_hcmlink_exclusion_alert__action {
+	flex: 0 0 auto;
+	margin-left: auto;
+}
+
+.humanresources_hcmlink_exclusion_hint {
+	max-width: 640px;
+}
+
+.humanresources_hcmlink_exclusion_hint__more {
+	color: var(--ui-color-accent-main-link);
+	cursor: pointer;
+	text-decoration: underline;
+}

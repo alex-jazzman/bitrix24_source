@@ -44,3 +44,23 @@
 .bx-imol-header-button__icon-container.--active .fa-arrows-turn-right {
 	color: var(--imol-header-button__color_icon-active);
 }
+
+/*
+ * Air design: these buttons land in the shared chat header via the "before-actions" slot, so they
+ * share the spacing model of the header's own icons — a 13px flex gap, with the legacy per-item
+ * margin dropped so it cannot stack on top of the gap. The wider "__right" gap of the shared header
+ * is meant for the call button, which the operator header never renders (withCallButton=false), so
+ * here it would only show up as an extra step before the add-member icon. Flag-off keeps the legacy
+ * margin layout untouched.
+ */
+.bx-im-chat-header__container.--air .bx-imol-header-button_container-list {
+	gap: 13px;
+}
+
+.bx-im-chat-header__container.--air .bx-imol-header-button_container-item {
+	margin-right: 0;
+}
+
+.bx-imol-header-button_container .bx-im-chat-header__container.--air .bx-im-chat-header__right {
+	gap: 13px;
+}

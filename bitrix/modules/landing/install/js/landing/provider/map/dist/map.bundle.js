@@ -1097,7 +1097,8 @@ this.BX.Landing = this.BX.Landing || {};
 		 * @return {boolean}
 		 */
 		isApiLoaded() {
-			return typeof google !== "undefined";
+			// With `loading=async` the bootstrap defines `google.maps` before `main.js` has arrived
+			return typeof google !== 'undefined' && main_core.Type.isFunction(google.maps?.Map);
 		}
 
 		/**

@@ -9,6 +9,7 @@ return [
 	'css' => 'dist/share-ban-dialog.bundle.css',
 	'js' => 'dist/share-ban-dialog.bundle.js',
 	'rel' => [
+		'biconnector.dialog-a11y',
 		'biconnector.error-message',
 		'main.core',
 		'main.loader',

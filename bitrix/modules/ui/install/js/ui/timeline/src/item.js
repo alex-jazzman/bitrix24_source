@@ -339,7 +339,8 @@ export class Item
 
 	renderMain(): Element
 	{
-		this.layout.main = Tag.render`<div class="ui-item-detail-stream-content-detail">${this.description}</div>`;
+		const description = Text.encode(this.description);
+		this.layout.main = Tag.render`<div class="ui-item-detail-stream-content-detail">${description}</div>`;
 
 		return this.getMain();
 	}

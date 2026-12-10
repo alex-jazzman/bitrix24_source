@@ -1,0 +1,3 @@
+<?php
+
+$MESS['BICONNECTOR_GRID_PENCIL_EDIT_ARIA'] = 'Изменить: #VALUE#';

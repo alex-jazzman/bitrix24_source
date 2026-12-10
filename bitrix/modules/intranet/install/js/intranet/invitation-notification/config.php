@@ -17,10 +17,10 @@ return [
 	'js' => 'dist/invitation-notification.bundle.js',
 	'rel' => [
 		'main.core',
-		'ui.banner-dispatcher',
 		'main.popup',
-		'ui.buttons',
 		'ui.analytics',
+		'ui.banner-dispatcher',
+		'ui.buttons',
 	],
 	'settings' => [
 		'inviteWidgetLink' => $inviteWidgetLink

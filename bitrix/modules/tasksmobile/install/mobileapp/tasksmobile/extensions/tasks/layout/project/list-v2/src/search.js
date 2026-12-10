@@ -5,6 +5,11 @@ jn.define('tasks/layout/project/list-v2/src/search', (require, exports, module) 
 	const { SearchLayout } = require('layout/ui/search-bar');
 	const { DEFAULT_PRESET_ID } = require('tasks/layout/project/list-v2/src/constants');
 
+	/**
+	 * Search bar of the project screen in the mode of saved presets: the magnifier carries both the
+	 * search string and the preset. Answers the same questions as the unified filter of the same
+	 * screen (see ProjectListUnifiedFilter), so the screen holds one of the two and never asks which.
+	 */
 	class ProjectListSearch
 	{
 		/**
@@ -89,9 +94,12 @@ jn.define('tasks/layout/project/list-v2/src/search', (require, exports, module) 
 				|| this.params.presetId !== DEFAULT_PRESET_ID;
 		}
 
-		getButton()
+		/**
+		 * @return {object[]} the magnifier alone: every condition of this mode lives in it
+		 */
+		getButtons()
 		{
-			return this.layout.getSearchButton();
+			return [this.layout.getSearchButton()];
 		}
 
 		close()

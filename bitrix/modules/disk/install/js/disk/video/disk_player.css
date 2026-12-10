@@ -32,7 +32,7 @@
 	align-items: center;
 	position: relative;
 	max-width: 100%;
-	background: #F5F7F8;
+	background: var(--ui-color-raw-bg-fff, #F5F7F8);
 }
 
 .disk-player-error-icon {
@@ -49,7 +49,7 @@
 	/*top: 50%;*/
 	/*left: 50%;*/
 	/*transform: translate(-50%,-50%);*/
-	color: #555c64;
+	color: var(--ui-color-raw-text-556, #555c64);
 	text-align: center;
 	width: 100%;
 }
@@ -57,4 +57,15 @@
 .disk-player-error-container .disk-player-download {
 	cursor: pointer;
 	border-bottom: 1px dashed;
+}
+
+/* keeps the look the word had as a span, before the browser paints it as a link */
+.disk-player-error-container a.disk-player-download {
+	color: inherit;
+	text-decoration: none;
+}
+
+.disk-player-error-container .disk-player-download:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
 }

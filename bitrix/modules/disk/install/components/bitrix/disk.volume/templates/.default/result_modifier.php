@@ -91,6 +91,36 @@ if (!isset($parentsHintFormat) || !is_callable($parentsHintFormat))
 	};
 }
 
+if (!isset($parentsDescriptionFormat) || !is_callable($parentsDescriptionFormat))
+{
+	/**
+	 * Describes the row link by the path of its parent folders for assistive tech.
+	 *
+	 * @param array $row Result row.
+	 * @return array{attr: string, node: string}
+	 */
+	$parentsDescriptionFormat = function (&$row)
+	{
+		if (empty($row['PARENTS']))
+		{
+			return ['attr' => '', 'node' => ''];
+		}
+
+		$nodeId = 'bx-disk-volume-parents-'. (int)$row['ID'];
+		// Parent names arrive html encoded from \CDiskVolumeComponent::decorateResult() and land in a text node,
+		// so encoding them again would show entities to the user.
+		$path = Loc::getMessage(
+			'DISK_VOLUME_PARENTS_PATH_ARIA',
+			['#FOLDER_PATH#' => implode(' / ', $row['PARENTS'])]
+		);
+
+		return [
+			'attr' => ' aria-describedby="'. $nodeId. '"',
+			'node' => '<span id="'. $nodeId. '" class="disk-volume-sr-only">'. $path. '</span>',
+		];
+	};
+}
+
 
 if (!isset($diskTitleFormat) || !is_callable($diskTitleFormat))
 {
@@ -251,6 +281,7 @@ if (!isset($folderTitleFormat) || !is_callable($folderTitleFormat))
 		$linkStorageReload,
 		$linkFolderReload,
 		$parentsHintFormat,
+		$parentsDescriptionFormat,
 	) {
 		$entityType = '';
 		if ($storage instanceof \Bitrix\Disk\Storage)
@@ -288,13 +319,16 @@ if (!isset($folderTitleFormat) || !is_callable($folderTitleFormat))
 		else
 		{
 			$parentsHint = $parentsHintFormat($row);
+			$parentsDescription = $parentsDescriptionFormat($row);
 
 			$titleFormat =
 				'<div class="tasks-grid-username-wrapper">'.
-				'<a class="tasks-grid-username disk-volume-folder-link" target="_self" href="'.$row['ACTION_URL'].'" '.$linkFolderReload($row).'>'.
+				'<a class="tasks-grid-username disk-volume-folder-link" target="_self" href="'.$row['ACTION_URL'].'" '.
+				$linkFolderReload($row).$parentsDescription['attr'].'>'.
 				'<span class="disk-volume-folder-icon"></span>'.
 				'<span class="disk-volume-folder-name" '. $parentsHint. '>'.$row['TITLE'].'</span>'.
 				'</a>'.
+				$parentsDescription['node'].
 				'</span>';
 		}
 
@@ -309,8 +343,13 @@ if (!isset($fileTitleFormat) || !is_callable($fileTitleFormat))
 	 * @param \Bitrix\Disk\Storage $storage|null
 	 * @return string
 	 */
-	$fileTitleFormat = function (&$row, &$storage) use ($arParams, $arResult, $component, $parentsHintFormat)
-	{
+	$fileTitleFormat = function (&$row, &$storage) use (
+		$arParams,
+		$arResult,
+		$component,
+		$parentsHintFormat,
+		$parentsDescriptionFormat,
+	) {
 		/** @var \Bitrix\Disk\Volume\Fragment $fragment */
 		$fragment = $component->getFragmentResult($row);
 
@@ -359,10 +398,13 @@ if (!isset($fileTitleFormat) || !is_callable($fileTitleFormat))
 			else
 			{
 				$parentsHint = $parentsHintFormat($row);
+				$parentsDescription = $parentsDescriptionFormat($row);
 
 				$titleFormat =
 					'<span class="bx-file-icon-container-small bx-file-icon-tiny '.$iconClass.'"></span>'.
-					'<a class="bx-disk-file-title" id="disk_obj_'.$row['ID'].'" href="'.$row['URL'].'" '. $parentsHint. ' '. $dataAttributesForViewer .'>'.$row['TITLE'].'</a>';
+					'<a class="bx-disk-file-title" id="disk_obj_'.$row['ID'].'" href="'.$row['URL'].'" '.
+					$parentsHint. $parentsDescription['attr']. ' '. $dataAttributesForViewer .'>'.$row['TITLE'].'</a>'.
+					$parentsDescription['node'];
 			}
 
 		}
@@ -485,73 +527,14 @@ if (!isset($fileUsingCountTitle) || !is_callable($fileUsingCountTitle))
 							Loc::getMessage('DISK_VOLUME_USING_COUNT_END3'),
 						));
 
+					$usingCountButtonAttrs =
+						'id="bx-disk-volume-file-using-'.$rowId.'" class="disk-volume-file-using-count" '.
+						'aria-haspopup="dialog" aria-expanded="false"';
+					$usingCountRegisterArgs = "'{$rowId}', [{$usingCountMenuLinks}]";
 					$usingCountTitle = <<< JSMENU
-							<span id="bx-disk-volume-file-using-{$rowId}" class="disk-volume-file-using-count">{$usingCountTitle}</span>
+							<button type="button" {$usingCountButtonAttrs}>{$usingCountTitle}</button>
 							<script>
-							BX.ready(function(){
-								var menuItemsOptions = [{$usingCountMenuLinks}];
-								var item, domItems = [];
-								for (var j = 0; j < menuItemsOptions.length; j++) 
-								{
-									item = BX.create(menuItemsOptions[j].url ? "a" : "span", {
-										props : {
-											className: [
-												'menu-popup-item',
-												'menu-popup-no-icon'
-											].join(' ')
-										},
-										attrs : {
-											// title : menuItemsOptions[j].title,
-											href : menuItemsOptions[j].url
-										},
-										children : [
-											BX.create("span", { props : { className: "menu-popup-item-icon"} }),
-											BX.create("span", {
-												props : {
-													className: "menu-popup-item-text"
-												},
-												html : menuItemsOptions[j].title
-											})
-										]
-									});
-									domItems.push(item);
-								}
-								var popupId = "popupMenuFileUsing{$rowId}";
-								var popup = BX.Main.PopupManager.getPopupById(popupId);
-								if (popup !== null && popup instanceof BX.Main.Popup)
-								{
-									popup.destroy();
-								}
-								popup = new BX.Main.Popup(popupId, BX("bx-disk-volume-file-using-{$rowId}"),
-									{
-										lightShadow : true,
-										offsetTop: 0,
-										offsetLeft: 0,
-										autoHide: true,
-										closeByEsc: true,
-										noAllPaddings: true,
-										bindOptions: {position: "bottom"},
-
-										content : BX.create("DIV", {
-											props : {
-												className : "menu-popup"
-											},
-											html: BX.create("DIV", {
-													props : {
-														className : "menu-popup-items"
-													},
-													children: domItems
-												}).outerHTML
-										}).outerHTML
-									}
-								);
-								BX.bind(BX("bx-disk-volume-file-using-{$rowId}"), "click", function (e) { 
-									BX.eventCancelBubble(e);
-									BX.fireEvent(document, 'click');
-									popup.show();
-									return BX.PreventDefault(e);
-								});
-							});
+							BX.ready(function(){ BX.Disk.VolumeUsingPopup.register({$usingCountRegisterArgs}); });
 							</script>
 JSMENU;
 				}

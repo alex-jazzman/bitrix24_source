@@ -1,0 +1,21 @@
+<?php
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_AUTHOR_NAME_MISSING'] = 'Add your first and last name to your profile — documents cannot be handed out without them';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_CURSOR_INVALID'] = 'Cannot show the next part of the list, refresh the page';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_PAGE_INVALID'] = 'Cannot load this page of the list. Refresh the page';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_DELIVERY_EMPTY'] = 'Select a delivery method';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_DELIVERY_UNAVAILABLE'] = 'Handing out as an archive is not available yet. Choose delivery to chat';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_NOT_FOUND'] = 'Hand-out not found';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_RECIPIENTS_EMPTY'] = 'Select recipients';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_RECIPIENTS_INVALID'] = 'Cannot read the list of recipients, select them again';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_RECIPIENTS_LIMIT_EXCEEDED'] = 'Too many recipients for a single hand-out: #COUNT#. Split the hand-out into parts — no more than #LIMIT# recipients in each';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_RECIPIENTS_NOT_FOUND'] = 'The selected groups have no employees';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_RECIPIENT_SOURCES_LIMIT_EXCEEDED'] = 'A single hand-out takes no more than #LIMIT# groups and employees. Remove the extra ones';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_TEMPLATES_EMPTY'] = 'Select documents';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_TEMPLATES_LIMIT_EXCEEDED'] = 'A single hand-out takes no more than #LIMIT# documents. Remove the extra ones';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_TEMPLATE_ACCESS_DENIED'] = 'Insufficient permissions for the selected documents';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_TEMPLATE_INACTIVE'] = 'One of the selected documents is not ready to be handed out. Remove it from the list';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_WARNING_AUTHOR_NAME_MISSING'] = 'Add your first and last name to your profile — documents cannot be handed out without them';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_WARNING_LARGE_VOLUME'] = 'Documents to hand out: #COUNT#. It will take a while, you will get a notification when they are ready';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_WARNING_RECIPIENTS_EMPTY'] = 'The selected groups have no employees';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_WARNING_TEMPLATES_EMPTY'] = 'No documents selected';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_WARNING_TEMPLATE_INACTIVE'] = 'Some of the selected documents are not ready to be handed out: #COUNT#';

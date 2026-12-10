@@ -908,6 +908,14 @@ require($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_admin_aft
 \Bitrix\Sale\Internals\Input\Manager::initJs();
 
 ?>
+<style>
+	/* main draws no focus for the designed file button: the transparent input inside gets the focus */
+	.adm-input-file:has(.adm-designed-file:focus-visible),
+	html[data-input-modality="keyboard"] .adm-input-file:focus-within {
+		outline: 2px solid #0075ff;
+		outline-offset: 2px;
+	}
+</style>
 <script>
 	BX.message({
 		SALE_DSE_GROUP_NAME: '<?=Loc::getMessage("SALE_DSE_GROUP_NAME")?>',
@@ -1052,17 +1060,22 @@ $tabControl->BeginNextTab();
 
 	<?if(array_key_exists("NAME", $showFieldsList)):?>
 		<tr class="adm-detail-required-field">
-			<td width="40%"><?=Loc::getMessage("SALE_DSE_FORM_NAME")?>:</td>
+			<td width="40%"><label for="adm-sale-delivery-name"><?=Loc::getMessage("SALE_DSE_FORM_NAME")?>:</label></td>
 			<td width="60%"><input id='adm-sale-delivery-name' type="text" name="NAME" value="<?=(isset($fields["NAME"]) ? htmlspecialcharsbx($fields["NAME"]) : "" )?>" size="40"></td>
 		</tr>
 	<?endif;?>
 
 	<?if(array_key_exists("CLASS_NAME", $showFieldsList)):?>
 		<tr class="adm-detail-required-field">
-			<td width="40%"><?=Loc::getMessage("SALE_DSE_FORM_CLASS_NAME")?>:</td>
+			<?$isClassNameSelectShown = count($classNamesList) > 1 && ($fields["CLASS_NAME"] == '' );?>
+			<td width="40%"><?if($isClassNameSelectShown):?>
+				<label for="CLASS_NAME"><?=Loc::getMessage("SALE_DSE_FORM_CLASS_NAME")?>:</label>
+			<?else:?>
+				<?=Loc::getMessage("SALE_DSE_FORM_CLASS_NAME")?>:
+			<?endif;?></td>
 			<td width="60%">
-				<?if(count($classNamesList) > 1 && ($fields["CLASS_NAME"] == '' )):?>
-					<select name="CLASS_NAME" onchange="if(this.value == '') return; top.BX.showWait(); this.form.submit(); /*elements.apply.click();*/">
+				<?if($isClassNameSelectShown):?>
+					<select name="CLASS_NAME" id="CLASS_NAME" onchange="if(this.value == '') return; top.BX.showWait(); this.form.submit(); /*elements.apply.click();*/">
 						<option value=""></option>
 						<?foreach($classNamesList as $className):?>
 							<option value="<?=$className?>" <?=(isset($fields["CLASS_NAME"]) && $className == $fields["CLASS_NAME"] ? " selected" : "" )?>><?=$className::getClassTitle()." [".$className."]"?></option>
@@ -1078,15 +1091,15 @@ $tabControl->BeginNextTab();
 
 	<?if(array_key_exists("ACTIVE", $showFieldsList)):?>
 		<tr>
-			<td width="40%"><?=Loc::getMessage("SALE_DSE_FORM_ACTIVE")?>:</td>
-			<td width="60%"><input type="checkbox" name="ACTIVE" value="Y" <?if ($fields["ACTIVE"]=="Y") echo "checked";?> onclick="BX.Sale.Delivery.createFlagFieldChanged('ACTIVE', this);"></td>
+			<td width="40%"><label for="ACTIVE"><?=Loc::getMessage("SALE_DSE_FORM_ACTIVE")?>:</label></td>
+			<td width="60%"><input type="checkbox" name="ACTIVE" id="ACTIVE" value="Y" <?if ($fields["ACTIVE"]=="Y") echo "checked";?> onclick="BX.Sale.Delivery.createFlagFieldChanged('ACTIVE', this);"></td>
 		</tr>
 	<?endif;?>
 
 	<?if(array_key_exists("SORT", $showFieldsList)):?>
 		<tr>
-			<td width="40%"><?=Loc::getMessage("SALE_DSE_FORM_SORT")?>:</td>
-			<td width="60%"><input type="text" name="SORT" value="<?=($fields["SORT"] ?? "100")?>" size="5"></td>
+			<td width="40%"><label for="SORT"><?=Loc::getMessage("SALE_DSE_FORM_SORT")?>:</label></td>
+			<td width="60%"><input type="text" name="SORT" id="SORT" value="<?=($fields["SORT"] ?? "100")?>" size="5"></td>
 		</tr>
 	<?endif;?>
 
@@ -1097,7 +1110,8 @@ $tabControl->BeginNextTab();
 				<?=wrapDescrLHE(
 					'DESCRIPTION',
 					$fields["DESCRIPTION"] ?? '',
-					'hndl_dscr');?>
+					'hndl_dscr',
+					Loc::getMessage("SALE_DSE_FORM_DESCRIPTION"));?>
 				<script>BX.Sale.Delivery.setLHEClass('bxlhe_frame_hndl_dscr'); </script>
 			</td>
 		</tr>
@@ -1116,13 +1130,13 @@ $tabControl->BeginNextTab();
 		<?else:?>
 			<tr>
 				<td width="40%">
-					<?=Loc::getMessage("SALE_DSE_FORM_GROUP_ID")?>
-					:</td>
+					<label for="sale_delivery_group_choose"><?=Loc::getMessage("SALE_DSE_FORM_GROUP_ID")?>
+					:</label></td>
 				<td width="60%">
 					<?=\Bitrix\Sale\Delivery\Helper::getGroupChooseControl($fields["PARENT_ID"], "PARENT_ID")?> &nbsp;
 					<a
 						href="javascript:void(0);"
-						style="border-bottom: 1px dashed; cursor: pointer; text-decoration: none;"
+						style="border-bottom: 1px dashed; cursor: pointer; text-decoration: none; color: var(--ui-color-link-primary-base, #2066b0);"
 						onclick="BX.Sale.Delivery.createGroup();"
 					>
 						<?=Loc::getMessage("SALE_DSE_ADD")?>
@@ -1135,9 +1149,9 @@ $tabControl->BeginNextTab();
 
 	<?if(array_key_exists("LOGOTIP", $showFieldsList)):?>
 		<tr>
-			<td width="40%" class="adm-detail-valign-top"><?=Loc::getMessage("SALE_DSE_FORM_LOGO")?>:</td>
+			<td width="40%" class="adm-detail-valign-top"><label for="LOGOTIP"><?=Loc::getMessage("SALE_DSE_FORM_LOGO")?>:</label></td>
 			<td width="60%">
-				<div><input type="file" name="LOGOTIP"><input type="hidden" name="LOGOTIP_FILE_ID" value="<?=$fields["LOGOTIP"]?>"></div>
+				<div><input type="file" name="LOGOTIP" id="LOGOTIP"><input type="hidden" name="LOGOTIP_FILE_ID" value="<?=$fields["LOGOTIP"]?>"></div>
 				<?if(isset($fields["LOGOTIP"]) && intval($fields["LOGOTIP"]) > 0):?>
 					<br>
 					<?
@@ -1156,9 +1170,9 @@ $tabControl->BeginNextTab();
 
 	<?if(array_key_exists("CURRENCY", $showFieldsList)):?>
 		<tr>
-			<td width="40%"><?=Loc::getMessage("SALE_DSE_FORM_CURRENCY")?>:</td>
+			<td width="40%"><label for="CURRENCY"><?=Loc::getMessage("SALE_DSE_FORM_CURRENCY")?>:</label></td>
 			<td width="60%">
-				<?=CCurrency::SelectBox("CURRENCY", $fields["CURRENCY"], "", true, "");?>
+				<?=CCurrency::SelectBox("CURRENCY", $fields["CURRENCY"], "", true, "", 'id="CURRENCY"');?>
 			</td>
 		</tr>
 	<?endif;?>
@@ -1167,34 +1181,34 @@ $tabControl->BeginNextTab();
 		<?$stores = ExtraServices\Manager::getStoresFields($ID, false);?>
 		<?$storeClassName = ExtraServices\Manager::STORE_PICKUP_CLASS;?>
 		<tr>
-			<td width="40%"><?=Loc::getMessage("SALE_DSE_FORM_STORES_SHOW")?>:</td>
+			<td width="40%"><label for="STORES_SHOW"><?=Loc::getMessage("SALE_DSE_FORM_STORES_SHOW")?>:</label></td>
 			<td width="60%">
-				<input type="checkbox" name="STORES_SHOW" value="Y" <?=!empty($stores) && $stores["ACTIVE"] == "Y" ? " checked" : ""?> onchange="BX.Sale.Delivery.toggleStores();">
+				<input type="checkbox" name="STORES_SHOW" id="STORES_SHOW" value="Y" <?=!empty($stores) && $stores["ACTIVE"] == "Y" ? " checked" : ""?> onchange="BX.Sale.Delivery.toggleStores();">
 			</td>
 		</tr>
 		<tr id="sale-admin-delivery-stores"<?=!empty($stores) && $stores["ACTIVE"] == "Y" ? '' : ' style="display: none;"'?>>
-			<td width="40%">
+			<td width="40%" id="sale-dse-stores-label">
 				<?=Loc::getMessage("SALE_DSE_FORM_STORES")?>:
 			</td>
 			<td width="60%">
-				<?=$storeClassName::getAdminParamsControl("STORES", $stores)?>
+				<?=$storeClassName::getAdminParamsControl("STORES", ["ARIA_LABELLEDBY" => "sale-dse-stores-label"] + $stores)?>
 			</td>
 		</tr>
 	<?endif;?>
 
 	<?if(array_key_exists("ALLOW_EDIT_SHIPMENT", $showFieldsList)):?>
 		<tr>
-			<td width="40%"><?=Loc::getMessage("SALE_DSE_FORM_ALLOW_EDIT_SHIPMENT")?>:</td>
+			<td width="40%"><label for="ALLOW_EDIT_SHIPMENT"><?=Loc::getMessage("SALE_DSE_FORM_ALLOW_EDIT_SHIPMENT")?>:</label></td>
 			<td width="60%">
-				<input type="checkbox" name="ALLOW_EDIT_SHIPMENT" value="Y"<?=(isset($fields["ALLOW_EDIT_SHIPMENT"]) && $fields["ALLOW_EDIT_SHIPMENT"] == 'N' ? '' : " checked" )?>>
+				<input type="checkbox" name="ALLOW_EDIT_SHIPMENT" id="ALLOW_EDIT_SHIPMENT" value="Y"<?=(isset($fields["ALLOW_EDIT_SHIPMENT"]) && $fields["ALLOW_EDIT_SHIPMENT"] == 'N' ? '' : " checked" )?>>
 			</td>
 		</tr>
 	<?endif;?>
 	<?if(array_key_exists("VAT_ID", $showFieldsList)):?>
 		<tr>
-			<td width="40%"><?=Loc::getMessage("SALE_DSE_FORM_VAT_ID")?>:</td>
+			<td width="40%"><label for="VAT_ID"><?=Loc::getMessage("SALE_DSE_FORM_VAT_ID")?>:</label></td>
 			<td width="60%">
-				<select name="VAT_ID">
+				<select name="VAT_ID" id="VAT_ID">
 					<?foreach($vatList as $vatId => $vatName):?>
 						<option value="<?=$vatId?>" <?=(isset($fields["VAT_ID"]) && $vatId == $fields["VAT_ID"] ? " selected" : "" )?>><?=htmlspecialcharsbx($vatName)?></option>
 					<?endforeach;?>
@@ -1204,29 +1218,81 @@ $tabControl->BeginNextTab();
 	<?endif;?>
 	<?if(array_key_exists("XML_ID", $showFieldsList)):?>
 		<tr>
-			<td width="40%"><?=Loc::getMessage('SALE_DSE_XML_ID')?>:</td>
+			<td width="40%"><label for="XML_ID"><?=Loc::getMessage('SALE_DSE_XML_ID')?>:</label></td>
 			<td width="60%">
-				<input type="text" name="XML_ID" value="<?=(isset($fields["XML_ID"]) ? htmlspecialcharsbx($fields["XML_ID"]) : Services\Manager::generateXmlId() )?>" size="40">
+				<input type="text" name="XML_ID" id="XML_ID" value="<?=(isset($fields["XML_ID"]) ? htmlspecialcharsbx($fields["XML_ID"]) : Services\Manager::generateXmlId() )?>" size="40">
 			</td>
 		</tr>
 	<?endif;?>
 	<?$hiddensConfigHtml = "";?>
+	<?$configLabelIndex = 0;?>
 	<?if(is_array($serviceConfig) && !empty($serviceConfig)):?>
+		<?php
+		$sectionNameSanitizer = new \CBXSanitizer();
+		$sectionNameSanitizer->DelAllTags();
+		$sectionNameSanitizer->AddTags(['a' => ['href']]);
+		$sectionNameSanitizer->DeleteSanitizedTags(false);
+		$sanitizeSectionName = static function ($name) use ($sectionNameSanitizer): string {
+			$html = $sectionNameSanitizer->SanitizeHtml((string)$name);
+
+			// Section names may contain links; keep only absolute http(s) ones, unwrap the rest to plain text.
+			// Nested links are unwrapped too. Links open in a new tab so that unsaved form changes are not lost.
+			$isLinkOpen = false;
+			$result = preg_replace_callback(
+				'#<(/?)a(?: href="([^"]*)")?>#i',
+				static function (array $matches) use (&$isLinkOpen): string {
+					if ($matches[1] === '/')
+					{
+						if (!$isLinkOpen)
+						{
+							return '';
+						}
+
+						$isLinkOpen = false;
+
+						return '</a>';
+					}
+
+					$href = $matches[2] ?? '';
+					if ($isLinkOpen || !preg_match('#^https?://#i', $href))
+					{
+						return '';
+					}
+
+					$isLinkOpen = true;
+
+					return '<a href="' . $href . '" target="_blank" rel="noopener noreferrer">';
+				},
+				$html
+			);
+
+			if ($result === null)
+			{
+				return htmlspecialcharsbx((string)$name);
+			}
+
+			return $isLinkOpen ? $result . '</a>' : $result;
+		};
+		?>
 		<?foreach($serviceConfig as $sectionKey => $configSection):?>
 			<?$tabControl->BeginNextTab();?>
 			<?if(isset($configSection["ITEMS"]) && is_array($configSection["ITEMS"]) && !empty($configSection["ITEMS"])):?>
 				<?foreach($configSection["ITEMS"] as $name => $params):?>
 					<?if($params["TYPE"] == "DELIVERY_SECTION"):?>
 						<tr class="heading">
-							<td colspan="2"><?= htmlspecialcharsbx($params["NAME"]); ?></td>
+							<td colspan="2"><?= $sanitizeSectionName($params["NAME"]); ?></td>
 						</tr>
 					<?elseif(isset($params['HIDDEN']) && $params['HIDDEN'] == true):?>
 						<?$hiddensConfigHtml .= \Bitrix\Sale\Internals\Input\Manager::getEditHtml("CONFIG[".$sectionKey."][".$name."]", $params)?>
 					<?else:?>
+						<?$configLabelId = 'sale-dse-config-label-'.(++$configLabelIndex);?>
 						<tr<?=(!empty($params['REQUIRED']) && $params['REQUIRED'] == true ? ' class= "adm-detail-required-field"' : '')?>>
-							<td width="40%" class="adm-detail-valign-top"><?=htmlspecialcharsbx($params["NAME"])?>:</td>
+							<td width="40%" class="adm-detail-valign-top" id="<?=$configLabelId?>"><?=htmlspecialcharsbx($params["NAME"])?>:</td>
 							<td width="60%" class="adm-detail-valign-top">
-								<?=\Bitrix\Sale\Internals\Input\Manager::getEditHtml("CONFIG[".$sectionKey."][".$name."]", $params)?>
+								<?=\Bitrix\Sale\Internals\Input\Manager::getEditHtml(
+									"CONFIG[".$sectionKey."][".$name."]",
+									$params + ['ARIA-LABELLEDBY' => $configLabelId]
+								)?>
 							</td>
 						</tr>
 					<?endif;?>
@@ -1267,11 +1333,30 @@ $tabControl->BeginNextTab();
 			</td></tr>
 			<?if(!empty($trackingParamsStructure)):?>
 				<tr class="heading"><td colspan="2"><?=Loc::getMessage("SALE_DSE_TAB_TRACKING_PARAMS")?></td></tr>
+				<?
+					// A handler may render its own params, the label can reach only those rendered by the base class
+					$isTrackingEditHtmlOwn =
+						(new \ReflectionMethod($tracking, 'getEditHtml'))->getDeclaringClass()->getName()
+						=== Delivery\Tracking\Base::class
+					;
+					// The same stored params Tracking\Manager gives the tracking object
+					$trackingParams = Services\Manager::getObjectById($ID)?->getTrackingParams() ?? [];
+					$trackingLabelIndex = 0;
+				?>
 				<?foreach($trackingParamsStructure as $id => $params):?>
+					<?$trackingLabelId = 'sale-dse-tracking-label-'.(++$trackingLabelIndex);?>
 					<tr>
-						<td width="40%"><?=$params["LABEL"]?>:</td>
+						<td width="40%" id="<?=$trackingLabelId?>"><?=$params["LABEL"]?>:</td>
 						<td width="60%">
-							<?=$tracking->getEditHtml($id,"TRACKING_PARAMS[".$id."]")?>
+							<?if($isTrackingEditHtmlOwn):?>
+								<?=\Bitrix\Sale\Internals\Input\Manager::getEditHtml(
+									"TRACKING_PARAMS[".$id."]",
+									$params + ['ARIA-LABELLEDBY' => $trackingLabelId],
+									$trackingParams[$id] ?? null
+								)?>
+							<?else:?>
+								<?=$tracking->getEditHtml($id,"TRACKING_PARAMS[".$id."]")?>
+							<?endif;?>
 						</td>
 					</tr>
 				<?endforeach;?>
@@ -1314,7 +1399,7 @@ $tabControl->End();
 
 <?require($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/epilog_admin.php");
 
-function wrapDescrLHE($inputName, $content = '', $divId = false)
+function wrapDescrLHE($inputName, $content = '', $divId = false, $label = '')
 {
 	ob_start();
 	$ar = array(
@@ -1338,6 +1423,11 @@ function wrapDescrLHE($inputName, $content = '', $divId = false)
 
 	if($divId)
 		$ar['id'] = $divId;
+
+	if ($label !== '')
+	{
+		$ar['label'] = $label;
+	}
 
 	\Bitrix\Main\Loader::includeModule('fileman');
 

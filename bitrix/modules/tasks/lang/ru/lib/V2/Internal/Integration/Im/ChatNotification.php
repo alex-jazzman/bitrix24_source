@@ -198,6 +198,19 @@ $MESS["TASKS_IM_CHECKLIST_ADDED_F_MSGVER_1_PLURAL_2"] = "#USER# добавила
 $MESS["TASKS_IM_CHECKLIST_DELETED_M"] = "#USER# удалил чек-лист «#CHECKLIST_NAME#»";
 $MESS["TASKS_IM_CHECKLIST_DELETED_F"] = "#USER# удалила чек-лист «#CHECKLIST_NAME#»";
 
+$MESS["TASKS_IM_CHECKLIST_ITEM_TASK_CREATED_M_MSGVER_1"] = "#USER# создал [URL=#TASK_LINK#]задачу[/URL] на основании пункта чек-листа [URL=#ACTION_LINK#]#ITEM_NAME#[/URL]";
+$MESS["TASKS_IM_CHECKLIST_ITEM_TASK_CREATED_F_MSGVER_1"] = "#USER# создала [URL=#TASK_LINK#]задачу[/URL] на основании пункта чек-листа [URL=#ACTION_LINK#]#ITEM_NAME#[/URL]";
+
+$MESS["TASKS_IM_CHECKLIST_TASK_LINKS_REMOVED_M"] = "#USER# удалил #ITEM_COUNT# пунктов чек-листа, связь с задачами снята";
+$MESS["TASKS_IM_CHECKLIST_TASK_LINKS_REMOVED_M_PLURAL_0"] = "#USER# удалил #ITEM_COUNT# пункт чек-листа, связь с задачей снята";
+$MESS["TASKS_IM_CHECKLIST_TASK_LINKS_REMOVED_M_PLURAL_1"] = "#USER# удалил #ITEM_COUNT# пункта чек-листа, связь с задачами снята";
+$MESS["TASKS_IM_CHECKLIST_TASK_LINKS_REMOVED_M_PLURAL_2"] = "#USER# удалил #ITEM_COUNT# пунктов чек-листа, связь с задачами снята";
+
+$MESS["TASKS_IM_CHECKLIST_TASK_LINKS_REMOVED_F"] = "#USER# удалила #ITEM_COUNT# пунктов чек-листа, связь с задачами снята";
+$MESS["TASKS_IM_CHECKLIST_TASK_LINKS_REMOVED_F_PLURAL_0"] = "#USER# удалила #ITEM_COUNT# пункт чек-листа, связь с задачей снята";
+$MESS["TASKS_IM_CHECKLIST_TASK_LINKS_REMOVED_F_PLURAL_1"] = "#USER# удалила #ITEM_COUNT# пункта чек-листа, связь с задачами снята";
+$MESS["TASKS_IM_CHECKLIST_TASK_LINKS_REMOVED_F_PLURAL_2"] = "#USER# удалила #ITEM_COUNT# пунктов чек-листа, связь с задачами снята";
+
 $MESS["TASKS_IM_TASK_AUDITORS_NEW_SELF_M"] = "#USER# стал наблюдателем";
 $MESS["TASKS_IM_TASK_AUDITORS_NEW_SELF_F"] = "#USER# стала наблюдателем";
 

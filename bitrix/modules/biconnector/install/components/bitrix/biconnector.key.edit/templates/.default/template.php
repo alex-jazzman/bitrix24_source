@@ -19,6 +19,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
+use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 
 Bitrix\Main\UI\Extension::load([
@@ -33,7 +34,10 @@ Bitrix\Main\UI\Extension::load([
 	'ui.alerts',
 ]);
 
+Loader::includeModule('ui');
+
 $hasErrors = !empty($arResult['ERRORS']);
+$helpCode = '18017360';
 ?>
 <?php if ($hasErrors): ?>
 	<div
@@ -111,10 +115,17 @@ foreach ($arResult['FORM_DATA']['USERS'] as $userId)
 
 		<?php if (count($arResult['CONNECTIONS']) > 1):?>
 		<div class="biconnector-key-edit__wrapper_form-row">
-			<div class="ui-slider-heading-4"><?=Loc::getMessage('CT_BBKE_CONNECTION')?></div>
+			<div
+				class="ui-slider-heading-4"
+				id="biconnector-key-edit-connection-label"
+			><?=Loc::getMessage('CT_BBKE_CONNECTION')?></div>
 			<div class="ui-ctl ui-ctl-after-icon ui-ctl-dropdown ui-ctl-w100">
 				<div class="ui-ctl-after ui-ctl-icon-angle"></div>
-				<select name="CONNECTION" class="ui-ctl-element">
+				<select
+					name="CONNECTION"
+					class="ui-ctl-element"
+					aria-labelledby="biconnector-key-edit-connection-label"
+				>
 					<?php foreach ($arResult['CONNECTIONS'] as $name => $value):?>
 						<option value="<?=htmlspecialcharsbx($name)?>" <?=$arResult['FORM_DATA']['CONNECTION'] == $value ? 'selected' : ''?>><?=htmlspecialcharsbx($value)?></option>
 					<?php endforeach?>
@@ -124,23 +135,47 @@ foreach ($arResult['FORM_DATA']['USERS'] as $userId)
 		<?php endif?>
 
 		<div class="biconnector-key-edit__wrapper_form-row">
-			<div class="ui-slider-heading-4"><?=Loc::getMessage('CT_BBKE_ACCESS_KEY')?></div>
+			<div
+				class="ui-slider-heading-4"
+				id="biconnector-key-edit-access-key-label"
+			><?=Loc::getMessage('CT_BBKE_ACCESS_KEY')?></div>
 			<div class="biconnector-key-edit__input_box">
 				<div class="ui-ctl ui-ctl-textbox ui-ctl-w100">
-					<input type="password" class="ui-ctl-element biconnector-key-edit-access-key" readonly value="<?=htmlspecialcharsbx($arResult['FORM_DATA']['ACCESS_KEY'])?>" id="ACCESS_KEY">
-					<button class="biconnector-key-edit_btn" onclick="return showText(this, '<?= CUtil::JSEscape(Loc::getMessage('CT_BBKE_KEY_SHOW')) ?>', '<?= CUtil::JSEscape(Loc::getMessage('CT_BBKE_KEY_HIDE')) ?>')">
-						<span class="ui-icon-set --crossed-eye"></span>
+					<input
+						type="password"
+						class="ui-ctl-element biconnector-key-edit-access-key"
+						readonly
+						value="<?=htmlspecialcharsbx($arResult['FORM_DATA']['ACCESS_KEY'])?>"
+						id="ACCESS_KEY"
+						aria-labelledby="biconnector-key-edit-access-key-label"
+					>
+					<button
+						type="button"
+						class="biconnector-key-edit_btn"
+						aria-label="<?= htmlspecialcharsbx(Loc::getMessage('CT_BBKE_KEY_SHOW')) ?>"
+						onclick="showText(this)"
+					>
+						<span class="ui-icon-set --crossed-eye" aria-hidden="true"></span>
 					</button>
 				</div>
-				<button class="ui-btn ui-btn-success biconnector-key-edit_btn" onclick="return copyText()">
-					<span class="ui-icon-set --copy-plates"></span>
+				<button
+					type="button"
+					class="ui-btn ui-btn-success biconnector-key-edit_btn"
+					aria-label="<?= htmlspecialcharsbx(Loc::getMessage('CT_BBKE_KEY_COPY')) ?>"
+					onclick="copyText(this)"
+				>
+					<span class="ui-icon-set --copy-plates" aria-hidden="true"></span>
 				</button>
 			</div>
 			<div class="biconnector-key-edit__info">
 				<div class="biconnector-key-edit__info_logo"></div>
 				<div class="biconnector-key-edit__info_content">
 					<?= Loc::getMessage('CT_BBKE_ONBOARDING') ?>
-					<a onclick="top.BX.Helper.show('redirect=detail&code=18017360')" class="biconnector-key-edit_link">
+					<a
+						href="<?= htmlspecialcharsbx(\Bitrix\UI\Util::getArticleUrlByCode($helpCode) ?? '#') ?>"
+						data-help-code="<?= $helpCode ?>"
+						class="biconnector-key-edit_link"
+					>
 						<?= Loc::getMessage('CT_BBKE_ONBOARDING_MORE') ?>
 					</a>
 				</div>
@@ -148,8 +183,15 @@ foreach ($arResult['FORM_DATA']['USERS'] as $userId)
 		</div>
 		<?php if (!$arResult['FORM_DATA']['APP_ID']):?>
 		<div class="biconnector-key-edit__wrapper_form-row">
-			<div class="ui-slider-heading-4"><?=Loc::getMessage('CT_BBKE_USERS')?></div>
-			<div id="user-selector"></div>
+			<div
+				class="ui-slider-heading-4"
+				id="biconnector-key-edit-users-label"
+			><?=Loc::getMessage('CT_BBKE_USERS')?></div>
+			<div
+				id="user-selector"
+				role="group"
+				aria-labelledby="biconnector-key-edit-users-label"
+			></div>
 		</div>
 		<?php endif;?>
 		<div>
@@ -170,7 +212,7 @@ foreach ($arResult['FORM_DATA']['USERS'] as $userId)
 </form>
 <script>
 
-function copyText()
+function copyText(button)
 {
 	const textarea = document.createElement('textarea');
 	textarea.value = BX('ACCESS_KEY').value;
@@ -180,47 +222,60 @@ function copyText()
 	document.body.appendChild(textarea);
 	textarea.select();
 
-	try {
-		document.execCommand('copy');
-		BX.UI.Notification.Center.notify({
-			content: "<?=Loc::getMessage('CT_BBKE_KEY_COPIED')?>",
-			autoHideDelay: 2000,
-		});
-	}
-	catch(err)
+	let isCopied = false;
+	try
 	{
-		BX.UI.Notification.Center.notify({
-			content: 'Oops, unable to copy',
-			autoHideDelay: 2000,
-		});
+		isCopied = document.execCommand('copy');
+	}
+	catch (error)
+	{
+		isCopied = false;
 	}
 
 	textarea.remove();
+	// The selection of the textarea took the focus: give it back to the button that was pressed.
+	if (button)
+	{
+		button.focus();
+	}
 
-	return false;
+	BX.UI.Notification.Center.notify({
+		content: isCopied
+			? '<?= CUtil::JSEscape(Loc::getMessage('CT_BBKE_KEY_COPIED')) ?>'
+			: '<?= CUtil::JSEscape(Loc::getMessage('CT_BBKE_KEY_COPY_ERROR')) ?>',
+		autoHideDelay: 2000,
+	});
 }
 
-function showText()
+function showText(button)
 {
-	const icon = document.querySelector('.ui-icon-set');
-	if (BX('ACCESS_KEY').type == 'password')
+	const field = BX('ACCESS_KEY');
+	const icon = button.querySelector('.ui-icon-set');
+	if (field.type === 'password')
 	{
-		BX('ACCESS_KEY').type = 'text';
+		field.type = 'text';
 		icon.classList.remove('--crossed-eye');
 		icon.classList.add('--opened-eye');
+		button.setAttribute('aria-label', '<?= CUtil::JSEscape(Loc::getMessage('CT_BBKE_KEY_HIDE')) ?>');
 	}
 	else
 	{
-		BX('ACCESS_KEY').type = 'password';
+		field.type = 'password';
 		icon.classList.remove('--opened-eye');
 		icon.classList.add('--crossed-eye');
+		button.setAttribute('aria-label', '<?= CUtil::JSEscape(Loc::getMessage('CT_BBKE_KEY_SHOW')) ?>');
 	}
-
-	return false;
 }
 
 BX.ready(function ()
 {
+	document.querySelectorAll('.biconnector-key-edit_link[data-help-code]').forEach(function (link) {
+		BX.bind(link, 'click', function (event) {
+			event.preventDefault();
+			top.BX.Helper.show('redirect=detail&code=' + link.dataset.helpCode);
+		});
+	});
+
 	const errorSummary = document.getElementById('biconnector-key-edit-error-summary');
 	if (errorSummary !== null)
 	{
@@ -293,6 +348,10 @@ const tagSelector = new BX.UI.EntitySelector.TagSelector({
 BX.ready(function ()
 {
 	tagSelector.renderTo(document.getElementById('user-selector'));
+	tagSelector.getTextBox().setAttribute(
+		'aria-label',
+		<?= \Bitrix\Main\Web\Json::encode((string)Loc::getMessage('CT_BBKE_USERS_SEARCH_ARIA')) ?>,
+	);
 });
 
 <?php endif;?>

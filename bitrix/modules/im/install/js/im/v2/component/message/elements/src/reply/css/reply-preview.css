@@ -111,12 +111,23 @@
 }
 
 .bx-im-message-quote__file-name {
-	max-width: 340px;
+	display: flex;
+	min-width: 0;
 	overflow: hidden;
 	color: var(--ui-color-base-1);
 	font: var(--im-font-weight-medium) 13px/17px var(--im-font-family-system);
+}
+
+.bx-im-message-quote__file-name-base {
+	min-width: 0;
+	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
+}
+
+.bx-im-message-quote__file-name-ext {
+	flex-shrink: 0;
+	white-space: nowrap;
 }
 
 .bx-im-message-quote__file-size {

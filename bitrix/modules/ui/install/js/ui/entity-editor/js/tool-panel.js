@@ -22,6 +22,7 @@ if(typeof BX.UI.EntityEditorToolPanel === "undefined")
 
 	BX.UI.EntityEditorToolPanel.prototype =
 	{
+		airButtonBaseClass: "ui-btn ui-btn-lg ui-btn-no-caps --air",
 		initialize: function(id, settings)
 		{
 			this._id = BX.type.isNotEmptyString(id) ? id : BX.util.getRandomString(4);
@@ -100,11 +101,11 @@ if(typeof BX.UI.EntityEditorToolPanel === "undefined")
 			{
 				if (this._viewModeSectionControl)
 				{
-					BX.hide(this._viewModeSectionControl);
+					this._viewModeSectionControl.style.display = "none";
 				}
 				if (this._editModeSectionControl)
 				{
-					BX.show(this._editModeSectionControl);
+					this._editModeSectionControl.style.display = "";
 				}
 			}
 		},
@@ -115,11 +116,11 @@ if(typeof BX.UI.EntityEditorToolPanel === "undefined")
 			{
 				if (this._editModeSectionControl)
 				{
-					BX.hide(this._editModeSectionControl);
+					this._editModeSectionControl.style.display = "none";
 				}
 				if (this._viewModeSectionControl)
 				{
-					BX.show(this._viewModeSectionControl);
+					this._viewModeSectionControl.style.display = "";
 				}
 			}
 		},
@@ -237,17 +238,29 @@ if(typeof BX.UI.EntityEditorToolPanel === "undefined")
 		{
 			this._editButton = BX.create("button",
 				{
-					props: { className: "ui-btn ui-btn-success", title: "[Ctrl+Enter]" },
-					text: BX.message("UI_ENTITY_EDITOR_SAVE"),
+					props: { className: this.airButtonBaseClass + " --style-filled", title: "[Ctrl+Enter]" },
+					dataset: { testid: "ui-entity-editor-toolpanel-save-btn" },
+					children: [
+						BX.create("span", {
+							props: { className: "ui-btn-text" },
+							text: BX.message("UI_ENTITY_EDITOR_SAVE"),
+						}),
+					],
 					events: { click: BX.delegate(this.onSaveButtonClick, this) }
 				}
 			);
 
-			this._cancelButton = BX.create("a",
+			this._cancelButton = BX.create("button",
 				{
-					props:  { className: "ui-btn ui-btn-link", title: "[Esc]" },
-					text: BX.message("UI_ENTITY_EDITOR_CANCEL"),
-					attrs:  { href: "#" },
+					props: { className: this.airButtonBaseClass + " --style-plain", title: "[Esc]" },
+					attrs: { type: "button" },
+					dataset: { testid: "ui-entity-editor-toolpanel-cancel-btn" },
+					children: [
+						BX.create("span", {
+							props: { className: "ui-btn-text" },
+							text: BX.message("UI_ENTITY_EDITOR_CANCEL"),
+						}),
+					],
 					events: { click: BX.delegate(this.onCancelButtonClick, this) }
 				}
 			);
@@ -327,7 +340,7 @@ if(typeof BX.UI.EntityEditorToolPanel === "undefined")
 						[
 							BX.create("DIV",
 								{
-									props: { className: "ui-entity-section ui-entity-section-control" },
+									props: { className: "ui-entity-section ui-entity-section-control --ui-context-content-light" },
 									children : sectionControlChildren
 								}
 							)
@@ -361,30 +374,62 @@ if(typeof BX.UI.EntityEditorToolPanel === "undefined")
 		createCustomButton: function(buttonProps)
 		{
 			var actionId = buttonProps.ACTION_ID;
-			var className = "ui-btn";
-			if (buttonProps.CLASS)
-			{
-				className += " " + buttonProps.CLASS;
-			}
+			var className = this.airButtonBaseClass + " " + this.resolveCustomButtonStyleClass(buttonProps.CLASS);
 			return BX.create("button",
 				{
 					props: { className: className, id: "ui-entity-section-control-" + buttonProps.ID },
-					text: BX.util.htmlspecialchars(buttonProps.TEXT),
+					children: [
+						BX.create("span", {
+							props: { className: "ui-btn-text" },
+							text: BX.util.htmlspecialchars(buttonProps.TEXT),
+						}),
+					],
 					events: { click: BX.delegate(this.onCustomButtonClick, this) },
 					dataset: {
 						actionId: actionId,
+						testid: "ui-entity-editor-toolpanel-" + buttonProps.ID + "-btn",
 					}
 				}
 			);
+		},
+		resolveCustomButtonStyleClass: function(cls)
+		{
+			var tokens = BX.type.isNotEmptyString(cls) ? cls.split(/\s+/) : [];
+			var hasStyle = tokens.some(function(token) {
+				return token.indexOf("--style-") === 0;
+			});
+			if (hasStyle)
+			{
+				return cls;
+			}
+
+			var baseTokens = this.airButtonBaseClass.split(" ");
+			var result = tokens.filter(function(token) {
+				return token !== "" && token !== "ui-btn-light-border" && baseTokens.indexOf(token) < 0;
+			});
+			result.push("--style-outline");
+
+			return result.join(" ");
 		},
 		getPosition: function()
 		{
 			return this._hasLayout ? BX.pos(this._wrapper) : null;
 		}
 	};
+	// The click target may be the caption span inside the button, so the pressed button is the closest one.
+	BX.UI.EntityEditorToolPanel.prototype.resolveClickedButton = function(e)
+	{
+		var target = e && e.target;
+		if (!target || !BX.Type.isFunction(target.closest))
+		{
+			return null;
+		}
+
+		return target.closest("button");
+	};
 	BX.UI.EntityEditorToolPanel.prototype.onSaveButtonClick = function(e)
 	{
-		this._clickedButton = e.target;
+		this._clickedButton = this.resolveClickedButton(e);
 		if(!this._isLocked)
 		{
 			this._editor.saveChanged();
@@ -392,8 +437,8 @@ if(typeof BX.UI.EntityEditorToolPanel === "undefined")
 	};
 	BX.UI.EntityEditorToolPanel.prototype.onCustomButtonClick = function(e)
 	{
-		this._clickedButton = e.target;
-		if(!this._isLocked)
+		this._clickedButton = this.resolveClickedButton(e);
+		if(!this._isLocked && this._clickedButton)
 		{
 			this._editor.performAction(this._clickedButton.dataset.actionId);
 		}

@@ -1,0 +1,19 @@
+.ui-data-grid-image-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+.ui-data-grid-image-cell__thumb {
+	flex: none;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	border-radius: var(--ui-border-radius-xs);
+	box-shadow: 0 0 0 var(--ui-border-width-thin) var(--ui-color-divider-less);
+	object-fit: cover;
+}
+
+.ui-data-grid-image-cell__more {
+	color: var(--ui-color-base-3);
+}

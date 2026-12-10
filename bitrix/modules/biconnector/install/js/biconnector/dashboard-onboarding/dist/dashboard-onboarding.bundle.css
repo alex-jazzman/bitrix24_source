@@ -169,9 +169,13 @@
 	color: var(--ui-color-design-filled-content);
 }
 
+/**
+ * On a narrow card the actions go down to a line of their own instead of being cut by the card edge.
+ */
 .biconnector-dashboard-onboarding__footer
 {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--ui-space-inline-xs2);
 	padding-top: var(--ui-space-stack-2xs2);
@@ -180,7 +184,7 @@
 .biconnector-dashboard-onboarding__pagination
 {
 	display: flex;
-	flex: 1;
+	flex: 1 0 auto;
 	align-items: center;
 	gap: var(--ui-space-inline-2xs2);
 	min-width: 0;
@@ -231,8 +235,12 @@
 .biconnector-dashboard-onboarding__actions
 {
 	display: flex;
-	flex-shrink: 0;
+	flex-wrap: wrap;
+	flex-shrink: 1;
 	align-items: center;
+	justify-content: flex-end;
+	min-width: 0;
+	max-width: 100%;
 	gap: var(--ui-space-inline-xs2);
 	margin-left: auto;
 }
@@ -276,19 +284,22 @@
 .biconnector-dashboard-onboarding__button
 {
 	display: inline-flex;
-	flex-shrink: 0;
+	flex-shrink: 1;
 	align-items: center;
 	justify-content: center;
 	box-sizing: border-box;
-	height: 34px;
-	padding: 0 var(--ui-space-inset-sm2);
+	min-width: 0;
+	max-width: 100%;
+	min-height: 34px;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-sm2);
 	border: none;
 	border-radius: var(--ui-border-radius-md);
 	font-family: var(--ui-text-sm-font-family);
 	font-size: var(--ui-text-sm-font-size);
 	font-weight: var(--ui-font-weight-medium);
 	line-height: var(--ui-text-sm-line-height);
-	white-space: nowrap;
+	text-align: center;
+	overflow-wrap: anywhere;
 	cursor: pointer;
 	transition: background-color 200ms ease, color 200ms ease;
 }

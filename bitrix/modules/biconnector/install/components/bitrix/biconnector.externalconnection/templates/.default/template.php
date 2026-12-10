@@ -35,6 +35,7 @@ Extension::load([
 	'biconnector.dataset-import-v2',
 	'biconnector.error-message',
 	'biconnector.popup',
+	'ui.a11y',
 	'ui.buttons',
 	'ui.entity-selector',
 	'ui.notification',
@@ -51,7 +52,9 @@ $APPLICATION->SetTitle($arResult['SOURCE_FIELDS']['title'] ?? Loc::getMessage('E
 <form class="ui-form" id="connection-form"></form>
 
 <?php
-$buttons = [
+// a user of the source sees the card only: there is nothing to save
+$isReadOnly = !empty($arResult['SOURCE_FIELDS']['id']) && empty($arResult['CAN_MANAGE']);
+$buttons = $isReadOnly ? ['close'] : [
 	[
 		'TYPE' => 'save',
 		'ONCLICK' => 'BX.BIConnector.ExternalConnectionForm.Instance.onClickSave(); return false;',
@@ -80,6 +83,9 @@ $APPLICATION->IncludeComponent(
 			'supportedDatabases' => $arResult['SUPPORTED_DATABASES'],
 			'signedParameters' => $arResult['SIGNED_PARAMETERS'],
 			'closeAfterCreate' => $arParams['CLOSE_AFTER_CREATE'] === 'Y',
+			'canManage' => (bool)($arResult['CAN_MANAGE'] ?? false),
+			'creatorRoles' => $arResult['CREATOR_ROLES'] ?? null,
+			'permissionsUrl' => '/bi/settings/permissions/',
 		])?>);
 	});
 </script>

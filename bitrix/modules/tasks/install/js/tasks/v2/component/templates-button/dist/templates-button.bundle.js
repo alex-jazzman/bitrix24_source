@@ -91,6 +91,14 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						}
 					}],
 					preselectedItems: this.task.templateId ? [[tasks_v2_const.EntitySelectorEntity.TemplateCommon, this.task.templateId]] : [],
+					events: {
+						'Item:onBeforeDeselect': event => {
+							if (event.getData().node) {
+								event.preventDefault();
+								this.dialog.hide();
+							}
+						}
+					},
 					popupOptions: {
 						className: 'popup-window_entity-picker-no-check',
 						events: {

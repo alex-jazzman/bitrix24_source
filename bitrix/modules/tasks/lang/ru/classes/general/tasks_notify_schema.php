@@ -1,5 +1,8 @@
 <?php
 
+$MESS['TASKS_NS_PRODUCT_SOURCE_NAME'] = 'Задачи';
+$MESS['TASKS_NS_PRODUCT_SOURCE_DESCRIPTION'] = 'Новые задачи, сроки и комментарии';
+
 $MESS["TASKS_NS_MANAGE_MSGVER_1"] = "Создание или изменение задачи";
 $MESS["TASKS_NS_COMMENT"] = "Новый комментарий к задаче";
 $MESS["TASKS_NS_REMINDER"] = "Напоминание о задаче";

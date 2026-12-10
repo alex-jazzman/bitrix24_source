@@ -37,5 +37,6 @@ $arActivityDescription = (new ActivityDescription(
 	->setGroups([ ActivityGroup::OTHER_OPERATIONS->value ])
 	->setColorIndex(ActivityColorIndex::GREY->value)
 	->setIcon(Outline::DEVELOPER_RESOURCES->name)
+	->set('NODE_DESCRIPTION', Loc::getMessage('BPRNDSA_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;

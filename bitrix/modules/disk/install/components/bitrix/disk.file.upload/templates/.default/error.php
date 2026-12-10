@@ -1,5 +1,10 @@
 <?php
-if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
+
+if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
+{
+	die();
+}
+
 /** @var array $arParams */
 /** @var array $arResult */
 /** @global CMain $APPLICATION */
@@ -11,6 +16,9 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 /** @var string $templateFolder */
 /** @var string $componentPath */
 /** @var \Bitrix\Disk\Internals\BaseComponent $component */
+
+use Bitrix\Main\Localization\Loc;
+
+Loc::loadMessages(__FILE__);
 ?>
-Error
-<? var_dump($arResult['exception']) ?>
+<div role="alert"><?= htmlspecialcharsbx(Loc::getMessage('DFU_ERROR_TEXT')) ?></div>

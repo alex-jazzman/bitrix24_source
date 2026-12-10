@@ -135,6 +135,8 @@ else
 					data: {
 						workflowId: '<?= CUtil::JSEscape($arResult['WorkflowState']['ID']) ?>',
 						userId: BX.message('USER_ID'),
+						// the page shows the forum alone, never the live chat
+						chatIncluded: 'N',
 					},
 				});
 			}, 200);

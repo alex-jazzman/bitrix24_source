@@ -2,12 +2,22 @@ import { Loc } from 'main.core';
 import { DocumentSend } from 'sign.v2.b2b.document-send';
 import { Requisites } from 'sign.v2.b2b.requisites';
 import { DocumentSetup } from 'sign.v2.document-setup';
-import { decorateResultBeforeCompletion, type SignOptions, SignSettings } from 'sign.v2.sign-settings';
+import { Api } from 'sign.v2.api';
+import {
+	decorateResultBeforeCompletion,
+	preventConcurrentExecution,
+	runWithSidePanelCancellation,
+	shouldContinueWithUnsupportedSingleDocumentPlaceholders,
+	type SignOptions,
+	SignSettings,
+} from 'sign.v2.sign-settings';
 import type { Metadata } from 'ui.wizard';
 
 export class B2BSignSettings extends SignSettings
 {
 	#requisites: Requisites;
+	#api: Api;
+	#placeholderWarningCancelled: boolean = false;
 
 	constructor(containerId: string, signOptions: SignOptions)
 	{
@@ -18,6 +28,7 @@ export class B2BSignSettings extends SignSettings
 		this.documentSetup = new DocumentSetup(blankSelectorConfig);
 		this.documentSend = new DocumentSend(documentSendConfig);
 		this.#requisites = new Requisites();
+		this.#api = new Api();
 		this.subscribeOnEvents();
 	}
 
@@ -100,9 +111,28 @@ export class B2BSignSettings extends SignSettings
 					return signSettings.documentSend.getLayout();
 				},
 				title: Loc.getMessage('SIGN_SETTINGS_SEND_DOCUMENT'),
-				beforeCompletion: () => {
-					return this.documentSend.sendForSign();
-				},
+				beforeCompletion: preventConcurrentExecution(async () => {
+					this.#placeholderWarningCancelled = false;
+
+					return runWithSidePanelCancellation(
+						BX.SidePanel.Instance.getTopSlider(),
+						async ({ isCancelled, cancellation }) => {
+							const shouldContinue = await shouldContinueWithUnsupportedSingleDocumentPlaceholders(
+								this.#api,
+								this.documentSetup.setupData,
+								{ isCancelled, cancellation },
+							);
+							if (!shouldContinue || isCancelled())
+							{
+								this.#placeholderWarningCancelled = true;
+
+								return false;
+							}
+
+							return this.documentSend.sendForSign();
+						},
+					);
+				}),
 			},
 		};
 
@@ -137,6 +167,11 @@ export class B2BSignSettings extends SignSettings
 				);
 			},
 			() => {
+				if (this.#placeholderWarningCancelled)
+				{
+					return;
+				}
+
 				analytics.send({
 					event: 'sent_document_to_sign',
 					status: 'error',

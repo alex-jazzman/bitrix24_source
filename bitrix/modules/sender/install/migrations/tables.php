@@ -469,6 +469,7 @@ $migration->table('b_sender_group_state')->create(function (\Bitrix\Main\UpdateS
 	$columns->int('STATE');
 	$columns->longText('ENDPOINT');
 	$columns->int('OFFSET');
+	$columns->datetime('DATE_COMPLETE');
 	$table->addPrimaryKey('ID');
 	$table->addIndex('IX_SENDER_GROUP_STATE_GROUP_ID_FILTER_ID', ['GROUP_ID', 'FILTER_ID']);
 	$table->addIndex('IX_SENDER_GROUP_STATE_STATE', ['STATE']);
@@ -483,6 +484,7 @@ $migration->table('b_sender_group_queue')->create(function (\Bitrix\Main\UpdateS
 	$columns->int('TYPE')->notNull();
 	$table->addPrimaryKey('ID');
 	$table->addIndex('IX_SENDER_GROUP_QUEUE_TYPE_ENTITY_ID_GROUP_ID', ['TYPE', 'ENTITY_ID', 'GROUP_ID']);
+	$table->addIndex('IX_SENDER_GROUP_QUEUE_GROUP_ID_DATE_INSERT', ['GROUP_ID', 'DATE_INSERT']);
 });
 
 $migration->table('b_sender_group_thread')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {

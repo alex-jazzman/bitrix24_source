@@ -55,6 +55,12 @@ export class ReactionsModel extends BuilderModel
 			getByMessageId: (state: ReactionsState) => (messageId: number): ?ImModelReactions => {
 				return state.collection[messageId];
 			},
+			/** @function messages/reactions/getTotalCountByMessageId */
+			getTotalCountByMessageId: (state: ReactionsState) => (messageId: number): number => {
+				const counters: ReactionCounters = state.collection[messageId]?.reactionCounters ?? {};
+
+				return Object.values(counters).reduce((sum: number, count: number) => sum + count, 0);
+			},
 		};
 	}
 

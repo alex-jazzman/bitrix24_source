@@ -1,4 +1,4 @@
-import { useHistory } from 'ui.block-diagram';
+import { useHistory } from 'bizprocdesigner.block-diagram';
 import { mapState, mapWritableState, mapActions } from 'ui.vue3.pinia';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { LiveAnnouncer } from 'ui.a11y';
@@ -58,7 +58,7 @@ export const RelationsBlock = {
 	},
 	computed:
 	{
-		...mapState(useDiagramStore, ['connections']),
+		...mapState(useDiagramStore, ['scopeConnections', 'isViewMode']),
 		...mapState(useNodeSettingsStore, [
 			'block',
 			'ports',
@@ -88,7 +88,12 @@ export const RelationsBlock = {
 	},
 	methods:
 	{
-		...mapActions(useNodeSettingsStore, ['deletePort', 'deleteRuleSettings', 'setCurrentRule']),
+		...mapActions(useNodeSettingsStore, [
+			'deletePort',
+			'deleteRuleSettings',
+			'setCurrentRule',
+			'withPortDeletionBatch',
+		]),
 		...mapActions(useDiagramStore, [
 			'getBlockAncestorsByInputPortId',
 			'saveDraftWithStatus',
@@ -103,16 +108,20 @@ export const RelationsBlock = {
 		},
 		async deleteRelation(relationId: string): Promise<void>
 		{
-			const prevConnectionsCount = this.connections.length;
+			const prevConnectionsCount = this.scopeConnections.length;
 			const prevPortsSignature = getPortsSignature(this.ports);
-			this.deletePort(relationId);
-			const { outputPortsToDelete } = this.deleteRuleSettings(relationId);
-			outputPortsToDelete.forEach((portId) => {
-				this.deletePort(portId);
-				this.deleteConnectionByBlockIdAndPortId(this.block.id, portId);
+			// The ports leave the canvas together and before the draft save below reads it: the request
+			// of that save is built synchronously (see withPortDeletionBatch).
+			this.withPortDeletionBatch(() => {
+				this.deletePort(relationId);
+				const { outputPortsToDelete } = this.deleteRuleSettings(relationId);
+				outputPortsToDelete.forEach((portId) => {
+					this.deletePort(portId);
+					this.deleteConnectionByBlockIdAndPortId(this.block.id, portId);
+				});
+				this.deleteConnectionByBlockIdAndPortId(this.block.id, relationId);
 			});
-			this.deleteConnectionByBlockIdAndPortId(this.block.id, relationId);
-			const isConnectionRemoved = this.connections.length < prevConnectionsCount;
+			const isConnectionRemoved = this.scopeConnections.length < prevConnectionsCount;
 			if (isConnectionRemoved)
 			{
 				await this.saveDraftWithStatus();
@@ -232,7 +241,7 @@ export const RelationsBlock = {
 			>
 				{{ port.title }}
 			</NodeSettingsPreview>
-			<div class="editor-chart-node-settings-form__add-buttons">
+			<div v-if="!isViewMode" class="editor-chart-node-settings-form__add-buttons">
 				<!-- The listener falls through onto the button of the action and runs after its own one,
 				so the card is already in the store by the time the focus is handed over. -->
 				<AddSettingsItem

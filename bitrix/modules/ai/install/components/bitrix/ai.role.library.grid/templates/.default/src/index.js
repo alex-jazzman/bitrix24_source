@@ -264,6 +264,11 @@ export class Controller
 		const action = this.#grid.getActionsPanel().getPanel().querySelector('#action-menu span').dataset.value;
 
 		const actionWithoutQuotes = action.replaceAll('"', '');
+		if (this.#isActivityActionBlocked(actionWithoutQuotes))
+		{
+			this.#updateApplyButtonClassname();
+			return;
+		}
 
 		const message = this.#getNotificationMessageForMassAction(actionWithoutQuotes);
 
@@ -326,6 +331,13 @@ export class Controller
 
 		Controller.#updateApplyButtonClassname();
 		Controller.#observeSelectActionButtonValue();
+		for (const eventName of [
+			'Grid::selectRow', 'Grid::unselectRow', 'Grid::selectRows', 'Grid::unselectRows',
+			'Grid::allRowsSelected', 'Grid::allRowsUnselected',
+		])
+		{
+			Event.EventEmitter.subscribe(eventName, () => Controller.#updateApplyButtonClassname());
+		}
 
 		Event.EventEmitter.subscribe('Grid::updated', () => {
 			Controller.#updateApplyButtonClassname();
@@ -439,9 +451,25 @@ export class Controller
 
 		const btn = panel.getPanel().querySelector('#apply_button_control.ui-btn');
 
-		const action = values['action-menu'];
+		const action = (values['action-menu'] || '').replaceAll('"', '');
+		const activityBlocked = this.#isActivityActionBlocked(action);
+		const disabled = action === 'select-action' || activityBlocked;
+		Dom.attr(btn, 'aria-disabled', String(disabled));
+		let hint = panel.getPanel().querySelector('[data-role-activity-hint]');
+		if (!hint)
+		{
+			hint = Dom.create('div', {
+				attrs: { 'data-role-activity-hint': 'true', role: 'status', class: 'ui-alert ui-alert-warning' },
+				children: [Dom.create('span', {
+					attrs: { class: 'ui-alert-message' },
+					text: Loc.getMessage('ROLE_LIBRARY_GRID_ACTIVITY_NOT_AUTHOR'),
+				})],
+			});
+			Dom.append(hint, panel.getPanel());
+		}
+		Dom.style(hint, 'display', activityBlocked ? '' : 'none');
 
-		if (action === '"select-action"' || action === 'select-action')
+		if (disabled)
 		{
 			Dom.addClass(btn, 'ui-btn-disabled');
 			Dom.addClass(btn, 'ai__role-library-grid_share-initials');
@@ -451,6 +479,12 @@ export class Controller
 			Dom.removeClass(btn, 'ui-btn-disabled');
 			Dom.removeClass(btn, 'ai__role-library-grid_share-initials');
 		}
+	}
+
+	static #isActivityActionBlocked(action: string): boolean
+	{
+		return ['multiple-activate', 'multiple-deactivate'].includes(action)
+			&& this.#grid.getRows().getSelected().some((row) => row.getDataset().canChangeActivity !== 'true');
 	}
 
 	static #handleRoleSuccessSaving(event: BaseEvent): void

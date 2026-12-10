@@ -306,7 +306,7 @@ export function styleIEPropertyName(name: any): any
 {
 	if (name == 'float')
 	{
-		name = BX.browser.IsIE() ? 'styleFloat' : 'cssFloat';
+		name = 'cssFloat';
 	}
 	else
 	{

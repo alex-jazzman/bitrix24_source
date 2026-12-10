@@ -6,8 +6,14 @@
 export const SaveStatusInjectionKey = 'diskDocumentHeaderSaveStatus';
 export const EditorAdapterInjectionKey = 'diskDocumentHeaderEditorAdapter';
 export const EditUrlInjectionKey = 'diskDocumentHeaderEditUrl';
+/** Fields the switch to editing is posted with; absent for an opening which navigates to the address. */
+export const EditFormInjectionKey = 'diskDocumentHeaderEditForm';
 export const ShowPromoImmediatelyInjectionKey = 'diskDocumentHeaderShowPromoImmediately';
 /** The header stands on a page of its own, so the name of the object is the heading of that page. */
 export const NameAsPageHeadingInjectionKey = 'diskDocumentHeaderNameAsPageHeading';
 /** The shell of the page which owns the presentation mode; absent for a shell which has none. */
 export const PresentationAdapterInjectionKey = 'diskDocumentHeaderPresentationAdapter';
+/** The page which edits the object in place; absent for a page which leads away to an editor. */
+export const EditModeAdapterInjectionKey = 'diskDocumentHeaderEditModeAdapter';
+
+export const FileChatAdapterInjectionKey = 'diskDocumentHeaderFileChatAdapter';

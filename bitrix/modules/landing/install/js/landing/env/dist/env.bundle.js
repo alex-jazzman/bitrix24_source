@@ -98,6 +98,12 @@ this.BX = this.BX || {};
 			const option = this.getOptions().blockControlsEnabled;
 			return typeof option === 'undefined' ? true : BX.Text.toBoolean(option);
 		}
+		isMarkupPage() {
+			return BX.Text.toBoolean(this.getOptions().markupPage);
+		}
+		isBlockAddingAllowed() {
+			return !this.isMarkupPage();
+		}
 		isVkVideoAvailable() {
 			const option = this.getOptions().vkVideoAvailable;
 			return typeof option === 'undefined' ? true : BX.Text.toBoolean(option);

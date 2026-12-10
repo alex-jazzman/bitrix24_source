@@ -7,7 +7,7 @@ jn.define('more-menu/block/company/personal-account', (require, exports, module)
 
 	const { Card, CardCorner, CardDesign } = require('ui-system/layout/card');
 	const { IconView, Icon } = require('ui-system/blocks/icon');
-	const { Text2, Text3 } = require('ui-system/typography/text');
+	const { Text3 } = require('ui-system/typography/text');
 
 	const { PropTypes } = require('utils/validation');
 	const { createTestIdGenerator } = require('utils/test');
@@ -34,7 +34,7 @@ jn.define('more-menu/block/company/personal-account', (require, exports, module)
 		 * @param {Array} props.companies the companies the user may ask a document of
 		 * @param {string} props.testId
 		 * @param {function} [props.onCardClick] a row of the card was tapped
-		 * @param {function} [props.onFlowStateChange] the flow behind a row came to this state
+		 * @param {function} [props.onFlowStep] a step of the run of the flow behind a row: (type, step, status?)
 		 */
 		constructor(props)
 		{
@@ -55,7 +55,7 @@ jn.define('more-menu/block/company/personal-account', (require, exports, module)
 					border: true,
 					borderColor: getCardBorderColor(),
 				},
-				Text2({
+				Text3({
 					testId: this.getTestId('title'),
 					text: Loc.getMessage('MORE_MENU_COMPANY_PERSONAL_ACCOUNT_TITLE'),
 					color: Color.base1,
@@ -121,7 +121,7 @@ jn.define('more-menu/block/company/personal-account', (require, exports, module)
 
 		#openItem(type)
 		{
-			const { companies, layout, onCardClick, onFlowStateChange } = this.props;
+			const { companies, layout, onCardClick, onFlowStep } = this.props;
 
 			// The tap itself, whatever the list of the companies turns out to be: the owner of the card
 			// hears of it before anything of the flow is decided.
@@ -137,7 +137,7 @@ jn.define('more-menu/block/company/personal-account', (require, exports, module)
 				layout,
 				type,
 				companies,
-				onFlowStateChange,
+				onFlowStep,
 			});
 		}
 
@@ -147,14 +147,14 @@ jn.define('more-menu/block/company/personal-account', (require, exports, module)
 		 * @param {object} params.layout parent layout for the future bottom-sheet flow
 		 * @param {string} params.type one of ItemType (salary | vacation)
 		 * @param {Array} params.companies companies the user may ask a document of
-		 * @param {function} [params.onFlowStateChange] how the run of the flow went
+		 * @param {function} [params.onFlowStep] a step of the run: (type, step, status?)
 		 */
 		static open(params)
 		{
-			const { layout, type, companies, onFlowStateChange } = params;
+			const { layout, type, companies, onFlowStep } = params;
 			const { PersonalAccountFlow } = require('more-menu/block/company/personal-account/src/flow');
 
-			return PersonalAccountFlow.open({ type, companies, parentLayout: layout, onFlowStateChange });
+			return PersonalAccountFlow.open({ type, companies, parentLayout: layout, onFlowStep });
 		}
 	}
 
@@ -164,7 +164,7 @@ jn.define('more-menu/block/company/personal-account', (require, exports, module)
 		testId: PropTypes.string.isRequired,
 		// the two below are listened to by the section; nobody else mounting the card hands them over
 		onCardClick: PropTypes.func,
-		onFlowStateChange: PropTypes.func,
+		onFlowStep: PropTypes.func,
 	};
 
 	module.exports = { PersonalAccountSection };

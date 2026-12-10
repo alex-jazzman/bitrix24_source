@@ -1,6 +1,8 @@
 <?php
 $MESS["DISK_FOLDER_MODEL_ERROR_COULD_NOT_DELETE_WITH_CODE"] = "Cannot delete folder with code #CODE#.";
 $MESS["DISK_FOLDER_MODEL_ERROR_COULD_NOT_SAVE_FILE"] = "Unable to save file.";
+$MESS['DISK_FOLDER_MODEL_ERROR_FORMAT_NOT_VERIFIED'] = 'Could not verify the contents of some files in the folder. Please try again later.';
+$MESS['DISK_FOLDER_MODEL_ERROR_FORMAT_NOT_VERIFIED_LEFT_IN_TRASH'] = 'Some files remain in the Recycle Bin because their contents could not be verified. Please try restoring them later.';
 $MESS["DISK_FOLDER_MODEL_ERROR_NON_UNIQUE_NAME"] = "The object name is not unique.";
 $MESS["DISK_FOLDER_MODEL_IM_NEW_FILE"] = "A new file #TITLE# has been loaded to the #group_name# group.";
 $MESS["DISK_FOLDER_MODEL_IM_NEW_FILE2"] = "New #LINK_FOLDER_START#files#LINK_END# uploaded to group #group_name#.";

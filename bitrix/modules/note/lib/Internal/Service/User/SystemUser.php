@@ -36,7 +36,7 @@ final class SystemUser
 	/**
 	 * Standard payload for any user-info object emitted to the frontend.
 	 *
-	 * @return array{id: int, name: string, photoUrl: string, isSystem: true}
+	 * @return array{id: int, name: string, photoUrl: string, color: string, isSystem: true}
 	 */
 	public static function asAuthorMeta(): array
 	{
@@ -44,6 +44,7 @@ final class SystemUser
 			'id' => self::ID,
 			'name' => self::name(),
 			'photoUrl' => self::avatarUrl(),
+			'color' => IdentityColor::forAuthor(self::ID),
 			'isSystem' => true,
 		];
 	}

@@ -1,12 +1,19 @@
-import { type BaseEvent } from 'main.core.events';
-
 import { BaseMessage } from 'im.v2.component.message.base';
 import { AuthorTitle, DefaultMessageContent, MessageKeyboard, MessageStatus } from 'im.v2.component.message.elements';
-import { EventType, KeyboardButtonType, RestMethod, type KeyboardButtonConfig } from 'im.v2.const';
+import { KeyboardButtonType, RestMethod, type KeyboardButtonConfig } from 'im.v2.const';
 import { Analytics } from 'im.v2.lib.analytics';
 import { CopilotManager, isCopilotGenerationActive } from 'im.v2.lib.copilot';
+import { Notifier } from 'im.v2.lib.notifier';
 import { runAction } from 'im.v2.lib.rest';
 import { type ImModelMessage } from 'im.v2.model';
+
+import { MessageVisibility, type VisibilitySubscription } from '../classes/message-visibility';
+
+import {
+	RegenerateDecision,
+	RegenerateErrorReason,
+	type RegenerateDecisionType,
+} from '../const/const';
 
 import { BottomPanel } from './bottom-panel';
 
@@ -37,10 +44,24 @@ export const AiAssistantMessageV2 = {
 			default: true,
 		},
 	},
+	data(): { isMessageVisible: boolean, visibilitySubscription: ?VisibilitySubscription }
+	{
+		return {
+			isMessageVisible: false,
+			visibilitySubscription: null,
+		};
+	},
 	computed: {
 		message(): ImModelMessage
 		{
 			return this.item;
+		},
+		// A show is a button the user could actually see: the list mounts loaded messages far
+		// outside the viewport, and counting those would both inflate the metric and burn the
+		// per-message deduplication before the real show happens.
+		isRegenerateShown(): boolean
+		{
+			return this.isMessageVisible && this.copilotManager.isRegenerateAvailable(this.message, this.dialogId);
 		},
 		isError(): boolean
 		{
@@ -79,16 +100,30 @@ export const AiAssistantMessageV2 = {
 			).length;
 		},
 	},
-	created()
+	watch: {
+		// the component of a message is reused when the list swaps the answer under it
+		'message.id': function onAnswerChange(): void
+		{
+			this.unsubscribeFromVisibility();
+			this.isMessageVisible = false;
+			this.subscribeToVisibility();
+		},
+		isRegenerateShown(isShown: boolean): void
+		{
+			if (isShown)
+			{
+				Analytics.getInstance().copilot.onShowRegenerate(this.dialogId, this.message.id);
+			}
+		},
+	},
+	// the manager is read by watchers, and those are created before created() runs
+	setup(): Object
 	{
-		this.copilotManager = new CopilotManager();
+		return { copilotManager: new CopilotManager() };
 	},
 	mounted()
 	{
-		if (this.hasKeyboard)
-		{
-			this.subscribeToVisibility();
-		}
+		this.subscribeToVisibility();
 	},
 	beforeUnmount()
 	{
@@ -97,31 +132,93 @@ export const AiAssistantMessageV2 = {
 	methods: {
 		subscribeToVisibility(): void
 		{
-			this.$Bitrix.eventEmitter.subscribe(EventType.dialog.onMessageIsVisible, this.onMessageIsVisible);
+			this.visibilitySubscription = MessageVisibility.subscribe(
+				this.$Bitrix.eventEmitter,
+				this.dialogId,
+				this.message.id,
+				this.onVisibilityChange,
+			);
 		},
 		unsubscribeFromVisibility(): void
 		{
-			this.$Bitrix.eventEmitter.unsubscribe(EventType.dialog.onMessageIsVisible, this.onMessageIsVisible);
+			this.visibilitySubscription?.stop();
+			this.visibilitySubscription = null;
 		},
-		onMessageIsVisible(event: BaseEvent<{ messageId: number, dialogId: string }>): void
+		onVisibilityChange(isVisible: boolean): void
 		{
-			const { messageId, dialogId } = event.getData();
-			if (dialogId !== this.dialogId || messageId !== this.message.id)
-			{
-				return;
-			}
+			this.isMessageVisible = isVisible;
 
-			Analytics.getInstance().copilot.onShowSuggestedPrompts(this.dialogId, this.message.id, this.suggestsCount);
+			if (isVisible && this.hasKeyboard)
+			{
+				Analytics.getInstance().copilot.onShowSuggestedPrompts(this.dialogId, this.message.id, this.suggestsCount);
+			}
 		},
 		onSuggestedPromptClick(): void
 		{
 			Analytics.getInstance().copilot.onClickSuggestedPrompt(this.dialogId, this.suggestsCount);
 		},
-		onRegenerate(): void
+		async onRegenerate(): Promise<void>
 		{
-			void runAction(RestMethod.imV2CopilotMessageRegenerate, {
-				data: { messageId: this.message.id },
-			});
+			if (this.copilotManager.isRegenerateLocked(this.dialogId))
+			{
+				return;
+			}
+
+			// the answer could have stopped being eligible between the render and the click
+			if (!this.copilotManager.isRegenerateAvailable(this.message, this.dialogId))
+			{
+				return;
+			}
+
+			Analytics.getInstance().copilot.onClickRegenerate(this.dialogId, this.message.id);
+			const attemptId = this.copilotManager.lockRegenerate(this.dialogId, this.message.id);
+
+			try
+			{
+				const { decision, reason, errorText } = await runAction(RestMethod.imV2CopilotMessageRegenerate, {
+					data: { messageId: this.message.id },
+				});
+
+				this.applyRegenerateDecision(attemptId, decision, reason, errorText);
+			}
+			catch
+			{
+				// a rejected call is an error of the request, not a decision about the attempt
+				this.copilotManager.releaseRegenerateAttempt(this.dialogId, attemptId);
+				Notifier.onDefaultError();
+			}
+		},
+		applyRegenerateDecision(
+			attemptId: string,
+			decision: ?RegenerateDecisionType,
+			reason: ?string,
+			errorText: ?string,
+		): void
+		{
+			// accepted: the lock stays until the generation starts or the upper bound is reached
+			if (decision === RegenerateDecision.accepted)
+			{
+				this.copilotManager.holdRegenerateUntilGeneration(this.dialogId, attemptId);
+
+				return;
+			}
+
+			this.copilotManager.releaseRegenerateAttempt(this.dialogId, attemptId);
+
+			// a silent refusal and a missing decision tell the user nothing
+			if (decision !== RegenerateDecision.error)
+			{
+				return;
+			}
+
+			// a limit is announced by aiassistant itself
+			if (reason === RegenerateErrorReason.limit)
+			{
+				return;
+			}
+
+			// the subscriber may say what exactly went wrong; without its phrase - the standard one
+			Notifier.onCopilotRegenerateError(errorText);
 		},
 		loc(phraseCode: string, replacements: {[p: string]: string} = {}): string
 		{

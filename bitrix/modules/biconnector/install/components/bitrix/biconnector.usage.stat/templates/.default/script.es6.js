@@ -1,11 +1,13 @@
 import { AhaMoment } from 'biconnector.aha-moment';
 import { resolveErrorHtml } from 'biconnector.error-message';
+import { FocusHint } from 'biconnector.focus-hint';
 import { ajax as Ajax, Dom, Loc, Reflection, Text, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { PopupWindowManager } from 'main.popup';
 import { LiveAnnouncer } from 'ui.a11y';
 
 const TRANSPORT_ERROR_CODE = 'NETWORK_ERROR';
+const HINT_CARRIER_SELECTOR = '[data-bic-focus-role="load-factors"][data-hint][tabindex="0"]';
 const BUTTON_ICON_START = 'ui-btn-icon-start';
 const BUTTON_ICON_STOP = 'ui-btn-icon-stop';
 
@@ -80,7 +82,9 @@ class UsageStatGridManager
 			return;
 		}
 
-		const manager = BX.UI.Hint.createInstance({
+		// The grid keeps its container on reload: the hints of the new rows come from the same manager.
+		FocusHint.bind(grid.getContainer(), {
+			selector: HINT_CARRIER_SELECTOR,
 			popupParameters: {
 				autoHide: true,
 				offsetLeft: 10,
@@ -88,7 +92,6 @@ class UsageStatGridManager
 				maxWidth: 320,
 			},
 		});
-		manager.init(grid.getContainer());
 	}
 
 	// noinspection JSUnusedGlobalSymbols
@@ -277,12 +280,11 @@ class UsageStatGridManager
 		const phraseCode = isEnabling ? 'CT_BBSU_EXT_STAT_TOGGLE_ON_ERROR' : 'CT_BBSU_EXT_STAT_TOGGLE_OFF_ERROR';
 		const message = isServerMessage ? error.message : Loc.getMessage(phraseCode);
 
+		// the notification announces itself, one more announcement would be heard twice
 		BX.UI.Notification.Center.notify({
 			content: isServerMessage ? Text.encode(message) : message,
 			autoHideDelay: 2000,
 		});
-		// the notification has no live region of its own
-		LiveAnnouncer.announce(message, 'assertive');
 	}
 }
 

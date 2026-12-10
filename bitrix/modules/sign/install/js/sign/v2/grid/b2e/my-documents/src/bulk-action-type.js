@@ -4,4 +4,5 @@
 export const BulkActionType = Object.freeze({
 	approve: 'approve',
 	reject: 'reject',
+	download: 'download',
 });

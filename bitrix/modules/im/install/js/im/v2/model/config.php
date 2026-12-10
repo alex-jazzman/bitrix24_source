@@ -16,6 +16,7 @@ return [
 		'im.v2.lib.layout',
 		'im.v2.lib.logger',
 		'im.v2.lib.message',
+		'im.v2.lib.mute',
 		'im.v2.lib.recent',
 		'im.v2.lib.user',
 		'im.v2.lib.user-status',

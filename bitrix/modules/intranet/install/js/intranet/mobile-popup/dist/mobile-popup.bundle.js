@@ -169,7 +169,7 @@ this.BX = this.BX || {};
 				p2: `popupClosable_${this.#isTablet ? 'Y' : 'N'}`
 			};
 			if (this.#isCollaber) {
-				params.p5 = `collabId_${this.#collabId}`;
+				params.p5 = `projectId_${this.#collabId}`;
 			}
 			ui_analytics.sendData(params);
 		}

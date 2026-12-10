@@ -1,4 +1,4 @@
-import {Dom, Event, Tag} from 'main.core';
+import {Dom, Event, Loc, Tag} from 'main.core';
 import {EventEmitter} from 'main.core.events';
 
 import {Sprint} from '../sprint';
@@ -18,16 +18,19 @@ export class Tick extends EventEmitter
 
 	render(): HTMLElement
 	{
+		const uiClasses = 'ui-btn ui-btn-sm ui-btn-icon-angle-down';
+
 		this.node = Tag.render`
-			<div class="tasks-scrum__sprint--btn-dropdown ui-btn ui-btn-sm ui-btn-icon-angle-down --up"></div>
+			<button
+				type="button"
+				class="tasks-scrum__sprint--btn-dropdown ${uiClasses}"
+				data-testid="scrum-sprint-header-tick-btn"
+			></button>
 		`;
 
 		Event.bind(this.node, 'click', this.onClick.bind(this));
 
-		if (this.sprint.isHideContent())
-		{
-			Dom.removeClass(this.node, '--up');
-		}
+		this.setExpanded(!this.sprint.isHideContent());
 
 		return this.node;
 	}
@@ -39,21 +42,32 @@ export class Tick extends EventEmitter
 
 	upTick()
 	{
-		if (!this.node)
-		{
-			return;
-		}
-
-		Dom.addClass(this.node, '--up');
+		this.setExpanded(true);
 	}
 
 	downTick()
+	{
+		this.setExpanded(false);
+	}
+
+	setExpanded(isExpanded: boolean)
 	{
 		if (!this.node)
 		{
 			return;
 		}
 
-		Dom.removeClass(this.node, '--up');
+		Dom.toggleClass(this.node, '--up', isExpanded);
+		Dom.attr(this.node, 'aria-expanded', isExpanded ? 'true' : 'false');
+		Dom.attr(this.node, 'aria-label', this.getLabel(isExpanded));
+	}
+
+	getLabel(isExpanded: boolean): string
+	{
+		return Loc.getMessage(
+			isExpanded
+				? 'TASKS_SCRUM_SPRINT_HEADER_TICK_BUTTON_COLLAPSE'
+				: 'TASKS_SCRUM_SPRINT_HEADER_TICK_BUTTON_EXPAND'
+		);
 	}
 }

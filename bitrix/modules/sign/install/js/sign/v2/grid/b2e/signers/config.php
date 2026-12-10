@@ -11,6 +11,7 @@ return [
 		'main.core',
 		'main.popup',
 		'sign.v2.api',
+		'ui.a11y',
 		'ui.avatar',
 		'ui.buttons',
 		'ui.dialogs.messagebox',

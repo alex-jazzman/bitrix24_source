@@ -18,14 +18,14 @@ if ($serverParams['CLIENT_OS'] == 'Windows 7' || $serverParams['CLIENT_OS'] == '
 {?>
 	<div id="bx-disk-network-drive-full" style="display:none;" class="bx-disk-network-drive-full-style">
 		<? if ($serverParams['SECURE']): ?>
-			<label class="bx-disk-popup-label" id="bx-disk-network-drive-secure-label"><?= Loc::getMessage("DISK_NETWORK_DRIVE_USECOMMANDLINE");?></label>
+			<label class="bx-disk-popup-label" id="bx-disk-network-drive-secure-label" for="bx-disk-network-drive-input-secure"><?= Loc::getMessage("DISK_NETWORK_DRIVE_USECOMMANDLINE");?></label>
 			<input type="text" class="bx-disk-popup-input" id="bx-disk-network-drive-input-secure" value="net use z: <?= $arResult["NETWORK_DRIVE_LINK"] ?> /user:<?= $arResult["USER_LOGIN"] ?> *" />
 			<div id="bx-disk-network-drive"></div>
 		<? else: ?>
 			<p>
-				<a href="javascript:void(0);" class="" id="bx-disk-network-drive-link">
+				<button type="button" id="bx-disk-network-drive-link" aria-expanded="false" aria-controls="bx-disk-network-drive">
 					<?= Loc::getMessage("DISK_NETWORK_DRIVE_SHAREDDRIVE_TITLE");?>
-				</a>
+				</button>
 			</p>
 			<div class="bx-disk-network-drive-style" id="bx-disk-network-drive" style="display:none;">
 				<?=
@@ -48,9 +48,9 @@ elseif ($serverParams['CLIENT_OS'] == 'Linux')
 elseif ($serverParams['CLIENT_OS'] == 'Mac')
 { ?>
 	<div id="bx-disk-network-drive-full" style="display:none;" class="bx-disk-network-drive-full-style">
-		<a href="javascript:void(0);" class="" id="bx-disk-network-drive-link">
+		<button type="button" id="bx-disk-network-drive-link" aria-expanded="false" aria-controls="bx-disk-network-drive">
 			<?= Loc::getMessage("DISK_NETWORK_DRIVE_MACOS_TITLE");?>
-		</a>
+		</button>
 		<div class="bx-disk-network-drive-style" id="bx-disk-network-drive" style="display:none;">
 			<?= Loc::getMessage('DISK_NETWORK_DRIVE_HELP_OSX', array('#TEMPLATE_FOLDER#' => $templateFolder)); ?>
 		</div>
@@ -73,7 +73,9 @@ else
 		BX.Disk['HelpNetworkDriveClass_<?= $component->getComponentId() ?>'] = new BX.Disk.HelpNetworkDriveClass({});
 		BX.bind(BX('bx-disk-network-drive-link'), 'click', function()
 		{
-			BX.Disk['HelpNetworkDriveClass_<?= $component->getComponentId() ?>'].showContent(BX('bx-disk-network-drive'));
+			var content = BX('bx-disk-network-drive');
+			BX.Disk['HelpNetworkDriveClass_<?= $component->getComponentId() ?>'].showContent(content);
+			this.setAttribute('aria-expanded', content.style.display === 'none' ? 'false' : 'true');
 		});
 	});
 	function ShowImg(sImgPath, width, height, alt)

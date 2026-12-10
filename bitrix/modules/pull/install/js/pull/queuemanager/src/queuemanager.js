@@ -1,15 +1,15 @@
 import { Event, Loc, Text, Type } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { UI } from 'ui.notification';
+
 import Queue from './queue';
-import { Options, PullData } from './queuemanagertype';
+import { type Options, type PullData } from './queuemanagertype';
 
 export default class QueueManager
 {
 	#options: Options;
 	#queue: Queue;
 	#notifier: BX.UI.Notification.Balloon;
-	#openedSlidersCount: Number;
 
 	static eventIds: Set<string> = new Set();
 
@@ -45,7 +45,6 @@ export default class QueueManager
 				onExecute: callbacks.onQueueExecute,
 			},
 		});
-		this.#openedSlidersCount = 0;
 
 		this.initEventEmitter();
 
@@ -84,10 +83,56 @@ export default class QueueManager
 			callback: (data) => this.onPullSubscribeCallback(data),
 		});
 
-		if (Type.isStringFilled(pullTag))
+		if (!Type.isStringFilled(pullTag))
 		{
-			BX.PULL.extendWatch(pullTag);
+			return;
 		}
+
+		BX.PULL.extendWatch(pullTag);
+
+		for (const tag of this.#getAdditionalPullTags())
+		{
+			if (tag !== pullTag)
+			{
+				BX.PULL.extendWatch(tag);
+			}
+		}
+	}
+
+	#getAdditionalPullTags(): string[]
+	{
+		const { additionalPullTags } = this.#options;
+		if (!Type.isArray(additionalPullTags))
+		{
+			return [];
+		}
+
+		return [...new Set(additionalPullTags.filter((tag) => Type.isStringFilled(tag)))];
+	}
+
+	// The legacy crm contract passes only the pull tag itself as a marker to accept every command
+	#isLegacyAdditionalPullTags(tags: string[]): boolean
+	{
+		const { pullTag } = this.#options;
+
+		return tags.length > 0 && tags.every((tag) => tag === pullTag);
+	}
+
+	#isAcceptedCommand(command: string): boolean
+	{
+		const { pullTag } = this.#options;
+		if (!Type.isStringFilled(pullTag))
+		{
+			return true;
+		}
+
+		const tags = this.#getAdditionalPullTags();
+		if (this.#isLegacyAdditionalPullTags(tags))
+		{
+			return true;
+		}
+
+		return command === pullTag || tags.includes(command);
 	}
 
 	bindEvents(): void
@@ -105,20 +150,31 @@ export default class QueueManager
 
 		Event.bind(document, 'visibilitychange', () => this.onDocumentVisibilityChange());
 
-		EventEmitter.subscribe('SidePanel.Slider:onOpen', () => {
-			this.#openedSlidersCount++;
-			this.#queue.freeze();
-		});
+		EventEmitter.subscribe('SidePanel.Slider:onOpenStart', () => this.#queue.freeze());
+		EventEmitter.subscribe('SidePanel.Slider:onCloseComplete', () => this.#syncSliderFreezeState());
+	}
 
-		EventEmitter.subscribe('SidePanel.Slider:onClose', () => {
-			this.#openedSlidersCount--;
-			if (this.#openedSlidersCount <= 0)
-			{
-				this.#openedSlidersCount = 0;
-				this.#queue.unfreeze();
-				this.onTabActivated();
-			}
-		});
+	#syncSliderFreezeState(): void
+	{
+		if (this.#getOpenSlidersCount() > 0)
+		{
+			this.#queue.freeze();
+
+			return;
+		}
+
+		this.#queue.unfreeze();
+		this.onTabActivated();
+	}
+
+	#getOpenSlidersCount(): number
+	{
+		if (top.BX && top.BX.SidePanel)
+		{
+			return top.BX.SidePanel.Instance.getOpenSlidersCount();
+		}
+
+		return 0;
 	}
 
 	onDocumentVisibilityChange(): void
@@ -131,19 +187,7 @@ export default class QueueManager
 
 	onPullSubscribeCallback(pullData: PullData): void
 	{
-		const { pullTag } = this.#options;
-		let { additionalPullTags } = this.#options;
-
-		if (!Type.isArray(additionalPullTags))
-		{
-			additionalPullTags = [];
-		}
-
-		if (
-			Type.isStringFilled(pullTag)
-			&& pullData.command !== pullTag
-			&& !additionalPullTags.includes(pullTag)
-		)
+		if (!this.#isAcceptedCommand(pullData.command))
 		{
 			return;
 		}

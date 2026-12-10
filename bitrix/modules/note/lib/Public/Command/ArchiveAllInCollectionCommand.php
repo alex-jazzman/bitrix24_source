@@ -6,9 +6,11 @@ namespace Bitrix\Note\Public\Command;
 
 use Bitrix\Main\Command\AbstractCommand;
 use Bitrix\Main\Result;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 use Bitrix\Note\Public\Event\OnDocumentLifecycleEvent;
 use Bitrix\Note\Internal\Model\EventTable;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
+use Bitrix\Note\Internal\Service\Access\UnavailableDocumentAccessRequestCloser;
 use Bitrix\Note\Internal\Service\Bulk\BulkOutcome;
 use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
 use Bitrix\Note\Internal\Service\DomainEventPublisher;
@@ -35,6 +37,7 @@ class ArchiveAllInCollectionCommand extends AbstractCommand
 	private readonly EventLogService $eventLogService;
 	private readonly DomainEventPublisher $eventPublisher;
 	private readonly BacklinkLifecycleNotifier $backlinkNotifier;
+	private readonly UnavailableDocumentAccessRequestCloser $accessRequestCloser;
 
 	public function __construct(
 		int $collectionId,
@@ -45,6 +48,7 @@ class ArchiveAllInCollectionCommand extends AbstractCommand
 		?EventLogService $eventLogService = null,
 		?DomainEventPublisher $eventPublisher = null,
 		?BacklinkLifecycleNotifier $backlinkNotifier = null,
+		?UnavailableDocumentAccessRequestCloser $accessRequestCloser = null,
 	)
 	{
 		$this->collectionId = $collectionId;
@@ -55,10 +59,13 @@ class ArchiveAllInCollectionCommand extends AbstractCommand
 		$this->eventLogService = $eventLogService ?? new EventLogService();
 		$this->eventPublisher = $eventPublisher ?? new DomainEventPublisher();
 		$this->backlinkNotifier = $backlinkNotifier ?? new BacklinkLifecycleNotifier();
+		$this->accessRequestCloser = $accessRequestCloser ?? new UnavailableDocumentAccessRequestCloser();
 	}
 
 	protected function execute(): Result
 	{
+		TemplatesCollection::assertNotTemplates($this->collectionId);
+
 		$result = new Result();
 
 		$documentIds = $this->repository->getLiveCollectionDocumentIds($this->collectionId);
@@ -73,8 +80,12 @@ class ArchiveAllInCollectionCommand extends AbstractCommand
 		// make the live-root query return nothing).
 		$rootIds = $this->repository->getLiveCollectionRootIds($this->collectionId);
 
-		// Single atomic UPDATE over the whole collection (guards IS_ARCHIVED='N').
-		$this->repository->archiveByIds($documentIds, $this->userId);
+		// Single atomic UPDATE over the whole collection (guards IS_ARCHIVED='N'), in the transaction
+		// that also closes the access requests the archived articles can no longer answer.
+		$this->accessRequestCloser->closeAround(
+			$documentIds,
+			fn() => $this->repository->archiveByIds($documentIds, $this->userId),
+		);
 
 		// History parity with ArchiveDocumentCommand (root-only event): the whole collection is
 		// archived, but the event is recorded only on top-level roots to avoid spamming the feed

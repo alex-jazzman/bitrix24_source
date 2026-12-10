@@ -26,6 +26,50 @@ type ProgressRoundView = {
 	update(value: number): void,
 };
 
+type ProgressRoundConstructor = {
+	new(options: Record<string, unknown>): ProgressRoundView,
+	Color?: { PRIMARY?: string },
+	Status?: { NONE?: string },
+};
+
+export function createProgressView(
+	duration: number,
+	ProgressRoundClass: ProgressRoundConstructor | undefined,
+): ProgressRoundView
+{
+	if (
+		!Type.isFunction(ProgressRoundClass)
+		|| !Type.isFunction(ProgressRoundClass.Status)
+	)
+	{
+		const container = Tag.render`
+			<span class="mail-undo-send-notification__progress-fallback"></span>
+		`;
+
+		return {
+			getContainer: () => container,
+			update: () => {},
+		};
+	}
+
+	return new ProgressRoundClass({
+		value: duration,
+		maxValue: duration,
+		color: ProgressRoundClass.Color?.PRIMARY ?? 'ui-progressround-primary',
+		width: 24,
+		textBefore: '',
+		textAfter: '',
+		colorTrack: '',
+		colorBar: '',
+		statusType: ProgressRoundClass.Status?.NONE ?? 'NONE',
+		lineSize: 3,
+		fill: false,
+		finished: false,
+		rotation: false,
+		useAirDesign: false,
+	});
+}
+
 type NotificationView = {
 	show(operation: UndoSendOperationDto): void,
 	destroy(): void,
@@ -121,22 +165,10 @@ export class UndoSendNotification
 			}
 		;
 		this.#createProgress = dependencies.createProgress ?? ((duration: number) => {
-			return new ProgressRound({
-				value: duration,
-				maxValue: duration,
-				color: ProgressRound.Color.PRIMARY,
-				width: 24,
-				textBefore: '',
-				textAfter: '',
-				colorTrack: '',
-				colorBar: '',
-				statusType: ProgressRound.Status.NONE,
-				lineSize: 3,
-				fill: false,
-				finished: false,
-				rotation: false,
-				useAirDesign: false,
-			});
+			return createProgressView(
+				duration,
+				ProgressRound as unknown as ProgressRoundConstructor | undefined,
+			);
 		});
 	}
 

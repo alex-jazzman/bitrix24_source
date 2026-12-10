@@ -120,6 +120,9 @@ if(typeof BX.UI.EntityEditor === "undefined")
 
 		this.eventIds = new Set();
 		this.needReloadStorageKey = 'UI.EntityEditor.needReload';
+		this._itemUpdateInterceptor = null;
+		this._layoutGeneration = 0;
+		this._contextInputs = [];
 
 		this._attributeManager = null;
 
@@ -554,6 +557,23 @@ if(typeof BX.UI.EntityEditor === "undefined")
 					}
 				});
 			});
+		},
+		setItemUpdateInterceptor: function(interceptor)
+		{
+			this._itemUpdateInterceptor = BX.type.isFunction(interceptor) ? interceptor : null;
+		},
+		getItemUpdateInterceptor: function()
+		{
+			return this._itemUpdateInterceptor;
+		},
+		isOwnEventId: function(eventId)
+		{
+			if(!BX.type.isNotEmptyString(eventId))
+			{
+				return false;
+			}
+
+			return this.eventIds.has(eventId) || BX.UI.EntityConfig.sentEventIds.has(eventId);
 		},
 		release: function()
 		{
@@ -1382,6 +1402,10 @@ if(typeof BX.UI.EntityEditor === "undefined")
 			}
 			return false;
 		},
+		hasUnsavedChanges: function()
+		{
+			return this.hasChangedControls() || this.hasChangedControllers() || !!this.isSchemeChanged();
+		},
 		isWaitingForInput: function()
 		{
 			if(this._mode !== BX.UI.EntityEditorMode.edit)
@@ -1675,9 +1699,9 @@ if(typeof BX.UI.EntityEditor === "undefined")
 				}
 				else
 				{
-					this._formElement.appendChild(
-						BX.create("input", { props: { type: "hidden", name: name, value: item } })
-					);
+					var input = BX.create("input", { props: { type: "hidden", name: name, value: item } });
+					this._contextInputs.push(input);
+					this._formElement.appendChild(input);
 				}
 			}
 		},
@@ -1804,6 +1828,153 @@ if(typeof BX.UI.EntityEditor === "undefined")
 			}
 
 			this.adjustButtons();
+		},
+		applyLayout: function(layout)
+		{
+			if(!BX.type.isPlainObject(layout))
+			{
+				return;
+			}
+
+			// Reload responses started before this call carry data for the previous layout.
+			this._layoutGeneration++;
+			this._clearVisualScrollAnchor();
+
+			var i, length;
+			var activeControls = [].concat(this._activeControls);
+			for(i = 0, length = activeControls.length; i < length; i++)
+			{
+				this.unregisterActiveControl(activeControls[i]);
+			}
+
+			for(i = 0, length = this._controls.length; i < length; i++)
+			{
+				this._controls[i].unbindModel();
+				this._controls[i].clearLayout();
+			}
+			this._controls = [];
+
+			if(this._toolPanel)
+			{
+				this._toolPanel.clearErrors();
+			}
+			if(!this.isToolPanelAlwaysVisible())
+			{
+				this.hideToolPanel();
+			}
+
+			var configSettings = {};
+			var configKeys =
+				{
+					config: "data",
+					scope: "scope",
+					userScopes: "userScopes",
+					userScopeId: "userScopeId",
+					enableScopeToggle: "enableScopeToggle",
+					canUpdatePersonalConfiguration: "canUpdatePersonalConfiguration",
+					canUpdateCommonConfiguration: "canUpdateCommonConfiguration",
+					options: "options",
+					categoryName: "categoryName",
+					signedParams: "signedParams"
+				};
+			for(var key in configKeys)
+			{
+				if(configKeys.hasOwnProperty(key) && layout.hasOwnProperty(key))
+				{
+					configSettings[configKeys[key]] = layout[key];
+				}
+			}
+
+			this._config = BX.UI.EntityConfig.create(BX.prop.getString(layout, "configId", ""), configSettings);
+			this._scheme = BX.UI.EntityScheme.create(
+				this._scheme ? this._scheme.getId() : this._id,
+				{
+					current: BX.prop.getArray(layout, "scheme", []),
+					available: BX.prop.getArray(layout, "availableFields", [])
+				}
+			);
+			this._settings["config"] = this._config;
+			this._settings["scheme"] = this._scheme;
+
+			this._availableSchemeElements = this._scheme.getAvailableElements();
+			this._areAvailableSchemeElementsChanged = false;
+
+			var entityData = BX.prop.getObject(layout, "entityData", null);
+			if(entityData)
+			{
+				this._model.setData(entityData, { enableNotification: false });
+			}
+
+			if(layout.hasOwnProperty("additionalFieldsData"))
+			{
+				this.additionalFieldsData = BX.prop.getObject(layout, "additionalFieldsData", {});
+				this._settings["additionalFieldsData"] = this.additionalFieldsData;
+			}
+
+			if(layout.hasOwnProperty("readOnly"))
+			{
+				this._readOnly = BX.prop.getBoolean(layout, "readOnly", false);
+				this._settings["readOnly"] = this._readOnly;
+				if(this._readOnly)
+				{
+					this._enableSectionEdit = this._enableSectionCreation = false;
+					this._enableModeToggle = false;
+				}
+				else
+				{
+					this._enableSectionEdit = BX.prop.getBoolean(this._settings, "enableSectionEdit", false);
+					this._enableSectionCreation = BX.prop.getBoolean(this._settings, "enableSectionCreation", false);
+					this._enableModeToggle = BX.prop.getBoolean(this._settings, "enableModeToggle", true);
+				}
+			}
+
+			var context = BX.prop.getObject(layout, "context", null);
+			if(context)
+			{
+				for(i = 0, length = this._contextInputs.length; i < length; i++)
+				{
+					BX.remove(this._contextInputs[i]);
+				}
+				this._contextInputs = [];
+
+				this._context = context;
+				this._settings["context"] = context;
+				this.prepareContextDataLayout(this._context, "");
+			}
+
+			var ajaxData = BX.prop.getObject(layout, "ajaxData", null);
+			if(ajaxData)
+			{
+				this._settings["ajaxData"] = ajaxData;
+				if(this._enableAjaxForm)
+				{
+					this.releaseAjaxForm();
+					this.initializeAjaxForm();
+				}
+			}
+
+			this.initializeControls();
+
+			var userFieldLoader = BX.UI.EntityUserFieldLayoutLoader.create(
+				this._id,
+				{ mode: BX.UI.EntityEditorMode.view, enableBatchMode: true, owner: this }
+			);
+			for(i = 0, length = this._controls.length; i < length; i++)
+			{
+				this._controls[i].layout({ userFieldLoader: userFieldLoader, enableFocusGain: false });
+			}
+			userFieldLoader.runBatch();
+
+			this.adjustButtons();
+			this.adjustTitle();
+			this.adjustSize();
+
+			for(i = 0, length = this._controllers.length; i < length; i++)
+			{
+				this._controllers[i].onReload();
+			}
+
+			BX.onCustomEvent(window, this.eventsNamespace + ":onLayoutApply", [ this, { layout: layout } ]);
 		},
 		_getVisualScrollContainer: function(wrapper)
 		{
@@ -2882,6 +3053,7 @@ if(typeof BX.UI.EntityEditor === "undefined")
 				return;
 			}
 
+			var layoutGeneration = this._layoutGeneration;
 			this._reloadAjaxForm = this.createAjaxForm(
 				{
 					componentName: componentName,
@@ -2891,7 +3063,9 @@ if(typeof BX.UI.EntityEditor === "undefined")
 					enableRequiredUserFieldCheck: false
 				},
 				{
-					onSuccess: this.onReloadSuccess.bind(this)
+					onSuccess: function(result) {
+						this.onReloadSuccess(result, { layoutGeneration: layoutGeneration });
+					}.bind(this)
 				}
 			);
 
@@ -3116,7 +3290,7 @@ if(typeof BX.UI.EntityEditor === "undefined")
 		},
 		openCancellationConfirmationDialog: function()
 		{
-			if (this._confirmationCancelDialog)
+			if (this._confirmationCancelDialog && this._confirmationCancelDialog.isOpen())
 			{
 				return;
 			}
@@ -3285,6 +3459,14 @@ if(typeof BX.UI.EntityEditor === "undefined")
 		},
 		onSaveSuccess: function(result, params)
 		{
+			// BX.ajax with dataType "json" calls onsuccess with null when the connection is lost
+			if(!BX.type.isPlainObject(result))
+			{
+				this.onSaveFailure(result);
+
+				return;
+			}
+
 			this._isRequestRunning = false;
 
 			if(this._toolPanel)
@@ -3377,6 +3559,8 @@ if(typeof BX.UI.EntityEditor === "undefined")
 				this.releaseAjaxForm();
 				this.initializeAjaxForm();
 
+				this.notifySaveSettled(hasRestriction ? "restriction" : "checkError");
+
 				return;
 			}
 
@@ -3408,6 +3592,7 @@ if(typeof BX.UI.EntityEditor === "undefined")
 						}
 
 						this.registerSaveAnalyticsEvent('error');
+						this.notifySaveSettled("failure");
 
 						return;
 					}
@@ -3427,6 +3612,8 @@ if(typeof BX.UI.EntityEditor === "undefined")
 
 						this.releaseAjaxForm();
 						this.initializeAjaxForm();
+
+						this.notifySaveSettled("success", entityData);
 
 						return;
 					}
@@ -3448,6 +3635,8 @@ if(typeof BX.UI.EntityEditor === "undefined")
 
 						this.releaseAjaxForm();
 						this.initializeAjaxForm();
+
+						this.notifySaveSettled("success", entityData);
 
 						return;
 					}
@@ -3477,6 +3666,8 @@ if(typeof BX.UI.EntityEditor === "undefined")
 
 			if (this._isReleased)
 			{
+				this.notifySaveSettled("success", entityData);
+
 				return;
 			}
 
@@ -3571,6 +3762,8 @@ if(typeof BX.UI.EntityEditor === "undefined")
 					});
 				}
 			}
+
+			this.notifySaveSettled("success", entityData);
 		},
 		prepareEventParams: function(result)
 		{
@@ -3618,9 +3811,27 @@ if(typeof BX.UI.EntityEditor === "undefined")
 			eventParams["entityId"] = this._entityId;
 
 			BX.onCustomEvent(window, this.eventsNamespace + ':onEntitySaveFailure', [eventParams]);
+
+			this.notifySaveSettled("failure");
 		},
-		onReloadSuccess: function(result)
+		notifySaveSettled: function(status, entityData)
 		{
+			var eventArgs = { status: status };
+			if(typeof(entityData) !== "undefined")
+			{
+				eventArgs["entityData"] = entityData;
+			}
+
+			BX.onCustomEvent(window, this.eventsNamespace + ":onSaveSettled", [ this, eventArgs ]);
+		},
+		onReloadSuccess: function(result, params)
+		{
+			var layoutGeneration = BX.prop.getInteger(params, "layoutGeneration", this._layoutGeneration);
+			if(layoutGeneration !== this._layoutGeneration)
+			{
+				return;
+			}
+
 			var eventParams = BX.prop.getObject(result, "EVENT_PARAMS", {});
 			eventParams["entityId"] = this._entityId;
 			eventParams["entityTypeName"] = this._entityTypeName;

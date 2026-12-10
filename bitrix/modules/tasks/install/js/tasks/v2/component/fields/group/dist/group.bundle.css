@@ -104,7 +104,7 @@
 
 	position: relative;
 	display: flex;
-	max-width: max-content;
+	max-width: 100%;
 	font-weight: var(--ui-font-weight-medium);
 	font-size: var(--ui-font-size-xs);
 	cursor: pointer;
@@ -197,6 +197,7 @@
 
 .tasks-field-epic.--readonly {
 	padding-right: 10px;
+	cursor: default;
 }
 
 .tasks-field-epic:focus-visible {

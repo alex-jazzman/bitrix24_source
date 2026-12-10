@@ -29,6 +29,8 @@ export function useState(): State
 		cursorType: 'default',
 
 		isDisabled: false,
+		// Mirror of the `handMode` prop: the consumer owns the mode, the canvas only reads it.
+		isHandMode: false,
 
 		waitAllBlocksMounted: promiseWithResolvers(),
 		waitedBlockIds: new Set(),
@@ -68,6 +70,7 @@ export function useState(): State
 		isGestureElevated: false,
 
 		groupableBlockIds: new Set(),
+		groupableMembersResolvers: markRaw(new Map()),
 
 		hoveredBlockId: null,
 

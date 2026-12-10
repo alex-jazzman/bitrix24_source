@@ -1,0 +1,22 @@
+<?php
+$MESS["DISK_DESTINATION_ERROR_ACCESS_DENIED"] = 'No access to the file or folder.';
+$MESS["DISK_DESTINATION_ERROR_ALREADY_HERE"] = 'The file or folder is already in the selected folder.';
+$MESS["DISK_DESTINATION_ERROR_FEATURE_DISABLED"] = 'Folder selection for moving and copying is disabled in Bitrix24.';
+$MESS["DISK_DESTINATION_ERROR_FOLDER_GONE"] = 'The selected folder has been deleted or hidden.';
+$MESS["DISK_DESTINATION_ERROR_INVALID_CONFLICT_POLICY"] = 'Unknown action for a name conflict.';
+$MESS["DISK_DESTINATION_ERROR_INVALID_OPERATION"] = 'Unknown file or folder action.';
+$MESS["DISK_DESTINATION_ERROR_INVALID_QUERY"] = 'Invalid search query.';
+$MESS["DISK_DESTINATION_ERROR_INVALID_SELECTION"] = 'Could not recognize the selected files and folders. Please try again.';
+$MESS["DISK_DESTINATION_ERROR_LINK_UNSUPPORTED"] = 'A connected file or folder cannot be moved or copied to the selected folder.';
+$MESS["DISK_DESTINATION_ERROR_NAME_CONFLICT"] = 'A file or folder with this name already exists in the selected folder.';
+$MESS["DISK_DESTINATION_ERROR_NO_RIGHTS"] = 'Insufficient permissions to perform this action.';
+$MESS["DISK_DESTINATION_ERROR_NO_SPACE"] = 'There is no free space left on drive.';
+$MESS["DISK_DESTINATION_ERROR_OBJECT_GONE"] = 'The source file or folder no longer exists.';
+$MESS["DISK_DESTINATION_ERROR_OPERATION_FAILED"] = 'Could not perform the action on the file or folder.';
+$MESS["DISK_DESTINATION_ERROR_SOURCE_SUBTREE"] = 'A folder cannot be moved or copied into itself.';
+$MESS["DISK_DESTINATION_ERROR_STORAGE_GONE"] = 'Drive is not available.';
+$MESS["DISK_DESTINATION_ERROR_STORAGE_RESTRICTED"] = 'Drive is not available on your plan.';
+$MESS["DISK_DESTINATION_GROUP_COLLAB"] = 'Project drives';
+$MESS["DISK_DESTINATION_GROUP_COMMON"] = 'Company drives';
+$MESS["DISK_DESTINATION_GROUP_GROUP"] = 'Workgroup and project drives';
+$MESS["DISK_DESTINATION_GROUP_USER"] = 'My Drive';

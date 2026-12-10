@@ -1,5 +1,8 @@
 <?if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 
+use Bitrix\Bizproc\Api\Request\WorkflowAccessService\CanViewTimelineRequest;
+use Bitrix\Bizproc\Api\Service\WorkflowAccessService;
+
 if (!CModule::IncludeModule('bizproc'))
 	return false;
 
@@ -8,8 +11,25 @@ if (!$GLOBALS['USER']->IsAuthorized())
 
 $arParams['WORKFLOW_ID'] = (empty($arParams['WORKFLOW_ID']) ? $_REQUEST['WORKFLOW_ID'] : $arParams['WORKFLOW_ID']);
 
-if (!$arParams['WORKFLOW_ID'])
+if (!$arParams['WORKFLOW_ID'] || !is_scalar($arParams['WORKFLOW_ID']))
 	return false;
+
+$arParams['WORKFLOW_ID'] = (string)$arParams['WORKFLOW_ID'];
+
+if (!(new CBPWorkflowTemplateUser(CBPWorkflowTemplateUser::CurrentUser))->isAdmin())
+{
+	$accessResponse = (new WorkflowAccessService())->canViewTimeline(
+		new CanViewTimelineRequest(
+			workflowId: $arParams['WORKFLOW_ID'],
+			userId: (int)$GLOBALS['USER']->GetID(),
+		)
+	);
+	if (!$accessResponse->isSuccess())
+	{
+		return false;
+	}
+}
+
 $arResult['TASKS'] = CBPViewHelper::getWorkflowTasks($arParams['WORKFLOW_ID'], true, true);
 $arResult['WORKFLOW_STATE_INFO'] = CBPStateService::getWorkflowStateInfo($arParams['WORKFLOW_ID']);
 $arResult['USER_ID'] = (int)$GLOBALS['USER']->GetId();

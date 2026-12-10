@@ -12,7 +12,7 @@ export class CopilotRecentService extends LegacyRecentService
 		return {
 			ONLY_COPILOT: 'Y',
 			LIMIT: this.itemsPerPage,
-			LAST_MESSAGE_DATE: firstPage ? null : this.lastMessageDate,
+			LAST_MESSAGE_DATE: firstPage ? null : this.getLastMessageDate(),
 			GET_ORIGINAL_TEXT: 'Y',
 			PARSE_TEXT: 'Y',
 		};

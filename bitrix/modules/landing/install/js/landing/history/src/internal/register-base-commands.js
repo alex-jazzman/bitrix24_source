@@ -29,6 +29,8 @@ import Command from '../history-command';
 
 import type {History} from '../history';
 
+const REPLACE_LANDING_COMMAND = 'replaceLanding';
+
 /**
  * Registers base internal commands
  * @param {History} history
@@ -158,7 +160,7 @@ export default function registerBaseCommands(history: History)
 
 	history.registerCommand(
 		new Command({
-			id: 'replaceLanding',
+			id: REPLACE_LANDING_COMMAND,
 			command: replaceLanding,
 			onBeforeCommand: () => {
 				return Runtime.loadExtension('main.loader')
@@ -173,6 +175,12 @@ export default function registerBaseCommands(history: History)
 						}
 
 						return Promise.resolve();
+					})
+					.catch((err) => {
+						// the rejection refuses the step silently, a failure is not a refusal
+						console.error(`History error before command ${REPLACE_LANDING_COMMAND}.`, err);
+
+						throw err;
 					});
 			}
 		}),

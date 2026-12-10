@@ -749,6 +749,12 @@ class DiskVolumeController extends \Bitrix\Disk\Internals\Controller
 			}
 		}
 
+		// The background worker repeats the measurement itself, the direct cleaning has to do it here.
+		if ($this->filterId > 0)
+		{
+			$this->component->repeatMeasure($this->filterId);
+		}
+
 		$this->sendJsonSuccessResponse(array(
 			'message' => Loc::getMessage('DISK_VOLUME_FOLDER_EMPTY_OK'),
 		));
@@ -823,6 +829,7 @@ class DiskVolumeController extends \Bitrix\Disk\Internals\Controller
 					$agentParams[$command] = true;
 					$agentParams['filterId'] = $fid;
 					$agentParams['manual'] = true;
+					$agentParams['countProgress'] = false;
 
 					if (!Volume\Cleaner::addWorker($agentParams))
 					{
@@ -831,6 +838,9 @@ class DiskVolumeController extends \Bitrix\Disk\Internals\Controller
 				}
 			}
 		}
+
+		// count statistic for progress bar once for the whole batch
+		Volume\Cleaner::countWorker((int)$this->getUser()->getId());
 
 		if ($this->errorCollection->hasErrors())
 		{

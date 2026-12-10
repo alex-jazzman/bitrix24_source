@@ -7,6 +7,10 @@
 	padding-right: 15px !important;
 }
 
+.tasks-scrum-wrapper .ui-actions-bar {
+	flex-wrap: wrap;
+}
+
 .tasks-scrum-side-panel-padding {
 	padding: 0 35px 0 20px !important;
 }
@@ -221,7 +225,21 @@
 	margin-bottom: 9px;
 }
 
+.tasks-scrum__content-empty--btn-backlog {
+	appearance: none;
+	font: inherit;
+	color: inherit;
+	background-color: transparent;
+	padding: 0;
+	border: none;
+	cursor: pointer;
+}
+
 .tasks-scrum__content-empty--btn-create {
+	appearance: none;
+	background-color: transparent;
+	padding: 0;
+	border: none;
 	font: 14px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
 	color: var(--tasks_scrum-white);
@@ -250,6 +268,12 @@
 .bitrix24-default-theme .tasks-scrum__content-empty--btn-create:hover,
 .bitrix24-dark-theme .tasks-scrum__content-empty--btn-create:hover {
 	border-bottom-color: var(--tasks_scrum-light-grey_alpha_60);
+}
+
+.tasks-scrum__content-empty--btn-backlog:focus-visible,
+.tasks-scrum__content-empty--btn-create:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .bitrix24-default-theme .tasks-scrum__title,

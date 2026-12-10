@@ -1,0 +1,46 @@
+/* the dialog takes the size of the desktop window while the browser window has room for it and
+   shrinks with a smaller one; the gallery scrolls inside and the action buttons stay pinned at the
+   bottom */
+.bx-call-background-web-popup {
+	width: min(943px, calc(100vw - 32px));
+	height: min(670px, calc(100vh - 40px));
+}
+
+.bx-call-background-web-popup .popup-window-content {
+	height: 100%;
+	border-radius: 12px;
+	overflow: hidden;
+}
+
+.bx-call-background-dialog {
+	height: 100%;
+}
+
+.bx-call-background-dialog__state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 16px;
+	box-sizing: border-box;
+	min-height: 320px;
+	padding: 24px 64px;
+	text-align: center;
+	font: 400 15px/22px var(--ui-font-family-open-sans, "Open Sans"), sans-serif;
+	color: var(--ui-color-palette-black-base, #333);
+}
+
+.bx-call-background-dialog__state-loader {
+	width: 34px;
+	height: 34px;
+	border: 3px solid var(--ui-color-palette-gray-15, #e6e7e9);
+	border-top-color: var(--ui-color-palette-blue-40, #2fc7f7);
+	border-radius: 50%;
+	animation: bx-call-background-dialog-spin 1s linear infinite;
+}
+
+@keyframes bx-call-background-dialog-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}

@@ -124,24 +124,24 @@ jn.define('im/messenger/provider/services/sync/fillers/store', (require, exports
 				{
 					const chatData = chatDataProvider.getData();
 					const dialogHelper = DialogHelper.createByModel(chatData);
+					if (dialogHelper?.hostsDiscussions)
+					{
+						await Promise.all(
+							this.getOpenDiscussionsOfParent(chatData.chatId).map(async (commentChatData) => {
+								await chatProvider.delete({ dialogId: commentChatData.dialogId });
+								this.closeDeletedChat({
+									dialogId: commentChatData.dialogId,
+									chatType: commentChatData.type,
+									parentChatId: commentChatData.parentChatId,
+									shouldShowAlert: false,
+									shouldSendDeleteAnalytics: false,
+								});
+							}),
+						);
+					}
+
 					if (dialogHelper?.isChannel)
 					{
-						const commentChatData = this.store.getters['dialoguesModel/getByParentChatId'](chatData.chatId);
-
-						if (
-							Type.isPlainObject(commentChatData)
-							&& this.store.getters['applicationModel/isDialogOpen'](commentChatData.dialogId)
-						)
-						{
-							await chatProvider.delete({ dialogId: commentChatData.dialogId });
-							this.closeDeletedChat({
-								dialogId: commentChatData.dialogId,
-								chatType: commentChatData.type,
-								parentChatId: commentChatData.parentChatId,
-								shouldShowAlert: false,
-								shouldSendDeleteAnalytics: false,
-							});
-						}
 						// A completely deleted chat cannot be left in any section, so the row goes as a
 						// whole: sync fills recentConfigs only for chats with an ADD event.
 						await recentProvider.deleteFromSource(source, { dialogId: dialogHelper.dialogId });

@@ -147,4 +147,12 @@ export default [
 			'max-len': 'off',
 		},
 	},
+	{
+		files: ['core.ts'],
+		rules: {
+			// The order of imports is the order the bundle runs in. The side-effect import of
+			// `main.fixfontsize` closes the file because the dist needs the kernel set up first.
+			'@bitrix24/bitrix24-rules/sort-imports': 'off',
+		},
+	},
 ];

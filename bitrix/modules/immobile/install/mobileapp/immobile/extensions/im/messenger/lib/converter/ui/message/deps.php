@@ -4,6 +4,7 @@ return [
 	'extensions' => [
 		'type',
 		'im:messenger/const',
+		'im:messenger/lib/copilot',
 		'im:messenger/lib/di/service-locator',
 		'im:messenger/lib/element/dialog',
 		'im:messenger/lib/feature',

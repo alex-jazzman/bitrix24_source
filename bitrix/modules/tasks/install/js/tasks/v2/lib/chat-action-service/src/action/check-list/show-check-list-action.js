@@ -1,7 +1,6 @@
 import { EventEmitter } from 'main.core.events';
 
 import { EventName, ChatAction } from 'tasks.v2.const';
-import { checkListService } from 'tasks.v2.provider.service.check-list-service';
 
 import { CheckListBaseAction } from './check-list-base-action';
 import type { ActionPayload } from '../../type/action-payload';
@@ -22,19 +21,27 @@ class ShowCheckListAction extends CheckListBaseAction
 
 		const { entityId, bindElement, coordinates } = payload;
 
-		if (!checkListService.isCheckListExists(entityId))
+		if (!this.isCheckListExists(payload, entityId))
 		{
 			this.showCheckListRemovedHint(bindElement, coordinates);
+			this.releaseTransientData(payload);
 
 			return;
 		}
 
-		EventEmitter.emit(EventName.ShowCheckList, { checkListId: entityId });
+		try
+		{
+			EventEmitter.emit(EventName.ShowCheckList, { checkListId: entityId });
+		}
+		finally
+		{
+			this.releaseTransientData(payload);
+		}
 	}
 
 	isTooltipOnly(payload: ActionPayload): boolean
 	{
-		return !checkListService.isCheckListExists(payload.entityId);
+		return !this.isCheckListExists(payload, payload.entityId);
 	}
 }
 

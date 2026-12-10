@@ -297,10 +297,7 @@ if (is_array($arID))
 				$counter = 0;
 				$bWasMoved = false;
 				$moveResult = CCloudStorage::FILE_SKIPPED;
-				while (
-					$moveResult == CCloudStorage::FILE_PARTLY_UPLOADED
-					|| is_array($arFile = $rsNextFile->Fetch())
-				)
+				while ($arFile = $rsNextFile->Fetch())
 				{
 					//Check if file is a duplicate then skip it
 					$original = \Bitrix\Main\File\Internal\FileDuplicateTable::query()
@@ -680,7 +677,7 @@ while (is_array($arRes = $rsData->Fetch()))
 		];
 	}
 
-	if (!empty($arActions) && !$bOnTheMove)
+	if (!$bOnTheMove)
 	{
 		$row->AddActions($arActions);
 	}

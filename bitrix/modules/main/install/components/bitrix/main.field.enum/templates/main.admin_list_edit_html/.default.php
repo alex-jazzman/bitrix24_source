@@ -16,6 +16,14 @@ $enumItems = $arResult['additionalParameters']['enumItems'];
 	size="<?= $size ?>"
 	<?= ($arResult['userField']['MULTIPLE'] === 'Y' ? ' multiple' : '') ?>
 >
+	<?php if ($arResult['userField']['MANDATORY'] !== 'Y'): ?>
+		<option
+			value=""
+			<?= ($arResult['userField']['EDIT_IN_LIST'] !== 'Y' ? ' disabled="disabled"' : '') ?>
+		>
+			<?= \Bitrix\Main\UserField\Types\EnumType::getEmptyCaption($arResult['userField']) ?>
+		</option>
+	<?php endif ?>
 	<?php foreach($enumItems as $id => $value)
 	{
 		?>

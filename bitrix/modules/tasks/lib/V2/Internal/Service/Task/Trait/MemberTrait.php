@@ -68,7 +68,7 @@ trait MemberTrait
 		);
 
 		$changedOriginator = $this->updateRoleMember(
-			$task->creator?->id,
+			$task->creator?->getId(),
 			$memberRoleMap,
 			RoleDictionary::ROLE_DIRECTOR,
 		);

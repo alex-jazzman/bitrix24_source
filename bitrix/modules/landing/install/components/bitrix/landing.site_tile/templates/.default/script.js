@@ -508,11 +508,36 @@ this.BX.Landing = this.BX.Landing || {};
 			const node = main_core.Tag.render`
 			<div class="landing-sites__popup-image"></div>
 		`;
-			new QRCode(node, {
-				text: this.fullUrl,
-				width: 250,
-				height: 250
-			});
+			try {
+				new QRCode(node, {
+					text: this.fullUrl,
+					width: 250,
+					height: 250
+				});
+			} catch {
+				main_core.Dom.clean(node);
+				// The test order step has no other link to the site, and the text must not be clipped by the image box.
+				main_core.Dom.style(node, {
+					width: 'auto',
+					height: 'auto'
+				});
+				main_core.Dom.append(main_core.Tag.render`
+				<div class="landing-sites__popup-text">
+					${main_core.Loc.getMessage('LANDING_SITE_TILE_POPUP_QR_UNAVAILABLE')}
+				</div>
+			`, node);
+				main_core.Dom.append(main_core.Dom.create('a', {
+					attrs: {
+						href: this.fullUrl,
+						target: '_blank',
+						rel: 'noopener'
+					},
+					style: {
+						overflowWrap: 'anywhere'
+					},
+					text: this.url
+				}), node);
+			}
 			return node;
 		}
 		getContainerQrButton() {
@@ -2702,7 +2727,7 @@ this.BX.Landing = this.BX.Landing || {};
 		}
 	}
 
-	const SHOW_DELAY = 3000;
+	const POPUP_ID = 'landing-sites-ai-first-visit-tooltip';
 	const POPUP_WIDTH = 420;
 	const ARROW_OFFSET = 30;
 	const ARROW_WIDTH = 36;
@@ -2716,6 +2741,9 @@ this.BX.Landing = this.BX.Landing || {};
 			this.instance.scheduleShow();
 			return this.instance;
 		}
+		static loadBannerQueue() {
+			return main_core.Runtime.loadExtension(['ui.auto-launch', 'ui.banner-dispatcher']);
+		}
 		constructor(options) {
 			this.options = options || {};
 			this.anchor = this.options.bindElement || null;
@@ -2724,17 +2752,39 @@ this.BX.Landing = this.BX.Landing || {};
 			this.hasShown = false;
 			this.hasSeenRequestSent = false;
 			this.isPositionUpdateEventsBound = false;
-			this.showTimeout = null;
 			this.handleAnchorTransitionEnd = this.handleAnchorTransitionEnd.bind(this);
 		}
 		scheduleShow() {
 			if (!this.shouldShow()) {
 				return;
 			}
-			this.showTimeout = window.setTimeout(() => {
-				this.showTimeout = null;
-				this.show();
-			}, SHOW_DELAY);
+
+			// The portal banner queue keeps the tooltip from overlapping banners of other modules.
+			this.constructor.loadBannerQueue().then(({
+				AutoLauncher,
+				BannerDispatcher
+			}) => {
+				BannerDispatcher.high.toQueue(onDone => {
+					this.showFromQueue(onDone);
+				}, {
+					id: POPUP_ID
+				});
+
+				// A drained queue turns itself off and ignores new items until it is enabled again.
+				if (!AutoLauncher.isEnabled()) {
+					AutoLauncher.enable();
+				}
+			}).catch(() => {});
+		}
+		showFromQueue(onDone) {
+			if (!this.shouldShow()) {
+				onDone();
+				return;
+			}
+			this.getPopup().subscribeOnce('onAfterClose', () => {
+				onDone();
+			});
+			this.show();
 		}
 		show() {
 			if (!this.shouldShow()) {
@@ -2754,7 +2804,7 @@ this.BX.Landing = this.BX.Landing || {};
 		getPopup() {
 			if (!this.popup) {
 				this.popup = new main_popup.Popup({
-					id: 'landing-sites-ai-first-visit-tooltip',
+					id: POPUP_ID,
 					bindElement: this.anchor,
 					content: this.getContent(),
 					className: 'landing-sites-ai-first-visit-tooltip-popup ui-hint-popup ui-hint-popup-interactivity',

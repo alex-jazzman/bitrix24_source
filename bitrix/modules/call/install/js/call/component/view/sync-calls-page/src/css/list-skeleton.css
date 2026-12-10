@@ -1,0 +1,68 @@
+/* The tile of the skeleton is a row of the list drawn empty: a circle where the avatar goes and two
+   bars where the text goes, repeated down the block.
+
+   The grey of the shapes is written out in the picture and not taken from a token: a picture used as
+   a background is a document of its own, and no custom property of the page reaches it. The value is
+   --ui-color-base-7 of the light content context, the fill of the silhouette of the row. */
+.call-sync-calls-list-skeleton {
+	/* The height of a row, --call-sync-calls-row-height in css/call-row.css. The skeleton is no
+	   descendant of the row, so the value cannot be inherited; the two are changed together. */
+	--call-sync-calls-list-skeleton-tile-height: 75px;
+	/* The width of list-skeleton.svg: the shapes live in the left part of the tile alone. */
+	--call-sync-calls-list-skeleton-tile-width: 320px;
+	/* The divider parts the tiles the way it parts the rows. The row draws its line inset by 2xs, and
+	   the skeleton stands straight in the column, outside the inset of the list, so both are counted. */
+	--call-sync-calls-list-skeleton-divider-inset: calc(2 * var(--ui-space-inset-2xs));
+
+	position: relative;
+	overflow: hidden;
+	/* The divider is a gradient and not a part of the picture: it has to be the divider of the design
+	   system in either theme. It is drawn at the bottom edge of a tile, so the first tile carries no
+	   line above it -- like the first row of the list. */
+	background-image:
+		linear-gradient(
+			to bottom,
+			transparent calc(100% - 1px),
+			var(--ui-color-divider-default) calc(100% - 1px)
+		),
+		url('./images/list-skeleton.svg');
+	background-repeat: repeat-y, repeat-y;
+	background-position: var(--call-sync-calls-list-skeleton-divider-inset) 0, 0 0;
+	background-size:
+		calc(100% - 2 * var(--call-sync-calls-list-skeleton-divider-inset))
+			var(--call-sync-calls-list-skeleton-tile-height),
+		var(--call-sync-calls-list-skeleton-tile-width)
+			var(--call-sync-calls-list-skeleton-tile-height);
+}
+
+/* The shine sweeps the whole block in one pass instead of living inside the tile, where it would
+   blink in every row at once. A transform is handed to the compositor and costs no repaint. */
+.call-sync-calls-list-skeleton::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		90deg,
+		rgba(255, 255, 255, 0) 0%,
+		rgba(255, 255, 255, 0.65) 50%,
+		rgba(255, 255, 255, 0) 100%
+	);
+	animation: call-sync-calls-list-skeleton-shine 1.4s ease-in-out infinite;
+}
+
+@keyframes call-sync-calls-list-skeleton-shine {
+	from {
+		transform: translateX(-100%);
+	}
+
+	to {
+		transform: translateX(100%);
+	}
+}
+
+/* Taken away and not merely stopped: a stopped shine stands in the middle of the block as a band. */
+@media (prefers-reduced-motion: reduce) {
+	.call-sync-calls-list-skeleton::after {
+		display: none;
+	}
+}

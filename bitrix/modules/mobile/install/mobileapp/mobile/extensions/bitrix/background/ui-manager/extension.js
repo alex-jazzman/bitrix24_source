@@ -107,9 +107,18 @@ jn.define('background/ui-manager', (require, exports, module) => {
 
 		/**
 		 * @public
+		 * Handles the BackgroundUIManager::onCloseActiveComponent event as well.
+		 * The event comes to the instance of every context, so a name keeps the slots of the others.
+		 * @param {string} [componentName] closes the current component only if it has this name;
+		 * without a string the current component is closed whatever it is
 		 */
-		onCloseActiveComponent()
+		onCloseActiveComponent(componentName)
 		{
+			if (typeof componentName === 'string' && this.currentComponent?.componentName !== componentName)
+			{
+				return;
+			}
+
 			const closedComponentName = this.currentComponent?.componentName;
 
 			this.isComponentOpened = false;

@@ -1,0 +1,47 @@
+.disk-restrictions-settings-section-rail {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+	gap: var(--ui-space-stack-2xs);
+	width: 240px;
+}
+
+/* The title stands over the items and names them, so it keeps their indent. */
+.disk-restrictions-settings-section-rail__title {
+	padding: 0 var(--ui-space-inset-lg);
+	color: var(--ui-color-base-4);
+}
+
+.disk-restrictions-settings-section-rail__item {
+	display: flex;
+	align-items: center;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-lg);
+	border: none;
+	border-radius: var(--ui-border-radius-pill);
+	background: transparent;
+	color: var(--ui-color-base-3);
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+/* The open item carries a fill of its own, and the grey of the hover would take it away. */
+.disk-restrictions-settings-section-rail__item:not(.--selected):hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+/* The ring is drawn inside the item: the rail is the edge of the page and has nothing to spare. */
+.disk-restrictions-settings-section-rail__item:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+.disk-restrictions-settings-section-rail__item.--selected {
+	background: var(--ui-color-accent-main-primary);
+	color: var(--ui-color-base-white-fixed);
+}
+
+/* The open item is filled with the very colour the ring is drawn in, so its own ring is white. */
+.disk-restrictions-settings-section-rail__item.--selected:focus-visible {
+	outline-color: var(--ui-color-base-white-fixed);
+}

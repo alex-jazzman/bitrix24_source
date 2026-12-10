@@ -1,6 +1,7 @@
 import { BIcon } from 'ui.icon-set.api.vue';
 
 import { useLoc } from '../../../../shared/composables';
+import { ReadOnlySurface } from '../../../../shared/directives';
 
 import { CONSTRUCTION_LABELS, CONSTRUCTION_TYPES } from '../../constants/index';
 import { getGroupConstructionName, isHeadConstructionType } from '../../utils/rules-surface';
@@ -21,6 +22,7 @@ const RULE_CONSTRUCTION_MODES = {
 export const RuleConstruction = {
 	name: 'RuleConstruction',
 	components: { BIcon },
+	directives: { ReadOnlySurface },
 	props:
 	{
 		/** @type Construction */
@@ -33,6 +35,18 @@ export const RuleConstruction = {
 		{
 			type: String,
 			required: true,
+		},
+		// Nothing of the construction can be changed: no dragging, and its form takes no input.
+		readonly:
+		{
+			type: Boolean,
+			default: false,
+		},
+		// Hint of the header in place of the one of the type: a row of a loop exit condition ends the loop.
+		description:
+		{
+			type: [String, null],
+			default: null,
 		},
 	},
 	setup(): RuleConstructionSetup
@@ -64,6 +78,7 @@ export const RuleConstruction = {
 		{
 			return {
 				'--condition': this.conditionSet.has(this.construction.type),
+				'--loop': CONSTRUCTION_TYPES.LOOP === this.construction.type,
 				'--action': CONSTRUCTION_TYPES.ACTION === this.construction.type,
 				'--filter': CONSTRUCTION_TYPES.FILTER === this.construction.type,
 				'--output': CONSTRUCTION_TYPES.OUTPUT === this.construction.type,
@@ -144,14 +159,20 @@ export const RuleConstruction = {
 		{
 			return this.isBooleanType ? null : 'group';
 		},
-		description(): string
+		descriptionText(): string
 		{
+			if (this.description !== null)
+			{
+				return this.description;
+			}
+
 			if (this.conditionSet.has(this.construction.type))
 			{
 				return this.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_CONDITION_DESCRIPTION');
 			}
 
 			const descriptions = {
+				[CONSTRUCTION_TYPES.LOOP]: this.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_LOOP_HINT'),
 				[CONSTRUCTION_TYPES.ACTION]: this.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_ACTION_DESCRIPTION'),
 				[CONSTRUCTION_TYPES.OUTPUT]: this.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_OUTPUT_DESCRIPTION'),
 				[CONSTRUCTION_TYPES.BASE_SETTINGS]: this.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_BASE_SETTINGS_HINT'),
@@ -167,6 +188,7 @@ export const RuleConstruction = {
 	 */
 	template: `
 		<div
+			v-read-only-surface="readonly"
 			data-name="rule-construction"
 			class="editor-chart-node-settings-rule-construction"
 			:class="constructionClassName"
@@ -180,6 +202,7 @@ export const RuleConstruction = {
 		>
 			<div class="editor-chart-node-settings-rule-construction__top">
 				<BIcon
+					v-if="!readonly"
 					:size="20"
 					color="#a8adb4"
 					class="editor-chart-node-settings-rule-construction__dnd-icon"
@@ -200,7 +223,7 @@ export const RuleConstruction = {
 					{{ parsedMessage }}
 				</span>
 				<span class="editor-chart-node-settings-rule-construction__description">
-					{{ description }}
+					{{ descriptionText }}
 				</span>
 				<slot
 					name="deleteConstructionButton"

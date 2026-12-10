@@ -1,5 +1,6 @@
 import { ajax as Ajax, Runtime, Type } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
+
 import { Panel } from './panel';
 import { State } from './state';
 
@@ -18,12 +19,12 @@ type Params = {
 
 export class Progress
 {
-	#id: string;
 	#settings: Settings;
 	#params: Params;
 	#requestIsRunning: boolean;
 	#state: number;
 	#errors = [];
+	#pollTimeoutId: ?number = null;
 	#processedItemCount: number;
 	#totalItemCount: number;
 	emitter: EventEmitter;
@@ -32,7 +33,6 @@ export class Progress
 
 	constructor(id: string, settings: Settings)
 	{
-		this.#id = id;
 		this.#settings = settings;
 		this.#action = settings.action;
 		this.#panel = settings.panel;
@@ -62,8 +62,19 @@ export class Progress
 		this.startRequest();
 	}
 
+	stop(): void
+	{
+		this.#state = State.stopped;
+
+		this.#clearScheduledPoll();
+
+		this.emitStateChange();
+	}
+
 	startRequest(): void
 	{
+		this.#clearScheduledPoll();
+
 		if (this.#state === State.stopped)
 		{
 			return;
@@ -88,7 +99,7 @@ export class Progress
 			},
 		).then(
 			(result) => this.onRequestSuccess(result.data ?? {}),
-			(result) => this.onRequestFailure(result.data ?? {}),
+			(result) => this.onRequestFailure(result ?? {}),
 		).catch((error) => {
 			console.error(error);
 		});
@@ -130,7 +141,7 @@ export class Progress
 		this.refresh();
 		if (this.#state === State.running)
 		{
-			setTimeout(this.startRequest, this.getTimeout());
+			this.#pollTimeoutId = setTimeout(this.startRequest, this.getTimeout());
 		}
 		else if (this.#state === State.completed && !Type.isArrayFilled(this.#errors))
 		{
@@ -140,11 +151,21 @@ export class Progress
 		this.emitStateChange();
 	}
 
-	onRequestFailure(data): void
+	onRequestFailure(data: { errors?: [] }): void
 	{
 		this.#requestIsRunning = false;
+		if (this.#state === State.stopped)
+		{
+			return;
+		}
 
 		this.#state = State.error;
+
+		const { errors } = data;
+		if (Type.isArrayFilled(errors))
+		{
+			this.#errors = [...this.#errors, ...errors];
+		}
 
 		this.refresh();
 
@@ -169,17 +190,24 @@ export class Progress
 		{
 			this.#panel.setProgress(this.#processedItemCount, this.#totalItemCount);
 		}
-		else if (this.#state === State.completed)
+		else if (this.#state === State.completed || this.#state === State.error)
 		{
 			this.#panel
 				.setProgress(this.#processedItemCount, this.#totalItemCount)
-				.showResult(this.#errors)
+				.showResult(this.#errors, this.#state === State.error)
 			;
 		}
-		else if (this.#state === State.stopped)
+	}
+
+	#clearScheduledPoll(): void
+	{
+		if (this.#pollTimeoutId === null)
 		{
-			this.closePanel();
+			return;
 		}
+
+		clearTimeout(this.#pollTimeoutId);
+		this.#pollTimeoutId = null;
 	}
 
 	getTimeout(): number

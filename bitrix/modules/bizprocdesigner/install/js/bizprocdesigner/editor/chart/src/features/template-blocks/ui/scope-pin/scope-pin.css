@@ -1,0 +1,41 @@
+.bizprocdesigner-scope-pin {
+	display: flex;
+	position: absolute;
+	align-items: center;
+	gap: 6px;
+	width: 150px;
+	height: 34px;
+	padding: 0 12px;
+	border: 1px dashed var(--bizprocdesigner-template-block-accent-border);
+	border-radius: 17px;
+	box-sizing: border-box;
+	color: var(--bizprocdesigner-template-block-accent);
+	font-family: var(--ui-font-family-primary);
+	font-size: var(--ui-font-size-sm);
+	background: var(--bizprocdesigner-template-block-accent-soft);
+	pointer-events: auto;
+	user-select: none;
+}
+
+.bizprocdesigner-scope-pin__title {
+	flex: 1;
+	min-width: 0;
+	color: var(--ui-color-base-1);
+}
+
+.bizprocdesigner-scope-pin__anchor {
+	position: absolute;
+	top: 50%;
+	right: -4px;
+	width: 6px;
+	height: 6px;
+	border: 1px solid var(--bizprocdesigner-template-block-accent);
+	border-radius: var(--ui-border-radius-circle, 50%);
+	background: var(--ui-color-bg-content-primary, #fff);
+	transform: translateY(-50%);
+}
+
+.bizprocdesigner-scope-pin.--output .bizprocdesigner-scope-pin__anchor {
+	right: auto;
+	left: -4px;
+}

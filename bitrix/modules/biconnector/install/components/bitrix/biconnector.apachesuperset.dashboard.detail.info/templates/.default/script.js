@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.BIConnector = this.BX.BIConnector || {};
 this.BX.BIConnector.ApacheSuperset = this.BX.BIConnector.ApacheSuperset || {};
 this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperset.Dashboard || {};
-(function (exports, main_core, main_core_events, main_loader, im_public, biconnector_apacheSupersetDashboardManager, biconnector_apacheSupersetAnalytics, biconnector_errorMessage, main_popup, ui_vue3, market_ratingReview, market_marketLinks, market_ratingStarsInput) {
+(function (exports, main_core, main_core_events, main_loader, ui_a11y, im_public, biconnector_apacheSupersetDashboardManager, biconnector_apacheSupersetAnalytics, biconnector_errorMessage, main_popup, ui_vue3, market_ratingReview, market_marketLinks, market_ratingStarsInput) {
 	'use strict';
 
 	class VendorBlock {
@@ -44,10 +44,14 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 		render() {
 			const viewsCount = this.getCount();
 			const viewsTitle = main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_VIEWS_TITLE') ?? '';
+			const viewsLabel = main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_VIEWS_ARIA', {
+				'#COUNT#': String(viewsCount)
+			}) ?? '';
 			return `
 			<span class="report__views" title="${main_core.Text.encode(viewsTitle)}">
-				<div class="ui-icon-set --o-observer"></div>
-				${viewsCount}
+				<div class="ui-icon-set --o-observer" aria-hidden="true"></div>
+				<span aria-hidden="true">${viewsCount}</span>
+				<span class="report-info__visually-hidden">${main_core.Text.encode(viewsLabel)}</span>
 			</span>
 		`;
 		}
@@ -56,9 +60,17 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 	class ButtonsBlock {
 		static render(canShowMoreMenu = false) {
 			const buttonDiscuss = main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_BUTTON_DISCUSS') ?? '';
+			const moreLabel = main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_MORE_ARIA') ?? '';
 			const moreButton = canShowMoreMenu ? `
-				<button id="more-btn" class="ui-btn ui-btn-md --air ui-btn-no-caps --style-outline --with-left-icon dashboard-info-header-buttons-more">
-					<div class="ui-icon-set --more-m"></div>
+				<button
+					type="button"
+					id="more-btn"
+					class="ui-btn ui-btn-md --air ui-btn-no-caps --style-outline --with-left-icon
+						dashboard-info-header-buttons-more"
+					aria-label="${main_core.Text.encode(moreLabel)}"
+					aria-haspopup="menu"
+				>
+					<div class="ui-icon-set --more-m" aria-hidden="true"></div>
 				</button>
 			` : '';
 			return `
@@ -85,6 +97,7 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 				return;
 			}
 			main_core.Event.unbindAll(this.button);
+			main_core.Dom.attr(this.button, 'aria-expanded', 'false');
 			main_core.Event.bind(this.button, 'click', this.onButtonClickHandler);
 		}
 		onButtonClick() {
@@ -101,9 +114,18 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 				return;
 			}
 			const angleOffset = Math.round(this.button.offsetWidth / 2 + main_popup.Popup.getOption('angleMinTop'));
+			const button = this.button;
 			const moreMenu = main_popup.MenuManager.create({
 				id: this.menuId,
 				closeByEsc: true,
+				// Set explicitly: by default main.popup traps the focus only where ui.a11y enables it, and without
+				// the trap the arrows and the return of the focus do not work.
+				focusTrap: {
+					initialFocus: 'container'
+				},
+				// While a popup fades in, main.popup keeps its trap idle, so Esc pressed in that moment closes the menu
+				// without returning the focus to "...". The fading is set back before the show for the mouse only.
+				animation: false,
 				closeIcon: false,
 				cacheable: false,
 				className: 'report-more-menu',
@@ -112,8 +134,14 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 				},
 				items: menuItems,
 				autoHide: true,
-				bindElement: this.button
+				bindElement: this.button,
+				events: {
+					onShow: () => main_core.Dom.attr(button, 'aria-expanded', 'true'),
+					onClose: () => main_core.Dom.attr(button, 'aria-expanded', 'false')
+				}
 			});
+			const isKeyboard = ui_a11y.FocusMonitor.Instance.getLastInputModality() === 'keyboard';
+			moreMenu.getPopupWindow().setAnimation(isKeyboard ? false : 'fading');
 			moreMenu.show();
 		}
 		getMenuItems() {
@@ -125,7 +153,7 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 						<span class="report-more-menu-item__text">
 							${main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_MORE_MENU_EDIT') ?? ''}
 						</span>
-						<span class="ui-icon-set --edit-m"></span>
+						<span class="ui-icon-set --edit-m" aria-hidden="true"></span>
 					</span>
 				`,
 					onclick: () => {
@@ -141,12 +169,13 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 						<span class="report-more-menu-item__text">
 							${main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_MORE_MENU_DELETE') ?? ''}
 						</span>
-						<span class="ui-icon-set --o-trashcan"></span>
+						<span class="ui-icon-set --o-trashcan" aria-hidden="true"></span>
 					</span>
 				`,
+					// The menu returns the focus to "..." on closing, so the confirmation opens from it.
 					onclick: () => {
-						this.onDelete();
 						this.close();
+						this.onDelete();
 					}
 				});
 			}
@@ -192,13 +221,13 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 			this.emptyIconPath = options.emptyIconPath;
 			this.marketBackgroundPath = options.marketBackgroundPath;
 		}
-		static getRandomMarketBackgroundPath(isMarketModuleInstalled) {
+		static getRandomMarketBackgroundPath(isMarketModuleInstalled, extension = 'png') {
 			if (!isMarketModuleInstalled) {
 				return '';
 			}
 			const maxBackgrounds = 30;
 			const backgroundIndex = Math.floor(Math.random() * maxBackgrounds) + 1;
-			return `/bitrix/js/market/images/backgrounds/${backgroundIndex}.png`;
+			return `/bitrix/js/market/images/backgrounds/${backgroundIndex}.${extension}`;
 		}
 		static isMarketDashboardType(dashboardType) {
 			return dashboardType === 'MARKET' || dashboardType === 'SYSTEM';
@@ -277,29 +306,61 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 				const ratingHintTooltip = main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_RATING_CAN_NOT_REVIEW_HINT', {
 					'[br]': '\n'
 				}) ?? '';
-				ratingHintIcon = `<span data-hint="${main_core.Text.encode(ratingHintTooltip)}"></span>`;
+				const ratingHintSpoken = main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_RATING_CAN_NOT_REVIEW_HINT', {
+					'[br]': ' '
+				}) ?? '';
+				ratingHintIcon = `
+				<span data-hint="${main_core.Text.encode(ratingHintTooltip)}" aria-hidden="true"></span>
+				<span class="report-info__visually-hidden">${main_core.Text.encode(ratingHintSpoken)}</span>
+			`;
 			}
 			const disabledClass = this.isRatingAvailable() ? '' : 'report-info--rating-disabled';
+			const ratingTag = this.isRatingAvailable() ? 'button' : 'div';
+			const ratingType = this.isRatingAvailable() ? ' type="button"' : '';
+			// The name of the rating card stays the rating; where Enter leads is told by its description
+			let ratingDescribedBy = '';
+			let ratingOpensMarket = '';
+			if (this.isRatingAvailable()) {
+				const descriptionId = `report-info-rating-opens-market-${main_core.Text.getRandom()}`;
+				ratingDescribedBy = ` aria-describedby="${descriptionId}"`;
+				ratingOpensMarket = `
+				<span id="${descriptionId}" class="report-info__visually-hidden">${main_core.Text.encode(main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_RATING_OPENS_MARKET_ARIA') ?? '')}</span>
+			`;
+			}
+			const hintTag = this.canReview ? 'button' : 'div';
+			const hintType = this.canReview ? ' type="button"' : '';
+			// Chromium makes every star a Tab stop by its focus listener, so the stars that cannot be rated are inert.
+			// Inert also hides them from the screen reader: the rating they show is told by the holder around them,
+			// which takes the focus after a review in their stead.
+			const starsInert = this.canReview ? '' : ' inert';
+			const starsLabel = this.isRatingAvailable() && !this.canReview ? this.getRatingStarsLabels().ariaLabel : '';
+			let starsHolderAttributes = this.isRatingAvailable() ? '' : ' aria-hidden="true"';
+			if (main_core.Type.isStringFilled(starsLabel)) {
+				starsHolderAttributes = ` role="img" aria-label="${main_core.Text.encode(starsLabel)}" tabindex="-1"`;
+			}
 			return `
 			<div class="report-info ${disabledClass}">
 				<div class="report-info__header">
 
-					<div class="report-info__rating" data-role="open-market-detail">
-						<div class="report-info__rating-value">
+					<${ratingTag}${ratingType} class="report-info__rating" data-role="open-market-detail"${ratingDescribedBy}>
+						<span class="report-info__rating-value">
 							<span class="report-info__rating-star" aria-hidden="true"></span>
 							<span class="report-info__rating-number">${this.rating}</span>
-						</div>
-						<div class="report-info__rating-count">
+						</span>
+						<span class="report-info__rating-count">
 							${main_core.Text.encode(ratingCountText)}
-						</div>
-					</div>
+						</span>
+					</${ratingTag}>
+					${ratingOpensMarket}
 
 					<div class="report-info__action-block" data-role="rating-add-review">
-						<div class="report-info__rating-stars" data-role="rating-stars-input"></div>
-						<div class="report-info__hint">
+						<div class="report-info__rating-stars" data-role="rating-stars-input"${starsHolderAttributes}>
+							<div class="report-info__rating-stars-input"${starsInert}></div>
+						</div>
+						<${hintTag}${hintType} class="report-info__hint">
 							${main_core.Text.encode(ratingHintText)}
 							${ratingHintIcon}
-						</div>
+						</${hintTag}>
 					</div>
 				</div>
 
@@ -334,7 +395,7 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 			<div class="report-info__row">
 				<div class="report-info__label">${main_core.Text.encode(label)}</div>
 				<div class="report-info__value">
-					${this.getAvatarMarkup(this.dashboard.PUBLISHED_BY_ID, this.dashboard.PUBLISHED_BY_PERSONAL_PHOTO)}
+					${this.getAvatarMarkup(this.dashboard.PUBLISHED_BY_ID, this.dashboard.PUBLISHED_BY_PERSONAL_PHOTO, false, this.dashboard.PUBLISHED_BY_NAME)}
 					<span>${this.publishedDate}</span>
 				</div>
 			</div>
@@ -347,7 +408,7 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 			if (this.dashboard.TYPE === 'SYSTEM' || this.dashboard.TYPE === 'MARKET') {
 				return '<div class="ui-icon-set --o-refresh report-info__value-icon"></div>';
 			}
-			return this.getAvatarMarkup(this.dashboard.UPDATED_BY_ID, this.dashboard.UPDATED_BY_PERSONAL_PHOTO, !main_core.Type.isStringFilled(this.dashboard.UPDATED_DATE));
+			return this.getAvatarMarkup(this.dashboard.UPDATED_BY_ID, this.dashboard.UPDATED_BY_PERSONAL_PHOTO, !main_core.Type.isStringFilled(this.dashboard.UPDATED_DATE), this.dashboard.UPDATED_BY_NAME);
 		}
 		mountRatingStarsInput(container) {
 			if (!main_core.Type.isDomNode(container)) {
@@ -362,6 +423,7 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 				disabled: false,
 				error: false,
 				size: 26,
+				...this.getRatingStarsLabels(),
 				emptyStrokeColor: 'var(--ui-color-base-3)',
 				emptyHoverStrokeColor: 'var(--ui-color-base-2)',
 				onChange: rating => {
@@ -371,7 +433,30 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 					}
 				}
 			});
-			this.ratingStarsApp.mount(container);
+			this.ratingStarsApp.mount(container.querySelector('.report-info__rating-stars-input') ?? container);
+		}
+		getRatingStarsLabels() {
+			if (!this.isRatingAvailable()) {
+				return {
+					ariaLabel: '',
+					ariaStarLabel: ''
+				};
+			}
+			if (this.canReview) {
+				return {
+					ariaLabel: main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_STARS_ARIA') ?? '',
+					ariaStarLabel: main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_STAR_ARIA') ?? ''
+				};
+			}
+			const userRating = Math.max(0, Math.min(5, main_core.Text.toNumber(this.fullFilledStars)));
+			const ariaLabel = userRating > 0 ? main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_USER_RATING_ARIA', {
+				'#VALUE#': userRating,
+				'#TOTAL#': 5
+			}) : main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_ALREADY_RATED_ARIA');
+			return {
+				ariaLabel: ariaLabel ?? '',
+				ariaStarLabel: ''
+			};
 		}
 		unmountRatingStarsInput() {
 			if (this.ratingStarsApp) {
@@ -397,17 +482,21 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 				cacheable: false
 			});
 		}
-		getAvatarMarkup(userIdRaw, personalPhotoRaw, forceEmpty = false) {
+		getAvatarMarkup(userIdRaw, personalPhotoRaw, forceEmpty = false, userName = null) {
 			if (forceEmpty) {
 				return '';
 			}
 			const userId = main_core.Text.toNumber(userIdRaw);
 			const personalPhoto = main_core.Type.isStringFilled(personalPhotoRaw) ? main_core.Text.encode(personalPhotoRaw) : '';
 			const style = personalPhoto ? ` style="background-image: url('${personalPhoto}');"` : '';
-			const avatar = `<span class="report-info__avatar ui-icon ui-icon-common-user"><i${style}></i></span>`;
-			if (userId > 0) {
+			const avatar = '<span class="report-info__avatar ui-icon ui-icon-common-user" aria-hidden="true">' + `<i${style}></i></span>`;
+			if (userId > 0 && main_core.Type.isStringFilled(userName)) {
 				return `
-				<a class="report-info__avatar-link" href="/company/personal/user/${userId}/">
+				<a
+					class="report-info__avatar-link"
+					href="/company/personal/user/${userId}/"
+					aria-label="${main_core.Text.encode(userName)}"
+				>
 					${avatar}
 				</a>
 			`;
@@ -501,18 +590,21 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 			if (!main_core.Type.isArrayFilled(images)) {
 				return '';
 			}
-			const items = images.map(imageSrc => {
-				const normalizedImageSrc = normalizeImageUrl(imageSrc);
-				if (!main_core.Type.isStringFilled(normalizedImageSrc)) {
-					return '';
-				}
-				const safeImageSrc = main_core.Text.encode(normalizedImageSrc);
+			const imageSources = images.map(imageSrc => normalizeImageUrl(imageSrc)).filter(imageSrc => main_core.Type.isStringFilled(imageSrc));
+			const total = imageSources.length;
+			const items = imageSources.map((imageSrc, index) => {
+				const safeImageSrc = main_core.Text.encode(imageSrc);
+				const itemLabel = main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_GALLERY_ITEM_ARIA', {
+					'#NUMBER#': String(index + 1),
+					'#TOTAL#': String(total)
+				}) ?? '';
 				return `
 					<a
 						class="report-gallery__item"
 						href="${safeImageSrc}"
 						target="_blank"
 						rel="noopener"
+						aria-label="${main_core.Text.encode(itemLabel)}"
 						style="background-image: url('${safeImageSrc}')"
 						data-viewer
 						data-viewer-type="image"
@@ -520,10 +612,11 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 						data-viewer-group-by="${main_core.Text.encode(viewerGroupId)}"
 					></a>
 				`;
-			}).filter(item => item !== '').join('');
+			}).join('');
 			if (items === '') {
 				return '';
 			}
+			const galleryLabel = main_core.Text.encode(main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_GALLERY_ARIA'));
 			const navPrevLabel = main_core.Text.encode(main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_GALLERY_NAV_PREV'));
 			const navNextLabel = main_core.Text.encode(main_core.Loc.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_GALLERY_NAV_NEXT'));
 			return `
@@ -533,7 +626,13 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 						<div class="ui-icon-set --chevron-left-l"></div>
 					</button>
 
-					<div class="report-gallery__viewport" tabindex="0" data-role="viewport">
+					<div
+						class="report-gallery__viewport"
+						tabindex="0"
+						role="region"
+						aria-label="${galleryLabel}"
+						data-role="viewport"
+					>
 						<div class="report-gallery__track" data-role="track">
 							${items}
 						</div>
@@ -613,16 +712,14 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 			if (!isScrollable) {
 				main_core.Dom.removeClass(this.gallery, 'has-left-fade');
 				main_core.Dom.removeClass(this.gallery, 'has-right-fade');
-				this.setButtonVisibility(btnPrev, false);
-				this.setButtonVisibility(btnNext, false);
+				this.setButtonsVisibility(btnPrev, false, btnNext, false);
 				return;
 			}
 			const atStart = viewport.scrollLeft <= this.eps;
 			const atEnd = viewport.scrollLeft >= maxScrollLeft - this.eps;
 			this.toggleClass(this.gallery, 'has-left-fade', !atStart);
 			this.toggleClass(this.gallery, 'has-right-fade', !atEnd);
-			this.setButtonVisibility(btnPrev, !atStart);
-			this.setButtonVisibility(btnNext, !atEnd);
+			this.setButtonsVisibility(btnPrev, !atStart, btnNext, !atEnd);
 		}
 		getStepPx() {
 			const item = this.gallery.querySelector('.report-gallery__item');
@@ -636,10 +733,29 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 			return Math.round(itemWidth + gap);
 		}
 		setButtonVisibility(button, isVisible) {
-			if (!main_core.Type.isDomNode(button)) {
+			if (main_core.Type.isDomNode(button)) {
+				main_core.Dom.style(button, 'visibility', isVisible ? 'visible' : 'hidden');
+			}
+		}
+
+		// A button hidden under the focus would drop it onto the body: the focus moves on to the opposite button, which is
+		// visible at either end of the strip, or to the strip itself. Both buttons are updated before the focus moves,
+		// so the opposite one is judged by its new visibility.
+		setButtonsVisibility(btnPrev, isPrevVisible, btnNext, isNextVisible) {
+			const active = this.gallery.ownerDocument.activeElement;
+			const isPrevLosingFocus = !isPrevVisible && main_core.Type.isDomNode(btnPrev) && active === btnPrev;
+			const isNextLosingFocus = !isNextVisible && main_core.Type.isDomNode(btnNext) && active === btnNext;
+			this.setButtonVisibility(btnPrev, isPrevVisible);
+			this.setButtonVisibility(btnNext, isNextVisible);
+			if (!isPrevLosingFocus && !isNextLosingFocus) {
 				return;
 			}
-			main_core.Dom.style(button, 'visibility', isVisible ? 'visible' : 'hidden');
+			const opposite = isPrevLosingFocus ? btnNext : btnPrev;
+			const isOppositeVisible = isPrevLosingFocus ? isNextVisible : isPrevVisible;
+			const target = isOppositeVisible && main_core.Type.isDomNode(opposite) ? opposite : this.gallery.querySelector('[data-role="viewport"]');
+			target?.focus({
+				preventScroll: true
+			});
 		}
 		toggleClass(node, className, isEnabled) {
 			if (isEnabled) {
@@ -719,6 +835,9 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 		}
 	}
 
+	// The stars that can no longer be rated are inert: their holder, which tells the rating, takes the focus instead.
+	const STARS_SELECTOR = '[data-role="rating-stars-input"][tabindex="-1"], ' + '[data-role="rating-stars-input"] .market-rating-stars-input';
+	const MORE_BUTTON_SELECTOR = '#more-btn';
 	class InfoInstance {
 		constructor(config = {}) {
 			this.eps = 2;
@@ -734,7 +853,8 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 			this.emptyIconPath = this.imagesPath ? `${this.imagesPath}/icon_empty.webp` : '';
 			this.emptyDescriptionPath = this.imagesPath ? `${this.imagesPath}/description_empty.webp` : '';
 			this.isMarketModuleInstalled = config.isMarketModuleInstalled === true;
-			this.marketBackgroundPath = CoverBlock.getRandomMarketBackgroundPath(this.isMarketModuleInstalled);
+			const marketBackgroundExtension = config.marketBackgroundExtension === 'webp' ? 'webp' : 'png';
+			this.marketBackgroundPath = CoverBlock.getRandomMarketBackgroundPath(this.isMarketModuleInstalled, marketBackgroundExtension);
 			this.canModifySettings = config.canModifySettings === true;
 			this.canDelete = config.canDelete === true;
 			this.currentCanModifySettings = this.canModifySettings;
@@ -771,6 +891,7 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 				}
 				this.renderDashboard(dashboard);
 				this.bindDynamicElements();
+				this.focusFirstAction();
 				biconnector_apacheSupersetAnalytics.ApacheSupersetAnalytics.sendAnalytics('view', 'card_report_view', {
 					type: (dashboard.TYPE ?? '').toLowerCase(),
 					c_element: 'context_menu',
@@ -831,13 +952,17 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 			if (!isEditMode || dashboardId <= 0 || dashboardId !== this.dashboardId) {
 				return;
 			}
-			this.reloadDashboard();
+			this.reloadDashboard({
+				focusSelector: MORE_BUTTON_SELECTOR
+			});
 		}
 		onSettingsSaved() {
 			if (!this.isDocumentAttached()) {
 				return;
 			}
-			this.reloadDashboard();
+			this.reloadDashboard({
+				focusSelector: MORE_BUTTON_SELECTOR
+			});
 		}
 		isDocumentAttached() {
 			return main_core.Type.isDomNode(this.appNode) && Boolean(document.body?.contains(this.appNode));
@@ -851,6 +976,7 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 			}
 			const refreshMarket = options?.refreshMarket === true;
 			this.showLoader();
+			ui_a11y.LiveAnnouncer.announce(this.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_LOADING_ARIA'));
 			const requestPromise = main_core.ajax.runComponentAction(this.componentName, 'getDashboardData', {
 				mode: 'class',
 				data: {
@@ -933,6 +1059,11 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 				</div>
 			</section>
 		`;
+			const messageNode = this.appNode.querySelector('.report__description-content');
+			const messageText = (messageNode?.textContent ?? '').replaceAll(/\s+/g, ' ').trim();
+			if (main_core.Type.isStringFilled(messageText)) {
+				ui_a11y.LiveAnnouncer.announce(messageText);
+			}
 		}
 		getErrorHtml(response, fallbackMessage = '') {
 			const defaultMessage = main_core.Type.isStringFilled(fallbackMessage) ? fallbackMessage : this.getMessage('BICONNECTOR_APACHESUPERSET_DASHBOARD_DETAIL_INFO_LOAD_ERROR');
@@ -1023,7 +1154,12 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 				dashboard,
 				publishedDate,
 				updatedDate,
-				reloadDashboardCallback: this.reloadDashboard.bind(this),
+				reloadDashboardCallback: (options = {}) => {
+					this.reloadDashboard({
+						...options,
+						focusSelector: STARS_SELECTOR
+					});
+				},
 				isMarketModuleInstalled: this.isMarketModuleInstalled,
 				appCode: this.appCode,
 				imagesPath: this.imagesPath
@@ -1162,15 +1298,57 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 		}
 		reloadDashboard(options = {}) {
 			const refreshMarket = options?.refreshMarket === true;
+			const focusSelector = main_core.Type.isStringFilled(options?.focusSelector) ? options.focusSelector : '';
 			this.loadDashboardData({
 				refreshMarket
 			}).then(response => {
 				const dashboard = response?.data?.dashboard;
-				if (main_core.Type.isPlainObject(dashboard)) {
-					this.renderDashboard(dashboard);
-					this.bindDynamicElements();
+				if (!main_core.Type.isPlainObject(dashboard)) {
+					throw new TypeError('Dashboard data was not returned.');
 				}
-			}).catch(() => {});
+				this.renderDashboard(dashboard);
+				this.bindDynamicElements();
+				this.restoreFocus(focusSelector);
+			}).catch(response => {
+				if (!this.isDocumentAttached()) {
+					return;
+				}
+
+				// The card keeps its previous markup, so the error is only announced.
+				const messageText = main_core.Text.decode(this.getErrorHtml(response));
+				if (main_core.Type.isStringFilled(messageText)) {
+					ui_a11y.LiveAnnouncer.announce(messageText);
+				}
+				this.restoreFocus(focusSelector);
+			});
+		}
+
+		// The slider focuses its own container, so the opened card gives no visible focus by itself.
+		focusFirstAction() {
+			if (!main_core.Type.isDomNode(this.discussButton) || !this.isFocusUnset()) {
+				return;
+			}
+			this.discussButton.focus({
+				preventScroll: true
+			});
+		}
+		isFocusUnset() {
+			const activeElement = document.activeElement;
+			return !activeElement || activeElement === document.body || activeElement === document.documentElement;
+		}
+		restoreFocus(selector) {
+			if (!main_core.Type.isStringFilled(selector) || !main_core.Type.isDomNode(this.appNode)) {
+				return;
+			}
+
+			// The new markup has replaced the focused node; the focus that has gone elsewhere is left alone.
+			if (!this.isFocusUnset()) {
+				return;
+			}
+			const target = this.appNode.querySelector(selector);
+			if (main_core.Type.isDomNode(target)) {
+				target.focus();
+			}
 		}
 	}
 
@@ -1186,4 +1364,4 @@ this.BX.BIConnector.ApacheSuperset.Dashboard = this.BX.BIConnector.ApacheSuperse
 
 	exports.Info = Info;
 
-})(this.BX.BIConnector.ApacheSuperset.Dashboard.Detail = this.BX.BIConnector.ApacheSuperset.Dashboard.Detail || {}, BX, BX.Event, BX, BX.Messenger.v2.Lib, BX.BIConnector, BX.BIConnector, BX.BIConnector, BX.Main, BX.Vue3, BX.Market, BX.Market, BX.Market);
+})(this.BX.BIConnector.ApacheSuperset.Dashboard.Detail = this.BX.BIConnector.ApacheSuperset.Dashboard.Detail || {}, BX, BX.Event, BX, BX.UI.Accessibility, BX.Messenger.v2.Lib, BX.BIConnector, BX.BIConnector, BX.BIConnector, BX.Main, BX.Vue3, BX.Market, BX.Market, BX.Market);

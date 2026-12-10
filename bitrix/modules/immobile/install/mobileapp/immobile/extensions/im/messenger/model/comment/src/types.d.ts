@@ -7,6 +7,9 @@ declare type CommentInfoModelState = {
 	messageId: number,
 	lastUserIds: Array<number>,
 	messageCount: number,
+	// the aggregate of the replies themselves: no system greeting inside, unlike messageCount.
+	// null while no number has come yet - the plate of such an element shows nothing
+	replyCount: number | null,
 	isUserSubscribed: boolean,
 	showLoader: boolean,
 }
@@ -15,8 +18,10 @@ declare type RelationCommentInfo = {
 	commentChatId: number,
 	parentMessageId: number,
 	parentChatId: number,
+	isUserSubscribed: boolean,
 	// absent while the element of the model has no data of the plate yet
 	messageCount?: number,
+	replyCount?: number,
 	lastUserIds?: Array<number>,
 };
 
@@ -45,6 +50,7 @@ declare type CommentModelMutation = 'commentModel/setComments'
 	| 'commentModel/setCounters'
 	| 'commentModel/setCommentsWithCounters'
 	| 'commentModel/deleteComments'
+	| 'commentModel/deleteComment'
 	| 'commentModel/deleteChannelCounters'
 	;
 
@@ -52,9 +58,21 @@ declare type CommentsSetCommentsActions = 'setComments'
 	| 'setCommentsFromSync'
 	| 'updateComment'
 	| 'setComment'
-	| 'setFromLocalDatabase';
+	| 'setFromLocalDatabase'
+	| 'subscribe'
+	| 'unsubscribe'
+	| 'showLoader'
+	| 'hideLoader';
 declare type CommentsSetCommentsData = {
 	commentList: Array<CommentInfoModelState>
+}
+
+declare type CommentsDeleteCommentActions = 'deleteCommentByMessageId';
+declare type CommentsDeleteCommentData = {
+	messageId: number,
+	channelChatId: number,
+	commentDialogId: DialogId,
+	commentChatId: number,
 }
 
 declare type CommentsSetCountersActions = 'setCounters' | 'clearAllCounters';

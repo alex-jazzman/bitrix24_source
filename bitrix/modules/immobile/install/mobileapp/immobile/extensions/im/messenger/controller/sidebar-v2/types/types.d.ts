@@ -14,7 +14,8 @@ type SidebarMenuItem = {
 	icon: object, // @see assets/icons/src/main
 	testId: string,
 	isDestructive?: boolean,
-	onItemSelected: () => {},
+	// an item that only opens a submenu has no action of its own
+	onItemSelected?: () => {},
 }
 
 type SidebarContextMenuItem = SidebarMenuItem & {
@@ -28,7 +29,9 @@ type SidebarPrimaryActionButton = {
 	onClick: () => {},
 	selected?: boolean,
 	disabled?: boolean,
-	counter?: number,
+	counter?: number | string,
+	/** show the counter as it came, without folding everything above 99 into '99+' */
+	showRawValue?: boolean,
 	testIdSuffix?: string,
 	renderCustomContent?: () => {},
 	ahaMoment?: string,
@@ -79,9 +82,14 @@ type SidebarTabDescriptor = {
 	title?: string,
 };
 
-/** Handed to the tab content that has just taken the screen. */
+/**
+ * Handed to the tab content that has just taken the screen. `selectedByUser` is true for a tap on
+ * the title of the tab and false when the tab was reached by a swipe, which walks through every tab
+ * on the way and cannot tell a stop from a pass.
+ */
 type SidebarTabSelectedParams = {
 	tab: SidebarTabDescriptor,
+	selectedByUser: boolean,
 };
 
 /** Handed to the tab content that has just left the screen. */

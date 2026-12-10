@@ -7,6 +7,6 @@ export { ToolbarAlignGroupComponent } from './align-group';
 export { ToolbarInsertGroupComponent } from './insert-group';
 export { ToolbarHighlightLinkGroupComponent } from './highlight-link-group';
 export { ToolbarCalloutGroupComponent } from './callout-group';
-export { ToolbarMediaGroupComponent } from './media-group';
+export { ToolbarCopilotGroupComponent } from './copilot-group';
 export { ToolbarMoreGroupComponent } from './more-group';
 export { LinkEditFormComponent } from './link-edit-form';

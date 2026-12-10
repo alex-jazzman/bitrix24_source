@@ -45,7 +45,10 @@ if ($arResult['IS_COLLAB'])
 		'BodyClass',
 		"{$bodyClass} sn-collab-tasks__wrapper"
 	);
-	Toolbar::deleteFavoriteStar();
+	if (!$arResult['IS_FAVORITE_STAR_ALLOWED'])
+	{
+		Toolbar::deleteFavoriteStar();
+	}
 
 	$collabName = HtmlFilter::encode($arResult['COLLAB_NAME']);
 

@@ -6,6 +6,7 @@ use Bitrix\Main\Error;
 use Bitrix\Main;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Sign\Contract;
+use Bitrix\Sign\Document\Entity\Dummy;
 use Bitrix\Sign\Helper\Field\NameHelper;
 use Bitrix\Sign\Item\Document;
 use Bitrix\Sign\Item\Document\BindingCollection;
@@ -22,6 +23,8 @@ use Bitrix\Sign\Result\CreateDocumentResult;
 use Bitrix\Sign\Result\Operation\Document\Template\SendResult;
 use Bitrix\Sign\Result\Result;
 use Bitrix\Sign\Service\Container;
+use Bitrix\Sign\Service\Placeholder\Restriction\PlaceholderRestrictionService;
+use Bitrix\Sign\Service\Placeholder\Restriction\ScenarioContext;
 use Bitrix\Sign\Service\Providers\MemberDynamicFieldInfoProvider;
 use Bitrix\Sign\Service\Providers\ProfileProvider;
 use Bitrix\Sign\Service\Sign\DocumentService;
@@ -30,9 +33,12 @@ use Bitrix\Sign\Type\BlockCode;
 use Bitrix\Sign\Type\Document\ExternalDateCreateSourceType;
 use Bitrix\Sign\Type\Document\ExternalIdSourceType;
 use Bitrix\Sign\Type\Document\InitiatedByType;
+use Bitrix\Sign\Type\Document\ProcessingMethod;
+use Bitrix\Sign\Type\Member\EntityType;
 use Bitrix\Sign\Type\Member\Role;
 use Bitrix\Sign\Type\Template\Status;
 use Bitrix\Sign\Type\Template\Visibility;
+use Psr\Log\LoggerInterface;
 
 final class Send implements Contract\Operation
 {
@@ -42,6 +48,12 @@ final class Send implements Contract\Operation
 	public const ERROR_CODE_EXTERNAL_ID_REQUIRED = 'SIGN_B2E_TEMPLATE_SEND_EXTERNAL_ID_REQUIRED';
 	public const ERROR_CODE_EXTERNAL_DATE_REQUIRED = 'SIGN_B2E_TEMPLATE_SEND_EXTERNAL_DATE_REQUIRED';
 	public const ERROR_CODE_EXTERNAL_DATE_INVALID = 'SIGN_B2E_TEMPLATE_SEND_EXTERNAL_DATE_INVALID';
+	// The integration is the source of truth for such a field: overwriting it would break the
+	// source, ignoring the passed value would mislead the caller. The field names the passed one.
+	public const ERROR_CODE_EXTERNAL_FIELD_FROM_INTEGRATION = 'SIGN_B2E_TEMPLATE_SEND_EXTERNAL_FIELD_FROM_INTEGRATION';
+
+	private const EXTERNAL_ID_FIELD = 'externalSettings.externalId';
+	private const EXTERNAL_DATE_FIELD = 'externalSettings.externalDateCreate';
 
 	private readonly DocumentService $documentService;
 	private readonly DocumentRepository $documentRepository;
@@ -50,6 +62,11 @@ final class Send implements Contract\Operation
 	private readonly ProfileProvider $profileProvider;
 	private readonly MemberDynamicFieldInfoProvider $dynamicFieldProvider;
 	private readonly BlockRepository $blockRepository;
+	private readonly PlaceholderRestrictionService $placeholderRestrictionService;
+	private readonly LoggerInterface $logger;
+
+	/** @var array<int, list<string>> */
+	private array $regionalBlockCodesByBlankId = [];
 
 	/**
 	 * @var list<array{name: string, value: string}>
@@ -77,6 +94,9 @@ final class Send implements Contract\Operation
 		?ProfileProvider $profileProvider = null,
 		?MemberDynamicFieldInfoProvider $dynamicFieldProvider = null,
 		?BlockRepository $blockRepository = null,
+		?PlaceholderRestrictionService $placeholderRestrictionService = null,
+		private readonly bool $assignSmartDocumentToResponsible = false,
+		?LoggerInterface $logger = null,
 	)
 	{
 		$this->documentService = $documentService ?? Container::instance()->getDocumentService();
@@ -86,6 +106,10 @@ final class Send implements Contract\Operation
 		$this->profileProvider = $profileProvider ?? Container::instance()->getServiceProfileProvider();
 		$this->dynamicFieldProvider = $dynamicFieldProvider ?? Container::instance()->getMemberDynamicFieldProvider();
 		$this->blockRepository = $blockRepository ?? Container::instance()->getBlockRepository();
+		$this->placeholderRestrictionService = $placeholderRestrictionService
+			?? Container::instance()->getPlaceholderRestrictionService()
+		;
+		$this->logger = $logger ?? Container::instance()->getLogger('Operation');
 	}
 
 	public function launch(): Main\Result|SendResult
@@ -145,6 +169,14 @@ final class Send implements Contract\Operation
 				return $result;
 			}
 		}
+		else
+		{
+			$result = $this->validateCompanyExternalFields($document);
+			if (!$result->isSuccess())
+			{
+				return $result;
+			}
+		}
 
 		// The message the sender attached to the invitation is stored by the write that creates the
 		// document, which happens before configureAndStart schedules the configure agent: the invitation
@@ -153,6 +185,20 @@ final class Send implements Contract\Operation
 		if (!$validateMessageResult->isSuccess())
 		{
 			return $validateMessageResult;
+		}
+
+		if ($document->initiatedByType === InitiatedByType::COMPANY)
+		{
+			$companyMember = $this->memberRepository->getByDocumentIdWithRole((int)$document->id, Role::ASSIGNEE);
+			$companyId = in_array($companyMember?->entityType, [EntityType::COMPANY, EntityType::ROLE], true)
+				? (int)$companyMember->entityId
+				: 0
+			;
+			$companyResult = Container::instance()->getB2eDocumentService()->checkCompany($companyId);
+			if (!$companyResult->isSuccess())
+			{
+				return $companyResult;
+			}
 		}
 
 		$createResult = (new CreateDocumentFromTemplate(
@@ -169,7 +215,31 @@ final class Send implements Contract\Operation
 		}
 
 		$newDocument = $createResult->document;
+		if (!$this->assignSmartDocumentToResponsible)
+		{
+			return $this->setUpAndStart($newDocument);
+		}
 
+		// Under the flag nothing starts the document before the agent is scheduled, so a failure thrown on
+		// the way there takes the copy back as a failed result does, and the caller gets the failure itself.
+		try
+		{
+			return $this->setUpAndStart($newDocument);
+		}
+		catch (\Throwable $failure)
+		{
+			$this->rollbackDocument($newDocument);
+
+			throw $failure;
+		}
+	}
+
+	/**
+	 * Fills the created copy and schedules the agent that configures and starts it; a failed step rolls
+	 * the copy back.
+	 */
+	private function setUpAndStart(Document $newDocument): Main\Result|SendResult
+	{
 		$result = $this->updateMembers($newDocument);
 		if (!$result->isSuccess())
 		{
@@ -188,10 +258,22 @@ final class Send implements Contract\Operation
 			return $this->rollbackOnFailure($result, $newDocument);
 		}
 
-		$result = $this->configureAndStart($newDocument);
+		$result = $this->applyCompanyExternalFields($newDocument);
 		if (!$result->isSuccess())
 		{
 			return $this->rollbackOnFailure($result, $newDocument);
+		}
+
+		// The agent may start the document as soon as it is scheduled, so the send assigning the smart
+		// document to the responsible leaves nothing that can still roll the document back after it.
+		$isAgentScheduledLast = $this->assignSmartDocumentToResponsible;
+		if (!$isAgentScheduledLast)
+		{
+			$result = $this->configureAndStart($newDocument);
+			if (!$result->isSuccess())
+			{
+				return $this->rollbackOnFailure($result, $newDocument);
+			}
 		}
 
 		$setSmartDocumentAssignedByIdResult = $this->setSmartDocumentAssignedById($newDocument);
@@ -204,17 +286,49 @@ final class Send implements Contract\Operation
 		if ($employeeMember === null)
 		{
 			$result = (new Result())->addError(new Error('Employee member not found'));
+
 			return $this->rollbackOnFailure($result, $newDocument);
 		}
 
-		$assigneeMember = $this->memberRepository->getByDocumentIdWithRole($newDocument->id, Role::ASSIGNEE);
-		if ($assigneeMember === null)
+		$companySideMember = $this->getCompanySideMember($newDocument);
+		if ($companySideMember === null && $newDocument->processingMethod !== ProcessingMethod::AUTO)
 		{
-			$result = (new Result())->addError(new Error('Assignee member not found'));
+			$result = (new Result())->addError(
+				new Error(
+					$newDocument->processingMethod === ProcessingMethod::REVIEW
+						? 'Reviewer member not found'
+						: 'Assignee member not found'
+				),
+			);
+
 			return $this->rollbackOnFailure($result, $newDocument);
 		}
 
-		return new SendResult($newDocument, $employeeMember, $assigneeMember);
+		if ($isAgentScheduledLast)
+		{
+			$result = $this->configureAndStart($newDocument);
+			if (!$result->isSuccess())
+			{
+				return $this->rollbackOnFailure($result, $newDocument);
+			}
+		}
+
+		return new SendResult($newDocument, $employeeMember, $companySideMember);
+	}
+
+	/**
+	 * The member taking care of the document on the company side: the assignee signing it, the
+	 * representative reviewing it, or nobody at all when the company accepts the document without
+	 * anyone from its side.
+	 */
+	private function getCompanySideMember(Document $document): ?Member
+	{
+		return match ($document->processingMethod)
+		{
+			ProcessingMethod::REVIEW => $this->memberService->getProcessingRepresentative($document),
+			ProcessingMethod::AUTO => null,
+			default => $this->memberRepository->getByDocumentIdWithRole($document->id, Role::ASSIGNEE),
+		};
 	}
 
 	private function setSmartDocumentAssignedById(Document $document): Main\Result
@@ -226,16 +340,20 @@ final class Send implements Contract\Operation
 			return $result->addError(new Error('Entity not found'));
 		}
 
+		// a document with no member of the company side is taken care of by its representative
 		$assignee = $this->memberService->getAssignee($document);
-		if (!$assignee)
-		{
-			return $result->addError(new Error('Assignee not found'));
-		}
-
-		$assigneeUserId = $this->memberService->getUserIdForMember($assignee, $document);
+		$assigneeUserId = $assignee !== null
+			? $this->memberService->getUserIdForMember($assignee, $document)
+			: $document->representativeId
+		;
 		if ($assigneeUserId === null)
 		{
 			return $result->addError(new Error('Assignee user not found'));
+		}
+
+		if ($this->assignSmartDocumentToResponsible)
+		{
+			return $this->assignToResponsibleWithObservers($entity, $assigneeUserId);
 		}
 
 		if (!$entity->setAssignedById($assigneeUserId))
@@ -249,6 +367,27 @@ final class Send implements Contract\Operation
 		}
 
 		return $result;
+	}
+
+	/**
+	 * The responsible of the request takes the smart document. The user of the company side keeps
+	 * watching it, and so does a sender who is not the responsible: with the right to read only own
+	 * documents the sender would lose the document sent for a colleague otherwise.
+	 */
+	private function assignToResponsibleWithObservers(Dummy $entity, int $companySideUserId): Main\Result
+	{
+		$observerIds = [$companySideUserId];
+		if ($this->sendFromUserId !== null && $this->sendFromUserId !== $this->responsibleUserId)
+		{
+			$observerIds[] = $this->sendFromUserId;
+		}
+
+		if (!$entity->assignWithObservers($this->responsibleUserId, ...$observerIds))
+		{
+			return (new Main\Result())->addError(new Error('Cannot set assignee user'));
+		}
+
+		return new Main\Result();
 	}
 
 	private function updateMembers(Document $document): Main\Result
@@ -270,10 +409,53 @@ final class Send implements Contract\Operation
 			return $result;
 		}
 
-		$rollbackResult = $this->documentService->rollbackDocument($document->id);
+		$rollbackResult = $this->rollbackDocument($document);
 		if (!$rollbackResult->isSuccess())
 		{
 			$result->addErrors($rollbackResult->getErrors());
+		}
+
+		return $result;
+	}
+
+	/**
+	 * A failed rollback is logged here: after a thrown failure no result carries its errors. A rollback
+	 * failing by an exception must not replace the failure that caused it, and the exception is logged by
+	 * its kind and place: its text may carry personal data.
+	 */
+	private function rollbackDocument(Document $document): Main\Result
+	{
+		try
+		{
+			$result = $this->documentService->rollbackNewDocument((int)$document->id);
+		}
+		catch (\Throwable $exception)
+		{
+			$this->logger->error(
+				'Rollback of the document {documentId} failed with {exceptionClass} at {file}:{line}',
+				[
+					'documentId' => $document->id,
+					'exceptionClass' => $exception::class,
+					'file' => $exception->getFile(),
+					'line' => $exception->getLine(),
+				],
+			);
+
+			return (new Main\Result())->addError(new Error('Document rollback failed'));
+		}
+
+		if (!$result->isSuccess())
+		{
+			$this->logger->error(
+				'Rollback of the document {documentId} failed: {errorCodes}',
+				[
+					'documentId' => $document->id,
+					'errorCodes' => implode(', ', array_map(
+						static fn(Error $error): string => (string)$error->getCode(),
+						$result->getErrors(),
+					)),
+				],
+			);
 		}
 
 		return $result;
@@ -287,22 +469,25 @@ final class Send implements Contract\Operation
 	}
 
 	/**
-	 * A regional field is mandatory for the employee exactly when the blank really contains the matching
-	 * placeholder block: the same condition that makes the UI render the input (see
+	 * A regional field is mandatory for the employee exactly when the document is due the matching regional
+	 * block, which is the condition the restriction config answers for the block creation of configure as
+	 * well, and the one that makes the UI render the input (see
 	 * Controllers\V1\B2e\Document\Template::getFieldsAction). The check runs on the template document before
 	 * CreateDocumentFromTemplate, so invalid input never creates a document that has to be rolled back.
 	 */
 	private function validateRegionalFields(Document $templateDocument): Main\Result
 	{
 		$result = new Main\Result();
-		$regionalBlockCodes = $this->getExistingRegionalBlockCodes($templateDocument->blankId);
 
-		if (in_array(BlockCode::B2E_EXTERNAL_ID, $regionalBlockCodes, true) && $this->getExternalIdValue() === '')
+		if (
+			$this->isRegionalBlockRequired($templateDocument, BlockCode::B2E_EXTERNAL_ID)
+			&& $this->getExternalIdValue() === ''
+		)
 		{
 			return $result->addError($this->makeRegionalFieldError(self::ERROR_CODE_EXTERNAL_ID_REQUIRED));
 		}
 
-		if (!in_array(BlockCode::B2E_EXTERNAL_DATE_CREATE, $regionalBlockCodes, true))
+		if (!$this->isRegionalBlockRequired($templateDocument, BlockCode::B2E_EXTERNAL_DATE_CREATE))
 		{
 			return $result;
 		}
@@ -327,15 +512,61 @@ final class Send implements Contract\Operation
 	}
 
 	/**
+	 * A company document takes a passed external field over the value of its template, unless the
+	 * template takes the field from the integration. Checked on the template document before
+	 * CreateDocumentFromTemplate, so a refused field never creates a document to roll back.
+	 */
+	private function validateCompanyExternalFields(Document $templateDocument): Main\Result
+	{
+		$result = new Main\Result();
+
+		if (
+			$this->getExternalIdValue() !== ''
+			&& $templateDocument->externalIdSourceType === ExternalIdSourceType::HCMLINK
+		)
+		{
+			return $result->addError($this->makeExternalFieldFromIntegrationError(self::EXTERNAL_ID_FIELD));
+		}
+
+		$externalDate = $this->getExternalDateValue();
+		if ($externalDate === '')
+		{
+			return $result;
+		}
+
+		if ($templateDocument->externalDateCreateSourceType === ExternalDateCreateSourceType::HCMLINK)
+		{
+			return $result->addError($this->makeExternalFieldFromIntegrationError(self::EXTERNAL_DATE_FIELD));
+		}
+
+		if (!$this->isValidManualExternalDate($externalDate))
+		{
+			return $result->addError($this->makeRegionalFieldError(self::ERROR_CODE_EXTERNAL_DATE_INVALID));
+		}
+
+		return $result;
+	}
+
+	private function makeExternalFieldFromIntegrationError(string $field): Error
+	{
+		return new Error(
+			'External field is filled by the integration',
+			self::ERROR_CODE_EXTERNAL_FIELD_FROM_INTEGRATION,
+			['field' => $field],
+		);
+	}
+
+	/**
 	 * Persists the regional external fields (registration number, creation date) entered on the document
 	 * creation step as MANUAL values, mirroring the company flow. The values are stored on the document
 	 * before configureAndStart schedules the configure agent; when that agent later runs, it reads the
 	 * trusted MANUAL value through FieldValue::getB2eRegionalFieldValue and substitutes the matching
-	 * placeholder. A value is stored only when the created document really has the matching regional block,
-	 * so that without such a block nothing is persisted (otherwise a stray externalId would leak into the
-	 * smart-document title as "No <externalId>"). Employee input is already checked by validateRegionalFields;
+	 * placeholder. A value is stored only when the created document is due the matching regional block (the
+	 * same question the restriction config answers for the block creation itself), so that without such a
+	 * block nothing is persisted (otherwise a stray externalId would leak into the smart-document title as
+	 * "No <externalId>"). Employee input is already checked by validateRegionalFields;
 	 * the date is re-checked here because the created document may carry a replaced blank.
-	 * The company flow keeps using its own per-document change calls.
+	 * A company document takes the passed values in applyCompanyExternalFields.
 	 */
 	private function applyRegionalFields(Document $newDocument): Main\Result
 	{
@@ -344,10 +575,8 @@ final class Send implements Contract\Operation
 			return new Main\Result();
 		}
 
-		$regionalBlockCodes = $this->getExistingRegionalBlockCodes($newDocument->blankId);
-
 		$externalId = $this->getExternalIdValue();
-		if ($externalId !== '' && in_array(BlockCode::B2E_EXTERNAL_ID, $regionalBlockCodes, true))
+		if ($externalId !== '' && $this->isRegionalBlockRequired($newDocument, BlockCode::B2E_EXTERNAL_ID))
 		{
 			$result = $this->documentService->modifyExternalId(
 				documentUid: $newDocument->uid,
@@ -364,7 +593,7 @@ final class Send implements Contract\Operation
 		$externalDate = $this->getExternalDateValue();
 		if (
 			$externalDate !== ''
-			&& in_array(BlockCode::B2E_EXTERNAL_DATE_CREATE, $regionalBlockCodes, true)
+			&& $this->isRegionalBlockRequired($newDocument, BlockCode::B2E_EXTERNAL_DATE_CREATE)
 			&& $this->isValidManualExternalDate($externalDate)
 		)
 		{
@@ -384,6 +613,64 @@ final class Send implements Contract\Operation
 	}
 
 	/**
+	 * Stores a passed external field of a company document as MANUAL over the value copied from the
+	 * template, before configureAndStart schedules the configure agent; a field that is not passed
+	 * stays as the template has it. The template refusing the field is checked by
+	 * validateCompanyExternalFields.
+	 */
+	private function applyCompanyExternalFields(Document $newDocument): Main\Result
+	{
+		if ($newDocument->initiatedByType === InitiatedByType::EMPLOYEE)
+		{
+			return new Main\Result();
+		}
+
+		$externalId = $this->getExternalIdValue();
+		if ($externalId !== '')
+		{
+			$result = $this->documentService->modifyExternalId(
+				documentUid: $newDocument->uid,
+				externalId: $externalId,
+				sourceType: ExternalIdSourceType::MANUAL,
+				hcmLinkSettingId: null,
+			);
+			if (!$result->isSuccess())
+			{
+				return $result;
+			}
+		}
+
+		$externalDate = $this->getExternalDateValue();
+		if ($externalDate !== '')
+		{
+			return $this->documentService->modifyExternalDate(
+				documentUid: $newDocument->uid,
+				sourceType: ExternalDateCreateSourceType::MANUAL,
+				externalDate: $externalDate,
+				hcmLinkSettingId: null,
+			);
+		}
+
+		return new Main\Result();
+	}
+
+	/**
+	 * Whether the document is due the regional block, asked of the single restriction config method the
+	 * block creation of configure uses (Blanks\Block\Factory::shouldCreateRegionalBlock).
+	 */
+	private function isRegionalBlockRequired(Document $document, string $regionalBlockCode): bool
+	{
+		return $this->placeholderRestrictionService->isRegionalBlockRequired(
+			ScenarioContext::fromAxes(initiatedByType: $document->initiatedByType),
+			fn(): bool => in_array(
+				$regionalBlockCode,
+				$this->getExistingRegionalBlockCodes($document->blankId),
+				true,
+			),
+		);
+	}
+
+	/**
 	 * @return list<string>
 	 */
 	private function getExistingRegionalBlockCodes(?int $blankId): array
@@ -393,7 +680,9 @@ final class Send implements Contract\Operation
 			return [];
 		}
 
-		return $this->blockRepository->getExistingB2eRegionalBlockCodesByBlankId($blankId);
+		return $this->regionalBlockCodesByBlankId[$blankId] ??= $this->blockRepository
+			->getExistingB2eRegionalBlockCodesByBlankId($blankId)
+		;
 	}
 
 	private function getExternalIdValue(): string

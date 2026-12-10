@@ -1,0 +1,3 @@
+<?php
+$MESS['BIZPROC_TEMPLATE_PUBLICATION_REQUEST_COMMENT'] = 'Comment: #COMMENT#';
+$MESS['BIZPROC_TEMPLATE_PUBLICATION_REQUEST_MESSAGE'] = '#AUTHOR# requests that you review and publish the workflow "#TEMPLATE#".';

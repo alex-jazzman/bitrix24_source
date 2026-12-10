@@ -15,13 +15,14 @@ import { UserManager } from 'im.v2.lib.user';
 import { Utils } from 'im.v2.lib.utils';
 import {
 	type ImModelChat,
+	type ImModelCommentInfo,
 	type ImModelCopilotGenerationState,
 	type ImModelInputActions,
 	type ImModelMessage,
 } from 'im.v2.model';
-import { MessageService } from 'im.v2.provider.service.message';
+import { MessageService, PinService } from 'im.v2.provider.service.message';
 
-import { type ChatLoadRestResult, type CommentInfoRestResult } from '../types/chat';
+import { type ChatLoadRestResult, type CommentInfoRestResult, type LoadChatOptions } from '../types/chat';
 import { ChatDataExtractor } from './chat-data-extractor';
 
 const { callInstalled } = Extension.getSettings('im.v2.lib.call');
@@ -43,16 +44,20 @@ export class LoadService
 {
 	#store: Store;
 
+	// static: every component creates its own service instance, but the memory of the asked posts
+	// must be app-wide
+	static #requestedCommentInfoIds: Set<number> = new Set();
+
 	constructor()
 	{
 		this.#store = Core.getStore();
 	}
 
-	loadChat(dialogId: string): Promise
+	loadChat(dialogId: string, options: LoadChatOptions = {}): Promise
 	{
 		const params = { dialogId };
 
-		return this.#requestChat(RestMethod.imV2ChatShallowLoad, params);
+		return this.#requestChat(RestMethod.imV2ChatShallowLoad, params, options);
 	}
 
 	loadChatByChatId(chatId: number): Promise
@@ -131,16 +136,29 @@ export class LoadService
 	async loadCommentInfo(channelDialogId: string): Promise
 	{
 		const dialog: ImModelChat = this.#store.getters['chats/get'](channelDialogId, true);
-		const messages = this.#store.getters['messages/getByChatId'](dialog.chatId);
-		const messageIds = messages.map((message: ImModelMessage) => message.id);
-		const { commentInfo, usersShort }: CommentInfoRestResult = await runAction(
-			RestMethod.imV2ChatMessageCommentInfoList,
-			{ data: { messageIds } },
-		)
-			.catch((error) => {
-				console.error('ChatService: Load: error loading comment info', error);
-			});
+		const messageIds = this.#getMessageIdsToRefresh(dialog);
+		if (messageIds.length === 0)
+		{
+			return;
+		}
 
+		messageIds.forEach((messageId: number) => LoadService.#requestedCommentInfoIds.add(messageId));
+
+		let result: CommentInfoRestResult;
+		try
+		{
+			result = await runAction(RestMethod.imV2ChatMessageCommentInfoList, { data: { messageIds } });
+		}
+		catch (error)
+		{
+			// the ids return to the pool: without a second attempt the plates of these posts would stay empty
+			messageIds.forEach((messageId: number) => LoadService.#requestedCommentInfoIds.delete(messageId));
+			console.error('ChatService: Load: error loading comment info', error);
+
+			return;
+		}
+
+		const { commentInfo, usersShort } = result;
 		const userManager = new UserManager();
 
 		void this.#store.dispatch('messages/comments/set', commentInfo);
@@ -167,9 +185,89 @@ export class LoadService
 		return [];
 	}
 
-	async #requestChat(actionName: string, params: Object<string, any>): Promise<{ dialogId: string, chatId: number }>
+	// The server answers with a cell only for a post that really has a discussion, so in the model a
+	// post without one looks exactly like a post never asked about. That is why the asked ids are
+	// remembered: otherwise every reopening would ask about the same discussion-less posts again.
+	//
+	// The memory does not cover what the user has in front of them right after the chat opens: the tail
+	// of the feed and the surroundings of the message the feed is positioned at. Their metadata is
+	// exactly what changes while the chat is left: the tag of the comments is dropped on leaving
+	// (PullWatchManager.unsubscribe), so no thread event reaches this chat, and a first reply or a new
+	// count of replies would otherwise never show up on the return.
+	#getMessageIdsToRefresh(dialog: ImModelChat): number[]
+	{
+		const messages: ImModelMessage[] = this.#store.getters['messages/getByChatId'](dialog.chatId);
+		const pageSize: number = MessageService.getMessageRequestLimit();
+		// the feed is ordered oldest first, so its last page is the tail - one page of messages is what
+		// the chat itself is loaded with
+		const tailFrom = Math.max(messages.length - pageSize, 0);
+		// one page around the open position as well: split in halves, because the feed opens with that
+		// message at the top of the viewport and is read downwards, but the posts above it are seen too
+		const openPositionIndex = this.#getOpenPositionIndex(messages, dialog);
+		const halfPage = Math.floor(pageSize / 2);
+
+		return messages
+			.filter((message: ImModelMessage, index: number) => {
+				if (index >= tailFrom)
+				{
+					return true;
+				}
+
+				if (openPositionIndex >= 0 && Math.abs(index - openPositionIndex) <= halfPage)
+				{
+					return true;
+				}
+
+				if (LoadService.#requestedCommentInfoIds.has(message.id))
+				{
+					return false;
+				}
+
+				const commentInfo: ImModelCommentInfo = this.#store.getters['messages/comments/getByMessageId'](
+					message.id,
+				);
+
+				return commentInfo.chatId === 0;
+			})
+			.map((message: ImModelMessage) => message.id);
+	}
+
+	#getOpenPositionIndex(messages: ImModelMessage[], dialog: ImModelChat): number
+	{
+		const openPositionMessageId = this.#getOpenPositionMessageId(dialog);
+		if (openPositionMessageId === 0)
+		{
+			return -1;
+		}
+
+		return messages.findIndex((message: ImModelMessage) => message.id === openPositionMessageId);
+	}
+
+	// Where the feed stands right after a loaded chat is reopened, resolved in the order the chat itself
+	// resolves it (ChatDialog.scrollOnStart, MessageService.reloadMessageList): a mark set by the user,
+	// then the position saved on leaving, then the last read message. chats/getInitialMessageId answers
+	// for the first and the last of them - for a marked chat it is min(lastReadId, markedId) - so only
+	// the saved position is left to ask about. Its zero means the chat was left at the bottom, and that
+	// is what the tail window already covers.
+	#getOpenPositionMessageId(dialog: ImModelChat): number
+	{
+		const initialMessageId: number = this.#store.getters['chats/getInitialMessageId'](dialog.dialogId);
+		if (dialog.markedId > 0)
+		{
+			return initialMessageId;
+		}
+
+		return dialog.savedPositionMessageId || initialMessageId;
+	}
+
+	async #requestChat(
+		actionName: string,
+		params: Object<string, any>,
+		options: LoadChatOptions = {},
+	): Promise<{ dialogId: string, chatId: number }>
 	{
 		const { dialogId, messageId } = params;
+		const { silent = false } = options;
 		const copilotLoadStateSnapshot = this.#getCopilotLoadStateSnapshot(dialogId, params.chatId);
 		if (this.#affectsDialogLoadingState(actionName))
 		{
@@ -184,8 +282,12 @@ export class LoadService
 					return error;
 				}
 
-				this.#markDialogAsNotLoaded(dialogId);
-				Notifier.chat.handleLoadError(error);
+				if (!silent)
+				{
+					this.#markDialogAsNotLoaded(dialogId);
+					Notifier.chat.handleLoadError(error);
+				}
+
 				throw error;
 			});
 
@@ -297,6 +399,14 @@ export class LoadService
 				chatId: extractor.getChatId(),
 				pinnedMessages: extractor.getPinnedMessageIds(),
 			}),
+			// An empty block empties the set of the chat, so an answer that carries no block at all
+			// - a shallow load, a server older than the client - must not reach the set.
+			extractor.hasPersonalPinsBlock()
+				? this.#store.dispatch('messages/pin/setPersonalPinned', {
+					chatId: extractor.getChatId(),
+					personalPins: extractor.getPersonalPins(),
+				})
+				: null,
 			this.#store.dispatch('messages/reactions/set', extractor.getReactions()),
 			this.#store.dispatch('messages/comments/set', extractor.getCommentInfo()),
 		]);
@@ -353,6 +463,8 @@ export class LoadService
 			copilotManager.stopCopilotTyping(dialogId, copilotLoadStateSnapshot.inputActions);
 		}
 
+		this.#readIncompletePinBlock(extractor);
+
 		return { dialogId: extractor.getDialogId(), chatId: extractor.getChatId() };
 	}
 
@@ -365,6 +477,32 @@ export class LoadService
 
 		return snapshot.dialogId === dialogId
 			&& this.#store.getters['copilot/chats/getGenerationState'](dialogId) === snapshot.generationState;
+	}
+
+	/**
+	 * The pin block is capped by the controller limit, so the rest is read beside the chat load and
+	 * does not hold it back. The truncation reaches the model before the reading starts: until the
+	 * set is whole the surfaces over it show the pins but count nothing. Only the common block needs
+	 * a tail - a personal set stays under its ceiling of twenty marks per chat.
+	 */
+	#readIncompletePinBlock(extractor: ChatDataExtractor): void
+	{
+		const chatId = extractor.getChatId();
+		const hasNextPage = extractor.hasNextPinsPage();
+
+		// Written for a whole block too: a set that shrank below the cap must stop counting as truncated.
+		void this.#store.dispatch('messages/pin/setPinsPaging', { chatId, hasNextPage });
+
+		if (!hasNextPage)
+		{
+			return;
+		}
+
+		void new PinService().loadPinsTail(
+			chatId,
+			extractor.getDialogId(),
+			extractor.getLastPinnedMessageId(),
+		);
 	}
 
 	#needLayoutRedirect(actionResult: ChatLoadRestResult): boolean

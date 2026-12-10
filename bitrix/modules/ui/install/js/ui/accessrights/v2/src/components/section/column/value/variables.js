@@ -3,6 +3,7 @@ import { MenuManager } from 'main.popup';
 import type { Variable, VariableCollection } from '../../../../store/model/access-rights-model';
 import type { AccessRightValue } from '../../../../store/model/user-groups-model';
 import {
+	appendReadOnlyHintHtml,
 	getMultipleSelectedVariablesHintHtml,
 	getSelectedVariables,
 	isUseGroupHeadValuesInHintByVariables,
@@ -65,6 +66,18 @@ export const Variables = {
 			return variable.title;
 		},
 		hintHtml(): string {
+			if (this.section.isReadOnly === true)
+			{
+				return appendReadOnlyHintHtml(
+					this.valuesHintHtml,
+					this.section.readOnlyHint,
+					this.currentVariable ? this.currentVariableTitle : '',
+				);
+			}
+
+			return this.valuesHintHtml;
+		},
+		valuesHintHtml(): string {
 			if (this.right.group && this.isUseGroupHeadValuesInHint)
 			{
 				return getMultipleSelectedVariablesHintHtml(this.parentSelectedVariables, this.currentVariableTitle, this.parentRight.variables, true);
@@ -101,6 +114,11 @@ export const Variables = {
 	},
 	methods: {
 		showSelector(event: PointerEvent): void {
+			if (this.section.isReadOnly === true)
+			{
+				return;
+			}
+
 			const menuItems = [];
 			for (const variable of this.right.variables.values())
 			{

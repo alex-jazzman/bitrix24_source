@@ -1,4 +1,4 @@
-import { Text } from 'main.core';
+import { Event, Text } from 'main.core';
 import { Popup } from 'main.popup';
 import { markRaw } from 'ui.vue3';
 import { FocusKeys } from 'ui.a11y';
@@ -27,6 +27,15 @@ const TabType = {
 // stays on Enter/Space (deferred activation, matching the sticker pack toolbar below).
 const TAB_SELECTOR = '[role="tab"]';
 
+const FOCUSABLE_SELECTOR = [
+	'a[href]',
+	'button:not([disabled])',
+	'input:not([disabled])',
+	'select:not([disabled])',
+	'textarea:not([disabled])',
+	'[tabindex]:not([tabindex="-1"])',
+].join(',');
+
 // @vue/component
 export const EmotePopup = {
 	name: 'EmotePopup',
@@ -40,12 +49,17 @@ export const EmotePopup = {
 			type: String,
 			required: true,
 		},
+		autofocusSearch: {
+			type: Boolean,
+			default: false,
+		},
 	},
-	emits: ['close'],
-	data(): { currentTab: string }
+	emits: ['close', 'searchFocusOwner'],
+	data(): { currentTab: string, autofocusCancelled: boolean }
 	{
 		return {
 			currentTab: this.getInitialTab(),
+			autofocusCancelled: false,
 		};
 	},
 	computed: {
@@ -84,13 +98,16 @@ export const EmotePopup = {
 		// The zone holds DOM nodes and must stay out of reactive state.
 		this.tabSwitcherFocusZone = null;
 		this.cancelTabSwitcherActivation = null;
+		this.ownFocusMovePending = false;
 	},
 	mounted()
 	{
 		this.initTabSwitcherFocusZone();
+		Event.bind(document, 'focusin', this.onDocumentFocusIn, true);
 	},
 	beforeUnmount()
 	{
+		Event.unbind(document, 'focusin', this.onDocumentFocusIn, true);
 		this.destroyTabSwitcherFocusZone();
 	},
 	methods: {
@@ -141,6 +158,10 @@ export const EmotePopup = {
 		},
 		selectTab(type: $Values<typeof TabType>): void
 		{
+			if (type !== this.currentTab)
+			{
+				this.cancelPendingAutofocus();
+			}
 			this.currentTab = type;
 			LocalStorageManager.getInstance().set(LocalStorageKey.emotePopupTab, type);
 
@@ -157,6 +178,51 @@ export const EmotePopup = {
 		{
 			return this.currentTab === type;
 		},
+		cancelPendingAutofocus(): void
+		{
+			this.autofocusCancelled = true;
+		},
+		/**
+		 * Announces the focus move the popup is about to make itself - the autofocus into the search
+		 * input, the entry into the grid the selector places.
+		 *
+		 * `autofocusCancelled` means "focus went somewhere of the user's choosing", and only a foreign
+		 * move may set it. Reading our own moves as foreign made the outcome depend on the order they
+		 * happen in: the entry into the grid, landing first, cancelled the autofocus that was to follow.
+		 * The mark is spent by the focusin the move raises, and dropped on the next tick if the move
+		 * raised none (the element already held focus, or it went away).
+		 */
+		markOwnFocusMove(): void
+		{
+			this.ownFocusMovePending = true;
+			void this.$nextTick(() => {
+				this.ownFocusMovePending = false;
+			});
+		},
+		onDocumentFocusIn(event: FocusEvent): void
+		{
+			const target = event.target;
+			const popupContainer = this.$refs.container;
+			if (
+				!(target instanceof Element)
+				|| target === this.bindElement
+				|| !target.matches(FOCUSABLE_SELECTOR)
+				|| target === popupContainer
+				|| (popupContainer && target.contains(popupContainer))
+			)
+			{
+				return;
+			}
+
+			if (this.ownFocusMovePending)
+			{
+				this.ownFocusMovePending = false;
+
+				return;
+			}
+
+			this.cancelPendingAutofocus();
+		},
 	},
 	template: `
 		<MessengerPopup
@@ -164,14 +230,23 @@ export const EmotePopup = {
 			:id="PopupType.emoteSelector"
 			@close="$emit('close')"
 		>
-			<div class="bx-im-emote-popup__container" data-testid="im-textarea-emote-popup">
+			<div
+				ref="container"
+				class="bx-im-emote-popup__container"
+				data-testid="im-textarea-emote-popup"
+				@pointerdown.capture="cancelPendingAutofocus"
+			>
 				<TabEmoji
 					v-if="currentTab === TabType.emoji"
 					:dialogId="dialogId"
+					:autofocusSearch="autofocusSearch && !autofocusCancelled"
+					:opener="bindElement"
 					role="tabpanel"
 					:id="panelId(TabType.emoji)"
 					:aria-labelledby="tabId(TabType.emoji)"
 					data-testid="im-textarea-emote-panel-emoji"
+					@searchFocusOwner="$emit('searchFocusOwner', $event)"
+					@ownFocusMove="markOwnFocusMove"
 				/>
 				<TabStickers
 					v-if="currentTab === TabType.stickers"

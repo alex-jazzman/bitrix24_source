@@ -1,5 +1,5 @@
 <?php
-$MESS['FULL_REPORT_SENT_TRIGGER_DESCR_MSGVER_1'] = 'Triggered after an employee sends their work report for the period to their supervisor. The workflow receives the report text, the period and the supervisor.';
+$MESS['FULL_REPORT_SENT_TRIGGER_DESCR_MSGVER_1'] = 'Triggered when the work report is sent to the supervisor.';
 $MESS["FULL_REPORT_SENT_TRIGGER_NAME"] = "Report sent to your supervisor";
 $MESS["FULL_REPORT_SENT_TRIGGER_RETURN_FIELD_EVENT_DATE_TIME"] = "Date and time submitted";
 $MESS["FULL_REPORT_SENT_TRIGGER_RETURN_FIELD_MANAGER"] = "Head of department";

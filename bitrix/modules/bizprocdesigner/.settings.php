@@ -28,6 +28,10 @@ return [
 	],
 	'services' => [
 		'value' => [
+			'bizprocdesigner.template.blocks.availability' => [
+				'className' => \Bitrix\BizprocDesigner\Internal\Config\TemplateBlocksAvailability::class,
+				'constructorParams' => [\Bitrix\BizprocDesigner\Public\Feature\Template\TemplateBlocksFlag::class],
+			],
 			'bizprocdesigner.pull.manager' => [
 				'className' => \Bitrix\BizprocDesigner\Internal\Integration\Pull\BizprocDesignerPullManager::class,
 			],
@@ -42,12 +46,6 @@ return [
 			],
 			'bizprocdesigner.ai.assistant.workflow.converter.service' => [
 				'className' => \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service\AiAssistantWorkflowTemplateConverterService::class,
-			],
-			'bizprocdesigner.ai.assistant.last.workflow.service' => [
-				'className' => \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service\LastWorkflowService::class,
-			],
-			'bizprocdesigner.ai.assistant.user.block.service' => [
-				'className' => \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service\UserBlockService::class,
 			],
 			'bizprocdesigner.ai.assistant.agent.workflow.resolver.service' => [
 				'className' => \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service\AgentWorkflowResolverService::class,
@@ -70,14 +68,6 @@ return [
 						'className' => \Bitrix\BizprocDesigner\Internal\Integration\UI\EntitySelector\DocumentProvider::class,
 					],
 				],
-			],
-		],
-		'readonly' => true,
-	],
-	'aiassistant.marta' => [
-		'value' => [
-			'scenarios' => [
-				//\Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Scenario\FirstWorkflowScenario::class,
 			],
 		],
 		'readonly' => true,

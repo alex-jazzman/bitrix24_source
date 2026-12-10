@@ -35,4 +35,13 @@ class StoreCatalogFilterBlock extends \Bitrix\Landing\LandingBlock
 
 		$this->params['SHOW_FILTER'] = $this->params['SECTION_ID'] || $editMode;
 	}
+
+	/**
+	 * Returns true when the smart filter of the block can be shown.
+	 * @return bool
+	 */
+	public function showFilter(): bool
+	{
+		return (bool)$this->get('SHOW_FILTER');
+	}
 }

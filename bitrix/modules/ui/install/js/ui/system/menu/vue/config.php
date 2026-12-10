@@ -9,6 +9,7 @@ return [
 	'rel' => [
 		'main.core',
 		'ui.system.menu',
+		'ui.vue3',
 	],
 	'skip_core' => false,
 ];

@@ -71,7 +71,7 @@ export default class Uri
 
 	setPath(path: string): Uri
 	{
-		if (!/^\//.test(path))
+		if (!String(path).startsWith('/'))
 		{
 			map.get(this).path = `/${String(path)}`;
 

@@ -4,23 +4,6 @@ this.BX.Call = this.BX.Call || {};
 (function (exports) {
 	'use strict';
 
-	const StoreToControllerButtonMap = Object.freeze({
-		microphone: 'toggleMute',
-		camera: 'toggleVideo',
-		screen: 'toggleScreenSharing',
-		addUser: 'inviteUser',
-		chat: 'showChat',
-		users: 'toggleUsers',
-		history: 'showHistory',
-		floorRequest: 'toggleFloorRequest',
-		record: 'toggleRecord',
-		copilot: 'toggleCopilot',
-		document: 'toggleDocument'
-	});
-	function toControllerAction(name) {
-		return StoreToControllerButtonMap[name] ?? name;
-	}
-
 	const ViewEvent = Object.freeze({
 		onShow: 'onShow',
 		onClose: 'onClose',
@@ -125,7 +108,6 @@ this.BX.Call = this.BX.Call || {};
 	exports.ViewRoomState = ViewRoomState;
 	exports.ViewSize = ViewSize;
 	exports.ViewUiState = ViewUiState;
-	exports.toControllerAction = toControllerAction;
 
 })(this.BX.Call.Mapping = this.BX.Call.Mapping || {});
 //# sourceMappingURL=call-mapping.bundle.js.map

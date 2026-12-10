@@ -1,22 +1,24 @@
 import Type from '../../type';
 import { ControllerError, HttpClientError, HttpError, ParseError } from '../errors';
-import type { HttpClient } from '../http-client';
+import { isRelayedResponse } from '../cross-tab-lock';
+import { type HttpClient } from '../http-client';
 import { withRetryCount } from '../retry';
-import { processAssets } from './assets';
-import type { AjaxAssets } from './assets';
+import { processAssets, type AjaxAssets } from './assets';
 import { getCsrfToken, getSiteId, setCsrfToken } from './csrf';
 import { parseEnvelope } from './envelope';
 import { bxAjaxHeaderName, csrfHeaderName, siteIdHeaderName } from './internal/portal-headers';
 import { isSameOrigin } from './internal/same-origin';
-import type {
-	ActionOptions,
-	AjaxEnvelope,
-	AjaxNavigation,
-	ClientConfig,
-	EffectiveRequestConfig,
-	HttpResponse,
-	QueryParams,
-	RequestConfig,
+import {
+	type ActionOptions,
+	type AjaxEnvelope,
+	type AjaxNavigation,
+	type ClientConfig,
+	type ComponentActionMode,
+	type ComponentActionOptions,
+	type EffectiveRequestConfig,
+	type HttpResponse,
+	type QueryParams,
+	type RequestConfig,
 } from '../types';
 
 const defaultControllerEndpoint = '/bitrix/services/main/ajax.php';
@@ -24,7 +26,27 @@ const defaultControllerEndpoint = '/bitrix/services/main/ajax.php';
 // the action name grammar of the backend resolver (main/lib/engine/Router.php + Resolver.php):
 // an optional vendor prefix before ":" (the module id alphabet, see ModuleManager::isValidModule)
 // and at least two dot-separated segments — the module id, then the controller path and the action
-const actionNamePattern = /^(?:[a-zA-Z0-9_.-]+:)?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+$/;
+const actionNamePattern = /^(?:[\w.-]+:)?[\w-]+(?:\.[\w-]+)+$/;
+
+// the component name grammar of the backend (CComponentEngine::checkComponentName):
+// an optional namespace before ":" and dot-separated segments of the component name
+const componentNamePattern = /^(?:[\w.-]+:)?[\w-]+(?:\.[\w-]+)*$/;
+
+// the action of a component is a name of its controller, not a module path: no vendor, no module
+const componentActionNamePattern = /^[\w.-]+$/;
+
+const componentModes: ReadonlySet<ComponentActionMode> = new Set(['ajax', 'class']);
+
+/**
+ * What addresses a call on the controller endpoint: the query parameters the
+ * router resolves the controller by and, for a component, the signed parameters
+ * the component is built from. It is fixed once per call and every send of the
+ * call, a re-send included, is addressed by the same target.
+ */
+type ActionTarget = {
+	query: QueryParams;
+	signedParameters: string | null;
+};
 
 function isValidAnalytics(analytics: Record<string, unknown>): boolean
 {
@@ -121,6 +143,7 @@ function buildNavigationValue(navigation: AjaxNavigation | undefined): string | 
 		parts.push(`page-${navigation.page}`);
 	}
 
+	// eslint-disable-next-line unicorn/explicit-length-check -- page size is a number: NaN and 0 skip, -1 is kept
 	if (navigation.size)
 	{
 		parts.push(`size-${navigation.size}`);
@@ -129,21 +152,111 @@ function buildNavigationValue(navigation: AjaxNavigation | undefined): string | 
 	return parts.length > 0 ? parts.join('-') : null;
 }
 
+function assertActionName(name: unknown): asserts name is string
+{
+	if (!Type.isString(name) || !actionNamePattern.test(name))
+	{
+		// a malformed name never reaches the url: the call is rejected before the request is built
+		throw new TypeError(`main.core HttpClient: invalid action name: "${String(name)}".`);
+	}
+}
+
 /**
- * What a silent CSRF re-send carries over from the send that asked for it: the
- * fresh token it must use, the retries the operation has already spent and the
- * moment the operation started.
+ * Validates a component call before any request is built and turns it into the
+ * target of the call. A call the backend could never route — a malformed name,
+ * an unknown mode, signed parameters outside the POST form data — is a
+ * programmer error and rejects with a `TypeError`.
+ */
+function buildComponentTarget(component: unknown, action: unknown, options: ComponentActionOptions): ActionTarget
+{
+	if (!Type.isString(component) || !componentNamePattern.test(component))
+	{
+		throw new TypeError(`main.core HttpClient: invalid component name: "${String(component)}".`);
+	}
+
+	if (!Type.isString(action) || !componentActionNamePattern.test(action))
+	{
+		throw new TypeError(`main.core HttpClient: invalid component action name: "${String(action)}".`);
+	}
+
+	const { mode = 'ajax', signedParameters, method = 'POST', json } = options;
+	if (!componentModes.has(mode))
+	{
+		throw new TypeError(`main.core HttpClient: invalid component action mode: "${String(mode)}".`);
+	}
+
+	const query: QueryParams = { c: component, action, mode };
+	if (Type.isUndefined(signedParameters))
+	{
+		return { query, signedParameters: null };
+	}
+
+	if (!Type.isString(signedParameters))
+	{
+		throw new TypeError('main.core HttpClient: {signedParameters} must be a string.');
+	}
+
+	// the backend reads the signed parameters from `$_POST` only, which PHP fills for
+	// a form-encoded POST alone: any other call would silently lose them on the server
+	if (method.toUpperCase() !== 'POST' || !Type.isUndefined(json))
+	{
+		throw new TypeError(
+			'main.core HttpClient: {signedParameters} travel in the POST form data'
+			+ ' and can be sent only with the POST method and without a json payload.',
+		);
+	}
+
+	return { query, signedParameters };
+}
+
+/**
+ * The form body of a call: the `data` option as is or, for a component with
+ * signed parameters, a copy of it with the parameters added — the caller's
+ * object stays untouched, and every send of the call gets the same body however
+ * many times it is rebuilt.
+ */
+function buildFormBody(target: ActionTarget, options: ActionOptions): Record<string, unknown> | FormData | undefined
+{
+	const { data } = options;
+	const { signedParameters } = target;
+	if (signedParameters === null)
+	{
+		return data;
+	}
+
+	if (data instanceof FormData)
+	{
+		const copy = new FormData();
+		data.forEach((value, key) => copy.append(key, value));
+		copy.set('signedParameters', signedParameters);
+
+		return copy;
+	}
+
+	return { ...data, signedParameters };
+}
+
+/**
+ * What a re-send of an action carries over from the send that asked for it: the
+ * retries the operation has already spent, the moment the operation started, the
+ * fresh token of a silent CSRF re-send and whether the call has left the
+ * cross-tab lock for requests of its own.
  *
  * The retry loop of the transport lives inside one `#send`, so the re-send
  * would otherwise open budgets of its own — of attempts and of time — and the
  * two loops would multiply. Carrying both over makes the pair "attempt + its
  * CSRF re-send" cost exactly one unit of the budget, as the layer requires.
  */
-type CsrfRetry = {
-	token: string;
+type Resend = {
+	// the token of the silent CSRF re-send, `null` while the call has not made one
+	csrfToken: string | null;
 	spentRetries: number;
 	startedAt: number;
+	// the waiting tab of the cross-tab lock sends its own requests, see `#needsOwnRequest`
+	ownRequest: boolean;
 };
+
+type SpentBudget = Pick<Resend, 'spentRetries' | 'startedAt'>;
 
 /**
  * Retries the finished send has spent, taken from the error it ended with. A
@@ -156,23 +269,38 @@ function spentRetriesOf(error: unknown): number
 }
 
 /**
- * Hands the request of a CSRF re-send what the send that asked for the token has
- * already consumed, so the re-send continues that series instead of restarting
+ * Hands the request of a re-send what the send that asked for it has already
+ * consumed, so the re-send continues that series instead of restarting
  * it: the attempts from the count it spent, the budget of time from its start.
  * Both fields are internal to the layer and never part of the public config.
  */
-function carryOverSpentBudget(config: RequestConfig, csrfRetry: CsrfRetry | null): void
+function carryOverSpentBudget(config: RequestConfig, resend: Resend | null): void
 {
-	if (csrfRetry === null)
+	if (resend === null)
 	{
 		return;
 	}
 
 	const internal = config as EffectiveRequestConfig;
-	internal.startedAt = csrfRetry.startedAt;
-	if (csrfRetry.spentRetries > 0)
+	internal.startedAt = resend.startedAt;
+	if (resend.spentRetries > 0)
 	{
-		internal.spentRetries = csrfRetry.spentRetries;
+		internal.spentRetries = resend.spentRetries;
+	}
+}
+
+/**
+ * Sends the own request of a waiting tab past the cross-tab lock. The key is set
+ * empty rather than dropped: unlike a missing one, an empty key opts out of an
+ * instance default as well. The key alone is not enough, since a request
+ * interceptor may give it back, so the transport is also told to skip the lock.
+ */
+function leaveCrossTabLock(config: RequestConfig, resend: Resend | null): void
+{
+	if (resend?.ownRequest)
+	{
+		config.crossTabLockKey = '';
+		(config as EffectiveRequestConfig).skipCrossTabLock = true;
 	}
 }
 
@@ -252,24 +380,41 @@ export class ActionRunner
 	 * Calls an Engine controller action and resolves with the whole envelope
 	 * (`{status, data, errors}`) when its status is `success`.
 	 */
-	run<T = unknown>(name: string, options: ActionOptions = {}): Promise<AjaxEnvelope<T>>
+	async run<T = unknown>(name: string, options: ActionOptions = {}): Promise<AjaxEnvelope<T>>
 	{
-		return this.#send<T>(name, options, null);
+		assertActionName(name);
+
+		return this.#send<T>({ query: { action: name }, signedParameters: null }, options, null);
 	}
 
-	async #send<T>(name: string, options: ActionOptions, csrfRetry: CsrfRetry | null): Promise<AjaxEnvelope<T>>
+	/**
+	 * Calls an action of a component controller (the `c`/`mode` routing of the
+	 * Engine) and resolves with the whole envelope when its status is `success`.
+	 * The call goes through the same pipeline as `run`: portal headers, the CSRF
+	 * re-send, the asset pipeline, retries and the cross-tab lock.
+	 */
+	async runComponent<T = unknown>(
+		component: string,
+		action: string,
+		options: ComponentActionOptions = {},
+	): Promise<AjaxEnvelope<T>>
 	{
-		if (!Type.isString(name) || !actionNamePattern.test(name))
-		{
-			// a malformed name never reaches the url: the call is rejected before the request is built
-			throw new TypeError(`main.core HttpClient: invalid action name: "${String(name)}".`);
-		}
+		const target = buildComponentTarget(component, action, options);
 
-		// the operation starts with the first send and a CSRF re-send continues it:
-		// both budgets of the policy — of attempts and of time — are measured from here
-		const startedAt = csrfRetry === null ? Date.now() : csrfRetry.startedAt;
-		const config = this.#buildRequestConfig(name, options, csrfRetry);
+		return this.#send<T>(target, options, null);
+	}
 
+	async #send<T>(target: ActionTarget, options: ActionOptions, resend: Resend | null): Promise<AjaxEnvelope<T>>
+	{
+		// the operation starts with the first send and a re-send continues it: both
+		// budgets of the policy — of attempts and of time — are measured from here
+		const startedAt = resend === null ? Date.now() : resend.startedAt;
+		// a response relayed from another tab reports no retries of this one, so a re-send
+		// that ended up waiting keeps the count the call has already spent instead of zero
+		const spentBefore = resend?.spentRetries ?? 0;
+		const config = this.#buildRequestConfig(target, options, resend);
+
+		// eslint-disable-next-line init-declarations -- assigned in try; the catch always leaves
 		let response: HttpResponse;
 		try
 		{
@@ -290,10 +435,10 @@ export class ActionRunner
 			return this.#resolveEnvelope<T>(
 				errorEnvelope,
 				errorResponse,
-				name,
+				target,
 				options,
-				csrfRetry,
-				{ spentRetries: spentRetriesOf(error), startedAt },
+				resend,
+				{ spentRetries: Math.max(spentRetriesOf(error), spentBefore), startedAt },
 			);
 		}
 
@@ -314,23 +459,25 @@ export class ActionRunner
 		return this.#resolveEnvelope<T>(
 			envelope,
 			response,
-			name,
+			target,
 			options,
-			csrfRetry,
-			{ spentRetries: response.retryCount, startedAt },
+			resend,
+			{ spentRetries: Math.max(response.retryCount, spentBefore), startedAt },
 		);
 	}
 
 	async #resolveEnvelope<T>(
 		envelope: AjaxEnvelope<T>,
 		response: HttpResponse,
-		name: string,
+		target: ActionTarget,
 		options: ActionOptions,
-		csrfRetry: CsrfRetry | null,
-		spent: Omit<CsrfRetry, 'token'>,
+		resend: Resend | null,
+		spent: SpentBudget,
 	): Promise<AjaxEnvelope<T>>
 	{
-		const csrfRetried = csrfRetry !== null;
+		const csrfToken = resend?.csrfToken ?? null;
+		const ownRequest = resend?.ownRequest ?? false;
+		const csrfRetried = csrfToken !== null;
 		// a fresh token is trusted only from a same-origin response: a cross-origin
 		// controllerEndpoint (or the final url after a redirect) must never be able to
 		// write an arbitrary `bitrix_sessid` into the shared page-wide CSRF state
@@ -345,8 +492,15 @@ export class ActionRunner
 				// the retries this send already spent and the start of the operation, so
 				// the pair costs one unit of the retry budget instead of opening a second
 				// one — of attempts and of time alike
-				return this.#send<T>(name, options, { ...spent, token: freshToken });
+				return this.#send<T>(target, options, { ...spent, csrfToken: freshToken, ownRequest });
 			}
+		}
+
+		if (!ownRequest && this.#needsOwnRequest(envelope, response))
+		{
+			// the call leaves the lock once and for all: every further send of it, the
+			// CSRF re-send included, is a request of this tab answered by the server
+			return this.#send<T>(target, options, { ...spent, csrfToken, ownRequest: true });
 		}
 
 		// a non-2xx envelope is a controller error even when its own status claims success
@@ -369,7 +523,34 @@ export class ActionRunner
 		return envelope;
 	}
 
-	#buildRequestConfig(name: string, options: ActionOptions, csrfRetry: CsrfRetry | null): RequestConfig
+	/**
+	 * A waiting tab of the cross-tab lock settles with a response rebuilt out of a
+	 * channel message, and two decisions of this runner may rest on a real exchange
+	 * only: the token of the silent CSRF re-send and the asset pipeline. When the
+	 * relayed response calls for one of them, the tab repeats the request itself,
+	 * outside the lock, and its own response decides exactly as it does for the
+	 * leader. The message itself decides nothing: its token is never used and the
+	 * assets it lists are never loaded. A foreign endpoint is left alone, since its
+	 * real response would not drive either decision anyway.
+	 */
+	#needsOwnRequest(envelope: AjaxEnvelope<unknown>, response: HttpResponse): boolean
+	{
+		if (!this.#sameOrigin || !isRelayedResponse(response))
+		{
+			return false;
+		}
+
+		// the leader recovers from this envelope with a silent re-send of its own
+		if (extractCsrfRetryToken(envelope) !== null)
+		{
+			return true;
+		}
+
+		// the leader resolves only after the assets have run in its own document
+		return envelope.status === 'success' && response.ok && Boolean(response.headers.get('X-Process-Assets'));
+	}
+
+	#buildRequestConfig(target: ActionTarget, options: ActionOptions, resend: Resend | null): RequestConfig
 	{
 		const query: QueryParams = {
 			...options.query,
@@ -382,7 +563,8 @@ export class ActionRunner
 			query.nav = navigation;
 		}
 
-		query.action = name;
+		// the routing parameters go last: a same-named key of `options.query` never readdresses the call
+		Object.assign(query, target.query);
 
 		const headers = new Headers(options.headers);
 		if (this.#sameOrigin)
@@ -395,7 +577,7 @@ export class ActionRunner
 
 			// the CSRF token travels in the header only and never crosses the origin
 			headers.set(bxAjaxHeaderName, 'true');
-			const csrfToken = csrfRetry?.token ?? getCsrfToken();
+			const csrfToken = resend?.csrfToken ?? getCsrfToken();
 			if (csrfToken !== null)
 			{
 				headers.set(csrfHeaderName, csrfToken);
@@ -416,9 +598,10 @@ export class ActionRunner
 			redirect: 'error',
 		};
 
-		if (!Type.isUndefined(options.data))
+		const body = buildFormBody(target, options);
+		if (!Type.isUndefined(body))
 		{
-			config.body = options.data;
+			config.body = body;
 		}
 
 		if (!Type.isUndefined(options.json))
@@ -454,7 +637,8 @@ export class ActionRunner
 			config.crossTabLockTimeout = options.crossTabLockTimeout;
 		}
 
-		carryOverSpentBudget(config, csrfRetry);
+		leaveCrossTabLock(config, resend);
+		carryOverSpentBudget(config, resend);
 
 		return config;
 	}

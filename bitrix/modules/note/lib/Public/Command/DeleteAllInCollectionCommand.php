@@ -7,10 +7,13 @@ namespace Bitrix\Note\Public\Command;
 use Bitrix\Main\Command\AbstractCommand;
 use Bitrix\Main\Result;
 use Bitrix\Note\Internal\Entity\RecycleBin\RecycleBinRecord;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 use Bitrix\Note\Public\Event\OnDocumentLifecycleEvent;
 use Bitrix\Note\Internal\Model\EventTable;
+use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Repository\RecycleBinRepository;
+use Bitrix\Note\Internal\Service\Access\UnavailableDocumentAccessRequestCloser;
 use Bitrix\Note\Internal\Service\Bulk\BulkOutcome;
 use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
 use Bitrix\Note\Internal\Service\DomainEventPublisher;
@@ -38,6 +41,7 @@ class DeleteAllInCollectionCommand extends AbstractCommand
 	private readonly EventLogService $eventLogService;
 	private readonly DomainEventPublisher $eventPublisher;
 	private readonly BacklinkLifecycleNotifier $backlinkNotifier;
+	private readonly UnavailableDocumentAccessRequestCloser $accessRequestCloser;
 
 	public function __construct(
 		int $collectionId,
@@ -49,6 +53,7 @@ class DeleteAllInCollectionCommand extends AbstractCommand
 		?EventLogService $eventLogService = null,
 		?DomainEventPublisher $eventPublisher = null,
 		?BacklinkLifecycleNotifier $backlinkNotifier = null,
+		?UnavailableDocumentAccessRequestCloser $accessRequestCloser = null,
 	)
 	{
 		$this->collectionId = $collectionId;
@@ -60,10 +65,17 @@ class DeleteAllInCollectionCommand extends AbstractCommand
 		$this->eventLogService = $eventLogService ?? new EventLogService();
 		$this->eventPublisher = $eventPublisher ?? new DomainEventPublisher();
 		$this->backlinkNotifier = $backlinkNotifier ?? new BacklinkLifecycleNotifier();
+		$this->accessRequestCloser = $accessRequestCloser ?? new UnavailableDocumentAccessRequestCloser();
 	}
 
 	protected function execute(): Result
 	{
+		TemplatesCollection::assertNotTemplates($this->collectionId);
+
+		// Emptying is a write into the base, so its state decides it: an archived base is read-only,
+		// and bulk-delete gets no exception to that.
+		CollectionAccessService::assertCollectionAcceptsWrites($this->collectionId);
+
 		$result = new Result();
 
 		$documentIds = $this->repository->getLiveCollectionDocumentIds($this->collectionId);
@@ -78,14 +90,19 @@ class DeleteAllInCollectionCommand extends AbstractCommand
 		// which the live-root query, which excludes trashed documents, would return nothing).
 		$rootIds = $this->repository->getLiveCollectionRootIds($this->collectionId);
 
-		$records = [];
-		foreach ($documentIds as $documentId)
-		{
-			$records[] = RecycleBinRecord::createForUserDelete((int)$documentId, $this->userId);
-		}
-		// addBatch chunks INSERT IGNORE / ON CONFLICT in 500-row batches; idempotent, so an
-		// already-trashed document never gets a duplicate recycle-bin row.
-		$this->recycleBinRepository->addBatch($records);
+		// The documents are locked and their access requests are closed in the same transaction as
+		// the move: a request the trashed article can no longer answer must not survive it, and the
+		// lock is what a concurrent grant on the same rows has to meet.
+		$this->accessRequestCloser->closeAround($documentIds, function () use ($documentIds): void {
+			$records = [];
+			foreach ($documentIds as $documentId)
+			{
+				$records[] = RecycleBinRecord::createForUserDelete((int)$documentId, $this->userId);
+			}
+			// addBatch chunks INSERT IGNORE / ON CONFLICT in 500-row batches; idempotent, so an
+			// already-trashed document never gets a duplicate recycle-bin row.
+			$this->recycleBinRepository->addBatch($records);
+		});
 
 		// History parity with DeleteDocumentCommand (root-only event): the whole collection is
 		// trashed, but the event is recorded only on top-level roots to avoid spamming the feed of

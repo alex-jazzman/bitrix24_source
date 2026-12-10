@@ -14,3 +14,4 @@ import { Vibeoffice } from './vibeoffice';
 Vibeoffice.setHelper({ createEditor });
 
 export { Vibeoffice };
+export { RecoveryNotice } from './recovery-notice';

@@ -5,6 +5,7 @@ import { MessageNotifierManager } from 'im.v2.lib.message-notifier';
 import { DesktopManager } from 'im.v2.lib.desktop';
 import { CallManager } from 'im.v2.lib.call';
 import { LocalStorageManager } from 'im.v2.lib.local-storage';
+import { MuteManager } from 'im.v2.lib.mute';
 
 import { type ImModelChat } from 'im.v2.model';
 
@@ -177,7 +178,7 @@ export class NotifierPullHandler
 			return true;
 		}
 
-		const { notify, message, dialogId } = params;
+		const { notify, message, dialogId, chatId, recentConfig, chat: rawChats } = params;
 
 		const messageParams = message?.params;
 		const isNotificationDisabled = !notify || messageParams?.NOTIFY === 'N';
@@ -186,7 +187,14 @@ export class NotifierPullHandler
 			return false;
 		}
 
-		const { isMuted }: ImModelChat = this.store.getters['chats/get'](dialogId, true);
+		// The sections come from the push: the counters learn them one handler later than this decision.
+		const chat: ImModelChat = this.store.getters['chats/get'](dialogId, true);
+		const isMuted = MuteManager.isMutedByChatFields({
+			chatId,
+			isMuted: chat.isMuted,
+			parentChatId: rawChats?.[chatId]?.parent_chat_id ?? chat.parentChatId,
+			recentSections: recentConfig.sections,
+		});
 
 		return !this.#isUserDnd() && !isMuted;
 	}

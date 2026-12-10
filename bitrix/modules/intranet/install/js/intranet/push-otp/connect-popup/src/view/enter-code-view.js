@@ -1,12 +1,21 @@
 import { Browser, Dom, Loc, Tag, Type } from 'main.core';
 import { type BaseCache, MemoryCache } from 'main.core.cache';
 import { AirButtonStyle, type BaseButton, Button } from 'ui.buttons';
-import { BaseView, MOBILE_POPUP_WIDTH } from './base-view';
-import { CodeInput } from '../code-input';
-import './css/enter-code.css';
+
+import { getRemainingSecondsFromNow, resolveResendAt } from 'intranet.phone-confirmation';
+
 import { Analytics } from '../analytics';
+import { CodeInput } from '../code-input';
+import { sendConfirmationCodeRequest } from '../request';
+import { BaseView, MOBILE_POPUP_WIDTH } from './base-view';
 import { SendNumberView } from './send-number-view';
-import { createFinishButton, createSwitchChannelButton } from './switch-channel-button';
+import { createFinishButton, createSwitchChannelButton, createSwitchToCallButton } from './switch-channel-button';
+
+import './css/enter-code.css';
+
+const resolveCallback = (candidate: ?Function, fallback: Function): Function => {
+	return Type.isFunction(candidate) ? candidate : fallback;
+};
 
 export class EnterCodeView extends BaseView
 {
@@ -26,6 +35,8 @@ export class EnterCodeView extends BaseView
 	#skipButton: Button;
 	#forceChangeMode: boolean = false;
 	#isMobile: boolean;
+	#confirmationState: ?Object = null;
+	#sendCodeRequest: function;
 	#onContactConfirmed: (flowId: ?string) => Promise;
 	#isSkippingDeviceConnectProvider: () => boolean;
 	#flowIdProvider: () => ?string;
@@ -34,28 +45,30 @@ export class EnterCodeView extends BaseView
 	#switchChannelButton: Button;
 	#canFinishProvider: () => boolean;
 	#finishButton: Button;
+	#previousViewCode: ?string = null;
+	#canSwitchToCallProvider: () => boolean;
+	#switchToCallButton: Button;
 
 	constructor(options)
 	{
 		super(options);
 		this.#signedUserId = options.signedUserId || null;
 		this.#phoneNumber = options.phoneNumber || '';
+		this.#confirmationState = Type.isObjectLike(options.confirmationState) ? options.confirmationState : null;
+		this.#sendCodeRequest = resolveCallback(options.sendCodeRequest, sendConfirmationCodeRequest);
 		this.#isMobile = Browser.isMobile();
-		this.#onContactConfirmed = Type.isFunction(options.onContactConfirmed)
-			? options.onContactConfirmed
-			: () => Promise.resolve();
-		this.#isSkippingDeviceConnectProvider = Type.isFunction(options.isSkippingDeviceConnectProvider)
-			? options.isSkippingDeviceConnectProvider
-			: () => options.hideSkipButton === true;
-		this.#flowIdProvider = Type.isFunction(options.flowIdProvider) ? options.flowIdProvider : () => null;
-		this.#canSwitchChannelProvider = Type.isFunction(options.canSwitchChannelProvider)
-			? options.canSwitchChannelProvider
-			: () => false;
+		this.#onContactConfirmed = resolveCallback(options.onContactConfirmed, () => Promise.resolve());
+		this.#isSkippingDeviceConnectProvider = resolveCallback(
+			options.isSkippingDeviceConnectProvider,
+			() => options.hideSkipButton === true,
+		);
+		this.#flowIdProvider = resolveCallback(options.flowIdProvider, () => null);
+		this.#canSwitchChannelProvider = resolveCallback(options.canSwitchChannelProvider, () => false);
 		this.#switchChannelButton = createSwitchChannelButton(this, 'email');
-		this.#canFinishProvider = Type.isFunction(options.canFinishProvider)
-			? options.canFinishProvider
-			: () => false;
+		this.#canFinishProvider = resolveCallback(options.canFinishProvider, () => false);
 		this.#finishButton = createFinishButton(this, (errors) => this.#setError(errors), options.onFinish);
+		this.#canSwitchToCallProvider = resolveCallback(options.canSwitchToCallProvider, () => false);
+		this.#switchToCallButton = createSwitchToCallButton(this);
 		this.#backButton = this.#createBackBtn();
 		this.#skipButton = SendNumberView.createSkipAddPhoneNumberButton(this);
 		this.#input = new CodeInput({
@@ -73,11 +86,19 @@ export class EnterCodeView extends BaseView
 		});
 		this.#button = this.#createConfirmCodeBtn();
 		this.#timerContainer = Tag.render`
-			<div class="intranet-push-otp-connect-popup__view-enter-code-cooldown" id="enter-code-cooldown-timer">
+			<div
+				class="intranet-push-otp-connect-popup__view-enter-code-cooldown"
+				id="enter-code-cooldown-timer"
+				data-testid="bx-intranet-push-otp-connect-popup-code-cooldown"
+			>
 			</div>
 		`;
 		this.#errorContainer = Tag.render`
-			<div class="intranet-push-otp-connect-popup__view-enter-code-errors" id="enter-code-error-container"></div>
+			<div
+				class="intranet-push-otp-connect-popup__view-enter-code-errors"
+				id="enter-code-error-container"
+				data-testid="bx-intranet-push-otp-connect-popup-code-error"
+			></div>
 		`;
 	}
 
@@ -98,7 +119,7 @@ export class EnterCodeView extends BaseView
 			}
 
 			return Tag.render`
-				<div class="intranet-push-otp-connect-popup__view-container">
+				<div class="intranet-push-otp-connect-popup__view-container" data-testid="bx-intranet-push-otp-connect-popup-code">
 					<div>
 						<div class="intranet-push-otp-connect-popup__popup-title">
 							${this.#renderTitle()}
@@ -112,16 +133,15 @@ export class EnterCodeView extends BaseView
 							})
 						}
 					</div>
-					<div class="intranet-push-otp-connect-popup__view-enter-code-container --content-center">
+					<div
+						class="intranet-push-otp-connect-popup__view-enter-code-container --content-center"
+						data-testid="bx-intranet-push-otp-connect-popup-code-input"
+					>
 							${this.#input.render()}
 							${this.#errorContainer}
 							${this.#timerContainer}
 					</div>
-					<div class="intranet-push-otp-connect-popup__view-button-container">
-						${this.#renderSecondaryButton()}
-						${this.#isFirstView ? '' : this.#backButton.render()}
-						${this.#button.render()}
-					</div>
+					${this.#renderButtonContainer()}
 				</div>
 			`;
 		});
@@ -135,23 +155,52 @@ export class EnterCodeView extends BaseView
 	#renderMobileView(): HTMLElement
 	{
 		return Tag.render`
-			<div class="intranet-push-otp-connect-popup__view-container --mobile">
+			<div class="intranet-push-otp-connect-popup__view-container --mobile" data-testid="bx-intranet-push-otp-connect-popup-code">
 				<div><div class="intranet-push-otp-connect-popup__popup-title">${this.#renderTitle()}</div>${this.renderStepIndicators()}</div>
 				<div class="intranet-push-otp-connect-popup__view-description-text">
 					${Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_ENTER_CODE_DESCRIPTION', {
 						'#PHONE_NUMBER#': `<strong>${this.#phoneNumber}</strong>`,
 					})}
 				</div>
-				<div class="intranet-push-otp-connect-popup__view-enter-code-container --content-center --mobile">
+				<div
+					class="intranet-push-otp-connect-popup__view-enter-code-container --content-center --mobile"
+					data-testid="bx-intranet-push-otp-connect-popup-code-input"
+				>
 					${this.#input.render()}${this.#errorContainer}${this.#timerContainer}
 				</div>
-				<div class="intranet-push-otp-connect-popup__view-button-container --mobile">
-					${this.#renderSecondaryButton()}
-					${this.#isFirstView ? '' : this.#backButton.render()}
-					${this.#button.render()}
-				</div>
+				${this.#renderButtonContainer()}
 			</div>
 		`;
+	}
+
+	/**
+	 * The switch to the call opens the row the way the switch to the sms does on the call view, while
+	 * the rest of the row keeps its own block. Without the switch the row stays exactly as it was.
+	 */
+	#renderButtonContainer(): HTMLElement
+	{
+		const backButton = this.#isFirstView ? '' : this.#backButton.render();
+		const container = this.#canSwitchToCallProvider()
+			? Tag.render`
+				<div class="intranet-push-otp-connect-popup__view-button-container --call">
+					${this.#switchToCallButton.render()}
+					<div class="intranet-push-otp-connect-popup__view-call-navigation">
+						${this.#renderSecondaryButton()}
+						${backButton}
+						${this.#button.render()}
+					</div>
+				</div>
+			`
+			: Tag.render`
+				<div class="intranet-push-otp-connect-popup__view-button-container">
+					${this.#renderSecondaryButton()}
+					${backButton}
+					${this.#button.render()}
+				</div>
+			`;
+		Dom.toggleClass(container, '--mobile', this.#isMobile);
+
+		return container;
 	}
 
 	#renderSecondaryButton(): string | HTMLElement
@@ -176,6 +225,9 @@ export class EnterCodeView extends BaseView
 			noCaps: true,
 			size: Button.Size.MD,
 			useAirDesign: true,
+			props: {
+				'data-testid': 'bx-intranet-push-otp-connect-popup-code-confirm',
+			},
 			onclick: () => {
 				if (!this.#codeSent)
 				{
@@ -189,36 +241,79 @@ export class EnterCodeView extends BaseView
 		return button;
 	}
 
-	sendCode(): void
+	sendCode(): Promise
 	{
 		if (!this.#canSendCode())
 		{
-			return;
+			return Promise.resolve();
 		}
 
 		this.#cleanError();
 		this.#button.setWaiting(true);
 		this.#codeSent = true;
+		const phoneRevision = this.#confirmationState?.getPhoneRevision();
 
-		BX.ajax.runAction('intranet.v2.Otp.sendConfirmationCode', {
-			method: 'POST',
-			data: {
-				signedUserId: this.#signedUserId,
-				flowId: this.#flowIdProvider(),
-			},
-		}).then((response) => {
+		return this.#sendCodeRequest(this.#signedUserId, this.#flowIdProvider()).then((response) => {
+			if (phoneRevision !== this.#confirmationState?.getPhoneRevision())
+			{
+				return;
+			}
+
 			if (response.status === 'success')
 			{
-				this.#cooldown = Type.isNumber(response.data?.DATE_SEND) ? response.data?.DATE_SEND : 0;
-				this.#startCooldownTimer();
+				this.#applyResendDeadline(response.data);
 			}
 			this.#button.setWaiting(false);
 		}, (response) => {
+			if (phoneRevision !== this.#confirmationState?.getPhoneRevision())
+			{
+				return;
+			}
+
 			this.#setError(response.errors);
-			this.#cooldown = Type.isNumber(response.data?.DATE_SEND) ? response.data?.DATE_SEND : 0;
-			this.#startCooldownTimer();
+			this.#applyResendDeadline(response.data);
 			this.#button.setWaiting(false);
 		}).catch((error) => console.error(error));
+	}
+
+	#applyResendDeadline(data: ?Object): void
+	{
+		if (this.#confirmationState === null)
+		{
+			this.#cooldown = Type.isNumber(data?.DATE_SEND) ? data.DATE_SEND : 0;
+			this.#startCooldownTimer();
+
+			return;
+		}
+
+		const resendAt = resolveResendAt(data?.smsResendAt, data?.DATE_SEND);
+		this.#confirmationState.markSmsSent(resendAt);
+		this.#cooldown = resendAt === null ? 0 : getRemainingSecondsFromNow(resendAt);
+		this.#startCooldownTimer();
+	}
+
+	/**
+	 * Restores the resend countdown of an SMS sent before this view was shown, so a return to the
+	 * view neither sends a new code nor restarts the server side interval.
+	 */
+	#restoreResendDeadline(): void
+	{
+		if (this.#confirmationState === null)
+		{
+			return;
+		}
+
+		const resendAt = this.#confirmationState.getSmsResendAt();
+		this.#cooldown = Type.isNumber(resendAt) ? getRemainingSecondsFromNow(resendAt) : 0;
+
+		if (this.#cooldown > 0)
+		{
+			this.#startCooldownTimer();
+
+			return;
+		}
+
+		this.#showResendBtn();
 	}
 
 	#canSendCode(): boolean
@@ -237,8 +332,7 @@ export class EnterCodeView extends BaseView
 		const tickTimer = () => {
 			if (this.#cooldown <= 0)
 			{
-				Dom.clean(this.#timerContainer);
-				Dom.append(this.#renderResendBtn(), this.#timerContainer);
+				this.#showResendBtn();
 
 				return;
 			}
@@ -263,10 +357,19 @@ export class EnterCodeView extends BaseView
 		clearInterval(this.#cooldownInterval);
 	}
 
+	#showResendBtn(): void
+	{
+		Dom.clean(this.#timerContainer);
+		Dom.append(this.#renderResendBtn(), this.#timerContainer);
+	}
+
 	#renderResendBtn(): HTMLElement
 	{
 		return Dom.create('a', {
-			attrs: { href: '#' },
+			attrs: {
+				href: '#',
+				'data-testid': 'bx-intranet-push-otp-connect-popup-code-resend',
+			},
 			props: {
 				className: 'intranet-push-otp-connect-popup__view-enter-code-new',
 			},
@@ -375,15 +478,19 @@ export class EnterCodeView extends BaseView
 			style: AirButtonStyle.OUTLINE,
 			useAirDesign: true,
 			disabled: false,
+			props: {
+				'data-testid': 'bx-intranet-push-otp-connect-popup-code-back',
+			},
 			onclick: () => {
-				this.emit('onPreviousView');
+				this.emit('onPreviousView', { viewCode: this.#previousViewCode });
 			},
 		});
 	}
 
 	beforeShow(option: Object)
 	{
-		this.#codeSent = false;
+		this.#previousViewCode = Type.isStringFilled(option.previousViewCode) ? option.previousViewCode : null;
+		this.#codeSent = this.#confirmationState !== null && this.#confirmationState.wasSmsSent();
 		if (option.phoneNumber)
 		{
 			this.#phoneNumber = option.phoneNumber;
@@ -396,7 +503,11 @@ export class EnterCodeView extends BaseView
 		if (!this.#codeSent)
 		{
 			this.sendCode();
+
+			return;
 		}
+
+		this.#restoreResendDeadline();
 	}
 
 	afterDismiss(option: Object)

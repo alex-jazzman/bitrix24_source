@@ -28,6 +28,7 @@ return [
 		'tasks.v2.lib.onboarding-banners',
 		'tasks.v2.lib.timezone',
 		'tasks.v2.provider.service.task-service',
+		'ui.a11y',
 		'ui.date-picker',
 		'ui.forms',
 		'ui.icon-set.api.vue',
@@ -40,6 +41,7 @@ return [
 		'ui.vue3.components.button',
 		'ui.vue3.components.popup',
 		'ui.vue3.directives.hint',
+		'ui.vue3.vuex',
 	],
 	'skip_core' => false,
 ];

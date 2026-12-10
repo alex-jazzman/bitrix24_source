@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Mail = this.BX.Mail || {};
 this.BX.Mail.Client = this.BX.Mail.Client || {};
-(function (exports, main_core, main_core_events, main_loader, main_sidepanel, ui_vue3, mail_migrationState, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_typography_vue, ui_vue3_components_button, ui_dialogs_messagebox, ui_infoHelper, ui_buttons, ui_system_alert, ui_system_alert_vue, ui_vue3_components_popup, main_popup, ui_a11y, ui_system_label, ui_system_label_vue, ui_system_menu_vue, ui_system_input_vue, mail_messageBody, ui_entitySelector, ui_system_chip_vue, ui_bannerDispatcher, ui_analytics) {
+(function (exports, main_core, main_core_events, main_loader, main_sidepanel, ui_vue3, mail_migrationState, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_typography_vue, ui_vue3_components_button, ui_dialogs_messagebox, ui_infoHelper, ui_buttons, ui_system_alert, ui_system_alert_vue, ui_vue3_components_popup, main_popup, ui_a11y, ui_system_label, ui_system_label_vue, ui_system_menu_vue, ui_system_input_vue, mail_messageBody, ui_entitySelector, ui_system_chip_vue, ui_mail_senderSelector, ui_bannerDispatcher, ui_analytics) {
 	'use strict';
 
 	const Scenario = Object.freeze({
@@ -185,6 +185,9 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 	const Api = {
 		getSignatures() {
 			return runAction$1('getSignatures');
+		},
+		getSenders() {
+			return runAction$1('getSenders');
 		},
 		getCalendarSharingLink() {
 			return runAction$1('getCalendarSharingLink');
@@ -1161,14 +1164,18 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		if (selectedByIdentity?.formated === state.selectedSender) {
 			return selectedByIdentity;
 		}
+		const unlisted = state.unlistedSender;
+		if (unlisted && unlisted.formated === state.selectedSender && isSameIdentity$2(buildSenderIdentity(unlisted), state.selectedSenderIdentity)) {
+			return unlisted;
+		}
 		const selectedByFormatted = state.senders.find(sender => sender.formated === state.selectedSender);
-		if (selectedByFormatted && toPositiveIdOrNull(selectedByFormatted.mailboxId) === null) {
+		if (selectedByFormatted && toPositiveIdOrNull$1(selectedByFormatted.mailboxId) === null) {
 			return selectedByFormatted;
 		}
 		const mailboxId = state.mailbox?.id ?? null;
 		if (mailboxId !== null) {
 			const selectedByMailbox = state.senders.find(sender => {
-				return toPositiveIdOrNull(sender.mailboxId) === mailboxId;
+				return toPositiveIdOrNull$1(sender.mailboxId) === mailboxId;
 			});
 			if (selectedByMailbox) {
 				return selectedByMailbox;
@@ -1183,12 +1190,33 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		const identity = buildSenderIdentity(sender);
 		Object.assign(state, {
 			selectedSender: sender.formated,
-			selectedSenderIdentity: identity
+			selectedSenderIdentity: identity,
+			unlistedSender: null
 		});
 		if (identity.mailboxId !== null) {
 			Object.assign(state.mailbox, {
 				id: identity.mailboxId
 			});
+		}
+	}
+	function selectUnlistedSender(state, sender) {
+		selectSender(state, sender);
+		Object.assign(state, {
+			unlistedSender: sender
+		});
+	}
+	function replaceSenders(state, senders) {
+		const previous = getSelectedSender(state);
+		Object.assign(state, {
+			senders
+		});
+		const current = findSenderByIdentity(senders, state.selectedSenderIdentity);
+		if (current) {
+			selectSender(state, current);
+			return;
+		}
+		if (previous && findSenderByIdentity(senders, buildSenderIdentity(previous)) === null) {
+			selectUnlistedSender(state, previous);
 		}
 	}
 	function getScheduleTimezoneId(state) {
@@ -1250,19 +1278,22 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		const trimmed = (value ?? '').trim();
 		return trimmed === '' ? null : trimmed;
 	}
-	function toPositiveIdOrNull(value) {
+	function toPositiveIdOrNull$1(value) {
 		const id = Number(value ?? 0);
 		return id > 0 ? id : null;
 	}
+	function isSameIdentity$2(left, right) {
+		return left.senderId === right?.senderId && left.mailboxId === right?.mailboxId;
+	}
 	function buildSenderIdentity(sender) {
-		const mailboxId = toPositiveIdOrNull(sender?.mailboxId);
+		const mailboxId = toPositiveIdOrNull$1(sender?.mailboxId);
 		if (mailboxId !== null) {
 			return {
 				senderId: null,
 				mailboxId
 			};
 		}
-		const senderId = sender?.type === 'mailbox' ? null : toPositiveIdOrNull(sender?.id);
+		const senderId = sender?.type === 'mailbox' ? null : toPositiveIdOrNull$1(sender?.id);
 		return {
 			senderId,
 			mailboxId: null
@@ -1273,12 +1304,17 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			return null;
 		}
 		if (identity.mailboxId !== null) {
-			return senders.find(sender => toPositiveIdOrNull(sender.mailboxId) === identity.mailboxId) ?? null;
+			return senders.find(sender => toPositiveIdOrNull$1(sender.mailboxId) === identity.mailboxId) ?? null;
 		}
 		if (identity.senderId !== null) {
-			return senders.find(sender => toPositiveIdOrNull(sender.mailboxId) === null && toPositiveIdOrNull(sender.id) === identity.senderId) ?? null;
+			return senders.find(sender => toPositiveIdOrNull$1(sender.mailboxId) === null && toPositiveIdOrNull$1(sender.id) === identity.senderId) ?? null;
 		}
 		return null;
+	}
+	function findSenderByAddress(senders, name, email) {
+		const trimmedName = name.trim();
+		const address = normalizeAddress(email);
+		return senders.find(sender => sender.name.trim() === trimmedName && normalizeAddress(sender.email) === address) ?? null;
 	}
 	function resolveSelectedSender(senders, selectedSender, mailboxEmail, mailboxId) {
 		if (senders.length === 0) {
@@ -1287,11 +1323,11 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		const selected = (selectedSender ?? '').trim();
 		let matched = selected === '' ? undefined : senders.find(sender => sender.formated === selected);
 		matched ??= senders.find(sender => normalizeAddress(sender.email) === mailboxEmail) ?? senders[0];
-		if (toPositiveIdOrNull(matched.mailboxId) === null) {
+		if (toPositiveIdOrNull$1(matched.mailboxId) === null) {
 			return matched;
 		}
 		if (mailboxId !== null) {
-			return senders.find(sender => toPositiveIdOrNull(sender.mailboxId) === mailboxId) ?? matched;
+			return senders.find(sender => toPositiveIdOrNull$1(sender.mailboxId) === mailboxId) ?? matched;
 		}
 		return matched;
 	}
@@ -1301,7 +1337,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			full: item.full ?? '',
 			preview: item.preview ?? '',
 			menuPreview: item.menuPreview,
-			signatureId: toPositiveIdOrNull(item.signatureId) ?? 0,
+			signatureId: toPositiveIdOrNull$1(item.signatureId) ?? 0,
 			isShared: isEnabled(item.isShared),
 			assignedAt: assignedAt > 0 ? assignedAt : null
 		};
@@ -1372,7 +1408,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		return {
 			actionUrl: initialData.send?.actionUrl ?? '',
 			inReplyTo: toValueOrNull(initialData.send?.inReplyTo),
-			mailboxId: toPositiveIdOrNull(initialData.send?.mailboxId)
+			mailboxId: toPositiveIdOrNull$1(initialData.send?.mailboxId)
 		};
 	}
 	function buildAnalytics(initialData) {
@@ -1392,14 +1428,14 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 	function createComposeState(initialData = {}) {
 		const senders = initialData.senders ?? [];
 		const mailboxEmail = normalizeAddress(initialData.mailbox?.email);
-		const mailboxId = toPositiveIdOrNull(initialData.mailbox?.id);
+		const mailboxId = toPositiveIdOrNull$1(initialData.mailbox?.id);
 		const selectedSender = resolveSelectedSender(senders, initialData.selectedSender, mailboxEmail, mailboxId);
 		const recipients = buildRecipients(initialData);
 		return ui_vue3.reactive({
 			scenario: initialData.scenario ?? Scenario.New,
 			title: initialData.title ?? loc(Phrase.TitleNew),
 			messageId: initialData.messageId ?? 0,
-			parentMessageId: toPositiveIdOrNull(initialData.parentMessageId),
+			parentMessageId: toPositiveIdOrNull$1(initialData.parentMessageId),
 			mailbox: {
 				id: mailboxId,
 				email: mailboxEmail
@@ -1407,6 +1443,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			senders,
 			selectedSender: selectedSender?.formated || null,
 			selectedSenderIdentity: buildSenderIdentity(selectedSender),
+			unlistedSender: null,
 			recipients,
 			bccExpanded: recipients.bcc.length > 0,
 			subject: initialData.subject ?? '',
@@ -1430,7 +1467,8 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				scheduledMessages: isEnabled(initialData.features?.scheduledMessages),
 				undoSend: isEnabled(initialData.features?.undoSend),
 				templates: isEnabled(initialData.features?.templates),
-				saveTemplate: isEnabled(initialData.features?.saveTemplate)
+				saveTemplate: isEnabled(initialData.features?.saveTemplate),
+				smtpSender: isEnabled(initialData.features?.smtpSender)
 			},
 			subjectGeneration: {
 				available: isEnabled(initialData.features?.subjectGeneration),
@@ -1458,7 +1496,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			},
 			paths: buildPaths(initialData),
 			scheduledMessage: {
-				id: toPositiveIdOrNull(initialData.scheduledMessage?.id) ?? 0,
+				id: toPositiveIdOrNull$1(initialData.scheduledMessage?.id) ?? 0,
 				revision: Number(initialData.scheduledMessage?.revision ?? 0),
 				scheduledAt: initialData.scheduledMessage?.scheduledAt ?? '',
 				timezoneId: initialData.scheduledMessage?.timezoneId ?? '',
@@ -2019,7 +2057,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 	}
 
 	const SubmitEvent = 'CrmMailTemplateEdit:onSubmit';
-	const SliderMessageEvent$1 = 'SidePanel.Slider:onMessage';
+	const SliderMessageEvent$2 = 'SidePanel.Slider:onMessage';
 	function getSliderEvents() {
 		const rootWindow = main_core.Page.getRootWindow();
 		const localEmitter = main_core_events.EventEmitter;
@@ -2089,9 +2127,9 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				return;
 			}
 			isListening = false;
-			sliderEvents.unsubscribe(SliderMessageEvent$1, handleMessage);
+			sliderEvents.unsubscribe(SliderMessageEvent$2, handleMessage);
 		};
-		sliderEvents.subscribe(SliderMessageEvent$1, handleMessage, {
+		sliderEvents.subscribe(SliderMessageEvent$2, handleMessage, {
 			compatMode: true
 		});
 		const isOpened = main_sidepanel.SidePanel.Instance.open(path, {
@@ -3299,7 +3337,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		createControl: 'mail-template-picker-create',
 		configureControl: 'mail-template-picker-configure'
 	});
-	const MenuWidth$2 = 360;
+	const MenuWidth$1 = 360;
 	const MenuWindowGap = 16;
 	const MenuMinHeight = 120;
 	const MenuSection$1 = Object.freeze({
@@ -3485,7 +3523,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			menuOptions() {
 				return {
 					bindElement: this.getControlNode(),
-					width: MenuWidth$2,
+					width: MenuWidth$1,
 					closeOnItemClick: false,
 					bindOptions: {
 						forceBindPosition: true
@@ -5301,31 +5339,570 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 	`
 	});
 
-	const MenuWidth$1 = 300;
-	const SenderSectionCode = 'sender';
-	const MenuId$1 = 'mail-compose-sender-menu';
-	function senderTitle(sender) {
-		return sender.name === '' ? sender.email : sender.name;
+	const MailboxKeyPrefix = 'mailbox:';
+	const ChoiceOption = Object.freeze({
+		category: 'mail',
+		name: 'signature_choice'
+	});
+	function normalizeSenderKey(value) {
+		return main_core.Type.isStringFilled(value) ? value.replace(/ +$/, '').toLowerCase() : '';
+	}
+	function collectSignatures(bySender, sender) {
+		const byKey = {};
+		Object.keys(bySender).forEach(rawKey => {
+			const key = normalizeSenderKey(rawKey);
+			byKey[key] = [...(byKey[key] ?? []), ...(bySender[rawKey] ?? [])];
+		});
+		const mailboxKey = mailboxSenderKey(sender);
+		const own = [normalizeSenderKey(sender.formated), normalizeSenderKey(sender.email), ''].filter((key, index, keys) => keys.indexOf(key) === index).flatMap(key => byKey[key] ?? []);
+		const laidOutByMailbox = Object.keys(byKey).some(key => key.startsWith(MailboxKeyPrefix));
+		if (mailboxKey === null || !laidOutByMailbox) {
+			return own;
+		}
+		return [...own.filter(item => !item.isShared), ...(byKey[mailboxKey] ?? [])];
+	}
+	function mailboxSenderKey(sender) {
+		const mailboxId = Number(sender.mailboxId ?? 0);
+		return mailboxId > 0 ? normalizeSenderKey(`${MailboxKeyPrefix}${mailboxId}`) : null;
+	}
+	function resolveDefaultSignature(list, choices, sender) {
+		const signatures = list.filter(item => item.full !== '');
+		const shared = signatures.find(item => item.isShared) ?? null;
+		const own = signatures.find(item => !item.isShared) ?? null;
+		const choice = parseChoice(choices[normalizeSenderKey(sender.formated)] ?? choices[normalizeSenderKey(sender.email)]);
+		const assignedAt = shared?.assignedAt ?? 0;
+		if (choice && signatures.some(item => item.signatureId === choice.id) && (!shared || assignedAt > 0 && choice.time > assignedAt)) {
+			return choice.id;
+		}
+		return shared?.signatureId ?? own?.signatureId ?? null;
+	}
+	function rememberSignatureChoice(sender, signatureId) {
+		const senderKey = buildChoiceKey(sender);
+		if (signatureId <= 0 || senderKey === '') {
+			return null;
+		}
+		const value = `${signatureId}:${Math.floor(Date.now() / 1000)}`;
+		BX.userOptions.save(ChoiceOption.category, ChoiceOption.name, senderKey, value);
+		return {
+			senderKey,
+			value
+		};
+	}
+	function loadSignatures(settingsPath) {
+		return Api.getSignatures().then(response => buildSignatures({
+			bySender: response.data?.bySender,
+			choices: response.data?.choices,
+			settingsPath
+		}));
+	}
+	function buildChoiceKey(sender) {
+		const email = sender.email.trim();
+		const name = sender.name.trim();
+		return normalizeSenderKey(name !== '' && email !== '' ? `${name} <${email}>` : email);
+	}
+	function parseChoice(raw) {
+		if (!main_core.Type.isStringFilled(raw)) {
+			return null;
+		}
+		const [rawId, rawTime] = raw.split(':');
+		const id = main_core.Text.toInteger(rawId);
+		const time = main_core.Text.toInteger(rawTime);
+		return id > 0 ? {
+			id,
+			time: time > 0 ? time : 0
+		} : null;
+	}
+
+	function toIdentity(choice) {
+		return {
+			senderId: choice.senderId,
+			mailboxId: choice.mailboxId
+		};
+	}
+	function isSameIdentity$1(left, right) {
+		return left.senderId === right.senderId && left.mailboxId === right.mailboxId;
+	}
+	function isShownAsChosen(sender, choice) {
+		return findSenderByAddress([sender], choice.name, choice.email) !== null;
+	}
+	function isMailbox(sender) {
+		return Number(sender.mailboxId ?? 0) > 0;
+	}
+	function findPendingSender(senders, pending, isKeptList) {
+		if (pending.kind === 'mailbox') {
+			return findSenderByIdentity(senders, {
+				senderId: null,
+				mailboxId: pending.mailboxId
+			});
+		}
+		const {
+			choice
+		} = pending;
+		const sender = findSenderByIdentity(senders, toIdentity(choice));
+		if (sender !== null && (!isKeptList || isShownAsChosen(sender, choice))) {
+			return sender;
+		}
+		if (choice.mailboxId === null && choice.senderId !== null) {
+			const mailboxes = senders.filter(listed => isMailbox(listed));
+			return findSenderByAddress(mailboxes, choice.name, choice.email);
+		}
+		return null;
+	}
+	function toUnlistedSender(choice) {
+		const {
+			senderId,
+			mailboxId,
+			name,
+			email
+		} = choice;
+		const formated = `${name} <${email}>`;
+		if (mailboxId !== null) {
+			return {
+				id: mailboxId,
+				mailboxId,
+				name,
+				email,
+				formated,
+				type: 'mailbox'
+			};
+		}
+		if (senderId !== null) {
+			return {
+				id: senderId,
+				name,
+				email,
+				formated,
+				type: 'sender'
+			};
+		}
+		return null;
+	}
+	async function requestSenders() {
+		try {
+			const senders = (await Api.getSenders()).data?.senders;
+			return Array.isArray(senders) ? senders : null;
+		} catch {
+			return null;
+		}
+	}
+	class SenderSelection {
+		#state;
+		#notifyChanged;
+		#onSendersReplaced;
+		#pending = null;
+		#requestId = 0;
+		#refreshing = null;
+		#isDestroyed = false;
+		constructor(options) {
+			this.#state = options.state;
+			this.#notifyChanged = options.notifyChanged;
+			this.#onSendersReplaced = options.onSendersReplaced ?? (() => {});
+		}
+		choose(choice) {
+			if (this.#isDestroyed) {
+				return Promise.resolve();
+			}
+			const identity = toIdentity(choice);
+			const current = getSelectedSender(this.#state);
+			if (current !== null && isSameIdentity$1(identity, getSelectedSenderIdentity(this.#state)) && isShownAsChosen(current, choice)) {
+				return Promise.resolve();
+			}
+			const sender = findSenderByIdentity(this.#state.senders, identity);
+			if (sender === null || !isShownAsChosen(sender, choice)) {
+				this.#pending = {
+					kind: 'choice',
+					choice: {
+						...choice
+					}
+				};
+				return this.#refresh();
+			}
+			if (!isSameIdentity$1(identity, getSelectedSenderIdentity(this.#state))) {
+				this.#pending = null;
+				this.#select(sender);
+			}
+			return Promise.resolve();
+		}
+		acceptMailbox(mailboxId) {
+			if (this.#isDestroyed) {
+				return Promise.resolve();
+			}
+			if (findSenderByIdentity(this.#state.senders, {
+				senderId: null,
+				mailboxId
+			}) === null) {
+				this.#pending = {
+					kind: 'mailbox',
+					mailboxId
+				};
+			}
+			return this.#refresh();
+		}
+		refresh() {
+			if (this.#isDestroyed) {
+				return Promise.resolve();
+			}
+			return this.#refresh();
+		}
+		whenSettled() {
+			const refreshing = this.#refreshing;
+			if (refreshing === null) {
+				return Promise.resolve();
+			}
+			return refreshing.then(() => this.whenSettled());
+		}
+		destroy() {
+			this.#isDestroyed = true;
+			this.#pending = null;
+			this.#refreshing = null;
+		}
+		#refresh() {
+			this.#requestId += 1;
+			const refreshing = this.#refreshSenders(this.#requestId);
+			this.#refreshing = refreshing;
+			return refreshing;
+		}
+		async #refreshSenders(requestId) {
+			try {
+				const senders = await requestSenders();
+				if (!this.#isLatest(requestId)) {
+					return;
+				}
+				if (senders === null) {
+					this.#applyPending(this.#pending?.kind === 'choice' ? this.#state.senders : [], true);
+					return;
+				}
+				replaceSenders(this.#state, senders);
+				this.#onSendersReplaced(senders);
+				this.#applyPending(senders, false);
+				await this.#reloadSignatures(requestId);
+			} finally {
+				if (requestId === this.#requestId) {
+					this.#refreshing = null;
+				}
+			}
+		}
+		#isLatest(requestId) {
+			return !this.#isDestroyed && requestId === this.#requestId;
+		}
+		#applyPending(senders, isKeptList) {
+			const pending = this.#pending;
+			this.#pending = null;
+			if (pending === null) {
+				return;
+			}
+			const sender = findPendingSender(senders, pending, isKeptList);
+			if (sender !== null) {
+				this.#select(sender);
+				return;
+			}
+			const unlisted = pending.kind === 'choice' ? toUnlistedSender(pending.choice) : null;
+			if (unlisted !== null) {
+				selectUnlistedSender(this.#state, unlisted);
+				this.#notifyChanged();
+			}
+		}
+		#select(sender) {
+			selectSender(this.#state, sender);
+			this.#notifyChanged();
+		}
+		async #reloadSignatures(requestId) {
+			try {
+				const signatures = await loadSignatures(this.#state.signatures.settingsPath);
+				if (this.#isLatest(requestId)) {
+					this.#state.signatures = signatures;
+				}
+			} catch {
+			}
+		}
+	}
+	const senderSelectionKey = Symbol('mail-compose-form-sender-selection');
+
+	const SliderMessageEvent$1 = 'SidePanel.Slider:onMessage';
+	const MailboxConnectedMessage = 'mail-mailbox-config-success';
+	class SelectorSliders {
+		#sliders = new WeakSet();
+		add(slider) {
+			this.#sliders.add(slider);
+		}
+		has(slider) {
+			return slider !== null && this.#sliders.has(slider);
+		}
+	}
+	const selectorSlidersKey = Symbol('mail-compose-form-selector-sliders');
+	function isAddressedToForm(message, formWindow, selectorSliders) {
+		const formSlider = main_sidepanel.SidePanel.Instance.getSliderByWindow(formWindow);
+		const sender = message.getSender();
+		if (sender === formSlider) {
+			return false;
+		}
+		const addressee = message.getSlider();
+		const isAddresseeOfSelector = addressee !== formSlider && selectorSliders.has(addressee);
+		if (!selectorSliders.has(sender) && !isAddresseeOfSelector) {
+			return false;
+		}
+		if (addressee === null) {
+			return formSlider === null;
+		}
+		return addressee === formSlider || main_sidepanel.SidePanel.Instance.getPreviousSlider(addressee) === formSlider;
+	}
+	function subscribeConnectedMailbox(formWindow, selectorSliders, handler) {
+		const emitter = main_core.Page.getRootWindow().BX?.Event?.EventEmitter;
+		if (!emitter) {
+			return () => {};
+		}
+		const listener = event => {
+			const message = event.getData()?.[0];
+			const mailboxId = Number(message?.getData()?.id ?? 0);
+			if (message?.getEventId() === MailboxConnectedMessage && main_core.Type.isInteger(mailboxId) && mailboxId > 0 && isAddressedToForm(message, formWindow, selectorSliders)) {
+				handler(mailboxId);
+			}
+		};
+		let isSubscribed = true;
+		const unsubscribe = () => {
+			if (!isSubscribed) {
+				return;
+			}
+			isSubscribed = false;
+			emitter.unsubscribe(SliderMessageEvent$1, listener);
+			main_core.Event.unbind(formWindow, 'pagehide', unsubscribe);
+		};
+		emitter.subscribe(SliderMessageEvent$1, listener);
+		main_core.Event.bind(formWindow, 'pagehide', unsubscribe);
+		return unsubscribe;
+	}
+
+	const IdleTimeoutMs = 2000;
+	const IdleFallbackDelayMs = 500;
+	const IdleWork = {
+		schedule(work) {
+			if (main_core.Type.isFunction(window.requestIdleCallback)) {
+				const request = window.requestIdleCallback(work, {
+					timeout: IdleTimeoutMs
+				});
+				return () => {
+					window.cancelIdleCallback(request);
+				};
+			}
+			const timer = setTimeout(work, IdleFallbackDelayMs);
+			return () => {
+				clearTimeout(timer);
+			};
+		}
+	};
+	function toPositiveIdOrNull(value) {
+		const id = Number(value ?? 0);
+		return id > 0 ? id : null;
+	}
+	function isSameIdentity(left, right) {
+		return left.senderId === right.senderId && left.mailboxId === right.mailboxId;
+	}
+	function toChoice(item) {
+		const customData = item.getCustomData();
+		return {
+			senderId: toPositiveIdOrNull(customData.get('senderId')),
+			mailboxId: toPositiveIdOrNull(customData.get('mailboxId')),
+			name: String(customData.get('name') ?? ''),
+			email: String(customData.get('email') ?? '')
+		};
+	}
+	function isFocusInside(dialog) {
+		const active = document.activeElement;
+		if (!active || active === document.body) {
+			return true;
+		}
+		return dialog.isRendered() && dialog.getPopup().getPopupContainer().contains(active);
+	}
+	class SenderSelectorAdapter {
+		#handlers;
+		#selectorClass;
+		#entries = [];
+		#current = null;
+		#openedOver = null;
+		#isDestroyed = false;
+		#cancelWarmUp = null;
+		constructor(handlers, selectorClass = ui_mail_senderSelector.SenderSelector) {
+			this.#handlers = handlers;
+			this.#selectorClass = selectorClass;
+		}
+		open(options) {
+			if (this.#isDestroyed) {
+				return false;
+			}
+			const entry = this.#takeCurrent(options);
+			this.#openedOver = main_sidepanel.SidePanel.Instance.getTopSlider();
+			entry.selector.showDialog(options.bindElement);
+			if (this.#reportOpenedSlider()) {
+				entry.isStale = true;
+			}
+			return entry.selector.senderDialog.isOpen();
+		}
+		warmUp(readOptions) {
+			if (this.#isDestroyed) {
+				return;
+			}
+			this.#cancelWarmUp?.();
+			this.#cancelWarmUp = IdleWork.schedule(() => {
+				this.#cancelWarmUp = null;
+				const options = readOptions();
+				if (options !== null) {
+					this.#prepare(options);
+				}
+			});
+		}
+		isOutdated() {
+			return !this.#isDestroyed && this.#current?.isStale === true;
+		}
+		destroy() {
+			if (this.#isDestroyed) {
+				return;
+			}
+			this.#isDestroyed = true;
+			this.#cancelWarmUp?.();
+			this.#cancelWarmUp = null;
+			this.#entries.forEach(entry => {
+				if (!entry.selector.senderDialog.destroyed) {
+					entry.selector.senderDialog.destroy();
+				}
+			});
+			this.#entries = [];
+			this.#current = null;
+		}
+		#retire(entry) {
+			const dialog = entry.selector.senderDialog;
+			if (!dialog.destroyed && dialog.isRendered()) {
+				main_core.Dom.remove(dialog.getPopup().getPopupContainer());
+			}
+		}
+		#reportOpenedSlider() {
+			const slider = main_sidepanel.SidePanel.Instance.getTopSlider();
+			if (slider === null || slider === this.#openedOver || slider === main_sidepanel.SidePanel.Instance.getSliderByWindow(window)) {
+				return false;
+			}
+			this.#handlers.onSliderOpen(slider);
+			return true;
+		}
+		#prepare(options) {
+			const current = this.#current;
+			if (this.#isDestroyed || options.senders.length === 0 || current?.isStale || current?.selector.senderDialog.isOpen()) {
+				return;
+			}
+			this.#takeCurrent(options).selector.senderDialog.getPopup();
+		}
+		#takeCurrent(options) {
+			if (!this.#current || !this.#isUpToDate(this.#current, options)) {
+				if (this.#current) {
+					this.#retire(this.#current);
+				}
+				this.#current = this.#createEntry(options);
+			}
+			return this.#current;
+		}
+		#isUpToDate(entry, options) {
+			return !entry.isStale && entry.senders === options.senders && isSameIdentity(entry.marked, options.selected);
+		}
+		#createEntry(options) {
+			const entry = {
+				selector: new this.#selectorClass({
+					mailboxes: options.senders,
+					initialMailboxId: options.selected.mailboxId,
+					initialSenderId: options.selected.senderId,
+					isSenderAvailable: options.isSmtpAvailable
+				}),
+				senders: options.senders,
+				marked: {
+					...options.selected
+				},
+				isStale: false
+			};
+			const dialog = entry.selector.senderDialog;
+			dialog.subscribe('Item:onSelect', event => {
+				const {
+					item
+				} = event.getData();
+				const choice = toChoice(item);
+				entry.marked = {
+					senderId: choice.senderId,
+					mailboxId: choice.mailboxId
+				};
+				entry.isStale = entry.isStale || !dialog.isOpen();
+				this.#handlers.onSelect(choice);
+			});
+			dialog.subscribe('ItemNode:onLinkClick', () => {
+				entry.isStale = true;
+				this.#reportOpenedSlider();
+			});
+			dialog.subscribeOnce('onFirstShow', () => {
+				main_core.Event.bind(dialog.getContainer(), 'click', () => {
+					if (this.#reportOpenedSlider()) {
+						entry.isStale = true;
+					}
+				});
+			});
+			dialog.subscribe('onShow', () => {
+				if (entry === this.#current) {
+					this.#handlers.onShow();
+				}
+			});
+			dialog.subscribe('onHide', () => {
+				if (entry === this.#current) {
+					this.#handlers.onHide({
+						focusInside: isFocusInside(dialog)
+					});
+				}
+			});
+			this.#entries.push(entry);
+			return entry;
+		}
+	}
+
+	function isFocusWithin(chip) {
+		const active = document.activeElement;
+		return !active || active === document.body || chip.contains(active);
 	}
 	const SenderChip = ui_vue3.defineComponent({
 		name: 'MailComposeSenderChip',
 		components: {
-			BMenu: ui_system_menu_vue.BMenu,
 			Chip: ui_system_chip_vue.Chip,
 			TextSm: ui_system_typography_vue.TextSm
 		},
 		setup() {
+			const selection = ui_vue3.inject(senderSelectionKey, null);
+			const selectorSliders = ui_vue3.inject(selectorSlidersKey, null);
+			const isSelectorOpen = ui_vue3.ref(false);
+			const chip = ui_vue3.ref(null);
+			const selector = new SenderSelectorAdapter({
+				onSelect: choice => {
+					void selection?.choose(choice);
+				},
+				onShow: () => {
+					isSelectorOpen.value = true;
+				},
+				onHide: ({
+					focusInside
+				}) => {
+					isSelectorOpen.value = false;
+					if (focusInside) {
+						chip.value?.$el.focus();
+					}
+				},
+				onSliderOpen: slider => {
+					selectorSliders?.add(slider);
+				}
+			});
 			return {
 				state: useComposeState(),
+				selection,
+				selector,
+				isSelectorOpen,
+				chip,
 				chipDesign: ui_system_chip_vue.ChipDesign.Tinted,
 				chipSize: ui_system_chip_vue.ChipSize.Md,
-				menuWidth: MenuWidth$1,
-				menuId: MenuId$1
+				pendingOpening: null
 			};
 		},
 		data() {
 			return {
-				isMenuShown: false,
 				failedAvatarUrls: new Set()
 			};
 		},
@@ -5351,53 +5928,74 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 					src: avatar,
 					alt: ''
 				} : null;
-			},
-			menuItems() {
-				return this.state.senders.map(sender => {
-					return {
-						sectionCode: SenderSectionCode,
-						title: senderTitle(sender),
-						subtitle: sender.email,
-						isSelected: sender === this.sender,
-						onClick: () => {
-							this.handleSelect(sender);
-						}
-					};
-				});
-			},
-			menuOptions() {
-				return {
-					bindElement: this.$refs.chip.$el,
-					width: this.menuWidth,
-					focusTrap: {
-						initialFocus: true
-					},
-					sections: [{
-						code: SenderSectionCode,
-						title: loc(Phrase.SenderMenuTitle)
-					}],
-					items: this.menuItems
-				};
 			}
 		},
+		watch: {
+			'state.senders': {
+				handler() {
+					this.warmUpSelector();
+				}
+			},
+			sender: {
+				handler() {
+					this.warmUpSelector();
+				}
+			}
+		},
+		mounted() {
+			this.warmUpSelector();
+		},
+		beforeUnmount() {
+			this.selector.destroy();
+		},
 		methods: {
-			handleChipClick() {
-				this.isMenuShown = true;
+			openSelector() {
+				if (!this.selection) {
+					return Promise.resolve();
+				}
+				this.pendingOpening ??= this.openWhenSettled(this.selection).finally(() => {
+					this.pendingOpening = null;
+				});
+				return this.pendingOpening;
+			},
+			async openWhenSettled(selection) {
+				if (this.selector.isOutdated()) {
+					void selection.refresh();
+				}
+				await selection.whenSettled();
+				this.showSelector();
+			},
+			showSelector() {
+				const bindElement = this.chip?.$el;
+				if (!bindElement || !isFocusWithin(bindElement)) {
+					return;
+				}
+				this.isSelectorOpen = this.selector.open({
+					bindElement,
+					...this.getSelectorOptions()
+				});
+			},
+			warmUpSelector() {
+				if (!this.selection) {
+					return;
+				}
+				this.selector.warmUp(() => {
+					const isBusy = this.isSelectorOpen || this.pendingOpening !== null;
+					return this.sender && !isBusy ? this.getSelectorOptions() : null;
+				});
+			},
+			getSelectorOptions() {
+				return {
+					senders: this.state.senders,
+					selected: getSelectedSenderIdentity(this.state),
+					isSmtpAvailable: this.state.features.smtpSender
+				};
 			},
 			handleChipKeydown(event) {
 				if (event.key === ' ') {
 					event.preventDefault();
-					this.isMenuShown = true;
+					void this.openSelector();
 				}
-			},
-			handleSelect(sender) {
-				selectSender(this.state, sender);
-				this.isMenuShown = false;
-				void ui_vue3.nextTick(() => {
-					this.$el?.dispatchEvent(new window.Event('input', {
-						bubbles: true
-					}));
-				});
 			},
 			handleImageError(event) {
 				const failedUrl = event.target?.getAttribute('src');
@@ -5413,6 +6011,8 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				ref="chip"
 				class="mail-compose-sender-chip__control"
 				role="button"
+				aria-haspopup="dialog"
+				:aria-expanded="isSelectorOpen ? 'true' : 'false'"
 				:design="chipDesign"
 				:size="chipSize"
 				:text="chipText"
@@ -5420,14 +6020,8 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				rounded
 				dropdown
 				data-testid="mail-compose-sender-chip"
-				@click="handleChipClick"
+				@click="openSelector"
 				@keydown="handleChipKeydown"
-			/>
-			<BMenu
-				v-if="isMenuShown"
-				:id="menuId"
-				:options="menuOptions"
-				@close="isMenuShown = false"
 			/>
 		</div>
 	`
@@ -5986,80 +6580,6 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		}
 		const email = sender.email.trim().toLowerCase();
 		return state.senders.find(item => item.email.trim().toLowerCase() === email) ?? null;
-	}
-
-	const MailboxKeyPrefix = 'mailbox:';
-	const ChoiceOption = Object.freeze({
-		category: 'mail',
-		name: 'signature_choice'
-	});
-	function normalizeSenderKey(value) {
-		return main_core.Type.isStringFilled(value) ? value.replace(/ +$/, '').toLowerCase() : '';
-	}
-	function collectSignatures(bySender, sender) {
-		const byKey = {};
-		Object.keys(bySender).forEach(rawKey => {
-			const key = normalizeSenderKey(rawKey);
-			byKey[key] = [...(byKey[key] ?? []), ...(bySender[rawKey] ?? [])];
-		});
-		const mailboxKey = mailboxSenderKey(sender);
-		const own = [normalizeSenderKey(sender.formated), normalizeSenderKey(sender.email), ''].filter((key, index, keys) => keys.indexOf(key) === index).flatMap(key => byKey[key] ?? []);
-		const laidOutByMailbox = Object.keys(byKey).some(key => key.startsWith(MailboxKeyPrefix));
-		if (mailboxKey === null || !laidOutByMailbox) {
-			return own;
-		}
-		return [...own.filter(item => !item.isShared), ...(byKey[mailboxKey] ?? [])];
-	}
-	function mailboxSenderKey(sender) {
-		const mailboxId = Number(sender.mailboxId ?? 0);
-		return mailboxId > 0 ? normalizeSenderKey(`${MailboxKeyPrefix}${mailboxId}`) : null;
-	}
-	function resolveDefaultSignature(list, choices, sender) {
-		const signatures = list.filter(item => item.full !== '');
-		const shared = signatures.find(item => item.isShared) ?? null;
-		const own = signatures.find(item => !item.isShared) ?? null;
-		const choice = parseChoice(choices[normalizeSenderKey(sender.formated)] ?? choices[normalizeSenderKey(sender.email)]);
-		const assignedAt = shared?.assignedAt ?? 0;
-		if (choice && signatures.some(item => item.signatureId === choice.id) && (!shared || assignedAt > 0 && choice.time > assignedAt)) {
-			return choice.id;
-		}
-		return shared?.signatureId ?? own?.signatureId ?? null;
-	}
-	function rememberSignatureChoice(sender, signatureId) {
-		const senderKey = buildChoiceKey(sender);
-		if (signatureId <= 0 || senderKey === '') {
-			return null;
-		}
-		const value = `${signatureId}:${Math.floor(Date.now() / 1000)}`;
-		BX.userOptions.save(ChoiceOption.category, ChoiceOption.name, senderKey, value);
-		return {
-			senderKey,
-			value
-		};
-	}
-	function loadSignatures(settingsPath) {
-		return Api.getSignatures().then(response => buildSignatures({
-			bySender: response.data?.bySender,
-			choices: response.data?.choices,
-			settingsPath
-		}));
-	}
-	function buildChoiceKey(sender) {
-		const email = sender.email.trim();
-		const name = sender.name.trim();
-		return normalizeSenderKey(name !== '' && email !== '' ? `${name} <${email}>` : email);
-	}
-	function parseChoice(raw) {
-		if (!main_core.Type.isStringFilled(raw)) {
-			return null;
-		}
-		const [rawId, rawTime] = raw.split(':');
-		const id = main_core.Text.toInteger(rawId);
-		const time = main_core.Text.toInteger(rawTime);
-		return id > 0 ? {
-			id,
-			time: time > 0 ? time : 0
-		} : null;
 	}
 
 	const ScheduledBodyNodeClass = Object.freeze({
@@ -8046,6 +8566,9 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 	const SliderCanCloseEvent = 'SidePanel.Slider:onClose';
 	const SliderCloseEvent = 'SidePanel.Slider:onCloseStart';
 	const RelayedSliderMessages = new Set(['mail-mailbox-config-success', 'mail-mailbox-config-delete']);
+	function getMailboxIds(senders) {
+		return senders.map(sender => Number(sender.mailboxId ?? 0));
+	}
 	class ComposeForm {
 		#options;
 		#app = null;
@@ -8060,8 +8583,10 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		#draftLoaderTarget = null;
 		#panelClosePending = false;
 		#panelCloseApproved = false;
-		#migrationStateUnsubscribes = [];
+		#migrationStateUnsubscribes = new Map();
 		#unsubscribeSubjectGeneration = null;
+		#senderSelection = null;
+		#unsubscribeConnectedMailbox = null;
 		constructor(options) {
 			this.#options = options;
 		}
@@ -8079,7 +8604,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				main_core.Event.bind(this.#formNode, 'input', this.#handleUserInput);
 			}
 			this.#state = createComposeState(this.#options.initialData);
-			this.#subscribeToMigrationState(this.#state);
+			this.#subscribeToMigrationState([Number(this.#state.mailbox.id ?? 0), Number(this.#state.send.mailboxId ?? 0), ...getMailboxIds(this.#state.senders)]);
 			this.#unsubscribeSubjectGeneration = subscribeSubjectGeneration(this.#state);
 			this.#state.draft.isLoading = main_core.Type.isStringFilled(this.#state.draft.clientId) && this.#state.draft.id > 0;
 			this.#draftLoaderTarget = this.#formNode ?? container.parentElement ?? container;
@@ -8096,9 +8621,14 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			this.#app.provide(composeStateKey, this.#state);
 			this.#app.provide(largeAttachmentGateKey, this.#resolveLargeAttachmentGate);
 			this.#app.provide(closeComposeFormKey, this.#closeForm);
+			this.#senderSelection = this.#createSenderSelection(this.#state);
+			this.#app.provide(senderSelectionKey, this.#senderSelection);
+			const selectorSliders = new SelectorSliders();
+			this.#app.provide(selectorSlidersKey, selectorSliders);
 			const root = this.#app.mount(container);
 			this.#editorSubscriptions = [root.editor.subscribeContentChange(this.#handleBodyChange), root.editor.subscribeFileAdd(this.#handleUserInput), root.editor.subscribeFileRemove(this.#handleUserInput)];
 			main_core_events.EventEmitter.subscribe(SliderMessageEvent, this.#relaySliderMessage);
+			this.#subscribeConnectedMailbox(this.#senderSelection, selectorSliders);
 			this.#watchPanelClose();
 			this.#startDraft(root, this.#state);
 		}
@@ -8115,6 +8645,10 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				destroySubjectGeneration(this.#state);
 			}
 			main_core_events.EventEmitter.unsubscribe(SliderMessageEvent, this.#relaySliderMessage);
+			this.#unsubscribeConnectedMailbox?.();
+			this.#unsubscribeConnectedMailbox = null;
+			this.#senderSelection?.destroy();
+			this.#senderSelection = null;
 			this.#unwatchPanelClose();
 			main_core_events.EventEmitter.emit(ComposeFormEvent.Destroy, {
 				formId: this.#options.formId
@@ -8127,20 +8661,39 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			this.#app?.unmount();
 			this.#app = null;
 			this.#migrationStateUnsubscribes.forEach(unsubscribe => unsubscribe());
-			this.#migrationStateUnsubscribes = [];
+			this.#migrationStateUnsubscribes.clear();
 			this.#state = null;
 			this.#unmarkLayout();
 		}
-		#subscribeToMigrationState(state) {
-			const migrationActiveByMailboxId = state.migrationActiveByMailboxId;
-			const mailboxIds = new Set([Number(state.mailbox.id ?? 0), Number(state.send.mailboxId ?? 0), ...state.senders.map(sender => Number(sender.mailboxId ?? 0))].filter(mailboxId => Number.isInteger(mailboxId) && mailboxId > 0));
+		#subscribeToMigrationState(ids) {
+			const migrationActiveByMailboxId = this.#state?.migrationActiveByMailboxId;
+			if (!migrationActiveByMailboxId) {
+				return;
+			}
+			const mailboxIds = new Set(ids.filter(mailboxId => {
+				return Number.isInteger(mailboxId) && mailboxId > 0 && !this.#migrationStateUnsubscribes.has(mailboxId);
+			}));
 			mailboxIds.forEach(mailboxId => {
 				const migrationState = mail_migrationState.getMigrationState(mailboxId);
 				migrationActiveByMailboxId[mailboxId] = migrationState.isActive();
-				this.#migrationStateUnsubscribes.push(migrationState.subscribe(change => {
+				this.#migrationStateUnsubscribes.set(mailboxId, migrationState.subscribe(change => {
 					migrationActiveByMailboxId[mailboxId] = change.active;
 				}));
 				void migrationState.initialize();
+			});
+		}
+		#createSenderSelection(state) {
+			return new SenderSelection({
+				state,
+				notifyChanged: this.#handleUserInput,
+				onSendersReplaced: senders => {
+					this.#subscribeToMigrationState(getMailboxIds(senders));
+				}
+			});
+		}
+		#subscribeConnectedMailbox(selection, selectorSliders) {
+			this.#unsubscribeConnectedMailbox = subscribeConnectedMailbox(window, selectorSliders, mailboxId => {
+				void selection.acceptMailbox(mailboxId);
 			});
 		}
 		#startDraft(root, state) {
@@ -8335,5 +8888,5 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 
 	exports.ComposeForm = ComposeForm;
 
-})(this.BX.Mail.Client.ComposeForm = this.BX.Mail.Client.ComposeForm || {}, BX, BX.Event, BX, BX.SidePanel, BX.Vue3, BX.Mail, BX.UI.IconSet, window, BX.UI.System.Typography.Vue, BX.Vue3.Components, BX.UI.Dialogs, BX.UI, BX.UI, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.UI.Vue3.Components, BX.Main, BX.UI.Accessibility, BX.UI.System.Label, BX.UI.System.Label.Vue, BX.UI.System.Menu, BX.UI.System.Input.Vue, BX.Mail, BX.UI.EntitySelector, BX.UI.System.Chip.Vue, BX.UI, BX.UI.Analytics);
+})(this.BX.Mail.Client.ComposeForm = this.BX.Mail.Client.ComposeForm || {}, BX, BX.Event, BX, BX.SidePanel, BX.Vue3, BX.Mail, BX.UI.IconSet, window, BX.UI.System.Typography.Vue, BX.Vue3.Components, BX.UI.Dialogs, BX.UI, BX.UI, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.UI.Vue3.Components, BX.Main, BX.UI.Accessibility, BX.UI.System.Label, BX.UI.System.Label.Vue, BX.UI.System.Menu, BX.UI.System.Input.Vue, BX.Mail, BX.UI.EntitySelector, BX.UI.System.Chip.Vue, BX.UI.Mail, BX.UI, BX.UI.Analytics);
 //# sourceMappingURL=compose-form.bundle.js.map

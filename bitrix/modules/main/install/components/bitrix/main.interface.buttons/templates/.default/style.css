@@ -234,6 +234,20 @@
 	z-index: -1;
 }
 
+.main-buttons.--air .main-buttons-inner-container:not(.main-buttons-edit) .main-buttons-item-link::after {
+	content: '';
+	position: absolute;
+	left: -10px;
+	right: -10px;
+	top: 13px;
+	bottom: 13px;
+	border-radius: 8px;
+}
+
+.main-buttons.--air .main-buttons-inner-container:not(.main-buttons-edit) .main-buttons-item-text-title {
+	z-index: 1;
+}
+
 .main-buttons.--air .main-buttons-item.--over::before,
 .main-buttons.--air .main-buttons-item.--has-menu.--menu-shown::before {
 	opacity: 1;

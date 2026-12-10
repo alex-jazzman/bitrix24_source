@@ -48,6 +48,7 @@ export class Tasks extends BuilderEntityModel<TasksModelState, TaskModel>
 	static createWithVariables(params: TaskModelParams): BuilderModel
 	{
 		return Tasks.create().setVariables({
+			currentUserId: params.currentUser.id,
 			stateFlags: params.stateFlags,
 			deadlineUserOption: params.deadlineUserOption,
 		});
@@ -81,6 +82,7 @@ export class Tasks extends BuilderEntityModel<TasksModelState, TaskModel>
 			maxDeadlineChanges: null,
 			requireDeadlineChangeReason: false,
 		});
+		const currentUserId = this.getVariable('currentUserId', 0);
 
 		return {
 			id: 0,
@@ -90,7 +92,10 @@ export class Tasks extends BuilderEntityModel<TasksModelState, TaskModel>
 			description: '',
 			descriptionChecksum: '',
 			forceUpdateDescription: false,
-			creatorId: 0,
+			creator: {
+				id: currentUserId,
+				isDeleted: false,
+			},
 			createdTs: Date.now(),
 			changedTs: Date.now(),
 			activityTs: Date.now(),
@@ -98,6 +103,7 @@ export class Tasks extends BuilderEntityModel<TasksModelState, TaskModel>
 			isForNewUser: false,
 			deadlineTs: 0,
 			deadlineAfter: null,
+			deadlineManuallySet: false,
 			startPlanTs: null,
 			endPlanTs: null,
 			fileIds: [],
@@ -106,6 +112,8 @@ export class Tasks extends BuilderEntityModel<TasksModelState, TaskModel>
 			storyPoints: '',
 			epicId: 0,
 			canCreateEpic: false,
+			placement: 'none',
+			hasActiveSprint: false,
 			canUpdateScrumFields: false,
 			accomplicesIds: [],
 			auditorsIds: [],
@@ -157,6 +165,7 @@ export class Tasks extends BuilderEntityModel<TasksModelState, TaskModel>
 			requireResult: stateFlags.defaultRequireResult,
 			userFields: [],
 			permissions: null,
+			replicateTemplateDeleted: false,
 		};
 	}
 

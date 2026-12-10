@@ -1,7 +1,7 @@
 import { ajax, Loc, Text } from 'main.core';
 import { Popup } from 'main.popup';
-import { Tag } from 'main.core';
-import { Button, AirButtonStyle, ButtonSize } from 'ui.buttons';
+import { Event as CoreEvent, Tag } from 'main.core';
+import { Button, AirButtonStyle, ButtonSize, ButtonState } from 'ui.buttons';
 import type { ButtonOptions } from 'ui.buttons';
 import { Icon, Outline } from 'ui.icon-set.api.core';
 import { type BaseEvent, EventEmitter } from 'main.core.events';
@@ -12,6 +12,8 @@ import type { RootState } from '../types/state';
 import { Analytics } from './analytics';
 import { showDeleteFileConfirm } from './delete-file-confirm';
 import { showErrorPopup } from './error-popup';
+import { captureOpener, makeRestoreFocus } from '../lib/focus-return';
+import { rememberCreateMoreByKeyboard } from '../lib/create-more-focus';
 
 type CheckFileError = { lineNumber: string, columnName: string, errorMessage: string, value: string };
 type CheckFileRawError = { message?: string, customData?: { field?: number, value?: string, line?: number } };
@@ -20,11 +22,19 @@ const SAVE_EVENT = 'biconnector:dataset-import-v2:save';
 const DATASET_SAVED_MESSAGE = 'BIConnector.dataset-import:onDatasetCreated';
 const MAX_DISPLAYED_ERRORS = 200;
 const ERRORS_HELP_ARTICLE = '23779844';
+const SAVE_BUTTON_SELECTOR = '.biconnector-dataset-import-v2-save-btn';
+const EXPORT_FILE_BUTTON_SELECTOR = '.biconnector-dataset-import-v2-export-file-btn';
+const REPLACE_FILE_BUTTON_SELECTOR = '.biconnector-dataset-import-v2-file-section__replace';
+const SLIDER_CLOSE_COMPLETE_EVENT = 'SidePanel.Slider:onCloseComplete';
+
+function findButton(selector: string): () => HTMLElement | null
+{
+	return (): HTMLElement | null => document.querySelector(selector);
+}
 
 export type SaveControllerOptions = {
 	sourceCode: string,
 	isSupersetReady?: boolean,
-	isTablePermissionsEnabled?: boolean,
 };
 
 const STEP_BY_MUTATION: Record<string, string> = {
@@ -46,8 +56,6 @@ export class SaveController
 
 	private readonly isSupersetReady: boolean;
 
-	private readonly isTablePermissionsEnabled: boolean;
-
 	private readonly analytics: Analytics;
 
 	private isChanged: boolean = false;
@@ -66,16 +74,19 @@ export class SaveController
 
 	private reportDownloadLink: string | null = null;
 
+	private isLogRequestPending: boolean = false;
+
 	private mutationUnsubscribe: (() => void) | null = null;
 
 	private sliderCloseHandler: ((event: BaseEvent<SliderEvent[]>) => void) | null = null;
+
+	private helperCloseUnsubscribe: (() => void) | null = null;
 
 	constructor(store: Store<RootState>, options: SaveControllerOptions)
 	{
 		this.store = store;
 		this.sourceCode = options.sourceCode;
 		this.isSupersetReady = Boolean(options.isSupersetReady);
-		this.isTablePermissionsEnabled = Boolean(options.isTablePermissionsEnabled);
 		this.analytics = new Analytics(this.sourceCode);
 	}
 
@@ -176,7 +187,7 @@ export class SaveController
 
 	private isTableGroupRequired(): boolean
 	{
-		return this.isTablePermissionsEnabled && !this.store.getters.isEditMode;
+		return !this.store.getters.isReadOnly;
 	}
 
 	async checkFile(): Promise<void>
@@ -215,7 +226,7 @@ export class SaveController
 		}
 	}
 
-	async exportFile(): Promise<void>
+	async exportFile(opener: HTMLElement | null = captureOpener()): Promise<void>
 	{
 		const datasetId = this.store.state.config.datasetProperties.id;
 		const title = this.store.state.config.datasetProperties.name || 'dataset';
@@ -230,11 +241,14 @@ export class SaveController
 		}
 		catch (error)
 		{
-			showErrorPopup(error, Loc.getMessage('DATASET_IMPORT_V2_ERROR_POPUP_TITLE_EXPORT'));
+			showErrorPopup(error, Loc.getMessage('DATASET_IMPORT_V2_ERROR_POPUP_TITLE_EXPORT'), null, {
+				opener,
+				fallback: findButton(EXPORT_FILE_BUTTON_SELECTOR),
+			});
 		}
 	}
 
-	async save(): Promise<void>
+	async save(opener: HTMLElement | null = captureOpener()): Promise<void>
 	{
 		// The slider is closing or the page is reloading, while the save button is active again
 		if (this.isSaved)
@@ -255,7 +269,7 @@ export class SaveController
 
 		if (this.sourceCode === 'csv' && this.store.state.config.fileProperties.fileToken && !ignoreFileErrors)
 		{
-			const fileErrors = await this.collectFileErrors();
+			const fileErrors = await this.collectFileErrors(opener);
 			if (fileErrors === null)
 			{
 				return;
@@ -263,7 +277,7 @@ export class SaveController
 
 			if (fileErrors.length > 0)
 			{
-				this.showFileErrorsPopup(fileErrors);
+				this.showFileErrorsPopup(fileErrors, opener);
 
 				return;
 			}
@@ -323,7 +337,7 @@ export class SaveController
 			}
 
 			const datasetId = Number(response?.data?.id ?? this.store.state.config.datasetProperties.id);
-			const title = response?.data?.name ?? this.store.state.config.datasetProperties.name ?? '';
+			const title = response?.data?.name || this.store.state.config.datasetProperties.name || '';
 			const fileName = this.store.state.config.fileProperties.fileName ?? '';
 			this.showSuccessPopup(datasetId, title, fileName);
 		}
@@ -336,6 +350,8 @@ export class SaveController
 			showErrorPopup(
 				error,
 				isEditMode ? Loc.getMessage('DATASET_IMPORT_V2_ERROR_POPUP_TITLE_EDIT') : undefined,
+				null,
+				{ opener, fallback: findButton(SAVE_BUTTON_SELECTOR) },
 			);
 		}
 	}
@@ -397,10 +413,14 @@ export class SaveController
 			return;
 		}
 
+		const opener = captureOpener();
 		event.denyAction?.();
 
 		showDeleteFileConfirm({
 			fileName,
+			opener,
+			fallback: findButton(REPLACE_FILE_BUTTON_SELECTOR),
+			confirmTarget: false,
 			onConfirm: () => {
 				this.isConfirmedClose = true;
 				this.isChanged = false;
@@ -473,7 +493,7 @@ export class SaveController
 		return result;
 	}
 
-	private async collectFileErrors(): Promise<Array<CheckFileError> | null>
+	private async collectFileErrors(opener: HTMLElement | null): Promise<Array<CheckFileError> | null>
 	{
 		const state = this.store.state.config;
 		try
@@ -494,7 +514,10 @@ export class SaveController
 		}
 		catch (error)
 		{
-			showErrorPopup(error, Loc.getMessage('DATASET_IMPORT_V2_ERROR_POPUP_TITLE_CHECK'));
+			showErrorPopup(error, Loc.getMessage('DATASET_IMPORT_V2_ERROR_POPUP_TITLE_CHECK'), null, {
+				opener,
+				fallback: findButton(SAVE_BUTTON_SELECTOR),
+			});
 
 			return null;
 		}
@@ -525,7 +548,12 @@ export class SaveController
 			return;
 		}
 
-		button.setWaiting(true);
+		if (this.isLogRequestPending)
+		{
+			return;
+		}
+
+		this.setLogButtonWaiting(button, true);
 		const state = this.store.state.config;
 		ajax.runAction('biconnector.externalsource.dataset.logErrorsIntoFile', {
 			data: {
@@ -534,14 +562,72 @@ export class SaveController
 			},
 		})
 			.then((response: { data?: string }) => {
-				button.setWaiting(false);
+				this.setLogButtonWaiting(button, false);
 				const blob = new Blob([response?.data ?? ''], { type: 'text/html' });
 				this.reportDownloadLink = window.URL.createObjectURL(blob);
 				this.triggerLogDownload();
 			})
-			.catch(() => {
-				button.setWaiting(false);
+			.catch((error: unknown) => {
+				this.setLogButtonWaiting(button, false);
+				showErrorPopup(error, Loc.getMessage('DATASET_IMPORT_V2_ERROR_POPUP_TITLE_EXPORT'), null, {
+					opener: button.render(),
+				});
 			});
+	}
+
+	/**
+	 * The waiting button keeps the focus: it is aria-disabled instead of disabled, a repeated press is dropped by
+	 * the request flag.
+	 */
+	private setLogButtonWaiting(button: Button, isWaiting: boolean): void
+	{
+		this.isLogRequestPending = isWaiting;
+		button.setState(isWaiting ? ButtonState.WAITING : null);
+		if (isWaiting)
+		{
+			button.render().setAttribute('aria-disabled', 'true');
+		}
+		else
+		{
+			button.render().removeAttribute('aria-disabled');
+		}
+	}
+
+	private showErrorsHelp(link: HTMLElement): void
+	{
+		const helper = (window.top as any)?.BX?.Helper;
+		if (!helper)
+		{
+			return;
+		}
+
+		this.focusLinkAfterHelper(link);
+		helper.show(`redirect=detail&code=${ERRORS_HELP_ARTICLE}`);
+	}
+
+	private focusLinkAfterHelper(link: HTMLElement): void
+	{
+		const emitter = (window.top as any)?.BX?.Event?.EventEmitter;
+		if (!emitter)
+		{
+			return;
+		}
+
+		this.helperCloseUnsubscribe?.();
+		const onCloseComplete = (): void => {
+			this.helperCloseUnsubscribe?.();
+			const active = document.activeElement;
+			const isFocusLost = active === null || active === document.body || active === document.documentElement;
+			if (isFocusLost && link.isConnected)
+			{
+				link.focus();
+			}
+		};
+		emitter.subscribe(emitter.GLOBAL_TARGET, SLIDER_CLOSE_COMPLETE_EVENT, onCloseComplete);
+		this.helperCloseUnsubscribe = (): void => {
+			emitter.unsubscribe(emitter.GLOBAL_TARGET, SLIDER_CLOSE_COMPLETE_EVENT, onCloseComplete);
+			this.helperCloseUnsubscribe = null;
+		};
 	}
 
 	private triggerLogDownload(): void
@@ -558,10 +644,8 @@ export class SaveController
 		link.remove();
 	}
 
-	private showFileErrorsPopup(errors: Array<CheckFileError>): void
+	private renderFileErrorsContent(errors: Array<CheckFileError>): HTMLElement
 	{
-		this.closeFileErrorsPopup();
-
 		const displayed = errors.slice(0, MAX_DISPLAYED_ERRORS);
 		const countText = errors.length > MAX_DISPLAYED_ERRORS
 			? `${MAX_DISPLAYED_ERRORS}+`
@@ -572,7 +656,7 @@ export class SaveController
 		const content = Tag.render`
 			<div class="biconnector-dataset-import-v2-file-errors" data-testid="dataset-import-file-errors-popup">
 				<div class="biconnector-dataset-import-v2-file-errors__header">
-					<div class="biconnector-dataset-import-v2-file-errors__graphic"></div>
+					<div class="biconnector-dataset-import-v2-file-errors__graphic" aria-hidden="true"></div>
 					<div class="biconnector-dataset-import-v2-file-errors__header-body">
 						<h3 class="biconnector-dataset-import-v2-file-errors__title" id="biconnector-dataset-import-v2-file-errors-title">${title}</h3>
 						<div class="biconnector-dataset-import-v2-file-errors__description">
@@ -633,12 +717,20 @@ export class SaveController
 			`);
 		});
 
-		content.querySelector('.biconnector-dataset-import-v2-file-errors__more')
-			?.addEventListener('click', (event: Event) => {
+		const moreLink: HTMLElement | null = content.querySelector('.biconnector-dataset-import-v2-file-errors__more');
+		if (moreLink)
+		{
+			CoreEvent.bind(moreLink, 'click', (event: Event) => {
 				event.preventDefault();
-				(window.top as any)?.BX?.Helper?.show(`redirect=detail&code=${ERRORS_HELP_ARTICLE}`);
+				this.showErrorsHelp(moreLink);
 			});
+		}
 
+		return content;
+	}
+
+	private renderFileErrorsCloseButton(): HTMLElement
+	{
 		const closeButton = Tag.render`
 			<button
 				type="button"
@@ -651,6 +743,16 @@ export class SaveController
 		closeIcon.setAttribute('aria-hidden', 'true');
 		closeButton.append(closeIcon);
 		closeButton.addEventListener('click', () => this.closeFileErrorsPopup());
+
+		return closeButton;
+	}
+
+	private showFileErrorsPopup(errors: Array<CheckFileError>, opener: HTMLElement | null): void
+	{
+		this.closeFileErrorsPopup();
+
+		const content = this.renderFileErrorsContent(errors);
+		const closeButton = this.renderFileErrorsCloseButton();
 		content.querySelector('.biconnector-dataset-import-v2-file-errors__header')?.append(closeButton);
 
 		const downloadButtonOptions: Partial<ButtonOptions> = {
@@ -698,7 +800,7 @@ export class SaveController
 		const actions = content.querySelector('.biconnector-dataset-import-v2-file-errors__actions');
 		actions?.append(downloadButton.render(), continueButton.render(), stopButton.render());
 
-		const popup = new Popup({
+		const popup: any = new Popup({
 			id: 'biconnector-import-v2-file-errors',
 			content,
 			className: 'biconnector-dataset-import-v2-file-errors-popup',
@@ -713,6 +815,11 @@ export class SaveController
 			ariaLabelledBy: 'biconnector-dataset-import-v2-file-errors-title',
 			focusTrap: {
 				initialFocus: 'first-tabbable',
+				restoreFocus: makeRestoreFocus(
+					opener,
+					findButton(SAVE_BUTTON_SELECTOR),
+					() => popup.getPopupContainer(),
+				),
 			},
 			events: {
 				onPopupClose: () => {
@@ -741,15 +848,16 @@ export class SaveController
 
 	private showSuccessPopup(datasetId: number, title: string, fileName: string): void
 	{
-		const header = (Loc.getMessage('DATASET_IMPORT_V2_SUCCESS_TITLE') ?? '').replace('#NAME#', Text.encode(title));
+		const header = Loc.getMessage('DATASET_IMPORT_V2_SUCCESS_TITLE', { '#NAME#': Text.encode(title) }) ?? '';
 		const description = this.getSuccessDescription(fileName);
 
+		const titleId = 'biconnector-dataset-import-v2-success-title';
 		const content = Tag.render`
 			<div class="biconnector-dataset-import-v2-success">
 				<div class="biconnector-dataset-import-v2-success__body">
-					<div class="biconnector-dataset-import-v2-success__mascot"></div>
+					<div class="biconnector-dataset-import-v2-success__mascot" aria-hidden="true"></div>
 					<div class="biconnector-dataset-import-v2-success__text">
-						<h3 class="biconnector-dataset-import-v2-success__title">${header}</h3>
+						<h3 class="biconnector-dataset-import-v2-success__title" id="${titleId}">${header}</h3>
 						<div class="biconnector-dataset-import-v2-success__description">${description}</div>
 					</div>
 				</div>
@@ -758,20 +866,39 @@ export class SaveController
 		`;
 		const actions = content.querySelector('.biconnector-dataset-import-v2-success__actions');
 
+		const closeButton = this.renderSuccessCloseButton();
+		content.prepend(closeButton);
+
 		const popup: any = new Popup({
 			id: 'biconnector-import-v2-success',
 			content,
 			className: 'biconnector-dataset-import-v2-success-popup',
+			cacheable: false,
 			width: 400,
 			padding: 0,
 			autoHide: false,
 			fixed: true,
 			overlay: true,
-			closeIcon: true,
+			closeIcon: false,
+			closeByEsc: true,
+			ariaLabelledBy: titleId,
+			focusTrap: {
+				initialFocus: () => closeButton,
+				restoreFocus: false,
+			},
 			events: {
 				onPopupClose: () => this.closeAfterSave(),
 			},
 		} as any);
+		CoreEvent.bind(closeButton, 'click', () => popup.close());
+		// main.popup gives Esc only to the highest popup with closeByEsc, while the focus is held in this window
+		CoreEvent.bind(popup.getPopupContainer(), 'keydown', (event: KeyboardEvent) => {
+			if (event.key === 'Escape' && popup.isShown())
+			{
+				event.stopPropagation();
+				popup.close();
+			}
+		});
 
 		const createMoreBtn = Tag.render`
 			<button
@@ -781,7 +908,11 @@ export class SaveController
 				${Loc.getMessage('DATASET_IMPORT_V2_SUCCESS_CREATE_MORE')}
 			</button>
 		`;
-		createMoreBtn.addEventListener('click', () => {
+		CoreEvent.bind(createMoreBtn, 'click', (event: MouseEvent) => {
+			if (event.detail === 0)
+			{
+				rememberCreateMoreByKeyboard();
+			}
 			this.announceSaved();
 			this.reloadPage();
 		});
@@ -789,36 +920,66 @@ export class SaveController
 
 		if (this.isSupersetReady)
 		{
-			const createDatasetBtn = Tag.render`
-				<button
-					type="button"
-					class="biconnector-dataset-import-v2-success__btn biconnector-dataset-import-v2-success__btn--primary"
-				>
-					${Loc.getMessage('DATASET_IMPORT_V2_SUCCESS_CREATE_DATASET')}
-				</button>
-			`;
-			createDatasetBtn.addEventListener('click', () => {
-				(createDatasetBtn as HTMLButtonElement).disabled = true;
-				ajax.runAction('biconnector.externalsource.dataset.getCreateUrl', {
-					data: { id: datasetId },
-				})
-					.then((response: { data?: string }) => {
-						const link = response?.data;
-						if (link)
-						{
-							window.open(link, '_blank')?.focus();
-						}
-						popup.close();
-					})
-					.catch(() => {
-						(createDatasetBtn as HTMLButtonElement).disabled = false;
-						popup.close();
-					});
-			});
+			const createDatasetBtn = this.renderCreateDatasetButton(datasetId, popup);
 			actions?.append(createDatasetBtn);
 		}
 
 		popup.show();
+	}
+
+	private renderSuccessCloseButton(): HTMLElement
+	{
+		const closeButton = Tag.render`
+			<button
+				type="button"
+				class="biconnector-dataset-import-v2-success__close"
+				aria-label="${Loc.getMessage('DATASET_IMPORT_V2_POPUP_CLOSE')}"
+			></button>
+		`;
+		const closeIcon = new Icon({ icon: Outline.CROSS_L, size: 28 }).render();
+		closeIcon.setAttribute('aria-hidden', 'true');
+		closeButton.append(closeIcon);
+
+		return closeButton;
+	}
+
+	private renderCreateDatasetButton(datasetId: number, popup: { close: () => void }): HTMLElement
+	{
+		const createDatasetBtn = Tag.render`
+			<button
+				type="button"
+				class="biconnector-dataset-import-v2-success__btn biconnector-dataset-import-v2-success__btn--primary"
+			>
+				${Loc.getMessage('DATASET_IMPORT_V2_SUCCESS_CREATE_DATASET')}
+			</button>
+		`;
+		let isCreatingDataset = false;
+		CoreEvent.bind(createDatasetBtn, 'click', () => {
+			if (isCreatingDataset)
+			{
+				return;
+			}
+			isCreatingDataset = true;
+			createDatasetBtn.setAttribute('aria-disabled', 'true');
+			ajax.runAction('biconnector.externalsource.dataset.getCreateUrl', {
+				data: { id: datasetId },
+			})
+				.then((response: { data?: string }) => {
+					const link = response?.data;
+					if (link)
+					{
+						window.open(link, '_blank')?.focus();
+					}
+					popup.close();
+				})
+				.catch(() => {
+					isCreatingDataset = false;
+					createDatasetBtn.removeAttribute('aria-disabled');
+					popup.close();
+				});
+		});
+
+		return createDatasetBtn;
 	}
 
 	private showInfoPopup(title: string, text: string): void

@@ -8,6 +8,7 @@ return [
     'js' => './dist/sharing-members-popup.bundle.js',
     'css' => './dist/sharing-members-popup.bundle.css',
     'rel' => [
+		'disk.sharing-events',
 		'main.core',
 		'ui.a11y',
 		'ui.entity-selector',

@@ -1,0 +1,79 @@
+/* A folded stretch of versions. The row keeps the geometry of a milestone (see version-row.css) so
+ * both kinds of row share one rail and one text column. */
+.note-version-run {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-sm) var(--ui-space-inset-2xs2) var(--ui-space-inset-xl);
+}
+
+/* The circle is 20px against the milestone's 16px, but it takes the same 16px of the column: the
+ * negative side margins let it grow around the rail instead of pushing the card sideways, so the
+ * node centers of both kinds of row stay on one vertical line. */
+.note-version-run__node {
+	/* Positioned for the same reason as the milestone node: otherwise the rail, being absolutely
+	 * positioned, paints over the circle instead of ending behind it. */
+	position: relative;
+	display: flex;
+	flex: 0 0 auto;
+	box-sizing: border-box;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	/* Same line center as a milestone's node (see --note-history-row-line-center in style.css), less
+	 * half of this bigger circle — that is what keeps the two kinds of node on one axis. */
+	margin: calc(var(--note-history-row-line-center) - 10px) -2px 0;
+	padding: 0;
+	/* The same neutral ring as a milestone's node - see .note-version-row__node. */
+	border: 1px solid var(--ui-color-base-3);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-base-8);
+	color: var(--ui-color-base-2);
+	cursor: pointer;
+	/* The icon set paints a fixed grey of the light theme unless told otherwise; the chevron takes the
+	 * colour of the node instead, the same grey in the light theme and a light one in the dark. */
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.note-version-run__node:hover {
+	border-color: var(--ui-color-base-2);
+}
+
+.note-version-run__node:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 1px;
+}
+
+.note-version-run__chevron {
+	display: flex;
+}
+
+.note-version-run__card {
+	display: flex;
+	align-items: center;
+	flex-grow: 1;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-sm);
+	cursor: pointer;
+	transition: background-color 0.15s ease;
+}
+
+.note-version-run__card:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+/* The title leads the row, so it is toned like the time of a milestone — not like the muted event
+ * name below it. It keeps its width and the author column gives way first, the way it does in a
+ * version row; only a title wider than the whole card is cut. */
+.note-version-run__title {
+	flex: 0 0 auto;
+	min-width: 0;
+	max-width: 100%;
+	overflow: hidden;
+	color: var(--ui-color-base-1);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

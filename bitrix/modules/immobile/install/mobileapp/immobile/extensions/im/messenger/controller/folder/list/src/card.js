@@ -6,6 +6,9 @@ jn.define('im/messenger/controller/folder/list/card', (require, exports, module)
 	const { Theme } = require('im/lib/theme');
 	const { IconView, Icon } = require('ui-system/blocks/icon');
 
+	// The size the design set for the mark of the rule, the same one the chip of the tab carries.
+	const MUTED_ICON_SIZE = 22;
+
 	const getDotsDragSvg = (color) => [
 		'<svg width="10" height="16" viewBox="0 0 10 16" fill="none" xmlns="http://www.w3.org/2000/svg">',
 		`<circle cx="2.5" cy="2" r="1.5" fill="${color}"/>`,
@@ -17,15 +20,13 @@ jn.define('im/messenger/controller/folder/list/card', (require, exports, module)
 		'</svg>',
 	].join('');
 
+	/**
+	 * @extends {LayoutComponent<FolderCardProps>}
+	 */
 	class FolderCard extends LayoutComponent
 	{
 		/**
-		 * @param {object} props
-		 * @param {string} props.title
-		 * @param {string} props.description
-		 * @param {boolean} props.isSystem
-		 * @param {boolean} props.hasSettingsEntry
-		 * @param {Function} [props.onMorePress] - (moreButtonRef) => void
+		 * @param {FolderCardProps} props
 		 */
 		constructor(props)
 		{
@@ -34,17 +35,18 @@ jn.define('im/messenger/controller/folder/list/card', (require, exports, module)
 			this.moreButtonRef = null;
 		}
 
-		// A system folder keeps the button hidden unless it has a settings entry:
-		// the composite folder is the only system one with an action behind it.
+		// A system folder keeps the button hidden unless the menu has something to offer it:
+		// a composition to edit or a side of the visibility to take.
 		renderMoreButton()
 		{
-			if (this.props.isSystem && !this.props.hasSettingsEntry)
+			if (this.props.isSystem && !this.props.hasMenuEntry)
 			{
 				return null;
 			}
 
 			return View(
 				{
+					testId: `${this.props.testId}-more`,
 					ref: (ref) => {
 						this.moreButtonRef = ref;
 					},
@@ -59,7 +61,11 @@ jn.define('im/messenger/controller/folder/list/card', (require, exports, module)
 						this.props.onMorePress?.(this.moreButtonRef);
 					},
 				},
+				// The View above is what a test addresses: a live XCUITest tree of this screen carries
+				// the mark of every View and Text of the row and the mark of no icon, because an Image
+				// does not publish its testId. The mark below is kept for platforms that do publish it.
 				IconView({
+					testId: `${this.props.testId}-more-icon`,
 					icon: Icon.MORE,
 					size: 24,
 					color: Color.base4,
@@ -67,10 +73,37 @@ jn.define('im/messenger/controller/folder/list/card', (require, exports, module)
 			);
 		}
 
+		/**
+		 * The mark of the notification rule stands beside the name of the folder, the place the row
+		 * of a chat with its own sound off carries it. The state rides in the locator of the mark:
+		 * JaNative gives an element no property of its own for the services of accessibility, and on
+		 * Android the locator is what they read out.
+		 *
+		 * @return {?object}
+		 */
+		renderMutedIcon()
+		{
+			if (!this.props.isMuted)
+			{
+				return null;
+			}
+
+			return IconView({
+				testId: `${this.props.testId}-muted`,
+				icon: Icon.NOTIFICATION_OFF,
+				size: MUTED_ICON_SIZE,
+				color: Color.base4,
+				style: {
+					marginLeft: 4,
+				},
+			});
+		}
+
 		render()
 		{
 			return View(
 				{
+					testId: this.props.testId,
 					style: {
 						borderWidth: 1,
 						borderColor: Theme.colors.bgSeparatorPrimary,
@@ -107,14 +140,26 @@ jn.define('im/messenger/controller/folder/list/card', (require, exports, module)
 							paddingTop: 2,
 						},
 					},
-					Text({
-						style: {
-							fontSize: 17,
-							color: Theme.colors.base1,
+					View(
+						{
+							style: {
+								flexDirection: 'row',
+								alignItems: 'center',
+							},
 						},
-						text: this.props.title,
-					}),
+						Text({
+							testId: `${this.props.testId}-title`,
+							style: {
+								flexShrink: 1,
+								fontSize: 17,
+								color: Theme.colors.base1,
+							},
+							text: this.props.title,
+						}),
+						this.renderMutedIcon(),
+					),
 					Text({
+						testId: `${this.props.testId}-description`,
 						style: {
 							fontSize: 15,
 							color: Theme.colors.base4,

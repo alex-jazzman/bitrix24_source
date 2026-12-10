@@ -28,7 +28,7 @@ $isAiNodeAvailable =
 $activityDescription =
 	(new ActivityDescription(
 		Loc::getMessage('AI_ACTIVITY_PROCESSING_NAME_MSGVER_2') ?? '',
-		Loc::getMessage('AI_ACTIVITY_PROCESSING_DESC') ?? '',
+		Loc::getMessage('AI_ACTIVITY_PROCESSING_DESC_MSGVER_1') ?? '',
 		[ ActivityType::NODE->value ],
 	))
 	->setClass('AiProcessingActivity')
@@ -61,3 +61,16 @@ if (method_exists(ActivityDescription::class, 'setContentBlockColor') && class_e
 }
 
 $arActivityDescription = $activityDescription->toArray();
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'prompt',
+			'path' => ['prompt'],
+			'field' => 'prompt',
+			'emptyValue' => '',
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

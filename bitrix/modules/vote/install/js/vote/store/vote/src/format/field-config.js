@@ -2,6 +2,8 @@ import { Type } from 'main.core';
 import { convertToNumber, isNumberOrString } from 'im.v2.model';
 import type { FieldsConfig } from 'im.v2.model';
 
+export const isVersion = (value: mixed): boolean => Number.isInteger(value) && value >= 0;
+
 export const voteFieldsConfig: FieldsConfig = [
 	{
 		fieldName: 'voteId',
@@ -30,6 +32,11 @@ export const voteFieldsConfig: FieldsConfig = [
 		checkFunction: Type.isBoolean,
 	},
 	{
+		fieldName: 'isAuthor',
+		targetFieldName: 'isAuthor',
+		checkFunction: Type.isBoolean,
+	},
+	{
 		fieldName: 'isVoted',
 		targetFieldName: 'isVoted',
 		checkFunction: Type.isBoolean,
@@ -53,6 +60,31 @@ export const voteFieldsConfig: FieldsConfig = [
 		fieldName: 'resultUrl',
 		targetFieldName: 'resultUrl',
 		checkFunction: Type.isString,
+	},
+	{
+		fieldName: 'allowOwnAnswer',
+		targetFieldName: 'allowOwnAnswer',
+		checkFunction: Type.isBoolean,
+	},
+	{
+		fieldName: 'deadline',
+		targetFieldName: 'deadline',
+		checkFunction: Type.isStringFilled,
+	},
+	{
+		fieldName: 'cycleVersion',
+		targetFieldName: 'cycleVersion',
+		checkFunction: isVersion,
+	},
+	{
+		fieldName: 'stateVersion',
+		targetFieldName: 'stateVersion',
+		checkFunction: isVersion,
+	},
+	{
+		fieldName: 'lifecycleEnabled',
+		targetFieldName: 'lifecycleEnabled',
+		checkFunction: Type.isBoolean,
 	},
 ];
 

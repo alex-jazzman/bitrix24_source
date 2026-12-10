@@ -14,7 +14,7 @@ export const CollabCardBackground = {
 		{
 			return this.$store.getters['chats/getByChatId'](this.parentChatId, true);
 		},
-		backgroundClass(): Record<string, boolean>
+		backgroundClass(): { [key: string]: boolean }
 		{
 			return { '--no-avatar': !this.parentChat.avatar };
 		},

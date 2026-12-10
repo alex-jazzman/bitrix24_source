@@ -97,6 +97,143 @@
 	padding: var(--debug-bar-spacing-sm) var(--debug-bar-spacing-sm);
 }
 
+.debug-bar-active-run,
+.debug-bar-repeat-run {
+	display: flex;
+	align-items: center;
+	gap: var(--debug-bar-spacing-sm);
+	padding: var(--debug-bar-spacing-sm) var(--debug-bar-spacing-lg);
+	border-bottom: 1px solid var(--debug-bar-border-light);
+	font-size: var(--debug-bar-font-size-base);
+}
+
+.debug-bar-active-run-title {
+	font-weight: var(--ui-font-weight-medium);
+}
+
+.debug-bar-active-run-time {
+	color: var(--debug-bar-text-secondary);
+}
+
+.debug-bar-active-run-document {
+	color: var(--ui-color-link-primary-base);
+}
+
+.debug-bar-active-run-finish {
+	margin-left: auto;
+	border: none;
+	background: transparent;
+	padding: 0;
+	cursor: pointer;
+	color: var(--ui-color-accent-main-alert);
+	font-size: inherit;
+}
+
+.debug-bar-active-run-finish + .debug-bar-active-run-finish {
+	margin-left: 0;
+}
+
+.debug-bar-active-run-finish:disabled {
+	color: var(--ui-color-design-disabled-content);
+	cursor: default;
+}
+
+.debug-bar-pending-tasks {
+	display: flex;
+	flex-direction: column;
+	gap: var(--debug-bar-spacing-sm);
+	padding: var(--debug-bar-spacing-sm) var(--debug-bar-spacing-lg);
+	border-bottom: 1px solid var(--debug-bar-border-light);
+	font-size: var(--debug-bar-font-size-base);
+}
+
+.debug-bar-pending-tasks-title {
+	font-weight: var(--ui-font-weight-medium);
+}
+
+.debug-bar-pending-tasks-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--debug-bar-spacing-sm);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.debug-bar-pending-task {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--debug-bar-spacing-sm);
+	min-width: 0;
+}
+
+.debug-bar-pending-task-title {
+	overflow-wrap: anywhere;
+}
+
+.debug-bar-pending-task-waiting {
+	color: var(--ui-color-base-2);
+}
+
+.debug-bar-pending-task-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--debug-bar-spacing-sm);
+	margin-left: auto;
+}
+
+.debug-bar-pending-task-open-form {
+	margin-left: auto;
+	border: none;
+	background: transparent;
+	padding: 0;
+	cursor: pointer;
+	color: var(--ui-color-link-primary-base);
+	font-size: inherit;
+}
+
+.debug-bar-pending-tasks-title:focus-visible,
+.debug-bar-pending-task:focus-visible,
+.debug-bar-pending-task-open-form:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.debug-bar-run-summary {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--debug-bar-spacing-sm);
+	padding: var(--debug-bar-spacing-sm) var(--debug-bar-spacing-lg);
+	border-bottom: 1px solid var(--debug-bar-border-light);
+	font-size: var(--debug-bar-font-size-base);
+}
+
+.debug-bar-run-summary-toggle {
+	border: none;
+	background: transparent;
+	padding: 0;
+	cursor: pointer;
+	color: var(--ui-color-link-primary-base);
+	font-size: inherit;
+}
+
+.debug-bar-run-summary-toggle:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.debug-bar-active-run-finish:focus-visible {
+	outline: 2px solid var(--ui-color-primary, #3399FF);
+	outline-offset: 2px;
+	border-radius: var(--debug-bar-border-radius-sm);
+}
+
+.debug-bar-content:focus:not(:focus-visible) {
+	outline: none;
+}
+
 .debug-bar-loading,
 .debug-bar-empty {
 	padding: calc(var(--debug-bar-spacing-xl) * 2) var(--debug-bar-spacing-xl);

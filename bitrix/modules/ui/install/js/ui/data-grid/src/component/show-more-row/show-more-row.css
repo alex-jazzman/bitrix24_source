@@ -1,0 +1,18 @@
+/* A row of the table to the eye, kept under the visible part of a table wider than the grid. */
+.ui-data-grid-show-more-row {
+	position: sticky;
+	left: 0;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-data-grid-viewport-width, 100%);
+	min-height: var(--ui-data-grid-row-height);
+	border-bottom: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* The button continues the rows: the last one draws no line between them. */
+.ui-data-grid-table.--before-show-more > tbody > .ui-data-grid-body-row:last-child > td {
+	border-bottom-color: transparent;
+}

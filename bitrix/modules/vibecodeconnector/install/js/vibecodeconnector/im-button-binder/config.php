@@ -9,7 +9,7 @@ use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Engine\CurrentUser;
 use Bitrix\Main\Loader;
 use Bitrix\Vibecodeconnector\Infrastructure\Integration\Main\CatalogOnboardingSpotlight;
-use Bitrix\Vibecodeconnector\Internal\Integration\Bitrix24\VibePlusCatalogRedirect;
+use Bitrix\Vibecodeconnector\Internal\Integration\Bitrix24\VibecodeAvailabilityPolicy;
 use Bitrix\Vibecodeconnector\Public\Provider\CatalogProvider;
 use Bitrix\Vibecodeconnector\Public\Service\AvailabilityService;
 use Bitrix\Vibecodeconnector\Public\Service\NewAppsBadgeAvailability;
@@ -22,7 +22,7 @@ $isCatalogAllowed = false;
 $catalogMustBeShown = false;
 $newAppsCount = 0;
 $isNewAppsBadgeAvailable = false;
-$vibePlusPromoterCode = null;
+$vibecodePromoterCode = null;
 if (Loader::includeModule('vibecodeconnector'))
 {
 	$userId = (int)CurrentUser::get()->getId();
@@ -36,21 +36,33 @@ if (Loader::includeModule('vibecodeconnector'))
 	$isCatalogAllowed = $availabilityService->isAvailableForUser($userId);
 	if ($isCatalogAllowed)
 	{
-		$vibePlusPromoterCode = (new VibePlusCatalogRedirect())->getPromoterCodeForUser($userId);
-		if ($vibePlusPromoterCode === null)
+		try
+		{
+			if ($userId > 0 && (new VibecodeAvailabilityPolicy())->getAvailability() === false)
+			{
+				$vibecodePromoterCode = 'limit_why_pay_tariff_vibe';
+			}
+		}
+		catch (\Throwable)
+		{
+			$vibecodePromoterCode = null;
+		}
+		if ($vibecodePromoterCode === null)
 		{
 			$catalogMustBeShown = (new CatalogOnboardingSpotlight($availabilityService))->mustBeShownForUser($userId);
 
-			$catalogProvider = new CatalogProvider();
-			$newAppsCount = $catalogProvider->countNewAppsForUser($previewUserId ?? $userId);
-			// the count itself feeds the catalog popup either way; the badge on the button is drawn only
-			// while the app chats do not announce the novelties instead
+			// the badge on the button is drawn only while the app chats do not announce the novelties instead;
+			// it is the only reader of the count, so without it the count is not computed
 			$isNewAppsBadgeAvailable = (new NewAppsBadgeAvailability())->isAvailable();
+			if ($isNewAppsBadgeAvailable)
+			{
+				$newAppsCount = (new CatalogProvider())->countNewAppsForUser($previewUserId ?? $userId);
+			}
 		}
 	}
 }
 
-if (!$isCatalogAllowed || $vibePlusPromoterCode !== null)
+if (!$isCatalogAllowed || $vibecodePromoterCode !== null)
 {
 	// When the catalog will not open, the binder must not be able to query it on behalf of anyone.
 	$previewUserId = null;
@@ -64,6 +76,7 @@ return [
 		'main.core.events',
 		'ui.info-helper',
 		'ui.notification',
+		'vibecodeconnector.catalog-analytics',
 		'vibecodeconnector.catalog-popup',
 	],
 	'settings' => [
@@ -72,7 +85,7 @@ return [
 		'catalog_must_be_shown' => $catalogMustBeShown,
 		'newAppsCount' => $newAppsCount,
 		'isNewAppsBadgeAvailable' => $isNewAppsBadgeAvailable,
-		'vibePlusPromoterCode' => $vibePlusPromoterCode,
+		'vibecodePromoterCode' => $vibecodePromoterCode,
 	],
 	'skip_core' => false,
 ];

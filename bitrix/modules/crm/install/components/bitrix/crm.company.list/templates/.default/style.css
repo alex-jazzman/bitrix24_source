@@ -57,3 +57,24 @@ a.bizproc_status_inprogress {
 }
 
 div.rq-multi-val-sep { margin-top: 8px; }
+
+/* the primary label of a client tab row: under the name and the description, apart from them */
+div.crm-client-summary-wrapper .crm-client-tab-primary-label { margin-top: var(--ui-space-stack-2xs2, 6px); }
+
+/* client tab panel: the "Unbind" link button with the icon "o-unlink" of ui.icon-set, sized as the icon of "Edit" */
+.ui-btn.ui-btn-icon-crm-client-tab-unlink {
+	--ui-btn-icon: var(--o-ui-icon-set__path_unlink);
+}
+
+.ui-btn.ui-btn-icon-crm-client-tab-unlink::after {
+	background-image: none;
+	background-color: #535c69;
+	-webkit-mask-image: var(--ui-btn-icon);
+	mask-image: var(--ui-btn-icon);
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+	-webkit-mask-position: center;
+	mask-position: center;
+	-webkit-mask-size: 18px;
+	mask-size: 18px;
+}

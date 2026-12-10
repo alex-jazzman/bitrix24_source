@@ -92,6 +92,20 @@
 	cursor: pointer;
 }
 
+/* The named variant is a native button. It keeps the circle of the rule above and only drops the chrome
+   the user agent adds; the background already comes from there, so the shape survives the reset. */
+button.bx-im-dialog-chat__float-button {
+	margin: 0;
+	padding: 0;
+	border: none;
+	appearance: none;
+}
+
+.bx-im-dialog-chat__float-button:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
 .bx-im-dialog-chat__scroll-button-wrapper {
 	position: absolute;
 	right: 20px;
@@ -129,6 +143,7 @@
 }
 
 .bx-im-dialog-chat__float-button_icon {
+	display: block;
 	width: 32px;
 	height: 32px;
 	background-color: var(--im-dialog-chat__icon-color_float-button);
@@ -235,27 +250,137 @@
 }
 
 .bx-im-dialog-chat__pinned_container {
+	/* the same value header.css sets on the bar; here so the slot can fold to it and from it */
+	--im-dialog-chat__header_pin_height: 50px;
+
 	font: var(--im-font-size-xs) var(--im-font-family-system);
+}
+
+/* The first pin unfolds the slot from nothing and the last one folds it back. */
+.pinned-slot-enter-active,
+.pinned-slot-leave-active {
+	overflow: hidden;
+	transition: max-height 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+}
+
+.pinned-slot-enter-from,
+.pinned-slot-leave-to {
+	max-height: 0;
+	opacity: 0;
+}
+
+.pinned-slot-enter-to,
+.pinned-slot-leave-from {
+	max-height: var(--im-dialog-chat__header_pin_height);
+	opacity: 1;
+}
+
+/* Tints the band the feed already draws behind a message (the ::before of its container): only the
+   colour moves, the message never does. */
+@keyframes pin-thread-flash {
+	0% { background-color: transparent; }
+	18% { background-color: var(--ui-color-chat-overall-tech-3); }
+	70% { background-color: var(--ui-color-chat-overall-tech-3); }
+	100% { background-color: transparent; }
+}
+
+.bx-im-dialog-chat__scope .bx-im-message-base__wrap.bx-im-dialog-chat__highlighted .bx-im-message-base__container::before {
+	opacity: 1;
+	transition: none;
+	animation: pin-thread-flash 1600ms ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pinned-slot-enter-active,
+	.pinned-slot-leave-active {
+		transition: none;
+	}
+
+	.bx-im-dialog-chat__scope .bx-im-message-base__wrap.bx-im-dialog-chat__highlighted .bx-im-message-base__container::before {
+		animation: none;
+		background-color: var(--ui-color-chat-overall-tech-3);
+	}
 }
 
 .bx-im-dialog-chat__pinned_item {
 	--im-dialog-chat__pin_max-content-width: 678px;
-	--im-dialog-chat__pin_border: rgba(82, 92, 105, 0.08);
 
 	position: relative;
-	cursor: pointer;
 	font-size: var(--im-font-size-sm);
 	color: var(--im-dialog-chat__font-color_pinned-text);
-	padding: 8px 0;
-	border-bottom: 1px solid var(--im-dialog-chat__pin_border);
+	padding: 10px 0 0;
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	width: 100%;
-	height: var(--im-dialog-chat__pin_height);
+	/* A minimum and not a fixed height: a larger line spacing grows the record instead of cutting it. */
+	min-height: var(--im-dialog-chat__pin_height);
 }
 
-.bx-im-dialog-chat__pinned_item:last-of-type {
-	border-bottom: none;
+.bx-im-dialog-chat__pinned_item_content {
+	padding-bottom: 10px;
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+/* The date is pushed right by a margin of its own: `space-between` would spread the three apart. */
+.bx-im-dialog-chat__pinned_item_head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.bx-im-dialog-chat__pinned_item_head > .bx-im-dialog-chat__pinned_item_date {
+	margin-left: auto;
+	flex-shrink: 0;
+	white-space: nowrap;
+	transition:
+		opacity 120ms ease,
+		transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bx-im-dialog-chat__pinned_item_head > .bx-im-dialog-chat__pinned_item_user {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bx-im-dialog-chat__pinned_item_mark {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-shrink: 0;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.bx-im-dialog-chat__pinned_item_mark_label,
+.bx-im-dialog-chat__pinned_item_you {
+	color: var(--ui-color-base-3);
+	white-space: nowrap;
+}
+
+.bx-im-dialog-chat__pinned_item_you {
+	font-weight: var(--im-font-weight-normal);
+}
+
+/*
+ * What goes to the message. A button of its own and not the record itself: the record also carries
+ * the control that takes the mark off, and a button inside a button is not allowed.
+ */
+.bx-im-dialog-chat__pinned_item_link {
+	display: flex;
+	align-items: center;
+	align-self: stretch;
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
 }
 
 .bx-im-dialog-chat__pinned_item .bx-im-legacy-avatar__container,
@@ -278,93 +403,616 @@
 	margin-bottom: 1px;
 }
 
+/* The cutting is the utility class `--line-clamp-2` on the node: no `white-space` here, it would
+   hold the text to one line whatever the class says. */
 .bx-im-dialog-chat__pinned_item_text {
-	display: block;
 	color: var(--im-dialog-chat__font-color_pinned-message-text);
 	font-weight: var(--im-font-weight-normal);
 	font-size: var(--im-font-size-xs);
-	line-height: 15px;
+	line-height: 17px;
 	max-width: var(--im-dialog-chat__pin_max-content-width);
 	margin-right: 18px;
 }
 
+.bx-im-dialog-chat__pinned_item {
+	background-color: transparent;
+	transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bx-im-dialog-chat__pinned_item:hover,
+.bx-im-dialog-chat__pinned_item:focus-within {
+	background-color: var(--ui-color-bg-content-secondary);
+}
+
+/* Under the pointer the date leaves with a short shift, so the right of the record is left to the
+   unpin control alone. By opacity and a shift and not by taking the date out of the flow: the row
+   of the name would stretch into the freed space. */
+.bx-im-dialog-chat__pinned_item:hover .bx-im-dialog-chat__pinned_item_date,
+.bx-im-dialog-chat__pinned_item:focus-within .bx-im-dialog-chat__pinned_item_date {
+	opacity: 0;
+	transform: translateX(-8px);
+}
+
+/* The unpin control lies over the record and not in its row: in the row it would take 42px off the
+   body and shorten the rule drawn along its bottom. The room for it is freed by the date, which
+   leaves under the pointer anyway. */
 .bx-im-dialog-chat__pinned_icon-item-unpin {
+	position: absolute;
+	top: 10px;
+	right: 18px;
 	width: 24px;
 	height: 24px;
+	padding: 0;
 	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' viewBox='0 0 24 24'%3E%3Cpath fill='%23a7a7a7' fill-rule='evenodd' d='m15.958 9.107-1.816 2.387 1 1 1.444-1.9.153.153c.687.69 1.778.616 2.434-.04.655-.657.731-1.747.046-2.436l-3.5-3.506-.013-.014c-.692-.656-1.757-.57-2.4.075s-.73 1.708-.077 2.401l.014.015.152.151-1.9 1.453.998 1L14.88 8.02a.7.7 0 0 0 .07-1.05l-.705-.708c-.08-.09-.107-.288.053-.448.159-.16.352-.131.441-.052l3.489 3.496c.086.087.122.291-.044.457s-.367.128-.452.043l-.72-.722a.7.7 0 0 0-1.053.07M9.39 10.455 6.358 7.422a.7.7 0 1 1 .99-.99l9.604 9.604a.7.7 0 1 1-.99.99l-2.424-2.425-.678.89.272.273.02.02c.639.695.549 1.749-.089 2.388-.638.64-1.692.73-2.386.089l-.02-.02-1.953-1.955-3.208 3.208a.7.7 0 0 1-.99-.99l3.21-3.21-.27-.272-1.683-1.686-.014-.015c-.653-.693-.567-1.757.076-2.401.643-.645 1.708-.731 2.4-.075l.014.014.27.27zm3.148 3.147-1.162 1.528a.7.7 0 0 0 .061.918l.69.691c.077.092.101.287-.056.444-.156.157-.347.132-.438.056L9.93 15.534l-1.494-1.5-1.673-1.677c-.08-.091-.108-.288.052-.448.159-.16.352-.131.441-.052l.694.695a.7.7 0 0 0 .92.062l1.519-1.16z' clip-rule='evenodd'/%3E%3C/svg%3E");
 	background-color: transparent;
 	cursor: pointer;
 	border: none;
-	visibility: hidden;
+	/* `opacity` and not `visibility`: a hidden control drops out of the tab order, and the keyboard
+	   has no other way to it inside the panel. Clicks are kept off it by `pointer-events`. */
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 150ms ease;
 }
 
-.bx-im-dialog-chat__pinned_item:hover .bx-im-dialog-chat__pinned_icon-item-unpin {
-	visibility: visible;
+.bx-im-dialog-chat__pinned_item:hover .bx-im-dialog-chat__pinned_icon-item-unpin,
+.bx-im-dialog-chat__pinned_item:focus-within .bx-im-dialog-chat__pinned_icon-item-unpin {
+	opacity: 1;
+	pointer-events: auto;
 }
 
-.pinned-list-enter-active,
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-dialog-chat__pinned_icon-item-unpin {
+		transition: none;
+	}
+}
+
+/*
+ * The record fills the scrolling body of the panel to the last pixel on the right, so a ring drawn
+ * around it would be cut off there: it goes inside the bounds instead, and the shared
+ * .--focus-visible rule cannot be reused (as in search-item-layout.css).
+ */
+.bx-im-dialog-chat__pinned_item_link:focus-visible,
+.bx-im-dialog-chat__pinned_icon-item-unpin:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+/* The slot clips the panel, so this is a slide and never a fade. */
+.pinned-list-enter-active {
+	transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .pinned-list-leave-active {
-	transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out;
+	transition: transform 220ms cubic-bezier(0.4, 0, 1, 1);
 }
+
 .pinned-list-enter-from,
 .pinned-list-leave-to {
-	opacity: 0;
-	transform: translateY(-20px);
+	transform: translateY(-100%);
 }
+
 .pinned-list-enter-to,
 .pinned-list-leave-from {
-	opacity: 1;
 	transform: translateY(0);
 }
 
-.bx-im-dialog-chat__pinned_list {
-	--im-dialog-chat__pin_height: 48px;
-	--im-dialog-chat__pin_visible_amount: 3;
-	--im-dialog-chat__pin_scrollbar: #f6f7f8;
-	--im-dialog-chat__pin_scrollbar_thumb: rgba(82, 92, 105, .3);
-
-	position: absolute;
-	width: 100%;
-	left: 0;
-	top: var(--im-dialog-chat__header_pin_height);
-	padding: 0 15px;
-	flex-shrink: 0;
-	max-height: calc(
-		var(--im-dialog-chat__pin_height) * var(--im-dialog-chat__pin_visible_amount)
-	);
-	overflow-y: auto;
-	z-index: 110;
-	background-color: var(--im-dialog-chat__background-color_pinned);
+@media (prefers-reduced-motion: reduce) {
+	.pinned-list-enter-active,
+	.pinned-list-leave-active {
+		transition: none;
+	}
 }
 
-.bx-im-dialog-chat__pinned_list::-webkit-scrollbar {
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-dialog-chat__pinned_list_body {
+		transition: none;
+	}
+}
+
+.bx-im-dialog-chat__pinned_list {
+	/* The least height of one record, and with it the height of the panel, which counts itself in
+	   records. It follows the number of preview lines. A record that grew past it is not cut off:
+	   `min-height` in pinned-messages.css lets it take the height it needs. */
+	--im-dialog-chat__pin_height: 63px;
+	/* Bounds the fold of a record, so one that comes or goes is never cut off halfway. */
+	--im-dialog-chat__pin_cell_max-height: 80px;
+	--im-dialog-chat__pin_visible_amount: 8;
+	--im-dialog-chat__pin_viewport-limit: 60vh;
+	/* A fifth off the room the records and the screen would give: 15%, then 5% of what was left. */
+	--im-dialog-chat__pin_list_squeeze: 0.8075;
+	/* How much shorter the header gets in compact; the same 32px guard the fold as
+	   `HEADER_COMPACT_GAIN` in list.js. The body takes exactly what the header gave up. */
+	--im-dialog-chat__pin_header-gain: 0px;
+	--im-dialog-chat__pin_scrollbar: var(--ui-color-base-7);
+	--im-dialog-chat__pin_scrollbar_thumb: var(--ui-color-base-5);
+
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	padding: 0 15px;
+	max-height: calc(
+		var(--im-dialog-chat__pin_viewport-limit) * var(--im-dialog-chat__pin_list_squeeze)
+		+ var(--im-dialog-chat__pin_header-gain)
+	);
+	background-color: var(--im-dialog-chat__background-color_pinned);
+	pointer-events: auto;
+	/* the blur token is a filter and not a length, so its 17px are written out */
+	border-bottom: 1px solid var(--ui-color-divider-default);
+	box-shadow:
+		var(--ui-box-shadow-popup-default-x)
+		var(--ui-box-shadow-popup-default-y)
+		17px
+		var(--ui-box-shadow-popup-default-spread)
+		var(--ui-box-shadow-popup-default-color);
+}
+
+/* Lies under the panel and over the feed: a press past the panel closes the list. */
+.bx-im-dialog-chat__pinned_list_catcher {
+	position: fixed;
+	inset: 0;
+	z-index: 109;
+}
+
+.bx-im-dialog-chat__pinned_list_slot {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	right: 0;
+	z-index: 110;
+	overflow: hidden;
+	padding-bottom: var(--ui-space-inset-2xl);
+	pointer-events: none;
+}
+
+.bx-im-dialog-chat__pinned_filters {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 0 var(--ui-space-inset-xs);
+}
+
+/* A chip is an inline element of the design system: in the row it must not stretch. */
+.bx-im-dialog-chat__pinned_filters .ui-chip {
+	flex: 0 0 auto;
+}
+
+.bx-im-dialog-chat__pinned_items {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+/* Above the body and therefore out of the scroll: the field stays in place while the list moves. */
+.bx-im-dialog-chat__pinned_search {
+	flex: 0 0 auto;
+	padding: var(--ui-space-inset-xs) 0;
+}
+
+/* The scroll sits on the body, so the title and the field stay out of it. On a short screen the
+   viewport limit wins over the record count, hence the shrinking flex child. */
+.bx-im-dialog-chat__pinned_list_body {
+	flex: 1 1 auto;
+	min-height: 0;
+	max-height: calc(
+		var(--im-dialog-chat__pin_height) * var(--im-dialog-chat__pin_visible_amount)
+		* var(--im-dialog-chat__pin_list_squeeze)
+		+ var(--im-dialog-chat__pin_header-gain)
+	);
+	transition: max-height 260ms cubic-bezier(0.22, 1, 0.36, 1);
+	overflow-y: auto;
+	/* The scroll stops here and is not passed on to the feed under the panel. */
+	overscroll-behavior: contain;
+}
+
+.bx-im-dialog-chat__pinned_list_body::-webkit-scrollbar {
 	width: 4px;
 	background-color: var(--im-dialog-chat__pin_scrollbar);
 }
 
-.bx-im-dialog-chat__pinned_list::-webkit-scrollbar-thumb {
+.bx-im-dialog-chat__pinned_list_body::-webkit-scrollbar-thumb {
 	background-color: var(--im-dialog-chat__pin_scrollbar_thumb) !important;
 }
 
-.bx-im-dialog-chat__pinned_list:hover::-webkit-scrollbar-thumb {
+.bx-im-dialog-chat__pinned_list_body:hover::-webkit-scrollbar-thumb {
 	background-color: var(--im-dialog-chat__pin_scrollbar_thumb) !important;
+}
+
+.bx-im-dialog-chat__pinned_list_empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-xl) 0;
+	text-align: center;
+}
+
+.bx-im-dialog-chat__pinned_list_empty_image {
+	flex-shrink: 0;
+	width: 82px;
+	height: 82px;
+	background: url("images/components/pinned/list/css/images/empty-search.webp") center / contain no-repeat;
+}
+
+/* The parts come in one after the other, so the empty state reads as one move and not as three
+   things blinking on at once. */
+@keyframes pin-empty-image-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px) scale(0.88);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes pin-empty-line-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.bx-im-dialog-chat__pinned_list_empty > * {
+	animation: pin-empty-line-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bx-im-dialog-chat__pinned_list_empty > .bx-im-dialog-chat__pinned_list_empty_image {
+	animation: pin-empty-image-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	transform-origin: center bottom;
+}
+
+.bx-im-dialog-chat__pinned_list_empty > *:nth-child(2) {
+	animation-delay: 110ms;
+}
+
+.bx-im-dialog-chat__pinned_list_empty > *:nth-child(3) {
+	animation-delay: 170ms;
+}
+
+.bx-im-dialog-chat__pinned_list_empty > *:nth-child(4) {
+	animation-delay: 230ms;
+}
+
+.bx-im-dialog-chat__pinned_list_empty_text {
+	display: block;
+	margin-bottom: var(--ui-space-stack-2xs);
+	color: var(--ui-color-base-3);
+}
+
+/* The insets of the panel are carried by its parts and no longer by the panel itself. */
+.bx-im-dialog-chat__pinned_list {
+	padding: 0;
+}
+
+.bx-im-dialog-chat__pinned_search {
+	padding: 4px 18px;
+}
+
+/* The header already carries the 18px inset of the panel, so the row adds none of its own: the
+   chips would otherwise stand off the left edge of the name above them. */
+.bx-im-dialog-chat__pinned_filters {
+	gap: 8px;
+	padding: var(--ui-space-inset-2xs2) 0 0;
+}
+
+.bx-im-dialog-chat__pinned_item {
+	padding: 10px 18px 0;
+	align-items: flex-start;
+}
+
+.bx-im-dialog-chat__pinned_item_link {
+	gap: 12px;
+	/* The body stretches to the whole height of the record and not only under its own text: the rule
+	   is drawn along the bottom of the body, while the record holds a least height of its own, so an
+	   unstretched body would leave the rule above the bottom edge of the hover band. */
+	align-items: stretch;
+}
+
+.bx-im-dialog-chat__pinned_item .bx-im-legacy-avatar__container,
+.bx-im-dialog-chat__pinned_item .bx-im-base-ui-avatar__container {
+	width: 40px;
+	height: 40px;
+	margin-right: 0;
+	flex-shrink: 0;
+	/* The stretch went to the body and not to the avatar: it stays at the top edge of the record. */
+	align-self: flex-start;
+}
+
+.bx-im-dialog-chat__pinned_item_content {
+	gap: 2px;
+	padding-bottom: 10px;
+}
+
+.bx-im-dialog-chat__pinned_item_head {
+	gap: 10px;
+	align-items: center;
+}
+
+.bx-im-dialog-chat__pinned_item_user {
+	margin-bottom: 0;
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--im-font-weight-medium);
+	line-height: 19px;
+	color: var(--ui-color-base-1);
+}
+
+.bx-im-dialog-chat__pinned_item_you {
+	font-size: var(--ui-font-size-md);
+	line-height: 19px;
+	color: var(--ui-color-base-3);
+}
+
+/* The weight is written out because the same mark rides in the pin bar, where it would otherwise
+   inherit the semi-bold of the bar. */
+.bx-im-dialog-chat__pinned_item_mark_label {
+	font-size: var(--ui-font-size-sm);
+	font-weight: var(--im-font-weight-normal);
+	line-height: 19px;
+	color: var(--ui-color-base-3);
+}
+
+.bx-im-dialog-chat__pinned_item_date {
+	font-size: var(--ui-font-size-xs);
+	color: var(--ui-color-base-4);
+}
+
+.bx-im-dialog-chat__pinned_item_text {
+	font-size: var(--ui-font-size-sm);
+	line-height: 17px;
+	color: var(--ui-color-base-3);
+}
+
+/* The panel hangs off the bottom of the header as it actually stands, not off a constant. */
+.bx-im-dialog-chat__pinned_container {
+	position: relative;
+}
+
+/*
+ * This plain-class override loses to header.css's own "height: <fixed>" on source order alone -
+ * same specificity, header.css lands later in the bundle. The ":has" rule below repeats "auto" at
+ * higher specificity so it actually wins for the state that needs it.
+ */
+.bx-im-dialog-chat__pinned_header {
+	height: auto;
+	min-height: var(--im-dialog-chat__header_pin_height);
+}
+
+/* The rule under the bar is needed only while the bar is folded. It is dropped whole and not only
+   in colour: a transparent border still adds its pixel to the gap down to the first record. */
+.bx-im-dialog-chat__pinned_header:has(.bx-im-dialog-chat__pin-header_list) {
+	height: auto;
+	/* The 52px of the folded pin bar do not apply to the open header: in compact it is as short as
+	   its one row, and the panel follows it up. */
+	min-height: 0;
+	padding: var(--ui-space-inset-xs) 18px var(--ui-space-inset-2xs2);
+	border-bottom: none;
+}
+
+/* Compact with the field in the row of the header: 6px over and under it, 46px in all. In the other
+   states the top is 8px - there the row is taken by the name and not by the field. */
+.bx-im-dialog-chat__pinned_header:has(.bx-im-dialog-chat__pin-header_list.--inline) {
+	padding-top: var(--ui-space-inset-2xs2);
+}
+
+/* The top inset moves with the row of the field (8 <-> 6), or the header gives up its 2px by a jump. */
+.bx-im-dialog-chat__pinned_header:has(.bx-im-dialog-chat__pin-header_list) {
+	transition: padding-top 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The edges of the list lie over the body and only the body scrolls under them. */
+.bx-im-dialog-chat__pinned_list_area {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.bx-im-dialog-chat__pinned_list_body {
+	padding-bottom: var(--ui-space-inset-md);
+}
+
+/* The row the header gave up goes to the body, so the whole block keeps its height. */
+.bx-im-dialog-chat__pinned_list.--compact {
+	--im-dialog-chat__pin_header-gain: 32px;
+}
+
+.bx-im-dialog-chat__pinned_list_edge {
+	--im-dialog-chat__pin_edge-color: var(--im-dialog-chat__background-color_pinned);
+
+	position: absolute;
+	left: 0;
+	right: 0;
+	z-index: 2;
+	pointer-events: none;
+}
+
+/* The stops ease out, so the panel colour holds longer under the chips. On screen only while the
+   body is scrolled. */
+.bx-im-dialog-chat__pinned_list_edge.--top {
+	top: 0;
+	height: 11px;
+	opacity: 0;
+	transition: opacity 320ms ease;
+	background: linear-gradient(
+		to bottom,
+		var(--im-dialog-chat__pin_edge-color) 0%,
+		color-mix(in srgb, var(--im-dialog-chat__pin_edge-color) 82%, transparent) 25%,
+		color-mix(in srgb, var(--im-dialog-chat__pin_edge-color) 52%, transparent) 50%,
+		color-mix(in srgb, var(--im-dialog-chat__pin_edge-color) 20%, transparent) 75%,
+		transparent 100%
+	);
+}
+
+.bx-im-dialog-chat__pinned_list_edge.--top.--on {
+	opacity: 0.92;
+}
+
+/*
+ * The blur is the height of the veil, with no mask and no transition: a mask over backdrop-filter
+ * gives a hard edge in Chrome, and a blur shorter than the veil reads as a white line over a photo.
+ */
+.bx-im-dialog-chat__pinned_list_edge.--blur {
+	top: 0;
+	height: 11px;
+	-webkit-backdrop-filter: blur(1px);
+	backdrop-filter: blur(1px);
+}
+
+.bx-im-dialog-chat__pinned_list_edge.--bottom {
+	bottom: 0;
+	height: 32px;
+	background: linear-gradient(to bottom, transparent, var(--im-dialog-chat__pin_edge-color));
+}
+
+@keyframes pin-list-swap-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.bx-im-dialog-chat__pinned_list_swap {
+	animation: pin-list-swap-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bx-im-dialog-chat__pinned_list_empty-filter {
+	padding: var(--ui-space-inset-2xs2) 18px var(--ui-space-inset-xs2);
+	font-size: var(--ui-font-size-sm);
+	line-height: 17px;
+	color: var(--ui-color-base-4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-dialog-chat__pinned_list_swap {
+		animation: none;
+	}
+}
+
+/* A record folds up as it goes and unfolds as it comes back, and the neighbours slide to their new
+   place instead of jumping to it. */
+@keyframes pin-cell-enter {
+	from {
+		max-height: 0;
+		/* The top inset folds with the record: `max-height` does not squeeze it, so the last 10px of
+		   the band would otherwise go by a step. */
+		padding-top: 0;
+		opacity: 0;
+	}
+
+	to {
+		max-height: var(--im-dialog-chat__pin_cell_max-height);
+		padding-top: 10px;
+		opacity: 1;
+	}
+}
+
+@keyframes pin-cell-out {
+	from {
+		max-height: var(--im-dialog-chat__pin_cell_max-height);
+		padding-top: 10px;
+		opacity: 1;
+	}
+
+	to {
+		max-height: 0;
+		padding-top: 0;
+		opacity: 0;
+	}
+}
+
+/*
+ * The least height of a record is dropped for the enter and the leave: `min-height` always wins
+ * over `max-height`, so with it standing the record would not fold at all.
+ */
+.pin-cell-enter-active {
+	overflow: hidden;
+	min-height: 0;
+	animation: pin-cell-enter 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pin-cell-leave-active {
+	overflow: hidden;
+	min-height: 0;
+	pointer-events: none;
+	animation: pin-cell-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* The modifier goes on with the update that changed the records and stays on until the move is
+   over. Vue measures every rendered cell over again whenever it finds a live transform here, and an
+   update that moved nothing must not be charged for that. */
+.bx-im-dialog-chat__pinned_items.--move-on .pin-cell-move {
+	transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* An update that swaps the list whole - a query narrowing a large set, a window added by the scroll
+   - is drawn without the fold. Folding changes the height of every record on every frame, so the
+   list is laid out again from the first cell to the last one, those far beyond the viewport
+   included; the records of such an update belong to no gesture of the reader anyway. */
+.bx-im-dialog-chat__pinned_items.--bulk .pin-cell-enter-active {
+	animation: none;
+}
+
+.bx-im-dialog-chat__pinned_items.--bulk .pin-cell-leave-active {
+	animation: none;
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-dialog-chat__pinned_list_empty > * {
+		animation: none;
+	}
+
+	.pin-cell-enter-active,
+	.pin-cell-leave-active {
+		animation: none;
+	}
+
+	.pin-cell-leave-active {
+		display: none;
+	}
+
+	.bx-im-dialog-chat__pinned_items.--move-on .pin-cell-move {
+		transition: none;
+	}
 }
 
 .bx-im-dialog-chat__pinned_header {
-	--im-dialog-chat__header_pin_height: 52px;
+	/* 1 + 4 + 40 + 4 + 1: the rules, the insets and the right button */
+	--im-dialog-chat__header_pin_height: 50px;
 
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	gap: var(--ui-space-inset-xs);
+	box-sizing: border-box;
+	/* Without a position of its own the z-index below does not work at all, and the catcher of the
+	   click past the panel lands over the header - the loupe would close the list instead of opening
+	   the search. */
+	position: relative;
 	top: 0;
 	background-color: var(--im-dialog-chat__background-color_pinned);
 	font-size: var(--im-font-size-md);
 	color: var(--im-dialog-chat__font-color_pinned-title);
 	font-weight: var(--im-font-weight-semi-bold);
-	padding: 6px 18px;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-sm) var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
 	height: var(--im-dialog-chat__header_pin_height);
-	border-top: 1px solid var(--im-dialog-chat__background-color_pinned-separator);
-	border-bottom: 1px solid var(--im-dialog-chat__background-color_pinned-separator);
+	border-top: 1px solid var(--ui-color-divider-default);
+	border-bottom: 1px solid var(--ui-color-divider-default);
 	z-index: 111;
 }
 
@@ -378,10 +1026,11 @@
 	visibility: visible;
 }
 
+/* The row spaces itself by the spacer, so the gap is what keeps the count off the last letter. */
 .bx-im-dialog-chat__pin-header_opened {
 	display: flex;
-	justify-content: space-between;
 	align-items: center;
+	gap: 6px;
 	width: 100%;
 	font-size: var(--ui-font-size-xl);
 	color: var(--im-dialog-chat__font-color_pinned-text);
@@ -391,82 +1040,552 @@
 .bx-im-dialog-chat__pin-header_counter-total {
 	color: var(--im-dialog-chat__font-color_pinned-info);
 }
-.bx-im-dialog-chat__pin-header {
+
+.bx-im-dialog-chat__pin-header_spacer {
+	flex: 1 1 auto;
+}
+
+/* Set apart by colour alone: the weight comes from the same `accent` of the component, and a rule
+   of our own would lose to the typography of the design system. */
+.bx-im-dialog-chat__pin-header_counter-total {
+	color: var(--ui-color-base-4);
+}
+
+.bx-im-dialog-chat__pin-header_icon-button {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: none;
+	background: none;
+	cursor: pointer;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.bx-im-dialog-chat__pin-header_list {
+	display: flex;
+	flex-direction: column;
 	width: 100%;
 }
 
-.bx-im-dialog-chat__pin-header_wrapper {
-	flex: 1;
-	cursor: pointer;
+.bx-im-dialog-chat__pin-header_top {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+}
+
+/* 6px over the field and 4px under it, 44px in all with the M field of 34; the horizontal 18px are
+   carried by the header. The height is written out because only such a height can be transitioned. */
+.bx-im-dialog-chat__pin-header_search-row {
+	display: flex;
+	/* The field is held to the bottom edge of the row, so it comes out from under the name by one
+	   edge while the row unfolds. At the final height of 44 the place is the same as centred. */
+	align-items: flex-end;
+	box-sizing: border-box;
+	height: 44px;
+	padding: var(--ui-space-inset-2xs2) 0 var(--ui-space-inset-2xs);
 	overflow: hidden;
+	transition:
+		height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding-top 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding-bottom 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pin-search-row-enter-active,
+.pin-search-row-leave-active {
+	transition:
+		height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding-top 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding-bottom 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 160ms ease;
+}
+
+/* The focus arrives in the same frame as the row, and the design system changes the border colour
+   by a step: without the transition the border flashes grey before turning blue. */
+.bx-im-dialog-chat__pin-header_search-row .ui-system-input-container {
+	transition: border-color 150ms ease-in-out;
+}
+
+.bx-im-dialog-chat__pin-header_opened .bx-im-dialog-chat__pinned_search,
+.bx-im-dialog-chat__pin-header_search-row .bx-im-dialog-chat__pinned_search {
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 0;
+}
+
+.bx-im-dialog-chat__pin-header_icon-button.--active {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.bx-im-dialog-chat__pinned_item_match {
+	background-color: var(--ui-color-accent-soft-blue-2);
+	color: inherit;
+	border-radius: 2px;
+	padding: 0 1px;
+}
+
+.bx-im-dialog-chat__pinned_list_empty_image {
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+/* The field comes into the row of the name. Only the direction of the wrapper changes: the field
+   must never be built anew, the focus would leave with the old node. */
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_top {
+	flex-direction: row-reverse;
+	align-items: center;
+	gap: var(--ui-space-inset-xs);
+}
+
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_opened {
+	width: auto;
+	flex: 0 0 auto;
+}
+
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_search-row {
+	flex: 1 1 auto;
+	min-width: 0;
+	/* In the row of the header the row of the field is the field itself: 34px and no insets. The
+	   move between the two places rides the same height transition as the appearance. */
+	height: 34px;
+	padding: 0;
+}
+
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_spacer {
+	display: none;
+}
+
+/*
+ * Zero height at the enter and the leave of the row of the field. Two classes and a place after
+ * the `--inline` rule: that rule carries the same specificity and a height of its own, and would
+ * otherwise win over this zero.
+ */
+.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pin-header_search-row.pin-search-row-enter-from,
+.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pin-header_search-row.pin-search-row-leave-to {
+	height: 0;
+	padding-top: 0;
+	padding-bottom: 0;
+	/* The field comes out of transparency and goes back into it: on closing it loses the focus
+	   before it folds, and its border would turn from blue to grey in plain sight. */
+	opacity: 0;
+}
+
+/*
+ * In the row of the header the unfold starts at the height of the button row and not at zero: its
+ * first 24px are held by the buttons anyway, so only the growth past them reaches the height of
+ * the header.
+ */
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_search-row.pin-search-row-enter-from,
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_search-row.pin-search-row-leave-to {
+	height: 24px;
+}
+
+.bx-im-dialog-chat__pin-header_name {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	transform-origin: left center;
+	transition: opacity 180ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bx-im-dialog-chat__pin-header_name.--hidden {
+	opacity: 0;
+	transform: translateY(-8px) scale(0.92);
+	pointer-events: none;
+}
+
+/*
+ * Compact with the field in the row of the header: the name is already dissolved by `--hidden`,
+ * but its node stays in the layout while Vue plays the leave out and holds the width of the row.
+ * It is taken out of the layout whole and not shrunk - there is nothing left here to animate.
+ */
+.bx-im-dialog-chat__pin-header_list.--inline .bx-im-dialog-chat__pin-header_name {
+	display: none;
+}
+
+.pin-header-title-enter-active,
+.pin-header-title-leave-active {
+	transition: opacity 160ms ease, transform 160ms ease;
+}
+
+/* The chips fold their row by its height: dropped at once it would pull the records up in the same
+   frame as the row of the field pushes them down. */
+.pin-header-chips-enter-active,
+.pin-header-chips-leave-active {
+	transition:
+		height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding-top 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 160ms ease,
+		transform 160ms ease;
+	overflow: hidden;
+}
+
+.pin-header-title-enter-from,
+.pin-header-title-leave-to {
+	opacity: 0;
+	transform: translateY(-6px);
+}
+
+.pin-header-chips-enter-from,
+.pin-header-chips-leave-to {
+	opacity: 0;
+	transform: translateY(8px);
+}
+
+/* The base rule in list/css/list.css wins on source order, hence the address of two classes here.
+   The height is written out with the inset counted in: only then can it be transitioned. */
+.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pinned_filters {
+	position: relative;
+	z-index: 1;
+	box-sizing: border-box;
+	height: 32px;
+	margin-top: 0;
+	padding: var(--ui-space-inset-xs) 0 0;
+	/* In compact the row lies over the row of the name: only the chips catch the press. */
+	pointer-events: none;
+	transition:
+		height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding-top 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		margin-top 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bx-im-dialog-chat__pinned_filters_chips {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	pointer-events: auto;
+	transform-origin: left top;
+}
+
+/* The chip inherits its weight, and the header of the bar declares semi-bold over its whole block. */
+.bx-im-dialog-chat__pinned_filters .ui-chip-text {
+	font-weight: var(--im-font-weight-normal);
+}
+
+.bx-im-dialog-chat__pin-header_list.--with-field-row .bx-im-dialog-chat__pinned_filters {
+	height: 24px;
+	padding-top: 0;
+}
+
+.bx-im-dialog-chat__pin-header_list.--compact .bx-im-dialog-chat__pinned_filters {
+	height: 28px;
+}
+
+.bx-im-dialog-chat__pin-header_list.--compact .bx-im-dialog-chat__pinned_filters_chips {
+	gap: 6px;
+}
+
+/* Raised: the row lies over the 24px row of the name. */
+.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pinned_filters.--raised {
+	height: 24px;
+	margin-top: -24px;
+	padding-top: 2px;
+}
+
+/*
+ * Zero height at the enter and the leave of the row of the chips. Two classes and a place after
+ * the states of the row (--with-field-row, --compact, --raised): they carry the same specificity,
+ * and a height declared above would win over this zero.
+ */
+.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pinned_filters.pin-header-chips-enter-from,
+.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pinned_filters.pin-header-chips-leave-to {
+	height: 0;
+	padding-top: 0;
+}
+
+/*
+ * Compact: the row of the chips lies over the row of the header (24px against a margin-top of -24,
+ * so zero in the flow), and its enter and leave change no height at all. `--raised` is off by then,
+ * so the state is held by the compact class instead.
+ */
+.bx-im-dialog-chat__pin-header_list.--compact .bx-im-dialog-chat__pinned_filters.pin-header-chips-enter-from,
+.bx-im-dialog-chat__pin-header_list.--compact .bx-im-dialog-chat__pinned_filters.pin-header-chips-enter-active,
+.bx-im-dialog-chat__pin-header_list.--compact .bx-im-dialog-chat__pinned_filters.pin-header-chips-leave-active,
+.bx-im-dialog-chat__pin-header_list.--compact .bx-im-dialog-chat__pinned_filters.pin-header-chips-leave-to {
+	height: 24px;
+	margin-top: -24px;
+	padding-top: 2px;
+}
+
+/* S <-> XS is an honest step of the design system; the keyframe only smooths the jump between them. */
+@keyframes pin-chips-to-xs {
+	from { transform: scale(1.2); }
+	to { transform: scale(1); }
+}
+
+@keyframes pin-chips-to-s {
+	from { transform: scale(0.8333); }
+	to { transform: scale(1); }
+}
+
+.bx-im-dialog-chat__pinned_filters_chips.--to-xs {
+	animation: pin-chips-to-xs 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bx-im-dialog-chat__pinned_filters_chips.--to-s {
+	animation: pin-chips-to-s 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pin-search-row-enter-active,
+	.pin-search-row-leave-active,
+	.pin-header-chips-enter-active,
+	.pin-header-chips-leave-active,
+	.bx-im-dialog-chat__pin-header_search-row,
+	.bx-im-dialog-chat__pin-header_name,
+	.bx-im-dialog-chat__pin-header_list .bx-im-dialog-chat__pinned_filters {
+		transition: none;
+	}
+
+	.bx-im-dialog-chat__pinned_filters_chips.--to-xs,
+	.bx-im-dialog-chat__pinned_filters_chips.--to-s {
+		animation: none;
+	}
+}
+
+.bx-im-dialog-chat__pin-header {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inset-xs);
+	width: 100%;
+	min-width: 0;
+}
+
+/* A button and not the row with a click on it: the keyboard has no other way to the message. */
+.bx-im-dialog-chat__pin-header_wrapper {
+	display: block;
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	appearance: none;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+/*
+ * The button takes up the whole height of the header row, so a ring drawn around it would run over
+ * the borders of the row: it goes inside the bounds instead (as in css/pinned-messages.css).
+ */
+.bx-im-dialog-chat__pin-header_wrapper:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
 }
 
 .bx-im-dialog-chat__pin-header_controls {
 	display: flex;
 	align-items: center;
+	flex: 0 0 auto;
+}
+
+.bx-im-dialog-chat__pin-header_body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-inset-3xs);
+	min-width: 0;
+	animation: pin-swap-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pin-swap-in {
+	from {
+		opacity: 0;
+		transform: translateY(5px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.bx-im-dialog-chat__pin-header_title-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inset-2xs2);
+	min-width: 0;
+	height: 17px;
 }
 
 .bx-im-dialog-chat__pin-header_title {
-	font-size: var(--im-font-size-sm);
-	color: var(--im-dialog-chat__font-color_pinned-title);
-	line-height: 16px;
+	font-size: var(--ui-font-size-sm);
+	line-height: 17px;
+	font-weight: var(--im-font-weight-medium);
+	color: var(--ui-color-accent-main-primary);
+	white-space: nowrap;
+}
+
+.bx-im-dialog-chat__pin-header_title-row .bx-im-dialog-chat__pinned_item_mark_label {
+	line-height: 17px;
 }
 
 .bx-im-dialog-chat__pin-header_content {
 	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inset-3xs);
+	min-width: 0;
+	height: 17px;
 }
 
 .bx-im-dialog-chat__pin-header_user {
-	color: var(--im-dialog-chat__font-color_pinned-author);
-	font-weight: var(--im-font-weight-medium);
-	font-size: var(--im-font-size-sm);
-	line-height: 18px;
-	margin-right: 2px;
+	flex: 0 0 auto;
+	font-size: var(--ui-font-size-sm);
+	line-height: 17px;
+	font-weight: var(--im-font-weight-normal);
+	color: var(--ui-color-base-3);
 	white-space: nowrap;
+	transition: color 150ms ease;
+}
+
+.bx-im-dialog-chat__pin-header_preview {
+	display: flex;
+	align-items: center;
+	flex: 1 1 auto;
+	min-width: 0;
+	margin-right: var(--ui-space-inset-xs);
 }
 
 .bx-im-dialog-chat__pin-header_text {
-	display: block;
-	color: var(--im-dialog-chat__font-color_pinned-text);
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-sm);
+	line-height: 17px;
 	font-weight: var(--im-font-weight-normal);
-	font-size: var(--im-font-size-sm);
-	line-height: 18px;
-	margin-right: 18px;
+	color: var(--ui-color-base-1);
+	transition: color 150ms ease;
 }
 
-.bx-im-dialog-chat__pinned_counter_control {
-	--im-dialog-chat__pin_button_border: #f7f7f7;
+.bx-im-dialog-chat__pin-header_ellipsis {
+	flex: 0 0 auto;
+	font-size: var(--ui-font-size-sm);
+	line-height: 17px;
+	color: var(--ui-color-base-1);
+	transition: color 150ms ease;
+}
 
+/* Not `text-overflow`: the ellipsis has to sit inside the fade, under the mask too. */
+.bx-im-dialog-chat__pin-header_preview.--overflow {
+	-webkit-mask-image: linear-gradient(
+		to right,
+		#000 calc(100% - 36px),
+		rgb(0 0 0 / 0.7) calc(100% - 24px),
+		rgb(0 0 0 / 0.42) calc(100% - 12px),
+		rgb(0 0 0 / 0.32) 100%
+	);
+	mask-image: linear-gradient(
+		to right,
+		#000 calc(100% - 36px),
+		rgb(0 0 0 / 0.7) calc(100% - 24px),
+		rgb(0 0 0 / 0.42) calc(100% - 12px),
+		rgb(0 0 0 / 0.32) 100%
+	);
+}
+
+.bx-im-dialog-chat__pin-header_wrapper:hover .bx-im-dialog-chat__pin-header_text,
+.bx-im-dialog-chat__pin-header_wrapper:hover .bx-im-dialog-chat__pin-header_ellipsis {
+	color: var(--ui-color-base-0);
+}
+
+.bx-im-dialog-chat__pin-header_wrapper:hover .bx-im-dialog-chat__pin-header_user {
+	color: var(--ui-color-base-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-dialog-chat__pin-header_body {
+		animation: none;
+	}
+}
+
+/* The right button of the bar: the icon of a pin over the position of the current record. */
+.bx-im-dialog-chat__pinned_counter_control {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	width: 40px;
-	height: 37px;
-	cursor: pointer;
-	border-radius: 8px;
-	border: 1px solid var(--im-dialog-chat__pin_button_border);
+	justify-content: center;
+	gap: 1px;
+	min-width: 40px;
+	height: 40px;
+	padding: 0 var(--ui-space-inset-2xs);
+	border-radius: var(--ui-border-radius-sm);
+	border: 1px solid var(--ui-color-divider-default);
 	background-color: transparent;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
 	font-size: var(--ui-font-size-4xs);
+	line-height: 14px;
+	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+	transition:
+		background-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+		border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+		color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bx-im-dialog-chat__pinned_counter_control:hover {
+	background-color: var(--ui-color-bg-content-secondary);
+}
+
+/* The number is data, the " / 28" is its frame. */
+.bx-im-dialog-chat__pinned_counter_control-position {
+	font-weight: var(--im-font-weight-medium);
+	color: var(--ui-color-base-1);
 }
 
 .bx-im-dialog-chat__pinned_counter_control-total {
-	color: var(--im-dialog-chat__font-color_pinned-info);
+	color: var(--ui-color-base-3);
 }
 
-.bx-im-dialog-chat__pinned_icon-dropdown {
+/* The height, the inset and the radius of a segment are constants of the board - there are no
+   tokens of this size. */
+.bx-im-dialog-chat__pin-stripe {
 	display: block;
-	width: 24px;
-	height: 20px;
-	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='21' fill='none' viewBox='0 0 24 21'%3E%3Cpath fill='%23a7a7a7' fill-rule='evenodd' d='M13.09 4.522c.535-.537 1.423-.609 2-.062l.011.011 2.916 2.922c.571.574.508 1.483-.038 2.03-.547.547-1.456.608-2.029.033l-.127-.127-3.105 4.081.227.227.016.017c.533.58.458 1.457-.074 1.99s-1.41.609-1.988.074l-.017-.016-1.627-1.631-2.675 2.675a.583.583 0 1 1-.825-.825l2.676-2.676-1.627-1.631-.012-.012c-.544-.578-.472-1.465.063-2.001.537-.538 1.424-.61 2-.063l.012.012.225.225 4.071-3.113-.126-.127-.011-.012c-.544-.577-.472-1.464.063-2m1.193.781c-.074-.066-.236-.09-.368.043-.133.134-.11.298-.044.374l.588.59a.584.584 0 0 1-.058.874l-5.007 3.828a.58.58 0 0 1-.767-.051l-.578-.58c-.074-.066-.235-.089-.368.044s-.11.297-.043.373l1.394 1.397 1.245 1.25 1.42 1.421c.075.064.234.085.364-.046.131-.131.111-.293.047-.37l-.575-.576a.58.58 0 0 1-.051-.765l3.817-5.019a.583.583 0 0 1 .878-.059l.6.602c.07.071.239.103.376-.035.139-.139.109-.31.037-.382z' clip-rule='evenodd'/%3E%3C/svg%3E");
-	background-color: transparent;
-	background-repeat: no-repeat;
-	background-position: top;
-	cursor: pointer;
-	border: none;
+	flex: 0 0 auto;
+	width: var(--ui-border-width-thick);
+	height: 30px;
+	margin: 5px 0;
+	overflow: hidden;
+}
+
+.bx-im-dialog-chat__pin-stripe_track {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-inset-3xs);
+	transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* A jump across the tape lands at once: the slice it would have slid through is not drawn. */
+.bx-im-dialog-chat__pin-stripe_track.--snap {
+	transition: none;
+}
+
+.bx-im-dialog-chat__pin-stripe_segment {
+	display: block;
+	flex: 0 0 auto;
+	width: 100%;
+	border-radius: 1px;
+	background-color: var(--ui-color-accent-soft-blue-1);
+	transition: background-color 200ms ease;
+}
+
+.bx-im-dialog-chat__pin-stripe_segment.--active {
+	background-color: var(--ui-color-accent-main-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-dialog-chat__pin-stripe_track,
+	.bx-im-dialog-chat__pin-stripe_segment {
+		transition: none;
+	}
 }
 
 .bx-im-dialog-chat__quote-button_scope {

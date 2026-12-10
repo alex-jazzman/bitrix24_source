@@ -1,0 +1,31 @@
+/* the level of a member is a dashed link, as in disk.sharing-access-popup */
+.disk-rights-popup-level {
+	display: flex;
+	justify-content: flex-end;
+	min-width: 0;
+}
+
+.disk-rights-popup-level__trigger {
+	max-width: 100%;
+	overflow: hidden;
+	padding: 0;
+	background: transparent;
+	border: 0;
+	color: var(--ui-color-accent-main-link);
+	text-decoration: underline dashed;
+	text-decoration-color: var(--ui-color-accent-main-link-underline);
+	text-underline-position: under;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.disk-rights-popup-level__trigger:hover {
+	text-decoration-color: var(--ui-color-accent-main-link);
+}
+
+.disk-rights-popup-level__trigger:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+	border-radius: var(--ui-border-radius-3xs);
+}

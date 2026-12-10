@@ -129,8 +129,20 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 			counter() {
 				return this.$store.getters['counters/getCounterByChatId'](this.dialog.chatId);
 			},
+			isChatMarkedUnread() {
+				return this.$store.getters['counters/getUnreadStatus'](this.dialog.chatId);
+			},
 			formattedCounter() {
 				return this.formatCounter(this.counter);
+			},
+			showUnreadWithoutCounter() {
+				return this.isChatMarkedUnread && this.counter === 0;
+			},
+			showUnreadWithCounter() {
+				return this.isChatMarkedUnread && this.counter > 0;
+			},
+			showCounter() {
+				return this.counter > 0 && !this.isChatMarkedUnread;
 			}
 		},
 		methods: {
@@ -141,7 +153,23 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 		template: `
 		<div class="bx-imol-list-recent-item__counter_wrap">
 			<div class="bx-imol-list-recent-item__counter_container">
-				<div v-if="formattedCounter > 0" class="bx-imol-list-recent-item__counter_number">
+				<div
+					v-if="showUnreadWithoutCounter"
+					class="bx-imol-list-recent-item__counter_number --no-counter"
+					data-testid="imol-recent-item-unread-marker"
+				></div>
+				<div
+					v-else-if="showUnreadWithCounter"
+					class="bx-imol-list-recent-item__counter_number --with-unread"
+					data-testid="imol-recent-item-counter"
+				>
+					{{ formattedCounter }}
+				</div>
+				<div
+					v-else-if="showCounter"
+					class="bx-imol-list-recent-item__counter_number"
+					data-testid="imol-recent-item-counter"
+				>
 					{{ formattedCounter }}
 				</div>
 			</div>
@@ -199,7 +227,11 @@ this.BX.OpenLines.v2.Component = this.BX.OpenLines.v2.Component || {};
 			}
 		},
 		template: `
-		<div class="bx-imol-list-recent__item" :class="wrapClasses" >
+		<div
+			class="bx-imol-list-recent__item"
+			:class="wrapClasses"
+			:data-testid="'imol-recent-item-' + recentItem.dialogId"
+		>
 			<div class="bx-imol-list-recent-item__main_content">
 				<div class="bx-imol-list-recent-item__avatar_container">
 					<div class="bx-imol-list-recent-item__avatar_content">

@@ -5,7 +5,8 @@ import { ActionMenuService } from 'note.ui.action-menu';
 import 'ui.icon-set.outline';
 
 // Shared by the search row and the collapsed rail: both need the same rights branching -
-// two rights open a menu, a single right runs its action straight away.
+// two rights open a menu, a single right runs its action straight away. In the application the menu is
+// the web one too: the form it opens takes the keyboard only while the last touch was on the page.
 export const SidebarCreateButton = {
 	name: 'SidebarCreateButton',
 	components: {
@@ -91,13 +92,13 @@ export const SidebarCreateButton = {
 				void this.actions?.createCollection?.();
 			}
 		},
-		openCreateMenu(bindElement: HTMLElement): void
+		createMenuItems(): Array<Object>
 		{
 			const collectionIcon = Tag.render`
 				<span class="note-action-menu-icon sidebar-search-row__menu-icon-collection note-collection-glyph"></span>
 			`;
 
-			const items = [
+			return [
 				{
 					text: Loc.getMessage('NOTE_SIDEBAR_CREATE_DOCUMENT_MENU') || '',
 					iconModifier: 'o-document-sign',
@@ -111,8 +112,10 @@ export const SidebarCreateButton = {
 					onClick: () => { void this.actions?.createCollection?.(); },
 				},
 			];
-
-			this.actionMenuService.open(items, bindElement, {
+		},
+		openCreateMenu(bindElement: HTMLElement): void
+		{
+			this.actionMenuService.open(this.createMenuItems(), bindElement, {
 				key: 'sidebar-create-button',
 			});
 		},

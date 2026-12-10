@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Internal\Service\RecycleBin;
 
+use Bitrix\Main\Diag\LoggerFactory;
 use Bitrix\Note\Internal\Access\Service\DocumentAccessService;
+use Bitrix\Note\Internal\Configuration;
 use Bitrix\Note\Internal\Integration\Disk\DiskGateway;
+use Bitrix\Note\Internal\Integration\Disk\DiskMirrorGateway;
+use Bitrix\Note\Internal\Integration\Im\ImNotificationGateway;
 use Bitrix\Note\Internal\Repository\DocumentFileLinkRepository;
 use Bitrix\Note\Internal\Repository\DocumentLinkRepository;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
@@ -19,13 +23,22 @@ use Bitrix\Note\Internal\Repository\FavoriteRepository;
 use Bitrix\Note\Internal\Repository\ImportMapRepository;
 use Bitrix\Note\Internal\Repository\RecycleBinRepository;
 use Bitrix\Note\Internal\Repository\SubscriptionRepository;
+use Bitrix\Note\Internal\Repository\TemplateRepository;
 use Bitrix\Note\Internal\Repository\UnresolvedMentionRepository;
+use Bitrix\Note\Internal\Service\Access\AccessRequestLifecycleCoordinator;
+use Bitrix\Note\Internal\Service\Access\AccessRequestService;
 use Bitrix\Note\Internal\Service\Access\SubtreeAclReconciler;
+use Bitrix\Note\Internal\Service\File\FileDiskMirrorService;
 use Bitrix\Note\Internal\Service\Link\DocumentLinkIndexService;
 use Bitrix\Note\Internal\Service\Search\SearchIndexService;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 class HardDeleteService
 {
+	/** @var array<int, array{DOCUMENT_ID: int, USER_ID: int, REQUEST_ID: string}> */
+	private array $pendingAccessRequestResults = [];
+
 	public function __construct(
 		private readonly DocumentRepository $documentRepository = new DocumentRepository(),
 		private readonly DocumentUpdateRepository $documentUpdateRepository = new DocumentUpdateRepository(),
@@ -45,6 +58,13 @@ class HardDeleteService
 		private readonly DocumentLinkRepository $documentLinkRepository = new DocumentLinkRepository(),
 		private readonly DocumentLinkIndexService $documentLinkIndexService = new DocumentLinkIndexService(),
 		private readonly DiskGateway $diskGateway = new DiskGateway(),
+		private readonly AccessRequestLifecycleCoordinator $accessRequestLifecycle
+			= new AccessRequestLifecycleCoordinator(),
+		private readonly AccessRequestService $accessRequestService = new AccessRequestService(),
+		private readonly ImNotificationGateway $imNotificationGateway = new ImNotificationGateway(),
+		private readonly TemplateRepository $templateRepository = new TemplateRepository(),
+		private readonly FileDiskMirrorService $fileDiskMirrorService = new FileDiskMirrorService(),
+		private ?LoggerInterface $logger = null,
 	) {}
 
 	/**
@@ -91,6 +111,15 @@ class HardDeleteService
 			return ['fileIds' => [], 'documentIds' => []];
 		}
 		$fileIds = $this->collectFileIds($normalized);
+		// Switched off, the requests of the deleted articles are not touched at all: nothing is read here,
+		// so the post-commit step has nobody to notify, and the rows are left for the TTL sweep.
+		if (Configuration::isAccessRequestEnabled())
+		{
+			$this->pendingAccessRequestResults = array_merge(
+				$this->pendingAccessRequestResults,
+				$this->accessRequestService->findOpenByDocuments($normalized),
+			);
+		}
 
 		// History cascade: this is the ONLY place b_note_event/b_note_event_author are ever
 		// deleted (TTL cleanup does not touch them) — co-authors must go before their events.
@@ -112,6 +141,11 @@ class HardDeleteService
 		$this->documentUpdateRepository->deleteByDocumentIds($normalized);
 		$this->importMapRepository->deleteByDocumentIds($normalized);
 		DocumentAccessService::deleteByDocumentIds($normalized);
+		// Access requests for an article that no longer exists: nobody can answer them, and until they
+		// go they keep holding places under the cap on open requests of the people who asked - nothing
+		// else ever frees those. Routed through the coordinator, so the notifications already sent are
+		// withdrawn by the same task an ordinary close registers.
+		$this->accessRequestLifecycle->closeByDeletedDocuments($normalized);
 		// Separate cascade step: any hard-deleted document may itself be a subtree source,
 		// whose DERIVED rows live on descendants and are addressed by SOURCE_DOCUMENT_ID — deleting by
 		// DOCUMENT_ID above never reaches them. Routed through the reconciler choke-point.
@@ -135,6 +169,9 @@ class HardDeleteService
 			$normalized,
 		);
 
+		// The row of a template goes with it.
+		$this->templateRepository->deleteByDocumentIds($normalized);
+
 		$this->documentRepository->deleteByIds($normalized);
 		$this->recycleBinRepository->deleteByDocumentIds($normalized);
 
@@ -151,15 +188,16 @@ class HardDeleteService
 	 */
 	public function runPostCommitCleanup(array $fileIds, array $documentIds): void
 	{
-		foreach ($fileIds as $fileId)
+		$this->finishAccessRequestCleanup($documentIds);
+
+		// A file with a mirror on Disk goes through it; a b_file Disk failed to take is deleted directly.
+		try
 		{
-			try
-			{
-				\CFile::Delete((int)$fileId);
-			}
-			catch (\Throwable)
-			{
-			}
+			$this->fileDiskMirrorService->deleteFiles($fileIds);
+		}
+		catch (\Throwable $exception)
+		{
+			$this->warnFilesNotDeleted($fileIds, $exception);
 		}
 
 		if (!empty($documentIds))
@@ -184,6 +222,81 @@ class HardDeleteService
 			{
 			}
 		}
+	}
+
+	/**
+	 * The documents are gone already; their files stay behind, and this record is all that tells about them.
+	 *
+	 * @param int[] $fileIds
+	 */
+	private function warnFilesNotDeleted(array $fileIds, \Throwable $exception): void
+	{
+		try
+		{
+			$this->logger ??= (new LoggerFactory())->createById(DiskMirrorGateway::LOGGER_ID, [], false)
+				?? new NullLogger()
+			;
+			$this->logger->warning(
+				'Hard delete: files of deleted documents were not deleted: fileIds={fileIds}, reason={reason}',
+				['fileIds' => implode(',', $fileIds), 'reason' => $exception->getMessage()],
+			);
+		}
+		catch (\Throwable)
+		{
+		}
+	}
+
+	/** @param int[] $documentIds */
+	private function finishAccessRequestCleanup(array $documentIds): void
+	{
+		if (empty($this->pendingAccessRequestResults))
+		{
+			return;
+		}
+
+		$documentMap = array_fill_keys($documentIds, true);
+		$remaining = [];
+		foreach ($this->pendingAccessRequestResults as $request)
+		{
+			if (!isset($documentMap[$request['DOCUMENT_ID']]))
+			{
+				$remaining[] = $request;
+
+				continue;
+			}
+
+			try
+			{
+				$this->imNotificationGateway->dropAccessRequestNotifications(
+					$request['DOCUMENT_ID'],
+					$request['USER_ID'],
+					$request['REQUEST_ID'],
+				);
+				$this->imNotificationGateway->notifyRequester(
+					$request['USER_ID'],
+					$request['DOCUMENT_ID'],
+					$request['REQUEST_ID'],
+					'obsolete',
+				);
+			}
+			catch (\Throwable $e)
+			{
+				\CEventLog::Add([
+					'SEVERITY' => \CEventLog::SEVERITY_ERROR,
+					'AUDIT_TYPE_ID' => 'NOTE_ACCESS_REQUEST_HARD_DELETE_NOTIFY_ERROR',
+					'MODULE_ID' => 'note',
+					'DESCRIPTION' => self::class . ': document ' . $request['DOCUMENT_ID']
+						. ', requester ' . $request['USER_ID'] . ', request ' . $request['REQUEST_ID']
+						. ' - ' . $e->getMessage(),
+				]);
+			}
+
+			// The article is gone for good; an open "not enough rights" screen of it learns that its
+			// request is closed and asks the server once more (AC-019).
+			$this->accessRequestLifecycle->announceClosedWithoutGrant($request['DOCUMENT_ID'], $request['USER_ID']);
+		}
+
+		$this->pendingAccessRequestResults = $remaining;
 	}
 
 	/**

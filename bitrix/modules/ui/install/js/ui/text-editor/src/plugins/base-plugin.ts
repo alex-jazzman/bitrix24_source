@@ -16,8 +16,9 @@ export interface PluginStaticMembers
 	getDefaultOptions?(): TextEditorOptions;
 }
 
-export type TypedPluginConstructor<T extends BasePlugin = BasePlugin> =
-	(new (textEditor: TextEditor) => T) & PluginStaticMembers;
+export type TypedPluginConstructor<T extends BasePlugin = BasePlugin> = (
+	new (textEditor: TextEditor) => T
+) & PluginStaticMembers;
 export type PluginConstructor = TypedPluginConstructor;
 
 /**

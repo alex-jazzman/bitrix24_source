@@ -53,3 +53,7 @@ $MESS['BPSA_CHECK_LIST_TITLE_LENGTH_ERROR'] = 'Сократите названи
 $MESS['BPTA1A_FIELD_NAME_AS_CHILD_TASK'] = 'Создать как подзадачу к текущей';
 $MESS['BPTA1A_FIELD_NAME_AUTO_LINK_TO_CRM_ENTITY'] = 'Привязать к текущей сущности CRM';
 $MESS['BPTA1A_FIELD_NAME_DEPENDS_ON'] = 'Связанные задачи';
+$MESS['BPTA1A_TASK_DEPENDS_ON_EMPTY_ERROR'] = 'Задача не создана. Не удалось определить исходную задачу из связи';
+$MESS['BPTA1A_TASK_DEPENDS_ON_PRESENCE_ERROR'] = 'Задача не создана. Исходная задача с ID #TASK_ID# не найдена';
+$MESS['BPTA1A_TASK_FILES'] = 'Загрузить файлы';
+$MESS['BPTA1A_TASK_FILES_INVALID'] = 'В поле «Загрузить файлы» укажите файл, файл с Диска или поле с файлом, а не путь или ссылку';

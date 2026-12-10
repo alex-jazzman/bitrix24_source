@@ -8,6 +8,7 @@
  */
 
 use Bitrix\Crm\Integration\AI\AIManager;
+use Bitrix\Crm\Integration\AI\CopilotFeatureCode;
 use Bitrix\Crm\Integration\AI\EventHandler;
 
 require_once($_SERVER['DOCUMENT_ROOT'].'/bitrix/modules/main/include/prolog_before.php');
@@ -139,6 +140,7 @@ $APPLICATION->includeComponent(
 			'copilotParams' => [
 				'moduleId' => 'crm',
 				'contextId' => 'crm_timeline_comment_editor_' . $id,
+				'feature' => CopilotFeatureCode::TIMELINE_COMMENT_EDITOR,
 				'category' => 'crm_activity',
 				'autoHide' => true,
 			],

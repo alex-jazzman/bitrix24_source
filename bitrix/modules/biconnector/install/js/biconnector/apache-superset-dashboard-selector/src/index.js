@@ -21,8 +21,6 @@ class SupersetDashboardSelector
 	#selectorNode: HTMLElement;
 	#textNode: HTMLElement;
 	#dashboardId: number;
-	#marketCollectionUrl: string;
-	#isMarketInstalled: boolean;
 	#dashboardUrlParams: Object;
 
 	constructor(props: Props)
@@ -30,13 +28,12 @@ class SupersetDashboardSelector
 		this.#selectorNode = document.getElementById(props.containerId);
 		this.#textNode = document.getElementById(props.textNodeId);
 		this.#dashboardId = props.dashboardId;
-		this.#marketCollectionUrl = props.marketCollectionUrl;
-		this.#isMarketInstalled = props.isMarketInstalled;
 		this.#dashboardUrlParams = props.dashboardUrlParams;
 		this.#initDialog(this.#selectorNode);
 
 		if (this.#selectorNode)
 		{
+			this.#selectorNode.setAttribute('aria-expanded', 'false');
 			Event.bind(this.#selectorNode, 'click', this.#handleSearchClick.bind(this));
 			EventEmitter.subscribe('BIConnector.DashboardManager:onCopyDashboard', this.#handleCopyDashboard.bind(this));
 		}
@@ -70,6 +67,11 @@ class SupersetDashboardSelector
 			clearUnavailableItems: true,
 			preselectedItems: [['biconnector-superset-dashboard', this.#dashboardId]],
 			events: {
+				onShow: () => this.#setExpanded(true),
+				onHide: () => {
+					this.#setExpanded(false);
+					this.#returnFocus();
+				},
 				'Item:onSelect': this.#onSelectItem.bind(this),
 				'Item:onBeforeSelect': (event) => {
 					if (!event.data.item.getCustomData().get('isAvailable'))
@@ -102,12 +104,21 @@ class SupersetDashboardSelector
 						return response;
 					}
 
+					if (response.data.dashboard.isExpirationSyncPending)
+					{
+						// No credentials yet: the detail page shows its waiting screen and opens the dashboard itself.
+						window.location.href = response.data.dashboard.embeddedUrl;
+
+						return response;
+					}
+
 					this.#setTitle(response.data.dashboard.title);
 					EventEmitter.emit('BiConnector:DashboardSelector.onSelectDataLoaded', {
 						item,
 						dashboardId: item.id,
 						credentials: response.data.dashboard,
 					});
+					this.#returnFocusAfterLoad();
 				}
 
 				return response;
@@ -116,6 +127,7 @@ class SupersetDashboardSelector
 				NotificationCenter.notify({
 					content: resolveErrorHtml(response, Loc.getMessage('BICONNECTOR_DASHBOARD_SELECTOR_LOAD_ERROR')),
 				});
+				this.#returnFocusAfterLoad();
 				throw response;
 			});
 	}
@@ -150,6 +162,48 @@ class SupersetDashboardSelector
 	#handleSearchClick()
 	{
 		this.#dialog.show();
+	}
+
+	#setExpanded(expanded: boolean): void
+	{
+		this.#selectorNode?.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+	}
+
+	#returnFocus(): void
+	{
+		if (!this.#selectorNode?.isConnected || this.#isFocusElsewhere())
+		{
+			return;
+		}
+
+		this.#selectorNode.focus();
+	}
+
+	#returnFocusAfterLoad(): void
+	{
+		// The user has reopened the dialog while the report was loading: the focus stays in it.
+		if (this.#dialog?.isOpen())
+		{
+			return;
+		}
+
+		this.#returnFocus();
+	}
+
+	#isFocusElsewhere(): boolean
+	{
+		const active = document.activeElement;
+		if (!active || active === document.body || active === document.documentElement || !active.isConnected)
+		{
+			return false;
+		}
+
+		if (this.#dialog?.isRendered() && this.#dialog.getContainer().contains(active))
+		{
+			return false;
+		}
+
+		return active.getClientRects().length > 0;
 	}
 
 	#setTitle(text: string)

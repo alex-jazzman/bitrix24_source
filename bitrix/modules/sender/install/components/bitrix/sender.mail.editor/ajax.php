@@ -88,7 +88,7 @@ $actions[] = Controller\Action::create('saveFile')
 
 			foreach($fileList as $tmpFileName => $file)
 			{
-				$fid = \Bitrix\Sender\Internals\PostFiles::saveFile($file);
+				$fid = \Bitrix\Sender\Internals\PostFiles::saveImage($file);
 				if($fid > 0 && ($filePath = \CFile::GetPath($fid)) && $filePath <> '')
 				{
 					$result['data']['list'][] = array(

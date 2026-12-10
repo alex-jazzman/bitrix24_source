@@ -1,21 +1,5 @@
 /**
  * @module im/messenger/lib/integration/mobile/vibecode
- *
- * Integration point for the vibecodeconnector (cloud) team.
- *
- * This file is the isolated area for free modification. immobile only renders
- * the button and invokes onClick. Badge value is delivered to the native badge
- * registry by code (`vibecode`) via Application.setBadges. All click handling,
- * popup opening, navigation, instrumentation, etc. is supposed to live here.
- *
- * Contract:
- * - onClick(): invoked when the user taps the button.
- * - recount(): fetches the actual number of new apps and pushes it to the
- *   native badge registry when it changed (see ALG-01). Triggered on messenger
- *   activation (app active) and when the catalog view is shown again after an
- *   app opened over it. A no-op while the badge is withdrawn: with the app chats
- *   on, the messenger folder announces the new apps instead
- *   (Feature.isVibecodeNewAppsBadgeAvailable, decided by the connector).
  */
 jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, module) => {
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
@@ -31,6 +15,7 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 
 	const BadgeCode = 'vibecode';
 	const GET_NEW_APPS_COUNT_ACTION = 'vibecodeconnector.Catalog.getNewAppsCount';
+	const RECOUNT_MIN_INTERVAL_MS = 60000;
 
 	/**
 	 * Single-flight guard for the recent item button: catalog item IDs whose open is
@@ -138,7 +123,11 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 		try
 		{
 			const { VibeCodeAppOpener } = await loadAppOpener();
-			await VibeCodeAppOpener.open({ catalogItemId });
+			const outcome = await VibeCodeAppOpener.open({ catalogItemId });
+			if (outcome?.isSuccess === true)
+			{
+				void recount({ bypassInterval: true });
+			}
 		}
 		catch (error)
 		{
@@ -170,6 +159,8 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 	let newAppsCount = null;
 	let recountInFlight = false;
 	let recountPending = false;
+	/** @type {number|null} */
+	let lastRecountStartedAt = null;
 
 	/**
 	 * Button tap handler.
@@ -192,14 +183,11 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 				return;
 			}
 
-			// Returning from an app opened over the catalog fires neither app-active nor
-			// a reliable view.show, so recount on view.close (catalog dismissed) to refresh
-			// the messenger badge; view.show still covers other re-show cases.
 			widget.on?.(EventType.view.show, () => {
 				void recount();
 			});
 			widget.on?.(EventType.view.close, () => {
-				void recount();
+				void recount({ bypassInterval: true });
 			});
 		}
 		catch (error)
@@ -226,12 +214,12 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 	}
 
 	/**
-	 * Fetches the actual new apps count, bypassing cache.
 	 * @return {Promise<number>}
 	 */
 	async function fetchNewAppsCount()
 	{
-		const response = await (new RunActionExecutor(GET_NEW_APPS_COUNT_ACTION, {})).call(false);
+		const executor = (new RunActionExecutor(GET_NEW_APPS_COUNT_ACTION, {})).setSkipDuplicateRequests();
+		const response = await executor.call(false);
 		const errors = Array.isArray(response?.errors) ? response.errors : [];
 		if (errors.length > 0)
 		{
@@ -241,6 +229,22 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 		const count = Number(response?.data?.count);
 
 		return (Number.isInteger(count) && count > 0 ? count : 0);
+	}
+
+	/**
+	 * @param {?number} lastRecountStartedAtMs
+	 * @param {number} now
+	 * @param {number} [minIntervalMs]
+	 * @return {boolean}
+	 */
+	function canRecountNow(lastRecountStartedAtMs, now, minIntervalMs = RECOUNT_MIN_INTERVAL_MS)
+	{
+		if (typeof lastRecountStartedAtMs !== 'number')
+		{
+			return true;
+		}
+
+		return now < lastRecountStartedAtMs || now - lastRecountStartedAtMs >= minIntervalMs;
 	}
 
 	/**
@@ -254,10 +258,11 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 	}
 
 	/**
-	 * ALG-01: recount and push to the native badge registry if the value changed.
+	 * @param {object} [options]
+	 * @param {boolean} [options.bypassInterval]
 	 * @return {Promise<void>}
 	 */
-	async function recount()
+	async function recount({ bypassInterval = false } = {})
 	{
 		if (!isBadgeAvailable())
 		{
@@ -266,15 +271,21 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 
 		if (recountInFlight)
 		{
-			// A recount is running with a value read before the latest event; defer one
-			// more pass so the last trigger is reflected instead of being dropped.
-			recountPending = true;
+			if (bypassInterval)
+			{
+				recountPending = true;
+			}
 
 			return;
 		}
 
+		if (!bypassInterval && !canRecountNow(lastRecountStartedAt, Date.now()))
+		{
+			return;
+		}
+
 		recountInFlight = true;
-		recountPending = false;
+		lastRecountStartedAt = Date.now();
 		try
 		{
 			const count = await fetchNewAppsCount();
@@ -291,24 +302,17 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 		}
 		finally
 		{
-			// Re-run when an event arrived mid-flight, including after a failed request,
-			// so the latest trigger is not dropped.
-			const shouldRecount = recountPending;
 			recountInFlight = false;
-			recountPending = false;
-
-			if (shouldRecount)
+			if (recountPending)
 			{
-				void recount();
+				recountPending = false;
+				void recount({ bypassInterval: true });
 			}
 		}
 	}
 
 	if (isBadgeAvailable())
 	{
-		BX.addCustomEvent(EventType.app.active, () => {
-			void recount();
-		});
 		// Pull-to-refresh (and resume/reconnect refreshes) complete with this event,
 		// so recount to keep the messenger badge in sync with the catalog.
 		BX.addCustomEvent(EventType.messenger.afterRefreshSuccess, () => {
@@ -323,6 +327,7 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 		handleRecentItemButtonTap,
 		onClick,
 		recount,
+		canRecountNow,
 		resolveBadgeUpdate,
 	};
 });

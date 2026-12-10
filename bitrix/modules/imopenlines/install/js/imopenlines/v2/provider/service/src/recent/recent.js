@@ -2,6 +2,7 @@ import { Core } from 'im.v2.application.core';
 import { Notifier } from 'im.v2.lib.notifier';
 import { runAction } from 'im.v2.lib.rest';
 import { Logger } from 'im.v2.lib.logger';
+import { type RawMessage, type RawStickerMessage } from 'im.v2.provider.service.types';
 
 import { RestMethod, StatusGroup } from 'imopenlines.v2.const';
 
@@ -93,6 +94,7 @@ export class RecentService
 	#updateModel(restResult: RecentRestResult): Promise
 	{
 		const { users, chats, messages, files, recentItems, sessions } = restResult;
+		const stickers = this.#getStickerMessages(messages);
 
 		const usersPromise = Core.getStore().dispatch('users/set', users);
 		const dialoguesPromise = Core.getStore().dispatch('chats/set', chats);
@@ -100,6 +102,7 @@ export class RecentService
 		const filesPromise = Core.getStore().dispatch('files/set', files);
 		const openLinesPromise = Core.getStore().dispatch('openLines/recent/set', recentItems);
 		const sessionsPromise = Core.getStore().dispatch('openLines/sessions/set', sessions);
+		const stickersPromise = Core.getStore().dispatch('stickers/messages/set', stickers);
 
 		return Promise.all([
 			usersPromise,
@@ -108,7 +111,27 @@ export class RecentService
 			filesPromise,
 			openLinesPromise,
 			sessionsPromise,
+			stickersPromise,
 		]);
+	}
+
+	#getStickerMessages(messages: RawMessage[]): RawStickerMessage[]
+	{
+		const stickerMessages = [];
+		messages.forEach((message) => {
+			const isSticker = Boolean(message.params?.STICKER_PARAMS);
+			if (!isSticker)
+			{
+				return;
+			}
+
+			stickerMessages.push({
+				messageId: message.id,
+				...message.params.STICKER_PARAMS,
+			});
+		});
+
+		return stickerMessages;
 	}
 
 	#getLastDate(messages: Array, recentItems: Array): string

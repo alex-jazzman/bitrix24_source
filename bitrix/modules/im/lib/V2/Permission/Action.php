@@ -42,7 +42,11 @@ enum Action: string
 	case UnpinChat = 'UNPIN_CHAT';
 	case ReadChat = 'READ_CHAT';
 	case OpenSidebarMenu = 'OPEN_SIDEBAR_MENU';
+	case DeleteHistoryForSelf = 'DELETE_HISTORY_FOR_SELF';
+	case DeleteHistoryForAll = 'DELETE_HISTORY_FOR_ALL';
 	case LinkStructureNode = 'LINK_STRUCTURE_NODE';
+	case CreateThread = 'CREATE_THREAD';
+	case PostInThread = 'POST_IN_THREAD';
 
 	public function getRelatedGlobalAction(): ?GlobalAction
 	{

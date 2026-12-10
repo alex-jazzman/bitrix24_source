@@ -1,6 +1,6 @@
 import { Type, Extension, Loc } from 'main.core';
 import { BitrixVue } from 'ui.vue3';
-import { Builder } from 'ui.vue3.vuex';
+import { Builder, createStore } from 'ui.vue3.vuex';
 
 import 'pull.client';
 import 'rest.client';
@@ -24,11 +24,11 @@ import {
 	AiTaskModel,
 	StickersModel,
 	CommandsModel,
+	ScheduledMessagesModel,
 } from 'im.v2.model';
 import {
 	BasePullHandler,
 	RecentPullHandler,
-	RecentUnreadPullHandler,
 	FolderPullHandler,
 	NotificationPullHandler,
 	NotifierPullHandler,
@@ -37,6 +37,7 @@ import {
 	AnchorPullHandler,
 	SidebarPullHandler,
 	StickersPullHandler,
+	ScheduledMessagePullHandler,
 } from 'im.v2.provider.pull';
 import { OpenLinesLaunchResources } from 'imopenlines.v2.lib.launch-resources';
 
@@ -225,7 +226,10 @@ class CoreApplication
 
 	async #initStorage(): Promise
 	{
-		const builder = Builder.init()
+		// Vuex devtools holds on to every app the store is installed into, and the store outlives them all
+		const store = createStore({ devtools: BitrixVue.developerMode });
+		// not Builder.init(store): it checks the store against an undeclared global Vuex and throws
+		const builder = new Builder(store)
 			.addModel(ApplicationModel.create())
 			.addModel(MessagesModel.create())
 			.addModel(ChatsModel.create())
@@ -241,6 +245,7 @@ class CoreApplication
 			.addModel(AiAssistantModel.create())
 			.addModel(AiTaskModel.create())
 			.addModel(CommandsModel.create())
+			.addModel(ScheduledMessagesModel.create())
 		;
 
 		if (OpenLinesLaunchResources)
@@ -268,11 +273,11 @@ class CoreApplication
 		this.#pullClient.subscribe(new NotifierPullHandler());
 		this.#pullClient.subscribe(new OnlinePullHandler());
 		this.#pullClient.subscribe(new CounterPullHandler());
-		this.#pullClient.subscribe(new RecentUnreadPullHandler());
 		this.#pullClient.subscribe(new FolderPullHandler());
 		this.#pullClient.subscribe(new AnchorPullHandler());
 		this.#pullClient.subscribe(new SidebarPullHandler());
 		this.#pullClient.subscribe(new StickersPullHandler());
+		this.#pullClient.subscribe(new ScheduledMessagePullHandler());
 
 		if (OpenLinesLaunchResources)
 		{
@@ -305,4 +310,4 @@ class CoreApplication
 const Core = new CoreApplication();
 
 export { Core, CoreApplication };
-export type { FolderLimits } from './types/types';
+export type { FolderLimits, PinLimits } from './types/types';

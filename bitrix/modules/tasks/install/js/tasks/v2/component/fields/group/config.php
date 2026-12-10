@@ -26,6 +26,7 @@ return [
 		'tasks.v2.provider.service.task-service',
 		'tasks.v2.provider.service.user-service',
 		'ui.a11y',
+		'ui.dialogs.messagebox',
 		'ui.entity-selector',
 		'ui.icon-set.api.core',
 		'ui.icon-set.api.vue',

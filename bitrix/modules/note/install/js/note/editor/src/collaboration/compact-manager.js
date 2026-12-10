@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import { DocumentService } from '../application/document-service';
+import { getDocumentService } from '../application/document-service';
 import { uint8ArrayToBase64 } from '../utils/binary';
 import { COMPACT_INTERVAL_MS } from '../const';
 
@@ -52,7 +52,7 @@ export class CompactManager
 			const fullState = Y.encodeStateAsUpdate(document);
 			const yjsState = uint8ArrayToBase64(fullState);
 
-			const response = await DocumentService.compact({
+			const response = await getDocumentService().compact({
 				documentId: this.#documentId,
 				markdown,
 				processedUpToId: uptoId,
@@ -61,7 +61,7 @@ export class CompactManager
 
 			// 'locked' means another editor holds the compact lock: our journal window was left untouched,
 			// so this attempt has settled nothing and the next trigger has to ask again.
-			return response?.data?.success === true;
+			return response?.success === true;
 		}
 		catch
 		{

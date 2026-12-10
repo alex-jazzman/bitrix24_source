@@ -6,6 +6,10 @@
 	--ui-icon-size: 39px;
 }
 
+:where(.openlines-style-circle.landing-b24-widget-button-social-item) {
+	background-image: url(/bitrix/js/ui/icons/service/images/ui-service-other.svg);
+}
+
 .openlines-style-circle.landing-b24-widget-button-social-item {
 	padding: 0;
 	margin-bottom: 0;
@@ -83,7 +87,8 @@ button.openlines-style-circle.landing-b24-widget-button-social-item:focus-visibl
 	background-image: url(/bitrix/js/ui/icons/service/images/ui-service-fb-messenger.svg);
 }
 
-.openlines-style-circle.landing-b24-widget-button-social-item.ui-icon-service-telegram {
+.openlines-style-circle.landing-b24-widget-button-social-item.ui-icon-service-telegram,
+.openlines-style-circle.landing-b24-widget-button-social-item:where([class*="ui-icon-service-"])[class*="telegram"] {
 	background: url(/bitrix/js/ui/icons/service/images/ui-service-telegram.svg);
 }
 

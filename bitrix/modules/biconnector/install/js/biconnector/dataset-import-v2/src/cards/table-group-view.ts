@@ -1,4 +1,4 @@
-import { Loc, Runtime } from 'main.core';
+import { Dom, Loc, Runtime } from 'main.core';
 import { defineComponent } from 'ui.vue3';
 import { mapGetters } from 'ui.vue3.vuex';
 import type { TagSelector, TagSelectorOptions } from 'ui.entity-selector';
@@ -6,6 +6,13 @@ import type { DatasetProperties, TableGroupItem } from '../types/state';
 import { getTableGroupAvatar, TABLE_GROUP_AVATAR_OPTIONS, TABLE_GROUP_ENTITY_ID } from './table-group-item';
 
 type TagOptions = NonNullable<TagSelectorOptions['items']>[number];
+
+export function hideTagAvatars(selector: TagSelector): void
+{
+	selector.getTags().forEach((tag) => {
+		Dom.attr(tag.getAvatarContainer(), 'aria-hidden', 'true');
+	});
+}
 
 /**
  * Groups of an existing or a system table, shown without a way to change them: the group is chosen only on creation.
@@ -40,7 +47,11 @@ export const TableGroupView = defineComponent({
 		const { TagSelector: TagSelectorClass } = await Runtime.loadExtension('ui.entity-selector') as unknown as {
 			TagSelector: typeof TagSelector,
 		};
-		this.initSelector(TagSelectorClass);
+		const selector = this.initSelector(TagSelectorClass);
+		if (selector)
+		{
+			hideTagAvatars(selector);
+		}
 	},
 	methods:
 	{
@@ -54,12 +65,12 @@ export const TableGroupView = defineComponent({
 				avatarOptions: TABLE_GROUP_AVATAR_OPTIONS,
 			}));
 		},
-		initSelector(TagSelectorClass: typeof TagSelector): void
+		initSelector(TagSelectorClass: typeof TagSelector): TagSelector | null
 		{
 			const container = this.$refs.selector as HTMLElement | undefined;
 			if (!container)
 			{
-				return;
+				return null;
 			}
 
 			const selector = new TagSelectorClass({
@@ -68,6 +79,8 @@ export const TableGroupView = defineComponent({
 				items: this.getTags(),
 			});
 			selector.renderTo(container);
+
+			return selector;
 		},
 	},
 	// language=Vue
@@ -78,7 +91,7 @@ export const TableGroupView = defineComponent({
 			data-testid="biconnector-dataset-import-v2-table-group-view"
 		>
 			<span class="biconnector-dataset-import-v2-card__field-label">{{ label }}</span>
-			<div ref="selector"/>
+			<div ref="selector" role="group" :aria-label="label"/>
 		</div>
 	`,
 });

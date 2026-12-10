@@ -1,5 +1,6 @@
 import { Type } from 'main.core';
 import type { Collection, SidebarDocument, GlobalPermissions } from '../../../type';
+import { mergeIntoLoaded } from '../shared/document-utils';
 
 type BranchKey = { collectionId: number, parentId: number | null };
 
@@ -44,7 +45,7 @@ export class SidebarHydrationActions
 			return false;
 		}
 
-		this.#hydrateBranches(context.branches, selectedCollectionId);
+		this.#hydrateBranches(context.branches, selectedCollectionId, context.branchCursors);
 		this.#hydrateExpandedDocs(context.expandedDocs);
 
 		this.#state.selectedCollectionId.value = selectedCollectionId;
@@ -84,15 +85,25 @@ export class SidebarHydrationActions
 		this.#state.globalPermissions.canImport = normalized.canImport;
 		this.#state.globalPermissions.canImportWiki = normalized.canImportWiki;
 		this.#state.globalPermissions.canImportLanding = normalized.canImportLanding;
+		this.#state.globalPermissions.canImportOutline = normalized.canImportOutline;
+		this.#state.globalPermissions.hasUnfinishedOutlineImport = normalized.hasUnfinishedOutlineImport;
 		this.#state.globalPermissions.hasManageableCollection = normalized.hasManageableCollection;
+		this.#state.globalPermissions.canOfferMigrator = normalized.canOfferMigrator;
+		this.#state.globalPermissions.canInstallMarketApps = normalized.canInstallMarketApps;
+		this.#state.globalPermissions.migratorUrl = normalized.migratorUrl;
 	}
 
-	#hydrateBranches(rawBranches: mixed, fallbackCollectionId: number): void
+	// The open context brings the first page of each level and the node of the chain pinned after it. A level
+	// already read by listByParent may hold more than that page: it is merged into, keeping its rows, their
+	// order and its own cursor, so a jump from favorites or search never cuts what was scrolled to.
+	#hydrateBranches(rawBranches: mixed, fallbackCollectionId: number, rawBranchCursors: mixed = {}): void
 	{
 		if (!Type.isPlainObject(rawBranches))
 		{
 			return;
 		}
+
+		const branchCursors = Type.isPlainObject(rawBranchCursors) ? rawBranchCursors : {};
 
 		for (const [rawKey, rawDocuments] of Object.entries(rawBranches))
 		{
@@ -110,10 +121,21 @@ export class SidebarHydrationActions
 			;
 
 			const key = this.#keyOf(branchMeta.collectionId, branchMeta.parentId);
+			const loadedDocs = this.#state.docsByParent[key];
+			if (this.#state.docsHydratedByParent[key] === true && Array.isArray(loadedDocs))
+			{
+				this.#state.docsByParent[key] = mergeIntoLoaded(loadedDocs, documents);
+				this.#state.docsOffsetByParent[key] = this.#state.docsByParent[key].length;
+
+				continue;
+			}
+
+			const cursor = Type.isPlainObject(branchCursors[rawKey]) ? branchCursors[rawKey] : null;
 			this.#state.docsByParent[key] = documents;
 			this.#state.docsOffsetByParent[key] = documents.length;
 			this.#state.docsLoadingByParent[key] = false;
-			this.#state.docsHasNextPageByParent[key] = false;
+			this.#state.docsCursorByParent[key] = cursor;
+			this.#state.docsHasNextPageByParent[key] = cursor !== null;
 			this.#state.docsHydratedByParent[key] = true;
 			this.#state.docsStaleByParent[key] = false;
 		}
@@ -248,7 +270,12 @@ export class SidebarHydrationActions
 				canImport: false,
 				canImportWiki: false,
 				canImportLanding: false,
+				canImportOutline: false,
+				hasUnfinishedOutlineImport: false,
 				hasManageableCollection: false,
+				canOfferMigrator: false,
+				canInstallMarketApps: false,
+				migratorUrl: '',
 			};
 		}
 
@@ -258,7 +285,12 @@ export class SidebarHydrationActions
 			canImport: Boolean(rawPermissions.canImport),
 			canImportWiki: Boolean(rawPermissions.canImportWiki),
 			canImportLanding: Boolean(rawPermissions.canImportLanding),
+			canImportOutline: Boolean(rawPermissions.canImportOutline),
+			hasUnfinishedOutlineImport: Boolean(rawPermissions.hasUnfinishedOutlineImport),
 			hasManageableCollection: Boolean(rawPermissions.hasManageableCollection),
+			canOfferMigrator: Boolean(rawPermissions.canOfferMigrator),
+			canInstallMarketApps: Boolean(rawPermissions.canInstallMarketApps),
+			migratorUrl: Type.isString(rawPermissions.migratorUrl) ? rawPermissions.migratorUrl : '',
 		};
 	}
 }

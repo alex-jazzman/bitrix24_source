@@ -309,6 +309,23 @@ if ($arParams['TYPE'] !== 'KNOWLEDGE' && $arParams['TYPE'] !== 'GROUP' && $isCrm
 	}</script>';
 
 	$tool = Metrika\Tools::getBySiteType($arParams['TYPE'])->value;
+	$exportMenuItem = [
+		'text' => $component->getMessageType('LANDING_TPL_ACTION_EXPORT'),
+		'access' => 'export',
+	];
+	if ($arResult['EXPORT_DISABLED_BY_RIGHTS'] !== 'Y')
+	{
+		if ($arResult['EXPORT_DISABLED'] === 'Y')
+		{
+			$exportMenuItem['onclick'] = 'landingExportDisabled();';
+		}
+		else
+		{
+			$exportMenuItem['href'] = $arParams['~PAGE_URL_SITE_EXPORT'];
+			$exportMenuItem['sidepanel'] = true;
+		}
+	}
+
 	if ($arParams['TYPE'] === 'STORE')
 	{
 		$ordersLink = 'crm/deal/?redirect_to';
@@ -334,18 +351,7 @@ if ($arParams['TYPE'] !== 'KNOWLEDGE' && $arParams['TYPE'] !== 'GROUP' && $isCrm
 			[
 				'delimiter' => true
 			],
-			$arResult['EXPORT_DISABLED'] === 'Y'
-				? [
-					  'text' => $component->getMessageType('LANDING_TPL_ACTION_EXPORT'),
-					  'access' => 'export',
-					  'onclick' => 'landingExportDisabled();'
-				]
-				: [
-					'text' => $component->getMessageType('LANDING_TPL_ACTION_EXPORT'),
-					'access' => 'export',
-					'href' => $arParams['~PAGE_URL_SITE_EXPORT'],
-					'sidepanel' => true
-				],
+			$exportMenuItem,
 			[
 				'text' => Loc::getMessage('LANDING_TPL_ACTION_PS'),
 				'href' => SITE_DIR . 'shop/settings/sale_pay_system/?lang=' . LANGUAGE_ID,
@@ -416,18 +422,7 @@ if ($arParams['TYPE'] !== 'KNOWLEDGE' && $arParams['TYPE'] !== 'GROUP' && $isCrm
 				'sidepanel' => true,
 				'onclick' => 'openSettings("' . htmlspecialcharsbx($tool) . '", #ID#);'
 			],
-			$arResult['EXPORT_DISABLED'] === 'Y'
-			? [
-				'text' => $component->getMessageType('LANDING_TPL_ACTION_EXPORT'),
-				'access' => 'export',
-				'onclick' => 'landingExportDisabled();'
-			]
-				: [
-					'text' => $component->getMessageType('LANDING_TPL_ACTION_EXPORT'),
-					'access' => 'export',
-					'href' => $arParams['~PAGE_URL_SITE_EXPORT'],
-					'sidepanel' => true
-				],
+			$exportMenuItem,
 			[
 				'delimiter' => true
 			],
@@ -1035,15 +1030,17 @@ if ($arResult['IS_DELETED'] && !$arResult['SITES'] && $sitesTotalCount === 0): ?
 					? {
 						text: '<?= CUtil::jsEscape($component->getMessageType('LANDING_TPL_ACTION_EXPORT'));?>',
 						disabled: params.isExportSiteDisabled,
-						<?php if ($arResult['EXPORT_DISABLED'] == 'Y'):?>
+						<?php if ($arResult['EXPORT_DISABLED_BY_RIGHTS'] !== 'Y'): ?>
+						<?php if ($arResult['EXPORT_DISABLED'] === 'Y'):?>
 						onclick: function(event)
 						{
 							landingExportDisabled();
 							BX.PreventDefault(event);
 						}
 						<?php else: ?>
-						href: params.exportSite
-						<?php endif; ?>
+							href: params.exportSite
+							<?php endif; ?>
+							<?php endif; ?>
 					}
 					: null,
 				params.exportSite

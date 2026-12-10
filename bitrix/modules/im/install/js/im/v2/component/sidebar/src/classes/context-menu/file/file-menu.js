@@ -2,7 +2,8 @@ import 'ui.viewer';
 
 import { Loc } from 'main.core';
 
-import { Utils } from 'im.v2.lib.utils';
+import { VideoNoteDownloadManager } from 'im.v2.lib.feature';
+import { MenuFileActions } from 'im.v2.lib.menu';
 import { Notifier } from 'im.v2.lib.notifier';
 
 import { SidebarMenu } from '../sidebar-base-menu';
@@ -43,33 +44,43 @@ export class FileMenu extends SidebarMenu
 
 	getDownloadFileItem(): ?MenuItemOptions
 	{
-		if (this.#isVideoNote() || !this.context.file.urlDownload)
+		const { file } = this.context;
+		if (VideoNoteDownloadManager.isForbiddenFor(file) || !file.urlDownload)
 		{
 			return null;
 		}
 
 		return {
 			title: Loc.getMessage('IM_SIDEBAR_MENU_DOWNLOAD_FILE'),
-			onClick: function() {
-				Utils.file.downloadFiles([this.context.file]);
+			dataset: { testid: 'im-sidebar-menu-download-file' },
+			onClick: async function() {
 				this.menuInstance.close();
+				await MenuFileActions.download(file);
 			}.bind(this),
 		};
 	}
 
 	getSaveFileOnDiskItem(): ?MenuItemOptions
 	{
-		if (this.#isVideoNote() || !this.context.sidebarFile.fileId)
+		if (VideoNoteDownloadManager.isForbiddenFor(this.context.file) || !this.context.sidebarFile.fileId)
 		{
 			return null;
 		}
 
 		return {
 			title: Loc.getMessage('IM_SIDEBAR_MENU_SAVE_FILE_ON_DISK_MSGVER_1'),
+			dataset: { testid: 'im-sidebar-menu-save-on-disk' },
 			onClick: async function() {
 				this.menuInstance.close();
-				await this.mediaManager.saveOnDisk([this.context.sidebarFile.fileId]);
-				Notifier.file.onDiskSaveComplete();
+				try
+				{
+					await this.mediaManager.saveOnDisk([this.context.sidebarFile.fileId]);
+					Notifier.file.onDiskSaveComplete();
+				}
+				catch (error)
+				{
+					MenuFileActions.notifyError(error);
+				}
 			}.bind(this),
 		};
 	}
@@ -83,17 +94,11 @@ export class FileMenu extends SidebarMenu
 
 		return {
 			title: Loc.getMessage('IM_SIDEBAR_MENU_DELETE_FILE'),
+			dataset: { testid: 'im-sidebar-menu-delete-file' },
 			onClick: function() {
 				this.mediaManager.delete(this.context.sidebarFile);
 				this.menuInstance.close();
 			}.bind(this),
 		};
-	}
-
-	// A video note has no download policy yet: both ways out stay closed until task 734392 brings one.
-	// A record outliving its Disk object has no file model behind it, and it is no video note either.
-	#isVideoNote(): boolean
-	{
-		return Boolean(this.context.file?.isVideoNote);
 	}
 }

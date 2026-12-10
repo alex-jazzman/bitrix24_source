@@ -1,8 +1,11 @@
+import { type VibeBalanceOptions } from './vibe-balance';
+
 export type GeneralOptions = {
 	buttonWrapper: HTMLElement,
 	'main-button': MainButtonOptions,
 	license: LicenseParams,
 	'purchase-history': PurchaseHistoryParams,
+	vibeBalance?: VibeBalanceOptions,
 }
 
 export type ConfigOptions = {
@@ -13,6 +16,7 @@ export type ConfigOptions = {
 	sizeLoader?: number,
 	marginBottom?: number,
 	backgroundColor?: string,
+	withoutBackground?: boolean,
 }
 
 export type PopupOptions = {

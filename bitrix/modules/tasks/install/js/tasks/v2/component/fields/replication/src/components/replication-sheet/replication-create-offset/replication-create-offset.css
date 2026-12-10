@@ -1,0 +1,24 @@
+.tasks-field-replication-create-offset .ui-system-input-wrapper {
+	padding-bottom: 0;
+}
+
+.tasks-field-replication-create-offset-text {
+	color: var(--ui-color-base-3);
+}
+
+.tasks-field-replication-create-offset-chips {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	margin: var(--ui-space-stack-sm) 0;
+}
+
+.tasks-field-replication-create-offset-custom {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.tasks-field-replication-create-offset-phrase {
+	color: var(--ui-color-base-3);
+}

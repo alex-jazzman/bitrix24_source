@@ -10,6 +10,8 @@ jn.define('im/messenger/const/message-menu-action-type', (require, exports, modu
 		mark: 'mark',
 		pin: 'pin',
 		unpin: 'unpin',
+		personalPin: 'personal-pin',
+		personalUnpin: 'personal-unpin',
 		forward: 'forward',
 		profile: 'profile',
 		edit: 'edit',
@@ -29,7 +31,12 @@ jn.define('im/messenger/const/message-menu-action-type', (require, exports, modu
 		revote: 'revote',
 		openVoteResult: 'open-vote-result',
 		goToMessage: 'go-to-message',
+		// the same gesture as goToMessage, but the destination is the root message of a thread in the
+		// parent chat: it is resolved apart, so the sidebar and the media menu keep their own target
+		goToRootMessage: 'go-to-root-message',
 		askCopilot: 'ask-copilot',
+		readInfo: 'read-info',
+		readInfoUser: 'read-info-user',
 		more: 'more',
 	});
 

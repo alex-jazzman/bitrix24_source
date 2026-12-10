@@ -1,0 +1,15 @@
+/* the decision buttons stand in a column of one width from the left edge of the panel, as the text of a status:
+   a long caption is cut by the button, the whole one stays in its title */
+.bp-btn-panel-block.--air {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bp-btn-panel-block.--air .ui-btn.--air {
+	width: 160px;
+	max-width: 100%;
+	margin: 0;
+}

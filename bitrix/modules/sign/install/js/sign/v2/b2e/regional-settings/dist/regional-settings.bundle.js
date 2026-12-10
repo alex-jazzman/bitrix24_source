@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Sign = this.BX.Sign || {};
 this.BX.Sign.V2 = this.BX.Sign.V2 || {};
-(function (exports, main_core, ui_vue3, ui_vue3_pinia, sign_v2_b2e_vueUtil, main_date, sign_v2_api, ui_vue3_components_hint, main_popup, ui_vue3_components_switcher, ui_switcher, sign_v2_b2e_hcmLinkCompanySelector, crm_router, main_core_events) {
+(function (exports, main_core, ui_sidepanel_layout, ui_buttons, ui_alerts, sign_v2_previewDocument, ui_vue3, ui_vue3_pinia, sign_v2_b2e_vueUtil, main_date, sign_v2_api, ui_vue3_components_hint, main_popup, ui_vue3_components_switcher, ui_switcher, sign_v2_b2e_hcmLinkCompanySelector, main_loader, crm_router, main_core_events) {
 	'use strict';
 
 	// preview generation shares php-fpm workers with the signing service, so keep the pool small
@@ -10,6 +10,14 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 	// A failed request is repeated, but only so many times: a document whose preview keeps failing must
 	// not send the queue round in circles for the rest of the session.
 	const previewUrlLoadAttemptLimit = 2;
+	function withPreviewCacheBust(url, blankId) {
+		if (!url) {
+			return '';
+		}
+		const version = typeof blankId === 'number' && blankId > 0 ? blankId : Date.now();
+		const separator = url.includes('?') ? '&' : '?';
+		return `${url}${separator}signPreview=${version}`;
+	}
 	const DefaultDocumentSettings = {
 		date: {
 			sourceType: 'manual',
@@ -42,7 +50,10 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			previewUrlList: new Map(),
 			previewUrlLoadQueue: [],
 			previewUrlLoadWorkerCount: 0,
-			previewUrlLoadAttempts: new Map()
+			previewUrlLoadAttempts: new Map(),
+			previewUrlLoadGeneration: new Map(),
+			previewUrlLoading: new Map(),
+			previewUrlAwaitingPages: new Map()
 		}),
 		getters: {
 			currentDocumentSettings(state) {
@@ -65,7 +76,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				for (const [uid, documentDetail] of documentsGroup) {
 					const documentDetailPrevious = this.documentsGroup.has(uid) ? this.documentsGroup.get(uid) : {};
 					if (documentDetail.previewUrl === null) {
-						this.previewUrlList.delete(uid);
+						this.invalidateDocumentPreview(uid);
 					}
 					this.documentsGroup.set(uid, {
 						...documentDetailPrevious,
@@ -167,9 +178,40 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					...settings
 				});
 			},
+			invalidateDocumentPreview(uid) {
+				if (!uid) {
+					return;
+				}
+
+				// Keep the last URL for display: the loader covers the thumbnail until the new one arrives.
+				this.previewUrlLoading.set(uid, true);
+				this.previewUrlLoadQueue = this.previewUrlLoadQueue.filter(queuedUid => queuedUid !== uid);
+				this.previewUrlLoadAttempts.delete(uid);
+				this.previewUrlLoadGeneration.set(uid, (this.previewUrlLoadGeneration.get(uid) ?? 0) + 1);
+			},
+			beginDocumentPreviewReload(uid) {
+				if (!uid) {
+					return;
+				}
+
+				// Pages and the mini-preview share the same blank rebuild: hold the loader until pages
+				// finish and reloadDocumentPreview runs, even if an early URL fetch returns sooner.
+				this.previewUrlAwaitingPages.set(uid, true);
+				this.previewUrlLoading.set(uid, true);
+			},
+			reloadDocumentPreview(uid) {
+				if (!uid || !this.documentsGroup.has(uid)) {
+					return;
+				}
+				this.previewUrlAwaitingPages.delete(uid);
+				this.invalidateDocumentPreview(uid);
+				this.requestDocumentPreviewUrls([uid]);
+			},
 			requestDocumentPreviewUrls(uidList) {
 				for (const uid of uidList) {
-					if (this.previewUrlList.has(uid) || this.previewUrlLoadQueue.includes(uid) || (this.previewUrlLoadAttempts.get(uid) ?? 0) >= previewUrlLoadAttemptLimit) {
+					const hasReadyUrl = Boolean(this.previewUrlList.get(uid));
+					const isLoading = this.previewUrlLoading.has(uid);
+					if (this.previewUrlLoadQueue.includes(uid) || (this.previewUrlLoadAttempts.get(uid) ?? 0) >= previewUrlLoadAttemptLimit || hasReadyUrl && !isLoading) {
 						continue;
 					}
 					this.previewUrlLoadQueue.push(uid);
@@ -191,23 +233,34 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				await this.loadNextDocumentPreviewUrl();
 			},
 			async loadDocumentPreviewUrl(uid) {
-				if (this.previewUrlList.has(uid)) {
+				const hasReadyUrl = Boolean(this.previewUrlList.get(uid));
+				const isLoading = this.previewUrlLoading.has(uid);
+				if (hasReadyUrl && !isLoading) {
 					return;
 				}
-
-				// the empty value marks a request in flight: it keeps a second one from starting
-				this.previewUrlList.set(uid, '');
+				const generation = this.previewUrlLoadGeneration.get(uid) ?? 0;
+				this.previewUrlLoading.set(uid, true);
 				this.previewUrlLoadAttempts.set(uid, (this.previewUrlLoadAttempts.get(uid) ?? 0) + 1);
 				try {
 					const data = await new sign_v2_api.Api().getDocumentPreviewUrl(uid);
-					this.previewUrlList.set(uid, data?.url ?? '');
+					if ((this.previewUrlLoadGeneration.get(uid) ?? 0) !== generation) {
+						return;
+					}
+					this.previewUrlList.set(uid, withPreviewCacheBust(data?.url ?? '', this.documentsGroup.get(uid)?.blankId));
+					if (!this.previewUrlAwaitingPages.has(uid)) {
+						this.previewUrlLoading.delete(uid);
+					}
 				} catch {
-					// The mark of the request in flight goes with it, and the uid gets back in line:
+					if ((this.previewUrlLoadGeneration.get(uid) ?? 0) !== generation) {
+						return;
+					}
+
 					// otherwise it would never be asked for again and the document would stay without
 					// a preview until the page is reloaded. The attempt limit ends the line.
-					this.previewUrlList.delete(uid);
 					if ((this.previewUrlLoadAttempts.get(uid) ?? 0) < previewUrlLoadAttemptLimit) {
 						this.previewUrlLoadQueue.push(uid);
+					} else if (!this.previewUrlAwaitingPages.has(uid)) {
+						this.previewUrlLoading.delete(uid);
 					}
 				}
 			},
@@ -227,26 +280,37 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			async save() {
 				const api = new sign_v2_api.Api();
 				const documentUids = [...this.documentSettingsMap.keys()];
-				await Promise.all(documentUids.map(uid => {
-					return api.changeIntegrationId(uid, this.hcmLinkCompanyId);
-				}));
-				await Promise.all(documentUids.map(uid => {
-					const {
-						documentType,
-						externalId,
-						date,
-						hcmLinkDocumentTypeSettingId
-					} = this.documentSettingsMap.get(uid);
-					let dateValue = date.value;
-					if (date.value) {
-						dateValue = main_date.DateTimeFormat.format(main_date.DateTimeFormat.getFormat('SHORT_DATE_FORMAT'), date.value);
+				let hasError = false;
+				let firstError = null;
+				await Promise.all(documentUids.map(async uid => {
+					try {
+						await api.changeIntegrationId(uid, this.hcmLinkCompanyId);
+						const {
+							documentType,
+							externalId,
+							date,
+							hcmLinkDocumentTypeSettingId
+						} = this.documentSettingsMap.get(uid);
+						let dateValue = date.value;
+						if (date.value) {
+							dateValue = main_date.DateTimeFormat.format(main_date.DateTimeFormat.getFormat('SHORT_DATE_FORMAT'), date.value);
+						}
+						await api.changeRegionDocumentType(uid, documentType);
+						if (this.isIntegrationVisible) {
+							await api.changeHcmLinkDocumentType(uid, hcmLinkDocumentTypeSettingId);
+							await api.changeExternalDate(uid, dateValue, date.sourceType, date.hcmLinkSettingId);
+							await api.changeExternalId(uid, externalId.value, externalId.sourceType, externalId.hcmLinkSettingId);
+						}
+					} catch (error) {
+						if (!hasError) {
+							hasError = true;
+							firstError = error;
+						}
 					}
-					const apiPromises = [api.changeRegionDocumentType(uid, documentType)];
-					if (this.isIntegrationVisible) {
-						apiPromises.push(api.changeHcmLinkDocumentType(uid, hcmLinkDocumentTypeSettingId), api.changeExternalDate(uid, dateValue, date.sourceType, date.hcmLinkSettingId), api.changeExternalId(uid, externalId.value, externalId.sourceType, externalId.hcmLinkSettingId));
-					}
-					return Promise.all(apiPromises);
 				}));
+				if (hasError) {
+					throw firstError;
+				}
 			}
 		}
 	});
@@ -878,9 +942,13 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 	`
 	};
 
+	const defaultLoaderSize = 40;
+	const compactLoaderSize = 28;
+
 	// @vue/component
 	const DocumentPreview = {
 		name: 'DocumentPreview',
+		mixins: [sign_v2_b2e_vueUtil.LocMixin],
 		props: {
 			previewSrc: {
 				type: String,
@@ -904,10 +972,69 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				type: Boolean,
 				required: false,
 				default: false
+			},
+			isExternalPreview: {
+				type: Boolean,
+				required: false,
+				default: false
+			},
+			isLoading: {
+				type: Boolean,
+				required: false,
+				default: false
+			},
+			loaderSize: {
+				type: Number,
+				required: false,
+				default: defaultLoaderSize
 			}
 		},
+		emits: ['preview'],
+		data() {
+			return {
+				loader: null
+			};
+		},
+		watch: {
+			isLoading(isLoading) {
+				this.syncLoader(isLoading);
+			},
+			loaderSize(size) {
+				this.loader?.setOptions({
+					size
+				});
+			}
+		},
+		mounted() {
+			this.loader = new main_loader.Loader({
+				target: this.$refs.loaderHost,
+				size: this.loaderSize > 0 ? this.loaderSize : defaultLoaderSize
+			});
+			this.syncLoader(this.isLoading);
+		},
+		beforeUnmount() {
+			this.loader?.destroy();
+			this.loader = null;
+		},
 		methods: {
+			syncLoader(isLoading) {
+				if (!this.loader || !this.$refs.loaderHost) {
+					return;
+				}
+				if (isLoading) {
+					void this.loader.show(this.$refs.loaderHost);
+					return;
+				}
+				void this.loader.hide();
+			},
 			previewDocument() {
+				if (this.isLoading) {
+					return Promise.resolve();
+				}
+				if (this.isExternalPreview) {
+					this.$emit('preview');
+					return Promise.resolve();
+				}
 				if (this.documentId < 1) {
 					return Promise.resolve();
 				}
@@ -918,9 +1045,35 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			}
 		},
 		template: `
-		<div class="sign-b2e_document_preview_container">
-			<div v-if="isIconVisible" @click="previewDocument()" class="sign-b2e_document_preview_icon"></div>
-			<img v-if="previewSrc" @click="previewDocument()" :class="previewImageClass" :src="previewSrc" :alt="title">
+		<div
+			class="sign-b2e_document_preview_container"
+			:class="{ '--loading': isLoading }"
+			:aria-busy="isLoading ? 'true' : 'false'"
+			data-testid="sign-b2e-document-preview"
+		>
+			<button
+				v-if="isIconVisible && !isLoading"
+				type="button"
+				@click="previewDocument()"
+				class="sign-b2e_document_preview_icon"
+				:aria-label="loc('SIGN_V2_B2E_DOCUMENT_PREVIEW_OPEN_TITLE')"
+				data-testid="sign-b2e-document-preview-open-btn"
+			></button>
+			<img
+				v-if="previewSrc"
+				@click="previewDocument()"
+				:class="previewImageClass"
+				:src="previewSrc"
+				:alt="title"
+				data-testid="sign-b2e-document-preview-image"
+			>
+			<span
+				ref="loaderHost"
+				class="sign-b2e_document_preview_loader"
+				:class="{ '--visible': isLoading }"
+				aria-hidden="true"
+				data-testid="sign-b2e-document-preview-loader"
+			></span>
 		</div>	
 	`
 	};
@@ -983,6 +1136,11 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				required: false,
 				default: true
 			},
+			isLoading: {
+				type: Boolean,
+				required: false,
+				default: false
+			},
 			settings: {
 				/** @type DocumentSettings */
 				type: Object,
@@ -1019,6 +1177,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				default: false
 			}
 		},
+		emits: ['preview', 'on-change', 'on-change-document-type', 'on-change-date-created', 'on-change-registration-number', 'on-change-hcm-link-document-type'],
 		data() {
 			return {
 				currentValue: {}
@@ -1037,6 +1196,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			this.setDefaultValues(this.settings);
 		},
 		methods: {
+			previewDocument() {
+				this.$emit('preview', this.uid);
+			},
 			modifyDocumentType(code) {
 				this.currentValue.documentType = code;
 				this.$emit('on-change-document-type', this.currentValue, this.uid);
@@ -1097,7 +1259,11 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			}
 		},
 		template: `
-		<div :class="{'sign-b2e-regional-settings__step_settings_wrapper': uid}" v-if="currentValue" >
+		<div
+			:class="{'sign-b2e-regional-settings__step_settings_wrapper': uid}"
+			v-if="currentValue"
+			:data-testid="uid ? 'sign-b2e-regional-settings-document-' + uid : null"
+		>
 			<div>
 				<DocumentPreview
 					v-if="isPreviewVisible"
@@ -1105,6 +1271,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					:preview-src="previewSrc ?? ''"
 					:document-id="documentId"
 					:is-icon-visible="true"
+					:is-external-preview="true"
+					:is-loading="isLoading"
+					@preview="previewDocument"
 					class="sign-b2e_document_preview_container"
 					preview-image-class="sign-b2e_document_preview_image">
 				</DocumentPreview>
@@ -1163,12 +1332,19 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			maxPreviewCount: {
 				type: Number,
 				default: 7
+			},
+			isExternalPreview: {
+				type: Boolean,
+				required: false,
+				default: false
 			}
 		},
+		emits: ['preview'],
 		data() {
 			return {
 				isShowMoreButtonVisible: true,
-				previewCount: 0
+				previewCount: 0,
+				compactLoaderSize
 			};
 		},
 		computed: {
@@ -1203,6 +1379,9 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			onShowLessClick() {
 				this.previewCount = this.maxPreviewCount;
 				this.isShowMoreButtonVisible = true;
+			},
+			previewDocument(uid) {
+				this.$emit('preview', uid);
 			}
 		},
 		template: `
@@ -1213,6 +1392,10 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 						:document-id="document?.documentId"
 						:preview-src="document?.previewUrl"
 						:is-icon-visible="true"
+						:is-external-preview="isExternalPreview"
+						:is-loading="Boolean(document?.isLoading)"
+						:loader-size="compactLoaderSize"
+						@preview="previewDocument(document?.uid)"
 						preview-image-class="sign-b2e-regional-settings_apply_for_all_settings_preview">
 					</DocumentPreview>
 					<div class="sign-b2e-regional-settings_apply_for_all_settings_preview_title">
@@ -1255,6 +1438,11 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				type: Boolean,
 				required: false,
 				default: false
+			},
+			onPreviewDocument: {
+				type: [Function, null],
+				required: false,
+				default: null
 			}
 		},
 		data() {
@@ -1273,6 +1461,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 			...ui_vue3_pinia.mapState(useRegionalSettingsStore, ['documentSettingsMap']),
 			...ui_vue3_pinia.mapState(useRegionalSettingsStore, ['documentsGroup']),
 			...ui_vue3_pinia.mapState(useRegionalSettingsStore, ['previewUrlList']),
+			...ui_vue3_pinia.mapState(useRegionalSettingsStore, ['previewUrlLoading']),
 			...ui_vue3_pinia.mapState(useRegionalSettingsStore, ['isIntegrationEnabled']),
 			...ui_vue3_pinia.mapState(useRegionalSettingsStore, ['isIntegrationVisible']),
 			showMoreCount() {
@@ -1294,6 +1483,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 						uid,
 						documentId: this.getDocumentId(uid),
 						previewUrl: this.getDocumentPreviewUrl(uid),
+						isLoading: this.isDocumentPreviewLoading(uid),
 						title: this.getDocumentTitle(uid)
 					});
 				}
@@ -1306,6 +1496,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 						uid,
 						id: documentDetails.id,
 						previewUrl: this.getDocumentPreviewUrl(uid),
+						isLoading: this.isDocumentPreviewLoading(uid),
 						title: documentDetails.title
 					});
 				}
@@ -1375,7 +1566,10 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				if (documentDetails.previewUrl) {
 					return documentDetails.previewUrl;
 				}
-				return this.previewUrlList.get(uid) ?? null;
+				return this.previewUrlList.get(uid) || null;
+			},
+			isDocumentPreviewLoading(uid) {
+				return this.previewUrlLoading.has(uid);
 			},
 			requestMissingPreviewUrls() {
 				const uidList = [];
@@ -1385,6 +1579,13 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					}
 				}
 				useRegionalSettingsStore().requestDocumentPreviewUrls(uidList);
+			},
+			previewDocument(uid) {
+				this.onPreviewDocument?.(uid, this.getDocumentTitle(uid), this.isDocumentEditable(uid));
+			},
+			isDocumentEditable(uid) {
+				// the wizard opens the online editor only for placeholder documents
+				return this.getDocumentDetails(uid)?.hasPlaceholders === true;
 			},
 			getDocumentTitle(uid) {
 				const documentDetails = this.getDocumentDetails(uid);
@@ -1463,6 +1664,8 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 				<DocumentPreviewList 
 					:document-list="documentPreviewList"
 					:max-preview-count="maxPreviewCount"
+					is-external-preview
+					@preview="previewDocument"
 				/>
 			</div>
 			<DocumentRegionalSettings
@@ -1495,6 +1698,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					:id="'document_settings_' + document.uid"
 					:document-id="document.id"
 					:preview-src="document.previewUrl"
+					:is-loading="document.isLoading"
 					:template-mode="templateMode"
 					:document-type-list="documentTypeList"
 					:external-id-type-list="hcmLinkAvailableSettings.externalIdTypeList"
@@ -1504,6 +1708,7 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 					:title="document.title"
 					:settings="getDocumentSettings(document.uid)"
 					@onChange="setSettings"
+					@preview="previewDocument"
 					:is-integration-enabled="isIntegrationEnabled && isHcmLinkCompanyIdSet"
 					:is-hcm-link-document-type-visible="isIntegrationVisible"
 					:is-registration-number-visible="isIntegrationVisible"
@@ -1515,13 +1720,34 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 	`
 	};
 
-	class RegionalSettings {
+	/**
+	 * Slider close events are global, so a step has to tell its own slider from any other one
+	 * closed on top of it. The step lives either in the slider frame or in its container.
+	 */
+	function isOwnSliderCloseEvent(event, sliderManager, targetWindow, container) {
+		const [eventDataItem] = event?.getData?.() ?? [];
+		const closedSlider = eventDataItem?.getSlider?.();
+		if (!closedSlider || !sliderManager) {
+			return false;
+		}
+		if (sliderManager.getSliderByWindow(targetWindow) === closedSlider) {
+			return true;
+		}
+		return Boolean(container) && closedSlider.getContainer().contains(container);
+	}
+
+	class RegionalSettings extends main_core_events.EventEmitter {
+		events = {
+			onEditDocument: 'onEditDocument'
+		};
 		#app;
 		#vueApp;
 		#options;
 		#companyId;
 		#container;
 		constructor(regionalSettingsOptions) {
+			super();
+			this.setEventNamespace('BX.Sign.V2.B2e.RegionalSettings');
 			this.#options = regionalSettingsOptions;
 			this.#container = this.getLayout();
 		}
@@ -1539,20 +1765,123 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		#createApp(container) {
 			const store = ui_vue3_pinia.createPinia();
 			this.#app = ui_vue3.BitrixVue.createApp(RegionalSettingsApp, {
-				templateMode: this.#options.templateMode
+				templateMode: this.#options.templateMode,
+				onPreviewDocument: (uid, title, isEditable) => {
+					this.#openDocumentPreview(uid, title, isEditable);
+				}
 			});
 			this.#app.use(store);
 			useRegionalSettingsStore().init({
 				documentTypeList: this.#options.regionDocumentTypes
 			});
 			this.#vueApp = this.#app.mount(container);
-			const onClose = () => {
+			const onClose = event => {
+				if (!isOwnSliderCloseEvent(event, BX.SidePanel?.Instance, window, this.#container)) {
+					return;
+				}
 				main_core_events.EventEmitter.unsubscribe('SidePanel.Slider:onCloseByEsc', onClose);
 				main_core_events.EventEmitter.unsubscribe('SidePanel.Slider:onClose', onClose);
 				this.#app?.unmount();
 			};
 			main_core_events.EventEmitter.subscribe('SidePanel.Slider:onCloseByEsc', onClose);
 			main_core_events.EventEmitter.subscribe('SidePanel.Slider:onClose', onClose);
+		}
+		#openDocumentPreview(uid, title, isEditable) {
+			const previewTitle = title || main_core.Loc.getMessage('SIGN_V2_B2E_REGIONAL_SETTINGS_DOCUMENT');
+
+			// the slider gets its accessible name only from this option: Layout.createContent draws a visual header
+			BX.SidePanel.Instance.open(this.#getPreviewSliderId(uid), {
+				width: '100%',
+				customLeftBoundary: 30,
+				cacheable: false,
+				title: previewTitle,
+				// SidePanel passes the opened slider instance into contentCallback
+				contentCallback: previewSlider => this.#createPreviewContent(uid, previewTitle, isEditable, previewSlider)
+			});
+		}
+		#createPreviewContent(uid, title, isEditable, previewSlider) {
+			const previewContainer = main_core.Tag.render`<div data-testid="sign-b2e-regional-settings-preview"></div>`;
+			const previewDocument = new sign_v2_previewDocument.PreviewDocument({
+				documentId: uid,
+				container: previewContainer
+			});
+			const sliderId = this.#getPreviewSliderId(uid);
+
+			// the pages request does not depend on the top window extensions, so it starts before they are loaded
+			const previewRendering = previewDocument.render().catch(async error => {
+				console.error(error);
+				await this.#renderPreviewError(previewContainer);
+			});
+
+			// createLayout + delayed render: if this slider was closed/replaced while pages were loading,
+			// skip Layout.render so afterRender does not bind resize to a foreign top slider
+			return ui_sidepanel_layout.Layout.createLayout({
+				// the document is built in this realm, so the top window needs the preview styles only
+				extensions: ['sign.v2.preview'],
+				title,
+				content: () => previewContainer,
+				buttons: ({
+					closeButton
+				}) => {
+					closeButton.setDataSet({
+						testid: 'sign-b2e-regional-settings-preview-close-btn'
+					});
+					if (!isEditable) {
+						return [closeButton];
+					}
+					return [new ui_buttons.Button({
+						text: main_core.Loc.getMessage('SIGN_V2_B2E_REGIONAL_SETTINGS_DOCUMENT_PREVIEW_EDIT'),
+						color: ui_buttons.ButtonColor.PRIMARY,
+						dataset: {
+							testid: 'sign-b2e-regional-settings-preview-edit-btn'
+						},
+						onclick: editButton => {
+							// the preview stays open until the edit url is ready, so a failure keeps the document visible
+							editButton.setWaiting(true);
+							this.emit(this.events.onEditDocument, {
+								uid,
+								editButton,
+								closePreview: () => this.#closeDocumentPreview(uid)
+							});
+						}
+					}), closeButton];
+				}
+			}).then(async layout => {
+				await previewRendering;
+				if (!this.#isPreviewSliderAlive(previewSlider, sliderId)) {
+					return main_core.Tag.render`<div></div>`;
+				}
+				return layout.render();
+			});
+		}
+		#closeDocumentPreview(uid) {
+			const slider = BX.SidePanel.Instance.getSlider(this.#getPreviewSliderId(uid));
+			return new Promise(resolve => {
+				// a slider that refuses to close never calls the callback, and the editor still has to open
+				if (!slider || slider.close(true, resolve) === false) {
+					resolve();
+				}
+			});
+		}
+		#getPreviewSliderId(uid) {
+			return `sign-b2e-regional-settings-preview-${uid}`;
+		}
+		#isPreviewSliderAlive(previewSlider, sliderId) {
+			// reopen reuses the same URL/id with a new instance — only the original slider may finish this render
+			return Boolean(previewSlider && !previewSlider.isDestroyed?.() && previewSlider.isOpen?.() && BX.SidePanel.Instance.getSlider(sliderId) === previewSlider);
+		}
+		async #renderPreviewError(container) {
+			// the alert is styled by the top window, which pays for these styles only when the preview fails
+			await top.BX.Runtime.loadExtension('ui.alerts').catch(error => console.error(error));
+			const alert = new ui_alerts.Alert({
+				text: main_core.Loc.getMessage('SIGN_V2_B2E_REGIONAL_SETTINGS_DOCUMENT_PREVIEW_ERROR'),
+				color: ui_alerts.AlertColor.DANGER,
+				icon: ui_alerts.AlertIcon.DANGER
+			});
+
+			// ui.alerts has no attribute option, so the mark is set on the rendered container
+			alert.getContainer().dataset.testid = 'sign-b2e-regional-settings-preview-error';
+			alert.renderTo(container);
 		}
 		async save() {
 			if (!this.#vueApp.validate()) {
@@ -1576,6 +1905,12 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 		set documentsGroup(documentGroup) {
 			useRegionalSettingsStore().updateDocumentsGroup(documentGroup);
 		}
+		reloadDocumentPreview(uid) {
+			useRegionalSettingsStore().reloadDocumentPreview(uid);
+		}
+		beginDocumentPreviewReload(uid) {
+			useRegionalSettingsStore().beginDocumentPreviewReload(uid);
+		}
 		getSelectedHcmLinkCompanyId() {
 			const store = useRegionalSettingsStore();
 			return store.hcmLinkCompanyId;
@@ -1588,5 +1923,5 @@ this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 
 	exports.RegionalSettings = RegionalSettings;
 
-})(this.BX.Sign.V2.B2e = this.BX.Sign.V2.B2e || {}, BX, BX.Vue3, BX.Vue3.Pinia, BX.Sign.V2.B2e, BX.Main, BX.Sign.V2, BX.Vue3.Components, BX.Main, BX.UI.Vue3.Components, BX.UI, BX.Sign.V2.B2e, BX.Crm, BX.Event);
+})(this.BX.Sign.V2.B2e = this.BX.Sign.V2.B2e || {}, BX, BX.UI.SidePanel, BX.UI, BX.UI, BX.Sign.V2, BX.Vue3, BX.Vue3.Pinia, BX.Sign.V2.B2e, BX.Main, BX.Sign.V2, BX.Vue3.Components, BX.Main, BX.UI.Vue3.Components, BX.UI, BX.Sign.V2.B2e, BX, BX.Crm, BX.Event);
 //# sourceMappingURL=regional-settings.bundle.js.map

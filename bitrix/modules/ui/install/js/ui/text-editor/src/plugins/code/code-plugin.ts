@@ -1,7 +1,8 @@
 /* eslint-disable no-underscore-dangle */
 
 import { Loc, Type } from 'main.core';
-import { type BBCodeNode } from 'ui.bbcode.model';
+import { type BBCodeElementNode, type BBCodeNode } from 'ui.bbcode.model';
+import { CODE_LANGUAGE_REGEX } from 'ui.bbcode.parser';
 import { CodeParser, type CodeToken } from 'ui.code-parser';
 import { Outline } from 'ui.icon-set.api.core';
 import { $insertDataTransferForPlainText } from 'ui.lexical.clipboard';
@@ -45,6 +46,7 @@ import { $findMatchingParent, $insertNodeToNearestRoot, objectKlassEquals } from
 import {
 	createBBCodeElement,
 	type BBCodeConversion,
+	type BBCodeConversionFn,
 	type BBCodeConversionOutput,
 	type BBCodeExportConversion,
 	type BBCodeExportOutput,
@@ -139,16 +141,16 @@ export class CodePlugin extends BasePlugin
 	{
 		return {
 			code: (): BBCodeConversion => ({
-				conversion: (node: BBCodeNode): BBCodeConversionOutput | null => {
+				conversion: ((node: BBCodeElementNode): BBCodeConversionOutput | null => {
 					return {
-						node: $createCodeNode(),
+						node: $createCodeNode(readCodeLanguage(node)),
 						after: (childLexicalNodes: Array<LexicalNode>): Array<LexicalNode> => {
 							const content = childLexicalNodes.map((childNode: LexicalNode) => childNode.getTextContent()).join('');
 
 							return [$createTextNode(content)];
 						},
 					};
-				},
+				}) as BBCodeConversionFn,
 				priority: 0,
 			}),
 		};
@@ -197,8 +199,8 @@ export class CodePlugin extends BasePlugin
 			.getComponentRegistry()
 			.register('code', () => {
 				const button = new Button();
-				button.setIcon(Outline.DEVELOPER_RESOURCES);
-				button.setTooltip(Loc.getMessage('TEXT_EDITOR_BTN_CODE') as string | null);
+				button.setIcon(Outline.BLOCK_INSERTION);
+				button.setTooltip(Loc.getMessage('TEXT_EDITOR_BTN_CODE_BLOCK') as string | null);
 				button.setBlockType('code');
 				button.subscribe('onClick', () => {
 					this.getEditor().focus();
@@ -636,6 +638,16 @@ export class CodePlugin extends BasePlugin
 
 		return true;
 	}
+}
+
+// The language stays in the editor state only: IM and the older editors read nothing but a bare [code].
+function readCodeLanguage(node: BBCodeElementNode): string
+{
+	const attribute = node.getAttribute('lang');
+	const candidate = Type.isStringFilled(attribute) ? attribute : node.getValue();
+	const language = Type.isString(candidate) ? candidate.trim() : '';
+
+	return CODE_LANGUAGE_REGEX.test(language) ? language : '';
 }
 
 function $isSelectionInCode(selection: null | BaseSelection): boolean

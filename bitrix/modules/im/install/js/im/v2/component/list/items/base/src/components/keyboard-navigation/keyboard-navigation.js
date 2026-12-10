@@ -2,6 +2,8 @@ import { markRaw } from 'ui.vue3';
 
 import { createListFocusZone } from 'im.v2.lib.a11y';
 
+import { ListShownWatcher } from './classes/list-shown-watcher';
+
 import './css/keyboard-navigation.css';
 
 const CREATE_CHAT_DRAFT_SELECTOR = '.bx-im-list-recent-create-chat__container';
@@ -29,11 +31,11 @@ export const KeyboardNavigation = {
 	created()
 	{
 		this.focusZone = null;
+		this.listShownWatcher = null;
 	},
 	mounted()
 	{
-		this.focusZone = markRaw(createListFocusZone(this.$el, { focusableElementFilter: isListRow }));
-		this.syncFocusZone();
+		this.initNavigation();
 	},
 	activated()
 	{
@@ -45,9 +47,20 @@ export const KeyboardNavigation = {
 	},
 	beforeUnmount()
 	{
-		this.focusZone.deactivate();
+		this.destroyNavigation();
 	},
 	methods: {
+		initNavigation()
+		{
+			this.focusZone = markRaw(createListFocusZone(this.$el, { focusableElementFilter: isListRow }));
+			this.syncFocusZone();
+			this.listShownWatcher = new ListShownWatcher(this.$el, () => this.refreshFocusZone());
+		},
+		destroyNavigation()
+		{
+			this.focusZone.deactivate();
+			this.listShownWatcher.destroy();
+		},
 		syncFocusZone()
 		{
 			if (this.avatarsOnly)
@@ -59,7 +72,7 @@ export const KeyboardNavigation = {
 
 			this.focusZone.activate();
 		},
-		// The fade around the container holds the rows at opacity 0 while activate() collects them
+		// A show reaches here by two paths: the end of the fade around the container and the watcher
 		refreshFocusZone()
 		{
 			this.focusZone.refreshElements();

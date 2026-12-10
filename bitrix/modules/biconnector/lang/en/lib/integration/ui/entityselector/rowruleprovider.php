@@ -1,0 +1,3 @@
+<?php
+$MESS['BICONNECTOR_ROW_RULE_PROVIDER_ERROR_LOAD_FAILED'] = 'Could not load rules. Please try again.';
+$MESS['BICONNECTOR_ROW_RULE_PROVIDER_TAB_LABEL'] = 'Rules';

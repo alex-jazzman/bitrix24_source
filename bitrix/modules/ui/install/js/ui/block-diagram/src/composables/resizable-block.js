@@ -5,10 +5,11 @@ import { useBlockDiagram } from './block-diagram';
 import { useBlockPlacement } from './block-placement';
 import { useDisplacedBlocks } from './displaced-blocks';
 import { useGestureRunner } from './gesture';
-import { replaceSelection } from './highlighted-blocks';
-import { getBoundsByStartEdge, getSizeByEndEdge } from '../utils';
-import { type PlacementRect } from '../utils';
-import { CURSOR_TYPES } from '../constants';
+import { replaceSelection, toggleSelection } from './highlighted-blocks';
+import { isSelectionModifier } from './selection-modifier';
+import { clampEdgeBounds, getBoundsByStartEdge, getSizeByEndEdge } from '../utils';
+import { type EdgeBounds, type PlacementRect } from '../utils';
+import { CURSOR_TYPES, MOUSE_BUTTON } from '../constants';
 import { type DiagramBlockId, type Point } from '../types';
 
 type ResizeHandler = (point: Point, isSnapRequested: boolean) => void;
@@ -33,6 +34,7 @@ export function useResizableBlock(options): {...}
 		block,
 		minWidth,
 		minHeight,
+		resolveEdgeBounds,
 		leftSideRef,
 		topSideRef,
 		rightSideRef,
@@ -49,6 +51,9 @@ export function useResizableBlock(options): {...}
 	let prevBlockWidth = 0;
 	let prevBlockHeight = 0;
 	let activeResizeHandlers: ResizeHandler[] = [];
+	// Asked once when the gesture opens: the consumer may read the model, which does not change
+	// until the gesture commits.
+	let edgeBounds: EdgeBounds = {};
 	// Whether the edge the commit works with was put on the grid: the rule rounds its own corrections
 	// the same way only when it is told the operation snaps.
 	let isLastFrameSnapped = false;
@@ -168,6 +173,7 @@ export function useResizableBlock(options): {...}
 			edgeY,
 			prevBlockY + prevBlockHeight,
 			toValue(minHeight),
+			edgeBounds.top,
 		);
 
 		resizingBlock.value.position.y = position;
@@ -178,14 +184,19 @@ export function useResizableBlock(options): {...}
 	{
 		const edgeX = getEdge(point.x, isSnapRequested);
 
-		resizingBlock.value.dimensions.width = getSizeByEndEdge(edgeX, prevBlockX, toValue(minWidth));
+		resizingBlock.value.dimensions.width = getSizeByEndEdge(edgeX, prevBlockX, toValue(minWidth), edgeBounds.right);
 	}
 
 	function resizeBottomSide(point: Point, isSnapRequested: boolean): void
 	{
 		const edgeY = getEdge(point.y, isSnapRequested);
 
-		resizingBlock.value.dimensions.height = getSizeByEndEdge(edgeY, prevBlockY, toValue(minHeight));
+		resizingBlock.value.dimensions.height = getSizeByEndEdge(
+			edgeY,
+			prevBlockY,
+			toValue(minHeight),
+			edgeBounds.bottom,
+		);
 	}
 
 	function resizeLeftSide(point: Point, isSnapRequested: boolean): void
@@ -195,6 +206,7 @@ export function useResizableBlock(options): {...}
 			edgeX,
 			prevBlockX + prevBlockWidth,
 			toValue(minWidth),
+			edgeBounds.left,
 		);
 
 		resizingBlock.value.position.x = position;
@@ -343,6 +355,13 @@ export function useResizableBlock(options): {...}
 		updateBlockRectById(blockId, rect);
 	}
 
+	function askEdgeBounds(): ?EdgeBounds
+	{
+		const resolve = toValue(resolveEdgeBounds);
+
+		return Type.isFunction(resolve) ? resolve(toValue(block)) : null;
+	}
+
 	function onOpen(): void
 	{
 		cursorType.value = pressedCursorType;
@@ -358,6 +377,10 @@ export function useResizableBlock(options): {...}
 		prevBlockY = toValue(block).position.y;
 		prevBlockWidth = toValue(block).dimensions.width;
 		prevBlockHeight = toValue(block).dimensions.height;
+		edgeBounds = clampEdgeBounds(
+			askEdgeBounds(),
+			{ x: prevBlockX, y: prevBlockY, width: prevBlockWidth, height: prevBlockHeight },
+		);
 		isResize.value = true;
 		isLastFrameSnapped = false;
 		activeResizeHandlers = pressedResizeHandlers;
@@ -369,6 +392,7 @@ export function useResizableBlock(options): {...}
 		isResize.value = false;
 		resizingBlock.value = null;
 		activeResizeHandlers = [];
+		edgeBounds = {};
 	}
 
 	const gesture = useGestureRunner({
@@ -389,6 +413,18 @@ export function useResizableBlock(options): {...}
 		// The press stops here whatever the gesture decides about it: otherwise it would reach the
 		// root of the block, which starts a node drag, and the canvas, which starts a frame.
 		event.stopPropagation();
+
+		// A handle is a part of its node rather than a tool of its own, so the modifier answers over
+		// it exactly as over the body: the node joins or leaves the selection and nothing is resized.
+		// The right button is left to the context menu: it falls through and is handled like a press
+		// without the modifier.
+		if (event.button === MOUSE_BUTTON.LEFT && isSelectionModifier(event))
+		{
+			toggleSelection(highlitedBlockIds, toValue(block).id);
+
+			return;
+		}
+
 		// A handle belongs to one block, so the selection collapses to it whatever the guards of
 		// the gesture say.
 		replaceSelection(highlitedBlockIds, [toValue(block).id]);

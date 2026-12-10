@@ -11,6 +11,7 @@ use Bitrix\Im\V2\Analytics\MessageContent;
 use Bitrix\Im\V2\Anchor\DI\AnchorContainer;
 use Bitrix\Im\V2\Chat;
 use Bitrix\Im\V2\Common\ContextCustomer;
+use Bitrix\Im\V2\Integration\Search\HygieneRegistry;
 use Bitrix\Im\V2\Link\Task\TaskService;
 use Bitrix\Im\V2\Link\Url\UrlService;
 use Bitrix\Im\V2\Message;
@@ -21,6 +22,7 @@ use Bitrix\Im\V2\Reading\Counter\Entity\UsersCounterMap;
 use Bitrix\Im\V2\Relation;
 use Bitrix\Im\V2\Result;
 use Bitrix\Im\V2\Service\Context;
+use Bitrix\Im\V2\Service\Locator;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Loader;
@@ -163,15 +165,31 @@ class DeleteService
 		$this->assignToGroups();
 		$this->fillMessagesForEvent();
 
+		$completeDeletionResult = null;
+
 		foreach (DeletionMode::cases() as $deletionMode)
 		{
-			Message\Delete\Strategy\DeletionStrategy::getInstance(
-				$this->getMessageCollectionByMode($deletionMode),
-				$deletionMode
-			)
+			$messagesOfMode = $this->getMessageCollectionByMode($deletionMode);
+			$strategyResult = Message\Delete\Strategy\DeletionStrategy::getInstance($messagesOfMode, $deletionMode)
 				->setContext($this->getContext())
 				->delete()
 			;
+
+			// a mode with nothing to delete resolves a NullChat and always reports CHAT_NOT_FOUND, so it is
+			// neither a refusal that blocks the cascade below nor a success that lets it through
+			if ($deletionMode === DeletionMode::Complete && $messagesOfMode->count() > 0)
+			{
+				$completeDeletionResult = $strategyResult;
+			}
+		}
+
+		// past the strategies and only on the success of the very mode the cascade belongs to: a
+		// discussion destroyed ahead of a strategy that then refuses the deletion would be gone while the
+		// post it hangs on is still there, while a mixed batch whose soft half failed says nothing about
+		// the posts that did go for good - and their discussions must not survive them
+		if ($completeDeletionResult !== null && $completeDeletionResult->isSuccess())
+		{
+			$this->deleteChildCommentChats();
 		}
 
 		$this->needUpdateRecent = $this->chat->getLastMessageId() !== $chatLastMessageId;
@@ -193,6 +211,11 @@ class DeleteService
 		{
 			MessageIndexTable::deleteByFilter(['=MESSAGE_ID' => $this->messages->getPrimaryIds()]);
 		}
+
+		ServiceLocator::getInstance()
+			->get(HygieneRegistry::class)
+			->deindexOnTransition(HygieneRegistry::TRANSITION_DELETE, ...$this->messages->getPrimaryIds())
+		;
 
 		(new UrlService())->deleteUrlsByMessages($this->messages);
 
@@ -275,6 +298,43 @@ class DeleteService
 		);
 
 		return $collection;
+	}
+
+	/**
+	 * A comment chat does not outlive the message it hangs on once that message is gone for good. A soft
+	 * deletion leaves the message in place as a placeholder, so the discussion under it stays too: the
+	 * cascade is destructive and irreversible, it takes the replies of other people with it, and the
+	 * right to soft-delete a message of one's own is the lowest right of a chat there is.
+	 */
+	private function deleteChildCommentChats(): void
+	{
+		$deletedMessages = $this->getMessagesBeingCompletelyDeleted();
+
+		if ($deletedMessages->count() === 0)
+		{
+			return;
+		}
+
+		$chatsResult = Chat\CommentChat::getChatsByMessages($deletedMessages);
+
+		if (!$chatsResult->isSuccess())
+		{
+			return;
+		}
+
+		// a set of messages without comment chats leaves the result empty, not an empty array
+		foreach ($chatsResult->getResult() ?? [] as $commentChat)
+		{
+			$commentChat?->deleteChat();
+		}
+	}
+
+	private function getMessagesBeingCompletelyDeleted(): MessageCollection
+	{
+		return $this->messages->filter(
+			fn (Message $message) => ($this->messagesDeletionModes[$message->getId()] ?? DeletionMode::None)
+				=== DeletionMode::Complete
+		);
 	}
 
 	protected function defineMessageType(Message $message): MessageType
@@ -447,7 +507,7 @@ class DeleteService
 
 			if ($this->chat->getType() === Chat::IM_TYPE_COMMENT)
 			{
-				\CPullWatch::AddToStack('IM_PUBLIC_COMMENT_' . $this->chat->getParentChatId(), $pullMessage);
+				Locator::getPullSender()->sendToCommentSubscribers($this->chat, $pullMessage);
 			}
 
 			if ($this->chat->needToSendPublicPull())
@@ -531,6 +591,14 @@ class DeleteService
 			'counterType' => $this->chat->getCounterType(),
 			'recentConfig' => $this->chat->getRecentConfig()->toPullFormat(),
 		];
+
+		// EVENT-01: the event is built past the deletion, so the discussion names the number of replies
+		// it is left with. A soft deletion keeps the reply and the number alike - the discussion still
+		// shows the reply as a placeholder - but the complete path open to a superadmin lowers both.
+		if ($this->chat instanceof Chat\CommentChat)
+		{
+			$params['replyCount'] = $this->chat->getReplyCount();
+		}
 
 		foreach ($this->messages as $message)
 		{

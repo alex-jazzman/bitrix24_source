@@ -25,6 +25,17 @@ import {Ajax} from 'mobile.ajax';
 
 import 'mobile.imageviewer';
 
+function isRootFeedForNativeFab(params)
+{
+	return params.canAddPost === true
+		&& params.nativePostFabEnabled === true
+		&& Number(params.logID) <= 0
+		&& Number(params.groupID) === 0
+		&& params.bEmptyPage === false
+		&& params.bAjaxCall === false
+		&& params.bFiltered === false;
+}
+
 class Feed
 {
 	constructor()
@@ -77,6 +88,8 @@ class Feed
 		this.isPullDownEnabled = false;
 		this.isPullDownLocked = false;
 		this.isFrameDataReceived = false;
+		this.nativePostFabRequestId = null;
+		this.nativePostFabAccepted = false;
 
 		this.init();
 	}
@@ -93,6 +106,9 @@ class Feed
 		BXMobileApp.addCustomEvent('Livefeed::onLogEntryDetailNotFound', this.removePost.bind(this)); // from detail page
 		BXMobileApp.addCustomEvent('Livefeed.PinnedPanel::change', this.onPinnedPanelChange.bind(this));
 		BXMobileApp.addCustomEvent('Livefeed.PostDetail::pinChanged', this.onPostPinChanged.bind(this));
+		BXMobileApp.addCustomEvent('stream.tabs::postFabReady', this.onNativePostFabReady.bind(this));
+		BXMobileApp.addCustomEvent('stream.tabs::postFabAck', this.onNativePostFabAck.bind(this));
+		BXMobileApp.addCustomEvent('stream.tabs::postFabTap', this.onNativePostFabTap.bind(this));
 
 		EventEmitter.subscribe('BX.LazyLoad:ImageLoaded', this.onLazyLoadImageLoaded.bind(this));
 		EventEmitter.subscribe('MobileBizProc:onRenderLogMessages', this.onMobileBizProcRenderLogMessages.bind(this));
@@ -102,6 +118,108 @@ class Feed
 		{
 			document.addEventListener('click', this.handleClick.bind(this));
 		});
+	}
+
+	requestNativePostFab(params)
+	{
+		const eligible = isRootFeedForNativeFab(params)
+			&& typeof BXMobileAppContext !== 'undefined'
+			&& BXMobileAppContext.getApiVersion() >= 41;
+		if (!eligible || typeof BXMobileApp.onCustomEvent !== 'function')
+		{
+			this.setNativePostFabAccepted(false);
+			if (this.nativePostFabRequestId && typeof BXMobileApp.onCustomEvent === 'function')
+			{
+				try
+				{
+					BXMobileApp.onCustomEvent('stream.tabs:postFabRequest', {
+						requestId: this.nativePostFabRequestId,
+						rootList: false,
+						canAddPost: false,
+					}, true);
+				}
+				catch (error)
+				{
+					// This page no longer owns a native post button.
+				}
+			}
+			this.nativePostFabRequestId = null;
+
+			return;
+		}
+
+		this.setNativePostFabAccepted(false);
+		this.nativePostFabRequestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+		this.sendNativePostFabRequest();
+	}
+
+	sendNativePostFabRequest()
+	{
+		if (this.nativePostFabRequestId && typeof BXMobileApp.onCustomEvent === 'function')
+		{
+			try
+			{
+				BXMobileApp.onCustomEvent('stream.tabs:postFabRequest', {
+					requestId: this.nativePostFabRequestId,
+					rootList: true,
+					canAddPost: true,
+					nativePostFabEnabled: true,
+				}, true);
+			}
+			catch (error)
+			{
+				this.setNativePostFabAccepted(false);
+				this.nativePostFabRequestId = null;
+			}
+		}
+	}
+
+	setNativePostFabAccepted(accepted)
+	{
+		this.nativePostFabAccepted = accepted;
+	}
+
+	onNativePostFabReady()
+	{
+		if (!this.nativePostFabRequestId)
+		{
+			return;
+		}
+
+		this.setNativePostFabAccepted(false);
+		this.sendNativePostFabRequest();
+	}
+
+	onNativePostFabAck({ requestId, accepted } = {})
+	{
+		if (this.nativePostFabRequestId && requestId === this.nativePostFabRequestId)
+		{
+			this.setNativePostFabAccepted(accepted === true);
+		}
+	}
+
+	onNativePostFabTap({ requestId } = {})
+	{
+		if (this.nativePostFabRequestId && requestId === this.nativePostFabRequestId)
+		{
+			this.openCreatePost();
+		}
+	}
+
+	openCreatePost()
+	{
+		if (BXMobileAppContext.getApiVersion() >= this.getApiVersion('layoutPostForm'))
+		{
+			const formManager = new PostFormManager();
+			formManager.show({
+				pageId: this.getPageId(),
+				groupId: this.getOption('groupId', 0),
+			});
+		}
+		else
+		{
+			app.exec('showPostForm', PostFormOldManagerInstance.show());
+		}
 	}
 
 	initListOnce(params)
@@ -996,18 +1114,7 @@ class Feed
 		}
 		else if (e.target.classList.contains(this.class.addPostButton))
 		{
-			if (BXMobileAppContext.getApiVersion() >= this.getApiVersion('layoutPostForm'))
-			{
-				const formManager = new PostFormManager();
-				formManager.show({
-					pageId: this.getPageId(),
-					groupId: this.getOption('groupId', 0),
-				});
-			}
-			else
-			{
-				app.exec('showPostForm', PostFormOldManagerInstance.show());
-			}
+			this.openCreatePost();
 		}
 		else if (
 			e.target.classList.contains(`.${PageScrollInstance.class.scrollButton}`)
@@ -1473,6 +1580,7 @@ const CommentsInstance = new Comments();
 const PageInstance = new Page();
 
 export {
+	isRootFeedForNativeFab,
 	Post,
 	BlogPost,
 

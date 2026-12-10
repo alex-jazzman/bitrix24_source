@@ -6,8 +6,6 @@ this.BX.UI = this.BX.UI || {};
 
 	const TokenType = {
 		WHITESPACE: 'whitespace',
-		// LINE_BREAK: 'line-break',
-		// TAB: 'tab',
 		SEMICOLON: 'semicolon',
 		OPERATOR: 'operator',
 		BRACE: 'brace',
@@ -30,14 +28,11 @@ this.BX.UI = this.BX.UI || {};
 		const result = [];
 		let prevToken = null;
 		tokens.forEach(token => {
-			// Merge sibling words into one word token
 			if ((token.type === 'whitespace' || token.type === 'word') && prevToken !== null && (prevToken.type === 'whitespace' || prevToken.type === 'word')) {
 				prevToken.type = 'word';
 				prevToken.content += token.content;
 				return;
 			}
-
-			// Merge operator like '===' or '++' into one token
 			if (token.type === 'operator' && prevToken !== null && prevToken.type === 'operator') {
 				prevToken.content += token.content;
 				return;
@@ -68,12 +63,6 @@ this.BX.UI = this.BX.UI || {};
 		BRACE_OPEN: 123,
 		BRACE_CLOSE: 125
 	};
-
-	// Every character of the text is classified twice: once to choose the type of a token, once to
-	// tell where it ends. Regular expressions are what makes that costly, so the ASCII range -- all
-	// of the code in practice -- answers both questions from a table instead, and only a character
-	// above it falls back to the expression. The tables are built from the same expressions they
-	// stand in for, so the answers cannot drift apart.
 	const buildAsciiTable = matches => {
 		const table = new Uint8Array(ASCII_LIMIT);
 		for (let code = 0; code < ASCII_LIMIT; code++) {
@@ -90,9 +79,6 @@ this.BX.UI = this.BX.UI || {};
 	const isNonWhitespaceChar = (char, charCode) => {
 		return charCode < ASCII_LIMIT ? asciiNonWhitespaceChars[charCode] === 1 : NON_WHITESPACE_REGEX.test(char);
 	};
-
-	// the expression it stands in for holds ASCII characters only, so anything above the range is not
-	// an operator and needs no fallback
 	const isOperatorChar = charCode => {
 		return charCode < ASCII_LIMIT && asciiOperatorChars[charCode] === 1;
 	};
@@ -101,7 +87,6 @@ this.BX.UI = this.BX.UI || {};
 	};
 	const keywords = new Set(['abstract', 'alias', 'and', 'arguments', 'array', 'asm', 'assert', 'auto', 'base', 'begin', 'bool', 'boolean', 'break', 'byte', 'case', 'catch', 'char', 'checked', 'class', 'clone', 'compl', 'const', 'continue', 'debugger', 'decimal', 'declare', 'def', 'default', 'defer', 'deinit', 'del', 'delegate', 'delete', 'do', 'double', 'echo', 'elif', 'else', 'elseif', 'elsif', 'end', 'ensure', 'enum', 'event', 'except', 'exec', 'explicit', 'export', 'extends', 'extension', 'extern', 'fallthrough', 'false', 'final', 'finally', 'fixed', 'float', 'for', 'foreach', 'friend', 'from', 'func', 'function', 'global', 'goto', 'guard', 'if', 'implements', 'implicit', 'import', 'include', 'include_once', 'init', 'inline', 'inout', 'instanceof', 'int', 'interface', 'internal', 'is', 'lambda', 'let', 'lock', 'long', 'module', 'mutable', 'namespace', 'NaN', 'native', 'new', 'next', 'nil', 'none', 'not', 'null', 'object', 'operator', 'or', 'out', 'override', 'package', 'params', 'pass', 'private', 'protected', 'protocol', 'public', 'raise', 'readonly', 'redo', 'ref', 'register', 'repeat', 'require', 'require_once', 'rescue', 'restrict', 'retry', 'return', 'sbyte', 'sealed', 'self', 'short', 'signed', 'sizeof', 'static', 'string', 'struct', 'subscript', 'super', 'switch', 'synchronized', 'template', 'then', 'this', 'throw', 'throws', 'transient', 'true', 'try', 'typealias', 'typedef', 'typeid', 'typename', 'typeof', 'unchecked', 'undef', 'undefined', 'union', 'unless', 'unsigned', 'until', 'use', 'using', 'var', 'virtual', 'void', 'volatile', 'wchar_t', 'when', 'where', 'while', 'with', 'xor', 'yield']);
 	class CodeParser {
-		// eslint-disable-next-line max-lines-per-function
 		parse(text, merge = true) {
 			let currentPosition = 0;
 			let nextChar = text[0];
@@ -116,19 +101,9 @@ this.BX.UI = this.BX.UI || {};
 			const result = [];
 			const shouldFinalizeToken = () => {
 				if (!currentChar) {
-					// end of content
 					return true;
 				}
 				switch (tokenType) {
-					// case TokenType.LINE_BREAK:
-					// 	if (prevChar === '\r' && currentChar === '\n')
-					// 	{
-					// 		return false;
-					// 	}
-					//
-					// 	return true;
-					// case TokenType.TAB:
-					// 	return true;
 					case TokenType.WHITESPACE:
 						return isNonWhitespaceChar(currentChar, currentCharCode);
 					case TokenType.OPERATOR:
@@ -168,10 +143,6 @@ this.BX.UI = this.BX.UI || {};
 				const afterTokenRegexCanStart = lastTokenType === TokenType.WHITESPACE || lastTokenType === TokenType.OPERATOR;
 				return afterTokenRegexCanStart && prevChar !== '<' ? TokenType.REGEX : TokenType.OPERATOR;
 			};
-
-			// The chain of tests this replaced ran over every character of the block; the switch answers
-			// most of them by the code of the character alone, and only a slash, an angle bracket and a
-			// word need more than that.
 			const getTokenType = () => {
 				switch (currentCharCode) {
 					case CharCode.HASH:
@@ -204,12 +175,6 @@ this.BX.UI = this.BX.UI || {};
 						return isOperatorChar(currentCharCode) ? TokenType.OPERATOR : TokenType.WHITESPACE;
 				}
 			};
-
-			// A backslash makes the loop wait for the character it escapes -- prevChar of `true` is
-			// what keeps that character from ending a string or a token. There is nothing to wait for
-			// past the end of the text, and waiting there used to add one iteration over no character
-			// at all, whose `undefined` was spelled out and handed back as a token of the text.
-			// eslint-disable-next-line no-cond-assign
 			while (prevChar = currentChar !== undefined && prevChar === '\\' && !CommentTokenTypes.has(tokenType) ? true : currentChar) {
 				currentChar = nextChar;
 				currentCharCode = text.codePointAt(currentPosition);

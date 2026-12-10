@@ -12,6 +12,13 @@ jn.define('call/callList/listView', (require, exports, module) => {
 
 	const isAndroid = Application.getPlatform() === 'android';
 
+	// How close to the end of the list the user has to get for the next page to be worth asking for.
+	// Not the formula of layout/ui/simple-list, which takes half of its own page size and would give 20
+	// rows here: the journal pages by 40, and asking at 20 means a page for everyone who scrolled past
+	// the middle of the first one. The list borrows the ORDER from the core sample - an empty onLoadMore,
+	// a request driven by visible rows, a gesture before any of it - not this number.
+	const MIN_ROWS_TO_LOAD_MORE = 10;
+
 	class ListViewComponent extends LayoutComponent
 	{
 		constructor(props)
@@ -35,7 +42,15 @@ jn.define('call/callList/listView', (require, exports, module) => {
 				onRefresh: this.props.onRefresh,
 				isRefreshing: Boolean(this.props.isRefreshing),
 				isScrollable: isAndroid ? !this.state.isLongTapMenuOpened : true,
-				onLoadMore: (this.props.hasMore && typeof this.props.onLoadMore === 'function') ? this.props.onLoadMore : null,
+				// The native callback is fired by the list itself, without a gesture, so it only keeps the
+				// bottom loader on screen. The page is asked for by the rows the user has actually reached.
+				onLoadMore: this.props.hasMore ? this.onLoadMoreDummy : null,
+				// Reports come without waiting for a gesture on purpose. A tab filtered on the client can
+				// show a handful of rows out of a full server page - "Incoming" asks the server by status
+				// and drops the outgoing ones here - and such a list does not scroll at all. Waiting for
+				// a gesture would leave its next page, and every older call in it, unreachable.
+				viewabilityConfig: { waitForInteraction: false },
+				onViewableItemsChanged: (viewableItems) => this.onViewableItemsChanged(viewableItems),
 				renderLoadMore: () => {
 					if (!this.props.hasMore)
 					{
@@ -80,6 +95,35 @@ jn.define('call/callList/listView', (require, exports, module) => {
 					}
 				},
 			});
+		}
+
+		onLoadMoreDummy()
+		{}
+
+		onViewableItemsChanged(viewableItems)
+		{
+			if (!this.props.hasMore || typeof this.props.onLoadMore !== 'function')
+			{
+				return;
+			}
+
+			const visibleIndexes = viewableItems?.[0]?.items;
+			if (!Array.isArray(visibleIndexes) || visibleIndexes.length === 0)
+			{
+				return;
+			}
+
+			const items = Array.isArray(this.props.items) ? this.props.items : [];
+			// Unlike actionsForItem, this report numbers the rows from the first record on both platforms:
+			// measured on Android, the list at the top reports 0..7 while the action panel of the same
+			// first row arrives as 1.
+			const lastVisibleIndex = Math.max(...visibleIndexes);
+			const rowsBelow = items.length - 1 - lastVisibleIndex;
+
+			if (rowsBelow < MIN_ROWS_TO_LOAD_MORE)
+			{
+				this.props.onLoadMore();
+			}
 		}
 
 		handleLongTapMenuOpen()

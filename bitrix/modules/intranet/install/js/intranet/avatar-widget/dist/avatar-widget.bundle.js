@@ -535,11 +535,34 @@ this.BX = this.BX || {};
 		getIconClass() {
 			return '--o-shield-checked';
 		}
-		onClick() {
+		onClick(event) {
+			const focusTarget = event.currentTarget;
 			Analytics.send(Analytics.EVENT_CLICK_2FA_SETUP);
-			main_sidepanel.SidePanel.Instance.open(this.options.url, {
-				width: 1100
+			main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Popup:hideForSlider');
+			const isOpened = main_sidepanel.SidePanel.Instance.open(this.options.url, {
+				width: 1100,
+				title: this.getTitle(),
+				focusTrap: {
+					restoreFocus: () => focusTarget
+				}
 			});
+			const slider = main_sidepanel.SidePanel.Instance.getTopSlider();
+			if (!isOpened || !slider) {
+				main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Popup:restoreAfterSlider', {
+					focusTarget
+				});
+				return;
+			}
+			main_core_events.EventEmitter.subscribeOnce(slider, 'SidePanel.Slider:onBeforeCloseComplete', () => {
+				main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Popup:restoreAfterSlider', {
+					focusTarget
+				});
+			});
+		}
+		getLayout() {
+			const button = super.getLayout();
+			main_core.Dom.attr(button, 'aria-haspopup', 'dialog');
+			return button;
 		}
 		getId() {
 			return 'security';
@@ -773,34 +796,65 @@ this.BX = this.BX || {};
 		getIconClass() {
 			return '--o-shield-checked';
 		}
-		onClick() {
+		onClick(event) {
+			const focusTarget = event.currentTarget;
 			Analytics.send(Analytics.EVENT_CLICK_2FA_SETUP);
-			main_sidepanel.SidePanel.Instance.open(this.options.url, {
-				width: 1100
+			main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Popup:hideForSlider');
+			const isOpened = main_sidepanel.SidePanel.Instance.open(this.options.url, {
+				width: 1100,
+				title: this.getTitle(),
+				focusTrap: {
+					restoreFocus: () => focusTarget
+				}
 			});
+			const slider = main_sidepanel.SidePanel.Instance.getTopSlider();
+			if (!isOpened || !slider) {
+				main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Popup:restoreAfterSlider', {
+					focusTarget
+				});
+				return;
+			}
+			main_core_events.EventEmitter.subscribeOnce(slider, 'SidePanel.Slider:onBeforeCloseComplete', () => {
+				main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Popup:restoreAfterSlider', {
+					focusTarget
+				});
+			});
+		}
+		getButton() {
+			const button = super.getButton();
+			main_core.Dom.attr(button, 'aria-haspopup', 'dialog');
+			return button;
 		}
 		getCounter() {
 			return this.cache.remember('counter', () => {
 				if (!this.options.hasCounter) {
 					return null;
 				}
-				pull_client.PULL.subscribe({
-					moduleId: 'intranet',
-					command: this.options.counterEventName,
-					callback: () => {
-						this.getCounter().destroy();
-						const icon = this.getLayout().querySelector('.intranet-avatar-widget-item__icon');
-						main_core.Dom.removeClass(icon, '--active');
-						this.cache.delete('counter');
-					}
+				this.cache.remember('counterSubscription', () => {
+					pull_client.PULL.subscribe({
+						moduleId: 'intranet',
+						command: this.options.counterEventName,
+						callback: () => {
+							this.options.hasPhoneConfirmationCounter = false;
+							this.options.hasCounter = this.options.hasPhoneConfirmationCounter || this.options.hasLostDevice;
+							if (!this.options.hasCounter && this.cache.has('counter')) {
+								this.getCounter()?.destroy();
+								main_core.Dom.removeClass(this.getIconElement(), '--active');
+								this.cache.delete('counter');
+							}
+						}
+					});
+					return true;
 				});
-				return new ui_cnt.Counter({
+				const counter = new ui_cnt.Counter({
 					color: ui_cnt.Counter.Color.DANGER,
 					size: ui_cnt.Counter.Size.MEDIUM,
 					value: 1,
 					style: ui_cnt.CounterStyle.FILLED_ALERT,
 					useAirDesign: true
 				});
+				main_core.Dom.attr(counter.render(), 'data-testid', 'avatar-widget-security-warning');
+				return counter;
 			});
 		}
 		getId() {
@@ -998,6 +1052,7 @@ this.BX = this.BX || {};
 				onclick="${onclick}"
 				class="intranet-avatar-widget-item-main__wrapper-head"
 				aria-label="${this.#getProfileButtonLabel()}"
+				aria-haspopup="dialog"
 			>
 				<div class="intranet-avatar-widget-item__avatar">
 					${this.#getAvatar().getContainer()}
@@ -1156,9 +1211,11 @@ this.BX = this.BX || {};
 			});
 			main_core_events.EventEmitter.subscribe('BX.Intranet.AvatarWidget.Popup:enabledAutoHide', () => {
 				this.#activeOnclick = true;
+				main_core.Dom.attr(this.#getProfileButton(), 'aria-haspopup', 'dialog');
 			});
 			main_core_events.EventEmitter.subscribe('BX.Intranet.AvatarWidget.Popup:disabledAutoHide', () => {
 				this.#activeOnclick = false;
+				this.#getProfileButton().removeAttribute('aria-haspopup');
 			});
 		}
 	}
@@ -1239,6 +1296,8 @@ this.BX = this.BX || {};
 		}
 	}
 
+	const RESTORE_FOCUS_ATTEMPTS = 20;
+	const RESTORE_FOCUS_DELAY = 50;
 	class Popup extends main_core_events.EventEmitter {
 		#cache = new main_core.Cache.MemoryCache();
 		#popupsShowAfterBasePopup = [];
@@ -1305,6 +1364,10 @@ this.BX = this.BX || {};
 				setOverlay();
 				popup.getPopup().subscribe('onClose', () => {
 					this.#popupsShowAfterBasePopup = [];
+					popup.getPopup().setAutoHide(true);
+					popup.getPopup().setClosingByEsc(true);
+					main_core.Dom.attr(popup.getPopup().getPopupContainer(), 'inert', null);
+					main_core.Dom.style(popup.getPopup().getPopupContainer(), 'visibility', null);
 					popup.getPopup().removeOverlay();
 				});
 				popup.getPopup().subscribe('onAfterClose', () => {
@@ -1400,13 +1463,93 @@ this.BX = this.BX || {};
 				this.subscribe('afterInit', () => {
 					this.#setAutoHideEventHandlers();
 					this.#setSubsectionEventHandlers();
+					this.#setSliderEventHandlers();
 					const close = () => {
 						this.close();
 					};
-					main_core_events.EventEmitter.subscribe('SidePanel.Slider:onOpenStart', close);
 					main_core_events.EventEmitter.subscribe('BX.Intranet.AvatarWidget.Popup:openChild', close);
 				});
 			});
+		}
+		#setSliderEventHandlers() {
+			main_core_events.EventEmitter.subscribe('BX.Intranet.AvatarWidget.Popup:hideForSlider', () => this.#hideForSlider());
+			main_core_events.EventEmitter.subscribe('BX.Intranet.AvatarWidget.Popup:restoreAfterSlider', event => {
+				const focusTarget = event.getData()?.focusTarget ?? null;
+				this.#restoreAfterSlider(focusTarget);
+			});
+			main_core_events.EventEmitter.subscribe('SidePanel.Slider:onOpenStart', event => {
+				const popup = this.getBasePopup().getPopup();
+				const popupContainer = popup.getPopupContainer();
+				if (!popup.isShown() || popupContainer.hasAttribute('inert')) {
+					return;
+				}
+				const slider = event.getData()?.[0]?.getSlider?.();
+				const focusTarget = this.#getSliderFocusTarget();
+				if (!slider || !focusTarget) {
+					return;
+				}
+				this.#hideForSlider();
+				slider.getFocusTrap().setRestoreFocus(() => focusTarget);
+				main_core_events.EventEmitter.subscribeOnce(slider, 'SidePanel.Slider:onBeforeCloseComplete', () => {
+					this.#restoreAfterSlider(focusTarget);
+				});
+			});
+		}
+		#hideForSlider() {
+			const popup = this.getBasePopup().getPopup();
+			if (!popup.isShown()) {
+				return;
+			}
+			popup.setAutoHide(false);
+			popup.setClosingByEsc(false);
+			main_core.Dom.attr(popup.getPopupContainer(), 'inert', 'true');
+			main_core.Dom.style(popup.getPopupContainer(), 'visibility', 'hidden');
+		}
+		#restoreAfterSlider(focusTarget) {
+			const popup = this.getBasePopup().getPopup();
+			const finishRestore = () => {
+				popup.setAutoHide(true);
+				popup.setClosingByEsc(true);
+			};
+			const restoreFocus = (attempt = 0) => {
+				if (!popup.isShown() || !focusTarget) {
+					finishRestore();
+					return;
+				}
+				if (!focusTarget.isConnected) {
+					this.focusFirst();
+					finishRestore();
+					return;
+				}
+				if (ui_a11y.InteractivityChecker.isFocusable(focusTarget)) {
+					ui_a11y.FocusNavigator.restoreFocus(focusTarget);
+					finishRestore();
+					return;
+				}
+				if (attempt < RESTORE_FOCUS_ATTEMPTS) {
+					setTimeout(() => restoreFocus(attempt + 1), RESTORE_FOCUS_DELAY);
+					return;
+				}
+				this.focusFirst();
+				finishRestore();
+			};
+			main_core.Dom.attr(popup.getPopupContainer(), 'inert', null);
+			main_core.Dom.style(popup.getPopupContainer(), 'visibility', null);
+			if (this.#popupsShowAfterBasePopup.length === 0) {
+				main_core.Dom.style(popup.getPopupContainer(), 'overflow-y', 'auto');
+				main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Popup:enabledAutoHide');
+			}
+			setTimeout(restoreFocus, 0);
+		}
+		#getSliderFocusTarget() {
+			const popupContainer = this.getBasePopup().getPopup().getPopupContainer();
+			const activeElement = document.activeElement;
+			if (activeElement instanceof HTMLElement && popupContainer.contains(activeElement)) {
+				return activeElement;
+			}
+			const childPopup = [...this.#popupsShowAfterBasePopup].reverse().find(popup => popup.getPopupContainer().contains(activeElement));
+			const bindElement = childPopup?.getBindElement?.();
+			return bindElement instanceof HTMLElement && popupContainer.contains(bindElement) ? bindElement : null;
 		}
 		#setAutoHideEventHandlers() {
 			main_core_events.EventEmitter.subscribe('BX.Main.Popup:onShow', event => {
@@ -1426,7 +1569,7 @@ this.BX = this.BX || {};
 					}
 					const handler = () => {
 						this.#popupsShowAfterBasePopup = this.#popupsShowAfterBasePopup.filter(item => item !== popup);
-						if (this.#popupsShowAfterBasePopup.length === 0) {
+						if (this.#popupsShowAfterBasePopup.length === 0 && !this.getBasePopup().getPopup().getPopupContainer().hasAttribute('inert')) {
 							this.getBasePopup().getPopup().setAutoHide(true);
 							main_core.Dom.style(this.getBasePopup().getPopup().getPopupContainer(), 'overflow-y', 'auto');
 							main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Popup:enabledAutoHide');

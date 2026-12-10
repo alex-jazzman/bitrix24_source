@@ -5,32 +5,25 @@ declare(strict_types=1);
 namespace Bitrix\AI\Services;
 
 use Bitrix\AI\Facade\Portal;
-use Bitrix\AI\Tuning\Defaults;
-use Bitrix\AI\Tuning\Manager;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Context;
 use Bitrix\Main\Engine\CurrentUser;
 use Bitrix\Main\HttpRequest;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Request;
-use Bitrix\Main\Web\Json;
 use CBitrix24;
 
+/**
+ * BitrixGPT agreement state and popup rules for Belarus cloud portals. State is portal-wide (module options).
+ */
 class BitrixGptAgreementService
 {
 	private const MODULE_AI_ID = 'ai';
-	private const MODULE_AIASSISTANT_ID = 'aiassistant';
 	private const OPTION_AGREEMENT_STATUS = 'bitrixgpt_agreement_status';
 	private const OPTION_AGREEMENT_ACCEPTED_USER_ID = 'bitrixgpt_agreement_accepted_user_id';
 	private const OPTION_AGREEMENT_ACCEPTED_AT = 'bitrixgpt_agreement_accepted_at';
 	private const OPTION_POPUP_SHOW_COUNT = 'bitrixgpt_agreement_popup_show_count';
 	private const OPTION_POPUP_SKIP_UNTIL = 'bitrixgpt_agreement_popup_skip_until';
-	private const OPTION_TUNING = 'tuning';
-	private const AIASSISTANT_SCENARIO_OPTIONS = [
-		'remote_mcp_server_active',
-		'remote_mcp_server_sharing_only',
-		'enable_bitrix_internal_mcp_server',
-	];
 	private const AGREEMENT_ACCEPTED = 'Y';
 	private const AGREEMENT_DECLINED = 'N';
 	private const SHOW_LIMIT = 2;
@@ -42,6 +35,13 @@ class BitrixGptAgreementService
 		'/bitrix/',
 	];
 
+	/**
+	 * Returns popup data for automatic display on an HTML page, or null if the popup must not be shown:
+	 * not a Belarus cloud portal, iframe or non-HTML request, disallowed page, user is not an admin,
+	 * agreement already accepted, skip period is active or no AI scenario is enabled.
+	 *
+	 * @return array{attempt: int, showLimit: int, showSkip: bool}|null
+	 */
 	public function getPopupDataForAutoShow(): ?array
 	{
 		$request = Context::getCurrent()->getRequest();
@@ -53,6 +53,12 @@ class BitrixGptAgreementService
 		return $this->getPopupData();
 	}
 
+	/**
+	 * Returns popup data after AI settings are saved, or null if the popup must not be shown.
+	 * Unlike getPopupDataForAutoShow() it does not check the request and enabled scenarios.
+	 *
+	 * @return array{attempt: int, showLimit: int, showSkip: bool}|null
+	 */
 	public function onSaveAISettings(): ?array
 	{
 		if (!$this->isBelarusPortal() || !$this->checkNeedToShowPopup())
@@ -80,12 +86,22 @@ class BitrixGptAgreementService
 		Option::set(self::MODULE_AI_ID, self::OPTION_AGREEMENT_ACCEPTED_AT, (string)$acceptedAt);
 	}
 
+	/**
+	 * Stores the decline and turns off all AI scenarios.
+	 *
+	 * @return void
+	 */
 	public function declineAgreement(): void
 	{
 		Option::set(self::MODULE_AI_ID, self::OPTION_AGREEMENT_STATUS, self::AGREEMENT_DECLINED);
 		$this->disableAllScenarios();
 	}
 
+	/**
+	 * Returns false only for a Belarus cloud portal that has not accepted the agreement.
+	 *
+	 * @return bool
+	 */
 	public function isAvailableForExternalRequest(): bool
 	{
 		if (
@@ -100,6 +116,12 @@ class BitrixGptAgreementService
 		return false;
 	}
 
+	/**
+	 * Postpones the popup for POPUP_SKIP_SECONDS and counts the attempt.
+	 * Does nothing for portals younger than PORTAL_AGE_FOR_SKIP or after SHOW_LIMIT attempts.
+	 *
+	 * @return void
+	 */
 	public function skipAgreementPopup(): void
 	{
 		$attempt = $this->getPopupAttemptForDisplay();
@@ -233,63 +255,16 @@ class BitrixGptAgreementService
 
 	private function hasEnabledScenario(): bool
 	{
-		$manager = new Manager();
-		foreach ($manager->getList() as $group)
-		{
-			foreach ($group->getItems() as $item)
-			{
-				if (Defaults::isItemInternal($item))
-				{
-					continue;
-				}
-
-				if ($item->isBoolean() && $item->getValue() === true)
-				{
-					return true;
-				}
-			}
-		}
-
-		if (Loader::includeModule(self::MODULE_AIASSISTANT_ID))
-		{
-			foreach (self::AIASSISTANT_SCENARIO_OPTIONS as $optionName)
-			{
-				if (Option::get(self::MODULE_AIASSISTANT_ID, $optionName, 'N') === 'Y')
-				{
-					return true;
-				}
-			}
-		}
-
-		return false;
+		return Portal::hasEnabledAiScenario();
 	}
 
+	/**
+	 * Turns off all non-internal boolean tuning items and aiassistant MCP scenario options.
+	 *
+	 * @return void
+	 */
 	public function disableAllScenarios(): void
 	{
-		$manager = new Manager();
-		$storage = Manager::getTuningStorage();
-
-		foreach ($manager->getList() as $group)
-		{
-			foreach ($group->getItems() as $item)
-			{
-				if (Defaults::isItemInternal($item) || !$item->isBoolean())
-				{
-					continue;
-				}
-
-				$storage[$item->getCode()] = false;
-			}
-		}
-
-		Option::set(self::MODULE_AI_ID, self::OPTION_TUNING, Json::encode($storage));
-
-		if (Loader::includeModule(self::MODULE_AIASSISTANT_ID))
-		{
-			foreach (self::AIASSISTANT_SCENARIO_OPTIONS as $optionName)
-			{
-				Option::set(self::MODULE_AIASSISTANT_ID, $optionName, 'N');
-			}
-		}
+		Portal::disableAllAiScenarios();
 	}
 }

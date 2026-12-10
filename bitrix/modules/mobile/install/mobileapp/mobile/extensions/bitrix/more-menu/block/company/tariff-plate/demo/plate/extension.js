@@ -131,7 +131,9 @@ jn.define('more-menu/block/company/tariff-plate/demo/plate', (require, exports, 
 		 */
 		#onCardClick()
 		{
-			const { layout, showPurchaseCta, isCtaForced } = this.props;
+			const { layout, showPurchaseCta, isCtaForced, onClick } = this.props;
+
+			onClick?.();
 
 			void requireLazy('demo-activation/description')
 				.then(({ DemoActivationDescription }) => DemoActivationDescription.open(layout, {
@@ -147,6 +149,7 @@ jn.define('more-menu/block/company/tariff-plate/demo/plate', (require, exports, 
 		// left out by a caller with nothing forced: the purchase rule reads that as not forced
 		isCtaForced: PropTypes.bool,
 		testId: PropTypes.string,
+		onClick: PropTypes.func,
 	};
 
 	module.exports = { DemoPlate };

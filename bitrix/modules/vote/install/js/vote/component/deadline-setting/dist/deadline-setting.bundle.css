@@ -1,0 +1,21 @@
+.vote-deadline-setting__field {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm, 12px);
+	font-size: 14px;
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-palette-black-base);
+	margin-top: 20px;
+}
+
+.vote-deadline-setting__custom {
+	margin-top: var(--ui-space-stack-sm);
+}
+
+.vote-deadline-setting__error {
+	margin: var(--ui-space-stack-2xs2) 0 0;
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-accent-soft-element-red);
+}

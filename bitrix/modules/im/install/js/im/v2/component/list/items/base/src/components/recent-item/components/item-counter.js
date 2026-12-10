@@ -31,6 +31,10 @@ export const ItemCounters = {
 			type: Boolean,
 			default: true,
 		},
+		isPinned: {
+			type: Boolean,
+			required: true,
+		},
 		withChildrenCounter: {
 			type: Boolean,
 			default: true,
@@ -84,7 +88,7 @@ export const ItemCounters = {
 		},
 		chatCounter(): number
 		{
-			return this.$store.getters['counters/getCounterByChatId'](this.dialog.chatId);
+			return this.$store.getters['counters/getDisplayCounterByChatId'](this.dialog.chatId);
 		},
 		childrenCounter(): number
 		{
@@ -153,7 +157,7 @@ export const ItemCounters = {
 
 			const noCounters = this.totalCounter === 0;
 
-			return this.recentItem.pinned && noCounters && !this.isChatMarkedUnread;
+			return this.isPinned && noCounters && !this.isChatMarkedUnread;
 		},
 		showUnreadWithoutCounter(): boolean
 		{

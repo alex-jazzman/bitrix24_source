@@ -1,0 +1,843 @@
+/*
+ * Native controls of the constructors inside the settings form of the node.
+ *
+ * The form styles every native control it holds by its tag - a frame, a fixed height and the whole
+ * width of the row (`.node-settings-panel input[type="text"]` and `.node-settings-panel select` of
+ * the editor, `.bx-core-adm-dialog input[type="text"]` of the popup). Our constructors are mounted
+ * into that form, so those rules also reach the input inside a design-system field - drawing a
+ * second frame inside the frame of the field - and our own selects, which then ask for the whole
+ * row and squeeze the field next to them to nothing. The rules below give the controls of this
+ * application back the frame and the size their own styles ask for; they are scoped to the root of
+ * the application, so nothing else in the form changes.
+ *
+ * Where the frame and the size carry `!important` it is because the form does not leave that
+ * decision to specificity: on a select it writes `width` and `border-radius` with `!important` of
+ * its own, and on a control of a text field its rule reaches the very same specificity as ours
+ * (`.node-settings-panel .adm-detail-content-table input[type="text"]`) - a tie decided by the order
+ * in which the two stylesheets load, which on the stand went to the form. Everything the form leaves
+ * open is set plainly.
+ *
+ * Only single-line fields are covered: no constructor asks a design-system field for a textarea.
+ */
+
+/* Inside a design-system field the frame belongs to the field and not to the control it wraps. */
+.bizproc-task-node-activity .bizproc-task-node-field input {
+	box-sizing: content-box !important;
+	width: auto !important;
+	min-width: 0 !important;
+	height: auto !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: none !important;
+	border-radius: 0 !important;
+	background: transparent !important;
+}
+
+/*
+ * Our own controls: as wide as their place allows, and framed the way the design-system field beside
+ * them is framed - the same stroke and the same white ground, so a select reads as a field of the
+ * form and not as a piece of the card it lies on.
+ */
+.bizproc-task-node-activity select.bizproc-task-node-control,
+.bizproc-task-node-activity input[type="text"].bizproc-task-node-control {
+	flex: 0 1 auto;
+	color: var(--ui-color-base-1);
+	font: inherit;
+	appearance: auto;
+	cursor: pointer;
+	box-sizing: border-box !important;
+	width: auto !important;
+	min-width: 0 !important;
+	height: auto !important;
+	margin: 0 !important;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs) !important;
+	border: 1px solid var(--ui-color-base-5) !important;
+	border-radius: var(--ui-border-radius-sm) !important;
+	background: var(--ui-color-bg-content-primary) !important;
+}
+
+/*
+ * The form drops the focus outline of every native control it holds (`outline: none` of
+ * `.node-settings-panel input[type="text"]` and `.node-settings-panel select`), which leaves the
+ * controls of this application without a visible focus. The keyboard focus is given back here, to our
+ * own controls only, and the frame of the field stays as it is - the outline is drawn beside it.
+ */
+.bizproc-task-node-activity select.bizproc-task-node-control:focus-visible,
+.bizproc-task-node-activity input[type="text"].bizproc-task-node-control:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.bizproc-task-node-buttons {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.bizproc-task-node-buttons__hint {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-buttons__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.bizproc-task-node-buttons__card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-xs);
+	border: 1px solid var(--ui-color-divider-less);
+	border-radius: var(--ui-border-radius-md);
+}
+
+.bizproc-task-node-buttons__row {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-task-node-buttons__title {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+/* The handle is the only place a drag starts from, so the title stays an ordinary text field. */
+.bizproc-task-node-buttons__drag-handle {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-inset-3xs) 0;
+	color: var(--ui-color-base-4);
+	cursor: grab;
+	transition: color 200ms ease;
+}
+
+.bizproc-task-node-buttons__drag-handle:hover {
+	color: var(--ui-color-base-2);
+}
+
+.bizproc-task-node-buttons__card.--over {
+	border-color: var(--ui-color-accent-main-primary);
+}
+
+.bizproc-task-node-buttons__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+}
+
+.bizproc-task-node-buttons__action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-inset-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-task-node-buttons__action:hover {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-task-node-buttons__action.--disabled {
+	color: var(--ui-color-base-4);
+	pointer-events: none;
+}
+
+.bizproc-task-node-buttons__styles {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-2xs);
+}
+
+/* The swatch is the button itself in that style: the palette is the one of ui.buttons. */
+.bizproc-task-node-buttons__style {
+	opacity: 0.55;
+	transition: opacity 200ms ease, box-shadow 200ms ease;
+}
+
+.bizproc-task-node-buttons__style:hover,
+.bizproc-task-node-buttons__style.--selected {
+	opacity: 1;
+}
+
+.bizproc-task-node-buttons__style.--selected {
+	box-shadow: 0 0 0 2px var(--ui-color-accent-main-primary);
+}
+
+.bizproc-task-node-buttons__add {
+	display: flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-task-node-buttons__add:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-task-node-buttons__add.--disabled {
+	color: var(--ui-color-base-4);
+	cursor: default;
+}
+
+.bizproc-task-node-chain {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.bizproc-task-node-chain__field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.bizproc-task-node-chain__label {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-chain__hint {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-chain__hint.--required {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.bizproc-task-node-deadline {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.bizproc-task-node-deadline__field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.bizproc-task-node-deadline__row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.bizproc-task-node-deadline__label {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-deadline__hint {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-deadline__hint.--required {
+	color: var(--ui-color-accent-main-alert);
+}
+
+/* Either an interval or a moment: the two ways of setting a deadline exclude each other. */
+.bizproc-task-node-deadline__modes {
+	display: flex;
+	align-self: flex-start;
+	padding: var(--ui-space-inset-3xs);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.bizproc-task-node-deadline__mode {
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	font: inherit;
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-task-node-deadline__mode:hover {
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-task-node-deadline__mode.--selected {
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-task-node-deadline__checkbox {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	color: var(--ui-color-base-2);
+}
+
+/* The caption switches the box it names, so it answers the pointer the same way. */
+.bizproc-task-node-deadline__checkbox-label {
+	cursor: pointer;
+}
+
+.bizproc-task-node-duration {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-task-node-duration__value {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+.bizproc-task-node-fields {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.bizproc-task-node-fields__sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.bizproc-task-node-fields__hint {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-fields__card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-xs);
+	border: 1px solid var(--ui-color-divider-less);
+	border-radius: var(--ui-border-radius-md);
+}
+
+.bizproc-task-node-fields__row {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-task-node-fields__option-row {
+	align-items: flex-start;
+}
+
+.bizproc-task-node-fields__option-row .bizproc-task-node-fields__action {
+	margin-top: 3px;
+}
+
+.bizproc-task-node-fields__title {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+.bizproc-task-node-fields__option .ui-system-input-label.--error {
+	position: static;
+	max-width: 100%;
+	overflow: visible;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.bizproc-task-node-fields__type {
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.bizproc-task-node-fields__label {
+	color: var(--ui-color-base-3);
+}
+
+/* The class also names the caption of the requirement matrix, which switches nothing on its own. */
+label.bizproc-task-node-fields__label {
+	cursor: pointer;
+}
+
+.bizproc-task-node-fields__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-3xs);
+}
+
+.bizproc-task-node-fields__action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-inset-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-task-node-fields__action:hover {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-task-node-fields__action.--disabled {
+	color: var(--ui-color-base-4);
+	pointer-events: none;
+}
+
+.bizproc-task-node-fields__checkbox {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	color: var(--ui-color-base-2);
+	white-space: nowrap;
+}
+
+/* The caption switches the box it names, so it answers the pointer the same way. */
+.bizproc-task-node-fields__checkbox-label {
+	cursor: pointer;
+}
+
+/* Options of a list and the link to another list: both belong to the type and go with it. */
+.bizproc-task-node-fields__options,
+.bizproc-task-node-fields__dependency {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	padding-top: var(--ui-space-inset-2xs);
+	border-top: 1px solid var(--ui-color-divider-less);
+}
+
+.bizproc-task-node-fields__error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.bizproc-task-node-fields__map {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+/* A row of the map is one value of the parent and the options it leaves the child. */
+.bizproc-task-node-fields__map-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-task-node-fields__map-title {
+	flex-basis: 100%;
+	color: var(--ui-color-base-2);
+}
+
+.bizproc-task-node-fields__map-more {
+	align-self: flex-start;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+}
+
+.bizproc-task-node-fields__map-more:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+/* The matrix belongs to the field, not to the button: one answer needs it, another does not. */
+.bizproc-task-node-fields__matrix {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	padding-top: var(--ui-space-inset-2xs);
+	border-top: 1px solid var(--ui-color-divider-less);
+}
+
+.bizproc-task-node-fields__add {
+	display: flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+	transition: background-color 200ms ease;
+}
+
+.bizproc-task-node-fields__add:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-task-node-fields__add.--disabled {
+	color: var(--ui-color-base-4);
+	cursor: default;
+}
+
+.bizproc-task-node-preview-switch {
+	display: flex;
+	justify-content: flex-end;
+	padding: var(--ui-space-inset-2xs) 0;
+}
+
+.bizproc-task-node-preview-switch__button {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--ui-color-accent-main-primary);
+	font-family: var(--ui-font-family-primary, var(--ui-font-family-system));
+	font-size: var(--ui-font-size-md);
+	cursor: pointer;
+}
+
+/*
+ * A settings form opened outside the chart editor has no panel of the editor to give the preview, so the
+ * preview stays inside the form: a bounded area of its own, right under the switch.
+ */
+.bizproc-task-node-preview-inline {
+	height: 480px;
+	margin: var(--ui-space-stack-xs) 0;
+	border: 1px solid var(--ui-color-divider-accent);
+	border-radius: var(--ui-border-radius-md);
+	overflow: hidden;
+}
+
+.bizproc-task-node-preview {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	width: 100%;
+	height: 100%;
+	min-height: 0;
+	background: var(--ui-color-bg-content-secondary);
+	box-sizing: border-box;
+}
+
+.bizproc-task-node-preview__scroll {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	flex-grow: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: var(--ui-space-inset-md);
+}
+
+.bizproc-task-node-preview__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-task-node-preview__caption {
+	color: var(--ui-color-base-3);
+	text-transform: uppercase;
+}
+
+.bizproc-task-node-preview__close {
+	display: flex;
+	align-items: center;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+}
+
+.bizproc-task-node-preview__title {
+	margin: 0;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-2xl);
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: var(--ui-font-line-height-lg);
+	word-break: break-word;
+}
+
+.bizproc-task-node-preview__summary-card {
+	padding: var(--ui-space-inset-md);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.bizproc-task-node-preview__summary-row + .bizproc-task-node-preview__summary-row {
+	margin-top: var(--ui-space-stack-lg);
+}
+
+.bizproc-task-node-preview__summary-label {
+	margin-bottom: var(--ui-space-stack-3xs);
+	color: var(--ui-color-base-4);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.bizproc-task-node-preview__summary-value {
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-lg);
+	line-height: var(--ui-font-line-height-lg);
+}
+
+.bizproc-task-node-preview__summary-value.--unnamed {
+	color: var(--ui-color-base-4);
+	font-style: italic;
+}
+
+/* Something the configuration has not filled in yet is named as missing, not hidden (ERR-013). */
+.bizproc-task-node-preview__title.--unnamed,
+.bizproc-task-node-preview__missing {
+	color: var(--ui-color-base-4);
+	font-style: italic;
+}
+
+.bizproc-task-node-preview__missing {
+	margin: 0;
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.bizproc-task-node-preview__note {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-preview__description {
+	color: var(--ui-color-base-2);
+	white-space: pre-line;
+	word-break: break-word;
+}
+
+.bizproc-task-node-preview__fields-card {
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md) var(--ui-space-inset-lg);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.bizproc-task-node-preview__fields-title {
+	margin-bottom: var(--ui-space-stack-md);
+	padding-bottom: var(--ui-space-stack-xs);
+	border-bottom: 1px solid var(--ui-color-divider-less);
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-3xs);
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: var(--ui-font-line-height-2xs);
+	text-transform: uppercase;
+}
+
+.bizproc-task-node-preview__fields {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bizproc-task-node-preview__field {
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: var(--ui-border-radius-sm);
+	transition: border-color 200ms ease, background-color 200ms ease;
+}
+
+.bizproc-task-node-preview__select-field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.bizproc-task-node-preview__select-label {
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.bizproc-task-node-preview__select {
+	width: 100%;
+	min-height: 42px;
+	padding: 0 var(--ui-space-inset-xs);
+	border: 1px solid var(--ui-color-base-30);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md);
+}
+
+.bizproc-task-node-preview__select[multiple] {
+	height: auto;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+}
+
+/* The answer the author points at cannot be given without this field (AC-046). */
+.bizproc-task-node-preview__field.--highlighted {
+	border-color: var(--ui-color-accent-main-primary);
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* Why a linked list holds nothing to choose right now: the words come from the shared layer. */
+.bizproc-task-node-preview__state {
+	display: block;
+	margin-top: var(--ui-space-stack-3xs);
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-preview__required-mark {
+	display: block;
+	margin-top: var(--ui-space-stack-3xs);
+	color: var(--ui-color-accent-main-primary);
+}
+
+.bizproc-task-node-preview__plain {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.bizproc-task-node-preview__plain-label,
+.bizproc-task-node-preview__plain-hint {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-preview__plain-input {
+	width: 100%;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: 1px solid var(--ui-color-divider-less);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-2);
+	font-family: var(--ui-font-family-primary, var(--ui-font-family-system));
+	font-size: var(--ui-font-size-sm);
+	box-sizing: border-box;
+}
+
+.bizproc-task-node-preview__footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-md);
+	border-top: 1px solid var(--ui-color-divider-accent);
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* An answer of the preview is inert: it keeps the look of the button and none of its behaviour. */
+.bizproc-task-node-preview__button {
+	cursor: default;
+}
+
+.bizproc-task-node-preview__button.--unnamed {
+	font-style: italic;
+}
+
+.bizproc-task-node-preview__hint {
+	flex-basis: 100%;
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-reminders {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bizproc-task-node-reminders__hint {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-reminders__row {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-task-node-reminders__offset {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+.bizproc-task-node-reminders__action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-inset-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-task-node-reminders__action:hover {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-task-node-reminders__add {
+	display: flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+	transition: background-color 200ms ease;
+}
+
+.bizproc-task-node-reminders__add:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-task-node-reminders__add.--disabled {
+	color: var(--ui-color-base-4);
+	cursor: default;
+}
+
+/* The sequence the runtime will actually send: a longer offset is an earlier reminder (AC-040). */
+.bizproc-task-node-reminders__sequence {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	padding: var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.bizproc-task-node-reminders__label {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-task-node-reminders__sequence-item {
+	color: var(--ui-color-base-1);
+}

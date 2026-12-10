@@ -4,6 +4,7 @@ import { BuilderModel } from 'ui.vue3.vuex';
 import { Core } from 'im.v2.application.core';
 import { SidebarFileGroups } from 'im.v2.const';
 
+import { clearGroupedPanelChat, isStaleAfterHistoryCleanup, revertHistoryBorder } from '../../../utils/history-border';
 import { formatFieldsWithConfig } from '../../../utils/validate';
 import { sidebarFilesFieldsConfig } from './format/field-config';
 
@@ -68,6 +69,7 @@ export class FilesModel extends BuilderModel
 			collection: {},
 			collectionSearch: {},
 			historyLimitExceededCollection: {},
+			historyBorderCollection: {},
 		};
 	}
 
@@ -272,9 +274,8 @@ export class FilesModel extends BuilderModel
 					return;
 				}
 
-				files.forEach((file) => {
-					const preparedFile = { ...this.getElementState(), ...this.formatFields(file) };
-					store.commit('add', { chatId, group, file: preparedFile });
+				this.filesToWrite(store.state, chatId, files).forEach((file) => {
+					store.commit('add', { chatId, group, file });
 				});
 			},
 			/** @function sidebar/files/setSearch */
@@ -285,9 +286,8 @@ export class FilesModel extends BuilderModel
 					return;
 				}
 
-				files.forEach((file) => {
-					const preparedFile = { ...this.getElementState(), ...this.formatFields(file) };
-					store.commit('addSearch', { chatId, group, file: preparedFile });
+				this.filesToWrite(store.state, chatId, files).forEach((file) => {
+					store.commit('addSearch', { chatId, group, file });
 				});
 			},
 			/** @function sidebar/files/delete */
@@ -388,6 +388,16 @@ export class FilesModel extends BuilderModel
 			setHistoryLimitExceeded: (store, payload) => {
 				const { chatId, isHistoryLimitExceeded = false } = payload;
 				store.commit('setHistoryLimitExceeded', { chatId, isHistoryLimitExceeded });
+			},
+			/** @function sidebar/files/revertHistoryBorder */
+			revertHistoryBorder: (store, payload: {chatId: number, expectedLastId: number, lastId: ?number}) => {
+				store.commit('revertHistoryBorder', payload);
+			},
+			/** @function sidebar/files/clear */
+			clear: (store, payload: {chatId: number, lastId?: number}) => {
+				const { chatId, lastId } = payload;
+
+				store.commit('clear', { chatId, lastId });
 			},
 		};
 	}
@@ -528,7 +538,27 @@ export class FilesModel extends BuilderModel
 
 				state.historyLimitExceededCollection[chatId] = isHistoryLimitExceeded;
 			},
+			revertHistoryBorder: (state, payload: {chatId: number, expectedLastId: number, lastId: ?number}) => {
+				const { chatId, expectedLastId, lastId } = payload;
+
+				revertHistoryBorder(state, chatId, expectedLastId, lastId);
+			},
+			clear: (state, payload: {chatId: number, lastId?: number}) => {
+				clearGroupedPanelChat(state, payload);
+			},
 		};
+	}
+
+	// What a response adds to the panel: nothing when it was formed before a cleanup and carries only
+	// the items of the messages that cleanup removed. Unlike the other panels, files take their
+	// pagination by an action of their own, so nothing but the items has to be held back here.
+	filesToWrite(state: FilesState, chatId: number, files: JsonObject[]): ImModelSidebarFileItem[]
+	{
+		const preparedFiles = files.map((file) => {
+			return { ...this.getElementState(), ...this.formatFields(file) };
+		});
+
+		return isStaleAfterHistoryCleanup(state, chatId, preparedFiles) ? [] : preparedFiles;
 	}
 
 	formatFields(fields: JsonObject): JsonObject

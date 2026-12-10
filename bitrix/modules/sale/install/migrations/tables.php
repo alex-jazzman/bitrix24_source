@@ -120,8 +120,8 @@ $migration->table('b_sale_order')->create(function (\Bitrix\Main\UpdateSystem\Mi
 	$columns->varchar('STATUS_ID', 2)->notNull();
 	$columns->datetime('DATE_STATUS')->notNull();
 	$columns->int('EMP_STATUS_ID');
-	$columns->decimal('PRICE_DELIVERY', 26, 8)->notNull();
-	$columns->decimal('PRICE_PAYMENT', 26, 8)->notNull();
+	$columns->decimal('PRICE_DELIVERY', 26, 8)->notNull()->default(0);
+	$columns->decimal('PRICE_PAYMENT', 26, 8)->notNull()->default(0);
 	$columns->char('ALLOW_DELIVERY', 1)->notNull()->default('N');
 	$columns->datetime('DATE_ALLOW_DELIVERY');
 	$columns->int('EMP_ALLOW_DELIVERY_ID');
@@ -136,7 +136,7 @@ $migration->table('b_sale_order')->create(function (\Bitrix\Main\UpdateSystem\Mi
 	$columns->char('RESERVED', 1)->notNull()->default('N');
 	$columns->decimal('PRICE', 26, 8)->notNull();
 	$columns->char('CURRENCY', 3)->notNull();
-	$columns->decimal('DISCOUNT_VALUE', 26, 8)->notNull();
+	$columns->decimal('DISCOUNT_VALUE', 26, 8)->notNull()->default(0);
 	$columns->int('USER_ID')->notNull();
 	$columns->int('PAY_SYSTEM_ID');
 	$columns->varchar('DELIVERY_ID', 50);
@@ -152,7 +152,7 @@ $migration->table('b_sale_order')->create(function (\Bitrix\Main\UpdateSystem\Mi
 	$columns->char('PS_CURRENCY', 3);
 	$columns->datetime('PS_RESPONSE_DATE');
 	$columns->text('COMMENTS');
-	$columns->decimal('TAX_VALUE', 26, 8)->notNull();
+	$columns->decimal('TAX_VALUE', 26, 8)->notNull()->default(0);
 	$columns->varchar('STAT_GID', 255);
 	$columns->decimal('SUM_PAID', 26, 8)->notNull()->default('0');
 	$columns->char('IS_RECURRING', 1)->notNull()->default('N');
@@ -1332,6 +1332,7 @@ $migration->table('b_sale_store_barcode')->create(function (\Bitrix\Main\UpdateS
 	$columns->int('MODIFIED_BY');
 	$columns->int('ORDER_DELIVERY_BASKET_ID')->notNull()->default('0');
 	$table->addIndex('IX_BSSB_O_DLV_BASKET_ID', ['ORDER_DELIVERY_BASKET_ID']);
+	$table->addIndex('IX_B_SALE_STORE_BARCODE_STORE', ['STORE_ID']);
 });
 
 $migration->table('b_sale_order_change')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -2001,7 +2002,7 @@ $migration->table('b_sale_b24integration_stat_provider')->create(function (\Bitr
 	$columns->varchar('NAME', 255)->notNull()->default('');
 	$columns->varchar('EXTERNAL_SERVER_HOST', 255)->notNull()->default('');
 	$columns->varchar('XML_ID', 255)->notNull()->default('');
-	$columns->timestamp('TIMESTAMP_X')->notNull();
+	$columns->datetime('TIMESTAMP_X')->notNull();
 	$columns->text('SETTINGS');
 	$table->addPrimaryKey('ID');
 	$table->addUniqueIndex('IX_BICS_XML_ID', ['XML_ID']);
@@ -2119,3 +2120,24 @@ $migration->table('b_sale_entity_label')->create(function (\Bitrix\Main\UpdateSy
 	$table->addUniqueIndex('IX_SALE_LABEL_ENTITY_ID_ENTITY_TYPE_LABEL_NAME', ['ENTITY_ID', 'ENTITY_TYPE', 'LABEL_NAME']);
 });
 
+
+$migration->table('b_sale_pay_system_external_payment')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$table->addId();
+		$columns = $table->addColumn();
+		$columns->int('PAY_SYSTEM_ID')->notNull();
+		$columns->int('PAYMENT_ID')->notNull();
+		$columns->varchar('EXTERNAL_ID', 250)->notNull();
+		$columns->varchar('URL', 500)->notNull()->default('');
+		$columns->decimal('SUM', 18, 2)->notNull();
+		$columns->varchar('CURRENCY', 3)->notNull();
+		$columns->datetime('DATE_CREATE')->notNull();
+		$columns->datetime('DATE_EXPIRE');
+		$columns->varchar('STATE', 10)->notNull()->default('active');
+		$columns->datetime('NEXT_CHECK')->notNull();
+		$columns->int('FAIL_COUNT')->notNull()->default(0);
+		$columns->text('DATA');
+		$table->addIndex('IX_SALE_PAY_SYSTEM_EXTERNAL_PAYMENT_PAYMENT_ID', ['PAYMENT_ID']);
+		$table->addIndex('IX_SALE_PAY_SYSTEM_EXTERNAL_PAYMENT_STATE_NEXT_CHECK', ['STATE', 'NEXT_CHECK']);
+	}
+);

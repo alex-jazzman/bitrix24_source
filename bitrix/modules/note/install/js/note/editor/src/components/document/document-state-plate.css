@@ -1,0 +1,61 @@
+/* The strip that says the document on screen is not the live one. Built from the soft-orange
+ * family - a warm plate - rather than the `design-tinted-warning` group: that group dresses DS
+ * controls (buttons, chips) and carries their colours, and this is a plate, not a control.
+ *
+ * Only the icon takes the warm colour. The text is ordinary primary text, so the notice stays
+ * quiet and the date reads as easily as the document underneath it. */
+.note-document-state-plate {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-xs);
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-sm);
+	/* A band across the whole content column, not a card inside it: square corners, no side edges,
+	 * and a single rule underneath separating it from the document it is talking about. A boxed
+	 * plate read as one more element of the page; a full-bleed strip reads as the state of the page
+	 * itself. */
+	border: 0;
+	border-bottom: 1px solid var(--ui-color-accent-soft-orange-1);
+	border-radius: 0;
+	background: var(--ui-color-accent-soft-orange-2);
+	color: var(--ui-color-base-1);
+}
+
+.note-document-state-plate__text-box {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+/* The one warm thing on the plate. Its colour is the soft family's own element colour, the pair the
+ * DS gives for marks sitting ON a soft background - not a step of the palette picked for its hue. */
+.note-document-state-plate__icon {
+	flex: 0 0 auto;
+	--ui-icon-set__icon-size: 16px;
+	--ui-icon-set__icon-color: var(--ui-color-accent-soft-element-orange);
+}
+
+.note-document-state-plate__actions {
+	display: flex;
+	align-items: center;
+	flex: 0 0 auto;
+	gap: var(--ui-space-inline-2xs);
+}
+
+/* A phone is narrower than the caption and both buttons together: kept on one line, the buttons won
+ * and the caption was squeezed into a column of single words. Here the caption takes the whole
+ * first line and wraps like ordinary text, and the buttons go below it. */
+html.note-mobile .note-document-state-plate {
+	flex-wrap: wrap;
+	row-gap: var(--ui-space-stack-xs);
+}
+
+html.note-mobile .note-document-state-plate__text-box,
+html.note-mobile .note-document-state-plate__actions {
+	flex: 1 1 100%;
+}
+
+html.note-mobile .note-document-state-plate__actions {
+	flex-wrap: wrap;
+}

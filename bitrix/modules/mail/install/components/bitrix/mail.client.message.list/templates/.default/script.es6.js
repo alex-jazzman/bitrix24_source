@@ -14,6 +14,10 @@ import { Counters } from './src/js/counters.es6';
 import { LeftMenu } from './src/js/leftmenu.es6';
 import { List } from './src/js/list.es6';
 import { ProgressBar } from './src/js/progressbar.es6';
+import { requestUiRefresh } from './src/js/sync-ui-refresh.es6';
+import { changeFolderSortMode as executeFolderSortModeChange } from './src/js/folder-sort-mode.es6';
+
+export { requestUiRefresh } from './src/js/sync-ui-refresh.es6';
 
 const namespaceMailHome = Reflection.namespace('BX.Mail.Home');
 
@@ -45,15 +49,6 @@ let syncButtonWrapper;
 let sortButtonWrapper;
 let currentFolderSortMode = 'default';
 
-const MIGRATION_BLOCKED_ERROR_CODE = 'MAILBOX_MIGRATION_ACTION_BLOCKED';
-
-function hasErrorCode(error, code)
-{
-	const errors = Type.isArray(error?.errors) ? error.errors : [error];
-
-	return errors.some((item) => item?.code === code);
-}
-
 export function changeFolderSortMode({
 	mailboxId,
 	mode,
@@ -64,35 +59,17 @@ export function changeFolderSortMode({
 	notify,
 })
 {
-	const previousMode = getCurrentMode();
-	closeMenu();
-
-	if (mailboxId > 0 && getMigrationState(mailboxId).isActive())
-	{
-		notify(Loc.getMessage('MAIL_MIGRATION_ACTION_UNAVAILABLE'));
-
-		return Promise.resolve(false);
-	}
-
-	applyMode(mode);
-
-	return request('mail.mailboxsettings.saveFolderSortMode', {
-		data: { mailboxId, mode },
-	}).then(() => true).catch((error) => {
-		notify(Loc.getMessage(
-			hasErrorCode(error, MIGRATION_BLOCKED_ERROR_CODE)
-				? 'MAIL_MIGRATION_ACTION_UNAVAILABLE'
-				: 'MAIL_FOLDER_SORT_MODE_SAVE_ERROR',
-		));
-
-		// A later switch to another mode superseded this request: keep the
-		// newer choice instead of rolling back to the stale mode.
-		if (getCurrentMode() === mode)
-		{
-			applyMode(previousMode);
-		}
-
-		return false;
+	return executeFolderSortModeChange({
+		mailboxId,
+		mode,
+		getCurrentMode,
+		applyMode,
+		closeMenu,
+		request,
+		notify,
+		isMigrationActive: (id) => getMigrationState(id).isActive(),
+		unavailableMessage: Loc.getMessage('MAIL_MIGRATION_ACTION_UNAVAILABLE'),
+		saveErrorMessage: Loc.getMessage('MAIL_FOLDER_SORT_MODE_SAVE_ERROR'),
 	});
 }
 
@@ -160,7 +137,7 @@ Event.ready(() => {
 				BX.ajax.runAction('mail.mailboxconnecting.syncAllUserMailboxes', {})
 					.finally(() => {
 						namespaceMailHome.ProgressBar.hide();
-						namespaceMailHome.Grid.reloadTable();
+						requestUiRefresh(Number(Loc.getMessage('MAIL_MAILBOX_ID')));
 					});
 				return;
 			}

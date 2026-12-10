@@ -792,6 +792,28 @@ if (
 	$formFields['BIZPROC'] = $value === 'BP' ? 'Y' : 'N';
 
 	$arFields = $formFields;
+	$LID = $formFields['LID'] ?? [];
+
+	if ($bCatalog)
+	{
+		$IS_CATALOG = $request->getPost('IS_CATALOG');
+		$SUBSCRIPTION = $request->getPost('SUBSCRIPTION');
+		$USED_SKU = $request->getPost('USED_SKU');
+		$YANDEX_EXPORT = $request->getPost('YANDEX_EXPORT');
+		$VAT_ID = $request->getPost('VAT_ID');
+		$OF_IBLOCK_ID = (int)$request->getPost('OF_IBLOCK_ID');
+		$OFFERS_PROPERTY_COUNT = (int)$request->getPost('OFFERS_PROPERTY_COUNT');
+		$OF_IBLOCK_TYPE_ID = (string)$request->getPost('OF_IBLOCK_TYPE_ID');
+		$OF_NEW_IBLOCK_TYPE_ID = (string)$request->getPost('OF_NEW_IBLOCK_TYPE_ID');
+		$OF_CREATE_IBLOCK_TYPE_ID = $request->getPost('OF_CREATE_IBLOCK_TYPE_ID') === 'Y' ? 'Y' : 'N';
+		$OF_IBLOCK_NAME = (string)$request->getPost('OF_IBLOCK_NAME');
+		$CATALOG_TYPE = (string)$request->getPost('CATALOG_TYPE');
+		$GROUP = $request->getPost('GROUP');
+		if (!is_array($GROUP))
+		{
+			$GROUP = [];
+		}
+	}
 
 	if (CIBlockRights::UserHasRightTo($ID, $ID, "iblock_rights_edit"))
 	{
@@ -1095,7 +1117,7 @@ if (
 				}
 			}
 
-			if (!$bVarsFromForm && !$bCreateRecord && $bBizproc)
+			if (!$bVarsFromForm && !$bCreateRecord && $bBizproc && $request->getPost('BIZPROC_TAB_SHOWN') === 'Y')
 			{
 				$arWorkflowTemplates = CBPDocument::GetWorkflowTemplatesForDocumentType(["iblock", "CIBlockDocument", "iblock_".$ID]);
 				foreach ($arWorkflowTemplates as $t)
@@ -1262,6 +1284,34 @@ if (
 							// start offers
 							if ('Y' == $USED_SKU)
 							{
+								if (CATALOG_NEW_OFFERS_IBLOCK_NEED == $OF_IBLOCK_ID || 'Y' == $SKU_RIGHTS)
+								{
+									$arOffersRightsFields = [
+										'RIGHTS_MODE' => CIBlock::GetArrayByID($ID, 'RIGHTS_MODE'),
+									];
+									if ($arOffersRightsFields['RIGHTS_MODE'] === Iblock\IblockTable::RIGHTS_EXTENDED)
+									{
+										$arOffersRightsFields['RIGHTS'] = [];
+										$sourceRights = new CIBlockRights($ID);
+										foreach ($sourceRights->GetRights() as $rightId => $right)
+										{
+											$arOffersRightsFields['RIGHTS']['n' . $rightId] = $right;
+										}
+									}
+									else
+									{
+										$groupRights = CIBlock::GetGroupPermissions($ID);
+										foreach ($groupRights as &$right)
+										{
+											if ($right === 'U')
+											{
+												$right = 'W';
+											}
+										}
+										unset($right);
+										$arOffersRightsFields['GROUP_ID'] = $groupRights;
+									}
+								}
 								if (0 == $OF_IBLOCK_ID)
 								{
 									$bVarsFromForm = true;
@@ -1329,49 +1379,7 @@ if (
 											"DETAIL_PAGE_URL" => '#PRODUCT_URL#',
 											"INDEX_SECTION" => "N",
 										];
-										$arOffersFields["RIGHTS_MODE"] = $RIGHTS_MODE;
-										if ($arOffersFields["RIGHTS_MODE"] == "E")
-										{
-											if(is_array($_POST["RIGHTS"]))
-											{
-												$arOffersFields["RIGHTS"] = [];
-												$s_rights = new CIBlockRights($ID);
-												foreach($s_rights->GetRights() as $k=>$v)
-													$arOffersFields["RIGHTS"]["n".$k] = $v;
-											}
-											elseif(is_array($_POST["GROUP"]))
-											{
-												$arGroup = $_POST["GROUP"];
-												foreach ($arGroup as &$value)
-												{
-													if ($value === 'U')
-													{
-														$value = 'W';
-													}
-												}
-												unset($value);
-
-												$arOffersFields["GROUP_ID"] = $arGroup;
-											}
-											else
-											{
-												$arOffersFields["RIGHTS"] = [];
-											}
-										}
-										else
-										{
-											$arGroup = $GROUP;
-											foreach ($arGroup as &$value)
-											{
-												if ($value === 'U')
-												{
-													$value = 'W';
-												}
-											}
-											unset($value);
-
-											$arOffersFields["GROUP_ID"] = $arGroup;
-										}
+										$arOffersFields += $arOffersRightsFields;
 										$arLogFields = [];
 										if (!empty($_REQUEST["FIELDS"]))
 										{
@@ -1432,49 +1440,7 @@ if (
 
 										if ('Y' == $SKU_RIGHTS)
 										{
-											$arOffersFields["RIGHTS_MODE"] = $RIGHTS_MODE;
-											if ($arOffersFields["RIGHTS_MODE"] == "E")
-											{
-												if(is_array($_POST["RIGHTS"]))
-												{
-													$arOffersFields["RIGHTS"] = [];
-													$s_rights = new CIBlockRights($ID);
-													foreach($s_rights->GetRights() as $k=>$v)
-														$arOffersFields["RIGHTS"]["n".$k] = $v;
-												}
-												elseif(is_array($_POST["GROUP"]))
-												{
-													$arGroup = $_POST["GROUP"];
-													foreach ($arGroup as &$value)
-													{
-														if ($value === 'U')
-														{
-															$value = 'W';
-														}
-													}
-													unset($value);
-
-													$arOffersFields["GROUP_ID"] = $arGroup;
-												}
-												else
-												{
-													$arOffersFields["RIGHTS"] = [];
-												}
-											}
-											else
-											{
-												$arGroup = $GROUP;
-												foreach ($arGroup as &$value)
-												{
-													if ($value === 'U')
-													{
-														$value = 'W';
-													}
-												}
-												unset($value);
-
-												$arOffersFields["GROUP_ID"] = $arGroup;
-											}
+											$arOffersFields += $arOffersRightsFields;
 										}
 										$arLogFields = [];
 										if (!empty($_REQUEST["FIELDS"]))
@@ -1521,7 +1487,7 @@ if (
 										$strWarning .=
 											str_replace(
 												'#ID#',
-												$catalogFields['OF_IBLOCK_ID'],
+												$OF_IBLOCK_ID,
 												GetMessage('IB_E_RIGHTS_IBLOCK_ACCESS_DENIED')
 											)
 											. '<br>'
@@ -1844,15 +1810,15 @@ require($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_admin_aft
 
 if($bVarsFromForm)
 {
-	$ACTIVE = ($ACTIVE != "Y"? "N":"Y");
-	$WORKFLOW = $WF_TYPE == "WF"? "Y": "N";
-	$BIZPROC = $WF_TYPE == "BP"? "Y": "N";
+	$ACTIVE = (($ACTIVE ?? 'N') != "Y"? "N":"Y");
 	$RSS_FILE_ACTIVE = ($RSS_FILE_ACTIVE != "Y"? "N":"Y");
 	$RSS_YANDEX_ACTIVE = ($RSS_YANDEX_ACTIVE != "Y"? "N":"Y");
 	$RSS_ACTIVE = ($RSS_ACTIVE != "Y"? "N":"Y");
 	$VERSION = ($VERSION != 2? 1:2);
 	unset($PICTURE);
 	$DB->InitTableVarsForEdit("b_iblock", "", "str_");
+	$str_WORKFLOW = $formFields['WORKFLOW'];
+	$str_BIZPROC = $formFields['BIZPROC'];
 	$str_LID = $LID;
 	$str_IPROPERTY_TEMPLATES = $_POST["IPROPERTY_TEMPLATES"];
 
@@ -5583,6 +5549,10 @@ if(CIBlockRights::UserHasRightTo($ID, $ID, "iblock_rights_edit"))
 				"X"=>GetMessage("IB_E_ACCESS_X"),
 			];
 		endif;
+		$preservedPermissionLabels = [
+			'T' => GetMessage('IB_E_ACCESS_T'),
+			'U' => GetMessage($bCurrentBPDisabled ? 'IB_E_ACCESS_U' : 'IB_E_ACCESS_U2'),
+		];
 		$perm = CIBlock::GetGroupPermissions($ID);
 		if(!array_key_exists(1, $perm))
 			$perm[1] = "X";
@@ -5610,6 +5580,15 @@ if(CIBlockRights::UserHasRightTo($ID, $ID, "iblock_rights_edit"))
 					<?php
 					endforeach;
 					?>
+					<?php if (
+						$bVarsFromForm
+						&& in_array($strSelected, ['T', 'U'], true)
+						&& !isset($arPermType[$strSelected])
+					): ?>
+						<option value="<?= $strSelected ?>" selected>
+							<?= htmlspecialcharsex($preservedPermissionLabels[$strSelected]) ?>
+						</option>
+					<?php endif; ?>
 					</select>
 
 					<script>
@@ -5670,6 +5649,15 @@ if(CIBlockRights::UserHasRightTo($ID, $ID, "iblock_rights_edit"))
 						<?php
 					endforeach;
 					?>
+					<?php if (
+						$bVarsFromForm
+						&& in_array($strSelected, ['T', 'U'], true)
+						&& !isset($arPermType[$strSelected])
+					): ?>
+						<option value="<?= $strSelected ?>" selected>
+							<?= htmlspecialcharsex($preservedPermissionLabels[$strSelected]) ?>
+						</option>
+					<?php endif; ?>
 					</select>
 					<span id="spn_group_<?= $r["ID"] ?>"></span>
 			</td>
@@ -5759,6 +5747,7 @@ if ($bBizprocTab):
 	?>
 	<tr>
 		<td colspan="2">
+			<input type="hidden" name="BIZPROC_TAB_SHOWN" value="Y">
 			<?php
 			if (!empty($arWorkflowTemplates)):
 				?>
@@ -5787,15 +5776,15 @@ if ($bBizprocTab):
 							<td nowrap><?= $arTemplate["MODIFIED"] ?><br />[<a href="user_edit.php?ID=<?= $arTemplate["USER_ID"] ?>"><?= $arTemplate["USER_ID"] ?></a>] <?= $arTemplate["USER"] ?></td>
 							<td nowrap>
 								<?php
-									if($bVarsFromForm)
-										$checked = $_REQUEST["create_bizproc_".$arTemplate["ID"]] == "Y";
+									if ($bVarsFromForm && $request->getPost('BIZPROC_TAB_SHOWN') === 'Y')
+										$checked = $request->getPost('create_bizproc_' . $arTemplate['ID']) === 'Y';
 									else
 										$checked = ($arTemplate["AUTO_EXECUTE"] & 1) != 0;
 								?>
 								<label><input type="checkbox" id="id_create_bizproc_<?= $arTemplate["ID"] ?>" name="create_bizproc_<?= $arTemplate["ID"] ?>" value="Y"<?= ($checked ? ' checked' : '') ?>><?= GetMessage("IB_E_BP_AUTORUN_CREATE") ?></label><br />
 								<?php
-									if($bVarsFromForm)
-										$checked = $_REQUEST["edit_bizproc_".$arTemplate["ID"]] == "Y";
+									if ($bVarsFromForm && $request->getPost('BIZPROC_TAB_SHOWN') === 'Y')
+										$checked = $request->getPost('edit_bizproc_' . $arTemplate['ID']) === 'Y';
 									else
 										$checked = ($arTemplate["AUTO_EXECUTE"] & 2) != 0;
 								?>

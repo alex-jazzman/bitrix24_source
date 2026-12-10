@@ -192,14 +192,13 @@ final class SignB2eSignersList extends SignBaseComponent
 		// pins and emptiness of the whole page are read in one call each, never per row
 		$listIds = $lists->getIds();
 		$pinnedListIds = $this->signersListService->listPinnedListIds($this->getCurrentUserId(), $listIds);
-		$nonEmptyListIds = $this->signersListService->listNonEmptyListIds($listIds);
 
 		return array_map(
 			fn(\Bitrix\Sign\Item\SignersList $list): array => $this->mapListToGridData(
 				$list,
 				$responsibleUsers,
 				in_array((int)$list->id, $pinnedListIds, true),
-				in_array((int)$list->id, $nonEmptyListIds, true),
+				in_array((int)$list->id, $this->notEmptyListIds, true),
 			),
 			$lists->toArray(),
 		);
@@ -282,12 +281,27 @@ final class SignB2eSignersList extends SignBaseComponent
 
 		if ($hasSigners && $this->canCurrentUserAddDocument())
 		{
+			$wizardUrl = CUtil::JSEscape($this->urlGeneratorService->makeOpenWizardForSignersListUrl($listId));
+			$actions[] = [
+				'phrase' => 'SIGN_B2E_SIGNERS_LIST_ACTION_OPEN_WIZARD',
+				'handler' => "{$controller}.openWizard('{$wizardUrl}')",
+				'dataset' => ['testid' => 'sign-b2e-signers-list-row-open-wizard'],
+			];
+
 			// the grid encodes the action list itself (Json::encode + HtmlFilter::encode)
 			$sendUrl = CUtil::JSEscape($this->urlGeneratorService->makeTemplateSendUrl($listId));
 			$actions[] = [
 				'phrase' => 'SIGN_B2E_SIGNERS_LIST_ACTION_SEND_BY_TEMPLATE',
 				'handler' => "{$controller}.openTemplateSend('{$sendUrl}')",
 				'dataset' => ['testid' => 'sign-b2e-signers-list-row-send-by-template'],
+			];
+
+			// the pair of the item above: the same start by a template, only the documents are handed
+			// out filled in instead of being sent to a signing (AC-001)
+			$actions[] = [
+				'phrase' => 'SIGN_B2E_SIGNERS_LIST_ACTION_HAND_OUT',
+				'handler' => "{$controller}.openHandOut({$listId})",
+				'dataset' => ['testid' => 'sign-b2e-signers-list-row-hand-out'],
 			];
 		}
 

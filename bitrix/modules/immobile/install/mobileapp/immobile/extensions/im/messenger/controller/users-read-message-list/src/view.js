@@ -4,6 +4,7 @@
 jn.define('im/messenger/controller/users-read-message-list/view', (require, exports, module) => {
 	const { Item } = require('im/messenger/lib/ui/base/item');
 	const { LoaderItem } = require('im/messenger/lib/ui/base/loader');
+	const { Logger } = require('im/messenger/lib/logger');
 
 	/**
 	 * @class UsersReadMessageListView
@@ -20,7 +21,15 @@ jn.define('im/messenger/controller/users-read-message-list/view', (require, expo
 			super(props);
 			this.state = {
 				itemList: props.itemList,
+				hasNextPage: props.hasNextPage,
+				isPaginationReady: !props.isInitialLoading,
+				isInitialLoading: props.isInitialLoading,
 			};
+			this.isLoading = false;
+			this.initialLoader = new LoaderItem({
+				enable: true,
+				text: '',
+			});
 
 			this.loader = new LoaderItem({
 				enable: true,
@@ -30,31 +39,61 @@ jn.define('im/messenger/controller/users-read-message-list/view', (require, expo
 
 		render()
 		{
-			const platform = Application.getPlatform();
-
 			return View(
 				{},
-				ListView({
-					style: {
-						marginTop: 12,
-						flexDirection: 'column',
-						flex: 1,
+				this.renderContent(),
+			);
+		}
+
+		renderContent()
+		{
+			if (this.shouldRenderInitialLoader())
+			{
+				return View(
+					{
+						testId: 'users-read-message-list-initial-loader',
+						style: {
+							flex: 1,
+							alignItems: 'center',
+							justifyContent: 'center',
+						},
 					},
-					data: [{ items: this.state.itemList }],
-					renderItem: (item) => {
-						return new Item({
+					this.initialLoader,
+				);
+			}
+
+			return ListView({
+				testId: 'users-read-message-list',
+				ref: (ref) => {
+					this.listViewRef = ref;
+				},
+				style: {
+					marginTop: 12,
+					flexDirection: 'column',
+					flex: 1,
+				},
+				data: [{ items: this.state.itemList }],
+				renderItem: (item) => {
+					return View(
+						{ testId: `users-read-message-list-row-${item.key}` },
+						new Item({
 							data: item,
 							size: 'M',
 							isCustomStyle: true,
 							onClick: (event) => {
 								this.props.callbacks.onItemClick(event);
 							},
-						});
-					},
-					onLoadMore: platform === 'ios' ? this.iosOnLoadMore.bind(this) : this.androidOnLoadMore.bind(this),
-					renderLoadMore: platform === 'ios' ? this.iosRenderLoadMore.bind(this) : this.androidRenderLoadMore.bind(this),
-				}),
-			);
+						}),
+					);
+				},
+				onLoadMore: this.onLoadMore.bind(this),
+				renderLoadMore: this.renderLoadMore.bind(this),
+			});
+		}
+
+		shouldRenderInitialLoader()
+		{
+			return this.state.isInitialLoading;
 		}
 
 		/**
@@ -62,34 +101,58 @@ jn.define('im/messenger/controller/users-read-message-list/view', (require, expo
 		 * @param {Array<Object|null>} items
 		 * @return void
 		 */
-		updateItemState(items)
+		updateItemState(items, hasNextPage)
 		{
-			this.setState({ itemList: items });
+			this.setState({
+				itemList: items,
+				hasNextPage,
+				isPaginationReady: true,
+				isInitialLoading: false,
+			});
 		}
 
-		androidOnLoadMore()
+		async appendItems(items, hasNextPage)
 		{
-			if (this.state.itemList.length > 0)
+			if (items.length > 0)
+			{
+				await this.listViewRef.appendRows(items, 'none');
+			}
+
+			this.state.hasNextPage = hasNextPage;
+			if (!hasNextPage)
 			{
 				this.loader.disable();
 			}
 		}
 
-		iosOnLoadMore() {}
-
-		iosRenderLoadMore()
+		onLoadMore()
 		{
-			if (this.state.itemList.length > 0)
+			if (!this.state.isPaginationReady || !this.state.hasNextPage || this.isLoading)
+			{
+				return;
+			}
+
+			this.isLoading = true;
+			this.loader.enable();
+
+			return Promise.resolve()
+				.then(() => this.props.callbacks.onLoadMore())
+				.catch((error) => Logger.error('UsersReadMessageListView.onLoadMore.error', error))
+				.finally(() => {
+					this.isLoading = false;
+					this.loader.disable();
+				})
+			;
+		}
+
+		renderLoadMore()
+		{
+			if (!this.state.isPaginationReady || !this.state.hasNextPage)
 			{
 				return null;
 			}
 
-			return this.loader;
-		}
-
-		androidRenderLoadMore()
-		{
-			return this.loader;
+			return View({ testId: 'users-read-message-list-loader' }, this.loader);
 		}
 	}
 

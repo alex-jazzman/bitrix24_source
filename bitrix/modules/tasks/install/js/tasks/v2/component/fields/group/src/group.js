@@ -62,13 +62,32 @@ export const Group = {
 		{
 			if (this.readonly)
 			{
-				return '';
+				return this.aboutAriaLabel;
 			}
 
 			return this.loc('TASKS_V2_GROUP_VALUE_ARIA_LABEL', {
 				'#TITLE#': groupMeta.getTitle(this.task.groupId),
 				'#VALUE#': this.groupName,
 			});
+		},
+		aboutAriaLabel(): string
+		{
+			if (!this.readonly)
+			{
+				return '';
+			}
+
+			if (!this.isEdit && this.hasFlow)
+			{
+				return '';
+			}
+
+			if (this.isSecret || this.isRestrictedView)
+			{
+				return '';
+			}
+
+			return groupMeta.getAboutAriaLabel(this.task.groupId, this.groupName);
 		},
 		addAriaLabel(): string
 		{

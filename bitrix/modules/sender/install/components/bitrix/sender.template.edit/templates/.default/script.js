@@ -25,6 +25,7 @@
 		this.toolbarId = params.toolbarId;
 		this.isFrame = params.isFrame || false;
 		this.isSaved = params.isSaved || false;
+		this.savedTemplate = params.savedTemplate || null;
 		this.prettyDateFormat = params.prettyDateFormat;
 		this.mess = params.mess || {};
 
@@ -87,6 +88,11 @@
 
 		if (this.isFrame && this.isSaved)
 		{
+			if (this.savedTemplate)
+			{
+				Page.slider.getSlider()?.getSliderByWindow(window)?.getData().set('data', this.savedTemplate);
+			}
+
 			Page.slider.close();
 		}
 	};

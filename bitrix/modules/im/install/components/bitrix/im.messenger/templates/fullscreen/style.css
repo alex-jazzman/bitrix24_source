@@ -8,8 +8,8 @@
 .bx-im-fullscreen .bx-desktop-placeholder { -webkit-animation: imFullscreenShow .3s 1; animation: imFullscreenShow .3s 1; }
 .bx-im-fullscreen-td2 { text-align: center; vertical-align: middle; }
 .bx-im-fullscreen-td3 { vertical-align: middle; padding-left: 100px; height: 50px; color: #fff; }
-.bx-im-fullscreen-logo { height: 46px; width: 333px; background: url('./images/logo_en.png'); float: left;}
-.bx-language-ru .bx-im-fullscreen-logo { background: url('./images/logo_ru.png'); }
-.bx-language-ua .bx-im-fullscreen-logo { background: url('./images/logo_ua.png'); }
+.bx-im-fullscreen-logo { height: 46px; width: 333px; background: url('./images/logo_en.webp'); float: left;}
+.bx-language-ru .bx-im-fullscreen-logo { background: url('./images/logo_ru.webp'); }
+.bx-language-ua .bx-im-fullscreen-logo { background: url('./images/logo_ua.webp'); }
 .bx-im-fullscreen-back { float: right;}
 .bx-im-fullscreen-back-link { display: inline-block; color: #fff; padding: 10px; border-radius: 18px; border: 2px solid #fff;font-size: 14px;text-decoration: none;}

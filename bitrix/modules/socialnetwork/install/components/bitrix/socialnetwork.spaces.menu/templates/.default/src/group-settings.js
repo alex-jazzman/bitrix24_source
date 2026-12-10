@@ -197,7 +197,7 @@ export class GroupSettings
 
 			chat.subscribe('videoCall', () => {
 				this.#menu.close();
-				this.#getParam('chat').startVideoCall();
+				this.#getParam('chat').startVideoCall(this.#getParam('bindElement'));
 			});
 			chat.subscribe('openChat', () => {
 				this.#menu.close();

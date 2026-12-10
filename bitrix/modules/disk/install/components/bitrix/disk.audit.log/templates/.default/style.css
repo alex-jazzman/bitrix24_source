@@ -1,0 +1,284 @@
+.disk-audit-log {
+	min-height: 420px;
+	padding: 0 20px 20px;
+	box-sizing: border-box;
+	font-family: var(--ui-font-family-system, sans-serif);
+	font-size: var(--ui-font-size-md, 14px);
+	line-height: var(--ui-font-line-height-md, 20px);
+	overflow-wrap: anywhere;
+}
+
+.disk-audit-log__state {
+	margin: 0 0 16px;
+	padding: 16px 18px;
+	border-radius: var(--ui-border-radius-lg, 12px);
+	color: var(--ui-color-text-primary, #333);
+	background: var(--ui-color-background-warning, #fff7d7);
+}
+
+.disk-audit-log__state.--license-unavailable,
+.disk-audit-log__state.--access-denied,
+.disk-audit-log__state.--temporary-error {
+	background: var(--ui-color-design-tinted-alert-bg, #fff0f0);
+}
+
+.disk-audit-log__state_title {
+	margin: 0 0 4px;
+	font-family: var(--ui-font-family-system, sans-serif);
+	font-size: var(--ui-font-size-lg, 16px);
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: var(--ui-font-line-height-lg, 22px);
+}
+
+.disk-audit-log__state_description {
+	color: var(--ui-color-text-secondary, #828b95);
+}
+
+.disk-audit-log__grid {
+	min-width: 0;
+	border-radius: var(--ui-border-radius-lg, 12px);
+	overflow: hidden;
+}
+
+.disk-audit-log__grid [data-audit-event-row-id]:focus-visible,
+.disk-audit-log__grid a:focus-visible,
+.disk-audit-log__grid button:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary, #2fc6f6);
+	outline-offset: -2px;
+}
+
+.disk-audit-log__grid .main-grid-cell-content {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* In a slider the white work area of the page ends where its content does, so every state left
+   a gap of its own under it. The journal stretches the area down to the slider edge instead, with
+   the same 20px gap the page wrapper keeps on the sides. */
+.ui-page-slider-wrapper:has(#disk-audit-log-root) {
+	display: flex;
+	flex-direction: column;
+}
+
+.ui-page-slider-wrapper:has(#disk-audit-log-root) .ui-slider-page {
+	flex: 1 0 auto;
+}
+
+.ui-page-slider-wrapper:has(#disk-audit-log-root) .ui-page-slider-workarea,
+.ui-page-slider-wrapper:has(#disk-audit-log-root) #workarea-content {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+	box-sizing: border-box;
+}
+
+#disk-audit-log-root {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+}
+
+#disk-audit-log-root > .disk-audit-log__vue-state {
+	flex: 1 0 auto;
+}
+
+/* A grid without rows keeps no divider under its only, empty row. */
+.disk-audit-log__grid .main-grid-row-empty .main-grid-cell {
+	border-bottom: none;
+}
+
+.disk-audit-log__empty {
+	padding: 52px 24px;
+	text-align: center;
+}
+
+.disk-audit-log__empty_title {
+	margin: 0 0 8px;
+	color: var(--ui-color-text-primary, #333);
+	font-family: var(--ui-font-family-system, sans-serif);
+	font-size: var(--ui-font-size-xl, 18px);
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: var(--ui-font-line-height-xl, 24px);
+}
+
+.disk-audit-log__empty_description {
+	max-width: 520px;
+	margin: 0 auto;
+	color: var(--ui-color-text-secondary, #828b95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.disk-audit-log,
+	.disk-audit-log *,
+	.disk-audit-log *::before,
+	.disk-audit-log *::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
+		transition-duration: 0.01ms !important;
+	}
+}
+
+@media (forced-colors: active) {
+	.disk-audit-log__grid [data-audit-event-row-id]:focus-visible,
+	.disk-audit-log__grid a:focus-visible,
+	.disk-audit-log__grid button:focus-visible {
+		outline-color: Highlight;
+	}
+}
+
+/* The grid sizes its columns by content, so a long file name would take the width of the
+   action beside it. The name is capped and cut at the end, as the Disk file list does. The
+   grid prefix outweighs the 100% cap main.ui.grid puts on every cell child; a min() with a
+   percentage would not cap the column, since the table measures its content first. */
+.disk-audit-log__grid .disk-audit-log__object {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	max-width: 360px;
+}
+
+.disk-audit-log__event {
+	white-space: nowrap;
+}
+
+.disk-audit-log__object-icon {
+	/* File and folder glyphs carry their own colours; the monochrome ones for rights,
+	   links, trash and the journal itself take the muted content colour of the grid. */
+	--ui-icon-set__icon-size: 20px;
+	--ui-icon-set__icon-color: var(--ui-color-design-plain-content-icon);
+
+	flex: none;
+}
+
+.disk-audit-log__object-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.disk-audit-log__person {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.disk-audit-log__person-avatar {
+	box-sizing: border-box;
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border-radius: var(--ui-border-radius-circle);
+	object-fit: cover;
+}
+
+.disk-audit-log__person-avatar.--machine {
+	--ui-icon-set__icon-size: 14px;
+
+	background: var(--disk-audit-log-machine-bg);
+}
+
+/* The two kinds of machine action keep their own hue, so an application run and a
+   portal action are told apart without reading the name. The event card draws the same pairs. */
+.disk-audit-log__person-avatar.--system {
+	--ui-icon-set__icon-color: var(--ui-color-accent-soft-element-violet);
+	--disk-audit-log-machine-bg: var(--ui-color-accent-soft-violet-2);
+}
+
+.disk-audit-log__person-avatar.--application {
+	--ui-icon-set__icon-color: var(--ui-color-accent-soft-element-blue);
+	--disk-audit-log-machine-bg: var(--ui-color-accent-soft-blue-2);
+}
+
+.disk-audit-log__person-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A storage shows a lettered circle, the same way the file picker draws its sources. The
+   tint comes from the storage id, so it survives a rename; keep the four rules in step
+   with TINT_COUNT in class.php. */
+.disk-audit-log__storage-initials {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--disk-audit-log-tint);
+	color: var(--ui-color-base-white-fixed);
+	font-size: var(--ui-font-size-4xs);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-reset);
+	user-select: none;
+}
+
+.disk-audit-log__storage-initials.--tint-1 {
+	--disk-audit-log-tint: linear-gradient(
+		180deg,
+		var(--ui-color-green-50) 0%,
+		var(--ui-color-green-80) 100%
+	);
+}
+
+.disk-audit-log__storage-initials.--tint-2 {
+	--disk-audit-log-tint: linear-gradient(
+		180deg,
+		var(--ui-color-orange-50) 0%,
+		var(--ui-color-orange-80) 100%
+	);
+}
+
+.disk-audit-log__storage-initials.--tint-3 {
+	--disk-audit-log-tint: linear-gradient(
+		180deg,
+		var(--ui-color-red-50) 0%,
+		var(--ui-color-red-80) 100%
+	);
+}
+
+.disk-audit-log__storage-initials.--tint-4 {
+	--disk-audit-log-tint: linear-gradient(
+		180deg,
+		var(--ui-color-blue-50) 0%,
+		var(--ui-color-blue-70) 100%
+	);
+}
+
+/* The toolbar button keeps its menu and behaviour; only its glyph is swapped for the AIR
+   outline one, which the button reads through the icon-set variable it already carries. */
+#disk-audit-log-settings-menu-button {
+	--ui-btn-icon: var(--o-ui-icon-set__path_more-m);
+}
+
+/* The channel: a tinted tag with its glyph; the card draws the same one. */
+.disk-audit-log__channel {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	max-width: 100%;
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-xs);
+	background: var(--ui-color-design-tinted-bg);
+	border-radius: var(--ui-border-radius-pill);
+	color: var(--ui-color-design-tinted-content);
+	white-space: nowrap;
+}
+
+.disk-audit-log__channel-icon {
+	--ui-icon-set__icon-size: var(--ui-size-md);
+	--ui-icon-set__icon-color: var(--ui-color-design-tinted-content-icon);
+	flex: none;
+}
+
+.disk-audit-log__channel-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}

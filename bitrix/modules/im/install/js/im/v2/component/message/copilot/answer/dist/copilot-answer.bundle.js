@@ -121,10 +121,96 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	`
 	};
 
+	const buildKey = (dialogId, messageId) => `${dialogId}|${messageId}`;
+
+	/**
+	 * The emitter calls every handler of an event, and the message list keeps the whole loaded
+	 * history mounted, so a subscription per answer turns a single visibility event into a walk
+	 * over all of them. One dispatcher holds a single subscription for all answers of its emitter
+	 * and hands the event to the one answer it belongs to.
+	 */
+	class VisibilityDispatcher {
+		#emitter;
+		#handlers = new Map();
+		constructor(emitter) {
+			this.#emitter = emitter;
+		}
+		get isEmpty() {
+			return this.#handlers.size === 0;
+		}
+		add(key, handler) {
+			if (this.isEmpty) {
+				this.#emitter.subscribe(im_v2_const.EventType.dialog.onMessageIsVisible, this.#onVisible);
+				this.#emitter.subscribe(im_v2_const.EventType.dialog.onMessageIsNotVisible, this.#onNotVisible);
+			}
+			const handlers = this.#handlers.get(key) ?? new Set();
+			handlers.add(handler);
+			this.#handlers.set(key, handlers);
+		}
+		remove(key, handler) {
+			const handlers = this.#handlers.get(key);
+			if (!handlers) {
+				return;
+			}
+			handlers.delete(handler);
+			if (handlers.size === 0) {
+				this.#handlers.delete(key);
+			}
+			if (this.isEmpty) {
+				this.#emitter.unsubscribe(im_v2_const.EventType.dialog.onMessageIsVisible, this.#onVisible);
+				this.#emitter.unsubscribe(im_v2_const.EventType.dialog.onMessageIsNotVisible, this.#onNotVisible);
+			}
+		}
+
+		// fields, not methods: the same reference has to reach subscribe() and unsubscribe()
+		#onVisible = event => {
+			this.#dispatch(event, true);
+		};
+		#onNotVisible = event => {
+			this.#dispatch(event, false);
+		};
+		#dispatch(event, isVisible) {
+			const {
+				messageId,
+				dialogId
+			} = event.getData();
+			this.#handlers.get(buildKey(dialogId, messageId))?.forEach(handler => handler(isVisible));
+		}
+	}
+
+	// Keyed by emitter: an embedded messenger runs its own Bitrix instance with its own emitter.
+	const dispatchers = new Map();
+	const MessageVisibility = {
+		subscribe(emitter, dialogId, messageId, handler) {
+			const dispatcher = dispatchers.get(emitter) ?? new VisibilityDispatcher(emitter);
+			dispatchers.set(emitter, dispatcher);
+			const key = buildKey(dialogId, messageId);
+			dispatcher.add(key, handler);
+			return {
+				stop: () => {
+					dispatcher.remove(key, handler);
+					if (dispatcher.isEmpty) {
+						dispatchers.delete(emitter);
+					}
+				}
+			};
+		}
+	};
+
 	const VoteValue = {
 		like: 'like',
 		dislike: 'dislike'
 	};
+	// API-01: the verdict the aiassistant subscriber returned for a single repeat attempt.
+	const RegenerateDecision = {
+		accepted: 'accepted',
+		error: 'error'
+	};
+
+	// aiassistant notifies the user about a limit itself, so this reason stays silent on our side
+	const RegenerateErrorReason = Object.freeze({
+		limit: 'limit'
+	});
 
 	class VoteService {
 		async send(messageId, value) {
@@ -216,6 +302,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			disabled: {
 				type: Boolean,
 				default: false
+			},
+			waiting: {
+				type: Boolean,
+				default: false
 			}
 		},
 		emits: ['click'],
@@ -230,7 +320,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		template: `
 		<BIcon
 			class="bx-im-message-ai-assistant-v2-answer__action-icon"
-			:class="{ '--active': active }"
+			:class="{ '--active': active, '--waiting': waiting }"
 			:name="name"
 			:hoverable="!disabled"
 			:title="title"
@@ -257,6 +347,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			}
 		},
 		emits: ['regenerate'],
+		// setup() runs before created() and keeps the instance out of the reactive proxy
+		setup() {
+			return {
+				copilotManager: new im_v2_lib_copilot.CopilotManager()
+			};
+		},
 		data() {
 			return {
 				isVoteSending: false
@@ -267,7 +363,13 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isAiAssistantFeedbackAvailable);
 			},
 			isRegenerateAvailable() {
-				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isAiAssistantRegenerateAvailable);
+				return this.copilotManager.isRegenerateAvailable(this.message, this.dialogId);
+			},
+			isRegenerateWaiting() {
+				return this.copilotManager.isRegenerateWaitingFor(this.message, this.dialogId);
+			},
+			isRegenerateLocked() {
+				return this.copilotManager.isRegenerateLocked(this.dialogId);
 			},
 			currentVote() {
 				return this.voteManager.getValue(this.message.id);
@@ -279,10 +381,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					onClick: () => this.onCopyClick(),
 					available: true
 				}, {
-					name: ui_iconSet_api_vue.Outline.REFRESH,
+					name: this.isRegenerateWaiting ? ui_iconSet_api_vue.Animated.LOADER_WAIT : ui_iconSet_api_vue.Outline.REFRESH,
 					title: this.loc('IM_MESSAGE_AI_ASSISTANT_ANSWER_ACTION_REGENERATE'),
 					onClick: () => this.onRegenerateClick(),
-					available: this.isRegenerateAvailable
+					available: this.isRegenerateAvailable || this.isRegenerateWaiting,
+					// a command is in flight for this chat: the other answers answer a click with
+					// nothing, so they must not look pressable either
+					disabled: this.isRegenerateLocked,
+					waiting: this.isRegenerateWaiting
 				}, {
 					name: ui_iconSet_api_vue.Outline.LIKE,
 					title: this.loc('IM_MESSAGE_AI_ASSISTANT_ANSWER_ACTION_LIKE'),
@@ -356,6 +462,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					:title="button.title"
 					:active="button.active"
 					:disabled="button.disabled"
+					:waiting="button.waiting"
 					@click="button.onClick"
 				/>
 			</div>
@@ -391,9 +498,21 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				default: true
 			}
 		},
+		data() {
+			return {
+				isMessageVisible: false,
+				visibilitySubscription: null
+			};
+		},
 		computed: {
 			message() {
 				return this.item;
+			},
+			// A show is a button the user could actually see: the list mounts loaded messages far
+			// outside the viewport, and counting those would both inflate the metric and burn the
+			// per-message deduplication before the real show happens.
+			isRegenerateShown() {
+				return this.isMessageVisible && this.copilotManager.isRegenerateAvailable(this.message, this.dialogId);
 			},
 			isError() {
 				return this.copilotManager.isErrorMessage(this.message.id);
@@ -421,43 +540,96 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.message.keyboard.filter(button => button.type === im_v2_const.KeyboardButtonType.button).length;
 			}
 		},
-		created() {
-			this.copilotManager = new im_v2_lib_copilot.CopilotManager();
+		watch: {
+			// the component of a message is reused when the list swaps the answer under it
+			'message.id': function onAnswerChange() {
+				this.unsubscribeFromVisibility();
+				this.isMessageVisible = false;
+				this.subscribeToVisibility();
+			},
+			isRegenerateShown(isShown) {
+				if (isShown) {
+					im_v2_lib_analytics.Analytics.getInstance().copilot.onShowRegenerate(this.dialogId, this.message.id);
+				}
+			}
+		},
+		// the manager is read by watchers, and those are created before created() runs
+		setup() {
+			return {
+				copilotManager: new im_v2_lib_copilot.CopilotManager()
+			};
 		},
 		mounted() {
-			if (this.hasKeyboard) {
-				this.subscribeToVisibility();
-			}
+			this.subscribeToVisibility();
 		},
 		beforeUnmount() {
 			this.unsubscribeFromVisibility();
 		},
 		methods: {
 			subscribeToVisibility() {
-				this.$Bitrix.eventEmitter.subscribe(im_v2_const.EventType.dialog.onMessageIsVisible, this.onMessageIsVisible);
+				this.visibilitySubscription = MessageVisibility.subscribe(this.$Bitrix.eventEmitter, this.dialogId, this.message.id, this.onVisibilityChange);
 			},
 			unsubscribeFromVisibility() {
-				this.$Bitrix.eventEmitter.unsubscribe(im_v2_const.EventType.dialog.onMessageIsVisible, this.onMessageIsVisible);
+				this.visibilitySubscription?.stop();
+				this.visibilitySubscription = null;
 			},
-			onMessageIsVisible(event) {
-				const {
-					messageId,
-					dialogId
-				} = event.getData();
-				if (dialogId !== this.dialogId || messageId !== this.message.id) {
-					return;
+			onVisibilityChange(isVisible) {
+				this.isMessageVisible = isVisible;
+				if (isVisible && this.hasKeyboard) {
+					im_v2_lib_analytics.Analytics.getInstance().copilot.onShowSuggestedPrompts(this.dialogId, this.message.id, this.suggestsCount);
 				}
-				im_v2_lib_analytics.Analytics.getInstance().copilot.onShowSuggestedPrompts(this.dialogId, this.message.id, this.suggestsCount);
 			},
 			onSuggestedPromptClick() {
 				im_v2_lib_analytics.Analytics.getInstance().copilot.onClickSuggestedPrompt(this.dialogId, this.suggestsCount);
 			},
-			onRegenerate() {
-				void im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2CopilotMessageRegenerate, {
-					data: {
-						messageId: this.message.id
-					}
-				});
+			async onRegenerate() {
+				if (this.copilotManager.isRegenerateLocked(this.dialogId)) {
+					return;
+				}
+
+				// the answer could have stopped being eligible between the render and the click
+				if (!this.copilotManager.isRegenerateAvailable(this.message, this.dialogId)) {
+					return;
+				}
+				im_v2_lib_analytics.Analytics.getInstance().copilot.onClickRegenerate(this.dialogId, this.message.id);
+				const attemptId = this.copilotManager.lockRegenerate(this.dialogId, this.message.id);
+				try {
+					const {
+						decision,
+						reason,
+						errorText
+					} = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2CopilotMessageRegenerate, {
+						data: {
+							messageId: this.message.id
+						}
+					});
+					this.applyRegenerateDecision(attemptId, decision, reason, errorText);
+				} catch {
+					// a rejected call is an error of the request, not a decision about the attempt
+					this.copilotManager.releaseRegenerateAttempt(this.dialogId, attemptId);
+					im_v2_lib_notifier.Notifier.onDefaultError();
+				}
+			},
+			applyRegenerateDecision(attemptId, decision, reason, errorText) {
+				// accepted: the lock stays until the generation starts or the upper bound is reached
+				if (decision === RegenerateDecision.accepted) {
+					this.copilotManager.holdRegenerateUntilGeneration(this.dialogId, attemptId);
+					return;
+				}
+				this.copilotManager.releaseRegenerateAttempt(this.dialogId, attemptId);
+
+				// a silent refusal and a missing decision tell the user nothing
+				if (decision !== RegenerateDecision.error) {
+					return;
+				}
+
+				// a limit is announced by aiassistant itself
+				if (reason === RegenerateErrorReason.limit) {
+					return;
+				}
+
+				// the subscriber may say what exactly went wrong; without its phrase - the standard one
+				im_v2_lib_notifier.Notifier.onCopilotRegenerateError(errorText);
 			},
 			loc(phraseCode, replacements = {}) {
 				return this.$Bitrix.Loc.getMessage(phraseCode, replacements);

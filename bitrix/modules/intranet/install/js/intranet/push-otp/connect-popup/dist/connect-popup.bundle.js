@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Intranet = this.BX.Intranet || {};
-(function (exports, main_core, main_core_cache, main_core_events, main_popup, ui_buttons, ui_analytics, main_loader, ui_designTokens, intranet_designTokens, main_qrcode, pull_client, ui_iconSet_outline, ui_type, main_phonenumber, main_sidepanel, ui_confetti) {
+(function (exports, main_core, main_core_cache, main_core_events, main_popup, ui_buttons, ui_analytics, main_loader, ui_designTokens, intranet_designTokens, main_qrcode, pull_client, ui_iconSet_outline, ui_type, main_phonenumber, main_sidepanel, ui_a11y, intranet_phoneConfirmation, ui_confetti) {
 	'use strict';
 
 	class StepperController {
@@ -458,6 +458,11 @@ this.BX.Intranet = this.BX.Intranet || {};
 		static RECONNECT_SHOW_QR = 'reconnect_show_qr';
 		static RECONNECT_CLICK = 'reconnect_qr_click';
 		static RECONNECT_DEVICE_SUCCESS = 'reconnect_device_success';
+		static SHOW_CALL_CONFIRMATION = 'show_call_confirmation';
+		static CALL_CONFIRMATION_SUCCESS = 'call_confirmation_success';
+		static CALL_CONFIRMATION_EXPIRED = 'call_confirmation_expired';
+		static CALL_CONFIRMATION_UNAVAILABLE = 'call_confirmation_unavailable';
+		static SWITCH_CALL_TO_SMS = 'switch_call_to_sms';
 		static sendEvent(eventName) {
 			ui_analytics.sendData({
 				tool: 'user_settings',
@@ -501,7 +506,25 @@ this.BX.Intranet = this.BX.Intranet || {};
 			}
 		});
 	};
-	const createFinishButton = (view, onError, onFinish = () => Promise.resolve()) => {
+	const createSwitchToCallButton = view => {
+		return new ui_buttons.Button({
+			text: main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CODE_CALL_BTN'),
+			noCaps: true,
+			size: ui_buttons.Button.Size.MD,
+			style: ui_buttons.AirButtonStyle.PLAIN_NO_ACCENT,
+			useAirDesign: true,
+			props: {
+				'data-testid': 'bx-intranet-push-otp-connect-popup-code-call'
+			},
+			onclick: () => {
+				view.emit('onSwitchToCall');
+				view.emit('onNextView', {
+					viewCode: 'call'
+				});
+			}
+		});
+	};
+	const createFinishButton = (view, onError, onFinish = null) => {
 		return new ui_buttons.Button({
 			text: main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_FINISH_SKIP_DEVICE_CONNECT_BTN'),
 			noCaps: true,
@@ -513,6 +536,12 @@ this.BX.Intranet = this.BX.Intranet || {};
 			},
 			onclick: button => {
 				if (button.isWaiting()) {
+					return;
+				}
+				if (onFinish === null) {
+					view.emit('onNextView', {
+						viewCode: 'success'
+					});
 					return;
 				}
 				button.setWaiting(true);
@@ -1216,14 +1245,14 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 	}
 
-	const makeQrCodeTo = (element, deeplink) => {
+	const makeQrCodeTo = (element, deeplink, size = 230) => {
 		main_core.Dom.clean(element);
 
 		// eslint-disable-next-line no-undef
 		new QRCode(element, {
 			text: deeplink,
-			width: 230,
-			height: 230,
+			width: size,
+			height: size,
 			colorDark: '#000000',
 			colorLight: '#ffffff',
 			// eslint-disable-next-line no-undef
@@ -1498,6 +1527,62 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 	}
 
+	const resumeOtpRequest = signedUserId => {
+		return BX.ajax.runAction('intranet.v2.Otp.resumeOtp', {
+			mode: 'ajax',
+			method: 'POST',
+			data: {
+				signedUserId
+			}
+		});
+	};
+	const pauseOtpRequest = (days, signedUserId) => {
+		return BX.ajax.runAction('intranet.v2.Otp.pauseOtp', {
+			mode: 'ajax',
+			method: 'POST',
+			data: {
+				signedUserId,
+				days
+			}
+		});
+	};
+	const changeAuthPhoneRequest = (signedUserId, phoneNumber, flowId = null) => {
+		return BX.ajax.runAction('intranet.v2.Otp.changeAuthPhone', {
+			method: 'POST',
+			data: {
+				signedUserId,
+				flowId,
+				phoneNumber
+			}
+		});
+	};
+	const sendConfirmationCodeRequest = (signedUserId, flowId = null) => {
+		return BX.ajax.runAction('intranet.v2.Otp.sendConfirmationCode', {
+			method: 'POST',
+			data: {
+				signedUserId,
+				flowId
+			}
+		});
+	};
+	const removeChannelRequest = (signedUserId, channel) => {
+		return main_core.ajax.runAction('intranet.v2.Otp.removeChannel', {
+			method: 'POST',
+			data: {
+				signedUserId,
+				channel
+			}
+		});
+	};
+	const deeplinkRequest = (intent, ttl) => {
+		return main_core.ajax.runAction('mobile.deeplink.get', {
+			data: {
+				intent,
+				ttl
+			}
+		});
+	};
+
 	class SendNumberView extends BaseView {
 		#signedUserId;
 		#phoneNumber;
@@ -1510,6 +1595,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#titleContainer;
 		#errorContainer;
 		#isMobile;
+		#changePhoneRequest;
+		#onPhoneChange;
+		#nextViewResolver;
 		#onContactConfirmed;
 		#isSkippingDeviceConnectProvider;
 		#flowIdProvider;
@@ -1520,6 +1608,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 		constructor(options) {
 			super(options);
 			this.#signedUserId = options.signedUserId || null;
+			this.#changePhoneRequest = main_core.Type.isFunction(options.changePhoneRequest) ? options.changePhoneRequest : changeAuthPhoneRequest;
+			this.#onPhoneChange = options.onPhoneChange;
+			this.#nextViewResolver = main_core.Type.isFunction(options.nextViewResolver) ? options.nextViewResolver : null;
 			this.#phoneNumber = main_core.Type.isString(options.phoneNumber) ? ui_type.PhoneFormatter.formatValue(options.phoneNumber) : '';
 			this.#isPhoneNumberConfirmed = options.isPhoneNumberConfirmed === true;
 			this.#changeClicked = false;
@@ -1537,7 +1628,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 			<div class="intranet-push-otp-connect-popup__view-enter-code-subtitle">${main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_ENTER_CODE_SUBTITLE')}</div>
 		`;
 			this.#errorContainer = main_core.Tag.render`
-			<div class="intranet-push-otp-connect-popup__view-enter-code-errors" id="enter-code-error-container"></div>
+			<div
+				class="intranet-push-otp-connect-popup__view-enter-code-errors"
+				data-testid="bx-intranet-push-otp-connect-popup-number-error"
+			></div>
 		`;
 		}
 		#renderTitle() {
@@ -1546,7 +1640,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#renderCurrentPhoneNumber() {
 			return main_core.Tag.render`
 			<div>
-				<div class="intranet-push-otp-connect-popup__view-phone-number-value">${this.#phoneNumber}</div>
+				<div
+					class="intranet-push-otp-connect-popup__view-phone-number-value"
+					data-testid="bx-intranet-push-otp-connect-popup-number-value"
+				>${this.#phoneNumber}</div>
 				${this.#renderChangeNumberBtn()}
 				${this.#errorContainer}
 			</div>
@@ -1557,7 +1654,8 @@ this.BX.Intranet = this.BX.Intranet || {};
 				attrs: {
 					className: 'intranet-push-otp-connect-popup__view-phone-number-input',
 					type: 'text',
-					name: 'phone_number'
+					name: 'phone_number',
+					'data-testid': 'bx-intranet-push-otp-connect-popup-number-input'
 				},
 				props: {
 					value: ui_type.PhoneFormatter.formatValue(this.#phoneNumber)
@@ -1594,6 +1692,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 		#renderChangeNumberBtn() {
 			return main_core.Dom.create('a', {
+				attrs: {
+					'data-testid': 'bx-intranet-push-otp-connect-popup-number-change'
+				},
 				props: {
 					className: 'intranet-push-otp-connect-popup__view-phone-number-link'
 				},
@@ -1619,7 +1720,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 				}
 				const shouldShowInput = this.#forceChangeMode || !main_core.Type.isStringFilled(this.#phoneNumber);
 				return main_core.Tag.render`
-				<div class="intranet-push-otp-connect-popup__view-container">
+				<div class="intranet-push-otp-connect-popup__view-container" data-testid="bx-intranet-push-otp-connect-popup-number">
 					<div>
 						<div class="intranet-push-otp-connect-popup__popup-title">
 							${this.#renderTitle()}
@@ -1645,7 +1746,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#renderMobileView() {
 			const shouldShowInput = this.#forceChangeMode || !main_core.Type.isStringFilled(this.#phoneNumber);
 			return main_core.Tag.render`
-			<div class="intranet-push-otp-connect-popup__view-container --mobile">
+			<div class="intranet-push-otp-connect-popup__view-container --mobile" data-testid="bx-intranet-push-otp-connect-popup-number">
 				<div><div class="intranet-push-otp-connect-popup__popup-title">${this.#renderTitle()}</div>${this.renderStepIndicators()}</div>
 				<div class="intranet-push-otp-connect-popup__view-description-text">${main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_NUMBER_DESC')}</div>
 				<div class="intranet-push-otp-connect-popup__view-connect-container --mobile --phone">
@@ -1672,6 +1773,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 				size: ui_buttons.Button.Size.MD,
 				useAirDesign: true,
 				disabled: false,
+				props: {
+					'data-testid': 'bx-intranet-push-otp-connect-popup-number-next'
+				},
 				onclick: button => {
 					if (button.isWaiting() || button.isDisabled()) {
 						return;
@@ -1698,19 +1802,16 @@ this.BX.Intranet = this.BX.Intranet || {};
 				return;
 			}
 			this.#sendButton.setWaiting(true);
-			BX.ajax.runAction('intranet.v2.Otp.changeAuthPhone', {
-				method: 'POST',
-				data: {
-					signedUserId: this.#signedUserId,
-					flowId: this.#flowIdProvider(),
-					phoneNumber: this.#phoneNumber
+			if (main_core.Type.isFunction(this.#onPhoneChange)) {
+				this.#onPhoneChange(this.#phoneNumber);
+			}
+			this.#changePhoneRequest(this.#signedUserId, this.#phoneNumber, this.#flowIdProvider()).then(response => {
+				if (response.data !== true) {
+					this.#sendButton.setWaiting(false);
+					return;
 				}
-			}).then(response => {
-				this.#sendButton.setWaiting(false);
-				if (response.data === true) {
-					this.#isPhoneNumberConfirmed = false;
-					this.#nextView();
-				}
+				this.#isPhoneNumberConfirmed = false;
+				this.#goToNextView();
 			}, response => {
 				this.#setError(response.errors);
 				this.#sendButton.setWaiting(false);
@@ -1719,11 +1820,34 @@ this.BX.Intranet = this.BX.Intranet || {};
 				this.#sendButton.setWaiting(false);
 			});
 		}
+
+		/**
+		 * An accepted number may open a channel of its own, and only its start says which view follows.
+		 */
+		#goToNextView() {
+			if (this.#nextViewResolver === null) {
+				this.#sendButton.setWaiting(false);
+				this.#nextView();
+				return;
+			}
+			this.#nextViewResolver(this.#phoneNumber).then(viewCode => {
+				this.#sendButton.setWaiting(false);
+				this.#nextView(viewCode);
+			}).catch(() => {
+				this.#sendButton.setWaiting(false);
+				this.#nextView();
+			});
+		}
+
+		/**
+		 * A failed call start skips the call view, so the next view is told where to return.
+		 */
 		#nextView(code = null) {
 			this.emit('onNextView', {
 				viewCode: code,
 				options: {
-					phoneNumber: this.#phoneNumber
+					phoneNumber: this.#phoneNumber,
+					previousViewCode: this.getId()
 				}
 			});
 		}
@@ -1734,7 +1858,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			});
 		}
 		#cleanError() {
-			main_core.Dom.clean(BX('enter-code-error-container'));
+			main_core.Dom.clean(this.#errorContainer);
 		}
 		afterShow(option) {
 			Analytics.sendEvent(Analytics.SHOW_INPUT_PHONE);
@@ -1758,6 +1882,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 				useAirDesign: true,
 				disabled: false,
 				style: ui_buttons.AirButtonStyle.PLAIN_NO_ACCENT,
+				props: {
+					'data-testid': 'bx-intranet-push-otp-connect-popup-skip-add-phone'
+				},
 				onclick: () => {
 					BX.userOptions.del('intranet', 'require_phone_confirmation');
 					if (view.isForceChangeMode()) {
@@ -1769,6 +1896,396 @@ this.BX.Intranet = this.BX.Intranet || {};
 					}
 				}
 			});
+		}
+	}
+
+	/**
+	 * Confirmation call of the phone setup scenario. The lifecycle of the attempt belongs to the shared
+	 * runtime, the popup brings the api of its own scenario, the analytics of the settings and the
+	 * restart every newly accepted number needs.
+	 */
+	class ConfirmationCallRuntime extends intranet_phoneConfirmation.CallRuntime {
+		constructor(options = {}) {
+			const {
+				signedUserId,
+				...runtimeOptions
+			} = options;
+			super({
+				...runtimeOptions,
+				api: runtimeOptions.api ?? new intranet_phoneConfirmation.PhoneConfirmationApi(intranet_phoneConfirmation.ConfirmationScenario.Setup, {
+					signedUserId
+				}),
+				analytics: {
+					switchToSms: () => Analytics.sendEvent(Analytics.SWITCH_CALL_TO_SMS),
+					success: () => Analytics.sendEvent(Analytics.CALL_CONFIRMATION_SUCCESS),
+					failure: status => Analytics.sendEvent(status === intranet_phoneConfirmation.CallStatus.Expired ? Analytics.CALL_CONFIRMATION_EXPIRED : Analytics.CALL_CONFIRMATION_UNAVAILABLE)
+				}
+			});
+		}
+
+		/**
+		 * Invalidate the previous phone before the server can save its replacement.
+		 */
+		invalidateForPhoneNumber(phoneNumber) {
+			this.release();
+			this.state.dropCallAttempt();
+			this.state.setPhoneNumber(phoneNumber);
+			this.chooseCall();
+		}
+		restartForPhoneNumber(phoneNumber) {
+			this.state.setPhoneNumber(phoneNumber);
+			return this.start();
+		}
+	}
+
+	const CallViewStatus = Object.freeze({
+		Waiting: 'waiting',
+		Expired: 'expired',
+		Error: 'error',
+		Renewing: 'renewing'
+	});
+	const QR_CODE_SIZE = 162;
+
+	/**
+	 * Shows a single call attempt: service number, its QR duplicate and the time the attempt is valid.
+	 * The view owns no network call - the attempt comes from outside and user actions leave as events.
+	 */
+	class ConfirmationCallView extends BaseView {
+		#callAttempt = null;
+		#status = CallViewStatus.Waiting;
+		#qrRenderer;
+		#phoneNumberProvider;
+		#container = new main_core_cache.MemoryCache();
+		#numberNode;
+		#attemptNode;
+		#qrNode;
+		#connectNode;
+		#timerNode;
+		#statusNode;
+		#errorNode;
+		#retryContainer;
+		#retryButton;
+		#smsButton;
+		#backButton;
+		#continueButton;
+		#timerInterval = null;
+		#isShown = false;
+		constructor(options = {}) {
+			super(options);
+			this.#qrRenderer = main_core.Type.isFunction(options.qrRenderer) ? options.qrRenderer : makeQrCodeTo;
+			this.#phoneNumberProvider = main_core.Type.isFunction(options.phoneNumberProvider) ? options.phoneNumberProvider : () => '';
+			this.#numberNode = main_core.Tag.render`
+			<div class="intranet-push-otp-connect-popup__view-call-number" data-testid="bx-intranet-push-otp-connect-popup-call-number"></div>
+		`;
+			this.#attemptNode = main_core.Tag.render`
+			<div class="intranet-push-otp-connect-popup__view-call-attempt">
+				<div class="intranet-push-otp-connect-popup__view-call-instruction">
+					${main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CALL_INSTRUCTION')}
+				</div>
+				${this.#numberNode}
+			</div>
+		`;
+			this.#qrNode = main_core.Tag.render`
+			<div class="intranet-push-otp-connect-popup__view-call-qr" role="img" data-testid="bx-intranet-push-otp-connect-popup-call-qr"></div>
+		`;
+			this.#timerNode = main_core.Tag.render`
+			<div
+				class="intranet-push-otp-connect-popup__view-call-timer"
+				role="timer"
+				data-testid="bx-intranet-push-otp-connect-popup-call-timer"
+			></div>
+		`;
+			this.#statusNode = main_core.Tag.render`
+			<div
+				class="intranet-push-otp-connect-popup__view-call-status"
+				role="status"
+				aria-live="polite"
+				data-testid="bx-intranet-push-otp-connect-popup-call-status"
+			></div>
+		`;
+			this.#errorNode = main_core.Tag.render`
+			<div
+				class="intranet-push-otp-connect-popup__view-call-error"
+				role="alert"
+				data-testid="bx-intranet-push-otp-connect-popup-call-error"
+			></div>
+		`;
+			this.#retryButton = this.#createRetryButton();
+			this.#retryContainer = main_core.Tag.render`
+			<div class="intranet-push-otp-connect-popup__view-call-retry --hidden">${this.#retryButton}</div>
+		`;
+			this.#connectNode = main_core.Tag.render`
+			<div class="intranet-push-otp-connect-popup__view-connect-container --call">
+				<div class="intranet-push-otp-connect-popup__view-call-info">
+					${this.#attemptNode}
+					${this.#timerNode}
+					${this.#statusNode}
+					${this.#errorNode}
+					${this.#retryContainer}
+				</div>
+				${this.#qrNode}
+			</div>
+		`;
+			this.#smsButton = options.canSwitchToSms === true ? this.#createSmsButton() : null;
+			this.#backButton = this.#createBackButton();
+			this.#continueButton = this.#createContinueButton();
+			if (main_core.Type.isObjectLike(options.callAttempt)) {
+				this.setCallAttempt(options.callAttempt);
+			}
+		}
+		render() {
+			return this.#container.remember('view', () => {
+				return main_core.Tag.render`
+				<div class="intranet-push-otp-connect-popup__view-container" data-testid="bx-intranet-push-otp-connect-popup-call">
+					<div>
+						<div class="intranet-push-otp-connect-popup__popup-title">
+							<span>${main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CALL_TITLE')}</span>
+						</div>
+						${this.renderStepIndicators()}
+					</div>
+					<div class="intranet-push-otp-connect-popup__view-description-text">
+						${main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CALL_DESCRIPTION')}
+					</div>
+					${this.#connectNode}
+					${this.#renderButtonContainer()}
+				</div>
+			`;
+			});
+		}
+		setCallAttempt(callAttempt) {
+			this.#callAttempt = callAttempt;
+			this.#status = CallViewStatus.Waiting;
+			this.#setRetryWaiting(false);
+			this.#showNumber(callAttempt.providerPhoneNumber);
+			this.#showQrCode(callAttempt.providerPhoneNumber);
+			this.#applyStatus();
+			this.#startTimer();
+		}
+		setError(message = null) {
+			this.#stopTimer();
+			this.#status = CallViewStatus.Error;
+			this.#setRetryWaiting(false);
+			this.#errorNode.textContent = main_core.Type.isStringFilled(message) ? message : main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CALL_ERROR');
+			this.#applyStatus();
+		}
+		setExpired() {
+			this.#stopTimer();
+			this.#status = CallViewStatus.Expired;
+			this.#setRetryWaiting(false);
+			this.#applyStatus();
+		}
+
+		/**
+		 * The expired attempt stays dimmed, while the new number the runtime asks for on its own is
+		 * awaited on the busy retry instead of a verdict.
+		 */
+		setRenewing() {
+			this.#stopTimer();
+			this.#status = CallViewStatus.Renewing;
+			this.#setRetryWaiting(true);
+			this.#applyStatus();
+		}
+		setRetryWaiting(isWaiting) {
+			this.#setRetryWaiting(isWaiting === true);
+		}
+		getStatus() {
+			return this.#status;
+		}
+		afterShow(option) {
+			Analytics.sendEvent(Analytics.SHOW_CALL_CONFIRMATION);
+			this.#isShown = true;
+			if (this.#status === CallViewStatus.Waiting) {
+				this.#startTimer();
+			}
+		}
+		beforeDismiss(option) {
+			this.#isShown = false;
+			this.#stopTimer();
+		}
+
+		/**
+		 * The switch to the sms belongs to the row only while the channel is reachable: without it the
+		 * navigation is the single block of the row and keeps the alignment of every other view.
+		 */
+		#renderButtonContainer() {
+			const hasSmsButton = this.#smsButton !== null;
+			const container = main_core.Tag.render`
+			<div class="intranet-push-otp-connect-popup__view-button-container">
+				${hasSmsButton ? this.#smsButton.render() : ''}
+				<div class="intranet-push-otp-connect-popup__view-call-navigation">
+					${this.#backButton.render()}
+					${this.#continueButton.render()}
+				</div>
+			</div>
+		`;
+			main_core.Dom.toggleClass(container, '--call', hasSmsButton);
+			return container;
+		}
+		#showNumber(providerPhoneNumber) {
+			this.#numberNode.textContent = this.#formatPhoneNumber(providerPhoneNumber);
+		}
+		#formatPhoneNumber(providerPhoneNumber) {
+			try {
+				const formattedPhoneNumber = ui_type.PhoneFormatter.formatValue(providerPhoneNumber);
+				return main_core.Type.isStringFilled(formattedPhoneNumber) ? formattedPhoneNumber : providerPhoneNumber;
+			} catch {
+				return providerPhoneNumber;
+			}
+		}
+		#showQrCode(providerPhoneNumber) {
+			this.#qrNode.setAttribute('aria-label', main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CALL_QR_LABEL', {
+				'#PHONE_NUMBER#': providerPhoneNumber
+			}));
+			this.#qrRenderer(this.#qrNode, intranet_phoneConfirmation.buildCallLink(providerPhoneNumber), QR_CODE_SIZE);
+			// The generator names its own image, so the labelled container stays the only accessible name.
+			for (const node of this.#qrNode.children) {
+				node.setAttribute('aria-hidden', 'true');
+			}
+		}
+		#clearQrCode() {
+			main_core.Dom.clean(this.#qrNode);
+			this.#qrNode.removeAttribute('aria-label');
+		}
+
+		/**
+		 * An ended attempt keeps its number and QR code in place, dimmed: the QR code dials a number that
+		 * no longer works, so it leaves the accessibility tree while the status tells about the expiry.
+		 */
+		#applyStatus() {
+			const isWaiting = this.#status === CallViewStatus.Waiting;
+			const isError = this.#status === CallViewStatus.Error;
+			const isAttemptInactive = !isWaiting && !isError;
+			if (!isError) {
+				this.#errorNode.textContent = '';
+			}
+			this.#statusNode.textContent = this.#status === CallViewStatus.Expired ? main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CALL_STATUS_EXPIRED') : '';
+			if (!isWaiting) {
+				this.#timerNode.textContent = '';
+			}
+			if (isError) {
+				this.#clearQrCode();
+			}
+			if (isAttemptInactive) {
+				this.#qrNode.setAttribute('aria-hidden', 'true');
+			} else {
+				this.#qrNode.removeAttribute('aria-hidden');
+			}
+			main_core.Dom.toggleClass(this.#attemptNode, '--hidden', isError);
+			main_core.Dom.toggleClass(this.#attemptNode, '--inactive', isAttemptInactive);
+			main_core.Dom.toggleClass(this.#qrNode, '--hidden', isError);
+			main_core.Dom.toggleClass(this.#qrNode, '--inactive', isAttemptInactive);
+			main_core.Dom.toggleClass(this.#connectNode, '--without-qr', isError);
+			main_core.Dom.toggleClass(this.#statusNode, '--alert', this.#status === CallViewStatus.Expired);
+			main_core.Dom.toggleClass(this.#retryContainer, '--hidden', isWaiting);
+		}
+
+		/**
+		 * Only a shown view may own an interval: the popup dismisses the current view alone,
+		 * so a countdown started on a hidden one would outlive the popup itself.
+		 */
+		#startTimer() {
+			this.#stopTimer();
+			this.#tickTimer();
+			if (this.#isShown && this.#status === CallViewStatus.Waiting) {
+				this.#timerInterval = setInterval(() => this.#tickTimer(), 1000);
+			}
+		}
+		#stopTimer() {
+			if (this.#timerInterval !== null) {
+				clearInterval(this.#timerInterval);
+				this.#timerInterval = null;
+			}
+		}
+		#tickTimer() {
+			if (this.#callAttempt === null) {
+				return;
+			}
+			const remainingSeconds = intranet_phoneConfirmation.getRemainingSecondsFromNow(this.#callAttempt.expiresAt);
+			if (remainingSeconds <= 0) {
+				this.#expire();
+				return;
+			}
+			this.#timerNode.textContent = main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CALL_TIMER', {
+				'#TIME#': intranet_phoneConfirmation.formatRemainingTime(remainingSeconds)
+			});
+		}
+		#expire() {
+			this.setExpired();
+			this.emit('onCallExpired');
+		}
+		#createRetryButton() {
+			const button = main_core.Tag.render`
+			<button
+				type="button"
+				class="intranet-push-otp-connect-popup__view-enter-code-new intranet-push-otp-connect-popup__view-call-retry-link"
+				data-testid="bx-intranet-push-otp-connect-popup-call-retry"
+			>${main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CALL_RETRY_BTN')}</button>
+		`;
+			main_core.Event.bind(button, 'click', () => {
+				if (button.disabled) {
+					return;
+				}
+				this.emit('onRetryCall');
+			});
+			return button;
+		}
+		#setRetryWaiting(isWaiting) {
+			this.#retryButton.disabled = isWaiting;
+			if (isWaiting) {
+				this.#retryButton.setAttribute('aria-busy', 'true');
+			} else {
+				this.#retryButton.removeAttribute('aria-busy');
+			}
+		}
+		#createSmsButton() {
+			return new ui_buttons.Button({
+				text: main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CALL_SMS_BTN'),
+				noCaps: true,
+				size: ui_buttons.Button.Size.MD,
+				style: ui_buttons.AirButtonStyle.PLAIN_NO_ACCENT,
+				useAirDesign: true,
+				props: {
+					'data-testid': 'bx-intranet-push-otp-connect-popup-call-sms'
+				},
+				onclick: () => {
+					this.emit('onSwitchToSms');
+					this.emit('onNextView', {
+						viewCode: 'code',
+						options: {
+							phoneNumber: this.#phoneNumberProvider()
+						}
+					});
+				}
+			});
+		}
+		#createBackButton() {
+			return new ui_buttons.Button({
+				text: main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_BUTTON_BACK'),
+				noCaps: true,
+				size: ui_buttons.Button.Size.MD,
+				style: ui_buttons.AirButtonStyle.OUTLINE,
+				useAirDesign: true,
+				props: {
+					'data-testid': 'bx-intranet-push-otp-connect-popup-call-back'
+				},
+				onclick: () => {
+					this.emit('onPreviousView');
+				}
+			});
+		}
+		#createContinueButton() {
+			const button = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CONNECT_NEXT_BTN'),
+				noCaps: true,
+				size: ui_buttons.Button.Size.MD,
+				useAirDesign: true,
+				props: {
+					'aria-label': main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CALL_CONTINUE_LABEL'),
+					'data-testid': 'bx-intranet-push-otp-connect-popup-call-continue'
+				}
+			});
+			button.setDisabled(true);
+			return button;
 		}
 	}
 
@@ -1871,6 +2388,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 	}
 
+	const resolveCallback = (candidate, fallback) => {
+		return main_core.Type.isFunction(candidate) ? candidate : fallback;
+	};
 	class EnterCodeView extends BaseView {
 		#signedUserId;
 		#cooldown = 0;
@@ -1888,6 +2408,8 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#skipButton;
 		#forceChangeMode = false;
 		#isMobile;
+		#confirmationState = null;
+		#sendCodeRequest;
 		#onContactConfirmed;
 		#isSkippingDeviceConnectProvider;
 		#flowIdProvider;
@@ -1896,18 +2418,25 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#switchChannelButton;
 		#canFinishProvider;
 		#finishButton;
+		#previousViewCode = null;
+		#canSwitchToCallProvider;
+		#switchToCallButton;
 		constructor(options) {
 			super(options);
 			this.#signedUserId = options.signedUserId || null;
 			this.#phoneNumber = options.phoneNumber || '';
+			this.#confirmationState = main_core.Type.isObjectLike(options.confirmationState) ? options.confirmationState : null;
+			this.#sendCodeRequest = resolveCallback(options.sendCodeRequest, sendConfirmationCodeRequest);
 			this.#isMobile = main_core.Browser.isMobile();
-			this.#onContactConfirmed = main_core.Type.isFunction(options.onContactConfirmed) ? options.onContactConfirmed : () => Promise.resolve();
-			this.#isSkippingDeviceConnectProvider = main_core.Type.isFunction(options.isSkippingDeviceConnectProvider) ? options.isSkippingDeviceConnectProvider : () => options.hideSkipButton === true;
-			this.#flowIdProvider = main_core.Type.isFunction(options.flowIdProvider) ? options.flowIdProvider : () => null;
-			this.#canSwitchChannelProvider = main_core.Type.isFunction(options.canSwitchChannelProvider) ? options.canSwitchChannelProvider : () => false;
+			this.#onContactConfirmed = resolveCallback(options.onContactConfirmed, () => Promise.resolve());
+			this.#isSkippingDeviceConnectProvider = resolveCallback(options.isSkippingDeviceConnectProvider, () => options.hideSkipButton === true);
+			this.#flowIdProvider = resolveCallback(options.flowIdProvider, () => null);
+			this.#canSwitchChannelProvider = resolveCallback(options.canSwitchChannelProvider, () => false);
 			this.#switchChannelButton = createSwitchChannelButton(this, 'email');
-			this.#canFinishProvider = main_core.Type.isFunction(options.canFinishProvider) ? options.canFinishProvider : () => false;
+			this.#canFinishProvider = resolveCallback(options.canFinishProvider, () => false);
 			this.#finishButton = createFinishButton(this, errors => this.#setError(errors), options.onFinish);
+			this.#canSwitchToCallProvider = resolveCallback(options.canSwitchToCallProvider, () => false);
+			this.#switchToCallButton = createSwitchToCallButton(this);
 			this.#backButton = this.#createBackBtn();
 			this.#skipButton = SendNumberView.createSkipAddPhoneNumberButton(this);
 			this.#input = new CodeInput({
@@ -1925,11 +2454,19 @@ this.BX.Intranet = this.BX.Intranet || {};
 			});
 			this.#button = this.#createConfirmCodeBtn();
 			this.#timerContainer = main_core.Tag.render`
-			<div class="intranet-push-otp-connect-popup__view-enter-code-cooldown" id="enter-code-cooldown-timer">
+			<div
+				class="intranet-push-otp-connect-popup__view-enter-code-cooldown"
+				id="enter-code-cooldown-timer"
+				data-testid="bx-intranet-push-otp-connect-popup-code-cooldown"
+			>
 			</div>
 		`;
 			this.#errorContainer = main_core.Tag.render`
-			<div class="intranet-push-otp-connect-popup__view-enter-code-errors" id="enter-code-error-container"></div>
+			<div
+				class="intranet-push-otp-connect-popup__view-enter-code-errors"
+				id="enter-code-error-container"
+				data-testid="bx-intranet-push-otp-connect-popup-code-error"
+			></div>
 		`;
 		}
 		#renderTitle() {
@@ -1943,7 +2480,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 					return this.#renderMobileView();
 				}
 				return main_core.Tag.render`
-				<div class="intranet-push-otp-connect-popup__view-container">
+				<div class="intranet-push-otp-connect-popup__view-container" data-testid="bx-intranet-push-otp-connect-popup-code">
 					<div>
 						<div class="intranet-push-otp-connect-popup__popup-title">
 							${this.#renderTitle()}
@@ -1955,16 +2492,15 @@ this.BX.Intranet = this.BX.Intranet || {};
 				'#PHONE_NUMBER#': `<strong>${this.#phoneNumber}</strong>`
 			})}
 					</div>
-					<div class="intranet-push-otp-connect-popup__view-enter-code-container --content-center">
+					<div
+						class="intranet-push-otp-connect-popup__view-enter-code-container --content-center"
+						data-testid="bx-intranet-push-otp-connect-popup-code-input"
+					>
 							${this.#input.render()}
 							${this.#errorContainer}
 							${this.#timerContainer}
 					</div>
-					<div class="intranet-push-otp-connect-popup__view-button-container">
-						${this.#renderSecondaryButton()}
-						${this.#isFirstView ? '' : this.#backButton.render()}
-						${this.#button.render()}
-					</div>
+					${this.#renderButtonContainer()}
 				</div>
 			`;
 			});
@@ -1974,23 +2510,48 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 		#renderMobileView() {
 			return main_core.Tag.render`
-			<div class="intranet-push-otp-connect-popup__view-container --mobile">
+			<div class="intranet-push-otp-connect-popup__view-container --mobile" data-testid="bx-intranet-push-otp-connect-popup-code">
 				<div><div class="intranet-push-otp-connect-popup__popup-title">${this.#renderTitle()}</div>${this.renderStepIndicators()}</div>
 				<div class="intranet-push-otp-connect-popup__view-description-text">
 					${main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_ENTER_CODE_DESCRIPTION', {
 			'#PHONE_NUMBER#': `<strong>${this.#phoneNumber}</strong>`
 		})}
 				</div>
-				<div class="intranet-push-otp-connect-popup__view-enter-code-container --content-center --mobile">
+				<div
+					class="intranet-push-otp-connect-popup__view-enter-code-container --content-center --mobile"
+					data-testid="bx-intranet-push-otp-connect-popup-code-input"
+				>
 					${this.#input.render()}${this.#errorContainer}${this.#timerContainer}
 				</div>
-				<div class="intranet-push-otp-connect-popup__view-button-container --mobile">
-					${this.#renderSecondaryButton()}
-					${this.#isFirstView ? '' : this.#backButton.render()}
-					${this.#button.render()}
-				</div>
+				${this.#renderButtonContainer()}
 			</div>
 		`;
+		}
+
+		/**
+		 * The switch to the call opens the row the way the switch to the sms does on the call view, while
+		 * the rest of the row keeps its own block. Without the switch the row stays exactly as it was.
+		 */
+		#renderButtonContainer() {
+			const backButton = this.#isFirstView ? '' : this.#backButton.render();
+			const container = this.#canSwitchToCallProvider() ? main_core.Tag.render`
+				<div class="intranet-push-otp-connect-popup__view-button-container --call">
+					${this.#switchToCallButton.render()}
+					<div class="intranet-push-otp-connect-popup__view-call-navigation">
+						${this.#renderSecondaryButton()}
+						${backButton}
+						${this.#button.render()}
+					</div>
+				</div>
+			` : main_core.Tag.render`
+				<div class="intranet-push-otp-connect-popup__view-button-container">
+					${this.#renderSecondaryButton()}
+					${backButton}
+					${this.#button.render()}
+				</div>
+			`;
+			main_core.Dom.toggleClass(container, '--mobile', this.#isMobile);
+			return container;
 		}
 		#renderSecondaryButton() {
 			if (this.#isSkippingDeviceConnectProvider()) {
@@ -2007,6 +2568,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 				noCaps: true,
 				size: ui_buttons.Button.Size.MD,
 				useAirDesign: true,
+				props: {
+					'data-testid': 'bx-intranet-push-otp-connect-popup-code-confirm'
+				},
 				onclick: () => {
 					if (!this.#codeSent) {
 						return;
@@ -2019,29 +2583,56 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 		sendCode() {
 			if (!this.#canSendCode()) {
-				return;
+				return Promise.resolve();
 			}
 			this.#cleanError();
 			this.#button.setWaiting(true);
 			this.#codeSent = true;
-			BX.ajax.runAction('intranet.v2.Otp.sendConfirmationCode', {
-				method: 'POST',
-				data: {
-					signedUserId: this.#signedUserId,
-					flowId: this.#flowIdProvider()
+			const phoneRevision = this.#confirmationState?.getPhoneRevision();
+			return this.#sendCodeRequest(this.#signedUserId, this.#flowIdProvider()).then(response => {
+				if (phoneRevision !== this.#confirmationState?.getPhoneRevision()) {
+					return;
 				}
-			}).then(response => {
 				if (response.status === 'success') {
-					this.#cooldown = main_core.Type.isNumber(response.data?.DATE_SEND) ? response.data?.DATE_SEND : 0;
-					this.#startCooldownTimer();
+					this.#applyResendDeadline(response.data);
 				}
 				this.#button.setWaiting(false);
 			}, response => {
+				if (phoneRevision !== this.#confirmationState?.getPhoneRevision()) {
+					return;
+				}
 				this.#setError(response.errors);
-				this.#cooldown = main_core.Type.isNumber(response.data?.DATE_SEND) ? response.data?.DATE_SEND : 0;
-				this.#startCooldownTimer();
+				this.#applyResendDeadline(response.data);
 				this.#button.setWaiting(false);
 			}).catch(error => console.error(error));
+		}
+		#applyResendDeadline(data) {
+			if (this.#confirmationState === null) {
+				this.#cooldown = main_core.Type.isNumber(data?.DATE_SEND) ? data.DATE_SEND : 0;
+				this.#startCooldownTimer();
+				return;
+			}
+			const resendAt = intranet_phoneConfirmation.resolveResendAt(data?.smsResendAt, data?.DATE_SEND);
+			this.#confirmationState.markSmsSent(resendAt);
+			this.#cooldown = resendAt === null ? 0 : intranet_phoneConfirmation.getRemainingSecondsFromNow(resendAt);
+			this.#startCooldownTimer();
+		}
+
+		/**
+		 * Restores the resend countdown of an SMS sent before this view was shown, so a return to the
+		 * view neither sends a new code nor restarts the server side interval.
+		 */
+		#restoreResendDeadline() {
+			if (this.#confirmationState === null) {
+				return;
+			}
+			const resendAt = this.#confirmationState.getSmsResendAt();
+			this.#cooldown = main_core.Type.isNumber(resendAt) ? intranet_phoneConfirmation.getRemainingSecondsFromNow(resendAt) : 0;
+			if (this.#cooldown > 0) {
+				this.#startCooldownTimer();
+				return;
+			}
+			this.#showResendBtn();
 		}
 		#canSendCode() {
 			return this.#cooldown <= 0 && !this.#codeSent;
@@ -2053,8 +2644,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			}
 			const tickTimer = () => {
 				if (this.#cooldown <= 0) {
-					main_core.Dom.clean(this.#timerContainer);
-					main_core.Dom.append(this.#renderResendBtn(), this.#timerContainer);
+					this.#showResendBtn();
 					return;
 				}
 				main_core.Dom.clean(this.#timerContainer);
@@ -2072,10 +2662,15 @@ this.BX.Intranet = this.BX.Intranet || {};
 		beforeDismiss(options) {
 			clearInterval(this.#cooldownInterval);
 		}
+		#showResendBtn() {
+			main_core.Dom.clean(this.#timerContainer);
+			main_core.Dom.append(this.#renderResendBtn(), this.#timerContainer);
+		}
 		#renderResendBtn() {
 			return main_core.Dom.create('a', {
 				attrs: {
-					href: '#'
+					href: '#',
+					'data-testid': 'bx-intranet-push-otp-connect-popup-code-resend'
 				},
 				props: {
 					className: 'intranet-push-otp-connect-popup__view-enter-code-new'
@@ -2158,13 +2753,19 @@ this.BX.Intranet = this.BX.Intranet || {};
 				style: ui_buttons.AirButtonStyle.OUTLINE,
 				useAirDesign: true,
 				disabled: false,
+				props: {
+					'data-testid': 'bx-intranet-push-otp-connect-popup-code-back'
+				},
 				onclick: () => {
-					this.emit('onPreviousView');
+					this.emit('onPreviousView', {
+						viewCode: this.#previousViewCode
+					});
 				}
 			});
 		}
 		beforeShow(option) {
-			this.#codeSent = false;
+			this.#previousViewCode = main_core.Type.isStringFilled(option.previousViewCode) ? option.previousViewCode : null;
+			this.#codeSent = this.#confirmationState !== null && this.#confirmationState.wasSmsSent();
 			if (option.phoneNumber) {
 				this.#phoneNumber = option.phoneNumber;
 			}
@@ -2173,7 +2774,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 			Analytics.sendEvent(Analytics.SHOW_INPUT_PHONE_CODE);
 			if (!this.#codeSent) {
 				this.sendCode();
+				return;
 			}
+			this.#restoreResendDeadline();
 		}
 		afterDismiss(option) {
 			this.#container.delete('view');
@@ -2253,34 +2856,6 @@ this.BX.Intranet = this.BX.Intranet || {};
 			});
 		}
 	}
-
-	const resumeOtpRequest = signedUserId => {
-		return BX.ajax.runAction('intranet.v2.Otp.resumeOtp', {
-			mode: 'ajax',
-			method: 'POST',
-			data: {
-				signedUserId
-			}
-		});
-	};
-	const pauseOtpRequest = (days, signedUserId) => {
-		return BX.ajax.runAction('intranet.v2.Otp.pauseOtp', {
-			mode: 'ajax',
-			method: 'POST',
-			data: {
-				signedUserId,
-				days
-			}
-		});
-	};
-	const deeplinkRequest = (intent, ttl) => {
-		return main_core.ajax.runAction('mobile.deeplink.get', {
-			data: {
-				intent,
-				ttl
-			}
-		});
-	};
 
 	const getReconnectQrViewPopupWidth = isMobile => isMobile ? MOBILE_POPUP_WIDTH : null;
 	class ReconnectQrView extends BaseView {
@@ -2490,7 +3065,6 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 		afterShow(option) {
 			Analytics.sendEvent(Analytics.SHOW_RECONNECT_DEVICE);
-			BX.userOptions.save('intranet', 'push_otp_device_lost', null, 'N');
 			if (this.#isMobile) {
 				this.#subscribeToScanQr();
 				this.#repeatingRequest.start(this.#fetchQrCode.bind(this));
@@ -2507,9 +3081,74 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 	}
 
+	const EMAIL_CHANNEL = 'email';
+	const PHONE_CHANNEL = 'phone';
+	const PHRASES = {
+		[PHONE_CHANNEL]: {
+			title: 'INTRANET_PUSH_OTP_CONNECT_POPUP_REMOVE_CHANNEL_PHONE_TITLE',
+			description: 'INTRANET_PUSH_OTP_CONNECT_POPUP_REMOVE_CHANNEL_PHONE_DESCRIPTION',
+			descriptionNoValue: 'INTRANET_PUSH_OTP_CONNECT_POPUP_REMOVE_CHANNEL_PHONE_DESCRIPTION_NO_VALUE'
+		},
+		[EMAIL_CHANNEL]: {
+			title: 'INTRANET_PUSH_OTP_CONNECT_POPUP_REMOVE_CHANNEL_EMAIL_TITLE',
+			description: 'INTRANET_PUSH_OTP_CONNECT_POPUP_REMOVE_CHANNEL_EMAIL_DESCRIPTION',
+			descriptionNoValue: 'INTRANET_PUSH_OTP_CONNECT_POPUP_REMOVE_CHANNEL_EMAIL_DESCRIPTION_NO_VALUE'
+		}
+	};
+	const normalizeChannel = channel => {
+		return channel === EMAIL_CHANNEL ? EMAIL_CHANNEL : PHONE_CHANNEL;
+	};
+	const renderMessage = (channel, channelValue) => {
+		if (!main_core.Type.isStringFilled(channelValue)) {
+			return main_core.Loc.getMessage(PHRASES[channel].descriptionNoValue);
+		}
+		return main_core.Loc.getMessage(PHRASES[channel].description, {
+			'#CHANNEL#': main_core.Text.encode(channelValue)
+		});
+	};
+	const showError = (UI, response) => {
+		const messages = (response?.errors ?? []).map(error => error?.message).filter(message => main_core.Type.isStringFilled(message));
+		UI.Notification.Center.notify({
+			content: main_core.Text.encode(messages.length > 0 ? messages.join(' ') : main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_REMOVE_CHANNEL_FAILED_ERROR')),
+			autoHide: true,
+			useAirDesign: true
+		});
+	};
+	const showRemoveChannelDialog = async options => {
+		const ui = await main_core.Runtime.loadExtension('ui.dialogs.messagebox', 'ui.notification');
+		const channel = normalizeChannel(options.channel);
+		const dialog = new ui.MessageBox({
+			title: main_core.Loc.getMessage(PHRASES[channel].title),
+			message: renderMessage(channel, options.channelValue),
+			buttons: ui.MessageBoxButtons.OK_CANCEL,
+			okCaption: main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_REMOVE_CHANNEL_SUBMIT_BTN'),
+			cancelCaption: main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_REMOVE_CHANNEL_CANCEL_BTN'),
+			useAirDesign: true,
+			popupOptions: {
+				closeByEsc: true,
+				events: {
+					onClose: options.onClose
+				}
+			},
+			onOk: () => {
+				return Promise.resolve(removeChannelRequest(options.signedUserId, channel)).then(options.onRemoved, response => showError(ui.UI, response));
+			}
+		});
+		dialog.getOkButton().setStyle(ui_buttons.AirButtonStyle.FILLED_ALERT);
+		dialog.getOkButton().setDataSet({
+			testid: 'bx-intranet-push-otp-connect-popup-remove-channel-submit'
+		});
+		dialog.getCancelButton().setDataSet({
+			testid: 'bx-intranet-push-otp-connect-popup-remove-channel-cancel'
+		});
+		dialog.show();
+		return dialog;
+	};
+
 	class EnablePushOtpProvider {
 		#options;
 		#defaultTtl = 600;
+		#callRuntime = null;
 		#isSkippingDeviceConnect = false;
 		#skipDeviceConnectFlowId = null;
 		#skipDeviceConnectAvailableChannels = [];
@@ -2518,6 +3157,8 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#skipDeviceConnectCompletionPromise = null;
 		#isSkipDeviceConnectCompleted = false;
 		#isConnectionCompleted = false;
+		#popupOpener = null;
+		#popup = null;
 		constructor(options) {
 			this.#options = options || {};
 		}
@@ -2573,7 +3214,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 				flowIdProvider: () => this.#skipDeviceConnectFlowId,
 				isSkippingDeviceConnectProvider: () => this.#isSkippingDeviceConnect,
 				canSwitchChannelProvider: () => this.#canSwitchSkipDeviceConnectChannel('phone'),
-				canFinishProvider: () => this.#options.canSendSms !== true
+				canFinishProvider: () => !this.#hasPhoneChannel()
 			});
 		}
 		#createEmailEnterCodeView() {
@@ -2587,10 +3228,16 @@ this.BX.Intranet = this.BX.Intranet || {};
 			});
 		}
 		#createSendNumberView() {
+			const runtime = this.#callRuntime;
+			// Without the sms the failed start keeps the user on the call view, with its error and its retry.
+			const failedStartViewCode = this.#canSendSms() ? 'code' : 'call';
 			return new SendNumberView({
 				signedUserId: this.#options.signedUserId,
 				phoneNumber: this.#options.phoneNumber,
 				isPhoneNumberConfirmed: this.#options.isPhoneNumberConfirmed,
+				changePhoneRequest: this.#options.changePhoneRequest,
+				onPhoneChange: phoneNumber => runtime?.invalidateForPhoneNumber(phoneNumber),
+				nextViewResolver: runtime === null ? null : phoneNumber => runtime.restartForPhoneNumber(phoneNumber).then(isCallStarted => isCallStarted ? 'call' : failedStartViewCode),
 				flowIdProvider: () => this.#skipDeviceConnectFlowId,
 				onContactConfirmed: flowId => this.#onSkipContactConfirmed('phone', flowId),
 				isSkippingDeviceConnectProvider: () => this.#isSkippingDeviceConnect,
@@ -2600,18 +3247,89 @@ this.BX.Intranet = this.BX.Intranet || {};
 				id: 'number'
 			});
 		}
+		#createConfirmationCallView() {
+			const runtime = this.#callRuntime;
+			const callView = new ConfirmationCallView({
+				id: 'call',
+				callAttempt: this.#options.callAttempt,
+				canSwitchToSms: this.#canSendSms(),
+				phoneNumberProvider: () => runtime.getState().getPhoneNumber()
+			});
+			callView.subscribe('onRetryCall', () => {
+				callView.setRetryWaiting(true);
+				const popup = this.#popup;
+				const retry = runtime.getState().isCompleted() && popup !== null ? this.completeSkipDeviceConnect('phone').then(response => this.#finishPhoneConfirmation(popup, callView, response?.nextViewCode)) : runtime.start();
+				retry.then(() => callView.setRetryWaiting(false)).catch(() => callView.setRetryWaiting(false));
+			});
+			callView.subscribe('onSwitchToSms', () => runtime.switchToSms());
+			callView.subscribe('onCallExpired', () => {
+				if (runtime.reachDeadline()) {
+					callView.setRenewing();
+				}
+			});
+			return callView;
+		}
+		#hasConfirmationCall() {
+			return this.#options.canConfirmByCall === true;
+		}
+		#canSendSms() {
+			return this.#options.canSendSms === true;
+		}
+		#hasPhoneChannel() {
+			return this.#canSendSms() || this.#hasConfirmationCall();
+		}
+
+		/**
+		 * The code screen belongs to the list only while the sms is reachable: it sends the code itself
+		 * as soon as it is shown, and an administrator who turned the sms off must not receive one.
+		 */
+		#createPhoneViewList(forceChangeMode = false) {
+			this.#callRuntime = this.#hasConfirmationCall() ? new ConfirmationCallRuntime({
+				signedUserId: this.#options.signedUserId,
+				api: this.#options.callApi,
+				createCoordinator: this.#options.createCallCoordinator,
+				resolveCompletion: () => ({
+					flowId: this.#skipDeviceConnectFlowId
+				})
+			}) : null;
+			const sendNumberView = this.#createSendNumberView();
+			sendNumberView.setForceChangeMode(forceChangeMode);
+			const phoneViewList = [sendNumberView];
+			if (this.#callRuntime !== null) {
+				phoneViewList.push(this.#createConfirmationCallView());
+			}
+			if (this.#canSendSms()) {
+				const enterCodeView = this.#createEnterCodeView();
+				enterCodeView.setForceChangeMode(forceChangeMode);
+				phoneViewList.push(enterCodeView);
+			}
+			return phoneViewList;
+		}
 		#createEnterCodeView() {
-			return new EnterCodeView({
+			const runtime = this.#callRuntime;
+			const enterCodeView = new EnterCodeView({
 				id: 'code',
 				signedUserId: this.#options.signedUserId,
 				phoneNumber: this.#options.phoneNumber,
+				confirmationState: runtime === null ? this.#options.confirmationState : runtime.getState(),
 				flowIdProvider: () => this.#skipDeviceConnectFlowId,
 				onContactConfirmed: flowId => this.#onSkipContactConfirmed('phone', flowId),
 				isSkippingDeviceConnectProvider: () => this.#isSkippingDeviceConnect,
 				canSwitchChannelProvider: () => this.#canSwitchSkipDeviceConnectChannel('email'),
 				canFinishProvider: () => this.#canFinishSkipDeviceConnect(),
-				onFinish: () => this.completeSkipDeviceConnect(this.#skipDeviceConnectConfirmedChannel)
+				onFinish: () => this.completeSkipDeviceConnect(this.#skipDeviceConnectConfirmedChannel),
+				canSwitchToCallProvider: () => runtime !== null && !runtime.getState().isCompleted()
 			});
+			if (runtime !== null) {
+				enterCodeView.subscribe('onSwitchToCall', () => runtime.switchToCall());
+				// A confirmed factor closes the call attempt the user left behind.
+				enterCodeView.subscribe('onNextView', () => {
+					if (enterCodeView.isPhoneNumberConfirmed()) {
+						runtime.confirmBySms();
+					}
+				});
+			}
+			return enterCodeView;
 		}
 		#createSuccessView() {
 			return new SuccessView({
@@ -2635,7 +3353,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			return this.#createConnectPopup([this.#createReconnectQrView(), this.#createSuccessView()]);
 		}
 		create(code) {
-			const viewList = [this.#createQrView(), this.#createConnectedView(), this.#createSendEmailView(), this.#createEmailEnterCodeView(), this.#createSendNumberView(), this.#createEnterCodeView(), this.#createSuccessView()];
+			const viewList = [this.#createQrView(), this.#createConnectedView(), this.#createSendEmailView(), this.#createEmailEnterCodeView(), ...this.#createPhoneViewList(), this.#createSuccessView()];
 			return this.#createConnectPopup(viewList, code);
 		}
 		onlySmsOtpConfirm() {
@@ -2643,13 +3361,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			return this.#createConnectPopup(viewList);
 		}
 		onlySmsOtpChange() {
-			const sendNumberView = this.#createSendNumberView();
-			const enterCode = this.#createEnterCodeView();
-			const viewList = [sendNumberView, enterCode];
-			const popup = this.#createConnectPopup(viewList);
-			sendNumberView.setForceChangeMode(true);
-			enterCode.setForceChangeMode(true);
-			return popup;
+			return this.#createConnectPopup(this.#createPhoneViewList(true));
 		}
 		onlyEmailOtpChange() {
 			const sendEmailView = this.#createSendEmailView();
@@ -2658,6 +3370,15 @@ this.BX.Intranet = this.BX.Intranet || {};
 			const popup = this.#createConnectPopup(viewList);
 			sendEmailView.setForceChangeMode(true);
 			return popup;
+		}
+		removeChannel(channel) {
+			return showRemoveChannelDialog({
+				channel,
+				channelValue: this.#getChannelValue(channel),
+				signedUserId: this.#options.signedUserId,
+				onRemoved: () => this.#forgetChannelValue(channel),
+				onClose: () => this.#options?.events?.onPopupClose?.()
+			});
 		}
 		onlyPushOtp() {
 			if (this.#options.canSkipDeviceConnect === true) {
@@ -2672,12 +3393,12 @@ this.BX.Intranet = this.BX.Intranet || {};
 			if (this.#options.canSendEmail === true) {
 				viewList.push(this.#createSendEmailView(), this.#createEmailEnterCodeView());
 			}
-			if (this.#options.canSendSms === true) {
-				viewList.push(this.#createSendNumberView(), this.#createEnterCodeView());
+			if (this.#hasPhoneChannel()) {
+				viewList.push(...this.#createPhoneViewList());
 			}
 			viewList.push(this.#createSuccessView());
 			if (this.#options.enablePostConnectFlow !== false) {
-				if (Number(this.#options.userId) > 0 && this.#getCurrentUserId() !== Number(this.#options.userId)) {
+				if (this.#isForeignProfileTarget()) {
 					return this.#createConnectPopup(viewList);
 				}
 				const popup = this.#createConnectPopup(viewList, null, {
@@ -2866,10 +3587,12 @@ this.BX.Intranet = this.BX.Intranet || {};
 			});
 		}
 		#createConnectPopup(viewList, viewCode = null, options = {}) {
+			this.#popupOpener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
 			const popup = new ConnectPopup({
 				viewList,
 				viewCode
 			});
+			this.#bindConfirmationCall(popup);
 			if (options.skipDefaultOnClose !== true) {
 				popup.subscribe('onClose', () => {
 					this.cancelSkipDeviceConnect();
@@ -2878,6 +3601,61 @@ this.BX.Intranet = this.BX.Intranet || {};
 			}
 			return popup;
 		}
+		#bindConfirmationCall(popup) {
+			this.#popup = popup;
+			const runtime = this.#callRuntime;
+			this.#callRuntime = null;
+			if (runtime === null) {
+				return;
+			}
+			const callView = popup.getViewByCode('call');
+			runtime.setEvents({
+				onAttempt: attempt => callView.setCallAttempt(attempt),
+				onRenewal: () => callView.setRenewing(),
+				onFailure: status => {
+					if (status === intranet_phoneConfirmation.CallStatus.Expired) {
+						callView.setExpired();
+						return;
+					}
+					callView.setError();
+				},
+				onConfirmed: () => {
+					this.completeSkipDeviceConnect('phone').then(response => this.#finishPhoneConfirmation(popup, callView, response?.nextViewCode)).catch(() => callView.setError());
+				}
+			});
+			popup.subscribe('onClose', () => runtime.release());
+		}
+
+		/**
+		 * A call confirms the same factor the SMS view does, so the popup skips the code step entirely.
+		 * Nothing here comes from a user action, so the result is announced and the focus is handed over
+		 * before the content that holds it is replaced.
+		 */
+		#finishPhoneConfirmation(popup, callView, viewCode = null) {
+			ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_CALL_CONFIRMED_ANNOUNCE'));
+			const nextView = popup.getViewByCode(viewCode ?? 'success');
+			const popupContainer = callView.render().closest('.popup-window');
+			if (nextView === null) {
+				this.#focusPopupOpener();
+				popup.close();
+				return;
+			}
+			if (popupContainer === null) {
+				popup.changeView(nextView);
+				return;
+			}
+			ui_a11y.FocusNavigator.focusContainer(popupContainer);
+			popup.changeView(nextView);
+			const nextContent = nextView.render();
+			ui_a11y.FocusNavigator.focusContainer(nextContent.isConnected ? nextContent : popupContainer);
+		}
+		#focusPopupOpener() {
+			const opener = this.#popupOpener;
+			this.#popupOpener = null;
+			if (opener !== null && opener.isConnected) {
+				ui_a11y.FocusNavigator.focusTarget(opener);
+			}
+		}
 		#getCurrentUserSettingsUrl() {
 			return main_core.Extension.getSettings('intranet.push-otp.connect-popup')?.get('settingsUrl') ?? '';
 		}
@@ -2885,10 +3663,25 @@ this.BX.Intranet = this.BX.Intranet || {};
 			return this.#isSkippingDeviceConnect && !this.#isSkipDeviceConnectCompleted && this.#skipDeviceConnectAvailableChannels.includes(channel);
 		}
 		#isSkipDeviceConnectChannelSupported(channel) {
-			return channel === 'phone' && this.#options.canSendSms === true || channel === 'email' && this.#options.canSendEmail === true;
+			return channel === 'phone' && this.#hasPhoneChannel() || channel === 'email' && this.#options.canSendEmail === true;
 		}
 		#getCurrentUserId() {
 			return Number(main_core.Extension.getSettings('intranet.push-otp.connect-popup')?.get('userId') ?? 0);
+		}
+		#isForeignProfileTarget() {
+			const targetUserId = Number(this.#options.userId);
+			return targetUserId > 0 && this.#getCurrentUserId() !== targetUserId;
+		}
+		#getChannelValue(channel) {
+			const value = channel === EMAIL_CHANNEL ? this.#options.email : this.#options.phoneNumber;
+			return main_core.Type.isStringFilled(value) ? value : '';
+		}
+		#forgetChannelValue(channel) {
+			if (channel === EMAIL_CHANNEL) {
+				this.#options.email = '';
+				return;
+			}
+			this.#options.phoneNumber = '';
 		}
 	}
 
@@ -2903,5 +3696,5 @@ this.BX.Intranet = this.BX.Intranet || {};
 	exports.pauseOtpRequest = pauseOtpRequest;
 	exports.resumeOtpRequest = resumeOtpRequest;
 
-})(this.BX.Intranet.PushOtp = this.BX.Intranet.PushOtp || {}, BX, BX.Cache, BX.Event, BX.Main, BX.UI, BX.UI.Analytics, BX, window, BX, BX, BX, window, BX.Ui, BX, BX.SidePanel, BX.UI);
+})(this.BX.Intranet.PushOtp = this.BX.Intranet.PushOtp || {}, BX, BX.Cache, BX.Event, BX.Main, BX.UI, BX.UI.Analytics, BX, window, BX, BX, BX, window, BX.Ui, BX, BX.SidePanel, BX.UI.Accessibility, BX.Intranet.PhoneConfirmation, BX.UI);
 //# sourceMappingURL=connect-popup.bundle.js.map

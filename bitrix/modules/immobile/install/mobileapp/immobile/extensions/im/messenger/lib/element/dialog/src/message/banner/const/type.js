@@ -9,6 +9,8 @@ jn.define('im/messenger/lib/element/dialog/message/banner/const/type', (require,
 
 	const ButtonId = Object.freeze({
 		planLimitsUnlock: 'id_plan_limits_unlock',
+		uploadLimitRetry: 'id_upload_limit_retry',
+		uploadLimitUnlock: 'id_upload_limit_unlock',
 	});
 
 	const ImageNameType = Object.freeze({

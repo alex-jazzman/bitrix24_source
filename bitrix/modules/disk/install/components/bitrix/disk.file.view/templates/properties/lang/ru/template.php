@@ -97,4 +97,4 @@ $MESS["DISK_FILE_VIEW_FILE_TITLE_BP"] = "Бизнес-процессы \"#NAME#\
 $MESS["DISK_FILE_VIEW_FILE_MORE_ACTIONS"] = "ещё";
 $MESS["DISK_FILE_VIEW_FILE_BIZPROC_START"] = "Запустить бизнес-процесс";
 $MESS['DISK_FILE_VIEW_SHARING_SELECTOR_LOAD_ERROR'] = 'Не удалось загрузить список. Обновите страницу и попробуйте ещё раз';
-?>
+$MESS['DISK_FILE_VIEW_ACTION_DENIED'] = 'Не удалось выполнить действие с файлом. Проверьте доступ и попробуйте ещё раз';

@@ -3,6 +3,7 @@
  */
 jn.define('files/entry', (require, exports, module) => {
 	const { Filesystem, Reader } = require('native/filesystem');
+	const { feature } = require('native/feature');
 
 	const FileError = function(code, mess) {
 		this.code = code;
@@ -105,16 +106,70 @@ jn.define('files/entry', (require, exports, module) => {
 					if (typeof Reader !== 'undefined')
 					{
 						const reader = new Reader();
-						reader.on('load', (event) => {
-							const content = event.result;
-							this.readOffset = nextOffset;
-							resolve({ content, start: file.start, end: file.end });
-						});
-						reader.on('error', () => {
-							// eslint-disable-next-line prefer-promise-reject-errors -- Retain Reader for iOS GC.
-							reject({ 'Error reading': reader });
-						});
-						reader[mode](file);
+						let releaseEnabled = false;
+						try
+						{
+							releaseEnabled = feature?.isFeatureEnabled?.('filesystem_reader_release') === true;
+						}
+						catch
+						{
+							releaseEnabled = false;
+						}
+
+						let releaseReader;
+						if (releaseEnabled)
+						{
+							let released = false;
+							releaseReader = () => {
+								if (released)
+								{
+									return;
+								}
+
+								released = true;
+								if (typeof reader.release !== 'function')
+								{
+									console.warn('files/entry: Reader.release() unavailable');
+
+									return;
+								}
+
+								try
+								{
+									reader.release();
+								}
+								catch
+								{
+									console.warn('files/entry: Reader.release() failed');
+								}
+							};
+						}
+
+						try
+						{
+							reader.on('load', (event) => {
+								const content = event.result;
+								this.readOffset = nextOffset;
+								resolve({ content, start: file.start, end: file.end });
+							});
+							reader.on('error', () => {
+								// eslint-disable-next-line prefer-promise-reject-errors -- Retain Reader for iOS GC.
+								reject({ 'Error reading': reader });
+							});
+							if (releaseReader)
+							{
+								reader.on('loadEnd', releaseReader);
+								reader.on('abort', releaseReader);
+							}
+
+							reader[mode](file);
+						}
+						catch (error)
+						{
+							releaseReader?.();
+
+							throw error;
+						}
 
 						return;
 					}

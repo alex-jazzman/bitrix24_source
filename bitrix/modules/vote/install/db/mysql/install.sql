@@ -50,6 +50,8 @@ create table if not exists b_vote (
 	TEMPLATE varchar(255),
 	RESULT_TEMPLATE varchar(255),
 	STOP_EVENT_HANDLED smallint null default null,
+	DEADLINE datetime null,
+	DEADLINE_STOPPED_AT datetime null,
 	primary key (ID),
 	index IX_CHANNEL_ID (CHANNEL_ID));
 
@@ -118,7 +120,7 @@ create table if not exists b_vote_event_answer (
 	ANSWER_ID int(18) not null default '0',
 	MESSAGE text,
 	primary key (ID),
-	index IX_VOTE_EVENT_ANSWER_ANSWER_ID (ANSWER_ID),
+	index IX_B_VOTE_EVENT_ANSWER_ANSWER_ID_ID (ANSWER_ID, ID),
 	index IX_EVENT_QUESTION_ID (EVENT_QUESTION_ID));
 
 create table if not exists b_vote_user (

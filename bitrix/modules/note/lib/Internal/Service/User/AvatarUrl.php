@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Internal\Service\User;
 
+use Bitrix\Main\FileTable;
 use Bitrix\Main\Web\Uri;
 use CFile;
 
@@ -24,9 +25,39 @@ final class AvatarUrl
 	 */
 	public const SIZE = 100;
 
-	public static function forFile(int $fileId, int $size = self::SIZE): ?string
+	/**
+	 * The same addresses for many photos, their rows of b_file read by one query instead of one per photo.
+	 *
+	 * @param int[] $fileIds
+	 * @return array<int, string|null> file id => address
+	 */
+	public static function forFiles(array $fileIds, int $size = self::SIZE): array
 	{
-		if ($fileId <= 0)
+		$ids = array_values(array_unique(array_filter(
+			array_map('intval', $fileIds),
+			static fn(int $id): bool => $id > 0,
+		)));
+		if ($ids === [])
+		{
+			return [];
+		}
+
+		$result = array_fill_keys($ids, null);
+		foreach (FileTable::query()->setSelect(['*'])->whereIn('ID', $ids)->fetchAll() as $row)
+		{
+			$row['SRC'] = CFile::GetFileSRC($row);
+			$result[(int)$row['ID']] = self::forFile($row, $size);
+		}
+
+		return $result;
+	}
+
+	/**
+	 * @param int|array<string, mixed> $file id or the row of b_file
+	 */
+	public static function forFile(int|array $file, int $size = self::SIZE): ?string
+	{
+		if (is_int($file) && $file <= 0)
 		{
 			return null;
 		}
@@ -43,7 +74,7 @@ final class AvatarUrl
 		// Per-file resize call; Bitrix has no batch resize API. The result is disk-cached after the
 		// first generation and this only runs for users who actually set a photo.
 		$resized = CFile::ResizeImageGet(
-			$fileId,
+			$file,
 			['width' => $size, 'height' => $size],
 			BX_RESIZE_IMAGE_EXACT,
 			false,

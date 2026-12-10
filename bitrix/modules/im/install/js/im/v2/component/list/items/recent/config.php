@@ -20,7 +20,7 @@ return [
 		'im.v2.lib.feature',
 		'im.v2.lib.invite',
 		'im.v2.lib.menu',
-		'im.v2.lib.unread-mode',
+		'im.v2.lib.recent',
 		'im.v2.provider.service.recent',
 		'main.core.events',
 		'ui.icon-set.api.core',

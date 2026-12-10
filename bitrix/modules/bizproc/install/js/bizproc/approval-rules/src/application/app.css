@@ -1,0 +1,55 @@
+.bizproc-approval-rules {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-lg);
+	background: var(--ui-color-bg-content-secondary);
+	min-height: 100%;
+}
+
+.bizproc-approval-rules__header {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.bizproc-approval-rules__description {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-approval-rules__loader {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bizproc-approval-rules__failed {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-sm);
+}
+
+.bizproc-approval-rules__error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+/* Primary and secondary stand together on the left; the panel of the slider never splits them. */
+.bizproc-approval-rules__footer {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	padding-top: var(--ui-space-inset-sm);
+	border-top: 1px solid var(--ui-color-divider-less);
+}
+
+/* Says what the chosen type decides, right under the control that chooses it. */
+.bizproc-approval-rules__type-hint {
+	margin-top: calc(var(--ui-space-stack-2xs) * -1);
+	color: var(--ui-color-base-3);
+}
+
+/* The rules came from a description and are not stored yet: the employee is the one who saves them. */
+.bizproc-approval-rules__unsaved {
+	color: var(--ui-color-accent-main-warning);
+}

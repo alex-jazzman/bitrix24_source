@@ -1,0 +1,38 @@
+/* an explicit height: the shell frame of the editor is sized in percent of the mount node */
+.landing-markup-editor__mount {
+	position: relative;
+	height: 100vh;
+	min-height: 100vh;
+}
+
+/* outweighs the spacing landing_master.css gives the block under the mount of the full height: the preview
+document would scroll by it */
+html.landing-markup-editor main .block-wrapper.landing-markup-editor-block {
+	margin-bottom: 0;
+	border-bottom-width: 0;
+}
+
+.landing-markup-editor__overlay {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-inset-md, 16px);
+	background-color: rgba(255, 255, 255, .75);
+	color: var(--ui-color-base-1, #333333);
+	font-family: var(--ui-font-family-system, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+	font-size: var(--ui-font-size-md, 14px);
+	line-height: var(--ui-font-line-height-md, 1.4);
+	text-align: center;
+}
+
+/* hides the stage of the shell that offers to pick a page until the editor opens the entry */
+.landing-markup-editor__overlay--loading {
+	z-index: 11;
+	background-color: var(--ui-color-background-primary, #ffffff);
+}

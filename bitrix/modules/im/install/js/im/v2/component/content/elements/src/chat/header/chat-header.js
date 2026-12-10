@@ -107,6 +107,14 @@ export const ChatHeader = {
 		{
 			return this.$store.getters['users/isGuest'](Core.getUserId());
 		},
+		// A call at an interlocutor is served only by the JWT scheme, so a one-to-one dialogue follows the
+		// narrower answer of the portal; a chat is served by both schemes and keeps the wider one.
+		guestOutgoingCallFeature(): string
+		{
+			return this.isUser
+				? Feature.isGuestOutgoingPrivateCallAvailable
+				: Feature.isGuestOutgoingCallAvailable;
+		},
 		showCallButton(): boolean
 		{
 			if (this.isBot || !this.withCallButton)
@@ -114,7 +122,12 @@ export const ChatHeader = {
 				return false;
 			}
 
-			if (this.isCurrentUserGuest || this.dialog.role === UserRole.guest)
+			if (this.dialog.role === UserRole.guest)
+			{
+				return false;
+			}
+
+			if (this.isCurrentUserGuest && !FeatureManager.isFeatureAvailable(this.guestOutgoingCallFeature))
 			{
 				return false;
 			}

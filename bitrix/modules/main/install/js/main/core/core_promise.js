@@ -1,272 +1,147 @@
-;(function(window)
-{
-	/****************** ATTENTION *******************************
-	 * Please do not use Bitrix CoreJS in this class.
-	 * This class can be called on page without Bitrix Framework
-	*************************************************************/
+/* eslint-disable */
+(function () {
+	'use strict';
 
-	if (!window.BX)
-	{
-		window.BX = {};
-	}
-
-	var BX = window.BX;
-
-	/**
-	 * A custom deferred implementation written before native Promise was available.
-	 * It is not Promises/A+ compliant: then() returns a preallocated next promise
-	 * instead of a new one, and settling is done from the outside via
-	 * fulfill(), reject() and resolve().
-	 *
-	 * @deprecated
-	 * @use Promise
-	 */
-	BX.Promise = function(fn, ctx) // fn is future-reserved
-	{
+	const win = window;
+	win.BX = win.BX || {};
+	const BX = win.BX;
+	function BxPromise(fn, ctx) {
 		this.state = null;
 		this.value = null;
 		this.reason = null;
 		this.next = null;
 		this.ctx = ctx || this;
-
 		this.onFulfilled = [];
 		this.onRejected = [];
-	};
-	BX.Promise.prototype.fulfill = function(value)
-	{
+	}
+	BxPromise.prototype.fulfill = function (value) {
 		this.checkState();
-
 		this.value = value;
 		this.state = true;
 		this.execute();
 	};
-	BX.Promise.prototype.reject = function(reason)
-	{
+	BxPromise.prototype.reject = function (reason) {
 		this.checkState();
-
 		this.reason = reason;
 		this.state = false;
 		this.execute();
 	};
-	BX.Promise.prototype.then = function(onFulfilled, onRejected)
-	{
-		if(typeof (onFulfilled) == "function" || onFulfilled instanceof Function)
-		{
+	BxPromise.prototype.then = function (onFulfilled, onRejected) {
+		if (typeof onFulfilled === 'function' || onFulfilled instanceof Function) {
 			this.onFulfilled.push(onFulfilled);
 		}
-		if(typeof (onRejected) == "function" || onRejected instanceof Function)
-		{
+		if (typeof onRejected === 'function' || onRejected instanceof Function) {
 			this.onRejected.push(onRejected);
 		}
-
-		if(this.next === null)
-		{
+		if (this.next === null) {
 			this.next = new BX.Promise(null, this.ctx);
 		}
-
-		if(this.state !== null) // if promise was already resolved, execute immediately
-		{
+		if (this.state !== null) {
 			this.execute();
 		}
-
 		return this.next;
 	};
-
-	BX.Promise.prototype.catch = function(onRejected)
-	{
-		if(typeof (onRejected) == "function" || onRejected instanceof Function)
-		{
+	BxPromise.prototype.catch = function (onRejected) {
+		if (typeof onRejected === 'function' || onRejected instanceof Function) {
 			this.onRejected.push(onRejected);
 		}
-
-		if(this.next === null)
-		{
+		if (this.next === null) {
 			this.next = new BX.Promise(null, this.ctx);
 		}
-
-		if(this.state !== null) // if promise was already resolved, execute immediately
-		{
+		if (this.state !== null) {
 			this.execute();
 		}
-
 		return this.next;
 	};
-
-	BX.Promise.prototype.setAutoResolve = function(way, ms)
-	{
-		this.timer = setTimeout(function(){
-			if(this.state === null)
-			{
+	BxPromise.prototype.setAutoResolve = function (way, ms) {
+		this.timer = setTimeout(() => {
+			if (this.state === null) {
 				this[way ? 'fulfill' : 'reject']();
 			}
-		}.bind(this), ms || 15);
+		}, ms || 15);
 	};
-	BX.Promise.prototype.cancelAutoResolve = function()
-	{
+	BxPromise.prototype.cancelAutoResolve = function () {
 		clearTimeout(this.timer);
 	};
-	/**
-	 * Resolve function. This function allows promise chaining, like ..then().then()...
-	 * Typical usage:
-	 *
-	 * var p = new Promise();
-	 *
-	 * p.then(function(value){
-	 *  return someValue; // next promise in the chain will be fulfilled with someValue
-	 * }).then(function(value){
-	 *
-	 *  var p1 = new Promise();
-	 *  *** some async code here, that eventually resolves p1 ***
-	 *
-	 *  return p1; // chain will resume when p1 resolved (fulfilled or rejected)
-	 * }).then(function(value){
-	 *
-	 *  // you can also do
-	 *  var e = new Error();
-	 *  throw e;
-	 *  // it will cause next promise to be rejected with e
-	 *
-	 *  return someOtherValue;
-	 * }).then(function(value){
-	 *  ...
-	 * }, function(reason){
-	 *  // promise was rejected with reason
-	 * })...;
-	 *
-	 * p.fulfill('let`s start this chain');
-	 *
-	 * @param x
-	 */
-	BX.Promise.prototype.resolve = function(x)
-	{
-		var this_ = this;
-
-		if(this === x)
-		{
-			this.reject(new TypeError('Promise cannot fulfill or reject itself')); // avoid recursion
-		}
-		// allow "pausing" promise chaining until promise x is fulfilled or rejected
-		else if(x && x.toString() === "[object BX.Promise]")
-		{
-			x.then(function(value){
-				this_.fulfill(value);
-			}, function(reason){
-				this_.reject(reason);
+	BxPromise.prototype.resolve = function (x) {
+		if (this === x) {
+			this.reject(new TypeError('Promise cannot fulfill or reject itself'));
+		} else if (x && x.toString() === '[object BX.Promise]') {
+			x.then(value => {
+				this.fulfill(value);
+			}, reason => {
+				this.reject(reason);
 			});
-		}
-		else // auto-fulfill this promise
-		{
+		} else {
 			this.fulfill(x);
 		}
 	};
-
-	BX.Promise.prototype.toString = function()
-	{
-		return "[object BX.Promise]";
+	BxPromise.prototype.toString = function () {
+		return '[object BX.Promise]';
 	};
-
-	BX.Promise.prototype.execute = function()
-	{
-		if(this.state === null)
-		{
-			//then() must not be called before BX.Promise resolve() happens
+	BxPromise.prototype.execute = function () {
+		if (this.state === null) {
 			return;
 		}
-
-		var value = undefined;
-		var reason = undefined;
-		var x = undefined;
-		var k;
-		if(this.state === true) // promise was fulfill()-ed
-		{
-			if(this.onFulfilled.length)
-			{
-				try
-				{
-					for(k = 0; k < this.onFulfilled.length; k++)
-					{
+		let value;
+		let reason;
+		let x;
+		if (this.state === true) {
+			if (this.onFulfilled.length > 0) {
+				try {
+					for (let k = 0; k < this.onFulfilled.length; k++) {
 						x = this.onFulfilled[k].apply(this.ctx, [this.value]);
-						if(typeof x != 'undefined')
-						{
+						if (typeof x !== 'undefined') {
 							value = x;
 						}
 					}
-				}
-				catch(e)
-				{
-					if('console' in window)
-					{
+				} catch (e) {
+					if ('console' in window) {
 						console.dir(e);
 					}
-
-					if (typeof BX.debug !== 'undefined')
-					{
+					if (typeof BX.debug !== 'undefined') {
 						BX.debug(e);
 					}
-
-					reason = e; // reject next
+					reason = e;
 				}
+			} else {
+				value = this.value;
 			}
-			else
-			{
-				value = this.value; // resolve next
-			}
-		}
-		else if(this.state === false) // promise was reject()-ed
-		{
-			if(this.onRejected.length)
-			{
-				try
-				{
-					for(k = 0; k < this.onRejected.length; k++)
-					{
+		} else if (this.state === false) {
+			if (this.onRejected.length > 0) {
+				try {
+					for (let k = 0; k < this.onRejected.length; k++) {
 						x = this.onRejected[k].apply(this.ctx, [this.reason]);
-						if(typeof x != 'undefined')
-						{
+						if (typeof x !== 'undefined') {
 							value = x;
 						}
 					}
-				}
-				catch(e)
-				{
-					if('console' in window)
-					{
+				} catch (e) {
+					if ('console' in window) {
 						console.dir(e);
 					}
-
-					if (typeof BX.debug !== 'undefined')
-					{
+					if (typeof BX.debug !== 'undefined') {
 						BX.debug(e);
 					}
-
-					reason = e; // reject next
+					reason = e;
 				}
-			}
-			else
-			{
-				reason = this.reason; // reject next
+			} else {
+				reason = this.reason;
 			}
 		}
-
-		if(this.next !== null)
-		{
-			if(typeof reason != 'undefined')
-			{
+		if (this.next !== null) {
+			if (typeof reason !== 'undefined') {
 				this.next.reject(reason);
-			}
-			else if(typeof value != 'undefined')
-			{
+			} else if (typeof value !== 'undefined') {
 				this.next.resolve(value);
 			}
 		}
 	};
-	BX.Promise.prototype.checkState = function()
-	{
-		if(this.state !== null)
-		{
+	BxPromise.prototype.checkState = function () {
+		if (this.state !== null) {
 			throw new Error('You can not do fulfill() or reject() multiple times');
 		}
 	};
-})(window);
+	BX.Promise = BxPromise;
 
-
+})();

@@ -8,12 +8,14 @@ import { type AddGroupDocumentsItem, Api } from 'sign.v2.api';
 import { DocumentBlock, getAllowedReplaceExtensions } from 'sign.v2.b2e.document-block';
 import { DocumentCounters } from 'sign.v2.b2e.document-counters';
 import { SignDropdown } from 'sign.v2.b2e.sign-dropdown';
-import { type BlankSelectorConfig, type ToggleEvent } from 'sign.v2.blank-selector';
+import { type BatchSelectionData, type BlankSelectorConfig, type ToggleEvent } from 'sign.v2.blank-selector';
 import { type DocumentDetails, DocumentSetup as BaseDocumentSetup } from 'sign.v2.document-setup';
 import { Helpdesk, Hint, SignSettingsItemCounter } from 'sign.v2.helper';
-import { isTemplateMode, waitForGroupPlaceholderValidation } from 'sign.v2.sign-settings';
+import { waitForGroupPlaceholderValidation } from 'sign.v2.sign-settings';
+import { LiveAnnouncer } from 'ui.a11y';
 import { Uploader, UploaderEvent } from 'ui.uploader.core';
-import { EditorIntegration } from './editor-integration';
+import { Button, ButtonColor, ButtonSize } from 'ui.buttons';
+import { EditorIntegration, type EditorOpenOptions } from './editor-integration';
 import placeholderCodeIcon from './images/sign-wizard-placeholder-code-icon.svg';
 import 'sign.v2.ui.notice';
 import './style.css';
@@ -23,11 +25,13 @@ const HelpdeskCodes = Object.freeze({
 });
 
 const disabledClass = '--disabled';
+const replacementStateSlotClass = 'sign-b2e-document-setup__replace-state';
 
 export class DocumentSetup extends BaseDocumentSetup
 {
 	#cache: MemoryCache<any> = new MemoryCache();
 	#api: Api;
+	#combinedTitleApplied: Set<string> = new Set();
 	#region: string;
 	#senderDocumentTypes: DocumentInitiatedType[];
 	#documentSenderTypeDropdown: HTMLElement;
@@ -39,10 +43,16 @@ export class DocumentSetup extends BaseDocumentSetup
 	#isOpenedFromTemplateFolder: boolean = false;
 	#isOpenedAsFolder: boolean = false;
 	documentSectionLayout: HTMLElement;
+	#documentSectionRemoved: boolean = false;
 	documentSectionInnerLayout: HTMLElement;
 	#initiatedByType: DocumentInitiatedType;
 	#replaceUploader: Uploader | null = null;
-	#replaceDocumentData: DocumentDetails | null = null;
+	#replacement: Object | null = null;
+	#replacementBusy: boolean = false;
+	#replacementError: HTMLElement | null = null;
+	#stepBlocked: boolean = false;
+	#focusHold: Object | null = null;
+	#pageVersions: Map<string, number> = new Map();
 	#blockByElement: WeakMap<HTMLElement, DocumentBlock> = new WeakMap();
 	#expectedAddFileCount: number = 0;
 	#loadingBlock: DocumentBlock | null = null;
@@ -50,6 +60,10 @@ export class DocumentSetup extends BaseDocumentSetup
 	#editorIntegration: EditorIntegration;
 	#blockEditorUnavailableHintPopup: Popup | null = null;
 	#batchUploadService: Object | null = null;
+	#batchGeneration: number = 0;
+	#singleUploadReady: Promise<void> | null = null;
+	#completeSingleUpload: (() => void) | null = null;
+	#ensureDocumentsGroupId: ((isCurrent: () => boolean) => Promise<number>) | null;
 	// one load of the batch upload extension shared by every selection
 	#batchUploadReady: Promise<void> | null = null;
 	#batchUploadPopup: Object | null = null;
@@ -60,12 +74,26 @@ export class DocumentSetup extends BaseDocumentSetup
 	// release exactly their own places instead of the whole reserve.
 	#batchReservations: Map<number, number> = new Map();
 	#lastBatchReservationToken: number = 0;
+	// Set once the window is closed while the batch behind it may still have work going: the
+	// layer waits for the last of that work and goes then.
+	#batchUploadClosed: boolean = false;
+	// Held while the wizard takes the created documents in. The count nests: two commits and a
+	// repeat of a refused document can be taken in at the same time.
+	#batchAdoptionCount: number = 0;
+	// Documents being taken off the group after a closed window. The group of the server counts
+	// them until their removals come back, so their places stay held until then; the count
+	// outlives the layer, because the cleanup starts with its destruction and ends after it.
+	#discardedDocumentCount: number = 0;
 	#sliderCloseHandler: (() => void) | null = null;
 	// The documents group belongs to the wizard, which creates it on several paths: reading it
 	// through the owner keeps a single source instead of a copy every path has to remember.
 	#resolveDocumentsGroupId: () => number;
 
-	constructor(blankSelectorConfig: BlankSelectorConfig, resolveDocumentsGroupId: () => number)
+	constructor(
+		blankSelectorConfig: BlankSelectorConfig,
+		resolveDocumentsGroupId: () => number,
+		ensureDocumentsGroupId: ((isCurrent: () => boolean) => Promise<number>) | null = null,
+	)
 	{
 		super(blankSelectorConfig);
 		const {
@@ -78,6 +106,7 @@ export class DocumentSetup extends BaseDocumentSetup
 			uploaderOptions,
 		} = blankSelectorConfig;
 		this.#resolveDocumentsGroupId = resolveDocumentsGroupId;
+		this.#ensureDocumentsGroupId = ensureDocumentsGroupId;
 		this.#batchMaxFileSize = this.#readMaxFileSize(uploaderOptions);
 		this.#api = new Api();
 		this.#editorIntegration = new EditorIntegration(
@@ -113,6 +142,8 @@ export class DocumentSetup extends BaseDocumentSetup
 		this.#disableDocumentInputs();
 
 		this.#init();
+		this.layout.querySelector('.--mixed.--b2e')
+			?.setAttribute('data-testid', 'sign-document-setup-upload');
 	}
 
 	#init(): void
@@ -177,23 +208,35 @@ export class DocumentSetup extends BaseDocumentSetup
 	{
 		const { files = [] } = event.getData() ?? {};
 		this.#expectedAddFileCount = files.length;
+		if (files.length > 0 && !this.isTemplateMode() && this.#singleUploadReady === null)
+		{
+			this.#singleUploadReady = new Promise((resolve) => {
+				this.#completeSingleUpload = resolve;
+			});
+		}
 	}
 
 	/**
 	 * The step owns the lifetime of the batch, the service owns its state.
 	 */
-	async #onBlankSelectorBatchSelected(event: BaseEvent<{ files: File[], hasPlaceholders: boolean }>): Promise<void>
+	async #onBlankSelectorBatchSelected(event: BaseEvent<BatchSelectionData>): Promise<void>
 	{
-		const { files = [], hasPlaceholders = false } = event.getData() ?? {};
+		const { files = [], hasPlaceholders = false, selectionId } = event.getData() ?? {};
 		if (files.length === 0)
 		{
 			return;
 		}
 
+		const generation = this.#batchGeneration;
 		await this.#initBatchUpload();
+		if (generation !== this.#batchGeneration || this.#batchUploadService === null)
+		{
+			return;
+		}
+
+		this.#batchUploadClosed = false;
 		this.#batchUploadPopup.show();
-		// the tile the files came from decides the mode, and the service keeps it per file
-		this.#batchUploadService.addFiles(files, this.getDocumentLimitLeft(), hasPlaceholders);
+		this.#batchUploadService.addFiles(files, this.getDocumentLimitLeft(), hasPlaceholders, selectionId);
 	}
 
 	/**
@@ -207,34 +250,40 @@ export class DocumentSetup extends BaseDocumentSetup
 	 */
 	#initBatchUpload(): Promise<void>
 	{
-		this.#batchUploadReady ??= this.#createBatchUpload();
+		this.#subscribeOnSliderClose();
+		this.#batchUploadReady ??= this.#createBatchUpload(this.#batchGeneration);
 
 		return this.#batchUploadReady;
 	}
 
-	async #createBatchUpload(): Promise<void>
+	async #createBatchUpload(generation: number): Promise<void>
 	{
 		const { BatchUploadPopup, BatchUploadService } = await Runtime.loadExtension(
 			'sign.v2.b2e.batch-upload',
 		);
-		if (this.#batchUploadService !== null)
+		if (this.#batchUploadService !== null || generation !== this.#batchGeneration)
 		{
 			return;
 		}
 
 		this.#batchUploadService = new BatchUploadService({
 			limitTotal: this.#b2eDocumentLimitCount,
+			autoDetectType: true,
 			acceptedFileTypes: getAllowedReplaceExtensions(false).map((extension) => `.${extension}`),
 			maxFileSize: this.#batchMaxFileSize,
 			resolveLimitLeft: () => this.getDocumentLimitLeft(),
 		});
 		this.#batchUploadService.subscribe(
 			BatchUploadService.events.allUploaded,
-			(event: BaseEvent<{ fileIds: string[], hasPlaceholders: boolean }>) => {
-				const { fileIds = [], hasPlaceholders = false } = event.getData() ?? {};
-				void this.#commitBatch(fileIds, hasPlaceholders);
+			(event: BaseEvent<{ fileIds: string[], hasPlaceholders: boolean, autoDetectType?: boolean }>) => {
+				const { fileIds = [], hasPlaceholders = false, autoDetectType = false } = event.getData() ?? {};
+				void this.#commitBatch(fileIds, hasPlaceholders, autoDetectType);
 			},
 		);
+
+		this.#batchUploadService.subscribe(BatchUploadService.events.documentRetryRequested, (event) => {
+			this.emit('batchDocumentRetryRequested', event.getData());
+		});
 
 		this.#batchUploadPopup = new BatchUploadPopup({
 			service: this.#batchUploadService,
@@ -252,18 +301,52 @@ export class DocumentSetup extends BaseDocumentSetup
 		this.#subscribeOnSliderClose();
 	}
 
+	#onBatchUploadPopupClose(): void
+	{
+		this.#batchUploadClosed = true;
+		this.#destroyClosedBatchUpload();
+	}
+
 	/**
 	 * Nothing of the batch is on its way any more, so the layer has nothing left to do: keeping the
 	 * uploader, the Vue app and the popup node alive would only pile them up on the next batch.
+	 *
+	 * A closed window is also a refusal of what is left inside it. The repeat of a document the
+	 * wizard could not take in lives in the row of its file, and that row goes with the window, so
+	 * the layer takes such a document off the group instead of holding the step for a repeat that
+	 * can no longer be asked for. Work still going keeps the layer: the files of a running upload
+	 * and the documents the wizard is taking in right now, the last of which comes back here. A
+	 * batch that only holds places is not work: whatever it waits for was asked of the user in the
+	 * window, and the window is gone.
 	 */
-	#onBatchUploadPopupClose(): void
+	#destroyClosedBatchUpload(): void
 	{
-		if (this.#batchUploadService?.hasPending() === true)
+		if (!this.#batchUploadClosed || this.#batchUploadService === null)
+		{
+			return;
+		}
+
+		if (this.#batchUploadService.hasRunningWork() === true || this.#batchAdoptionCount > 0)
 		{
 			return;
 		}
 
 		this.destroyBatchUpload();
+	}
+
+	/**
+	 * Called by the owner of the wizard state around taking the documents of a commit in: a window
+	 * closed in the middle of that must not pull the batch out from under a document on its way.
+	 */
+	startBatchAdoption(): void
+	{
+		this.#batchAdoptionCount++;
+	}
+
+	finishBatchAdoption(): void
+	{
+		this.#batchAdoptionCount = Math.max(this.#batchAdoptionCount - 1, 0);
+		this.#destroyClosedBatchUpload();
 	}
 
 	/**
@@ -284,6 +367,7 @@ export class DocumentSetup extends BaseDocumentSetup
 				return;
 			}
 
+			this.#cancelReplacement();
 			this.destroyBatchUpload();
 		};
 		EventEmitter.subscribe('SidePanel.Slider:onCloseComplete', this.#sliderCloseHandler);
@@ -304,122 +388,164 @@ export class DocumentSetup extends BaseDocumentSetup
 	 * One call per batch: the server creates a document per file and returns a per-file outcome,
 	 * which is the source of truth for the final status of every file.
 	 */
-	async #commitBatch(fileIds: string[], hasPlaceholders: boolean): Promise<void>
+	async #commitBatch(fileIds: string[], hasPlaceholders: boolean, autoDetectType: boolean): Promise<void>
 	{
 		if (fileIds.length === 0)
 		{
 			return;
 		}
-		const batchUploadService = this.#batchUploadService;
-		if (batchUploadService === null)
+		const service = this.#batchUploadService;
+		if (service === null)
 		{
 			return;
 		}
-		const isCancelled = () => this.#batchUploadService !== batchUploadService;
-		const waitBeforeReconciliationRetry = () => new Promise((resolve) => setTimeout(resolve, 1000));
+		const generation = this.#batchGeneration;
+		const isCurrent = () => service === this.#batchUploadService && generation === this.#batchGeneration;
 
 		let response;
 		try
 		{
+			await this.#singleUploadReady;
+			if (!isCurrent())
+			{
+				return;
+			}
+			const groupId = this.#ensureDocumentsGroupId
+				? await this.#ensureDocumentsGroupId(isCurrent)
+				: this.#resolveDocumentsGroupId()
+			;
+			if (!isCurrent())
+			{
+				return;
+			}
 			response = await this.#api.addDocumentsToGroup(
 				fileIds,
-				this.#resolveDocumentsGroupId(),
+				groupId,
 				hasPlaceholders,
 				this.#initiatedByType,
+				autoDetectType,
 			);
 		}
 		catch
 		{
-			if (isCancelled())
+			if (!isCurrent())
 			{
 				return;
 			}
 
-			batchUploadService.applyCommitFailure();
+			service.applyCommitFailure();
 			this.#notifyBatchCommitError();
+			// the commit was the last thing the batch was waiting for, and its refusal is only
+			// readable in the window: a window already closed leaves nothing to keep the layer
+			this.#destroyClosedBatchUpload();
 
 			return;
 		}
+
+		if (!isCurrent())
+		{
+			return;
+		}
+
 		let items = response.items ?? [];
-		if (isCancelled())
-		{
-			return;
-		}
 		// The owner must adopt the group before finishing this commit can start a deferred one.
-		if (!this.#emitBatchDocumentsAdded(response.groupId, []))
+		if (!this.#emitBatchDocumentsAdded(response.groupId, [], isCurrent))
 		{
-			batchUploadService.applyServerItems(batchUploadService.getVerifiedServerItems(items, []));
+			service.applyServerItems(service.getVerifiedServerItems(items, []));
+			this.#destroyClosedBatchUpload();
 
 			return;
 		}
 
-		while (!isCancelled())
+		items = await this.#verifyBatchItems(service, response.groupId, items, isCurrent);
+		if (!isCurrent())
+		{
+			return;
+		}
+
+		// the places of the created documents are taken from now on: the outcome below leaves
+		// their files out of the pending count, while the counter has yet to be updated
+		const reservationToken = this.#reserveCreatedDocuments(items);
+		// The owner receives the verified result before finishing the commit can start a deferred one.
+		const groupAccepted = this.#emitBatchDocumentsAdded(response.groupId, items, isCurrent, reservationToken);
+		if (!isCurrent())
+		{
+			return;
+		}
+
+		service.applyServerItems(groupAccepted ? items : service.getVerifiedServerItems(items, []));
+		// an outcome that created nothing leaves no adoption to come back here, and the batch
+		// behind an already closed window then waits for a decision nobody can give it
+		this.#destroyClosedBatchUpload();
+	}
+
+	/**
+	 * The batch endpoint answers before the signing service has checked the uploaded files, so the
+	 * outcome of the commit is verified against the documents the group holds once that check is
+	 * over: a draft that is gone by then is the outcome of a rejected file.
+	 */
+	async #verifyBatchItems(
+		service: Object,
+		groupId: number,
+		items: Array<AddGroupDocumentsItem>,
+		isCurrent: () => boolean,
+	): Promise<Array<AddGroupDocumentsItem>>
+	{
+		const waitBeforeRetry = () => new Promise((resolve) => setTimeout(resolve, 1000));
+		while (isCurrent())
 		{
 			try
 			{
 				// eslint-disable-next-line no-await-in-loop
 				const ready = await waitForGroupPlaceholderValidation(
 					this.#api,
-					response.groupId,
-					{ isCancelled, maxAttempts: 1 },
+					groupId,
+					{ isCancelled: () => !isCurrent(), maxAttempts: 1 },
 				);
-				if (isCancelled())
+				if (!isCurrent())
 				{
-					return;
+					return items;
 				}
 
 				if (!ready)
 				{
 					// eslint-disable-next-line no-await-in-loop
-					await waitBeforeReconciliationRetry();
+					await waitBeforeRetry();
 
 					continue;
 				}
 
 				// eslint-disable-next-line no-await-in-loop
-				const documents = await this.#api.getDocumentListInGroup(response.groupId, false);
-				if (isCancelled())
+				const documents = await this.#api.getDocumentListInGroup(groupId, false);
+				if (!isCurrent())
 				{
-					return;
+					return items;
 				}
 
-				items = batchUploadService.getVerifiedServerItems(
+				return service.getVerifiedServerItems(
 					items,
 					documents.map((document) => document.uid),
 				) ?? items;
-				break;
 			}
 			catch
 			{
-				if (isCancelled())
+				if (!isCurrent())
 				{
-					return;
+					return items;
 				}
 
 				// eslint-disable-next-line no-await-in-loop
-				await waitBeforeReconciliationRetry();
+				await waitBeforeRetry();
 			}
 		}
-		if (isCancelled())
-		{
-			return;
-		}
-		const reservationToken = this.#reserveCreatedDocuments(items);
-		// The owner receives the verified result before finishing the commit can start a deferred one.
-		const groupAccepted = this.#emitBatchDocumentsAdded(response.groupId, items, reservationToken);
-		if (!isCancelled() && groupAccepted)
-		{
-			batchUploadService.applyServerItems(items);
-		}
-		else if (!isCancelled())
-		{
-			batchUploadService.applyServerItems(batchUploadService.getVerifiedServerItems(items, []));
-		}
+
+		return items;
 	}
 
 	#emitBatchDocumentsAdded(
 		groupId: number,
 		items: Array<AddGroupDocumentsItem>,
+		isCurrent: () => boolean,
 		reservationToken: ?number = null,
 	): boolean
 	{
@@ -428,6 +554,7 @@ export class DocumentSetup extends BaseDocumentSetup
 			groupId,
 			items,
 			reservationToken,
+			isCurrent,
 			resolveGroup: (accepted: boolean) => {
 				groupAccepted = accepted;
 			},
@@ -444,12 +571,73 @@ export class DocumentSetup extends BaseDocumentSetup
 	}
 
 	/**
+	 * A batch document made of more than one file is the combined document of one image selection:
+	 * the portal names it after the first file, while the wizard has always called it the combined
+	 * document. The name goes through the same action a manual rename uses, so it survives a reload
+	 * of the wizard; a name the user sets afterwards is written later and therefore wins.
+	 */
+	async applyCombinedImageDocumentTitle(documentData: Object, fileCount: number): Promise<Object>
+	{
+		const title = Loc.getMessage('SIGN_DOCUMENT_SETUP_COMBINED_IMAGE_DOCUMENT');
+		if (fileCount <= 1 || !Type.isStringFilled(title) || documentData?.uid === undefined)
+		{
+			return documentData;
+		}
+
+		// written once per document: whatever the user names it afterwards is written later and stays
+		if (documentData.title === title || this.#combinedTitleApplied.has(documentData.uid))
+		{
+			return documentData;
+		}
+
+		this.#combinedTitleApplied.add(documentData.uid);
+
+		try
+		{
+			await this.#api.modifyTitle(documentData.uid, title);
+		}
+		catch
+		{
+			return documentData;
+		}
+
+		return { ...documentData, title };
+	}
+
+	/**
 	 * The documents of these files were created by the server, but never reached the wizard: the
 	 * rows of the upload window must show a failure instead of the uploaded look.
 	 */
 	failBatchDocuments(serverFileIds: string[]): void
 	{
 		this.#batchUploadService?.applyDocumentFailure(serverFileIds);
+	}
+
+	recoverBatchDocument(documentId: number): void
+	{
+		this.#batchUploadService?.applyDocumentSuccess(documentId);
+	}
+
+	/**
+	 * Called by the owner of the wizard state around taking documents off the group: until the
+	 * removal of a document comes back, the group of the server still counts it, and a selection
+	 * made in the meantime would pass the limit here only to be refused there.
+	 */
+	holdDiscardedDocuments(count: number): void
+	{
+		this.#discardedDocumentCount += Math.max(count, 0);
+	}
+
+	releaseDiscardedDocuments(count: number): void
+	{
+		if (count <= 0)
+		{
+			return;
+		}
+
+		this.#discardedDocumentCount = Math.max(this.#discardedDocumentCount - count, 0);
+		this.#batchUploadPopup?.refreshLimitLeft();
+		this.#refreshDocumentLimitState();
 	}
 
 	getDocumentLimitLeft(): number
@@ -460,7 +648,8 @@ export class DocumentSetup extends BaseDocumentSetup
 		const pendingCount = this.#batchUploadService?.getPendingCount() ?? 0;
 
 		return Math.max(
-			this.#b2eDocumentLimitCount - currentCount - pendingCount - this.#getReservedDocumentCount(),
+			this.#b2eDocumentLimitCount - currentCount - pendingCount - this.#getReservedDocumentCount()
+				- this.#discardedDocumentCount - (this.#singleUploadReady === null ? 0 : 1),
 			0,
 		);
 	}
@@ -480,9 +669,11 @@ export class DocumentSetup extends BaseDocumentSetup
 	 * right away. The places are held under a token: the owner of the wizard state releases exactly
 	 * the places of the commit it has finished with.
 	 */
-	#reserveCreatedDocuments(items: Array<{ success: boolean }>): number | null
+	#reserveCreatedDocuments(items: Array<{ success: boolean, documentId: ?number }>): number | null
 	{
-		const createdCount = items.filter((item) => item.success === true).length;
+		const createdCount = new Set(items
+			.filter((item) => item.success === true && Type.isNumber(item.documentId) && item.documentId > 0)
+			.map((item) => item.documentId)).size;
 		if (!this.documentCounters || createdCount === 0)
 		{
 			return null;
@@ -498,13 +689,22 @@ export class DocumentSetup extends BaseDocumentSetup
 	 * Called by the owner of the wizard state once the documents of the commit are in the group:
 	 * their places are held by the counter from now on.
 	 */
-	releaseBatchReservation(token: ?number): void
+	releaseBatchReservation(token: ?number, count: ?number = null): void
 	{
-		if (!Type.isNumber(token) || !this.#batchReservations.delete(token))
+		if (!Type.isNumber(token) || !this.#batchReservations.has(token))
 		{
 			return;
 		}
 
+		const left = this.#batchReservations.get(token) - (count ?? this.#batchReservations.get(token));
+		if (left > 0)
+		{
+			this.#batchReservations.set(token, left);
+		}
+		else
+		{
+			this.#batchReservations.delete(token);
+		}
 		this.#batchUploadPopup?.refreshLimitLeft();
 		this.#refreshDocumentLimitState();
 	}
@@ -529,8 +729,12 @@ export class DocumentSetup extends BaseDocumentSetup
 
 	destroyBatchUpload(): void
 	{
+		this.#batchGeneration++;
+		this.emit('batchUploadDestroyed');
 		this.#batchUploadReady = null;
 		this.#unsubscribeFromSliderClose();
+		this.#batchUploadClosed = false;
+		this.#batchAdoptionCount = 0;
 		this.#batchReservations.clear();
 		this.#batchUploadPopup?.destroy();
 		this.#batchUploadPopup = null;
@@ -597,6 +801,9 @@ export class DocumentSetup extends BaseDocumentSetup
 
 		const completedHandler = () => {
 			this.unsubscribe('addDocumentCompleted', completedHandler);
+			this.#completeSingleUpload?.();
+			this.#singleUploadReady = null;
+			this.#completeSingleUpload = null;
 			this.#removeLoadingDocumentBlock();
 		};
 		this.subscribe('addDocumentCompleted', completedHandler);
@@ -643,7 +850,21 @@ export class DocumentSetup extends BaseDocumentSetup
 
 		const data = event.getData();
 
-		this.setDocumentTitle(data.title);
+		// Only a selection the user makes names the document. The same field is what the wizard
+		// writes to the server when the document step is left (updateDocumentData), so a
+		// programmatic selection - reopening, the file applied from the online editor, a
+		// replacement - must not put the blank name, i.e. the file name, there. It restores the
+		// name from the document record instead: leaving the field untouched would let it stay
+		// empty, and the step refuses to be left with an empty name (validate()).
+		const recordTitle = this.setupData?.title;
+		if (data.extra?.isInitial !== true)
+		{
+			this.setDocumentTitle(data.title);
+		}
+		else if (Type.isStringFilled(recordTitle))
+		{
+			this.setDocumentTitle(recordTitle);
+		}
 
 		if (data.selected)
 		{
@@ -816,7 +1037,7 @@ export class DocumentSetup extends BaseDocumentSetup
 
 		const layout = blank.getLayout();
 
-		return layout?.dataset?.hasPlaceholders;
+		return layout?.dataset?.hasPlaceholders === 'true';
 	}
 
 	#isPlaceholderDocument(
@@ -824,9 +1045,14 @@ export class DocumentSetup extends BaseDocumentSetup
 		options: { isPlaceholderDocument?: boolean } = {},
 	): boolean
 	{
-		return options.isPlaceholderDocument
-			|| documentData?.hasPlaceholders
-			|| this.#isPlaceholderDocumentByBlankId(documentData?.blankId)
+		if (Type.isBoolean(documentData?.hasPlaceholders))
+		{
+			return documentData.hasPlaceholders;
+		}
+
+		return Type.isBoolean(options.isPlaceholderDocument)
+			? options.isPlaceholderDocument
+			: this.#isPlaceholderDocumentByBlankId(documentData?.blankId)
 		;
 	}
 
@@ -888,10 +1114,18 @@ export class DocumentSetup extends BaseDocumentSetup
 		const editedBlock = this.layout.querySelector(`[data-id="document-id-${oldDocument.id}"]`);
 		const block = this.#createDocumentBlock(newDocument);
 		Dom.replace(editedBlock, block.getLayout());
+		this.#blockByElement.get(editedBlock)?.destroy();
 	}
 
 	#onClickDeleteDocument(documentData: DocumentDetails): void
 	{
+		// the condition that already protects the replacement: a running flow must not lose the
+		// document it works on, and the blocked step stops the pointer only
+		if (this.isEditorFlowPending)
+		{
+			return;
+		}
+
 		this.setupData = null;
 		const { id, uid, blankId } = documentData;
 		this.emit('deleteDocument', { id, uid, blankId });
@@ -904,8 +1138,7 @@ export class DocumentSetup extends BaseDocumentSetup
 
 	#onDocumentBlockReplaceConfirmed(event: BaseEvent): void
 	{
-		const { documentData, isPlaceholderDocument, files } = event.getData();
-		this.#handleReplaceConfirmed(documentData, { isPlaceholderDocument }, files);
+		this.#handleReplaceConfirmed(event.getData());
 	}
 
 	#onDocumentBlockTitleChange(event: BaseEvent): void
@@ -940,6 +1173,9 @@ export class DocumentSetup extends BaseDocumentSetup
 
 	#showBlockEditorUnavailableHint(documentData: Object, bindElement: ?HTMLElement = null): void
 	{
+		const message = Loc.getMessage('SIGN_V2_B2E_DOCUMENT_SETUP_BLOCK_EDITOR_UNAVAILABLE_HINT');
+		// the hint is a popup without focus, so the refused editor is announced separately
+		LiveAnnouncer.announce(message, 'assertive');
 		const anchor = bindElement
 			?? this.layout?.querySelector(`[data-id="document-id-${documentData.id}"]`);
 		if (!anchor)
@@ -957,13 +1193,26 @@ export class DocumentSetup extends BaseDocumentSetup
 			autoHide: true,
 			closeByEsc: true,
 			minWidth: 340,
-			content: Loc.getMessage('SIGN_V2_B2E_DOCUMENT_SETUP_BLOCK_EDITOR_UNAVAILABLE_HINT'),
+			content: message,
 		});
+		Dom.attr(
+			this.#blockEditorUnavailableHintPopup.getPopupContainer(),
+			'data-testid',
+			'sign-document-setup-block-editor-hint',
+		);
 		this.#blockEditorUnavailableHintPopup.show();
 	}
 
-	async openOnlineEditor(documentData: Object): Promise<void>
+	async openOnlineEditor(documentData: Object, options: EditorOpenOptions = {}): Promise<void>
 	{
+		if (this.isEditorFlowPending)
+		{
+			// early return skips EditorIntegration.finally — clear preview Edit waiting here
+			options.editButton?.setWaiting(false);
+
+			return;
+		}
+
 		this.#editorFlowPending = true;
 		this.emit('editorLock');
 
@@ -971,7 +1220,7 @@ export class DocumentSetup extends BaseDocumentSetup
 
 		try
 		{
-			const result = await this.#editorIntegration.openEditor(documentData);
+			const result = await this.#editorIntegration.openEditor(documentData, options);
 			if (!result)
 			{
 				this.#editorFlowPending = false;
@@ -988,9 +1237,118 @@ export class DocumentSetup extends BaseDocumentSetup
 		}
 	}
 
+	// The base class blocks the step with pointer events and opacity, which left every control of it
+	// reachable and activatable from the keyboard while the state itself was never announced. The
+	// regions of the step become inert for the time of the block, so the controls rendered during it
+	// are covered as well, and the step announces itself as busy. The slot of the replacement state
+	// stays outside the blocked regions on purpose: its announcement and its retry button have to
+	// work exactly while the step is blocked.
+	set ready(isReady: boolean)
+	{
+		super.ready = isReady;
+		this.#toggleStepBlocked(!isReady);
+	}
+
+	#toggleStepBlocked(blocked: boolean): void
+	{
+		if (!this.layout || blocked === this.#stepBlocked)
+		{
+			return;
+		}
+
+		this.#stepBlocked = blocked;
+		const stateSlot = this.layout.querySelector(`.${replacementStateSlotClass}`);
+		if (blocked)
+		{
+			this.#announceBusyStep();
+			this.#holdFocusOutOfBlockedRegions(stateSlot);
+		}
+
+		Dom.attr(this.layout, 'aria-busy', blocked ? 'true' : null);
+		[...this.layout.children].forEach((region: HTMLElement) => {
+			if (!Dom.hasClass(region, replacementStateSlotClass))
+			{
+				Dom.attr(region, 'inert', blocked ? '' : null);
+			}
+		});
+
+		if (!blocked)
+		{
+			this.#returnHeldFocus(stateSlot);
+		}
+	}
+
+	// An inert subtree leaves the accessibility tree, and aria-busy on it says nothing to a screen
+	// reader, so the busy step is announced in words - but only to a user who stands inside it: the
+	// block of the first load interrupts no one.
+	#announceBusyStep(): void
+	{
+		if (this.layout.contains(document.activeElement))
+		{
+			LiveAnnouncer.announce(Loc.getMessage('SIGN_V2_B2E_DOCUMENT_SETUP_STEP_BUSY'), 'polite');
+		}
+	}
+
+	/**
+	 * An element that becomes inert loses the focus, and the focus of the document falls back to the
+	 * body: the step then keeps neither the place of the user nor a way back to it. The focus moves
+	 * to the slot of the replacement state before the regions become inert - the slot stays outside
+	 * them and the next outcome of the scenario arrives right there - and the control it came from
+	 * is remembered to take it back once the step is free.
+	 */
+	#holdFocusOutOfBlockedRegions(stateSlot: ?HTMLElement): void
+	{
+		const active = document.activeElement;
+		const blockedRegionHoldsFocus = active
+			&& this.layout.contains(active)
+			&& stateSlot
+			&& !stateSlot.contains(active)
+		;
+		if (!blockedRegionHoldsFocus)
+		{
+			return;
+		}
+
+		this.#focusHold = {
+			control: active,
+			documentId: active.closest('[data-id]')?.getAttribute('data-id') ?? null,
+			mark: active.getAttribute('data-test-id'),
+		};
+		stateSlot.focus();
+	}
+
+	#returnHeldFocus(stateSlot: ?HTMLElement): void
+	{
+		const hold = this.#focusHold;
+		this.#focusHold = null;
+		const active = document.activeElement;
+		// a focus the user moved elsewhere during the block is theirs and stays where it is
+		if (!hold || (active !== stateSlot && active !== document.body && active !== null))
+		{
+			return;
+		}
+
+		const control = hold.control.isConnected ? hold.control : this.#findRenderedAnewControl(hold);
+		control?.focus();
+	}
+
+	// A replaced document gets its card rendered anew, so the remembered control is gone by the time
+	// the step is free: the same control of the same document takes the focus over instead.
+	#findRenderedAnewControl(hold: Object): ?HTMLElement
+	{
+		if (!hold.documentId || !hold.mark)
+		{
+			return null;
+		}
+
+		return this.layout.querySelector(
+			`[data-id="${CSS.escape(hold.documentId)}"] [data-test-id="${CSS.escape(hold.mark)}"]`,
+		);
+	}
+
 	get isEditorFlowPending(): boolean
 	{
-		return this.#editorFlowPending;
+		return this.#editorFlowPending || this.#replacement !== null;
 	}
 
 	cancelEditorFlow(): void
@@ -1005,7 +1363,7 @@ export class DocumentSetup extends BaseDocumentSetup
 		this.emit('editorUnlock');
 	}
 
-	async #applyNewBlank(documentData: Object, newBlankId: number): Promise<void>
+	async #applyNewBlank(documentData: Object, newBlankId: number, hasPlaceholders: boolean): Promise<void>
 	{
 		const previousBlankId = documentData.blankId;
 
@@ -1017,6 +1375,7 @@ export class DocumentSetup extends BaseDocumentSetup
 			...documentData,
 			blankId: newBlankId,
 			previewUrl: null,
+			hasPlaceholders,
 			templateUid: this.setupData?.templateUid ?? documentData?.templateUid,
 		};
 
@@ -1029,32 +1388,231 @@ export class DocumentSetup extends BaseDocumentSetup
 			}
 		}
 
-		this.emit('replaceDocument', { documentData: updatedDocumentData });
+		const eventData = { documentData: updatedDocumentData, previewPromise: Promise.resolve() };
+		this.emit('replaceDocument', eventData);
+		await eventData.previewPromise;
 	}
 
-	#handleReplaceConfirmed(
-		documentData: DocumentDetails,
-		options: { isPlaceholderDocument?: boolean },
-		files: File[],
-	): void
+	#handleReplaceConfirmed(data: Object): void
 	{
-		this.emit('replaceDocumentStart', { documentData });
-		this.emit('editorLock');
+		if (this.isEditorFlowPending || !data.files?.length)
+		{
+			return;
+		}
+
+		this.#subscribeOnSliderClose();
+		this.#replacement = { ...data, blankId: null, applied: false };
+		this.#replacementBusy = true;
+		// the step is blocked before the card hides its buttons: the focus of the confirmation
+		// dialog came back to one of them, and a hidden button drops it on the body on its own
 		this.ready = false;
+		this.#setReplacementLoading(true);
+		this.emit('replaceDocumentStart', { documentData: data.documentData });
+		this.emit('editorLock');
 		try
 		{
-			this.#replaceDocumentData = documentData;
-			this.#initReplaceUploader(options);
-			this.#replaceUploader.addFiles(files);
+			this.#initReplaceUploader();
+			this.#replaceUploader.addFiles(data.files);
 		}
-		catch (error)
+		catch
 		{
-			console.error(error);
-			this.ready = true;
-			this.emit('editorUnlock');
-			this.emit('replaceDocumentFinish', { isSuccess: false });
-			this.#replaceDocumentData = null;
+			this.#finishReplacement(false);
 		}
+	}
+
+	#setReplacementLoading(loading: boolean): void
+	{
+		const id = this.#replacement?.documentData.id;
+		const element = this.layout.querySelector(`[data-id="document-id-${id}"]`);
+		this.#blockByElement.get(element)?.setLoading(loading);
+	}
+
+	#finishReplacement(isSuccess: boolean, errorCode: ?string = null): void
+	{
+		this.#replacementBusy = false;
+		this.#replaceUploader?.removeFiles({ removeFromServer: this.#replacement?.blankId === null });
+		this.#replaceUploader?.destroy();
+		this.#replaceUploader = null;
+		const stateUnavailable = this.#replacement?.applied === true && !isSuccess;
+		this.#setReplacementLoading(false);
+		if (!stateUnavailable)
+		{
+			this.#replacement = null;
+		}
+		this.ready = !stateUnavailable;
+		this.emit('editorUnlock');
+		this.emit('replaceDocumentFinish', { isSuccess, stateUnavailable, errorCode });
+	}
+
+	#cancelReplacement(): void
+	{
+		if (!this.#replacement)
+		{
+			return;
+		}
+
+		const element = this.layout.querySelector(`[data-id="document-id-${this.#replacement.documentData.id}"]`);
+		const block = this.#blockByElement.get(element);
+		this.#finishReplacement(false);
+		this.#replacement = null;
+		block?.destroy();
+	}
+
+	#isCurrentReplacement(replacement: Object): boolean
+	{
+		return replacement === this.#replacement && this.layout.isConnected;
+	}
+
+	#notifyReplacementError(): void
+	{
+		window.top.BX.UI.Notification.Center.notify({
+			content: Loc.getMessage('SIGN_JS_V2_API_ERROR_COMMON'),
+		});
+	}
+
+	#showReplacementStateError(): void
+	{
+		this.#removeReplacementStateError();
+		const retry = new Button({
+			text: Loc.getMessage('SIGN_V2_B2E_DOCUMENT_SETUP_REPLACE_STATE_RETRY'),
+			color: ButtonColor.LINK,
+			size: ButtonSize.SMALL,
+			onclick: () => this.retryReplacement(),
+			dataset: { testid: 'sign-document-setup-replace-state-retry' },
+		});
+		// the announcement holds the text only: inside the alert the insistent announcement would be
+		// read together with the control, so the retry button stands next to it instead
+		this.#replacementError = Tag.render`
+			<div
+				class="sign-b2e-document-setup__replace-state-error"
+				data-testid="sign-document-setup-replace-state-error"
+			>
+				<span role="alert">${Loc.getMessage('SIGN_V2_B2E_DOCUMENT_SETUP_REPLACE_STATE_ERROR')}</span>
+				${retry.render()}
+			</div>
+		`;
+		Dom.append(this.#replacementError, this.layout.querySelector(`.${replacementStateSlotClass}`));
+	}
+
+	/**
+	 * The retry button holds the focus after it was activated from the keyboard, so the focus moves
+	 * to the slot of the state before the node with the button goes away: the next outcome - a new
+	 * announcement of the same state or the reloaded card - then arrives inside the focused region
+	 * instead of on the body.
+	 */
+	#removeReplacementStateError(): void
+	{
+		const error = this.#replacementError;
+		if (!error)
+		{
+			return;
+		}
+
+		if (error.contains(document.activeElement))
+		{
+			error.parentElement?.focus();
+		}
+		Dom.remove(error);
+		this.#replacementError = null;
+	}
+
+	async retryReplacement(): Promise<void>
+	{
+		if (!this.#replacement?.applied || this.#replacementBusy)
+		{
+			return;
+		}
+
+		const replacement = this.#replacement;
+		this.#replacementBusy = true;
+		this.#setReplacementLoading(true);
+		this.#removeReplacementStateError();
+		this.emit('editorLock');
+		let isSuccess = false;
+		try
+		{
+			await this.#loadReplacement();
+			isSuccess = true;
+		}
+		catch
+		{
+			if (this.#isCurrentReplacement(replacement))
+			{
+				this.#showReplacementStateError();
+			}
+		}
+		finally
+		{
+			if (replacement === this.#replacement)
+			{
+				this.#finishReplacement(isSuccess);
+			}
+		}
+	}
+
+	async #loadReplacement(): Promise<void>
+	{
+		const replacement = this.#replacement;
+		const { documentData, blankId } = replacement;
+		const [loadedData, blocks] = await Promise.all([
+			this.#api.loadDocument(documentData.uid),
+			this.#api.loadBlocksByDocument(documentData.uid),
+			this.blankSelector.loadBlankById(blankId),
+		]);
+		if (!this.#isCurrentReplacement(replacement))
+		{
+			return;
+		}
+		if (loadedData.blankId !== blankId || !Type.isBoolean(loadedData.hasPlaceholders))
+		{
+			throw new Error('Replacement state is not ready');
+		}
+
+		const updatedDocumentData = {
+			...documentData,
+			...loadedData,
+			blocks,
+			previewUrl: null,
+			urls: null,
+			templateUid: documentData.templateUid ?? this.setupData?.templateUid,
+		};
+		this.blankSelector.enableSelectedBlank(documentData.blankId);
+		this.blankSelector.disableSelectedBlank(blankId);
+		if (this.setupData?.uid === documentData.uid)
+		{
+			this.setupData = updatedDocumentData;
+			await this.blankSelector.selectBlank(blankId, { isInitial: true });
+		}
+
+		if (!this.#isCurrentReplacement(replacement))
+		{
+			return;
+		}
+		this.replaceDocumentBlock(documentData, updatedDocumentData);
+		const eventData = { documentData: updatedDocumentData, previewPromise: Promise.resolve() };
+		this.emit('replaceDocument', eventData);
+		await eventData.previewPromise;
+	}
+
+	invalidateDocumentPages(uid: string): void
+	{
+		this.#pageVersions.set(uid, (this.#pageVersions.get(uid) ?? 0) + 1);
+	}
+
+	async waitForPagesList(
+		documentData: DocumentDetails,
+		callback: Function,
+		preparedPages: boolean = false,
+		isSelectBlank: boolean = true,
+	): Promise<void>
+	{
+		const version = this.#pageVersions.get(documentData.uid) ?? 0;
+		await super.waitForPagesList(documentData, (...args) => {
+			if (version === (this.#pageVersions.get(documentData.uid) ?? 0))
+			{
+				callback?.(...args);
+			}
+		}, preparedPages, isSelectBlank);
 	}
 
 	getHeaderLayout(): HTMLElement
@@ -1068,6 +1626,7 @@ export class DocumentSetup extends BaseDocumentSetup
 			<button
 				type="button"
 				class="sign-b2e-document-setup__placeholders-info-btn"
+				aria-label="${Loc.getMessage('SIGN_DOCUMENT_SETUP_PLACEHOLDERS_BUTTON')}"
 				data-hint="${Loc.getMessage('SIGN_DOCUMENT_SETUP_PLACEHOLDERS_BUTTON')}"
 				data-hint-no-icon
 				onclick="${() => this.#onPlaceholdersInfoClick()}"
@@ -1132,11 +1691,14 @@ export class DocumentSetup extends BaseDocumentSetup
 		this.#documentSenderTypeDropdown.selectItem(senderType);
 	}
 
+	// The base constructor calls this before the fields of this class exist, so the slot of the
+	// replacement state is found by its class instead of being remembered here.
 	initLayout(): void
 	{
 		this.layout = Tag.render`
-			<div class="sign-document-setup">
+			<div class="sign-document-setup" data-testid="sign-document-setup">
 				${this.getHeaderLayout()}
+				<div class="${replacementStateSlotClass}" tabindex="-1"></div>
 				${this.getDocumentSectionLayout()}
 			</div>
 		`;
@@ -1184,7 +1746,7 @@ export class DocumentSetup extends BaseDocumentSetup
 	#onPlaceholdersInfoClick(): void
 	{
 		void top.BX.Runtime.loadExtension('sign.v2.grid.b2e.placeholders').then(() => {
-			new top.BX.Sign.V2.Grid.B2e.Placeholders().show();
+			new top.BX.Sign.V2.Grid.B2e.Placeholders().show(this.setupData?.uid ?? null);
 		});
 	}
 
@@ -1233,6 +1795,7 @@ export class DocumentSetup extends BaseDocumentSetup
 
 	#removeDocumentSection(): void
 	{
+		this.#documentSectionRemoved = true;
 		Event.unbind(this.documentSectionLayout, 'click', this.onClickShowHintPopup);
 		this.hintPopup?.destroy();
 		this.hintPopup = null;
@@ -1305,15 +1868,25 @@ export class DocumentSetup extends BaseDocumentSetup
 
 		const { value: title } = this.#documentTitleInput;
 		const { templateUid } = this.setupData;
-		const modifyDocumentTitleResponse = await this.#api.modifyTitle(documentData.uid, title);
-		const { blankTitle } = modifyDocumentTitleResponse;
-		if (blankTitle)
+		// The field is the only writer of the name of the document, so it writes a change made by
+		// the user and nothing else: in the template mode the section of the document is removed
+		// while its field stays alive, and an unchanged value would put whatever the field holds
+		// over the record of the server.
+		const titleIsChanged = !this.#documentSectionRemoved
+			&& title.trim() !== (documentData.title ?? '').trim()
+		;
+		if (titleIsChanged)
 		{
-			const { blankId } = documentData;
-			this.blankSelector.modifyBlankTitle(blankId, blankTitle);
+			const modifyDocumentTitleResponse = await this.#api.modifyTitle(documentData.uid, title);
+			const { blankTitle } = modifyDocumentTitleResponse;
+			if (blankTitle)
+			{
+				const { blankId } = documentData;
+				this.blankSelector.modifyBlankTitle(blankId, blankTitle);
+			}
 		}
 
-		return { ...documentData, title, templateUid };
+		return { ...documentData, title: titleIsChanged ? title : documentData.title, templateUid };
 	}
 
 	#validateInput(input: HTMLElement): boolean
@@ -1339,7 +1912,7 @@ export class DocumentSetup extends BaseDocumentSetup
 
 	validate(): boolean
 	{
-		return this.#validateInput(this.#documentTitleInput);
+		return !this.isEditorFlowPending && this.#validateInput(this.#documentTitleInput);
 	}
 
 	isSenderTypeAvailable(): boolean
@@ -1370,118 +1943,188 @@ export class DocumentSetup extends BaseDocumentSetup
 		this.blankIsNotSelected = true;
 	}
 
-	#initReplaceUploader(options: { isPlaceholderDocument?: boolean }): void
+	#initReplaceUploader(): void
 	{
-		const acceptedFileTypes = getAllowedReplaceExtensions(options.isPlaceholderDocument)
-			.map((extension) => `.${extension}`)
-		;
+		const replacement = this.#replacement;
+		const acceptedFileTypes = getAllowedReplaceExtensions(false).map((extension) => `.${extension}`);
 		this.#replaceUploader = new Uploader({
 			id: 'sign-replace-document-uploader',
 			controller: 'sign.upload.blankUploadController',
 			acceptedFileTypes,
 			multiple: false,
 			autoUpload: true,
-			maxFileSize: 50 * 1024 * 1024,
+			maxFileSize: this.#batchMaxFileSize ?? 50 * 1024 * 1024,
 			events: {
-				[UploaderEvent.UPLOAD_COMPLETE]: (event) => {
-					this.#onReplaceUploadComplete(options, event);
+				[UploaderEvent.UPLOAD_COMPLETE]: () => {
+					if (replacement === this.#replacement)
+					{
+						void this.#onReplaceUploadComplete();
+					}
+				},
+				[UploaderEvent.FILE_ERROR]: () => {
+					if (replacement === this.#replacement && !replacement.uploadComplete)
+					{
+						window.top.BX.UI.Notification.Center.notify({
+							content: Loc.getMessage('SIGN_JS_V2_API_ERROR_COMMON'),
+						});
+						this.#finishReplacement(false);
+					}
 				},
 			},
 		});
 	}
 
-	async #onReplaceUploadComplete(options: { isPlaceholderDocument?: boolean }): Promise<void>
+	#getConfirmationMode(error: Object): ?boolean
 	{
-		const files = this.#replaceUploader.getFiles();
-		if (files.length === 0 || !this.#replaceDocumentData)
+		const errors = error?.errors;
+		const confirmationError = errors?.[0];
+		if (Type.isArray(errors) && errors.length === 1
+			&& confirmationError?.code === 'BLANK_TYPE_CONFIRMATION_REQUIRED'
+			&& Type.isPlainObject(confirmationError.customData)
+			&& Type.isBoolean(confirmationError.customData.hasPlaceholders))
+		{
+			return confirmationError.customData.hasPlaceholders;
+		}
+
+		return null;
+	}
+
+	// A refused replacement leaves the card exactly as it was, so the reason has to travel with the
+	// outcome: otherwise a rejected mutation is indistinguishable from a mutation whose new state
+	// was not read back.
+	#getReplacementErrorCode(error: Object): ?string
+	{
+		const code = error?.errors?.[0]?.code;
+
+		return Type.isStringFilled(code) ? code : null;
+	}
+
+	async #createReplacementBlank(replacement: Object, tokens: string[]): Promise<?Object>
+	{
+		let expectedHasPlaceholders = replacement.newFileIsDocx;
+		if (!Type.isBoolean(expectedHasPlaceholders))
+		{
+			this.#notifyReplacementError();
+
+			return null;
+		}
+
+		for (let attempt = 0; attempt < 2; attempt++)
+		{
+			let createdBlank;
+			try
+			{
+				// Both attempts consume the same upload; confirmation does not create a permanent blank.
+				// eslint-disable-next-line no-await-in-loop
+				createdBlank = await this.#api.createBlank(
+					tokens, BlankScenario.b2e, this.isTemplateMode(), false, true, expectedHasPlaceholders,
+				);
+			}
+			catch (error)
+			{
+				if (!this.#isCurrentReplacement(replacement))
+				{
+					return null;
+				}
+				const actualHasPlaceholders = this.#getConfirmationMode(error);
+				if (actualHasPlaceholders === null)
+				{
+					throw error;
+				}
+				if (attempt > 0 || !Type.isFunction(replacement.confirmReplacement))
+				{
+					this.#notifyReplacementError();
+
+					return null;
+				}
+
+				let confirmed = false;
+				try
+				{
+					// eslint-disable-next-line no-await-in-loop
+					confirmed = await replacement.confirmReplacement(actualHasPlaceholders);
+				}
+				catch
+				{
+					this.#notifyReplacementError();
+				}
+				if (confirmed !== true || !this.#isCurrentReplacement(replacement))
+				{
+					return null;
+				}
+
+				expectedHasPlaceholders = actualHasPlaceholders;
+				continue;
+			}
+
+			if (Number.isInteger(createdBlank?.id) && createdBlank.id > 0)
+			{
+				replacement.blankId = createdBlank.id;
+			}
+			if (!this.#isCurrentReplacement(replacement))
+			{
+				return null;
+			}
+			if (replacement.blankId === null || createdBlank.hasPlaceholders !== expectedHasPlaceholders)
+			{
+				this.#notifyReplacementError();
+
+				return null;
+			}
+
+			return createdBlank;
+		}
+
+		return null;
+	}
+
+	async #onReplaceUploadComplete(): Promise<void>
+	{
+		const replacement = this.#replacement;
+		const files = this.#replaceUploader?.getFiles() ?? [];
+		if (!replacement || replacement.uploadComplete || files.length === 0)
 		{
 			return;
 		}
 
+		replacement.uploadComplete = true;
 		let isSuccess = false;
-
+		let errorCode = null;
 		try
 		{
-			const previousBlankId = this.#replaceDocumentData.blankId;
-			const documentUid = this.#replaceDocumentData.uid;
-			const filesIds = files.map((file) => file.getServerFileId());
-			const hasPlaceholders = this.#replaceDocumentData?.hasPlaceholders
-				|| this.#isPlaceholderDocumentByBlankId(this.#replaceDocumentData?.blankId)
-			;
-			const createBlankResult = await this.#api.createBlank(
-				filesIds,
-				BlankScenario.b2e,
-				isTemplateMode(),
-				hasPlaceholders,
+			const createdBlank = await this.#createReplacementBlank(
+				replacement, files.map((file) => file.getServerFileId()),
 			);
-
-			await this.#api.changeBlank(
-				documentUid,
-				createBlankResult.id,
-				!options.isPlaceholderDocument,
-			);
-
-			await this.blankSelector.loadBlankById(createBlankResult.id);
-			this.blankSelector.enableSelectedBlank(previousBlankId);
-			this.blankSelector.disableSelectedBlank(createBlankResult.id);
-
-			const newFile = files[0];
-			const newTitle = newFile
-				? newFile.getName().replace(/\.[^.]+$/, '')
-				: this.#replaceDocumentData.title
-			;
-
-			const titleData = await this.#api.modifyTitle(documentUid, newTitle);
-			const [loadedData, blocks] = await Promise.all([
-				this.#api.loadDocument(documentUid),
-				this.#api.loadBlocksByDocument(documentUid),
-			]);
-
-			const updatedDocumentData = {
-				...this.#replaceDocumentData,
-				...loadedData,
-				blocks,
-				blankId: createBlankResult.id,
-				previewUrl: null,
-				hasPlaceholders,
-				title: newTitle,
-				templateUid: this.setupData?.templateUid ?? this.#replaceDocumentData?.templateUid,
-			};
-
-			if (titleData?.blankTitle)
+			if (createdBlank === null)
 			{
-				this.blankSelector.modifyBlankTitle(updatedDocumentData.blankId, titleData.blankTitle);
+				return;
 			}
 
-			if (this.setupData?.uid === updatedDocumentData.uid)
+			await this.#api.changeBlank(replacement.documentData.uid, createdBlank.id, false, true);
+			replacement.applied = true;
+			if (!this.#isCurrentReplacement(replacement))
 			{
-				this.setupData = updatedDocumentData;
-				if (this.blankSelector.selectedBlankId !== createBlankResult.id)
-				{
-					await this.blankSelector.selectBlank(createBlankResult.id, { isInitial: true });
-				}
+				return;
 			}
-
-			this.replaceDocumentBlock(this.#replaceDocumentData, updatedDocumentData);
-			this.emit('replaceDocument', { documentData: updatedDocumentData });
-			this.emit('changeDocumentTitle', {
-				uid: updatedDocumentData.uid,
-				title: newTitle,
-				blankTitle: titleData?.blankTitle,
-			});
-			this.#replaceUploader.removeFiles();
+			this.invalidateDocumentPages(replacement.documentData.uid);
+			this.emit('replaceDocumentApplied', { documentData: replacement.documentData });
+			await this.#loadReplacement();
 			isSuccess = true;
 		}
-		catch (e)
+		catch (error)
 		{
-			console.error(e);
+			errorCode = this.#getReplacementErrorCode(error);
+			if (replacement.applied && this.#isCurrentReplacement(replacement))
+			{
+				this.#showReplacementStateError();
+			}
 		}
 		finally
 		{
-			this.ready = true;
-			this.emit('editorUnlock');
-			this.emit('replaceDocumentFinish', { isSuccess });
-			this.#replaceDocumentData = null;
+			if (replacement === this.#replacement)
+			{
+				this.#finishReplacement(isSuccess, errorCode);
+			}
 		}
 	}
 }

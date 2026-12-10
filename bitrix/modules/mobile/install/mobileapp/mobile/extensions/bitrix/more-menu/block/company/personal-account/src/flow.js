@@ -12,6 +12,13 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 	const { PullHandler } = require('more-menu/block/company/personal-account/src/pull/pull-handler');
 	const { StepperSlide } = require('more-menu/block/company/personal-account/src/slides/stepper-slide');
 	const { DocumentSlide, DocStage } = require('more-menu/block/company/personal-account/src/slides/document-slide');
+	const {
+		FlowReport,
+		ErrorScope,
+		DocumentFailure,
+		classifyError,
+	} = require('more-menu/block/company/personal-account/src/flow-report');
+	const { HrResultStatus } = require('my-company/analytics');
 
 	const StepType = {
 		FORM: 'form',
@@ -21,15 +28,6 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 	const PullCommand = {
 		PIN_READY: 'salaryVacationPinReady',
 		DOCUMENT_READY: 'salaryVacationDocumentReady',
-	};
-
-	// How the run of the flow reads to the owner of the card. The words are the ones the section of the
-	// company spells the state of a card with, so the owner hears of a flow in the vocabulary it already
-	// has. Only the run travels this way - never the document, the code or the employee behind them.
-	const FlowState = {
-		STARTED: 'pending',
-		SUCCEEDED: 'success',
-		FAILED: 'failed',
 	};
 
 	// Height of the sheet on the stepper slide; kept fixed so it does not jump on step change.
@@ -54,6 +52,9 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 	 */
 	class PersonalAccountFlow extends LayoutComponent
 	{
+		/** @type {FlowReport} */
+		#flowReport;
+
 		/**
 		 * Builds the ordered step set and whether a progress indicator is shown.
 		 *
@@ -91,13 +92,11 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 		 * @param {string} params.type
 		 * @param {Array<object>} params.companies
 		 * @param {object} [params.parentLayout]
-		 * @param {function} [params.onFlowStateChange] how the run of the flow went
+		 * @param {function} [params.onFlowStep] a step of the run: (type, step, status?)
 		 * @return {Promise<object>}
 		 */
-		static async open({ type, companies, parentLayout, onFlowStateChange = null })
+		static async open({ type, companies, parentLayout, onFlowStep = null })
 		{
-			onFlowStateChange?.(type, FlowState.STARTED);
-
 			const { steps, showProgress } = PersonalAccountFlow.buildFlow(type, companies);
 			const component = new PersonalAccountFlow({
 				type,
@@ -105,8 +104,9 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 				steps,
 				showProgress,
 				parentLayout,
-				onFlowStateChange,
+				onFlowStep,
 			});
+			component.#flowReport.start();
 
 			const bottomSheet = new BottomSheet({
 				titleParams: {
@@ -175,7 +175,7 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 		 * @param {Array<object>} props.steps
 		 * @param {boolean} props.showProgress
 		 * @param {object} [props.parentLayout]
-		 * @param {function} [props.onFlowStateChange] how the run of the flow went
+		 * @param {function} [props.onFlowStep] a step of the run: (type, step, status?)
 		 */
 		constructor(props)
 		{
@@ -186,8 +186,7 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 			this.layoutWidget = null;
 			// Late REST answers must not revive the flow after the sheet is closed.
 			this.isUnmounted = false;
-			// One terminal per run: whatever ends the run first closes the pair its start opened.
-			this.flowTerminalReported = false;
+			this.#flowReport = new FlowReport({ type: props.type, onStep: props.onFlowStep });
 
 			this.pinHandler = null;
 			this.docHandler = null;
@@ -235,9 +234,6 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 			this.#stopDocHandler();
 			this.#clearPinFailTimer();
 			this.#clearPinAcceptedTimer();
-			// A sheet closed before the document arrived - on the form or on the code - ends the run all
-			// the same, and the run that brought no document has only the failed terminal left to it.
-			this.#reportFlowState(FlowState.FAILED);
 		}
 
 		setLayoutWidget(widget)
@@ -341,6 +337,8 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 			const { type } = this.props;
 			const { companyId, employeeId } = this.state;
 
+			this.#flowReport.retry();
+
 			// Optimistic: drop any prior error and restart the countdown the moment the request starts.
 			this.#clearPinFailTimer();
 			this.#clearPinAcceptedTimer();
@@ -373,6 +371,8 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 		{
 			const { type } = this.props;
 			const { companyId, employeeId } = this.state;
+
+			this.#flowReport.request();
 
 			// Optimistic: drop any prior error and restart the countdown the moment the request starts.
 			this.#clearPinFailTimer();
@@ -416,7 +416,7 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 				companyId,
 				employeeId,
 				onDone: (result) => this.#onPinReady(result),
-				onError: (reason) => this.#onAsyncError(reason, 'pin'),
+				onError: (reason) => this.#onAsyncError(reason, ErrorScope.PIN),
 			});
 			this.pinHandler.start();
 		}
@@ -430,8 +430,7 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 
 			if (!pin)
 			{
-				// PIN did not arrive - stop waiting so the user can request it again.
-				this.setState({ requestPinAt: null, pinFailed: true });
+				this.#failPin(result);
 
 				return;
 			}
@@ -552,7 +551,7 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 				companyId,
 				employeeId,
 				onDone: (result) => this.#onDocumentReady(result),
-				onError: (reason) => this.#onAsyncError(reason, 'document'),
+				onError: (reason) => this.#onAsyncError(reason, ErrorScope.DOCUMENT),
 			});
 			this.docHandler.start();
 		}
@@ -566,23 +565,27 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 			if (!documentHtml)
 			{
 				// A DONE document job without a payload is an anomaly - fail the flow.
-				this.#failWithToast();
+				this.#failWithToast(classifyError(ErrorScope.DOCUMENT, DocumentFailure.EMPTY));
 
 				return;
 			}
 
 			// PIN is a short-lived secret - drop it now that the document is ready.
-			this.setState({ pin: '', docStage: DocStage.READY, documentHtml });
-			this.#reportFlowState(FlowState.SUCCEEDED);
+			this.setState(
+				{ pin: '', docStage: DocStage.READY, documentHtml },
+				() => this.#flowReport.showResult(HrResultStatus.SUCCESS),
+			);
 		}
 
 		/**
 		 * Every terminal of the flow routes through here: a document that came back empty, a failure of
 		 * the request and a failure of the wait alike.
+		 *
+		 * @param {string} status one of HrResultStatus
 		 */
-		#failWithToast()
+		#failWithToast(status)
 		{
-			this.#reportFlowState(FlowState.FAILED);
+			this.#flowReport.showResult(status);
 			this.#stopPinHandler();
 			this.#stopDocHandler();
 			this.layoutWidget?.close();
@@ -590,35 +593,31 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 		}
 
 		/**
-		 * Only the first terminal travels: the close of the sheet follows every other one, and a second
-		 * report would count one run twice.
-		 *
-		 * @param {string} state one of FlowState
+		 * PIN did not arrive - stop waiting so the user can request it again. Only the move into the failed
+		 * state is a new show of the result.
 		 */
-		#reportFlowState(state)
+		#failPin(reason)
 		{
-			if (this.flowTerminalReported)
+			if (!this.state.pinFailed)
 			{
-				return;
+				this.#flowReport.showResult(classifyError(ErrorScope.PIN, reason));
 			}
-			this.flowTerminalReported = true;
 
-			this.props.onFlowStateChange?.(this.props.type, state);
+			this.setState({ requestPinAt: null, pinFailed: true });
 		}
 
 		#onAsyncError(reason, scope)
 		{
-			if (scope === 'document')
+			if (scope === ErrorScope.DOCUMENT)
 			{
-				this.#failWithToast();
+				this.#failWithToast(classifyError(ErrorScope.DOCUMENT, reason));
 
 				return;
 			}
 
 			this.pinWaitPoint?.end();
 
-			// PIN did not arrive - stop waiting so the user can request it again.
-			this.setState({ requestPinAt: null, pinFailed: true });
+			this.#failPin(reason);
 		}
 
 		#handleRequestPinError(response)
@@ -635,7 +634,7 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 			this.#clearPinFailTimer();
 			this.pinFailTimer = setTimeout(() => {
 				this.pinFailTimer = null;
-				this.setState({ requestPinAt: null, pinFailed: true });
+				this.#failPin(response);
 			}, delay);
 		}
 
@@ -646,7 +645,7 @@ jn.define('more-menu/block/company/personal-account/src/flow', (require, exports
 				return;
 			}
 
-			this.#failWithToast();
+			this.#failWithToast(classifyError(ErrorScope.DOCUMENT, response));
 		}
 
 		#expandSheet()

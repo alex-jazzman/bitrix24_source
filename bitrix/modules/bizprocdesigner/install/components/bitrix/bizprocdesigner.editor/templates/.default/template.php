@@ -29,6 +29,14 @@ $isLegacyPropertiesDialog = (int)($arResult['IS_LEGACY_PROPERTIES_DIALOG'] ?? 0)
 $loadActivityJs = static function (ActivityDescription $activity, string $fileName)
 {
 	$pathToActivity = $activity->getPathToActivity();
+	if (
+		$fileName === 'renderer'
+		&& mb_strtolower(basename(str_replace('\\', '/', $pathToActivity))) === 'setuptemplateactivity'
+	)
+	{
+		return;
+	}
+
 	$path = mb_substr($pathToActivity, mb_strlen($_SERVER['DOCUMENT_ROOT']));
 	if (file_exists($pathToActivity . '/' . $fileName . '.js'))
 	{
@@ -46,7 +54,8 @@ $loadActivityCss = static function (ActivityDescription $activity, string $fileN
 	}
 };
 
-\Bitrix\Main\Loader::includeModule('bizproc');
+/** @var \Bitrix\Bizproc\Runtime\ActivitySearcher\Activities $allActivities */
+$allActivities = $arResult['ALL_NODES'];
 
 Extension::load([
 	'bizprocdesigner.editor.chart',
@@ -64,11 +73,6 @@ Extension::load([
 	'bizproc.automation',
 	'main.clipboard',
 ]);
-
-if (\Bitrix\BizprocDesigner\Internal\Config\Feature::instance()->isAiAssistantAvailable())
-{
-	Extension::load(['aiassistant.marta']);
-}
 
 $messengerConfig = null;
 $isNewProjectsOn = \Bitrix\Main\Config\Option::get('socialnetwork', 'new_projects', 'N') === 'Y';
@@ -101,9 +105,6 @@ if ($isLegacyPropertiesDialog)
 	}
 }
 
-/** @var \Bitrix\Bizproc\Runtime\ActivitySearcher\Activities $allActivities */
-$allActivities = $arResult['ALL_NODES'];
-
 /** @var ActivityDescription $description */
 foreach ($allActivities as $description)
 {
@@ -111,26 +112,41 @@ foreach ($allActivities as $description)
 	$loadActivityCss($description, 'renderer');
 }
 
+/** @var \Bitrix\Bizproc\Runtime\ActivitySearcher\Activities $nodeActions */
+$nodeActions = $arResult['NODE_ACTIONS'] ?? [];
+
+// Node actions are absent from the list above, and a custom control of a node action is drawn by the
+// renderer of its own activity — so the renderers of node actions are loaded separately here.
+/** @var ActivityDescription $description */
+foreach ($nodeActions as $description)
+{
+	$loadActivityJs($description, 'renderer');
+	$loadActivityCss($description, 'renderer');
+}
+
 ?>
 
-<div data-id="<?= $containerId ?>-wrapper" class="<?= $containerId ?>-wrapper">
+<div
+	data-id="<?= $containerId ?>-wrapper"
+	class="<?= $containerId ?>-wrapper"
+	data-read-only="<?= (int)(($arResult['mode'] ?? 'edit') === 'view') ?>"
+>
 	<div data-id="<?= $containerId ?>" id="<?= $containerId ?>">
 		<div id="bizprocdesigner-editor"></div>
 	</div>
 </div>
 <body>
 <script>
-	if (!!<?=$isLegacyPropertiesDialog?>)
-	{
-		BPDesignerUseJson = true;
-		arAllActivities = <?= Json::encode($allActivities) ?>;
-		arWorkflowTemplate = {};
-		arAllId = {};
-		rootActivity = CreateActivity('NodeWorkflowActivity');
-		workflowTemplateName = '';
-		workflowTemplateDescription = '';
-		workflowTemplateAutostart = 0;
-	}
+<?php if ($isLegacyPropertiesDialog): ?>
+	BPDesignerUseJson = true;
+	arAllActivities = <?= Json::encode($allActivities) ?>;
+	arWorkflowTemplate = {};
+	arAllId = {};
+	rootActivity = CreateActivity('NodeWorkflowActivity');
+	workflowTemplateName = '';
+	workflowTemplateDescription = '';
+	workflowTemplateAutostart = 0;
+<?php endif; ?>
 
 	(() => {
 		BX.message(<?= Json::encode(Loc::loadLanguageFile(__FILE__)) ?>);
@@ -146,6 +162,7 @@ foreach ($allActivities as $description)
 			initCopilotOptions: <?= Json::encode($arResult['initCopilotOptions'] ?? null) ?>,
 			initHotkeys: <?= Json::encode($arResult['initHotkeys'] ?? null) ?>,
 			initNoteId: <?= Json::encode($arResult['noteId'] ?? null) ?>,
+			initMode: <?= Json::encode($arResult['mode'] ?? 'edit') ?>,
 		};
 
 		App.mount('bizprocdesigner-editor', rootProps);

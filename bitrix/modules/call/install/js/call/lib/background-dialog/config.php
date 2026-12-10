@@ -10,7 +10,11 @@ return [
 	'rel' => [
 		'call.adapter.desktop-api',
 		'call.adapter.utils',
+		'call.lib.analytics',
+		'call.lib.background-blur',
 		'main.core',
+		'main.core.events',
+		'main.popup',
 	],
 	'skip_core' => false,
 ];

@@ -5,4 +5,5 @@ $MESS ['BPDUA_DESCR_OBJECT_ID'] = "ID файлов Диска";
 $MESS ['BPDUA_DESCR_DETAIL_URL'] = "URL для просмотра";
 $MESS ['BPDUA_DESCR_DOWNLOAD_URL'] = "URL для загрузки";
 $MESS ['BPDUA_DESCR_CATEGORY'] = "Диск";
+$MESS['BPDUA_NODE_DESCRIPTION'] = 'Загружает файл на Диск';
 ?>

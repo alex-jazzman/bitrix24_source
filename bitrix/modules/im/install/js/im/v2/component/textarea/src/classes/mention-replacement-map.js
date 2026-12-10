@@ -4,6 +4,7 @@ type MentionTextToInsert = string;
 export type MentionReplacements = {[textToReplace: string]: MentionTextToInsert};
 
 const CHAT_MENTION_CODE = 'chat';
+const MENTION_BOUNDARY = '\u2063';
 
 export class MentionReplacementMap
 {
@@ -32,6 +33,19 @@ export class MentionReplacementMap
 		return this.#replacements;
 	}
 
+	// Boundaries persist with the draft and distinguish an inserted name from ordinary text.
+	addBounded(text: string, bbCode: string, userId: string | number): string
+	{
+		let token = `${MENTION_BOUNDARY}${text}${MENTION_BOUNDARY}`;
+		while (this.#replacements[token] && this.#replacements[token] !== bbCode)
+		{
+			token = `${MENTION_BOUNDARY}${token}${MENTION_BOUNDARY}`;
+		}
+		this.add(token, bbCode, userId);
+
+		return token;
+	}
+
 	hasMentionOfUser(text: string, userId: string | number): boolean
 	{
 		const mentionText = this.#mentionTextByUserId.get(userId.toString());
@@ -46,12 +60,14 @@ export class MentionReplacementMap
 
 	apply(text: string): string
 	{
-		let resultText = text;
-		Object.entries(this.#replacements).forEach(([textToReplace, textToInsert]) => {
-			resultText = resultText.replaceAll(textToReplace, textToInsert);
-		});
+		const names = Object.keys(this.#replacements).filter(Boolean).sort((a, b) => b.length - a.length);
+		const pattern = names.map((name) => name.replaceAll(/[$()*+.?[\\\]^{|}]/g, '\\$&')).join('|');
+		// One pass keeps a shorter name from rewriting another mention or the generated BBCode.
+		const result = names.length > 0
+			? text.replaceAll(new RegExp(pattern, 'g'), (name) => this.#replacements[name])
+			: text;
 
-		return resultText;
+		return result.replaceAll(MENTION_BOUNDARY, '');
 	}
 
 	extract(text: string): MentionReplacements

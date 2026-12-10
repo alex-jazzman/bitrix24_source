@@ -3,9 +3,233 @@ import './css/check-list-item.css';
 
 import { Dom, Event, Loc, Runtime, Tag, Text } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
+import { FocusKeys, FocusNavigator, FocusZone, InteractivityChecker } from 'ui.a11y';
 
 import { CompositeTreeItem } from './composite-tree-item';
+import { CheckListEditorPanel } from './check-list-editor-panel';
 import { CheckListItemFields } from './check-list-item-fields';
+import { CheckListMoveMenu, clearMoveTriggerMenuSemantics, getCheckListMovePopupId } from './check-list-move-menu';
+
+const PENDING_REMOVAL_ATTRIBUTE = 'data-checklist-pending-removal';
+
+const diskFileDialogStates = new WeakMap();
+
+const getDiskFileDialogState = (globalObject) => {
+	if (!diskFileDialogStates.has(globalObject))
+	{
+		diskFileDialogStates.set(globalObject, {
+			generation: 0,
+			activeLease: null,
+			queue: Promise.resolve(),
+		});
+	}
+
+	return diskFileDialogStates.get(globalObject);
+};
+
+const getDiskFileDialog = lease => lease.globalObject.DiskFileDialog || null;
+
+const isDiskFileDialogSession = session => (
+	session
+	&& typeof session.close === 'function'
+	&& typeof session.getContainer === 'function'
+);
+
+const restoreDiskFileDialogOpen = (lease) => {
+	const diskFileDialog = getDiskFileDialog(lease);
+	if (
+		diskFileDialog
+		&& lease.openDialogWrapper
+		&& diskFileDialog.openDialog === lease.openDialogWrapper
+	)
+	{
+		diskFileDialog.openDialog = lease.originalOpenDialog;
+	}
+
+	lease.openDialogWrapper = null;
+	lease.originalOpenDialog = null;
+};
+
+const captureDiskFileDialogCallback = (lease) => {
+	const diskFileDialog = getDiskFileDialog(lease);
+	const callback = diskFileDialog?.obCallback?.[lease.dialogId] || null;
+	if (callback && callback !== lease.previousCallback)
+	{
+		lease.callback = callback;
+	}
+};
+
+const cleanupDiskFileDialogCallback = (lease) => {
+	const diskFileDialog = getDiskFileDialog(lease);
+	if (
+		lease.callback
+		&& diskFileDialog?.obCallback?.[lease.dialogId] === lease.callback
+	)
+	{
+		delete diskFileDialog.obCallback[lease.dialogId];
+	}
+};
+
+const finishDiskFileDialogLease = (lease) => {
+	if (lease.finished)
+	{
+		return;
+	}
+
+	lease.finished = true;
+	restoreDiskFileDialogOpen(lease);
+	if (!lease.dialogSession)
+	{
+		captureDiskFileDialogCallback(lease);
+	}
+
+	if (lease.dialogSession)
+	{
+		lease.treeStructure.releaseEditorPanelOverlay(lease.dialogSession);
+	}
+	if (lease.popupWindow)
+	{
+		lease.treeStructure.releaseEditorPanelOverlay(lease.popupWindow);
+	}
+	if (lease.owner.diskFileDialogLease === lease)
+	{
+		lease.owner.diskFileDialogLease = null;
+	}
+
+	if (!lease.dialogSession)
+	{
+		cleanupDiskFileDialogCallback(lease);
+	}
+	lease.status = 'closed';
+	if (lease.state.activeLease === lease)
+	{
+		lease.state.activeLease = null;
+	}
+	lease.resolveCompletion();
+};
+
+const closeDiskFileDialogLeaseSession = (lease) => {
+	try
+	{
+		lease.dialogSession.close();
+	}
+	finally
+	{
+		finishDiskFileDialogLease(lease);
+	}
+};
+
+const closeDiskFileDialogLeasePopup = (lease) => {
+	const diskFileDialog = getDiskFileDialog(lease);
+	if (
+		lease.popupWindow
+		&& diskFileDialog?.popupWindow === lease.popupWindow
+		&& typeof lease.popupWindow.close === 'function'
+	)
+	{
+		lease.popupWindow.close();
+		Promise.resolve().then(() => finishDiskFileDialogLease(lease));
+
+		return;
+	}
+
+	finishDiskFileDialogLease(lease);
+};
+
+const invalidateDiskFileDialogLease = (lease) => {
+	if (!lease || lease.finished)
+	{
+		return;
+	}
+
+	lease.valid = false;
+	try
+	{
+		lease.abortController?.abort();
+	}
+	catch
+	{
+	}
+	if (!lease.helperInvoked)
+	{
+		finishDiskFileDialogLease(lease);
+	}
+	else if (lease.dialogSession)
+	{
+		closeDiskFileDialogLeaseSession(lease);
+	}
+	else if (lease.popupWindow)
+	{
+		closeDiskFileDialogLeasePopup(lease);
+	}
+	else
+	{
+		finishDiskFileDialogLease(lease);
+	}
+};
+
+const createReorderContext = (rootNode) => {
+	const nodes = [];
+	const nodeSnapshots = new Map();
+	const childSnapshots = new Map();
+	const checkLists = [];
+	let sequence = 0;
+
+	const visit = (node, checkList, level) => {
+		const entry = sequence++;
+		const descendants = [...node.getDescendants()];
+		const descendantPositions = new Map();
+		const visibleDescendants = [];
+		const visiblePositions = new Map();
+		descendants.forEach((descendant, index) => {
+			descendantPositions.set(descendant, index);
+			const container = descendant.getContainer();
+			if (container?.isConnected === true && Dom.isShown(container))
+			{
+				visiblePositions.set(descendant, visibleDescendants.length);
+				visibleDescendants.push(descendant);
+			}
+		});
+
+		const isCheckList = !node.isTaskRoot() && node.isCheckList();
+		const currentCheckList = isCheckList ? node : checkList;
+		const currentLevel = node.isTaskRoot() || isCheckList ? 0 : level;
+		const snapshot = {
+			parent: node.getParent(),
+			checkList: currentCheckList,
+			level: currentLevel,
+			entry,
+			exit: entry,
+		};
+		nodes.push(node);
+		nodeSnapshots.set(node, snapshot);
+		childSnapshots.set(node, {
+			descendants,
+			descendantPositions,
+			visibleDescendants,
+			visiblePositions,
+		});
+		if (isCheckList && snapshot.parent === rootNode)
+		{
+			checkLists.push(node);
+		}
+
+		descendants.forEach((descendant) => {
+			visit(descendant, currentCheckList, currentLevel + 1);
+		});
+		snapshot.exit = sequence;
+	};
+
+	visit(rootNode, null, 0);
+
+	return {
+		rootNode,
+		nodes,
+		nodeSnapshots,
+		childSnapshots,
+		checkLists,
+	};
+};
 
 class CheckListItem extends CompositeTreeItem
 {
@@ -31,6 +255,7 @@ class CheckListItem extends CompositeTreeItem
 			'.tasks-checklist-item-link',
 			'.tasks-checklist-item-important',
 			'.tasks-checklist-item-dragndrop',
+			'.tasks-checklist-move-button',
 			'.tasks-checklist-item-group-checkbox',
 			'.tasks-checklist-item-remove',
 			'.tasks-checklist-item-flag-block',
@@ -246,7 +471,7 @@ class CheckListItem extends CompositeTreeItem
 		return defaultTitle;
 	}
 
-	static smoothScroll(node)
+	static smoothScroll(node, scheduleTimeout)
 	{
 		const posFrom = BX.GetWindowScrollPos().scrollTop;
 		const posTo = BX.pos(node).top - Math.round(BX.GetWindowInnerSize().innerHeight / 2);
@@ -267,7 +492,8 @@ class CheckListItem extends CompositeTreeItem
 		{
 			for (let i = posFrom; i < posTo; i += step)
 			{
-				setTimeout(`window.scrollTo(0, ${posCurrent})`, timer * speed);
+				const nextPosition = posCurrent;
+				scheduleTimeout(() => window.scrollTo(0, nextPosition), timer * speed);
 
 				posCurrent += step;
 				if (posCurrent > posTo)
@@ -281,7 +507,8 @@ class CheckListItem extends CompositeTreeItem
 		{
 			for (let i = posFrom; i > posTo; i -= step)
 			{
-				setTimeout(`window.scrollTo(0, ${posCurrent})`, timer * speed);
+				const nextPosition = posCurrent;
+				scheduleTimeout(() => window.scrollTo(0, nextPosition), timer * speed);
 
 				posCurrent -= step;
 				if (posCurrent < posTo)
@@ -320,6 +547,7 @@ class CheckListItem extends CompositeTreeItem
 			up: 38,
 			down: 40,
 			backspace: 8,
+			f10: 121,
 		};
 	}
 
@@ -337,11 +565,308 @@ class CheckListItem extends CompositeTreeItem
 		};
 
 		this.input = null;
-		this.panel = null;
 		this.progress = null;
 		this.filesLoaderPopup = null;
+		this.filesLoaderAnchor = null;
+		this.filesLoaderControls = [];
+		this.filesLoaderFocusZone = null;
+		this.suppressFilesLoaderFocusRestore = false;
 		this.filesLoaderProgressBars = new Map();
 		this.updateMode = false;
+		this.updateModeReturnFocus = null;
+		this.editorPanelController = null;
+		this.editorPanelInstance = null;
+		this.moveMenuController = null;
+		this.moveMenuInstance = null;
+		this.moveToNewCheckListPromise = null;
+		this.moveToNewCheckListCancel = null;
+		this.runtimeGeneration = 0;
+		this.runtimeTimeouts = new Set();
+		this.transitionEndHandlers = new Map();
+		this.disposed = false;
+		this.lifecycleOwner = null;
+		this.diskUploadMenuRegistration = null;
+		this.attachmentsLoaderEventNode = null;
+		this.attachmentsLoaderEventGlobal = null;
+		this.attachmentsLoaderEventHandlers = null;
+		this.diskFileDialogControl = null;
+		this.diskFileDialogAnchor = null;
+		this.diskFileDialogLease = null;
+		this.diskFileDialogClickHandler = this.onDiskFileDialogClick.bind(this);
+		this.attachmentsLoaderKeyDownHandler = this.onAttachmentsLoaderKeyDown.bind(this);
+		this.attachmentsLoaderPopupCloseHandler = this.onAttachmentsLoaderPopupClose.bind(this);
+	}
+
+	get panel()
+	{
+		return this.getRootNode().getEditorPanelController()?.getPortal() || null;
+	}
+
+	setEditorPanelController(controller, instance)
+	{
+		const rootNode = this.getRootNode();
+		if (rootNode !== this)
+		{
+			return rootNode.setEditorPanelController(controller, instance);
+		}
+
+		if (
+			!(controller instanceof CheckListEditorPanel)
+			|| typeof instance?.getTreeStructure !== 'function'
+			|| instance.getTreeStructure() !== this
+		)
+		{
+			return false;
+		}
+
+		if (this.editorPanelController && this.editorPanelController !== controller)
+		{
+			this.editorPanelController.destroy();
+		}
+
+		this.editorPanelController = controller;
+		this.editorPanelInstance = instance;
+
+		return true;
+	}
+
+	getEditorPanelController()
+	{
+		return this.getRootNode().editorPanelController;
+	}
+
+	getOwnerDocument()
+	{
+		const rootNode = this.getRootNode();
+		const instance = rootNode.editorPanelInstance || rootNode.lifecycleOwner;
+		const renderTo = typeof instance?.getRenderTo === 'function' ? instance.getRenderTo() : null;
+
+		return renderTo?.ownerDocument || this.getContainer()?.ownerDocument || document;
+	}
+
+	getOwnerWindow()
+	{
+		return this.getOwnerDocument().defaultView || window;
+	}
+
+	getOwnerGlobal()
+	{
+		const ownerGlobal = this.getOwnerWindow().BX;
+		const ownerHasCore = typeof ownerGlobal?.Tag?.render === 'function'
+			&& typeof ownerGlobal?.PopupWindow === 'function';
+
+		return ownerHasCore ? ownerGlobal : BX;
+	}
+
+	setMoveMenuController(controller, instance)
+	{
+		const rootNode = this.getRootNode();
+		if (rootNode !== this)
+		{
+			return rootNode.setMoveMenuController(controller, instance);
+		}
+
+		if (
+			controller?.getOwnerInstance?.() !== instance
+			|| typeof controller.openRow !== 'function'
+			|| typeof controller.openDestinations !== 'function'
+			|| typeof controller.close !== 'function'
+			|| typeof controller.destroy !== 'function'
+			|| typeof controller.contains !== 'function'
+			|| typeof instance?.getTreeStructure !== 'function'
+			|| instance.getTreeStructure() !== this
+		)
+		{
+			return false;
+		}
+
+		this.moveMenuController = controller;
+		this.moveMenuInstance = instance;
+
+		return true;
+	}
+
+	getMoveMenuController()
+	{
+		return this.getRootNode().moveMenuController;
+	}
+
+	showMoveMenu(sourceNode, trigger, options = {})
+	{
+		const rootNode = this.getRootNode();
+		if (rootNode !== this)
+		{
+			return rootNode.showMoveMenu(sourceNode, trigger, options);
+		}
+
+		const controller = this.getMoveMenuController();
+		if (!controller)
+		{
+			return false;
+		}
+
+		const initialFocus = options.initialFocus === 'last' ? 'last' : 'first';
+
+		return options.destinations === true
+			? controller.openDestinations({ ownerNode: sourceNode, trigger, initialFocus })
+			: controller.openRow({ sourceNode, trigger, initialFocus });
+	}
+
+	closeMoveMenu(reason = 'manual')
+	{
+		this.getMoveMenuController()?.close({ reason, restoreFocus: false });
+	}
+
+	getMoveTrigger()
+	{
+		if (!this.container)
+		{
+			return null;
+		}
+
+		const nodeId = String(this.getNodeId()).replace(/["\\]/g, '\\$&');
+
+		return this.container.querySelector(`[data-checklist-move-node-id="${nodeId}"]`);
+	}
+
+	getMoveTriggerId(mode = 'row')
+	{
+		const instanceId = this.getRootNode().moveMenuInstance?.getInstanceId?.() || 'detached';
+
+		return getCheckListMovePopupId(instanceId, this.getNodeId(), mode);
+	}
+
+	checkMoveMenuUnavailable()
+	{
+		return this.getMoveMenuController()?.isUnavailable?.() === true;
+	}
+
+	applyMoveTriggerMenuSemantics(trigger, mode = 'row')
+	{
+		if (this.checkMoveMenuUnavailable())
+		{
+			clearMoveTriggerMenuSemantics(trigger);
+
+			return;
+		}
+
+		trigger.setAttribute('aria-haspopup', 'menu');
+		trigger.setAttribute('aria-expanded', 'false');
+		trigger.setAttribute('aria-controls', this.getMoveTriggerId(mode));
+	}
+
+	hideEditorPanel(reason = 'manual')
+	{
+		this.getEditorPanelController()?.hide(reason);
+	}
+
+	refreshEditorPanel()
+	{
+		return this.getEditorPanelController()?.refresh() || false;
+	}
+
+	ownEditorPanelOverlay(overlay, element = null)
+	{
+		return this.getEditorPanelController()?.ownOverlay(overlay, element) || overlay;
+	}
+
+	releaseEditorPanelOverlay(overlay)
+	{
+		this.getEditorPanelController()?.releaseOverlay(overlay);
+	}
+
+	containsEditorPanelTarget(element)
+	{
+		return this.getEditorPanelController()?.contains(element) || false;
+	}
+
+	getEditorPanelOverlayId(suffix)
+	{
+		return this.getEditorPanelController()?.getOverlayId(suffix) || `tasks-checklist-${this.getNodeId()}-${suffix}`;
+	}
+
+	destroyEditorPanel()
+	{
+		const rootNode = this.getRootNode();
+		rootNode.editorPanelController?.destroy();
+		rootNode.editorPanelController = null;
+		rootNode.editorPanelInstance = null;
+	}
+
+	scheduleRuntimeTimeout(callback, delay)
+	{
+		if (this.disposed)
+		{
+			return null;
+		}
+
+		const generation = this.runtimeGeneration;
+		const timeoutId = setTimeout(() => {
+			this.runtimeTimeouts.delete(timeoutId);
+			if (!this.disposed && generation === this.runtimeGeneration)
+			{
+				callback();
+			}
+		}, delay);
+
+		this.runtimeTimeouts.add(timeoutId);
+
+		return timeoutId;
+	}
+
+	disposeRuntimeResources()
+	{
+		if (this.disposed)
+		{
+			return;
+		}
+
+		this.disposed = true;
+		this.runtimeGeneration += 1;
+		this.runtimeTimeouts.forEach((timeoutId) => {
+			clearTimeout(timeoutId);
+		});
+		this.runtimeTimeouts.clear();
+		if (typeof this.moveToNewCheckListCancel === 'function')
+		{
+			this.moveToNewCheckListCancel();
+		}
+		this.transitionEndHandlers.forEach((handler, element) => {
+			Event.unbind(element, 'transitionend', handler);
+		});
+		this.transitionEndHandlers.clear();
+		this.releaseAttachmentsLoaderControls();
+		this.closeDiskFileDialog();
+		try
+		{
+			this.releaseDiskUploadMenu();
+		}
+		finally
+		{
+			try
+			{
+				this.releaseAttachmentsLoaderEvents();
+				this.unbindDiskFileDialogControl();
+			}
+			finally
+			{
+				this.destroyAttachmentsLoaderPopup();
+			}
+		}
+	}
+
+	destroyAttachmentsLoaderPopup()
+	{
+		const popup = this.filesLoaderPopup;
+		if (popup === null)
+		{
+			return;
+		}
+
+		this.filesLoaderPopup = null;
+		this.getRootNode().releaseEditorPanelOverlay(popup);
+		popup.close();
+		popup.destroy();
 	}
 
 	add(item, position = null)
@@ -350,6 +875,7 @@ class CheckListItem extends CompositeTreeItem
 
 		item.optionManager = this.optionManager;
 		item.clickEventHandler = this.clickEventHandler;
+		this.lifecycleOwner?.registerModelTree(item);
 	}
 
 	isTaskRoot()
@@ -505,16 +1031,18 @@ class CheckListItem extends CompositeTreeItem
 		parent.remove(this);
 		parent.updateCounts();
 		parent.updateProgress();
+		parent.getRootNode().updateMoveTriggerStates();
 
+		this.container.setAttribute(PENDING_REMOVAL_ATTRIBUTE, 'true');
 		this.setDefaultStyles(this.container, 'delete');
 
-		setTimeout(() => {
+		this.scheduleRuntimeTimeout(() => {
 			this.container.style.height = 0;
 			this.container.style.opacity = 0;
 			this.container.style.paddingTop = 0;
 		}, 1);
 
-		setTimeout(() => {
+		this.scheduleRuntimeTimeout(() => {
 			Dom.remove(this.container);
 		}, 250);
 	}
@@ -523,6 +1051,8 @@ class CheckListItem extends CompositeTreeItem
 	{
 		const parent = this.getParent();
 		const position = this.fields.getSortIndex();
+
+		this.container.removeAttribute(PENDING_REMOVAL_ATTRIBUTE);
 
 		if (position === 0)
 		{
@@ -557,7 +1087,7 @@ class CheckListItem extends CompositeTreeItem
 			this.getNotificationBalloon(action, data);
 		}
 
-		EventEmitter.emit('BX.Tasks.CheckListItem:CheckListChanged', { action: 'delete' });
+		this.emitCheckListChanged('delete');
 
 		this.input = null;
 		this.updateMode = false;
@@ -567,7 +1097,7 @@ class CheckListItem extends CompositeTreeItem
 	{
 		e.preventDefault();
 
-		Dom.hide(this.getRootNode().panel);
+		this.getRootNode().hideEditorPanel('delete');
 
 		if (this.checkSelectedItems())
 		{
@@ -678,116 +1208,184 @@ class CheckListItem extends CompositeTreeItem
 
 	onToAnotherCheckListClick(e)
 	{
+		this.getMoveMenuController()?.openDestinations({
+			ownerNode: this,
+			trigger: e.currentTarget,
+		});
+	}
+
+	moveToNewCheckList(number, mode = 'row')
+	{
+		return this.moveToNewCheckListWithOutcome(number, mode).then(outcome => outcome.changed === true);
+	}
+
+	moveToNewCheckListWithOutcome(number, mode = 'row')
+	{
+		const createEmptyOutcome = () => ({ changed: false, count: 0, focusNode: null });
 		const rootNode = this.getRootNode();
-
-		if (rootNode.getDescendantsCount() === 1)
+		if (
+			rootNode.moveToNewCheckListPromise !== null
+			|| (mode !== 'row' && mode !== 'group')
+		)
 		{
-			this.moveToNewCheckList(2);
-			return;
+			return Promise.resolve(createEmptyOutcome());
 		}
 
-		new BX.PopupMenuWindow(
-			'to-another-checklist',
-			e.target,
-			this.getToAnotherCheckListPopupItems(),
-			{
-				autoHide: true,
-				closeByEsc: true,
-				offsetLeft: e.target.offsetWidth / 3,
-				angle: true,
-				events: {
-					onPopupClose()
-					{
-						this.destroy();
-					},
-				},
-			},
-		).show();
-	}
-
-	getToAnotherCheckListPopupItems()
-	{
-		const selectMode = this.checkSelectedItems();
-		const popupMenuItems = [];
-		const toNewCheckListMenuItem = {
-			text: Tag.message`+ ${'TASKS_CHECKLIST_PANEL_TO_ANOTHER_CHECKLIST_POPUP_NEW_CHECKLIST'}`,
-			onclick: (event, item) => {
-				item.getMenuWindow().close();
-				this.moveToNewCheckList(this.getRootNode().getDescendantsCount() + 1);
-			},
-		};
-
-		if (selectMode)
+		const canMove = mode === 'group'
+			? rootNode.checkCanMoveSelectedItems()
+			: this.checkCanMoveToNewCheckList();
+		if (!canMove || rootNode.checkCanAdd() !== true)
 		{
-			this.getDescendants().forEach((descendant) => {
-				popupMenuItems.push({
-					text: descendant.fields.getTitle(),
-					onclick: (event, item) => {
-						item.getMenuWindow().close();
-
-						this.runForEachSelectedItem((selectedItem) => {
-							selectedItem.makeChildOf(descendant);
-							descendant.unselectAll();
-
-							if (!this.checkSelectedItems())
-							{
-								Dom.hide(this.getRootNode().panel);
-							}
-						});
-					},
-				});
-			});
-
-			popupMenuItems.push({ delimiter: true });
-			popupMenuItems.push(toNewCheckListMenuItem);
-
-			return popupMenuItems;
+			return Promise.resolve(createEmptyOutcome());
 		}
 
-		const checkList = this.getCheckList();
-		const checkLists = this.getRootNode().getDescendants().filter(item => item !== checkList);
-
-		checkLists.forEach((descendant) => {
-			popupMenuItems.push({
-				text: descendant.fields.getTitle(),
-				onclick: (event, item) => {
-					item.getMenuWindow().close();
-					this.makeChildOf(descendant);
-					this.handleUpdateEnding();
-				},
-			});
-		});
-
-		popupMenuItems.push({ delimiter: true });
-		popupMenuItems.push(toNewCheckListMenuItem);
-
-		return popupMenuItems;
-	}
-
-	moveToNewCheckList(number)
-	{
 		const title = `${Loc.getMessage('TASKS_CHECKLIST_NEW_CHECKLIST_TITLE')}`.replace('#ITEM_NUMBER#', number);
-		const newCheckList = new CheckListItem({ TITLE: title });
-
-		this.getRootNode().addCheckListItem(newCheckList).then(() => {
-			if (this.checkSelectedItems())
+		const newCheckList = new rootNode.class({ TITLE: title });
+		const lifecycleOwner = rootNode.lifecycleOwner;
+		const removeCreatedCheckList = () => {
+			if (
+				newCheckList.getParent() !== rootNode
+				|| !rootNode.getDescendants().includes(newCheckList)
+				|| newCheckList.getDescendantsCount() !== 0
+			)
 			{
-				this.runForEachSelectedItem((selectedItem) => {
-					selectedItem.makeChildOf(newCheckList);
-					newCheckList.unselectAll();
+				return false;
+			}
 
-					if (!this.checkSelectedItems())
-					{
-						Dom.hide(this.getRootNode().panel);
-					}
-				});
-			}
-			else
+			rootNode.remove(newCheckList);
+			rootNode.updateCounts();
+			rootNode.updateProgress();
+			rootNode.updateIndexes();
+
+			const container = newCheckList.getContainer();
+			if (container)
 			{
-				this.makeChildOf(newCheckList);
-				this.handleUpdateEnding();
+				Dom.remove(container);
 			}
+			newCheckList.disposeRuntimeResources();
+			newCheckList.setParent(null);
+			lifecycleOwner?.unregisterDiscardedModel?.(newCheckList);
+			if (!rootNode.disposed)
+			{
+				rootNode.updateMoveTriggerStates();
+			}
+
+			return true;
+		};
+		let cancelMove;
+		const cancellationPromise = new Promise((resolve) => {
+			cancelMove = () => {
+				if (rootNode.moveToNewCheckListCancel !== cancelMove)
+				{
+					return;
+				}
+
+				rootNode.moveToNewCheckListCancel = null;
+				removeCreatedCheckList();
+				resolve(createEmptyOutcome());
+			};
 		});
+		let movePromise;
+
+		try
+		{
+			const operationPromise = rootNode.addCheckListItem(newCheckList).then((addedCheckList) => {
+				const sourceIsLive = (
+					this.disposed === false
+					&& this.getRootNode() === rootNode
+					&& rootNode.containsNode(this)
+				);
+				const checkListIsLive = (
+					addedCheckList === newCheckList
+					&& newCheckList.disposed === false
+					&& newCheckList.getParent() === rootNode
+					&& rootNode.containsNode(newCheckList)
+				);
+				const lifecycleIsLive = (
+					rootNode.disposed === false
+					&& rootNode.lifecycleOwner === lifecycleOwner
+					&& this.lifecycleOwner === lifecycleOwner
+					&& newCheckList.lifecycleOwner === lifecycleOwner
+					&& (
+						lifecycleOwner === null
+						|| (
+							lifecycleOwner.destroyed !== true
+							&& typeof lifecycleOwner.getTreeStructure === 'function'
+							&& lifecycleOwner.getTreeStructure() === rootNode
+						)
+					)
+				);
+
+				if (!sourceIsLive || !checkListIsLive || !lifecycleIsLive)
+				{
+					removeCreatedCheckList();
+
+					return createEmptyOutcome();
+				}
+
+				let outcome;
+				if (mode === 'group')
+				{
+					outcome = rootNode.moveSelectedItemsToCheckList(newCheckList);
+				}
+				else
+				{
+					const changed = this.moveToCheckList(newCheckList);
+					outcome = {
+						changed,
+						count: changed ? 1 : 0,
+						focusNode: changed ? this : null,
+					};
+					const input = this.input;
+					if (
+						changed
+						&& this.updateMode === true
+						&& input !== null
+						&& input.isConnected === true
+						&& this.container?.querySelector(`#text_${this.getNodeId()}`) === input
+					)
+					{
+						this.handleUpdateEnding();
+					}
+				}
+
+				if (!outcome.changed)
+				{
+					removeCreatedCheckList();
+				}
+
+				return outcome;
+			}).catch(() => {
+				removeCreatedCheckList();
+
+				return createEmptyOutcome();
+			});
+			movePromise = Promise.race([operationPromise, cancellationPromise]).finally(() => {
+				if (rootNode.moveToNewCheckListPromise === movePromise)
+				{
+					rootNode.moveToNewCheckListPromise = null;
+				}
+				if (rootNode.moveToNewCheckListCancel === cancelMove)
+				{
+					rootNode.moveToNewCheckListCancel = null;
+				}
+				if (!rootNode.disposed)
+				{
+					rootNode.updateMoveTriggerStates();
+				}
+			});
+		}
+		catch
+		{
+			removeCreatedCheckList();
+
+			return Promise.resolve(createEmptyOutcome());
+		}
+
+		rootNode.moveToNewCheckListPromise = movePromise;
+		rootNode.moveToNewCheckListCancel = cancelMove;
+
+		return movePromise;
 	}
 
 	processMemberSelect(member)
@@ -842,7 +1440,7 @@ class CheckListItem extends CompositeTreeItem
 		this.getNotificationBalloon(notificationAction, notificationData);
 
 		EventEmitter.emit('BX.Tasks.CheckListItem:auditorAdded', userData);
-		EventEmitter.emit('BX.Tasks.CheckListItem:CheckListChanged', { action: 'addAuditor' });
+		this.emitCheckListChanged('addAuditor');
 	}
 
 	onSocNetSelectorAccompliceSelected(accomplice)
@@ -858,7 +1456,7 @@ class CheckListItem extends CompositeTreeItem
 		this.getNotificationBalloon(notificationAction, notificationData);
 
 		EventEmitter.emit('BX.Tasks.CheckListItem:accompliceAdded', userData);
-		EventEmitter.emit('BX.Tasks.CheckListItem:CheckListChanged', { action: 'addAccomplice' });
+		this.emitCheckListChanged('addAccomplice');
 	}
 
 	prepareUserData(user)
@@ -898,13 +1496,49 @@ class CheckListItem extends CompositeTreeItem
 			accomplice: this.onSocNetSelectorAccompliceSelected.bind(this),
 		};
 		const typeFunction = typeFunctionMap[memberType] || typeFunctionMap.auditor;
+		const targetNode = e.currentTarget;
+		const rootNode = this.getRootNode();
+		const editorPanelController = rootNode.getEditorPanelController();
+		const editorPanelContext = editorPanelController?.captureAsyncContext(targetNode) || null;
+		const isEditorPanelContextCurrent = () => {
+			return !editorPanelController || (
+				rootNode.getEditorPanelController() === editorPanelController
+				&& editorPanelController.isAsyncContextCurrent(editorPanelContext, targetNode)
+			);
+		};
+
+		if (editorPanelController && !editorPanelContext)
+		{
+			return;
+		}
 
 		this.isSelectorLoading = true;
 
 		Runtime.loadExtension('ui.entity-selector').then(exports => {
+			if (!isEditorPanelContextCurrent())
+			{
+				this.isSelectorLoading = false;
+				return;
+			}
+
 			const { Dialog } = exports;
-			const dialog = new Dialog({
-				targetNode: e.target,
+			let dialog = null;
+			const releaseDialog = (destroy) => {
+				const currentDialog = dialog;
+				if (!currentDialog)
+				{
+					return;
+				}
+
+				dialog = null;
+				rootNode.releaseEditorPanelOverlay(currentDialog);
+				if (destroy && currentDialog.destroyed !== true && typeof currentDialog.destroy === 'function')
+				{
+					currentDialog.destroy();
+				}
+			};
+			dialog = new Dialog({
+				targetNode,
 				enableSearch: true,
 				multiple: false,
 				entities: [
@@ -932,9 +1566,20 @@ class CheckListItem extends CompositeTreeItem
 						const { item: selectedItem } = event.getData();
 						typeFunction(selectedItem);
 					},
+					'onHide': () => releaseDialog(true),
+					'onDestroy': () => releaseDialog(false),
 				},
 			});
+
+			if (!isEditorPanelContextCurrent())
+			{
+				this.isSelectorLoading = false;
+				releaseDialog(true);
+				return;
+			}
+
 			dialog.show();
+			rootNode.ownEditorPanelOverlay(dialog);
 		});
 	}
 
@@ -948,32 +1593,476 @@ class CheckListItem extends CompositeTreeItem
 		this.getMemberSelector(e, 'accomplice');
 	}
 
+	getDiskUploadMenuUID()
+	{
+		const instanceId = this.lifecycleOwner?.getInstanceId?.() || 'detached';
+
+		return `${instanceId}-${this.getNodeId()}`;
+	}
+
+	bindDiskFileDialogControl(UID, uploadMenu, anchorElement)
+	{
+		if (typeof uploadMenu?.getUploader !== 'function')
+		{
+			return;
+		}
+
+		this.diskUploadMenuRegistration = { UID, uploadMenu, globalObject: this.getOwnerGlobal() };
+
+		const link = this.filesLoaderPopup?.contentContainer?.querySelector('.diskuf-selector-link');
+		const control = link?.closest('.diskuf-extended-item') || null;
+		if (
+			!control
+			|| !this.filesLoaderPopup.contentContainer.contains(control)
+		)
+		{
+			this.unbindDiskFileDialogControl();
+
+			return;
+		}
+
+		if (this.diskFileDialogControl !== control)
+		{
+			this.unbindDiskFileDialogControl();
+			this.diskFileDialogControl = control;
+			Event.bind(this.diskFileDialogControl, 'click', this.diskFileDialogClickHandler, true);
+		}
+
+		this.diskFileDialogAnchor = anchorElement;
+	}
+
+	releaseDiskUploadMenu()
+	{
+		if (!this.diskUploadMenuRegistration)
+		{
+			return;
+		}
+
+		const { UID, uploadMenu, globalObject } = this.diskUploadMenuRegistration;
+		try
+		{
+			if (typeof globalObject?.Disk?.UF?.remove === 'function')
+			{
+				globalObject.Disk.UF.remove(UID, uploadMenu);
+			}
+			else
+			{
+				this.destroyDiskUploader(uploadMenu);
+			}
+		}
+		catch
+		{
+		}
+		finally
+		{
+			this.diskUploadMenuRegistration = null;
+		}
+	}
+
+	destroyDiskUploader(uploadMenu)
+	{
+		const uploader = typeof uploadMenu?.getUploader === 'function' ? uploadMenu.getUploader() : null;
+		if (typeof uploader?.destroy !== 'function' || uploader.isDestroyed?.() === true)
+		{
+			return;
+		}
+
+		// keep already uploaded files on the server: the default is the opposite
+		uploader.destroy({ removeFilesFromServer: false });
+	}
+
+	unbindDiskFileDialogControl()
+	{
+		if (this.diskFileDialogControl)
+		{
+			Event.unbind(this.diskFileDialogControl, 'click', this.diskFileDialogClickHandler, true);
+		}
+
+		this.diskFileDialogControl = null;
+		this.diskFileDialogAnchor = null;
+	}
+
+	isDiskFileDialogContextCurrent(runtimeGeneration, treeStructure, editorPanelController, asyncContext)
+	{
+		return !this.disposed
+			&& this.runtimeGeneration === runtimeGeneration
+			&& this.getRootNode() === treeStructure
+			&& treeStructure.getEditorPanelController() === editorPanelController
+			&& editorPanelController.isAsyncContextCurrent(asyncContext, this.diskFileDialogAnchor);
+	}
+
+	isDiskFileDialogLeaseCurrent(lease)
+	{
+		return !lease.finished
+			&& lease.valid
+			&& lease.state.activeLease === lease
+			&& this.isDiskFileDialogContextCurrent(
+				lease.runtimeGeneration,
+				lease.treeStructure,
+				lease.editorPanelController,
+				lease.asyncContext,
+			);
+	}
+
+	onDiskFileDialogClick(event)
+	{
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		this.onAttachmentsLoaderMenuItemClick();
+
+		const uploadMenu = this.diskUploadMenuRegistration?.uploadMenu;
+		if (this.disposed || typeof uploadMenu?.getUploader !== 'function')
+		{
+			return;
+		}
+
+		const treeStructure = this.getRootNode();
+		const editorPanelController = treeStructure.getEditorPanelController();
+		const asyncContext = editorPanelController?.captureAsyncContext(this.diskFileDialogAnchor);
+		if (!asyncContext)
+		{
+			return;
+		}
+
+		this.enqueueDiskFileDialogLease({
+			treeStructure,
+			editorPanelController,
+			asyncContext,
+			uploader: uploadMenu.getUploader(),
+		});
+	}
+
+	enqueueDiskFileDialogLease(options)
+	{
+		const { treeStructure, editorPanelController, asyncContext, uploader } = options;
+		const ownerDocument = asyncContext.context.ownerDocument;
+		const ownerWindow = ownerDocument.defaultView;
+		const isLexicalRealm = ownerWindow === window || ownerDocument === document;
+		const globalObject = ownerWindow?.BX || (isLexicalRealm ? BX : null);
+		const runtime = globalObject?.Runtime || (isLexicalRealm ? Runtime : null);
+		if (!globalObject || typeof runtime?.loadExtension !== 'function')
+		{
+			return;
+		}
+
+		const AbortControllerClass = ownerWindow?.AbortController
+			|| (isLexicalRealm ? window.AbortController : null);
+		const state = getDiskFileDialogState(globalObject);
+		const generation = ++state.generation;
+		let resolveCompletion;
+		const completion = new Promise((resolve) => {
+			resolveCompletion = resolve;
+		});
+		const lease = {
+			generation,
+			state,
+			globalObject,
+			runtime,
+			ownerDocument,
+			ownerWindow,
+			bridgeUploader: !isLexicalRealm,
+			owner: this,
+			treeStructure,
+			editorPanelController,
+			asyncContext,
+			runtimeGeneration: this.runtimeGeneration,
+			uploader,
+			dialogId: treeStructure.getEditorPanelOverlayId(
+				`disk-file-dialog-${this.getNodeId()}-${generation}`,
+			),
+			status: 'pending',
+			valid: true,
+			finished: false,
+			helperInvoked: false,
+			popupWindow: null,
+			dialogSession: null,
+			callback: null,
+			previousCallback: null,
+			openDialogWrapper: null,
+			originalOpenDialog: null,
+			abortController: typeof AbortControllerClass === 'function' ? new AbortControllerClass() : null,
+			completion,
+			resolveCompletion,
+		};
+		const previousLease = state.activeLease;
+
+		state.activeLease = lease;
+		this.diskFileDialogLease = lease;
+		invalidateDiskFileDialogLease(previousLease);
+
+		const startLease = () => {
+			if (
+				!this.isDiskFileDialogLeaseCurrent(lease)
+			)
+			{
+				finishDiskFileDialogLease(lease);
+
+				return null;
+			}
+
+			try
+			{
+				return this.startDiskFileDialogLease(lease);
+			}
+			catch
+			{
+				finishDiskFileDialogLease(lease);
+
+				return null;
+			}
+		};
+
+		state.queue = state.queue.then(startLease, startLease);
+	}
+
+	startDiskFileDialogLease(lease)
+	{
+		lease.status = 'opening';
+		lease.runtime.loadExtension('disk.uploader.user-field-widget').then(exports => {
+			if (
+				!this.isDiskFileDialogLeaseCurrent(lease)
+				|| typeof exports.openDiskFileDialog !== 'function'
+			)
+			{
+				finishDiskFileDialogLease(lease);
+
+				return;
+			}
+
+			lease.helperInvoked = true;
+			try
+			{
+				const dialogOptions = {
+					dialogId: lease.dialogId,
+					signal: lease.abortController?.signal,
+					isCurrent: () => this.isDiskFileDialogLeaseCurrent(lease),
+					onOpen: () => this.handleDiskFileDialogLeaseOpen(lease),
+					onClose: () => finishDiskFileDialogLease(lease),
+					onError: () => finishDiskFileDialogLease(lease),
+				};
+				if (lease.bridgeUploader)
+				{
+					dialogOptions.onSelect = (...selection) => {
+						this.addDiskFileDialogSelectedItems(lease.uploader, selection[2]);
+					};
+				}
+				else
+				{
+					dialogOptions.uploader = lease.uploader;
+				}
+
+				const dialogSession = exports.openDiskFileDialog(dialogOptions);
+				if (isDiskFileDialogSession(dialogSession))
+				{
+					lease.dialogSession = dialogSession;
+					if (
+						!this.isDiskFileDialogLeaseCurrent(lease)
+					)
+					{
+						closeDiskFileDialogLeaseSession(lease);
+					}
+					else
+					{
+						lease.treeStructure.ownEditorPanelOverlay(dialogSession);
+					}
+				}
+			}
+			catch
+			{
+				finishDiskFileDialogLease(lease);
+			}
+		}, () => finishDiskFileDialogLease(lease));
+
+		return lease.completion;
+	}
+
+	addDiskFileDialogSelectedItems(uploader, selectedItems)
+	{
+		if (typeof uploader?.addFile !== 'function')
+		{
+			return;
+		}
+
+		Object.values(selectedItems).forEach((item) => {
+			uploader.addFile(item.id, { name: item.name, preload: true });
+		});
+	}
+
+	handleDiskFileDialogLeaseOpen(lease)
+	{
+		if (!this.isDiskFileDialogLeaseCurrent(lease))
+		{
+			finishDiskFileDialogLease(lease);
+
+			return;
+		}
+
+		if (lease.dialogSession)
+		{
+			this.completeDiskFileDialogLeaseOpening(lease);
+
+			return;
+		}
+
+		const diskFileDialog = getDiskFileDialog(lease);
+		lease.previousCallback = diskFileDialog?.obCallback?.[lease.dialogId] || null;
+
+		if (typeof diskFileDialog?.openDialog === 'function')
+		{
+			lease.originalOpenDialog = diskFileDialog.openDialog;
+			lease.openDialogWrapper = function(dialogId) {
+				if (
+					dialogId === lease.dialogId
+					&& !lease.owner.isDiskFileDialogLeaseCurrent(lease)
+				)
+				{
+					finishDiskFileDialogLease(lease);
+
+					return null;
+				}
+
+				const previousPopupWindow = getDiskFileDialog(lease)?.popupWindow || null;
+				const result = lease.originalOpenDialog.apply(this, arguments);
+				const popupWindow = getDiskFileDialog(lease)?.popupWindow || null;
+				if (
+					dialogId === lease.dialogId
+					&& popupWindow
+					&& popupWindow !== previousPopupWindow
+				)
+				{
+					lease.popupWindow = popupWindow;
+				}
+
+				return result;
+			};
+			diskFileDialog.openDialog = lease.openDialogWrapper;
+		}
+
+		Promise.resolve().then(() => this.completeDiskFileDialogLeaseOpening(lease));
+	}
+
+	completeDiskFileDialogLeaseOpening(lease)
+	{
+		if (lease.dialogSession)
+		{
+			const popupContainer = lease.dialogSession.getContainer();
+			if (
+				!lease.valid
+				|| lease.state.activeLease !== lease
+				|| !popupContainer
+				|| popupContainer.ownerDocument !== lease.ownerDocument
+				|| !this.isDiskFileDialogContextCurrent(
+					lease.runtimeGeneration,
+					lease.treeStructure,
+					lease.editorPanelController,
+					lease.asyncContext,
+				)
+			)
+			{
+				closeDiskFileDialogLeaseSession(lease);
+
+				return;
+			}
+
+			lease.status = 'open';
+			this.diskFileDialogLease = lease;
+			lease.treeStructure.ownEditorPanelOverlay(lease.dialogSession, popupContainer);
+
+			return;
+		}
+
+		restoreDiskFileDialogOpen(lease);
+		captureDiskFileDialogCallback(lease);
+		if (lease.finished)
+		{
+			cleanupDiskFileDialogCallback(lease);
+
+			return;
+		}
+
+		const diskFileDialog = getDiskFileDialog(lease);
+		const popupContainer = lease.popupWindow?.getPopupContainer?.() || null;
+		if (!lease.callback || !lease.popupWindow)
+		{
+			if (lease.popupWindow && diskFileDialog?.popupWindow === lease.popupWindow)
+			{
+				closeDiskFileDialogLeasePopup(lease);
+			}
+			else
+			{
+				finishDiskFileDialogLease(lease);
+			}
+
+			return;
+		}
+
+		if (
+			!lease.valid
+			|| lease.state.activeLease !== lease
+			|| diskFileDialog?.popupWindow !== lease.popupWindow
+			|| !popupContainer
+			|| popupContainer.ownerDocument !== lease.ownerDocument
+			|| !this.isDiskFileDialogContextCurrent(
+				lease.runtimeGeneration,
+				lease.treeStructure,
+				lease.editorPanelController,
+				lease.asyncContext,
+			)
+		)
+		{
+			closeDiskFileDialogLeasePopup(lease);
+
+			return;
+		}
+
+		lease.status = 'open';
+		this.diskFileDialogLease = lease;
+		lease.treeStructure.ownEditorPanelOverlay(lease.popupWindow, popupContainer);
+	}
+
+	closeDiskFileDialog()
+	{
+		invalidateDiskFileDialogLease(this.diskFileDialogLease);
+	}
+
 	onUploadAttachmentClick(e)
 	{
 		const nodeId = this.getNodeId();
+		const diskUploadMenuUID = this.getDiskUploadMenuUID();
+		const anchorElement = e.currentTarget;
+		this.filesLoaderAnchor = anchorElement;
 		const { prefix, diskUrls } = this.optionManager;
 		const { urlSelect, urlRenameFile, urlDeleteFile, urlUpload } = diskUrls;
+		const ownerGlobal = this.getOwnerGlobal();
 
 		if (this.filesLoaderPopup === null)
 		{
-			this.filesLoaderPopup = new BX.PopupWindow({
+			this.filesLoaderPopup = new ownerGlobal.PopupWindow({
+				ariaLabel: Loc.getMessage('TASKS_CHECKLIST_EDITOR_PANEL_ADD_ATTACHMENT')
+					|| Loc.getMessage('TASKS_CHECKLIST_MOBILE_POPUP_MENU_ADD_FILE')
+					|| '',
 				content: this.getAttachmentsLoaderLayout(),
-				bindElement: e.target,
-				offsetLeft: e.target.offsetWidth / 2,
+				bindElement: anchorElement,
+				targetContainer: this.getOwnerDocument().body,
+				offsetLeft: anchorElement.offsetWidth / 2,
 				autoHide: true,
 				closeByEsc: true,
 				angle: true,
+				events: {
+					onPopupClose: this.attachmentsLoaderPopupCloseHandler,
+				},
 			});
 		}
 		else
 		{
-			this.filesLoaderPopup.setBindElement(e.target);
+			this.filesLoaderPopup.setBindElement(anchorElement);
 		}
 
 		this.filesLoaderPopup.show();
+		this.getRootNode().ownEditorPanelOverlay(this.filesLoaderPopup);
 
-		BX.Disk.UF.add({
-			UID: nodeId,
+		const diskUploadMenu = ownerGlobal.Disk.UF.add({
+			UID: diskUploadMenuUID,
 			controlName: `${prefix}[${nodeId}][UF_CHECKLIST_FILES][]`,
 			hideSelectDialog: false,
 			urlSelect,
@@ -981,81 +2070,384 @@ class CheckListItem extends CompositeTreeItem
 			urlDeleteFile,
 			urlUpload,
 		});
+		this.bindDiskFileDialogControl(diskUploadMenuUID, diskUploadMenu, anchorElement);
+		this.prepareAttachmentsLoaderControls();
 
-		BX.onCustomEvent(
+		ownerGlobal.onCustomEvent(
 			this.filesLoaderPopup.contentContainer.querySelector('#files_chooser'),
 			'DiskLoadFormController',
 			['show'],
 		);
 	}
 
+	getAttachmentsLoaderControls()
+	{
+		const contentContainer = this.filesLoaderPopup?.contentContainer;
+		if (!contentContainer)
+		{
+			return [];
+		}
+
+		return [
+			contentContainer.querySelector('.diskuf-fileUploader')?.closest('.diskuf-extended-item'),
+			contentContainer.querySelector('.diskuf-selector-link')?.closest('.diskuf-extended-item'),
+			contentContainer.querySelector('.diskuf-selector-link-cloud')?.closest('.diskuf-extended-item'),
+		].filter((control, index, controls) => control && controls.indexOf(control) === index);
+	}
+
+	prepareAttachmentsLoaderControls()
+	{
+		this.releaseAttachmentsLoaderControls();
+		this.filesLoaderControls = this.getAttachmentsLoaderControls();
+		if (this.filesLoaderControls.length === 0)
+		{
+			return;
+		}
+
+		this.filesLoaderControls.forEach((control) => {
+			control.setAttribute('role', 'button');
+			control.setAttribute('data-checklist-attachment-source', 'true');
+			control.tabIndex = 0;
+			Event.bind(control, 'keydown', this.attachmentsLoaderKeyDownHandler);
+		});
+
+		const firstControl = this.filesLoaderControls.find(control => InteractivityChecker.isFocusable(control));
+		if (!firstControl)
+		{
+			return;
+		}
+
+		const focusZoneContainer = this.filesLoaderControls[0].parentElement;
+		this.filesLoaderFocusZone = new FocusZone(focusZoneContainer, {
+			bindKeys: FocusKeys.ArrowVertical | FocusKeys.HomeAndEnd,
+			focusOutBehavior: 'wrap',
+			focusInStrategy: () => (
+				this.filesLoaderControls.find(control => InteractivityChecker.isFocusable(control)) || null
+			),
+			focusableElementFilter: element => element.hasAttribute('data-checklist-attachment-source'),
+		});
+		this.filesLoaderFocusZone.activate();
+		FocusNavigator.focusTarget(firstControl, { preventScroll: true });
+	}
+
+	deactivateAttachmentsLoaderFocusZone()
+	{
+		this.filesLoaderFocusZone?.deactivate();
+		this.filesLoaderFocusZone = null;
+	}
+
+	releaseAttachmentsLoaderControls()
+	{
+		this.deactivateAttachmentsLoaderFocusZone();
+		this.filesLoaderControls.forEach((control) => {
+			Event.unbind(control, 'keydown', this.attachmentsLoaderKeyDownHandler);
+			control.removeAttribute('role');
+			control.removeAttribute('data-checklist-attachment-source');
+			control.removeAttribute('tabindex');
+		});
+		this.filesLoaderControls = [];
+	}
+
+	onAttachmentsLoaderKeyDown(event)
+	{
+		if (!this.filesLoaderControls.includes(event.currentTarget))
+		{
+			return;
+		}
+
+		if (event.key === 'Tab')
+		{
+			event.preventDefault();
+			event.stopPropagation();
+			this.suppressFilesLoaderFocusRestore = true;
+			this.filesLoaderPopup?.close();
+			this.suppressFilesLoaderFocusRestore = false;
+
+			if (!this.getRootNode().getEditorPanelController()?.moveFocusAfterToolbar(event.shiftKey))
+			{
+				this.restoreAttachmentsLoaderAnchor();
+			}
+
+			return;
+		}
+
+		if (event.key === 'Escape')
+		{
+			event.preventDefault();
+			event.stopPropagation();
+			this.filesLoaderPopup?.close();
+
+			return;
+		}
+
+		if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar')
+		{
+			event.preventDefault();
+			event.stopPropagation();
+			event.currentTarget.click();
+			this.filesLoaderPopup?.close();
+		}
+	}
+
+	onAttachmentsLoaderPopupClose()
+	{
+		const contentContainer = this.filesLoaderPopup?.contentContainer;
+		const activeElement = contentContainer
+			? FocusNavigator.getActiveElement(contentContainer)
+			: null;
+		const focusWasOwned = Boolean(activeElement && contentContainer?.contains(activeElement));
+
+		this.deactivateAttachmentsLoaderFocusZone();
+		if (!this.suppressFilesLoaderFocusRestore && focusWasOwned)
+		{
+			this.restoreAttachmentsLoaderAnchor();
+		}
+	}
+
+	restoreAttachmentsLoaderAnchor()
+	{
+		if (
+			this.disposed
+			|| !this.filesLoaderAnchor?.isConnected
+			|| this.filesLoaderAnchor.disabled
+			|| !InteractivityChecker.isFocusable(this.filesLoaderAnchor)
+		)
+		{
+			return false;
+		}
+
+		FocusNavigator.focusTarget(this.filesLoaderAnchor, { preventScroll: true });
+
+		return true;
+	}
+
 	onDeleteAttachmentClick(fileId)
 	{
 		this.fields.removeAttachment(fileId);
 		Dom.remove(this.getAttachmentsContainer().querySelector(`#disk-attach-${fileId}`));
-		EventEmitter.emit('BX.Tasks.CheckListItem:CheckListChanged', { action: 'deleteAttachment' });
+		this.emitCheckListChanged('deleteAttachment');
+	}
+
+	createPanelElement(tagName, className)
+	{
+		const element = this.getOwnerDocument().createElement(tagName);
+		element.className = className;
+
+		return element;
+	}
+
+	createPanelActionButton(action, className, labelKey, handler, options = {})
+	{
+		const button = this.createPanelElement('button', 'tasks-checklist-item-editor-panel-btn');
+		const icon = this.createPanelElement('span', 'tasks-checklist-item-editor-panel-icon');
+		const label = Loc.getMessage(labelKey) || Loc.getMessage(options.fallbackLabelKey) || '';
+
+		button.type = 'button';
+		icon.setAttribute('aria-hidden', 'true');
+		Dom.addClass(button, className);
+		button.setAttribute('data-checklist-panel-action', action);
+		button.setAttribute('data-testid', `tasks-checklist-panel-${action}`);
+		button.setAttribute('aria-label', label);
+		button.disabled = Boolean(options.disabled);
+		Event.bind(button, 'click', handler);
+		Dom.append(icon, button);
+
+		if (typeof options.pressed !== 'undefined')
+		{
+			button.setAttribute('aria-pressed', options.pressed);
+		}
+
+		if (options.selected)
+		{
+			Dom.addClass(button, 'tasks-checklist-item-editor-panel-btn-important-selected');
+		}
+
+		if (options.text)
+		{
+			const text = this.createPanelElement('span', 'tasks-checklist-item-editor-panel-text');
+			text.textContent = options.text;
+			Dom.append(text, button);
+		}
+
+		return button;
+	}
+
+	getPanelSeparator()
+	{
+		const separator = this.createPanelElement('div', 'tasks-checklist-item-editor-panel-separator');
+		separator.setAttribute('role', 'presentation');
+		separator.setAttribute('aria-hidden', 'true');
+
+		return separator;
+	}
+
+	getPanelActionItems()
+	{
+		const selectedItems = this.getRootNode().getSelectedItems();
+
+		return selectedItems.length > 0 ? selectedItems : [this];
+	}
+
+	getPanelImportantState()
+	{
+		const items = this.getPanelActionItems();
+		const importantCount = items.filter(item => item.fields.getIsImportant()).length;
+
+		if (importantCount === 0)
+		{
+			return 'false';
+		}
+
+		return importantCount === items.length ? 'true' : 'mixed';
+	}
+
+	checkCanIndentPanelItems()
+	{
+		if (!this.checkSelectedItems())
+		{
+			return this.checkCanIndent();
+		}
+
+		return this.getRootNode().checkCanMoveSelectedItems()
+			&& this.getPanelActionItems().some(item => item.checkCanTabIn());
+	}
+
+	checkCanOutdentPanelItems()
+	{
+		if (!this.checkSelectedItems())
+		{
+			return this.checkCanOutdent();
+		}
+
+		return this.getRootNode().checkCanMoveSelectedItems()
+			&& this.getPanelActionItems().some(item => item.checkCanTabOut());
 	}
 
 	getPanelBodyLayout()
 	{
-		const membersLayout = Tag.render`
-			<div class="tasks-checklist-item-editor-panel-btn tasks-checklist-item-editor-panel-btn-auditor" onclick="${this.onAddAuditorClick.bind(
-			this)}">
-				<span class="tasks-checklist-item-editor-panel-icon"></span>
-				<span class="tasks-checklist-item-editor-panel-text">${Tag.message`+ ${'TASKS_CHECKLIST_PANEL_AUDITOR'}`}</span>
-			</div>
-			<div class="tasks-checklist-item-editor-panel-separator"></div>
-			<div class="tasks-checklist-item-editor-panel-btn tasks-checklist-item-editor-panel-btn-accomplice" onclick="${this.onAddAccompliceClick.bind(
-			this)}">
-				<span class="tasks-checklist-item-editor-panel-icon"></span>
-				<span class="tasks-checklist-item-editor-panel-text">${Tag.message`+ ${'TASKS_CHECKLIST_PANEL_ACCOMPLICE'}`}</span>
-			</div>
-		`;
-		const attachmentButtonLayout = Tag.render`
-			<div class="tasks-checklist-item-editor-panel-btn tasks-checklist-item-editor-panel-btn-attachment" onclick="${this.onUploadAttachmentClick.bind(
-			this)}">
-				<span class="tasks-checklist-item-editor-panel-icon"></span>
-			</div>
-		`;
-		const itemsActionButtonsLayout = Tag.render`
-			${this.checkSelectedItems() ? '' : attachmentButtonLayout}
-			<div class="tasks-checklist-item-editor-panel-btn tasks-checklist-item-editor-panel-btn-tabin" onclick="${this.onTabInClick.bind(
-			this)}">
-				<span class="tasks-checklist-item-editor-panel-icon"></span>
-			</div>
-			<div class="tasks-checklist-item-editor-panel-btn tasks-checklist-item-editor-panel-btn-tabout" onclick="${this.onTabOutClick.bind(
-			this)}">
-				<span class="tasks-checklist-item-editor-panel-icon"></span>
-			</div>
-			<div class="tasks-checklist-item-editor-panel-separator"></div>
-			<div class="tasks-checklist-item-editor-panel-btn tasks-checklist-item-editor-panel-btn-important
-				${this.fields.getIsImportant() ? ' tasks-checklist-item-editor-panel-btn-important-selected' : ''}" onclick="${this.onImportantClick.bind(
-			this)}">
-				<span class="tasks-checklist-item-editor-panel-icon"></span>
-				<span class="tasks-checklist-item-editor-panel-text">${Loc.getMessage('TASKS_CHECKLIST_PANEL_IMPORTANT')}</span>
-			</div>
-			<div class="tasks-checklist-item-editor-panel-separator"></div>
-			<div class="tasks-checklist-item-editor-panel-btn tasks-checklist-item-editor-panel-btn-checklist" onclick="${this.onToAnotherCheckListClick.bind(
-			this)}">
-				<span class="tasks-checklist-item-editor-panel-icon"></span>
-				<span class="tasks-checklist-item-editor-panel-text">${Loc.getMessage(
-			'TASKS_CHECKLIST_PANEL_TO_ANOTHER_CHECKLIST')}</span>
-			</div>
-			<div class="tasks-checklist-item-editor-panel-separator"></div>
-			<div class="tasks-checklist-item-editor-panel-btn tasks-checklist-item-editor-panel-btn-remove" onclick="${this.onDeleteClick.bind(
-			this)}">
-				<span class="tasks-checklist-item-editor-panel-icon"></span>
-			</div>
-		`;
-		const separator = Tag.render`<div class="tasks-checklist-item-editor-panel-separator"></div>`;
+		const panel = this.createPanelElement('div', 'tasks-checklist-item-editor-panel');
+		panel.setAttribute('data-testid', 'tasks-checklist-panel');
+		const actionItems = this.getPanelActionItems();
+		const hasSelectedItems = this.checkSelectedItems();
+		const canUpdate = actionItems.every(item => item.checkCanUpdate());
+		const canRemove = actionItems.every(item => item.checkCanRemove());
+		const importantState = this.getPanelImportantState();
 
-		return Tag.render`
-			<div class="tasks-checklist-item-editor-panel ${this.isTaskRoot() || this.isCheckList() ? 'tasks-checklist-item-editor-group-panel' : ''}">
-				${this.checkCanAddAccomplice() ? membersLayout : ''}
-				${this.checkCanAddAccomplice() && !this.isCheckList() ? separator : ''}
-				${!this.isCheckList() ? itemsActionButtonsLayout : ''}
-			</div>
-		`;
+		if (this.isTaskRoot() || this.isCheckList())
+		{
+			Dom.addClass(panel, 'tasks-checklist-item-editor-group-panel');
+		}
+
+		if (this.checkCanAddAccomplice())
+		{
+			Dom.append(this.createPanelActionButton(
+				'add-auditor',
+				'tasks-checklist-item-editor-panel-btn-auditor',
+				'TASKS_CHECKLIST_EDITOR_PANEL_ADD_AUDITOR',
+				this.onAddAuditorClick.bind(this),
+				{
+					fallbackLabelKey: 'TASKS_CHECKLIST_PANEL_AUDITOR',
+					text: `+ ${Loc.getMessage('TASKS_CHECKLIST_PANEL_AUDITOR') || ''}`,
+				},
+			), panel);
+			Dom.append(this.getPanelSeparator(), panel);
+			Dom.append(this.createPanelActionButton(
+				'add-accomplice',
+				'tasks-checklist-item-editor-panel-btn-accomplice',
+				'TASKS_CHECKLIST_EDITOR_PANEL_ADD_ACCOMPLICE',
+				this.onAddAccompliceClick.bind(this),
+				{
+					fallbackLabelKey: 'TASKS_CHECKLIST_PANEL_ACCOMPLICE',
+					text: `+ ${Loc.getMessage('TASKS_CHECKLIST_PANEL_ACCOMPLICE') || ''}`,
+				},
+			), panel);
+		}
+
+		if (!this.isCheckList())
+		{
+			if (this.checkCanAddAccomplice())
+			{
+				Dom.append(this.getPanelSeparator(), panel);
+			}
+
+			if (!hasSelectedItems)
+			{
+				Dom.append(this.createPanelActionButton(
+					'add-attachment',
+					'tasks-checklist-item-editor-panel-btn-attachment',
+					'TASKS_CHECKLIST_EDITOR_PANEL_ADD_ATTACHMENT',
+					this.onUploadAttachmentClick.bind(this),
+					{
+						disabled: !canUpdate,
+						fallbackLabelKey: 'TASKS_CHECKLIST_MOBILE_POPUP_MENU_ADD_FILE',
+					},
+				), panel);
+			}
+
+			Dom.append(this.createPanelActionButton(
+				'indent',
+				'tasks-checklist-item-editor-panel-btn-tabin',
+				'TASKS_CHECKLIST_EDITOR_PANEL_INDENT',
+				this.onTabInClick.bind(this),
+				{
+					disabled: !this.checkCanIndentPanelItems(),
+					fallbackLabelKey: 'TASKS_CHECKLIST_MOBILE_POPUP_MENU_TAB_IN',
+				},
+			), panel);
+			Dom.append(this.createPanelActionButton(
+				'outdent',
+				'tasks-checklist-item-editor-panel-btn-tabout',
+				'TASKS_CHECKLIST_EDITOR_PANEL_OUTDENT',
+				this.onTabOutClick.bind(this),
+				{
+					disabled: !this.checkCanOutdentPanelItems(),
+					fallbackLabelKey: 'TASKS_CHECKLIST_MOBILE_POPUP_MENU_TAB_OUT',
+				},
+			), panel);
+			Dom.append(this.getPanelSeparator(), panel);
+			Dom.append(this.createPanelActionButton(
+				'important',
+				'tasks-checklist-item-editor-panel-btn-important',
+				'TASKS_CHECKLIST_EDITOR_PANEL_IMPORTANT',
+				this.onImportantClick.bind(this),
+				{
+					disabled: !canUpdate,
+					fallbackLabelKey: 'TASKS_CHECKLIST_PANEL_IMPORTANT',
+					pressed: importantState,
+					selected: importantState === 'true',
+					text: Loc.getMessage('TASKS_CHECKLIST_PANEL_IMPORTANT') || '',
+				},
+			), panel);
+			Dom.append(this.getPanelSeparator(), panel);
+			const moveButton = this.createPanelActionButton(
+				'move-to-checklist',
+				'tasks-checklist-item-editor-panel-btn-checklist',
+				'TASKS_CHECKLIST_EDITOR_PANEL_MOVE_TO_CHECKLIST',
+				this.onToAnotherCheckListClick.bind(this),
+				{
+					disabled: !canUpdate || !this.checkHasDestinationMoveCommands(),
+					fallbackLabelKey: 'TASKS_CHECKLIST_PANEL_TO_ANOTHER_CHECKLIST',
+					text: Loc.getMessage('TASKS_CHECKLIST_PANEL_TO_ANOTHER_CHECKLIST') || '',
+				},
+			);
+			this.applyMoveTriggerMenuSemantics(moveButton, hasSelectedItems ? 'group' : 'destinations');
+			Dom.append(moveButton, panel);
+			Dom.append(this.getPanelSeparator(), panel);
+			Dom.append(this.createPanelActionButton(
+				'remove',
+				'tasks-checklist-item-editor-panel-btn-remove',
+				hasSelectedItems
+					? 'TASKS_CHECKLIST_EDITOR_PANEL_REMOVE_SELECTED_ITEMS'
+					: 'TASKS_CHECKLIST_EDITOR_PANEL_REMOVE_ITEM',
+				this.onDeleteClick.bind(this),
+				{
+					disabled: !canRemove,
+					fallbackLabelKey: 'TASKS_CHECKLIST_MOBILE_POPUP_MENU_REMOVE',
+				},
+			), panel);
+		}
+
+		return panel;
 	}
 
 	updateTitle(text)
@@ -1171,6 +2563,7 @@ class CheckListItem extends CompositeTreeItem
 
 			return condition;
 		});
+		this.getRootNode().updateMoveTriggerStates();
 	}
 
 	hideByCondition(condition)
@@ -1309,12 +2702,28 @@ class CheckListItem extends CompositeTreeItem
 		if (this.input !== null && this.inputCursorPosition)
 		{
 			const { start, end } = this.inputCursorPosition;
+			const input = this.input;
 
-			setTimeout(() => {
-				this.input.focus();
-				this.input.setSelectionRange(start, end);
+			this.scheduleRuntimeTimeout(() => {
+				if (this.input !== input || !input.isConnected)
+				{
+					return;
+				}
+
+				input.focus();
+				input.setSelectionRange(start, end);
 			}, 10);
 		}
+	}
+
+	getUpdateModeHintLayout()
+	{
+		const hint = Tag.render`
+			<span class="tasks-checklist-item-editor-panel-hint" id="editHint_${this.getNodeId()}"></span>
+		`;
+		hint.textContent = Loc.getMessage('TASKS_CHECKLIST_EDITOR_PANEL_INPUT_HINT') || '';
+
+		return hint;
 	}
 
 	getUpdateModeLayout()
@@ -1323,18 +2732,23 @@ class CheckListItem extends CompositeTreeItem
 
 		if (this.isCheckList())
 		{
-			return Tag.render`
+			const checkListEditor = Tag.render`
 				<div class="tasks-checklist-header-name tasks-checklist-header-name-edit-mode">
-					<div class="ui-ctl ui-ctl-w100 ui-ctl-textbox ui-ctl-after-icon ui-ctl-xs ui-ctl-no-padding ui-ctl-underline 
+					<div class="ui-ctl ui-ctl-w100 ui-ctl-textbox ui-ctl-after-icon ui-ctl-xs ui-ctl-no-padding ui-ctl-underline
 								tasks-checklist-header-name-editor">
 						<input class="ui-ctl-element" type="text" id="text_${nodeId}"
+							   aria-describedby="editHint_${nodeId}"
 							   value="${this.fields.getTitle()}"
 							   onkeydown="${this.onInputKeyDown.bind(this)}"
 							   onblur="${this.rememberInputState.bind(this)}"/>
 						<button class="ui-ctl-after ui-ctl-icon-clear" onclick="${this.clearInput.bind(this)}"></button>
 					</div>
+					${this.getUpdateModeHintLayout()}
 				</div>
 			`;
+			this.setEditControlsTestIds(checkListEditor, nodeId);
+
+			return checkListEditor;
 		}
 
 		const progressBarLayout = new BX.UI.ProgressRound({
@@ -1346,12 +2760,12 @@ class CheckListItem extends CompositeTreeItem
 			color: BX.UI.ProgressRound.Color.PRIMARY,
 		});
 
-		return Tag.render`
+		const itemEditor = Tag.render`
 			<div class="tasks-checklist-item-inner tasks-checklist-item-new ${this.fields.getIsComplete() ? 'tasks-checklist-item-solved' : ''}">
 				<div class="tasks-checklist-item-flag-block">
 					<div class="tasks-checklist-item-flag">
 						<label class="tasks-checklist-item-flag-element" onclick="${this.onCompleteButtonClick.bind(this)}">
-							<span class="tasks-checklist-item-flag-sub-checklist-progress">
+							<span class="tasks-checklist-item-flag-sub-checklist-progress" aria-hidden="true">
 								${progressBarLayout.getContainer()}
 							</span>
 							<span class="tasks-checklist-item-flag-element-decorate"></span>
@@ -1361,63 +2775,63 @@ class CheckListItem extends CompositeTreeItem
 				<div class="tasks-checklist-item-content-block">
 					<div class="ui-ctl ui-ctl-textbox ui-ctl-after-icon ui-ctl-w100">
 						<input class="ui-ctl-element" type="text" id="text_${nodeId}"
+							   aria-describedby="editHint_${nodeId}"
 							   placeholder="${Loc.getMessage('TASKS_CHECKLIST_NEW_ITEM_PLACEHOLDER')}"
 							   value="${this.fields.getTitle()}"
 							   onkeydown="${this.onInputKeyDown.bind(this)}"
 							   onblur="${this.rememberInputState.bind(this)}"/>
 						<button class="ui-ctl-after ui-ctl-icon-clear" onclick="${this.clearInput.bind(this)}"></button>
 					</div>
+					${this.getUpdateModeHintLayout()}
 				</div>
 			</div>
 		`;
+		this.setEditControlsTestIds(itemEditor, nodeId);
+
+		return itemEditor;
 	}
 
-	showEditorPanel(item, nodeToPosition = null)
+	setEditControlsTestIds(editorLayout, nodeId)
 	{
-		const node = nodeToPosition || item.getContainer();
-		const position = Dom.getPosition(node);
+		editorLayout
+			.querySelector('input.ui-ctl-element')
+			.setAttribute('data-testid', `tasks-checklist-edit-input-${nodeId}`)
+		;
+		editorLayout
+			.querySelector('button.ui-ctl-icon-clear')
+			.setAttribute('data-testid', `tasks-checklist-edit-clear-${nodeId}`)
+		;
+	}
 
-		if (!this.panel)
+	showEditorPanel(ownerNode, anchorNode, anchorElement, mode = 'item')
+	{
+		const rootNode = this.getRootNode();
+		if (rootNode !== this)
 		{
-			this.panel = Tag.render`
-				<div class="tasks-checklist-item-editor-panel-container">
-					${item.getPanelBodyLayout()}
-				</div>
-			`;
-
-			this.panel.style.top = `${position.top}px`;
-			this.panel.style.left = `${position.left}px`;
-			this.panel.style.width = `${position.width}px`;
-
-			Dom.append(this.panel, document.body);
-		}
-		else
-		{
-			Dom.replace(this.panel.querySelector('.tasks-checklist-item-editor-panel'), item.getPanelBodyLayout());
-
-			this.panel.style.top = `${position.top}px`;
-			this.panel.style.left = `${position.left}px`;
-			this.panel.style.width = `${position.width}px`;
+			return rootNode.showEditorPanel(ownerNode, anchorNode, anchorElement, mode);
 		}
 
-		if (!Dom.isShown(this.panel))
+		if (!this.editorPanelController || !this.editorPanelInstance)
 		{
-			Dom.show(this.panel);
+			return false;
 		}
 
-		if (
-			(Dom.isShown(this.panel) && item.isCheckList() && !item.checkCanAddAccomplice())
-			|| (position.left === 0 && position.right === 0 && position.width === 0)
-		)
-		{
-			Dom.hide(this.panel);
-		}
+		return this.editorPanelController.mount(
+			this.editorPanelInstance,
+			ownerNode,
+			anchorNode,
+			anchorElement,
+			mode,
+		);
 	}
 
 	enableUpdateMode()
 	{
 		const viewModeLayout = this.getInnerContainer();
 		const updateModeLayout = this.getUpdateModeLayout();
+		const activeElement = FocusNavigator.getActiveElement(viewModeLayout);
+
+		this.updateModeReturnFocus = viewModeLayout.contains(activeElement) ? activeElement : null;
 
 		Dom.addClass(viewModeLayout, this.hiddenClass);
 		Dom.insertBefore(updateModeLayout, viewModeLayout);
@@ -1431,16 +2845,26 @@ class CheckListItem extends CompositeTreeItem
 
 		if (this.input.value === '' || this.input.value.length === 0)
 		{
-			setTimeout(() => {
+			this.scheduleRuntimeTimeout(() => {
 				if (Dom.isShown(this.input))
 				{
-					this.getRootNode().showEditorPanel(this, this.input);
+					this.getRootNode().showEditorPanel(
+						this,
+						this,
+						this.input,
+						this.isCheckList() ? 'checklist' : 'item',
+					);
 				}
 			}, 250);
 		}
 		else
 		{
-			this.getRootNode().showEditorPanel(this, this.input);
+			this.getRootNode().showEditorPanel(
+				this,
+				this,
+				this.input,
+				this.isCheckList() ? 'checklist' : 'item',
+			);
 		}
 
 		this.updateMode = true;
@@ -1450,6 +2874,8 @@ class CheckListItem extends CompositeTreeItem
 	{
 		const currentInner = this.getInnerContainer();
 		const text = currentInner.querySelector(`#text_${this.getNodeId()}`).value.trim();
+		const returnFocusTarget = this.updateModeReturnFocus;
+		const focusWasInUpdateMode = currentInner.contains(FocusNavigator.getActiveElement(currentInner));
 
 		this.updateTitle(text);
 		this.processMembersFromText();
@@ -1457,10 +2883,30 @@ class CheckListItem extends CompositeTreeItem
 
 		Dom.removeClass(currentInner.nextElementSibling, this.hiddenClass);
 		Dom.remove(currentInner);
-		Dom.hide(this.getRootNode().panel);
+		this.getRootNode().hideEditorPanel('update-complete');
 
 		this.input = null;
 		this.updateMode = false;
+		this.updateModeReturnFocus = null;
+
+		if (focusWasInUpdateMode)
+		{
+			this.restoreFocusAfterUpdateMode(returnFocusTarget);
+		}
+	}
+
+	restoreFocusAfterUpdateMode(preferredTarget)
+	{
+		const viewModeLayout = this.getInnerContainer();
+		const focusTarget = preferredTarget?.isConnected && InteractivityChecker.isFocusable(preferredTarget)
+			? preferredTarget
+			: viewModeLayout && FocusNavigator.getFirst(viewModeLayout, { tabbableOnly: true })
+		;
+
+		if (focusTarget)
+		{
+			FocusNavigator.focusTarget(focusTarget, { preventScroll: true });
+		}
 	}
 
 	checkCanDeleteOnUpdateEnding()
@@ -1483,7 +2929,7 @@ class CheckListItem extends CompositeTreeItem
 				this.getParent().updateIndexes();
 				this.handleCheckListIsEmpty();
 
-				Dom.hide(this.getRootNode().panel);
+				this.getRootNode().hideEditorPanel('empty-item');
 			}
 			else
 			{
@@ -1491,7 +2937,12 @@ class CheckListItem extends CompositeTreeItem
 
 				if (this.input !== null)
 				{
-					this.getRootNode().showEditorPanel(this, this.input);
+					this.getRootNode().showEditorPanel(
+						this,
+						this,
+						this.input,
+						this.isCheckList() ? 'checklist' : 'item',
+					);
 				}
 			}
 		}
@@ -1534,9 +2985,33 @@ class CheckListItem extends CompositeTreeItem
 			if (!rootNode.checkActiveUpdateExist())
 			{
 				this.enableUpdateMode();
-				EventEmitter.emit('BX.Tasks.CheckListItem:CheckListChanged', { action: 'toggleUpdateMode' });
+				this.emitCheckListChanged('toggleUpdateMode');
 			}
 		}
+	}
+
+	applyUpdateModeIndent(reverse)
+	{
+		if (this.isCheckList() || (reverse ? !this.checkCanTabOut() : !this.checkCanTabIn()))
+		{
+			return false;
+		}
+
+		if (reverse)
+		{
+			this.tabOut();
+		}
+		else
+		{
+			this.tabIn();
+		}
+
+		return true;
+	}
+
+	focusEditorPanel()
+	{
+		return this.getEditorPanelController()?.focusToolbar() === true;
 	}
 
 	onInputKeyDown(e)
@@ -1550,20 +3025,37 @@ class CheckListItem extends CompositeTreeItem
 		switch (e.keyCode)
 		{
 			case CheckListItem.keyCodes.esc:
+			{
+				e.preventDefault();
+				e.stopPropagation();
+				this.scheduleRuntimeTimeout(() => this.toggleUpdateMode(e));
+				break;
+			}
+
 			case CheckListItem.keyCodes.enter:
 			{
 				e.preventDefault();
-				setTimeout(() => this.toggleUpdateMode(e));
+				this.scheduleRuntimeTimeout(() => this.toggleUpdateMode(e));
+				break;
+			}
+
+			case CheckListItem.keyCodes.f10:
+			{
+				if (e.altKey && this.focusEditorPanel())
+				{
+					e.preventDefault();
+					e.stopPropagation();
+				}
 				break;
 			}
 
 			case CheckListItem.keyCodes.tab:
 			{
-				if (!this.isCheckList())
+				if (this.applyUpdateModeIndent(e.shiftKey))
 				{
-					(e.shiftKey ? this.tabOut.bind(this) : this.tabIn.bind(this))();
+					e.preventDefault();
+					this.retrieveFocus();
 				}
-				this.retrieveFocus();
 				break;
 			}
 
@@ -1657,12 +3149,15 @@ class CheckListItem extends CompositeTreeItem
 
 	getImportantLayout()
 	{
-		return Tag.render`
+		const important = Tag.render`
 			<div class="tasks-checklist-item-important" onclick="${this.onImportantClick.bind(this)}"></div>
 		`;
+		important.setAttribute('data-testid', `tasks-checklist-item-important-${this.getNodeId()}`);
+
+		return important;
 	}
 
-	toggleImportant()
+	toggleImportant(restoreInputFocus = true)
 	{
 		if (this.fields.getIsImportant())
 		{
@@ -1678,9 +3173,12 @@ class CheckListItem extends CompositeTreeItem
 			);
 		}
 
-		EventEmitter.emit('BX.Tasks.CheckListItem:CheckListChanged', { action: 'toggleImportant' });
+		this.emitCheckListChanged('toggleImportant');
 
-		this.retrieveFocus();
+		if (restoreInputFocus)
+		{
+			this.retrieveFocus();
+		}
 	}
 
 	checkSelectedItems()
@@ -1709,21 +3207,26 @@ class CheckListItem extends CompositeTreeItem
 			return;
 		}
 
+		const panelAction = e.currentTarget.hasAttribute('data-checklist-panel-action');
+
 		if (this.checkSelectedItems())
 		{
+			const markImportant = this.getPanelImportantState() !== 'true';
 			this.runForEachSelectedItem((selectedItem) => {
-				selectedItem.toggleImportant();
+				if (!panelAction || selectedItem.fields.getIsImportant() !== markImportant)
+				{
+					selectedItem.toggleImportant(!panelAction);
+				}
 			});
+			this.getRootNode().refreshEditorPanel();
 
 			return;
 		}
 
-		this.toggleImportant();
-
-		const panelImportantButton = e.target.closest('.tasks-checklist-item-editor-panel-btn-important');
-		if (panelImportantButton)
+		this.toggleImportant(!panelAction);
+		if (panelAction)
 		{
-			Dom.toggleClass(panelImportantButton, 'tasks-checklist-item-editor-panel-btn-important-selected');
+			this.getRootNode().refreshEditorPanel();
 		}
 	}
 
@@ -1734,12 +3237,18 @@ class CheckListItem extends CompositeTreeItem
 			return;
 		}
 
-		this.completeAll();
+		if (this.completeAll())
+		{
+			this.handleCheckListChanges();
+			this.handleTaskOptions();
+		}
 		this.runAjaxCompleteAll();
 	}
 
-	completeAll(): void
+	completeAll(): boolean
 	{
+		let completed = false;
+
 		this.getDescendants().forEach((descendant) => {
 			if (
 				descendant.checkCanToggle()
@@ -1747,10 +3256,13 @@ class CheckListItem extends CompositeTreeItem
 				&& !descendant.fields.getIsComplete()
 			)
 			{
-				descendant.toggleComplete(false);
+				descendant.toggleComplete(false, true);
+				completed = true;
 			}
-			descendant.completeAll();
+			completed = descendant.completeAll() || completed;
 		});
+
+		return completed;
 	}
 
 	runAjaxCompleteAll(): void
@@ -1769,7 +3281,7 @@ class CheckListItem extends CompositeTreeItem
 			},
 		}).then((response) => {
 			response.data.forEach(item => {
-				this.findById(item.id).updateStableTreeStructure(
+				this.findById(item.id)?.updateStableTreeStructure(
 					item.isComplete,
 					stableTreeStructure,
 					stableTreeStructure,
@@ -1792,7 +3304,7 @@ class CheckListItem extends CompositeTreeItem
 		this.toggleComplete();
 	}
 
-	toggleComplete(runAjax = true)
+	toggleComplete(runAjax = true, deferTreeRefresh = false)
 	{
 		const isComplete = this.fields.getIsComplete();
 
@@ -1802,8 +3314,11 @@ class CheckListItem extends CompositeTreeItem
 
 		Dom.toggleClass(this.getInnerContainer(), this.checkedClass);
 
-		this.handleCheckListChanges();
-		this.handleTaskOptions();
+		if (!deferTreeRefresh)
+		{
+			this.handleCheckListChanges();
+			this.handleTaskOptions();
+		}
 
 		if (runAjax)
 		{
@@ -1912,11 +3427,15 @@ class CheckListItem extends CompositeTreeItem
 			this.container.querySelector(`#select_${this.getNodeId()}`).checked = false;
 			this.fields.setIsSelected(false);
 
-			rootNode.showEditorPanel(rootNode, this.container);
+			const anchorNode = rootNode.getSelectedItems()[0];
+			if (anchorNode)
+			{
+				rootNode.showEditorPanel(rootNode, anchorNode, anchorNode.getContainer(), 'group');
+			}
 
 			if (!this.checkSelectedItems())
 			{
-				Dom.hide(rootNode.panel);
+				rootNode.hideEditorPanel('selection-empty');
 			}
 		}
 		else
@@ -1924,10 +3443,11 @@ class CheckListItem extends CompositeTreeItem
 			this.container.querySelector(`#select_${this.getNodeId()}`).checked = true;
 			this.fields.setIsSelected(true);
 
-			rootNode.showEditorPanel(rootNode, this.container);
+			rootNode.showEditorPanel(rootNode, this, this.container, 'group');
 		}
 
 		Dom.toggleClass(this.getInnerContainer(), 'tasks-checklist-item-selected');
+		rootNode.updateMoveTriggerStates();
 	}
 
 	onGroupButtonClick()
@@ -1947,7 +3467,7 @@ class CheckListItem extends CompositeTreeItem
 
 			if (!this.checkSelectedItems())
 			{
-				Dom.hide(this.getRootNode().panel);
+				this.getRootNode().hideEditorPanel('selection-empty');
 			}
 		}
 		else
@@ -1962,6 +3482,7 @@ class CheckListItem extends CompositeTreeItem
 
 		Dom.toggleClass(this.container, 'tasks-checklist-item-group-editor-collapse');
 		Dom.toggleClass(this.container, 'tasks-checklist-item-group-editor-expand');
+		this.getRootNode().updateMoveTriggerStates();
 	}
 
 	onCollapseButtonClick()
@@ -1979,6 +3500,12 @@ class CheckListItem extends CompositeTreeItem
 		this.collapseFreezed = true;
 
 		const wrapperList = this.container.querySelector(`.${this.wrapperClass}`);
+		const previousTransitionEndHandler = this.transitionEndHandlers.get(wrapperList);
+		if (previousTransitionEndHandler)
+		{
+			Event.unbind(wrapperList, 'transitionend', previousTransitionEndHandler);
+			this.transitionEndHandlers.delete(wrapperList);
+		}
 		const wrapperListHeight = `${Dom.getPosition(wrapperList).height}px`;
 
 		if (!Dom.hasClass(this.container, this.collapseClass))
@@ -1987,31 +3514,54 @@ class CheckListItem extends CompositeTreeItem
 
 			wrapperList.style.overflow = 'hidden';
 			wrapperList.style.height = wrapperListHeight;
-			setTimeout(() => {
+			this.scheduleRuntimeTimeout(() => {
 				wrapperList.style.height = 0;
 			}, 0);
 
 			Dom.addClass(this.container, this.collapseClass);
+			this.excludeCollapsedContent(wrapperList);
 
 			this.collapseFreezed = false;
 		}
 		else
 		{
 			this.fields.setIsCollapse(false);
+			wrapperList.removeAttribute('inert');
 
 			wrapperList.style.height = 0;
 			wrapperList.style.height = `${wrapperList.scrollHeight}px`;
 
 			const setAutoHeight = () => {
-				wrapperList.style.height = 'auto';
-				BX.unbind(wrapperList, 'transitionend', setAutoHeight);
+				Event.unbind(wrapperList, 'transitionend', setAutoHeight);
+				this.transitionEndHandlers.delete(wrapperList);
+				if (this.disposed)
+				{
+					return;
+				}
 
+				wrapperList.style.height = 'auto';
 				this.collapseFreezed = false;
 			};
-			BX.bind(wrapperList, 'transitionend', setAutoHeight);
+			this.transitionEndHandlers.set(wrapperList, setAutoHeight);
+			Event.bind(wrapperList, 'transitionend', setAutoHeight);
 
 			Dom.removeClass(this.container, this.collapseClass);
 		}
+	}
+
+	excludeCollapsedContent(wrapperList)
+	{
+		const collapseButton = this.container.querySelector('.tasks-checklist-action-collapse-btn');
+		if (
+			wrapperList.contains(FocusNavigator.getActiveElement(wrapperList))
+			&& collapseButton
+			&& InteractivityChecker.isFocusable(collapseButton)
+		)
+		{
+			FocusNavigator.focusTarget(collapseButton, { preventScroll: true });
+		}
+
+		wrapperList.setAttribute('inert', '');
 	}
 
 	toggleEmpty()
@@ -2054,6 +3604,21 @@ class CheckListItem extends CompositeTreeItem
 	{
 		this.handleCheckListIsComplete();
 		this.handleCheckListIsEmpty();
+	}
+
+	emitCheckListChanged(action)
+	{
+		const rootNode = this.getRootNode();
+		const instance = rootNode.lifecycleOwner || null;
+		const renderTo = typeof instance?.getRenderTo === 'function'
+			? instance.getRenderTo()
+			: instance?.renderTo || null;
+
+		EventEmitter.emit('BX.Tasks.CheckListItem:CheckListChanged', {
+			action,
+			instance,
+			renderTo,
+		});
 	}
 
 	checkSkipUpdate(e, area)
@@ -2132,14 +3697,859 @@ class CheckListItem extends CompositeTreeItem
 		return this.container;
 	}
 
-	move(item, position = 'bottom', action = 'move')
+	checkCanRenderMoveTrigger()
 	{
-		if (
-			this.getNodeId() === item.getNodeId()
-			|| this.findChild(item.getNodeId()) !== null
-		)
+		return !this.isTaskRoot()
+			&& this.optionManager?.getCanDrag() === true
+			&& this.checkCanDrag() === true
+			&& this.checkCanUpdate() === true;
+	}
+
+	checkHasRowMoveCommands(reorderState = null)
+	{
+		if (!this.checkCanRenderMoveTrigger())
+		{
+			return false;
+		}
+
+		const state = reorderState || this.getReorderState();
+
+		return state.canMoveUp
+			|| state.canMoveDown
+			|| (
+				state.type === 'item'
+				&& (
+					state.canIndent
+					|| state.canOutdent
+					|| state.checklistDestinations.length > 0
+					|| state.canCreateChecklist
+				)
+			);
+	}
+
+	checkHasDestinationMoveCommands()
+	{
+		const rootNode = this.getRootNode();
+		if (this.checkSelectedItems())
+		{
+			if (rootNode.checkCanMoveSelectedItems() !== true)
+			{
+				return false;
+			}
+
+			const selectedItems = rootNode.getSelectedItems();
+			const hasExistingDestination = rootNode.getDescendants().some(checkList => (
+				selectedItems.some(item => (
+					item.getCheckList() !== checkList
+					&& item.checkChildTarget(checkList, 'bottom')
+				))
+			));
+
+			return hasExistingDestination
+				|| (
+					rootNode.checkCanAdd() === true
+					&& rootNode.moveToNewCheckListPromise === null
+				);
+		}
+
+		if (this.isTaskRoot() || this.isCheckList())
+		{
+			return false;
+		}
+
+		const state = this.getReorderState();
+
+		return state.checklistDestinations.length > 0 || state.canCreateChecklist;
+	}
+
+	getMoveTriggerLabel(title = null)
+	{
+		const sourceTitle = title === null
+			? Text.decode(
+				this.isCheckList()
+					? CheckListItem.getDefaultCheckListTitle(this.fields.getTitle())
+					: this.fields.getTitle(),
+			)
+			: title
+		;
+		const labelKey = this.isCheckList()
+			? 'TASKS_CHECKLIST_MOVE_CHECKLIST_BUTTON_LABEL'
+			: 'TASKS_CHECKLIST_MOVE_ITEM_BUTTON_LABEL';
+
+		return `${Loc.getMessage(labelKey) || ''}`.split('#TITLE#').join(sourceTitle);
+	}
+
+	createMoveTrigger()
+	{
+		if (!this.checkCanRenderMoveTrigger())
+		{
+			return '';
+		}
+
+		const button = Tag.render`<button type="button" class="tasks-checklist-move-button"></button>`;
+		const instanceId = this.getRootNode().moveMenuInstance?.getInstanceId?.() || 'detached';
+
+		this.applyMoveTriggerMenuSemantics(button);
+		button.setAttribute('aria-label', this.getMoveTriggerLabel());
+		button.setAttribute('data-checklist-move-node-id', this.getNodeId());
+		button.setAttribute('data-testid', `tasks-checklist-move-${instanceId}-${this.getNodeId()}`);
+		button.disabled = true;
+		Event.bind(button, 'click', this.onMoveTriggerClick.bind(this));
+		Event.bind(button, 'keydown', this.onMoveTriggerKeyDown.bind(this));
+
+		return button;
+	}
+
+	onMoveTriggerClick(event)
+	{
+		this.showMoveMenu(this, event.currentTarget, { initialFocus: 'first' });
+	}
+
+	onMoveTriggerKeyDown(event)
+	{
+		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')
 		{
 			return;
+		}
+
+		event.preventDefault();
+		event.stopPropagation();
+		this.showMoveMenu(this, event.currentTarget, {
+			initialFocus: event.key === 'ArrowUp' ? 'last' : 'first',
+		});
+	}
+
+	updateMoveTriggerState(reorderContext = null)
+	{
+		const trigger = this.getMoveTrigger();
+		if (!trigger)
+		{
+			return;
+		}
+
+		const state = this.getReorderState(reorderContext);
+		trigger.setAttribute('aria-label', this.getMoveTriggerLabel(state.title));
+		if (this.checkMoveMenuUnavailable())
+		{
+			clearMoveTriggerMenuSemantics(trigger);
+
+			return;
+		}
+
+		trigger.disabled = !this.checkHasRowMoveCommands(state);
+	}
+
+	updateMoveTriggerStates()
+	{
+		const rootNode = this.getRootNode();
+		if (rootNode !== this)
+		{
+			return rootNode.updateMoveTriggerStates();
+		}
+
+		const reorderContext = createReorderContext(this);
+		reorderContext.nodes.forEach((node) => {
+			if (!node.isTaskRoot())
+			{
+				node.updateMoveTriggerState(reorderContext);
+			}
+		});
+
+		return true;
+	}
+
+	finishMoveFromEditor()
+	{
+		const input = this.input;
+		if (
+			this.updateMode !== true
+			|| input === null
+			|| input.isConnected !== true
+			|| this.container?.querySelector(`#text_${this.getNodeId()}`) !== input
+		)
+		{
+			return false;
+		}
+
+		this.handleUpdateEnding();
+
+		return true;
+	}
+
+	containsNode(item, reorderContext = null)
+	{
+		if (!(item instanceof CheckListItem))
+		{
+			return false;
+		}
+		if (reorderContext !== null)
+		{
+			const containerSnapshot = reorderContext.nodeSnapshots.get(this);
+			const itemSnapshot = reorderContext.nodeSnapshots.get(item);
+
+			return containerSnapshot !== undefined
+				&& itemSnapshot !== undefined
+				&& itemSnapshot.entry >= containerSnapshot.entry
+				&& itemSnapshot.entry < containerSnapshot.exit;
+		}
+
+		const visitedItems = new Set();
+		let currentItem = item;
+		while (currentItem !== null && !visitedItems.has(currentItem))
+		{
+			if (currentItem === this)
+			{
+				return true;
+			}
+
+			visitedItems.add(currentItem);
+			const parent = currentItem.getParent();
+			if (parent === null || !parent.getDescendants().includes(currentItem))
+			{
+				return false;
+			}
+
+			currentItem = parent;
+		}
+
+		return false;
+	}
+
+	isNoOpMove(item, position, reorderContext = null)
+	{
+		if (
+			!(item instanceof CheckListItem)
+			|| (position !== 'top' && position !== 'bottom')
+			|| this.getParent() === null
+			|| this.getParent() !== item.getParent()
+		)
+		{
+			return false;
+		}
+
+		const parent = this.getParent();
+		const childSnapshot = reorderContext?.childSnapshots.get(parent);
+		const siblings = childSnapshot?.descendants || parent.getDescendants();
+		const sourceIndex = childSnapshot?.descendantPositions.get(this)
+			?? siblings.findIndex(sibling => sibling === this);
+		const targetIndex = childSnapshot?.descendantPositions.get(item)
+			?? siblings.findIndex(sibling => sibling === item);
+		if (sourceIndex === -1 || targetIndex === -1)
+		{
+			return false;
+		}
+
+		return position === 'top'
+			? sourceIndex === targetIndex - 1
+			: sourceIndex === targetIndex + 1;
+	}
+
+	checkMoveTarget(item, position, reorderContext = null)
+	{
+		if (
+			!(item instanceof CheckListItem)
+			|| (position !== 'top' && position !== 'bottom')
+			|| this.getParent() === null
+			|| item.getParent() === null
+			|| this.isTaskRoot()
+			|| item.isTaskRoot()
+			|| this.isCheckList() !== item.isCheckList()
+		)
+		{
+			return false;
+		}
+
+		const sourceParent = this.getParent();
+		const targetParent = item.getParent();
+		const rootNode = reorderContext?.rootNode || this.getRootNode();
+		const sourceParentSnapshot = reorderContext?.childSnapshots.get(sourceParent);
+		const targetParentSnapshot = reorderContext?.childSnapshots.get(targetParent);
+		const sourceAttached = reorderContext === null
+			? sourceParent.getDescendants().includes(this)
+			: sourceParentSnapshot?.descendantPositions.has(this) === true;
+		const targetAttached = reorderContext === null
+			? targetParent.getDescendants().includes(item)
+			: targetParentSnapshot?.descendantPositions.has(item) === true;
+		const sameRoot = reorderContext === null
+			? rootNode === item.getRootNode()
+			: reorderContext.nodeSnapshots.has(this) && reorderContext.nodeSnapshots.has(item);
+		if (
+			!sourceAttached
+			|| !targetAttached
+			|| !sameRoot
+			|| !rootNode.containsNode(this, reorderContext)
+			|| !rootNode.containsNode(item, reorderContext)
+			|| this.containsNode(item, reorderContext)
+			|| this.isNoOpMove(item, position, reorderContext)
+		)
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	checkChildTarget(item, position, reorderContext = null)
+	{
+		if (
+			!(item instanceof CheckListItem)
+			|| (position !== 'top' && position !== 'bottom')
+			|| this.getParent() === null
+			|| item.getParent() === null
+			|| this.isTaskRoot()
+			|| this.isCheckList()
+			|| item.isTaskRoot()
+		)
+		{
+			return false;
+		}
+
+		const sourceParent = this.getParent();
+		const targetParent = item.getParent();
+		const rootNode = reorderContext?.rootNode || this.getRootNode();
+		const sourceParentSnapshot = reorderContext?.childSnapshots.get(sourceParent);
+		const targetParentSnapshot = reorderContext?.childSnapshots.get(targetParent);
+		const itemSnapshot = reorderContext?.childSnapshots.get(item);
+		const sourceAttached = reorderContext === null
+			? sourceParent.getDescendants().includes(this)
+			: sourceParentSnapshot?.descendantPositions.has(this) === true;
+		const targetAttached = reorderContext === null
+			? targetParent.getDescendants().includes(item)
+			: targetParentSnapshot?.descendantPositions.has(item) === true;
+		const sameRoot = reorderContext === null
+			? rootNode === item.getRootNode()
+			: reorderContext.nodeSnapshots.has(this) && reorderContext.nodeSnapshots.has(item);
+		if (
+			!sourceAttached
+			|| !targetAttached
+			|| !sameRoot
+			|| !rootNode.containsNode(this, reorderContext)
+			|| !rootNode.containsNode(item, reorderContext)
+			|| this.containsNode(item, reorderContext)
+		)
+		{
+			return false;
+		}
+
+		const descendants = itemSnapshot?.descendants || item.getDescendants();
+		if (descendants.length === 0)
+		{
+			return true;
+		}
+
+		const borderItem = position === 'top' ? descendants[0] : descendants[descendants.length - 1];
+
+		return borderItem !== this && this.checkMoveTarget(borderItem, position, reorderContext);
+	}
+
+	getVisibleSiblings(reorderContext = null)
+	{
+		const parent = this.getParent();
+		if (parent === null)
+		{
+			return [];
+		}
+		if (reorderContext !== null)
+		{
+			const childSnapshot = reorderContext.childSnapshots.get(parent);
+			if (childSnapshot?.descendantPositions.has(this) !== true)
+			{
+				return [];
+			}
+
+			return childSnapshot.visibleDescendants;
+		}
+		if (!parent.getDescendants().includes(this))
+		{
+			return [];
+		}
+
+		return parent.getDescendants().filter((item) => {
+			const container = item.getContainer();
+
+			return container?.isConnected === true && Dom.isShown(container);
+		});
+	}
+
+	getPreviousVisibleSibling(reorderContext = null)
+	{
+		const siblings = this.getVisibleSiblings(reorderContext);
+		const index = reorderContext === null
+			? siblings.findIndex(item => item === this)
+			: reorderContext.childSnapshots.get(this.getParent())?.visiblePositions.get(this) ?? -1;
+
+		return index > 0 ? siblings[index - 1] : null;
+	}
+
+	getNextVisibleSibling(reorderContext = null)
+	{
+		const siblings = this.getVisibleSiblings(reorderContext);
+		const index = reorderContext === null
+			? siblings.findIndex(item => item === this)
+			: reorderContext.childSnapshots.get(this.getParent())?.visiblePositions.get(this) ?? -1;
+
+		return index !== -1 && index < siblings.length - 1 ? siblings[index + 1] : null;
+	}
+
+	getReorderLevel(reorderContext = null)
+	{
+		const snapshotLevel = reorderContext?.nodeSnapshots.get(this)?.level;
+		if (snapshotLevel !== undefined)
+		{
+			return snapshotLevel;
+		}
+		if (this.isTaskRoot() || this.getParent() === null || this.isCheckList())
+		{
+			return 0;
+		}
+
+		let level = 1;
+		let parent = this.getParent();
+		while (parent !== null && !parent.isCheckList() && !parent.isTaskRoot())
+		{
+			level += 1;
+			parent = parent.getParent();
+		}
+
+		return level;
+	}
+
+	checkCanReorder(reorderContext = null)
+	{
+		if (this.isTaskRoot() || this.getParent() === null)
+		{
+			return false;
+		}
+
+		const rootNode = reorderContext?.rootNode || this.getRootNode();
+		const nodeSnapshot = reorderContext?.nodeSnapshots.get(this);
+		const checkList = reorderContext === null ? this.getCheckList() : nodeSnapshot?.checkList;
+		const lifecycleOwner = rootNode.lifecycleOwner;
+		if (
+			!rootNode.isTaskRoot()
+			|| !rootNode.containsNode(this, reorderContext)
+			|| checkList === null
+			|| checkList === undefined
+			|| this.disposed
+			|| rootNode.disposed
+			|| this.optionManager?.getCanDrag() !== true
+			|| this.checkCanDrag() !== true
+			|| this.checkCanUpdate() !== true
+			|| checkList.fields.getIsSelected() !== false
+			|| this.fields.getIsSelected() !== false
+			|| this.lifecycleOwner !== lifecycleOwner
+			|| (
+				lifecycleOwner !== null
+				&& (
+					lifecycleOwner.destroyed === true
+					|| typeof lifecycleOwner.getTreeStructure !== 'function'
+					|| lifecycleOwner.getTreeStructure() !== rootNode
+				)
+			)
+		)
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	checkCanMoveUp(reorderContext = null)
+	{
+		return this.checkCanMoveAfter(this.getPreviousVisibleSibling(reorderContext), reorderContext);
+	}
+
+	checkCanMoveAfter(item, reorderContext = null)
+	{
+		return this.checkCanReorder(reorderContext) && this.checkMoveTarget(item, 'top', reorderContext);
+	}
+
+	checkCanMoveDown(reorderContext = null)
+	{
+		return this.checkCanMoveBefore(this.getNextVisibleSibling(reorderContext), reorderContext);
+	}
+
+	checkCanMoveBefore(item, reorderContext = null)
+	{
+		return this.checkCanReorder(reorderContext) && this.checkMoveTarget(item, 'bottom', reorderContext);
+	}
+
+	checkCanIndent(reorderContext = null)
+	{
+		return this.checkCanIndentUnder(this.getPreviousVisibleSibling(reorderContext), reorderContext);
+	}
+
+	checkCanIndentUnder(item, reorderContext = null)
+	{
+		return this.checkCanReorder(reorderContext)
+			&& !this.isCheckList()
+			&& item !== null
+			&& !item.isCheckList()
+			&& this.checkChildTarget(item, 'bottom', reorderContext);
+	}
+
+	checkCanOutdent(reorderContext = null)
+	{
+		const item = this.getParent();
+
+		return this.checkCanReorder(reorderContext)
+			&& !this.isCheckList()
+			&& item !== null
+			&& !item.isTaskRoot()
+			&& !item.isCheckList()
+			&& this.checkMoveTarget(item, 'bottom', reorderContext);
+	}
+
+	checkCanMoveToCheckList(checkList, reorderContext = null)
+	{
+		if (
+			!this.checkCanReorder(reorderContext)
+			|| this.isCheckList()
+			|| !(checkList instanceof CheckListItem)
+		)
+		{
+			return false;
+		}
+
+		const rootNode = reorderContext?.rootNode || this.getRootNode();
+		const rootSnapshot = reorderContext?.childSnapshots.get(rootNode);
+		const nodeSnapshot = reorderContext?.nodeSnapshots.get(this);
+		const checkListInRoot = reorderContext === null
+			? rootNode.getDescendants().includes(checkList)
+			: rootSnapshot?.descendantPositions.has(checkList) === true;
+		const checkListHasSameRoot = reorderContext === null
+			? checkList.getRootNode() === rootNode
+			: reorderContext.nodeSnapshots.has(checkList);
+
+		return checkList.getParent() === rootNode
+			&& checkListInRoot
+			&& checkList.isCheckList()
+			&& checkList.disposed === false
+			&& checkList.lifecycleOwner === rootNode.lifecycleOwner
+			&& checkListHasSameRoot
+			&& checkList !== (reorderContext === null ? this.getCheckList() : nodeSnapshot?.checkList)
+			&& this.checkChildTarget(checkList, 'bottom', reorderContext);
+	}
+
+	checkCanMoveToNewCheckList(reorderContext = null)
+	{
+		const rootNode = reorderContext?.rootNode || this.getRootNode();
+
+		return this.checkCanReorder(reorderContext)
+			&& !this.isCheckList()
+			&& rootNode.checkCanAdd() === true
+			&& rootNode.moveToNewCheckListPromise === null;
+	}
+
+	getReorderState(reorderContext = null)
+	{
+		const getNodeState = (item) => {
+			if (item === null)
+			{
+				return null;
+			}
+
+			const isCheckList = item.getParent() !== null && item.isCheckList();
+			const title = isCheckList
+				? CheckListItem.getDefaultCheckListTitle(item.fields.getTitle())
+				: item.fields.getTitle();
+
+			return {
+				nodeId: item.getNodeId(),
+				title: Text.decode(title),
+			};
+		};
+		const siblings = this.getVisibleSiblings(reorderContext);
+		const position = reorderContext === null
+			? siblings.findIndex(item => item === this)
+			: reorderContext.childSnapshots.get(this.getParent())?.visiblePositions.get(this) ?? -1;
+		const previousSibling = position > 0 ? siblings[position - 1] : null;
+		const nextSibling = position !== -1 && position < siblings.length - 1
+			? siblings[position + 1]
+			: null
+		;
+		const rootNode = reorderContext?.rootNode || this.getRootNode();
+		const checklistDestinations = rootNode.isTaskRoot() && !this.isCheckList()
+			? (reorderContext?.checkLists || rootNode.getDescendants())
+				.filter(checkList => this.checkCanMoveToCheckList(checkList, reorderContext))
+				.map(checkList => getNodeState(checkList))
+			: [];
+		const sourceState = getNodeState(this);
+
+		return {
+			nodeId: sourceState.nodeId,
+			type: this.getParent() !== null && this.isCheckList() ? 'checklist' : 'item',
+			title: sourceState.title,
+			previousVisibleSibling: getNodeState(previousSibling),
+			nextVisibleSibling: getNodeState(nextSibling),
+			canMoveUp: this.checkCanMoveAfter(previousSibling, reorderContext),
+			canMoveDown: this.checkCanMoveBefore(nextSibling, reorderContext),
+			canIndent: this.checkCanIndentUnder(previousSibling, reorderContext),
+			canOutdent: this.checkCanOutdent(reorderContext),
+			checklistDestinations,
+			canCreateChecklist: this.checkCanMoveToNewCheckList(reorderContext),
+			position: position === -1 ? 0 : position + 1,
+			total: siblings.length,
+			level: this.getReorderLevel(reorderContext),
+		};
+	}
+
+	moveUp()
+	{
+		const item = this.getPreviousVisibleSibling();
+		if (!this.checkCanReorder() || !this.checkMoveTarget(item, 'top'))
+		{
+			return false;
+		}
+
+		return this.move(item, 'top', 'moveUp');
+	}
+
+	moveDown()
+	{
+		const item = this.getNextVisibleSibling();
+		if (!this.checkCanReorder() || !this.checkMoveTarget(item, 'bottom'))
+		{
+			return false;
+		}
+
+		return this.move(item, 'bottom', 'moveDown');
+	}
+
+	indent()
+	{
+		const item = this.getPreviousVisibleSibling();
+		if (
+			!this.checkCanReorder()
+			|| this.isCheckList()
+			|| item === null
+			|| item.isCheckList()
+			|| !this.checkChildTarget(item, 'bottom')
+		)
+		{
+			return false;
+		}
+
+		return this.makeChildOf(item, 'bottom', 'tabIn');
+	}
+
+	outdent()
+	{
+		const item = this.getParent();
+		if (
+			!this.checkCanReorder()
+			|| this.isCheckList()
+			|| item === null
+			|| item.isTaskRoot()
+			|| item.isCheckList()
+			|| !this.checkMoveTarget(item, 'bottom')
+		)
+		{
+			return false;
+		}
+
+		return this.move(item, 'bottom', 'tabOut');
+	}
+
+	moveToCheckList(checkList)
+	{
+		const rootNode = this.getRootNode();
+		const targetCheckList = rootNode.getDescendants().find(item => item === checkList) || null;
+		if (!this.checkCanMoveToCheckList(targetCheckList))
+		{
+			return false;
+		}
+
+		return this.makeChildOf(targetCheckList, 'bottom', 'moveToCheckList');
+	}
+
+	checkCanMoveSelectedItems()
+	{
+		const rootNode = this.getRootNode();
+		if (rootNode !== this)
+		{
+			return rootNode.checkCanMoveSelectedItems();
+		}
+
+		const selectedItems = [...this.getSelectedItems()];
+		const lifecycleOwner = this.lifecycleOwner;
+		if (
+			selectedItems.length === 0
+			|| this.disposed
+			|| !this.isTaskRoot()
+			|| this.optionManager?.getCanDrag() !== true
+			|| (
+				lifecycleOwner !== null
+				&& (
+					lifecycleOwner.destroyed === true
+					|| typeof lifecycleOwner.getTreeStructure !== 'function'
+					|| lifecycleOwner.getTreeStructure() !== this
+				)
+			)
+		)
+		{
+			return false;
+		}
+
+		const canMoveItems = selectedItems.every(item => (
+			item.getRootNode() === this
+			&& this.containsNode(item)
+			&& item.disposed === false
+			&& item.lifecycleOwner === lifecycleOwner
+			&& item.checkCanUpdate() === true
+			&& item.checkCanDrag() === true
+			&& item.fields.getIsSelected() === true
+			&& item.getCheckList().fields.getIsSelected() === true
+		));
+		return canMoveItems;
+	}
+
+	moveSelectedItemsToCheckList(checkList)
+	{
+		const rootNode = this.getRootNode();
+		if (rootNode !== this)
+		{
+			return rootNode.moveSelectedItemsToCheckList(checkList);
+		}
+
+		const result = { changed: false, count: 0, focusNode: null };
+		const selectedItems = [...this.getSelectedItems()];
+		const lifecycleOwner = this.lifecycleOwner;
+		if (!this.checkCanMoveSelectedItems())
+		{
+			return result;
+		}
+
+		const currentSelectedItems = [...this.getSelectedItems()];
+		if (
+			currentSelectedItems.length !== selectedItems.length
+			|| currentSelectedItems.some((item, index) => item !== selectedItems[index])
+			|| !(checkList instanceof CheckListItem)
+			|| checkList.getParent() !== this
+			|| !this.getDescendants().includes(checkList)
+			|| !checkList.isCheckList()
+			|| checkList.disposed
+			|| checkList.lifecycleOwner !== lifecycleOwner
+		)
+		{
+			return result;
+		}
+
+		const sourceCheckLists = new Map(selectedItems.map(item => [item, item.getCheckList()]));
+		const movableItems = new Set(selectedItems.filter(item => (
+			sourceCheckLists.get(item) !== checkList
+			&& item.checkChildTarget(checkList, 'bottom')
+		)));
+		const countedItems = new Set();
+		let hasDirectMutation = false;
+		if (movableItems.size === 0)
+		{
+			return result;
+		}
+
+		selectedItems.forEach((item) => {
+			const sourceCheckList = sourceCheckLists.get(item);
+			if (
+				sourceCheckList === checkList
+				|| this.disposed
+				|| !this.isTaskRoot()
+				|| this.optionManager?.getCanDrag() !== true
+				|| item.disposed
+				|| checkList.disposed
+				|| item.getRootNode() !== this
+				|| !this.containsNode(item)
+				|| item.lifecycleOwner !== lifecycleOwner
+				|| checkList.lifecycleOwner !== lifecycleOwner
+				|| item.checkCanUpdate() !== true
+				|| item.checkCanDrag() !== true
+				|| item.fields.getIsSelected() !== true
+				|| (
+					lifecycleOwner !== null
+					&& (
+						lifecycleOwner.destroyed === true
+						|| typeof lifecycleOwner.getTreeStructure !== 'function'
+						|| lifecycleOwner.getTreeStructure() !== this
+					)
+				)
+			)
+			{
+				return;
+			}
+
+			const currentCheckList = item.getCheckList();
+			if (
+				currentCheckList === checkList
+				|| currentCheckList.fields.getIsSelected() !== true
+			)
+			{
+				return;
+			}
+
+			if (
+				!movableItems.has(item)
+				|| !item.checkChildTarget(checkList, 'bottom')
+				|| item.makeChildOf(checkList, 'bottom', 'moveToCheckList') !== true
+			)
+			{
+				return;
+			}
+
+			hasDirectMutation = true;
+		});
+
+		if (hasDirectMutation)
+		{
+			selectedItems.forEach((item) => {
+				if (
+					sourceCheckLists.get(item) !== checkList
+					&& movableItems.has(item)
+					&& !this.disposed
+					&& this.isTaskRoot()
+					&& !item.disposed
+					&& !checkList.disposed
+					&& item.getRootNode() === this
+					&& this.containsNode(item)
+					&& item.lifecycleOwner === lifecycleOwner
+					&& checkList.lifecycleOwner === lifecycleOwner
+					&& checkList.getParent() === this
+					&& this.getDescendants().includes(checkList)
+					&& item.getCheckList() === checkList
+					&& (
+						lifecycleOwner === null
+						|| (
+							lifecycleOwner.destroyed !== true
+							&& typeof lifecycleOwner.getTreeStructure === 'function'
+							&& lifecycleOwner.getTreeStructure() === this
+						)
+					)
+				)
+				{
+					countedItems.add(item);
+				}
+			});
+			result.count = countedItems.size;
+			result.changed = result.count > 0;
+			result.focusNode = selectedItems.find(item => countedItems.has(item)) || null;
+		}
+
+		if (result.changed)
+		{
+			selectedItems.forEach(item => item.unselectAll());
+			this.updateMoveTriggerStates();
+			if (!this.checkSelectedItems())
+			{
+				this.hideEditorPanel('selection-empty');
+			}
+		}
+
+		return result;
+	}
+
+	move(item, position = 'bottom', action = 'move')
+	{
+		if (!this.checkMoveTarget(item, position))
+		{
+			return false;
 		}
 
 		const oldParent = this.getParent();
@@ -2170,11 +4580,18 @@ class CheckListItem extends CompositeTreeItem
 		this.handleCheckListIsEmpty();
 		this.handleTaskOptions();
 
-		EventEmitter.emit('BX.Tasks.CheckListItem:CheckListChanged', { action });
+		this.emitCheckListChanged(action);
+
+		return true;
 	}
 
 	makeChildOf(item, position = 'bottom', action = 'makeChildOf')
 	{
+		if (!this.checkChildTarget(item, position))
+		{
+			return false;
+		}
+
 		if (item.getDescendantsCount() > 0)
 		{
 			const borderItems = {
@@ -2182,56 +4599,78 @@ class CheckListItem extends CompositeTreeItem
 				bottom: item.getLastDescendant(),
 			};
 
-			this.move(borderItems[position], position, action);
+			return this.move(borderItems[position], position, action);
 		}
-		else
-		{
-			const oldParent = this.getParent();
-			const newParent = item;
 
-			oldParent.remove(this);
-			newParent.add(this);
+		const oldParent = this.getParent();
+		const newParent = item;
 
-			CheckListItem.updateParents(oldParent, newParent);
+		oldParent.remove(this);
+		newParent.add(this);
 
-			Dom.append(this.container, newParent.getSubItemsContainer());
-			Dom.addClass(this.container, 'mobile-task-checklist-item-wrapper-animate');
+		CheckListItem.updateParents(oldParent, newParent);
 
-			this.handleCheckListIsEmpty();
-			this.handleTaskOptions();
+		Dom.append(this.container, newParent.getSubItemsContainer());
+		Dom.addClass(this.container, 'mobile-task-checklist-item-wrapper-animate');
 
-			EventEmitter.emit('BX.Tasks.CheckListItem:CheckListChanged', { action });
-		}
+		this.handleCheckListIsEmpty();
+		this.handleTaskOptions();
+
+		this.emitCheckListChanged(action);
+
+		return true;
+	}
+
+	checkCanTabIn()
+	{
+		return !this.isTaskRoot() && !this.isCheckList() && !this.isFirstDescendant();
+	}
+
+	checkCanTabOut()
+	{
+		return !this.isTaskRoot() && !this.isCheckList() && !this.getParent().isCheckList();
 	}
 
 	tabIn()
 	{
-		if (!this.isFirstDescendant())
+		if (this.checkCanTabIn())
 		{
 			this.makeChildOf(this.getLeftSibling(), 'bottom', 'tabIn');
 		}
 	}
 
-	onTabInClick()
+	onTabInClick(e)
 	{
+		const panelAction = e?.currentTarget?.hasAttribute('data-checklist-panel-action');
 		if (this.checkSelectedItems())
 		{
-			this.runForEachSelectedItem((selectedItem) => {
-				selectedItem.tabIn();
-			});
+			if (this.getRootNode().checkCanMoveSelectedItems())
+			{
+				this.runForEachSelectedItem((selectedItem) => {
+					selectedItem.tabIn();
+				});
+			}
+			this.getRootNode().refreshEditorPanel();
 
 			return;
 		}
 
-		this.tabIn();
-		this.retrieveFocus();
+		this.indent();
+		if (panelAction)
+		{
+			this.getRootNode().refreshEditorPanel();
+		}
+		else
+		{
+			this.retrieveFocus();
+		}
 	}
 
 	tabOut()
 	{
 		const parent = this.getParent();
 
-		if (parent.isCheckList())
+		if (!this.checkCanTabOut())
 		{
 			return;
 		}
@@ -2239,19 +4678,31 @@ class CheckListItem extends CompositeTreeItem
 		this.move(parent, 'bottom', 'tabOut');
 	}
 
-	onTabOutClick()
+	onTabOutClick(e)
 	{
+		const panelAction = e?.currentTarget?.hasAttribute('data-checklist-panel-action');
 		if (this.checkSelectedItems())
 		{
-			this.runForEachSelectedItem((selectedItem) => {
-				selectedItem.tabOut();
-			}, true);
+			if (this.getRootNode().checkCanMoveSelectedItems())
+			{
+				this.runForEachSelectedItem((selectedItem) => {
+					selectedItem.tabOut();
+				}, true);
+			}
+			this.getRootNode().refreshEditorPanel();
 
 			return;
 		}
 
-		this.tabOut();
-		this.retrieveFocus();
+		this.outdent();
+		if (panelAction)
+		{
+			this.getRootNode().refreshEditorPanel();
+		}
+		else
+		{
+			this.retrieveFocus();
+		}
 	}
 
 	addCheckListItem(item = null, dependsOn = null, position = 'after')
@@ -2295,6 +4746,7 @@ class CheckListItem extends CompositeTreeItem
 
 			this.updateCounts();
 			this.updateIndexes();
+			this.getRootNode().updateMoveTriggerStates();
 
 			if (!this.isTaskRoot())
 			{
@@ -2307,21 +4759,25 @@ class CheckListItem extends CompositeTreeItem
 				}
 			}
 
-			setTimeout(() => {
+			this.scheduleRuntimeTimeout(() => {
 				newCheckListItemLayout.style.height = `${newCheckListItemLayout.scrollHeight}px`;
 				newCheckListItemLayout.style.opacity = 1;
 			}, 1);
 
-			setTimeout(() => {
+			this.scheduleRuntimeTimeout(() => {
 				newCheckListItemLayout.style.overflow = '';
 				newCheckListItemLayout.style.height = '';
 				newCheckListItemLayout.style.opacity = '';
 
 				Dom.removeClass(newCheckListItemLayout, this.showClass);
+				this.getRootNode().updateMoveTriggerStates();
 
 				if (!this.isTaskRoot() && !itemGet && newCheckListItem.input !== null)
 				{
-					this.class.smoothScroll(newCheckListItem.getContainer());
+					this.class.smoothScroll(
+						newCheckListItem.getContainer(),
+						(callback, delay) => newCheckListItem.scheduleRuntimeTimeout(callback, delay),
+					);
 				}
 
 				resolve(newCheckListItem);
@@ -2485,6 +4941,10 @@ class CheckListItem extends CompositeTreeItem
 					<div class="tasks-checklist-item-attachment-file-remove"
 						 onclick="${this.onDeleteAttachmentClick.bind(this, fileId)}"></div>
 				`;
+				deleteButton.setAttribute(
+					'data-testid',
+					`tasks-checklist-attachment-remove-${this.getNodeId()}-${fileId}`,
+				);
 				const has = Object.prototype.hasOwnProperty;
 
 				if (!has.call(stableAttachments, fileId))
@@ -2569,7 +5029,7 @@ class CheckListItem extends CompositeTreeItem
 			`;
 		}
 
-		return Tag.render`
+		const attachmentLayout = Tag.render`
 			<div class="tasks-checklist-item-attachment-file" id="disk-attach-${id}" data-bx-id="${id}">
 				${img}
 				<div class="tasks-checklist-item-attachment-file-name">
@@ -2580,6 +5040,12 @@ class CheckListItem extends CompositeTreeItem
 				</div>
 			</div>
 		`;
+		attachmentLayout
+			.querySelector('.tasks-checklist-item-attachment-file-remove')
+			.setAttribute('data-testid', `tasks-checklist-attachment-remove-${this.getNodeId()}-${id}`)
+		;
+
+		return attachmentLayout;
 	}
 
 	onAttachmentsLoaderMenuItemClick()
@@ -2593,10 +5059,13 @@ class CheckListItem extends CompositeTreeItem
 	getAttachmentsLoaderLayout()
 	{
 		const nodeId = this.getNodeId();
+		const diskUploadMenuUID = this.getDiskUploadMenuUID();
 		const { prefix } = this.optionManager;
-		const filesChooser = Tag.render`
-			<div id="files_chooser">
-				<div id="diskuf-selectdialog-${nodeId}" class="diskuf-files-entity diskuf-selectdialog bx-disk">
+		const ownerGlobal = this.getOwnerGlobal();
+		const renderInOwnerDocument = ownerGlobal.Tag.render;
+		const filesChooser = renderInOwnerDocument`
+			<div id="files_chooser" data-testid="tasks-checklist-attachment-sources">
+				<div id="diskuf-selectdialog-${diskUploadMenuUID}" class="diskuf-files-entity diskuf-selectdialog bx-disk">
 					<div class="diskuf-files-block tasks-checklist-loader-files">
 						<div class="diskuf-placeholder">
 							<table class="files-list">
@@ -2606,7 +5075,7 @@ class CheckListItem extends CompositeTreeItem
 					</div>
 					<div class="diskuf-extended" style="display: block">
 						<input type="hidden" name="${prefix}[${nodeId}][UF_CHECKLIST_FILES][]" value=""/>
-						<div class="diskuf-extended-item">
+						<div class="diskuf-extended-item" data-testid="tasks-checklist-attachment-source-computer">
 							<label for="file_loader_${nodeId}" onclick="${this.onAttachmentsLoaderMenuItemClick.bind(
 			this)}">
 								${Loc.getMessage('TASKS_CHECKLIST_FILES_LOADER_POPUP_FROM_COMPUTER')}
@@ -2614,12 +5083,14 @@ class CheckListItem extends CompositeTreeItem
 							<input class="diskuf-fileUploader" id="file_loader_${nodeId}" type="file"
 								   multiple="multiple" size="1" style="display: none"/>
 						</div>
-						<div class="diskuf-extended-item" onclick="${this.onAttachmentsLoaderMenuItemClick.bind(this)}">
+						<div class="diskuf-extended-item" data-testid="tasks-checklist-attachment-source-disk"
+							 onclick="${this.onAttachmentsLoaderMenuItemClick.bind(this)}">
 							<span class="diskuf-selector-link">
 								${Loc.getMessage('TASKS_CHECKLIST_FILES_LOADER_POPUP_FROM_B24')}
 							</span>
 						</div>
-						<div class="diskuf-extended-item" onclick="${this.onAttachmentsLoaderMenuItemClick.bind(this)}">
+						<div class="diskuf-extended-item" data-testid="tasks-checklist-attachment-source-cloud"
+							 onclick="${this.onAttachmentsLoaderMenuItemClick.bind(this)}">
 							<span class="diskuf-selector-link-cloud" data-bx-doc-handler="gdrive">
 								<span>${Loc.getMessage('TASKS_CHECKLIST_FILES_LOADER_POPUP_FROM_CLOUD')}</span>
 							</span>
@@ -2629,12 +5100,43 @@ class CheckListItem extends CompositeTreeItem
 			</div>
 		`;
 
-		BX.addCustomEvent(filesChooser, 'OnFileUploadSuccess', this.OnFileUploadSuccess.bind(this));
-		BX.addCustomEvent(filesChooser, 'DiskDLoadFormControllerInit', (uf) => {
-			uf._onUploadProgress = this.onUploadProgress.bind(this);
-		});
+		this.releaseAttachmentsLoaderEvents();
+		this.attachmentsLoaderEventNode = filesChooser;
+		this.attachmentsLoaderEventGlobal = ownerGlobal;
+		this.attachmentsLoaderEventHandlers = {
+			uploadSuccess: this.OnFileUploadSuccess.bind(this),
+			controllerInit: (uf) => {
+				uf._onUploadProgress = this.onUploadProgress.bind(this);
+			},
+		};
+		ownerGlobal.addCustomEvent(
+			filesChooser,
+			'OnFileUploadSuccess',
+			this.attachmentsLoaderEventHandlers.uploadSuccess,
+		);
+		ownerGlobal.addCustomEvent(
+			filesChooser,
+			'DiskDLoadFormControllerInit',
+			this.attachmentsLoaderEventHandlers.controllerInit,
+		);
 
 		return filesChooser;
+	}
+
+	releaseAttachmentsLoaderEvents()
+	{
+		const node = this.attachmentsLoaderEventNode;
+		const handlers = this.attachmentsLoaderEventHandlers;
+		const globalObject = this.attachmentsLoaderEventGlobal;
+		if (node && handlers && typeof globalObject?.removeCustomEvent === 'function')
+		{
+			globalObject.removeCustomEvent(node, 'OnFileUploadSuccess', handlers.uploadSuccess);
+			globalObject.removeCustomEvent(node, 'DiskDLoadFormControllerInit', handlers.controllerInit);
+		}
+
+		this.attachmentsLoaderEventNode = null;
+		this.attachmentsLoaderEventGlobal = null;
+		this.attachmentsLoaderEventHandlers = null;
 	}
 
 	onUploadProgress(item, progress)
@@ -2733,7 +5235,7 @@ class CheckListItem extends CompositeTreeItem
 			}
 		}
 
-		EventEmitter.emit('BX.Tasks.CheckListItem:CheckListChanged', { action: 'fileUpload' });
+		this.emitCheckListChanged('fileUpload');
 	}
 
 	getTaskRootLayout(children)
@@ -2763,7 +5265,10 @@ class CheckListItem extends CompositeTreeItem
 			`,
 			groupButton: '',
 			dndButton: Tag.render`<div class="tasks-checklist-wrapper-dragndrop"></div>`,
+			moveButton: this.createMoveTrigger(),
 		};
+		layouts.dndButton.setAttribute('aria-hidden', 'true');
+		layouts.completeAllButton.setAttribute('data-testid', `tasks-checklist-complete-all-${nodeId}`);
 
 		if (this.checkCanAdd())
 		{
@@ -2778,6 +5283,8 @@ class CheckListItem extends CompositeTreeItem
 				</div>
 			`;
 
+			addButtonLayout.setAttribute('data-testid', `tasks-checklist-item-add-${nodeId}`);
+			groupButton.setAttribute('data-testid', `tasks-checklist-group-${nodeId}`);
 			Dom.append(addButtonLayout, layouts.listActionsPanel);
 			layouts.groupButton = groupButton;
 		}
@@ -2789,6 +5296,7 @@ class CheckListItem extends CompositeTreeItem
 					${Loc.getMessage('TASKS_CHECKLIST_DELETE_CHECKLIST')}
 				</a>
 			`;
+			removeButtonLayout.setAttribute('data-testid', `tasks-checklist-remove-${nodeId}`);
 			Dom.append(removeButtonLayout, layouts.listActionsPanel);
 		}
 
@@ -2829,6 +5337,7 @@ class CheckListItem extends CompositeTreeItem
 						</div>
 					</div>
 					<div class="tasks-checklist-header-actions">
+						${layouts.moveButton}
 						${layouts.completeAllButton}
 						${layouts.groupButton}
 						<div class="tasks-checklist-action-collapse-btn collapsed" onclick="${this.onCollapseButtonClick.bind(
@@ -2844,6 +5353,20 @@ class CheckListItem extends CompositeTreeItem
 			</div>
 		`;
 
+		this.container.setAttribute('data-testid', `tasks-checklist-root-${nodeId}`);
+		this.container
+			.querySelector('.tasks-checklist-header-wrapper .tasks-checklist-header-name-edit-btn')
+			.setAttribute('data-testid', `tasks-checklist-title-${nodeId}`)
+		;
+		this.container
+			.querySelector('.tasks-checklist-header-actions .tasks-checklist-action-collapse-btn')
+			.setAttribute('data-testid', `tasks-checklist-collapse-${nodeId}`)
+		;
+		this.container
+			.querySelector(':scope > .tasks-checklist-items-wrapper > .tasks-checklist-items-list')
+			.setAttribute('data-testid', `tasks-checklist-items-${nodeId}`)
+		;
+
 		return this.container;
 	}
 
@@ -2853,8 +5376,11 @@ class CheckListItem extends CompositeTreeItem
 		const layouts = {
 			deleteButton: Tag.render`<button class="tasks-checklist-item-remove" onclick="${this.onDeleteClick.bind(this)}"></button>`,
 			dndButton: Tag.render`<div class="tasks-checklist-item-dragndrop"></div>`,
+			moveButton: this.createMoveTrigger(),
 			attachments: this.getAttachmentsLayout(),
 		};
+		layouts.dndButton.setAttribute('aria-hidden', 'true');
+		layouts.deleteButton.setAttribute('data-testid', `tasks-checklist-item-remove-${nodeId}`);
 
 		if (!this.checkCanRemove())
 		{
@@ -2886,7 +5412,8 @@ class CheckListItem extends CompositeTreeItem
 						<div class="tasks-checklist-item-flag">
 							<label class="tasks-checklist-item-flag-element" onclick="${this.onCompleteButtonClick.bind(
 			this)}">
-								<span class="tasks-checklist-item-flag-sub-checklist-progress" id="progress_${nodeId}">
+								<span class="tasks-checklist-item-flag-sub-checklist-progress" id="progress_${nodeId}"
+									  aria-hidden="true">
 									${this.progress.getContainer()}
 								</span>
 								<span class="tasks-checklist-item-flag-element-decorate"></span>
@@ -2901,6 +5428,7 @@ class CheckListItem extends CompositeTreeItem
 						</div>
 					</div>
 					<div class="tasks-checklist-item-additional-block">
+						${layouts.moveButton}
 						${layouts.deleteButton}
 					</div>
 					<div class="tasks-checklist-item-actions-block">
@@ -2918,6 +5446,20 @@ class CheckListItem extends CompositeTreeItem
 				</div>
 			</div>
 		`;
+
+		this.container.setAttribute('data-testid', `tasks-checklist-item-${nodeId}`);
+		this.container
+			.querySelector(':scope > .tasks-checklist-item-inner .tasks-checklist-item-flag-element-decorate')
+			.setAttribute('data-testid', `tasks-checklist-item-complete-${nodeId}`)
+		;
+		this.container
+			.querySelector(':scope > .tasks-checklist-item-inner .tasks-checklist-item-number')
+			.setAttribute('data-testid', `tasks-checklist-item-title-${nodeId}`)
+		;
+		this.container
+			.querySelector(':scope > .tasks-checklist-item-inner .tasks-checklist-item-group-checkbox')
+			.setAttribute('data-testid', `tasks-checklist-item-select-${nodeId}`)
+		;
 
 		return this.container;
 	}
@@ -3878,4 +6420,10 @@ class MobileCheckListItem extends CheckListItem
 	}
 }
 
-export { CheckListItem, MobileCheckListItem };
+export {
+	CheckListEditorPanel,
+	CheckListItem,
+	CheckListMoveMenu,
+	MobileCheckListItem,
+	getCheckListMovePopupId,
+};

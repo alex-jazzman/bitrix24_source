@@ -81,7 +81,7 @@ export class LinkUrl extends Text
 		this.allowedTypes = Type.isArray(data.allowedTypes) ? data.allowedTypes : [LinkUrl.TYPE_BLOCK, LinkUrl.TYPE_PAGE];
 		if (this.allowedTypes.length === 1)
 		{
-			this.constantType = this.allowedTypes[0];
+			this.constantType = this.getConstantType(this.allowedTypes[0], data.detailPageMode);
 			this.constantTypeData = data.typeData;
 		}
 		this.allowedCatalogEntityTypes = Type.isArray(data.allowedCatalogEntityTypes) ? data.allowedCatalogEntityTypes : null;
@@ -191,6 +191,16 @@ export class LinkUrl extends Text
 		{
 			Dom.addClass(this.gridLeftCell, "grid-disallow");
 		}
+	}
+
+	getConstantType(allowedType, detailPageMode)
+	{
+		if (detailPageMode === true && allowedType === LinkUrl.TYPE_HREF_PAGE)
+		{
+			return LinkUrl.TYPE_PAGE;
+		}
+
+		return allowedType;
 	}
 
 	/**
@@ -922,7 +932,7 @@ export class LinkUrl extends Text
 					},
 				];
 			}
-			if (this.constantType === LinkUrl.TYPE_PAGE)
+			if (this.constantType === LinkUrl.TYPE_PAGE && !this.detailPageMode)
 			{
 				setItems = [
 					{

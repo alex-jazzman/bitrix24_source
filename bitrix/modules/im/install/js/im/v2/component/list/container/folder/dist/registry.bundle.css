@@ -18,6 +18,7 @@
 
 .bx-im-list-container-folder__search-input_container {
 	flex-grow: 1;
+	min-width: var(--im-messenger__search-input_min-width);
 	margin-right: 8px;
 }
 
@@ -60,6 +61,7 @@
 
 .bx-im-list-container-folder-all__search-input_container {
 	flex-grow: 1;
+	min-width: var(--im-messenger__search-input_min-width);
 	margin-right: var(--ui-space-inline-xs);
 }
 

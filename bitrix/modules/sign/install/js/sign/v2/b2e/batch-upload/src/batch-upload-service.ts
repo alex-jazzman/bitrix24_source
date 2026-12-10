@@ -1,4 +1,4 @@
-import { Runtime } from 'main.core';
+import { Runtime, Text } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { Uploader, UploaderEvent, type UploaderFile } from 'ui.uploader.core';
 
@@ -12,12 +12,14 @@ import {
 	BatchFileStatus,
 	type BatchFileItem,
 	type BatchFileStatusType,
+	type BatchSelectionFile,
 	type BatchUploadServiceOptions,
 	type ServerBatchItem,
 } from './types';
 
 const UPLOAD_CONTROLLER = 'sign.upload.blankUploadController';
 const DEFAULT_ACCEPTED_FILE_TYPES = ['.pdf', '.doc', '.docx', '.rtf', '.odt'];
+const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png']);
 const DEFAULT_MAX_FILE_SIZE = 50 * 1024 * 1024;
 const PROGRESS_EMIT_INTERVAL = 100;
 // no document exists for a file in one of these statuses yet
@@ -39,19 +41,26 @@ export class BatchUploadService extends EventEmitter
 		itemsChange: 'itemsChange',
 		allUploaded: 'allUploaded',
 		rejected: 'rejected',
+		documentRetryRequested: 'documentRetryRequested',
 	});
 
 	#uploader: Uploader;
 	#limitTotal: number;
 	#resolveLimitLeft: (() => number) | null;
+	#autoDetectType: boolean;
+	#isDestroyed: boolean = false;
+	#selectionFiles: Map<string, BatchSelectionFile> = new Map();
+	#documentIdsByFile: Map<string, number> = new Map();
+	#addedSelectionId: string | null = null;
+	#addedPosition: number | null = null;
+	#lastPosition: number = 0;
 	#items: Map<string, BatchFileItem> = new Map();
 	#serverFileIds: Map<string, string> = new Map();
 	// Files whose uploaded token is spent: a document exists for them, or the server answered the
 	// commit that carried them. Such a file never goes into a commit again - its token is gone
 	// together with its blank, so a second commit of it could only fail.
 	#spentIds: Set<string> = new Set();
-	// The server takes the placeholder mode for the whole call, so it is kept per file and a commit
-	// carries the files of one mode only.
+	// Legacy calls keep one placeholder mode per request.
 	#hasPlaceholdersById: Map<string, boolean> = new Map();
 	// mode of the selection being added: addFiles() of the uploader gives every file of it an id
 	#addedHasPlaceholders: boolean = false;
@@ -72,11 +81,16 @@ export class BatchUploadService extends EventEmitter
 		this.setEventNamespace('BX.Sign.V2.B2e.BatchUploadService');
 
 		this.#limitTotal = options.limitTotal;
+		this.#autoDetectType = options.autoDetectType === true;
 		this.#resolveLimitLeft = options.resolveLimitLeft ?? null;
 		this.#uploader = new Uploader({
 			id: 'sign-b2e-batch-upload',
 			controller: UPLOAD_CONTROLLER,
-			acceptedFileTypes: options.acceptedFileTypes ?? DEFAULT_ACCEPTED_FILE_TYPES,
+			acceptedFileTypes: options.acceptedFileTypes ?? (
+				this.#autoDetectType
+					? [...DEFAULT_ACCEPTED_FILE_TYPES, '.jpg', '.jpeg', '.png']
+					: DEFAULT_ACCEPTED_FILE_TYPES
+			),
 			multiple: true,
 			autoUpload: true,
 			maxFileSize: options.maxFileSize ?? DEFAULT_MAX_FILE_SIZE,
@@ -91,19 +105,48 @@ export class BatchUploadService extends EventEmitter
 		});
 	}
 
-	/**
-	 * Adds a batch already filtered by selection composition and slices it by the remaining limit.
-	 * The placeholder mode belongs to the selection: the tile the files came from decides it, and
-	 * several selections with different modes may live in one batch.
-	 */
-	addFiles(files: File[], limitLeft: number, hasPlaceholders: boolean = false): void
+	/** One call contains the entire confirmed selection, before any file starts uploading. */
+	addFiles(
+		files: File[],
+		limitLeft: number,
+		hasPlaceholders: boolean = false,
+		selectionId: string = Text.getRandom(),
+	): void
 	{
-		const accepted = files.slice(0, Math.max(limitLeft, 0));
-		const rejected = files.slice(Math.max(limitLeft, 0));
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
+		const accepted: File[] = [];
+		const rejected: File[] = [];
+		let placesLeft = Math.max(limitLeft, 0);
+		let acceptsImages: boolean | null = null;
+		files.forEach((file: File) => {
+			const isImage = this.#autoDetectType && this.#isImage(file.name);
+			if (isImage && acceptsImages !== null)
+			{
+				(acceptsImages ? accepted : rejected).push(file);
+
+				return;
+			}
+
+			const fits = placesLeft > 0;
+			(fits ? accepted : rejected).push(file);
+			if (fits)
+			{
+				placesLeft--;
+			}
+
+			if (isImage)
+			{
+				acceptsImages = fits;
+			}
+		});
 
 		if (accepted.length > 0)
 		{
-			this.#addToUploader(accepted, hasPlaceholders);
+			this.#addToUploader(accepted, hasPlaceholders, selectionId);
 		}
 
 		if (rejected.length > 0)
@@ -116,6 +159,16 @@ export class BatchUploadService extends EventEmitter
 
 	removeFile(id: string): void
 	{
+		const item = this.#items.get(id);
+		if (
+			this.#isDestroyed
+			|| item?.status === BatchFileStatus.committing
+			|| item?.errorCode === DOCUMENT_ADD_FAILED_ERROR_CODE
+		)
+		{
+			return;
+		}
+
 		const file = this.#uploader.getFile(id);
 		if (file !== null)
 		{
@@ -124,6 +177,10 @@ export class BatchUploadService extends EventEmitter
 
 		this.#deleteItem(id);
 		this.#emitItemsChange();
+		if (this.#autoDetectType)
+		{
+			this.#onUploadComplete();
+		}
 	}
 
 	/**
@@ -135,6 +192,48 @@ export class BatchUploadService extends EventEmitter
 	 */
 	retryFile(id: string): void
 	{
+		if (
+			this.#isDestroyed
+			|| (this.#autoDetectType && this.#items.get(id)?.status !== BatchFileStatus.error)
+		)
+		{
+			return;
+		}
+
+		const selection = this.#selectionFiles.get(id);
+		if (this.#autoDetectType && this.#hasCreatedDocument(id))
+		{
+			const documentId = this.#documentIdsByFile.get(id);
+			if (documentId !== undefined && this.#items.get(id)?.errorCode === DOCUMENT_ADD_FAILED_ERROR_CODE)
+			{
+				this.emit(BatchUploadService.events.documentRetryRequested, { documentId });
+			}
+
+			return;
+		}
+
+		const imageIds = selection?.isImage ? this.#getSelectionImageIds(selection.selectionId) : [];
+		const hasReservedPlace = imageIds.some((imageId: string) => {
+			const item = this.#items.get(imageId);
+
+			return item !== undefined && PENDING_STATUSES.has(item.status);
+		});
+		if (this.#resolveLimitLeft !== null && this.#resolveLimitLeft() <= 0 && !hasReservedPlace)
+		{
+			this.#failByLimit(id);
+
+			return;
+		}
+
+		const retryIds = imageIds.length > 0
+			? imageIds.filter((imageId: string) => this.#items.get(imageId)?.status === BatchFileStatus.error)
+			: [id]
+		;
+		retryIds.forEach((retryId: string) => this.#retryFile(retryId));
+	}
+
+	#retryFile(id: string): void
+	{
 		const file = this.#uploader.getFile(id);
 		const binary = file === null ? null : file.getBinary();
 		if (file === null || binary === null)
@@ -142,22 +241,24 @@ export class BatchUploadService extends EventEmitter
 			return;
 		}
 
-		if (this.#resolveLimitLeft !== null && this.#resolveLimitLeft() <= 0)
-		{
-			this.#failByLimit(id);
-
-			return;
-		}
-
 		const hasPlaceholders = this.#hasPlaceholders(id);
+		const selection = this.#selectionFiles.get(id);
 		this.#uploader.removeFile(file, { removeFromServer: false });
 		this.#deleteItem(id);
-		this.#addToUploader([binary], hasPlaceholders);
+		this.#addToUploader([binary], hasPlaceholders, selection?.selectionId, selection?.position);
 	}
 
 	getItems(): BatchFileItem[]
 	{
-		return [...this.#items.values()];
+		const items = [...this.#items.values()];
+		if (this.#autoDetectType)
+		{
+			items.sort((left: BatchFileItem, right: BatchFileItem) => {
+				return this.#selectionFiles.get(left.id)!.position - this.#selectionFiles.get(right.id)!.position;
+			});
+		}
+
+		return items;
 	}
 
 	/**
@@ -177,6 +278,11 @@ export class BatchUploadService extends EventEmitter
 	 */
 	applyServerItems(serverItems: ServerBatchItem[]): void
 	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
 		const outcomeByServerFileId: Map<string, ServerBatchItem> = new Map();
 		serverItems.forEach((serverItem: ServerBatchItem) => {
 			outcomeByServerFileId.set(String(serverItem.fileId), serverItem);
@@ -188,6 +294,12 @@ export class BatchUploadService extends EventEmitter
 			if (!outcome)
 			{
 				return;
+			}
+
+			this.#spentIds.add(id);
+			if (outcome.success && outcome.documentId !== null)
+			{
+				this.#documentIdsByFile.set(id, outcome.documentId);
 			}
 
 			this.#setItem({
@@ -237,6 +349,11 @@ export class BatchUploadService extends EventEmitter
 	 */
 	applyCommitFailure(): void
 	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
 		[...this.#spentIds].forEach((id: string) => {
 			const item = this.#items.get(id);
 			if (item === undefined || item.status !== BatchFileStatus.committing)
@@ -264,6 +381,11 @@ export class BatchUploadService extends EventEmitter
 	 */
 	applyDocumentFailure(serverFileIds: string[]): void
 	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
 		const failedIds: Set<string> = new Set(serverFileIds.map((fileId: string) => String(fileId)));
 		let hasFailed = false;
 		this.#items.forEach((item: BatchFileItem, id: string) => {
@@ -288,18 +410,60 @@ export class BatchUploadService extends EventEmitter
 		}
 	}
 
-	/**
-	 * Files of the batch no document exists for yet: a file stops being pending exactly when the
-	 * server answers for it, so these files still hold their place in the document limit.
-	 */
-	getPendingCount(): number
+	applyDocumentSuccess(documentId: number): void
 	{
-		return this.getItems().filter((item: BatchFileItem) => PENDING_STATUSES.has(item.status)).length;
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
+		this.#items.forEach((item: BatchFileItem, id: string) => {
+			if (this.#documentIdsByFile.get(id) === documentId)
+			{
+				this.#setItem({ ...item, status: BatchFileStatus.done, progress: 100, errorMessage: null, errorCode: null });
+			}
+		});
+		this.#emitItemsChange();
 	}
 
-	hasPending(): boolean
+	/** Automatic image selections reserve one document place, including files still being prepared. */
+	getPendingCount(): number
 	{
-		return this.getPendingCount() > 0;
+		const pendingItems = this.getItems().filter((item: BatchFileItem) => PENDING_STATUSES.has(item.status));
+		if (!this.#autoDetectType)
+		{
+			return pendingItems.length;
+		}
+
+		return new Set(pendingItems.map((item: BatchFileItem) => {
+			const selection = this.#selectionFiles.get(item.id);
+
+			return selection?.isImage ? `images:${selection.selectionId}` : `file:${item.id}`;
+		})).size;
+	}
+
+	/**
+	 * Work the batch moves on by itself: files on their way through the uploader and a commit
+	 * waiting for its answer.
+	 *
+	 * A place held is not work. An uploaded file whose selection is held back by a neighbour of
+	 * its own - a failed image of the same document - keeps its place in the limit, but nothing
+	 * moves it any more: it waits for the user to retry or remove that neighbour, and both live
+	 * in the window. So a closed window leaves such a batch with nothing to wait for.
+	 */
+	hasRunningWork(): boolean
+	{
+		if (this.#isCommitting || this.#hasDeferredCommit)
+		{
+			return true;
+		}
+
+		return this.getItems().some((item: BatchFileItem) => {
+			return item.status === BatchFileStatus.pending
+				|| item.status === BatchFileStatus.committing
+				|| (item.status === BatchFileStatus.uploading && !this.#serverFileIds.has(item.id))
+			;
+		});
 	}
 
 	/**
@@ -324,13 +488,21 @@ export class BatchUploadService extends EventEmitter
 		return this.#doneCount;
 	}
 
+	getDocumentCount(): number
+	{
+		return new Set(this.#documentIdsByFile.values()).size;
+	}
+
 	destroy(): void
 	{
+		this.#isDestroyed = true;
 		this.#uploader.destroy();
 		this.#items.clear();
 		this.#serverFileIds.clear();
 		this.#spentIds.clear();
 		this.#hasPlaceholdersById.clear();
+		this.#selectionFiles.clear();
+		this.#documentIdsByFile.clear();
 		this.#doneCount = 0;
 		this.#isCommitting = false;
 		this.#hasDeferredCommit = false;
@@ -363,15 +535,26 @@ export class BatchUploadService extends EventEmitter
 		this.#serverFileIds.delete(id);
 		this.#spentIds.delete(id);
 		this.#hasPlaceholdersById.delete(id);
+		if (!this.#documentIdsByFile.has(id))
+		{
+			this.#selectionFiles.delete(id);
+		}
 	}
 
 	/**
 	 * The uploader raises this synchronously for every file of the selection being added, which is
 	 * the only moment the mode of that selection and the id of the file are known together.
 	 */
-	#addToUploader(files: File[], hasPlaceholders: boolean): void
+	#addToUploader(
+		files: File[],
+		hasPlaceholders: boolean,
+		selectionId: string = Text.getRandom(),
+		position: number | null = null,
+	): void
 	{
 		this.#addedHasPlaceholders = hasPlaceholders;
+		this.#addedSelectionId = selectionId;
+		this.#addedPosition = position;
 		try
 		{
 			this.#uploader.addFiles(files);
@@ -379,13 +562,71 @@ export class BatchUploadService extends EventEmitter
 		finally
 		{
 			this.#addedHasPlaceholders = false;
+			this.#addedSelectionId = null;
+			this.#addedPosition = null;
 		}
+		this.#emitItemsChange();
 	}
 
 	#onFileAddStart(event: BaseEvent): void
 	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
 		const file: UploaderFile = event.getData().file;
 		this.#hasPlaceholdersById.set(file.getId(), this.#addedHasPlaceholders);
+		if (this.#autoDetectType)
+		{
+			this.#selectionFiles.set(file.getId(), {
+				selectionId: this.#addedSelectionId ?? Text.getRandom(),
+				position: this.#addedPosition ?? ++this.#lastPosition,
+				isImage: this.#isImage(file.getName()),
+			});
+			this.#setItem({
+				id: file.getId(),
+				name: file.getName(),
+				size: file.getSize(),
+				status: BatchFileStatus.pending,
+				progress: 0,
+				errorMessage: null,
+				errorCode: null,
+			});
+		}
+	}
+
+	#isImage(name: string): boolean
+	{
+		return IMAGE_EXTENSIONS.has(name.slice(name.lastIndexOf('.') + 1).toLowerCase());
+	}
+
+	#getSelectionImageIds(selectionId: string): string[]
+	{
+		return this.getItems()
+			.filter((item: BatchFileItem) => {
+				const selection = this.#selectionFiles.get(item.id);
+
+				return selection?.isImage && selection.selectionId === selectionId;
+			})
+			.map((item: BatchFileItem) => item.id)
+		;
+	}
+
+	#hasCreatedDocument(id: string): boolean
+	{
+		if (this.#documentIdsByFile.has(id))
+		{
+			return true;
+		}
+
+		const selection = this.#selectionFiles.get(id);
+
+		return selection?.isImage === true && [...this.#documentIdsByFile.keys()].some((fileId: string) => {
+			const createdSelection = this.#selectionFiles.get(fileId);
+
+			return createdSelection?.isImage && createdSelection.selectionId === selection.selectionId;
+		});
 	}
 
 	#hasPlaceholders(id: string): boolean
@@ -398,10 +639,31 @@ export class BatchUploadService extends EventEmitter
 	 */
 	#getCommitCandidateIds(): string[]
 	{
+		const blockedImageSelections: Set<string> = new Set();
+		this.#selectionFiles.forEach((selection: BatchSelectionFile, id: string) => {
+			if (
+				selection.isImage
+				&& (
+					this.#documentIdsByFile.has(id)
+					|| (this.#items.has(id) && (!this.#serverFileIds.has(id) || this.#spentIds.has(id)))
+				)
+			)
+			{
+				blockedImageSelections.add(selection.selectionId);
+			}
+		});
+
 		const candidateIds: string[] = [];
-		this.#items.forEach((item: BatchFileItem, id: string) => {
+		this.getItems().forEach((item: BatchFileItem) => {
+			const { id } = item;
 			if (this.#serverFileIds.has(id) && !this.#spentIds.has(id))
 			{
+				const selection = this.#selectionFiles.get(id);
+				if (selection?.isImage && blockedImageSelections.has(selection.selectionId))
+				{
+					return;
+				}
+
 				candidateIds.push(id);
 			}
 		});
@@ -428,7 +690,17 @@ export class BatchUploadService extends EventEmitter
 
 	#onFileUploadStart(event: BaseEvent): void
 	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
 		const file: UploaderFile = event.getData().file;
+		if (this.#autoDetectType && !this.#items.has(file.getId()))
+		{
+			return;
+		}
+
 		this.#setItem({
 			id: file.getId(),
 			name: file.getName(),
@@ -479,8 +751,19 @@ export class BatchUploadService extends EventEmitter
 
 	#onFileError(event: BaseEvent): void
 	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
 		const file: UploaderFile = event.getData().file;
 		const item = this.#items.get(file.getId());
+		if (this.#autoDetectType && !item)
+		{
+			return;
+		}
+
+		this.#serverFileIds.delete(file.getId());
 
 		this.#setItem({
 			id: file.getId(),
@@ -503,6 +786,11 @@ export class BatchUploadService extends EventEmitter
 	 */
 	#onUploadComplete(): void
 	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
 		if (this.#isCommitting)
 		{
 			this.#hasDeferredCommit = true;
@@ -517,20 +805,33 @@ export class BatchUploadService extends EventEmitter
 	 * The files of the commit take the committing status: the upload of every one of them is over,
 	 * so their rows must stop looking like an upload until the outcome arrives.
 	 *
-	 * The placeholder mode is taken by the server for the whole call, so one commit carries the
-	 * files of a single mode - the mode of the first file waiting to be committed. The files of the
-	 * other modes go out as a deferred commit, one mode at a time.
+	 * Automatic calls preserve the selection boundary; legacy calls preserve the placeholder mode.
+	 *
+	 * A commit is never started from a file the server refused the whole call for: that file is
+	 * back among the candidates, but its row shows the failure and offers a repeat, so it waits
+	 * for the user. Starting from it would send the very same call again, and a call that keeps
+	 * failing would repeat for good while the selections behind it wait. It still joins a commit
+	 * another file of its mode or selection starts - that call is not the one that failed.
 	 */
 	#startCommit(): void
 	{
 		const candidateIds = this.#getCommitCandidateIds();
-		if (candidateIds.length === 0)
+		const headId = candidateIds.find((id: string) => {
+			return this.#items.get(id)?.status !== BatchFileStatus.error;
+		});
+		if (headId === undefined)
 		{
 			return;
 		}
 
-		const hasPlaceholders = this.#hasPlaceholders(candidateIds[0]);
-		const commitIds = candidateIds.filter((id: string) => this.#hasPlaceholders(id) === hasPlaceholders);
+		const hasPlaceholders = this.#hasPlaceholders(headId);
+		const selectionId = this.#selectionFiles.get(headId)?.selectionId;
+		const commitIds = candidateIds.filter((id: string) => {
+			return this.#autoDetectType
+				? this.#selectionFiles.get(id)?.selectionId === selectionId
+				: this.#hasPlaceholders(id) === hasPlaceholders
+			;
+		});
 		if (commitIds.length < candidateIds.length)
 		{
 			this.#hasDeferredCommit = true;
@@ -558,7 +859,11 @@ export class BatchUploadService extends EventEmitter
 
 		this.#isCommitting = true;
 		this.#emitItemsChange();
-		this.emit(BatchUploadService.events.allUploaded, { fileIds, hasPlaceholders });
+		this.emit(BatchUploadService.events.allUploaded, {
+			fileIds,
+			hasPlaceholders: this.#autoDetectType ? false : hasPlaceholders,
+			...(this.#autoDetectType ? { autoDetectType: true, selectionId } : {}),
+		});
 	}
 
 	/**
@@ -610,6 +915,11 @@ export class BatchUploadService extends EventEmitter
 
 	#emitItemsChange(): void
 	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
 		this.emit(BatchUploadService.events.itemsChange, { items: this.getItems() });
 	}
 }

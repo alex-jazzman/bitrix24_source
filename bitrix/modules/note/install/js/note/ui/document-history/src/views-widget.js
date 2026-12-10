@@ -1,6 +1,7 @@
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { Type } from 'main.core';
 import { NoteAvatarStack, avatarFallbackColor } from 'note.ui.avatar-stack';
+import { Loader } from 'note.ui.loader';
 import { HistoryApi } from './history-api';
 import { formatActivityTimestamp } from './format-date';
 import { positionPopoverUnderTrigger, keepPopoverAnchored } from 'note.ui.popover-position';
@@ -25,7 +26,7 @@ import { positionPopoverUnderTrigger, keepPopoverAnchored } from 'note.ui.popove
 //   handed down explicitly by the caller — this widget never reaches for a host component.
 //
 // No track call is made from the client: a view is recorded server-side as a side effect of
-// the awareness `join` message sent on connect (P3.T2) — this widget only reads.
+// the awareness `join` message sent on connect - this widget only reads.
 //
 // [#1/#13, date-format fix] Viewed-at time is rendered via the shared formatActivityTimestamp()
 // helper (see format-date.js) — same "today/yesterday/date HH:MM" convention used by the activity
@@ -75,6 +76,7 @@ export const ViewsWidgetComponent = {
 	name: 'NoteDocumentHistoryViewsWidget',
 	components: {
 		BIcon,
+		Loader,
 		NoteAvatarStack,
 	},
 	props: {
@@ -276,8 +278,7 @@ export const ViewsWidgetComponent = {
 			this.isLoading = true;
 			try
 			{
-				const response = await HistoryApi.getViews({ documentId, limit: VIEWS_PAGE_SIZE });
-				const data = response?.data ?? {};
+				const data = await HistoryApi.getViews({ documentId, limit: VIEWS_PAGE_SIZE }) ?? {};
 				this.applyViewsSnapshot(data);
 				// Own-fetch path already carries the keyset cursor — no separate fetch needed on open.
 				this.viewsNextCursor = Type.isPlainObject(data.nextCursor) ? data.nextCursor : null;
@@ -327,8 +328,7 @@ export const ViewsWidgetComponent = {
 			this.isLoadingMore = true;
 			try
 			{
-				const response = await HistoryApi.getViews({ documentId, limit: VIEWS_PAGE_SIZE });
-				const data = response?.data ?? {};
+				const data = await HistoryApi.getViews({ documentId, limit: VIEWS_PAGE_SIZE }) ?? {};
 				this.mergeFirstPage(data);
 				this.viewsNextCursor = Type.isPlainObject(data.nextCursor) ? data.nextCursor : null;
 				this.cursorInitialized = true;
@@ -374,12 +374,11 @@ export const ViewsWidgetComponent = {
 			this.isLoadingMore = true;
 			try
 			{
-				const response = await HistoryApi.getViews({
+				const data = await HistoryApi.getViews({
 					documentId,
 					limit: VIEWS_PAGE_SIZE,
 					afterCursor: this.viewsNextCursor,
-				});
-				const data = response?.data ?? {};
+				}) ?? {};
 				const serverViewers = Array.isArray(data?.viewers) ? data.viewers.map(normalizeViewer) : [];
 				const fresh = serverViewers.filter((viewer) => !this.loadedViewerIds.has(viewer.userId));
 				fresh.forEach((viewer) => this.loadedViewerIds.add(viewer.userId));
@@ -682,7 +681,9 @@ export const ViewsWidgetComponent = {
 				@focusout="handleViewsPopoverFocusOut"
 			>
 				<div :id="viewsTitleId" class="note-views-widget__popover-title">{{ messages.activityViews }}</div>
-				<div v-if="isLoading && viewers.length === 0" class="note-views-widget__popover-empty">{{ messages.loading }}</div>
+				<div v-if="isLoading && viewers.length === 0" class="note-views-widget__popover-loading">
+					<Loader :label="messages.loading" />
+				</div>
 				<div v-else-if="viewers.length === 0" class="note-views-widget__popover-empty">{{ messages.activityViewsEmpty }}</div>
 				<template v-else>
 					<ul class="note-views-widget__list" @scroll="handleViewsScroll">
@@ -706,7 +707,10 @@ export const ViewsWidgetComponent = {
 							<span class="note-views-widget__time">{{ formatViewedAt(row.viewer.viewedAt) }}</span>
 						</li>
 					</ul>
-					<div v-if="isLoadingMore" class="note-views-widget__popover-empty">{{ messages.loading }}</div>
+					<!-- The first open also pages in the background, only to get a cursor under rows already shown. -->
+					<div v-if="isLoadingMore && cursorInitialized" class="note-views-widget__popover-loading">
+						<Loader :label="messages.loading" />
+					</div>
 				</template>
 			</div>
 		</div>

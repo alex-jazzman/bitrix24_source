@@ -10,7 +10,17 @@ BX.TileGrid.DragDrop = function(options)
 	this.draggableContainer = null;
 	this.droppableItem = null;
 	this.draggableItems = [];
+	this.isStopping = false;
+	this.isCancelled = false;
+	this.pendingPosition = null;
+	this.positionFrame = null;
+	this.onPositionFrameHandler = this.onPositionFrame.bind(this);
 };
+
+/**
+ * The number of tiles cloned into the drag container: the stack shows no more than that.
+ */
+BX.TileGrid.DragDrop.CLONE_LIMIT = 3;
 
 BX.TileGrid.DragDrop.prototype =
 {
@@ -24,9 +34,46 @@ BX.TileGrid.DragDrop.prototype =
 		jsDD.registerObject(object);
 	},
 
-	registerDrop: function(object)
+	registerDrop: function(object, skipRefresh)
 	{
-		jsDD.registerDest(object, 10);
+		jsDD.registerDest(object, 10, skipRefresh);
+	},
+
+	unregisterItem: function(object)
+	{
+		jsDD.unregisterObject(object);
+
+		delete object.onbxdragstart;
+		delete object.onbxdrag;
+		delete object.onbxdragstop;
+		delete object.onbxdraghover;
+		delete object.onbxdraghout;
+	},
+
+	unregisterDrop: function(object)
+	{
+		jsDD.unregisterDest(object);
+	},
+
+	isDragActive: function()
+	{
+		return this.draggableContainer !== null && jsDD.bStarted && !this.isStopping;
+	},
+
+	/**
+	 * Stops the current drag of this grid without moving anything. Returns false if there is none.
+	 */
+	cancelDrag: function()
+	{
+		if (!this.isDragActive())
+		{
+			return false;
+		}
+
+		this.isCancelled = true;
+		jsDD.stopCurrentDrag();
+
+		return true;
 	},
 
 	onDragStart: function()
@@ -44,27 +91,88 @@ BX.TileGrid.DragDrop.prototype =
 			this.draggableItems.push(item);
 		}
 
-		var itemBlock;
 		var widthItem = this.draggableItems[0].layout.container.offsetWidth;
+		var cloneCount = Math.min(BX.TileGrid.DragDrop.CLONE_LIMIT, this.draggableItems.length);
 
-		for (var i = 0; i < this.draggableItems.length; i++)
+		for (var i = 0; i < cloneCount; i++)
 		{
-			itemBlock = this.draggableItems[i].layout.container.cloneNode(true);
-			itemBlock.style.width = widthItem + 'px';
+			this.draggableContainer.appendChild(
+				this.prepareClone(this.draggableItems[i].layout.container, widthItem)
+			);
+		}
 
-			this.draggableContainer.appendChild(itemBlock);
-			this.toggleActiveClass(this.draggableItems[i].layout.container);
+		for (var j = 0; j < this.draggableItems.length; j++)
+		{
+			this.toggleActiveClass(this.draggableItems[j].layout.container);
 		}
 
 		BX.onCustomEvent(this.gridTile, "TileGrid.Grid:onItemDragStart", [this]);
 
+		this.setPosition(jsDD.x, jsDD.y);
 		document.body.appendChild(this.draggableContainer);
+	},
+
+	/**
+	 * A copy of a tile for the drag container, without ids and tab stops of the original.
+	 */
+	prepareClone: function(node, width)
+	{
+		var clone = node.cloneNode(true);
+		var descendants = clone.querySelectorAll('[id],[tabindex]');
+
+		clone.removeAttribute('id');
+		clone.removeAttribute('tabindex');
+		for (var i = 0; i < descendants.length; i++)
+		{
+			descendants[i].removeAttribute('id');
+			descendants[i].removeAttribute('tabindex');
+		}
+
+		clone.style.width = width + 'px';
+
+		return clone;
 	},
 
 	onDrag: function(x, y)
 	{
-		this.draggableContainer.style.left = x + 'px';
-		this.draggableContainer.style.top = y + 'px';
+		this.pendingPosition = {x: x, y: y};
+
+		if (this.positionFrame === null)
+		{
+			this.positionFrame = requestAnimationFrame(this.onPositionFrameHandler);
+		}
+	},
+
+	onPositionFrame: function()
+	{
+		this.positionFrame = null;
+
+		if (!this.draggableContainer || !this.pendingPosition)
+		{
+			return;
+		}
+
+		this.setPosition(this.pendingPosition.x, this.pendingPosition.y);
+	},
+
+	cancelPositionFrame: function()
+	{
+		if (this.positionFrame !== null)
+		{
+			cancelAnimationFrame(this.positionFrame);
+		}
+
+		this.positionFrame = null;
+		this.pendingPosition = null;
+	},
+
+	/**
+	 * Puts the centre of the drag container at the page point (x, y).
+	 */
+	setPosition: function(x, y)
+	{
+		this.draggableContainer.style.setProperty('--ui-grid-tile-drag-x', x + 'px');
+		this.draggableContainer.style.setProperty('--ui-grid-tile-drag-y', y + 'px');
 	},
 
 	onDragOver: function(destination)
@@ -97,21 +205,35 @@ BX.TileGrid.DragDrop.prototype =
 
 	onDragStop: function()
 	{
-		this.gridTile.resetSelectAllItems();
-		this.moveDraggableItems();
-		this.handlerDroppableClass();
+		this.isStopping = true;
 
-		for (var i = 0; i < this.draggableItems.length; i++)
+		try
 		{
-			this.toggleActiveClass(this.draggableItems[i].layout.container)
+			this.gridTile.resetSelectAllItems();
+			if (!this.isCancelled)
+			{
+				this.moveDraggableItems();
+			}
+			this.handlerDroppableClass();
+
+			for (var i = 0; i < this.draggableItems.length; i++)
+			{
+				this.toggleActiveClass(this.draggableItems[i].layout.container)
+			}
+
+			this.cancelPositionFrame();
+			this.draggableContainer.parentNode.removeChild(this.draggableContainer);
+			this.draggableItems = [];
+			this.droppableItem = null;
+			this.draggableContainer = null;
+
+			BX.onCustomEvent(this.gridTile, "TileGrid.Grid:onItemDragStop", [this]);
 		}
-
-		this.draggableContainer.parentNode.removeChild(this.draggableContainer);
-		this.draggableItems = [];
-		this.droppableItem = null;
-		this.draggableContainer = null;
-
-		BX.onCustomEvent(this.gridTile, "TileGrid.Grid:onItemDragStop", [this]);
+		finally
+		{
+			this.isStopping = false;
+			this.isCancelled = false;
+		}
 	},
 
 	moveDraggableItems: function()
@@ -150,13 +272,17 @@ BX.TileGrid.DragDrop.prototype =
 			attrs: {
 				className: this.draggableItems.length <= 1 ?
 					'ui-grid-tile-item-draggable-single' :
-					'ui-grid-tile-item-draggable'
+					'ui-grid-tile-item-draggable',
+				'aria-hidden': 'true'
 			},
 			style: {
 				width: this.draggableItems.length > 1 ? this.draggableItems[0].layout.container.offsetWidth + 'px' : null,
 				height: this.draggableItems.length > 1 ? this.draggableItems[0].layout.container.offsetHeight + 'px' : null
 			}
 		});
+
+		// BX.create drops attributes with an empty value.
+		this.draggableContainer.setAttribute('inert', '');
 	},
 
 	toggleActiveClass: function(itemBlock)

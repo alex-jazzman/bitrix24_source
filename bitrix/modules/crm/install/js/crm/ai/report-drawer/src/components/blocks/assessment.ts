@@ -15,6 +15,7 @@ import { buildAssessmentMarkdown } from '../../lib/assessment-markdown';
 import { copyToClipboard } from '../../lib/clipboard';
 import { showCopiedInformer } from '../../lib/copied-informer';
 import { sendReaction, type ReactionType } from '../../feature/send-reaction/send-reaction';
+import { openFeedback } from '../../feature/open-feedback/open-feedback';
 
 export const Assessment = defineComponent({
 	name: 'Assessment',
@@ -208,16 +209,27 @@ export const Assessment = defineComponent({
 		};
 	},
 
+	watch: {
+		assessmentBlockData(): void
+		{
+			this.selectedReaction = null;
+		},
+	},
+
 	methods: {
 		handleReactionClick(type: ReactionType): void
 		{
-			if (this.selectedReaction !== null)
+			if (this.selectedReaction === type)
 			{
 				return;
 			}
 
 			this.selectedReaction = type;
-			sendReaction(type, 'call_scoring', this.ownerTypeId);
+			sendReaction(type, 'call_scoring', this.ownerTypeId, this.assessmentBlockData.jobId);
+			if (type === 'dislike')
+			{
+				void openFeedback();
+			}
 		},
 
 		async copyAssessment(event: MouseEvent): Promise<void>
@@ -540,21 +552,6 @@ export const Assessment = defineComponent({
 								@click="copyAssessment"
 							/>
 							<button
-								v-if="selectedReaction !== 'like'"
-								type="button"
-								:data-testid="testIdPrefix + '-dislike-button'"
-								:class="[
-									'crm-ai-report-drawer__content-block-action',
-									'--dislike',
-									{ '--selected': selectedReaction === 'dislike' },
-								]"
-								:aria-label="loc('CRM_AI_REPORT_DRAWER_ACTION_DISLIKE')"
-								:aria-pressed="selectedReaction === 'dislike'"
-								:disabled="selectedReaction !== null"
-								@click="handleReactionClick('dislike')"
-							/>
-							<button
-								v-if="selectedReaction !== 'dislike'"
 								type="button"
 								:data-testid="testIdPrefix + '-like-button'"
 								:class="[
@@ -564,8 +561,19 @@ export const Assessment = defineComponent({
 								]"
 								:aria-label="loc('CRM_AI_REPORT_DRAWER_ACTION_LIKE')"
 								:aria-pressed="selectedReaction === 'like'"
-								:disabled="selectedReaction !== null"
 								@click="handleReactionClick('like')"
+							/>
+							<button
+								type="button"
+								:data-testid="testIdPrefix + '-dislike-button'"
+								:class="[
+									'crm-ai-report-drawer__content-block-action',
+									'--dislike',
+									{ '--selected': selectedReaction === 'dislike' },
+								]"
+								:aria-label="loc('CRM_AI_REPORT_DRAWER_ACTION_DISLIKE')"
+								:aria-pressed="selectedReaction === 'dislike'"
+								@click="handleReactionClick('dislike')"
 							/>
 						</div>
 						<div class="crm-ai-report-drawer__content-block-date ui-typography-text-xs" :data-testid="testIdPrefix + '-date'">

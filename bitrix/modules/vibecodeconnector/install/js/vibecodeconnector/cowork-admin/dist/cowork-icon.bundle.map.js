@@ -1,0 +1,1 @@
+{"version":3,"file":"cowork-icon.bundle.map.js","names":["this","BX","exports","COWORK_ICON_CLASS","Vibecodeconnector"],"sources":["cowork-icon.bundle.js"],"mappings":"AACAA,KAAKC,GAAKD,KAAKC,IAAM,CAAC,GACtB,SAAWC,GACV,aAEA,MAAMC,EAAoB,gCAE1BD,EAAQC,kBAAoBA,CAE5B,EAPD,CAOGH,KAAKC,GAAGG,kBAAoBJ,KAAKC,GAAGG,mBAAqB,CAAC","ignoreList":[]}

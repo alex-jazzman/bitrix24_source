@@ -4,15 +4,27 @@
 	align-items: center;
 }
 
-.editable-column-wrapper__item a i {
+.editable-column-pencil,
+.editable-column-apply,
+.editable-column-cancel {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.editable-column-wrapper__item .editable-column-pencil i,
+.editable-column-wrapper__item .editable-column-apply i,
+.editable-column-wrapper__item .editable-column-cancel i {
 	margin-left: 5px;
 	--ui-icon-set__icon-size: 21px;
 	--ui-icon-set__icon-color: var(--ui-color-palette-gray-40);
 }
 
 .editable-column-wrapper__buttons-wrapper {
-	width: 65px;
-	overflow: hidden;
 	display: block;
 }
 
@@ -20,7 +32,9 @@
 	display: flex;
 }
 
-.editable-column-wrapper__item a i:hover {
+.editable-column-wrapper__item .editable-column-pencil i:hover,
+.editable-column-wrapper__item .editable-column-apply i:hover,
+.editable-column-wrapper__item .editable-column-cancel i:hover {
 	background-color: var(--ui-color-palette-gray-60) !important;
 	transition: .2s !important;
 }
@@ -29,7 +43,9 @@
 	border-color: var(--ui-field-color-danger, #FF5752) !important;
 }
 
-.editable-column-wrapper a i {
+.editable-column-wrapper .editable-column-pencil i,
+.editable-column-wrapper .editable-column-apply i,
+.editable-column-wrapper .editable-column-cancel i {
 	display: block;
 	cursor: pointer;
 }
@@ -53,10 +69,21 @@
 	}
 }
 
-.main-grid-row a i {
+.main-grid-row .editable-column-pencil i,
+.main-grid-row .editable-column-apply i,
+.main-grid-row .editable-column-cancel i {
 	transition: .0s;
 }
 
-.main-grid-row:hover a i {
+.main-grid-row:hover .editable-column-pencil i,
+.main-grid-row:hover .editable-column-apply i,
+.main-grid-row:hover .editable-column-cancel i {
+	--ui-icon-set__icon-color: var(--ui-color-palette-gray-40) !important;
+}
+
+/* The pencil shows on hover of the row; the keyboard gets it on the focus of the button or of the row,
+   so the focus ring never goes round an empty button. */
+.main-grid-row .editable-column-pencil:focus-visible i,
+html[data-input-modality="keyboard"] .main-grid-row:focus-within .editable-column-pencil i {
 	--ui-icon-set__icon-color: var(--ui-color-palette-gray-40) !important;
 }

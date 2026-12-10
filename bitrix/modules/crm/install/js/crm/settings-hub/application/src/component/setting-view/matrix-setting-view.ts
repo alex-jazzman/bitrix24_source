@@ -44,11 +44,11 @@ export const CrmSettingsHubMatrixSettingView = defineComponent({
 		},
 		displayTitle(): string
 		{
-			return this.title === '' ? (this.state.title ?? '') : this.title;
+			return this.state.title ?? '';
 		},
 		displayDescription(): string
 		{
-			return this.description === '' ? (this.state.hint ?? '') : this.description;
+			return this.state.description || this.state.note || this.state.optionKey || '';
 		},
 		titleId(): string
 		{
@@ -68,7 +68,7 @@ export const CrmSettingsHubMatrixSettingView = defineComponent({
 		{
 			return (
 				this.matrixAction === null
-				|| this.state.canEdit !== true
+				|| this.state.editable !== true
 				|| this.settingsStateContext.isPending(this.settingId)
 			);
 		},
@@ -93,7 +93,8 @@ export const CrmSettingsHubMatrixSettingView = defineComponent({
 				:title-id="titleId"
 				:description="displayDescription"
 				:show-chevron="true"
-				:unavailable="state.canEdit === false"
+				:unavailable="state.editable === false"
+				:disabled-reason="state.disabledReason ?? null"
 			>
 			</CrmSettingsHubSettingField>
 		</CrmSettingsHubSettingRow>

@@ -12,6 +12,7 @@ return [
 		'im:messenger/lib/helper',
 		'im:messenger/lib/uuid-manager',
 		'im:messenger/lib/notifier',
+		'im:messenger/lib/mute',
 		'im:messenger/lib/params',
 		'im:messenger/lib/parser',
 		'im:messenger/lib/emitter',

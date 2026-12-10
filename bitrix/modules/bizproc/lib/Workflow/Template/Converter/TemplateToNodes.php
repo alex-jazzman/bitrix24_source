@@ -10,37 +10,131 @@ use Bitrix\Bizproc\Runtime\ActivitySearcher\Activities;
 use Bitrix\Bizproc\Runtime\ActivitySearcher\Searcher;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Bizproc\Activity\ContentBlockResolver;
+use Bitrix\Bizproc\Activity\Dto\ContentBlockContext;
 use Bitrix\Bizproc\Activity\ReturnPropertiesResolver;
+use Bitrix\Bizproc\Internal\Entity\TemplateBlock\TemplateBlockDefinitionCollection;
 
 final class TemplateToNodes
 {
 	/**
-	 * @param bool $complexNodeConnectionsAvailable Verdict of the rollout option of the feature
-	 *     (`bizprocdesigner`/`complex_node_connections_available`), passed in by the editor: the option belongs
-	 *     to that module. It gates the relations block of a node and the surface a translated node is served
-	 *     by ({@see \Bitrix\Bizproc\Internal\Service\Activity\UnifiedPanelDescriptorProvider::isSurfaceAvailableForNode()}).
+	 * @param bool $complexNodeConnectionsAvailable Verdict of the designer feature flag
+	 *     \Bitrix\BizprocDesigner\Public\Feature\Node\ComplexNodeConnectionsFlag, passed in by the editor. It
+	 *     gates the relations block of a node and the surface a translated node is served by
+	 *     ({@see \Bitrix\Bizproc\Internal\Service\Activity\UnifiedPanelDescriptorProvider::isSurfaceAvailableForNode()}).
 	 * @param Activities|null $catalog The catalog of the node and trigger activities, when the caller has
 	 *     already walked it out for a judgement of its own on the same request: the walk reads five folders and
 	 *     includes every `.description.php` in them, and nothing about it differs between the two callers. Left
 	 *     out, the converter walks it itself, which is what every caller loading a scheme does.
+	 * @param ?ContentBlockContext $baseContentBlockContext Context of the caller, passed in by the editor the
+	 *     same way: the readable form of an expression needs the document type and the declarations of the
+	 *     schema, and the converter is handed a tree of activities alone. No context means no readable form.
 	 */
 	public function __construct(
 		private readonly array $template,
 		private readonly bool $complexNodeConnectionsAvailable = false,
 		private readonly ?Activities $catalog = null,
+		private readonly ?ContentBlockContext $baseContentBlockContext = null,
+		private readonly ?string $purpose = null,
 	)
 	{}
 
+	/** @return array{0: array, 1: array, 2: array} Blocks, connections and editor definitions. */
 	public function convert(): array
 	{
 		$template = $this->convertTemplate($this->template);
+		if ($this->purpose === 'readonlyProjection')
+		{
+			$template = $this->projectDefinitionEndpoints($template);
+		}
+		$definitions = TemplateBlockDefinitionCollection::fromTemplate($template,
+			$this->purpose === 'readonlyProjection' ? 'structuralDraft' : $this->purpose);
 		$root = $template[0];
-		$blocks = $this->createBlocks($root[NodesToTemplate::ELEMENT_CHILDREN], null);
+		$activities = $this->projectUsages($root[NodesToTemplate::ELEMENT_CHILDREN], $definitions);
+		$preparedCatalog = $this->prepareCatalog($this->resolveCatalog());
+		$blocks = $this->createBlocks($activities, $preparedCatalog);
 		$connections = $this->createConnections(
 			$root[NodesToTemplate::ELEMENT_PROPERTIES][NodesToTemplate::PROPERTY_LINKS]
 		);
 
-		return [$blocks, $connections];
+		$templateBlocks = [];
+		foreach ($definitions as $id => $definition)
+		{
+			$templateBlocks[$id] = [
+				'id' => $definition->getId(),
+				'title' => $definition->getTitle(),
+				'contract' => $definition->getContract(),
+				'blocks' => $this->createBlocks($definition->getChildren(), $preparedCatalog),
+				'connections' => $this->createConnections($definition->getLinks()),
+			];
+			if (array_key_exists('Description', $definition->toArray()))
+			{
+				$templateBlocks[$id]['description'] = $definition->getDescription();
+			}
+		}
+
+		return [$blocks, $connections, $templateBlocks];
+	}
+
+	private function projectDefinitionEndpoints(array $template): array
+	{
+		foreach ($template[0]['Properties']['TemplateBlocks'] ?? [] as $id => $definition)
+		{
+			if (!is_array($definition) || !is_array($definition['Contract'] ?? null)
+				|| !is_array($definition['Children'] ?? null))
+			{
+				continue;
+			}
+			foreach (['ControlInputs' => ['Targets', 'i'], 'ControlOutputs' => ['Sources', 'o']] as $kind => [$key, $prefix])
+			{
+				if (!is_array($definition['Contract'][$kind] ?? null))
+				{
+					continue;
+				}
+				foreach ($definition['Contract'][$kind] as $index => $port)
+				{
+					if (!is_array($port) || !is_array($port[$key] ?? null))
+					{
+						continue;
+					}
+					$template[0]['Properties']['TemplateBlocks'][$id]['Contract'][$kind][$index][$key] = array_values(
+						array_filter($port[$key], static fn(mixed $endpoint): bool => is_string($endpoint)
+							&& preg_match('/^[^:]+:' . $prefix . '[0-9]+$/D', $endpoint) === 1
+							&& \Bitrix\Bizproc\Internal\Entity\TemplateBlock\TemplateBlockDefinition::endpointExists(
+								$definition['Children'], $endpoint)),
+					);
+				}
+			}
+		}
+
+		return $template;
+	}
+
+	private function projectUsages(array $activities, TemplateBlockDefinitionCollection $definitions): array
+	{
+		foreach ($activities as &$activity)
+		{
+			if ($activity['Type'] !== 'NodeSubWorkflowActivity')
+			{
+				continue;
+			}
+			unset($activity['Children']);
+			foreach (['Links', 'InputNames', 'OutputNames', 'InputTypes', 'MaterializationError',
+				'InputRules', 'ConnectedInputPorts', 'TemplateBlockInputPolicy'] as $key)
+			{
+				unset($activity['Properties'][$key]);
+			}
+			$id = (string)($activity['Properties']['DefinitionId'] ?? '');
+			$outputs = $definitions->get($id)?->getContract()['Outputs'] ?? [];
+			foreach ($outputs as &$output)
+			{
+				unset($output['Source']);
+			}
+			unset($output);
+			$activity['Properties']['Outputs'] = $outputs;
+		}
+		unset($activity);
+
+		return $activities;
 	}
 
 	private function convertTemplate(array $template): array
@@ -69,11 +163,7 @@ final class TemplateToNodes
 	}
 
 
-	/**
-	 * @param array $activities
-	 * @return array|array[]
-	 */
-	private function createBlocks(array $activities, ?array $documentType): array
+	private function resolveCatalog(): Activities
 	{
 		/** @var Searcher $searcher */
 		$searcher = ServiceLocator::getInstance()->get('bizproc.runtime.activitysearcher.searcher');
@@ -81,16 +171,22 @@ final class TemplateToNodes
 		// No excluded filter here: these maps describe blocks already saved in the
 		// template, not the palette catalog. Excluded (rolled-out) activities must
 		// still resolve icon/color/ports for their existing blocks.
-		$defaultActivities =
+		return
 			(
 				$this->catalog
 				?? $searcher->searchByType(
 					[ActivityType::NODE->value, ActivityType::TRIGGER->value],
-					$documentType
+					null
 				)
 			)
 				->sort()
 		;
+	}
+
+	private function prepareCatalog(Activities $catalog): array
+	{
+		/** @var Searcher $searcher */
+		$searcher = ServiceLocator::getInstance()->get('bizproc.runtime.activitysearcher.searcher');
 
 		$nodeTypesMap = [];
 		$servedByUnifiedPanelMap = [];
@@ -98,7 +194,7 @@ final class TemplateToNodes
 		$auxCapabilityMap = [];
 		$relationsAvailableMap = [];
 		/* @var ActivityDescription $activity*/
-		foreach ($defaultActivities as $activity)
+		foreach ($catalog as $activity)
 		{
 			$class = $activity->getClass();
 			if (!$class)
@@ -166,6 +262,29 @@ final class TemplateToNodes
 
 			return $servedByUnifiedPanelMap[$activityCode];
 		};
+
+		return [
+			'iconMap' => $iconMap,
+			'auxCapabilityMap' => $auxCapabilityMap,
+			'relationsAvailableMap' => $relationsAvailableMap,
+			'nodeTypesMap' => $nodeTypesMap,
+			'resolveServedByUnifiedPanel' => $resolveServedByUnifiedPanel,
+		];
+	}
+
+	/**
+	 * @param array $activities
+	 * @return array|array[]
+	 */
+	private function createBlocks(array $activities, array $preparedCatalog): array
+	{
+		[
+			'iconMap' => $iconMap,
+			'auxCapabilityMap' => $auxCapabilityMap,
+			'relationsAvailableMap' => $relationsAvailableMap,
+			'nodeTypesMap' => $nodeTypesMap,
+			'resolveServedByUnifiedPanel' => $resolveServedByUnifiedPanel,
+		] = $preparedCatalog;
 
 		return array_map(
 			static function ($child) use (
@@ -308,7 +427,7 @@ final class TemplateToNodes
 
 	private function transformBlockActivities(array $activities): array
 	{
-		$contentBlocks = ContentBlockResolver::resolveForTemplate($activities);
+		$contentBlocks = ContentBlockResolver::resolveForTemplate($activities, $this->baseContentBlockContext);
 
 		foreach ($activities as &$activity)
 		{

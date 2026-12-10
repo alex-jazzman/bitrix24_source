@@ -71,7 +71,7 @@ class CollaborationProvider
 			'currentUser' => [
 				'id' => (string)$userId,
 				'name' => $presence['name'],
-				'color' => IdentityColor::forUser($userId),
+				'color' => IdentityColor::forAuthor($userId),
 				'avatar' => $presence['avatar'],
 			],
 			'patches' => $patches,
@@ -104,7 +104,11 @@ class CollaborationProvider
 		return $meta;
 	}
 
-	public function loadForCollaboration(int $documentId, int $userId): array
+	/**
+	 * $withMarkdown adds the text next to the collaborative snapshot, for a client that could not read the
+	 * snapshot back and has to show the article for reading. Left false, the answer is what it always was.
+	 */
+	public function loadForCollaboration(int $documentId, int $userId, bool $withMarkdown = false): array
 	{
 		// Journal first (head, then list - see loadPatches()), content snapshot last, and the
 		// snapshot read uncached. Compaction persists YJS_STATE and drains the journal in one transaction:
@@ -123,6 +127,9 @@ class CollaborationProvider
 		$lastChange = $this->lastChangeResolver->resolve($documentId);
 
 		$contentFormat = (string)($document?->getContentFormat() ?? DocumentTable::CONTENT_FORMAT_YJS);
+		// From the same uncached snapshot: an overwrite (a restore among them) can change the title together
+		// with the content, and the tab rebuilding after it has no other fresh source for it.
+		$title = (string)($document?->getTitle() ?? '');
 		$yjsState = $document?->getYjsState();
 		if ($document !== null
 			&& $contentFormat === DocumentTable::CONTENT_FORMAT_YJS
@@ -132,21 +139,35 @@ class CollaborationProvider
 		{
 			$response = [
 				'yjsState' => $yjsState,
+				'title' => $title,
 				'contentFormat' => $contentFormat,
 				'patches' => $patches,
 				'lastPatchId' => $lastPatchId,
 				'lastChange' => $lastChange,
 			];
+			if ($withMarkdown)
+			{
+				// Raw: a collaborative document holds plain markdown, which getMarkdown() would try to
+				// decode as a JSON tree and lose.
+				$response['markdown'] = $document->getMarkdownRaw();
+			}
 		}
 		else
 		{
 			$response = [
 				'markdown' => $document?->getMarkdown(),
+				'title' => $title,
 				'contentFormat' => $contentFormat,
 				'patches' => $patches,
 				'lastPatchId' => $lastPatchId,
 				'lastChange' => $lastChange,
 			];
+			if ($withMarkdown && $contentFormat === DocumentTable::CONTENT_FORMAT_YJS)
+			{
+				// Raw for the same reason as above: a collaborative document without a snapshot still holds
+				// plain markdown.
+				$response['markdown'] = $document?->getMarkdownRaw();
+			}
 		}
 
 		// Authoritative here: the snapshot above is read uncached, so a demotion committed a moment ago is

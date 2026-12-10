@@ -1,13 +1,11 @@
 import { ajax, Event, Loc, Runtime, Type } from 'main.core';
 import { BaseCache, MemoryCache } from 'main.core.cache';
 import { BaseEvent, EventEmitter } from 'main.core.events';
-import { Counter, CounterColor, CounterStyle } from 'ui.cnt';
-import { LiveAnnouncer } from 'ui.a11y';
 import { FeaturePromotersRegistry } from 'ui.info-helper';
-
-import { LicenseWidget as Bitrix24LicenseWidget } from 'bitrix24.license-widget';
-import { LicenseWidget as IntranetLicenseWidget } from 'intranet.license-widget';
-import { WidgetLoader } from 'intranet.widget-loader';
+import 'ui.cnt';
+import 'bitrix24.license-widget';
+import 'intranet.license-widget';
+import 'intranet.widget-loader';
 import { PULL } from 'pull.client';
 
 type LicenseButtonOptions = {
@@ -47,9 +45,16 @@ export class LicenseButton
 	static #button: HTMLElement;
 	static #ordersCount: ?number = null;
 	static #cache: BaseCache<any> = new MemoryCache();
+	static #isOpening: boolean = false;
+	static #hasWidgetContent: boolean = false;
 
 	static init(options: LicenseButtonOptions): void
 	{
+		this.#cache.delete('widget');
+		this.#cache.delete('widgetLoader');
+		this.#cache.delete('extension');
+		this.#isOpening = false;
+		this.#hasWidgetContent = false;
 		Loc.setMessage(options.messages);
 		this.#options = options;
 		this.#buttonWrapper = document.querySelector('[data-id="licenseWidgetWrapper"]');
@@ -91,75 +96,110 @@ export class LicenseButton
 		return 'intranet.license-widget';
 	}
 
-	static #openWidget(): void
+	static async #openWidget(): Promise<void>
 	{
-		Event.unbindAll(this.#button);
+		if (this.#isOpening)
+		{
+			return;
+		}
+
+		if (this.#hasWidgetContent)
+		{
+			this.#getWidget().show();
+
+			return;
+		}
+
+		this.#isOpening = true;
 		this.#setAriaExpanded(true);
 		this.#getWidgetLoader()
 			.createSkeletonFromConfig(this.#options.skeleton)
 			.show();
-		Runtime.loadExtension([this.#getExtensionWidgetName()]).then(() => {
-			this.#showWidget();
-		}).catch(() => {});
+
+		try
+		{
+			const [, response] = await Promise.all([
+				this.#getExtension(),
+				this.#getContent(),
+			]);
+			this.#showWidget(response);
+		}
+		catch
+		{
+			this.#handleLoadError();
+		}
+		finally
+		{
+			this.#isOpening = false;
+		}
 	}
 
-	static #showWidget(): void
+	static #getExtension(): Promise
 	{
-		this.#getContent().then((response) => {
-			this.#getWidgetLoader().clearBeforeInsertContent();
-			let licenseData = null;
-
-			if (this.#options.isCloud)
-			{
-				licenseData = { ...response.data };
-				licenseData.loader = this.#getWidgetLoader().getPopup();
-				licenseData.wrapper = this.#buttonWrapper;
-			}
-			else
-			{
-				licenseData = {
-					loader: this.#getWidgetLoader().getPopup(),
-					buttonWrapper: this.#buttonWrapper,
-					data: response.data,
-				};
-			}
-
-			this.#getWidget().setOptions(licenseData).show();
-			this.#getWidgetLoader().getPopup().adjustPosition();
-			Event.bind(this.#button, 'click', () => {
-				this.#getWidget().show();
-
-				if (this.#options.isCloud)
-				{
-					LicenseButton.#sendAnalytics({
-						tool: 'intranet',
-						category: 'header_popup',
-						event: 'show',
-						c_section: 'top_menu',
-					});
-				}
-			});
-			EventEmitter.emit(EventEmitter.GLOBAL_TARGET, 'BX.Bitrix24.LicenseWidget:firstShow');
-		}).catch(() => {});
+		return this.#cache.remember('extension', () => {
+			return Runtime.loadExtension([this.#getExtensionWidgetName()]);
+		});
 	}
 
-	static #getWidget(): IntranetLicenseWidget | Bitrix24LicenseWidget
+	static #showWidget(response): void
+	{
+		this.#getWidgetLoader().clearBeforeInsertContent();
+		let licenseData = null;
+
+		if (this.#options.isCloud)
+		{
+			licenseData = { ...response.data };
+			licenseData.loader = this.#getWidgetLoader().getPopup();
+			licenseData.wrapper = this.#buttonWrapper;
+		}
+		else
+		{
+			licenseData = {
+				loader: this.#getWidgetLoader().getPopup(),
+				buttonWrapper: this.#buttonWrapper,
+				data: response.data,
+			};
+		}
+
+		const isFirstShow = !this.#hasWidgetContent;
+		this.#getWidget().setOptions(licenseData).show();
+		this.#hasWidgetContent = true;
+		this.#getWidgetLoader().getPopup().adjustPosition();
+		if (isFirstShow)
+		{
+			EventEmitter.emit(EventEmitter.GLOBAL_TARGET, 'BX.Bitrix24.LicenseWidget:firstShow');
+		}
+	}
+
+	static #handleLoadError(): void
+	{
+		BX.UI.Accessibility.LiveAnnouncer.announce(
+			Loc.getMessage('INTRANET_LICENSE_WIDGET_REFRESH_ERROR'),
+			'assertive',
+		);
+
+		this.#getWidgetLoader().getPopup().close();
+		this.#setAriaExpanded(false);
+	}
+
+	static #getWidget(): Object
 	{
 		return this.#cache.remember('widget', () => {
 			if (this.#options.isCloud)
 			{
-				return Bitrix24LicenseWidget.getInstance();
+				return BX.Bitrix24.LicenseWidget.getInstance();
 			}
 
-			return IntranetLicenseWidget.getInstance();
+			return BX.Intranet.LicenseWidget.getInstance();
 		});
 	}
 
-	static #getWidgetLoader(): WidgetLoader
+	static #getWidgetLoader(): Object
 	{
 		return this.#cache.remember('widgetLoader', () => {
-			const loader = new WidgetLoader({
+			const loader = new BX.Intranet.WidgetLoader({
 				bindElement: this.#buttonWrapper,
+				bindOnClick: false,
 				width: 385,
 				id: 'bx-license-header-popup',
 				ariaLabel: Loc.getMessage('INTRANET_LICENSE_WIDGET_DIALOG_LABEL'),
@@ -188,35 +228,23 @@ export class LicenseButton
 
 	static #getContent(): Promise
 	{
-		return this.#cache.remember('content', () => {
-			return new Promise((resolve, reject) => {
-				if (this.#options.isCloud)
-				{
-					ajax.runComponentAction('bitrix:bitrix24.license.widget', 'getData', {
-						mode: 'class',
-					})
-						.then((response) => resolve(response))
-						.catch((response) => reject(response))
-					;
-				}
-				else
-				{
-					ajax.runAction('intranet.license.widget.getContent')
-						.then((response) => resolve(response))
-						.catch((response) => reject(response))
-					;
-				}
+		if (this.#options.isCloud)
+		{
+			return ajax.runComponentAction('bitrix:bitrix24.license.widget', 'getData', {
+				mode: 'class',
 			});
-		});
+		}
+
+		return ajax.runAction('intranet.license.widget.getContent');
 	}
 
-	static #getCounter(): Counter
+	static #getCounter(): BX.UI.Counter
 	{
 		return this.#cache.remember('counter', () => {
-			return new Counter({
-				color: CounterColor.DANGER,
+			return new BX.UI.Counter({
+				color: BX.UI.CounterColor.DANGER,
 				useAirDesign: true,
-				style: CounterStyle.FILLED_ALERT,
+				style: BX.UI.CounterStyle.FILLED_ALERT,
 			});
 		});
 	}
@@ -239,7 +267,7 @@ export class LicenseButton
 
 		if (!Type.isNil(previousOrdersCount) && previousOrdersCount !== ordersCount)
 		{
-			LiveAnnouncer.announce(
+			BX.UI.Accessibility.LiveAnnouncer.announce(
 				Loc.getMessage('INTRANET_LICENSE_WIDGET_ORDERS_COUNT', {
 					'#COUNT#': ordersCount,
 				}),

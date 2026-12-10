@@ -19,3 +19,5 @@ $MESS['SIGN_V2_B2E_REGIONAL_SETTINGS_DOCUMENT_EXTERNAL_ID_DISABLED_HINT'] = 'У 
 $MESS['SIGN_V2_B2E_REGIONAL_SETTINGS_DOCUMENT_DATE_DISABLED_HINT'] = 'У вас выбран провайдер подписи Битрикс24 КЭДО. В этом случае дату создания документа нужно заполнять вручную';
 $MESS['SIGN_V2_B2E_REGIONAL_SETTINGS_DOCUMENT_DATE_NO_SETTINGS'] = 'Не выгружены параметры для даты создания из 1С, обратитесь к администратору вашего Битрикс24';
 $MESS['SIGN_V2_B2E_REGIONAL_SETTINGS_DOCUMENT_EXTERNAL_ID_NO_SETTINGS'] = 'Не выгружены параметры для регистрационных номеров из 1С, обратитесь к администратору вашего Битрикс24';
+$MESS['SIGN_V2_B2E_REGIONAL_SETTINGS_DOCUMENT_PREVIEW_EDIT'] = 'Редактировать документ';
+$MESS['SIGN_V2_B2E_REGIONAL_SETTINGS_DOCUMENT_PREVIEW_ERROR'] = 'Не удалось загрузить документ, попробуйте ещё раз';

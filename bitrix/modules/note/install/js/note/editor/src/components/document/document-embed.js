@@ -1,7 +1,9 @@
-import { ajax, Type } from 'main.core';
+import { Type } from 'main.core';
+import { getNoteClient } from 'note.client';
 import { Loader } from 'note.ui.loader';
 import { createDocumentState } from '../../feature/create-document-state';
 import { createDocumentFeature } from '../../feature/create-document-feature';
+import { normalizeHtmlViewerMaxSize } from '../../extensions/media-extensions';
 
 const ACTION_GET_DOCUMENT = 'note.infrastructure.DocumentController.get';
 
@@ -41,11 +43,17 @@ export const NoteDocumentEmbedComponent = {
 		},
 	},
 	inject: {
+		navigationState: { from: 'noteNavigationState', default: null },
 		// Gates the Disk file button, exactly as on the document page: this is the same editor, so the
 		// description of a knowledge base takes files from Disk the same way a document does. Injected
 		// from note.app's own app (where the provide lives) and handed to the editor as a prop by
 		// createDocumentFeature — the editor is a separate app root the provide does not reach.
 		diskAttachmentsEnabled: { default: false },
+		// The largest HTML file the Disk viewer shows in a frame - the description shows HTML as a document does.
+		htmlViewerMaxSize: { default: 0 },
+		// Same story for the video link entry points: the description of a knowledge base gets them
+		// exactly when a document does.
+		videoEmbedLinkEnabled: { default: false },
 	},
 	emits: ['ready', 'state-change', 'load-error', 'open-internal-link'],
 	data()
@@ -126,7 +134,11 @@ export const NoteDocumentEmbedComponent = {
 			onContentChange: (isEmpty) => this.handleContentEmptyChange(isEmpty),
 			// The description is not a document page: no activity chip, views counter or bell.
 			showActivityLine: false,
+			showEmptyTextHint: false,
 			diskAttachmentsEnabled: Boolean(this.diskAttachmentsEnabled),
+			htmlViewerMaxSize: this.htmlViewerMaxSize,
+			videoEmbedLinkEnabled: Boolean(this.videoEmbedLinkEnabled),
+			navigationState: this.navigationState,
 		});
 		void this.reload();
 	},
@@ -161,16 +173,14 @@ export const NoteDocumentEmbedComponent = {
 			{
 				if (document === null)
 				{
-					const response = await ajax.runAction(ACTION_GET_DOCUMENT, {
-						data: { id: documentId },
-					});
+					const payload = await getNoteClient().run(ACTION_GET_DOCUMENT, { id: documentId });
 
 					if (currentRequestId !== this.requestId)
 					{
 						return;
 					}
 
-					document = response?.data ?? null;
+					document = payload ?? null;
 				}
 
 				if (!Type.isPlainObject(document))
@@ -288,6 +298,12 @@ export const NoteDocumentEmbedComponent = {
 		{
 			void this.feature?.finishEdit?.();
 		},
+		// The text this surface shows, as a duplicate takes it: the window of templates puts the text of its
+		// preview into the article.
+		takeSnapshot(): Promise<Object>
+		{
+			return this.feature?.takeSnapshot?.() ?? Promise.reject(new Error('duplicate:not-ready'));
+		},
 	},
 	// language=Vue
 	template: `
@@ -311,3 +327,20 @@ export const NoteDocumentEmbedComponent = {
 		</div>
 	`,
 };
+
+// The embed for a surface mounted as an app of its own - the window of templates shows a template in
+// it - where the provide of note.app does not reach: the limit the caller knows becomes the default of
+// the inject. Everything else, the methods the window calls through its ref included, is the embed.
+export function createDocumentEmbedComponent(
+	{ htmlViewerMaxSize = 0 }:
+	{ htmlViewerMaxSize?: number } = {},
+): Object
+{
+	return {
+		...NoteDocumentEmbedComponent,
+		inject: {
+			...NoteDocumentEmbedComponent.inject,
+			htmlViewerMaxSize: { default: normalizeHtmlViewerMaxSize(htmlViewerMaxSize) },
+		},
+	};
+}

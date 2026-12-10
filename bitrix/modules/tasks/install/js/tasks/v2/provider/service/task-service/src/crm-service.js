@@ -1,3 +1,4 @@
+import { Endpoint } from 'tasks.v2.const';
 import type { TaskModel } from 'tasks.v2.model.tasks';
 
 import { taskService } from './task-service';
@@ -23,7 +24,7 @@ export const crmService = new class
 			return {};
 		}
 
-		return taskService.requestUpdate('Task.CRM.Item.add', { crmItemIds }, taskBefore);
+		return taskService.requestUpdate(Endpoint.TaskCrmItemAdd, { crmItemIds }, taskBefore);
 	}
 
 	#delete(crmItemIds: number[], taskBefore: TaskModel): Promise<UpdateResult>
@@ -33,6 +34,6 @@ export const crmService = new class
 			return {};
 		}
 
-		return taskService.requestUpdate('Task.CRM.Item.delete', { crmItemIds }, taskBefore);
+		return taskService.requestUpdate(Endpoint.TaskCrmItemDelete, { crmItemIds }, taskBefore);
 	}
 }();

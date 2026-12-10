@@ -78,7 +78,7 @@ if(!IsModuleInstalled("intranet"))
 
 \Bitrix\UI\Toolbar\Facade\Toolbar::deleteFavoriteStar();
 \Bitrix\UI\Toolbar\Facade\Toolbar::addButton([
-		'link' => $arResult["LIST_SECTION_URL"],
+		'link' => $arResult["~LIST_SECTION_URL"],
 		'color' => \Bitrix\UI\Buttons\Color::LINK,
 		'text' => GetMessage("CT_BLEE_TOOLBAR_RETURN_LIST_ELEMENT_MSGVER_1"),
 		'icon' => Bitrix\UI\Buttons\Icon::BACK,
@@ -109,6 +109,10 @@ foreach($arResult["FIELDS"] as $fieldId => $field)
 	$field["FIELD_ID"] = $fieldId;
 	$field["VALUE"] = $arResult["FORM_DATA"]["~".$fieldId];
 	$field["COPY_ID"] = $arResult["COPY_ID"];
+	if (isset($arResult['FILE_TILE_CONTEXT']['FIELDS'][$fieldId]))
+	{
+		$field['FILE_TILE'] = $arResult['FILE_TILE_CONTEXT']['FIELDS'][$fieldId];
+	}
 	$preparedData = \Bitrix\Lists\Field::prepareFieldDataForEditForm($field);
 	if($preparedData)
 	{
@@ -387,7 +391,7 @@ if ($lockStatus)
 		"",
 		[
 			"ELEMENT_ID" => $arResult["ELEMENT_ID"],
-			"ELEMENT_NAME" => $arResult["IBLOCK"]["ELEMENT_NAME"]
+			"ELEMENT_NAME" => $arResult["~IBLOCK"]["ELEMENT_NAME"]
 		],
 		$component, ["HIDE_ICONS" => "Y"]
 	);
@@ -430,7 +434,7 @@ $APPLICATION->IncludeComponent(
 			sectionId: '<?= $sectionId ?>',
 			isConstantsTuned: <?= !empty($arResult["isConstantsTuned"]) ? 'true' : 'false' ?>,
 			elementUrl: '<?= $arResult["ELEMENT_URL"] ?>',
-			sectionUrl: '<?= $arResult["LIST_SECTION_URL"] ?>',
+			sectionUrl: '<?= CUtil::JSEscape($arResult["~LIST_SECTION_URL"]) ?>',
 			lockStatus: <?=($lockStatus ? 'true' : 'false')?>
 		});
 

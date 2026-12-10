@@ -1,0 +1,1 @@
+{"version":3,"file":"extension.map.js","names":["jn","define","require","exports","module","NoteKbOpener","isPortalUrl"],"sources":["extension.js"],"mappings":"AAGAA,GAAGC,OAAO,WAAW,CAACC,EAASC,EAASC,KACvC,MAAMC,aAAEA,GAAiBH,EAAQ,sBACjC,MAAMI,YAAEA,GAAgBJ,EAAQ,qBAEhCE,EAAOD,QAAU,CAAEE,eAAcC,cAAa","ignoreList":[]}

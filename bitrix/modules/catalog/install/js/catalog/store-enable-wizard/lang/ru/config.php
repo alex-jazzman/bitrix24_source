@@ -74,3 +74,6 @@ $MESS["CATALOG_INVENTORY_MANAGEMENT_1C_POPUP_WARNING_TEXT_3"] = "Магазин�
 $MESS["CATALOG_INVENTORY_MANAGEMENT_1C_POPUP_WARNING_TEXT_4"] = "Товары, которые сейчас есть в каталоге Битрикс24, будут[break]недоступны.";
 $MESS["CATALOG_INVENTORY_MANAGEMENT_1C_POPUP_WARNING_TEXT_4_HINT"] = "Пока включён режим Складского учёта 1С, вы можете работать только с каталогом из 1С. Каталог товаров Битрикс24 станет неактивен.";
 $MESS['CATALOG_INVENTORY_MANAGEMENT_ENABLED'] = "Складской учёт включён";
+$MESS['CATALOG_STORE_ENABLE_WIZARD_SLIDER_ARIA'] = 'Складской учёт';
+$MESS['CATALOG_STORE_ENABLE_WIZARD_HINT_ARIA'] = 'Показать подсказку о способе учёта';
+$MESS['CATALOG_STORE_ENABLE_WIZARD_MODES_ARIA'] = 'Способ ведения учёта';

@@ -7,6 +7,9 @@ import { ValidationController } from '../app/validation-controller';
 import { PreviewReloadController } from '../app/preview-reload-controller';
 import { ConnectionController } from '../app/connection-controller';
 import { hasDatasetNameError } from '../lib/dataset-name-validation';
+import { captureOpener } from '../lib/focus-return';
+import { bindFocusHint } from '../lib/focus-hint';
+import { bindSaveShortcut, declareSaveShortcut } from '../lib/save-shortcut';
 
 const SAVE_EVENT = 'biconnector:dataset-import-v2:save';
 const CHECK_FILE_EVENT = 'biconnector:dataset-import-v2:check-file';
@@ -14,6 +17,8 @@ const EXPORT_FILE_EVENT = 'biconnector:dataset-import-v2:export-file';
 const DATA_FORMATS_SAVE_EVENT = 'BIConnector.DatasetImportV2.DataFormats:onSave';
 const SLIDER_MESSAGE_EVENT = 'SidePanel.Slider:onMessage';
 const SAVE_BUTTON_SELECTOR = '.biconnector-dataset-import-v2-save-btn';
+const READONLY_CHIP_SELECTOR = '.biconnector-dataset-import-v2-readonly-chip';
+const READONLY_CHIP_TEXT_SELECTOR = '.biconnector-dataset-import-v2-readonly-chip__text';
 
 export const RootLayout = {
 	components: {
@@ -42,6 +47,7 @@ export const RootLayout = {
 			'isSystem',
 			'isEditingForbidden',
 			'isEditMode',
+			'isReadOnly',
 			'datasetProperties',
 			'connectionProperties',
 			'connectionEditing',
@@ -85,9 +91,7 @@ export const RootLayout = {
 		},
 		isTableGroupMissing()
 		{
-			return Boolean(this.appParams?.isTablePermissionsEnabled)
-				&& !this.isEditMode
-				&& this.tableGroupIds.length === 0;
+			return !this.isReadOnly && this.tableGroupIds.length === 0;
 		},
 	},
 	watch:
@@ -105,7 +109,7 @@ export const RootLayout = {
 	{
 		this.onSaveClick = () => this.handleSave();
 		this.onCheckFileClick = () => this.saveController?.checkFile();
-		this.onExportFileClick = () => this.saveController?.exportFile();
+		this.onExportFileClick = () => this.saveController?.exportFile(captureOpener());
 		this.onDataFormatsSaved = (event) => {
 			const [messageEvent] = event?.getData?.() ?? [];
 			if (messageEvent?.getEventId?.() !== DATA_FORMATS_SAVE_EVENT)
@@ -129,7 +133,6 @@ export const RootLayout = {
 		this.saveController = new SaveController(this.$store, {
 			sourceCode: this.sourceId,
 			isSupersetReady: Boolean(this.appParams?.isSupersetReady),
-			isTablePermissionsEnabled: Boolean(this.appParams?.isTablePermissionsEnabled),
 		});
 		this.saveController.attach();
 		this.validationController = new ValidationController(this.$store, { sourceCode: this.sourceId });
@@ -145,6 +148,8 @@ export const RootLayout = {
 		this.connectionController = new ConnectionController(this.$store, { sourceCode: this.sourceId });
 		this.connectionController.attach();
 		this.syncSaveButton(this.isSaveEnabled);
+		this.bindReadonlyChipHint();
+		this.bindSaveShortcut();
 	},
 	beforeUnmount()
 	{
@@ -156,20 +161,58 @@ export const RootLayout = {
 		this.validationController?.detach();
 		this.previewReloadController?.detach();
 		this.connectionController?.detach();
+		this.unbindReadonlyChipHint?.();
+		this.unbindReadonlyChipHint = null;
+		this.unbindSaveShortcut?.();
+		this.unbindSaveShortcut = null;
 	},
 	methods:
 	{
+		bindReadonlyChipHint()
+		{
+			const chip = document.querySelector(READONLY_CHIP_SELECTOR);
+			const holder = chip?.querySelector('[data-hint]');
+			if (!holder)
+			{
+				return;
+			}
+
+			const ownerText = chip.querySelector(READONLY_CHIP_TEXT_SELECTOR)?.textContent?.trim() ?? '';
+			this.unbindReadonlyChipHint = bindFocusHint(holder, ownerText);
+		},
+		bindSaveShortcut()
+		{
+			const button = document.querySelector(SAVE_BUTTON_SELECTOR);
+			if (!button)
+			{
+				return;
+			}
+
+			const undeclare = declareSaveShortcut(button);
+			const unbind = bindSaveShortcut({
+				getButton: () => document.querySelector(SAVE_BUTTON_SELECTOR),
+				isSaving: () => this.isSaving,
+				save: () => {
+					void this.handleSave();
+				},
+			});
+			this.unbindSaveShortcut = () => {
+				unbind();
+				undeclare();
+			};
+		},
 		async handleSave()
 		{
 			if (!this.saveController || this.isSaving || !this.isSaveEnabled)
 			{
 				return;
 			}
+			const opener = captureOpener();
 			this.isSaving = true;
 			this.setSaveButtonWaiting(true);
 			try
 			{
-				await this.saveController.save();
+				await this.saveController.save(opener);
 			}
 			finally
 			{
@@ -180,7 +223,7 @@ export const RootLayout = {
 		syncSaveButton(enabled)
 		{
 			const btn = document.querySelector(SAVE_BUTTON_SELECTOR);
-			if (!btn)
+			if (!btn || this.isSaving)
 			{
 				return;
 			}
@@ -194,13 +237,15 @@ export const RootLayout = {
 			{
 				return;
 			}
+			// The waiting button stays focusable: aria-disabled instead of disabled, a repeat is dropped by isSaving
 			btn.classList.toggle('ui-btn-wait', isWaiting);
 			if (isWaiting)
 			{
-				btn.setAttribute('disabled', 'disabled');
+				btn.setAttribute('aria-disabled', 'true');
 			}
 			else
 			{
+				btn.removeAttribute('aria-disabled');
 				btn.disabled = !this.isSaveEnabled;
 				btn.classList.toggle('ui-btn-disabled', !this.isSaveEnabled);
 			}

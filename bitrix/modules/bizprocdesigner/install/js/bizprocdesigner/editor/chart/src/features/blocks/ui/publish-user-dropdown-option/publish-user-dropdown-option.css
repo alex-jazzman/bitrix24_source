@@ -1,7 +1,70 @@
-/* Holds the box of the icon it stands in for (71x67 svg), so the row of the menu keeps its height. */
+/* Holds the box in place of the picture so that the row of the menu keeps its height while the
+   publication runs. The value comes from the item itself, so it is one and the same in the markup and in
+   the stylesheet. */
 .editor-chart-publish-user-dropdown-option__progress {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	height: 67px;
+	height: var(--editor-chart-publish-user-progress-size);
+}
+
+/*
+ * Everything the card tells about the running publication for chosen employees. The block stops the
+ * click of anything inside it: the card around is the button that starts a publication, and a miss
+ * beside a control of the block must not publish the scheme. Every control of the block is reached by
+ * Tab on its own - the block stands outside the button of the card, not inside it.
+ */
+.editor-chart-publish-user-dropdown-option__pilot {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--ui-space-stack-xs);
+	min-width: 0;
+}
+
+/* Who the running publication is for: a caption of its own and the composition under it. */
+.editor-chart-publish-user-dropdown-option__audience {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs2);
+	min-width: 0;
+}
+
+/* Stands a step below the description of the card and level with the author and the date under it. */
+/*
+ * The caption of the stack is a label, and a label is the business of base-3 - but at 10 px on white
+ * that token gives 3.45:1, under the 4.5:1 the text of this size has to hold. So the role gives way to
+ * legibility by exactly one step: base-2 is the same grey family, a shade deeper, and reads at 7:1.
+ */
+.editor-chart-publish-user-dropdown-option__audience-title {
+	color: var(--ui-color-base-2);
+}
+
+/*
+ * The stack of employees and the way to change it. The button stands at the right edge and not against
+ * the stack: the stack changes its width with the composition, and a button glued to it would travel
+ * along the row from publication to publication. At the right edge it stands where the former button of
+ * the footer stood - the eye looks for the action in one and the same place.
+ *
+ * The row does not overflow by the build of the stack: no more than three circles are visible, the rest
+ * fold into a "+N" counter. Still the stack gives its width away first and the button does not shrink:
+ * the caption of the action must be readable whole.
+ */
+.editor-chart-publish-user-dropdown-option__audience-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	/*
+	 * The height of the row is held by the stack of avatars and does not depend on what stands in it:
+	 * while the composition is being read, a spinner waits in its place, and the card does not grow at the
+	 * moment the composition arrives.
+	 */
+	min-height: var(--ui-size-xl);
+}
+
+.editor-chart-publish-user-dropdown-option__audience-row > .editor-chart-pilot-audience-summary {
+	flex: 0 1 auto;
+	min-width: 0;
+	margin-right: auto;
 }

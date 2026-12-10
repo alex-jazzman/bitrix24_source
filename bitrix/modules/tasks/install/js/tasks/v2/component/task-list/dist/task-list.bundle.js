@@ -52,13 +52,38 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					start_finish: 'TASKS_V2_GANTT_START_FINISH',
 					finish_finish: 'TASKS_V2_GANTT_FINISH_FINISH'
 				}[this.type]);
+			},
+			typeAriaLabel() {
+				return this.loc('TASKS_V2_TASK_LINE_GANTT_TYPE_ARIA_LABEL', {
+					'#VALUE#': this.typeTitle
+				});
+			},
+			ganttMenuId() {
+				return `tasks-v2-task-list-gantt-type-menu-${this.taskId}`;
 			}
 		},
 		template: `
-		<HoverPill textOnly noOffset ref="type" @click="isMenuShown = true">
+		<!-- aria-expanded stays false: the menu stamps the open state itself and writes this value back on close. -->
+		<HoverPill
+			textOnly
+			noOffset
+			ref="type"
+			:data-testid="'tasks-task-list-gantt-' + taskId"
+			:triggerTestId="'tasks-task-list-gantt-type-btn-' + taskId"
+			:ariaLabel="typeAriaLabel"
+			ariaHaspopup="menu"
+			:ariaExpanded="false"
+			@click="isMenuShown = true"
+		>
 			<TextMd>{{ typeTitle }}</TextMd>
 		</HoverPill>
-		<GanttMenu v-if="isMenuShown" v-model:type="type" :bindElement="$refs.type.$el" @close="isMenuShown = false"/>
+		<GanttMenu
+			v-if="isMenuShown"
+			v-model:type="type"
+			:id="ganttMenuId"
+			:bindElement="$refs.type.getTriggerElement()"
+			@close="isMenuShown = false"
+		/>
 	`
 	};
 
@@ -194,8 +219,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 				const isNewUser = tasks_v2_lib_onboardingBanners.onboardingBanners.isNewUser;
 				const currentUserId = tasks_v2_core.Core.getParams().currentUser?.id;
+				const creatorId = this.task.creator?.id;
 				return isNewUser && !this.task.deadlineTs // "No deadline"
-				&& Number(this.task.creatorId) === Number(currentUserId) // I am the creator
+				&& creatorId !== null && creatorId !== undefined && currentUserId !== null && currentUserId !== undefined && Number(creatorId) === Number(currentUserId) // I am the creator
 				&& this.canChangeDeadline // the deadline must actually be settable on this row
 	;
 			},
@@ -544,87 +570,94 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			},
 			handleMenuClose() {
 				this.isMenuShown = false;
-				this.$refs.moreIcon?.focus();
 			}
 		},
 		template: `
 		<div
-			class="tasks-task-line-title-container-wrapper"
-			:class="{ '--expanded': isExpanded }"
-			ref="titleWrapper"
-			@mouseenter="handleHintMouseEnter"
-			@mouseleave="handleHintMouseLeave"
+			class="tasks-task-line-row"
+			:class="{ '--sub-task': isSubTask, '--last': isLastSubTask }"
 		>
-			<div v-if="isSubTask" class="tasks-task-line-side-icon" :class="sideIconClass"/>
-			<div 
-				class="tasks-task-line-title-container"
-				:class="{ 
-					'--sub-task': isSubTask,
-					'--sub-task-with-expanded': isSubTask && showExpand,
-				}"
+			<div
+				class="tasks-task-line-title-container-wrapper"
+				:class="{ '--expanded': isExpanded }"
+				ref="titleWrapper"
+				@mouseenter="handleHintMouseEnter"
+				@mouseleave="handleHintMouseLeave"
 			>
-				<TextMd
-					class="tasks-task-line-title print-white-space-normal"
-					:title="task.title"
+				<div v-if="isSubTask" class="tasks-task-line-side-icon" :class="sideIconClass"/>
+				<div
+					class="tasks-task-line-title-container"
+					:class="{
+						'--sub-task': isSubTask,
+						'--sub-task-with-expanded': isSubTask && showExpand,
+					}"
 				>
-					<a
-						class="tasks-task-line-title-href print-font-color-base-1"
-						:class="{ '--completed': completed }"
-						:href
+					<TextMd
+						class="tasks-task-line-title print-white-space-normal"
+						:title="task.title"
 					>
-						{{ task.title }}
-					</a>
-				</TextMd>
-				<TaskLineExpandToggle
-					v-if="showExpand"
-					:text="expandTitle"
-					:icon="expandIcon"
-					:ariaExpanded="isSubTask ? null : isExpanded"
-					:ariaHaspopup="isSubTask ? 'dialog' : ''"
-					:data-testid="isSubTask ? 'task-line-drill-btn' : 'task-line-expand-toggle'"
-					@click="$emit('toggleSubTasks')"
-				/>
+						<a
+							class="tasks-task-line-title-href print-font-color-base-1"
+							:class="{ '--completed': completed }"
+							:href
+						>
+							{{ task.title }}
+						</a>
+					</TextMd>
+					<TaskLineExpandToggle
+						v-if="showExpand"
+						:text="expandTitle"
+						:icon="expandIcon"
+						:ariaExpanded="isSubTask ? null : isExpanded"
+						:ariaHaspopup="isSubTask ? 'dialog' : ''"
+						:data-testid="isSubTask ? 'task-line-drill-btn' : 'task-line-expand-toggle'"
+						@click="$emit('toggleSubTasks')"
+					/>
+				</div>
 			</div>
+			<div class="tasks-task-line-fields">
+				<div
+					v-if="fields.has('responsible')"
+					class="tasks-task-line-field"
+					:class="{ '--expanded': isExpanded }"
+				>
+					<Responsible :taskId avatarOnly/>
+				</div>
+				<div
+					v-if="fields.has('deadline')"
+					class="tasks-task-line-field"
+					:class="{ '--expanded': isExpanded, '--deadlineless-hint': isDeadlinelessOwnedHint }"
+					ref="deadlineField"
+					@mouseenter="handleHintMouseEnter"
+					@mouseleave="handleHintMouseLeave"
+				>
+					<Deadline :taskId :isTemplate compact/>
+					<div v-if="isDeadlinelessOwnedHint" class="tasks-task-line-deadlineless-badge" aria-hidden="true"/>
+				</div>
+				<div
+					v-if="fields.has('gantt')"
+					class="tasks-task-line-field"
+					:class="{ '--expanded': isExpanded }"
+				>
+					<Gantt :taskId/>
+				</div>
+			</div>
+			<!-- aria-expanded stays false: the menu stamps the open state itself and writes this value back on close. -->
+			<button
+				type="button"
+				class="tasks-task-line-more print-ignore"
+				data-testid="task-line-menu-btn"
+				:data-task-id="taskId"
+				:class="{ '--expanded': isExpanded }"
+				:aria-label="menuLabel"
+				aria-haspopup="menu"
+				aria-expanded="false"
+				@click="isMenuShown = true"
+				ref="moreIcon"
+			>
+				<BIcon :name="Outline.MORE_L" hoverable aria-hidden="true"/>
+			</button>
 		</div>
-		<div
-			v-if="fields.has('responsible')"
-			class="tasks-task-line-field"
-			:class="{ '--expanded': isExpanded }"
-		>
-			<Responsible :taskId avatarOnly/>
-		</div>
-		<div
-			v-if="fields.has('deadline')"
-			class="tasks-task-line-field"
-			:class="{ '--expanded': isExpanded, '--deadlineless-hint': isDeadlinelessOwnedHint }"
-			ref="deadlineField"
-			@mouseenter="handleHintMouseEnter"
-			@mouseleave="handleHintMouseLeave"
-		>
-			<Deadline :taskId :isTemplate compact/>
-			<div v-if="isDeadlinelessOwnedHint" class="tasks-task-line-deadlineless-badge" aria-hidden="true"/>
-		</div>
-		<div
-			v-if="fields.has('gantt')"
-			class="tasks-task-line-field"
-			:class="{ '--expanded': isExpanded }"
-		>
-			<Gantt :taskId/>
-		</div>
-		<button
-			type="button"
-			class="tasks-task-line-more print-ignore"
-			data-testid="task-line-menu-btn"
-			:data-task-id="taskId"
-			:class="{ '--expanded': isExpanded }"
-			:aria-label="menuLabel"
-			aria-haspopup="menu"
-			:aria-expanded="isMenuShown"
-			@click="isMenuShown = true"
-			ref="moreIcon"
-		>
-			<BIcon :name="Outline.MORE_L" hoverable aria-hidden="true"/>
-		</button>
 		<BMenu v-if="isMenuShown" :options="menuOptions()" @close="handleMenuClose"/>
 	`
 	};
@@ -654,18 +687,29 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			}
 		},
 		template: `
-		<div class="tasks-task-line-title-container-wrapper" :class="{ '--sub-task': isSubTask }" aria-hidden="true">
-			<div v-if="isSubTask" class="tasks-task-line-side-icon" :class="sideIconClass"/>
-			<BLine :width="200" :height="10" :style="{ 'margin-left': isSubTask ? '12px' : 0 }"/>
-		</div>
-		<div v-if="fields.size === 2" class="tasks-task-line-field" aria-hidden="true">
-			<BCircle :size="24" style="margin-left: 2px"/>
-		</div>
-		<div class="tasks-task-line-field" aria-hidden="true">
-			<BLine :width="80" :height="12" style="margin: 0 10px"/>
-		</div>
-		<div class="tasks-task-line-more" aria-hidden="true">
-			<BCircle :size="20"/>
+		<div
+			class="tasks-task-line-row --skeleton"
+			:class="{ '--sub-task': isSubTask, '--last': isLastSubTask }"
+			aria-hidden="true"
+		>
+			<div class="tasks-task-line-title-container-wrapper" :class="{ '--sub-task': isSubTask }" aria-hidden="true">
+				<div v-if="isSubTask" class="tasks-task-line-side-icon" :class="sideIconClass"/>
+				<BLine class="tasks-task-line-skeleton-title" :width="200" :height="10"/>
+			</div>
+			<div class="tasks-task-line-fields">
+				<div v-if="fields.has('responsible')" class="tasks-task-line-field" aria-hidden="true">
+					<BCircle :size="24" style="margin-left: 2px"/>
+				</div>
+				<div v-if="fields.has('deadline')" class="tasks-task-line-field" aria-hidden="true">
+					<BLine :width="80" :height="12" style="margin: 0 10px"/>
+				</div>
+				<div v-if="fields.has('gantt')" class="tasks-task-line-field" aria-hidden="true">
+					<BLine :width="80" :height="12" style="margin: 0 10px"/>
+				</div>
+			</div>
+			<div class="tasks-task-line-more" aria-hidden="true">
+				<BCircle :size="20"/>
+			</div>
 		</div>
 	`
 	};
@@ -794,9 +838,12 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 				const wrappers = [];
 				let node = anchor.previousElementSibling;
-				while (node && !node.classList.contains('tasks-task-line-separator')) {
-					if (node.classList.contains('tasks-task-line-title-container-wrapper')) {
-						wrappers.unshift(node);
+				while (node && !main_core.Dom.hasClass(node, 'tasks-task-line-separator')) {
+					if (main_core.Dom.hasClass(node, 'tasks-task-line-row')) {
+						const wrapper = node.querySelector('.tasks-task-line-title-container-wrapper');
+						if (wrapper) {
+							wrappers.unshift(wrapper);
+						}
 					}
 					node = node.previousElementSibling;
 				}

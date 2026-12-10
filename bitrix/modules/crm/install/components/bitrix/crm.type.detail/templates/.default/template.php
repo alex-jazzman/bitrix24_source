@@ -7,7 +7,10 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 /** @var CMain $APPLICATION */
 /** @var array $arResult */
 
+use Bitrix\Crm\Feature\SmartProcessStartForms;
 use Bitrix\Crm\Service\Container;
+use Bitrix\Crm\Service\StartCatalog\BindingState;
+use Bitrix\Crm\Service\StartCatalog\FormResolver;
 use Bitrix\Crm\Service\TypePreset;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\UI\Extension;
@@ -69,7 +72,26 @@ $this->EndViewTarget();
 $component->addToolbar($this);
 $type = $component->getType();
 $isNew = $type->getId() <= 0;
+$isSmartProcessStartFormsEnabled = \Bitrix\Crm\Feature::enabled(SmartProcessStartForms::class);
+$startCatalogForms = [];
+$startCatalogBindingState = BindingState::None;
+if ($isSmartProcessStartFormsEnabled)
+{
+	// A smart process that does not exist yet has no forms of its own to choose from.
+	$startCatalogResolver = new FormResolver();
+	$startCatalogForms = $isNew ? [] : $startCatalogResolver->getFormsForType($type->getEntityTypeId());
+	if (!$isNew)
+	{
+		// The saved form can be gone; the settings warn about it and keep it chosen.
+		$startCatalogBindings = $startCatalogResolver->getBindings([$type->getEntityTypeId()]);
+		$startCatalogBindingState = $startCatalogBindings[$type->getEntityTypeId()]['state'] ?? BindingState::None;
+	}
+}
 $activeTabId = $arResult['activeTabId'] ?? null;
+if (!$isSmartProcessStartFormsEnabled && $activeTabId === 'start-catalog')
+{
+	$activeTabId = 'common';
+}
 
 $menuItems = [];
 if ($arResult['isCustomSectionsAvailable'])
@@ -91,6 +113,17 @@ $menuItems[] = [
 	],
 	'ACTIVE' => $activeTabId === 'common',
 ];
+if ($isSmartProcessStartFormsEnabled)
+{
+	$menuItems[] = [
+		'NAME' => Loc::getMessage('CRM_TYPE_DETAIL_TAB_START_CATALOG'),
+		'ATTRIBUTES' => [
+			'onclick' => "BX.Crm.Component.TypeDetail.handleLeftMenuClick('start-catalog');",
+			'data-role' => 'tab-start-catalog',
+		],
+		'ACTIVE' => $activeTabId === 'start-catalog',
+	];
+}
 $menuItems[] = [
 	'NAME' => Loc::getMessage('CRM_TYPE_DETAIL_TAB_FIELDS_MSGVER_1'),
 	'ATTRIBUTES' => [
@@ -212,6 +245,58 @@ $renderCardMessage = static function(?string $title, ?string $description, strin
 				onclick="BX.Crm.Component.TypeDetail.handleHideDescriptionClick(this);"
 			></div>
 		</div>
+	';
+};
+
+$renderStartCatalogForm = static function (array $forms, ?int $selectedFormId, bool $isNew): string
+{
+	$options = '<option value="">' . htmlspecialcharsbx(Loc::getMessage('CRM_TYPE_DETAIL_START_CATALOG_FORM_EMPTY')) . '</option>';
+	foreach ($forms as $form)
+	{
+		$options .=
+			'<option value="' . (int)$form['id'] . '"'
+			. ((int)$form['id'] === $selectedFormId ? ' selected="selected"' : '')
+			. '>' . htmlspecialcharsbx($form['name']) . '</option>'
+		;
+	}
+
+	$createAction = $isNew ? '' : '
+				<a
+					class="crm-type-start-catalog-create"
+					href="#"
+					data-role="crm-type-start-catalog-create-form"
+					onclick="return BX.Crm.Component.TypeDetail.handleStartCatalogCreateFormClick(event);"
+				>' . htmlspecialcharsbx(Loc::getMessage('CRM_TYPE_DETAIL_START_CATALOG_FORM_CREATE')) . '</a>';
+
+	$note = $isNew
+		? Loc::getMessage('CRM_TYPE_DETAIL_START_CATALOG_FORM_NEW_TYPE_HINT')
+		: Loc::getMessage('CRM_TYPE_DETAIL_START_CATALOG_FORM_CREATE_HINT')
+	;
+
+	return '
+	<div class="ui-form-row crm-type-start-catalog">
+		<div class="ui-form-label">
+			<div class="ui-ctl-label-text">'
+				. htmlspecialcharsbx(Loc::getMessage('CRM_TYPE_DETAIL_START_CATALOG_FORM_LABEL')) .
+			'</div>
+		</div>
+		<div class="ui-form-content">
+			<div data-role="crm-type-start-catalog-warning"></div>
+			<div class="crm-type-start-catalog-control">
+				<div class="ui-ctl ui-ctl-after-icon ui-ctl-dropdown ui-ctl-w100' . ($isNew ? ' ui-ctl-disabled' : '') . '">
+					<div class="ui-ctl-after ui-ctl-icon-angle"></div>
+					<select
+						name="startCatalogFormId"
+						class="ui-ctl-element"
+						data-role="crm-type-start-catalog-form"'
+						. ($isNew ? ' disabled="disabled"' : '') .
+					'>' . $options . '</select>
+				</div>'
+				. $createAction .
+			'</div>
+			<div class="crm-type-start-catalog-note">' . htmlspecialcharsbx($note) . '</div>
+		</div>
+	</div>
 	';
 };
 
@@ -365,6 +450,41 @@ $renderFieldSelector = static function (?string $title, bool $isActive, string $
 			);
 			?>
 		</div>
+		<?php if ($isSmartProcessStartFormsEnabled): ?>
+		<div class="crm-type-tab" data-tab="start-catalog">
+			<div class="ui-title-3"><?= htmlspecialcharsbx(Loc::getMessage('CRM_TYPE_DETAIL_TAB_START_CATALOG')) ?></div>
+			<?php
+			echo $renderStartCatalogForm($startCatalogForms, $type->getStartCatalogFormId(), $isNew);
+
+			echo $renderCheckbox(
+				Loc::getMessage('CRM_TYPE_TYPE_IS_START_CATALOG_ENABLED_TITLE'),
+				'isStartCatalogEnabled',
+				$type->getIsStartCatalogEnabled() === true
+			);
+
+			echo $renderCardMessage(
+				$isNew
+					? Loc::getMessage('CRM_TYPE_DETAIL_START_CATALOG_WIZARD_CARD_TITLE')
+					: Loc::getMessage('CRM_TYPE_DETAIL_START_CATALOG_SETTINGS_CARD_TITLE')
+				,
+				$isNew
+					? Loc::getMessage('CRM_TYPE_DETAIL_START_CATALOG_WIZARD_CARD_DESCRIPTION')
+					: Loc::getMessage('CRM_TYPE_DETAIL_START_CATALOG_SETTINGS_CARD_DESCRIPTION')
+			);
+
+			echo $renderCheckbox(
+				Loc::getMessage('CRM_TYPE_TYPE_IS_CREATE_BY_FORM_ENABLED_TITLE'),
+				'isCreateByFormEnabled',
+				$type->getIsCreateByFormEnabled() === true
+			);
+
+			echo $renderCardMessage(
+				Loc::getMessage('CRM_TYPE_DETAIL_CREATE_BY_FORM_CARD_TITLE'),
+				Loc::getMessage('CRM_TYPE_DETAIL_CREATE_BY_FORM_CARD_DESCRIPTION')
+			);
+			?>
+		</div>
+		<?php endif; ?>
 		<div class="crm-type-tab" data-tab="fields">
 			<div class="ui-title-3"><?= htmlspecialcharsbx(Loc::getMessage('CRM_TYPE_DETAIL_FIELDS_SECTION_TITLE')) ?></div>
 			<div class="crm-type-field-button-layout">
@@ -671,6 +791,10 @@ BX.ready(function()
 		isCreateSectionsViaAutomatedSolutionDetails: <?= \Bitrix\Crm\Settings\Crm::isAutomatedSolutionListEnabled() ? 'true' : 'false' ?>,
 		canEditAutomatedSolution: <?= $arResult['canEditAutomatedSolution'] ? 'true' : 'false' ?>,
 		permissionsUrl: '<?= $arResult['permissionsUrl'] ?? null ?>',
+		startCatalogBinding: <?= CUtil::PhpToJSObject([
+			'state' => $startCatalogBindingState->value,
+			'formId' => (int)$type->getStartCatalogFormId(),
+		]) ?>,
 	});
 	component.init();
 	BX.UI.Hint.init(form);

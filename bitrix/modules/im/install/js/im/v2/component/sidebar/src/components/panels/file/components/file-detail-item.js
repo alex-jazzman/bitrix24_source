@@ -108,6 +108,7 @@ export const FileDetailItem = {
 	template: `
 		<div 
 			class="bx-im-sidebar-file-detail-item__container bx-im-sidebar-file-detail-item__scope"
+			data-testid="im-sidebar-file-detail-item"
 			@mouseover="showContextButton = true"
 			@mouseleave="showContextButton = false"
 		>
@@ -139,6 +140,7 @@ export const FileDetailItem = {
 			<button
 				v-if="showContextButton"
 				class="bx-im-messenger__context-menu-icon" 
+				data-testid="im-sidebar-file-detail-item-context-menu"
 				@click="onContextMenuClick"
 			></button>
 		</div>

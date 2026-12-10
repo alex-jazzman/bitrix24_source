@@ -132,6 +132,21 @@
 	border-bottom: none;
 }
 
+/* The heading of a group is a row of the table and not a row of a fragment: it neither reacts to the pointer
+   nor gives up its width to the cap of the cells above. */
+.bizprocdesigner-fragment-library__table .bizprocdesigner-fragment-library__group-header th
+{
+	max-width: none;
+	padding-top: var(--ui-space-inset-sm);
+	color: var(--ui-color-base-4);
+	border-bottom-color: var(--ui-color-divider-default);
+}
+
+.bizprocdesigner-fragment-library__table tbody tr.bizprocdesigner-fragment-library__group-header:hover
+{
+	background: none;
+}
+
 .bizprocdesigner-fragment-library__more
 {
 	display: flex;

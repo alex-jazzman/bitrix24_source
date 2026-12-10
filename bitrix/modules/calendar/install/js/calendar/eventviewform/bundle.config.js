@@ -1,6 +1,9 @@
 module.exports = {
 	input: 'src/eventviewform.js',
-	output: 'dist/eventviewform.bundle.js',
+	output: {
+		js: 'dist/eventviewform.bundle.js',
+		css: 'dist/eventviewform.bundle.css',
+	},
 	namespace: 'BX.Calendar',
 	browserslist: true
 };

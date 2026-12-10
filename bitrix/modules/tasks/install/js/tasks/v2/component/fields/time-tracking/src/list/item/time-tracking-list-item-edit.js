@@ -259,6 +259,7 @@ export const TimeTrackingListItemEdit = {
 				},
 				selectedDates: [selectedDateTs],
 				enableTime: true,
+				minuteStep: 1,
 				events: {
 					[DatePickerEvent.SELECT]: (event: BaseEvent) => {
 						const { date } = event.getData();

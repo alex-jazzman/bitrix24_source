@@ -3,6 +3,7 @@
 $MESS['BIC_USAGE_STAT_GRID_LOAD_LEVEL_HIGH'] = 'Высокая';
 $MESS['BIC_USAGE_STAT_GRID_LOAD_LEVEL_MEDIUM'] = 'Средняя';
 $MESS['BIC_USAGE_STAT_GRID_LOAD_LEVEL_LOW'] = 'Низкая';
+$MESS['BIC_USAGE_STAT_GRID_LOAD_LEVEL_ROW_ARIA'] = 'Нагрузка запроса #ID#:';
 $MESS['BIC_USAGE_STAT_GRID_LOAD_LOW_TOOLTIP'] = 'Запрос выполняется быстро';
 $MESS['BIC_USAGE_STAT_GRID_LOAD_FACTOR_DURATION'] = 'Запрос выполняется медленно (#DURATION# сек): на скорость могут влиять параметры отчёта';
 $MESS['BIC_USAGE_STAT_GRID_LOAD_FACTOR_PERIOD_WIDE'] = 'Период отчёта превышает 6 месяцев — если вы хотите ускорить загрузку, сократите период';

@@ -1,7 +1,7 @@
 import { BaseEvent } from 'main.core.events';
 import { Type } from 'main.core';
 
-const MAX_TEXT_LENGTH = 2000;
+const MAX_TEXT_LENGTH = 10000;
 
 // @vue/component
 export const ConstantTextarea = {
@@ -63,21 +63,23 @@ export const ConstantTextarea = {
 		},
 		onSingleInput(event: BaseEvent): void
 		{
-			let currentValue = event.target.value;
+			const target = event.target;
+			let currentValue = target.value;
 			if (currentValue.length > this.maxTextLength)
 			{
 				currentValue = currentValue.slice(0, this.maxTextLength);
-				event.target.value = currentValue;
+				target.value = currentValue;
 			}
 			this.$emit('update:modelValue', currentValue);
 		},
 		onMultipleInput(event: BaseEvent, index: number): void
 		{
-			let currentValue = event.target.value;
+			const target = event.target;
+			let currentValue = target.value;
 			if (currentValue.length > this.maxTextLength)
 			{
 				currentValue = currentValue.slice(0, this.maxTextLength);
-				event.target.value = currentValue;
+				target.value = currentValue;
 			}
 			const newValues = [...this.multipleValues];
 			newValues[index] = currentValue;

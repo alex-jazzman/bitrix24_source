@@ -1,4 +1,4 @@
-import { EventEmitter } from 'main.core.events';
+import { EventEmitter, type BaseEvent } from 'main.core.events';
 import { showCloseWithActiveCallConfirm } from 'im.v2.lib.confirm';
 
 interface SidePanelCloseEvent {
@@ -47,9 +47,14 @@ export class CallSliderManager
 		this.#sliderIdWithCall = '';
 	}
 
-	async #onCloseSliderWithCall({ data: events }: { data: SidePanelCloseEvent[] })
+	async #onCloseSliderWithCall(closeEvent: BaseEvent<SidePanelCloseEvent[]>): Promise<void>
 	{
-		const [event] = events;
+		const [event] = closeEvent.getData() ?? [];
+		if (!event)
+		{
+			return;
+		}
+
 		const sliderId = event.getSlider().getUrl().toString();
 
 		if (sliderId !== this.#sliderIdWithCall || sliderId.startsWith('im:slider'))

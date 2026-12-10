@@ -1,19 +1,20 @@
 import { markRaw } from 'ui.vue3';
 import { defineStore } from 'ui.vue3.pinia';
 
-import { ObjectTypeFilter, SelectionMode, StageType, ViewMode } from '../../const/picker';
+import { DEFAULT_ORDER, ObjectTypeFilter, SelectionMode, StageType, ViewMode } from '../../const/picker';
 import {
 	type EmptyReasonValue,
 	type FileTypeFilterValue,
 	type ObjectTypeFilterValue,
-	type StageTypeValue,
 	type ViewModeValue,
 } from '../../const/types';
+import { type OrderInput } from '../../infrastructure/service/file-picker/types';
 import { RequestGuard } from '../../lib/request-guard/request-guard';
 
 import {
 	type CurrentFolder,
 	type DisplayBreadcrumb,
+	type FeedStageType,
 	type NavigationContext,
 	type PickerConstraints,
 	type PickerFeed,
@@ -56,6 +57,11 @@ function buildDisplayBreadcrumbs(context: NavigationContext | null): DisplayBrea
 	];
 }
 
+function isSameOrder(current: OrderInput, next: OrderInput): boolean
+{
+	return current.field === next.field && current.direction === next.direction;
+}
+
 function isSameFilters(current: SessionFilters, next: SessionFilters): boolean
 {
 	return current.objectTypeFilter === next.objectTypeFilter
@@ -64,7 +70,7 @@ function isSameFilters(current: SessionFilters, next: SessionFilters): boolean
 }
 
 type SessionState = {
-	stageType: StageTypeValue,
+	stageType: FeedStageType,
 	storageId: number | null,
 	folderId: number | null,
 	breadcrumbs: DisplayBreadcrumb[],
@@ -74,6 +80,9 @@ type SessionState = {
 	objectTypeFilter: ObjectTypeFilterValue,
 	fileTypeFilters: FileTypeFilterValue[],
 	viewMode: ViewModeValue,
+	// Order chosen by the column headers of the folder table; the store is recreated
+	// on every opening, so each session starts from the default order.
+	tableOrder: OrderInput,
 	initialized: boolean,
 	contentLoading: boolean,
 	preserveContentOnLoading: boolean,
@@ -111,6 +120,7 @@ export const useSessionStore = defineStore('diskPickerSession', {
 		objectTypeFilter: ObjectTypeFilter.All,
 		fileTypeFilters: [],
 		viewMode: ViewMode.List,
+		tableOrder: { ...DEFAULT_ORDER } as OrderInput,
 		initialized: false,
 		contentLoading: false,
 		preserveContentOnLoading: false,
@@ -150,6 +160,18 @@ export const useSessionStore = defineStore('diskPickerSession', {
 		isFolderStage(): boolean
 		{
 			return this.stageType === StageType.Folder;
+		},
+		isSortAvailable(): boolean
+		{
+			return this.viewMode === ViewMode.Table
+				&& this.stageType === StageType.Folder
+				&& this.searchQuery === '';
+		},
+		// Order of every folder feed request: the table order where the headers sort,
+		// the default order everywhere else.
+		effectiveOrder(): OrderInput
+		{
+			return this.isSortAvailable ? this.tableOrder : DEFAULT_ORDER as OrderInput;
 		},
 	},
 	actions: {
@@ -230,6 +252,15 @@ export const useSessionStore = defineStore('diskPickerSession', {
 			this.objectTypeFilter = filters.objectTypeFilter;
 			this.fileTypeFilters = [...filters.fileTypeFilters];
 		},
+		setTableOrder(order: OrderInput): void
+		{
+			if (isSameOrder(this.tableOrder, order))
+			{
+				return;
+			}
+			this.feedRevision += 1;
+			this.tableOrder = { field: order.field, direction: order.direction };
+		},
 		setSearchQuery(query: string): void
 		{
 			if (this.searchQuery !== query)
@@ -250,9 +281,16 @@ export const useSessionStore = defineStore('diskPickerSession', {
 		{
 			this.setSearchQuery('');
 		},
+		// The effective order differs between the views only in a folder without a search,
+		// where a switch that changes it replaces the list on screen, like a new table order.
 		setViewMode(mode: ViewModeValue): void
 		{
+			const before: OrderInput = this.effectiveOrder;
 			this.viewMode = mode;
+			if (!isSameOrder(before, this.effectiveOrder))
+			{
+				this.feedRevision += 1;
+			}
 		},
 		setBreadcrumbs(breadcrumbs: DisplayBreadcrumb[]): void
 		{

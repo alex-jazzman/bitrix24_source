@@ -9,6 +9,7 @@ type Params = {
 		moduleId: string,
 		contextId: string,
 		category: string,
+		feature: string,
 	},
 	copilotName: string,
 	blogId: string,
@@ -63,6 +64,7 @@ export class BlogCopilotReadonly
 			moduleId: this.#params.copilotParams.moduleId,
 			contextId: this.#params.copilotParams.contextId,
 			category: this.#params.copilotParams.category,
+			feature: this.#params.copilotParams.feature,
 			bindElement: this.#getBindElement(),
 			angle: true,
 			extraResultMenuItems: [

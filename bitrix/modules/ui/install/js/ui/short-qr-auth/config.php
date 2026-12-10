@@ -9,10 +9,10 @@ return [
 	'js' => 'dist/short-qr-auth.bundle.js',
 	'rel' => [
 		'main.core',
-		'main.qrcode',
-		'ui.buttons',
-		'pull.client',
 		'main.loader',
+		'main.qrcode',
+		'pull.client',
+		'ui.buttons',
 	],
 	'skip_core' => false,
 ];

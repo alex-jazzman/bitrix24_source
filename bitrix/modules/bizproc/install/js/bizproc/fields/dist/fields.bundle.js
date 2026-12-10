@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Bizproc = this.BX.Bizproc || {};
-(function (exports, main_core, ui_hint, ui_iconSet_outline, main_core_events, bizproc_automation) {
+(function (exports, main_core, ui_hint, ui_iconSet_outline, ui_system_checkbox, main_core_events, ui_system_skeleton, bizproc_automation) {
 	'use strict';
 
 	class FieldRegistryClass {
@@ -43,7 +43,8 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		Expression: 'expression'
 	});
 	const EventName = Object.freeze({
-		BackendRenderFinished: 'bizproc.fields:backend:render-finished'
+		BackendRenderFinished: 'bizproc.fields:backend:render-finished',
+		DeferredRenderFinished: 'bizproc.fields:deferred:render-finished'
 	});
 	const BackendForm = Object.freeze({
 		Sfa: 'sfa_form'
@@ -234,6 +235,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			<span
 				class="ui-hint"
 				data-hint="${main_core.Text.encode(String(description))}"
+				data-hint-outline
 				data-testid="bizproc-field-hint"
 			></span>
 		`;
@@ -347,138 +349,6 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 	}
 
-	function insertWhereNodeWas(node, parent, next) {
-		if (main_core.Type.isNull(parent)) {
-			return;
-		}
-		if (!main_core.Type.isNull(next) && next.parentNode === parent) {
-			parent.insertBefore(node, next);
-			return;
-		}
-		main_core.Dom.append(node, parent);
-	}
-
-	function isWriteTarget(node) {
-		return node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement || node instanceof HTMLSelectElement;
-	}
-
-	const VALUE_NODE_MARKER = 'data-bizproc-field-value-node';
-	const EXPRESSION_NODE_MARKER = 'data-bizproc-field-expression-node';
-	function canApplySelectionDecorator(property, provider) {
-		return !isReadOnly(property) && isSelectable(property) && provider.isAvailable() && provider.supports(property);
-	}
-	function applySelectionDecorator(control, property, provider, context) {
-		if (!canApplySelectionDecorator(property, provider)) {
-			return control;
-		}
-		const anchor = control.insertAnchor;
-		if (!main_core.Type.isUndefined(anchor) && isDecoratableAnchor(anchor, control)) {
-			return decorateInsertAnchor(control, anchor, property, provider, context);
-		}
-		return decorateValueNode(control, property, provider, context);
-	}
-	function isDecoratableAnchor(anchor, control) {
-		if (anchor.contains(control.valueNode)) {
-			return false;
-		}
-		return main_core.Type.isUndefined(control.namedNode) || !anchor.contains(control.namedNode);
-	}
-	function withWriteTarget(context, node) {
-		return isWriteTarget(node) ? {
-			...context,
-			writeTarget: node
-		} : context;
-	}
-	function decorateInsertAnchor(control, anchor, property, provider, context) {
-		const parent = anchor.parentElement;
-		const next = anchor.nextElementSibling;
-		const tracked = trackedExpressionNode(control, anchor);
-		if (!main_core.Type.isNull(tracked)) {
-			main_core.Dom.attr(tracked, EXPRESSION_NODE_MARKER, '');
-		}
-		const decorated = provider.decorate(anchor, property, withWriteTarget(context, tracked ?? anchor));
-		if (!main_core.Type.isNull(tracked)) {
-			main_core.Dom.attr(tracked, EXPRESSION_NODE_MARKER, null);
-		}
-		if (decorated === anchor) {
-			return control;
-		}
-		const moved = decorated.contains(anchor);
-		const marked = main_core.Type.isNull(tracked) ? null : findMarkedNode(decorated, EXPRESSION_NODE_MARKER);
-		if (!main_core.Type.isNull(tracked) && main_core.Type.isNull(marked) && !moved) {
-			console.error('[bizproc.fields] selection provider returned markup holding neither the anchor node ' + 'nor a copy of it; the decoration is dropped, see SelectionProvider.decorate');
-			return control;
-		}
-		if (moved) {
-			insertWhereNodeWas(decorated, parent, next);
-		} else {
-			main_core.Dom.replace(anchor, decorated);
-		}
-		if (!main_core.Type.isNull(marked)) {
-			main_core.Dom.attr(marked, EXPRESSION_NODE_MARKER, null);
-		}
-		return {
-			root: control.root,
-			valueNode: control.valueNode,
-			namedNode: control.namedNode,
-			expressionNode: main_core.Type.isNull(tracked) ? control.expressionNode : marked ?? tracked
-		};
-	}
-	function trackedExpressionNode(control, anchor) {
-		const expressionNode = control.expressionNode;
-		if (main_core.Type.isUndefined(expressionNode) || !anchor.contains(expressionNode)) {
-			return null;
-		}
-		return expressionNode;
-	}
-	function decorateValueNode(control, property, provider, context) {
-		const parent = control.valueNode.parentElement;
-		const next = control.valueNode.nextElementSibling;
-		main_core.Dom.attr(control.valueNode, VALUE_NODE_MARKER, '');
-		const decorated = provider.decorate(control.valueNode, property, withWriteTarget(context, control.valueNode));
-		main_core.Dom.attr(control.valueNode, VALUE_NODE_MARKER, null);
-		if (decorated === control.valueNode) {
-			return control;
-		}
-		const moved = decorated.contains(control.valueNode);
-		const marked = findMarkedNode(decorated, VALUE_NODE_MARKER);
-		if (main_core.Type.isNull(marked) && !moved) {
-			console.error('[bizproc.fields] selection provider returned markup holding neither the control node ' + 'nor a copy of it; the decoration is dropped, see SelectionProvider.decorate');
-			return control;
-		}
-		const valueNode = marked ?? control.valueNode;
-		main_core.Dom.attr(valueNode, VALUE_NODE_MARKER, null);
-		if (control.valueNode === control.root) {
-			if (moved) {
-				insertWhereNodeWas(decorated, parent, next);
-			}
-			return {
-				root: decorated,
-				valueNode,
-				namedNode: control.namedNode,
-				expressionNode: control.expressionNode
-			};
-		}
-		if (moved) {
-			insertWhereNodeWas(decorated, parent, next);
-		} else {
-			main_core.Dom.replace(control.valueNode, decorated);
-		}
-		return {
-			root: control.root,
-			valueNode,
-			namedNode: control.namedNode === control.valueNode ? valueNode : control.namedNode,
-			expressionNode: control.expressionNode
-		};
-	}
-	function findMarkedNode(decorated, marker) {
-		if (decorated.matches(`[${marker}]`)) {
-			return decorated;
-		}
-		const found = decorated.querySelector(`[${marker}]`);
-		return main_core.Type.isElementNode(found) ? found : null;
-	}
-
 	class NullSelectionProvider {
 		isAvailable() {
 			return false;
@@ -494,81 +364,94 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 	}
 
-	const TAB_CLASS = 'bizproc-fields-value-mode__tab';
-	const ACTIVE_MODIFIER = '--active';
-	const KEY_STEPS = {
-		ArrowLeft: -1,
-		ArrowUp: -1,
-		ArrowRight: 1,
-		ArrowDown: 1
-	};
-	function buildValueModeSwitcher(params) {
-		const modes = [ValueMode.Value, ValueMode.Expression];
-		const tabs = [];
-		let activeMode = params.activeMode;
-		const setActiveMode = mode => {
-			activeMode = mode;
-			tabs.forEach((tab, index) => {
-				const isActive = modes[index] === activeMode;
-				main_core.Dom.attr(tab, 'aria-checked', isActive ? 'true' : 'false');
-				main_core.Dom.attr(tab, 'tabindex', isActive ? '0' : '-1');
-				if (isActive) {
-					main_core.Dom.addClass(tab, ACTIVE_MODIFIER);
-				} else {
-					main_core.Dom.removeClass(tab, ACTIVE_MODIFIER);
-				}
-			});
-		};
-		const selectMode = mode => {
-			if (mode === activeMode) {
-				return;
-			}
-			setActiveMode(mode);
-			params.onSelect(mode);
-		};
-		const node = main_core.Tag.render`
-		<div
-			class="bizproc-fields-value-mode"
-			role="radiogroup"
-			aria-label="${main_core.Text.encode(params.groupLabel)}"
-			data-testid="${main_core.Text.encode(`bizproc-field-mode-switcher-${params.fieldName}`)}"
-		></div>
-	`;
-		modes.forEach(mode => {
-			const label = mode === ValueMode.Value ? params.labels.value : params.labels.expression;
-			const tab = main_core.Tag.render`
-			<button
-				type="button"
-				class="${TAB_CLASS}"
-				role="radio"
-				aria-checked="false"
-				tabindex="-1"
-				data-testid="${main_core.Text.encode(`bizproc-field-mode-${mode}-${params.fieldName}`)}"
-			>${main_core.Text.encode(label)}</button>
-		`;
-			if (params.readOnly) {
-				main_core.Dom.attr(tab, 'aria-disabled', 'true');
-			} else {
-				main_core.Event.bind(tab, 'click', () => {
-					selectMode(mode);
-				});
-			}
-			tabs.push(tab);
-			main_core.Dom.append(tab, node);
-		});
-		if (!params.readOnly) {
-			main_core.Event.bind(node, 'keydown', event => {
-				const step = KEY_STEPS[event.key];
-				if (main_core.Type.isUndefined(step)) {
-					return;
-				}
-				event.preventDefault();
-				const nextIndex = (modes.indexOf(activeMode) + step + modes.length) % modes.length;
-				selectMode(modes[nextIndex]);
-				tabs[nextIndex].focus();
-			});
+	function isWriteTarget(node) {
+		return node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement || node instanceof HTMLSelectElement;
+	}
+
+	const EXPRESSION_OPTION_ROLE = 'expression';
+	function declaresWriteOver(target) {
+		return target.getAttribute('data-select-mode') === 'replace';
+	}
+	function insertAtCaret(target, value) {
+		if (target instanceof HTMLSelectElement) {
+			selectExpression(target, value);
+			return;
 		}
-		setActiveMode(activeMode);
+		const end = target.selectionEnd ?? target.value.length;
+		const start = target.selectionStart ?? end;
+		const before = target.value.slice(0, start);
+		const after = target.value.slice(end);
+		write(target, before + value + after, before.length + value.length);
+	}
+	function writeApplied(target, value) {
+		if (declaresWriteOver(target)) {
+			writeOver(target, value);
+			return;
+		}
+		insertAtCaret(target, value);
+	}
+	function writeOver(target, value) {
+		if (target instanceof HTMLSelectElement) {
+			selectExpression(target, value);
+			return;
+		}
+		write(target, value, value.length);
+	}
+	function write(target, value, caret) {
+		target.value = value;
+		target.selectionEnd = caret;
+		announce(target);
+	}
+	function selectExpression(target, value) {
+		const option = expressionOption(target);
+		option.value = value;
+		option.textContent = value;
+		option.selected = true;
+		announce(target);
+	}
+	function expressionOption(target) {
+		const found = target.querySelector(`option[data-role="${EXPRESSION_OPTION_ROLE}"]`);
+		if (!main_core.Type.isNull(found)) {
+			return found;
+		}
+		const option = main_core.Tag.render`<option data-role="${EXPRESSION_OPTION_ROLE}"></option>`;
+		main_core.Dom.append(option, target);
+		return option;
+	}
+	function announce(target) {
+		target.focus();
+		target.dispatchEvent(new globalThis.Event('change', {
+			bubbles: true
+		}));
+	}
+
+	const EXPRESSION_LINE_CLASS = 'bizproc-fields-expression-line';
+	const SWITCHER_CLASS = 'bizproc-fields-value-mode';
+	const DETACHED_FORM_ID = 'bizproc-fields-value-mode-detached';
+	function buildValueModeSwitcher(params) {
+		const checkbox = new ui_system_checkbox.Checkbox({
+			size: ui_system_checkbox.CheckboxSize.Md,
+			checked: params.activeMode === ValueMode.Expression,
+			disabled: params.readOnly,
+			attributes: {
+				'aria-label': params.label,
+				form: DETACHED_FORM_ID,
+				'data-testid': `bizproc-field-mode-switcher-${params.fieldName}`
+			},
+			onChange: ({
+				checked,
+				event
+			}) => {
+				event?.stopPropagation();
+				params.onSelect(checked ? ValueMode.Expression : ValueMode.Value);
+			}
+		});
+		const node = main_core.Tag.render`
+		<span class="${SWITCHER_CLASS}">${checkbox.render()}</span>
+	`;
+		const setActiveMode = mode => {
+			checkbox.setChecked(mode === ValueMode.Expression);
+		};
 		return {
 			node,
 			setActiveMode
@@ -603,9 +486,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			${input}
 		</div>
 	`;
-		if (!main_core.Type.isNull(params.insertButton)) {
-			main_core.Dom.append(params.insertButton, node);
-		}
+		params.insertButtons(input).forEach(button => main_core.Dom.append(button, node));
 		return {
 			node,
 			input
@@ -636,9 +517,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				main_core.Dom.append(node, root);
 			}
 		});
-		if (!main_core.Type.isNull(params.insertButton)) {
-			main_core.Dom.append(params.insertButton, root);
-		}
+		params.insertButtons(valueNode).forEach(button => main_core.Dom.append(button, root));
 		return {
 			root,
 			control,
@@ -691,6 +570,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		return params.selectable && !params.readOnly ? 'inline-selector-target' : '';
 	}
 
+	const BUILDER_BUTTON_CLASS = 'bizproc-fields-builder';
 	const CARRIER_CLASS = 'bizproc-fields-mode-carrier';
 	const INACTIVE_MODIFIER = '--inactive';
 	const ERROR_MODIFIER = '--error';
@@ -709,6 +589,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		#showDescriptions;
 		#documentType;
 		#selectionProvider;
+		#builderProvider;
 		#value;
 		#valueNodes = [];
 		#namedNodes = [];
@@ -731,6 +612,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			this.#fieldName = params.fieldName;
 			this.#value = params.value ?? null;
 			this.#selectionProvider = params.selectionProvider ?? new NullSelectionProvider();
+			this.#builderProvider = params.builderProvider ?? new NullSelectionProvider();
 			this.#renderMode = params.renderMode ?? RenderMode.NewDesigner;
 			this.#showLabels = params.showLabels ?? true;
 			this.#showDescriptions = params.showDescriptions ?? true;
@@ -770,12 +652,6 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 		supportsExpressionMode() {
 			return false;
-		}
-		getValueModeLabels() {
-			return {
-				value: main_core.Loc.getMessage('BIZPROC_FIELDS_VALUE_MODE_SWITCH') ?? '',
-				expression: main_core.Loc.getMessage('BIZPROC_FIELDS_VALUE_MODE_EXPRESSION') ?? ''
-			};
 		}
 		rendersOwnMultiple() {
 			return this.rendersGroup();
@@ -842,7 +718,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				this.#applyGroupAria(assembled);
 			}
 			this.#adoptRenderedValueMode();
-			this.#renderValueModeSwitcher(assembled);
+			this.#renderValueModeSwitcher();
 			this.#applyValueModeState();
 			initFieldHints(assembled);
 			main_core.Dom.attr(assembled, 'data-testid', `bizproc-field-${this.#fieldName}`);
@@ -871,7 +747,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			return node.value ?? '';
 		}
 		setValue(value) {
-			if (!this.#offersExpressionMode()) {
+			if (!this.offersExpressionMode()) {
 				this.#writeValue(value);
 				return;
 			}
@@ -924,12 +800,12 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 		setValueState(state) {
 			this.#writeValue(state.value);
-			const mode = this.#offersExpressionMode() ? state.mode : ValueMode.Value;
+			const mode = this.offersExpressionMode() ? state.mode : ValueMode.Value;
 			this.#restoreExpression(state.expression, mode);
 			this.setValueMode(mode);
 		}
 		#restoreExpression(expression, mode) {
-			if (!this.#offersExpressionMode()) {
+			if (!this.offersExpressionMode()) {
 				return;
 			}
 			const active = mode === ValueMode.Expression;
@@ -1004,7 +880,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			const readOnly = this.isReadOnly();
 			const fieldName = this.getFieldName();
 			const removeLabel = main_core.Loc.getMessage('BIZPROC_FIELDS_MULTIPLE_REMOVE') ?? '';
-			const addLabel = main_core.Loc.getMessage('BIZPROC_FIELDS_MULTIPLE_ADD') ?? '';
+			const addLabel = main_core.Loc.getMessage('BIZPROC_FIELDS_MULTIPLE_ADD_1') ?? '';
 			const onRemove = control => {
 				this.#forgetRow(this.#valueNodeByRoot.get(control));
 				this.emitChange();
@@ -1038,26 +914,65 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				fieldName
 			});
 		}
-		renderSelectionControl(control) {
-			if (!this.decoratesSelection()) {
-				return control;
-			}
-			return this.#decorateSelection(control);
+		showsInsertButtons() {
+			return isSelectionAllowed(this.#property, this.#renderMode) && !this.isReadOnly();
 		}
-		#decorateSelection(control) {
-			return applySelectionDecorator(control, this.#property, this.#selectionProvider, this.getSelectionContext());
-		}
-		decoratesSelection() {
-			if (!isSelectionAllowed(this.#property, this.#renderMode)) {
-				return false;
+		renderInsertButtons(target) {
+			if (!this.showsInsertButtons()) {
+				return [];
 			}
-			if (this.isReadOnly()) {
-				return false;
+			const buttons = [];
+			if (this.#opens(this.#builderProvider)) {
+				buttons.push(this.#buildBuilderButton(target));
 			}
-			return canApplySelectionDecorator(this.#property, this.#selectionProvider);
+			buttons.push(this.#buildSelectionButton(target));
+			return buttons;
 		}
-		decoratesSharedExpressionRow() {
-			return this.decoratesSelection();
+		#buildBuilderButton(target) {
+			const button = main_core.Tag.render`
+			<button
+				type="button"
+				class="${BUILDER_BUTTON_CLASS}"
+				aria-label="${main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_FIELDS_BUILD_VALUE') ?? '')}"
+				aria-haspopup="dialog"
+				aria-expanded="false"
+				data-testid="${main_core.Text.encode(`bizproc-field-builder-${this.#fieldName}`)}"
+			>
+				<div class="ui-icon-set --o-sigma-summ" aria-hidden="true"></div>
+			</button>
+		`;
+			main_core.Event.bind(button, 'click', () => this.#openInsertion(this.#builderProvider, button, target));
+			return button;
+		}
+		#buildSelectionButton(target) {
+			const button = this.renderInsertButton();
+			if (this.#opens(this.#selectionProvider)) {
+				main_core.Dom.attr(button, 'aria-haspopup', 'dialog');
+				main_core.Dom.attr(button, 'aria-expanded', 'false');
+				main_core.Event.bind(button, 'click', () => this.#openInsertion(this.#selectionProvider, button, target));
+			}
+			return button;
+		}
+		#opens(provider) {
+			return provider.isAvailable() && provider.supports(this.#property) && !main_core.Type.isUndefined(provider.openSelection);
+		}
+		#openInsertion(provider, anchor, target) {
+			provider.openSelection?.(anchor, this.#property, this.getSelectionContext(), {
+				initialValue: this.insertionInitialValue(target),
+				onApply: value => this.applyInsertedValue(target, value)
+			});
+		}
+		insertionInitialValue(target) {
+			if (!isWriteTarget(target)) {
+				return '';
+			}
+			return isExpressionValue(target.value) ? target.value : '';
+		}
+		applyInsertedValue(target, value) {
+			if (!target.isConnected || !isWriteTarget(target)) {
+				return;
+			}
+			writeApplied(target, value);
 		}
 		getValueNodes() {
 			return [...this.#valueNodes];
@@ -1101,7 +1016,6 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		renderTextControl(options) {
 			const readOnly = this.isReadOnly();
 			const selectable = this.isSelectable();
-			const ownInsertButton = selectable && !readOnly && !this.decoratesSelection();
 			return buildTextControl({
 				...options,
 				fieldName: this.#fieldName,
@@ -1109,20 +1023,19 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				placeholder: this.getPlaceholder(),
 				readOnly,
 				selectable,
-				insertButton: ownInsertButton ? this.renderInsertButton() : null
+				insertButtons: target => this.renderInsertButtons(target)
 			});
 		}
 		renderExpressionControl(options) {
-			if (!this.#offersExpressionMode() || this.hasSharedExpressionRow()) {
+			if (!this.offersExpressionMode() || this.hasSharedExpressionRow()) {
 				return null;
 			}
 			const readOnly = this.isReadOnly();
-			const ownInsertButton = !readOnly && !this.decoratesSelection();
 			const control = buildExpressionControl({
 				...options,
 				fieldName: this.#fieldName,
 				readOnly,
-				insertButton: ownInsertButton ? this.renderInsertButton() : null
+				insertButtons: target => this.renderInsertButtons(target)
 			});
 			this.watchExpressionCarrier(control.node, EXPRESSION_INPUT_SELECTOR);
 			return control;
@@ -1237,7 +1150,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			return this.splitsScalarValue() ? splitTopLevelValues(value) : [value];
 		}
 		#splitItems(items) {
-			if (!this.#offersExpressionMode()) {
+			if (!this.offersExpressionMode()) {
 				return {
 					values: items,
 					expression: ''
@@ -1269,11 +1182,11 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			this.#nameRows();
 			return {
 				controlNode,
-				expressionRowNode: this.#buildSharedExpressionRow(seedExpression, controlNode)
+				expressionRowNode: this.#buildSharedExpressionRow(seedExpression)
 			};
 		}
 		#buildControl(value) {
-			const control = this.renderSelectionControl(this.renderControl(value));
+			const control = this.renderControl(value);
 			this.#valueNodes.push(control.valueNode);
 			this.#namedNodes.push(control.namedNode ?? control.valueNode);
 			this.#valueNodeByRoot.set(control.root, control.valueNode);
@@ -1284,33 +1197,23 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			return isMultiple(this.#property) && !this.rendersOwnMultiple();
 		}
 		hasSharedExpressionRow() {
-			return this.#buildsRows() && this.#offersExpressionMode();
+			return this.#buildsRows() && this.offersExpressionMode();
 		}
-		#buildSharedExpressionRow(value, rowsWrapNode) {
+		#buildSharedExpressionRow(value) {
 			if (!this.hasSharedExpressionRow()) {
 				return null;
 			}
 			const readOnly = this.isReadOnly();
-			const decorates = this.decoratesSharedExpressionRow();
-			const ownInsertButton = !readOnly && !decorates;
 			const row = buildExpressionControl({
 				value,
 				fieldName: this.#fieldName,
 				readOnly,
-				insertButton: ownInsertButton ? this.renderInsertButton() : null
+				insertButtons: target => this.renderInsertButtons(target)
 			});
-			const pair = {
-				root: row.node,
-				valueNode: rowsWrapNode,
-				insertAnchor: row.input,
-				expressionNode: row.input
-			};
-			const decorated = decorates ? this.#decorateSelection(pair) : pair;
-			const input = decorated.expressionNode ?? row.input;
-			main_core.Dom.attr(input, 'name', getExpressionFieldName(this.#fieldName));
-			this.#sharedExpressionNode = input;
+			main_core.Dom.attr(row.input, 'name', getExpressionFieldName(this.#fieldName));
+			this.#sharedExpressionNode = row.input;
 			this.watchExpressionCarrier(row.node, EXPRESSION_INPUT_SELECTOR);
-			return decorated.root;
+			return row.node;
 		}
 		#trackExpressionNode(expressionNode) {
 			if (main_core.Type.isUndefined(expressionNode)) {
@@ -1336,17 +1239,20 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			const stashed = this.#stashedValues.get(node);
 			return main_core.Type.isUndefined(stashed) ? node.value ?? '' : stashed;
 		}
-		#offersExpressionMode() {
+		offersExpressionMode() {
 			return this.supportsExpressionMode() && isSelectionAllowed(this.#property, this.#renderMode);
 		}
-		#renderValueModeSwitcher(assembled) {
-			if (!this.#offersExpressionMode()) {
+		#renderValueModeSwitcher() {
+			if (!this.offersExpressionMode()) {
+				return;
+			}
+			const expressionNode = this.#sharedExpressionNode ?? this.getExpressionNodes()[0];
+			if (main_core.Type.isUndefined(expressionNode)) {
 				return;
 			}
 			const switcher = buildValueModeSwitcher({
-				labels: this.getValueModeLabels(),
 				activeMode: this.#valueMode,
-				groupLabel: main_core.Loc.getMessage('BIZPROC_FIELDS_VALUE_MODE_LABEL', {
+				label: main_core.Loc.getMessage('BIZPROC_FIELDS_VALUE_MODE_EXPRESSION_TOGGLE', {
 					'#NAME#': this.accessibleName()
 				}) ?? '',
 				fieldName: this.#fieldName,
@@ -1356,15 +1262,20 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				}
 			});
 			this.#valueModeSwitcher = switcher;
-			const legend = assembled.querySelector(':scope > legend');
-			if (main_core.Type.isNull(legend)) {
-				main_core.Dom.prepend(switcher.node, assembled);
+			const row = this.#expressionRowOf(expressionNode);
+			if (main_core.Type.isNull(row.parentElement)) {
 				return;
 			}
-			main_core.Dom.insertAfter(switcher.node, legend);
+			const line = main_core.Tag.render`<div class="${EXPRESSION_LINE_CLASS}"></div>`;
+			main_core.Dom.insertBefore(line, row);
+			main_core.Dom.append(switcher.node, line);
+			main_core.Dom.append(row, line);
+			if (this.#errorNode?.previousElementSibling === line) {
+				main_core.Dom.append(this.#errorNode, line);
+			}
 		}
 		#adoptRenderedValueMode() {
-			if (!this.#offersExpressionMode() || !main_core.Type.isStringFilled(this.#readExpression())) {
+			if (!this.offersExpressionMode() || !main_core.Type.isStringFilled(this.#readExpression())) {
 				return;
 			}
 			const value = this.getValue();
@@ -1525,7 +1436,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 		#rowOwnerName(index) {
 			const name = this.accessibleName();
-			if (!this.isMultiple() || this.rendersGroup()) {
+			if (!this.isMultiple() || this.rendersOwnMultiple()) {
 				return name;
 			}
 			return main_core.Loc.getMessage('BIZPROC_FIELDS_MULTIPLE_ROW_LABEL', {
@@ -1576,12 +1487,41 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			}
 			const fieldParams = {
 				...params,
-				selectionProvider: resolveSelectionProvider(params.selectionProvider)
+				selectionProvider: resolveSelectionProvider(params.selectionProvider),
+				builderProvider: resolveSelectionProvider(params.builderProvider)
 			};
 			return new FieldClass(fieldParams);
 		}
 	}
 
+	const BoolView = Object.freeze({
+		Switcher: 'switcher',
+		Checkbox: 'checkbox'
+	});
+	const VIEW_SETTING$1 = 'View';
+	function readBoolView(property) {
+		const settings = property.Settings;
+		const view = main_core.Type.isPlainObject(settings) ? settings[VIEW_SETTING$1] : null;
+		const known = Object.values(BoolView);
+		return main_core.Type.isString(view) && known.includes(view) ? view : BoolView.Switcher;
+	}
+
+	function canApplySelectionDecorator(property, provider) {
+		return !isReadOnly(property) && isSelectable(property) && provider.isAvailable() && provider.supports(property);
+	}
+
+	function insertWhereNodeWas(node, parent, next) {
+		if (main_core.Type.isNull(parent)) {
+			return;
+		}
+		if (!main_core.Type.isNull(next) && next.parentNode === parent) {
+			parent.insertBefore(node, next);
+			return;
+		}
+		main_core.Dom.append(node, parent);
+	}
+
+	const SKELETON_CLASS = 'ui-skeleton';
 	const CHUNK_SIZE = 100;
 	const SERVER_SELECTOR_BUTTON_ROLE = 'bp-selector-button';
 	const INLINE_SELECTOR_TARGET_ROLE = 'inline-selector-target';
@@ -1590,14 +1530,15 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		#selection;
 		#pending = [];
 		#flushScheduled = false;
+		#settled = new WeakSet();
 		constructor(options, selection) {
 			this.#options = options;
 			this.#selection = selection ?? null;
 		}
-		renderPlaceholder(fieldName, property, value, documentType, renderMode) {
+		renderPlaceholder(fieldName, property, value, documentType, renderMode, onSettled) {
 			const placeholderNode = main_core.Tag.render`
 			<div
-				class="bizproc-fields-backend-placeholder"
+				class="bizproc-fields-backend-placeholder ${SKELETON_CLASS}"
 				data-role="field-placeholder"
 				data-field-name="${main_core.Text.encode(fieldName)}"
 				aria-busy="true"
@@ -1609,7 +1550,8 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				value,
 				documentType,
 				renderMode,
-				placeholderNode
+				placeholderNode,
+				onSettled
 			});
 			if (!this.#flushScheduled) {
 				this.#flushScheduled = true;
@@ -1701,12 +1643,14 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 					if (main_core.Type.isUndefined(item)) {
 						return;
 					}
+					main_core.Dom.removeClass(item.placeholderNode, SKELETON_CLASS);
 					main_core.Dom.clean(item.placeholderNode);
 					const runtimeResult = main_core.Runtime.html(item.placeholderNode, html);
 					if (!main_core.Type.isString(runtimeResult)) {
 						renderPromises.push(runtimeResult.then(() => {
 							main_core.Dom.attr(item.placeholderNode, 'aria-busy', null);
 							this.#initSelectors(item, documentType);
+							this.#settle(item);
 						})
 						.catch(error => {
 							this.#markChunkError([item]);
@@ -1715,6 +1659,7 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 					} else {
 						main_core.Dom.attr(item.placeholderNode, 'aria-busy', null);
 						this.#initSelectors(item, documentType);
+						this.#settle(item);
 					}
 				});
 				return Promise.all(renderPromises).then(() => undefined);
@@ -1727,15 +1672,24 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			return this.#options.renderMode ?? item.renderMode ?? RenderMode.NewDesigner;
 		}
 		#markChunkError(items) {
-			const errorMessage = main_core.Loc.getMessage('BIZPROC_FIELDS_BACKEND_RENDER_ERROR') ?? '';
+			const errorMessage = main_core.Loc.getMessage('BIZPROC_FIELDS_BACKEND_RENDER_ERROR_1') ?? '';
 			items.forEach(item => {
 				main_core.Dom.attr(item.placeholderNode, 'aria-busy', null);
+				main_core.Dom.removeClass(item.placeholderNode, SKELETON_CLASS);
 				main_core.Dom.addClass(item.placeholderNode, 'bizproc-fields-backend-placeholder--error');
 				main_core.Dom.attr(item.placeholderNode, 'data-role', 'field-placeholder-error');
 				main_core.Dom.adjust(item.placeholderNode, {
 					children: [main_core.Text.encode(errorMessage)]
 				});
+				this.#settle(item);
 			});
+		}
+		#settle(item) {
+			if (this.#settled.has(item)) {
+				return;
+			}
+			this.#settled.add(item);
+			item.onSettled?.();
 		}
 		#initSelectors(item, documentType) {
 			const selection = this.#selection;
@@ -1781,39 +1735,119 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 		}
 	}
 
+	let typeMapRead = false;
+	let typeMap = null;
+	const states = new Map();
+	const loads = new Map();
+	function getTypeExtension(type) {
+		if (!typeMapRead) {
+			const settingsMap = main_core.Extension.getSettings('bizproc.fields').get('typeMap');
+			typeMap = main_core.Type.isPlainObject(settingsMap) ? settingsMap : null;
+			typeMapRead = true;
+		}
+		if (main_core.Type.isNull(typeMap) || !Object.hasOwn(typeMap, type)) {
+			return null;
+		}
+		return typeMap[type];
+	}
+	function getExtensionState(extension) {
+		return states.get(extension) ?? 'idle';
+	}
+	function loadTypeExtension(extension) {
+		const known = loads.get(extension);
+		if (!main_core.Type.isUndefined(known)) {
+			return known;
+		}
+		states.set(extension, 'loading');
+		const load = main_core.Runtime.loadExtension(extension).then(() => {
+			states.set(extension, 'loaded');
+			return 'loaded';
+		}, error => {
+			states.set(extension, 'failed');
+			console.error(`[bizproc.fields] TypeLoader: extension "${extension}" failed to load`, error);
+			return 'failed';
+		});
+		loads.set(extension, load);
+		return load;
+	}
+
+	const PENDING_VALUE_ROLE = 'bizproc-fields-pending-value';
+	function toValueText(item) {
+		return main_core.Type.isNumber(item) ? String(item) : item;
+	}
+	function layOutPendingValue(fieldName, property, renderMode, value) {
+		const multiple = isMultiple(property);
+		const items = (main_core.Type.isArray(value) ? value : [value ?? '']).map(item => toValueText(item)).filter(item => main_core.Type.isStringFilled(item));
+		const valueName = multiple ? `${fieldName}[]` : fieldName;
+		const listOf = values => {
+			const filled = multiple ? values : values.slice(0, 1);
+			return (filled.length > 0 ? filled : ['']).map(item => ({
+				name: valueName,
+				value: item
+			}));
+		};
+		if (property.Type === 'user') {
+			const text = items.join(',');
+			const userValue = multiple ? text : splitTopLevelValues(text).find(item => main_core.Type.isStringFilled(item)) ?? '';
+			return [{
+				name: fieldName,
+				value: userValue
+			}];
+		}
+		const isBool = property.Type === 'bool';
+		const hasExpressionMode = property.Type === 'select' || property.Type === 'file' || isBool && readBoolView(property) !== BoolView.Checkbox && renderMode !== RenderMode.Public;
+		if (hasExpressionMode && isSelectionAllowed(property, renderMode)) {
+			const ordinary = items.filter(item => !isExpressionValue(item));
+			const expression = items.find(item => isExpressionValue(item));
+			const inputs = listOf(ordinary);
+			if (main_core.Type.isUndefined(expression) || ordinary.length > 0) {
+				return inputs;
+			}
+			return [...inputs, {
+				name: getExpressionFieldName(fieldName),
+				value: expression
+			}];
+		}
+		if (isBool) {
+			return listOf(items.map(item => item === 'Y' ? 'Y' : 'N'));
+		}
+		return listOf(items);
+	}
 	class FieldManager {
 		#options;
 		#entries = new Map();
 		#fieldIdCounter = 0;
 		#backendRenderer;
+		#waitingIds = new Set();
+		#settledIds = [];
+		#destroyed = false;
 		#selectionProvider;
+		#builderProvider;
 		constructor(options = {}) {
 			this.#options = options;
 			this.#selectionProvider = resolveSelectionProvider(options.selectionProvider);
+			this.#builderProvider = resolveSelectionProvider(options.builderProvider);
+			const backendProvider = main_core.Type.isNil(options.builderProvider) ? this.#selectionProvider : this.#builderProvider;
 			this.#backendRenderer = new BackendRenderer(options, {
-				provider: this.#selectionProvider,
-				canApply: property => canApplySelectionDecorator(property, this.#selectionProvider)
+				provider: backendProvider,
+				canApply: property => canApplySelectionDecorator(property, backendProvider)
 			});
 		}
 		renderField(params) {
 			const type = params.property.Type;
-			const FieldClass = FieldRegistry.get(type);
-			if (!main_core.Type.isNull(FieldClass)) {
-				const fieldParams = {
-					...params,
-					renderMode: this.#options.renderMode ?? params.renderMode ?? RenderMode.NewDesigner,
-					showLabels: this.#options.showLabels ?? params.showLabels ?? true,
-					showDescriptions: this.#options.showDescriptions ?? params.showDescriptions ?? true,
-					documentType: this.#options.documentType ?? params.documentType,
-					selectionProvider: this.#selectionProvider
-				};
-				const field = FieldFactory.create(type, fieldParams);
+			if (FieldRegistry.has(type)) {
+				const field = this.#createField(params);
 				if (!main_core.Type.isNull(field)) {
 					return this.#track(params.fieldName, field, field.render());
 				}
+				return this.#trackServerField(params);
 			}
-			const placeholderNode = this.#backendRenderer.renderPlaceholder(params.fieldName, params.property, params.value ?? null, this.#options.documentType ?? params.documentType, this.#options.renderMode ?? params.renderMode);
-			return this.#track(params.fieldName, null, placeholderNode);
+			const extension = getTypeExtension(type);
+			const state = main_core.Type.isNull(extension) ? null : getExtensionState(extension);
+			if (main_core.Type.isNull(extension) || state === 'loaded' || state === 'failed') {
+				return this.#trackServerField(params);
+			}
+			return this.#renderDeferred(params, extension);
 		}
 		renderCollection(items) {
 			return items.map(item => this.renderField({
@@ -1826,6 +1860,18 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			const entry = this.#entries.get(fieldId);
 			if (main_core.Type.isUndefined(entry)) {
 				return null;
+			}
+			if (!main_core.Type.isNull(entry.waiting)) {
+				if (property.Type === entry.waiting.property.Type) {
+					const value = entry.waiting.value;
+					entry.waiting = {
+						...entry.waiting,
+						property,
+						value: main_core.Type.isNil(value) ? value : FieldManager.#adaptValue(value, property)
+					};
+					this.#writePendingValue(entry.node, entry.waiting);
+				}
+				return entry.node;
 			}
 			const field = entry.field;
 			if (main_core.Type.isNull(field) || property.Type !== field.getProperty().Type) {
@@ -1840,40 +1886,53 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			field.setValueState(carriedState);
 			const nextNode = field.render();
 			field.setValueState(carriedState);
+			if (entry.wrapped) {
+				main_core.Dom.clean(entry.node);
+				main_core.Dom.append(nextNode, entry.node);
+				return entry.node;
+			}
 			main_core.Dom.replace(entry.node, nextNode);
 			entry.node = nextNode;
 			return nextNode;
 		}
 		getValue(fieldName) {
-			const field = this.#findFieldByName(fieldName);
-			if (main_core.Type.isNull(field)) {
+			const fieldId = this.#findIdByName(fieldName);
+			if (main_core.Type.isNull(fieldId)) {
 				return null;
 			}
-			return field.getEffectiveValue();
+			return this.getFieldValue(fieldId);
 		}
 		getFieldValue(fieldId) {
 			const entry = this.#entries.get(fieldId);
-			if (main_core.Type.isUndefined(entry) || main_core.Type.isNull(entry.field)) {
+			if (main_core.Type.isUndefined(entry)) {
 				return null;
 			}
-			return entry.field.getEffectiveValue();
+			return FieldManager.#readEntry(entry);
 		}
 		setFieldValue(fieldId, value) {
 			const entry = this.#entries.get(fieldId);
-			if (main_core.Type.isUndefined(entry) || main_core.Type.isNull(entry.field)) {
+			if (main_core.Type.isUndefined(entry)) {
 				return;
 			}
-			entry.field.setValue(value);
+			if (!main_core.Type.isNull(entry.waiting)) {
+				entry.waiting = {
+					...entry.waiting,
+					value
+				};
+				this.#writePendingValue(entry.node, entry.waiting);
+				return;
+			}
+			entry.field?.setValue(value);
 		}
 		getValues() {
 			const result = {};
 			const expressions = {};
 			this.#entries.forEach(entry => {
-				if (main_core.Type.isNull(entry.field)) {
+				const value = FieldManager.#readEntry(entry);
+				if (main_core.Type.isNull(value)) {
 					return;
 				}
-				const value = entry.field.getEffectiveValue();
-				if (entry.field.carriesExpression()) {
+				if (!main_core.Type.isNull(entry.field) && entry.field.carriesExpression()) {
 					expressions[entry.fieldName] = value;
 					return;
 				}
@@ -1888,9 +1947,9 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			return result;
 		}
 		setValue(fieldName, value) {
-			const field = this.#findFieldByName(fieldName);
-			if (!main_core.Type.isNull(field)) {
-				field.setValue(value);
+			const fieldId = this.#findIdByName(fieldName);
+			if (!main_core.Type.isNull(fieldId)) {
+				this.setFieldValue(fieldId, value);
 			}
 		}
 		releaseField(fieldId) {
@@ -1899,83 +1958,283 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 				return;
 			}
 			if (main_core.Type.isNull(entry.field)) {
-				this.#backendRenderer.cancelPlaceholder(entry.node);
+				this.#backendRenderer.cancelPlaceholder(entry.serverPlaceholder ?? entry.node);
 			} else {
 				entry.field.release();
 			}
 			this.#entries.delete(fieldId);
 			main_core.Dom.remove(entry.node);
+			this.#finishWaiting(fieldId, false);
+		}
+		renderPendingOnServer() {
+			for (const [fieldId, entry] of this.#entries) {
+				if (!main_core.Type.isNull(entry.waiting)) {
+					const params = entry.waiting;
+					entry.waiting = null;
+					this.#handWrappedToServer(fieldId, params);
+				}
+			}
 		}
 		destroy() {
 			this.#backendRenderer.cancelPending();
+			this.#destroyed = true;
 			[...this.#entries.keys()].forEach(fieldId => this.releaseField(fieldId));
 			this.#selectionProvider.release?.();
+			this.#builderProvider.release?.();
 		}
-		#track(fieldName, field, node) {
+		#track(fieldName, field, node, waiting = null) {
 			this.#fieldIdCounter += 1;
 			const fieldId = `bizproc-field-${this.#fieldIdCounter}`;
 			this.#entries.set(fieldId, {
 				fieldName,
 				field,
-				node
+				node,
+				waiting,
+				wrapped: !main_core.Type.isNull(waiting),
+				serverPlaceholder: null
 			});
 			return {
 				fieldId,
 				node
 			};
 		}
-		#findFieldByName(fieldName) {
-			for (const entry of this.#entries.values()) {
-				if (entry.fieldName === fieldName && !main_core.Type.isNull(entry.field)) {
-					return entry.field;
+		#createField(params) {
+			const fieldParams = {
+				...params,
+				renderMode: this.#resolveRenderMode(params),
+				showLabels: this.#options.showLabels ?? params.showLabels ?? true,
+				showDescriptions: this.#options.showDescriptions ?? params.showDescriptions ?? true,
+				documentType: this.#options.documentType ?? params.documentType,
+				selectionProvider: this.#selectionProvider,
+				builderProvider: this.#builderProvider
+			};
+			return FieldFactory.create(params.property.Type, fieldParams);
+		}
+		#resolveRenderMode(params) {
+			return this.#options.renderMode ?? params.renderMode ?? RenderMode.NewDesigner;
+		}
+		#renderOnServer(params, onSettled) {
+			const placeholder = this.#backendRenderer.renderPlaceholder(params.fieldName, params.property, params.value ?? null, this.#options.documentType ?? params.documentType, this.#options.renderMode ?? params.renderMode, onSettled);
+			const showLabels = this.#options.showLabels ?? params.showLabels ?? true;
+			const nameBlockNode = showLabels ? FieldLayout.renderNameBlock({
+				property: params.property,
+				isGroup: false,
+				showDescription: this.#options.showDescriptions ?? params.showDescriptions ?? true
+			}) : null;
+			if (main_core.Type.isNull(nameBlockNode)) {
+				return {
+					placeholder,
+					node: placeholder
+				};
+			}
+			const node = FieldLayout.assemble({
+				nameBlockNode,
+				controlNode: placeholder,
+				showLabels
+			});
+			initFieldHints(node);
+			return {
+				placeholder,
+				node
+			};
+		}
+		#trackServerField(params) {
+			const {
+				placeholder,
+				node
+			} = this.#renderOnServer(params);
+			const rendered = this.#track(params.fieldName, null, node);
+			const entry = this.#entries.get(rendered.fieldId);
+			if (!main_core.Type.isUndefined(entry)) {
+				entry.serverPlaceholder = placeholder;
+			}
+			return rendered;
+		}
+		#renderDeferred(params, extension) {
+			const wrapper = main_core.Tag.render`
+			<div
+				class="bizproc-fields-lazy-placeholder"
+				data-field-name="${main_core.Text.encode(params.fieldName)}"
+				aria-busy="true"
+			></div>
+		`;
+			const rendered = this.#track(params.fieldName, null, wrapper, {
+				...params
+			});
+			this.#writePendingValue(wrapper, params);
+			this.#waitingIds.add(rendered.fieldId);
+			void loadTypeExtension(extension).then(() => this.#renderLoaded(rendered.fieldId));
+			return rendered;
+		}
+		#renderLoaded(fieldId) {
+			const entry = this.#entries.get(fieldId);
+			if (main_core.Type.isUndefined(entry) || main_core.Type.isNull(entry.waiting)) {
+				return;
+			}
+			const params = entry.waiting;
+			entry.waiting = null;
+			let drawn = null;
+			try {
+				const field = this.#createField(params);
+				drawn = main_core.Type.isNull(field) ? null : {
+					field,
+					node: field.render()
+				};
+			} catch (error) {
+				console.error(`[bizproc.fields] FieldManager: type "${params.property.Type}" failed to render`, error);
+			}
+			if (!main_core.Type.isNull(drawn)) {
+				entry.field = drawn.field;
+				FieldManager.#dropPendingValue(entry.node);
+				main_core.Dom.append(drawn.node, entry.node);
+				main_core.Dom.attr(entry.node, 'aria-busy', null);
+				this.#finishWaiting(fieldId, true);
+				return;
+			}
+			this.#handWrappedToServer(fieldId, params);
+		}
+		#handWrappedToServer(fieldId, params) {
+			const entry = this.#entries.get(fieldId);
+			const server = this.#renderOnServer(params, () => {
+				if (this.#entries.get(fieldId) !== entry) {
+					return;
+				}
+				entry.serverPlaceholder = null;
+				FieldManager.#dropPendingValue(entry.node);
+				main_core.Dom.attr(entry.node, 'aria-busy', null);
+				this.#finishWaiting(fieldId, true);
+			});
+			entry.serverPlaceholder = server.placeholder;
+			main_core.Dom.append(server.node, entry.node);
+		}
+		#writePendingValue(wrapper, params) {
+			if (this.#options.pendingValueInputs !== true) {
+				return;
+			}
+			const {
+				fieldName,
+				property,
+				value
+			} = params;
+			FieldManager.#dropPendingValue(wrapper);
+			layOutPendingValue(fieldName, property, this.#resolveRenderMode(params), value).forEach(input => {
+				main_core.Dom.append(main_core.Dom.create('input', {
+					attrs: {
+						type: 'hidden',
+						name: input.name,
+						value: input.value,
+						'data-role': PENDING_VALUE_ROLE
+					}
+				}), wrapper);
+			});
+		}
+		static #dropPendingValue(wrapper) {
+			wrapper.querySelectorAll(`:scope > input[data-role="${PENDING_VALUE_ROLE}"]`).forEach(input => {
+				main_core.Dom.remove(input);
+			});
+		}
+		#finishWaiting(fieldId, reached) {
+			if (!this.#waitingIds.delete(fieldId)) {
+				return;
+			}
+			if (reached) {
+				this.#settledIds.push(fieldId);
+			}
+			if (this.#waitingIds.size > 0 || this.#destroyed) {
+				return;
+			}
+			const fieldIds = this.#settledIds;
+			this.#settledIds = [];
+			main_core_events.EventEmitter.emit(EventName.DeferredRenderFinished, new main_core_events.BaseEvent({
+				data: {
+					manager: this,
+					fieldIds
+				}
+			}));
+		}
+		#findIdByName(fieldName) {
+			for (const [fieldId, entry] of this.#entries) {
+				if (entry.fieldName === fieldName && (!main_core.Type.isNull(entry.field) || !main_core.Type.isNull(entry.waiting))) {
+					return fieldId;
 				}
 			}
 			return null;
+		}
+		static #readEntry(entry) {
+			if (!main_core.Type.isNull(entry.waiting)) {
+				return entry.waiting.value ?? (isMultiple(entry.waiting.property) ? [] : '');
+			}
+			return main_core.Type.isNull(entry.field) ? null : entry.field.getEffectiveValue();
 		}
 		static #adaptValue(value, property) {
 			if (isMultiple(property)) {
 				if (main_core.Type.isArray(value)) {
 					return value;
 				}
-				return main_core.Type.isStringFilled(value) ? [value] : [];
+				const item = toValueText(value);
+				return main_core.Type.isStringFilled(item) ? [item] : [];
 			}
 			if (main_core.Type.isArray(value)) {
-				return value.find(item => main_core.Type.isStringFilled(item)) ?? '';
+				return value.map(item => toValueText(item)).find(item => main_core.Type.isStringFilled(item)) ?? '';
 			}
 			return value;
 		}
 	}
 
-	const BoolView = Object.freeze({
-		Switcher: 'switcher',
-		Checkbox: 'checkbox'
-	});
-	const VIEW_SETTING$1 = 'View';
-	function readBoolView(property) {
-		const settings = property.Settings;
-		const view = main_core.Type.isPlainObject(settings) ? settings[VIEW_SETTING$1] : null;
-		const known = Object.values(BoolView);
-		return main_core.Type.isString(view) && known.includes(view) ? view : BoolView.Switcher;
+	async function preloadFieldTypes(types) {
+		const extensions = new Set();
+		new Set(types).forEach(type => {
+			const extension = FieldRegistry.has(type) ? null : getTypeExtension(type);
+			if (!main_core.Type.isNull(extension)) {
+				extensions.add(extension);
+			}
+		});
+		await Promise.all([...extensions].map(extension => loadTypeExtension(extension)));
 	}
 
 	const SelectView = Object.freeze({
-		List: 'list',
+		List: 'checkbox',
 		Dropdown: 'menu'
 	});
 	const VIEW_SETTING = 'ViewType';
 	function readSelectView(property) {
 		const settings = property.Settings;
 		const view = main_core.Type.isPlainObject(settings) ? settings[VIEW_SETTING] : null;
-		const known = Object.values(SelectView);
-		return main_core.Type.isString(view) && known.includes(view) ? view : SelectView.List;
+		return view === SelectView.List ? SelectView.List : SelectView.Dropdown;
 	}
 
 	function isAutomationAvailable() {
 		return !main_core.Type.isNull(main_core.Reflection.getClass('BX.Bizproc.Automation'));
 	}
 
+	class AnchoredInlineSelector extends bizproc_automation.InlineSelector {
+		#onSelect;
+		constructor(props) {
+			super({
+				context: props.context,
+				customSelectorFn: null
+			});
+			this.#onSelect = props.onSelect;
+		}
+		openPicker() {
+			this.openMenu(null, true);
+		}
+		renderTo(anchor) {
+			this.targetInput = anchor;
+			this.menuButton = anchor;
+			this.parseTargetProperties();
+		}
+		onFieldSelect(field) {
+			if (!field) {
+				return;
+			}
+			this.#onSelect(field.Expression);
+		}
+	}
+
 	const serializedProperties = new WeakMap();
 	class AutomationSelectionProvider {
+		#openedSelection = null;
 		isAvailable() {
 			return isAutomationAvailable();
 		}
@@ -1989,12 +2248,64 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 			if (main_core.Type.isNil(context.writeTarget)) {
 				return controlNode;
 			}
+			const selector = bizproc_automation.SelectorManager.createSelectorByRole(role, {
+				context: this.#buildSelectorContext(context)
+			});
+			if (!selector || !(selector instanceof bizproc_automation.InlineSelector)) {
+				return controlNode;
+			}
+			this.#writeTargetProperties(controlNode, property);
+			return selector.renderWith(controlNode);
+		}
+		openSelection(anchor, property, context, options) {
+			if (!this.isAvailable()) {
+				return;
+			}
+			const selectorContext = this.#buildSelectorContext(context);
+			if (!main_core.Type.isStringFilled(selectorContext.rootGroupTitle)) {
+				return;
+			}
+			this.#closeSelection();
+			if (!anchor.isConnected) {
+				return;
+			}
+			this.#writeTargetProperties(anchor, property);
+			const selector = new AnchoredInlineSelector({
+				context: selectorContext,
+				onSelect: expression => {
+					options.onApply(expression);
+					queueMicrotask(() => {
+						this.#closeSelectionAndRestoreFocus(selector, anchor);
+					});
+				}
+			});
+			selector.renderTo(anchor);
+			const observer = new MutationObserver(() => {
+				if (!anchor.isConnected) {
+					this.#closeSelection();
+				}
+			});
+			observer.observe(document.body, {
+				childList: true,
+				subtree: true
+			});
+			this.#openedSelection = {
+				selector,
+				anchor,
+				observer
+			};
+			selector.openPicker();
+		}
+		release() {
+			this.#closeSelection();
+		}
+		#buildSelectorContext(context) {
 			const globalContext = bizproc_automation.tryGetGlobalContext();
 			const document = globalContext?.document ?? null;
 			const userOptionsProp = main_core.Type.isNil(globalContext?.userOptions) ? {} : {
 				userOptions: globalContext.userOptions
 			};
-			const selectorContext = new bizproc_automation.SelectorContext({
+			return new bizproc_automation.SelectorContext({
 				fields: document ? main_core.Runtime.clone(document.getFields()) : [],
 				useSwitcherMenu: globalContext?.get('showTemplatePropertiesMenuOnSelecting') === true,
 				rootGroupTitle: document?.title ?? '',
@@ -2004,14 +2315,37 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 					documentType: context.documentType
 				})
 			});
-			const selector = bizproc_automation.SelectorManager.createSelectorByRole(role, {
-				context: selectorContext
-			});
-			if (!selector || !(selector instanceof bizproc_automation.InlineSelector)) {
-				return controlNode;
+		}
+		#closeSelection() {
+			if (main_core.Type.isNull(this.#openedSelection)) {
+				return;
 			}
-			this.#writeTargetProperties(controlNode, property);
-			return selector.renderWith(controlNode);
+			const {
+				selector,
+				anchor,
+				observer
+			} = this.#openedSelection;
+			this.#openedSelection = null;
+			observer.disconnect();
+			this.#clearAnchorState(anchor);
+			selector.destroy();
+		}
+		#closeSelectionAndRestoreFocus(selector, anchor) {
+			if (this.#openedSelection?.selector !== selector) {
+				return;
+			}
+			this.#closeSelection();
+			if (anchor.isConnected) {
+				anchor.focus();
+			}
+		}
+		#clearAnchorState(anchor) {
+			main_core.Dom.attr(anchor, {
+				'data-property': null,
+				'data-selector-type': null,
+				'data-selector-id': null
+			});
+			main_core.Dom.attr(anchor, 'aria-expanded', 'false');
 		}
 		#writeTargetProperties(controlNode, property) {
 			let serializedProperty = serializedProperties.get(property);
@@ -2038,11 +2372,16 @@ this.BX.Bizproc = this.BX.Bizproc || {};
 	exports.RenderMode = RenderMode;
 	exports.SelectView = SelectView;
 	exports.ValueMode = ValueMode;
+	exports.declaresWriteOver = declaresWriteOver;
 	exports.initFieldHints = initFieldHints;
+	exports.insertAtCaret = insertAtCaret;
 	exports.isExpressionValue = isExpressionValue;
+	exports.preloadFieldTypes = preloadFieldTypes;
 	exports.readBoolView = readBoolView;
 	exports.readSelectView = readSelectView;
 	exports.splitTopLevelValues = splitTopLevelValues;
+	exports.writeApplied = writeApplied;
+	exports.writeOver = writeOver;
 
-})(this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {}, BX, BX.UI, window, BX.Event, BX.Bizproc.Automation);
+})(this.BX.Bizproc.Fields = this.BX.Bizproc.Fields || {}, BX, BX.UI, window, BX.UI.System.Checkbox, BX.Event, BX.UI.System, BX.Bizproc.Automation);
 //# sourceMappingURL=fields.bundle.js.map

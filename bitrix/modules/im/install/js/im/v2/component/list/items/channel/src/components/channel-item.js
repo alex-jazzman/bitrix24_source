@@ -11,6 +11,10 @@ export const ChannelItem = {
 			type: Object,
 			required: true,
 		},
+		isPinned: {
+			type: Boolean,
+			required: true,
+		},
 	},
 	computed: {
 		recentItem(): ImModelRecentItem
@@ -21,6 +25,7 @@ export const ChannelItem = {
 	template: `
 		<BaseRecentItem
 			:item="item"
+			:isPinned="isPinned"
 			:withCounter="false"
 			:withMessageStatus="false"
 			:withInputIndicator="false"

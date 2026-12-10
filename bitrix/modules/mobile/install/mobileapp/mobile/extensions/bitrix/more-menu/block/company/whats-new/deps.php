@@ -15,6 +15,8 @@ return [
 		'tokens',
 		'more-menu/analytics',
 		'more-menu/block/company/card-border',
+		// the cache of the carousel reads Application.storage, and utils/storage is what installs it
+		'utils/storage', //@keep
 		'utils/validation',
 		'ui-system/layout/card',
 		'ui-system/layout/swipe-slider',

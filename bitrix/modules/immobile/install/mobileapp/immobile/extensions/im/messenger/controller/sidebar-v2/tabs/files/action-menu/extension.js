@@ -3,6 +3,7 @@
  */
 jn.define('im/messenger/controller/sidebar-v2/tabs/files/action-menu', (require, exports, module) => {
 	const { UIMenu } = require('layout/ui/menu');
+	const { Feature } = require('im/messenger/lib/feature');
 	const { DialogHelper } = require('im/messenger/lib/helper');
 	const { Loc } = require('im/messenger/controller/sidebar-v2/loc');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
@@ -10,6 +11,7 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/files/action-menu', (require,
 		onOpenMessageInChat,
 		onDownloadFileToDevice,
 		onDownloadFileToDisk,
+		onDeleteFile,
 	} = require('im/messenger/controller/sidebar-v2/user-actions/menu');
 
 	class FileActionMenu
@@ -44,24 +46,56 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/files/action-menu', (require,
 				? Loc.getMessage('IMMOBILE_SIDEBAR_V2_COMMON_ACTION_OPEN_IN_CHANNEL')
 				: Loc.getMessage('IMMOBILE_SIDEBAR_V2_COMMON_ACTION_OPEN_IN_CHAT');
 
-			const { fileId } = this.#props;
+			const { fileId, chatId, id: sidebarFileId } = this.#props;
 			const fileModel = this.#getFileModel();
 			const testId = this.getTestId();
 
-			// A video note is not downloadable until task 734392 brings the upload policy in.
 			const isVideoNote = Boolean(fileModel?.isVideoNote);
+			const isDownloadRestricted = isVideoNote && !Feature.isVideoNoteDownloadAvailable;
+			const targetFileId = fileModel?.id ?? fileId;
 
 			const items = [
-				isVideoNote ? null : onDownloadFileToDevice({ testId, fileUrl: fileModel?.urlDownload }),
-				isVideoNote ? null : onDownloadFileToDisk({ testId, fileId: fileModel?.id ?? fileId }),
+				isDownloadRestricted ? null : onDownloadFileToDevice({
+					testId,
+					isVideoNote,
+					fileId: targetFileId,
+					fileUrl: fileModel?.urlDownload,
+				}),
+				isDownloadRestricted ? null : onDownloadFileToDisk({ testId, fileId: targetFileId }),
 				onOpenMessageInChat({
 					testId,
 					openInDialogTitle,
 					onClick: this.gotoMessage,
 				}),
+				// removal answers to the authorship of the file and not to the download policy: it stays
+				// in the menu of a video note the portal forbids to export
+				this.#canDeleteFile() ? onDeleteFile({
+					testId,
+					chatId,
+					sidebarFileId,
+					fileId: targetFileId,
+				}) : null,
 			];
 
 			return items.filter(Boolean);
+		}
+
+		/**
+		 * Only the author of the file may remove it, the same rule the sidebar of the web keeps. A record
+		 * that names no author or no collection key belongs to nobody the menu can compare with.
+		 *
+		 * @returns {boolean}
+		 */
+		#canDeleteFile()
+		{
+			const { authorId, chatId, id: sidebarFileId } = this.#props;
+
+			if (!authorId || !chatId || !sidebarFileId)
+			{
+				return false;
+			}
+
+			return Number(authorId) === Number(serviceLocator.get('core').getUserId());
 		}
 
 		gotoMessage = () => {

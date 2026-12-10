@@ -91,6 +91,7 @@ class SalesCenterDeliveryPanelAjaxController extends Main\Engine\Controller
 
 		return [
 			"deliveryPanelParams" => $arResult["deliveryPanelParams"]["items"],
+			'otherDeliveryPanelParams' => $arResult['otherDeliveryPanelParams']['items'],
 		];
 	}
 }

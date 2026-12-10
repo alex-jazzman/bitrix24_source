@@ -132,17 +132,29 @@
 
 .biconnector-dataset-import-v2-file-section__chip-remove {
 	flex: 0 0 auto;
+	display: inline-flex;
 	width: 16px;
 	height: 16px;
 	border: 0;
 	cursor: pointer;
 	padding: 0;
+	background: none;
 	--ui-icon-set__icon-color: var(--ui-color-base-3, #828b95);
 	--ui-icon-set__icon-size: 16px;
 }
 
 .biconnector-dataset-import-v2-file-section__chip-remove:hover {
 	--ui-icon-set__icon-color: var(--ui-color-base-1, #333);
+}
+
+/* The ring is drawn by the button: the mask of the icon would cut it off. */
+.biconnector-dataset-import-v2-file-section__chip-remove:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.biconnector-dataset-import-v2-file-section__chip-remove-icon {
+	pointer-events: none;
 }
 
 .biconnector-dataset-import-v2-file-section__divider {
@@ -160,7 +172,7 @@
 	border: 1px solid var(--ui-color-accent-main-primary, #0075ff);
 	border-radius: 8px;
 	background: transparent;
-	color: var(--ui-color-accent-main-primary, #0075ff);
+	color: var(--ui-color-accent-main-link);
 	font: inherit;
 	font-weight: 500;
 	cursor: pointer;
@@ -204,7 +216,7 @@
 	max-width: 470px;
 	margin: 0;
 	letter-spacing: -0.05px;
-	color: var(--ui-color-base-3, #828b95);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-dataset-import-v2-file-section__empty-text--loading {
@@ -220,7 +232,7 @@
 	padding: 0 24px;
 	border: 0;
 	border-radius: 10px;
-	background: var(--ui-color-accent-main-primary, #0075ff);
+	background: var(--ui-color-accent-main-link);
 	color: #fff;
 	font: inherit;
 	font-size: 14px;
@@ -260,4 +272,10 @@
 
 @keyframes biconnector-dataset-import-v2-spin {
 	to { transform: rotate(360deg); }
+}
+
+@media (forced-colors: active) {
+	.biconnector-dataset-import-v2-file-section__chip-remove:focus-visible {
+		outline-color: Highlight;
+	}
 }

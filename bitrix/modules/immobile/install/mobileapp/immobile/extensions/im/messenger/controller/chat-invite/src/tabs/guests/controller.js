@@ -14,11 +14,15 @@ jn.define('im/messenger/controller/chat-invite/tabs/guests/controller', (require
 	const { Avatar, AvatarEntityType } = require('ui-system/blocks/avatar');
 	const { UIMenu } = require('layout/ui/menu');
 
+	const { backgroundCache } = require('im/messenger/lib/background-cache');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { SharingLinkService } = require('im/messenger/provider/services/sharing-link');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
 
 	const { GuestInviteImage } = require('im/messenger/controller/chat-invite/const');
+	const { openGuestNameChecker } = require(
+		'im/messenger/controller/chat-invite/tabs/guests/src/name-checker-compatibility',
+	);
 	const { GuestsTabView } = require('im/messenger/controller/chat-invite/tabs/guests/view');
 	const { buildInviteCasesMenuItems } = require('im/messenger/controller/chat-invite/tabs/guests/menu');
 	const {
@@ -59,15 +63,45 @@ jn.define('im/messenger/controller/chat-invite/tabs/guests/controller', (require
 		 */
 		createView()
 		{
-			this.view = new GuestsTabView({
+			const graphics = this.#getGuestInviteGraphics();
+			const view = new GuestsTabView({
 				getTestId: this.getTestId,
+				graphics,
 				onInviteByLink: this.#handleInviteByLink,
 				onRegenerateLink: this.#handleRegenerateLink,
 				onOpenCasesMenu: this.#openOtherInviteCasesMenu,
 			});
+			this.view = view;
+			if (Application.getPlatform() === 'android')
+			{
+				void backgroundCache.warmImages([graphics.rasterUri]).then(() => {
+					const readyGraphics = this.#getGuestInviteGraphics();
+					if (this.view === view)
+					{
+						view.setGraphics({ ...readyGraphics, deferRaster: false });
+					}
+				});
+			}
 
 			return this.view;
 		}
+
+		destroy()
+		{
+			this.view = null;
+		}
+
+		#getGuestInviteGraphics = () => {
+			const rasterUri = makeLibraryImagePath(GuestInviteImage.rasterName, GuestInviteImage.library);
+
+			return {
+				rasterUri,
+				deferRaster: (
+					Application.getPlatform() === 'android'
+					&& !backgroundCache.isImageReady(rasterUri)
+				),
+			};
+		};
 
 		/**
 		 * @param {RestErrors|Error} errors
@@ -250,9 +284,9 @@ jn.define('im/messenger/controller/chat-invite/tabs/guests/controller', (require
 		 * @return {Promise<object>} name-checker box instance
 		 */
 		#openNameCheckerForPhones = async (usersToInvite) => {
-			const { openNameChecker } = await requireLazy('layout/ui/name-checker-box');
+			const nameChecker = await requireLazy('layout/ui/name-checker-box');
 
-			return openNameChecker({
+			return openGuestNameChecker(nameChecker, {
 				parentLayout: this.props.layout,
 				usersToInvite,
 				alreadyInvitedUsers: [],
@@ -261,13 +295,12 @@ jn.define('im/messenger/controller/chat-invite/tabs/guests/controller', (require
 				description: Loc.getMessage('IMMOBILE_CHAT_INVITE_NAME_CHECKER_DESCRIPTION_PHONE'),
 				subdescription: '',
 				renderAvatar: this.#renderNameCheckerAvatar,
-				infoAreaGraphicsUri: makeLibraryImagePath(GuestInviteImage.name, GuestInviteImage.library),
 				getItemFormattedSubDescription: this.#getPhoneItemFormattedSubDescription,
 				getAlreadyInvitedUsersStringForSubtitle: () => '',
 				onSendInviteButtonClick: this.#onSendPhoneInviteButtonClick,
 				avatarEntityType: AvatarEntityType.DEFAULT,
 				dismissAlert: buildDismissAlertConfig(),
-			});
+			}, this.#getGuestInviteGraphics());
 		};
 
 		/**
@@ -352,9 +385,9 @@ jn.define('im/messenger/controller/chat-invite/tabs/guests/controller', (require
 		 * @return {Promise<object>} name-checker box instance
 		 */
 		#openNameCheckerForEmails = async (usersToInvite) => {
-			const { openNameChecker } = await requireLazy('layout/ui/name-checker-box');
+			const nameChecker = await requireLazy('layout/ui/name-checker-box');
 
-			return openNameChecker({
+			return openGuestNameChecker(nameChecker, {
 				parentLayout: this.props.layout,
 				usersToInvite,
 				alreadyInvitedUsers: [],
@@ -363,13 +396,12 @@ jn.define('im/messenger/controller/chat-invite/tabs/guests/controller', (require
 				description: Loc.getMessage('IMMOBILE_CHAT_INVITE_NAME_CHECKER_DESCRIPTION_EMAIL'),
 				subdescription: '',
 				renderAvatar: this.#renderNameCheckerAvatar,
-				infoAreaGraphicsUri: makeLibraryImagePath(GuestInviteImage.name, GuestInviteImage.library),
 				onSendInviteButtonClick: this.#onSendEmailInviteButtonClick,
 				getItemFormattedSubDescription: this.#getEmailItemFormattedSubDescription,
 				getAlreadyInvitedUsersStringForSubtitle: () => '',
 				avatarEntityType: AvatarEntityType.DEFAULT,
 				dismissAlert: buildDismissAlertConfig(),
-			});
+			}, this.#getGuestInviteGraphics());
 		};
 
 		/**

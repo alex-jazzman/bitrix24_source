@@ -1,0 +1,16 @@
+.bx-im-content-thread-dialog .bx-im-message-list-author-group__container {
+	--im-message-list-author-group__width_select-button: 34px;
+}
+
+.bx-im-content-thread-dialog
+	.bx-im-message-list-author-group__container.--is-bulk-actions-mode.--has-avatar {
+	grid-template-columns: var(--im-message-list-author-group__width_select-button) auto minmax(0, 1fr);
+}
+
+.bx-im-content-thread-dialog .bx-im-message-list-select-button__container {
+	margin-left: calc(-1 * var(--ui-space-inline-2xs));
+}
+
+.bx-im-content-thread-message-list__root {
+	padding-bottom: var(--ui-space-inset-xs);
+}

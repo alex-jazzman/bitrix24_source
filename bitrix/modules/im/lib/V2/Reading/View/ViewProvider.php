@@ -99,36 +99,37 @@ class ViewProvider
 		return $result;
 	}
 
-	public function getViewedCount(int $messageId): int
-	{
-		return $this->getViewedCountForMessages([$messageId])[$messageId] ?? 0;
-	}
-
 	/**
+	 * Whether the messages are viewed by others, by message id: the same fact as Message::isViewedByOthers().
+	 * Ids of messages that are not found are absent from the result.
+	 *
 	 * @param int[] $messageIds
-	 * @return array<int, int> messageId => number of users who viewed it
+	 * @return array<int, bool>
 	 */
-	public function getViewedCountForMessages(array $messageIds): array
+	public function getViewedByOthersStatuses(array $messageIds): array
 	{
-		$result = array_fill_keys($messageIds, 0);
 		if (empty($messageIds))
 		{
-			return $result;
+			return [];
 		}
 
-		$rows = MessageViewedTable::query()
-			->setSelect(['MESSAGE_ID', 'CNT' => new ExpressionField('CNT', 'COUNT(*)')])
-			->whereIn('MESSAGE_ID', $messageIds)
-			->setGroup(['MESSAGE_ID'])
-			->fetchAll() ?: []
+		$query = MessageTable::query()
+			->setSelect(['ID', 'NOTIFY_READ'])
+			->whereIn('ID', $messageIds)
 		;
 
-		foreach ($rows as $row)
+		$result = [];
+		foreach ($query->fetchAll() as $row)
 		{
-			$result[(int)$row['MESSAGE_ID']] = (int)$row['CNT'];
+			$result[(int)$row['ID']] = $row['NOTIFY_READ'] === 'Y';
 		}
 
 		return $result;
+	}
+
+	public function getViewedCount(int $messageId): int
+	{
+		return MessageViewedTable::getCount(['=MESSAGE_ID' => $messageId]);
 	}
 
 	protected function getFirstUnviewedMessageId(Message $endMessage, int $userId): int

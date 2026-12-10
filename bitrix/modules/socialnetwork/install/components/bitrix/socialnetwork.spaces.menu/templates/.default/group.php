@@ -25,6 +25,7 @@ Extension::load([
 	'socialnetwork.group-privacy',
 	'socialnetwork.logo',
 	'socialnetwork.controller',
+	'intranet.control-button',
 ]);
 
 $messages = Loc::loadLanguageFile(__FILE__);

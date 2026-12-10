@@ -1,0 +1,22 @@
+<?php
+$MESS['TASKS_REMINDER_EDIT_CONFLICT'] = 'The reminder series was changed while the editor was open.';
+$MESS['TASKS_TASK_REMINDER_ACCESS_DENIED'] = 'Insufficient permissions to manage task reminders.';
+$MESS['TASKS_TASK_REMINDER_CONFIRM_CLEAR_EXCEPTIONS'] = 'Could not change the schedule. Please confirm deletion of the modified repeats.';
+$MESS['TASKS_TASK_REMINDER_DEADLINE_REQUIRED'] = 'This task has no deadline. Please set one.';
+$MESS['TASKS_TASK_REMINDER_DUPLICATE_INTERVAL'] = 'Reminder intervals are duplicated. Select different intervals.';
+$MESS['TASKS_TASK_REMINDER_INTERVAL_ALREADY_EXISTS'] = 'This interval already exists. Select a different one.';
+$MESS['TASKS_TASK_REMINDER_INVALID_END'] = 'Invalid recurrence end condition.';
+$MESS['TASKS_TASK_REMINDER_INVALID_RULE'] = 'Invalid recurrence rule. Please check the settings.';
+$MESS['TASKS_TASK_REMINDER_LEGACY_RECURRING_UNSUPPORTED'] = 'This reminder was created in an older format. Its repeat rule cannot be changed.';
+$MESS['TASKS_TASK_REMINDER_NO_FUTURE_OCCURRENCE'] = 'This reminder will never trigger. Change the recurrence settings.';
+$MESS['TASKS_TASK_REMINDER_OCCURRENCE_NOT_FOUND'] = 'Reminder occurrence not found.';
+$MESS['TASKS_TASK_REMINDER_OWNER_INACTIVE'] = 'Reminder owner has been dismissed or deactivated.';
+$MESS['TASKS_TASK_REMINDER_RECIPIENTS_CONFLICT'] = 'Primary recipient is not in the selected list.';
+$MESS['TASKS_TASK_REMINDER_RECIPIENTS_REQUIRED'] = 'Select at least one recipient.';
+$MESS['TASKS_TASK_REMINDER_RECIPIENT_NOT_ALLOWED'] = 'This role is not available for this task. Select another recipient.';
+$MESS['TASKS_TASK_REMINDER_REMIND_TIME_IN_PAST'] = 'Reminder time cannot be in the past.';
+$MESS['TASKS_TASK_REMINDER_SCOPE_REQUIRED'] = 'Could not save reminder. The changes cannot be applied to the selected repeats.';
+$MESS['TASKS_TASK_REMINDER_SERIES_CHANGED'] = 'This reminder series has changed. Please refresh the data.';
+$MESS['TASKS_TASK_REMINDER_SERIES_VERSION_REQUIRED'] = 'Could not save reminder. Refresh the series data and try again.';
+$MESS['TASKS_TASK_REMINDER_TASK_COMPLETED'] = 'Task completed. The reminder series cannot be edited.';
+$MESS['TASKS_TASK_REMINDER_TASK_NOT_FOUND'] = 'Task not found.';

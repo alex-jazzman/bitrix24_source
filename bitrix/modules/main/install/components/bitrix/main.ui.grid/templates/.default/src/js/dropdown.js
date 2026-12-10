@@ -339,16 +339,18 @@
 		},
 
 		/**
-		 * Puts the menu of a panel dropdown over its control. The menu stays where main.popup put
-		 * it — in the body — and is placed by the measured position of the dropdown instead of
-		 * being moved inside it. Moving it used to break the keyboard: the focused item was taken
-		 * out of the document by the rebuild that follows, and with it the focus, so the arrows
-		 * walked the highlight while the focus sat on the body.
+		 * Puts the menu of a panel dropdown next to its control: below it when the menu fits there,
+		 * above it otherwise. The menu stays where main.popup put it — in the body — and is placed
+		 * by the measured position of the dropdown instead of being moved inside it. Moving it
+		 * used to break the keyboard: the focused item was taken out of the document by the
+		 * rebuild that follows, and with it the focus, so the arrows walked the highlight while
+		 * the focus sat on the body.
 		 *
 		 * The panel of group actions floats: once the grid is scrolled past it, the panel becomes
 		 * `position: fixed` at the bottom of the viewport. The menu therefore follows the same
 		 * kind of positioning as the panel it belongs to, and is kept on the control while the
-		 * page scrolls.
+		 * page scrolls. Each re-placement chooses the side anew, so an open menu turns upwards
+		 * once the panel pins itself to the bottom of the viewport.
 		 */
 		adjustPosition()
 		{
@@ -357,11 +359,11 @@
 				return;
 			}
 
-			this.placeAbovePanel();
+			this.placeMenu();
 			this.bindPanelFollow();
 		},
 
-		placeAbovePanel()
+		placeMenu()
 		{
 			const container = this.menu?.popupWindow?.popupContainer;
 
@@ -387,9 +389,15 @@
 			container.style.setProperty('bottom', 'auto');
 			container.style.setProperty('right', 'auto');
 
-			const top = isFloating
-				? dropdownRect.top - menuHeight - gap
-				: dropdownRect.top - menuHeight - gap + window.scrollY;
+			// A floating panel sits at the bottom of the viewport, so the menu has to open upwards.
+			// On a short grid the panel stays in the middle of the page instead, and raising the
+			// menu there pushes it off the top of the screen while the room below is free.
+			const fitsBelow = window.innerHeight - dropdownRect.bottom - gap >= menuHeight;
+			const viewportTop = fitsBelow
+				? dropdownRect.bottom + gap
+				: dropdownRect.top - menuHeight - gap;
+
+			const top = isFloating ? viewportTop : viewportTop + window.scrollY;
 			const left = isFloating
 				? dropdownRect.left
 				: dropdownRect.left + window.scrollX;
@@ -412,7 +420,7 @@
 			let running = false;
 
 			const tick = () => {
-				this.placeAbovePanel();
+				this.placeMenu();
 
 				if (Date.now() < until)
 				{

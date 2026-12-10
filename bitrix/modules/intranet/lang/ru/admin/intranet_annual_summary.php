@@ -1,0 +1,31 @@
+<?php
+
+$MESS['INTRANET_AS_ADMIN_FILTER_FIND'] = 'ID или имя пользователя';
+$MESS['INTRANET_AS_ADMIN_FILTER_LESS_THAN_FIVE'] = 'Рассчитано менее 5 метрик';
+$MESS['INTRANET_AS_ADMIN_GRID_ELIGIBILITY'] = 'В списке только реальные активные пользователи, зарегистрированные до 1 октября 2026 года.';
+$MESS['INTRANET_AS_ADMIN_GRID_ID'] = 'ID';
+$MESS['INTRANET_AS_ADMIN_GRID_METRIC_CODES'] = 'Коды метрик';
+$MESS['INTRANET_AS_ADMIN_GRID_METRIC_COUNT'] = 'Количество метрик';
+$MESS['INTRANET_AS_ADMIN_GRID_NAME'] = 'Пользователь';
+$MESS['INTRANET_AS_ADMIN_INTRO'] = 'Раздел для работы с итогами года';
+$MESS['INTRANET_AS_ADMIN_NEXT_EXEC'] = 'Следующий запуск расчёта: #DATE#';
+$MESS['INTRANET_AS_ADMIN_PROVIDERS_CLEAR_ALL'] = 'Убрать все';
+$MESS['INTRANET_AS_ADMIN_PROVIDERS_INVALID'] = 'Не удалось сохранить настройки провайдеров. Обновите страницу и попробуйте ещё раз';
+$MESS['INTRANET_AS_ADMIN_PROVIDERS_SAVE'] = 'Сохранить настройки';
+$MESS['INTRANET_AS_ADMIN_PROVIDERS_SELECT_ALL'] = 'Выбрать все';
+$MESS['INTRANET_AS_ADMIN_PROVIDERS_TITLE'] = 'Провайдеры данных';
+$MESS['INTRANET_AS_ADMIN_PROVIDER_ENABLED'] = 'Включён';
+$MESS['INTRANET_AS_ADMIN_PROVIDER_ID'] = 'ID провайдера';
+$MESS['INTRANET_AS_ADMIN_PROVIDER_NO'] = 'Нет';
+$MESS['INTRANET_AS_ADMIN_PROVIDER_YES'] = 'Да';
+$MESS['INTRANET_AS_ADMIN_SCHEDULE'] = 'Запланировать расчёт';
+$MESS['INTRANET_AS_ADMIN_SHOW_USER_SUMMARY'] = 'Показать итоги';
+$MESS['INTRANET_AS_ADMIN_START'] = 'Запустить расчёт';
+$MESS['INTRANET_AS_ADMIN_START_AT'] = 'Дата и время запуска';
+$MESS['INTRANET_AS_ADMIN_START_AT_INVALID'] = 'Укажите дату и время в будущем';
+$MESS['INTRANET_AS_ADMIN_START_FAILED'] = 'Не удалось запустить расчёт';
+$MESS['INTRANET_AS_ADMIN_STOP'] = 'Остановить расчёт';
+$MESS['INTRANET_AS_ADMIN_STOP_FAILED'] = 'Не удалось остановить расчёт';
+$MESS['INTRANET_AS_ADMIN_TAB_PROVIDERS'] = 'Провайдеры';
+$MESS['INTRANET_AS_ADMIN_TAB_USERS'] = 'Пользователи';
+$MESS['INTRANET_AS_ADMIN_TITLE'] = 'Итоги года';

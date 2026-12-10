@@ -8,13 +8,14 @@ return [
 	'css' => 'dist/vote-creation-form.bundle.css',
 	'js' => 'dist/vote-creation-form.bundle.js',
 	'rel' => [
-		'ui.notification',
-		'ui.vue3',
-		'main.core.events',
 		'main.core',
-		'ui.switcher',
+		'main.core.events',
 		'ui.forms',
+		'ui.notification',
+		'ui.switcher',
+		'ui.vue3',
 		'vote.analytics',
+		'vote.component.deadline-setting',
 	],
 	'skip_core' => false,
 ];

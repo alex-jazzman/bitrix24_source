@@ -1,6 +1,7 @@
 <?
 
 use Bitrix\Main\Loader;
+use Bitrix\Mobile\Push\ScheduleCompatibility;
 use Bitrix\Pull\PushTable;
 
 if (!Defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED !== true)
@@ -22,6 +23,7 @@ if ($_REQUEST["mobile_action"] == "removeToken")
 	Loader::includeModule("pull");
 	$token = $_REQUEST["device_token"];
 	$tokenData = PushTable::getList([
+		"select" => ["ID"],
 		"filter" => ["=DEVICE_TOKEN" => $token]
 	])->fetch();
 
@@ -49,12 +51,17 @@ elseif ($_REQUEST["mobile_action"] == "save_device_token")
 
 		if (CModule::IncludeModule("pull"))
 		{
+			$timeZoneContext = (new ScheduleCompatibility())->normalizeTimeZoneContext(
+				$_REQUEST["timeZoneId"] ?? null,
+				$_REQUEST["timeZoneOffsetMinutes"] ?? null,
+			);
 			$voipType = $_REQUEST["device_type"] === \CPushDescription::TYPE_APPLE && isset($_REQUEST["device_token_voip"])
 				? \CPushDescription::TYPE_APPLE_VOIP
 				: null;
 			$tokenVoip = $_REQUEST["device_token_voip"] ?? null;
 			$token = $_REQUEST["device_token"] ?? null;
 			$tokenData = PushTable::getList([
+				"select" => ["ID"],
 				"filter" => ["=DEVICE_ID" => $uuid]
 			])->fetch();
 			$baseAppId = "Bitrix24";
@@ -70,7 +77,8 @@ elseif ($_REQUEST["mobile_action"] == "save_device_token")
 				"DEVICE_TYPE" => $_REQUEST["device_type"],
 				"DEVICE_ID" => $_REQUEST["uuid"],
 				"DATE_AUTH" => ConvertTimeStamp(microtime(true), "FULL"),
-				"APP_ID" => $appId
+				"APP_ID" => $appId,
+				...$timeZoneContext,
 			);
 
 			if ($voipType != null)
@@ -89,16 +97,25 @@ elseif ($_REQUEST["mobile_action"] == "save_device_token")
 
 			if (!empty($tokenData["ID"]))
 			{
-				$res = CPullPush::Update($tokenData["ID"], $fields);
-				$data["register_token"] = "updated";
+				$writeResult = PushTable::update($tokenData["ID"], $fields);
+				$res = $writeResult->isSuccess();
+				if ($res)
+				{
+					$data["register_token"] = "updated";
+				}
 			}
 			else
 			{
-				$res = CPullPush::Add($fields);
+				$writeResult = PushTable::add($fields);
+				$res = $writeResult->isSuccess();
 				if ($res)
 				{
 					$data["register_token"] = "created";
 				}
+			}
+			if ($res && array_key_exists('TIME_ZONE_ID', $timeZoneContext))
+			{
+				$data["time_zone_status"] = $timeZoneContext["TIME_ZONE_ID"] === null ? "cleared" : "stored";
 			}
 		}
 	}

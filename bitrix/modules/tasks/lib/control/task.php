@@ -13,8 +13,11 @@ use Bitrix\Tasks\Control\Exception\TaskAddException;
 use Bitrix\Tasks\Control\Exception\TaskNotExistsException;
 use Bitrix\Tasks\Control\Exception\TaskNotFoundException;
 use Bitrix\Tasks\Control\Exception\TaskStopDeleteException;
+use Bitrix\Tasks\Control\Exception\TaskStageValidationException;
 use Bitrix\Tasks\Control\Exception\TaskUpdateException;
 use Bitrix\Tasks\Control\Exception\WrongTaskIdException;
+use Bitrix\Tasks\Access\TaskStageAccessService;
+use Bitrix\Tasks\Internals\TaskTable;
 use Bitrix\Tasks\V2\Internal\DI\Container;
 use Bitrix\Tasks\V2\Internal\Entity\Analytics\AnalyticsData;
 use Bitrix\Tasks\V2\Internal\Service\AddTaskService;
@@ -67,7 +70,9 @@ class Task
 
 	private array $skipTimeZoneFields = [];
 	private ?AnalyticsData $analyticsData = null;
+	private ?bool $manualDeadline = null;
 	private bool $useConsistency = false;
+	private bool $allowStageUpdateFromAutomation = false;
 
 	public function __construct(private int $userId)
 	{
@@ -107,6 +112,12 @@ class Task
 	public function fromWorkFlow(): self
 	{
 		$this->fromWorkFlow = true;
+		return $this;
+	}
+
+	public function allowStageUpdateFromAutomation(): self
+	{
+		$this->allowStageUpdateFromAutomation = true;
 		return $this;
 	}
 
@@ -174,6 +185,13 @@ class Task
 		return $this;
 	}
 
+	public function withManualDeadline(?bool $manualDeadline): static
+	{
+		$this->manualDeadline = $manualDeadline;
+
+		return $this;
+	}
+
 	public function skipBP(): self
 	{
 		$this->skipBP = true;
@@ -206,6 +224,7 @@ class Task
 	/**
 	 * @throws TaskAddException
 	 * @throws TaskNotFoundException
+	 * @throws TaskStageValidationException
 	 * @throws ArgumentException
 	 * @throws SqlQueryException
 	 * @throws LoaderException
@@ -217,6 +236,21 @@ class Task
 	public function add(array $fields): TaskObject
 	{
 		$this->reset();
+
+		if (array_key_exists('STAGE_ID', $fields))
+		{
+			$stageId = Container::getInstance()->getStageCompatibilityService()->normalizeStageId(
+				$fields['STAGE_ID'],
+			);
+			if ($stageId === null)
+			{
+				unset($fields['STAGE_ID']);
+			}
+			else
+			{
+				$fields['STAGE_ID'] = $stageId;
+			}
+		}
 
 		$config = new AddConfig(
 			userId: $this->userId,
@@ -232,6 +266,7 @@ class Task
 			checkUserFields: $this->checkUserFields,
 			eventGuid: $this->eventGuid,
 			analyticsData: $this->analyticsData,
+			manualDeadline: $this->manualDeadline,
 		);
 
 		$mapper = Container::getInstance()->getOrmTaskMapper();
@@ -267,6 +302,35 @@ class Task
 		}
 
 		$this->reset();
+
+		if (array_key_exists('STAGE_ID', $fields))
+		{
+			$stageId = Container::getInstance()->getStageCompatibilityService()->normalizeStageId(
+				$fields['STAGE_ID'],
+			);
+			if ($stageId === null)
+			{
+				unset($fields['STAGE_ID']);
+			}
+			else
+			{
+				$fields['STAGE_ID'] = $stageId;
+
+				$currentTask = TaskTable::getByPrimary($taskId, [
+					'select' => ['STAGE_ID'],
+				])->fetch();
+				$currentStageId = $currentTask['STAGE_ID'] ?? null;
+
+				if (
+					(int)$currentStageId !== (int)$stageId
+					&& !$this->allowStageUpdateFromAutomation
+					&& !(new TaskStageAccessService())->canMove($this->userId, $taskId)
+				)
+				{
+					throw new TaskUpdateException('Access denied to update task stage');
+				}
+			}
+		}
 
 		$config = new UpdateConfig(
 			userId: $this->userId,

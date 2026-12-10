@@ -1,7 +1,7 @@
-import { Tag, Type, ajax as Ajax } from 'main.core';
+import { Tag, Type, Runtime, ajax as Ajax } from 'main.core';
 import { Popup } from 'main.popup';
 
-const SHOW_DELAY = 3000;
+const POPUP_ID = 'landing-sites-ai-first-visit-tooltip';
 const POPUP_WIDTH = 420;
 const ARROW_OFFSET = 30;
 const ARROW_WIDTH = 36;
@@ -21,6 +21,11 @@ export class LandingSitesAiFirstVisitTooltip
 		return this.instance;
 	}
 
+	static loadBannerQueue(): Promise
+	{
+		return Runtime.loadExtension(['ui.auto-launch', 'ui.banner-dispatcher']);
+	}
+
 	constructor(options)
 	{
 		this.options = options || {};
@@ -30,7 +35,6 @@ export class LandingSitesAiFirstVisitTooltip
 		this.hasShown = false;
 		this.hasSeenRequestSent = false;
 		this.isPositionUpdateEventsBound = false;
-		this.showTimeout = null;
 		this.handleAnchorTransitionEnd = this.handleAnchorTransitionEnd.bind(this);
 	}
 
@@ -41,10 +45,35 @@ export class LandingSitesAiFirstVisitTooltip
 			return;
 		}
 
-		this.showTimeout = window.setTimeout(() => {
-			this.showTimeout = null;
-			this.show();
-		}, SHOW_DELAY);
+		// The portal banner queue keeps the tooltip from overlapping banners of other modules.
+		this.constructor.loadBannerQueue()
+			.then(({ AutoLauncher, BannerDispatcher }) => {
+				BannerDispatcher.high.toQueue((onDone) => {
+					this.showFromQueue(onDone);
+				}, { id: POPUP_ID });
+
+				// A drained queue turns itself off and ignores new items until it is enabled again.
+				if (!AutoLauncher.isEnabled())
+				{
+					AutoLauncher.enable();
+				}
+			})
+			.catch(() => {});
+	}
+
+	showFromQueue(onDone: Function)
+	{
+		if (!this.shouldShow())
+		{
+			onDone();
+
+			return;
+		}
+
+		this.getPopup().subscribeOnce('onAfterClose', () => {
+			onDone();
+		});
+		this.show();
 	}
 
 	show()
@@ -76,7 +105,7 @@ export class LandingSitesAiFirstVisitTooltip
 		if (!this.popup)
 		{
 			this.popup = new Popup({
-				id: 'landing-sites-ai-first-visit-tooltip',
+				id: POPUP_ID,
 				bindElement: this.anchor,
 				content: this.getContent(),
 				className: 'landing-sites-ai-first-visit-tooltip-popup ui-hint-popup ui-hint-popup-interactivity',

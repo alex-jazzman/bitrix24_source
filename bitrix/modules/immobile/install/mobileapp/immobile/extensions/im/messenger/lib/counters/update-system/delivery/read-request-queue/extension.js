@@ -20,6 +20,9 @@ jn.define('im/messenger/lib/counters/update-system/delivery/read-request-queue',
 	 */
 	class ReadRequestQueue
 	{
+		#activeOperation = null;
+		#activeRequestPromise = Promise.resolve();
+
 		constructor()
 		{
 			/** @type {Array<PendingOperation<LocalReadMessage>>} */
@@ -80,23 +83,48 @@ jn.define('im/messenger/lib/counters/update-system/delivery/read-request-queue',
 
 		tryReading()
 		{
+			if (this.isProcessing)
+			{
+				return this.processingPromise;
+			}
+
 			if (!this.#shouldRead())
 			{
-				return;
+				return Promise.resolve();
 			}
 			this.isProcessing = true;
 			const currentOperation = this.operationQueue.shift();
+			this.#activeOperation = currentOperation;
 
-			this.#sendRequest(currentOperation)
-				.then(() => {
+			this.#activeRequestPromise = this.#sendRequest(currentOperation)
+				.finally(() => {
 					this.isProcessing = false;
-
-					this.tryReading();
+					this.#activeOperation = null;
 				})
+			;
+			this.processingPromise = this.#activeRequestPromise
+				.then(() => this.tryReading())
 				.catch((error) => {
 					logger.error('tryReading error', error);
 				})
 			;
+
+			return this.processingPromise;
+		}
+
+		async waitForChat(chatId)
+		{
+			while (this.#activeOperation?.chatId === chatId
+				|| this.operationQueue.some((operation) => operation.chatId === chatId))
+			{
+				this.tryReading();
+				if (!this.isProcessing)
+				{
+					throw new Error('Pending message reads have not been sent.');
+				}
+
+				await this.#activeRequestPromise;
+			}
 		}
 
 		#shouldRead()
@@ -135,7 +163,7 @@ jn.define('im/messenger/lib/counters/update-system/delivery/read-request-queue',
 					},
 				});
 
-				this.#processResult(result, currentOperation);
+				await this.#processResult(result, currentOperation);
 			}
 			catch (errors)
 			{
@@ -145,7 +173,7 @@ jn.define('im/messenger/lib/counters/update-system/delivery/read-request-queue',
 					errors = [errors];
 				}
 
-				this.#processError(errors, currentOperation);
+				await this.#processError(errors, currentOperation);
 			}
 		}
 
@@ -157,7 +185,7 @@ jn.define('im/messenger/lib/counters/update-system/delivery/read-request-queue',
 				lastId,
 			} = result;
 
-			this.updateSystem.dispatch(new ConfirmationReadMessageAction({
+			return this.updateSystem.dispatch(new ConfirmationReadMessageAction({
 				chatId,
 				counter,
 				actionUuid: pendingOperation.actionUuid,
@@ -184,7 +212,7 @@ jn.define('im/messenger/lib/counters/update-system/delivery/read-request-queue',
 			logger.error('processError: errors without NETWORK_ERROR. delete from queue', pendingOperation.chatId);
 
 			this.#clearQueueOfChatId(pendingOperation.chatId);
-			this.updateSystem.dispatch(new ErrorReadMessageAction({
+			return this.updateSystem.dispatch(new ErrorReadMessageAction({
 				errors,
 				chatId: pendingOperation.chatId,
 				actionUuid: pendingOperation.actionUuid,

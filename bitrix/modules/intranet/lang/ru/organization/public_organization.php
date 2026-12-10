@@ -354,4 +354,3 @@ $MESS["IM_CTL_CHAT_STRUCTURE"] = "Структура сообщества";
 $MESS["IM_M_CALL_ST_TRANSFER"] = "Перенаправление звонка: ожидание ответа пользователя";
 $MESS["IM_M_CALL_ST_TRANSFER_1"] = "Перенаправление звонка: пользователь не смог ответить на звонок";
 $MESS["SONET_LIVEFEED_RENDERPARTS_USER_ALL"] = "Всем участникам";
-?>

@@ -88,13 +88,24 @@ if (
 
 if (Loader::includeModule('call') && \Bitrix\Call\Settings::isSyncPresetEnabled())
 {
+	$syncItemParams = [
+		'menu_item_id' => 'menu_sync',
+	];
+
+	// Checked apart from the condition above: were it folded in, a portal whose call module lags behind
+	// would lose the menu item itself instead of the number on it. The starting number is not declared
+	// alongside: this menu reads it out of the portal counters by this very code, see
+	// templates/bitrix24/components/bitrix/menu/left_vertical/result_modifier.php.
+	if (class_exists(\Bitrix\Call\Integration\Intranet\SyncMenuCounter::class))
+	{
+		$syncItemParams['counter_id'] = \Bitrix\Call\Integration\Intranet\SyncMenuCounter::getCounterId();
+	}
+
 	$arMenu[] = [
 		Loc::getMessage('MENU_SYNC'),
 		'/extranet/sync/',
 		[],
-		[
-			'menu_item_id' => 'menu_sync',
-		],
+		$syncItemParams,
 		'',
 	];
 }

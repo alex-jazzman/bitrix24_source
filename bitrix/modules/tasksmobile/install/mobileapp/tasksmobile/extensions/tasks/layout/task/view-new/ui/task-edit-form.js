@@ -1,6 +1,7 @@
 /**
  * @module tasks/layout/task/view-new/ui/task-edit-form
  */
+/* global RecipientList */
 jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, module) => {
 	const { Color, Component, Indent } = require('tokens');
 	const { Loc } = require('tasks/loc');
@@ -24,9 +25,11 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 		getFieldShowRestrictionCallback,
 	} = require('tasks/fields/restriction');
 	const { getFeatureRestriction } = require('tariff-plan-restriction');
+	const { getTaskEmailField } = require('tasks/layout/task/fields/email/loader');
 	const { ActionButtonsView } = require('tasks/layout/task/view-new/ui/action-buttons');
 	const { ActionId, ActionMeta } = require('tasks/layout/action-menu/actions');
 	const { AnalyticsEvent } = require('analytics');
+	const { Type } = require('type');
 
 	const { connect } = require('statemanager/redux/connect');
 	const store = require('statemanager/redux/store');
@@ -39,6 +42,7 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 		selectIsDeferred,
 		selectIsCompleted,
 		selectIsExpired,
+		selectIsCreating,
 		selectSubTasksById,
 		selectRelatedTasksById,
 		selectTimerState,
@@ -84,12 +88,55 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 	const { DatePlanField: DatePlanFieldCompact } = require('tasks/layout/fields/date-plan/theme/air-compact');
 	const { UserFieldsField } = require('tasks/layout/fields/user-fields/theme/air');
 	const { UserFieldsField: UserFieldsFieldCompact } = require('tasks/layout/fields/user-fields/theme/air-compact');
-	const { TaskResultField } = require('tasks/layout/fields/result/theme/air');
-	const { TaskResultField: TaskResultFieldCompact } = require('tasks/layout/fields/result/theme/air-compact');
 	const { TaskResultField: TaskResultFieldV2 } = require('tasks/layout/fields/result-v2/theme/air');
 	const { TaskResultField: TaskResultFieldV2Compact } = require('tasks/layout/fields/result-v2/theme/air-compact');
 
+	// the field is loaded before the card opens and lives in the loader from then on: requiring the
+	// extension here would put it into the bundle of the card and undo the lazy loading
+	let emailFieldSchema = null;
+	const getEmailFieldSchema = () => {
+		const EmailField = getTaskEmailField();
+
+		if (EmailField === null)
+		{
+			return null;
+		}
+
+		if (emailFieldSchema?.factory !== EmailField)
+		{
+			emailFieldSchema = {
+				factory: EmailField,
+				compact: { factory: EmailField, mode: CompactMode.NONE },
+			};
+		}
+
+		return emailFieldSchema;
+	};
+
 	const deadlineFormatter = (ts) => Formatter.format(Moment.createFromTimestamp(ts));
+	const createNativeTextEditorMentionParams = () => ({
+		onMentionQuery: async () => {
+			const recipientList = new RecipientList(['users', 'groups', 'departments']);
+			const recipients = await recipientList.open({ returnShortFormat: false });
+			const entityTypes = {
+				user: 'user',
+				group: 'project',
+				department: 'department',
+			};
+
+			return Object.entries(recipients).reduce((mentions, [scopeId, scopeRecipients]) => {
+				if (Type.isArrayFilled(scopeRecipients))
+				{
+					const entityId = entityTypes[scopeId.slice(0, -1)];
+					scopeRecipients.forEach(({ id, title }) => {
+						mentions.push({ entityId, id, text: title });
+					});
+				}
+
+				return mentions;
+			}, []);
+		},
+	});
 
 	const TaskEditForm = (props) => {
 		const {
@@ -120,6 +167,7 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 			deadlineColor,
 			checklistLoading,
 			checklistController,
+			taskCompletionCallbacks,
 			onFieldContentClick,
 			timerState,
 			analyticsLabel,
@@ -128,11 +176,14 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 			kanbanOwnerId,
 			isStageSelectorInitiallyHidden,
 			isFlowToolDisabled,
+			isTaskEmailBlockReady,
 			maxDeadlineChangeDate,
 			deadlineChangesLeft,
 			updateDeadline,
-			isChatFeatureEnabled,
+			isTextEditorFeatureEnabled,
+			onSaveDescription,
 		} = props;
+		const emailSchema = isTaskEmailBlockReady === true ? getEmailFieldSchema() : null;
 
 		const taskCreateButtonAnalytics = {
 			...analyticsLabel,
@@ -144,6 +195,11 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 		const canUpdateAuditors = Boolean(actions[TaskFieldActionAccess[Field.AUDITORS]]);
 		const isSelfAuditor = task.auditors.includes(currentUserId);
 		const auditorsInteractive = canUpdateAuditors || isSelfAuditor;
+		const isExistingTask = !selectIsCreating(task);
+		const useNativeTextEditor = isExistingTask && isTextEditorFeatureEnabled === true;
+		const nativeTextEditorMentionParams = useNativeTextEditor
+			? createNativeTextEditorMentionParams()
+			: {};
 
 		return new Form({
 			ref,
@@ -190,6 +246,12 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 						onContentClick: onFieldContentClick,
 						useBBCodeEditor: true,
 						config: {
+							useNativeTextEditor,
+							nativeTextEditorParams: {
+								...nativeTextEditorMentionParams,
+								testId: 'TaskDetailsDescriptionTextEditor',
+							},
+							onSave: useNativeTextEditor ? onSaveDescription : undefined,
 							fileField: {
 								value: task.files,
 								config: getFileFieldConfig({ task, userId }),
@@ -338,6 +400,7 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 						projectId: task.groupId,
 						userId: kanbanOwnerId,
 						taskId: task.id,
+						completionCallbacks: taskCompletionCallbacks,
 						showTitle: false,
 					},
 				},
@@ -366,7 +429,7 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 				},
 			].filter(Boolean),
 			secondaryFields: [
-				isChatFeatureEnabled && {
+				{
 					factory: TaskResultFieldV2,
 					props: {
 						id: Field.RESULT,
@@ -376,17 +439,6 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 						onContentClick: onFieldContentClick,
 					},
 					compact: TaskResultFieldV2Compact,
-				},
-				!isChatFeatureEnabled && {
-					factory: TaskResultField,
-					props: {
-						id: Field.RESULT,
-						taskId: task.id,
-						resultsCount: task.resultsCount,
-						readOnly: !selectIsResponsible(task) && !selectIsAccomplice(task),
-						onContentClick: onFieldContentClick,
-					},
-					compact: TaskResultFieldCompact,
 				},
 				{
 					factory: FileWithBackgroundAttachField,
@@ -472,6 +524,18 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 						showRestrictionCallback: getFieldShowRestrictionCallback(Field.FLOW, parentWidget),
 					},
 					compact: TaskFlowFieldCompact,
+				},
+				// the slot arrives with the letter: the card loads the field only for a task that has
+				// one, and the form addresses its fields by id, so a slot appearing later leaves the
+				// fields already on the screen where they were
+				emailSchema !== null && {
+					factory: emailSchema.factory,
+					props: {
+						id: Field.EMAIL,
+						email: task.email,
+						testId: 'task-email',
+					},
+					compact: emailSchema.compact,
 				},
 				{
 					factory: UserField,
@@ -830,6 +894,7 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 			// !!! add here only props which trigger render
 			task: {
 				id: task.id,
+				guid: task.guid,
 				name: task.name,
 				description: task.description,
 				creator: task.creator,
@@ -841,6 +906,7 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 				checklistDetails: task.checklistDetails,
 				groupId: task.groupId,
 				flowId: task.flowId,
+				email: task.email,
 				accomplices: task.accomplices,
 				auditors: task.auditors,
 				tags: task.tags,
@@ -878,7 +944,8 @@ jn.define('tasks/layout/task/view-new/ui/task-edit-form', (require, exports, mod
 			view: ownProps.view,
 			canMoveStage,
 			isFlowToolDisabled: ownProps.isFlowToolDisabled,
-			isChatFeatureEnabled: ownProps.isChatFeatureEnabled,
+			isTaskEmailBlockReady: ownProps.isTaskEmailBlockReady,
+			isTextEditorFeatureEnabled: ownProps.isTextEditorFeatureEnabled,
 		};
 	};
 

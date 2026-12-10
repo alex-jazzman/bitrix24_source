@@ -8,6 +8,7 @@ return [
 		'layout/ui/list/base-sorting',
 		'layout/ui/menu',
 		'loc',
+		'require-lazy',
 		'tokens',
 		'type',
 		'utils/object',
@@ -15,11 +16,13 @@ return [
 		'tasks:dashboard/settings-action-executor',
 		'tasks:loc',
 		'tasks:statemanager/redux/types',
+		'tasks:unified-filter',
 	],
 	'bundle' => [
 		'./src/more-menu',
 		'./src/navigation-title',
 		'./src/pull',
 		'./src/sorting',
+		'./src/unified-filter',
 	],
 ];

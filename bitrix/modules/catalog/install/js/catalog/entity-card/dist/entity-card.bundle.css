@@ -51,7 +51,7 @@
 .catalog-entity-section-tab,
 .catalog-entity-section-tab-current {
 	display: inline-block;
-	overflow: hidden;
+	overflow: visible;
 	box-sizing: border-box;
 	margin: 2px 0;
 	padding: 0 18px;
@@ -81,6 +81,12 @@
 	font-weight: var(--ui-font-weight-semi-bold, 600);
 	cursor: pointer;
 	transition: all 220ms ease;
+}
+
+.catalog-entity-section-tab-link:focus-visible {
+	outline: var(--catalog-store-a11y-focus-ring-width, 2px) solid var(--catalog-store-a11y-focus-ring-color, #2066b0);
+	outline-offset: var(--catalog-store-a11y-focus-ring-offset, 2px);
+	transition: none;
 }
 
 .bitrix24-light-theme .catalog-entity-section-tab-link {

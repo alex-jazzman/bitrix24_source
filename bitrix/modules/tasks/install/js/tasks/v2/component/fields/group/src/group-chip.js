@@ -31,7 +31,9 @@ export const GroupChip = {
 		cardType: {},
 		task: {},
 		taskId: {},
-		embedded: {},
+		embedded: {
+			default: false,
+		},
 	},
 	props: {
 		isAutonomous: {

@@ -11,7 +11,12 @@ use \Bitrix\Main\Localization\Loc;
 	'ui.selector',
 	'rpa.component',
 	'rpa.fieldspopup',
+	'rpa.manager',
 ]);
+
+global $APPLICATION;
+$bodyClass = $APPLICATION->getPageProperty('BodyClass');
+$APPLICATION->SetPageProperty('BodyClass', ($bodyClass ? $bodyClass . ' ' : '') . 'no-background');
 
 /** @var CBitrixComponentTemplate $this */
 /** @var RpaStageDetailComponent $component */
@@ -26,7 +31,7 @@ if($component->getErrors())
 	foreach($component->getErrors() as $error)
 	{
 		?>
-		<div><?=$error->getMessage();?></div>
+		<div><?=htmlspecialcharsbx($error->getMessage());?></div>
 		<?php
 	}
 
@@ -37,9 +42,9 @@ function renderPermissionSelector(string $action, array $selectedCodes)
 {
 	global $APPLICATION;
 	?>
-		<div data-role="permission-setting-<?=$action;?>">
-			<div class="ui-ctl ui-ctl-textbox">
-				<label><?=Loc::getMessage('RPA_COMPONENT_STAGE_WHO_CAN_'.mb_strtoupper($action));?></label>
+		<div class="rpa-automation-field" data-role="permission-setting-<?=$action;?>">
+			<label class="rpa-automation-label"><?=Loc::getMessage('RPA_COMPONENT_STAGE_WHO_CAN_'.mb_strtoupper($action));?></label>
+			<div class="ui-ctl ui-ctl-w100">
 			<?php
 			$APPLICATION->IncludeComponent(
 				"bitrix:main.user.selector",
@@ -97,8 +102,8 @@ function renderPermissionSelector(string $action, array $selectedCodes)
 function renderFieldsPopup(string $visibility, array $settings)
 {
 ?>
-	<div class="ui-ctl ui-ctl-textbox">
-		<label><?=Loc::getMessage('RPA_COMPONENT_STAGE_'.mb_strtoupper($visibility).'_FIELDS');?></label>
+	<div class="rpa-automation-field">
+		<label class="rpa-automation-label"><?=Loc::getMessage('RPA_COMPONENT_STAGE_'.mb_strtoupper($visibility).'_FIELDS');?></label>
 		<a id="<?=$settings['id'];?>"><?=Loc::getMessage('RPA_COMPONENT_STAGE_FIELD_CHOOSE');?></a>
 	</div>
 <?php
@@ -107,9 +112,9 @@ function renderFieldsPopup(string $visibility, array $settings)
 function renderNextStageSelector(\Bitrix\Rpa\Model\Stage $stage)
 {
 ?>
-	<div class="ui-ctl ui-ctl-textbox">
-		<label><?=Loc::getMessage('RPA_COMPONENT_STAGE_NEXT_POSSIBLE_STAGES');?></label>
-		<select name="possibleNextStages[]" multiple="multiple">
+	<div class="rpa-automation-field">
+		<div class="ui-ctl ui-ctl-multiple-select ui-ctl-w100">
+		<select class="ui-ctl-element" name="possibleNextStages[]" multiple="multiple">
 			<?php
 			$currentNextStages = $stage->getPossibleNextStageIds();
 			foreach($stage->getType()->getStages() as $nextStage)
@@ -129,48 +134,68 @@ function renderNextStageSelector(\Bitrix\Rpa\Model\Stage $stage)
 					{
 						echo ' disabled="disabled"';
 					}
-					?>><?=$nextStage->getName();?></option>
+					?>><?=htmlspecialcharsbx($nextStage->getName());?></option>
 			<?php
 			}
 			?>
 		</select>
+		</div>
 	</div>
 <?php
 }
 ?>
 
 <div class="rpa-wrapper">
-	<form id="rpa-stage-form">
+	<form id="rpa-stage-form" class="rpa-stage-form">
 		<input type="hidden" name="typeId" value="<?=(int) $type->getId();?>" />
 		<input type="hidden" name="id" value="<?=(int) $stage->getId();?>" />
-		<div class="ui-ctl ui-ctl-textbox">
-			<label><?=Loc::getMessage('RPA_COMPONENT_STAGE_FIELD_NAME');?></label>
-			<input type="text" class="ui-ctl-element" name="name" value="<?=htmlspecialcharsbx($stage->getName());?>" placeholder="<?=Loc::getMessage('RPA_COMPONENT_STAGE_FIELD_NAME');?>">
+		<input type="hidden" name="code" value="<?=htmlspecialcharsbx($stage->getCode());?>" />
+		<div class="rpa-automation-block">
+			<div class="rpa-automation-title">
+				<span class="rpa-automation-title-text"><?=Loc::getMessage('RPA_COMMON_STAGE');?></span>
+			</div>
+			<div class="rpa-automation-section">
+				<div class="rpa-automation-field">
+					<label class="rpa-automation-label"><?=Loc::getMessage('RPA_COMPONENT_STAGE_FIELD_NAME');?></label>
+					<div class="ui-ctl ui-ctl-w100">
+						<input type="text" class="ui-ctl-element" name="name" value="<?=htmlspecialcharsbx($stage->getName());?>" placeholder="<?=Loc::getMessage('RPA_COMPONENT_STAGE_FIELD_NAME');?>">
+					</div>
+				</div>
+			</div>
 		</div>
-		<div class="ui-ctl ui-ctl-textbox">
-			<label><?=Loc::getMessage('RPA_COMPONENT_STAGE_FIELD_CODE');?></label>
-			<input type="text" class="ui-ctl-element" name="code" value="<?=htmlspecialcharsbx($stage->getCode());?>" placeholder="<?=Loc::getMessage('RPA_COMPONENT_STAGE_FIELD_CODE');?>">
-		</div>
+		<div class="rpa-automation-block">
+			<div class="rpa-automation-title">
+				<span class="rpa-automation-title-text"><?=Loc::getMessage('RPA_COMMON_PERMISSIONS');?></span>
+			</div>
+			<div class="rpa-automation-section">
 		<?php
-		if($arResult['isFirstStage'])
-		{
-			renderPermissionSelector('create', $stage->getAccessCodesForModify());
-		}
-		else
-		{
-			//renderPermissionSelector('view', $stage->whoCanView());
-			renderPermissionSelector('modify', $stage->getAccessCodesForModify());
-			renderPermissionSelector('move', $stage->getAccessCodesForItemsMove());
-		}
+		renderPermissionSelector('modify', $stage->getAccessCodesForModify());
+		renderPermissionSelector('move', $stage->getAccessCodesForItemsMove());
+		?>
+			</div>
+		</div>
+		<div class="rpa-automation-block">
+			<div class="rpa-automation-title">
+				<span class="rpa-automation-title-text"><?=Loc::getMessage('RPA_COMMON_FIELDS_SETTINGS');?></span>
+			</div>
+			<div class="rpa-automation-section">
+		<?php
 		foreach($arResult['jsParams']['fields'] as $visibility => $settings)
 		{
 			renderFieldsPopup($visibility, $settings);
 		}
+		?>
+			</div>
+		</div>
+		<div class="rpa-automation-block">
+			<div class="rpa-automation-title">
+				<span class="rpa-automation-title-text"><?=Loc::getMessage('RPA_COMPONENT_STAGE_NEXT_POSSIBLE_STAGES');?></span>
+			</div>
+			<div class="rpa-automation-section">
+		<?php
 		renderNextStageSelector($stage);
 		?>
-		<div class="ui-ctl ui-ctl-textbox">
-			<label><?=Loc::getMessage('RPA_COMPONENT_STAGE_ACTIONS');?></label>
-			<span>Some automation settings here</span>
+			</div>
 		</div>
 		<div id="salescenter-cashbox-buttons">
 			<?php

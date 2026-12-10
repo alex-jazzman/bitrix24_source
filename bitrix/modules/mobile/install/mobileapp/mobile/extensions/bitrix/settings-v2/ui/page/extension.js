@@ -26,6 +26,10 @@ jn.define('settings-v2/ui/page', (require, exports, module) => {
 		constructor(props)
 		{
 			super(props);
+			this.mounted = false;
+			this.settingsDataLoaded = false;
+			this.pendingSettingsDataChanges = [];
+			this.loadedControllerItemIds = new Set();
 
 			this.getTestId = createTestIdGenerator({
 				testId: props.testId || 'settings',
@@ -47,49 +51,134 @@ jn.define('settings-v2/ui/page', (require, exports, module) => {
 
 		componentDidMount()
 		{
-			this.load();
+			this.mounted = true;
+			void this.load();
+		}
+
+		componentWillUnmount()
+		{
+			this.mounted = false;
+			this.pendingSettingsDataChanges = [];
 		}
 
 		async load()
 		{
 			const settingsData = await this.loadSettingsData();
+			if (!this.mounted)
+			{
+				return;
+			}
+
 			this.items = this.prepareItems(this.items, settingsData);
 			await this.loadItemsValues(this.items);
+			while (this.pendingSettingsDataChanges.length > 0)
+			{
+				if (!this.mounted)
+				{
+					return;
+				}
 
-			this.setState({
-				isLoading: false,
-			});
+				const { settingsData: pendingSettingsData, options } = this.pendingSettingsDataChanges.shift();
+				await this.applySettingsData(pendingSettingsData, false, options);
+			}
+			if (!this.mounted)
+			{
+				return;
+			}
+			this.settingsDataLoaded = true;
+
+			if (this.mounted)
+			{
+				this.setState({
+					isLoading: false,
+				});
+			}
 		}
 
 		async loadSettingsData()
 		{
 			const { requestSettingsData, ...other } = this.props;
 
-			return requestSettingsData?.(other) ?? null;
+			return requestSettingsData?.({
+				...other,
+				onSettingsDataChange: this.onSettingsDataChange,
+			}) ?? null;
+		}
+
+		onSettingsDataChange = async (settingsData, options = {}) => {
+			if (!this.mounted)
+			{
+				return false;
+			}
+
+			if (!this.settingsDataLoaded)
+			{
+				this.pendingSettingsDataChanges.push({ settingsData, options });
+
+				return true;
+			}
+
+			await this.applySettingsData(settingsData, true, options);
+
+			return true;
+		};
+
+		async applySettingsData(settingsData, render = true, options = {})
+		{
+			if (options.preserveItems !== true)
+			{
+				this.items = this.prepareItems(this.items, settingsData);
+				await this.loadItemsValues(this.items);
+			}
+
+			const controllerValues = options.controllerValues ?? {};
+			this.state.itemsValues = {
+				...this.state.itemsValues,
+				...controllerValues,
+			};
+
+			if (render && this.mounted)
+			{
+				this.setState({});
+			}
 		}
 
 		async loadItemsValues(items)
 		{
-			await this.loadItemsValuesRecursive(items);
+			await this.loadItemsValuesRecursive(items, new Set());
 		}
 
-		async loadItemsValuesRecursive(items)
+		async loadItemsValuesRecursive(items, currentItemIds)
 		{
 			await Promise.all(items.map(async (item) => {
 
 				if (item.controller)
 				{
-					if (!Type.isNil(this.state.itemsValues[item.id]))
+					if (currentItemIds.has(item.id))
 					{
 						console.error(`item.id must be unique: "${item.id}" is not uniq`);
 					}
+					currentItemIds.add(item.id);
 
-					this.state.itemsValues[item.id] = await item.controller.get();
+					if (!this.loadedControllerItemIds.has(item.id))
+					{
+						this.loadedControllerItemIds.add(item.id);
+						try
+						{
+							this.state.itemsValues[item.id] = await item.controller.get();
+						}
+						catch (error)
+						{
+							this.loadedControllerItemIds.delete(item.id);
+
+							throw error;
+						}
+					}
 				}
 
 				if (Type.isArrayFilled(item.items))
 				{
-					await this.loadItemsValuesRecursive(item.items);
+					await this.loadItemsValuesRecursive(item.items, currentItemIds);
 				}
 			}));
 		}
@@ -128,6 +217,11 @@ jn.define('settings-v2/ui/page', (require, exports, module) => {
 		}
 
 		onChangeItemValue = (id, controller, value) => {
+			if (controller.isDisabled?.() === true)
+			{
+				return;
+			}
+
 			const applying = controller.set(value);
 
 			this.state.itemsValues = {
@@ -225,6 +319,7 @@ jn.define('settings-v2/ui/page', (require, exports, module) => {
 			return {
 				...item,
 				divider: showDivider,
+				disabled: item.disabled === true || item.controller?.isDisabled?.() === true,
 				value: this.state.itemsValues[item.id] ?? null,
 				onChange: this.onChangeItemValue,
 				onClick: item.nextPage

@@ -28,7 +28,7 @@ if (!empty($arResult["errorMessage"]))
 	if (!is_array($arResult["errorMessage"]))
 	{
 		?>
-		<div class="page-description"><?= $arResult["errorMessage"] ?></div>
+		<div class="page-description" role="alert"><?= $arResult["errorMessage"] ?></div>
 		<?php
 	}
 	else
@@ -36,7 +36,7 @@ if (!empty($arResult["errorMessage"]))
 		foreach ($arResult["errorMessage"] as $errorMessage)
 		{
 			?>
-			<div class="page-description"><?= $errorMessage ?></div>
+			<div class="page-description" role="alert"><?= $errorMessage ?></div>
 			<?php
 		}
 	}

@@ -10,3 +10,6 @@ $MESS ['BPCSN_DESCRIPTION_MODE_FIELD_NAME'] = "Обновить хранилищ
 $MESS ['BPCSN_DESCRIPTION_FIELD_CODE_CAPTION'] = "код";
 $MESS ['BPCSN_DESCRIPTION_FIELD_COPY_NOTIFICATION'] = "Символьный код поля скопирован в буфер";
 $MESS ['BPCSN_DESCRIPTION_EMPTY_FIELDS_ERROR'] = "Необходимо добавить хотя бы одно поле";
+$MESS['BPCSN_NODE_FIELDS_FAILED'] = 'Не удалось добавить все поля хранилища';
+$MESS['BPCSN_NODE_SAVE_FAILED'] = 'Не удалось создать или обновить хранилище';
+$MESS['BPCSN_NODE_TITLE_REQUIRED'] = 'Не указано название хранилища';

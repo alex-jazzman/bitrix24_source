@@ -208,7 +208,7 @@ jn.define('im/messenger/model/messages/validator', (require, exports, module) =>
 			result.error = fields.error;
 		}
 
-		if (Type.isNumber(fields.errorReason))
+		if (Type.isNumber(fields.errorReason) || Type.isStringFilled(fields.errorReason))
 		{
 			result.errorReason = fields.errorReason;
 		}

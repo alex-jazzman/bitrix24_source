@@ -20,13 +20,16 @@ CJSCore::Init(array('clipboard', 'fx'));
 
 $APPLICATION->SetTitle("");
 
+// without the company name the title is empty, and an empty heading is still announced as one
+$headerHeadingRole = (trim((string)$arParams['HEADER_TITLE']) !== '') ? ' role="heading" aria-level="1"' : '';
+
 if (!empty($arResult['ERRORS']['FATAL']))
 {
 	$component = $this->__component;
 	foreach ($arResult['ERRORS']['FATAL'] as $code => $error)
 	{
 		?>
-		<div class="page-description --ui-context-content-dark"><?= $error ?></div>
+		<div class="page-description --ui-context-content-dark" role="alert"><?= $error ?></div>
 		<?php
 	}
 }
@@ -37,7 +40,7 @@ else
 		foreach ($arResult['ERRORS']['NONFATAL'] as $error)
 		{
 			?>
-			<div class="page-description --ui-context-content-dark"><?= $error ?></div>
+			<div class="page-description --ui-context-content-dark" role="alert"><?= $error ?></div>
 			<?php
 		}
 	}
@@ -46,7 +49,7 @@ else
 		<div class="col p-0 salescenter-order-details">
 			<?php if ($arParams['SHOW_HEADER'] === 'Y'): ?>
 				<div class="salescenter-order-details__header">
-				<span class="salescenter-order-details__header-text" role="heading" aria-level="1">
+				<span class="salescenter-order-details__header-text"<?= $headerHeadingRole ?>>
 					<?= $arParams['HEADER_TITLE'] ?>
 				</span>
 				</div>
@@ -83,7 +86,7 @@ else
 								<img src="<?=$src?>" alt="" class="salescenter-order-details__product_img">
 							</div>
 							<div class="salescenter-order-details__product_info">
-								<div class="salescenter-order-details__product_name" role="heading" aria-level="3">
+								<div class="salescenter-order-details__product_name" role="heading" aria-level="2">
 									<?= htmlspecialcharsbx($basketItem['NAME']) ?>
 								</div>
 								<?php if (isset($basketItem['PROPERTIES']) && count($basketItem['PROPERTIES']) > 0):?>

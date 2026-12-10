@@ -58,8 +58,9 @@
 			{
 				this.layout.wrapper = BX.create('div', {
 					props: {
-						className: 'salescenter-cashbox-item'
+						className: 'salescenter-cashbox-item salescenter-a11y-focusable'
 					},
+					attrs: this.getButtonAttributes(),
 					children: [
 						BX.create('div', {
 							props: {
@@ -77,7 +78,8 @@
 						click: function()
 						{
 							this.onClick();
-						}.bind(this)
+						}.bind(this),
+						keydown: this.onKeyDown.bind(this),
 					}
 				});
 			}
@@ -87,14 +89,129 @@
 			return this.layout.wrapper;
 		},
 
+		getButtonAttributes: function()
+		{
+			const attributes = {
+				role: 'button',
+				tabindex: '0',
+			};
+
+			const ariaLabel = this.getAriaLabel();
+			if (ariaLabel !== '')
+			{
+				attributes['aria-label'] = ariaLabel;
+			}
+
+			if (this.hasItemMenu())
+			{
+				attributes['aria-haspopup'] = 'menu';
+				attributes['aria-expanded'] = 'false';
+			}
+
+			return attributes;
+		},
+
+		hasItemMenu: function()
+		{
+			return (
+				this.data.type === 'cashbox'
+				&& !(this.data.paySystem && this.data.menuItems.length === 1)
+				&& (this.itemSelected || this.data.showMenu)
+			);
+		},
+
+		setItemMenuExpanded: function(isExpanded)
+		{
+			if (this.layout.wrapper && this.hasItemMenu())
+			{
+				this.layout.wrapper.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+			}
+		},
+
+		restoreItemMenuFocus: function(popupWindow)
+		{
+			const wrapper = this.layout.wrapper;
+			if (!wrapper || !document.body.contains(wrapper))
+			{
+				return;
+			}
+
+			const active = document.activeElement;
+			const popupContainer = popupWindow.getPopupContainer();
+			if (!active || active === document.body || (popupContainer && popupContainer.contains(active)))
+			{
+				wrapper.focus();
+			}
+		},
+
+		getAriaLabel: function()
+		{
+			if (this.data.type !== 'cashbox' || !BX.Type.isStringFilled(this.title))
+			{
+				// Without a state the visible text stays the accessible name.
+				return '';
+			}
+
+			const phrase = BX.Loc.getMessage(
+				this.itemSelected ? 'SCP_SALESCENTER_TILE_CONNECTED_ARIA' : 'SCP_SALESCENTER_TILE_NOT_CONNECTED_ARIA',
+			);
+
+			return phrase.replace('#NAME#', () => this.title);
+		},
+
+		updateItemMenuAttributes: function()
+		{
+			if (!this.layout.wrapper)
+			{
+				return;
+			}
+
+			if (this.hasItemMenu())
+			{
+				this.layout.wrapper.setAttribute('aria-haspopup', 'menu');
+				this.layout.wrapper.setAttribute('aria-expanded', 'false');
+			}
+			else
+			{
+				this.layout.wrapper.removeAttribute('aria-haspopup');
+				this.layout.wrapper.removeAttribute('aria-expanded');
+			}
+		},
+
+		updateAriaLabel: function()
+		{
+			const ariaLabel = this.getAriaLabel();
+			if (!this.layout.wrapper || ariaLabel === '')
+			{
+				return;
+			}
+
+			this.layout.wrapper.setAttribute('aria-label', ariaLabel);
+		},
+
+		onKeyDown: function(event)
+		{
+			if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' '))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			if (!event.repeat)
+			{
+				this.onClick();
+			}
+		},
+
 		getItemCounter: function()
 		{
 			return BX.create(
 				'div',
 				{
 					props: {
-						className: 'salescenter-cashbox-item salescenter-cashbox-integration-marketplace-tile-item salescenter-cashbox-integration-marketplace-tile-counter',
+						className: 'salescenter-cashbox-item salescenter-cashbox-integration-marketplace-tile-item salescenter-cashbox-integration-marketplace-tile-counter salescenter-a11y-focusable',
 					},
+					attrs: this.getButtonAttributes(),
 					children: [
 						BX.create('div', {
 							props: {
@@ -134,6 +251,7 @@
 						{
 							this.onClick();
 						}.bind(this),
+						keydown: this.onKeyDown.bind(this),
 					},
 				},
 			);
@@ -372,8 +490,14 @@
 					offsetTop: 0,
 					closeByEsc: true,
 					events: {
+						onPopupShow: function()
+						{
+							item.setItemMenuExpanded(true);
+						},
 						onPopupClose : function()
 						{
+							item.setItemMenuExpanded(false);
+							item.restoreItemMenuFocus(item.moreTabsMenu.popupWindow);
 							item.moreTabsMenu.popupWindow.destroy();
 							BX.PopupMenu.destroy(menuitemId);
 						},
@@ -411,9 +535,11 @@
 				{
 					self.setUnselected();
 				}
+				self.updateAriaLabel();
 
 				self.data.menuItems = response.data.menuItems;
 				self.data.showMenu = response.data.showMenu;
+				self.updateItemMenuAttributes();
 			});
 		},
 	};

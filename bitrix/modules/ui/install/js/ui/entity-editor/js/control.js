@@ -74,6 +74,11 @@ if(typeof BX.UI.EntityEditorControl === "undefined")
 		},
 		unbindModel: function()
 		{
+			var children = this.getChildren();
+			for(var i = 0, length = children.length; i < length; i++)
+			{
+				children[i].unbindModel();
+			}
 		},
 		getMessage: function(name)
 		{
@@ -1214,6 +1219,9 @@ if(typeof BX.UI.EntityEditorField === "undefined")
 	BX.UI.EntityEditorField = function()
 	{
 		BX.UI.EntityEditorField.superclass.constructor.apply(this);
+		this._boundModel = null;
+		this._modelChangeHandler = BX.delegate(this.onModelChange, this);
+		this._modelLockHandler = BX.delegate(this.onModelLock, this);
 		this._titleWrapper = null;
 
 		this._singleEditButton = null;
@@ -1290,8 +1298,22 @@ if(typeof BX.UI.EntityEditorField === "undefined")
 	};
 	BX.UI.EntityEditorField.prototype.bindModel = function()
 	{
-		this._model.addChangeListener(BX.delegate(this.onModelChange, this));
-		this._model.addLockListener(BX.delegate(this.onModelLock, this));
+		this.unbindModel();
+		this._boundModel = this._model;
+		if(this._boundModel)
+		{
+			this._boundModel.addChangeListener(this._modelChangeHandler);
+			this._boundModel.addLockListener(this._modelLockHandler);
+		}
+	};
+	BX.UI.EntityEditorField.prototype.unbindModel = function()
+	{
+		if(this._boundModel)
+		{
+			this._boundModel.removeChangeListener(this._modelChangeHandler);
+			this._boundModel.removeLockListener(this._modelLockHandler);
+			this._boundModel = null;
+		}
 	};
 	BX.UI.EntityEditorField.prototype.onBeforeModeChange = function()
 	{
@@ -4231,6 +4253,7 @@ if(typeof BX.UI.EntityEditorSection === "undefined")
 			return;
 		}
 
+		this._editor.unregisterActiveControl(child);
 		if(child.isActive())
 		{
 			child.setActive(false);
@@ -5391,6 +5414,14 @@ if(typeof BX.UI.EntityEditorSection === "undefined")
 		if(BX.prop.getBoolean(result, "cancel", true))
 		{
 			return;
+		}
+
+		var controls = [this];
+		while (controls.length > 0)
+		{
+			var control = controls.pop();
+			controls = controls.concat(control.getChildren());
+			this._editor.unregisterActiveControl(control);
 		}
 
 		if (this.getParent())
@@ -10854,9 +10885,16 @@ if(typeof BX.UI.EntityEditorMoney === "undefined")
 		this._selectorClickHandler = BX.delegate(this.onSelectorClick, this);
 		this._selectorKeyDownHandler = BX.delegate(this.onSelectorKeyDown, this);
 		this._isCurrencyMenuOpened = false;
+		this._moneyFormatRequest = null;
+		this._currencyName = "";
+		this._currencyShortLabel = "";
+		this._isCurrencyCompact = false;
+		this._currencyResizeObserver = null;
+		this._currencyRenderFrame = 0;
 		this.wrapperClassName = "ui-entity-editor-field-money";
 	};
 	BX.extend(BX.UI.EntityEditorMoney, BX.UI.EntityEditorField);
+	BX.UI.EntityEditorMoney.CURRENCY_COMPACT_WIDTH = 150;
 	BX.UI.EntityEditorMoney.prototype.getModeSwitchType = function(mode)
 	{
 		var result = BX.UI.EntityEditorModeSwitchType.common;
@@ -10940,6 +10978,8 @@ if(typeof BX.UI.EntityEditorMoney === "undefined")
 			currencyValue,
 			BX.prop.getArray(BX.prop.getObject(data, "currency"), "items")
 		);
+		this._currencyName = currencyName;
+		this._currencyShortLabel = this.getCurrencyShortLabel(currencyValue);
 
 		var amountFieldName = this.getAmountFieldName();
 		var currencyFieldName = this.getCurrencyFieldName();
@@ -11041,6 +11081,10 @@ if(typeof BX.UI.EntityEditorMoney === "undefined")
 				this._select.disabled = true;
 				this._selectContainer.disabled = true;
 				this._selectContainer.classList.add('ui-ctl-disabled');
+				// Not focusable and without a menu, but the short label still needs the full name.
+				this._selectContainer.setAttribute("role", "button");
+				this._selectContainer.setAttribute("aria-disabled", "true");
+				this.setCurrencySelectorLabel();
 			}
 			else
 			{
@@ -11055,6 +11099,12 @@ if(typeof BX.UI.EntityEditorMoney === "undefined")
 
 				BX.bind(this._selectContainer, "click", this._selectorClickHandler);
 				BX.bind(this._selectContainer, "keydown", this._selectorKeyDownHandler);
+			}
+
+			if(typeof ResizeObserver === "function")
+			{
+				this._currencyResizeObserver = new ResizeObserver(this.onCurrencySelectorResize.bind(this));
+				this._currencyResizeObserver.observe(this._selectContainer);
 			}
 
 			this._inputWrapper = BX.create("div",
@@ -11148,6 +11198,15 @@ if(typeof BX.UI.EntityEditorMoney === "undefined")
 	{
 		BX.PopupMenu.destroy(this._id);
 
+		if(this._currencyResizeObserver)
+		{
+			this._currencyResizeObserver.disconnect();
+			this._currencyResizeObserver = null;
+		}
+		cancelAnimationFrame(this._currencyRenderFrame);
+		this._currencyRenderFrame = 0;
+		this._isCurrencyCompact = false;
+
 		if(this._currencyEditor)
 		{
 			this._currencyEditor.clean();
@@ -11235,8 +11294,8 @@ if(typeof BX.UI.EntityEditorMoney === "undefined")
 	};
 	BX.UI.EntityEditorMoney.prototype.setCurrencySelectorLabel = function()
 	{
-		// The selected currency is rendered inside the button, so a plain aria-label
-		// would suppress it. Keep the visible text as a part of the accessible name.
+		// The aria-label replaces the button text, which may be a bare symbol or code
+		// in a narrow selector. Build the accessible name from the full currency name.
 		if(!this._select
 			|| !this._selectContainer
 			|| this._selectContainer.getAttribute("role") !== "button"
@@ -11251,9 +11310,76 @@ if(typeof BX.UI.EntityEditorMoney === "undefined")
 			"aria-label",
 			BX.Loc.getMessage(
 				"UI_ENTITY_EDITOR_MONEY_CURRENCY_ARIA_LABEL",
-				{ "#CURRENCY#": this._select.textContent }
+				{ "#CURRENCY#": this._currencyName }
 			)
 		);
+	};
+	BX.UI.EntityEditorMoney.prototype.extractCurrencySymbol = function(currency)
+	{
+		// Same as CCurrencyLang::applyTemplate('', FORMAT_STRING) on the server.
+		var format = String(BX.Currency.Editor.getCurrencyFormat(currency)["FORMAT_STRING"] || "");
+		var raw = format.replace(/(^|[^&])#/g, "$1");
+		// The parsed document is inert: entities are decoded without running any markup.
+		var doc = new DOMParser().parseFromString(raw, "text/html");
+
+		return (doc.documentElement.textContent || "").trim();
+	};
+	BX.UI.EntityEditorMoney.prototype.getCurrencyShortLabel = function(currency)
+	{
+		var symbol = this.extractCurrencySymbol(currency);
+		if(symbol === "")
+		{
+			return currency;
+		}
+
+		var items = BX.prop.getArray(BX.prop.getObject(this._schemeElement.getData(), "currency"), "items");
+		for(var i = 0; i < items.length; i++)
+		{
+			var value = BX.prop.getString(items[i], "VALUE", "");
+			if(value !== currency && this.extractCurrencySymbol(value) === symbol)
+			{
+				return currency;
+			}
+		}
+
+		return symbol;
+	};
+	BX.UI.EntityEditorMoney.prototype.onCurrencySelectorResize = function()
+	{
+		if(!this._selectContainer)
+		{
+			return;
+		}
+
+		var width = this._selectContainer.getBoundingClientRect().width;
+		if(width <= 0)
+		{
+			return;
+		}
+
+		var isCompact = width < BX.UI.EntityEditorMoney.CURRENCY_COMPACT_WIDTH;
+		if(isCompact === this._isCurrencyCompact)
+		{
+			return;
+		}
+
+		this._isCurrencyCompact = isCompact;
+		// Changing the text inside the observer callback would resize the observed element again.
+		cancelAnimationFrame(this._currencyRenderFrame);
+		this._currencyRenderFrame = requestAnimationFrame(function() {
+			this._currencyRenderFrame = 0;
+			this.renderCurrencySelectorText();
+		}.bind(this));
+	};
+	BX.UI.EntityEditorMoney.prototype.renderCurrencySelectorText = function()
+	{
+		if(!this._select)
+		{
+			return;
+		}
+
+		this._select.textContent = this._isCurrencyCompact ? this._currencyShortLabel : this._currencyName;
+		this.setCurrencySelectorLabel();
 	};
 	BX.UI.EntityEditorMoney.prototype.setCurrencySelectorExpanded = function(isExpanded)
 	{
@@ -11286,18 +11412,29 @@ if(typeof BX.UI.EntityEditorMoney === "undefined")
 			key++
 		}
 
+		var menuParams = {
+			angle: false,
+			events:
+				{
+					onPopupShow: BX.delegate( this.onCurrencyMenuOpen, this),
+					onPopupClose: BX.delegate( this.onCurrencyMenuClose, this)
+				}
+		};
+		// Full currency names do not fit into a narrow selector, so let the menu grow.
+		if(this._isCurrencyCompact)
+		{
+			menuParams.minWidth = this._selectContainer.offsetWidth;
+		}
+		else
+		{
+			menuParams.width = this._selectContainer.offsetWidth + 'px';
+		}
+
 		this.showMenuKeepingScroll(
 			this._id,
 			this._selectContainer,
 			menu,
-			{
-				angle: false, width: this._selectContainer.offsetWidth + 'px',
-				events:
-					{
-						onPopupShow: BX.delegate( this.onCurrencyMenuOpen, this),
-						onPopupClose: BX.delegate( this.onCurrencyMenuClose, this)
-					}
-			}
+			menuParams
 		);
 	};
 	BX.UI.EntityEditorMoney.prototype.closeCurrencyMenu = function()
@@ -11332,8 +11469,9 @@ if(typeof BX.UI.EntityEditorMoney === "undefined")
 		this.closeCurrencyMenu();
 
 		this._selectedCurrencyValue = this._currencyInput.value = item.value;
-		this._select.innerHTML = BX.util.htmlspecialchars(item.text);
-		this.setCurrencySelectorLabel();
+		this._currencyName = item.text;
+		this._currencyShortLabel = this.getCurrencyShortLabel(this._selectedCurrencyValue);
+		this.renderCurrencySelectorText();
 		if(this._currencyEditor)
 		{
 			this._currencyEditor.setCurrency(this._selectedCurrencyValue);
@@ -11465,12 +11603,25 @@ if(typeof BX.UI.EntityEditorMoney === "undefined")
 				{ originator: this }
 			);
 
+			var request = this._moneyFormatRequest = {};
 			this._editor.formatMoney(
 				this._amountValue.value,
 				this._selectedCurrencyValue,
-				BX.delegate(this.onMoneyFormatRequestSuccess, this)
+				function(data)
+				{
+					// the form may be reset before the response arrives (kanban quick form after save)
+					if(this._moneyFormatRequest === request)
+					{
+						this.onMoneyFormatRequestSuccess(data);
+					}
+				}.bind(this)
 			);
 		}
+	};
+	BX.UI.EntityEditorMoney.prototype.rollback = function()
+	{
+		this._moneyFormatRequest = null;
+		BX.UI.EntityEditorMoney.superclass.rollback.apply(this, arguments);
 	};
 	BX.UI.EntityEditorMoney.prototype.onMoneyFormatRequestSuccess = function(data)
 	{

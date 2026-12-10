@@ -4,7 +4,7 @@ import {
 	LIVE_BOOLEAN_FIELD_NAMES,
 } from '../../const/descriptor';
 
-// The editable value keys of the SP form: the 16 live booleans plus the non-boolean fields. Source
+// The editable value keys of the SP form: the live booleans plus the non-boolean fields. Source
 // of truth for the store snapshot, isDirty comparison and revert. Kept as pure functions (no Pinia)
 // so the dirty/commit/revert semantics are unit-testable in the bare harness; the store is a thin
 // defineStore wrapper over these.
@@ -18,6 +18,7 @@ export const HUB_VALUE_KEYS: string[] = [
 	'customSectionId',
 	'customSections',
 	'isExternal',
+	'startCatalogFormId',
 ];
 
 export function defaultHubValues(): Record<string, unknown>
@@ -34,6 +35,8 @@ export function defaultHubValues(): Record<string, unknown>
 	values.customSectionId = 0;
 	values.customSections = [];
 	values.isExternal = false;
+	// No form chosen yet: the catalog shows the smart process only once one is bound.
+	values.startCatalogFormId = null;
 
 	return values;
 }

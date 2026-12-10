@@ -6,6 +6,7 @@ return [
 	],
 	'extensions' => [
 		'alert',
+		'error',
 		'apptheme',
 		'in-app-url',
 		'loc',

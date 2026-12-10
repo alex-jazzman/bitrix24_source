@@ -5,6 +5,10 @@ jn.define('im/messenger/controller/recent/service/vuex/folder', (require, export
 	const { Type } = require('type');
 	const { unique } = require('utils/array');
 	const { BaseRecentService } = require('im/messenger/controller/recent/service/base');
+	const {
+		createFolderPinPredicate,
+		isOwnFolderPinMutation,
+	} = require('im/messenger/controller/recent/service/lib/folder-pin');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 
 	/**
@@ -31,6 +35,7 @@ jn.define('im/messenger/controller/recent/service/vuex/folder', (require, export
 
 		subscribeEvents()
 		{
+			super.subscribeEvents();
 			this.storeManager
 				.on('recentModel/add', this.recentAddHandler)
 				.on('recentModel/update', this.recentUpdateHandler)
@@ -45,11 +50,15 @@ jn.define('im/messenger/controller/recent/service/vuex/folder', (require, export
 				.on('folderModel/setChats', this.folderChatsChangedHandler)
 				.on('folderModel/update', this.folderUpdateHandler)
 				.on('folderModel/setState', this.folderSetStateHandler)
+				.on('folderPinModel/add', this.folderPinChangedHandler)
+				.on('folderPinModel/delete', this.folderPinChangedHandler)
+				.on('folderPinModel/set', this.folderPinChangedHandler)
 			;
 		}
 
 		unsubscribeEvents()
 		{
+			super.unsubscribeEvents();
 			this.storeManager
 				.off('recentModel/add', this.recentAddHandler)
 				.off('recentModel/update', this.recentUpdateHandler)
@@ -64,6 +73,9 @@ jn.define('im/messenger/controller/recent/service/vuex/folder', (require, export
 				.off('folderModel/setChats', this.folderChatsChangedHandler)
 				.off('folderModel/update', this.folderUpdateHandler)
 				.off('folderModel/setState', this.folderSetStateHandler)
+				.off('folderPinModel/add', this.folderPinChangedHandler)
+				.off('folderPinModel/delete', this.folderPinChangedHandler)
+				.off('folderPinModel/set', this.folderPinChangedHandler)
 			;
 		}
 
@@ -215,6 +227,21 @@ jn.define('im/messenger/controller/recent/service/vuex/folder', (require, export
 		};
 
 		/**
+		 * The list is ordered by the pin set of its folder, so a pin arriving from another device
+		 * reorders it exactly like a change of the folder membership does.
+		 *
+		 * @param {MutationPayload<FolderPinPairData|FolderPinSetData>} payload
+		 */
+		folderPinChangedHandler = ({ payload }) => {
+			if (!isOwnFolderPinMutation(this.folderId, payload))
+			{
+				return;
+			}
+
+			this.#renderFolderItems();
+		};
+
+		/**
 		 * @param {Array<RecentModelState>} items
 		 * @return {boolean} true when at least one item was queued for upsert
 		 */
@@ -303,15 +330,35 @@ jn.define('im/messenger/controller/recent/service/vuex/folder', (require, export
 		{
 			const chatIds = this.store.getters['folderModel/getChatIds'](this.folderId);
 			const items = this.store.getters['recentModel/getByChatIdList'](chatIds);
+			const isPinned = this.#createPinnedReader();
 
 			return [...items].sort((a, b) => {
-				if (a.pinned !== b.pinned)
+				const aPinned = isPinned(a);
+				const bPinned = isPinned(b);
+				if (aPinned !== bPinned)
 				{
-					return a.pinned ? -1 : 1;
+					return aPinned ? -1 : 1;
 				}
 
 				return this.#getItemTimestamp(b) - this.#getItemTimestamp(a);
 			});
+		}
+
+		/**
+		 * The single rule this service reads the pin by: the set of the folder it shows when the list
+		 * has a folder-scoped source of the pin, the general flag of the row otherwise. Resolved once
+		 * per ordering, not per comparison.
+		 *
+		 * @return {function(RecentModelState): boolean}
+		 */
+		#createPinnedReader()
+		{
+			const isPinnedInFolder = createFolderPinPredicate(this.folderId);
+
+			return isPinnedInFolder
+				? (item) => isPinnedInFolder(item.id)
+				: (item) => Boolean(item.pinned)
+			;
 		}
 
 		#getRender()

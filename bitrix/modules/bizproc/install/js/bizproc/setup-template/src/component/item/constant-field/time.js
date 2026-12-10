@@ -254,7 +254,7 @@ export const ConstantTimeControl = {
 		        :aria-describedby="describedbyId || null"
 		        :aria-invalid="invalid ? 'true' : null"
 		        :aria-required="required ? 'true' : null"
-		        placeholder="HH:MM"
+		        :placeholder="$Bitrix.Loc.getMessage('BIZPROC_JS_AI_AGENTS_ACTIVATOR_FORM_TIME_PLACEHOLDER')"
 		        readonly
 		        @change="onTimeChange"
 		        @click="openTimePicker"

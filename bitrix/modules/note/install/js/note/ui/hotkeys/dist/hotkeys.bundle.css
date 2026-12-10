@@ -95,6 +95,13 @@
 	padding: 16px 20px 24px;
 }
 
+/* The body is a tab stop so the scrollable list is reachable by keyboard; the outline is drawn
+ * inside because the panel clips overflow. */
+.note-hotkeys-panel__body:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
 .note-hotkeys-panel__group {
 	display: flex;
 	flex-direction: column;

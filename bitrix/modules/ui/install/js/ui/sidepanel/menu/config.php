@@ -8,10 +8,10 @@ return [
 	'css' => 'dist/sidepanel.menu.bundle.css',
 	'js' => 'dist/sidepanel.menu.bundle.js',
 	'rel' => [
-		'ui.fonts.opensans',
-		'main.popup',
-		'main.core.events',
 		'main.core',
+		'main.core.events',
+		'main.popup',
+		'ui.fonts.opensans',
 	],
 	'skip_core' => false,
 ];

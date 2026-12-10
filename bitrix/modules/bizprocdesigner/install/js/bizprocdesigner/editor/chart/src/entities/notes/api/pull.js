@@ -6,9 +6,11 @@
  * over the usual requests: the list of the markers (API-01) and the conversation of the open note
  * (API-07). The list is read once for a burst of signals: it answers with the whole set of the notes,
  * so reading it per signal of a live discussion would ask several times for one and the same answer.
- * Nothing is counted here. The signal reaches the author of the operation as well and carries no
- * author to tell one's own echo from a stranger's, so every number is replaced by the one the server
- * answers with, and a repeated signal about the same change leaves the state as it is.
+ * Nothing is counted here. The signal reaches the author of the operation as well and names no author
+ * of its own, so every number is replaced by the one the server answers with, and a repeated signal
+ * about the same change leaves the state as it is. What the store does know is how many messages
+ * have been written from this tab and not echoed back yet, so one's own echo is told from a
+ * stranger's message by that count and not by an identifier: the signal carries none.
  *
  * The subscription to the tag of the template is handed out by the server, where the right to the
  * template has been checked; the client subscribes to the command alone and never builds a tag.
@@ -26,12 +28,13 @@ const MODULE_ID = 'bizprocdesigner';
 const COMMAND = 'bizprocdesigner_template_note_updated';
 
 const NOTE_REMOVED = 'note_removed';
+const MESSAGE_CREATED = 'message_created';
 
 /**
  * The actions that change the set of the markers or the number of messages of one of them. An edit of
  * a message changes neither, so the list is not read again for it (ALG-03).
  */
-const COUNT_CHANGING_ACTIONS = Object.freeze(['note_created', 'message_created', 'message_removed']);
+const COUNT_CHANGING_ACTIONS = Object.freeze(['note_created', MESSAGE_CREATED, 'message_removed']);
 
 /**
  * How long the reading of the list is held back for. The signal carries no counter (EVENT-01), so the
@@ -149,15 +152,40 @@ export function createTemplateNoteSignalHandler(getTemplateId: () => number): Te
 			scheduleNotesRefresh(signal.templateId);
 		}
 
+		/**
+		 * A message written into a note that is not open here: its marker says so until the note is
+		 * opened. The signal carries no author (EVENT-01), and the echo of a message written from
+		 * this tab reaches it as well: the store counts the messages written from here that have not
+		 * been echoed back yet, and a signal answered by that count marks nothing - it is a message
+		 * already read here. The thread may well be closed by the time the echo arrives, so the open
+		 * one is not what tells them apart.
+		 *
+		 * TODO (server): the mark is of this tab and this session alone - see `unseenNoteIds` in the
+		 * types of the store. What each editor has read has to be kept by the server and answered
+		 * with the list of the notes, or the mark will keep disappearing on every reload.
+		 */
+		if (signal.action === MESSAGE_CREATED)
+		{
+			const isOwnEcho = notesStore.consumeOwnEcho(signal.noteId);
+
+			if (!isOwnEcho && notesStore.openedNoteId !== signal.noteId)
+			{
+				notesStore.markUnseen(signal.noteId);
+			}
+		}
+
 		try
 		{
 			// The conversation is read again for the open thread alone: otherwise every reply in any
 			// discussion of the template would make every editor read all of them. The text typed in
 			// reply and not sent yet is held by the input field and not by the store, so replacing
 			// the messages of the thread leaves it where it was (AC-037d).
+			//
+			// The signal is what says the conversation changed, so a read already in flight answers
+			// with the state before it: this one is asked for anew and not joined to that.
 			if (notesStore.openedNoteId === signal.noteId)
 			{
-				await notesStore.loadThread(signal.noteId);
+				await notesStore.loadThread(signal.noteId, { refresh: true });
 			}
 		}
 		catch

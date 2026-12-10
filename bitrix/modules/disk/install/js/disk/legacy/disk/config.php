@@ -2,6 +2,8 @@
 
 use Bitrix\Disk\Document\OnlyOffice\Bitrix24Scenario;
 use Bitrix\Disk\Document\OnlyOffice\ExporterBitrix24Scenario;
+use Bitrix\Disk\Internal\Service\Document\OfficeEditorAvailability;
+use Bitrix\Disk\Internal\Service\Document\OfficeEngineRecognizer;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
@@ -19,10 +21,13 @@ return [
 			$bitrix24Scenario = new Bitrix24Scenario();
 			$exporterBitrix24Scenario = new ExporterBitrix24Scenario($bitrix24Scenario);
 			$onlyOfficeEnabled = \Bitrix\Disk\Document\OnlyOffice\OnlyOfficeHandler::isEnabled();
+			$officeEditorAvailable = OfficeEditorAvailability::isAvailable();
 
 			$messages = [
 				'disk_restriction' => false,
 				'disk_onlyoffice_available' => $onlyOfficeEnabled,
+				'disk_office_editor_available' => $officeEditorAvailable,
+				'disk_office_editor_codes' => OfficeEngineRecognizer::listOfficeEditorCodes(),
 				'disk_revision_api' => (int)\Bitrix\Disk\Configuration::getRevisionApi(),
 				'disk_document_service' => (string)\Bitrix\Disk\UserConfiguration::getDocumentServiceCode(),
 			];

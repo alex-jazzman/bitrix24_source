@@ -18,12 +18,19 @@ export function getProjectCollabChatId(chat: ImModelChat): ?number
 	}
 
 	const parentChat: ?ImModelChat = Core.getStore().getters['chats/getByChatId'](chat.parentChatId);
-	if (!parentChat || parentChat.type !== ChatType.collab)
+	if (!parentChat)
 	{
 		return null;
 	}
 
-	return parentChat.chatId;
+	if (parentChat.type === ChatType.collab)
+	{
+		return parentChat.chatId;
+	}
+
+	// A comment chat hangs one level lower than any other chat of a subtree: its parent is the chat
+	// the discussion was opened in, and the collab is the parent of THAT.
+	return chat.type === ChatType.comment ? getProjectCollabChatId(parentChat) : null;
 }
 
 // Numeric collab entity id behind a collab chat, or null when it is missing/zero.

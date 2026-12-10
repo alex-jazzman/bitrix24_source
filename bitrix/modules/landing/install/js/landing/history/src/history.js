@@ -35,6 +35,8 @@ import './css/style.css';
 const TAILWIND_HISTORY_PENDING_ATTRIBUTE = 'data-history-tailwind-pending';
 const TAILWIND_HISTORY_PENDING_VISIBILITY_ATTRIBUTE = 'data-history-tailwind-pending-visibility';
 const TAILWIND_HISTORY_PENDING_STYLE_ID = 'history-tailwind-pending-style';
+const BEFORE_COMMAND_REFUSED = Symbol('BeforeCommandRefused');
+const STEP_DROPPED_BEFORE_COMMAND = Symbol('StepDroppedBeforeCommand');
 
 /**
  * Implements interface for works with landing history
@@ -124,7 +126,7 @@ export class History {
 		if (commandName && this.commands[commandName]) {
 			const command = this.commands[commandName];
 
-			return command.onBeforeCommand();
+			return this.callBeforeCommand(command, true);
 		}
 
 		return Promise.resolve();
@@ -135,10 +137,42 @@ export class History {
 		if (commandName && this.commands[commandName]) {
 			const command = this.commands[commandName];
 
-			return command.onBeforeCommand();
+			return this.callBeforeCommand(command, false);
 		}
 
 		return Promise.resolve();
+	}
+
+	/**
+	 * A rejection of onBeforeCommand is the refusal of the step, a throw of it is a failure that refuses it too
+	 * @param {Command} command
+	 * @param {boolean} undo - true, if need undo, false for redo
+	 * @return {Promise}
+	 */
+	callBeforeCommand(command: Command, undo: boolean): Promise
+	{
+		let result = null;
+		try
+		{
+			result = Promise.resolve(command.onBeforeCommand());
+		}
+		catch (err)
+		{
+			console.error(`History error before command ${command.id}.`, err);
+			result = Promise.reject(err);
+		}
+
+		return result
+			.catch(() => {
+				throw BEFORE_COMMAND_REFUSED;
+			})
+			.then(() => {
+				// the guard may change the stack: its write pushes a step and clears the future
+				if (!(undo ? this.stack.canUndo() : this.stack.canRedo()))
+				{
+					throw STEP_DROPPED_BEFORE_COMMAND;
+				}
+			});
 	}
 
 	/**
@@ -150,6 +184,8 @@ export class History {
 			const entityId = this.stack.getCommandEntityId(true);
 			let historyCommand = null;
 			let tailwindBatchSync = null;
+			// a failure after the backend took the step is no cancel: the page of the step is stored
+			const progress = { moved: false, updated: false };
 			this.commandState = PENDING;
 			return this.beforeUndo()
 				.then(() => {
@@ -161,6 +197,7 @@ export class History {
 				})
 				.then(command => {
 					if (command) {
+						progress.moved = true;
 						historyCommand = command;
 						const params = command.params;
 						const entry = new Entry({
@@ -192,7 +229,11 @@ export class History {
 				.then(() => {
 					return this.offset();
 				})
-				.then(onUpdate)
+				.then(history => {
+					progress.updated = true;
+
+					return onUpdate(history);
+				})
 				.then(history => {
 					return this.rebuildTailwindAfterHistoryCommand(
 						history,
@@ -203,6 +244,9 @@ export class History {
 				})
 				.then(history => {
 					return this.publicationAfterHistoryCommand(history, entityId, historyCommand);
+				})
+				.catch((reason) => {
+					return this.releaseRefusedCommand(reason, progress);
 				});
 		}
 
@@ -219,6 +263,8 @@ export class History {
 			const entityId = this.stack.getCommandEntityId(false);
 			let historyCommand = null;
 			let tailwindBatchSync = null;
+			// a failure after the backend took the step is no cancel: the page of the step is stored
+			const progress = { moved: false, updated: false };
 			this.commandState = PENDING;
 			return this.beforeRedo()
 				.then(() => {
@@ -230,6 +276,7 @@ export class History {
 				})
 				.then(command => {
 					if (command) {
+						progress.moved = true;
 						historyCommand = command;
 						const params = command.params;
 						const entry = new Entry({
@@ -261,7 +308,11 @@ export class History {
 				.then(() => {
 					return this.offset(false);
 				})
-				.then(onUpdate)
+				.then(history => {
+					progress.updated = true;
+
+					return onUpdate(history);
+				})
 				.then(history => {
 					return this.rebuildTailwindAfterHistoryCommand(
 						history,
@@ -272,10 +323,41 @@ export class History {
 				})
 				.then(history => {
 					return this.publicationAfterHistoryCommand(history, entityId, historyCommand);
+				})
+				.catch((reason) => {
+					return this.releaseRefusedCommand(reason, progress);
 				});
 		}
 
 		return Promise.resolve(this);
+	}
+
+	/**
+	 * Refusal of onBeforeCommand cancels the step without leaving the history pending, so does a failure.
+	 * An update that came while the step was pending turned the buttons off: they are computed again.
+	 * A failure after the backend took the step is no cancel: its update tells the page changed.
+	 * @param {*} reason
+	 * @param {{moved: boolean, updated: boolean}} [progress] - moved: the backend took the step,
+	 * updated: its update was fired
+	 * @return {Promise<History>}
+	 */
+	releaseRefusedCommand(reason: any, progress: ?{moved: boolean, updated: boolean}): Promise<History>
+	{
+		this.commandState = RESOLVED;
+
+		let updated = Promise.resolve(this);
+		if (progress?.updated !== true)
+		{
+			updated = progress?.moved === true ? onUpdate(this) : onUpdate(this, { stepCancelled: true });
+		}
+		if (reason === BEFORE_COMMAND_REFUSED || reason === STEP_DROPPED_BEFORE_COMMAND)
+		{
+			return updated;
+		}
+
+		return updated.then(() => {
+			throw reason;
+		});
 	}
 
 	/**
@@ -653,7 +735,10 @@ export class History {
 	}
 
 	reload(): Promise < History > {
-		return this.stack.reload()
+		// A command may refresh its own stack. A background refresh must not replace it mid-command.
+		const startedDuringCommand = this.commandState === PENDING;
+
+		return this.stack.reload(() => startedDuringCommand || this.commandState !== PENDING)
 			.then(() => {
 				return onUpdate(this);
 			});

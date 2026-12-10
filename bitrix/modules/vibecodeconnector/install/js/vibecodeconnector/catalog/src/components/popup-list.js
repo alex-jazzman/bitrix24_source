@@ -1,48 +1,100 @@
 import { Dom, Event, Loc, Tag } from 'main.core';
 import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
+import { Headline, Text as UiText } from 'ui.system.typography';
+
+import { CatalogCardObserver, catalogSource } from 'vibecodeconnector.catalog-analytics';
 
 import { CatalogSkeleton } from '../skeleton';
-import { type TabController } from '../tab-controller';
-import { CatalogPopupCompanyListEmptyState } from './popup-company-list-empty-state';
-import { CatalogPopupMyListEmptyState } from './popup-my-list-empty-state';
+import { type CatalogItemFields } from '../catalog-item-store';
+import {
+	type CatalogItem,
+	type CatalogItemActionCallbacks,
+	type CatalogListGroup,
+	type CatalogListState,
+	type TabController,
+} from '../tab-controller';
+import { type CatalogSelection } from '../catalog';
 import { CatalogPopupItem } from './popup-item';
-import { CatalogState } from './popup-state-dropdown';
-import { MY_TAB_ID } from '../constants';
+import { CatalogPopupShelf } from './popup-shelf';
+import { CatalogPopupShelfItem } from './popup-shelf-item';
 
-type CatalogPopupListOptions = {
+type CatalogPopupListOptions = CatalogItemActionCallbacks & {
 	onScroll: () => void,
 	onChatOpen?: () => void,
+	onRetryRequested?: (selection: CatalogSelection) => void,
+	onOverviewRetryRequested?: () => void,
+	onSearchReset?: () => void,
+	onReaction?: (itemId: number, selected: boolean) => void,
+	onFavoriteToggle?: (itemId: number, selected: boolean) => void,
+	onPinToggle?: (itemId: number, pinned: boolean) => void,
+	onItemChanged?: (itemId: number, fields: CatalogItemFields) => void,
+	onItemRenamed?: (item: CatalogItem) => void,
+	onItemDeleted?: (item: CatalogItem) => void,
 	onReloadRequested?: () => void,
+	onShelfLoadMore?: (selection: CatalogSelection) => void,
+	// what held the focus left the list and no card is left to take it; without it the list keeps the focus
+	onFocusLost?: () => void,
 	initialSkeletonTiles: number,
 	paginationSkeletonTiles: number,
 };
 
-type CatalogPopupListState = {
-	activeTabId: string,
-	controllers: Map<string, TabController>,
+type CatalogRenderedItem = {
+	item: CatalogItem,
+	component: CatalogPopupItem | CatalogPopupShelfItem,
+	node: HTMLElement,
 };
 
+type CatalogFocusAnchor = {
+	node: HTMLElement,
+	testId: string | null,
+};
+
+type CatalogFocusPlace = CatalogFocusAnchor & {
+	groupKey: CatalogSelection,
+	index: number,
+};
+
+type CatalogRenderedGroup = {
+	controller: TabController,
+	shelf?: CatalogPopupShelf,
+	node: HTMLElement,
+	list: HTMLElement,
+	status: HTMLElement,
+	statusKey: string,
+	items: Map<number, CatalogRenderedItem>,
+};
+
+/**
+ * Draws the selections of the catalog. Membership and order come with renderDiscovery(); the
+ * fields of an item come from its record, and updateItems() redraws its cards in place.
+ */
 export class CatalogPopupList
 {
+	#cardObserver: CatalogCardObserver = new CatalogCardObserver();
 	#onScroll: () => void;
 	#onChatOpen: (() => void) | null;
-	#onReloadRequested: (() => void) | null;
 	#initialSkeletonTiles: number;
 	#paginationSkeletonTiles: number;
 	#skeleton: CatalogSkeleton = new CatalogSkeleton();
-	#myEmptyState: CatalogPopupMyListEmptyState = new CatalogPopupMyListEmptyState();
-	#companyEmptyState: CatalogPopupCompanyListEmptyState = new CatalogPopupCompanyListEmptyState();
 	#bodyNode: HTMLElement | null = null;
-	#listNode: HTMLElement | null = null;
-	#lastState: CatalogPopupListState | null = null;
+	#discoveryOptions: CatalogPopupListOptions;
+	#groupsNode: HTMLElement | null = null;
+	#groups: Map<CatalogSelection, CatalogRenderedGroup> = new Map();
+	#discoveryStatusNode: HTMLElement | null = null;
+	#discoveryStatusKey: string = '';
+	#overviewErrorNode: HTMLElement | null = null;
+	#scrollRevision: number | null = null;
+	#shelfOffsets: WeakMap<TabController, number> = new WeakMap();
+	// the card that had the focus last and its part that had it, the card itself when testId is null
+	#focusAnchor: CatalogFocusAnchor | null = null;
 
 	constructor(options: CatalogPopupListOptions)
 	{
 		this.#onScroll = options.onScroll;
 		this.#onChatOpen = options.onChatOpen ?? null;
-		this.#onReloadRequested = options.onReloadRequested ?? null;
 		this.#initialSkeletonTiles = options.initialSkeletonTiles;
 		this.#paginationSkeletonTiles = options.paginationSkeletonTiles;
+		this.#discoveryOptions = options;
 	}
 
 	render(): HTMLElement
@@ -52,178 +104,500 @@ export class CatalogPopupList
 			return this.#bodyNode;
 		}
 
-		this.#listNode = Tag.render`<ul class="vibecode-catalog__list"></ul>`;
 		this.#bodyNode = Tag.render`<div class="vibecode-catalog__body" tabindex="-1"></div>`;
-		Dom.append(this.#listNode, this.#bodyNode);
 
 		Event.bind(this.#bodyNode, 'scroll', this.#onScroll);
+		Event.bind(this.#bodyNode, 'focusin', this.#onFocusIn);
 
 		return this.#bodyNode;
 	}
 
-	renderItems(state: CatalogPopupListState): void
+	renderDiscovery(state: CatalogListState): void
 	{
-		if (!this.#bodyNode || !this.#listNode)
+		if (!this.#bodyNode)
 		{
 			return;
 		}
 
-		this.#lastState = state;
-		const ctrl = state.controllers.get(state.activeTabId);
-
-		if (!ctrl)
+		this.#cardObserver.reset();
+		const focused = this.#getFocusedNode();
+		const focusPlace = this.#findFocusPlace();
+		const resetScroll = this.#scrollRevision !== state.scrollRevision;
+		const scrollTop = resetScroll ? 0 : this.#bodyNode.scrollTop;
+		this.#scrollRevision = state.scrollRevision;
+		this.#groupsNode ??= Tag.render`<div class="vibecode-catalog__groups"></div>`;
+		if (this.#groupsNode.parentNode !== this.#bodyNode)
 		{
-			return;
+			Dom.clean(this.#bodyNode);
+			Dom.append(this.#groupsNode, this.#bodyNode);
+		}
+		Dom.addClass(this.#bodyNode, 'vibecode-catalog__body--discovery');
+
+		this.#removeInactiveGroups(state.groups);
+
+		const nodes = [];
+		for (const group of state.groups)
+		{
+			const rendered = this.#renderGroup(group, state.query.length > 0);
+			const isEmpty = group.loaded && !group.loading && !group.error && group.items.length === 0;
+			if (!isEmpty)
+			{
+				nodes.push(rendered.node);
+			}
 		}
 
-		const items = ctrl.getItems();
-		const isLoading = ctrl.isLoading();
-
-		// a failed first load leaves nothing to render: without this the list would be an
-		// empty box with no way back
-		if (items.length === 0 && !isLoading && ctrl.hasFailed())
+		const statusKey = this.#getDiscoveryStatusKey(state);
+		if (statusKey !== this.#discoveryStatusKey)
 		{
-			this.#showLoadErrorState();
-
-			return;
+			this.#discoveryStatusKey = statusKey;
+			this.#discoveryStatusNode = statusKey ? this.#renderDiscoveryStatus(statusKey) : null;
 		}
 
-		const shouldShowContentEmptyState = items.length === 0
-			&& ctrl.isLoaded()
-			&& !isLoading
-			&& !ctrl.hasQuery()
-			&& this.#hasContentEmptyState(state.activeTabId);
-
-		if (shouldShowContentEmptyState)
+		if (this.#discoveryStatusNode)
 		{
-			this.#showContentEmptyState(state.activeTabId, ctrl.getState());
-
-			return;
+			nodes.push(this.#discoveryStatusNode);
 		}
 
-		const listNode = this.#showList();
-
-		Dom.attr(listNode, 'aria-busy', isLoading ? 'true' : null);
-
-		if (items.length === 0 && isLoading)
+		if (state.overviewError)
 		{
-			this.#skeleton.appendItems(listNode, this.#initialSkeletonTiles);
-
-			return;
-		}
-		const tab = ctrl.getConfig();
-		const slicesShowingHiddenItems = [CatalogState.All, CatalogState.Favorite];
-		const showHiddenBadge = slicesShowingHiddenItems.includes(ctrl.getState());
-
-		for (const item of items)
-		{
-			const reRender = () => {
-				ctrl.resortForPin(item.id);
-				if (this.#lastState)
-				{
-					this.renderItems(this.#lastState);
-				}
-			};
-
-			const reRenderAfterFavorite = (committed: boolean) => {
-				if (!committed)
-				{
-					if (this.#lastState)
-					{
-						this.renderItems(this.#lastState);
-					}
-
-					return;
-				}
-
-				if (ctrl.getState() !== CatalogState.Favorite)
-				{
-					return;
-				}
-
-				if (this.#lastState)
-				{
-					this.renderItems(this.#lastState);
-				}
-
-				const isCoveredLocally = ctrl.hasItem(item.id) && !ctrl.hasMorePages();
-				if (isCoveredLocally)
-				{
-					return;
-				}
-
-				void ctrl.refresh().then((refreshed) => {
-					if (!refreshed)
-					{
-						console.error('[vibecodeconnector.catalog] favorite list re-read failed; showing locally updated list');
-					}
-
-					if (this.#lastState)
-					{
-						this.renderItems(this.#lastState);
-					}
-				});
-			};
-
-			const reRenderAfterRename = () => {
-				if (!ctrl.hasQuery())
-				{
-					if (this.#lastState)
-					{
-						this.renderItems(this.#lastState);
-					}
-
-					return;
-				}
-
-				void ctrl.refresh().then((refreshed) => {
-					if (!refreshed)
-					{
-						console.error('[vibecodeconnector.catalog] rename list re-read failed; showing locally updated item');
-					}
-
-					if (this.#lastState)
-					{
-						this.renderItems(this.#lastState);
-					}
-				});
-			};
-			const favoriteRequests = {
-				get: () => ctrl.getPendingFavorite(item.id),
-				track: (request: Promise<void>, desired: boolean) => ctrl.trackPendingFavorite(item.id, request, desired),
-				settle: (value: boolean) => ctrl.settlePendingFavorite(item.id, value),
-			};
-
-			const popupItem = new CatalogPopupItem(item, tab, {
-				onPinToggled: reRender,
-				onFavoriteToggled: reRenderAfterFavorite,
-				favoriteRequests,
-				onHiddenToggled: reRender,
-				onHiddenCommitted: () => this.#onReloadRequested?.(),
-				onRenamed: reRenderAfterRename,
-				onChatOpen: () => this.#onChatOpen?.(),
-				onOpened: (itemId: number) => ctrl.markOpened(itemId),
-				showHiddenBadge,
+			this.#overviewErrorNode ??= this.#renderGroupError(() => {
+				this.#discoveryOptions.onOverviewRetryRequested?.();
 			});
-			Dom.append(popupItem.render(), listNode);
+			nodes.push(this.#overviewErrorNode);
+		}
+		else
+		{
+			this.#overviewErrorNode = null;
+		}
+		this.#syncChildren(this.#groupsNode, nodes);
+		this.#bodyNode.scrollTop = scrollTop;
+		this.#restoreFocus(focused, focusPlace);
+	}
+
+	#getFocusedNode(): HTMLElement | null
+	{
+		const focused = document.activeElement;
+
+		return focused !== this.#bodyNode && this.#bodyNode?.contains(focused) ? focused : null;
+	}
+
+	#onFocusIn = (event: FocusEvent): void => {
+		const target = event.target;
+		this.#focusAnchor = null;
+		for (const group of this.#groups.values())
+		{
+			for (const entry of group.items.values())
+			{
+				if (entry.node.contains(target))
+				{
+					const testId = target === entry.node ? null : (target.dataset?.testid ?? null);
+					this.#focusAnchor = { node: entry.node, testId };
+
+					return;
+				}
+			}
+		}
+	};
+
+	#findFocusPlace(): CatalogFocusPlace | null
+	{
+		if (!this.#focusAnchor)
+		{
+			return null;
 		}
 
-		if (isLoading)
+		for (const [groupKey, group] of this.#groups)
 		{
-			this.#skeleton.appendItems(listNode, this.#paginationSkeletonTiles);
+			const index = [...group.list.children].indexOf(this.#focusAnchor.node);
+			if (index >= 0)
+			{
+				return { ...this.#focusAnchor, groupKey, index };
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Keeps the focus in the catalog when a render moves or removes what held it.
+	 * - A card that stays keeps it: moving a card to its new place in the order detaches it for
+	 *   a moment, which drops the focus held inside it, so the same control gets it back.
+	 * - A card that left the list, the one with the focus or the one whose menu ran the action,
+	 *   hands it to the same part of the next card, of the previous one if it was the last.
+	 * - With no card to take it the focus leaves the list through onFocusLost().
+	 * - The focus already outside the list stays where it is.
+	 */
+	#restoreFocus(focused: HTMLElement | null, place: CatalogFocusPlace | null): void
+	{
+		if (focused?.isConnected)
+		{
+			if (document.activeElement !== focused)
+			{
+				focused.focus({ preventScroll: true });
+			}
 
 			return;
 		}
 
-		if (items.length === 0 && ctrl.isLoaded())
+		if ((!focused && !place) || place?.node.isConnected)
 		{
-			Dom.append(this.#renderEmptyState(), listNode);
+			return;
+		}
+
+		if (place && this.#focusAnchor?.node === place.node)
+		{
+			this.#focusAnchor = null;
+		}
+
+		const active = document.activeElement;
+		if (active && active !== document.body && active.isConnected)
+		{
+			return;
+		}
+
+		const target = place ? this.#findNeighborTarget(place) : null;
+		if (target)
+		{
+			target.focus();
+		}
+		else if (this.#discoveryOptions.onFocusLost)
+		{
+			this.#discoveryOptions.onFocusLost();
+		}
+		else
+		{
+			this.#bodyNode?.focus({ preventScroll: true });
 		}
 	}
 
-	containsFocus(): boolean
+	#findNeighborTarget(place: CatalogFocusPlace): HTMLElement | null
 	{
-		return this.#bodyNode !== null && this.#bodyNode.contains(document.activeElement);
+		const group = this.#groups.get(place.groupKey);
+		const siblings = group?.node.isConnected ? [...group.list.children] : [];
+		const neighbor = siblings[place.index] ?? siblings[place.index - 1] ?? null;
+		if (!neighbor)
+		{
+			return null;
+		}
+
+		const same = place.testId === null
+			? neighbor
+			: neighbor.querySelector(`[data-testid="${CSS.escape(place.testId)}"]`)
+		;
+
+		return [same, neighbor, neighbor.querySelector('button')]
+			.find((node) => node instanceof HTMLElement && node.tabIndex >= 0 && !node.disabled) ?? null
+		;
+	}
+
+	/**
+	 * The records of these items changed: every card showing one of them is redrawn in place.
+	 */
+	updateItems(itemIds: Array<number>): void
+	{
+		const changed = new Set(itemIds);
+		for (const group of this.#groups.values())
+		{
+			for (const [itemId, entry] of group.items)
+			{
+				if (changed.has(itemId))
+				{
+					entry.component.update();
+				}
+			}
+		}
+	}
+
+	#removeInactiveGroups(groups: Array<CatalogListGroup>): void
+	{
+		const activeKeys = new Set(groups.map((group) => group.key));
+		for (const [key, rendered] of this.#groups)
+		{
+			if (!activeKeys.has(key))
+			{
+				this.#destroyGroup(rendered);
+				this.#groups.delete(key);
+			}
+		}
+	}
+
+	resetScroll(): void
+	{
+		if (this.#bodyNode)
+		{
+			this.#bodyNode.scrollTop = 0;
+		}
+	}
+
+	#renderGroup(group: CatalogListGroup, isSearch: boolean): CatalogRenderedGroup
+	{
+		let rendered = this.#groups.get(group.key);
+		if (rendered && rendered.controller !== group.controller)
+		{
+			this.#destroyGroup(rendered);
+			rendered = null;
+		}
+
+		if (!rendered)
+		{
+			const list = Tag.render`<ul class="vibecode-catalog__list vibecode-catalog__list--group"></ul>`;
+			const status = Tag.render`<div class="vibecode-catalog__group-status"></div>`;
+			const titleKey = group.key === 'search_archive'
+				? 'VIBECODECONNECTOR_CATALOG_SEARCH_GROUP_ARCHIVE'
+				: 'VIBECODECONNECTOR_CATALOG_SEARCH_GROUP_APPS'
+			;
+			const title = isSearch ? Headline.render(Loc.getMessage(titleKey), {
+				tag: 'h4',
+				size: 'xs',
+				className: 'vibecode-catalog__group-title',
+			}) : '';
+			const shelf = this.#createShelf(group, list, status);
+			const node = shelf ? shelf.render() : Tag.render`
+				<section class="vibecode-catalog__group" data-testid="vibecode-catalog-group-${group.key}">
+					${title}
+					${list}
+					${status}
+				</section>
+			`;
+			rendered = { controller: group.controller, shelf, node, list, status, statusKey: '', items: new Map() };
+			this.#groups.set(group.key, rendered);
+		}
+
+		const itemIds = new Set(group.items.map((item) => item.id));
+		for (const [id, entry] of rendered.items)
+		{
+			if (!itemIds.has(id))
+			{
+				entry.component.destroy?.();
+				Dom.remove(entry.node);
+				rendered.items.delete(id);
+			}
+		}
+		const nodes = group.items.map((item) => this.#renderGroupItem(item, group, rendered));
+		this.#syncChildren(rendered.list, nodes);
+		Dom.attr(rendered.node, 'aria-busy', group.loading ? 'true' : 'false');
+
+		rendered.statusKey = this.#renderGroupStatus(group, rendered);
+		rendered.shelf?.update({
+			loading: group.loading,
+			hasMore: group.nextCursor !== null,
+			failed: Boolean(group.error),
+		});
+
+		return rendered;
+	}
+
+	#createShelf(group: CatalogListGroup, list: HTMLElement, status: HTMLElement): CatalogPopupShelf | null
+	{
+		if (!['department', 'new', 'popular'].includes(group.key))
+		{
+			return null;
+		}
+
+		return new CatalogPopupShelf({
+			key: group.key,
+			list,
+			status,
+			offset: this.#shelfOffsets.get(group.controller) ?? 0,
+			onLoadMore: () => this.#discoveryOptions.onShelfLoadMore?.(group.key),
+		});
+	}
+
+	#renderGroupItem(item: CatalogItem, group: CatalogListGroup, rendered: CatalogRenderedGroup): HTMLElement
+	{
+		let entry = rendered.items.get(item.id);
+		// another record under the same id belongs to another session of the store
+		if (entry && entry.item !== item)
+		{
+			entry.component.destroy?.();
+			entry = null;
+		}
+
+		if (!entry)
+		{
+			const component = this.#createDiscoveryItem(item, group);
+			entry = { item, component, node: component.render() };
+			rendered.items.set(item.id, entry);
+		}
+
+		this.#cardObserver.observe(entry.node, item.id, catalogSource(group.key));
+
+		return entry.node;
+	}
+
+	#renderGroupStatus(group: CatalogListGroup, rendered: CatalogRenderedGroup): string
+	{
+		const statusKey = `${group.loading}:${group.items.length === 0}:${Boolean(group.error)}`;
+		if (statusKey !== rendered.statusKey)
+		{
+			Dom.clean(rendered.status);
+			if (group.loading && (!rendered.shelf || group.items.length === 0))
+			{
+				Dom.append(this.#renderLoading(group.items.length === 0), rendered.status);
+			}
+
+			if (group.error)
+			{
+				Dom.append(this.#renderGroupError(() => {
+					this.#discoveryOptions.onRetryRequested?.(group.key);
+				}), rendered.status);
+			}
+		}
+
+		return statusKey;
+	}
+
+	#createDiscoveryItem(item: CatalogItem, group: CatalogListGroup): CatalogPopupItem | CatalogPopupShelfItem
+	{
+		const ItemComponent = ['department', 'new', 'popular'].includes(group.key)
+			? CatalogPopupShelfItem : CatalogPopupItem;
+
+		return new ItemComponent(item, group.actionContext.tab, {
+			onReaction: (selected) => this.#discoveryOptions.onReaction?.(item.id, selected),
+			onFavoriteToggle: (selected) => this.#discoveryOptions.onFavoriteToggle?.(item.id, selected),
+			analyticsSource: catalogSource(group.key),
+			onPinToggle: (pinned) => this.#discoveryOptions.onPinToggle?.(item.id, pinned),
+			onItemChanged: (fields) => this.#discoveryOptions.onItemChanged?.(item.id, fields),
+			onItemActionPending: (action) => this.#discoveryOptions.onItemActionPending?.(action),
+			onItemActionCommitted: (action) => this.#discoveryOptions.onItemActionCommitted?.(action),
+			onItemActionError: (action, error) => this.#discoveryOptions.onItemActionError?.(action, error),
+			onRenamed: () => this.#discoveryOptions.onItemRenamed?.(item),
+			onDeleted: () => this.#discoveryOptions.onItemDeleted?.(item),
+			onReloadRequested: () => this.#discoveryOptions.onReloadRequested?.(),
+			onChatOpen: () => this.#onChatOpen?.(),
+			showHiddenBadge: group.actionContext.archive,
+			showNewBadge: group.key !== 'new',
+		});
+	}
+
+	#getDiscoveryStatusKey(state: CatalogListState): string
+	{
+		const isWaitingForOverview = state.overviewLoading && state.groups.every((group) => (
+			!group.loaded && !group.loading && !group.error && group.items.length === 0
+		));
+		if (isWaitingForOverview)
+		{
+			return 'loading';
+		}
+
+		if (state.groups.length === 0)
+		{
+			return '';
+		}
+		const isEmpty = state.groups.every((group) => group.loaded
+			&& !group.loading && !group.error && group.items.length === 0);
+		if (!isEmpty)
+		{
+			return '';
+		}
+
+		return state.query.length > 0 ? 'search-empty' : state.selectedKey;
+	}
+
+	#renderDiscoveryStatus(key: string): HTMLElement
+	{
+		if (key === 'loading')
+		{
+			return this.#renderLoading(true);
+		}
+		const messageIds = {
+			'search-empty': 'VIBECODECONNECTOR_CATALOG_SEARCH_EMPTY_TITLE',
+			archive: 'VIBECODECONNECTOR_CATALOG_HIDDEN_EMPTY',
+			favorite: 'VIBECODECONNECTOR_CATALOG_FAVORITE_EMPTY',
+		};
+		const title = Headline.render(Loc.getMessage(messageIds[key] ?? 'VIBECODECONNECTOR_CATALOG_TAB_EMPTY'), {
+			tag: 'h4',
+			size: 'xs',
+			className: 'vibecode-catalog__group-title',
+		});
+		const resetButton = key === 'search-empty' ? new Button({
+			size: ButtonSize.MEDIUM,
+			useAirDesign: true,
+			style: AirButtonStyle.PLAIN,
+			text: Loc.getMessage('VIBECODECONNECTOR_CATALOG_SEARCH_RESET'),
+			dataset: { testid: 'vibecode-catalog-search-reset' },
+			props: { type: 'button' },
+			onclick: () => this.#discoveryOptions.onSearchReset?.(),
+		}).render() : '';
+
+		return Tag.render`
+			<div class="vibecode-catalog__discovery-empty" data-testid="vibecode-catalog-${key}">
+				${title}
+				${resetButton}
+			</div>
+		`;
+	}
+
+	#renderLoading(initial: boolean): HTMLElement
+	{
+		const list = Tag.render`
+			<ul class="vibecode-catalog__list vibecode-catalog__list--group" aria-busy="true"></ul>
+		`;
+		this.#skeleton.appendItems(list, initial ? this.#initialSkeletonTiles : this.#paginationSkeletonTiles);
+
+		return list;
+	}
+
+	#renderGroupError(onRetry: () => void): HTMLElement
+	{
+		const text = UiText.render(Loc.getMessage('VIBECODECONNECTOR_CATALOG_LIST_LOAD_ERROR'), {
+			tag: 'p',
+			size: 'sm',
+			className: 'vibecode-catalog__group-error-text',
+		});
+		const retry = new Button({
+			size: ButtonSize.MEDIUM,
+			useAirDesign: true,
+			style: AirButtonStyle.PLAIN,
+			text: Loc.getMessage('VIBECODECONNECTOR_CATALOG_LIST_LOAD_RETRY'),
+			dataset: { testid: 'vibecode-catalog-group-retry' },
+			props: { type: 'button' },
+			onclick: () => {
+				this.#bodyNode?.focus({ preventScroll: true });
+				onRetry();
+			},
+		});
+
+		return Tag.render`<div class="vibecode-catalog__group-error" role="alert">${text}${retry.render()}</div>`;
+	}
+
+	#syncChildren(parent: HTMLElement, nodes: Array<HTMLElement>): void
+	{
+		const desired = new Set(nodes);
+		const children = [...parent.children];
+		for (const node of children)
+		{
+			if (!desired.has(node))
+			{
+				Dom.remove(node);
+			}
+		}
+		nodes.forEach((node, index) => {
+			const current = parent.children[index];
+			if (current && current !== node)
+			{
+				Dom.insertBefore(node, current);
+			}
+			else if (!current)
+			{
+				Dom.append(node, parent);
+			}
+		});
+	}
+
+	#destroyGroup(group: CatalogRenderedGroup): void
+	{
+		if (group.shelf)
+		{
+			this.#shelfOffsets.set(group.controller, group.shelf.getOffset());
+			group.shelf.destroy();
+		}
+
+		for (const entry of group.items.values())
+		{
+			entry.component.destroy?.();
+		}
+		Dom.remove(group.node);
 	}
 
 	isScrollThresholdReached(thresholdPx: number): boolean
@@ -238,194 +612,55 @@ export class CatalogPopupList
 		return distance <= thresholdPx;
 	}
 
+	/**
+	 * Marks the descriptions their max height cuts off: they fade out under the "more" button.
+	 */
 	updateSubtitleClamps(): void
 	{
-		if (!this.#listNode || !this.#listNode.isConnected)
+		if (!this.#bodyNode || !this.#bodyNode.isConnected)
 		{
 			return;
 		}
 
-		const subtitles = this.#listNode.querySelectorAll('.vibecode-catalog__item-subtitle');
-
-		for (const subtitle of subtitles)
+		const descriptions = this.#bodyNode.querySelectorAll(
+			'.vibecode-catalog__item-description:not(.vibecode-catalog__item-description--expanded)',
+		);
+		const toggles = [];
+		for (const description of descriptions)
 		{
-			if (!(subtitle instanceof HTMLElement))
+			const subtitle = description.querySelector('.vibecode-catalog__item-subtitle');
+			if (subtitle)
 			{
-				continue;
+				toggles.push([description, subtitle.scrollHeight > subtitle.clientHeight + 1]);
 			}
+		}
 
-			const lineHeight = Number.parseFloat(window.getComputedStyle(subtitle).lineHeight);
-			const availableHeight = subtitle.getBoundingClientRect().height;
-			const lines = lineHeight > 0
-				? Math.max(1, Math.floor((availableHeight + 1) / lineHeight))
-				: 1;
-
-			Dom.style(subtitle, '-webkit-line-clamp', String(lines));
-			Dom.style(subtitle, 'line-clamp', String(lines));
+		for (const [description, isClamped] of toggles)
+		{
+			Dom.toggleClass(description, 'vibecode-catalog__item-description--clamped', isClamped);
 		}
 	}
 
 	destroy(): void
 	{
-		this.#toggleContentEmptyState(false);
+		this.#cardObserver.destroy();
+		if (this.#bodyNode)
+		{
+			Event.unbind(this.#bodyNode, 'scroll', this.#onScroll);
+			Event.unbind(this.#bodyNode, 'focusin', this.#onFocusIn);
+		}
+		this.#focusAnchor = null;
+
+		for (const group of this.#groups.values())
+		{
+			this.#destroyGroup(group);
+		}
+		this.#groups.clear();
+		this.#groupsNode = null;
+		this.#discoveryStatusNode = null;
+		this.#discoveryStatusKey = '';
+		this.#overviewErrorNode = null;
+		this.#scrollRevision = null;
 		this.#bodyNode = null;
-		this.#listNode = null;
-		this.#lastState = null;
-	}
-
-	#showList(): HTMLElement
-	{
-		const listNode = this.#listNode;
-		const bodyNode = this.#bodyNode;
-
-		if (!listNode || !bodyNode)
-		{
-			throw new Error('CatalogPopupList is not rendered');
-		}
-
-		Dom.removeClass(bodyNode, 'vibecode-catalog__body--static');
-		this.#toggleContentEmptyState(false);
-
-		if (!listNode.isConnected)
-		{
-			Dom.clean(bodyNode);
-			Dom.append(listNode, bodyNode);
-		}
-
-		Dom.clean(listNode);
-
-		return listNode;
-	}
-
-	#showContentEmptyState(activeTabId: string, catalogState: string): void
-	{
-		if (!this.#bodyNode)
-		{
-			return;
-		}
-
-		Dom.clean(this.#bodyNode);
-		Dom.addClass(this.#bodyNode, 'vibecode-catalog__body--static');
-
-		if (catalogState === CatalogState.Hidden)
-		{
-			Dom.append(this.#renderHiddenEmptyState(), this.#bodyNode);
-		}
-		else if (catalogState === CatalogState.Favorite)
-		{
-			Dom.append(this.#renderFavoriteEmptyState(), this.#bodyNode);
-		}
-		else
-		{
-			const emptyState = activeTabId === 'company'
-				? this.#companyEmptyState
-				: this.#myEmptyState;
-
-			Dom.append(emptyState.render(), this.#bodyNode);
-		}
-
-		this.#toggleContentEmptyState(true);
-	}
-
-	#showLoadErrorState(): void
-	{
-		if (!this.#bodyNode)
-		{
-			return;
-		}
-
-		Dom.clean(this.#bodyNode);
-		Dom.addClass(this.#bodyNode, 'vibecode-catalog__body--static');
-		Dom.append(this.#renderLoadErrorState(), this.#bodyNode);
-		this.#toggleContentEmptyState(true);
-	}
-
-	#renderLoadErrorState(): HTMLElement
-	{
-		const retryButton = new Button({
-			className: 'vibecode-catalog__popup-empty-state-button',
-			size: ButtonSize.MEDIUM,
-			useAirDesign: true,
-			style: AirButtonStyle.FILLED,
-			text: Loc.getMessage('VIBECODECONNECTOR_CATALOG_LIST_LOAD_RETRY'),
-			dataset: { testid: 'vibecode-catalog-load-error-retry' },
-			props: {
-				type: 'button',
-			},
-			onclick: (button: Button, event: MouseEvent) => {
-				event.preventDefault();
-
-				// the button is about to be disabled and then dropped with the whole
-				// state: without this the focus would land on the document body
-				this.#bodyNode?.focus();
-				button.setDisabled(true);
-				this.#onReloadRequested?.();
-			},
-		});
-
-		return Tag.render`
-			<div class="vibecode-catalog__content-empty-state" role="alert" data-testid="vibecode-catalog-load-error">
-				<div class="vibecode-catalog__popup-empty-state vibecode-catalog__popup-empty-state--content">
-					<p class="vibecode-catalog__popup-empty-state-description ui-text --sm">
-						${Loc.getMessage('VIBECODECONNECTOR_CATALOG_LIST_LOAD_ERROR')}
-					</p>
-					${retryButton.render()}
-				</div>
-			</div>
-		`;
-	}
-
-	#renderHiddenEmptyState(): HTMLElement
-	{
-		return Tag.render`
-			<div class="vibecode-catalog__content-empty-state" data-testid="vibecode-catalog-hidden-empty">
-				<p class="vibecode-catalog__hidden-empty-state ui-text --sm">
-					${Loc.getMessage('VIBECODECONNECTOR_CATALOG_HIDDEN_EMPTY')}
-				</p>
-			</div>
-		`;
-	}
-
-	#renderFavoriteEmptyState(): HTMLElement
-	{
-		return Tag.render`
-			<div class="vibecode-catalog__content-empty-state" data-testid="vibecode-catalog-favorite-empty">
-				<p class="vibecode-catalog__hidden-empty-state ui-text --sm">
-					${Loc.getMessage('VIBECODECONNECTOR_CATALOG_FAVORITE_EMPTY')}
-				</p>
-			</div>
-		`;
-	}
-
-	#toggleContentEmptyState(isShown: boolean): void
-	{
-		const contentNode = this.#bodyNode?.closest('.vibecode-catalog__content');
-
-		if (!(contentNode instanceof HTMLElement))
-		{
-			return;
-		}
-
-		const method = isShown ? Dom.addClass : Dom.removeClass;
-
-		method(contentNode, 'vibecode-catalog__content--empty');
-	}
-
-	#hasContentEmptyState(tabId: string): boolean
-	{
-		return [MY_TAB_ID, 'company'].includes(tabId);
-	}
-
-	#renderEmptyState(): HTMLElement
-	{
-		return Tag.render`
-			<li class="vibecode-catalog__item vibecode-catalog__item--empty">
-				<div class="vibecode-catalog__item-content">
-					<p class="vibecode-catalog__item-subtitle">
-						${Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_EMPTY')}
-					</p>
-				</div>
-			</li>
-		`;
 	}
 }

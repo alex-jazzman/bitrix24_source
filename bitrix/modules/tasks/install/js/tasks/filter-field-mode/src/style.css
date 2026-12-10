@@ -1,0 +1,62 @@
+.tasks-filter-field-mode-row {
+	display: flex;
+	align-items: flex-start;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.tasks-filter-field-mode-row > .tasks-filter-field-mode-value {
+	flex: 1 1 160px;
+	min-width: 0;
+	width: auto;
+}
+
+/* Native main.ui.select look WITHOUT the .main-ui-select class (that class makes BX.Main.ui.Factory auto-init the
+   chip as a real select and JSON.parse a missing data-items - a crash; see createChip). The box comes from
+   .main-ui-control; the select arrow is reproduced here as a compact chevron, sized and positioned explicitly with
+   enough right padding that the caption never runs under it. */
+.main-ui-control.tasks-filter-field-mode {
+	flex: 0 0 auto;
+	width: auto;
+	min-width: 0;
+	padding: 3px 26px 3px 8px;
+	color: #535c69;
+	background-image: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSI2IiB2aWV3Qm94PSIwIDAgMTAgNiI+PHBhdGggZD0iTTEgMWw0IDQgNC00IiBmaWxsPSJub25lIiBzdHJva2U9IiM1MzVDNjkiIHN0cm9rZS13aWR0aD0iMS40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4=);
+	background-repeat: no-repeat;
+	background-position: right 10px center;
+	background-size: 10px 6px;
+	cursor: pointer;
+}
+
+/* Width reserve: one copy per caption that keeps the value control visible (see reserveChipWidth). Block-level, so
+   each copy contributes its own max-content width to the chip; zero height and clipped overflow keep it out of the
+   visible box. The left padding mirrors .main-ui-select-name (core_ui_select.css), which holds the visible caption -
+   without it the reserve would fall short by that padding. */
+.tasks-filter-field-mode-reserve {
+	display: block;
+	height: 0;
+	padding: 0 0 0 5px;
+	overflow: hidden;
+	visibility: hidden;
+	white-space: nowrap;
+}
+
+/* Match the value control on the right: on focus it recolours its 1px border to the accent token. The chip is a
+   .main-ui-control too, so recolouring its own border - no detached outline ring - hugs the same rounded box and
+   animates through the shared transition. The selector carries .main-ui-control so its specificity outweighs the
+   theme's own ".main-ui-filter-theme-air .main-ui-control" border rule; an equal-class :focus selector loses the
+   cascade tie and the chip stays grey. */
+.main-ui-control.tasks-filter-field-mode:focus {
+	border-color: var(--ui-color-accent-main-primary);
+}
+
+/* "Not set" mode: drop the value control and let the mode select fill the row - a clear full-width "not set" rather
+   than a greyed box that might still show stale content. */
+.tasks-filter-field-mode-row--valueless > .tasks-filter-field-mode-value {
+	display: none;
+}
+
+.tasks-filter-field-mode-row--valueless > .main-ui-control.tasks-filter-field-mode {
+	flex: 1 1 auto;
+	width: auto;
+}

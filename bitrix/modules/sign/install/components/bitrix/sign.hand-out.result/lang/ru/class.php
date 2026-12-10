@@ -1,0 +1,20 @@
+<?php
+$MESS['SIGN_HAND_OUT_RESULT_ACCESS_DENIED'] = 'Результаты выдачи недоступны';
+$MESS['SIGN_HAND_OUT_RESULT_COLUMN_DATE_ISSUED'] = 'Дата выдачи';
+$MESS['SIGN_HAND_OUT_RESULT_COLUMN_DOWNLOAD'] = 'Документы';
+$MESS['SIGN_HAND_OUT_RESULT_COLUMN_EMPLOYEE'] = 'Сотрудник';
+$MESS['SIGN_HAND_OUT_RESULT_COLUMN_FAILURE_REASON'] = 'Причина';
+$MESS['SIGN_HAND_OUT_RESULT_COLUMN_RESULT'] = 'Результат';
+$MESS['SIGN_HAND_OUT_RESULT_DOWNLOAD'] = 'Скачать';
+$MESS['SIGN_HAND_OUT_RESULT_DOWNLOAD_ARCHIVE'] = 'Скачать архив';
+$MESS['SIGN_HAND_OUT_RESULT_DOWNLOAD_DISABLED_HINT'] = 'Выберите только документы с готовыми файлами';
+$MESS['SIGN_HAND_OUT_RESULT_FAILURE_BUILD_FAILED'] = 'Не удалось подготовить документы';
+$MESS['SIGN_HAND_OUT_RESULT_FAILURE_EXPIRED'] = 'Время выдачи истекло';
+$MESS['SIGN_HAND_OUT_RESULT_FAILURE_INCOMPLETE_PROFILE'] = 'Не заполнены обязательные данные';
+$MESS['SIGN_HAND_OUT_RESULT_FAILURE_USER_INACTIVE'] = 'Сотрудник неактивен';
+$MESS['SIGN_HAND_OUT_RESULT_STATUS_FAILED'] = 'Ошибка';
+$MESS['SIGN_HAND_OUT_RESULT_STATUS_ISSUED'] = 'Выдано';
+$MESS['SIGN_HAND_OUT_RESULT_STATUS_SKIPPED'] = 'Не выдано';
+$MESS['SIGN_HAND_OUT_RESULT_STATUS_WAITING'] = 'В очереди';
+$MESS['SIGN_HAND_OUT_RESULT_SUMMARY'] = 'Дата выдачи: #DATE#. Получатели: #COUNT#';
+$MESS['SIGN_HAND_OUT_RESULT_TITLE'] = 'Результаты выдачи';

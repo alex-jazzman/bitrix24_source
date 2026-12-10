@@ -197,7 +197,12 @@ jn.define('im/messenger/provider/pull/recent', (require, exports, module) => {
 		}
 
 		/**
-		 * @param {object} params
+		 * One change of the pin carries two independent facts, and each goes to its own place: a
+		 * folder tells that its pin set moved, the general flag tells its new value. A field left
+		 * out of the payload means that part of the state did not change, so neither fact is
+		 * derived from the other and neither has a default.
+		 *
+		 * @param {ChatPinParams} params
 		 * @param {PullExtraParams} extra
 		 */
 		async handleChatPin(params, extra)
@@ -208,20 +213,23 @@ jn.define('im/messenger/provider/pull/recent', (require, exports, module) => {
 			}
 			this.logger.info('handleChatPin:', params, extra);
 
-			// Per-folder pin (folderId is a number) is owned by folder navigation,
-			// not the global recent model — skip it here.
 			if (Type.isNumber(params.folderId))
 			{
-				return;
+				await this.store.dispatch(params.active ? 'folderPinModel/add' : 'folderPinModel/delete', {
+					folderId: params.folderId,
+					chatId: params.chatId,
+				});
 			}
 
-			// folderId === null/undefined → global (legacy) pin, fall through.
-			await this.store.dispatch('recentModel/update', [
-				{
-					id: params.dialogId,
-					pinned: params.active,
-				},
-			]);
+			if (Type.isBoolean(params.globalPinned))
+			{
+				await this.store.dispatch('recentModel/update', [
+					{
+						id: params.dialogId,
+						pinned: params.globalPinned,
+					},
+				]);
+			}
 		}
 
 		/**
@@ -641,6 +649,13 @@ jn.define('im/messenger/provider/pull/recent', (require, exports, module) => {
 			}
 			this.logger.info('messageAdd:', params, extra);
 
+			if (params.skipRecentUpdate === true)
+			{
+				await this.#updateOwnMessageFromMessageAdd(params);
+
+				return;
+			}
+
 			const messageManager = this.getNewMessageManager(params, extra);
 			if (messageManager.needToSkipMessageEvent())
 			{
@@ -754,14 +769,40 @@ jn.define('im/messenger/provider/pull/recent', (require, exports, module) => {
 		}
 
 		/**
+		 * @param {MessageAddParams} params
+		 */
+		async #updateOwnMessageFromMessageAdd(params)
+		{
+			const recentItem = this.getRecent(params.dialogId);
+			if (!recentItem)
+			{
+				return;
+			}
+
+			const ownMessage = this.#prepareOwnMessageFromRaw(params.message);
+			const fields = {
+				id: params.dialogId,
+				ownMessage,
+				lastActivityDate: params.dateLastActivity,
+			};
+			if (ownMessage.uuid && ownMessage.uuid === recentItem.uploadingState?.message?.id)
+			{
+				fields.uploadingState = null;
+			}
+
+			await this.store.dispatch('recentModel/update', [fields]);
+		}
+
+		/**
 		 * @param {NewLastMessageDataMessageDeleteV2Params|RawMessage} rawMessage
 		 * @return {object}
 		 */
 		#prepareOwnMessageFromRaw(rawMessage)
 		{
 			const ownMessage = { ...rawMessage };
-			ownMessage.status = ownMessage.author_id === MessengerParams.getUserId() ? MessageStatus.received : '';
-			ownMessage.senderId = ownMessage.author_id;
+			const senderId = ownMessage.author_id ?? ownMessage.authorId ?? ownMessage.senderId;
+			ownMessage.status = senderId === MessengerParams.getUserId() ? MessageStatus.received : '';
+			ownMessage.senderId = senderId;
 			ownMessage.text = ChatMessengerCommon.purifyText(ownMessage.text, ownMessage.params);
 
 			return ownMessage;

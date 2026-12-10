@@ -1,6 +1,6 @@
 // @flow
 
-import {Loc, Event, Tag} from 'main.core';
+import {Loc, Event, Tag, Type} from 'main.core';
 import type {TChartProps, TColumn, TSeries} from "../types/chart";
 import {Popup} from "main.popup";
 import './stacked-bar-chart.css';
@@ -67,6 +67,48 @@ export class StackedBarChart
 		this.#chart.events.on("inited", () => {
 			this.#onChartLoaded();
 		});
+
+		this.#renderAccessibleSummary(chartProps);
+	}
+
+	/**
+	 * The chart is drawn on a canvas-like SVG: screen readers get its name and a text list of the values.
+	 */
+	#renderAccessibleSummary(chartProps: TChartProps): void
+	{
+		const container = document.getElementById(chartProps.id);
+		if (!container || !chartProps.accessibleName)
+		{
+			return;
+		}
+
+		this.#chart.readerTitle = chartProps.accessibleName;
+
+		const formatValue = chartProps.formatValue ?? ((value) => String(value));
+		const summary = Tag.render`<ul class="catalog-store-chart-summary"></ul>`;
+		summary.setAttribute('aria-label', chartProps.accessibleName);
+		chartProps.columns.forEach((column: TColumn) => {
+			chartProps.seriesList.forEach((series: TSeries) => {
+				if (column[series.id] === undefined)
+				{
+					return;
+				}
+
+				const item = Tag.render`<li></li>`;
+				const replacements = {
+					'#STORE_NAME#': column.name,
+					'#SERIES#': series.title,
+					'#VALUE#': StackedBarChart.toPlainText(formatValue(Number(column[series.id]))),
+				};
+				item.textContent = Type.isStringFilled(column.name)
+					? Loc.getMessage('CATALOG_STORE_CHART_COLUMN_ARIA', replacements)
+					: Loc.getMessage('CATALOG_STORE_CHART_TOTAL_ARIA', replacements)
+				;
+				summary.append(item);
+			});
+		});
+
+		container.after(summary);
 	}
 
 	#initColumnsTitle(): void
@@ -269,9 +311,19 @@ export class StackedBarChart
 		`;
 	}
 
+	static toPlainText(html: string): string
+	{
+		// a textarea decodes entities of the formatted value without running any markup
+		const decoder = document.createElement('textarea');
+		decoder.innerHTML = String(html).replaceAll(/<[^>]+>/g, '');
+
+		return decoder.value;
+	}
+
 	static createSeries(seriesData: TSeries): am4charts.ColumnSeries
 	{
 		const series = new am4charts.ColumnSeries();
+		series.columns.template.readerTitle = `${seriesData.title}: {valueY}`;
 		series.dataFields.valueY = seriesData.id;
 		series.dataFields.categoryX = 'id';
 		series.stacked = true;

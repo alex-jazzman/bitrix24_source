@@ -203,6 +203,11 @@ export default class UserFieldControl extends EventEmitter
 		return this.#adapter.getUploader().getFile(id);
 	}
 
+	getCollabId(): ?number
+	{
+		return this.#widgetComponent.widgetOptions.collabId ?? null;
+	}
+
 	getUploader(): Uploader
 	{
 		return this.#adapter.getUploader();
@@ -344,7 +349,7 @@ export default class UserFieldControl extends EventEmitter
 	getCurrentDocumentService(): { name: string, code: string } | null
 	{
 		let currentServiceCode = BX.Disk.getDocumentService();
-		if (!currentServiceCode && BX.Disk.isAvailableOnlyOffice())
+		if (!currentServiceCode && BX.Disk.isAvailableOfficeEditor())
 		{
 			currentServiceCode = DocumentService.OnlyOffice;
 		}

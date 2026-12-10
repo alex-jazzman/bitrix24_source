@@ -16,4 +16,5 @@ export const LocalStorageKey = Object.freeze({
 	taskCommentsCardOpened: 'taskCommentsCardOpened',
 	copilotWidgetLastDialogId: 'copilotWidgetLastDialogId',
 	defaultReactionPending: 'defaultReactionPending',
+	threadLocalMarks: 'threadLocalMarks',
 });

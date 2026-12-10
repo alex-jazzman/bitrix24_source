@@ -2,31 +2,42 @@
  * @module vibecode/catalog/src/header-controller
  */
 jn.define('vibecode/catalog/src/header-controller', (require, exports, module) => {
-	const { inAppUrl } = require('in-app-url');
 	const { Loc } = require('loc');
-	const { Color } = require('tokens');
-	const { Icon } = require('assets/icons');
-	const { PopupMenu } = require('ui-system/popups/popup-menu');
-	const {
-		CATALOG_STATE,
-		VIBECODE_CREATE_URL,
-		VIBECODE_MENU_SECTION_CODE,
-	} = require('vibecode/catalog/src/const');
+	const { Type } = require('type');
+	const { CATALOG_TAB } = require('vibecode/catalog/src/const');
 
-	const CATALOG_STATE_ORDER = [
-		CATALOG_STATE.ACTIVE,
-		CATALOG_STATE.HIDDEN,
-		CATALOG_STATE.NEW,
-		CATALOG_STATE.FAVORITE,
-		CATALOG_STATE.ALL,
+	const CATALOG_TAB_ORDER = [
+		CATALOG_TAB.ALL,
+		CATALOG_TAB.MINE,
+		CATALOG_TAB.SHELVES,
+		CATALOG_TAB.FAVORITE,
+		CATALOG_TAB.ARCHIVE,
 	];
+
+	/**
+	 * Tab counters follow the vibecodeconnector feature flag that extension.php sends; a server
+	 * without the setting keeps them shown, as before the flag existed.
+	 *
+	 * @return {boolean}
+	 */
+	function readTabCountersVisible()
+	{
+		const data = typeof jnExtensionData === 'object' ? jnExtensionData.get('vibecode/catalog') : null;
+
+		return data?.tabCounters !== false;
+	}
 
 	class VibeCodeCatalogHeaderController
 	{
-		constructor(renderer)
+		/**
+		 * @param {object} renderer
+		 * @param {object} [options]
+		 * @param {function(): boolean} [options.isTabCountersVisible]
+		 */
+		constructor(renderer, { isTabCountersVisible = readTabCountersVisible } = {})
 		{
 			this.renderer = renderer;
-			this.statePopupMenu = null;
+			this.isTabCountersVisible = isTabCountersVisible;
 		}
 
 		getHeaderConfig()
@@ -45,7 +56,7 @@ jn.define('vibecode/catalog/src/header-controller', (require, exports, module) =
 
 		notifyHeaderUpdate()
 		{
-			if (typeof this.renderer.props.onHeaderUpdate === 'function')
+			if (Type.isFunction(this.renderer.props.onHeaderUpdate))
 			{
 				this.renderer.props.onHeaderUpdate(this.getHeaderConfig());
 			}
@@ -77,7 +88,7 @@ jn.define('vibecode/catalog/src/header-controller', (require, exports, module) =
 				{
 					type: 'back',
 					callback: () => {
-						if (this.renderer.isNested() && typeof widget.back === 'function')
+						if (this.renderer.isNested() && Type.isFunction(widget.back))
 						{
 							widget.back();
 
@@ -97,155 +108,80 @@ jn.define('vibecode/catalog/src/header-controller', (require, exports, module) =
 				return [];
 			}
 
-			const buttons = [];
-
-			if (!this.isFloatingCreateButtonSupported() && this.shouldShowCreateButton())
-			{
-				buttons.push(this.getCreateHeaderButtonConfig());
-			}
-
-			buttons.push({
+			return [{
 				id: 'vibecode_catalog_search',
 				type: 'search',
 				callback: this.renderer.searchController.handleSearchClick,
-			});
-			buttons.push({
-				id: 'vibecode_catalog_state_filter',
-				type: 'more',
-				accent: this.renderer.getCatalogState() !== CATALOG_STATE.ACTIVE,
-				callback: this.handleStateFilterClick,
-			});
-
-			return buttons;
+			}];
 		}
 
-		getCreateHeaderButtonConfig()
+		getCreateButtonTitle()
 		{
-			return {
-				id: 'vibecode_catalog_create',
-				type: 'plus',
-				callback: this.handleCreateButtonClick,
-			};
-		}
-
-		getCreateFloatingButtonConfig()
-		{
-			return {
-				type: 'plus',
-				callback: this.handleCreateButtonClick,
-				icon: Icon.PLUS.getIconName(),
-				animation: 'hide_on_scroll',
-				color: Color.accentBrandBlue.toHex(),
-				showLoader: false,
-				accentByDefault: false,
-			};
+			return Loc.getMessage('MOBILE_VIBECODE_CATALOG_CREATE_BUTTON');
 		}
 
 		shouldShowCreateButton()
 		{
-			return (
-				this.renderer.getListData().isAvailable === true
-				&& this.renderer.state.isLoading !== true
-				&& this.renderer.state.loadError !== true
-				&& this.renderer.state.listItemsCount > 0
-			);
-		}
-
-		isFloatingCreateButtonSupported()
-		{
-			return typeof this.renderer.getParentWidget()?.setFloatingButton === 'function';
+			return this.renderer.getListData().isAvailable === true && this.renderer.appCreation.isAvailable();
 		}
 
 		syncCreateButtonState()
 		{
-			if (!this.isFloatingCreateButtonSupported())
-			{
-				return;
-			}
-
-			if (this.shouldShowCreateButton())
-			{
-				this.renderer.getParentWidget().setFloatingButton(this.getCreateFloatingButtonConfig());
-
-				return;
-			}
-
 			this.hideCreateFloatingButton();
 		}
 
 		hideCreateFloatingButton()
 		{
-			if (this.isFloatingCreateButtonSupported())
+			const widget = this.renderer.getParentWidget();
+			if (Type.isFunction(widget?.setFloatingButton))
 			{
-				this.renderer.getParentWidget().setFloatingButton({});
+				widget.setFloatingButton({});
 			}
 		}
 
 		dispose()
 		{
 			this.hideCreateFloatingButton();
-			this.hideStatePopupMenu();
 		}
 
-		hideStatePopupMenu()
-		{
-			this.statePopupMenu?.hide?.();
-			this.statePopupMenu = null;
-		}
-
-		getCatalogStateTitle(state)
+		getCatalogStateTitle(tab)
 		{
 			const messageId = {
-				[CATALOG_STATE.ACTIVE]: 'MOBILE_VIBECODE_CATALOG_STATE_ACTIVE',
-				[CATALOG_STATE.HIDDEN]: 'MOBILE_VIBECODE_CATALOG_STATE_HIDDEN',
-				[CATALOG_STATE.NEW]: 'MOBILE_VIBECODE_CATALOG_STATE_NEW',
-				[CATALOG_STATE.FAVORITE]: 'MOBILE_VIBECODE_CATALOG_STATE_FAVORITE',
-				[CATALOG_STATE.ALL]: 'MOBILE_VIBECODE_CATALOG_STATE_ALL',
-			}[state];
+				[CATALOG_TAB.SHELVES]: 'MOBILE_VIBECODE_CATALOG_TAB_SHELVES',
+				[CATALOG_TAB.ALL]: 'MOBILE_VIBECODE_CATALOG_TAB_ALL',
+				[CATALOG_TAB.MINE]: 'MOBILE_VIBECODE_CATALOG_TAB_MINE',
+				[CATALOG_TAB.FAVORITE]: 'MOBILE_VIBECODE_CATALOG_TAB_FAVORITE',
+				[CATALOG_TAB.ARCHIVE]: 'MOBILE_VIBECODE_CATALOG_TAB_ARCHIVE',
+			}[tab];
 
 			return Loc.getMessage(messageId);
 		}
 
-		getVisibleCatalogStates()
+		getCatalogTabs()
 		{
-			return CATALOG_STATE_ORDER.filter(
-				(state) => state !== CATALOG_STATE.NEW
-					|| this.renderer.getNewAppsCount() > 0
-					|| state === this.renderer.getCatalogState(),
-			);
+			const counts = this.isTabCountersVisible() ? this.renderer.getCatalogCounts() : null;
+			const hasShelves = this.renderer.getCatalogShelves().length > 0;
+
+			return CATALOG_TAB_ORDER
+				.filter((tab) => tab !== CATALOG_TAB.SHELVES || hasShelves)
+				.map((tab) => ({
+					id: tab,
+					title: this.getCatalogStateTitle(tab),
+					counterValue: counts?.[tab],
+				}))
+			;
 		}
 
-		handleStateFilterClick = () => {
-			this.hideStatePopupMenu();
-			this.statePopupMenu = new PopupMenu({
-				items: this.getVisibleCatalogStates().map((state) => ({
-					id: `vibecode-catalog-state-${state}`,
-					testId: this.renderer.getTestId(`state-menu-${state}`),
-					title: this.getCatalogStateTitle(state),
-					checked: state === this.renderer.getCatalogState(),
-					sectionCode: VIBECODE_MENU_SECTION_CODE,
-					onItemSelected: () => this.handleCatalogStateSelected(state),
-				})),
-				sections: [
-					{
-						id: VIBECODE_MENU_SECTION_CODE,
-					},
-				],
-			});
-
-			this.statePopupMenu.show();
-		};
-
-		handleCatalogStateSelected(state)
+		handleCatalogStateSelected(tab)
 		{
-			this.hideStatePopupMenu();
-			this.renderer.handleCatalogStateChange(state);
+			this.renderer.handleCatalogStateChange(tab);
 		}
 
+		/**
+		 * The current search query becomes the prompt of the new app.
+		 */
 		handleCreateButtonClick = () => {
-			inAppUrl.open(VIBECODE_CREATE_URL, {
-				title: this.renderer.getHeaderTitle(),
-			});
+			return this.renderer.appCreation.create(this.renderer.searchController.getSearchQuery());
 		};
 	}
 

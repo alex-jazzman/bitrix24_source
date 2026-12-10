@@ -1,7 +1,7 @@
 import Type from '../type';
 import ZIndexStack from './z-index-stack';
 import type ZIndexComponent from './z-index-component';
-import type { ZIndexComponentOptions } from './z-index-component-options';
+import { type ZIndexComponentOptions } from './z-index-component-options';
 
 /**
  * @memberof BX

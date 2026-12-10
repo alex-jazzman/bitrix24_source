@@ -1,0 +1,40 @@
+.disk-restrictions-settings-quota-wizard {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xl);
+}
+
+/* Both sections stand open at once, each under its numbered title. */
+.disk-restrictions-settings-quota-wizard__section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.disk-restrictions-settings-quota-wizard__section-title {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	margin: 0;
+	color: var(--ui-color-base-1);
+}
+
+.disk-restrictions-settings-quota-wizard__section-number {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-accent-main-primary);
+	color: var(--ui-color-base-white-fixed);
+}
+
+/* Primary and secondary stand side by side at the left of the bottom panel. */
+.disk-restrictions-settings-quota-wizard__actions {
+	display: flex;
+	flex-direction: row;
+	gap: var(--ui-space-inline-sm);
+}

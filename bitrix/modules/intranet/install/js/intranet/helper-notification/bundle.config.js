@@ -5,6 +5,9 @@ module.exports = {
 	browserslist: true,
 	transformClasses: true,
 	cssImages: {
-		type: 'copy',
+		exclude: [
+			'src/image/helper-notification-background.webp',
+			'src/image/helper-notification-background@2x.webp',
+		],
 	},
 };

@@ -67,7 +67,7 @@ final class AuthorResolver
 				// Same per-user hue as the editor caret and every other avatar of this user
 				// (see IdentityColor) — a photoless author must not read one color on a card
 				// and another one in the activity feed.
-				'color' => IdentityColor::forUser($id),
+				'color' => IdentityColor::forAuthor($id),
 			];
 		}
 

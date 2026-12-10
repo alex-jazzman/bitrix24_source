@@ -12,6 +12,7 @@ use Bitrix\Ui\Public\Enum\IconSet\Outline;
 $arActivityDescription = [
 	'NAME' => Loc::getMessage('BPDCM_DESCR_NAME2'),
 	'DESCRIPTION' => Loc::getMessage('BPDCM_DESCR_DESCR2'),
+	'NODE_DESCRIPTION' => Loc::getMessage('BPDCM_NODE_DESCRIPTION') ?? '',
 	'TYPE' => ['activity', 'node'],
 	'CLASS' => 'DiskCopyMoveActivity',
 	'JSCLASS' => 'BizProcActivity',

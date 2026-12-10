@@ -15,6 +15,14 @@
 	gap: 2px;
 }
 
+/* The avatar stands where the forward glyph stands, and the row keeps the gap of the mockup: 2 px of the container plus 4 px here. */
+/* flex-shrink is the one the glyph gets from ui-icon-set: in a narrow bubble the caption truncates its text, never the avatar. */
+.bx-im-message-header__forward-avatar {
+	display: flex;
+	flex-shrink: 0;
+	margin-right: 4px;
+}
+
 .bx-im-message-header__author-name {
 	font-size: var(--im-font-size-lg);
 }

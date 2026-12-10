@@ -1,6 +1,7 @@
 import { ChatType } from 'im.v2.const';
 import { ChatAvatar, AvatarSize, ChatAvatarType } from 'im.v2.component.elements.avatar';
 import { CounterManager } from 'im.v2.lib.counter';
+import { MuteManager } from 'im.v2.lib.mute';
 
 import type { JsonObject } from 'main.core';
 import type { ImModelRecentItem, ImModelChat } from 'im.v2.model';
@@ -35,6 +36,12 @@ export const RecentItem = {
 		{
 			return this.dialog.type === ChatType.user;
 		},
+		// The whole answer about the sound of the chat, the same one the full row dims its counter by:
+		// the mute the person set on the chat and the rule of a folder the chat belongs to.
+		isChatMuted(): boolean
+		{
+			return MuteManager.isMutedByChatId(this.dialog.chatId);
+		},
 		invitation(): { isActive: boolean, originator: number, canResend: boolean }
 		{
 			return this.recentItem.invitation;
@@ -45,7 +52,7 @@ export const RecentItem = {
 		},
 		chatCounter(): number
 		{
-			return this.$store.getters['counters/getCounterByChatId'](this.dialog.chatId);
+			return this.$store.getters['counters/getDisplayCounterByChatId'](this.dialog.chatId);
 		},
 		childrenCounter(): number
 		{
@@ -91,7 +98,7 @@ export const RecentItem = {
 						:withSpecialTypes="false"
 						:customType="avatarType"
 					/>
-					<div v-if="totalCounter > 0" :class="{'--muted': dialog.isMuted}" class="bx-im-list-recent-compact-item__avatar_counter">
+					<div v-if="totalCounter > 0" :class="{'--muted': isChatMuted}" class="bx-im-list-recent-compact-item__avatar_counter">
 						{{ formattedCounter }}
 					</div>
 				</div>

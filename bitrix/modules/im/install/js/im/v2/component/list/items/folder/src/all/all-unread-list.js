@@ -7,11 +7,10 @@ import { ActiveCallList } from 'im.v2.component.list.items.elements.active-call-
 import { CreateChatStatus } from 'im.v2.component.list.items.elements.create-chat-status';
 import { RecentEmptyState } from 'im.v2.component.list.items.elements.empty-state';
 import { LikeManager } from 'im.v2.component.list.items.recent';
-import { EventType, ParentChatScope, type RecentTypeItem } from 'im.v2.const';
 import { CreateChatManager } from 'im.v2.lib.create-chat';
 import { DraftManager } from 'im.v2.lib.draft';
 import { RecentMenu } from 'im.v2.lib.menu';
-import { UnreadModeManager } from 'im.v2.lib.unread-mode';
+import { RecentManager } from 'im.v2.lib.recent';
 import { type ImModelCallItem, type ImModelRecentItem } from 'im.v2.model';
 
 import { AllFolderRecentService } from './classes/all-folder-recent-service';
@@ -42,9 +41,9 @@ export const AllFolderUnreadList = {
 		{
 			return this.service.getCollection();
 		},
-		sourceSections(): RecentTypeItem[]
+		pinnedIds(): Set<string>
 		{
-			return this.$store.getters['recent/folders/getSourceSections'](this.folderId);
+			return RecentManager.getPinnedIds(this.collection, this.folderId);
 		},
 	},
 	async created()
@@ -53,9 +52,7 @@ export const AllFolderUnreadList = {
 		this.contextMenuManager = markRaw(new RecentMenu({ emitter: this.getEmitter() }));
 		this.initLikeManager();
 		this.initCreateChatManager();
-		this.getEmitter().subscribe(EventType.dialog.onCloseChat, this.onCloseChat);
 
-		this.clearCollection();
 		await this.loadInitialItems();
 
 		void DraftManager.getInstance().initDraftHistory();
@@ -66,28 +63,8 @@ export const AllFolderUnreadList = {
 		this.contextMenuManager.destroy();
 		this.destroyLikeManager();
 		this.destroyCreateChatManager();
-
-		this.getEmitter().unsubscribe(EventType.dialog.onCloseChat, this.onCloseChat);
 	},
 	methods: {
-		clearCollection()
-		{
-			this.sourceSections.forEach((section: RecentTypeItem) => {
-				void this.$store.dispatch('recent/clearUnreadCollection', {
-					type: section,
-					parentChatId: ParentChatScope.topLevel,
-				});
-			});
-		},
-		onCloseChat(event: BaseEvent<{ dialogId: string }>)
-		{
-			const { dialogId } = event.getData();
-
-			UnreadModeManager.removeItemFromList({
-				recentSections: this.sourceSections,
-				dialogId,
-			});
-		},
 		async loadInitialItems()
 		{
 			if (this.firstPageLoaded || this.isLoading)
@@ -127,6 +104,7 @@ export const AllFolderUnreadList = {
 			const context = {
 				dialogId: item.dialogId,
 				recentItem: item,
+				folderId: this.folderId,
 			};
 
 			this.contextMenuManager.openMenu(context, {
@@ -185,6 +163,8 @@ export const AllFolderUnreadList = {
 	template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"

@@ -86,8 +86,25 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/save-toast'
 		);
 	}
 
+	/**
+	 * The refusal of the download policy, one phrase for either path: the person is told that the
+	 * portal does not allow the export of a video note, and not that the save has failed.
+	 *
+	 * @param parentWidget
+	 */
+	function showDownloadRestrictedToast({ parentWidget })
+	{
+		Notification.showErrorToast(
+			{
+				message: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_DOWNLOAD_VIDEO_NOTE_RESTRICTED'),
+			},
+			parentWidget,
+		);
+	}
+
 	module.exports = {
 		SavedFilesKind,
+		showDownloadRestrictedToast,
 		showSaveFailureToast,
 		showSuccessSaveToast,
 	};

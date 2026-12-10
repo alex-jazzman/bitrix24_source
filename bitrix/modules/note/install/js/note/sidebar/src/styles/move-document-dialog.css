@@ -1,0 +1,165 @@
+/* The "Move article" window. Only its layout lives here: the rows of its tree are the rows of the sidebar
+ * and are drawn by the sidebar's own rules.
+ *
+ * The window keeps one height whatever the tree holds: a branch that opens or a page that arrives scrolls
+ * the tree inside it instead of growing the window under the pointer. `ui.system.dialog` clamps neither
+ * width nor height, so both clamps are here; on mobile note.app measures the room the browser chrome
+ * leaves into `--note-popup-vh-gutter` and narrows every dialog to the screen. */
+.note-move-document-dialog {
+	--note-move-dialog-gutter: 24px;
+	--note-move-dialog-vh-gutter: var(--note-popup-vh-gutter, 48px);
+
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	max-width: calc(100vw - var(--note-move-dialog-gutter));
+	height: min(600px, calc(100dvh - var(--note-move-dialog-vh-gutter)));
+}
+
+.note-move-document-dialog .popup-window-content,
+.note-move-document-dialog .ui-system-dialog__content-wrapper,
+.note-move-document-dialog .ui-system-dialog__content {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+/* What gives way to the clamp is the tree: the heading, the hint, the picker of the base and the buttons stay. */
+.note-move-document-dialog .ui-system-dialog__content {
+	overflow: hidden;
+}
+
+.note-move-dialog,
+.note-move-dialog__mount,
+.note-move-dialog__body {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+	min-width: 0;
+}
+
+.note-move-dialog {
+	gap: var(--ui-space-stack-sm, 12px);
+}
+
+.note-move-dialog__body {
+	gap: var(--ui-space-stack-xs, 8px);
+}
+
+.note-move-dialog__picker {
+	flex: 0 0 auto;
+	min-width: 0;
+}
+
+.note-move-dialog__hint {
+	flex: 0 0 auto;
+	margin: 0;
+	color: var(--ui-color-base-3, #828b95);
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: var(--ui-font-line-height-sm, 1.35);
+	overflow-wrap: anywhere;
+}
+
+.note-move-dialog__field {
+	display: flex;
+	flex-direction: column;
+	flex: 0 0 auto;
+	gap: var(--ui-space-stack-2xs2, 6px);
+	min-width: 0;
+}
+
+/* The labels of the fields of the design system: a small semi-bold line over what it names. */
+.note-move-dialog__label {
+	flex: 0 0 auto;
+	color: var(--ui-color-base-1, #333);
+	font-size: var(--ui-font-size-sm, 13px);
+	font-weight: var(--ui-font-weight-semi-bold, 600);
+	line-height: var(--ui-font-line-height-2xs, 1.3);
+	overflow-wrap: anywhere;
+}
+
+.note-move-dialog__error {
+	flex: 0 0 auto;
+	color: var(--ui-color-accent-main-alert, #e92f2a);
+	overflow-wrap: anywhere;
+}
+
+/* The tree scrolls both ways, as the sidebar does: a long title ends in an ellipsis at the visible edge,
+   and a level too deep for the window is reached by panning. */
+.note-move-dialog__tree {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-x: auto;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	margin: 0 calc(-1 * var(--ui-space-inline-2xs, 4px));
+	padding: 0 var(--ui-space-inline-2xs, 4px);
+}
+
+/* Every row is as wide as the deepest one needs (measured by the window), so a row of any level reaches the
+   right edge however far the tree is panned. */
+.note-move-dialog__tree > .tree-branch {
+	width: var(--note-move-tree-width, max-content);
+	min-width: 100%;
+}
+
+/* A notice in place of a branch wraps at the visible width instead of widening the tree. */
+.note-move-dialog__tree .sidebar-muted--flow {
+	max-width: calc(var(--kb-vw, 240px) - 32px);
+}
+
+/* While the window opens, one loader in the middle of the place of the tree stands for all of it. */
+.note-move-dialog__loader {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 100%;
+}
+
+/* The root of the base stands where the chevron of a row would: its glyph takes that slot. */
+.note-move-dialog__root-glyph {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.note-move-dialog__root-error {
+	margin-left: 12px;
+}
+
+/* "With nested articles" stays under the tree, by the buttons, whatever the tree holds. */
+.note-move-dialog__nested {
+	display: flex;
+	flex-direction: column;
+	flex: 0 0 auto;
+	gap: var(--ui-space-stack-2xs, 4px);
+	min-width: 0;
+	padding-top: var(--ui-space-stack-2xs, 4px);
+}
+
+.note-move-dialog__nested-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+	min-width: 0;
+}
+
+.note-move-dialog__nested-label {
+	color: var(--ui-color-base-1, #333);
+	font-size: var(--ui-font-size-md, 14px);
+	line-height: var(--ui-font-line-height-sm, 1.35);
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.note-move-dialog__nested-note,
+.note-move-dialog__count {
+	flex: 0 0 auto;
+	margin: 0;
+	color: var(--ui-color-base-3, #828b95);
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: var(--ui-font-line-height-sm, 1.35);
+	overflow-wrap: anywhere;
+}

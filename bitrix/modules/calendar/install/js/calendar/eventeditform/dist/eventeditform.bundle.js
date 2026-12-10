@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, calendar_controls, calendar_entry, calendar_planner, calendar_roomsmanager, calendar_sectionmanager, calendar_util, main_core, main_date, main_core_events, ui_entitySelector) {
+(function (exports, calendar_controls, calendar_entry, calendar_planner, calendar_roomsmanager, calendar_sectionmanager, calendar_util, main_core, main_date, main_core_events, ui_entitySelector, ui_system_alert) {
 	'use strict';
 
 	class SliderDateTimeControl extends calendar_controls.DateTimeControl {
@@ -1008,6 +1008,7 @@ this.BX = this.BX || {};
 						this.preSelectedCategory = preSelectedCategoryId ? ['event-category', preSelectedCategoryId] : null;
 					}
 					this.timezoneHint = params.timezoneHint;
+					this.guestLinkAvailable = Boolean(params.guestLinkAvailable);
 					promise.fulfill(html);
 				}
 			}, response => {
@@ -1613,6 +1614,7 @@ this.BX = this.BX || {};
 				displayTimezone: projection.displayTimezone,
 				utc: useUtcControl
 			};
+			this.updateGuestLinkHint();
 		}
 		initCategoryControl() {
 			this.DOM.categorySelectorWrap = this.DOM.content.querySelector('.calendar-category-selector-wrap');
@@ -3126,9 +3128,29 @@ this.BX = this.BX || {};
 			const sectionObj = this.sections.find(section => parseInt(section.OWNER_ID, 10) === this.ownerId && section.CAL_TYPE === this.type);
 			return sectionObj && parseInt(sectionObj.ID, 10);
 		}
+		updateGuestLinkHint() {
+			if (!this.guestLinkAvailable || !this.isCreateForm()) {
+				if (this.DOM.guestLinkHint) {
+					main_core.Dom.remove(this.DOM.guestLinkHint);
+					this.DOM.guestLinkHint = null;
+				}
+				return;
+			}
+			if (!this.DOM.guestLinkHint) {
+				this.DOM.guestLinkHint = new ui_system_alert.Alert({
+					design: ui_system_alert.AlertDesign.tinted,
+					content: main_core.Loc.getMessage('EC_GUEST_LINK_HINT')
+				}).render();
+				main_core.Dom.addClass(this.DOM.guestLinkHint, 'calendar-edit-form-guest-link-hint');
+				main_core.Dom.attr(this.DOM.guestLinkHint, 'data-testid', 'calendar-event-guest-link-edit-hint');
+				if (this.DOM.formWrap) {
+					main_core.Dom.insertBefore(this.DOM.guestLinkHint, this.DOM.formWrap);
+				}
+			}
+		}
 	}
 
 	exports.EventEditForm = EventEditForm;
 
-})(this.BX.Calendar = this.BX.Calendar || {}, BX.Calendar.Controls, BX.Calendar, BX.Calendar, BX.Calendar, BX.Calendar, BX.Calendar, BX, BX.Main, BX.Event, BX.UI.EntitySelector);
+})(this.BX.Calendar = this.BX.Calendar || {}, BX.Calendar.Controls, BX.Calendar, BX.Calendar, BX.Calendar, BX.Calendar, BX.Calendar, BX, BX.Main, BX.Event, BX.UI.EntitySelector, BX.UI.System.Alert);
 //# sourceMappingURL=eventeditform.bundle.js.map

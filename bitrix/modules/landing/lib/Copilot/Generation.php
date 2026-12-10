@@ -6,8 +6,10 @@ namespace Bitrix\Landing\Copilot;
 
 use Bitrix\Landing;
 use Bitrix\Landing\Agent;
+use Bitrix\Landing\Copilot\Generation\GenerationAbortedException;
 use Bitrix\Landing\Copilot\Generation\GenerationException;
 use Bitrix\Landing\Copilot\Generation\GenerationTimeSliceException;
+use Bitrix\Landing\Copilot\Generation\Scenario\BaseScenario;
 use Bitrix\Landing\Copilot\Generation\Scenario\CreateAiSite;
 use Bitrix\Landing\Copilot\Generation\Scenario\IScenario;
 use Bitrix\Landing\Copilot\Generation\Scenario\Scenarist;
@@ -21,6 +23,7 @@ use Bitrix\Landing\Copilot\Services\GenerationErrorStatusMapper;
 use Bitrix\Landing\Metrika;
 use Bitrix\Main\Application;
 use Bitrix\Main\ArgumentException;
+use Bitrix\Main\DB\SqlExpression;
 use Bitrix\Main\ORM\Query\Query;
 use Bitrix\Main\ORM\Query\Filter;
 use Bitrix\Main\Type\DateTime;
@@ -44,6 +47,7 @@ class Generation
 	private const EVENT_GENERATION_FINISH = 'onGenerationFinish';
 
 	private const DATA_METRIKA_KEY = 'metrikaFields';
+	private const DATA_AGENT_HANDOFF_KEY = 'fromAgentHandoff';
 	private const DATA_LAST_ERROR_KEY = 'lastError';
 	private const DATA_LAST_ERROR_CODE_KEY = 'lastErrorCode';
 	private const DATA_LAST_FAILURE_KIND_KEY = 'lastFailureKind';
@@ -73,6 +77,8 @@ class Generation
 	private Timer $timer;
 	private ?Generation\Event $event = null;
 	private bool $generationCreateEventSent = false;
+	private bool $companyQuotaErrorPersisted = false;
+	private bool $cancellationRequested = false;
 	private ?Metrika\FieldsDto $metrikaFields = null;
 	private Metrika\MetrikaProviderParamService $metrikaProviderParamService;
 
@@ -238,6 +244,16 @@ class Generation
 		}
 
 		$this->data[$key] = $data;
+	}
+
+	public function markFromAgentHandoff(): void
+	{
+		$this->setData(self::DATA_AGENT_HANDOFF_KEY, true);
+	}
+
+	public function isFromAgentHandoff(): bool
+	{
+		return $this->getData(self::DATA_AGENT_HANDOFF_KEY) === true;
 	}
 
 	/**
@@ -417,7 +433,14 @@ class Generation
 				->where('ID', '=', $generationId)
 		;
 
-		return $this->initExists($filter, $withHtmlBlocks);
+		if (!$this->initExists($filter, $withHtmlBlocks))
+		{
+			return false;
+		}
+
+		FirstSiteGenerationService::setCurrentGenerationId($generationId, $this->scenario::class);
+
+		return true;
 	}
 
 	/**
@@ -492,7 +515,7 @@ class Generation
 			// initScenarist() gives up on it. The predicate keeps the answer of this method equal to the
 			// answer of initById() without reading the heavy fields of the generation
 			->whereNotNull('SITE_DATA')
-			->setSelect(['ID', 'SCENARIO', 'CREATED_BY_ID', 'DATE_FINISHED'])
+			->setSelect(['ID', 'SCENARIO', 'CREATED_BY_ID', 'DATE_FINISHED', 'COMPANY_QUOTA_REFUSED'])
 			->setLimit(1)
 			->fetch()
 		;
@@ -507,7 +530,8 @@ class Generation
 			scenarioClass: $generation['SCENARIO'],
 			authorId: (int)$generation['CREATED_BY_ID'],
 			isFinished: ($generation['DATE_FINISHED'] ?? null) instanceof DateTime,
-			hasError: self::hasErroredStep((int)$generation['ID']),
+			hasError: in_array($generation['COMPANY_QUOTA_REFUSED'], [true, 'Y'], true)
+				|| self::hasErroredStep((int)$generation['ID']),
 		);
 	}
 
@@ -545,7 +569,7 @@ class Generation
 	 */
 	private function initExists(Filter\ConditionTree $filter, bool $withHtmlBlocks = true): bool
 	{
-		$select = ['ID', 'SCENARIO', 'STEP', 'SITE_DATA', 'DATA', 'CREATED_BY_ID', 'DATE_FINISHED'];
+		$select = ['ID', 'SCENARIO', 'STEP', 'SITE_DATA', 'DATA', 'CREATED_BY_ID', 'DATE_FINISHED', 'COMPANY_QUOTA_REFUSED'];
 		if ($withHtmlBlocks)
 		{
 			$select[] = 'HTML_BLOCKS';
@@ -565,6 +589,8 @@ class Generation
 		$this->id = (int)$generation['ID'];
 		$this->authorId = (int)$generation['CREATED_BY_ID'];
 		$this->generationCreateEventSent = true;
+		$this->cancellationRequested = false;
+		unset($this->scenarist);
 
 		$dateFinished = $generation['DATE_FINISHED'] ?? null;
 		$this->dateFinished = $dateFinished instanceof DateTime ? $dateFinished : null;
@@ -588,13 +614,8 @@ class Generation
 			$this->siteData = Data\Site::fromArray($generation['SITE_DATA']);
 		}
 
-		if (
-			is_array($generation['DATA'])
-			&& !empty($generation['DATA'])
-		)
-		{
-			$this->data = $generation['DATA'];
-		}
+		$this->data = is_array($generation['DATA']) ? $generation['DATA'] : null;
+		$this->companyQuotaErrorPersisted = in_array($generation['COMPANY_QUOTA_REFUSED'], [true, 'Y'], true);
 
 		$this->htmlBlocksLoaded = $withHtmlBlocks;
 		$storedHtmlBlocks = $withHtmlBlocks ? ($generation['HTML_BLOCKS'] ?? null) : null;
@@ -615,6 +636,16 @@ class Generation
 	 */
 	public function execute(): bool
 	{
+		if ($this->companyQuotaErrorPersisted || $this->getCompanyQuotaError() !== null)
+		{
+			if (!$this->companyQuotaErrorPersisted)
+			{
+				$this->recoverCompanyQuotaRefusal($this->getCompanyQuotaError());
+			}
+
+			return false;
+		}
+
 		if (!$this->prepareExecution())
 		{
 			return false;
@@ -633,7 +664,10 @@ class Generation
 			return false;
 		}
 
-		FirstSiteGenerationService::setCurrentGenerationId($this->id ?? null);
+		FirstSiteGenerationService::setCurrentGenerationId(
+			$this->id ?? null,
+			isset($this->scenario) ? $this->scenario::class : null,
+		);
 
 		return $this->isExecutable() && $this->initScenarist();
 	}
@@ -645,6 +679,11 @@ class Generation
 	{
 		return $this->runWithLock(function (): bool
 		{
+			if ($this->stopForCompanyQuotaRefusal())
+			{
+				return false;
+			}
+
 			$isSuccess = true;
 
 			try
@@ -660,6 +699,58 @@ class Generation
 		});
 	}
 
+	private function stopForCompanyQuotaRefusal(?array $pendingError = null): bool
+	{
+		$pendingError ??= $this->findPendingCompanyQuotaError();
+		if ($pendingError !== null)
+		{
+			if ($this->initById($this->id) && !$this->isFinishedPersisted() && !$this->companyQuotaErrorPersisted)
+			{
+				try
+				{
+					Generation\Error::fromArray($pendingError)->throwIfCompanyQuotaExceeded();
+				}
+				catch (GenerationException $exception)
+				{
+					$this->handleExecutionException($exception);
+				}
+			}
+
+			return true;
+		}
+
+		$row = GenerationsTable::query()
+			->setSelect(['DATA'])
+			->where('ID', $this->id)
+			->where('COMPANY_QUOTA_REFUSED', true)
+			->fetch()
+		;
+		if ($row)
+		{
+			$this->data = is_array($row['DATA']) ? $row['DATA'] : null;
+			$this->companyQuotaErrorPersisted = true;
+		}
+
+		return $row !== false;
+	}
+
+	private function findPendingCompanyQuotaError(): ?array
+	{
+		return $this->getCompanyQuotaError()
+			?? Generation\Request::findCompanyQuotaError($this->id)
+			?? Agent::getPendingCompanyQuotaRefusal($this->id)
+		;
+	}
+
+	private function throwIfCompanyQuotaRefused(): void
+	{
+		$error = $this->findPendingCompanyQuotaError();
+		if ($error !== null)
+		{
+			Generation\Error::fromArray($error)->throwIfCompanyQuotaExceeded();
+		}
+	}
+
 	/**
 	 * Run scenarist and finalize generation when all steps are completed.
 	 */
@@ -671,17 +762,40 @@ class Generation
 		$this->scenarist
 			->onStepChange(fn(int $newStep) => $this->step = $newStep)
 			->onSave(fn() => $this->save())
+			->withFinalizer($this->onFinish(...))
 			->execute()
 		;
 
-		if ($this->scenarist->isFinished())
+		if (!$this->scenarist->isFinished() && !$this->scenarist->isError())
 		{
-			$this->onFinish();
-		}
-		elseif (!$this->scenarist->isError())
-		{
+			// An abort of another process that landed after the last status write of the steps would be
+			// found by nobody: the agent set here would find an errored generation and nothing would end it
+			// - free its chat, record the cancel. The mark is read back once more before the run lets go.
+			if ($this->scenarist->isAbortedOutside())
+			{
+				throw new GenerationAbortedException();
+			}
+
 			$this->setAgent();
 		}
+	}
+
+	/**
+	 * Whether another process has aborted the generation - Generation::cancel() - while this run is
+	 * executing it. A step waiting between its requests asks this before every request it sends and
+	 * every answer it applies: an abort is adopted by the scenarist, and the step ends the run with
+	 * GenerationAbortedException instead of going on. See Scenarist::isAbortedOutside().
+	 *
+	 * @return bool True when a mark of an abort has just been found and adopted.
+	 */
+	public function isAbortedOutside(): bool
+	{
+		if (!$this->initScenarist())
+		{
+			return false;
+		}
+
+		return $this->scenarist->isAbortedOutside();
 	}
 
 	/**
@@ -696,7 +810,8 @@ class Generation
 	 */
 	private function handleExecutionException(\Throwable $e): bool
 	{
-		$keepsExecutor = $this->decideExecutorRetention($e);
+		$isCompanyQuotaError = $e instanceof GenerationException && isset($e->getParams()['companyQuotaError']);
+		$keepsExecutor = $isCompanyQuotaError || $this->decideExecutorRetention($e);
 
 		if ($e instanceof GenerationException)
 		{
@@ -705,19 +820,46 @@ class Generation
 				$this->rememberLastError($e);
 				$this->rememberLastErrorCode($e);
 				$this->rememberFailureKind(self::FAILURE_KIND_DOMAIN);
+				if ($isCompanyQuotaError)
+				{
+					if (!$this->save(false))
+					{
+						return false;
+					}
+					$this->companyQuotaErrorPersisted = true;
+				}
 				$this->sendMetrikaError($e);
 				// the scenario hook may mark the generation data (analytics idempotency across resumes),
 				// so the data is persisted after it, not before
 				$this->scenario->onGenerationError($this, $e);
-				$this->save(false);
+				if (!$keepsExecutor)
+				{
+					$this->notifyTerminalFailure($e);
+				}
+				if (!$isCompanyQuotaError)
+				{
+					$this->save(false);
+				}
+			}
+			catch (\Throwable $failure)
+			{
+				if (!$isCompanyQuotaError)
+				{
+					throw $failure;
+				}
 			}
 			finally
 			{
+				if ($isCompanyQuotaError && $this->companyQuotaErrorPersisted)
+				{
+					$this->notifyTerminalFailure($e);
+					$this->saveDataQuietly();
+				}
 				// The executor is returned after the state of the failure has been written and even when
 				// writing it has thrown: setAgent() is a write of its own, so putting it first would let
 				// its failure cost the run the whole record of what happened, while putting it outside
 				// the guard would let any of the writes above cost the generation its executor.
-				$this->finishDomainFailure($keepsExecutor);
+				$this->finishDomainFailure($isCompanyQuotaError ? !$this->companyQuotaErrorPersisted : $keepsExecutor);
 			}
 
 			return false;
@@ -728,6 +870,11 @@ class Generation
 		if (!($e instanceof GenerationTimeSliceException))
 		{
 			$this->rememberNonDomainFailure();
+		}
+
+		if (!$keepsExecutor)
+		{
+			$this->notifyTerminalFailure($e);
 		}
 
 		// Data a step has written - the applied operations of the change flow, the diagnostic reason of
@@ -756,6 +903,42 @@ class Generation
 		}
 
 		throw $e;
+	}
+
+	public function recoverCompanyQuotaRefusal(array $error): bool
+	{
+		if (!Generation\Error::fromArray($error)->isCompanyQuota())
+		{
+			return true;
+		}
+
+		return $this->runExclusively(fn(): bool => $this->stopForCompanyQuotaRefusal($error))
+			&& ($this->companyQuotaErrorPersisted || $this->isFinishedPersisted())
+		;
+	}
+
+	/**
+	 * Tells the scenario that the run has ended the generation for good. Only the failure branches that
+	 * drop the executor call it: before a failure the retry agent resumes, nothing is terminal yet.
+	 *
+	 * The hook may run before the failure is saved, so it is guarded: whatever it throws must not cost the run
+	 * the record of the failure, nor replace the exception that travels on.
+	 */
+	private function notifyTerminalFailure(\Throwable $e): void
+	{
+		if (!$this->scenario instanceof BaseScenario)
+		{
+			return;
+		}
+
+		try
+		{
+			$this->scenario->onTerminalFailure($this, $e);
+		}
+		catch (\Throwable)
+		{
+			// the record of the failure outweighs the hook
+		}
 	}
 
 	/**
@@ -817,7 +1000,11 @@ class Generation
 			return;
 		}
 
-		$this->getEvent()->send(self::EVENT_GENERATION_ERROR);
+		$quotaError = $this->getCompanyQuotaError();
+		$this->getEvent()->send(
+			self::EVENT_GENERATION_ERROR,
+			$quotaError === null ? null : ['error' => $quotaError],
+		);
 	}
 
 	/**
@@ -893,6 +1080,38 @@ class Generation
 	}
 
 	/**
+	 * Runs the operation under the execution lock of the generation without waiting for it.
+	 *
+	 * False, and nothing is run, while a run of the generation - its start or its retry agent - holds the
+	 * lock: the caller leaves its work to whoever comes later. Unlike the execution itself, a busy lock
+	 * schedules no agent.
+	 */
+	public function runExclusively(callable $operation): bool
+	{
+		if (!isset($this->id))
+		{
+			return false;
+		}
+
+		$connection = Application::getConnection();
+		if (!$connection->lock($this->getLockName()))
+		{
+			return false;
+		}
+
+		try
+		{
+			$operation();
+
+			return true;
+		}
+		finally
+		{
+			$connection->unlock($this->getLockName());
+		}
+	}
+
+	/**
 	 * Checks if the generation is executable (all required properties are set).
 	 *
 	 * @return bool
@@ -927,7 +1146,18 @@ class Generation
 	 */
 	protected function setAgent(): void
 	{
-		Agent::addUniqueAgent('executeGeneration', [$this->id], 60, 10);
+		Agent::addUniqueAgent('executeGeneration', $this->getAgentParameters(), 60, 10);
+	}
+
+	protected function getAgentParameters(): array
+	{
+		$params = [$this->id];
+		if ($this->getCompanyQuotaError() !== null && !$this->companyQuotaErrorPersisted)
+		{
+			$params[] = base64_encode(Json::encode($this->getCompanyQuotaError()));
+		}
+
+		return $params;
 	}
 
 	/**
@@ -952,8 +1182,7 @@ class Generation
 			return;
 		}
 
-		$this->scenarist->finish();
-		$this->onFinish();
+		$this->onFinish(fn () => $this->scenarist->finish());
 	}
 
 	/**
@@ -963,6 +1192,11 @@ class Generation
 	 */
 	public function isFinished(): bool
 	{
+		if ($this->companyQuotaErrorPersisted || $this->getCompanyQuotaError() !== null)
+		{
+			return false;
+		}
+
 		if ($this->dateFinished !== null)
 		{
 			return true;
@@ -988,35 +1222,109 @@ class Generation
 		return $this->dateFinished !== null;
 	}
 
+	/** Serialize the request write and the finish decision without waiting for an executing model step. */
+	public static function whileUnfinished(int $generationId, callable $operation): bool
+	{
+		$pool = Application::getInstance()->getConnectionPool();
+		$connection = Application::getConnection();
+		$connection->startTransaction();
+		$pool->useMasterOnly(true);
+		try
+		{
+			$row = $connection->query((new SqlExpression(
+				'SELECT ID FROM ?# WHERE ID = ?i AND DATE_FINISHED IS NULL AND COMPANY_QUOTA_REFUSED = ?s FOR UPDATE',
+				GenerationsTable::getTableName(),
+				$generationId,
+				'N',
+			))->compile())->fetch();
+			$unfinished = $row !== false;
+			if ($unfinished)
+			{
+				$operation();
+			}
+			$connection->commitTransaction();
+
+			return $unfinished;
+		}
+		catch (\Throwable $e)
+		{
+			$connection->rollbackTransaction();
+			throw $e;
+		}
+		finally
+		{
+			$pool->useMasterOnly(false);
+		}
+	}
+
 	/**
 	 * Handles actions to perform when the generation is finished.
 	 *
 	 * @return void
 	 */
-	private function onFinish(): void
+	private function onFinish(callable $finish): void
 	{
-		$this->persistDateFinished();
-		$this->getEvent()->send(self::EVENT_GENERATION_FINISH);
+		$dateFinished = new DateTime();
+		$completed = self::whileUnfinished($this->id, function () use ($finish, $dateFinished): void {
+			$this->throwIfCompanyQuotaRefused();
+			$result = GenerationsTable::update($this->id, ['DATE_FINISHED' => $dateFinished]);
+			if (!$result->isSuccess())
+			{
+				throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
+			}
+
+			// The finish hooks still see the previous state. Their failure rolls back the new date.
+			$finish();
+		});
+		if ($completed)
+		{
+			$this->dateFinished = $dateFinished;
+			$this->getEvent()->send(self::EVENT_GENERATION_FINISH);
+		}
 	}
 
 	/**
-	 * Persists the finish mark once; repeated calls keep the first value.
+	 * Cancels an unfinished generation: the first pending step is marked as an error
+	 * and the retry agent is removed, so nothing resumes the run. Idempotent - false
+	 * when there is nothing to cancel (the generation is finished).
 	 *
-	 * @return void
+	 * @return bool
 	 */
-	private function persistDateFinished(): void
+	public function cancel(): bool
 	{
-		if ($this->dateFinished !== null || !isset($this->id))
+		if (!$this->initScenarist() || $this->isFinished())
 		{
-			return;
+			return false;
+		}
+		$error = Agent::getPendingCompanyQuotaRefusal($this->id)
+			?? Generation\Request::findCompanyQuotaError($this->id);
+		if ($error !== null)
+		{
+			Agent::addUniqueAgent('executeGeneration', [$this->id, base64_encode(Json::encode($error))], 60, 10);
+			$this->recoverCompanyQuotaRefusal($error);
+
+			return false;
 		}
 
-		$dateFinished = new DateTime();
-		$result = GenerationsTable::update($this->id, ['DATE_FINISHED' => $dateFinished]);
-		if ($result->isSuccess())
+		if (!$this->scenarist->abort())
 		{
-			$this->dateFinished = $dateFinished;
+			return false;
 		}
+
+		$this->deleteAgent();
+
+		return true;
+	}
+
+	/**
+	 * Records a cancel as the failure of the run: no refusal of the domain, whatever step the abort
+	 * marked - a cancel on the moderation step must not read as a refused topic. The caller persists
+	 * the data.
+	 */
+	public function rememberCancellation(): void
+	{
+		$this->rememberNonDomainFailure();
+		$this->cancellationRequested = true;
 	}
 
 	/**
@@ -1026,7 +1334,7 @@ class Generation
 	 */
 	public function isError(): bool
 	{
-		if (!$this->initScenarist())
+		if ($this->companyQuotaErrorPersisted || $this->getCompanyQuotaError() !== null || !$this->initScenarist())
 		{
 			return true;
 		}
@@ -1056,6 +1364,16 @@ class Generation
 	 */
 	public function isErrorPersisted(): bool
 	{
+		if ($this->companyQuotaErrorPersisted)
+		{
+			return true;
+		}
+
+		if ($this->getCompanyQuotaError() !== null)
+		{
+			return $this->companyQuotaErrorPersisted;
+		}
+
 		if ($this->isErrorMarkWriteGivenUp())
 		{
 			return true;
@@ -1076,6 +1394,11 @@ class Generation
 	 */
 	public function clearErrors(): self
 	{
+		if ($this->getCompanyQuotaError() !== null)
+		{
+			return $this;
+		}
+
 		if ($this->initScenarist())
 		{
 			$this->scenarist->clearErrors();
@@ -1084,12 +1407,20 @@ class Generation
 		$this->deleteData(self::DATA_LAST_ERROR_CODE_KEY);
 		$this->deleteData(self::DATA_LAST_FAILURE_KIND_KEY);
 		$this->deleteData(self::DATA_ERROR_MARK_ATTEMPTS_KEY);
+		$this->cancellationRequested = false;
 		if (isset($this->id))
 		{
 			$this->save(false);
 		}
 
 		return $this;
+	}
+
+	public function getCompanyQuotaError(): ?array
+	{
+		$error = $this->getData(self::DATA_LAST_ERROR_KEY)['companyQuotaError'] ?? null;
+
+		return is_array($error) ? $error : null;
 	}
 
 	private function rememberLastError(GenerationException $exception): void
@@ -1109,12 +1440,19 @@ class Generation
 			return;
 		}
 
-		$this->setData(self::DATA_LAST_ERROR_KEY, [
+		$error = [
 			'type' => 'limit',
 			'text' => $errorText,
 			'sliderCode' => $this->extractFeaturePromoterSliderCode($errorText),
 			'metrikaStatus' => $this->normalizeMetrikaStatus($exception->getParams()['metrikaStatus'] ?? null),
-		]);
+		];
+		$companyQuotaError = $exception->getParams()['companyQuotaError'] ?? null;
+		if ($companyQuotaError !== null)
+		{
+			$error['companyQuotaError'] = $companyQuotaError;
+			$error['sliderCode'] = $companyQuotaError['customData']['sliderCode'] ?? null;
+		}
+		$this->setData(self::DATA_LAST_ERROR_KEY, $error);
 	}
 
 	private function clearLastError(): void
@@ -1286,6 +1624,11 @@ class Generation
 	 */
 	protected function save(bool $sendCreateEvent = true): bool
 	{
+		if ($this->cancellationRequested)
+		{
+			return $this->saveCancellationState();
+		}
+
 		if (!isset(
 			$this->scenario,
 			$this->siteData,
@@ -1308,6 +1651,7 @@ class Generation
 
 		$fields = [
 			'SCENARIO' => $this->scenario::class,
+			'COMPANY_QUOTA_REFUSED' => $this->getCompanyQuotaError() !== null,
 			'STEP' => $this->step ?? null,
 			'SITE_ID' => $this->siteData->getSiteId(),
 			'SITE_DATA' => $siteData,
@@ -1326,6 +1670,7 @@ class Generation
 			$res = GenerationsTable::update($this->id, $fields);
 			if ($res->isSuccess())
 			{
+				$this->companyQuotaErrorPersisted = $fields['COMPANY_QUOTA_REFUSED'];
 				return true;
 			}
 		}
@@ -1335,6 +1680,7 @@ class Generation
 			if ($res->isSuccess())
 			{
 				$this->id = $res->getId();
+				$this->companyQuotaErrorPersisted = $fields['COMPANY_QUOTA_REFUSED'];
 				if ($sendCreateEvent)
 				{
 					$this->sendGenerationCreateEvent();
@@ -1345,6 +1691,33 @@ class Generation
 		}
 
 		return false;
+	}
+
+	private function saveCancellationState(): bool
+	{
+		if (!isset($this->id))
+		{
+			return false;
+		}
+
+		$connection = Application::getConnection();
+		[$update] = $connection->getSqlHelper()->prepareUpdate(
+			GenerationsTable::getTableName(),
+			['DATA' => serialize($this->getData())],
+		);
+		$connection->queryExecute((new SqlExpression(
+			'UPDATE ?# SET ' . $update . ' WHERE ID = ?i AND COMPANY_QUOTA_REFUSED = ?s AND DATE_FINISHED IS NULL',
+			GenerationsTable::getTableName(),
+			$this->id,
+			'N',
+		))->compile());
+		$saved = $connection->getAffectedRowsCount() === 1;
+		if ($saved)
+		{
+			GenerationsTable::cleanCache();
+		}
+
+		return $saved;
 	}
 
 	private function shouldStoreLeanSiteData(): bool

@@ -281,10 +281,10 @@ this.BX = this.BX || {};
 		#copyLinkButton;
 		#fullscreenButton;
 		#titleEditor;
+		#airButtons;
+		#airResizeFrame;
 		static TitleEditor = TitleEditor;
 		static Star = ToolbarStar;
-
-		// eslint-disable-next-line sonarjs/cognitive-complexity
 		constructor(options = {}) {
 			super(options);
 			this.setEventNamespace('BX.UI.Toolbar');
@@ -316,30 +316,28 @@ this.BX = this.BX || {};
 			}
 			this.buttons = Object.create(null);
 			this.buttonIds = main_core.Type.isArray(options.buttonIds) ? options.buttonIds : [];
-			if (this.buttonIds.length > 0) {
-				this.buttonIds.forEach(buttonId => {
-					const button = ui_buttons.ButtonManager.createByUniqId(buttonId);
-					if (button) {
-						const container = button.getContainer();
-						container.originalWidth = container.offsetWidth;
-						if (!button.getIcon() && !main_core.Type.isStringFilled(button.getDataSet().toolbarCollapsedIcon)) {
-							if (button.getColor() === ui_buttons.ButtonColor.PRIMARY) {
-								button.setDataSet({
-									toolbarCollapsedIcon: ui_buttons.ButtonIcon.ADD
-								});
-							} else {
-								console.warn(`BX.UI.Toolbar: the button "${button.getText()}" doesn't have an icon for collapsed mode. ` + 'Use the "data-toolbar-collapsed-icon" attribute.');
-							}
-						}
-						this.buttons[buttonId] = button;
-					} else {
-						console.warn(`BX.UI.Toolbar: the button "${buttonId}" wasn't initialized.`);
-					}
-				});
-			}
+			this.#airButtons = new Map();
+			this.#airResizeFrame = null;
+			this.buttonIds.forEach(buttonId => this.#registerButton(buttonId));
 			this.windowWidth = document.body.offsetWidth;
 			this.reduceItemsWidth();
 			main_core.bind(window, 'resize', () => {
+				if (main_core.Dom.hasClass(this.toolbarContainer, '--air')) {
+					if (this.#airResizeFrame === null) {
+						this.#airResizeFrame = requestAnimationFrame(() => {
+							this.#airResizeFrame = null;
+							if (!this.toolbarContainer.isConnected) {
+								return;
+							}
+							if (this.isWindowIncreased()) {
+								this.increaseItemsWidth();
+							} else {
+								this.reduceItemsWidth();
+							}
+						});
+					}
+					return;
+				}
 				if (this.isWindowIncreased()) {
 					this.increaseItemsWidth();
 				} else {
@@ -350,6 +348,47 @@ this.BX = this.BX || {};
 				this.#titleEditor = this.#initTitleEditor(options.titleEditor);
 			}
 			BX.UI.Hint.init(this.getContainer());
+		}
+		#registerButton(buttonId) {
+			const originalNode = [...this.toolbarContainer.querySelectorAll('[data-btn-uniqid]')].find(node => node.dataset.btnUniqid === buttonId);
+			const initiallyCollapsed = originalNode ? main_core.Dom.hasClass(originalNode, ui_buttons.ButtonStyle.COLLAPSED) : false;
+			const initialModernIcon = originalNode ? main_core.Dom.hasClass(originalNode, '--with-icon') : false;
+			const initialIconMarkup = originalNode?.querySelector('.ui-icon-set')?.outerHTML ?? null;
+			const button = ui_buttons.ButtonManager.createByUniqId(buttonId);
+			if (!button) {
+				console.warn(`BX.UI.Toolbar: the button "${buttonId}" wasn't initialized.`);
+				return;
+			}
+			const container = button.getContainer();
+			if (main_core.Dom.hasClass(this.toolbarContainer, '--air')) {
+				if (initiallyCollapsed && !button.isCollapsed()) {
+					button.setCollapsed(true);
+				}
+				if (initialModernIcon && container.querySelector('.ui-icon-set')?.outerHTML === initialIconMarkup) {
+					main_core.Dom.addClass(container, '--with-icon');
+				}
+			}
+			container.originalWidth = container.offsetWidth;
+			if (!button.getIcon() && !main_core.Type.isStringFilled(button.getDataSet().toolbarCollapsedIcon)) {
+				if (button.getColor() === ui_buttons.ButtonColor.PRIMARY) {
+					button.setDataSet({
+						toolbarCollapsedIcon: ui_buttons.ButtonIcon.ADD
+					});
+				} else {
+					console.warn(`BX.UI.Toolbar: the button "${button.getText()}" doesn't have an icon for collapsed mode. ` + 'Use the "data-toolbar-collapsed-icon" attribute.');
+				}
+			}
+			this.buttons[buttonId] = button;
+			this.#airButtons.set(buttonId, {
+				button,
+				initiallyCollapsed,
+				initialIcon: button.getIcon(),
+				initialIconMarkup,
+				initialModernIcon,
+				addedIcon: null,
+				iconBeforeAdded: null,
+				owned: false
+			});
 		}
 		getButtons() {
 			return this.buttons;
@@ -373,43 +412,196 @@ this.BX = this.BX || {};
 			return this.toolbarContainer.scrollWidth;
 		}
 		reduceItemsWidth() {
-			if (this.getInnerTotalWidth() <= this.getContainerSize()) {
-				return;
+			const air = main_core.Dom.hasClass(this.toolbarContainer, '--air');
+			if (this.getInnerTotalWidth() > this.getContainerSize()) {
+				const buttons = Object.values(this.getButtons()).reverse();
+				for (const button of buttons) {
+					if (!button.getIcon() && !main_core.Type.isStringFilled(button.getDataSet()?.toolbarCollapsedIcon)) {
+						continue;
+					}
+					if (button.isCollapsed()) {
+						continue;
+					}
+					if (air) {
+						this.#collapseAirButton(this.#airButtons.get(button.getContainer().dataset.btnUniqid));
+					} else {
+						button.setCollapsed(true);
+						if (!button.getIcon()) {
+							button.setIcon(button.getDataSet().toolbarCollapsedIcon);
+						}
+					}
+					if (this.getInnerTotalWidth() <= this.getContainerSize()) {
+						break;
+					}
+				}
 			}
-			const buttons = Object.values(this.getButtons()).reverse();
-			for (const button of buttons) {
-				if (!button.getIcon() && !main_core.Type.isStringFilled(button.getDataSet()?.toolbarCollapsedIcon)) {
-					continue;
-				}
-				if (button.isCollapsed()) {
-					continue;
-				}
-				button.setCollapsed(true);
-				if (!button.getIcon()) {
-					button.setIcon(button.getDataSet().toolbarCollapsedIcon);
-				}
-				if (this.getInnerTotalWidth() <= this.getContainerSize()) {
-					return;
-				}
+			if (air) {
+				this.#updateAirButtons();
 			}
 		}
 		increaseItemsWidth() {
+			const air = main_core.Dom.hasClass(this.toolbarContainer, '--air');
 			const buttons = Object.values(this.getButtons());
 			for (const button of buttons) {
 				const item = button.getContainer();
-				if (!button.isCollapsed()) {
+				const state = air ? this.#airButtons.get(item.dataset.btnUniqid) : null;
+				if (!button.isCollapsed() || state?.initiallyCollapsed) {
 					continue;
 				}
 				const newInnerWidth = this.titleMinWidth + this.filterMinWidth + (this.afterTitleButtons?.offsetWidth || 0) + (this.filterButtons?.offsetWidth || 0) + (this.rightButtons?.offsetWidth || 0) + (item.originalWidth - item.offsetWidth);
 				if (newInnerWidth > this.getContainerSize()) {
 					break;
 				}
-				button.setCollapsed(false);
-				if (button.getIcon() === button.getDataSet().toolbarCollapsedIcon) {
-					const icon = main_core.Type.isStringFilled(button.options.icon) ? button.options.icon : null;
-					button.setIcon(icon);
+				if (air) {
+					this.#expandAirButton(state);
+				} else {
+					button.setCollapsed(false);
+					if (button.getIcon() === button.getDataSet().toolbarCollapsedIcon) {
+						const icon = main_core.Type.isStringFilled(button.options.icon) ? button.options.icon : null;
+						button.setIcon(icon);
+					}
 				}
 			}
+			if (air) {
+				this.#updateAirButtons();
+			}
+		}
+		#updateAirButtons() {
+			const root = this.toolbarContainer;
+			if (root.getClientRects().length === 0 || root.getBoundingClientRect().width === 0) {
+				return;
+			}
+			const multipleRows = [root, this.afterTitleButtons, this.filterButtons, this.rightButtons].some(node => this.#countAirRows(node) > 1);
+			if (!multipleRows) {
+				return;
+			}
+			const snapshots = [...this.#airButtons.values()].filter(({
+				button,
+				initiallyCollapsed,
+				owned
+			}) => owned && !initiallyCollapsed && button.isCollapsed() && !button.isInputType() && main_core.Type.isStringFilled(button.getText()) && this.#isAirVisible(button.getContainer())).map(state => ({
+				state,
+				collapsed: state.button.isCollapsed(),
+				icon: state.button.getIcon(),
+				className: state.button.getContainer().className,
+				owned: state.owned,
+				addedIcon: state.addedIcon,
+				iconBeforeAdded: state.iconBeforeAdded
+			}));
+			if (snapshots.length === 0) {
+				return;
+			}
+			const candidates = snapshots.map(({
+				state
+			}) => state);
+			for (const state of candidates) {
+				this.#expandAirButton(state);
+			}
+			if (this.#areAirButtonsWithinToolbar(candidates)) {
+				return;
+			}
+			for (const snapshot of snapshots) {
+				this.#restoreAirSnapshot(snapshot);
+			}
+		}
+		#expandAirButton(state) {
+			const current = state;
+			current.button.setCollapsed(false);
+			this.#restoreAirIcon(current);
+			current.owned = false;
+			current.addedIcon = null;
+			current.iconBeforeAdded = null;
+		}
+		#restoreAirSnapshot(snapshot) {
+			const {
+				state,
+				collapsed,
+				icon,
+				className,
+				owned,
+				addedIcon,
+				iconBeforeAdded
+			} = snapshot;
+			state.button.setCollapsed(collapsed);
+			if (state.button.getIcon() !== icon) {
+				state.button.setIcon(icon);
+			}
+			main_core.Dom.attr(state.button.getContainer(), 'class', className);
+			state.owned = owned;
+			state.addedIcon = addedIcon;
+			state.iconBeforeAdded = iconBeforeAdded;
+		}
+		#areAirButtonsWithinToolbar(states) {
+			const root = this.toolbarContainer.getBoundingClientRect();
+			let withinToolbar = true;
+			for (const {
+				button
+			} of states) {
+				const rect = button.getContainer().getBoundingClientRect();
+				if (rect.left < root.left || rect.right > root.right) {
+					withinToolbar = false;
+				}
+			}
+			return withinToolbar;
+		}
+		#collapseAirButton(state) {
+			const current = state;
+			const {
+				button,
+				addedIcon
+			} = current;
+			if (addedIcon && (button.getIcon() !== addedIcon || button.getContainer().querySelector('.ui-icon-set'))) {
+				current.addedIcon = null;
+				current.iconBeforeAdded = null;
+			}
+			if (!button.isCollapsed()) {
+				button.setCollapsed(true);
+				current.owned = true;
+			}
+			if (!button.getIcon() && !button.getContainer().querySelector('.ui-icon-set')) {
+				const collapsedIcon = button.getDataSet()?.toolbarCollapsedIcon;
+				if (main_core.Type.isStringFilled(collapsedIcon)) {
+					current.iconBeforeAdded = button.getIcon();
+					button.setIcon(collapsedIcon);
+					current.addedIcon = collapsedIcon;
+				}
+			}
+		}
+		#restoreAirIcon(state) {
+			if (state.addedIcon && state.button.getIcon() === state.addedIcon && !state.button.getContainer().querySelector('.ui-icon-set')) {
+				state.button.setIcon(state.iconBeforeAdded);
+			} else if (state.initialModernIcon && state.button.getIcon() === state.initialIcon) {
+				const node = state.button.getContainer();
+				if (node.querySelector('.ui-icon-set')?.outerHTML === state.initialIconMarkup) {
+					main_core.Dom.addClass(node, '--with-icon');
+				}
+			}
+		}
+		#isAirVisible(node) {
+			return node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
+		}
+		#countAirRows(container) {
+			if (!container) {
+				return 0;
+			}
+			const intervals = [...container.children].filter(node => this.#isAirVisible(node)).map(node => node.getBoundingClientRect()).filter(rect => rect.bottom > rect.top).sort((a, b) => a.top - b.top);
+			const rows = [];
+			for (const rect of intervals) {
+				const row = rows.find(({
+					top,
+					bottom
+				}) => Math.min(bottom, rect.bottom) > Math.max(top, rect.top));
+				if (row) {
+					row.top = Math.max(row.top, rect.top);
+					row.bottom = Math.min(row.bottom, rect.bottom);
+				} else {
+					rows.push({
+						top: rect.top,
+						bottom: rect.bottom
+					});
+				}
+			}
+			return rows.length;
 		}
 		setTitle(title) {
 			if (!this.titleContainer) {

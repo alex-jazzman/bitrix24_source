@@ -9,9 +9,10 @@ return [
 	'css' => 'dist/result.bundle.css',
 	'js' => 'dist/result.bundle.js',
 	'rel' => [
-		'main.core',
 		'bizproc.types',
+		'main.core',
 		'ui.hint',
+		'ui.system.typography',
 	],
 	'skip_core' => false,
 ];

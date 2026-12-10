@@ -1,0 +1,29 @@
+.sign-hand-out-result {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.sign-hand-out-result__summary {
+	height: var(--ui-size-6xl);
+	margin: 0;
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-md);
+}
+
+.sign-hand-out-result__summary_content {
+	width: 100%;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.sign-hand-out-result__summary_title,
+.sign-hand-out-result__summary_details {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sign-hand-out-result-bulk-action-panel {
+	height: var(--ui-size-6xl);
+}

@@ -18,6 +18,7 @@ return array(
 		'bitrix:catalog.smart.filter' => array(
 			'type' => 'component',
 			'extra' => array(
+				'showIf' => 'showFilter',
 				'editable' => array(),
 			),
 		),

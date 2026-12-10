@@ -2,6 +2,8 @@
  * @module im/messenger/lib/plan-limit
  */
 jn.define('im/messenger/lib/plan-limit', (require, exports, module) => {
+	const { Type } = require('type');
+	const { requireLazy } = require('require-lazy');
 	const { Loc } = require('im/messenger/loc');
 	const { AnalyticsEvent } = require('analytics');
 	const { getFeatureRestriction, tariffPlanRestrictionsReady } = require('tariff-plan-restriction');
@@ -29,6 +31,30 @@ jn.define('im/messenger/lib/plan-limit', (require, exports, module) => {
 		catch (error)
 		{
 			Logger.error(`${this.constructor.name}.openPlanLimitsWidget catch:`, error);
+		}
+	}
+
+	async function openDiskQuotaPlanLimitsWidget(infoHelperCode, analytics)
+	{
+		if (!Type.isStringFilled(infoHelperCode))
+		{
+			return false;
+		}
+
+		try
+		{
+			const { PlanRestriction } = await requireLazy('layout/ui/plan-restriction');
+			const title = Loc.getMessage('IMMOBILE_ELEMENT_DIALOG_MESSAGE_UPLOAD_LIMIT_BANNER_TITLE');
+			PlanRestriction.open({ title, featureId: infoHelperCode });
+			sendAnalyticsOpenPlanLimitWidget(analytics);
+
+			return true;
+		}
+		catch (error)
+		{
+			Logger.error('openDiskQuotaPlanLimitsWidget catch:', error);
+
+			return false;
 		}
 	}
 
@@ -101,6 +127,7 @@ jn.define('im/messenger/lib/plan-limit', (require, exports, module) => {
 
 	module.exports = {
 		openPlanLimitsWidget,
+		openDiskQuotaPlanLimitsWidget,
 		openPlanLimitsWidgetByError,
 		isProjectsGroupsRestricted,
 		showProjectsGroupsRestrictionIfNeeded,

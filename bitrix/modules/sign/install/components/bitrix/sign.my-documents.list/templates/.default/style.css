@@ -82,6 +82,11 @@
 	font-size: 13px;
 }
 
+.sign-grid-view-link {
+	display: block;
+	width: fit-content;
+}
+
 .sign-grid-download-link:hover {
 	border-bottom: 1px solid var(--ui-color-link-primary-base);
 	text-decoration: none;
@@ -157,10 +162,35 @@
 	font-weight: 700;
 }
 
+/* The cancellation reason is written by a person and stays in their own case and weight,
+   unlike the status word it follows. */
+.sign-grid-action-status-reason {
+	text-transform: none;
+	font-weight: 400;
+}
+
 .sign-grid-action-date {
 	color: #525C69;
 	font-size: 12px;
 	font-weight: 400;
+}
+
+.main-grid-cell:has(.sign-grid-action-handed-out),
+.main-grid-cell:has(.sign-grid-action-handed-out):hover {
+	background-color: var(--ui-color-bg-content-secondary) !important;
+}
+
+.sign-grid-action-handed-out {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+}
+
+.sign-grid-action-handed-out-text {
+	color: var(--ui-color-base-2);
+	font-weight: 600;
+	text-transform: uppercase;
 }
 
 .sign-counter .ui-counter-panel__item-head {

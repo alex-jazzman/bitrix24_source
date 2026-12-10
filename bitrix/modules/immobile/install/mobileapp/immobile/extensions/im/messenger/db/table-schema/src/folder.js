@@ -22,10 +22,19 @@ jn.define('im/messenger/db/table-schema/src/folder', (require, exports, module) 
 			.configureDefaultValue(FieldDefaultValue.emptyText);
 		static sort = new IntegerField('sort')
 			.configureDefaultValue(FieldDefaultValue.zeroInteger);
-		static visible = new BooleanField('visible')
-			.configureDefaultValue(FieldDefaultValue.trueBoolean);
 		static recentSection = new StringField('recentSection');
 		static description = new StringField('description');
+		// The default is the JS literal, not FieldDefaultValue.falseBoolean: the value is put
+		// through the field serializer for both the DDL and a missing INSERT key, and the
+		// non-empty string '0' serializes back to '1'.
+		static hiddenBySystem = new BooleanField('hiddenBySystem')
+			.configureDefaultValue(false);
+		static hiddenByUser = new BooleanField('hiddenByUser')
+			.configureDefaultValue(false);
+		// The notification rule of the folder. The default is the same JS literal and for the same
+		// reason as the two flags above: a folder of a base written before the column sounds.
+		static isMuted = new BooleanField('isMuted')
+			.configureDefaultValue(false);
 
 		static getTableName()
 		{
@@ -42,9 +51,11 @@ jn.define('im/messenger/db/table-schema/src/folder', (require, exports, module) 
 				this.code,
 				this.title,
 				this.sort,
-				this.visible,
 				this.recentSection,
 				this.description,
+				this.hiddenBySystem,
+				this.hiddenByUser,
+				this.isMuted,
 			];
 		}
 

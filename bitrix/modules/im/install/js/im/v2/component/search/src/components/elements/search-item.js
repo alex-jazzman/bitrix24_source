@@ -1,4 +1,4 @@
-import { Text, Loc } from 'main.core';
+import { Text } from 'main.core';
 
 import { ChatAvatar, AvatarSize, ChatAvatarType } from 'im.v2.component.elements.avatar';
 import { ChatTitleWithHighlighting, ChatTitleType } from 'im.v2.component.elements.chat-title';
@@ -7,19 +7,11 @@ import { ChatType } from 'im.v2.const';
 import { DateFormatter, DateTemplate } from 'im.v2.lib.date-formatter';
 import { highlightText } from 'im.v2.lib.text-highlighter';
 import { Utils } from 'im.v2.lib.utils';
-import { CollabManager } from 'im.v2.lib.collab';
 import { type ImModelChat } from 'im.v2.model';
 
-import '../css/search-item.css';
+import { getChatTypeSubtitle } from '../../helpers/get-chat-type-subtitle';
 
-const ItemTextByChatType: { [string]: () => string } = {
-	[ChatType.openChannel]: () => Loc.getMessage('IM_SEARCH_ITEM_OPEN_CHANNEL_TYPE_GROUP'),
-	[ChatType.generalChannel]: () => Loc.getMessage('IM_SEARCH_ITEM_OPEN_CHANNEL_TYPE_GROUP'),
-	[ChatType.channel]: () => Loc.getMessage('IM_SEARCH_ITEM_PRIVATE_CHANNEL_TYPE_GROUP'),
-	[ChatType.collab]: () => CollabManager.getSearchItemSubtitleText(),
-	[ChatType.taskComments]: () => Loc.getMessage('IM_SEARCH_ITEM_TASK_COMMENTS_TYPE'),
-	default: () => Loc.getMessage('IM_SEARCH_ITEM_CHAT_TYPE_GROUP_V2'),
-};
+import '../css/search-item.css';
 
 // @vue/component
 export const SearchItem = {
@@ -126,9 +118,9 @@ export const SearchItem = {
 		},
 		chatItemText(): string
 		{
-			const handler = ItemTextByChatType[this.dialog.type] ?? ItemTextByChatType.default;
-
-			return handler();
+			// The unsigned types of the shared dictionary are signed here: on this surface a plain group chat
+			// and a chat of a type nobody knows have always been named a group chat.
+			return getChatTypeSubtitle(this.dialog.type) ?? this.loc('IM_SEARCH_ITEM_CHAT_TYPE_GROUP_V2');
 		},
 		itemText(): string
 		{

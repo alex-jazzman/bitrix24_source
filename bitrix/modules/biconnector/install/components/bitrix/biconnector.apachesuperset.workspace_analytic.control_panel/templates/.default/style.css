@@ -29,3 +29,16 @@
 body.ui-page-slider-wrapper {
 	--air-theme-background: var(--ui-color-drawer-bg-default);
 }
+
+/* The title of the page for a screen reader: the page draws no visible heading of the first level */
+.biconnector-workspace-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}

@@ -51,3 +51,15 @@
 	color: var(--ui-color-base-white-fixed);
 	transform: translate(-50%, -50%);
 }
+
+.bx-im-message-block-map__marker {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 17px;
+	height: 23px;
+	background-image: url("./images/marker.svg");
+	background-repeat: no-repeat;
+	background-position: center;
+	transform: translate(-50%, -50%);
+}

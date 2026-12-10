@@ -47,7 +47,7 @@ export class WidgetTextareaUploadHandler extends TextareaUploadHandler
 		const message = event.getData();
 		if (!this.getDiskFolderId())
 		{
-			this.requestDiskFolderId(message.chatId).then(() => {
+			this.requestDiskFolderId(this.getChatId()).then(() => {
 				this.addMessageWithFile(event);
 			}).catch(error => {
 				Logger.error('addMessageWithFile error', error);

@@ -36,6 +36,11 @@ jn.define('im/messenger/model/comment/validator', (require, exports, module) => 
 			result.messageCount = fields.messageCount;
 		}
 
+		if (Type.isNumber(fields.replyCount))
+		{
+			result.replyCount = fields.replyCount;
+		}
+
 		if (Type.isNumber(fields.parentMessageId))
 		{
 			result.messageId = fields.parentMessageId;

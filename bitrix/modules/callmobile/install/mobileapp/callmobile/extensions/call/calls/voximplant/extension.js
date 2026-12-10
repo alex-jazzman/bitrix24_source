@@ -35,6 +35,7 @@ jn.define('call/calls/voximplant', (require, exports, module) => {
 		screenState: "Call::screenState",
 		floorRequest: "Call::floorRequest",
 		emotion: "Call::emotion",
+		reaction: "Call::reaction",
 		showUsers: "Call::showUsers",
 		showAll: "Call::showAll",
 		hideAll: "Call::hideAll",
@@ -400,6 +401,11 @@ jn.define('call/calls/voximplant', (require, exports, module) => {
 			this.signaling.sendFloorRequest(requestActive);
 		}
 
+		sendReaction(reactionId)
+		{
+			return this.signaling.sendReaction(CallUtil.createReactionEnvelope(reactionId, this.userId));
+		}
+
 		/**
 		 * Updates list of users,
 		 * @param {BX.Call.UserMnemonic | int[]} userList
@@ -491,7 +497,14 @@ jn.define('call/calls/voximplant', (require, exports, module) => {
 					}
 					this.peers[userId].onInvited();
 				}
-			}).catch(this.onFatalError.bind(this));
+			}).catch((error) => {
+				// The invite REST refuses an already finished room with `call_finished`. Tearing the
+				// call down stays right, but the reason has to reach the UI as a code: a raw rejection
+				// object carries none and ends up reported as an internal error.
+				const isRoomFinished = Boolean(error && error.answer && error.answer.error === 'call_finished');
+
+				this.onFatalError(isRoomFinished ? BX.Call.CallError.AlreadyFinished : error);
+			});
 		}
 
 		/**
@@ -661,7 +674,7 @@ jn.define('call/calls/voximplant', (require, exports, module) => {
 					this.voximplantCall.on(JNVICall.Events.Connected, onCallConnected);
 					this.voximplantCall.on(JNVICall.Events.Failed, onCallFailed);
 					this.voximplantCall.start();
-				}).catch(this.onFatalError.bind(this));
+				}).catch(reject);
 			});
 		};
 
@@ -1161,6 +1174,20 @@ jn.define('call/calls/voximplant', (require, exports, module) => {
 					message.emotion,
 				]);
 			}
+			else if (eventName === clientEvents.reaction)
+			{
+				const reaction = CallUtil.parseReactionEnvelope(message);
+				if (reaction)
+				{
+					this.eventEmitter.emit(BX.Call.Event.onUserReaction, [
+						message.senderId,
+						reaction.reactionId,
+						reaction.userId,
+						reaction.firstName,
+						reaction.lastName,
+					]);
+				}
+			}
 			else if (eventName === "scenarioLogUrl")
 			{
 				CallUtil.warn("scenario log url: " + message.logUrl);
@@ -1369,9 +1396,18 @@ jn.define('call/calls/voximplant', (require, exports, module) => {
 						}).catch((response) =>
 						{
 							CallUtil.error(response);
+							reject(response);
 						});
+					}).catch((error) =>
+					{
+						CallUtil.error("tryLoginWithOneTimeKey: requestOneTimeKey error", error);
+						reject(error);
 					});
-				})
+				}).catch((error) =>
+				{
+					CallUtil.error("tryLoginWithOneTimeKey: getAuthorization error", error);
+					reject(error);
+				});
 			});
 		},
 
@@ -1387,12 +1423,22 @@ jn.define('call/calls/voximplant', (require, exports, module) => {
 					return resolve(client);
 				}
 
+				const offClientEvents = () =>
+				{
+					client.off(VIClient.Events.Failed, onFailed);
+					client.off(VIClient.Events.Connected, onConnected);
+				};
+				const rejectWithCleanup = (error) =>
+				{
+					offClientEvents();
+					reject(error);
+				};
+
 				let onConnected = (client) =>
 				{
 					CallUtil.warn("connected");
 
-					client.off(VIClient.Events.Failed, onFailed);
-					client.off(VIClient.Events.Connected, onConnected);
+					offClientEvents();
 
 					this.tryLoginWithToken(client)
 						.then(() => resolve(client))
@@ -1406,8 +1452,7 @@ jn.define('call/calls/voximplant', (require, exports, module) => {
 				let onFailed = (client, error) =>
 				{
 					CallUtil.error(client, error);
-					client.off(VIClient.Events.Failed, onFailed);
-					client.off(VIClient.Events.Connected, onConnected);
+					offClientEvents();
 					reject(error);
 				};
 
@@ -1423,20 +1468,33 @@ jn.define('call/calls/voximplant', (require, exports, module) => {
 					{
 						try
 						{
-							client.connectWithNode(result);
+							if (client.connectWithNode(result) === false)
+							{
+								rejectWithCleanup(new Error("SDK connect method is unsupported"));
+							}
 						}
 						catch (error)
 						{
-							if (error.name == "TypeError")
+							if (error.name === "TypeError")
 							{
-								client.connect();
+								try
+								{
+									if (client.connect() === false)
+									{
+										rejectWithCleanup(new Error("SDK connect method is unsupported"));
+									}
+								}
+								catch (connectError)
+								{
+									rejectWithCleanup(connectError);
+								}
 							}
 							else
 							{
-								reject();
+								rejectWithCleanup(error);
 							}
 						}
-					});
+					}).catch((error) => rejectWithCleanup(error));
 					//client.connectWithConnectivityCheck(false, ["web-gw-yy-01-148.voximplant.com"]); // todo: remove
 				}
 			});
@@ -1569,6 +1627,11 @@ jn.define('call/calls/voximplant', (require, exports, module) => {
 				toUserId: toUserId,
 				emotion: emotion,
 			});
+		}
+
+		sendReaction(reaction)
+		{
+			return this.__sendMessage(clientEvents.reaction, reaction);
 		}
 
 		sendShowUsers(users)

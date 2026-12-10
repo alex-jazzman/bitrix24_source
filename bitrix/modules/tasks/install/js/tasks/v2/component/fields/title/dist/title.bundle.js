@@ -8,13 +8,19 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 
 	const titleMeta = Object.freeze({
 		id: tasks_v2_const.TaskField.Title,
-		getTitle: isTemplate => {
+		getTitle: (isTemplate, isRegular = false) => {
+			if (isRegular) {
+				return main_core.Loc.getMessage('TASKS_V2_REGULAR_TASK_TITLE_PLACEHOLDER');
+			}
 			if (isTemplate) {
 				return main_core.Loc.getMessage('TASKS_V2_TEMPLATE_TITLE_PLACEHOLDER');
 			}
 			return main_core.Loc.getMessage('TASKS_V2_TITLE_PLACEHOLDER');
 		},
-		getEditLabel: isTemplate => {
+		getEditLabel: (isTemplate, isRegular = false) => {
+			if (isRegular) {
+				return main_core.Loc.getMessage('TASKS_V2_REGULAR_TASK_TITLE_EDIT_LABEL');
+			}
 			if (isTemplate) {
 				return main_core.Loc.getMessage('TASKS_V2_TEMPLATE_TITLE_EDIT_LABEL');
 			}
@@ -32,7 +38,14 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			task: {},
 			taskId: {},
 			isEdit: {},
-			isTemplate: {}
+			isTemplate: {},
+			// Hosts that know nothing about regularity (compact card) keep the plain template wording.
+			isRegular: {
+				default: false
+			},
+			focusVisible: {
+				default: true
+			}
 		},
 		props: {
 			disabled: {
@@ -71,10 +84,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			:data-task-id="taskId"
 			:data-task-field-id="titleMeta.id"
 			:data-task-field-value="task.title"
+			:data-testid="'tasks-title-field-' + taskId"
 			data-field-container
-			:placeholder="titleMeta.getTitle(isTemplate)"
-			:ariaLabel="titleMeta.getTitle(isTemplate)"
-			:editButtonLabel="titleMeta.getEditLabel(isTemplate)"
+			:placeholder="titleMeta.getTitle(isTemplate, isRegular)"
+			:ariaLabel="titleMeta.getTitle(isTemplate, isRegular)"
+			:editButtonLabel="titleMeta.getEditLabel(isTemplate, isRegular)"
+			:initialFocusVisible="focusVisible"
 			:readonly="!task.rights.edit || disabled"
 			@input="handleInput"
 		/>

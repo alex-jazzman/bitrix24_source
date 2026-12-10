@@ -2230,6 +2230,23 @@ declare namespace BX.UI.IconSet {
 		readonly VIDEO_RECORD_4: "o-video-record-4";
 		readonly VIDEO_RECORD_5: "o-video-record-5";
 		readonly VOICE_TO_MESSAGE: "o-voice-to-message";
+		readonly BI_EDIT: "o-bi-edit";
+		readonly BUSINESS_PROCESS_AI: "o-business-process-ai";
+		readonly CAT: "o-cat";
+		readonly CODE_DOTS: "o-code-dots";
+		readonly COWORK_CODE: "o-cowork-code";
+		readonly CRM_ANALYTICS: "o-crm-analytics";
+		readonly IMAGE_AI: "o-image-ai";
+		readonly MANEKI_NEKO: "o-maneki-neko";
+		readonly MIC_SCRIPT: "o-mic-script";
+		readonly NODE_POOL: "o-node-pool";
+		readonly PERSONAL_DATA_CONSENT: "o-personal-data-consent";
+		readonly PIN_YOURSELF: "o-pin-yourself";
+		readonly SEGMENT_SALES: "o-segment-sales";
+		readonly SEGMENT_SALES_AI: "o-segment-sales-ai";
+		readonly TEXT_FORMATTING: "o-text-formatting";
+		readonly UNPIN_YOURSELF: "o-unpin-yourself";
+		readonly VOICE_TO_MESSAGE_AI: "o-voice-to-message-ai";
 	}>;
 
 	const Solid: Readonly<{

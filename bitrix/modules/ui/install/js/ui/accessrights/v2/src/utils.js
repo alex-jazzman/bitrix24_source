@@ -104,6 +104,29 @@ export function getMultipleSelectedVariablesHintHtml(
 	`;
 }
 
+// the phrase of the host, or the phrase of ui when the host gives none
+export function getReadOnlySectionHint(readOnlyHint: ?string): string
+{
+	return Type.isStringFilled(readOnlyHint)
+		? readOnlyHint
+		: Loc.getMessage('JS_UI_ACCESSRIGHTS_V2_SECTION_READ_ONLY_HINT')
+	;
+}
+
+// without a list of values the hint starts with the full name of the value: the cell may cut it,
+// and a read only cell opens no selector to read it there
+export function appendReadOnlyHintHtml(valuesHintHtml: string, readOnlyHint: ?string, valueTitle: ?string = ''): string
+{
+	const phrase = Text.encode(getReadOnlySectionHint(readOnlyHint));
+	let html = valuesHintHtml ?? '';
+	if (!Type.isStringFilled(html.trim()) && Type.isStringFilled(valueTitle))
+	{
+		html = `<p>${Text.encode(valueTitle)}</p>`;
+	}
+
+	return `${html}<div class="ui-access-rights-v2-read-only-section-hint-text">${phrase}</div>`;
+}
+
 // a single name is already shown in the cell itself, so the list pays off from the second one
 // or when the cell hides values whose names never arrived
 function isHintWorthShowing(shownCount: number, restItemsCount: number): boolean

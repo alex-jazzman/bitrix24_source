@@ -11,7 +11,7 @@
 }
 
 .disk-documents-grid-view-switcher {
-	border-top: 1px solid rgba(255,255,255,.15);
+	border-top: 1px solid var(--ui-color-raw-border-fff-a2, rgba(255,255,255,.15));
 }
 
 .template-air .disk-documents-grid-view-switcher {
@@ -31,6 +31,8 @@
 	padding: 30px 0;
 	min-height: 166px;
 	overflow: hidden;
+	/* the panel scrolls the focused card into view: this keeps room for the focus ring of the card */
+	scroll-padding-inline: 4px;
 	scrollbar-width: none;
 }
 
@@ -52,7 +54,7 @@
 	min-width: 72px;
 	font: 14px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: rgba(255,255,255,.5);
+	color: var(--ui-color-raw-text-fff-a8, rgba(255,255,255,.5));
 	text-align: center;
 	box-sizing: border-box;
 }
@@ -66,7 +68,7 @@
 	display: block;
 	width: 1px;
 	height: 39px;
-	background-color: rgba(255,255,255,.2);
+	background-color: var(--ui-color-raw-bg-fff-a3, rgba(255,255,255,.2));
 	transform: rotate(90deg);
 }
 
@@ -79,14 +81,14 @@
 
 .bitrix24-dark-theme .disk-documents-control-panel-label-item,
 .bitrix24-default-theme .disk-documents-control-panel-label-item {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .bitrix24-dark-theme .disk-documents-control-panel-label-item:before,
 .bitrix24-dark-theme .disk-documents-control-panel-label-item:after,
 .bitrix24-default-theme .disk-documents-control-panel-label-item:before,
 .bitrix24-default-theme .disk-documents-control-panel-label-item:after {
-	background-color: rgba(83,92,105,.2);
+	background-color: var(--ui-color-raw-bg-556-a3, rgba(83,92,105,.2));
 }
 
 .disk-documents-control-panel-card-box {
@@ -110,9 +112,16 @@
 	cursor: default;
 }
 
+/* the overlay of disk.file.upload is stretched over this box, so the box has to position it */
+.disk-documents-control-panel-card-box--upload {
+	position: relative;
+}
+
 .disk-documents-control-panel-card {
 	position: relative;
-	display: inline-block;
+	/* a column flex box: a button centers its content vertically, the div these cards used to be did not */
+	display: inline-flex;
+	flex-direction: column;
 	padding: 0 11px;
 	width: 130px;
 	height: 166px;
@@ -120,6 +129,17 @@
 	background-image: url("data:image/svg+xml,%3Csvg width='130' height='166' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12 0h78.826a12 12 0 018.912 3.965l27.175 30.141A12 12 0 01130 42.142V154c0 6.627-5.373 12-12 12H12c-6.627 0-12-5.373-12-12V12C0 5.373 5.373 0 12 0z' fill='%23FFF' fill-rule='evenodd'/%3E%3C/svg%3E");
 	box-sizing: border-box;
 	cursor: pointer;
+	/* the create cards are native buttons: drop the defaults the browser gives a button */
+	border: none;
+	background-color: transparent;
+	font: inherit;
+	color: inherit;
+}
+
+.disk-documents-control-panel-card:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: 12px 53px 12px 12px;
 }
 
 .disk-documents-control-panel-create .disk-documents-control-panel-card {
@@ -127,6 +147,7 @@
 }
 
 .disk-documents-control-panel-card-icon {
+	display: block;
 	margin: 33px auto 15px auto;
 	background-position: center;
 	background-repeat: no-repeat;
@@ -178,19 +199,19 @@
 }
 
 .disk-documents-control-panel-card--doc .disk-documents-control-panel-card-btn {
-	background-color: #2c77b1;
+	background-color: var(--ui-color-raw-bg-27b, #2c77b1);
 }
 
 .disk-documents-control-panel-card--xls .disk-documents-control-panel-card-btn {
-	background-color: #54b51e;
+	background-color: var(--ui-color-raw-bg-5b1, #54b51e);
 }
 
 .disk-documents-control-panel-card--ppt .disk-documents-control-panel-card-btn {
-	background-color: #e89e00;
+	background-color: var(--ui-color-raw-bg-e90, #e89e00);
 }
 
 .disk-documents-control-panel-card--board .disk-documents-control-panel-card-btn {
-	background-color: #20adbf;
+	background-color: var(--ui-color-raw-bg-2ab, #20adbf);
 }
 
 .disk-documents-control-panel-card--board .disk-documents-control-panel-card-icon,
@@ -204,7 +225,7 @@
 .disk-documents-control-panel-card-name {
 	display: block;
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: rgba(82,92,105,.9);
+	color: var(--ui-color-raw-text-556-ae, rgba(82,92,105,.9));
 	white-space: break-spaces;
 }
 
@@ -224,7 +245,7 @@
 	background-image: url("data:image/svg+xml,%3Csvg width='38' height='26' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2.14 12.362h33.72c.968 0 1.752.784 1.752 1.752v8.758a2.628 2.628 0 01-2.628 2.628H3.016a2.628 2.628 0 01-2.628-2.628v-8.758c0-.968.784-1.752 1.752-1.752zm10.586 4.92c-.555 0-.899.48-.899 1.07v.774c0 .59.344 1.069.9 1.069h18.29c.554 0 .923-.479.923-1.069v-.775c0-.59-.369-1.068-.924-1.068h-18.29zm-5.77 4.082a2.433 2.433 0 100-4.865 2.433 2.433 0 000 4.865zM7.828.5H30.2a2.19 2.19 0 011.943 1.18l4.374 7.999H1.702l4.164-7.964A2.19 2.19 0 017.827.5z' fill='%23525C69' fill-rule='evenodd' opacity='.5'/%3E%3C/svg%3E");
 	background-size: 38px 26px;
 }
-.disk-documents-control-panel-card-icon--docs label,
+.disk-documents-control-panel-card-box--upload label,
 .disk-folder-list-no-data-inner-create-file label {
 	cursor: pointer;
 	position: absolute;
@@ -243,6 +264,21 @@
 
 .disk-documents-tile-empty-block .disk-folder-list-no-data-inner-create-file {
 	margin-right: 0;
+	/* the create action is a native button: drop the defaults the browser gives a button */
+	box-sizing: content-box;
+	font-family: inherit;
+	font-weight: inherit;
+}
+
+.disk-documents-tile-empty-block .disk-folder-list-no-data-inner-create-file:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+/* the empty state message is a heading now; the weight it used to inherit is not declared by its class */
+h2.disk-folder-list-no-data-inner-message {
+	margin-top: 0;
+	font-weight: inherit;
 }
 
 .disk-documents-control-panel-card-icon--desktop .disk-documents-control-panel-card-icon {
@@ -286,7 +322,7 @@
 
 .disk-documents-grid-name {
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 }
 
 .disk-documents-grid-file-control {
@@ -303,6 +339,8 @@
 }
 
 .disk-documents-grid-empty-block .main-grid-empty-block-title {
+	/* the stub title is a heading now: drop the top margin the browser gives one */
+	margin-top: 0;
 	margin-bottom: 40px;
 }
 
@@ -313,6 +351,28 @@
 .disk-documents-grid-empty-icon.ui-icon {
 	width: 99px;
 	height: 99px;
+}
+
+/*
+ * The title is a native button: the rule drops the defaults of one, keeps the bottom border of the
+ * shared class the hover underlines by, and puts the box back where the one of a link stood.
+ */
+.disk-folder-list-item-title-link {
+	padding: 0;
+	background: none;
+	border: 0 solid transparent;
+	border-bottom-width: 1px;
+	line-height: inherit;
+	text-align: inherit;
+	vertical-align: top;
+	appearance: none;
+}
+
+/* the token comes with ui.buttons alone, and an unresolved var() would drop the whole outline */
+.disk-folder-list-item-title-link:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary, #0075ff);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs, 4px);
 }
 
 /* endregion */
@@ -352,7 +412,7 @@
 .bx-disk-user-link .disk-documents-grid-user-link {
     max-width: 100%;
     border-bottom: 1px solid transparent;
-    color: #525c69;
+    color: var(--ui-color-raw-text-556, #525c69);
     text-decoration: none;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -361,8 +421,8 @@
 }
 
 .bx-disk-user-link .disk-documents-grid-user-link:hover {
-    border-bottom: 1px solid #525c69;
-    color: #525c69;
+    border-bottom: 1px solid var(--ui-color-raw-border-556, #525c69);
+    color: var(--ui-color-raw-text-556, #525c69);
     text-decoration: none;
 }
 
@@ -371,9 +431,33 @@
 /* region Loader */
 
 .disk-documents-animate {
+	display: flex;
 	flex: none;
+	flex-direction: column;
+	justify-content: center;
 	transition: height .5s;
 	overflow: hidden;
+}
+
+.disk-documents-animate > .menu-popup {
+	flex: none;
+}
+
+.menu-popup .menu-popup-item.disk-documents-menu-loader {
+	justify-content: center;
+	height: auto;
+	background-color: transparent;
+	cursor: default;
+}
+
+.disk-documents-menu-loader .menu-popup-item-icon {
+	display: none;
+}
+
+.disk-documents-menu-loader .menu-popup-item-text {
+	flex: none;
+	padding: 0 18px;
+	line-height: 0;
 }
 
 .disk-documents-circular {
@@ -388,7 +472,7 @@
 }
 
 .disk-documents-inner-path {
-	stroke: rgba(215,220,223,.17);
+	stroke: var(--ui-color-raw-text-ddd-a2, rgba(215,220,223,.17));
 	stroke-width: 1.5;
 	stroke-dasharray: 200, 200;
 	stroke-dashoffset: 0;
@@ -396,7 +480,7 @@
 }
 
 .disk-documents-path {
-	stroke: rgba(215,220,223,.74);
+	stroke: var(--ui-color-raw-text-ddd-ab, rgba(215,220,223,.74));
 	stroke-width: 1.5;
 	stroke-dasharray: 20, 200;
 	stroke-dashoffset: 0;
@@ -464,14 +548,14 @@
 	margin-bottom: 22px;
 	font: 31px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light, 300);
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 .disk-documents-error-subtitle {
 	display: block;
 	font: 16px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 }
 
 /* endregion */
@@ -493,6 +577,9 @@
 
 .disk-documents-flipchart-empty-title {
 	display: block;
+	/* the title is a heading now; the weight it used to inherit is not declared by this class */
+	margin-top: 0;
+	font-weight: inherit;
 	margin-bottom: 14px;
 	font-size: var(--ui-font-size-2xl);
 	color: var(--ui-color-base-default);

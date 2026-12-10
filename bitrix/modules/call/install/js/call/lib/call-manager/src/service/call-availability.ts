@@ -5,19 +5,29 @@ import type { CallCapabilities } from 'call.engine.registry';
 
 type ConferenceCheck = { isConference: (dialogId: string) => boolean };
 
+type SoloStartCheck = { isAllowed: (dialogId: string) => boolean };
+
 export class CallAvailability
 {
 	#store: ImStore;
 	#conference: ConferenceCheck;
 	#capabilities: CallCapabilities;
 	#userTypes: { bot: string };
+	#soloStart: SoloStartCheck | null;
 
-	constructor(store: ImStore, conference: ConferenceCheck, capabilities: CallCapabilities, userTypes: { bot: string })
+	constructor(
+		store: ImStore,
+		conference: ConferenceCheck,
+		capabilities: CallCapabilities,
+		userTypes: { bot: string },
+		soloStart: SoloStartCheck | null = null,
+	)
 	{
 		this.#store = store;
 		this.#conference = conference;
 		this.#capabilities = capabilities;
 		this.#userTypes = userTypes;
+		this.#soloStart = soloStart;
 	}
 
 	getCallUserLimit(): number
@@ -108,6 +118,10 @@ export class CallAvailability
 	{
 		const userCounter = this.#getChatUserCounter(dialogId);
 
-		return (userCounter > 1 || this.#conference.isConference(dialogId)) && userCounter <= this.getCallUserLimit();
+		const canBeStarted = userCounter > 1
+			|| this.#conference.isConference(dialogId)
+			|| (userCounter === 1 && Boolean(this.#soloStart?.isAllowed(dialogId)));
+
+		return canBeStarted && userCounter <= this.getCallUserLimit();
 	}
 }

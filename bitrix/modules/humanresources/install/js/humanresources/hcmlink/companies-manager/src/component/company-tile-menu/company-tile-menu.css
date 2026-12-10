@@ -1,0 +1,5 @@
+.hr-hcmlink-company-tile-menu {
+	position: absolute;
+	top: var(--ui-space-inset-xs);
+	right: var(--ui-space-inset-xs);
+}

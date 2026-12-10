@@ -1,18 +1,17 @@
-import type { BaseEvent } from 'main.core.events';
+import { type BaseEvent } from 'main.core.events';
 import { Popup } from 'main.popup';
 import { Tag, Dom, Text, Event, Type, Loc } from 'main.core';
 import { SidePanel } from 'main.sidepanel';
 
 import { Text as TypographyText } from 'ui.system.typography';
-import { Dialog } from 'ui.entity-selector';
-import type { Item, ItemOptions } from 'ui.entity-selector';
+import { Dialog, type Item, type ItemOptions } from 'ui.entity-selector';
 
 import { Messenger } from 'im.public';
 
 import { Structure } from 'humanresources.company-structure.public';
 
-import type { UsedByFieldFieldType, UserFieldType, DepartmentFieldType, ChatInfo } from '../types';
-import GridIcons from '../grid-icons';
+import { type UsedByFieldFieldType, type UserFieldType, type DepartmentFieldType, type ChatInfo } from '../types';
+import { GridIcons } from '../grid-icons';
 import { BaseField } from './base-field';
 import { PhotoField } from './photo-field';
 

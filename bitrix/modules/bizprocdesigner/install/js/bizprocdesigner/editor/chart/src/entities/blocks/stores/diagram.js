@@ -1,4 +1,4 @@
-import { Type, Loc, Text, Event } from 'main.core';
+import { Type, Loc, Text, Event, Runtime, Reflection } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { LiveAnnouncer } from 'ui.a11y';
 import { markRaw } from 'ui.vue3';
@@ -11,8 +11,9 @@ import { isTemplateEditLockAvailable } from '../../../shared/composables/feature
 import { useToastStore } from '../../../shared/stores';
 import { useNodeDataInspectorStore } from '../../../shared/stores/node-data-inspector-store';
 import { useCatalogStore } from '../../catalog/stores';
+import { useTemplateBlocksStore } from '../../template-blocks/stores/template-blocks.ts';
 import { findProcessDataPublicationError } from '../../../shared/utils/process-data-publication-errors';
-import { PROCESS_DATA_EVENTS } from '../../../shared/constants';
+import { PORT_TYPES, PROCESS_DATA_EVENTS } from '../../../shared/constants';
 import {
 	getBlockMap,
 	isBlockPropertiesDifferent,
@@ -22,7 +23,22 @@ import {
 } from '../utils';
 import { handleResponseError, getErrorCode, getErrorCustomData } from '../../../shared/utils/response';
 import { isPortalAdmin } from '../../../shared/utils/portal-admin';
-import { BLOCK_TOAST_TYPES, DIAGRAM_EVENTS, TEMPLATE_PUBLISH_STATUSES } from '../constants';
+import { getOutputKeyId, setOutputsSelected } from '../../../shared/utils/output-visibility.ts';
+import {
+	prepareDraftOutputSnapshot,
+	applyDraftOutputPatches,
+} from '../../../shared/utils/draft-output-snapshot.ts';
+// Aliased: the local BLOCK_TYPES below names an activity type, not a node type.
+import {
+	BLOCK_TOAST_TYPES,
+	BLOCK_TYPES as NODE_TYPES,
+	DIAGRAM_EVENTS,
+	TEMPLATE_PUBLISH_STATUSES,
+} from '../constants';
+import { modelBlockOf } from '../lib/canvas-view.ts';
+import { renameLaneActivityInPlace, withoutLaneActivities } from '../lib/pool-lane-lists.ts';
+import { withLegacyPoolHeaderAdopted } from '../lib/pool-legacy-header.ts';
+import { getDiagramHistoryIdentity } from '../../../shared/utils/diagram-history-identity.js';
 import { resolveVersionHistoryErrorMessage, useVersionHistoryStore } from './version-history';
 
 import {
@@ -37,14 +53,92 @@ import {
 	type PilotState,
 	type Port,
 	type PortId,
+	type TemplateTrackingState,
 	type TimestampMap,
 } from '../../../shared/types';
+
+import {
+	captureNodeIdentity,
+	resolveOriginalNode,
+	advanceNodeIdentity,
+} from '../../../shared/utils/node-save-context.ts';
 
 export type PortType = 'input' | 'output' | 'aux' | 'top_aux' | 'inputRelation' | 'outputRelation';
 
 const BLOCK_TYPES = {
 	SetupTemplateActivity: 'SetupTemplateActivity',
 };
+
+// Keys a field of the process is never added under: an assignment by them reaches the prototype.
+const UNSAFE_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const getPortKey = (blockId: BlockId, portId: PortId): string => `${blockId}:${portId}`;
+
+function withConnectionBirth(connection, timestamps, existingConnections)
+{
+	if (Object.hasOwn(connection, 'createdAt'))
+	{
+		return connection;
+	}
+	const existing = existingConnections.get(connection.id);
+	if (existing)
+	{
+		return Object.hasOwn(existing, 'createdAt') ? { ...connection, createdAt: existing.createdAt } : connection;
+	}
+
+	return { ...connection, createdAt: timestamps[connection.id] };
+}
+
+const getDraftPortKeys = (blocks: Array<Block>): Set<string> => {
+	const draftPortKeys: Set<string> = new Set();
+
+	blocks.forEach((block: Block) => {
+		block.ports.forEach((port: Port) => {
+			if (port.isDraft === true)
+			{
+				draftPortKeys.add(getPortKey(block.id, port.id));
+			}
+		});
+	});
+
+	return draftPortKeys;
+};
+
+const serializePort = (port: Port): Port => {
+	const serializedPort = { ...port };
+	delete serializedPort.isDraft;
+
+	return serializedPort;
+};
+
+const stripDraftPortsFromBlocks = (blocks: Array<Block>): Array<Block> => {
+	return blocks.map((block: Block) => ({
+		...block,
+		ports: block.ports
+			.filter((port: Port) => port.isDraft !== true)
+			.map((port: Port) => serializePort(port)),
+	}));
+};
+
+const isConnectionBoundToDraftPort = (connection: Connection, draftPortKeys: Set<string>): boolean => {
+	return draftPortKeys.has(getPortKey(connection.sourceBlockId, connection.sourcePortId))
+		|| draftPortKeys.has(getPortKey(connection.targetBlockId, connection.targetPortId))
+	;
+};
+
+const CANVAS_BLOCK_TOP = 162;
+
+function getCanvasBlockOffset(blocks: Array<Block>): number
+{
+	if (blocks.length === 0)
+	{
+		return 0;
+	}
+
+	const top = Math.min(...blocks.map((block) => block.position?.y ?? 0));
+
+	return Math.max(0, CANVAS_BLOCK_TOP - top);
+}
 
 const TEMPLATE_NOT_FOUND_ERROR_CODE = 'TEMPLATE_NOT_FOUND';
 const TEMPLATE_DRAFT_CONFLICT_ERROR_CODE = 'TEMPLATE_DRAFT_CONFLICT';
@@ -55,6 +149,9 @@ const TEMPLATE_LOCKED_ERROR_CODE = 'TEMPLATE_LOCKED';
 // The draft this tab writes to has moved on without it, or is gone entirely.
 const DRAFT_REVISION_CONFLICT_ERROR_CODE = 'DRAFT_REVISION_CONFLICT';
 const DRAFT_NOT_FOUND_ERROR_CODE = 'DRAFT_NOT_FOUND';
+// A template block in the draft carries an identity the server never gave out or has already retired.
+// The same graph is refused every time, so it is a verdict about the block, not about the connection.
+const TEMPLATE_BLOCK_ID_RESERVATION_ERROR_CODE = 'TemplateBlockIdReservation';
 
 // The writes that reach the server outside the queue of the draft saves: the publication and the
 // rename. The server takes the lease for them too, so a release that does not wait for them is
@@ -63,9 +160,14 @@ const writesOutsideDraftQueue: Set<Promise<void>> = new Set();
 // The change of the person still waiting out the debounce of the autosave. It stands in no queue yet,
 // so the release of the lease has to start it rather than wait for something that never comes.
 let pendingSaveFlush: ?() => void = null;
+let pendingSaveSchedule: ?() => void = null;
 // The reload started by an outdated draft, while it is running. A promise is not data, so it stays out
 // of the reactive state next to the queue of the saves.
-let outdatedDraftReload: ?Promise<void> = null;
+let outdatedDraftReload: ?Promise<boolean | void> = null;
+// The return to work over a template that has come free, while its reload is running. Nothing on the
+// screen depends on it either: the way back is announced by the schema that arrives.
+let returnToWorkReload: ?Promise<boolean> = null;
+let diagramReloadGeneration = 0;
 
 // One editor lives on the page, so the lease it holds is kept alive by one timer and one set of
 // listeners. They stay out of the reactive state: nothing on the screen depends on them.
@@ -91,6 +193,85 @@ function beginWriteOutsideDraftQueue(): () => void
 		writesOutsideDraftQueue.delete(write);
 		finish();
 	};
+}
+
+// The one answer to a takeover that did not happen, for both entries into it alike: on the screen and
+// in the speech, in the same words. A terminal verdict is the single way out that says nothing here: it
+// has closed the editor with a message of its own, and the template it speaks of outlives any attempt.
+// When the word is due — at once, or only after the way back to work has failed too — is decided by
+// the move itself.
+function reportTakeoverRefusal(store: Object): void
+{
+	if (store.terminalLockReason !== null)
+	{
+		return;
+	}
+
+	const message = Loc.getMessage('BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_BAR_TAKEOVER_FAILED') ?? '';
+	useToastStore().addWarning(message);
+	// The toast renders a plain div, so the refusal reaches the screen reader from here.
+	LiveAnnouncer.announce(message, 'assertive');
+}
+
+// A version that has not opened leaves the one being viewed on the canvas, so the bar and the marks of the
+// differences go on naming that one: a version the server no longer has takes the selection away with it.
+function keepViewedVersion(
+	versionHistoryStore: Object,
+	templateId: number,
+	viewedVersion: ?{ id: number, version: ?Object },
+): void
+{
+	if (viewedVersion === null || versionHistoryStore.selectedVersionId === viewedVersion.id)
+	{
+		return;
+	}
+
+	versionHistoryStore.selectVersion(viewedVersion.id, viewedVersion.version);
+	void versionHistoryStore.loadDifferences(templateId, viewedVersion.id);
+}
+
+// What became of the move, settled on the way out of it: the holding of the name of somebody else ends
+// here, and so does the press — with an outcome the person can see.
+async function settleTakeoverOutcome(
+	store: Object,
+	isOutcomeShown: boolean,
+	interruptedReturnToWork: ?Promise<boolean>,
+): Promise<void>
+{
+	// A verdict that named a new holder never reaches this: enterBusy() has dropped the confirmed
+	// freedom itself.
+	if (
+		store.isBusyLockConfirmedFree
+		|| (
+			interruptedReturnToWork !== null
+			&& store.terminalLockReason === null
+			&& store.isBusy
+			&& store.busyLock === null
+		)
+	)
+	{
+		if (store.hasLease)
+		{
+			// The lease is taken and the schema did not come: there is nothing left for the way back to
+			// read a second time, and the name this very move removed must not outlive it over a template
+			// this session now holds. The way on is the reload of the page the alert already offers.
+			store.setBusyOwner(null);
+		}
+		else
+		{
+			// The release went through and the taking did not: the template is free, so the session goes
+			// back to work over it instead of staying in reading behind that name.
+			await interruptedReturnToWork?.catch(() => {});
+			await store.returnToWorkOnFreeTemplate(true);
+		}
+	}
+
+	// A press that left the session reading the graph of somebody else showed nothing of itself, so the
+	// refusal is said in words (AC-003).
+	if (!isOutcomeShown && store.isBusy)
+	{
+		reportTakeoverRefusal(store);
+	}
 }
 
 // Waits for the writes of the template to stop coming: the queue and the set alike can grow while they
@@ -155,12 +336,16 @@ const BUSY_ENTRY_MESSAGES = {
 
 const TEMPLATE_LOCKED_TOAST_TAG = 'bizprocdesigner-template-locked';
 
-// The person holding the editing lease of the template, as the server names them. Only the id
-// travels: the name is looked up by the client, which keeps the visibility rules of the portal.
+// The person holding the editing lease of the template, as the server names them. The name and the
+// photo travel with the lease of the load of the schema alone, read there under the visibility rules
+// of the portal; every other answer about a lease - the tick of the bar, the taking of a lease, a
+// pull event, a refused write - names the holder by id, and the client looks the name up itself.
 export type TemplateLockOwner = {
 	userId: number,
 	acquiredAt: ?number,
 	expiresAt: ?number,
+	name: ?string,
+	avatarUrl: ?string,
 };
 
 // A refusal without a readable owner is still a refusal: the write did not happen, so the state
@@ -172,6 +357,10 @@ export function toTemplateLockOwner(source: mixed): TemplateLockOwner
 		userId: Type.isNumber(source?.userId) ? source.userId : 0,
 		acquiredAt: Type.isNumber(source?.acquiredAt) ? source.acquiredAt : null,
 		expiresAt: Type.isNumber(source?.expiresAt) ? source.expiresAt : null,
+		// An empty name is the same as no name at all: the provider answers so for an employee the
+		// person may not see, and that leaves the overlay impersonal rather than blank.
+		name: Type.isStringFilled(source?.name) ? source.name : null,
+		avatarUrl: Type.isStringFilled(source?.avatarUrl) ? source.avatarUrl : null,
 	};
 }
 
@@ -198,6 +387,7 @@ const FULL_PUBLISH_MODE = 'full';
 const NEUTRAL_PILOT_STATE = Object.freeze({
 	hasPilot: false,
 	pilotId: null,
+	revision: null,
 	isCanvasPilot: false,
 	publishedBy: null,
 	publishedByName: null,
@@ -207,19 +397,39 @@ const NEUTRAL_PILOT_STATE = Object.freeze({
 	settingsFrozen: false,
 });
 
-// node.frame* — оформление подложки. Фиксированный allowlist: переносится напрямую по
-// именам полей, без итерации по произвольным ключам, поэтому prototype pollution невозможен.
+// Copy frame appearance using a fixed field allowlist to prevent prototype pollution.
 const FRAME_STYLE_KEYS = [
 	'frameContent',
 	'frameContentFiles',
 	'frameColorName',
 	'frameTextAlign',
 	'frameSeparatorPosition',
+	'frameCollapsed',
+	'frameZOrder',
+	'frameExpandedSize',
+	'frameCollapsedMembers',
 ];
 
 // Array-valued frame keys are copied by value so the store never shares a mutable
 // reference with the incoming agent payload.
-const FRAME_ARRAY_KEYS = new Set(['frameContentFiles']);
+const FRAME_ARRAY_KEYS = new Set(['frameContentFiles', 'frameCollapsedMembers']);
+// Object-valued frame keys are copied by value for the same reason; null stays null.
+const FRAME_OBJECT_KEYS = new Set(['frameExpandedSize']);
+
+function copyFrameStyleValue(key: string, value: any): any
+{
+	if (FRAME_ARRAY_KEYS.has(key))
+	{
+		return [...value];
+	}
+
+	if (FRAME_OBJECT_KEYS.has(key) && Type.isPlainObject(value))
+	{
+		return { ...value };
+	}
+
+	return value;
+}
 
 // The server sends the draft save time as a unix timestamp in seconds, which is the same point in
 // time as Date.now() reports. Storing it in milliseconds keeps lastSavedAt in one base with
@@ -234,6 +444,11 @@ function toSavedAtMs(draftSavedAt: ?number): ?number
 	return draftSavedAt * 1000;
 }
 
+function toServerTimeZone(serverTimeZone: mixed): ?string
+{
+	return Type.isStringFilled(serverTimeZone) ? serverTimeZone : null;
+}
+
 // The pilot section of the answer, field by field: a missing or malformed field falls back to its
 // neutral value instead of travelling into the store as it came.
 function readPilotState(pilot: ?PilotState): PilotState
@@ -246,6 +461,9 @@ function readPilotState(pilot: ?PilotState): PilotState
 	return {
 		hasPilot: pilot.hasPilot === true,
 		pilotId: Type.isNumber(pilot.pilotId) ? pilot.pilotId : null,
+		// Sent back only by the publication of the common version over a live pilot, and the server
+		// answers it to the publisher alone: without the right to publish there is nothing to send.
+		revision: Type.isStringFilled(pilot.revision) ? pilot.revision : null,
 		isCanvasPilot: pilot.isCanvasPilot === true,
 		publishedBy: Type.isNumber(pilot.publishedBy) ? pilot.publishedBy : null,
 		publishedByName: Type.isStringFilled(pilot.publishedByName) ? pilot.publishedByName : null,
@@ -254,6 +472,127 @@ function readPilotState(pilot: ?PilotState): PilotState
 		hasCommonVersion: pilot.hasCommonVersion === true,
 		settingsFrozen: pilot.settingsFrozen === true,
 	};
+}
+
+// The journaling section of the answer read the same way: anything malformed reads as a journal that
+// is not restricted, so no toggle is offered over a state the editor does not understand.
+function readTemplateTrackingState(tracking: ?TemplateTrackingState): TemplateTrackingState
+{
+	if (!Type.isPlainObject(tracking))
+	{
+		return { isRestricted: false, till: null };
+	}
+
+	return {
+		isRestricted: tracking.isRestricted === true,
+		till: Type.isNumber(tracking.till) ? tracking.till : null,
+	};
+}
+
+/**
+ * What the canvas would run, as text: the layout of the blocks and the draft ports are left out, as the save
+ * leaves them, since a moved block or a measured size runs the same scheme.
+ */
+function testRunGraphSignature(graph: Object): Array<any>
+{
+	const draftPortKeys: Set<string> = new Set();
+	const blocks = (graph.blocks ?? []).map((block: Block) => {
+		const ports = (block.ports ?? []).filter((port: Port) => {
+			if (port.isDraft === true)
+			{
+				draftPortKeys.add(getPortKey(block.id, port.id));
+
+				return false;
+			}
+
+			return true;
+		});
+
+		return [block.id, block.type, ports, block.node, block.activity];
+	});
+	const connections = (graph.connections ?? []).filter((connection: Connection) => {
+		return !isConnectionBoundToDraftPort(connection, draftPortKeys);
+	});
+
+	return [blocks, connections];
+}
+
+function testRunCanvasSignature(store: Object): string
+{
+	const definitions = useTemplateBlocksStore().definitions;
+	const templateBlocks = Object.keys(definitions).sort().map((id) => {
+		const definition = definitions[id];
+
+		return [id, definition.id, definition.contract, ...testRunGraphSignature(definition)];
+	});
+
+	return JSON.stringify([store.template, ...testRunGraphSignature(store), templateBlocks]);
+}
+
+// The hint under a node already names the node, so it takes the text without the prefix of the action;
+// an answer of the former format, or one without that text, keeps the prefixed message.
+function getBlockErrorHintText(error: { message?: string, messageWithoutPrefix?: string }): string
+{
+	const withoutPrefix = Type.isStringFilled(error.messageWithoutPrefix) ? error.messageWithoutPrefix.trim() : '';
+	if (withoutPrefix !== '')
+	{
+		return withoutPrefix;
+	}
+
+	return Type.isString(error.message) ? error.message.trim() : '';
+}
+
+// A usage of a template block stands for several inner nodes, so the hint under it keeps the message that
+// names the inner node.
+function getUsageErrorHintText(
+	error: { message?: string, messageWithoutPrefix?: string, innerActivityName?: string },
+): string
+{
+	if (Type.isStringFilled(error.innerActivityName) && Type.isString(error.message))
+	{
+		return error.message.trim();
+	}
+
+	return getBlockErrorHintText(error);
+}
+
+function uniqueHintTexts(texts: Array<string>): Array<string>
+{
+	return [...new Set(texts.filter((text) => text !== ''))];
+}
+
+function withoutPortConnections(
+	connections: Array<Connection>,
+	blockId: BlockId,
+	portId: PortId,
+): Array<Connection>
+{
+	return connections.filter((connection) => {
+		const isSource = connection.sourceBlockId === blockId && connection.sourcePortId === portId;
+		const isTarget = connection.targetBlockId === blockId && connection.targetPortId === portId;
+
+		return !isSource && !isTarget;
+	});
+}
+
+function isUsageOf(block: Block, definitionId: string): boolean
+{
+	return block.activity?.Type === 'NodeSubWorkflowActivity'
+		&& block.activity.Properties?.DefinitionId === definitionId
+	;
+}
+
+// The save of a settings form answered after the template block its node lived in was gone: the answer
+// has nowhere to go, and the form voices it the way it voices a refused save.
+function createLostFormNodeError(): Error
+{
+	const error = new Error('The template block of the node of the settings form is gone');
+	error.errors = [{
+		message: Loc.getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_SAVE_ERROR') ?? '',
+		customData: null,
+	}];
+
+	return error;
 }
 
 export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
@@ -272,9 +611,18 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		documentType: [],
 		documentTypeSigned: '',
 		companyName: '',
+		// Name of the time zone the PHP date() of the server works in, taken from the load answer. It is not a
+		// part of the scheme and never travels back in a request.
+		serverTimeZone: null,
 		template: {},
 		blocks: [],
+		// View-only offset for the initial canvas position. It is deliberately not part of `blocks`, so
+		// opening a template does not turn into a draft change.
+		canvasBlockOffsetY: 0,
 		connections: [],
+		templateBlockScope: null,
+		confirmedEditSnapshot: null,
+		templateBlockEditIssues: [],
 		saveStatus: SAVE_STATUSES.IDLE,
 		lastSavedAt: null,
 		// Every write the change journal records, so the open history feed knows it went stale.
@@ -290,6 +638,8 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		blockCurrentTimestamps: {},
 		blockSavedTimestamps: {},
 		blockCurrentPublishErrors: {},
+		// Unique non-empty texts of the publish errors per node, in the order of the answer.
+		blockCurrentPublishErrorMessages: {},
 		// Nodes of the last inserted fragment whose settings still point outside it. Its own map and
 		// not the one of the publish errors: the two are filled by different events and cleared at
 		// different moments, and one map would make either of them wipe the other.
@@ -307,6 +657,8 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		// One warning per disappearance of the pilot: every next refusal of the same event describes
 		// a pilot the editor already knows nothing about.
 		isPilotGoneReported: false,
+		templateTracking: readTemplateTrackingState(null),
+		journalUrl: null,
 		isTemplateNotFound: false,
 		isEditorReadonly: false,
 		// Only the two terminal verdicts live here; the reversible one is added by the
@@ -337,6 +689,10 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		isVersionViewMode: false,
 		isVersionViewTransitionInProgress: false,
 		isRestoreInProgress: false,
+		// Read-only view of a system AI-agent template, set once on page load.
+		isViewMode: false,
+		// The date the reference version of the viewed template carries, or null when it has none.
+		viewVersionLabel: null,
 		// The template is being taken over right now: released, taken and reloaded as one move. Public,
 		// because every entry into that move — the centre of the overlay and the item of the menu —
 		// reads it instead of keeping a waiting flag of its own.
@@ -348,17 +704,23 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		isTerminationScheduled: true,
 		canUndoRestore: false,
 		graphRevision: 0,
+		// The draft and the scheme the canvas was last loaded or saved with: a test run may mark the blocks only
+		// while the canvas still shows that very version. Its generation grows with every load and save, so a
+		// version confirmed by the server for one of them is not taken for the next.
+		testRunCanvasBaseline: null,
 	}),
 	getters: {
 		// Reading a published version is not writing, so the reversible "busy" is deliberately not
-		// part of this: a session that may not write is exactly the one that keeps reading. The four
-		// states below are the ones that put something other than the live draft on the canvas, or a
-		// server-side write already in flight.
+		// part of this: a session that may not write is exactly the one that keeps reading. The states
+		// below are the ones that put something other than the live draft on the canvas, or a
+		// server-side write already in flight. A version already on the canvas is not one of them: the
+		// next version is opened right from it, and the lock of the writing names that view itself.
 		canViewVersions: (state): boolean => {
 			return !state.isEditorReadonly
-				&& !state.isVersionViewMode
+				&& !state.isViewMode
 				&& !state.isVersionViewTransitionInProgress
 				&& !state.isRestoreInProgress
+				&& !state.isTemplateTakeoverInProgress
 			;
 		},
 		// The template is held by somebody else, or this session has given its own lease away. Both
@@ -373,9 +735,44 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		// flight must never reach the draft - the first would overwrite it with a foreign graph,
 		// the second would overwrite the backup copy the server has just made - and neither may a
 		// session that no longer holds the template.
+		getBlockPublishError(): (block: Block) => ?Object
+		{
+			return (block) => {
+				if (this.templateBlockScope)
+				{
+					const error = this.blockCurrentPublishErrors[this.templateBlockScope.usageId];
+
+					return (error?.errors ?? (error ? [error] : []))
+						.find((entry) => entry.innerActivityName === block.activity?.Name) ?? null;
+				}
+
+				return this.blockCurrentPublishErrors[block.id] ?? null;
+			};
+		},
+		getBlockPublishErrorMessages(): (block: Block) => Array<string>
+		{
+			return (block) => {
+				if (this.templateBlockScope)
+				{
+					const error = this.blockCurrentPublishErrors[this.templateBlockScope.usageId];
+
+					return uniqueHintTexts((error?.errors ?? [])
+						.filter((entry) => entry.innerActivityName === block.activity?.Name)
+						.map((entry) => getBlockErrorHintText(entry)));
+				}
+
+				return this.blockCurrentPublishErrorMessages[block.id] ?? [];
+			};
+		},
 		isWriteLocked(): boolean
 		{
-			return !this.canViewVersions || this.isBusy;
+			return this.isViewMode || this.isVersionViewMode || !this.canViewVersions || this.isBusy;
+		},
+		isReadOnlySurface: (state): boolean => state.isViewMode || state.isVersionViewMode,
+		// What the settings forms of the nodes are built against in the view; null outside of it.
+		viewTemplateId(state): ?number
+		{
+			return state.isViewMode ? state.templateId : null;
 		},
 		// The restore of a version writes the template, so a session that may not write must not reach it.
 		// isWriteLocked itself does not fit: the version view is where a restore is started from, and it is
@@ -384,6 +781,7 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		canRestoreVersion(state): boolean
 		{
 			return !state.isEditorReadonly
+				&& !state.isViewMode
 				&& !this.isBusy
 				&& !state.isRestoreInProgress
 				&& !state.isVersionViewTransitionInProgress
@@ -406,7 +804,52 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		// not of the rights: whose lease may be taken away is answered by the server.
 		canOfferTemplateTakeover(state): boolean
 		{
-			return state.busyLock !== null && state.terminalLockReason === null && isPortalAdmin();
+			return state.busyLock !== null
+				&& state.terminalLockReason === null
+				&& !state.isVersionViewMode
+				&& !state.isVersionViewTransitionInProgress
+				&& isPortalAdmin()
+			;
+		},
+		scopeBlocks(state): Array<Block>
+		{
+			return state.templateBlockScope
+				? useTemplateBlocksStore().getDefinition(state.templateBlockScope.definitionId)?.blocks ?? []
+				: state.blocks;
+		},
+		scopeConnections(state): Array<Connection>
+		{
+			return state.templateBlockScope
+				? useTemplateBlocksStore().getDefinition(state.templateBlockScope.definitionId)?.connections ?? []
+				: state.connections;
+		},
+		ancestorBlocks(state): Array<Block>
+		{
+			if (!state.templateBlockScope)
+			{
+				return state.blocks;
+			}
+
+			const pseudo = useTemplateBlocksStore().buildInputPseudoBlock(state.templateBlockScope.definitionId);
+
+			return pseudo ? [...this.scopeBlocks, pseudo] : this.scopeBlocks;
+		},
+		// The revision may be unknown: without the edit lock the draft is written in place under the same one.
+		hasUnchangedTestRunCanvas(state): boolean
+		{
+			const baseline = state.testRunCanvasBaseline;
+
+			return baseline !== null
+				&& state.draftId > 0
+				&& !state.hasSkippedAgentGraph
+				&& baseline.draftId === state.draftId
+				&& baseline.draftRevision === state.draftRevision
+				&& baseline.signature === testRunCanvasSignature(state)
+			;
+		},
+		testRunCanvasGeneration(state): number | null
+		{
+			return state.testRunCanvasBaseline?.generation ?? null;
 		},
 		diagramData(state): DiagramData
 		{
@@ -419,6 +862,7 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				template: state.template,
 				blocks: state.blocks,
 				connections: state.connections,
+				templateBlocks: useTemplateBlocksStore().definitions,
 				isOnline: this.isOnline,
 				blockCurrentTimestamps: state.blockCurrentTimestamps,
 				blockSavedTimestamps: state.blockSavedTimestamps,
@@ -459,6 +903,17 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		{
 			return state.templateId > 0;
 		},
+		// The journaling is stored by the id of the template, so a template that was never saved has
+		// nothing to switch it for. The right is the one of the publication, as in the settings of the
+		// old editor.
+		canToggleTemplateTracking(state): boolean
+		{
+			return state.templateTracking.isRestricted
+				&& state.canPublish
+				&& !this.isWriteLocked
+				&& state.templateId > 0
+			;
+		},
 		// The nodes to review as the scheme holds them now: one deleted by the user right after the
 		// insertion drops out here instead of being cleaned out of the map at every place a node can
 		// be removed from. The ids of the scheme are gathered once per recalculation, because a scan
@@ -480,73 +935,489 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				this.updateTemplateConstants.bind(this),
 			);
 		},
+		enterTemplateBlockScope(definitionId: string, usageId: string): void
+		{
+			this.templateBlockScope = { definitionId, usageId };
+		},
+		exitTemplateBlockScope(): void
+		{
+			this.templateBlockScope = null;
+		},
+		// The definition of the open scope when it holds the node, null otherwise: a node of the outer
+		// graph whose settings answer after the scope was entered still goes to the outer graph.
+		findScopeDefinitionOf(blockId: BlockId): ?Object
+		{
+			if (!this.templateBlockScope)
+			{
+				return null;
+			}
+
+			const definition = useTemplateBlocksStore().getDefinition(this.templateBlockScope.definitionId);
+
+			return definition?.blocks.some((block) => block.id === blockId) ? definition : null;
+		},
+		isScopeBlock(blockId: BlockId): boolean
+		{
+			return this.findScopeDefinitionOf(blockId) !== null;
+		},
+		// Where a settings form finds its node when it opens: the definition of the open scope, or null for
+		// the root graph. The writes and the rollback of the form go there even after the scope is left.
+		// A block from the canvas may be its view copy shifted by the offset: the node kept is the one of the
+		// model behind it, the one resolveOriginalNode compares with.
+		captureNodeIdentity(definitionId, blockId, node = null)
+		{
+			const definition = definitionId === null
+				? null : useTemplateBlocksStore().getDefinition(definitionId);
+
+			return captureNodeIdentity(
+				definitionId,
+				blockId,
+				node ? modelBlockOf(node) : this.graphBlocksOf(definitionId).find((block) => block.id === blockId),
+				definition,
+			);
+		},
+		resolveOriginalNode(identity)
+		{
+			return resolveOriginalNode(identity, (definitionId) => ({
+				definition: definitionId === null ? null : useTemplateBlocksStore().getDefinition(definitionId),
+				blocks: this.graphBlocksOf(definitionId),
+			}));
+		},
+		requireOriginalNode(identity)
+		{
+			const block = this.resolveOriginalNode(identity);
+			if (!block)
+			{
+				throw createLostFormNodeError();
+			}
+
+			return block;
+		},
+		updateOriginalNodeId(identity, newId)
+		{
+			const block = this.requireOriginalNode(identity);
+			this.updateBlockId(block.id, newId, identity.definitionId, identity);
+		},
+		nodeDefinitionIdOf(blockId: BlockId): ?string
+		{
+			return this.findScopeDefinitionOf(blockId)?.id ?? null;
+		},
+		// The definition holding the node a write is about. A form passes the one it remembered (null for
+		// the root graph); without it (undefined) the open scope decides.
+		resolveNodeDefinition(blockId: BlockId, definitionId: ?string = undefined): ?Object
+		{
+			if (definitionId === undefined)
+			{
+				return this.findScopeDefinitionOf(blockId);
+			}
+
+			const definition = Type.isStringFilled(definitionId)
+				? useTemplateBlocksStore().getDefinition(definitionId)
+				: null
+			;
+
+			return definition?.blocks.some((block) => block.id === blockId) ? definition : null;
+		},
+		graphBlocksOf(definitionId: ?string = undefined): Array<Block>
+		{
+			if (definitionId === undefined)
+			{
+				return this.scopeBlocks;
+			}
+
+			return Type.isStringFilled(definitionId)
+				? useTemplateBlocksStore().getDefinition(definitionId)?.blocks ?? []
+				: this.blocks
+			;
+		},
+		graphConnectionsOf(definitionId: ?string = undefined): Array<Connection>
+		{
+			if (definitionId === undefined)
+			{
+				return this.scopeConnections;
+			}
+
+			return Type.isStringFilled(definitionId)
+				? useTemplateBlocksStore().getDefinition(definitionId)?.connections ?? []
+				: this.connections
+			;
+		},
+		touchTemplateBlockUsages(definitionId: string, guard = null): void
+		{
+			for (const usage of this.blocks)
+			{
+				if (isUsageOf(usage, definitionId))
+				{
+					guard?.();
+					this.setBlockCurrentTimestamp(usage);
+				}
+			}
+		},
+		setScopeConnections(connections: Array<Connection>, definitionId: ?string = undefined): void
+		{
+			const graphDefinitionId = definitionId === undefined
+				? this.templateBlockScope?.definitionId
+				: definitionId
+			;
+			if (Type.isStringFilled(graphDefinitionId))
+			{
+				this.applyTemplateBlockEdit(this.prepareTemplateBlockEdit(graphDefinitionId, (after) => {
+					Object.assign(after, { connections: Runtime.clone(connections) });
+				}));
+
+				return;
+			}
+
+			this.setConnections(connections);
+		},
+		prepareTemplateBlockEdit(definitionId: string, change): ?Object
+		{
+			return useTemplateBlocksStore().prepareEdit(
+				definitionId,
+				change,
+				this.diagramData,
+				this.confirmedEditSnapshot,
+			);
+		},
+		// A group move reports every moved node with the whole list, so a guarded edit per report would
+		// process the definition once per node. True when the geometry changed, false when nothing did,
+		// null when the report changes more than the geometry and needs the guarded edit.
+		applyTemplateBlockGeometry(definitionId: string, blocks: Array<Block>): ?boolean
+		{
+			const changed = this.isWriteLocked ? null : useTemplateBlocksStore().applyGeometry(definitionId, blocks);
+			if (changed !== null)
+			{
+				this.reportTemplateBlockEditIssues([]);
+			}
+
+			if (changed)
+			{
+				this.touchTemplateBlockUsages(definitionId);
+			}
+
+			return changed;
+		},
+		applyTemplateBlockEdit(candidate): boolean
+		{
+			if (!candidate)
+			{
+				return false;
+			}
+
+			if (JSON.stringify(useTemplateBlocksStore().getDefinition(candidate.definitionId))
+				!== JSON.stringify(candidate.before))
+			{
+				this.reportTemplateBlockEditIssues([{
+					code: 'TEMPLATE_BLOCK_STALE',
+					message: Loc.getMessage('BIZPROCDESIGNER_EDITOR_TEMPLATE_BLOCK_STALE'),
+				}]);
+
+				return false;
+			}
+
+			const guarded = this.prepareTemplateBlockEdit(candidate.definitionId, (after) => {
+				Object.assign(after, Runtime.clone(candidate.after));
+			});
+			this.reportTemplateBlockEditIssues(guarded?.issues ?? []);
+			if (this.isWriteLocked || !guarded || guarded.issues.length > 0)
+			{
+				return false;
+			}
+
+			if (JSON.stringify(guarded.before) === JSON.stringify(guarded.after))
+			{
+				return true;
+			}
+
+			if (!useTemplateBlocksStore().applyEdit(guarded, this.blocks))
+			{
+				return false;
+			}
+
+			this.touchTemplateBlockUsages(guarded.definitionId);
+
+			return true;
+		},
+		formatTemplateBlockEditIssue(issue, definitionId = null): string
+		{
+			const definition = useTemplateBlocksStore().getDefinition(
+				issue.definitionId ?? issue.templateBlockId ?? definitionId ?? this.templateBlockScope?.definitionId,
+			);
+			const [kind, fieldId] = (issue.parameter ?? '').split('.');
+			const elementId = issue.fieldId ?? issue.portId ?? fieldId;
+			const collection = definition?.contract[kind || issue.kind];
+			const element = Array.isArray(collection)
+				? collection.find(({ Id }) => Id === elementId)
+				: collection?.[elementId];
+			const elementName = element?.Name ?? element?.Title ?? elementId;
+			const activities = [];
+			const collect = (items) => {
+				for (const activity of items ?? [])
+				{
+					activities.push(activity);
+					collect(activity.Children);
+				}
+			};
+			collect(this.blocks.map(({ activity }) => activity).filter(Boolean));
+			collect(definition?.blocks.map(({ activity }) => activity).filter(Boolean));
+			const ownerLabels = { usageId: new Map(), activityName: new Map() };
+			const ownerTitle = (id) => id && (activities.find(({ Name }) => Name === id)?.Properties?.Title || id);
+			for (const dependency of issue.dependencies ?? [])
+			{
+				for (const [key, labels] of Object.entries(ownerLabels))
+				{
+					const id = dependency[key];
+					if (id)
+					{
+						const title = ownerTitle(id);
+						const ids = labels.get(title) ?? new Set();
+						ids.add(id);
+						labels.set(title, ids);
+					}
+				}
+			}
+
+			const ownerName = (key, id) => {
+				const title = ownerTitle(id);
+
+				return ownerLabels[key].get(title)?.size > 1 ? `${title} (${id})` : title;
+			};
+			const addresses = (issue.dependencies ?? []).map((dependency) => {
+				const values = {
+					NAME: elementName,
+					USAGE: ownerName('usageId', dependency.usageId),
+					ACTIVITY: ownerName('activityName', dependency.activityName),
+					FIELD: dependency.parameter || dependency.fieldId,
+				};
+				const template = Loc.getMessage('BIZPROCDESIGNER_EDITOR_TEMPLATE_BLOCK_DEPENDENCY_ADDRESS') ?? '';
+
+				return template.split(' · ').filter((part) => {
+					const token = /#(NAME|USAGE|ACTIVITY|FIELD)#/.exec(part)?.[1];
+
+					return token && values[token];
+				}).map((part) => part.replaceAll(
+					/#(NAME|USAGE|ACTIVITY|FIELD)#/g,
+					(match, token) => values[token],
+				)).join(' · ');
+			});
+			const address = [...new Set(addresses.filter(Boolean))].join('; ')
+				|| [issue.activityName, issue.parameter].filter(Boolean).join(' · ');
+
+			return [issue.message, address].filter(Boolean).join(' · ');
+		},
+		reportTemplateBlockEditIssues(issues): void
+		{
+			this.templateBlockEditIssues = issues;
+			if (issues.length > 0)
+			{
+				const messages = [...new Set(issues.map((issue) => {
+					const address = this.formatTemplateBlockEditIssue(issue);
+					if (['TEMPLATE_BLOCK_DEPENDENCY', 'TemplateBlockDependency'].includes(issue.code))
+					{
+						const message = Loc.getMessage('BIZPROCDESIGNER_EDITOR_TEMPLATE_BLOCK_CONTRACT_DEPENDENCIES');
+
+						return [message, address].filter(Boolean).join('. ');
+					}
+
+					return address;
+				}))].join(', ');
+				UI.Notification.Center.notify({ content: Text.encode(messages) });
+			}
+		},
+		normalizeTemplateBlockEndpoints(definition, blockId, releasedPortIds = []): void
+		{
+			for (const [key, endsKey, types] of [
+				['ControlInputs', 'Targets', [PORT_TYPES.input, PORT_TYPES.inputRelation]],
+				['ControlOutputs', 'Sources', [PORT_TYPES.output, PORT_TYPES.outputRelation]],
+			])
+			{
+				for (const port of definition.contract[key] ?? [])
+				{
+					port[endsKey] = port[endsKey].filter((endpoint) => {
+						return definition.blocks.some((block) => (block.ports ?? []).some((innerPort) => {
+							return endpoint === `${block.activity?.Name ?? block.id}:${innerPort.id}`
+								&& types.includes(innerPort.type);
+						})) && !releasedPortIds.some((id) => endpoint === `${blockId}:${id}`);
+					});
+				}
+			}
+		},
+		applyTemplateBlockSettings(
+			blockId,
+			activity,
+			ports,
+			definitionId,
+			releasedPortIds = [],
+			connectionDeletions = [],
+		): boolean
+		{
+			const definition = this.resolveNodeDefinition(blockId, definitionId);
+			if (!definition)
+			{
+				return false;
+			}
+
+			// A deactivated AUX port stays on the node but is not released, so its connection is dropped by id.
+			const detachedPortIds = [...releasedPortIds, ...connectionDeletions];
+			const candidate = this.prepareTemplateBlockEdit(definition.id, (after) => {
+				const block = after.blocks.find(({ id }) => id === blockId);
+				block.activity = Runtime.clone(activity);
+				block.ports = Runtime.clone(ports);
+				Object.assign(after, {
+					connections: after.connections.filter((connection) => {
+						return !detachedPortIds.some((id) => (connection.sourceBlockId === blockId
+						&& connection.sourcePortId === id) || (connection.targetBlockId === blockId
+						&& connection.targetPortId === id));
+					}),
+				});
+				this.normalizeTemplateBlockEndpoints(after, blockId, releasedPortIds);
+			});
+
+			if (!this.applyTemplateBlockEdit(candidate))
+			{
+				return false;
+			}
+			const usageIds = this.blocks.filter((usage) => isUsageOf(usage, definition.id)).map(({ id }) => id);
+			this.removePublishErrorEntries(usageIds, (entry) => entry.innerActivityName === blockId);
+
+			return true;
+		},
+		syncTemplateBlockContract(
+			blockId: BlockId,
+			definitionId: ?string = undefined,
+			releasedPortIds: Array<PortId> = [],
+			identity = null,
+		): boolean
+		{
+			const definition = this.resolveNodeDefinition(blockId, definitionId);
+			if (!definition)
+			{
+				return false;
+			}
+
+			if (identity)
+			{
+				this.requireOriginalNode(identity);
+			}
+
+			return this.applyTemplateBlockEdit(this.prepareTemplateBlockEdit(definition.id, (after) => {
+				this.normalizeTemplateBlockEndpoints(after, blockId, releasedPortIds);
+			}));
+		},
+		// The control outputs of the open scope that lead out of the block from the port of an inner node.
+		controlOutputIdsOfInnerPort(blockId: BlockId, portId: PortId): Array<string>
+		{
+			const source = `${blockId}:${portId}`;
+
+			return (this.findScopeDefinitionOf(blockId)?.contract.ControlOutputs ?? [])
+				.filter((port) => (port.Sources ?? []).includes(source))
+				.map((port) => port.Id)
+			;
+		},
+		// The usages a branch continues in from the port of an inner node: it leaves the block through a
+		// control output, so the inner graph of the scope does not hold it.
+		usagesBranchingFromInnerPort(blockId: BlockId, portId: PortId): Array<BlockId>
+		{
+			const outputIds = this.controlOutputIdsOfInnerPort(blockId, portId);
+			if (outputIds.length === 0)
+			{
+				return [];
+			}
+
+			const definitionId = this.templateBlockScope.definitionId;
+
+			return this.blocks
+				.filter((usage) => isUsageOf(usage, definitionId) && this.connections.some((connection) => {
+					return connection.sourceBlockId === usage.id && outputIds.includes(connection.sourcePortId);
+				}))
+				.map((usage) => usage.id)
+			;
+		},
 		getBlockAncestors(block: Block): Array<Block>
 		{
 			const inputs = this.getInputConnections(block);
 
 			return inputs.map(
-				(connection) => this.blocks.find((b) => b.id === connection.sourceBlockId),
+				(connection) => this.ancestorBlocks.find((b) => b.id === connection.sourceBlockId),
 			);
 		},
 		getBlockAncestorsByInputPortId(block: Block, portId: PortId): Array<Block>
 		{
 			return this.getInputConnections(block)
 				.filter((connection) => connection.targetPortId === portId)
-				.map((connection) => this.blocks.find((b) => b.id === connection.sourceBlockId))
+				.map((connection) => this.ancestorBlocks.find((b) => b.id === connection.sourceBlockId))
 			;
 		},
 		getInputConnections(block: Block): Array<Connection>
 		{
-			return this.connections.filter((connection) => connection.targetBlockId === block.id);
+			const connections = this.scopeConnections.filter((connection) => connection.targetBlockId === block.id);
+			if (!this.templateBlockScope)
+			{
+				return connections;
+			}
+
+			const definition = useTemplateBlocksStore().getDefinition(this.templateBlockScope.definitionId);
+			for (const input of definition?.contract.ControlInputs ?? [])
+			{
+				for (const target of input.Targets)
+				{
+					const [targetBlockId, targetPortId] = target.split(':');
+					if (targetBlockId === block.id)
+					{
+						connections.push({
+							id: `TemplateBlockInput_${input.Id}_${target}`,
+							sourceBlockId: 'TemplateBlockInput',
+							sourcePortId: 'o0',
+							targetBlockId,
+							targetPortId,
+						});
+					}
+				}
+			}
+
+			return connections;
 		},
 		getAllBlockAncestors(
 			block: Block,
 			targetPortId: ?PortId,
-		): Array<{ block: Block, connections: { [PortId]: PortId[] } }>
+		): Array<{ block: Block, connections: { [PortId]: PortId[] }, distance: number }>
 		{
-			const stack = [];
-			const ancestors = new Map([[block.id, { block, connections: {} }]]);
-			let inputs = this.getInputConnections(block);
-			if (targetPortId)
+			const ancestors = new Map();
+			const blocksById = new Map(this.ancestorBlocks.map((ancestor) => [ancestor.id, ancestor]));
+			const inputs = this.getInputConnections(block)
+				.filter((connection) => !targetPortId || connection.targetPortId === targetPortId);
+			const queue = inputs.map((connection) => ({
+				connection, targetInputs: [connection.targetPortId], distance: 1,
+			}));
+			let position = 0;
+			while (position < queue.length)
 			{
-				inputs = inputs.filter((connection) => connection.targetPortId === targetPortId);
-			}
-			stack.push(...inputs);
+				const { connection, targetInputs, distance } = queue[position++];
+				const source = blocksById.get(connection.sourceBlockId);
+				if (!source || source.id === block.id)
+				{
+					continue;
+				}
 
-			while (stack.length > 0)
-			{
-				const connection = stack.shift();
-				this.blocks.filter((b) => b.id === connection.sourceBlockId).forEach((b) => {
-					if (!ancestors.has(b.id))
-					{
-						ancestors.set(b.id, {
-							block: b,
-							connections: {},
-						});
-						stack.push(...this.getInputConnections(b));
-					}
+				// Breadth-first discovery retains the shortest distance; only new inputs travel upstream.
+				if (!ancestors.has(source.id))
+				{
+					ancestors.set(source.id, { block: source, connections: {}, distance });
+				}
 
-					const currentAncestor = ancestors.get(b.id);
-					if (inputs.includes(connection))
-					{
-						const { sourcePortId, targetPortId: targetId } = connection;
-						currentAncestor.connections[sourcePortId] = [
-							...(currentAncestor.connections[sourcePortId] ?? []),
-							targetId,
-						];
+				const ancestor = ancestors.get(source.id);
+				const knownInputs = new Set(ancestor.connections[connection.sourcePortId] ?? []);
+				const newInputs = [...new Set(targetInputs)].filter((id) => !knownInputs.has(id));
+				if (newInputs.length === 0)
+				{
+					continue;
+				}
 
-						return;
-					}
-
-					const prevAncestor = ancestors.get(connection.targetBlockId);
-					currentAncestor.connections[connection.sourcePortId] = [
-						...(currentAncestor.connections[connection.sourcePortId] ?? []),
-						...Object.values(prevAncestor.connections).flat(),
-					];
+				ancestor.connections[connection.sourcePortId] = [...knownInputs, ...newInputs];
+				this.getInputConnections(source).forEach((input) => {
+					queue.push({ connection: input, targetInputs: newInputs, distance: distance + 1 });
 				});
 			}
-
-			ancestors.delete(block.id);
 
 			return [...ancestors.values()];
 		},
@@ -556,8 +1427,14 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				documentType: ?Array,
 				startTrigger: ?string,
 			},
-		): Promise<void>
+			isCurrent: () => boolean = () => true,
+		): Promise<boolean>
 		{
+			if (this.isViewMode)
+			{
+				return this.refreshViewDiagramData(params.templateId, isCurrent);
+			}
+
 			let diagramData = null;
 			try
 			{
@@ -565,6 +1442,11 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			}
 			catch (error)
 			{
+				if (!isCurrent())
+				{
+					return false;
+				}
+
 				// Only a confirmed TEMPLATE_NOT_FOUND code surfaces the "template
 				// deleted" state; any other failure (network, unknown code) stays a
 				// generic error handled by the caller.
@@ -575,15 +1457,22 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 					// must not open the session with "Saved".
 					this.saveStatus = SAVE_STATUSES.ERROR;
 
-					return;
+					return true;
 				}
 
 				throw error;
 			}
 
+			if (!isCurrent())
+			{
+				return false;
+			}
+
 			this.isTemplateNotFound = false;
-			this.templateId = diagramData?.templateId ?? 0;
+			this.setTemplateId(diagramData?.templateId ?? 0);
 			this.canPublish = diagramData?.canPublish ?? false;
+			this.setTemplateTracking(diagramData?.templateTracking);
+			this.journalUrl = Type.isStringFilled(diagramData?.journalUrl) ? diagramData.journalUrl : null;
 			// copilotOptions is not re-read here on purpose: the AI settings come with the screen
 			// props at bootstrap and are not part of the diagram payload, so there is nothing to
 			// pick up from this response.
@@ -593,10 +1482,7 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			this.setPilotState(diagramData?.pilot);
 			// The mode of publication follows the pilot in force. Without the feature the menu has no
 			// item to leave that mode with, so it is never entered.
-			this.templatePublishStatus = this.isPilotFeatureAvailable && this.pilot.hasPilot
-				? TEMPLATE_PUBLISH_STATUSES.USER
-				: TEMPLATE_PUBLISH_STATUSES.MAIN
-			;
+			this.followPublishedMode(this.isPilotFeatureAvailable && this.pilot.hasPilot);
 			this.draftId = diagramData?.draftId ?? 0;
 			// The load answer is the main source of the revision: a tab that has just loaded the
 			// diagram — on opening or after a reload that follows a refused write — would otherwise
@@ -605,11 +1491,15 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			// A known save time is not a save made in this session, so saveStatus stays as it is.
 			this.lastSavedAt = toSavedAtMs(diagramData?.draftSavedAt);
 			this.companyName = diagramData?.companyName ?? '';
+			this.serverTimeZone = toServerTimeZone(diagramData?.serverTimeZone);
 			this.documentType = diagramData?.documentType ?? [];
 			this.documentTypeSigned = diagramData?.documentTypeSigned ?? '';
 			this.template = diagramData?.template ?? {};
-			this.blocks = diagramData?.blocks ?? [];
+			this.blocks = withLegacyPoolHeaderAdopted(diagramData?.blocks ?? []);
+			this.canvasBlockOffsetY = getCanvasBlockOffset(this.blocks);
 			this.connections = diagramData?.connections ?? [];
+			this.setTemplateBlockDefinitions(diagramData?.templateBlocks);
+			this.confirmedEditSnapshot = Runtime.clone(this.diagramData);
 
 			// The maps are replaced and never added to: a reload brings another graph, and the keys of the
 			// previous one would stay behind. Their layers are compared as a whole, so a leftover key reads
@@ -648,13 +1538,72 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 
 			this.applyTemplateLock(diagramData?.lock ?? null);
 			this.hasLoadedDiagram = true;
+			this.rememberTestRunCanvas();
 			// The graph on the screen has just been replaced, so the fragment the last warning points
 			// at is not on it any more.
 			this.clearFragmentInsertOutcome();
 			// Every read of the graph from the server lands here — the first load, a reload, the pilot
 			// that went away, the pilot that was stopped — so what was built on the previous graph is
 			// dropped in one place instead of at each of the callers.
+			this.graphRevision++;
+			// The last run values were read against the graph that has just gone.
+			useNodeDataInspectorStore().resetLastValues();
 			EventEmitter.emit(DIAGRAM_EVENTS.GRAPH_REPLACED);
+
+			return true;
+		},
+		// The reference scheme of a system template, read the way it is stored: there is no draft, pilot,
+		// lease or restore backup of it to pick up, and what is on the canvas is the published version.
+		async refreshViewDiagramData(templateId: number, isCurrent: () => boolean): Promise<boolean>
+		{
+			const viewData = await editorAPI.getViewDiagramData({ templateId });
+			if (!isCurrent())
+			{
+				return false;
+			}
+
+			this.isTemplateNotFound = false;
+			this.templateId = viewData?.templateId ?? 0;
+			this.canPublish = false;
+			this.canUndoRestore = false;
+			this.setTemplateTracking(null);
+			this.journalUrl = null;
+			this.setPilotState(null);
+			this.templatePublishStatus = TEMPLATE_PUBLISH_STATUSES.MAIN;
+			this.draftId = 0;
+			this.draftRevision = 0;
+			this.lastSavedAt = null;
+			this.companyName = '';
+			this.serverTimeZone = toServerTimeZone(viewData?.serverTimeZone);
+			this.documentType = viewData?.documentType ?? [];
+			this.documentTypeSigned = viewData?.documentTypeSigned ?? '';
+			this.template = viewData?.template ?? {};
+			this.blocks = withLegacyPoolHeaderAdopted(viewData?.blocks ?? []);
+			this.canvasBlockOffsetY = getCanvasBlockOffset(this.blocks);
+			this.connections = viewData?.connections ?? [];
+			this.setTemplateBlockDefinitions(viewData?.templateBlocks);
+			this.viewVersionLabel = Type.isStringFilled(viewData?.versionLabel) ? viewData.versionLabel : null;
+
+			const now = Date.now();
+			const blockTimestamps = Object.fromEntries(
+				this.blocks.map((block) => [block.id, block.node?.updated ?? now]),
+			);
+			const connectionTimestamps = Object.fromEntries(
+				this.connections.map((connection) => [connection.id, connection.createdAt ?? now]),
+			);
+			this.blockCurrentTimestamps = blockTimestamps;
+			this.blockSavedTimestamps = { ...blockTimestamps };
+			this.connectionCurrentTimestamps = connectionTimestamps;
+			this.connectionSavedTimestamps = { ...connectionTimestamps };
+
+			this.hasLoadedDiagram = true;
+			this.clearFragmentInsertOutcome();
+			this.graphRevision++;
+			// The last run values were read against the graph that has just gone.
+			useNodeDataInspectorStore().resetLastValues();
+			EventEmitter.emit(DIAGRAM_EVENTS.GRAPH_REPLACED);
+
+			return true;
 		},
 		// The owner of the lease travels with the schema, so opening a template somebody else is editing
 		// goes straight into reading - without it the person would learn of the lease only from a change
@@ -756,28 +1705,48 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				}
 			});
 		},
-		deleteConnectionByBlockIdAndPortId(blockId, portId): void
+		deleteConnectionByBlockIdAndPortId(blockId, portId, definitionId: ?string = undefined): void
 		{
-			this.connections = this.connections.filter((connection) => {
-				const {
-					sourceBlockId,
-					sourcePortId,
-					targetBlockId,
-					targetPortId,
-				} = connection;
-				const isSource = sourceBlockId === blockId && sourcePortId === portId;
-				const isTarget = targetBlockId === blockId && targetPortId === portId;
+			const definition = this.resolveNodeDefinition(blockId, definitionId);
+			if (definition)
+			{
+				this.applyTemplateBlockEdit(this.prepareTemplateBlockEdit(definition.id, (after) => {
+					Object.assign(after, {
+						connections: withoutPortConnections(after.connections, blockId, portId),
+					});
+				}));
 
-				return !isSource && !isTarget;
-			});
+				return;
+			}
+
+			if (Type.isStringFilled(definitionId))
+			{
+				return;
+			}
+
+			this.connections = withoutPortConnections(this.connections, blockId, portId);
 		},
-		deleteBlockById(blockId): void
+		deleteBlockById(blockId): ?boolean
 		{
+			const definition = this.findScopeDefinitionOf(blockId);
+			if (definition)
+			{
+				return this.applyTemplateBlockEdit(this.prepareTemplateBlockEdit(definition.id, (after) => {
+					Object.assign(after, { blocks: after.blocks.filter(({ id }) => id !== blockId) });
+					Object.assign(after, {
+						connections: after.connections.filter((connection) => {
+							return connection.sourceBlockId !== blockId && connection.targetBlockId !== blockId;
+						}),
+					});
+					this.normalizeTemplateBlockEndpoints(after, blockId);
+				}));
+			}
+
 			const blockIndex = this.blocks.findIndex((block) => block.id === blockId);
 
 			if (blockIndex === -1)
 			{
-				return;
+				return false;
 			}
 
 			const blockToDelete = this.blocks[blockIndex];
@@ -795,8 +1764,10 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				this.deleteConnectionByBlockIdAndPortId(blockId, port.id);
 			});
 
-			this.blocks.splice(blockIndex, 1);
+			this.blocks = withoutLaneActivities(activeBlocks, new Set([blockId]));
 			delete this.blockCurrentTimestamps[blockId];
+
+			return true;
 		},
 		setBlockCurrentTimestamp(block: Block): void
 		{
@@ -806,56 +1777,156 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		{
 			this.connectionCurrentTimestamps[connectionId] = Date.now();
 		},
-		updateBlockActivityField(id: string, activity: ActivityData): void
+		updateBlockActivityField(
+			id: string,
+			activity: ActivityData,
+			definitionId: ?string = undefined,
+			identity = null,
+		): void
 		{
+			const guard = identity ? () => this.requireOriginalNode(identity) : null;
+			const definition = this.resolveNodeDefinition(id, definitionId);
+			if (definition)
+			{
+				guard?.();
+				if (!this.applyTemplateBlockEdit(this.prepareTemplateBlockEdit(definition.id, (after) => {
+					Object.assign(after.blocks.find((block) => block.id === id), { activity: Runtime.clone(activity) });
+				})))
+				{
+					return;
+				}
+				guard?.();
+
+				this.touchTemplateBlockUsages(definition.id, guard);
+				const usageIds = this.blocks
+					.filter((usage) => isUsageOf(usage, definition.id))
+					.map((usage) => usage.id)
+				;
+				guard?.();
+
+				this.removePublishErrorEntries(usageIds, (entry) => entry.innerActivityName === id);
+
+				return;
+			}
+
+			if (Type.isStringFilled(definitionId))
+			{
+				throw createLostFormNodeError();
+			}
+
 			const block = this.blocks.find((b) => b.id === id);
 			if (block)
 			{
+				guard?.();
 				block.activity = activity;
+				guard?.();
+
+				this.updateBlockTimestamp(block);
 			}
-			this.updateBlockTimestamp(block);
+
+			guard?.();
+
 			this.clearBlockErrorStatus(id);
 		},
-		updateBlockId(oldId: string, newId: string): void
+		setBlockOutputVisibility(blockId: BlockId, next): boolean
 		{
-			if (oldId === newId)
+			if (this.isWriteLocked)
+			{
+				return false;
+			}
+
+			const definition = this.resolveNodeDefinition(blockId);
+			const graphBlocks = definition ? definition.blocks : this.blocks;
+			const index = graphBlocks.findIndex((block) => block.id === blockId);
+			if (index === -1)
+			{
+				return false;
+			}
+
+			const block = graphBlocks[index];
+			const normalized = setOutputsSelected(next, [], true);
+			const ids = (state) => setOutputsSelected(state, [], true).excluded.map((key) => getOutputKeyId(key)).sort();
+			if (JSON.stringify(ids(block.node?.outputVisibility)) === JSON.stringify(ids(normalized)))
+			{
+				return false;
+			}
+
+			if (definition)
+			{
+				useTemplateBlocksStore().setInnerOutputVisibility(definition.id, blockId, normalized);
+				this.touchTemplateBlockUsages(definition.id);
+
+				return true;
+			}
+
+			block.node = { ...block.node, outputVisibility: normalized };
+			this.updateBlockTimestamp(block);
+
+			return true;
+		},
+		updateBlockId(oldId: string, newId: string, definitionId: ?string = undefined, identity = null): void
+		{
+			const guard = identity ? () => this.requireOriginalNode(identity) : null;
+			// The names of inner nodes are derived from them for every usage, so a node of a definition
+			// keeps its id.
+			if (oldId === newId || this.resolveNodeDefinition(oldId, definitionId) || Type.isString(definitionId))
 			{
 				return;
 			}
 
+			const historyIdentity = getDiagramHistoryIdentity(this);
+			historyIdentity.reconcile(this.blocks, this.connections);
 			const block = this.blocks.find((b) => b.id === oldId);
 
 			if (block)
 			{
+				guard?.();
 				this.blockCurrentTimestamps[newId] = this.blockCurrentTimestamps[block.id];
+				guard?.();
 				this.blockSavedTimestamps[newId] = this.blockSavedTimestamps[block.id];
 
+				guard?.();
 				delete this.blockCurrentTimestamps[block.id];
+				guard?.();
 				delete this.blockSavedTimestamps[block.id];
 
+				guard?.();
+
 				block.id = newId;
+				advanceNodeIdentity(identity, block, newId);
 			}
+
+			guard?.();
+
+			renameLaneActivityInPlace(this.blocks, oldId, newId, guard);
 
 			this.connections.forEach((connection, index) => {
 				let updated = false;
 
 				if (connection.sourceBlockId === oldId)
 				{
+					guard?.();
+
 					this.connections[index].sourceBlockId = newId;
 					updated = true;
 				}
 
 				if (connection.targetBlockId === oldId)
 				{
+					guard?.();
+
 					this.connections[index].targetBlockId = newId;
 					updated = true;
 				}
 
 				if (updated)
 				{
+					guard?.();
+
 					this.connections[index].id = createConnectionId(this.connections[index]);
 				}
 			});
+			historyIdentity.reconcile(this.blocks, this.connections);
 		},
 		setBlocks(blocks: Block[]): void
 		{
@@ -863,11 +1934,45 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			const deletedBlocks = this.blocks.filter((block: Block): boolean => !nextBlockIds.has(block.id));
 
 			this.handleDeletingBlocks(deletedBlocks, blocks);
-			this.blocks = blocks;
+			// The setter runs for every block of a group update: the lists are walked only when a block goes.
+			this.blocks = deletedBlocks.length > 0
+				? withoutLaneActivities(blocks, new Set(deletedBlocks.map((block: Block): BlockId => block.id)))
+				: blocks
+			;
 		},
 		setTemplateConstants(constants: { [string]: mixed }): void
 		{
 			this.template.CONSTANTS = JSON.parse(JSON.stringify(constants ?? {}));
+		},
+		/**
+		 * The fields a stock fragment brings into the settings of the process. A field the process
+		 * already has keeps its value and is not doubled, whoever created it: only the missing keys are
+		 * added, so the insertion never changes what the process already holds.
+		 */
+		addMissingTemplateConstants(constants: { [key: string]: Object }): Array<string>
+		{
+			if (!Type.isPlainObject(constants))
+			{
+				return [];
+			}
+
+			const current = Type.isPlainObject(this.template.CONSTANTS) ? this.template.CONSTANTS : {};
+			const additions = {};
+			for (const [key, declaration] of Object.entries(constants))
+			{
+				if (!Object.hasOwn(current, key) && !UNSAFE_OBJECT_KEYS.has(key))
+				{
+					additions[key] = JSON.parse(JSON.stringify(declaration));
+				}
+			}
+
+			const addedKeys = Object.keys(additions);
+			if (addedKeys.length > 0)
+			{
+				this.template.CONSTANTS = { ...current, ...additions };
+			}
+
+			return addedKeys;
 		},
 		setConnections(connections: []): void
 		{
@@ -973,8 +2078,24 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 
 			block.node.autoFilledFields[constructionId] = unique;
 		},
-		setPorts(blockId: BlockId, ports: Array<Port>): void
+		setPorts(blockId: BlockId, ports: Array<Port>, definitionId: ?string = undefined): void
 		{
+			const definition = this.resolveNodeDefinition(blockId, definitionId);
+			if (definition)
+			{
+				this.applyTemplateBlockEdit(this.prepareTemplateBlockEdit(definition.id, (after) => {
+					Object.assign(after.blocks.find((block) => block.id === blockId), { ports: Runtime.clone(ports) });
+					this.normalizeTemplateBlockEndpoints(after, blockId);
+				}));
+
+				return;
+			}
+
+			if (Type.isStringFilled(definitionId))
+			{
+				return;
+			}
+
 			const block = this.blocks.find((b) => b.id === blockId);
 			if (!block)
 			{
@@ -1072,6 +2193,15 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 
 					return true;
 
+				// Nothing is locked: the person can still remove the element or reload the schema.
+				case TEMPLATE_BLOCK_ID_RESERVATION_ERROR_CODE:
+					UI.Notification.Center.notify({
+						content: Loc.getMessage('BIZPROCDESIGNER_EDITOR_TEMPLATE_BLOCK_ID_RESERVATION_REFUSED') ?? '',
+						autoHideDelay: 4000,
+					});
+
+					return true;
+
 				default:
 					return false;
 			}
@@ -1114,10 +2244,9 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			if (!wasBusy && this.isBusy && messageId !== null && this.hasLoadedDiagram)
 			{
 				const message = Loc.getMessage(messageId) ?? '';
-				useToastStore().addWarning(
-					message,
-					reason === BUSY_ENTRY_REASONS.WRITE_REFUSED ? TEMPLATE_LOCKED_TOAST_TAG : null,
-				);
+				// Tagged so that the way back to work takes it off the screen: both wordings speak of a
+				// template this session may not write, and neither of them outlives leaveBusy().
+				useToastStore().addWarning(message, TEMPLATE_LOCKED_TOAST_TAG);
 				// The toast renders a plain div, so the refused write reaches the screen reader from here.
 				LiveAnnouncer.announce(message, 'assertive');
 			}
@@ -1131,9 +2260,11 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			this.isBusyLockConfirmedFree = owner === null;
 			this.busyLock = owner;
 		},
-		// The owner the background refresh of the bar has just read. Only the wording of the bar is at
-		// stake here, so nothing else of the reading mode is touched. The guards belong to that refresh
-		// alone: a takeover leaving the transition writes the pair directly and inherits none of them.
+		// The owner just read from the server: by the background refresh of the bar, and by the release
+		// of a lease inside a takeover. Only the wording of the bar is at stake here, so nothing else of
+		// the reading mode is touched. An answer naming nobody reaches this from the release alone — the
+		// tick of the bar takes the session back to work instead (ALG-05) — and the release runs inside a
+		// takeover only, so today the empty name is always the one held back below.
 		refreshBusyOwner(owner: ?TemplateLockOwner): void
 		{
 			if (!this.isBusy || this.hasLease)
@@ -1151,6 +2282,77 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			}
 
 			this.setBusyOwner(owner);
+		},
+		// ALG-05: the one way back to work over a template that has come free, shared by the tick of the
+		// bar, the event of a released lease and the tail of a takeover that found nothing to take. The
+		// mode of the session is not changed here: the schema is read again, and the answer to that read
+		// is the only way out of the reading mode. No lease is asked for — the first change of the person
+		// takes it — and nothing is shown: the bar going away over a living canvas says it all. The screen
+		// reader hears that bar leave, and where there was no bar to leave, it is told from here. The
+		// takeover runs its own tail through this and says so: its flag stays raised until everything the
+		// press started is over, and the guard below would otherwise turn the move back on itself.
+		async returnToWorkOnFreeTemplate(isStartedByTakeover: boolean = false): Promise<void>
+		{
+			if (!this.isBusy || this.hasLease || this.isVersionViewMode || this.isVersionViewTransitionInProgress)
+			{
+				return;
+			}
+
+			if (this.isTemplateTakeoverInProgress && !isStartedByTakeover)
+			{
+				// The takeover asked for the template itself and decides what to do with the freedom it
+				// is told about here; the name stays on the screen until the schema of the person is ready.
+				this.isBusyLockConfirmedFree = true;
+
+				return;
+			}
+
+			if (returnToWorkReload !== null)
+			{
+				return;
+			}
+
+			returnToWorkReload = this.reloadDiagram();
+			// Whether anybody was named on the screen when the read began — a name is what the bar of the
+			// screen is drawn over, so this also tells whether there was a bar at all. The read that
+			// succeeds erases the name itself, and both the word about the way back and the fate of a read
+			// that failed depend on who is left on the screen.
+			const hadOwnerOnScreen = this.busyLock !== null;
+			try
+			{
+				if (await returnToWorkReload === false)
+				{
+					return;
+				}
+
+				// Nobody was named, so there was no bar either, and the phrase it says on its way out
+				// stays unsaid: the eye reads the way back from the canvas that came alive, and the screen
+				// reader would learn of it from nothing at all. A schema that arrived with a new holder is
+				// not a way back and keeps its silence.
+				if (!hadOwnerOnScreen && !this.isBusy)
+				{
+					LiveAnnouncer.announce(Loc.getMessage('BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_BAR_EXIT') ?? '');
+				}
+			}
+			catch (error)
+			{
+				// The bar is still on the screen with the name on it, and the tick that lives inside it
+				// asks again a minute later: one read that failed is not worth a word of its own.
+				if (hadOwnerOnScreen)
+				{
+					return;
+				}
+
+				// Nobody holds the template and nobody is left to ask again: the session that gave its own
+				// lease away would stay over a graph it may not write, so the editor says so and offers
+				// the reload of the page.
+				handleResponseError(error);
+				this.handleDiagramReloadFailure();
+			}
+			finally
+			{
+				returnToWorkReload = null;
+			}
 		},
 		// The lease this session holds, as the server dated it. Nothing here leaves the reading mode: a
 		// session that takes the template over is still looking at the graph of somebody else, and only a
@@ -1177,12 +2379,12 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		},
 		// Takes the lease of the template for this session or extends the one it already holds: which of
 		// the two is needed is decided by the server, so both go through one action. Returns whether this
-		// session holds the lease afterwards. A failure without a verdict is put on the screen only for a
-		// press of the person: the renewal in the background would report a broken connection every
-		// minute, and on the way of a write the status of the save says it already.
-		async acquireTemplateLease(isUserInitiated: boolean = false): Promise<boolean>
+		// session holds the lease afterwards. Nothing is reported from here: the renewal in the background
+		// would report a broken connection every minute, on the way of a write the status of the save says
+		// it already, and a press of the person is answered by the move that asked for the lease.
+		async acquireTemplateLease(): Promise<boolean>
 		{
-			if (this.templateId <= 0 || !isTemplateEditLockAvailable())
+			if (this.isViewMode || this.templateId <= 0 || !isTemplateEditLockAvailable())
 			{
 				return false;
 			}
@@ -1198,12 +2400,8 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			{
 				// A coded refusal is a verdict: TEMPLATE_LOCKED names the owner and turns the editor to
 				// reading. Anything else — an unavailable lease storage answers with an unknown code —
-				// means the template is not known to be busy, and nothing is closed on a guess. Such a
-				// failure changes nothing on the screen, so the press behind it is answered here.
-				if (!await this.handleWriteRejection(error) && isUserInitiated)
-				{
-					handleResponseError(error);
-				}
+				// means the template is not known to be busy, and nothing is closed on a guess.
+				await this.handleWriteRejection(error);
 
 				return false;
 			}
@@ -1213,7 +2411,7 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		// path of the editor and an await of a promise that is already resolved still costs it a tick.
 		needsTemplateLease(): boolean
 		{
-			return !this.hasLease && this.templateId > 0 && isTemplateEditLockAvailable();
+			return !this.isViewMode && !this.hasLease && this.templateId > 0 && isTemplateEditLockAvailable();
 		},
 		// The lease of the first write in the session: the load of the schema only reads its owner. Tells
 		// whether the write may go on — it may not once the server has named the person holding the
@@ -1233,7 +2431,7 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		// else the same way: whose lease may be released is decided by the server.
 		async releaseTemplateLease(): Promise<boolean>
 		{
-			if (this.templateId <= 0 || !isTemplateEditLockAvailable())
+			if (this.isViewMode || this.templateId <= 0 || !isTemplateEditLockAvailable())
 			{
 				return false;
 			}
@@ -1298,10 +2496,17 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		// and the item of the menu. The move is one — release the lease of somebody else, take it, reload
 		// the schema — so the person sees no screen in between, and the flag it raises is what every entry
 		// reads instead of waiting on a flag of its own. The flag decides nothing about the rights: who may
-		// take a living lease away is answered by the server.
+		// take a living lease away is answered by the server. The outcome is answered from here too — a
+		// press that changed nothing is worth a word, and both entries deserve the same one.
 		async takeOverTemplate(): Promise<boolean>
 		{
-			if (this.isTemplateTakeoverInProgress || this.templateId <= 0 || !isTemplateEditLockAvailable())
+			if (
+				this.isTemplateTakeoverInProgress
+				|| this.isVersionViewMode
+				|| this.isVersionViewTransitionInProgress
+				|| this.templateId <= 0
+				|| !isTemplateEditLockAvailable()
+			)
 			{
 				return false;
 			}
@@ -1313,7 +2518,12 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				return false;
 			}
 
+			const interruptedReturnToWork = returnToWorkReload;
+			diagramReloadGeneration++;
 			this.isTemplateTakeoverInProgress = true;
+			// Whether the move showed the person what became of it by itself: the alert of a read that
+			// failed says as much as the schema that opened, and a word on top of either would repeat it.
+			let isOutcomeShown = false;
 			try
 			{
 				if (this.busyLock !== null && !this.hasLease)
@@ -1329,35 +2539,30 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 					}
 				}
 
-				if (!await this.acquireTemplateLease(true))
+				if (!await this.acquireTemplateLease())
 				{
 					return false;
 				}
 
 				// Taking the lease does not open the writing by itself: the canvas still carries the graph
 				// of somebody else, and only the reload brings the editor back to work.
-				await this.reloadDiagram();
-
-				return true;
+				return await this.reloadDiagram() !== false;
 			}
 			catch (error)
 			{
 				handleResponseError(error);
 				this.handleDiagramReloadFailure();
+				isOutcomeShown = true;
 
 				return false;
 			}
 			finally
 			{
+				await settleTakeoverOutcome(this, isOutcomeShown, interruptedReturnToWork);
+				// Last of all: everything the press started, the way back to work included, is one
+				// takeover for the person, and a second press over it would start a move beside it
+				// (AC-007).
 				this.isTemplateTakeoverInProgress = false;
-				// The holding of the name ends with the takeover. The release went through and the taking
-				// did not: the person this very move removed does not stay on the screen, and the template
-				// is shown for what it is — free. A verdict that named a new holder never reaches here,
-				// enterBusy() has dropped the confirmed freedom itself.
-				if (this.isBusyLockConfirmedFree)
-				{
-					this.setBusyOwner(null);
-				}
 			}
 		},
 		// The lease is given up on the way out of the page by a request that survives the unload; the
@@ -1540,10 +2745,21 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 
 			try
 			{
-				await editorAPI.updateTemplateData({
+				if (this.isWriteLocked)
+				{
+					return false;
+				}
+
+				const response = await editorAPI.updateTemplateData({
 					templateId: this.templateId,
 					data,
 				});
+				this.setDraftRevision(response?.draftRevision);
+				// The answer tells the state of the journaling only when the request switched it.
+				if (response?.templateTracking !== undefined)
+				{
+					this.setTemplateTracking(response.templateTracking);
+				}
 			}
 			catch (e)
 			{
@@ -1584,15 +2800,42 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 
 			return isSaved;
 		},
+		// The metadata an agent wrote into the draft, as its push event carries it. Only the fields the event
+		// names are touched: it carries the ones that write stored and no others, and an absent field is not
+		// an empty one - the rest of the template metadata stays as it is.
+		applyAgentTemplateMetadata({ name, description }: { name?: string, description?: string }): void
+		{
+			if (Type.isString(name))
+			{
+				this.template.NAME = name;
+			}
+
+			if (Type.isString(description))
+			{
+				this.template.DESCRIPTION = description;
+			}
+		},
 		// Tells whether the draft actually reached the server. A deleted template is
 		// handled here without an exception, so callers that track the save status must
 		// not read a swallowed failure as a successful save.
-		async publicDraft(ignoreWriteLock: boolean = false): Promise<boolean>
+		async publicDraft(
+			ignoreWriteLock: boolean = false,
+			editSnapshot: ?Object = null,
+			captureAtCall: boolean = false,
+		): Promise<boolean>
 		{
-			if (this.isWriteLocked && !ignoreWriteLock)
+			// A forced write goes around the lock, and the view is the one state nothing goes around.
+			if (this.isViewMode || (this.isWriteLocked && !ignoreWriteLock))
 			{
 				return false;
 			}
+
+			// A guarded edit and a save with a status write the graph of their call; the autosave writes the
+			// graph the queue reaches it with.
+			let callPrepared = editSnapshot !== null || captureAtCall
+				? prepareDraftOutputSnapshot(editSnapshot ?? this.diagramData)
+				: null;
+			let callCanvasSignature = callPrepared === null ? null : testRunCanvasSignature(this);
 
 			const saveDraft = async (): Promise<boolean> => {
 				// The lease is taken right before the write and inside the queue, so the second save of the
@@ -1611,22 +2854,34 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				if (this.hasSkippedAgentGraph)
 				{
 					await this.reloadDiagram();
+					if (editSnapshot !== null)
+					{
+						return false;
+					}
+					callPrepared = null;
+					callCanvasSignature = null;
 				}
 
-				const requestData = {
-					...this.diagramData,
-					blocks: this.blocks.map((block) => ({
-						...block,
-						node: {
-							...block.node,
-							updated: this.blockCurrentTimestamps[block.id],
-						},
-					})),
-					connections: this.connections.map((connection) => ({
-						...connection,
-						createdAt: this.connectionCurrentTimestamps[connection.id],
-					})),
-				};
+				const existingConnections = new Map(
+					(this.confirmedEditSnapshot?.connections ?? editSnapshot?.connections ?? [])
+						.map((connection) => [connection.id, connection]),
+				);
+				const canvasSignature = callCanvasSignature ?? testRunCanvasSignature(this);
+				const { requestData, guards } = callPrepared ?? prepareDraftOutputSnapshot(this.diagramData);
+				const draftPortKeys = getDraftPortKeys(requestData.blocks);
+				requestData.blocks = stripDraftPortsFromBlocks(requestData.blocks.map((block) => ({
+					...block,
+					node: {
+						...block.node,
+						...(requestData.blockCurrentTimestamps[block.id] === undefined
+							? {} : { updated: requestData.blockCurrentTimestamps[block.id] }),
+					},
+				})));
+				requestData.connections = requestData.connections
+					.filter((connection) => !isConnectionBoundToDraftPort(connection, draftPortKeys))
+					.map((connection) => {
+						return withConnectionBirth(connection, requestData.connectionCurrentTimestamps, existingConnections);
+					});
 
 				// A request without the field is an old client for the server, and that is exactly the
 				// behaviour the editor needs while the feature is off. An unknown revision is left out
@@ -1645,6 +2900,37 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 					}
 
 					this.setDraftRevision(draftRevision);
+					this.confirmedEditSnapshot = Runtime.clone(requestData);
+					// Judged before the output patches below: they change the signature themselves.
+					const canvasUnchangedAtSave = testRunCanvasSignature(this) === canvasSignature;
+					const outputGraphs = new Map();
+					applyDraftOutputPatches(requestData, guards, (definitionId, blockId) => {
+						if (!outputGraphs.has(definitionId))
+						{
+							const definition = definitionId === null
+								? null : useTemplateBlocksStore().getDefinition(definitionId);
+							if (definitionId !== null && !definition)
+							{
+								return null;
+							}
+
+							const blocks = definitionId === null ? this.blocks : definition.blocks;
+							const indexes = new Map();
+							blocks.forEach((block, index) => {
+								if (!indexes.has(block.id))
+								{
+									indexes.set(block.id, index);
+								}
+							});
+							outputGraphs.set(definitionId, { definition, blocks, indexes });
+						}
+
+						const graph = outputGraphs.get(definitionId);
+						const index = graph.indexes.get(blockId);
+
+						return index === undefined ? null : { definition: graph.definition, blocks: graph.blocks, index };
+					});
+					this.rememberTestRunCanvas(canvasUnchangedAtSave ? testRunCanvasSignature(this) : canvasSignature);
 				}
 				catch (e)
 				{
@@ -1757,14 +3043,14 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		// — write the draft through here: there is no retry loop on them, so the outcome has to become
 		// visible on the spot. A refusal has already spoken for itself in handleWriteRejection(); a
 		// broken connection is named here, otherwise the dialog closes and nothing is said at all.
-		async saveDraftWithStatus(): Promise<boolean>
+		async saveDraftWithStatus(editSnapshot: ?Object = null): Promise<boolean>
 		{
 			// Reserved before the request: a save started after this one owns the status, so a late
 			// answer here must not overwrite it.
 			const runId = this.beginSaveRun();
 			try
 			{
-				const isDraftSaved = await this.publicDraft();
+				const isDraftSaved = await this.publicDraft(false, editSnapshot, true);
 				this.updateStatus(isDraftSaved, runId);
 
 				return isDraftSaved;
@@ -1785,22 +3071,55 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		buildPublicationData(): DiagramData
 		{
 			const now = Date.now();
+			const draftPortKeys = getDraftPortKeys(this.blocks);
 
 			return {
 				...this.diagramData,
-				blocks: this.blocks.map((block) => ({
+				blocks: stripDraftPortsFromBlocks(this.blocks.map((block) => ({
 					...block,
 					node: {
 						...block.node,
 						updated: now,
 						published: now,
 					},
-				})),
-				connections: this.connections.map((connection) => ({
-					...connection,
-					createdAt: this.connectionCurrentTimestamps[connection.id],
-				})),
+				}))),
+				connections: this.connections
+					.filter((connection) => !isConnectionBoundToDraftPort(connection, draftPortKeys))
+					.map((connection) => ({
+						...connection,
+						createdAt: this.connectionCurrentTimestamps[connection.id],
+					})),
 			};
+		},
+		getPublicationActivityErrors(error: ApiError): Array<Object>
+		{
+			if (Type.isArrayFilled(error.data?.activityErrors))
+			{
+				return error.data.activityErrors;
+			}
+
+			return (Type.isArray(error.errors) ? error.errors : []).flatMap((entry) => {
+				const address = entry.customData;
+				if (!String(entry.code).startsWith('TemplateBlock') || !Type.isPlainObject(address))
+				{
+					return [];
+				}
+
+				const definition = useTemplateBlocksStore().getDefinition(address.definitionId);
+				const activityName = address.usageId ?? address.activityName;
+				const node = this.blocks.find((block) => block.id === activityName
+					&& block.activity?.Type === 'NodeSubWorkflowActivity'
+					&& block.activity.Properties.DefinitionId === address.definitionId)
+					?? definition?.blocks.find((block) => block.id === activityName);
+				const isContractAddress = !Type.isStringFilled(activityName)
+					&& (Type.isStringFilled(address.portId) || Type.isStringFilled(address.fieldId));
+				if (!definition || (!node && !isContractAddress))
+				{
+					return [];
+				}
+
+				return [{ ...address, ...entry, activityName }];
+			});
 		},
 		// A refusal of a publication, read the same way by both publication paths. Returns whether
 		// the refusal is terminal: a deleted template locks the editor and the answer ends here,
@@ -1814,10 +3133,11 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				return true;
 			}
 
-			if (Type.isArrayFilled(error.data?.activityErrors))
+			const activityErrors = this.getPublicationActivityErrors(error);
+			if (activityErrors.length > 0)
 			{
-				this.setBlocksErrorStatus(error.data.activityErrors);
-				this.notifyProcessDataPublicationError(error.data.activityErrors);
+				this.setBlocksErrorStatus(activityErrors);
+				this.notifyProcessDataPublicationError(activityErrors);
 			}
 
 			return false;
@@ -1851,12 +3171,27 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		},
 		// Returns whether the publication actually happened: a locked editor publishes nothing, and the
 		// caller must not report a success that did not take place.
-		async publicTemplate(): Promise<boolean>
+		async publicTemplate(
+			{ confirmations = [], scheme = null }: {
+				confirmations?: Array<string>,
+				scheme?: ?DiagramData,
+			} = {},
+		): Promise<boolean>
 		{
 			// One publish at a time for every entry point (toolbar button, restore bar): a second
 			// request on the same intent would add a second version to the history.
 			if (this.isWriteLocked || this.isPublishing)
 			{
+				return false;
+			}
+
+			// The graph of the agent was left unapplied, so the canvas is older than the draft on the server,
+			// and a publication sends the canvas and drops that draft: the work of the agent would be gone
+			// without a word. Nothing goes out, and the schema is read the way an outdated draft is.
+			if (this.hasSkippedAgentGraph)
+			{
+				await this.handleOutdatedDraft();
+
 				return false;
 			}
 
@@ -1875,18 +3210,36 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 
 			try
 			{
-				const { templateId, pilot } = await editorAPI.publicDiagramData(this.buildPublicationData());
+				const requestData = {
+					// Every round of confirmations publishes one and the same scheme, so a caller that
+					// walks them passes the graph it collected once instead of paying for the whole one
+					// per round.
+					...(scheme ?? this.buildPublicationData()),
+					confirmations,
+					// Which publication for chosen employees the editor is looking at. The server does not
+					// read these fields any more - this mode publishes the canvas, and the promotion of the
+					// snapshot that did read them is left without a caller ({@see Diagram::publishPilotToEveryone}).
+					// They keep travelling so that bringing that promotion back stays a decision of the
+					// server alone. Without a live publication both are the empty values it reads as
+					// "no pilot named".
+					pilotId: this.pilot.pilotId ?? 0,
+					revision: this.pilot.revision ?? '',
+				};
+
+				const { templateId, pilot } = await editorAPI.publicDiagramData(requestData);
 				// The captured snapshot belongs to the previously published version.
 				useNodeDataInspectorStore().resetLastValues();
 				// A publication for everyone rewrites the live scheme and the server stops the pilot
 				// over it, so the answer brings the state the editor has to show from now on.
 				this.setPilotState(pilot);
+				this.followPublishedMode(this.pilot.hasPilot);
 				this.blockCurrentPublishErrors = {};
+				this.blockCurrentPublishErrorMessages = {};
 				if (Type.isNumber(templateId))
 				{
 					this.blockSavedTimestamps = { ...this.blockCurrentTimestamps };
 					this.connectionSavedTimestamps = { ...this.connectionCurrentTimestamps };
-					this.templateId = templateId;
+					this.setTemplateId(templateId);
 					this.draftId = 0;
 					// Publication drops every draft of the template, the restore backup included.
 					this.canUndoRestore = false;
@@ -1931,7 +3284,7 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			},
 		): Promise<void>
 		{
-			if (this.isEditorReadonly)
+			if (this.isEditorReadonly || this.isViewMode)
 			{
 				return;
 			}
@@ -1961,20 +3314,15 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				// scheme in force is the pilot one.
 				useNodeDataInspectorStore().resetLastValues();
 				this.blockCurrentPublishErrors = {};
+				this.blockCurrentPublishErrorMessages = {};
 				this.setPilotState(pilot);
+				this.followPublishedMode(this.pilot.hasPilot);
 				// The pilot version is stored beside the row of the template and leaves its id alone, but
 				// the answer names the row the version belongs to: the editor follows it, the same way as
 				// an ordinary publication does.
 				if (Type.isNumber(templateId))
 				{
-					this.templateId = templateId;
-				}
-
-				// The mode of publication follows the pilot in force, the same way as after a load: it is
-				// the accepted publication that changes it, never the choice of a menu item.
-				if (this.pilot.hasPilot)
-				{
-					this.templatePublishStatus = TEMPLATE_PUBLISH_STATUSES.USER;
+					this.setTemplateId(templateId);
 				}
 
 				// The server deletes the draft it published, so its id must not travel any further:
@@ -2016,6 +3364,14 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				return false;
 			}
 
+			// See publicTemplate(): a stale canvas must not replace the draft of the agent.
+			if (this.hasSkippedAgentGraph)
+			{
+				await this.handleOutdatedDraft();
+
+				return false;
+			}
+
 			const finishWrite = beginWriteOutsideDraftQueue();
 
 			if (this.needsTemplateLease() && !await this.ensureTemplateLease())
@@ -2042,12 +3398,14 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				// This publication rewrites the live scheme and the server stops the pilot over it, so
 				// the answer brings the state the editor has to show from now on.
 				this.setPilotState(pilot);
+				this.followPublishedMode(this.pilot.hasPilot);
 				this.blockCurrentPublishErrors = {};
+				this.blockCurrentPublishErrorMessages = {};
 				if (Type.isNumber(templateId))
 				{
 					this.blockSavedTimestamps = { ...this.blockCurrentTimestamps };
 					this.connectionSavedTimestamps = { ...this.connectionCurrentTimestamps };
-					this.templateId = templateId;
+					this.setTemplateId(templateId);
 					this.draftId = 0;
 					// Publication drops every draft of the template, the restore backup included.
 					this.canUndoRestore = false;
@@ -2076,6 +3434,22 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			{
 				finishWrite();
 			}
+		},
+		// The mode of publication is a view of the state of the template and never a choice made in the
+		// menu: an accepted publication leaves the pilot either in force - and the mode is the publication
+		// for chosen employees - or gone, and the mode is the common version. The publication that stops
+		// the running processes is an operation and not a state, so the template never stays in a mode of
+		// its own after it. Only a load of the scheme and an accepted publication tell this.
+		followPublishedMode(isPilotInForce: boolean): void
+		{
+			this.templatePublishStatus = isPilotInForce
+				? TEMPLATE_PUBLISH_STATUSES.USER
+				: TEMPLATE_PUBLISH_STATUSES.MAIN
+			;
+		},
+		setTemplateTracking(tracking: ?TemplateTrackingState): void
+		{
+			this.templateTracking = readTemplateTrackingState(tracking);
 		},
 		// The state of the pilot the whole editor reads: no component takes it from the answer of the
 		// transport on its own. Nothing of it ever travels back - it is a read-model.
@@ -2162,23 +3536,101 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				handleResponseError(error);
 			}
 		},
-		setBlocksErrorStatus(activityErrors: Array<{ code: string, activityName: string, message: string }>)
+		setBlocksErrorStatus(
+			activityErrors: Array<{
+				code: string,
+				activityName: string,
+				message: string,
+				messageWithoutPrefix?: string,
+			}>,
+		)
 		{
 			this.blockCurrentPublishErrors = {};
+			this.blockCurrentPublishErrorMessages = {};
 
 			activityErrors.forEach((error) => {
-				const { activityName, code } = error;
-				if (!Type.isStringFilled(activityName))
+				const {
+					activityName, code, innerActivityName, parameter, message, messageWithoutPrefix,
+					templateBlockId, definitionId, portId, fieldId,
+				} = error;
+				const ownerId = Type.isStringFilled(activityName) ? activityName : definitionId;
+				if (!Type.isStringFilled(ownerId)
+					|| (!Type.isStringFilled(activityName) && !useTemplateBlocksStore().getDefinition(definitionId)))
 				{
 					return;
 				}
 
-				this.blockCurrentPublishErrors[activityName] = { code };
+				const usage = this.blocks.find((block) => block.id === activityName
+					&& block.activity?.Type === 'NodeSubWorkflowActivity');
+				const messages = this.blockCurrentPublishErrorMessages[ownerId] ?? [];
+				const hintText = usage ? getUsageErrorHintText(error) : getBlockErrorHintText(error);
+				if (hintText !== '' && !messages.includes(hintText))
+				{
+					messages.push(hintText);
+				}
+				this.blockCurrentPublishErrorMessages[ownerId] = messages;
+
+				if (!usage && !definitionId && !portId && !fieldId)
+				{
+					this.blockCurrentPublishErrors[ownerId] = { code };
+
+					return;
+				}
+
+				const entry = {
+					...error,
+					code,
+					innerActivityName,
+					parameter,
+					message,
+					messageWithoutPrefix,
+					templateBlockId,
+				};
+				const current = this.blockCurrentPublishErrors[ownerId];
+				if (current)
+				{
+					current.errors.push(entry);
+				}
+				else
+				{
+					this.blockCurrentPublishErrors[ownerId] = { ...entry, errors: [entry] };
+				}
 			});
 		},
 		clearBlockErrorStatus(blockId: BlockId): void
 		{
 			delete this.blockCurrentPublishErrors[blockId];
+			delete this.blockCurrentPublishErrorMessages[blockId];
+		},
+		// A usage collects the errors of all its parts, so a part the person has fixed takes away only
+		// its own entries; the usage loses its mark with the last of them.
+		removePublishErrorEntries(usageIds: Array<BlockId>, isFixed: (entry: Object) => boolean): void
+		{
+			usageIds.forEach((usageId) => {
+				const entries = this.blockCurrentPublishErrors[usageId]?.errors;
+				if (!Type.isArray(entries))
+				{
+					return;
+				}
+
+				const errors = entries.filter((entry) => !isFixed(entry));
+				if (errors.length === entries.length)
+				{
+					return;
+				}
+
+				if (errors.length === 0)
+				{
+					this.clearBlockErrorStatus(usageId);
+
+					return;
+				}
+
+				this.blockCurrentPublishErrors[usageId] = { ...errors[0], errors };
+				this.blockCurrentPublishErrorMessages[usageId] = uniqueHintTexts(
+					errors.map((entry) => getUsageErrorHintText(entry)),
+				);
+			});
 		},
 		markFragmentNodesForReview(nodes: Array<{ nodeName: string }>): void
 		{
@@ -2192,7 +3644,7 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		 * releases it. A second insertion started meanwhile would cost another request, another write
 		 * of up to 200 nodes, another autosave of the draft and another step of the history to undo.
 		 */
-		startFragmentInsert(fragmentId: number): void
+		startFragmentInsert(fragmentId: number | string): void
 		{
 			this.insertingFragmentId = fragmentId;
 		},
@@ -2293,31 +3745,115 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		{
 			this.hasSkippedAgentGraph = true;
 		},
+		// The canvas now shows the draft of the server as it is: just loaded, or saved with the given scheme.
+		rememberTestRunCanvas(signature: ?string = null): void
+		{
+			this.testRunCanvasBaseline = {
+				draftId: this.draftId,
+				draftRevision: this.draftRevision,
+				signature: signature ?? testRunCanvasSignature(this),
+				generation: (this.testRunCanvasBaseline?.generation ?? 0) + 1,
+			};
+		},
 		// The debounce of the autosave lives in the canvas widget, and the release of the lease has to
 		// reach it: a change waiting out the delay stands in no queue of the saves yet. Unmounting the
 		// canvas passes null — a timer of a widget that is gone flushes nothing.
-		setPendingSaveFlush(flush: ?() => void): void
+		setPendingSaveFlush(flush: ?() => void, schedule: ?() => void = null): void
 		{
 			pendingSaveFlush = flush;
+			pendingSaveSchedule = schedule;
+		},
+		scheduleDraftSave(): void
+		{
+			if (!this.isWriteLocked)
+			{
+				pendingSaveSchedule?.();
+			}
+		},
+		flushPendingDraftSave(): void
+		{
+			pendingSaveFlush?.();
 		},
 		setBlockCurrentTimestamps(blockCurrentTimestamps: ?TimestampMap): void
 		{
-			Object.keys(this.blockCurrentTimestamps).forEach((key) => delete this.blockCurrentTimestamps[key]);
-			Object.assign(this.blockCurrentTimestamps, blockCurrentTimestamps ?? {});
+			this.blockCurrentTimestamps = { ...blockCurrentTimestamps };
 		},
 		setConnectionCurrentTimestamps(connectionCurrentTimestamps: ?TimestampMap): void
 		{
-			Object.keys(this.connectionCurrentTimestamps).forEach((key) => delete this.connectionCurrentTimestamps[key]);
-			Object.assign(this.connectionCurrentTimestamps, connectionCurrentTimestamps ?? {});
+			this.connectionCurrentTimestamps = { ...connectionCurrentTimestamps };
+		},
+		setTemplateBlockDefinitions(definitions: Object = {}): void
+		{
+			const isUsage = (block) => block.activity?.Type === 'NodeSubWorkflowActivity'
+				&& Object.hasOwn(definitions ?? {}, block.activity.Properties?.DefinitionId);
+			if (this.blocks.some((block) => isUsage(block)))
+			{
+				// Synchronization writes the projection into usages, so server-owned nodes are detached first.
+				this.blocks = this.blocks.map((block) => (isUsage(block) ? Runtime.clone(block) : block));
+			}
+
+			useTemplateBlocksStore().setDefinitions(definitions, this.blocks);
+			// The scope of a definition the new graph no longer has would leave an empty locked canvas.
+			const scopeDefinitionId = this.templateBlockScope?.definitionId;
+			if (scopeDefinitionId && !useTemplateBlocksStore().getDefinition(scopeDefinitionId))
+			{
+				this.exitTemplateBlockScope();
+			}
+		},
+		// The shared JS of bizproc and of the activities reads the template of the editor from the page
+		// context, so every change of the id goes through here.
+		setTemplateId(templateId: number): void
+		{
+			this.templateId = templateId;
+			Reflection.getClass('BX.Bizproc.EditorTemplateContext')?.set(templateId);
 		},
 		setDiagramData(diagramData: DiagramData): void
 		{
-			this.templateId = diagramData.templateId;
+			this.setTemplateId(diagramData.templateId);
 			this.documentType = diagramData.documentType;
 			this.companyName = diagramData.companyName;
 			this.template = diagramData.template;
-			this.blocks = diagramData.blocks;
+			this.blocks = withLegacyPoolHeaderAdopted(diagramData.blocks);
+			this.canvasBlockOffsetY = getCanvasBlockOffset(this.blocks);
 			this.connections = diagramData.connections;
+			if (Object.hasOwn(diagramData, 'templateBlocks'))
+			{
+				this.setTemplateBlockDefinitions(diagramData.templateBlocks);
+			}
+		},
+		// A graph rebuilt on the client - a collapse into a template block, an expansion of one - holds
+		// nodes and connections the published version does not have, and nodes whose references were
+		// rewritten: they get a current mark, the marks of the gone ones leave with them.
+		markRebuiltGraphTimestamps(previousBlocks: Array<Block>, previousConnections: Array<Connection>): void
+		{
+			const now = Date.now();
+			const previousActivities = new Map(
+				previousBlocks.map((block) => [block.id, JSON.stringify(block.activity)]),
+			);
+			const blockIds = new Set(this.blocks.map((block) => block.id));
+			Object.keys(this.blockCurrentTimestamps)
+				.filter((blockId) => !blockIds.has(blockId))
+				.forEach((blockId) => delete this.blockCurrentTimestamps[blockId])
+			;
+			this.blocks.forEach((block) => {
+				if (previousActivities.get(block.id) !== JSON.stringify(block.activity))
+				{
+					this.blockCurrentTimestamps[block.id] = now;
+				}
+			});
+
+			const previousConnectionIds = new Set(previousConnections.map((connection) => connection.id));
+			const connectionIds = new Set(this.connections.map((connection) => connection.id));
+			Object.keys(this.connectionCurrentTimestamps)
+				.filter((connectionId) => !connectionIds.has(connectionId))
+				.forEach((connectionId) => delete this.connectionCurrentTimestamps[connectionId])
+			;
+			connectionIds.forEach((connectionId) => {
+				if (!previousConnectionIds.has(connectionId))
+				{
+					this.connectionCurrentTimestamps[connectionId] = now;
+				}
+			});
 		},
 		async viewVersion(versionId: number): Promise<boolean>
 		{
@@ -2326,21 +3862,30 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				return false;
 			}
 
+			const interruptedReturnToWork = returnToWorkReload;
+			diagramReloadGeneration++;
 			this.isVersionViewTransitionInProgress = true;
 			try
 			{
 				// The draft is flushed so the canvas does not lose local changes behind the snapshot.
 				// In the reading mode there are none to flush, and the draft belongs to somebody else:
-				// the forced write would go around the very lock that put the editor here.
-				if (!this.isBusy)
+				// the forced write would go around the very lock that put the editor here. Neither are there
+				// any in the view of another version, and there the forced write would put that version
+				// into the draft.
+				if (!this.isBusy && !this.isVersionViewMode)
 				{
 					await this.publicDraft(true);
 				}
 
 				const versionHistoryStore = useVersionHistoryStore();
+				const viewedVersion = this.isVersionViewMode
+					? { id: versionHistoryStore.selectedVersionId, version: versionHistoryStore.selectedVersion }
+					: null
+				;
 				const versionData = await versionHistoryStore.loadVersion(this.templateId, versionId);
 				if (versionData === null)
 				{
+					keepViewedVersion(versionHistoryStore, this.templateId, viewedVersion);
 					useToastStore().addWarning(versionHistoryStore.errorMessage ?? '');
 
 					return false;
@@ -2348,6 +3893,7 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 
 				this.isVersionViewMode = true;
 				this.applyVersionGraph(versionData);
+				versionHistoryStore.loadDifferences(this.templateId, versionId);
 
 				return true;
 			}
@@ -2360,18 +3906,29 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			finally
 			{
 				this.isVersionViewTransitionInProgress = false;
+				if (!this.isVersionViewMode && interruptedReturnToWork !== null)
+				{
+					await interruptedReturnToWork.catch(() => {});
+					if (this.isBusy && this.busyLock === null)
+					{
+						await this.returnToWorkOnFreeTemplate();
+					}
+				}
 			}
 		},
 		async exitVersionView(): Promise<void>
 		{
-			if (!this.isVersionViewMode)
+			if (!this.isVersionViewMode || this.isVersionViewTransitionInProgress)
 			{
 				return;
 			}
 
 			try
 			{
-				await this.reloadDiagram();
+				if (await this.reloadDiagram() === false)
+				{
+					return;
+				}
 			}
 			catch (error)
 			{
@@ -2391,6 +3948,8 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			},
 		): void
 		{
+			// A version is read as a whole graph, and its definitions are not the ones the scope was opened on.
+			this.exitTemplateBlockScope();
 			this.setDiagramData({
 				templateId: this.templateId,
 				documentType: this.documentType,
@@ -2398,6 +3957,7 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 				template: versionData?.template ?? {},
 				blocks: versionData?.blocks ?? [],
 				connections: versionData?.connections ?? [],
+				templateBlocks: versionData?.templateBlocks ?? {},
 			});
 
 			// Both timestamp maps are rebuilt from the snapshot with equal values: everything in a
@@ -2413,28 +3973,24 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 			this.blockSavedTimestamps = { ...blockTimestamps };
 			this.connectionSavedTimestamps = { ...connectionTimestamps };
 			this.blockCurrentPublishErrors = {};
+			this.blockCurrentPublishErrorMessages = {};
 			// The snapshot of a published version has none of the nodes the last insertion added, so the
 			// warning about them would point at a scheme that is no longer on the screen. Leaving the
 			// view goes through a reload, which drops the same state on its own.
 			this.clearFragmentInsertOutcome();
 			this.graphRevision++;
+			// The last run values were read against the graph that has just gone.
+			useNodeDataInspectorStore().resetLastValues();
 			EventEmitter.emit(DIAGRAM_EVENTS.GRAPH_REPLACED);
 		},
-		async reloadDiagram(): Promise<void>
+		async reloadDiagram(): Promise<boolean>
 		{
-			// refreshDiagramData only adds keys to the timestamp maps, so the maps of the graph
-			// being replaced are dropped first.
-			this.setBlockCurrentTimestamps({});
-			this.setConnectionCurrentTimestamps({});
-			this.blockSavedTimestamps = {};
-			this.connectionSavedTimestamps = {};
+			const generation = ++diagramReloadGeneration;
 
-			await this.refreshDiagramData({
+			return this.refreshDiagramData({
 				templateId: this.templateId,
 				documentType: this.documentType,
-			});
-
-			this.graphRevision++;
+			}, () => generation === diagramReloadGeneration);
 		},
 		// The three version-history actions below write the template, so a session that may not write
 		// must not reach them.
@@ -2528,13 +4084,18 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 		{
 			this.setDraftId(draftId ?? 0, true);
 			this.setDraftRevision(draftRevision);
+			// The restored graph replaces the one the scope was opened on.
+			this.exitTemplateBlockScope();
 			// The undo bar invites a click, so it appears only when the reload is over: until then every
 			// write is locked and the actions offered next to it would silently do nothing.
 			this.canUndoRestore = false;
 
 			try
 			{
-				await this.reloadDiagram();
+				if (await this.reloadDiagram() === false)
+				{
+					return;
+				}
 			}
 			catch (error)
 			{
@@ -2582,12 +4143,12 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 
 			useToastStore().addWarning(resolveVersionHistoryErrorMessage(error));
 		},
-		// Applies incoming agent-graph data to EXISTING blocks: besides
-		// Properties/title, position/dimensions are now applied too. The position can
-		// change even when Properties did not (the agent shifts a neighboring block
-		// when inserting a new one between two) — so coordinates are applied INDEPENDENTLY
-		// of the isBlockPropertiesDifferent check. Called only from the agent
-		// graph-apply callback (app.js); the agent coordinates must win.
+		// Applies incoming agent-graph data to EXISTING blocks: besides Properties/title,
+		// the position is applied too. It can change even when Properties did not (the
+		// agent shifts a neighboring block when inserting a new one between two) - so
+		// coordinates are applied INDEPENDENTLY of the isBlockPropertiesDifferent check.
+		// Called only from the agent graph-apply callback (app.js); the agent coordinates
+		// must win. The size of an existing block is left alone (see below).
 		//
 		// Returns the ids of the blocks whose properties differ from the stored ones. The single
 		// pass here is the only place that can tell: the blocks are mutated in place, so no diff
@@ -2626,23 +4187,24 @@ export const diagramStore = defineStore('bizprocdesigner-editor-diagram', {
 					currentBlock.position = { ...newBlock.position };
 				}
 
-				if (newBlock.dimensions)
+				// The size of a block that is already on the canvas belongs to the server: it is the
+				// side that knows whether this is the same block or a different one, and after a
+				// reload the graph is read from storage anyway. So an incoming size is ignored here -
+				// a defence against a stale or mistaken server, not a source of truth. A frame is the
+				// exception: its rectangle is recomputed from the members it groups on every pass.
+				if (newBlock.dimensions && currentBlock.type === NODE_TYPES.FRAME)
 				{
 					currentBlock.dimensions = { ...newBlock.dimensions };
 				}
 
-				// Оформление подложки (node.frame*) меняется независимо от Properties — например,
-				// агент правит только цвет или аннотацию рамки. Переносим его отдельно, как
-				// position/dimensions, а не внутри проверки isBlockPropertiesDifferent.
+				// Frame appearance changes independently of Properties, so copy it alongside position and dimensions.
 				if (newBlock.node && currentBlock.node)
 				{
 					for (const key: string of FRAME_STYLE_KEYS)
 					{
 						if (newBlock.node[key] !== undefined)
 						{
-							currentBlock.node[key] = FRAME_ARRAY_KEYS.has(key)
-								? [...newBlock.node[key]]
-								: newBlock.node[key];
+							currentBlock.node[key] = copyFrameStyleValue(key, newBlock.node[key]);
 						}
 					}
 				}

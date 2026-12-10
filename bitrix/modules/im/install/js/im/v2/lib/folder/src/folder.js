@@ -22,6 +22,7 @@ const getFolderLimits = (): FolderLimits => Core.getApplicationData().folders.li
 const LayoutBySystemFolderCode: Record<SystemFolderCodeItem, LayoutType> = {
 	[SystemFolderCode.default]: Layout.chat,
 	[SystemFolderCode.tasksTask]: Layout.taskComments,
+	[SystemFolderCode.meeting]: Layout.meeting,
 	[SystemFolderCode.copilot]: Layout.copilot,
 	[SystemFolderCode.openChannel]: Layout.channel,
 	[SystemFolderCode.collab]: Layout.collab,
@@ -45,6 +46,10 @@ export const FolderManager = {
 	getMaxTitleLength(): number
 	{
 		return getFolderLimits().maxTitleLength;
+	},
+	getMaxPinnedChats(): number
+	{
+		return getFolderLimits().maxPinnedChats;
 	},
 	// Snapshot of the server rule, already in web chat type values: the client neither copies nor
 	// extends it. An empty snapshot closes everything instead of opening everything - the check here is
@@ -83,19 +88,35 @@ export const FolderManager = {
 
 		void LayoutManager.getInstance().setLayout({ name: Layout.createFolder });
 	},
+	// One entry for a folder about to leave the navigation, deleted or hidden alike, called while the
+	// folder is still in the registry: its layout is resolved from the folder itself, so a system folder
+	// and the composite one are recognized the same way a personal folder is. A folder with no layout of
+	// its own cannot be open, and a folder already gone from the registry has nothing left to resolve.
 	handleOpenedFolder(folderId: number): void
 	{
+		const folder: ?ImModelFolder = Core.getStore().getters['recent/folders/getById'](folderId);
+		const folderLayout: ?ImModelLayout = folder ? this.getFolderLayout(folder) : null;
+		if (!folderLayout)
+		{
+			return;
+		}
+
 		const layoutManager = LayoutManager.getInstance();
 		const { name: layoutName, params: layoutParams } = layoutManager.getLayout();
 
-		const isFolderOpened = layoutName === Layout.folder && layoutParams.folderId === folderId;
-		if (isFolderOpened)
+		// The folder id tells personal folders apart and no other folder carries one, so everywhere else
+		// the pair matches on the name alone - undefined stands on both sides.
+		const isFolderOpened = layoutName === folderLayout.name
+			&& layoutParams.folderId === folderLayout.params?.folderId;
+		if (!isFolderOpened)
 		{
-			void layoutManager.setLayout(this.getDefaultLayout() ?? { name: Layout.chat });
+			return;
 		}
+
+		void layoutManager.setLayout(this.getRegularChatsLayout());
 	},
 	// Codes left without a layout on purpose: `all` leaves earlier through the composite branch, and
-	// `chat` / `channel` / `tasksTaskRoot` are member folders the server marks invisible.
+	// `chat` / `channel` / `tasksTaskRoot` / `meetingRoot` are member folders the server marks invisible.
 	getLayoutByFolderCode(folderCode: SystemFolderCodeItem): ?LayoutType
 	{
 		if (folderCode === SystemFolderCode.openlines)
@@ -104,6 +125,25 @@ export const FolderManager = {
 		}
 
 		return LayoutBySystemFolderCode[folderCode] ?? null;
+	},
+	// The layout of a system folder that the strip actually shows, asked by the entries that route a
+	// chat by its type instead of by a click on a folder. Unlike `getLayoutByFolderCode`, which names
+	// the layout a code stands for, this one first asks whether that folder exists here: the portal
+	// switch of a system folder reaches the client only as the presence of the folder in the registry
+	// - no feature option carries it - and a layout named for a folder outside the strip would open a
+	// tab with no tile behind it. A folder absent or hidden - by the system or by the person - means null,
+	// and the caller falls back to its own rule.
+	getVisibleSystemFolderLayout(folderCode: SystemFolderCodeItem): ?LayoutType
+	{
+		const isInStrip = Core.getStore().getters['recent/folders/getVisibleList'].some((folder: ImModelFolder) => {
+			return folder.code === folderCode;
+		});
+		if (!isInStrip)
+		{
+			return null;
+		}
+
+		return this.getLayoutByFolderCode(folderCode);
 	},
 	getPersonalFolderLayout(folderId: number): ImModelLayout
 	{

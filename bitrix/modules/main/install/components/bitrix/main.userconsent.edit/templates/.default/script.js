@@ -5,6 +5,7 @@
 	BX.Main.UserConsent.Edit = function (params)
 	{
 		this.isSaved = params.isSaved;
+		this.agreementId = params.agreementId;
 		this.mess = params.mess;
 		this.listDomIds = params.listDomIds;
 
@@ -130,6 +131,11 @@
 
 	BX.Main.UserConsent.Edit.prototype.sendEventMessageAboutSave = function ()
 	{
+		if (!this.isSaved || !BX.Type.isInteger(this.agreementId) || this.agreementId <= 0)
+		{
+			return;
+		}
+
 		if (window.top === window)
 		{
 			return;
@@ -138,7 +144,7 @@
 		{
 			return;
 		}
-		window.top.BX.onCustomEvent(window.top, 'main-user-consent-saved', []);
+		window.top.BX.onCustomEvent(window.top, 'main-user-consent-saved', [{ agreementId: this.agreementId }]);
 	}
 
 	BX.Main.UserConsent.Edit.prototype.onDataProviderChange = function()
@@ -217,6 +223,7 @@
 		if (!this.agreementViewPopup)
 		{
 			var node = document.createElement('TEXTAREA');
+			node.dataset.testid = 'main-userconsent-preview-text';
 			BX.addClass(node, 'main-user-consent-edit-popup-textarea');
 			node.disabled = true;
 			this.agreementViewPopupContentNode = node;
@@ -247,6 +254,7 @@
 			);
 		}
 
+		this.agreementViewPopup.getButtons()[0].getContainer().dataset.testid = 'main-userconsent-preview-close-btn';
 		this.agreementViewPopupContentNode.textContent = text;
 		this.agreementViewPopup.show();
 	};

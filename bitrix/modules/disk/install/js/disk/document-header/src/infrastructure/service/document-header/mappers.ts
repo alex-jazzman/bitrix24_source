@@ -5,6 +5,7 @@ import {
 	type CompositionMode,
 	type CompositionModel,
 	type EditorItem,
+	type EditRefusal,
 	type ObjectType,
 } from '../../../model/composition/types';
 import { type PresenceParticipant, type PresenceRoster } from '../../../model/presence/types';
@@ -61,6 +62,8 @@ export function mapCompositionDtoToModel(response: unknown): CompositionModel | 
 			controlType: readString(access, 'controlType'),
 		},
 		editors: mapEditors(dto.editors),
+		editRefusal: mapEditRefusal(dto.editRefusal),
+		fileChat: mapFileChat(dto.fileChat),
 	};
 }
 
@@ -89,8 +92,7 @@ export function mapPresenceDtoToModel(response: unknown): PresenceRoster | null
 		participants: (dto.participants as unknown[])
 			.filter((item: unknown) => Type.isPlainObject(item))
 			.map((item: unknown) => mapParticipant(asRecord(item)))
-			.filter((participant: PresenceParticipant) => participant.name !== '')
-		,
+			.filter((participant: PresenceParticipant) => participant.name !== ''),
 	};
 }
 
@@ -117,6 +119,8 @@ function mapParticipant(participant: Record<string, unknown>): PresenceParticipa
 		name: readString(participant, 'name'),
 		avatar: readString(participant, 'avatar'),
 		isGuest: participant.isGuest === true,
+		// only a participant the server calls confirming is ever hidden by silence
+		isConfirming: participant.isConfirming === true,
 	};
 }
 
@@ -141,6 +145,23 @@ function mapEditors(value: unknown): EditorItem[]
 	;
 }
 
+/**
+ * A refusal without words explains nothing to the reader and is dropped: the header would draw a
+ * mark with nothing behind it.
+ */
+function mapEditRefusal(value: unknown): EditRefusal | null
+{
+	if (!Type.isPlainObject(value))
+	{
+		return null;
+	}
+
+	const refusal = asRecord(value);
+	const message = readString(refusal, 'message');
+
+	return message === '' ? null : { code: readString(refusal, 'code'), message };
+}
+
 function isHeaderElement(value: unknown): value is HeaderElementValue
 {
 	return headerElements.includes(value as HeaderElementValue);
@@ -161,4 +182,16 @@ function readString(source: Record<string, unknown>, key: string): string
 	const value = source[key];
 
 	return Type.isString(value) ? value : '';
+}
+
+function mapFileChat(value: unknown): { fileId: number } | null
+{
+	if (!Type.isPlainObject(value))
+	{
+		return null;
+	}
+
+	const { fileId } = asRecord(value);
+
+	return Type.isNumber(fileId) && Number.isSafeInteger(fileId) && fileId > 0 ? { fileId } : null;
 }

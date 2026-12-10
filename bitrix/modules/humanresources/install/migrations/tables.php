@@ -217,6 +217,17 @@ $migration->table('b_hr_hcmlink_employee')->create(function (\Bitrix\Main\Update
 	$table->addUniqueIndex('IX_B_HR_INTEGRATION_PERSON_EMPLOYEE', ['PERSON_ID', 'CODE']);
 });
 
+$migration->table('b_hr_hcmlink_exclusion')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull()->autoincrement();
+	$columns->int('COMPANY_ID')->notNull();
+	$columns->int('USER_ID')->notNull();
+	$columns->int('CREATED_BY')->notNull();
+	$columns->datetime('CREATED_AT');
+	$table->addPrimaryKey('ID');
+	$table->addUniqueIndex('UX_B_HR_HCMLINK_EXCLUSION_COMPANY_USER', ['COMPANY_ID', 'USER_ID']);
+});
+
 $migration->table('b_hr_hcmlink_field')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
 	$columns = $table->addColumn();
 	$columns->int('ID')->unsigned()->notNull()->autoincrement();

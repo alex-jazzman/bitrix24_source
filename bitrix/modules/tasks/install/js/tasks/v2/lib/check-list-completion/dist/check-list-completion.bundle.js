@@ -25,6 +25,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				taskId,
 				complete,
 				completeWithChecklist,
+				completeAsIs,
 				beforeComplete
 			} = options;
 			let snapshot = null;
@@ -32,17 +33,18 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				await tasks_v2_provider_service_checkListService.checkListService.forceSavePending(taskId, {
 					rejectOnError: true
 				});
-				await tasks_v2_provider_service_checkListService.checkListService.ensureLoaded(taskId);
+				await this.#refreshChecklist(taskId);
 				snapshot = this.#snapshotBuilder.build(taskId);
 			} catch (error) {
 				console.error('CheckListCompletionService: run error', error);
+				this.#showPreparationErrorNotification(taskId);
 				return Object.freeze({
 					state: tasks_v2_lib_checkListCompletionPrompt.CompletionStates.Failed,
 					error,
 					snapshot: null
 				});
 			}
-			return tasks_v2_lib_checkListCompletionPrompt.checkListCompletionPromptRunner.run(snapshot, {
+			const actions = {
 				complete: () => this.#runAction(complete),
 				completeWithChecklist: async () => {
 					const error = await this.#runAction(completeWithChecklist);
@@ -52,8 +54,28 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					}
 					return error;
 				}
-			}, {
+			};
+			if (completeAsIs) {
+				actions.completeAsIs = async () => {
+					const error = await this.#runAction(completeAsIs);
+					if (!error) {
+						this.#showSuccessNotification(taskId);
+					}
+					return error;
+				};
+			}
+			return tasks_v2_lib_checkListCompletionPrompt.checkListCompletionPromptRunner.run(snapshot, actions, {
 				beforeComplete
+			});
+		}
+		async #refreshChecklist(taskId) {
+			const task = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId);
+			await tasks_v2_provider_service_checkListService.checkListService.refresh(taskId, task?.checklist ?? []);
+		}
+		#showPreparationErrorNotification(taskId) {
+			ui_notificationManager.Notifier.notifyViaBrowserProvider({
+				id: `tasks-checklist-on-complete-error-${taskId}`,
+				text: main_core.Loc.getMessage('TASKS_V2_CHECKLIST_COMPLETION_PREPARING_ERROR') ?? ''
 			});
 		}
 		async #runAction(action) {

@@ -1,0 +1,61 @@
+/* The heading row is shared with the cross of `ui.system.dialog`: the cross is a sibling of the
+   field, so the row that lines the two up is the header of the dialog itself. Its own layout is
+   built for a one-line headline - the cross is pinned to the top of the row and hangs 4px past the
+   right edge of the content column - and a field is taller than a headline. */
+.note-permissions-dialog .ui-system-dialog__header {
+	align-items: center;
+	padding-top: var(--ui-space-inset-md);
+}
+
+.note-permissions-dialog .ui-system-dialog__header-close-btn {
+	right: 0;
+}
+
+/* In the heading row the field ends before the cross: the underline of the row stops short of it
+   instead of running up to it. */
+.ui-system-dialog__header .note-permissions-popup__name {
+	width: auto;
+	align-self: stretch;
+	margin-right: var(--ui-space-inline-sm);
+}
+
+/* The field is the whole heading row of the window, and the underline under it is what says the row
+   can be edited. */
+.note-permissions-popup__name {
+	box-sizing: border-box;
+	width: 100%;
+	padding-bottom: var(--ui-space-inset-xs);
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+/* The name was a 21px/500 heading on a 29px line before the rewrite, and `Naked` is a 15px/400
+ * field 38px tall. None of the three values has a token here: the size scale steps 18px -> 22px,
+ * no line-height ratio lands on 29px, and --ui-font-weight-medium resolves to 600 on air. */
+.note-permissions-popup__name .ui-system-input {
+	--font-size: 21px;
+	--min-height: 29px;
+}
+
+/* The field is a bare line of text: the browser's own input padding and the transparent border of
+ * the container would make the row taller than it was. */
+.note-permissions-popup__name .ui-system-input-container {
+	border: 0;
+}
+
+/* With the border of the container gone the field had no focus indicator left at all. The underline
+ * of the row takes it over: the accent colour plus a shadow line under it, neither of which moves
+ * anything, so the row keeps its height and what stands below it stays put. */
+.note-permissions-popup__name:focus-within {
+	border-bottom-color: var(--ui-color-accent-main-primary);
+	box-shadow: 0 1px 0 0 var(--ui-color-accent-main-primary);
+}
+
+.note-permissions-popup__name .ui-system-input-value {
+	padding: 0;
+	font-weight: 500;
+	line-height: 29px;
+}
+
+.note-permissions-popup__name .ui-system-input-value::placeholder {
+	font-weight: 500;
+}

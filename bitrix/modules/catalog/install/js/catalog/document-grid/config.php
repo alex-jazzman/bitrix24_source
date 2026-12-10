@@ -18,10 +18,10 @@ return [
 	'css' => 'dist/document-grid.bundle.css',
 	'js' => 'dist/document-grid.bundle.js',
 	'rel' => [
+		'catalog.store-enable-wizard',
 		'main.core',
 		'main.popup',
 		'ui.dialogs.messagebox',
-		'catalog.store-enable-wizard',
 	],
 	'skip_core' => false,
 	'settings' => [

@@ -8,7 +8,10 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 /** @var array $arResult */
 /** @var EnumUfComponent $component */
 
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Text\HtmlFilter;
+use Bitrix\Main\UserField\Renderer;
+use Bitrix\Main\UserField\Types\BaseType;
 use Bitrix\Main\UserField\Types\EnumType;
 use Bitrix\Main\Web\Json;
 
@@ -81,6 +84,58 @@ if ($arResult['userField']['SETTINGS']['DISPLAY'] === EnumType::DISPLAY_UI)
 <script>
 	BX.ready(function (){
 		new BX.Desktop.Field.Enum.Ui({$scriptParams});
+	});
+</script>
+EOT;
+	print $script;
+}
+elseif ($arResult['userField']['SETTINGS']['DISPLAY'] === EnumType::DISPLAY_DIALOG)
+{
+	if ($arResult['userField']['EDIT_IN_LIST'] !== 'Y')
+	{
+		$arResult['additionalParameters']['mode'] = BaseType::MODE_VIEW;
+		$arResult['additionalParameters']['showInputs'] = true;
+		$field = new Renderer($arResult['userField'], $arResult['additionalParameters']);
+		print $field->render();
+
+		return;
+	}
+
+	$postfix = $this->randString();
+	if ($component->isAjaxRequest())
+	{
+		$postfix .= time();
+	}
+	$fieldNameForEvent = $arResult['targetNodeId'] . '_default_' . $postfix;
+	$arResult['targetNodeId'] .= $postfix;
+	$emptyValueTitle = $arResult['userField']['SETTINGS']['CAPTION_NO_VALUE'] ?? '';
+	if ($emptyValueTitle === '')
+	{
+		$emptyValueTitle = EnumType::getEmptyCaption($arResult['userField']);
+	}
+
+	$scriptParams = Json::encode([
+		'targetNodeId' => $arResult['targetNodeId'],
+		'fieldName' => $arResult['fieldNameJs'],
+		'fieldNameForEvent' => $fieldNameForEvent,
+		'isMultiple' => ($isMultiple ? 'true' : 'false'),
+		'items' => $arResult['items'],
+		'emptyValueTitle' => $emptyValueTitle,
+		'fieldTitle' => $arResult['userField']['EDIT_FORM_LABEL'],
+		'messages' => [
+			'addButtonCaption' => Loc::getMessage('MAIN_FIELD_ENUM_TAG_SELECTOR_SELECT_ELEMENT'),
+			'addButtonCaptionMore' => Loc::getMessage('MAIN_FIELD_ENUM_TAG_SELECTOR_SELECT_MORE'),
+		]
+	]);
+	?>
+	<input type="hidden" id="<?= $fieldNameForEvent ?>" value="">
+	<div class="ui-ctl ui-ctl-textbox ui-ctl-w100" id="<?= $arResult['targetNodeId'] ?>"></div>
+	<?php
+	$script = <<<EOT
+<script>
+	BX.ready(function ()
+	{
+		new BX.Desktop.Field.Enum.Dialog({$scriptParams});
 	});
 </script>
 EOT;

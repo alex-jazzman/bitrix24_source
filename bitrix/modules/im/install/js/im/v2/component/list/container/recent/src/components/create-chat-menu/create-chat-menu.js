@@ -8,6 +8,7 @@ import { markRaw } from 'ui.vue3';
 
 import { Messenger } from 'im.public';
 import { CopilotRolesDialog } from 'im.v2.component.elements.copilot-roles-dialog';
+import { Spinner, SpinnerSize, SpinnerColor } from 'im.v2.component.elements.loader';
 import { MessengerMenu, MenuItem, MenuItemIcon } from 'im.v2.component.elements.menu';
 import { CreateChatPromo } from 'im.v2.component.list.container.elements.create-chat-promo';
 import { PromoId, ChatType, ActionByUserType, CopilotRole, SliderCode, type ChatTypeItem } from 'im.v2.const';
@@ -18,6 +19,7 @@ import { PermissionManager } from 'im.v2.lib.permission';
 import { PromoManager } from 'im.v2.lib.promo';
 import { CopilotChatService } from 'im.v2.provider.service.copilot';
 import { CopilotManager } from 'im.v2.lib.copilot';
+import { EntityCreator } from 'im.v2.lib.entity-creator';
 import { FolderManager } from 'im.v2.lib.folder';
 
 import { DescriptionBanner } from './components/collab/description-banner';
@@ -41,6 +43,8 @@ const AirMenuItemId = Object.freeze({
 	collab: 'im-create-chat-menu-item-collab',
 	conference: 'im-create-chat-menu-item-conference',
 	folder: 'im-create-chat-menu-item-folder',
+	task: 'im-create-chat-menu-item-task',
+	meeting: 'im-create-chat-menu-item-meeting',
 });
 
 // @vue/component
@@ -56,6 +60,7 @@ export const CreateChatMenu = {
 		DescriptionBanner,
 		CreateChatMenuAir,
 		BIcon,
+		Spinner,
 	},
 	data(): JsonObject
 	{
@@ -72,24 +77,47 @@ export const CreateChatMenu = {
 	},
 	computed:
 	{
+		AirMenuItemId: () => AirMenuItemId,
 		ChatType: () => ChatType,
 		MenuItemIcon: () => MenuItemIcon,
+		SpinnerSize: () => SpinnerSize,
+		SpinnerColor: () => SpinnerColor,
 		Outline: () => Outline,
 		isAirDesignEnabled(): boolean
 		{
 			return FeatureManager.isFeatureAvailable(Feature.isAirDesignEnabled);
 		},
+		isQuickActionsAvailable(): boolean
+		{
+			return FeatureManager.isFeatureAvailable(Feature.isQuickActionsAvailable);
+		},
+		// Both branches of the menu draw this set, and it anchors the invite promo.
+		createItemIds(): string[]
+		{
+			return this.collectAirMenuItems().map((item: CreateChatMenuAirItem) => item.id);
+		},
 		hasMenuAccess(): boolean
 		{
-			const actions = [
-				this.canCreateChat,
-				this.canCreateChannel,
-				this.canCreateConference,
-				this.isCollabAvailable,
-				this.isFolderAvailable,
-			];
+			// With the quick actions off the button keeps its previous rule: the item set counts ways of
+			// creation that rule never listed, so reading it would show the button to users who never had it.
+			if (!this.isQuickActionsAvailable)
+			{
+				const actions = [
+					this.canCreateChat,
+					this.canCreateChannel,
+					this.canCreateConference,
+					this.isCollabAvailable,
+					this.isFolderAvailable,
+				];
 
-			return actions.includes(true);
+				return actions.includes(true);
+			}
+
+			return this.createItemIds.length > 0;
+		},
+		lastCreateItemId(): string
+		{
+			return this.createItemIds.at(-1) ?? '';
 		},
 		menuConfig(): MenuOptions
 		{
@@ -113,7 +141,7 @@ export const CreateChatMenu = {
 		{
 			return FeatureManager.isFeatureAvailable(Feature.isBitrixGptV2Available);
 		},
-		copilotIcon(): $Values<typeof MenuItemIcon>
+		copilotIcon(): typeof MenuItemIcon.aiAssistant | typeof MenuItemIcon.copilot
 		{
 			if (this.isBitrixGptV2Available)
 			{
@@ -162,12 +190,13 @@ export const CreateChatMenu = {
 		{
 			return PermissionManager.getInstance().canPerformActionByUserType(ActionByUserType.createConference);
 		},
-		iconStatusClasses(): { [key: string]: boolean }
+		canCreateTask(): boolean
 		{
-			return {
-				'--default': !this.isLoading,
-				'--loading': this.isLoading,
-			};
+			return this.isQuickActionsAvailable && EntityCreator.canCreateTask();
+		},
+		canCreateMeeting(): boolean
+		{
+			return this.isQuickActionsAvailable && EntityCreator.canCreateMeeting();
 		},
 		createCopilotTitle(): string
 		{
@@ -217,6 +246,22 @@ export const CreateChatMenu = {
 			FolderManager.startCreation();
 			this.showMenu = false;
 		},
+		onTaskCreateClick()
+		{
+			Analytics.getInstance().chatCreate.onCreateTaskClick();
+			this.showMenu = false;
+			// The task card takes no focus return target and loads asynchronously, so the closing menu returns
+			// the focus to the button on its own before the card opens.
+			void (new EntityCreator()).openTaskCreationFormInCreateMenu();
+		},
+		onMeetingCreateClick()
+		{
+			Analytics.getInstance().chatCreate.onCreateEventClick();
+			this.showMenu = false;
+			// The button stands outside the menu, so it is still there to take the focus back
+			// once the calendar closes.
+			(new EntityCreator()).openMeetingCreationSlider(this.$refs.icon);
+		},
 		onCollabV2CreateClick()
 		{
 			if (!this.isCollabV2AvailableByTariff)
@@ -248,6 +293,8 @@ export const CreateChatMenu = {
 				},
 				[AirMenuItemId.conference]: () => this.onChatCreateClick(ChatType.videoconf),
 				[AirMenuItemId.folder]: () => this.onFolderCreateClick(),
+				[AirMenuItemId.task]: () => this.onTaskCreateClick(),
+				[AirMenuItemId.meeting]: () => this.onMeetingCreateClick(),
 			};
 
 			scenarios[itemId]?.();
@@ -471,7 +518,33 @@ export const CreateChatMenu = {
 				});
 			}
 
+			if (this.canCreateTask)
+			{
+				items.push({
+					id: AirMenuItemId.task,
+					title: this.loc('IM_RECENT_CREATE_TASK_TITLE'),
+					subtitle: this.loc('IM_RECENT_CREATE_TASK_SUBTITLE'),
+					design: MenuItemDesign.Default,
+					icon: Outline.TASK,
+				});
+			}
+
+			if (this.canCreateMeeting)
+			{
+				items.push({
+					id: AirMenuItemId.meeting,
+					title: this.loc('IM_RECENT_CREATE_MEETING_TITLE'),
+					subtitle: this.loc('IM_RECENT_CREATE_MEETING_SUBTITLE'),
+					design: MenuItemDesign.Default,
+					icon: Outline.CALENDAR_WITH_SLOTS,
+				});
+			}
+
 			return items;
+		},
+		hasBottomBorder(itemId: string): boolean
+		{
+			return this.showInvitePromo && this.lastCreateItemId === itemId;
 		},
 		handleShowPopup()
 		{
@@ -494,7 +567,7 @@ export const CreateChatMenu = {
 			role="button"
 			tabindex="0"
 			data-testid="im-create-chat-menu-trigger"
-			:aria-label="loc('IM_RECENT_CREATE_CHAT_MENU_BUTTON_ARIA')"
+			:aria-label="loc('IM_RECENT_CREATE_MENU_BUTTON_ARIA')"
 			:aria-expanded="isAirDesignEnabled ? null : showMenu"
 			:aria-haspopup="isAirDesignEnabled ? 'menu' : null"
 			@click="handleShowPopup"
@@ -502,16 +575,13 @@ export const CreateChatMenu = {
 			@keydown.space.prevent="handleShowPopup"
 			ref="icon"
 		>
+			<Spinner v-if="isLoading" :size="SpinnerSize.XS" :color="SpinnerColor.grey" />
 			<BIcon
-				v-if="isAirDesignEnabled && !isLoading"
-				:name="Outline.CREATE_CHAT"
+				v-else-if="isAirDesignEnabled"
+				:name="Outline.PLUS_L"
 				class="bx-im-list-container-recent__create-chat_icon-air"
 			/>
-			<div
-				v-else
-				class="bx-im-list-container-recent__create-chat_icon_status"
-				:class="iconStatusClasses"
-			></div>
+			<div v-else class="bx-im-list-container-recent__create-chat_icon_status"></div>
 		</div>
 		<template v-if="!isAirDesignEnabled">
 		<MessengerMenu v-if="showMenu" :config="menuConfig" @close="showMenu = false">
@@ -521,6 +591,7 @@ export const CreateChatMenu = {
 				:icon="MenuItemIcon.chat"
 				:title="loc('IM_RECENT_CREATE_GROUP_CHAT_TITLE_V2')"
 				:subtitle="loc('IM_RECENT_CREATE_GROUP_CHAT_SUBTITLE_MSGVER_1')"
+				:withBottomBorder="hasBottomBorder(AirMenuItemId.chat)"
 				@click="onChatCreateClick(ChatType.chat)"
 			/>
 			<MenuItem
@@ -529,6 +600,7 @@ export const CreateChatMenu = {
 				:icon="copilotIcon"
 				:title="createCopilotTitle"
 				:subtitle="loc('IM_RECENT_CREATE_COPILOT_SUBTITLE_MSGVER_1')"
+				:withBottomBorder="hasBottomBorder(AirMenuItemId.copilot)"
 				hasInteractiveAfterContent
 				@click.stop="onDefaultCopilotCreateClick"
 			>
@@ -542,6 +614,7 @@ export const CreateChatMenu = {
 				:icon="MenuItemIcon.channel"
 				:title="loc('IM_RECENT_CREATE_CHANNEL_TITLE_V2')"
 				:subtitle="loc('IM_RECENT_CREATE_CHANNEL_SUBTITLE_MSGVER_1')"
+				:withBottomBorder="hasBottomBorder(AirMenuItemId.channel)"
 				@click="onChatCreateClick(ChatType.channel)"
 			/>
 			<template v-if="isCollabAvailable">
@@ -552,6 +625,7 @@ export const CreateChatMenu = {
 					:icon="MenuItemIcon.collabV2"
 					:title="loc('IM_RECENT_CREATE_COLLAB_V2_TITLE')"
 					:subtitle="loc('IM_RECENT_CREATE_COLLAB_V2_SUBTITLE')"
+					:withBottomBorder="hasBottomBorder(AirMenuItemId.collab)"
 					@click="onCollabV2CreateClick"
 				/>
 				<MenuItem
@@ -560,6 +634,7 @@ export const CreateChatMenu = {
 					:icon="MenuItemIcon.collab"
 					:title="loc('IM_RECENT_CREATE_COLLAB_TITLE')"
 					:subtitle="loc('IM_RECENT_CREATE_COLLAB_SUBTITLE_MSGVER_1')"
+					:withBottomBorder="hasBottomBorder(AirMenuItemId.collab)"
 					@click="onChatCreateClick(ChatType.collab)"
 				>
 					<template #below-content>
@@ -573,7 +648,7 @@ export const CreateChatMenu = {
 				:icon="MenuItemIcon.conference"
 				:title="loc('IM_RECENT_CREATE_CONFERENCE_TITLE')"
 				:subtitle="loc('IM_RECENT_CREATE_CONFERENCE_SUBTITLE_MSGVER_1')"
-				:withBottomBorder="showInvitePromo"
+				:withBottomBorder="hasBottomBorder(AirMenuItemId.conference)"
 				@click="onChatCreateClick(ChatType.videoconf)"
 			/>
 			<MenuItem
@@ -582,7 +657,26 @@ export const CreateChatMenu = {
 				:title="loc('IM_RECENT_CREATE_FOLDER_TITLE')"
 				:subtitle="loc('IM_RECENT_CREATE_FOLDER_SUBTITLE')"
 				data-testid="im-create-chat-menu-item-folder"
+				:withBottomBorder="hasBottomBorder(AirMenuItemId.folder)"
 				@click="onFolderCreateClick"
+			/>
+			<MenuItem
+				v-if="canCreateTask"
+				data-testid="im-create-chat-menu-item-task"
+				:icon="MenuItemIcon.taskColored"
+				:title="loc('IM_RECENT_CREATE_TASK_TITLE')"
+				:subtitle="loc('IM_RECENT_CREATE_TASK_SUBTITLE')"
+				:withBottomBorder="hasBottomBorder(AirMenuItemId.task)"
+				@click="onTaskCreateClick"
+			/>
+			<MenuItem
+				v-if="canCreateMeeting"
+				data-testid="im-create-chat-menu-item-meeting"
+				:icon="MenuItemIcon.meetingColored"
+				:title="loc('IM_RECENT_CREATE_MEETING_TITLE')"
+				:subtitle="loc('IM_RECENT_CREATE_MEETING_SUBTITLE')"
+				:withBottomBorder="hasBottomBorder(AirMenuItemId.meeting)"
+				@click="onMeetingCreateClick"
 			/>
 			<InvitePromo v-if="showInvitePromo" @close="showInvitePromo = false" />
 			<template #footer>

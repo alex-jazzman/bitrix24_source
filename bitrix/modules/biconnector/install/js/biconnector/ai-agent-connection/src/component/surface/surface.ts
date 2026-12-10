@@ -97,6 +97,8 @@ export class Surface
 			positioning: {
 				position: PopoverPosition.Bottom,
 				alignment: PopoverAlignment.End,
+				// The bubble keeps 8px off the button on either side it lands.
+				offset: 8,
 				// The engine, not a width in the stylesheet, holds the geometry: it caps the bubble to the
 				// space left in the boundary, and the bubble follows by the layout defaults of the popover.
 				constrainSize: true,
@@ -124,6 +126,36 @@ export class Surface
 	isShown(): boolean
 	{
 		return this.#popover.isShown();
+	}
+
+	// The header owner may redraw its action while the popup is up: the bubble follows the new node, and the
+	// focus returns to it at the closing.
+	setAnchor(anchor: HTMLElement): void
+	{
+		if (this.#anchor === anchor)
+		{
+			return;
+		}
+
+		this.#anchor = anchor;
+		this.#popover.setTarget(anchor);
+	}
+
+	// The content of the bubble was redrawn under the focus: the focus goes to the first stop of the new
+	// content, or to the bubble itself where the content has none. A focus already standing on a node of the
+	// content is left alone.
+	focusContent(): void
+	{
+		const activeElement = document.activeElement;
+		if (activeElement !== this.#bubble && this.#bubble.contains(activeElement))
+		{
+			return;
+		}
+
+		if (this.#focusTrap.focusFirst() === null)
+		{
+			this.#focusTrap.focusContainer();
+		}
 	}
 
 	// Both closing routes rebind on a shown popover, so the ban works after the popup is already up. The

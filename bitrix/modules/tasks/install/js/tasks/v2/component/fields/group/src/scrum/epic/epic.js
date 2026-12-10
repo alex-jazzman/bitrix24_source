@@ -45,32 +45,38 @@ export const Epic = {
 		{
 			return this.$store.getters[`${Model.Epics}/getById`](this.task.epicId);
 		},
+		// The name and the color of a restricted epic belong to a group the user may not read, so the
+		// field shows the same thing it shows for a task without an epic. The binding itself stays.
+		visibleEpic(): ?EpicModel
+		{
+			return this.epic?.isRestricted === true ? null : this.epic;
+		},
 		epicColor(): string
 		{
-			if (!this.epic)
+			if (!this.visibleEpic)
 			{
 				return '';
 			}
 
-			return new Color(this.epic.color).toRgb();
+			return new Color(this.visibleEpic.color).toRgb();
 		},
 		backgroundColor(): string
 		{
-			if (!this.epic)
+			if (!this.visibleEpic)
 			{
 				return '';
 			}
 
-			return new Color(this.epic.color).setOpacity(0.3).limit(250).toRgb();
+			return new Color(this.visibleEpic.color).setOpacity(0.3).limit(250).toRgb();
 		},
 		isDarkColor(): boolean
 		{
-			if (!this.epic)
+			if (!this.visibleEpic)
 			{
 				return false;
 			}
 
-			return new Color(this.epic.color).isDark();
+			return new Color(this.visibleEpic.color).isDark();
 		},
 		canUpdateScrumFields(): boolean
 		{
@@ -179,27 +185,27 @@ export const Epic = {
 	},
 	template: `
 		<button
-			v-if="hasScrumInfo && !epic?.isRestricted && canUpdateScrumFields"
+			v-if="hasScrumInfo && canUpdateScrumFields"
 			type="button"
 			class="tasks-field-epic print-background-white"
-			:class="{ '--dark': isDarkColor, '--filled': epic }"
+			:class="{ '--dark': isDarkColor, '--filled': visibleEpic }"
 			:style="{
 				'--epic-color': epicColor,
 				'--epic-background': backgroundColor,
 			}"
-			:title="epic?.title"
+			:title="visibleEpic?.title"
 			:aria-label="loc('TASKS_V2_GROUP_EPIC_ARIA_LABEL')"
 			aria-haspopup="dialog"
 			:aria-expanded="isDialogShown"
 			@click="showDialog"
 		>
 			<TextXs className="tasks-field-epic-title">
-				{{ epic?.title || loc('TASKS_V2_GROUP_CHOOSE_EPIC') }}
+				{{ visibleEpic?.title || loc('TASKS_V2_GROUP_CHOOSE_EPIC') }}
 			</TextXs>
 			<BIcon :name="Outline.CHEVRON_DOWN_S" class="print-ignore" aria-hidden="true"/>
 		</button>
-		<div v-else-if="hasScrumInfo && !epic?.isRestricted" class="tasks-field-epic print-background-white" :class="{ '--dark': isDarkColor, '--filled': epic }">
-			<TextXs className="tasks-field-epic-title">{{ epic?.title || '-' }}</TextXs>
+		<div v-else-if="hasScrumInfo" class="tasks-field-epic --readonly print-background-white" :class="{ '--dark': isDarkColor, '--filled': visibleEpic }">
+			<TextXs className="tasks-field-epic-title">{{ visibleEpic?.title || '-' }}</TextXs>
 		</div>
 		<div v-else-if="scrumInfoState === 'loading'" class="tasks-field-epic-loader">
 			<BLine :width="80" :height="10"/>

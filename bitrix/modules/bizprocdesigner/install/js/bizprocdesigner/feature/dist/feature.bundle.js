@@ -44,23 +44,28 @@ this.BX = this.BX || {};
 	}
 
 	const FeatureCode = Object.freeze({
-		aiAssistant: 'aiAssistant',
 		complexNodeConnections: 'complexNodeConnections',
 		debugBar: 'debugBar',
 		dataTables: 'dataTables',
 		externalAiAgent: 'externalAiAgent',
 		expressionBuilder: 'expressionBuilder',
-		readableExpressions: 'readableExpressions',
 		lastRunValues: 'lastRunValues',
 		versionHistory: 'versionHistory',
 		templateEditLock: 'templateEditLock',
 		pilotPublication: 'pilotPublication',
 		templateNotes: 'templateNotes',
 		rulesSummary: 'rulesSummary',
-		frameNodeSticking: 'frameNodeSticking',
 		nodeFilter: 'nodeFilter',
+		nodeFilterCheck: 'nodeFilterCheck',
 		processData: 'processData',
-		componentLibrary: 'componentLibrary'
+		testRun: 'testRun',
+		testRunSideEffects: 'testRunSideEffects',
+		componentLibrary: 'componentLibrary',
+		poolNode: 'poolNode',
+		templateBlocks: 'templateBlocks',
+		fieldsFramework: 'fieldsFramework',
+		frameCollapse: 'frameCollapse',
+		runDiagnostics: 'runDiagnostics'
 	});
 
 	exports.Feature = Feature;

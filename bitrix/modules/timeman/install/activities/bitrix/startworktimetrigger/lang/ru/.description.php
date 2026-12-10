@@ -1,5 +1,5 @@
 <?php
-$MESS['START_WORK_TIME_DESCR_MSGVER_1'] = 'Запускает процесс, когда сотрудник начинает рабочий день. Можно ограничить выбранными сотрудниками';
+$MESS['START_WORK_TIME_DESCR_MSGVER_1'] = 'Запускает процесс в начале рабочего дня сотрудника';
 $MESS['START_WORK_TIME_NAME'] = 'Запущен рабочий день';
 
 $MESS['START_WORK_TIME_TRIGGER_RETURN_FIELD_RECORD_ID'] = 'Идентификатор записи рабочего дня';

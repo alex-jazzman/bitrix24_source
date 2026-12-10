@@ -546,7 +546,10 @@ final class FromTemplate extends Util\Replicator\Task
 					$template->Update(
 						$templateId,
 						array('REPLICATE_PARAMS' => serialize($replicateParams)),
-						array('SKIP_AGENT_PROCESSING' => true)
+						array(
+							'SKIP_AGENT_PROCESSING' => true,
+							\CTaskTemplates::SKIP_REPLICATION_VALIDATION => true,
+						)
 					);
 
 					// ... but we may set some global var called $pPERIOD
@@ -783,6 +786,8 @@ final class FromTemplate extends Util\Replicator\Task
 		$weekNumber = intval($arParams["EVERY_WEEK"]);
 		$currentDay = date("N", $baseTime); // day 1 - 7
 		$days = is_array($arParams["WEEK_DAYS"]) && sizeof(array_filter($arParams["WEEK_DAYS"])) ? $arParams["WEEK_DAYS"] : array(1); // days 1 - 7
+		$days = array_map('intval', $days);
+		sort($days, SORT_NUMERIC);
 
 		$preferredDateTime = static::stripTime($baseTime) + $preferredTime;
 		$date = $preferredDateTime;
@@ -835,7 +840,7 @@ final class FromTemplate extends Util\Replicator\Task
 			$weekDay = array_key_exists($replicateParams["MONTHLY_WEEK_DAY"], $weekDays) ? $weekDays[$replicateParams["MONTHLY_WEEK_DAY"]] : $weekDays[0];
 			$num = intval($replicateParams["MONTHLY_MONTH_NUM_2"]) > 0 ? intval($replicateParams["MONTHLY_MONTH_NUM_2"]) : 1;
 
-			$date = strtotime($ordinal." ".$weekDay." of this month") + $preferredTime;
+			$date = strtotime($ordinal." ".$weekDay." of ".date("Y-m-01", $startDate)) + $preferredTime;
 
 			if ($date <= $startDate)
 			{
@@ -1142,6 +1147,8 @@ final class FromTemplate extends Util\Replicator\Task
 		$templateInst = new \CTaskTemplates();
 		$templateInst->update($templateId, array(
 			'TPARAM_REPLICATION_COUNT' => intval($template['TPARAM_REPLICATION_COUNT']) + 1
+		), array(
+			\CTaskTemplates::SKIP_REPLICATION_VALIDATION => true,
 		));
 
 		$replicationCount++;

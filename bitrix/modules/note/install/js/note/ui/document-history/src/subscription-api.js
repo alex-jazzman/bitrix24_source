@@ -1,6 +1,6 @@
-import { ajax } from 'main.core';
+import { getNoteClient } from 'note.client';
 
-// Thin ajax wrapper around SubscriptionController - mirrors
+// Thin client wrapper around SubscriptionController - mirrors
 // history-api.js's shape (one static method per action, plain data objects in/out).
 export const SUBSCRIPTION_SCOPE_DOCUMENT = 'document';
 export const SUBSCRIPTION_SCOPE_COLLECTION = 'collection';
@@ -43,14 +43,6 @@ export function hasSubscriptionSurface(scope: string, notificationsEnabled: mixe
 	return notificationsEnabled === true && hasShippedSubscriptionMode(scope);
 }
 
-// Refusal of a positive subscription on an object that is not in the favorites list.
-export const SUBSCRIPTION_ERROR_FAVORITE_REQUIRED = 'FAVORITE_REQUIRED';
-
-export function isFavoriteRequiredError(error: mixed): boolean
-{
-	return String(error?.errors?.[0]?.code || '') === SUBSCRIPTION_ERROR_FAVORITE_REQUIRED;
-}
-
 export class SubscriptionApi
 {
 	// Subscribe / change scope - idempotent upsert. `mode` is `self`/`subtree`
@@ -59,12 +51,10 @@ export class SubscriptionApi
 		{ scope, entityId, mode }: { scope: string, entityId: number, mode: string },
 	): Promise<Object>
 	{
-		return ajax.runAction('note.infrastructure.SubscriptionController.set', {
-			data: {
-				scope,
-				entityId: Number(entityId),
-				mode,
-			},
+		return getNoteClient().run('note.infrastructure.SubscriptionController.set', {
+			scope,
+			entityId: Number(entityId),
+			mode,
 		});
 	}
 
@@ -73,11 +63,9 @@ export class SubscriptionApi
 		{ scope, entityId }: { scope: string, entityId: number },
 	): Promise<Object>
 	{
-		return ajax.runAction('note.infrastructure.SubscriptionController.remove', {
-			data: {
-				scope,
-				entityId: Number(entityId),
-			},
+		return getNoteClient().run('note.infrastructure.SubscriptionController.remove', {
+			scope,
+			entityId: Number(entityId),
 		});
 	}
 
@@ -94,6 +82,6 @@ export class SubscriptionApi
 			data.collectionId = collectionId;
 		}
 
-		return ajax.runAction('note.infrastructure.SubscriptionController.getState', { data });
+		return getNoteClient().run('note.infrastructure.SubscriptionController.getState', data);
 	}
 }

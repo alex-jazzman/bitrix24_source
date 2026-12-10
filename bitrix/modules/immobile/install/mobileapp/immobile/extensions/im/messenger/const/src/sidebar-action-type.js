@@ -6,6 +6,7 @@ jn.define('im/messenger/const/sidebar-action-type', (require, exports, module) =
 		downloadFileToDevice: 'downloadFileToDevice',
 		downloadFileToDisk: 'downloadFileToDisk',
 		openMessageInChat: 'openMessageInChat',
+		deleteFile: 'deleteFile',
 		copyLink: 'copyLink',
 		deleteLink: 'deleteLink',
 		notes: 'notes',

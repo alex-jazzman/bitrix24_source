@@ -1,11 +1,18 @@
-import { Dom, Event } from 'main.core';
+import { Event } from 'main.core';
 // eslint-disable-next-line @bitrix24/bitrix24-rules/need-alias
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
 // eslint-disable-next-line @bitrix24/bitrix24-rules/need-alias
 import { Plugin, NodeSelection } from '@tiptap/pm/state';
 
-import { lowlight, DEFAULT_LANGUAGE } from '../lowlight-languages';
+import {
+	areGrammarsLoaded,
+	codeHighlighter,
+	DEFAULT_LANGUAGE,
+	ensureGrammars,
+	onGrammarsLoaded,
+} from '../lowlight-languages';
 import { CodeBlockNodeView } from './node-view';
+import { isMobileLayout } from '../../utils/open-link';
 
 function mapDragOrigin(tr, origin, codeBlockType, newState)
 {
@@ -34,7 +41,7 @@ function getDragOrigin(view, event, codeBlockType)
 		|| event.metaKey
 		|| event.shiftKey
 		|| !view.editable
-		|| Dom.hasClass(document.documentElement, 'note-mobile'))
+		|| isMobileLayout())
 	{
 		return null;
 	}
@@ -144,6 +151,114 @@ function createDragSourcePluginView(view, dragState)
 	};
 }
 
+const GRAMMARS_LOADED_META = 'noteCodeGrammarsLoaded';
+// After a failed load an editor asks again no sooner than this: offline, every keystroke would be a request.
+export const GRAMMARS_RETRY_DELAY_MS = 2000;
+
+function hasCodeBlock(doc, codeBlockType, from = 0, to = doc.content.size): boolean
+{
+	let found = false;
+	doc.nodesBetween(from, to, (node) => {
+		found = found || node.type === codeBlockType;
+
+		return !found;
+	});
+
+	return found;
+}
+
+// Only the changed part of the document is looked through: an editor that is still asking had no code block
+// before the change, and a document without code would otherwise be walked whole on every keystroke.
+function changeHasCodeBlock(prevDoc, doc, codeBlockType): boolean
+{
+	const start = prevDoc.content.findDiffStart(doc.content);
+	if (start === null)
+	{
+		return false;
+	}
+
+	const end = prevDoc.content.findDiffEnd(doc.content);
+
+	return hasCodeBlock(doc, codeBlockType, start, Math.max(start, end?.b ?? doc.content.size));
+}
+
+// The lowlight plugin decorates again only when the document changes, so a block shown as plain text before
+// the grammars arrived would stay plain until edited. A transaction with the meta decorates every block anew.
+function decorateAgainOnGrammars(plugin)
+{
+	if (!plugin.key.startsWith('lowlight$'))
+	{
+		return plugin;
+	}
+
+	const { init, apply } = plugin.spec.state;
+
+	return new Plugin({
+		...plugin.spec,
+		state: {
+			init,
+			apply(tr, value, oldState, newState)
+			{
+				return tr.getMeta(GRAMMARS_LOADED_META) ? init(null, newState) : apply(tr, value, oldState, newState);
+			},
+		},
+	});
+}
+
+function createGrammarsPluginView(view, codeBlockType)
+{
+	let isLoading = false;
+	let failedAt = 0;
+	const requestGrammars = (prevDoc = null) => {
+		if (isLoading || areGrammarsLoaded())
+		{
+			return;
+		}
+
+		const asks = prevDoc === null
+			? hasCodeBlock(view.state.doc, codeBlockType)
+			: changeHasCodeBlock(prevDoc, view.state.doc, codeBlockType)
+		;
+		if (!asks)
+		{
+			return;
+		}
+
+		isLoading = true;
+		failedAt = 0;
+		ensureGrammars().catch(() => {
+			// Code stays plain text until a later update asks again, or another editor's load succeeds.
+			isLoading = false;
+			failedAt = Date.now();
+		});
+	};
+
+	// Whichever editor brings the grammars, this one is decorated anew too, a failed one included.
+	const stopWaitingForGrammars = onGrammarsLoaded(() => {
+		view.dispatch(view.state.tr.setMeta(GRAMMARS_LOADED_META, true));
+	});
+
+	requestGrammars();
+
+	return {
+		update: (updatedView, prevState) => {
+			if (failedAt === 0)
+			{
+				if (updatedView.state.doc !== prevState.doc)
+				{
+					requestGrammars(prevState.doc);
+				}
+			}
+			else if (Date.now() - failedAt >= GRAMMARS_RETRY_DELAY_MS)
+			{
+				// The failed load asked for blocks already in the document, so the retry looks through all of it.
+				requestGrammars();
+			}
+		},
+		destroy: stopWaitingForGrammars,
+	};
+}
+
 export const CodeBlock = CodeBlockLowlight.extend({
 	selectable: true,
 
@@ -168,7 +283,10 @@ export const CodeBlock = CodeBlockLowlight.extend({
 		};
 
 		return [
-			...(this.parent?.() ?? []),
+			...(this.parent?.() ?? []).map((plugin) => decorateAgainOnGrammars(plugin)),
+			new Plugin({
+				view: (view) => createGrammarsPluginView(view, codeBlockType),
+			}),
 			new Plugin({
 				state: {
 					init()
@@ -226,7 +344,7 @@ export const CodeBlock = CodeBlockLowlight.extend({
 		];
 	},
 }).configure({
-	lowlight,
+	lowlight: codeHighlighter,
 	defaultLanguage: DEFAULT_LANGUAGE,
 	enableTabIndentation: true,
 	tabSize: 4,

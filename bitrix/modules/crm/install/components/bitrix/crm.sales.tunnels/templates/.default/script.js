@@ -2140,6 +2140,9 @@ this.BX.Crm = this.BX.Crm || {};
 				}
 			});
 		}
+		shouldShowTariffLock() {
+			return true;
+		}
 		getRobotsLink() {
 			return this.cache.remember('robotsLink', () => {
 				if (!this.isAutomationEnabled) {
@@ -2148,7 +2151,7 @@ this.BX.Crm = this.BX.Crm || {};
 				const isRestricted = BX.Crm.Restriction.Bitrix24.isRestricted('automation');
 				const onClick = isRestricted ? BX.Crm.Restriction.Bitrix24.getHandler('automation') : this.onRobotsLinkClick.bind(this);
 				return main_core.Tag.render`
-				${isRestricted ? '<span class="tariff-lock"></span>' : ''}
+				${isRestricted && this.shouldShowTariffLock() ? '<span class="tariff-lock"></span>' : ''}
 				<span class="crm-st-category-info-links-link crm-st-robots-link crm-st-automation" onclick="${onClick}">
 					${main_core.Loc.getMessage('CRM_ST_ROBOT_SETTINGS_LINK_LABEL')}
 				</span>
@@ -2178,7 +2181,7 @@ this.BX.Crm = this.BX.Crm || {};
 				const isRestricted = BX.Crm.Restriction.Bitrix24.isRestricted('generator');
 				const onClick = isRestricted ? BX.Crm.Restriction.Bitrix24.getHandler('generator') : this.onGeneratorLinkClick.bind(this);
 				return main_core.Tag.render`
-				${isRestricted ? '<span class="tariff-lock"></span>' : ''}
+				${isRestricted && this.shouldShowTariffLock() ? '<span class="tariff-lock"></span>' : ''}
 				<span class="crm-st-category-info-links-link crm-st-generator-link crm-st-generator" onclick="${onClick}">
 					${main_core.Loc.getMessage('CRM_ST_GENERATOR_SETTINGS_LINK_LABEL')}
 				</span>
@@ -2662,6 +2665,9 @@ this.BX.Crm = this.BX.Crm || {};
 				column.marker.disable();
 			});
 		}
+		shouldShowTariffLock() {
+			return false;
+		}
 	}
 
 	function createStageStubs(count) {
@@ -2674,6 +2680,17 @@ this.BX.Crm = this.BX.Crm || {};
 				NAME: 'category stub'
 			};
 		});
+	}
+
+	function isCategoryLimitReached(restriction, categoriesCount) {
+		if (!restriction.isRestricted('dealCategory')) {
+			return false;
+		}
+		const restrictionData = restriction.getData('dealCategory');
+		if (!restrictionData) {
+			return false;
+		}
+		return restrictionData.quantityLimit <= categoriesCount;
 	}
 
 	function makeErrorMessageFromResponse(response) {
@@ -2939,6 +2956,7 @@ this.BX.Crm = this.BX.Crm || {};
 			main_core.Event.bind(this.getAddCategoryButton(), 'click', this.onAddCategoryClick.bind(this));
 			main_core.Event.bind(this.addCategoryButtonTop, 'click', this.onAddCategoryTopClick.bind(this));
 			main_core.Event.bind(this.helpButton, 'click', this.onHelpButtonClick.bind(this));
+			this.updateAddCategoryButtonsLock();
 			this.constructor.lastInstance = this;
 			ui_analytics.sendData(this.analyticsLabels.openSliderLabel);
 		}
@@ -2988,18 +3006,35 @@ this.BX.Crm = this.BX.Crm || {};
 				return acc > curr.sort ? acc : curr.sort;
 			}, 0);
 		}
+		isCategoryLimitReached() {
+			return isCategoryLimitReached(BX.Crm.Restriction.Bitrix24, this.categories.size);
+		}
+
+		// The toolbar button is an AIR one, and AIR hides the legacy icon slot outright
+		// (`.ui-btn.--air:not(.ui-btn-dropdown)::after { display: none }`). It draws the icon in
+		// `.ui-btn-text::before` instead, which the slot modifier enables and the icon-set scope gives a
+		// path to, so the icon class on its own marks the button without showing anything. These are the
+		// three classes Button.setIcon() applies - see ui/install/js/ui/buttons/src/button/button.js.
+		updateAddCategoryButtonsLock() {
+			const isLimitReached = this.isCategoryLimitReached();
+			if (this.addCategoryButtonTop) {
+				main_core.Dom.toggleClass(this.addCategoryButtonTop, ['ui-btn-icon-lock', 'ui-icon-set__scope', '--with-left-icon'], isLimitReached);
+			}
+			const addCategoryButton = this.getAddCategoryButton();
+			if (addCategoryButton) {
+				main_core.Dom.toggleClass(addCategoryButton, 'ui-btn-icon-lock', isLimitReached);
+				main_core.Dom.toggleClass(addCategoryButton, 'ui-btn-icon-add', !isLimitReached);
+			}
+		}
 		onAddCategoryClick(event) {
 			event.preventDefault();
 			const analyticsLabelElement = event.currentTarget === this.addCategoryButtonTop ? 'green_button' : 'gray_button';
 			if (!this.isCategoryCreatable) {
 				return Promise.resolve(false);
 			}
-			if (BX.Crm.Restriction.Bitrix24.isRestricted('dealCategory')) {
-				const restrictionData = BX.Crm.Restriction.Bitrix24.getData('dealCategory');
-				if (restrictionData && restrictionData.quantityLimit <= this.categories.size) {
-					BX.Crm.Restriction.Bitrix24.getHandler('dealCategory').call();
-					return Promise.resolve(false);
-				}
+			if (this.isCategoryLimitReached()) {
+				BX.Crm.Restriction.Bitrix24.getHandler('dealCategory').call();
+				return Promise.resolve(false);
 			}
 			return Backend.createCategory({
 				name: main_core.Loc.getMessage('CRM_ST_TITLE_EDITOR_PLACEHOLDER2'),
@@ -3490,6 +3525,7 @@ this.BX.Crm = this.BX.Crm || {};
 				}));
 			});
 			this.categories.set(String(options.ID), category);
+			this.updateAddCategoryButtonsLock();
 		}
 		updateColumnFromEditorData(column, stageData) {
 			const currentStage = column.getData().stage;

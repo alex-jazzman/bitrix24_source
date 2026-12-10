@@ -45,7 +45,7 @@ $APPLICATION->IncludeComponent("bitrix:ui.info.helper", "", array());
 					   name="PHONE_NUMBER"
 					   class="voximplant-control-input"
 					   placeholder="<?=Loc::getMessage("VI_CONFIG_EDIT_NOT_SPECIFIED")?>"
-					   maxlength="4"
+					   maxlength="<?= \Bitrix\Voximplant\Phone\InnerNumber::MAX_LENGTH ?>"
 					   value="<?= htmlspecialcharsbx($arResult["ITEM"]["PHONE_NUMBER"])?>"
 				>
 			</div>

@@ -23,7 +23,6 @@ jn.define('more-menu/block/company/integrator', (require, exports, module) => {
 	const { RunActionExecutor } = require('rest/run-action-executor');
 	const { Haptics } = require('haptics');
 	const { Alert } = require('alert');
-	const { MoreMenuAnalytics } = require('more-menu/analytics');
 	const { getCardBorderColor } = require('more-menu/block/company/card-border');
 	const { IntegratorContactCard } = require('more-menu/block/company/integrator/src/contact-card');
 	const {
@@ -79,7 +78,6 @@ jn.define('more-menu/block/company/integrator', (require, exports, module) => {
 		 * @param {string} props.testId
 		 * @param {Function} [props.onIntegratorChange] called after the integrator relation is dropped
 		 * @param {Function} [props.onCardClick] the tile was tapped, whichever of its states drew it
-		 * @param {string} [props.analyticsSection] the screen the tile is drawn in
 		 */
 		constructor(props)
 		{
@@ -267,14 +265,12 @@ jn.define('more-menu/block/company/integrator', (require, exports, module) => {
 
 		#handlePromoClick = () => {
 			Haptics.impactLight();
-			MoreMenuAnalytics.sendIntegratorPromoClickEvent(this.props.analyticsSection);
 			this.props.onCardClick?.();
 			InfoHelper.openByCode(PROMO_INFO_HELPER_CODE, this.props.layout);
 		};
 
 		#handleContactClick = () => {
 			Haptics.impactLight();
-			MoreMenuAnalytics.sendIntegratorContactClickEvent(this.props.analyticsSection);
 			this.props.onCardClick?.();
 			this.#openContactCard();
 		};
@@ -282,7 +278,6 @@ jn.define('more-menu/block/company/integrator', (require, exports, module) => {
 		#handleMenuClick(menuActions)
 		{
 			Haptics.impactLight();
-			MoreMenuAnalytics.sendIntegratorMenuClickEvent(this.props.analyticsSection);
 
 			new PopupMenu(menuActions).show({ target: this.menuButtonRef });
 		}
@@ -311,13 +306,11 @@ jn.define('more-menu/block/company/integrator', (require, exports, module) => {
 
 		#handleFeedbackSelected = () => {
 			Haptics.impactLight();
-			MoreMenuAnalytics.sendIntegratorFeedbackClickEvent(this.props.analyticsSection);
 			this.#openFeedbackForm();
 		};
 
 		#handleRefuseSelected = () => {
 			Haptics.impactLight();
-			MoreMenuAnalytics.sendIntegratorRefuseClickEvent(this.props.analyticsSection);
 			this.#openRefusalForm();
 		};
 
@@ -363,7 +356,6 @@ jn.define('more-menu/block/company/integrator', (require, exports, module) => {
 					if (response?.status === 'success')
 					{
 						Haptics.notifySuccess();
-						MoreMenuAnalytics.sendIntegratorRefuseSuccessEvent(this.props.analyticsSection);
 						this.props.onIntegratorChange?.();
 
 						return;
@@ -391,8 +383,6 @@ jn.define('more-menu/block/company/integrator', (require, exports, module) => {
 		onIntegratorChange: PropTypes.func,
 		// the row of the section listens to the tap; the menu mounting the tile hands no handler over
 		onCardClick: PropTypes.func,
-		// the screen the tile is drawn in; left out, its own events stay with the menu that owns it
-		analyticsSection: PropTypes.string,
 	};
 
 	Integrator.defaultProps = {

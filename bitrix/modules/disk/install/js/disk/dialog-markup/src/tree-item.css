@@ -1,0 +1,6 @@
+/* The ring is drawn inside the item: the containers of the tree clip whatever stands out of them.
+   The fallback is the value the token itself is defined with, for the surfaces that carry no tokens. */
+li.bx-disk-folder-container[role="treeitem"]:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary, #0075ff);
+	outline-offset: -2px;
+}

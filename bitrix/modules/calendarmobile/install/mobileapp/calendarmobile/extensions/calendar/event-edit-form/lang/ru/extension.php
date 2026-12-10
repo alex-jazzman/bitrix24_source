@@ -64,6 +64,7 @@ $MESS['M_CALENDAR_EVENT_EDIT_FORM_CAPACITY_PLURAL_2'] = '#NUM# мест';
 $MESS['M_CALENDAR_EVENT_EDIT_DESCRIPTION'] = 'Описание:';
 $MESS['M_CALENDAR_EVENT_EDIT_DESCRIPTION_TITLE'] = 'Описание';
 $MESS['M_CALENDAR_EVENT_EDIT_DESCRIPTION_PLACEHOLDER'] = 'Расскажите подробнее о теме встречи и добавьте нужные файлы';
+$MESS['M_CALENDAR_EVENT_EDIT_FORM_GUEST_LINK_HINT'] = 'Ссылка для гостя появится после сохранения события';
 
 $MESS['M_CALENDAR_EVENT_EDIT_FORM_BUSY_USERS_TITLE'] = 'Участники заняты';
 $MESS['M_CALENDAR_EVENT_EDIT_FORM_BUSY_USERS_PLURAL'] = 'Некоторые участники не могут быть приглашены в выбранное вами время (#USER_LIST#)';

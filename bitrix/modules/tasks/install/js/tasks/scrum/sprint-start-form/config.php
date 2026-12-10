@@ -10,9 +10,11 @@ return [
 	'rel' => [
 		'main.core',
 		'main.core.events',
+		'ui.a11y',
 		'ui.dialogs.messagebox',
 		'ui.fonts.opensans',
 		'ui.hint',
+		'ui.icon-set.outline',
 		'ui.sidepanel.layout',
 	],
 	'skip_core' => false,

@@ -43,7 +43,7 @@ jn.define('im/messenger/controller/recent/service/server-load/nested-list', (req
 		getInitRequestOptions(mode, { currentFilterId } = {})
 		{
 			const filter = {
-				parentId: this.recentLocator.get('parentChatId'),
+				parentId: this.requestParentId,
 				recentSection: this.recentSection,
 			};
 
@@ -69,6 +69,24 @@ jn.define('im/messenger/controller/recent/service/server-load/nested-list', (req
 		get recentSection()
 		{
 			return this.props.recentSection ?? this.recentLocator.get('recentSection');
+		}
+
+		/**
+		 * The parent scope of the request. A tab whose folder flattens nested chats into the root
+		 * list asks for the whole section: zero would close the answer down to top-level chats,
+		 * and the chats of project meetings would never arrive. Null is what the server reads as
+		 * "any parent" - the web list of the same folder asks the same way.
+		 *
+		 * @return {number|null}
+		 */
+		get requestParentId()
+		{
+			if (this.props.ignoreParentChatId)
+			{
+				return null;
+			}
+
+			return this.recentLocator.get('parentChatId');
 		}
 
 		/**
@@ -390,7 +408,7 @@ jn.define('im/messenger/controller/recent/service/server-load/nested-list', (req
 			}
 			const filter = {
 				lastActivityDate: currentLastItem.lastActivityDate,
-				parentId: this.recentLocator.get('parentChatId'),
+				parentId: this.requestParentId,
 				recentSection: this.recentSection,
 			};
 

@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, intranet_aiChatPanel, ui_notification) {
+(function (exports, main_core, intranet_aiChatPanel, ui_a11y, ui_notification) {
 	'use strict';
 
 	const EXPANDED_CLASS = '--expanded';
@@ -8,6 +8,10 @@ this.BX = this.BX || {};
 	const TRIGGER_SELECTOR = '[data-bitrixgpt-trigger]';
 	const MIN_WIDTH = 320;
 	const MAX_WIDTH_FRACTION = 0.4;
+	const DEFAULT_WIDTH = 380;
+	const KEYBOARD_WIDTH_STEP = 16;
+	const HEADER_SELECTOR = '.dashboard-header';
+	const HEADER_FOCUSABLE_SELECTOR = 'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 	// Widget restores last opened dialog from these sessionStorage keys.
 	// Without reset embed pages open a stale dialog instead of the latest from recent.
@@ -17,6 +21,9 @@ this.BX = this.BX || {};
 		#panelNode;
 		#panel = null;
 		#isOpen = false;
+		#isFocusHeldOnPanel = false;
+		#boundReleasePanelFocus = null;
+		#chatRenderObserver = null;
 		#mountPromise = null;
 		#bitrixGptName = '';
 		#createPanel = null;
@@ -27,6 +34,7 @@ this.BX = this.BX || {};
 		#dragOverlayNode = null;
 		#widthHostNode;
 		#isDragging = false;
+		#isKeyboardResizing = false;
 		#dragStartX = 0;
 		#dragStartWidth = 0;
 		#boundOnPointerMove = null;
@@ -41,6 +49,7 @@ this.BX = this.BX || {};
 			this.#bitrixGptName = main_core.Type.isStringFilled(options.bitrixGptName) ? options.bitrixGptName : '';
 			this.#createPanel = main_core.Type.isFunction(options.createPanel) ? options.createPanel : null;
 			this.#initResizeHandle();
+			this.#initAccessibility();
 			this.#initTriggerDelegation();
 			this.#playIntroGlow();
 			if (options.initiallyOpen === true) {
@@ -72,7 +81,9 @@ this.BX = this.BX || {};
 		}
 		close() {
 			if (this.#isOpen) {
-				this.#collapse();
+				this.#collapse({
+					focusTrigger: true
+				});
 			}
 		}
 
@@ -112,9 +123,7 @@ this.BX = this.BX || {};
 					title: closeTitle
 				});
 				main_core.Event.bind(closeButton, 'click', () => this.hideStub());
-				this.#stubNode = main_core.Tag.render`
-				<div class="dashboard-bitrixgpt-panel__stub" role="status" aria-live="polite"></div>
-			`;
+				this.#stubNode = main_core.Tag.render`<div class="dashboard-bitrixgpt-panel__stub"></div>`;
 				main_core.Dom.append(closeButton, this.#stubNode);
 				main_core.Dom.append(this.#stubContentNode, this.#stubNode);
 			}
@@ -122,6 +131,12 @@ this.BX = this.BX || {};
 			main_core.Dom.append(content, this.#stubContentNode);
 			if (this.#stubNode.parentNode !== this.#panelNode) {
 				main_core.Dom.append(this.#stubNode, this.#panelNode);
+			}
+
+			// The stub is put in whole, text and all, and a live region inserted with its text is not heard.
+			const text = content.textContent.replaceAll(/\s+/g, ' ').trim();
+			if (main_core.Type.isStringFilled(text)) {
+				ui_a11y.LiveAnnouncer.announce(text);
 			}
 		}
 		hideStub() {
@@ -154,6 +169,155 @@ this.BX = this.BX || {};
 				main_core.Dom.remove(glow);
 			});
 		}
+		#initAccessibility() {
+			main_core.Dom.attr(this.#panelNode, {
+				role: 'region',
+				tabindex: '-1',
+				'aria-label': this.#getPanelLabel()
+			});
+			this.#syncAccessibilityState();
+			main_core.Event.bind(this.#panelNode, 'keydown', this.#onPanelKeyDown.bind(this));
+			main_core.Event.bind(this.#panelNode, 'focusin', this.#onPanelFocusIn.bind(this));
+			this.#boundReleasePanelFocus = this.#releasePanelFocus.bind(this);
+			this.#chatRenderObserver = new MutationObserver(this.#onChatRender.bind(this));
+		}
+		#getPanelLabel() {
+			if (main_core.Type.isStringFilled(this.#bitrixGptName)) {
+				return main_core.Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_PANEL_ARIA', {
+					'#BITRIXGPT_NAME#': this.#bitrixGptName
+				});
+			}
+			return main_core.Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_PANEL_DEFAULT_ARIA');
+		}
+		#syncAccessibilityState() {
+			main_core.Dom.attr(this.#panelNode, 'inert', this.#isOpen ? null : '');
+			const panelId = main_core.Type.isStringFilled(this.#panelNode.id) ? this.#panelNode.id : null;
+			this.#getTriggers().forEach(trigger => {
+				main_core.Dom.attr(trigger, {
+					'aria-expanded': this.#isOpen ? 'true' : 'false',
+					'aria-controls': panelId
+				});
+			});
+		}
+		#getTriggers() {
+			return [...document.querySelectorAll(TRIGGER_SELECTOR)];
+		}
+
+		// The AI button that is seen; without one, the AI button of the header and then the first control of the header,
+		// so the focus never falls onto the body.
+		#focusTrigger() {
+			const isSeen = node => node.getClientRects().length > 0;
+			const header = document.querySelector(HEADER_SELECTOR);
+			const candidates = [...this.#getTriggers().filter(trigger => isSeen(trigger)), ...(header?.querySelectorAll(TRIGGER_SELECTOR) ?? []), ...[...(header?.querySelectorAll(HEADER_FOCUSABLE_SELECTOR) ?? [])].filter(node => isSeen(node))];
+			for (const candidate of candidates) {
+				candidate.focus();
+				if (document.activeElement === candidate) {
+					return;
+				}
+			}
+		}
+
+		// When the panel covers the page (narrow window) the AI button is laid out but hidden under it.
+		#isTriggerOnScreen() {
+			this.#finishPanelTransition();
+			return this.#getTriggers().some(trigger => {
+				const rect = trigger.getBoundingClientRect();
+				if (rect.width === 0 || rect.height === 0) {
+					return false;
+				}
+				const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+				return hit !== null && trigger.contains(hit);
+			});
+		}
+
+		// The opened panel squeezes the page only at the end of its slide: until then the AI button is still seen,
+		// though the panel is about to cover it. The button is judged on the layout the panel settles in.
+		#finishPanelTransition() {
+			if (!main_core.Type.isFunction(this.#panelNode.getAnimations)) {
+				return;
+			}
+			this.#panelNode.getAnimations().forEach(animation => {
+				if (main_core.Type.isStringFilled(animation.transitionProperty)) {
+					animation.finish();
+				}
+			});
+		}
+
+		// The chat field takes the focus on its own once the widget is mounted, and Tab never leaves it.
+		// Until the user acts, the focus stays on the first other control of the chat, where its ring is seen;
+		// the container keeps it while the chat is loading. Either way the name of the panel is heard on entering it.
+		#holdPanelFocus() {
+			this.#focusPanelEntry();
+			if (this.#isFocusHeldOnPanel) {
+				return;
+			}
+			this.#isFocusHeldOnPanel = true;
+			main_core.Event.bind(document, 'keydown', this.#boundReleasePanelFocus, true);
+			main_core.Event.bind(document, 'pointerdown', this.#boundReleasePanelFocus, true);
+			this.#chatRenderObserver.observe(this.#panelNode, {
+				childList: true,
+				subtree: true
+			});
+		}
+		#releasePanelFocus() {
+			this.#isFocusHeldOnPanel = false;
+			main_core.Event.unbind(document, 'keydown', this.#boundReleasePanelFocus, true);
+			main_core.Event.unbind(document, 'pointerdown', this.#boundReleasePanelFocus, true);
+			this.#chatRenderObserver.disconnect();
+		}
+
+		// The head of the chat above its field is drawn last: the controls under the field, seen earlier,
+		// would take the focus only for a moment.
+		#getPanelEntry() {
+			let entry = null;
+			for (const node of this.#panelNode.querySelectorAll('button, a[href], [tabindex], textarea')) {
+				if (node.tagName === 'TEXTAREA') {
+					return entry ?? this.#panelNode;
+				}
+				const isEntry = entry === null && node !== this.#resizeHandleNode && node.tabIndex >= 0 && !node.disabled && !node.isContentEditable && node.getClientRects().length > 0;
+				if (isEntry) {
+					entry = node;
+				}
+			}
+			return this.#panelNode;
+		}
+		#focusPanelEntry() {
+			const entry = this.#getPanelEntry();
+			if (document.activeElement !== entry) {
+				entry.focus({
+					preventScroll: true
+				});
+			}
+		}
+
+		// The controls of the chat appear and are redrawn after the mount: the focus follows the first of them.
+		#onChatRender() {
+			const active = document.activeElement;
+			const isFocusLost = active === null || active === document.body;
+			if (this.#isFocusHeldOnPanel && (isFocusLost || this.#panelNode.contains(active))) {
+				this.#focusPanelEntry();
+			}
+		}
+		#onPanelFocusIn(event) {
+			if (!this.#isFocusHeldOnPanel) {
+				return;
+			}
+
+			// The widget never focuses the width handle: the focus there is the user's choice.
+			if (event.target === this.#resizeHandleNode) {
+				this.#releasePanelFocus();
+				return;
+			}
+			this.#focusPanelEntry();
+		}
+		#onPanelKeyDown(event) {
+			// Esc is left to the widget unless the panel hides the AI button that would reopen it.
+			if (event.key !== 'Escape' || event.defaultPrevented || !this.#isOpen || this.#isTriggerOnScreen()) {
+				return;
+			}
+			event.preventDefault();
+			this.close();
+		}
 		#initTriggerDelegation() {
 			main_core.Event.bind(this.#widthHostNode, 'click', event => {
 				const trigger = event.target?.closest?.(TRIGGER_SELECTOR);
@@ -169,6 +333,11 @@ this.BX = this.BX || {};
 		#expand(options = {}) {
 			this.#isOpen = true;
 			main_core.Dom.addClass(this.#panelNode, EXPANDED_CLASS);
+			this.#syncAccessibilityState();
+			this.#syncResizeHandleValues();
+			if (options.skipSync !== true) {
+				this.#holdPanelFocus();
+			}
 			this.#mountWidget().then(() => {
 				if (options.skipSync !== true && this.#isOpen) {
 					this.#syncMainChatState(true);
@@ -197,9 +366,17 @@ this.BX = this.BX || {};
 			});
 		}
 		#collapse(options = {}) {
+			const hadFocus = this.#panelNode.contains(document.activeElement);
 			this.#isOpen = false;
+			this.#releasePanelFocus();
 			main_core.Dom.removeClass(this.#panelNode, EXPANDED_CLASS);
 			this.hideStub();
+			this.#syncAccessibilityState();
+
+			// inert drops the focus to body: hand it to the AI button instead.
+			if (options.focusTrigger === true || hadFocus) {
+				this.#focusTrigger();
+			}
 			if (options.skipSync !== true) {
 				this.#syncMainChatState(false);
 			}
@@ -227,6 +404,10 @@ this.BX = this.BX || {};
 				this.#mountPromise = null;
 				throw error;
 			});
+
+			// The chat wrapper is appended synchronously by mount(): the handle goes after it,
+			// so Tab from the panel reaches the chat before the thin width strip.
+			main_core.Dom.append(this.#resizeHandleNode, this.#panelNode);
 			return this.#mountPromise;
 		}
 		#resetDialogStorage() {
@@ -247,12 +428,84 @@ this.BX = this.BX || {};
 				class="dashboard-bitrixgpt-panel__resize-handle"
 				role="separator"
 				aria-orientation="vertical"
+				tabindex="0"
 			></div>
 		`;
+			main_core.Dom.attr(this.#resizeHandleNode, 'aria-label', this.#getResizeHandleLabel());
+			this.#syncResizeHandleValues();
 			main_core.Dom.append(this.#resizeHandleNode, this.#panelNode);
 			this.#boundOnPointerMove = this.#onPointerMove.bind(this);
 			this.#boundOnPointerUp = this.#onPointerUp.bind(this);
 			main_core.Event.bind(this.#resizeHandleNode, 'pointerdown', this.#onPointerDown.bind(this));
+			main_core.Event.bind(this.#resizeHandleNode, 'keydown', this.#onResizeHandleKeyDown.bind(this));
+			main_core.Event.bind(this.#resizeHandleNode, 'keyup', this.#finishKeyboardResize.bind(this));
+			main_core.Event.bind(this.#resizeHandleNode, 'blur', this.#finishKeyboardResize.bind(this));
+			// The maximum follows the window: refresh it before a screen reader tells the values.
+			main_core.Event.bind(this.#resizeHandleNode, 'focus', this.#syncResizeHandleValues.bind(this));
+		}
+		#getResizeHandleLabel() {
+			if (main_core.Type.isStringFilled(this.#bitrixGptName)) {
+				return main_core.Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_RESIZE_ARIA', {
+					'#BITRIXGPT_NAME#': this.#bitrixGptName
+				});
+			}
+			return main_core.Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_RESIZE_DEFAULT_ARIA');
+		}
+		#getMaxWidth() {
+			return Math.max(MIN_WIDTH, Math.floor(window.innerWidth * MAX_WIDTH_FRACTION));
+		}
+		#clampWidth(width) {
+			return Math.max(MIN_WIDTH, Math.min(this.#getMaxWidth(), width));
+		}
+
+		// The same width the stylesheet clamps --air-right-panel-width to, known without layout of the panel.
+		#getCurrentWidth() {
+			const value = parseFloat(main_core.Dom.style(this.#widthHostNode, '--air-right-panel-width'));
+			return this.#clampWidth(Math.round(Number.isFinite(value) ? value : DEFAULT_WIDTH));
+		}
+		#syncResizeHandleValues() {
+			main_core.Dom.attr(this.#resizeHandleNode, {
+				'aria-valuemin': String(MIN_WIDTH),
+				'aria-valuemax': String(this.#getMaxWidth()),
+				'aria-valuenow': String(this.#getCurrentWidth())
+			});
+		}
+		#onResizeHandleKeyDown(event) {
+			if (!this.#isOpen || this.#isDragging) {
+				return;
+			}
+			const currentWidth = this.#getCurrentWidth();
+			const targets = {
+				ArrowLeft: currentWidth + KEYBOARD_WIDTH_STEP,
+				ArrowRight: currentWidth - KEYBOARD_WIDTH_STEP,
+				Home: MIN_WIDTH,
+				End: this.#getMaxWidth()
+			};
+			const target = targets[event.key];
+			if (!main_core.Type.isNumber(target)) {
+				return;
+			}
+			event.preventDefault();
+
+			// A held key repeats faster than the width animation: like the drag, the series goes without it,
+			// so the report iframe is not laid out again on every frame.
+			this.#isKeyboardResizing = true;
+			main_core.Dom.addClass(this.#panelNode, RESIZING_CLASS);
+			const width = this.#clampWidth(target);
+			main_core.Dom.style(this.#widthHostNode, '--air-right-panel-width', `${width}px`);
+			this.#syncResizeHandleValues();
+			if (width !== currentWidth) {
+				this.#saveWidth(width);
+			}
+		}
+		#finishKeyboardResize() {
+			if (!this.#isKeyboardResizing) {
+				return;
+			}
+			this.#isKeyboardResizing = false;
+			if (!this.#isDragging) {
+				main_core.Dom.removeClass(this.#panelNode, RESIZING_CLASS);
+			}
 		}
 		#onPointerDown(event) {
 			if (!this.#isOpen) {
@@ -302,6 +555,7 @@ this.BX = this.BX || {};
 			}
 			main_core.Dom.removeClass(this.#panelNode, RESIZING_CLASS);
 			this.#hideDragOverlay();
+			this.#syncResizeHandleValues();
 			main_core.Event.unbind(document, 'pointermove', this.#boundOnPointerMove);
 			main_core.Event.unbind(document, 'pointerup', this.#boundOnPointerUp);
 			main_core.Event.unbind(document, 'pointercancel', this.#boundOnPointerUp);
@@ -333,5 +587,5 @@ this.BX = this.BX || {};
 
 	exports.BitrixGptLauncher = BitrixGptLauncher;
 
-})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Intranet, BX.UI.Notification);
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Intranet, BX.UI.Accessibility, BX.UI.Notification);
 //# sourceMappingURL=bitrixgpt-launcher.bundle.js.map

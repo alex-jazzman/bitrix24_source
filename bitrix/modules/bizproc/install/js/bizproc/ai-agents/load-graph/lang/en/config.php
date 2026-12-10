@@ -1,0 +1,7 @@
+<?php
+$MESS['BIZPROC_JS_AI_AGENTS_LOAD_GRAPH_A11Y_DEMO'] = 'AI agent load chart, demo data';
+$MESS['BIZPROC_JS_AI_AGENTS_LOAD_GRAPH_A11Y_EMPTY'] = 'AI agent load chart, no data yet';
+$MESS['BIZPROC_JS_AI_AGENTS_LOAD_GRAPH_A11Y_VALUE'] = 'AI agent load is #VALUE#%, normal range is #LOW#% to #HIGH#%';
+$MESS['BIZPROC_JS_AI_AGENTS_LOAD_GRAPH_CAPTION'] = 'Load: #VALUE#%';
+$MESS['BIZPROC_JS_AI_AGENTS_LOAD_GRAPH_LEGEND_AVERAGE'] = 'Moving average';
+$MESS['BIZPROC_JS_AI_AGENTS_LOAD_GRAPH_LEGEND_NORM'] = 'Normal range';

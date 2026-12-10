@@ -43,7 +43,7 @@ final class AuthorResolver
 					'id' => SystemUser::ID,
 					'name' => SystemUser::name(),
 					'avatar' => SystemUser::avatarUrl(),
-					'color' => IdentityColor::forUser(SystemUser::ID),
+					'color' => IdentityColor::forAuthor($id),
 				];
 			}
 			elseif ($id > 0)
@@ -69,6 +69,10 @@ final class AuthorResolver
 			$rowMap[(int)$row['ID']] = $row;
 		}
 
+		$avatars = AvatarUrl::forFiles(array_map(
+			static fn(array $row): int => ($row['ACTIVE'] ?? 'Y') === 'Y' ? (int)($row['PERSONAL_PHOTO'] ?? 0) : 0,
+			$rows,
+		));
 		$nameFormat = CSite::GetNameFormat();
 		foreach ($realIds as $id)
 		{
@@ -85,8 +89,8 @@ final class AuthorResolver
 			$result[$id] = [
 				'id' => $id,
 				'name' => CUser::FormatName($nameFormat, $row, true, false),
-				'avatar' => $this->resolveAvatar((int)($row['PERSONAL_PHOTO'] ?? 0)),
-				'color' => IdentityColor::forUser($id),
+				'avatar' => $avatars[(int)($row['PERSONAL_PHOTO'] ?? 0)] ?? null,
+				'color' => IdentityColor::forAuthor($id),
 			];
 		}
 
@@ -104,12 +108,7 @@ final class AuthorResolver
 			'avatar' => null,
 			// Color by id even for deleted/blocked users — it leaks nothing (it's a function of the
 			// id we already hold) and keeps the fallback avatar colored rather than a bare default.
-			'color' => IdentityColor::forUser($id),
+			'color' => IdentityColor::forAuthor($id),
 		];
-	}
-
-	private function resolveAvatar(int $fileId): ?string
-	{
-		return AvatarUrl::forFile($fileId);
 	}
 }

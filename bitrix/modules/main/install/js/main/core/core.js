@@ -1,1748 +1,1311 @@
 /* eslint-disable */
-;(function() {
+(function (exports) {
+	'use strict';
 
 	if (typeof window.BX === 'function')
 	{
 		return;
 	}
 
-/**
- * Babel external helpers
- * (c) 2018 Babel
- * @license MIT
- */
-(function (global) {
-	var babelHelpers = global.babelHelpers = {};
+	var commonjsGlobal = typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : typeof global !== 'undefined' ? global : typeof self !== 'undefined' ? self : {};
 
-	function _typeof(obj) {
-		if (typeof Symbol === "function" && typeof Symbol.iterator === "symbol") {
-			babelHelpers.typeof = _typeof = function (obj) {
-				return typeof obj;
-			};
-		} else {
-			babelHelpers.typeof = _typeof = function (obj) {
-				return obj && typeof Symbol === "function" && obj.constructor === Symbol && obj !== Symbol.prototype ? "symbol" : typeof obj;
-			};
-		}
+	var babelExternalHelpers = {};
 
-		return _typeof(obj);
-	}
 
-	babelHelpers.typeof = _typeof;
-	var REACT_ELEMENT_TYPE;
+	var hasRequiredBabelExternalHelpers;
 
-	function _createRawReactElement(type, props, key, children) {
-		if (!REACT_ELEMENT_TYPE) {
-			REACT_ELEMENT_TYPE = typeof Symbol === "function" && Symbol.for && Symbol.for("react.element") || 0xeac7;
-		}
-
-		var defaultProps = type && type.defaultProps;
-		var childrenLength = arguments.length - 3;
-
-		if (!props && childrenLength !== 0) {
-			props = {
-				children: void 0
-			};
-		}
-
-		if (props && defaultProps) {
-			for (var propName in defaultProps) {
-				if (props[propName] === void 0) {
-					props[propName] = defaultProps[propName];
-				}
-			}
-		} else if (!props) {
-			props = defaultProps || {};
-		}
-
-		if (childrenLength === 1) {
-			props.children = children;
-		} else if (childrenLength > 1) {
-			var childArray = new Array(childrenLength);
-
-			for (var i = 0; i < childrenLength; i++) {
-				childArray[i] = arguments[i + 3];
-			}
-
-			props.children = childArray;
-		}
-
-		return {
-			$$typeof: REACT_ELEMENT_TYPE,
-			type: type,
-			key: key === undefined ? null : '' + key,
-			ref: null,
-			props: props,
-			_owner: null
-		};
-	}
-
-	babelHelpers.jsx = _createRawReactElement;
-
-	function _asyncIterator(iterable) {
-		var method;
-
-		if (typeof Symbol === "function") {
-			if (Symbol.asyncIterator) {
-				method = iterable[Symbol.asyncIterator];
-				if (method != null) return method.call(iterable);
-			}
-
-			if (Symbol.iterator) {
-				method = iterable[Symbol.iterator];
-				if (method != null) return method.call(iterable);
-			}
-		}
-
-		throw new TypeError("Object is not async iterable");
-	}
-
-	babelHelpers.asyncIterator = _asyncIterator;
-
-	function _AwaitValue(value) {
-		this.wrapped = value;
-	}
-
-	babelHelpers.AwaitValue = _AwaitValue;
-
-	function AsyncGenerator(gen) {
-		var front, back;
-
-		function send(key, arg) {
-			return new Promise(function (resolve, reject) {
-				var request = {
-					key: key,
-					arg: arg,
-					resolve: resolve,
-					reject: reject,
-					next: null
-				};
-
-				if (back) {
-					back = back.next = request;
+	function requireBabelExternalHelpers () {
+		if (hasRequiredBabelExternalHelpers) return babelExternalHelpers;
+		hasRequiredBabelExternalHelpers = 1;
+		(function (global) {
+			var babelHelpers = global.babelHelpers = {};
+			function _typeof(obj) {
+				if (typeof Symbol === "function" && typeof Symbol.iterator === "symbol") {
+					babelHelpers.typeof = _typeof = function (obj) {
+						return typeof obj;
+					};
 				} else {
-					front = back = request;
-					resume(key, arg);
+					babelHelpers.typeof = _typeof = function (obj) {
+						return obj && typeof Symbol === "function" && obj.constructor === Symbol && obj !== Symbol.prototype ? "symbol" : typeof obj;
+					};
 				}
-			});
-		}
-
-		function resume(key, arg) {
-			try {
-				var result = gen[key](arg);
-				var value = result.value;
-				var wrappedAwait = value instanceof babelHelpers.AwaitValue;
-				Promise.resolve(wrappedAwait ? value.wrapped : value).then(function (arg) {
-					if (wrappedAwait) {
-						resume("next", arg);
-						return;
+				return _typeof(obj);
+			}
+			babelHelpers.typeof = _typeof;
+			var REACT_ELEMENT_TYPE;
+			function _createRawReactElement(type, props, key, children) {
+				if (!REACT_ELEMENT_TYPE) {
+					REACT_ELEMENT_TYPE = typeof Symbol === "function" && Symbol.for && Symbol.for("react.element") || 0xeac7;
+				}
+				var defaultProps = type && type.defaultProps;
+				var childrenLength = arguments.length - 3;
+				if (!props && childrenLength !== 0) {
+					props = {
+						children: void 0
+					};
+				}
+				if (props && defaultProps) {
+					for (var propName in defaultProps) {
+						if (props[propName] === void 0) {
+							props[propName] = defaultProps[propName];
+						}
 					}
-
-					settle(result.done ? "return" : "normal", arg);
-				}, function (err) {
-					resume("throw", err);
-				});
-			} catch (err) {
-				settle("throw", err);
+				} else if (!props) {
+					props = defaultProps || {};
+				}
+				if (childrenLength === 1) {
+					props.children = children;
+				} else if (childrenLength > 1) {
+					var childArray = new Array(childrenLength);
+					for (var i = 0; i < childrenLength; i++) {
+						childArray[i] = arguments[i + 3];
+					}
+					props.children = childArray;
+				}
+				return {
+					$$typeof: REACT_ELEMENT_TYPE,
+					type: type,
+					key: key === undefined ? null : '' + key,
+					ref: null,
+					props: props,
+					_owner: null
+				};
 			}
-		}
-
-		function settle(type, value) {
-			switch (type) {
-				case "return":
-					front.resolve({
-						value: value,
-						done: true
+			babelHelpers.jsx = _createRawReactElement;
+			function _asyncIterator(iterable) {
+				var method;
+				if (typeof Symbol === "function") {
+					if (Symbol.asyncIterator) {
+						method = iterable[Symbol.asyncIterator];
+						if (method != null) return method.call(iterable);
+					}
+					if (Symbol.iterator) {
+						method = iterable[Symbol.iterator];
+						if (method != null) return method.call(iterable);
+					}
+				}
+				throw new TypeError("Object is not async iterable");
+			}
+			babelHelpers.asyncIterator = _asyncIterator;
+			function _AwaitValue(value) {
+				this.wrapped = value;
+			}
+			babelHelpers.AwaitValue = _AwaitValue;
+			function AsyncGenerator(gen) {
+				var front, back;
+				function send(key, arg) {
+					return new Promise(function (resolve, reject) {
+						var request = {
+							key: key,
+							arg: arg,
+							resolve: resolve,
+							reject: reject,
+							next: null
+						};
+						if (back) {
+							back = back.next = request;
+						} else {
+							front = back = request;
+							resume(key, arg);
+						}
 					});
-					break;
-
-				case "throw":
-					front.reject(value);
-					break;
-
-				default:
-					front.resolve({
-						value: value,
-						done: false
-					});
-					break;
+				}
+				function resume(key, arg) {
+					try {
+						var result = gen[key](arg);
+						var value = result.value;
+						var wrappedAwait = value instanceof babelHelpers.AwaitValue;
+						Promise.resolve(wrappedAwait ? value.wrapped : value).then(function (arg) {
+							if (wrappedAwait) {
+								resume("next", arg);
+								return;
+							}
+							settle(result.done ? "return" : "normal", arg);
+						}, function (err) {
+							resume("throw", err);
+						});
+					} catch (err) {
+						settle("throw", err);
+					}
+				}
+				function settle(type, value) {
+					switch (type) {
+						case "return":
+							front.resolve({
+								value: value,
+								done: true
+							});
+							break;
+						case "throw":
+							front.reject(value);
+							break;
+						default:
+							front.resolve({
+								value: value,
+								done: false
+							});
+							break;
+					}
+					front = front.next;
+					if (front) {
+						resume(front.key, front.arg);
+					} else {
+						back = null;
+					}
+				}
+				this._invoke = send;
+				if (typeof gen.return !== "function") {
+					this.return = undefined;
+				}
 			}
-
-			front = front.next;
-
-			if (front) {
-				resume(front.key, front.arg);
-			} else {
-				back = null;
+			if (typeof Symbol === "function" && Symbol.asyncIterator) {
+				AsyncGenerator.prototype[Symbol.asyncIterator] = function () {
+					return this;
+				};
 			}
-		}
-
-		this._invoke = send;
-
-		if (typeof gen.return !== "function") {
-			this.return = undefined;
-		}
-	}
-
-	if (typeof Symbol === "function" && Symbol.asyncIterator) {
-		AsyncGenerator.prototype[Symbol.asyncIterator] = function () {
-			return this;
-		};
-	}
-
-	AsyncGenerator.prototype.next = function (arg) {
-		return this._invoke("next", arg);
-	};
-
-	AsyncGenerator.prototype.throw = function (arg) {
-		return this._invoke("throw", arg);
-	};
-
-	AsyncGenerator.prototype.return = function (arg) {
-		return this._invoke("return", arg);
-	};
-
-	babelHelpers.AsyncGenerator = AsyncGenerator;
-
-	function _wrapAsyncGenerator(fn) {
-		return function () {
-			return new babelHelpers.AsyncGenerator(fn.apply(this, arguments));
-		};
-	}
-
-	babelHelpers.wrapAsyncGenerator = _wrapAsyncGenerator;
-
-	function _awaitAsyncGenerator(value) {
-		return new babelHelpers.AwaitValue(value);
-	}
-
-	babelHelpers.awaitAsyncGenerator = _awaitAsyncGenerator;
-
-	function _asyncGeneratorDelegate(inner, awaitWrap) {
-		var iter = {},
-				waiting = false;
-
-		function pump(key, value) {
-			waiting = true;
-			value = new Promise(function (resolve) {
-				resolve(inner[key](value));
-			});
-			return {
-				done: false,
-				value: awaitWrap(value)
+			AsyncGenerator.prototype.next = function (arg) {
+				return this._invoke("next", arg);
 			};
-		}
-
-		;
-
-		if (typeof Symbol === "function" && Symbol.iterator) {
-			iter[Symbol.iterator] = function () {
-				return this;
+			AsyncGenerator.prototype.throw = function (arg) {
+				return this._invoke("throw", arg);
 			};
-		}
-
-		iter.next = function (value) {
-			if (waiting) {
-				waiting = false;
-				return value;
+			AsyncGenerator.prototype.return = function (arg) {
+				return this._invoke("return", arg);
+			};
+			babelHelpers.AsyncGenerator = AsyncGenerator;
+			function _wrapAsyncGenerator(fn) {
+				return function () {
+					return new babelHelpers.AsyncGenerator(fn.apply(this, arguments));
+				};
 			}
-
-			return pump("next", value);
-		};
-
-		if (typeof inner.throw === "function") {
-			iter.throw = function (value) {
-				if (waiting) {
+			babelHelpers.wrapAsyncGenerator = _wrapAsyncGenerator;
+			function _awaitAsyncGenerator(value) {
+				return new babelHelpers.AwaitValue(value);
+			}
+			babelHelpers.awaitAsyncGenerator = _awaitAsyncGenerator;
+			function _asyncGeneratorDelegate(inner, awaitWrap) {
+				var iter = {},
 					waiting = false;
-					throw value;
+				function pump(key, value) {
+					waiting = true;
+					value = new Promise(function (resolve) {
+						resolve(inner[key](value));
+					});
+					return {
+						done: false,
+						value: awaitWrap(value)
+					};
 				}
-
-				return pump("throw", value);
-			};
-		}
-
-		if (typeof inner.return === "function") {
-			iter.return = function (value) {
-				return pump("return", value);
-			};
-		}
-
-		return iter;
-	}
-
-	babelHelpers.asyncGeneratorDelegate = _asyncGeneratorDelegate;
-
-	function asyncGeneratorStep(gen, resolve, reject, _next, _throw, key, arg) {
-		try {
-			var info = gen[key](arg);
-			var value = info.value;
-		} catch (error) {
-			reject(error);
-			return;
-		}
-
-		if (info.done) {
-			resolve(value);
-		} else {
-			Promise.resolve(value).then(_next, _throw);
-		}
-	}
-
-	function _asyncToGenerator(fn) {
-		return function () {
-			var self = this,
-					args = arguments;
-			return new Promise(function (resolve, reject) {
-				var gen = fn.apply(self, args);
-
-				function _next(value) {
-					asyncGeneratorStep(gen, resolve, reject, _next, _throw, "next", value);
+				if (typeof Symbol === "function" && Symbol.iterator) {
+					iter[Symbol.iterator] = function () {
+						return this;
+					};
 				}
-
-				function _throw(err) {
-					asyncGeneratorStep(gen, resolve, reject, _next, _throw, "throw", err);
+				iter.next = function (value) {
+					if (waiting) {
+						waiting = false;
+						return value;
+					}
+					return pump("next", value);
+				};
+				if (typeof inner.throw === "function") {
+					iter.throw = function (value) {
+						if (waiting) {
+							waiting = false;
+							throw value;
+						}
+						return pump("throw", value);
+					};
 				}
-
-				_next(undefined);
-			});
-		};
-	}
-
-	babelHelpers.asyncToGenerator = _asyncToGenerator;
-
-	function _classCallCheck(instance, Constructor) {
-		if (!(instance instanceof Constructor)) {
-			throw new TypeError("Cannot call a class as a function");
-		}
-	}
-
-	babelHelpers.classCallCheck = _classCallCheck;
-
-	function _defineProperties(target, props) {
-		for (var i = 0; i < props.length; i++) {
-			var descriptor = props[i];
-			descriptor.enumerable = descriptor.enumerable || false;
-			descriptor.configurable = true;
-			if ("value" in descriptor) descriptor.writable = true;
-			Object.defineProperty(target, descriptor.key, descriptor);
-		}
-	}
-
-	function _createClass(Constructor, protoProps, staticProps) {
-		if (protoProps) _defineProperties(Constructor.prototype, protoProps);
-		if (staticProps) _defineProperties(Constructor, staticProps);
-		return Constructor;
-	}
-
-	babelHelpers.createClass = _createClass;
-
-	function _defineEnumerableProperties(obj, descs) {
-		for (var key in descs) {
-			var desc = descs[key];
-			desc.configurable = desc.enumerable = true;
-			if ("value" in desc) desc.writable = true;
-			Object.defineProperty(obj, key, desc);
-		}
-
-		if (Object.getOwnPropertySymbols) {
-			var objectSymbols = Object.getOwnPropertySymbols(descs);
-
-			for (var i = 0; i < objectSymbols.length; i++) {
-				var sym = objectSymbols[i];
-				var desc = descs[sym];
-				desc.configurable = desc.enumerable = true;
-				if ("value" in desc) desc.writable = true;
-				Object.defineProperty(obj, sym, desc);
+				if (typeof inner.return === "function") {
+					iter.return = function (value) {
+						return pump("return", value);
+					};
+				}
+				return iter;
 			}
-		}
-
-		return obj;
-	}
-
-	babelHelpers.defineEnumerableProperties = _defineEnumerableProperties;
-
-	function _defaults(obj, defaults) {
-		var keys = Object.getOwnPropertyNames(defaults);
-
-		for (var i = 0; i < keys.length; i++) {
-			var key = keys[i];
-			var value = Object.getOwnPropertyDescriptor(defaults, key);
-
-			if (value && value.configurable && obj[key] === undefined) {
-				Object.defineProperty(obj, key, value);
+			babelHelpers.asyncGeneratorDelegate = _asyncGeneratorDelegate;
+			function asyncGeneratorStep(gen, resolve, reject, _next, _throw, key, arg) {
+				try {
+					var info = gen[key](arg);
+					var value = info.value;
+				} catch (error) {
+					reject(error);
+					return;
+				}
+				if (info.done) {
+					resolve(value);
+				} else {
+					Promise.resolve(value).then(_next, _throw);
+				}
 			}
-		}
-
-		return obj;
-	}
-
-	babelHelpers.defaults = _defaults;
-
-	function _defineProperty(obj, key, value) {
-		if (key in obj) {
-			Object.defineProperty(obj, key, {
-				value: value,
-				enumerable: true,
-				configurable: true,
-				writable: true
-			});
-		} else {
-			obj[key] = value;
-		}
-
-		return obj;
-	}
-
-	babelHelpers.defineProperty = _defineProperty;
-
-	function _extends() {
-		babelHelpers.extends = _extends = Object.assign || function (target) {
-			for (var i = 1; i < arguments.length; i++) {
-				var source = arguments[i];
-
-				for (var key in source) {
-					if (Object.prototype.hasOwnProperty.call(source, key)) {
+			function _asyncToGenerator(fn) {
+				return function () {
+					var self = this,
+						args = arguments;
+					return new Promise(function (resolve, reject) {
+						var gen = fn.apply(self, args);
+						function _next(value) {
+							asyncGeneratorStep(gen, resolve, reject, _next, _throw, "next", value);
+						}
+						function _throw(err) {
+							asyncGeneratorStep(gen, resolve, reject, _next, _throw, "throw", err);
+						}
+						_next(undefined);
+					});
+				};
+			}
+			babelHelpers.asyncToGenerator = _asyncToGenerator;
+			function _classCallCheck(instance, Constructor) {
+				if (!(instance instanceof Constructor)) {
+					throw new TypeError("Cannot call a class as a function");
+				}
+			}
+			babelHelpers.classCallCheck = _classCallCheck;
+			function _defineProperties(target, props) {
+				for (var i = 0; i < props.length; i++) {
+					var descriptor = props[i];
+					descriptor.enumerable = descriptor.enumerable || false;
+					descriptor.configurable = true;
+					if ("value" in descriptor) descriptor.writable = true;
+					Object.defineProperty(target, descriptor.key, descriptor);
+				}
+			}
+			function _createClass(Constructor, protoProps, staticProps) {
+				if (protoProps) _defineProperties(Constructor.prototype, protoProps);
+				if (staticProps) _defineProperties(Constructor, staticProps);
+				return Constructor;
+			}
+			babelHelpers.createClass = _createClass;
+			function _defineEnumerableProperties(obj, descs) {
+				for (var key in descs) {
+					var desc = descs[key];
+					desc.configurable = desc.enumerable = true;
+					if ("value" in desc) desc.writable = true;
+					Object.defineProperty(obj, key, desc);
+				}
+				if (Object.getOwnPropertySymbols) {
+					var objectSymbols = Object.getOwnPropertySymbols(descs);
+					for (var i = 0; i < objectSymbols.length; i++) {
+						var sym = objectSymbols[i];
+						var desc = descs[sym];
+						desc.configurable = desc.enumerable = true;
+						if ("value" in desc) desc.writable = true;
+						Object.defineProperty(obj, sym, desc);
+					}
+				}
+				return obj;
+			}
+			babelHelpers.defineEnumerableProperties = _defineEnumerableProperties;
+			function _defaults(obj, defaults) {
+				var keys = Object.getOwnPropertyNames(defaults);
+				for (var i = 0; i < keys.length; i++) {
+					var key = keys[i];
+					var value = Object.getOwnPropertyDescriptor(defaults, key);
+					if (value && value.configurable && obj[key] === undefined) {
+						Object.defineProperty(obj, key, value);
+					}
+				}
+				return obj;
+			}
+			babelHelpers.defaults = _defaults;
+			function _defineProperty(obj, key, value) {
+				if (key in obj) {
+					Object.defineProperty(obj, key, {
+						value: value,
+						enumerable: true,
+						configurable: true,
+						writable: true
+					});
+				} else {
+					obj[key] = value;
+				}
+				return obj;
+			}
+			babelHelpers.defineProperty = _defineProperty;
+			function _extends() {
+				babelHelpers.extends = _extends = Object.assign || function (target) {
+					for (var i = 1; i < arguments.length; i++) {
+						var source = arguments[i];
+						for (var key in source) {
+							if (Object.prototype.hasOwnProperty.call(source, key)) {
+								target[key] = source[key];
+							}
+						}
+					}
+					return target;
+				};
+				return _extends.apply(this, arguments);
+			}
+			babelHelpers.extends = _extends;
+			function _objectSpread(target) {
+				for (var i = 1; i < arguments.length; i++) {
+					var source = arguments[i] != null ? arguments[i] : {};
+					var ownKeys = Object.keys(source);
+					if (typeof Object.getOwnPropertySymbols === 'function') {
+						ownKeys = ownKeys.concat(Object.getOwnPropertySymbols(source).filter(function (sym) {
+							return Object.getOwnPropertyDescriptor(source, sym).enumerable;
+						}));
+					}
+					ownKeys.forEach(function (key) {
+						babelHelpers.defineProperty(target, key, source[key]);
+					});
+				}
+				return target;
+			}
+			babelHelpers.objectSpread = _objectSpread;
+			function _inherits(subClass, superClass) {
+				if (typeof superClass !== "function" && superClass !== null) {
+					throw new TypeError("Super expression must either be null or a function");
+				}
+				subClass.prototype = Object.create(superClass && superClass.prototype, {
+					constructor: {
+						value: subClass,
+						writable: true,
+						configurable: true
+					}
+				});
+				if (superClass) babelHelpers.setPrototypeOf(subClass, superClass);
+			}
+			babelHelpers.inherits = _inherits;
+			function _inheritsLoose(subClass, superClass) {
+				subClass.prototype = Object.create(superClass.prototype);
+				subClass.prototype.constructor = subClass;
+				subClass.__proto__ = superClass;
+			}
+			babelHelpers.inheritsLoose = _inheritsLoose;
+			function _getPrototypeOf(o) {
+				babelHelpers.getPrototypeOf = _getPrototypeOf = Object.setPrototypeOf ? Object.getPrototypeOf : function _getPrototypeOf(o) {
+					return o.__proto__ || Object.getPrototypeOf(o);
+				};
+				return _getPrototypeOf(o);
+			}
+			babelHelpers.getPrototypeOf = _getPrototypeOf;
+			function _setPrototypeOf(o, p) {
+				babelHelpers.setPrototypeOf = _setPrototypeOf = Object.setPrototypeOf || function _setPrototypeOf(o, p) {
+					o.__proto__ = p;
+					return o;
+				};
+				return _setPrototypeOf(o, p);
+			}
+			babelHelpers.setPrototypeOf = _setPrototypeOf;
+			function isNativeReflectConstruct() {
+				if (typeof Reflect === "undefined" || !Reflect.construct) return false;
+				if (Reflect.construct.sham) return false;
+				if (typeof Proxy === "function") return true;
+				try {
+					Date.prototype.toString.call(Reflect.construct(Date, [], function () {}));
+					return true;
+				} catch (e) {
+					return false;
+				}
+			}
+			function _construct(Parent, args, Class) {
+				if (isNativeReflectConstruct()) {
+					babelHelpers.construct = _construct = Reflect.construct;
+				} else {
+					babelHelpers.construct = _construct = function _construct(Parent, args, Class) {
+						var a = [null];
+						a.push.apply(a, args);
+						var Constructor = Function.bind.apply(Parent, a);
+						var instance = new Constructor();
+						if (Class) babelHelpers.setPrototypeOf(instance, Class.prototype);
+						return instance;
+					};
+				}
+				return _construct.apply(null, arguments);
+			}
+			babelHelpers.construct = _construct;
+			function _isNativeFunction(fn) {
+				return Function.toString.call(fn).indexOf("[native code]") !== -1;
+			}
+			babelHelpers.isNativeFunction = _isNativeFunction;
+			function _wrapNativeSuper(Class) {
+				var _cache = typeof Map === "function" ? new Map() : undefined;
+				babelHelpers.wrapNativeSuper = _wrapNativeSuper = function _wrapNativeSuper(Class) {
+					if (Class === null || !babelHelpers.isNativeFunction(Class)) return Class;
+					if (typeof Class !== "function") {
+						throw new TypeError("Super expression must either be null or a function");
+					}
+					if (typeof _cache !== "undefined") {
+						if (_cache.has(Class)) return _cache.get(Class);
+						_cache.set(Class, Wrapper);
+					}
+					function Wrapper() {
+						return babelHelpers.construct(Class, arguments, babelHelpers.getPrototypeOf(this).constructor);
+					}
+					Wrapper.prototype = Object.create(Class.prototype, {
+						constructor: {
+							value: Wrapper,
+							enumerable: false,
+							writable: true,
+							configurable: true
+						}
+					});
+					return babelHelpers.setPrototypeOf(Wrapper, Class);
+				};
+				return _wrapNativeSuper(Class);
+			}
+			babelHelpers.wrapNativeSuper = _wrapNativeSuper;
+			function _instanceof(left, right) {
+				if (right != null && typeof Symbol !== "undefined" && right[Symbol.hasInstance]) {
+					return right[Symbol.hasInstance](left);
+				} else {
+					return left instanceof right;
+				}
+			}
+			babelHelpers.instanceof = _instanceof;
+			function _interopRequireDefault(obj) {
+				return obj && obj.__esModule ? obj : {
+					default: obj
+				};
+			}
+			babelHelpers.interopRequireDefault = _interopRequireDefault;
+			function _interopRequireWildcard(obj) {
+				if (obj && obj.__esModule) {
+					return obj;
+				} else {
+					var newObj = {};
+					if (obj != null) {
+						for (var key in obj) {
+							if (Object.prototype.hasOwnProperty.call(obj, key)) {
+								var desc = Object.defineProperty && Object.getOwnPropertyDescriptor ? Object.getOwnPropertyDescriptor(obj, key) : {};
+								if (desc.get || desc.set) {
+									Object.defineProperty(newObj, key, desc);
+								} else {
+									newObj[key] = obj[key];
+								}
+							}
+						}
+					}
+					newObj.default = obj;
+					return newObj;
+				}
+			}
+			babelHelpers.interopRequireWildcard = _interopRequireWildcard;
+			function _newArrowCheck(innerThis, boundThis) {
+				if (innerThis !== boundThis) {
+					throw new TypeError("Cannot instantiate an arrow function");
+				}
+			}
+			babelHelpers.newArrowCheck = _newArrowCheck;
+			function _objectDestructuringEmpty(obj) {
+				if (obj == null) throw new TypeError("Cannot destructure undefined");
+			}
+			babelHelpers.objectDestructuringEmpty = _objectDestructuringEmpty;
+			function _objectWithoutPropertiesLoose(source, excluded) {
+				if (source == null) return {};
+				var target = {};
+				var sourceKeys = Object.keys(source);
+				var key, i;
+				for (i = 0; i < sourceKeys.length; i++) {
+					key = sourceKeys[i];
+					if (excluded.indexOf(key) >= 0) continue;
+					target[key] = source[key];
+				}
+				return target;
+			}
+			babelHelpers.objectWithoutPropertiesLoose = _objectWithoutPropertiesLoose;
+			function _objectWithoutProperties(source, excluded) {
+				if (source == null) return {};
+				var target = babelHelpers.objectWithoutPropertiesLoose(source, excluded);
+				var key, i;
+				if (Object.getOwnPropertySymbols) {
+					var sourceSymbolKeys = Object.getOwnPropertySymbols(source);
+					for (i = 0; i < sourceSymbolKeys.length; i++) {
+						key = sourceSymbolKeys[i];
+						if (excluded.indexOf(key) >= 0) continue;
+						if (!Object.prototype.propertyIsEnumerable.call(source, key)) continue;
 						target[key] = source[key];
 					}
 				}
+				return target;
 			}
-
-			return target;
-		};
-
-		return _extends.apply(this, arguments);
-	}
-
-	babelHelpers.extends = _extends;
-
-	function _objectSpread(target) {
-		for (var i = 1; i < arguments.length; i++) {
-			var source = arguments[i] != null ? arguments[i] : {};
-			var ownKeys = Object.keys(source);
-
-			if (typeof Object.getOwnPropertySymbols === 'function') {
-				ownKeys = ownKeys.concat(Object.getOwnPropertySymbols(source).filter(function (sym) {
-					return Object.getOwnPropertyDescriptor(source, sym).enumerable;
+			babelHelpers.objectWithoutProperties = _objectWithoutProperties;
+			function _assertThisInitialized(self) {
+				if (self === void 0) {
+					throw new ReferenceError("this hasn't been initialised - super() hasn't been called");
+				}
+				return self;
+			}
+			babelHelpers.assertThisInitialized = _assertThisInitialized;
+			function _possibleConstructorReturn(self, call) {
+				if (call && (typeof call === "object" || typeof call === "function")) {
+					return call;
+				}
+				return babelHelpers.assertThisInitialized(self);
+			}
+			babelHelpers.possibleConstructorReturn = _possibleConstructorReturn;
+			function _superPropBase(object, property) {
+				while (!Object.prototype.hasOwnProperty.call(object, property)) {
+					object = babelHelpers.getPrototypeOf(object);
+					if (object === null) break;
+				}
+				return object;
+			}
+			babelHelpers.superPropBase = _superPropBase;
+			function _get(target, property, receiver) {
+				if (typeof Reflect !== "undefined" && Reflect.get) {
+					babelHelpers.get = _get = Reflect.get;
+				} else {
+					babelHelpers.get = _get = function _get(target, property, receiver) {
+						var base = babelHelpers.superPropBase(target, property);
+						if (!base) return;
+						var desc = Object.getOwnPropertyDescriptor(base, property);
+						if (desc.get) {
+							return desc.get.call(receiver);
+						}
+						return desc.value;
+					};
+				}
+				return _get(target, property, receiver || target);
+			}
+			babelHelpers.get = _get;
+			function set(target, property, value, receiver) {
+				if (typeof Reflect !== "undefined" && Reflect.set) {
+					set = Reflect.set;
+				} else {
+					set = function set(target, property, value, receiver) {
+						var base = babelHelpers.superPropBase(target, property);
+						var desc;
+						if (base) {
+							desc = Object.getOwnPropertyDescriptor(base, property);
+							if (desc.set) {
+								desc.set.call(receiver, value);
+								return true;
+							} else if (!desc.writable) {
+								return false;
+							}
+						}
+						desc = Object.getOwnPropertyDescriptor(receiver, property);
+						if (desc) {
+							if (!desc.writable) {
+								return false;
+							}
+							desc.value = value;
+							Object.defineProperty(receiver, property, desc);
+						} else {
+							babelHelpers.defineProperty(receiver, property, value);
+						}
+						return true;
+					};
+				}
+				return set(target, property, value, receiver);
+			}
+			function _set(target, property, value, receiver, isStrict) {
+				var s = set(target, property, value, receiver || target);
+				if (!s && isStrict) {
+					throw new Error('failed to set property');
+				}
+				return value;
+			}
+			babelHelpers.set = _set;
+			function _taggedTemplateLiteral(strings, raw) {
+				if (!raw) {
+					raw = strings.slice(0);
+				}
+				return Object.freeze(Object.defineProperties(strings, {
+					raw: {
+						value: Object.freeze(raw)
+					}
 				}));
 			}
-
-			ownKeys.forEach(function (key) {
-				babelHelpers.defineProperty(target, key, source[key]);
-			});
-		}
-
-		return target;
-	}
-
-	babelHelpers.objectSpread = _objectSpread;
-
-	function _inherits(subClass, superClass) {
-		if (typeof superClass !== "function" && superClass !== null) {
-			throw new TypeError("Super expression must either be null or a function");
-		}
-
-		subClass.prototype = Object.create(superClass && superClass.prototype, {
-			constructor: {
-				value: subClass,
-				writable: true,
-				configurable: true
-			}
-		});
-		if (superClass) babelHelpers.setPrototypeOf(subClass, superClass);
-	}
-
-	babelHelpers.inherits = _inherits;
-
-	function _inheritsLoose(subClass, superClass) {
-		subClass.prototype = Object.create(superClass.prototype);
-		subClass.prototype.constructor = subClass;
-		subClass.__proto__ = superClass;
-	}
-
-	babelHelpers.inheritsLoose = _inheritsLoose;
-
-	function _getPrototypeOf(o) {
-		babelHelpers.getPrototypeOf = _getPrototypeOf = Object.setPrototypeOf ? Object.getPrototypeOf : function _getPrototypeOf(o) {
-			return o.__proto__ || Object.getPrototypeOf(o);
-		};
-		return _getPrototypeOf(o);
-	}
-
-	babelHelpers.getPrototypeOf = _getPrototypeOf;
-
-	function _setPrototypeOf(o, p) {
-		babelHelpers.setPrototypeOf = _setPrototypeOf = Object.setPrototypeOf || function _setPrototypeOf(o, p) {
-			o.__proto__ = p;
-			return o;
-		};
-
-		return _setPrototypeOf(o, p);
-	}
-
-	babelHelpers.setPrototypeOf = _setPrototypeOf;
-
-	function isNativeReflectConstruct() {
-		if (typeof Reflect === "undefined" || !Reflect.construct) return false;
-		if (Reflect.construct.sham) return false;
-		if (typeof Proxy === "function") return true;
-
-		try {
-			Date.prototype.toString.call(Reflect.construct(Date, [], function () {}));
-			return true;
-		} catch (e) {
-			return false;
-		}
-	}
-
-	function _construct(Parent, args, Class) {
-		if (isNativeReflectConstruct()) {
-			babelHelpers.construct = _construct = Reflect.construct;
-		} else {
-			babelHelpers.construct = _construct = function _construct(Parent, args, Class) {
-				var a = [null];
-				a.push.apply(a, args);
-				var Constructor = Function.bind.apply(Parent, a);
-				var instance = new Constructor();
-				if (Class) babelHelpers.setPrototypeOf(instance, Class.prototype);
-				return instance;
-			};
-		}
-
-		return _construct.apply(null, arguments);
-	}
-
-	babelHelpers.construct = _construct;
-
-	function _isNativeFunction(fn) {
-		return Function.toString.call(fn).indexOf("[native code]") !== -1;
-	}
-
-	babelHelpers.isNativeFunction = _isNativeFunction;
-
-	function _wrapNativeSuper(Class) {
-		var _cache = typeof Map === "function" ? new Map() : undefined;
-
-		babelHelpers.wrapNativeSuper = _wrapNativeSuper = function _wrapNativeSuper(Class) {
-			if (Class === null || !babelHelpers.isNativeFunction(Class)) return Class;
-
-			if (typeof Class !== "function") {
-				throw new TypeError("Super expression must either be null or a function");
-			}
-
-			if (typeof _cache !== "undefined") {
-				if (_cache.has(Class)) return _cache.get(Class);
-
-				_cache.set(Class, Wrapper);
-			}
-
-			function Wrapper() {
-				return babelHelpers.construct(Class, arguments, babelHelpers.getPrototypeOf(this).constructor);
-			}
-
-			Wrapper.prototype = Object.create(Class.prototype, {
-				constructor: {
-					value: Wrapper,
-					enumerable: false,
-					writable: true,
-					configurable: true
+			babelHelpers.taggedTemplateLiteral = _taggedTemplateLiteral;
+			function _taggedTemplateLiteralLoose(strings, raw) {
+				if (!raw) {
+					raw = strings.slice(0);
 				}
-			});
-			return babelHelpers.setPrototypeOf(Wrapper, Class);
-		};
-
-		return _wrapNativeSuper(Class);
-	}
-
-	babelHelpers.wrapNativeSuper = _wrapNativeSuper;
-
-	function _instanceof(left, right) {
-		if (right != null && typeof Symbol !== "undefined" && right[Symbol.hasInstance]) {
-			return right[Symbol.hasInstance](left);
-		} else {
-			return left instanceof right;
-		}
-	}
-
-	babelHelpers.instanceof = _instanceof;
-
-	function _interopRequireDefault(obj) {
-		return obj && obj.__esModule ? obj : {
-			default: obj
-		};
-	}
-
-	babelHelpers.interopRequireDefault = _interopRequireDefault;
-
-	function _interopRequireWildcard(obj) {
-		if (obj && obj.__esModule) {
-			return obj;
-		} else {
-			var newObj = {};
-
-			if (obj != null) {
-				for (var key in obj) {
-					if (Object.prototype.hasOwnProperty.call(obj, key)) {
-						var desc = Object.defineProperty && Object.getOwnPropertyDescriptor ? Object.getOwnPropertyDescriptor(obj, key) : {};
-
-						if (desc.get || desc.set) {
-							Object.defineProperty(newObj, key, desc);
-						} else {
-							newObj[key] = obj[key];
-						}
-					}
-				}
+				strings.raw = raw;
+				return strings;
 			}
-
-			newObj.default = obj;
-			return newObj;
-		}
-	}
-
-	babelHelpers.interopRequireWildcard = _interopRequireWildcard;
-
-	function _newArrowCheck(innerThis, boundThis) {
-		if (innerThis !== boundThis) {
-			throw new TypeError("Cannot instantiate an arrow function");
-		}
-	}
-
-	babelHelpers.newArrowCheck = _newArrowCheck;
-
-	function _objectDestructuringEmpty(obj) {
-		if (obj == null) throw new TypeError("Cannot destructure undefined");
-	}
-
-	babelHelpers.objectDestructuringEmpty = _objectDestructuringEmpty;
-
-	function _objectWithoutPropertiesLoose(source, excluded) {
-		if (source == null) return {};
-		var target = {};
-		var sourceKeys = Object.keys(source);
-		var key, i;
-
-		for (i = 0; i < sourceKeys.length; i++) {
-			key = sourceKeys[i];
-			if (excluded.indexOf(key) >= 0) continue;
-			target[key] = source[key];
-		}
-
-		return target;
-	}
-
-	babelHelpers.objectWithoutPropertiesLoose = _objectWithoutPropertiesLoose;
-
-	function _objectWithoutProperties(source, excluded) {
-		if (source == null) return {};
-		var target = babelHelpers.objectWithoutPropertiesLoose(source, excluded);
-		var key, i;
-
-		if (Object.getOwnPropertySymbols) {
-			var sourceSymbolKeys = Object.getOwnPropertySymbols(source);
-
-			for (i = 0; i < sourceSymbolKeys.length; i++) {
-				key = sourceSymbolKeys[i];
-				if (excluded.indexOf(key) >= 0) continue;
-				if (!Object.prototype.propertyIsEnumerable.call(source, key)) continue;
-				target[key] = source[key];
-			}
-		}
-
-		return target;
-	}
-
-	babelHelpers.objectWithoutProperties = _objectWithoutProperties;
-
-	function _assertThisInitialized(self) {
-		if (self === void 0) {
-			throw new ReferenceError("this hasn't been initialised - super() hasn't been called");
-		}
-
-		return self;
-	}
-
-	babelHelpers.assertThisInitialized = _assertThisInitialized;
-
-	function _possibleConstructorReturn(self, call) {
-		if (call && (typeof call === "object" || typeof call === "function")) {
-			return call;
-		}
-
-		return babelHelpers.assertThisInitialized(self);
-	}
-
-	babelHelpers.possibleConstructorReturn = _possibleConstructorReturn;
-
-	function _superPropBase(object, property) {
-		while (!Object.prototype.hasOwnProperty.call(object, property)) {
-			object = babelHelpers.getPrototypeOf(object);
-			if (object === null) break;
-		}
-
-		return object;
-	}
-
-	babelHelpers.superPropBase = _superPropBase;
-
-	function _get(target, property, receiver) {
-		if (typeof Reflect !== "undefined" && Reflect.get) {
-			babelHelpers.get = _get = Reflect.get;
-		} else {
-			babelHelpers.get = _get = function _get(target, property, receiver) {
-				var base = babelHelpers.superPropBase(target, property);
-				if (!base) return;
-				var desc = Object.getOwnPropertyDescriptor(base, property);
-
-				if (desc.get) {
-					return desc.get.call(receiver);
-				}
-
-				return desc.value;
-			};
-		}
-
-		return _get(target, property, receiver || target);
-	}
-
-	babelHelpers.get = _get;
-
-	function set(target, property, value, receiver) {
-		if (typeof Reflect !== "undefined" && Reflect.set) {
-			set = Reflect.set;
-		} else {
-			set = function set(target, property, value, receiver) {
-				var base = babelHelpers.superPropBase(target, property);
-				var desc;
-
-				if (base) {
-					desc = Object.getOwnPropertyDescriptor(base, property);
-
-					if (desc.set) {
-						desc.set.call(receiver, value);
-						return true;
-					} else if (!desc.writable) {
-						return false;
-					}
-				}
-
-				desc = Object.getOwnPropertyDescriptor(receiver, property);
-
-				if (desc) {
-					if (!desc.writable) {
-						return false;
-					}
-
-					desc.value = value;
-					Object.defineProperty(receiver, property, desc);
+			babelHelpers.taggedTemplateLiteralLoose = _taggedTemplateLiteralLoose;
+			function _temporalRef(val, name) {
+				if (val === babelHelpers.temporalUndefined) {
+					throw new ReferenceError(name + " is not defined - temporal dead zone");
 				} else {
-					babelHelpers.defineProperty(receiver, property, value);
+					return val;
 				}
-
-				return true;
-			};
-		}
-
-		return set(target, property, value, receiver);
-	}
-
-	function _set(target, property, value, receiver, isStrict) {
-		var s = set(target, property, value, receiver || target);
-
-		if (!s && isStrict) {
-			throw new Error('failed to set property');
-		}
-
-		return value;
-	}
-
-	babelHelpers.set = _set;
-
-	function _taggedTemplateLiteral(strings, raw) {
-		if (!raw) {
-			raw = strings.slice(0);
-		}
-
-		return Object.freeze(Object.defineProperties(strings, {
-			raw: {
-				value: Object.freeze(raw)
 			}
-		}));
-	}
-
-	babelHelpers.taggedTemplateLiteral = _taggedTemplateLiteral;
-
-	function _taggedTemplateLiteralLoose(strings, raw) {
-		if (!raw) {
-			raw = strings.slice(0);
-		}
-
-		strings.raw = raw;
-		return strings;
-	}
-
-	babelHelpers.taggedTemplateLiteralLoose = _taggedTemplateLiteralLoose;
-
-	function _temporalRef(val, name) {
-		if (val === babelHelpers.temporalUndefined) {
-			throw new ReferenceError(name + " is not defined - temporal dead zone");
-		} else {
-			return val;
-		}
-	}
-
-	babelHelpers.temporalRef = _temporalRef;
-
-	function _readOnlyError(name) {
-		throw new Error("\"" + name + "\" is read-only");
-	}
-
-	babelHelpers.readOnlyError = _readOnlyError;
-
-	function _classNameTDZError(name) {
-		throw new Error("Class \"" + name + "\" cannot be referenced in computed property keys.");
-	}
-
-	babelHelpers.classNameTDZError = _classNameTDZError;
-	babelHelpers.temporalUndefined = {};
-
-	function _slicedToArray(arr, i) {
-		return babelHelpers.arrayWithHoles(arr) || babelHelpers.iterableToArrayLimit(arr, i) || babelHelpers.nonIterableRest();
-	}
-
-	babelHelpers.slicedToArray = _slicedToArray;
-
-	function _slicedToArrayLoose(arr, i) {
-		return babelHelpers.arrayWithHoles(arr) || babelHelpers.iterableToArrayLimitLoose(arr, i) || babelHelpers.nonIterableRest();
-	}
-
-	babelHelpers.slicedToArrayLoose = _slicedToArrayLoose;
-
-	function _toArray(arr) {
-		return babelHelpers.arrayWithHoles(arr) || babelHelpers.iterableToArray(arr) || babelHelpers.nonIterableRest();
-	}
-
-	babelHelpers.toArray = _toArray;
-
-	function _toConsumableArray(arr) {
-		return babelHelpers.arrayWithoutHoles(arr) || babelHelpers.iterableToArray(arr) || babelHelpers.nonIterableSpread();
-	}
-
-	babelHelpers.toConsumableArray = _toConsumableArray;
-
-	function _arrayWithoutHoles(arr) {
-		if (Array.isArray(arr)) {
-			for (var i = 0, arr2 = new Array(arr.length); i < arr.length; i++) arr2[i] = arr[i];
-
-			return arr2;
-		}
-	}
-
-	babelHelpers.arrayWithoutHoles = _arrayWithoutHoles;
-
-	function _arrayWithHoles(arr) {
-		if (Array.isArray(arr)) return arr;
-	}
-
-	babelHelpers.arrayWithHoles = _arrayWithHoles;
-
-	function _iterableToArray(iter) {
-		if (Symbol.iterator in Object(iter) || Object.prototype.toString.call(iter) === "[object Arguments]") return Array.from(iter);
-	}
-
-	babelHelpers.iterableToArray = _iterableToArray;
-
-	function _iterableToArrayLimit(arr, i) {
-		var _arr = [];
-		var _n = true;
-		var _d = false;
-		var _e = undefined;
-
-		try {
-			for (var _i = arr[Symbol.iterator](), _s; !(_n = (_s = _i.next()).done); _n = true) {
-				_arr.push(_s.value);
-
-				if (i && _arr.length === i) break;
+			babelHelpers.temporalRef = _temporalRef;
+			function _readOnlyError(name) {
+				throw new Error("\"" + name + "\" is read-only");
 			}
-		} catch (err) {
-			_d = true;
-			_e = err;
-		} finally {
-			try {
-				if (!_n && _i["return"] != null) _i["return"]();
-			} finally {
-				if (_d) throw _e;
+			babelHelpers.readOnlyError = _readOnlyError;
+			function _classNameTDZError(name) {
+				throw new Error("Class \"" + name + "\" cannot be referenced in computed property keys.");
 			}
-		}
-
-		return _arr;
-	}
-
-	babelHelpers.iterableToArrayLimit = _iterableToArrayLimit;
-
-	function _iterableToArrayLimitLoose(arr, i) {
-		var _arr = [];
-
-		for (var _iterator = arr[Symbol.iterator](), _step; !(_step = _iterator.next()).done;) {
-			_arr.push(_step.value);
-
-			if (i && _arr.length === i) break;
-		}
-
-		return _arr;
-	}
-
-	babelHelpers.iterableToArrayLimitLoose = _iterableToArrayLimitLoose;
-
-	function _nonIterableSpread() {
-		throw new TypeError("Invalid attempt to spread non-iterable instance");
-	}
-
-	babelHelpers.nonIterableSpread = _nonIterableSpread;
-
-	function _nonIterableRest() {
-		throw new TypeError("Invalid attempt to destructure non-iterable instance");
-	}
-
-	babelHelpers.nonIterableRest = _nonIterableRest;
-
-	function _skipFirstGeneratorNext(fn) {
-		return function () {
-			var it = fn.apply(this, arguments);
-			it.next();
-			return it;
-		};
-	}
-
-	babelHelpers.skipFirstGeneratorNext = _skipFirstGeneratorNext;
-
-	function _toPropertyKey(key) {
-		if (typeof key === "symbol") {
-			return key;
-		} else {
-			return String(key);
-		}
-	}
-
-	babelHelpers.toPropertyKey = _toPropertyKey;
-
-	function _initializerWarningHelper(descriptor, context) {
-		throw new Error('Decorating class property failed. Please ensure that ' + 'proposal-class-properties is enabled and set to use loose mode. ' + 'To use proposal-class-properties in spec mode with decorators, wait for ' + 'the next major version of decorators in stage 2.');
-	}
-
-	babelHelpers.initializerWarningHelper = _initializerWarningHelper;
-
-	function _initializerDefineProperty(target, property, descriptor, context) {
-		if (!descriptor) return;
-		Object.defineProperty(target, property, {
-			enumerable: descriptor.enumerable,
-			configurable: descriptor.configurable,
-			writable: descriptor.writable,
-			value: descriptor.initializer ? descriptor.initializer.call(context) : void 0
-		});
-	}
-
-	babelHelpers.initializerDefineProperty = _initializerDefineProperty;
-
-	function _applyDecoratedDescriptor(target, property, decorators, descriptor, context) {
-		var desc = {};
-		Object['ke' + 'ys'](descriptor).forEach(function (key) {
-			desc[key] = descriptor[key];
-		});
-		desc.enumerable = !!desc.enumerable;
-		desc.configurable = !!desc.configurable;
-
-		if ('value' in desc || desc.initializer) {
-			desc.writable = true;
-		}
-
-		desc = decorators.slice().reverse().reduce(function (desc, decorator) {
-			return decorator(target, property, desc) || desc;
-		}, desc);
-
-		if (context && desc.initializer !== void 0) {
-			desc.value = desc.initializer ? desc.initializer.call(context) : void 0;
-			desc.initializer = undefined;
-		}
-
-		if (desc.initializer === void 0) {
-			Object['define' + 'Property'](target, property, desc);
-			desc = null;
-		}
-
-		return desc;
-	}
-
-	babelHelpers.applyDecoratedDescriptor = _applyDecoratedDescriptor;
-	var id = 0;
-
-	function _classPrivateFieldKey(name) {
-		return "__private_" + id++ + "_" + name;
-	}
-
-	babelHelpers.classPrivateFieldLooseKey = _classPrivateFieldKey;
-
-	function _classPrivateFieldBase(receiver, privateKey) {
-		if (!Object.prototype.hasOwnProperty.call(receiver, privateKey)) {
-			throw new TypeError("attempted to use private field on non-instance");
-		}
-
-		return receiver;
-	}
-
-	babelHelpers.classPrivateFieldLooseBase = _classPrivateFieldBase;
-
-	function _classPrivateFieldGet(receiver, privateMap) {
-		if (!privateMap.has(receiver)) {
-			throw new TypeError("attempted to get private field on non-instance");
-		}
-
-		return privateMap.get(receiver).value;
-	}
-
-	babelHelpers.classPrivateFieldGet = _classPrivateFieldGet;
-
-	function _classPrivateFieldSet(receiver, privateMap, value) {
-		if (!privateMap.has(receiver)) {
-			throw new TypeError("attempted to set private field on non-instance");
-		}
-
-		var descriptor = privateMap.get(receiver);
-
-		if (!descriptor.writable) {
-			throw new TypeError("attempted to set read only private field");
-		}
-
-		descriptor.value = value;
-		return value;
-	}
-
-	babelHelpers.classPrivateFieldSet = _classPrivateFieldSet;
-})(typeof global === "undefined" ? window : global);
-
-/**
- * Copyright (c) 2014-present, Facebook, Inc.
- *
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
- */
-
-!(function(global) {
-	"use strict";
-
-	var Op = Object.prototype;
-	var hasOwn = Op.hasOwnProperty;
-	var undefined; // More compressible than void 0.
-	var $Symbol = typeof Symbol === "function" ? Symbol : {};
-	var iteratorSymbol = $Symbol.iterator || "@@iterator";
-	var asyncIteratorSymbol = $Symbol.asyncIterator || "@@asyncIterator";
-	var toStringTagSymbol = $Symbol.toStringTag || "@@toStringTag";
-
-	// Define the runtime globally (as expected by generated code) as either
-	// module.exports (if we're in a module) or a new, empty object.
-	var runtime = global.regeneratorRuntime = {};
-
-	function wrap(innerFn, outerFn, self, tryLocsList) {
-		// If outerFn provided and outerFn.prototype is a Generator, then outerFn.prototype instanceof Generator.
-		var protoGenerator = outerFn && outerFn.prototype instanceof Generator ? outerFn : Generator;
-		var generator = Object.create(protoGenerator.prototype);
-		var context = new Context(tryLocsList || []);
-
-		// The ._invoke method unifies the implementations of the .next,
-		// .throw, and .return methods.
-		generator._invoke = makeInvokeMethod(innerFn, self, context);
-
-		return generator;
-	}
-	runtime.wrap = wrap;
-
-	// Try/catch helper to minimize deoptimizations. Returns a completion
-	// record like context.tryEntries[i].completion. This interface could
-	// have been (and was previously) designed to take a closure to be
-	// invoked without arguments, but in all the cases we care about we
-	// already have an existing method we want to call, so there's no need
-	// to create a new function object. We can even get away with assuming
-	// the method takes exactly one argument, since that happens to be true
-	// in every case, so we don't have to touch the arguments object. The
-	// only additional allocation required is the completion record, which
-	// has a stable shape and so hopefully should be cheap to allocate.
-	function tryCatch(fn, obj, arg) {
-		try {
-			return { type: "normal", arg: fn.call(obj, arg) };
-		} catch (err) {
-			return { type: "throw", arg: err };
-		}
-	}
-
-	var GenStateSuspendedStart = "suspendedStart";
-	var GenStateSuspendedYield = "suspendedYield";
-	var GenStateExecuting = "executing";
-	var GenStateCompleted = "completed";
-
-	// Returning this object from the innerFn has the same effect as
-	// breaking out of the dispatch switch statement.
-	var ContinueSentinel = {};
-
-	// Dummy constructor functions that we use as the .constructor and
-	// .constructor.prototype properties for functions that return Generator
-	// objects. For full spec compliance, you may wish to configure your
-	// minifier not to mangle the names of these two functions.
-	function Generator() {}
-	function GeneratorFunction() {}
-	function GeneratorFunctionPrototype() {}
-
-	// This is a polyfill for %IteratorPrototype% for environments that
-	// don't natively support it.
-	var IteratorPrototype = {};
-	IteratorPrototype[iteratorSymbol] = function () {
-		return this;
-	};
-
-	var getProto = Object.getPrototypeOf;
-	var NativeIteratorPrototype = getProto && getProto(getProto(values([])));
-	if (NativeIteratorPrototype &&
-		NativeIteratorPrototype !== Op &&
-		hasOwn.call(NativeIteratorPrototype, iteratorSymbol)) {
-		// This environment has a native %IteratorPrototype%; use it instead
-		// of the polyfill.
-		IteratorPrototype = NativeIteratorPrototype;
-	}
-
-	var Gp = GeneratorFunctionPrototype.prototype =
-		Generator.prototype = Object.create(IteratorPrototype);
-	GeneratorFunction.prototype = Gp.constructor = GeneratorFunctionPrototype;
-	GeneratorFunctionPrototype.constructor = GeneratorFunction;
-	GeneratorFunctionPrototype[toStringTagSymbol] =
-		GeneratorFunction.displayName = "GeneratorFunction";
-
-	// Helper for defining the .next, .throw, and .return methods of the
-	// Iterator interface in terms of a single ._invoke method.
-	function defineIteratorMethods(prototype) {
-		["next", "throw", "return"].forEach(function(method) {
-			prototype[method] = function(arg) {
-				return this._invoke(method, arg);
-			};
-		});
-	}
-
-	runtime.isGeneratorFunction = function(genFun) {
-		var ctor = typeof genFun === "function" && genFun.constructor;
-		return ctor
-			? ctor === GeneratorFunction ||
-			// For the native GeneratorFunction constructor, the best we can
-			// do is to check its .name property.
-			(ctor.displayName || ctor.name) === "GeneratorFunction"
-			: false;
-	};
-
-	runtime.mark = function(genFun) {
-		if (Object.setPrototypeOf) {
-			Object.setPrototypeOf(genFun, GeneratorFunctionPrototype);
-		} else {
-			genFun.__proto__ = GeneratorFunctionPrototype;
-			if (!(toStringTagSymbol in genFun)) {
-				genFun[toStringTagSymbol] = "GeneratorFunction";
+			babelHelpers.classNameTDZError = _classNameTDZError;
+			babelHelpers.temporalUndefined = {};
+			function _slicedToArray(arr, i) {
+				return babelHelpers.arrayWithHoles(arr) || babelHelpers.iterableToArrayLimit(arr, i) || babelHelpers.nonIterableRest();
 			}
-		}
-		genFun.prototype = Object.create(Gp);
-		return genFun;
-	};
-
-	// Within the body of any async function, `await x` is transformed to
-	// `yield regeneratorRuntime.awrap(x)`, so that the runtime can test
-	// `hasOwn.call(value, "__await")` to determine if the yielded value is
-	// meant to be awaited.
-	runtime.awrap = function(arg) {
-		return { __await: arg };
-	};
-
-	function AsyncIterator(generator) {
-		function invoke(method, arg, resolve, reject) {
-			var record = tryCatch(generator[method], generator, arg);
-			if (record.type === "throw") {
-				reject(record.arg);
-			} else {
-				var result = record.arg;
-				var value = result.value;
-				if (value &&
-					typeof value === "object" &&
-					hasOwn.call(value, "__await")) {
-					return Promise.resolve(value.__await).then(function(value) {
-						invoke("next", value, resolve, reject);
-					}, function(err) {
-						invoke("throw", err, resolve, reject);
-					});
+			babelHelpers.slicedToArray = _slicedToArray;
+			function _slicedToArrayLoose(arr, i) {
+				return babelHelpers.arrayWithHoles(arr) || babelHelpers.iterableToArrayLimitLoose(arr, i) || babelHelpers.nonIterableRest();
+			}
+			babelHelpers.slicedToArrayLoose = _slicedToArrayLoose;
+			function _toArray(arr) {
+				return babelHelpers.arrayWithHoles(arr) || babelHelpers.iterableToArray(arr) || babelHelpers.nonIterableRest();
+			}
+			babelHelpers.toArray = _toArray;
+			function _toConsumableArray(arr) {
+				return babelHelpers.arrayWithoutHoles(arr) || babelHelpers.iterableToArray(arr) || babelHelpers.nonIterableSpread();
+			}
+			babelHelpers.toConsumableArray = _toConsumableArray;
+			function _arrayWithoutHoles(arr) {
+				if (Array.isArray(arr)) {
+					for (var i = 0, arr2 = new Array(arr.length); i < arr.length; i++) arr2[i] = arr[i];
+					return arr2;
 				}
-
-				return Promise.resolve(value).then(function(unwrapped) {
-					// When a yielded Promise is resolved, its final value becomes
-					// the .value of the Promise<{value,done}> result for the
-					// current iteration. If the Promise is rejected, however, the
-					// result for this iteration will be rejected with the same
-					// reason. Note that rejections of yielded Promises are not
-					// thrown back into the generator function, as is the case
-					// when an awaited Promise is rejected. This difference in
-					// behavior between yield and await is important, because it
-					// allows the consumer to decide what to do with the yielded
-					// rejection (swallow it and continue, manually .throw it back
-					// into the generator, abandon iteration, whatever). With
-					// await, by contrast, there is no opportunity to examine the
-					// rejection reason outside the generator function, so the
-					// only option is to throw it from the await expression, and
-					// let the generator function handle the exception.
-					result.value = unwrapped;
-					resolve(result);
-				}, reject);
 			}
-		}
-
-		var previousPromise;
-
-		function enqueue(method, arg) {
-			function callInvokeWithMethodAndArg() {
-				return new Promise(function(resolve, reject) {
-					invoke(method, arg, resolve, reject);
+			babelHelpers.arrayWithoutHoles = _arrayWithoutHoles;
+			function _arrayWithHoles(arr) {
+				if (Array.isArray(arr)) return arr;
+			}
+			babelHelpers.arrayWithHoles = _arrayWithHoles;
+			function _iterableToArray(iter) {
+				if (Symbol.iterator in Object(iter) || Object.prototype.toString.call(iter) === "[object Arguments]") return Array.from(iter);
+			}
+			babelHelpers.iterableToArray = _iterableToArray;
+			function _iterableToArrayLimit(arr, i) {
+				var _arr = [];
+				var _n = true;
+				var _d = false;
+				var _e = undefined;
+				try {
+					for (var _i = arr[Symbol.iterator](), _s; !(_n = (_s = _i.next()).done); _n = true) {
+						_arr.push(_s.value);
+						if (i && _arr.length === i) break;
+					}
+				} catch (err) {
+					_d = true;
+					_e = err;
+				} finally {
+					try {
+						if (!_n && _i["return"] != null) _i["return"]();
+					} finally {
+						if (_d) throw _e;
+					}
+				}
+				return _arr;
+			}
+			babelHelpers.iterableToArrayLimit = _iterableToArrayLimit;
+			function _iterableToArrayLimitLoose(arr, i) {
+				var _arr = [];
+				for (var _iterator = arr[Symbol.iterator](), _step; !(_step = _iterator.next()).done;) {
+					_arr.push(_step.value);
+					if (i && _arr.length === i) break;
+				}
+				return _arr;
+			}
+			babelHelpers.iterableToArrayLimitLoose = _iterableToArrayLimitLoose;
+			function _nonIterableSpread() {
+				throw new TypeError("Invalid attempt to spread non-iterable instance");
+			}
+			babelHelpers.nonIterableSpread = _nonIterableSpread;
+			function _nonIterableRest() {
+				throw new TypeError("Invalid attempt to destructure non-iterable instance");
+			}
+			babelHelpers.nonIterableRest = _nonIterableRest;
+			function _skipFirstGeneratorNext(fn) {
+				return function () {
+					var it = fn.apply(this, arguments);
+					it.next();
+					return it;
+				};
+			}
+			babelHelpers.skipFirstGeneratorNext = _skipFirstGeneratorNext;
+			function _toPropertyKey(key) {
+				if (typeof key === "symbol") {
+					return key;
+				} else {
+					return String(key);
+				}
+			}
+			babelHelpers.toPropertyKey = _toPropertyKey;
+			function _initializerWarningHelper(descriptor, context) {
+				throw new Error('Decorating class property failed. Please ensure that ' + 'proposal-class-properties is enabled and set to use loose mode. ' + 'To use proposal-class-properties in spec mode with decorators, wait for ' + 'the next major version of decorators in stage 2.');
+			}
+			babelHelpers.initializerWarningHelper = _initializerWarningHelper;
+			function _initializerDefineProperty(target, property, descriptor, context) {
+				if (!descriptor) return;
+				Object.defineProperty(target, property, {
+					enumerable: descriptor.enumerable,
+					configurable: descriptor.configurable,
+					writable: descriptor.writable,
+					value: descriptor.initializer ? descriptor.initializer.call(context) : void 0
 				});
 			}
-
-			return previousPromise =
-				// If enqueue has been called before, then we want to wait until
-				// all previous Promises have been resolved before calling invoke,
-				// so that results are always delivered in the correct order. If
-				// enqueue has not been called before, then it is important to
-				// call invoke immediately, without waiting on a callback to fire,
-				// so that the async generator function has the opportunity to do
-				// any necessary setup in a predictable way. This predictability
-				// is why the Promise constructor synchronously invokes its
-				// executor callback, and why async functions synchronously
-				// execute code before the first await. Since we implement simple
-				// async functions in terms of async generators, it is especially
-				// important to get this right, even though it requires care.
-				previousPromise ? previousPromise.then(
-					callInvokeWithMethodAndArg,
-					// Avoid propagating failures to Promises returned by later
-					// invocations of the iterator.
-					callInvokeWithMethodAndArg
-				) : callInvokeWithMethodAndArg();
-		}
-
-		// Define the unified helper method that is used to implement .next,
-		// .throw, and .return (see defineIteratorMethods).
-		this._invoke = enqueue;
+			babelHelpers.initializerDefineProperty = _initializerDefineProperty;
+			function _applyDecoratedDescriptor(target, property, decorators, descriptor, context) {
+				var desc = {};
+				Object['ke' + 'ys'](descriptor).forEach(function (key) {
+					desc[key] = descriptor[key];
+				});
+				desc.enumerable = !!desc.enumerable;
+				desc.configurable = !!desc.configurable;
+				if ('value' in desc || desc.initializer) {
+					desc.writable = true;
+				}
+				desc = decorators.slice().reverse().reduce(function (desc, decorator) {
+					return decorator(target, property, desc) || desc;
+				}, desc);
+				if (context && desc.initializer !== void 0) {
+					desc.value = desc.initializer ? desc.initializer.call(context) : void 0;
+					desc.initializer = undefined;
+				}
+				if (desc.initializer === void 0) {
+					Object['define' + 'Property'](target, property, desc);
+					desc = null;
+				}
+				return desc;
+			}
+			babelHelpers.applyDecoratedDescriptor = _applyDecoratedDescriptor;
+			var id = 0;
+			function _classPrivateFieldKey(name) {
+				return "__private_" + id++ + "_" + name;
+			}
+			babelHelpers.classPrivateFieldLooseKey = _classPrivateFieldKey;
+			function _classPrivateFieldBase(receiver, privateKey) {
+				if (!Object.prototype.hasOwnProperty.call(receiver, privateKey)) {
+					throw new TypeError("attempted to use private field on non-instance");
+				}
+				return receiver;
+			}
+			babelHelpers.classPrivateFieldLooseBase = _classPrivateFieldBase;
+			function _classPrivateFieldGet(receiver, privateMap) {
+				if (!privateMap.has(receiver)) {
+					throw new TypeError("attempted to get private field on non-instance");
+				}
+				return privateMap.get(receiver).value;
+			}
+			babelHelpers.classPrivateFieldGet = _classPrivateFieldGet;
+			function _classPrivateFieldSet(receiver, privateMap, value) {
+				if (!privateMap.has(receiver)) {
+					throw new TypeError("attempted to set private field on non-instance");
+				}
+				var descriptor = privateMap.get(receiver);
+				if (!descriptor.writable) {
+					throw new TypeError("attempted to set read only private field");
+				}
+				descriptor.value = value;
+				return value;
+			}
+			babelHelpers.classPrivateFieldSet = _classPrivateFieldSet;
+		})(typeof commonjsGlobal === "undefined" ? window : commonjsGlobal);
+		return babelExternalHelpers;
 	}
 
-	defineIteratorMethods(AsyncIterator.prototype);
-	AsyncIterator.prototype[asyncIteratorSymbol] = function () {
-		return this;
-	};
-	runtime.AsyncIterator = AsyncIterator;
+	requireBabelExternalHelpers();
 
-	// Note that simple async functions are implemented on top of
-	// AsyncIterator objects; they just return a Promise for the value of
-	// the final result produced by the iterator.
-	runtime.async = function(innerFn, outerFn, self, tryLocsList) {
-		var iter = new AsyncIterator(
-			wrap(innerFn, outerFn, self, tryLocsList)
-		);
+	var babelRegeneratorRuntime = {};
 
-		return runtime.isGeneratorFunction(outerFn)
-			? iter // If outerFn is a generator, return the full iterator.
-			: iter.next().then(function(result) {
-				return result.done ? result.value : iter.next();
-			});
-	};
 
-	function makeInvokeMethod(innerFn, self, context) {
-		var state = GenStateSuspendedStart;
+	var hasRequiredBabelRegeneratorRuntime;
 
-		return function invoke(method, arg) {
-			if (state === GenStateExecuting) {
-				throw new Error("Generator is already running");
+	function requireBabelRegeneratorRuntime () {
+		if (hasRequiredBabelRegeneratorRuntime) return babelRegeneratorRuntime;
+		hasRequiredBabelRegeneratorRuntime = 1;
+		!function (global) {
+
+			var Op = Object.prototype;
+			var hasOwn = Op.hasOwnProperty;
+			var undefined$1;
+			var $Symbol = typeof Symbol === "function" ? Symbol : {};
+			var iteratorSymbol = $Symbol.iterator || "@@iterator";
+			var asyncIteratorSymbol = $Symbol.asyncIterator || "@@asyncIterator";
+			var toStringTagSymbol = $Symbol.toStringTag || "@@toStringTag";
+
+			var runtime = global.regeneratorRuntime = {};
+			function wrap(innerFn, outerFn, self, tryLocsList) {
+				var protoGenerator = outerFn && outerFn.prototype instanceof Generator ? outerFn : Generator;
+				var generator = Object.create(protoGenerator.prototype);
+				var context = new Context(tryLocsList || []);
+
+				generator._invoke = makeInvokeMethod(innerFn, self, context);
+				return generator;
 			}
+			runtime.wrap = wrap;
 
-			if (state === GenStateCompleted) {
-				if (method === "throw") {
-					throw arg;
-				}
-
-				// Be forgiving, per 25.3.3.3.3 of the spec:
-				// https://people.mozilla.org/~jorendorff/es6-draft.html#sec-generatorresume
-				return doneResult();
-			}
-
-			context.method = method;
-			context.arg = arg;
-
-			while (true) {
-				var delegate = context.delegate;
-				if (delegate) {
-					var delegateResult = maybeInvokeDelegate(delegate, context);
-					if (delegateResult) {
-						if (delegateResult === ContinueSentinel) continue;
-						return delegateResult;
-					}
-				}
-
-				if (context.method === "next") {
-					// Setting context._sent for legacy support of Babel's
-					// function.sent implementation.
-					context.sent = context._sent = context.arg;
-
-				} else if (context.method === "throw") {
-					if (state === GenStateSuspendedStart) {
-						state = GenStateCompleted;
-						throw context.arg;
-					}
-
-					context.dispatchException(context.arg);
-
-				} else if (context.method === "return") {
-					context.abrupt("return", context.arg);
-				}
-
-				state = GenStateExecuting;
-
-				var record = tryCatch(innerFn, self, context);
-				if (record.type === "normal") {
-					// If an exception is thrown from innerFn, we leave state ===
-					// GenStateExecuting and loop back for another invocation.
-					state = context.done
-						? GenStateCompleted
-						: GenStateSuspendedYield;
-
-					if (record.arg === ContinueSentinel) {
-						continue;
-					}
-
+			function tryCatch(fn, obj, arg) {
+				try {
 					return {
-						value: record.arg,
-						done: context.done
+						type: "normal",
+						arg: fn.call(obj, arg)
 					};
+				} catch (err) {
+					return {
+						type: "throw",
+						arg: err
+					};
+				}
+			}
+			var GenStateSuspendedStart = "suspendedStart";
+			var GenStateSuspendedYield = "suspendedYield";
+			var GenStateExecuting = "executing";
+			var GenStateCompleted = "completed";
 
-				} else if (record.type === "throw") {
-					state = GenStateCompleted;
-					// Dispatch the exception by looping back around to the
-					// context.dispatchException(context.arg) call above.
+			var ContinueSentinel = {};
+
+			function Generator() {}
+			function GeneratorFunction() {}
+			function GeneratorFunctionPrototype() {}
+
+			var IteratorPrototype = {};
+			IteratorPrototype[iteratorSymbol] = function () {
+				return this;
+			};
+			var getProto = Object.getPrototypeOf;
+			var NativeIteratorPrototype = getProto && getProto(getProto(values([])));
+			if (NativeIteratorPrototype && NativeIteratorPrototype !== Op && hasOwn.call(NativeIteratorPrototype, iteratorSymbol)) {
+				IteratorPrototype = NativeIteratorPrototype;
+			}
+			var Gp = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(IteratorPrototype);
+			GeneratorFunction.prototype = Gp.constructor = GeneratorFunctionPrototype;
+			GeneratorFunctionPrototype.constructor = GeneratorFunction;
+			GeneratorFunctionPrototype[toStringTagSymbol] = GeneratorFunction.displayName = "GeneratorFunction";
+
+			function defineIteratorMethods(prototype) {
+				["next", "throw", "return"].forEach(function (method) {
+					prototype[method] = function (arg) {
+						return this._invoke(method, arg);
+					};
+				});
+			}
+			runtime.isGeneratorFunction = function (genFun) {
+				var ctor = typeof genFun === "function" && genFun.constructor;
+				return ctor ? ctor === GeneratorFunction ||
+				(ctor.displayName || ctor.name) === "GeneratorFunction" : false;
+			};
+			runtime.mark = function (genFun) {
+				if (Object.setPrototypeOf) {
+					Object.setPrototypeOf(genFun, GeneratorFunctionPrototype);
+				} else {
+					genFun.__proto__ = GeneratorFunctionPrototype;
+					if (!(toStringTagSymbol in genFun)) {
+						genFun[toStringTagSymbol] = "GeneratorFunction";
+					}
+				}
+				genFun.prototype = Object.create(Gp);
+				return genFun;
+			};
+
+			runtime.awrap = function (arg) {
+				return {
+					__await: arg
+				};
+			};
+			function AsyncIterator(generator) {
+				function invoke(method, arg, resolve, reject) {
+					var record = tryCatch(generator[method], generator, arg);
+					if (record.type === "throw") {
+						reject(record.arg);
+					} else {
+						var result = record.arg;
+						var value = result.value;
+						if (value && typeof value === "object" && hasOwn.call(value, "__await")) {
+							return Promise.resolve(value.__await).then(function (value) {
+								invoke("next", value, resolve, reject);
+							}, function (err) {
+								invoke("throw", err, resolve, reject);
+							});
+						}
+						return Promise.resolve(value).then(function (unwrapped) {
+							result.value = unwrapped;
+							resolve(result);
+						}, reject);
+					}
+				}
+				var previousPromise;
+				function enqueue(method, arg) {
+					function callInvokeWithMethodAndArg() {
+						return new Promise(function (resolve, reject) {
+							invoke(method, arg, resolve, reject);
+						});
+					}
+					return previousPromise =
+					previousPromise ? previousPromise.then(callInvokeWithMethodAndArg,
+					callInvokeWithMethodAndArg) : callInvokeWithMethodAndArg();
+				}
+
+				this._invoke = enqueue;
+			}
+			defineIteratorMethods(AsyncIterator.prototype);
+			AsyncIterator.prototype[asyncIteratorSymbol] = function () {
+				return this;
+			};
+			runtime.AsyncIterator = AsyncIterator;
+
+			runtime.async = function (innerFn, outerFn, self, tryLocsList) {
+				var iter = new AsyncIterator(wrap(innerFn, outerFn, self, tryLocsList));
+				return runtime.isGeneratorFunction(outerFn) ? iter
+				: iter.next().then(function (result) {
+					return result.done ? result.value : iter.next();
+				});
+			};
+			function makeInvokeMethod(innerFn, self, context) {
+				var state = GenStateSuspendedStart;
+				return function invoke(method, arg) {
+					if (state === GenStateExecuting) {
+						throw new Error("Generator is already running");
+					}
+					if (state === GenStateCompleted) {
+						if (method === "throw") {
+							throw arg;
+						}
+
+						return doneResult();
+					}
+					context.method = method;
+					context.arg = arg;
+					while (true) {
+						var delegate = context.delegate;
+						if (delegate) {
+							var delegateResult = maybeInvokeDelegate(delegate, context);
+							if (delegateResult) {
+								if (delegateResult === ContinueSentinel) continue;
+								return delegateResult;
+							}
+						}
+						if (context.method === "next") {
+							context.sent = context._sent = context.arg;
+						} else if (context.method === "throw") {
+							if (state === GenStateSuspendedStart) {
+								state = GenStateCompleted;
+								throw context.arg;
+							}
+							context.dispatchException(context.arg);
+						} else if (context.method === "return") {
+							context.abrupt("return", context.arg);
+						}
+						state = GenStateExecuting;
+						var record = tryCatch(innerFn, self, context);
+						if (record.type === "normal") {
+							state = context.done ? GenStateCompleted : GenStateSuspendedYield;
+							if (record.arg === ContinueSentinel) {
+								continue;
+							}
+							return {
+								value: record.arg,
+								done: context.done
+							};
+						} else if (record.type === "throw") {
+							state = GenStateCompleted;
+							context.method = "throw";
+							context.arg = record.arg;
+						}
+					}
+				};
+			}
+
+			function maybeInvokeDelegate(delegate, context) {
+				var method = delegate.iterator[context.method];
+				if (method === undefined$1) {
+					context.delegate = null;
+					if (context.method === "throw") {
+						if (delegate.iterator.return) {
+							context.method = "return";
+							context.arg = undefined$1;
+							maybeInvokeDelegate(delegate, context);
+							if (context.method === "throw") {
+								return ContinueSentinel;
+							}
+						}
+						context.method = "throw";
+						context.arg = new TypeError("The iterator does not provide a 'throw' method");
+					}
+					return ContinueSentinel;
+				}
+				var record = tryCatch(method, delegate.iterator, context.arg);
+				if (record.type === "throw") {
 					context.method = "throw";
 					context.arg = record.arg;
+					context.delegate = null;
+					return ContinueSentinel;
 				}
-			}
-		};
-	}
+				var info = record.arg;
+				if (!info) {
+					context.method = "throw";
+					context.arg = new TypeError("iterator result is not an object");
+					context.delegate = null;
+					return ContinueSentinel;
+				}
+				if (info.done) {
+					context[delegate.resultName] = info.value;
 
-	// Call delegate.iterator[context.method](context.arg) and handle the
-	// result, either by returning a { value, done } result from the
-	// delegate iterator, or by modifying context.method and context.arg,
-	// setting context.delegate to null, and returning the ContinueSentinel.
-	function maybeInvokeDelegate(delegate, context) {
-		var method = delegate.iterator[context.method];
-		if (method === undefined) {
-			// A .throw or .return when the delegate iterator has no .throw
-			// method always terminates the yield* loop.
-			context.delegate = null;
+					context.next = delegate.nextLoc;
 
-			if (context.method === "throw") {
-				if (delegate.iterator.return) {
-					// If the delegate iterator has a return method, give it a
-					// chance to clean up.
-					context.method = "return";
-					context.arg = undefined;
-					maybeInvokeDelegate(delegate, context);
-
-					if (context.method === "throw") {
-						// If maybeInvokeDelegate(context) changed context.method from
-						// "return" to "throw", let that override the TypeError below.
-						return ContinueSentinel;
+					if (context.method !== "return") {
+						context.method = "next";
+						context.arg = undefined$1;
 					}
+				} else {
+					return info;
 				}
 
-				context.method = "throw";
-				context.arg = new TypeError(
-					"The iterator does not provide a 'throw' method");
+				context.delegate = null;
+				return ContinueSentinel;
 			}
 
-			return ContinueSentinel;
-		}
+			defineIteratorMethods(Gp);
+			Gp[toStringTagSymbol] = "Generator";
 
-		var record = tryCatch(method, delegate.iterator, context.arg);
-
-		if (record.type === "throw") {
-			context.method = "throw";
-			context.arg = record.arg;
-			context.delegate = null;
-			return ContinueSentinel;
-		}
-
-		var info = record.arg;
-
-		if (! info) {
-			context.method = "throw";
-			context.arg = new TypeError("iterator result is not an object");
-			context.delegate = null;
-			return ContinueSentinel;
-		}
-
-		if (info.done) {
-			// Assign the result of the finished delegate to the temporary
-			// variable specified by delegate.resultName (see delegateYield).
-			context[delegate.resultName] = info.value;
-
-			// Resume execution at the desired location (see delegateYield).
-			context.next = delegate.nextLoc;
-
-			// If context.method was "throw" but the delegate handled the
-			// exception, let the outer generator proceed normally. If
-			// context.method was "next", forget context.arg since it has been
-			// "consumed" by the delegate iterator. If context.method was
-			// "return", allow the original .return call to continue in the
-			// outer generator.
-			if (context.method !== "return") {
-				context.method = "next";
-				context.arg = undefined;
-			}
-
-		} else {
-			// Re-yield the result returned by the delegate method.
-			return info;
-		}
-
-		// The delegate iterator is finished, so forget it and continue with
-		// the outer generator.
-		context.delegate = null;
-		return ContinueSentinel;
-	}
-
-	// Define Generator.prototype.{next,throw,return} in terms of the
-	// unified ._invoke helper method.
-	defineIteratorMethods(Gp);
-
-	Gp[toStringTagSymbol] = "Generator";
-
-	// A Generator should always return itself as the iterator object when the
-	// @@iterator function is called on it. Some browsers' implementations of the
-	// iterator prototype chain incorrectly implement this, causing the Generator
-	// object to not be returned from this call. This ensures that doesn't happen.
-	// See https://github.com/facebook/regenerator/issues/274 for more details.
-	Gp[iteratorSymbol] = function() {
-		return this;
-	};
-
-	Gp.toString = function() {
-		return "[object Generator]";
-	};
-
-	function pushTryEntry(locs) {
-		var entry = { tryLoc: locs[0] };
-
-		if (1 in locs) {
-			entry.catchLoc = locs[1];
-		}
-
-		if (2 in locs) {
-			entry.finallyLoc = locs[2];
-			entry.afterLoc = locs[3];
-		}
-
-		this.tryEntries.push(entry);
-	}
-
-	function resetTryEntry(entry) {
-		var record = entry.completion || {};
-		record.type = "normal";
-		delete record.arg;
-		entry.completion = record;
-	}
-
-	function Context(tryLocsList) {
-		// The root entry object (effectively a try statement without a catch
-		// or a finally block) gives us a place to store values thrown from
-		// locations where there is no enclosing try statement.
-		this.tryEntries = [{ tryLoc: "root" }];
-		tryLocsList.forEach(pushTryEntry, this);
-		this.reset(true);
-	}
-
-	runtime.keys = function(object) {
-		var keys = [];
-		for (var key in object) {
-			keys.push(key);
-		}
-		keys.reverse();
-
-		// Rather than returning an object with a next method, we keep
-		// things simple and return the next function itself.
-		return function next() {
-			while (keys.length) {
-				var key = keys.pop();
-				if (key in object) {
-					next.value = key;
-					next.done = false;
-					return next;
+			Gp[iteratorSymbol] = function () {
+				return this;
+			};
+			Gp.toString = function () {
+				return "[object Generator]";
+			};
+			function pushTryEntry(locs) {
+				var entry = {
+					tryLoc: locs[0]
+				};
+				if (1 in locs) {
+					entry.catchLoc = locs[1];
 				}
+				if (2 in locs) {
+					entry.finallyLoc = locs[2];
+					entry.afterLoc = locs[3];
+				}
+				this.tryEntries.push(entry);
 			}
-
-			// To avoid creating an additional object, we just hang the .value
-			// and .done properties off the next function object itself. This
-			// also ensures that the minifier will not anonymize the function.
-			next.done = true;
-			return next;
-		};
-	};
-
-	function values(iterable) {
-		if (iterable) {
-			var iteratorMethod = iterable[iteratorSymbol];
-			if (iteratorMethod) {
-				return iteratorMethod.call(iterable);
+			function resetTryEntry(entry) {
+				var record = entry.completion || {};
+				record.type = "normal";
+				delete record.arg;
+				entry.completion = record;
 			}
-
-			if (typeof iterable.next === "function") {
-				return iterable;
+			function Context(tryLocsList) {
+				this.tryEntries = [{
+					tryLoc: "root"
+				}];
+				tryLocsList.forEach(pushTryEntry, this);
+				this.reset(true);
 			}
+			runtime.keys = function (object) {
+				var keys = [];
+				for (var key in object) {
+					keys.push(key);
+				}
+				keys.reverse();
 
-			if (!isNaN(iterable.length)) {
-				var i = -1, next = function next() {
-					while (++i < iterable.length) {
-						if (hasOwn.call(iterable, i)) {
-							next.value = iterable[i];
+				return function next() {
+					while (keys.length) {
+						var key = keys.pop();
+						if (key in object) {
+							next.value = key;
 							next.done = false;
 							return next;
 						}
 					}
 
-					next.value = undefined;
 					next.done = true;
-
 					return next;
 				};
-
-				return next.next = next;
-			}
-		}
-
-		// Return an iterator with no values.
-		return { next: doneResult };
-	}
-	runtime.values = values;
-
-	function doneResult() {
-		return { value: undefined, done: true };
-	}
-
-	Context.prototype = {
-		constructor: Context,
-
-		reset: function(skipTempReset) {
-			this.prev = 0;
-			this.next = 0;
-			// Resetting context._sent for legacy support of Babel's
-			// function.sent implementation.
-			this.sent = this._sent = undefined;
-			this.done = false;
-			this.delegate = null;
-
-			this.method = "next";
-			this.arg = undefined;
-
-			this.tryEntries.forEach(resetTryEntry);
-
-			if (!skipTempReset) {
-				for (var name in this) {
-					// Not sure about the optimal order of these conditions:
-					if (name.charAt(0) === "t" &&
-						hasOwn.call(this, name) &&
-						!isNaN(+name.slice(1))) {
-						this[name] = undefined;
+			};
+			function values(iterable) {
+				if (iterable) {
+					var iteratorMethod = iterable[iteratorSymbol];
+					if (iteratorMethod) {
+						return iteratorMethod.call(iterable);
+					}
+					if (typeof iterable.next === "function") {
+						return iterable;
+					}
+					if (!isNaN(iterable.length)) {
+						var i = -1,
+							next = function next() {
+								while (++i < iterable.length) {
+									if (hasOwn.call(iterable, i)) {
+										next.value = iterable[i];
+										next.done = false;
+										return next;
+									}
+								}
+								next.value = undefined$1;
+								next.done = true;
+								return next;
+							};
+						return next.next = next;
 					}
 				}
+
+				return {
+					next: doneResult
+				};
 			}
-		},
-
-		stop: function() {
-			this.done = true;
-
-			var rootEntry = this.tryEntries[0];
-			var rootRecord = rootEntry.completion;
-			if (rootRecord.type === "throw") {
-				throw rootRecord.arg;
+			runtime.values = values;
+			function doneResult() {
+				return {
+					value: undefined$1,
+					done: true
+				};
 			}
-
-			return this.rval;
-		},
-
-		dispatchException: function(exception) {
-			if (this.done) {
-				throw exception;
-			}
-
-			var context = this;
-			function handle(loc, caught) {
-				record.type = "throw";
-				record.arg = exception;
-				context.next = loc;
-
-				if (caught) {
-					// If the dispatched exception was caught by a catch block,
-					// then let that catch block handle the exception normally.
-					context.method = "next";
-					context.arg = undefined;
-				}
-
-				return !! caught;
-			}
-
-			for (var i = this.tryEntries.length - 1; i >= 0; --i) {
-				var entry = this.tryEntries[i];
-				var record = entry.completion;
-
-				if (entry.tryLoc === "root") {
-					// Exception thrown outside of any try block that could handle
-					// it, so set the completion value of the entire function to
-					// throw the exception.
-					return handle("end");
-				}
-
-				if (entry.tryLoc <= this.prev) {
-					var hasCatch = hasOwn.call(entry, "catchLoc");
-					var hasFinally = hasOwn.call(entry, "finallyLoc");
-
-					if (hasCatch && hasFinally) {
-						if (this.prev < entry.catchLoc) {
-							return handle(entry.catchLoc, true);
-						} else if (this.prev < entry.finallyLoc) {
-							return handle(entry.finallyLoc);
+			Context.prototype = {
+				constructor: Context,
+				reset: function (skipTempReset) {
+					this.prev = 0;
+					this.next = 0;
+					this.sent = this._sent = undefined$1;
+					this.done = false;
+					this.delegate = null;
+					this.method = "next";
+					this.arg = undefined$1;
+					this.tryEntries.forEach(resetTryEntry);
+					if (!skipTempReset) {
+						for (var name in this) {
+							if (name.charAt(0) === "t" && hasOwn.call(this, name) && !isNaN(+name.slice(1))) {
+								this[name] = undefined$1;
+							}
 						}
-
-					} else if (hasCatch) {
-						if (this.prev < entry.catchLoc) {
-							return handle(entry.catchLoc, true);
-						}
-
-					} else if (hasFinally) {
-						if (this.prev < entry.finallyLoc) {
-							return handle(entry.finallyLoc);
-						}
-
-					} else {
-						throw new Error("try statement without catch or finally");
 					}
-				}
-			}
-		},
+				},
+				stop: function () {
+					this.done = true;
+					var rootEntry = this.tryEntries[0];
+					var rootRecord = rootEntry.completion;
+					if (rootRecord.type === "throw") {
+						throw rootRecord.arg;
+					}
+					return this.rval;
+				},
+				dispatchException: function (exception) {
+					if (this.done) {
+						throw exception;
+					}
+					var context = this;
+					function handle(loc, caught) {
+						record.type = "throw";
+						record.arg = exception;
+						context.next = loc;
+						if (caught) {
+							context.method = "next";
+							context.arg = undefined$1;
+						}
+						return !!caught;
+					}
+					for (var i = this.tryEntries.length - 1; i >= 0; --i) {
+						var entry = this.tryEntries[i];
+						var record = entry.completion;
+						if (entry.tryLoc === "root") {
+							return handle("end");
+						}
+						if (entry.tryLoc <= this.prev) {
+							var hasCatch = hasOwn.call(entry, "catchLoc");
+							var hasFinally = hasOwn.call(entry, "finallyLoc");
+							if (hasCatch && hasFinally) {
+								if (this.prev < entry.catchLoc) {
+									return handle(entry.catchLoc, true);
+								} else if (this.prev < entry.finallyLoc) {
+									return handle(entry.finallyLoc);
+								}
+							} else if (hasCatch) {
+								if (this.prev < entry.catchLoc) {
+									return handle(entry.catchLoc, true);
+								}
+							} else if (hasFinally) {
+								if (this.prev < entry.finallyLoc) {
+									return handle(entry.finallyLoc);
+								}
+							} else {
+								throw new Error("try statement without catch or finally");
+							}
+						}
+					}
+				},
+				abrupt: function (type, arg) {
+					for (var i = this.tryEntries.length - 1; i >= 0; --i) {
+						var entry = this.tryEntries[i];
+						if (entry.tryLoc <= this.prev && hasOwn.call(entry, "finallyLoc") && this.prev < entry.finallyLoc) {
+							var finallyEntry = entry;
+							break;
+						}
+					}
+					if (finallyEntry && (type === "break" || type === "continue") && finallyEntry.tryLoc <= arg && arg <= finallyEntry.finallyLoc) {
+						finallyEntry = null;
+					}
+					var record = finallyEntry ? finallyEntry.completion : {};
+					record.type = type;
+					record.arg = arg;
+					if (finallyEntry) {
+						this.method = "next";
+						this.next = finallyEntry.finallyLoc;
+						return ContinueSentinel;
+					}
+					return this.complete(record);
+				},
+				complete: function (record, afterLoc) {
+					if (record.type === "throw") {
+						throw record.arg;
+					}
+					if (record.type === "break" || record.type === "continue") {
+						this.next = record.arg;
+					} else if (record.type === "return") {
+						this.rval = this.arg = record.arg;
+						this.method = "return";
+						this.next = "end";
+					} else if (record.type === "normal" && afterLoc) {
+						this.next = afterLoc;
+					}
+					return ContinueSentinel;
+				},
+				finish: function (finallyLoc) {
+					for (var i = this.tryEntries.length - 1; i >= 0; --i) {
+						var entry = this.tryEntries[i];
+						if (entry.finallyLoc === finallyLoc) {
+							this.complete(entry.completion, entry.afterLoc);
+							resetTryEntry(entry);
+							return ContinueSentinel;
+						}
+					}
+				},
+				"catch": function (tryLoc) {
+					for (var i = this.tryEntries.length - 1; i >= 0; --i) {
+						var entry = this.tryEntries[i];
+						if (entry.tryLoc === tryLoc) {
+							var record = entry.completion;
+							if (record.type === "throw") {
+								var thrown = record.arg;
+								resetTryEntry(entry);
+							}
+							return thrown;
+						}
+					}
 
-		abrupt: function(type, arg) {
-			for (var i = this.tryEntries.length - 1; i >= 0; --i) {
-				var entry = this.tryEntries[i];
-				if (entry.tryLoc <= this.prev &&
-					hasOwn.call(entry, "finallyLoc") &&
-					this.prev < entry.finallyLoc) {
-					var finallyEntry = entry;
-					break;
-				}
-			}
-
-			if (finallyEntry &&
-				(type === "break" ||
-					type === "continue") &&
-				finallyEntry.tryLoc <= arg &&
-				arg <= finallyEntry.finallyLoc) {
-				// Ignore the finally entry if control is not jumping to a
-				// location outside the try/catch block.
-				finallyEntry = null;
-			}
-
-			var record = finallyEntry ? finallyEntry.completion : {};
-			record.type = type;
-			record.arg = arg;
-
-			if (finallyEntry) {
-				this.method = "next";
-				this.next = finallyEntry.finallyLoc;
-				return ContinueSentinel;
-			}
-
-			return this.complete(record);
-		},
-
-		complete: function(record, afterLoc) {
-			if (record.type === "throw") {
-				throw record.arg;
-			}
-
-			if (record.type === "break" ||
-				record.type === "continue") {
-				this.next = record.arg;
-			} else if (record.type === "return") {
-				this.rval = this.arg = record.arg;
-				this.method = "return";
-				this.next = "end";
-			} else if (record.type === "normal" && afterLoc) {
-				this.next = afterLoc;
-			}
-
-			return ContinueSentinel;
-		},
-
-		finish: function(finallyLoc) {
-			for (var i = this.tryEntries.length - 1; i >= 0; --i) {
-				var entry = this.tryEntries[i];
-				if (entry.finallyLoc === finallyLoc) {
-					this.complete(entry.completion, entry.afterLoc);
-					resetTryEntry(entry);
+					throw new Error("illegal catch attempt");
+				},
+				delegateYield: function (iterable, resultName, nextLoc) {
+					this.delegate = {
+						iterator: values(iterable),
+						resultName: resultName,
+						nextLoc: nextLoc
+					};
+					if (this.method === "next") {
+						this.arg = undefined$1;
+					}
 					return ContinueSentinel;
 				}
-			}
-		},
-
-		"catch": function(tryLoc) {
-			for (var i = this.tryEntries.length - 1; i >= 0; --i) {
-				var entry = this.tryEntries[i];
-				if (entry.tryLoc === tryLoc) {
-					var record = entry.completion;
-					if (record.type === "throw") {
-						var thrown = record.arg;
-						resetTryEntry(entry);
-					}
-					return thrown;
-				}
-			}
-
-			// The context.catch method must only be called with a location
-			// argument that corresponds to a known catch block.
-			throw new Error("illegal catch attempt");
-		},
-
-		delegateYield: function(iterable, resultName, nextLoc) {
-			this.delegate = {
-				iterator: values(iterable),
-				resultName: resultName,
-				nextLoc: nextLoc
 			};
+		}(
+		typeof window === "undefined" ? function () {
+			return this;
+		}() || Function("return this")() : window);
+		return babelRegeneratorRuntime;
+	}
 
-			if (this.method === "next") {
-				// Deliberately forget the last sent value so that we don't
-				// accidentally pass it on to the delegate.
-				this.arg = undefined;
-			}
+	requireBabelRegeneratorRuntime();
 
-			return ContinueSentinel;
-		}
-	};
-})(
-	// In sloppy mode, unbound `this` refers to the global object, fallback to
-	// Function constructor if we're in global strict mode. That is sadly a form
-	// of indirect eval which violates Content Security Policy.
-	(function() { return this })() || Function("return this")()
-);
+	if (window._main_polyfill_core) {
+		console.warn('main.polyfill.core is loaded more than once on this page');
+	}
+	window._main_polyfill_core = true;
 
-if (window._main_polyfill_core)
-{
-	console.warn('main.polyfill.core is loaded more than once on this page');
-}
-
-window._main_polyfill_core = true;
-
-
-(function (exports) {
-	'use strict';
+	let BX$2 = window.BX;
+	let resolve = BX$2;
+	function rebindGlobal() {
+		BX$2 = window.BX;
+		resolve = BX$2;
+	}
 
 	const bxTmp = window.BX;
 	window.BX = function (node) {
@@ -1762,7 +1325,150 @@ window._main_polyfill_core = true;
 			window.BX[key] = bxTmp[key];
 		});
 	}
+	rebindGlobal();
 	exports = window.BX;
+
+	const win = window;
+	win.BX = win.BX || {};
+	const BX$1 = win.BX;
+	function BxPromise(fn, ctx) {
+		this.state = null;
+		this.value = null;
+		this.reason = null;
+		this.next = null;
+		this.ctx = ctx || this;
+		this.onFulfilled = [];
+		this.onRejected = [];
+	}
+	BxPromise.prototype.fulfill = function (value) {
+		this.checkState();
+		this.value = value;
+		this.state = true;
+		this.execute();
+	};
+	BxPromise.prototype.reject = function (reason) {
+		this.checkState();
+		this.reason = reason;
+		this.state = false;
+		this.execute();
+	};
+	BxPromise.prototype.then = function (onFulfilled, onRejected) {
+		if (typeof onFulfilled === 'function' || onFulfilled instanceof Function) {
+			this.onFulfilled.push(onFulfilled);
+		}
+		if (typeof onRejected === 'function' || onRejected instanceof Function) {
+			this.onRejected.push(onRejected);
+		}
+		if (this.next === null) {
+			this.next = new BX$1.Promise(null, this.ctx);
+		}
+		if (this.state !== null) {
+			this.execute();
+		}
+		return this.next;
+	};
+	BxPromise.prototype.catch = function (onRejected) {
+		if (typeof onRejected === 'function' || onRejected instanceof Function) {
+			this.onRejected.push(onRejected);
+		}
+		if (this.next === null) {
+			this.next = new BX$1.Promise(null, this.ctx);
+		}
+		if (this.state !== null) {
+			this.execute();
+		}
+		return this.next;
+	};
+	BxPromise.prototype.setAutoResolve = function (way, ms) {
+		this.timer = setTimeout(() => {
+			if (this.state === null) {
+				this[way ? 'fulfill' : 'reject']();
+			}
+		}, ms || 15);
+	};
+	BxPromise.prototype.cancelAutoResolve = function () {
+		clearTimeout(this.timer);
+	};
+	BxPromise.prototype.resolve = function (x) {
+		if (this === x) {
+			this.reject(new TypeError('Promise cannot fulfill or reject itself'));
+		} else if (x && x.toString() === '[object BX.Promise]') {
+			x.then(value => {
+				this.fulfill(value);
+			}, reason => {
+				this.reject(reason);
+			});
+		} else {
+			this.fulfill(x);
+		}
+	};
+	BxPromise.prototype.toString = function () {
+		return '[object BX.Promise]';
+	};
+	BxPromise.prototype.execute = function () {
+		if (this.state === null) {
+			return;
+		}
+		let value;
+		let reason;
+		let x;
+		if (this.state === true) {
+			if (this.onFulfilled.length > 0) {
+				try {
+					for (let k = 0; k < this.onFulfilled.length; k++) {
+						x = this.onFulfilled[k].apply(this.ctx, [this.value]);
+						if (typeof x !== 'undefined') {
+							value = x;
+						}
+					}
+				} catch (e) {
+					if ('console' in window) {
+						console.dir(e);
+					}
+					if (typeof BX$1.debug !== 'undefined') {
+						BX$1.debug(e);
+					}
+					reason = e;
+				}
+			} else {
+				value = this.value;
+			}
+		} else if (this.state === false) {
+			if (this.onRejected.length > 0) {
+				try {
+					for (let k = 0; k < this.onRejected.length; k++) {
+						x = this.onRejected[k].apply(this.ctx, [this.reason]);
+						if (typeof x !== 'undefined') {
+							value = x;
+						}
+					}
+				} catch (e) {
+					if ('console' in window) {
+						console.dir(e);
+					}
+					if (typeof BX$1.debug !== 'undefined') {
+						BX$1.debug(e);
+					}
+					reason = e;
+				}
+			} else {
+				reason = this.reason;
+			}
+		}
+		if (this.next !== null) {
+			if (typeof reason !== 'undefined') {
+				this.next.reject(reason);
+			} else if (typeof value !== 'undefined') {
+				this.next.resolve(value);
+			}
+		}
+	};
+	BxPromise.prototype.checkState = function () {
+		if (this.state !== null) {
+			throw new Error('You can not do fulfill() or reject() multiple times');
+		}
+	};
+	BX$1.Promise = BxPromise;
 
 	function getTag(value) {
 		return Object.prototype.toString.call(value);
@@ -2079,44 +1785,18 @@ window._main_polyfill_core = true;
 	}
 	const registry = new Registry();
 
-	function isOptionSupported(name) {
-		let isSupported = false;
-		try {
-			const options = Object.defineProperty({}, name, {
-				get() {
-					isSupported = true;
-				}
-			});
-			window.addEventListener('test', null, options);
-		} catch {
-		}
-		return isSupported;
-	}
-	function fetchSupportedListenerOptions(options) {
-		if (!Type.isPlainObject(options)) {
-			return options;
-		}
-		return Object.keys(options).reduce((acc, name) => {
-			if (isOptionSupported(name)) {
-				acc[name] = options[name];
-			}
-			return acc;
-		}, {});
-	}
-
 	function bind$1(target, eventName, handler, options) {
 		if (!Type.isEventTargetLike(target) || handler === null) {
 			return;
 		}
-		const listenerOptions = fetchSupportedListenerOptions(options);
 		if (eventName in aliases) {
 			aliases[eventName].forEach(key => {
-				target.addEventListener(key, handler, listenerOptions);
+				target.addEventListener(key, handler, options);
 				registry.set(target, eventName, handler);
 			});
 			return;
 		}
-		target.addEventListener(eventName, handler, listenerOptions);
+		target.addEventListener(eventName, handler, options);
 		registry.set(target, eventName, handler);
 	}
 
@@ -2124,15 +1804,14 @@ window._main_polyfill_core = true;
 		if (!Type.isEventTargetLike(target) || handler === null) {
 			return;
 		}
-		const listenerOptions = fetchSupportedListenerOptions(options);
 		if (eventName in aliases) {
 			aliases[eventName].forEach(key => {
-				target.removeEventListener(key, handler, listenerOptions);
+				target.removeEventListener(key, handler, options);
 				registry.delete(target, key, handler);
 			});
 			return;
 		}
-		target.removeEventListener(eventName, handler, listenerOptions);
+		target.removeEventListener(eventName, handler, options);
 		registry.delete(target, eventName, handler);
 	}
 
@@ -2162,9 +1841,6 @@ window._main_polyfill_core = true;
 		bind$1(target, eventName, once, options);
 	}
 
-	const BX$1 = window.BX;
-	const resolve = BX$1;
-
 	const MSLEFT = 1;
 	const MSMIDDLE = 2;
 	const MSRIGHT = 4;
@@ -2188,7 +1864,7 @@ window._main_polyfill_core = true;
 
 	const util = {
 		array_values(ar) {
-			if (!BX$1.type.isArray(ar)) {
+			if (!BX$2.type.isArray(ar)) {
 				return util._array_values_ob(ar);
 			}
 			const arv = [];
@@ -2209,7 +1885,7 @@ window._main_polyfill_core = true;
 			return arv;
 		},
 		array_keys(ar) {
-			if (!BX$1.type.isArray(ar)) {
+			if (!BX$2.type.isArray(ar)) {
 				return util._array_keys_ob(ar);
 			}
 			const arv = [];
@@ -2239,16 +1915,16 @@ window._main_polyfill_core = true;
 			return arv;
 		},
 		array_merge(first, second) {
-			if (!BX$1.type.isArray(first)) {
+			if (!BX$2.type.isArray(first)) {
 				first = [];
 			}
-			if (!BX$1.type.isArray(second)) {
+			if (!BX$2.type.isArray(second)) {
 				second = [];
 			}
 			let i = first.length;
 			let j = 0;
 			if (typeof second.length === 'number') {
-				for (let l = second.length; j < l; j++) {
+				for (const l = second.length; j < l; j++) {
 					first[i++] = second[j];
 				}
 			} else {
@@ -2267,7 +1943,7 @@ window._main_polyfill_core = true;
 			return newObject;
 		},
 		array_diff(ar1, ar2, hash) {
-			hash = BX$1.type.isFunction(hash) ? hash : null;
+			hash = BX$2.type.isFunction(hash) ? hash : null;
 			let i = 0;
 			let length = 0;
 			let v;
@@ -2336,7 +2012,7 @@ window._main_polyfill_core = true;
 			return false;
 		},
 		trim(s) {
-			if (BX$1.type.isString(s)) {
+			if (BX$2.type.isString(s)) {
 				return s.trim();
 			}
 			return s;
@@ -2351,10 +2027,10 @@ window._main_polyfill_core = true;
 			return ar.slice(0, ind).concat([el]).concat(ar.slice(ind));
 		},
 		htmlspecialchars(str) {
-			return BX$1.Text.encode(str);
+			return BX$2.Text.encode(str);
 		},
 		htmlspecialcharsback(str) {
-			return BX$1.Text.decode(str);
+			return BX$2.Text.decode(str);
 		},
 		preg_quote(str, delimiter) {
 			if (!str.replace) {
@@ -2404,7 +2080,7 @@ window._main_polyfill_core = true;
 			return str;
 		},
 		getCssName(jsName) {
-			if (!BX$1.type.isNotEmptyString(jsName)) {
+			if (!BX$2.type.isNotEmptyString(jsName)) {
 				return '';
 			}
 			return jsName.replaceAll(/[A-Z]/g, match => {
@@ -2448,15 +2124,8 @@ window._main_polyfill_core = true;
 			return str.replaceAll(/<\?(.|[\n\r])*?\?>/g, '');
 		},
 		popup(url, width, height) {
-			let w = 0;
-			let h = 0;
-			if (BX$1.browser.IsOpera()) {
-				w = document.body.offsetWidth;
-				h = document.body.offsetHeight;
-			} else {
-				w = screen.width;
-				h = screen.height;
-			}
+			const w = screen.width;
+			const h = screen.height;
 			return window.open(url, '', `status=no,scrollbars=yes,resizable=yes,width=${width},height=${height},top=${Math.floor((h - height) / 2 - 14)},left=${Math.floor((w - width) / 2 - 5)}`);
 		},
 		shuffle(array) {
@@ -2481,7 +2150,7 @@ window._main_polyfill_core = true;
 				}
 			}
 			const sortValue = item => {
-				if (BX$1.type.isDate(item[1])) {
+				if (BX$2.type.isDate(item[1])) {
 					return item[1].getTime();
 				}
 				if (isNaN(item[1])) {
@@ -2521,10 +2190,10 @@ window._main_polyfill_core = true;
 			return arReturnArray;
 		},
 		objectMerge() {
-			return BX$1.mergeEx.apply(window, arguments);
+			return BX$2.mergeEx.apply(window, arguments);
 		},
 		objectClone(object) {
-			return BX$1.clone(object, true);
+			return BX$2.clone(object, true);
 		},
 		hex2rgb(color) {
 			const rgb = color.replaceAll(/[ #]/g, '').replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3').match(/.{2}/g);
@@ -2538,20 +2207,20 @@ window._main_polyfill_core = true;
 			};
 		},
 		remove_url_param(url, param) {
-			return BX$1.Uri.removeParam(url, param);
+			return BX$2.Uri.removeParam(url, param);
 		},
 		add_url_param(url, params) {
 			const preparedParams = Object.entries(params).reduce((acc, item) => {
-				acc[item[0]] = BX$1.type.isArray(item[1]) ? item[1].join(',') : item[1];
+				acc[item[0]] = BX$2.type.isArray(item[1]) ? item[1].join(',') : item[1];
 				return acc;
 			}, {});
-			return BX$1.Uri.addParam(url, preparedParams);
+			return BX$2.Uri.addParam(url, preparedParams);
 		},
 		buildQueryString(params) {
 			let result = '';
 			for (const key in params) {
 				const value = params[key];
-				if (BX$1.type.isArray(value)) {
+				if (BX$2.type.isArray(value)) {
 					value.forEach((valueElement, index) => {
 						const indexedKey = `${key}[${index}]`;
 						result += `${encodeURIComponent(indexedKey)}=${encodeURIComponent(valueElement)}&`;
@@ -2569,7 +2238,7 @@ window._main_polyfill_core = true;
 			return parseInt(digit) % 2 == 0;
 		},
 		hashCode(str) {
-			if (!BX$1.type.isNotEmptyString(str)) {
+			if (!BX$2.type.isNotEmptyString(str)) {
 				return 0;
 			}
 			let hash = 0;
@@ -2581,7 +2250,7 @@ window._main_polyfill_core = true;
 			return hash;
 		},
 		getRandomString(length) {
-			return BX$1.Text.getRandom(length);
+			return BX$2.Text.getRandom(length);
 		},
 		number_format(number, decimals, dec_point, thousands_sep) {
 			let sign = '';
@@ -2611,7 +2280,7 @@ window._main_polyfill_core = true;
 			return items[items.length - 1].toLowerCase();
 		},
 		addObjectToForm(object, form, prefix) {
-			if (!BX$1.type.isString(prefix)) {
+			if (!BX$2.type.isString(prefix)) {
 				prefix = '';
 			}
 			for (const key in object) {
@@ -2620,18 +2289,18 @@ window._main_polyfill_core = true;
 				}
 				let value = object[key];
 				const name = prefix === '' ? key : `${prefix}[${key}]`;
-				if (BX$1.type.isArray(value)) {
+				if (BX$2.type.isArray(value)) {
 					const obj = {};
 					for (let i = 0; i < value.length; i++) {
 						obj[i] = value[i];
 					}
 					util.addObjectToForm(obj, form, name);
-				} else if (BX$1.type.isPlainObject(value)) {
+				} else if (BX$2.type.isPlainObject(value)) {
 					util.addObjectToForm(value, form, name);
 				} else {
-					value = BX$1.type.isFunction(value.toString) ? value.toString() : '';
+					value = BX$2.type.isFunction(value.toString) ? value.toString() : '';
 					if (value !== '') {
-						form.appendChild(BX$1.create('INPUT', {
+						form.appendChild(BX$2.create('INPUT', {
 							attrs: {
 								type: 'hidden',
 								name,
@@ -2652,16 +2321,16 @@ window._main_polyfill_core = true;
 	};
 
 	function firstChild(el) {
-		return BX$1.type.isDomNode(el) ? el.firstElementChild : null;
+		return BX$2.type.isDomNode(el) ? el.firstElementChild : null;
 	}
 	function lastChild(el) {
-		return BX$1.type.isDomNode(el) ? el.lastElementChild : null;
+		return BX$2.type.isDomNode(el) ? el.lastElementChild : null;
 	}
 	function previousSibling(el) {
-		return BX$1.type.isDomNode(el) ? el.previousElementSibling : null;
+		return BX$2.type.isDomNode(el) ? el.previousElementSibling : null;
 	}
 	function nextSibling(el) {
-		return BX$1.type.isDomNode(el) ? el.nextElementSibling : null;
+		return BX$2.type.isDomNode(el) ? el.nextElementSibling : null;
 	}
 	function findChildrenByClassName(obj, className, recursive) {
 		if (!obj || !obj.childNodes) {
@@ -2748,8 +2417,8 @@ window._main_polyfill_core = true;
 				return parent;
 			}
 			o = parent;
-			if (maxParent && (BX$1.type.isFunction(maxParent) || typeof maxParent == 'object')) {
-				if (BX$1.type.isElementNode(maxParent)) {
+			if (maxParent && (BX$2.type.isFunction(maxParent) || typeof maxParent == 'object')) {
+				if (BX$2.type.isElementNode(maxParent)) {
 					if (o == maxParent) {
 						break;
 					}
@@ -2789,11 +2458,11 @@ window._main_polyfill_core = true;
 		return null;
 	}
 	function findFormElements(form) {
-		if (BX$1.type.isString(form)) {
+		if (BX$2.type.isString(form)) {
 			form = document.forms[form] || resolve(form);
 		}
 		let res = [];
-		if (BX$1.type.isElementNode(form)) {
+		if (BX$2.type.isElementNode(form)) {
 			if (form.tagName.toUpperCase() == 'FORM') {
 				res = form.elements;
 			} else {
@@ -2803,7 +2472,7 @@ window._main_polyfill_core = true;
 		return res;
 	}
 	function isParentForNode(whichNode, forNode) {
-		if (BX$1.type.isDomNode(whichNode) && BX$1.type.isDomNode(forNode)) {
+		if (BX$2.type.isDomNode(whichNode) && BX$2.type.isDomNode(forNode)) {
 			return whichNode.contains(forNode);
 		}
 		return false;
@@ -2813,7 +2482,7 @@ window._main_polyfill_core = true;
 	}
 	function createFragment(nodes) {
 		const fragment = document.createDocumentFragment();
-		if (!BX$1.type.isArray(nodes)) {
+		if (!BX$2.type.isArray(nodes)) {
 			return fragment;
 		}
 		for (let i = 0; i < nodes.length; i++) {
@@ -2828,17 +2497,17 @@ window._main_polyfill_core = true;
 		if (node === document) {
 			return false;
 		}
-		if (BX$1.style(node, 'display') == 'none') {
+		if (BX$2.style(node, 'display') == 'none') {
 			return true;
 		}
 		return node.parentNode ? isNodeHidden(node.parentNode) : true;
 	}
 	function checkNode(obj, params) {
 		params = params || {};
-		if (BX$1.type.isFunction(params)) {
+		if (BX$2.type.isFunction(params)) {
 			return params.call(window, obj);
 		}
-		if (!params.allowTextNodes && !BX$1.type.isElementNode(obj)) {
+		if (!params.allowTextNodes && !BX$2.type.isElementNode(obj)) {
 			return false;
 		}
 		let j;
@@ -2848,7 +2517,7 @@ window._main_polyfill_core = true;
 				switch (i) {
 					case 'tag':
 					case 'tagName':
-						if (BX$1.type.isString(params[i])) {
+						if (BX$2.type.isString(params[i])) {
 							if (obj.tagName.toUpperCase() != params[i].toUpperCase()) {
 								return false;
 							}
@@ -2860,12 +2529,12 @@ window._main_polyfill_core = true;
 						break;
 					case 'class':
 					case 'className':
-						if (BX$1.type.isString(params[i])) {
-							if (!BX$1.hasClass(obj, params[i])) {
+						if (BX$2.type.isString(params[i])) {
+							if (!BX$2.hasClass(obj, params[i])) {
 								return false;
 							}
 						} else if (params[i] instanceof RegExp) {
-							if (!BX$1.type.isString(obj.className) || !params[i].test(obj.className)) {
+							if (!BX$2.type.isString(obj.className) || !params[i].test(obj.className)) {
 								return false;
 							}
 						}
@@ -2873,11 +2542,11 @@ window._main_polyfill_core = true;
 					case 'attr':
 					case 'attrs':
 					case 'attribute':
-						if (BX$1.type.isString(params[i])) {
+						if (BX$2.type.isString(params[i])) {
 							if (!obj.getAttribute(params[i])) {
 								return false;
 							}
-						} else if (BX$1.type.isArray(params[i])) {
+						} else if (BX$2.type.isArray(params[i])) {
 							for (j = 0, len = params[i].length; j < len; j++) {
 								if (params[i] && !obj.getAttribute(params[i])) {
 									return false;
@@ -2888,7 +2557,7 @@ window._main_polyfill_core = true;
 								if (Object.prototype.hasOwnProperty.call(params[i], j)) {
 									const q = obj.getAttribute(j);
 									if (params[i][j] instanceof RegExp) {
-										if (!BX$1.type.isString(q) || !params[i][j].test(q)) {
+										if (!BX$2.type.isString(q) || !params[i][j].test(q)) {
 											return false;
 										}
 									} else if (q != `${params[i][j]}`) {
@@ -2900,11 +2569,11 @@ window._main_polyfill_core = true;
 						break;
 					case 'property':
 					case 'props':
-						if (BX$1.type.isString(params[i])) {
+						if (BX$2.type.isString(params[i])) {
 							if (!obj[params[i]]) {
 								return false;
 							}
-						} else if (BX$1.type.isArray(params[i])) {
+						} else if (BX$2.type.isArray(params[i])) {
 							for (j = 0, len = params[i].length; j < len; j++) {
 								if (params[i] && !obj[params[i]]) {
 									return false;
@@ -2912,12 +2581,12 @@ window._main_polyfill_core = true;
 							}
 						} else {
 							for (j in params[i]) {
-								if (BX$1.type.isString(params[i][j])) {
+								if (BX$2.type.isString(params[i][j])) {
 									if (obj[j] != params[i][j]) {
 										return false;
 									}
 								} else if (params[i][j] instanceof RegExp) {
-									if (!BX$1.type.isString(obj[j]) || !params[i][j].test(obj[j])) {
+									if (!BX$2.type.isString(obj[j]) || !params[i][j].test(obj[j])) {
 										return false;
 									}
 								}
@@ -2932,12 +2601,79 @@ window._main_polyfill_core = true;
 		return true;
 	}
 
+	const MESSAGES_BLOCK_TYPE = 'extension/messages';
+	function parseMessagesBlock(body) {
+		let messages = null;
+		try {
+			messages = JSON.parse(body);
+		} catch {
+			return null;
+		}
+		return Type.isPlainObject(messages) ? messages : null;
+	}
+	function applyMessages(messages) {
+		const bx = window.BX;
+		if (Object.keys(messages).length > 0 && Type.isFunction(bx?.message)) {
+			bx.message(messages);
+		}
+	}
+
+	const REGISTERED_EXTENSIONS_TYPE = 'extension/registered';
+	function parseRegisteredExtensions(body) {
+		let namespaces = null;
+		try {
+			namespaces = JSON.parse(body);
+		} catch {
+			return {};
+		}
+		if (!Type.isPlainObject(namespaces)) {
+			return {};
+		}
+		return Object.fromEntries(Object.entries(namespaces).map(([name, namespace]) => [name, Type.isString(namespace) ? namespace : 'window']));
+	}
+
+	const LOADED_ASSETS_TYPE = 'assets/loaded';
+	const LOADED_ASSETS_KEY = Symbol.for('BX.processHTML.loadedAssets');
+	function readList(value) {
+		return Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
+	}
+	function parseLoadedAssets(body) {
+		let lists = null;
+		try {
+			lists = JSON.parse(body);
+		} catch {
+			return null;
+		}
+		if (lists === null || typeof lists !== 'object' || Array.isArray(lists)) {
+			return null;
+		}
+		return {
+			js: readList(lists.js),
+			css: readList(lists.css)
+		};
+	}
+	function applyLoadedAssets(lists) {
+		const bx = window.BX;
+		if (lists.js.length > 0 && typeof bx?.setJSList === 'function') {
+			bx.setJSList([...lists.js]);
+		}
+		if (lists.css.length > 0 && typeof bx?.setCSSList === 'function') {
+			bx.setCSSList([...lists.css]);
+		}
+	}
+
 	const DEFAULT_TEMPLATE_TYPES = ['text/html', 'text/template', 'extension/settings', 'importmap'];
 	const RUN_FIRST_ATTRIBUTE = 'bxrunfirst';
 	const EMPTY_RESULT = Object.freeze({
 		html: '',
 		scripts: Object.freeze([]),
-		styles: Object.freeze([])
+		styles: Object.freeze([]),
+		registrations: Object.freeze({}),
+		messages: Object.freeze({}),
+		loadedAssets: Object.freeze({
+			js: Object.freeze([]),
+			css: Object.freeze([])
+		})
 	});
 	function extractAssets(data, options = {}) {
 		if (!Type.isStringFilled(data)) {
@@ -2946,6 +2682,17 @@ window._main_polyfill_core = true;
 		const scriptTag = /<script\b([^>]*)>/gi;
 		const scriptEnd = /<\/script(?=[\s/>])[^>]*>/gi;
 		const scripts = [];
+		const registrations = {};
+		const messages = {};
+		const loadedAssets = {
+			js: [],
+			css: []
+		};
+		const collections = {
+			registrations,
+			messages,
+			loadedAssets
+		};
 		const kept = [];
 		let copiedTo = 0;
 		const runFirstForAll = options.runFirst === true;
@@ -2965,6 +2712,11 @@ window._main_polyfill_core = true;
 				continue;
 			}
 			kept.push(data.slice(copiedTo, match.index));
+			if (readDataBlock(type, data.slice(scriptTag.lastIndex, end.index), collections)) {
+				copiedTo = scriptEnd.lastIndex;
+				scriptTag.lastIndex = scriptEnd.lastIndex;
+				continue;
+			}
 			const src = parsed.get('src') ?? null;
 			const runFirst = runFirstForAll || parsed.has(RUN_FIRST_ATTRIBUTE);
 			if (Type.isStringFilled(src)) {
@@ -2994,8 +2746,34 @@ window._main_polyfill_core = true;
 		return {
 			html,
 			scripts,
-			styles
+			styles,
+			registrations,
+			messages,
+			loadedAssets
 		};
+	}
+	function readDataBlock(type, body, {
+		registrations,
+		messages,
+		loadedAssets
+	}) {
+		if (type === REGISTERED_EXTENSIONS_TYPE) {
+			Object.assign(registrations, parseRegisteredExtensions(body));
+			return true;
+		}
+		if (type === MESSAGES_BLOCK_TYPE) {
+			Object.assign(messages, parseMessagesBlock(body));
+			return true;
+		}
+		if (type === LOADED_ASSETS_TYPE) {
+			const lists = parseLoadedAssets(body);
+			if (lists !== null) {
+				loadedAssets.js.push(...lists.js);
+				loadedAssets.css.push(...lists.css);
+			}
+			return true;
+		}
+		return false;
 	}
 	function collectStyles(data) {
 		const linkTag = /<link\b([^>]*)>/gi;
@@ -3032,12 +2810,33 @@ window._main_polyfill_core = true;
 		}
 		return result;
 	}
-	function isStylesheetLink(attributes) {
-		if (attributes.get('type') === 'text/css') {
+	const SCREEN_MEDIA_TYPES = new Set(['all', 'screen']);
+	function appliesToScreen(style) {
+		if (style.media === null) {
 			return true;
 		}
-		const rel = attributes.get('rel');
-		return Type.isStringFilled(rel) && rel.toLowerCase().split(/\s+/).includes('stylesheet');
+		const queries = style.media.toLowerCase().split(',').map(query => query.trim()).filter(query => query !== '');
+		return queries.length === 0 || queries.some(query => queryAppliesToScreen(query));
+	}
+	function queryAppliesToScreen(query) {
+		const words = query.split(/\s+/);
+		const negated = words[0] === 'not';
+		if (negated || words[0] === 'only') {
+			words.shift();
+		}
+		const isTypeNamed = Boolean(words[0]) && !words[0].startsWith('(');
+		const isScreenType = SCREEN_MEDIA_TYPES.has(isTypeNamed ? words[0] : 'all');
+		if (!negated) {
+			return isScreenType;
+		}
+		return !isScreenType || words.length > (isTypeNamed ? 1 : 0);
+	}
+	function isStylesheetLink(attributes) {
+		const rel = (attributes.get('rel') ?? '').toLowerCase().split(/\s+/);
+		if (rel.includes('alternate')) {
+			return false;
+		}
+		return attributes.get('type') === 'text/css' || rel.includes('stylesheet');
 	}
 
 	function processHTML(data, scriptsRunFirst) {
@@ -3047,19 +2846,34 @@ window._main_polyfill_core = true;
 		const assets = extractAssets(data, {
 			runFirst: Boolean(scriptsRunFirst)
 		});
+		applyMessages(assets.messages);
+		const scripts = assets.scripts.map(item => ({
+			bRunFirst: item.runFirst,
+			isInternal: item.isInternal,
+			JS: item.isInternal ? item.text : item.src
+		}));
+		if (assets.loadedAssets.js.length > 0 || assets.loadedAssets.css.length > 0) {
+			Object.defineProperty(scripts, LOADED_ASSETS_KEY, {
+				value: {
+					lists: assets.loadedAssets,
+					runFirst: Boolean(scriptsRunFirst),
+					applied: false
+				},
+				writable: true,
+				configurable: true
+			});
+		}
 		return {
 			HTML: assets.html,
-			SCRIPT: assets.scripts.map(item => ({
-				bRunFirst: item.runFirst,
-				isInternal: item.isInternal,
-				JS: item.isInternal ? item.text : item.src
-			})),
-			STYLE: assets.styles.map(item => item.href)
+			SCRIPT: scripts,
+			STYLE: assets.styles.filter(item => appliesToScreen(item)).map(item => item.href),
+			REGISTRATIONS: assets.registrations,
+			LOADED_ASSETS: assets.loadedAssets
 		};
 	}
 	function parseJSON(data, context) {
 		let result = null;
-		if (BX$1.type.isNotEmptyString(data)) {
+		if (BX$2.type.isNotEmptyString(data)) {
 			try {
 				if (data.indexOf('\n') >= 0) {
 					eval(`result = ${data}`);
@@ -3067,9 +2881,9 @@ window._main_polyfill_core = true;
 					result = new Function(`return ${data}`)();
 				}
 			} catch (e) {
-				BX$1.onCustomEvent(context, 'onParseJSONFailure', [data, context]);
+				BX$2.onCustomEvent(context, 'onParseJSONFailure', [data, context]);
 			}
-		} else if (BX$1.type.isPlainObject(data)) {
+		} else if (BX$2.type.isPlainObject(data)) {
 			return data;
 		}
 		return result;
@@ -3078,7 +2892,7 @@ window._main_polyfill_core = true;
 		while (code.length > 0) {
 			const c = code.shift();
 			if (c.TYPE == 'SCRIPT_EXT' || c.TYPE == 'SCRIPT_SRC') {
-				BX$1.loadScript(c.DATA, function () {
+				BX$2.loadScript(c.DATA, function () {
 					evalPack(code);
 				});
 				return;
@@ -3092,17 +2906,13 @@ window._main_polyfill_core = true;
 			const head = document.getElementsByTagName('head')[0] || document.documentElement;
 			const script = document.createElement('script');
 			script.type = 'text/javascript';
-			if (!BX$1.browser.IsIE()) {
-				script.appendChild(document.createTextNode(data));
-			} else {
-				script.text = data;
-			}
+			script.appendChild(document.createTextNode(data));
 			head.insertBefore(script, head.firstChild);
 			head.removeChild(script);
 		}
 	}
 	function template(tpl, callback, bKillTpl) {
-		BX$1.ready(function () {
+		BX$2.ready(function () {
 			_processTpl(resolve(tpl), callback, bKillTpl);
 		});
 	}
@@ -3217,10 +3027,13 @@ window._main_polyfill_core = true;
 		}
 	}
 
-	let BaseEvent = function () {
-		function BaseEvent(options = {
+	function createDefaultOptions() {
+		return {
 			data: {}
-		}) {
+		};
+	}
+	let BaseEvent = function () {
+		function BaseEvent(options = createDefaultOptions()) {
 			babelHelpers.classCallCheck(this, BaseEvent);
 			babelHelpers.defineProperty(this, "type", '');
 			babelHelpers.defineProperty(this, "data", null);
@@ -3343,6 +3156,54 @@ window._main_polyfill_core = true;
 		}
 		return undefined;
 	};
+	const appliedBlocks = new WeakSet();
+	function isMessagesBlock(node) {
+		return node.nodeName === 'SCRIPT' && node.getAttribute('type') === MESSAGES_BLOCK_TYPE;
+	}
+	function applyBlocks(blocks) {
+		for (const block of blocks) {
+			if (!appliedBlocks.has(block)) {
+				const messages = parseMessagesBlock(block.textContent ?? '');
+				if (messages !== null) {
+					appliedBlocks.add(block);
+					message$1(messages);
+				}
+			}
+		}
+	}
+	function applyMessagesFromDocument(doc = document) {
+		applyBlocks(doc.querySelectorAll(`script[type="${MESSAGES_BLOCK_TYPE}"]`));
+	}
+	function watchParsedBlocks(doc = document) {
+		let pending = [];
+		const observer = new MutationObserver(records => {
+			records.forEach(record => {
+				record.addedNodes.forEach(node => {
+					if (isMessagesBlock(node)) {
+						pending.push(node);
+					}
+				});
+			});
+			applyBlocks(pending);
+			pending = pending.filter(block => !appliedBlocks.has(block));
+		});
+		observer.observe(doc, {
+			childList: true,
+			subtree: true
+		});
+		doc.addEventListener('DOMContentLoaded', () => {
+			observer.disconnect();
+			applyMessagesFromDocument(doc);
+		}, {
+			once: true
+		});
+	}
+	if (typeof document !== 'undefined') {
+		applyMessagesFromDocument();
+		if (document.readyState === 'loading') {
+			watchParsedBlocks();
+		}
+	}
 	if (!Type.isNil(window.BX) && Type.isFunction(window.BX.message)) {
 		Object.keys(window.BX.message).forEach(key => {
 			message$1({
@@ -3397,10 +3258,20 @@ window._main_polyfill_core = true;
 			if (!Type.isStringFilled(lang)) {
 				lang = message$1('LANGUAGE_ID');
 			}
-			const absValue = Math.abs(value);
+			const absValue = Math.abs(Math.trunc(value));
 			switch (lang) {
 				case 'ar':
-					pluralForm = absValue === 1 ? 0 : 1;
+					if (absValue === 0) {
+						pluralForm = 0;
+					} else if (absValue === 1 || absValue % 100 === 0) {
+						pluralForm = 1;
+					} else if (absValue === 2) {
+						pluralForm = 2;
+					} else if (absValue % 100 >= 3 && absValue % 100 <= 10) {
+						pluralForm = 3;
+					} else {
+						pluralForm = 4;
+					}
 					break;
 				case 'br':
 				case 'fr':
@@ -3475,6 +3346,8 @@ window._main_polyfill_core = true;
 
 	const coreExtensionName = 'main.core';
 	const registeredNames = new Set();
+	const consumedScripts = new WeakSet();
+	let documentParsed = false;
 	function isCoreRegistered() {
 		return registeredNames.has(coreExtensionName);
 	}
@@ -3492,6 +3365,45 @@ window._main_polyfill_core = true;
 			const namespace = options?.namespace ?? 'window';
 			extensionsStorage.set(options.name, Promise.resolve(namespace));
 		}
+	}
+	function registerInActiveRuntime(namespaces) {
+		const runtime = window.BX?.Runtime;
+		Object.entries(namespaces).forEach(([name, namespace]) => {
+			if (typeof runtime?.registerExtension === 'function') {
+				runtime.registerExtension({
+					name,
+					namespace
+				});
+			} else {
+				registerExtension({
+					name,
+					namespace
+				});
+			}
+			markRegistered(name);
+		});
+	}
+	function registerFromDocument() {
+		if (documentParsed) {
+			return;
+		}
+		documentParsed = document.readyState !== 'loading';
+		document.querySelectorAll(`script[type="${REGISTERED_EXTENSIONS_TYPE}"]`).forEach(script => {
+			if (!consumedScripts.has(script)) {
+				consumedScripts.add(script);
+				Object.entries(parseRegisteredExtensions(script.textContent ?? '')).forEach(([name, namespace]) => {
+					registerExtension({
+						name,
+						namespace
+					});
+				});
+			}
+		});
+	}
+	if (typeof document !== 'undefined' && document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', () => registerFromDocument(), {
+			once: true
+		});
 	}
 
 	function waitOnline() {
@@ -3547,7 +3459,7 @@ window._main_polyfill_core = true;
 			return owner[this.uniqueTag];
 		};
 		this.get = function (owner, key) {
-			if (owner != document && !BX$1.type.isElementNode(owner) || typeof key == 'undefined') {
+			if (owner != document && !BX$2.type.isElementNode(owner) || typeof key == 'undefined') {
 				return undefined;
 			}
 			owner = this.resolve(owner, false);
@@ -3557,7 +3469,7 @@ window._main_polyfill_core = true;
 			return this.data[owner][key];
 		};
 		this.set = function (owner, key, value) {
-			if (owner != document && !BX$1.type.isElementNode(owner) || typeof value == 'undefined') {
+			if (owner != document && !BX$2.type.isElementNode(owner) || typeof value == 'undefined') {
 				return;
 			}
 			const o = this.resolve(owner, true);
@@ -3601,19 +3513,19 @@ window._main_polyfill_core = true;
 		if (typeof e.which != 'undefined') {
 			switch (e.which) {
 				case 1:
-					flags |= BX$1.MSLEFT;
+					flags |= BX$2.MSLEFT;
 					break;
 				case 2:
-					flags |= BX$1.MSMIDDLE;
+					flags |= BX$2.MSMIDDLE;
 					break;
 				case 3:
-					flags |= BX$1.MSRIGHT;
+					flags |= BX$2.MSRIGHT;
 					break;
 			}
 		} else if (typeof e.button != 'undefined') {
 			flags = window.event.button;
 		}
-		return flags || BX$1.MSLEFT;
+		return flags || BX$2.MSLEFT;
 	}
 	let captured_events = null;
 	let _bind = null;
@@ -3621,9 +3533,9 @@ window._main_polyfill_core = true;
 		if (_bind) {
 			return;
 		}
-		_bind = BX$1.bind;
+		_bind = BX$2.bind;
 		captured_events = [];
-		BX$1.bind = function (el, evname, func) {
+		BX$2.bind = function (el, evname, func) {
 			if (el === el_c && evname === evname_c) {
 				captured_events.push(func);
 			}
@@ -3632,7 +3544,7 @@ window._main_polyfill_core = true;
 	}
 	function CaptureEventsGet() {
 		if (_bind) {
-			BX$1.bind = _bind;
+			BX$2.bind = _bind;
 			const captured = captured_events;
 			_bind = null;
 			captured_events = null;
@@ -3643,34 +3555,21 @@ window._main_polyfill_core = true;
 	function fireEvent(ob, ev) {
 		let result = false;
 		let e = null;
-		if (BX$1.type.isDomNode(ob)) {
-			result = true;
-			if (document.createEventObject) {
-				if (eventTypes[ev] != 'MouseEvent') {
-					e = document.createEventObject();
-					e.type = ev;
-					result = ob.fireEvent(`on${ev}`, e);
-				}
-				if (ob[ev]) {
-					ob[ev]();
-				}
-			} else {
-				e = null;
-				switch (eventTypes[ev]) {
-					case 'MouseEvent':
-						e = document.createEvent('MouseEvent');
-						try {
-							e.initMouseEvent(ev, true, true, top, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, null);
-						} catch (initException) {
-							e.initMouseEvent(ev, true, true, window, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, null);
-						}
-						break;
-					default:
-						e = document.createEvent('Event');
-						e.initEvent(ev, true, true);
-				}
-				result = ob.dispatchEvent(e);
+		if (BX$2.type.isDomNode(ob)) {
+			switch (eventTypes[ev]) {
+				case 'MouseEvent':
+					e = document.createEvent('MouseEvent');
+					try {
+						e.initMouseEvent(ev, true, true, top, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, null);
+					} catch (initException) {
+						e.initMouseEvent(ev, true, true, window, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, null);
+					}
+					break;
+				default:
+					e = document.createEvent('Event');
+					e.initEvent(ev, true, true);
 			}
+			result = ob.dispatchEvent(e);
 		}
 		return result;
 	}
@@ -3697,8 +3596,8 @@ window._main_polyfill_core = true;
 		}
 	}
 	function fixEventPageXY(event) {
-		BX$1.fixEventPageX(event);
-		BX$1.fixEventPageY(event);
+		BX$2.fixEventPageX(event);
+		BX$2.fixEventPageY(event);
 		return event;
 	}
 	function fixEventPageX(event) {
@@ -3758,21 +3657,21 @@ window._main_polyfill_core = true;
 				}
 			}
 		};
-		const actD = BX$1.debounce(function () {
+		const actD = BX$2.debounce(function () {
 			const val = node.value;
 			act(fn, val);
 			data(node, dataTag, val);
 		}, timeout);
-		BX$1.bind(node, 'keyup', actD);
-		BX$1.bind(node, 'change', actD);
-		BX$1.bind(node, 'input', actD);
-		if (BX$1.type.isFunction(fnInstant)) {
+		BX$2.bind(node, 'keyup', actD);
+		BX$2.bind(node, 'change', actD);
+		BX$2.bind(node, 'input', actD);
+		if (BX$2.type.isFunction(fnInstant)) {
 			const actI = function () {
 				act(fnInstant, node.value);
 			};
-			BX$1.bind(node, 'keyup', actI);
-			BX$1.bind(node, 'change', actI);
-			BX$1.bind(node, 'input', actI);
+			BX$2.bind(node, 'keyup', actI);
+			BX$2.bind(node, 'change', actI);
+			BX$2.bind(node, 'input', actI);
 		}
 	}
 	function getEventTarget(e) {
@@ -3791,10 +3690,13 @@ window._main_polyfill_core = true;
 	let jsInit = false;
 	const LOADING = 3;
 	const LOADED = 4;
+	const FAILED = 5;
 	const assets = {};
 	const loadingAssetCallbacks = {};
+	const readBlocks = new WeakSet();
+	let documentRead = false;
 	function setJSList(scripts) {
-		if (BX$1.type.isArray(scripts)) {
+		if (BX$2.type.isArray(scripts)) {
 			scripts = scripts.map(function (script) {
 				return normalizeUrl(script);
 			});
@@ -3802,11 +3704,12 @@ window._main_polyfill_core = true;
 		}
 	}
 	function getJSList() {
+		readListsFromDocument();
 		initJsList();
 		return jsList;
 	}
 	function setCSSList(cssFiles) {
-		if (BX$1.type.isArray(cssFiles)) {
+		if (BX$2.type.isArray(cssFiles)) {
 			cssFiles = cssFiles.map(function (cssFile) {
 				return normalizeUrl(cssFile);
 			});
@@ -3814,6 +3717,7 @@ window._main_polyfill_core = true;
 		}
 	}
 	function getCSSList() {
+		readListsFromDocument();
 		initCssList();
 		return cssList;
 	}
@@ -3827,43 +3731,46 @@ window._main_polyfill_core = true;
 		return path;
 	}
 	function loadScript$1(script, callback, doc) {
-		if (BX$1.type.isString(script)) {
+		if (BX$2.type.isString(script)) {
 			script = [script];
 		}
-		return BX$1.load(script, callback, doc);
+		return BX$2.load(script, callback, doc);
 	}
 	function loadCSS(css, doc, win) {
-		if (BX$1.type.isString(css)) {
+		if (BX$2.type.isString(css)) {
 			css = [css];
 		}
-		if (BX$1.type.isArray(css)) {
+		if (BX$2.type.isArray(css)) {
 			css = css.map(function (url) {
 				return {
 					url,
 					ext: 'css'
 				};
 			});
-			BX$1.load(css, null, doc);
+			BX$2.load(css, null, doc);
 		}
 	}
 	function load(items, callback, doc, reject) {
-		if (!BX$1.isReady) {
+		if (!BX$2.isReady) {
 			const _args = arguments;
-			BX$1.ready(function () {
-				BX$1.load.apply(this, _args);
+			BX$2.ready(function () {
+				BX$2.load.apply(this, _args);
 			});
 			return null;
 		}
 		doc = doc || document;
-		callback = BX$1.Type.isFunction(callback) ? callback : () => {};
+		callback = BX$2.Type.isFunction(callback) ? callback : () => {};
 		return loadAsync(items, callback, doc, reject);
 	}
 	function loadAsync(items, callback, doc, reject) {
-		if (!BX$1.type.isArray(items)) {
+		if (!BX$2.type.isArray(items)) {
 			callback();
 			return;
 		}
-		function onLoad() {
+		function onLoad(failedAsset) {
+			if (failedAsset) {
+				delete assetMap[failedAsset.name];
+			}
 			const nextAsset = queue.shift();
 			if (nextAsset) {
 				loadSingleAsset(nextAsset, onLoad, doc, reject);
@@ -3883,7 +3790,7 @@ window._main_polyfill_core = true;
 		const assetMap = {};
 		items.forEach(item => {
 			const asset = getAsset(item);
-			if (asset && asset.state !== LOADED) {
+			if (asset && asset.state !== LOADED && !queue.includes(asset)) {
 				queue.push(asset);
 				assetMap[asset.name] = asset;
 			}
@@ -3905,37 +3812,57 @@ window._main_polyfill_core = true;
 			callback();
 			return;
 		}
+		if (asset.state === FAILED) {
+			if (BX$2.Type.isFunction(reject)) {
+				reject();
+			} else {
+				callback(asset);
+			}
+			return;
+		}
 		if (asset.state === LOADING) {
-			if (!BX$1.Type.isArray(loadingAssetCallbacks[asset.name])) {
+			if (!BX$2.Type.isArray(loadingAssetCallbacks[asset.name])) {
 				loadingAssetCallbacks[asset.name] = [];
 			}
-			loadingAssetCallbacks[asset.name].push(callback);
+			loadingAssetCallbacks[asset.name].push({
+				callback,
+				reject
+			});
 			return;
 		}
 		asset.state = LOADING;
 		const onReject = () => {
+			const waiters = loadingAssetCallbacks[asset.name] || [];
+			asset.state = FAILED;
 			delete assets[asset.name];
 			delete loadingAssetCallbacks[asset.name];
 			reject();
+			for (const waiter of waiters) {
+				if (!BX$2.Type.isFunction(waiter.reject)) {
+					waiter.callback(asset);
+				} else {
+					waiter.reject();
+				}
+			}
 		};
 		loadAsset(asset, function () {
 			asset.state = LOADED;
 			callback();
-			if (BX$1.Type.isArrayFilled(loadingAssetCallbacks[asset.name])) {
-				for (const cb of loadingAssetCallbacks[asset.name]) {
-					cb();
+			if (BX$2.Type.isArrayFilled(loadingAssetCallbacks[asset.name])) {
+				for (const waiter of loadingAssetCallbacks[asset.name]) {
+					waiter.callback();
 				}
 			}
 			delete loadingAssetCallbacks[asset.name];
-		}, doc, BX$1.Type.isFunction(reject) ? onReject : null);
+		}, doc, BX$2.Type.isFunction(reject) ? onReject : null);
 	}
 	function loadAsset(asset, callback, doc, reject) {
 		callback = callback || DoNothing;
 		function error(event) {
 			window.clearTimeout(asset.errorTimeout);
 			window.clearTimeout(asset.cssTimeout);
-			ele.onload = ele.onreadystatechange = ele.onerror = null;
-			if (BX$1.Type.isFunction(reject)) {
+			ele.onload = ele.onerror = null;
+			if (BX$2.Type.isFunction(reject)) {
 				reject();
 			} else {
 				callback();
@@ -3948,10 +3875,10 @@ window._main_polyfill_core = true;
 				jsList.push(normalizeMinUrl(normalizeUrl(asset.url)));
 			}
 			event = event || window.event;
-			if (event.type === 'load' || /loaded|complete/.test(ele.readyState) && (!doc.documentMode || doc.documentMode < 9)) {
+			if (event.type === 'load') {
 				window.clearTimeout(asset.errorTimeout);
 				window.clearTimeout(asset.cssTimeout);
-				ele.onload = ele.onreadystatechange = ele.onerror = null;
+				ele.onload = ele.onerror = null;
 				callback();
 			}
 		}
@@ -3970,7 +3897,7 @@ window._main_polyfill_core = true;
 			}
 		}
 		let ele = null;
-		const ext = BX$1.type.isNotEmptyString(asset.ext) ? asset.ext : util.getExtension(asset.url);
+		const ext = BX$2.type.isNotEmptyString(asset.ext) ? asset.ext : util.getExtension(asset.url);
 		if (ext === 'css') {
 			ele = doc.createElement('link');
 			ele.type = `text/${asset.type || 'css'}`;
@@ -3983,7 +3910,7 @@ window._main_polyfill_core = true;
 			ele.type = `text/${asset.type || 'javascript'}`;
 			ele.src = asset.url;
 		}
-		ele.onload = ele.onreadystatechange = process;
+		ele.onload = process;
 		ele.onerror = error;
 		ele.async = asset.async === true;
 		ele.defer = false;
@@ -4003,13 +3930,16 @@ window._main_polyfill_core = true;
 		if (typeof item === 'object') {
 			asset = item;
 			asset.name = asset.name ? asset.name : util.hashCode(item.url);
+			if (asset.state === FAILED) {
+				delete asset.state;
+			}
 		} else {
 			asset = {
 				name: util.hashCode(item),
 				url: item
 			};
 		}
-		const ext = BX$1.type.isNotEmptyString(asset.ext) ? asset.ext : util.getExtension(asset.url);
+		const ext = BX$2.type.isNotEmptyString(asset.ext) ? asset.ext : util.getExtension(asset.url);
 		if (ext === 'css' && isCssLoaded(asset.url) || isScriptLoaded(asset.url)) {
 			asset.state = LOADED;
 		}
@@ -4021,21 +3951,22 @@ window._main_polyfill_core = true;
 		return asset;
 	}
 	function normalizeUrl(url) {
-		if (!BX$1.type.isNotEmptyString(url)) {
+		if (!BX$2.type.isNotEmptyString(url)) {
 			return '';
 		}
-		url = BX$1.getJSPath(url);
+		url = BX$2.getJSPath(url);
 		url = url.replace(/\?[0-9]*$/, '');
 		return url;
 	}
 	function normalizeMinUrl(url) {
-		if (!BX$1.type.isNotEmptyString(url)) {
+		if (!BX$2.type.isNotEmptyString(url)) {
 			return '';
 		}
 		const minPos = url.indexOf('.min');
 		return minPos >= 0 ? url.substr(0, minPos) + url.substr(minPos + 4) : url;
 	}
 	function isCssLoaded(fileSrc) {
+		readListsFromDocument();
 		initCssList();
 		fileSrc = normalizeUrl(fileSrc);
 		const fileSrcMin = normalizeMinUrl(fileSrc);
@@ -4047,7 +3978,7 @@ window._main_polyfill_core = true;
 			if (!!linksCol && linksCol.length > 0) {
 				for (let i = 0; i < linksCol.length; i++) {
 					let href = linksCol[i].getAttribute('href');
-					if (BX$1.type.isNotEmptyString(href)) {
+					if (BX$2.type.isNotEmptyString(href)) {
 						href = normalizeMinUrl(normalizeUrl(href));
 						cssList.push(href);
 					}
@@ -4061,7 +3992,7 @@ window._main_polyfill_core = true;
 			const links = head.getElementsByTagName(tag);
 			for (let i = 0, length = links.length; i < length; i++) {
 				const templateStyle = links[i].getAttribute('data-template-style');
-				if (BX$1.type.isNotEmptyString(templateStyle) && templateStyle == 'true') {
+				if (BX$2.type.isNotEmptyString(templateStyle) && templateStyle == 'true') {
 					return links[i];
 				}
 			}
@@ -4074,6 +4005,7 @@ window._main_polyfill_core = true;
 		return link;
 	}
 	function isScriptLoaded(fileSrc) {
+		readListsFromDocument();
 		initJsList();
 		fileSrc = normalizeUrl(fileSrc);
 		const fileSrcMin = normalizeMinUrl(fileSrc);
@@ -4085,7 +4017,7 @@ window._main_polyfill_core = true;
 			if (!!scriptCol && scriptCol.length > 0) {
 				for (let i = 0; i < scriptCol.length; i++) {
 					let src = scriptCol[i].getAttribute('src');
-					if (BX$1.type.isNotEmptyString(src)) {
+					if (BX$2.type.isNotEmptyString(src)) {
 						src = normalizeMinUrl(normalizeUrl(src));
 						jsList.push(src);
 					}
@@ -4094,14 +4026,41 @@ window._main_polyfill_core = true;
 			jsInit = true;
 		}
 	}
+	function readListsFromDocument() {
+		if (documentRead) {
+			return;
+		}
+		documentRead = document.readyState !== 'loading';
+		document.querySelectorAll(`script[type="${LOADED_ASSETS_TYPE}"]`).forEach(block => {
+			if (readBlocks.has(block)) {
+				return;
+			}
+			const lists = parseLoadedAssets(block.textContent ?? '');
+			if (lists === null && !documentRead) {
+				return;
+			}
+			readBlocks.add(block);
+			if (lists !== null && lists.js.length > 0) {
+				setJSList([...lists.js]);
+			}
+			if (lists !== null && lists.css.length > 0) {
+				setCSSList([...lists.css]);
+			}
+		});
+	}
+	if (typeof document !== 'undefined' && document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', () => readListsFromDocument(), {
+			once: true
+		});
+	}
 	function reloadInternal(back_url, bAddClearCache) {
 		if (back_url === true) {
 			bAddClearCache = true;
 			back_url = null;
 		}
 		const topWindow = function () {
-			if (BX$1.PageObject && BX$1.PageObject.getRootWindow) {
-				return BX$1.PageObject.getRootWindow();
+			if (BX$2.PageObject && BX$2.PageObject.getRootWindow) {
+				return BX$2.PageObject.getRootWindow();
 			}
 			return window.top;
 		}();
@@ -4128,8 +4087,8 @@ window._main_polyfill_core = true;
 		reloadInternal(back_url, bAddClearCache);
 	}
 	function clearCache() {
-		BX$1.showWait();
-		BX$1.reload(true);
+		BX$2.showWait();
+		BX$2.reload(true);
 	}
 
 	function registerAssetsAsLoaded(js, css) {
@@ -4173,14 +4132,6 @@ window._main_polyfill_core = true;
 		const entry = entries.find(item => item.extension === name);
 		return entry ? entry.namespace : null;
 	}
-	function registerInActiveRuntime(options) {
-		const runtime = BX?.Runtime;
-		if (typeof runtime?.registerExtension === 'function') {
-			runtime.registerExtension(options);
-			return;
-		}
-		registerExtension(options);
-	}
 	async function applyExtensions(entries, queue, loader = loadAll, retry = tryLoad) {
 		entries.forEach(entry => {
 			if (isNotEmptyObject(entry.messages)) {
@@ -4202,19 +4153,14 @@ window._main_polyfill_core = true;
 			return;
 		}
 		registerAssetsAsLoaded(coreIncludesJs, coreIncludesCss);
-		entries.forEach(entry => {
-			registerInActiveRuntime({
-				name: entry.extension,
-				namespace: entry.namespace ?? 'window'
-			});
-			markRegistered(entry.extension);
-		});
+		registerInActiveRuntime(Object.fromEntries(entries.map(entry => [entry.extension, entry.namespace ?? 'window'])));
 		queue.forEach((item, name) => {
 			item.resolve(findNamespace(entries, name) ?? 'window');
 		});
 	}
 	async function processExtensions(queue, transport = loadAssets, retry = tryLoad) {
 		const loadableExtensions = [...queue.keys()];
+		registerFromDocument();
 		const coreLoaded = isCoreRegistered();
 		const loadedExtension = getRegisteredNames();
 		let entries = [];
@@ -4241,18 +4187,26 @@ window._main_polyfill_core = true;
 		if (Type.isNumber(timerId)) {
 			clearTimeout(timerId);
 		}
+		registerFromDocument();
 		const requestedNames = name.flat();
 		const extensionsToLoad = requestedNames.filter(extensionName => {
 			return !extensionsStorage.has(extensionName);
 		});
 		extensionsToLoad.forEach(extensionName => {
 			let resolve = null;
-			let reject = null;
+			let rejectPromise = null;
+			const promise = new Promise((sourceResolve, sourceReject) => {
+				resolve = sourceResolve;
+				rejectPromise = sourceReject;
+			});
+			const reject = error => {
+				if (extensionsStorage.get(extensionName) === promise) {
+					extensionsStorage.delete(extensionName);
+				}
+				rejectPromise(error);
+			};
 			const loadableExtensionEntry = {
-				promise: new Promise((sourceResolve, sourceReject) => {
-					resolve = sourceResolve;
-					reject = sourceReject;
-				}),
+				promise,
 				resolve,
 				reject
 			};
@@ -4287,44 +4241,22 @@ window._main_polyfill_core = true;
 		}
 		if (isCloneable(value)) {
 			if (Type.isArray(value)) {
-				const cloned = [...value];
-				map.set(value, cloned);
-				value.forEach((item, index) => {
-					cloned[index] = internalClone(item, map);
-				});
-				return map.get(value);
+				return cloneArray(value, map);
 			}
 			if (Type.isDomNode(value)) {
 				return value.cloneNode(true);
 			}
 			if (Type.isMap(value)) {
-				const result = new Map();
-				map.set(value, result);
-				value.forEach((item, key) => {
-					result.set(internalClone(key, map), internalClone(item, map));
-				});
-				return result;
+				return cloneMap(value, map);
 			}
 			if (Type.isSet(value)) {
-				const result = new Set();
-				map.set(value, result);
-				value.forEach(item => {
-					result.add(internalClone(item, map));
-				});
-				return result;
+				return cloneSet(value, map);
 			}
 			if (Type.isDate(value)) {
 				return new Date(value);
 			}
 			if (Type.isRegExp(value)) {
-				const regExpFlags = /\w*$/;
-				const flags = regExpFlags.exec(value);
-				let result = new RegExp(value.source);
-				if (flags && Type.isArray(flags)) {
-					result = new RegExp(value.source, flags[0]);
-				}
-				result.lastIndex = value.lastIndex;
-				return result;
+				return cloneRegExp(value);
 			}
 			const proto = Object.getPrototypeOf(value);
 			const result = Object.assign(Object.create(proto), value);
@@ -4336,12 +4268,53 @@ window._main_polyfill_core = true;
 		}
 		return value;
 	}
+	function cloneArray(value, map) {
+		const cloned = [...value];
+		map.set(value, cloned);
+		value.forEach((item, index) => {
+			cloned[index] = internalClone(item, map);
+		});
+		return map.get(value);
+	}
+	function cloneMap(value, map) {
+		const result = new Map();
+		map.set(value, result);
+		value.forEach((item, key) => {
+			result.set(internalClone(key, map), internalClone(item, map));
+		});
+		return result;
+	}
+	function cloneSet(value, map) {
+		const result = new Set();
+		map.set(value, result);
+		value.forEach(item => {
+			result.add(internalClone(item, map));
+		});
+		return result;
+	}
+	function cloneRegExp(value) {
+		const regExpFlags = /\w*$/;
+		const flags = regExpFlags.exec(value);
+		let result = new RegExp(value.source);
+		if (flags && Type.isArray(flags)) {
+			result = new RegExp(value.source, flags[0]);
+		}
+		result.lastIndex = value.lastIndex;
+		return result;
+	}
 	function clone$1(value) {
 		return internalClone(value, new WeakMap());
 	}
 
+	function isMergeableKey(key) {
+		return key !== '__proto__';
+	}
+
 	function merge$1(current, target) {
 		return Object.entries(target).reduce((acc, [key, value]) => {
+			if (!isMergeableKey(key)) {
+				return acc;
+			}
 			if (!Type.isDomNode(acc[key]) && Type.isObjectLike(acc[key]) && Type.isObjectLike(value)) {
 				acc[key] = merge$1(acc[key], value);
 				return acc;
@@ -4415,7 +4388,8 @@ window._main_polyfill_core = true;
 				return node.innerHTML;
 			}
 			const assets = extractAssets(html);
-			const externalCss = assets.styles.map(item => ({
+			applyMessages(assets.messages);
+			const externalCss = assets.styles.filter(item => appliesToScreen(item)).map(item => ({
 				url: item.href,
 				ext: 'css'
 			}));
@@ -4436,6 +4410,8 @@ window._main_polyfill_core = true;
 						node.innerHTML = assets.html;
 					}
 				}
+				registerInActiveRuntime(assets.registrations);
+				applyLoadedAssets(assets.loadedAssets);
 				inlineJs.forEach(script => evalGlobal(script));
 				if (Type.isFunction(params.callback)) {
 					params.callback();
@@ -4611,7 +4587,7 @@ window._main_polyfill_core = true;
 			value: function subscribeFromOptions(options, aliases, compatMode) {
 				if (Type.isArrayFilled(options)) {
 					options.forEach(events => {
-						this.subscribeFromOptions(events);
+						this.subscribeFromOptions(events, aliases, compatMode);
 					});
 					return;
 				}
@@ -5284,7 +5260,7 @@ window._main_polyfill_core = true;
 			} catch {
 				result = decodedValue;
 			}
-			if (result === decodedValue && /^[\d.]+[.]?\d+$/.test(result)) {
+			if (result === decodedValue && /^[\d.]+\.?\d+$/.test(result)) {
 				return Number(result);
 			}
 			if (result === 'true' || result === 'false') {
@@ -5435,29 +5411,7 @@ window._main_polyfill_core = true;
 					return element;
 				}
 				if (Type.isString(prop)) {
-					if (Type.isUndefined(value) && element.nodeType !== Node.DOCUMENT_NODE) {
-						const computedStyle = getComputedStyle(element);
-						if (prop in computedStyle) {
-							return computedStyle[prop];
-						}
-						return computedStyle.getPropertyValue(prop);
-					}
-					if (Type.isNull(value) || value === '' || value === 'null') {
-						if (String(prop).startsWith('--')) {
-							element.style.removeProperty(prop);
-							return element;
-						}
-						element.style[prop] = '';
-						return element;
-					}
-					if (Type.isString(value) || Type.isNumber(value)) {
-						if (String(prop).startsWith('--')) {
-							element.style.setProperty(prop, String(value));
-							return element;
-						}
-						element.style[prop] = value;
-						return element;
-					}
+					return styleProperty(element, prop, value);
 				}
 			}
 			return null;
@@ -5472,59 +5426,21 @@ window._main_polyfill_core = true;
 			}
 			if (Type.isPlainObject(data)) {
 				if (Type.isPlainObject(data.attrs)) {
-					const attrs = data.attrs;
-					Object.keys(attrs).forEach(key => {
-						if (key === 'class' || key.toLowerCase() === 'classname') {
-							element.className = attrs[key];
-							return;
-						}
-						if (attrs[key] == '') {
-							element.removeAttribute(key);
-							return;
-						}
-						element.setAttribute(key, attrs[key]);
-					});
+					adjustAttrs(element, data.attrs);
 				}
 				if (Type.isPlainObject(data.style)) {
 					Dom.style(element, data.style);
 				}
 				if (Type.isPlainObject(data.props)) {
-					const props = data.props;
-					Object.keys(props).forEach(key => {
-						element[key] = props[key];
-					});
+					adjustProps(element, data.props);
 				}
 				if (Type.isPlainObject(data.events)) {
-					const events = data.events;
-					Object.keys(events).forEach(key => {
-						Event.bind(element, key, events[key]);
-					});
+					adjustEvents(element, data.events);
 				}
 				if (Type.isPlainObject(data.dataset)) {
-					const dataset = data.dataset;
-					Object.keys(dataset).forEach(key => {
-						element.dataset[key] = dataset[key];
-					});
+					adjustDataset(element, data.dataset);
 				}
-				const children = Type.isString(data.children) ? [data.children] : data.children;
-				if (Type.isArray(children) && children.length > 0) {
-					children.forEach(item => {
-						if (Type.isDomNode(item)) {
-							Dom.append(item, element);
-						}
-						if (Type.isString(item)) {
-							element.insertAdjacentHTML('beforeend', item);
-						}
-					});
-					return element;
-				}
-				if ('text' in data && !Type.isNil(data.text)) {
-					element.textContent = data.text;
-					return element;
-				}
-				if ('html' in data && !Type.isNil(data.html)) {
-					element.innerHTML = data.html;
-				}
+				adjustContent(element, data);
 			}
 			return element;
 		}
@@ -5611,6 +5527,84 @@ window._main_polyfill_core = true;
 			}
 			return null;
 		}
+	}
+	function styleProperty(element, prop, value) {
+		if (Type.isUndefined(value) && element.nodeType !== Node.DOCUMENT_NODE) {
+			const computedStyle = getComputedStyle(element);
+			if (prop in computedStyle) {
+				return computedStyle[prop];
+			}
+			return computedStyle.getPropertyValue(prop);
+		}
+		if (Type.isNull(value) || value === '' || value === 'null') {
+			if (String(prop).startsWith('--')) {
+				element.style.removeProperty(prop);
+				return element;
+			}
+			element.style[prop] = '';
+			return element;
+		}
+		if (Type.isString(value) || Type.isNumber(value)) {
+			if (String(prop).startsWith('--')) {
+				element.style.setProperty(prop, String(value));
+				return element;
+			}
+			element.style[prop] = value;
+			return element;
+		}
+		return null;
+	}
+	function adjustAttrs(element, attrs) {
+		Object.keys(attrs).forEach(key => {
+			if (key === 'class' || key.toLowerCase() === 'classname') {
+				element.className = attrs[key];
+				return;
+			}
+			if (attrs[key] == '') {
+				element.removeAttribute(key);
+				return;
+			}
+			element.setAttribute(key, attrs[key]);
+		});
+	}
+	function adjustProps(element, props) {
+		Object.keys(props).forEach(key => {
+			element[key] = props[key];
+		});
+	}
+	function adjustEvents(element, events) {
+		Object.keys(events).forEach(key => {
+			Event.bind(element, key, events[key]);
+		});
+	}
+	function adjustDataset(element, dataset) {
+		Object.keys(dataset).forEach(key => {
+			element.dataset[key] = dataset[key];
+		});
+	}
+	function adjustContent(element, data) {
+		const children = Type.isString(data.children) ? [data.children] : data.children;
+		if (Type.isArray(children) && children.length > 0) {
+			appendChildren(element, children);
+			return;
+		}
+		if ('text' in data && !Type.isNil(data.text)) {
+			element.textContent = data.text;
+			return;
+		}
+		if ('html' in data && !Type.isNil(data.html)) {
+			element.innerHTML = data.html;
+		}
+	}
+	function appendChildren(element, children) {
+		children.forEach(item => {
+			if (Type.isDomNode(item)) {
+				Dom.append(item, element);
+			}
+			if (Type.isString(item)) {
+				element.insertAdjacentHTML('beforeend', item);
+			}
+		});
 	}
 
 	const UA = navigator.userAgent.toLowerCase();
@@ -5780,11 +5774,16 @@ window._main_polyfill_core = true;
 			return value;
 		}
 	}
+	function encodeName(name) {
+		return name.replaceAll(/[\u0000-\u001F%;=\u007F]/g, encodeURIComponent);
+	}
 	class Cookie {
 		static getList() {
-			return document.cookie.split(';').map(item => item.split('=')).map(item => item.map(subItem => subItem.trim())).reduce((acc, item) => {
-				const [key, value] = item;
-				acc[decodeSafely(key)] = decodeSafely(value);
+			return document.cookie.split(';').filter(item => item.trim() !== '').reduce((acc, item) => {
+				const separatorIndex = item.indexOf('=');
+				const key = separatorIndex === -1 ? item : item.slice(0, separatorIndex);
+				const value = separatorIndex === -1 ? '' : item.slice(separatorIndex + 1);
+				acc[decodeSafely(key.trim())] = decodeSafely(value.trim());
 				return acc;
 			}, {});
 		}
@@ -5809,7 +5808,7 @@ window._main_polyfill_core = true;
 			if (Type.isDate(attributes.expires)) {
 				attributes.expires = attributes.expires.toUTCString();
 			}
-			const safeName = decodeSafely(String(name)).replaceAll(/%(23|24|26|2B|5E|60|7C)/g, decodeURIComponent).replaceAll(/[()]/g, escape);
+			const safeName = encodeName(String(name)).replaceAll(/[()]/g, escape);
 			const safeValue = encodeURIComponent(String(value)).replaceAll(/%(23|24|26|2B|3A|3C|3E|3D|2F|3F|40|5B|5D|5E|60|7B|7D|7C)/g, decodeURIComponent);
 			const stringifiedAttributes = Object.keys(attributes).reduce((acc, key) => {
 				const attributeValue = attributes[key];
@@ -6250,7 +6249,9 @@ window._main_polyfill_core = true;
 	}
 	class Tag {
 		static safe(sections, ...substitutions) {
-			return substitutions.reduce((acc, item, index) => acc + Text.encode(item) + sections[index + 1], sections[0]);
+			return substitutions.reduce((acc, item, index) => {
+				return acc + Text.encode('' + item) + sections[index + 1];
+			}, sections[0]);
 		}
 		static unsafe(sections, ...substitutions) {
 			return substitutions.reduce((acc, item, index) => acc + Text.decode(item) + sections[index + 1], sections[0]);
@@ -6334,16 +6335,17 @@ window._main_polyfill_core = true;
 		if (!url) {
 			return {};
 		}
+		const params = url.split('&').reduce((acc, param) => {
+			const [key, value] = param.replaceAll('+', ' ').split('=');
+			if (isAllowedKey(key)) {
+				const keyFormat = getKeyFormat(key);
+				const formatter = getParser(keyFormat);
+				formatter(key, value, acc);
+			}
+			return acc;
+		}, Object.create(null));
 		return {
-			...url.split('&').reduce((acc, param) => {
-				const [key, value] = param.replaceAll('+', ' ').split('=');
-				if (isAllowedKey(key)) {
-					const keyFormat = getKeyFormat(key);
-					const formatter = getParser(keyFormat);
-					formatter(key, value, acc);
-				}
-				return acc;
-			}, Object.create(null))
+			...params
 		};
 	}
 	const urlExp = /^((\w+):)?(\/\/((\w+)?(:(\w+))?@)?([^/:?]+)(:(\d+))?)?(\/?([^#/?][^#?]*)?)?(\?([^#]+))?(#((?:[\w-?/:@.~!$&'()*+,;=]|%\w{2})*))?/;
@@ -6366,7 +6368,7 @@ window._main_polyfill_core = true;
 			const sourceParams = parseQuery(result[14]);
 			const preparedParams = prepareParams(sourceParams);
 			return {
-				useShort: /^\/\//.test(url),
+				useShort: String(url).startsWith('//'),
 				href: result[0] || '',
 				schema: result[2] || '',
 				host: result[8] || '',
@@ -6467,7 +6469,7 @@ window._main_polyfill_core = true;
 			return map.get(this).path;
 		}
 		setPath(path) {
-			if (!/^\//.test(path)) {
+			if (!String(path).startsWith('/')) {
 				map.get(this).path = `/${String(path)}`;
 				return this;
 			}
@@ -6574,38 +6576,41 @@ window._main_polyfill_core = true;
 			}
 			const local = email.slice(0, atPos);
 			const domain = email.slice(atPos + 1);
-			if (!Validation.LOCAL_ALLOWED_CHARS.test(local)) {
-				return false;
-			}
-			if (local.startsWith('.') || local.endsWith('.') || local.startsWith('-') || local.endsWith('-') || local.includes('..') || local.length > Validation.MAX_LOCAL_LENGTH) {
-				return false;
-			}
-			if (!Validation.DOMAIN_LABEL_CHARS.test(domain)) {
-				return false;
-			}
-			if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..')) {
-				return false;
-			}
-			const labels = domain.split('.');
-			if (labels.length < 2) {
-				return false;
-			}
-			const tld = labels[labels.length - 1];
-			if (tld.length < 2 || tld.length > 24) {
-				return false;
-			}
-			for (const label of labels) {
-				if (label.startsWith('-') || label.endsWith('-')) {
-					return false;
-				}
-				const startsWithLetterOrDigit = /^[\dA-Za-zЁА-яё]/.test(label);
-				const endsWithLetterOrDigit = /[\dA-Za-zЁА-яё]$/.test(label);
-				if (!startsWithLetterOrDigit || !endsWithLetterOrDigit) {
-					return false;
-				}
-			}
-			return true;
+			return isValidLocalPart(local) && isValidDomain(domain);
 		}
+	}
+	function isValidLocalPart(local) {
+		if (!Validation.LOCAL_ALLOWED_CHARS.test(local)) {
+			return false;
+		}
+		return !(local.startsWith('.') || local.endsWith('.') || local.startsWith('-') || local.endsWith('-') || local.includes('..') || local.length > Validation.MAX_LOCAL_LENGTH);
+	}
+	function isValidDomain(domain) {
+		if (!Validation.DOMAIN_LABEL_CHARS.test(domain)) {
+			return false;
+		}
+		if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..')) {
+			return false;
+		}
+		const labels = domain.split('.');
+		if (labels.length < 2) {
+			return false;
+		}
+		const tld = labels[labels.length - 1];
+		if (tld.length < 2 || tld.length > 24) {
+			return false;
+		}
+		for (const label of labels) {
+			if (label.startsWith('-') || label.endsWith('-')) {
+				return false;
+			}
+			const startsWithLetterOrDigit = /^[\dA-Za-zЁА-яё]/.test(label);
+			const endsWithLetterOrDigit = /[\dA-Za-zЁА-яё]$/.test(label);
+			if (!startsWithLetterOrDigit || !endsWithLetterOrDigit) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	class MemoryStorage {
@@ -6678,48 +6683,85 @@ window._main_polyfill_core = true;
 
 	class MemoryCache extends BaseCache {}
 
+	const DEFAULT_STACK_KEY = 'BX.Cache.Storage.LsStorage.stack';
+	function setEntry(stack, key, value) {
+		Object.defineProperty(stack, key, {
+			value,
+			writable: true,
+			enumerable: true,
+			configurable: true
+		});
+	}
 	class LsStorage {
-		stackKey = 'BX.Cache.Storage.LsStorage.stack';
+		stackKey = DEFAULT_STACK_KEY;
 		stack = null;
+		constructor(key) {
+			if (!Type.isNil(key)) {
+				if (!Type.isStringFilled(key)) {
+					throw new TypeError('LocalStorageCache: key must be a non-empty string');
+				}
+				this.stackKey = `${DEFAULT_STACK_KEY}.${key}`;
+			}
+		}
 		getStack() {
 			if (Type.isPlainObject(this.stack)) {
 				return this.stack;
 			}
-			const stack = localStorage.getItem(this.stackKey);
-			if (Type.isString(stack) && stack !== '') {
-				const parsedStack = JSON.parse(stack);
-				if (Type.isPlainObject(parsedStack)) {
-					this.stack = parsedStack;
-					return this.stack;
-				}
-			}
-			this.stack = {};
+			this.stack = this.#readSavedStack();
 			return this.stack;
 		}
-		saveStack() {
-			if (Type.isPlainObject(this.stack)) {
-				const preparedStack = JSON.stringify(this.stack);
-				localStorage.setItem(this.stackKey, preparedStack);
+		#readSavedStack() {
+			const stack = localStorage.getItem(this.stackKey);
+			if (Type.isString(stack) && stack !== '') {
+				try {
+					const parsedStack = JSON.parse(stack);
+					if (Type.isPlainObject(parsedStack)) {
+						return parsedStack;
+					}
+				} catch {
+				}
 			}
+			return {};
+		}
+		#writeSavedStack(stack) {
+			localStorage.setItem(this.stackKey, JSON.stringify(stack));
+		}
+		#syncStack(savedStack) {
+			if (!Type.isPlainObject(this.stack)) {
+				this.stack = {
+					...savedStack
+				};
+				return this.stack;
+			}
+			const stack = this.stack;
+			Object.keys(savedStack).forEach(key => {
+				if (!Object.hasOwn(stack, key)) {
+					setEntry(stack, key, savedStack[key]);
+				}
+			});
+			return stack;
 		}
 		get(key) {
 			const stack = this.getStack();
-			return stack[key];
+			return Object.hasOwn(stack, key) ? stack[key] : undefined;
 		}
 		set(key, value) {
-			const stack = this.getStack();
-			stack[key] = value;
-			this.saveStack();
+			const savedStack = this.#readSavedStack();
+			setEntry(savedStack, key, value);
+			setEntry(this.#syncStack(savedStack), key, value);
+			this.#writeSavedStack(savedStack);
 		}
 		delete(key) {
-			const stack = this.getStack();
-			if (key in stack) {
-				delete stack[key];
+			const savedStack = this.#readSavedStack();
+			delete this.#syncStack(savedStack)[key];
+			if (Object.hasOwn(savedStack, key)) {
+				delete savedStack[key];
+				this.#writeSavedStack(savedStack);
 			}
 		}
 		has(key) {
 			const stack = this.getStack();
-			return key in stack;
+			return Object.hasOwn(stack, key);
 		}
 		get size() {
 			const stack = this.getStack();
@@ -6736,7 +6778,11 @@ window._main_polyfill_core = true;
 	}
 
 	class LocalStorageCache extends BaseCache {
-		storage = new LsStorage();
+		storage;
+		constructor(key) {
+			super();
+			this.storage = new LsStorage(key);
+		}
 	}
 
 	class Cache {
@@ -7182,20 +7228,13 @@ window._main_polyfill_core = true;
 		}
 	}
 
-	const IS_WEAK_REF_SUPPORTED = typeof WeakRef !== 'undefined';
 	class WeakRefMap {
 		#refs = new Map();
-		#registry = null;
+		#registry;
 		constructor() {
-			if (IS_WEAK_REF_SUPPORTED) {
-				this.#registry = new FinalizationRegistry(this.#cleanupCallback.bind(this));
-			}
+			this.#registry = new FinalizationRegistry(this.#cleanupCallback.bind(this));
 		}
 		clear() {
-			if (!IS_WEAK_REF_SUPPORTED) {
-				this.#refs.clear();
-				return;
-			}
 			this.#refs.forEach(ref => {
 				const value = ref.deref();
 				if (!Type.isUndefined(value)) {
@@ -7205,9 +7244,6 @@ window._main_polyfill_core = true;
 			this.#refs.clear();
 		}
 		delete(key) {
-			if (!IS_WEAK_REF_SUPPORTED) {
-				return this.#refs.delete(key);
-			}
 			const value = this.get(key);
 			if (!Type.isUndefined(value)) {
 				this.#registry.unregister(value);
@@ -7215,22 +7251,12 @@ window._main_polyfill_core = true;
 			return this.#refs.delete(key);
 		}
 		get(key) {
-			if (!IS_WEAK_REF_SUPPORTED) {
-				return this.#refs.get(key);
-			}
 			return this.#refs.get(key)?.deref();
 		}
 		has(key) {
-			if (!IS_WEAK_REF_SUPPORTED) {
-				return this.#refs.has(key);
-			}
 			return !Type.isUndefined(this.#refs.get(key)?.deref());
 		}
 		set(key, value) {
-			if (!IS_WEAK_REF_SUPPORTED) {
-				this.#refs.set(key, value);
-				return this;
-			}
 			this.#refs.set(key, new WeakRef(value));
 			this.#registry.register(value, key, value);
 			return this;
@@ -7695,7 +7721,7 @@ window._main_polyfill_core = true;
 
 	const sensitiveParams = ['sessid', 'sessionid', 'access_token', 'refresh_token', 'token', 'tokens', 'auth', 'authtoken', 'bearer', 'jwt', 'sid', 'password', 'pwd', 'secret', 'signature', 'api_key', 'apikey', 'csrf'];
 	const nameSeparator = '(?:[_.\\-[\\]]|%5B|%5D)';
-	const queryPairPattern = /([?&])([^=&#]*)=([^&#]*)/g;
+	const queryPairPattern = /([&?])([^#&=]*)=([^#&]*)/g;
 	const sensitiveNamePattern = new RegExp(`(?:^|${nameSeparator})(?:${sensitiveParams.join('|')})(?:$|${nameSeparator})`, 'i');
 	function maskUrl(url) {
 		let masked = url;
@@ -7708,7 +7734,7 @@ window._main_polyfill_core = true;
 			}
 		} catch {
 		}
-		return masked.replace(queryPairPattern, (pair, delimiter, name) => {
+		return masked.replaceAll(queryPairPattern, (pair, delimiter, name) => {
 			return sensitiveNamePattern.test(name) ? `${delimiter}${name}=***` : pair;
 		});
 	}
@@ -7826,6 +7852,414 @@ window._main_polyfill_core = true;
 		}
 	}
 
+	function getAbortReason(signal) {
+		return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+	}
+
+	const confirmationTimeout = 1000;
+	const transferableResponseTypes = new Set(['json', 'text', 'blob']);
+	const transferableHeaderNames = ['content-type', 'content-language', 'content-length', 'etag', 'last-modified', 'x-bitrix-composite', 'x-process-assets'];
+	const relayedResponses = new WeakSet();
+	function isLocksApiAvailable() {
+		return !Type.isUndefined(globalThis.navigator?.locks) && Type.isFunction(globalThis.navigator.locks.request);
+	}
+	function isChannelApiAvailable() {
+		return Type.isFunction(globalThis.BroadcastChannel);
+	}
+	function isApplicable(options) {
+		return Type.isStringFilled(options.key) && transferableResponseTypes.has(options.responseType ?? 'json') && isLocksApiAvailable() && isChannelApiAvailable();
+	}
+	function snapshotHeaders(headers) {
+		if (Type.isNil(headers)) {
+			return [];
+		}
+		return transferableHeaderNames.reduce((pairs, name) => {
+			const value = headers.get(name);
+			if (!Type.isNull(value)) {
+				pairs.push([name, value]);
+			}
+			return pairs;
+		}, []);
+	}
+	function toSnapshot(response) {
+		return {
+			status: response.status,
+			ok: response.ok,
+			headers: snapshotHeaders(response.headers),
+			data: response.data
+		};
+	}
+	function fromSnapshot(snapshot) {
+		const headers = new Headers(snapshot.headers);
+		const raw = new Response(null, {
+			status: snapshot.status,
+			headers
+		});
+		relayedResponses.add(raw);
+		return {
+			status: snapshot.status,
+			ok: snapshot.ok,
+			headers,
+			data: snapshot.data,
+			raw,
+			retryCount: 0
+		};
+	}
+	function isRelayedResponse(response) {
+		return !Type.isNil(response.raw) && relayedResponses.has(response.raw);
+	}
+	function toMessage(error) {
+		if (error instanceof HttpError) {
+			return {
+				outcome: 'error',
+				errorKind: 'http',
+				message: error.message,
+				response: toSnapshot(error.response)
+			};
+		}
+		if (error instanceof TimeoutError) {
+			return {
+				outcome: 'error',
+				errorKind: 'timeout',
+				message: error.message
+			};
+		}
+		if (error instanceof NetworkError) {
+			return {
+				outcome: 'error',
+				errorKind: 'network',
+				message: error.message
+			};
+		}
+		if (error instanceof ParseError) {
+			return {
+				outcome: 'error',
+				errorKind: 'parse',
+				message: error.message
+			};
+		}
+		return {
+			outcome: 'leaderGone'
+		};
+	}
+	function parseMessage(raw) {
+		if (!Type.isPlainObject(raw)) {
+			return null;
+		}
+		const message = raw;
+		if (message.outcome === 'leaderGone') {
+			return {
+				outcome: 'leaderGone'
+			};
+		}
+		if (message.outcome === 'response') {
+			const snapshot = parseSnapshot(message);
+			return snapshot === null ? null : {
+				outcome: 'response',
+				...snapshot
+			};
+		}
+		if (message.outcome !== 'error' || !Type.isString(message.message)) {
+			return null;
+		}
+		if (message.errorKind === 'http') {
+			const response = parseSnapshot(message.response);
+			return response === null ? null : {
+				outcome: 'error',
+				errorKind: 'http',
+				message: message.message,
+				response
+			};
+		}
+		if (message.errorKind === 'network' || message.errorKind === 'timeout' || message.errorKind === 'parse') {
+			return {
+				outcome: 'error',
+				errorKind: message.errorKind,
+				message: message.message
+			};
+		}
+		return null;
+	}
+	function parseSnapshot(raw) {
+		if (!Type.isPlainObject(raw)) {
+			return null;
+		}
+		const snapshot = raw;
+		if (!Type.isNumber(snapshot.status) || snapshot.status < 200 || snapshot.status > 599) {
+			return null;
+		}
+		if (!Type.isBoolean(snapshot.ok) || !Type.isArray(snapshot.headers)) {
+			return null;
+		}
+		const headers = [];
+		for (const pair of snapshot.headers) {
+			if (!Type.isArray(pair) || pair.length !== 2 || !Type.isString(pair[0]) || !Type.isString(pair[1])) {
+				return null;
+			}
+			if (transferableHeaderNames.includes(pair[0].toLowerCase())) {
+				headers.push([pair[0], pair[1]]);
+			}
+		}
+		return {
+			status: snapshot.status,
+			ok: snapshot.ok,
+			headers,
+			data: snapshot.data
+		};
+	}
+	function rebuildError(message) {
+		if (message.errorKind === 'http') {
+			const response = fromSnapshot(message.response);
+			return new HttpError(response.status, response);
+		}
+		if (message.errorKind === 'timeout') {
+			return new TimeoutError({
+				cause: message.message
+			});
+		}
+		if (message.errorKind === 'network') {
+			return new NetworkError({
+				cause: message.message
+			});
+		}
+		return new ParseError({
+			cause: message.message
+		});
+	}
+	function createSettled() {
+		let settled = false;
+		return {
+			get value() {
+				return settled;
+			},
+			mark: () => {
+				settled = true;
+			}
+		};
+	}
+	function withCrossTabLock(options, execute, signal = null) {
+		if (!isApplicable(options)) {
+			return execute();
+		}
+		return runCoordinated(options.key, options.guardTimeout ?? 0, execute, signal);
+	}
+	async function runCoordinated(key, guardTimeout, execute, signal) {
+		const channel = new BroadcastChannel(key);
+		const delivered = new Delivery();
+		const settled = new AbortController();
+		const done = createSettled();
+		channel.onmessage = ({
+			data
+		}) => {
+			if (delivered.accept(data)) {
+				done.mark();
+				confirm(channel, data);
+			}
+		};
+		const guard = createGuard(key, guardTimeout, done);
+		const abort = createAbortWatch(signal, done);
+		try {
+			const outcome = await Promise.race([lead(key, channel, execute, settled.signal, done, guard.cancel), delivered.promise, guard.promise, abort.promise]);
+			return await outcome();
+		} finally {
+			settled.abort();
+			guard.cancel();
+			abort.cancel();
+			channel.close();
+		}
+	}
+	function lead(key, channel, execute, settled, done, stopGuard) {
+		return new Promise(resolve => {
+			globalThis.navigator.locks.request(key, {
+				signal: settled
+			}, async () => {
+				if (settled.aborted || done.value) {
+					return;
+				}
+				stopGuard();
+				await runAsLeader(key, channel, execute, resolve);
+			}).catch(() => {
+			});
+		});
+	}
+	async function runAsLeader(key, channel, execute, settle) {
+		let response;
+		try {
+			response = await execute();
+		} catch (error) {
+			const handover = await broadcast(key, channel, toMessage(error));
+			settle(() => Promise.reject(error));
+			await handover();
+			return;
+		}
+		const handover = await broadcast(key, channel, {
+			outcome: 'response',
+			...toSnapshot(response)
+		});
+		settle(() => Promise.resolve(response));
+		await handover();
+	}
+	async function broadcast(key, channel, message) {
+		if (message.outcome === 'leaderGone') {
+			channel.postMessage(message);
+			return () => Promise.resolve();
+		}
+		const waiting = await countWaiting(key);
+		if (Type.isNull(waiting)) {
+			channel.postMessage(message);
+			return nextTask;
+		}
+		const windowId = createWindowId();
+		const confirmed = waitForConfirmations(key, windowId, waiting);
+		channel.postMessage({
+			...message,
+			windowId
+		});
+		return () => confirmed;
+	}
+	async function countWaiting(key) {
+		const locks = globalThis.navigator.locks;
+		if (!Type.isFunction(locks.query)) {
+			return null;
+		}
+		try {
+			const {
+				pending = []
+			} = await locks.query();
+			return pending.filter(request => request.name === key).length;
+		} catch {
+			return null;
+		}
+	}
+	function waitForConfirmations(key, windowId, expected) {
+		if (expected === 0) {
+			return Promise.resolve();
+		}
+		return new Promise(resolve => {
+			const replies = new BroadcastChannel(key);
+			let received = 0;
+			let timer = 0;
+			const finish = () => {
+				globalThis.clearTimeout(timer);
+				replies.close();
+				resolve();
+			};
+			replies.onmessage = ({
+				data
+			}) => {
+				if (isConfirmationOf(data, windowId)) {
+					received += 1;
+					if (received >= expected) {
+						finish();
+					}
+				}
+			};
+			timer = globalThis.setTimeout(finish, confirmationTimeout);
+		});
+	}
+	function isConfirmationOf(raw, windowId) {
+		return Type.isPlainObject(raw) && raw.confirms === windowId;
+	}
+	function confirm(channel, raw) {
+		const windowId = raw.windowId;
+		if (Type.isStringFilled(windowId)) {
+			const confirmation = {
+				confirms: windowId
+			};
+			channel.postMessage(confirmation);
+		}
+	}
+	function createWindowId() {
+		return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+	}
+	function nextTask() {
+		return new Promise(resolve => {
+			globalThis.setTimeout(resolve, 0);
+		});
+	}
+	class Delivery {
+		promise;
+		#resolve = () => {};
+		#accepted = false;
+		constructor() {
+			this.promise = new Promise(resolve => {
+				this.#resolve = resolve;
+			});
+		}
+		accept(raw) {
+			const message = this.#accepted ? null : parseMessage(raw);
+			if (message === null) {
+				return false;
+			}
+			if (message.outcome === 'response') {
+				this.#accepted = true;
+				this.#resolve(() => Promise.resolve(fromSnapshot(message)));
+				return true;
+			}
+			if (message.outcome === 'error') {
+				const error = rebuildError(message);
+				this.#accepted = true;
+				this.#resolve(() => Promise.reject(error));
+				return true;
+			}
+			return false;
+		}
+	}
+	function createGuard(key, guardTimeout, done) {
+		if (!(guardTimeout > 0)) {
+			return {
+				promise: new Promise(() => {}),
+				cancel: () => {}
+			};
+		}
+		let timer = 0;
+		const promise = new Promise(resolve => {
+			timer = globalThis.setTimeout(() => {
+				const error = new TimeoutError({
+					timeout: guardTimeout,
+					cause: `Waiting for the cross-tab lock "${key}" timed out`
+				});
+				done.mark();
+				resolve(() => Promise.reject(error));
+			}, guardTimeout);
+		});
+		return {
+			promise,
+			cancel: () => globalThis.clearTimeout(timer)
+		};
+	}
+	function createAbortWatch(signal, done) {
+		if (Type.isNull(signal)) {
+			return {
+				promise: new Promise(() => {}),
+				cancel: () => {}
+			};
+		}
+		if (signal.aborted) {
+			const reason = getAbortReason(signal);
+			done.mark();
+			return {
+				promise: Promise.resolve(() => Promise.reject(reason)),
+				cancel: () => {}
+			};
+		}
+		let listener = () => {};
+		const promise = new Promise(resolve => {
+			listener = () => {
+				const reason = getAbortReason(signal);
+				done.mark();
+				resolve(() => Promise.reject(reason));
+			};
+			signal.addEventListener('abort', listener, {
+				once: true
+			});
+		});
+		return {
+			promise,
+			cancel: () => signal.removeEventListener('abort', listener)
+		};
+	}
+
 	const retryableStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
 	const defaultPolicy = {
 		retries: 0,
@@ -7920,9 +8354,6 @@ window._main_polyfill_core = true;
 		return Math.round(Math.random() * Math.min(exponential, policy.maxDelay));
 	}
 
-	function getAbortReason(signal) {
-		return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
-	}
 	function sleep(delay, signal = null) {
 		if (!Type.isNil(signal) && signal.aborted) {
 			return Promise.reject(getAbortReason(signal));
@@ -8067,6 +8498,43 @@ window._main_polyfill_core = true;
 	const settingsScriptType = 'extension/settings';
 	const inFlightAssets = new Map();
 	const loadedAssets = new Set();
+	const scriptOutcomes = new WeakMap();
+	const preparedScriptUrls = new WeakMap();
+	function recordPreparedScriptUrls(mutations) {
+		mutations.forEach(mutation => {
+			const script = mutation.target;
+			if (script instanceof HTMLScriptElement && Type.isStringFilled(mutation.oldValue) && !preparedScriptUrls.has(script)) {
+				preparedScriptUrls.set(script, toAbsoluteUrl(mutation.oldValue));
+			}
+		});
+	}
+	function toAbsoluteUrl(url) {
+		try {
+			return new URL(url, document.baseURI).toString();
+		} catch {
+			return url;
+		}
+	}
+	function getPreparedScriptUrl(script) {
+		return preparedScriptUrls.get(script) ?? script.src;
+	}
+	function recordScriptOutcome(event) {
+		if (event.isTrusted && event.target instanceof HTMLScriptElement) {
+			scriptOutcomes.set(event.target, {
+				state: event.type === 'load' ? 'loaded' : 'failed',
+				url: getPreparedScriptUrl(event.target)
+			});
+		}
+	}
+	if (typeof document !== 'undefined') {
+		document.addEventListener('load', recordScriptOutcome, true);
+		document.addEventListener('error', recordScriptOutcome, true);
+		new MutationObserver(recordPreparedScriptUrls).observe(document, {
+			subtree: true,
+			attributeFilter: ['src'],
+			attributeOldValue: true
+		});
+	}
 	function loadOnce(url, load) {
 		const pending = inFlightAssets.get(url);
 		if (!Type.isUndefined(pending)) {
@@ -8099,18 +8567,11 @@ window._main_polyfill_core = true;
 		});
 		return [...result];
 	}
-	function findAssetElement(selector, urlProperty, url) {
+	function findAssetElement(selector, urlProperty, url, isUsable = () => true) {
 		const found = [...document.querySelectorAll(selector)].find(element => {
-			return element[urlProperty] === url;
+			return element[urlProperty] === url && isUsable(element);
 		});
 		return found ?? null;
-	}
-	function toLegacyRegistryUrl(url) {
-		return url.replace(/^(?:https?:)?\/\/[^/]+/i, '').replace(/\?\d*$/, '');
-	}
-	function dropMinMarker(url) {
-		const minPosition = url.indexOf('.min');
-		return minPosition >= 0 ? url.slice(0, minPosition) + url.slice(minPosition + 4) : url;
 	}
 	const legacyRegistryGetters = {
 		css: 'getCSSList',
@@ -8130,8 +8591,8 @@ window._main_polyfill_core = true;
 		if (!Type.isArray(list)) {
 			return false;
 		}
-		const normalized = toLegacyRegistryUrl(url);
-		const normalizedMin = dropMinMarker(normalized);
+		const normalized = normalizeUrl(url);
+		const normalizedMin = normalizeMinUrl(normalized);
 		return list.includes(normalized) || normalized !== normalizedMin && list.includes(normalizedMin);
 	}
 	function registerLoadedAsset(url, assetType) {
@@ -8139,7 +8600,7 @@ window._main_polyfill_core = true;
 		const bx = window.BX;
 		const setList = bx?.[legacyRegistrySetters[assetType]];
 		if (Type.isFunction(setList)) {
-			setList.call(bx, [dropMinMarker(toLegacyRegistryUrl(url))]);
+			setList.call(bx, [normalizeMinUrl(normalizeUrl(url))]);
 		}
 	}
 	function assetLoadingFailure(url, assetType) {
@@ -8180,11 +8641,20 @@ window._main_polyfill_core = true;
 		return settlement;
 	}
 	function awaitForeignAssetElement(element, url, assetType) {
-		if (assetType === 'css' && element.sheet !== null) {
+		const isComplete = assetType === 'css' ? element.sheet !== null : scriptOutcomes.get(element)?.state === 'loaded';
+		if (isComplete) {
 			registerLoadedAsset(url, assetType);
 			return Promise.resolve();
 		}
 		return watchAssetElement(element, url, assetType, false);
+	}
+	function isUsableScriptElement(element) {
+		const script = element;
+		if (getPreparedScriptUrl(script) !== script.src) {
+			return false;
+		}
+		const outcome = scriptOutcomes.get(script);
+		return Type.isUndefined(outcome) || outcome.state === 'loaded';
 	}
 	function loadStyle(url) {
 		if (loadedAssets.has(url) || isInLegacyRegistry(url, 'css')) {
@@ -8203,7 +8673,7 @@ window._main_polyfill_core = true;
 		if (loadedAssets.has(url) || isInLegacyRegistry(url, 'js')) {
 			return Promise.resolve();
 		}
-		const existing = findAssetElement('script[src]', 'src', url);
+		const existing = findAssetElement('script[src]', 'src', url, isUsableScriptElement);
 		if (existing !== null) {
 			return awaitForeignAssetElement(existing, url, 'js');
 		}
@@ -8212,7 +8682,6 @@ window._main_polyfill_core = true;
 		script.async = false;
 		return awaitAssetElement(script, url, 'js');
 	}
-	const assetListCallPattern = /^BX\.set(JS|CSS)List\((\[[\s\S]*\])\);?$/;
 	function rebuildSettingsScript(source) {
 		const script = document.createElement('script');
 		script.type = settingsScriptType;
@@ -8224,62 +8693,70 @@ window._main_polyfill_core = true;
 		});
 		return script;
 	}
-	function parseAssetListCall(source) {
-		const match = assetListCallPattern.exec(source.textContent?.trim() ?? '');
-		if (match === null) {
+	function toLoadedAssetsOperation(node) {
+		if ([...node.childNodes].some(child => child.nodeType !== Node.TEXT_NODE)) {
 			return null;
 		}
-		let files;
-		try {
-			files = JSON.parse(match[2]);
-		} catch {
-			return null;
-		}
-		if (!Type.isArray(files) || files.some(file => !Type.isString(file))) {
-			return null;
-		}
-		return {
-			registry: match[1] === 'JS' ? 'setJSList' : 'setCSSList',
-			files: files
+		const lists = parseLoadedAssets(node.textContent ?? '');
+		return lists === null ? null : {
+			loadedAssets: lists
 		};
+	}
+	function toMessagesOperation(node) {
+		if ([...node.childNodes].some(child => child.nodeType !== Node.TEXT_NODE)) {
+			return null;
+		}
+		const messages = parseMessagesBlock(node.textContent ?? '');
+		return messages === null ? null : {
+			messages
+		};
+	}
+	function toSettingsOperation(node) {
+		if (node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() === '') {
+			return undefined;
+		}
+		if (!(node instanceof HTMLScriptElement)) {
+			return null;
+		}
+		if (node.getAttribute('type') === settingsScriptType) {
+			if ([...node.childNodes].some(child => child.nodeType !== Node.TEXT_NODE)) {
+				return null;
+			}
+			return {
+				insert: rebuildSettingsScript(node)
+			};
+		}
+		if (node.getAttribute('type') === REGISTERED_EXTENSIONS_TYPE) {
+			if ([...node.childNodes].some(child => child.nodeType !== Node.TEXT_NODE)) {
+				return null;
+			}
+			return {
+				registrations: parseRegisteredExtensions(node.textContent ?? '')
+			};
+		}
+		if (node.getAttribute('type') === MESSAGES_BLOCK_TYPE) {
+			return toMessagesOperation(node);
+		}
+		if (node.getAttribute('type') === LOADED_ASSETS_TYPE) {
+			return toLoadedAssetsOperation(node);
+		}
+		return null;
 	}
 	function parseSettingsString(item) {
 		const template = document.createElement('template');
 		template.innerHTML = item;
 		const operations = [];
 		for (const node of template.content.childNodes) {
-			if (node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() === '') {
+			const operation = toSettingsOperation(node);
+			if (operation === undefined) {
 				continue;
 			}
-			if (!(node instanceof HTMLScriptElement)) {
+			if (operation === null) {
 				return null;
 			}
-			if (node.getAttribute('type') === settingsScriptType) {
-				if ([...node.childNodes].some(child => child.nodeType !== Node.TEXT_NODE)) {
-					return null;
-				}
-				operations.push({
-					insert: rebuildSettingsScript(node)
-				});
-				continue;
-			}
-			if (node.hasAttribute('type')) {
-				return null;
-			}
-			const call = parseAssetListCall(node);
-			if (call === null) {
-				return null;
-			}
-			operations.push(call);
+			operations.push(operation);
 		}
 		return operations;
-	}
-	function applyAssetListCall(registry, files) {
-		const bx = window.BX;
-		const register = bx?.[registry];
-		if (Type.isFunction(register)) {
-			register.call(bx, files);
-		}
 	}
 	const settingsStringStates = new Map();
 	function insertSettingsStrings(strings) {
@@ -8302,12 +8779,16 @@ window._main_polyfill_core = true;
 					if ('insert' in operation) {
 						document.head.append(operation.insert);
 					}
+					if ('messages' in operation) {
+						applyMessages(operation.messages);
+					}
 				});
 				settingsStringStates.set(item, 'inserted');
 			}
 			pending.push({
 				item,
-				registryCalls: operations.filter(operation => 'registry' in operation)
+				loadedAssets: operations.filter(operation => 'loadedAssets' in operation).map(operation => operation.loadedAssets),
+				registrations: operations.filter(operation => 'registrations' in operation).map(operation => operation.registrations)
 			});
 		});
 		return pending;
@@ -8315,15 +8796,14 @@ window._main_polyfill_core = true;
 	function applySettingsRegistryCalls(pending) {
 		pending.forEach(({
 			item,
-			registryCalls
+			loadedAssets: loadedLists,
+			registrations
 		}) => {
 			if (settingsStringStates.get(item) === 'applied') {
 				return;
 			}
-			registryCalls.forEach(({
-				registry,
-				files
-			}) => applyAssetListCall(registry, files));
+			loadedLists.forEach(lists => applyLoadedAssets(lists));
+			registrations.forEach(namespaces => registerInActiveRuntime(namespaces));
 			settingsStringStates.set(item, 'applied');
 		});
 	}
@@ -8378,7 +8858,10 @@ window._main_polyfill_core = true;
 	const portalHeaderNames = [csrfHeaderName, bxAjaxHeaderName, siteIdHeaderName];
 
 	const defaultControllerEndpoint = '/bitrix/services/main/ajax.php';
-	const actionNamePattern = /^(?:[a-zA-Z0-9_.-]+:)?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+$/;
+	const actionNamePattern = /^(?:[\w.-]+:)?[\w-]+(?:\.[\w-]+)+$/;
+	const componentNamePattern = /^(?:[\w.-]+:)?[\w-]+(?:\.[\w-]+)*$/;
+	const componentActionNamePattern = /^[\w.-]+$/;
+	const componentModes = new Set(['ajax', 'class']);
 	function isValidAnalytics(analytics) {
 		const requiredFields = ['event', 'tool', 'category'];
 		const invalidRequired = requiredFields.find(field => !Type.isStringFilled(analytics[field]));
@@ -8434,17 +8917,87 @@ window._main_polyfill_core = true;
 		}
 		return parts.length > 0 ? parts.join('-') : null;
 	}
+	function assertActionName(name) {
+		if (!Type.isString(name) || !actionNamePattern.test(name)) {
+			throw new TypeError(`main.core HttpClient: invalid action name: "${String(name)}".`);
+		}
+	}
+	function buildComponentTarget(component, action, options) {
+		if (!Type.isString(component) || !componentNamePattern.test(component)) {
+			throw new TypeError(`main.core HttpClient: invalid component name: "${String(component)}".`);
+		}
+		if (!Type.isString(action) || !componentActionNamePattern.test(action)) {
+			throw new TypeError(`main.core HttpClient: invalid component action name: "${String(action)}".`);
+		}
+		const {
+			mode = 'ajax',
+			signedParameters,
+			method = 'POST',
+			json
+		} = options;
+		if (!componentModes.has(mode)) {
+			throw new TypeError(`main.core HttpClient: invalid component action mode: "${String(mode)}".`);
+		}
+		const query = {
+			c: component,
+			action,
+			mode
+		};
+		if (Type.isUndefined(signedParameters)) {
+			return {
+				query,
+				signedParameters: null
+			};
+		}
+		if (!Type.isString(signedParameters)) {
+			throw new TypeError('main.core HttpClient: {signedParameters} must be a string.');
+		}
+		if (method.toUpperCase() !== 'POST' || !Type.isUndefined(json)) {
+			throw new TypeError('main.core HttpClient: {signedParameters} travel in the POST form data' + ' and can be sent only with the POST method and without a json payload.');
+		}
+		return {
+			query,
+			signedParameters
+		};
+	}
+	function buildFormBody(target, options) {
+		const {
+			data
+		} = options;
+		const {
+			signedParameters
+		} = target;
+		if (signedParameters === null) {
+			return data;
+		}
+		if (data instanceof FormData) {
+			const copy = new FormData();
+			data.forEach((value, key) => copy.append(key, value));
+			copy.set('signedParameters', signedParameters);
+			return copy;
+		}
+		return {
+			...data,
+			signedParameters
+		};
+	}
 	function spentRetriesOf(error) {
 		return error instanceof HttpClientError ? error.retryCount : 0;
 	}
-	function carryOverSpentBudget(config, csrfRetry) {
-		if (csrfRetry === null) {
+	function carryOverSpentBudget(config, resend) {
+		if (resend === null) {
 			return;
 		}
 		const internal = config;
-		internal.startedAt = csrfRetry.startedAt;
-		if (csrfRetry.spentRetries > 0) {
-			internal.spentRetries = csrfRetry.spentRetries;
+		internal.startedAt = resend.startedAt;
+		if (resend.spentRetries > 0) {
+			internal.spentRetries = resend.spentRetries;
+		}
+	}
+	function leaveCrossTabLock(config, resend) {
+		if (resend?.ownRequest) {
+			config.crossTabLockKey = '';
+			config.skipCrossTabLock = true;
 		}
 	}
 	function extractCsrfRetryToken(envelope) {
@@ -8478,15 +9031,23 @@ window._main_polyfill_core = true;
 			this.#endpoint = new URL(config.controllerEndpoint ?? defaultControllerEndpoint, window.location.href).toString();
 			this.#sameOrigin = isSameOrigin(this.#endpoint);
 		}
-		run(name, options = {}) {
-			return this.#send(name, options, null);
+		async run(name, options = {}) {
+			assertActionName(name);
+			return this.#send({
+				query: {
+					action: name
+				},
+				signedParameters: null
+			}, options, null);
 		}
-		async #send(name, options, csrfRetry) {
-			if (!Type.isString(name) || !actionNamePattern.test(name)) {
-				throw new TypeError(`main.core HttpClient: invalid action name: "${String(name)}".`);
-			}
-			const startedAt = csrfRetry === null ? Date.now() : csrfRetry.startedAt;
-			const config = this.#buildRequestConfig(name, options, csrfRetry);
+		async runComponent(component, action, options = {}) {
+			const target = buildComponentTarget(component, action, options);
+			return this.#send(target, options, null);
+		}
+		async #send(target, options, resend) {
+			const startedAt = resend === null ? Date.now() : resend.startedAt;
+			const spentBefore = resend?.spentRetries ?? 0;
+			const config = this.#buildRequestConfig(target, options, resend);
 			let response;
 			try {
 				response = await this.#client.request(config);
@@ -8496,8 +9057,8 @@ window._main_polyfill_core = true;
 				if (errorResponse === null || errorEnvelope === null) {
 					throw error;
 				}
-				return this.#resolveEnvelope(errorEnvelope, errorResponse, name, options, csrfRetry, {
-					spentRetries: spentRetriesOf(error),
+				return this.#resolveEnvelope(errorEnvelope, errorResponse, target, options, resend, {
+					spentRetries: Math.max(spentRetriesOf(error), spentBefore),
 					startedAt
 				});
 			}
@@ -8508,22 +9069,32 @@ window._main_polyfill_core = true;
 					responseType: 'json'
 				}), response.retryCount);
 			}
-			return this.#resolveEnvelope(envelope, response, name, options, csrfRetry, {
-				spentRetries: response.retryCount,
+			return this.#resolveEnvelope(envelope, response, target, options, resend, {
+				spentRetries: Math.max(response.retryCount, spentBefore),
 				startedAt
 			});
 		}
-		async #resolveEnvelope(envelope, response, name, options, csrfRetry, spent) {
-			const csrfRetried = csrfRetry !== null;
+		async #resolveEnvelope(envelope, response, target, options, resend, spent) {
+			const csrfToken = resend?.csrfToken ?? null;
+			const ownRequest = resend?.ownRequest ?? false;
+			const csrfRetried = csrfToken !== null;
 			if (!csrfRetried && isSameOrigin(response.raw?.url)) {
 				const freshToken = extractCsrfRetryToken(envelope);
 				if (freshToken !== null) {
 					setCsrfToken(freshToken);
-					return this.#send(name, options, {
+					return this.#send(target, options, {
 						...spent,
-						token: freshToken
+						csrfToken: freshToken,
+						ownRequest
 					});
 				}
+			}
+			if (!ownRequest && this.#needsOwnRequest(envelope, response)) {
+				return this.#send(target, options, {
+					...spent,
+					csrfToken,
+					ownRequest: true
+				});
 			}
 			if (envelope.status !== 'success' || !response.ok) {
 				throw withRetryCount(new ControllerError({
@@ -8538,7 +9109,16 @@ window._main_polyfill_core = true;
 			}
 			return envelope;
 		}
-		#buildRequestConfig(name, options, csrfRetry) {
+		#needsOwnRequest(envelope, response) {
+			if (!this.#sameOrigin || !isRelayedResponse(response)) {
+				return false;
+			}
+			if (extractCsrfRetryToken(envelope) !== null) {
+				return true;
+			}
+			return envelope.status === 'success' && response.ok && Boolean(response.headers.get('X-Process-Assets'));
+		}
+		#buildRequestConfig(target, options, resend) {
 			const query = {
 				...options.query,
 				...buildAnalyticsParams(options)
@@ -8547,7 +9127,7 @@ window._main_polyfill_core = true;
 			if (navigation !== null) {
 				query.nav = navigation;
 			}
-			query.action = name;
+			Object.assign(query, target.query);
 			const headers = new Headers(options.headers);
 			if (this.#sameOrigin) {
 				const siteId = getSiteId();
@@ -8555,7 +9135,7 @@ window._main_polyfill_core = true;
 					headers.set(siteIdHeaderName, siteId);
 				}
 				headers.set(bxAjaxHeaderName, 'true');
-				const csrfToken = csrfRetry?.token ?? getCsrfToken();
+				const csrfToken = resend?.csrfToken ?? getCsrfToken();
 				if (csrfToken !== null) {
 					headers.set(csrfHeaderName, csrfToken);
 				}
@@ -8567,8 +9147,9 @@ window._main_polyfill_core = true;
 				headers,
 				redirect: 'error'
 			};
-			if (!Type.isUndefined(options.data)) {
-				config.body = options.data;
+			const body = buildFormBody(target, options);
+			if (!Type.isUndefined(body)) {
+				config.body = body;
 			}
 			if (!Type.isUndefined(options.json)) {
 				config.json = options.json;
@@ -8588,334 +9169,10 @@ window._main_polyfill_core = true;
 			if (!Type.isUndefined(options.crossTabLockTimeout)) {
 				config.crossTabLockTimeout = options.crossTabLockTimeout;
 			}
-			carryOverSpentBudget(config, csrfRetry);
+			leaveCrossTabLock(config, resend);
+			carryOverSpentBudget(config, resend);
 			return config;
 		}
-	}
-
-	const transferableResponseTypes = new Set(['json', 'text', 'blob']);
-	const transferableHeaderNames = ['content-type', 'content-language', 'content-length', 'etag', 'last-modified', 'x-bitrix-composite'];
-	function isLocksApiAvailable() {
-		return !Type.isUndefined(globalThis.navigator?.locks) && Type.isFunction(globalThis.navigator.locks.request);
-	}
-	function isChannelApiAvailable() {
-		return Type.isFunction(globalThis.BroadcastChannel);
-	}
-	function isApplicable(options) {
-		return Type.isStringFilled(options.key) && transferableResponseTypes.has(options.responseType ?? 'json') && isLocksApiAvailable() && isChannelApiAvailable();
-	}
-	function snapshotHeaders(headers) {
-		if (Type.isNil(headers)) {
-			return [];
-		}
-		return transferableHeaderNames.reduce((pairs, name) => {
-			const value = headers.get(name);
-			if (!Type.isNull(value)) {
-				pairs.push([name, value]);
-			}
-			return pairs;
-		}, []);
-	}
-	function toSnapshot(response) {
-		return {
-			status: response.status,
-			ok: response.ok,
-			headers: snapshotHeaders(response.headers),
-			data: response.data
-		};
-	}
-	function fromSnapshot(snapshot) {
-		const headers = new Headers(snapshot.headers);
-		const raw = new Response(null, {
-			status: snapshot.status,
-			headers
-		});
-		return {
-			status: snapshot.status,
-			ok: snapshot.ok,
-			headers,
-			data: snapshot.data,
-			raw,
-			retryCount: 0
-		};
-	}
-	function toMessage(error) {
-		if (error instanceof HttpError) {
-			return {
-				outcome: 'error',
-				errorKind: 'http',
-				message: error.message,
-				response: toSnapshot(error.response)
-			};
-		}
-		if (error instanceof TimeoutError) {
-			return {
-				outcome: 'error',
-				errorKind: 'timeout',
-				message: error.message
-			};
-		}
-		if (error instanceof NetworkError) {
-			return {
-				outcome: 'error',
-				errorKind: 'network',
-				message: error.message
-			};
-		}
-		if (error instanceof ParseError) {
-			return {
-				outcome: 'error',
-				errorKind: 'parse',
-				message: error.message
-			};
-		}
-		return {
-			outcome: 'leaderGone'
-		};
-	}
-	function parseMessage(raw) {
-		if (!Type.isPlainObject(raw)) {
-			return null;
-		}
-		const message = raw;
-		if (message.outcome === 'leaderGone') {
-			return {
-				outcome: 'leaderGone'
-			};
-		}
-		if (message.outcome === 'response') {
-			const snapshot = parseSnapshot(message);
-			return snapshot === null ? null : {
-				outcome: 'response',
-				...snapshot
-			};
-		}
-		if (message.outcome !== 'error' || !Type.isString(message.message)) {
-			return null;
-		}
-		if (message.errorKind === 'http') {
-			const response = parseSnapshot(message.response);
-			return response === null ? null : {
-				outcome: 'error',
-				errorKind: 'http',
-				message: message.message,
-				response
-			};
-		}
-		if (message.errorKind === 'network' || message.errorKind === 'timeout' || message.errorKind === 'parse') {
-			return {
-				outcome: 'error',
-				errorKind: message.errorKind,
-				message: message.message
-			};
-		}
-		return null;
-	}
-	function parseSnapshot(raw) {
-		if (!Type.isPlainObject(raw)) {
-			return null;
-		}
-		const snapshot = raw;
-		if (!Type.isNumber(snapshot.status) || snapshot.status < 200 || snapshot.status > 599) {
-			return null;
-		}
-		if (!Type.isBoolean(snapshot.ok) || !Type.isArray(snapshot.headers)) {
-			return null;
-		}
-		const headers = [];
-		for (const pair of snapshot.headers) {
-			if (!Type.isArray(pair) || pair.length !== 2 || !Type.isString(pair[0]) || !Type.isString(pair[1])) {
-				return null;
-			}
-			if (transferableHeaderNames.includes(pair[0].toLowerCase())) {
-				headers.push([pair[0], pair[1]]);
-			}
-		}
-		return {
-			status: snapshot.status,
-			ok: snapshot.ok,
-			headers,
-			data: snapshot.data
-		};
-	}
-	function rebuildError(message) {
-		if (message.errorKind === 'http') {
-			const response = fromSnapshot(message.response);
-			return new HttpError(response.status, response);
-		}
-		if (message.errorKind === 'timeout') {
-			return new TimeoutError({
-				cause: message.message
-			});
-		}
-		if (message.errorKind === 'network') {
-			return new NetworkError({
-				cause: message.message
-			});
-		}
-		return new ParseError({
-			cause: message.message
-		});
-	}
-	function createSettled() {
-		let settled = false;
-		return {
-			get value() {
-				return settled;
-			},
-			mark: () => {
-				settled = true;
-			}
-		};
-	}
-	function abortReason(signal) {
-		return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
-	}
-	function withCrossTabLock(options, execute, signal = null) {
-		if (!isApplicable(options)) {
-			return execute();
-		}
-		return runCoordinated(options.key, options.guardTimeout ?? 0, execute, signal);
-	}
-	async function runCoordinated(key, guardTimeout, execute, signal) {
-		const channel = new BroadcastChannel(key);
-		const delivered = new Delivery();
-		const settled = new AbortController();
-		const done = createSettled();
-		channel.onmessage = ({
-			data
-		}) => {
-			if (delivered.accept(data)) {
-				done.mark();
-			}
-		};
-		const guard = createGuard(key, guardTimeout, done);
-		const abort = createAbortWatch(signal, done);
-		try {
-			const outcome = await Promise.race([lead(key, channel, execute, settled.signal, done, guard.cancel), delivered.promise, guard.promise, abort.promise]);
-			return await outcome();
-		} finally {
-			settled.abort();
-			guard.cancel();
-			abort.cancel();
-			channel.close();
-		}
-	}
-	async function lead(key, channel, execute, settled, done, stopGuard) {
-		let outcome = null;
-		try {
-			await globalThis.navigator.locks.request(key, {
-				signal: settled
-			}, async () => {
-				if (settled.aborted || done.value) {
-					return;
-				}
-				stopGuard();
-				outcome = await runAsLeader(channel, execute);
-			});
-		} catch {
-		}
-		return outcome ?? new Promise(() => {});
-	}
-	async function runAsLeader(channel, execute) {
-		let response;
-		try {
-			response = await execute();
-		} catch (error) {
-			channel.postMessage(toMessage(error));
-			await settleBroadcast();
-			return () => Promise.reject(error);
-		}
-		channel.postMessage({
-			outcome: 'response',
-			...toSnapshot(response)
-		});
-		await settleBroadcast();
-		return () => Promise.resolve(response);
-	}
-	function settleBroadcast() {
-		return new Promise(resolve => {
-			globalThis.setTimeout(resolve, 0);
-		});
-	}
-	class Delivery {
-		promise;
-		#resolve = () => {};
-		constructor() {
-			this.promise = new Promise(resolve => {
-				this.#resolve = resolve;
-			});
-		}
-		accept(raw) {
-			const message = parseMessage(raw);
-			if (message === null) {
-				return false;
-			}
-			if (message.outcome === 'response') {
-				this.#resolve(() => Promise.resolve(fromSnapshot(message)));
-				return true;
-			}
-			if (message.outcome === 'error') {
-				const error = rebuildError(message);
-				this.#resolve(() => Promise.reject(error));
-				return true;
-			}
-			return false;
-		}
-	}
-	function createGuard(key, guardTimeout, done) {
-		if (!(guardTimeout > 0)) {
-			return {
-				promise: new Promise(() => {}),
-				cancel: () => {}
-			};
-		}
-		let timer = 0;
-		const promise = new Promise(resolve => {
-			timer = globalThis.setTimeout(() => {
-				const error = new TimeoutError({
-					timeout: guardTimeout,
-					cause: `Waiting for the cross-tab lock "${key}" timed out`
-				});
-				done.mark();
-				resolve(() => Promise.reject(error));
-			}, guardTimeout);
-		});
-		return {
-			promise,
-			cancel: () => globalThis.clearTimeout(timer)
-		};
-	}
-	function createAbortWatch(signal, done) {
-		if (Type.isNull(signal)) {
-			return {
-				promise: new Promise(() => {}),
-				cancel: () => {}
-			};
-		}
-		if (signal.aborted) {
-			const reason = abortReason(signal);
-			done.mark();
-			return {
-				promise: Promise.resolve(() => Promise.reject(reason)),
-				cancel: () => {}
-			};
-		}
-		let listener = () => {};
-		const promise = new Promise(resolve => {
-			listener = () => {
-				const reason = abortReason(signal);
-				done.mark();
-				resolve(() => Promise.reject(reason));
-			};
-			signal.addEventListener('abort', listener, {
-				once: true
-			});
-		});
-		return {
-			promise,
-			cancel: () => signal.removeEventListener('abort', listener)
-		};
 	}
 
 	class InterceptorChain {
@@ -9044,6 +9301,7 @@ window._main_polyfill_core = true;
 		};
 	}
 
+	const maxTimerDelay = 2 ** 31 - 1;
 	function createTimeoutSignal(timeout) {
 		if (Type.isFunction(AbortSignal.timeout)) {
 			return {
@@ -9121,6 +9379,23 @@ window._main_polyfill_core = true;
 		});
 		return result;
 	}
+	function getCrossTabGuardTimeout(config) {
+		if (!Type.isNil(config.crossTabLockTimeout)) {
+			return config.crossTabLockTimeout;
+		}
+		const timeout = config.timeout ?? 0;
+		if (timeout <= 0 || Type.isNil(config.retry)) {
+			return timeout;
+		}
+		const policy = normalizeRetryPolicy(config.retry);
+		const method = (config.method ?? 'GET').toUpperCase();
+		if (policy.retries <= 0 || !isRetryableMethod(method, policy)) {
+			return timeout;
+		}
+		const series = (policy.retries + 1) * timeout + policy.retries * policy.maxDelay;
+		const bound = policy.totalTimeout > 0 ? Math.min(series, policy.totalTimeout + timeout) : series;
+		return Math.min(bound, maxTimerDelay);
+	}
 	function dropInstanceIdempotent(config) {
 		const retry = config.retry;
 		if (!Type.isPlainObject(retry) || Type.isUndefined(retry.idempotent)) {
@@ -9158,8 +9433,8 @@ window._main_polyfill_core = true;
 		request(config) {
 			const response = this.#requestInterceptors.run(this.#mergeRequestConfig(config))
 			.then(finalConfig => withCrossTabLock({
-				key: finalConfig.crossTabLockKey,
-				guardTimeout: finalConfig.crossTabLockTimeout ?? finalConfig.timeout ?? 0,
+				key: finalConfig.skipCrossTabLock ? '' : finalConfig.crossTabLockKey,
+				guardTimeout: getCrossTabGuardTimeout(finalConfig),
 				responseType: finalConfig.responseType
 			}, () => this.#runRequest(finalConfig), finalConfig.signal ?? null));
 			return this.#responseInterceptors.run(response);
@@ -9216,6 +9491,13 @@ window._main_polyfill_core = true;
 		async actionRaw(name, options = {}) {
 			return this.#getActionRunner().run(name, options);
 		}
+		async componentAction(component, action, options = {}) {
+			const envelope = await this.#getActionRunner().runComponent(component, action, options);
+			return envelope.data;
+		}
+		async componentActionRaw(component, action, options = {}) {
+			return this.#getActionRunner().runComponent(component, action, options);
+		}
 		static get interceptors() {
 			return HttpClient.#getDefaultInstance().interceptors;
 		}
@@ -9245,6 +9527,12 @@ window._main_polyfill_core = true;
 		}
 		static actionRaw(name, options) {
 			return HttpClient.#getDefaultInstance().actionRaw(name, options);
+		}
+		static componentAction(component, action, options) {
+			return HttpClient.#getDefaultInstance().componentAction(component, action, options);
+		}
+		static componentActionRaw(component, action, options) {
+			return HttpClient.#getDefaultInstance().componentActionRaw(component, action, options);
 		}
 		static #getDefaultInstance() {
 			HttpClient.#defaultInstance ??= new HttpClient();
@@ -9576,16 +9864,16 @@ window._main_polyfill_core = true;
 	const create = Dom.create;
 	const isShown = Dom.isShown;
 	const addClass = function addClass() {
-		Dom.addClass(...Runtime.merge([], Array.from(arguments), [getElement(arguments[0])]));
+		Dom.addClass(...Runtime.merge([], [...arguments], [getElement(arguments[0])]));
 	};
 	const removeClass = function removeClass() {
-		Dom.removeClass(...Runtime.merge(Array.from(arguments), [getElement(arguments[0])]));
+		Dom.removeClass(...Runtime.merge([...arguments], [getElement(arguments[0])]));
 	};
 	const hasClass = function hasClass() {
-		return Dom.hasClass(...Runtime.merge(Array.from(arguments), [getElement(arguments[0])]));
+		return Dom.hasClass(...Runtime.merge([...arguments], [getElement(arguments[0])]));
 	};
 	const toggleClass = function toggleClass() {
-		Dom.toggleClass(...Runtime.merge(Array.from(arguments), [getElement(arguments[0])]));
+		Dom.toggleClass(...Runtime.merge([...arguments], [getElement(arguments[0])]));
 	};
 	const cleanNode = (element, removeElement = false) => {
 		const currentElement = getElement(element);
@@ -9638,7 +9926,7 @@ window._main_polyfill_core = true;
 		isMapKey: Type.isObject,
 		stringToInt: value => {
 			const parsed = parseInt(value);
-			return !Number.isNaN(parsed) ? parsed : 0;
+			return Number.isNaN(parsed) ? 0 : parsed;
 		}
 	};
 	const browser = {
@@ -9668,7 +9956,6 @@ window._main_polyfill_core = true;
 		isPropertySupported: Browser.isPropertySupported,
 		addGlobalFeatures: Browser.addGlobalFeatures
 	};
-	const ajax = window.BX ? window.BX.ajax : () => {};
 	function GetWindowScrollSize(doc = document) {
 		return {
 			scrollWidth: doc.documentElement.scrollWidth,
@@ -9723,7 +10010,7 @@ window._main_polyfill_core = true;
 		const w = element.offsetWidth;
 		const h = element.offsetHeight;
 		let first = true;
-		for (; element != null; element = element.offsetParent) {
+		for (; element !== null && element !== undefined; element = element.offsetParent) {
 			if (!first && relative && window.BX.is_relative(element)) {
 				break;
 			}
@@ -9748,7 +10035,7 @@ window._main_polyfill_core = true;
 			eventObject = EventEmitter.GLOBAL_TARGET;
 		}
 		if (!Type.isObject(eventObject)) {
-			console.error('The "eventObject" argument must be an object. Received type ' + typeof eventObject + '.');
+			console.error(`The "eventObject" argument must be an object. Received type ${typeof eventObject}.`);
 			return;
 		}
 		if (!Type.isStringFilled(eventName)) {
@@ -9756,7 +10043,7 @@ window._main_polyfill_core = true;
 			return;
 		}
 		if (!Type.isFunction(eventHandler)) {
-			console.error('The "eventHandler" argument must be a function. Received type ' + typeof eventHandler + '.');
+			console.error(`The "eventHandler" argument must be a function. Received type ${typeof eventHandler}.`);
 			return;
 		}
 		eventName = eventName.toLowerCase();
@@ -9794,7 +10081,7 @@ window._main_polyfill_core = true;
 			eventObject = EventEmitter.GLOBAL_TARGET;
 		}
 		if (!Type.isFunction(eventHandler)) {
-			console.error('The "eventHandler" argument must be a function. Received type ' + typeof eventHandler + '.');
+			console.error(`The "eventHandler" argument must be a function. Received type ${typeof eventHandler}.`);
 			return;
 		}
 		if (eventObject === window) {
@@ -9836,9 +10123,9 @@ window._main_polyfill_core = true;
 		}
 	}
 	function extend(child, parent) {
-		const f = function () {};
-		f.prototype = parent.prototype;
-		child.prototype = new f();
+		const Surrogate = function () {};
+		Surrogate.prototype = parent.prototype;
+		child.prototype = new Surrogate();
 		child.prototype.constructor = child;
 		child.superclass = parent.prototype;
 		child.prototype.superclass = parent.prototype;
@@ -9865,17 +10152,17 @@ window._main_polyfill_core = true;
 				if (typeof element === 'undefined' || element == null) {
 					continue;
 				}
-				if (Object.prototype.hasOwnProperty.call(element, k)) {
+				if (Object.prototype.hasOwnProperty.call(element, k) && isMergeableKey(k)) {
 					if (typeof element[k] === 'undefined' || element[k] == null) {
 						continue;
 					}
-					if (typeof element[k] === 'object' && !BX$1.type.isDomNode(element[k]) && typeof element[k].isUIWidget === 'undefined') {
+					if (typeof element[k] === 'object' && !BX$2.type.isDomNode(element[k]) && typeof element[k].isUIWidget === 'undefined') {
 						const isArray = 'length' in element[k];
 						if (typeof result[k] !== 'object') {
 							result[k] = isArray ? [] : {};
 						}
 						if (isArray) {
-							BX$1.util.array_merge(result[k], element[k]);
+							BX$2.util.array_merge(result[k], element[k]);
 						} else {
 							merge(result[k], element[k]);
 						}
@@ -9894,13 +10181,13 @@ window._main_polyfill_core = true;
 		const result = arg.shift();
 		for (const element of arg) {
 			for (const k in element) {
-				if (typeof element === 'undefined' || element == null || !Object.prototype.hasOwnProperty.call(element, k)) {
+				if (typeof element === 'undefined' || element == null || !Object.prototype.hasOwnProperty.call(element, k) || !isMergeableKey(k)) {
 					continue;
 				}
-				if (BX$1.type.isPlainObject(element[k]) && BX$1.type.isPlainObject(result[k])) {
+				if (BX$2.type.isPlainObject(element[k]) && BX$2.type.isPlainObject(result[k])) {
 					mergeEx(result[k], element[k]);
 				} else {
-					result[k] = BX$1.type.isPlainObject(element[k]) ? BX$1.clone(element[k]) : element[k];
+					result[k] = BX$2.type.isPlainObject(element[k]) ? BX$2.clone(element[k]) : element[k];
 				}
 			}
 		}
@@ -9912,23 +10199,23 @@ window._main_polyfill_core = true;
 			return object && Object.prototype.hasOwnProperty.call(object, key) ? object[key] : defaultValue;
 		},
 		getObject(object, key, defaultValue) {
-			return object && BX$1.type.isPlainObject(object[key]) ? object[key] : defaultValue;
+			return object && BX$2.type.isPlainObject(object[key]) ? object[key] : defaultValue;
 		},
 		getElementNode(object, key, defaultValue) {
-			return object && BX$1.type.isElementNode(object[key]) ? object[key] : defaultValue;
+			return object && BX$2.type.isElementNode(object[key]) ? object[key] : defaultValue;
 		},
 		getArray(object, key, defaultValue) {
-			return object && BX$1.type.isArray(object[key]) ? object[key] : defaultValue;
+			return object && BX$2.type.isArray(object[key]) ? object[key] : defaultValue;
 		},
 		getFunction(object, key, defaultValue) {
-			return object && BX$1.type.isFunction(object[key]) ? object[key] : defaultValue;
+			return object && BX$2.type.isFunction(object[key]) ? object[key] : defaultValue;
 		},
 		getNumber(object, key, defaultValue) {
 			if (!(object && Object.prototype.hasOwnProperty.call(object, key))) {
 				return defaultValue;
 			}
 			let value = object[key];
-			if (BX$1.type.isNumber(value)) {
+			if (BX$2.type.isNumber(value)) {
 				return value;
 			}
 			value = parseFloat(value);
@@ -9939,7 +10226,7 @@ window._main_polyfill_core = true;
 				return defaultValue;
 			}
 			let value = object[key];
-			if (BX$1.type.isNumber(value)) {
+			if (BX$2.type.isNumber(value)) {
 				return value;
 			}
 			value = parseInt(value);
@@ -9950,17 +10237,17 @@ window._main_polyfill_core = true;
 				return defaultValue;
 			}
 			const value = object[key];
-			return BX$1.type.isBoolean(value) ? value : BX$1.type.isString(value) ? value.toLowerCase() === 'true' : Boolean(value);
+			return BX$2.type.isBoolean(value) ? value : BX$2.type.isString(value) ? value.toLowerCase() === 'true' : Boolean(value);
 		},
 		getString(object, key, defaultValue) {
 			if (!(object && Object.prototype.hasOwnProperty.call(object, key))) {
 				return defaultValue;
 			}
 			const value = object[key];
-			return BX$1.type.isString(value) ? value : value ? value.toString() : '';
+			return BX$2.type.isString(value) ? value : value ? value.toString() : '';
 		},
 		extractDate(datetime) {
-			if (!BX$1.type.isDate(datetime)) {
+			if (!BX$2.type.isDate(datetime)) {
 				datetime = new Date();
 			}
 			datetime.setHours(0);
@@ -9974,26 +10261,26 @@ window._main_polyfill_core = true;
 	const proxyList = new WeakMap();
 	const deferList = new WeakMap();
 	const garbageCollectors = [];
-	BX$1.proxy_context = null;
+	BX$2.proxy_context = null;
 	function delegate(func, thisObject) {
 		if (!func || !thisObject) {
 			return func;
 		}
 		return function () {
-			const cur = BX$1.proxy_context;
-			BX$1.proxy_context = this;
+			const cur = BX$2.proxy_context;
+			BX$2.proxy_context = this;
 			const res = func.apply(thisObject, arguments);
-			BX$1.proxy_context = cur;
+			BX$2.proxy_context = cur;
 			return res;
 		};
 	}
 	function delegateLater(func_name, thisObject, contextObject) {
 		return function () {
 			if (thisObject[func_name]) {
-				const cur = BX$1.proxy_context;
-				BX$1.proxy_context = this;
+				const cur = BX$2.proxy_context;
+				BX$2.proxy_context = this;
 				const res = thisObject[func_name].apply(contextObject || thisObject, arguments);
-				BX$1.proxy_context = cur;
+				BX$2.proxy_context = cur;
 				return res;
 			}
 			return null;
@@ -10017,7 +10304,7 @@ window._main_polyfill_core = true;
 		return getObjectDelegate(func, thisObject, deferList, defer);
 	}
 	function getObjectDelegate(func, thisObject, collection, decorator) {
-		if (!BX$1.type.isFunction(func) || !BX$1.type.isMapKey(thisObject)) {
+		if (!BX$2.type.isFunction(func) || !BX$2.type.isMapKey(thisObject)) {
 			return func;
 		}
 		let objectDelegates = collection.get(thisObject);
@@ -10034,14 +10321,14 @@ window._main_polyfill_core = true;
 	}
 	function once(el, evname, func) {
 		const fn = function () {
-			BX$1.unbind(el, evname, fn);
+			BX$2.unbind(el, evname, fn);
 			func.apply(this, arguments);
 		};
 		return fn;
 	}
 	function bindDelegate(elem, eventName, isTarget, handler) {
 		const h = delegateEvent(isTarget, handler);
-		BX$1.bind(elem, eventName, h);
+		BX$2.bind(elem, eventName, h);
 		return h;
 	}
 	function delegateEvent(isTarget, handler) {
@@ -10080,9 +10367,9 @@ window._main_polyfill_core = true;
 
 	function setOpacity(element, opacity) {
 		let opacityValue = Number.parseFloat(opacity);
-		if (!isNaN(opacityValue) && BX$1.type.isDomNode(element)) {
+		if (!isNaN(opacityValue) && BX$2.type.isDomNode(element)) {
 			opacityValue = opacityValue < 1 ? opacityValue : opacityValue / 100;
-			BX$1.style(element, 'opacity', opacityValue);
+			BX$2.style(element, 'opacity', opacityValue);
 		}
 	}
 	function show(ob, displayType) {
@@ -10097,7 +10384,7 @@ window._main_polyfill_core = true;
 		ob.style.display = 'none';
 	}
 	function toggle(ob, values) {
-		if (!values && BX$1.type.isElementNode(ob)) {
+		if (!values && BX$2.type.isElementNode(ob)) {
 			let bShow = true;
 			if (ob.BXDISPLAY) {
 				bShow = !_checkDisplay(ob);
@@ -10105,11 +10392,11 @@ window._main_polyfill_core = true;
 				bShow = ob.style.display == 'none';
 			}
 			if (bShow) {
-				BX$1.show(ob);
+				BX$2.show(ob);
 			} else {
-				BX$1.hide(ob);
+				BX$2.hide(ob);
 			}
-		} else if (BX$1.type.isArray(values)) {
+		} else if (BX$2.type.isArray(values)) {
 			let i;
 			let len;
 			for (i = 0, len = values.length; i < len; i++) {
@@ -10128,7 +10415,7 @@ window._main_polyfill_core = true;
 		if (typeof displayType != 'undefined') {
 			ob.BXDISPLAY = displayType;
 		}
-		const d = ob.style.display || BX$1.style(ob, 'display');
+		const d = ob.style.display || BX$2.style(ob, 'display');
 		if (d != 'none') {
 			ob.BXDISPLAY = ob.BXDISPLAY || d;
 			return true;
@@ -10138,7 +10425,7 @@ window._main_polyfill_core = true;
 	}
 	function GetDocElement(pDoc) {
 		pDoc = pDoc || document;
-		return BX$1.browser.IsDoctype(pDoc) ? pDoc.documentElement : pDoc.body;
+		return BX$2.browser.IsDoctype(pDoc) ? pDoc.documentElement : pDoc.body;
 	}
 	function scrollTop(node, val) {
 		if (typeof val != 'undefined') {
@@ -10149,7 +10436,7 @@ window._main_polyfill_core = true;
 			return undefined;
 		}
 		if (node == window) {
-			return BX$1.GetWindowScrollPos().scrollTop;
+			return BX$2.GetWindowScrollPos().scrollTop;
 		}
 		return node.scrollTop;
 	}
@@ -10162,7 +10449,7 @@ window._main_polyfill_core = true;
 			return undefined;
 		}
 		if (node == window) {
-			return BX$1.GetWindowScrollPos().scrollLeft;
+			return BX$2.GetWindowScrollPos().scrollLeft;
 		}
 		return node.scrollLeft;
 	}
@@ -10175,36 +10462,36 @@ window._main_polyfill_core = true;
 		ob.style.width = '10px';
 	}
 	function is_relative(el) {
-		const p = BX$1.style(el, 'position');
+		const p = BX$2.style(el, 'position');
 		return p == 'relative' || p == 'absolute';
 	}
 	function is_float(el) {
-		const p = BX$1.style(el, 'float');
+		const p = BX$2.style(el, 'float');
 		return p == 'right' || p == 'left';
 	}
 	function is_fixed(el) {
-		const p = BX$1.style(el, 'position');
+		const p = BX$2.style(el, 'position');
 		return p == 'fixed';
 	}
 	function width(node, val) {
 		if (typeof val != 'undefined') {
-			BX$1.style(node, 'width', `${Number.parseInt(val)}px`);
+			BX$2.style(node, 'width', `${Number.parseInt(val)}px`);
 			return undefined;
 		}
 		if (node == window) {
 			return window.innerWidth;
 		}
-		return BX$1.pos(node).width;
+		return BX$2.pos(node).width;
 	}
 	function height(node, val) {
 		if (typeof val != 'undefined') {
-			BX$1.style(node, 'height', `${Number.parseInt(val)}px`);
+			BX$2.style(node, 'height', `${Number.parseInt(val)}px`);
 			return undefined;
 		}
 		if (node == window) {
 			return window.innerHeight;
 		}
-		return BX$1.pos(node).height;
+		return BX$2.pos(node).height;
 	}
 	function align(pos, w, h, type) {
 		if (type) {
@@ -10213,14 +10500,14 @@ window._main_polyfill_core = true;
 			type = '';
 		}
 		let pDoc = document;
-		if (BX$1.type.isElementNode(pos)) {
+		if (BX$2.type.isElementNode(pos)) {
 			pDoc = pos.ownerDocument;
-			pos = BX$1.pos(pos);
+			pos = BX$2.pos(pos);
 		}
 		let x = pos.left;
 		let y = pos.bottom;
-		const scroll = BX$1.GetWindowScrollPos(pDoc);
-		const size = BX$1.GetWindowInnerSize(pDoc);
+		const scroll = BX$2.GetWindowScrollPos(pDoc);
+		const size = BX$2.GetWindowInnerSize(pDoc);
 		if (size.innerWidth + scroll.scrollLeft - (pos.left + w) < 0) {
 			if (pos.right - w >= 0) {
 				x = pos.right - w;
@@ -10245,15 +10532,15 @@ window._main_polyfill_core = true;
 		if (obNode.scrollIntoView) {
 			obNode.scrollIntoView(true);
 		} else {
-			const arNodePos = BX$1.pos(obNode);
+			const arNodePos = BX$2.pos(obNode);
 			window.scrollTo(arNodePos.left, arNodePos.top);
 		}
 	}
 	function styleIEPropertyName(name) {
 		if (name == 'float') {
-			name = BX$1.browser.IsIE() ? 'styleFloat' : 'cssFloat';
+			name = 'cssFloat';
 		} else {
-			const res = BX$1.browser.isPropertySupported(name);
+			const res = BX$2.browser.isPropertySupported(name);
 			if (res) {
 				name = res;
 			} else {
@@ -10278,7 +10565,7 @@ window._main_polyfill_core = true;
 	}
 	function hoverEvents(el) {
 		if (el) {
-			return BX$1.adjust(el, {
+			return BX$2.adjust(el, {
 				events: hoverEvents()
 			});
 		}
@@ -10288,16 +10575,16 @@ window._main_polyfill_core = true;
 		};
 	}
 	function hoverEventsHover() {
-		BX$1.addClass(this, 'bx-hover');
+		BX$2.addClass(this, 'bx-hover');
 		this.BXHOVER = true;
 	}
 	function hoverEventsHout() {
-		BX$1.removeClass(this, 'bx-hover');
+		BX$2.removeClass(this, 'bx-hover');
 		this.BXHOVER = false;
 	}
 	function focusEvents(el) {
 		if (el) {
-			return BX$1.adjust(el, {
+			return BX$2.adjust(el, {
 				events: focusEvents()
 			});
 		}
@@ -10307,15 +10594,15 @@ window._main_polyfill_core = true;
 		};
 	}
 	function focusEventsFocus() {
-		BX$1.addClass(this, 'bx-focus');
+		BX$2.addClass(this, 'bx-focus');
 		this.BXFOCUS = true;
 	}
 	function focusEventsBlur() {
-		BX$1.removeClass(this, 'bx-focus');
+		BX$2.removeClass(this, 'bx-focus');
 		this.BXFOCUS = false;
 	}
 	function setUnselectable(node) {
-		BX$1.style(node, {
+		BX$2.style(node, {
 			userSelect: 'none',
 			MozUserSelect: 'none',
 			WebkitUserSelect: 'none',
@@ -10324,7 +10611,7 @@ window._main_polyfill_core = true;
 		node.setAttribute('unSelectable', 'on');
 	}
 	function setSelectable(node) {
-		BX$1.style(node, {
+		BX$2.style(node, {
 			userSelect: null,
 			MozUserSelect: null,
 			WebkitUserSelect: null,
@@ -10363,9 +10650,9 @@ window._main_polyfill_core = true;
 	let lastWait = [];
 	function showWait(node, msg) {
 		node = resolve(node) || document.body || document.documentElement;
-		msg = msg || BX$1.message('JS_CORE_LOADING');
+		msg = msg || BX$2.message('JS_CORE_LOADING');
 		const container_id = node.id || Math.random();
-		const obMsg = node.bxmsg = document.body.appendChild(BX$1.create('DIV', {
+		const obMsg = node.bxmsg = document.body.appendChild(BX$2.create('DIV', {
 			props: {
 				id: `wait_${container_id}`
 			},
@@ -10381,8 +10668,8 @@ window._main_polyfill_core = true;
 			},
 			text: msg
 		}));
-		BX$1.ZIndexManager.register(obMsg);
-		BX$1.ZIndexManager.bringToFront(obMsg);
+		BX$2.ZIndexManager.register(obMsg);
+		BX$2.ZIndexManager.bringToFront(obMsg);
 		setTimeout(delegate(_adjustWait, node), 10);
 		lastWait[lastWait.length] = obMsg;
 		return obMsg;
@@ -10391,7 +10678,7 @@ window._main_polyfill_core = true;
 		if (node && !obMsg) {
 			obMsg = node.bxmsg;
 		}
-		if (node && !obMsg && BX$1.hasClass(node, 'bx-core-waitwindow')) {
+		if (node && !obMsg && BX$2.hasClass(node, 'bx-core-waitwindow')) {
 			obMsg = node;
 		}
 		if (node && !obMsg) {
@@ -10407,25 +10694,25 @@ window._main_polyfill_core = true;
 					break;
 				}
 			}
-			BX$1.ZIndexManager.unregister(obMsg);
+			BX$2.ZIndexManager.unregister(obMsg);
 			obMsg.parentNode.removeChild(obMsg);
 			if (node) {
 				node.bxmsg = null;
 			}
-			BX$1.cleanNode(obMsg, true);
+			BX$2.cleanNode(obMsg, true);
 		}
 	}
 	function _adjustWait() {
 		if (!this.bxmsg) {
 			return;
 		}
-		const arContainerPos = BX$1.pos(this);
+		const arContainerPos = BX$2.pos(this);
 		let div_top = arContainerPos.top;
-		if (div_top < BX$1.GetDocElement().scrollTop) {
-			div_top = BX$1.GetDocElement().scrollTop + 5;
+		if (div_top < BX$2.GetDocElement().scrollTop) {
+			div_top = BX$2.GetDocElement().scrollTop + 5;
 		}
 		this.bxmsg.style.top = `${div_top + 5}px`;
-		if (this == BX$1.GetDocElement()) {
+		if (this == BX$2.GetDocElement()) {
 			this.bxmsg.style.right = '5px';
 		} else {
 			this.bxmsg.style.left = `${arContainerPos.right - this.bxmsg.offsetWidth - 5}px`;
@@ -10434,14 +10721,14 @@ window._main_polyfill_core = true;
 
 	function isAmPmMode(returnConst) {
 		if (returnConst === true) {
-			return BX$1.message.AMPM_MODE;
+			return BX$2.message.AMPM_MODE;
 		}
-		return BX$1.message.AMPM_MODE !== false;
+		return BX$2.message.AMPM_MODE !== false;
 	}
 	function formatDate(date, format) {
 		date = date || new Date();
 		const bTime = date.getHours() || date.getMinutes() || date.getSeconds();
-		const str = format ? format : bTime ? BX$1.message('FORMAT_DATETIME') : BX$1.message('FORMAT_DATE');
+		const str = format ? format : bTime ? BX$2.message('FORMAT_DATETIME') : BX$2.message('FORMAT_DATE');
 		return str.replace(/YYYY/ig, date.getFullYear()).replace(/MMMM/ig, util.str_pad_left((date.getMonth() + 1).toString(), 2, '0')).replace(/MM/ig, util.str_pad_left((date.getMonth() + 1).toString(), 2, '0')).replace(/DD/ig, util.str_pad_left(date.getDate().toString(), 2, '0')).replace(/HH/ig, util.str_pad_left(date.getHours().toString(), 2, '0')).replace(/MI/ig, util.str_pad_left(date.getMinutes().toString(), 2, '0')).replace(/SS/ig, util.str_pad_left(date.getSeconds().toString(), 2, '0'));
 	}
 	function formatName(user, template, login) {
@@ -10480,25 +10767,25 @@ window._main_polyfill_core = true;
 		const q = month.toUpperCase();
 		let i;
 		for (i = 1; i <= 12; i++) {
-			if (q == BX$1.message(`MON_${i}`).toUpperCase() || q == BX$1.message(`MONTH_${i}`).toUpperCase() || q == wordMonthCut[i - 1].toUpperCase() || q == wordMonth[i - 1].toUpperCase()) {
+			if (q == BX$2.message(`MON_${i}`).toUpperCase() || q == BX$2.message(`MONTH_${i}`).toUpperCase() || q == wordMonthCut[i - 1].toUpperCase() || q == wordMonth[i - 1].toUpperCase()) {
 				return i;
 			}
 		}
 		return month;
 	}
 	function parseDate(str, bUTC, dateFormat, formatDatetime) {
-		if (BX$1.type.isNotEmptyString(str)) {
+		if (BX$2.type.isNotEmptyString(str)) {
 			if (!dateFormat) {
-				dateFormat = BX$1.message('FORMAT_DATE');
+				dateFormat = BX$2.message('FORMAT_DATE');
 			}
 			if (!formatDatetime) {
-				formatDatetime = BX$1.message('FORMAT_DATETIME');
+				formatDatetime = BX$2.message('FORMAT_DATETIME');
 			}
 			let i;
 			let cnt;
 			let regMonths = '';
 			for (i = 1; i <= 12; i++) {
-				regMonths = `${regMonths}|${BX$1.message(`MON_${i}`)}`;
+				regMonths = `${regMonths}|${BX$2.message(`MON_${i}`)}`;
 			}
 			const expr = new RegExp(`([0-9]+|[a-z]+${regMonths})`, 'ig');
 			const aDate = str.match(expr);
@@ -10579,10 +10866,10 @@ window._main_polyfill_core = true;
 		return null;
 	}
 
-	BX$1.CHint = function (params) {
-		if (BX$1.CHint.cssLoaded === false) {
+	BX$2.CHint = function (params) {
+		if (BX$2.CHint.cssLoaded === false) {
 			load(['/bitrix/js/main/core/css/core_hint.css']);
-			BX$1.CHint.cssLoaded = true;
+			BX$2.CHint.cssLoaded = true;
 		}
 		this.PARENT = resolve(params.parent);
 		this.HINT = params.hint;
@@ -10606,23 +10893,23 @@ window._main_polyfill_core = true;
 			this.msover = false;
 			this.timer = setTimeout(proxy(this.__hide, this), this.PARAMS.hide_timeout);
 		} else if (this.PARENT) {
-			BX$1.bind(this.PARENT, 'mouseover', proxy(this.Show, this));
-			BX$1.bind(this.PARENT, 'mouseout', proxy(this.Hide, this));
+			BX$2.bind(this.PARENT, 'mouseover', proxy(this.Show, this));
+			BX$2.bind(this.PARENT, 'mouseout', proxy(this.Hide, this));
 		}
 	};
-	BX$1.CHint.cssLoaded = false;
-	BX$1.CHint.openHints = new Set();
-	BX$1.CHint.globalDisabled = false;
-	BX$1.CHint.handleMenuOpen = function () {
-		BX$1.CHint.globalDisabled = true;
-		BX$1.CHint.openHints.forEach(function (openHint) {
+	BX$2.CHint.cssLoaded = false;
+	BX$2.CHint.openHints = new Set();
+	BX$2.CHint.globalDisabled = false;
+	BX$2.CHint.handleMenuOpen = function () {
+		BX$2.CHint.globalDisabled = true;
+		BX$2.CHint.openHints.forEach(function (openHint) {
 			openHint.__hide_immediately();
 		});
 	};
-	BX$1.CHint.handleMenuClose = function () {
-		BX$1.CHint.globalDisabled = false;
+	BX$2.CHint.handleMenuClose = function () {
+		BX$2.CHint.globalDisabled = false;
 	};
-	BX$1.CHint.prototype.defaultSettings = {
+	BX$2.CHint.prototype.defaultSettings = {
 		show_timeout: 1000,
 		hide_timeout: 500,
 		dx: 2,
@@ -10630,10 +10917,10 @@ window._main_polyfill_core = true;
 		preventHide: true,
 		min_width: 250
 	};
-	BX$1.CHint.prototype.CreateParent = function (element, params) {
+	BX$2.CHint.prototype.CreateParent = function (element, params) {
 		if (this.PARENT) {
-			BX$1.unbind(this.PARENT, 'mouseover', proxy(this.Show, this));
-			BX$1.unbind(this.PARENT, 'mouseout', proxy(this.Hide, this));
+			BX$2.unbind(this.PARENT, 'mouseover', proxy(this.Show, this));
+			BX$2.unbind(this.PARENT, 'mouseout', proxy(this.Hide, this));
 		}
 		if (!params) {
 			params = {};
@@ -10646,13 +10933,13 @@ window._main_polyfill_core = true;
 			type = 'element';
 		}
 		if (type == 'icon') {
-			element = BX$1.create('IMG', {
+			element = BX$2.create('IMG', {
 				props: {
 					src: params.iconSrc ? params.iconSrc : '/bitrix/js/main/core/images/hint.gif'
 				}
 			});
 		} else if (type == 'link') {
-			element = BX$1.create('A', {
+			element = BX$2.create('A', {
 				props: {
 					href: 'javascript:void(0)'
 				},
@@ -10660,26 +10947,26 @@ window._main_polyfill_core = true;
 			});
 		}
 		this.PARENT = element;
-		BX$1.bind(this.PARENT, 'mouseover', proxy(this.Show, this));
-		BX$1.bind(this.PARENT, 'mouseout', proxy(this.Hide, this));
+		BX$2.bind(this.PARENT, 'mouseover', proxy(this.Show, this));
+		BX$2.bind(this.PARENT, 'mouseout', proxy(this.Hide, this));
 		return this.PARENT;
 	};
-	BX$1.CHint.prototype.Show = function () {
+	BX$2.CHint.prototype.Show = function () {
 		this.msover = true;
 		if (this.timer != null) {
 			clearTimeout(this.timer);
 		}
 		this.timer = setTimeout(proxy(this.__show, this), this.PARAMS.show_timeout);
 	};
-	BX$1.CHint.prototype.Hide = function () {
+	BX$2.CHint.prototype.Hide = function () {
 		this.msover = false;
 		if (this.timer != null) {
 			clearTimeout(this.timer);
 		}
 		this.timer = setTimeout(proxy(this.__hide, this), this.PARAMS.hide_timeout);
 	};
-	BX$1.CHint.prototype.__show = function () {
-		if (!this.msover || this.disabled || BX$1.CHint.globalDisabled) {
+	BX$2.CHint.prototype.__show = function () {
+		if (!this.msover || this.disabled || BX$2.CHint.globalDisabled) {
 			return;
 		}
 		if (!this.bInited) {
@@ -10687,17 +10974,17 @@ window._main_polyfill_core = true;
 		}
 		if (this.prepareAdjustPos()) {
 			this.DIV.style.display = 'block';
-			BX$1.ZIndexManager.bringToFront(this.DIV);
+			BX$2.ZIndexManager.bringToFront(this.DIV);
 			this.adjustPos();
-			BX$1.CHint.openHints.add(this);
-			BX$1.bind(window, 'scroll', proxy(this.__onscroll, this));
+			BX$2.CHint.openHints.add(this);
+			BX$2.bind(window, 'scroll', proxy(this.__onscroll, this));
 			if (this.PARAMS.showOnce) {
 				this.timer = setTimeout(proxy(this.__hide, this), this.PARAMS.hide_timeout);
 			}
 		}
 	};
-	BX$1.CHint.prototype.__onscroll = function () {
-		if (!BX$1.admin || !BX$1.admin.panel || !BX$1.admin.panel.isFixed()) {
+	BX$2.CHint.prototype.__onscroll = function () {
+		if (!BX$2.admin || !BX$2.admin.panel || !BX$2.admin.panel.isFixed()) {
 			return;
 		}
 		if (this.scrollTimer) {
@@ -10706,33 +10993,33 @@ window._main_polyfill_core = true;
 		this.DIV.style.display = 'none';
 		this.scrollTimer = setTimeout(proxy(this.Reopen, this), this.PARAMS.show_timeout);
 	};
-	BX$1.CHint.prototype.Reopen = function () {
+	BX$2.CHint.prototype.Reopen = function () {
 		if (this.timer != null) {
 			clearTimeout(this.timer);
 		}
 		this.timer = setTimeout(proxy(this.__show, this), 50);
 	};
-	BX$1.CHint.prototype.__hide = function () {
+	BX$2.CHint.prototype.__hide = function () {
 		if (this.msover) {
 			return;
 		}
 		if (!this.bInited) {
 			return;
 		}
-		BX$1.unbind(window, 'scroll', proxy(this.Reopen, this));
-		BX$1.CHint.openHints.delete(this);
+		BX$2.unbind(window, 'scroll', proxy(this.Reopen, this));
+		BX$2.CHint.openHints.delete(this);
 		if (this.PARAMS.showOnce) {
 			this.Destroy();
 		} else {
 			this.DIV.style.display = 'none';
 		}
 	};
-	BX$1.CHint.prototype.__hide_immediately = function () {
+	BX$2.CHint.prototype.__hide_immediately = function () {
 		this.msover = false;
 		this.__hide();
 	};
-	BX$1.CHint.prototype.Init = function () {
-		this.DIV = document.body.appendChild(BX$1.create('DIV', {
+	BX$2.CHint.prototype.Init = function () {
+		this.DIV = document.body.appendChild(BX$2.create('DIV', {
 			props: {
 				className: 'bx-panel-tooltip'
 			},
@@ -10741,15 +11028,15 @@ window._main_polyfill_core = true;
 				position: 'absolute',
 				visibility: 'hidden'
 			},
-			children: [this.CONTENT = BX$1.create('DIV', {
+			children: [this.CONTENT = BX$2.create('DIV', {
 				props: {
 					className: 'bx-panel-tooltip-content'
 				},
-				children: [BX$1.create('DIV', {
+				children: [BX$2.create('DIV', {
 					props: {
 						className: 'bx-panel-tooltip-underlay'
 					},
-					children: [BX$1.create('DIV', {
+					children: [BX$2.create('DIV', {
 						props: {
 							className: 'bx-panel-tooltip-underlay-bg'
 						}
@@ -10757,9 +11044,9 @@ window._main_polyfill_core = true;
 				})]
 			})]
 		}));
-		BX$1.ZIndexManager.register(this.DIV);
+		BX$2.ZIndexManager.register(this.DIV);
 		if (this.ID) {
-			this.CONTENT.insertBefore(BX$1.create('A', {
+			this.CONTENT.insertBefore(BX$2.create('A', {
 				attrs: {
 					href: 'javascript:void(0)'
 				},
@@ -10772,7 +11059,7 @@ window._main_polyfill_core = true;
 			}), this.CONTENT.firstChild);
 		}
 		if (this.HINT_TITLE) {
-			this.CONTENT.appendChild(BX$1.create('DIV', {
+			this.CONTENT.appendChild(BX$2.create('DIV', {
 				props: {
 					className: 'bx-panel-tooltip-title'
 				},
@@ -10780,49 +11067,49 @@ window._main_polyfill_core = true;
 			}));
 		}
 		if (this.HINT) {
-			this.CONTENT_TEXT = this.CONTENT.appendChild(BX$1.create('DIV', {
+			this.CONTENT_TEXT = this.CONTENT.appendChild(BX$2.create('DIV', {
 				props: {
 					className: 'bx-panel-tooltip-text'
 				}
-			})).appendChild(BX$1.create('SPAN', {
+			})).appendChild(BX$2.create('SPAN', {
 				html: this.HINT
 			}));
 		}
 		if (this.PARAMS.preventHide) {
-			BX$1.bind(this.DIV, 'mouseout', proxy(this.Hide, this));
-			BX$1.bind(this.DIV, 'mouseover', proxy(this.Show, this));
+			BX$2.bind(this.DIV, 'mouseout', proxy(this.Hide, this));
+			BX$2.bind(this.DIV, 'mouseover', proxy(this.Show, this));
 		}
 		this.bInited = true;
 	};
-	BX$1.CHint.prototype.setContent = function (content) {
+	BX$2.CHint.prototype.setContent = function (content) {
 		this.HINT = content;
 		if (this.CONTENT_TEXT) {
 			this.CONTENT_TEXT.innerHTML = this.HINT;
 		} else {
-			this.CONTENT_TEXT = this.CONTENT.appendChild(BX$1.create('DIV', {
+			this.CONTENT_TEXT = this.CONTENT.appendChild(BX$2.create('DIV', {
 				props: {
 					className: 'bx-panel-tooltip-text'
 				}
-			})).appendChild(BX$1.create('SPAN', {
+			})).appendChild(BX$2.create('SPAN', {
 				html: this.HINT
 			}));
 		}
 	};
-	BX$1.CHint.prototype.prepareAdjustPos = function () {
+	BX$2.CHint.prototype.prepareAdjustPos = function () {
 		this._wnd = {
-			scrollPos: BX$1.GetWindowScrollPos(),
-			scrollSize: BX$1.GetWindowScrollSize()
+			scrollPos: BX$2.GetWindowScrollPos(),
+			scrollSize: BX$2.GetWindowScrollSize()
 		};
-		return BX$1.style(this.PARENT, 'display') != 'none';
+		return BX$2.style(this.PARENT, 'display') != 'none';
 	};
-	BX$1.CHint.prototype.getAdjustPos = function () {
+	BX$2.CHint.prototype.getAdjustPos = function () {
 		const res = {};
-		const pos = BX$1.pos(this.PARENT);
+		const pos = BX$2.pos(this.PARENT);
 		let min_top = 0;
 		res.top = pos.bottom + this.PARAMS.dx;
-		if (BX$1.admin && BX$1.admin.panel.DIV) {
-			min_top = BX$1.admin.panel.DIV.offsetHeight + this.PARAMS.dx;
-			if (BX$1.admin.panel.isFixed()) {
+		if (BX$2.admin && BX$2.admin.panel.DIV) {
+			min_top = BX$2.admin.panel.DIV.offsetHeight + this.PARAMS.dx;
+			if (BX$2.admin.panel.isFixed()) {
 				min_top += this._wnd.scrollPos.scrollTop;
 			}
 		}
@@ -10841,7 +11128,7 @@ window._main_polyfill_core = true;
 		}
 		return res;
 	};
-	BX$1.CHint.prototype.adjustWidth = function () {
+	BX$2.CHint.prototype.adjustWidth = function () {
 		if (this.bWidthAdjusted) {
 			return;
 		}
@@ -10860,7 +11147,7 @@ window._main_polyfill_core = true;
 		this._adjustWidthInt = setInterval(delegate(this._adjustWidthInterval, this), 5);
 		this.bWidthAdjusted = true;
 	};
-	BX$1.CHint.prototype._adjustWidthInterval = function () {
+	BX$2.CHint.prototype._adjustWidthInterval = function () {
 		if (!this.DIV || this.DIV.style.display == 'none') {
 			clearInterval(this._adjustWidthInt);
 		}
@@ -10874,37 +11161,37 @@ window._main_polyfill_core = true;
 		}
 		clearInterval(this._adjustWidthInt);
 	};
-	BX$1.CHint.prototype.adjustPos = function () {
+	BX$2.CHint.prototype.adjustPos = function () {
 		this.adjustWidth();
 		const pos = this.getAdjustPos();
 		this.DIV.style.top = `${pos.top}px`;
 		this.DIV.style.left = `${pos.left}px`;
 	};
-	BX$1.CHint.prototype.Close = function () {
-		if (this.ID && BX$1.WindowManager) {
-			BX$1.WindowManager.saveWindowOptions(this.ID, {
+	BX$2.CHint.prototype.Close = function () {
+		if (this.ID && BX$2.WindowManager) {
+			BX$2.WindowManager.saveWindowOptions(this.ID, {
 				display: 'off'
 			});
 		}
 		this.__hide_immediately();
 		this.Destroy();
 	};
-	BX$1.CHint.prototype.Destroy = function () {
+	BX$2.CHint.prototype.Destroy = function () {
 		if (this.PARENT) {
-			BX$1.unbind(this.PARENT, 'mouseover', proxy(this.Show, this));
-			BX$1.unbind(this.PARENT, 'mouseout', proxy(this.Hide, this));
+			BX$2.unbind(this.PARENT, 'mouseover', proxy(this.Show, this));
+			BX$2.unbind(this.PARENT, 'mouseout', proxy(this.Hide, this));
 		}
 		if (this.DIV) {
-			BX$1.unbind(this.DIV, 'mouseover', proxy(this.Show, this));
-			BX$1.unbind(this.DIV, 'mouseout', proxy(this.Hide, this));
-			BX$1.ZIndexManager.unregister(this.DIV);
-			BX$1.cleanNode(this.DIV, true);
+			BX$2.unbind(this.DIV, 'mouseover', proxy(this.Show, this));
+			BX$2.unbind(this.DIV, 'mouseout', proxy(this.Hide, this));
+			BX$2.ZIndexManager.unregister(this.DIV);
+			BX$2.cleanNode(this.DIV, true);
 		}
 	};
-	BX$1.CHint.prototype.enable = function () {
+	BX$2.CHint.prototype.enable = function () {
 		this.disabled = false;
 	};
-	BX$1.CHint.prototype.disable = function () {
+	BX$2.CHint.prototype.disable = function () {
 		this.__hide_immediately();
 		this.disabled = true;
 	};
@@ -10914,7 +11201,7 @@ window._main_polyfill_core = true;
 			hint_title = '';
 		}
 		if (el.BXHINT == null) {
-			el.BXHINT = new BX$1.CHint({
+			el.BXHINT = new BX$2.CHint({
 				parent: el,
 				hint: hint_html,
 				title: hint_title,
@@ -10931,7 +11218,7 @@ window._main_polyfill_core = true;
 		if (!el || !el.parentNode || !hint_html) {
 			return null;
 		}
-		const obHint = new BX$1.CHint({
+		const obHint = new BX$2.CHint({
 			hint: hint_html,
 			title: hint_title
 		});
@@ -10948,7 +11235,7 @@ window._main_polyfill_core = true;
 			return new RegExp(`^\\s*${atom}+(\\.${atom}+)*@([a-z0-9-]+\\.)+[a-z0-9-]{2,20}\\s*$`, 'i').test(s);
 		},
 		checkIfPhone(s) {
-			const regexp = new RegExp(typeof BX$1.PhoneNumber === 'undefined' ? BX$1.PhoneNumber.getValidNumberPattern()
+			const regexp = new RegExp(typeof BX$2.PhoneNumber === 'undefined' ? BX$2.PhoneNumber.getValidNumberPattern()
 			: '^\\s*\\+?\s*[0-9(-)\\s]+\\s*$', 'i');
 			return regexp.test(s);
 		}
@@ -11122,12 +11409,12 @@ window._main_polyfill_core = true;
 	};
 
 	function bitrix_sessid() {
-		return BX$1.message('bitrix_sessid');
+		return BX$2.message('bitrix_sessid');
 	}
 	function submit(obForm, action_name, action_value, onAfterSubmit) {
 		action_name = action_name || 'save';
 		if (!obForm[`BXFormSubmit_${action_name}`]) {
-			obForm[`BXFormSubmit_${action_name}`] = obForm.appendChild(BX$1.create('INPUT', {
+			obForm[`BXFormSubmit_${action_name}`] = obForm.appendChild(BX$2.create('INPUT', {
 				props: {
 					type: 'submit',
 					name: action_name,
@@ -11149,10 +11436,1987 @@ window._main_polyfill_core = true;
 		}, obForm[`BXFormSubmit_${action_name}`]), 10);
 	}
 
-	addCustomEvent('onMenuOpen', BX$1.CHint.handleMenuOpen);
-	addCustomEvent('onMenuClose', BX$1.CHint.handleMenuClose);
+	addCustomEvent('onMenuOpen', BX$2.CHint.handleMenuOpen);
+	addCustomEvent('onMenuClose', BX$2.CHint.handleMenuClose);
 	ready(DoNothing);
 	browser.addGlobalClass();
+
+	let tempDefaultConfig = {};
+	const defaultConfig = {
+		method: 'GET',
+		dataType: 'html',
+		timeout: 0,
+		async: true,
+		processData: true,
+		scriptsRunFirst: false,
+		emulateOnload: true,
+		skipAuthCheck: false,
+		start: true,
+		cache: true,
+		preparePost: true,
+		headers: false,
+		lsTimeout: 30,
+		lsForce: false
+	};
+	const loadedScripts = {};
+	const r = {
+		url_utf: /[^\x1C-\xAC]+/g,
+		script_self: /\/bitrix\/js\/main\/core\/core(_ajax)*.js$/i,
+		script_self_window: /\/bitrix\/js\/main\/core\/core_window.js$/i,
+		script_self_admin: /\/bitrix\/js\/main\/core\/core_admin.js$/i,
+		script_onload: /window.onload/g
+	};
+	const getLastContentTypeHeader = function (headers) {
+		if (!BX$2.Type.isArray(headers)) {
+			return null;
+		}
+		const lastHeader = headers
+		.filter(header => {
+			return header.name === 'Content-Type';
+		}).pop();
+		return lastHeader ? lastHeader.value : null;
+	};
+	const ajax = function (config) {
+		let status;
+		if (!config || !config.url || !BX$2.type.isString(config.url)) {
+			return false;
+		}
+		for (const i in tempDefaultConfig) {
+			if (typeof config[i] === 'undefined') {
+				config[i] = tempDefaultConfig[i];
+			}
+		}
+		tempDefaultConfig = {};
+		for (const i in defaultConfig) {
+			if (typeof config[i] === 'undefined') {
+				config[i] = defaultConfig[i];
+			}
+		}
+		config.method = config.method.toUpperCase();
+		if (!BX$2.localStorage) {
+			config.lsId = null;
+		}
+		if (BX$2.browser.IsIE()) {
+			let result = r.url_utf.exec(config.url);
+			if (result) {
+				do {
+					config.url = config.url.replace(result, BX$2.util.urlencode(result));
+					result = r.url_utf.exec(config.url);
+				} while (result);
+			}
+		}
+		if (config.dataType == 'json') {
+			config.emulateOnload = false;
+		}
+		if (!config.cache && config.method == 'GET') {
+			config.url = BX$2.ajax._uncache(config.url);
+		}
+		if (config.method == 'POST') {
+			if (config.preparePost) {
+				config.data = BX$2.ajax.prepareData(config.data);
+			} else if (getLastContentTypeHeader(config.headers) === 'application/json') {
+				const isJson = BX$2.Type.isPlainObject(config.data) || BX$2.Type.isString(config.data) || BX$2.Type.isNumber(config.data) || BX$2.Type.isBoolean(config.data) || BX$2.Type.isArray(config.data);
+				if (isJson) {
+					config.data = JSON.stringify(config.data);
+				}
+			}
+		}
+		let bXHR = true;
+		if (config.lsId && !config.lsForce) {
+			const v = BX$2.localStorage.get('ajax-' + config.lsId);
+			if (v !== null) {
+				bXHR = false;
+				const lsHandler = function (lsData) {
+					if (lsData.key == 'ajax-' + config.lsId && lsData.value != 'BXAJAXWAIT') {
+						const data = lsData.value;
+						const bRemove = !!lsData.oldValue && data == null;
+						if (!bRemove) {
+							BX$2.ajax.__run(config, data);
+						} else if (config.onfailure) {
+							config.onfailure('timeout');
+						}
+						BX$2.removeCustomEvent('onLocalStorageChange', lsHandler);
+					}
+				};
+				if (v == 'BXAJAXWAIT') {
+					BX$2.addCustomEvent('onLocalStorageChange', lsHandler);
+				} else {
+					setTimeout(() => {
+						lsHandler({
+							key: 'ajax-' + config.lsId,
+							value: v
+						});
+					}, 10);
+				}
+			}
+		}
+		if (bXHR) {
+			config.xhr = BX$2.ajax.xhr();
+			if (!config.xhr) {
+				return undefined;
+			}
+			if (config.lsId) {
+				BX$2.localStorage.set('ajax-' + config.lsId, 'BXAJAXWAIT', config.lsTimeout);
+			}
+			if (BX$2.Type.isFunction(config.onprogress)) {
+				BX$2.bind(config.xhr, 'progress', config.onprogress);
+			}
+			if (BX$2.Type.isFunction(config.onprogressupload) && config.xhr.upload) {
+				BX$2.bind(config.xhr.upload, 'progress', config.onprogressupload);
+			}
+			config.xhr.open(config.method, config.url, config.async);
+			if (!config.skipBxHeader && !BX$2.ajax.isCrossDomain(config.url)) {
+				config.xhr.setRequestHeader('Bx-ajax', 'true');
+			}
+			if (config.method == 'POST' && config.preparePost) {
+				config.xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+			}
+			if (typeof config.headers === 'object') {
+				for (let i = 0; i < config.headers.length; i++) {
+					config.xhr.setRequestHeader(config.headers[i].name, config.headers[i].value);
+				}
+			}
+			let bRequestCompleted = false;
+			const onreadystatechange = config.xhr.onreadystatechange = function (additional) {
+				if (bRequestCompleted) {
+					return;
+				}
+				if (additional === 'timeout') {
+					if (config.onfailure) {
+						config.onfailure('timeout', '', config);
+					}
+					BX$2.onCustomEvent(config.xhr, 'onAjaxFailure', ['timeout', '', config]);
+					config.xhr.onreadystatechange = BX$2.DoNothing;
+					config.xhr.abort();
+					if (config.async) {
+						config.xhr = null;
+					}
+				} else if (config.xhr.readyState == 4 || additional == 'run') {
+					status = BX$2.ajax.xhrSuccess(config.xhr) ? 'success' : 'error';
+					bRequestCompleted = true;
+					config.xhr.onreadystatechange = BX$2.DoNothing;
+					if (status == 'success') {
+						const authHeader = !!config.skipAuthCheck || BX$2.ajax.isCrossDomain(config.url) ? false : config.xhr.getResponseHeader('X-Bitrix-Ajax-Status');
+						if (!!authHeader && authHeader == 'Authorize') {
+							if (config.onfailure) {
+								config.onfailure('auth', config.xhr.status, config);
+							}
+							BX$2.onCustomEvent(config.xhr, 'onAjaxFailure', ['auth', config.xhr.status, config]);
+						} else {
+							const data = config.xhr.responseText;
+							if (config.lsId) {
+								BX$2.localStorage.set('ajax-' + config.lsId, data, config.lsTimeout);
+							}
+							BX$2.ajax.__run(config, data);
+						}
+					} else {
+						if (config.onfailure) {
+							config.onfailure('status', config.xhr.status, config);
+						}
+						BX$2.onCustomEvent(config.xhr, 'onAjaxFailure', ['status', config.xhr.status, config]);
+					}
+					if (config.async) {
+						config.xhr = null;
+					}
+				}
+			};
+			if (config.async && config.timeout > 0) {
+				setTimeout(() => {
+					if (config.xhr && !bRequestCompleted) {
+						onreadystatechange('timeout');
+					}
+				}, config.timeout * 1000);
+			}
+			if (config.start) {
+				config.xhr.send(config.data);
+				if (!config.async) {
+					onreadystatechange('run');
+				}
+			}
+			return config.xhr;
+		}
+		return undefined;
+	};
+	ajax.xhr = function () {
+		if (window.XMLHttpRequest) {
+			try {
+				return new XMLHttpRequest();
+			} catch (e) {}
+		} else if (window.ActiveXObject) {
+			const ActiveXObject = window.ActiveXObject;
+			try {
+				return new ActiveXObject('Msxml2.XMLHTTP.6.0');
+			} catch (e) {}
+			try {
+				return new ActiveXObject('Msxml2.XMLHTTP.3.0');
+			} catch (e) {}
+			try {
+				return new ActiveXObject('Msxml2.XMLHTTP');
+			} catch (e) {}
+			try {
+				return new ActiveXObject('Microsoft.XMLHTTP');
+			} catch (e) {}
+			throw new Error('This browser does not support XMLHttpRequest.');
+		}
+		return null;
+	};
+	ajax.isCrossDomain = function (url, location) {
+		location = location || window.location;
+		if (url.indexOf('//') === 0) {
+			url = location.protocol + url;
+		}
+		if (url.indexOf('http') !== 0) {
+			return false;
+		}
+		const link = window.document.createElement('a');
+		link.href = url;
+		return link.protocol !== location.protocol || link.hostname !== location.hostname || BX$2.ajax.getHostPort(link.protocol, link.host) !== BX$2.ajax.getHostPort(location.protocol, location.host);
+	};
+	ajax.getHostPort = function (protocol, host) {
+		const match = /:(\d+)$/.exec(host);
+		if (match) {
+			return match[1];
+		}
+		if (protocol === 'http:') {
+			return '80';
+		} else if (protocol === 'https:') {
+			return '443';
+		}
+		return '';
+	};
+	ajax.__prepareOnload = function (scripts, ajax_session) {
+		if (scripts.length > 0) {
+			BX$2.ajax['onload_' + ajax_session] = null;
+			for (let i = 0, len = scripts.length; i < len; i++) {
+				if (scripts[i].isInternal) {
+					scripts[i].JS = scripts[i].JS.replace(r.script_onload, 'BX.ajax.onload_' + ajax_session);
+				}
+			}
+		}
+		BX$2.CaptureEventsGet();
+		BX$2.CaptureEvents(window, 'load');
+	};
+	ajax.__runOnload = function (ajax_session) {
+		if (BX$2.ajax['onload_' + ajax_session] != null) {
+			BX$2.ajax['onload_' + ajax_session].apply(window);
+			BX$2.ajax['onload_' + ajax_session] = null;
+		}
+		const h = BX$2.CaptureEventsGet();
+		if (h) {
+			for (let i = 0; i < h.length; i++) {
+				h[i].apply(window);
+			}
+		}
+	};
+	ajax.__run = function (config, data) {
+		if (!config.processData) {
+			if (config.onsuccess) {
+				config.onsuccess(data);
+			}
+			BX$2.onCustomEvent(config.xhr, 'onAjaxSuccess', [data, config]);
+		} else {
+			data = BX$2.ajax.processRequestData(data, config);
+		}
+	};
+	ajax._onParseJSONFailure = function (data) {
+		this.jsonFailure = true;
+		this.jsonResponse = data;
+		this.jsonProactive = String(data).startsWith('[WAF]');
+	};
+	ajax.processRequestData = function (data, config) {
+		let result;
+		let scripts = [];
+		let styles = [];
+		let registrations = {};
+		switch (config.dataType.toUpperCase()) {
+			case 'JSON':
+				{
+					const context = config.xhr || {};
+					BX$2.addCustomEvent(context, 'onParseJSONFailure', BX$2.proxy(BX$2.ajax._onParseJSONFailure, config));
+					result = BX$2.parseJSON(data, context);
+					BX$2.removeCustomEvent(context, 'onParseJSONFailure', BX$2.proxy(BX$2.ajax._onParseJSONFailure, config));
+					if (!!result && BX$2.type.isArray(result.bxjs)) {
+						for (let i = 0; i < result.bxjs.length; i++) {
+							if (BX$2.type.isNotEmptyString(result.bxjs[i])) {
+								scripts.push({
+									isInternal: false,
+									JS: result.bxjs[i],
+									bRunFirst: config.scriptsRunFirst
+								});
+							} else {
+								scripts.push(result.bxjs[i]);
+							}
+						}
+					}
+					if (!!result && BX$2.type.isArray(result.bxcss)) {
+						styles = result.bxcss;
+					}
+					break;
+				}
+			case 'SCRIPT':
+				scripts.push({
+					isInternal: true,
+					JS: data,
+					bRunFirst: config.scriptsRunFirst
+				});
+				result = data;
+				break;
+			default:
+				{
+					const ob = BX$2.processHTML(data, config.scriptsRunFirst);
+					result = ob.HTML;
+					scripts = ob.SCRIPT;
+					styles = ob.STYLE;
+					registrations = ob.REGISTRATIONS;
+					break;
+				}
+		}
+		if (styles.length > 0) {
+			BX$2.loadCSS(styles);
+		}
+		let ajax_session = null;
+		if (config.emulateOnload) {
+			ajax_session = parseInt(String(Math.random() * 1000000));
+			BX$2.ajax.__prepareOnload(scripts, ajax_session);
+		}
+		const cb = BX$2.defer(() => {
+			if (config.emulateOnload) {
+				BX$2.ajax.__runOnload(ajax_session);
+			}
+			BX$2.onCustomEvent(config.xhr, 'onAjaxSuccessFinish', [config]);
+		});
+		try {
+			if (config.jsonFailure) {
+				throw {
+					type: 'json_failure',
+					data: config.jsonResponse,
+					bProactive: config.jsonProactive
+				};
+			}
+			config.scripts = scripts;
+			BX$2.ajax.processScripts(config.scripts, true);
+			if (config.onsuccess) {
+				config.onsuccess(result);
+			}
+			BX$2.onCustomEvent(config.xhr, 'onAjaxSuccess', [result, config]);
+			BX$2.ajax.processScripts(config.scripts, false, cb, () => {
+				Object.entries(registrations).forEach(([name, namespace]) => {
+					BX$2.Runtime.registerExtension({
+						name,
+						namespace
+					});
+				});
+			});
+		} catch (e) {
+			if (config.onfailure) {
+				config.onfailure('processing', e);
+			}
+			BX$2.onCustomEvent(config.xhr, 'onAjaxFailure', ['processing', e, config]);
+		}
+	};
+	ajax.processScripts = function (scripts, bRunFirst, cb, beforeInline) {
+		let scriptsExt = [];
+		let scriptsInt = '';
+		cb = cb || BX$2.DoNothing;
+		const loadedAssets = scripts[LOADED_ASSETS_KEY];
+		const marksLoadedAssets = Boolean(loadedAssets) && (typeof bRunFirst === 'undefined' || Boolean(bRunFirst) === loadedAssets.runFirst);
+		for (let i = 0, length = scripts.length; i < length; i++) {
+			if (typeof bRunFirst !== 'undefined' && bRunFirst != !!scripts[i].bRunFirst) {
+				continue;
+			}
+			if (scripts[i].isInternal) {
+				scriptsInt += ';' + scripts[i].JS;
+			} else {
+				scriptsExt.push(scripts[i].JS);
+			}
+		}
+		scriptsExt = BX$2.util.array_unique(scriptsExt);
+		const inlineScripts = function () {
+			if (marksLoadedAssets && !loadedAssets.applied) {
+				loadedAssets.applied = true;
+				applyLoadedAssets(loadedAssets.lists);
+			}
+			beforeInline?.();
+			if (scriptsInt.length > 0) {
+				BX$2.evalGlobal(scriptsInt);
+			}
+		};
+		if (scriptsExt.length > 0) {
+			BX$2.load(scriptsExt, () => {
+				inlineScripts();
+				cb();
+			});
+		} else {
+			inlineScripts();
+			cb();
+		}
+	};
+	ajax.prepareData = function (arData, prefix) {
+		let data = '';
+		if (BX$2.type.isString(arData)) {
+			data = arData;
+		} else if (arData != null) {
+			for (const i in arData) {
+				if (arData.hasOwnProperty(i)) {
+					if (data.length > 0) {
+						data += '&';
+					}
+					let name = BX$2.util.urlencode(i);
+					if (prefix) {
+						name = prefix + '[' + name + ']';
+					}
+					if (typeof arData[i] === 'object') {
+						data += BX$2.ajax.prepareData(arData[i], name);
+					} else {
+						data += name + '=' + BX$2.util.urlencode(arData[i]);
+					}
+				}
+			}
+		}
+		return data;
+	};
+	ajax.xhrSuccess = function (xhr) {
+		return xhr.status >= 200 && xhr.status < 300 || xhr.status === 304 || xhr.status === 1223 || xhr.status === 0;
+	};
+	ajax.Setup = function (config, bTemp) {
+		bTemp = !!bTemp;
+		for (const i in config) {
+			if (bTemp) {
+				tempDefaultConfig[i] = config[i];
+			} else {
+				defaultConfig[i] = config[i];
+			}
+		}
+	};
+	ajax.replaceLocalStorageValue = function (lsId, data, ttl) {
+		if (BX$2.localStorage) {
+			BX$2.localStorage.set('ajax-' + lsId, data, ttl);
+		}
+	};
+	ajax._uncache = function (url) {
+		return url + ((url.indexOf('?') !== -1 ? '&' : '?') + '_=' + Date.now());
+	};
+	ajax.get = function (url, data, callback) {
+		if (BX$2.type.isFunction(data)) {
+			callback = data;
+			data = '';
+		}
+		data = BX$2.ajax.prepareData(data);
+		if (data) {
+			url += (url.indexOf('?') !== -1 ? '&' : '?') + data;
+			data = '';
+		}
+		return BX$2.ajax({
+			method: 'GET',
+			dataType: 'html',
+			url,
+			data: '',
+			onsuccess: callback
+		});
+	};
+	ajax.getCaptcha = function (callback) {
+		return BX$2.ajax.loadJSON('/bitrix/tools/ajax_captcha.php', callback);
+	};
+	ajax.insertToNode = function (url, node) {
+		node = resolve(node);
+		if (node) {
+			const eventArgs = {
+				cancel: false
+			};
+			BX$2.onCustomEvent('onAjaxInsertToNode', [{
+				url,
+				node,
+				eventArgs
+			}]);
+			if (eventArgs.cancel === true) {
+				return undefined;
+			}
+			let show = null;
+			if (!tempDefaultConfig.denyShowWait) {
+				show = BX$2.showWait(node);
+				delete tempDefaultConfig.denyShowWait;
+			}
+			return BX$2.ajax.get(url, data => {
+				node.innerHTML = data;
+				BX$2.closeWait(node, show);
+			});
+		}
+		return undefined;
+	};
+	ajax.post = function (url, data, callback) {
+		data = BX$2.ajax.prepareData(data);
+		return BX$2.ajax({
+			method: 'POST',
+			dataType: 'html',
+			url,
+			data,
+			onsuccess: callback
+		});
+	};
+	ajax.promise = function (config) {
+		const result = new BX$2.Promise();
+		config.onsuccess = function (data) {
+			result.fulfill(data);
+		};
+		config.onfailure = function (reason, httpStatus, failedConfig) {
+			const ajaxConfig = failedConfig || config;
+			result.reject({
+				reason,
+				data: httpStatus,
+				ajaxConfig,
+				xhr: ajaxConfig.xhr
+			});
+		};
+		const xhr = BX$2.ajax(config);
+		if (xhr) {
+			if (typeof config.onrequeststart === 'function') {
+				config.onrequeststart(xhr);
+			}
+		} else {
+			result.reject({
+				reason: 'init',
+				data: false
+			});
+		}
+		return result;
+	};
+	ajax.loadScriptAjax = function (script_src, callback, bPreload) {
+		if (BX$2.type.isArray(script_src)) {
+			for (let i = 0, len = script_src.length; i < len; i++) {
+				BX$2.ajax.loadScriptAjax(script_src[i], callback, bPreload);
+			}
+		} else {
+			const script_src_test = script_src.replace(/\.js\?.*/, '.js');
+			if (r.script_self.test(script_src_test)) {
+				return undefined;
+			}
+			if (r.script_self_window.test(script_src_test) && BX$2.CWindow) {
+				return undefined;
+			}
+			if (r.script_self_admin.test(script_src_test) && BX$2.admin) {
+				return undefined;
+			}
+			if (typeof loadedScripts[script_src_test] === 'undefined') {
+				if (bPreload) {
+					loadedScripts[script_src_test] = '';
+					return BX$2.loadScript(script_src);
+				} else {
+					return BX$2.ajax({
+						url: script_src,
+						method: 'GET',
+						dataType: 'script',
+						processData: true,
+						emulateOnload: false,
+						scriptsRunFirst: true,
+						async: false,
+						start: true,
+						onsuccess(result) {
+							loadedScripts[script_src_test] = result;
+							if (callback) {
+								callback(result);
+							}
+						}
+					});
+				}
+			} else if (callback) {
+				callback(loadedScripts[script_src_test]);
+			}
+		}
+		return undefined;
+	};
+	ajax.loadJSON = function (url, data, callback, callback_failure) {
+		if (BX$2.type.isFunction(data)) {
+			callback_failure = callback;
+			callback = data;
+			data = '';
+		}
+		data = BX$2.ajax.prepareData(data);
+		if (data) {
+			url += (url.indexOf('?') !== -1 ? '&' : '?') + data;
+			data = '';
+		}
+		return BX$2.ajax({
+			method: 'GET',
+			dataType: 'json',
+			url,
+			onsuccess: callback,
+			onfailure: callback_failure
+		});
+	};
+
+	const isValidAnalyticsData = function (analytics) {
+		if (!BX$2.Type.isPlainObject(analytics)) {
+			console.error('BX.ajax: {analytics} must be an object.');
+			return false;
+		}
+		const requiredFields = ['event', 'tool', 'category'];
+		for (const field of requiredFields) {
+			if (!BX$2.Type.isStringFilled(analytics[field])) {
+				console.error(`BX.ajax: The "${field}" property in the "analytics" object must be a non-empty string.`);
+				return false;
+			}
+		}
+		const additionalFields = ['p1', 'p2', 'p3', 'p4', 'p5'];
+		for (const field of additionalFields) {
+			const value = analytics[field];
+			if (!BX$2.Type.isStringFilled(value)) {
+				continue;
+			}
+			if (value.split('_').length > 2) {
+				console.error(`BX.ajax: The "${field}" property (${value}) in the "analytics" object must be a string containing a single underscore.`);
+				return false;
+			}
+		}
+		return true;
+	};
+	const processAnalyticsDataToGetParameters = function (config) {
+		const getParameters = {};
+		if (BX$2.Type.isStringFilled(config.analyticsLabel) || BX$2.Type.isPlainObject(config.analyticsLabel)) {
+			getParameters.analyticsLabel = config.analyticsLabel;
+		}
+		if (BX$2.Type.isPlainObject(config.analytics)) {
+			if (config.analyticsLabel) {
+				delete getParameters.analyticsLabel;
+				console.error('BX.ajax: Only {analytics} or {analyticsLabel} should be used. If both are present, {analyticsLabel} will be ignored.');
+			}
+			if (isValidAnalyticsData(config.analytics)) {
+				getParameters.st = config.analytics;
+			} else {
+				console.error('BX.ajax: {analytics} is invalid and is skipped.');
+			}
+		}
+		return getParameters;
+	};
+	const prepareAjaxGetParameters = function (config) {
+		let getParameters = config.getParameters || {};
+		getParameters = {
+			...getParameters,
+			...processAnalyticsDataToGetParameters(config)
+		};
+		if (typeof config.mode !== 'undefined') {
+			getParameters.mode = config.mode;
+		}
+		if (config.navigation) {
+			if (config.navigation.page) {
+				getParameters.nav = 'page-' + config.navigation.page;
+			}
+			if (config.navigation.size) {
+				if (getParameters.nav) {
+					getParameters.nav += '-';
+				} else {
+					getParameters.nav = '';
+				}
+				getParameters.nav += 'size-' + config.navigation.size;
+			}
+		}
+		return getParameters;
+	};
+	const prepareAjaxConfig = function (config) {
+		config = BX$2.type.isPlainObject(config) ? config : {};
+		config.headers = config.headers || [];
+		config.headers.push({
+			name: 'X-Bitrix-Csrf-Token',
+			value: BX$2.bitrix_sessid()
+		});
+		if (BX$2.message.SITE_ID) {
+			config.headers.push({
+				name: 'X-Bitrix-Site-Id',
+				value: BX$2.message.SITE_ID
+			});
+		}
+		if (typeof config.json !== 'undefined') {
+			if (!BX$2.type.isPlainObject(config.json)) {
+				throw new Error('Wrong `config.json`, plain object expected.');
+			}
+			config.headers.push({
+				name: 'Content-Type',
+				value: 'application/json'
+			});
+			config.data = config.json;
+			config.preparePost = false;
+		} else if (config.data instanceof FormData) {
+			config.preparePost = false;
+			if (typeof config.signedParameters !== 'undefined') {
+				config.data.append('signedParameters', config.signedParameters);
+			}
+		} else if (BX$2.type.isPlainObject(config.data) || BX$2.Type.isNil(config.data)) {
+			config.data = BX$2.type.isPlainObject(config.data) ? config.data : {};
+			if (typeof config.signedParameters !== 'undefined') {
+				config.data.signedParameters = config.signedParameters;
+			}
+		}
+		if (!config.method) {
+			config.method = 'POST';
+		}
+		return config;
+	};
+	const buildAjaxPromiseToRestoreCsrf = function (config, withoutRestoringCsrf) {
+		withoutRestoringCsrf = withoutRestoringCsrf || false;
+		const originalConfig = BX$2.clone(config);
+		let request = null;
+		const onrequeststart = config.onrequeststart;
+		config.onrequeststart = function (xhr) {
+			request = xhr;
+			if (BX$2.type.isFunction(onrequeststart)) {
+				onrequeststart(xhr);
+			}
+		};
+		const onrequeststartOrig = originalConfig.onrequeststart;
+		originalConfig.onrequeststart = function (xhr) {
+			request = xhr;
+			if (BX$2.type.isFunction(onrequeststartOrig)) {
+				onrequeststartOrig(xhr);
+			}
+		};
+		const promise = BX$2.ajax.promise(config);
+		return promise.then(response => {
+			if (!withoutRestoringCsrf && BX$2.type.isPlainObject(response) && BX$2.type.isArray(response.errors)) {
+				let csrfProblem = false;
+				response.errors.forEach(error => {
+					if (error.code === 'invalid_csrf' && error.customData.csrf) {
+						BX$2.message({
+							bitrix_sessid: error.customData.csrf
+						});
+						originalConfig.headers = originalConfig.headers || [];
+						originalConfig.headers = originalConfig.headers.filter(header => {
+							return header && header.name !== 'X-Bitrix-Csrf-Token';
+						});
+						originalConfig.headers.push({
+							name: 'X-Bitrix-Csrf-Token',
+							value: BX$2.bitrix_sessid()
+						});
+						csrfProblem = true;
+					}
+				});
+				if (csrfProblem) {
+					return buildAjaxPromiseToRestoreCsrf(originalConfig, true);
+				}
+			}
+			if (!BX$2.type.isPlainObject(response) || response.status !== 'success') {
+				const errorPromise = new BX$2.Promise();
+				errorPromise.reject(response);
+				return errorPromise;
+			}
+			return response;
+		}).catch(data => {
+			const ajaxReject = new BX$2.Promise();
+			let originalJsonResponse;
+			if (BX$2.type.isPlainObject(data) && data.xhr && data.xhr.responseText) {
+				try {
+					originalJsonResponse = JSON.parse(data.xhr.responseText);
+					data = originalJsonResponse;
+				} catch (err) {}
+			}
+			if (BX$2.type.isPlainObject(data) && data.status && data.hasOwnProperty('data')) {
+				ajaxReject.reject(data);
+			} else {
+				ajaxReject.reject({
+					status: 'error',
+					data: {
+						ajaxRejectData: data
+					},
+					errors: [{
+						code: 'NETWORK_ERROR',
+						message: 'Network error'
+					}]
+				});
+			}
+			return ajaxReject;
+		}).then(response => {
+			const assetsLoaded = new BX$2.Promise();
+			const headers = request.getAllResponseHeaders().trim().split(/[\r\n]+/);
+			const headerMap = {};
+			headers.forEach(line => {
+				const parts = line.split(': ');
+				const header = parts.shift().toLowerCase();
+				headerMap[header] = parts.join(': ');
+			});
+			if (!headerMap['x-process-assets']) {
+				assetsLoaded.fulfill(response);
+				return assetsLoaded;
+			}
+			const assets = BX$2.prop.getObject(BX$2.prop.getObject(response, 'data', {}), 'assets', {});
+			const inlineScripts = [];
+			if (BX$2.Type.isArrayFilled(assets.string)) {
+				assets.string.reduce((acc, item) => {
+					if (String(item).length > 0 && !acc.includes(item)) {
+						acc.push(item);
+					}
+					return acc;
+				}, []).forEach(item => {
+					if (String(item).startsWith('<script type="extension/settings"') || String(item).startsWith('<script type="extension/messages"')) {
+						BX$2.html(document.head, item, {
+							useAdjacentHTML: true
+						});
+					} else {
+						inlineScripts.push(item);
+					}
+				});
+			}
+			const assetsPromise = new Promise(resolve => {
+				const css = BX$2.prop.getArray(assets, 'css', []);
+				BX$2.load(css, () => {
+					BX$2.loadScript(BX$2.prop.getArray(assets, 'js', []), resolve);
+				});
+			});
+			assetsPromise.then(() => {
+				const stringAsset = inlineScripts.join('\n');
+				BX$2.html(document.head, stringAsset, {
+					useAdjacentHTML: true
+				}).then(() => {
+					assetsLoaded.fulfill(response);
+				});
+			});
+			return assetsLoaded;
+		});
+	};
+	ajax.runAction = function (action, config) {
+		config = prepareAjaxConfig(config);
+		const getParameters = prepareAjaxGetParameters(config);
+		getParameters.action = action;
+		const url = '/bitrix/services/main/ajax.php?' + BX$2.ajax.prepareData(getParameters);
+		return buildAjaxPromiseToRestoreCsrf({
+			method: config.method,
+			dataType: 'json',
+			url,
+			data: config.data,
+			timeout: config.timeout,
+			preparePost: config.preparePost,
+			headers: config.headers,
+			onrequeststart: config.onrequeststart,
+			onprogress: config.onprogress,
+			onprogressupload: config.onprogressupload
+		});
+	};
+	ajax.runComponentAction = function (component, action, config) {
+		config = prepareAjaxConfig(config);
+		config.mode = config.mode || 'ajax';
+		const getParameters = prepareAjaxGetParameters(config);
+		getParameters.c = component;
+		getParameters.action = action;
+		const url = '/bitrix/services/main/ajax.php?' + BX$2.ajax.prepareData(getParameters);
+		return buildAjaxPromiseToRestoreCsrf({
+			method: config.method,
+			dataType: 'json',
+			url,
+			data: config.data,
+			timeout: config.timeout,
+			preparePost: config.preparePost,
+			headers: config.headers,
+			onrequeststart: config.onrequeststart ? config.onrequeststart : null,
+			onprogress: config.onprogress,
+			onprogressupload: config.onprogressupload
+		});
+	};
+
+	ajax.load = function (arObs, callback) {
+		if (!BX$2.type.isArray(arObs)) {
+			arObs = [arObs];
+		}
+		let cnt = 0;
+		if (!BX$2.type.isFunction(callback)) {
+			callback = BX$2.DoNothing;
+		}
+		let len = 0;
+		const handler = function (data) {
+			if (BX$2.type.isFunction(this.callback)) {
+				this.callback(data);
+			}
+			if (++cnt >= len) {
+				callback();
+			}
+		};
+		let i = 0;
+		for (i = 0, len = arObs.length; i < len; i++) {
+			switch (arObs[i].type.toUpperCase()) {
+				case 'SCRIPT':
+					BX$2.loadScript([arObs[i].url], BX$2.proxy(handler, arObs[i]));
+					break;
+				case 'CSS':
+					BX$2.loadCSS([arObs[i].url]);
+					if (++cnt >= len) {
+						callback();
+					}
+					break;
+				case 'JSON':
+					BX$2.ajax.loadJSON(arObs[i].url, BX$2.proxy(handler, arObs[i]));
+					break;
+				default:
+					BX$2.ajax.get(arObs[i].url, '', BX$2.proxy(handler, arObs[i]));
+					break;
+			}
+		}
+	};
+	ajax.submit = function (obForm, callback) {
+		if (!obForm.target) {
+			if (obForm.BXFormTarget == null) {
+				const frame_name = 'formTarget_' + Math.random();
+				obForm.BXFormTarget = document.body.appendChild(BX$2.create('IFRAME', {
+					props: {
+						name: frame_name,
+						id: frame_name,
+						src: 'javascript:void(0)'
+					},
+					style: {
+						display: 'none'
+					}
+				}));
+			}
+			obForm.target = obForm.BXFormTarget.name;
+		}
+		obForm.BXFormCallback = callback;
+		BX$2.bind(obForm.BXFormTarget, 'load', BX$2.proxy(BX$2.ajax._submit_callback, obForm));
+		BX$2.submit(obForm);
+		return false;
+	};
+	ajax.submitComponentForm = function (obForm, container, bWait) {
+		if (!obForm.target) {
+			if (obForm.BXFormTarget == null) {
+				const frame_name = 'formTarget_' + Math.random();
+				obForm.BXFormTarget = document.body.appendChild(BX$2.create('IFRAME', {
+					props: {
+						name: frame_name,
+						id: frame_name,
+						src: 'javascript:void(0)'
+					},
+					style: {
+						display: 'none'
+					}
+				}));
+			}
+			obForm.target = obForm.BXFormTarget.name;
+		}
+		let w;
+		if (bWait) {
+			w = BX$2.showWait(container);
+		}
+		obForm.BXFormCallback = function (d) {
+			if (bWait) {
+				BX$2.closeWait(w);
+			}
+			const callOnload = function () {
+				const win = window;
+				if (win.bxcompajaxframeonload) {
+					setTimeout(() => {
+						win.bxcompajaxframeonload();
+						win.bxcompajaxframeonload = null;
+					}, 10);
+				}
+			};
+			resolve(container).innerHTML = d;
+			BX$2.onCustomEvent('onAjaxSuccess', [null, null, callOnload]);
+		};
+		BX$2.bind(obForm.BXFormTarget, 'load', BX$2.proxy(BX$2.ajax._submit_callback, obForm));
+		return true;
+	};
+	ajax._submit_callback = function () {
+		try {
+			if (this.BXFormTarget.contentWindow.location.href.indexOf('http') != 0) {
+				return;
+			}
+		} catch (e) {
+			return;
+		}
+		if (this.BXFormCallback) {
+			this.BXFormCallback(this.BXFormTarget.contentWindow.document.body.innerHTML);
+		}
+		BX$2.unbindAll(this.BXFormTarget);
+	};
+	ajax.prepareForm = function (obForm, data) {
+		data = data ? data : {};
+		let i;
+		let ii;
+		let el;
+		const _data = [];
+		const n = obForm.elements.length;
+		let files = 0;
+		let length = 0;
+		if (obForm) {
+			for (i = 0; i < n; i++) {
+				el = obForm.elements[i];
+				if (el.disabled) {
+					continue;
+				}
+				if (!el.type) {
+					continue;
+				}
+				switch (el.type.toLowerCase()) {
+					case 'text':
+					case 'textarea':
+					case 'password':
+					case 'number':
+					case 'hidden':
+					case 'select-one':
+						_data.push({
+							name: el.name,
+							value: el.value
+						});
+						length += el.name.length + el.value.length;
+						break;
+					case 'file':
+						if (el.files) {
+							for (ii = 0; ii < el.files.length; ii++) {
+								files++;
+								_data.push({
+									name: el.name,
+									value: el.files[ii],
+									file: true
+								});
+								length += el.files[ii].size;
+							}
+						}
+						break;
+					case 'radio':
+					case 'checkbox':
+						if (el.checked) {
+							_data.push({
+								name: el.name,
+								value: el.value
+							});
+							length += el.name.length + el.value.length;
+						}
+						break;
+					case 'select-multiple':
+						for (let j = 0; j < el.options.length; j++) {
+							if (el.options[j].selected) {
+								_data.push({
+									name: el.name,
+									value: el.options[j].value
+								});
+								length += el.name.length + el.options[j].length;
+							}
+						}
+						break;
+				}
+			}
+			i = 0;
+			length = 0;
+			let current = data;
+			let name;
+			let rest;
+			let pp;
+			let tmpKey;
+			while (i < _data.length) {
+				const p = _data[i].name.indexOf('[');
+				if (tmpKey) {
+					current[_data[i].name] = {};
+					current[_data[i].name][tmpKey.replace(/\[|\]/gi, '')] = _data[i].value;
+					current = data;
+					tmpKey = null;
+					i++;
+				} else if (p == -1) {
+					current[_data[i].name] = _data[i].value;
+					current = data;
+					i++;
+				} else {
+					name = _data[i].name.substring(0, p);
+					rest = _data[i].name.substring(p + 1);
+					pp = rest.indexOf(']');
+					if (pp == -1) {
+						if (!current[name]) {
+							current[name] = [];
+						}
+						current = data;
+						i++;
+					} else if (pp == 0) {
+						if (!current[name]) {
+							current[name] = [];
+						}
+						current = current[name];
+						_data[i].name = '' + current.length;
+						if (rest.substring(pp + 1).indexOf('[') === 0) {
+							tmpKey = rest.substring(0, pp) + rest.substring(pp + 1);
+						}
+					} else {
+						if (!current[name]) {
+							current[name] = {};
+						}
+						current = current[name];
+						_data[i].name = rest.substring(0, pp) + rest.substring(pp + 1);
+					}
+				}
+			}
+		}
+		return {
+			data,
+			filesCount: files,
+			roughSize: length
+		};
+	};
+	ajax.submitAjax = function (obForm, config) {
+		config = config !== null && typeof config === 'object' ? config : {};
+		config.url = config.url || obForm.getAttribute('action');
+		const additionalData = config.data || {};
+		config.data = BX$2.ajax.prepareForm(obForm).data;
+		for (const ii in additionalData) {
+			if (additionalData.hasOwnProperty(ii)) {
+				config.data[ii] = additionalData[ii];
+			}
+		}
+		if (!window.FormData) {
+			BX$2.ajax(config);
+		} else {
+			const isFile = function (item) {
+				const res = Object.prototype.toString.call(item);
+				return res == '[object File]' || res == '[object Blob]';
+			};
+			const appendToForm = function (fd, key, val) {
+				if (!!val && typeof val === 'object' && !isFile(val)) {
+					for (const ii in val) {
+						if (val.hasOwnProperty(ii)) {
+							appendToForm(fd, key == '' ? ii : key + '[' + ii + ']', val[ii]);
+						}
+					}
+				} else {
+					fd.append(key, val ? val : '');
+				}
+			};
+			const prepareData = function (arData) {
+				let data = {};
+				if (arData != null) {
+					if (typeof arData === 'object') {
+						for (const i in arData) {
+							if (arData.hasOwnProperty(i)) {
+								const name = BX$2.util.urlencode(i);
+								if (typeof arData[i] === 'object' && arData[i].file !== true) {
+									data[name] = prepareData(arData[i]);
+								} else if (arData[i].file === true) {
+									data[name] = arData[i].value;
+								} else {
+									data[name] = BX$2.util.urlencode(arData[i]);
+								}
+							}
+						}
+					} else {
+						data = BX$2.util.urlencode(arData);
+					}
+				}
+				return data;
+			};
+			const fd = new window.FormData();
+			if (config.method !== 'POST') {
+				config.data = BX$2.ajax.prepareData(config.data);
+				if (config.data) {
+					config.url += (config.url.indexOf('?') !== -1 ? '&' : '?') + config.data;
+					config.data = '';
+				}
+			} else {
+				if (config.preparePost === true) {
+					config.data = prepareData(config.data);
+				}
+				appendToForm(fd, '', config.data);
+				config.data = fd;
+			}
+			config.preparePost = false;
+			config.start = false;
+			const xhr = BX$2.ajax(config);
+			if (config.onprogress) {
+				xhr.upload.addEventListener('progress', e => {
+					let percent = null;
+					if (e.lengthComputable && (e.total || e.totalSize)) {
+						percent = e.loaded * 100 / (e.total || e.totalSize);
+					}
+					config.onprogress(e, percent);
+				});
+			}
+			xhr.send(fd);
+		}
+	};
+	const AjaxFormData = function () {
+		this.elements = [];
+		this.files = [];
+		this.features = {};
+		this.isSupported();
+		this.log('BX FormData init');
+	};
+	AjaxFormData.isSupported = function () {
+		let f = new BX$2.ajax.FormData();
+		const result = f.features.supported;
+		f = null;
+		return result;
+	};
+	AjaxFormData.prototype.log = function (o) {};
+	AjaxFormData.prototype.isSupported = function () {
+		const f = {};
+		f.fileReader = window.FileReader && window.FileReader.prototype.readAsBinaryString;
+		f.readFormData = f.sendFormData = !!window.FormData;
+		f.supported = !!(f.readFormData && f.sendFormData);
+		this.features = f;
+		this.log('features:');
+		this.log(f);
+		return f.supported;
+	};
+	AjaxFormData.prototype.append = function (name, value) {
+		if (typeof value === 'object') {
+			this.files.push({
+				name,
+				value
+			});
+		} else {
+			this.elements.push({
+				name,
+				value
+			});
+		}
+	};
+	AjaxFormData.prototype.send = function (url, callbackOk, callbackProgress, callbackError) {
+		this.log('FD send');
+		this.xhr = BX$2.ajax({
+			method: 'POST',
+			dataType: 'html',
+			url,
+			onsuccess: callbackOk,
+			onfailure: callbackError,
+			start: false,
+			preparePost: false
+		});
+		if (callbackProgress) {
+			this.xhr.upload.addEventListener('progress', e => {
+				if (e.lengthComputable) {
+					callbackProgress(e.loaded / (e.total || e.totalSize));
+				}
+			}, false);
+		}
+		if (this.features.readFormData && this.features.sendFormData) {
+			const fd = new FormData();
+			this.log('use browser formdata');
+			for (const i in this.elements) {
+				if (this.elements.hasOwnProperty(i)) {
+					fd.append(this.elements[i].name, this.elements[i].value);
+				}
+			}
+			for (const i in this.files) {
+				if (this.files.hasOwnProperty(i)) {
+					fd.append(this.files[i].name, this.files[i].value);
+				}
+			}
+			this.xhr.send(fd);
+		}
+		return this.xhr;
+	};
+	ajax.FormData = AjaxFormData;
+
+	ajax.UpdatePageData = function (arData) {
+		if (arData.TITLE) {
+			BX$2.ajax.UpdatePageTitle(arData.TITLE);
+		}
+		if (arData.WINDOW_TITLE || arData.TITLE) {
+			BX$2.ajax.UpdateWindowTitle(arData.WINDOW_TITLE || arData.TITLE);
+		}
+		if (arData.NAV_CHAIN) {
+			BX$2.ajax.UpdatePageNavChain(arData.NAV_CHAIN);
+		}
+		if (arData.CSS && arData.CSS.length > 0) {
+			BX$2.loadCSS(arData.CSS);
+		}
+		if (arData.SCRIPTS && arData.SCRIPTS.length > 0) {
+			const f = function (result, config, cb) {
+				if (!!config && BX$2.type.isArray(config.scripts)) {
+					for (let i = 0, l = arData.SCRIPTS.length; i < l; i++) {
+						config.scripts.push({
+							isInternal: false,
+							JS: arData.SCRIPTS[i]
+						});
+					}
+				} else {
+					BX$2.loadScript(arData.SCRIPTS, cb);
+				}
+				BX$2.removeCustomEvent('onAjaxSuccess', f);
+			};
+			BX$2.addCustomEvent('onAjaxSuccess', f);
+		} else {
+			const f1 = function (result, config, cb) {
+				if (BX$2.type.isFunction(cb)) {
+					cb();
+				}
+				BX$2.removeCustomEvent('onAjaxSuccess', f1);
+			};
+			BX$2.addCustomEvent('onAjaxSuccess', f1);
+		}
+	};
+	ajax.UpdatePageTitle = function (title) {
+		const obTitle = resolve('pagetitle');
+		if (obTitle) {
+			BX$2.remove(obTitle.firstChild);
+			if (obTitle.firstChild) {
+				obTitle.insertBefore(document.createTextNode(title), obTitle.firstChild);
+			} else {
+				obTitle.appendChild(document.createTextNode(title));
+			}
+		}
+	};
+	ajax.UpdateWindowTitle = function (title) {
+		document.title = title;
+	};
+	ajax.UpdatePageNavChain = function (nav_chain) {
+		const obNavChain = resolve('navigation');
+		if (obNavChain) {
+			obNavChain.innerHTML = nav_chain;
+		}
+	};
+	const jsAjaxHistoryContainer = {
+		arHistory: {},
+		put(hash, state) {
+			this.arHistory[hash] = state;
+		},
+		get(hash) {
+			return this.arHistory[hash];
+		}
+	};
+	ajax.history = {
+		expected_hash: '',
+		obParams: null,
+		obFrame: null,
+		obImage: null,
+		obTimer: null,
+		bInited: false,
+		bHashCollision: false,
+		bPushState: typeof history.pushState === 'function',
+		startState: null,
+		init(obParams) {
+			if (BX$2.ajax.history.bInited) {
+				return;
+			}
+			this.obParams = obParams;
+			const obCurrentState = this.obParams.getState();
+			if (BX$2.ajax.history.bPushState) {
+				BX$2.ajax.history.expected_hash = window.location.pathname;
+				if (window.location.search) {
+					BX$2.ajax.history.expected_hash += window.location.search;
+				}
+				BX$2.ajax.history.put(obCurrentState, BX$2.ajax.history.expected_hash, '', true);
+				setTimeout(() => {
+					BX$2.bind(window, 'popstate', BX$2.ajax.history.__hashListener);
+				}, 500);
+			} else {
+				BX$2.ajax.history.expected_hash = window.location.hash;
+				if (!BX$2.ajax.history.expected_hash || BX$2.ajax.history.expected_hash == '#') {
+					BX$2.ajax.history.expected_hash = '__bx_no_hash__';
+				}
+				jsAjaxHistoryContainer.put(BX$2.ajax.history.expected_hash, obCurrentState);
+				BX$2.ajax.history.obTimer = setTimeout(BX$2.ajax.history.__hashListener, 500);
+				if (BX$2.browser.IsIE()) {
+					BX$2.ajax.history.obFrame = document.createElement('IFRAME');
+					BX$2.hide_object(BX$2.ajax.history.obFrame);
+					document.body.appendChild(BX$2.ajax.history.obFrame);
+					BX$2.ajax.history.obFrame.contentWindow.document.open();
+					BX$2.ajax.history.obFrame.contentWindow.document.write(BX$2.ajax.history.expected_hash);
+					BX$2.ajax.history.obFrame.contentWindow.document.close();
+				} else if (BX$2.browser.IsOpera()) {
+					BX$2.ajax.history.obImage = document.createElement('IMG');
+					BX$2.hide_object(BX$2.ajax.history.obImage);
+					document.body.appendChild(BX$2.ajax.history.obImage);
+					BX$2.ajax.history.obImage.setAttribute('src', 'javascript:location.href = \'javascript:BX.ajax.history.__hashListener();\';');
+				}
+			}
+			BX$2.ajax.history.bInited = true;
+		},
+		__hashListener(e) {
+			e = e || window.event || {
+				state: false
+			};
+			if (BX$2.ajax.history.bPushState) {
+				BX$2.ajax.history.obParams.setState(e.state || BX$2.ajax.history.startState);
+			} else {
+				if (BX$2.ajax.history.obTimer) {
+					window.clearTimeout(BX$2.ajax.history.obTimer);
+					BX$2.ajax.history.obTimer = null;
+				}
+				let current_hash;
+				if (BX$2.ajax.history.obFrame != null) {
+					current_hash = BX$2.ajax.history.obFrame.contentWindow.document.body.innerText;
+				} else {
+					current_hash = window.location.hash;
+				}
+				if (!current_hash || current_hash == '#') {
+					current_hash = '__bx_no_hash__';
+				}
+				if (current_hash.indexOf('#') == 0) {
+					current_hash = current_hash.substring(1);
+				}
+				if (current_hash != BX$2.ajax.history.expected_hash) {
+					const state = jsAjaxHistoryContainer.get(current_hash);
+					if (state) {
+						BX$2.ajax.history.obParams.setState(state);
+						BX$2.ajax.history.expected_hash = current_hash;
+						if (BX$2.ajax.history.obFrame != null) {
+							const __hash = current_hash == '__bx_no_hash__' ? '' : current_hash;
+							if (window.location.hash != __hash && window.location.hash != '#' + __hash) {
+								window.location.hash = __hash;
+							}
+						}
+					}
+				}
+				BX$2.ajax.history.obTimer = setTimeout(BX$2.ajax.history.__hashListener, 500);
+			}
+		},
+		put(state, new_hash, new_hash1, bStartState) {
+			if (this.bPushState) {
+				if (bStartState) {
+					BX$2.ajax.history.startState = state;
+				} else {
+					history.pushState(state, '', new_hash);
+				}
+			} else {
+				if (typeof new_hash1 !== 'undefined') {
+					new_hash = new_hash1;
+				} else {
+					new_hash = 'view' + new_hash;
+				}
+				jsAjaxHistoryContainer.put(new_hash, state);
+				BX$2.ajax.history.expected_hash = new_hash;
+				window.location.hash = BX$2.util.urlencode(new_hash);
+				if (BX$2.ajax.history.obFrame != null) {
+					BX$2.ajax.history.obFrame.contentWindow.document.open();
+					BX$2.ajax.history.obFrame.contentWindow.document.write(new_hash);
+					BX$2.ajax.history.obFrame.contentWindow.document.close();
+				}
+			}
+		},
+		checkRedirectStart(param_name, param_value) {
+			let current_hash = window.location.hash;
+			if (current_hash.substring(0, 1) == '#') {
+				current_hash = current_hash.substring(1);
+			}
+			const test = current_hash.substring(0, 5);
+			if (test == 'view/' || test == 'view%') {
+				BX$2.ajax.history.bHashCollision = true;
+				document.write('<' + 'div id="__ajax_hash_collision_' + param_value + '" style="display: none;">');
+			}
+		},
+		checkRedirectFinish(param_name, param_value) {
+			document.write('</div>');
+			let current_hash = window.location.hash;
+			if (current_hash.substring(0, 1) == '#') {
+				current_hash = current_hash.substring(1);
+			}
+			BX$2.ready(() => {
+				const test = current_hash.substring(0, 5);
+				if (test == 'view/' || test == 'view%') {
+					const obColNode = resolve('__ajax_hash_collision_' + param_value);
+					const obNode = obColNode.firstChild;
+					BX$2.cleanNode(obNode);
+					obColNode.style.display = 'block';
+					if (test != 'view%') {
+						current_hash = BX$2.util.urlencode(current_hash);
+					}
+					current_hash += (current_hash.indexOf('%3F') == -1 ? '%3F' : '%26') + param_name + '=' + param_value;
+					const url = '/bitrix/tools/ajax_redirector.php?hash=' + current_hash;
+					BX$2.ajax.insertToNode(url, obNode);
+				}
+			});
+		}
+	};
+	const AjaxComponent = function (node) {
+		this.node = node;
+	};
+	AjaxComponent.prototype.getState = function () {
+		const state = {
+			node: this.node,
+			title: window.document.title,
+			data: resolve(this.node).innerHTML
+		};
+		const obNavChain = resolve('navigation');
+		if (obNavChain != null) {
+			state.nav_chain = obNavChain.innerHTML;
+		}
+		BX$2.onCustomEvent(resolve(state.node), 'onComponentAjaxHistoryGetState', [state]);
+		return state;
+	};
+	AjaxComponent.prototype.setState = function (state) {
+		resolve(state.node).innerHTML = state.data;
+		BX$2.ajax.UpdatePageTitle(state.title);
+		if (state.nav_chain) {
+			BX$2.ajax.UpdatePageNavChain(state.nav_chain);
+		}
+		BX$2.onCustomEvent(resolve(state.node), 'onComponentAjaxHistorySetState', [state]);
+	};
+	ajax.component = AjaxComponent;
+
+	const userOptions = {
+		options: null,
+		bSend: false,
+		delay: 5000,
+		path: '/bitrix/admin/user_options.php?',
+		setAjaxPath(url) {
+			console.warn('BX.userOptions.setAjaxPath is deprecated. There is no way to change ajax path.');
+		},
+		save(category, name, valueName, value, common) {
+			if (BX$2.userOptions.options === null) {
+				BX$2.userOptions.options = {};
+			}
+			common = Boolean(common);
+			BX$2.userOptions.options[`${category}.${name}.${valueName}`] = [category, name, valueName, value, common];
+			const stringPackedValue = BX$2.userOptions.__get();
+			if (stringPackedValue) {
+				document.cookie = `${BX$2.message('COOKIE_PREFIX')}_LAST_SETTINGS=${encodeURIComponent(stringPackedValue)}&sessid=${BX$2.bitrix_sessid()}; expires=Thu, 31 Dec ${new Date().getFullYear() + 1} 23:59:59 GMT; path=/;`;
+			}
+			if (!BX$2.userOptions.bSend) {
+				BX$2.userOptions.bSend = true;
+				setTimeout(() => {
+					BX$2.userOptions.send(null);
+				}, BX$2.userOptions.delay);
+			}
+		},
+		send(callback) {
+			const values = BX$2.userOptions.__get_values({
+				backwardCompatibility: true
+			});
+			BX$2.userOptions.options = null;
+			BX$2.userOptions.bSend = false;
+			if (values) {
+				document.cookie = `${BX$2.message('COOKIE_PREFIX')}_LAST_SETTINGS=; path=/;`;
+				BX$2.ajax.runAction('main.userOption.saveOptions', {
+					json: {
+						newValues: values
+					}
+				}).then(response => {
+					if (BX$2.type.isFunction(callback)) {
+						callback(response);
+					}
+				});
+			}
+		},
+		del(category, name, common, callback) {
+			BX$2.ajax.runAction('main.userOption.deleteOption', {
+				json: {
+					category,
+					name,
+					common
+				}
+			}).then(response => {
+				if (BX$2.type.isFunction(callback)) {
+					callback(response);
+				}
+			});
+		},
+		__get_values({
+			backwardCompatibility
+		}) {
+			if (!BX$2.userOptions || !BX$2.Type.isPlainObject(BX$2.userOptions.options)) {
+				return null;
+			}
+			const CATEGORY = 0;
+			const NAME = 1;
+			const VALUE_NAME = 2;
+			const VALUE = 3;
+			const IS_DEFAULT = 4;
+			const packedValues = {
+				p: []
+			};
+			let currentIndex = -1;
+			let previousOptionIdentifier = '';
+			Object.entries(BX$2.userOptions.options).forEach(([key, userOption]) => {
+				const category = userOption[CATEGORY];
+				const name = userOption[NAME];
+				const currentOptionIdentifier = `${category}.${name}`;
+				if (previousOptionIdentifier !== currentOptionIdentifier) {
+					currentIndex++;
+					packedValues.p.push({
+						c: category,
+						n: name,
+						v: {}
+					});
+					if (userOption[IS_DEFAULT] === true) {
+						packedValues.p[currentIndex].d = 'Y';
+					}
+					previousOptionIdentifier = currentOptionIdentifier;
+				}
+				if (userOption[VALUE_NAME] === null) {
+					packedValues.p[currentIndex].v = userOption[VALUE];
+				} else {
+					let data = userOption[VALUE];
+					if (backwardCompatibility && Array.isArray(userOption[VALUE])) {
+						data = userOption[VALUE].join(',');
+					}
+					packedValues.p[currentIndex].v[userOption[VALUE_NAME]] = data;
+				}
+			});
+			return packedValues.p.length > 0 ? packedValues.p : null;
+		},
+		__get() {
+			if (!BX$2.userOptions.options) {
+				return '';
+			}
+			let sParam = '';
+			let n = -1;
+			let prevParam = '';
+			let aOpt;
+			for (const i in BX$2.userOptions.options) {
+				if (BX$2.userOptions.options.hasOwnProperty(i)) {
+					aOpt = BX$2.userOptions.options[i];
+					if (prevParam != aOpt[0] + '.' + aOpt[1]) {
+						n++;
+						sParam += '&p[' + n + '][c]=' + BX$2.util.urlencode(aOpt[0]);
+						sParam += '&p[' + n + '][n]=' + BX$2.util.urlencode(aOpt[1]);
+						if (aOpt[4] == true) {
+							sParam += '&p[' + n + '][d]=Y';
+						}
+						prevParam = aOpt[0] + '.' + aOpt[1];
+					}
+					const valueName = aOpt[2];
+					const value = aOpt[3];
+					if (valueName === null) {
+						sParam += '&p[' + n + '][v]=' + BX$2.util.urlencode(value);
+					} else {
+						sParam += '&p[' + n + '][v][' + BX$2.util.urlencode(valueName) + ']=' + BX$2.util.urlencode(value);
+					}
+				}
+			}
+			return sParam.substr(1);
+		}
+	};
+
+	const loadedAjax = BX$2.ajax || null;
+	if (!loadedAjax) {
+		addCustomEvent('onAjaxFailure', debug);
+		BX$2.userOptions = userOptions;
+	}
+	const published = loadedAjax || ajax;
+
+	const LazyLoad = {
+		observer: null,
+		images: {},
+		imageStatus: {
+			hidden: -2,
+			error: -1,
+			"undefined": 0,
+			inited: 1,
+			loaded: 2
+		},
+		imageTypes: {
+			image: 1,
+			background: 2
+		},
+		initObserver: function () {
+			this.observer = new IntersectionObserver(this.onIntersection.bind(this), {
+				rootMargin: '20% 0% 20% 0%',
+				threshold: 0.10
+			});
+		},
+		onIntersection: function (entries) {
+			entries.forEach(function (entry) {
+				if (entry.isIntersecting) {
+					this.showImage(entry.target);
+				}
+			}.bind(this));
+		},
+		registerImage: function (id, isImageVisibleCallback, options) {
+			if (this.observer === null) {
+				this.initObserver();
+			}
+			options = options || {};
+			if (!Type.isStringFilled(id)) {
+				return;
+			}
+			if (Type.isObject(this.images[id])) {
+				return;
+			}
+			const element = document.getElementById(id);
+			if (!Type.isDomNode(element)) {
+				return;
+			}
+			this.observer.observe(element);
+			this.images[id] = {
+				id: id,
+				node: null,
+				src: null,
+				dataSrcName: options.dataSrcName || 'src',
+				type: null,
+				func: Type.isFunction(isImageVisibleCallback) ? isImageVisibleCallback : null,
+				status: this.imageStatus.undefined
+			};
+		},
+		registerImages: function (ids, isImageVisibleCallback, options) {
+			if (Type.isArray(ids)) {
+				for (let i = 0, length = ids.length; i < length; i++) {
+					this.registerImage(ids[i], isImageVisibleCallback, options);
+				}
+			}
+		},
+		showImage: function (imageNode) {
+			const imageNodeId = imageNode.id;
+			if (!Type.isStringFilled(imageNodeId)) {
+				return;
+			}
+			let image = this.images[imageNodeId];
+			if (!Type.isPlainObject(image)) {
+				return;
+			}
+			if (image.status == this.imageStatus.undefined) {
+				this.initImage(image);
+			}
+			if (image.status !== this.imageStatus.inited) {
+				return;
+			}
+			if (!image.node || !image.node.parentNode) {
+				image.node = null;
+				image.status = this.imageStatus.error;
+				return;
+			}
+			if (image.type == this.imageTypes.image) {
+				image.node.src = image.src;
+			} else {
+				image.node.style.backgroundImage = "url('" + image.src + "')";
+			}
+			image.node.dataset[image.dataSrcName] = "";
+			image.status = this.imageStatus.loaded;
+		},
+		showImages: function (checkOwnVisibility) {
+			checkOwnVisibility = checkOwnVisibility !== false;
+			for (let id in this.images) {
+				if (!this.images.hasOwnProperty(id)) {
+					continue;
+				}
+				let image = this.images[id];
+				if (image.status == this.imageStatus.undefined) {
+					this.initImage(image);
+				}
+				if (image.status !== this.imageStatus.inited) {
+					continue;
+				}
+				if (!image.node || !image.node.parentNode) {
+					image.node = null;
+					image.status = this.imageStatus.error;
+					continue;
+				}
+				let isImageVisible = true;
+				if (checkOwnVisibility && Type.isFunction(image.func)) {
+					isImageVisible = image.func(image);
+				}
+				if (isImageVisible === true && this.isElementVisibleOnScreen(image.node)) {
+					if (image.type == this.imageTypes.image) {
+						image.node.src = image.src;
+					} else {
+						image.node.style.backgroundImage = "url('" + image.src + "')";
+					}
+					image.node.dataset[image.dataSrcName] = "";
+					image.status = this.imageStatus.loaded;
+				}
+			}
+		},
+		initImage: function (image) {
+			image.status = this.imageStatus.error;
+			const node = document.getElementById(image.id);
+			if (!Type.isDomNode(node)) {
+				return;
+			}
+			const src = node.dataset[image.dataSrcName];
+			if (Type.isStringFilled(src)) {
+				image.node = node;
+				image.src = src;
+				image.status = this.imageStatus.inited;
+				image.type = image.node.tagName.toLowerCase() == "img" ? this.imageTypes.image : this.imageTypes.background;
+			}
+		},
+		isElementVisibleOnScreen: function (element) {
+			const coords = this.getElementCoords(element);
+			const windowTop = window.pageYOffset || document.documentElement.scrollTop;
+			const windowBottom = windowTop + document.documentElement.clientHeight;
+			coords.bottom = coords.top + element.offsetHeight;
+			return coords.top > windowTop && coords.top < windowBottom
+			|| coords.bottom < windowBottom && coords.bottom > windowTop
+	;
+		},
+		isElementVisibleOn2Screens: function (element) {
+			const windowHeight = document.documentElement.clientHeight;
+			var windowTop = window.pageYOffset || document.documentElement.scrollTop;
+			var windowBottom = windowTop + windowHeight;
+			var coords = this.getElementCoords(element);
+			coords.bottom = coords.top + element.offsetHeight;
+			windowTop -= windowHeight;
+			windowBottom += windowHeight;
+			return coords.top > windowTop && coords.top < windowBottom
+			|| coords.bottom < windowBottom && coords.bottom > windowTop
+	;
+		},
+		getElementCoords: function (element) {
+			const box = element.getBoundingClientRect();
+			return {
+				originTop: box.top,
+				originLeft: box.left,
+				top: box.top + window.pageYOffset,
+				left: box.left + window.pageXOffset
+			};
+		},
+		onScroll: function () {},
+		clearImages: function () {
+			this.images = [];
+		}
+	};
+
+	let ParamBag = function () {
+		function ParamBag(params = {}) {
+			babelHelpers.classCallCheck(this, ParamBag);
+			if (!!params && typeof params === 'object') {
+				this.params = new Map(Object.entries(params));
+			} else {
+				this.params = new Map();
+			}
+		}
+		return babelHelpers.createClass(ParamBag, [{
+			key: "getParam",
+			value: function getParam(key, defaultValue = null) {
+				if (this.params.has(key)) {
+					return this.params.get(key);
+				}
+				return defaultValue;
+			}
+		}, {
+			key: "setParam",
+			value: function setParam(key, value) {
+				this.params.set(key, value);
+			}
+		}, {
+			key: "clear",
+			value: function clear() {
+				this.params.clear();
+			}
+		}], [{
+			key: "create",
+			value: function create(params = {}) {
+				return new ParamBag(params);
+			}
+		}]);
+	}();
+
+	(function () {
+		BX.FixFontSize = function (params) {
+			var widthNode, computedStyles;
+			this.node = null;
+			this.prevWindowSize = 0;
+			this.prevWrapperSize = 0;
+			this.mainWrapper = null;
+			this.textWrapper = null;
+			this.objList = params.objList;
+			this.minFontSizeList = [];
+			this.minFontSize = 0;
+			if (params.onresize) {
+				this.prevWindowSize = window.innerWidth || document.documentElement.clientWidth;
+				BX.bind(window, 'resize', BX.throttle(this.onResize, 350, this));
+			}
+			if (params.onAdaptiveResize) {
+				widthNode = this.objList[0].scaleBy || this.objList[0].node;
+				computedStyles = getComputedStyle(widthNode);
+				this.prevWrapperSize = parseInt(computedStyles["width"]) - parseInt(computedStyles["paddingLeft"]) - parseInt(computedStyles["paddingRight"]);
+				BX.bind(window, 'resize', BX.throttle(this.onAdaptiveResize, 350, this));
+			}
+			this.createTestNodes();
+			this.decrease();
+		};
+		BX.FixFontSize.prototype = {
+			createTestNodes: function () {
+				this.textWrapper = BX.create('div', {
+					style: {
+						display: 'inline-block',
+						whiteSpace: 'nowrap'
+					}
+				});
+				this.mainWrapper = BX.create('div', {
+					style: {
+						height: 0,
+						overflow: 'hidden'
+					},
+					children: [this.textWrapper]
+				});
+			},
+			insertTestNodes: function () {
+				document.body.appendChild(this.mainWrapper);
+			},
+			removeTestNodes: function () {
+				document.body.removeChild(this.mainWrapper);
+			},
+			decrease: function () {
+				var width, fontSize, widthNode, computedStyles;
+				this.insertTestNodes();
+				for (var i = this.objList.length - 1; i >= 0; i--) {
+					widthNode = this.objList[i].scaleBy || this.objList[i].node;
+					computedStyles = getComputedStyle(widthNode);
+					width = parseInt(computedStyles["width"]) - parseInt(computedStyles["paddingLeft"]) - parseInt(computedStyles["paddingRight"]);
+					fontSize = parseInt(getComputedStyle(this.objList[i].node)["font-size"]);
+					this.textWrapperSetStyle(this.objList[i].node);
+					if (this.textWrapperInsertText(this.objList[i].node)) {
+						while (this.textWrapper.offsetWidth > width && fontSize > 0) {
+							this.textWrapper.style.fontSize = --fontSize + 'px';
+						}
+						if (this.objList[i].smallestValue) {
+							this.minFontSize = this.minFontSize ? Math.min(this.minFontSize, fontSize) : fontSize;
+							this.minFontSizeList.push(this.objList[i].node);
+						} else {
+							this.objList[i].node.style.fontSize = fontSize + 'px';
+						}
+					}
+				}
+				if (this.minFontSizeList.length > 0) this.setMinFont();
+				this.removeTestNodes();
+			},
+			increase: function () {
+				this.insertTestNodes();
+				var width, fontSize, widthNode, computedStyles;
+				this.insertTestNodes();
+				for (var i = this.objList.length - 1; i >= 0; i--) {
+					widthNode = this.objList[i].scaleBy || this.objList[i].node;
+					computedStyles = getComputedStyle(widthNode);
+					width = parseInt(computedStyles["width"]) - parseInt(computedStyles["paddingLeft"]) - parseInt(computedStyles["paddingRight"]);
+					fontSize = parseInt(getComputedStyle(this.objList[i].node)["font-size"]);
+					this.textWrapperSetStyle(this.objList[i].node);
+					if (this.textWrapperInsertText(this.objList[i].node)) {
+						while (this.textWrapper.offsetWidth < width && fontSize < this.objList[i].maxFontSize) {
+							this.textWrapper.style.fontSize = ++fontSize + 'px';
+						}
+						fontSize--;
+						if (this.objList[i].smallestValue) {
+							this.minFontSize = this.minFontSize ? Math.min(this.minFontSize, fontSize) : fontSize;
+							this.minFontSizeList.push(this.objList[i].node);
+						} else {
+							this.objList[i].node.style.fontSize = fontSize + 'px';
+						}
+					}
+				}
+				if (this.minFontSizeList.length > 0) this.setMinFont();
+				this.removeTestNodes();
+			},
+			setMinFont: function () {
+				for (var i = this.minFontSizeList.length - 1; i >= 0; i--) {
+					this.minFontSizeList[i].style.fontSize = this.minFontSize + 'px';
+				}
+				this.minFontSize = 0;
+			},
+			onResize: function () {
+				var width = window.innerWidth || document.documentElement.clientWidth;
+				if (this.prevWindowSize > width) this.decrease();else if (this.prevWindowSize < width) this.increase();
+				this.prevWindowSize = width;
+			},
+			onAdaptiveResize: function () {
+				var widthNode = this.objList[0].scaleBy || this.objList[0].node,
+					computedStyles = getComputedStyle(widthNode),
+					width = parseInt(computedStyles["width"]) - parseInt(computedStyles["paddingLeft"]) - parseInt(computedStyles["paddingRight"]);
+				if (this.prevWrapperSize > width) this.decrease();else if (this.prevWrapperSize < width) this.increase();
+				this.prevWrapperSize = width;
+			},
+			textWrapperInsertText: function (node) {
+				if (node.textContent) {
+					this.textWrapper.textContent = node.textContent;
+					return true;
+				} else if (node.innerText) {
+					this.textWrapper.innerText = node.innerText;
+					return true;
+				} else {
+					return false;
+				}
+			},
+			textWrapperSetStyle: function (node) {
+				this.textWrapper.style.fontFamily = getComputedStyle(node)["font-family"];
+				this.textWrapper.style.fontSize = getComputedStyle(node)["font-size"];
+				this.textWrapper.style.fontStyle = getComputedStyle(node)["font-style"];
+				this.textWrapper.style.fontWeight = getComputedStyle(node)["font-weight"];
+				this.textWrapper.style.lineHeight = getComputedStyle(node)["line-height"];
+			}
+		};
+		BX.FixFontSize.init = function (params) {
+			return new BX.FixFontSize(params);
+		};
+	})();
 
 	exports.AM_PM_LOWER = AM_PM_LOWER;
 	exports.AM_PM_NONE = AM_PM_NONE;
@@ -11183,6 +13447,7 @@ window._main_polyfill_core = true;
 	exports.HttpClient = HttpClient;
 	exports.HttpClientError = HttpClientError;
 	exports.HttpError = HttpError;
+	exports.LazyLoad = LazyLoad;
 	exports.Loc = Loc;
 	exports.LocalStorage = LocalStorage;
 	exports.MSLEFT = MSLEFT;
@@ -11191,6 +13456,7 @@ window._main_polyfill_core = true;
 	exports.NetworkError = NetworkError;
 	exports.Page = Page;
 	exports.PageObject = PageObject;
+	exports.ParamBag = ParamBag;
 	exports.ParseError = ParseError;
 	exports.PreventDefault = PreventDefault;
 	exports.Reflection = Reflection;
@@ -11205,7 +13471,7 @@ window._main_polyfill_core = true;
 	exports.addClass = addClass;
 	exports.addCustomEvent = addCustomEvent;
 	exports.adjust = adjust;
-	exports.ajax = ajax;
+	exports.ajax = published;
 	exports.align = align;
 	exports.allowEvent = allowEvent;
 	exports.append = append;
@@ -11357,2939 +13623,4 @@ window._main_polyfill_core = true;
 	exports.width = width;
 
 })(this.BX = this.BX || {});
-
-
-
-;(function(window)
-{
-	/****************** ATTENTION *******************************
-	 * Please do not use Bitrix CoreJS in this class.
-	 * This class can be called on page without Bitrix Framework
-	*************************************************************/
-
-	if (!window.BX)
-	{
-		window.BX = {};
-	}
-
-	var BX = window.BX;
-
-	/**
-	 * A custom deferred implementation written before native Promise was available.
-	 * It is not Promises/A+ compliant: then() returns a preallocated next promise
-	 * instead of a new one, and settling is done from the outside via
-	 * fulfill(), reject() and resolve().
-	 *
-	 * @deprecated
-	 * @use Promise
-	 */
-	BX.Promise = function(fn, ctx) // fn is future-reserved
-	{
-		this.state = null;
-		this.value = null;
-		this.reason = null;
-		this.next = null;
-		this.ctx = ctx || this;
-
-		this.onFulfilled = [];
-		this.onRejected = [];
-	};
-	BX.Promise.prototype.fulfill = function(value)
-	{
-		this.checkState();
-
-		this.value = value;
-		this.state = true;
-		this.execute();
-	};
-	BX.Promise.prototype.reject = function(reason)
-	{
-		this.checkState();
-
-		this.reason = reason;
-		this.state = false;
-		this.execute();
-	};
-	BX.Promise.prototype.then = function(onFulfilled, onRejected)
-	{
-		if(typeof (onFulfilled) == "function" || onFulfilled instanceof Function)
-		{
-			this.onFulfilled.push(onFulfilled);
-		}
-		if(typeof (onRejected) == "function" || onRejected instanceof Function)
-		{
-			this.onRejected.push(onRejected);
-		}
-
-		if(this.next === null)
-		{
-			this.next = new BX.Promise(null, this.ctx);
-		}
-
-		if(this.state !== null) // if promise was already resolved, execute immediately
-		{
-			this.execute();
-		}
-
-		return this.next;
-	};
-
-	BX.Promise.prototype.catch = function(onRejected)
-	{
-		if(typeof (onRejected) == "function" || onRejected instanceof Function)
-		{
-			this.onRejected.push(onRejected);
-		}
-
-		if(this.next === null)
-		{
-			this.next = new BX.Promise(null, this.ctx);
-		}
-
-		if(this.state !== null) // if promise was already resolved, execute immediately
-		{
-			this.execute();
-		}
-
-		return this.next;
-	};
-
-	BX.Promise.prototype.setAutoResolve = function(way, ms)
-	{
-		this.timer = setTimeout(function(){
-			if(this.state === null)
-			{
-				this[way ? 'fulfill' : 'reject']();
-			}
-		}.bind(this), ms || 15);
-	};
-	BX.Promise.prototype.cancelAutoResolve = function()
-	{
-		clearTimeout(this.timer);
-	};
-	/**
-	 * Resolve function. This function allows promise chaining, like ..then().then()...
-	 * Typical usage:
-	 *
-	 * var p = new Promise();
-	 *
-	 * p.then(function(value){
-	 *  return someValue; // next promise in the chain will be fulfilled with someValue
-	 * }).then(function(value){
-	 *
-	 *  var p1 = new Promise();
-	 *  *** some async code here, that eventually resolves p1 ***
-	 *
-	 *  return p1; // chain will resume when p1 resolved (fulfilled or rejected)
-	 * }).then(function(value){
-	 *
-	 *  // you can also do
-	 *  var e = new Error();
-	 *  throw e;
-	 *  // it will cause next promise to be rejected with e
-	 *
-	 *  return someOtherValue;
-	 * }).then(function(value){
-	 *  ...
-	 * }, function(reason){
-	 *  // promise was rejected with reason
-	 * })...;
-	 *
-	 * p.fulfill('let`s start this chain');
-	 *
-	 * @param x
-	 */
-	BX.Promise.prototype.resolve = function(x)
-	{
-		var this_ = this;
-
-		if(this === x)
-		{
-			this.reject(new TypeError('Promise cannot fulfill or reject itself')); // avoid recursion
-		}
-		// allow "pausing" promise chaining until promise x is fulfilled or rejected
-		else if(x && x.toString() === "[object BX.Promise]")
-		{
-			x.then(function(value){
-				this_.fulfill(value);
-			}, function(reason){
-				this_.reject(reason);
-			});
-		}
-		else // auto-fulfill this promise
-		{
-			this.fulfill(x);
-		}
-	};
-
-	BX.Promise.prototype.toString = function()
-	{
-		return "[object BX.Promise]";
-	};
-
-	BX.Promise.prototype.execute = function()
-	{
-		if(this.state === null)
-		{
-			//then() must not be called before BX.Promise resolve() happens
-			return;
-		}
-
-		var value = undefined;
-		var reason = undefined;
-		var x = undefined;
-		var k;
-		if(this.state === true) // promise was fulfill()-ed
-		{
-			if(this.onFulfilled.length)
-			{
-				try
-				{
-					for(k = 0; k < this.onFulfilled.length; k++)
-					{
-						x = this.onFulfilled[k].apply(this.ctx, [this.value]);
-						if(typeof x != 'undefined')
-						{
-							value = x;
-						}
-					}
-				}
-				catch(e)
-				{
-					if('console' in window)
-					{
-						console.dir(e);
-					}
-
-					if (typeof BX.debug !== 'undefined')
-					{
-						BX.debug(e);
-					}
-
-					reason = e; // reject next
-				}
-			}
-			else
-			{
-				value = this.value; // resolve next
-			}
-		}
-		else if(this.state === false) // promise was reject()-ed
-		{
-			if(this.onRejected.length)
-			{
-				try
-				{
-					for(k = 0; k < this.onRejected.length; k++)
-					{
-						x = this.onRejected[k].apply(this.ctx, [this.reason]);
-						if(typeof x != 'undefined')
-						{
-							value = x;
-						}
-					}
-				}
-				catch(e)
-				{
-					if('console' in window)
-					{
-						console.dir(e);
-					}
-
-					if (typeof BX.debug !== 'undefined')
-					{
-						BX.debug(e);
-					}
-
-					reason = e; // reject next
-				}
-			}
-			else
-			{
-				reason = this.reason; // reject next
-			}
-		}
-
-		if(this.next !== null)
-		{
-			if(typeof reason != 'undefined')
-			{
-				this.next.reject(reason);
-			}
-			else if(typeof value != 'undefined')
-			{
-				this.next.resolve(value);
-			}
-		}
-	};
-	BX.Promise.prototype.checkState = function()
-	{
-		if(this.state !== null)
-		{
-			throw new Error('You can not do fulfill() or reject() multiple times');
-		}
-	};
-})(window);
-
-
-
-
-;(function(window){
-
-if (window.BX.ajax)
-	return;
-
-var
-	BX = window.BX,
-
-	tempDefaultConfig = {},
-	defaultConfig = {
-		method: 'GET', // request method: GET|POST
-		dataType: 'html', // type of data loading: html|json|script
-		timeout: 0, // request timeout in seconds. 0 for browser-default
-		async: true, // whether request is asynchronous or not
-		processData: true, // any data processing is disabled if false, only callback call
-		scriptsRunFirst: false, // whether to run _all_ found scripts before onsuccess call. script tag can have an attribute "bxrunfirst" to turn  this flag on only for itself
-		emulateOnload: true,
-		skipAuthCheck: false, // whether to check authorization failure (SHOUD be set to true for CORS requests)
-		start: true, // send request immediately (if false, request can be started manually via XMLHttpRequest object returned)
-		cache: true, // whether NOT to add random addition to URL
-		preparePost: true, // whether set Content-Type x-www-form-urlencoded in POST
-		headers: false, // add additional headers, example: [{'name': 'If-Modified-Since', 'value': 'Wed, 15 Aug 2012 08:59:08 GMT'}, {'name': 'If-None-Match', 'value': '0'}]
-		lsTimeout: 30, //local storage data TTL. useless without lsId.
-		lsForce: false //wheter to force query instead of using localStorage data. useless without lsId.
-/*
-other parameters:
-	url: url to get/post
-	data: data to post
-	onsuccess: successful request callback. BX.proxy may be used.
-	onfailure: request failure callback. BX.proxy may be used.
-	onprogress: request progress callback. BX.proxy may be used.
-
-	lsId: local storage id - for constantly updating queries which can communicate via localStorage. core_ls.js needed
-
-any of the default parameters can be overridden. defaults can be changed by BX.ajax.Setup() - for all further requests!
-*/
-	},
-	loadedScripts = {},
-	loadedScriptsQueue = [],
-	r = {
-		'url_utf': /[^\034-\254]+/g,
-		'script_self': /\/bitrix\/js\/main\/core\/core(_ajax)*.js$/i,
-		'script_self_window': /\/bitrix\/js\/main\/core\/core_window.js$/i,
-		'script_self_admin': /\/bitrix\/js\/main\/core\/core_admin.js$/i,
-		'script_onload': /window.onload/g
-	};
-
-// low-level method
-BX.ajax = function(config)
-{
-	var status, data;
-
-	if (!config || !config.url || !BX.type.isString(config.url))
-	{
-		return false;
-	}
-
-	for (var i in tempDefaultConfig)
-		if (typeof (config[i]) == "undefined") config[i] = tempDefaultConfig[i];
-
-	tempDefaultConfig = {};
-
-	for (i in defaultConfig)
-		if (typeof (config[i]) == "undefined") config[i] = defaultConfig[i];
-
-	config.method = config.method.toUpperCase();
-
-	if (!BX.localStorage)
-		config.lsId = null;
-
-	if (BX.browser.IsIE())
-	{
-		var result = r.url_utf.exec(config.url);
-		if (result)
-		{
-			do
-			{
-				config.url = config.url.replace(result, BX.util.urlencode(result));
-				result = r.url_utf.exec(config.url);
-			} while (result);
-		}
-	}
-
-	if(config.dataType == 'json')
-		config.emulateOnload = false;
-
-	if (!config.cache && config.method == 'GET')
-		config.url = BX.ajax._uncache(config.url);
-
-	if (config.method == 'POST')
-	{
-		if (config.preparePost)
-		{
-			config.data = BX.ajax.prepareData(config.data);
-		}
-		else if (getLastContentTypeHeader(config.headers) === 'application/json')
-		{
-			const isJson = (
-				BX.Type.isPlainObject(config.data)
-				|| BX.Type.isString(config.data)
-				|| BX.Type.isNumber(config.data)
-				|| BX.Type.isBoolean(config.data)
-				|| BX.Type.isArray(config.data)
-			);
-
-			if (isJson)
-			{
-				config.data = JSON.stringify(config.data);
-			}
-		}
-	}
-
-	var bXHR = true;
-	if (config.lsId && !config.lsForce)
-	{
-		var v = BX.localStorage.get('ajax-' + config.lsId);
-		if (v !== null)
-		{
-			bXHR = false;
-
-			var lsHandler = function(lsData) {
-				if (lsData.key == 'ajax-' + config.lsId && lsData.value != 'BXAJAXWAIT')
-				{
-					var data = lsData.value,
-						bRemove = !!lsData.oldValue && data == null;
-					if (!bRemove)
-						BX.ajax.__run(config, data);
-					else if (config.onfailure)
-						config.onfailure("timeout");
-
-					BX.removeCustomEvent('onLocalStorageChange', lsHandler);
-				}
-			};
-
-			if (v == 'BXAJAXWAIT')
-			{
-				BX.addCustomEvent('onLocalStorageChange', lsHandler);
-			}
-			else
-			{
-				setTimeout(function() {lsHandler({key: 'ajax-' + config.lsId, value: v})}, 10);
-			}
-		}
-	}
-
-	if (bXHR)
-	{
-		config.xhr = BX.ajax.xhr();
-		if (!config.xhr) return;
-
-		if (config.lsId)
-		{
-			BX.localStorage.set('ajax-' + config.lsId, 'BXAJAXWAIT', config.lsTimeout);
-		}
-
-		if (BX.Type.isFunction(config.onprogress))
-		{
-			BX.bind(config.xhr, 'progress', config.onprogress);
-		}
-
-		if (BX.Type.isFunction(config.onprogressupload) && config.xhr.upload)
-		{
-			BX.bind(config.xhr.upload, 'progress', config.onprogressupload);
-		}
-
-		config.xhr.open(config.method, config.url, config.async);
-
-		if (!config.skipBxHeader && !BX.ajax.isCrossDomain(config.url))
-		{
-			config.xhr.setRequestHeader('Bx-ajax', 'true');
-		}
-
-		if (config.method == 'POST' && config.preparePost)
-		{
-			config.xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-		}
-		if (typeof(config.headers) == "object")
-		{
-			for (i = 0; i < config.headers.length; i++)
-				config.xhr.setRequestHeader(config.headers[i].name, config.headers[i].value);
-		}
-
-		var bRequestCompleted = false;
-		var onreadystatechange = config.xhr.onreadystatechange = function(additional)
-		{
-			if (bRequestCompleted)
-				return;
-
-			if (additional === 'timeout')
-			{
-				if (config.onfailure)
-				{
-					config.onfailure('timeout', '', config);
-				}
-
-				BX.onCustomEvent(config.xhr, 'onAjaxFailure', ['timeout', '', config]);
-
-				config.xhr.onreadystatechange = BX.DoNothing;
-				config.xhr.abort();
-
-				if (config.async)
-				{
-					config.xhr = null;
-				}
-			}
-			else
-			{
-				if (config.xhr.readyState == 4 || additional == 'run')
-				{
-					status = BX.ajax.xhrSuccess(config.xhr) ? "success" : "error";
-					bRequestCompleted = true;
-					config.xhr.onreadystatechange = BX.DoNothing;
-
-					if (status == 'success')
-					{
-						var authHeader = (!!config.skipAuthCheck || BX.ajax.isCrossDomain(config.url))
-							? false
-							: config.xhr.getResponseHeader('X-Bitrix-Ajax-Status');
-
-						if(!!authHeader && authHeader == 'Authorize')
-						{
-							if (config.onfailure)
-							{
-								config.onfailure('auth', config.xhr.status, config);
-							}
-
-							BX.onCustomEvent(config.xhr, 'onAjaxFailure', ['auth', config.xhr.status, config]);
-						}
-						else
-						{
-							var data = config.xhr.responseText;
-
-							if (config.lsId)
-							{
-								BX.localStorage.set('ajax-' + config.lsId, data, config.lsTimeout);
-							}
-
-							BX.ajax.__run(config, data);
-						}
-					}
-					else
-					{
-						if (config.onfailure)
-						{
-							config.onfailure('status', config.xhr.status, config);
-						}
-
-						BX.onCustomEvent(config.xhr, 'onAjaxFailure', ['status', config.xhr.status, config]);
-					}
-
-					if (config.async)
-					{
-						config.xhr = null;
-					}
-				}
-			}
-		};
-
-		if (config.async && config.timeout > 0)
-		{
-			setTimeout(function() {
-				if (config.xhr && !bRequestCompleted)
-				{
-					onreadystatechange("timeout");
-				}
-			}, config.timeout * 1000);
-		}
-
-		if (config.start)
-		{
-			config.xhr.send(config.data);
-
-			if (!config.async)
-			{
-				onreadystatechange('run');
-			}
-		}
-
-		return config.xhr;
-	}
-};
-
-BX.ajax.xhr = function()
-{
-	if (window.XMLHttpRequest)
-	{
-		try {return new XMLHttpRequest();} catch(e){}
-	}
-	else if (window.ActiveXObject)
-	{
-		try { return new window.ActiveXObject("Msxml2.XMLHTTP.6.0"); }
-			catch(e) {}
-		try { return new window.ActiveXObject("Msxml2.XMLHTTP.3.0"); }
-			catch(e) {}
-		try { return new window.ActiveXObject("Msxml2.XMLHTTP"); }
-			catch(e) {}
-		try { return new window.ActiveXObject("Microsoft.XMLHTTP"); }
-			catch(e) {}
-		throw new Error("This browser does not support XMLHttpRequest.");
-	}
-
-	return null;
-};
-
-BX.ajax.isCrossDomain = function(url, location)
-{
-	location = location || window.location;
-
-	//Relative URL gets a current protocol
-	if (url.indexOf("//") === 0)
-	{
-		url = location.protocol + url;
-	}
-
-	//Fast check
-	if (url.indexOf("http") !== 0)
-	{
-		return false;
-	}
-
-	var link = window.document.createElement("a");
-	link.href = url;
-
-	return  link.protocol !== location.protocol ||
-			link.hostname !== location.hostname ||
-			BX.ajax.getHostPort(link.protocol, link.host) !== BX.ajax.getHostPort(location.protocol, location.host);
-};
-
-BX.ajax.getHostPort = function(protocol, host)
-{
-	var match = /:(\d+)$/.exec(host);
-	if (match)
-	{
-		return match[1];
-	}
-	else
-	{
-		if (protocol === "http:")
-		{
-			return "80";
-		}
-		else if (protocol === "https:")
-		{
-			return "443";
-		}
-	}
-
-	return "";
-};
-
-BX.ajax.__prepareOnload = function(scripts, ajax_session)
-{
-	if (scripts.length > 0)
-	{
-		BX.ajax['onload_' + ajax_session] = null;
-
-		for (var i=0,len=scripts.length;i<len;i++)
-		{
-			if (scripts[i].isInternal)
-			{
-				scripts[i].JS = scripts[i].JS.replace(r.script_onload, 'BX.ajax.onload_' + ajax_session);
-			}
-		}
-	}
-
-	BX.CaptureEventsGet();
-	BX.CaptureEvents(window, 'load');
-};
-
-BX.ajax.__runOnload = function(ajax_session)
-{
-	if (null != BX.ajax['onload_' + ajax_session])
-	{
-		BX.ajax['onload_' + ajax_session].apply(window);
-		BX.ajax['onload_' + ajax_session] = null;
-	}
-
-	var h = BX.CaptureEventsGet();
-
-	if (h)
-	{
-		for (var i=0; i<h.length; i++)
-			h[i].apply(window);
-	}
-};
-
-BX.ajax.__run = function(config, data)
-{
-	if (!config.processData)
-	{
-		if (config.onsuccess)
-		{
-			config.onsuccess(data);
-		}
-
-		BX.onCustomEvent(config.xhr, 'onAjaxSuccess', [data, config]);
-	}
-	else
-	{
-		data = BX.ajax.processRequestData(data, config);
-	}
-};
-
-
-BX.ajax._onParseJSONFailure = function(data)
-{
-	this.jsonFailure = true;
-	this.jsonResponse = data;
-	this.jsonProactive = /^\[WAF\]/.test(data);
-};
-
-BX.ajax.processRequestData = function(data, config)
-{
-	var result, scripts = [], styles = [];
-	switch (config.dataType.toUpperCase())
-	{
-		case 'JSON':
-
-			var context = config.xhr || {};
-			BX.addCustomEvent(context, 'onParseJSONFailure', BX.proxy(BX.ajax._onParseJSONFailure, config));
-			result = BX.parseJSON(data, context);
-			BX.removeCustomEvent(context, 'onParseJSONFailure', BX.proxy(BX.ajax._onParseJSONFailure, config));
-
-			if(!!result && BX.type.isArray(result['bxjs']))
-			{
-				for(var i = 0; i < result['bxjs'].length; i++)
-				{
-					if(BX.type.isNotEmptyString(result['bxjs'][i]))
-					{
-						scripts.push({
-							"isInternal": false,
-							"JS": result['bxjs'][i],
-							"bRunFirst": config.scriptsRunFirst
-						});
-					}
-					else
-					{
-						scripts.push(result['bxjs'][i])
-					}
-				}
-			}
-
-			if(!!result && BX.type.isArray(result['bxcss']))
-			{
-				styles = result['bxcss'];
-			}
-
-		break;
-		case 'SCRIPT':
-			scripts.push({"isInternal": true, "JS": data, "bRunFirst": config.scriptsRunFirst});
-			result = data;
-		break;
-
-		default: // HTML
-			var ob = BX.processHTML(data, config.scriptsRunFirst);
-			result = ob.HTML; scripts = ob.SCRIPT; styles = ob.STYLE;
-		break;
-	}
-
-	if (styles.length > 0)
-	{
-		BX.loadCSS(styles);
-	}
-
-	let ajax_session = null;
-	if (config.emulateOnload)
-	{
-		ajax_session = parseInt(Math.random() * 1000000);
-		BX.ajax.__prepareOnload(scripts, ajax_session);
-	}
-
-	const cb = BX.defer(function()
-	{
-		if (config.emulateOnload)
-		{
-			BX.ajax.__runOnload(ajax_session);
-		}
-
-		BX.onCustomEvent(config.xhr, 'onAjaxSuccessFinish', [config]);
-	});
-
-	try
-	{
-		if (!!config.jsonFailure)
-		{
-			throw {type: 'json_failure', data: config.jsonResponse, bProactive: config.jsonProactive};
-		}
-
-		config.scripts = scripts;
-
-		BX.ajax.processScripts(config.scripts, true);
-
-		if (config.onsuccess)
-		{
-			config.onsuccess(result);
-		}
-
-		BX.onCustomEvent(config.xhr, 'onAjaxSuccess', [result, config]);
-
-		BX.ajax.processScripts(config.scripts, false, cb);
-	}
-	catch (e)
-	{
-		if (config.onfailure)
-			config.onfailure("processing", e);
-		BX.onCustomEvent(config.xhr, 'onAjaxFailure', ['processing', e, config]);
-	}
-};
-
-BX.ajax.processScripts = function(scripts, bRunFirst, cb)
-{
-	var scriptsExt = [], scriptsInt = '';
-
-	cb = cb || BX.DoNothing;
-
-	for (var i = 0, length = scripts.length; i < length; i++)
-	{
-		if (typeof bRunFirst != 'undefined' && bRunFirst != !!scripts[i].bRunFirst)
-			continue;
-
-		if (scripts[i].isInternal)
-			scriptsInt += ';' + scripts[i].JS;
-		else
-			scriptsExt.push(scripts[i].JS);
-	}
-
-	scriptsExt = BX.util.array_unique(scriptsExt);
-	var inlineScripts = scriptsInt.length > 0 ? function() { BX.evalGlobal(scriptsInt); } : BX.DoNothing;
-
-	if (scriptsExt.length > 0)
-	{
-		BX.load(scriptsExt, function() {
-			inlineScripts();
-			cb();
-		});
-	}
-	else
-	{
-		inlineScripts();
-		cb();
-	}
-};
-
-// TODO: extend this function to use with any data objects or forms
-BX.ajax.prepareData = function(arData, prefix)
-{
-	var data = '';
-	if (BX.type.isString(arData))
-		data = arData;
-	else if (null != arData)
-	{
-		for(var i in arData)
-		{
-			if (arData.hasOwnProperty(i))
-			{
-				if (data.length > 0)
-					data += '&';
-				var name = BX.util.urlencode(i);
-				if(prefix)
-					name = prefix + '[' + name + ']';
-				if(typeof arData[i] == 'object')
-					data += BX.ajax.prepareData(arData[i], name);
-				else
-					data += name + '=' + BX.util.urlencode(arData[i]);
-			}
-		}
-	}
-	return data;
-};
-
-BX.ajax.xhrSuccess = function(xhr)
-{
-	return (xhr.status >= 200 && xhr.status < 300) || xhr.status === 304 || xhr.status === 1223 || xhr.status === 0;
-};
-
-BX.ajax.Setup = function(config, bTemp)
-{
-	bTemp = !!bTemp;
-
-	for (var i in config)
-	{
-		if (bTemp)
-			tempDefaultConfig[i] = config[i];
-		else
-			defaultConfig[i] = config[i];
-	}
-};
-
-BX.ajax.replaceLocalStorageValue = function(lsId, data, ttl)
-{
-	if (!!BX.localStorage)
-		BX.localStorage.set('ajax-' + lsId, data, ttl);
-};
-
-
-BX.ajax._uncache = function(url)
-{
-	return url + ((url.indexOf('?') !== -1 ? "&" : "?") + '_=' + (new Date()).getTime());
-};
-
-/* simple interface */
-BX.ajax.get = function(url, data, callback)
-{
-	if (BX.type.isFunction(data))
-	{
-		callback = data;
-		data = '';
-	}
-
-	data = BX.ajax.prepareData(data);
-
-	if (data)
-	{
-		url += (url.indexOf('?') !== -1 ? "&" : "?") + data;
-		data = '';
-	}
-
-	return BX.ajax({
-		'method': 'GET',
-		'dataType': 'html',
-		'url': url,
-		'data':  '',
-		'onsuccess': callback
-	});
-};
-
-BX.ajax.getCaptcha = function(callback)
-{
-	return BX.ajax.loadJSON('/bitrix/tools/ajax_captcha.php', callback);
-};
-
-BX.ajax.insertToNode = function(url, node)
-{
-	node = BX(node);
-	if (!!node)
-	{
-		var eventArgs = { cancel: false };
-		BX.onCustomEvent('onAjaxInsertToNode', [{ url: url, node: node, eventArgs: eventArgs }]);
-		if(eventArgs.cancel === true)
-		{
-			return;
-		}
-
-		var show = null;
-		if (!tempDefaultConfig.denyShowWait)
-		{
-			show = BX.showWait(node);
-			delete tempDefaultConfig.denyShowWait;
-		}
-
-		return BX.ajax.get(url, function(data) {
-			node.innerHTML = data;
-			BX.closeWait(node, show);
-		});
-	}
-};
-
-BX.ajax.post = function(url, data, callback)
-{
-	data = BX.ajax.prepareData(data);
-
-	return BX.ajax({
-		'method': 'POST',
-		'dataType': 'html',
-		'url': url,
-		'data':  data,
-		'onsuccess': callback
-	});
-};
-
-/**
- * BX.ajax with BX.Promise
- *
- * @param config
- * @returns {BX.Promise|false}
- */
-BX.ajax.promise = function(config)
-{
-	var result = new BX.Promise();
-
-	config.onsuccess = function(data)
-	{
-		result.fulfill(data);
-	};
-	config.onfailure = function(reason, httpStatus, failedConfig)
-	{
-		var ajaxConfig = failedConfig || config;
-
-		result.reject({
-			reason: reason,
-			data: httpStatus,
-			ajaxConfig: ajaxConfig,
-			xhr: ajaxConfig.xhr
-		});
-	};
-
-	var xhr = BX.ajax(config);
-	if (xhr)
-	{
-		if (typeof config.onrequeststart === 'function')
-		{
-			config.onrequeststart(xhr);
-		}
-	}
-	else
-	{
-		result.reject({
-			reason: "init",
-			data: false
-		});
-	}
-
-	return result;
-};
-
-/* load and execute external file script with onload emulation */
-BX.ajax.loadScriptAjax = function(script_src, callback, bPreload)
-{
-	if (BX.type.isArray(script_src))
-	{
-		for (var i=0,len=script_src.length;i<len;i++)
-		{
-			BX.ajax.loadScriptAjax(script_src[i], callback, bPreload);
-		}
-	}
-	else
-	{
-		var script_src_test = script_src.replace(/\.js\?.*/, '.js');
-
-		if (r.script_self.test(script_src_test)) return;
-		if (r.script_self_window.test(script_src_test) && BX.CWindow) return;
-		if (r.script_self_admin.test(script_src_test) && BX.admin) return;
-
-		if (typeof loadedScripts[script_src_test] == 'undefined')
-		{
-			if (!!bPreload)
-			{
-				loadedScripts[script_src_test] = '';
-				return BX.loadScript(script_src);
-			}
-			else
-			{
-				return BX.ajax({
-					url: script_src,
-					method: 'GET',
-					dataType: 'script',
-					processData: true,
-					emulateOnload: false,
-					scriptsRunFirst: true,
-					async: false,
-					start: true,
-					onsuccess: function(result) {
-						loadedScripts[script_src_test] = result;
-						if (callback)
-							callback(result);
-					}
-				});
-			}
-		}
-		else if (callback)
-		{
-			callback(loadedScripts[script_src_test]);
-		}
-	}
-};
-
-/* non-xhr loadings */
-BX.ajax.loadJSON = function(url, data, callback, callback_failure)
-{
-	if (BX.type.isFunction(data))
-	{
-		callback_failure = callback;
-		callback = data;
-		data = '';
-	}
-
-	data = BX.ajax.prepareData(data);
-
-	if (data)
-	{
-		url += (url.indexOf('?') !== -1 ? "&" : "?") + data;
-		data = '';
-	}
-
-	return BX.ajax({
-		'method': 'GET',
-		'dataType': 'json',
-		'url': url,
-		'onsuccess': callback,
-		'onfailure': callback_failure
-	});
-};
-
-var getLastContentTypeHeader = function (headers) {
-	if (!BX.Type.isArray(headers))
-	{
-		return null;
-	}
-	var lastHeader = headers
-		.filter(function (header) {
-			return header.name === 'Content-Type';
-		})
-		.pop();
-
-	return lastHeader ? lastHeader.value : null;
-};
-
-/**
- * @see isValidAnalyticsData in ui.analytics
-* */
-const isValidAnalyticsData = function (analytics)
-{
-	if (!BX.Type.isPlainObject(analytics))
-	{
-		console.error('BX.ajax: {analytics} must be an object.');
-
-		return false;
-	}
-
-	const requiredFields = ['event', 'tool', 'category'];
-	for (const field of requiredFields)
-	{
-		if (!BX.Type.isStringFilled(analytics[field]))
-		{
-			console.error(`BX.ajax: The "${field}" property in the "analytics" object must be a non-empty string.`);
-
-			return false;
-		}
-	}
-
-	const additionalFields = ['p1', 'p2', 'p3', 'p4', 'p5'];
-	for (const field of additionalFields)
-	{
-		const value = analytics[field];
-		if (!BX.Type.isStringFilled(value))
-		{
-			continue;
-		}
-
-		if (value.split('_').length > 2)
-		{
-			console.error(`BX.ajax: The "${field}" property (${value}) in the "analytics" object must be a string containing a single underscore.`);
-
-			return false;
-		}
-	}
-
-	return true;
-};
-
-const processAnalyticsDataToGetParameters = function(config)
-{
-	const getParameters = {};
-	if (BX.Type.isStringFilled(config.analyticsLabel) || BX.Type.isPlainObject(config.analyticsLabel))
-	{
-		getParameters.analyticsLabel = config.analyticsLabel;
-	}
-
-	if (BX.Type.isPlainObject(config.analytics))
-	{
-		if (config.analyticsLabel)
-		{
-			delete getParameters.analyticsLabel;
-			console.error('BX.ajax: Only {analytics} or {analyticsLabel} should be used. If both are present, {analyticsLabel} will be ignored.');
-		}
-
-		if (isValidAnalyticsData(config.analytics))
-		{
-			getParameters.st = config.analytics;
-		}
-		else
-		{
-			console.error('BX.ajax: {analytics} is invalid and is skipped.');
-		}
-	}
-
-	return getParameters;
-};
-
-const prepareAjaxGetParameters = function(config)
-{
-	let getParameters = config.getParameters || {};
-	getParameters = { ...getParameters, ...processAnalyticsDataToGetParameters(config) };
-
-	if (typeof config.mode !== 'undefined')
-	{
-		getParameters.mode = config.mode;
-	}
-	if (config.navigation)
-	{
-		if (config.navigation.page)
-		{
-			getParameters.nav = 'page-' + config.navigation.page;
-		}
-		if (config.navigation.size)
-		{
-			if (getParameters.nav)
-			{
-				getParameters.nav += '-';
-			}
-			else
-			{
-				getParameters.nav = '';
-			}
-			getParameters.nav += 'size-' + config.navigation.size;
-		}
-	}
-
-	return getParameters;
-};
-
-var prepareAjaxConfig = function(config)
-{
-	config = BX.type.isPlainObject(config) ? config : {};
-
-	config.headers = config.headers || [];
-	config.headers.push({name: 'X-Bitrix-Csrf-Token', value: BX.bitrix_sessid()});
-	if (BX.message.SITE_ID)
-	{
-		config.headers.push({name: 'X-Bitrix-Site-Id', value: BX.message.SITE_ID});
-	}
-
-	if (typeof config.json !== 'undefined')
-	{
-		if (!BX.type.isPlainObject(config.json))
-		{
-			throw new Error('Wrong `config.json`, plain object expected.')
-		}
-
-		config.headers.push({name: 'Content-Type', value: 'application/json'});
-		config.data = config.json;
-		config.preparePost = false;
-	}
-	else if (config.data instanceof FormData)
-	{
-		config.preparePost = false;
-		if (typeof config.signedParameters !== 'undefined')
-		{
-			config.data.append('signedParameters', config.signedParameters);
-		}
-	}
-	else if (BX.type.isPlainObject(config.data) || BX.Type.isNil(config.data))
-	{
-		config.data = BX.type.isPlainObject(config.data) ? config.data : {};
-		if (typeof config.signedParameters !== 'undefined')
-		{
-			config.data.signedParameters = config.signedParameters;
-		}
-	}
-
-	if (!config.method)
-	{
-		config.method = 'POST'
-	}
-
-	return config;
-};
-
-var buildAjaxPromiseToRestoreCsrf = function(config, withoutRestoringCsrf)
-{
-	withoutRestoringCsrf = withoutRestoringCsrf || false;
-	var originalConfig = BX.clone(config);
-	var request = null;
-
-	var onrequeststart = config.onrequeststart;
-	config.onrequeststart = function(xhr) {
-		request = xhr;
-		if (BX.type.isFunction(onrequeststart))
-		{
-			onrequeststart(xhr);
-		}
-	};
-	var onrequeststartOrig = originalConfig.onrequeststart;
-	originalConfig.onrequeststart = function(xhr) {
-		request = xhr;
-		if (BX.type.isFunction(onrequeststartOrig))
-		{
-			onrequeststartOrig(xhr);
-		}
-	};
-
-	var promise = BX.ajax.promise(config);
-
-	return promise.then(function(response) {
-		if (!withoutRestoringCsrf && BX.type.isPlainObject(response) && BX.type.isArray(response.errors))
-		{
-			var csrfProblem = false;
-			response.errors.forEach(function(error) {
-				if (error.code === 'invalid_csrf' && error.customData.csrf)
-				{
-					BX.message({'bitrix_sessid': error.customData.csrf});
-
-					originalConfig.headers = originalConfig.headers || [];
-					originalConfig.headers = originalConfig.headers.filter(function(header) {
-						return header && header.name !== 'X-Bitrix-Csrf-Token';
-					});
-					originalConfig.headers.push({name: 'X-Bitrix-Csrf-Token', value: BX.bitrix_sessid()});
-
-					csrfProblem = true;
-				}
-			});
-
-			if (csrfProblem)
-			{
-				return buildAjaxPromiseToRestoreCsrf(originalConfig, true);
-			}
-		}
-
-		if (!BX.type.isPlainObject(response) || response.status !== 'success')
-		{
-			var errorPromise = new BX.Promise();
-			errorPromise.reject(response);
-
-			return errorPromise;
-		}
-
-		return response;
-	}).catch(function(data) {
-		var ajaxReject = new BX.Promise();
-
-		var originalJsonResponse;
-		if (BX.type.isPlainObject(data) && data.xhr && data.xhr.responseText)
-		{
-			try
-			{
-				originalJsonResponse = JSON.parse(data.xhr.responseText);
-				data = originalJsonResponse;
-			}
-			catch (err)
-			{}
-		}
-
-		if (BX.type.isPlainObject(data) && data.status && data.hasOwnProperty('data'))
-		{
-			ajaxReject.reject(data);
-		}
-		else
-		{
-			ajaxReject.reject({
-				status: 'error',
-				data: {
-					ajaxRejectData: data
-				},
-				errors: [
-					{
-						code: 'NETWORK_ERROR',
-						message: 'Network error'
-					}
-				]
-			});
-		}
-
-		return ajaxReject;
-	}).then(function(response){
-
-		var assetsLoaded = new BX.Promise();
-
-		var headers = request.getAllResponseHeaders().trim().split(/[\r\n]+/);
-		var headerMap = {};
-		headers.forEach(function (line) {
-			var parts = line.split(': ');
-			var header = parts.shift().toLowerCase();
-			headerMap[header] = parts.join(': ');
-		});
-
-		if (!headerMap['x-process-assets'])
-		{
-			assetsLoaded.fulfill(response);
-
-			return assetsLoaded;
-		}
-
-		var assets = BX.prop.getObject(BX.prop.getObject(response, "data", {}), "assets", {});
-
-		var inlineScripts = [];
-		if (BX.Type.isArrayFilled(assets.string))
-		{
-			assets.string
-				.reduce(function(acc, item) {
-					if (String(item).length > 0 && !acc.includes(item))
-					{
-						acc.push(item);
-					}
-
-					return acc;
-				}, [])
-				.forEach(function(item) {
-					if (String(item).startsWith('<script type="extension/settings"'))
-					{
-						BX.html(document.head, item, { useAdjacentHTML: true });
-					}
-					else
-					{
-						inlineScripts.push(item);
-					}
-				});
-		}
-
-		var promise = new Promise(function(resolve, reject) {
-			var css = BX.prop.getArray(assets, "css", []);
-			BX.load(css, function(){
-				BX.loadScript(
-					BX.prop.getArray(assets, "js", []),
-					resolve
-				);
-			});
-		});
-
-		promise.then(function(){
-			var stringAsset = inlineScripts.join('\n');
-			BX.html(document.head, stringAsset, { useAdjacentHTML: true }).then(function(){
-				assetsLoaded.fulfill(response);
-			});
-		});
-
-		return assetsLoaded;
-	});
-};
-
-/**
- *
- * @param {string} action
- * @param {Object} config
- * @param {?string|?Object} [config.analyticsLabel]
- * @param {?Object} [config.analytics]
- * @param {string} [config.analytics.event]
- * @param {string} [config.analytics.tool]
- * @param {string} [config.analytics.category]
- * @param {?string} [config.analytics.c_section]
- * @param {?string} [config.analytics.c_sub_section]
- * @param {?string} [config.analytics.c_element]
- * @param {?string} [config.analytics.type]
- * @param {?string} [config.analytics.p1]
- * @param {?string} [config.analytics.p2]
- * @param {?string} [config.analytics.p3]
- * @param {?string} [config.analytics.p4]
- * @param {?string} [config.analytics.p5]
- * @param {?('success' | 'error' | 'attempt' | 'cancel')} [config.analytics.status]
- * @param {string} [config.method='POST']
- * @param {Object} [config.data]
- * @param {?Object} [config.getParameters]
- * @param {?Object} [config.headers]
- * @param {?Object} [config.timeout]
- * @param {Object} [config.navigation]
- * @param {number} [config.navigation.page]
- */
-BX.ajax.runAction = function(action, config)
-{
-	config = prepareAjaxConfig(config);
-	var getParameters = prepareAjaxGetParameters(config);
-	getParameters.action = action;
-
-	var url = '/bitrix/services/main/ajax.php?' + BX.ajax.prepareData(getParameters);
-	return buildAjaxPromiseToRestoreCsrf({
-		method: config.method,
-		dataType: 'json',
-		url: url,
-		data: config.data,
-		timeout: config.timeout,
-		preparePost: config.preparePost,
-		headers: config.headers,
-		onrequeststart: config.onrequeststart,
-		onprogress: config.onprogress,
-		onprogressupload: config.onprogressupload
-	});
-};
-
-/**
- *
- * @param {string} component
- * @param {string} action
- * @param {Object} config
- * @param {?string|?Object} [config.analyticsLabel]
- * @param {?Object} [config.analytics]
- * @param {string} [config.analytics.event]
- * @param {string} [config.analytics.tool]
- * @param {string} [config.analytics.category]
- * @param {?string} [config.analytics.c_section]
- * @param {?string} [config.analytics.c_sub_section]
- * @param {?string} [config.analytics.c_element]
- * @param {?string} [config.analytics.type]
- * @param {?string} [config.analytics.p1]
- * @param {?string} [config.analytics.p2]
- * @param {?string} [config.analytics.p3]
- * @param {?string} [config.analytics.p4]
- * @param {?string} [config.analytics.p5]
- * @param {?string} [config.signedParameters]
- * @param {string} [config.method='POST']
- * @param {string} [config.mode='ajax'] Ajax or class.
- * @param {Object} [config.data]
- * @param {?Object} [config.getParameters]
- * @param {?array} [config.headers]
- * @param {?number} [config.timeout]
- * @param {Object} [config.navigation]
- */
-BX.ajax.runComponentAction = function (component, action, config)
-{
-	config = prepareAjaxConfig(config);
-	config.mode = config.mode || 'ajax';
-
-	var getParameters = prepareAjaxGetParameters(config);
-	getParameters.c = component;
-	getParameters.action = action;
-
-	var url = '/bitrix/services/main/ajax.php?' + BX.ajax.prepareData(getParameters);
-
-	return buildAjaxPromiseToRestoreCsrf({
-		method: config.method,
-		dataType: 'json',
-		url: url,
-		data: config.data,
-		timeout: config.timeout,
-		preparePost: config.preparePost,
-		headers: config.headers,
-		onrequeststart: (config.onrequeststart ? config.onrequeststart : null),
-		onprogress: config.onprogress,
-		onprogressupload: config.onprogressupload
-	});
-};
-
-/*
-arObs = [{
-	url: url,
-	type: html|script|json|css,
-	callback: function
-}]
-*/
-BX.ajax.load = function(arObs, callback)
-{
-	if (!BX.type.isArray(arObs))
-		arObs = [arObs];
-
-	var cnt = 0;
-
-	if (!BX.type.isFunction(callback))
-		callback = BX.DoNothing;
-
-	var handler = function(data)
-		{
-			if (BX.type.isFunction(this.callback))
-				this.callback(data);
-
-			if (++cnt >= len)
-				callback();
-		};
-
-	for (var i = 0, len = arObs.length; i<len; i++)
-	{
-		switch(arObs[i].type.toUpperCase())
-		{
-			case 'SCRIPT':
-				BX.loadScript([arObs[i].url], BX.proxy(handler, arObs[i]));
-			break;
-			case 'CSS':
-				BX.loadCSS([arObs[i].url]);
-
-				if (++cnt >= len)
-					callback();
-			break;
-			case 'JSON':
-				BX.ajax.loadJSON(arObs[i].url, BX.proxy(handler, arObs[i]));
-			break;
-
-			default:
-				BX.ajax.get(arObs[i].url, '', BX.proxy(handler, arObs[i]));
-			break;
-		}
-	}
-};
-
-/* ajax form sending */
-BX.ajax.submit = function(obForm, callback)
-{
-	if (!obForm.target)
-	{
-		if (null == obForm.BXFormTarget)
-		{
-			var frame_name = 'formTarget_' + Math.random();
-			obForm.BXFormTarget = document.body.appendChild(BX.create('IFRAME', {
-				props: {
-					name: frame_name,
-					id: frame_name,
-					src: 'javascript:void(0)'
-				},
-				style: {
-					display: 'none'
-				}
-			}));
-		}
-
-		obForm.target = obForm.BXFormTarget.name;
-	}
-
-	obForm.BXFormCallback = callback;
-	BX.bind(obForm.BXFormTarget, 'load', BX.proxy(BX.ajax._submit_callback, obForm));
-
-	BX.submit(obForm);
-
-	return false;
-};
-
-BX.ajax.submitComponentForm = function(obForm, container, bWait)
-{
-	if (!obForm.target)
-	{
-		if (null == obForm.BXFormTarget)
-		{
-			var frame_name = 'formTarget_' + Math.random();
-			obForm.BXFormTarget = document.body.appendChild(BX.create('IFRAME', {
-				props: {
-					name: frame_name,
-					id: frame_name,
-					src: 'javascript:void(0)'
-				},
-				style: {
-					display: 'none'
-				}
-			}));
-		}
-
-		obForm.target = obForm.BXFormTarget.name;
-	}
-
-	if (!!bWait)
-		var w = BX.showWait(container);
-
-	obForm.BXFormCallback = function(d) {
-		if (!!bWait)
-			BX.closeWait(w);
-
-		var callOnload = function(){
-			if(!!window.bxcompajaxframeonload)
-			{
-				setTimeout(function(){window.bxcompajaxframeonload();window.bxcompajaxframeonload=null;}, 10);
-			}
-		};
-
-		BX(container).innerHTML = d;
-		BX.onCustomEvent('onAjaxSuccess', [null,null,callOnload]);
-	};
-
-	BX.bind(obForm.BXFormTarget, 'load', BX.proxy(BX.ajax._submit_callback, obForm));
-
-	return true;
-};
-
-// func will be executed in form context
-BX.ajax._submit_callback = function()
-{
-	//opera and IE8 triggers onload event even on empty iframe
-	try
-	{
-		if(this.BXFormTarget.contentWindow.location.href.indexOf('http') != 0)
-			return;
-	} catch (e) {
-		return;
-	}
-
-	if (this.BXFormCallback)
-		this.BXFormCallback.apply(this, [this.BXFormTarget.contentWindow.document.body.innerHTML]);
-
-	BX.unbindAll(this.BXFormTarget);
-};
-
-BX.ajax.prepareForm = function(obForm, data)
-{
-	data = (!!data ? data : {});
-	var i, ii, el,
-		_data = [],
-		n = obForm.elements.length,
-		files = 0, length = 0;
-	if(!!obForm)
-	{
-		for (i = 0; i < n; i++)
-		{
-			el = obForm.elements[i];
-			if (el.disabled)
-				continue;
-
-			if(!el.type)
-				continue;
-
-			switch(el.type.toLowerCase())
-			{
-				case 'text':
-				case 'textarea':
-				case 'password':
-				case 'number':
-				case 'hidden':
-				case 'select-one':
-					_data.push({name: el.name, value: el.value});
-					length += (el.name.length + el.value.length);
-					break;
-				case 'file':
-					if (!!el.files)
-					{
-						for (ii = 0; ii < el.files.length; ii++)
-						{
-							files++;
-							_data.push({name: el.name, value: el.files[ii], file : true});
-							length += el.files[ii].size;
-						}
-					}
-					break;
-				case 'radio':
-				case 'checkbox':
-					if(el.checked)
-					{
-						_data.push({name: el.name, value: el.value});
-						length += (el.name.length + el.value.length);
-					}
-					break;
-				case 'select-multiple':
-					for (var j = 0; j < el.options.length; j++)
-					{
-						if (el.options[j].selected)
-						{
-							_data.push({name : el.name, value : el.options[j].value});
-							length += (el.name.length + el.options[j].length);
-						}
-					}
-					break;
-				default:
-					break;
-			}
-		}
-
-		i = 0; length = 0;
-		var current = data, name, rest, pp, tmpKey;
-
-		while(i < _data.length)
-		{
-			var p = _data[i].name.indexOf('[');
-			if (tmpKey)
-			{
-				current[_data[i].name] = {};
-				current[_data[i].name][tmpKey.replace(/\[|\]/gi, '')] = _data[i].value;
-				current = data;
-				tmpKey = null;
-				i++;
-			}
-			else if (p == -1)
-			{
-				current[_data[i].name] = _data[i].value;
-				current = data;
-				i++;
-			}
-			else
-			{
-				name = _data[i].name.substring(0, p);
-				rest = _data[i].name.substring(p+1);
-				pp = rest.indexOf(']');
-
-				if(pp == -1)
-				{
-					if (!current[name])
-						current[name] = [];
-					current = data;
-					i++;
-				}
-				else if(pp == 0)
-				{
-					if (!current[name])
-						current[name] = [];
-					//No index specified - so take the next integer
-					current = current[name];
-					_data[i].name = '' + current.length;
-					if (rest.substring(pp+1).indexOf('[') === 0)
-						tmpKey = rest.substring(0, pp) + rest.substring(pp+1);
-				}
-				else
-				{
-					if (!current[name])
-						current[name] = {};
-					//Now index name becomes and name and we go deeper into the array
-					current = current[name];
-					_data[i].name = rest.substring(0, pp) + rest.substring(pp+1);
-				}
-			}
-		}
-	}
-	return {data : data, filesCount : files, roughSize : length};
-};
-BX.ajax.submitAjax = function(obForm, config)
-{
-	config = (config !== null && typeof config == "object" ? config : {});
-	config.url = (config["url"] || obForm.getAttribute("action"));
-
-	var additionalData = (config["data"] || {});
-	config.data = BX.ajax.prepareForm(obForm).data;
-	for (var ii in additionalData)
-	{
-		if (additionalData.hasOwnProperty(ii))
-		{
-			config.data[ii] = additionalData[ii];
-		}
-	}
-
-	if (!window["FormData"])
-	{
-		BX.ajax(config);
-	}
-	else
-	{
-		var isFile = function(item)
-		{
-			var res = Object.prototype.toString.call(item);
-			return (res == '[object File]' || res == '[object Blob]');
-		},
-		appendToForm = function(fd, key, val)
-		{
-			if (!!val && typeof val == "object" && !isFile(val))
-			{
-				for (var ii in val)
-				{
-					if (val.hasOwnProperty(ii))
-					{
-						appendToForm(fd, (key == '' ? ii : key + '[' + ii + ']'), val[ii]);
-					}
-				}
-			}
-			else
-				fd.append(key, (!!val ? val : ''));
-		},
-		prepareData = function(arData)
-		{
-			var data = {};
-			if (null != arData)
-			{
-				if(typeof arData == 'object')
-				{
-					for(var i in arData)
-					{
-						if (arData.hasOwnProperty(i))
-						{
-							var name = BX.util.urlencode(i);
-							if(typeof arData[i] == 'object' && arData[i]["file"] !== true)
-								data[name] = prepareData(arData[i]);
-							else if (arData[i]["file"] === true)
-								data[name] = arData[i]["value"];
-							else
-								data[name] = BX.util.urlencode(arData[i]);
-						}
-					}
-				}
-				else
-					data = BX.util.urlencode(arData);
-			}
-			return data;
-		},
-		fd = new window.FormData();
-
-		if (config.method !== 'POST')
-		{
-			config.data = BX.ajax.prepareData(config.data);
-			if (config.data)
-			{
-				config.url += (config.url.indexOf('?') !== -1 ? "&" : "?") + config.data;
-				config.data = '';
-			}
-		}
-		else
-		{
-			if (config.preparePost === true)
-				config.data = prepareData(config.data);
-			appendToForm(fd, '', config.data);
-			config.data = fd;
-		}
-
-		config.preparePost = false;
-		config.start = false;
-
-		var xhr = BX.ajax(config);
-		if (!!config["onprogress"])
-			xhr.upload.addEventListener(
-				'progress',
-				function(e){
-					var percent = null;
-					if(e.lengthComputable && (e.total || e["totalSize"])) {
-						percent = e.loaded * 100 / (e.total || e["totalSize"]);
-					}
-					config["onprogress"](e, percent);
-				}
-			);
-		xhr.send(fd);
-	}
-};
-
-BX.ajax.UpdatePageData = function (arData)
-{
-	if (arData.TITLE)
-		BX.ajax.UpdatePageTitle(arData.TITLE);
-	if (arData.WINDOW_TITLE || arData.TITLE)
-		BX.ajax.UpdateWindowTitle(arData.WINDOW_TITLE || arData.TITLE);
-	if (arData.NAV_CHAIN)
-		BX.ajax.UpdatePageNavChain(arData.NAV_CHAIN);
-	if (arData.CSS && arData.CSS.length > 0)
-		BX.loadCSS(arData.CSS);
-	if (arData.SCRIPTS && arData.SCRIPTS.length > 0)
-	{
-		var f = function(result,config,cb){
-
-			if(!!config && BX.type.isArray(config.scripts))
-			{
-				for(var i=0,l=arData.SCRIPTS.length;i<l;i++)
-				{
-					config.scripts.push({isInternal:false,JS:arData.SCRIPTS[i]});
-				}
-			}
-			else
-			{
-				BX.loadScript(arData.SCRIPTS,cb);
-			}
-
-			BX.removeCustomEvent('onAjaxSuccess',f);
-		};
-		BX.addCustomEvent('onAjaxSuccess',f);
-	}
-	else
-	{
-		var f1 = function(result,config,cb){
-			if(BX.type.isFunction(cb))
-			{
-				cb();
-			}
-			BX.removeCustomEvent('onAjaxSuccess',f1);
-		};
-		BX.addCustomEvent('onAjaxSuccess', f1);
-	}
-};
-
-BX.ajax.UpdatePageTitle = function(title)
-{
-	var obTitle = BX('pagetitle');
-	if (obTitle)
-	{
-		BX.remove(obTitle.firstChild);
-		if (!obTitle.firstChild)
-			obTitle.appendChild(document.createTextNode(title));
-		else
-			obTitle.insertBefore(document.createTextNode(title), obTitle.firstChild);
-	}
-};
-
-BX.ajax.UpdateWindowTitle = function(title)
-{
-	document.title = title;
-};
-
-BX.ajax.UpdatePageNavChain = function(nav_chain)
-{
-	var obNavChain = BX('navigation');
-	if (obNavChain)
-	{
-		obNavChain.innerHTML = nav_chain;
-	}
-};
-
-/* user options handling */
-BX.userOptions = {
-	options: null,
-	bSend: false,
-	delay: 5000,
-	path: '/bitrix/admin/user_options.php?'
-};
-
-BX.userOptions.setAjaxPath = function(url)
-{
-	// eslint-disable-next-line no-console
-	console.warn('BX.userOptions.setAjaxPath is deprecated. There is no way to change ajax path.');
-};
-BX.userOptions.save = function(category, name, valueName, value, common)
-{
-	if (BX.userOptions.options === null)
-	{
-		BX.userOptions.options = {};
-	}
-
-	common = Boolean(common);
-	BX.userOptions.options[`${category}.${name}.${valueName}`] = [category, name, valueName, value, common];
-
-	const stringPackedValue = BX.userOptions.__get();
-	if (stringPackedValue)
-	{
-		document.cookie = `${BX.message('COOKIE_PREFIX')}_LAST_SETTINGS=${encodeURIComponent(stringPackedValue)}&sessid=${BX.bitrix_sessid()}; expires=Thu, 31 Dec ${(new Date()).getFullYear() + 1} 23:59:59 GMT; path=/;`;
-	}
-
-	if (!BX.userOptions.bSend)
-	{
-		BX.userOptions.bSend = true;
-		setTimeout(() => {
-			BX.userOptions.send(null);
-		}, BX.userOptions.delay);
-	}
-};
-
-BX.userOptions.send = function(callback)
-{
-	const values = BX.userOptions.__get_values({ backwardCompatibility: true});
-
-	BX.userOptions.options = null;
-	BX.userOptions.bSend = false;
-
-	if (values)
-	{
-		document.cookie = `${BX.message('COOKIE_PREFIX')}_LAST_SETTINGS=; path=/;`;
-
-		BX.ajax.runAction(
-			'main.userOption.saveOptions',
-			{
-				json: {
-					newValues: values,
-				},
-			},
-		).then((response) => {
-			if (BX.type.isFunction(callback))
-			{
-				callback(response);
-			}
-		});
-	}
-};
-
-BX.userOptions.del = function(category, name, common, callback)
-{
-	BX.ajax.runAction(
-		'main.userOption.deleteOption',
-		{
-			json: {
-				category,
-				name,
-				common,
-			},
-		},
-	).then((response) => {
-		if (BX.type.isFunction(callback))
-		{
-			callback(response);
-		}
-	});
-};
-
-BX.userOptions.__get_values = function({ backwardCompatibility })
-{
-	if (!BX.userOptions || !BX.Type.isPlainObject(BX.userOptions.options))
-	{
-		return null;
-	}
-
-	const CATEGORY = 0;
-	const NAME = 1;
-	const VALUE_NAME = 2;
-	const VALUE = 3;
-	const IS_DEFAULT = 4;
-
-	const packedValues = { p: [] };
-	let currentIndex = -1;
-	let previousOptionIdentifier = '';
-
-	Object.entries(BX.userOptions.options).forEach(([key, userOption]) => {
-		const category = userOption[CATEGORY];
-		const name = userOption[NAME];
-		const currentOptionIdentifier = `${category}.${name}`;
-
-		if (previousOptionIdentifier !== currentOptionIdentifier)
-		{
-			currentIndex++;
-			packedValues.p.push({
-				c: category,
-				n: name,
-				v: {},
-			});
-			if (userOption[IS_DEFAULT] === true)
-			{
-				packedValues.p[currentIndex].d = 'Y';
-			}
-			previousOptionIdentifier = currentOptionIdentifier;
-		}
-
-		if (userOption[VALUE_NAME] === null)
-		{
-			packedValues.p[currentIndex].v = userOption[VALUE];
-		}
-		else
-		{
-			let data = userOption[VALUE];
-			if (backwardCompatibility && Array.isArray(userOption[VALUE]))
-			{
-				data = userOption[VALUE].join(',');
-			}
-			packedValues.p[currentIndex].v[userOption[VALUE_NAME]] = data;
-		}
-	});
-
-	return packedValues.p.length > 0 ? packedValues.p : null;
-};
-
-/**
- * @deprecated Use instead BX.userOptions.__get_values.
- * */
-BX.userOptions.__get = function()
-{
-	if (!BX.userOptions.options) return '';
-
-	var sParam = '', n = -1, prevParam = '', aOpt, i;
-
-	for (i in BX.userOptions.options)
-	{
-		if(BX.userOptions.options.hasOwnProperty(i))
-		{
-			aOpt = BX.userOptions.options[i];
-
-			if (prevParam != aOpt[0]+'.'+aOpt[1])
-			{
-				n++;
-				sParam += '&p['+n+'][c]='+BX.util.urlencode(aOpt[0]);
-				sParam += '&p['+n+'][n]='+BX.util.urlencode(aOpt[1]);
-				if (aOpt[4] == true)
-					sParam += '&p['+n+'][d]=Y';
-				prevParam = aOpt[0]+'.'+aOpt[1];
-			}
-
-			var valueName = aOpt[2];
-			var value = aOpt[3];
-
-			if (valueName === null)
-			{
-				sParam += '&p['+n+'][v]='+BX.util.urlencode(value);
-			}
-			else
-			{
-				sParam += '&p['+n+'][v]['+BX.util.urlencode(valueName)+']='+BX.util.urlencode(value);
-			}
-		}
-	}
-
-	return sParam.substr(1);
-};
-
-BX.ajax.history = {
-	expected_hash: '',
-
-	obParams: null,
-
-	obFrame: null,
-	obImage: null,
-
-	obTimer: null,
-
-	bInited: false,
-	bHashCollision: false,
-	bPushState: !!(history.pushState && BX.type.isFunction(history.pushState)),
-
-	startState: null,
-
-	init: function(obParams)
-	{
-		if (BX.ajax.history.bInited)
-			return;
-
-		this.obParams = obParams;
-		var obCurrentState = this.obParams.getState();
-
-		if (BX.ajax.history.bPushState)
-		{
-			BX.ajax.history.expected_hash = window.location.pathname;
-			if (window.location.search)
-				BX.ajax.history.expected_hash += window.location.search;
-
-			BX.ajax.history.put(obCurrentState, BX.ajax.history.expected_hash, '', true);
-			// due to some strange thing, chrome calls popstate event on page start. so we should delay it
-			setTimeout(function(){BX.bind(window, 'popstate', BX.ajax.history.__hashListener);}, 500);
-		}
-		else
-		{
-			BX.ajax.history.expected_hash = window.location.hash;
-
-			if (!BX.ajax.history.expected_hash || BX.ajax.history.expected_hash == '#')
-				BX.ajax.history.expected_hash = '__bx_no_hash__';
-
-			jsAjaxHistoryContainer.put(BX.ajax.history.expected_hash, obCurrentState);
-			BX.ajax.history.obTimer = setTimeout(BX.ajax.history.__hashListener, 500);
-
-			if (BX.browser.IsIE())
-			{
-				BX.ajax.history.obFrame = document.createElement('IFRAME');
-				BX.hide_object(BX.ajax.history.obFrame);
-
-				document.body.appendChild(BX.ajax.history.obFrame);
-
-				BX.ajax.history.obFrame.contentWindow.document.open();
-				BX.ajax.history.obFrame.contentWindow.document.write(BX.ajax.history.expected_hash);
-				BX.ajax.history.obFrame.contentWindow.document.close();
-			}
-			else if (BX.browser.IsOpera())
-			{
-				BX.ajax.history.obImage = document.createElement('IMG');
-				BX.hide_object(BX.ajax.history.obImage);
-
-				document.body.appendChild(BX.ajax.history.obImage);
-
-				BX.ajax.history.obImage.setAttribute('src', 'javascript:location.href = \'javascript:BX.ajax.history.__hashListener();\';');
-			}
-		}
-
-		BX.ajax.history.bInited = true;
-	},
-
-	__hashListener: function(e)
-	{
-		e = e || window.event || {state:false};
-
-		if (BX.ajax.history.bPushState)
-		{
-			BX.ajax.history.obParams.setState(e.state||BX.ajax.history.startState);
-		}
-		else
-		{
-			if (BX.ajax.history.obTimer)
-			{
-				window.clearTimeout(BX.ajax.history.obTimer);
-				BX.ajax.history.obTimer = null;
-			}
-
-			var current_hash;
-			if (null != BX.ajax.history.obFrame)
-				current_hash = BX.ajax.history.obFrame.contentWindow.document.body.innerText;
-			else
-				current_hash = window.location.hash;
-
-			if (!current_hash || current_hash == '#')
-				current_hash = '__bx_no_hash__';
-
-			if (current_hash.indexOf('#') == 0)
-				current_hash = current_hash.substring(1);
-
-			if (current_hash != BX.ajax.history.expected_hash)
-			{
-				var state = jsAjaxHistoryContainer.get(current_hash);
-				if (state)
-				{
-					BX.ajax.history.obParams.setState(state);
-
-					BX.ajax.history.expected_hash = current_hash;
-					if (null != BX.ajax.history.obFrame)
-					{
-						var __hash = current_hash == '__bx_no_hash__' ? '' : current_hash;
-						if (window.location.hash != __hash && window.location.hash != '#' + __hash)
-							window.location.hash = __hash;
-					}
-				}
-			}
-
-			BX.ajax.history.obTimer = setTimeout(BX.ajax.history.__hashListener, 500);
-		}
-	},
-
-	put: function(state, new_hash, new_hash1, bStartState)
-	{
-		if (this.bPushState)
-		{
-			if(!bStartState)
-			{
-				history.pushState(state, '', new_hash);
-			}
-			else
-			{
-				BX.ajax.history.startState = state;
-			}
-		}
-		else
-		{
-			if (typeof new_hash1 != 'undefined')
-				new_hash = new_hash1;
-			else
-				new_hash = 'view' + new_hash;
-
-			jsAjaxHistoryContainer.put(new_hash, state);
-			BX.ajax.history.expected_hash = new_hash;
-
-			window.location.hash = BX.util.urlencode(new_hash);
-
-			if (null != BX.ajax.history.obFrame)
-			{
-				BX.ajax.history.obFrame.contentWindow.document.open();
-				BX.ajax.history.obFrame.contentWindow.document.write(new_hash);
-				BX.ajax.history.obFrame.contentWindow.document.close();
-			}
-		}
-	},
-
-	checkRedirectStart: function(param_name, param_value)
-	{
-		var current_hash = window.location.hash;
-		if (current_hash.substring(0, 1) == '#') current_hash = current_hash.substring(1);
-
-		var test = current_hash.substring(0, 5);
-		if (test == 'view/' || test == 'view%')
-		{
-			BX.ajax.history.bHashCollision = true;
-			document.write('<' + 'div id="__ajax_hash_collision_' + param_value + '" style="display: none;">');
-		}
-	},
-
-	checkRedirectFinish: function(param_name, param_value)
-	{
-		document.write('</div>');
-
-		var current_hash = window.location.hash;
-		if (current_hash.substring(0, 1) == '#') current_hash = current_hash.substring(1);
-
-		BX.ready(function ()
-		{
-			var test = current_hash.substring(0, 5);
-			if (test == 'view/' || test == 'view%')
-			{
-				var obColNode = BX('__ajax_hash_collision_' + param_value);
-				var obNode = obColNode.firstChild;
-				BX.cleanNode(obNode);
-				obColNode.style.display = 'block';
-
-				// IE, Opera and Chrome automatically modifies hash with urlencode, but FF doesn't ;-(
-				if (test != 'view%')
-					current_hash = BX.util.urlencode(current_hash);
-
-				current_hash += (current_hash.indexOf('%3F') == -1 ? '%3F' : '%26') + param_name + '=' + param_value;
-
-				var url = '/bitrix/tools/ajax_redirector.php?hash=' + current_hash;
-
-				BX.ajax.insertToNode(url, obNode);
-			}
-		});
-	}
-};
-
-BX.ajax.component = function(node)
-{
-	this.node = node;
-};
-
-BX.ajax.component.prototype.getState = function()
-{
-	var state = {
-		'node': this.node,
-		'title': window.document.title,
-		'data': BX(this.node).innerHTML
-	};
-
-	var obNavChain = BX('navigation');
-	if (null != obNavChain)
-		state.nav_chain = obNavChain.innerHTML;
-
-	BX.onCustomEvent(BX(state.node), "onComponentAjaxHistoryGetState", [state]);
-
-	return state;
-};
-
-BX.ajax.component.prototype.setState = function(state)
-{
-	BX(state.node).innerHTML = state.data;
-	BX.ajax.UpdatePageTitle(state.title);
-
-	if (state.nav_chain)
-	{
-		BX.ajax.UpdatePageNavChain(state.nav_chain);
-	}
-
-	BX.onCustomEvent(BX(state.node), "onComponentAjaxHistorySetState", [state]);
-};
-
-var jsAjaxHistoryContainer = {
-	arHistory: {},
-
-	put: function(hash, state)
-	{
-		this.arHistory[hash] = state;
-	},
-
-	get: function(hash)
-	{
-		return this.arHistory[hash];
-	}
-};
-
-
-BX.ajax.FormData = function()
-{
-	this.elements = [];
-	this.files = [];
-	this.features = {};
-	this.isSupported();
-	this.log('BX FormData init');
-};
-
-BX.ajax.FormData.isSupported = function()
-{
-	var f = new BX.ajax.FormData();
-	var result = f.features.supported;
-	f = null;
-	return result;
-};
-
-BX.ajax.FormData.prototype.log = function(o)
-{
-	if (false) {
-		try {
-			if (BX.browser.IsIE()) o = JSON.stringify(o);
-			console.log(o);
-		} catch(e) {}
-	}
-};
-
-BX.ajax.FormData.prototype.isSupported = function()
-{
-	var f = {};
-	f.fileReader = (window.FileReader && window.FileReader.prototype.readAsBinaryString);
-	f.readFormData = f.sendFormData = !!(window.FormData);
-	f.supported = !!(f.readFormData && f.sendFormData);
-	this.features = f;
-	this.log('features:');
-	this.log(f);
-
-	return f.supported;
-};
-
-BX.ajax.FormData.prototype.append = function(name, value)
-{
-	if (typeof(value) === 'object') { // seems to be files element
-		this.files.push({'name': name, 'value':value});
-	} else {
-		this.elements.push({'name': name, 'value':value});
-	}
-};
-
-BX.ajax.FormData.prototype.send = function(url, callbackOk, callbackProgress, callbackError)
-{
-	this.log('FD send');
-	this.xhr = BX.ajax({
-			'method': 'POST',
-			'dataType': 'html',
-			'url': url,
-			'onsuccess': callbackOk,
-			'onfailure': callbackError,
-			'start': false,
-			'preparePost':false
-		});
-
-	if (callbackProgress)
-	{
-		this.xhr.upload.addEventListener(
-			'progress',
-			function(e) {
-				if (e.lengthComputable)
-					callbackProgress(e.loaded / (e.total || e.totalSize));
-			},
-			false
-		);
-	}
-
-	if (this.features.readFormData && this.features.sendFormData)
-	{
-		var fd = new FormData();
-		this.log('use browser formdata');
-		for (var i in this.elements)
-		{
-			if(this.elements.hasOwnProperty(i))
-				fd.append(this.elements[i].name,this.elements[i].value);
-		}
-		for (i in this.files)
-		{
-			if(this.files.hasOwnProperty(i))
-				fd.append(this.files[i].name, this.files[i].value);
-		}
-		this.xhr.send(fd);
-	}
-
-	return this.xhr;
-};
-
-BX.addCustomEvent('onAjaxFailure', BX.debug);
-})(window);
-
-
-
-(function (exports,main_core) {
-	'use strict';
-
-	var LazyLoad = {
-		observer: null,
-		images: {},
-		imageStatus: {
-			hidden: -2,
-			error: -1,
-			"undefined": 0,
-			inited: 1,
-			loaded: 2
-		},
-		imageTypes: {
-			image: 1,
-			background: 2
-		},
-		initObserver: function initObserver() {
-			this.observer = new IntersectionObserver(this.onIntersection.bind(this), {
-				rootMargin: '20% 0% 20% 0%',
-				threshold: 0.10
-			});
-		},
-		onIntersection: function onIntersection(entries) {
-			entries.forEach(function (entry) {
-				if (entry.isIntersecting) {
-					this.showImage(entry.target);
-				}
-			}.bind(this));
-		},
-		registerImage: function registerImage(id, isImageVisibleCallback, options) {
-			if (this.observer === null) {
-				this.initObserver();
-			}
-
-			options = options || {};
-
-			if (!main_core.Type.isStringFilled(id)) {
-				return;
-			}
-
-			if (main_core.Type.isObject(this.images[id])) {
-				return;
-			}
-
-			var element = document.getElementById(id);
-
-			if (!main_core.Type.isDomNode(element)) {
-				return;
-			}
-
-			this.observer.observe(element);
-			this.images[id] = {
-				id: id,
-				node: null,
-				src: null,
-				dataSrcName: options.dataSrcName || 'src',
-				type: null,
-				func: main_core.Type.isFunction(isImageVisibleCallback) ? isImageVisibleCallback : null,
-				status: this.imageStatus.undefined
-			};
-		},
-		registerImages: function registerImages(ids, isImageVisibleCallback, options) {
-			if (main_core.Type.isArray(ids)) {
-				for (var i = 0, length = ids.length; i < length; i++) {
-					this.registerImage(ids[i], isImageVisibleCallback, options);
-				}
-			}
-		},
-		showImage: function showImage(imageNode) {
-			var imageNodeId = imageNode.id;
-
-			if (!main_core.Type.isStringFilled(imageNodeId)) {
-				return;
-			}
-
-			var image = this.images[imageNodeId];
-
-			if (!main_core.Type.isPlainObject(image)) {
-				return;
-			}
-
-			if (image.status == this.imageStatus.undefined) {
-				this.initImage(image);
-			}
-
-			if (image.status !== this.imageStatus.inited) {
-				return;
-			}
-
-			if (!image.node || !image.node.parentNode) {
-				image.node = null;
-				image.status = this.imageStatus.error;
-				return;
-			}
-
-			if (image.type == this.imageTypes.image) {
-				image.node.src = image.src;
-			} else {
-				image.node.style.backgroundImage = "url('" + image.src + "')";
-			}
-
-			image.node.dataset[image.dataSrcName] = "";
-			image.status = this.imageStatus.loaded;
-		},
-		showImages: function showImages(checkOwnVisibility) {
-			checkOwnVisibility = checkOwnVisibility !== false;
-
-			for (var id in this.images) {
-				if (!this.images.hasOwnProperty(id)) {
-					continue;
-				}
-
-				var image = this.images[id];
-
-				if (image.status == this.imageStatus.undefined) {
-					this.initImage(image);
-				}
-
-				if (image.status !== this.imageStatus.inited) {
-					continue;
-				}
-
-				if (!image.node || !image.node.parentNode) {
-					image.node = null;
-					image.status = this.imageStatus.error;
-					continue;
-				}
-
-				var isImageVisible = true;
-
-				if (checkOwnVisibility && main_core.Type.isFunction(image.func)) {
-					isImageVisible = image.func(image);
-				}
-
-				if (isImageVisible === true && this.isElementVisibleOnScreen(image.node)) {
-					if (image.type == this.imageTypes.image) {
-						image.node.src = image.src;
-					} else {
-						image.node.style.backgroundImage = "url('" + image.src + "')";
-					}
-
-					image.node.dataset[image.dataSrcName] = "";
-					image.status = this.imageStatus.loaded;
-				}
-			}
-		},
-		initImage: function initImage(image) {
-			image.status = this.imageStatus.error;
-			var node = document.getElementById(image.id);
-
-			if (!main_core.Type.isDomNode(node)) {
-				return;
-			}
-
-			var src = node.dataset[image.dataSrcName];
-
-			if (main_core.Type.isStringFilled(src)) {
-				image.node = node;
-				image.src = src;
-				image.status = this.imageStatus.inited;
-				image.type = image.node.tagName.toLowerCase() == "img" ? this.imageTypes.image : this.imageTypes.background;
-			}
-		},
-		isElementVisibleOnScreen: function isElementVisibleOnScreen(element) {
-			var coords = this.getElementCoords(element);
-			var windowTop = window.pageYOffset || document.documentElement.scrollTop;
-			var windowBottom = windowTop + document.documentElement.clientHeight;
-			coords.bottom = coords.top + element.offsetHeight;
-			return coords.top > windowTop && coords.top < windowBottom || // topVisible
-			coords.bottom < windowBottom && coords.bottom > windowTop // bottomVisible
-			;
-		},
-		isElementVisibleOn2Screens: function isElementVisibleOn2Screens(element) {
-			var windowHeight = document.documentElement.clientHeight;
-			var windowTop = window.pageYOffset || document.documentElement.scrollTop;
-			var windowBottom = windowTop + windowHeight;
-			var coords = this.getElementCoords(element);
-			coords.bottom = coords.top + element.offsetHeight;
-			windowTop -= windowHeight;
-			windowBottom += windowHeight;
-			return coords.top > windowTop && coords.top < windowBottom || // topVisible
-			coords.bottom < windowBottom && coords.bottom > windowTop // bottomVisible
-			;
-		},
-		getElementCoords: function getElementCoords(element) {
-			var box = element.getBoundingClientRect();
-			return {
-				originTop: box.top,
-				originLeft: box.left,
-				top: box.top + window.pageYOffset,
-				left: box.left + window.pageXOffset
-			};
-		},
-		onScroll: function onScroll() {},
-		clearImages: function clearImages() {
-			this.images = [];
-		}
-	};
-
-	exports.LazyLoad = LazyLoad;
-
-}((this.BX = this.BX || {}),BX));
-
-
-
-(function (exports) {
-	'use strict';
-
-	var ParamBag = /*#__PURE__*/function () {
-		function ParamBag() {
-			var params = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
-			babelHelpers.classCallCheck(this, ParamBag);
-
-			if (!!params && babelHelpers.typeof(params) === 'object') {
-				this.params = new Map(Object.entries(params));
-			} else {
-				this.params = new Map();
-			}
-		}
-
-		babelHelpers.createClass(ParamBag, [{
-			key: "getParam",
-			value: function getParam(key) {
-				var defaultValue = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : null;
-
-				if (this.params.has(key)) {
-					return this.params.get(key);
-				}
-
-				return defaultValue;
-			}
-		}, {
-			key: "setParam",
-			value: function setParam(key, value) {
-				this.params.set(key, value);
-			}
-		}, {
-			key: "clear",
-			value: function clear() {
-				this.params.clear();
-			}
-		}], [{
-			key: "create",
-			value: function create() {
-				var params = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
-				return new ParamBag(params);
-			}
-		}]);
-		return ParamBag;
-	}();
-
-	exports.ParamBag = ParamBag;
-
-}((this.BX = this.BX || {})));
-
-
-
-(function() {
-	BX.FixFontSize = function(params)
-	{
-		var widthNode, computedStyles, width;
-
-		this.node = null;
-		this.prevWindowSize = 0;
-		this.prevWrapperSize = 0;
-		this.mainWrapper = null;
-		this.textWrapper = null;
-		this.objList = params.objList;
-		this.minFontSizeList = [];
-		this.minFontSize = 0;
-
-		if (params.onresize)
-		{
-			this.prevWindowSize = window.innerWidth || document.documentElement.clientWidth;
-			BX.bind(window, 'resize', BX.throttle(this.onResize, 350, this));
-		}
-
-		if (params.onAdaptiveResize)
-		{
-			widthNode = this.objList[0].scaleBy || this.objList[0].node;
-			computedStyles = getComputedStyle(widthNode);
-			this.prevWrapperSize = parseInt(computedStyles["width"]) - parseInt(computedStyles["paddingLeft"]) - parseInt(computedStyles["paddingRight"]);
-			BX.bind(window, 'resize', BX.throttle(this.onAdaptiveResize, 350, this));
-		}
-
-		this.createTestNodes();
-		this.decrease();
-	};
-
-	BX.FixFontSize.prototype =
-		{
-			createTestNodes: function()
-			{
-				this.textWrapper = BX.create('div',{
-					style : {
-						display : 'inline-block',
-						whiteSpace : 'nowrap'
-					}
-				});
-
-				this.mainWrapper = BX.create('div',{
-					style : {
-						height : 0,
-						overflow : 'hidden'
-					},
-					children : [this.textWrapper]
-				});
-
-			},
-			insertTestNodes: function()
-			{
-				document.body.appendChild(this.mainWrapper);
-			},
-			removeTestNodes: function()
-			{
-				document.body.removeChild(this.mainWrapper);
-			},
-			decrease: function()
-			{
-				var width,
-					fontSize,
-					widthNode,
-					computedStyles;
-
-				this.insertTestNodes();
-
-				for(var i=this.objList.length-1; i>=0; i--)
-				{
-					widthNode = this.objList[i].scaleBy || this.objList[i].node;
-					computedStyles = getComputedStyle(widthNode);
-					width  = parseInt(computedStyles["width"]) - parseInt(computedStyles["paddingLeft"]) - parseInt(computedStyles["paddingRight"]);
-					fontSize = parseInt(getComputedStyle(this.objList[i].node)["font-size"]);
-
-					this.textWrapperSetStyle(this.objList[i].node);
-
-					if(this.textWrapperInsertText(this.objList[i].node))
-					{
-						while(this.textWrapper.offsetWidth > width && fontSize > 0)
-						{
-							this.textWrapper.style.fontSize = --fontSize + 'px';
-						}
-
-						if(this.objList[i].smallestValue)
-						{
-							this.minFontSize = this.minFontSize ? Math.min(this.minFontSize, fontSize) : fontSize;
-
-							this.minFontSizeList.push(this.objList[i].node)
-						}
-						else
-						{
-							this.objList[i].node.style.fontSize = fontSize + 'px';
-						}
-					}
-				}
-
-				if(this.minFontSizeList.length > 0)
-					this.setMinFont();
-
-				this.removeTestNodes();
-
-			},
-			increase: function()
-			{
-				this.insertTestNodes();
-				var width,
-					fontSize,
-					widthNode,
-					computedStyles;
-
-				this.insertTestNodes();
-
-				for(var i=this.objList.length-1; i>=0; i--)
-				{
-					widthNode = this.objList[i].scaleBy || this.objList[i].node;
-					computedStyles = getComputedStyle(widthNode);
-					width  = parseInt(computedStyles["width"]) - parseInt(computedStyles["paddingLeft"]) - parseInt(computedStyles["paddingRight"]);
-					fontSize = parseInt(getComputedStyle(this.objList[i].node)["font-size"]);
-
-					this.textWrapperSetStyle(this.objList[i].node);
-
-					if(this.textWrapperInsertText(this.objList[i].node))
-					{
-						while(this.textWrapper.offsetWidth < width && fontSize < this.objList[i].maxFontSize)
-						{
-							this.textWrapper.style.fontSize = ++fontSize + 'px';
-						}
-
-						fontSize--;
-
-						if(this.objList[i].smallestValue)
-						{
-							this.minFontSize = this.minFontSize ? Math.min(this.minFontSize, fontSize) : fontSize;
-
-							this.minFontSizeList.push(this.objList[i].node)
-						}
-						else
-						{
-							this.objList[i].node.style.fontSize = fontSize + 'px';
-						}
-					}
-				}
-
-				if(this.minFontSizeList.length > 0)
-					this.setMinFont();
-
-				this.removeTestNodes();
-			},
-			setMinFont : function()
-			{
-				for(var i = this.minFontSizeList.length-1; i>=0; i--)
-				{
-					this.minFontSizeList[i].style.fontSize = this.minFontSize + 'px';
-				}
-
-				this.minFontSize = 0;
-			},
-			onResize : function()
-			{
-				var width = window.innerWidth || document.documentElement.clientWidth;
-
-				if(this.prevWindowSize > width)
-					this.decrease();
-
-				else if (this.prevWindowSize < width)
-					this.increase();
-
-				this.prevWindowSize = width;
-			},
-			onAdaptiveResize : function()
-			{
-				var widthNode = this.objList[0].scaleBy || this.objList[0].node,
-					computedStyles = getComputedStyle(widthNode),
-					width = parseInt(computedStyles["width"]) - parseInt(computedStyles["paddingLeft"]) - parseInt(computedStyles["paddingRight"]);
-
-				if (this.prevWrapperSize > width)
-					this.decrease();
-				else if (this.prevWrapperSize < width)
-					this.increase();
-
-				this.prevWrapperSize = width;
-			},
-			textWrapperInsertText : function(node)
-			{
-				if(node.textContent){
-					this.textWrapper.textContent = node.textContent;
-					return true;
-				}
-				else if(node.innerText)
-				{
-					this.textWrapper.innerText = node.innerText;
-					return true;
-				}
-				else {
-					return false;
-				}
-			},
-			textWrapperSetStyle : function(node)
-			{
-				this.textWrapper.style.fontFamily = getComputedStyle(node)["font-family"];
-				this.textWrapper.style.fontSize = getComputedStyle(node)["font-size"];
-				this.textWrapper.style.fontStyle = getComputedStyle(node)["font-style"];
-				this.textWrapper.style.fontWeight = getComputedStyle(node)["font-weight"];
-				this.textWrapper.style.lineHeight = getComputedStyle(node)["line-height"];
-			}
-		};
-
-	BX.FixFontSize.init = function(params)
-	{
-		return new BX.FixFontSize(params);
-	};
-})();
-
-})();
 //# sourceMappingURL=core.js.map

@@ -1,6 +1,6 @@
 import { Tag, Text, Dom } from 'main.core';
 
-import type { EmployeeFieldType } from '../types';
+import { type EmployeeFieldType } from '../types';
 import { PhotoField } from './photo-field';
 import { FullNameField } from './full-name-field';
 import { BaseField } from './base-field';

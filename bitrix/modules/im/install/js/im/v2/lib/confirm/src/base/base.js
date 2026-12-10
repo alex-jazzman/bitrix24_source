@@ -8,13 +8,28 @@ export type ConfirmParams = {
 	title?: string,
 	firstButtonCaption?: string,
 	secondButtonCaption?: string,
+	testId?: string,
 	// the DOM id of the popup: the messagebox renders no anchors of its own, and autotests reach
 	// the confirmation and its buttons through the container
 	popupId?: string,
 };
 
+/**
+ * MessageBox builds the buttons itself, so its options carry no dataset for them -
+ * but the instances are public and ui.buttons can be labelled after the fact.
+ */
+const applyButtonTestIds = (confirm: ChatConfirm, testId: string): void => {
+	if (!Type.isStringFilled(testId))
+	{
+		return;
+	}
+
+	confirm.getYesButton().setDataSet({ testid: `${testId}-confirm-btn` });
+	confirm.getCancelButton().setDataSet({ testid: `${testId}-cancel-btn` });
+};
+
 export const showTwoButtonConfirm = (params: ConfirmParams): Promise<boolean> => {
-	const { text = '', firstButtonCaption = '', secondButtonCaption = '', title = '', popupId = '' } = params;
+	const { text = '', firstButtonCaption = '', secondButtonCaption = '', title = '', testId = '', popupId = '' } = params;
 
 	return new Promise((resolve) => {
 		const options = {
@@ -51,7 +66,9 @@ export const showTwoButtonConfirm = (params: ConfirmParams): Promise<boolean> =>
 			options.cancelCaption = secondButtonCaption;
 		}
 
-		ChatConfirm.show(options);
+		const confirm = ChatConfirm.create(options);
+		applyButtonTestIds(confirm, testId);
+		confirm.show();
 	});
 };
 

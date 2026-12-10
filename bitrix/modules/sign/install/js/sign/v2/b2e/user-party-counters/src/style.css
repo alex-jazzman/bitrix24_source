@@ -62,3 +62,9 @@
 	margin-left: 3px;
 	color: var(--ui-color-link-primary-base);
 }
+
+.sign-b2e-settings__user-party-counter-composition {
+	display: flex;
+	gap: var(--ui-space-inline-sm);
+	margin-left: var(--ui-space-inline-xs);
+}

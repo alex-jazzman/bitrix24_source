@@ -8,12 +8,18 @@ const KANBAN_ITEM_SELECTOR = ".main-kanban-item";
 const KANBAN_COLUMN_SELECTOR = ".main-kanban-column";
 const KANBAN_COLUMN_TITLE_SELECTOR = ".main-kanban-column-title";
 const KANBAN_ADD_ITEM_BUTTON_SELECTOR = ".main-kanban-column-add-item-button";
+const PULL_TASKS_CHUNK_SIZE = 50;
+const PULL_DATA_RETRY_ATTEMPTS = 3;
+const PULL_DATA_RETRY_DELAY = 5000;
+const LOCAL_BULK_OPERATION_LIMIT = 20;
+const LOCAL_BULK_OPERATION_TTL = 5 * 60 * 1000;
 const FOCUS_ZONE_MEMBER_SELECTOR = [
 	KANBAN_ITEM_SELECTOR,
 	KANBAN_COLUMN_TITLE_SELECTOR,
 	KANBAN_ADD_ITEM_BUTTON_SELECTOR,
 ].join(", ");
 const CARD_CONTROL_SELECTOR = [
+	".main-kanban-item-checkbox",
 	".tasks-kanban-item-title",
 	".tasks-kanban-task-mute",
 	".tasks-kanban-task-start",
@@ -38,6 +44,7 @@ function normalizedText(node)
  * @type {Array<{kind: String, selector: String, stableKey: (Function|undefined)}>}
  */
 const CARD_CONTROL_MAP = [
+	{ kind: "selection", selector: ".main-kanban-item-checkbox" },
 	{ kind: "title", selector: ".tasks-kanban-item-title" },
 	{ kind: "mute", selector: ".tasks-kanban-task-mute" },
 	{ kind: "start", selector: ".tasks-kanban-task-start" },
@@ -75,6 +82,113 @@ function setControlsTabIndex(card, value)
 	card.querySelectorAll(CARD_CONTROL_SELECTOR).forEach((control) => {
 		control.setAttribute("tabindex", value);
 	});
+}
+
+/**
+ * The controls of the card that share both the kind and the stable key of the descriptor. The
+ * ordinal of a snapshot numbers this group alone and is never an index among all the controls.
+ * @param {HTMLElement} card
+ * @param {Object} control MAP-01 entry
+ * @param {String|null} stableKey
+ * @returns {Array<HTMLElement>}
+ */
+function cardControlGroup(card, control, stableKey)
+{
+	const nodes = Array.from(card.querySelectorAll(control.selector));
+
+	return (control.stableKey ? nodes.filter((node) => control.stableKey(node) === stableKey) : nodes);
+}
+
+/**
+ * MAP-01 recognition: names the focused node inside the card. A node the map does not know is
+ * described as the card itself.
+ * @param {HTMLElement} card
+ * @param {HTMLElement} node
+ * @returns {{kind: String, stableKey: (String|null), ordinal: Number}}
+ */
+function describeCardControl(card, node)
+{
+	const control = CARD_CONTROL_MAP.find((candidate) => node.matches(candidate.selector));
+	if (!control)
+	{
+		return { kind: CARD_CONTROL_KIND, stableKey: null, ordinal: 0 };
+	}
+
+	const stableKey = (control.stableKey ? control.stableKey(node) : null);
+
+	return {
+		kind: control.kind,
+		stableKey: stableKey,
+		ordinal: Math.max(cardControlGroup(card, control, stableKey).indexOf(node), 0),
+	};
+}
+
+/**
+ * MAP-01 resolution: the equivalent control of the descriptor in the freshly rendered card.
+ * @param {HTMLElement} card
+ * @param {Object} snapshot
+ * @returns {HTMLElement|null}
+ */
+function findCardControl(card, snapshot)
+{
+	const control = CARD_CONTROL_MAP.find((candidate) => candidate.kind === snapshot.kind);
+	if (!control)
+	{
+		return null;
+	}
+
+	return cardControlGroup(card, control, snapshot.stableKey)[snapshot.ordinal] || null;
+}
+
+function isKeyboardModality()
+{
+	return (document.documentElement.dataset.inputModality === "keyboard");
+}
+
+/**
+ * The focus is lost when nothing holds it, the document holds it, or the node that holds it has
+ * left the DOM. The local predicate is wider than the shared one on purpose: the board loses the
+ * focus to the documentElement as well, and a detached node still answers as activeElement.
+ * @param {Element|null} active
+ * @returns {Boolean}
+ */
+function isFocusLost(active)
+{
+	return (
+		!active
+		|| active === document.body
+		|| active === document.documentElement
+		|| !active.isConnected
+	);
+}
+
+/**
+ * Whether the node is able to take the focus: it is in the DOM and it is rendered. A card
+ * re-rendered with new data hides its own controls instead of recreating them, so being connected
+ * answers nothing; a candidate that is not rendered counts as absent and the ALG-01 chain goes on.
+ * Transparency is not a reason to skip a target: the actions of a card carry opacity: 0 until the
+ * focus enters it, and such a control takes the focus all the same.
+ * @param {Element|null} node
+ * @returns {Boolean}
+ */
+function isRestorableTarget(node)
+{
+	if (!node || !node.isConnected)
+	{
+		return false;
+	}
+
+	if (typeof node.checkVisibility === "function")
+	{
+		return node.checkVisibility({ visibilityProperty: true });
+	}
+
+	// the boxes of a node say nothing about visibility, so the property is read on its own to keep
+	// the fallback answering the same way checkVisibility does
+	return (
+		(node.offsetParent !== null || node.getClientRects().length > 0)
+		&& getComputedStyle(node).visibility !== "hidden"
+	);
 }
 
 function namedTitleContainer(column)
@@ -155,12 +269,51 @@ BX.Tasks.Kanban.Grid = function(options)
 	this.filterGeneration = 0;
 	this.focusZone = null;
 	this.focusInHandler = null;
+	this.focusZoneKeydownHandler = null;
 	this.activeCard = null;
+	this.focusOperationDepth = 0;
+	this.focusSnapshot = null;
+	this.moveMenuFocusContext = null;
+	this.moveMenuFocusGeneration = 0;
 	this.sourcePositions = new Map();
 	this.boardHintAnnounced = false;
 	this.pullBatch = null;
+	this.counterReconciliationState = 'idle';
+	this.counterReconciliationPending = false;
+	this.counterReconciliationScheduled = false;
+	this.boardResyncRetryOnReload = false;
+	this.boardResyncPromise = null;
+	this.actionPanel = null;
+	this.actionPanelExtensionPromise = null;
+	this.stageDeletionActions = null;
+	this.stageDeletionExtensionPromise = null;
+	this.taskSelection = { mode: 'explicit' };
+	this.lastAnnouncedStageSelectionTotal = null;
+	this.stageSelectionSyncDepth = 0;
+	this.taskCardRefreshes = new Map();
+	this.localBulkOperations = new Map();
+	this.queueManager = null;
+	this.itemsDraggingDisabled = false;
+	this.isDestroyed = false;
+	this.settingsFieldsViewHandler = null;
+	this.windowResizeHandler = null;
+	this.windowScrollHandler = null;
+	this.gridScrollHandler = null;
+	this.multiSelectEventHandlers = null;
+	this.globalEventHandlers = null;
 
-	BX.Kanban.Grid.apply(this, arguments);
+	const multiSelect = options.multiSelect;
+	options.multiSelect = false;
+	try
+	{
+		BX.Kanban.Grid.apply(this, arguments);
+	}
+	finally
+	{
+		options.multiSelect = multiSelect;
+	}
+	this.multiSelect = multiSelect;
+	this.bindMultiSelectEvents();
 
 	BX.addCustomEvent(this, "Kanban.Grid:onBeforeItemMoved", BX.delegate(this.onBeforeItemMoved, this));
 	BX.addCustomEvent(this, "Kanban.Grid:onItemMoved", BX.delegate(this.onItemMoved, this));
@@ -174,14 +327,27 @@ BX.Tasks.Kanban.Grid = function(options)
 
 	BX.addCustomEvent(this, "Kanban.Grid:onRender", BX.delegate(this.onGridRender, this));
 
-	BX.addCustomEvent("BX.Main.Filter:apply", BX.delegate(this.onApplyFilter, this));
-	BX.addCustomEvent("onTaskTimerChange", BX.delegate(this.onTaskTimerChange, this));
-	BX.addCustomEvent("onTaskSortChanged", BX.delegate(this.onTaskSortChanged, this));
+	this.globalEventHandlers = {
+		applyFilter: BX.delegate(this.onApplyFilter, this),
+		taskTimerChange: BX.delegate(this.onTaskTimerChange, this),
+		taskSortChanged: BX.delegate(this.onTaskSortChanged, this),
+		taskCardAfterUpdate: BX.delegate(this.onTaskCardAfterUpdate, this),
+		fullTaskCardClosed: BX.delegate(this.onFullTaskCardClosed, this),
+	};
+	BX.addCustomEvent("BX.Main.Filter:apply", this.globalEventHandlers.applyFilter);
+	BX.addCustomEvent("onTaskTimerChange", this.globalEventHandlers.taskTimerChange);
+	BX.addCustomEvent("onTaskSortChanged", this.globalEventHandlers.taskSortChanged);
+	BX.Event.EventEmitter.subscribe(
+		'tasks:card:taskAfterUpdate',
+		this.globalEventHandlers.taskCardAfterUpdate,
+	);
+	BX.Event.EventEmitter.subscribe(
+		'tasks:full-card:closed',
+		this.globalEventHandlers.fullTaskCardClosed,
+	);
 
-	BX.addCustomEvent(this, "Kanban.Grid:multiSelectModeOn", BX.delegate(this.startActionPanel, this));
-	BX.addCustomEvent(this, "Kanban.Grid:multiSelectModeOff", BX.delegate(this.stopActionPanel, this));
-	BX.addCustomEvent(this, "Kanban.Grid:selectItem", BX.delegate(this.setTotalSelectedItems, this));
-	BX.addCustomEvent(this, "Kanban.Grid:unSelectItem", BX.delegate(this.setTotalSelectedItems, this));
+	BX.addCustomEvent(this, 'Kanban.Item:select', BX.delegate(this.onItemSelectionChange, this));
+	BX.addCustomEvent(this, 'Kanban.Item:unSelect', BX.delegate(this.onItemSelectionChange, this));
 	BX.addCustomEvent(this, "Kanban.Grid:onItemDragStart", BX.delegate(this.setKanbanDragMode, this));
 	BX.addCustomEvent(this, "Kanban.Grid:onItemDragStop", BX.delegate(this.unSetKanbanDragMode, this));
 	BX.addCustomEvent(this, "Kanban.Grid:onItemDragStart", BX.delegate(this.setKanbanRealtimeMode, this));
@@ -189,7 +355,8 @@ BX.Tasks.Kanban.Grid = function(options)
 
 	if (this.isScrumGrid())
 	{
-		BX.bind(this.getGridContainer(), 'scroll', BX.delegate(this.onGridScroll, this));
+		this.gridScrollHandler = BX.delegate(this.onGridScroll, this);
+		BX.bind(this.getGridContainer(), 'scroll', this.gridScrollHandler);
 	}
 
 	this.bindEvents();
@@ -210,6 +377,16 @@ BX.Tasks.Kanban.Grid.prototype = {
 	constructor: BX.Tasks.Kanban.Grid,
 	accessNotifyDialog: null,
 	accessNotifyDialogCollab: null,
+
+	getItemType: function(className)
+	{
+		if (className === 'BX.Kanban.DraftItem')
+		{
+			return BX.Tasks.Kanban.DraftItem;
+		}
+
+		return BX.Kanban.Grid.prototype.getItemType.apply(this, arguments);
+	},
 
 	/**
 	 * Perform ajax query.
@@ -381,9 +558,23 @@ BX.Tasks.Kanban.Grid.prototype = {
 			return null;
 		};
 
+		const completeAsIs = async () => {
+			const response = await this.ajax(MY_PLAN_COMPLETION_ACTION_COMPLETE, { taskId, columnId });
+			// without completeChecklist the action answers with the raw card instead of an accepted operation
+			const item = this.getMyPlanCompletionData(response);
+			acceptedData = {
+				operationAccepted: true,
+				item: String(item.id) === String(taskId) ? item : null,
+			};
+			attempt.accepted = true;
+
+			return null;
+		};
+
 		const result = await BX.Tasks.V2.Lib.checkListCompletionPromptRunner.run(snapshot, {
 			complete,
 			completeWithChecklist: complete,
+			completeAsIs,
 		});
 
 		return { result, acceptedData };
@@ -471,24 +662,198 @@ BX.Tasks.Kanban.Grid.prototype = {
 	 */
 	bindEvents: function() {
 		if (!this.isBindEvents && !this.isScrumGrid()) {
-			BX.Event.EventEmitter.subscribe('tasks-kanban-settings-fields-view', function ()
-			{
-				this.showFieldsSelectPopup();
-			}.bind(this));
+			this.settingsFieldsViewHandler = BX.delegate(this.showFieldsSelectPopup, this);
+			BX.Event.EventEmitter.subscribe(
+				'tasks-kanban-settings-fields-view',
+				this.settingsFieldsViewHandler,
+			);
 			this.isBindEvents = true;
 		}
 	},
 
+	bindMultiSelectEvents: function()
+	{
+		if (!this.multiSelect || this.multiSelectEventHandlers)
+		{
+			return;
+		}
+
+		this.multiSelectEventHandlers = {
+			addSelectedItem: this.addSelectedItem.bind(this),
+			adjustAfterSelect: this.adjustMultiSelectMode.bind(this),
+			removeSelectedItem: this.removeSelectedItem.bind(this),
+			adjustAfterUnSelect: this.adjustMultiSelectMode.bind(this),
+			keyDown: this.onMultiSelectKeyDown.bind(this),
+			click: this.onMultiSelectWindowClick.bind(this),
+		};
+
+		BX.addCustomEvent(this, 'Kanban.Item:select', this.multiSelectEventHandlers.addSelectedItem);
+		BX.addCustomEvent(this, 'Kanban.Item:select', this.multiSelectEventHandlers.adjustAfterSelect);
+		BX.addCustomEvent(this, 'Kanban.Item:unSelect', this.multiSelectEventHandlers.removeSelectedItem);
+		BX.addCustomEvent(this, 'Kanban.Item:unSelect', this.multiSelectEventHandlers.adjustAfterUnSelect);
+		window.addEventListener('keydown', this.multiSelectEventHandlers.keyDown);
+		window.addEventListener('click', this.multiSelectEventHandlers.click);
+	},
+
+	onMultiSelectKeyDown: function(event)
+	{
+		if (
+			!(
+				this.actionPanel
+				&& typeof this.actionPanel.isSelectionLocked === 'function'
+				&& this.actionPanel.isSelectionLocked()
+			)
+			&& BX.Kanban.Utils.getKeyDownName(event.keyCode) === 'Escape'
+			&& this.getSelectedItems().length > 0
+		)
+		{
+			this.cleanSelectedItems();
+			this.adjustMultiSelectMode();
+			BX.PreventDefault(event);
+		}
+	},
+
+	onMultiSelectWindowClick: function(event)
+	{
+		const addItemButton = event.target.closest('.main-kanban-column-add-item-button');
+		const isInlineAddItem = addItemButton
+			&& !(this.getData().addItemInSlider === true && BX.SidePanel.Instance)
+			&& this.getColumns().some((column) => column.getContainer().contains(addItemButton));
+
+		if (
+			(
+				this.actionPanel
+				&& typeof this.actionPanel.isSelectionLocked === 'function'
+				&& this.actionPanel.isSelectionLocked()
+			)
+			|| BX.findParent(event.target, { attr: { 'data-element': 'kanban-element' } })
+			|| event.target.getAttribute('data-element') === 'kanban-element'
+			|| BX.findParent(event.target, { className: 'ui-action-panel-item-popup-menu' })
+			|| isInlineAddItem
+		)
+		{
+			return;
+		}
+
+		this.cleanSelectedItems();
+		this.adjustMultiSelectMode();
+	},
+
+	unbindMultiSelectEvents: function()
+	{
+		if (!this.multiSelectEventHandlers)
+		{
+			return;
+		}
+
+		BX.removeCustomEvent(this, 'Kanban.Item:select', this.multiSelectEventHandlers.addSelectedItem);
+		BX.removeCustomEvent(this, 'Kanban.Item:select', this.multiSelectEventHandlers.adjustAfterSelect);
+		BX.removeCustomEvent(this, 'Kanban.Item:unSelect', this.multiSelectEventHandlers.removeSelectedItem);
+		BX.removeCustomEvent(this, 'Kanban.Item:unSelect', this.multiSelectEventHandlers.adjustAfterUnSelect);
+		window.removeEventListener('keydown', this.multiSelectEventHandlers.keyDown);
+		window.removeEventListener('click', this.multiSelectEventHandlers.click);
+		this.multiSelectEventHandlers = null;
+	},
+
+	unbindGlobalEvents: function()
+	{
+		if (this.settingsFieldsViewHandler)
+		{
+			BX.Event.EventEmitter.unsubscribe(
+				'tasks-kanban-settings-fields-view',
+				this.settingsFieldsViewHandler,
+			);
+			this.settingsFieldsViewHandler = null;
+		}
+
+		if (!this.globalEventHandlers)
+		{
+			return;
+		}
+
+		BX.removeCustomEvent('BX.Main.Filter:apply', this.globalEventHandlers.applyFilter);
+		BX.removeCustomEvent('onTaskTimerChange', this.globalEventHandlers.taskTimerChange);
+		BX.removeCustomEvent('onTaskSortChanged', this.globalEventHandlers.taskSortChanged);
+		BX.Event.EventEmitter.unsubscribe(
+			'tasks:card:taskAfterUpdate',
+			this.globalEventHandlers.taskCardAfterUpdate,
+		);
+		BX.Event.EventEmitter.unsubscribe(
+			'tasks:full-card:closed',
+			this.globalEventHandlers.fullTaskCardClosed,
+		);
+		this.globalEventHandlers = null;
+	},
+
+	destroy: function()
+	{
+		if (this.isDestroyed)
+		{
+			return;
+		}
+
+		this.isDestroyed = true;
+		this.unbindGlobalEvents();
+		this.unbindMultiSelectEvents();
+
+		if (this.windowResizeHandler)
+		{
+			BX.unbind(window, 'resize', this.windowResizeHandler);
+			this.windowResizeHandler = null;
+		}
+		if (this.windowScrollHandler)
+		{
+			BX.unbind(window, 'scroll', this.windowScrollHandler);
+			this.windowScrollHandler = null;
+		}
+		if (this.gridScrollHandler)
+		{
+			BX.unbind(this.getGridContainer(), 'scroll', this.gridScrollHandler);
+			this.gridScrollHandler = null;
+		}
+
+		this.deactivateFocusZone();
+
+		if (this.queueManager)
+		{
+			if (typeof this.queueManager.destroy === 'function')
+			{
+				this.queueManager.destroy();
+			}
+			this.queueManager = null;
+		}
+
+		this.removeItems();
+		this.destroyActionPanel();
+		this.destroyStageDeletionActions();
+		this.cleanNeighborGrids();
+		this.selectedItems = [];
+		this.neighborGrids = [];
+		this.delayedQueueForChildGrid = {};
+		this.taskCardRefreshes.clear();
+		this.localBulkOperations.forEach((operation) => {
+			clearTimeout(operation.timeoutId);
+		});
+		this.localBulkOperations.clear();
+		this.sourcePositions.clear();
+		this.pullBatch = null;
+		this.counterReconciliationPending = false;
+		this.boardResyncRetryOnReload = false;
+		this.boardResyncPromise = null;
+
+		BX.Event.EventEmitter.unsubscribeAll(this);
+	},
+
 	subscribeToPull()
 	{
-		new BX.Pull.QueueManager({
+		this.queueManager = new BX.Pull.QueueManager({
 			moduleId: 'tasks',
 			userId: this.ownerId,
 			config: {
 				loadItemsDelay: 500,
 			},
 			additionalData: {},
-			events: {
+				events: {
 				onBeforePull: (event) => {
 					if (this.isScrumGridHeader())
 					{
@@ -512,6 +877,11 @@ BX.Tasks.Kanban.Grid.prototype = {
 					const taskId = this.resolveIdByEventParams(command, params);
 					if (taskId > 0)
 					{
+						if (this.isOwnBulkPull(command, params, taskId))
+						{
+							return;
+						}
+
 						promises.push(
 							Promise.resolve({
 								data: {
@@ -529,27 +899,111 @@ BX.Tasks.Kanban.Grid.prototype = {
 					return Promise.resolve();
 				},
 				onQueueExecute: (items) => {
-					return new Promise((resolve, reject) => {
-						this.getPullTasksData(this.getPullTaskIds(items))
-							.then((tasksData) => {
-								this.executePullQueue(this.getPullItems(items, tasksData))
-									.then(() => {
-										resolve();
-									})
-									.catch((error) => {
-										reject(error);
-									})
-								;
-							})
-							.catch((error) => {
-								reject(error);
-							})
-						;
-					});
+					const batch = this.prepareQueueBatch(items);
+					const taskIds = this.getPullTaskIds(batch.items);
+					// A batch without data consumers (removals, timers) skips the server round trip.
+					// getPullItems drops items missing from the map, so the skipped round trip
+					// still has to yield an entry per task - with no data behind it.
+					const tasksDataPromise = batch.needsData
+						? this.getPullTasksData(taskIds)
+						: Promise.resolve(this.buildEmptyTasksData(batch.items));
+
+					return tasksDataPromise
+						.then((tasksData) => this.executePullQueue(this.getPullItems(batch.items, tasksData)))
+						.catch(() => {
+							// A rejected callback freezes QueueManager for good, so the batch is retried here.
+							this.schedulePullDataRetry(taskIds);
+						})
+					;
 				},
-				onReload: () => {},
+				onReload: () => {
+					this.requestCounterReconciliation();
+					this.retryDeferredBoardResync();
+				},
 			},
 		});
+	},
+
+	requestCounterReconciliation()
+	{
+		this.counterReconciliationPending = true;
+
+		if (
+			this.counterReconciliationState === 'inFlight'
+			|| this.counterReconciliationScheduled
+		)
+		{
+			return;
+		}
+
+		this.counterReconciliationScheduled = true;
+		Promise.resolve().then(() => {
+			this.counterReconciliationScheduled = false;
+			this.runCounterReconciliation();
+		});
+	},
+
+	retryDeferredBoardResync()
+	{
+		if (!this.boardResyncRetryOnReload || this.isDestroyed)
+		{
+			return Promise.resolve(false);
+		}
+
+		const wasInFlight = this.boardResyncPromise !== null;
+
+		return Promise.resolve(this.resyncBoard({ retryOnReload: true })).then((succeeded) => {
+			if (!succeeded && wasInFlight && this.boardResyncRetryOnReload)
+			{
+				return this.resyncBoard({ retryOnReload: true });
+			}
+
+			return succeeded;
+		});
+	},
+
+	runCounterReconciliation()
+	{
+		if (
+			this.counterReconciliationState === 'inFlight'
+			|| !this.counterReconciliationPending
+		)
+		{
+			return;
+		}
+
+		this.counterReconciliationPending = false;
+		const taskIds = this.getVisibleTaskIds();
+		if (taskIds.length === 0)
+		{
+			return;
+		}
+
+		this.counterReconciliationState = 'inFlight';
+		this.getPullTasksData(taskIds)
+			.then((tasksData) => {
+				tasksData.forEach((taskData, taskId) => {
+					this.updateItemState(taskId, taskData);
+				});
+			})
+			.catch(() => {
+				// Counters are best-effort here: the next pull batch reconciles them again.
+			})
+			.finally(() => {
+				this.counterReconciliationState = 'idle';
+				if (this.counterReconciliationPending)
+				{
+					this.requestCounterReconciliation();
+				}
+			});
+	},
+
+	getVisibleTaskIds()
+	{
+		return Object.values(this.getItems())
+			.map((item) => parseInt(item.getId(), 10))
+			.filter((taskId, index, taskIds) => taskId > 0 && taskIds.indexOf(taskId) === index)
+		;
 	},
 
 	resolveIdByEventParams(command, params)
@@ -591,28 +1045,158 @@ BX.Tasks.Kanban.Grid.prototype = {
 		return taskIds;
 	},
 
+	/**
+	 * Re-reads tasks of a pull batch whose data request failed. Without it the batch is lost:
+	 * QueueManager never repeats delivered events and the board keeps the previous card state.
+	 * @param {Array<number>} taskIds
+	 * @param {number} attempt
+	 * @returns {void}
+	 */
+	schedulePullDataRetry(taskIds, attempt = 1)
+	{
+		const normalizedTaskIds = [...new Set(
+			(Array.isArray(taskIds) ? taskIds : [])
+				.map((taskId) => parseInt(taskId, 10))
+				.filter((taskId) => taskId > 0),
+		)];
+		if (normalizedTaskIds.length === 0 || this.isDestroyed)
+		{
+			return;
+		}
+
+		if (attempt > PULL_DATA_RETRY_ATTEMPTS)
+		{
+			this.resyncBoard();
+
+			return;
+		}
+
+		setTimeout(() => {
+			if (this.isDestroyed)
+			{
+				return;
+			}
+
+			this.getPullTasksData(normalizedTaskIds).then(
+				(tasksData) => {
+					tasksData.forEach((taskData, taskId) => {
+						this.updateItemState(taskId, taskData);
+					});
+				},
+				() => {
+					this.schedulePullDataRetry(normalizedTaskIds, attempt + 1);
+				},
+			);
+		}, PULL_DATA_RETRY_DELAY * attempt);
+	},
+
 	getPullTasksData(taskIds)
 	{
-		return new Promise((resolve, reject) => {
-			// eslint-disable-next-line promise/catch-or-return
-			BX.ajax.runAction('tasks.task.list', {
-				data: {
-					filter: { ID: taskIds },
-					params: {
-						RETURN_ACCESS: 'Y',
-						SIFT_THROUGH_FILTER: {
-							sprintKanban: (this.isScrumGrid() ? 'Y' : 'N'),
-							isCompletedSprint: (this.isScrumGrid()
-								? (this.getData().params.IS_COMPLETED_SPRINT)
-								: 'N'
-							),
-							userId: this.ownerId,
-							groupId: this.groupId,
-						},
+		const normalizedTaskIds = [...new Set(
+			(Array.isArray(taskIds) ? taskIds : [])
+				.map((taskId) => parseInt(taskId, 10))
+				.filter((taskId) => taskId > 0),
+		)];
+		const chunks = [];
+
+		for (let index = 0; index < normalizedTaskIds.length; index += PULL_TASKS_CHUNK_SIZE)
+		{
+			chunks.push(
+				normalizedTaskIds.slice(index, index + PULL_TASKS_CHUNK_SIZE),
+			);
+		}
+
+		return chunks.reduce((sequence, chunk) => {
+			return sequence.then((tasksData) => {
+				return this.getPullTasksDataChunk(chunk).then((taskMap) => {
+					taskMap.forEach((taskData, taskId) => {
+						tasksData.set(taskId, taskData);
+					});
+
+					return tasksData;
+				});
+			});
+		}, Promise.resolve(new Map()));
+	},
+
+	registerLocalBulkOperation(eventGuid, taskIds)
+	{
+		const normalizedEventGuid = String(eventGuid || '');
+		const normalizedTaskIds = new Set(
+			(Array.isArray(taskIds) ? taskIds : [])
+				.map((taskId) => parseInt(taskId, 10))
+				.filter((taskId) => taskId > 0),
+		);
+		if (normalizedEventGuid === '' || normalizedTaskIds.size === 0)
+		{
+			return;
+		}
+
+		this.localBulkOperations ??= new Map();
+		const previousOperation = this.localBulkOperations.get(normalizedEventGuid);
+		if (previousOperation)
+		{
+			clearTimeout(previousOperation.timeoutId);
+		}
+
+		while (this.localBulkOperations.size >= LOCAL_BULK_OPERATION_LIMIT)
+		{
+			const oldestEventGuid = this.localBulkOperations.keys().next().value;
+			const oldestOperation = this.localBulkOperations.get(oldestEventGuid);
+			clearTimeout(oldestOperation.timeoutId);
+			this.localBulkOperations.delete(oldestEventGuid);
+		}
+
+		const timeoutId = setTimeout(() => {
+			this.localBulkOperations.delete(normalizedEventGuid);
+		}, LOCAL_BULK_OPERATION_TTL);
+		this.localBulkOperations.set(normalizedEventGuid, {
+			taskIds: normalizedTaskIds,
+			timeoutId,
+		});
+	},
+
+	isOwnBulkPull(command, params, taskId)
+	{
+		if (command !== 'task_update' && command !== 'stage_change' && command !== 'task_remove')
+		{
+			return false;
+		}
+
+		const eventGuid = String(params && (params.event_GUID || params.eventGuid) || '');
+		const actorId = parseInt(params && (params.USER_ID || params.userId), 10);
+		const currentUserId = this.currentUserId || this.ownerId;
+		if (actorId !== currentUserId)
+		{
+			return false;
+		}
+
+		const operation = this.localBulkOperations.get(eventGuid);
+
+		return Boolean(operation && operation.taskIds.has(parseInt(taskId, 10)));
+	},
+
+	getPullTasksDataChunk(taskIds)
+	{
+		return BX.ajax.runAction('tasks.task.list', {
+			navigation: { page: 1, size: taskIds.length },
+			data: {
+				filter: { ID: taskIds },
+				select: ['ID'],
+				params: {
+					SIFT_THROUGH_FILTER: {
+						sprintKanban: (this.isScrumGrid() ? 'Y' : 'N'),
+						isCompletedSprint: (this.isScrumGrid()
+							? (this.getData().params.IS_COMPLETED_SPRINT)
+							: 'N'
+						),
+						userId: this.ownerId,
+						groupId: this.groupId,
 					},
-					start: -1,
 				},
-			})
+				start: -1,
+			},
+		})
 				.then((response) => {
 					const taskIdsToRequest = [];
 					if (response.data.tasks.length > 0)
@@ -622,43 +1206,33 @@ BX.Tasks.Kanban.Grid.prototype = {
 						});
 					}
 
-					// eslint-disable-next-line promise/catch-or-return
-					this.ajax('refreshListTasks', {
+					return this.ajax('refreshListTasks', {
 						taskIds: taskIdsToRequest,
 						isScrum: this.isScrumGrid() ? 'Y' : 'N',
 						parentId: this.getParentTaskId(),
-					}).then(
-						(response) => {
-							const data = response.data;
+					}).then((response) => {
+						const data = response.data;
+						if (!BX.type.isArray(data))
+						{
+							throw new Error('Kanban task refresh returned invalid data');
+						}
 
-							const tasksData = new Map();
+						const tasksData = new Map();
+						data.forEach((taskData) => {
+							tasksData.set(parseInt(taskData.id, 10), taskData);
+						});
 
-							if (BX.type.isArray(data))
+						taskIds.forEach((taskId) => {
+							if (!tasksData.has(taskId))
 							{
-								data.forEach((taskData) => {
-									tasksData.set(parseInt(taskData.id, 10), taskData);
-								});
+								tasksData.set(taskId, null);
 							}
+						});
 
-							taskIds.forEach((taskId) => {
-								if (!tasksData.has(taskId))
-								{
-									tasksData.set(taskId, null);
-								}
-							});
-
-							resolve(tasksData);
-						},
-						(error) => {
-							reject(error);
-						},
-					);
-				})
-				.catch((error) => {
-					reject(error);
+						return tasksData;
+					});
 				})
 			;
-		});
 	},
 
 	/**
@@ -669,16 +1243,7 @@ BX.Tasks.Kanban.Grid.prototype = {
 	 */
 	executePullQueue(pullItems)
 	{
-		const pullHandlers = {
-			comment_add: this.onPullCommentAdd,
-			stage_change: this.onPullStageChange,
-			task_add: this.onPullTaskAdd,
-			task_update: this.onPullTaskUpdate,
-			task_view: this.onPullTaskView,
-			task_remove: this.onPullTaskRemove,
-			task_timer_start: this.onPullTimerStart,
-			task_timer_stop: this.onPullTimerStop,
-		};
+		const spec = this.getPullActionSpec();
 
 		return new Promise((resolve, reject) => {
 			this.pullBatch = { updateAnnounced: false };
@@ -687,13 +1252,11 @@ BX.Tasks.Kanban.Grid.prototype = {
 			{
 				pullItems.forEach((pullItem) => {
 					const { data: { action, actionParams, id }, taskData } = pullItem;
+					const handler = spec[action] ? spec[action].handler : null;
 
-					if (pullHandlers[action])
+					if (handler)
 					{
-						pullHandlers[action].apply(
-							this,
-							[actionParams, id, taskData],
-						);
+						handler.apply(this, [actionParams, id, taskData]);
 					}
 				});
 			}
@@ -706,20 +1269,111 @@ BX.Tasks.Kanban.Grid.prototype = {
 		});
 	},
 
+	/**
+	 * Single source of truth for pull actions: the handler that applies the event, whether
+	 * repeats of the same task collapse into one redraw (coalesces), whether the action consumes
+	 * server-fetched task data (needsData), and whether the action ends the collapsing run of its
+	 * task (resetsCoalescing, omitted means false). prepareQueueBatch and executePullQueue
+	 * both read this map, so the coalescing set cannot drift away from the handlers.
+	 * @returns {Object}
+	 */
+	getPullActionSpec()
+	{
+		return {
+			comment_add: { handler: this.onPullCommentAdd, coalesces: true, needsData: true },
+			stage_change: { handler: this.onPullStageChange, coalesces: true, needsData: true },
+			task_add: { handler: this.onPullTaskAdd, coalesces: true, needsData: true },
+			task_update: { handler: this.onPullTaskUpdate, coalesces: true, needsData: true },
+			task_view: { handler: this.onPullTaskView, coalesces: true, needsData: true },
+			task_remove: {
+				handler: this.onPullTaskRemove,
+				coalesces: false,
+				needsData: false,
+				resetsCoalescing: true,
+			},
+			task_timer_start: { handler: this.onPullTimerStart, coalesces: false, needsData: false },
+			task_timer_stop: { handler: this.onPullTimerStop, coalesces: false, needsData: false },
+		};
+	},
+
+	/**
+	 * Stands in for a visibility response the batch never asked for. getPullItems keys on the
+	 * numeric task id and drops whatever the map is missing, so every item of the batch needs an
+	 * entry - carrying no data, which is exactly what removal and timer handlers expect.
+	 * @param {Array} items
+	 * @returns {Map<number, null>}
+	 */
+	buildEmptyTasksData(items)
+	{
+		const tasksData = new Map();
+
+		items.forEach((item) => {
+			tasksData.set(parseInt(item.data.id, 10), null);
+		});
+
+		return tasksData;
+	},
+
 	getPullItems(items, tasksData)
 	{
 		const pullItems = [];
 
 		items.forEach((item) => {
+			const taskId = parseInt(item.data.id, 10);
+			if (!tasksData.has(taskId))
+			{
+				return;
+			}
+
 			pullItems.push({
 				...item,
 				...{
-					taskData: tasksData.get(item.data.id),
+					taskData: tasksData.get(taskId),
 				},
 			});
 		});
 
 		return pullItems;
+	},
+
+	prepareQueueBatch(items)
+	{
+		const spec = this.getPullActionSpec();
+
+		const collapsed = [];
+		const seenTaskIds = new Set();
+
+		items.forEach((item) => {
+			const { action, id } = item.data;
+			const actionSpec = spec[action];
+
+			// A removal ends the life of the card, so the events after it open a new run: without
+			// the reset the batch task_add - task_remove - task_update (created, deleted, restored
+			// from the recycle bin) loses its update and leaves the restored card off the board.
+			if (actionSpec && actionSpec.resetsCoalescing)
+			{
+				seenTaskIds.delete(id);
+			}
+			else if (actionSpec && actionSpec.coalesces)
+			{
+				if (seenTaskIds.has(id))
+				{
+					return;
+				}
+
+				seenTaskIds.add(id);
+			}
+
+			collapsed.push(item);
+		});
+
+		const needsData = collapsed.some((item) => {
+			const actionSpec = spec[item.data.action];
+
+			return actionSpec ? actionSpec.needsData : true;
+		});
+
+		return { items: collapsed, needsData };
 	},
 
 	/**
@@ -835,18 +1489,34 @@ BX.Tasks.Kanban.Grid.prototype = {
 		}
 	},
 
+	getBoardAriaLabel: function()
+	{
+		return BX.message("TASKS_KANBAN_A11Y_BOARD_LABEL");
+	},
+
 	renderLayout: function()
 	{
-		BX.Kanban.Grid.prototype.renderLayout.apply(this, arguments);
+		const outerContainer = this.getOuterContainer();
+		if (!outerContainer.parentNode)
+		{
+			const innerContainer = this.getInnerContainer();
+			innerContainer.appendChild(this.getEmptyStub());
+			innerContainer.appendChild(this.getLeftEar());
+			innerContainer.appendChild(this.getDropZoneArea().getContainer());
+			innerContainer.appendChild(this.getLoader());
+			innerContainer.appendChild(this.getGridContainer());
+			innerContainer.appendChild(this.getRightEar());
+			outerContainer.appendChild(innerContainer);
+			this.renderTo.appendChild(outerContainer);
 
-		var outerContainer = this.getOuterContainer();
+			this.windowResizeHandler = BX.delegate(this.adjustLayout, this);
+			this.windowScrollHandler = BX.delegate(this.adjustHeight, this);
+			BX.bind(window, 'resize', this.windowResizeHandler);
+			BX.bind(window, 'scroll', this.windowScrollHandler);
 
-		outerContainer.setAttribute("role", "group");
-		outerContainer.setAttribute("aria-label", BX.message("TASKS_KANBAN_A11Y_BOARD_LABEL"));
-		outerContainer.setAttribute("tabindex", "-1");
-		outerContainer.setAttribute("data-testid", "tasks-kanban-board");
+		}
 
-		this.activateFocusZone();
+		this.initializeFocusZone();
 
 		if (this.isScrumGridHeader())
 		{
@@ -869,9 +1539,21 @@ BX.Tasks.Kanban.Grid.prototype = {
 
 			this.focusInHandler = this.onFocusIn.bind(this);
 			BX.bind(outerContainer, "focusin", this.focusInHandler);
+			this.focusZoneKeydownHandler = this.onFocusZoneKeydown.bind(this);
+			BX.bind(outerContainer, "keydown", this.focusZoneKeydownHandler);
 		}
 
 		this.focusZone.activate();
+	},
+
+	initializeFocusZone: function()
+	{
+		const outerContainer = this.getOuterContainer();
+		outerContainer.setAttribute("role", "group");
+		outerContainer.setAttribute("tabindex", "-1");
+		outerContainer.setAttribute("data-testid", "tasks-kanban-board");
+
+		this.activateFocusZone();
 	},
 
 	deactivateFocusZone: function()
@@ -883,10 +1565,37 @@ BX.Tasks.Kanban.Grid.prototype = {
 
 		this.focusZone.deactivate();
 		BX.unbind(this.getOuterContainer(), "focusin", this.focusInHandler);
+		BX.unbind(this.getOuterContainer(), "keydown", this.focusZoneKeydownHandler);
 
 		this.focusZone = null;
 		this.focusInHandler = null;
+		this.focusZoneKeydownHandler = null;
 		this.activeCard = null;
+	},
+
+	onFocusZoneKeydown: function(event)
+	{
+		if (
+			event.defaultPrevented
+			|| !["Enter", " ", "Spacebar"].includes(event.key)
+			|| event.target.matches(CARD_CONTROL_SELECTOR)
+		)
+		{
+			return;
+		}
+
+		const card = event.target.closest(KANBAN_ITEM_SELECTOR);
+		if (!card || event.target !== card)
+		{
+			return;
+		}
+
+		const item = this.getItemByElement(card);
+		if (item)
+		{
+			event.preventDefault();
+			item.activate();
+		}
 	},
 
 	getNextFocusable: function(direction, from, event)
@@ -1025,6 +1734,516 @@ BX.Tasks.Kanban.Grid.prototype = {
 	},
 
 	/**
+	 * ALG-01 capture: the logical position of the keyboard focus, taken before the first mutation
+	 * of an operation. The snapshot names the card and the control by identity of their own, never
+	 * by a reference to the node that is about to leave the DOM.
+	 * @returns {Object|null}
+	 */
+	captureFocusSnapshot: function()
+	{
+		if (!isKeyboardModality() || !this.isFocusInsideBoard())
+		{
+			return null;
+		}
+
+		const card = document.activeElement.closest(KANBAN_ITEM_SELECTOR);
+		const item = (card ? this.getItemByElement(card) : null);
+		if (!item)
+		{
+			return null;
+		}
+
+		// a card the board still shows may already be out of its column on a race of the pull:
+		// there is no logical position to name then, and the operation goes on without a snapshot
+		const column = item.getColumn();
+		if (!column)
+		{
+			return null;
+		}
+
+		const next = column.getNextItemSibling(item);
+		const previous = column.getPreviousItemSibling(item);
+		const control = describeCardControl(card, document.activeElement);
+
+		return {
+			cardId: item.getId(),
+			columnId: column.getId(),
+			kind: control.kind,
+			stableKey: control.stableKey,
+			ordinal: control.ordinal,
+			nextCardId: (next ? next.getId() : null),
+			previousCardId: (previous ? previous.getId() : null),
+		};
+	},
+
+	/**
+	 * Never throws: a failed capture must not break the mutation it precedes. An operation left
+	 * without a snapshot keeps the behaviour the board had before the transaction existed.
+	 * @returns {Object|null}
+	 */
+	attemptFocusCapture: function()
+	{
+		try
+		{
+			return this.captureFocusSnapshot();
+		}
+		catch (error)
+		{
+			return null;
+		}
+	},
+
+	/**
+	 * ALG-01 restore: gives the focus back to the logical position of the snapshot. Runs only for
+	 * the keyboard and only over a focus that is actually lost; the closing menu of the current
+	 * operation is still part of it, any other attached element that can hold the focus is a new
+	 * meaningful focus and cancels the restore.
+	 * @param {Object|null} snapshot
+	 * @param {HTMLElement|null} [relatedMenu] container of the menu the operation started from
+	 * @returns {Boolean}
+	 */
+	restoreFocusSnapshot: function(snapshot, relatedMenu)
+	{
+		if (!snapshot || !isKeyboardModality())
+		{
+			return false;
+		}
+
+		const active = document.activeElement;
+
+		// a control the re-render has hidden still answers as activeElement until the browser
+		// drops it: such a node of this board holds nothing and is not a new meaningful focus.
+		// An element of another interface keeps the plain rule and cancels the restore.
+		const lost = (
+			isFocusLost(active)
+			|| (this.isFocusInsideBoard() && !isRestorableTarget(active))
+		);
+		if (!lost && !(relatedMenu && relatedMenu.contains(active)))
+		{
+			return false;
+		}
+
+		if (this.focusZone)
+		{
+			this.focusZone.refreshElements();
+		}
+
+		const target = this.resolveFocusTarget(snapshot);
+		if (!target)
+		{
+			return false;
+		}
+
+		BX.UI.Accessibility.FocusNavigator.restoreFocus(target);
+
+		// the restore event is cancelable, so the actual active element is the only answer
+		return (document.activeElement === target || target.contains(document.activeElement));
+	},
+
+	/**
+	 * Never throws: a failed restore must not replace the result or the exception of the DOM
+	 * operation it follows.
+	 * @param {Object|null} snapshot
+	 * @param {HTMLElement|null} [relatedMenu]
+	 * @returns {Boolean}
+	 */
+	attemptFocusRestore: function(snapshot, relatedMenu)
+	{
+		try
+		{
+			return this.restoreFocusSnapshot(snapshot, relatedMenu);
+		}
+		catch (error)
+		{
+			return false;
+		}
+	},
+
+	/**
+	 * Equivalent control of the same card, then the card itself, then the existing policy of the
+	 * nearest meaningful target for a card that is no longer there. A candidate that cannot take
+	 * the focus is skipped, so a control the re-render has hidden lowers the accuracy of the
+	 * restore instead of losing the focus altogether.
+	 * @param {Object} snapshot
+	 * @returns {HTMLElement|null}
+	 */
+	resolveFocusTarget: function(snapshot)
+	{
+		const card = this.getCardContainer(snapshot.cardId);
+		const column = (snapshot.columnId === null ? null : this.getColumn(snapshot.columnId));
+
+		const candidates = [
+			(card ? findCardControl(card, snapshot) : null),
+			card,
+			this.getCardContainer(snapshot.nextCardId),
+			this.getCardContainer(snapshot.previousCardId),
+			(column ? namedTitleContainer(column) : null),
+			this.getOuterContainer(),
+		];
+
+		return candidates.find(isRestorableTarget) || null;
+	},
+
+	/**
+	 * @param {String|Number|null} cardId
+	 * @returns {HTMLElement|null}
+	 */
+	getCardContainer: function(cardId)
+	{
+		const item = (cardId === null ? null : this.getItem(cardId));
+		const container = (item ? item.getContainer() : null);
+
+		return (container && container.isConnected ? container : null);
+	},
+
+	getEscClosedTaskFocusContext: function(taskId)
+	{
+		const item = this.getItem(taskId);
+		const column = (item ? item.getColumn() : null);
+
+		return (column ? { taskId: taskId, columnId: column.getId() } : null);
+	},
+
+	restoreEscClosedTaskFocus: function(context)
+	{
+		if (!context)
+		{
+			return false;
+		}
+
+		if (this.focusZone)
+		{
+			this.focusZone.refreshElements();
+		}
+
+		const column = this.getColumn(context.columnId);
+		const target = [
+			this.getCardContainer(context.taskId),
+			(column ? namedTitleContainer(column) : null),
+			this.getOuterContainer(),
+		].find(isRestorableTarget);
+		if (!target)
+		{
+			return false;
+		}
+
+		BX.UI.Accessibility.FocusNavigator.restoreFocus(target);
+
+		if (target.matches(KANBAN_ITEM_SELECTOR))
+		{
+			if (this.activeCard && this.activeCard !== target)
+			{
+				setControlsTabIndex(this.activeCard, "-1");
+			}
+
+			this.activeCard = target;
+			setControlsTabIndex(target, "0");
+		}
+		else if (this.activeCard)
+		{
+			setControlsTabIndex(this.activeCard, "-1");
+			this.activeCard = null;
+		}
+
+		target.setAttribute("tabindex", "0");
+
+		return (document.activeElement === target || target.contains(document.activeElement));
+	},
+
+	/**
+	 * ALG-02: the boundary of one logical operation. Only the outer level takes a snapshot and
+	 * restores the focus, so the nested re-renders of two columns and of updateItem() end in a
+	 * single restore. The counter and the snapshot are cleared whatever the mutation returns,
+	 * throws or leaves behind.
+	 * @param {Function} operation
+	 * @param {Object|null} [seedSnapshot] logical position captured before the operation started
+	 * @returns {*} the result of the operation
+	 */
+	runFocusTransaction: function(operation, seedSnapshot)
+	{
+		const outer = (this.focusOperationDepth === 0);
+		if (outer)
+		{
+			this.focusSnapshot = (seedSnapshot || this.attemptFocusCapture());
+		}
+
+		this.focusOperationDepth += 1;
+
+		try
+		{
+			return operation();
+		}
+		finally
+		{
+			this.focusOperationDepth -= 1;
+			if (outer)
+			{
+				const snapshot = this.focusSnapshot;
+				this.focusSnapshot = null;
+				this.focusOperationDepth = 0;
+
+				try
+				{
+					this.completeFocusTransaction(snapshot);
+				}
+				catch (error)
+				{
+					// ALG-02: a failed restore never replaces the result or the exception of the
+					// mutation this boundary wraps
+				}
+			}
+		}
+	},
+
+	/**
+	 * A snapshot the menu context has handed over waits for the closing of its own menu, every
+	 * other one is resolved right here.
+	 * @param {Object|null} snapshot
+	 * @returns {void}
+	 */
+	completeFocusTransaction: function(snapshot)
+	{
+		const context = this.moveMenuFocusContext;
+		if (context !== null && context.state === "consumed" && context.snapshot === snapshot)
+		{
+			this.markMoveMenuFocusMutationCompleted();
+
+			return;
+		}
+
+		this.attemptFocusRestore(snapshot, null);
+	},
+
+	/**
+	 * ALG-03 open: the one-shot context of a single opening of the stage menu, taken before the
+	 * focus goes into the popup. The pointer gets no token, because captureFocusSnapshot() answers
+	 * only for the keyboard.
+	 * @param {BX.Tasks.Kanban.Item} item
+	 * @returns {Object|null} token of this opening
+	 */
+	requestMoveMenuFocusToken: function(item)
+	{
+		this.clearUnconsumedMoveMenuFocusContext();
+
+		const snapshot = this.attemptFocusCapture();
+		if (!snapshot)
+		{
+			return null;
+		}
+
+		this.moveMenuFocusGeneration += 1;
+		this.moveMenuFocusContext = {
+			generation: this.moveMenuFocusGeneration,
+			itemId: item.getId(),
+			snapshot: snapshot,
+			state: "armed",
+			closed: false,
+			mutationCompleted: false,
+			menuContainer: null,
+		};
+
+		return { generation: this.moveMenuFocusGeneration, itemId: item.getId() };
+	},
+
+	/**
+	 * ALG-03 select: marks the choice before the menu starts closing, so the closing does not spend
+	 * the legacy focus return on an operation the central owner is about to take over.
+	 * @param {Object|null} token
+	 * @returns {void}
+	 */
+	markMoveMenuFocusSelected: function(token)
+	{
+		const context = this.getMoveMenuFocusContext(token);
+		if (context && context.state === "armed")
+		{
+			context.state = "selected";
+		}
+	},
+
+	/**
+	 * ALG-03 close: an unselected context is dropped and the menu returns the focus itself; a
+	 * selected one waits for its mutation and is finalized here when the mutation is already done.
+	 * A stage chosen by the mouse after a menu opened from the keyboard is a mouse operation and
+	 * goes back to the legacy return as well.
+	 * @param {Object|null} token
+	 * @param {HTMLElement|null} menuContainer
+	 * @returns {Boolean} whether the legacy focus return of the menu has to run
+	 */
+	handleMoveMenuFocusClose: function(token, menuContainer)
+	{
+		const context = this.getMoveMenuFocusContext(token);
+		if (!context)
+		{
+			return true;
+		}
+
+		if (context.state === "armed" || (context.state === "selected" && !isKeyboardModality()))
+		{
+			this.clearMoveMenuFocusContext();
+
+			return true;
+		}
+
+		context.closed = true;
+		context.menuContainer = menuContainer;
+		this.finalizeMoveMenuFocusContext();
+
+		return false;
+	},
+
+	/**
+	 * ALG-03 cancel: drops the context of a move that will never happen. A context already consumed
+	 * by a running transaction is left alone - its snapshot belongs to that transaction.
+	 * @param {Object|null} token
+	 * @returns {Boolean} whether the legacy focus return of the menu has to run instead
+	 */
+	cancelMoveMenuFocusToken: function(token)
+	{
+		const context = this.getMoveMenuFocusContext(token);
+		if (!context || context.state === "consumed" || context.state === "completed")
+		{
+			return false;
+		}
+
+		// the menu of a selected context has closed without returning the focus, and nothing else
+		// will do it now
+		const menuLeftFocusBehind = (context.state === "selected" && context.closed);
+		this.clearMoveMenuFocusContext();
+
+		return menuLeftFocusBehind;
+	},
+
+	/**
+	 * ALG-03 consume: hands the snapshot of the menu over to the transaction of the move it was
+	 * taken for, before the first mutation of that move.
+	 * @param {BX.Kanban.Item|String|Number} item
+	 * @returns {Object|null}
+	 */
+	consumeMoveMenuFocusSnapshot: function(item)
+	{
+		const context = this.moveMenuFocusContext;
+		const movedItem = this.getItem(item);
+		if (!context || context.state !== "selected" || !movedItem || context.itemId !== movedItem.getId())
+		{
+			return null;
+		}
+
+		context.state = "consumed";
+
+		return context.snapshot;
+	},
+
+	/**
+	 * @returns {void}
+	 */
+	markMoveMenuFocusMutationCompleted: function()
+	{
+		const context = this.moveMenuFocusContext;
+		if (!context || context.state !== "consumed")
+		{
+			return;
+		}
+
+		context.mutationCompleted = true;
+		this.finalizeMoveMenuFocusContext();
+	},
+
+	/**
+	 * ALG-03 finalize: restores once, when both the mutation is over and the menu of this very
+	 * context is closed. The order of the two events does not matter; the context is dropped
+	 * whatever the restore answers.
+	 * @returns {void}
+	 */
+	finalizeMoveMenuFocusContext: function()
+	{
+		const context = this.moveMenuFocusContext;
+		if (!context || !context.closed || !context.mutationCompleted)
+		{
+			return;
+		}
+
+		context.state = "completed";
+
+		try
+		{
+			this.attemptFocusRestore(context.snapshot, context.menuContainer);
+		}
+		finally
+		{
+			this.clearMoveMenuFocusContext();
+		}
+	},
+
+	/**
+	 * The context of this very opening: a late close of an older menu carries an older generation
+	 * and never touches a newer context.
+	 * @param {Object|null} token
+	 * @returns {Object|null}
+	 */
+	getMoveMenuFocusContext: function(token)
+	{
+		const context = this.moveMenuFocusContext;
+		if (!token || !context || context.generation !== token.generation || context.itemId !== token.itemId)
+		{
+			return null;
+		}
+
+		return context;
+	},
+
+	/**
+	 * @returns {void}
+	 */
+	clearMoveMenuFocusContext: function()
+	{
+		this.moveMenuFocusContext = null;
+	},
+
+	/**
+	 * A context a running transaction already owns is never dropped from the outside.
+	 * @returns {void}
+	 */
+	clearUnconsumedMoveMenuFocusContext: function()
+	{
+		const context = this.moveMenuFocusContext;
+		if (context && context.state !== "consumed")
+		{
+			this.clearMoveMenuFocusContext();
+		}
+	},
+
+	/**
+	 * The coarse focus return of the pointer routes, the way it worked before the transaction took
+	 * the keyboard over: a move made with the pointer re-attaches the card and drops the node under
+	 * focus to the body, and nothing else brings it back there. The keyboard is never touched here,
+	 * it is owned by the transaction; a focus that is not actually lost is never intercepted.
+	 * @param {BX.Kanban.Item|null} item
+	 * @param {Boolean} heldFocus whether the card held the focus before the mutation
+	 * @returns {void}
+	 */
+	restoreLostCardFocus: function(item, heldFocus)
+	{
+		if (!item || !heldFocus || isKeyboardModality())
+		{
+			return;
+		}
+
+		// a control the answer of the server has hidden still answers as activeElement until the
+		// browser drops it: such a node of this board holds nothing, the same way ALG-01 reads it
+		const active = document.activeElement;
+		const lost = (
+			isFocusLost(active)
+			|| (this.isFocusInsideBoard() && !isRestorableTarget(active))
+		);
+		if (!lost)
+		{
+			return;
+		}
+
+		item.focusCard();
+	},
+
+	/**
 	 * Hook on item drag start.
 	 * @param {Object} item
 	 * @returns {void}
@@ -1142,36 +2361,55 @@ BX.Tasks.Kanban.Grid.prototype = {
 		if (this.isFieldSortMode())
 		{
 			this.addItemInSortOrder(data, columnOne, columnItems);
+
+			return;
 		}
-		else if (
-			gridData.newTaskOrder === "desc" || // new task - in top
-			this.isRealtimeMode()// realtime kanban
-		)
+
+		// for realtime mode we try to find place by actual date
+		if (this.isRealtimeMode() && columnItems.length > 0)
 		{
-			// for realtime mode we try to find place by actual date
-			if (this.isRealtimeMode() && columnItems.length > 0)
+			if (typeof data.data["date_activity_ts"] !== "undefined")
 			{
-				if (typeof data.data["date_activity_ts"] !== "undefined")
+				var activityTS = data.data["date_activity_ts"];
+				if (activityTS > 0)
 				{
-					var activityTS = data.data["date_activity_ts"];
-					if (activityTS > 0)
+					for (var i = 0, c = columnItems.length; i < c; i++)
 					{
-						for (var i = 0, c = columnItems.length; i < c; i++)
+						if (
+							data.id !== columnItems[i].getId()
+							&& columnItems[i].data["date_activity_ts"] < activityTS
+						)
 						{
-							if (
-								data.id !== columnItems[i].getId() &&
-								columnItems[i].data["date_activity_ts"] < activityTS
-							)
-							{
-								data.targetId = columnItems[i].getId();
-								break;
-							}
+							data.targetId = columnItems[i].getId();
+							break;
 						}
 					}
 				}
 			}
+		}
+
+		if (this.getItem(data.id))
+		{
+			this.updateItem(data.id, data, true);
+			if (
+				this.isRealtimeMode()
+				&& data.targetId
+				&& !this.isItemPlacedBefore(data.id, columnOne, data.targetId)
+			)
+			{
+				this.moveItem(data.id, data.columnId, data.targetId);
+			}
+
+			return;
+		}
+
+		if (
+			gridData.newTaskOrder === "desc" || // new task - in top
+			this.isRealtimeMode()// realtime kanban
+		)
+		{
 			// get first item in column
-			else if (columnItems.length > 0)
+			if (!this.isRealtimeMode() && columnItems.length > 0)
 			{
 				data.targetId = columnItems[0].getId();
 				if (data.targetId === data.id && columnItems[1])
@@ -1180,23 +2418,7 @@ BX.Tasks.Kanban.Grid.prototype = {
 				}
 			}
 
-			if (
-				this.isRealtimeMode()
-				&& this.getItem(data.id)
-				&& columnOne
-				&& !columnOne.getDraftItem()
-			)
-			{
-				this.updateItem(data.id, data, true);
-				if (data.targetId)
-				{
-					this.moveItem(data.id, data.columnId, data.targetId);
-				}
-			}
-			else
-			{
-				this.addItem(data);
-			}
+			this.addItem(data);
 		}
 		// new task - in bottom (only if not exist next page)
 		else if (columnOne && columnItems.length >= columnOne.total)
@@ -1332,6 +2554,52 @@ BX.Tasks.Kanban.Grid.prototype = {
 		}
 	},
 
+	updateItemsState(tasksData)
+	{
+		if (!(tasksData instanceof Map) || tasksData.size === 0)
+		{
+			return;
+		}
+
+		this.runFocusTransaction(() => {
+			const affectedColumns = new Set();
+			const columnRenderers = new Map();
+			this.getColumns().forEach((column) => {
+				columnRenderers.set(column, column.render);
+				column.render = () => {};
+			});
+
+			try
+			{
+				tasksData.forEach((taskData, taskId) => {
+					const previousColumn = this.getItem(taskId)?.getColumn();
+					if (previousColumn)
+					{
+						affectedColumns.add(previousColumn);
+					}
+
+					this.updateItemState(taskId, taskData);
+
+					const currentColumn = this.getItem(taskId)?.getColumn();
+					if (currentColumn)
+					{
+						affectedColumns.add(currentColumn);
+					}
+				});
+			}
+			finally
+			{
+				columnRenderers.forEach((render, column) => {
+					column.render = render;
+				});
+			}
+
+			affectedColumns.forEach((column) => {
+				column.render();
+			});
+		});
+	},
+
 	/**
 	 * System update item.
 	 * @param {Object} item
@@ -1356,17 +2624,46 @@ BX.Tasks.Kanban.Grid.prototype = {
 		const updatedItem = this.getItem(item);
 		const focusedBeforeUpdate = this.isCardUnderFocus(updatedItem);
 
-		BX.Kanban.Grid.prototype.updateItem.apply(this, arguments);
+		// ALG-02: a later re-render after the server answer is a new operation and takes a fresh
+		// snapshot of its own; a nested moveItem() of the base update stays inside this boundary
+		this.runFocusTransaction(() => {
+			BX.Kanban.Grid.prototype.updateItem.call(this, item, options, notDestroy);
+			this.syncStageSelectionItem(updatedItem);
 
-		if (updatedItem)
-		{
-			this.restoreCardControlsTabIndex(updatedItem);
-		}
+			if (updatedItem)
+			{
+				this.restoreCardControlsTabIndex(updatedItem);
+			}
 
-		if (focusedBeforeUpdate)
-		{
-			this.announcePullUpdate(updatedItem);
-		}
+			if (focusedBeforeUpdate)
+			{
+				this.announcePullUpdate(updatedItem);
+			}
+		});
+	},
+
+	/**
+	 * ALG-02 over the inherited move: the re-render of the source and of the target column is one
+	 * operation. A move chosen in the stage menu takes over the snapshot of that menu.
+	 * @param {BX.Kanban.Item|String|Number} item
+	 * @param {BX.Kanban.Column|String|Number} targetColumn
+	 * @param {BX.Kanban.Item|String|Number} [beforeItem]
+	 * @returns {Boolean}
+	 */
+	moveItem: function(item, targetColumn, beforeItem)
+	{
+		const seedSnapshot = (
+			this.focusOperationDepth === 0
+				? this.consumeMoveMenuFocusSnapshot(item)
+				: null
+		);
+
+		return this.runFocusTransaction(() => {
+			const moved = BX.Kanban.Grid.prototype.moveItem.call(this, item, targetColumn, beforeItem);
+			this.syncStageSelectionItem(this.getItem(item));
+
+			return moved;
+		}, seedSnapshot);
 	},
 
 	removeItem: function(itemId)
@@ -1374,8 +2671,17 @@ BX.Tasks.Kanban.Grid.prototype = {
 		const removedItem = this.getItem(itemId);
 		const focusedBeforeRemoval = this.isCardUnderFocus(removedItem);
 		const pendingFocus = this.getFocusTargetForRemovedItem(removedItem);
+		const wasSelected = removedItem && removedItem.isSelected();
 
 		var item = BX.Kanban.Grid.prototype.removeItem.apply(this, arguments);
+		if (wasSelected)
+		{
+			this.runStageSelectionSync(() => removedItem.unSelect());
+		}
+		else if (this.isStageSelectionActive())
+		{
+			this.setTotalSelectedItems();
+		}
 
 		if (pendingFocus)
 		{
@@ -1390,6 +2696,24 @@ BX.Tasks.Kanban.Grid.prototype = {
 		BX.onCustomEvent(this, 'Kanban.Grid:onItemRemoved', {itemId: itemId});
 
 		return item;
+	},
+
+	removeColumn: function(column)
+	{
+		const selectedColumn = this.getColumn(column);
+		const selection = this.getSelectionPayload();
+		const removesSelectionSource = (
+			selectedColumn
+			&& selection.mode === 'stage'
+			&& String(selectedColumn.getId()) === String(selection.sourceStageId)
+		);
+		const removed = BX.Kanban.Grid.prototype.removeColumn.call(this, column);
+		if (removed && removesSelectionSource)
+		{
+			this.resetStageSelectionIfSourceMissing();
+		}
+
+		return removed;
 	},
 
 	/**
@@ -1550,7 +2874,7 @@ BX.Tasks.Kanban.Grid.prototype = {
 				const error = response.errors.pop();
 				if (!error)
 				{
-					this.actionPanel = null;
+					this.rebuildActionPanel();
 					promise.fulfill(data);
 				}
 				else
@@ -1591,7 +2915,7 @@ BX.Tasks.Kanban.Grid.prototype = {
 				const error = response.errors.pop();
 				if (!error)
 				{
-					this.actionPanel = null;
+					this.rebuildActionPanel();
 					promise.fulfill(data);
 				}
 				else
@@ -1637,7 +2961,7 @@ BX.Tasks.Kanban.Grid.prototype = {
 					BX.onCustomEvent(this, 'Kanban.Grid:onAddItemInProgress');
 				}
 
-				return BX.Kanban.Grid.prototype.addItem.apply(this, arguments);
+				return this.addItemWithSelectionSync(arguments);
 			}
 
 			options = options || {};
@@ -1672,7 +2996,7 @@ BX.Tasks.Kanban.Grid.prototype = {
 			{
 				if (options.hasOwnProperty('isVisibilitySubtasks') && options.isVisibilitySubtasks === 'N')
 				{
-					return BX.Kanban.Grid.prototype.addItem.apply(this, arguments);
+					return this.addItemWithSelectionSync(arguments);
 				}
 
 				existGrid = false;
@@ -1714,13 +3038,21 @@ BX.Tasks.Kanban.Grid.prototype = {
 			}
 			else
 			{
-				return BX.Kanban.Grid.prototype.addItem.apply(this, arguments);
+				return this.addItemWithSelectionSync(arguments);
 			}
 		}
 		else
 		{
-			return BX.Kanban.Grid.prototype.addItem.apply(this, arguments);
+			return this.addItemWithSelectionSync(arguments);
 		}
+	},
+
+	addItemWithSelectionSync: function(args)
+	{
+		const item = BX.Kanban.Grid.prototype.addItem.apply(this, args);
+		this.syncStageSelectionItem(item);
+
+		return item;
 	},
 
 	addItemsFromQueue: function()
@@ -1730,6 +3062,96 @@ BX.Tasks.Kanban.Grid.prototype = {
 				this.addItem(options);
 			}.bind(this))
 		;
+	},
+
+	onTaskCardAfterUpdate(event)
+	{
+		const data = event.getData();
+		const taskId = parseInt(data.task && data.task.id, 10);
+		if (!(taskId > 0) || !this.hasItem(taskId))
+		{
+			return Promise.resolve();
+		}
+
+		const refreshPromise = this.refreshTaskState(taskId);
+		this.taskCardRefreshes.set(taskId, refreshPromise);
+
+		return refreshPromise.then((isRefreshed) => {
+			if (!isRefreshed && this.taskCardRefreshes.get(taskId) === refreshPromise)
+			{
+				this.resyncBoard();
+			}
+
+			return isRefreshed;
+		});
+	},
+
+	onFullTaskCardClosed(event)
+	{
+		const data = event.getData();
+		const taskId = parseInt(data.taskId, 10);
+		if (!(taskId > 0) || !this.hasItem(taskId))
+		{
+			this.taskCardRefreshes.delete(taskId);
+			return Promise.resolve();
+		}
+
+		const focusContext = (data.closedByEsc ? this.getEscClosedTaskFocusContext(taskId) : null);
+		const focusAfterClose = document.activeElement;
+		const restoreFocus = () => {
+			if (
+				document.activeElement === focusAfterClose
+				|| (!focusAfterClose.isConnected && document.activeElement === document.body)
+			)
+			{
+				this.restoreEscClosedTaskFocus(focusContext);
+			}
+		};
+		const complete = (isRefreshed) => {
+			if (!isRefreshed)
+			{
+				return this.resyncBoard().then(() => {
+					restoreFocus();
+
+					return false;
+				});
+			}
+
+			restoreFocus();
+
+			return true;
+		};
+
+		const refreshPromise = this.taskCardRefreshes.get(taskId);
+		if (!refreshPromise)
+		{
+			return this.refreshTaskState(taskId).then(complete);
+		}
+
+		this.taskCardRefreshes.delete(taskId);
+
+		return refreshPromise.then((isRefreshed) => (
+			isRefreshed ? true : this.refreshTaskState(taskId)
+		)).then(complete);
+	},
+
+	refreshTaskState(taskId)
+	{
+		if (!this.hasItem(taskId))
+		{
+			return Promise.resolve(false);
+		}
+
+		return this.getPullTasksData([taskId]).then((tasksData) => {
+			if (!tasksData.has(taskId))
+			{
+				return false;
+			}
+
+			this.updateItemState(taskId, tasksData.get(taskId));
+
+			return true;
+		}).catch(() => false);
 	},
 
 	/**
@@ -1970,29 +3392,23 @@ BX.Tasks.Kanban.Grid.prototype = {
 	 */
 	rollbackMove: function(item, targetColumn)
 	{
-		const heldFocus = item.holdsFocus();
-		const restoredOutside = this.hasExternalMoveRollback();
-		if (restoredOutside)
+		const heldFocus = this.isCardUnderFocus(item);
+
+		if (this.hasExternalMoveRollback())
 		{
 			this.forgetSourcePosition(item);
+
+			// the outside rollback runs right after this call and re-attaches the card once
+			// more, dropping the node under focus to the body: the focus is given back after it
+			requestAnimationFrame(() => this.restoreLostCardFocus(item, heldFocus));
 		}
 		else
 		{
 			this.restoreSourcePosition(item);
-		}
 
-		if (heldFocus)
-		{
-			if (restoredOutside)
-			{
-				// the outside rollback runs right after this call and re-attaches the card once
-				// more, dropping the node under focus to the body: the focus is given back after it
-				requestAnimationFrame(() => item.focusCard());
-			}
-			else
-			{
-				item.focusCard();
-			}
+			// the move back is a transaction of its own and has already restored the exact control
+			// of the keyboard; only the coarse return of the pointer is left to make here
+			this.restoreLostCardFocus(item, heldFocus);
 		}
 
 		this.announce(this.moveMessage("TASKS_KANBAN_A11Y_MOVE_FAILED", item, targetColumn), "assertive");
@@ -2066,14 +3482,12 @@ BX.Tasks.Kanban.Grid.prototype = {
 				{
 					this.forgetSourcePosition(item);
 
-					// the second half of the focus return: updateItem re-renders the card and
-					// the column, and the node under focus is re-attached once more
-					const heldFocus = item.holdsFocus();
+					const heldFocus = this.isCardUnderFocus(item);
+
+					// a later re-render is a transaction of its own: updateItem takes a fresh
+					// snapshot right before it instead of reusing the one of the optimistic move
 					this.updateItem(itemId, data);
-					if (heldFocus)
-					{
-						item.focusCard();
-					}
+					this.restoreLostCardFocus(item, heldFocus);
 
 					this.announce(
 						beforeItem
@@ -2099,7 +3513,6 @@ BX.Tasks.Kanban.Grid.prototype = {
 					{
 						this.removeItem(item);
 					}
-
 					if (this.isChildScrumGrid())
 					{
 						top.BX.loadExt('tasks.scrum.task-status').then(() => {
@@ -2199,7 +3612,7 @@ BX.Tasks.Kanban.Grid.prototype = {
 			}).then(
 				(response) => {
 					const error = response.errors.pop();
-					this.actionPanel = null;
+					this.rebuildActionPanel();
 					if (!error)
 					{
 						if (isCompleteAction)
@@ -2311,7 +3724,7 @@ BX.Tasks.Kanban.Grid.prototype = {
 		}).then(
 			(response) => {
 				const error = response.errors.pop();
-				this.actionPanel = null;
+				this.rebuildActionPanel();
 				if (error)
 				{
 					BX.Kanban.Utils.showErrorDialog(error.message, true);
@@ -2332,27 +3745,6 @@ BX.Tasks.Kanban.Grid.prototype = {
 		return `/bitrix/services/main/ajax.php?mode=class&c=${encodeURIComponent('bitrix:tasks.kanban')}`;
 	},
 
-	resyncBoard: function(options = {})
-	{
-		if (!this.isGroupingMode())
-		{
-			return Promise.resolve(false);
-		}
-
-		const promises = [];
-		BX.Event.EventEmitter.emit('tasks:kanban:resyncRequest', {
-			grid: this,
-			promises,
-			groupId: this.groupId,
-			allowStaleChild: options.allowStaleChild === true,
-			onlyAfterCurrent: options.onlyAfterCurrent === true,
-		});
-
-		return Promise.all(promises).then((results) => {
-			return results.length > 0 && results.every((result) => result !== false);
-		});
-	},
-
 	/**
 	 * Hook on main filter applied.
 	 * @param {String} filterId
@@ -2363,6 +3755,8 @@ BX.Tasks.Kanban.Grid.prototype = {
 	 */
 	onApplyFilter: function(filterId, values, filterInstance, promise, params)
 	{
+		this.clearSelection();
+
 		if (this.isGroupingMode())
 		{
 			return;
@@ -2384,7 +3778,7 @@ BX.Tasks.Kanban.Grid.prototype = {
 		const sortGeneration = this.sortGeneration;
 		const filterGeneration = ++this.filterGeneration;
 
-		this.ajax('applyFilter', {}).then(
+		return this.ajax('applyFilter', {}).then(
 			(response) => {
 				// the board was requested for the order left behind, a newer request is on its way and will fade it in
 				if (
@@ -2423,6 +3817,8 @@ BX.Tasks.Kanban.Grid.prototype = {
 					promise.fulfill();
 				}
 				this.fadeIn();
+
+				return true;
 			},
 			(response) => {
 				if (promise)
@@ -2435,10 +3831,12 @@ BX.Tasks.Kanban.Grid.prototype = {
 					|| (this.getData().kanbanType === 'P' && filterGeneration !== this.filterGeneration)
 				)
 				{
-					return;
+					return true;
 				}
 
 				this.fadeIn();
+
+				return false;
 			}
 		);
 	},
@@ -2499,6 +3897,8 @@ BX.Tasks.Kanban.Grid.prototype = {
 		{
 			return;
 		}
+
+		this.clearSelection();
 
 		var gridData = this.getData();
 		// only the field order changes the content of the columns, the other modes affect new tasks only
@@ -2568,7 +3968,7 @@ BX.Tasks.Kanban.Grid.prototype = {
 		return taskId;
 	},
 
-	onPullCommentReadAll(eventParams)
+	onPullCommentReadAll()
 	{
 		Object.values(this.getItems()).forEach((item) => {
 			const data = item.data;
@@ -2609,9 +4009,20 @@ BX.Tasks.Kanban.Grid.prototype = {
 		this.updateItemState(taskId, taskData);
 	},
 
+	/**
+	 * ALG-02 over one remote stage change: the card update, the reordering and the moves nested in
+	 * them share a single boundary. The queue as a whole is not wrapped - every command of it keeps
+	 * a logical boundary of its own.
+	 * @param {Object} eventParams
+	 * @param {Number} taskId
+	 * @param {Object} taskData
+	 * @returns {void}
+	 */
 	onPullStageChange(eventParams, taskId, taskData)
 	{
-		this.updateItemState(taskId, taskData);
+		this.runFocusTransaction(() => {
+			this.updateItemState(taskId, taskData);
+		});
 	},
 
 	onPullTaskAdd(eventParams, taskId, taskData)
@@ -2687,6 +4098,11 @@ BX.Tasks.Kanban.Grid.prototype = {
 	 */
 	onGridRender: function()
 	{
+		this.initializeFocusZone();
+		this.getColumns().forEach((column) => {
+			column.getContainer().setAttribute("tabindex", "-1");
+		});
+
 		var grid = this.getGridContainer();
 
 		var columnsWidth = this.getColumns().reduce(function(width, /*BX.Kanban.Column*/column) {
@@ -2705,6 +4121,8 @@ BX.Tasks.Kanban.Grid.prototype = {
 	 */
 	changeDemoView: function(viewId)
 	{
+		this.clearSelection();
+
 		// remove all columns
 		var columns = this.getColumns();
 		for (var i = 0, c = columns.length; i < c; i++)
@@ -2726,206 +4144,448 @@ BX.Tasks.Kanban.Grid.prototype = {
 	},
 
 	/**
+	 * Returns selected task identifiers.
+	 * @returns {Array<string|number>}
+	 */
+	getSelectedItemIds: function()
+	{
+		return this.getSelectedItems().map(function(item) {
+			return item.getId();
+		});
+	},
+
+	getSelectionPayload: function()
+	{
+		return { ...(this.taskSelection || { mode: 'explicit' }) };
+	},
+
+	getStageSelectionTotal: function()
+	{
+		const selection = this.getSelectionPayload();
+		if (selection.mode !== 'stage')
+		{
+			return null;
+		}
+
+		const sourceColumn = this.getColumn(selection.sourceStageId);
+		const total = sourceColumn ? sourceColumn.total : null;
+
+		return Number.isInteger(total) && total >= 0 ? total : null;
+	},
+
+	getSelectionTotal: function()
+	{
+		if (this.isStageSelectionActive())
+		{
+			return this.getStageSelectionTotal() ?? 0;
+		}
+
+		return this.getSelectedItems().length;
+	},
+
+	setStageSelection: function(selection)
+	{
+		this.taskSelection = {
+			...selection,
+			mode: 'stage',
+		};
+		this.lastAnnouncedStageSelectionTotal = null;
+		if (typeof this.syncStageSelectionItems === 'function')
+		{
+			this.syncStageSelectionItems();
+		}
+	},
+
+	resetSelectionPayload: function()
+	{
+		this.taskSelection = { mode: 'explicit' };
+		this.lastAnnouncedStageSelectionTotal = null;
+	},
+
+	isStageSelectionActive: function()
+	{
+		return this.getSelectionPayload().mode === 'stage';
+	},
+
+	isStageSelectionSyncing: function()
+	{
+		return this.stageSelectionSyncDepth > 0;
+	},
+
+	runStageSelectionSync: function(callback)
+	{
+		this.stageSelectionSyncDepth = Number(this.stageSelectionSyncDepth) || 0;
+		this.stageSelectionSyncDepth++;
+		try
+		{
+			return callback();
+		}
+		finally
+		{
+			this.stageSelectionSyncDepth--;
+		}
+	},
+
+	syncStageSelectionItems: function()
+	{
+		const items = this.getItems();
+		Object.keys(items).forEach((itemId) => this.syncStageSelectionItem(items[itemId]));
+	},
+
+	syncStageSelectionItem: function(item)
+	{
+		if (!item || !this.isStageSelectionActive())
+		{
+			return;
+		}
+
+		const { sourceStageId } = this.getSelectionPayload();
+		const column = typeof item.getColumn === 'function' ? item.getColumn() : null;
+		const belongsToSource = column && String(column.getId()) === String(sourceStageId);
+		this.runStageSelectionSync(() => {
+			if (belongsToSource && !item.isSelected())
+			{
+				item.select();
+			}
+			else if (!belongsToSource && item.isSelected())
+			{
+				item.unSelect();
+			}
+		});
+	},
+
+	resetStageSelectionIfSourceMissing: function()
+	{
+		if (!this.isStageSelectionActive())
+		{
+			return false;
+		}
+
+		const { sourceStageId } = this.getSelectionPayload();
+		if (this.getColumn(sourceStageId))
+		{
+			return false;
+		}
+
+		this.clearSelection();
+
+		return true;
+	},
+
+	/**
+	 * Clears the framework selection and synchronizes its consumers.
+	 * @returns {void}
+	 */
+	cleanSelectedItems: function()
+	{
+		BX.Kanban.Grid.prototype.cleanSelectedItems.apply(this, arguments);
+		this.adjustMultiSelectMode();
+		this.onItemSelectionChange();
+	},
+
+	/**
+	 * Stable clearing point for board refreshes and bulk-action adapters.
+	 * @returns {void}
+	 */
+	clearSelection: function()
+	{
+		this.resetSelectionPayload();
+		this.cleanSelectedItems();
+	},
+
+	isSelectionLocked: function()
+	{
+		return [this, ...this.getNeighborGrids()].some((grid) => (
+			grid.actionPanel && grid.actionPanel.isSelectionLocked()
+		));
+	},
+
+	/**
+	 * Reloads the whole board. Used as a fallback when a targeted refresh failed and
+	 * the suppressed own pull events can no longer restore the cards.
+	 * @returns {Promise}
+	 */
+	resyncBoard: function(options = {})
+	{
+		const requestGroupedResync = () => {
+			const promises = [];
+			BX.Event.EventEmitter.emit('tasks:kanban:resyncRequest', {
+				grid: this,
+				promises,
+				groupId: this.groupId,
+				allowStaleChild: options.allowStaleChild === true,
+				onlyAfterCurrent: options.onlyAfterCurrent === true,
+			});
+
+			return Promise.all(promises).then((results) => {
+				return results.length > 0 && results.every((result) => result !== false);
+			});
+		};
+
+		if (options.retryOnReload === true)
+		{
+			this.boardResyncRetryOnReload = true;
+		}
+		if (this.boardResyncPromise)
+		{
+			if (options.queueAfterCurrent === true && this.isGroupingMode())
+			{
+				return requestGroupedResync();
+			}
+
+			return this.boardResyncPromise;
+		}
+
+		let resyncPromise;
+		if (this.isGroupingMode())
+		{
+			resyncPromise = requestGroupedResync();
+		}
+		else
+		{
+			resyncPromise = this.onApplyFilter(null, null, null, null, null);
+		}
+
+		this.boardResyncPromise = Promise.resolve(resyncPromise)
+			.then((succeeded) => {
+				if (succeeded !== false)
+				{
+					this.boardResyncRetryOnReload = false;
+				}
+
+				return succeeded !== false;
+			})
+			.catch(() => {
+				return false;
+			})
+			.finally(() => {
+				this.boardResyncPromise = null;
+			})
+		;
+
+		return this.boardResyncPromise;
+	},
+
+	/**
+	 * Synchronizes the action panel and dragging with the framework selection.
+	 * @returns {void}
+	 */
+	onItemSelectionChange: function()
+	{
+		if (!this.isStageSelectionSyncing())
+		{
+			this.resetSelectionPayload();
+		}
+
+		const selectedCount = this.getSelectedItems().length;
+		if (this.getSelectionTotal() > 0)
+		{
+			this.startActionPanel();
+		}
+		else
+		{
+			this.stopActionPanel();
+		}
+
+		this.setTotalSelectedItems();
+		if (
+			this.actionPanel
+			&& typeof this.actionPanel.shouldRebuildForSelection === 'function'
+			&& this.actionPanel.shouldRebuildForSelection()
+		)
+		{
+			this.rebuildActionPanel();
+		}
+
+		const itemsDraggingDisabled = (selectedCount > 1);
+		if (this.itemsDraggingDisabled !== itemsDraggingDisabled)
+		{
+			this.itemsDraggingDisabled = itemsDraggingDisabled;
+			this.syncItemsDragging();
+		}
+	},
+
+	/**
+	 * Re-evaluates item drag bindings after the selection size changes.
+	 * @returns {void}
+	 */
+	syncItemsDragging: function()
+	{
+		const items = this.getItems();
+		Object.keys(items).forEach(function(itemId) {
+			items[itemId].toggleDragging();
+		});
+	},
+
+	/**
 	 * Build the action panel.
 	 */
 	initActionPanel: function()
 	{
-		this.actionPanel = new BX.UI.ActionPanel({
-			renderTo: document.querySelector(".pagetitle-wrap"),
-			removeLeftPosition: true,
-			maxHeight: 56,
-			parentPosition: "bottom"
-		});
-
-		this.actionPanel.draw();
-
-		var grid = this;
-		var stages = [];
-		var gridData = this.getData();
-
-		// move to stage item
+		const bulkActions = this.getData().bulkActions;
 		if (
-			gridData.kanbanType !== "TL" &&
-			gridData.rights.canSortItem
+			!bulkActions
+			|| bulkActions.enabled !== true
+			|| typeof BX.Tasks.Kanban.BulkActions !== 'function'
 		)
 		{
-			var changeStageHandler = function(columnId, columnName)
-			{
-				return function()
-				{
-					BX.Tasks.Kanban.Actions.simpleAction(grid, {
-							action: "moveTask",
-							columnId: columnId,
-							columnName: BX.util.htmlspecialchars(columnName)
-						}
-					);
-				};
-			};
-			// gets stages
-			this.getColumns().forEach(function(/*BX.Kanban.Column*/column) {
-				stages.push({
-					text: column.getName(),
-					onclick: changeStageHandler(column.getId(), column.getName())
-				});
-			});
-			this.actionPanel.appendItem({
-				id: "stage",
-				text: BX.message("TASKS_KANBAN_PANEL_STAGE"),
-				items: stages
-			});
+			return;
 		}
 
-		// building panel below
+		this.actionPanel = new BX.Tasks.Kanban.BulkActions(this);
+	},
 
-		this.actionPanel.appendItem({
-			id: "complete",
-			text: BX.message("TASKS_KANBAN_PANEL_COMPLETE"),
-			onclick: function()
-			{
-				BX.UI.Dialogs.MessageBox.confirm(
-					BX.message("TASKS_KANBAN_PANEL_CONFIRM_MESS_COMPLETE"),
-					BX.message("TASKS_KANBAN_PANEL_CONFIRM_TITLE"),
-					function (messageBox)
-					{
-						BX.Tasks.Kanban.Actions.simpleAction(grid, {
-								action: "completeTask"
-							}
-						);
-						messageBox.close();
-					}
-				);
-			}
-		});
+	loadActionPanel: function()
+	{
+		const bulkActions = this.getData().bulkActions;
+		if (this.isDestroyed || !bulkActions || bulkActions.enabled !== true)
+		{
+			return Promise.resolve(null);
+		}
 
-		this.actionPanel.appendItem({
-			id: "deadline",
-			text: BX.message("TASKS_KANBAN_PANEL_DEADLINE"),
-			onclick: function()
-			{
-				BX.Tasks.Kanban.Actions.deadline(
-					grid,
-					this.layout.container
-				);
-				BX.PreventDefault();
-			}
-		});
+		if (this.actionPanel)
+		{
+			return Promise.resolve(this.actionPanel);
+		}
 
-		this.actionPanel.appendItem({
-			id: "members",
-			text: BX.message("TASKS_KANBAN_PANEL_MEMBERS"),
-			items: [
-				{
-					text: BX.message("TASKS_KANBAN_PANEL_MEMBERS_RESPONSE_MSGVER_1"),
-					onclick: function()
+		if (!this.actionPanelExtensionPromise)
+		{
+			this.actionPanelExtensionPromise = BX.loadExt('tasks.kanban-bulk-actions')
+				.then(() => {
+					const currentBulkActions = this.getData().bulkActions;
+					if (
+						this.isDestroyed
+						|| !currentBulkActions
+						|| currentBulkActions.enabled !== true
+						|| this.getSelectionTotal() === 0
+					)
 					{
-						BX.Tasks.Kanban.Actions.member(
-							grid,
-							this.layout.container,
-							"delegateTask"
-						);
-						BX.PreventDefault();
+						this.actionPanelExtensionPromise = null;
+						return null;
 					}
-				},
-				{
-					text: BX.message("TASKS_KANBAN_PANEL_MEMBERS_CREATED"),
-					onclick: function()
-					{
-						BX.Tasks.Kanban.Actions.member(
-							grid,
-							this.layout.container,
-							"changeAuthorTask"
-						);
-						BX.PreventDefault();
-					}
-				},
-				{
-					text: BX.message("TASKS_KANBAN_PANEL_MEMBERS_CORESPONSE"),
-					onclick: function()
-					{
-						BX.Tasks.Kanban.Actions.member(
-							grid,
-							this.layout.container,
-							"addAccompliceTask"
-						);
-						BX.PreventDefault();
-					}
-				},
-				{
-					text: BX.message("TASKS_KANBAN_PANEL_MEMBERS_AUDITOR"),
-					onclick: function()
-					{
-						BX.Tasks.Kanban.Actions.member(
-							grid,
-							this.layout.container,
-							"addAuditorTask"
-						);
-						BX.PreventDefault();
-					}
-				}
-			]
-		});
 
-		this.actionPanel.appendItem({
-			id: "group",
-			text: BX.message("TASKS_KANBAN_PANEL_GROUP"),
-			onclick: function()
-			{
-				BX.Tasks.Kanban.Actions.member(
-					grid,
-					this.layout.container,
-					"changeGroupTask",
-					"group"
-				);
-				BX.PreventDefault();
-			}
-		});
+					this.initActionPanel();
+					if (!this.actionPanel)
+					{
+						this.actionPanelExtensionPromise = null;
+					}
 
-		this.actionPanel.appendItem({
-			id: "favorite",
-			text: BX.message("TASKS_KANBAN_PANEL_FAVORITE"),
-			items: [
-				{
-					text: BX.message("TASKS_KANBAN_PANEL_FAVORITE_ADD"),
-					onclick: function()
-					{
-						BX.Tasks.Kanban.Actions.simpleAction(grid, {
-								action: "addFavoriteTask"
-							}
-						);
-					}
-				},
-				{
-					text: BX.message("TASKS_KANBAN_PANEL_FAVORITE_REMOVE"),
-					onclick: function()
-					{
-						BX.Tasks.Kanban.Actions.simpleAction(grid, {
-								action: "deleteFavoriteTask"
-							}
-						);
-					}
-				}
-			]
-		});
+					return this.actionPanel || null;
+				})
+				.catch((error) => {
+					this.actionPanelExtensionPromise = null;
+					console.error('Tasks kanban: failed to load bulk actions', error);
 
-		this.actionPanel.appendItem({
-			id: "delete",
-			text: BX.message("TASKS_KANBAN_PANEL_DELETE"),
-			onclick: function()
-			{
-				BX.UI.Dialogs.MessageBox.confirm(
-					BX.message("TASKS_KANBAN_PANEL_CONFIRM_MESS_DELETE"),
-					BX.message("TASKS_KANBAN_PANEL_CONFIRM_TITLE"),
-					function (messageBox)
+					return null;
+				})
+			;
+		}
+
+		return this.actionPanelExtensionPromise;
+	},
+
+	destroyActionPanel: function()
+	{
+		if (!this.actionPanel)
+		{
+			return;
+		}
+
+		this.actionPanel.destroy();
+		this.actionPanel = null;
+		this.actionPanelExtensionPromise = null;
+	},
+
+	canMoveAndDeleteStage: function()
+	{
+		const bulkActions = this.getData().bulkActions;
+		const board = bulkActions ? bulkActions.stage : null;
+		const stagesEntityId = Number(board ? board.stagesEntityId : 0);
+
+		return Boolean(
+			bulkActions
+			&& bulkActions.enabled === true
+			&& board
+			&& board.action === 'setstage'
+			&& ['group', 'personal', 'sprint'].includes(board.boardMode)
+			&& Number.isInteger(stagesEntityId)
+			&& stagesEntityId > 0
+		);
+	},
+
+	openMoveAndDeleteStageDialog: function(sourceColumn, initiator)
+	{
+		if (this.isDestroyed || !this.canMoveAndDeleteStage())
+		{
+			return Promise.resolve(null);
+		}
+
+		if (this.stageDeletionActions)
+		{
+			return this.stageDeletionActions.openMoveAndDeleteStageDialog(
+				sourceColumn,
+				initiator,
+				(targetStageId) => this.stageDeletionActions.runMoveAndDeleteStage(
+					sourceColumn,
+					targetStageId,
+					initiator,
+				),
+			);
+		}
+
+		if (!this.stageDeletionExtensionPromise)
+		{
+			this.stageDeletionExtensionPromise = BX.loadExt('tasks.kanban-bulk-actions')
+				.then(() => {
+					if (this.isDestroyed || !this.canMoveAndDeleteStage())
 					{
-						BX.Tasks.Kanban.Actions.simpleAction(grid, {
-								action: "deleteTask"
-							}
-						);
-						messageBox.close();
+						return null;
 					}
-				);
-			}
+
+					this.stageDeletionActions = new BX.Tasks.Kanban.BulkActions(this, { renderPanel: false });
+
+					return this.stageDeletionActions;
+				})
+				.catch((error) => {
+					console.error('Tasks kanban: failed to load stage deletion', error);
+					BX.Kanban.Utils.showErrorDialog(BX.message('TASKS_KANBAN_PANEL_REFRESH_FAILED'), true);
+
+					return null;
+				})
+				.finally(() => {
+					this.stageDeletionExtensionPromise = null;
+				})
+			;
+		}
+
+		return this.stageDeletionExtensionPromise.then((actions) => {
+			return actions
+				? this.openMoveAndDeleteStageDialog(sourceColumn, initiator)
+				: null
+			;
 		});
+	},
+
+	destroyStageDeletionActions: function()
+	{
+		if (this.stageDeletionActions)
+		{
+			this.stageDeletionActions.destroy();
+			this.stageDeletionActions = null;
+		}
+		this.stageDeletionExtensionPromise = null;
+	},
+
+	rebuildActionPanel: function()
+	{
+		const selectedCount = this.getSelectionTotal();
+
+		this.destroyActionPanel();
+		if (selectedCount > 0)
+		{
+			this.startActionPanel();
+			this.setTotalSelectedItems();
+		}
 	},
 
 	/**
@@ -2934,12 +4594,24 @@ BX.Tasks.Kanban.Grid.prototype = {
 	 */
 	startActionPanel: function()
 	{
-		if (!this.actionPanel)
+		if (this.actionPanel)
 		{
-			this.initActionPanel();
+			this.actionPanel.show();
+
+			return;
 		}
 
-		this.actionPanel.showPanel();
+		void this.loadActionPanel().then((actionPanel) => {
+			if (
+				actionPanel
+				&& !this.isDestroyed
+				&& this.getSelectionTotal() > 0
+			)
+			{
+				actionPanel.show();
+				this.setTotalSelectedItems();
+			}
+		});
 	},
 
 	/**
@@ -2953,17 +4625,39 @@ BX.Tasks.Kanban.Grid.prototype = {
 			return;
 		}
 
-		this.actionPanel.hidePanel();
+		this.actionPanel.hide();
 	},
 
 	setTotalSelectedItems: function()
 	{
-		if(!this.actionPanel)
+		if (!this.actionPanel)
 		{
-			this.initActionPanel();
+			return;
 		}
 
-		this.actionPanel.setTotalSelectedItems(this.getSelectedItems().size);
+		const selectionTotal = this.getSelectionTotal();
+		this.actionPanel.setTotalSelectedItems(selectionTotal);
+		this.announceStageSelectionTotal(selectionTotal);
+	},
+
+	announceStageSelectionTotal: function(selectionTotal)
+	{
+		if (
+			!this.isStageSelectionActive()
+			|| this.lastAnnouncedStageSelectionTotal === selectionTotal
+		)
+		{
+			return;
+		}
+
+		const selectedMessage = BX.message('JS_UI_ACTIONPANEL_IS_SELECTED');
+		if (!selectedMessage)
+		{
+			return;
+		}
+
+		this.lastAnnouncedStageSelectionTotal = selectionTotal;
+		this.announce(`${selectedMessage} ${selectionTotal}`, 'polite');
 	},
 
 	/**

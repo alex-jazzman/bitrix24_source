@@ -40,4 +40,6 @@ $MESS["DISK_USER_GROUPS_MEMBERS"] = "Члены";
 $MESS["DISK_BZ_D_FIELD_DETAIL_PAGE_URL"] = "Ссылка на страницу детального просмотра файла";
 $MESS["DISK_BZ_ENTITY_NAME"] = "Диск";
 $MESS["DISK_BZ_RESUME_RESTRICTED"] = "Завершено по тарифным ограничениям";
+$MESS["DISK_BZ_D_TEST_DOCUMENT_CREATE_FAILED"] = "Не удалось создать файл для тестового запуска";
+$MESS["DISK_BZ_D_TEST_DOCUMENT_ACCESS_DENIED"] = "Недостаточно прав для добавления файлов в это хранилище";
 ?>

@@ -3,6 +3,55 @@
    the widget container itself. */
 .bizproc-fields-user {
 	display: flex;
+	position: relative;
 	align-items: center;
 	gap: var(--ui-space-inline-xs);
+	padding-right: var(--bizproc-fields-insert-reserve);
+}
+
+/*
+ * The node the widget was handed, addressed by its place and never by a class: the widget wipes
+ * the classes of what it decorates (see above), so its place among the children of this root is
+ * the only handle there is. It is the carrier of the right edge of this type, and the reserve of
+ * the field is what it has to end on - hence the stretch, which the widget does not ask for.
+ */
+.bizproc-fields-user > *:first-child {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/*
+ * The widget draws its frame 38px tall under `--air`: a 32px line of chips (a 28px chip and its 2px
+ * margins) inside a 2px vertical padding. The chip margins already keep the chips off the frame, so
+ * dropping the padding brings the frame to the 34px every other field type stands at. The class is
+ * the widget's own, not one of the node it was handed, so it survives the decoration.
+ */
+.bizproc-fields-user .ui-tag-selector-outer-container.--air {
+	padding-top: 0;
+	padding-bottom: 0;
+}
+
+/* The error and the disabled state of ui.system.input (see fields/src/style.css), on the frame the
+   widget draws: the root is the only node of this type the widget leaves its classes on. */
+.bizproc-fields-user.--error .ui-tag-selector-outer-container {
+	border-color: var(--ui-color-accent-main-alert);
+}
+
+.bizproc-fields-user.--disabled .ui-tag-selector-outer-container {
+	border-color: var(--ui-color-base-6);
+	background: var(--ui-color-accent-soft-grey-2);
+	pointer-events: none;
+}
+
+/* Chips of a disabled field are drawn as the disabled chips of ui.system.chip (see the chips in
+   fields/src/style.css), and the field offers no action. */
+.bizproc-fields-user.--disabled .ui-tag-selector-tag-remove,
+.bizproc-fields-user.--disabled .ui-tag-selector-add-button {
+	display: none;
+}
+
+/* Focus as on ui.system.input on the frame the widget draws, which shows none of its own; an error
+   keeps its frame red under focus, as on the input. */
+.bizproc-fields-user:not(.--error) .ui-tag-selector-outer-container:focus-within {
+	border-color: var(--ui-color-accent-main-link);
 }

@@ -2,6 +2,9 @@
 
 namespace Bitrix\BIConnector\Internal\Integration\AiAssistant\Tool;
 
+use Bitrix\BIConnector\Internal\Operation\Builder\Actor;
+use Bitrix\BIConnector\Internal\Operation\Builder\Channel;
+use Bitrix\BIConnector\Internal\Operation\Builder\Chart\ChartAuthorAccess;
 use Bitrix\AiAssistant\Exceptions\AccessDeniedException;
 use Bitrix\AiAssistant\Exceptions\DefinitionException;
 use Bitrix\AiAssistant\Exceptions\McpException;
@@ -10,21 +13,26 @@ use Bitrix\BIConnector\Access\AccessController;
 use Bitrix\BIConnector\Access\ActionDictionary;
 use Bitrix\BIConnector\Access\Model\DashboardAccessItem;
 use Bitrix\BIConnector\Configuration\Feature;
+use Bitrix\BIConnector\Integration\Superset\Integrator\ActAsFailure;
+use Bitrix\BIConnector\Integration\Superset\Integrator\Dto\User;
 use Bitrix\BIConnector\Integration\Superset\Integrator\Request\IntegratorResponse;
-use Bitrix\BIConnector\Integration\Superset\Model\SupersetDashboard;
 use Bitrix\BIConnector\Integration\Superset\Model\SupersetDashboardTable;
 use Bitrix\BIConnector\Integration\Superset\Model\SupersetUserTable;
+use Bitrix\BIConnector\Integration\Superset\Repository\SupersetUserRepository;
 use Bitrix\BIConnector\Integration\Superset\SupersetInitializer;
 use Bitrix\BIConnector\Internal\Feature\FlagGate;
 use Bitrix\BIConnector\Internal\Integration\AiAssistant\Operation\OperationImpact;
 use Bitrix\BIConnector\Internal\Integration\AiAssistant\RateLimit\BiToolsRateLimiter;
+use Bitrix\BIConnector\Internal\Operation\Builder\Dashboard\DashboardGuard;
 use Bitrix\BIConnector\Internal\Operation\Builder\FailureCode;
+use Bitrix\BIConnector\Internal\Operation\Builder\Refusal;
+use Bitrix\BIConnector\Rest\SqlLabErrorMapper;
 use Bitrix\BIConnector\Superset\DomainLinkService;
 use Bitrix\BIConnector\Superset\Logger\AiToolsLogger;
 use Bitrix\BIConnector\Superset\MarketDashboardManager;
 use Bitrix\Intranet\Settings\Tools\ToolsManager;
 use Bitrix\Main\Application;
-use Bitrix\Main\Config\Option;
+use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Error;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Result;
@@ -42,6 +50,9 @@ trait BiToolBehaviour
 	private const UNAVAILABLE_DASHBOARD_MESSAGE = 'Dashboard is temporarily unavailable. Try again in a moment, or pick another report.';
 	// Longest refusal the API composes is a couple of sentences plus a value list.
 	private const MAX_REFUSAL_LENGTH = 500;
+
+	private const SQL_LAB_QUERY_FAULT_CODES = ['SQLLAB_INVALID_QUERY', 'SQLLAB_ACCESS_DENIED'];
+
 	// {@see Integrator\Sender::parseJsonResponse()} wraps a body it could not
 	// decode into an error of its own, carrying that body verbatim.
 	private const UNPARSED_RESPONSE_PREFIX = 'Could not parse server response';
@@ -91,6 +102,55 @@ trait BiToolBehaviour
 	public function getAnnotations(): ?object
 	{
 		return $this->getImpact()->toAnnotations();
+	}
+
+	/**
+	 * The Superset user the tool acts for; reads that need no person without the axis take findActAsUser().
+	 * While the table permission axis is on, the request runs as that person and there is no fallback to
+	 * the service account: a request without a person must not read BI data on behalf of the administrator.
+	 * Without the axis nothing runs as the person: the user keys the limiter and the audit of SQL Lab and owns
+	 * a created dataset, as before act-as, and a request without a person is the administrator.
+	 *
+	 * @throws McpException When the caller is unknown or has no Superset user.
+	 */
+	protected static function requireSupersetUser(int $userId): User
+	{
+		$repository = new SupersetUserRepository();
+		if ($userId <= 0)
+		{
+			$user = Feature::isTablePermissionsEnabled() ? null : $repository->getAdmin();
+		}
+		else
+		{
+			$user = $repository->getById($userId);
+		}
+
+		if ($user === null)
+		{
+			throw new McpException('A Superset user is required to read BI data.');
+		}
+
+		return $user;
+	}
+
+	/**
+	 * The person a read of the tool runs as. While the table permission axis is on it is required, see
+	 * requireSupersetUser(). Without the axis there is none: the read goes under the service account and needs
+	 * no Superset user, as before act-as.
+	 *
+	 * @throws McpException When the axis is on and the caller is unknown or has no Superset user.
+	 */
+	protected static function findActAsUser(int $userId): ?User
+	{
+		return Feature::isTablePermissionsEnabled() ? self::requireSupersetUser($userId) : null;
+	}
+
+	protected function assertAiToolsEnabled(): void
+	{
+		if (!Feature::isBitrixGptBiConstructorEnabled())
+		{
+			throw new McpException('BI tools are not available on this portal.');
+		}
 	}
 
 	protected static function isBiAvailable(): bool
@@ -148,8 +208,27 @@ trait BiToolBehaviour
 	 * @param array $chartDashboards Raw Superset dashboards from the chart payload.
 	 * @throws McpException When the user cannot edit any consumer dashboard.
 	 */
-	protected function assertChartEditableByDashboards(int $userId, array $chartDashboards): void
+	protected function assertChartEditableByDashboards(
+		int $userId, array $chartDashboards, array $owners = [],
+	): void
 	{
+		if ($chartDashboards === [])
+		{
+			$access = new ChartAuthorAccess(
+				fn(int $id): AccessController => $this->getAccessController($id),
+			);
+			$result = $access->check($owners, new Actor(
+				$userId,
+				Channel::Mcp,
+			));
+			if (!$result->isSuccess())
+			{
+				throw $this->toMcpException($result);
+			}
+
+			return;
+		}
+
 		$accessController = $this->getAccessController($userId);
 
 		$externalIds = [];
@@ -160,8 +239,13 @@ trait BiToolBehaviour
 				continue;
 			}
 
-			$externalId = (int)($dashboard['id'] ?? 0);
-			if ($externalId > 0)
+			$rawId = $dashboard['id'] ?? null;
+			if (!is_int($rawId) && !is_string($rawId))
+			{
+				continue;
+			}
+			$externalId = (int)$rawId;
+			if ($externalId > 0 && (string)$externalId === (string)$rawId)
 			{
 				$externalIds[$externalId] = $externalId;
 			}
@@ -357,9 +441,7 @@ trait BiToolBehaviour
 				['stage' => 'load_dashboard.status', 'dashboard_id' => $dashboardId, 'user_id' => $userId],
 			);
 
-			$message = self::appendDebugDetail(self::UNAVAILABLE_DASHBOARD_MESSAGE, $detail);
-
-			return $result->addError(new Error($message, 'dashboard_unavailable'));
+			return $result->addError(new Error(self::UNAVAILABLE_DASHBOARD_MESSAGE, 'dashboard_unavailable'));
 		}
 
 		if (!$dashboard->getExternalId())
@@ -370,83 +452,39 @@ trait BiToolBehaviour
 				['stage' => 'load_dashboard.no_external_id', 'dashboard_id' => $dashboardId, 'user_id' => $userId],
 			);
 
-			$message = self::appendDebugDetail(self::UNAVAILABLE_DASHBOARD_MESSAGE, $detail);
-
-			return $result->addError(new Error($message, 'dashboard_unavailable'));
+			return $result->addError(new Error(self::UNAVAILABLE_DASHBOARD_MESSAGE, 'dashboard_unavailable'));
 		}
 
 		return $result->setData(['dashboard' => $dashboard]);
 	}
 
 	/**
-	 * Loads a dashboard for write access: feature flag + existence + custom-type +
-	 * status (READY/DRAFT only) + EDIT ACL + sync state. On success,
-	 * `getData()['dashboard']` holds the {@see SupersetDashboard}.
-	 *
-	 * Mirrors {@see self::loadDashboard()} but with two write-specific tweaks:
-	 *   - `ACTION_BIC_DASHBOARD_EDIT` instead of `_VIEW`;
-	 *   - rejects non-custom dashboards (system/marketplace dashboards are
-	 *     read-only for the agent).
-	 *
-	 * The feature gate is enforced here so each write tool doesn't duplicate the
-	 * `Feature::isBuilderEnabled()` check.
+	 * Adapts the shared write guard to the legacy MCP error codes.
 	 */
 	protected function loadDashboardForWrite(int $dashboardId, int $userId): Result
 	{
+		$guardResult = ServiceLocator::getInstance()->get(DashboardGuard::class)
+			->forWriteForUser($dashboardId, $userId)
+		;
+		if ($guardResult->isSuccess())
+		{
+			return $guardResult;
+		}
+
 		$result = new Result();
-
-		if (!Feature::isBuilderEnabled())
+		foreach ($guardResult->getErrors() as $error)
 		{
-			return $result->addError(new Error('BI Builder feature is not enabled on this portal.', 'feature_disabled'));
+			$code = match ($error->getCode()) {
+				FailureCode::FeatureDisabled->value => 'feature_disabled',
+				FailureCode::NotFound->value => 'dashboard_not_found',
+				FailureCode::NotCustom->value => 'not_custom',
+				FailureCode::Unavailable->value => 'dashboard_unavailable',
+				default => $error->getCode(),
+			};
+			$result->addError(new Error($error->getMessage(), $code));
 		}
 
-		$dashboard = SupersetDashboardTable::getById($dashboardId)->fetchObject();
-		if (!$dashboard)
-		{
-			return $result->addError(new Error('Dashboard not found.', 'dashboard_not_found'));
-		}
-
-		if ($dashboard->getType() !== SupersetDashboardTable::DASHBOARD_TYPE_CUSTOM)
-		{
-			return $result->addError(new Error('Only custom dashboards can be updated.', 'not_custom'));
-		}
-
-		// Status invariant matches loadDashboard(): list_dashboards / get_dashboard_meta
-		// only surface READY/DRAFT dashboards; writes follow the same rule so the
-		// toolset never accepts updates to an ERROR/LIMIT_EXCEEDED/LOAD dashboard
-		// that is hidden everywhere else.
-		$status = $dashboard->getStatus();
-		$allowed = [
-			SupersetDashboardTable::DASHBOARD_STATUS_READY,
-			SupersetDashboardTable::DASHBOARD_STATUS_DRAFT,
-		];
-		if (!in_array($status, $allowed, true))
-		{
-			AiToolsLogger::logErrors(
-				[new Error('Dashboard ' . $dashboardId . ' status not editable: ' . $status)],
-				['stage' => 'load_dashboard_for_write.status', 'dashboard_id' => $dashboardId, 'user_id' => $userId],
-			);
-
-			return $result->addError(new Error(self::UNAVAILABLE_DASHBOARD_MESSAGE, 'dashboard_unavailable'));
-		}
-
-		$accessItem = DashboardAccessItem::createFromId($dashboardId);
-		if (!$this->getAccessController($userId)->check(ActionDictionary::ACTION_BIC_DASHBOARD_EDIT, $accessItem))
-		{
-			return $result->addError(new Error('Access denied.', FailureCode::AccessDenied->value));
-		}
-
-		if (!$dashboard->getExternalId())
-		{
-			AiToolsLogger::logErrors(
-				[new Error('Dashboard ' . $dashboardId . ' has no external id (not synced yet)')],
-				['stage' => 'load_dashboard_for_write.no_external_id', 'dashboard_id' => $dashboardId, 'user_id' => $userId],
-			);
-
-			return $result->addError(new Error(self::UNAVAILABLE_DASHBOARD_MESSAGE, 'dashboard_unavailable'));
-		}
-
-		return $result->setData(['dashboard' => $dashboard]);
+		return $result;
 	}
 
 	private function handleInstanceNotReady(string $instanceStatus, int $dashboardId, int $userId): Result
@@ -490,9 +528,7 @@ trait BiToolBehaviour
 			],
 		);
 
-		$message = self::appendDebugDetail('BI is temporarily unavailable. Try again later.', $detail);
-
-		return $result->addError(new Error($message, 'bi_unavailable'));
+		return $result->addError(new Error('BI is temporarily unavailable. Try again later.', 'bi_unavailable'));
 	}
 
 	/**
@@ -531,9 +567,8 @@ trait BiToolBehaviour
 	}
 
 	/**
-	 * Translate a failed Integrator response for the agent. A `400` carries its
-	 * reason through: what has to change is the request itself, so answering
-	 * "try again later" both hides the cause and advises the wrong action.
+	 * Translate a failed Integrator response for the agent. A `400` remains a request refusal,
+	 * and its recognized message is preserved.
 	 * Everything else (transport, instance status, upstream failure) stays
 	 * masked by {@see unavailableDashboardException()}. `403`/`404` are masked
 	 * too: access and existence are decided locally before any Integrator call,
@@ -545,6 +580,12 @@ trait BiToolBehaviour
 	): McpException
 	{
 		$errors = $response->getErrors();
+		$actAsMessage = ActAsFailure::findMessage($errors);
+		if ($actAsMessage !== null)
+		{
+			return self::actAsFailedException($actAsMessage, $errors, $context);
+		}
+
 		// A response can fail by carrying no data at all, with no error attached.
 		$message = trim(($errors[0] ?? null)?->getMessage() ?? '');
 		if (
@@ -561,11 +602,30 @@ trait BiToolBehaviour
 	}
 
 	/**
-	 * Whether a `400` text is a refusal formulated by the API rather than an
-	 * arbitrary response body. Anything the remote side did not phrase for the
-	 * agent, be it a proxy error page or an unparsed body wrapped by the
-	 * Integrator, lands verbatim in the model context, so it is both noise and an indirect
-	 * prompt-injection channel, and gets masked instead.
+	 * Translate a failed read of dashboard data (overview, filter values). Read as the person, a `403`/`404`
+	 * means Superset does not let that person to the dashboard: the portal has let them to it already, so
+	 * it is a refusal to report, not a dashboard to wait for. Without act-as the general translation stays.
+	 */
+	protected static function dashboardReadFailureException(
+		IntegratorResponse $response,
+		array $context,
+	): McpException
+	{
+		$errors = $response->getErrors();
+		if (
+			ActAsFailure::findMessage($errors) === null
+			&& ActAsFailure::isDashboardRefused($response)
+			&& Feature::isTablePermissionsEnabled()
+		)
+		{
+			return self::actAsFailedException(ActAsFailure::DASHBOARD_ACCESS_DENIED_MESSAGE, $errors, $context);
+		}
+
+		return self::integratorFailureException($response, $context);
+	}
+
+	/**
+	 * Preserve the previous classification of `400` responses, without trusting their text for output.
 	 */
 	private static function isRecognizedRefusal(string $message): bool
 	{
@@ -574,7 +634,7 @@ trait BiToolBehaviour
 			return false;
 		}
 
-		if (str_contains($message, '<'))
+		if (strpbrk($message, "<\r\n") !== false)
 		{
 			return false;
 		}
@@ -608,6 +668,12 @@ trait BiToolBehaviour
 	 */
 	protected static function unavailableBiException(array $errors, array $context): McpException
 	{
+		$actAsMessage = ActAsFailure::findMessage($errors);
+		if ($actAsMessage !== null)
+		{
+			return self::actAsFailedException($actAsMessage, $errors, $context);
+		}
+
 		return self::unavailableException(self::UNAVAILABLE_BI_MESSAGE, $errors, $context);
 	}
 
@@ -618,65 +684,67 @@ trait BiToolBehaviour
 	{
 		AiToolsLogger::logWarning($errors, $context);
 
-		if (self::isDebugLogEnabled())
-		{
-			$details = implode('; ', array_map(static fn(Error $e): string => $e->getMessage(), $errors));
-			$message .= ' | bi_debug: ' . $details . ' | ctx: ' . json_encode($context, JSON_UNESCAPED_UNICODE);
-		}
-
 		return new McpException($message);
 	}
 
 	/**
-	 * SQL Lab errors (syntax, timeout, table access reported by Superset) are
-	 * user-actionable: the agent is expected to fix and retry its query. Unlike
-	 * {@see self::unavailableDashboardException()} the real Superset message is
-	 * surfaced to the agent, while still being logged.
+	 * SQL Lab preserves query diagnostics; infrastructure failures keep their fixed phrases.
 	 *
 	 * @param \Bitrix\Main\Error[] $errors
 	 */
 	protected static function sqlLabException(array $errors, array $context): McpException
 	{
-		AiToolsLogger::logErrors($errors, $context);
-
-		$message = implode('; ', array_map(static fn(Error $e): string => self::describeSqlLabError($e), $errors));
-		if ($message === '')
+		$actAsMessage = ActAsFailure::findMessage($errors);
+		if ($actAsMessage !== null)
 		{
-			$message = 'SQL execution failed and Superset returned no error text. Check the query syntax and table/column names, then retry.';
+			return self::actAsFailedException($actAsMessage, $errors, $context);
 		}
+
+		if (self::isQueryFault($errors))
+		{
+			AiToolsLogger::logWarning($errors, $context);
+		}
+		else
+		{
+			AiToolsLogger::logErrors($errors, $context);
+		}
+
+		$message = (new SqlLabErrorMapper())->mapErrors($errors)['error_description'];
 
 		return new McpException($message);
 	}
 
 	/**
-	 * The public error code comes with a stable message; the verbatim Superset text travels
-	 * in customData and only the AI channel unwraps it.
+	 * A query the agent wrote wrong or over tables closed to the person: the agent fixes it, the service is fine.
+	 *
+	 * @param \Bitrix\Main\Error[] $errors
 	 */
-	private static function describeSqlLabError(Error $error): string
+	private static function isQueryFault(array $errors): bool
 	{
-		$customData = $error->getCustomData();
-		$detail = is_array($customData) ? ($customData['detail'] ?? null) : null;
-		if (!is_string($detail) || $detail === '')
+		if ($errors === [])
 		{
-			return $error->getMessage();
+			return false;
 		}
 
-		return $error->getMessage() . ': ' . $detail;
-	}
-
-	private static function isDebugLogEnabled(): bool
-	{
-		return Option::get('biconnector', 'bgpt_bi_expand_log', 'N') === 'Y';
-	}
-
-	private static function appendDebugDetail(string $message, string $detail): string
-	{
-		if (self::isDebugLogEnabled())
+		foreach ($errors as $error)
 		{
-			$message .= ' | bi_debug: ' . $detail;
+			if (!in_array($error->getCode(), self::SQL_LAB_QUERY_FAULT_CODES, true))
+			{
+				return false;
+			}
 		}
 
-		return $message;
+		return true;
+	}
+
+	/**
+	 * @param \Bitrix\Main\Error[] $errors
+	 */
+	private static function actAsFailedException(string $message, array $errors, array $context): McpException
+	{
+		AiToolsLogger::logErrors($errors, $context);
+
+		return new McpException($message);
 	}
 
 	/**

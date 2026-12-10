@@ -1,103 +1,104 @@
+/* eslint-disable */
 this.BX = this.BX || {};
-(function (exports,market_ratingStars,market_marketLinks,main_core,ui_ears) {
+(function (exports, market_ratingStars, market_marketLinks, main_core, ui_ears) {
 	'use strict';
 
 	const CollectionTop = {
-	  components: {
-	    RatingStars: market_ratingStars.RatingStars
-	  },
-	  props: ['item', 'collectionIndex'],
-	  data() {
-	    return {
-	      placement: '',
-	      MarketLinks: market_marketLinks.MarketLinks
-	    };
-	  },
-	  mounted: function () {
-	    new ui_ears.Ears({
-	      container: document.querySelector('#item_' + this.item.CAROUSEL_ID),
-	      smallSize: true,
-	      noScrollbar: true,
-	      className: "market-topset-inner-carousel-container",
-	      touchScroll: true
-	    }).init();
-	    const url = new URL(document.location.href);
-	    const placement = url.searchParams.get('placement');
-	    if (main_core.Type.isString(placement)) {
-	      this.placement = placement;
-	    }
-	    BX.addCustomEvent("SidePanel.Slider:onMessage", this.onMessageSlider);
-	  },
-	  methods: {
-	    getDetailLink: function (appItem) {
-	      const params = {
-	        from: 'main',
-	        collectionId: this.item.COLLECTION_ID
-	      };
-	      if (this.placement.length) {
-	        params.placement = this.placement;
-	      }
-	      return this.MarketLinks.appDetail(appItem, params);
-	    },
-	    onMessageSlider: function (event) {
-	      if (event.eventId === 'total-fav-number') {
-	        this.item.APPS.forEach((app, index) => {
-	          if (app.CODE === event.data.appCode) {
-	            this.item.APPS[index]['IS_FAVORITE'] = event.data.currentValue;
-	          }
-	        });
-	      }
-	    },
-	    isSiteTemplate: function (appItem) {
-	      return appItem.IS_SITE_TEMPLATE === 'Y';
-	    },
-	    getBackgroundPath: function (appItem, index) {
-	      if (this.isSiteTemplate(appItem)) {
-	        return appItem.SITE_PREVIEW;
-	      }
-	      return "/bitrix/js/market/images/backgrounds/" + this.getIndex(index) + ".png";
-	    },
-	    getIndex: function (index) {
-	      return parseInt(this.offsetIndex(index), 10) % 30 + 1;
-	    },
-	    offsetIndex: function (index) {
-	      return index + this.collectionIndex * 5;
-	    },
-	    adjustMouseClick: function (element) {
-	      if (!element) {
-	        return;
-	      }
-	      let timer;
-	      let adjustPointerEvents = () => {
-	        window.removeEventListener('mouseup', adjustPointerEvents);
-	        element.removeEventListener('mousemove', adjustMouseMove);
-	        clearTimeout(timer);
-	        setTimeout(() => {
-	          element.style.removeProperty('pointer-events');
-	        }, 150);
-	      };
-	      let adjustMouseMove = () => {
-	        timer = setTimeout(() => {
-	          if (window.getComputedStyle(element).pointerEvents !== 'none') {
-	            element.style.setProperty('pointer-events', 'none');
-	          }
-	        }, 100);
-	      };
-	      window.addEventListener('mouseup', adjustPointerEvents);
-	      element.addEventListener('mousemove', adjustMouseMove);
-	    }
-	  },
-	  template: `
+		components: {
+			RatingStars: market_ratingStars.RatingStars
+		},
+		props: ['item', 'collectionIndex'],
+		data() {
+			return {
+				placement: '',
+				MarketLinks: market_marketLinks.MarketLinks
+			};
+		},
+		mounted: function () {
+			new ui_ears.Ears({
+				container: document.querySelector('#item_' + this.item.CAROUSEL_ID),
+				smallSize: true,
+				noScrollbar: true,
+				className: "market-topset-inner-carousel-container",
+				touchScroll: true
+			}).init();
+			const url = new URL(document.location.href);
+			const placement = url.searchParams.get('placement');
+			if (main_core.Type.isString(placement)) {
+				this.placement = placement;
+			}
+			BX.addCustomEvent("SidePanel.Slider:onMessage", this.onMessageSlider);
+		},
+		methods: {
+			getDetailLink: function (appItem) {
+				const params = {
+					from: 'main',
+					collectionId: this.item.COLLECTION_ID
+				};
+				if (this.placement.length) {
+					params.placement = this.placement;
+				}
+				return this.MarketLinks.appDetail(appItem, params);
+			},
+			onMessageSlider: function (event) {
+				if (event.eventId === 'total-fav-number') {
+					this.item.APPS.forEach((app, index) => {
+						if (app.CODE === event.data.appCode) {
+							this.item.APPS[index]['IS_FAVORITE'] = event.data.currentValue;
+						}
+					});
+				}
+			},
+			isSiteTemplate: function (appItem) {
+				return appItem.IS_SITE_TEMPLATE === 'Y';
+			},
+			getBackgroundPath: function (appItem, index) {
+				if (this.isSiteTemplate(appItem)) {
+					return appItem.SITE_PREVIEW;
+				}
+				return "/bitrix/js/market/images/backgrounds/" + this.getIndex(index) + ".png";
+			},
+			getIndex: function (index) {
+				return parseInt(this.offsetIndex(index), 10) % 30 + 1;
+			},
+			offsetIndex: function (index) {
+				return index + this.collectionIndex * 5;
+			},
+			adjustMouseClick: function (element) {
+				if (!element) {
+					return;
+				}
+				let timer;
+				let adjustPointerEvents = () => {
+					window.removeEventListener('mouseup', adjustPointerEvents);
+					element.removeEventListener('mousemove', adjustMouseMove);
+					clearTimeout(timer);
+					setTimeout(() => {
+						element.style.removeProperty('pointer-events');
+					}, 150);
+				};
+				let adjustMouseMove = () => {
+					timer = setTimeout(() => {
+						if (window.getComputedStyle(element).pointerEvents !== 'none') {
+							element.style.setProperty('pointer-events', 'none');
+						}
+					}, 100);
+				};
+				window.addEventListener('mouseup', adjustPointerEvents);
+				element.addEventListener('mousemove', adjustMouseMove);
+			}
+		},
+		template: `
 		<div class="market-topset-container">
 			<div class="market-topset-header-container">
 				<div class="market-topset-header-block" style="flex: 1">
 					<h2 class="market-topset-title-text">
 						<a class="market-topset-title-text-link"
-						   :href="MarketLinks.collectionLink(item.COLLECTION_ID, item.SHOW_ON_PAGE)"
-						   data-slider-ignore-autobinding="true"
-						   data-load-content="list"
-						   @click.prevent="$root.emitLoadContent"
-						   :title="item.NAME"
+							 :href="MarketLinks.collectionLink(item.COLLECTION_ID, item.SHOW_ON_PAGE)"
+							 data-slider-ignore-autobinding="true"
+							 data-load-content="list"
+							 @click.prevent="$root.emitLoadContent"
+							 :title="item.NAME"
 						>
 							{{ item.NAME }}
 						</a>
@@ -110,10 +111,10 @@ this.BX = this.BX || {};
 				</div>
 				<div class="market-topset-header-block">
 					<a class="market-topset-more-btn"
-					   :href="MarketLinks.collectionLink(item.COLLECTION_ID, item.SHOW_ON_PAGE)"
-					   data-slider-ignore-autobinding="true"
-					   data-load-content="list"
-					   @click.prevent="$root.emitLoadContent"
+						 :href="MarketLinks.collectionLink(item.COLLECTION_ID, item.SHOW_ON_PAGE)"
+						 data-slider-ignore-autobinding="true"
+						 data-load-content="list"
+						 @click.prevent="$root.emitLoadContent"
 					>
 						{{ $Bitrix.Loc.getMessage('MARKET_COLLECTIONS_TOP_JS_SHOW_AS_A_LIST') }}
 						<svg width="6" height="9" viewBox="0 0 6 9" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -136,11 +137,11 @@ this.BX = this.BX || {};
 						 :data-market-app-code="appItem.CODE"
 					>
 						<a class="market-topset-item-cover"
-						   :href="getDetailLink(appItem)"
-						   @click="MarketLinks.openSiteTemplate($event, isSiteTemplate(appItem))"
-						   @mousedown="adjustMouseClick($event.target)"
-						   :title="appItem.NAME"
-						   :draggable="false"
+							 :href="getDetailLink(appItem)"
+							 @click="MarketLinks.openSiteTemplate($event, isSiteTemplate(appItem))"
+							 @mousedown="adjustMouseClick($event.target)"
+							 :title="appItem.NAME"
+							 :draggable="false"
 						>
 							<div class="market-topset-item-labels"
 								 v-if="appItem.LABELS"
@@ -163,7 +164,7 @@ this.BX = this.BX || {};
 							</div>
 							<span class="market-topset-item-labels-status" >
 								<span class="market-topset-item-label-status"
-									  :class="{'--blue': appItem.PRICE_POLICY_BLUE}"
+										:class="{'--blue': appItem.PRICE_POLICY_BLUE}"
 								>
 									{{ appItem.PRICE_POLICY_NAME }}
 								</span>
@@ -172,11 +173,11 @@ this.BX = this.BX || {};
 						<div class="market-topset-item-info-container">
 							<h3 class="market-topset-item-info-title" :title="appItem.NAME">
 								<a class="market-topset-item-info-title-text"
-								   :href="getDetailLink(appItem,)"
-								   @click="MarketLinks.openSiteTemplate($event, isSiteTemplate(appItem))"
-								   @mousedown="adjustMouseClick($event.target)"
-								   :title="appItem.NAME"
-								   :draggable="false"
+									 :href="getDetailLink(appItem,)"
+									 @click="MarketLinks.openSiteTemplate($event, isSiteTemplate(appItem))"
+									 @mousedown="adjustMouseClick($event.target)"
+									 :title="appItem.NAME"
+									 :draggable="false"
 								>
 									{{ appItem.NAME }}
 								</a>
@@ -193,11 +194,14 @@ this.BX = this.BX || {};
 								 v-html="appItem.SHORT_DESC"
 							></div>
 							<div class="market-topset-item-info">
-								<div class="market-rating__container">
+								<div class="market-rating__container --list-rating">
 									<RatingStars
 										v-if="!isSiteTemplate(appItem)"
+										:ratingFloat="appItem.RATING_FLOAT"
 										:rating="appItem.RATING"
 										:reviewsNumber="appItem.REVIEWS_NUMBER"
+										:datePublicTimestamp="appItem.DATE_PUBLIC_TS"
+										:listRatingMode="true"
 									/>
 									
 									<div class="market-rating__download">
@@ -209,16 +213,16 @@ this.BX = this.BX || {};
 
 							<template v-if="false">
 								<a class="market-topset-item-info-owner"
-								   v-if="appItem.PARTNER_URL"
-								   :href="appItem.PARTNER_URL"
-								   :title="appItem.PARTNER_NAME"
-								   target="_blank"
+									 v-if="appItem.PARTNER_URL"
+									 :href="appItem.PARTNER_URL"
+									 :title="appItem.PARTNER_NAME"
+									 target="_blank"
 								>
 									{{ appItem.PARTNER_NAME }}
 								</a>
 								<span class="market-topset-item-info-owner"
-									  :title="appItem.PARTNER_NAME"
-									  v-else
+										:title="appItem.PARTNER_NAME"
+										v-else
 								>
 								{{ appItem.PARTNER_NAME }}
 							</span>
@@ -233,4 +237,4 @@ this.BX = this.BX || {};
 
 	exports.CollectionTop = CollectionTop;
 
-}((this.BX.Market = this.BX.Market || {}),BX.Market,BX.Market,BX,BX.UI));
+})(this.BX.Market = this.BX.Market || {}, BX.Market, BX.Market, BX, BX.UI);

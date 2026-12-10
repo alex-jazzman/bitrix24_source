@@ -36,7 +36,9 @@ const StateBlock = {
 					</div>
 				</transition>
 				
-				<div v-show="form.sent" class="b24-form-state b24-form-success" role="status">
+				<div v-show="form.sent" class="b24-form-state b24-form-success" role="status"
+					:class="{'b24-form-state-success': form.sent}"
+					:data-testid="form.legalDocumentsService ? 'crm-legal-form-submit-success' : null">
 					<div class="b24-form-state-inner">
 						<div class="b24-form-state-icon b24-form-success-icon"></div>
 						<div class="b24-form-state-text">
@@ -54,7 +56,8 @@ const StateBlock = {
 					<div class="b24-form-inner-box"></div>
 				</div>
 			
-				<div v-show="form.error" class="b24-form-state b24-form-error" role="alert">
+				<div v-show="form.error" class="b24-form-state b24-form-error" role="alert"
+					:data-testid="form.legalDocumentsService ? 'crm-legal-form-submit-error' : null">
 					<div class="b24-form-state-inner">
 						<div class="b24-form-state-icon b24-form-error-icon" aria-hidden="true"></div>
 						<div class="b24-form-state-text">

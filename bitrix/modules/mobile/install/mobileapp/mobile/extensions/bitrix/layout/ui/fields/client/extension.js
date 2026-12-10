@@ -16,6 +16,8 @@ jn.define('layout/ui/fields/client', (require, exports, module) => {
 	const { stringify } = require('utils/string');
 	const { EntitySelectorFactory, EntitySelectorFactoryType } = require('selector/widget/factory');
 	const { Random } = require('utils/random');
+	const { Typography } = require('tokens');
+	const { requireLazy } = require('require-lazy');
 
 	let SelectorProcessing = null;
 	let Type = null;
@@ -700,7 +702,7 @@ jn.define('layout/ui/fields/client', (require, exports, module) => {
 					text: {
 						...this.styles.emptyValue,
 						color: AppTheme.colors.base2,
-						fontSize: 15,
+						fontSize: Typography.text4.getValue().fontSize,
 						marginLeft: 7,
 					},
 					image: {
@@ -1066,7 +1068,7 @@ jn.define('layout/ui/fields/client', (require, exports, module) => {
 				},
 				title: {
 					...styles.title,
-					fontSize: 10,
+					fontSize: Typography.text7.getValue().fontSize,
 					marginBottom: this.isReadOnly() ? 2 : 4,
 				},
 			};

@@ -1,31 +1,25 @@
-import { ajax, Dom, Event, Loc, Tag } from 'main.core';
+import { Dom, Event, Loc, Tag } from 'main.core';
 import 'ui.icon-set.outline';
 import 'ui.icon-set.solid';
 
 import { type TabConfig } from '../catalog';
 import { type CatalogItem } from '../tab-controller';
 import { renderIcon } from '../utils/icons.js';
-import { MY_TAB_ID } from '../constants';
-
-export type FavoriteRequestRegistry = {
-	get: () => Promise<void> | null,
-	track: (request: Promise<void>, desired: boolean) => void,
-	settle: (value: boolean) => void,
-};
 
 type CatalogPopupItemFavoriteButtonOptions = {
-	onFavoriteToggled?: (committed: boolean) => void,
-	favoriteRequests?: FavoriteRequestRegistry,
+	onToggle?: (selected: boolean) => void,
 };
 
+/**
+ * Draws the bookmark of the item and reports the wish to change it. The command itself, with
+ * its request and rollback, belongs to the catalog controller.
+ */
 export class CatalogPopupItemFavoriteButton
 {
 	#item: CatalogItem;
 	#tab: TabConfig | null;
-	#onFavoriteToggled: ((committed: boolean) => void) | null;
+	#onToggle: ((selected: boolean) => void) | null;
 	#node: HTMLButtonElement | null = null;
-	#request: Promise<void> | null = null;
-	#favoriteRequests: FavoriteRequestRegistry | null;
 
 	constructor(
 		item: CatalogItem,
@@ -35,13 +29,29 @@ export class CatalogPopupItemFavoriteButton
 	{
 		this.#item = item;
 		this.#tab = tab;
-		this.#onFavoriteToggled = options.onFavoriteToggled ?? null;
-		this.#favoriteRequests = options.favoriteRequests ?? null;
+		this.#onToggle = options.onToggle ?? null;
 	}
 
 	canBeFavorited(): boolean
 	{
-		return this.#tab?.id === MY_TAB_ID && !this.#tab?.extraData?.previewUserId;
+		return !this.#tab?.extraData?.previewUserId;
+	}
+
+	getMenuItem(): ?{ title: string, onClick: () => void }
+	{
+		if (!this.canBeFavorited())
+		{
+			return null;
+		}
+
+		return {
+			title: Loc.getMessage(
+				this.#item.isFavorite
+					? 'VIBECODECONNECTOR_CATALOG_FAVORITE_OFF'
+					: 'VIBECODECONNECTOR_CATALOG_FAVORITE_ON',
+			),
+			onClick: () => this.toggle(),
+		};
 	}
 
 	render(): ?HTMLElement
@@ -74,67 +84,14 @@ export class CatalogPopupItemFavoriteButton
 		return this.#node;
 	}
 
-	toggle(): Promise<void>
+	toggle(): void
 	{
-		const pending = this.#pendingRequest();
-		if (pending !== null)
-		{
-			return pending;
-		}
+		this.#onToggle?.(!this.#item.isFavorite);
+	}
 
-		const wasFavorite = this.#item.isFavorite;
-		const action = wasFavorite
-			? 'vibecodeconnector.Catalog.unfavorite'
-			: 'vibecodeconnector.Catalog.favorite';
-
-		this.#item.isFavorite = !wasFavorite;
+	update(): void
+	{
 		this.#syncNode();
-
-		const request = ajax.runAction(action, {
-			data: { catalogItemId: this.#item.id },
-		}).then(() => {
-			this.#settleRequest(this.#item.isFavorite);
-			this.#onFavoriteToggled?.(true);
-		}).catch((error) => {
-			this.#item.isFavorite = wasFavorite;
-			this.#settleRequest(wasFavorite);
-			this.#syncNode();
-			console.error('[vibecodeconnector.catalog] failed to toggle favorite', this.#item.id, error);
-			this.#onFavoriteToggled?.(false);
-		});
-
-		this.#rememberRequest(request);
-
-		return request;
-	}
-
-	#pendingRequest(): Promise<void> | null
-	{
-		return this.#favoriteRequests ? this.#favoriteRequests.get() : this.#request;
-	}
-
-	#rememberRequest(request: Promise<void>): void
-	{
-		if (this.#favoriteRequests)
-		{
-			this.#favoriteRequests.track(request, this.#item.isFavorite);
-
-			return;
-		}
-
-		this.#request = request;
-	}
-
-	#settleRequest(value: boolean): void
-	{
-		if (this.#favoriteRequests)
-		{
-			this.#favoriteRequests.settle(value);
-
-			return;
-		}
-
-		this.#request = null;
 	}
 
 	#syncNode(): void
@@ -155,6 +112,6 @@ export class CatalogPopupItemFavoriteButton
 		this.#node.setAttribute('aria-pressed', this.#item.isFavorite ? 'true' : 'false');
 
 		Dom.clean(this.#node);
-		Dom.append(renderIcon(this.#item.isFavorite ? 's-favorite' : 'o-favorite', 16), this.#node);
+		Dom.append(renderIcon(this.#item.isFavorite ? 's-bookmark' : 'o-bookmark', 20), this.#node);
 	}
 }

@@ -1,13 +1,20 @@
 // @vue/component
 import { Headline } from 'ui.system.typography.vue';
+import { BIcon, Outline } from 'ui.icon-set.api.vue';
+import 'ui.icon-set.outline';
 import { sendOtpAnalytics } from '../analytics';
 
 export const AlternativeMethods = {
 	components: {
 		Headline,
+		BIcon,
 	},
 	props: {
 		canLoginBySms: {
+			type: Boolean,
+			default: false,
+		},
+		canLoginByCall: {
 			type: Boolean,
 			default: false,
 		},
@@ -22,6 +29,22 @@ export const AlternativeMethods = {
 		isDeviceConnectSkipped: {
 			type: Boolean,
 			default: false,
+		},
+		canUseMessengerConfirm: {
+			type: Boolean,
+			default: false,
+		},
+	},
+	setup(): Object
+	{
+		return {
+			Outline,
+		};
+	},
+	computed: {
+		isPhoneChannelAvailable(): boolean
+		{
+			return this.canLoginBySms || this.canLoginByCall;
 		},
 	},
 	mounted() {
@@ -53,10 +76,19 @@ export const AlternativeMethods = {
 			this.$emit('show-recover-access');
 			this.sendAnalytics('choose_auth_type', 'restore_access');
 		},
+		showMessengerConfirm()
+		{
+			this.$emit('show-messenger-confirm');
+			this.sendAnalytics('choose_auth_type', 'messenger');
+		},
 		showApplicationOfflineCode()
 		{
 			this.$emit('application-offline-code');
 			this.sendAnalytics('choose_auth_type', 'offline_code');
+		},
+		focusMessengerConfirmEntry(): void
+		{
+			this.$refs.messengerConfirmEntry?.focus();
 		},
 		sendAnalytics(event, type = null)
 		{
@@ -83,19 +115,30 @@ export const AlternativeMethods = {
 		</div>
 
 		<div class="intranet-island-otp-push-alternative__wrapper">
-			
+
 			<Headline size='lg' class="intranet-form-title --padding">
 				{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_ALTERNATIVE_WAY_TITLE') }}
 			</Headline>
 
 			<div class="intranet-island-otp-push-alternative-items__wrapper">
+				<button
+					v-if="canUseMessengerConfirm"
+					ref="messengerConfirmEntry"
+					type="button"
+					data-testid="bx-intranet-2fa-alternative-methods-messenger-confirm"
+					class="intranet-island-otp-push-alternative__item --button"
+					@click="showMessengerConfirm"
+				>
+					<BIcon :name="Outline.CHATS_WITH_CHECK" class="intranet-island-otp-push-alternative-item__icon"/>
+					<span>{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_MESSENGER_CONFIRM') }}</span>
+				</button>
 				<div data-testid="bx-intranet-2fa-alternative-methods-email" v-if="canLoginByEmail" class="intranet-island-otp-push-alternative__item" @click="showEmail">
 					<i class="ui-icon-set --o-mail intranet-island-otp-push-alternative-item__icon"></i>
 					<span>{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_EMAIL') }}</span>
 				</div>
-				<div data-testid="bx-intranet-2fa-alternative-methods-sms" v-if="canLoginBySms" class="intranet-island-otp-push-alternative__item" @click="showSms">
-					<i class="ui-icon-set --o-sms intranet-island-otp-push-alternative-item__icon"></i>
-					<span>{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_SMS') }}</span>
+				<div data-testid="bx-intranet-2fa-alternative-methods-sms" v-if="isPhoneChannelAvailable" class="intranet-island-otp-push-alternative__item" @click="showSms">
+					<i class="ui-icon-set --o-phone-up intranet-island-otp-push-alternative-item__icon"></i>
+					<span>{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_PHONE_NUMBER') }}</span>
 				</div>
 				<div data-testid="bx-intranet-2fa-alternative-methods-recovery-codes" v-if="isRecoveryCodesEnabled" class="intranet-island-otp-push-alternative__item" @click="showRecoveryCodes">
 					<i class="ui-icon-set --o-key intranet-island-otp-push-alternative-item__icon"></i>

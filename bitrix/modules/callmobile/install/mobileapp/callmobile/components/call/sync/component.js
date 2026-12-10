@@ -16,6 +16,8 @@
 	const { Indent } = jn.require('tokens');
 	const { HeroBanner } = jn.require('call/sync/heroBanner');
 	const { ActionRow } = jn.require('call/sync/actionRow');
+	const { getImageUri } = jn.require('call/imageFormat');
+	const { requireLazy } = jn.require('require-lazy');
 
 	const HORIZONTAL_PADDING = 18;
 	const PATH_TO_IMG = '/bitrix/mobileapp/callmobile/components/call/sync/images/';
@@ -54,6 +56,7 @@
 
 			this.syncCallService = new SyncCallService();
 			this.callListMountedFlag = false;
+			this.voiceButtonRevision = 0;
 
 			this.callListService = new CallListService({
 				setState: (updater, callback) => this.setState(updater, callback),
@@ -67,6 +70,7 @@
 
 			BX.addCustomEvent('onUpdateUserCounters', this.boundOnUpdateUserCounters);
 			BX.addCustomEvent('onAppActive', this.boundOnAppActive);
+			this.requestUserCounters();
 
 			this.boundOnTabsSelected = (id) => this.onTabsSelected(id);
 			BX.addCustomEvent('onTabsSelected', this.boundOnTabsSelected);
@@ -76,8 +80,8 @@
 				BX.onViewLoaded(() => this.initFloatingButton());
 			}
 
-			const openSource = BX.componentParameters.get('openSource', null);
-			if (openSource === OPEN_SOURCE.MENU)
+			this.openSource = BX.componentParameters.get('openSource', null);
+			if (this.openSource === OPEN_SOURCE.MENU)
 			{
 				const type = this.state.activeTab === ACTIVE_TAB.CALL_LIST
 					? Analytics.AnalyticsType.callList
@@ -91,16 +95,47 @@
 
 		componentWillUnmount()
 		{
-			this.callListService.destroy();
+			this.voiceButtonRevision++;
+			this.callListService.dispose();
 			BX.removeCustomEvent('onUpdateUserCounters', this.boundOnUpdateUserCounters);
 			BX.removeCustomEvent('onAppActive', this.boundOnAppActive);
 			BX.removeCustomEvent('onTabsSelected', this.boundOnTabsSelected);
 			this.callListMountedFlag = false;
 		}
 
+		// communication answers with onUpdateUserCounters out of its memory, so the badge of the hub tab is set before
+		// the tab is opened, not on the next change of the counters.
+		requestUserCounters()
+		{
+			try
+			{
+				BX.postComponentEvent('requestUserCounters', [{ component: 'call:sync' }], 'communication');
+			}
+			catch (e)
+			{
+				console.error('[SyncComponent][requestUserCounters][error]', e);
+			}
+		}
+
 		onTabsSelected(id)
 		{
-			if (String(id) !== 'sync')
+			const isSyncTab = String(id) === 'sync';
+
+			// The hub as a tab of the app suspends its journal as the Calls tab does; the hub from the menu ends it
+			// in componentWillUnmount.
+			if (this.openSource !== OPEN_SOURCE.MENU && this.callListMountedFlag)
+			{
+				if (isSyncTab)
+				{
+					this.callListService.resume();
+				}
+				else
+				{
+					this.callListService.destroy();
+				}
+			}
+
+			if (!isSyncTab)
 			{
 				return;
 			}
@@ -212,6 +247,22 @@
 				showLoader: false,
 				accentByDefault: false,
 			});
+			const revision = ++this.voiceButtonRevision;
+			void requireLazy('bitrix-gpt/button', false).then((button) => {
+				if (revision !== this.voiceButtonRevision)
+				{
+					return;
+				}
+
+				button?.setVoiceButton(layout, true, () => ({
+					module: 'call',
+					screen: 'call.sync',
+					tabId: this.state.activeTab,
+					filter: this.state.activeTab === ACTIVE_TAB.CALL_LIST
+						? { scope: this.state.selectedScopeId, search: this.state.searchQuery }
+						: undefined,
+				}));
+			});
 		}
 
 		onFloatingButtonClick()
@@ -260,7 +311,12 @@
 
 		onAppActive()
 		{
-			if (this.callListMountedFlag && this.state.activeTab === ACTIVE_TAB.CALL_LIST)
+			// A journal suspended by leaving the hub tab is read again by resume(), not while nobody sees its rows.
+			if (
+				this.callListMountedFlag
+				&& this.state.activeTab === ACTIVE_TAB.CALL_LIST
+				&& !this.callListService.isSuspended
+			)
 			{
 				this.callListService.onAppActive();
 			}
@@ -352,7 +408,7 @@
 				},
 				HeroBanner({
 					testId: 'card-start-call',
-					imageUri: `${currentDomain}${PATH_TO_IMG}start-call.png`,
+					imageUri: getImageUri(`${currentDomain}${PATH_TO_IMG}start-call.png`),
 					backgroundImageUri: `${currentDomain}${PATH_TO_IMG}banner-bg.jpg`,
 					title: BX.message('CALLMOBILE_SYNC_BUTTON_START_CALL'),
 					description: BX.message('CALLMOBILE_SYNC_START_CALL_SUBTITLE'),
@@ -369,7 +425,7 @@
 					},
 					ActionRow({
 						testId: 'card-join',
-						iconUri: `${currentDomain}${PATH_TO_IMG}connect.png`,
+						iconUri: getImageUri(`${currentDomain}${PATH_TO_IMG}connect.png`),
 						title: BX.message('CALLMOBILE_SYNC_CARD_JOIN_CALL'),
 						description: BX.message('CALLMOBILE_SYNC_CARD_JOIN_CALL_DESC'),
 						onClick: () => {
@@ -386,7 +442,7 @@
 					},
 					ActionRow({
 						testId: 'card-schedule',
-						iconUri: `${currentDomain}${PATH_TO_IMG}schedule.png`,
+						iconUri: getImageUri(`${currentDomain}${PATH_TO_IMG}schedule.png`),
 						title: BX.message('CALLMOBILE_SYNC_BUTTON_SCHEDULE_MEETING'),
 						description: BX.message('CALLMOBILE_SYNC_CARD_SCHEDULE_DESC'),
 						onClick: async () => {
@@ -414,7 +470,7 @@
 					},
 					ActionRow({
 						testId: 'card-free-slots',
-						iconUri: `${currentDomain}${PATH_TO_IMG}online-booking.png`,
+						iconUri: getImageUri(`${currentDomain}${PATH_TO_IMG}online-booking.png`),
 						title: BX.message('CALLMOBILE_SYNC_CARD_FREE_SLOTS'),
 						description: BX.message('CALLMOBILE_SYNC_CARD_FREE_SLOTS_DESC'),
 						onClick: async () => {

@@ -38,6 +38,7 @@ jn.define('call/calls/bitrix-dev', (require, exports, module) => {
 		screenState: 'Call::screenState',
 		floorRequest: 'Call::floorRequest',
 		emotion: 'Call::emotion',
+		reaction: 'Call::reaction',
 		showUsers: 'Call::showUsers',
 		showAll: 'Call::showAll',
 		hideAll: 'Call::hideAll',
@@ -800,6 +801,17 @@ jn.define('call/calls/bitrix-dev', (require, exports, module) => {
 			this.bitrixCallDev.raiseHand(requestActive);
 		}
 
+		sendReaction(reactionId)
+		{
+			const envelope = CallUtil.createReactionEnvelope(reactionId, this.userId);
+
+			// The iOS signaling bridge drops a message whose dictionary holds a non-string value.
+			// Reactions only: other events carry arrays and nested objects the receiver reads as they are.
+			const payload = CallUtil.isIos() ? CallUtil.stringifyObjectValues(envelope) : envelope;
+
+			return this.signaling.sendReaction(payload);
+		}
+
 		/**
 		 * Updates list of users,
 		 * @param {BX.Call.UserMnemonic | int[]} userList
@@ -891,7 +903,14 @@ jn.define('call/calls/bitrix-dev', (require, exports, module) => {
 					}
 					this.peers[userId].onInvited();
 				}
-			}).catch(this.onFatalError.bind(this));
+			}).catch((error) => {
+				// The invite REST refuses an already finished room with `call_finished`. Tearing the
+				// call down stays right, but the reason has to reach the UI as a code: a raw rejection
+				// object carries none and ends up reported as an internal error.
+				const isRoomFinished = Boolean(error && error.answer && error.answer.error === 'call_finished');
+
+				this.onFatalError(isRoomFinished ? BX.Call.CallError.AlreadyFinished : error);
+			});
 		}
 
 		/**
@@ -1591,6 +1610,23 @@ jn.define('call/calls/bitrix-dev', (require, exports, module) => {
 					break;
 				}
 
+				case clientEvents.reaction:
+				{
+					const reaction = CallUtil.parseReactionEnvelope(message);
+					if (reaction)
+					{
+						this.eventEmitter.emit(BX.Call.Event.onUserReaction, [
+							message.senderId,
+							reaction.reactionId,
+							reaction.userId,
+							reaction.firstName,
+							reaction.lastName,
+						]);
+					}
+
+					break;
+				}
+
 				case 'scenarioLogUrl':
 				{
 					CallUtil.warn(`scenario log url: ${message.logUrl}`);
@@ -2013,6 +2049,11 @@ jn.define('call/calls/bitrix-dev', (require, exports, module) => {
 				toUserId,
 				emotion,
 			});
+		}
+
+		sendReaction(reaction)
+		{
+			return this.__sendMessage(clientEvents.reaction, reaction);
 		}
 
 		sendShowUsers(users)

@@ -10,6 +10,9 @@ declare type CreateChatParams = {
 	avatar?: string,
 	messagesAutoDeleteDelay?: number,
 	parentChatId: number,
+	threadsEnabled?: boolean,
+	manageThreadCreate?: UserRole,
+	manageThreadPost?: UserRole,
 }
 
 declare type CreateCopilotParams = {

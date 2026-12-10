@@ -6,6 +6,7 @@ jn.define('im/messenger/const/chat-search-selector-section', (require, exports, 
 		carousel: 'custom',
 		recent: 'recent',
 		common: 'common',
+		messages: 'messages',
 	});
 
 	module.exports = { ChatSearchSelectorSection };

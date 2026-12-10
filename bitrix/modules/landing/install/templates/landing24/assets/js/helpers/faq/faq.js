@@ -37,8 +37,38 @@
 					{
 						BX.Dom.removeClass(card, 'active');
 					}
+					adjustContainerHeight(block);
 				};
 			}
 		})
+
+		if (block.querySelector('.landing-block-faq-4') !== null)
+		{
+			BX.Event.bind(window, 'resize', function() {
+				adjustContainerHeight(block);
+			});
+		}
+	}
+
+	function adjustContainerHeight(block)
+	{
+		const container = block.querySelector('.landing-block-faq-4 .g-pos-rel');
+		if (container === null)
+		{
+			return;
+		}
+
+		const content = container.querySelector('.landing-block-card.active .landing-block-faq-hidden');
+		const style = content === null ? null : getComputedStyle(content);
+		if (style === null || style.position !== 'absolute')
+		{
+			BX.Dom.style(container, 'min-height', null);
+			return;
+		}
+
+		const height = content.scrollHeight + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+		// the opened content is absolutely positioned at top: 30% of the container (see faq.css),
+		// so the container has to grow until the content fits into its remaining 70%
+		BX.Dom.style(container, 'min-height', Math.ceil(height / 0.7) + 'px');
 	}
 })();

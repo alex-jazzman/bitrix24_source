@@ -52,6 +52,28 @@ jn.define('bizproc/task/fields', (require, exports, module) => {
 			return this.editor.validate();
 		}
 
+		validateComment(isRequired)
+		{
+			const control = this.editor.getControlByIdRecursive('task_comment');
+			const field = control?.fieldRef;
+			if (!field || !control.isEditable())
+			{
+				return true;
+			}
+
+			if (isRequired && (field.isEmpty() || field.getValue().trim() === '0'))
+			{
+				field.setError(field.props.requiredErrorMessage || BX.message('FIELDS_BASE_REQUIRED_ERROR'));
+				this.handleScrollToInvalidField(control.fieldViewRef);
+
+				return false;
+			}
+
+			field.clearError();
+
+			return true;
+		}
+
 		render()
 		{
 			return EntityManager.create({

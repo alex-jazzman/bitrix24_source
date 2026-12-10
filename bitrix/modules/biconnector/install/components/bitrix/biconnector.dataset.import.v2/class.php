@@ -8,11 +8,15 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 \Bitrix\Main\Loader::includeModule('biconnector');
 
 use Bitrix\BIConnector\Access\AccessController;
+use Bitrix\BIConnector\Access\Install\TableGroupInstaller;
 use Bitrix\BIConnector\Access\ActionDictionary;
 use Bitrix\BIConnector\Access\Permission\PermissionDictionary;
+use Bitrix\BIConnector\Access\Service\SourceAccessService;
 use Bitrix\BIConnector\Access\Service\TableGroupMembershipService;
 use Bitrix\BIConnector\Access\Service\TableGroupService;
 use Bitrix\BIConnector\Access\Table\TableAccessChecker;
+use Bitrix\BIConnector\ExternalSource\Access\SourceAccessGuard;
+use Bitrix\BIConnector\Access\Table\TableVisibilityService;
 use Bitrix\BIConnector\ExternalSource\Internal\ExternalSourceRestTable;
 use Bitrix\BIConnector\ExternalSource\Internal\ExternalSourceTable;
 use Bitrix\BIConnector\ExternalSource\SupersetIntegration;
@@ -36,6 +40,8 @@ class DatasetImportV2Component extends CBitrixComponent
 	private const SYSTEM_PREVIEW_ROWS = 30;
 
 	private ?TableAccessChecker $tableAccessChecker = null;
+
+	private ?TableVisibilityService $tableVisibility = null;
 
 	/** @var array<int, array{id: int, name: string, type: string}>|null */
 	private ?array $editableTableGroups = null;
@@ -64,6 +70,14 @@ class DatasetImportV2Component extends CBitrixComponent
 				'connectionIsSupportMapping' => (($arParams['connection']['connectionIsSupportMapping'] ?? '') === 'true'),
 			];
 			$arParams['connection'] = $connection;
+
+			$accessError = SourceAccessGuard::checkUse($connection['connectionId']);
+			if ($accessError)
+			{
+				$this->arResult['ERROR_MESSAGES'][] = $accessError->getMessage();
+
+				return $arParams;
+			}
 		}
 
 		if (!is_array($arParams['sectionsConfig'] ?? null))
@@ -79,6 +93,11 @@ class DatasetImportV2Component extends CBitrixComponent
 					$arParams['sectionsConfig'][$section][$key] = $value === 'true';
 				}
 			}
+		}
+
+		if (!empty($arParams['sourceId']) && self::isNewDataset($arParams))
+		{
+			self::ensureSystemTableGroups();
 		}
 
 		if (empty($arParams['sourceId']))
@@ -156,7 +175,7 @@ class DatasetImportV2Component extends CBitrixComponent
 			$this->arResult['initialData']['config']['connectionProperties'] = $connectionProperties;
 		}
 
-		if ($this->isNewDatasetMode() && $this->getTableAccessChecker()->isRestricted())
+		if ($this->isNewDatasetMode())
 		{
 			$this->arResult['initialData']['config']['tableGroupIds'] = $this->getDefaultTableGroupIds();
 		}
@@ -226,12 +245,38 @@ class DatasetImportV2Component extends CBitrixComponent
 		return $this->tableAccessChecker;
 	}
 
+	private function getTableVisibility(): TableVisibilityService
+	{
+		$this->tableVisibility ??= new TableVisibilityService();
+
+		return $this->tableVisibility;
+	}
+
 	/**
 	 * A table the user may not view is answered as a missing one, the way the section does not list it.
 	 */
 	private function canViewTable(string $tableCode): bool
 	{
 		return $this->getTableAccessChecker()->canDo(ActionDictionary::ACTION_BIC_TABLE_VIEW, $tableCode);
+	}
+
+	/**
+	 * Creates the system table groups on a portal that has none yet: a new table has to name its group.
+	 *
+	 * The groups come with the lifecycle of the Superset instance and with the updaters, so a new install
+	 * has none until Superset first starts, while tables are created before that as well. The installer
+	 * only adds what is missing, and the group of user tables, which a new table starts in, tells whether
+	 * there is anything to add.
+	 */
+	private static function ensureSystemTableGroups(): void
+	{
+		if (TableGroupMembershipService::getUserTablesGroupId() !== null)
+		{
+			return;
+		}
+
+		TableGroupInstaller::install();
+		TableGroupMembershipService::clearCache();
 	}
 
 	/**
@@ -285,7 +330,7 @@ class DatasetImportV2Component extends CBitrixComponent
 	}
 
 	/**
-	 * Groups the table is bound to, limited to those the user may view, as the table list shows them.
+	 * Groups the table is bound to, limited to those the user sees, as the table list shows them.
 	 *
 	 * @param string $tableCode
 	 *
@@ -305,7 +350,7 @@ class DatasetImportV2Component extends CBitrixComponent
 			$groupId = PermissionDictionary::getTableGroupIdFromPermission($group['id']);
 			if (
 				isset($tableGroupIds[$groupId])
-				&& $this->getTableAccessChecker()->canUseGroup(ActionDictionary::ACTION_BIC_TABLE_VIEW, $groupId)
+				&& $this->getTableVisibility()->isGroupVisible($groupId)
 			)
 			{
 				$result[] = [
@@ -398,10 +443,8 @@ class DatasetImportV2Component extends CBitrixComponent
 			'isSystem' => true,
 			'externalDatasets' => $externalDatasets,
 		];
-		if ($this->getTableAccessChecker()->isRestricted())
-		{
-			$datasetProperties['tableGroups'] = $this->getVisibleTableGroups($name);
-		}
+		// The groups are folders of the section in either state of the axis
+		$datasetProperties['tableGroups'] = $this->getVisibleTableGroups($name);
 
 		$createPhysicalUrl = $this->getSystemDatasetCreateUrl($tableName, false, $externalDatasets);
 		if ($createPhysicalUrl !== null)
@@ -476,7 +519,11 @@ class DatasetImportV2Component extends CBitrixComponent
 
 	private function getSystemDatasetCreateUrl(string $tableName, bool $isVirtual, array $externalDatasets): ?string
 	{
-		if ($tableName === '' || !SupersetInitializer::isSupersetReady())
+		if (
+			$tableName === ''
+			|| !SupersetInitializer::isSupersetReady()
+			|| !AccessController::getCurrent()->check(ActionDictionary::ACTION_BIC_DASHBOARD_EDIT)
+		)
 		{
 			return null;
 		}
@@ -523,7 +570,11 @@ class DatasetImportV2Component extends CBitrixComponent
 
 	private function getPhysicalDatasetCreateUrl(ExternalSource\Internal\ExternalDataset $dataset, array $externalDatasets): ?string
 	{
-		if (empty($dataset->getName()) || !SupersetInitializer::isSupersetReady())
+		if (
+			empty($dataset->getName())
+			|| !SupersetInitializer::isSupersetReady()
+			|| !AccessController::getCurrent()->check(ActionDictionary::ACTION_BIC_DASHBOARD_EDIT)
+		)
 		{
 			return null;
 		}
@@ -559,7 +610,11 @@ class DatasetImportV2Component extends CBitrixComponent
 
 	private function getVirtualDatasetCreateUrl(ExternalSource\Internal\ExternalDataset $dataset): ?string
 	{
-		if (empty($dataset->getName()) || !SupersetInitializer::isSupersetReady())
+		if (
+			empty($dataset->getName())
+			|| !SupersetInitializer::isSupersetReady()
+			|| !AccessController::getCurrent()->check(ActionDictionary::ACTION_BIC_DASHBOARD_EDIT)
+		)
 		{
 			return null;
 		}
@@ -617,10 +672,7 @@ class DatasetImportV2Component extends CBitrixComponent
 			ActionDictionary::ACTION_BIC_TABLE_EXPORT,
 			$dataset->getName(),
 		);
-		if ($this->getTableAccessChecker()->isRestricted())
-		{
-			$result['datasetProperties']['tableGroups'] = $this->getVisibleTableGroups($dataset->getName());
-		}
+		$result['datasetProperties']['tableGroups'] = $this->getVisibleTableGroups($dataset->getName());
 
 		if ($dataset->getEnumType() !== ExternalSource\Type::Csv)
 		{
@@ -655,6 +707,13 @@ class DatasetImportV2Component extends CBitrixComponent
 					'tableName' => $dataset->getExternalName(),
 					'connectionIsSupportMapping' => $isSupportMapping ?? false,
 				];
+
+				// A stored table opens by the rights on tables;
+				// a connection without access stays unnamed, as in the grid.
+				if (SourceAccessGuard::checkUse((int)$source->getId()) !== null)
+				{
+					$connectionProperties['connectionName'] = '';
+				}
 
 				if ($canEdit)
 				{
@@ -931,13 +990,14 @@ class DatasetImportV2Component extends CBitrixComponent
 			'reservedNames' => ExternalSource\SupersetServiceIntegration::getTableList(),
 			'connections' => $this->getExternalConnections(),
 			'isSupersetReady' => SupersetInitializer::isSupersetReady(),
+			'canAddExternalData' => SourceAccessService::getInstance()->canAddExternalData(),
 		];
 
 		if ($this->isNewDatasetMode())
 		{
-			$isTablePermissionsEnabled = $this->getTableAccessChecker()->isRestricted();
-			$this->arResult['appParams']['isTablePermissionsEnabled'] = $isTablePermissionsEnabled;
-			$this->arResult['appParams']['tableGroups'] = $isTablePermissionsEnabled ? $this->getEditableTableGroups() : [];
+			// A new table is put into a group with the axis off as well; the axis only narrows down the
+			// groups offered, and without it every group is offered.
+			$this->arResult['appParams']['tableGroups'] = $this->getEditableTableGroups();
 		}
 	}
 
@@ -962,9 +1022,16 @@ class DatasetImportV2Component extends CBitrixComponent
 
 		$restIcons = $this->loadRestAvatars();
 
+		$filter = ['ACTIVE' => 'Y'];
+		$usableFilter = SourceAccessGuard::getUsableSourceFilter();
+		if ($usableFilter)
+		{
+			$filter[] = $usableFilter;
+		}
+
 		$externalSources = ExternalSourceTable::getList([
 			'select' => ['ID', 'TYPE', 'TITLE'],
-			'filter' => ['ACTIVE' => 'Y'],
+			'filter' => $filter,
 		]);
 
 		while ($source = $externalSources->fetch())

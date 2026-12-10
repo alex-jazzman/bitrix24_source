@@ -1,12 +1,277 @@
 .bx-im-sidebar__container {
-	--im-sidebar__width_container: 320px;
+	--im-sidebar__width_container: 328px;
+	/* The column a thread takes is the column of the sidebar: the feed of the parent is then left
+	   exactly where every other panel leaves it. */
+	--im-sidebar__width_thread-column: var(--im-sidebar__width_container);
 
 	height: 100%;
 	position: relative;
 }
 
-.bx-im-sidebar__container.--opened {
-	border-left: 1px solid rgb(0 0 0 / 6%);
+/* The seam of the sidebar, the one the mockup draws beside the panel of a thread. One for the whole
+   sidebar, ordinary panels included: the edge must not depend on what stands inside. */
+.bx-im-sidebar__container.--opened::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	right: 100%;
+	bottom: 0;
+	width: 10px;
+	background: linear-gradient(to left, rgb(0 0 0 / 10%), rgb(0 0 0 / 0%));
+	pointer-events: none;
+	z-index: 1;
+}
+
+/* With a thread the column is `static` and the seam is measured from the content area, so its right
+   edge is named: the column at the narrow width, the whole area at the wide one - the left edge of the
+   panel either way. */
+.bx-im-sidebar__container.--thread-panel::before {
+	right: var(--im-sidebar__width_thread-column);
+}
+
+.bx-im-sidebar__container.--thread-panel.--thread-expanded::before {
+	right: 100%;
+}
+
+/* A thread that brings the column with it carries the seam too, on the way in, on the way out and
+   across the widening. Waiting at the edge, the seam would stand there from the first frame while the
+   panel is still on its way. Over a panel already open the seam belongs to that panel and stays. */
+.bx-im-sidebar__container.--thread-panel.--thread-owns-column::before {
+	display: none;
+}
+
+.bx-im-sidebar__container.--thread-panel.--thread-owns-column
+	.bx-im-sidebar-panel__container.--thread::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	right: 100%;
+	bottom: 0;
+	width: 10px;
+	background: linear-gradient(to left, rgb(0 0 0 / 10%), rgb(0 0 0 / 0%));
+	pointer-events: none;
+}
+
+/* A panel of the second level lies over the thread on `z-index: 10`, and the sticky layers of the
+   feed stand higher - the avatar of an author is at 75 - so the feed shows through it. The thread is
+   taken out of sight for as long as the second level is open; it stays mounted and comes back as it
+   was. The column losing the class of the thread width is what tells the second level is there. */
+.bx-im-sidebar__container:not(.--thread-panel) .bx-im-sidebar-panel__container.--thread {
+	visibility: hidden;
+}
+
+/* The thread has one panel and two widths: the ordinary one of the sidebar, and the whole content
+   area of the chat. It takes the second one by travelling over the feed, and the row of the chat is
+   not touched at all - neither the column of the feed nor its width changes, so no message of it is
+   rewrapped while the panel moves.
+
+   For the trip the panel is laid out out of the flow from the moment the thread opens, and the column
+   it leaves behind is held by the sidebar itself - hence the width here, the column of a thread. Both
+   widths of the panel are then positions of one box, and the way between them is a transition of
+   `width`: the right edge is pinned, so the panel grows to the left and comes back to the right.
+
+   The mockup gives a thread a column of its own (360 against the 328 of the rest), and a width of its
+   own costs the feed a jump: over an open sidebar the column does not unfold again, so the difference
+   is paid in a single frame. It comes back with the resize of the panel (AC-011), where the feed moves
+   because the user moved it. */
+.bx-im-sidebar__container.--thread-panel {
+	flex: 0 0 auto;
+	width: var(--im-sidebar__width_thread-column);
+	/* the panel below is positioned against the content area of the chat, not against this column */
+	position: static;
+}
+
+/* The column opens together with the panel that slides into it - but only when the thread comes into
+   an empty sidebar. Over a panel that already stands the column stands too, and opening it again would
+   collapse the sidebar and unfold it under the thread. It has to open by itself: the panel is out of
+   the flow and cannot widen anything, so without this the column took its full width in one frame and
+   the feed jumped aside while the panel was still on its way. A keyframed animation and not a
+   transition, because the column comes from `auto` (nothing in it) and `auto` does not transition.
+   Duration and easing are those of the slide, so the two move as one. The modifier is therefore put
+   on for the length of the animation and only when the thread arrives (`sidebar.js`): told from the
+   state of the panels it came back on every change of it and played the keyframes again. */
+.bx-im-sidebar__container.--thread-panel.--thread-opens-column {
+	animation: bx-im-sidebar-thread-column-open 0.3s ease;
+}
+
+@keyframes bx-im-sidebar-thread-column-open {
+	from {
+		width: 0;
+	}
+
+	to {
+		width: var(--im-sidebar__width_thread-column);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-sidebar__container.--thread-panel.--thread-opens-column {
+		animation: none;
+	}
+}
+
+/* The column is given back to the feed over the length of the ride out. An ordinary panel does that
+   by itself - it shrinks its own column away in the flow - but this one is out of the flow and the
+   column is the width of the container, so here the container travels. The modifier is held for the
+   length of the ride and only for the ride that empties the sidebar (`sidebar.js`): the layout of the
+   trip has to outlive the state it is told from, or the panel loses it in the very frame it starts
+   leaving and snaps into the column before riding out of it. */
+.bx-im-sidebar__container.--thread-panel.--thread-leaving {
+	width: 0;
+	/* a flex item is at least as wide as its content, and a panel of the top level leaving under the
+	   thread is exactly that content until it is gone */
+	min-width: 0;
+	transition: width 0.3s ease;
+}
+
+.bx-im-sidebar__container.--thread-panel .bx-im-sidebar-panel__container.--thread {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	/* left together with right and a width is one constraint too many, and the browser drops `right` -
+	   the panel would then grow to the right from the left edge of the area instead of to the left
+	   from its own place */
+	left: auto;
+	z-index: 1;
+	width: var(--im-sidebar__width_thread-column);
+	min-width: 0;
+	transition: width 0.3s ease, transform 0.3s ease;
+}
+
+/* Opening the panel of a thread. Every other panel of the sidebar arrives by widening its column from
+   zero, and that road is closed here: the width of this panel is taken by the two views of the thread,
+   and out of the flow there is no column to widen. So it arrives the way the panel of the second level
+   does - by sliding in from the right. */
+.bx-im-sidebar__container.--thread-panel .bx-im-sidebar-panel__container.--thread.top-level-panel-enter-from,
+.bx-im-sidebar__container.--thread-panel .bx-im-sidebar-panel__container.--thread.top-level-panel-leave-to {
+	width: var(--im-sidebar__width_thread-column);
+	min-width: 0;
+	transform: translateX(100%);
+}
+
+.bx-im-sidebar__container.--thread-panel .bx-im-sidebar-panel__container.--thread.top-level-panel-enter-to,
+.bx-im-sidebar__container.--thread-panel .bx-im-sidebar-panel__container.--thread.top-level-panel-leave-from {
+	transform: translateX(0);
+}
+
+.bx-im-sidebar__container.--thread-panel.--thread-expanded .bx-im-sidebar-panel__container.--thread {
+	width: 100%;
+}
+
+/* Riding out, the panel keeps the width it stands at: the leave state above returns it to the column,
+   and a wide panel would narrow on the way out instead of simply leaving. */
+.bx-im-sidebar__container.--thread-panel.--thread-expanded .bx-im-sidebar-panel__container.--thread.top-level-panel-leave-to {
+	width: 100%;
+}
+
+/* A thread reached through the list of threads stands on the second level and leaves by the transition
+   of that level, which slides a panel by the width of an ordinary column - at the second width that
+   leaves it on screen. It rides out of its own width instead. */
+.bx-im-sidebar__container.--thread-panel .bx-im-sidebar-panel__container.--thread.second-level-panel-leave-to {
+	transform: translateX(100%);
+}
+
+/* Arriving on the second level by the same slide of its own width as the leave above: the rule of the
+   level moves a panel by the width of an ordinary column, which leaves an edge of the thread on
+   screen. */
+.bx-im-sidebar__container.--thread-panel .bx-im-sidebar-panel__container.--thread.second-level-panel-enter-from {
+	transform: translateX(100%);
+}
+
+/* A thread and the list of threads swap inside one slot of the second level. The slot keeps its
+   element across the swap, so the transition of the level says nothing about it and the leaving panel
+   vanished in the frame the arriving one appeared. The swap itself is given the transition
+   (`components/sidebar-panel.js`).
+
+   Only the thread moves: it rides over the list and back off it. Which of the two is the thread is
+   told by the class of the container - set by the current panel of the slot, already the new one when
+   the transition starts. Both are laid over each other while it runs, or they would stack. */
+.bx-im-sidebar-panel__container .thread-layer-enter-active,
+.bx-im-sidebar-panel__container .thread-layer-leave-active {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	/* from the inner edge of the slot: the arriving panel lands where it rests */
+	left: 0;
+	right: auto;
+	transition: transform 0.3s ease;
+}
+
+/* the thread arrives over the list that stays */
+.bx-im-sidebar-panel__container.--thread .thread-layer-enter-active {
+	z-index: 2;
+}
+
+.bx-im-sidebar-panel__container.--thread .thread-layer-enter-from {
+	transform: translateX(100%);
+}
+
+.bx-im-sidebar-panel__container.--thread .thread-layer-leave-active {
+	z-index: 1;
+}
+
+/* back by the chevron: the thread leaves, the list stands under it */
+.bx-im-sidebar-panel__container:not(.--thread) .thread-layer-leave-active {
+	z-index: 2;
+}
+
+.bx-im-sidebar-panel__container:not(.--thread) .thread-layer-leave-to {
+	transform: translateX(100%);
+}
+
+.bx-im-sidebar-panel__container:not(.--thread) .thread-layer-enter-active {
+	z-index: 1;
+}
+
+/* The leaving panel keeps the width it stood at: the width comes from the state of the slot, and by
+   the start of the transition that state belongs to the arriving one. Measured from the right edge of
+   the slot - the slot reaches the width of a thread by a transition, so its left edge is still moving
+   while the right one already stands. */
+.bx-im-sidebar__container.--thread-panel
+	.bx-im-sidebar-panel__container.--thread
+	.bx-im-sidebar-panel__component.thread-layer-leave-active {
+	width: var(--im-sidebar-panel__width_container);
+	left: auto;
+	right: 0;
+}
+
+.bx-im-sidebar-panel__container:not(.--thread) .bx-im-sidebar-panel__component.thread-layer-leave-active {
+	width: var(--im-sidebar__width_thread-column);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-sidebar-panel__container .thread-layer-enter-active,
+	.bx-im-sidebar-panel__container .thread-layer-leave-active {
+		transition: none;
+	}
+}
+
+.bx-im-sidebar__container.--thread-panel .bx-im-sidebar-panel__container.--thread .bx-im-sidebar-panel__component {
+	width: 100%;
+	min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-sidebar__container.--thread-panel .bx-im-sidebar-panel__container.--thread,
+	.bx-im-sidebar__container.--thread-panel.--thread-leaving {
+		transition: none;
+	}
+}
+
+/* Text that belongs to the accessible name of a control but has no place on screen - a bare
+   counter reads as a meaningless number without it. */
+.bx-im-sidebar__sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .popup-window-content {

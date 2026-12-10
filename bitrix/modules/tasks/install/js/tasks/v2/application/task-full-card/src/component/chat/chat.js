@@ -43,6 +43,10 @@ export const Chat = {
 		};
 	},
 	computed: {
+		shouldIgnorePrint(): boolean
+		{
+			return !this.isEdit || !Core.getParams().features.im;
+		},
 		taskChatAhaBindElement(): ?HTMLElement
 		{
 			if (this.$refs.chat)
@@ -243,7 +247,11 @@ export const Chat = {
 		},
 	},
 	template: `
-		<div class="tasks-full-card-chat print-ignore" ref="chat">
+		<div
+			class="tasks-full-card-chat print-background-white print-before-divider-accent print-no-border"
+			:class="{ 'print-ignore': shouldIgnorePrint }"
+			ref="chat"
+		>
 			<div style="color: #f00">module 'im' is not installed</div>
 		</div>
 		<ChatAha

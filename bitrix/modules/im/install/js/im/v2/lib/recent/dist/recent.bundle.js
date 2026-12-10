@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core, im_v2_application_core, im_v2_const, im_v2_lib_message, im_v2_lib_utils) {
+(function (exports, main_core, im_v2_application_core, im_v2_const, im_v2_lib_feature, im_v2_lib_message, im_v2_lib_utils) {
 	'use strict';
 
 	const RecentManager = {
@@ -44,6 +44,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			return true;
 		},
+		// The single point of the pin reading rule, with two forks. A list without a folder is answered by
+		// the flags of the very items the caller already holds. A list with a folder is answered by the set
+		// of that folder only while the server writes pins per folder: with the feature off it fans a copy
+		// of the pin out to every eligible folder, the set of a folder never learns about that copying, and
+		// the flag of the item stays the only fact that holds true in a live session.
+		getPinnedIds(collection, folderId = null) {
+			const useFolderSet = main_core.Type.isNumber(folderId) && im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isFolderScopedPinsAvailable);
+			if (useFolderSet) {
+				return im_v2_application_core.Core.getStore().getters['recent/pinned/getByFolder'](folderId);
+			}
+			const pinnedIds = collection.filter(item => item.pinned).map(item => String(item.dialogId));
+			return new Set(pinnedIds);
+		},
 		needsBirthdayPlaceholder(dialogId) {
 			if (!isBirthdayOptionEnabled()) {
 				return false;
@@ -63,7 +76,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		// recent type includes not only root elements (parentChatId = 0) but children elements too (parentChatId > 0)
 		isTypeWithNestedChats(type) {
-			const RECENT_TYPES_WITH_NESTED_CHATS = [im_v2_const.RecentType.taskComments];
+			const RECENT_TYPES_WITH_NESTED_CHATS = [im_v2_const.RecentType.taskComments, im_v2_const.RecentType.calendar];
 			return RECENT_TYPES_WITH_NESTED_CHATS.includes(type);
 		}
 	};
@@ -127,5 +140,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	exports.RecentManager = RecentManager;
 
-})(this.BX.Messenger.v2.Lib = this.BX.Messenger.v2.Lib || {}, BX, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Lib = this.BX.Messenger.v2.Lib || {}, BX, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=recent.bundle.js.map

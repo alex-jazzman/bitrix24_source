@@ -1,0 +1,2 @@
+<?php
+$MESS['TASKS_V2_REPLICATION_PANEL_ACTION_RESUME'] = 'Resume recurrence';

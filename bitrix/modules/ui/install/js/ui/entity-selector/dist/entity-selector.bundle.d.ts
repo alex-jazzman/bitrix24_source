@@ -885,7 +885,7 @@ declare namespace BX.UI.EntitySelector {
 		hidden: boolean;
 		highlights: MatchField[];
 		rendered: boolean;
-		renderWithDebounce: Function;
+		renderWithDebounce: (appendChildren?: boolean | undefined) => void;
 		constructor(item: Item, nodeOptions: ItemNodeOptions);
 		getItem(): Item;
 		isRoot(): boolean;

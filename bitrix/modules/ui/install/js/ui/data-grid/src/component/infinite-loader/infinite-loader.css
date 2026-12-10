@@ -1,0 +1,17 @@
+.ui-data-grid-infinite-loader {
+	position: sticky;
+	left: 0;
+	width: 1px;
+	height: 1px;
+}
+
+/* A page that failed to load leaves a button to ask for it again in the place of the mark. */
+.ui-data-grid-infinite-loader.--failed {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-data-grid-viewport-width, 100%);
+	height: auto;
+	min-height: var(--ui-data-grid-row-height);
+}

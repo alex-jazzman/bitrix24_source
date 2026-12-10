@@ -34,11 +34,14 @@ return [
 		'layout/pure-component',
 
 		'debug/prism',
+
+		'my-company/analytics',
 	],
 	'bundle' => [
 		'./src/api/salary-vacation-api',
 		'./src/pull/pull-handler',
 		'./src/flow',
+		'./src/flow-report',
 		'./src/slides/stepper-slide',
 		'./src/slides/document-slide',
 		'./src/steps/form-step',

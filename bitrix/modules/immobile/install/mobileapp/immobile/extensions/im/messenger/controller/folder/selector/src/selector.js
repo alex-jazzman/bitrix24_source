@@ -8,7 +8,7 @@ jn.define('im/messenger/controller/folder/selector/selector', (require, exports,
 	const { Color } = require('tokens');
 	const { withCurrentDomain } = require('utils/url');
 	const { BottomSheet } = require('bottom-sheet');
-	const { DiskIcon } = require('assets/icons');
+	const { DiskIcon } = require('assets/icons/disk');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
@@ -58,7 +58,7 @@ jn.define('im/messenger/controller/folder/selector/selector', (require, exports,
 			}
 
 			const store = serviceLocator.get('core').getStore();
-			const folders = store.getters['folderModel/getPersonalFolders']();
+			const { folders, hiddenFolderIds } = FolderSelector.readFolders(store);
 			const selectedFolderIds = store.getters['folderModel/getFoldersForChat'](normalizedChatId)
 				.map((folder) => folder.id);
 			// The selector stays open after a save, so the baseline of the membership labels moves with
@@ -74,6 +74,7 @@ jn.define('im/messenger/controller/folder/selector/selector', (require, exports,
 				component: (widget) => {
 					selectorList = new FolderSelectorList({
 						folders,
+						hiddenFolderIds,
 						selectedFolderIds,
 						folderIconUri,
 						onComplete: async (folderIds) => {
@@ -126,6 +127,21 @@ jn.define('im/messenger/controller/folder/selector/selector', (require, exports,
 				.setNavigationBarColor(Color.bgContentPrimary.toHex())
 				.open()
 			;
+		}
+
+		/**
+		 * @desc Every personal folder is a target of the selector, a hidden one included: the selection
+		 *       is not narrowed by the visibility. Which of them the person hid is asked of the same
+		 *       getter the folder list screen reads, so the two screens cannot disagree about it.
+		 * @param {MessengerCoreStore} store
+		 * @return {{folders: Array<FolderModelState>, hiddenFolderIds: Array<number>}}
+		 */
+		static readFolders(store)
+		{
+			return {
+				folders: store.getters['folderModel/getPersonalFolders'](),
+				hiddenFolderIds: store.getters['folderModel/getHiddenList']().map((folder) => folder.id),
+			};
 		}
 
 		/**

@@ -2,20 +2,25 @@
 	--imol-textarea__background-color_panel-dark: rgba(var(--ui-color-palette-white-base-rgb), 0.06);
 	--imol-textarea__background-color_panel-light: rgba(var(--ui-color-palette-white-base-rgb), 0.3);
 
-	position: absolute;
-	bottom: 0;
+	/* in flow, like the im blocked-input placeholder: an overlay would let messages run under the bar */
+	flex-shrink: 0;
 	width: 100%;
 	display: flex;
 	align-items: center;
-	justify-content: center;
-	height: 64px;
+	/* min-height, not height: the row wraps in a narrow column and must not be clipped */
+	min-height: 64px;
+	/* border-box keeps the single-row bar at exactly 64px and gives the wrapped row the same air */
+	box-sizing: border-box;
+	padding: 12px 0;
 	background: linear-gradient(180deg,
 	var(--imol-textarea__background-color_panel-dark) 0%,
 	var(--imol-textarea__background-color_panel-light) 100%);
 }
 
+/* no gradient bar here: inside the im textarea container it cannot reach the edges */
 .bx-imol-textarea_action-buttons-panel {
 	display: flex;
+	/* the blocked panel is not a full-width list and needs the wrapper to center it */
 	justify-content: center;
 }
 
@@ -36,6 +41,8 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
+	justify-content: center;
+	width: 100%;
 	gap: 12px;
 	margin: 0;
 	padding: 0;

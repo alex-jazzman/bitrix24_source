@@ -70,7 +70,7 @@ jn.define('settings-v2/structure/pages/notifications/counter', (require, exports
 				name: ImageName.NOTIFICATIONS_COUNTER,
 				externalStyle: {
 					marginBottom: Indent.XL4.toNumber(),
-					minHeight: 216,
+					height: 216,
 				},
 			}),
 			createSection(

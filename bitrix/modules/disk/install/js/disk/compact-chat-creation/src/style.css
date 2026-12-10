@@ -1,0 +1,89 @@
+.disk-compact-chat-creation {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+	padding: 24px;
+	container-type: inline-size;
+	container-name: disk-compact-chat-creation;
+}
+
+/* The cross sits over the right edge of the title. */
+.disk-compact-chat-creation__title {
+	padding-right: 40px;
+}
+
+/* The title reads as the heading of the dialog, so the field drops the line under it. */
+.disk-compact-chat-creation__title .bx-im-chat-forms-title-input__field {
+	--font-size: var(--ui-font-size-4xl);
+	--min-height: 32px;
+
+	border-bottom: none;
+}
+
+/* The same heading when the messenger renders the field without the AIR design: outside the messenger its own
+   variables are not defined, so the field takes the ui ones. */
+.disk-compact-chat-creation__title .bx-im-chat-forms-title-input__input {
+	padding: 0;
+	border-bottom: none;
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-4xl);
+	line-height: 32px;
+	color: var(--ui-color-base-1);
+}
+
+.disk-compact-chat-creation__title .bx-im-chat-forms-title-input__input::placeholder {
+	font: inherit;
+	color: var(--ui-color-base-4);
+}
+
+.disk-compact-chat-creation__title input {
+	font-weight: var(--ui-font-weight-medium);
+}
+
+/* A text field matches :focus-visible on any focus, so the ring is left out after pointer input. */
+html:not([data-input-modality="pointer"])
+.disk-compact-chat-creation__title > :has(input:focus-visible) {
+	outline: var(--ui-border-width-thin) solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/* The members block lives on the popup surface instead of a separate card. */
+.disk-compact-chat-creation__members .bx-im-chat-forms-chat-members__container {
+	padding: 0;
+	background-color: transparent;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.disk-compact-chat-creation__footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	padding-top: 20px;
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+}
+
+.disk-compact-chat-creation .disk-compact-chat-creation__close {
+	position: absolute;
+	top: 20px;
+	right: 16px;
+}
+
+.disk-compact-chat-creation__status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* Reflow for narrow viewports: main.popup sets the width inline. */
+@media (max-width: 620px) {
+	.disk-compact-chat-creation-popup {
+		width: min(580px, calc(100vw - 20px)) !important;
+	}
+}

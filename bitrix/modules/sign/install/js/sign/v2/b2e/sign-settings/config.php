@@ -9,6 +9,7 @@ return [
 	'js' => 'dist/sign-settings.bundle.js',
 	'rel' => [
 		'main.core',
+		'main.core.events',
 		'sign.feature-storage',
 		'sign.type',
 		'sign.v2.api',

@@ -5,8 +5,6 @@ import { ActionPanel } from 'sign.v2.grid.components.action-panel';
 
 import { BulkActionType } from './bulk-action-type';
 
-const APPROVE_CONTROL_ID = 'sign-my-documents-bulk-action-approve';
-const REJECT_CONTROL_ID = 'sign-my-documents-bulk-action-reject';
 const GRID_SELECTION_EVENTS = [
 	'Grid::thereSelectedRows',
 	'Grid::allRowsSelected',
@@ -16,15 +14,17 @@ const GRID_SELECTION_EVENTS = [
 	'Grid::unselectRow',
 ];
 
-type BulkAction = 'approve' | 'reject';
+type BulkAction = 'approve' | 'reject' | 'download';
 type BulkActionLabels = {
 	disabledHint?: { [action: BulkAction]: string },
 };
+type BulkActionAggregation = { [action: BulkAction]: 'all' | 'any' };
 type Grid = BX.Main.grid;
 
 type BulkActionPanelOptions = {
 	gridId: string,
 	labels: BulkActionLabels,
+	aggregation?: BulkActionAggregation,
 	onApply?: ({ actionType: BulkAction, memberIds: number[], trigger: ?HTMLElement }) => void,
 };
 
@@ -32,6 +32,7 @@ export class BulkActionPanel
 {
 	#gridId: string;
 	#labels: BulkActionLabels;
+	#aggregation: BulkActionAggregation;
 	#onApply: ?Function;
 	#actionPanel: ActionPanel = new ActionPanel();
 	#availableActions: BulkAction[] = [];
@@ -67,10 +68,15 @@ export class BulkActionPanel
 		this.#adoptUiActionPanel(panel);
 	};
 
-	constructor({ gridId, labels, onApply }: BulkActionPanelOptions)
+	constructor({ gridId, labels, aggregation, onApply }: BulkActionPanelOptions)
 	{
 		this.#gridId = gridId;
 		this.#labels = labels;
+		this.#aggregation = aggregation ?? {
+			[BulkActionType.approve]: 'all',
+			[BulkActionType.reject]: 'all',
+			[BulkActionType.download]: 'any',
+		};
 		this.#onApply = onApply;
 	}
 
@@ -227,22 +233,24 @@ export class BulkActionPanel
 			return [];
 		}
 
-		let intersection = null;
-		for (const memberId of memberIds)
-		{
+		const actionsByRow = memberIds.map((memberId) => {
 			const row = grid.getContainer().querySelector(`.main-grid-row[data-id="${memberId}"]`);
-			const actions = (row?.dataset.bulkActions ?? '')
+
+			return (row?.dataset.bulkActions ?? '')
 				.split(',')
 				.filter((action) => Object.values(BulkActionType).includes(action))
 			;
+		});
 
-			intersection = intersection === null
-				? actions
-				: intersection.filter((action) => actions.includes(action))
-			;
-		}
+		return Object.values(BulkActionType).filter((actionType) => {
+			const mode = this.#aggregation[actionType] ?? 'all';
+			if (mode === 'any')
+			{
+				return actionsByRow.some((actions) => actions.includes(actionType));
+			}
 
-		return intersection ?? [];
+			return actionsByRow.every((actions) => actions.includes(actionType));
+		});
 	}
 
 	#render(): void
@@ -350,7 +358,7 @@ export class BulkActionPanel
 
 	#getControlId(actionType: BulkAction): string
 	{
-		return actionType === BulkActionType.approve ? APPROVE_CONTROL_ID : REJECT_CONTROL_ID;
+		return `sign-my-documents-bulk-action-${actionType}`;
 	}
 
 	#prepareRowCheckboxes(): void

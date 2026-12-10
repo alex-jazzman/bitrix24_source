@@ -7,6 +7,7 @@ use Bitrix\BIConnector\Infrastructure\Rest\Attribute\Quota;
 use Bitrix\BIConnector\Infrastructure\Rest\Exception\Builder\PublishedReportDeletionException;
 use Bitrix\BIConnector\Infrastructure\Rest\Request\Builder\Dashboard\CopyDashboardRequest;
 use Bitrix\BIConnector\Infrastructure\Rest\Request\Builder\Dashboard\DeleteDashboardRequest;
+use Bitrix\BIConnector\Infrastructure\Rest\Support\BuilderDashboardUrl;
 use Bitrix\BIConnector\Internal\Operation\Builder\Dashboard\CopyDashboardOperation;
 use Bitrix\BIConnector\Internal\Operation\Builder\Dashboard\DeleteDashboardOperation;
 use Bitrix\BIConnector\Internal\Operation\Builder\Dashboard\DraftPolicy;
@@ -38,6 +39,7 @@ trait DashboardDeleteCopyActions
 		FailureCode::NotCustom,
 		FailureCode::PublishedReport,
 		FailureCode::Unavailable,
+		FailureCode::InvalidArgument,
 		FailureCode::DomainRule,
 		FailureCode::DestructiveBudget,
 		FailureCode::RateLimit,
@@ -70,6 +72,7 @@ trait DashboardDeleteCopyActions
 		FailureCode::AccessDenied,
 		FailureCode::FeatureDisabled,
 		FailureCode::Unavailable,
+		FailureCode::InvalidArgument,
 		FailureCode::RateLimit,
 	)]
 	public function copyAction(CopyDashboardRequest $request): ArrayResponse
@@ -81,6 +84,6 @@ trait DashboardDeleteCopyActions
 			$actor,
 		);
 
-		return new ArrayResponse($this->requireResultData($result, $request->dashboardId));
+		return new ArrayResponse(BuilderDashboardUrl::addTo($this->requireResultData($result, $request->dashboardId)));
 	}
 }

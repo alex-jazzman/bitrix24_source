@@ -64,6 +64,22 @@ jn.define('layout/ui/map-opener/services', (require, exports, module) => {
 		});
 	};
 
+	const getRouteUrlByDestination = (geoPoint, buildUrl) => {
+		if (geoPoint.hasCoords())
+		{
+			const { lat, lng } = geoPoint.getCoords();
+
+			return buildUrl(`${lat},${lng}`);
+		}
+
+		if (geoPoint.hasAddress())
+		{
+			return buildUrl(encodeURIComponent(geoPoint.getAddress()));
+		}
+
+		return null;
+	};
+
 	const pathToExtension = currentDomain + '/bitrix/mobileapp/mobile/extensions/bitrix/layout/ui/map-opener/icons/';
 
 	let services = [
@@ -95,6 +111,10 @@ jn.define('layout/ui/map-opener/services', (require, exports, module) => {
 
 				return encodeURI(`${baseUrl}text=${geoPoint.getAddress()}`);
 			},
+			getRouteUrl: (geoPoint) => getRouteUrlByDestination(
+				geoPoint,
+				(destination) => `https://yandex.ru/maps/?rtext=~${destination}&rtt=auto`,
+			),
 		},
 		{
 			id: 'google',
@@ -116,6 +136,10 @@ jn.define('layout/ui/map-opener/services', (require, exports, module) => {
 
 				return encodeURI(`${baseUrl}query=${lat},${lng}`);
 			},
+			getRouteUrl: (geoPoint) => getRouteUrlByDestination(
+				geoPoint,
+				(destination) => `https://www.google.com/maps/dir/?api=1&destination=${destination}`,
+			),
 		},
 		Application.getPlatform() === 'ios' && {
 			id: 'apple',
@@ -145,6 +169,10 @@ jn.define('layout/ui/map-opener/services', (require, exports, module) => {
 
 				return encodeURI(`${baseUrl}q=${geoPoint.getAddress()}`);
 			},
+			getRouteUrl: (geoPoint) => getRouteUrlByDestination(
+				geoPoint,
+				(destination) => `https://maps.apple.com/?daddr=${destination}`,
+			),
 		},
 		{
 			id: '2gis',
@@ -166,6 +194,16 @@ jn.define('layout/ui/map-opener/services', (require, exports, module) => {
 				}
 
 				return encodeURI(`${baseUrl}search/${geoPoint.getAddress()}`);
+			},
+			getRouteUrl: (geoPoint) => {
+				if (!geoPoint.hasCoords())
+				{
+					return null;
+				}
+
+				const { lng, lat } = geoPoint.getCoords();
+
+				return `https://2gis.ru/routeSearch/rsType/car/to/${lng},${lat}`;
 			},
 		},
 		Application.getPlatform() === 'android' && {

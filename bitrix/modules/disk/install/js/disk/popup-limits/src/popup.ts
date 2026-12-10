@@ -58,7 +58,7 @@ export class PopupLimits
 						${this.getText()}
 					</div>
 					<div class="disk-popup-limits__content_icon-box">
-						<div class="disk-popup-limits__content_icon"></div>
+						<div class="disk-popup-limits__content_icon" aria-hidden="true"></div>
 					</div>
 				</div>
 				<div class="disk-popup-limits__content_footer">
@@ -73,7 +73,11 @@ export class PopupLimits
 	{
 		if (this.isCloud)
 		{
-			const replacements = { '[partner_link]': `<a href="#" id="${this.partnerButtonId}">`, '[/partner_link]': '</a>' };
+			const partnerButtonClass = 'disk-popup-limits__partner-button';
+			const replacements = {
+				'[partner_link]': `<button type="button" id="${this.partnerButtonId}" class="${partnerButtonClass}">`,
+				'[/partner_link]': '</button>',
+			};
 			if (this.isLimitEdit)
 			{
 				return Loc.getMessage('DISK_POPUP_LIMITS_EDIT_CLOUD', replacements) ?? '';
@@ -104,6 +108,8 @@ export class PopupLimits
 			width: 664,
 			padding: 0,
 			autoHide: true,
+			closeByEsc: true,
+			focusTrap: true,
 			events: {
 				onAfterPopupShow: () => this.initPartnerButton(),
 				onPopupAfterClose: () => {

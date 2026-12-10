@@ -1,4 +1,5 @@
 import { ref } from 'ui.vue3';
+import { mapState } from 'ui.vue3.pinia';
 import { Type } from 'main.core';
 import { Outline } from 'ui.icon-set.api.vue';
 
@@ -6,6 +7,7 @@ import {
 	BlockHeader,
 	BlockIcon,
 	MoreMenuTopBtn,
+	diagramStore as useDiagramStore,
 } from '../../../entities/blocks';
 import {
 	DeleteBlockIconBtn,
@@ -53,6 +55,7 @@ export const NodeSettingsHeader = {
 		return { headerRef };
 	},
 	computed: {
+		...mapState(useDiagramStore, ['isViewMode']),
 		// The header takes the rescued focus, so a screen reader reads it: the name comes from the
 		// title BlockHeader shows below, and names the node the panel is about. A plain container is
 		// not allowed to carry a name, hence the role, and both go away together with the title.
@@ -166,13 +169,14 @@ export const NodeSettingsHeader = {
 			</BlockHeader>
 			<div class="editor-chart-node-settings-header__controls">
 				<DeleteBlockIconBtn
+					v-if="!isViewMode"
 					:blockId="block.id"
 					:size="20"
 					@deletedBlock="onDeletedBlock"
 				/>
-				<ChangeActivationTopBtn :block="block" :size="20"/>
+				<ChangeActivationTopBtn v-if="!isViewMode" :block="block" :size="20"/>
 				<MoreMenuTopBtn
-					v-if="moreMenuItems.length > 0"
+					v-if="!isViewMode && moreMenuItems.length > 0"
 					:block="block"
 					:moreMenuItems="moreMenuItems"
 					:menuTargetContainer="headerRef"

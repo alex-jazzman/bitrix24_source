@@ -43,6 +43,14 @@ class TaskCompletionService
 
 		$userId = $config->getUserId();
 		$isFinalStatus = $task->status?->isCompleted() === true;
+		if (!$isFinalStatus && !$this->canCompleteWithChecklist($taskId, $userId))
+		{
+			$isFinalStatus = $this->hasFinalStatus($taskId);
+			if (!$isFinalStatus)
+			{
+				return $result->addError($this->getAccessError());
+			}
+		}
 
 		if ($isFinalStatus)
 		{
@@ -55,10 +63,6 @@ class TaskCompletionService
 			{
 				return $result;
 			}
-		}
-		elseif (!$this->canCompleteWithChecklist($taskId, $userId))
-		{
-			return $result->addError($this->getAccessError());
 		}
 
 		if ($withCheckList)
@@ -127,13 +131,13 @@ class TaskCompletionService
 		try
 		{
 			$this->statusService->approve($taskId, $config);
-
-			return $result;
 		}
 		catch (\Throwable $exception)
 		{
 			return $result->addError(Error::createFromThrowable($exception));
 		}
+
+		return $result;
 	}
 
 	public function canCompleteWithChecklist(int $taskId, int $userId): bool
@@ -154,13 +158,13 @@ class TaskCompletionService
 		try
 		{
 			$this->statusService->complete($taskId, $config);
-
-			return $result;
 		}
 		catch (\Throwable $exception)
 		{
 			return $result->addError(Error::createFromThrowable($exception));
 		}
+
+		return $result;
 	}
 
 	private function getAccessError(): Error

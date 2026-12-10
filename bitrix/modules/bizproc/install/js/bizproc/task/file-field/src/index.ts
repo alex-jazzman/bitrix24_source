@@ -1,8 +1,10 @@
 import { Dom, Loc, Tag, Text, Type } from 'main.core';
 import { type BaseEvent } from 'main.core.events';
+import { LiveAnnouncer } from 'ui.a11y';
 import 'ui.design-tokens';
 import {
 	FileOrigin,
+	UploaderError,
 	UploaderEvent,
 	type UploaderFile,
 	type UploaderFileOptions,
@@ -17,6 +19,9 @@ import './style.css';
  * module declares, spelled the same way in the card (`bizproc.workflow.info`, template `slider`).
  */
 const DROP_INPUT_SELECTOR: string = 'input.ui-tile-uploader-drop-input';
+
+/** The prefix of the test id of the values where the configuration names none: the one of the task card. */
+const DEFAULT_TEST_ID: string = 'task-file-field';
 
 /** The mounted widget: no instance type is exported, so it is spelled through the class. */
 type UploaderWidget = InstanceType<typeof TileWidget>;
@@ -38,17 +43,31 @@ export type TaskFileConfig = {
 	hiddenFieldName: string,
 	multiple: boolean,
 	required: boolean,
+	/** The files are shown and not edited: no drop area, no removal, and the value is not submitted. */
+	readonly?: boolean,
+	/** The prefix of `data-testid` of the values, `task-file-field` where it is left out. */
+	testId?: string,
+	/**
+	 * The visible label of the field, without the mark of the requirement, that the file panel is named
+	 * after. Kept out of `controllerOptions`: the salt of the token is counted over those (see above).
+	 */
+	label?: string,
 	files: UploaderFileOptions[],
 };
 
 /**
  * Widget options this control is responsible for. The declared type calls `hideDropArea` and `readonly`
- * required too, while the constructor defaults its options to `{}` - so they are left out here.
+ * required too, while the constructor defaults its options to `{}` - so they are optional here and set
+ * only for a field shown read-only.
  */
 type TaskFileWidgetOptions = {
 	autoCollapse: boolean,
 	compact: boolean,
 	removeFromServer: boolean,
+	readonly?: boolean,
+	hideDropArea?: boolean,
+	enableDropzone?: boolean,
+	fieldLabel?: string,
 };
 
 export type TaskFileControlOptions = {
@@ -56,6 +75,11 @@ export type TaskFileControlOptions = {
 	onChange?: () => void,
 	/** An upload started or ended. While it is on, the task has no value to decide on yet. */
 	onUploadingChange?: (uploading: boolean) => void,
+	/**
+	 * Set as the custom validity of the dropzone input while an upload runs, so that the form the field
+	 * stands in refuses a submit - `requestSubmit()` included - until the value is there to be sent.
+	 */
+	busyValidityMessage?: string,
 };
 
 /**
@@ -99,10 +123,23 @@ export class TaskFileControl
 	 */
 	readonly #seededHiddenFields: WeakMap<UploaderFile, HTMLInputElement> = new WeakMap();
 
+	/**
+	 * The file of the value a single field held before an upload took its place, by that upload: the
+	 * uploader drops the held file before it checks the new one, so a refused upload would leave the
+	 * field empty and the save would delete the file (see #restoreReplaced).
+	 */
+	readonly #replacedFiles: WeakMap<UploaderFile, UploaderFileOptions> = new WeakMap();
+
+	/** The file of the value a pick is about to replace, from the pick to the add of its file. */
+	#replacing: UploaderFileOptions | null = null;
+
 	#widget: UploaderWidget | null = null;
 
 	/** The hidden note of the requirement (#describeRequirement); the destroy takes it away again. */
 	#requirementNote: HTMLElement | null = null;
+
+	/** The note of a refused upload the field took its file back after (#showRefusal). */
+	#refusalNote: HTMLElement | null = null;
 
 	/** Mutes the events of the destroy: it empties the file list and announces every removal. */
 	#released: boolean = false;
@@ -116,12 +153,19 @@ export class TaskFileControl
 		this.#options = options;
 
 		this.#hiddenFields = Tag.render`
-			<fieldset
-				class="bizproc-task-file-field__hidden-fields"
-				data-testid="task-file-field-values"
-				hidden
-			></fieldset>
+			<fieldset class="bizproc-task-file-field__hidden-fields" hidden></fieldset>
 		`;
+		const testId = Type.isStringFilled(config.testId) ? config.testId : DEFAULT_TEST_ID;
+
+		// through the attribute and not through the template: the prefix is text from outside
+		Dom.attr(this.#hiddenFields, 'data-testid', `${testId}-values`);
+
+		if (this.#isReadonly())
+		{
+			// a disabled fieldset is left out of a submit: the server takes nothing from a field shown only
+			Dom.attr(this.#hiddenFields, 'disabled', '');
+		}
+
 		this.#controlNode = Tag.render`<div class="bizproc-task-file-field__control"></div>`;
 
 		Dom.append(this.#hiddenFields, node);
@@ -129,16 +173,17 @@ export class TaskFileControl
 
 		this.#widget = this.createWidget(
 			this.#getUploaderOptions(),
-			// compact: the card is narrow, and a list longer than a page collapses behind a counting tile
-			{ autoCollapse: true, compact: true, removeFromServer: false },
+			this.#getWidgetOptions(),
 			this.#controlNode,
 		);
 
 		// past the widget: the hidden inputs of the seeded files are this control's own to write
 		this.#assignSeededHiddenFields();
 		this.#uploading = this.isUploading();
+		this.#syncBusyValidity();
 
-		if (config.required)
+		// a field shown only has no input to describe and nothing the person could fill in
+		if (config.required && !this.#isReadonly())
 		{
 			this.#describeRequirement();
 		}
@@ -211,6 +256,35 @@ export class TaskFileControl
 		Dom.remove(this.#hiddenFields);
 		Dom.remove(this.#requirementNote);
 		this.#requirementNote = null;
+		this.#clearRefusal();
+	}
+
+	#isReadonly(): boolean
+	{
+		return this.#config.readonly === true;
+	}
+
+	/**
+	 * Compact: the card is narrow, and a list longer than a page collapses behind a counting tile. A field
+	 * shown only draws neither the drop area nor the tile actions, and takes no file dropped onto it either.
+	 * The keys of the read-only mode are left out of an editable field, which is built as it always was, and
+	 * the label of the field is handed over only where the configuration carries one.
+	 */
+	#getWidgetOptions(): TaskFileWidgetOptions
+	{
+		const options: TaskFileWidgetOptions = { autoCollapse: true, compact: true, removeFromServer: false };
+
+		if (Type.isStringFilled(this.#config.label))
+		{
+			options.fieldLabel = this.#config.label;
+		}
+
+		if (this.#isReadonly())
+		{
+			return { ...options, readonly: true, hideDropArea: true, enableDropzone: false };
+		}
+
+		return options;
 	}
 
 	#getFiles(): UploaderFile[]
@@ -242,7 +316,10 @@ export class TaskFileControl
 			hiddenFieldName: this.#config.hiddenFieldName,
 			files: this.#getSeedFiles(),
 			events: {
+				[UploaderEvent.BEFORE_FILES_ADD]: this.#handleBeforeFilesAdd,
+				[UploaderEvent.FILE_ADD_START]: this.#handleFileAddStart,
 				[UploaderEvent.FILE_COMPLETE]: this.#handleFileComplete,
+				[UploaderEvent.FILE_ERROR]: this.#handleFileError,
 				[UploaderEvent.FILE_REMOVE]: this.#handleFileRemove,
 				[UploaderEvent.FILE_STATUS_CHANGE]: this.#handleFileStatusChange,
 			},
@@ -278,25 +355,27 @@ export class TaskFileControl
 	 */
 	#assignSeededHiddenFields(): void
 	{
-		const name = this.#config.hiddenFieldName + (this.#config.multiple ? '[]' : '');
+		this.#getFiles().forEach((file: UploaderFile) => this.#assignSeededHiddenField(file));
+	}
 
-		this.#getFiles().forEach((file: UploaderFile) => {
-			const fileId = file.getServerFileId();
+	/** The hidden input of one file given by identifier: a seeded one, or one put back by #restoreReplaced. */
+	#assignSeededHiddenField(file: UploaderFile): void
+	{
+		const fileId = file.getServerFileId();
 
-			if (file.getOrigin() !== FileOrigin.SERVER || !TaskFileControl.#isFileIdentifier(fileId))
-			{
-				return;
-			}
+		if (file.getOrigin() !== FileOrigin.SERVER || !TaskFileControl.#isFileIdentifier(fileId))
+		{
+			return;
+		}
 
-			const input = Tag.render<HTMLInputElement>`<input type="hidden">`;
+		const input = Tag.render<HTMLInputElement>`<input type="hidden">`;
 
-			// through properties and not through the template: both are text from outside
-			input.name = name;
-			input.value = String(fileId);
+		// through properties and not through the template: both are text from outside
+		input.name = this.#config.hiddenFieldName + (this.#config.multiple ? '[]' : '');
+		input.value = String(fileId);
 
-			Dom.append(input, this.#hiddenFields);
-			this.#seededHiddenFields.set(file, input);
-		});
+		Dom.append(input, this.#hiddenFields);
+		this.#seededHiddenFields.set(file, input);
 	}
 
 	/** Takes back what #assignSeededHiddenFields wrote for one file. Silent about any other file. */
@@ -343,6 +422,8 @@ export class TaskFileControl
 			this.#dropSeededHiddenField(file);
 		}
 
+		// the note speaks of the file the field holds, which is gone now
+		this.#clearRefusal();
 		this.#syncUploading();
 
 		if (this.#released)
@@ -352,6 +433,223 @@ export class TaskFileControl
 
 		this.#scheduleChange();
 	};
+
+	/**
+	 * A pick of the person in a single field: remembers the file of the value it is about to replace. The
+	 * uploader emits this before the replacement, while the held file is still in its list. A pick the
+	 * uploader refuses adds no file, so the memory is dropped a microtask later.
+	 */
+	#handleBeforeFilesAdd = (): void => {
+		this.#clearRefusal();
+
+		if (this.#config.multiple)
+		{
+			return;
+		}
+
+		const [held] = this.#getFiles();
+
+		if (Type.isUndefined(held))
+		{
+			this.#replacing = null;
+
+			return;
+		}
+
+		this.#keepTemporaryFile(held);
+		this.#replacing = this.#getValueBehind(held);
+
+		void Promise.resolve().then((): void => {
+			this.#replacing = null;
+		});
+	};
+
+	/**
+	 * The uploader replaces a single file with `removeFromServer` on (`Uploader#addFile`), and for a
+	 * finished upload that deletes the temporary file behind its token - the one #restoreReplaced may have
+	 * to give back. Without a remove controller the file leaves the list and its temporary file stays;
+	 * where the new upload is taken, the uploader agent clears that file once it expires, as it does for a
+	 * tile taken away (the widget removes nothing from the server either).
+	 */
+	#keepTemporaryFile(held: UploaderFile): void
+	{
+		if (held.getOrigin() === FileOrigin.CLIENT && held.isComplete())
+		{
+			held.setRemoveController(null);
+		}
+	}
+
+	/** Ties the file a pick replaced to the upload that took its place; the uploader adds it right after. */
+	#handleFileAddStart = (event: BaseEvent): void => {
+		const file: UploaderFile | undefined = event.getData()?.file;
+		const replaced = this.#replacing;
+
+		this.#replacing = null;
+
+		if (!Type.isNull(replaced) && file?.getOrigin() === FileOrigin.CLIENT)
+		{
+			this.#replacedFiles.set(file, replaced);
+		}
+	};
+
+	/**
+	 * A refused upload in a single field gives the field back the file it replaced, as the old control
+	 * kept the value where the new file did not pass the check. Deferred: the uploader is still inside the
+	 * dispatch of the failure and moves on to the next file right after it.
+	 */
+	#handleFileError = (event: BaseEvent): void => {
+		const { file, error } = event.getData() ?? {};
+		const replaced = Type.isUndefined(file) ? undefined : this.#replacedFiles.get(file);
+
+		if (Type.isUndefined(replaced))
+		{
+			return;
+		}
+
+		this.#replacedFiles.delete(file);
+
+		void Promise.resolve().then((): void => this.#restoreReplaced(file, replaced, error));
+	};
+
+	/**
+	 * The file of the value a held file stands for: the file itself, or - for an upload not finished yet -
+	 * the one it replaced, so that a second pick during an upload keeps the value it would lose too.
+	 */
+	#getValueBehind(file: UploaderFile): UploaderFileOptions | null
+	{
+		if (TaskFileControl.#belongsToValue(file) && TaskFileControl.#isFileIdentifier(file.getServerFileId()))
+		{
+			return TaskFileControl.#getRestoreOptions(file);
+		}
+
+		return this.#replacedFiles.get(file) ?? null;
+	}
+
+	/**
+	 * Puts the replaced file back in place of the refused one - in a single field the add replaces - and
+	 * tells why, since the tile that carried the error goes away with the refused file. Only the add runs
+	 * quietly: the widget would follow the refusal with the removal of the refused file and the add of the
+	 * old one, while the refusal, told once the add is over, already says both.
+	 */
+	#restoreReplaced(refused: UploaderFile, replaced: UploaderFileOptions, error: unknown): void
+	{
+		const uploader = this.#widget?.getUploader();
+
+		if (this.#released || Type.isNil(uploader) || !uploader.getFiles().includes(refused))
+		{
+			return;
+		}
+
+		const refusedName = refused.getName();
+		const restored = this.#runQuietly(() => uploader.addFile(replaced));
+
+		if (Type.isNull(restored))
+		{
+			return;
+		}
+
+		this.#assignSeededHiddenField(restored);
+		this.#showRefusal(refusedName, error);
+	}
+
+	/**
+	 * Runs an action with the files of the widget, keeping the widget from announcing the adds and removals
+	 * it makes. The widget of an older `ui` knows no quiet action and runs it as it always did.
+	 */
+	#runQuietly<T>(action: () => T): T
+	{
+		const widget = this.#widget;
+
+		if (!Type.isNull(widget) && Type.isFunction(widget.runQuietly))
+		{
+			return widget.runQuietly(action);
+		}
+
+		return action();
+	}
+
+	/**
+	 * Tells of the refusal beside the field and to the screen reader, leaving the focus where it is: the
+	 * error popup of the widget takes the focus into a dialog and gives it back to the page, not to the
+	 * field. The note describes the dropzone input, so the reason is heard again on the way back to it.
+	 */
+	#showRefusal(fileName: string, error: unknown): void
+	{
+		// the reason stands between two sentences of the phrase, so a part of it with no stop of its own gets one
+		const reason = error instanceof UploaderError
+			? [error.getMessage(), error.getDescription()]
+				.map((part) => (Type.isString(part) ? part.trim() : ''))
+				.filter((part) => part !== '')
+				.map((part) => (/[!.?…]$/u.test(part) ? part : `${part}.`))
+				.join(' ')
+			: ''
+		;
+		const phrase = Loc.getMessage('BIZPROC_TASK_FILE_FIELD_REFUSED', {
+			'#FILE_NAME#': fileName,
+			'#REASON#': reason,
+		}) ?? '';
+		const text = phrase.replaceAll(/\s+/g, ' ').trim();
+
+		// an unloaded phrase comes back as '', and a note of it would say nothing
+		if (!Type.isStringFilled(text))
+		{
+			return;
+		}
+
+		const noteId = `bizproc-task-file-refused-${Text.getRandom().toLowerCase()}`;
+		const note: HTMLElement = Tag.render`<div class="bizproc-task-file-field__refusal" id="${noteId}"></div>`;
+
+		// through the property and not through the template: the name and the reason are text from outside
+		note.textContent = text;
+		Dom.append(note, this.#node);
+		this.#refusalNote = note;
+
+		const input = this.#node.querySelector<HTMLInputElement>(DROP_INPUT_SELECTOR);
+		const describedBy = input?.getAttribute('aria-describedby');
+
+		if (!Type.isNull(input))
+		{
+			Dom.attr(input, 'aria-describedby', Type.isStringFilled(describedBy) ? `${describedBy} ${noteId}` : noteId);
+		}
+
+		LiveAnnouncer.announce(text, 'assertive');
+	}
+
+	/** Takes the note of a refusal away together with the description it gave the dropzone input. */
+	#clearRefusal(): void
+	{
+		const note = this.#refusalNote;
+
+		if (Type.isNull(note))
+		{
+			return;
+		}
+
+		this.#refusalNote = null;
+		Dom.remove(note);
+
+		const input = this.#node.querySelector<HTMLInputElement>(DROP_INPUT_SELECTOR);
+
+		if (Type.isNull(input))
+		{
+			return;
+		}
+
+		const describedBy = (input.getAttribute('aria-describedby') ?? '')
+			.split(' ')
+			.filter((id: string) => id !== '' && id !== note.id)
+			.join(' ')
+		;
+
+		if (describedBy === '')
+		{
+			input.removeAttribute('aria-describedby');
+		}
+		else
+		{
+			Dom.attr(input, 'aria-describedby', describedBy);
+		}
+	}
 
 	/** Every step of an upload passes through a status, which is what the busy state is read off. */
 	#handleFileStatusChange = (): void => {
@@ -392,7 +690,40 @@ export class TaskFileControl
 		}
 
 		this.#uploading = uploading;
+		this.#syncBusyValidity();
 		this.#options.onUploadingChange?.(uploading);
+	}
+
+	/**
+	 * Holds the form back while an upload runs (see TaskFileControlOptions.busyValidityMessage). Kept on
+	 * the dropzone input, the one control of the field, so that the browser reports the field it waits on.
+	 * A field shown only uploads nothing and has no such input, so it is left alone.
+	 */
+	#syncBusyValidity(): void
+	{
+		const message = this.#options.busyValidityMessage;
+
+		if (!Type.isStringFilled(message) || this.#isReadonly())
+		{
+			return;
+		}
+
+		const input = this.#node.querySelector<HTMLInputElement>(DROP_INPUT_SELECTOR);
+
+		if (Type.isNull(input))
+		{
+			if (this.#uploading)
+			{
+				console.error(
+					`bizproc.task.file-field: no ${DROP_INPUT_SELECTOR} to hold the submit back on`,
+					this.#node,
+				);
+			}
+
+			return;
+		}
+
+		input.setCustomValidity(this.#uploading ? message : '');
 	}
 
 	/**
@@ -450,6 +781,43 @@ export class TaskFileControl
 	}
 
 	/**
+	 * The metadata to add a file of the value back by: as a file given by identifier, which is how the
+	 * uploader takes a seeded file too. A finished upload comes back under its token, the value it held.
+	 */
+	static #getRestoreOptions(file: UploaderFile): UploaderFileOptions
+	{
+		const {
+			serverFileId,
+			name,
+			size,
+			type,
+			width,
+			height,
+			serverPreviewUrl,
+			serverPreviewWidth,
+			serverPreviewHeight,
+			downloadUrl,
+			customData,
+			viewerAttrs,
+		} = file.getState();
+
+		return {
+			serverFileId,
+			name,
+			size,
+			type,
+			width,
+			height,
+			serverPreviewUrl,
+			serverPreviewWidth,
+			serverPreviewHeight,
+			downloadUrl,
+			customData,
+			viewerAttrs,
+		} as UploaderFileOptions;
+	}
+
+	/**
 	 * An identifier of substance: a file the server named by number, or a token it answered a chunk with.
 	 * Weighed the same way wherever a file is turned into a value, so that what the form submits and what
 	 * getValue() answers cannot part ways.
@@ -503,6 +871,9 @@ const readConfig = (node: HTMLElement): TaskFileConfig | null => {
 		hiddenFieldName: config.hiddenFieldName,
 		multiple: config.multiple === true,
 		required: config.required === true,
+		readonly: config.readonly === true,
+		testId: Type.isStringFilled(config.testId) ? config.testId : undefined,
+		label: Type.isStringFilled(config.label) ? config.label : undefined,
 		files: Type.isArray(config.files) ? config.files : [],
 	};
 };

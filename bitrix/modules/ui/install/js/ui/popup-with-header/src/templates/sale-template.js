@@ -1,6 +1,6 @@
-import { Cache, Dom, Tag, Type, ajax } from 'main.core';
+import { Cache, Dom, Tag, Type } from 'main.core';
 import { AirButtonStyle, Button, ButtonColor, ButtonState, ButtonTag } from 'ui.buttons';
-import { FeaturePromotersRegistry } from 'ui.info-helper';
+import { FeaturePromotersRegistry, InfoHelper } from 'ui.info-helper';
 import type {
 	ButtonConfig,
 	MoreLinkConfig,
@@ -166,8 +166,11 @@ export class SaleTemplate extends BaseTemplate
 				else if (config.action && config.action === 'activateDemo')
 				{
 					button.setState(ButtonState.WAITING);
-					this.#activateDemo();
+
+					return InfoHelper.activateDemoLicense().finally(() => button.setWaiting(false));
 				}
+
+				return null;
 			},
 		});
 
@@ -191,20 +194,6 @@ export class SaleTemplate extends BaseTemplate
 		this.#setTextStyles(buttonDescription, config);
 
 		return buttonDescription;
-	}
-
-	#activateDemo(): void
-	{
-		ajax.runAction('ui.infoHelper.activateDemoLicense').then((response) => {
-			if (response.data.success === 'Y')
-			{
-				BX.onCustomEvent('BX.UI.InfoHelper:onActivateDemoLicenseSuccess', {
-					result: response,
-				});
-
-				window.location.reload();
-			}
-		});
 	}
 
 	#setTextStyles(element: HTMLElement, config: TextConfig): void

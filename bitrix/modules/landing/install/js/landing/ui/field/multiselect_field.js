@@ -239,6 +239,7 @@
 				id: (this.selector + "_" + random()),
 				bindElement: this.input,
 				autoHide: true,
+				closeByEsc: true,
 				maxHeight: 142,
 				events: {
 					onPopupClose: function()

@@ -16,7 +16,7 @@ jn.define('layout/ui/email-input-box', (require, exports, module) => {
 	const { createTestIdGenerator } = require('utils/test');
 	const { Text5 } = require('ui-system/typography/text');
 
-	const layoutHeight = 285;
+	const layoutHeight = 325;
 
 	class EmailInputBox extends LayoutComponent
 	{

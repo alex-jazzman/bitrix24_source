@@ -8,7 +8,7 @@ jn.define('more-menu/block/company/bitrix-answers', (require, exports, module) =
 	const { BitrixAnswersScreenOpener } = require('more-menu/block/company/bitrix-answers/screen');
 	const { Color, Indent } = require('tokens');
 	const { Card, CardCorner } = require('ui-system/layout/card');
-	const { Text2, Text5 } = require('ui-system/typography/text');
+	const { Text3, Text5 } = require('ui-system/typography/text');
 	const { createTestIdGenerator } = require('utils/test');
 	const { PropTypes } = require('utils/validation');
 
@@ -95,7 +95,7 @@ jn.define('more-menu/block/company/bitrix-answers', (require, exports, module) =
 							paddingRight: TEXT_MASCOT_INSET,
 						},
 					},
-					Text2({
+					Text3({
 						testId: this.getTestId('title'),
 						text: Loc.getMessage('MORE_MENU_COMPANY_BITRIX_ANSWERS_TITLE'),
 						color: Color.base1,

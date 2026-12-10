@@ -208,8 +208,27 @@ input.bx-bizproc-btn.bx-bizproc-btn-medium {
 	color: var(--ui-color-base-70);
 }
 
+.bp-user-processes__title {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--ui-space-inline-2xs2);
+	flex-wrap: wrap;
+}
+
 .bp-user-processes__title-link {
 	font-weight: var(--ui-font-weight-medium);
+}
+
+.bp-user-processes__auto-mark {
+	display: inline-block;
+	padding: 0 var(--ui-space-inset-2xs);
+	border-radius: var(--ui-border-radius-2xs);
+	background: var(--ui-color-accent-soft-blue-3);
+	color: var(--ui-color-accent-soft-element-blue);
+	font-size: var(--ui-font-size-3xs);
+	line-height: var(--ui-font-line-height-lg);
+	font-weight: var(--ui-font-weight-medium);
+	white-space: nowrap;
 }
 
 .bp-user-processes__appointment {
@@ -267,6 +286,30 @@ input.bx-bizproc-btn.bx-bizproc-btn-medium {
 .template-bitrix24:not(.template-air) .bp-user-processes-bizproc-counterpanel {
 	margin: 10px 0;
 	color: #fff;
+}
+
+/* in a slider the panel of counters and the list stand right on top of each other: the surface of a
+   group is short, and the two read as one block without a gap between them */
+.bp-user-processes-bizproc-counterpanel.--group {
+	margin-bottom: var(--ui-space-stack-md);
+}
+
+/* a counter of a group leads nowhere, so it is not offered as something to press */
+.bp-user-processes-bizproc-counterpanel.--group .ui-counter-panel__item {
+	cursor: default;
+}
+
+/* the way back to the offers stands beside the counters: the panel of counters is inline, so the
+   button keeps it company on the same line instead of asking for a surface of its own */
+.bp-user-processes-suggestion-enable {
+	margin-left: var(--ui-space-inline-md);
+	vertical-align: middle;
+}
+
+/* the way back is drawn only for a person who has offers silenced, and a button brings a display of its
+   own - so it is taken off the screen here, where the button is named as well */
+.bp-user-processes-suggestion-enable.--hidden {
+	display: none;
 }
 
 

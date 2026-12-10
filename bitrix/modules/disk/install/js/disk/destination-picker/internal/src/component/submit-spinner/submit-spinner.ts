@@ -1,4 +1,5 @@
 import { Loader } from 'main.loader';
+import { FocusNavigator, InteractivityChecker } from 'ui.a11y';
 import { defineComponent, markRaw } from 'ui.vue3';
 
 import { useSessionStore } from '../../model/session/session';
@@ -42,6 +43,16 @@ export const SubmitSpinner = defineComponent({
 		}));
 		void loader.show();
 		this.loader = loader;
+
+		// The confirm control turns disabled and the tree goes away, so the focus has
+		// nowhere to stay; a focus the person moved elsewhere is left alone.
+		if (
+			FocusNavigator.isFocusLost()
+			|| !InteractivityChecker.isFocusable(document.activeElement as HTMLElement)
+		)
+		{
+			FocusNavigator.focusTarget(this.$refs.area as HTMLElement);
+		}
 	},
 	beforeUnmount(): void
 	{
@@ -53,8 +64,8 @@ export const SubmitSpinner = defineComponent({
 			ref="area"
 			class="disk-destination-picker-submit-spinner"
 			data-testid="disk-move-copy-submit-spinner-area"
+			tabindex="-1"
 			role="status"
-			aria-busy="true"
 			:aria-label="loc(label)"
 		></div>
 	`,

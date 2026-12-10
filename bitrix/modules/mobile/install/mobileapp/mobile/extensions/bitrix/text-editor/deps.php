@@ -28,6 +28,7 @@ return [
 	],
 
 	'bundle' => [
+		'./src/attachment-actions',
 		'src/components/text-input',
 		'src/components/toolbar',
 		'src/components/toolbar-button',

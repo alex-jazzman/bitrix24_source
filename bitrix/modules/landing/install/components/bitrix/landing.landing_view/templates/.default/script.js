@@ -8,6 +8,9 @@
 
 	BX.namespace('BX.Landing.Component.View');
 
+	// the retouch editor of a markup page writes its queue before the publication (landing.markup-editor)
+	var EVENT_BEFORE_PUBLICATION = 'BX.Landing.MarkupEditor:beforePublication';
+
 	/**
 	 * Base component JS.
 	 * @constructor
@@ -480,6 +483,7 @@
 					function()
 					{
 						var landingId = this.id,
+							view = this,
 							popupPublicationContent;
 
 						const errorMsgBlock = this.getErrorMessageBlock();
@@ -605,9 +609,20 @@
 																				BX.addClass(publicationIcon, "--s-cloud");
 																			}
 																			BX.addClass(document.body.querySelector(".landing-popup-publication-content-autopub-icon"), "landing-ui-panel-top-pub-btn-auto");
-																			BX.Landing.Backend.getInstance()
-																				.action('Landing::publication', {
-																					lid: landingId
+																			view.waitForPublicationGuards()
+																				.then((allowed) => {
+																					if (!allowed)
+																					{
+																						// the page is not published: the editor toast tells why
+																						BX.addClass(publicationButton, "landing-ui-panel-top-pub-btn-error");
+
+																						return null;
+																					}
+
+																					return BX.Landing.Backend.getInstance()
+																						.action('Landing::publication', {
+																							lid: landingId
+																						});
 																				})
 																				.then(() => {
 																					BX.removeClass(publicationButton, "landing-ui-panel-top-pub-btn-loader");
@@ -680,6 +695,9 @@
 													target: '_blank',
 													method: 'post',
 													action: this.urls['publicationGlobal']
+												},
+												events: {
+													submit: this.onPublicationSubmit.bind(this)
 												},
 												children: [
 													BX.create('input', {
@@ -760,27 +778,34 @@
 							if (top.window.autoPublicationEnabled)
 							{
 								const backend = BX.Landing.Backend.getInstance();
-								if (this.storeEnabled)
-								{
-									backend
-										.action('Landing::publication', {
-											lid: this.id
-										})
-										.then(() => {
-											return backend
-												.action('Site::publication', {
-													id: this.siteId
-												});
-										})
-									;
-								}
-								else
-								{
-									backend
-										.action('Landing::publication', {
-											lid: this.id
-										});
-								}
+								this.waitForPublicationGuards().then((allowed) => {
+									if (!allowed)
+									{
+										return;
+									}
+
+									if (this.storeEnabled)
+									{
+										backend
+											.action('Landing::publication', {
+												lid: this.id
+											})
+											.then(() => {
+												return backend
+													.action('Site::publication', {
+														id: this.siteId
+													});
+											})
+										;
+									}
+									else
+									{
+										backend
+											.action('Landing::publication', {
+												lid: this.id
+											});
+									}
+								});
 							}
 
 							var previewButton = BX('landing-popup-preview-btn');
@@ -1445,6 +1470,89 @@
 			{
 				return false;
 			}
+		},
+
+		/**
+		 * Checks whether someone waits before the publication.
+		 * @return {boolean}
+		 */
+		hasPublicationGuards: function()
+		{
+			var emitter = BX.Event && BX.Event.EventEmitter;
+			if (
+				!emitter
+				|| typeof emitter.getListeners !== 'function'
+				|| typeof emitter.emitAsync !== 'function'
+			)
+			{
+				return false;
+			}
+
+			return emitter.getListeners(EVENT_BEFORE_PUBLICATION).size > 0;
+		},
+
+		/**
+		 * Waits for the subscribers before the publication: false or a failure of any of them holds it back.
+		 * Without subscribers the publication goes at once.
+		 * @return {Promise<boolean>}
+		 */
+		waitForPublicationGuards: function()
+		{
+			if (!this.hasPublicationGuards())
+			{
+				return Promise.resolve(true);
+			}
+
+			return BX.Event.EventEmitter.emitAsync(EVENT_BEFORE_PUBLICATION)
+				.then(function(results) {
+					return results.indexOf(false) === -1;
+				})
+				.catch(function() {
+					return false;
+				});
+		},
+
+		/**
+		 * Submits the publication form after the subscribers allow it.
+		 * The new tab is opened at the click: a window opened after the wait is taken for a popup and blocked.
+		 * @param {Event} event
+		 */
+		onPublicationSubmit: function(event)
+		{
+			var form = event.currentTarget;
+			if (!this.hasPublicationGuards())
+			{
+				return;
+			}
+
+			event.preventDefault();
+			var targetName = 'landing-publication-' + BX.Text.getRandom(8).toLowerCase();
+			var targetWindow = window.open('', targetName);
+			if (targetWindow)
+			{
+				// the tab goes on to the public site: it gets no access back to the editor
+				targetWindow.opener = null;
+			}
+
+			this.waitForPublicationGuards().then(function(allowed) {
+				if (!allowed)
+				{
+					if (targetWindow && !targetWindow.closed)
+					{
+						targetWindow.close();
+					}
+
+					return;
+				}
+
+				var target = form.getAttribute('target');
+				if (targetWindow && !targetWindow.closed)
+				{
+					form.setAttribute('target', targetName);
+				}
+				form.submit();
+				form.setAttribute('target', target);
+			});
 		},
 
 		/**

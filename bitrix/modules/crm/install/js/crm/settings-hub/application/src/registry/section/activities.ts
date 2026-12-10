@@ -24,6 +24,9 @@ import {
 import {
 	registration as actCalKeepReassignMeetingRegistration,
 } from '../../setting/activities/act-cal-keep-reassign-meeting';
+import {
+	registration as activitylessItemsCounterRegistration,
+} from '../../setting/activities/activityless-items-counter';
 import { type SettingsSectionRegistration } from '../../model/types';
 
 function getMessage(key: string): string
@@ -41,6 +44,7 @@ export const activitiesSection: SettingsSectionRegistration = {
 			title: getMessage('CRM_SETTINGS_HUB_BLOCK_ACTIVITY_TITLE'),
 			icon: 'o-activity',
 			settings: [
+				activitylessItemsCounterRegistration,
 				isCountersUseActivityResponsibleRegistration,
 				activityRemoveEntityBadgesIntervalDaysRegistration,
 				leadActCompletionCfgRegistration,

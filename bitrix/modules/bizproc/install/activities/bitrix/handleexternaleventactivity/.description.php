@@ -42,5 +42,6 @@ $arActivityDescription = (new ActivityDescription(
 	->setGroups([ ActivityGroup::WORKFLOW->value, ActivityGroup::WORKFLOW_STATE->value ])
 	->setColorIndex(ActivityColorIndex::GREY->value)
 	->setIcon(Outline::ACTION_REQUIRED->name)
+	->set('NODE_DESCRIPTION', Loc::getMessage('BPHEEA_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;

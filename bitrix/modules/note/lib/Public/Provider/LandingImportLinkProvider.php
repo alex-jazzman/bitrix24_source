@@ -6,6 +6,7 @@ namespace Bitrix\Note\Public\Provider;
 
 use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
 use Bitrix\Note\Internal\Integration\Landing\PageReader;
+use Bitrix\Note\Internal\Integration\Landing\SiteReader;
 use Bitrix\Note\Internal\Repository\ImportMapRepository;
 use Bitrix\Note\Internal\Service\Import\Source\Landing\LandingId;
 
@@ -27,9 +28,10 @@ use Bitrix\Note\Internal\Service\Import\Source\Landing\LandingId;
  *     from the number would be impossible: one page and one section of a base share it freely.
  *     Both reads are indexed, by SITE_ID and CODE, and happen only on a hit of an old address,
  *     which is a redirect anyway;
- *   - a page that is the INDEX page of a section is the one exception to "a page has a document":
- *     it is converted as the body of that section, so its address resolves through the section
- *     ({@see resolvePageDocumentId}).
+ *   - the INDEX page of a section and the section itself are converted by one of two rules: as the
+ *     body of the section without a main menu, as an article of its own with one. Whichever the
+ *     mapping holds is where both addresses lead, the article first ({@see resolvePageDocumentId},
+ *     {@see resolveFolderDocumentId}).
  * The anchor scheme stays encapsulated here and in LandingId, so what is looked up always
  * matches what the conversion wrote. The landing scope is opened and restored by the reader;
  * the provider mutates nothing.
@@ -42,11 +44,17 @@ class LandingImportLinkProvider
 
 	private ImportMapRepository $mapRepository;
 	private PageReader $pageReader;
+	private SiteReader $siteReader;
 
-	public function __construct(?ImportMapRepository $mapRepository = null, ?PageReader $pageReader = null)
+	public function __construct(
+		?ImportMapRepository $mapRepository = null,
+		?PageReader $pageReader = null,
+		?SiteReader $siteReader = null,
+	)
 	{
 		$this->mapRepository = $mapRepository ?? new ImportMapRepository();
 		$this->pageReader = $pageReader ?? new PageReader();
+		$this->siteReader = $siteReader ?? new SiteReader();
 	}
 
 	/**
@@ -102,37 +110,65 @@ class LandingImportLinkProvider
 			return $documentId;
 		}
 
-		$folderId = $this->pageReader->findFolderIdByCode($siteId, $pageCode);
+		$folder = $this->pageReader->findFolderByCode($siteId, $pageCode);
 
-		return $folderId !== null
-			? $this->mapRepository->findDocumentId(self::SOURCE_TYPE, LandingId::sectionAnchor($folderId))
+		return $folder !== null ? $this->resolveFolderDocumentId($siteId, $folder['ID'], $folder['INDEX_ID']) : null;
+	}
+
+	/**
+	 * The document a converted PAGE lives in. As a rule that is the document of the page itself, but
+	 * the index page of a section of a base without a main menu has none: its content is the body of
+	 * the section document, so the conversion mapped the section and the address of the page has to
+	 * arrive there ({@see \Bitrix\Note\Internal\Service\Import\Source\LandingSource}).
+	 *
+	 * The page is asked for first and the section second. With a main menu the index page is an article
+	 * of its own, and a repeat conversion of a base that gained its menu keeps the mapping of the former
+	 * section as well - the article is the current one. Without a menu the index page has no mapping,
+	 * and the section answers. The extra read costs a query only on a hit of an old address, which is a
+	 * redirect anyway.
+	 */
+	private function resolvePageDocumentId(int $siteId, int $pageId): ?int
+	{
+		$documentId = $this->mapRepository->findDocumentId(self::SOURCE_TYPE, LandingId::pageAnchor($pageId));
+		if ($documentId !== null)
+		{
+			return $documentId;
+		}
+
+		$sectionId = $this->pageReader->findSectionIdByIndexPageId($siteId, $pageId);
+
+		return $sectionId !== null
+			? $this->mapRepository->findDocumentId(self::SOURCE_TYPE, LandingId::sectionAnchor($sectionId))
 			: null
 		;
 	}
 
 	/**
-	 * The document a converted PAGE lives in. As a rule that is the document of the page itself, but
-	 * the index page of a section has none: its content is the body of the section document, so the
-	 * conversion mapped the section and the address of the page has to arrive there
-	 * ({@see \Bitrix\Note\Internal\Service\Import\Source\LandingSource}).
-	 *
-	 * The section is asked for first and the page second, so that a base converted BEFORE this rule
-	 * - where the index page did get a document of its own - still resolves: both mappings name the
-	 * same content, and the section is the current one. The extra read costs a query only on a hit
-	 * of an old address, which is a redirect anyway.
+	 * The document the address of a SECTION leads to. With a main menu there is no section document: the
+	 * address leads to the article of the index page, the way the links of the base do. So the article of
+	 * the index page is asked for first and the section second, for the same reason as in
+	 * {@see resolvePageDocumentId}. The home page is no article - it is the description of the base, and
+	 * without a menu it is not the body of the section either - so it never answers for a section.
 	 */
-	private function resolvePageDocumentId(int $siteId, int $pageId): ?int
+	private function resolveFolderDocumentId(int $siteId, int $folderId, ?int $indexPageId): ?int
 	{
-		$sectionId = $this->pageReader->findSectionIdByIndexPageId($siteId, $pageId);
-		$documentId = $sectionId !== null
-			? $this->mapRepository->findDocumentId(self::SOURCE_TYPE, LandingId::sectionAnchor($sectionId))
+		$documentId = $indexPageId !== null
+			? $this->mapRepository->findDocumentId(self::SOURCE_TYPE, LandingId::pageAnchor($indexPageId))
 			: null
 		;
+		if ($documentId !== null && $indexPageId !== $this->homePageId($siteId))
+		{
+			return $documentId;
+		}
 
-		return $documentId ?? $this->mapRepository->findDocumentId(
-			self::SOURCE_TYPE,
-			LandingId::pageAnchor($pageId),
-		);
+		return $this->mapRepository->findDocumentId(self::SOURCE_TYPE, LandingId::sectionAnchor($folderId));
+	}
+
+	private function homePageId(int $siteId): ?int
+	{
+		$homePageId = (int)($this->siteReader->getSiteById($siteId)['LANDING_ID_INDEX'] ?? 0);
+
+		return $homePageId > 0 ? $homePageId : null;
 	}
 
 	/**
@@ -162,6 +198,9 @@ class LandingImportLinkProvider
 	 * same audience that saw the KB is redirected, while anonymous / no-access
 	 * visitors keep seeing the old page (landing KBs can be public - a blind redirect
 	 * would push them into a note 403).
+	 *
+	 * A deleted base answers "no" for everybody, for the same reason: the old page is a
+	 * better answer than a base that is not there.
 	 */
 	public function currentUserCanView(int $collectionId): bool
 	{

@@ -91,6 +91,7 @@ jn.define('tasks/enum', (require, exports, module) => {
 		DESCRIPTION: 'description',
 		PROJECT: 'project',
 		FLOW: 'flow',
+		EMAIL: 'email',
 		PRIORITY: 'priority',
 		TIME_ESTIMATE: 'timeEstimate',
 		MARK: 'mark',

@@ -290,17 +290,20 @@ export const PrivateAccessAddEmployess = {
 			v-if="items.length"
 			class="access-private-add-employess__selected"
 			data-testid="disk-sharing-members-selected"
+			role="table"
 		>
-			<div class="access-private-head__menu">
+			<div class="access-private-head__menu" role="row">
 				<TextSm
 					tag="p"
 					className="access-private-head__user-title"
+					role="columnheader"
 				>
 					${Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_USERS_NAME')}
 				</TextSm>
 				<TextSm
 					tag="p"
 					className="access-private-head__access-level"
+					role="columnheader"
 				>
 					${Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PRIVATE_ACCESS_LEVEL')}
 				</TextSm>
@@ -308,7 +311,7 @@ export const PrivateAccessAddEmployess = {
 			<div
 				class="access-private-user__users-container"
 				data-testid="disk-sharing-access-private-members"
-				role="list"
+				role="rowgroup"
 			>
 				<PrivateUserItem
 					v-for="item in items"

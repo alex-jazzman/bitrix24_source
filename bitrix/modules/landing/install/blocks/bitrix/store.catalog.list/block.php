@@ -7,21 +7,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 /**
  * @var StoreCatalogListBlock $classBlock
  */
-
-$sectionId = $classBlock->get('SECTION_ID');
-$sectionCode = $classBlock->get('SECTION_CODE');
-$sectionUrl = $classBlock->get('SECTION_URL');
-$detailUrl = $classBlock->get('DETAIL_URL');
-
-// for replace in public mode
-if ($sectionUrl)
-{
-	$sectionUrl = '#system_catalog#SECTION_CODE_PATH#/';
-}
-if ($detailUrl)
-{
-	$detailUrl = '#system_catalogitem/#ELEMENT_CODE#/';
-}
 ?>
 
 <?$APPLICATION->IncludeComponent(
@@ -33,53 +18,49 @@ if ($detailUrl)
 	)
 );?>
 
-<?if ($classBlock->get('SHOW_CART') && $classBlock->get('FIRST_TIME')):?>
-	<?$APPLICATION->IncludeComponent(
-		'bitrix:sale.basket.basket.line',
-		'.default',
-		array(
-			'PATH_TO_BASKET' => '#system_cart',
-			'PATH_TO_PERSONAL' => '#system_personal',
-			'SHOW_PERSONAL_LINK' => 'N',
-			'SHOW_NUM_PRODUCTS' => 'Y',
-			'SHOW_TOTAL_PRICE' => 'Y',
-			'SHOW_PRODUCTS' => 'N',
-			'POSITION_FIXED' => 'Y',
-			'SHOW_AUTHOR' => $classBlock->get('SHOW_PERSONAL_LINK'),
-			'SHOW_REGISTRATION' => 'N',
-			'PATH_TO_REGISTER' => '',
-			'PATH_TO_PROFILE' => '#system_personal',
-			'COMPONENT_TEMPLATE' => '.default',
-			'PATH_TO_ORDER' => '#system_order',
-			'SHOW_EMPTY_VALUES' => 'N',
-			'PATH_TO_AUTHORIZE' => '#system_personal?SECTION=private',
-			'POSITION_HORIZONTAL' => $classBlock->get('CART_POSITION_HORIZONTAL'),
-			'POSITION_VERTICAL' => $classBlock->get('CART_POSITION_VERTICAL'),
-			'HIDE_ON_BASKET_PAGES' => 'Y',
-			'CONTEXT_SITE_ID' => $classBlock->get('SITE_ID')
-		),
-		false
-	);?>
-<?endif;?>
+<?$APPLICATION->IncludeComponent(
+	'bitrix:sale.basket.basket.line',
+	'.default',
+	array(
+		'PATH_TO_BASKET' => '#system_cart',
+		'PATH_TO_PERSONAL' => '#system_personal',
+		'SHOW_PERSONAL_LINK' => 'N',
+		'SHOW_NUM_PRODUCTS' => 'Y',
+		'SHOW_TOTAL_PRICE' => 'Y',
+		'SHOW_PRODUCTS' => 'N',
+		'POSITION_FIXED' => 'Y',
+		'SHOW_AUTHOR' => $classBlock->get('SHOW_PERSONAL_LINK'),
+		'SHOW_REGISTRATION' => 'N',
+		'PATH_TO_REGISTER' => '',
+		'PATH_TO_PROFILE' => '#system_personal',
+		'COMPONENT_TEMPLATE' => '.default',
+		'PATH_TO_ORDER' => '#system_order',
+		'SHOW_EMPTY_VALUES' => 'N',
+		'PATH_TO_AUTHORIZE' => '#system_personal?SECTION=private',
+		'POSITION_HORIZONTAL' => $classBlock->get('CART_POSITION_HORIZONTAL'),
+		'POSITION_VERTICAL' => $classBlock->get('CART_POSITION_VERTICAL'),
+		'HIDE_ON_BASKET_PAGES' => 'Y',
+		'CONTEXT_SITE_ID' => $classBlock->get('SITE_ID')
+	),
+	false
+);?>
 
-<?if ($classBlock->get('DISPLAY_COMPARE') == 'Y' && $classBlock->get('FIRST_TIME')):?>
-	<?$APPLICATION->IncludeComponent(
-		'bitrix:catalog.compare.list',
-		'',
-		array(
-			'IBLOCK_ID' => $classBlock->get('IBLOCK_ID'),
-			'NAME' => 'CATALOG_COMPARE_LIST',
-			'DETAIL_URL' => '#system_catalogitem/#ELEMENT_CODE#/',
-			'COMPARE_URL' => '#system_compare',
-			'ACTION_VARIABLE' => 'compare',
-			'PRODUCT_ID_VARIABLE' => 'id',
-			'POSITION_FIXED' => 'Y',
-			'POSITION' => 'top left',
-			'CONTEXT_SITE_ID' => $classBlock->get('SITE_ID')
-		),
-		false
-	);?>
-<?endif;?>
+<?$APPLICATION->IncludeComponent(
+	'bitrix:catalog.compare.list',
+	'',
+	array(
+		'IBLOCK_ID' => $classBlock->get('IBLOCK_ID'),
+		'NAME' => 'CATALOG_COMPARE_LIST',
+		'DETAIL_URL' => '#system_catalogitem/#ELEMENT_CODE#/',
+		'COMPARE_URL' => '#system_compare',
+		'ACTION_VARIABLE' => 'compare',
+		'PRODUCT_ID_VARIABLE' => 'id',
+		'POSITION_FIXED' => 'Y',
+		'POSITION' => 'top left',
+		'CONTEXT_SITE_ID' => $classBlock->get('SITE_ID')
+	),
+	false
+);?>
 
 <section class="landing-block g-pt-20 g-pb-20">
 	<div class="container">
@@ -92,8 +73,8 @@ if ($detailUrl)
 					array(
 						'IBLOCK_TYPE' => '',
 						'IBLOCK_ID' => $classBlock->get('IBLOCK_ID'),
-						'SECTION_ID' => $sectionId,
-						'SECTION_CODE' => $sectionCode,
+						'SECTION_ID' => '={$classBlock->get("SECTION_ID")}',
+						'SECTION_CODE' => '={$classBlock->get("SECTION_CODE")}',
 						'SECTION_USER_FIELDS' => array(),
 						'ELEMENT_SORT_FIELD' => 'sort',
 						'ELEMENT_SORT_ORDER' => 'desc',
@@ -139,8 +120,8 @@ if ($detailUrl)
 						'MESS_BTN_SUBSCRIBE' => '',
 						'MESS_BTN_DETAIL' => '',
 						'MESS_NOT_AVAILABLE' => '',
-						'SECTION_URL' => $sectionUrl,
-						'DETAIL_URL' => $detailUrl,
+						'SECTION_URL' => '={$classBlock->get("SECTION_URL")}',
+						'DETAIL_URL' => '={$classBlock->get("DETAIL_URL")}',
 						'HIDE_DETAIL_URL' => $classBlock->get('HIDE_DETAIL_URL'),
 						'SECTION_ID_VARIABLE' => 'SECTION_CODE',
 						'AJAX_MODE' => 'N',

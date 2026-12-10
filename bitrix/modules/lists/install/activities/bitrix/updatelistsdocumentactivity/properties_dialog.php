@@ -3,6 +3,62 @@
 /** @var \CBPDocumentService $documentService */
 $elementId = $dialog->getMap()['ElementId'];
 $docType = $dialog->getMap()['DocumentType'];
+$renderDiskFileControl = static function(array $fieldName, $fieldValue): string
+{
+	$values = (
+		is_array($fieldValue) && !CBPHelper::isAssociativeArray($fieldValue)
+			? $fieldValue
+			: [$fieldValue]
+	);
+
+	$selectorValue = '';
+	$fileValues = [];
+	foreach ($values as $value)
+	{
+		if (is_array($value) && isset($value['VALUE']))
+		{
+			$value = $value['VALUE'];
+		}
+
+		if (!is_scalar($value) || (string)$value === '')
+		{
+			continue;
+		}
+
+		$value = (string)$value;
+		if (CBPActivity::isExpression($value) && $selectorValue === '')
+		{
+			$selectorValue = $value;
+		}
+		else
+		{
+			$fileValues[] = $value;
+		}
+	}
+
+	$field = $fieldName['Field'] ?? $fieldName[1] ?? '';
+	$controlId = 'id_' . $field . '_text';
+	$controlName = $field . '_text';
+	$fileInputs = '';
+	foreach ($fileValues as $value)
+	{
+		$fileInputs .= '<input type="hidden" data-role="bp-disk-file-preserved-value"'
+			. ' name="' . htmlspecialcharsbx($field) . '[]"'
+			. ' value="' . htmlspecialcharsbx($value) . '">'
+		;
+	}
+
+	return $fileInputs
+		. '<table cellpadding="0" cellspacing="0" border="0" width="100%" style="margin: 2px 0"><tr>'
+		. '<td valign="top">'
+		. '<textarea rows="1" cols="70" style="width: 100%" id="' . htmlspecialcharsbx($controlId) . '"'
+		. ' name="' . htmlspecialcharsbx($controlName) . '" data-role="bp-disk-file-expression">'
+		. htmlspecialcharsbx($selectorValue) . '</textarea>'
+		. '</td><td valign="top" style="padding-left:4px" width="30">'
+		. CBPHelper::renderControlSelectorButton($controlId, 'int')
+		. '</td></tr></table>'
+	;
+};
 ?>
 <?= $javascriptFunctions ?>
 <tr>
@@ -43,13 +99,23 @@ $docType = $dialog->getMap()['DocumentType'];
 							<?=htmlspecialcharsbx($property["Name"])?>:
 			<?if ($property["Required"]):?></span><?endif;?>
 					</td>
-					<td width="60%" class="adm-detail-content-cell-r"><?=$documentService->GetFieldInputControl(
-							$listsDocumentType,
-							$property,
-							array($dialog->getFormName(), 'fields__'.$fieldKey),
-							$fieldValue,
-							true
-						)?>
+					<td width="60%" class="adm-detail-content-cell-r"><?
+						$fieldName = array($dialog->getFormName(), 'fields__'.$fieldKey);
+						if (($property['Type'] ?? null) === 'S:DiskFile')
+						{
+							echo $renderDiskFileControl($fieldName, $fieldValue);
+						}
+						else
+						{
+							echo $documentService->GetFieldInputControl(
+								$listsDocumentType,
+								$property,
+								$fieldName,
+								$fieldValue,
+								true
+							);
+						}
+					?>
 					</td>
 					<td align="right"><a onclick="BX.remove(BX.findParent(this, {tag: 'tr'})); return false"><?=GetMessage("BPULDA_PD_DELETE")?></a></td>
 				</tr>
@@ -152,6 +218,14 @@ $docType = $dialog->getMap()['DocumentType'];
 		{
 			BX.showWait();
 
+			if (field['Type'] === 'S:DiskFile')
+			{
+				BX.cleanNode(container);
+				container.appendChild(BWFVCRenderDiskFileControl(field, value || ''));
+				BX.closeWait();
+				return;
+			}
+
 			objFieldsULDA.GetFieldInputControl(
 				field,
 				(value || ''),
@@ -169,6 +243,84 @@ $docType = $dialog->getMap()['DocumentType'];
 				},
 				true
 			);
+		};
+
+		var BWFVCRenderDiskFileControl = function(field, value)
+		{
+			var controlId = 'id_' + field['FieldName'] + '_text';
+			var selectorValue = String(value || '');
+			if (!BWFVCIsExpression(selectorValue))
+			{
+				selectorValue = '';
+			}
+
+			var wrapper = document.createElement('div');
+			wrapper.innerHTML = '<table cellpadding="0" cellspacing="0" border="0" width="100%" style="margin: 2px 0"><tr>'
+				+ '<td valign="top"><textarea rows="1" cols="70" style="width: 100%"'
+				+ ' id="' + BX.util.htmlspecialchars(controlId) + '"'
+				+ ' name="' + BX.util.htmlspecialchars(field['FieldName']) + '_text"'
+				+ ' data-role="bp-disk-file-expression">' + BX.util.htmlspecialchars(selectorValue) + '</textarea></td>'
+				+ '<td valign="top" style="padding-left:4px" width="30">'
+				+ '<input type="button" value="..." data-role="bp-selector-button"></td></tr></table>'
+			;
+			BX.bind(
+				wrapper.querySelector('[data-role="bp-selector-button"]'),
+				'click',
+				function()
+				{
+					BPAShowSelector(controlId, 'int');
+				}
+			);
+
+			return wrapper.firstChild;
+		};
+
+		var BWFVCSyncPreservedDiskFiles = function(textarea)
+		{
+			var container = BX.findParent(textarea, {tag: 'td'});
+			if (!container)
+			{
+				return;
+			}
+
+			var disabled = textarea.value !== textarea.defaultValue;
+			var preservedValues = container.querySelectorAll('[data-role="bp-disk-file-preserved-value"]');
+			for (var index = 0; index < preservedValues.length; index++)
+			{
+				preservedValues[index].disabled = disabled;
+			}
+		};
+
+		BX.bind(fieldsContainer, 'change', function(event)
+		{
+			var target = event.target || event.srcElement;
+			if (target && target.getAttribute('data-role') === 'bp-disk-file-expression')
+			{
+				BWFVCSyncPreservedDiskFiles(target);
+			}
+		});
+
+		var form = BX.findParent(fieldsContainer, {tag: 'form'});
+		if (form)
+		{
+			BX.bind(form, 'submit', function()
+			{
+				var controls = fieldsContainer.querySelectorAll('[data-role="bp-disk-file-expression"]');
+				for (var index = 0; index < controls.length; index++)
+				{
+					BWFVCSyncPreservedDiskFiles(controls[index]);
+				}
+			});
+		}
+
+		var BWFVCIsExpression = function(value)
+		{
+			value = String(value).trim();
+
+			return /^=/.test(value)
+				|| /^\{\{[\s\S]*\}\}$/.test(value)
+				|| /^\{=\s*[a-z0-9_]+\s*:\s*[a-z0-9_.]+(\s*>\s*[a-z0-9_:]+(\s*,\s*[a-z0-9_]+)?)?\s*\}$/i.test(value)
+			;
 		};
 
 		var BWFVCAddCondition = function(field, val)

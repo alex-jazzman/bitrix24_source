@@ -5,25 +5,95 @@ declare(strict_types=1);
 namespace Bitrix\Note\Internal\Repository;
 
 use Bitrix\Main\Application;
+use Bitrix\Main\ORM\Fields\ExpressionField;
 use Bitrix\Main\ORM\Query\Query;
 use Bitrix\Main\Repository\Exception\PersistenceException;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Internal\Entity\History\Event;
+use Bitrix\Note\Internal\Entity\History\Source;
+use Bitrix\Note\Internal\Entity\History\SourceType;
 use Bitrix\Note\Internal\Model\EventTable;
+use UnexpectedValueException;
 
 class EventRepository
 {
+	/**
+	 * Every column hydrate() reads: a select missing one of them would silently
+	 * produce an entity with that field emptied.
+	 */
+	private const FEED_ROW_SELECT = [
+		'ID',
+		'SCOPE',
+		'ENTITY_ID',
+		'EVENT_TYPE',
+		'USER_ID',
+		'VERSION_ID',
+		'SOURCE_TYPE',
+		'SOURCE_ID',
+		'RESTORED_FROM_VERSION_ID',
+		'RESTORED_FROM_CREATED_AT',
+		'CREATED_AT',
+	];
+
+	/**
+	 * The newest event of one type of each entity, as listByEntity() with a limit of one reads it for a single
+	 * entity: events of a type written with the current time grow by date and by id together, so the newest
+	 * is the one with the largest id. MAX(ID) per ENTITY_ID is read from IX_NOTE_EVENT_TYPE
+	 * (SCOPE, ENTITY_ID, EVENT_TYPE, ID) alone, then the rows by the primary key. Two queries on purpose:
+	 * MySQL does not turn `ID IN (SELECT MAX(ID) ... GROUP BY)` into a semi-join and scans the whole index
+	 * of the outer table for it (54 ms on 325k events against 0.5 ms for the pair).
+	 *
+	 * @param int[] $entityIds
+	 * @return array<int, array{id: int, createdAt: DateTime}> keyed by entity id
+	 */
+	public function getLatestOfTypeByEntities(string $scope, string $type, array $entityIds): array
+	{
+		$result = [];
+		foreach (array_chunk(self::normalizeIds($entityIds), 300) as $ids)
+		{
+			$latestIds = array_map('intval', array_column(EventTable::query()
+				->registerRuntimeField(new ExpressionField('LAST_EVENT_ID', 'MAX(%s)', ['ID']))
+				->setSelect(['LAST_EVENT_ID'])
+				->where('SCOPE', $scope)
+				->where('EVENT_TYPE', $type)
+				->whereIn('ENTITY_ID', $ids)
+				->setGroup(['ENTITY_ID'])
+				->fetchAll(), 'LAST_EVENT_ID'));
+			if ($latestIds === [])
+			{
+				continue;
+			}
+
+			$rows = EventTable::query()
+				->setSelect(['ID', 'ENTITY_ID', 'CREATED_AT'])
+				->whereIn('ID', $latestIds)
+				->fetchAll()
+			;
+			foreach ($rows as $row)
+			{
+				$result[(int)$row['ENTITY_ID']] = ['id' => (int)$row['ID'], 'createdAt' => $row['CREATED_AT']];
+			}
+		}
+
+		return $result;
+	}
+
 	/**
 	 * @throws PersistenceException
 	 */
 	public function save(Event $event): int
 	{
+		$source = $event->getSource();
 		$result = EventTable::add([
 			'SCOPE' => $event->getScope(),
 			'ENTITY_ID' => $event->getEntityId(),
 			'EVENT_TYPE' => $event->getEventType(),
 			'USER_ID' => $event->getUserId(),
 			'VERSION_ID' => $event->getVersionId(),
+			'SOURCE_TYPE' => $source?->type->value,
+			'SOURCE_ID' => $source?->id,
+			'RESTORED_FROM_VERSION_ID' => $event->getRestoredFromVersionId(),
+			'RESTORED_FROM_CREATED_AT' => $event->getRestoredFromCreatedAt(),
 			'CREATED_AT' => $event->getCreatedAt(),
 		]);
 
@@ -88,7 +158,7 @@ class EventRepository
 		}
 
 		$query = EventTable::query()
-			->setSelect(['ID', 'SCOPE', 'ENTITY_ID', 'EVENT_TYPE', 'USER_ID', 'VERSION_ID', 'CREATED_AT'])
+			->setSelect(self::FEED_ROW_SELECT)
 			->where('SCOPE', $scope)
 			->where('ENTITY_ID', $entityId)
 			->whereIn('EVENT_TYPE', array_values(array_unique($eventTypes)))
@@ -105,8 +175,8 @@ class EventRepository
 					->where('CREATED_AT', '<', $afterCreatedAt)
 					->where(Query::filter()
 						->where('CREATED_AT', $afterCreatedAt)
-						->where('ID', '<', $afterId)
-					)
+						->where('ID', '<', $afterId),
+					),
 				);
 			}
 			else
@@ -183,50 +253,213 @@ class EventRepository
 	}
 
 	/**
-	 * Keyset batch for the notification drainer - strictly
-	 * ID > $lastId, ordered ID ASC, filtered to the notifiable-type allowlist
-	 * IN THE QUERY (not a post-filter in memory). Mirrors listByEntity's keyset
-	 * shape but walks forward instead of backward.
+	 * For each of the given events, the newest event of $type logged before it: its snapshot (null for a
+	 * content change without one, that is a clearing) and its date. An event with nothing of $type logged
+	 * before it is absent from the result.
 	 *
-	 * $createdAfter is an optional lower freshness bound (CREATED_AT >= threshold),
-	 * applied SQL-side: it lets the drainer skip stale/backfilled events (old date,
-	 * new ID) without stranding them behind the cursor — see NotificationDrainAgent.
+	 * One read of the newest $batchSize events of $type before the newest given event answers every given
+	 * event it reaches: on a feed page that is usually all of them, because the changes between the
+	 * page's own events are on the page too. Events the batch does not reach (a page narrowed to other
+	 * types, with long runs of changes between its events) are answered all together: one read of their
+	 * predecessors' ids, each a seek on IX_NOTE_EVENT_TYPE, and one read of those rows. However many gaps
+	 * the page holds, it costs at most three queries.
 	 *
-	 * There is deliberately no upper bound here. Rows too young to be certainly committed are
-	 * recognized by the drainer as it walks the batch (see foldUntilBarrier()), because a row's
-	 * date says where the CURSOR may stop, not what the pass may see: ID and CREATED_AT are not
-	 * monotonic in this table, so filtering a young row out of the query would hand the pass the
-	 * row behind it and carry the cursor over the young one for good.
+	 * "Before" is by ID, not by date: an event backfilled with a past date may get an answer newer than
+	 * itself, so the caller has to compare the dates.
 	 *
-	 * @param string[] $eventTypes
-	 * @return Event[]
+	 * @param int[] $eventIds
+	 * @return array<int, array{versionId: ?int, createdAt: DateTime}> keyed by the given event id
 	 */
-	public function listAfterId(
-		int $lastId,
-		array $eventTypes,
-		int $limit,
-		?DateTime $createdAfter = null,
+	public function getLatestOfTypeBefore(
+		string $scope,
+		int $entityId,
+		string $type,
+		array $eventIds,
+		int $batchSize,
 	): array
 	{
-		if ($limit <= 0 || empty($eventTypes))
+		$normalized = self::normalizeIds($eventIds);
+		if ($entityId <= 0 || $type === '' || $normalized === [])
 		{
 			return [];
 		}
 
-		$query = EventTable::query()
-			->setSelect(['ID', 'SCOPE', 'ENTITY_ID', 'EVENT_TYPE', 'USER_ID', 'VERSION_ID', 'CREATED_AT'])
-			->where('ID', '>', max(0, $lastId))
-			->whereIn('EVENT_TYPE', array_values(array_unique($eventTypes)))
-			->addOrder('ID', 'ASC')
-			->setLimit($limit)
-		;
+		rsort($normalized);
+		$batchSize = max(1, $batchSize);
+		$batch = $this->readLatestOfTypeBefore($scope, $entityId, $type, $normalized[0], $batchSize);
+		$batchReachesFirst = count($batch) < $batchSize;
 
-		if ($createdAfter !== null)
+		$result = [];
+		$unreached = [];
+		$position = 0;
+		foreach ($normalized as $eventId)
 		{
-			$query->where('CREATED_AT', '>=', $createdAfter);
+			while (isset($batch[$position]) && $batch[$position]['id'] >= $eventId)
+			{
+				$position++;
+			}
+
+			if (isset($batch[$position]))
+			{
+				$found = $batch[$position];
+				$result[$eventId] = ['versionId' => $found['versionId'], 'createdAt' => $found['createdAt']];
+			}
+			elseif ($batchReachesFirst)
+			{
+				// The batch holds everything of $type before the newest event: nothing is older than it.
+				break;
+			}
+			else
+			{
+				$unreached[] = $eventId;
+			}
 		}
 
-		return array_map(self::hydrate(...), $query->fetchAll());
+		if ($unreached !== [])
+		{
+			$result += $this->readLatestOfTypeBeforeEach($scope, $entityId, $type, $unreached);
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Events missing from the table get no answer: the predecessor is looked up from the event's own row.
+	 *
+	 * @param int[] $eventIds
+	 * @return array<int, array{versionId: ?int, createdAt: DateTime}> keyed by the given event id
+	 */
+	private function readLatestOfTypeBeforeEach(string $scope, int $entityId, string $type, array $eventIds): array
+	{
+		$sqlHelper = Application::getConnection()->getSqlHelper();
+		// The values are inlined into an ExpressionField template, which goes through sprintf.
+		$literal = static fn(string $value): string => str_replace('%', '%%', $sqlHelper->forSql($value));
+		$predecessorSql = '(SELECT MAX(p.ID) FROM ' . EventTable::getTableName() . ' p'
+			. " WHERE p.SCOPE = '" . $literal($scope) . "'"
+			. ' AND p.ENTITY_ID = ' . $entityId
+			. " AND p.EVENT_TYPE = '" . $literal($type) . "'"
+			. ' AND p.ID < %s)'
+		;
+
+		$predecessorIds = [];
+		$rows = EventTable::query()
+			->registerRuntimeField(new ExpressionField('PREDECESSOR_ID', $predecessorSql, ['ID']))
+			->setSelect(['ID', 'PREDECESSOR_ID'])
+			->whereIn('ID', $eventIds)
+			->fetchAll()
+		;
+		foreach ($rows as $row)
+		{
+			if ($row['PREDECESSOR_ID'] !== null)
+			{
+				$predecessorIds[(int)$row['ID']] = (int)$row['PREDECESSOR_ID'];
+			}
+		}
+
+		if ($predecessorIds === [])
+		{
+			return [];
+		}
+
+		$predecessors = [];
+		foreach ($this->readVersionsOfEvents(array_values(array_unique($predecessorIds))) as $predecessor)
+		{
+			$predecessors[$predecessor['id']] = $predecessor;
+		}
+
+		$result = [];
+		foreach ($predecessorIds as $eventId => $predecessorId)
+		{
+			if (isset($predecessors[$predecessorId]))
+			{
+				$result[$eventId] = [
+					'versionId' => $predecessors[$predecessorId]['versionId'],
+					'createdAt' => $predecessors[$predecessorId]['createdAt'],
+				];
+			}
+		}
+
+		return $result;
+	}
+
+	/**
+	 * @return list<array{id: int, versionId: ?int, createdAt: DateTime}> newest first
+	 */
+	private function readLatestOfTypeBefore(
+		string $scope,
+		int $entityId,
+		string $type,
+		int $beforeId,
+		int $limit,
+	): array
+	{
+		$rows = EventTable::query()
+			->setSelect(['ID', 'VERSION_ID', 'CREATED_AT'])
+			->where('SCOPE', $scope)
+			->where('ENTITY_ID', $entityId)
+			->where('EVENT_TYPE', $type)
+			->where('ID', '<', $beforeId)
+			->addOrder('ID', 'DESC')
+			->setLimit($limit)
+			->fetchAll()
+		;
+
+		return array_map(self::hydrateVersionOfEvent(...), $rows);
+	}
+
+	/**
+	 * @param int[] $ids
+	 * @return list<array{id: int, versionId: ?int, createdAt: DateTime}>
+	 */
+	private function readVersionsOfEvents(array $ids): array
+	{
+		$rows = EventTable::query()
+			->setSelect(['ID', 'VERSION_ID', 'CREATED_AT'])
+			->whereIn('ID', $ids)
+			->fetchAll()
+		;
+
+		return array_map(self::hydrateVersionOfEvent(...), $rows);
+	}
+
+	/**
+	 * @return array{id: int, versionId: ?int, createdAt: DateTime}
+	 */
+	private static function hydrateVersionOfEvent(array $row): array
+	{
+		return [
+			'id' => (int)$row['ID'],
+			'versionId' => $row['VERSION_ID'] === null ? null : (int)$row['VERSION_ID'],
+			'createdAt' => $row['CREATED_AT'] instanceof DateTime
+				? $row['CREATED_AT']
+				: DateTime::createFromUserTime((string)$row['CREATED_AT']),
+		];
+	}
+
+	/**
+	 * Keyset batch for the notification drainer: strictly ID > $lastId, ordered ID ASC, by primary
+	 * key alone. No type or freshness filter on purpose: LIMIT then bounds the rows the database
+	 * reads, and the drainer decides in memory what to deliver, so old and foreign rows are walked
+	 * over once instead of being re-read by every pass (see NotificationDrainAgent::foldUntilBarrier()).
+	 *
+	 * @return Event[]
+	 */
+	public function listAfterIdByPk(int $lastId, int $limit): array
+	{
+		if ($limit <= 0)
+		{
+			return [];
+		}
+
+		$rows = EventTable::query()
+			->setSelect(self::FEED_ROW_SELECT)
+			->where('ID', '>', max(0, $lastId))
+			->addOrder('ID', 'ASC')
+			->setLimit($limit)
+			->fetchAll()
+		;
+
+		return array_map(self::hydrate(...), $rows);
 	}
 
 	/**
@@ -269,7 +502,7 @@ class EventRepository
 	private static function hydrate(array $row): Event
 	{
 		$createdAt = $row['CREATED_AT'] ?? null;
-		if (!($createdAt instanceof DateTime))
+		if (!$createdAt instanceof DateTime)
 		{
 			$createdAt = $createdAt ? DateTime::createFromUserTime((string)$createdAt) : new DateTime();
 		}
@@ -279,10 +512,30 @@ class EventRepository
 			(string)$row['SCOPE'],
 			(int)$row['ENTITY_ID'],
 			(string)$row['EVENT_TYPE'],
-			(int)$row['USER_ID'],
+			isset($row['USER_ID']) ? (int)$row['USER_ID'] : null,
 			isset($row['VERSION_ID']) ? (int)$row['VERSION_ID'] : null,
 			$createdAt,
+			self::hydrateSource($row),
+			isset($row['RESTORED_FROM_VERSION_ID']) ? (int)$row['RESTORED_FROM_VERSION_ID'] : null,
+			($row['RESTORED_FROM_CREATED_AT'] ?? null) instanceof DateTime ? $row['RESTORED_FROM_CREATED_AT'] : null,
 		);
+	}
+
+	private static function hydrateSource(array $row): ?Source
+	{
+		$type = $row['SOURCE_TYPE'] ?? null;
+		$id = isset($row['SOURCE_ID']) ? (int)$row['SOURCE_ID'] : null;
+		if ($type === null && $id === null)
+		{
+			return null;
+		}
+
+		if ($type === null)
+		{
+			throw new UnexpectedValueException('History source identifier is stored without a source type.');
+		}
+
+		return new Source(SourceType::from((string)$type), $id);
 	}
 
 	/**

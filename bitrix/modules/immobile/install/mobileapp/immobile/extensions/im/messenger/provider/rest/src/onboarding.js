@@ -3,7 +3,7 @@
  */
 jn.define('im/messenger/provider/rest/src/onboarding', (require, exports, module) => {
 	const { RestMethod } = require('im/messenger/const');
-	const { runAction } = require('im/messenger/lib/rest');
+	const { runAction, callMethod } = require('im/messenger/lib/rest');
 
 	/**
 	 * @class OnboardingRest
@@ -40,7 +40,7 @@ jn.define('im/messenger/provider/rest/src/onboarding', (require, exports, module
 			}
 
 			return new Promise((resolve, reject) => {
-				BX.rest.callMethod(
+				callMethod(
 					RestMethod.imChatFileGet,
 					{
 						CHAT_ID: chatId,

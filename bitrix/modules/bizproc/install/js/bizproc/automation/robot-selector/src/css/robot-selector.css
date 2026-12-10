@@ -28,10 +28,23 @@
 	height: var(--height);
 	min-width: 125px;
 	padding: 0 25px 0 11px;
-	margin-right: 50px;
+	margin: 0 50px 0 0;
 	box-sizing: border-box;
 	cursor: pointer;
 	transition: .2s;
+	/* the title bar of the catalog sets `font: 18px/57px`, which a button does not inherit on its own */
+	font: inherit;
+	color: inherit;
+	text-align: left;
+	background: none;
+	border: 0;
+	-webkit-appearance: none;
+	appearance: none;
+}
+
+.bizproc-creating-robot__stage-block:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .bizproc-creating-robot__stage-block_color {
@@ -257,6 +270,14 @@
 .bizproc-creating-robot__help-link {
 	margin-left: auto;
 	margin-right: 12px;
+	padding: 0;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	background: none;
+	border: 0;
+	-webkit-appearance: none;
+	appearance: none;
 	border-bottom: 1px dashed rgba(130, 139, 149, .4);
 	font-size: var(--ui-font-size-md, 14px);
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
@@ -268,6 +289,31 @@
 .bizproc-creating-robot__help-link:hover {
 	color: #828b95;
 	border-color: rgba(130, 139, 149, 1);
+}
+
+.bizproc-creating-robot__help-link:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+/* the stub sentence used to carry a link here, so the button keeps flowing inside the text */
+.bizproc-creating-robot__search-feedback-link {
+	display: inline;
+	padding: 0;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	background: none;
+	border: 0;
+	-webkit-appearance: none;
+	appearance: none;
+	color: var(--ui-color-accent-main-link, #0154c8);
+	text-decoration: none;
+}
+
+.bizproc-creating-robot__search-feedback-link:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 @keyframes new-entity-show-animate {

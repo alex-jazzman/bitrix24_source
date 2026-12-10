@@ -801,6 +801,7 @@ this.BX.UI = this.BX.UI || {};
 	const PRECEDING = Node.DOCUMENT_POSITION_PRECEDING | Node.DOCUMENT_POSITION_CONTAINS;
 	const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING | Node.DOCUMENT_POSITION_CONTAINED_BY;
 	const outsideIsolationOwnership = new WeakMap();
+	const frameRecompositions = new WeakMap();
 	class FocusTrap {
 		#id = `focus-trap-${main_core.Text.getRandom()}`;
 		#container;
@@ -1239,6 +1240,36 @@ this.BX.UI = this.BX.UI || {};
 			outsideIsolationOwnership.delete(element);
 			if (!ownership.wasInert) {
 				element.removeAttribute('inert');
+				this.#recompositeFrames(element);
+			}
+		}
+		#recompositeFrames(element) {
+			if (!main_core.Browser.isChrome()) {
+				return;
+			}
+			const frames = element.tagName === 'IFRAME' ? [element] : [...element.querySelectorAll('iframe')];
+			for (const frame of frames) {
+				const recomposition = frameRecompositions.get(frame) ?? {
+					pendingReleases: 0,
+					hadStyleAttribute: frame.hasAttribute('style'),
+					willChange: frame.style.willChange
+				};
+				recomposition.pendingReleases++;
+				frameRecompositions.set(frame, recomposition);
+				main_core.Dom.style(frame, 'willChange', 'transform');
+				requestAnimationFrame(() => {
+					requestAnimationFrame(() => {
+						recomposition.pendingReleases--;
+						if (recomposition.pendingReleases > 0) {
+							return;
+						}
+						frameRecompositions.delete(frame);
+						main_core.Dom.style(frame, 'willChange', recomposition.willChange);
+						if (!recomposition.hadStyleAttribute && frame.getAttribute('style') === '') {
+							frame.removeAttribute('style');
+						}
+					});
+				});
 			}
 		}
 		#getAdjacentElements(containers) {
@@ -1337,8 +1368,8 @@ this.BX.UI = this.BX.UI || {};
 		static #instance = null;
 		#el;
 		#queue = [];
-		#isSpeaking = false;
-		#frameId = null;
+		#currentAnnouncement = null;
+		#insertTimerId = null;
 		#timerId = null;
 		#ready = false;
 		#readyFrameId = null;
@@ -1352,11 +1383,11 @@ this.BX.UI = this.BX.UI || {};
 		static disableDebug() {
 			AccessibilityLogger.disable('live-announcer');
 		}
-		static announce(message, politeness = 'polite') {
+		static announce(message, politeness = 'polite', options) {
 			if (!LiveAnnouncer.#instance) {
 				LiveAnnouncer.#instance = new LiveAnnouncer();
 			}
-			LiveAnnouncer.#instance.announce(message, politeness);
+			LiveAnnouncer.#instance.announce(message, politeness, options);
 		}
 		static destroy() {
 			LiveAnnouncer.#instance?.destroy();
@@ -1391,18 +1422,22 @@ this.BX.UI = this.BX.UI || {};
 				this.#process();
 			});
 		}
-		announce(message, politeness = 'polite') {
+		announce(message, politeness = 'polite', options) {
 			const normalized = this.#normalizeMessage(message);
 			if (!normalized) {
 				return;
 			}
 			AccessibilityLogger.log('live-announcer', `[${politeness}] ${normalized}`);
 			const last = this.#queue[this.#queue.length - 1];
-			if (last && last.message === normalized && last.politeness === politeness) {
+			const shouldSkipDuplicate = options?.preserveDuplicates !== true && last && last.message === normalized && last.politeness === politeness;
+			if (shouldSkipDuplicate) {
 				return;
 			}
 			if (politeness === 'assertive') {
-				this.#clearPendingAnnouncement();
+				const preserveCurrent = options?.preserveDuplicates === true && this.#currentAnnouncement?.message === normalized && this.#currentAnnouncement.politeness === politeness;
+				if (!preserveCurrent) {
+					this.#clearPendingAnnouncement();
+				}
 				this.#queue.unshift({
 					message: normalized,
 					politeness
@@ -1425,14 +1460,14 @@ this.BX.UI = this.BX.UI || {};
 			this.#el.remove();
 		}
 		#process() {
-			if (!this.#ready || this.#isSpeaking || this.#queue.length === 0) {
+			if (!this.#ready || this.#currentAnnouncement !== null || this.#queue.length === 0) {
 				return;
 			}
 			const item = this.#queue.shift();
 			if (!item) {
 				return;
 			}
-			this.#isSpeaking = true;
+			this.#currentAnnouncement = item;
 			const {
 				message,
 				politeness
@@ -1440,24 +1475,53 @@ this.BX.UI = this.BX.UI || {};
 			const delay = this.#getDelay(message);
 			this.#el.setAttribute('aria-live', politeness);
 			this.#el.textContent = '';
-			this.#frameId = requestAnimationFrame(() => {
-				this.#frameId = null;
-				this.#el.textContent = message;
+			this.#insertTimerId = setTimeout(() => {
+				this.#insertTimerId = null;
+				if (!this.#announceNative(message, politeness)) {
+					this.#el.textContent = message;
+				}
 				this.#timerId = setTimeout(() => {
 					this.#timerId = null;
-					this.#isSpeaking = false;
+					this.#currentAnnouncement = null;
 					if (this.#queue.length === 0) {
 						this.#el.textContent = '';
 					}
 					this.#process();
 				}, delay);
-			});
+			}, 100);
+		}
+		#announceNative(message, politeness) {
+			const ownerDocument = this.#el.ownerDocument;
+			try {
+				if (!main_core.Type.isFunction(ownerDocument.ariaNotify) || !this.#isNativeAllowed(ownerDocument)) {
+					return false;
+				}
+				ownerDocument.ariaNotify(message, {
+					priority: politeness === 'assertive' ? 'high' : 'normal'
+				});
+				return true;
+			} catch {
+				return false;
+			}
+		}
+		#isNativeAllowed(ownerDocument) {
+			try {
+				const policy = ownerDocument.permissionsPolicy ?? ownerDocument.featurePolicy;
+				if (main_core.Type.isFunction(policy?.features) && main_core.Type.isFunction(policy?.allowsFeature)) {
+					const features = policy.features();
+					if (main_core.Type.isArray(features) && features.includes('aria-notify')) {
+						return policy.allowsFeature('aria-notify') !== false;
+					}
+				}
+			} catch {
+			}
+			return true;
 		}
 		#clearPendingAnnouncement() {
-			this.#isSpeaking = false;
-			if (this.#frameId !== null) {
-				cancelAnimationFrame(this.#frameId);
-				this.#frameId = null;
+			this.#currentAnnouncement = null;
+			if (this.#insertTimerId !== null) {
+				clearTimeout(this.#insertTimerId);
+				this.#insertTimerId = null;
 			}
 			if (this.#timerId !== null) {
 				clearTimeout(this.#timerId);

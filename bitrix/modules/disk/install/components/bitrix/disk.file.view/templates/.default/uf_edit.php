@@ -20,13 +20,14 @@ CJSCore::Init([
 	'core',
 	'ui.buttons',
 	'ui.design-tokens',
+	'ui.design-tokens.air',
 ]);
 
 Loc::loadMessages(__DIR__ . '/template.php');
 
 $APPLICATION->setTitle(Loc::getMessage('DISK_FILE_VIEW_FILE_TITLE_USERFIELDS', ['#NAME#' => $arResult['FILE']['NAME'],]));
 ?>
-<div id="bx-disk-file-uf-errors" class="errortext" style="color: red; padding-bottom: 10px;"></div>
+<div id="bx-disk-file-uf-errors" class="errortext disk-file-uf-edit__errors"></div>
 <form action="<?php echo POST_FORM_ACTION_URI ?>" method="post" name="file-edit-form" id="file-edit-form" enctype="multipart/form-data">
 <?php echo bitrix_sessid_post() ?>
 	<input type="hidden" name="fileId" value="<?= $arResult['FILE']['ID'] ?>">
@@ -34,7 +35,9 @@ $APPLICATION->setTitle(Loc::getMessage('DISK_FILE_VIEW_FILE_TITLE_USERFIELDS', [
 	<tbody>
 		<? foreach($arResult["USER_FIELDS"] as $arUserField) {?>
 		<tr>
-			<td class="bx-disk-filepage-fileinfo-param"><?php echo htmlspecialcharsbx($arUserField["EDIT_FORM_LABEL"])?>:</td>
+			<td class="bx-disk-filepage-fileinfo-param">
+				<?php echo htmlspecialcharsbx($arUserField["EDIT_FORM_LABEL"])?><?php if ($arUserField['MANDATORY'] === 'Y'): ?><span class="disk-file-uf-edit__required">*</span><?php endif ?>:
+			</td>
 			<td class="bx-disk-filepage-fileinfo-value">
 				<?
 					$APPLICATION->IncludeComponent(
@@ -77,27 +80,28 @@ $APPLICATION->setTitle(Loc::getMessage('DISK_FILE_VIEW_FILE_TITLE_USERFIELDS', [
 				method : "POST",
 				onsuccess: BX.delegate(function (response){
 
-					if (!response) {
-						BX.removeClass(BX('bx-disk-submit-uf-file-edit-form'), 'clock');
-						return;
-					}
-					if(response.status === 'error')
+					if (!response || response.status !== 'success')
 					{
 						BX.removeClass(BX('bx-disk-submit-uf-file-edit-form'), 'clock');
+						BX('bx-disk-submit-uf-file-discard-form').style.opacity = '1';
 
-						var msg = [];
-						for(var i in response.errors)
+						var msg = [<?= \Bitrix\Main\Web\Json::encode(Loc::getMessage('DISK_FILE_VIEW_ACTION_DENIED')) ?>];
+						if (response && response.status === 'error' && response.errors)
 						{
-							if(!response.errors.hasOwnProperty(i))
-								continue;
-							msg.push(response.errors[i].message);
+							msg = [];
+							for(var i in response.errors)
+							{
+								if(!response.errors.hasOwnProperty(i))
+									continue;
+								msg.push(response.errors[i].message);
+							}
 						}
 						BX.adjust(BX('bx-disk-file-uf-errors'), {
-							html: msg.join('<br/>')
+							html: msg.map(BX.Text.encode).join('<br/>')
 						});
 						BX.scrollToNode(BX('bx-disk-file-uf-errors'));
 					}
-					if(response.status === 'success')
+					if(response && response.status === 'success')
 					{
 						var sliderByWindow = BX.SidePanel.Instance.getSliderByWindow(window);
 						if (sliderByWindow)
@@ -133,4 +137,3 @@ $APPLICATION->setTitle(Loc::getMessage('DISK_FILE_VIEW_FILE_TITLE_USERFIELDS', [
 		BX.bind(BX('file-edit-form'), 'submit', submitForm);
 	});
 </script>
-

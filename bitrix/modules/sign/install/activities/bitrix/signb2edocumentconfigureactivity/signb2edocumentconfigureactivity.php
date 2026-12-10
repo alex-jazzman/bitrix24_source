@@ -248,12 +248,22 @@ class CBPSignB2EDocumentConfigureActivity extends BaseActivity implements IBPCon
 	}
 
 	/**
-	 * Only gates the activity catalog: the platform never calls it on execution.
+	 * Only gates the activity catalog for the current user: the platform never calls it on execution.
 	 * The chain flag already covers B2E availability and the regional robot publicity.
 	 */
 	public static function isAvailable(): bool
 	{
 		return static::checkModules() && Sign\Config\Feature::instance()->isB2eBizprocChainEnabled();
+	}
+
+	protected function isExecutionAvailable(): bool
+	{
+		return
+			static::checkModules()
+			&& Sign\Config\Feature::instance()->isB2eBizprocChainEnabled(
+				userId: (int)$this->getTemplateUserId(),
+			)
+		;
 	}
 
 	/**
@@ -282,7 +292,7 @@ class CBPSignB2EDocumentConfigureActivity extends BaseActivity implements IBPCon
 		$errors = parent::checkProperties();
 
 		// isAvailable() is not consulted on execution, so a saved robot is stopped here
-		if (!static::isAvailable())
+		if (!$this->isExecutionAvailable())
 		{
 			$errors->setError(self::makeError(self::ERROR_UNAVAILABLE));
 		}
@@ -1775,6 +1785,17 @@ class CBPSignB2EDocumentConfigureActivity extends BaseActivity implements IBPCon
 		{
 			return (new Main\Result())->addError(self::makeError(self::ERROR_MEMBERS_WITHOUT_COMPANY));
 		}
+
+		$partyPlanResult = Container::instance()
+			->getCompanyInitiatedPartyPlanService()
+			->plan($document, $composition)
+		;
+		if (!$partyPlanResult->isSuccess())
+		{
+			return $partyPlanResult;
+		}
+
+		$composition = $partyPlanResult->members;
 
 		$representativeToApply = $representativeId ?? (int)$document->representativeId;
 		if (

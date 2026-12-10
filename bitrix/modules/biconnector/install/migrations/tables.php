@@ -165,7 +165,7 @@ $migration->table('b_biconnector_role_relation')->create(function (\Bitrix\Main\
 $migration->table('b_biconnector_permission')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
 	$table->addColumn()->int('ID')->unsigned()->notNull()->autoincrement();
 	$table->addColumn()->int('ROLE_ID')->unsigned()->notNull();
-	$table->addColumn()->varchar('PERMISSION_ID', 32)->notNull()->default('0');
+	$table->addColumn()->varchar('PERMISSION_ID', 255)->notNull()->default('0');
 	$table->addColumn()->int('VALUE')->notNull()->default('0');
 	$table->addPrimaryKey('ID');
 	$table->addIndex('ROLE_ID', ['ROLE_ID']);
@@ -409,6 +409,19 @@ $migration->table('b_biconnector_table_group_binding')->create(function (\Bitrix
 	$table->addIndex('IX_BICONNECTOR_TABLE_GROUP_BINDING_TABLE_CODE', ['TABLE_CODE']);
 });
 
+$migration->table('b_biconnector_superset_operation_intent')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$table->addColumn()->varchar('OPERATION_ID', 64)->notNull();
+	$table->addColumn()->varchar('OPERATION', 32)->notNull();
+	$table->addColumn()->int('SERVER_ID');
+	$table->addColumn()->varchar('GENERATION', 32);
+	$table->addColumn()->varchar('PARAMS_HASH', 64);
+	$table->addColumn()->datetime('DATE_CREATE')->notNull();
+	$table->addColumn()->datetime('DATE_EXPIRE')->notNull();
+	$table->addUniqueIndex('UX_BICONNECTOR_SUPERSET_OPERATION_INTENT_OPERATION_ID', ['OPERATION_ID']);
+	$table->addIndex('IX_BICONNECTOR_SUPERSET_OPERATION_INTENT_EXPIRE', ['DATE_EXPIRE']);
+});
+
 $migration->table('b_biconnector_rest_sqllab_rate')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
 	$table->addId();
 	$table->addColumn()->varchar('DIMENSION_KEY', 128)->notNull();
@@ -417,4 +430,18 @@ $migration->table('b_biconnector_rest_sqllab_rate')->create(function (\Bitrix\Ma
 	$table->addColumn()->datetime('UPDATED_AT')->notNull();
 	$table->addUniqueIndex('UX_BICONNECTOR_REST_SQLLAB_RATE_DIMENSION', ['DIMENSION_KEY']);
 	$table->addIndex('IX_BICONNECTOR_REST_SQLLAB_RATE_UPDATED', ['UPDATED_AT']);
+});
+
+$migration->table('b_biconnector_rls_rule')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$table->addColumn()->varchar('TABLE_CODE', 250)->notNull();
+	$table->addColumn()->varchar('FIELD_NAME', 512)->notNull();
+	$table->addColumn()->text('VALUE_DATA')->notNull();
+	$table->addColumn()->text('DESCRIPTION');
+	$table->addColumn()->int('CREATED_BY_ID');
+	$table->addColumn()->int('UPDATED_BY_ID');
+	$table->addColumn()->datetime('DATE_CREATE')->notNull();
+	$table->addColumn()->datetime('DATE_MODIFY')->notNull();
+	$table->addIndex('IX_BICONNECTOR_RLS_RULE_TABLE', ['TABLE_CODE']);
+	$table->addIndex('IX_BICONNECTOR_RLS_RULE_AUTHOR', ['CREATED_BY_ID']);
 });

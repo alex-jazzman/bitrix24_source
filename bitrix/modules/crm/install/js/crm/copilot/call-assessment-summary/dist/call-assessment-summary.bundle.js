@@ -170,8 +170,9 @@ this.BX.Crm = this.BX.Crm || {};
 				}
 				this.situations[code].threshold = Math.min(bounds.max, Math.max(bounds.min, parsed));
 			},
-			thresholdParts(messageCode) {
-				const [before = '', after = ''] = this.loc(messageCode).split('#INPUT#');
+			thresholdParts(messageCode, count) {
+				const message = main_core.Loc.getMessagePlural(messageCode, count) ?? '';
+				const [before = '', after = ''] = message.split('#INPUT#');
 				return {
 					before: before.trim(),
 					after: after.trim()
@@ -318,7 +319,7 @@ this.BX.Crm = this.BX.Crm || {};
 							<HeadlineXs accent class="crm-summary__situation-title">{{ loc(item.titleCode) }}</HeadlineXs>
 							<TextXs class="crm-summary__situation-description">{{ loc(item.descriptionCode) }}</TextXs>
 							<div v-if="hasThresholdInUi(item.code) && item.thresholdCode" class="crm-summary__threshold-row">
-								<TextXs class="crm-summary__threshold-text">{{ thresholdParts(item.thresholdCode).before }}</TextXs>
+								<TextXs class="crm-summary__threshold-text">{{ thresholdParts(item.thresholdCode, situations[item.code].threshold).before }}</TextXs>
 								<BInput
 									:size="InputSize.Sm"
 									center
@@ -326,7 +327,7 @@ this.BX.Crm = this.BX.Crm || {};
 									:model-value="String(situations[item.code].threshold)"
 									@update:modelValue="(value) => handleThresholdInput(item.code, value)"
 								/>
-								<TextXs class="crm-summary__threshold-text">{{ thresholdParts(item.thresholdCode).after }}</TextXs>
+								<TextXs class="crm-summary__threshold-text">{{ thresholdParts(item.thresholdCode, situations[item.code].threshold).after }}</TextXs>
 							</div>
 						</div>
 					</div>

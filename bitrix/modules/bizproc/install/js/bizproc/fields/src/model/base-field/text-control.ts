@@ -31,7 +31,11 @@ export type TextControlParams = TextControlOptions & {
 	placeholder: string,
 	readOnly: boolean,
 	selectable: boolean,
-	insertButton: HTMLElement | null,
+	/**
+	 * The buttons of the row, asked for with the value node once it exists: they are built by the
+	 * field, which alone knows what stands behind each of them, and they fill in this very control.
+	 */
+	insertButtons: (target: HTMLElement) => HTMLElement[],
 };
 
 /**
@@ -86,10 +90,7 @@ export function buildTextControl(params: TextControlParams): TextControl
 		}
 	});
 
-	if (!Type.isNull(params.insertButton))
-	{
-		Dom.append(params.insertButton, root);
-	}
+	params.insertButtons(valueNode).forEach((button) => Dom.append(button, root));
 
 	return {root, control, valueNode};
 }

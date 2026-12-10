@@ -13,6 +13,7 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/perfmon/prolog.php';
 IncludeModuleLangFile(__FILE__);
 
 $RIGHT = CMain::GetGroupRight('perfmon');
+/** @var \Bitrix\Main\DB\Connection $connection */
 $connection = \Bitrix\Main\Application::getConnection();
 if ($RIGHT === 'D' || $connection->getType() !== 'mysql')
 {
@@ -86,7 +87,6 @@ if ($lAdmin->GroupAction())
 									if (
 										$arRes['type'] === 'ALL'
 										&& $arRes['key'] == ''
-										&& is_object($q)
 										&& ($i > 1 || $q->has_where($arRes['table']))
 									)
 									{
@@ -124,7 +124,7 @@ if ($lAdmin->GroupAction())
 								{
 									if (
 										CPerfQueryStat::GatherExpressStat($table, $columns, $q)
-										&& !CPerfQueryStat::IsSelective($table, $columns, $q)
+										&& !CPerfQueryStat::IsSelective($table, $columns)
 									)
 									{
 										CPerfQueryStat::Ban($table, $columns);

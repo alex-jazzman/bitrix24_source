@@ -268,7 +268,6 @@ export class ReconnectQrView extends BaseView
 	afterShow(option: Object): void
 	{
 		Analytics.sendEvent(Analytics.SHOW_RECONNECT_DEVICE);
-		BX.userOptions.save('intranet', 'push_otp_device_lost', null, 'N');
 
 		if (this.#isMobile)
 		{

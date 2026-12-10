@@ -1,53 +1,129 @@
-import { Extension, Type } from 'main.core';
+import { Loc, Text } from 'main.core';
+import { LiveAnnouncer } from 'ui.a11y';
+import { toConnectionStatus } from 'biconnector.ai-agent-connection-status';
 
 import { PopupView, type PopupViewState } from './component/popup/popup';
 import { Surface } from './component/surface/surface';
 import {
 	PopupState,
-	type AgentOperationCatalog,
 	type ConnectionSnapshot,
 	type ConnectionTransport,
 	type RefusalDisplay,
+	RefusalTextSource,
 } from './const/connection';
 import { Connection } from './feature/connection/connection';
+import { connectionService } from './infrastructure/service/connection/connection';
+
+// What the host of the action shows of the connection next to it.
+export type AgentConnectionStatus = {
+	connected: boolean,
+	expiresAt: string | null,
+};
 
 export type AiAgentConnectionParams = {
 	anchor: HTMLElement,
-	// The catalogue of the operations. The extension reads it from its own settings, and a caller hands one
-	// in only where those settings cannot be read - a test.
-	operations?: AgentOperationCatalog | null,
 	transport?: ConnectionTransport | null,
+	// The popup learned the status of the connection anew: read at the opening, issued, reissued.
+	onStatusChange?: ((status: AgentConnectionStatus) => void) | null,
 };
 
-const EXTENSION_NAME = 'biconnector.ai-agent-connection';
+// States that settle the status of the connection. The waiting states, the refusals and the unknown result
+// say nothing certain of it, so the host keeps what it was told last.
+const CONNECTED_STATES: ReadonlySet<PopupState> = new Set([
+	PopupState.CommandIssued,
+	PopupState.ConnectionExists,
+	PopupState.ActiveConnection,
+]);
 
-// The server builds the catalogue while it serves this extension, and the header of the report asks for the
-// extension at the press of the action: the page of the report carries neither the catalogue nor the cost of
-// building it. The records come from the same provider as before, so the contract of the catalogue stands.
-const readOperations = (): AgentOperationCatalog => {
-	const operations: unknown = Extension.getSettings(EXTENSION_NAME).get('operations');
+const STATUS_STATES: ReadonlySet<PopupState> = new Set([...CONNECTED_STATES, PopupState.OperationsBeforeIssue]);
 
-	return Type.isPlainObject(operations) ? operations as AgentOperationCatalog : {};
+const NOT_CONNECTED: AgentConnectionStatus = Object.freeze({ connected: false, expiresAt: null });
+
+// What a screen reader hears of a state. The waiting states share one phrase, and the refusals are told by
+// their own text, so neither has a key here.
+const STATE_ANNOUNCEMENT_KEY: Readonly<Partial<Record<PopupState, string>>> = Object.freeze({
+	[PopupState.AwaitState]: 'BICONNECTOR_AGENT_CONNECTION_STATE_LOADING_ARIA',
+	[PopupState.AwaitIssue]: 'BICONNECTOR_AGENT_CONNECTION_STATE_LOADING_ARIA',
+	[PopupState.AwaitReissue]: 'BICONNECTOR_AGENT_CONNECTION_STATE_LOADING_ARIA',
+	[PopupState.OperationsBeforeIssue]: 'BICONNECTOR_AGENT_CONNECTION_STATE_OPERATIONS_ARIA',
+	[PopupState.CommandIssued]: 'BICONNECTOR_AGENT_CONNECTION_STATE_COMMAND_ISSUED_ARIA',
+	[PopupState.ConnectionExists]: 'BICONNECTOR_AGENT_CONNECTION_STATE_CONNECTED_ARIA',
+	[PopupState.ActiveConnection]: 'BICONNECTOR_AGENT_CONNECTION_STATE_CONNECTED_ARIA',
+	[PopupState.UnknownResult]: 'BICONNECTOR_AGENT_CONNECTION_UNKNOWN_RESULT_ACCESS',
+});
+
+const REFUSAL_FALLBACK_KEY = 'BICONNECTOR_AGENT_CONNECTION_ERROR';
+
+// The server text of a refusal arrives encoded for the markup, and the announcement is plain text.
+const getAnnouncement = (view: PopupViewState): string => {
+	const key = STATE_ANNOUNCEMENT_KEY[view.state];
+	if (key !== undefined)
+	{
+		return Loc.getMessage(key) ?? '';
+	}
+
+	const text = 'refusal' in view ? view.refusal?.text ?? null : null;
+	if (text === null)
+	{
+		return Loc.getMessage(REFUSAL_FALLBACK_KEY) ?? '';
+	}
+
+	return text.source === RefusalTextSource.Server ? Text.decode(text.value) : text.value;
 };
 
 /**
- * The facade of the extension: it joins the scenarios, the view and the surface and holds no state of its
- * own. The state of the popup and the secret belong to the scenarios, the markup to the view, the placement
- * and the ban on closing to the surface; the facade only carries the changes of the one to the others.
+ * The facade of the extension: it joins the scenarios, the view and the surface and holds no state of the
+ * popup. The state of the popup and the secret belong to the scenarios, the markup to the view, the placement
+ * and the ban on closing to the surface; the facade only carries the changes of the one to the others and
+ * remembers the last status it reported to the host.
  */
 export class AiAgentConnection
 {
 	#anchor: HTMLElement;
-	#operations: AgentOperationCatalog;
+	#transport: ConnectionTransport;
 	#connection: Connection | null;
 	#view: PopupView | null = null;
 	#surface: Surface | null = null;
+	#onStatusChange: ((status: AgentConnectionStatus) => void) | null;
+	#lastStatus: AgentConnectionStatus | null = null;
+	#announcedState: PopupState | null = null;
 
 	constructor(params: AiAgentConnectionParams)
 	{
 		this.#anchor = params.anchor;
-		this.#operations = params.operations ?? readOperations();
-		this.#connection = new Connection(params.transport ?? null, this.#handleStateChange);
+		this.#transport = params.transport ?? connectionService;
+		this.#onStatusChange = params.onStatusChange ?? null;
+		this.#connection = new Connection(this.#transport, this.#handleStateChange);
+	}
+
+	// The status for the host without the popup: the same reading the opening makes, and nothing of it reaches
+	// the state of the popup. A refusal of the reading tells nothing of a connection, so none is claimed.
+	async readStatus(): Promise<AgentConnectionStatus>
+	{
+		try
+		{
+			return this.#rememberStatus(toConnectionStatus(await this.#transport.getState()));
+		}
+		catch
+		{
+			return this.#rememberStatus(NOT_CONNECTED);
+		}
+	}
+
+	// What the host was handed last, by either route: the reporting of the popup compares against it.
+	#rememberStatus(status: AgentConnectionStatus): AgentConnectionStatus
+	{
+		this.#lastStatus = { ...status };
+
+		return { ...status };
+	}
+
+	// The host redraws its action and hands the new node in, the popup on the screen included: the bubble
+	// follows the new node and the focus returns to it at the closing.
+	setAnchor(anchor: HTMLElement): void
+	{
+		this.#anchor = anchor;
+		this.#surface?.setAnchor(anchor);
 	}
 
 	// The state is reread at every opening, and the rereading is a scenario: the popup goes up first so that
@@ -98,6 +174,7 @@ export class AiAgentConnection
 		if (this.#surface?.isShown() !== true)
 		{
 			view.clear();
+			this.#announcedState = null;
 
 			return;
 		}
@@ -111,13 +188,56 @@ export class AiAgentConnection
 		);
 		if (viewState !== null)
 		{
-			view.setState(viewState);
+			this.#paint(view, this.#surface, viewState);
 		}
 
 		// The ban on closing follows the unfinished changing request, and the surface reads no sign of the
 		// scenario itself (AC-012).
 		this.#surface.setClosable(state !== PopupState.AwaitIssue && state !== PopupState.AwaitReissue);
+
+		this.#reportStatus(state, connection.getSnapshot());
 	};
+
+	// The host hears of a change and not of every repainting: the same status twice is reported once.
+	#reportStatus(state: PopupState, snapshot: ConnectionSnapshot): void
+	{
+		if (this.#onStatusChange === null || !STATUS_STATES.has(state))
+		{
+			return;
+		}
+
+		const connected = CONNECTED_STATES.has(state);
+		const status: AgentConnectionStatus = { connected, expiresAt: connected ? snapshot.expiresAt : null };
+		if (this.#lastStatus?.connected === status.connected && this.#lastStatus.expiresAt === status.expiresAt)
+		{
+			return;
+		}
+
+		this.#lastStatus = status;
+		this.#onStatusChange({ ...status });
+	}
+
+	// The redraw destroys the node in focus. The focus is brought back into the bubble when it stood there or
+	// fell onto the body; a focus that left the popup - into the frame of the report and the like - stays.
+	#paint(view: PopupView, surface: Surface, viewState: PopupViewState): void
+	{
+		const bubble = view.getBubble();
+		const wasInside = bubble.contains(document.activeElement);
+
+		view.setState(viewState);
+
+		const activeElement = document.activeElement;
+		if (wasInside || activeElement === null || activeElement === document.body)
+		{
+			surface.focusContent();
+		}
+
+		if (viewState.state !== this.#announcedState)
+		{
+			this.#announcedState = viewState.state;
+			LiveAnnouncer.announce(getAnnouncement(viewState));
+		}
+	}
 
 	// Every state of the model gets its payload here; where the payload the state needs is missing, nothing
 	// is painted and the popup keeps what it already shows.
@@ -135,12 +255,17 @@ export class AiAgentConnection
 
 			case PopupState.OperationsBeforeIssue:
 			case PopupState.AwaitIssue:
-				return { state, operations: this.#operations };
+				return { state };
 
 			case PopupState.CommandIssued:
 				return snapshot.command === null
 					? null
-					: { state, command: snapshot.command, expiresAt: snapshot.expiresAt }
+					: {
+						state,
+						command: snapshot.command,
+						expiresAt: snapshot.expiresAt,
+						reissued: this.#connection?.isReissued() === true,
+					}
 				;
 
 			case PopupState.ConnectionExists:

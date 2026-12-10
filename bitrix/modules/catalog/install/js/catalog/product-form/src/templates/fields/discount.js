@@ -23,6 +23,7 @@ Vue.component(config.templateFieldDiscount,
 	{
 		return {
 			isFocused: false,
+			isMenuOpened: false,
 			isPointerFocus: false,
 			hasInputChanges: false,
 			inputValue: '',
@@ -35,6 +36,7 @@ Vue.component(config.templateFieldDiscount,
 	},
 	beforeDestroy()
 	{
+		this.popupMenu?.destroy();
 		this.clearPublishTimer();
 	},
 	mounted()
@@ -175,7 +177,7 @@ Vue.component(config.templateFieldDiscount,
 				: Text.toNumber(this.discount)
 			;
 		},
-		showPopupMenu(target)
+		showPopupMenu(target, isKeyboard = false)
 		{
 			if (!this.editable || !Type.isArray(this.options.allowedDiscountTypes))
 			{
@@ -201,11 +203,34 @@ Vue.component(config.templateFieldDiscount,
 				})
 			}
 
+			const selectedIndex = menuItems.findIndex(
+				(item) => item.type === Text.toNumber(this.discountType),
+			);
+
 			if (menuItems.length > 0)
 			{
+				this.popupMenu?.destroy();
 				this.popupMenu = new Menu({
 					bindElement: target,
-					items: menuItems
+					items: menuItems,
+					// Destroy the menu after it closes, otherwise every opening leaves its DOM nodes behind.
+					cacheable: false,
+					// Menu navigation moves focus into the menu only when it has a focus trap,
+					// which is disabled by default unless the dialog focus trap setting is on.
+					focusTrap: isKeyboard ? { initialFocus: 'container' } : undefined,
+					events: {
+						onShow: () => {
+							this.isMenuOpened = true;
+							if (isKeyboard)
+							{
+								// The menu focuses its first item; move focus to the current value.
+								this.popupMenu?.getMenuItems()[selectedIndex]?.focus(true);
+							}
+						},
+						onClose: () => {
+							this.isMenuOpened = false;
+						},
+					},
 				});
 
 				this.popupMenu.show();
@@ -213,6 +238,10 @@ Vue.component(config.templateFieldDiscount,
 		},
 	},
 	computed: {
+		isTypeSelectable(): boolean
+		{
+			return this.editable && Type.isArrayFilled(this.options?.allowedDiscountTypes);
+		},
 		getDiscountInputValue()
 		{
 			if (this.isFocused)
@@ -246,6 +275,17 @@ Vue.component(config.templateFieldDiscount,
 		getDiscountSymbol()
 		{
 			return Text.toNumber(this.discountType) === DiscountType.PERCENTAGE ? '%' : this.currencySymbol;
+		},
+		typeAriaLabel(): ?string
+		{
+			if (!this.isTypeSelectable)
+			{
+				return null;
+			}
+
+			return Loc.getMessage('CATALOG_FORM_DISCOUNT_TYPE_ARIA', {
+				'#VALUE#': Text.decode(this.getDiscountSymbol),
+			});
 		},
 		wrapperClasses()
 		{
@@ -287,7 +327,13 @@ Vue.component(config.templateFieldDiscount,
 				:data-value="getDiscountInputValue"
 			/>
 			<div class="catalog-pf-product-input-info catalog-pf-product-input-info--action"
-				@click="showPopupMenu">
+				:role="isTypeSelectable ? 'button' : null"
+				:tabindex="isTypeSelectable ? 0 : null"
+				:aria-label="typeAriaLabel"
+				:aria-haspopup="isTypeSelectable ? 'menu' : null"
+				:aria-expanded="isTypeSelectable ? String(isMenuOpened) : null"
+				@click="showPopupMenu"
+				@keydown.enter.space.down.prevent="showPopupMenu($event.currentTarget, true)">
 				<span v-html="getDiscountSymbol"></span>
 			</div>
 		</div>

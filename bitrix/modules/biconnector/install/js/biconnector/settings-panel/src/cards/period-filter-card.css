@@ -11,7 +11,7 @@
 	width: 100%;
 	height: 34px;
 	padding: 0 32px 0 var(--ui-space-inset-sm);
-	border: 1px solid var(--ui-color-base-6, #dfe0e3);
+	border: 1px solid var(--ui-color-base-3);
 	border-radius: var(--ui-border-radius-sm);
 	background: var(--ui-color-bg-content-primary);
 	font-size: var(--ui-font-size-md);
@@ -27,6 +27,11 @@
 	border-color: var(--ui-color-accent-main-primary);
 }
 
+.biconnector-settings-period__select:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
 .biconnector-settings-period__select-text {
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -34,7 +39,8 @@
 }
 
 .biconnector-settings-period__menu-item.--selected .menu-popup-item-text {
-	color: var(--ui-color-accent-main-primary);
+	color: var(--ui-color-accent-main-link);
+	font-weight: var(--ui-font-weight-semi-bold);
 }
 
 .biconnector-settings-period__select-arrow {
@@ -45,7 +51,7 @@
 	width: 20px;
 	height: 20px;
 	--ui-icon-set__icon-size: 20px;
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 	pointer-events: none;
 }
 
@@ -69,7 +75,7 @@
 .biconnector-settings-period__range-label {
 	font-size: var(--ui-font-size-sm);
 	line-height: var(--ui-font-line-height-2xs);
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-settings-period__date-wrapper {
@@ -77,17 +83,22 @@
 	align-items: center;
 	gap: var(--ui-space-inline-2xs);
 	height: 34px;
-	border: 1px solid var(--ui-color-base-6, #dfe0e3);
+	border: 1px solid var(--ui-color-base-3);
 	border-radius: var(--ui-border-radius-sm);
 	background: var(--ui-color-bg-content-primary);
 	padding: 0 var(--ui-space-inset-xs2) 0 var(--ui-space-inset-xs);
+}
+
+.biconnector-settings-period__date-wrapper:focus-within {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .biconnector-settings-period__date-icon {
 	width: 20px;
 	height: 20px;
 	--ui-icon-set__icon-size: 20px;
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 	flex-shrink: 0;
 }
 
@@ -108,4 +119,11 @@
 	height: 1px;
 	background: var(--ui-color-base-5);
 	margin-bottom: var(--ui-space-stack-md);
+}
+
+@media (forced-colors: active) {
+	.biconnector-settings-period__select:focus-visible,
+	.biconnector-settings-period__date-wrapper:focus-within {
+		outline-color: Highlight;
+	}
 }

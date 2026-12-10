@@ -35,7 +35,6 @@ $sectionUrl = (defined('SITE_DIR') ? SITE_DIR : '/') . 'company/';
 
 $request = \Bitrix\Main\Context::getCurrent()->getRequest();
 $focusOfficeId = $request->getQuery('office_id');
-$focusRouteUserId = $request->getQuery('route_user_id');
 
 $APPLICATION->IncludeComponent(
 	'bitrix:ui.sidepanel.wrapper',
@@ -45,7 +44,6 @@ $APPLICATION->IncludeComponent(
 		'POPUP_COMPONENT_TEMPLATE_NAME' => '.default',
 		'POPUP_COMPONENT_PARAMS' => [
 			'FOCUS_OFFICE_ID' => $focusOfficeId,
-			'FOCUS_ROUTE_USER_ID' => $focusRouteUserId,
 		],
 		'USE_UI_TOOLBAR' => 'Y',
 		'PAGE_MODE' => false,

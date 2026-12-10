@@ -10,11 +10,13 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 
 	const { MessageComponent, AiTasksStatusType, FileType } = require('im/messenger/const');
 	const { MessengerParams } = require('im/messenger/lib/params');
+	const { MessageHelper } = require('im/messenger/lib/helper');
 	const { MessengerMutationHandlersWaiter } = require('im/messenger/lib/state-manager/vuex-manager/mutation-handlers-waiter');
 	const { reactionsModel } = require('im/messenger/model/messages/reactions/model');
 	const { messageDefaultElement } = require('im/messenger/model/messages/default-element');
 	const { voteModel } = require('im/messenger/model/messages/vote/model');
 	const { pinModel } = require('im/messenger/model/messages/pin/model');
+	const { personalPinModel } = require('im/messenger/model/messages/personal-pin/model');
 	const { playbackModel } = require('im/messenger/model/messages/playback/model');
 	const { blockModel } = require('im/messenger/model/messages/block/model');
 	const { validate } = require('im/messenger/model/messages/validator');
@@ -33,10 +35,12 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 			chatCollection: {},
 			temporaryMessages: {},
 			uploadingMessageCollection: new Set(),
+			historyBorderCollection: {},
 		}),
 		modules: {
 			reactionsModel,
 			pinModel,
+			personalPinModel,
 			voteModel,
 			playbackModel,
 			blockModel,
@@ -60,6 +64,15 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 						block: rootGetters['messagesModel/blockModel/getByMessageId'](messageId),
 					};
 				}).sort((a, b) => sortCollection(a, b));
+			},
+
+			/**
+			 * @function messagesModel/isBehindHistoryBorder
+			 * @return {boolean} whether a cleanup of the chat has hidden the message on the server. A chat
+			 * with no border was never cleared, and a message still being sent has no server id to compare
+			 */
+			isBehindHistoryBorder: (state) => (chatId, messageId) => {
+				return isBehindHistoryBorder(state.historyBorderCollection, chatId, messageId);
 			},
 
 			/**
@@ -160,6 +173,30 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 			},
 
 			/**
+			 * A row of filesModel is global by its id, while the same file can hang on messages of
+			 * several chats: a caller that drops the files of one chat needs the ids a message of
+			 * another chat still shows.
+			 *
+			 * @function messagesModel/getFileIdListExceptChat
+			 * @return {Array<number>}
+			 */
+			getFileIdListExceptChat: (state) => (chatId) => {
+				const exceptChatId = Number(chatId);
+				const fileIdList = [];
+				for (const message of Object.values(state.collection))
+				{
+					if (message.chatId === exceptChatId || !Type.isArrayFilled(message.files))
+					{
+						continue;
+					}
+
+					fileIdList.push(...message.files);
+				}
+
+				return fileIdList;
+			},
+
+			/**
 			 * @function messagesModel/isInChatCollection
 			 * @return {Boolean}
 			 */
@@ -234,6 +271,51 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 				}
 
 				return lastId;
+			},
+
+			/**
+			 * The answer the server would regenerate: the last eligible one above the message that
+			 * closes the conversation. The traversal goes down from the end of the chat and stops on
+			 * the first message of a human, so an answer of an earlier conversation is never the
+			 * candidate. Identifiers are sorted because the chat collection is a set with no order of
+			 * its own, and they are sorted instead of the messages themselves: the panel is rebuilt
+			 * for every answer on every render of the feed.
+			 *
+			 * @function messagesModel/getRegenerateCandidateId
+			 * @param {number} chatId
+			 * @return {number|null}
+			 */
+			getRegenerateCandidateId: (state, getters, rootState, rootGetters) => (chatId) => {
+				if (!state.chatCollection[chatId])
+				{
+					return null;
+				}
+
+				const tail = [...state.chatCollection[chatId]]
+					.filter((messageId) => !isTemporaryId(messageId))
+					.sort((a, b) => Number(b) - Number(a))
+				;
+
+				for (const messageId of tail)
+				{
+					const message = state.collection[messageId];
+					if (!message)
+					{
+						continue;
+					}
+
+					if (isHumanAuthor(message.authorId, rootGetters))
+					{
+						return null;
+					}
+
+					if (MessageHelper.canRegenerate(message))
+					{
+						return message.id;
+					}
+				}
+
+				return null;
 			},
 
 			/**
@@ -465,14 +547,18 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 					return;
 				}
 
+				const kept = keepAboveHistoryBorder(store.state.historyBorderCollection, messages, prepareMessage);
+				if (!Type.isArrayFilled(kept.messages))
+				{
+					return;
+				}
+
 				await store.dispatch('blockModel/setList', {
-					messages,
+					messages: kept.rawMessages,
 					actionName,
 				});
 
-				messages = messages.map((message) => {
-					return { ...messageDefaultElement, ...validate(message) };
-				});
+				messages = kept.messages;
 
 				const chatId = messages[0]?.chatId;
 				if (chatId && clearCollection)
@@ -522,14 +608,20 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 					messages = [messages];
 				}
 
+				const kept = keepAboveHistoryBorder(store.state.historyBorderCollection, messages, prepareMessage);
+				if (!Type.isArrayFilled(kept.messages))
+				{
+					return;
+				}
+
 				await store.dispatch('blockModel/setList', {
-					messages,
+					messages: kept.rawMessages,
 					actionName: 'setFromLocalDatabase',
 				});
 
-				messages = messages.map((message) => {
-					return { ...messageDefaultElement, ...validate(message) };
-				});
+				messages = kept.messages.map((element) => (
+					withKnownForwardTitle(store.state.collection[element.id], element)
+				));
 
 				const chatId = messages[0]?.chatId;
 				if (chatId && clearCollection)
@@ -563,12 +655,7 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 					return;
 				}
 
-				await store.dispatch('blockModel/setList', {
-					messages: payload,
-					actionName: 'setFromPush',
-				});
-
-				const messageList = payload.map((message) => {
+				const kept = keepAboveHistoryBorder(store.state.historyBorderCollection, payload, (message) => {
 					const result = validate(message);
 
 					if (!store.state.collection[message.id])
@@ -583,7 +670,17 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 						store.state.collection[message.id] ?? {},
 					);
 				});
-				messageList.sort((message1, message2) => message1.id - message2.id);
+				if (!Type.isArrayFilled(kept.messages))
+				{
+					return;
+				}
+
+				await store.dispatch('blockModel/setList', {
+					messages: kept.rawMessages,
+					actionName: 'setFromPush',
+				});
+
+				const messageList = kept.messages.sort((message1, message2) => message1.id - message2.id);
 
 				store.commit('setFromPush', {
 					actionName: 'setFromPush',
@@ -612,14 +709,18 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 					return;
 				}
 
+				const kept = keepAboveHistoryBorder(store.state.historyBorderCollection, messages, prepareMessage);
+				if (!Type.isArrayFilled(kept.messages))
+				{
+					return;
+				}
+
 				await store.dispatch('blockModel/setList', {
-					messages,
+					messages: kept.rawMessages,
 					actionName: 'store',
 				});
 
-				messages = messages.map((message) => {
-					return { ...messageDefaultElement, ...validate(message) };
-				});
+				messages = kept.messages;
 
 				store.commit('store', {
 					actionName: 'store',
@@ -641,14 +742,18 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 					return;
 				}
 
+				const kept = keepAboveHistoryBorder(store.state.historyBorderCollection, messages, prepareMessage);
+				if (!Type.isArrayFilled(kept.messages))
+				{
+					return;
+				}
+
 				await store.dispatch('blockModel/setList', {
-					messages,
+					messages: kept.rawMessages,
 					actionName: 'storeToLocalDatabase',
 				});
 
-				messages = messages.map((message) => {
-					return { ...messageDefaultElement, ...validate(message) };
-				});
+				messages = kept.messages;
 
 				store.commit('store', {
 					actionName: 'storeToLocalDatabase',
@@ -662,6 +767,12 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 			add: async (store, payload) => {
 				const actionName = 'add';
 
+				const message = prepareMessage(payload);
+				if (isBehindHistoryBorder(store.state.historyBorderCollection, message.chatId, message.id))
+				{
+					return;
+				}
+
 				const waiter = new MessengerMutationHandlersWaiter(MODULE_NAME_MESSAGES_MODEL, actionName);
 				waiter.addMutation('store');
 				waiter.addMutation('setChatCollection');
@@ -671,11 +782,6 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 					messages: [payload],
 					actionName,
 				});
-
-				const message = {
-					...messageDefaultElement,
-					...validate(payload),
-				};
 
 				if (message.files.some((fileId) => Uuid.isV4(fileId)))
 				{
@@ -722,19 +828,23 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 				}
 
 				const actionName = 'addList';
+				const kept = keepAboveHistoryBorder(store.state.historyBorderCollection, payload.messageList, prepareMessage);
+				if (!Type.isArrayFilled(kept.messages))
+				{
+					return;
+				}
+
 				const waiter = new MessengerMutationHandlersWaiter(MODULE_NAME_MESSAGES_MODEL, actionName);
 				waiter.addMutation('store');
 				waiter.addMutation('setChatCollection');
 				const handlersComplete = waiter.waitComplete();
 
 				await store.dispatch('blockModel/setList', {
-					messages: payload.messageList,
+					messages: kept.rawMessages,
 					actionName,
 				});
 
-				const preparedMessageList = payload.messageList.map((message) => {
-					return { ...messageDefaultElement, ...validate(message) };
-				}).sort((a, b) => sortCollection(a, b));
+				const preparedMessageList = kept.messages.sort((a, b) => sortCollection(a, b));
 
 				store.commit('store', {
 					actionName,
@@ -794,11 +904,43 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 				});
 			},
 
+			/**
+			 * @function messagesModel/setHistoryBorder
+			 * @param {{ chatId: number, border: number }} payload the last message a cleanup of the
+			 * chat hid. A message below it is gone from the server for good, so the border only grows
+			 * and keeps answering for the requests that were on their way when the cleanup happened
+			 */
+			setHistoryBorder: (store, { chatId, border }) => {
+				if (!Type.isNumber(chatId) || !Type.isNumber(border) || border <= 0)
+				{
+					return;
+				}
+
+				store.commit('setHistoryBorder', {
+					actionName: 'setHistoryBorder',
+					data: {
+						chatId,
+						border,
+					},
+				});
+			},
+
 			/** @function messagesModel/updateWithId */
 			updateWithId: async (store, payload) => {
 				const { id } = payload;
-				if (!store.state.collection[id])
+				const currentMessage = store.state.collection[id];
+				if (!currentMessage)
 				{
+					return;
+				}
+
+				// The server accepted the send before a cleanup and answers after it: the id it names is
+				// behind the border, and the message being sent leaves the way the cleanup would have
+				// taken it, instead of coming back as a message the server no longer shows.
+				if (store.getters.isBehindHistoryBorder(currentMessage.chatId, payload.fields?.id))
+				{
+					await store.dispatch('delete', { id });
+
 					return;
 				}
 
@@ -865,6 +1007,7 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 				};
 
 				store.dispatch('pinModel/updateMessage', updateMessageData);
+				store.dispatch('personalPinModel/updateMessages', { messageList: [updateMessageData] });
 
 				store.commit('update', {
 					actionName: 'updateBlockState',
@@ -919,6 +1062,7 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 				}
 
 				store.dispatch('pinModel/updateMessage', updateMessageData);
+				store.dispatch('personalPinModel/updateMessages', { messageList: [updateMessageData] });
 
 				store.commit('update', {
 					actionName: 'update',
@@ -1091,6 +1235,8 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 					data,
 				});
 
+				await store.dispatch('personalPinModel/updateMessages', data);
+
 				return store.dispatch('pinModel/updateMessages', data);
 			},
 
@@ -1143,6 +1289,7 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 			deleteByChatId: (store, payload) => {
 				const chatId = parseInt(payload.chatId, 10);
 				store.dispatch('pinModel/deleteMessagesByChatId', { chatId });
+				store.dispatch('personalPinModel/deleteMessagesByChatId', { chatId });
 				store.dispatch('blockModel/deleteByChatId', { chatId });
 
 				store.commit('deleteByChatId', {
@@ -1198,6 +1345,7 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 				}
 
 				await store.dispatch('pinModel/deleteMessagesByIdList', { idList });
+				await store.dispatch('personalPinModel/deleteMessagesByIdList', { idList });
 			},
 
 			/** @function messagesModel/delete */
@@ -1205,6 +1353,7 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 				const { id } = payload;
 
 				store.dispatch('pinModel/deleteMessage', { id });
+				store.dispatch('personalPinModel/deleteMessagesByIdList', { idList: [id] });
 				store.dispatch('blockModel/delete', { messageId: id });
 
 				if (store.getters.isUploadingMessage(id))
@@ -1833,6 +1982,17 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 
 			/**
 			 * @param state
+			 * @param {MutationPayload<MessagesSetHistoryBorderData, MessagesSetHistoryBorderActions>} payload
+			 */
+			setHistoryBorder: (state, payload) => {
+				logger.log('messagesModel: setHistoryBorder mutation', payload);
+				const { chatId, border } = payload.data;
+
+				state.historyBorderCollection[chatId] = Math.max(state.historyBorderCollection[chatId] ?? 0, border);
+			},
+
+			/**
+			 * @param state
 			 * @param {MutationPayload<MessagesAddToUploadingCollectionData, MessagesAddToUploadingCollectionActions>} payload
 			 */
 			addToUploadingCollection: (state, payload) => {
@@ -1859,6 +2019,120 @@ jn.define('im/messenger/model/messages/model', (require, exports, module) => {
 			},
 		},
 	};
+
+	/**
+	 * The name of the parent of a discussion is not kept in the base: it is resolved by the server for
+	 * each reader on every read of the feed. A row read back from the base therefore carries no name,
+	 * and putting it into the collection as it is would blank a name the server has already resolved in
+	 * this session. Blanking belongs to a read of the feed alone, exactly as it does for a pull event.
+	 *
+	 * @see MessagePullHandler.withKnownForwardTitle
+	 * @param {?MessagesModelState} storedElement
+	 * @param {MessagesModelState} element
+	 * @return {MessagesModelState}
+	 */
+	function withKnownForwardTitle(storedElement, element)
+	{
+		const { forward } = element;
+		if (!Type.isPlainObject(forward) || !forward.id || Type.isStringFilled(forward.chatTitle))
+		{
+			return element;
+		}
+
+		const knownTitle = storedElement?.forward?.chatTitle;
+		if (!Type.isStringFilled(knownTitle))
+		{
+			return element;
+		}
+
+		return { ...element, forward: { ...forward, chatTitle: knownTitle } };
+	}
+
+	/**
+	 * Two schemes of a temporary identifier live in the model at once, and both must be skipped by a
+	 * traversal that reads authorship: an unsent message of the user under the UUID scheme would
+	 * otherwise close the conversation.
+	 *
+	 * @param {number|string} messageId
+	 * @return {boolean}
+	 */
+	function isTemporaryId(messageId)
+	{
+		const id = messageId.toString();
+
+		return id.startsWith(TEMPORARY_MESSAGE_PREFIX) || Uuid.isV4(id);
+	}
+
+	/**
+	 * A service record comes with author 0 and is not a human. A user the model does not know is
+	 * treated as a human: the traversal must stop rather than run over the conversation boundary.
+	 *
+	 * @param {number} authorId
+	 * @param {MessengerCoreStore['getters']} rootGetters
+	 * @return {boolean}
+	 */
+	function isHumanAuthor(authorId, rootGetters)
+	{
+		if (!Type.isInteger(authorId) || authorId <= 0)
+		{
+			return false;
+		}
+
+		return rootGetters['usersModel/getById'](authorId)?.bot !== true;
+	}
+
+	/**
+	 * @param {RawMessage | MessagesModelState} rawMessage
+	 * @return {MessagesModelState}
+	 */
+	function prepareMessage(rawMessage)
+	{
+		return { ...messageDefaultElement, ...validate(rawMessage) };
+	}
+
+	/**
+	 * @param {Record<number, number>} historyBorderCollection the last message a cleanup hid, by chat
+	 * @param {number} chatId
+	 * @param {MessageId} messageId
+	 * @return {boolean}
+	 */
+	function isBehindHistoryBorder(historyBorderCollection, chatId, messageId)
+	{
+		const border = historyBorderCollection[chatId];
+
+		return Type.isNumber(border) && Type.isNumber(messageId) && messageId <= border;
+	}
+
+	/**
+	 * A response on its way when the history was cleared still carries the removed messages, and a
+	 * page prepared before the clear is drawn after it. Written back, they would come up again, and
+	 * MessageWriter would keep them in the local database, where nothing takes them down any more:
+	 * so every write path drops what is behind the border before it stores anything. The raw messages
+	 * come back alongside the prepared ones because the blocks are read from the raw form, and a
+	 * dropped message must leave no block behind either.
+	 *
+	 * @param {Record<number, number>} historyBorderCollection
+	 * @param {Array<RawMessage | MessagesModelState>} rawMessages
+	 * @param {(rawMessage: RawMessage | MessagesModelState) => MessagesModelState} prepare
+	 * @return {{ rawMessages: Array<RawMessage | MessagesModelState>, messages: Array<MessagesModelState> }}
+	 */
+	function keepAboveHistoryBorder(historyBorderCollection, rawMessages, prepare)
+	{
+		const kept = { rawMessages: [], messages: [] };
+		for (const rawMessage of rawMessages)
+		{
+			const message = prepare(rawMessage);
+			if (isBehindHistoryBorder(historyBorderCollection, message.chatId, message.id))
+			{
+				continue;
+			}
+
+			kept.rawMessages.push(rawMessage);
+			kept.messages.push(message);
+		}
+
+		return kept;
+	}
 
 	function sortCollection(a, b)
 	{

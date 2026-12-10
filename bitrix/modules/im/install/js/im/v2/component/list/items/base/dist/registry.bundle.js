@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, main_date, im_v2_component_elements_avatar, im_v2_component_elements_chatTitle, im_v2_component_elements_entityLink, im_v2_component_list_items_elements_inputActionIndicator, im_v2_const, im_v2_css_classes, im_v2_lib_dateFormatter, im_v2_lib_feature, im_v2_lib_recent, im_v2_lib_layout, im_v2_lib_permission, ui_cnt, ui_vue3_components_counter, im_v2_lib_counter, im_v2_application_core, ui_iconSet_api_vue, ui_iconSet_outline, main_core, im_v2_lib_utils, im_v2_lib_parser, ui_vue3_components_richLoc, im_v2_component_elements_listLoadingState, im_v2_component_animation, ui_vue3, im_v2_lib_a11y) {
+(function (exports, main_date, im_v2_component_elements_avatar, im_v2_component_elements_chatTitle, im_v2_component_elements_entityLink, im_v2_component_list_items_elements_inputActionIndicator, im_v2_const, im_v2_css_classes, im_v2_lib_collab, im_v2_lib_dateFormatter, im_v2_lib_feature, im_v2_lib_mute, im_v2_lib_recent, im_v2_lib_layout, im_v2_lib_permission, ui_cnt, ui_vue3_components_counter, im_v2_lib_counter, im_v2_application_core, ui_iconSet_api_vue, ui_iconSet_outline, main_core, im_v2_lib_utils, im_v2_lib_parser, ui_vue3_components_richLoc, im_v2_component_elements_listLoadingState, im_v2_component_animation, ui_vue3, im_v2_lib_a11y) {
 	'use strict';
 
 	// @vue/component
@@ -39,7 +39,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.$store.getters['chats/get'](this.recentItem.dialogId, true);
 			},
 			chatCounter() {
-				return this.$store.getters['counters/getCounterByChatId'](this.dialog.chatId);
+				return this.$store.getters['counters/getDisplayCounterByChatId'](this.dialog.chatId);
 			},
 			childrenCounter() {
 				return this.$store.getters['counters/getChildrenTotalCounter'](this.dialog.chatId);
@@ -130,6 +130,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				type: Boolean,
 				default: true
 			},
+			isPinned: {
+				type: Boolean,
+				required: true
+			},
 			withChildrenCounter: {
 				type: Boolean,
 				default: true
@@ -174,7 +178,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.chatCounter + this.childrenCounter;
 			},
 			chatCounter() {
-				return this.$store.getters['counters/getCounterByChatId'](this.dialog.chatId);
+				return this.$store.getters['counters/getDisplayCounterByChatId'](this.dialog.chatId);
 			},
 			childrenCounter() {
 				if (!this.withChildrenCounter) {
@@ -221,7 +225,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					return false;
 				}
 				const noCounters = this.totalCounter === 0;
-				return this.recentItem.pinned && noCounters && !this.isChatMarkedUnread;
+				return this.isPinned && noCounters && !this.isChatMarkedUnread;
 			},
 			showUnreadWithoutCounter() {
 				return this.isChatMarkedUnread && this.totalCounter === 0;
@@ -316,6 +320,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				type: Object,
 				required: true
 			},
+			message: {
+				/** @type ?ImModelMessage */
+				type: Object,
+				default: null
+			},
 			isSelected: {
 				type: Boolean,
 				default: false
@@ -334,9 +343,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			},
 			dialog() {
 				return this.$store.getters['chats/get'](this.recentItem.dialogId, true);
-			},
-			message() {
-				return this.$store.getters['recent/getMessage'](this.recentItem.dialogId);
 			},
 			isChatWithReactions() {
 				return this.$store.getters['messages/anchors/isChatHasAnchorsWithType'](this.dialog.chatId, im_v2_const.AnchorType.reaction);
@@ -545,11 +551,17 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				type: Object,
 				required: true
 			},
-			isDraftActive: {
-				type: Boolean,
-				default: false
+			message: {
+				/** @type ?ImModelMessage */
+				type: Object,
+				default: null
 			},
-			forceOwnMessage: {
+			previewSourceChat: {
+				/** @type ?ImModelChat */
+				type: Object,
+				default: null
+			},
+			isDraftActive: {
 				type: Boolean,
 				default: false
 			}
@@ -574,33 +586,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			user() {
 				return this.$store.getters['users/get'](this.recentItem.dialogId, true);
 			},
-			message() {
-				if (this.forceOwnMessage && this.recentItem.ownMessageId > 0) {
-					const ownMessage = this.$store.getters['recent/getOwnMessage'](this.recentItem.dialogId);
-					if (ownMessage) {
-						return ownMessage;
-					}
-				}
-				return this.$store.getters['recent/getMessage'](this.recentItem.dialogId);
-			},
-			shownChatId() {
-				return this.$store.getters['recent/getShownChatId'](this.recentItem.dialogId);
-			},
-			isNestedPreviewSource() {
-				if (this.forceOwnMessage || !this.isNestedPreviewAvailable) {
-					return false;
-				}
-				if (!this.shownChatId || !this.dialog.chatId) {
-					return false;
-				}
-				return this.shownChatId !== this.dialog.chatId;
-			},
-			previewSourceChat() {
-				if (!this.isNestedPreviewSource) {
-					return null;
-				}
-				return this.$store.getters['chats/getByChatId'](this.shownChatId) ?? null;
-			},
 			needsInvitationPlaceholder() {
 				return this.recentItem.invitation.isActive;
 			},
@@ -621,9 +606,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					return this.$store.getters['users/getPosition'](this.recentItem.dialogId);
 				}
 				return HiddenTitleByChatType[this.dialog.type] ?? HiddenTitleByChatType.default;
-			},
-			isNestedPreviewAvailable() {
-				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isCollabPreviewSourceEnabled);
 			},
 			isLastMessageAuthor() {
 				return this.showLastMessage && this.message.authorId === im_v2_application_core.Core.getUserId();
@@ -666,13 +648,13 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		template: `
 		<div class="bx-im-list-recent-item__message_container">
-			<span class="bx-im-list-recent-item__message_text">
+			<span class="bx-im-list-recent-item__message_text" data-testid="recent-item-subtitle">
 				<MessageDraft v-if="isDraftActive" :draftText="recentItem.draft.text" />
 				<InvitationPlaceholder v-else-if="needsInvitationPlaceholder" />
 				<BirthdayPlaceholder v-else-if="needsBirthdayPlaceholder" />
 				<VacationPlaceholder v-else-if="needsVacationPlaceholder" :vacationDate="user.absent" />
 				<template v-else>
-					<template v-if="isNestedPreviewSource && previewSourceChat">
+					<template v-if="previewSourceChat">
 						<ChatAvatar
 							:avatarDialogId="previewSourceChat.dialogId"
 							:contextDialogId="previewSourceChat.dialogId"
@@ -744,6 +726,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				type: Boolean,
 				default: true
 			},
+			// Told by the list, not read off the row: the same chat is pinned in one folder and loose
+			// in another, so the flag belongs to the block the row is rendered in.
+			isPinned: {
+				type: Boolean,
+				required: true
+			},
 			withInputIndicator: {
 				type: Boolean,
 				default: true
@@ -776,10 +764,43 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.formatDate(this.itemDate);
 			},
 			itemDate() {
+				if (this.isDraftActive && this.recentItem.draft.date) {
+					return this.recentItem.draft.date;
+				}
+
+				// Only a row forced to show its own message is dated by that message. Any other row keeps
+				// the date it is sorted by: dating it by the message it shows would put a row lifted by
+				// nested chat activity above rows with a date newer than the one it prints.
+				if (this.forceOwnMessage) {
+					return this.displayedMessage?.date ?? this.recentItem.lastActivityDate;
+				}
 				return im_v2_lib_recent.RecentManager.getSortDate(this.recentItem.dialogId);
+			},
+			// The single source of the message the row shows: the text and the delivery status icon
+			// both decide on it, so they can not drift apart.
+			displayedMessage() {
+				if (this.forceOwnMessage) {
+					return this.$store.getters['recent/getOwnMessage'](this.recentItem.dialogId);
+				}
+				return this.$store.getters['recent/getMessage'](this.recentItem.dialogId);
+			},
+			// The chat the shown message came from, when it is not the chat of the row itself.
+			// The row answers it for the text element: the caption follows the message the row shows.
+			previewSourceChat() {
+				if (this.forceOwnMessage || !im_v2_lib_collab.showsNestedPreview(this.recentItem.dialogId)) {
+					return null;
+				}
+				const shownChatId = this.$store.getters['recent/getShownChatId'](this.recentItem.dialogId);
+				return this.$store.getters['chats/getByChatId'](shownChatId) ?? null;
 			},
 			isSelfChat() {
 				return this.$store.getters['chats/isSelfChat'](this.recentItem.dialogId);
+			},
+			// The counter of the row is dimmed by the whole answer about the sound of the chat: the mute the
+			// person set on it and the rule of a folder it belongs to. The mark by the title keeps to the
+			// first half alone - it says "I turned this chat off", and a folder never turns it on again.
+			isChatMuted() {
+				return im_v2_lib_mute.MuteManager.isMutedByChatId(this.dialog.chatId);
 			},
 			avatarType() {
 				return this.isSelfChat ? im_v2_component_elements_avatar.ChatAvatarType.selfChat : '';
@@ -837,7 +858,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			},
 			wrapClasses() {
 				return {
-					'--pinned': this.recentItem.pinned,
+					'--pinned': this.isPinned,
 					'--selected': this.isChatSelected,
 					'--no-text': !this.showLastMessage
 				};
@@ -882,7 +903,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					<AvatarCounter
 						v-if="avatarsOnly"
 						:item="recentItem"
-						:isChatMuted="dialog.isMuted"
+						:isChatMuted="isChatMuted"
 						:isSelected="isChatSelected"
 					/>
 				</div>
@@ -898,29 +919,32 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 							/>
 						</slot>
 						<div class="bx-im-list-recent-item__date">
-							<MessageStatus 
-								v-if="withMessageStatus" 
-								:item="item" 
-								:isDraftActive="isDraftActive" 
-								:isSelected="isChatSelected" 
+							<MessageStatus
+								v-if="withMessageStatus"
+								:item="item"
+								:message="displayedMessage"
+								:isDraftActive="isDraftActive"
+								:isSelected="isChatSelected"
 							/>
-							<span>{{ formattedDate }}</span>
+							<span data-testid="recent-item-date">{{ formattedDate }}</span>
 						</div>
 					</div>
 					<div class="bx-im-list-recent-item__content_bottom">
 						<MessageText
 							:item="recentItem"
+							:message="displayedMessage"
+							:previewSourceChat="previewSourceChat"
 							:isDraftActive="isDraftActive"
-							:forceOwnMessage="forceOwnMessage"
 						/>
 						<ItemCounters
 							v-if="withCounter || showEntityLink"
 							:withCounter="withCounter"
 							:compactMode="showEntityLink"
 							:withPinStatus="withPinStatus && !showEntityLink"
+							:isPinned="isPinned"
 							:withChildrenCounter="withChildrenCounter"
 							:item="recentItem"
-							:isChatMuted="dialog.isMuted"
+							:isChatMuted="isChatMuted"
 							:isSelected="isChatSelected"
 						>
 							<template #default>
@@ -949,6 +973,26 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	`
 	};
 
+	// Hosts hide a list with display, and a hidden element has no box at all, so the area of the list getting
+	// its size back is the only sign of a show. The first measurement is the state the list starts in.
+	class ListShownWatcher {
+		#observer;
+		#isShown = null;
+		constructor(element, onShown) {
+			this.#observer = new ResizeObserver(([entry]) => {
+				const wasShown = this.#isShown;
+				this.#isShown = entry.contentRect.height > 0;
+				if (wasShown === false && this.#isShown) {
+					onShown();
+				}
+			});
+			this.#observer.observe(element);
+		}
+		destroy() {
+			this.#observer.disconnect();
+		}
+	}
+
 	const CREATE_CHAT_DRAFT_SELECTOR = '.bx-im-list-recent-create-chat__container';
 
 	// Only the rows rove: the create-chat draft keeps its own Tab stops
@@ -973,12 +1017,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		created() {
 			this.focusZone = null;
+			this.listShownWatcher = null;
 		},
 		mounted() {
-			this.focusZone = ui_vue3.markRaw(im_v2_lib_a11y.createListFocusZone(this.$el, {
-				focusableElementFilter: isListRow
-			}));
-			this.syncFocusZone();
+			this.initNavigation();
 		},
 		activated() {
 			this.syncFocusZone();
@@ -987,9 +1029,20 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			this.focusZone.deactivate();
 		},
 		beforeUnmount() {
-			this.focusZone.deactivate();
+			this.destroyNavigation();
 		},
 		methods: {
+			initNavigation() {
+				this.focusZone = ui_vue3.markRaw(im_v2_lib_a11y.createListFocusZone(this.$el, {
+					focusableElementFilter: isListRow
+				}));
+				this.syncFocusZone();
+				this.listShownWatcher = new ListShownWatcher(this.$el, () => this.refreshFocusZone());
+			},
+			destroyNavigation() {
+				this.focusZone.deactivate();
+				this.listShownWatcher.destroy();
+			},
 			syncFocusZone() {
 				if (this.avatarsOnly) {
 					this.focusZone.deactivate();
@@ -997,7 +1050,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				}
 				this.focusZone.activate();
 			},
-			// The fade around the container holds the rows at opacity 0 while activate() collects them
+			// A show reaches here by two paths: the end of the fade around the container and the watcher
 			refreshFocusZone() {
 				this.focusZone.refreshElements();
 			}
@@ -1024,6 +1077,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				type: Array,
 				required: true
 			},
+			// Pins of the scope this list shows: a folder list passes the set of its folder, a list
+			// without a folder the set collected from its own items. Required on purpose - with an
+			// optional one a folder list that forgot it would show pins of another scope.
+			pinnedIds: {
+				/** @type Set<string> */
+				type: Set,
+				required: true
+			},
 			withPinnedItems: {
 				type: Boolean,
 				default: true
@@ -1043,6 +1104,13 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				/** @type ?BaseMenu */
 				type: Object,
 				default: null
+			},
+			// Folder of the host, relayed as is into the menu context of the keyboard path - the mouse
+			// path builds its own context in the host. Nothing here reads it: the component neither
+			// resolves the folder nor asks the store about it.
+			folderId: {
+				type: Number,
+				default: null
 			}
 		},
 		emits: ['listScroll', 'loadNextPage', 'selectChat', 'itemRightClick', 'closeMenu'],
@@ -1051,13 +1119,13 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.collection.filter(item => im_v2_lib_recent.RecentManager.needToShowItem(item));
 			},
 			pinnedItems() {
-				return this.preparedItems.filter(item => item.pinned === true);
+				return this.preparedItems.filter(item => this.pinnedIds.has(item.dialogId));
 			},
 			generalItems() {
 				if (!this.withPinnedItems) {
 					return this.preparedItems;
 				}
-				return this.preparedItems.filter(item => item.pinned === false);
+				return this.preparedItems.filter(item => !this.pinnedIds.has(item.dialogId));
 			},
 			isEmptyCollection() {
 				return this.preparedItems.length === 0;
@@ -1104,7 +1172,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					// focus to the row on close.
 					this.contextMenuManager?.openMenuFromKeyboard({
 						dialogId: item.dialogId,
-						recentItem: item
+						recentItem: item,
+						folderId: this.folderId
 					}, row);
 					return;
 				}
@@ -1125,22 +1194,40 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				<KeyboardNavigation v-if="!showMainLoader" ref="keyboardNavigation" @scroll="onScroll" @keydown="onRowKeydown">
 					<slot name="before-list"></slot>
 					<slot v-if="isEmptyCollection" name="empty-state" />
-					<FixedItemContainer v-if="showPinnedItems" class="bx-im-list-base__pinned_container">
+					<FixedItemContainer
+						v-if="showPinnedItems"
+						class="bx-im-list-base__pinned_container"
+						data-testid="im-recent-pinned-items"
+					>
 						<template v-for="item in pinnedItems" :key="item.dialogId">
-							<slot name="item" :item="item" :onClick="onClick" :onRightClick="onRightClick">
+							<slot
+								name="item"
+								:item="item"
+								:isPinned="true"
+								:onClick="onClick"
+								:onRightClick="onRightClick"
+							>
 								<BaseRecentItem
 									:item="item"
+									isPinned
 									@click="onClick(item)"
 									@click.right="onRightClick(item, $event)"
 								/>
 							</slot>
 						</template>
 					</FixedItemContainer>
-					<div class="bx-im-list-base__general_container">
+					<div class="bx-im-list-base__general_container" data-testid="im-recent-general-items">
 						<template v-for="item in generalItems" :key="item.dialogId">
-							<slot name="item" :item="item" :onClick="onClick" :onRightClick="onRightClick">
+							<slot
+								name="item"
+								:item="item"
+								:isPinned="false"
+								:onClick="onClick"
+								:onRightClick="onRightClick"
+							>
 								<BaseRecentItem
 									:item="item"
+									:isPinned="false"
 									@click="onClick(item)"
 									@click.right="onRightClick(item, $event)"
 								/>
@@ -1158,5 +1245,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.BaseRecentList = BaseRecentList;
 	exports.FixedItemContainer = FixedItemContainer;
 
-})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Main, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.List, BX.Messenger.v2.Const, BX.Messenger.v2.Css, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI, BX.UI.Vue3.Components, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.UI.IconSet, window, BX, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI.Vue3.Components, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Animation, BX.Vue3, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Main, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.List, BX.Messenger.v2.Const, BX.Messenger.v2.Css, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI, BX.UI.Vue3.Components, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.UI.IconSet, window, BX, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI.Vue3.Components, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Animation, BX.Vue3, BX.Messenger.v2.Lib);
 //# sourceMappingURL=registry.bundle.js.map

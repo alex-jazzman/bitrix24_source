@@ -1,25 +1,28 @@
 import { Node, mergeAttributes } from '@tiptap/core';
-import { Plugin, NodeSelection } from '@tiptap/pm/state';
-import { VideoService } from 'ui.video-service';
+import { Plugin, NodeSelection, Selection } from '@tiptap/pm/state';
+import { closeHistory } from '@tiptap/pm/history';
+import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import {
-	normalizeVideoUrl,
 	isAllowedEmbedSrc,
 	findBareUrlLineStart,
 	matchBareUrlLine,
+	rememberBareUrlRun,
 } from './video-embed-parser';
-import { buildVideoEmbedAsset, matchVideoEmbedAsset, findVideoEmbedAssetStart } from './video-embed-asset-parser';
+import { resolveVideoEmbed } from './video-embed-resolver.ts';
+import {
+	buildVideoEmbedAsset,
+	matchVideoEmbedAsset,
+	findVideoEmbedAssetStart,
+	rememberVideoEmbedAssetRun,
+} from './video-embed-asset-parser';
 import { VueAttachmentNodeView } from './node-view';
 import { VideoEmbedNodeViewComponent } from '../../components/nodes/video-embed-card';
-
-type EmbedAttrs = {
-	source: string,
-	src: string,
-};
 
 type MarkdownToken = {
 	type: 'videoEmbed',
 	raw: string,
-	attrs: EmbedAttrs,
+	// The resolver's pair, verbatim (see video-embed-resolver.ts).
+	attrs: { source: string, src: string },
 };
 
 // Iframe permissions mirror what ui.video-service / landing grant their players. No `sandbox`: the
@@ -27,30 +30,33 @@ type MarkdownToken = {
 // video players need scripts + same-origin to run, which a meaningful sandbox forbids.
 const IFRAME_ALLOW = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen';
 
-/**
- * Resolves a raw video URL to its embeddable form via ui.video-service.
- *
- * The resolved src is re-checked host-wise: ui.video-service recognises a URL by a matcher that is
- * not always anchored to its start, so a crafted URL can carry a foreign prefix into the embed src.
- *
- * @return {EmbedAttrs | null} null when the host is not a supported video provider - the caller
- *   then leaves the URL as a normal link.
- */
-function resolveEmbed(rawUrl: string): EmbedAttrs | null
+// Marks a transaction that owns a player's undo step - an inserted player, or one pointed at another
+// link. The boundary on the far side of that step can only be closed once the transaction has been
+// applied.
+const PLAYER_STEP = 'noteVideoEmbedStep';
+
+// Undo in a collaborative session belongs to the Yjs UndoManager of @tiptap/extension-collaboration;
+// without a provider there is none and the native UndoRedo extension owns undo instead.
+function getCollaborativeUndoManager(editor: Object): Object | null
 {
-	const service = VideoService.createByUrl(normalizeVideoUrl(rawUrl));
-	if (!service)
-	{
-		return null;
-	}
+	return yUndoPluginKey.getState(editor.state)?.undoManager ?? null;
+}
 
-	const src = service.getEmbeddedUrl();
-	if (!isAllowedEmbedSrc(src))
-	{
-		return null;
-	}
+/**
+ * Position right after the content the transaction's last step inserted.
+ *
+ * Replacing a range with a block node is no plain splice - an emptied parent block is given up, a
+ * caret inside written text moves to the nearest block boundary - so the step, not the caller's
+ * range, says where the node ended up.
+ */
+function insertedContentEnd(tr: Object): number
+{
+	let end = 0;
+	tr.mapping.maps[tr.mapping.maps.length - 1].forEach((fromA, toA, fromB, toB) => {
+		end = end === 0 ? toB : end;
+	});
 
-	return { source: String(rawUrl).trim(), src };
+	return end;
 }
 
 // Normalizes a width attr to a percentage (>0..100, fractional allowed) or null.
@@ -115,6 +121,9 @@ export const VideoEmbed: Object = Node.create({
 			resizable: true,
 			// No file-replace for an external embed.
 			uploadService: null,
+			// The link behind the player is editable in place; the shared node-view knows only that
+			// a source can be edited and which command does it.
+			sourceEditCommand: 'setVideoEmbedSource',
 			defaultTypeMessage: 'NOTE_EDITOR_FILE_ATTACHMENT_TYPE_VIDEO',
 		};
 	},
@@ -128,11 +137,15 @@ export const VideoEmbed: Object = Node.create({
 				// pasted `<iframe src>`. A crafted HTML paste that points the iframe at an arbitrary
 				// host is thus ignored - only a source resolving to a known player host yields a src
 				// (anything else leaves src null -> renders nothing).
-				const source = dom.getAttribute('data-source') || null;
-				const embed = source ? resolveEmbed(source) : null;
+				//
+				// The link itself comes from the resolver too, like at every other point a player is
+				// supplied: a declared source the resolver refuses is not one a player could ever be
+				// built from again, and keeping it would leave the node with a link it cannot use.
+				const declared = dom.getAttribute('data-source') || null;
+				const embed = declared ? resolveVideoEmbed(declared) : null;
 
 				return {
-					source: embed ? embed.source : source,
+					source: embed ? embed.source : null,
 					src: embed ? embed.src : null,
 					width: normalizeWidth(dom.getAttribute('data-width')),
 					align: normalizeAlign(dom.getAttribute('data-align')),
@@ -227,7 +240,140 @@ export const VideoEmbed: Object = Node.create({
 					},
 				},
 			}),
+			new Plugin({
+				// End of the player's undo step without a collaboration provider. The next keystroke
+				// touches the range an insert changed, so within the 500 ms group delay the native
+				// history would put it in the same event and one undo would take the player too.
+				appendTransaction: (transactions, oldState, newState) => {
+					const ownsStep = transactions.some((tr) => tr.getMeta(PLAYER_STEP) === true);
+
+					return ownsStep ? closeHistory(newState.tr) : null;
+				},
+			}),
 		];
+	},
+
+	addCommands()
+	{
+		const nodeName = this.name;
+
+		return {
+			// The only way to create a player while editing; markdown parsing is the second,
+			// independent path. Callers pass a URL and a document range - never a resolved src.
+			insertVideoEmbed: ({ url, range = null }) => ({ tr, state, dispatch, editor }) => {
+				const embed = resolveVideoEmbed(url);
+				if (!embed)
+				{
+					return false;
+				}
+
+				// A can() probe knows the answer already and must touch neither undo nor the document.
+				if (!dispatch)
+				{
+					return true;
+				}
+
+				const { from, to } = range ?? state.selection;
+				const player = state.schema.nodes[nodeName].create({
+					source: embed.source,
+					src: embed.src,
+					// Empty width/align keep renderMarkdown on the bare-URL form, as after an import.
+					width: null,
+					align: null,
+				});
+
+				// Start of the player's own undo step: what was typed before the insert must not be
+				// rolled back with it (the far side is closed once the transaction has been applied).
+				closeHistory(tr);
+				getCollaborativeUndoManager(editor)?.stopCapturing();
+
+				const stepCount = tr.steps.length;
+				tr.replaceRangeWith(from, to, player);
+				// The schema can refuse a block player where the caller pointed; no step means no
+				// player, and the document is left exactly as it was.
+				if (tr.steps.length === stepCount)
+				{
+					return false;
+				}
+
+				const afterPlayer = insertedContentEnd(tr);
+				const $afterPlayer = tr.doc.resolve(afterPlayer);
+				if (!$afterPlayer.parent.inlineContent && !$afterPlayer.nodeAfter)
+				{
+					// An atomic block last in its parent would leave the user with a gap cursor alone:
+					// the editor has no trailing-node extension (see core-extensions.js).
+					tr.insert(afterPlayer, state.schema.nodes.paragraph.create());
+				}
+
+				const caret = Selection.findFrom(tr.doc.resolve(afterPlayer), 1, true);
+				if (caret)
+				{
+					tr.setSelection(caret);
+				}
+
+				tr.setMeta(PLAYER_STEP, true);
+
+				return true;
+			},
+
+			// Points a player already in the document at another link. `pos` comes from the node
+			// view, not from the selection: a collaborator's transaction can move the selection off
+			// the node while its panel is open.
+			setVideoEmbedSource: ({ url, pos }) => ({ tr, state, dispatch, editor }) => {
+				// A position handed over by a node view can outlive the node it pointed at, and
+				// nodeAt throws past the end of the document.
+				const inDoc = Number.isInteger(pos) && pos >= 0 && pos < state.doc.content.size;
+				const node = inDoc ? state.doc.nodeAt(pos) : null;
+				if (node?.type.name !== nodeName)
+				{
+					return false;
+				}
+
+				const embed = resolveVideoEmbed(url);
+				// The link already in place is no edit: a step that changes nothing must not become
+				// something to undo.
+				if (!embed || embed.source === node.attrs.source)
+				{
+					return false;
+				}
+
+				// A can() probe knows the answer already and must touch neither undo nor the document.
+				if (!dispatch)
+				{
+					return true;
+				}
+
+				// Start of the edit's own undo step: a change made just before it (text typed above the
+				// player, a resize of the player itself) must not be rolled back together with the
+				// link (the far side is closed once the transaction has been applied).
+				closeHistory(tr);
+				getCollaborativeUndoManager(editor)?.stopCapturing();
+
+				// Width and align are the author's settings, not the link's - they stay as they are.
+				tr.setNodeMarkup(pos, null, { ...node.attrs, source: embed.source, src: embed.src });
+				// setNodeMarkup recreates the node and drops the NodeSelection - restore it so the
+				// player stays selected, as after a resize or an align change.
+				tr.setSelection(NodeSelection.create(tr.doc, pos));
+				tr.setMeta(PLAYER_STEP, true);
+
+				return true;
+			},
+		};
+	},
+
+	onTransaction({ editor, transaction })
+	{
+		if (transaction.getMeta(PLAYER_STEP) !== true)
+		{
+			return;
+		}
+
+		// End of the player's undo step under a collaboration provider. This hook runs after the view
+		// update that pushed the change into the Yjs document (Editor.dispatchTransaction), which is
+		// the earliest moment the fresh change time on the undo item can be dropped - without it a
+		// keystroke within the 500 ms captureTimeout is undone together with the player. Same double
+		// stopCapturing() as in feature/import/apply-imported-content.js.
+		getCollaborativeUndoManager(editor)?.stopCapturing();
 	},
 
 	markdownTokenizer: {
@@ -237,15 +383,16 @@ export const VideoEmbed: Object = Node.create({
 		{
 			return findBareUrlLineStart(src);
 		},
-		tokenize(src: string): MarkdownToken | null
+		tokenize(src: string, tokens: Array<Object>): MarkdownToken | null
 		{
+			rememberBareUrlRun(src, tokens);
 			const line = matchBareUrlLine(src);
 			if (!line)
 			{
 				return null;
 			}
 
-			const embed = resolveEmbed(line.url);
+			const embed = resolveVideoEmbed(line.url);
 			if (!embed)
 			{
 				return null;
@@ -311,15 +458,16 @@ export const VideoEmbedAssetTokenizer: Object = Node.create({
 		{
 			return findVideoEmbedAssetStart(src);
 		},
-		tokenize(src: string): Object | null
+		tokenize(src: string, tokens: Array<Object>): Object | null
 		{
+			rememberVideoEmbedAssetRun(src, tokens);
 			const asset = matchVideoEmbedAsset(src);
 			if (!asset)
 			{
 				return null;
 			}
 
-			const embed = resolveEmbed(asset.url);
+			const embed = resolveVideoEmbed(asset.url);
 
 			return {
 				type: 'videoEmbedAsset',

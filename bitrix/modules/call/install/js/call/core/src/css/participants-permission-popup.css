@@ -21,7 +21,7 @@
 	padding: 12px 10px;
 	letter-spacing: -0.05px;
 	background-color: var(--call-participants-permission-popup__fallback-background-color);
-	background-image: url('./images/participants_permission_popup_background.png');
+	background-image: url('./images/participants_permission_popup_background.webp');
 	background-position: top right;
 	background-repeat: no-repeat;
 	background-size: auto;

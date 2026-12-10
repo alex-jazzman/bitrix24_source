@@ -1,0 +1,123 @@
+.bizprocdesigner-template-block-scope-bar {
+	position: absolute;
+	top: var(--ui-space-inset-xs);
+	left: calc(var(--bizprocdesigner-template-block-catalog-width, 54px)
+		+ var(--ui-space-inset-xs2) + var(--ui-space-inset-md));
+	right: calc(var(--bizprocdesigner-template-block-settings-width, 0px) + 120px + var(--ui-space-inset-md));
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-xs);
+	min-width: 0;
+	overflow: hidden;
+	pointer-events: none;
+	transition: left 0.3s ease, right 0.3s ease;
+}
+
+.bizprocdesigner-template-block-scope-bar__crumbs {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-xs) var(--ui-space-inline-xs2);
+	min-width: 0;
+	max-width: 100%;
+	min-height: 44px;
+	box-sizing: border-box;
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-xs)
+		var(--ui-space-inset-2xs2) var(--ui-space-inset-sm2);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+	pointer-events: auto;
+}
+
+.bizprocdesigner-template-block-scope-bar__root,
+.bizprocdesigner-template-block-scope-bar__current {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	max-width: 220px;
+}
+
+.bizprocdesigner-template-block-scope-bar__root {
+	color: var(--ui-color-accent-main-link);
+	text-decoration: none;
+}
+
+.bizprocdesigner-template-block-scope-bar__root-text {
+	color: var(--ui-color-accent-main-link);
+}
+
+.bizprocdesigner-template-block-scope-bar__current-title {
+	--ui-text-md-font-weight: var(--ui-font-weight-medium);
+}
+
+.bizprocdesigner-template-block-scope-bar__root:hover {
+	text-decoration: underline;
+}
+
+.bizprocdesigner-template-block-scope-bar__root:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-space-inset-3xs);
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+.bizprocdesigner-template-block-scope-bar__warning {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-xs);
+	color: var(--ui-color-accent-soft-element-orange);
+	background: var(--ui-color-accent-soft-orange-2);
+}
+
+.bizprocdesigner-template-block-scope-bar__data,
+.bizprocdesigner-template-block-scope-bar__data-group,
+.bizprocdesigner-template-block-scope-bar__chip {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.bizprocdesigner-template-block-scope-bar__data {
+	flex-wrap: wrap;
+	max-width: 100%;
+	box-sizing: border-box;
+	gap: var(--ui-space-inline-md);
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-sm2);
+	border-radius: var(--ui-border-radius-xs);
+	background: var(--ui-color-bg-content-primary);
+	pointer-events: auto;
+}
+
+.bizprocdesigner-template-block-scope-bar__data-group {
+	flex-wrap: wrap;
+	max-width: 100%;
+}
+
+.bizprocdesigner-template-block-scope-bar__data-label {
+	flex-shrink: 0;
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-template-block-scope-bar__chip {
+	flex-shrink: 0;
+	max-width: 220px;
+	box-sizing: border-box;
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-xs);
+	border: var(--ui-border-width-thin) solid var(--bizprocdesigner-template-block-accent-border);
+	border-radius: var(--ui-border-radius-xs);
+	background: var(--bizprocdesigner-template-block-accent-soft);
+}
+
+.bizprocdesigner-template-block-scope-bar__chip.--input {
+	border-style: dashed;
+}
+
+.bizprocdesigner-template-block-scope-bar__type {
+	color: var(--ui-color-base-3);
+}

@@ -1,34 +1,31 @@
 import { Event } from 'main.core';
-import { isKeyboardBusyByOverlay, useBlockDiagram, KEY_TOKEN } from 'ui.block-diagram';
+import { isKeyboardBusyByOverlay, useBlockDiagram, KEY_TOKEN, type InputState } from 'bizprocdesigner.block-diagram';
 import { type Ref } from 'ui.vue3';
+import { type MenuItemOptions } from 'ui.vue3.components.menu';
 import { mapState, mapWritableState, mapActions } from 'ui.vue3.pinia';
 
-import { EditorChartTabs } from '../../../../shared/ui';
-import { NODE_SETTINGS_TABS } from '../../../../shared/constants';
-import { useLoc } from '../../../../shared/composables';
-import { isEditableElement } from '../../../../shared/utils';
-import { releaseFocusFromSettings } from '../../../../shared/utils/focus-rescue';
-
+import { useAppStore } from '../../../../entities/app';
+import { diagramStore as useDiagramStore, isContentBlockPlaceholder } from '../../../../entities/blocks';
+import { useCatalogStore } from '../../../../entities/catalog';
 import {
 	CommonNodeSettingsForm,
 	CommonNodeSettingsPreview,
 	useCommonNodeSettingsStore,
 } from '../../../../entities/common-node-settings';
-import { diagramStore as useDiagramStore, isContentBlockPlaceholder } from '../../../../entities/blocks';
-import { useAppStore } from '../../../../entities/app';
-import { useCatalogStore } from '../../../../entities/catalog';
 import { useDefaultTitle } from '../../../../features/catalog';
 import { useDataViewDefinitionStore } from '../../../../features/data-view-editor';
+import { type NodeContext } from '../../../../features/node-settings/utils/expression-builder-sources';
+import { isExpressionBuilderOpenOrClosing } from '../../../../features/node-settings/utils/expression-builder-mount';
+import { ValueSelectorProvider } from '../../../../features/node-settings/utils/value-selector-provider';
+import { TestRunNodeSection } from '../../../../features/test-run';
+import { useLoc } from '../../../../shared/composables';
+import { NODE_SETTINGS_TABS } from '../../../../shared/constants';
+import { EditorChartTabs } from '../../../../shared/ui';
+import { isEditableElement } from '../../../../shared/utils';
+import { releaseFocusFromSettings } from '../../../../shared/utils/focus-rescue';
 import { BlockMediator } from '../../../blocks/lib';
 
-import { type MenuItemOptions } from 'ui.vue3.components.menu';
-
 const ACTIVITY_NAME = 'SetupTemplateActivity';
-
-// `InputState` of `ui.block-diagram` is not exported, so what the panel takes of it is named here.
-type ExclusiveKeyInputState = {
-	onExclusive: (combo: string | Array<string>, handler: (event: KeyboardEvent) => void) => () => void,
-};
 
 // @vue/components
 export const CommonNodeSettings = {
@@ -37,28 +34,37 @@ export const CommonNodeSettings = {
 		CommonNodeSettingsForm,
 		CommonNodeSettingsPreview,
 		EditorChartTabs,
+		TestRunNodeSection,
 	},
 	setup(): {
 		getMessage: () => string,
 		blockMediator: BlockMediator,
 		getDefaultTitle: Function,
-		inputState: ExclusiveKeyInputState,
-		blockElMap: Map<string, HTMLElement>,
+		inputState: InputState,
 		blockDiagramRef: Ref<?HTMLElement>,
-	}
+		}
 	{
 		const { getMessage } = useLoc();
 		const { getDefaultTitle } = useDefaultTitle();
-		const { inputState, blockElMap, blockDiagramRef } = useBlockDiagram();
+		const { inputState, blockDiagramRef } = useBlockDiagram();
 
 		return {
 			getMessage,
 			blockMediator: new BlockMediator(),
 			getDefaultTitle,
 			inputState,
-			blockElMap,
 			blockDiagramRef,
 		};
+	},
+	watch: {
+		isVisible(): void
+		{
+			this.syncEscapeClaim();
+		},
+		isDataViewEditorOpen(): void
+		{
+			this.syncEscapeClaim();
+		},
 	},
 	created(): void
 	{
@@ -77,16 +83,6 @@ export const CommonNodeSettings = {
 		Event.unbind(document, 'focusin', this.onFocusChanged);
 		Event.unbind(document, 'focusout', this.onFocusChanged);
 		this.releaseEscapeClaim();
-	},
-	watch: {
-		isVisible(): void
-		{
-			this.syncEscapeClaim();
-		},
-		isDataViewEditorOpen(): void
-		{
-			this.syncEscapeClaim();
-		},
 	},
 	computed: {
 		...mapState(useDataViewDefinitionStore, { isDataViewEditorOpen: 'isOpen' }),
@@ -153,12 +149,16 @@ export const CommonNodeSettings = {
 		},
 	},
 	methods: {
+		createSelectionProvider(getNodeContext: () => ?NodeContext): ValueSelectorProvider
+		{
+			return new ValueSelectorProvider(getNodeContext);
+		},
 		...mapActions(useAppStore, ['hideRightPanel', 'setShowPreviewPanel']),
 		...mapActions(useCommonNodeSettingsStore, [
 			'hideSettings',
 		]),
 		// Every way out of the panel goes through here, so the cross and Escape leave the keyboard in
-		// the same place: on the node the panel was about.
+		// the same place: on the canvas root.
 		onCloseSettings(): void
 		{
 			this.returnFocusToCanvas();
@@ -167,9 +167,7 @@ export const CommonNodeSettings = {
 		},
 		returnFocusToCanvas(): void
 		{
-			const blockElement = this.blockElMap?.get(this.block?.id) ?? null;
-
-			releaseFocusFromSettings([blockElement, this.blockDiagramRef]);
+			releaseFocusFromSettings([this.blockDiagramRef]);
 		},
 		onShowRules(): void
 		{
@@ -179,7 +177,7 @@ export const CommonNodeSettings = {
 		// first.
 		onEscapeCloseSettings(): void
 		{
-			if (isKeyboardBusyByOverlay())
+			if (isKeyboardBusyByOverlay() || isExpressionBuilderOpenOrClosing())
 			{
 				return;
 			}
@@ -233,6 +231,7 @@ export const CommonNodeSettings = {
 			:isSetupTemplateActivity="isSetupTemplateActivity"
 			:selectedTabId="selectedTabId"
 			:defaultTitle="defaultTitle"
+			:createSelectionProvider="createSelectionProvider"
 			@close="onCloseSettings"
 			@showPreview="setShowPreviewPanel"
 		>
@@ -263,6 +262,10 @@ export const CommonNodeSettings = {
 					:isContentBlockPlaceholder="hasPlaceholderContentBlock"
 					@showRules="onShowRules"
 				/>
+			</template>
+
+			<template #test-run-section="{ blockId }">
+				<TestRunNodeSection :blockId="blockId"/>
 			</template>
 		</CommonNodeSettingsForm>
 	`,

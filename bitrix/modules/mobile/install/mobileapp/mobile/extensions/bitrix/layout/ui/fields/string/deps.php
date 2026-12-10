@@ -7,6 +7,7 @@ return [
 		'layout/ui/fields/base',
 		'layout/ui/fields/focus-manager',
 		'type',
+		'tokens',
 		'utils',
 		'utils/function',
 		'utils/object',

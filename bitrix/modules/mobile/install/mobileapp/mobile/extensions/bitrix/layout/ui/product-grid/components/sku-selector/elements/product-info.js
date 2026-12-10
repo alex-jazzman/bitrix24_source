@@ -4,6 +4,7 @@
 jn.define('layout/ui/product-grid/components/sku-selector/elements/product-info', (require, exports, module) => {
 	const AppTheme = require('apptheme');
 	const { ImageStack } = require('layout/ui/image-stack');
+	const { Typography } = require('tokens');
 
 	function ProductInfo({ name, images })
 	{
@@ -43,7 +44,7 @@ jn.define('layout/ui/product-grid/components/sku-selector/elements/product-info'
 				Text({
 					text: name,
 					style: {
-						fontSize: 18,
+						...Typography.text1.getValue(),
 						color: AppTheme.colors.base1,
 					},
 				}),

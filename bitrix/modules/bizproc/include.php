@@ -7,6 +7,11 @@ if (file_exists(__DIR__ . '/dev/env/include.php'))
 	require_once __DIR__ . '/dev/env/include.php';
 }
 
+if (is_dir(__DIR__ . '/dev'))
+{
+	\Bitrix\Main\Loader::registerNamespace('Bitrix\\Bizproc\\Controller\\Dev', __DIR__ . '/dev');
+}
+
 \Bitrix\Bizproc\Internal\Config\DesignerV2Feature::scheduleLegacyOptionSync();
 
 CJSCore::RegisterExt('bp_selector', array(

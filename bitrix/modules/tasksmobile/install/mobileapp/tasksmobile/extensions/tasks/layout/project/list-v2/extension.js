@@ -26,6 +26,9 @@ jn.define('tasks/layout/project/list-v2', (require, exports, module) => {
 	} = require('tasks/statemanager/redux/slices/project-list');
 	const { TasksProjectListMoreMenu } = require('tasks/layout/project/list-v2/src/more-menu');
 	const { ProjectListSearch } = require('tasks/layout/project/list-v2/src/search');
+	const { ProjectListUnifiedFilter } = require('tasks/layout/project/list-v2/src/unified-filter');
+	const { UnifiedFiltersFeature } = require('tasks/unified-filter');
+	const { ProjectListModeSync } = require('tasks/project-list/mode-sync');
 	const { ProjectListEmptyState } = require('tasks/layout/project/list-v2/src/empty-state');
 	const { ProjectListProjectOpener } = require('tasks/layout/project/list-v2/src/project-opener');
 	const { ProjectListPull } = require('tasks/layout/project/list-v2/src/pull');
@@ -48,17 +51,30 @@ jn.define('tasks/layout/project/list-v2', (require, exports, module) => {
 			super(props);
 
 			this.listRef = null;
+			this.state = {
+				canCreateProject: false,
+			};
 			this.isPortalProjectsEmpty = false;
+			this.isProjectListEmpty = false;
 			this.counters = {};
 			this.totalCounterValue = 0;
 			this.selectedCounterFilterId = COUNTER_FILTER.none;
 			this.projectOpener = new ProjectListProjectOpener({
 				getPreloadedChatId: this.getPreloadedProjectChatId,
 			});
-			this.search = new ProjectListSearch({
-				layout: this.layout,
-				mode: PROJECT_LIST_MODE,
-				onChange: this.onSearchChange,
+
+			// the mirrored value answers synchronously, so the screen is built in one mode from
+			// the first render; a value a generation behind is caught by the sync on mount
+			this.isUnifiedFiltersEnabled = UnifiedFiltersFeature.isEnabled();
+
+			// the filter of the list, in the only place the mode is weighed: both classes answer the
+			// same questions, so nothing below this line asks which mode the screen is in
+			/** @type {ProjectListFilter} */
+			this.filter = this.createFilter(this.isUnifiedFilters());
+			this.modeSync = new ProjectListModeSync({
+				resolveMode: () => UnifiedFiltersFeature.resolve(),
+				getCurrentMode: () => this.isUnifiedFilters(),
+				onSwitch: this.onFilterModeSwitch,
 			});
 			this.moreMenu = new TasksProjectListMoreMenu(
 				this.counters,
@@ -93,7 +109,37 @@ jn.define('tasks/layout/project/list-v2', (require, exports, module) => {
 		componentDidMount()
 		{
 			this.pull.subscribe();
+			this.modeSync.run();
 		}
+
+		/**
+		 * @param {boolean} unified
+		 * @return {ProjectListFilter}
+		 */
+		createFilter(unified)
+		{
+			return unified
+				? new ProjectListUnifiedFilter({ layout: this.layout, onChange: this.onSearchChange })
+				: new ProjectListSearch({
+					layout: this.layout,
+					mode: PROJECT_LIST_MODE,
+					onChange: this.onSearchChange,
+				});
+		}
+
+		/**
+		 * The mode of the screen, brought in line with the answer of the server (ProjectListModeSync).
+		 * The filter is replaced whole and not asked to change its mind: the two classes bind to the
+		 * search field of the layout in their constructor, so the one leaving closes its binding and
+		 * the one arriving builds its own. The list is then asked again, because the request carries
+		 * the filter and the two modes fill it differently.
+		 */
+		onFilterModeSwitch = (unified) => {
+			this.filter.close();
+			this.isUnifiedFiltersEnabled = unified;
+			this.filter = this.createFilter(unified);
+			this.reload();
+		};
 
 		componentWillUnmount()
 		{
@@ -169,7 +215,7 @@ jn.define('tasks/layout/project/list-v2', (require, exports, module) => {
 						loadItems: this.onItemsLoaded,
 					},
 					pull: this.pull.getPullConfig(),
-					isShowFloatingButton: true,
+					isShowFloatingButton: this.state.canCreateProject,
 					isFloatingButtonAccent: this.isFloatingButtonAccent,
 					onBeforeReloadAction: this.onBeforeReloadAction,
 					onFloatingButtonClick: this.onFloatingButtonClick,
@@ -187,7 +233,7 @@ jn.define('tasks/layout/project/list-v2', (require, exports, module) => {
 			if (ref)
 			{
 				this.listRef = ref;
-				this.listRef.updateFloatingButton();
+				this.updateCreateProjectFloatingButton();
 				this.updateMoreMenuButton();
 			}
 		};
@@ -203,7 +249,7 @@ jn.define('tasks/layout/project/list-v2', (require, exports, module) => {
 		};
 
 		onPanList = () => {
-			this.search?.close?.();
+			this.filter.close();
 		};
 
 		onCounterClick = (counterFilterId) => {
@@ -250,11 +296,61 @@ jn.define('tasks/layout/project/list-v2', (require, exports, module) => {
 			void this.projectOpener.open(projectId);
 		};
 
-		isFloatingButtonAccent = () => this.isPortalProjectsEmpty;
+		isFloatingButtonAccent = () => this.state.canCreateProject && this.isProjectListEmpty;
+
+		updateProjectListEmptyState = () => {
+			const visibleItems = this.listRef?.state?.items;
+
+			if (!Array.isArray(visibleItems))
+			{
+				return;
+			}
+
+			this.isProjectListEmpty = !this.isSearchParamsActive() && visibleItems.length === 0;
+			this.updateCreateProjectFloatingButton();
+		};
+
+		shouldAccentFloatingButton = (items, isFirstAjaxPage) => {
+			if (this.isSearchParamsActive())
+			{
+				return false;
+			}
+
+			return isFirstAjaxPage ? items.length === 0 : this.isProjectListEmpty;
+		};
+
+		updateCreateProjectFloatingButton = () => {
+			this.clearCreateProjectFloatingButtonUpdateTimeout();
+
+			if (!this.state.canCreateProject)
+			{
+				this.listRef?.floatingButton?.hide?.();
+
+				return;
+			}
+
+			this.listRef?.updateFloatingButton({
+				accentByDefault: this.isProjectListEmpty,
+			});
+			this.clearCreateProjectFloatingButtonUpdateTimeout();
+
+			this.listRef?.floatingButton?.show?.();
+		};
+
+		clearCreateProjectFloatingButtonUpdateTimeout = () => {
+			if (!this.listRef)
+			{
+				return;
+			}
+
+			clearTimeout(this.listRef.floatingButtonUpdateTimeout);
+			this.listRef.floatingButtonUpdateTimeout = null;
+		};
 
 		onBeforeReloadAction = () => {
 			this.isPortalProjectsEmpty = false;
-			this.listRef?.updateFloatingButton();
+			this.isProjectListEmpty = false;
+			this.updateCreateProjectFloatingButton();
 		};
 
 		getPreloadedProjectChatId = (projectId) => {
@@ -310,7 +406,9 @@ jn.define('tasks/layout/project/list-v2', (require, exports, module) => {
 				return;
 			}
 
-			this.listRef?.updateItems(projectIds, false, true, false)?.catch(console.error)
+			this.listRef?.updateItems(projectIds, false, true, false)
+				?.then(() => this.updateProjectListEmptyState())
+				.catch(console.error)
 			;
 		};
 
@@ -359,26 +457,33 @@ jn.define('tasks/layout/project/list-v2', (require, exports, module) => {
 		}
 
 		/**
+		 * @returns {boolean}
+		 */
+		isUnifiedFilters()
+		{
+			return this.isUnifiedFiltersEnabled;
+		}
+
+		/**
 		 * @returns {ProjectListSearchParams}
 		 */
 		getSearchParams()
 		{
 			return {
-				...this.search.getParams(),
+				...this.filter.getParams(),
 				counterFilterId: this.selectedCounterFilterId,
 			};
 		}
 
 		isSearchParamsActive()
 		{
-			return this.search.isActive()
-				|| this.selectedCounterFilterId !== COUNTER_FILTER.none;
+			return this.filter.isActive() || this.selectedCounterFilterId !== COUNTER_FILTER.none;
 		}
 
 		getLayoutMenuButtons()
 		{
 			return [
-				this.search.getButton(),
+				...this.filter.getButtons(),
 				this.moreMenu.getMenuButton(),
 			];
 		}
@@ -394,10 +499,30 @@ jn.define('tasks/layout/project/list-v2', (require, exports, module) => {
 			const isFirstAjaxPage = !isCache && config.navigation?.page === DEFAULT_PAGE;
 			const actions = [];
 
-			if (!isCache)
+			if (isCache)
+			{
+				this.isProjectListEmpty = !this.isSearchParamsActive() && items.length === 0;
+			}
+			else
 			{
 				this.isPortalProjectsEmpty = meta.isPortalProjectsEmpty === true;
-				this.listRef?.updateFloatingButton();
+				this.isProjectListEmpty = this.shouldAccentFloatingButton(items, isFirstAjaxPage, meta);
+			}
+
+			if (
+				!isCache
+				&& config.navigation
+				&& (meta.canCreateProject === true || meta.canCreateProject === false)
+			)
+			{
+				this.setState(
+					{ canCreateProject: meta.canCreateProject },
+					() => this.updateCreateProjectFloatingButton(),
+				);
+			}
+			else
+			{
+				this.updateCreateProjectFloatingButton();
 			}
 
 			if (isFirstAjaxPage)

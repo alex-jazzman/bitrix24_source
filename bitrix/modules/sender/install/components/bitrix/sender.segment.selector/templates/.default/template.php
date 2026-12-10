@@ -51,22 +51,24 @@ $containerId = 'sender-segment-selector';
 		'READONLY' => $arParams['READONLY'],
 		'CHECK_ON_STATIC' => $arParams['CHECK_ON_STATIC'],
 	));
+
+	$hiddenIfExact = $arParams['IS_RECIPIENT_COUNT_EXACT'] ? 'style="display: none;"' : '';
+	$hiddenIfApprox = $arParams['IS_RECIPIENT_COUNT_EXACT'] ? '' : 'style="display: none;"';
 	?>
 	<div class="sender-segment-selector-main">
 		<div class="sender-segment-selector-main-sum" <?=(($arParams['READONLY'] && !$arParams['SHOW_COUNTERS']) ? 'style="display: none;"' : '')?>>
 			<div class="sender-segment-selector-block" <?=($arParams['SHOW_COUNTERS'] ? '' : 'style="display: none;"')?>>
 				<div class="sender-segment-selector-block-name">
 					<?=$getMessageLocal('SENDER_SEGMENT_SELECTOR_RECIPIENT_COUNT')?>:
-					<?if(!$arParams['IS_RECIPIENT_COUNT_EXACT']):?>~<?endif;?>
+					<span data-role="counter-approx" <?=$hiddenIfExact?>>~</span>
 				</div>
 				<div data-role="counter" class="sender-segment-selector-block-number">
 					<?=htmlspecialcharsbx($arParams['RECIPIENT_COUNT'])?>
 				</div>
-				<?if($arParams['IS_RECIPIENT_COUNT_EXACT']):?>
-					<div data-hint="<?=$getMessageLocal('SENDER_SEGMENT_SELECTOR_RECIPIENT_COUNT_EXACT_HINT1')?>"></div>
-				<?else:?>
-					<div data-hint="<?=$getMessageLocal('SENDER_SEGMENT_SELECTOR_RECIPIENT_COUNT_HINT')?>"></div>
-				<?endif;?>
+				<div data-role="hint-exact" <?=$hiddenIfApprox?>
+					data-hint="<?=$getMessageLocal('SENDER_SEGMENT_SELECTOR_RECIPIENT_COUNT_EXACT_HINT1')?>"></div>
+				<div data-role="hint-approx" <?=$hiddenIfExact?>
+					data-hint="<?=$getMessageLocal('SENDER_SEGMENT_SELECTOR_RECIPIENT_COUNT_HINT')?>"></div>
 				<div data-role="duration" class="sender-segment-selector-duration <?=($arParams['DURATION_FORMATTED'] ? 'sender-segment-selector-duration-active' : '')?>">
 					<span><?=Loc::getMessage('SENDER_SEGMENT_SELECTOR_SEND_TIME')?>: ~ </span>
 					<span data-role="duration-text"><?=htmlspecialcharsbx($arParams['DURATION_FORMATTED'])?></span>

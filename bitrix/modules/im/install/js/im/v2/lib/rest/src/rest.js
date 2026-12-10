@@ -57,7 +57,7 @@ export const callBatch = (query: BatchQuery): Promise<{[method: string]: any}> =
 	const methodsToCall = new Set();
 	Object.entries(query).forEach(([method, params]) => {
 		methodsToCall.add(method);
-		preparedQuery[method] = [method, params];
+		preparedQuery[method] = [method, params ?? {}];
 	});
 
 	return new Promise((resolve, reject) => {

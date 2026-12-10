@@ -1,6 +1,11 @@
+/*
+ * The banner is printed inside the fields column of the card (crm.entity.details), so it takes
+ * the width of that column, whatever the column splitter makes of it. It is a size container:
+ * the reflow below follows the width of the banner itself, not of the window.
+ */
 .crm-tracking-entity-details-banner {
-	width: 41.6%;
-	 margin: 0 0 20px 0;
+	margin: 0 0 20px 0;
+	container-type: inline-size;
 }
 
 .crm-tracking-entity-details-inner {
@@ -244,19 +249,17 @@
 }
 
 /*
- * Reflow (<= 768px): the "connect tracking" banner overflows the single-column card.
- * Base layout: banner width 41.6% (~84px at a 201px column) plus content padding-left 130px,
- * which reserves room for the decorative :before illustration (120x125px, absolute, left).
- * In the narrow column that pushes the text and the Setup/Hide buttons past the card edge.
- * Below the breakpoint: give the banner the full column, drop the padding reserve, hide the
- * decorative illustration (carries no information), and let the buttons wrap.
+ * Reflow: the "connect tracking" banner in a narrow column.
+ * The wide layout reserves 130px of content padding for the decorative :before illustration
+ * (120x125px, absolute, left), which in a narrow column pushes the text and the Setup/Hide buttons
+ * past the edge of the banner. The fields column can be as narrow as 340px on a wide window
+ * (the minimum of the column splitter) and as wide as the whole card in the narrow band, so the
+ * breakpoint is measured on the banner (a size container), not on the window.
+ * Below it: drop the padding reserve, hide the decorative illustration (carries no information),
+ * and let the buttons wrap.
  * Region kept at the end of the file so source order wins at equal specificity (no !important).
  */
-@media (max-width: 768px) {
-	.crm-tracking-entity-details-banner {
-		width: auto;
-	}
-
+@container (max-width: 480px) {
 	.crm-tracking-entity-details-content {
 		padding-left: 0;
 	}

@@ -40,4 +40,3 @@ $MESS ['INTR_ISP_IS_ABSENT'] = "вне офиса";
 $MESS ['INTR_ISP_IS_BIRTHDAY'] = "день рождения";
 $MESS ['INTR_ISP_IS_FEATURED'] = "на доске почета";
 $MESS ['INTR_ISP_EDIT_USER'] = "редактировать";
-?>

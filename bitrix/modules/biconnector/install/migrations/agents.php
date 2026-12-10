@@ -10,7 +10,7 @@ $agent
 	->add('Bitrix\BIConnector\LogTable::cleanUpAgent();', 86400)
 	->add('Bitrix\BIConnector\Integration\Superset\Agent::createDefaultRoles();', 86400)
 	->add('Bitrix\BIConnector\Integration\Superset\Agent::actualizeSystemDashboards();', 86400)
+	->add([\Bitrix\BIConnector\Integration\Superset\Agent::class, 'cleanUpOperationIntents'], 86400)
 	->add('Bitrix\BIConnector\Access\Update\TableGroupBindingAgent::run();', 86400)
-	->add('Bitrix\BIConnector\Access\Update\CrmContactLinkTableGroupBindingAgent::run();', 86400)
 	->add([\Bitrix\BIConnector\Superset\Dashboard\ShareRetentionAgent::class, 'run'], 86400)
 ;

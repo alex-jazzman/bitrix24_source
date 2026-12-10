@@ -19,6 +19,12 @@ type SidePanelExtensionExports = {
 	},
 };
 
+type InfoHelperExtensionExports = {
+	InfoHelper: {
+		show: (code: string) => void,
+	},
+};
+
 function sanitizeOptions(options: SidePanelLinkOptions): SliderOptions
 {
 	const sanitizedOptions: SliderOptions = {};
@@ -71,20 +77,50 @@ export const CrmSettingsHubSidePanelLink = defineComponent({
 	setup(props): Object
 	{
 		const navigation = useNavigationContext();
+		const navigationTarget = computed(() => navigation.get(props.navigationId));
 		const normalizedUrl = computed((): string | null => {
-			const navigationTarget = navigation.get(props.navigationId);
-
-			return navigationTarget?.available === true
-				? normalizeSafeUrl(navigationTarget.url)
+			return navigationTarget.value?.available === true
+				? normalizeSafeUrl(navigationTarget.value.url)
 				: null
 			;
 		});
+		const unavailable = computed(() => navigationTarget.value?.available === false);
+		const disabledReason = computed(() => (
+			navigationTarget.value?.available === false ? navigationTarget.value.disabledReason : null
+		));
 		const target = computed((): ConfigTarget => {
+			if (navigationTarget.value?.available === false)
+			{
+				const code = navigationTarget.value.restrictionSliderCode;
+
+				return code === null ? { type: 'unavailable' } : { type: 'helper', id: code };
+			}
+
 			return normalizedUrl.value === null
 				? { type: 'unavailable' }
 				: { type: 'url', href: normalizedUrl.value };
 		});
 		const activate = async (): Promise<void> => {
+			const currentTarget = target.value;
+			if (currentTarget.type === 'helper')
+			{
+				const exports = await Runtime
+					.loadExtension('ui.info-helper')
+					.catch(() => null) as Partial<InfoHelperExtensionExports> | null
+				;
+				if (Type.isFunction(exports?.InfoHelper?.show))
+				{
+					exports.InfoHelper.show(currentTarget.id);
+				}
+
+				return;
+			}
+
+			if (currentTarget.type !== 'url')
+			{
+				return;
+			}
+
 			const url = normalizedUrl.value;
 			if (url !== null)
 			{
@@ -105,7 +141,7 @@ export const CrmSettingsHubSidePanelLink = defineComponent({
 			}
 		};
 
-		return { activate, target };
+		return { activate, target, unavailable, disabledReason };
 	},
 	template: `
 		<CrmSettingsHubConfigSettingView
@@ -114,6 +150,8 @@ export const CrmSettingsHubSidePanelLink = defineComponent({
 			:title="title"
 			:description="description"
 			:target="target"
+			:unavailable="unavailable"
+			:disabled-reason="disabledReason"
 			@activate="activate"
 		/>
 	`,

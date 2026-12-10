@@ -1,16 +1,20 @@
 import { Summary } from 'bizproc.workflow.faces.summary';
-import { ajax, Dom, Tag, Text, Type } from 'main.core';
+import { ajax, Dom, Loc, Tag, Text, Type } from 'main.core';
 import type { FooterType, StackType, StepType } from 'ui.image-stack-steps';
 import { footerTypeEnum, headerTypeEnum, ImageStackSteps, imageTypeEnum, stackStatusEnum } from 'ui.image-stack-steps';
+import { Text as TypographyText } from 'ui.system.typography';
+import { AirFacesView } from './air-faces-view';
 import { validateFacesData, workflowFacesDataValidator } from './helpers/validators';
 
 import 'ui.design-tokens';
 import 'ui.icons';
 import 'ui.icon-set.main';
+import 'ui.icon-set.solid';
 
 import type { Avatar, FacesData, StepData, WorkflowFacesData } from './types/workflow-faces';
 
 import './css/style.css';
+import './css/air.css';
 
 export type { FacesData, WorkflowFacesData, Avatar };
 
@@ -24,6 +28,8 @@ export class WorkflowFaces
 	#targetUserId: number;
 
 	#stack: ImageStackSteps;
+	#useAirDesign: boolean = false;
+	#airView: ?AirFacesView = null;
 	#unsubscribePushCallback = null;
 	#node: null;
 	#timelineNode: null;
@@ -51,7 +57,16 @@ export class WorkflowFaces
 			this.#showTimeStep = data.showTimeStep;
 		}
 
-		this.#initStack();
+		this.#useAirDesign = data.useAirDesign === true;
+		if (this.#useAirDesign)
+		{
+			this.#airView = new AirFacesView(this.#data, { showArrow: this.#showArrow });
+		}
+		else
+		{
+			this.#initStack();
+		}
+
 		if (data.subscribeToPushes && !data.isWorkflowFinished)
 		{
 			this.#subscribeToPushes();
@@ -151,15 +166,37 @@ export class WorkflowFaces
 				const userId = Text.toInteger(avatar.id);
 				if (userId > 0)
 				{
-					images.push({
-						type: imageTypeEnum.USER,
-						data: { userId, src: String(avatar.avatarUrl || '') },
-					});
+					const imageData = { userId, src: String(avatar.avatarUrl || '') };
+					const badge = this.#getAutoDecisionBadge(avatar.autoDecision);
+					if (badge)
+					{
+						imageData.badge = badge;
+					}
+
+					images.push({ type: imageTypeEnum.USER, data: imageData });
 				}
 			});
 		}
 
 		return images;
+	}
+
+	#getAutoDecisionBadge(autoDecision: ?string): ?{ icon: string, title: string }
+	{
+		let title = null;
+		switch (autoDecision)
+		{
+			case 'yes':
+				title = Loc.getMessage('BIZPROC_JS_WORKFLOW_FACES_AUTO_APPROVED');
+				break;
+			case 'no':
+				title = Loc.getMessage('BIZPROC_JS_WORKFLOW_FACES_AUTO_REJECTED');
+				break;
+			default:
+				return null;
+		}
+
+		return Type.isStringFilled(title) ? { icon: 's-robot', title } : null;
 	}
 
 	#getIconStack(data: StepData): StackType
@@ -309,13 +346,22 @@ export class WorkflowFaces
 			return;
 		}
 
-		this.#node = Tag.render`<div class="bp-workflow-faces"></div>`;
-		Dom.append(this.#node, this.#target);
-		this.#stack.renderTo(this.#node);
-
-		if (this.#showArrow)
+		if (this.#useAirDesign)
 		{
-			Dom.append(Tag.render`<div class="bp-workflow-faces-arrow"></div>`, this.#node);
+			this.#node = Tag.render`<div class="bp-workflow-faces --air"></div>`;
+			Dom.append(this.#node, this.#target);
+			Dom.append(this.#airView.render(), this.#node);
+		}
+		else
+		{
+			this.#node = Tag.render`<div class="bp-workflow-faces"></div>`;
+			Dom.append(this.#node, this.#target);
+			this.#stack.renderTo(this.#node);
+
+			if (this.#showArrow)
+			{
+				Dom.append(Tag.render`<div class="bp-workflow-faces-arrow"></div>`, this.#node);
+			}
 		}
 
 		if (this.#showTimeStep && this.#data.timeStep)
@@ -339,9 +385,16 @@ export class WorkflowFaces
 
 		this.#data = facesData;
 
-		this.#getStackSteps().forEach((step) => {
-			this.#stack.updateStep(step, step.id);
-		});
+		if (this.#useAirDesign)
+		{
+			this.#airView.update(facesData);
+		}
+		else
+		{
+			this.#getStackSteps().forEach((step) => {
+				this.#stack.updateStep(step, step.id);
+			});
+		}
 
 		if (data.isWorkflowFinished)
 		{
@@ -358,6 +411,7 @@ export class WorkflowFaces
 		const timeline = new Summary({
 			workflowId: this.#workflowId,
 			data: this.#data.timeStep,
+			useAirDesign: this.#useAirDesign,
 		});
 		this.#timelineNode = timeline.render();
 
@@ -366,6 +420,22 @@ export class WorkflowFaces
 
 	#renderError(message: string): HTMLElement
 	{
+		if (this.#useAirDesign)
+		{
+			this.#errorNode = Tag.render`<div class="bp-workflow-faces --air"></div>`;
+			Dom.append(
+				TypographyText.render(message, {
+					tag: 'div',
+					size: 'xs',
+					align: 'center',
+					className: 'bp-workflow-faces__error-message',
+				}),
+				this.#errorNode,
+			);
+
+			return this.#errorNode;
+		}
+
 		this.#errorNode = Tag.render`
 			<div class="bp-workflow-faces">
 				<span class="bp-workflow-faces-error-message">
@@ -381,8 +451,16 @@ export class WorkflowFaces
 	{
 		this.#unsubscribeToPushes();
 
-		this.#stack.destroy();
-		this.#stack = null;
+		if (this.#useAirDesign)
+		{
+			this.#airView.destroy();
+			this.#airView = null;
+		}
+		else
+		{
+			this.#stack.destroy();
+			this.#stack = null;
+		}
 
 		this.#target = null;
 		this.#data = null;

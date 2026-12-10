@@ -93,11 +93,11 @@
 	word-wrap: break-word;
 	padding-left: 10px;
 }
-.bx-im-message-quote.--collapsed .bx-im-message-quote__text {
+.bx-im-message-quote.--collapsed > .bx-im-message-quote__wrap > .bx-im-message-quote__text {
 	text-overflow: ellipsis;
 	overflow: hidden;
 	display: -webkit-box;
-	-webkit-line-clamp: var(--bx-im-message-quote__line-clamp);
+	-webkit-line-clamp: var(--bx-im-message-quote__line-clamp, 4);
 	-webkit-box-orient: vertical;
 }
 .bx-im-message-quote__toggle {
@@ -145,24 +145,40 @@
 	display: none;
 }
 
-.bx-im-message-quote.--expanded .bx-im-message-quote__text {
+.bx-im-message-quote.--expanded > .bx-im-message-quote__wrap > .bx-im-message-quote__text {
 	display: block;
 	overflow: visible;
 	-webkit-line-clamp: unset;
 }
-.bx-im-message-quote.--expanded .bx-im-message-quote__toggle {
+.bx-im-message-quote.--expanded > .bx-im-message-quote__wrap > .bx-im-message-quote__toggle {
 	position: unset;
 }
-.bx-im-message-quote.--expanded .bx-im-message-quote__toggle::before {
+.bx-im-message-quote.--expanded > .bx-im-message-quote__wrap > .bx-im-message-quote__toggle::before {
 	transform: rotate(180deg);
 }
 
+.bx-im-message-content-code,
+.bx-im-message-content-table {
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	overflow-x: auto;
+	overflow-y: auto;
+}
+
 .bx-im-message-content-code {
+	box-sizing: border-box;
 	font-family: var(--ui-font-family-system-mono);
 	padding-left: var(--ui-space-inset-2xs2);
 	border-left: 3px solid var(--bx-im-message-content-code__border-color, var(--ui-color-chat-other-base-1_1));
 	color: var(--ui-color-base-2);
-	white-space: pre-line;
+	white-space: pre;
+}
+
+.bx-im-message-content-code:focus-visible,
+.bx-im-message-quote__toggle:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .bx-im-message-content-code-inline {
@@ -246,13 +262,8 @@ ol.bx-im-message-content-list {
 .bx-im-message-content-table {
 	--im-message-content-table-cols: 1;
 
-	width: 100%;
-	min-width: 0;
-	max-width: 100%;
 	max-height: 400px;
 	margin: 4px 0;
-	overflow-x: auto;
-	overflow-y: auto;
 }
 
 .bx-im-message-content-table__table {

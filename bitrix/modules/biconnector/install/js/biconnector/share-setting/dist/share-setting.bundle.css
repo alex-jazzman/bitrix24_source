@@ -39,7 +39,7 @@
 	margin-top: var(--ui-space-stack-xs);
 	font-size: var(--ui-font-size-sm);
 	line-height: var(--ui-font-line-height-md);
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-share-setting-reduced {
@@ -77,7 +77,7 @@
 
 .biconnector-share-setting-reduced__label {
 	font-size: var(--ui-font-size-sm);
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-share-setting-reduced__value {

@@ -7,57 +7,51 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 /**
  * @var StoreCatalogDetailBlock $classBlock
  */
-
-$elementCode = $classBlock->get('ELEMENT_CODE');
 ?>
 
-<?if ($classBlock->get('SHOW_CART') && $classBlock->get('FIRST_TIME')):?>
-	<?$APPLICATION->IncludeComponent(
-		'bitrix:sale.basket.basket.line',
-		'.default',
-		array(
-			'PATH_TO_BASKET' => '#system_cart',
-			'PATH_TO_PERSONAL' => '#system_personal',
-			'SHOW_PERSONAL_LINK' => 'N',
-			'SHOW_NUM_PRODUCTS' => 'Y',
-			'SHOW_TOTAL_PRICE' => 'Y',
-			'SHOW_PRODUCTS' => 'N',
-			'POSITION_FIXED' => 'Y',
-			'SHOW_AUTHOR' => $classBlock->get('SHOW_PERSONAL_LINK'),
-			'SHOW_REGISTRATION' => 'N',
-			'PATH_TO_REGISTER' => '',
-			'PATH_TO_PROFILE' => '#system_personal',
-			'COMPONENT_TEMPLATE' => '.default',
-			'PATH_TO_ORDER' => '#system_order',
-			'SHOW_EMPTY_VALUES' => 'N',
-			'PATH_TO_AUTHORIZE' => '#system_personal?SECTION=private',
-			'POSITION_HORIZONTAL' => $classBlock->get('CART_POSITION_HORIZONTAL'),
-			'POSITION_VERTICAL' => $classBlock->get('CART_POSITION_VERTICAL'),
-			'HIDE_ON_BASKET_PAGES' => 'Y',
-			'CONTEXT_SITE_ID' => $classBlock->get('SITE_ID')
-		),
-		false
-	);?>
-<?endif;?>
+<?$APPLICATION->IncludeComponent(
+	'bitrix:sale.basket.basket.line',
+	'.default',
+	array(
+		'PATH_TO_BASKET' => '#system_cart',
+		'PATH_TO_PERSONAL' => '#system_personal',
+		'SHOW_PERSONAL_LINK' => 'N',
+		'SHOW_NUM_PRODUCTS' => 'Y',
+		'SHOW_TOTAL_PRICE' => 'Y',
+		'SHOW_PRODUCTS' => 'N',
+		'POSITION_FIXED' => 'Y',
+		'SHOW_AUTHOR' => $classBlock->get('SHOW_PERSONAL_LINK'),
+		'SHOW_REGISTRATION' => 'N',
+		'PATH_TO_REGISTER' => '',
+		'PATH_TO_PROFILE' => '#system_personal',
+		'COMPONENT_TEMPLATE' => '.default',
+		'PATH_TO_ORDER' => '#system_order',
+		'SHOW_EMPTY_VALUES' => 'N',
+		'PATH_TO_AUTHORIZE' => '#system_personal?SECTION=private',
+		'POSITION_HORIZONTAL' => $classBlock->get('CART_POSITION_HORIZONTAL'),
+		'POSITION_VERTICAL' => $classBlock->get('CART_POSITION_VERTICAL'),
+		'HIDE_ON_BASKET_PAGES' => 'Y',
+		'CONTEXT_SITE_ID' => $classBlock->get('SITE_ID')
+	),
+	false
+);?>
 
-<?if ($classBlock->get('DISPLAY_COMPARE') == 'Y' && $classBlock->get('FIRST_TIME')):?>
-	<?$APPLICATION->IncludeComponent(
-		'bitrix:catalog.compare.list',
-		'',
-		array(
-			'IBLOCK_ID' => $classBlock->get('IBLOCK_ID'),
-			'NAME' => 'CATALOG_COMPARE_LIST',
-			'DETAIL_URL' => '#system_catalogitem/#ELEMENT_CODE#/',
-			'COMPARE_URL' => '#system_compare',
-			'ACTION_VARIABLE' => 'compare',
-			'PRODUCT_ID_VARIABLE' => 'id',
-			'POSITION_FIXED' => 'Y',
-			'POSITION' => 'top left',
-			'CONTEXT_SITE_ID' => $classBlock->get('SITE_ID')
-		),
-		false
-	);?>
-<?endif;?>
+<?$APPLICATION->IncludeComponent(
+	'bitrix:catalog.compare.list',
+	'',
+	array(
+		'IBLOCK_ID' => $classBlock->get('IBLOCK_ID'),
+		'NAME' => 'CATALOG_COMPARE_LIST',
+		'DETAIL_URL' => '#system_catalogitem/#ELEMENT_CODE#/',
+		'COMPARE_URL' => '#system_compare',
+		'ACTION_VARIABLE' => 'compare',
+		'PRODUCT_ID_VARIABLE' => 'id',
+		'POSITION_FIXED' => 'Y',
+		'POSITION' => 'top left',
+		'CONTEXT_SITE_ID' => $classBlock->get('SITE_ID')
+	),
+	false
+);?>
 
 <section class="landing-block g-pt-20 g-pb-20">
 	<div class="container">
@@ -70,7 +64,7 @@ $elementCode = $classBlock->get('ELEMENT_CODE');
 						'IBLOCK_TYPE' => '',
 						'IBLOCK_ID' => $classBlock->get('IBLOCK_ID'),
 						'ELEMENT_ID' => '',
-						'ELEMENT_CODE' => $elementCode,
+						'ELEMENT_CODE' => '={$classBlock->get("ELEMENT_CODE")}',
 						'SECTION_ID' => '',
 						'SECTION_CODE' => '',
 						'PROPERTY_CODE' => array(

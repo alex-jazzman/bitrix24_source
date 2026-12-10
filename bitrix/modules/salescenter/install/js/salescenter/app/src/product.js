@@ -1,10 +1,14 @@
 import { FormMode, ProductForm } from 'catalog.product-form';
 import { CurrencyCore } from 'currency.currency-core';
 import { MixinTemplatesType } from './components/templates-type-mixin';
-import { ajax as Ajax, Runtime, Type, Text, Loc } from 'main.core';
+import { ajax as Ajax, Event, Runtime, Type, Text, Loc } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import type { BaseEvent } from 'main.core.events';
 import { ModeDictionary } from './const/mode-dictionary';
+import { announceValue } from 'salescenter.a11y';
+
+// Covers the debounce of the form fields before the form recalculates its total.
+const TOTAL_COMMIT_SETTLE_DELAY = 600;
 
 export default {
 	mixins: [MixinTemplatesType],
@@ -18,6 +22,8 @@ export default {
 			this.productForm.setEditable(editable);
 			const formWrapper = this.$root.$el.querySelector('.salescenter-app-form-wrapper');
 			formWrapper.appendChild(this.productForm.layout());
+			// the form root is replaced on mount, so the edits are listened to on the stable wrapper
+			this.bindTotalCommit(formWrapper);
 		}
 	},
 	created()
@@ -98,6 +104,10 @@ export default {
 
 		this.productForm = new ProductForm(productFormOptions);
 
+		this.announcedProductErrorText = '';
+		this.subscribeOnSubmitBlocked();
+		this.initTotalAnnouncement();
+
 		this.checkProductErrors();
 
 		EventEmitter.subscribe(
@@ -123,6 +133,11 @@ export default {
 			'ProductForm:onCompilationCreated',
 			this.onProductFormCompilationCreated.bind(this),
 		);
+	},
+	beforeDestroy()
+	{
+		this.unsubscribeOnSubmitBlocked();
+		this.unbindTotalCommit();
 	},
 	watch: {
 		messageDataSenderCode()
@@ -195,6 +210,7 @@ export default {
 					if (Type.isObject(data.total))
 					{
 						this.$store.commit('orderCreation/setTotal', data.total);
+						this.onTotalRecalculated();
 					}
 				}
 			};
@@ -298,6 +314,131 @@ export default {
 				this.$store.commit('orderCreation/enableSubmit');
 				this.$store.commit('orderCreation/setHasAvailableProducts', true);
 			}
+
+			this.announceProductErrors();
+		},
+		subscribeOnSubmitBlocked()
+		{
+			this.onSubmitBlocked = (event) => {
+				const blocked = event.getData() ?? {};
+				// Left unannounced when there is nothing to say, so that the fallback phrase is used.
+				blocked.isAnnounced = this.announceProductErrors(true, blocked.reasons ?? []);
+			};
+			EventEmitter.subscribe('BX.Salescenter.App::onSubmitBlocked', this.onSubmitBlocked);
+		},
+		unsubscribeOnSubmitBlocked()
+		{
+			EventEmitter.unsubscribe('BX.Salescenter.App::onSubmitBlocked', this.onSubmitBlocked);
+		},
+		announceProductErrors(force: boolean = false, extraReasons: string[] = []): boolean
+		{
+			let isAnnounced = false;
+			const text = this.getProductErrorText();
+			// the same set of errors is announced once, unless the user tries to submit the form again
+			if (force || text !== this.announcedProductErrorText)
+			{
+				const fullText = [text, ...extraReasons].filter((part) => part !== '').join(' ');
+				if (fullText !== '')
+				{
+					this.$root.$app.constructor.showError(fullText);
+					isAnnounced = true;
+				}
+			}
+			this.announcedProductErrorText = text;
+
+			return isAnnounced;
+		},
+		getProductErrorText(): string
+		{
+			if (!this.productForm?.store)
+			{
+				return '';
+			}
+
+			const messages = this.productForm.store.getters['productList/getBasket']()
+				.flatMap((item) => (Type.isArray(item.errors) ? item.errors : []))
+				.map((error) => (Type.isStringFilled(error?.message) ? error.message.trim() : ''))
+				.filter((message) => message !== '')
+			;
+
+			return [...new Set(messages)].join(' ');
+		},
+		initTotalAnnouncement()
+		{
+			this.isTotalCommitPending = false;
+			this.totalCommitTimeout = null;
+			this.announcedTotal = this.getTotalResult();
+		},
+		bindTotalCommit(element: HTMLElement)
+		{
+			this.unbindTotalCommit();
+			this.totalCommitElement = element;
+			this.onTotalCommit = () => this.handleTotalCommit();
+			Event.bind(element, 'change', this.onTotalCommit);
+			EventEmitter.subscribe('SkuProperty::onChange', this.onTotalCommit);
+		},
+		unbindTotalCommit()
+		{
+			clearTimeout(this.totalCommitTimeout);
+			if (!this.onTotalCommit)
+			{
+				return;
+			}
+
+			if (this.totalCommitElement)
+			{
+				Event.unbind(this.totalCommitElement, 'change', this.onTotalCommit);
+			}
+			EventEmitter.unsubscribe('SkuProperty::onChange', this.onTotalCommit);
+			this.totalCommitElement = null;
+			this.onTotalCommit = null;
+		},
+		handleTotalCommit()
+		{
+			this.isTotalCommitPending = true;
+			clearTimeout(this.totalCommitTimeout);
+			// the form recalculates the shown total itself, the server answer may come much later or not at all
+			this.totalCommitTimeout = setTimeout(() => this.onTotalRecalculated(), TOTAL_COMMIT_SETTLE_DELAY);
+		},
+		onTotalRecalculated()
+		{
+			if (!this.isTotalCommitPending)
+			{
+				return;
+			}
+
+			this.isTotalCommitPending = false;
+			clearTimeout(this.totalCommitTimeout);
+
+			const total = this.getTotalResult();
+			if (total === null || total === this.announcedTotal)
+			{
+				return;
+			}
+
+			this.announcedTotal = total;
+			announceValue(Loc.getMessage('SALESCENTER_A11Y_TOTAL_ARIA', { '#TOTAL#': this.formatTotal(total) }));
+		},
+		getTotalResult(): ?number
+		{
+			const formTotal = this.productForm?.store?.state?.productList?.total;
+			const result = (formTotal ?? this.$store.getters['orderCreation/getTotal'])?.result;
+
+			return Type.isNil(result) || result === '' ? null : Text.toNumber(result);
+		},
+		formatTotal(total: number): string
+		{
+			const currency = this.$root.$app.options.currencyCode || '';
+			const formatted = currency ? CurrencyCore.currencyFormat(total, currency, true) : '';
+			if (!Type.isStringFilled(formatted))
+			{
+				return String(total);
+			}
+
+			// the currency template may contain entities and markup
+			const text = new DOMParser().parseFromString(formatted, 'text/html').body.textContent;
+
+			return text.replaceAll(/\s+/g, ' ').trim();
 		},
 		isNeedDisableSubmit(): boolean
 		{

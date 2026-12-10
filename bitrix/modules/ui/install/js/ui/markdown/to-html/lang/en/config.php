@@ -1,0 +1,3 @@
+<?php
+$MESS["UI_MARKDOWN_TO_HTML_DIAGRAM_NAME"] = "Diagram #NUMBER#";
+$MESS["UI_MARKDOWN_TO_HTML_DIAGRAM_SOURCE"] = "Diagram source";

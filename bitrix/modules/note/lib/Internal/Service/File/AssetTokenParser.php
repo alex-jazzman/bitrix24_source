@@ -135,6 +135,8 @@ final class AssetTokenParser
 				// rejecting the token, so an out-of-range number still names an attachment.
 				'width' => is_numeric($value) && (float)$value > 0,
 				'align' => in_array($value, ['left', 'right', 'center'], true),
+				'view' => $value === 'full',
+				'height' => preg_match('/^[1-9][0-9]{0,4}$/D', $value) === 1,
 				default => false,
 			};
 

@@ -11,6 +11,7 @@ export type UseHighlightedBlocks = {
 	replace: (blockIds: Array<DiagramBlockId>) => void;
 	add: (blockId: DiagramBlockId) => void;
 	remove: (blockId: DiagramBlockId) => void;
+	toggle: (blockId: DiagramBlockId) => void;
 	clear: () => void;
 };
 
@@ -48,6 +49,18 @@ export function removeFromSelection(highlitedBlockIds: HighlitedBlockIdsRef, blo
 	}
 }
 
+export function toggleSelection(highlitedBlockIds: HighlitedBlockIdsRef, blockId: DiagramBlockId): void
+{
+	if (toValue(highlitedBlockIds).includes(blockId))
+	{
+		removeFromSelection(highlitedBlockIds, blockId);
+
+		return;
+	}
+
+	addToSelection(highlitedBlockIds, blockId);
+}
+
 export function clearSelection(highlitedBlockIds: HighlitedBlockIdsRef): void
 {
 	// eslint-disable-next-line no-param-reassign
@@ -73,6 +86,11 @@ export function useHighlightedBlocks(): UseHighlightedBlocks
 		removeFromSelection(highlitedBlockIds, blockId);
 	}
 
+	function toggle(blockId: DiagramBlockId): void
+	{
+		toggleSelection(highlitedBlockIds, blockId);
+	}
+
 	function clear(): void
 	{
 		clearSelection(highlitedBlockIds);
@@ -83,6 +101,7 @@ export function useHighlightedBlocks(): UseHighlightedBlocks
 		replace,
 		add,
 		remove,
+		toggle,
 		clear,
 	};
 }

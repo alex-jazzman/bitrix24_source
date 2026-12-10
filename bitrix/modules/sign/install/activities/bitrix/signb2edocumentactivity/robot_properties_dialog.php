@@ -6,11 +6,16 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 use Bitrix\Bizproc\Activity\PropertiesDialog;
+use Bitrix\Main\Application;
+use Bitrix\Main\ArgumentException;
+use Bitrix\Main\Context;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Page\Asset;
 use Bitrix\Main\UI\Extension;
 use Bitrix\Main\Web\Json;
-use \Bitrix\Main\Localization\Loc;
+use Bitrix\Main\Localization\Loc;
+use Bitrix\Sign\Config\Feature;
+use Bitrix\Sign\Service\Container;
 
 if (!Loader::includeModule('sign'))
 {
@@ -24,6 +29,12 @@ Asset::getInstance()->addCss(getLocalPath('activities/bitrix/signb2edocumentacti
  * @var PropertiesDialog $dialog
  */
 $templateId = (string)$dialog->getCurrentValue(CBPSignB2EDocumentActivity::PARAM_TEMPLATE_ID);
+$isStageOrderEnabled = Feature::instance()->isKedoStageReorderEnabled();
+$automationDocumentSigned = (string)(Context::getCurrent()->getRequest()->get('document_signed') ?? '');
+Loc::loadMessages(
+	Application::getDocumentRoot() . getLocalPath('modules/sign/lib/integration/ui/entityselector/signerslistsprovider.php'),
+);
+$employeeGroupsTabTitle = Loc::getMessage('SIGN_INTEGRATION_UI_ENTITYSELECTOR_SIGNERSLISTS_TAB') ?? '';
 
 Extension::load([
 	'ui.forms',
@@ -35,13 +46,78 @@ Extension::load([
 /** @var \Bitrix\Bizproc\Activity\PropertiesDialog $dialog */
 
 $isSubscriptionEnabled = (string)$dialog->getCurrentValue(CBPSignB2EDocumentActivity::PARAM_IS_SUBSCRIPTION_ENABLED) === 'Y';
+$employeeGroupsValue = (string)$dialog->getCurrentValue(CBPSignB2EDocumentActivity::PARAM_EMPLOYEE_GROUPS);
+$employeeGroups = [];
+if ($employeeGroupsValue !== '')
+{
+	try
+	{
+		$decodedEmployeeGroups = Json::decode($employeeGroupsValue);
+	}
+	catch (ArgumentException)
+	{
+		$decodedEmployeeGroups = null;
+	}
+
+	if (is_array($decodedEmployeeGroups) && array_is_list($decodedEmployeeGroups))
+	{
+		$employeeGroups = $decodedEmployeeGroups;
+		foreach ($employeeGroups as $employeeGroup)
+		{
+			if (
+				!is_array($employeeGroup)
+				|| !is_int($employeeGroup['id'] ?? null)
+				|| $employeeGroup['id'] < 1
+				|| !is_string($employeeGroup['title'] ?? null)
+			)
+			{
+				$employeeGroups = [];
+
+				break;
+			}
+		}
+	}
+}
+$availableEmployeeGroupTitles = [];
+$employeeGroupIds = array_map(static fn(array $group): int => (int)$group['id'], $employeeGroups);
+if ($employeeGroupIds !== [])
+{
+	$signersListService = Container::instance()->getSignersListService();
+	foreach ($signersListService->listByIds($employeeGroupIds) as $employeeGroup)
+	{
+		if ($signersListService->isRejectedList((int)$employeeGroup->id))
+		{
+			continue;
+		}
+
+		$availableEmployeeGroupTitles[(int)$employeeGroup->id] = $employeeGroup->title;
+	}
+}
+$employeeGroups = array_map(
+	static function (array $group) use ($availableEmployeeGroupTitles): array {
+		$id = (int)$group['id'];
+
+		return [
+			'id' => $id,
+			'title' => $availableEmployeeGroupTitles[$id] ?? (string)$group['title'],
+			'available' => isset($availableEmployeeGroupTitles[$id]),
+		];
+	},
+	$employeeGroups,
+);
 ?>
 
-<?php foreach ($dialog->getMap() as $fieldId => $field): ?>
+<?php foreach ($dialog->getMap() as $fieldId => $field):
+	if (($field['Hidden'] ?? false) === true)
+	{
+		continue;
+	}
+	$isEditorRowHidden = $isStageOrderEnabled && $fieldId === CBPSignB2EDocumentActivity::PARAM_EDITOR;
+	?>
 	<?php if ($fieldId === CBPSignB2EDocumentActivity::PARAM_TEMPLATE_ID): ?>
 		<div class="bizproc-automation-popup-section">
 	<?php endif; ?>
-	<div class="bizproc-automation-popup-settings">
+	<div class="bizproc-automation-popup-settings"<?php if ($isEditorRowHidden): ?> hidden<?php endif; ?>>
 		<?php if ($fieldId === CBPSignB2EDocumentActivity::PARAM_IS_SUBSCRIPTION_ENABLED): ?>
 			<label>
 				<input
@@ -78,6 +154,9 @@ $isSubscriptionEnabled = (string)$dialog->getCurrentValue(CBPSignB2EDocumentActi
 			formName: '<?= (string)CUtil::JSEscape($dialog->getFormName()) ?>',
 			buttonNode: document.getElementById('bizproc-automation-popup-btn-create-template'),
 			templateId:'<?= (string)CUtil::JSEscape($templateId) ?>',
+			employeeGroups: <?= Json::encode($employeeGroups) ?>,
+			employeeGroupsTabTitle: <?= Json::encode($employeeGroupsTabTitle) ?>,
+			automationDocumentSigned: <?= Json::encode($automationDocumentSigned) ?>,
 		}).init();
 		BX.UI.Hint.init(BX('.bizproc-automation-popup-section'));
 	});

@@ -1,0 +1,33 @@
+.ui-data-grid-photo-stack {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	isolation: isolate;
+}
+
+/* The ring takes the background behind the stack: the row, a selected or hovered one included, or
+   the pill the stack stands in (--ui-data-grid-photo-ring). */
+.ui-data-grid-photo-stack__photo {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+	border-radius: var(--ui-border-radius-circle);
+	box-shadow: 0 0 0 var(--ui-border-width-thick) var(--ui-data-grid-photo-ring, var(--ui-data-grid-row-background, var(--ui-color-bg-content-primary)));
+}
+
+.ui-data-grid-photo-stack__photo + .ui-data-grid-photo-stack__photo {
+	margin-left: var(--ui-space-inline-2xs-neg);
+}
+
+/* The solid crown alone, on the mask of ui.icon-set: the solid set would bring 108 KB of styles for it.
+   It sits on the bottom right corner, over the next photo of the stack. */
+.ui-data-grid-photo-stack__crown {
+	--ui-icon-set__icon-path: url('/bitrix/js/ui/icon-set/solid/dist/images/crown.svg');
+	--ui-icon-set__icon-size: var(--ui-size-sm);
+	--ui-icon-set__icon-color: var(--ui-color-design-tinted-success-content);
+
+	position: absolute;
+	z-index: 1;
+	right: var(--ui-space-inline-3xs-neg);
+	bottom: var(--ui-space-stack-3xs-neg);
+}

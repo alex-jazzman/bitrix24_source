@@ -2,10 +2,16 @@
 
 import {
 	$createParagraphNode,
+	$getEditor,
+	$isLineBreakNode,
 	$isTextNode,
 	$hasUpdateTag,
 	$isRootNode,
 	ParagraphNode,
+	type ElementNode,
+	type LexicalNode,
+	type LineBreakNode,
+	type PointType,
 	type RangeSelection,
 	type NodeKey,
 	type SerializedParagraphNode,
@@ -13,6 +19,7 @@ import {
 	type DOMConversionOutput,
 	type DOMConversion,
 } from 'ui.lexical.core';
+import { HeadingNode } from 'ui.lexical.rich-text';
 
 import { NewLineMode } from '../../constants';
 import { type NewLineModeType } from '../../types/new-line-mode-type';
@@ -73,12 +80,55 @@ export class CustomParagraphNode extends ParagraphNode
 			{
 				return super.insertNewAfter(selection, restoreSelection);
 			}
+
+			// the second Enter inside the text: the break turns into a paragraph boundary, and the
+			// caller (RangeSelection.insertParagraph) moves the rest of the line into the new paragraph
+			const lineBreak = this.#getLineBreakBeforeCaret(selection);
+			if (lineBreak !== null)
+			{
+				lineBreak.remove();
+
+				return super.insertNewAfter(selection, restoreSelection);
+			}
 		}
 
 		selection.insertLineBreak();
 
 		// line-break branch returns null at runtime; base ParagraphNode types the return as non-null
 		return null as unknown as ParagraphNode;
+	}
+
+	/**
+	 * The line break right before a collapsed caret, if it is a child of this paragraph. The caret
+	 * may stand on the paragraph after the break or at the start of whatever follows the break.
+	 */
+	#getLineBreakBeforeCaret(selection: RangeSelection): LineBreakNode | null
+	{
+		if (!selection.isCollapsed())
+		{
+			return null;
+		}
+
+		const previous = this.#getNodeBeforePoint(selection.anchor);
+
+		return $isLineBreakNode(previous) && this.is(previous.getParent()) ? previous : null;
+	}
+
+	#getNodeBeforePoint(point: PointType): LexicalNode | null
+	{
+		if (point.offset > 0)
+		{
+			return point.type === 'element' ? (point.getNode() as ElementNode).getChildAtIndex(point.offset - 1) : null;
+		}
+
+		// at the start of a node: what stands before it or before the inline element it starts
+		let node: LexicalNode | null = point.getNode();
+		while (node !== null && !this.is(node) && node.getPreviousSibling() === null)
+		{
+			node = node.getParent();
+		}
+
+		return node === null || this.is(node) ? null : node.getPreviousSibling();
 	}
 
 	exportJSON(): SerializedCustomParagraphNode
@@ -98,30 +148,12 @@ export class CustomParagraphNode extends ParagraphNode
 				},
 				priority: 1,
 			}),
-			h1: (node: Node): DOMConversion => ({
-				conversion: convertHeadingElement,
-				priority: 1,
-			}),
-			h2: (node: Node): DOMConversion => ({
-				conversion: convertHeadingElement,
-				priority: 1,
-			}),
-			h3: (node: Node): DOMConversion => ({
-				conversion: convertHeadingElement,
-				priority: 1,
-			}),
-			h4: (node: Node): DOMConversion => ({
-				conversion: convertHeadingElement,
-				priority: 1,
-			}),
-			h5: (node: Node): DOMConversion => ({
-				conversion: convertHeadingElement,
-				priority: 1,
-			}),
-			h6: (node: Node): DOMConversion => ({
-				conversion: convertHeadingElement,
-				priority: 1,
-			}),
+			h1: (node: Node): DOMConversion | null => headingConversion(),
+			h2: (node: Node): DOMConversion | null => headingConversion(),
+			h3: (node: Node): DOMConversion | null => headingConversion(),
+			h4: (node: Node): DOMConversion | null => headingConversion(),
+			h5: (node: Node): DOMConversion | null => headingConversion(),
+			h6: (node: Node): DOMConversion | null => headingConversion(),
 		};
 	}
 
@@ -171,6 +203,20 @@ export class CustomParagraphNode extends ParagraphNode
 		// current editor: the mode from JSON is deliberately not restored
 		return $createParagraphNode().updateFromJSON(serializedParagraphNode);
 	}
+}
+
+function headingConversion(): DOMConversion | null
+{
+	// an editor with HeadingNode imports headings as they are; the paragraph is the fallback without it
+	if ($getEditor().hasNode(HeadingNode))
+	{
+		return null;
+	}
+
+	return {
+		conversion: convertHeadingElement,
+		priority: 1,
+	};
 }
 
 function convertHeadingElement(element: HTMLElement): DOMConversionOutput

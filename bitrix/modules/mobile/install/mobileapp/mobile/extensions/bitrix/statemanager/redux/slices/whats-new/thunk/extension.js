@@ -8,7 +8,11 @@ jn.define('statemanager/redux/slices/whats-new/thunk', (require, exports, module
 		WHATS_NEW_FETCH_ACTIONS,
 		STATUS,
 	} = require('statemanager/redux/slices/whats-new/meta');
-	const { getUrlParamsFromCache, loadUrlParamsFromServer } = require('statemanager/redux/slices/whats-new/thunk/data-provider');
+	const {
+		getUrlParamsFromCache,
+		saveUrlParamsToCache,
+		loadUrlParamsFromServer,
+	} = require('statemanager/redux/slices/whats-new/thunk/data-provider');
 	const {
 		selectUrlParams,
 		selectEventService,
@@ -272,16 +276,25 @@ jn.define('statemanager/redux/slices/whats-new/thunk', (require, exports, module
 
 	const updateLocalWhatsNewsParamsThunk = createAsyncThunk(
 		`${sliceName}/updateLocalWhatsNewsParams`,
-		// eslint-disable-next-line no-empty-pattern
-		async ({}, { getState, rejectWithValue }) => {
+		/**
+		 * @param {object} params
+		 * @param {number} [params.lastChecked] the time of the check saved before a load, to save instead of
+		 * the one of the store
+		 */
+		async (params, { getState, rejectWithValue }) => {
 			const state = getState();
 			const count = selectNewCount(state);
+			const savedCheckTime = params?.lastChecked;
+			// a check saved while the load was going on, by the daily one of another context, is not taken back
+			const checkTime = typeof savedCheckTime === 'number'
+				? Math.max(savedCheckTime, Number(getUrlParamsFromCache().lastNewsCheckTime) || 0)
+				: selectLastNewsCheckTime(state);
 
 			const response = await runActionPromise({
 				action: 'mobile.WhatsNew.updateLocalParams',
 				options: {
 					count,
-					lastChecked: selectLastNewsCheckTime(state),
+					lastChecked: checkTime,
 				},
 			});
 
@@ -289,6 +302,11 @@ jn.define('statemanager/redux/slices/whats-new/thunk', (require, exports, module
 			{
 				return rejectWithValue(response);
 			}
+
+			saveUrlParamsToCache({
+				count,
+				lastNewsCheckTime: checkTime,
+			});
 
 			return {
 				isSuccess: true,

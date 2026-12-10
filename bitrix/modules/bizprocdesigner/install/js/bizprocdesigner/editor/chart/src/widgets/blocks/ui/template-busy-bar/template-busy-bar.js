@@ -1,13 +1,16 @@
-import { Dom, Loc, Type } from 'main.core';
+import { Dom, Event, Loc, Type } from 'main.core';
 import { LiveAnnouncer } from 'ui.a11y';
 import { AirButtonStyle, ButtonSize, ButtonState } from 'ui.buttons';
+import { Outline } from 'ui.icon-set.api.core';
 import { BCircle, BLine } from 'ui.system.skeleton.vue';
+import { HeadlineMd, TextLg } from 'ui.system.typography.vue';
 import { Avatar } from 'ui.vue3.components.avatar';
 import { Button as UiButton } from 'ui.vue3.components.button';
 import { mapActions, mapState } from 'ui.vue3.pinia';
 
 import { diagramStore as useDiagramStore, toTemplateLockOwner } from '../../../../entities/blocks';
 import { editorAPI, type EditorUser } from '../../../../shared/api';
+import { EmptyStateIcon } from '../../../../shared/ui';
 import { getErrorCode, isPortalAdmin } from '../../../../shared/utils';
 
 import './template-busy-bar.css';
@@ -18,11 +21,10 @@ import './template-busy-bar.css';
 const OWNER_REFRESH_TICK_MS = 60 * 1000;
 
 // The action lives inside a vanilla UI.Button rendered by UiButton, so the node is reached through the
-// markup and not through a ref of the component. Both actions of the centre answer one selector: the
-// same node is marked busy and takes the lost focus over, whichever of the two is on the screen.
+// markup and not through a ref of the component: it is the node marked busy and the one that takes the
+// lost focus over.
 const TAKEOVER_BUTTON_TEST_ID = 'bizprocdesigner-editor-template-busy-bar-takeover';
-const START_BUTTON_TEST_ID = 'bizprocdesigner-editor-template-busy-bar-start';
-const ACTION_BUTTON_SELECTOR = `[data-testid="${TAKEOVER_BUTTON_TEST_ID}"], [data-testid="${START_BUTTON_TEST_ID}"]`;
+const ACTION_BUTTON_SELECTOR = `[data-testid="${TAKEOVER_BUTTON_TEST_ID}"]`;
 
 // The link of the holder leaves the markup for the length of a name lookup, so the node has to be
 // found again after it comes back — the same way the action of the centre is.
@@ -33,11 +35,18 @@ const OWNER_LINK_SELECTOR = `[data-testid="${OWNER_LINK_TEST_ID}"]`;
 // the section it describes — and both of them leave together.
 const DESCRIPTION_ELEMENT_ID = 'bizprocdesigner-editor-template-busy-overlay-description';
 
-// The avatar stands on the line of the name inside the heading, so its size and the placeholder that
-// waits for it follow the type of that line, not the scale of avatars elsewhere.
-const OWNER_AVATAR_SIZE = 28;
+// The holder stands on a line of their own under the title, so the avatar follows the type of that
+// line and the placeholder that waits for it follows the avatar.
+const OWNER_AVATAR_SIZE = 32;
 const OWNER_NAME_PLACEHOLDER_WIDTH = 180;
 const OWNER_NAME_PLACEHOLDER_HEIGHT = 22;
+
+// The region is named by the title together with the line of the holder: the two are one sentence,
+// and a screen reader that read the title alone would not say who holds the template. Each of them
+// carries an id of its own — a single id over a block holding the description as well would put that
+// description into the name of the region and then into its description a second time.
+const TITLE_ELEMENT_ID = 'bizprocdesigner-editor-template-busy-overlay-title';
+const OWNER_LINE_ELEMENT_ID = 'bizprocdesigner-editor-template-busy-overlay-owner-line';
 
 type OwnerAvatarOptions = {
 	size: number,
@@ -57,6 +66,9 @@ export const TemplateBusyBar = {
 		Avatar,
 		BCircle,
 		BLine,
+		EmptyStateIcon,
+		HeadlineMd,
+		TextLg,
 		UiButton,
 	},
 	setup(): Object
@@ -64,17 +76,21 @@ export const TemplateBusyBar = {
 		return {
 			AirButtonStyle,
 			ButtonSize,
+			Outline,
 			OWNER_AVATAR_SIZE,
 			OWNER_NAME_PLACEHOLDER_WIDTH,
 			OWNER_NAME_PLACEHOLDER_HEIGHT,
 			OWNER_LINK_TEST_ID,
+			TITLE_ELEMENT_ID,
+			OWNER_LINE_ELEMENT_ID,
 		};
 	},
 	data(): Object
 	{
 		return {
-			// The holder as the read answered about them: null until it answers and for an employee the
-			// provider gave nothing about.
+			// The holder as the screen shows them — named by the lease, or read by id where the lease
+			// named nobody. Null while the read is on its way and for an employee the provider gave
+			// nothing about.
 			owner: null,
 			isOwnerNameLoading: false,
 		};
@@ -87,7 +103,6 @@ export const TemplateBusyBar = {
 				'templateId',
 				'hasEnteredBusyDuringWork',
 				'busyLock',
-				'isBusyLockConfirmedFree',
 				'terminalLockReason',
 				'isTemplateTakeoverInProgress',
 				'canOfferTemplateTakeover',
@@ -97,14 +112,9 @@ export const TemplateBusyBar = {
 		{
 			return this.busyLock?.userId ?? 0;
 		},
-		// The two states of the bar: the template is held by somebody else, or nobody holds it and this
-		// session has simply stopped editing it.
 		title(): string
 		{
-			return this.busyLock === null
-				? loc('BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_BAR_IDLE')
-				: loc('BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_OVERLAY_TITLE')
-			;
+			return loc('BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_OVERLAY_TITLE');
 		},
 		// A verdict about the template itself leaves the centre without an action, and a description that
 		// keeps offering one would promise what cannot be done. The reason of the lock is named by the
@@ -114,11 +124,6 @@ export const TemplateBusyBar = {
 			if (this.terminalLockReason !== null)
 			{
 				return '';
-			}
-
-			if (this.busyLock === null)
-			{
-				return loc('BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_OVERLAY_IDLE_DESCRIPTION');
 			}
 
 			return isPortalAdmin()
@@ -132,52 +137,45 @@ export const TemplateBusyBar = {
 		{
 			return this.description === '' ? null : DESCRIPTION_ELEMENT_ID;
 		},
-		// A verdict about the template itself outlives the holder: over a deleted template and with a
-		// lost access the start of the editing could only be refused, and a free template is no
-		// exception — the verdict and the freedom live together.
-		isStartAvailable(): boolean
+		// What the region is named by: the title together with the line of the holder, and the title
+		// alone wherever that line is not in the markup — a screen reader must not be sent to an id
+		// nothing carries.
+		regionLabelIds(): string
 		{
-			return this.isBusyLockConfirmedFree && this.busyLock === null && this.terminalLockReason === null;
+			return this.busyLock === null
+				? TITLE_ELEMENT_ID
+				: `${TITLE_ELEMENT_ID} ${OWNER_LINE_ELEMENT_ID}`
+			;
 		},
-		// Which of the two actions the centre offers, or neither of them. The identity and not the state:
-		// one action replacing the other keeps the bar on the screen and takes the pressed node away with
-		// it, and that is what the focus has to be told about.
-		centreAction(): ?string
-		{
-			if (this.canOfferTemplateTakeover)
-			{
-				return TAKEOVER_BUTTON_TEST_ID;
-			}
-
-			return this.isStartAvailable ? START_BUTTON_TEST_ID : null;
-		},
-		// The visible half of the waiting, and the same one for both actions of the centre: aria-busy is
-		// read by the screen reader and leaves the eye nothing, and the state of the design system draws
-		// the waiting without a spinner of our own. Deliberately not the loading prop of the button: that
-		// one sets the native disabled and drops the action out of the tab order.
+		// The visible half of the waiting: aria-busy is read by the screen reader and leaves the eye
+		// nothing, and the state of the design system draws the waiting without a spinner of our own.
+		// Deliberately not the loading prop of the button: that one sets the native disabled and drops
+		// the action out of the tab order.
 		actionButtonState(): ?string
 		{
 			return this.isTemplateTakeoverInProgress ? ButtonState.WAITING : null;
 		},
 		text(): string
 		{
-			return this.busyLock === null
-				? loc('BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_BAR_IDLE')
-				: loc('BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_BAR_OWNER', { '#USER#': this.ownerTitle })
-			;
+			return loc('BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_BAR_OWNER', { '#USER#': this.ownerTitle });
 		},
 		// An employee the provider gave nothing about has no page to lead to either.
 		ownerProfileUrl(): string
 		{
-			return this.owner !== null && this.ownerId > 0 ? `/company/personal/user/${this.ownerId}/` : '';
+			return this.owner !== null && this.ownerId > 0
+				? `/company/personal/user/${this.ownerId}/`
+				: ''
+			;
 		},
 		ownerName(): string
 		{
 			return this.owner?.name ?? '';
 		},
-		// The server never sends the name, and the lookup by id keeps the visibility rules of the portal:
-		// a hidden employee or a colleague from the extranet leaves the bar without a name, and an
-		// impersonal wording is what the person reads instead of a gap.
+		// The name reaches the bar two ways, and both keep the visibility rules of the portal: the lease
+		// carries it where the server could read it, and a holder who arrived by id alone — a pull event,
+		// a refused write — is looked up by the client. A hidden employee and a colleague from the
+		// extranet are named by neither, and an impersonal wording is what the person reads instead of a
+		// gap.
 		ownerTitle(): string
 		{
 			return Type.isStringFilled(this.ownerName)
@@ -223,27 +221,15 @@ export const TemplateBusyBar = {
 				this.announceText(text);
 			}
 		},
-		// The centre changes its action while the bar itself stays — a release that could not take the
-		// template, a holder who let it go, a verdict that removes both — and the node under the focus
-		// leaves with the old action. The unmount is not reached, so releaseFocus() never comes: the
-		// focus is carried over here, before the redraw, and lands on the action that arrives.
-		centreAction(action: ?string): void
+		// A verdict about the template takes the only action of the centre away while the bar itself
+		// stays, and the node under the focus leaves with it. The unmount is not reached, so
+		// releaseFocus() never comes on its own: the focus is given back here, before the redraw.
+		canOfferTemplateTakeover(canOffer: boolean): void
 		{
-			if (this.$el?.contains?.(document.activeElement) !== true)
-			{
-				return;
-			}
-
-			if (action === null)
+			if (!canOffer)
 			{
 				this.releaseFocus();
-
-				return;
 			}
-
-			void this.$nextTick(() => {
-				this.getActionButtonNode()?.focus?.();
-			});
 		},
 		// The takeover keeps the pressed action in place: a native disabled would drop it out of the tab
 		// order under the person, and the second press is stopped by the store itself. The tick asks who
@@ -276,8 +262,8 @@ export const TemplateBusyBar = {
 		},
 		// The holder is replaced while the bar stays: the refresh brings another id, and the name of the
 		// new one is looked up behind the skeleton, which takes the link out of the markup. The action of
-		// the centre does not change on such a swap, so centreAction() has nothing to carry over — the
-		// focus standing on that link is carried here instead, to the link that comes back.
+		// the centre stays where it was on such a swap — the focus standing on that link is what has to
+		// be carried over here, to the link that comes back.
 		isOwnerNameLoading(isLoading: boolean): void
 		{
 			if (isLoading)
@@ -351,7 +337,7 @@ export const TemplateBusyBar = {
 	},
 	mounted(): void
 	{
-		document.addEventListener('visibilitychange', this.handleVisibilityChange);
+		Event.bind(document, 'visibilitychange', this.handleVisibilityChange);
 		this.startOwnerRefresh();
 		// A name still on its way makes the announcement wait for it: the impersonal wording that fills
 		// the gap meanwhile is a sentence nobody needs to hear before the real one.
@@ -364,9 +350,19 @@ export const TemplateBusyBar = {
 	},
 	beforeUnmount(): void
 	{
-		document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+		Event.unbind(document, 'visibilitychange', this.handleVisibilityChange);
 		this.stopOwnerRefresh();
-		this.releaseFocus();
+		// A lookup of a name still going takes the link out of the markup and drops the focus on the body
+		// before the bar itself leaves: the guard of releaseFocus() reads such a focus as somebody else's
+		// and would leave the person on the body, so the focus the redraw dropped is given back here.
+		if (this.hasFocusOnOwnerLink && document.activeElement === document.body)
+		{
+			this.focusEditorRoot();
+		}
+		else
+		{
+			this.releaseFocus();
+		}
 
 		// The bar also goes away when the version view takes its place: the editor is still closed for
 		// writing then, and announcing the way back to work would be untrue.
@@ -380,37 +376,14 @@ export const TemplateBusyBar = {
 			'takeOverTemplate',
 			'handleTerminalLockCode',
 			'refreshBusyOwner',
+			'returnToWorkOnFreeTemplate',
 		]),
 		loc,
-		// Both actions of the centre are the same move: over a template somebody else holds it starts by
-		// releasing their lease, over a free one there is simply nothing to release.
-		async handleTakeOver(): Promise<void>
+		// The outcome of the move belongs to the store: the item of the menu presses the very same action
+		// and is answered in the same words.
+		handleTakeOver(): void
 		{
-			// The action is drawn busy while the move goes on, and a press on it leads nowhere: the store
-			// refuses the repeated entry anyway, and answering that press as a failure would be untrue.
-			if (this.isTemplateTakeoverInProgress)
-			{
-				return;
-			}
-
-			// The move changes the centre of the overlay, so what was pressed is remembered before it: the
-			// failure of the takeover is not announced in the words of the start of the editing.
-			const pressedAction = this.centreAction;
-			const wasOwnerShown = this.busyLock !== null;
-			const isTakenOver = await this.takeOverTemplate();
-			// A move that gave the template away — released and not taken — changes the centre of the
-			// overlay, and the change is announced by the new wording of the bar: one event is worth one
-			// announcement. Everywhere else the holder stays where they were, nothing on the screen moves,
-			// and the press itself is answered here.
-			const hasLostShownOwner = wasOwnerShown && this.busyLock === null;
-			if (!isTakenOver && !hasLostShownOwner)
-			{
-				const failure = pressedAction === TAKEOVER_BUTTON_TEST_ID
-					? 'BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_BAR_TAKEOVER_FAILED'
-					: 'BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_BAR_START_FAILED'
-				;
-				LiveAnnouncer.announce(loc(failure), 'assertive');
-			}
+			void this.takeOverTemplate();
 		},
 		announceText(text: string): void
 		{
@@ -481,9 +454,17 @@ export const TemplateBusyBar = {
 		async loadOwnerName(): Promise<void>
 		{
 			const userId = this.ownerId;
-			if (userId <= 0)
+			// A lease that named its holder leaves nothing to look up, and nothing to wait behind a
+			// skeleton for: the name and the photo are taken from the lease itself. Taken and kept: the
+			// same holder can be named again by an answer that carries no name — a pull event, a refused
+			// write — and that answer moves no id for the watcher to notice.
+			const namedByLease = Type.isStringFilled(this.busyLock?.name);
+			if (userId <= 0 || namedByLease)
 			{
-				this.owner = null;
+				this.owner = namedByLease
+					? { name: this.busyLock.name, avatarUrl: this.busyLock.avatarUrl ?? null }
+					: null
+				;
 				this.isOwnerNameLoading = false;
 
 				return;
@@ -495,7 +476,12 @@ export const TemplateBusyBar = {
 				const users: { [string]: EditorUser } = await editorAPI.fetchUsers([userId]);
 				if (this.ownerId === userId)
 				{
-					this.owner = users[String(userId)] ?? null;
+					const user = users[String(userId)] ?? null;
+					// The placeholder the dialog answers with for an employee this person may not see
+					// carries a word about the absence instead of a name. Elsewhere that word is worth
+					// showing; here it would stand as the name of the holder and lead to their profile,
+					// so the screen stays impersonal - the same as for an employee nobody answered about.
+					this.owner = user?.isHidden === true ? null : user;
 				}
 			}
 			finally
@@ -583,11 +569,11 @@ export const TemplateBusyBar = {
 				this.stopOwnerRefresh();
 			}
 		},
-		// Only a named foreign owner is taken in. A template nobody holds must not open the writing from
-		// here: the graph on the canvas would still be the one somebody else left behind, and the way back
-		// to work goes through the button and the reload of the schema. Whether the answer is still worth
-		// anything is decided by the store: this one left for the network before the person pressed the
-		// button and can well have outlived the reading mode itself.
+		// A named foreign owner only changes the wording of the bar, while a template nobody holds any
+		// more takes the session back to work: the graph on the canvas is still the one somebody else
+		// left behind, so the way back goes through the reload of the schema and not through this answer.
+		// Whether the answer is still worth anything is decided by the store: this one left for the
+		// network before the person pressed the button and can well have outlived the reading mode itself.
 		applyOwner(lock: mixed): void
 		{
 			if (lock?.isMine === true)
@@ -595,14 +581,21 @@ export const TemplateBusyBar = {
 				return;
 			}
 
-			this.refreshBusyOwner(lock === null ? null : toTemplateLockOwner(lock));
+			if (lock === null)
+			{
+				void this.returnToWorkOnFreeTemplate();
+
+				return;
+			}
+
+			this.refreshBusyOwner(toTemplateLockOwner(lock));
 		},
 	},
 	template: `
 		<section
 			class="bizprocdesigner-editor-template-busy-overlay"
 			role="region"
-			aria-labelledby="bizprocdesigner-editor-template-busy-overlay-title"
+			:aria-labelledby="regionLabelIds"
 			:aria-describedby="descriptionId"
 			data-testid="bizprocdesigner-editor-template-busy-overlay"
 		>
@@ -610,74 +603,87 @@ export const TemplateBusyBar = {
 				class="bizprocdesigner-editor-template-busy-overlay__content"
 				data-testid="bizprocdesigner-editor-template-busy-bar"
 			>
-				<h2
-					id="bizprocdesigner-editor-template-busy-overlay-title"
-					class="bizprocdesigner-editor-template-busy-overlay__title"
-					:aria-busy="isOwnerNameLoading"
-					data-testid="bizprocdesigner-editor-template-busy-overlay-title"
-				>
-					<span data-testid="bizprocdesigner-editor-template-busy-overlay-title-text">{{ title }}</span>
-					<template v-if="busyLock !== null">
-						<br aria-hidden="true">
-						<span
-							v-if="isOwnerNameLoading"
-							class="bizprocdesigner-editor-template-busy-overlay__owner-placeholder"
-							aria-hidden="true"
-							data-testid="bizprocdesigner-editor-template-busy-overlay-owner-placeholder"
+				<div class="bizprocdesigner-editor-template-busy-overlay__head">
+					<EmptyStateIcon :name="Outline.LOCK_L"/>
+					<div
+						class="bizprocdesigner-editor-template-busy-overlay__text"
+						data-testid="bizprocdesigner-editor-template-busy-overlay-title"
+					>
+						<HeadlineMd
+							:id="TITLE_ELEMENT_ID"
+							tag="h2"
+							align="center"
+							:className="'bizprocdesigner-editor-template-busy-overlay__title'"
+							data-testid="bizprocdesigner-editor-template-busy-overlay-title-text"
 						>
-							<BCircle :size="OWNER_AVATAR_SIZE"/>
-							<BLine :width="OWNER_NAME_PLACEHOLDER_WIDTH" :height="OWNER_NAME_PLACEHOLDER_HEIGHT"/>
-						</span>
-						<template v-else>
+							{{ title }}
+						</HeadlineMd>
+						<div
+							v-if="busyLock !== null"
+							:id="OWNER_LINE_ELEMENT_ID"
+							class="bizprocdesigner-editor-template-busy-overlay__owner-line"
+							:aria-busy="isOwnerNameLoading"
+							data-testid="bizprocdesigner-editor-template-busy-overlay-owner-line"
+						>
 							<span
-								class="bizprocdesigner-editor-template-busy-overlay__owner-avatar"
+								v-if="isOwnerNameLoading"
+								class="bizprocdesigner-editor-template-busy-overlay__owner-placeholder"
 								aria-hidden="true"
-								data-testid="bizprocdesigner-editor-template-busy-overlay-owner-avatar"
+								data-testid="bizprocdesigner-editor-template-busy-overlay-owner-placeholder"
 							>
-								<Avatar :key="ownerAvatarKey" :options="ownerAvatarOptions"/>
+								<BCircle :size="OWNER_AVATAR_SIZE"/>
+								<BLine :width="OWNER_NAME_PLACEHOLDER_WIDTH" :height="OWNER_NAME_PLACEHOLDER_HEIGHT"/>
 							</span>
-							<a
-								v-if="ownerProfileUrl"
-								:href="ownerProfileUrl"
-								target="_blank"
-								rel="noopener noreferrer"
-								class="bizprocdesigner-editor-template-busy-overlay__owner"
-								:data-testid="OWNER_LINK_TEST_ID"
-							>{{ ownerTitle }}</a>
-							<span v-else>{{ ownerTitle }}</span>
-						</template>
-					</template>
-				</h2>
-				<p
-					v-if="descriptionId !== null"
-					:id="descriptionId"
-					class="bizprocdesigner-editor-template-busy-overlay__description"
-					data-testid="bizprocdesigner-editor-template-busy-overlay-text"
-				>{{ description }}</p>
+							<template v-else>
+								<span
+									aria-hidden="true"
+									data-testid="bizprocdesigner-editor-template-busy-overlay-owner-avatar"
+								>
+									<Avatar :key="ownerAvatarKey" :options="ownerAvatarOptions"/>
+								</span>
+								<TextLg :className="'bizprocdesigner-editor-template-busy-overlay__owner-name'">
+									<a
+										v-if="ownerProfileUrl"
+										:href="ownerProfileUrl"
+										target="_blank"
+										rel="noopener noreferrer"
+										class="bizprocdesigner-editor-template-busy-overlay__owner"
+										:data-testid="OWNER_LINK_TEST_ID"
+									>{{ ownerTitle }}</a>
+									<span v-else>{{ ownerTitle }}</span>
+								</TextLg>
+							</template>
+						</div>
+						<TextLg
+							v-if="descriptionId !== null"
+							:id="descriptionId"
+							align="center"
+							:className="'bizprocdesigner-editor-template-busy-overlay__description'"
+							data-testid="bizprocdesigner-editor-template-busy-overlay-text"
+						>
+							{{ description }}
+						</TextLg>
+					</div>
+				</div>
 				<span
 					class="bizprocdesigner-editor-template-busy-overlay__legacy-text"
+					aria-hidden="true"
 					data-testid="bizprocdesigner-editor-template-busy-bar-text"
 				>{{ text }}</span>
-				<UiButton
+				<div
 					v-if="canOfferTemplateTakeover"
-					class="bizprocdesigner-editor-template-busy-overlay__action"
-					:text="loc('BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_BAR_TAKEOVER')"
-					:style="AirButtonStyle.FILLED"
-					:size="ButtonSize.EXTRA_SMALL"
-					:state="actionButtonState"
-					:dataset="{ testid: 'bizprocdesigner-editor-template-busy-bar-takeover' }"
-					@click="handleTakeOver"
-				/>
-				<UiButton
-					v-if="isStartAvailable"
-					class="bizprocdesigner-editor-template-busy-overlay__action"
-					:text="loc('BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_BAR_START')"
-					:style="AirButtonStyle.FILLED"
-					:size="ButtonSize.EXTRA_SMALL"
-					:state="actionButtonState"
-					:dataset="{ testid: 'bizprocdesigner-editor-template-busy-bar-start' }"
-					@click="handleTakeOver"
-				/>
+					class="bizprocdesigner-editor-template-busy-overlay__actions"
+				>
+					<UiButton
+						class="bizprocdesigner-editor-template-busy-overlay__action"
+						:text="loc('BIZPROCDESIGNER_EDITOR_TEMPLATE_BUSY_BAR_TAKEOVER')"
+						:style="AirButtonStyle.OUTLINE_NO_ACCENT"
+						:size="ButtonSize.LARGE"
+						:state="actionButtonState"
+						:dataset="{ testid: 'bizprocdesigner-editor-template-busy-bar-takeover' }"
+						@click="handleTakeOver"
+					/>
+				</div>
 			</div>
 		</section>
 	`,

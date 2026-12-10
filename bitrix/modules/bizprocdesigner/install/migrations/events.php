@@ -7,5 +7,4 @@ $event = \Bitrix\Main\UpdateSystem\Migration::getInstance()->event();
 $event
 	->registerCompatible('pull', 'OnGetDependentModule', '\Bitrix\BizprocDesigner\Internal\Integration\Pull\BizprocDesignerPullManager', 'OnGetDependentModule')
 	->registerCompatible('rest', 'OnRestServiceBuildDescription', '\Bitrix\BizprocDesigner\RestService', 'onRestServiceBuildDescription')
-	->register('main', 'OnAfterRegisterModule', '\Bitrix\BizprocDesigner\Internal\Integration\Main\EventHandler', 'onAfterRegisterModule')
 ;

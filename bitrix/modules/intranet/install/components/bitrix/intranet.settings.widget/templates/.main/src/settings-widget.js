@@ -1,4 +1,4 @@
-import { ajax, Dom, Event, Loc, Tag, Text, Type } from 'main.core';
+import { ajax, Dom, Event, Loc, Runtime, Tag, Text, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { FocusMonitor, FocusNavigator, LiveAnnouncer } from 'ui.a11y';
 import 'ui.buttons';
@@ -18,7 +18,7 @@ import {
 export class SettingsWidget extends EventEmitter
 {
 	#widgetPopup: PopupComponentsMaker;
-	#target: Element;
+	#target: HTMLElement;
 
 	#otp;
 	static #instance = null;
@@ -27,6 +27,7 @@ export class SettingsWidget extends EventEmitter
 	#holding: ?SettingsWidgetHoldingOptions = null;
 	#holdingWidget;
 	#isBitrix24:? boolean = false;
+	#region: ?string;
 	#isFreeLicense:? boolean = false;
 	#isAdmin:? boolean;
 	#requisite:? Object;
@@ -41,6 +42,7 @@ export class SettingsWidget extends EventEmitter
 		this.setEventNamespace('BX.Intranet.SettingsWidget');
 		this.#marketUrl = options.marketUrl;
 		this.#isBitrix24 = options.isBitrix24;
+		this.#region = options.region;
 		this.#isFreeLicense = options.isFreeLicense;
 		this.#isAdmin = options.isAdmin;
 		this.#requisite = options.requisite;
@@ -301,12 +303,15 @@ export class SettingsWidget extends EventEmitter
 	#getEditHeaderIcon(): HTMLElement
 	{
 		const settingsUrl = `${this.#settingsUrl}?analyticContext=widget_settings_settings&page=portal&option=subDomainName`;
-		const onclickEditLink = this.#openSidePanel.bind(this, settingsUrl);
+		const onclickEditLink = (event) => {
+			this.#openSidePanel(settingsUrl, event, true);
+		};
 
 		return Tag.render`
 			<a
 				class="intranet-settings-widget__header-btn"
 				href="${settingsUrl}"
+				aria-haspopup="dialog"
 				aria-label="${Loc.getMessage('INTRANET_SETTINGS_WIDGET_RENAME_PORTAL_ARIA')}"
 				data-autofocus
 				data-testid="settings-widget-rename"
@@ -358,8 +363,16 @@ export class SettingsWidget extends EventEmitter
 
 	#getFooter(): HTMLElement
 	{
-		const onclickOpenPartnerOrder = () => {
-			this.getWidget().close();
+		const onclickOpenPartnerOrder = async () => {
+			this.#preserveWidgetDuringSlider();
+			if (this.#region === 'md')
+			{
+				const { PartnerForm } = await Runtime.loadExtension('ui.feedback.partnerform');
+				PartnerForm.show({ id: 'settings-widget-partner-order', source: 'intranet.settings-widget' });
+
+				return;
+			}
+
 			BX.UI.InfoHelper.show('info_implementation_request');
 		};
 
@@ -429,7 +442,7 @@ export class SettingsWidget extends EventEmitter
 		return node;
 	}
 
-	#openSidePanel(url: string, event): void
+	#openSidePanel(url: string, event, keepWidgetOpen: boolean = false): void
 	{
 		if (event.ctrlKey || event.metaKey)
 		{
@@ -437,8 +450,36 @@ export class SettingsWidget extends EventEmitter
 		}
 
 		event.preventDefault();
-		this.getWidget().close();
-		BX.SidePanel.Instance.open(url);
+		const restoreFocus = keepWidgetOpen ? event.currentTarget : this.#target;
+		if (keepWidgetOpen)
+		{
+			this.#preserveWidgetDuringSlider();
+		}
+		else
+		{
+			this.getWidget().close();
+		}
+
+		BX.SidePanel.Instance.open(url, {
+			focusTrap: {
+				restoreFocus,
+			},
+		});
+	}
+
+	#preserveWidgetDuringSlider(): void
+	{
+		const popup = this.getWidget().getPopup();
+		popup.setAutoHide(false);
+		popup.setClosingByEsc(false);
+		EventEmitter.subscribeOnce(
+			EventEmitter.GLOBAL_TARGET,
+			'SidePanel.Slider:onCloseComplete',
+			() => {
+				popup.setAutoHide(true);
+				popup.setClosingByEsc(true);
+			},
+		);
 	}
 
 	#getMainPageElement(): HTMLElement
@@ -449,6 +490,7 @@ export class SettingsWidget extends EventEmitter
 			<a
 				class="intranet-settings-widget_box --clickable"
 				href="${this.#mainPage.settingsPath}"
+				aria-haspopup="dialog"
 				data-testid="settings-widget-main-page"
 				onclick="${onclick}"
 			>
@@ -572,13 +614,14 @@ export class SettingsWidget extends EventEmitter
 		;
 
 		const onclickOpen = () => {
-			this.getWidget().close();
 			if (this.#holding.canBeHolding)
 			{
+				this.getWidget().close();
 				this.#getHoldingWidget().show(this.#target);
 			}
 			else
 			{
+				this.#preserveWidgetDuringSlider();
 				BX.UI.InfoHelper.show('limit_office_multiple_branches');
 			}
 		};
@@ -635,6 +678,7 @@ export class SettingsWidget extends EventEmitter
 			<a
 				class="intranet-settings-widget_box --clickable"
 				href="${settingsUrl}"
+				aria-haspopup="dialog"
 				data-testid="settings-widget-security"
 				onclick="${onclick}"
 			>
@@ -656,12 +700,15 @@ export class SettingsWidget extends EventEmitter
 	#getGeneralSettingsElement(): HTMLElement
 	{
 		const settingsUrl = `${this.#settingsUrl}?analyticContext=widget_settings_settings`;
-		const onclick = this.#openSidePanel.bind(this, settingsUrl);
+		const onclick = (event) => {
+			this.#openSidePanel(settingsUrl, event, true);
+		};
 
 		const element = Tag.render`
 			<a
 				class="intranet-settings-widget_box --clickable"
 				href="${settingsUrl}"
+				aria-haspopup="dialog"
 				data-testid="settings-widget-general"
 				onclick="${onclick}"
 			>
@@ -683,12 +730,15 @@ export class SettingsWidget extends EventEmitter
 	#getMigrateElement(): HTMLElement
 	{
 		const marketUrl = `${this.#marketUrl}category/migration/`;
-		const onclick = this.#openSidePanel.bind(this, marketUrl);
+		const onclick = (event) => {
+			this.#openSidePanel(marketUrl, event, true);
+		};
 
 		const element = Tag.render`
 			<a
 				class="intranet-settings-widget_box --clickable"
 				href="${marketUrl}"
+				aria-haspopup="dialog"
 				data-testid="settings-widget-migrate"
 				onclick="${onclick}"
 			>

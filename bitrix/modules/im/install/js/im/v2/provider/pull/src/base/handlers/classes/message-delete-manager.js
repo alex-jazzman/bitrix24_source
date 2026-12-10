@@ -6,7 +6,7 @@ import { EventType } from 'im.v2.const';
 import { Analytics } from 'im.v2.lib.analytics';
 import { InputActionListener } from 'im.v2.lib.input-action';
 import { Notifier } from 'im.v2.lib.notifier';
-import { PlaybackService } from 'im.v2.lib.playback';
+import { PlaybackQueue, PlaybackService } from 'im.v2.lib.playback';
 
 import {
 	type MessageDeletePreparedParams,
@@ -45,10 +45,10 @@ export class MessageDeleteManager
 	{
 		this.#stopWriting(params.dialogId, params.senderId);
 
-		const areChannelCommentsOpened = this.#store.getters['messages/comments/areOpenedForChannelPost'](params.id);
-		if (areChannelCommentsOpened)
+		const areCommentsOpenedForPost = this.#store.getters['messages/comments/areOpenedForChannelPost'](params.id);
+		if (areCommentsOpenedForPost)
 		{
-			this.#closeChannelComments(params);
+			this.#closeOpenedComments(params);
 		}
 
 		void this.#store.dispatch('messages/delete', {
@@ -73,11 +73,20 @@ export class MessageDeleteManager
 	#stopPlayback(messageId: number)
 	{
 		PlaybackService.getInstanceIfCreated()?.handleMessageDeleted(messageId);
+		PlaybackQueue.getInstanceIfCreated()?.handleMessageDeleted(messageId);
 	}
 
-	#closeChannelComments(params: MessageDeleteCompletePreparedParams)
+	#closeOpenedComments(params: MessageDeleteCompletePreparedParams)
 	{
-		EventEmitter.emit(EventType.dialog.closeComments);
+		if (this.#store.getters['messages/comments/isThreadPanelOpened'])
+		{
+			void this.#store.dispatch('messages/comments/setThreadPanelClosed');
+		}
+		else
+		{
+			EventEmitter.emit(EventType.dialog.closeComments);
+		}
+
 		Analytics.getInstance().messageDelete.onDeletedPostNotification({
 			dialogId: params.dialogId,
 		});

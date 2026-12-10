@@ -29,14 +29,15 @@ const CardBoxHelp = {
 		},
 	},
 	template: `
-		<div
+		<button
+			type="button"
 			@click.stop="onClick"
 			class="inventory-management__card-help">
-			<BIcon :name="set.HELP" :size="23" color="var(--ui-color-base-40)"></BIcon>
-			<div class="inventory-management__card-help-text">
+			<BIcon :name="set.HELP" :size="23" color="var(--ui-color-base-40)" aria-hidden="true"></BIcon>
+			<span class="inventory-management__card-help-text">
 				{{$Bitrix.Loc.getMessage('CATALOG_INVENTORY_MANAGEMENT_DETAILS')}}
-			</div>
-		</div>
+			</span>
+		</button>
 	`,
 };
 

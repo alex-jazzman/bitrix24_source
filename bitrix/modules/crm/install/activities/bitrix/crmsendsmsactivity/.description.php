@@ -70,3 +70,16 @@ $arActivityDescription = (new ActivityDescription(
 	->set('NODE_DESCRIPTION', Loc::getMessage('CRM_SSMSA_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'recipient_users',
+			'path' => ['RecipientUser'],
+			'field' => 'RecipientUser',
+			'emptyValue' => [],
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

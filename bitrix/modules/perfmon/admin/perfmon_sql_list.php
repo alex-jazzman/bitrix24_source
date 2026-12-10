@@ -125,6 +125,11 @@ $arHeaders = [
 		'sort' => 'COMPONENT_NAME',
 	],
 	[
+		'id' => 'AGENT_ID',
+		'content' => Loc::getMessage('PERFMON_SQL_AGENT'),
+		'sort' => 'AGENT_ID',
+	],
+	[
 		'id' => 'QUERY_STAT',
 		'content' => Loc::getMessage('PERFMON_SQL_QUERY_STAT'),
 		'default' => true,
@@ -152,6 +157,11 @@ $filterFields = [
 		'id' => 'find_component_id',
 		'name' => Loc::getMessage('PERFMON_SQL_COMPONENT_NAME'),
 		'field' => '=COMPONENT_ID',
+	],
+	[
+		'id' => 'find_agent_id',
+		'name' => Loc::getMessage('PERFMON_SQL_AGENT'),
+		'field' => '=AGENT_ID',
 	],
 	[
 		'id' => 'find_query_time',
@@ -354,6 +364,7 @@ while ($query = $queryIterator->Fetch())
 
 	$row->AddViewField('SQL_TEXT', $html);
 	$row->AddViewField('HIT_ID', '<a href="perfmon_hit_list.php?lang=' . LANGUAGE_ID . '&amp;set_filter=Y&amp;find_id=' . $query['HIT_ID'] . '">' . $query['HIT_ID'] . '</a>');
+	$row->AddViewField('AGENT_ID', '<a href="perfmon_agent_list.php?lang=' . LANGUAGE_ID . '&amp;set_filter=Y&amp;find_id=' . $query['AGENT_ID'] . '">' . $query['AGENT_ID'] . '</a>');
 	if ($bCluster && $query['NODE_ID'] != '')
 	{
 		if ($query['NODE_ID'] < 0)
@@ -398,7 +409,7 @@ while ($query = $queryIterator->Fetch())
 				$color = 'ui-label-lightorange';
 			}
 
-			if (isset($params['size']) && $params['size'])
+			if (isset($params['size']))
 			{
 				$query[$field] = CFile::FormatSize($query[$field]);
 			}

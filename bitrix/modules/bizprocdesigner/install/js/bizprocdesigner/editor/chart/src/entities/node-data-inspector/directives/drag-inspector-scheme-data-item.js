@@ -301,48 +301,51 @@ function moveDragGhost(ghost: HTMLElement, x: number, y: number): void
 function startDrag(state, event): void
 {
 	const { clientX, clientY, pointerOffsetX, pointerOffsetY, source } = event.getData();
+	const dragState = state;
 
-	state.isActive = true;
-	state.isCancelled = false;
-	state.source = source;
-	state.clientX = clientX;
-	state.clientY = clientY;
-	state.pointerOffsetX = pointerOffsetX;
-	state.pointerOffsetY = pointerOffsetY;
+	dragState.isActive = true;
+	dragState.isCancelled = false;
+	dragState.source = source;
+	dragState.clientX = clientX;
+	dragState.clientY = clientY;
+	dragState.pointerOffsetX = pointerOffsetX;
+	dragState.pointerOffsetY = pointerOffsetY;
 }
 
 function moveDrag(state, event): void
 {
 	const { clientX, clientY } = event.getData();
+	const dragState = state;
 
-	state.clientX = clientX;
-	state.clientY = clientY;
+	dragState.clientX = clientX;
+	dragState.clientY = clientY;
 
-	if (!state.dragGhost)
+	if (!dragState.dragGhost)
 	{
-		state.dragGhost = createDragGhost(state.source);
-		state.dragCursorOverlay = createDragCursorOverlay();
-		Dom.append(state.dragGhost, document.body);
-		Dom.append(state.dragCursorOverlay, document.body);
+		dragState.dragGhost = createDragGhost(dragState.source);
+		dragState.dragCursorOverlay = createDragCursorOverlay();
+		Dom.append(dragState.dragGhost, document.body);
+		Dom.append(dragState.dragCursorOverlay, document.body);
 	}
 
-	moveDragGhost(state.dragGhost, clientX - state.pointerOffsetX, clientY - state.pointerOffsetY);
+	moveDragGhost(dragState.dragGhost, clientX - dragState.pointerOffsetX, clientY - dragState.pointerOffsetY);
 }
 
 function cleanupDrag(state): void
 {
-	if (state.dragGhost)
+	const dragState = state;
+	if (dragState.dragGhost)
 	{
-		Dom.remove(state.dragGhost);
-		state.dragGhost = null;
+		Dom.remove(dragState.dragGhost);
+		dragState.dragGhost = null;
 	}
 
 	// Runs before the drop target is resolved, so elementFromPoint() sees the field, not the overlay.
-	if (state.dragCursorOverlay)
+	if (dragState.dragCursorOverlay)
 	{
-		Event.unbind(state.dragCursorOverlay, 'wheel', scrollUnderDragCursorOverlay, { passive: false });
-		Dom.remove(state.dragCursorOverlay);
-		state.dragCursorOverlay = null;
+		Event.unbind(dragState.dragCursorOverlay, 'wheel', scrollUnderDragCursorOverlay, { passive: false });
+		Dom.remove(dragState.dragCursorOverlay);
+		dragState.dragCursorOverlay = null;
 	}
 }
 
@@ -366,33 +369,35 @@ function dropDraggedText(state, clientX: number, clientY: number): void
 function endDrag(state, event): void
 {
 	const { clientX, clientY } = event.getData();
+	const dragState = state;
 	// The sensor arms on mousedown, so a plain click also ends here. Only a gesture that
 	// actually moved (and therefore has a preview) may drop a value into a field.
-	const wasDragging = Boolean(state.dragGhost);
-	const wasCancelled = state.isCancelled;
+	const wasDragging = Boolean(dragState.dragGhost);
+	const wasCancelled = dragState.isCancelled;
 
-	state.isActive = false;
-	state.isCancelled = false;
-	cleanupDrag(state);
+	dragState.isActive = false;
+	dragState.isCancelled = false;
+	cleanupDrag(dragState);
 
 	if (wasDragging && !wasCancelled)
 	{
-		dropDraggedText(state, clientX, clientY);
+		dropDraggedText(dragState, clientX, clientY);
 	}
 }
 
 function cancelDrag(state): void
 {
-	if (!state.isActive)
+	const dragState = state;
+	if (!dragState.isActive)
 	{
 		return;
 	}
 
-	state.isCancelled = true;
+	dragState.isCancelled = true;
 	document.dispatchEvent(new MouseEvent('mouseup', {
 		bubbles: true,
-		clientX: state.clientX,
-		clientY: state.clientY,
+		clientX: dragState.clientX,
+		clientY: dragState.clientY,
 		button: 0,
 	}));
 }

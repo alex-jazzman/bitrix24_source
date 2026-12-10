@@ -7,8 +7,16 @@
 	const { Type } = require('type');
 	const { UserProfile } = require('user-profile');
 	const { merge } = require('utils/object');
+	const { projectInvitationCounters } = require('invitation-counter');
+	const { requireLazy } = require('require-lazy');
 	const { NotificationLoadService } = require('settings-v2/services/notification-load');
 	const { MessengerDBService } = require('settings-v2/services/db/messenger');
+	const {
+		DeviceTimeContextSync,
+		PushTokenRegistrationCoordinator,
+		installPushTokenAppActiveHandler,
+	} = require('push/device-time-context');
+	const deviceTimeContextSync = new DeviceTimeContextSync();
 
 	if (typeof window.SocketConnection === 'undefined')
 	{
@@ -65,6 +73,7 @@
 				menu_disk_tabs: 'menu_disk_tabs',
 				total_invitation: 'total_invitation',
 				mail_unseen: 'mail_unseen',
+				check_in_work_report: 'check-in',
 			};
 
 			this.tabNameMapOldUserCounter = {
@@ -82,6 +91,7 @@
 
 			const userCounters = this.sharedStorage.get('userCounters');
 			this.userCounters = userCounters ? JSON.parse(userCounters) : {};
+			this.counters.total_invitation = projectInvitationCounters(this.userCounters[CONFIG.SITE_ID]).total_invitation;
 
 			const userCountersDates = this.sharedStorage.get('userCountersDates');
 			this.userCountersDates = userCountersDates ? JSON.parse(userCountersDates) : {};
@@ -321,6 +331,10 @@
 				{
 					continue;
 				}
+				if (userCounter === 'total_invitation')
+				{
+					continue;
+				}
 
 				const tabName = this.userCounterMapTabName[userCounter];
 
@@ -355,6 +369,12 @@
 				this.counters[tabName] = value;
 				needUpdate = true;
 			}
+			const invitationCount = projectInvitationCounters(this.userCounters[siteId]).total_invitation;
+			if (this.counters.total_invitation !== invitationCount)
+			{
+				this.counters.total_invitation = invitationCount;
+				needUpdate = true;
+			}
 
 			if (needUpdate)
 			{
@@ -363,6 +383,11 @@
 			else
 			{
 				this.updateCache();
+			}
+
+			if (Object.prototype.hasOwnProperty.call(counters[siteId], 'wait_confirmation'))
+			{
+				this.persistUserCounters();
 			}
 
 			BX.postComponentEvent('onUpdateUserCounters', [this.userCounters]);
@@ -385,6 +410,7 @@
 
 			clearTimeout(this.updateCountersTimeout);
 			this.updateCountersTimeout = null;
+			this.counters.total_invitation = projectInvitationCounters(this.userCounters[CONFIG.SITE_ID]).total_invitation;
 
 			this.counters.messages = this.getMessagesCounter();
 			const bpCounter = 0;
@@ -488,13 +514,18 @@
 			return true;
 		}
 
+		persistUserCounters()
+		{
+			this.sharedStorage.set('userCounters', JSON.stringify(this.userCounters));
+			this.sharedStorage.set('userCountersDates', JSON.stringify(this.userCountersDates));
+		}
+
 		updateCache()
 		{
 			clearTimeout(this.refreshUserCounterTimeout);
 			this.refreshUserCounterTimeout = setTimeout(() => {
 				this.sharedStorage.set('counters', JSON.stringify(this.counters));
-				this.sharedStorage.set('userCounters', JSON.stringify(this.userCounters));
-				this.sharedStorage.set('userCountersDates', JSON.stringify(this.userCountersDates));
+				this.persistUserCounters();
 				console.info('AppCounters.updateCache: userCounters updated');
 			}, this.updateCacheTimeout);
 
@@ -582,93 +613,109 @@
 	/**
 	 *  Push notification registration
 	 */
-	const pushNotificationRegister = () => {
-		if (window.registerSuccess)
+	const pushTokenRegistrationCoordinator = new PushTokenRegistrationCoordinator({
+		application: Application,
+		device,
+		sync: deviceTimeContextSync,
+		request: (data) => BX.ajax({
+			url: `${env.siteDir}mobile/`,
+			method: 'POST',
+			dataType: 'json',
+			tokenSaveRequest: true,
+			data,
+		}),
+		getAppId: () => (
+			typeof Application.getPackageName === 'function' ? Application.getPackageName() : 'Bitrix24'
+		),
+		isRegistered: () => Boolean(window.registerSuccess),
+		markRegistered: () => {
+			window.registerSuccess = true;
+		},
+	});
+	const pushNotificationRegister = (options) => pushTokenRegistrationCoordinator.register(options);
+
+	EntityReady.wait('chat').then(() => pushNotificationRegister());
+	setTimeout(pushNotificationRegister, 5000);
+	installPushTokenAppActiveHandler({
+		coordinator: pushTokenRegistrationCoordinator,
+		eventBus: BX,
+		scope: window,
+	});
+
+	let vacationPopupCoordinator = null;
+	let vacationPopupInitializationPromise = null;
+	const initializeVacationPopup = async () => {
+		if (vacationPopupCoordinator !== null)
 		{
-			return true;
+			return vacationPopupCoordinator;
 		}
-		const appId = (typeof Application.getPackageName === 'function' ? Application.getPackageName() : 'Bitrix24');
-		const uuid = device.uuid;
-		const model = device.model;
-		if (typeof (Application.registerVoipNotifications) === 'function')
+
+		if (vacationPopupInitializationPromise !== null)
 		{
-			Application.registerVoipNotifications().then(({ token }) => {
-				BX.ajax({
-					url: `${env.siteDir}mobile/`,
-					method: 'POST',
-					dataType: 'json',
-					tokenSaveRequest: true,
-					data: {
-						mobile_action: 'save_device_token',
-						device_name: model,
-						app_id: appId,
-						uuid,
-						device_token_voip: token,
-						device_type: 'APPLE',
-					},
-				})
-					.then((data) => console.log('save_device_token response', data))
-					.catch((e) => console.error(e))
-				;
+			return vacationPopupInitializationPromise;
+		}
+
+		vacationPopupInitializationPromise = createVacationPopupCoordinator();
+
+		try
+		{
+			vacationPopupCoordinator = await vacationPopupInitializationPromise;
+
+			return vacationPopupCoordinator;
+		}
+		finally
+		{
+			vacationPopupInitializationPromise = null;
+		}
+	};
+	const createVacationPopupCoordinator = async () => {
+		try
+		{
+			const extension = await requireLazy(
+				'settings-v2/notification-schedule/vacation-runtime',
+				false,
+			);
+			if (typeof extension?.createVacationPopupCoordinator !== 'function')
+			{
+				return null;
+			}
+
+			return extension.createVacationPopupCoordinator({
+				getRootContext: () => (
+					typeof PageManager !== 'undefined' && typeof PageManager.openWidget === 'function'
+						? PageManager
+						: null
+				),
 			});
 		}
+		catch (error)
+		{
+			// eslint-disable-next-line no-console
+			console.warn('Push notification vacation popup initialization failed', error);
 
-		window.registerSuccess = true;
-
-		Application.registerPushNotifications(
-			(data) => {
-				let dt = (Application.getPlatform() === 'ios'
-					? 'APPLE'
-					: 'GOOGLE/REV2'
-				);
-
-				let token = null;
-
-				if (typeof data === 'object')
-				{
-					if (data.voipToken)
-					{
-						token = data.voipToken;
-						dt = 'APPLE/VOIP';
-					}
-					else if (data.type && data.type === 'huawei')
-					{
-						token = data.token;
-						dt = 'HUAWEI';
-					}
-					else if (data.token)
-					{
-						token = data.token;
-					}
-				}
-				else
-				{
-					token = data;
-				}
-
-				BX.ajax({
-					url: `${env.siteDir}mobile/`,
-					method: 'POST',
-					dataType: 'json',
-					tokenSaveRequest: true,
-					data: {
-						mobile_action: 'save_device_token',
-						device_name: model,
-						uuid,
-						device_token: token,
-						app_id: appId,
-						device_type: dt,
-					},
-				})
-					.then((data) => console.log('save_device_token response', data))
-					.catch((e) => console.error(e))
-				;
-			},
-		);
+			return null;
+		}
 	};
-
-	EntityReady.wait('chat').then(() => pushNotificationRegister);
-	setTimeout(pushNotificationRegister, 5000);
+	const runVacationPopup = async () => {
+		const coordinator = await initializeVacationPopup();
+		if (coordinator !== null)
+		{
+			await coordinator.run();
+		}
+	};
+	const vacationPopupAppActiveHandlerKey = '__pushNotificationVacationPopupAppActiveHandler';
+	const previousVacationPopupAppActiveHandler = window[vacationPopupAppActiveHandlerKey];
+	if (typeof previousVacationPopupAppActiveHandler === 'function')
+	{
+		BX.removeCustomEvent('onAppActive', previousVacationPopupAppActiveHandler);
+	}
+	function onVacationPopupAppActive()
+	{
+		void runVacationPopup();
+	}
+	window[vacationPopupAppActiveHandlerKey] = onVacationPopupAppActive;
+	BX.addCustomEvent('onAppActive', onVacationPopupAppActive);
+	void runVacationPopup();
 
 	/**
 	 * Push handling
@@ -717,7 +764,7 @@
 				params = tag.split('|');
 
 				const { Entry } = jn.require('tasks/entry');
-				Entry.openTask({ id: params[2] }, { shouldOpenComments: params[1] === 'COMMENT' });
+				Entry.openTask({ id: params[2] });
 			}
 			else if (tag.slice(0, 12) == 'SONET|EVENT|')
 			{

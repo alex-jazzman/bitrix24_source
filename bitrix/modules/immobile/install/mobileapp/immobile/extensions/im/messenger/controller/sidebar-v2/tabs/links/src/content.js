@@ -38,26 +38,30 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/links/src/content', (require,
 
 		bindMethods()
 		{
-			this.onStoreSetSidebarLinks = this.onStoreSetSidebarLinks.bind(this);
+			this.onStoreSidebarLinksListChanged = this.onStoreSidebarLinksListChanged.bind(this);
 			this.onStoreDeleteSidebarLinks = this.onStoreDeleteSidebarLinks.bind(this);
 			this.onStoreDeleteAllDataSidebarLinks = this.onStoreDeleteAllDataSidebarLinks.bind(this);
 		}
 
 		subscribeStoreEvents()
 		{
-			this.storeManager.on('sidebarModel/sidebarLinksModel/set', this.onStoreSetSidebarLinks);
+			this.storeManager.on('sidebarModel/sidebarLinksModel/set', this.onStoreSidebarLinksListChanged);
+			this.storeManager.on('sidebarModel/sidebarLinksModel/deleteByIdList', this.onStoreSidebarLinksListChanged);
 			this.storeManager.on('sidebarModel/sidebarLinksModel/delete', this.onStoreDeleteSidebarLinks);
 			this.storeManager.on('sidebarModel/sidebarLinksModel/deleteByChatId', this.onStoreDeleteAllDataSidebarLinks);
 		}
 
 		unsubscribeStoreEvents()
 		{
-			this.storeManager.off('sidebarModel/sidebarLinksModel/set', this.onStoreSetSidebarLinks);
+			this.storeManager.off('sidebarModel/sidebarLinksModel/set', this.onStoreSidebarLinksListChanged);
+			this.storeManager.off('sidebarModel/sidebarLinksModel/deleteByIdList', this.onStoreSidebarLinksListChanged);
 			this.storeManager.off('sidebarModel/sidebarLinksModel/delete', this.onStoreDeleteSidebarLinks);
 			this.storeManager.off('sidebarModel/sidebarLinksModel/deleteByChatId', this.onStoreDeleteAllDataSidebarLinks);
 		}
 
-		onStoreSetSidebarLinks(mutation)
+		// both mutations replace a range of rows at once - the page of a set, the batch of a history
+		// clear - so the list is resynced in one pass instead of row by row
+		onStoreSidebarLinksListChanged(mutation)
 		{
 			const { chatId: eventChatId } = mutation.payload.data;
 

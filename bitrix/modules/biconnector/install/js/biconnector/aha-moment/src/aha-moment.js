@@ -1,5 +1,6 @@
 import { Dom, Event, Type } from 'main.core';
 import { Popup } from 'main.popup';
+import { FocusNavigator, InteractivityChecker, LiveAnnouncer } from 'ui.a11y';
 import './style.css';
 
 export class AhaMoment
@@ -30,6 +31,7 @@ export class AhaMoment
 		this.isShown = false;
 		this.isViewed = false;
 		this.showTimeoutId = null;
+		this.focusOrigin = null;
 	}
 
 	resolveBindElement(bindElement)
@@ -136,9 +138,50 @@ export class AhaMoment
 		this.createSpotlight();
 		this.createPopup();
 
+		// Focus is read at the moment of showing: a delayed hint must not act on a stale focus.
+		const activeElement = FocusNavigator.getActiveElement();
+		const takesFocus = FocusNavigator.isFocusLost() || activeElement === this.bindElement;
+		this.focusOrigin = activeElement;
+
 		this.spotlight.show();
 		this.popup.show();
 		this.isShown = true;
+
+		if (takesFocus)
+		{
+			FocusNavigator.focusContainer(this.popup.getPopupContainer(), { preventScroll: true });
+		}
+		else
+		{
+			LiveAnnouncer.announce(`${this.title}. ${this.description}`);
+		}
+	}
+
+	/**
+	 * Gives back only the focus the hint itself holds: a user who has already moved on keeps their place.
+	 * Shown over the body, the hint returns the focus to the body.
+	 */
+	restoreFocus()
+	{
+		const origin = this.focusOrigin;
+		const container = this.popup?.getPopupContainer();
+		const activeElement = FocusNavigator.getActiveElement();
+
+		this.focusOrigin = null;
+
+		if (!container || !activeElement || !container.contains(activeElement))
+		{
+			return;
+		}
+
+		if (origin && origin !== document.body && InteractivityChecker.isFocusable(origin))
+		{
+			FocusNavigator.restoreFocus(origin, { preventScroll: true });
+
+			return;
+		}
+
+		activeElement.blur();
 	}
 
 	createSpotlight()
@@ -192,8 +235,14 @@ export class AhaMoment
 			closeIcon: true,
 			cacheable: false,
 			animation: 'fading-slide',
+			// The hint is not modal: the keyboard must stay free to reach the page it points at.
+			// Said explicitly, since left out the trap is decided by a portal setting.
+			focusTrap: false,
+			ariaLabelledBy: this.getTitleId(),
+			ariaDescribedBy: this.getDescriptionId(),
 			events: {
 				onPopupClose: () => {
+					this.restoreFocus();
 					this.markAsViewed();
 					this.isShown = false;
 					this.closeSpotlight();
@@ -204,6 +253,109 @@ export class AhaMoment
 				},
 			},
 		});
+
+		Event.bind(this.popup.getPopupContainer(), 'keydown', (event) => {
+			this.handleTabFromLastControl(event);
+			this.handleShiftTabFromFirstControl(event);
+		});
+	}
+
+	/**
+	 * The hint is drawn at the end of the page, so Tab past its last control would leave the page, and a portal
+	 * that puts a lost focus back would return it into the hint. Tab goes on with the page after the anchor instead.
+	 */
+	handleTabFromLastControl(event)
+	{
+		if (event.key !== 'Tab' || event.shiftKey || event.defaultPrevented || !Type.isDomNode(this.bindElement))
+		{
+			return;
+		}
+
+		const container = this.popup?.getPopupContainer();
+		if (!container || FocusNavigator.getActiveElement() !== FocusNavigator.getLast(container))
+		{
+			return;
+		}
+
+		const next = this.getTabStopAfterBindElement(container);
+		if (next)
+		{
+			event.preventDefault();
+			FocusNavigator.focusTarget(next);
+		}
+	}
+
+	/**
+	 * For the same reason Shift+Tab from the first control of the hint, or from the hint itself,
+	 * goes back to the anchor instead of the end of the page.
+	 */
+	handleShiftTabFromFirstControl(event)
+	{
+		if (event.key !== 'Tab' || !event.shiftKey || event.defaultPrevented || !Type.isDomNode(this.bindElement))
+		{
+			return;
+		}
+
+		const container = this.popup?.getPopupContainer();
+		const activeElement = FocusNavigator.getActiveElement();
+		if (!container || (activeElement !== container && activeElement !== FocusNavigator.getFirst(container)))
+		{
+			return;
+		}
+
+		const previous = this.getTabStopBackToBindElement(container);
+		if (previous)
+		{
+			event.preventDefault();
+			FocusNavigator.focusTarget(previous);
+		}
+	}
+
+	getTabStopBackToBindElement(container)
+	{
+		if (InteractivityChecker.isFocusable(this.bindElement))
+		{
+			return this.bindElement;
+		}
+
+		const walker = FocusNavigator.createWalker(this.bindElement.ownerDocument.body, { tabbableOnly: true });
+		walker.currentNode = this.bindElement;
+
+		for (let node = walker.previousNode(); node !== null; node = walker.previousNode())
+		{
+			if (!container.contains(node))
+			{
+				return node;
+			}
+		}
+
+		return null;
+	}
+
+	getTabStopAfterBindElement(container)
+	{
+		const walker = FocusNavigator.createWalker(this.bindElement.ownerDocument.body, { tabbableOnly: true });
+		walker.currentNode = this.bindElement;
+
+		for (let node = walker.nextNode(); node !== null; node = walker.nextNode())
+		{
+			if (!container.contains(node))
+			{
+				return node;
+			}
+		}
+
+		return null;
+	}
+
+	getTitleId()
+	{
+		return `${this.id}-title`;
+	}
+
+	getDescriptionId()
+	{
+		return `${this.id}-description`;
 	}
 
 	getPopupWidth()
@@ -301,12 +453,14 @@ export class AhaMoment
 					Dom.create('div', {
 						props: {
 							className: 'biconnector-aha-moment__title',
+							id: this.getTitleId(),
 						},
 						text: this.title,
 					}),
 					Dom.create('div', {
 						props: {
 							className: 'biconnector-aha-moment__description',
+							id: this.getDescriptionId(),
 						},
 						text: this.description,
 					}),

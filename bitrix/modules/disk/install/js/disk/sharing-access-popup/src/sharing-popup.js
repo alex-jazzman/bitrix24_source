@@ -1,11 +1,12 @@
 import { Tag, Loc, Dom } from 'main.core';
 import { PopupManager } from 'main.popup';
+import { FocusTrap } from 'ui.a11y';
 import { Dialog, DialogBackground } from 'ui.system.dialog';
 import { BitrixVue } from 'ui.vue3';
 
 import { RootApp } from './components';
 import { getAccessRights } from './api';
-import { notify } from './utils/notify';
+import { announce, notify } from './utils/notify';
 
 import './style.css';
 
@@ -23,12 +24,14 @@ export class SharingPopupDialog
 	#uniqueCode = null;
 	#initialTab = null;
 	#mode = 'default';
+	#openChatInNewTab = false;
 	#onAfterHide = null;
 	#initialAccessRights = null;
 	#openGeneration = 0;
 	#pendingHide: ?PendingHide = null;
 	// a close of the window is under way and its handler has not been called yet
 	#hiding = false;
+	#focusTrap: ?FocusTrap = null;
 
 	async open(params = {}): Promise<void>
 	{
@@ -37,12 +40,15 @@ export class SharingPopupDialog
 		const uniqueCode = params.uniqueCode ?? null;
 		const initialTab = params.initialTab ?? null;
 		const mode = params.mode ?? 'default';
+		const openChatInNewTab = params.openChatInNewTab === true;
 		const onAfterHide = params.onAfterHide ?? null;
 
 		if (!objectId)
 		{
 			throw new Error('SharingPopupDialog.open: objectId is required');
 		}
+
+		announce('DISK_SHARING_ACCESS_POPUP_ANNOUNCE_LOADING');
 
 		let initialAccessRights;
 		try
@@ -67,6 +73,7 @@ export class SharingPopupDialog
 			return;
 		}
 
+		let hadFocusInRebuiltContent = false;
 		if (this.#dialog && !this.#canShowDialog())
 		{
 			this.#discardDialog();
@@ -81,6 +88,7 @@ export class SharingPopupDialog
 		{
 			// the application is rebuilt inside a window that stays where it is: style.css keeps the window in
 			// the centre of the viewport on its own, so the content may change height without being repositioned
+			hadFocusInRebuiltContent = this.#findPopupNode()?.contains(document.activeElement) ?? false;
 			this.#unmount();
 		}
 
@@ -88,6 +96,7 @@ export class SharingPopupDialog
 		this.#uniqueCode = uniqueCode;
 		this.#initialTab = initialTab;
 		this.#mode = mode;
+		this.#openChatInNewTab = openChatInNewTab;
 		this.#onAfterHide = onAfterHide;
 		this.#initialAccessRights = initialAccessRights;
 
@@ -97,11 +106,15 @@ export class SharingPopupDialog
 			this.#dialog = new Dialog({
 				title: Loc.getMessage('DISK_SHARING_ACCESS_POPUP_ACCESS_DIALOG_TITLE'),
 				content: this.#container,
-				width: 550,
+				// no width is asked for here: style.css sizes the window
 				hasOverlay: true,
 				background: DialogBackground.vibrant,
 				events: {
-					onAfterShow: () => this.#markPopup(),
+					onShow: () => this.#createFocusTrap(),
+					onAfterShow: () => {
+						this.#markPopup();
+						this.#focusTrap?.activate();
+					},
 					// every hide is seen here first: close(), the close button, the overlay and Esc alike
 					onHide: () => this.#handleHide(),
 					onAfterHide: () => this.#handleAfterHide(),
@@ -115,6 +128,11 @@ export class SharingPopupDialog
 		}
 
 		this.#dialog.show();
+
+		if (hadFocusInRebuiltContent)
+		{
+			this.#restoreInitialFocus();
+		}
 	}
 
 	#findPopupNode(): ?HTMLElement
@@ -130,7 +148,50 @@ export class SharingPopupDialog
 			Dom.addClass(popup, 'disk-sharing-access-popup');
 			// the window belongs to main.popup and is built outside the application tree
 			popup.dataset.testid = 'disk-sharing-access-popup';
+			// the dialog draws its title but never binds it to the window
+			Dom.attr(popup, 'aria-label', Loc.getMessage('DISK_SHARING_ACCESS_POPUP_ACCESS_DIALOG_TITLE'));
 		}
+	}
+
+	// main.popup keeps a trap of its own when the portal turns it on: a second one would fight it for the focus
+	#createFocusTrap(): void
+	{
+		const popupNode = this.#findPopupNode();
+		const popup = popupNode ? PopupManager.getPopupById(popupNode.id) : null;
+		if (!popup || popup.getFocusTrap() !== null)
+		{
+			return;
+		}
+
+		this.#focusTrap = new FocusTrap(popupNode, {
+			initialFocus: ['[data-autofocus]', 'container'],
+			isolateOutside: true,
+			restoreFocus: true,
+		});
+		// the focus is still on the initiator here and comes back to it on release
+		this.#focusTrap.captureActiveElement();
+		// exempts the overlay from the isolation the way main.popup does: an inert overlay takes no click to close
+		const overlay = document.getElementById(`popup-window-overlay-${popup.getId()}`);
+		Dom.attr(overlay, 'data-focus-trap', this.#focusTrap.getId());
+	}
+
+	// the window is shown already, so no trap sets its initial focus again, and the focused node is gone
+	// together with the old content
+	#restoreInitialFocus(): void
+	{
+		const popupNode = this.#findPopupNode();
+		const trap = this.#focusTrap ?? PopupManager.getPopupById(popupNode?.id)?.getFocusTrap();
+
+		if (trap?.isActive())
+		{
+			trap.applyInitialFocus();
+		}
+	}
+
+	#releaseFocusTrap(): void
+	{
+		this.#focusTrap?.destroy();
+		this.#focusTrap = null;
 	}
 
 	close(): void
@@ -193,6 +254,7 @@ export class SharingPopupDialog
 	{
 		this.#pendingHide ??= { generation: ++this.#openGeneration, callback: this.#onAfterHide };
 		this.#hiding = true;
+		this.#releaseFocusTrap();
 	}
 
 	#handleAfterHide(): void
@@ -224,6 +286,7 @@ export class SharingPopupDialog
 			initialTab: this.#initialTab,
 			initialAccessRights: this.#initialAccessRights,
 			mode: this.#mode,
+			openChatInNewTab: this.#openChatInNewTab,
 			closeDialog: this.close.bind(this),
 		});
 		this.#app.mount(this.#container);
@@ -247,6 +310,7 @@ export class SharingPopupDialog
 			this.#initialTab = null;
 			this.#initialAccessRights = null;
 			this.#mode = 'default';
+			this.#openChatInNewTab = false;
 		}
 	}
 
@@ -270,12 +334,14 @@ export class SharingPopupDialog
 	{
 		// the generation is left alone: the start of the hide has already devalued the openings in flight,
 		// and one more increment would cancel an opening started after the close
+		this.#releaseFocusTrap();
 		this.#unmount();
 		this.#destroyDialog();
 		this.#objectId = null;
 		this.#initialTab = null;
 		this.#initialAccessRights = null;
 		this.#mode = 'default';
+		this.#openChatInNewTab = false;
 		this.#onAfterHide = null;
 	}
 

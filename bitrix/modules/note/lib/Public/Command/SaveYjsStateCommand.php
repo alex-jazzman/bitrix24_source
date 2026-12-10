@@ -25,6 +25,7 @@ class SaveYjsStateCommand extends AbstractCommand
 	private readonly string $yjsState;
 	private readonly bool $rebuiltFromMarkdown;
 	private readonly ?string $markdownChecksum;
+	private readonly ?string $expectedMarkdownChecksum;
 	private readonly DocumentRepository $documentRepository;
 	private readonly DocumentUpdateRepository $updateRepository;
 	private readonly RecycleBinFilter $recycleBinFilter;
@@ -41,6 +42,13 @@ class SaveYjsStateCommand extends AbstractCommand
 	 * rebuilt, and the document can be overwritten again between the load response and this write, so
 	 * without the checksum an honest client of an already-replaced text would be taken at its word - see
 	 * isRebuildOfCurrentText(). Left null, no declaration is accepted.
+	 *
+	 * $expectedMarkdownChecksum makes the genesis of a markdown document conditional on its text: the baseline
+	 * is stored only while the document still holds the text with this checksum, in the same form as above.
+	 * A copy of a document hands its creator the checksum of the text it was born with, and the creator's
+	 * baseline is built from more than that text - so a write landing on the copy in between must not be
+	 * buried under it. Unlike the rebuild claim, an empty text is a text like any other here. Left null, the
+	 * genesis is what it always was.
 	 */
 	public function __construct(
 		int $documentId,
@@ -52,6 +60,7 @@ class SaveYjsStateCommand extends AbstractCommand
 		?RecycleBinFilter $recycleBinFilter = null,
 		?DocumentLockService $lockService = null,
 		?DocumentUpdateRepository $updateRepository = null,
+		?string $expectedMarkdownChecksum = null,
 	)
 	{
 		$this->documentId = $documentId;
@@ -59,6 +68,7 @@ class SaveYjsStateCommand extends AbstractCommand
 		$this->yjsState = $yjsState;
 		$this->rebuiltFromMarkdown = $rebuiltFromMarkdown;
 		$this->markdownChecksum = $markdownChecksum;
+		$this->expectedMarkdownChecksum = $expectedMarkdownChecksum;
 		$this->documentRepository = $documentRepository ?? new DocumentRepository();
 		$this->recycleBinFilter = $recycleBinFilter ?? new RecycleBinFilter();
 		$this->lockService = $lockService ?? new DocumentLockService();
@@ -110,6 +120,19 @@ class SaveYjsStateCommand extends AbstractCommand
 			{
 				$result = new Result();
 				$result->setData(['applied' => false, 'yjsState' => $existingState]);
+
+				return $result;
+			}
+
+			if (
+				$this->expectedMarkdownChecksum !== null
+				&& $document->getContentFormat() === DocumentTable::CONTENT_FORMAT_MD
+				&& !$this->holdsExpectedText()
+			)
+			{
+				$result = new Result();
+				// The text the baseline was meant for is gone, and the one there now is somebody's write.
+				$result->setData(['applied' => false, 'yjsState' => null]);
 
 				return $result;
 			}
@@ -191,6 +214,17 @@ class SaveYjsStateCommand extends AbstractCommand
 		{
 			$this->lockService->releaseLock($this->documentId);
 		}
+	}
+
+	/**
+	 * Whether the document still holds the text the caller expects. Read uncached and inside the document
+	 * lock, like everything else this write decides on.
+	 */
+	private function holdsExpectedText(): bool
+	{
+		$markdown = $this->documentRepository->getRawMarkdown($this->documentId);
+
+		return (string)crc32((string)$markdown) === $this->expectedMarkdownChecksum;
 	}
 
 	/**

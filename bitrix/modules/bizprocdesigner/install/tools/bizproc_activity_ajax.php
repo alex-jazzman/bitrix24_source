@@ -10,10 +10,20 @@ global $APPLICATION;
 
 if (!check_bitrix_sessid())
 	die();
-if (!CBPDocument::CanUserOperateDocumentType(CBPCanUserOperateOperation::CreateWorkflow, $GLOBALS["USER"]->GetID(), $_REQUEST['document_type']))
-	die();
-
 $activityType = $_REQUEST['activity'];
+
+if (
+	!CBPDocument::CanUserOperateDocumentType(
+		CBPCanUserOperateOperation::CreateWorkflow,
+		$GLOBALS["USER"]->GetID(),
+		$_REQUEST['document_type'],
+		[
+			'WorkflowTemplateId' => (int)($_REQUEST['editorTemplateId'] ?? 0),
+			'ActivityType' => $activityType,
+		]
+	)
+)
+	die();
 
 $runtime = CBPRuntime::GetRuntime();
 $runtime->StartRuntime();

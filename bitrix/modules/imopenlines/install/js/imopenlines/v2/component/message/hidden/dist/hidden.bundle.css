@@ -70,3 +70,19 @@
 .bx-imol-message-hidden__content .bx-im-attach-message__container > a {
 	color: var(--ui-color-palette-white-base);
 }
+
+.bx-imol-message-hidden__content {
+	--bx-im-message-quote__background: var(--ui-color-palette-gray-60);
+	--bx-im-message-quote__background-rgb: var(--ui-color-palette-gray-60-rgb);
+	--bx-im-message-quote__border-color: rgba(var(--ui-color-palette-white-base-rgb), 0.4);
+	--bx-im-message-quote__color: var(--ui-color-palette-white-base);
+	--bx-im-message-quote__color_name: var(--ui-color-palette-white-base);
+	--bx-im-message-quote-with-context__background: var(--ui-color-palette-gray-60);
+	--bx-im-message-quote-with-context__border-color: rgba(var(--ui-color-palette-white-base-rgb), 0.4);
+	--bx-im-message-quote-with-context__color_name: var(--ui-color-palette-white-base);
+	--bx-im-message-quote-toggle__background: linear-gradient(90deg, rgba(var(--ui-color-palette-gray-60-rgb), 0) 0%, var(--ui-color-palette-gray-60) 40%);
+}
+
+.bx-imol-message-hidden__content .bx-im-message-quote__toggle {
+	color: var(--ui-color-palette-white-base);
+}

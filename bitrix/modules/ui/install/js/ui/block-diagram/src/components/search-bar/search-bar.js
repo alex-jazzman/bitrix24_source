@@ -33,11 +33,14 @@ import {
 	type SearchNavDirection,
 } from './search-input';
 import { OpenSearchBtn } from './open-search-btn';
+import { useSearchResultsAnnouncement } from './search-results-announcement';
 
 type SearchBarSetup = {
 	iconSet: { ... };
 	placeholderOrDefaultValue: string;
 	searchResultTitleOrDefaultValue: string;
+	prevResultLabel: string;
+	nextResultLabel: string;
 	seachText: string;
 	labelResult: string;
 	foundBlocks: Array<DiagramBlock>;
@@ -46,6 +49,7 @@ type SearchBarSetup = {
 	goToNextBlock: () => void;
 	goToPrevBlock: () => void;
 	onNavigateResults: (direction: SearchNavDirection) => void;
+	onSearchInput: (text: string) => void;
 }
 
 // The diagram as it stood when the panel opened. Only the camera position is kept: a zoom the user
@@ -108,6 +112,11 @@ export const SearchBar = {
 			searchCallback: props.searchCallback,
 			delay: props.searchDelay,
 		});
+		const { postpone } = useSearchResultsAnnouncement({
+			query: seachText,
+			results: foundBlocks,
+			searchDelay: () => props.searchDelay,
+		});
 		const { isDisabledBlockDiagram, inputState, transform, blockIdsInModel } = useBlockDiagram();
 		const highlitedBlocks = useHighlightedBlocks();
 		const loc = useLoc();
@@ -148,6 +157,14 @@ export const SearchBar = {
 			}
 
 			return loc.getMessage('UI_BLOCK_DIAGRAM_SEARCH_BAR_SEARCH_RESULT_TITLE');
+		});
+
+		const prevResultLabel = computed((): string => {
+			return loc.getMessage('UI_BLOCK_DIAGRAM_SEARCH_BAR_PREV_RESULT');
+		});
+
+		const nextResultLabel = computed((): string => {
+			return loc.getMessage('UI_BLOCK_DIAGRAM_SEARCH_BAR_NEXT_RESULT');
 		});
 
 		const searchBarClassNames = computed((): { [string]: boolean } => ({
@@ -247,6 +264,14 @@ export const SearchBar = {
 			goToBlockById(toValue(foundBlocks)[toValue(currentBlockIndex)].id);
 		}
 
+		// A keystroke puts off the announcement of what the previous pass found: the listener hears
+		// the count once the typing settles, not at every letter.
+		function onSearchInput(text: string): void
+		{
+			postpone();
+			onSearchBlocks(text);
+		}
+
 		// The keyboard reaches the results while the buttons that walk them are not even rendered:
 		// they come with the results, and the field is the one place the search is done from.
 		function onNavigateResults(direction: SearchNavDirection): void
@@ -282,7 +307,9 @@ export const SearchBar = {
 
 			if (toValue(isOpenedSearchBar))
 			{
-				closeSearchPanel({ focusTarget: keyboardFocusTarget(), keepHighlight: true });
+				const focusTarget = releaseClaimAndResolveFocusTarget();
+
+				closeSearchPanel({ focusTarget, keepHighlight: true });
 
 				return;
 			}
@@ -335,12 +362,12 @@ export const SearchBar = {
 		// is open, and the canvas is not the keyboard's owner then. The focus still has to land
 		// somewhere, so it goes to the button the panel opened from. A close made from outside the
 		// panel moves no focus at all: the user stands where they meant to.
-		function keyboardFocusTarget(): SearchFocusTarget | null
+		// A command, not a query: it gives up the claim before it decides where the focus goes, or the
+		// panel would find its own claim still on the stack and leave the focus to itself.
+		function releaseClaimAndResolveFocusTarget(): SearchFocusTarget | null
 		{
 			const closedFromInsidePanel = isFocusInsidePanel();
 
-			// The key goes back before the stack is asked about the rest, or the panel would find its
-			// own claim on it and leave the focus to itself.
 			releaseSearchClaim();
 
 			if (!closedFromInsidePanel)
@@ -356,7 +383,9 @@ export const SearchBar = {
 		// shortcut going through the canvas.
 		function onCloseRequest(): void
 		{
-			closeSearchPanel({ focusTarget: keyboardFocusTarget() });
+			const focusTarget = releaseClaimAndResolveFocusTarget();
+
+			closeSearchPanel({ focusTarget });
 		}
 
 		// The claim comes and goes with the focus, so both halves are idempotent: the panel asks for
@@ -418,11 +447,11 @@ export const SearchBar = {
 		// diagram goes back to where the search found it.
 		function cancelSearch(): void
 		{
-			// Read before the close: it gives up the snapshot along with the key, and the deferred
-			// restoration below works off this copy.
+			// Read before releasing the claim below: that release also clears the snapshot.
 			const taken = snapshot;
+			const focusTarget = releaseClaimAndResolveFocusTarget();
 
-			closeSearchPanel({ focusTarget: keyboardFocusTarget() });
+			closeSearchPanel({ focusTarget });
 
 			if (taken === null)
 			{
@@ -455,10 +484,13 @@ export const SearchBar = {
 			isDisabled,
 			placeholderOrDefaultValue,
 			searchResultTitleOrDefaultValue,
+			prevResultLabel,
+			nextResultLabel,
 			seachText,
 			labelResult,
 			foundBlocks,
 			onSearchBlocks,
+			onSearchInput,
 			onClearSearch,
 			closeAndResetSearch,
 			closeSearchPanel,
@@ -484,7 +516,7 @@ export const SearchBar = {
 				:disabled="isDisabled"
 				:hasResults="foundBlocks.length > 0"
 				ref="searchInput"
-				@update:value="onSearchBlocks"
+				@update:value="onSearchInput"
 				@navigate="onNavigateResults"
 				@clear="closeAndResetSearch()"
 				@close-request="onCloseRequest"
@@ -499,12 +531,14 @@ export const SearchBar = {
 				>
 					<SearchNavBtn
 						:iconName="iconSet.CHEVRON_LEFT_L"
-						:data-test-id="$blockDiagramTestId('searchResultPrevBtn')"
+						:label="prevResultLabel"
+						:data-testid="$blockDiagramTestId('searchResultPrevBtn')"
 						@click="onGoToPrevBlock"
 					/>
 					<SearchNavBtn
 						:iconName="iconSet.CHEVRON_RIGHT_L"
-						:data-test-id="$blockDiagramTestId('searchResultNextBtn')"
+						:label="nextResultLabel"
+						:data-testid="$blockDiagramTestId('searchResultNextBtn')"
 						@click="onGoToNextBlock"
 					/>
 				</SearchResult>

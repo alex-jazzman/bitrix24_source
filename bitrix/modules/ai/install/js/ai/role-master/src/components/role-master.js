@@ -11,8 +11,14 @@ import { BIcon } from 'ui.icon-set.api.vue';
 import { Actions } from 'ui.icon-set.api.core';
 import 'ui.icon-set.actions';
 import { shallowRef, toRaw } from 'ui.vue3';
+import { countRoleText, normalizeRoleText, formatRoleTextLimit } from '../lib/role-text.ts';
 
-const currentUserId = Extension.getSettings('ai.role-master').get('currentUserId');
+const settings = Extension.getSettings('ai.role-master');
+const currentUserId = settings.get('currentUserId');
+const configuredMaxTextLength = settings.get('maxRoleTextLength');
+const maxRoleTextLength = Number.isInteger(configuredMaxTextLength) && configuredMaxTextLength > 0
+	? configuredMaxTextLength
+	: 2000;
 
 type RoleMasterData = {
 	currentStepNumber: number;
@@ -80,7 +86,7 @@ export const RoleMaster = {
 			return this.id;
 		},
 		maxTextLength(): number {
-			return 2000;
+			return maxRoleTextLength;
 		},
 		minTextLength(): number {
 			return 1;
@@ -98,7 +104,24 @@ export const RoleMaster = {
 			return ButtonState;
 		},
 		isRoleTextValid(): boolean {
-			return this.roleText.length >= this.minTextLength && this.roleText.length <= this.maxTextLength;
+			const length = countRoleText(this.roleText);
+
+			return length >= this.minTextLength && length <= this.maxTextLength;
+		},
+		roleTextError(): string {
+			if (countRoleText(this.roleText) <= this.maxTextLength)
+			{
+				return '';
+			}
+
+			if (this.maxTextLength === 2000 && countRoleText(this.text) > this.maxTextLength)
+			{
+				return this.$Bitrix.Loc.getMessage('ROLE_MASTER_ROLE_TEXT_UPDATE_REQUIRED');
+			}
+
+			return this.$Bitrix.Loc.getMessage('ROLE_MASTER_ROLE_TEXT_LIMIT_EXCEEDED', {
+				'#LIMIT#': formatRoleTextLimit(this.maxTextLength, settings.get('roleTextNumberFormat')),
+			});
 		},
 		isRoleNameValid(): boolean {
 			return this.roleName.length > 0 && this.roleName.length <= 70;
@@ -151,6 +174,11 @@ export const RoleMaster = {
 	methods: {
 		async saveRole(): Promise<void>
 		{
+			if (!this.isRoleDataValid)
+			{
+				return;
+			}
+
 			const action = this.isEditRoleMode ? 'change' : 'create';
 
 			let isLoadFinished = false;
@@ -166,7 +194,7 @@ export const RoleMaster = {
 				const roleAvatar = await this.getAvatarFile();
 
 				const data = {
-					roleText: this.roleText,
+					roleText: normalizeRoleText(this.roleText),
 					roleTitle: this.roleName,
 					roleAvatar,
 					roleDescription: this.roleDescription,
@@ -240,6 +268,7 @@ export const RoleMaster = {
 					:step-number="1"
 					:role-text="roleText"
 					:warning-text="warningText"
+					:error-text="roleTextError"
 					@update:role-text="roleText = $event"
 					:max-text-length="maxTextLength"
 					:min-text-length="minTextLength"

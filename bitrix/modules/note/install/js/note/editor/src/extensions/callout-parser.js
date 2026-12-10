@@ -8,6 +8,16 @@
  * (e.g. system-only `zefir`, used by welcome content).
  */
 
+import {
+	buildLineIndex,
+	createRunIndexCache,
+	findIndexedLine,
+	findLineStart,
+	type LineIndex,
+	type RunIndexCache,
+	scanLines,
+} from './marked-run-index';
+
 export const CALLOUT_TYPES: string[] = ['info', 'success', 'warning', 'tip'];
 export const RECOGNIZED_CALLOUT_TYPES: string[] = [...CALLOUT_TYPES, 'zefir'];
 
@@ -16,50 +26,91 @@ function isTypeTerminator(ch: string | undefined): boolean
 	return !ch || ch === '\n' || ch === '\r' || ch === ' ' || ch === '\t';
 }
 
+function skipSpacesAndTabs(src: string, from: number): number
+{
+	let pos = from;
+	while (pos < src.length && (src[pos] === ' ' || src[pos] === '\t'))
+	{
+		pos++;
+	}
+
+	return pos;
+}
+
+function readCalloutType(src: string, from: number): string | null
+{
+	for (const type of RECOGNIZED_CALLOUT_TYPES)
+	{
+		if (src.startsWith(type, from) && isTypeTerminator(src[from + type.length]))
+		{
+			return type;
+		}
+	}
+
+	return null;
+}
+
+function isCalloutOpeningAt(src: string, lineStart: number): boolean
+{
+	const pos = skipSpacesAndTabs(src, lineStart);
+
+	return src.startsWith(':::', pos) && readCalloutType(src, pos + 3) !== null;
+}
+
+// End of a closing `:::` line that starts at `lineStart` (past its newline, if any), or -1.
+function getCalloutClosingEnd(src: string, lineStart: number): number
+{
+	const pos = skipSpacesAndTabs(src, lineStart);
+	if (!src.startsWith(':::', pos))
+	{
+		return -1;
+	}
+
+	const afterClose = skipSpacesAndTabs(src, pos + 3);
+	if (afterClose >= src.length)
+	{
+		return afterClose;
+	}
+
+	return src[afterClose] === '\n' ? afterClose + 1 : -1;
+}
+
+function isCalloutClosingAt(src: string, lineStart: number): boolean
+{
+	return getCalloutClosingEnd(src, lineStart) !== -1;
+}
+
+type CalloutRunIndex = { text: string, opening: LineIndex, closing: LineIndex };
+
+const calloutRuns: RunIndexCache<CalloutRunIndex> = createRunIndexCache((text: string) => ({
+	text,
+	opening: buildLineIndex(text, isCalloutOpeningAt),
+	closing: buildLineIndex(text, isCalloutClosingAt),
+}));
+
+/**
+ * Remembers the text and token list the callout tokenizer is asked on, so the start() of the same
+ * step answers from the index of the run instead of scanning the rest of the text.
+ */
+export function rememberCalloutRun(src: string, tokens: mixed): void
+{
+	calloutRuns.remember(src, tokens);
+}
+
 /**
  * Scans `src` for the first line containing `:::type` (optionally indented).
  * Returns the character index of the line start, or -1.
  */
 export function findCalloutStart(src: string): number
 {
-	let i = 0;
-	while (i < src.length)
+	const run = calloutRuns.forStart(src);
+	const found = run ? findLineStart(src, run.opening, isCalloutOpeningAt) : null;
+	if (found !== null && found !== undefined)
 	{
-		const lineStart = i;
-
-		// Skip leading whitespace (spaces/tabs only)
-		let j = i;
-		while (j < src.length && (src[j] === ' ' || src[j] === '\t'))
-		{
-			j++;
-		}
-
-		// Check for :::
-		if (src[j] === ':' && src[j + 1] === ':' && src[j + 2] === ':')
-		{
-			const afterColons = j + 3;
-			for (const type of RECOGNIZED_CALLOUT_TYPES)
-			{
-				if (src.slice(afterColons, afterColons + type.length) === type
-					&& isTypeTerminator(src[afterColons + type.length]))
-				{
-					return lineStart;
-				}
-			}
-		}
-
-		// Advance to next line
-		while (i < src.length && src[i] !== '\n')
-		{
-			i++;
-		}
-		if (i < src.length)
-		{
-			i++; // skip \n
-		}
+		return found;
 	}
 
-	return -1;
+	return scanLines(src, 0, isCalloutOpeningAt);
 }
 
 export type CalloutParseResult = {
@@ -82,105 +133,44 @@ export type CalloutParseResult = {
  * consumed by marked so subsequent text is not swallowed.
  * `body` is dedented if the opening was indented.
  */
-export function parseCalloutBlock(src: string): CalloutParseResult | null
+export function parseCalloutBlock(src: string, tokens: mixed = null): CalloutParseResult | null
 {
-	let pos = 0;
-
-	// Read leading indent (spaces/tabs)
-	while (pos < src.length && (src[pos] === ' ' || src[pos] === '\t'))
-	{
-		pos++;
-	}
-	const indent = src.slice(0, pos);
-
-	// Expect :::
-	if (src[pos] !== ':' || src[pos + 1] !== ':' || src[pos + 2] !== ':')
+	const markerStart = skipSpacesAndTabs(src, 0);
+	const indent = src.slice(0, markerStart);
+	if (!src.startsWith(':::', markerStart))
 	{
 		return null;
 	}
-	pos += 3;
 
-	// Read callout type
-	let calloutType: string | null = null;
-	for (const type of RECOGNIZED_CALLOUT_TYPES)
-	{
-		if (src.slice(pos, pos + type.length) === type && isTypeTerminator(src[pos + type.length]))
-		{
-			calloutType = type;
-			pos += type.length;
-			break;
-		}
-	}
+	const calloutType = readCalloutType(src, markerStart + 3);
 	if (!calloutType)
 	{
 		return null;
 	}
 
-	// Skip rest of opening line (whitespace until newline)
-	while (pos < src.length && src[pos] !== '\n')
-	{
-		pos++;
-	}
-	if (pos >= src.length)
+	// The rest of the opening line is skipped whatever it holds.
+	const openingEnd = src.indexOf('\n', markerStart + 3 + calloutType.length);
+	if (openingEnd === -1)
 	{
 		return null; // no body — unclosed callout
 	}
-	pos++; // skip \n
 
-	// Scan lines for closing :::
-	const bodyStart = pos;
-	let bodyEnd = -1;
-	let closingEnd = -1;
-
-	while (pos < src.length)
+	const bodyStart = openingEnd + 1;
+	const run = calloutRuns.forTokenize(src, tokens);
+	let closingStart = run ? findIndexedLine(src, bodyStart, run.closing, isCalloutClosingAt) : null;
+	if (closingStart === null || closingStart === undefined)
 	{
-		const lineStart = pos;
-
-		// Skip leading whitespace on this line
-		let contentStart = pos;
-		while (contentStart < src.length && (src[contentStart] === ' ' || src[contentStart] === '\t'))
-		{
-			contentStart++;
-		}
-
-		// Check if this line is a closing :::
-		if (src[contentStart] === ':' && src[contentStart + 1] === ':' && src[contentStart + 2] === ':')
-		{
-			// Verify nothing meaningful follows the :::
-			let afterClose = contentStart + 3;
-			while (afterClose < src.length && (src[afterClose] === ' ' || src[afterClose] === '\t'))
-			{
-				afterClose++;
-			}
-
-			if (afterClose >= src.length || src[afterClose] === '\n')
-			{
-				bodyEnd = lineStart > bodyStart ? lineStart - 1 : lineStart;
-				closingEnd = afterClose < src.length ? afterClose + 1 : afterClose;
-				break;
-			}
-		}
-
-		// Advance to next line
-		while (pos < src.length && src[pos] !== '\n')
-		{
-			pos++;
-		}
-		if (pos < src.length)
-		{
-			pos++;
-		}
+		closingStart = scanLines(src, bodyStart, isCalloutClosingAt);
 	}
 
-	if (bodyEnd === -1)
+	if (closingStart === -1)
 	{
 		return null; // no closing :::
 	}
 
-	let body = src.slice(bodyStart, bodyEnd);
-	const raw = src.slice(0, closingEnd);
-
-	body = dedentBody(body, indent.length);
+	const bodyEnd = closingStart > bodyStart ? closingStart - 1 : closingStart;
+	const raw = src.slice(0, getCalloutClosingEnd(src, closingStart));
+	const body = dedentBody(src.slice(bodyStart, bodyEnd), indent.length);
 
 	return { indent, calloutType, body, raw };
 }

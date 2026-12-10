@@ -1,0 +1,16 @@
+.hr-hcmlink-disconnect-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	/* The company name comes from 1C and may be one long unbreakable token. */
+	overflow-wrap: anywhere;
+}
+
+/*
+ * ui.system.dialog leaves its close button looking active when it is disabled, and the request holds
+ * it that way until the answer comes. The rule goes by the attributes this extension sets itself.
+ */
+[data-testid="hcmlink-disconnect-dialog-close-btn"][disabled] {
+	opacity: var(--ui-opacity-40);
+	cursor: default;
+}

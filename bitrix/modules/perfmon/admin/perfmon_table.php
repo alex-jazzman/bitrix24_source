@@ -19,6 +19,7 @@ IncludeModuleLangFile(__FILE__);
 $request = \Bitrix\Main\Context::getCurrent()->getRequest();
 
 $connectionName = $request['connection'] ?: 'default';
+/** @var \Bitrix\Main\DB\Connection $connection */
 $connection = \Bitrix\Main\Application::getConnection($connectionName);
 $sqlHelper = $connection->getSqlHelper();
 
@@ -32,6 +33,101 @@ if ($RIGHT == 'D' || !$obTable->IsExists())
 	$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
 }
 
+// format
+$context = \Bitrix\Main\Context::getCurrent();
+$culture = $context->getCulture();
+$format = [];
+foreach (['FULL', 'SHORT'] as $strType)
+{
+	if ($culture)
+	{
+		$format[$strType] = ($strType === 'FULL' ? $culture->getFormatDatetime() : $culture->getFormatDate());
+	}
+	else
+	{
+		$format[$strType] = CLang::GetDateFormat($strType, LANGUAGE_ID);
+	}
+}
+
+function perfmon_AddTableFilterEntry(&$arFilter, $lAdmin, $fieldName, $fieldType, $operator, $value, $format)
+{
+	if ($value === 'NULL')
+	{
+		$arFilter[$operator . $fieldName] = false;
+		return true;
+	}
+
+	if (is_scalar($value) && $value !== '')
+	{
+		if (
+			$fieldType === 'datetime'
+			&& CDatabase::FormatDate($value, $format['FULL'], 'YYYY-MM-DD HH:MI:SS') == ''
+		)
+		{
+			if ($lAdmin)
+			{
+				$lAdmin->AddFilterError(GetMessage('PERFMON_TABLE_WRONG_DATETIME'));
+			}
+			return false;
+		}
+
+		if (
+			$fieldType === 'date'
+			&& CDatabase::FormatDate($value, $format['SHORT'], 'YYYY-MM-DD HH:MI:SS') == ''
+		)
+		{
+			if ($lAdmin)
+			{
+				$lAdmin->AddFilterError(GetMessage('PERFMON_TABLE_WRONG_DATETIME'));
+			}
+			return false;
+		}
+
+		$arFilter[$operator . $fieldName] = $value;
+		return true;
+	}
+	elseif (is_array($value))
+	{
+		if (
+			($fieldType === 'datetime' || $fieldType === 'date')
+			&& ($operator === '@' || $operator === '!@')
+		)
+		{
+			// CSQLWhere cannot build IN() over a date array — reject
+			if ($lAdmin)
+			{
+				$lAdmin->AddFilterError(GetMessage('PERFMON_TABLE_WRONG_DATETIME'));
+			}
+			return false;
+		}
+
+		foreach ($value as $item)
+		{
+			if (!is_scalar($item) || $item === '')
+			{
+				continue;
+			}
+
+			if (
+				($fieldType === 'datetime' && CDatabase::FormatDate($item, $format['FULL'], 'YYYY-MM-DD HH:MI:SS') == '')
+				|| ($fieldType === 'date' && CDatabase::FormatDate($item, $format['SHORT'], 'YYYY-MM-DD HH:MI:SS') == '')
+			)
+			{
+				if ($lAdmin)
+				{
+					$lAdmin->AddFilterError(GetMessage('PERFMON_TABLE_WRONG_DATETIME'));
+				}
+				return false;
+			}
+		}
+
+		$arFilter[$operator . $fieldName] = $value;
+		return true;
+	}
+
+	return true;
+}
+
 if (
 	$request->getRequestMethod() === 'GET'
 	&& $request->get('ajax_tooltip') === 'y'
@@ -41,16 +137,26 @@ if (
 	require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_js.php';
 
 	$filter = [];
+	$filterValid = true;
 	foreach ($obTable->GetTableFields() as $FIELD_NAME => $FIELD_INFO)
 	{
-		if ($request->get('f_' . $FIELD_NAME) !== null)
+		$filterValue = $request->get('f_' . $FIELD_NAME);
+		if ($filterValue !== null)
 		{
-			$filter['=' . $FIELD_NAME] = $request->get('f_' . $FIELD_NAME);
+			if (!perfmon_AddTableFilterEntry($filter, null, $FIELD_NAME, $FIELD_INFO, '=', $filterValue, $format))
+			{
+				$filterValid = false;
+				break;
+			}
 		}
 	}
 
-	$rsData = $obTable->GetList(['*'], $filter);
-	$arData = $rsData->fetch();
+	$arData = null;
+	if ($filterValid)
+	{
+		$rsData = $obTable->GetList(['*'], $filter);
+		$arData = $rsData->fetch();
+	}
 	if ($arData)
 	{
 		?><table class="list"><?php
@@ -209,22 +315,9 @@ foreach ($arFields as $FIELD_NAME => $FIELD_TYPE)
 $arFilterForm = [];
 $lAdmin->AddFilter($filterFields, $arFilterForm);
 
-// format
-$format = [];
-foreach (['FULL', 'SHORT'] as $strType)
-{
-	if (($context = \Bitrix\Main\Context::getCurrent()) && ($culture = $context->getCulture()) !== null)
-	{
-		$format[$strType] = ($strType === 'FULL' ? $culture->getFormatDatetime() : $culture->getFormatDate());
-	}
-	else
-	{
-		$format[$strType] = CLang::GetDateFormat($strType, LANGUAGE_ID);
-	}
-}
-
 $where = new CSQLWhere();
 $arFilter = [];
+$filterError = false;
 foreach ($arFilterForm as $key => $filterValue)
 {
 	$FIELD_NAME = substr($key, 4);
@@ -258,25 +351,9 @@ foreach ($arFilterForm as $key => $filterValue)
 		$op['FIELD'] = array_map('trim', explode(',', $op['FIELD']));
 	}
 
-	if (
-		$arFields[$FIELD_NAME] === 'datetime'
-		&& $op['FIELD'] != ''
-		&& CDatabase::FormatDate($op['FIELD'], $format['FULL'], 'YYYY-MM-DD HH:MI:SS') == ''
-	)
+	if (!perfmon_AddTableFilterEntry($arFilter, $lAdmin, $FIELD_NAME, $arFields[$FIELD_NAME], $op['OPERATOR'], $op['FIELD'], $format))
 	{
-		$lAdmin->AddFilterError(GetMessage('PERFMON_TABLE_WRONG_DATETIME'));
-	}
-	elseif (
-		$arFields[$FIELD_NAME] === 'date'
-		&& $op['FIELD'] != ''
-		&& CDatabase::FormatDate($op['FIELD'], $format['SHORT'], 'YYYY-MM-DD HH:MI:SS') == ''
-	)
-	{
-		$lAdmin->AddFilterError(GetMessage('PERFMON_TABLE_WRONG_DATETIME'));
-	}
-	else
-	{
-		$arFilter[$op['OPERATOR'] . $FIELD_NAME] = $op['FIELD'] === 'NULL' ? false : $op['FIELD'];
+		$filterError = true;
 	}
 }
 
@@ -304,7 +381,11 @@ if ($find)
 				$op['OPERATOR'] = mb_substr($filterValue, 0, mb_strlen($filterValue) - mb_strlen($op['FIELD']));
 			}
 
-			$arFilter[$op['OPERATOR'] . $field['name']] = $op['FIELD'] === 'NULL' ? false : $op['FIELD'];
+			$FIELD_NAME = substr($field['id'], 2);
+			if (!perfmon_AddTableFilterEntry($arFilter, $lAdmin, $FIELD_NAME, $arFields[$FIELD_NAME] ?? null, $op['OPERATOR'], $op['FIELD'], $format))
+			{
+				$filterError = true;
+			}
 			break;
 		}
 	}
@@ -324,7 +405,11 @@ if ($find)
 			$op['OPERATOR'] = mb_substr($filterValue, 0, mb_strlen($filterValue) - mb_strlen($op['FIELD']));
 		}
 
-		$arFilter[$op['OPERATOR'] . $field['name']] = $op['FIELD'] === 'NULL' ? false : $op['FIELD'];
+		$FIELD_NAME = substr($field['id'], 2);
+		if (!perfmon_AddTableFilterEntry($arFilter, $lAdmin, $FIELD_NAME, $arFields[$FIELD_NAME] ?? null, $op['OPERATOR'], $op['FIELD'], $format))
+		{
+			$filterError = true;
+		}
 	}
 }
 
@@ -379,15 +464,22 @@ $arRowActions = $obSchema->GetRowActions($table_name);
 $nav = $lAdmin->getPageNavigation('nav-perfmon-table');
 if ($lAdmin->isTotalCountRequest())
 {
-	CTimeZone::Disable();
-	$count = $obTable->GetList(
-		['ID'],
-		$arFilter,
-		[],
-		['bOnlyCount' => true]
-	);
-	CTimeZone::Enable();
-	$lAdmin->sendTotalCountResponse($count);
+	if ($filterError)
+	{
+		$lAdmin->sendTotalCountResponse(0);
+	}
+	else
+	{
+		CTimeZone::Disable();
+		$count = $obTable->GetList(
+			['ID'],
+			$arFilter,
+			[],
+			['bOnlyCount' => true]
+		);
+		CTimeZone::Enable();
+		$lAdmin->sendTotalCountResponse($count);
+	}
 }
 
 if ($request['mode'] === 'excel')
@@ -402,14 +494,21 @@ else
 	];
 }
 
-CTimeZone::Disable();
-$rsData = $obTable->GetList(
-	$arSelectedFields,
-	$arFilter,
-	[$by => $order],
-	$arNavParams
-);
-CTimeZone::Enable();
+if ($filterError)
+{
+	$rsData = null;
+}
+else
+{
+	CTimeZone::Disable();
+	$rsData = $obTable->GetList(
+		$arSelectedFields,
+		$arFilter,
+		[$by => $order],
+		$arNavParams
+	);
+	CTimeZone::Enable();
+}
 
 function TableExists($tableName)
 {
@@ -429,7 +528,7 @@ $max_display_url = COption::GetOptionInt('perfmon', 'max_display_url');
 
 $n = 0;
 $pageSize = $lAdmin->getNavSize();
-while ($arRes = $rsData->fetch())
+while ($rsData && ($arRes = $rsData->fetch()))
 {
 	$n++;
 	if (($n > $pageSize) && !($request['mode'] === 'excel'))
@@ -437,7 +536,7 @@ while ($arRes = $rsData->fetch())
 		break;
 	}
 
-	$ID = $arRes['ID'];
+	$ID = $arRes['ID'] ?? $n;
 	if ($arPKColumns)
 	{
 		$arRowPK = [];
@@ -564,7 +663,7 @@ $lAdmin->setNavigation($nav, GetMessage('PERFMON_TABLE_PAGE'), false);
 $lAdmin->AddFooter([
 	[
 		'title' => GetMessage('MAIN_ADMIN_LIST_SELECTED'),
-		'value' => $rsData->getSelectedRowsCount(),
+		'value' => $rsData ? $rsData->getSelectedRowsCount() : 0,
 	],
 ]);
 

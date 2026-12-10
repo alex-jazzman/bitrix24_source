@@ -20,6 +20,10 @@ import {
 	type NavigationContext,
 	useNavigationContext,
 } from '../../context/navigation';
+import {
+	type RuntimeSettingsStateContext,
+	useSettingsStateContext,
+} from '../../context/settings-state';
 import { HubFilter } from '../../model/hub-filter';
 import {
 	type BlockRegistration,
@@ -28,6 +32,7 @@ import {
 	type SettingsSectionRegistration,
 } from '../../model/types';
 import { settingsSectionRegistry } from '../../registry/settings-section-registry';
+import { settingRegistry } from '../../registry/setting-registry';
 
 export type CapabilityPackContentSection = Readonly<{
 	id: string,
@@ -195,7 +200,44 @@ function filterNavigationNodes(
 	));
 }
 
-function getVisibleSections(nodes: readonly RegisteredNode[], query: string): readonly VisibleSection[]
+function filterScopedNodes(
+	nodes: readonly RegisteredNode[],
+	capability: Capability,
+	settingsStateContext: RuntimeSettingsStateContext,
+): readonly RegisteredNode[]
+{
+	const relatedIds = new Set(capability.relatedSettingIds);
+	const availableIds = new Set(nodes.map(({ location }) => location.setting.id));
+	const visibleIds = new Set(nodes
+		.filter(({ location: { setting } }) => (
+			setting.navigationId !== undefined || settingsStateContext.isVisible(setting.id)
+		))
+		.map(({ location }) => location.setting.id));
+
+	return nodes.filter(({ location: { setting } }) => {
+		if (!visibleIds.has(setting.id))
+		{
+			return false;
+		}
+
+		if (relatedIds.has(setting.id))
+		{
+			const parentId = setting.parentId;
+
+			return parentId === undefined || (availableIds.has(parentId) && visibleIds.has(parentId));
+		}
+
+		return nodes.some(({ location: { setting: child } }) => (
+			child.parentId === setting.id && relatedIds.has(child.id) && visibleIds.has(child.id)
+		));
+	});
+}
+
+function getVisibleSections(
+	nodes: readonly RegisteredNode[],
+	query: string,
+	settingsStateContext: RuntimeSettingsStateContext,
+): readonly VisibleSection[]
 {
 	const filter = new HubFilter();
 	filter.setQuery(query);
@@ -207,12 +249,24 @@ function getVisibleSections(nodes: readonly RegisteredNode[], query: string): re
 			));
 			const visibleSettingIds = new Set(
 				filter
-					.filterBlock(block.title, blockNodes.map(({ location }) => location.setting))
+					.filterBlock(block.title, blockNodes.map(({ location }) => ({
+						...location.setting,
+						searchText: location.setting.navigationId === undefined
+							? settingsStateContext.getSearchText(location.setting.id)
+							: location.setting.searchText ?? '',
+					})))
 					.map((setting) => setting.id),
 			);
 			const visibleNodes = blockNodes
 				.filter(({ location }) => visibleSettingIds.has(location.setting.id))
-				.map(({ vnode }) => vnode)
+				.filter(({ location }) => location.setting.parentId === undefined)
+				.map(({ vnode, location }) => (
+					location.setting.id === 'activity_enable_unconnected_recipients'
+						? cloneVNode(vnode, {
+							showDependent: visibleSettingIds.has('activity_outgoing_email_owner_type'),
+						})
+						: vnode
+				))
 			;
 
 			return visibleNodes.length === 0 ? [] : [{ registration: block, nodes: visibleNodes }];
@@ -240,9 +294,15 @@ export const CrmSettingsHubCapabilityPack = defineComponent({
 	name: 'CrmSettingsHubCapabilityPack',
 	props: capabilityPackProps,
 	emits: capabilityPackEmits,
-	setup(): { navigationContext: NavigationContext }
+	setup(): {
+		navigationContext: NavigationContext,
+		settingsStateContext: RuntimeSettingsStateContext,
+		}
 	{
-		return { navigationContext: useNavigationContext() };
+		return {
+			navigationContext: useNavigationContext(),
+			settingsStateContext: useSettingsStateContext(),
+		};
 	},
 	beforeUnmount(): void
 	{
@@ -304,10 +364,10 @@ export const CrmSettingsHubCapabilityPack = defineComponent({
 		}
 
 		const slotNodes = this.$slots.default?.() ?? [];
-		const registeredNodes = filterNavigationNodes(
+		const registeredNodes = filterScopedNodes(filterNavigationNodes(
 			registerSlotNodes(flattenSlotChildren(slotNodes)),
 			this.navigationContext,
-		);
+		), this.capability, this.settingsStateContext);
 		if (this.activeCapabilityId === null)
 		{
 			this.invalidateSectionsChange();
@@ -323,7 +383,7 @@ export const CrmSettingsHubCapabilityPack = defineComponent({
 			});
 		}
 
-		const visibleSections = getVisibleSections(registeredNodes, this.query);
+		const visibleSections = getVisibleSections(registeredNodes, this.query, this.settingsStateContext);
 		this.scheduleSectionsChange(getContentSections(visibleSections));
 
 		const selectedSection = visibleSections.find(({ registration }) => (

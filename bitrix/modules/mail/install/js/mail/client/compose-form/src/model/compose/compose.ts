@@ -64,6 +64,16 @@ export function getSelectedSender(state: ComposeState): SenderDto | null
 		return selectedByIdentity;
 	}
 
+	const unlisted = state.unlistedSender;
+	if (
+		unlisted
+		&& unlisted.formated === state.selectedSender
+		&& isSameIdentity(buildSenderIdentity(unlisted), state.selectedSenderIdentity)
+	)
+	{
+		return unlisted;
+	}
+
 	const selectedByFormatted = state.senders.find((sender) => sender.formated === state.selectedSender);
 	if (selectedByFormatted && toPositiveIdOrNull(selectedByFormatted.mailboxId) === null)
 	{
@@ -96,11 +106,47 @@ export function selectSender(state: ComposeState, sender: SenderDto): void
 	Object.assign(state, {
 		selectedSender: sender.formated,
 		selectedSenderIdentity: identity,
+		unlistedSender: null,
 	});
 
 	if (identity.mailboxId !== null)
 	{
 		Object.assign(state.mailbox, { id: identity.mailboxId });
+	}
+}
+
+/**
+ * The list of the form may lack a sender of the user or know it under an old name, while the sender of the letter
+ * is the one the user has picked: it stays so until another one is chosen or a refreshed list carries its identity,
+ * and the server answers for it when the letter is sent.
+ */
+export function selectUnlistedSender(state: ComposeState, sender: SenderDto): void
+{
+	selectSender(state, sender);
+	Object.assign(state, { unlistedSender: sender });
+}
+
+/**
+ * The current sender is looked up anew by its identity, so a renamed one stays the choice of the form with its
+ * fresh name and avatar. One gone from the list, removed or disabled meanwhile, stays the sender of the letter
+ * until another one is chosen: the server answers for it when the letter is sent.
+ */
+export function replaceSenders(state: ComposeState, senders: SenderDto[]): void
+{
+	const previous = getSelectedSender(state);
+	Object.assign(state, { senders });
+
+	const current = findSenderByIdentity(senders, state.selectedSenderIdentity);
+	if (current)
+	{
+		selectSender(state, current);
+
+		return;
+	}
+
+	if (previous && findSenderByIdentity(senders, buildSenderIdentity(previous)) === null)
+	{
+		selectUnlistedSender(state, previous);
 	}
 }
 
@@ -204,6 +250,11 @@ function toPositiveIdOrNull(value: number | string | null | undefined): number |
 	return id > 0 ? id : null;
 }
 
+function isSameIdentity(left: SenderIdentityState, right: SenderIdentityState | undefined): boolean
+{
+	return left.senderId === right?.senderId && left.mailboxId === right?.mailboxId;
+}
+
 function buildSenderIdentity(sender: SenderDto | null): SenderIdentityState
 {
 	const mailboxId = toPositiveIdOrNull(sender?.mailboxId);
@@ -217,7 +268,8 @@ function buildSenderIdentity(sender: SenderDto | null): SenderIdentityState
 	return { senderId, mailboxId: null };
 }
 
-function findSenderByIdentity(senders: SenderDto[], identity: SenderIdentityState | undefined): SenderDto | null
+/** An alias is looked for among the senders with no mailbox: a mailbox may share its id with one. */
+export function findSenderByIdentity(senders: SenderDto[], identity: SenderIdentityState | undefined): SenderDto | null
 {
 	if (!identity)
 	{
@@ -238,6 +290,18 @@ function findSenderByIdentity(senders: SenderDto[], identity: SenderIdentityStat
 	}
 
 	return null;
+}
+
+/** The name is compared without the edge spaces, the address regardless of its case. */
+export function findSenderByAddress(senders: SenderDto[], name: string, email: string): SenderDto | null
+{
+	const trimmedName = name.trim();
+	const address = normalizeAddress(email);
+
+	return senders.find((sender) => (
+		sender.name.trim() === trimmedName
+		&& normalizeAddress(sender.email) === address
+	)) ?? null;
 }
 
 function resolveSelectedSender(
@@ -418,6 +482,7 @@ export function createComposeState(initialData: ComposeInitialData = {}): Compos
 		senders,
 		selectedSender: selectedSender?.formated || null,
 		selectedSenderIdentity: buildSenderIdentity(selectedSender),
+		unlistedSender: null,
 
 		recipients,
 		// A row that already carries an address starts expanded.
@@ -448,6 +513,7 @@ export function createComposeState(initialData: ComposeInitialData = {}): Compos
 			undoSend: isEnabled(initialData.features?.undoSend),
 			templates: isEnabled(initialData.features?.templates),
 			saveTemplate: isEnabled(initialData.features?.saveTemplate),
+			smtpSender: isEnabled(initialData.features?.smtpSender),
 		},
 		// A payload carrying no flag means the generation is unavailable; the client never derives it.
 		subjectGeneration: {

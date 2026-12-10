@@ -407,3 +407,24 @@
 .sign-document-list-wrapper .main-grid-cell a * {
 	pointer-events: none;
 }
+
+.menu-popup-item.sign-document-list-reminder-menu-item {
+	position: relative;
+}
+
+.menu-popup-item.sign-document-list-reminder-menu-item .menu-popup-item-text {
+	padding-right: 56px;
+	text-align: left;
+}
+
+.menu-popup-item.sign-document-list-reminder-menu-item::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	right: var(--ui-size-sm2);
+	width: var(--ui-size-lg);
+	height: var(--ui-size-lg);
+	transform: translateY(-50%);
+	background: url(images/notification.svg) center / contain no-repeat;
+	pointer-events: none;
+}

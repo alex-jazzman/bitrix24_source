@@ -7,6 +7,8 @@ return [
 		'apptheme',
 		'layout/ui/menu',
 		'layout/pure-component',
+		// resolved through crm:mobile-core-fallback, an older mobile core has no such extension
+		'layout/ui/banner-slot/prefetch', // @keep
 		'layout/ui/stateful-list',
 		'layout/ui/search-bar',
 		'layout/ui/context-menu',
@@ -30,5 +32,6 @@ return [
 		'crm:simple-list/items',
 
 		'crm:navigator',
+		'crm:mobile-core-fallback',
 	],
 ];

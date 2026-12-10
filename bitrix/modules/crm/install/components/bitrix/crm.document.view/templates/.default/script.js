@@ -226,11 +226,16 @@
 		}
 		if (editDocument)
 		{
-			BX[this.editDocumentUrl ? 'removeClass' : 'addClass'](editDocument, '--disabled');
+			var canEditDocument = BX.type.isNotEmptyString(this.editDocumentUrl);
+			BX[canEditDocument ? 'removeClass' : 'addClass'](editDocument, '--disabled');
+			editDocument.closest('.crm__document-view--link-inner').hidden = !canEditDocument;
 		}
 		if (editTemplate)
 		{
-			BX[this.editTemplateUrl ? 'removeClass' : 'addClass'](editTemplate, '--disabled');
+			// editTemplateUrl === true means the template exists but the user may not edit it
+			var canEditTemplate = BX.type.isNotEmptyString(this.editTemplateUrl);
+			BX[canEditTemplate ? 'removeClass' : 'addClass'](editTemplate, '--disabled');
+			editTemplate.closest('.crm__document-view--link-inner').hidden = !canEditTemplate;
 		}
 		if (signSection)
 		{
@@ -279,7 +284,7 @@
 		this.applyOptions(options);
 		this.initButtons();
 		this.initEvents();
-		if(!options.pdfUrl && !this.isTransformationError)
+		if(this.documentId && !options.pdfUrl && !this.isTransformationError)
 		{
 			this.initPreviewMessage(2);
 		}

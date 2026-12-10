@@ -6,9 +6,39 @@ $event
 	->registerCompatible('perfmon', 'OnGetTableSchema', 'biconnector', 'OnGetTableSchema')
 	->register(
 		'humanresources',
+		'OnNodeAdded',
+		\Bitrix\BIConnector\Integration\HumanResources\EventHandler::class,
+		'onNodeAdded',
+	)
+	->register(
+		'humanresources',
+		'OnNodeUpdated',
+		\Bitrix\BIConnector\Integration\HumanResources\EventHandler::class,
+		'onNodeUpdated',
+	)
+	->register(
+		'humanresources',
 		'OnNodeDeleted',
 		\Bitrix\BIConnector\Integration\HumanResources\EventHandler::class,
 		'onNodeDeleted',
+	)
+	->register(
+		'iblock',
+		'OnAfterIBlockSectionAdd',
+		\Bitrix\BIConnector\Integration\Iblock\EventHandler::class,
+		'onAfterIBlockSectionAdd',
+	)
+	->register(
+		'iblock',
+		'OnAfterIBlockSectionUpdate',
+		\Bitrix\BIConnector\Integration\Iblock\EventHandler::class,
+		'onAfterIBlockSectionUpdate',
+	)
+	->register(
+		'iblock',
+		'OnAfterIBlockSectionDelete',
+		\Bitrix\BIConnector\Integration\Iblock\EventHandler::class,
+		'onAfterIBlockSectionDelete',
 	)
 	->register('report', 'onAnalyticPageBatchCollect', '\Bitrix\BIConnector\Integration\Report\EventHandler', 'onAnalyticPageBatchCollect')
 	->register('report', 'onAnalyticPageCollect', '\Bitrix\BIConnector\Integration\Report\EventHandler', 'onAnalyticPageCollect')
@@ -38,6 +68,7 @@ $event
 	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Bizproc\Task', 'onBIConnectorDataSources')
 	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Bizproc\WorkflowState', 'onBIConnectorDataSources')
 	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Bizproc\WorkflowTemplate', 'onBIConnectorDataSources')
+	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Calendar\Event', 'onBIConnectorDataSources')
 	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Catalog\Store', 'onBIConnectorDataSources')
 	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Catalog\StoreProduct', 'onBIConnectorDataSources')
 	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Catalog\StoreDocument', 'onBIConnectorDataSources')
@@ -69,6 +100,8 @@ $event
 	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Tasks\Flow', 'onBIConnectorDataSources')
 	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Tasks\TaskElapsedTime', 'onBIConnectorDataSources')
 	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Tasks\TaskEfficiency', 'onBIConnectorDataSources')
+	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Tasks\TaskResult', 'onBIConnectorDataSources')
+	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Tasks\TaskHistory', 'onBIConnectorDataSources')
 	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Sale\DocumentSaleOrder', 'onBIConnectorDataSources')
 	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Sale\DocumentSaleOrderItem', 'onBIConnectorDataSources')
 	->register('biconnector', 'OnBIConnectorDataSources', '\Bitrix\BIConnector\Integration\Socialnetwork\Group', 'onBIConnectorDataSources')
@@ -113,6 +146,9 @@ $event
 	->register('humanresources', 'OnMemberAdded', [\Bitrix\BIConnector\Access\Table\PermissionCacheResetEventHandler::class, 'onMemberChanged'])
 	->register('humanresources', 'OnMemberUpdated', [\Bitrix\BIConnector\Access\Table\PermissionCacheResetEventHandler::class, 'onMemberChanged'])
 	->register('humanresources', 'OnMemberDeleted', [\Bitrix\BIConnector\Access\Table\PermissionCacheResetEventHandler::class, 'onMemberChanged'])
+	->register('humanresources', 'OnNodeAdded', [\Bitrix\BIConnector\Access\Table\PermissionCacheResetEventHandler::class, 'onNodeChanged'])
+	->register('humanresources', 'OnNodeUpdated', [\Bitrix\BIConnector\Access\Table\PermissionCacheResetEventHandler::class, 'onNodeChanged'])
+	->register('humanresources', 'OnNodeDeleted', [\Bitrix\BIConnector\Access\Table\PermissionCacheResetEventHandler::class, 'onNodeChanged'])
 	->register('main', 'OnAfterSetUserGroup', [\Bitrix\BIConnector\Access\Table\PermissionCacheResetEventHandler::class, 'onAfterSetUserGroup'])
 	->register('biconnector', 'onAfterAddDataset', [\Bitrix\BIConnector\Access\Table\PermissionCacheResetEventHandler::class, 'onDatasetChanged'])
 	->register('biconnector', 'onAfterUpdateDataset', [\Bitrix\BIConnector\Access\Table\PermissionCacheResetEventHandler::class, 'onDatasetChanged'])

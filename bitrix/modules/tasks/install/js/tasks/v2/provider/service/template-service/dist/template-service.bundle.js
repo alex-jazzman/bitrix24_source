@@ -12,9 +12,12 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			const permissions = (task.permissions ?? []).map(p => ({
 				...p
 			}));
-			this.#grantUser(currentUserId, permissions);
-			if (!tasks_v2_lib_idUtils.idUtils.isReal(task.id) && task.creatorId !== currentUserId) {
-				this.#grantUser(task.creatorId, permissions);
+			const creatorId = task.creator?.id;
+			if (!tasks_v2_lib_idUtils.idUtils.isReal(task.id)) {
+				this.#grantUser(currentUserId, permissions);
+				if (creatorId !== null && creatorId !== undefined && creatorId !== currentUserId && task.creator?.isDeleted !== true) {
+					this.#grantUser(creatorId, permissions);
+				}
 			}
 			return permissions;
 		}
@@ -171,6 +174,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					templateId: tasks_v2_lib_idUtils.idUtils.unbox(id)
 				});
 				if (!data) {
+					tasks_v2_provider_service_taskService.taskService.deleteStore(id);
 					return null;
 				}
 				data.id = id;
@@ -178,10 +182,11 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					...data,
 					rights: mapRights(data.rights)
 				}, false);
+				return tasks_v2_provider_service_taskService.taskService.getStoreTask(id);
 			} catch (error) {
-				console.error(tasks_v2_const.Endpoint.TemplateGet, error);
+				tasks_v2_provider_service_taskService.taskService.deleteStore(id);
+				throw error;
 			}
-			return tasks_v2_provider_service_taskService.taskService.getStoreTask(id);
 		}
 		async getCopy(id, tmpId) {
 			const template = await this.get(id);
@@ -191,7 +196,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			const fields = {
 				title: template.title,
 				description: template.description,
-				creatorId: template.creatorId,
+				creator: template.creator,
 				responsibleIds: template.isForNewUser ? [0] : template.responsibleIds,
 				deadlineAfter: template.deadlineAfter,
 				needsControl: template.needsControl,
@@ -287,6 +292,10 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				const data = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskFromTemplateGet, {
 					templateId
 				});
+				if (!data) {
+					this.#resetDraftTemplate(taskId);
+					return;
+				}
 				data.id = taskId;
 				data.templateId = templateId;
 				const isAdmin = tasks_v2_core.Core.getParams().rights.user.admin;
@@ -335,11 +344,14 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			} catch (error) {
 				console.error(tasks_v2_const.Endpoint.TaskFromTemplateGet, error);
 				if (error?.errors?.[0]?.code === 'access_denied') {
-					tasks_v2_provider_service_taskService.taskService.updateStoreTask(taskId, {
-						templateId: 0
-					});
+					this.#resetDraftTemplate(taskId);
 				}
 			}
+		}
+		#resetDraftTemplate(taskId) {
+			tasks_v2_provider_service_taskService.taskService.updateStoreTask(taskId, {
+				templateId: 0
+			});
 		}
 		async addTask(templateId, task, withSubTasks, view) {
 			try {
@@ -467,7 +479,12 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			const promise = this.#updatePromises[id];
 			delete this.#updatePromises[id];
 			const templateId = tasks_v2_lib_idUtils.idUtils.unbox(id);
-			const fieldsToSend = this.#dropUnchangedMemberFields(fields, templateBefore);
+			const fieldsToSend = {
+				...this.#dropUnchangedMemberFields(fields, templateBefore)
+			};
+			if (main_core.Type.isNull(fieldsToSend.deadlineAfter)) {
+				fieldsToSend.deadlineAfter = 0;
+			}
 			try {
 				await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TemplateUpdate, {
 					template: tasks_v2_provider_service_taskService.TaskMappers.mapModelToDto({

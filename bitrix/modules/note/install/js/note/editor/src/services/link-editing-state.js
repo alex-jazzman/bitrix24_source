@@ -29,17 +29,19 @@ export class LinkEditingState
 		this._getEditor = getEditor;
 	}
 
-	// `range` is the real link-mark span ({ from, to, href }), e.g. from findLinkMarkRangeAtPos.
+	// `range` is the real link-mark span ({ from, to, href, attrs }), e.g. from findLinkMarkRangeAtPos.
 	// Caret-driven callers must pass it so linkSelection seeds a non-collapsed range (the caret
 	// itself is collapsed at this point); the toolbar path has no range and keeps the old behavior.
 	open(
-		range?: { from: number, to: number, href?: string } | null,
+		range?: { from: number, to: number, href?: string, attrs?: Object } | null,
 		{ showSelectionOverlay = true }: { showSelectionOverlay?: boolean } = {},
 	): void
 	{
 		const editor = this._getEditor();
 		this.isOpen = true;
-		this.linkSelection = range ? { from: range.from, to: range.to } : captureLinkSelection(editor);
+		this.linkSelection = range
+			? { from: range.from, to: range.to, attrs: range.attrs }
+			: captureLinkSelection(editor);
 		if (showSelectionOverlay)
 		{
 			this.showSelectionOverlay();
@@ -56,9 +58,9 @@ export class LinkEditingState
 		this.isDirty = false;
 	}
 
-	updateRange(range: { from: number, to: number }): void
+	updateRange(range: { from: number, to: number, attrs?: Object }): void
 	{
-		this.linkSelection = { from: range.from, to: range.to };
+		this.linkSelection = { from: range.from, to: range.to, attrs: range.attrs };
 	}
 
 	showSelectionOverlay(): void

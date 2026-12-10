@@ -148,6 +148,17 @@ export class SecurityPage extends BaseSettingsPage
 			this.#describeOTPPeriodSelector(this.#getOTPChecker().isChecked());
 		}
 
+		if (this.hasValue('fieldMessengerConfirmation'))
+		{
+			const messengerConfirmation = new Checker(this.getValue('fieldMessengerConfirmation'));
+			new SettingsRow({
+				parent: section,
+				child: new SettingsField({
+					fieldView: messengerConfirmation,
+				}),
+			});
+		}
+
 		if (this.hasValue('fieldAllowSkipDeviceConnect'))
 		{
 			const allowSkipDeviceConnectChecker = new Checker(this.getValue('fieldAllowSkipDeviceConnect'));

@@ -1,6 +1,11 @@
 import { type UserDto } from 'tasks.v2.provider.service.user-service';
 import { type TaskModel } from 'tasks.v2.model.tasks';
 
+export type HideCompleted = {
+	task: boolean,
+	template: boolean,
+};
+
 export type InterfaceModelParams = {
 	currentUser: UserDto,
 	stateFlags: StateFlags,
@@ -9,6 +14,7 @@ export type InterfaceModelParams = {
 	userOptions: {
 		fullCard: FullCardOptions | false,
 		filesViewMode?: FilesViewMode | false,
+		hideCompleted?: HideCompleted,
 	},
 	taskUserFieldScheme: UserFieldScheme[],
 	templateUserFieldScheme: UserFieldScheme[],
@@ -30,6 +36,7 @@ export type InterfaceModelState = {
 	fullCardWidth: ?number,
 	taskListOptions: TaskListOptions,
 	filesViewMode: FilesViewMode,
+	hideCompleted: HideCompleted,
 };
 
 export type DeadlineUserOption = {
@@ -79,4 +86,5 @@ export type UserFieldScheme = {
 	mandatory: boolean,
 	editFormLabel: string,
 	value: any,
+	hidden: boolean,
 };

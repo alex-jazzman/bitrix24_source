@@ -8,12 +8,14 @@ export class TextNodeFormatter extends NodeFormatter
 {
 	#smileyParser: SmileyParser = null;
 
-	constructor(options: NodeFormatterOptions = {}) {
+	constructor(options: NodeFormatterOptions = {})
+	{
 		super({
 			name: '#text',
 			convert({ node }: ConvertCallbackOptions): Text {
 				const text = node.toString({ encode: false });
-				if (findParent(node, (parent: BBCodeNode) => parent.getName() === 'code'))
+				// code, inline or not, shows its text as it is
+				if (findParent(node, (parent: BBCodeNode) => ['code', 'icode'].includes(parent.getName())))
 				{
 					return document.createTextNode(text);
 				}
@@ -33,18 +35,18 @@ export class TextNodeFormatter extends NodeFormatter
 					if (currentIndex < split.start)
 					{
 						const chunk = document.createTextNode(text.slice(currentIndex, split.start));
-						fragment.appendChild(chunk);
+						Dom.append(chunk, fragment);
 					}
 
 					const typing = text.slice(split.start, split.end);
 					const smiley = SmileyManager.get(typing);
 					if (smiley === null)
 					{
-						fragment.appendChild(document.createTextNode(typing));
+						Dom.append(document.createTextNode(typing), fragment);
 					}
 					else
 					{
-						fragment.appendChild(this.createImg(smiley));
+						Dom.append(this.createImg(smiley), fragment);
 					}
 
 					currentIndex = split.end;
@@ -53,7 +55,7 @@ export class TextNodeFormatter extends NodeFormatter
 				if (currentIndex < text.length)
 				{
 					const tail = document.createTextNode(text.slice(currentIndex));
-					fragment.appendChild(tail);
+					Dom.append(tail, fragment);
 				}
 
 				return fragment;

@@ -32,6 +32,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			if (this.#getOptions().isVideo) {
 				this.#setVideoEventHandlers();
 			}
+			this.#watchVideoPlayback();
 			const iframeMode = window !== window.top;
 			if (iframeMode) {
 				main_core_events.EventEmitter.subscribe('SidePanel.Slider:onLoad', this.#handleSliderLoad.bind(this));
@@ -388,6 +389,29 @@ this.BX.Intranet = this.BX.Intranet || {};
 			const eventHandler = this.handleVisibilityChange.bind(this);
 			main_core.Event.bind(window, 'load', eventHandler);
 			main_core.Event.bind(document, 'visibilitychange', eventHandler);
+		}
+		#watchVideoPlayback() {
+			// Until the video plays, the theme poster covers it: Safari in the macOS Low Power Mode
+			// delays autoplay and meanwhile draws its own Play button that cannot be clicked under the page.
+			// Media events do not bubble, so the capture phase also catches videos of themes applied later.
+			main_core.Event.bind(document, 'playing', this.#handleVideoPlaying.bind(this), true);
+			const video = this.getVideoElement();
+			if (video && !video.paused && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+				this.#uncoverVideo(video);
+			}
+		}
+		#handleVideoPlaying(event) {
+			// Safari in the Low Power Mode fires `playing` for the autoplay it has just denied, and the video stays paused.
+			const video = event.target;
+			if (video instanceof HTMLVideoElement && main_core.Dom.hasClass(video, 'theme-video') && !video.paused) {
+				this.#uncoverVideo(video);
+			}
+		}
+		#uncoverVideo(video) {
+			const container = video.closest('.theme-video-container');
+			if (container) {
+				main_core.Dom.addClass(container, '--playing');
+			}
 		}
 		#setPrintEventHandlers() {
 			if ('onbeforeprint' in window) {

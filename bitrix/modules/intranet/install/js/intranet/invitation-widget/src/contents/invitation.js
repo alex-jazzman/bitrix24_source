@@ -35,11 +35,13 @@ export class InvitationContent extends Content
 				this.showInfoHelper('limit_why_team_invites');
 			}
 
-			return Tag.render`
+			const layout = Tag.render`
 				<div
 					data-id="bx-invitation-widget-content-invitation"
 					class="intranet-invitation-widget-invite"
 					data-testid="intranet-invitation-widget-invitation"
+					role="group"
+					aria-labelledby="intranet-invitation-widget-invitation-name"
 				>
 					<div class="intranet-invitation-widget-invite-main">
 						<div class="intranet-invitation-widget-inner">
@@ -50,7 +52,7 @@ export class InvitationContent extends Content
 								></div>
 								<div class="intranet-invitation-widget-item-content">
 									<div class="intranet-invitation-widget-item-name">
-										<span>
+										<span id="intranet-invitation-widget-invitation-name">
 											${Loc.getMessage('INTRANET_INVITATION_WIDGET_INVITE_EMPLOYEE')}
 										</span>
 									</div>
@@ -78,6 +80,15 @@ export class InvitationContent extends Content
 					</div>
 				</div>
 			`;
+
+			if (this.getOptions().isInvitationAvailable)
+			{
+				layout.querySelector('[data-testid="intranet-invitation-widget-invitation-invite"]')
+					.setAttribute('aria-haspopup', 'dialog')
+				;
+			}
+
+			return layout;
 		});
 	}
 }

@@ -46,6 +46,10 @@ export default {
 		{
 			this.$root.$app.publishShop();
 		},
+		openHowItWorks(event)
+		{
+			Manager.openHowPayDealWorks(event);
+		},
 		confirmPhoneNumber()
 		{
 			EventEmitter.subscribeOnce('BX.Salescenter.App::onPhoneConfirmed', () => this.$root.$app.publishShop());
@@ -78,9 +82,13 @@ export default {
 					${Loc.getMessage('SALESCENTER_PHONE_CONFIRMATION_INFO_TEXT_BOTTOM_PUBLIC')}
 				</div>
 				<div style="padding-top: 5px;" class="ui-text-center">
-					<div class="ui-btn ui-btn-primary ui-btn-lg" @click="confirmPhoneNumber">
+					<button
+						type="button"
+						class="ui-btn ui-btn-primary ui-btn-lg salescenter-a11y-focusable"
+						@click="confirmPhoneNumber"
+					>
 						${Loc.getMessage('SALESCENTER_PHONE_CONFIRMATION_INFO_CONFIRM')}
-					</div>
+					</button>
 				</div>
 			</template>
 			<template v-else-if="isOrderPublicUrlExists">
@@ -88,9 +96,13 @@ export default {
 					${Loc.getMessage('SALESCENTER_INFO_TEXT_BOTTOM_PUBLIC')}
 				</div>
 				<div style="padding-top: 5px;" class="ui-text-center">
-					<div class="ui-btn ui-btn-primary ui-btn-lg" @click="publishConnectedSite">
+					<button
+						type="button"
+						class="ui-btn ui-btn-primary ui-btn-lg salescenter-a11y-focusable"
+						@click="publishConnectedSite"
+					>
 						${Loc.getMessage('SALESCENTER_INFO_PUBLIC')}
-					</div>
+					</button>
 				</div>
 			</template>
 			<template v-else-if="isOrderPageDeleted">
@@ -98,12 +110,13 @@ export default {
 					${Loc.getMessage('SALESCENTER_INFO_ORDER_PAGE_DELETED')}
 				</div>
 				<div style="padding-top: 5px;" class="ui-text-center">
-					<div
+					<button
+						type="button"
 						@click="checkRecycle"
-						class="ui-btn ui-btn-primary ui-btn-lg"
+						class="ui-btn ui-btn-primary ui-btn-lg salescenter-a11y-focusable"
 					>
 						${Loc.getMessage('SALESCENTER_CHECK_RECYCLE')}
-					</div>
+					</button>
 				</div>
 			</template>
 			<template v-else>
@@ -111,20 +124,22 @@ export default {
 					${Loc.getMessage('SALESCENTER_INFO_TEXT_BOTTOM_2')}
 				</div>
 				<div style="padding-top: 5px;" class="ui-text-center">
-					<div
+					<button
+						type="button"
 						@click="connect"
-						class="ui-btn ui-btn-primary ui-btn-lg"
+						class="ui-btn ui-btn-primary ui-btn-lg salescenter-a11y-focusable"
 					>
 						${Loc.getMessage('SALESCENTER_INFO_CREATE')}
-					</div>
+					</button>
 				</div>
 				<div style="padding-top: 5px;" class="ui-text-center">
-					<div
-						@click="BX.Salescenter.Manager.openHowPayDealWorks(event)"
-						class="ui-btn ui-btn-link ui-btn-lg"
+					<button
+						type="button"
+						@click="openHowItWorks($event)"
+						class="ui-btn ui-btn-link ui-btn-lg salescenter-a11y-focusable"
 					>
 						${Loc.getMessage('SALESCENTER_HOW')}
-					</div>
+					</button>
 				</div>
 			</template>
 		</div>

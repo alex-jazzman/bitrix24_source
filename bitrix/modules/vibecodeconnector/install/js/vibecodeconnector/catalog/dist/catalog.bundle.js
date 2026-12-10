@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_system_dialog, main_sidepanel, ui_buttons, ui_analytics, im_public, vibecodeconnector_openApp, main_core_events, main_popup, vibecodeconnector_appCreation, ui_iconSet_api_core, ui_system_skeleton, ui_notification, ui_system_menu, ui_system_typography, ui_cnt, ui_iconSet_outline, ui_iconSet_solid, ui_system_input, ui_dialogs_messagebox, ui_datePicker, ui_entitySelector, ui_switcher, ui_system_chip) {
+(function (exports, main_core, ui_system_dialog, main_sidepanel, ui_buttons, ui_analytics, vibecodeconnector_catalogAnalytics, im_public, vibecodeconnector_openApp, main_core_events, main_popup, vibecodeconnector_appCreation, ui_iconSet_api_core, ui_system_typography, ui_system_skeleton, ui_notification, ui_system_menu, ui_cnt, ui_iconSet_outline, ui_iconSet_solid, ui_system_input, clipboard, ui_switcher, ui_dialogs_messagebox, ui_datePicker, ui_entitySelector, ui_system_chip) {
 	'use strict';
 
 	const TOOL = 'intranet';
@@ -27,14 +27,25 @@ this.BX = this.BX || {};
 	function openVibecodeDashboard() {
 		vibecodeconnector_openApp.openUrl(VIBECODE_DASHBOARD_URL);
 	}
-	function openCatalogChat(appChatId) {
+	function openCatalogChat(appChatId, appId = 0, source) {
 		if (!main_core.Type.isNumber(appChatId) || appChatId <= 0) {
 			return Promise.resolve(false);
 		}
-		return im_public.Messenger.openChat(`chat${appChatId}`).then(() => true, () => false);
-	}
-	function isEmbedCreateEnabled() {
-		return main_core.Extension.getSettings('vibecodeconnector.catalog').get('createInIframe', false) === true;
+		const launch = vibecodeconnector_catalogAnalytics.startCatalogLaunch(appId, source, 'chat_open');
+		let request = null;
+		try {
+			request = im_public.Messenger.openChat(`chat${appChatId}`);
+		} catch {
+			vibecodeconnector_catalogAnalytics.finishCatalogLaunch(launch, 'error');
+			return Promise.resolve(false);
+		}
+		return Promise.resolve(request).then(() => {
+			vibecodeconnector_catalogAnalytics.finishCatalogLaunch(launch, 'success');
+			return true;
+		}, () => {
+			vibecodeconnector_catalogAnalytics.finishCatalogLaunch(launch, 'error');
+			return false;
+		});
 	}
 
 	const EXTENSION_NAME = 'vibecodeconnector.catalog';
@@ -46,6 +57,12 @@ this.BX = this.BX || {};
 	}
 	function isItemClickOpensChatEnabled() {
 		return main_core.Extension.getSettings(EXTENSION_NAME).get('itemClickOpensChat', false) === true;
+	}
+	function isTabCountersEnabled() {
+		return main_core.Extension.getSettings(EXTENSION_NAME).get('tabCounters', false) === true;
+	}
+	function isMarketplaceName() {
+		return main_core.Extension.getSettings(EXTENSION_NAME).get('isMarketplaceName', false) === true;
 	}
 
 	class CatalogEmptyState {
@@ -116,6 +133,7 @@ this.BX = this.BX || {};
 		#onReposition;
 		#dialogContainer = null;
 		#repositionHandler = null;
+		#scrollHandler = null;
 		constructor(options) {
 			this.#getRootNode = options.getRootNode;
 			this.#getBindNode = options.getBindNode;
@@ -129,10 +147,11 @@ this.BX = this.BX || {};
 				this.#onReposition?.();
 				this.position();
 			};
+			this.#scrollHandler = () => this.position();
 			main_core.Event.bind(window, 'resize', this.#repositionHandler, {
 				passive: true
 			});
-			main_core.Event.bind(window, 'scroll', this.#repositionHandler, {
+			main_core.Event.bind(window, 'scroll', this.#scrollHandler, {
 				passive: true,
 				capture: true
 			});
@@ -142,8 +161,9 @@ this.BX = this.BX || {};
 				return;
 			}
 			main_core.Event.unbind(window, 'resize', this.#repositionHandler);
-			main_core.Event.unbind(window, 'scroll', this.#repositionHandler, true);
+			main_core.Event.unbind(window, 'scroll', this.#scrollHandler, true);
 			this.#repositionHandler = null;
+			this.#scrollHandler = null;
 		}
 		reset() {
 			this.unbind();
@@ -325,18 +345,24 @@ this.BX = this.BX || {};
 		destroy() {
 			this.#unbind?.();
 			this.#unbind = null;
+			if (this.#node) {
+				main_core.Dom.remove(this.#node);
+			}
 			this.#node = null;
 		}
 		#renderButton() {
+			const label = main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_CREATE_LABEL');
+			const shortLabel = main_core.Loc.getMessage('UI_BUTTONS_CREATE_BTN_TEXT');
 			const fab = new ui_buttons.Button({
-				className: 'vibecode-catalog__fab',
-				size: ui_buttons.ButtonSize.EXTRA_LARGE,
+				className: `vibecode-catalog__fab${this.#options.compact ? ' vibecode-catalog__fab--compact' : ''}`,
+				size: this.#options.compact ? ui_buttons.ButtonSize.MEDIUM : ui_buttons.ButtonSize.EXTRA_LARGE,
 				useAirDesign: true,
 				style: ui_buttons.AirButtonStyle.TINTED,
 				icon: getIconName('plus'),
+				text: this.#options.compact && shortLabel ? shortLabel : label,
 				props: {
 					type: 'button',
-					'aria-label': main_core.Loc.getMessage(isEmbedCreateEnabled() ? 'VIBECODECONNECTOR_CATALOG_CREATE_LABEL' : 'VIBECODECONNECTOR_CATALOG_ADD_APP_LABEL')
+					'aria-label': label
 				}
 			}).render();
 			this.#unbind = vibecodeconnector_appCreation.bindAppCreation(fab, {
@@ -345,6 +371,7 @@ this.BX = this.BX || {};
 					category: 'vibecode_catalog',
 					c_section: 'fab'
 				},
+				getInitialPrompt: () => this.#options.getInitialPrompt?.(),
 				onClose: () => this.#options.onCreateClosed?.()
 			});
 			return fab;
@@ -407,64 +434,6 @@ this.BX = this.BX || {};
 		}
 	}
 
-	class CatalogPopupCompanyListEmptyState {
-		render() {
-			return main_core.Tag.render`
-			<div class="vibecode-catalog__content-empty-state">
-				<div class="vibecode-catalog__popup-empty-state vibecode-catalog__popup-empty-state--content">
-					<div class="vibecode-catalog__popup-empty-state-text">
-						<p class="vibecode-catalog__popup-empty-state-description ui-text --sm">
-							${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_COMPANY_EMPTY_TITLE')}
-						</p>
-					</div>
-				</div>
-			</div>
-		`;
-		}
-	}
-
-	class CatalogPopupMyListEmptyState {
-		render() {
-			const emptyTitleMessageId = getCatalogBrand() === 'alaio' ? 'VIBECODECONNECTOR_CATALOG_POPUP_EMPTY_TITLE_ALAIO' : 'VIBECODECONNECTOR_CATALOG_POPUP_EMPTY_TITLE_BITRIX24';
-			return main_core.Tag.render`
-			<div class="vibecode-catalog__content-empty-state">
-				<div class="vibecode-catalog__popup-empty-state vibecode-catalog__popup-empty-state--content">
-					<div class="vibecode-catalog__popup-empty-state-text">
-						<h4 class="vibecode-catalog__popup-empty-state-title ui-headline --sm">
-							${main_core.Loc.getMessage(emptyTitleMessageId)}
-						</h4>
-						<p class="vibecode-catalog__popup-empty-state-description ui-text --sm">
-							${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_POPUP_EMPTY_DESCRIPTION')}
-						</p>
-					</div>
-					${this.#renderActionButton()}
-				</div>
-			</div>
-		`;
-		}
-		#renderActionButton() {
-			const actionButton = new ui_buttons.Button({
-				className: 'vibecode-catalog__popup-empty-state-button',
-				size: ui_buttons.ButtonSize.MEDIUM,
-				useAirDesign: true,
-				style: ui_buttons.AirButtonStyle.FILLED,
-				text: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_POPUP_EMPTY_BUTTON'),
-				props: {
-					type: 'button'
-				}
-			}).render();
-			main_core.Event.bind(actionButton, 'click', event => {
-				event.preventDefault();
-				sendCatalogAnalytics({
-					event: 'click_vibecode',
-					c_section: 'content_empty_state'
-				});
-				openVibecodeDashboard();
-			});
-			return actionButton;
-		}
-	}
-
 	function createCounter(value, options = {}) {
 		return new ui_cnt.Counter({
 			value,
@@ -493,23 +462,31 @@ this.BX = this.BX || {};
 	`;
 	}
 
-	const MY_TAB_ID = 'my';
-
+	/**
+	 * Draws the bookmark of the item and reports the wish to change it. The command itself, with
+	 * its request and rollback, belongs to the catalog controller.
+	 */
 	class CatalogPopupItemFavoriteButton {
 		#item;
 		#tab;
-		#onFavoriteToggled;
+		#onToggle;
 		#node = null;
-		#request = null;
-		#favoriteRequests;
 		constructor(item, tab = null, options = {}) {
 			this.#item = item;
 			this.#tab = tab;
-			this.#onFavoriteToggled = options.onFavoriteToggled ?? null;
-			this.#favoriteRequests = options.favoriteRequests ?? null;
+			this.#onToggle = options.onToggle ?? null;
 		}
 		canBeFavorited() {
-			return this.#tab?.id === MY_TAB_ID && !this.#tab?.extraData?.previewUserId;
+			return !this.#tab?.extraData?.previewUserId;
+		}
+		getMenuItem() {
+			if (!this.canBeFavorited()) {
+				return null;
+			}
+			return {
+				title: main_core.Loc.getMessage(this.#item.isFavorite ? 'VIBECODECONNECTOR_CATALOG_FAVORITE_OFF' : 'VIBECODECONNECTOR_CATALOG_FAVORITE_ON'),
+				onClick: () => this.toggle()
+			};
 		}
 		render() {
 			if (!this.canBeFavorited()) {
@@ -532,47 +509,10 @@ this.BX = this.BX || {};
 			return this.#node;
 		}
 		toggle() {
-			const pending = this.#pendingRequest();
-			if (pending !== null) {
-				return pending;
-			}
-			const wasFavorite = this.#item.isFavorite;
-			const action = wasFavorite ? 'vibecodeconnector.Catalog.unfavorite' : 'vibecodeconnector.Catalog.favorite';
-			this.#item.isFavorite = !wasFavorite;
+			this.#onToggle?.(!this.#item.isFavorite);
+		}
+		update() {
 			this.#syncNode();
-			const request = main_core.ajax.runAction(action, {
-				data: {
-					catalogItemId: this.#item.id
-				}
-			}).then(() => {
-				this.#settleRequest(this.#item.isFavorite);
-				this.#onFavoriteToggled?.(true);
-			}).catch(error => {
-				this.#item.isFavorite = wasFavorite;
-				this.#settleRequest(wasFavorite);
-				this.#syncNode();
-				console.error('[vibecodeconnector.catalog] failed to toggle favorite', this.#item.id, error);
-				this.#onFavoriteToggled?.(false);
-			});
-			this.#rememberRequest(request);
-			return request;
-		}
-		#pendingRequest() {
-			return this.#favoriteRequests ? this.#favoriteRequests.get() : this.#request;
-		}
-		#rememberRequest(request) {
-			if (this.#favoriteRequests) {
-				this.#favoriteRequests.track(request, this.#item.isFavorite);
-				return;
-			}
-			this.#request = request;
-		}
-		#settleRequest(value) {
-			if (this.#favoriteRequests) {
-				this.#favoriteRequests.settle(value);
-				return;
-			}
-			this.#request = null;
 		}
 		#syncNode() {
 			if (!(this.#node instanceof HTMLButtonElement)) {
@@ -584,21 +524,23 @@ this.BX = this.BX || {};
 			this.#node.setAttribute('title', label);
 			this.#node.setAttribute('aria-pressed', this.#item.isFavorite ? 'true' : 'false');
 			main_core.Dom.clean(this.#node);
-			main_core.Dom.append(renderIcon(this.#item.isFavorite ? 's-favorite' : 'o-favorite', 16), this.#node);
+			main_core.Dom.append(renderIcon(this.#item.isFavorite ? 's-bookmark' : 'o-bookmark', 20), this.#node);
 		}
 	}
 
+	/**
+	 * Offers to pin or unpin the item and reports the wish. The command itself, with its request
+	 * and rollback, belongs to the catalog controller.
+	 */
 	class CatalogPopupItemPinAction {
 		#item;
-		#tab;
-		#onPinToggled;
-		constructor(item, tab = null, options = {}) {
+		#onToggle;
+		constructor(item, options = {}) {
 			this.#item = item;
-			this.#tab = tab;
-			this.#onPinToggled = options.onPinToggled ?? null;
+			this.#onToggle = options.onToggle ?? null;
 		}
 		canBePinned() {
-			return this.#tab?.id === MY_TAB_ID && this.#item.isHidden !== true;
+			return this.#item.isHidden !== true;
 		}
 		getMenuItem() {
 			if (!this.canBePinned()) {
@@ -610,117 +552,165 @@ this.BX = this.BX || {};
 			};
 		}
 		toggle() {
-			const action = this.#item.isPinned ? 'vibecodeconnector.Catalog.unpin' : 'vibecodeconnector.Catalog.pin';
-			this.#item.isPinned = !this.#item.isPinned;
-			this.#onPinToggled?.();
-			main_core.ajax.runAction(action, {
-				data: {
-					...this.#tab?.extraData,
-					catalogItemId: this.#item.id
-				}
-			}).catch(error => {
-				this.#item.isPinned = !this.#item.isPinned;
-				this.#onPinToggled?.();
-				console.error('[vibecodeconnector.catalog] failed to toggle pin', this.#item.id, error);
-			});
+			this.#onToggle?.(!this.#item.isPinned);
 		}
 	}
 
 	const UNDO_TOAST_DELAY_MS = 5000;
+	// An Undo can outlive its card and must share the next card's mutation queue.
+	const hiddenMutations = new Map();
 	class CatalogPopupItemHideAction {
 		#item;
 		#tab;
-		#onHiddenToggled;
-		#onHiddenCommitted;
+		#options;
 		constructor(item, tab = null, options = {}) {
 			this.#item = item;
 			this.#tab = tab;
-			this.#onHiddenToggled = options.onHiddenToggled ?? null;
-			this.#onHiddenCommitted = options.onHiddenCommitted ?? null;
+			this.#options = options;
 		}
 		canBeHidden() {
-			return this.#tab?.id === MY_TAB_ID && (this.#item.isMine !== true || this.#item.editUrl !== null);
+			return this.#item.isMine !== true || this.#item.editUrl !== null;
 		}
 		getMenuItem() {
 			if (!this.canBeHidden()) {
 				return null;
 			}
 			return {
-				title: main_core.Loc.getMessage(this.#item.isHidden ? 'VIBECODECONNECTOR_CATALOG_MENU_UNHIDE' : 'VIBECODECONNECTOR_CATALOG_MENU_HIDE'),
-				onClick: () => {
-					if (this.#item.isHidden) {
-						this.#unhide();
-					} else {
-						this.#hide();
-					}
-				}
+				title: main_core.Loc.getMessage(this.#getDesiredHidden() ? 'VIBECODECONNECTOR_CATALOG_MENU_UNHIDE' : 'VIBECODECONNECTOR_CATALOG_MENU_HIDE'),
+				onClick: () => this.#setHidden(!this.#getDesiredHidden())
 			};
 		}
-		#hide() {
-			const wasPinned = this.#item.isPinned;
-			this.#item.isHidden = true;
-			this.#item.isPinned = false;
-			this.#onHiddenToggled?.();
-			this.#runAction('vibecodeconnector.Catalog.hide').then(() => {
-				this.#showUndoToast(wasPinned);
-				this.#onHiddenCommitted?.();
-			}).catch(error => {
-				this.#item.isHidden = false;
-				this.#item.isPinned = wasPinned;
-				this.#onHiddenToggled?.();
-				this.#showError();
-				console.error('[vibecodeconnector.catalog] failed to hide', this.#item.id, error);
+		#getContextKey() {
+			return `${this.#tab?.extraData?.previewUserId ?? 0}:${this.#item.id}`;
+		}
+		#getDesiredHidden() {
+			return hiddenMutations.get(this.#getContextKey())?.desiredHidden ?? this.#item.isHidden;
+		}
+		#setHidden(isHidden, restorePin = false) {
+			const key = this.#getContextKey();
+			let context = hiddenMutations.get(key);
+			if (!context) {
+				context = {
+					revision: 0,
+					running: false,
+					queue: [],
+					desiredHidden: null,
+					isHidden: this.#item.isHidden,
+					isPinned: this.#item.isPinned,
+					toasts: 0
+				};
+				hiddenMutations.set(key, context);
+			} else if (!context.running) {
+				context.isPinned = this.#item.isPinned;
+			}
+			const revision = ++context.revision;
+			context.desiredHidden = isHidden;
+			context.queue.push(() => this.#applyHidden({
+				isHidden,
+				restorePin
+			}, context, revision));
+			void this.#runQueue(context);
+		}
+		async #runQueue(context) {
+			if (context.running) {
+				return;
+			}
+			context.running = true;
+			await this.#runNextRequest(context);
+		}
+		async #runNextRequest(context) {
+			const request = context.queue.shift();
+			if (!request) {
+				this.#finishQueue(context);
+				return;
+			}
+			try {
+				await request();
+			} catch (error) {
+				this.#finishQueue(context);
+				throw error;
+			}
+			await this.#runNextRequest(context);
+		}
+		#finishQueue(context) {
+			context.running = false;
+			context.desiredHidden = null;
+			this.#releaseContext(context);
+		}
+		#releaseContext(context) {
+			const key = this.#getContextKey();
+			if (!context.running && context.queue.length === 0 && context.toasts === 0 && hiddenMutations.get(key) === context) {
+				hiddenMutations.delete(key);
+			}
+		}
+		async #applyHidden(intent, context, revision) {
+			if (context.isHidden === intent.isHidden) {
+				return;
+			}
+			const confirmedPinned = context.isPinned;
+			const action = {
+				itemId: this.#item.id,
+				isHidden: intent.isHidden
+			};
+			this.#options.onItemActionPending?.(action);
+			try {
+				await this.#runAction(intent.isHidden ? 'vibecodeconnector.Catalog.hide' : 'vibecodeconnector.Catalog.unhide');
+			} catch (error) {
+				this.#notifyError(action, error);
+				return;
+			}
+			context.isHidden = intent.isHidden;
+			context.isPinned = intent.isHidden ? false : confirmedPinned;
+			if (!intent.isHidden && intent.restorePin) {
+				try {
+					await this.#runAction('vibecodeconnector.Catalog.pin');
+					context.isPinned = true;
+				} catch (error) {
+					context.isPinned = false;
+					this.#notifyError(action, error);
+				}
+			}
+			if (intent.isHidden && revision === context.revision) {
+				this.#showUndoToast(confirmedPinned, context, revision);
+			}
+			this.#options.onItemActionCommitted?.({
+				...action,
+				isPinned: context.isPinned
 			});
 		}
-		#unhide() {
-			this.#item.isHidden = false;
-			this.#onHiddenToggled?.();
-			this.#runAction('vibecodeconnector.Catalog.unhide').then(() => {
-				this.#onHiddenCommitted?.();
-			}).catch(error => {
-				this.#item.isHidden = true;
-				this.#onHiddenToggled?.();
-				this.#showError();
-				console.error('[vibecodeconnector.catalog] failed to unhide', this.#item.id, error);
-			});
+		#notifyError(action, error) {
+			this.#options.onItemActionError?.(action, error);
+			this.#showError();
+			console.error('[vibecodeconnector.catalog] failed to change hidden state', this.#item.id, error);
 		}
-		#showUndoToast(wasPinned) {
+		#showUndoToast(wasPinned, context, revision) {
+			let consumed = false;
+			let closed = false;
+			context.toasts++;
 			ui_notification.Center.notify({
 				content: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_HIDE_TOAST'),
 				autoHideDelay: UNDO_TOAST_DELAY_MS,
+				events: {
+					onClose: () => {
+						if (!closed) {
+							closed = true;
+							context.toasts--;
+							this.#releaseContext(context);
+						}
+					}
+				},
 				actions: [{
 					title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_HIDE_TOAST_UNDO'),
 					events: {
 						click: (event, balloon) => {
+							if (!consumed && !closed && revision === context.revision) {
+								consumed = true;
+								this.#setHidden(false, wasPinned);
+							}
 							balloon?.close();
-							this.#undoHide(wasPinned);
 						}
 					}
 				}]
-			});
-		}
-		#undoHide(wasPinned) {
-			this.#item.isHidden = false;
-			this.#item.isPinned = wasPinned;
-			this.#onHiddenToggled?.();
-			this.#runAction('vibecodeconnector.Catalog.unhide').then(() => {
-				if (!wasPinned) {
-					return null;
-				}
-				return this.#runAction('vibecodeconnector.Catalog.pin').catch(error => {
-					this.#item.isPinned = false;
-					this.#onHiddenToggled?.();
-					this.#showError();
-					console.error('[vibecodeconnector.catalog] failed to restore pin on undo', this.#item.id, error);
-				});
-			}).then(() => {
-				this.#onHiddenCommitted?.();
-			}).catch(error => {
-				this.#item.isHidden = true;
-				this.#item.isPinned = false;
-				this.#onHiddenToggled?.();
-				this.#showError();
-				console.error('[vibecodeconnector.catalog] failed to undo hide', this.#item.id, error);
 			});
 		}
 		#runAction(action) {
@@ -738,14 +728,743 @@ this.BX = this.BX || {};
 		}
 	}
 
+	function toWireFlag(value) {
+		return value ? 'Y' : 'N';
+	}
+	class CatalogShareApi {
+		getShare(catalogItemId) {
+			return main_core.ajax.runAction('vibecodeconnector.Catalog.getShare', {
+				data: {
+					catalogItemId
+				}
+			}).then(response => response.data.share);
+		}
+		setShare(catalogItemId, share) {
+			const data = {
+				catalogItemId,
+				audience: share.audience
+			};
+			if (share.users.length > 0) {
+				data.users = share.users;
+			}
+			if (share.departments.length > 0) {
+				data.departments = share.departments;
+			}
+			return main_core.ajax.runAction('vibecodeconnector.Catalog.setShare', {
+				data
+			}).then(response => response.data.share);
+		}
+		getLink(catalogItemId) {
+			return main_core.ajax.runAction('vibecodeconnector.Catalog.getLink', {
+				data: {
+					catalogItemId
+				}
+			}).then(response => response.data.linkState);
+		}
+		setLink(catalogItemId, payload) {
+			const data = {
+				catalogItemId,
+				enabled: payload.enabled ? 1 : 0
+			};
+			if (payload.enabled) {
+				data.requireB24Auth = payload.requireB24Auth ? 1 : 0;
+				if (payload.expiresAt !== null) {
+					data.expiresAt = payload.expiresAt;
+				}
+			}
+			return main_core.ajax.runAction('vibecodeconnector.Catalog.setLink', {
+				data
+			}).then(response => response.data.linkState);
+		}
+		setChatWriting(catalogItemId, allowed) {
+			return main_core.ajax.runAction('vibecodeconnector.Catalog.setChatWriting', {
+				data: {
+					catalogItemId,
+					allowed: toWireFlag(allowed)
+				}
+			}).then(response => ({
+				ok: response.data.ok === true,
+				allowed: response.data.allowed === true
+			}));
+		}
+	}
+	const catalogShareApi = new CatalogShareApi();
+
+	const Audience = Object.freeze({
+		OwnerOnly: 'OWNER_ONLY',
+		SpecificMembers: 'SPECIFIC_MEMBERS',
+		Portal: 'PORTAL',
+		Authenticated: 'AUTHENTICATED',
+		Public: 'PUBLIC'
+	});
+	const LinkAvailability = Object.freeze({
+		Available: 'AVAILABLE',
+		Unavailable: 'UNAVAILABLE'
+	});
+
+	const LINK_EXPIRY_MIN_OFFSET_SECONDS = 5 * 60;
+	const LINK_EXPIRY_MAX_OFFSET_SECONDS = 315_360_000;
+	function createDefaultLinkExpiry(now = new Date()) {
+		const expiry = new Date(now.getTime());
+		const day = expiry.getUTCDate();
+		expiry.setUTCDate(1);
+		expiry.setUTCMonth(expiry.getUTCMonth() + 1);
+		const lastDay = new Date(Date.UTC(expiry.getUTCFullYear(), expiry.getUTCMonth() + 1, 0)).getUTCDate();
+		expiry.setUTCDate(Math.min(day, lastDay));
+		return expiry;
+	}
+	function createEnabledLinkPayload(expiresAt, requireB24Auth, now = new Date()) {
+		if (expiresAt === null) {
+			return {
+				enabled: true,
+				expiresAt: null,
+				requireB24Auth
+			};
+		}
+		const offset = expiresAt.getTime() - now.getTime();
+		if (!Number.isFinite(offset) || offset < LINK_EXPIRY_MIN_OFFSET_SECONDS * 1000) {
+			throw new Error('LINK_EXPIRY_TOO_SOON');
+		}
+		if (offset > LINK_EXPIRY_MAX_OFFSET_SECONDS * 1000) {
+			throw new Error('LINK_EXPIRY_TOO_LATE');
+		}
+		return {
+			enabled: true,
+			expiresAt: expiresAt.toISOString(),
+			requireB24Auth
+		};
+	}
+	const CatalogShareViewState = Object.freeze({
+		Loading: 'loading',
+		Audience: 'audience',
+		MemberDraft: 'memberDraft',
+		SavingShare: 'savingShare',
+		RefreshingLink: 'refreshingLink',
+		LinkMissing: 'linkMissing',
+		GeneratingDefaultLink: 'generatingDefaultLink',
+		LinkSettings: 'linkSettings',
+		ConfirmAnonymousLink: 'confirmAnonymousLink',
+		ConfirmPortalLinkRevoke: 'confirmPortalLinkRevoke',
+		SavingLink: 'savingLink',
+		Closed: 'closed'
+	});
+	const GLOBAL_AUDIENCES = new Set([Audience.Authenticated, Audience.Public]);
+	function audienceAddsCompanyToChat(audience, portalAutoAddEnabled = false) {
+		return portalAutoAddEnabled === true && isPortalOrWiderAudience(audience);
+	}
+	function isPortalOrWiderAudience(audience) {
+		return audience === Audience.Portal || GLOBAL_AUDIENCES.has(audience);
+	}
+	function cloneParticipants(participants) {
+		return participants.map(participant => ({
+			...participant
+		}));
+	}
+	function cloneShare(share) {
+		return {
+			audience: share.audience,
+			users: cloneParticipants(share.users),
+			departments: cloneParticipants(share.departments),
+			...(main_core.Type.isBoolean(share.portalAutoAddEnabled) ? {
+				portalAutoAddEnabled: share.portalAutoAddEnabled
+			} : {})
+		};
+	}
+	function deduplicateParticipants(participants) {
+		const uniqueParticipants = new Map();
+		participants.forEach(participant => {
+			const id = String(participant.id);
+			if (!uniqueParticipants.has(id)) {
+				uniqueParticipants.set(id, {
+					id,
+					name: participant.name
+				});
+			}
+		});
+		return [...uniqueParticipants.values()];
+	}
+	function haveSameParticipantIds(left, right) {
+		if (left.length !== right.length) {
+			return false;
+		}
+		const rightIds = new Set(right.map(participant => String(participant.id)));
+		return left.every(participant => rightIds.has(String(participant.id)));
+	}
+	class CatalogShareStateMachine {
+		#status = CatalogShareViewState.Loading;
+		#share = null;
+		#linkState = null;
+		#draftShare = null;
+		#specificMembersDraft = {
+			audience: Audience.SpecificMembers,
+			users: [],
+			departments: []
+		};
+		#errorCode = null;
+		#shareErrorCode = null;
+		#linkErrorCode = null;
+		#shareLoading = true;
+		#linkLoading = true;
+		#pendingAudience = null;
+		#confirmedRevokeAudience = null;
+		#pendingAudienceAddsCompanyToChat = false;
+		#pendingAudienceRevokesLink = false;
+		#ownerOnlyConfirmationRequired = false;
+		#previousEditableState = null;
+		#linkSettingsReturnState = null;
+		#linkDraft = null;
+		getSnapshot() {
+			return {
+				status: this.#status,
+				share: this.#share === null ? null : cloneShare(this.#share),
+				linkState: this.#linkState,
+				draftShare: this.#draftShare === null ? null : cloneShare(this.#draftShare),
+				errorCode: this.#errorCode,
+				shareErrorCode: this.#shareErrorCode,
+				linkErrorCode: this.#linkErrorCode,
+				isShareLoading: this.#shareLoading,
+				isLinkLoading: this.#linkLoading,
+				pendingAudience: this.#pendingAudience,
+				pendingAudienceAddsCompanyToChat: this.#pendingAudienceAddsCompanyToChat,
+				pendingAudienceRevokesLink: this.#pendingAudienceRevokesLink,
+				ownerOnlyConfirmationRequired: this.#ownerOnlyConfirmationRequired,
+				linkDraft: this.#linkDraft === null ? null : {
+					expiryEnabled: this.#linkDraft.expiryEnabled,
+					lastFiniteExpiresAt: new Date(this.#linkDraft.lastFiniteExpiresAt.getTime()),
+					requireB24Auth: this.#linkDraft.requireB24Auth
+				},
+				isShareDraftDirty: this.#isShareDraftDirty(),
+				isLinkDraftDirty: this.#isLinkDraftDirty(),
+				isShareSaveBlockedByUnknownLink: this.#isShareSaveBlockedByUnknownLink()
+			};
+		}
+		beginLoading() {
+			if (this.#status === CatalogShareViewState.Loading || this.#status === CatalogShareViewState.SavingShare || this.#status === CatalogShareViewState.RefreshingLink || this.#status === CatalogShareViewState.GeneratingDefaultLink || this.#status === CatalogShareViewState.SavingLink || this.#status === CatalogShareViewState.Closed) {
+				return false;
+			}
+			this.#status = CatalogShareViewState.Loading;
+			this.#errorCode = null;
+			this.#shareLoading = true;
+			this.#linkLoading = true;
+			this.#shareErrorCode = null;
+			this.#linkErrorCode = null;
+			return true;
+		}
+		settleLoading(result) {
+			if (this.#status !== CatalogShareViewState.Loading) {
+				return false;
+			}
+			this.#shareLoading = false;
+			this.#linkLoading = false;
+			this.#errorCode = null;
+			this.#applyShareLoadResult(result.share, result.shareErrorCode);
+			this.#applyLinkLoadResult(result.linkState, result.linkErrorCode);
+			return true;
+		}
+		settlePublicLinkLoading(linkState, linkErrorCode, now = new Date()) {
+			if (this.#status !== CatalogShareViewState.Loading) {
+				return false;
+			}
+			this.#shareLoading = false;
+			this.#linkLoading = false;
+			this.#errorCode = null;
+			this.#applyLinkLoadResult(linkState, linkErrorCode);
+			this.#linkSettingsReturnState = null;
+			this.#linkDraft = null;
+			this.#status = CatalogShareViewState.LinkSettings;
+			if (this.#linkState?.availability !== LinkAvailability.Available) {
+				return true;
+			}
+			if (this.#linkState.link === null) {
+				this.#status = CatalogShareViewState.LinkMissing;
+				return true;
+			}
+			this.#linkDraft = this.#createLinkDraft(now);
+			return true;
+		}
+		beginShareReload() {
+			if (this.#shareLoading || !this.#isEditorVisible()) {
+				return false;
+			}
+			this.#shareLoading = true;
+			this.#shareErrorCode = null;
+			return true;
+		}
+		completeShareReload(share) {
+			if (!this.#shareLoading) {
+				return false;
+			}
+			this.#shareLoading = false;
+			if (!this.#isEditorVisible()) {
+				return false;
+			}
+			this.#applyShareLoadResult(share, null);
+			return true;
+		}
+		failShareReload(errorCode) {
+			if (!this.#shareLoading) {
+				return false;
+			}
+			this.#shareLoading = false;
+			if (!this.#isEditorVisible()) {
+				return false;
+			}
+			this.#applyShareLoadResult(null, errorCode);
+			return true;
+		}
+		beginLinkReload() {
+			if (this.#linkLoading || !this.#isEditorVisible()) {
+				return false;
+			}
+			this.#linkLoading = true;
+			this.#linkErrorCode = null;
+			return true;
+		}
+		completeLinkReload(linkState) {
+			if (!this.#linkLoading) {
+				return false;
+			}
+			this.#linkLoading = false;
+			this.#applyLinkLoadResult(linkState, null);
+			if (this.#isUnconfirmedLinkRevoke() && this.#isAudienceEditable()) {
+				this.#pendingAudience = this.#draftShare.audience;
+				this.#pendingAudienceAddsCompanyToChat = audienceAddsCompanyToChat(this.#draftShare.audience, this.#share.portalAutoAddEnabled) && !audienceAddsCompanyToChat(this.#share.audience, this.#share.portalAutoAddEnabled);
+				this.#pendingAudienceRevokesLink = true;
+				this.#applyAudience(this.#share.audience);
+			}
+			return true;
+		}
+		failLinkReload(errorCode) {
+			if (!this.#linkLoading) {
+				return false;
+			}
+			this.#linkLoading = false;
+			this.#applyLinkLoadResult(null, errorCode);
+			return true;
+		}
+		selectAudience(audience) {
+			if (!this.#isAudienceEditable()) {
+				return false;
+			}
+			const revokesLink = GLOBAL_AUDIENCES.has(audience) && this.#hasActiveLink();
+			const addsCompanyToChat = audienceAddsCompanyToChat(audience, this.#share?.portalAutoAddEnabled) && !audienceAddsCompanyToChat(this.#share?.audience, this.#share?.portalAutoAddEnabled);
+			if (revokesLink || addsCompanyToChat) {
+				this.#pendingAudience = audience;
+				this.#pendingAudienceAddsCompanyToChat = addsCompanyToChat;
+				this.#pendingAudienceRevokesLink = revokesLink;
+				return false;
+			}
+			this.#applyAudience(audience);
+			return true;
+		}
+		confirmLinkRevoke() {
+			if (!this.#isAudienceEditable() || this.#pendingAudience === null) {
+				return false;
+			}
+			const audience = this.#pendingAudience;
+			const revokesLink = this.#pendingAudienceRevokesLink;
+			this.#clearPendingAudience();
+			this.#applyAudience(audience);
+			if (revokesLink) {
+				this.#confirmedRevokeAudience = audience;
+			}
+			return true;
+		}
+		cancelLinkRevoke() {
+			if (this.#pendingAudience === null) {
+				return false;
+			}
+			this.#clearPendingAudience();
+			return true;
+		}
+		setMembers(users, departments) {
+			if (this.#status !== CatalogShareViewState.MemberDraft || this.#draftShare === null) {
+				return false;
+			}
+			const previousMemberCount = this.#getMemberCount();
+			this.#specificMembersDraft = {
+				...cloneShare(this.#draftShare),
+				audience: Audience.SpecificMembers,
+				users: deduplicateParticipants(users),
+				departments: deduplicateParticipants(departments)
+			};
+			this.#draftShare = cloneShare(this.#specificMembersDraft);
+			this.#ownerOnlyConfirmationRequired = previousMemberCount > 0 && this.#getMemberCount() === 0;
+			this.#errorCode = null;
+			return true;
+		}
+		confirmOwnerOnly() {
+			if (!this.#ownerOnlyConfirmationRequired || !this.#isAudienceEditable()) {
+				return false;
+			}
+			this.#ownerOnlyConfirmationRequired = false;
+			this.#applyAudience(Audience.OwnerOnly);
+			return true;
+		}
+		cancelOwnerOnly() {
+			if (!this.#ownerOnlyConfirmationRequired) {
+				return false;
+			}
+			this.#ownerOnlyConfirmationRequired = false;
+			return true;
+		}
+		setEditableError(errorCode) {
+			if (!this.#isAudienceEditable()) {
+				return false;
+			}
+			this.#errorCode = errorCode;
+			return true;
+		}
+		beginShareSave() {
+			if (!this.#isAudienceEditable() || this.#draftShare === null) {
+				throw new Error('SHARE_NOT_EDITABLE');
+			}
+			if (this.#draftShare.audience === Audience.SpecificMembers && this.#getMemberCount() === 0) {
+				throw new Error('EMPTY_PARTICIPANTS');
+			}
+			if (this.#isShareSaveBlockedByUnknownLink()) {
+				throw new Error('LINK_STATE_UNKNOWN');
+			}
+			if (this.#isUnconfirmedLinkRevoke()) {
+				throw new Error('LINK_REVOKE_NOT_CONFIRMED');
+			}
+			this.#previousEditableState = this.#status;
+			this.#shareLoading = false;
+			this.#status = CatalogShareViewState.SavingShare;
+			this.#errorCode = null;
+			return cloneShare(this.#draftShare);
+		}
+		completeShareSave(share) {
+			if (this.#status !== CatalogShareViewState.SavingShare) {
+				return false;
+			}
+			this.#replaceCanonicalShare(share);
+			this.#status = CatalogShareViewState.RefreshingLink;
+			return true;
+		}
+		completeLinkRefresh(linkState) {
+			if (this.#status !== CatalogShareViewState.RefreshingLink) {
+				return false;
+			}
+			this.#linkState = linkState;
+			this.#linkErrorCode = null;
+			this.#status = this.#draftShare?.audience === Audience.SpecificMembers ? CatalogShareViewState.MemberDraft : CatalogShareViewState.Audience;
+			this.#previousEditableState = null;
+			return true;
+		}
+		openLinkSettings(now = new Date()) {
+			if (!this.#isAudienceEditable() || this.#linkState?.availability !== LinkAvailability.Available) {
+				return false;
+			}
+			this.#linkSettingsReturnState = this.#status;
+			this.#errorCode = null;
+			if (this.#linkState.link === null) {
+				this.#linkDraft = null;
+				this.#status = CatalogShareViewState.LinkMissing;
+				return true;
+			}
+			this.#linkDraft = this.#createLinkDraft(now);
+			this.#status = CatalogShareViewState.LinkSettings;
+			return true;
+		}
+		beginDefaultLinkGeneration(now = new Date()) {
+			if (this.#status !== CatalogShareViewState.LinkMissing) {
+				throw new Error('LINK_GENERATION_NOT_AVAILABLE');
+			}
+			const payload = createEnabledLinkPayload(createDefaultLinkExpiry(now), true, now);
+			this.#status = CatalogShareViewState.GeneratingDefaultLink;
+			this.#errorCode = null;
+			return payload;
+		}
+		completeDefaultLinkGeneration(linkState, now = new Date()) {
+			if (this.#status !== CatalogShareViewState.GeneratingDefaultLink) {
+				return false;
+			}
+			this.#linkState = linkState;
+			this.#linkDraft = this.#createLinkDraft(now);
+			this.#status = CatalogShareViewState.LinkSettings;
+			this.#errorCode = null;
+			return true;
+		}
+		failDefaultLinkGeneration(errorCode) {
+			if (this.#status !== CatalogShareViewState.GeneratingDefaultLink) {
+				return false;
+			}
+			this.#status = CatalogShareViewState.LinkMissing;
+			this.#linkDraft = null;
+			this.#errorCode = errorCode;
+			return true;
+		}
+		closeLinkSettings() {
+			if (this.#status !== CatalogShareViewState.LinkSettings && this.#status !== CatalogShareViewState.LinkMissing && this.#status !== CatalogShareViewState.ConfirmAnonymousLink && this.#status !== CatalogShareViewState.ConfirmPortalLinkRevoke) {
+				return false;
+			}
+			this.#status = this.#linkSettingsReturnState ?? CatalogShareViewState.Audience;
+			this.#linkSettingsReturnState = null;
+			this.#linkDraft = null;
+			this.#errorCode = null;
+			return true;
+		}
+		setLinkExpiry(expiresAt) {
+			if (this.#status !== CatalogShareViewState.LinkSettings || this.#linkDraft === null) {
+				return false;
+			}
+			this.#linkDraft.lastFiniteExpiresAt = new Date(expiresAt.getTime());
+			this.#errorCode = null;
+			return true;
+		}
+		setLinkExpiryEnabled(expiryEnabled) {
+			if (this.#status !== CatalogShareViewState.LinkSettings || this.#linkDraft === null || !main_core.Type.isBoolean(expiryEnabled)) {
+				return false;
+			}
+			this.#linkDraft.expiryEnabled = expiryEnabled;
+			this.#errorCode = null;
+			return true;
+		}
+		setLinkRequireB24Auth(requireB24Auth) {
+			if (this.#status !== CatalogShareViewState.LinkSettings || this.#linkDraft === null || !main_core.Type.isBoolean(requireB24Auth)) {
+				return false;
+			}
+			this.#linkDraft.requireB24Auth = requireB24Auth;
+			this.#errorCode = null;
+			return true;
+		}
+		prepareLinkSave(now = new Date()) {
+			if (this.#status !== CatalogShareViewState.LinkSettings || this.#linkDraft === null) {
+				throw new Error('LINK_NOT_EDITABLE');
+			}
+			const payload = createEnabledLinkPayload(this.#linkDraft.expiryEnabled ? this.#linkDraft.lastFiniteExpiresAt : null, this.#linkDraft.requireB24Auth, now);
+			if (!payload.requireB24Auth) {
+				this.#status = CatalogShareViewState.ConfirmAnonymousLink;
+				return null;
+			}
+			this.#startLinkSave();
+			return payload;
+		}
+		confirmAnonymousLinkSave(now = new Date()) {
+			if (this.#status !== CatalogShareViewState.ConfirmAnonymousLink || this.#linkDraft === null) {
+				throw new Error('LINK_CONFIRMATION_NOT_ACTIVE');
+			}
+			const payload = createEnabledLinkPayload(this.#linkDraft.expiryEnabled ? this.#linkDraft.lastFiniteExpiresAt : null, this.#linkDraft.requireB24Auth, now);
+			this.#startLinkSave();
+			return payload;
+		}
+		cancelAnonymousLinkSave() {
+			if (this.#status !== CatalogShareViewState.ConfirmAnonymousLink) {
+				return false;
+			}
+			this.#status = CatalogShareViewState.LinkSettings;
+			return true;
+		}
+		requestPortalLinkRevoke() {
+			if (this.#status !== CatalogShareViewState.LinkSettings || this.#linkState?.availability !== LinkAvailability.Available || this.#linkState.link === null) {
+				return false;
+			}
+			this.#status = CatalogShareViewState.ConfirmPortalLinkRevoke;
+			this.#errorCode = null;
+			return true;
+		}
+		confirmPortalLinkRevoke() {
+			if (this.#status !== CatalogShareViewState.ConfirmPortalLinkRevoke) {
+				throw new Error('LINK_REVOKE_CONFIRMATION_NOT_ACTIVE');
+			}
+			this.#startLinkSave();
+			return {
+				enabled: false
+			};
+		}
+		cancelPortalLinkRevoke() {
+			if (this.#status !== CatalogShareViewState.ConfirmPortalLinkRevoke) {
+				return false;
+			}
+			this.#status = CatalogShareViewState.LinkSettings;
+			return true;
+		}
+		setLinkSettingsError(errorCode) {
+			if (this.#status !== CatalogShareViewState.LinkSettings) {
+				return false;
+			}
+			this.#errorCode = errorCode;
+			return true;
+		}
+		completeLinkSave(linkState) {
+			if (this.#status !== CatalogShareViewState.SavingLink) {
+				return false;
+			}
+			this.#linkState = linkState;
+			this.#linkErrorCode = null;
+			this.#previousEditableState = null;
+			if (linkState.availability === LinkAvailability.Available && linkState.link === null) {
+				this.#status = CatalogShareViewState.LinkMissing;
+				this.#linkDraft = null;
+				return true;
+			}
+			this.#status = CatalogShareViewState.LinkSettings;
+			if (linkState.link !== null) {
+				const lastFiniteExpiresAt = linkState.link.expiresAt === null ? this.#linkDraft?.lastFiniteExpiresAt ?? createDefaultLinkExpiry() : new Date(linkState.link.expiresAt);
+				this.#linkDraft = {
+					expiryEnabled: linkState.link.expiresAt !== null,
+					lastFiniteExpiresAt,
+					requireB24Auth: linkState.link.requireB24Auth
+				};
+			}
+			return true;
+		}
+		failSaving(errorCode) {
+			if (this.#status !== CatalogShareViewState.SavingShare && this.#status !== CatalogShareViewState.RefreshingLink && this.#status !== CatalogShareViewState.SavingLink) {
+				return false;
+			}
+			this.#status = this.#previousEditableState ?? CatalogShareViewState.Audience;
+			this.#previousEditableState = null;
+			this.#errorCode = errorCode;
+			return true;
+		}
+		close() {
+			this.#status = CatalogShareViewState.Closed;
+			this.#clearPendingAudience();
+			this.#ownerOnlyConfirmationRequired = false;
+			this.#linkSettingsReturnState = null;
+			this.#linkDraft = null;
+		}
+		#replaceCanonicalShare(share) {
+			this.#share = cloneShare(share);
+			this.#draftShare = cloneShare(share);
+			this.#specificMembersDraft = {
+				audience: Audience.SpecificMembers,
+				users: share.audience === Audience.SpecificMembers ? cloneParticipants(share.users) : [],
+				departments: share.audience === Audience.SpecificMembers ? cloneParticipants(share.departments) : []
+			};
+			this.#clearPendingAudience();
+			this.#confirmedRevokeAudience = null;
+			this.#ownerOnlyConfirmationRequired = false;
+		}
+		#clearPendingAudience() {
+			this.#pendingAudience = null;
+			this.#pendingAudienceAddsCompanyToChat = false;
+			this.#pendingAudienceRevokesLink = false;
+		}
+		#applyAudience(audience) {
+			const keepMembers = audience === Audience.SpecificMembers;
+			if (this.#draftShare?.audience === Audience.SpecificMembers) {
+				this.#specificMembersDraft = cloneShare(this.#draftShare);
+			}
+			this.#draftShare = {
+				...cloneShare(this.#share),
+				audience,
+				users: keepMembers ? cloneParticipants(this.#specificMembersDraft.users) : [],
+				departments: keepMembers ? cloneParticipants(this.#specificMembersDraft.departments) : []
+			};
+			this.#status = keepMembers ? CatalogShareViewState.MemberDraft : CatalogShareViewState.Audience;
+			this.#errorCode = null;
+			this.#ownerOnlyConfirmationRequired = false;
+		}
+		#isEditorVisible() {
+			return this.#status === CatalogShareViewState.Audience || this.#status === CatalogShareViewState.MemberDraft;
+		}
+		#isAudienceEditable() {
+			return this.#isEditorVisible() && this.#share !== null && this.#draftShare !== null;
+		}
+		#applyShareLoadResult(share, errorCode) {
+			if (share === null) {
+				this.#share = null;
+				this.#draftShare = null;
+				this.#specificMembersDraft = {
+					audience: Audience.SpecificMembers,
+					users: [],
+					departments: []
+				};
+				this.#clearPendingAudience();
+				this.#ownerOnlyConfirmationRequired = false;
+				this.#status = CatalogShareViewState.Audience;
+				this.#shareErrorCode = errorCode ?? 'UNKNOWN_ERROR';
+				return;
+			}
+			this.#replaceCanonicalShare(share);
+			this.#status = share.audience === Audience.SpecificMembers ? CatalogShareViewState.MemberDraft : CatalogShareViewState.Audience;
+			this.#shareErrorCode = null;
+		}
+		#applyLinkLoadResult(linkState, errorCode) {
+			if (linkState === null) {
+				this.#linkState = null;
+				this.#linkErrorCode = errorCode ?? 'UNKNOWN_ERROR';
+				return;
+			}
+			this.#linkState = linkState;
+			this.#linkErrorCode = null;
+		}
+		#isShareDraftDirty() {
+			if (this.#share === null || this.#draftShare === null) {
+				return false;
+			}
+			if (this.#share.audience !== this.#draftShare.audience) {
+				return true;
+			}
+			if (this.#draftShare.audience !== Audience.SpecificMembers) {
+				return false;
+			}
+			return !haveSameParticipantIds(this.#share.users, this.#draftShare.users) || !haveSameParticipantIds(this.#share.departments, this.#draftShare.departments);
+		}
+		#isUnconfirmedLinkRevoke() {
+			return this.#hasActiveLink() && this.#draftShare !== null && GLOBAL_AUDIENCES.has(this.#draftShare.audience) && !GLOBAL_AUDIENCES.has(this.#share?.audience) && this.#confirmedRevokeAudience !== this.#draftShare.audience;
+		}
+		#isShareSaveBlockedByUnknownLink() {
+			return this.#linkState === null && this.#draftShare !== null && GLOBAL_AUDIENCES.has(this.#draftShare.audience) && !GLOBAL_AUDIENCES.has(this.#share?.audience);
+		}
+		#hasActiveLink() {
+			return this.#linkState?.availability === LinkAvailability.Available && this.#linkState.link !== null;
+		}
+		#getMemberCount() {
+			return (this.#draftShare?.users.length ?? 0) + (this.#draftShare?.departments.length ?? 0);
+		}
+		#createLinkDraft(now) {
+			const link = this.#linkState?.link;
+			if (link !== null && link !== undefined) {
+				return {
+					expiryEnabled: link.expiresAt !== null,
+					lastFiniteExpiresAt: link.expiresAt === null ? createDefaultLinkExpiry(now) : new Date(link.expiresAt),
+					requireB24Auth: link.requireB24Auth
+				};
+			}
+			return {
+				expiryEnabled: true,
+				lastFiniteExpiresAt: createDefaultLinkExpiry(now),
+				requireB24Auth: true
+			};
+		}
+		#isLinkDraftDirty() {
+			if (this.#linkDraft === null || this.#linkState?.link === null || this.#linkState?.link === undefined) {
+				return this.#linkDraft !== null;
+			}
+			const canonicalLink = this.#linkState.link;
+			if (canonicalLink.requireB24Auth !== this.#linkDraft.requireB24Auth) {
+				return true;
+			}
+			if (canonicalLink.expiresAt === null) {
+				return this.#linkDraft.expiryEnabled;
+			}
+			return !this.#linkDraft.expiryEnabled || new Date(canonicalLink.expiresAt).getTime() !== this.#linkDraft.lastFiniteExpiresAt.getTime();
+		}
+		#startLinkSave() {
+			this.#previousEditableState = CatalogShareViewState.LinkSettings;
+			this.#status = CatalogShareViewState.SavingLink;
+			this.#errorCode = null;
+		}
+	}
+
 	const CREATE_CHAT_ACTION = 'vibecodeconnector.Catalog.createChat';
 	class CatalogPopupItemCreateChatAction {
 		#item;
 		#onChatOpen;
+		#onItemChanged;
 		#creating = false;
+		#loading = false;
+		#destroyed = false;
+		#generation = 0;
+		#dialog = null;
 		constructor(item, options = {}) {
 			this.#item = item;
 			this.#onChatOpen = options.onChatOpen ?? null;
+			this.#onItemChanged = options.onItemChanged ?? null;
 		}
 		canCreateChat() {
 			return this.#item.appChatCreatable === true;
@@ -756,16 +1475,50 @@ this.BX = this.BX || {};
 			}
 			return {
 				title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_MENU_CREATE_APP_CHAT'),
-				onClick: () => this.#confirmCreate(),
+				onClick: () => {
+					void this.#confirmCreate();
+				},
 				dataset: {
 					testid: 'vibecode-catalog-item-create-chat'
 				}
 			};
 		}
-		#confirmCreate() {
+		destroy() {
+			this.#destroyed = true;
+			this.#generation += 1;
+			this.#dialog?.hide();
+			this.#dialog = null;
+		}
+		async #confirmCreate() {
+			if (this.#destroyed || this.#creating || this.#loading || this.#dialog !== null || !this.canCreateChat()) {
+				return;
+			}
+			this.#loading = true;
+			const generation = ++this.#generation;
+			let share = null;
+			try {
+				share = await catalogShareApi.getShare(this.#item.id);
+			} catch {
+				share = null;
+			} finally {
+				this.#loading = false;
+			}
+			if (this.#destroyed || generation !== this.#generation || !this.canCreateChat()) {
+				return;
+			}
+			this.#showConfirmation(share);
+		}
+		#getWarning(share) {
+			let messageId = 'VIBECODECONNECTOR_CATALOG_CREATE_CHAT_DIALOG_NEUTRAL_TEXT';
+			if (share !== null && main_core.Type.isArray(share?.users) && main_core.Type.isArray(share?.departments) && Object.values(Audience).includes(share.audience)) {
+				messageId = isPortalOrWiderAudience(share.audience) && share.portalAutoAddEnabled !== true ? 'VIBECODECONNECTOR_CATALOG_CREATE_CHAT_DIALOG_PORTAL_SELF_JOIN_TEXT' : 'VIBECODECONNECTOR_CATALOG_CREATE_CHAT_DIALOG_TEXT';
+			}
+			return main_core.Loc.getMessage(messageId) ?? main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_CREATE_CHAT_DIALOG_TITLE');
+		}
+		#showConfirmation(share) {
 			const content = main_core.Tag.render`
 			<div class="vibecode-catalog__delete-dialog ui-text --sm" data-testid="vibecode-catalog-create-chat-dialog">
-				${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_CREATE_CHAT_DIALOG_TEXT')}
+				${this.#getWarning(share)}
 			</div>
 		`;
 			const cancelButton = new ui_buttons.Button({
@@ -776,7 +1529,12 @@ this.BX = this.BX || {};
 				dataset: {
 					testid: 'vibecode-catalog-create-chat-dialog-cancel'
 				},
-				onclick: () => dialog.hide()
+				onclick: () => {
+					if (this.#dialog === dialog) {
+						this.#dialog = null;
+					}
+					dialog.hide();
+				}
 			});
 			const confirmButton = new ui_buttons.Button({
 				text: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_CREATE_CHAT_DIALOG_CONFIRM'),
@@ -787,6 +1545,10 @@ this.BX = this.BX || {};
 					testid: 'vibecode-catalog-create-chat-dialog-confirm'
 				},
 				onclick: () => {
+					if (this.#destroyed || this.#dialog !== dialog) {
+						return;
+					}
+					this.#dialog = null;
 					dialog.hide();
 					void this.#createChat();
 				}
@@ -796,8 +1558,16 @@ this.BX = this.BX || {};
 				content,
 				width: 400,
 				hasOverlay: true,
-				rightButtons: [cancelButton, confirmButton]
+				rightButtons: [cancelButton, confirmButton],
+				events: {
+					onAfterHide: () => {
+						if (this.#dialog === dialog) {
+							this.#dialog = null;
+						}
+					}
+				}
 			});
+			this.#dialog = dialog;
 			dialog.show();
 		}
 		async #createChat() {
@@ -816,9 +1586,11 @@ this.BX = this.BX || {};
 					this.#notifyUnavailable();
 					return;
 				}
-				this.#item.appChatId = chatId;
-				this.#item.appChatAccessible = true;
-				this.#item.appChatCreatable = false;
+				this.#onItemChanged?.({
+					appChatId: chatId,
+					appChatAccessible: true,
+					appChatCreatable: false
+				});
 				const opened = await openCatalogChat(chatId);
 				if (!opened) {
 					this.#notifyUnavailable();
@@ -839,15 +1611,326 @@ this.BX = this.BX || {};
 		}
 	}
 
+	const DELETE_ACTION = 'vibecodeconnector.Catalog.deleteApplication';
+	const KNOWN_GROUPS = new Set(['complete', 'partial', 'already_deleted', 'access_denied', 'temporary', 'unknown', 'failed']);
+	const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
+	const ACCESS_DENIED_CODE = 'ACCESS_DENIED';
+	function keptCard(result, reloadList = false) {
+		return {
+			result,
+			cardRemoved: false,
+			keysRevoked: null,
+			reloadList
+		};
+	}
+	function fromSuccess(response) {
+		const data = main_core.Type.isPlainObject(response) ? response.data : null;
+		const isParsed = main_core.Type.isPlainObject(data) && KNOWN_GROUPS.has(data.result) && main_core.Type.isBoolean(data.cardRemoved);
+		if (!isParsed) {
+			return keptCard('unknown');
+		}
+		return {
+			result: data.result,
+			cardRemoved: data.cardRemoved,
+			keysRevoked: main_core.Type.isBoolean(data.keysRevoked) ? data.keysRevoked : null,
+			reloadList: false
+		};
+	}
+	function errorCodes(rejection) {
+		if (!main_core.Type.isPlainObject(rejection) || !main_core.Type.isArray(rejection.errors)) {
+			return [];
+		}
+		return rejection.errors.map(error => main_core.Type.isPlainObject(error) ? error.code : null).filter(code => main_core.Type.isStringFilled(code));
+	}
+	function fromRejection(rejection) {
+		const codes = errorCodes(rejection);
+		if (codes.length === 0 || codes.includes(NETWORK_ERROR_CODE)) {
+			return keptCard('unknown');
+		}
+		if (codes.includes(ACCESS_DENIED_CODE)) {
+			return keptCard('access_denied');
+		}
+		return keptCard('failed', true);
+	}
+	async function deleteCatalogApplication(catalogItemId) {
+		try {
+			const response = await main_core.ajax.runAction(DELETE_ACTION, {
+				data: {
+					catalogItemId
+				}
+			});
+			return fromSuccess(response);
+		} catch (rejection) {
+			return fromRejection(rejection);
+		}
+	}
+
+	class CatalogDeleteOpenPlatformLink {
+		#editUrl;
+		constructor(editUrl) {
+			this.#editUrl = editUrl;
+		}
+		render() {
+			const link = main_core.Tag.render`
+			<a
+				class="ui-link ui-link-primary vibecode-catalog__delete-confirm-open-platform"
+				href="${this.#editUrl}"
+				target="_blank"
+				rel="noopener noreferrer"
+				data-testid="vibecode-catalog-delete-confirm-open-platform"
+			>
+				<span>${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_CONFIRM_OPEN_PLATFORM')}</span>
+				${new ui_iconSet_api_core.Icon({
+			icon: ui_iconSet_api_core.Outline.GO_TO_S,
+			size: 16
+		}).render()}
+			</a>
+		`;
+			main_core.Event.bind(link, 'click', event => {
+				event.preventDefault();
+				vibecodeconnector_openApp.openUrl(this.#editUrl);
+			});
+			return link;
+		}
+	}
+
+	function normalizeTitle(value) {
+		return String(value ?? '').replaceAll(/\s+/g, ' ').trim();
+	}
+	function isTitleConfirmed(value, reference) {
+		const typed = normalizeTitle(value);
+		if (typed === '') {
+			return false;
+		}
+		return typed === normalizeTitle(reference);
+	}
+
+	const DIALOG_WIDTH = 440;
+	class CatalogDeleteDialog {
+		#itemId;
+		#editUrl;
+		#reference;
+		#onOutcome;
+		#request;
+		#dialog = null;
+		#input = null;
+		#deleteButton = null;
+		#inFlight = false;
+		constructor(options) {
+			this.#itemId = options.item.id;
+			this.#editUrl = main_core.Type.isStringFilled(options.item.editUrl) ? options.item.editUrl : null;
+			this.#reference = String(options.item.title ?? '');
+			this.#onOutcome = options.onOutcome;
+			this.#request = options.request ?? deleteCatalogApplication;
+		}
+		show() {
+			if (this.#dialog !== null) {
+				return;
+			}
+			this.#dialog = this.#createDialog();
+			this.#syncControls();
+			this.#dialog.show();
+		}
+		hide() {
+			const dialog = this.#dialog;
+			this.#dialog = null;
+			dialog?.hide();
+		}
+		#createDialog() {
+			this.#input = new ui_system_input.Input({
+				value: '',
+				label: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_CONFIRM_INPUT_LABEL'),
+				ariaLabel: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_CONFIRM_INPUT_LABEL'),
+				size: ui_system_input.InputSize.Md,
+				stretched: true,
+				dataTestId: 'vibecode-catalog-delete-confirm-input',
+				onInput: () => this.#syncControls()
+			});
+			this.#deleteButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_CONFIRM_DELETE'),
+				size: ui_buttons.ButtonSize.MEDIUM,
+				style: ui_buttons.AirButtonStyle.FILLED_ALERT,
+				useAirDesign: true,
+				dataset: {
+					testid: 'vibecode-catalog-delete-confirm-submit'
+				},
+				onclick: () => this.#submit()
+			});
+			const cancelButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_CONFIRM_CANCEL'),
+				size: ui_buttons.ButtonSize.MEDIUM,
+				style: ui_buttons.AirButtonStyle.OUTLINE,
+				useAirDesign: true,
+				dataset: {
+					testid: 'vibecode-catalog-delete-confirm-cancel'
+				},
+				onclick: () => this.hide()
+			});
+			const leftButtons = this.#editUrl === null ? [] : [new CatalogDeleteOpenPlatformLink(this.#editUrl)];
+			const dialog = new ui_system_dialog.Dialog({
+				title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_DIALOG_TITLE'),
+				content: this.#renderContent(),
+				width: DIALOG_WIDTH,
+				hasOverlay: true,
+				closeByEsc: true,
+				closeByClickOutside: true,
+				leftButtons,
+				rightButtons: [cancelButton, this.#deleteButton],
+				events: {
+					onAfterShow: () => this.#input?.focus(),
+					onHide: () => this.#forget(dialog)
+				}
+			});
+			return dialog;
+		}
+		#forget(dialog) {
+			if (this.#dialog === dialog) {
+				this.#dialog = null;
+			}
+		}
+		#renderContent() {
+			const warningMessageId = getCatalogBrand() === 'alaio' ? 'VIBECODECONNECTOR_CATALOG_DELETE_CONFIRM_TEXT_ALAIO' : 'VIBECODECONNECTOR_CATALOG_DELETE_CONFIRM_TEXT_BITRIX24';
+			const copyButton = new ui_buttons.Button({
+				icon: ui_iconSet_api_core.Outline.COPY,
+				size: ui_buttons.ButtonSize.SMALL,
+				style: ui_buttons.AirButtonStyle.PLAIN_NO_ACCENT,
+				useAirDesign: true,
+				dataset: {
+					testid: 'vibecode-catalog-delete-confirm-copy'
+				},
+				props: {
+					'aria-label': main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_COPY_TITLE_ARIA')
+				},
+				onclick: () => this.#copyReference()
+			});
+			const inputNode = this.#input.render();
+			main_core.Event.bind(inputNode, 'keydown', event => this.#handleKeyDown(event));
+			return main_core.Tag.render`
+			<div class="vibecode-catalog__delete-confirm" data-testid="vibecode-catalog-delete-confirm">
+				<div class="vibecode-catalog__delete-confirm-text ui-text --sm">${main_core.Loc.getMessage(warningMessageId)}</div>
+				<div class="vibecode-catalog__delete-confirm-hint ui-text --sm" data-testid="vibecode-catalog-delete-confirm-hint">${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_CONFIRM_HINT')}</div>
+				<div class="vibecode-catalog__delete-confirm-reference">
+					<div class="vibecode-catalog__delete-confirm-title ui-text --sm" data-testid="vibecode-catalog-delete-confirm-title">${main_core.Text.encode(this.#reference)}</div>
+					${copyButton.render()}
+				</div>
+				${inputNode}
+			</div>
+		`;
+		}
+		#handleKeyDown(event) {
+			if (event.key !== 'Enter' || event.isComposing) {
+				return;
+			}
+			event.preventDefault();
+			this.#submit();
+		}
+		#isConfirmed() {
+			return isTitleConfirmed(this.#input?.getValue() ?? '', this.#reference);
+		}
+		#syncControls() {
+			this.#deleteButton?.setDisabled(this.#inFlight || !this.#isConfirmed());
+			this.#input?.setDesign(this.#inFlight ? ui_system_input.InputDesign.Disabled : ui_system_input.InputDesign.Grey);
+		}
+		async #submit() {
+			if (this.#inFlight || !this.#isConfirmed()) {
+				return;
+			}
+			this.#inFlight = true;
+			this.#syncControls();
+			const outcome = await this.#requestOutcome();
+			this.#inFlight = false;
+			this.hide();
+			this.#onOutcome(outcome);
+		}
+		async #requestOutcome() {
+			try {
+				return await this.#request(this.#itemId);
+			} catch {
+				return keptCard('unknown');
+			}
+		}
+		async #copyReference() {
+			try {
+				await this.#writeToClipboard();
+				ui_notification.Center.notify({
+					content: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_COPY_SUCCESS')
+				});
+			} catch {
+				ui_notification.Center.notify({
+					content: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_COPY_ERROR')
+				});
+			}
+		}
+		async #writeToClipboard() {
+			const text = normalizeTitle(this.#reference);
+			if (await this.#writeWithClipboardApi(text)) {
+				return;
+			}
+			if (BX.clipboard.copy(text) !== true) {
+				throw new Error('Clipboard copy failed');
+			}
+		}
+		async #writeWithClipboardApi(text) {
+			if (!main_core.Type.isFunction(navigator.clipboard?.writeText)) {
+				return false;
+			}
+			try {
+				await navigator.clipboard.writeText(text);
+				return true;
+			} catch {
+				return false;
+			}
+		}
+	}
+
+	const MESSAGE_BY_GROUP = {
+		complete: 'VIBECODECONNECTOR_CATALOG_DELETE_RESULT_COMPLETE',
+		partial: 'VIBECODECONNECTOR_CATALOG_DELETE_RESULT_PARTIAL',
+		already_deleted: 'VIBECODECONNECTOR_CATALOG_DELETE_RESULT_ALREADY_DELETED',
+		access_denied: 'VIBECODECONNECTOR_CATALOG_DELETE_RESULT_ACCESS_DENIED',
+		temporary: 'VIBECODECONNECTOR_CATALOG_DELETE_RESULT_TEMPORARY',
+		unknown: 'VIBECODECONNECTOR_CATALOG_DELETE_RESULT_UNKNOWN',
+		failed: 'VIBECODECONNECTOR_CATALOG_DELETE_RESULT_FAILED'
+	};
+	const PARTIAL_KEPT_MESSAGE = 'VIBECODECONNECTOR_CATALOG_DELETE_RESULT_PARTIAL_KEPT';
+	const GROUPS_OFFERING_PLATFORM = new Set(['access_denied', 'failed']);
+	function getMessageId(outcome) {
+		if (outcome.result === 'partial' && outcome.cardRemoved !== true) {
+			return PARTIAL_KEPT_MESSAGE;
+		}
+		return MESSAGE_BY_GROUP[outcome.result] ?? MESSAGE_BY_GROUP.unknown;
+	}
+	function buildPlatformActions(outcome, item) {
+		const editUrl = item.editUrl;
+		if (!GROUPS_OFFERING_PLATFORM.has(outcome.result) || !main_core.Type.isStringFilled(editUrl)) {
+			return [];
+		}
+		return [{
+			title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_RESULT_OPEN_PLATFORM'),
+			events: {
+				click: (event, balloon) => {
+					balloon?.close();
+					vibecodeconnector_openApp.openUrl(editUrl);
+				}
+			}
+		}];
+	}
+	function showDeleteOutcome(outcome, item) {
+		ui_notification.Center.notify({
+			content: main_core.Loc.getMessage(getMessageId(outcome)),
+			actions: buildPlatformActions(outcome, item)
+		});
+	}
+
 	class CatalogPopupItemDeleteAction {
 		#item;
-		#tab;
-		constructor(item, tab = null) {
+		#callbacks;
+		constructor(item, callbacks = {}) {
 			this.#item = item;
-			this.#tab = tab;
+			this.#callbacks = callbacks;
 		}
 		canBeDeleted() {
-			return this.#tab?.id === MY_TAB_ID && this.#item.isMine === true && this.#item.editUrl !== null;
+			return this.#item.canDelete === true;
 		}
 		getMenuItem() {
 			if (!this.canBeDeleted()) {
@@ -859,43 +1942,20 @@ this.BX = this.BX || {};
 			};
 		}
 		#confirmDelete() {
-			const deleteDialogTextMessageId = getCatalogBrand() === 'alaio' ? 'VIBECODECONNECTOR_CATALOG_DELETE_DIALOG_TEXT_ALAIO' : 'VIBECODECONNECTOR_CATALOG_DELETE_DIALOG_TEXT_BITRIX24';
-			const content = main_core.Tag.render`
-			<div class="vibecode-catalog__delete-dialog ui-text --sm" data-testid="vibecode-catalog-delete-dialog">
-				${main_core.Loc.getMessage(deleteDialogTextMessageId)}
-			</div>
-		`;
-			const cancelButton = new ui_buttons.Button({
-				text: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_DIALOG_CANCEL'),
-				size: ui_buttons.ButtonSize.MEDIUM,
-				style: ui_buttons.AirButtonStyle.OUTLINE,
-				useAirDesign: true,
-				dataset: {
-					testid: 'vibecode-catalog-delete-dialog-cancel'
-				},
-				onclick: () => dialog.hide()
-			});
-			const confirmButton = new ui_buttons.Button({
-				text: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_DIALOG_CONFIRM'),
-				size: ui_buttons.ButtonSize.MEDIUM,
-				style: ui_buttons.AirButtonStyle.FILLED,
-				useAirDesign: true,
-				dataset: {
-					testid: 'vibecode-catalog-delete-dialog-confirm'
-				},
-				onclick: () => {
-					vibecodeconnector_openApp.openUrl(this.#item.editUrl);
-					dialog.hide();
-				}
-			});
-			const dialog = new ui_system_dialog.Dialog({
-				title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_DIALOG_TITLE'),
-				content,
-				width: 400,
-				hasOverlay: true,
-				rightButtons: [cancelButton, confirmButton]
+			const dialog = new CatalogDeleteDialog({
+				item: this.#item,
+				onOutcome: outcome => this.#handleOutcome(outcome)
 			});
 			dialog.show();
+		}
+		#handleOutcome(outcome) {
+			showDeleteOutcome(outcome, this.#item);
+			if (outcome.cardRemoved === true) {
+				this.#callbacks.onDeleted?.(this.#item, outcome);
+			}
+			if (outcome.reloadList === true) {
+				this.#callbacks.onReloadRequested?.();
+			}
 		}
 	}
 
@@ -911,7 +1971,7 @@ this.BX = this.BX || {};
 		}
 		let out = '';
 		for (let i = 0; i < length; i++) {
-			out += String.fromCharCode(view.getUint8(offset + i));
+			out += String.fromCodePoint(view.getUint8(offset + i));
 		}
 		return out;
 	}
@@ -1021,7 +2081,7 @@ this.BX = this.BX || {};
 		const trimmedDescription = String(description ?? '').trim();
 		const titleChanged = initial.title === undefined || trimmedTitle !== String(initial.title ?? '').trim();
 		const descriptionChanged = initial.description === undefined || trimmedDescription !== String(initial.description ?? '').trim();
-		const titleLength = Array.from(trimmedTitle).length;
+		const titleLength = [...trimmedTitle].length;
 		if (titleChanged && titleLength < TITLE_MIN_LENGTH) {
 			return {
 				field: 'title',
@@ -1047,7 +2107,7 @@ this.BX = this.BX || {};
 		if (!descriptionChanged) {
 			return null;
 		}
-		if (Array.from(String(description ?? '')).length > DESCRIPTION_MAX_LENGTH) {
+		if ([...String(description ?? '')].length > DESCRIPTION_MAX_LENGTH) {
 			return {
 				field: 'description',
 				message: main_core.Loc.getMessagePlural('VIBECODECONNECTOR_CATALOG_RENAME_ERROR_DESCRIPTION_MAX', DESCRIPTION_MAX_LENGTH, {
@@ -1096,8 +2156,11 @@ this.BX = this.BX || {};
 		#iconDeleteButton = null;
 		#iconPickGeneration = 0;
 		#iconPending = false;
+		#initialChatWritingAllowed;
+		#chatWritingSwitcher = null;
 		constructor(options) {
 			this.#onSubmit = options.onSubmit;
+			this.#initialChatWritingAllowed = main_core.Type.isBoolean(options.chatWritingAllowed) ? options.chatWritingAllowed : null;
 			this.#iconUrl = options.iconUrl ?? null;
 			this.#iconColor = options.color ?? null;
 			this.#initialTitle = options.title ?? '';
@@ -1167,18 +2230,28 @@ this.BX = this.BX || {};
 			this.#iconPickGeneration++;
 			this.#iconPending = false;
 			this.#releaseIconPreview();
+			this.#releaseChatWritingSwitcher();
 		}
 		getPayload() {
 			const title = this.#titleInput.getValue().trim();
 			const description = this.#descriptionInput.getValue();
+			const chatWritingAllowed = this.#getChatWritingAllowed();
 			return {
 				title,
 				description,
 				titleChanged: title !== this.#initialTitle.trim(),
 				descriptionChanged: description.trim() !== this.#initialDescription.trim(),
 				iconAction: this.#iconAction,
-				iconFile: this.#iconAction === ICON_ACTION_REPLACE ? this.#iconFile : null
+				iconFile: this.#iconAction === ICON_ACTION_REPLACE ? this.#iconFile : null,
+				chatWritingAllowed,
+				chatWritingChanged: chatWritingAllowed !== this.#initialChatWritingAllowed
 			};
+		}
+		#getChatWritingAllowed() {
+			if (this.#initialChatWritingAllowed === null) {
+				return null;
+			}
+			return this.#chatWritingSwitcher === null ? this.#initialChatWritingAllowed : this.#chatWritingSwitcher.isChecked();
 		}
 		getFieldError(field) {
 			return field === 'description' ? this.#descriptionInput.getError() : this.#titleInput.getError();
@@ -1290,9 +2363,42 @@ this.BX = this.BX || {};
 				${this.#renderIconBlock()}
 				${this.#titleInput.render()}
 				${this.#descriptionInput.render()}
+				${this.#renderChatWriting()}
 				${this.#errorNode}
 			</div>
 		`;
+		}
+		#renderChatWriting() {
+			if (this.#initialChatWritingAllowed === null) {
+				return '';
+			}
+			const label = main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CHAT_WRITING');
+			this.#chatWritingSwitcher = new ui_switcher.Switcher({
+				checked: this.#initialChatWritingAllowed,
+				size: ui_switcher.SwitcherSize.extraSmall,
+				useAirDesign: true,
+				style: ui_switcher.AirSwitcherStyle.TINTED,
+				showStateTitle: false,
+				accessible: true,
+				ariaLabel: label
+			});
+			this.#chatWritingSwitcher.getNode().dataset.testid = 'vibecode-catalog-rename-chat-writing';
+			return main_core.Tag.render`
+			<div
+				class="vibecode-catalog__share-link-switch-row vibecode-catalog__rename-chat-writing"
+				data-testid="vibecode-catalog-rename-chat-writing-row"
+			>
+				${this.#chatWritingSwitcher.getNode()}
+				<span class="ui-text --sm">${label}</span>
+			</div>
+		`;
+		}
+		#releaseChatWritingSwitcher() {
+			const switcherList = ui_switcher.Switcher.getList();
+			const index = switcherList.indexOf(this.#chatWritingSwitcher);
+			if (index !== -1) {
+				switcherList.splice(index, 1);
+			}
 		}
 		#renderIconBlock() {
 			const uploadButton = new ui_buttons.Button({
@@ -1413,6 +2519,7 @@ this.BX = this.BX || {};
 			this.#saveButton?.setWaiting(submitting);
 			this.#saveButton?.setDisabled(submitting);
 			this.#cancelButton?.setDisabled(submitting);
+			this.#chatWritingSwitcher?.disable(submitting, false);
 		}
 		#showServerError(message) {
 			if (!this.#errorNode) {
@@ -1466,11 +2573,42 @@ this.BX = this.BX || {};
 				isDescriptionDefault: this.#item.isDescriptionDefault === true,
 				iconUrl: this.#item.iconUrl,
 				color: this.#item.color,
+				chatWritingAllowed: this.#item.appChatWritingAllowed,
 				onSubmit: payload => this.submitRename(payload)
 			});
 			this.#dialog.show();
 		}
 		submitRename(payload) {
+			const previousChatWritingAllowed = this.#item.appChatWritingAllowed;
+			return this.#saveChatWriting(payload).then(chatWritingSaved => {
+				if (!this.#hasDetailChanges(payload)) {
+					return null;
+				}
+				return this.#saveDetails(payload).catch(error => {
+					if (!chatWritingSaved) {
+						throw error;
+					}
+					return this.#rollbackChatWriting(previousChatWritingAllowed).then(rolledBack => {
+						if (rolledBack) {
+							throw error;
+						}
+						throw new Error(main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_RENAME_ERROR_CHAT_WRITING_KEPT', {
+							'#ERROR#': error.message
+						}));
+					});
+				});
+			}).then(response => {
+				this.#applyServerItem(response);
+				this.#dialog?.hide();
+				this.#showSuccessToast();
+				this.#sendAnalyticsSafely();
+				this.#notifyRenamedSafely();
+			});
+		}
+		#hasDetailChanges(payload) {
+			return payload.titleChanged || payload.descriptionChanged || payload.iconAction !== ICON_ACTION_KEEP;
+		}
+		#saveDetails(payload) {
 			return main_core.ajax.runAction(UPDATE_ACTION, {
 				data: this.#buildFormData(payload)
 			}).catch(rejection => {
@@ -1479,12 +2617,34 @@ this.BX = this.BX || {};
 				if (this.#hasErrors(response)) {
 					throw new Error(this.#firstErrorMessage(response));
 				}
-				this.#applyServerItem(response);
-				this.#dialog?.hide();
-				this.#showSuccessToast();
-				this.#sendAnalyticsSafely();
-				this.#notifyRenamedSafely();
+				return response;
 			});
+		}
+		#saveChatWriting(payload) {
+			if (!payload.chatWritingChanged || !main_core.Type.isBoolean(payload.chatWritingAllowed)) {
+				return Promise.resolve(false);
+			}
+			return catalogShareApi.setChatWriting(this.#item.id, payload.chatWritingAllowed).catch(() => {
+				throw new Error(main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CHAT_WRITING_ERROR'));
+			}).then(result => {
+				if (result.ok !== true) {
+					throw new Error(main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_APP_CHAT_UNAVAILABLE'));
+				}
+				this.#item.appChatWritingAllowed = result.allowed;
+				return true;
+			});
+		}
+		#rollbackChatWriting(previousAllowed) {
+			if (!main_core.Type.isBoolean(previousAllowed)) {
+				return Promise.resolve(false);
+			}
+			return catalogShareApi.setChatWriting(this.#item.id, previousAllowed).then(result => {
+				if (result.ok !== true) {
+					return false;
+				}
+				this.#item.appChatWritingAllowed = result.allowed;
+				return true;
+			}, () => false);
 		}
 		#buildFormData(payload) {
 			const formData = new FormData();
@@ -1547,659 +2707,6 @@ this.BX = this.BX || {};
 		}
 	}
 
-	function toWireFlag(value) {
-		return value ? 'Y' : 'N';
-	}
-	class CatalogShareApi {
-		getShare(catalogItemId) {
-			return main_core.ajax.runAction('vibecodeconnector.Catalog.getShare', {
-				data: {
-					catalogItemId
-				}
-			}).then(response => response.data.share);
-		}
-		setShare(catalogItemId, share) {
-			const data = {
-				catalogItemId,
-				audience: share.audience
-			};
-			if (share.users.length > 0) {
-				data.users = share.users;
-			}
-			if (share.departments.length > 0) {
-				data.departments = share.departments;
-			}
-			return main_core.ajax.runAction('vibecodeconnector.Catalog.setShare', {
-				data
-			}).then(response => response.data.share);
-		}
-		getLink(catalogItemId) {
-			return main_core.ajax.runAction('vibecodeconnector.Catalog.getLink', {
-				data: {
-					catalogItemId
-				}
-			}).then(response => response.data.linkState);
-		}
-		setLink(catalogItemId, payload) {
-			const data = {
-				catalogItemId,
-				enabled: payload.enabled ? 1 : 0
-			};
-			if (payload.enabled) {
-				data.requireB24Auth = payload.requireB24Auth ? 1 : 0;
-				if (payload.expiresAt !== null) {
-					data.expiresAt = payload.expiresAt;
-				}
-			}
-			return main_core.ajax.runAction('vibecodeconnector.Catalog.setLink', {
-				data
-			}).then(response => response.data.linkState);
-		}
-		setChatWriting(catalogItemId, allowed) {
-			return main_core.ajax.runAction('vibecodeconnector.Catalog.setChatWriting', {
-				data: {
-					catalogItemId,
-					allowed: toWireFlag(allowed)
-				}
-			}).then(response => ({
-				ok: response.data.ok === true,
-				allowed: response.data.allowed === true
-			}));
-		}
-	}
-	const catalogShareApi = new CatalogShareApi();
-
-	const Audience = Object.freeze({
-		OwnerOnly: 'OWNER_ONLY',
-		SpecificMembers: 'SPECIFIC_MEMBERS',
-		Portal: 'PORTAL',
-		Authenticated: 'AUTHENTICATED',
-		Public: 'PUBLIC'
-	});
-	const LinkAvailability = Object.freeze({
-		Available: 'AVAILABLE',
-		Unavailable: 'UNAVAILABLE'
-	});
-
-	const LINK_EXPIRY_MIN_OFFSET_SECONDS = 5 * 60;
-	const LINK_EXPIRY_MAX_OFFSET_SECONDS = 315_360_000;
-	function createDefaultLinkExpiry(now = new Date()) {
-		const expiry = new Date(now.getTime());
-		const day = expiry.getUTCDate();
-		expiry.setUTCDate(1);
-		expiry.setUTCMonth(expiry.getUTCMonth() + 1);
-		const lastDay = new Date(Date.UTC(expiry.getUTCFullYear(), expiry.getUTCMonth() + 1, 0)).getUTCDate();
-		expiry.setUTCDate(Math.min(day, lastDay));
-		return expiry;
-	}
-	function createEnabledLinkPayload(expiresAt, requireB24Auth, now = new Date()) {
-		if (expiresAt === null) {
-			return {
-				enabled: true,
-				expiresAt: null,
-				requireB24Auth
-			};
-		}
-		const offset = expiresAt.getTime() - now.getTime();
-		if (!Number.isFinite(offset) || offset < LINK_EXPIRY_MIN_OFFSET_SECONDS * 1000) {
-			throw new Error('LINK_EXPIRY_TOO_SOON');
-		}
-		if (offset > LINK_EXPIRY_MAX_OFFSET_SECONDS * 1000) {
-			throw new Error('LINK_EXPIRY_TOO_LATE');
-		}
-		return {
-			enabled: true,
-			expiresAt: expiresAt.toISOString(),
-			requireB24Auth
-		};
-	}
-	const CatalogShareViewState = Object.freeze({
-		Loading: 'loading',
-		Audience: 'audience',
-		MemberDraft: 'memberDraft',
-		SavingShare: 'savingShare',
-		RefreshingLink: 'refreshingLink',
-		GeneratingDefaultLink: 'generatingDefaultLink',
-		LinkSettings: 'linkSettings',
-		ConfirmAnonymousLink: 'confirmAnonymousLink',
-		ConfirmPortalLinkRevoke: 'confirmPortalLinkRevoke',
-		SavingLink: 'savingLink',
-		Closed: 'closed'
-	});
-	const GLOBAL_AUDIENCES = new Set([Audience.Authenticated, Audience.Public]);
-
-	// Audiences for which the backend adds every company employee to the app chat
-	const COMPANY_AUDIENCES = new Set([Audience.Portal, Audience.Authenticated, Audience.Public]);
-	function cloneParticipants(participants) {
-		return participants.map(participant => ({
-			...participant
-		}));
-	}
-	function cloneShare(share) {
-		return {
-			audience: share.audience,
-			users: cloneParticipants(share.users),
-			departments: cloneParticipants(share.departments)
-		};
-	}
-	function deduplicateParticipants(participants) {
-		const uniqueParticipants = new Map();
-		participants.forEach(participant => {
-			const id = String(participant.id);
-			if (!uniqueParticipants.has(id)) {
-				uniqueParticipants.set(id, {
-					id,
-					name: participant.name
-				});
-			}
-		});
-		return [...uniqueParticipants.values()];
-	}
-	function haveSameParticipantIds(left, right) {
-		if (left.length !== right.length) {
-			return false;
-		}
-		const rightIds = new Set(right.map(participant => String(participant.id)));
-		return left.every(participant => rightIds.has(String(participant.id)));
-	}
-	class CatalogShareStateMachine {
-		#status = CatalogShareViewState.Loading;
-		#share = null;
-		#linkState = null;
-		#draftShare = null;
-		#specificMembersDraft = {
-			audience: Audience.SpecificMembers,
-			users: [],
-			departments: []
-		};
-		#errorCode = null;
-		#shareErrorCode = null;
-		#linkErrorCode = null;
-		#shareLoading = true;
-		#linkLoading = true;
-		#pendingAudience = null;
-		#pendingAudienceAddsCompanyToChat = false;
-		#pendingAudienceRevokesLink = false;
-		#ownerOnlyConfirmationRequired = false;
-		#previousEditableState = null;
-		#linkSettingsReturnState = null;
-		#linkDraft = null;
-		getSnapshot() {
-			return {
-				status: this.#status,
-				share: this.#share,
-				linkState: this.#linkState,
-				draftShare: this.#draftShare === null ? null : cloneShare(this.#draftShare),
-				errorCode: this.#errorCode,
-				shareErrorCode: this.#shareErrorCode,
-				linkErrorCode: this.#linkErrorCode,
-				isShareLoading: this.#shareLoading,
-				isLinkLoading: this.#linkLoading,
-				pendingAudience: this.#pendingAudience,
-				pendingAudienceAddsCompanyToChat: this.#pendingAudienceAddsCompanyToChat,
-				pendingAudienceRevokesLink: this.#pendingAudienceRevokesLink,
-				ownerOnlyConfirmationRequired: this.#ownerOnlyConfirmationRequired,
-				linkDraft: this.#linkDraft === null ? null : {
-					expiryEnabled: this.#linkDraft.expiryEnabled,
-					lastFiniteExpiresAt: new Date(this.#linkDraft.lastFiniteExpiresAt.getTime()),
-					requireB24Auth: this.#linkDraft.requireB24Auth
-				},
-				isShareDraftDirty: this.#isShareDraftDirty(),
-				isLinkDraftDirty: this.#isLinkDraftDirty()
-			};
-		}
-		beginLoading() {
-			if (this.#status === CatalogShareViewState.Loading || this.#status === CatalogShareViewState.SavingShare || this.#status === CatalogShareViewState.RefreshingLink || this.#status === CatalogShareViewState.GeneratingDefaultLink || this.#status === CatalogShareViewState.SavingLink || this.#status === CatalogShareViewState.Closed) {
-				return false;
-			}
-			this.#status = CatalogShareViewState.Loading;
-			this.#errorCode = null;
-			this.#shareLoading = true;
-			this.#linkLoading = true;
-			this.#shareErrorCode = null;
-			this.#linkErrorCode = null;
-			return true;
-		}
-		settleLoading(result) {
-			if (this.#status !== CatalogShareViewState.Loading) {
-				return false;
-			}
-			this.#shareLoading = false;
-			this.#linkLoading = false;
-			this.#errorCode = null;
-			this.#applyShareLoadResult(result.share, result.shareErrorCode);
-			this.#applyLinkLoadResult(result.linkState, result.linkErrorCode);
-			return true;
-		}
-		beginShareReload() {
-			if (this.#shareLoading || !this.#isEditorVisible()) {
-				return false;
-			}
-			this.#shareLoading = true;
-			this.#shareErrorCode = null;
-			return true;
-		}
-		completeShareReload(share) {
-			if (!this.#shareLoading) {
-				return false;
-			}
-			this.#shareLoading = false;
-			if (!this.#isEditorVisible()) {
-				return false;
-			}
-			this.#applyShareLoadResult(share, null);
-			return true;
-		}
-		failShareReload(errorCode) {
-			if (!this.#shareLoading) {
-				return false;
-			}
-			this.#shareLoading = false;
-			if (!this.#isEditorVisible()) {
-				return false;
-			}
-			this.#applyShareLoadResult(null, errorCode);
-			return true;
-		}
-		beginLinkReload() {
-			if (this.#linkLoading || !this.#isEditorVisible()) {
-				return false;
-			}
-			this.#linkLoading = true;
-			this.#linkErrorCode = null;
-			return true;
-		}
-		completeLinkReload(linkState) {
-			if (!this.#linkLoading) {
-				return false;
-			}
-			this.#linkLoading = false;
-			this.#applyLinkLoadResult(linkState, null);
-			return true;
-		}
-		failLinkReload(errorCode) {
-			if (!this.#linkLoading) {
-				return false;
-			}
-			this.#linkLoading = false;
-			this.#applyLinkLoadResult(null, errorCode);
-			return true;
-		}
-		selectAudience(audience) {
-			if (!this.#isAudienceEditable()) {
-				return false;
-			}
-			const revokesLink = GLOBAL_AUDIENCES.has(audience) && this.#hasActiveLink();
-			const addsCompanyToChat = COMPANY_AUDIENCES.has(audience) && this.#share !== null && !COMPANY_AUDIENCES.has(this.#share.audience);
-			if (revokesLink || addsCompanyToChat) {
-				this.#pendingAudience = audience;
-				this.#pendingAudienceAddsCompanyToChat = addsCompanyToChat;
-				this.#pendingAudienceRevokesLink = revokesLink;
-				return false;
-			}
-			this.#applyAudience(audience);
-			return true;
-		}
-		confirmLinkRevoke() {
-			if (!this.#isAudienceEditable() || this.#pendingAudience === null) {
-				return false;
-			}
-			const audience = this.#pendingAudience;
-			this.#clearPendingAudience();
-			this.#applyAudience(audience);
-			return true;
-		}
-		cancelLinkRevoke() {
-			if (this.#pendingAudience === null) {
-				return false;
-			}
-			this.#clearPendingAudience();
-			return true;
-		}
-		setMembers(users, departments) {
-			if (this.#status !== CatalogShareViewState.MemberDraft || this.#draftShare === null) {
-				return false;
-			}
-			const previousMemberCount = this.#getMemberCount();
-			this.#specificMembersDraft = {
-				audience: Audience.SpecificMembers,
-				users: deduplicateParticipants(users),
-				departments: deduplicateParticipants(departments)
-			};
-			this.#draftShare = cloneShare(this.#specificMembersDraft);
-			this.#ownerOnlyConfirmationRequired = previousMemberCount > 0 && this.#getMemberCount() === 0;
-			this.#errorCode = null;
-			return true;
-		}
-		confirmOwnerOnly() {
-			if (!this.#ownerOnlyConfirmationRequired || !this.#isAudienceEditable()) {
-				return false;
-			}
-			this.#ownerOnlyConfirmationRequired = false;
-			this.#applyAudience(Audience.OwnerOnly);
-			return true;
-		}
-		cancelOwnerOnly() {
-			if (!this.#ownerOnlyConfirmationRequired) {
-				return false;
-			}
-			this.#ownerOnlyConfirmationRequired = false;
-			return true;
-		}
-		setEditableError(errorCode) {
-			if (!this.#isAudienceEditable()) {
-				return false;
-			}
-			this.#errorCode = errorCode;
-			return true;
-		}
-		beginShareSave() {
-			if (!this.#isAudienceEditable() || this.#draftShare === null) {
-				throw new Error('SHARE_NOT_EDITABLE');
-			}
-			if (this.#draftShare.audience === Audience.SpecificMembers && this.#getMemberCount() === 0) {
-				throw new Error('EMPTY_PARTICIPANTS');
-			}
-			this.#previousEditableState = this.#status;
-			this.#status = CatalogShareViewState.SavingShare;
-			this.#errorCode = null;
-			return cloneShare(this.#draftShare);
-		}
-		completeShareSave(share) {
-			if (this.#status !== CatalogShareViewState.SavingShare) {
-				return false;
-			}
-			this.#replaceCanonicalShare(share);
-			this.#status = CatalogShareViewState.RefreshingLink;
-			return true;
-		}
-		completeLinkRefresh(linkState) {
-			if (this.#status !== CatalogShareViewState.RefreshingLink) {
-				return false;
-			}
-			this.#linkState = linkState;
-			this.#linkErrorCode = null;
-			this.#status = this.#draftShare?.audience === Audience.SpecificMembers ? CatalogShareViewState.MemberDraft : CatalogShareViewState.Audience;
-			this.#previousEditableState = null;
-			return true;
-		}
-		openLinkSettings(now = new Date()) {
-			if (!this.#isAudienceEditable() || this.#linkState?.availability !== LinkAvailability.Available) {
-				return false;
-			}
-			this.#linkSettingsReturnState = this.#status;
-			this.#linkDraft = this.#createLinkDraft(now);
-			this.#status = this.#linkState.link === null ? CatalogShareViewState.GeneratingDefaultLink : CatalogShareViewState.LinkSettings;
-			this.#errorCode = null;
-			return true;
-		}
-		prepareDefaultLinkGeneration(now = new Date()) {
-			if (this.#status !== CatalogShareViewState.GeneratingDefaultLink) {
-				throw new Error('LINK_GENERATION_NOT_ACTIVE');
-			}
-			return createEnabledLinkPayload(createDefaultLinkExpiry(now), true, now);
-		}
-		completeDefaultLinkGeneration(linkState, now = new Date()) {
-			if (this.#status !== CatalogShareViewState.GeneratingDefaultLink) {
-				return false;
-			}
-			this.#linkState = linkState;
-			this.#linkDraft = this.#createLinkDraft(now);
-			this.#status = CatalogShareViewState.LinkSettings;
-			this.#errorCode = null;
-			return true;
-		}
-		failDefaultLinkGeneration(errorCode) {
-			if (this.#status !== CatalogShareViewState.GeneratingDefaultLink) {
-				return false;
-			}
-			this.#status = CatalogShareViewState.LinkSettings;
-			this.#errorCode = errorCode;
-			return true;
-		}
-		closeLinkSettings() {
-			if (this.#status !== CatalogShareViewState.LinkSettings && this.#status !== CatalogShareViewState.ConfirmAnonymousLink && this.#status !== CatalogShareViewState.ConfirmPortalLinkRevoke) {
-				return false;
-			}
-			this.#status = this.#linkSettingsReturnState ?? CatalogShareViewState.Audience;
-			this.#linkSettingsReturnState = null;
-			this.#linkDraft = null;
-			this.#errorCode = null;
-			return true;
-		}
-		setLinkExpiry(expiresAt) {
-			if (this.#status !== CatalogShareViewState.LinkSettings || this.#linkDraft === null) {
-				return false;
-			}
-			this.#linkDraft.lastFiniteExpiresAt = new Date(expiresAt.getTime());
-			this.#errorCode = null;
-			return true;
-		}
-		setLinkExpiryEnabled(expiryEnabled) {
-			if (this.#status !== CatalogShareViewState.LinkSettings || this.#linkDraft === null || !main_core.Type.isBoolean(expiryEnabled)) {
-				return false;
-			}
-			this.#linkDraft.expiryEnabled = expiryEnabled;
-			this.#errorCode = null;
-			return true;
-		}
-		setLinkRequireB24Auth(requireB24Auth) {
-			if (this.#status !== CatalogShareViewState.LinkSettings || this.#linkDraft === null || !main_core.Type.isBoolean(requireB24Auth)) {
-				return false;
-			}
-			this.#linkDraft.requireB24Auth = requireB24Auth;
-			this.#errorCode = null;
-			return true;
-		}
-		prepareLinkSave(now = new Date()) {
-			if (this.#status !== CatalogShareViewState.LinkSettings || this.#linkDraft === null) {
-				throw new Error('LINK_NOT_EDITABLE');
-			}
-			const payload = createEnabledLinkPayload(this.#linkDraft.expiryEnabled ? this.#linkDraft.lastFiniteExpiresAt : null, this.#linkDraft.requireB24Auth, now);
-			if (!payload.requireB24Auth) {
-				this.#status = CatalogShareViewState.ConfirmAnonymousLink;
-				return null;
-			}
-			this.#startLinkSave();
-			return payload;
-		}
-		confirmAnonymousLinkSave(now = new Date()) {
-			if (this.#status !== CatalogShareViewState.ConfirmAnonymousLink || this.#linkDraft === null) {
-				throw new Error('LINK_CONFIRMATION_NOT_ACTIVE');
-			}
-			const payload = createEnabledLinkPayload(this.#linkDraft.expiryEnabled ? this.#linkDraft.lastFiniteExpiresAt : null, this.#linkDraft.requireB24Auth, now);
-			this.#startLinkSave();
-			return payload;
-		}
-		cancelAnonymousLinkSave() {
-			if (this.#status !== CatalogShareViewState.ConfirmAnonymousLink) {
-				return false;
-			}
-			this.#status = CatalogShareViewState.LinkSettings;
-			return true;
-		}
-		requestPortalLinkRevoke() {
-			if (this.#status !== CatalogShareViewState.LinkSettings || this.#linkState?.availability !== LinkAvailability.Available || this.#linkState.link === null) {
-				return false;
-			}
-			this.#status = CatalogShareViewState.ConfirmPortalLinkRevoke;
-			this.#errorCode = null;
-			return true;
-		}
-		confirmPortalLinkRevoke() {
-			if (this.#status !== CatalogShareViewState.ConfirmPortalLinkRevoke) {
-				throw new Error('LINK_REVOKE_CONFIRMATION_NOT_ACTIVE');
-			}
-			this.#startLinkSave();
-			return {
-				enabled: false
-			};
-		}
-		cancelPortalLinkRevoke() {
-			if (this.#status !== CatalogShareViewState.ConfirmPortalLinkRevoke) {
-				return false;
-			}
-			this.#status = CatalogShareViewState.LinkSettings;
-			return true;
-		}
-		setLinkSettingsError(errorCode) {
-			if (this.#status !== CatalogShareViewState.LinkSettings) {
-				return false;
-			}
-			this.#errorCode = errorCode;
-			return true;
-		}
-		completeLinkSave(linkState) {
-			if (this.#status !== CatalogShareViewState.SavingLink) {
-				return false;
-			}
-			this.#linkState = linkState;
-			this.#linkErrorCode = null;
-			this.#status = CatalogShareViewState.LinkSettings;
-			if (linkState.link !== null) {
-				const lastFiniteExpiresAt = linkState.link.expiresAt === null ? this.#linkDraft?.lastFiniteExpiresAt ?? createDefaultLinkExpiry() : new Date(linkState.link.expiresAt);
-				this.#linkDraft = {
-					expiryEnabled: linkState.link.expiresAt !== null,
-					lastFiniteExpiresAt,
-					requireB24Auth: linkState.link.requireB24Auth
-				};
-			}
-			this.#previousEditableState = null;
-			return true;
-		}
-		failSaving(errorCode) {
-			if (this.#status !== CatalogShareViewState.SavingShare && this.#status !== CatalogShareViewState.RefreshingLink && this.#status !== CatalogShareViewState.SavingLink) {
-				return false;
-			}
-			this.#status = this.#previousEditableState ?? CatalogShareViewState.Audience;
-			this.#previousEditableState = null;
-			this.#errorCode = errorCode;
-			return true;
-		}
-		close() {
-			this.#status = CatalogShareViewState.Closed;
-			this.#clearPendingAudience();
-			this.#ownerOnlyConfirmationRequired = false;
-			this.#linkSettingsReturnState = null;
-			this.#linkDraft = null;
-		}
-		#replaceCanonicalShare(share) {
-			this.#share = share;
-			this.#draftShare = cloneShare(share);
-			this.#specificMembersDraft = {
-				audience: Audience.SpecificMembers,
-				users: share.audience === Audience.SpecificMembers ? cloneParticipants(share.users) : [],
-				departments: share.audience === Audience.SpecificMembers ? cloneParticipants(share.departments) : []
-			};
-			this.#clearPendingAudience();
-			this.#ownerOnlyConfirmationRequired = false;
-		}
-		#clearPendingAudience() {
-			this.#pendingAudience = null;
-			this.#pendingAudienceAddsCompanyToChat = false;
-			this.#pendingAudienceRevokesLink = false;
-		}
-		#applyAudience(audience) {
-			const keepMembers = audience === Audience.SpecificMembers;
-			if (this.#draftShare?.audience === Audience.SpecificMembers) {
-				this.#specificMembersDraft = cloneShare(this.#draftShare);
-			}
-			this.#draftShare = {
-				audience,
-				users: keepMembers ? cloneParticipants(this.#specificMembersDraft.users) : [],
-				departments: keepMembers ? cloneParticipants(this.#specificMembersDraft.departments) : []
-			};
-			this.#status = keepMembers ? CatalogShareViewState.MemberDraft : CatalogShareViewState.Audience;
-			this.#errorCode = null;
-			this.#ownerOnlyConfirmationRequired = false;
-		}
-		#isEditorVisible() {
-			return this.#status === CatalogShareViewState.Audience || this.#status === CatalogShareViewState.MemberDraft;
-		}
-		#isAudienceEditable() {
-			return this.#isEditorVisible() && this.#share !== null && this.#draftShare !== null;
-		}
-		#applyShareLoadResult(share, errorCode) {
-			if (share === null) {
-				this.#share = null;
-				this.#draftShare = null;
-				this.#specificMembersDraft = {
-					audience: Audience.SpecificMembers,
-					users: [],
-					departments: []
-				};
-				this.#clearPendingAudience();
-				this.#ownerOnlyConfirmationRequired = false;
-				this.#status = CatalogShareViewState.Audience;
-				this.#shareErrorCode = errorCode ?? 'UNKNOWN_ERROR';
-				return;
-			}
-			this.#replaceCanonicalShare(share);
-			this.#status = share.audience === Audience.SpecificMembers ? CatalogShareViewState.MemberDraft : CatalogShareViewState.Audience;
-			this.#shareErrorCode = null;
-		}
-		#applyLinkLoadResult(linkState, errorCode) {
-			if (linkState === null) {
-				this.#linkState = null;
-				this.#linkErrorCode = errorCode ?? 'UNKNOWN_ERROR';
-				return;
-			}
-			this.#linkState = linkState;
-			this.#linkErrorCode = null;
-		}
-		#isShareDraftDirty() {
-			if (this.#share === null || this.#draftShare === null) {
-				return false;
-			}
-			if (this.#share.audience !== this.#draftShare.audience) {
-				return true;
-			}
-			if (this.#draftShare.audience !== Audience.SpecificMembers) {
-				return false;
-			}
-			return !haveSameParticipantIds(this.#share.users, this.#draftShare.users) || !haveSameParticipantIds(this.#share.departments, this.#draftShare.departments);
-		}
-		#hasActiveLink() {
-			return this.#linkState?.availability === LinkAvailability.Available && this.#linkState.link !== null;
-		}
-		#getMemberCount() {
-			return (this.#draftShare?.users.length ?? 0) + (this.#draftShare?.departments.length ?? 0);
-		}
-		#createLinkDraft(now) {
-			const link = this.#linkState?.link;
-			if (link !== null && link !== undefined) {
-				return {
-					expiryEnabled: link.expiresAt !== null,
-					lastFiniteExpiresAt: link.expiresAt === null ? createDefaultLinkExpiry(now) : new Date(link.expiresAt),
-					requireB24Auth: link.requireB24Auth
-				};
-			}
-			return {
-				expiryEnabled: true,
-				lastFiniteExpiresAt: createDefaultLinkExpiry(now),
-				requireB24Auth: true
-			};
-		}
-		#isLinkDraftDirty() {
-			if (this.#linkDraft === null || this.#linkState?.link === null || this.#linkState?.link === undefined) {
-				return this.#linkDraft !== null;
-			}
-			const canonicalLink = this.#linkState.link;
-			if (canonicalLink.requireB24Auth !== this.#linkDraft.requireB24Auth) {
-				return true;
-			}
-			if (canonicalLink.expiresAt === null) {
-				return this.#linkDraft.expiryEnabled;
-			}
-			return !this.#linkDraft.expiryEnabled || new Date(canonicalLink.expiresAt).getTime() !== this.#linkDraft.lastFiniteExpiresAt.getTime();
-		}
-		#startLinkSave() {
-			this.#previousEditableState = CatalogShareViewState.LinkSettings;
-			this.#status = CatalogShareViewState.SavingLink;
-			this.#errorCode = null;
-		}
-	}
-
 	const AUDIENCE_MESSAGES = Object.freeze({
 		[Audience.OwnerOnly]: 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_OWNER_ONLY',
 		[Audience.SpecificMembers]: 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_SPECIFIC_MEMBERS',
@@ -2229,12 +2736,9 @@ this.BX = this.BX || {};
 		#switchers = new Map();
 		#datePicker = null;
 		#boundNodes = [];
-		#chatWritingAllowed = null;
-		#chatWritingPending = false;
 		constructor(options) {
 			this.#application = options.application;
 			this.#callbacks = options.callbacks;
-			this.#chatWritingAllowed = main_core.Type.isBoolean(options.application.appChatWritingAllowed) ? options.application.appChatWritingAllowed : null;
 			this.#now = options.now ?? (() => new Date());
 			this.#selectorFactory = options.selectorFactory ?? (selectorOptions => {
 				return new ui_entitySelector.TagSelector(selectorOptions);
@@ -2251,7 +2755,7 @@ this.BX = this.BX || {};
 					rightButtons: []
 				};
 			}
-			if (snapshot.status === CatalogShareViewState.GeneratingDefaultLink || snapshot.status === CatalogShareViewState.LinkSettings || snapshot.status === CatalogShareViewState.ConfirmAnonymousLink || snapshot.status === CatalogShareViewState.ConfirmPortalLinkRevoke || snapshot.status === CatalogShareViewState.SavingLink) {
+			if (snapshot.status === CatalogShareViewState.LinkMissing || snapshot.status === CatalogShareViewState.GeneratingDefaultLink || snapshot.status === CatalogShareViewState.LinkSettings || snapshot.status === CatalogShareViewState.ConfirmAnonymousLink || snapshot.status === CatalogShareViewState.ConfirmPortalLinkRevoke || snapshot.status === CatalogShareViewState.SavingLink) {
 				return this.#renderLinkSettings(snapshot);
 			}
 			const content = this.#renderEditor(snapshot);
@@ -2267,10 +2771,6 @@ this.BX = this.BX || {};
 			this.#destroySwitchers();
 			this.#destroyTagSelector();
 			this.#snapshot = null;
-		}
-		setChatWriting(allowed, pending) {
-			this.#chatWritingAllowed = main_core.Type.isBoolean(allowed) ? allowed : null;
-			this.#chatWritingPending = pending;
 		}
 		updateShareButton(snapshot) {
 			const isDisabled = this.#isShareButtonDisabled(snapshot);
@@ -2302,16 +2802,16 @@ this.BX = this.BX || {};
 				${getMessage('VIBECODECONNECTOR_CATALOG_SHARE_LINK_DESCRIPTION')}
 			</p>
 		`, content);
-			if (snapshot.status === CatalogShareViewState.GeneratingDefaultLink) {
-				main_core.Dom.append(main_core.Tag.render`
-				<p
-					class="vibecode-catalog__share-link-generating ui-text --sm"
-					data-testid="vibecode-catalog-share-link-generating"
-					aria-busy="true"
-				>
-					${getMessage('VIBECODECONNECTOR_CATALOG_SHARE_LINK_GENERATING')}
-				</p>
-			`, content);
+			if (snapshot.status === CatalogShareViewState.LinkMissing || snapshot.status === CatalogShareViewState.GeneratingDefaultLink) {
+				return this.#renderLinkCreation(snapshot, content);
+			}
+			if (snapshot.linkErrorCode !== null) {
+				main_core.Dom.append(this.#renderSectionError({
+					message: getMessage('VIBECODECONNECTOR_CATALOG_SHARE_LINK_LOAD_ERROR'),
+					errorTestId: 'vibecode-catalog-share-link-error',
+					retryTestId: 'vibecode-catalog-share-link-retry',
+					onRetry: this.#callbacks.onRetryLink
+				}), content);
 				return {
 					content,
 					leftButtons: [],
@@ -2324,11 +2824,10 @@ this.BX = this.BX || {};
 					${getMessage('VIBECODECONNECTOR_CATALOG_SHARE_LINK_UNAVAILABLE')}
 				</p>
 			`, content);
-				const buttons = this.#createLinkFooterButtons(snapshot);
 				return {
 					content,
-					leftButtons: buttons.left,
-					rightButtons: buttons.right
+					leftButtons: [],
+					rightButtons: []
 				};
 			}
 			if (snapshot.linkDraft !== null) {
@@ -2353,6 +2852,40 @@ this.BX = this.BX || {};
 				content,
 				leftButtons: buttons.left,
 				rightButtons: buttons.right
+			};
+		}
+		#renderLinkCreation(snapshot, content) {
+			const isGenerating = snapshot.status === CatalogShareViewState.GeneratingDefaultLink;
+			if (isGenerating) {
+				main_core.Dom.append(main_core.Tag.render`
+				<p
+					class="vibecode-catalog__share-link-generating ui-text --sm"
+					data-testid="vibecode-catalog-share-link-generating"
+					aria-busy="true"
+				>
+					${getMessage('VIBECODECONNECTOR_CATALOG_SHARE_LINK_GENERATING')}
+				</p>
+			`, content);
+			} else if (snapshot.errorCode !== null) {
+				main_core.Dom.append(main_core.Tag.render`
+				<p class="vibecode-catalog__share-error ui-text --sm" role="alert">
+					${getMessage('VIBECODECONNECTOR_CATALOG_SHARE_LINK_SAVE_ERROR')}
+				</p>
+			`, content);
+			}
+			const createButton = this.#createButton({
+				text: getMessage('VIBECODECONNECTOR_CATALOG_SHARE_LINK_CREATE'),
+				style: ui_buttons.AirButtonStyle.FILLED,
+				dataset: {
+					testid: 'vibecode-catalog-share-create-link'
+				},
+				disabled: isGenerating,
+				onclick: this.#callbacks.onCreateLink
+			});
+			return {
+				content,
+				leftButtons: [],
+				rightButtons: [createButton]
 			};
 		}
 		#renderExpiryInput(snapshot) {
@@ -2489,21 +3022,6 @@ this.BX = this.BX || {};
 		#createLinkFooterButtons(snapshot) {
 			const isSaving = snapshot.status === CatalogShareViewState.SavingLink;
 			const isExpired = this.#isLinkExpired(snapshot);
-			const left = [this.#createButton({
-				text: getMessage('VIBECODECONNECTOR_CATALOG_SHARE_LINK_BACK'),
-				style: ui_buttons.AirButtonStyle.OUTLINE,
-				dataset: {
-					testid: 'vibecode-catalog-share-link-back'
-				},
-				disabled: isSaving,
-				onclick: this.#callbacks.onCloseLinkSettings
-			})];
-			if (snapshot.linkState?.availability === LinkAvailability.Unavailable) {
-				return {
-					left,
-					right: []
-				};
-			}
 			const right = [];
 			if (snapshot.linkState?.link !== null && snapshot.linkState?.link !== undefined) {
 				right.push(this.#createButton({
@@ -2526,7 +3044,7 @@ this.BX = this.BX || {};
 				onclick: this.#callbacks.onSaveAndCopyLink
 			}));
 			return {
-				left,
+				left: [],
 				right
 			};
 		}
@@ -2548,17 +3066,14 @@ this.BX = this.BX || {};
 			</p>
 		`, root);
 			main_core.Dom.append(this.#renderApplication(), root);
-			const chatWriting = this.#renderChatWriting(snapshot);
-			if (chatWriting !== null) {
-				main_core.Dom.append(chatWriting, root);
-			}
-			const hasMergedError = this.#hasMergedLoadError(snapshot);
-			main_core.Dom.append(this.#renderAudienceSection(snapshot, hasMergedError), root);
-			if (!hasMergedError) {
-				const linkSection = this.#renderLinkSection(snapshot);
-				if (linkSection !== null) {
-					main_core.Dom.append(linkSection, root);
-				}
+			main_core.Dom.append(this.#renderAudienceSection(snapshot), root);
+			if (this.#hasOnlyLinkLoadError(snapshot)) {
+				main_core.Dom.append(this.#renderSectionError({
+					message: getMessage('VIBECODECONNECTOR_CATALOG_SHARE_LINK_LOAD_ERROR'),
+					errorTestId: 'vibecode-catalog-share-link-error',
+					retryTestId: 'vibecode-catalog-share-link-retry',
+					onRetry: this.#callbacks.onRetryLink
+				}), root);
 			}
 			if (snapshot.errorCode !== null) {
 				const error = main_core.Tag.render`
@@ -2570,10 +3085,10 @@ this.BX = this.BX || {};
 			}
 			return root;
 		}
-		#hasMergedLoadError(snapshot) {
-			return !snapshot.isShareLoading && !snapshot.isLinkLoading && snapshot.shareErrorCode !== null && snapshot.linkErrorCode !== null && snapshot.shareErrorCode === snapshot.linkErrorCode;
+		#hasOnlyLinkLoadError(snapshot) {
+			return !snapshot.isLinkLoading && snapshot.linkErrorCode !== null && !snapshot.isShareLoading && snapshot.shareErrorCode === null;
 		}
-		#renderAudienceSection(snapshot, hasMergedError = false) {
+		#renderAudienceSection(snapshot) {
 			const section = document.createElement('div');
 			section.className = 'vibecode-catalog__share-audience-section';
 			section.dataset.testid = 'vibecode-catalog-share-audience-section';
@@ -2584,18 +3099,6 @@ this.BX = this.BX || {};
 		`, section);
 			if (snapshot.isShareLoading) {
 				main_core.Dom.append(this.#renderSectionLoading('vibecode-catalog-share-audience-loading'), section);
-				return section;
-			}
-			if (hasMergedError) {
-				main_core.Dom.append(this.#renderSectionError({
-					message: getMessage('VIBECODECONNECTOR_CATALOG_SHARE_ALL_LOAD_ERROR'),
-					errorTestId: 'vibecode-catalog-share-all-error',
-					retryTestId: 'vibecode-catalog-share-all-retry',
-					onRetry: () => {
-						this.#callbacks.onRetryShare();
-						this.#callbacks.onRetryLink();
-					}
-				}), section);
 				return section;
 			}
 			if (snapshot.shareErrorCode !== null) {
@@ -2612,36 +3115,6 @@ this.BX = this.BX || {};
 				main_core.Dom.append(this.#renderMembers(snapshot), section);
 			}
 			return section;
-		}
-		#renderLinkSection(snapshot) {
-			const content = this.#renderLinkSectionContent(snapshot);
-			if (content === null) {
-				return null;
-			}
-			const section = document.createElement('div');
-			section.className = 'vibecode-catalog__share-link-section';
-			section.dataset.testid = 'vibecode-catalog-share-link-section';
-			main_core.Dom.append(main_core.Tag.render`
-			<h3 class="vibecode-catalog__share-link-title ui-text --sm">
-				${getMessage('VIBECODECONNECTOR_CATALOG_SHARE_LINK_TITLE')}
-			</h3>
-		`, section);
-			main_core.Dom.append(content, section);
-			return section;
-		}
-		#renderLinkSectionContent(snapshot) {
-			if (snapshot.isLinkLoading) {
-				return this.#renderSectionLoading('vibecode-catalog-share-link-loading');
-			}
-			if (snapshot.linkErrorCode !== null) {
-				return this.#renderSectionError({
-					message: getMessage('VIBECODECONNECTOR_CATALOG_SHARE_LINK_LOAD_ERROR'),
-					errorTestId: 'vibecode-catalog-share-link-error',
-					retryTestId: 'vibecode-catalog-share-link-retry',
-					onRetry: this.#callbacks.onRetryLink
-				});
-			}
-			return this.#renderLinkSettingsHint(snapshot);
 		}
 		#renderSectionLoading(testId) {
 			const node = document.createElement('p');
@@ -2670,54 +3143,6 @@ this.BX = this.BX || {};
 			});
 			main_core.Dom.append(retryButton.render(), section);
 			return section;
-		}
-		#renderChatWriting(snapshot) {
-			if (!main_core.Type.isBoolean(this.#chatWritingAllowed)) {
-				return null;
-			}
-			const isEditable = snapshot.status === CatalogShareViewState.Audience || snapshot.status === CatalogShareViewState.MemberDraft;
-			const switcher = this.#createSwitcher({
-				id: `vibecode-catalog-share-chat-writing-${this.#application.id}`,
-				checked: this.#chatWritingAllowed === true,
-				disabled: this.#chatWritingPending || !isEditable,
-				testId: 'vibecode-catalog-share-chat-writing',
-				ariaLabel: getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CHAT_WRITING'),
-				onToggle: this.#callbacks.onSetChatWriting
-			});
-			const row = document.createElement('div');
-			row.className = 'vibecode-catalog__share-link-switch-row vibecode-catalog__share-chat-writing';
-			row.dataset.testid = 'vibecode-catalog-share-chat-writing-row';
-			main_core.Dom.append(switcher.getNode(), row);
-			main_core.Dom.append(main_core.Tag.render`
-			<span class="ui-text --sm">${getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CHAT_WRITING')}</span>
-		`, row);
-			return row;
-		}
-		#renderLinkSettingsHint(snapshot) {
-			if (snapshot.linkState?.availability !== LinkAvailability.Available || hasDirectGlobalAccess(snapshot.draftShare?.audience)) {
-				return null;
-			}
-			const hint = document.createElement('p');
-			hint.className = 'vibecode-catalog__share-link-hint ui-text --sm';
-			const linkSettings = document.createElement('button');
-			linkSettings.type = 'button';
-			linkSettings.className = 'vibecode-catalog__share-link-action';
-			linkSettings.dataset.testid = 'vibecode-catalog-share-link-settings';
-			linkSettings.disabled = snapshot.draftShare === null || snapshot.status !== CatalogShareViewState.Audience && snapshot.status !== CatalogShareViewState.MemberDraft;
-			main_core.Event.bind(linkSettings, 'click', this.#callbacks.onOpenLinkSettings);
-			this.#boundNodes.push(linkSettings);
-			const message = getMessage('VIBECODECONNECTOR_CATALOG_SHARE_LINK_HINT');
-			const linkStart = message.indexOf('[link]');
-			const linkEnd = message.indexOf('[/link]');
-			if (linkStart === -1 || linkEnd < linkStart) {
-				hint.textContent = message;
-				return hint;
-			}
-			main_core.Dom.append(document.createTextNode(message.slice(0, linkStart)), hint);
-			linkSettings.textContent = message.slice(linkStart + '[link]'.length, linkEnd);
-			main_core.Dom.append(linkSettings, hint);
-			main_core.Dom.append(document.createTextNode(message.slice(linkEnd + '[/link]'.length)), hint);
-			return hint;
 		}
 		#renderApplication() {
 			const application = document.createElement('div');
@@ -2944,7 +3369,7 @@ this.BX = this.BX || {};
 			};
 		}
 		#isShareButtonDisabled(snapshot) {
-			return snapshot.status === CatalogShareViewState.SavingShare || snapshot.status === CatalogShareViewState.RefreshingLink || this.#isShareButtonHidden(snapshot) || !snapshot.isShareDraftDirty;
+			return snapshot.status === CatalogShareViewState.SavingShare || snapshot.status === CatalogShareViewState.RefreshingLink || this.#isShareButtonHidden(snapshot) || !snapshot.isShareDraftDirty || snapshot.isShareSaveBlockedByUnknownLink;
 		}
 		#isShareButtonHidden(snapshot) {
 			return snapshot.draftShare?.audience === Audience.SpecificMembers && snapshot.draftShare.users.length === 0 && snapshot.draftShare.departments.length === 0;
@@ -3011,6 +3436,10 @@ this.BX = this.BX || {};
 	}
 
 	const CATALOG_SHARE_DIALOG_WIDTH = 588;
+	const CatalogShareDialogScreen = Object.freeze({
+		Access: 'access',
+		PublicLink: 'publicLink'
+	});
 	Object.freeze({
 		Loading: CatalogShareViewState.Loading,
 		Ready: CatalogShareViewState.Audience,
@@ -3018,6 +3447,7 @@ this.BX = this.BX || {};
 		MemberDraft: CatalogShareViewState.MemberDraft,
 		SavingShare: CatalogShareViewState.SavingShare,
 		RefreshingLink: CatalogShareViewState.RefreshingLink,
+		LinkMissing: CatalogShareViewState.LinkMissing,
 		GeneratingDefaultLink: CatalogShareViewState.GeneratingDefaultLink,
 		LinkSettings: CatalogShareViewState.LinkSettings,
 		ConfirmAnonymousLink: CatalogShareViewState.ConfirmAnonymousLink,
@@ -3028,6 +3458,7 @@ this.BX = this.BX || {};
 	class CatalogShareDialog {
 		#application;
 		#trigger;
+		#screen;
 		#api;
 		#machine;
 		#view;
@@ -3041,9 +3472,6 @@ this.BX = this.BX || {};
 		#shareReloadRequest = null;
 		#linkReloadRequest = null;
 		#applicationLinkCopyRequest = null;
-		#chatWritingRequest = null;
-		#chatWritingAllowed = null;
-		#onChatWritingChanged;
 		#copyText;
 		#now;
 		#shown = false;
@@ -3051,10 +3479,9 @@ this.BX = this.BX || {};
 		constructor(options) {
 			this.#application = options.application;
 			this.#trigger = options.trigger;
+			this.#screen = options.screen === CatalogShareDialogScreen.PublicLink ? CatalogShareDialogScreen.PublicLink : CatalogShareDialogScreen.Access;
 			this.#api = options.api ?? catalogShareApi;
 			this.#copyText = options.copyText ?? this.#copyToClipboard;
-			this.#chatWritingAllowed = main_core.Type.isBoolean(options.application.appChatWritingAllowed) ? options.application.appChatWritingAllowed : null;
-			this.#onChatWritingChanged = options.onChatWritingChanged ?? null;
 			this.#now = options.now ?? (() => new Date());
 			this.#machine = new CatalogShareStateMachine();
 			this.#view = new CatalogShareDialogView({
@@ -3068,19 +3495,17 @@ this.BX = this.BX || {};
 					onSetMembers: this.#handleSetMembers,
 					onSaveShare: this.#handleSaveShare,
 					onCopyApplicationLink: this.#handleCopyApplicationLink,
-					onOpenLinkSettings: this.#handleOpenLinkSettings,
-					onCloseLinkSettings: this.#handleCloseLinkSettings,
 					onSetLinkExpiryEnabled: this.#handleSetLinkExpiryEnabled,
 					onSetLinkExpiry: this.#handleSetLinkExpiry,
 					onSetLinkRequireB24Auth: this.#handleSetLinkRequireB24Auth,
 					onSaveAndCopyLink: this.#handleSaveAndCopyLink,
 					onRequestPortalLinkRevoke: this.#handleRequestPortalLinkRevoke,
-					onSetChatWriting: this.#handleSetChatWriting
+					onCreateLink: this.#handleCreateLink
 				}
 			});
 			const rendering = this.#view.render(this.#machine.getSnapshot());
 			this.#dialog = new ui_system_dialog.Dialog({
-				title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_TITLE'),
+				title: this.#getTitle(),
 				width: CATALOG_SHARE_DIALOG_WIDTH,
 				content: rendering.content,
 				leftButtons: rendering.leftButtons,
@@ -3120,7 +3545,17 @@ this.BX = this.BX || {};
 				}
 				this.#render();
 			}
-			const request = Promise.all([this.#api.getShare(this.#application.id).then(share => ({
+			const load = this.#isPublicLinkScreen() ? this.#loadPublicLink() : this.#loadAccess();
+			const request = load.finally(() => {
+				if (this.#request === request) {
+					this.#request = null;
+				}
+			});
+			this.#request = request;
+			return request;
+		}
+		#loadAccess() {
+			return Promise.all([this.#api.getShare(this.#application.id).then(share => ({
 				value: share,
 				errorCode: null
 			}), error => ({
@@ -3144,13 +3579,28 @@ this.BX = this.BX || {};
 				});
 				this.#syncDraft();
 				this.#render();
-			}).finally(() => {
-				if (this.#request === request) {
-					this.#request = null;
-				}
 			});
-			this.#request = request;
-			return request;
+		}
+		#loadPublicLink() {
+			return Promise.resolve(this.#api.getLink(this.#application.id)).then(linkState => ({
+				value: linkState,
+				errorCode: null
+			}), error => ({
+				value: null,
+				errorCode: this.#getErrorCode(error)
+			})).then(linkResult => {
+				if (this.#destroyed) {
+					return;
+				}
+				this.#machine.settlePublicLinkLoading(linkResult.value, linkResult.errorCode, this.#now());
+				this.#render();
+			});
+		}
+		#isPublicLinkScreen() {
+			return this.#screen === CatalogShareDialogScreen.PublicLink;
+		}
+		#getTitle() {
+			return main_core.Loc.getMessage(this.#isPublicLinkScreen() ? 'VIBECODECONNECTOR_CATALOG_SHARE_LINK_TITLE' : 'VIBECODECONNECTOR_CATALOG_ACCESS_TITLE');
 		}
 		getState() {
 			return this.#machine.getSnapshot().status;
@@ -3173,6 +3623,9 @@ this.BX = this.BX || {};
 					this.#shareReloadRequest = null;
 				}
 			});
+			if (this.#machine.getSnapshot().linkErrorCode !== null) {
+				this.#handleRetryLink();
+			}
 		};
 		async #reloadShare() {
 			try {
@@ -3191,6 +3644,10 @@ this.BX = this.BX || {};
 			this.#render();
 		}
 		#handleRetryLink = () => {
+			if (this.#isPublicLinkScreen()) {
+				void this.refresh();
+				return;
+			}
 			if (this.#linkReloadRequest !== null || this.#destroyed || !this.#machine.beginLinkReload()) {
 				return;
 			}
@@ -3218,6 +3675,7 @@ this.BX = this.BX || {};
 			}
 			this.#syncDraft();
 			this.#render();
+			this.#showLinkRevokeConfirmation();
 		}
 		#handleSelectAudience = audience => {
 			if (this.#machine.selectAudience(audience)) {
@@ -3225,6 +3683,9 @@ this.BX = this.BX || {};
 				this.#render();
 				return;
 			}
+			this.#showLinkRevokeConfirmation();
+		};
+		#showLinkRevokeConfirmation() {
 			const snapshot = this.#machine.getSnapshot();
 			if (snapshot.pendingAudience !== null) {
 				const {
@@ -3239,7 +3700,7 @@ this.BX = this.BX || {};
 					onCancel: this.#handleCancelLinkRevoke
 				});
 			}
-		};
+		}
 		#getPendingAudienceConfirmationTexts(snapshot) {
 			const addsCompanyToChat = snapshot.pendingAudienceAddsCompanyToChat;
 			const revokesLink = snapshot.pendingAudienceRevokesLink;
@@ -3357,19 +3818,6 @@ this.BX = this.BX || {};
 				useAirDesign: true
 			});
 		}
-		#handleOpenLinkSettings = () => {
-			if (this.#machine.openLinkSettings(this.#now())) {
-				this.#render();
-				if (this.#machine.getSnapshot().status === CatalogShareViewState.GeneratingDefaultLink) {
-					this.#startDefaultLinkGeneration();
-				}
-			}
-		};
-		#handleCloseLinkSettings = () => {
-			if (this.#machine.closeLinkSettings()) {
-				this.#render();
-			}
-		};
 		#handleSetLinkExpiry = expiresAt => {
 			if (this.#machine.setLinkExpiry(expiresAt)) {
 				this.#render();
@@ -3407,7 +3855,7 @@ this.BX = this.BX || {};
 					return;
 				}
 				this.#render();
-				this.#startLinkRequest(payload, true, false);
+				this.#startLinkRequest(payload, true);
 			} catch (error) {
 				this.#machine.setLinkSettingsError(this.#getErrorCode(error));
 				this.#render();
@@ -3420,7 +3868,7 @@ this.BX = this.BX || {};
 			try {
 				const payload = this.#machine.confirmAnonymousLinkSave(this.#now());
 				this.#render();
-				this.#startLinkRequest(payload, true, false);
+				this.#startLinkRequest(payload, true);
 			} catch (error) {
 				this.#machine.cancelAnonymousLinkSave();
 				this.#machine.setLinkSettingsError(this.#getErrorCode(error));
@@ -3432,49 +3880,6 @@ this.BX = this.BX || {};
 				this.#render();
 			}
 		};
-		#handleSetChatWriting = allowed => {
-			if (this.#chatWritingRequest !== null || this.#destroyed || !main_core.Type.isBoolean(this.#chatWritingAllowed)) {
-				return;
-			}
-			if (allowed === this.#chatWritingAllowed) {
-				return;
-			}
-			const request = this.#saveChatWriting(allowed);
-			this.#chatWritingRequest = request;
-			void request.finally(() => {
-				if (this.#chatWritingRequest === request) {
-					this.#chatWritingRequest = null;
-				}
-			});
-		};
-		async #saveChatWriting(allowed) {
-			const previousAllowed = this.#chatWritingAllowed;
-			this.#view.setChatWriting(allowed, true);
-			this.#render();
-			let result = null;
-			try {
-				result = (await this.#api.setChatWriting?.(this.#application.id, allowed)) ?? null;
-			} catch {
-				result = null;
-			}
-			if (this.#destroyed) {
-				return;
-			}
-			if (result === null || result.ok !== true) {
-				this.#view.setChatWriting(previousAllowed, false);
-				this.#render();
-				ui_notification.Center.notify({
-					content: main_core.Loc.getMessage(result === null ? 'VIBECODECONNECTOR_CATALOG_SHARE_CHAT_WRITING_ERROR' : 'VIBECODECONNECTOR_CATALOG_APP_CHAT_UNAVAILABLE'),
-					position: ui_notification.Position.TOP_RIGHT,
-					useAirDesign: true
-				});
-				return;
-			}
-			this.#chatWritingAllowed = result.allowed;
-			this.#onChatWritingChanged?.(result.allowed);
-			this.#view.setChatWriting(result.allowed, false);
-			this.#render();
-		}
 		#handleRequestPortalLinkRevoke = () => {
 			if (this.#machine.requestPortalLinkRevoke()) {
 				this.#showConfirmation({
@@ -3494,7 +3899,7 @@ this.BX = this.BX || {};
 			try {
 				const payload = this.#machine.confirmPortalLinkRevoke();
 				this.#render();
-				this.#startLinkRequest(payload, false, true);
+				this.#startLinkRequest(payload, false);
 			} catch (error) {
 				this.#machine.cancelPortalLinkRevoke();
 				this.#machine.setLinkSettingsError(this.#getErrorCode(error));
@@ -3567,8 +3972,8 @@ this.BX = this.BX || {};
 			this.#confirmationCancel = null;
 			return true;
 		}
-		#startLinkRequest(payload, copyAfterSave, returnToAudience) {
-			const request = this.#saveLink(payload, copyAfterSave, returnToAudience);
+		#startLinkRequest(payload, copyAfterSave) {
+			const request = this.#saveLink(payload, copyAfterSave);
 			this.#linkRequest = request;
 			void request.finally(() => {
 				if (this.#linkRequest === request) {
@@ -3576,16 +3981,13 @@ this.BX = this.BX || {};
 				}
 			});
 		}
-		async #saveLink(payload, copyAfterSave, returnToAudience) {
+		async #saveLink(payload, copyAfterSave) {
 			try {
 				const linkState = await this.#api.setLink(this.#application.id, payload);
 				if (this.#destroyed) {
 					return;
 				}
 				this.#machine.completeLinkSave(linkState);
-				if (returnToAudience) {
-					this.#machine.closeLinkSettings();
-				}
 				this.#syncDraft();
 				if (copyAfterSave && linkState.link !== null) {
 					let copied = false;
@@ -3616,24 +4018,25 @@ this.BX = this.BX || {};
 				}
 			}
 		}
-		#startDefaultLinkGeneration() {
+		#handleCreateLink = () => {
 			if (this.#linkRequest !== null || this.#destroyed) {
 				return;
 			}
+			let payload = null;
 			try {
-				const payload = this.#machine.prepareDefaultLinkGeneration(this.#now());
-				const request = this.#generateDefaultLink(payload);
-				this.#linkRequest = request;
-				void request.finally(() => {
-					if (this.#linkRequest === request) {
-						this.#linkRequest = null;
-					}
-				});
-			} catch (error) {
-				this.#machine.failDefaultLinkGeneration(this.#getErrorCode(error));
-				this.#render();
+				payload = this.#machine.beginDefaultLinkGeneration(this.#now());
+			} catch {
+				return;
 			}
-		}
+			this.#render();
+			const request = this.#generateDefaultLink(payload);
+			this.#linkRequest = request;
+			void request.finally(() => {
+				if (this.#linkRequest === request) {
+					this.#linkRequest = null;
+				}
+			});
+		};
 		async #generateDefaultLink(payload) {
 			try {
 				const linkState = await this.#api.setLink(this.#application.id, payload);
@@ -3737,8 +4140,7 @@ this.BX = this.BX || {};
 			}
 			const snapshot = this.#machine.getSnapshot();
 			const rendering = this.#view.render(snapshot);
-			const linkStatuses = new Set([CatalogShareViewState.GeneratingDefaultLink, CatalogShareViewState.LinkSettings, CatalogShareViewState.ConfirmAnonymousLink, CatalogShareViewState.ConfirmPortalLinkRevoke, CatalogShareViewState.SavingLink]);
-			this.#dialog.setTitle(main_core.Loc.getMessage(linkStatuses.has(snapshot.status) ? 'VIBECODECONNECTOR_CATALOG_SHARE_LINK_TITLE' : 'VIBECODECONNECTOR_CATALOG_SHARE_TITLE'));
+			this.#dialog.setTitle(this.#getTitle());
 			this.#dialog.setContent(rendering.content);
 			this.#dialog.setLeftButtons(rendering.leftButtons);
 			this.#dialog.setRightButtons(rendering.rightButtons);
@@ -3772,7 +4174,6 @@ this.BX = this.BX || {};
 			this.#shareReloadRequest = null;
 			this.#linkReloadRequest = null;
 			this.#applicationLinkCopyRequest = null;
-			this.#chatWritingRequest = null;
 			this.#view.destroy();
 			const dialog = this.#dialog;
 			this.#dialog = null;
@@ -3799,36 +4200,113 @@ this.BX = this.BX || {};
 				return null;
 			}
 			return {
-				title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_MENU_SHARE'),
+				title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_MENU_ACCESS'),
 				dataset: {
 					testid: 'vibecode-catalog-share-menu'
 				},
-				onClick: () => {
-					CatalogShareDialog.show({
-						application: {
-							id: this.#item.id,
-							title: this.#item.title,
-							iconUrl: this.#item.iconUrl,
-							color: this.#item.color,
-							viewUrl: this.#item.viewUrl,
-							appChatWritingAllowed: this.#item.appChatWritingAllowed
-						},
-						trigger,
-						onChatWritingChanged: allowed => {
-							this.#item.appChatWritingAllowed = allowed;
-						}
-					});
-				}
+				onClick: () => this.#openDialog(trigger, CatalogShareDialogScreen.Access)
 			};
+		}
+		getPublicLinkMenuItem(trigger) {
+			if (!this.canBeShared()) {
+				return null;
+			}
+			return {
+				title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_MENU_PUBLIC_LINK'),
+				dataset: {
+					testid: 'vibecode-catalog-public-link-menu'
+				},
+				onClick: () => this.#openDialog(trigger, CatalogShareDialogScreen.PublicLink)
+			};
+		}
+		#openDialog(trigger, screen) {
+			CatalogShareDialog.show({
+				application: {
+					id: this.#item.id,
+					title: this.#item.title,
+					iconUrl: this.#item.iconUrl,
+					color: this.#item.color,
+					viewUrl: this.#item.viewUrl
+				},
+				trigger,
+				screen
+			});
+		}
+	}
+
+	class CatalogPopupItemReaction {
+		#item;
+		#onSelect;
+		#button = null;
+		constructor(item, onSelect) {
+			this.#item = item;
+			this.#onSelect = onSelect;
+		}
+		render() {
+			if (!this.#button) {
+				this.#button = new ui_buttons.Button({
+					size: ui_buttons.ButtonSize.EXTRA_SMALL,
+					useAirDesign: true,
+					style: ui_buttons.AirButtonStyle.PLAIN,
+					props: {
+						type: 'button'
+					},
+					dataset: {
+						testid: 'vibecode-catalog-item-reaction'
+					}
+				});
+				const node = this.#button.render();
+				main_core.Dom.addClass(node, 'vibecode-catalog__reaction');
+				main_core.Event.bind(node, 'click', this.#onClick);
+				main_core.Event.bind(node, 'keydown', this.#onKeyDown);
+				this.update();
+			}
+			return this.#button.getContainer();
+		}
+		update() {
+			if (!this.#button) {
+				return;
+			}
+			const node = this.#button.getContainer();
+			this.#button.setIcon(this.#item.isReacted ? ui_iconSet_api_core.Solid.HEART : ui_iconSet_api_core.Outline.HEART);
+			this.#button.setText(this.#item.reactionCount > 0 ? String(this.#item.reactionCount) : '');
+			main_core.Dom.attr(node, 'aria-label', main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_REACTION_LABEL'));
+			main_core.Dom.attr(node, 'aria-pressed', String(this.#item.isReacted));
+			main_core.Dom.attr(node, 'aria-disabled', String(this.#item.reactionPending === true));
+			main_core.Dom.attr(node, 'aria-busy', String(this.#item.reactionPending === true));
+			main_core.Dom.toggleClass(node, '--selected', this.#item.isReacted);
+		}
+		#onClick = event => {
+			event.preventDefault();
+			event.stopPropagation();
+			if (this.#item.reactionPending !== true) {
+				this.#onSelect(!this.#item.isReacted);
+			}
+		};
+		#onKeyDown = event => {
+			event.stopPropagation();
+		};
+		destroy() {
+			if (this.#button) {
+				const node = this.#button.getContainer();
+				main_core.Event.unbind(node, 'click', this.#onClick);
+				main_core.Event.unbind(node, 'keydown', this.#onKeyDown);
+				main_core.Dom.remove(node);
+				this.#button = null;
+			}
 		}
 	}
 
 	const KIND_APPLICATION = 'application';
-	const CATALOG_OPENED_EVENT = 'im:vibe-code-catalog:opened';
 	const RECORD_OPEN_ACTION = 'vibecodeconnector.Catalog.recordOpen';
 	const OPEN_CHAT_ACTION = 'vibecodeconnector.Catalog.openChat';
+	/**
+	 * A card of a catalog item. It draws the item it was given and redraws it in place on update():
+	 * the card node, its buttons and the focus inside them survive any change of the item fields.
+	 */
 	class CatalogPopupItem {
 		#item;
+		#reaction = null;
 		#favoriteButton;
 		#pinAction;
 		#hideAction;
@@ -3839,30 +4317,49 @@ this.BX = this.BX || {};
 		#callbacks;
 		#showHiddenBadge;
 		#node = null;
-		#newBadgeNode = null;
+		#iconNode = null;
+		#titleRowNode = null;
+		#subtitleNode = null;
+		#metaNode = null;
+		#authorNode = null;
+		#metricsNode = null;
+		#usageNode = null;
+		#counterNode = null;
+		#actionsNode = null;
+		#actionButtonNode = null;
 		#actionMenu = null;
 		#clickOpensChat;
 		#chatOpening = false;
+		#scrollBody = null;
+		#scrollShelf = null;
+		#headPopupAdjustBound = false;
 		constructor(item, tab = null, callbacks = {}) {
 			this.#item = item;
 			this.#callbacks = callbacks;
-			this.#clickOpensChat = isItemClickOpensChatEnabled();
+			if (callbacks.onReaction) {
+				this.#reaction = new CatalogPopupItemReaction(item, callbacks.onReaction);
+			}
+			this.#clickOpensChat = !this.#isApplication() && isItemClickOpensChatEnabled();
 			this.#showHiddenBadge = callbacks.showHiddenBadge === true;
 			this.#favoriteButton = new CatalogPopupItemFavoriteButton(item, tab, {
-				onFavoriteToggled: callbacks.onFavoriteToggled,
-				favoriteRequests: callbacks.favoriteRequests
+				onToggle: callbacks.onFavoriteToggle
 			});
-			this.#pinAction = new CatalogPopupItemPinAction(item, tab, {
-				onPinToggled: callbacks.onPinToggled
+			this.#pinAction = new CatalogPopupItemPinAction(item, {
+				onToggle: callbacks.onPinToggle
 			});
 			this.#hideAction = new CatalogPopupItemHideAction(item, tab, {
-				onHiddenToggled: callbacks.onHiddenToggled,
-				onHiddenCommitted: callbacks.onHiddenCommitted
+				onItemActionPending: callbacks.onItemActionPending,
+				onItemActionCommitted: callbacks.onItemActionCommitted,
+				onItemActionError: callbacks.onItemActionError
 			});
 			this.#createChatAction = new CatalogPopupItemCreateChatAction(item, {
-				onChatOpen: callbacks.onChatOpen
+				onChatOpen: callbacks.onChatOpen,
+				onItemChanged: callbacks.onItemChanged
 			});
-			this.#deleteAction = new CatalogPopupItemDeleteAction(item, tab);
+			this.#deleteAction = new CatalogPopupItemDeleteAction(item, {
+				onDeleted: callbacks.onDeleted,
+				onReloadRequested: callbacks.onReloadRequested
+			});
 			this.#renameAction = new CatalogPopupItemRenameAction(item, tab, {
 				onRenamed: callbacks.onRenamed
 			});
@@ -3872,9 +4369,101 @@ this.BX = this.BX || {};
 			if (this.#node) {
 				return this.#node;
 			}
+			this.#iconNode = this.#renderItemIcon();
+			this.#titleRowNode = this.#renderTitleRow();
+			this.#authorNode = this.#renderAuthor();
+			this.#metricsNode = main_core.Tag.render`
+			<div class="vibecode-catalog__item-metrics">${this.#reaction ? this.#reaction.render() : ''}</div>
+		`;
+			this.#metaNode = main_core.Tag.render`
+			<div class="vibecode-catalog__item-meta">${this.#authorNode}${this.#metricsNode}</div>
+		`;
+			this.#actionsNode = main_core.Tag.render`<div class="vibecode-catalog__item-actions"></div>`;
+			this.#actionButtonNode = this.#renderActionButton();
+			this.#node = main_core.Tag.render`
+			<li class="vibecode-catalog__item" data-id="${this.#item.id}" data-testid="vibecode-catalog-item">
+				${this.#iconNode}
+				<div class="vibecode-catalog__item-content">
+					${this.#titleRowNode}
+					${this.#metaNode}
+				</div>
+				${this.#favoriteButton.render()}
+				${this.#actionsNode}
+			</li>
+		`;
+			this.#bindLink(this.#node);
+			this.#sync();
+			return this.#node;
+		}
+
+		/**
+		 * Redraws the fields of the item without rebuilding the card.
+		 */
+		update() {
+			if (!this.#node) {
+				return;
+			}
+			this.#iconNode = this.#syncNode(this.#iconNode, this.#renderItemIcon());
+			this.#titleRowNode = this.#syncNode(this.#titleRowNode, this.#renderTitleRow());
+			this.#authorNode = this.#syncNode(this.#authorNode, this.#renderAuthor());
+			this.#sync();
+			this.#reaction?.update();
+			this.#favoriteButton.update();
+		}
+		#isHiddenBadgeShown() {
+			return this.#showHiddenBadge && this.#item.isHidden === true;
+		}
+		#sync() {
 			const isClickable = this.#hasOpenTarget();
-			const counterNode = this.#item.counter !== null && this.#item.counter > 0 ? renderItemCounter(this.#item.counter) : '';
-			const subtitleNode = this.#item.description !== null && this.#item.description !== '' ? main_core.Tag.render`<p class="vibecode-catalog__item-subtitle ui-text --xs">${main_core.Text.encode(this.#item.description)}</p>` : '';
+			main_core.Dom.toggleClass(this.#node, 'vibecode-catalog__item--clickable', isClickable);
+			main_core.Dom.toggleClass(this.#node, 'vibecode-catalog__item--pinned', this.#item.isPinned === true);
+			main_core.Dom.toggleClass(this.#node, 'vibecode-catalog__item--hidden', this.#isHiddenBadgeShown());
+			if (isClickable) {
+				this.#node.tabIndex = 0;
+				this.#node.setAttribute('role', 'link');
+			} else {
+				this.#node.removeAttribute('tabindex');
+				this.#node.removeAttribute('role');
+			}
+
+			// the list toggles the "more" button and the reader expands the text, so the text tells a change
+			const subtitle = this.#renderSubtitle();
+			if ((this.#subtitleNode?.textContent ?? null) !== (subtitle?.textContent ?? null)) {
+				this.#subtitleNode = this.#syncNode(this.#subtitleNode, subtitle, this.#metaNode);
+			}
+			if (this.#reaction) {
+				this.#usageNode = this.#syncNode(this.#usageNode, this.#renderUsage(), this.#reaction.render());
+			} else {
+				this.#counterNode = this.#syncNode(this.#counterNode, this.#renderCounter(), null, this.#metricsNode);
+			}
+			const hasMenu = this.#getActionMenuItems(this.#actionButtonNode).length > 0;
+			if (hasMenu && this.#actionButtonNode.parentNode !== this.#actionsNode) {
+				main_core.Dom.append(this.#actionButtonNode, this.#actionsNode);
+			} else if (!hasMenu) {
+				main_core.Dom.remove(this.#actionButtonNode);
+			}
+		}
+
+		/**
+		 * Puts the fresh node of a part where the previous one was, before the anchor or at the end
+		 * of the parent; an unchanged part keeps its node, a part that is gone leaves no node behind.
+		 */
+		#syncNode(current, next, before = null, parent = null) {
+			if (current && next && current.isEqualNode(next)) {
+				return current;
+			}
+			if (current && next) {
+				main_core.Dom.replace(current, next);
+			} else if (current) {
+				main_core.Dom.remove(current);
+			} else if (next && before) {
+				main_core.Dom.insertBefore(next, before);
+			} else if (next && parent) {
+				main_core.Dom.append(next, parent);
+			}
+			return next;
+		}
+		#renderAuthor() {
 			const authorText = this.#item.isMine === true ? main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_ITEM_AUTHOR_YOU') : this.#item.ownerName ?? main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_ITEM_AUTHOR_UNKNOWN');
 			const authorNode = ui_system_typography.Text.render(authorText, {
 				tag: 'p',
@@ -3883,69 +4472,132 @@ this.BX = this.BX || {};
 			});
 			authorNode.dataset.testid = 'vibecode-catalog-item-author';
 			authorNode.title = authorText;
+			return authorNode;
+		}
+		#renderTitleRow() {
+			const row = main_core.Tag.render`<div class="vibecode-catalog__item-title-row"></div>`;
+			for (const node of [this.#renderTitle(), this.#renderPinnedMark(), this.#isHiddenBadgeShown() ? this.#renderHiddenBadge() : null, this.#renderNewBadge()]) {
+				if (node) {
+					main_core.Dom.append(node, row);
+				}
+			}
+			return row;
+		}
+		#renderTitle() {
 			const titleNode = ui_system_typography.Headline.render(this.#item.title, {
 				tag: 'h4',
 				size: 'xs',
 				className: 'vibecode-catalog__item-title'
 			});
 			titleNode.dataset.testid = 'vibecode-catalog-item-title';
-			const showBadge = this.#showHiddenBadge && this.#item.isHidden === true;
-			const hiddenBadgeNode = showBadge ? main_core.Tag.render`
-				<span class="vibecode-catalog__item-badge ui-text --2xs" data-testid="vibecode-catalog-item-hidden-badge">
-					${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_BADGE_HIDDEN')}
-				</span>
-			` : '';
-			const pinnedMarkNode = this.#item.isPinned === true ? main_core.Tag.render`
-				<span
-					class="vibecode-catalog__item-pinned-mark"
-					data-testid="vibecode-catalog-item-pinned-mark"
-					role="img"
-					title="${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_BADGE_PINNED')}"
-					aria-label="${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_BADGE_PINNED')}"
-				>${renderIcon('s-pin', 14)}</span>
-			` : '';
-			const showNewBadge = this.#item.isNew === true && this.#item.isOpened !== true;
-			const newBadgeNode = showNewBadge ? main_core.Tag.render`
-				<span class="vibecode-catalog__item-badge vibecode-catalog__item-badge--new ui-text --2xs" data-testid="vibecode-catalog-item-new-badge">
-					${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_BADGE_NEW')}
-				</span>
-			` : '';
-			this.#newBadgeNode = showNewBadge ? newBadgeNode : null;
-			const actionButtonNode = this.#renderActionButton();
-			const favoriteButtonNode = this.#favoriteButton.render();
-			const actionControlsNode = (favoriteButtonNode || actionButtonNode) && main_core.Tag.render`
-			<div class="vibecode-catalog__item-action-button-wrap">
-				${favoriteButtonNode}
-				${actionButtonNode}
+			titleNode.title = this.#item.title;
+			return titleNode;
+		}
+		#renderPinnedMark() {
+			if (this.#item.isPinned !== true) {
+				return null;
+			}
+			return main_core.Tag.render`
+			<span
+				class="vibecode-catalog__item-pinned-mark"
+				data-testid="vibecode-catalog-item-pinned-mark"
+				role="img"
+				title="${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_BADGE_PINNED')}"
+				aria-label="${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_BADGE_PINNED')}"
+			>${renderIcon('s-pin', 14)}</span>
+		`;
+		}
+		#renderHiddenBadge() {
+			return main_core.Tag.render`
+			<span class="vibecode-catalog__item-badge ui-text --2xs" data-testid="vibecode-catalog-item-hidden-badge">
+				${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_BADGE_HIDDEN')}
+			</span>
+		`;
+		}
+		#renderNewBadge() {
+			if (this.#item.isNew !== true || this.#callbacks.showNewBadge === false) {
+				return null;
+			}
+			return main_core.Tag.render`
+			<span class="vibecode-catalog__item-badge vibecode-catalog__item-badge--new ui-text --2xs" data-testid="vibecode-catalog-item-new-badge">
+				${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_BADGE_NEW')}
+			</span>
+		`;
+		}
+		#renderSubtitle() {
+			if (this.#item.description === null || this.#item.description === '') {
+				return null;
+			}
+
+			// the list marks the description clamped when the text overflows, then the button shows
+			const moreText = main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_ITEM_DESCRIPTION_MORE');
+			const moreButton = ui_system_typography.Text.render(moreText, {
+				tag: 'button',
+				size: 'xs',
+				className: 'vibecode-catalog__item-more'
+			});
+			moreButton.setAttribute('type', 'button');
+			moreButton.dataset.testid = 'vibecode-catalog-item-description-more';
+			const subtitle = ui_system_typography.Text.render(this.#item.description, {
+				tag: 'p',
+				size: 'xs',
+				className: 'vibecode-catalog__item-subtitle'
+			});
+			const node = main_core.Tag.render`
+			<div class="vibecode-catalog__item-description">
+				${subtitle}
+				${moreButton}
 			</div>
 		`;
-			this.#node = main_core.Tag.render`
-			<li
-				class="vibecode-catalog__item${isClickable ? ' vibecode-catalog__item--clickable' : ''}${this.#item.isPinned ? ' vibecode-catalog__item--pinned' : ''}${showBadge ? ' vibecode-catalog__item--hidden' : ''}"
-				data-id="${this.#item.id}"
-				data-testid="vibecode-catalog-item"
-			>
-				${this.#renderItemIcon()}
-				<div class="vibecode-catalog__item-content">
-					<div class="vibecode-catalog__item-title-row">
-						${titleNode}
-						${pinnedMarkNode}
-						${hiddenBadgeNode}
-						${newBadgeNode}
-					</div>
-					${authorNode}
-					${subtitleNode}
-				</div>
-				<div class="vibecode-catalog__item-actions">
-					${counterNode}
-					${actionControlsNode}
-				</div>
-			</li>
-		`;
-			if (isClickable) {
-				this.#bindLink(this.#node);
+			// the fade under the button is as wide as its text
+			main_core.Dom.style(node, '--vibecode-catalog-item-more-chars', String(moreText.length));
+			main_core.Event.bind(moreButton, 'click', event => {
+				event.stopPropagation();
+				const hadFocus = document.activeElement === moreButton;
+				main_core.Dom.removeClass(node, 'vibecode-catalog__item-description--clamped');
+				main_core.Dom.addClass(node, 'vibecode-catalog__item-description--expanded');
+				if (hadFocus && this.#node?.tabIndex === 0) {
+					this.#node.focus();
+				}
+			});
+			return node;
+		}
+		#renderCounter() {
+			return this.#item.counter !== null && this.#item.counter > 0 ? renderItemCounter(this.#item.counter) : null;
+		}
+		#renderUsage() {
+			if (this.#item.usageCount <= 0) {
+				return null;
 			}
-			return this.#node;
+			const label = main_core.Loc.getMessagePlural('VIBECODECONNECTOR_CATALOG_USAGE', this.#item.usageCount, {
+				'#COUNT#': this.#item.usageCount
+			});
+			return main_core.Tag.render`
+			<span class="vibecode-catalog__item-usage ui-text --2xs" aria-label="${label}" title="${label}">
+				${renderIcon('person', 14)}
+				<span>${this.#item.usageCount}</span>
+			</span>
+		`;
+		}
+		destroy() {
+			this.#reaction?.destroy();
+			this.#createChatAction.destroy();
+			this.#destroyMenu();
+			if (this.#actionButtonNode) {
+				main_core.Event.unbindAll(this.#actionButtonNode);
+			}
+			if (this.#node) {
+				main_core.Event.unbindAll(this.#node);
+				this.#node.querySelectorAll('*').forEach(node => main_core.Event.unbindAll(node));
+				main_core.Dom.remove(this.#node);
+			}
+			this.#node = null;
+		}
+		#destroyMenu() {
+			this.#unbindMenuFollowScroll();
+			this.#unbindHeadPopupAdjust();
+			this.#actionMenu?.destroy();
+			this.#actionMenu = null;
 		}
 		#hasOpenTarget() {
 			if (this.#clickOpensChat && this.#hasAppChat()) {
@@ -3960,37 +4612,11 @@ this.BX = this.BX || {};
 			return main_core.Type.isNumber(this.#item.appChatId) && this.#item.appChatId > 0;
 		}
 		#recordOpen() {
-			const wasNew = this.#isNewUnopened();
-			this.#markOpened();
 			main_core.ajax.runAction(RECORD_OPEN_ACTION, {
 				data: {
 					catalogItemId: this.#item.id
 				}
-			}).then(() => this.#emitOpened(wasNew)).catch(console.error);
-		}
-		#isNewUnopened() {
-			return this.#item.isNew === true && this.#item.isOpened !== true;
-		}
-		#emitOpened(wasNew) {
-			if (wasNew) {
-				main_core_events.EventEmitter.emit(CATALOG_OPENED_EVENT, {
-					catalogItemId: this.#item.id
-				});
-			}
-		}
-
-		// the badge goes, the isNew flag stays: the New slice is filtered by it, and the item must
-		// hold its place in the open catalog until the user closes it
-		#markOpened() {
-			if (this.#item.isNew !== true || this.#item.isOpened === true) {
-				return;
-			}
-			this.#item.isOpened = true;
-			this.#callbacks.onOpened?.(this.#item.id);
-			if (this.#newBadgeNode !== null) {
-				this.#newBadgeNode.remove();
-				this.#newBadgeNode = null;
-			}
+			}).catch(console.error);
 		}
 		#openTarget() {
 			if (this.#clickOpensChat && this.#hasAppChat()) {
@@ -3998,23 +4624,24 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.#recordOpen();
-			vibecodeconnector_openApp.openCatalogApp(this.#buildOpenAppTarget());
+			vibecodeconnector_openApp.openCatalogApp(this.#buildOpenAppTarget(), vibecodeconnector_openApp.openUrl, this.#callbacks.analyticsSource);
 		}
 		#openAppChat() {
 			if (this.#chatOpening) {
 				return;
 			}
 			if (this.#item.appChatAccessible !== true) {
+				const launch = vibecodeconnector_catalogAnalytics.startCatalogLaunch(this.#item.id, this.#callbacks.analyticsSource, 'chat_open');
+				vibecodeconnector_catalogAnalytics.finishCatalogLaunch(launch, 'error');
 				this.#notify('VIBECODECONNECTOR_CATALOG_APP_CHAT_UNAVAILABLE');
 				return;
 			}
 			this.#chatOpening = true;
-			void openCatalogChat(this.#item.appChatId).then(opened => {
+			void openCatalogChat(this.#item.appChatId, this.#item.id, this.#callbacks.analyticsSource).then(opened => {
 				if (!opened) {
 					this.#notify('VIBECODECONNECTOR_CATALOG_APP_CHAT_UNAVAILABLE');
 					return;
 				}
-				this.#recordOpen();
 				this.#callbacks.onChatOpen?.();
 			}).finally(() => {
 				this.#chatOpening = false;
@@ -4031,7 +4658,7 @@ this.BX = this.BX || {};
 				title: this.#item.title,
 				viewUrl: this.#item.viewUrl,
 				externalId: this.#item.externalId,
-				canOpenInIframe: this.#isApplication(),
+				canOpenInIframe: this.#isApplication() && main_core.Type.isFunction(BX.SidePanel?.Instance?.open) && main_core.Type.isFunction(BX.SidePanel?.Instance?.getSlider),
 				ownerId: this.#item.ownerId,
 				ownerName: this.#item.ownerName,
 				isMine: this.#item.isMine === true,
@@ -4046,10 +4673,6 @@ this.BX = this.BX || {};
 			return {
 				title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_MENU_OPEN_APP_CHAT'),
 				onClick: () => {
-					sendCatalogAnalytics({
-						event: 'open_app',
-						c_section: 'item'
-					});
 					void this.#openAppChatThroughEndpoint();
 				}
 			};
@@ -4070,13 +4693,14 @@ this.BX = this.BX || {};
 					this.#notify('VIBECODECONNECTOR_CATALOG_APP_CHAT_UNAVAILABLE');
 					return;
 				}
-				this.#item.appChatId = chatId;
-				const opened = await openCatalogChat(chatId);
+				this.#callbacks.onItemChanged?.({
+					appChatId: chatId
+				});
+				const opened = await openCatalogChat(chatId, this.#item.id, this.#callbacks.analyticsSource);
 				if (!opened) {
 					this.#notify('VIBECODECONNECTOR_CATALOG_APP_CHAT_UNAVAILABLE');
 					return;
 				}
-				this.#recordOpen();
 				this.#callbacks.onChatOpen?.();
 			} catch (error) {
 				this.#notify('VIBECODECONNECTOR_CATALOG_APP_CHAT_UNAVAILABLE');
@@ -4085,44 +4709,27 @@ this.BX = this.BX || {};
 				this.#chatOpening = false;
 			}
 		}
+		#getEditInVibeMenuItem() {
+			if (this.#item.editUrl === null || this.#item.isMine !== true) {
+				return null;
+			}
+			return {
+				title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_MENU_EDIT_IN_VIBE'),
+				onClick: () => vibecodeconnector_openApp.openUrl(this.#item.editUrl)
+			};
+		}
 		#getActionMenuItems(trigger) {
 			const items = [];
-			const appChatMenuItem = this.#getAppChatMenuItem();
-			if (appChatMenuItem) {
-				items.push(appChatMenuItem);
-			}
-			const createChatMenuItem = this.#createChatAction.getMenuItem();
-			if (createChatMenuItem) {
-				items.push(createChatMenuItem);
-			}
-			if (this.#item.editUrl !== null && this.#item.isMine === true) {
-				items.push({
-					title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_MENU_EDIT_IN_VIBE'),
-					onClick: () => vibecodeconnector_openApp.openUrl(this.#item.editUrl)
-				});
-			}
-			const shareMenuItem = this.#shareAction.getMenuItem(trigger);
-			if (shareMenuItem) {
-				items.push(shareMenuItem);
-			}
-			const renameMenuItem = this.#renameAction.getMenuItem();
-			if (renameMenuItem) {
-				items.push(renameMenuItem);
-			}
-			const pinMenuItem = this.#pinAction.getMenuItem();
-			if (pinMenuItem) {
-				items.push(pinMenuItem);
-			}
-			const hideMenuItem = this.#hideAction.getMenuItem();
-			if (hideMenuItem) {
-				items.push(hideMenuItem);
-			}
-			const deleteMenuItem = this.#deleteAction.getMenuItem();
-			if (deleteMenuItem) {
-				items.push(deleteMenuItem);
+			const orderedMenuItems = [this.#pinAction.getMenuItem(), this.#favoriteButton.getMenuItem(), this.#renameAction.getMenuItem(), this.#shareAction.getMenuItem(trigger), this.#shareAction.getPublicLinkMenuItem(trigger), this.#getEditInVibeMenuItem(), this.#getAppChatMenuItem(), this.#createChatAction.getMenuItem(), this.#hideAction.getMenuItem(), this.#deleteAction.getMenuItem()];
+			for (const menuItem of orderedMenuItems) {
+				if (menuItem) {
+					items.push(menuItem);
+				}
 			}
 			return items;
 		}
+
+		// the button is shown while the item has at least one menu command, see #sync()
 		#renderActionButton() {
 			const actionButtonNode = main_core.Tag.render`
 			<button
@@ -4134,19 +4741,17 @@ this.BX = this.BX || {};
 				${renderIcon('dots', 24)}
 			</button>
 		`;
-			const menuItems = this.#getActionMenuItems(actionButtonNode) ?? [];
-			if (menuItems.length <= 0) {
-				return null;
-			}
 			main_core.Event.bind(actionButtonNode, 'click', event => {
 				event.preventDefault();
 				event.stopPropagation();
-				this.#actionMenu ??= new ui_system_menu.Menu({
-					items: menuItems,
+				this.#destroyMenu();
+				const currentMenuItems = this.#getActionMenuItems(actionButtonNode);
+				this.#actionMenu = new ui_system_menu.Menu({
+					items: currentMenuItems,
 					events: {
 						onShow: () => {
 							const menuButtons = this.#actionMenu?.getPopup()?.getPopupContainer()?.querySelectorAll('.ui-popup-menu-item-action') ?? [];
-							menuItems.forEach((item, index) => {
+							currentMenuItems.forEach((item, index) => {
 								if (menuButtons[index] && item.dataset) {
 									Object.assign(menuButtons[index].dataset, item.dataset);
 								}
@@ -4175,7 +4780,8 @@ this.BX = this.BX || {};
 			}
 			const itemRect = this.#node.getBoundingClientRect();
 			const bodyRect = body.getBoundingClientRect();
-			if (itemRect.bottom <= bodyRect.top || itemRect.top >= bodyRect.bottom - this.#node.offsetHeight) {
+			const shelfRect = this.#scrollShelf?.getBoundingClientRect();
+			if (itemRect.bottom <= bodyRect.top || itemRect.top >= bodyRect.bottom - this.#node.offsetHeight || shelfRect && (itemRect.right <= shelfRect.left || itemRect.left >= shelfRect.right)) {
 				this.#actionMenu.close();
 				return;
 			}
@@ -4186,16 +4792,27 @@ this.BX = this.BX || {};
 			if (!body) {
 				return;
 			}
+			this.#unbindMenuFollowScroll();
+			this.#scrollBody = body;
 			main_core.Event.bind(body, 'scroll', this.#followScrollHandler, {
 				passive: true
 			});
+			this.#scrollShelf = this.#node?.closest('.vibecode-catalog__shelf-list');
+			if (this.#scrollShelf) {
+				main_core.Event.bind(this.#scrollShelf, 'scroll', this.#followScrollHandler, {
+					passive: true
+				});
+			}
 		}
 		#unbindMenuFollowScroll() {
-			const body = this.#node?.closest('.vibecode-catalog__body');
-			if (!body) {
-				return;
+			if (this.#scrollShelf) {
+				main_core.Event.unbind(this.#scrollShelf, 'scroll', this.#followScrollHandler);
+				this.#scrollShelf = null;
 			}
-			main_core.Event.unbind(body, 'scroll', this.#followScrollHandler);
+			if (this.#scrollBody) {
+				main_core.Event.unbind(this.#scrollBody, 'scroll', this.#followScrollHandler);
+				this.#scrollBody = null;
+			}
 		}
 		#headPopupAdjustHandler = event => {
 			const headContainer = this.#node?.closest('.popup-window');
@@ -4208,10 +4825,16 @@ this.BX = this.BX || {};
 			}
 		};
 		#bindHeadPopupAdjust() {
-			main_core_events.EventEmitter.subscribe('BX.Main.Popup:onBeforeAdjustPosition', this.#headPopupAdjustHandler);
+			if (!this.#headPopupAdjustBound) {
+				main_core_events.EventEmitter.subscribe('BX.Main.Popup:onBeforeAdjustPosition', this.#headPopupAdjustHandler);
+				this.#headPopupAdjustBound = true;
+			}
 		}
 		#unbindHeadPopupAdjust() {
-			main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onBeforeAdjustPosition', this.#headPopupAdjustHandler);
+			if (this.#headPopupAdjustBound) {
+				main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onBeforeAdjustPosition', this.#headPopupAdjustHandler);
+				this.#headPopupAdjustBound = false;
+			}
 		}
 		#renderItemIcon() {
 			const iconNode = this.#item.iconUrl === null ? renderIcon('apps', 45) : main_core.Tag.render`<img class="vibecode-catalog__item-icon-img" src="${this.#item.iconUrl}" alt="" />`;
@@ -4224,313 +4847,614 @@ this.BX = this.BX || {};
 			>${iconNode}</span>
 		`;
 		}
-		#bindLink(node) {
-			const itemNode = node;
-			itemNode.tabIndex = 0;
-			itemNode.setAttribute('role', 'link');
+
+		// the link role and the tab stop follow the item, see #sync()
+		#bindLink(itemNode) {
 			main_core.Event.bind(itemNode, 'click', () => {
-				sendCatalogAnalytics({
-					event: 'open_app',
-					c_section: 'item'
-				});
-				this.#openTarget();
+				if (this.#hasOpenTarget()) {
+					this.#openTarget();
+				}
 			});
 			main_core.Event.bind(itemNode, 'keydown', event => {
-				if (event.key === 'Enter' || event.key === ' ') {
+				if (event.target === itemNode && (event.key === 'Enter' || event.key === ' ') && this.#hasOpenTarget()) {
 					event.preventDefault();
-					sendCatalogAnalytics({
-						event: 'open_app',
-						c_section: 'item'
-					});
 					this.#openTarget();
 				}
 			});
 		}
 	}
 
-	const CatalogState = Object.freeze({
-		Active: 'active',
-		Hidden: 'hidden',
-		All: 'all',
-		New: 'new',
-		Favorite: 'favorite'
-	});
-	const STATE_ORDER = [CatalogState.Active, CatalogState.Hidden, CatalogState.New, CatalogState.Favorite, CatalogState.All];
-	class CatalogPopupStateDropdown {
-		#tab;
-		#state;
-		#onStateSelect;
-		#hasNewApps;
-		#chip;
+	const TITLE_KEYS = {
+		department: 'VIBECODECONNECTOR_CATALOG_SHELF_DEPARTMENT',
+		new: 'VIBECODECONNECTOR_CATALOG_SHELF_NEW',
+		popular: 'VIBECODECONNECTOR_CATALOG_SHELF_POPULAR'
+	};
+	class CatalogPopupShelf {
+		#options;
 		#node = null;
-		#menu = null;
-		#opened = false;
+		#previous = null;
+		#next = null;
+		#observer = null;
+		#frame = null;
+		#state = {
+			loading: false,
+			hasMore: false,
+			failed: false
+		};
 		constructor(options) {
-			this.#tab = options.tab;
-			this.#state = options.initialState ?? CatalogState.Active;
-			this.#onStateSelect = options.onStateSelect;
-			this.#hasNewApps = options.hasNewApps === true;
-			this.#chip = new ui_system_chip.Chip({
-				size: ui_system_chip.ChipSize.Md,
-				design: ui_system_chip.ChipDesign.Outline,
-				rounded: true,
-				compact: true,
-				dropdown: true,
-				text: this.#getChipLabel(),
-				onClick: () => this.#toggleMenu()
-			});
+			this.#options = options;
 		}
 		render() {
 			if (this.#node) {
 				return this.#node;
 			}
-			this.#node = this.#chip.render();
-			main_core.Dom.addClass(this.#node, 'vibecode-catalog__tab');
-			this.#node.dataset.tabId = this.#tab.id;
-			this.#node.setAttribute('role', 'tab');
-			this.#node.setAttribute('aria-selected', 'false');
-			this.#node.setAttribute('data-testid', `vibecode-catalog-tab-${this.#tab.id}`);
+			const title = main_core.Loc.getMessage(TITLE_KEYS[this.#options.key]);
+			const heading = ui_system_typography.Headline.render(title, {
+				tag: 'h4',
+				size: 'xs',
+				className: 'vibecode-catalog__shelf-title'
+			});
+			const list = this.#options.list;
+			main_core.Dom.addClass(list, 'vibecode-catalog__shelf-list');
+			main_core.Dom.attr(list, 'tabindex', '0');
+			main_core.Dom.attr(list, 'aria-label', title);
+			main_core.Dom.attr(list, 'data-testid', `vibecode-catalog-shelf-${this.#options.key}`);
+			this.#previous = this.#createButton(-1);
+			this.#next = this.#createButton(1);
+			this.#node = main_core.Tag.render`
+			<section class="vibecode-catalog__group vibecode-catalog__shelf"
+				data-testid="vibecode-catalog-group-${this.#options.key}">
+				<div class="vibecode-catalog__shelf-header">
+					${heading}
+					<div class="vibecode-catalog__shelf-navigation">
+						${this.#previous.render()}${this.#next.render()}
+					</div>
+				</div>
+				${list}
+				${this.#options.status}
+			</section>
+		`;
+			main_core.Event.bind(list, 'scroll', this.#onScroll, {
+				passive: true
+			});
+			main_core.Event.bind(list, 'keydown', this.#onKeyDown);
+			main_core.Event.bind(list, 'focusin', this.#onFocus);
+			this.#observer = new ResizeObserver(this.#syncControls);
+			this.#observer.observe(list);
+			this.#frame = requestAnimationFrame(() => {
+				this.#frame = null;
+				list.scrollLeft = this.#options.offset;
+				this.#syncControls();
+			});
 			return this.#node;
 		}
-		getChip() {
-			return this.#chip;
+		#createButton(direction) {
+			return new ui_buttons.Button({
+				size: ui_buttons.ButtonSize.EXTRA_SMALL,
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.PLAIN,
+				icon: direction < 0 ? ui_iconSet_api_core.Outline.CHEVRON_LEFT_M : ui_iconSet_api_core.Outline.CHEVRON_RIGHT_M,
+				props: {
+					type: 'button',
+					'aria-label': main_core.Loc.getMessage(direction < 0 ? 'VIBECODECONNECTOR_CATALOG_SHELF_PREVIOUS' : 'VIBECODECONNECTOR_CATALOG_SHELF_NEXT')
+				},
+				dataset: {
+					testid: `vibecode-catalog-shelf-${direction < 0 ? 'previous' : 'next'}`
+				},
+				onclick: () => this.#move(direction)
+			});
 		}
-		getState() {
-			return this.#state;
-		}
-		getAvailableStates() {
-			return STATE_ORDER.filter(state => state === this.#state || state !== CatalogState.New || this.#hasNewApps);
-		}
-		setState(state) {
+		update(state) {
 			this.#state = state;
-			this.#chip.setText(this.#getChipLabel());
+			this.#next?.setWaiting(state.loading);
+			this.#syncControls();
 		}
-		setHasNewApps(hasNewApps) {
-			this.#hasNewApps = hasNewApps === true;
+		getOffset() {
+			return this.#options.list.scrollLeft;
 		}
-		isMenuOpen() {
-			return this.#opened;
+		#move(direction) {
+			const list = this.#options.list;
+			list.scrollLeft += direction * list.clientWidth;
+			this.#onScroll();
 		}
-		closeMenu() {
-			if (this.#opened) {
-				this.#menu?.close();
+		#onScroll = () => {
+			this.#syncControls();
+			const list = this.#options.list;
+			const remaining = list.scrollWidth - list.clientWidth - list.scrollLeft;
+			if (this.#state.hasMore && !this.#state.loading && !this.#state.failed && remaining <= list.clientWidth) {
+				this.#options.onLoadMore();
 			}
-		}
-		focus() {
-			this.#node?.focus();
-		}
+		};
+		#syncControls = () => {
+			const list = this.#options.list;
+			this.#previous?.setDisabled(list.scrollLeft <= 0);
+			this.#next?.setDisabled(list.scrollLeft + list.clientWidth >= list.scrollWidth - 1 && !this.#state.hasMore);
+		};
+		#onKeyDown = event => {
+			if (event.target !== this.#options.list) {
+				return;
+			}
+			if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+				event.preventDefault();
+				event.stopPropagation();
+				if (event.key === 'Home' || event.key === 'End') {
+					this.#options.list.scrollLeft = event.key === 'Home' ? 0 : this.#options.list.scrollWidth;
+					this.#onScroll();
+				} else {
+					this.#move(event.key === 'ArrowLeft' ? -1 : 1);
+				}
+			}
+		};
+		#onFocus = event => {
+			const target = event.target;
+			if (!(target instanceof HTMLElement) || target === this.#options.list) {
+				return;
+			}
+			const card = target.closest('.vibecode-catalog__item') ?? target;
+			const list = this.#options.list;
+			const viewport = list.getBoundingClientRect();
+			const bounds = card.getBoundingClientRect();
+			const scale = viewport.width / list.offsetWidth || 1;
+			if (bounds.left < viewport.left) {
+				list.scrollLeft += (bounds.left - viewport.left) / scale;
+			} else if (bounds.right > viewport.right) {
+				list.scrollLeft += (bounds.right - viewport.right) / scale;
+			}
+			this.#onScroll();
+		};
 		destroy() {
-			this.#menu?.destroy();
-			this.#menu = null;
+			if (this.#frame !== null) {
+				cancelAnimationFrame(this.#frame);
+			}
+			this.#observer?.disconnect();
+			main_core.Event.unbind(this.#options.list, 'scroll', this.#onScroll);
+			main_core.Event.unbind(this.#options.list, 'keydown', this.#onKeyDown);
+			main_core.Event.unbind(this.#options.list, 'focusin', this.#onFocus);
+			main_core.Dom.remove(this.#node);
 			this.#node = null;
-		}
-		#toggleMenu() {
-			if (!this.#node) {
-				return;
-			}
-			if (this.#opened) {
-				this.#menu?.close();
-				return;
-			}
-			const menuItems = this.getAvailableStates().map(state => ({
-				title: this.#getStateTitle(state),
-				isSelected: state === this.#state,
-				onClick: () => this.#select(state)
-			}));
-			if (this.#menu) {
-				this.#menu.updateItems(menuItems);
-			} else {
-				this.#menu = new ui_system_menu.Menu({
-					closeOnItemClick: true,
-					items: menuItems,
-					events: {
-						onShow: () => {
-							this.#opened = true;
-							this.#chip.setDropdownActive(true);
-						},
-						onClose: () => {
-							this.#opened = false;
-							this.#chip.setDropdownActive(false);
-						}
-					}
-				});
-			}
-			this.#menu.show(this.#node);
-		}
-		#select(state) {
-			this.setState(state);
-			this.#onStateSelect(state);
-		}
-		#getStateTitle(state) {
-			if (state === CatalogState.Hidden) {
-				return main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_STATE_HIDDEN');
-			}
-			if (state === CatalogState.All) {
-				return main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_STATE_ALL');
-			}
-			if (state === CatalogState.New) {
-				return main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_STATE_NEW');
-			}
-			if (state === CatalogState.Favorite) {
-				return main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_STATE_FAVORITE');
-			}
-			return main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_STATE_ACTIVE');
-		}
-		#getChipLabel() {
-			if (this.#state === CatalogState.Hidden) {
-				return main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_VIBECODE_HIDDEN');
-			}
-			if (this.#state === CatalogState.All) {
-				return main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_VIBECODE_ALL');
-			}
-			if (this.#state === CatalogState.New) {
-				return main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_VIBECODE_NEW');
-			}
-			if (this.#state === CatalogState.Favorite) {
-				return main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_VIBECODE_FAVORITE');
-			}
-			return main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_VIBECODE');
 		}
 	}
 
+	class CatalogPopupShelfItem {
+		#item;
+		constructor(item, tab, callbacks) {
+			this.#item = new CatalogPopupItem(item, tab, callbacks);
+		}
+		render() {
+			const node = this.#item.render();
+			main_core.Dom.addClass(node, 'vibecode-catalog__shelf-item');
+			return node;
+		}
+		update() {
+			this.#item.update();
+		}
+		destroy() {
+			this.#item.destroy();
+		}
+	}
+
+	/**
+	 * Draws the selections of the catalog. Membership and order come with renderDiscovery(); the
+	 * fields of an item come from its record, and updateItems() redraws its cards in place.
+	 */
 	class CatalogPopupList {
+		#cardObserver = new vibecodeconnector_catalogAnalytics.CatalogCardObserver();
 		#onScroll;
 		#onChatOpen;
-		#onReloadRequested;
 		#initialSkeletonTiles;
 		#paginationSkeletonTiles;
 		#skeleton = new CatalogSkeleton();
-		#myEmptyState = new CatalogPopupMyListEmptyState();
-		#companyEmptyState = new CatalogPopupCompanyListEmptyState();
 		#bodyNode = null;
-		#listNode = null;
-		#lastState = null;
+		#discoveryOptions;
+		#groupsNode = null;
+		#groups = new Map();
+		#discoveryStatusNode = null;
+		#discoveryStatusKey = '';
+		#overviewErrorNode = null;
+		#scrollRevision = null;
+		#shelfOffsets = new WeakMap();
+		// the card that had the focus last and its part that had it, the card itself when testId is null
+		#focusAnchor = null;
 		constructor(options) {
 			this.#onScroll = options.onScroll;
 			this.#onChatOpen = options.onChatOpen ?? null;
-			this.#onReloadRequested = options.onReloadRequested ?? null;
 			this.#initialSkeletonTiles = options.initialSkeletonTiles;
 			this.#paginationSkeletonTiles = options.paginationSkeletonTiles;
+			this.#discoveryOptions = options;
 		}
 		render() {
 			if (this.#bodyNode) {
 				return this.#bodyNode;
 			}
-			this.#listNode = main_core.Tag.render`<ul class="vibecode-catalog__list"></ul>`;
 			this.#bodyNode = main_core.Tag.render`<div class="vibecode-catalog__body" tabindex="-1"></div>`;
-			main_core.Dom.append(this.#listNode, this.#bodyNode);
 			main_core.Event.bind(this.#bodyNode, 'scroll', this.#onScroll);
+			main_core.Event.bind(this.#bodyNode, 'focusin', this.#onFocusIn);
 			return this.#bodyNode;
 		}
-		renderItems(state) {
-			if (!this.#bodyNode || !this.#listNode) {
+		renderDiscovery(state) {
+			if (!this.#bodyNode) {
 				return;
 			}
-			this.#lastState = state;
-			const ctrl = state.controllers.get(state.activeTabId);
-			if (!ctrl) {
-				return;
+			this.#cardObserver.reset();
+			const focused = this.#getFocusedNode();
+			const focusPlace = this.#findFocusPlace();
+			const resetScroll = this.#scrollRevision !== state.scrollRevision;
+			const scrollTop = resetScroll ? 0 : this.#bodyNode.scrollTop;
+			this.#scrollRevision = state.scrollRevision;
+			this.#groupsNode ??= main_core.Tag.render`<div class="vibecode-catalog__groups"></div>`;
+			if (this.#groupsNode.parentNode !== this.#bodyNode) {
+				main_core.Dom.clean(this.#bodyNode);
+				main_core.Dom.append(this.#groupsNode, this.#bodyNode);
 			}
-			const items = ctrl.getItems();
-			const isLoading = ctrl.isLoading();
-
-			// a failed first load leaves nothing to render: without this the list would be an
-			// empty box with no way back
-			if (items.length === 0 && !isLoading && ctrl.hasFailed()) {
-				this.#showLoadErrorState();
-				return;
+			main_core.Dom.addClass(this.#bodyNode, 'vibecode-catalog__body--discovery');
+			this.#removeInactiveGroups(state.groups);
+			const nodes = [];
+			for (const group of state.groups) {
+				const rendered = this.#renderGroup(group, state.query.length > 0);
+				const isEmpty = group.loaded && !group.loading && !group.error && group.items.length === 0;
+				if (!isEmpty) {
+					nodes.push(rendered.node);
+				}
 			}
-			const shouldShowContentEmptyState = items.length === 0 && ctrl.isLoaded() && !isLoading && !ctrl.hasQuery() && this.#hasContentEmptyState(state.activeTabId);
-			if (shouldShowContentEmptyState) {
-				this.#showContentEmptyState(state.activeTabId, ctrl.getState());
-				return;
+			const statusKey = this.#getDiscoveryStatusKey(state);
+			if (statusKey !== this.#discoveryStatusKey) {
+				this.#discoveryStatusKey = statusKey;
+				this.#discoveryStatusNode = statusKey ? this.#renderDiscoveryStatus(statusKey) : null;
 			}
-			const listNode = this.#showList();
-			main_core.Dom.attr(listNode, 'aria-busy', isLoading ? 'true' : null);
-			if (items.length === 0 && isLoading) {
-				this.#skeleton.appendItems(listNode, this.#initialSkeletonTiles);
-				return;
+			if (this.#discoveryStatusNode) {
+				nodes.push(this.#discoveryStatusNode);
 			}
-			const tab = ctrl.getConfig();
-			const slicesShowingHiddenItems = [CatalogState.All, CatalogState.Favorite];
-			const showHiddenBadge = slicesShowingHiddenItems.includes(ctrl.getState());
-			for (const item of items) {
-				const reRender = () => {
-					ctrl.resortForPin(item.id);
-					if (this.#lastState) {
-						this.renderItems(this.#lastState);
-					}
-				};
-				const reRenderAfterFavorite = committed => {
-					if (!committed) {
-						if (this.#lastState) {
-							this.renderItems(this.#lastState);
-						}
-						return;
-					}
-					if (ctrl.getState() !== CatalogState.Favorite) {
-						return;
-					}
-					if (this.#lastState) {
-						this.renderItems(this.#lastState);
-					}
-					const isCoveredLocally = ctrl.hasItem(item.id) && !ctrl.hasMorePages();
-					if (isCoveredLocally) {
-						return;
-					}
-					void ctrl.refresh().then(refreshed => {
-						if (!refreshed) {
-							console.error('[vibecodeconnector.catalog] favorite list re-read failed; showing locally updated list');
-						}
-						if (this.#lastState) {
-							this.renderItems(this.#lastState);
-						}
-					});
-				};
-				const reRenderAfterRename = () => {
-					if (!ctrl.hasQuery()) {
-						if (this.#lastState) {
-							this.renderItems(this.#lastState);
-						}
-						return;
-					}
-					void ctrl.refresh().then(refreshed => {
-						if (!refreshed) {
-							console.error('[vibecodeconnector.catalog] rename list re-read failed; showing locally updated item');
-						}
-						if (this.#lastState) {
-							this.renderItems(this.#lastState);
-						}
-					});
-				};
-				const favoriteRequests = {
-					get: () => ctrl.getPendingFavorite(item.id),
-					track: (request, desired) => ctrl.trackPendingFavorite(item.id, request, desired),
-					settle: value => ctrl.settlePendingFavorite(item.id, value)
-				};
-				const popupItem = new CatalogPopupItem(item, tab, {
-					onPinToggled: reRender,
-					onFavoriteToggled: reRenderAfterFavorite,
-					favoriteRequests,
-					onHiddenToggled: reRender,
-					onHiddenCommitted: () => this.#onReloadRequested?.(),
-					onRenamed: reRenderAfterRename,
-					onChatOpen: () => this.#onChatOpen?.(),
-					onOpened: itemId => ctrl.markOpened(itemId),
-					showHiddenBadge
+			if (state.overviewError) {
+				this.#overviewErrorNode ??= this.#renderGroupError(() => {
+					this.#discoveryOptions.onOverviewRetryRequested?.();
 				});
-				main_core.Dom.append(popupItem.render(), listNode);
+				nodes.push(this.#overviewErrorNode);
+			} else {
+				this.#overviewErrorNode = null;
 			}
-			if (isLoading) {
-				this.#skeleton.appendItems(listNode, this.#paginationSkeletonTiles);
+			this.#syncChildren(this.#groupsNode, nodes);
+			this.#bodyNode.scrollTop = scrollTop;
+			this.#restoreFocus(focused, focusPlace);
+		}
+		#getFocusedNode() {
+			const focused = document.activeElement;
+			return focused !== this.#bodyNode && this.#bodyNode?.contains(focused) ? focused : null;
+		}
+		#onFocusIn = event => {
+			const target = event.target;
+			this.#focusAnchor = null;
+			for (const group of this.#groups.values()) {
+				for (const entry of group.items.values()) {
+					if (entry.node.contains(target)) {
+						const testId = target === entry.node ? null : target.dataset?.testid ?? null;
+						this.#focusAnchor = {
+							node: entry.node,
+							testId
+						};
+						return;
+					}
+				}
+			}
+		};
+		#findFocusPlace() {
+			if (!this.#focusAnchor) {
+				return null;
+			}
+			for (const [groupKey, group] of this.#groups) {
+				const index = [...group.list.children].indexOf(this.#focusAnchor.node);
+				if (index >= 0) {
+					return {
+						...this.#focusAnchor,
+						groupKey,
+						index
+					};
+				}
+			}
+			return null;
+		}
+
+		/**
+		 * Keeps the focus in the catalog when a render moves or removes what held it.
+		 * - A card that stays keeps it: moving a card to its new place in the order detaches it for
+		 *   a moment, which drops the focus held inside it, so the same control gets it back.
+		 * - A card that left the list, the one with the focus or the one whose menu ran the action,
+		 *   hands it to the same part of the next card, of the previous one if it was the last.
+		 * - With no card to take it the focus leaves the list through onFocusLost().
+		 * - The focus already outside the list stays where it is.
+		 */
+		#restoreFocus(focused, place) {
+			if (focused?.isConnected) {
+				if (document.activeElement !== focused) {
+					focused.focus({
+						preventScroll: true
+					});
+				}
 				return;
 			}
-			if (items.length === 0 && ctrl.isLoaded()) {
-				main_core.Dom.append(this.#renderEmptyState(), listNode);
+			if (!focused && !place || place?.node.isConnected) {
+				return;
+			}
+			if (place && this.#focusAnchor?.node === place.node) {
+				this.#focusAnchor = null;
+			}
+			const active = document.activeElement;
+			if (active && active !== document.body && active.isConnected) {
+				return;
+			}
+			const target = place ? this.#findNeighborTarget(place) : null;
+			if (target) {
+				target.focus();
+			} else if (this.#discoveryOptions.onFocusLost) {
+				this.#discoveryOptions.onFocusLost();
+			} else {
+				this.#bodyNode?.focus({
+					preventScroll: true
+				});
 			}
 		}
-		containsFocus() {
-			return this.#bodyNode !== null && this.#bodyNode.contains(document.activeElement);
+		#findNeighborTarget(place) {
+			const group = this.#groups.get(place.groupKey);
+			const siblings = group?.node.isConnected ? [...group.list.children] : [];
+			const neighbor = siblings[place.index] ?? siblings[place.index - 1] ?? null;
+			if (!neighbor) {
+				return null;
+			}
+			const same = place.testId === null ? neighbor : neighbor.querySelector(`[data-testid="${CSS.escape(place.testId)}"]`);
+			return [same, neighbor, neighbor.querySelector('button')].find(node => node instanceof HTMLElement && node.tabIndex >= 0 && !node.disabled) ?? null;
+		}
+
+		/**
+		 * The records of these items changed: every card showing one of them is redrawn in place.
+		 */
+		updateItems(itemIds) {
+			const changed = new Set(itemIds);
+			for (const group of this.#groups.values()) {
+				for (const [itemId, entry] of group.items) {
+					if (changed.has(itemId)) {
+						entry.component.update();
+					}
+				}
+			}
+		}
+		#removeInactiveGroups(groups) {
+			const activeKeys = new Set(groups.map(group => group.key));
+			for (const [key, rendered] of this.#groups) {
+				if (!activeKeys.has(key)) {
+					this.#destroyGroup(rendered);
+					this.#groups.delete(key);
+				}
+			}
+		}
+		resetScroll() {
+			if (this.#bodyNode) {
+				this.#bodyNode.scrollTop = 0;
+			}
+		}
+		#renderGroup(group, isSearch) {
+			let rendered = this.#groups.get(group.key);
+			if (rendered && rendered.controller !== group.controller) {
+				this.#destroyGroup(rendered);
+				rendered = null;
+			}
+			if (!rendered) {
+				const list = main_core.Tag.render`<ul class="vibecode-catalog__list vibecode-catalog__list--group"></ul>`;
+				const status = main_core.Tag.render`<div class="vibecode-catalog__group-status"></div>`;
+				const titleKey = group.key === 'search_archive' ? 'VIBECODECONNECTOR_CATALOG_SEARCH_GROUP_ARCHIVE' : 'VIBECODECONNECTOR_CATALOG_SEARCH_GROUP_APPS';
+				const title = isSearch ? ui_system_typography.Headline.render(main_core.Loc.getMessage(titleKey), {
+					tag: 'h4',
+					size: 'xs',
+					className: 'vibecode-catalog__group-title'
+				}) : '';
+				const shelf = this.#createShelf(group, list, status);
+				const node = shelf ? shelf.render() : main_core.Tag.render`
+				<section class="vibecode-catalog__group" data-testid="vibecode-catalog-group-${group.key}">
+					${title}
+					${list}
+					${status}
+				</section>
+			`;
+				rendered = {
+					controller: group.controller,
+					shelf,
+					node,
+					list,
+					status,
+					statusKey: '',
+					items: new Map()
+				};
+				this.#groups.set(group.key, rendered);
+			}
+			const itemIds = new Set(group.items.map(item => item.id));
+			for (const [id, entry] of rendered.items) {
+				if (!itemIds.has(id)) {
+					entry.component.destroy?.();
+					main_core.Dom.remove(entry.node);
+					rendered.items.delete(id);
+				}
+			}
+			const nodes = group.items.map(item => this.#renderGroupItem(item, group, rendered));
+			this.#syncChildren(rendered.list, nodes);
+			main_core.Dom.attr(rendered.node, 'aria-busy', group.loading ? 'true' : 'false');
+			rendered.statusKey = this.#renderGroupStatus(group, rendered);
+			rendered.shelf?.update({
+				loading: group.loading,
+				hasMore: group.nextCursor !== null,
+				failed: Boolean(group.error)
+			});
+			return rendered;
+		}
+		#createShelf(group, list, status) {
+			if (!['department', 'new', 'popular'].includes(group.key)) {
+				return null;
+			}
+			return new CatalogPopupShelf({
+				key: group.key,
+				list,
+				status,
+				offset: this.#shelfOffsets.get(group.controller) ?? 0,
+				onLoadMore: () => this.#discoveryOptions.onShelfLoadMore?.(group.key)
+			});
+		}
+		#renderGroupItem(item, group, rendered) {
+			let entry = rendered.items.get(item.id);
+			// another record under the same id belongs to another session of the store
+			if (entry && entry.item !== item) {
+				entry.component.destroy?.();
+				entry = null;
+			}
+			if (!entry) {
+				const component = this.#createDiscoveryItem(item, group);
+				entry = {
+					item,
+					component,
+					node: component.render()
+				};
+				rendered.items.set(item.id, entry);
+			}
+			this.#cardObserver.observe(entry.node, item.id, vibecodeconnector_catalogAnalytics.catalogSource(group.key));
+			return entry.node;
+		}
+		#renderGroupStatus(group, rendered) {
+			const statusKey = `${group.loading}:${group.items.length === 0}:${Boolean(group.error)}`;
+			if (statusKey !== rendered.statusKey) {
+				main_core.Dom.clean(rendered.status);
+				if (group.loading && (!rendered.shelf || group.items.length === 0)) {
+					main_core.Dom.append(this.#renderLoading(group.items.length === 0), rendered.status);
+				}
+				if (group.error) {
+					main_core.Dom.append(this.#renderGroupError(() => {
+						this.#discoveryOptions.onRetryRequested?.(group.key);
+					}), rendered.status);
+				}
+			}
+			return statusKey;
+		}
+		#createDiscoveryItem(item, group) {
+			const ItemComponent = ['department', 'new', 'popular'].includes(group.key) ? CatalogPopupShelfItem : CatalogPopupItem;
+			return new ItemComponent(item, group.actionContext.tab, {
+				onReaction: selected => this.#discoveryOptions.onReaction?.(item.id, selected),
+				onFavoriteToggle: selected => this.#discoveryOptions.onFavoriteToggle?.(item.id, selected),
+				analyticsSource: vibecodeconnector_catalogAnalytics.catalogSource(group.key),
+				onPinToggle: pinned => this.#discoveryOptions.onPinToggle?.(item.id, pinned),
+				onItemChanged: fields => this.#discoveryOptions.onItemChanged?.(item.id, fields),
+				onItemActionPending: action => this.#discoveryOptions.onItemActionPending?.(action),
+				onItemActionCommitted: action => this.#discoveryOptions.onItemActionCommitted?.(action),
+				onItemActionError: (action, error) => this.#discoveryOptions.onItemActionError?.(action, error),
+				onRenamed: () => this.#discoveryOptions.onItemRenamed?.(item),
+				onDeleted: () => this.#discoveryOptions.onItemDeleted?.(item),
+				onReloadRequested: () => this.#discoveryOptions.onReloadRequested?.(),
+				onChatOpen: () => this.#onChatOpen?.(),
+				showHiddenBadge: group.actionContext.archive,
+				showNewBadge: group.key !== 'new'
+			});
+		}
+		#getDiscoveryStatusKey(state) {
+			const isWaitingForOverview = state.overviewLoading && state.groups.every(group => !group.loaded && !group.loading && !group.error && group.items.length === 0);
+			if (isWaitingForOverview) {
+				return 'loading';
+			}
+			if (state.groups.length === 0) {
+				return '';
+			}
+			const isEmpty = state.groups.every(group => group.loaded && !group.loading && !group.error && group.items.length === 0);
+			if (!isEmpty) {
+				return '';
+			}
+			return state.query.length > 0 ? 'search-empty' : state.selectedKey;
+		}
+		#renderDiscoveryStatus(key) {
+			if (key === 'loading') {
+				return this.#renderLoading(true);
+			}
+			const messageIds = {
+				'search-empty': 'VIBECODECONNECTOR_CATALOG_SEARCH_EMPTY_TITLE',
+				archive: 'VIBECODECONNECTOR_CATALOG_HIDDEN_EMPTY',
+				favorite: 'VIBECODECONNECTOR_CATALOG_FAVORITE_EMPTY'
+			};
+			const title = ui_system_typography.Headline.render(main_core.Loc.getMessage(messageIds[key] ?? 'VIBECODECONNECTOR_CATALOG_TAB_EMPTY'), {
+				tag: 'h4',
+				size: 'xs',
+				className: 'vibecode-catalog__group-title'
+			});
+			const resetButton = key === 'search-empty' ? new ui_buttons.Button({
+				size: ui_buttons.ButtonSize.MEDIUM,
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.PLAIN,
+				text: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_SEARCH_RESET'),
+				dataset: {
+					testid: 'vibecode-catalog-search-reset'
+				},
+				props: {
+					type: 'button'
+				},
+				onclick: () => this.#discoveryOptions.onSearchReset?.()
+			}).render() : '';
+			return main_core.Tag.render`
+			<div class="vibecode-catalog__discovery-empty" data-testid="vibecode-catalog-${key}">
+				${title}
+				${resetButton}
+			</div>
+		`;
+		}
+		#renderLoading(initial) {
+			const list = main_core.Tag.render`
+			<ul class="vibecode-catalog__list vibecode-catalog__list--group" aria-busy="true"></ul>
+		`;
+			this.#skeleton.appendItems(list, initial ? this.#initialSkeletonTiles : this.#paginationSkeletonTiles);
+			return list;
+		}
+		#renderGroupError(onRetry) {
+			const text = ui_system_typography.Text.render(main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_LIST_LOAD_ERROR'), {
+				tag: 'p',
+				size: 'sm',
+				className: 'vibecode-catalog__group-error-text'
+			});
+			const retry = new ui_buttons.Button({
+				size: ui_buttons.ButtonSize.MEDIUM,
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.PLAIN,
+				text: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_LIST_LOAD_RETRY'),
+				dataset: {
+					testid: 'vibecode-catalog-group-retry'
+				},
+				props: {
+					type: 'button'
+				},
+				onclick: () => {
+					this.#bodyNode?.focus({
+						preventScroll: true
+					});
+					onRetry();
+				}
+			});
+			return main_core.Tag.render`<div class="vibecode-catalog__group-error" role="alert">${text}${retry.render()}</div>`;
+		}
+		#syncChildren(parent, nodes) {
+			const desired = new Set(nodes);
+			const children = [...parent.children];
+			for (const node of children) {
+				if (!desired.has(node)) {
+					main_core.Dom.remove(node);
+				}
+			}
+			nodes.forEach((node, index) => {
+				const current = parent.children[index];
+				if (current && current !== node) {
+					main_core.Dom.insertBefore(node, current);
+				} else if (!current) {
+					main_core.Dom.append(node, parent);
+				}
+			});
+		}
+		#destroyGroup(group) {
+			if (group.shelf) {
+				this.#shelfOffsets.set(group.controller, group.shelf.getOffset());
+				group.shelf.destroy();
+			}
+			for (const entry of group.items.values()) {
+				entry.component.destroy?.();
+			}
+			main_core.Dom.remove(group.node);
 		}
 		isScrollThresholdReached(thresholdPx) {
 			if (!this.#bodyNode) {
@@ -4539,141 +5463,43 @@ this.BX = this.BX || {};
 			const distance = this.#bodyNode.scrollHeight - this.#bodyNode.scrollTop - this.#bodyNode.clientHeight;
 			return distance <= thresholdPx;
 		}
+
+		/**
+		 * Marks the descriptions their max height cuts off: they fade out under the "more" button.
+		 */
 		updateSubtitleClamps() {
-			if (!this.#listNode || !this.#listNode.isConnected) {
+			if (!this.#bodyNode || !this.#bodyNode.isConnected) {
 				return;
 			}
-			const subtitles = this.#listNode.querySelectorAll('.vibecode-catalog__item-subtitle');
-			for (const subtitle of subtitles) {
-				if (!(subtitle instanceof HTMLElement)) {
-					continue;
+			const descriptions = this.#bodyNode.querySelectorAll('.vibecode-catalog__item-description:not(.vibecode-catalog__item-description--expanded)');
+			const toggles = [];
+			for (const description of descriptions) {
+				const subtitle = description.querySelector('.vibecode-catalog__item-subtitle');
+				if (subtitle) {
+					toggles.push([description, subtitle.scrollHeight > subtitle.clientHeight + 1]);
 				}
-				const lineHeight = Number.parseFloat(window.getComputedStyle(subtitle).lineHeight);
-				const availableHeight = subtitle.getBoundingClientRect().height;
-				const lines = lineHeight > 0 ? Math.max(1, Math.floor((availableHeight + 1) / lineHeight)) : 1;
-				main_core.Dom.style(subtitle, '-webkit-line-clamp', String(lines));
-				main_core.Dom.style(subtitle, 'line-clamp', String(lines));
+			}
+			for (const [description, isClamped] of toggles) {
+				main_core.Dom.toggleClass(description, 'vibecode-catalog__item-description--clamped', isClamped);
 			}
 		}
 		destroy() {
-			this.#toggleContentEmptyState(false);
+			this.#cardObserver.destroy();
+			if (this.#bodyNode) {
+				main_core.Event.unbind(this.#bodyNode, 'scroll', this.#onScroll);
+				main_core.Event.unbind(this.#bodyNode, 'focusin', this.#onFocusIn);
+			}
+			this.#focusAnchor = null;
+			for (const group of this.#groups.values()) {
+				this.#destroyGroup(group);
+			}
+			this.#groups.clear();
+			this.#groupsNode = null;
+			this.#discoveryStatusNode = null;
+			this.#discoveryStatusKey = '';
+			this.#overviewErrorNode = null;
+			this.#scrollRevision = null;
 			this.#bodyNode = null;
-			this.#listNode = null;
-			this.#lastState = null;
-		}
-		#showList() {
-			const listNode = this.#listNode;
-			const bodyNode = this.#bodyNode;
-			if (!listNode || !bodyNode) {
-				throw new Error('CatalogPopupList is not rendered');
-			}
-			main_core.Dom.removeClass(bodyNode, 'vibecode-catalog__body--static');
-			this.#toggleContentEmptyState(false);
-			if (!listNode.isConnected) {
-				main_core.Dom.clean(bodyNode);
-				main_core.Dom.append(listNode, bodyNode);
-			}
-			main_core.Dom.clean(listNode);
-			return listNode;
-		}
-		#showContentEmptyState(activeTabId, catalogState) {
-			if (!this.#bodyNode) {
-				return;
-			}
-			main_core.Dom.clean(this.#bodyNode);
-			main_core.Dom.addClass(this.#bodyNode, 'vibecode-catalog__body--static');
-			if (catalogState === CatalogState.Hidden) {
-				main_core.Dom.append(this.#renderHiddenEmptyState(), this.#bodyNode);
-			} else if (catalogState === CatalogState.Favorite) {
-				main_core.Dom.append(this.#renderFavoriteEmptyState(), this.#bodyNode);
-			} else {
-				const emptyState = activeTabId === 'company' ? this.#companyEmptyState : this.#myEmptyState;
-				main_core.Dom.append(emptyState.render(), this.#bodyNode);
-			}
-			this.#toggleContentEmptyState(true);
-		}
-		#showLoadErrorState() {
-			if (!this.#bodyNode) {
-				return;
-			}
-			main_core.Dom.clean(this.#bodyNode);
-			main_core.Dom.addClass(this.#bodyNode, 'vibecode-catalog__body--static');
-			main_core.Dom.append(this.#renderLoadErrorState(), this.#bodyNode);
-			this.#toggleContentEmptyState(true);
-		}
-		#renderLoadErrorState() {
-			const retryButton = new ui_buttons.Button({
-				className: 'vibecode-catalog__popup-empty-state-button',
-				size: ui_buttons.ButtonSize.MEDIUM,
-				useAirDesign: true,
-				style: ui_buttons.AirButtonStyle.FILLED,
-				text: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_LIST_LOAD_RETRY'),
-				dataset: {
-					testid: 'vibecode-catalog-load-error-retry'
-				},
-				props: {
-					type: 'button'
-				},
-				onclick: (button, event) => {
-					event.preventDefault();
-
-					// the button is about to be disabled and then dropped with the whole
-					// state: without this the focus would land on the document body
-					this.#bodyNode?.focus();
-					button.setDisabled(true);
-					this.#onReloadRequested?.();
-				}
-			});
-			return main_core.Tag.render`
-			<div class="vibecode-catalog__content-empty-state" role="alert" data-testid="vibecode-catalog-load-error">
-				<div class="vibecode-catalog__popup-empty-state vibecode-catalog__popup-empty-state--content">
-					<p class="vibecode-catalog__popup-empty-state-description ui-text --sm">
-						${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_LIST_LOAD_ERROR')}
-					</p>
-					${retryButton.render()}
-				</div>
-			</div>
-		`;
-		}
-		#renderHiddenEmptyState() {
-			return main_core.Tag.render`
-			<div class="vibecode-catalog__content-empty-state" data-testid="vibecode-catalog-hidden-empty">
-				<p class="vibecode-catalog__hidden-empty-state ui-text --sm">
-					${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_HIDDEN_EMPTY')}
-				</p>
-			</div>
-		`;
-		}
-		#renderFavoriteEmptyState() {
-			return main_core.Tag.render`
-			<div class="vibecode-catalog__content-empty-state" data-testid="vibecode-catalog-favorite-empty">
-				<p class="vibecode-catalog__hidden-empty-state ui-text --sm">
-					${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_FAVORITE_EMPTY')}
-				</p>
-			</div>
-		`;
-		}
-		#toggleContentEmptyState(isShown) {
-			const contentNode = this.#bodyNode?.closest('.vibecode-catalog__content');
-			if (!(contentNode instanceof HTMLElement)) {
-				return;
-			}
-			const method = isShown ? main_core.Dom.addClass : main_core.Dom.removeClass;
-			method(contentNode, 'vibecode-catalog__content--empty');
-		}
-		#hasContentEmptyState(tabId) {
-			return [MY_TAB_ID, 'company'].includes(tabId);
-		}
-		#renderEmptyState() {
-			return main_core.Tag.render`
-			<li class="vibecode-catalog__item vibecode-catalog__item--empty">
-				<div class="vibecode-catalog__item-content">
-					<p class="vibecode-catalog__item-subtitle">
-						${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_EMPTY')}
-					</p>
-				</div>
-			</li>
-		`;
 		}
 	}
 
@@ -4696,8 +5522,11 @@ this.BX = this.BX || {};
 		focus() {
 			this.#input.focus();
 		}
-		getQuery() {
-			return this.#input.getValue().trim();
+		getRawQuery() {
+			return this.#input.getValue();
+		}
+		clear() {
+			this.#input.setValue('');
 		}
 		destroy() {
 			this.#input.destroy();
@@ -4711,43 +5540,53 @@ this.BX = this.BX || {};
 			rounded: true,
 			compact: true,
 			text: tab.title,
-			icon: main_core.Type.isStringFilled(tab.icon) ? getIconName(tab.icon) : null,
 			onClick
 		});
 		const node = chip.render();
 		main_core.Dom.addClass(node, 'vibecode-catalog__tab');
 		node.dataset.tabId = tab.id;
-		if (main_core.Type.isStringFilled(tab.navigateUrl)) {
-			node.setAttribute('role', 'link');
-		} else {
-			node.setAttribute('role', 'tab');
-			node.setAttribute('aria-selected', 'false');
-		}
+		node.setAttribute('role', 'tab');
+		node.setAttribute('aria-selected', 'false');
 		node.setAttribute('data-testid', `vibecode-catalog-tab-${tab.id}`);
-		if (main_core.Type.isNumber(tab.counter) && tab.counter > 0) {
-			main_core.Dom.append(renderTabCounter(tab.counter), node);
-		}
+		let counterNode = null;
+		let counterValue = null;
+		const setCounter = value => {
+			// the tab counts new items only, so an empty tab shows no zero
+			const nextValue = main_core.Type.isNumber(value) && Number.isFinite(value) && value >= 1 ? Math.trunc(value) : null;
+			if (counterValue === nextValue) {
+				return;
+			}
+			main_core.Dom.remove(counterNode);
+			counterValue = nextValue;
+			counterNode = main_core.Type.isNumber(nextValue) ? renderTabCounter(nextValue) : null;
+			if (counterNode) {
+				main_core.Dom.append(counterNode, node);
+			}
+		};
+		setCounter(tab.counter);
 		return {
 			chip,
-			node
+			node,
+			setCounter
 		};
 	}
 
 	class CatalogPopupTabsNav {
 		#tabs;
-		#hasNewApps;
-		#initialState;
 		#onTabSelect;
-		#onStateSelect;
 		#tabChips = new Map();
-		#stateDropdown = null;
+		#tabCounters = new Map();
+		#selectedKey;
+		#searching = false;
+		#counts;
+		#showCounters;
 		#navNode = null;
 		constructor(options) {
 			this.#tabs = options.tabs;
-			this.#hasNewApps = main_core.Type.isNumber(options.newAppsCount) && options.newAppsCount > 0;
-			this.#initialState = options.initialState ?? null;
 			this.#onTabSelect = options.onTabSelect;
-			this.#onStateSelect = options.onStateSelect ?? null;
+			this.#selectedKey = options.selectedKey ?? null;
+			this.#counts = options.counts;
+			this.#showCounters = options.showCounters !== false;
 		}
 		render() {
 			if (this.#navNode) {
@@ -4756,7 +5595,7 @@ this.BX = this.BX || {};
 			this.#tabChips.clear();
 			this.#navNode = main_core.Tag.render`
 			<nav
-				class="vibecode-catalog__tabs"
+				class="vibecode-catalog__tabs vibecode-catalog__tabs--discovery"
 				role="tablist"
 				aria-label="${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_TABS_LABEL')}"
 			></nav>
@@ -4764,66 +5603,83 @@ this.BX = this.BX || {};
 			for (const tab of this.#tabs) {
 				main_core.Dom.append(this.#renderChip(tab), this.#navNode);
 			}
+			main_core.Event.bind(this.#navNode, 'keydown', this.#handleKeyDown);
+			this.setActiveTab(this.#selectedKey);
 			return this.#navNode;
 		}
 		setActiveTab(tabId) {
+			this.#selectedKey = tabId;
+			const focusableTabId = this.#tabChips.has(tabId) ? tabId : this.#tabChips.keys().next().value;
 			for (const [candidateTabId, chip] of this.#tabChips) {
 				const node = chip.getWrapper();
 				if (!node) {
 					continue;
 				}
-				if (node.getAttribute('role') !== 'tab') {
-					continue;
-				}
-				const isActive = candidateTabId === tabId;
+				const isActive = candidateTabId === tabId && !this.#searching;
 				chip.setDesign(isActive ? ui_system_chip.ChipDesign.OutlineAccent2 : ui_system_chip.ChipDesign.Outline);
 				node.setAttribute('aria-selected', isActive ? 'true' : 'false');
+				node.tabIndex = candidateTabId === focusableTabId ? 0 : -1;
 			}
 		}
-		setNewAppsCount(value) {
-			this.#hasNewApps = main_core.Type.isNumber(value) && value > 0;
-			this.#stateDropdown?.setHasNewApps(this.#hasNewApps);
+
+		/**
+		 * Focuses the chip that keeps the tab stop of the list; false when there is none.
+		 */
+		focusActiveTab() {
+			const node = [...this.#tabChips.values()].map(chip => chip.getWrapper()).find(wrapper => wrapper?.isConnected && wrapper.tabIndex === 0);
+			node?.focus();
+			return Boolean(node);
 		}
-		setState(state) {
-			this.#stateDropdown?.setState(state);
-		}
-		isStateMenuOpen() {
-			return this.#stateDropdown?.isMenuOpen() === true;
-		}
-		closeStateMenu() {
-			this.#stateDropdown?.closeMenu();
-		}
-		focusStateChip() {
-			this.#stateDropdown?.focus();
+		update(state) {
+			this.#counts = state.counts;
+			this.#searching = state.searching === true;
+			for (const [key, setCounter] of this.#tabCounters) {
+				setCounter(state.counts[key]);
+			}
+			this.setActiveTab(state.selectedKey);
 		}
 		destroy() {
-			this.#stateDropdown?.destroy();
-			this.#stateDropdown = null;
+			if (this.#navNode) {
+				main_core.Event.unbind(this.#navNode, 'keydown', this.#handleKeyDown);
+			}
+			for (const chip of this.#tabChips.values()) {
+				chip.destroy();
+			}
 			this.#tabChips.clear();
+			this.#tabCounters.clear();
 			this.#navNode = null;
 		}
 		#renderChip(tab) {
-			if (tab.id === MY_TAB_ID && this.#onStateSelect !== null) {
-				return this.#renderStateChip(tab);
-			}
 			const {
 				chip,
-				node
+				node,
+				setCounter
 			} = createPopupTabChip(tab, () => this.#onTabSelect(tab.id));
 			this.#tabChips.set(tab.id, chip);
+			if (this.#showCounters) {
+				this.#tabCounters.set(tab.id, setCounter);
+				setCounter(this.#counts[tab.id]);
+			}
 			return node;
 		}
-		#renderStateChip(tab) {
-			const dropdown = new CatalogPopupStateDropdown({
-				tab,
-				initialState: this.#initialState,
-				hasNewApps: this.#hasNewApps,
-				onStateSelect: state => this.#onStateSelect?.(state)
-			});
-			this.#stateDropdown = dropdown;
-			this.#tabChips.set(tab.id, dropdown.getChip());
-			return dropdown.render();
-		}
+		#handleKeyDown = event => {
+			if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+				return;
+			}
+			const nodes = [...this.#tabChips.values()].map(chip => chip.getWrapper()).filter(Boolean);
+			const index = nodes.findIndex(node => node.contains(event.target));
+			if (index < 0) {
+				return;
+			}
+			event.preventDefault();
+			let nextIndex = event.key === 'ArrowLeft' ? index - 1 : index + 1;
+			if (event.key === 'Home' || event.key === 'End') {
+				nextIndex = event.key === 'Home' ? 0 : nodes.length - 1;
+			}
+			const nextNode = nodes[(nextIndex + nodes.length) % nodes.length];
+			nextNode.focus();
+			this.#onTabSelect(nextNode.dataset.tabId);
+		};
 	}
 
 	function renderPopupTitleLink() {
@@ -4866,26 +5722,39 @@ this.BX = this.BX || {};
 		#search;
 		#list;
 		#fab;
+		#options;
+		#hasShelves = false;
+		#marketNode = null;
+		#searching = false;
 		constructor(options) {
-			this.#tabsNav = new CatalogPopupTabsNav({
-				tabs: options.tabs,
-				newAppsCount: options.newAppsCount,
-				initialState: options.initialState,
-				onTabSelect: options.onTabSelect,
-				onStateSelect: options.onStateSelect
-			});
+			this.#options = options;
+			this.#tabsNav = this.#createTabsNav(options.discoveryState);
 			this.#search = new CatalogPopupSearch({
 				onInput: options.onSearchInput,
 				onClear: options.onSearchClear,
 				useSearch: options.useSearch
 			});
 			this.#fab = new CatalogPopupFab({
-				onCreateClosed: options.onCreateClosed
+				onCreateClosed: options.onCreateClosed,
+				getInitialPrompt: () => this.#search.getRawQuery(),
+				compact: true
 			});
 			this.#list = new CatalogPopupList({
 				onScroll: options.onScroll,
 				onChatOpen: options.onChatOpen,
+				onRetryRequested: options.onRetryRequested,
+				onOverviewRetryRequested: options.onOverviewRetryRequested,
+				onSearchReset: options.onSearchReset,
+				onReaction: options.onReaction,
+				onFavoriteToggle: options.onFavoriteToggle,
+				onPinToggle: options.onPinToggle,
+				onItemChanged: options.onItemChanged,
+				onItemRenamed: options.onItemRenamed,
+				onItemDeleted: options.onItemDeleted,
 				onReloadRequested: options.onReloadRequested,
+				onShelfLoadMore: options.onShelfLoadMore,
+				onItemActionCommitted: options.onItemActionCommitted,
+				onFocusLost: () => this.#focusNavigation(),
 				initialSkeletonTiles: options.initialSkeletonTiles,
 				paginationSkeletonTiles: options.paginationSkeletonTiles
 			});
@@ -4895,7 +5764,7 @@ this.BX = this.BX || {};
 				return this.#rootNode;
 			}
 			this.#rootNode = main_core.Tag.render`
-			<div class="vibecode-catalog">
+			<div class="vibecode-catalog --ui-context-content-light">
 				<header class="vibecode-catalog__header">
 					${renderPopupTitleLink()}
 					<div class="vibecode-catalog__search">
@@ -4905,48 +5774,91 @@ this.BX = this.BX || {};
 				</header>
 				<div class="vibecode-catalog__content">
 					${this.#list.render()}
-					${this.#fab.render()}
 				</div>
+				${this.#renderFooter(this.#fab.render())}
 			</div>
 		`;
 			return this.#rootNode;
+		}
+		#createTabsNav(state) {
+			this.#hasShelves = state.overview.shelves.length > 0;
+			return new CatalogPopupTabsNav({
+				tabs: this.#options.tabs.filter(tab => tab.id !== 'shelves' || this.#hasShelves),
+				onTabSelect: this.#options.onTabSelect,
+				selectedKey: state.selectedKey,
+				counts: state.overview.newCounts,
+				showCounters: isTabCountersEnabled()
+			});
+		}
+		#renderFooter(fab) {
+			if (this.#options.onMarket) {
+				const button = new ui_buttons.Button({
+					size: ui_buttons.ButtonSize.MEDIUM,
+					useAirDesign: true,
+					style: ui_buttons.AirButtonStyle.PLAIN,
+					text: main_core.Loc.getMessage(isMarketplaceName() ? 'VIBECODECONNECTOR_CATALOG_MARKETPLACE_BUTTON' : 'VIBECODECONNECTOR_CATALOG_MARKET_BUTTON'),
+					props: {
+						type: 'button'
+					},
+					dataset: {
+						testid: 'vibecode-catalog-market'
+					}
+				});
+				this.#marketNode = button.render();
+				main_core.Event.bind(this.#marketNode, 'click', this.#options.onMarket);
+			}
+			return main_core.Tag.render`<footer class="vibecode-catalog__footer-market">${this.#marketNode}${fab}</footer>`;
+		}
+		renderDiscovery(state) {
+			if (!this.#rootNode) {
+				return;
+			}
+			if (this.#hasShelves !== state.overview.shelves.length > 0) {
+				const oldNav = this.#tabsNav.render();
+				const hadFocus = oldNav.contains(document.activeElement);
+				this.#tabsNav.destroy();
+				this.#tabsNav = this.#createTabsNav(state);
+				const newNav = this.#tabsNav.render();
+				main_core.Dom.replace(oldNav, newNav);
+				if (hadFocus) {
+					this.focusSearch();
+				}
+			}
+			this.#searching = state.query !== '';
+			this.#tabsNav.update({
+				selectedKey: state.selectedKey,
+				counts: state.overview.newCounts,
+				searching: this.#searching
+			});
+			this.#list.renderDiscovery(state);
+		}
+		#focusNavigation() {
+			if (this.#searching || !this.#tabsNav.focusActiveTab()) {
+				this.focusSearch();
+			}
+		}
+		updateItems(itemIds) {
+			this.#list.updateItems(itemIds);
 		}
 		destroy() {
 			this.#tabsNav.destroy();
 			this.#search.destroy();
 			this.#list.destroy();
 			this.#fab.destroy();
+			if (this.#marketNode && this.#options.onMarket) {
+				main_core.Event.unbind(this.#marketNode, 'click', this.#options.onMarket);
+			}
+			this.#marketNode = null;
 			this.#rootNode = null;
 		}
 		focusSearch() {
 			this.#search.focus();
 		}
 		getSearchQuery() {
-			return this.#search.getQuery();
+			return this.#search.getRawQuery();
 		}
-		setActiveTab(tabId) {
-			this.#tabsNav.setActiveTab(tabId);
-		}
-		setNewAppsCount(value) {
-			this.#tabsNav.setNewAppsCount(value);
-		}
-		setState(state) {
-			this.#tabsNav.setState(state);
-		}
-		isStateMenuOpen() {
-			return this.#tabsNav.isStateMenuOpen();
-		}
-		closeStateMenu() {
-			this.#tabsNav.closeStateMenu();
-		}
-		focusStateChip() {
-			this.#tabsNav.focusStateChip();
-		}
-		isFocusInsideList() {
-			return this.#list.containsFocus();
-		}
-		renderList(options) {
-			this.#list.renderItems(options);
+		clearSearch() {
+			this.#search.clear();
 		}
 		isScrollThresholdReached(thresholdPx) {
 			return this.#list.isScrollThresholdReached(thresholdPx);
@@ -4956,174 +5868,420 @@ this.BX = this.BX || {};
 		}
 	}
 
+	// a subset of the CatalogItem fields
+
+	const CHANGE_FIELDS = {
+		reaction: ['isReacted', 'reactionCount'],
+		favorite: ['isFavorite'],
+		pin: ['isPinned'],
+		rename: ['title', 'description', 'isDescriptionDefault', 'iconUrl']
+	};
+	const PENDING_FIELDS = {
+		reaction: 'reactionPending',
+		favorite: 'favoritePending',
+		pin: null,
+		rename: null
+	};
+	function normalizeCount(value) {
+		return main_core.Type.isNumber(value) && Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0;
+	}
+
+	/**
+	 * The catalog keeps one record per item for the whole session. Listings hold item ids and point
+	 * here, server answers write into the record, and a local action (reaction, bookmark, pin,
+	 * rename) is a change on top of it: it outweighs the server while its request is in flight and
+	 * for the reads started before it settled, after that the server data wins.
+	 */
+	class CatalogItemStore {
+		#records = new Map();
+		// the read whose data the record carries: an earlier read answering later does not roll it back
+		#readAt = new Map();
+		#changes = new Map();
+		#sequence = 0;
+		#anomalies = 0;
+		#listeners = new Set();
+		subscribe(listener) {
+			this.#listeners.add(listener);
+			return () => {
+				this.#listeners.delete(listener);
+			};
+		}
+		get(key) {
+			return this.#records.get(key) ?? null;
+		}
+		resolve(keys) {
+			const items = [];
+			for (const key of keys) {
+				const record = this.#records.get(key);
+				if (record) {
+					items.push(record);
+				}
+			}
+			return items;
+		}
+		beginRead() {
+			this.#sequence += 1;
+			return this.#sequence;
+		}
+
+		/**
+		 * Writes a server page read under the given token and returns the keys of its items in the
+		 * server order. A page repeating an item keeps its first copy; an item without an id is an
+		 * anomaly of the response and gets a record of its own instead of standing for every other one.
+		 */
+		writeServerItems(rawItems, readToken) {
+			const keys = [];
+			const seen = new Set();
+			const changed = [];
+			for (const raw of rawItems) {
+				const fields = normalizeCatalogItem(raw);
+				if (fields.id <= 0) {
+					this.#anomalies += 1;
+					const key = -this.#anomalies;
+					this.#records.set(key, fields);
+					keys.push(key);
+					continue;
+				}
+				if (seen.has(fields.id)) {
+					continue;
+				}
+				seen.add(fields.id);
+				keys.push(fields.id);
+				if (this.#writeServerItem(fields, readToken)) {
+					changed.push(fields.id);
+				}
+			}
+			this.#emit(changed);
+			return keys;
+		}
+
+		/**
+		 * A field the server confirms on its own: the archive mark, a chat binding.
+		 */
+		patch(itemId, fields) {
+			const record = this.#records.get(itemId);
+			if (record) {
+				Object.assign(record, fields);
+				this.#emit([itemId]);
+			}
+		}
+		isPending(itemId, kind) {
+			return this.#changes.get(itemId)?.get(kind)?.pending === true;
+		}
+
+		/**
+		 * Applies an optimistic change. False when the item is unknown or the same change is still
+		 * waiting for the server.
+		 */
+		startChange(itemId, kind, values) {
+			const record = this.#records.get(itemId);
+			if (!record || this.isPending(itemId, kind)) {
+				return false;
+			}
+			const own = pick(values, CHANGE_FIELDS[kind]);
+			this.#changesOf(itemId).set(kind, {
+				values: own,
+				previous: pick(record, CHANGE_FIELDS[kind]),
+				pending: true,
+				settledAt: null
+			});
+			this.#apply(itemId, record, kind, own, true);
+			return true;
+		}
+
+		/**
+		 * The server confirmed the change, with the values it answered or with the requested ones.
+		 */
+		settleChange(itemId, kind, values = null) {
+			const record = this.#records.get(itemId);
+			if (!record) {
+				return;
+			}
+			const change = this.#changes.get(itemId)?.get(kind);
+			const own = pick(values ?? change?.values ?? record, CHANGE_FIELDS[kind]);
+			this.#changesOf(itemId).set(kind, {
+				values: own,
+				previous: change?.previous ?? own,
+				pending: false,
+				settledAt: this.#sequence
+			});
+			this.#apply(itemId, record, kind, own, false);
+		}
+
+		/**
+		 * The server refused the change: the item returns to the state it had before it, and that
+		 * state settles the way a confirmed one does.
+		 */
+		revertChange(itemId, kind) {
+			const change = this.#changes.get(itemId)?.get(kind);
+			if (change) {
+				this.settleChange(itemId, kind, change.previous);
+			}
+		}
+		clear() {
+			this.#records.clear();
+			this.#readAt.clear();
+			this.#changes.clear();
+		}
+		destroy() {
+			this.clear();
+			this.#listeners.clear();
+		}
+		#writeServerItem(fields, readToken) {
+			const record = this.#records.get(fields.id);
+			if (!record) {
+				this.#records.set(fields.id, fields);
+				this.#readAt.set(fields.id, readToken);
+				return false;
+			}
+			if (readToken < (this.#readAt.get(fields.id) ?? 0)) {
+				return false;
+			}
+			this.#readAt.set(fields.id, readToken);
+			const server = {
+				...fields
+			};
+			const changes = this.#changes.get(fields.id);
+			for (const [kind, change] of changes ?? []) {
+				if (change.pending || change.settledAt !== null && change.settledAt >= readToken) {
+					for (const field of CHANGE_FIELDS[kind]) {
+						delete server[field];
+					}
+				} else {
+					changes?.delete(kind);
+				}
+			}
+			if (changes?.size === 0) {
+				this.#changes.delete(fields.id);
+			}
+			return assignChanged(record, server);
+		}
+		#apply(itemId, record, kind, values, pending) {
+			const pendingField = PENDING_FIELDS[kind];
+			Object.assign(record, values, pendingField ? {
+				[pendingField]: pending
+			} : {});
+			this.#emit([itemId]);
+		}
+		#changesOf(itemId) {
+			let changes = this.#changes.get(itemId);
+			if (!changes) {
+				changes = new Map();
+				this.#changes.set(itemId, changes);
+			}
+			return changes;
+		}
+		#emit(itemIds) {
+			if (itemIds.length === 0) {
+				return;
+			}
+			for (const listener of this.#listeners) {
+				listener(itemIds);
+			}
+		}
+	}
+	function pick(source, fields) {
+		const present = fields.filter(field => Object.hasOwn(source, field));
+		return Object.fromEntries(present.map(field => [field, source[field]]));
+	}
+	function assignChanged(record, fields) {
+		const changed = Object.entries(fields).filter(([field, value]) => record[field] !== value);
+		Object.assign(record, Object.fromEntries(changed));
+		return changed.length > 0;
+	}
+	function normalizeId(value) {
+		return main_core.Type.isNumber(value) ? value : Number.parseInt(value, 10) || 0;
+	}
+	function normalizeCatalogItem(raw) {
+		return {
+			id: normalizeId(raw?.id),
+			title: main_core.Type.isString(raw?.title) ? raw.title : '',
+			description: main_core.Type.isString(raw?.description) ? raw.description : null,
+			isDescriptionDefault: Boolean(raw?.isDescriptionDefault),
+			iconUrl: main_core.Type.isString(raw?.iconUrl) ? raw.iconUrl : null,
+			editUrl: normalizeUrl(raw?.editUrl ?? raw?.EDIT_URL),
+			viewUrl: normalizeUrl(raw?.viewUrl ?? raw?.VIEW_URL),
+			externalId: main_core.Type.isString(raw?.externalId) ? raw.externalId : null,
+			color: normalizeColor(raw?.color ?? raw?.COLOR),
+			counter: main_core.Type.isNumber(raw?.counter) ? raw.counter : null,
+			isPinned: Boolean(raw?.isPinned),
+			isHidden: Boolean(raw?.isHidden),
+			isFavorite: Boolean(raw?.isFavorite),
+			isMine: Boolean(raw?.isMine),
+			isPublished: Boolean(raw?.isPublished),
+			isNew: Boolean(raw?.isNew),
+			canShare: main_core.Type.isBoolean(raw?.canShare) ? raw.canShare : false,
+			canDelete: main_core.Type.isBoolean(raw?.canDelete) ? raw.canDelete : false,
+			ownerId: normalizeId(raw?.ownerId),
+			ownerName: main_core.Type.isStringFilled(raw?.ownerName) ? raw.ownerName : null,
+			kind: main_core.Type.isString(raw?.kind) ? raw.kind : '',
+			chatId: normalizeChatId(raw?.chatId),
+			appChatId: normalizeChatId(raw?.appChatId),
+			appChatAccessible: Boolean(raw?.appChatAccessible),
+			appChatCreatable: Boolean(raw?.appChatCreatable),
+			appChatWritingAllowed: main_core.Type.isBoolean(raw?.appChatWritingAllowed) ? raw.appChatWritingAllowed : null,
+			usageCount: normalizeCount(raw?.usageCount),
+			reactionCount: normalizeCount(raw?.reactionCount),
+			isReacted: raw?.isReacted === true
+		};
+	}
+	function normalizeChatId(value) {
+		if (main_core.Type.isNumber(value) && value > 0) {
+			return value;
+		}
+		if (main_core.Type.isString(value)) {
+			const parsed = Number.parseInt(value, 10);
+			return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+		}
+		return null;
+	}
+	function normalizeColor(value) {
+		if (!main_core.Type.isString(value)) {
+			return null;
+		}
+		return /^#[\dA-Fa-f]{6}$/.test(value) ? value : null;
+	}
+	function normalizeUrl(value) {
+		if (!main_core.Type.isString(value)) {
+			return null;
+		}
+		const normalized = value.trim();
+		if (normalized === '') {
+			return null;
+		}
+		if (normalized.startsWith('//')) {
+			return null;
+		}
+		if (!/^[A-Za-z][\d+.A-Za-z-]*:/.test(normalized)) {
+			return normalized.startsWith('/') ? normalized : null;
+		}
+		try {
+			const url = new URL(normalized);
+			return ['http:', 'https:'].includes(url.protocol) ? normalized : null;
+		} catch {
+			return null;
+		}
+	}
+
+	// the server clamps the discovery page limit to the same bound
+	const DISCOVERY_MAX_LIMIT = 200;
+	const CATALOG_SELECTIONS = new Set(['all', 'mine', 'favorite', 'archive', 'department', 'new', 'popular', 'search', 'search_archive']);
+	const ARCHIVE_SELECTIONS = new Set(['archive', 'search_archive']);
+
+	// the size of a page the web asks a selection for: its page size within the server bound
+	function discoveryPageLimit(pageSize) {
+		return Math.min(DISCOVERY_MAX_LIMIT, Math.max(1, normalizeCount(pageSize)));
+	}
+	function normalizeError(error) {
+		const errors = main_core.Type.isArray(error?.errors) ? error.errors : [];
+		const firstError = errors.find(entry => ['CATALOG_UNAVAILABLE', 'ACCESS_DENIED'].includes(entry?.code)) ?? errors[0] ?? error;
+		return {
+			code: main_core.Type.isStringFilled(firstError?.code) ? firstError.code : 'LOAD_FAILED',
+			message: main_core.Type.isString(firstError?.message) ? firstError.message : ''
+		};
+	}
+
+	/**
+	 * One server selection: the ordered item keys and the cursor of the loaded range. The items
+	 * themselves live in the shared CatalogItemStore, which every page read writes into.
+	 */
 	class TabController {
 		#config;
 		#pageSize;
-		#items = [];
-		#pendingFavorites = new Map();
-		#loadSequence = 0;
-		#offset = 0;
+		#store;
+		#ownsStore;
+		#keys = [];
+		#resolved = null;
 		#hasMore = true;
 		#loaded = false;
 		#loading = false;
-		#failed = false;
 		#generation = 0;
 		#query = '';
-		#state = CatalogState.Active;
-		#viewSession = null;
-		#newAppsCount = null;
-		#openedIds = new Set();
-		constructor(config, pageSize) {
+		#nextCursor = null;
+		#total = null;
+		#error = null;
+		#needsRefresh = false;
+		constructor(config, pageSize, store = null) {
 			this.#config = config;
 			this.#pageSize = pageSize;
-		}
-		isStub() {
-			return this.#config.action === null;
+			this.#ownsStore = store === null;
+			this.#store = store ?? new CatalogItemStore();
 		}
 		getConfig() {
 			return this.#config;
 		}
-		resortForPin(itemId) {
-			const idx = this.#items.findIndex(row => row.id === itemId);
-			if (idx < 0) {
-				return;
+		getActionContext() {
+			return {
+				tab: this.#config,
+				archive: this.#isArchive()
+			};
+		}
+		#isArchive() {
+			return ARCHIVE_SELECTIONS.has(this.#config.selection);
+		}
+		getNextCursor() {
+			return this.#nextCursor;
+		}
+		getTotal() {
+			return this.#total;
+		}
+		getError() {
+			return this.#error;
+		}
+		cancelPendingLoad() {
+			this.#generation += 1;
+			this.#loading = false;
+		}
+		removeItem(itemId) {
+			this.#keys = this.#keys.filter(key => key !== itemId);
+		}
+		retry() {
+			this.#error = null;
+			return this.loadNext();
+		}
+
+		/**
+		 * The archive mark of an item has changed: it leaves the selection whose side of the
+		 * archive it no longer belongs to.
+		 */
+		applyHiddenState(action) {
+			if (action.isHidden !== this.#isArchive()) {
+				this.removeItem(action.itemId);
 			}
-			const [picked] = this.#items.splice(idx, 1);
-			if (picked.isPinned) {
-				this.#items.unshift(picked);
-				return;
-			}
-			const firstUnpinned = this.#items.findIndex(row => !row.isPinned);
-			if (firstUnpinned < 0) {
-				this.#items.push(picked);
-				return;
-			}
-			this.#items.splice(firstUnpinned, 0, picked);
 		}
 		isLoading() {
 			return this.#loading;
 		}
 		isLoaded() {
-			return this.#loaded;
-		}
-		hasFailed() {
-			return this.#failed;
-		}
-		countNewItems() {
-			return this.#items.filter(item => item.isNew).length;
-		}
-
-		/**
-		 * The New slice is a subset of the Active listing: when everything the server counted is
-		 * already loaded, switching to it is a filter change and not another round to the server.
-		 * Paging is over by definition: there is nothing new left beyond what is in hand.
-		 */
-		switchToLoadedNewSlice() {
-			this.#state = CatalogState.New;
-			this.#hasMore = false;
+			return this.#loaded && !this.#needsRefresh;
 		}
 		getItems() {
-			return this.#items.filter(item => this.#matchesState(item));
-		}
-		getState() {
-			return this.#state;
-		}
-		setState(state) {
-			// The view session belongs to the whole catalog session, not to a load cycle or to a
-			// slice: dropping it here would restart the session on the way back to New and put
-			// the apps just shown in another slice into it.
-			this.#state = state;
-		}
-		getNewAppsCount() {
-			return this.#newAppsCount;
-		}
-		reset() {
-			this.#reset();
+			if (this.#resolved?.keys !== this.#keys) {
+				this.#resolved = {
+					keys: this.#keys,
+					items: this.#store.resolve(this.#keys)
+				};
+			}
+			return this.#resolved.items;
 		}
 
 		/**
-		 * The badge of an opened app must stay off for the rest of the catalog session, but the
-		 * item itself does not survive it: a slice change resets the list and a refresh replaces
-		 * it with server copies, and the server keeps reporting the app as new until the session
-		 * ends. So the ids live on the controller and outlive both.
+		 * The catalog session is over. Everything the session owns goes with it: the loaded list
+		 * with its query, so the next opening loads the list anew instead of rendering what is
+		 * left in memory.
 		 */
-		markOpened(itemId) {
-			if (!Number.isInteger(itemId) || itemId <= 0) {
-				return;
-			}
-			this.#openedIds.add(itemId);
-			const item = this.#items.find(row => row.id === itemId);
-			if (item) {
-				item.isOpened = true;
-			}
-		}
-
-		/**
-		 * The catalog session is over. Everything the session owns goes with it: the view
-		 * session, so the next opening asks the server for a fresh one instead of holding the
-		 * apps it has already shown in the New slice, and the loaded list with its query, so
-		 * the next opening loads the list anew instead of rendering what is left in memory.
-		 */
-		endViewSession() {
-			this.#viewSession = null;
+		endSession() {
 			this.#query = '';
-			this.#openedIds.clear();
 			this.#reset();
-		}
-		#matchesState(item) {
-			if (this.#state === CatalogState.Hidden) {
-				return item.isHidden;
+			if (this.#ownsStore) {
+				this.#store.clear();
 			}
-			if (this.#state === CatalogState.All) {
-				return true;
-			}
-			if (this.#state === CatalogState.New) {
-				return item.isNew;
-			}
-			if (this.#state === CatalogState.Favorite) {
-				return item.isFavorite || this.#pendingFavorites.get(item.id)?.request != null;
-			}
-			return !item.isHidden;
-		}
-		getPendingFavorite(itemId) {
-			return this.#pendingFavorites.get(itemId)?.request ?? null;
-		}
-		trackPendingFavorite(itemId, request, desired) {
-			this.#pendingFavorites.set(itemId, {
-				request,
-				desired,
-				settledAtLoad: null
-			});
-		}
-		settlePendingFavorite(itemId, value) {
-			this.#pendingFavorites.set(itemId, {
-				request: null,
-				desired: value,
-				settledAtLoad: this.#loadSequence
-			});
-			const item = this.#items.find(row => row.id === itemId);
-			if (item) {
-				item.isFavorite = value;
-			}
-		}
-		#dropSettledFavorites(sequence) {
-			for (const [itemId, pending] of this.#pendingFavorites) {
-				if (pending.settledAtLoad !== null && pending.settledAtLoad < sequence) {
-					this.#pendingFavorites.delete(itemId);
-				}
-			}
-		}
-		hasItem(itemId) {
-			return this.#items.some(row => row.id === itemId);
-		}
-		hasQuery() {
-			return this.#query !== '';
 		}
 		shouldLoadMore() {
-			if (this.isStub() || this.#loading) {
+			if (this.#loading || this.#error !== null) {
 				return false;
 			}
-			return !this.#loaded || this.#hasMore;
+			return !this.isLoaded() || this.#hasMore;
 		}
 
 		// whether the listing in hand is the whole thing, regardless of a load being in flight
@@ -5138,290 +6296,789 @@ this.BX = this.BX || {};
 			this.#reset();
 		}
 		async loadNext() {
-			if (this.isStub() || this.#loading || this.#loaded && !this.#hasMore) {
-				return;
+			await this.#loadDiscoveryPage(this.#needsRefresh);
+		}
+
+		/**
+		 * The first page of the selection came with another answer, read under the given token.
+		 * It is taken as a page of its own only while the selection has neither read nor started
+		 * reading anything: a read in flight or done keeps its result.
+		 */
+		applyFirstPage(page, readToken) {
+			if (this.#loaded || this.#loading || this.#error !== null) {
+				return false;
+			}
+			this.#applyDiscoveryPage({
+				data: page
+			}, true, readToken);
+			return true;
+		}
+		async refresh() {
+			this.cancelPendingLoad();
+			this.#needsRefresh = true;
+			return this.#loadDiscoveryPage(true);
+		}
+		async #loadDiscoveryPage(replace = false) {
+			if (this.#loading || !replace && this.#loaded && !this.#hasMore) {
+				return false;
 			}
 			this.#loading = true;
-			this.#failed = false;
+			this.#error = null;
 			const generation = this.#generation;
-			const sequence = ++this.#loadSequence;
+			const readToken = this.#store.beginRead();
 			try {
-				const actionOptions = this.#config.paginated === false ? {
-					data: this.#buildData()
-				} : this.#buildPagedActionOptions();
-				const sentSession = actionOptions.data?.viewSession ?? null;
-				const response = await main_core.ajax.runAction(this.#config.action, actionOptions);
-				if (generation !== this.#generation) {
-					return;
+				const page = await this.#requestDiscoveryRange(replace, generation);
+				if (page === null || generation !== this.#generation) {
+					return false;
 				}
-				this.#rememberViewSession(response?.data?.viewSession, sentSession);
-				this.#rememberNewAppsCount(response?.data?.newAppsCount);
-				this.#dropSettledFavorites(sequence);
-				const rawItems = response?.data?.items ?? [];
-				const newItems = rawItems.map(raw => this.#mapItem(raw));
-				this.#appendPage(newItems);
-				if (this.#config.paginated === false) {
-					this.#hasMore = false;
-				} else {
-					this.#offset = this.#resolveNextOffset(response?.data?.pagination, newItems.length);
-					this.#hasMore = this.#resolveHasMore(response?.data?.pagination, newItems.length);
-				}
-				this.#loaded = true;
+				this.#applyDiscoveryPage(page.response, page.replaceItems, readToken);
+				return true;
 			} catch (error) {
 				if (generation === this.#generation) {
-					this.#failed = true;
+					this.#error = normalizeError(error);
 				}
-				throw error;
+				return false;
 			} finally {
 				if (generation === this.#generation) {
 					this.#loading = false;
 				}
 			}
 		}
-		async refresh() {
-			if (this.isStub()) {
-				return false;
-			}
-			const generation = ++this.#generation;
-			const sequence = ++this.#loadSequence;
-			this.#loading = true;
-			this.#failed = false;
-			try {
-				const size = Math.max(this.#getPageSize(), this.#items.length);
-				const actionOptions = this.#config.paginated === false ? {
-					data: this.#buildData()
-				} : {
-					data: this.#buildData(),
-					navigation: {
-						page: 1,
-						size
+		async #requestDiscoveryRange(replace, generation) {
+			let replaceItems = replace;
+			let cursor = replaceItems ? null : this.#nextCursor;
+			const targetCount = Math.max(this.#getDiscoveryLimit(), this.#keys.length);
+			let rawItems = [];
+			let restarted = false;
+			while (true) {
+				let response = null;
+				try {
+					const limit = replaceItems ? Math.min(DISCOVERY_MAX_LIMIT, targetCount - rawItems.length) : this.#getDiscoveryLimit();
+					// eslint-disable-next-line no-await-in-loop -- Each page depends on the previous cursor.
+					response = await this.#requestDiscoveryPage(cursor, limit);
+				} catch (error) {
+					if (generation !== this.#generation || cursor === null || restarted || normalizeError(error).code !== 'INVALID_CURSOR') {
+						throw error;
 					}
-				};
-				const sentSession = actionOptions.data?.viewSession ?? null;
-				const response = await main_core.ajax.runAction(this.#config.action, actionOptions);
+					cursor = null;
+					replaceItems = true;
+					rawItems = [];
+					restarted = true;
+					continue;
+				}
 				if (generation !== this.#generation) {
-					return false;
+					return null;
 				}
-				this.#rememberViewSession(response?.data?.viewSession, sentSession);
-				this.#rememberNewAppsCount(response?.data?.newAppsCount);
-				const rawItems = response?.data?.items ?? [];
-				this.#dropSettledFavorites(sequence);
-				this.#items = this.#dedupePage(rawItems.map(raw => this.#mapItem(raw)));
-				if (this.#config.paginated === false) {
-					this.#offset = 0;
-					this.#hasMore = false;
-				} else {
-					// the server has served rawItems.length rows: paging moves by what it sent,
-					// not by what is left after the duplicates are dropped
-					this.#offset = this.#resolveNextOffset(response?.data?.pagination, rawItems.length);
-					this.#hasMore = this.#resolveHasMore(response?.data?.pagination, rawItems.length);
-				}
-				this.#loaded = true;
-				return true;
-			} catch (error) {
-				const hasNothingToShow = !this.#loaded;
-				if (generation === this.#generation && hasNothingToShow) {
-					this.#failed = true;
-				}
-				console.error('[vibecodeconnector.catalog] failed to refresh tab', this.#config.id, error);
-				return false;
-			} finally {
-				if (generation === this.#generation) {
-					this.#loading = false;
+				const page = this.#normalizeDiscoveryPage(response);
+				rawItems.push(...page.items);
+				cursor = page.nextCursor;
+				if (!replaceItems || rawItems.length >= targetCount || cursor === null) {
+					return {
+						response: {
+							data: {
+								...page,
+								items: rawItems
+							}
+						},
+						replaceItems
+					};
 				}
 			}
+		}
+		#normalizeDiscoveryPage(response) {
+			return {
+				items: main_core.Type.isArray(response?.data?.items) ? response.data.items : [],
+				nextCursor: main_core.Type.isStringFilled(response?.data?.nextCursor) ? response.data.nextCursor : null,
+				total: Number.isInteger(response?.data?.total) && response.data.total >= 0 ? response.data.total : null
+			};
+		}
+		#applyDiscoveryPage(response, replaceItems, readToken) {
+			const page = this.#normalizeDiscoveryPage(response);
+			const keys = this.#store.writeServerItems(page.items, readToken);
+			if (replaceItems) {
+				this.#keys = keys;
+			} else {
+				this.#appendPage(keys);
+			}
+			this.#nextCursor = page.nextCursor;
+			this.#total = page.total;
+			this.#hasMore = this.#nextCursor !== null;
+			this.#loaded = true;
+			this.#needsRefresh = false;
+		}
+		#getDiscoveryLimit() {
+			return discoveryPageLimit(this.#pageSize);
+		}
+		#requestDiscoveryPage(cursor, limit) {
+			const previewUserId = this.#config.extraData?.previewUserId;
+			return main_core.ajax.runAction(this.#config.action, {
+				method: 'POST',
+				data: {
+					selection: this.#config.selection,
+					q: this.#query,
+					cursor,
+					limit,
+					// paging goes by the cursor and the web shows no total, so the server skips counting it
+					withTotal: false,
+					...(Number.isInteger(previewUserId) && previewUserId > 0 ? {
+						previewUserId
+					} : {})
+				}
+			});
 		}
 
 		/**
 		 * Opening an app moves it in the server order, so a page loaded afterwards can bring an
-		 * item the previous pages already had. The fresh copy wins - it carries the current pin,
-		 * counter and novelty, but keeps its place in the list and the flags the client owns.
+		 * item the previous pages already had. The store has taken its fresh data; the item keeps
+		 * its place in the list.
 		 */
-		#appendPage(newItems) {
-			const positions = new Map();
-			this.#items.forEach((item, index) => {
-				// an item without an id is an anomaly of the response, not a duplicate of another
-				if (item.id > 0) {
-					positions.set(item.id, index);
-				}
-			});
-			const appended = [];
-			const appendedIds = new Set();
-			for (const item of newItems) {
-				if (item.id > 0 && appendedIds.has(item.id)) {
-					continue;
-				}
-				const position = item.id > 0 ? positions.get(item.id) : undefined;
-				if (position === undefined) {
-					appended.push(item);
-					if (item.id > 0) {
-						appendedIds.add(item.id);
-					}
-					continue;
-				}
-				const loaded = this.#items[position];
-				this.#items[position] = {
-					...item,
-					isOpened: loaded.isOpened === true ? true : item.isOpened
-				};
-			}
-			this.#items = [...this.#items, ...appended];
-		}
-		#dedupePage(items) {
-			const seen = new Set();
-
-			// an item without an id is an anomaly of the response, not a duplicate of another
-			return items.filter(item => {
-				if (item.id <= 0 || !seen.has(item.id)) {
-					seen.add(item.id);
-					return true;
-				}
-				return false;
-			});
+		#appendPage(keys) {
+			const loaded = new Set(this.#keys);
+			this.#keys = [...this.#keys, ...keys.filter(key => !loaded.has(key))];
 		}
 		#reset() {
-			this.#failed = false;
-			this.#items = [];
-			this.#offset = 0;
+			this.#nextCursor = null;
+			this.#total = null;
+			this.#error = null;
+			this.#needsRefresh = false;
+			this.#keys = [];
 			this.#hasMore = true;
 			this.#loaded = false;
 			this.#loading = false;
 			this.#generation += 1;
 		}
-		#rememberViewSession(value, sentSession) {
-			if (!Number.isInteger(value) || value <= 0) {
-				return;
-			}
+	}
 
-			// A stamp we sent has been judged by the server: answering with another one means
-			// ours is no longer accepted, so its value wins. An unsolicited stamp only fills an
-			// empty slot - the listing that starts the session carries one whatever slice it
-			// serves, while a later slice must not restart the session under the user.
-			if (sentSession !== null || this.#viewSession === null) {
-				this.#viewSession = value;
-			}
-		}
-		#rememberNewAppsCount(value) {
-			if (Number.isInteger(value) && value >= 0) {
-				this.#newAppsCount = value;
-			}
-		}
-		#buildData() {
-			const data = {
-				...this.#config.extraData,
-				state: this.#state
-			};
-			if (this.#query !== '') {
-				data.q = this.#query;
-			}
-			if (this.#state === CatalogState.New && this.#viewSession !== null) {
-				data.viewSession = this.#viewSession;
-			}
-			return data;
-		}
-		#buildPagedActionOptions() {
-			const pageSize = this.#getPageSize();
-			return {
-				data: this.#buildData(),
-				navigation: {
-					page: Math.floor(this.#offset / pageSize) + 1,
-					size: pageSize
+	// asked for with withFirstPage: the first pages of the start tab, keyed by selection
+
+	const NAVIGATION_SELECTIONS = {
+		shelves: null,
+		all: 'all',
+		mine: 'mine',
+		favorite: 'favorite',
+		archive: 'archive'
+	};
+
+	/**
+	 * The catalog session: the overview, one TabController per selection and the item store they
+	 * all point to. Reactions, bookmarks and pins are commands here; the view only reports intents
+	 * and draws what the store holds.
+	 */
+	class CatalogController {
+		#config;
+		#store = new CatalogItemStore();
+		// a command answered after its session ended must not touch the next one
+		#actionSession = 0;
+		#controllers = new Map();
+		#listeners = new Set();
+		#overview;
+		#overviewLoading = false;
+		#overviewError = null;
+		#overviewSequence = 0;
+		#generation = 0;
+		#selectedKey = 'all';
+		#query = '';
+		#stateSelectedByUser = false;
+		#defaultApplied = false;
+		#opened = false;
+		#scrollRevision = 0;
+		#scrollReason = 'open';
+		constructor(config = {}) {
+			const rawPreviewUserId = config.previewUserId ?? config.extraData?.previewUserId ?? config.tabs?.find(tab => tab.extraData?.previewUserId > 0)?.extraData?.previewUserId;
+			const previewUserId = Number.isInteger(rawPreviewUserId) && rawPreviewUserId > 0 ? rawPreviewUserId : null;
+			this.#config = {
+				...config,
+				previewUserId,
+				extraData: {
+					...config.extraData
 				}
 			};
+			this.#overview = this.#normalizeOverview(null);
 		}
-		#resolveNextOffset(pagination, loadedItemsCount) {
-			if (!main_core.Type.isPlainObject(pagination)) {
-				return this.#offset + loadedItemsCount;
+		subscribe(listener) {
+			this.#listeners.add(listener);
+			return () => this.#listeners.delete(listener);
+		}
+
+		/**
+		 * Fields of the listed items changed: the listener gets their ids and redraws those cards
+		 * in place. Membership and order of the selections come through subscribe().
+		 */
+		subscribeItems(listener) {
+			return this.#store.subscribe(listener);
+		}
+		async open() {
+			if (this.#opened) {
+				return;
 			}
-			const responseOffset = this.#normalizeInteger(pagination.offset);
-			return responseOffset + loadedItemsCount;
-		}
-		#resolveHasMore(pagination, loadedItemsCount) {
-			if (main_core.Type.isPlainObject(pagination) && main_core.Type.isBoolean(pagination.hasNext)) {
-				return pagination.hasNext;
+			this.#opened = true;
+			this.#resetScroll('open');
+			const generation = this.#generation;
+			const loaded = await this.loadOverview(true);
+			if (loaded && this.#opened && generation === this.#generation) {
+				await this.loadActive();
 			}
-			return loadedItemsCount >= this.#getPageSize();
 		}
-		#normalizeInteger(value) {
-			if (main_core.Type.isNumber(value)) {
-				return Math.max(0, value);
+		close() {
+			this.#opened = false;
+			this.#actionSession += 1;
+			this.#cancelPendingLoads();
+			for (const controller of this.#controllers.values()) {
+				controller.endSession();
 			}
-			if (main_core.Type.isString(value)) {
-				const parsed = Number.parseInt(value, 10);
-				return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-			}
-			return 0;
+			this.#controllers.clear();
+			this.#store.clear();
+			this.#generation += 1;
+			this.#overviewSequence += 1;
+			this.#overviewLoading = false;
+			this.#overviewError = null;
+			this.#overview = this.#normalizeOverview(null);
+			this.#selectedKey = 'all';
+			this.#query = '';
+			this.#stateSelectedByUser = false;
+			this.#defaultApplied = false;
 		}
-		#getPageSize() {
-			return Math.max(1, this.#pageSize);
+		destroy() {
+			this.close();
+			this.#listeners.clear();
+			this.#store.destroy();
 		}
-		#mapItem(raw) {
-			const id = main_core.Type.isNumber(raw?.id) ? raw.id : Number.parseInt(raw?.id, 10) || 0;
+		getListState() {
+			const groups = this.#getActiveSelections().map(key => {
+				const controller = this.getSelectionController(key);
+				return {
+					key,
+					controller,
+					items: controller.getItems(),
+					loading: controller.isLoading(),
+					loaded: controller.isLoaded(),
+					error: controller.getError(),
+					nextCursor: controller.getNextCursor(),
+					total: controller.getTotal(),
+					actionContext: controller.getActionContext()
+				};
+			});
 			return {
-				id,
-				isOpened: this.#openedIds.has(id),
-				title: main_core.Type.isString(raw?.title) ? raw.title : '',
-				description: main_core.Type.isString(raw?.description) ? raw.description : null,
-				isDescriptionDefault: Boolean(raw?.isDescriptionDefault),
-				iconUrl: main_core.Type.isString(raw?.iconUrl) ? raw.iconUrl : null,
-				editUrl: this.#normalizeUrl(raw?.editUrl ?? raw?.EDIT_URL),
-				viewUrl: this.#normalizeUrl(raw?.viewUrl ?? raw?.VIEW_URL),
-				externalId: main_core.Type.isString(raw?.externalId) ? raw.externalId : null,
-				color: this.#normalizeColor(raw?.color ?? raw?.COLOR),
-				counter: main_core.Type.isNumber(raw?.counter) ? raw.counter : null,
-				isPinned: Boolean(raw?.isPinned),
-				isHidden: Boolean(raw?.isHidden),
-				isFavorite: this.#pendingFavorites.get(id)?.desired ?? Boolean(raw?.isFavorite),
-				isMine: Boolean(raw?.isMine),
-				isPublished: Boolean(raw?.isPublished),
-				isNew: Boolean(raw?.isNew),
-				canShare: main_core.Type.isBoolean(raw?.canShare) ? raw.canShare : false,
-				ownerId: main_core.Type.isNumber(raw?.ownerId) ? raw.ownerId : Number.parseInt(raw?.ownerId, 10) || 0,
-				ownerName: main_core.Type.isStringFilled(raw?.ownerName) ? raw.ownerName : null,
-				kind: main_core.Type.isString(raw?.kind) ? raw.kind : '',
-				chatId: this.#normalizeChatId(raw?.chatId),
-				appChatId: this.#normalizeChatId(raw?.appChatId),
-				appChatAccessible: Boolean(raw?.appChatAccessible),
-				appChatCreatable: Boolean(raw?.appChatCreatable),
-				appChatWritingAllowed: main_core.Type.isBoolean(raw?.appChatWritingAllowed) ? raw.appChatWritingAllowed : null
+				selectedKey: this.#selectedKey,
+				query: this.#query,
+				groups,
+				overview: this.#overview,
+				overviewLoading: this.#overviewLoading,
+				overviewError: this.#overviewError,
+				scrollRevision: this.#scrollRevision,
+				scrollReason: this.#scrollReason
 			};
 		}
-		#normalizeChatId(value) {
-			if (main_core.Type.isNumber(value) && value > 0) {
-				return value;
+		selectNavigation(key) {
+			if (!this.#opened || !Object.hasOwn(NAVIGATION_SELECTIONS, key)) {
+				return;
 			}
-			if (main_core.Type.isString(value)) {
-				const parsed = Number.parseInt(value, 10);
-				return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+			this.#stateSelectedByUser = true;
+			if (key === this.#selectedKey) {
+				return;
 			}
-			return null;
+			this.#cancelPendingLoads();
+			this.#selectedKey = key;
+			this.#resetScroll('navigation');
+			this.#emit();
+			void this.loadActive();
 		}
-		#normalizeColor(value) {
-			if (!main_core.Type.isString(value)) {
-				return null;
+		setQuery(query) {
+			const normalizedQuery = query.trim();
+			if (!this.#opened || normalizedQuery === this.#query) {
+				return;
 			}
-			return /^#[\dA-Fa-f]{6}$/.test(value) ? value : null;
+			this.#cancelPendingLoads();
+			this.#query = normalizedQuery;
+			this.#resetScroll('query');
+			this.#emit();
+			void this.loadActive();
 		}
-		#normalizeUrl(value) {
-			if (!main_core.Type.isString(value)) {
-				return null;
+		getSelectionController(selection) {
+			if (!CATALOG_SELECTIONS.has(selection)) {
+				throw new Error('INVALID_SELECTION');
 			}
-			const normalized = value.trim();
-			if (normalized === '') {
-				return null;
+			const query = ['search', 'search_archive'].includes(selection) ? this.#query : '';
+			const key = this.#controllerKey(selection);
+			let controller = this.#controllers.get(key);
+			if (!controller) {
+				const tab = this.#config.tabs?.find(entry => entry.id === selection);
+				const previewUserId = this.#config.previewUserId;
+				// item actions send extraData as is: an undefined previewUserId would reach the server as "undefined"
+				const extraData = {
+					...tab?.extraData,
+					...this.#config.extraData
+				};
+				delete extraData.previewUserId;
+				controller = new TabController({
+					...tab,
+					id: selection,
+					title: tab?.title ?? '',
+					action: this.#config.selectionAction ?? 'vibecodeconnector.Catalog.catalogSelection',
+					selection,
+					extraData: previewUserId === null ? extraData : {
+						...extraData,
+						previewUserId
+					}
+				}, this.#getPageSize(), this.#store);
+				controller.setQuery(query);
+				this.#controllers.set(key, controller);
 			}
-			if (normalized.startsWith('//')) {
-				return null;
+			return controller;
+		}
+		async loadOverview(applyDefault = false) {
+			if (!this.#opened) {
+				return false;
 			}
-			if (!/^[A-Za-z][\d+.A-Za-z-]*:/.test(normalized)) {
-				return normalized.startsWith('/') ? normalized : null;
+			const sequence = ++this.#overviewSequence;
+			// the load that chooses the start tab brings its first pages along, so the first screen
+			// takes one request; later re-reads refill the loaded ranges and ask for the counts alone
+			const withFirstPage = applyDefault && !this.#defaultApplied;
+			const readToken = withFirstPage ? this.#store.beginRead() : 0;
+			const previewUserId = this.#config.previewUserId;
+			const data = previewUserId === null ? {} : {
+				previewUserId
+			};
+			if (withFirstPage) {
+				Object.assign(data, {
+					withFirstPage: true,
+					limit: discoveryPageLimit(this.#getPageSize())
+				});
 			}
+			this.#overviewLoading = true;
+			this.#overviewError = null;
+			this.#emit();
 			try {
-				const url = new URL(normalized);
-				return ['http:', 'https:'].includes(url.protocol) ? normalized : null;
-			} catch {
-				return null;
+				const response = await main_core.ajax.runAction(this.#config.overviewAction ?? 'vibecodeconnector.Catalog.catalogOverview', {
+					method: 'POST',
+					data
+				});
+				if (sequence !== this.#overviewSequence || !this.#opened) {
+					return false;
+				}
+				const hadShelves = this.#overview.shelves.length > 0;
+				this.#overview = this.#normalizeOverview(response?.data);
+				this.#reconcileNavigation(applyDefault, hadShelves);
+				if (withFirstPage) {
+					this.#applyFirstPages(response?.data?.firstPages, readToken);
+				}
+				return true;
+			} catch (error) {
+				if (sequence === this.#overviewSequence && this.#opened) {
+					this.#overviewError = normalizeError(error);
+				}
+				return false;
+			} finally {
+				if (sequence === this.#overviewSequence && this.#opened) {
+					this.#overviewLoading = false;
+					this.#emit();
+				}
 			}
+		}
+
+		/**
+		 * The overview brought the first pages of the start tab: every selection of the tab that
+		 * has not been read yet takes its page and cursor from there, the others are read by
+		 * loadActive() through catalogSelection as before. A selection the overview did not page,
+		 * such as one an older server leaves out, is read that way too.
+		 */
+		#applyFirstPages(firstPages, readToken) {
+			if (!main_core.Type.isPlainObject(firstPages)) {
+				return;
+			}
+			const {
+				defaultTab,
+				shelves
+			} = this.#overview;
+			const selections = defaultTab === 'shelves' ? shelves.map(shelf => shelf.key) : [defaultTab];
+			for (const selection of selections) {
+				if (main_core.Type.isPlainObject(firstPages[selection])) {
+					this.getSelectionController(selection).applyFirstPage(firstPages[selection], readToken);
+				}
+			}
+		}
+		#getPageSize() {
+			return this.#config.pageSize ?? 20;
+		}
+		#reconcileNavigation(applyDefault, hadShelves) {
+			if (applyDefault && !this.#defaultApplied) {
+				if (!this.#stateSelectedByUser) {
+					this.#selectedKey = this.#overview.defaultTab;
+				}
+				this.#defaultApplied = true;
+			}
+			if (hadShelves && this.#overview.shelves.length === 0 && this.#selectedKey === 'shelves') {
+				this.#selectedKey = 'all';
+				if (this.#query === '') {
+					this.#resetScroll('navigation');
+				}
+			}
+		}
+		async loadActive() {
+			if (!this.#opened) {
+				return;
+			}
+			await Promise.all(this.#getActiveSelections().filter(key => !this.getSelectionController(key).isLoaded()).map(key => this.loadNext(key)));
+		}
+		async loadNext(selection) {
+			if (!this.#opened || !this.#getActiveSelections().includes(selection)) {
+				return;
+			}
+			const controller = this.getSelectionController(selection);
+			if (!controller.shouldLoadMore()) {
+				return;
+			}
+			const generation = this.#generation;
+			const revision = this.#scrollRevision;
+			const request = controller.loadNext();
+			this.#emit();
+			await request;
+			if (this.#opened && generation === this.#generation && revision === this.#scrollRevision) {
+				this.#emit();
+			}
+		}
+		async retry(selection) {
+			if (!this.#opened || !this.#getActiveSelections().includes(selection)) {
+				return;
+			}
+			const controller = this.getSelectionController(selection);
+			const generation = this.#generation;
+			const revision = this.#scrollRevision;
+			const request = controller.isLoaded() && controller.getError() ? controller.retry() : controller.refresh();
+			this.#emit();
+			await request;
+			if (this.#opened && generation === this.#generation && revision === this.#scrollRevision) {
+				this.#emit();
+			}
+		}
+		async invalidate() {
+			if (!this.#opened) {
+				return;
+			}
+			const active = this.#getActiveSelections().map(selection => ({
+				selection,
+				controller: this.getSelectionController(selection)
+			}));
+			this.#cancelPendingLoads();
+			this.#controllers.clear();
+			this.#generation += 1;
+			for (const {
+				selection,
+				controller
+			} of active) {
+				this.#controllers.set(this.#controllerKey(selection), controller);
+			}
+			const generation = this.#generation;
+			const overviewLoad = this.loadOverview();
+			const retries = Promise.all(active.map(({
+				selection
+			}) => this.retry(selection)));
+			const overviewLoaded = await overviewLoad;
+			const activeLoad = overviewLoaded && this.#opened && generation === this.#generation ? this.loadActive() : Promise.resolve();
+			await Promise.all([retries, activeLoad]);
+		}
+		handleItemActionCommitted(action) {
+			if (!this.#opened || !Number.isInteger(action.itemId) || action.itemId <= 0) {
+				return;
+			}
+			const fields = {
+				isHidden: action.isHidden
+			};
+			if (action.isHidden || main_core.Type.isBoolean(action.isPinned)) {
+				fields.isPinned = action.isHidden ? false : action.isPinned;
+			}
+			this.#store.patch(action.itemId, fields);
+			for (const controller of this.#controllers.values()) {
+				controller.applyHiddenState(action);
+			}
+			void this.invalidate();
+		}
+		handleItemDeleted(itemId) {
+			if (!this.#opened || !Number.isInteger(itemId) || itemId <= 0) {
+				return;
+			}
+			for (const controller of this.#controllers.values()) {
+				controller.removeItem(itemId);
+			}
+			void this.invalidate();
+		}
+
+		/**
+		 * A card action changed a field the server confirms on its own, such as a chat binding: every
+		 * card of the item is redrawn from the store.
+		 */
+		updateItem(itemId, fields) {
+			if (this.#opened && Number.isInteger(itemId) && itemId > 0) {
+				this.#store.patch(itemId, fields);
+			}
+		}
+
+		/**
+		 * The pin command: the mark changes at once, the request goes out, a refusal returns the mark
+		 * the item had before. A second command for the item waits until the first one is answered.
+		 * After a successful pin or unpin, the loaded flat selections read their order from the server.
+		 */
+		async setPinned(itemId, pinned) {
+			const item = this.#getOpenItem(itemId);
+			if (!item || !main_core.Type.isBoolean(pinned) || item.isPinned === pinned || !this.#store.startChange(itemId, 'pin', {
+				isPinned: pinned
+			})) {
+				return;
+			}
+			const session = this.#actionSession;
+			const committed = await this.#sendPin(itemId, pinned);
+			if (session !== this.#actionSession || !this.#opened) {
+				return;
+			}
+			if (!committed) {
+				this.#store.revertChange(itemId, 'pin');
+				return;
+			}
+			this.#store.settleChange(itemId, 'pin', {
+				isPinned: pinned
+			});
+			await this.#refreshPinOrder();
+		}
+		async #sendPin(itemId, pinned) {
+			const previewUserId = this.#config.previewUserId;
+			try {
+				await main_core.ajax.runAction(pinned ? 'vibecodeconnector.Catalog.pin' : 'vibecodeconnector.Catalog.unpin', {
+					data: previewUserId === null ? {
+						catalogItemId: itemId
+					} : {
+						previewUserId,
+						catalogItemId: itemId
+					}
+				});
+				return true;
+			} catch (error) {
+				console.error('[vibecodeconnector.catalog] failed to toggle pin', itemId, error);
+				return false;
+			}
+		}
+		async #refreshPinOrder() {
+			const activeKeys = new Set(this.#getActiveSelections().map(selection => this.#controllerKey(selection)));
+			const refreshes = [];
+			for (const [key, controller] of this.#controllers) {
+				if (['search', 'search_archive'].includes(controller.getConfig().selection) && !activeKeys.has(key)) {
+					this.#controllers.delete(key);
+					continue;
+				}
+				if (!['department', 'new', 'popular'].includes(controller.getConfig().selection) && (controller.isLoaded() || controller.isLoading() || controller.getItems().length > 0)) {
+					refreshes.push(controller.refresh());
+				}
+			}
+			if (refreshes.length > 0) {
+				this.#emit();
+				await Promise.all(refreshes);
+				this.#emit();
+			}
+		}
+
+		/**
+		 * The bookmark command: the mark changes at once, the request goes out, a refusal rolls the
+		 * mark back. A second command for the item waits until the first one is answered.
+		 */
+		async setFavorite(itemId, selected) {
+			const item = this.#getOpenItem(itemId);
+			if (!item || !main_core.Type.isBoolean(selected) || item.isFavorite === selected || !this.#store.startChange(itemId, 'favorite', {
+				isFavorite: selected
+			})) {
+				return;
+			}
+			const session = this.#actionSession;
+			try {
+				await main_core.ajax.runAction(selected ? 'vibecodeconnector.Catalog.favorite' : 'vibecodeconnector.Catalog.unfavorite', {
+					data: {
+						catalogItemId: itemId
+					}
+				});
+			} catch (error) {
+				if (session === this.#actionSession && this.#opened) {
+					this.#store.revertChange(itemId, 'favorite');
+				}
+				console.error('[vibecodeconnector.catalog] failed to toggle favorite', itemId, error);
+				return;
+			}
+			if (session === this.#actionSession && this.#opened) {
+				void this.handleFavoriteCommitted(itemId, selected);
+			}
+		}
+
+		/**
+		 * A bookmark changes the counts and the Favorite listing only: no other selection depends
+		 * on it in order or membership, so the item is updated in the store instead of re-read.
+		 */
+		async handleFavoriteCommitted(itemId, selected) {
+			if (!this.#opened || !Number.isInteger(itemId) || itemId <= 0 || !main_core.Type.isBoolean(selected)) {
+				return;
+			}
+			this.#store.settleChange(itemId, 'favorite', {
+				isFavorite: selected
+			});
+			const favorite = this.#controllers.get(this.#controllerKey('favorite')) ?? null;
+			if (favorite && !selected) {
+				favorite.removeItem(itemId);
+			}
+			const overviewRefresh = this.#refreshOverview();
+			let favoriteRefresh = Promise.resolve();
+			if (this.#getActiveSelections().includes('favorite')) {
+				favoriteRefresh = this.retry('favorite');
+			} else if (favorite?.isLoaded()) {
+				favoriteRefresh = favorite.refresh();
+			}
+			await Promise.all([overviewRefresh, favoriteRefresh]);
+		}
+
+		/**
+		 * Only a search depends on the title in membership: every other selection keeps its order,
+		 * so the item is updated in the store instead of re-read. The open search is re-read at
+		 * once, a search for another query is dropped and read anew when it returns.
+		 */
+		async handleItemRenamed(renamed) {
+			const {
+				id,
+				title,
+				description,
+				isDescriptionDefault,
+				iconUrl
+			} = renamed ?? {};
+			if (!this.#opened || !Number.isInteger(id) || id <= 0) {
+				return;
+			}
+			this.#store.settleChange(id, 'rename', {
+				title,
+				description,
+				isDescriptionDefault,
+				iconUrl
+			});
+			const searches = this.#getActiveSelections().filter(selection => ['search', 'search_archive'].includes(selection));
+			const openSearchKeys = new Set(searches.map(selection => this.#controllerKey(selection)));
+			for (const [key, controller] of this.#controllers) {
+				if (['search', 'search_archive'].includes(controller.getConfig().selection) && !openSearchKeys.has(key)) {
+					this.#controllers.delete(key);
+				}
+			}
+			if (searches.length === 0) {
+				this.#emit();
+				return;
+			}
+			await Promise.all(searches.map(selection => this.retry(selection)));
+		}
+		async #refreshOverview() {
+			const generation = this.#generation;
+			const loaded = await this.loadOverview();
+			if (loaded && this.#opened && generation === this.#generation) {
+				await this.loadActive();
+			}
+		}
+
+		/**
+		 * The reaction command: the mark and the count change at once, the server answer replaces
+		 * them, a refusal rolls them back. A second command waits until the first one is answered.
+		 */
+		async setReaction(itemId, selected) {
+			const item = this.#getOpenItem(itemId);
+			if (!item || !main_core.Type.isBoolean(selected) || item.isReacted === selected || !this.#store.startChange(itemId, 'reaction', {
+				isReacted: selected,
+				reactionCount: Math.max(0, item.reactionCount + (selected ? 1 : -1))
+			})) {
+				return;
+			}
+			const session = this.#actionSession;
+			try {
+				const response = await main_core.ajax.runAction('vibecodeconnector.Catalog.setReaction', {
+					method: 'POST',
+					data: {
+						catalogItemId: itemId,
+						selected
+					}
+				});
+				if (session !== this.#actionSession || !this.#opened) {
+					return;
+				}
+				const data = response?.data;
+				if (data?.catalogItemId !== itemId || !main_core.Type.isBoolean(data?.isReacted) || !Number.isInteger(data?.reactionCount) || data.reactionCount < 0) {
+					throw new Error('INVALID_REACTION_RESPONSE');
+				}
+				this.#store.settleChange(itemId, 'reaction', {
+					isReacted: data.isReacted,
+					reactionCount: data.reactionCount
+				});
+			} catch {
+				if (session === this.#actionSession && this.#opened) {
+					this.#store.revertChange(itemId, 'reaction');
+					ui_notification.Center.notify({
+						content: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_REACTION_ERROR')
+					});
+				}
+			}
+		}
+		#getOpenItem(itemId) {
+			return this.#opened && Number.isInteger(itemId) && itemId > 0 ? this.#store.get(itemId) : null;
+		}
+		#controllerKey(selection) {
+			const query = ['search', 'search_archive'].includes(selection) ? this.#query : '';
+			return JSON.stringify([selection, query, this.#generation]);
+		}
+		#getActiveSelections() {
+			if (this.#query !== '') {
+				return ['search', 'search_archive'];
+			}
+			const selection = NAVIGATION_SELECTIONS[this.#selectedKey];
+			return selection === null ? this.#overview.shelves.map(shelf => shelf.key) : [selection];
+		}
+		#cancelPendingLoads() {
+			for (const controller of this.#controllers.values()) {
+				controller.cancelPendingLoad();
+			}
+		}
+		#resetScroll(reason) {
+			this.#scrollRevision += 1;
+			this.#scrollReason = reason;
+		}
+		#emit() {
+			if (this.#opened) {
+				const state = this.getListState();
+				for (const listener of this.#listeners) {
+					listener(state);
+				}
+			}
+		}
+		#normalizeOverview(raw) {
+			const counts = {
+				shelves: 0,
+				all: 0,
+				mine: 0,
+				favorite: 0,
+				archive: 0
+			};
+			const newCounts = {
+				...counts
+			};
+			for (const key of Object.keys(counts)) {
+				counts[key] = normalizeCount(raw?.counts?.[key]);
+				newCounts[key] = normalizeCount(raw?.newCounts?.[key]);
+			}
+			const seen = new Set();
+			const rawShelves = raw?.shelves;
+			const shelves = (main_core.Type.isArray(rawShelves) ? rawShelves ?? [] : []).filter(shelf => {
+				if (!['department', 'new', 'popular'].includes(shelf?.key) || normalizeCount(shelf?.count) === 0 || seen.has(shelf.key)) {
+					return false;
+				}
+				seen.add(shelf.key);
+				return true;
+			}).map(shelf => ({
+				key: shelf.key,
+				count: normalizeCount(shelf.count)
+			}));
+			const defaultTab = raw?.defaultTab === 'shelves' || raw?.defaultTab === 'all' ? raw.defaultTab : shelves.length > 0 ? 'shelves' : 'all';
+			return {
+				counts,
+				newCounts,
+				shelves,
+				defaultTab
+			};
 		}
 	}
 
@@ -5435,51 +7092,33 @@ this.BX = this.BX || {};
 		Empty: 'empty',
 		NoAccess: 'no-access'
 	});
-
-	// analytics reports the modes in its own spelling
-	const STATE_MODE_ANALYTICS = Object.freeze({
-		[CatalogStateMode.Normal]: 'normal',
-		[CatalogStateMode.Empty]: 'empty',
-		[CatalogStateMode.NoAccess]: 'no_access'
-	});
-	function resolveStateMode(options) {
-		if (Object.values(CatalogStateMode).includes(options.stateMode)) {
-			return options.stateMode;
-		}
-		return options.forceEmpty === true ? CatalogStateMode.Empty : CatalogStateMode.Normal;
+	function resolveStateMode(stateMode) {
+		return Object.values(CatalogStateMode).includes(stateMode) ? stateMode : CatalogStateMode.Normal;
 	}
 	class CatalogPopup {
 		#tabs;
 		#pageSize;
 		#stateMode;
-		#newAppsCount;
-		#controllers = new Map();
+		#catalogController = null;
+		#unsubscribeCatalog = null;
+		#unsubscribeItems = null;
 		#emptyState;
 		#noAccessState;
 		#skeleton;
 		#positioner;
 		#sliderGuard;
-		#activeTabId = null;
 		#onCloseHandlers = [];
-		#stateSelectedByUser = false;
-		#responseStateApplied = false;
 		#dialog = null;
 		#isShown = false;
 		#bindNode = null;
 		#rootNode = null;
 		#view = null;
 		#searchTimer = null;
-		#onNewAppsCount = null;
 		#ownsScrollLock = false;
 		constructor(options) {
 			this.#tabs = options.tabs;
 			this.#pageSize = options.pageSize;
-			this.#stateMode = resolveStateMode(options);
-			this.#onNewAppsCount = options.onNewAppsCount ?? null;
-			this.#newAppsCount = main_core.Type.isNumber(options.newAppsCount) && options.newAppsCount > 0 ? Math.trunc(options.newAppsCount) : 0;
-			for (const tab of this.#tabs) {
-				this.#controllers.set(tab.id, new TabController(tab, this.#pageSize));
-			}
+			this.#stateMode = resolveStateMode(options.stateMode);
 			this.#skeleton = new CatalogSkeleton();
 			this.#emptyState = new CatalogEmptyState();
 			this.#noAccessState = new CatalogNoAccessState();
@@ -5498,13 +7137,6 @@ this.BX = this.BX || {};
 		isShown() {
 			return this.#isShown;
 		}
-		setNewAppsCount(value) {
-			// right after; the New slice the user is in the middle of must not go with it
-			if (this.#isShown && this.#newAppsCount > 0 && !(main_core.Type.isNumber(value) && value > 0)) {
-				return;
-			}
-			this.#applyNewAppsCount(value);
-		}
 		adoptLoadingPopup(loadingPopup) {
 			const popup = loadingPopup?.takeOver(() => this.#fireCloseHandlers());
 			if (popup === null || popup === undefined) {
@@ -5516,10 +7148,7 @@ this.BX = this.BX || {};
 			this.#isShown = true;
 			this.#positioner.bind();
 			this.#sliderGuard.bind();
-			sendCatalogAnalytics({
-				event: 'open_popup',
-				p1: STATE_MODE_ANALYTICS[this.#stateMode]
-			});
+			vibecodeconnector_catalogAnalytics.sendCatalogEvent('catalog_open', 'success', this.#bindNode ? vibecodeconnector_catalogAnalytics.sourceFromAnchor(this.#bindNode) : undefined);
 			if (this.#hasStateCard()) {
 				main_core.Dom.removeClass(this.#rootNode, 'vibecode-catalog-loading__dialog-root');
 				this.#setRootContent(this.#renderStateCard());
@@ -5532,10 +7161,6 @@ this.BX = this.BX || {};
 			this.#syncLayout();
 			this.#view?.focusSearch();
 			return true;
-		}
-		#applyNewAppsCount(value) {
-			this.#newAppsCount = main_core.Type.isNumber(value) && value > 0 ? Math.trunc(value) : 0;
-			this.#view?.setNewAppsCount(this.#newAppsCount);
 		}
 		show(bindNode) {
 			if (bindNode) {
@@ -5561,10 +7186,7 @@ this.BX = this.BX || {};
 							this.#positioner.bind();
 							this.#sliderGuard.bind();
 							this.#syncLayout();
-							sendCatalogAnalytics({
-								event: 'open_popup',
-								p1: STATE_MODE_ANALYTICS[this.#stateMode]
-							});
+							vibecodeconnector_catalogAnalytics.sendCatalogEvent('catalog_open', 'success', this.#bindNode ? vibecodeconnector_catalogAnalytics.sourceFromAnchor(this.#bindNode) : undefined);
 						},
 						onAfterShow: () => {
 							this.#syncLayout();
@@ -5591,26 +7213,70 @@ this.BX = this.BX || {};
 		#renderStateCard() {
 			return this.#stateMode === CatalogStateMode.NoAccess ? this.#noAccessState.render() : this.#emptyState.render();
 		}
+		#invalidateController(controller) {
+			void controller.invalidate();
+		}
 		#initializePopup() {
 			if (!this.#rootNode || this.#dialog === null) {
 				return;
 			}
-			this.#stateSelectedByUser = false;
-			this.#responseStateApplied = false;
-			const initialState = this.#resolveInitialState();
-			this.#applyStateToController(initialState);
 			this.#resetViewState();
-			this.#view = new CatalogPopupView({
+			const controller = new CatalogController({
 				tabs: this.#tabs,
-				newAppsCount: this.#newAppsCount,
-				initialState,
-				onTabSelect: tabId => this.#switchTo(tabId),
-				onStateSelect: state => {
-					this.#stateSelectedByUser = true;
-					this.#selectState(state);
+				pageSize: this.#pageSize
+			});
+			this.#catalogController = controller;
+			const marketUrl = main_core.Extension.getSettings('vibecodeconnector.catalog').get('marketUrl', null);
+			const view = new CatalogPopupView({
+				tabs: this.#tabs,
+				discoveryState: controller.getListState(),
+				onTabSelect: key => {
+					sendCatalogAnalytics({
+						event: 'click_tab',
+						p1: key
+					});
+					controller.selectNavigation(key);
+					// the search covers every tab, so a chip picked during it leaves the search for its tab
+					this.#clearSearchTimer();
+					if (view.getSearchQuery() !== '') {
+						view.clearSearch();
+					}
+					this.#applySearch();
 				},
-				onReloadRequested: () => this.#reloadActiveState(),
-				onCreateClosed: () => this.#reloadActiveState(),
+				onCreateClosed: () => this.#invalidateController(controller),
+				onRetryRequested: selection => {
+					void controller.retry(selection);
+				},
+				onOverviewRetryRequested: async () => {
+					if (await controller.loadOverview(true)) {
+						await controller.loadActive();
+					}
+				},
+				onReaction: (itemId, selected) => {
+					void controller.setReaction(itemId, selected);
+				},
+				onFavoriteToggle: (itemId, selected) => {
+					void controller.setFavorite(itemId, selected);
+				},
+				onPinToggle: (itemId, pinned) => {
+					void controller.setPinned(itemId, pinned);
+				},
+				onItemChanged: (itemId, fields) => controller.updateItem(itemId, fields),
+				onItemRenamed: item => {
+					void controller.handleItemRenamed(item);
+				},
+				onItemDeleted: item => controller.handleItemDeleted(item.id),
+				onReloadRequested: () => this.#invalidateController(controller),
+				onShelfLoadMore: selection => {
+					void controller.loadNext(selection);
+				},
+				onItemActionCommitted: action => controller.handleItemActionCommitted(action),
+				onSearchReset: () => {
+					this.#clearSearchTimer();
+					view.clearSearch();
+					this.#applySearch();
+					view.focusSearch();
+				},
 				onSearchInput: () => this.#scheduleSearch(),
 				onSearchClear: () => {
 					this.#clearSearchTimer();
@@ -5618,14 +7284,41 @@ this.BX = this.BX || {};
 				},
 				onScroll: () => this.#onMaybeLoadMore(),
 				onChatOpen: () => this.close(),
+				onMarket: main_core.Type.isStringFilled(marketUrl) ? () => {
+					sendCatalogAnalytics({
+						event: 'click_tab',
+						p1: 'market'
+					});
+					BX.SidePanel.Instance.open(marketUrl);
+				} : undefined,
 				useSearch: true,
 				initialSkeletonTiles: SKELETON_TILES,
 				paginationSkeletonTiles: EMPTY_TILES_ON_PAGINATION
 			});
-			this.#setRootContent(this.#view.render());
-			this.#setInitialTab();
+			this.#view = view;
+			this.#setRootContent(view.render());
+			this.#unsubscribeCatalog = controller.subscribe(state => {
+				const errors = [state.overviewError, ...state.groups.map(group => group.error)];
+				if (errors.some(error => ['CATALOG_UNAVAILABLE', 'ACCESS_DENIED'].includes(error?.code))) {
+					this.#stateMode = CatalogStateMode.NoAccess;
+					this.#clearSearchTimer();
+					this.#resetViewState();
+					main_core.Dom.removeClass(this.#rootNode, 'vibecode-catalog__dialog-root');
+					this.#setRootContent(this.#renderStateCard());
+					this.#enableScrollLock();
+					this.#syncLayout();
+					return;
+				}
+				view.renderDiscovery(state);
+				this.#syncLayout();
+			});
+			this.#unsubscribeItems = controller.subscribeItems(itemIds => {
+				view.updateItems(itemIds);
+				this.#syncLayout();
+			});
+			void controller.open();
 			this.#syncLayout();
-			this.#view?.focusSearch();
+			view.focusSearch();
 		}
 		close() {
 			this.#dialog?.hide();
@@ -5638,12 +7331,8 @@ this.BX = this.BX || {};
 				clearTimeout(this.#searchTimer);
 				this.#searchTimer = null;
 			}
-			for (const ctrl of this.#controllers.values()) {
-				ctrl.endViewSession();
-			}
 			this.#isShown = false;
-			this.#activeTabId = null;
-			this.#view?.destroy();
+			this.#resetViewState();
 			this.#dialog = null;
 			this.#bindNode = null;
 			this.#rootNode = null;
@@ -5674,203 +7363,25 @@ this.BX = this.BX || {};
 			main_core.Dom.append(content, this.#rootNode);
 		}
 		#resetViewState() {
+			this.#unsubscribeCatalog?.();
+			this.#unsubscribeCatalog = null;
+			this.#unsubscribeItems?.();
+			this.#unsubscribeItems = null;
+			this.#catalogController?.destroy();
+			this.#catalogController = null;
 			this.#view?.destroy();
 			this.#view = null;
 		}
-		#resolveInitialState() {
-			return this.#newAppsCount > 0 ? CatalogState.New : CatalogState.Active;
-		}
-		#setInitialTab() {
-			const firstTab = this.#tabs[0];
-			if (!firstTab) {
-				return;
-			}
-			this.#activeTabId = firstTab.id;
-			this.#view?.setActiveTab(firstTab.id);
-			void this.#loadInitial(firstTab.id);
-		}
-
-		// the slice to open on is guessed from a counter that may be stale, so the first response
-		// is rendered only once it is clear the guess holds: otherwise the listing of the wrong
-		// slice would flash before the switch
-		async #loadInitial(tabId) {
-			const ctrl = this.#controllers.get(tabId);
-			if (ctrl?.shouldLoadMore()) {
-				const loadPromise = ctrl.loadNext();
-				// the skeleton belongs to the loading state, not to a slice: it holds the frame
-				// while the slice is still in question
-				this.#renderList();
-				try {
-					await loadPromise;
-				} catch (error) {
-					console.error('[vibecodeconnector.catalog] failed to load tab', tabId, error);
-				}
-			} else {
-				this.#renderList();
-			}
-			if (this.#activeTabId !== tabId) {
-				return;
-			}
-			if (!this.#applyStateFromResponse()) {
-				this.#renderList();
-			}
-		}
-		#applyStateFromResponse() {
-			if (this.#responseStateApplied || this.#stateSelectedByUser || this.#activeTabId !== MY_TAB_ID) {
-				return false;
-			}
-			const ctrl = this.#controllers.get(MY_TAB_ID);
-			const newAppsCount = ctrl?.getNewAppsCount() ?? null;
-			if (!ctrl || newAppsCount === null || ctrl.hasQuery()) {
-				return false;
-			}
-			this.#responseStateApplied = true;
-			// the server is the one source allowed to lower the count: it answers for the very
-			// session being opened
-			this.#applyNewAppsCount(newAppsCount);
-			// waiting for its own recount to land
-			this.#onNewAppsCount?.(this.#newAppsCount);
-			const state = ctrl.getState();
-			if (state === CatalogState.Active && newAppsCount > 0) {
-				// the response that served the Active slice already carries the new apps and had
-				// them marked as viewed, so when all of them are in hand the switch costs nothing.
-				// The count and the listing are two separate reads: only a listing with nothing
-				// left beyond it proves there is no new app hiding past the page.
-				if (!ctrl.hasMorePages() && ctrl.countNewItems() >= newAppsCount) {
-					this.#view?.setState(CatalogState.New);
-					ctrl.switchToLoadedNewSlice();
-					this.#renderList();
-					return true;
-				}
-				return this.#applyState(CatalogState.New);
-			}
-
-			// An empty slice is enough on its own: the counter and the listing are two different
-			// reads, and waiting for both to agree would leave the catalog sitting on a slice
-			// that has nothing to show.
-			if (state === CatalogState.New && ctrl.getItems().length === 0) {
-				return this.#applyState(CatalogState.Active);
-			}
-			return false;
-		}
-		#applyState(state) {
-			// the list is re-rendered from scratch below, so a focused item would be dropped; the
-			// slice menu closed right after takes the focus with it just the same
-			const shouldMoveFocus = this.#view?.isFocusInsideList() === true || this.#view?.isStateMenuOpen() === true;
-			this.#view?.closeStateMenu();
-			this.#view?.setState(state);
-			const switched = this.#selectState(state);
-			if (shouldMoveFocus) {
-				this.#view?.focusStateChip();
-			}
-			return switched;
-		}
-		#applyStateToController(state) {
-			const ctrl = this.#controllers.get(MY_TAB_ID);
-			if (!ctrl || ctrl.getState() === state) {
-				return false;
-			}
-			ctrl.setState(state);
-			ctrl.reset();
-			return true;
-		}
-		#switchTo(tabId) {
-			sendCatalogAnalytics({
-				event: 'click_tab',
-				p1: tabId
-			});
-			const tab = this.#tabs.find(t => t.id === tabId);
-			if (main_core.Type.isStringFilled(tab?.navigateUrl)) {
-				BX.SidePanel.Instance.open(tab.navigateUrl);
-				return;
-			}
-			this.#activeTabId = tabId;
-			this.#view?.setActiveTab(tabId);
-
-			// no #renderList() here: the load below paints the frame synchronously, either the
-			// listing in hand or the skeleton over the request it has just started
-			void this.#loadIfNeeded(tabId);
-		}
-		#selectState(state) {
-			if (!this.#applyStateToController(state)) {
-				return false;
-			}
-			this.#activeTabId = MY_TAB_ID;
-			this.#view?.setActiveTab(MY_TAB_ID);
-			// no #renderList() here: the slice was just reset, so the frame would hold neither a
-			// listing nor a skeleton - the load below paints both
-			void this.#loadIfNeeded(MY_TAB_ID);
-			return true;
-		}
-		#reloadActiveState() {
-			if (this.#activeTabId === null) {
-				return;
-			}
-			const ctrl = this.#controllers.get(this.#activeTabId);
-			// a failed listing is worth retrying in any slice, the All one included
-			if (!ctrl || ctrl.getState() === CatalogState.All && !ctrl.hasFailed()) {
-				return;
-			}
-			const reloadPromise = ctrl.refresh();
-			// the wait is shown right away: the skeleton replaces whatever the retry was started from
-			this.#renderList();
-			void reloadPromise.then(() => {
-				// the slice was guessed from a counter that may be stale, and a first load that
-				// failed left the guess unchecked: the retry answer is the first word the server
-				// says, so it decides the slice instead of leaving an empty New under the user
-				if (ctrl.hasFailed() || !this.#applyStateFromResponse()) {
-					this.#renderList();
-				}
-			});
-		}
-		async #loadIfNeeded(tabId) {
-			const ctrl = this.#controllers.get(tabId);
-			if (!ctrl || !ctrl.shouldLoadMore()) {
-				// nothing to wait for, so what is in hand is what the screen gets
-				this.#renderList();
-				return;
-			}
-			const loadPromise = ctrl.loadNext();
-			this.#renderList();
-			try {
-				await loadPromise;
-			} catch (error) {
-				console.error('[vibecodeconnector.catalog] failed to load tab', tabId, error);
-			}
-			if (this.#activeTabId !== null) {
-				this.#renderList();
-			}
-		}
-		#renderList() {
-			if (!this.#view || !this.#activeTabId) {
-				return;
-			}
-			this.#view.renderList({
-				activeTabId: this.#activeTabId,
-				controllers: this.#controllers
-			});
-			this.#syncLayout();
-		}
 		#onMaybeLoadMore() {
-			if (!this.#view || !this.#activeTabId) {
+			if (!this.#catalogController || !this.#view?.isScrollThresholdReached(SCROLL_THRESHOLD_PX)) {
 				return;
 			}
-			const ctrl = this.#controllers.get(this.#activeTabId);
-			if (!ctrl || !ctrl.shouldLoadMore()) {
-				return;
-			}
-			if (this.#view.isScrollThresholdReached(SCROLL_THRESHOLD_PX)) {
-				void this.#loadIfNeeded(this.#activeTabId);
+			for (const group of this.#catalogController.getListState().groups.filter(entry => !['department', 'new', 'popular'].includes(entry.key))) {
+				void this.#catalogController.loadNext(group.key);
 			}
 		}
 		#applySearch() {
-			const query = this.#view?.getSearchQuery() ?? '';
-			for (const ctrl of this.#controllers.values()) {
-				ctrl.setQuery(query);
-			}
-			if (this.#activeTabId) {
-				void this.#loadIfNeeded(this.#activeTabId);
-			}
+			this.#catalogController?.setQuery(this.#view?.getSearchQuery() ?? '');
 		}
 		#scheduleSearch() {
 			this.#clearSearchTimer();
@@ -5891,35 +7402,33 @@ this.BX = this.BX || {};
 		}
 	}
 
-	const DEFAULT_TABS = [
-	// {
-	// 	id: 'vibe24',
-	// 	title: Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_VIBE24'),
-	// 	action: 'vibecodeconnector.Catalog.vibe24List',
-	// },
-	{
-		id: MY_TAB_ID,
-		title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_VIBECODE'),
-		action: 'vibecodeconnector.Catalog.myList'
+	const DEFAULT_TABS = [{
+		id: 'all',
+		title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_STATE_ALL')
 	}, {
-		id: 'market',
-		title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_MARKETPLACE'),
-		action: null,
-		icon: 'market',
-		navigateUrl: main_core.Extension.getSettings('vibecodeconnector.catalog').get('marketUrl', null)
-	}];
+		id: 'mine',
+		title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_MINE')
+	}, {
+		id: 'shelves',
+		title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_SHELVES')
+	}, {
+		id: 'favorite',
+		title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_STATE_FAVORITE')
+	}, {
+		id: 'archive',
+		title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_TAB_ARCHIVE')
+	}].map(tab => ({
+		...tab,
+		counter: 0
+	}));
 	class Catalog {
 		#popup = null;
 		#tabs;
 		#pageSize;
-		#isEmpty;
-		#newAppsCount;
 		#onClose = null;
 		constructor(options = {}) {
-			const allTabs = main_core.Type.isArray(options.tabs) ? options.tabs : DEFAULT_TABS;
-			const baseTabs = allTabs.filter(tab => tab.navigateUrl === undefined || main_core.Type.isStringFilled(tab.navigateUrl));
 			const previewUserId = main_core.Type.isNumber(options.previewUserId) && options.previewUserId > 0 ? options.previewUserId : null;
-			this.#tabs = previewUserId === null ? baseTabs : baseTabs.map(tab => ({
+			this.#tabs = previewUserId === null ? DEFAULT_TABS : DEFAULT_TABS.map(tab => ({
 				...tab,
 				extraData: {
 					...tab.extraData,
@@ -5927,22 +7436,13 @@ this.BX = this.BX || {};
 				}
 			}));
 			this.#pageSize = main_core.Type.isNumber(options.pageSize) ? options.pageSize : 20;
-			this.#isEmpty = main_core.Type.isBoolean(options.isEmpty) ? options.isEmpty : main_core.Extension.getSettings('vibecodeconnector.catalog').get('isEmpty', false) === true;
-			this.#newAppsCount = this.#normalizeCount(main_core.Type.isNumber(options.newAppsCount) ? options.newAppsCount : main_core.Extension.getSettings('vibecodeconnector.catalog').get('newAppsCount', 0));
 			this.#onClose = main_core.Type.isFunction(options.onClose) ? options.onClose : null;
-		}
-		#normalizeCount(value) {
-			return main_core.Type.isNumber(value) && value > 0 ? Math.trunc(value) : 0;
-		}
-		setNewAppsCount(value) {
-			this.#newAppsCount = this.#normalizeCount(value);
-			this.#popup?.setNewAppsCount(this.#newAppsCount);
 		}
 		showEmpty(bindNode = null) {
 			const popup = new CatalogPopup({
 				tabs: [],
 				pageSize: 0,
-				forceEmpty: true
+				stateMode: CatalogStateMode.Empty
 			});
 			popup.show(bindNode);
 			return popup;
@@ -5950,12 +7450,7 @@ this.BX = this.BX || {};
 		show(bindNode = null, loadingPopup = null) {
 			this.#openPopup(bindNode, () => new CatalogPopup({
 				tabs: this.#tabs,
-				pageSize: this.#pageSize,
-				forceEmpty: this.#isEmpty,
-				newAppsCount: this.#newAppsCount,
-				onNewAppsCount: value => {
-					this.#newAppsCount = this.#normalizeCount(value);
-				}
+				pageSize: this.#pageSize
 			}), loadingPopup);
 		}
 		showNoAccess(bindNode = null, loadingPopup = null) {
@@ -5986,5 +7481,5 @@ this.BX = this.BX || {};
 	exports.Catalog = Catalog;
 	exports.openCatalogAppById = openCatalogAppById;
 
-})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.UI.System, BX.SidePanel, BX.UI, BX.UI.Analytics, BX.Messenger.v2.Lib, BX.Vibecodeconnector.OpenApp, BX.Event, BX.Main, BX.Vibecodeconnector, BX.UI.IconSet, BX.UI.System, BX.UI.Notification, BX.UI.System, BX.UI.System.Typography, BX.UI, window, window, BX.UI.System.Input, BX.UI.Dialogs, BX.UI.DatePicker, BX.UI.EntitySelector, BX.UI, BX.UI.System.Chip);
+})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.UI.System, BX.SidePanel, BX.UI, BX.UI.Analytics, BX.Vibecodeconnector, BX.Messenger.v2.Lib, BX.Vibecodeconnector.OpenApp, BX.Event, BX.Main, BX.Vibecodeconnector, BX.UI.IconSet, BX.UI.System.Typography, BX.UI.System, BX.UI.Notification, BX.UI.System, BX.UI, window, window, BX.UI.System.Input, BX, BX.UI, BX.UI.Dialogs, BX.UI.DatePicker, BX.UI.EntitySelector, BX.UI.System.Chip);
 //# sourceMappingURL=catalog.bundle.js.map

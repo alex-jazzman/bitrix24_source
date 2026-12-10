@@ -2,7 +2,8 @@ import { NodeFormatter, type NodeFormatterOptions, type ConvertCallbackOptions }
 
 export class TabNodeFormatter extends NodeFormatter
 {
-	constructor(options: NodeFormatterOptions = {}) {
+	constructor(options: NodeFormatterOptions = {})
+	{
 		super({
 			name: '#tab',
 			convert({ node }: ConvertCallbackOptions): Text {

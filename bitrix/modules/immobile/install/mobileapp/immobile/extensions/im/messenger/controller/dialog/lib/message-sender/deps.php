@@ -25,6 +25,7 @@ return [
 		'./src/event-handler',
 		'./src/forward-result',
 		'./src/forwarding-message-builder',
+		'./src/manual-send',
 		'./src/outgoing-message-builder',
 		'./src/preparer',
 		'./src/recent-message-updater',

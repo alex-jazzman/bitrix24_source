@@ -459,8 +459,12 @@ if(CModule::IncludeModule("socialnetwork"))
 */
 	elseif ($action == "change_favorites")
 	{
-		$log_id = $_REQUEST["log_id"];
-		if ($arLog = CSocNetLog::GetByID($log_id))
+		$log_id = (int)$_REQUEST["log_id"];
+		$arLog = \Bitrix\Mobile\Livefeed\LegacyCommentAccess::getVisibleLog(
+			$log_id,
+			$currentUserExternalAuthId
+		);
+		if ($arLog)
 		{
 			if ($strRes = CSocNetLogFavorites::Change($GLOBALS["USER"]->GetID(), $log_id))
 			{
@@ -503,7 +507,13 @@ if(CModule::IncludeModule("socialnetwork"))
 	{
 		$log_id = intval($_REQUEST["log_id"]);
 
-		if ($log_id > 0)
+		if (
+			$log_id > 0
+			&& \Bitrix\Mobile\Livefeed\LegacyCommentAccess::getVisibleLog(
+				$log_id,
+				$currentUserExternalAuthId
+			)
+		)
 		{
 			if (
 				$_REQUEST["follow"] == "Y"
@@ -537,7 +547,13 @@ if(CModule::IncludeModule("socialnetwork"))
 		$author_id = intval($_REQUEST["author_id"]);
 		$iDestinationLimit = intval($_REQUEST["dlim"]);
 
-		if ($log_id > 0)
+		if (
+			$log_id > 0
+			&& \Bitrix\Mobile\Livefeed\LegacyCommentAccess::getVisibleLog(
+				$log_id,
+				$currentUserExternalAuthId
+			)
+		)
 		{
 			$arRights = array();
 			$dbRight = CSocNetLogRights::GetList(array(), array("LOG_ID" => $log_id));
@@ -555,32 +571,6 @@ if(CModule::IncludeModule("socialnetwork"))
 
 			$iMoreCount = 0;
 			$arDestinations = CSocNetLogTools::FormatDestinationFromRights($arRights, array_merge($arParams, array("CREATED_BY" => $author_id)), $iMoreCount);
-			if (is_array($arDestinations))
-				$arResult["arDestinations"] = array_slice($arDestinations, $iDestinationLimit);
-		}
-	}
-	elseif ($action == "get_more_destination")
-	{
-		$arResult["arDestinations"] = false;
-		$log_id = intval($_REQUEST["log_id"]);
-		$iDestinationLimit = intval($_REQUEST["dlim"]);
-
-		if ($log_id > 0)
-		{
-			$dbRight = CSocNetLogRights::GetList(array(), array("LOG_ID" => $log_id));
-			while ($arRight = $dbRight->Fetch())
-				$arRights[] = $arRight["GROUP_CODE"];
-
-			$arParams = array(
-				"PATH_TO_USER" => $_REQUEST["p_user"],
-				"PATH_TO_GROUP" => $_REQUEST["p_group"],
-				"PATH_TO_CONPANY_DEPARTMENT" => $_REQUEST["p_dep"],
-				"NAME_TEMPLATE" => $_REQUEST["nt"],
-				"SHOW_LOGIN" => $_REQUEST["sl"],
-				"DESTINATION_LIMIT" => 100
-			);
-
-			$arDestinations = CSocNetLogTools::FormatDestinationFromRights($arRights, $arParams, $iMoreCount);
 			if (is_array($arDestinations))
 				$arResult["arDestinations"] = array_slice($arDestinations, $iDestinationLimit);
 		}

@@ -51,8 +51,13 @@ if(CModule::IncludeModule("socialnetwork"))
 		$arResult[0] = "*";
 	elseif ($action == "change_favorites")
 	{
-		$log_id = $_REQUEST["log_id"];
-		if ($arLog = CSocNetLog::GetByID($log_id))
+		$log_id = (int)$_REQUEST["log_id"];
+		$arCurrentUser = CUser::GetByID($GLOBALS["USER"]->GetID())->Fetch();
+		$arLog = \Bitrix\Mobile\Livefeed\LegacyCommentAccess::getVisibleLog(
+			$log_id,
+			$arCurrentUser["EXTERNAL_AUTH_ID"] ?? null
+		);
+		if ($arLog)
 		{
 			if ($strRes = CSocNetLogFavorites::Change($GLOBALS["USER"]->GetID(), $log_id))
 			{
@@ -89,8 +94,15 @@ if(CModule::IncludeModule("socialnetwork"))
 	elseif ($action == "change_follow")
 	{
 		$log_id = intval($_REQUEST["log_id"]);
+		$arCurrentUser = CUser::GetByID($GLOBALS["USER"]->GetID())->Fetch();
 
-		if ($log_id > 0)
+		if (
+			$log_id > 0
+			&& \Bitrix\Mobile\Livefeed\LegacyCommentAccess::getVisibleLog(
+				$log_id,
+				$arCurrentUser["EXTERNAL_AUTH_ID"] ?? null
+			)
+		)
 		{
 			if (
 				$_REQUEST["follow"] == "Y"

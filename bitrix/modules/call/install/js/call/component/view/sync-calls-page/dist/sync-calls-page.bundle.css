@@ -1,0 +1,984 @@
+.call-sync-calls-layout {
+	/* There is no inset of its own on either side: the page container of the portal pads the content
+	   area from both, and a second inset would add up with it. */
+	--call-sync-calls-layout-list-width: 336px;
+	/* The rule between the columns is the colour of the mockup. The divider of the design system is
+	   a warmer grey and reads as another line entirely next to the one the design asks for. */
+	--call-sync-calls-layout-color-divider: #edeff1;
+	/* The blue of the section: the mark of a chosen filter and the border of the search being typed in
+	   (css/call-list-header.css). It is the blue the list of chats fills its row with; the design system
+	   holds no token of this value, and its accent blue is far harder than the page asks for. */
+	--call-sync-calls-color-accent: #00ace3;
+
+	display: flex;
+	position: absolute;
+	inset: 0;
+}
+
+/* Text for the screen reader only. ui.a11y ships VisuallyHidden, but this extension does not
+   depend on ui.a11y, so its recipe is repeated here. */
+.call-sync-calls-layout__title {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	clip: rect(0, 0, 0, 0);
+	clip-path: inset(50%);
+}
+
+/* No overflow here on purpose: the scrolling area is the content inside, the list or the promo.
+
+   min-width holds the declared width of the column: a flex item is not allowed to go under its own
+   min-content by default, and a single long title of a row raises that min-content through the
+   whole column. Without the zero the column grows past its width instead of the title being cut. */
+.call-sync-calls-layout__column {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
+/* Only the outer top corners are rounded: the columns meet the bottom of the window and each other,
+   and a rounded corner there would cut a notch out of a solid edge. */
+.call-sync-calls-layout__column.--list {
+	flex: 0 0 var(--call-sync-calls-layout-list-width);
+	border-radius: var(--ui-border-radius-lg) 0 0 0;
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* The surface is translucent by the layout, and this token holds the same value in all four contexts
+   of the design system, so the column keeps its own colour instead of following the portal theme.
+
+   The rule is drawn by this column and not by the list one: the width of the list is declared in a
+   token, and a border there would have to be counted into that width.
+
+   The column clips what stands in it: the content of the slot comes from the caller and may paint a
+   solid background of its own over the rounded corner. The column of the list scrolls from the inside,
+   so the same clipping on the base rule would take that scrolling away. */
+.call-sync-calls-layout__column.--detail {
+	flex: 1 1 auto;
+	overflow: hidden;
+	border-left: 1px solid var(--call-sync-calls-layout-color-divider);
+	border-radius: 0 var(--ui-border-radius-lg) 0 0;
+	background: var(--ui-color-g-content-glass-1);
+}
+
+/* The column of the layout keeps no scroll of its own on purpose: the area that scrolls is the list. */
+.call-sync-calls-list {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	/* Not auto: the lane of the scrollbar is held whether there is anything to scroll or not, so the
+	   rows do not shift sideways as soon as the journal grows past the column. */
+	overflow-y: scroll;
+	/* The window of the list swaps the rows above the visible part for the padding of the same height;
+	   the scroll anchoring of the browser would chase a row it picked as the window moves. */
+	overflow-anchor: none;
+}
+
+/* The area is the stop of the Tab walk, and a focus nobody can see is a focus nobody can follow. The
+   ring is inset, the one the empty state draws: the page container clips its overflow. */
+.call-sync-calls-list:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+}
+
+/* The scrollbar is the one the list of chats draws: a narrow lane of its own beside the rows, with
+   a thumb that shows up under the pointer and leaves nothing behind when it goes. */
+.call-sync-calls-list::-webkit-scrollbar {
+	width: 6px;
+}
+
+.call-sync-calls-list::-webkit-scrollbar-thumb {
+	border-radius: 32px;
+	background-color: transparent;
+}
+
+.call-sync-calls-list:hover::-webkit-scrollbar-thumb {
+	background-color: rgba(82, 92, 105, 0.2);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+	.call-sync-calls-list {
+		scrollbar-width: thin;
+		scrollbar-color: transparent transparent;
+	}
+
+	.call-sync-calls-list:hover {
+		scrollbar-color: rgba(82, 92, 105, 0.2) transparent;
+	}
+}
+
+/* The skeleton carries no height of its own, and on the first load it is given the whole column.
+   Without the rule the block takes the height of its content, which is nothing at all. */
+.call-sync-calls-list__skeleton {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+/* The rows keep their own height: a list allowed to shrink under the height of the column would
+   never overflow it, and the area would have nothing to scroll.
+
+   The inset makes the fill of a row narrower than the column, the way the list of chats draws it;
+   on the right it also leaves the scrollbar a lane of its own. */
+.call-sync-calls-list__items {
+	flex: 0 0 auto;
+	margin: var(--ui-space-inset-2xs);
+	padding: 0;
+	list-style: none;
+}
+
+/* The refusal of the port takes the place of the rows: the same safe centring as the empty state,
+   without a picture of its own. */
+.call-sync-calls-list__error {
+	display: grid;
+	flex: 1 1 auto;
+	align-content: safe center;
+	/* A row of a grid is stretched to the width of the column unless told otherwise, and a stretched
+	   button would take a click anywhere across the column. */
+	justify-items: center;
+	box-sizing: border-box;
+	min-height: 0;
+	padding: var(--ui-space-inset-lg);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-md);
+	text-align: center;
+}
+
+/* The button is a native one with the style of the browser taken off: the type of the text follows
+   the block around it, and the colour of a link tells it is an action. Every refusal draws it. */
+.call-sync-calls-list__retry,
+.call-sync-calls-reload-error__retry {
+	margin: var(--ui-space-stack-sm) 0 0;
+	padding: 0;
+	border: none;
+	color: var(--ui-color-accent-main-link);
+	font: inherit;
+	background: none;
+	cursor: pointer;
+}
+
+/* The ring is outset: the button stands an inset of its block away from any edge that could cut it. */
+.call-sync-calls-list__retry:focus-visible,
+.call-sync-calls-reload-error__retry:focus-visible {
+	border-radius: var(--ui-border-radius-2xs);
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+/* The skeleton of an appended page is drawn under the rows with the height of two tiles: a sign that
+   more rows are on the way, not a stand-in for the whole page. The class lands on the very node that
+   declares --call-sync-calls-list-skeleton-tile-height (css/list-skeleton.css), so two tiles stay
+   two tiles when the value changes. */
+.call-sync-calls-list__next-page-skeleton {
+	/* A flex item is shrunk to fit a column it overflows, and this one is drawn under rows that are
+	   meant to overflow it. */
+	flex: 0 0 auto;
+	height: calc(2 * var(--call-sync-calls-list-skeleton-tile-height));
+}
+
+/* Two strips of one shape: the refusal of an appended page under the rows and the refusal of a reload
+   above the area. Both are as tall as a tile of the skeleton -- the height of a row,
+   --call-sync-calls-row-height in css/call-row.css; a strip is no descendant of either node, so the
+   value is written out and changed together with both. A strip holds two lines, the message and the
+   button under it: in one line the message would have to be cut to two words to stand beside the
+   button in a column this narrow.
+
+   A line runs along the edge a strip meets the rows on -- the top one here, the bottom one for the
+   strip of a reload below: standing next to the rows with nothing between, a strip would be read as
+   a row going on. It is the divider of the rows drawn as a gradient, so the colour is the
+   token of the design system in either theme. The row insets its line by 2xs inside a list inset by
+   2xs, while the strip stands straight in the column, so both insets are counted here. */
+.call-sync-calls-list__next-page-error,
+.call-sync-calls-reload-error {
+	--call-sync-calls-list-strip-divider-inset: calc(2 * var(--ui-space-inset-2xs));
+
+	display: grid;
+	flex: 0 0 auto;
+	align-content: safe center;
+	justify-items: center;
+	box-sizing: border-box;
+	height: 75px;
+	/* The height centres the two lines; the inset keeps the ring of the focus and a message that
+	   wraps off the edge of the strip. */
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-lg);
+	background-image: linear-gradient(
+		to bottom,
+		var(--ui-color-divider-default) 1px,
+		transparent 1px
+	);
+	background-repeat: no-repeat;
+	background-position: var(--call-sync-calls-list-strip-divider-inset) 0;
+	background-size: calc(100% - 2 * var(--call-sync-calls-list-strip-divider-inset)) 100%;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-md);
+	text-align: center;
+}
+
+/* The strip of a reload stands outside the area and above it: the rows under it belong to the previous
+   query, and a message scrolling away with them would never be seen. It meets the rows on its bottom
+   edge, so the line runs there. */
+.call-sync-calls-reload-error {
+	background-image: linear-gradient(
+		to top,
+		var(--ui-color-divider-default) 1px,
+		transparent 1px
+	);
+}
+
+/* The height of the row is fixed, so the title is cut to one line. */
+.call-sync-calls-row {
+	--call-sync-calls-row-height: 75px;
+	--call-sync-calls-row-avatar-size: 40px;
+	/* The colour of a missed call, told apart from the alert of the palette by a name of its own. */
+	--call-sync-calls-row-color-failure: var(--ui-color-accent-main-alert);
+
+	display: flex;
+	position: relative;
+	/* A layer of its own keeps the layers inside the row to the row. CallAvatar lifts its body to a z-index of 1, and
+	   without this context that layer ties with the header and, coming later in the markup, is drawn over the menu
+	   of the filter (css/call-list-header.css). */
+	z-index: 0;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	box-sizing: border-box;
+	height: var(--call-sync-calls-row-height);
+	padding: 0 var(--ui-space-inset-md);
+}
+
+/* The divider is drawn above every row but the first one. */
+.call-sync-calls-row::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	right: var(--ui-space-inset-2xs);
+	left: var(--ui-space-inset-2xs);
+	height: 1px;
+	background: var(--ui-color-divider-default);
+}
+
+.call-sync-calls-row:first-child::before {
+	content: none;
+}
+
+/* min-width holds the trimming of the title: without it a flex item does not let its child shrink,
+   and a long name pushes the time out of the right edge. */
+.call-sync-calls-row__text {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+}
+
+.call-sync-calls-row__title {
+	overflow: hidden;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-md);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* Text for the screen reader only: ui.a11y ships VisuallyHidden, but the view layer does not depend
+   on it, so its recipe is repeated here. */
+.call-sync-calls-row__follow-up {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	clip: rect(0, 0, 0, 0);
+	clip-path: inset(50%);
+}
+
+.call-sync-calls-row__caption {
+	display: flex;
+	align-items: center;
+	overflow: hidden;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm);
+	font-weight: var(--ui-font-weight-normal);
+	line-height: var(--ui-font-line-height-sm);
+	white-space: nowrap;
+}
+
+.call-sync-calls-row__separator {
+	padding: 0 var(--ui-space-inline-2xs);
+}
+
+/* The dash of the mock arrives from here: the source keeps to ASCII. */
+.call-sync-calls-row__separator::before {
+	content: '\2013';
+}
+
+.call-sync-calls-row.--missed .call-sync-calls-row__title,
+.call-sync-calls-row.--missed .call-sync-calls-row__caption {
+	color: var(--call-sync-calls-row-color-failure);
+}
+
+.call-sync-calls-row__time {
+	flex: 0 0 auto;
+	align-self: flex-start;
+	padding-top: var(--ui-space-inset-sm);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-sm);
+	white-space: nowrap;
+}
+
+/* The avatar of the row lives in this file because the row is the only place it is drawn. Two
+   classes, since the size of CallAvatar is set by its own single class rule and one class of ours
+   would only tie on specificity.
+
+   The mark of the follow-up goes to the bottom corner through the custom properties of CallAvatar.
+   They are whole pixels and not proportions of the size: counted off 40 px the way CallAvatar
+   counts them, the corner and the sign inside it fall on fractions of a pixel. */
+.call-sync-calls-row .call-sync-calls-row-avatar {
+	--call-avatar-size: var(--call-sync-calls-row-avatar-size);
+	--call-avatar-corner-radius: 12px;
+	--call-avatar-corner-right: 7px;
+	--call-avatar-corner-top: 36px;
+
+	flex: 0 0 auto;
+}
+
+/* Neither a picture nor a colour: the row draws a silhouette instead of initials. */
+.call-sync-calls-row-avatar.--empty {
+	display: inline-flex;
+	position: relative;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: var(--call-sync-calls-row-avatar-size);
+	height: var(--call-sync-calls-row-avatar-size);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-base-7);
+}
+
+/* A filled circle with the sign cut out of it in white. The design system holds no gradient of
+   CoPilot, so both ends are written out the way the mock sets them.
+
+   The halo is drawn by the mark itself and not left to the hole the avatar cuts under its corner: the
+   silhouette has no body for the hole to be cut out of. On a picture the ring fills the hole exactly. */
+.call-sync-calls-row-avatar__follow-up {
+	--call-sync-calls-row-follow-up-size: 20px;
+	--call-sync-calls-row-follow-up-ring: 2px;
+	--call-sync-calls-row-follow-up-color-ring: var(--ui-color-bg-content-primary);
+	--call-sync-calls-row-follow-up-color-light: #b286f8;
+	--call-sync-calls-row-follow-up-color-dark: #6a0ff8;
+
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--call-sync-calls-row-follow-up-size);
+	height: var(--call-sync-calls-row-follow-up-size);
+	outline: var(--call-sync-calls-row-follow-up-ring) solid
+		var(--call-sync-calls-row-follow-up-color-ring);
+	border-radius: var(--ui-border-radius-circle);
+	background: linear-gradient(
+		135deg,
+		var(--call-sync-calls-row-follow-up-color-light),
+		var(--call-sync-calls-row-follow-up-color-dark)
+	);
+}
+
+/* The silhouette puts the mark where the corner slot of CallAvatar puts it on a picture: the same
+   formulas off the same properties, so the rows of one list do not jitter between the two. */
+.call-sync-calls-row-avatar__corner {
+	display: flex;
+	position: absolute;
+	top: var(--call-avatar-corner-top);
+	left: calc(100% - var(--call-avatar-corner-right));
+	align-items: center;
+	justify-content: center;
+	transform: translate(-50%, -50%);
+}
+
+/* The block scrolls with the list around it and not on its own: the scrolling area of the list is
+   the stop of the Tab walk, and the block is not one. */
+.call-sync-calls-empty-state {
+	--call-sync-calls-empty-state-image-width: 146px;
+	--call-sync-calls-empty-state-image-height: 136px;
+
+	display: grid;
+	flex: 1 0 auto;
+	/* Safe centring: on a low column the content falls back to the top edge instead of sliding out of
+	   reach above it. */
+	align-content: safe center;
+	box-sizing: border-box;
+	padding: var(--ui-space-inset-lg);
+}
+
+/* The ring is inset: the page container clips its overflow, so an outset one would be cut off at
+   the edge of the column. */
+.call-sync-calls-empty-state:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+}
+
+.call-sync-calls-empty-state__content {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+}
+
+.call-sync-calls-empty-state__image {
+	width: var(--call-sync-calls-empty-state-image-width);
+	height: var(--call-sync-calls-empty-state-image-height);
+	background-image: url("images/css/images/empty-state.webp");
+	background-image: -webkit-image-set(
+		url("images/css/images/empty-state.webp") 1x,
+		url("images/css/images/empty-state@2x.webp") 2x
+	);
+	background-image: image-set(
+		url("images/css/images/empty-state.webp") 1x,
+		url("images/css/images/empty-state@2x.webp") 2x
+	);
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size:
+		var(--call-sync-calls-empty-state-image-width)
+		var(--call-sync-calls-empty-state-image-height);
+}
+
+.call-sync-calls-empty-state__title {
+	margin: var(--ui-space-stack-sm2) 0 0;
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.call-sync-calls-empty-state__description {
+	max-width: 300px;
+	margin: var(--ui-space-stack-xs) 0 0;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-normal);
+	line-height: var(--ui-font-line-height-md);
+}
+
+/* The tile of the skeleton is a row of the list drawn empty: a circle where the avatar goes and two
+   bars where the text goes, repeated down the block.
+
+   The grey of the shapes is written out in the picture and not taken from a token: a picture used as
+   a background is a document of its own, and no custom property of the page reaches it. The value is
+   --ui-color-base-7 of the light content context, the fill of the silhouette of the row. */
+.call-sync-calls-list-skeleton {
+	/* The height of a row, --call-sync-calls-row-height in css/call-row.css. The skeleton is no
+	   descendant of the row, so the value cannot be inherited; the two are changed together. */
+	--call-sync-calls-list-skeleton-tile-height: 75px;
+	/* The width of list-skeleton.svg: the shapes live in the left part of the tile alone. */
+	--call-sync-calls-list-skeleton-tile-width: 320px;
+	/* The divider parts the tiles the way it parts the rows. The row draws its line inset by 2xs, and
+	   the skeleton stands straight in the column, outside the inset of the list, so both are counted. */
+	--call-sync-calls-list-skeleton-divider-inset: calc(2 * var(--ui-space-inset-2xs));
+
+	position: relative;
+	overflow: hidden;
+	/* The divider is a gradient and not a part of the picture: it has to be the divider of the design
+	   system in either theme. It is drawn at the bottom edge of a tile, so the first tile carries no
+	   line above it -- like the first row of the list. */
+	background-image:
+		linear-gradient(
+			to bottom,
+			transparent calc(100% - 1px),
+			var(--ui-color-divider-default) calc(100% - 1px)
+		),
+		url("images/css/images/list-skeleton.svg");
+	background-repeat: repeat-y, repeat-y;
+	background-position: var(--call-sync-calls-list-skeleton-divider-inset) 0, 0 0;
+	background-size:
+		calc(100% - 2 * var(--call-sync-calls-list-skeleton-divider-inset))
+			var(--call-sync-calls-list-skeleton-tile-height),
+		var(--call-sync-calls-list-skeleton-tile-width)
+			var(--call-sync-calls-list-skeleton-tile-height);
+}
+
+/* The shine sweeps the whole block in one pass instead of living inside the tile, where it would
+   blink in every row at once. A transform is handed to the compositor and costs no repaint. */
+.call-sync-calls-list-skeleton::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		90deg,
+		rgba(255, 255, 255, 0) 0%,
+		rgba(255, 255, 255, 0.65) 50%,
+		rgba(255, 255, 255, 0) 100%
+	);
+	animation: call-sync-calls-list-skeleton-shine 1.4s ease-in-out infinite;
+}
+
+@keyframes call-sync-calls-list-skeleton-shine {
+	from {
+		transform: translateX(-100%);
+	}
+
+	to {
+		transform: translateX(100%);
+	}
+}
+
+/* Taken away and not merely stopped: a stopped shine stands in the middle of the block as a band. */
+@media (prefers-reduced-motion: reduce) {
+	.call-sync-calls-list-skeleton::after {
+		display: none;
+	}
+}
+
+/* The header of the list column: the button of the filter and the field of the search. It stands over
+   the list as its sister and keeps a height of its own -- the list is the one that scrolls. */
+.call-sync-calls-list-header {
+	/* The bar of the mockup is 66 px tall and the divider stands under it, counted apart. */
+	--call-sync-calls-list-header-height: 66px;
+	--call-sync-calls-list-header-filter-size: 26px;
+	--call-sync-calls-list-header-search-height: 34px;
+	--call-sync-calls-list-header-search-icon-size: 18px;
+	--call-sync-calls-list-header-search-clear-size: 24px;
+	--call-sync-calls-list-header-search-spinner-size: 14px;
+
+	display: flex;
+	position: relative;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-xs2);
+	box-sizing: content-box;
+	height: var(--call-sync-calls-list-header-height);
+	padding: 0 var(--ui-space-inset-sm2);
+	border-bottom: 1px solid var(--ui-color-divider-default);
+	/* A layer over the list: the menu hangs down across the rows, and a row holds layers of its own. */
+	z-index: 1;
+}
+
+/* The menu carries no placement of its own (css/filter-menu.css). It hangs by the edge of the button,
+   out of the flow, from the fifth of the bar counted from its bottom: the bottom edge itself stood too
+   far down from the button. */
+.call-sync-calls-list-header .call-sync-calls-filter-menu {
+	position: absolute;
+	top: 80%;
+	left: var(--ui-space-inset-sm2);
+	/* The menu comes before the rest of the bar in the markup. */
+	z-index: 1;
+}
+
+.call-sync-calls-list-header__filter-button {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: var(--call-sync-calls-list-header-filter-size);
+	height: var(--call-sync-calls-list-header-filter-size);
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-xs);
+	transition: background-color 0.1s;
+	background-color: transparent;
+	cursor: pointer;
+}
+
+/* A mask and not a background: the colour of the picture follows the state of the button. */
+.call-sync-calls-list-header__filter-icon {
+	width: var(--call-sync-calls-list-header-filter-size);
+	height: var(--call-sync-calls-list-header-filter-size);
+	transition: background-color 0.1s;
+	background-color: var(--ui-color-base-4);
+	-webkit-mask: url("images/css/images/filter.svg") no-repeat center / contain;
+	mask: url("images/css/images/filter.svg") no-repeat center / contain;
+}
+
+/* A filter that narrows the journal is told to the eye by the colour; the screen reader hears the value
+   in the name of the button. */
+.call-sync-calls-list-header__filter-button.--filtered .call-sync-calls-list-header__filter-icon {
+	background-color: var(--call-sync-calls-color-accent);
+}
+
+/* The open menu outweighs the chosen filter: both selectors weigh the same, so this rule comes second on
+   purpose. The colour is the strongest step of the neutral scale, the one the items of the menu take. */
+.call-sync-calls-list-header__filter-button.--open .call-sync-calls-list-header__filter-icon {
+	background-color: var(--ui-color-base-1);
+}
+
+.call-sync-calls-list-header__filter-button:hover {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+.call-sync-calls-list-header__filter-button:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+/* The pill of the field. The label holds the magnifier and the input, and the cross stands beside it:
+   a button is not allowed within a label. */
+.call-sync-calls-list-header__search {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	box-sizing: border-box;
+	/* The default size of the input would raise the min-content of the whole header. */
+	min-width: 0;
+	height: var(--call-sync-calls-list-header-search-height);
+	padding: 0 var(--ui-space-inset-xs2);
+	border: 1px solid var(--ui-color-base-6);
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-bg-content-secondary);
+	cursor: text;
+}
+
+/* The typing is told by the border of the pill and not by a ring: a text field matches :focus-visible
+   on a press of the mouse too, and a ring would stand outside the rounded edge as a second line. */
+.call-sync-calls-list-header__search:focus-within {
+	border-color: var(--call-sync-calls-color-accent);
+}
+
+.call-sync-calls-list-header__search-area {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+	height: 100%;
+}
+
+/* The magnifier is a decoration: drawn by a pseudo element it stays out of the accessibility tree. */
+.call-sync-calls-list-header__search-area::before {
+	content: '';
+	flex: 0 0 auto;
+	width: var(--call-sync-calls-list-header-search-icon-size);
+	height: var(--call-sync-calls-list-header-search-icon-size);
+	background-image: url("images/css/images/search.svg");
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: var(--call-sync-calls-list-header-search-icon-size);
+}
+
+/* While the list is reloaded the magnifier gives its place to a turning ring, drawn by the same pseudo
+   element. The ring is smaller than the magnifier, and the margin is the difference split on every side:
+   the box keeps its 18 px, and the field does not shift when a reload begins. The ring says nothing to the
+   screen reader -- the column tells the reload itself. */
+.call-sync-calls-list-header__search-area.--busy::before {
+	box-sizing: border-box;
+	width: var(--call-sync-calls-list-header-search-spinner-size);
+	height: var(--call-sync-calls-list-header-search-spinner-size);
+	margin: calc(
+		(var(--call-sync-calls-list-header-search-icon-size)
+			- var(--call-sync-calls-list-header-search-spinner-size)) / 2
+	);
+	border: 1.5px solid var(--ui-color-base-4);
+	border-top-color: transparent;
+	border-radius: var(--ui-border-radius-circle);
+	background-image: none;
+	animation: call-sync-calls-search-spin 0.8s linear infinite;
+}
+
+@keyframes call-sync-calls-search-spin {
+	to {
+		transform: rotate(1turn);
+	}
+}
+
+/* The ring is stopped and not taken away: the field still tells that the list is on its way. */
+@media (prefers-reduced-motion: reduce) {
+	.call-sync-calls-list-header__search-area.--busy::before {
+		animation: none;
+	}
+}
+
+.call-sync-calls-list-header__search-field {
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	outline: none;
+	background: none;
+	color: var(--ui-color-base-1);
+	font-family: inherit;
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+/* The cross of the browser wipes the node and not the store, and carries no name: the cross of the block
+   stands instead. */
+.call-sync-calls-list-header__search-field::-webkit-search-cancel-button {
+	display: none;
+	-webkit-appearance: none;
+}
+
+/* Firefox draws the hint at less than full opacity; the mockup asks for the colour of the token. */
+.call-sync-calls-list-header__search-field::placeholder {
+	opacity: 1;
+	color: var(--ui-color-base-3);
+}
+
+/* CallIconColors holds no blue, so the fill of the glyph is painted here. Once a blue stands there, the
+   rule goes away and the colour is asked for by the prop. */
+.call-sync-calls-list-header__search-clear .call-icon svg {
+	fill: var(--call-sync-calls-color-accent);
+}
+
+.call-sync-calls-list-header__search-clear {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: var(--call-sync-calls-list-header-search-clear-size);
+	height: var(--call-sync-calls-list-header-search-clear-size);
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	transition: background-color 0.1s;
+	background-color: transparent;
+	cursor: pointer;
+}
+
+.call-sync-calls-list-header__search-clear:hover {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+/* A press of the mouse leaves a button out of :focus-visible, so the ring is the keyboard's alone. */
+.call-sync-calls-list-header__search-clear:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 1px;
+}
+
+/* The surface of the menu after the mockup of the filter: the fill of a cell is inset by 10 px from the
+   edge of the menu and the text by 18 px, so the menu insets by the fill and the cell adds the rest.
+
+   No position of its own: where the menu stands is decided by the header that opens it
+   (css/call-list-header.css). */
+.call-sync-calls-filter-menu {
+	/* The corner of the mockup; the scale of the design system steps from 16 to 20. */
+	--call-sync-calls-filter-menu-corner: 18px;
+
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	/* A floor and not a ceiling: a longer phrase of another language widens the menu. */
+	min-width: 234px;
+	padding: var(--ui-space-inset-xs2);
+	border: 1px solid var(--ui-color-divider-accent);
+	border-radius: var(--call-sync-calls-filter-menu-corner);
+	background-color: var(--ui-color-bg-content-primary-layer);
+	/* box-shadow-popup-secondary of the mockup. The design system stores its blur as blur(14px), a filter
+	   function box-shadow does not take, so the blur is the only part written as a length. */
+	box-shadow:
+		var(--ui-box-shadow-popup-secondary-x)
+		var(--ui-box-shadow-popup-secondary-y)
+		14px
+		var(--ui-box-shadow-popup-secondary-spread)
+		var(--ui-box-shadow-popup-secondary-color);
+}
+
+/* The group takes over the column the items would get from the menu. display: contents is not used:
+   an element with a role and that display has a history of falling out of the accessibility tree. */
+.call-sync-calls-filter-menu__group {
+	display: flex;
+	flex-direction: column;
+}
+
+/* The height of the cell of the mockup is a floor, so a phrase that wraps gets its second line. */
+.call-sync-calls-filter-menu__item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-2xs2);
+	box-sizing: border-box;
+	min-height: 35px;
+	margin: 0;
+	padding: var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	color: var(--ui-color-base-1);
+	font: inherit;
+	text-align: left;
+	background: none;
+	transition: background-color 0.1s;
+	cursor: pointer;
+}
+
+.call-sync-calls-filter-menu__label {
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.call-sync-calls-filter-menu__check {
+	flex: 0 0 auto;
+}
+
+.call-sync-calls-filter-menu__item:hover {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+/* The ring stays inside the menu: the padding of the menu is wider than the offset. */
+.call-sync-calls-filter-menu__item:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+.call-sync-calls-promo {
+	--call-sync-calls-promo-content-width: 840px;
+	--call-sync-calls-promo-features-width: 317px;
+	--call-sync-calls-promo-illustration-width: 407px;
+	--call-sync-calls-promo-illustration-height: 253px;
+	/* The mascot of the illustration overhangs its frame on the right, so that part of the picture is
+	   bleed and must not be counted as layout width. */
+	--call-sync-calls-promo-illustration-bleed: 27px;
+	--call-sync-calls-promo-icon-size: 32px;
+
+	display: grid;
+	flex: 1 1 auto;
+	/* Safe centring: on a low column the content falls back to the top edge instead of sliding out of
+	   reach above it. */
+	align-content: safe center;
+	box-sizing: border-box;
+	min-height: 0;
+	padding: var(--ui-space-inset-lg);
+	overflow: auto;
+}
+
+/* The ring is inset: the page container clips its overflow, so an outset one would be cut off at
+   the edge of the column. */
+.call-sync-calls-promo:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+}
+
+.call-sync-calls-promo__content {
+	width: 100%;
+	max-width: var(--call-sync-calls-promo-content-width);
+	margin: 0 auto;
+}
+
+.call-sync-calls-promo__title {
+	margin: 0;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-5xl);
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: var(--ui-font-line-height-3xs);
+	text-align: center;
+}
+
+/* Repeats the recipe of the messenger: the mark is drawn by decoration, not by markup, so the phrase
+   stays free of an element that carries no text. */
+.call-sync-calls-promo__brand {
+	position: relative;
+	padding-right: 17px;
+	color: var(--ui-color-accent-main-primary);
+}
+
+.call-sync-calls-promo__brand::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	right: 1px;
+	width: 15px;
+	height: 20px;
+	transform: translateY(-50%);
+	background-image: url("images/css/images/brand-mark.svg");
+	background-repeat: no-repeat;
+	background-position: center;
+}
+
+/* The row keeps the bleed of the illustration out of its own width, so the width the row needs is
+   wider than the row itself. The reserve is symmetric on purpose: it leaves the composition centred
+   as before, and the row goes to two lines while the bleed has nowhere to go inside the column. */
+.call-sync-calls-promo__body {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-2xl);
+	padding: 0 var(--call-sync-calls-promo-illustration-bleed);
+	margin-top: var(--ui-space-stack-3xl);
+}
+
+.call-sync-calls-promo__features {
+	display: flex;
+	flex-direction: column;
+	flex: 0 0 var(--call-sync-calls-promo-features-width);
+	gap: var(--ui-space-stack-sm);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.call-sync-calls-promo__illustration {
+	flex: 0 0 var(--call-sync-calls-promo-illustration-width);
+	height: var(--call-sync-calls-promo-illustration-height);
+	margin-right: calc(-1 * var(--call-sync-calls-promo-illustration-bleed));
+	background-image: url("images/css/images/promo-illustration.webp");
+	background-image: -webkit-image-set(
+		url("images/css/images/promo-illustration.webp") 1x,
+		url("images/css/images/promo-illustration@2x.webp") 2x
+	);
+	background-image: image-set(
+		url("images/css/images/promo-illustration.webp") 1x,
+		url("images/css/images/promo-illustration@2x.webp") 2x
+	);
+	background-repeat: no-repeat;
+	background-size:
+		var(--call-sync-calls-promo-illustration-width)
+		var(--call-sync-calls-promo-illustration-height);
+}
+
+.call-sync-calls-promo-feature {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	min-height: 40px;
+}
+
+.call-sync-calls-promo-feature__icon {
+	flex: 0 0 var(--call-sync-calls-promo-icon-size);
+	width: var(--call-sync-calls-promo-icon-size);
+	height: var(--call-sync-calls-promo-icon-size);
+	border-radius: var(--ui-border-radius-circle);
+	/* Literal on purpose: the design system has no token for white 12% in the content-light context. */
+	background-color: rgba(255, 255, 255, 0.12);
+	background-repeat: no-repeat;
+	background-position: center;
+}
+
+.call-sync-calls-promo-feature__icon.--simple {
+	background-image: url("images/css/images/promo-feature-1.svg");
+}
+
+.call-sync-calls-promo-feature__icon.--secure {
+	background-image: url("images/css/images/promo-feature-2.svg");
+}
+
+.call-sync-calls-promo-feature__icon.--ai {
+	background-image: url("images/css/images/promo-feature-3.svg");
+}
+
+.call-sync-calls-promo-feature__icon.--team {
+	background-image: url("images/css/images/promo-feature-4.svg");
+}
+
+.call-sync-calls-promo-feature__text {
+	flex: 1 1 auto;
+	min-width: 0;
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-normal);
+	line-height: var(--ui-font-line-height-md);
+}

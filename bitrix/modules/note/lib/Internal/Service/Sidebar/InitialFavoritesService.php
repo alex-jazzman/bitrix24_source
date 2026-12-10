@@ -44,4 +44,33 @@ class InitialFavoritesService
 			return null;
 		}
 	}
+
+	/**
+	 * Favorites count, null when it cannot be obtained. A $page from resolve() that ended the list
+	 * is the answer itself, so only longer lists cost a query.
+	 *
+	 * @param array{items: array<int, array<string, mixed>>, nextCursor: array{position: int, id: int}|null}|null $page
+	 */
+	public function resolveCount(?array $page = null, int $cap = FavoriteListService::COUNT_CAP): ?int
+	{
+		if ($page !== null && ($page['nextCursor'] ?? null) === null)
+		{
+			return min($cap, count($page['items'] ?? []));
+		}
+
+		$userId = (int)CurrentUser::get()->getId();
+		if ($userId <= 0)
+		{
+			return null;
+		}
+
+		try
+		{
+			return $this->provider->count($userId, $cap);
+		}
+		catch (\Throwable)
+		{
+			return null;
+		}
+	}
 }

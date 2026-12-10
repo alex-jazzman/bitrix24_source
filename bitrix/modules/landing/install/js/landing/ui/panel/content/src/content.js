@@ -2,7 +2,7 @@ import 'ui.design-tokens';
 import 'ui.fonts.opensans';
 
 import {Type, Dom, Tag, Event} from 'main.core';
-import {BasePanel} from 'landing.ui.panel.base';
+import {BasePanel, EscapeCoordinator} from 'landing.ui.panel.base';
 import getDeltaFromEvent from './internal/get-delta-from-event';
 import calculateDurationTransition from './internal/calculate-duration-transition';
 import scrollTo from './internal/scroll-to';
@@ -167,7 +167,6 @@ export class Content extends BasePanel
 
 		this.init();
 
-		Event.bind(window.top, 'keydown', this.onKeyDown.bind(this));
 		BX.Landing.PageObject.getEditorWindow();
 
 		if (this.data.scrollAnimation)
@@ -238,6 +237,7 @@ export class Content extends BasePanel
 		});
 	}
 
+	// Escape goes through EscapeCoordinator, see closeByEscapeKey(); the method stays for the heirs.
 	onKeyDown(event)
 	{
 		if (this.closeByEsc && event.keyCode === 27)
@@ -295,6 +295,33 @@ export class Content extends BasePanel
 	isShown(): boolean
 	{
 		return this.state === 'shown';
+	}
+
+	/**
+	 * Until `animationend` the panel takes Escape without closing: Content.hide() does nothing before the panel is
+	 * shown. An animation that never ends stops guarding after its time, and the press goes to the layers below.
+	 * @param {number} elapsedMs
+	 * @return {'active'|'entering'|'inactive'}
+	 */
+	getEscapeLayerState(elapsedMs: number): 'active' | 'entering' | 'inactive'
+	{
+		if (this.closeByEsc === false || !Dom.hasClass(this.layout, this.classShow))
+		{
+			return 'inactive';
+		}
+
+		if (this.state !== 'shown')
+		{
+			return elapsedMs <= SHOW_ANIMATION_TIMEOUT ? 'entering' : 'inactive';
+		}
+
+		return 'active';
+	}
+
+	closeByEscapeKey(): void
+	{
+		this.emit('onCancel');
+		void this.hide();
 	}
 
 	shouldAdjustActionsPanels(): boolean
@@ -376,6 +403,7 @@ export class Content extends BasePanel
 	{
 		if (!this.isShown())
 		{
+			EscapeCoordinator.getInstance().register(this);
 			this.prepareFocusReturn();
 
 			if (this.shouldAdjustActionsPanels())
@@ -423,6 +451,7 @@ export class Content extends BasePanel
 		this.emit('onHide');
 		if (this.isShown())
 		{
+			EscapeCoordinator.peekInstance()?.unregister(this);
 			this.deactivateContentA11y();
 
 			if (this.shouldAdjustActionsPanels())
@@ -440,7 +469,7 @@ export class Content extends BasePanel
 			// and leaves the rest on screen, so the leave is real only when the mark is there.
 			const isLeaving = BX.Landing.Utils.isShown(this.layout);
 
-			const hiding = BX.Landing.Utils.Hide(this.layout).then(() => {
+			const hiding = BX.Landing.Utils.Hide(this.layout, this.data.hideAnimationName).then(() => {
 				this.state = 'hidden';
 			});
 

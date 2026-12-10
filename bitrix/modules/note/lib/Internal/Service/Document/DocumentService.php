@@ -7,6 +7,7 @@ namespace Bitrix\Note\Internal\Service\Document;
 use Bitrix\Main\SystemException;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Infrastructure\Agent\Access\SubtreeAclReconcileScheduler;
+use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
 use Bitrix\Note\Internal\Exceptions\CollectionNotFoundException;
 use Bitrix\Note\Internal\Exceptions\ParentDocumentMismatchException;
 use Bitrix\Note\Internal\Model\Document;
@@ -51,29 +52,95 @@ class DocumentService
 		string $markdown,
 		int $userId,
 		string $contentFormat = DocumentTable::CONTENT_FORMAT_YJS,
+		bool $titleDefault = false,
 	): Document
 	{
-		$this->assertCollectionExists($collectionId);
-		$this->assertParentBelongsToCollection($parentId, $collectionId);
-
 		$position = $this->positionCalculator->calculateNextPosition(
 			$this->repository->getMaxPosition($collectionId, $parentId)
 		);
 
+		// create() indexes both derived projections (search and links) inline, so the derived flag starts
+		// 'N': nothing for the agent unless the link rebuild fails and raises it.
+		$saved = $this->insertRow(new DocumentRowSeed(
+			collectionId: $collectionId,
+			parentId: $parentId,
+			title: $title,
+			markdown: $markdown,
+			contentFormat: $contentFormat,
+			position: $position,
+			derivedStale: false,
+			userId: $userId,
+			titleDefault: $titleDefault,
+		));
+
+		// Legacy json keeps an encoded TipTap tree in MARKDOWN, not text; every other format gets its row
+		// here, so a document created without text is still found by its title.
+		if ($contentFormat !== DocumentTable::CONTENT_FORMAT_JSON)
+		{
+			try
+			{
+				$this->searchIndexService->indexDocument((int)$saved->getId(), $markdown, $title, $collectionId);
+			}
+			catch (\Throwable)
+			{
+			}
+		}
+
+		if ($contentFormat === DocumentTable::CONTENT_FORMAT_MD)
+		{
+			// [C1] Real markdown was written, so its outgoing links must enter the index here: only
+			// setMarkdown() used to rebuild, but a document created straight with content (and every
+			// import document, filled through update()) would otherwise stay linkless after backfill.
+			// The rebuild absorbs its own failures, so create() keeps its contract.
+			$this->documentLinkIndexService->rebuild((int)$saved->getId());
+		}
+
+		// A document created with content may already reference files on Disk - an import brings its own
+		// text, a REST caller writes whatever it likes. Empty content is skipped: a row this fresh has no
+		// attachment anything could have to say about, so the lookup would answer nothing every time a
+		// page is created.
+		if ($markdown !== '' && $contentFormat !== DocumentTable::CONTENT_FORMAT_JSON)
+		{
+			$this->syncDiskAttachments((int)$saved->getId(), $markdown, $userId);
+		}
+
+		return $saved;
+	}
+
+	/**
+	 * The row of a new document and nothing around it: the knowledge base and the parent are checked, the
+	 * row is stored at the given position, and the branch's inherited access is materialised. No search or
+	 * link index, no Disk attachments; the caller owns those, along with when they run.
+	 *
+	 * $strictMaterialisation is for a caller that runs this inside its own transaction: there a failed
+	 * materialisation may already have rolled the whole transaction back on the server (a deadlock does), and
+	 * carrying on would write the rest in autocommit and report a row that no longer exists.
+	 *
+	 * @throws SystemException on persistence failure, and on a failed materialisation when strict
+	 */
+	public function insertRow(DocumentRowSeed $seed, bool $strictMaterialisation = false): Document
+	{
+		$this->assertCollectionExists($seed->collectionId);
+		// The state of the knowledge base bans the write on the server, not only in the UI: a
+		// new document is created live, so one created inside an archived base would leave that base
+		// archived by flag only.
+		CollectionAccessService::assertCollectionAcceptsWrites($seed->collectionId);
+		$this->assertParentBelongsToCollection($seed->parentId, $seed->collectionId);
+
 		$document = DocumentTable::createObject()
-			->setCollectionId($collectionId)
-			->setParentId($parentId)
-			->setTitle($title)
-			->setMarkdown($markdown)
-			->setContentFormat($contentFormat)
-			->setPosition($position)
+			->setCollectionId($seed->collectionId)
+			->setParentId($seed->parentId)
+			->setTitle($seed->title)
+			->setMarkdown($seed->markdown)
+			->setContentFormat($seed->contentFormat)
+			->setEmoji($seed->emoji)
+			->setPosition($seed->position)
 			->setIsArchived(false)
-			->setCreatedBy($userId)
-			->setUpdatedBy($userId)
-			// create() indexes both derived projections (search and links) inline, so the
-			// content build time is recorded and the derived flag stays 'N' — nothing for the agent.
+			->setCreatedBy($seed->userId)
+			->setUpdatedBy($seed->userId)
 			->setContentUpdatedAt(new DateTime())
-			->setDerivedStale(false)
+			->setDerivedStale($seed->derivedStale)
+			->setIsTitleDefault($seed->titleDefault)
 		;
 
 		$saveResult = $this->repository->save($document);
@@ -99,37 +166,16 @@ class DocumentService
 		// the durable agent, which converges the covering sources on its next tick.
 		try
 		{
-			$this->subtreeAclReconciler->materialiseForNewNode((int)$saved->getId(), $collectionId);
+			$this->subtreeAclReconciler->materialiseForNewNode((int)$saved->getId(), $seed->collectionId);
 		}
 		catch (\Throwable $e)
 		{
-			$this->recoverMaterialisation((int)$saved->getId(), $collectionId, $e);
-		}
-
-		if ($contentFormat === DocumentTable::CONTENT_FORMAT_MD)
-		{
-			try
+			if ($strictMaterialisation)
 			{
-				$this->searchIndexService->indexDocument((int)$saved->getId(), $markdown, $title);
-			}
-			catch (\Throwable)
-			{
+				throw new SystemException('Failed to materialise inherited access: ' . $e->getMessage(), previous: $e);
 			}
 
-			// [C1] Real markdown was written, so its outgoing links must enter the index here: only
-			// setMarkdown() used to rebuild, but a document created straight with content (and every
-			// import document, filled through update()) would otherwise stay linkless after backfill.
-			// The rebuild absorbs its own failures, so create() keeps its contract.
-			$this->documentLinkIndexService->rebuild((int)$saved->getId());
-		}
-
-		// A document created with content may already reference files on Disk — an import brings its own
-		// text, a REST caller writes whatever it likes. Empty content is skipped: a row this fresh has no
-		// attachment anything could have to say about, so the lookup would answer nothing every time a
-		// page is created.
-		if ($markdown !== '' && $contentFormat !== DocumentTable::CONTENT_FORMAT_JSON)
-		{
-			$this->syncDiskAttachments((int)$saved->getId(), $markdown, $userId);
+			$this->recoverMaterialisation((int)$saved->getId(), $seed->collectionId, $e);
 		}
 
 		return $saved;
@@ -147,6 +193,7 @@ class DocumentService
 		int $userId,
 		?string $contentFormat = null,
 		?array $referencedFileIds = null,
+		bool $titleDefault = false,
 	): ?Document
 	{
 		$document = $this->repository->getById($id);
@@ -158,6 +205,10 @@ class DocumentService
 		if ($title !== null)
 		{
 			$document->setTitle($title);
+			if ($titleDefault)
+			{
+				$document->setIsTitleDefault(true);
+			}
 		}
 
 		if ($markdown !== null)
@@ -211,7 +262,7 @@ class DocumentService
 			$document->setContentUpdatedAt(new DateTime());
 			$document->setDerivedStale($derivableFromMarkdown && !($searchIndexedInline && $linksIndexedInline));
 		}
-		$saveResult = $this->repository->save($document);
+		$saveResult = $this->repository->save($document, keepTitleDefault: $titleDefault);
 		if (!$saveResult->isSuccess())
 		{
 			throw new SystemException($this->buildSaveErrorMessage(
@@ -234,6 +285,7 @@ class DocumentService
 					(int)$saved->getId(),
 					is_string($markdown) ? $markdown : null,
 					$saved->getTitle(),
+					(int)$document->getCollectionId(),
 				);
 			}
 			catch (\Throwable)
@@ -331,8 +383,8 @@ class DocumentService
 			->setIsArchived(false)
 			->setCreatedBy(SystemUser::ID)
 			->setUpdatedBy(SystemUser::ID)
-			// createAsSystem() indexes both derived projections inline: record the build time,
-			// keep the derived flag 'N'.
+			// createAsSystem() indexes both derived projections inline: record the build time and start
+			// with the derived flag 'N' — it stays so unless the link rebuild below fails and raises it.
 			->setContentUpdatedAt(new DateTime())
 			->setDerivedStale(false)
 		;
@@ -359,7 +411,7 @@ class DocumentService
 		{
 			try
 			{
-				$this->searchIndexService->indexDocument($id, $markdown, $title);
+				$this->searchIndexService->indexDocument($id, $markdown, $title, $collectionId);
 			}
 			catch (\Throwable)
 			{
@@ -376,11 +428,11 @@ class DocumentService
 	/**
 	 * Brings the document's Disk attachments in line with the text this path has just written.
 	 *
-	 * Both create() and update() rebuild their projections inline and leave the dirty flag down, so the
-	 * freshness agent never looks at what they wrote: without this call a knowledge base filled through
-	 * REST or import would keep tokens for files attached to nothing, and everyone but the file's owner
-	 * would read the block as unavailable. The actor is the author of the write — attaching is an act on
-	 * the file, and Disk checks whose.
+	 * Both create() and update() rebuild their projections inline and leave the dirty flag down unless the
+	 * link rebuild fails, so the freshness agent normally never looks at what they wrote: without this call
+	 * a knowledge base filled through REST or import would keep tokens for files attached to nothing, and
+	 * everyone but the file's owner would read the block as unavailable. The actor is the author of the
+	 * write — attaching is an act on the file, and Disk checks whose.
 	 *
 	 * The caller decides whether the text is markdown at all: a json (TipTap) payload holds an encoded
 	 * tree the token parser cannot read, and a sync over one would take "no tokens" for "no files" and

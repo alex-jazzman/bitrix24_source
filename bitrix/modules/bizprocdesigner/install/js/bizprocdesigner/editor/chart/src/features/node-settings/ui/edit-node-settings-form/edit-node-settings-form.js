@@ -1,6 +1,7 @@
 import { mapState } from 'ui.vue3.pinia';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 
+import { diagramStore as useDiagramStore } from '../../../../entities/blocks';
 import { useNodeSettingsStore, PORTLESS_RULE, hasPortlessRulesContainer } from '../../../../entities/node-settings';
 import { useLoc } from '../../../../shared/composables';
 import { PORT_TYPES, isPortRulesAllowedBlockType } from '../../../../shared/constants';
@@ -51,9 +52,19 @@ export function getRulesSectionRows(ports: ?Array<TPort>, block: ?Block): Array<
  * Exported for the same reason as the rows above: the warning about the references of the node has to
  * know whether the section that would name them is on screen, and a second reading of that condition
  * would let the two disagree - the section hidden, the references named nowhere.
+ * A node without a rules surface (the store getter isRulesSurfaceAbsent) has no rules to name at all.
  */
-export function isRulesSectionShown(ports: ?Array<TPort>, block: ?Block): boolean
+export function isRulesSectionShown(
+	ports: ?Array<TPort>,
+	block: ?Block,
+	rulesSurfaceAbsent: boolean = false,
+): boolean
 {
+	if (rulesSurfaceAbsent)
+	{
+		return false;
+	}
+
 	return isPortRulesAllowedBlockType(block?.type) || getRulesSectionRows(ports, block).length > 0;
 }
 
@@ -85,7 +96,8 @@ export const EditNodeSettingsForm = {
 	},
 	computed:
 	{
-		...mapState(useNodeSettingsStore, ['block', 'ports', 'nodeSettings']),
+		...mapState(useNodeSettingsStore, ['block', 'ports', 'nodeSettings', 'isRulesSurfaceAbsent']),
+		...mapState(useDiagramStore, ['isViewMode']),
 		rulePorts(): Array<RuleRow>
 		{
 			return getRulesSectionRows(this.ports, this.block);
@@ -103,7 +115,7 @@ export const EditNodeSettingsForm = {
 		},
 		showRulesSection(): boolean
 		{
-			return isRulesSectionShown(this.ports, this.block);
+			return isRulesSectionShown(this.ports, this.block, this.isRulesSurfaceAbsent);
 		},
 	},
 	watch:
@@ -157,6 +169,7 @@ export const EditNodeSettingsForm = {
 								:id="titleFieldId"
 								:placeholder="getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_NODE_NAME_PLACEHOLDER_MSGVER_1')"
 								:value="nodeSettings.title"
+								:readonly="isViewMode"
 								:data-test-id="$testId('complexNodeName')"
 								@input="onChangeTitle"
 							/>
@@ -174,6 +187,7 @@ export const EditNodeSettingsForm = {
 								:id="descriptionFieldId"
 								:placeholder="getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_NODE_DESCRIPTION_PLACEHOLDER_MSGVER_1')"
 								:value="nodeSettings.description"
+								:readonly="isViewMode"
 								:data-test-id="$testId('complexNodeDescription')"
 								@input="onChangeDescription"
 							></textarea>
@@ -206,7 +220,7 @@ export const EditNodeSettingsForm = {
 					name="preview"
 				/>
 				<div
-					v-if="supportsPortRules"
+					v-if="supportsPortRules && !isViewMode"
 					class="editor-chart-node-settings-form__add-buttons"
 					:data-test-id="$testId('complexNodeRulesAddButtons')"
 				>

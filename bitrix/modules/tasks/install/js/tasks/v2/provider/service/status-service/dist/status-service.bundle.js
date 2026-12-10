@@ -76,7 +76,8 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				return null;
 			}
 			const currentUserId = tasks_v2_core.Core.getStore().getters[`${tasks_v2_const.Model.Interface}/currentUserId`];
-			if (handleRequireResult && task.requireResult && !tasks_v2_core.Core.getParams().rights.user.admin && currentUserId !== task.creatorId && !tasks_v2_provider_service_resultService.resultService.hasOpenedResults(id)) {
+			const creatorId = task.creator?.id;
+			if (handleRequireResult && task.requireResult && !tasks_v2_core.Core.getParams().rights.user.admin && creatorId !== null && creatorId !== undefined && currentUserId !== null && currentUserId !== undefined && currentUserId !== creatorId && !tasks_v2_provider_service_resultService.resultService.hasOpenedResults(id)) {
 				main_core.Event.EventEmitter.emit(tasks_v2_const.EventName.RequiredResultsMissing, {
 					taskId: id
 				});
@@ -102,6 +103,9 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					taskId: id,
 					complete: completeTask,
 					completeWithChecklist: completeTask,
+					completeAsIs: () => this.#updateStatus(id, tasks_v2_const.Endpoint.TaskStatusComplete, status, true, {
+						completeWithChecklist: false
+					}),
 					beforeComplete: () => scrumManager.isScrum(group?.type) ? scrumManager.handleDodDisplay() : Promise.resolve(true)
 				});
 				if (!isCompletionSuccessful(completionResult)) {
@@ -115,7 +119,8 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				void scrumManager?.handleParentState();
 			}
 			tasks_v2_lib_analytics.analytics.sendTaskComplete(analyticsParams, {
-				taskId: task.id
+				taskId: task.id,
+				task
 			});
 			void tasks_v2_provider_service_resultService.resultService.closeResults(id);
 			if (task.maxDeadlineChanges) {
@@ -137,26 +142,22 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				return null;
 			}
 			try {
-				await tasks_v2_provider_service_taskService.taskService.withStageSnapshot(async snapshot => {
-					const data = await tasks_v2_lib_apiClient.apiClient.post(action, {
-						task: {
-							id
-						},
-						...actionData
-					});
-					if (status !== null) {
-						tasks_v2_provider_service_taskService.taskService.updateStoreTask(id, {
-							status
-						});
-					}
-					tasks_v2_provider_service_taskService.taskService.extractTask(data, true, snapshot);
+				const data = await tasks_v2_lib_apiClient.apiClient.post(action, {
+					task: {
+						id
+					},
+					...actionData
 				});
+				if (status !== null) {
+					tasks_v2_provider_service_taskService.taskService.updateStoreTask(id, {
+						status
+					});
+				}
+				tasks_v2_provider_service_taskService.taskService.extractTask(data);
 				return null;
 			} catch (error) {
 				if (status !== null) {
-					tasks_v2_provider_service_taskService.taskService.updateStoreTask(id, {
-						status: taskBeforeUpdate.status
-					});
+					tasks_v2_provider_service_taskService.taskService.updateStoreTask(id, taskBeforeUpdate);
 				}
 				if (!silent) {
 					console.error(`StatusService: ${action} error`, error);

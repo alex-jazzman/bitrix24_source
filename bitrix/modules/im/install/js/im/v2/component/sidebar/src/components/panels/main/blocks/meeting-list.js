@@ -1,10 +1,9 @@
 import { type EventEmitter } from 'main.core.events';
 
 import { ChatButton, ButtonColor, ButtonSize } from 'im.v2.component.elements.button';
-import { EventType, SidebarDetailBlock, ActionByRole } from 'im.v2.const';
+import { EventType, SidebarDetailBlock } from 'im.v2.const';
 import { Analytics } from 'im.v2.lib.analytics';
 import { EntityCreator } from 'im.v2.lib.entity-creator';
-import { PermissionManager } from 'im.v2.lib.permission';
 import { type ImModelSidebarMeetingItem, type ImModelChat } from 'im.v2.model';
 
 import { MeetingMenu } from '../../../../classes/context-menu/meeting/meeting-menu';
@@ -35,7 +34,7 @@ export const MeetingListPreview = {
 		},
 		showAddButton(): boolean
 		{
-			return PermissionManager.getInstance().canPerformActionByRole(ActionByRole.createMeeting, this.dialogId);
+			return EntityCreator.canCreateMeetingForChat(this.dialogId);
 		},
 		dialog(): ImModelChat
 		{
@@ -125,6 +124,7 @@ export const MeetingListPreview = {
 							icon="plus"
 							@click="onAddClick"
 							class="bx-im-sidebar-meeting-preview__title-button"
+							data-testid="im-sidebar-meeting-list-add-button"
 						/>
 					</transition>
 				</div>

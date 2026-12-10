@@ -14,9 +14,27 @@
 	justify-content: space-between;
 }
 
+.tasks-field-gantt-popup-icon-button,
+.tasks-field-gantt-popup-description-help,
+.tasks-field-gantt-popup-task-clear {
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	cursor: pointer;
+}
+
+.tasks-field-gantt-popup-icon-button:focus-visible,
+.tasks-field-gantt-popup-description-help:focus-visible,
+.tasks-field-gantt-popup-task-clear:focus-visible,
+.tasks-field-gantt-popup .ui-system-input:focus-visible .ui-system-input-container {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
 .tasks-field-gantt-popup-header .ui-icon-set {
 	--ui-icon-set__icon-color: var(--ui-color-base-4);
-	cursor: pointer;
 }
 
 .tasks-field-gantt-popup-description {
@@ -36,6 +54,23 @@
 	border-bottom: 1px solid var(--ui-color-accent-main-link-underline);
 	cursor: pointer;
 	white-space: nowrap;
+}
+
+.tasks-field-gantt-popup-task-field {
+	position: relative;
+}
+
+.tasks-field-gantt-popup-task-field .ui-system-input-value {
+	margin-right: 24px;
+}
+
+.tasks-field-gantt-popup-task-clear {
+	--ui-icon-set__icon-size: 20px;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+	position: absolute;
+	right: 36px;
+	bottom: 9px;
+	display: flex;
 }
 
 .tasks-field-gantt-popup-buttons {

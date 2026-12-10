@@ -7,6 +7,7 @@ import { BInput, InputDesign, InputSize } from 'ui.system.input.vue';
 import { BLine } from 'ui.system.skeleton.vue';
 import { defineComponent, markRaw } from 'ui.vue3';
 import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
+import { normalizeSearchText } from 'bizprocdesigner.lib.search';
 
 import {
 	elementId,
@@ -182,7 +183,7 @@ export const ProcessDataWindow = defineComponent({
 	created(): void
 	{
 		this.applyQuery = Runtime.debounce(() => {
-			this.needle = this.query.trim().toLowerCase();
+			this.needle = normalizeSearchText(this.query.trim());
 		}, SEARCH_DEBOUNCE_MS, this);
 	},
 	mounted(): void
@@ -258,8 +259,8 @@ export const ProcessDataWindow = defineComponent({
 			return elements.filter((element: ProcessDataElement) => {
 				const name = Type.isStringFilled(element.property?.Name) ? element.property.Name : '';
 
-				return element.key.toLowerCase().includes(this.needle)
-					|| name.toLowerCase().includes(this.needle);
+				return normalizeSearchText(element.key).includes(this.needle)
+					|| normalizeSearchText(name).includes(this.needle);
 			});
 		},
 		handleSelect(element: ProcessDataElement): void

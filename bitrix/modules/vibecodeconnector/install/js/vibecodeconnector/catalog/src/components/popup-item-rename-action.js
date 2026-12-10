@@ -2,9 +2,11 @@ import { ajax, Loc, Type } from 'main.core';
 import { Center as NotificationCenter } from 'ui.notification';
 
 import { type TabConfig } from '../catalog';
+import { catalogShareApi } from '../share/catalog-share-api';
+import { type CatalogChatWritingResult } from '../share/catalog-share-types';
 import { type CatalogItem } from '../tab-controller';
 import { sendCatalogAnalytics } from '../utils/analytics';
-import { CatalogRenameDialog, ICON_ACTION_REPLACE } from './popup-rename-dialog';
+import { CatalogRenameDialog, ICON_ACTION_KEEP, ICON_ACTION_REPLACE } from './popup-rename-dialog';
 
 const KIND_APPLICATION = 'application';
 const UPDATE_ACTION = 'vibecodeconnector.Catalog.update';
@@ -28,6 +30,8 @@ type CatalogRenamePayload = {
 	descriptionChanged: boolean,
 	iconAction: 'keep' | 'replace' | 'delete',
 	iconFile: File | null,
+	chatWritingAllowed: boolean | null,
+	chatWritingChanged: boolean,
 };
 
 export class CatalogPopupItemRenameAction
@@ -81,6 +85,7 @@ export class CatalogPopupItemRenameAction
 			isDescriptionDefault: this.#item.isDescriptionDefault === true,
 			iconUrl: this.#item.iconUrl,
 			color: this.#item.color,
+			chatWritingAllowed: this.#item.appChatWritingAllowed,
 			onSubmit: (payload: CatalogRenamePayload) => this.submitRename(payload),
 		});
 
@@ -88,6 +93,49 @@ export class CatalogPopupItemRenameAction
 	}
 
 	submitRename(payload: CatalogRenamePayload): Promise<void>
+	{
+		const previousChatWritingAllowed = this.#item.appChatWritingAllowed;
+
+		return this.#saveChatWriting(payload).then((chatWritingSaved: boolean) => {
+			if (!this.#hasDetailChanges(payload))
+			{
+				return null;
+			}
+
+			return this.#saveDetails(payload).catch((error) => {
+				if (!chatWritingSaved)
+				{
+					throw error;
+				}
+
+				return this.#rollbackChatWriting(previousChatWritingAllowed).then((rolledBack: boolean) => {
+					if (rolledBack)
+					{
+						throw error;
+					}
+
+					throw new Error(Loc.getMessage('VIBECODECONNECTOR_CATALOG_RENAME_ERROR_CHAT_WRITING_KEPT', {
+						'#ERROR#': error.message,
+					}));
+				});
+			});
+		}).then((response) => {
+			this.#applyServerItem(response);
+
+			this.#dialog?.hide();
+
+			this.#showSuccessToast();
+			this.#sendAnalyticsSafely();
+			this.#notifyRenamedSafely();
+		});
+	}
+
+	#hasDetailChanges(payload: CatalogRenamePayload): boolean
+	{
+		return payload.titleChanged || payload.descriptionChanged || payload.iconAction !== ICON_ACTION_KEEP;
+	}
+
+	#saveDetails(payload: CatalogRenamePayload): Promise<mixed>
 	{
 		return ajax.runAction(UPDATE_ACTION, {
 			data: this.#buildFormData(payload),
@@ -99,14 +147,54 @@ export class CatalogPopupItemRenameAction
 				throw new Error(this.#firstErrorMessage(response));
 			}
 
-			this.#applyServerItem(response);
-
-			this.#dialog?.hide();
-
-			this.#showSuccessToast();
-			this.#sendAnalyticsSafely();
-			this.#notifyRenamedSafely();
+			return response;
 		});
+	}
+
+	#saveChatWriting(payload: CatalogRenamePayload): Promise<boolean>
+	{
+		if (!payload.chatWritingChanged || !Type.isBoolean(payload.chatWritingAllowed))
+		{
+			return Promise.resolve(false);
+		}
+
+		return catalogShareApi.setChatWriting(this.#item.id, payload.chatWritingAllowed)
+			.catch(() => {
+				throw new Error(Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CHAT_WRITING_ERROR'));
+			})
+			.then((result: CatalogChatWritingResult) => {
+				if (result.ok !== true)
+				{
+					throw new Error(Loc.getMessage('VIBECODECONNECTOR_CATALOG_APP_CHAT_UNAVAILABLE'));
+				}
+
+				this.#item.appChatWritingAllowed = result.allowed;
+
+				return true;
+			})
+		;
+	}
+
+	#rollbackChatWriting(previousAllowed: boolean | null): Promise<boolean>
+	{
+		if (!Type.isBoolean(previousAllowed))
+		{
+			return Promise.resolve(false);
+		}
+
+		return catalogShareApi.setChatWriting(this.#item.id, previousAllowed).then(
+			(result: CatalogChatWritingResult) => {
+				if (result.ok !== true)
+				{
+					return false;
+				}
+
+				this.#item.appChatWritingAllowed = result.allowed;
+
+				return true;
+			},
+			() => false,
+		);
 	}
 
 	#buildFormData(payload: CatalogRenamePayload): FormData

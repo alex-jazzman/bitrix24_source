@@ -9,7 +9,7 @@ import { Router } from 'bizproc.router';
 import { diagramStore } from '../../../../entities/blocks';
 import { useNodeDataViewsStore, buildNodeKey, DATA_VIEWS_EVENTS } from '../../../../entities/node-data-views';
 import { useLoc } from '../../../../shared/composables';
-import { CircuitBackdrop } from '../../../../shared/ui';
+import { EmptyStateIcon, EMPTY_STATE_ICON_PANEL_SIZE } from '../../../../shared/ui';
 import { isTemplateId } from '../../../../shared/utils';
 import { type DataViewItem } from '../../../../entities/node-data-views/stores/node-data-views-store';
 
@@ -20,7 +20,7 @@ export const DataViewsSection = {
 	name: 'DataViewsSection',
 	components: {
 		BIcon,
-		CircuitBackdrop,
+		EmptyStateIcon,
 		TextLg,
 	},
 	directives: {
@@ -39,6 +39,7 @@ export const DataViewsSection = {
 		getMessage: (id: string, replacements?: Object) => string;
 		dataViewsStore: Object;
 		iconSet: typeof Outline;
+		EMPTY_STATE_ICON_PANEL_SIZE: number;
 		}
 	{
 		const { getMessage } = useLoc();
@@ -47,6 +48,7 @@ export const DataViewsSection = {
 			getMessage,
 			dataViewsStore: useNodeDataViewsStore(),
 			iconSet: Outline,
+			EMPTY_STATE_ICON_PANEL_SIZE,
 		};
 	},
 	computed:
@@ -67,7 +69,6 @@ export const DataViewsSection = {
 		},
 		visibleItems(): Array<DataViewItem>
 		{
-
 			return this.isLoaded ? this.items : [];
 		},
 		hasVisibleItems(): boolean
@@ -76,7 +77,6 @@ export const DataViewsSection = {
 		},
 		canCreate(): boolean
 		{
-
 			return isTemplateId(this.templateId) && this.activityName !== '';
 		},
 		createHintOptions(): ?Object
@@ -128,7 +128,6 @@ export const DataViewsSection = {
 		},
 		hintOptions(description: string): Object
 		{
-
 			return {
 				text: description,
 				popupOptions: {
@@ -139,7 +138,6 @@ export const DataViewsSection = {
 		},
 		onHintEscape(event: KeyboardEvent): void
 		{
-
 			event.target?.blur();
 		},
 		rowsCountText(item: DataViewItem): string
@@ -161,7 +159,6 @@ export const DataViewsSection = {
 		},
 		onCreate(): void
 		{
-
 			if (!this.canCreate)
 			{
 				return;
@@ -214,7 +211,6 @@ export const DataViewsSection = {
 		},
 		focusAfterRemoval(deletedIndex: number): void
 		{
-
 			this.$nextTick(() => {
 				const rows = this.$el?.querySelectorAll('.editor-chart-data-views-section__row') ?? [];
 				if (rows.length > 0)
@@ -319,7 +315,11 @@ export const DataViewsSection = {
 					:class="{ '--hidden': isLoading }"
 					:data-test-id="$testId('dataViewsEmptyState')"
 				>
-					<CircuitBackdrop/>
+					<EmptyStateIcon
+						class="editor-chart-data-views-section__empty-icon"
+						:name="iconSet.DATABASE"
+						:size="EMPTY_STATE_ICON_PANEL_SIZE"
+					/>
 					<TextLg :className="'editor-chart-data-views-section__empty-text'">
 						{{ getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_DATA_VIEWS_EMPTY_STATE_TEXT') }}
 					</TextLg>

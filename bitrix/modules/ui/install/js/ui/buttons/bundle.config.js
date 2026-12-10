@@ -1,5 +1,5 @@
 module.exports = {
-	input: 'src/index.js',
+	input: 'src/index.ts',
 	output: {
 		js: 'dist/ui.buttons.bundle.js',
 		css: 'dist/ui.buttons.bundle.css',

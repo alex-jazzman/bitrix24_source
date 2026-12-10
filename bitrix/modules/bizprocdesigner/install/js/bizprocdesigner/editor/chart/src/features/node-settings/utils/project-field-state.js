@@ -96,6 +96,15 @@ function normalizeProjectIds(value: mixed): Array<string>
 	return Type.isStringFilled(projectId) ? [projectId] : [];
 }
 
+function findRenderedProjectTag(container: ?HTMLElement, projectId: string): ?HTMLElement
+{
+	const removeButton = [...(container?.querySelectorAll('[data-item-entity-id="project"][data-item-id]') ?? [])]
+		.find((element: HTMLElement) => element.dataset.itemId === projectId)
+	;
+
+	return removeButton?.closest('.ui-tag-selector-tag') ?? null;
+}
+
 function getSelectedProjectIds(control: ?HTMLElement): Array<string>
 {
 	const container = getSelectorContainer(control);
@@ -105,15 +114,18 @@ function getSelectedProjectIds(control: ?HTMLElement): Array<string>
 	}
 
 	const inputs = [...container.querySelectorAll('input[type="hidden"]')];
-	if (inputs.length > 0)
+	const selectedProjectIds = inputs
+		.map((input: HTMLInputElement) => input.value)
+		.filter((projectId: string) => Type.isStringFilled(projectId))
+	;
+	if (selectedProjectIds.length > 0)
 	{
-		return inputs
-			.map((input: HTMLInputElement) => input.value)
-			.filter((projectId: string) => Type.isStringFilled(projectId))
-		;
+		return selectedProjectIds;
 	}
 
-	return normalizeProjectIds(getSelectorConfig(control)?.initialValue);
+	return normalizeProjectIds(getSelectorConfig(control)?.initialValue)
+		.filter((projectId: string) => inputs.length === 0 || findRenderedProjectTag(container, projectId))
+	;
 }
 
 function getDeletedProjectTagItems(control: ?HTMLElement, field: Object): Array<TagItem>
@@ -205,10 +217,7 @@ export function syncDeletedProjectCaption(
 function renameDeletedProjectTags(control: ?HTMLElement, field: Object, title: string): void
 {
 	const tagSelector = getProjectTagSelector(control);
-	if (!tagSelector)
-	{
-		return;
-	}
+	const selectorContainer = getSelectorContainer(control);
 
 	const selectedProjectIds = new Set(getSelectedProjectIds(control));
 	const selectedDeletedProjectIds = getDeletedProjectIds(field)
@@ -216,18 +225,30 @@ function renameDeletedProjectTags(control: ?HTMLElement, field: Object, title: s
 	;
 
 	selectedDeletedProjectIds.forEach((projectId: string) => {
-		const tag = findProjectTagItem(tagSelector, projectId) ?? tagSelector.addTag({
+		const renderedTag = findRenderedProjectTag(selectorContainer, projectId);
+		const tag = tagSelector && (findProjectTagItem(tagSelector, projectId) ?? (!renderedTag && tagSelector.addTag({
 			id: Number(projectId),
 			entityId: PROJECT_FIELD_TYPE,
 			title,
 			deselectable: false,
 			animate: false,
-		});
+		})));
 
 		if (tag && tag.getTitle() !== title)
 		{
 			tag.setTitle(title);
 			tag.render();
+		}
+
+		const tagTitle = renderedTag?.querySelector('.ui-tag-selector-tag-title');
+		if (tagTitle && tagTitle.textContent !== title)
+		{
+			tagTitle.textContent = title;
+		}
+		const tagButton = renderedTag?.querySelector('.ui-tag-selector-tag-content');
+		if (tagButton && tagButton.getAttribute('title') !== title)
+		{
+			tagButton.setAttribute('title', title);
 		}
 	});
 }
@@ -246,8 +267,10 @@ export function syncDeletedProjectField(
 	}
 
 	const isDeletedProjectSelected = isDeletedProjectValueSelected(control, field);
-	syncDeletedProjectCaption(row, field, isDeletedProjectSelected, shouldShowRequiredMark);
-	if (!isDeletedProjectSelected)
+	const shouldExposeDeletedProject = isDeletedProjectSelected;
+
+	syncDeletedProjectCaption(row, field, shouldExposeDeletedProject, shouldShowRequiredMark);
+	if (!shouldExposeDeletedProject)
 	{
 		return false;
 	}
@@ -269,7 +292,11 @@ export function watchDeletedProjectField(
 		return null;
 	}
 
-	const observer = new MutationObserver(onChange);
+	const observer = new MutationObserver(() => {
+		observer.disconnect();
+		onChange();
+		observer.observe(control, { childList: true, subtree: true });
+	});
 	observer.observe(control, { childList: true, subtree: true });
 
 	return observer;

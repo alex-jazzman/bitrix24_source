@@ -1,5 +1,6 @@
 const pullHandlers = new Set();
 const landingIdResolvers = new Set();
+const shownCompanyQuotaGenerations = new Set();
 
 const normalizeLandingId = (landingId) => Math.max(0, parseInt(landingId, 10) || 0);
 
@@ -11,6 +12,8 @@ export class GenerationObserver
 	landingId: number;
 	#intervalId: ?number = null;
 	#isSubscribed: boolean = false;
+	#companyQuotaRefused: boolean = false;
+	#onCompanyQuotaError: ?Function = null;
 
 	static registerPullHandler(handler: Function | {handle: Function}): Function
 	{
@@ -66,7 +69,7 @@ export class GenerationObserver
 		return landingId;
 	}
 
-	constructor(generationId: ?number = null, options: {landingId?: ?number} = {})
+	constructor(generationId: ?number = null, options: {landingId?: ?number, onCompanyQuotaError?: Function} = {})
 	{
 		this.generationId = Math.max(0, parseInt(generationId, 10) || 0);
 		this.landingId = Math.max(
@@ -74,6 +77,9 @@ export class GenerationObserver
 			parseInt(options.landingId, 10) || 0,
 			GenerationObserver.resolveLandingId(),
 		);
+		this.#onCompanyQuotaError = typeof options.onCompanyQuotaError === 'function'
+			? options.onCompanyQuotaError
+			: null;
 		this.onGenerationRestart = this.onGenerationRestart.bind(this);
 	}
 
@@ -87,8 +93,9 @@ export class GenerationObserver
 		return this.landingId || GenerationObserver.resolveLandingId();
 	}
 
-	observe()
+	observe(error: ?Object = null)
 	{
+		this.#handleCompanyQuotaError(error, this.generationId);
 		if (this.generationId > 0)
 		{
 			this.restartObserve();
@@ -106,6 +113,18 @@ export class GenerationObserver
 			moduleId: 'landing',
 			callback: (event) => {
 				const command = event.command;
+				const eventGenerationId = Number(event.params?.generationId);
+				if (
+					command === 'LandingCopilotGeneration:onGenerationError'
+					&& (
+						eventGenerationId === this.generationId
+						|| (this.generationId === 0 && this.getLandingId() > 0
+							&& Number(event.params?.landingId) === this.getLandingId())
+					)
+				)
+				{
+					this.#handleCompanyQuotaError(event.params?.params?.error, eventGenerationId);
+				}
 
 				for (const handler of pullHandlers)
 				{
@@ -165,7 +184,7 @@ export class GenerationObserver
 
 	restartObserve()
 	{
-		if (this.generationId <= 0)
+		if (this.generationId <= 0 || this.#companyQuotaRefused)
 		{
 			return;
 		}
@@ -189,7 +208,7 @@ export class GenerationObserver
 
 	onGenerationRestart()
 	{
-		if (this.generationId <= 0)
+		if (this.generationId <= 0 || this.#companyQuotaRefused)
 		{
 			return;
 		}
@@ -201,8 +220,33 @@ export class GenerationObserver
 					generationId: this.generationId,
 				},
 			},
-		);
+		).catch((response) => {
+			this.#handleCompanyQuotaError(response?.errors?.[0], this.generationId);
+		});
 
 		this.restartObserve();
+	}
+
+	#handleCompanyQuotaError(error: ?Object, generationId: number): void
+	{
+		const quota = error?.customData?.companyQuota;
+		if (generationId <= 0 || quota?.scope !== 'company')
+		{
+			return;
+		}
+
+		this.stopObserve();
+		if (!this.#companyQuotaRefused)
+		{
+			this.#companyQuotaRefused = true;
+			this.#onCompanyQuotaError?.({generationId, error});
+		}
+		if (!shownCompanyQuotaGenerations.has(generationId))
+		{
+			shownCompanyQuotaGenerations.add(generationId);
+			BX.Runtime.loadExtension('ai.ajax-error-handler')
+				.then(({ AjaxErrorHandler }) => AjaxErrorHandler.handleCompanyQuota?.(quota))
+				.catch(() => shownCompanyQuotaGenerations.delete(generationId));
+		}
 	}
 }

@@ -9,23 +9,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
  * @global \CMain $APPLICATION
  */
 
-$sectionId = $classBlock->get('SECTION_ID');
-$sectionCode = $classBlock->get('SECTION_CODE');
-$sectionUrl = $classBlock->get('SECTION_URL');
-$detailUrl = $classBlock->get('DETAIL_URL');
-$showElementSection = (int)$sectionId > 0 && (int)$sectionId !== (int)$classBlock->get('LANDING_SECTION_ID');
-$editMode = $classBlock->get('EDIT_MODE');
-
-// for replace in public mode
-if ($sectionUrl)
-{
-	$sectionUrl = '#system_catalog#SECTION_CODE_PATH#/';
-}
-if ($detailUrl)
-{
-	$detailUrl = '#system_catalogitem/#ELEMENT_CODE#/';
-}
-
 ?>
 
 
@@ -37,7 +20,7 @@ if ($detailUrl)
 		'.default',
 		[
 			// settings
-			'SECTION_ID' => $sectionId,
+			'SECTION_ID' => '={$classBlock->get("SECTION_ID")}',
 			'ALLOW_SEO_DATA' => $classBlock->get('ALLOW_SEO_DATA'),
 			'HIDE_NOT_AVAILABLE' => $classBlock->get('HIDE_NOT_AVAILABLE'),
 			'HIDE_NOT_AVAILABLE_OFFERS' => $classBlock->get('HIDE_NOT_AVAILABLE_OFFERS'),
@@ -67,8 +50,8 @@ if ($detailUrl)
 
 			// computed then same for both
 			'IBLOCK_ID' => $classBlock->get('IBLOCK_ID'),
-			'SECTION_URL' => $sectionUrl,
-			'DETAIL_URL' => $detailUrl,
+			'SECTION_URL' => '={$classBlock->get("SECTION_URL")}',
+			'DETAIL_URL' => '={$classBlock->get("DETAIL_URL")}',
 			'HIDE_DETAIL_URL' => $classBlock->get('HIDE_DETAIL_URL'),
 			'ACTION_VARIABLE' => $classBlock->get('ACTION_VARIABLE'),
 			'CUSTOM_SITE_ID' => $classBlock->get('SITE_ID'),
@@ -77,9 +60,9 @@ if ($detailUrl)
 
 			// differents
 			'ADDITIONAL' => [
-				'EDIT_MODE' => $editMode,
-				'SHOW_ELEMENT_SECTION' => $showElementSection,
-				'SECTION_ID' => $sectionId,
+				'EDIT_MODE' => '={$classBlock->get("EDIT_MODE")}',
+				'SHOW_ELEMENT_SECTION' => '={$classBlock->get("SHOW_ELEMENT_SECTION")}',
+				'SECTION_ID' => '={$classBlock->get("SECTION_ID")}',
 				'LANDING_SECTION_ID' => $classBlock->get('LANDING_SECTION_ID'),
 				'SECTION_CODE' => $classBlock->get('SECTION_CODE'),
 				'FILTER_NAME' => $classBlock->get('FILTER_NAME'),

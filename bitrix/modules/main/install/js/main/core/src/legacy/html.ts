@@ -1,6 +1,8 @@
 import { BX, resolve } from './internal/global';
 import { findChildren } from './dom-traverse';
-import extractAssets from '../lib/assets/extract-assets';
+import extractAssets, { appliesToScreen } from '../lib/assets/extract-assets';
+import { applyMessages } from '../lib/assets/messages-block';
+import { LOADED_ASSETS_KEY } from '../lib/assets/loaded-assets';
 
 /**
  * Markup splitting, global evaluation, the template helper and JSON parsing (MOD-01).
@@ -10,7 +12,19 @@ import extractAssets from '../lib/assets/extract-assets';
  * regular expressions that used to live here is gone with it, and so are the defects it carried -
  * a search position shared between calls, a value read from whichever attribute matched first,
  * a closing tag recognised only in its plainest form. Consumers see those fixed; the shape of
- * the answer, and the throw on a null input, are unchanged.
+ * the answer, and the throw on a null input, are unchanged, apart from the added `REGISTRATIONS`
+ * and `LOADED_ASSETS`.
+ *
+ * The phrases of the markup come as `extension/messages` data blocks, not as an inline call among the
+ * scripts, and the consumers do not know the blocks. `processHTML` applies them itself, before any
+ * script of the markup can run: a consumer that drops the scripts gets the phrases all the same,
+ * which is harmless for data.
+ *
+ * The files the markup marks as loaded come as `assets/loaded` blocks, handed back as `LOADED_ASSETS`.
+ * Most consumers pass `SCRIPT` straight to `BX.ajax.processScripts` and read no new key, so the lists also travel
+ * on that array under a non-enumerable `Symbol.for` key: `processScripts` marks the files after the external
+ * scripts it loads, where the inline call ran. A consumer that runs the scripts some other way applies
+ * `LOADED_ASSETS` itself, once they have loaded.
  */
 
 /**
@@ -20,7 +34,8 @@ import extractAssets from '../lib/assets/extract-assets';
  * @use BX.Runtime.extractAssets
  *
  * A thin shape adapter over `extractAssets`: the work is done there, and this reshapes the
- * result into `{ HTML, SCRIPT, STYLE }` with `JS` carrying either the address or the body.
+ * result into `{ HTML, SCRIPT, STYLE, REGISTRATIONS, LOADED_ASSETS }` with `JS` carrying either the address
+ * or the body.
  * New code should call `extractAssets` and read named fields off a typed result instead.
  *
  * Nothing is scheduled for removal: the wrapper stays for the consumers that have not moved.
@@ -39,15 +54,34 @@ export function processHTML(data: any, scriptsRunFirst?: any): any
 	// value switched the early-run flag on. `BX.ajax` passes this through from its config, which
 	// is public, and a caller who has been sending `1` must keep the behaviour it had.
 	const assets = extractAssets(data, { runFirst: Boolean(scriptsRunFirst) });
+	applyMessages(assets.messages);
+
+	const scripts = assets.scripts.map((item) => ({
+		bRunFirst: item.runFirst,
+		isInternal: item.isInternal,
+		JS: item.isInternal ? item.text : item.src,
+	}));
+
+	if (assets.loadedAssets.js.length > 0 || assets.loadedAssets.css.length > 0)
+	{
+		// non-enumerable: a consumer that copies, compares or walks the array sees it as before
+		Object.defineProperty(scripts, LOADED_ASSETS_KEY, {
+			value: { lists: assets.loadedAssets, runFirst: Boolean(scriptsRunFirst), applied: false },
+			writable: true,
+			configurable: true,
+		});
+	}
 
 	return {
 		HTML: assets.html,
-		SCRIPT: assets.scripts.map((item) => ({
-			bRunFirst: item.runFirst,
-			isInternal: item.isInternal,
-			JS: item.isInternal ? item.text : item.src,
-		})),
-		STYLE: assets.styles.map((item) => item.href),
+		SCRIPT: scripts,
+		// bare addresses carry no media, and `BX.ajax` loads them as screen styles: a stylesheet
+		// that never applies to the screen is cut out without being collected, as the legacy scan did
+		STYLE: assets.styles.filter((item) => appliesToScreen(item)).map((item) => item.href),
+		// registered by the consumer once the external scripts have loaded, see `ExtractedAssets`
+		REGISTRATIONS: assets.registrations,
+		// marked by the consumer once the external scripts have loaded, see `ExtractedAssets`
+		LOADED_ASSETS: assets.loadedAssets,
 	};
 }
 
@@ -113,15 +147,7 @@ export function evalGlobal(data: any): void
 		const script = document.createElement('script');
 
 		script.type = 'text/javascript';
-
-		if (!BX.browser.IsIE())
-		{
-			script.appendChild(document.createTextNode(data));
-		}
-		else
-		{
-			script.text = data;
-		}
+		script.appendChild(document.createTextNode(data));
 
 		head.insertBefore(script, head.firstChild);
 		head.removeChild(script);

@@ -1,6 +1,10 @@
 import { Dom, Type } from 'main.core';
 
 const DEFAULT_CONTROL_SELECTOR = 'input:not([type="hidden"]), select, textarea';
+// the element a field gives the person to operate when it has no named control of its own,
+// valued with the field name (the "list" field of bizproc.fields)
+const OPERABLE_ATTRIBUTE = 'data-bizproc-field-operable';
+const MARKED_CONTROL_SELECTOR = `${DEFAULT_CONTROL_SELECTOR}, [${OPERABLE_ATTRIBUTE}]`;
 // keeps the description the control had before it was marked, to restore it on cleanup
 const KEPT_DESCRIPTION_ATTRIBUTE = 'data-bizproc-a11y-kept-describedby';
 
@@ -13,11 +17,15 @@ export type InvalidControlsOptions = {
 	controlSelector?: string,
 };
 
-function collectControls(root: HTMLElement, options?: InvalidControlsOptions): HTMLElement[]
+function collectControls(
+	root: HTMLElement,
+	options: InvalidControlsOptions | undefined,
+	defaultSelector: string,
+): HTMLElement[]
 {
 	const selector = Type.isStringFilled(options?.controlSelector)
 		? (options?.controlSelector as string)
-		: DEFAULT_CONTROL_SELECTOR;
+		: defaultSelector;
 
 	return [...root.querySelectorAll<HTMLElement>(selector)];
 }
@@ -28,7 +36,10 @@ function isControlOfField(control: HTMLElement, name: string): boolean
 	// under another name
 	const controlName = (control as HTMLInputElement).name;
 
-	return controlName === name || controlName === `${name}[]`;
+	return controlName === name
+		|| controlName === `${name}[]`
+		|| control.getAttribute(OPERABLE_ATTRIBUTE) === name
+	;
 }
 
 function describeWithMessage(control: HTMLElement, messageId: string): void
@@ -63,7 +74,7 @@ export function markInvalidControls(
 		return null;
 	}
 
-	const controls = collectControls(root, options);
+	const controls = collectControls(root, options, MARKED_CONTROL_SELECTOR);
 	let first: HTMLElement | null = null;
 
 	fields.forEach((field) => {
@@ -97,7 +108,7 @@ export function clearInvalidControls(root: HTMLElement, options?: InvalidControl
 		return;
 	}
 
-	collectControls(root, options)
+	collectControls(root, options, MARKED_CONTROL_SELECTOR)
 		.filter((control) => control.hasAttribute('aria-invalid'))
 		.forEach((control) => {
 			Dom.attr(control, 'aria-invalid', null);
@@ -119,7 +130,8 @@ export function findUnfilledRequiredControl(root: HTMLElement, options?: Invalid
 		return null;
 	}
 
-	return collectControls(root, options).find((control) => (
+	// an operable element without a value of its own cannot tell whether the field is filled
+	return collectControls(root, options, DEFAULT_CONTROL_SELECTOR).find((control) => (
 		control.getAttribute('aria-required') === 'true'
 		&& (control as HTMLInputElement).value === ''
 	)) ?? null;

@@ -40,6 +40,7 @@ Extension::load([
 	'ui.design-tokens',
 	'ui.fonts.opensans',
 	'ui.analytics',
+	'ui.a11y',
 	'ui.navigationpanel',
 	'ui.feedback.form',
 	'tasks.external-scrum',
@@ -294,3 +295,24 @@ if ($isBitrix24Template)
 	});
 </script>
 <?php endif; ?>
+
+<script>
+	BX.ready(function()
+	{
+		const pageTitle = document.getElementById('pagetitle');
+		const pageArea = document.getElementById('page-area');
+
+		if (!pageTitle || !pageArea)
+		{
+			return;
+		}
+
+		if (!pageTitle.matches('h1, h2, h3, h4, h5, h6'))
+		{
+			pageTitle.setAttribute('role', 'heading');
+			pageTitle.setAttribute('aria-level', '1');
+		}
+
+		pageArea.setAttribute('aria-labelledby', pageTitle.id);
+	});
+</script>

@@ -40,3 +40,9 @@ $arActivityDescription = [
 	],
 	'AI_DESCRIPTION' => 'Moves deal to the specified category and stage and stops all current unfinished robots and workflows',
 ];
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

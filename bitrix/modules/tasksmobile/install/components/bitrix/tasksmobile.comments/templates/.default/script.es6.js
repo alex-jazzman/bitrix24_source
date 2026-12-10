@@ -4,7 +4,7 @@ import { ResultManager } from 'tasks.result';
 
 const namespace = Reflection.namespace('BX.TasksMobile');
 
-export default class Comments
+class Comments
 {
 	static get block(): Object
 	{
@@ -19,7 +19,6 @@ export default class Comments
 		this.userId = options.userId;
 		this.taskId = options.taskId;
 		this.guid = options.guid;
-		this.shouldRenderTextField = options.shouldRenderTextField;
 
 		this.canReadCommentsOnInit = true;
 
@@ -29,32 +28,11 @@ export default class Comments
 		this.unreadComments = new Map();
 		this.commentsToRead = new Map();
 
-		this.initTextField();
 		this.initCommentsBlock();
 		this.initTaskResultManager(options);
 
 		this.sendEvents(options);
 		this.bindEvents();
-	}
-
-	initTextField(): void
-	{
-		if (!this.shouldRenderTextField)
-		{
-			return;
-		}
-
-		if (BX.MobileUI.TextField.defaultParams)
-		{
-			window.BX.MobileUI.TextField.show();
-		}
-		else
-		{
-			EventEmitter.subscribe(
-				BX.MobileUI.events.MOBILE_UI_TEXT_FIELD_SET_PARAMS,
-				() => window.BX.MobileUI.TextField.show(),
-			);
-		}
 	}
 
 	initCommentsBlock(): void
@@ -129,15 +107,6 @@ export default class Comments
 				this.commentsList.canCheckVisibleComments = true;
 				this.unreadComments = new Map(this.commentsList.unreadComments);
 			}
-		});
-
-		EventEmitter.subscribe('onUCFormSubmit', (event) => {
-			const [data] = event.getData();
-			if (data === `TASK_${this.taskId}`)
-			{
-				this.sendOnCommentWrittenEvent();
-			}
-			this.resolveVisibility(Comments.block.comments);
 		});
 
 		EventEmitter.subscribe('OnUCCommentWasPulled', (event) => {
@@ -222,14 +191,6 @@ export default class Comments
 				this.readComments();
 			}
 		}
-	}
-
-	sendOnCommentWrittenEvent(): void
-	{
-		const params = {
-			taskId: this.taskId,
-		};
-		BXMobileApp.Events.postToComponent('tasks.task.comments:onCommentWritten', params);
 	}
 
 	sendOnCommentsReadEvent(newCommentsCount: number = 0): void

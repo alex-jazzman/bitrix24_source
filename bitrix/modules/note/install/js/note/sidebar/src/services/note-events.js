@@ -1,9 +1,20 @@
 export const NoteEvent = {
 	DOCUMENT_RENAMED: 'Note:documentRenamed',
 	COLLECTION_RENAMED: 'Note:collectionRenamed',
+	// Editor -> sidebar: the emoji of an open document was changed on this page (the initiator is left out
+	// of the pull fan-out). Payload: `{ id, collectionId, emoji }`, emoji is null when it was removed.
+	DOCUMENT_EMOJI_CHANGED: 'Note:documentEmojiChanged',
 	// Payload: `{ collectionId, status: 'started' | 'cancelled' }`.
 	COLLECTION_DELETION_STARTED: 'Note:collectionDeletionStarted',
 	DOCUMENT_CHILDREN_CHANGED: 'Note:documentChildrenChanged',
+	// An article was moved and the sidebar store already shows it in its new place: a move of this page
+	// (`source: 'local'`, with the path of the new place) or one learned from pull (`source: 'pull'`).
+	// Payload: `{ documentId, collectionId, parentId, fromCollectionId, source, operationId, path | null }`.
+	DOCUMENT_MOVED: 'Note:documentMoved',
+	// App -> editor: the path of the open article changed after a move of it or of an ancestor.
+	// Payload: `{ documentId, collectionId, sharedCollectionId, collectionTitle, collectionState, parentId,
+	// ancestors }`.
+	DOCUMENT_PATH_CHANGED: 'Note:documentPathChanged',
 	DOCUMENTS_BULK_RESTORED: 'Note:documentsBulkRestored',
 	// Workspace → sidebar: a bulk archive/delete/move ran on the current page. The
 	// initiator is excluded from the pull fan-out, so the sidebar tree must be
@@ -16,11 +27,6 @@ export const NoteEvent = {
 	// routeDocumentContext.document needs the new recycleBinId/canRestore/etc
 	// so menu actions (restoreFromTrash, hardDelete) can read them.
 	DOCUMENT_ACCESS_SYNCED: 'Note:documentAccessSynced',
-	// Editor → sidebar: materialization is the one moment the client learns the stored text of a
-	// document changed, and there is deliberately no pull event for it, so the fresh card preview
-	// reaches the loaded branches through this local event.
-	// Payload: `{ documentId, collectionId, excerpt }`.
-	DOCUMENT_EXCERPT_CHANGED: 'Note:documentExcerptChanged',
 	// Bell (editor) / collection toggle (workspace) → app bus: a subscription was added or
 	// removed. Retained as a general event; no in-app listener at present.
 	SUBSCRIPTION_CHANGED: 'Note:subscriptionChanged',
@@ -36,6 +42,9 @@ export const NoteEvent = {
 	// Who occupies the right rail: `{ owner: NoteRailOwner | null }`. Every resident
 	// announces itself, and anyone seeing a foreign owner collapses.
 	RAIL_OCCUPANCY_CHANGED: 'Note:railOccupancyChanged',
+	// The row "Templates" of the sidebar, the crumb of a template -> the app shell, which opens the
+	// window of the templates. No payload.
+	TEMPLATES_OPEN_REQUESTED: 'Note:templatesOpenRequested',
 };
 
 // The three residents of the single right rail. The chat belongs to the app shell, the

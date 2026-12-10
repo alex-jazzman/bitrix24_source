@@ -1,7 +1,8 @@
 import { Dom, Tag, Text, Type } from 'main.core';
-import { useBlockDiagram } from 'ui.block-diagram';
-import { markRaw } from 'ui.vue3';
+import { useBlockDiagram } from 'bizprocdesigner.block-diagram';
+import { inject, markRaw } from 'ui.vue3';
 import { hint, type HintParams } from 'ui.vue3.directives.hint';
+import { NODE_CARD_DUPLICATE_TEXT_HIDDEN } from '../../../../shared/constants';
 import { getAngleHalfWidth, getLeftEdgeAngleAlignment } from './hint-alignment';
 
 import './block-top-title.css';
@@ -32,6 +33,7 @@ export const BlockTopTitle = {
 			zoom,
 			transformX,
 			transformY,
+			isDuplicateTextHidden: inject(NODE_CARD_DUPLICATE_TEXT_HIDDEN, false),
 		};
 	},
 	data(): {
@@ -61,6 +63,11 @@ export const BlockTopTitle = {
 			}
 
 			return this.description || '';
+		},
+		// Without a title the panel shows the comment, which the name of the node does not say.
+		isTitleHidden(): boolean
+		{
+			return this.isDuplicateTextHidden && Boolean(this.title);
 		},
 		tooltipContent(): HTMLElement
 		{
@@ -113,10 +120,13 @@ export const BlockTopTitle = {
 	methods: {
 		getHintOptions(): HintParams
 		{
+			const bindElement = this.getHintBindElement();
+
 			return {
 				text: this.tooltipContent,
 				popupOptions: {
 					offsetTop: -10,
+					bindElement,
 					bindOptions: { position: 'top' },
 					className: 'editor-chart-tooltip-content',
 					width: 340,
@@ -127,7 +137,6 @@ export const BlockTopTitle = {
 							if (popup)
 							{
 								this.popupInstance = markRaw(popup);
-								this.applyPopupBindElement(popup);
 								this.scheduleAlignment();
 							}
 						},
@@ -159,23 +168,6 @@ export const BlockTopTitle = {
 			this.cancelScheduledAlignment();
 			this.popupInstance = null;
 			this.angleOffset = null;
-		},
-		applyPopupBindElement(popup): void
-		{
-			const bindElement = this.getHintBindElement();
-			if (!bindElement)
-			{
-				return;
-			}
-
-			if (Type.isFunction(popup.setBindElement))
-			{
-				popup.setBindElement(bindElement);
-			}
-			else
-			{
-				Reflect.set(popup, 'bindElement', bindElement);
-			}
 		},
 		getHintBindElement(): ?HTMLElement
 		{
@@ -309,7 +301,11 @@ export const BlockTopTitle = {
 		},
 	},
 	template: `
-		<h3 class="editor-chart-block-top-title" ref="textContainer">
+		<h3
+			class="editor-chart-block-top-title"
+			ref="textContainer"
+			:aria-hidden="isTitleHidden ? 'true' : null"
+		>
 			<span v-if="displayText" ref="text" v-hint="shouldShowTooltip ? getHintOptions : null">{{ displayText }}</span>
 		</h3>
 	`,

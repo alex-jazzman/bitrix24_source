@@ -1,6 +1,7 @@
 import { Type, Text } from 'main.core';
 import { ImageStackSteps, imageTypeEnum } from 'ui.image-stack-steps';
 import 'ui.icon-set.main';
+import 'ui.icon-set.solid';
 
 import 'ui.design-tokens';
 import '../../css/content-blocks/avatars-stack-steps.css';

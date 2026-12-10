@@ -1,0 +1,54 @@
+.tasks-field-reminder-deadline-intervals {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.tasks-field-reminder-deadline-interval {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.tasks-field-reminder-deadline-interval .b24-duration {
+	flex: 1;
+	min-width: 0;
+}
+
+/* The unit field holds one word, and the longest one shipped is the German "Stunden" at 57px;
+   with the field's own 46px of padding, border and chevron that needs 104px. The rest of the row
+   belongs to the value field, whose error caption is what runs out of room. */
+.tasks-field-reminder-deadline-interval .b24-duration > :last-child {
+	flex: 0 0 116px;
+}
+
+.tasks-field-reminder-deadline-interval-remove-container {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	height: 38px;
+}
+
+.tasks-field-reminder-deadline-interval-remove {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-sm);
+	background: transparent;
+	cursor: pointer;
+}
+
+.tasks-field-reminder-deadline-interval-remove:disabled {
+	--ui-icon-set__icon-color: var(--ui-color-design-disabled-content-icon);
+	cursor: default;
+}
+
+.tasks-field-reminder-deadline-interval-remove:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}

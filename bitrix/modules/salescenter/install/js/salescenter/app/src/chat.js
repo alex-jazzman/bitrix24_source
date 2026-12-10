@@ -8,6 +8,7 @@ import StageBlocksList from './components/chat-receiving-payment/stage-blocks-li
 import ComponentMixin from './component-mixin';
 import { ModeDictionary } from './const/mode-dictionary';
 import Product from './product';
+import { getSubmitButtonAttrs, notifySubmitBlocked } from './components/stage-blocks/submit-button-attrs';
 import Start from './start';
 import NoPaymentSystemsBanner from './no-payment-systems';
 import 'popup';
@@ -94,30 +95,42 @@ export default {
 					{
 						actions = [
 							...actions,
-							{text: this.localize.SALESCENTER_RIGHT_ACTION_HIDE, onclick: this.hidePage},
+							{
+								text: this.localize.SALESCENTER_RIGHT_ACTION_HIDE,
+								disabled: !this.canEditPages,
+								onclick: this.hidePage,
+							},
 						];
 					}
 					else
 					{
 						actions = [
 							...actions,
-							{text: this.localize.SALESCENTER_RIGHT_ACTION_DELETE, onclick: this.hidePage},
+							{
+								text: this.localize.SALESCENTER_RIGHT_ACTION_DELETE,
+								disabled: !this.canEditPages,
+								onclick: this.hidePage,
+							},
 						];
 					}
 				}
 				return [
 					...actions,
-					{text: this.localize.SALESCENTER_RIGHT_ACTION_ADD, items: this.getAddPageActions()},
+					{
+						text: this.localize.SALESCENTER_RIGHT_ACTION_ADD,
+						disabled: !this.canEditPages,
+						items: this.getAddPageActions(),
+					},
 				];
 			},
 			getAddPageActions(isWebform = false)
 			{
 				return [
-					{text: this.localize.SALESCENTER_RIGHT_ACTION_ADD_SITE_B24, onclick: () =>
+					{text: this.localize.SALESCENTER_RIGHT_ACTION_ADD_SITE_B24, disabled: !this.canEditPages, onclick: () =>
 						{
 							this.addSite(isWebform);
 						}},
-					{text: this.localize.SALESCENTER_RIGHT_ACTION_ADD_CUSTOM, onclick: () =>
+					{text: this.localize.SALESCENTER_RIGHT_ACTION_ADD_CUSTOM, disabled: !this.canEditPages, onclick: () =>
 						{
 							this.showAddUrlPopup({
 								isWebform: isWebform === true ? 'Y' : null
@@ -214,6 +227,11 @@ export default {
 			},
 			showAddPageActionPopup({target}, isWebform = false)
 			{
+				if (!this.canEditPages)
+				{
+					return;
+				}
+
 				let menuId = 'salescenter-app-add-page-actions';
 				if(isWebform)
 				{
@@ -235,6 +253,11 @@ export default {
 			},
 			addSite(isWebform = false)
 			{
+				if (!this.canEditPages)
+				{
+					return;
+				}
+
 				Manager.addSitePage(isWebform).then((result) =>
 				{
 					let newPage = result.answer.result.page || false;
@@ -263,6 +286,11 @@ export default {
 			},
 			editPage()
 			{
+				if (!this.canEditPages)
+				{
+					return;
+				}
+
 				if(this.currentPage)
 				{
 					if(this.currentPage.landingId && this.currentPage.landingId > 0)
@@ -278,6 +306,11 @@ export default {
 			},
 			hidePage()
 			{
+				if (!this.canEditPages)
+				{
+					return;
+				}
+
 				if(this.currentPage)
 				{
 					this.$root.$app.hidePage(this.currentPage).then(() => {
@@ -292,6 +325,11 @@ export default {
 			},
 			showAddUrlPopup(newPage)
 			{
+				if (!this.canEditPages)
+				{
+					return;
+				}
+
 				if(!Type.isPlainObject(newPage))
 				{
 					newPage = {};
@@ -413,10 +451,17 @@ export default {
 			{
 				return (this.currentPage && this.isShowPreview && this.currentPage.id === page.id);
 			},
+			getSubmitButtonAttrs(isAllowed: boolean): Object
+			{
+				return getSubmitButtonAttrs(isAllowed);
+			},
 			send(event, skipPublicMessage = 'n')
 			{
 				if(!this.isAllowedSubmitButton)
 				{
+					// The chat has no reasons of its own: the product block announces its errors.
+					notifySubmitBlocked(this.$root.$app);
+
 					return;
 				}
 				if(this.isShowPayment && !this.isShowStartInfo)
@@ -576,6 +621,11 @@ export default {
 			editMenuItem(event, page)
 			{
 				event.stopPropagation();
+				if (!this.canEditPages)
+				{
+					return;
+				}
+
 				this.editedPageId = page.id;
 				setTimeout(() =>
 				{
@@ -584,6 +634,11 @@ export default {
 			},
 			saveMenuItem(event)
 			{
+				if (!this.canEditPages)
+				{
+					return;
+				}
+
 				const pageId = this.editedPageId;
 				const name = event.target.value;
 				let oldName;
@@ -626,6 +681,10 @@ export default {
 	computed:
 		{
 			config: () => config,
+			canEditPages()
+			{
+				return this.$root.$app.options.canEditPages === true;
+			},
 			currentPage()
 			{
 				if(this.currentPageId > 0)
@@ -796,10 +855,17 @@ export default {
 									<input :data-testid="'salescenter-chat-page-name-' + page.id" class="ui-sidepanel-input" :value="page.name" v-on:keyup.enter="saveMenuItem($event)" @blur="saveMenuItem($event)" />
 									<div class="ui-sidepanel-menu-link-text">{{page.name}}</div>
 									<div v-if="lastAddedPages.includes(page.id)" class="ui-sidepanel-badge-new"></div>
-									<div class="ui-sidepanel-edit-btn"><span :data-testid="'salescenter-chat-page-edit-' + page.id" class="ui-sidepanel-edit-btn-icon" @click="editMenuItem($event, page);"></span></div>
+									<div class="ui-sidepanel-edit-btn"><span :data-testid="'salescenter-chat-page-edit-' + page.id" class="ui-sidepanel-edit-btn-icon"
+										:class="{'salescenter-app-page-write-disabled': !canEditPages}"
+										:aria-disabled="!canEditPages" :aria-label="localize.SALESCENTER_RIGHT_ACTION_EDIT"
+										role="button" tabindex="0"
+										@keydown.enter.stop.prevent="editMenuItem($event, page)"
+										@keydown.space.stop.prevent="editMenuItem($event, page)" @click="editMenuItem($event, page);"></span></div>
 								</a>
 							</li>
-							<li class="salescenter-app-helper-nav-item salescenter-app-menu-add-page" @click.stop="showAddPageActionPopup($event)">
+							<li class="salescenter-app-helper-nav-item salescenter-app-menu-add-page"
+								:class="{'salescenter-app-page-write-disabled': !canEditPages}"
+								:aria-disabled="!canEditPages" @click.stop="showAddPageActionPopup($event)">
 								<span class="salescenter-app-helper-nav-item-text salescenter-app-helper-nav-item-add">+</span><span class="salescenter-app-helper-nav-item-text">{{localize.SALESCENTER_RIGHT_ACTION_ADD}}</span>
 							</li>
 						</ul>
@@ -841,10 +907,17 @@ export default {
 									<input class="ui-sidepanel-input" :value="page.name" v-on:keyup.enter="saveMenuItem($event)" @blur="saveMenuItem($event)" />
 									<div v-if="lastAddedPages.includes(page.id)" class="ui-sidepanel-badge-new"></div>
 									<div class="ui-sidepanel-menu-link-text">{{page.name}}</div>
-									<div class="ui-sidepanel-edit-btn"><span class="ui-sidepanel-edit-btn-icon" @click="editMenuItem($event, page);"></span></div>
+									<div class="ui-sidepanel-edit-btn"><span class="ui-sidepanel-edit-btn-icon"
+										:class="{'salescenter-app-page-write-disabled': !canEditPages}"
+										:aria-disabled="!canEditPages" :aria-label="localize.SALESCENTER_RIGHT_ACTION_EDIT"
+										role="button" tabindex="0"
+										@keydown.enter.stop.prevent="editMenuItem($event, page)"
+										@keydown.space.stop.prevent="editMenuItem($event, page)" @click="editMenuItem($event, page);"></span></div>
 								</a>
 							</li>
-							<li class="salescenter-app-helper-nav-item salescenter-app-menu-add-page" @click.stop="showAddPageActionPopup($event, true)">
+							<li class="salescenter-app-helper-nav-item salescenter-app-menu-add-page"
+								:class="{'salescenter-app-page-write-disabled': !canEditPages}"
+								:aria-disabled="!canEditPages" @click.stop="showAddPageActionPopup($event, true)">
 								<span class="salescenter-app-helper-nav-item-text salescenter-app-helper-nav-item-add">+</span><span class="salescenter-app-helper-nav-item-text">{{localize.SALESCENTER_RIGHT_ACTION_ADD}}</span>
 							</li>
 						</ul>
@@ -855,7 +928,8 @@ export default {
 				<div class="salescenter-app-page-header" v-show="isShowPreview && !isShowStartInfo">
 					<div class="salescenter-btn-action ui-btn ui-btn-link ui-btn-dropdown ui-btn-xs" @click="showActionsPopup($event)">{{localize.SALESCENTER_RIGHT_ACTIONS_BUTTON}}</div>
 					<div class="salescenter-btn-delimiter salescenter-btn-action"></div>
-					<div class="salescenter-btn-action ui-btn ui-btn-link ui-btn-xs ui-btn-icon-edit" @click="editPage">{{localize.SALESCENTER_RIGHT_ACTION_EDIT}}</div>
+					<div class="salescenter-btn-action ui-btn ui-btn-link ui-btn-xs ui-btn-icon-edit"
+						:class="{'ui-btn-disabled': !canEditPages}" :aria-disabled="!canEditPages" @click="editPage">{{localize.SALESCENTER_RIGHT_ACTION_EDIT}}</div>
 				</div>
 				<start
 					v-if="isShowStartInfo && mode !== ModeDictionary.terminalPayment"
@@ -894,7 +968,12 @@ export default {
 			</div>
 			<div class="ui-button-panel-wrapper salescenter-button-panel" ref="buttonsPanel">
 				<div class="ui-button-panel">
-					<button :class="{'ui-btn-disabled': !this.isAllowedSubmitButton}" class="ui-btn ui-btn-md ui-btn-success" @click="send($event)">{{sendButtonLabel}}</button>
+					<button
+						:class="{'ui-btn-disabled': !this.isAllowedSubmitButton}"
+						v-bind="getSubmitButtonAttrs(isAllowedSubmitButton)"
+						class="ui-btn ui-btn-md ui-btn-success"
+						@click="send($event)"
+					>{{sendButtonLabel}}</button>
 					<button class="ui-btn ui-btn-md ui-btn-link" @click="close">{{localize.SALESCENTER_CANCEL}}</button>
 					<button v-if="isShowPayment && !isShowStartInfo && !this.$root.$app.isPaymentsLimitReached && this.$root.$app.isWithOrdersMode" class="ui-btn ui-btn-md ui-btn-link btn-send-crm" @click="send($event, 'y')">{{localize.SALESCENTER_SAVE_ORDER}}</button>
 				</div>

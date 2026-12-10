@@ -22,3 +22,4 @@ $MESS['SIGN_BLANK_SELECTOR_DROP_ZONE_MIXED'] = "Документы или изо
 $MESS['SIGN_BLANK_SELECTOR_UPLOAD_IMAGE_SIZE_HINT'] = 'Размер изображения не должен превышать 10 МБ';
 $MESS['SIGN_BLANK_SELECTOR_UPLOAD_IMAGE_SIZE_GROUP_HINT'] = 'Размер каждого загруженного изображения не должен превышать 10 МБ';
 $MESS['SIGN_BLANK_SELECTOR_UPLOAD_BATCH_SIZE_HINT'] = 'Суммарный размер документов не должен превышать %totalSizeLimit%: загрузите их по частям';
+$MESS['SIGN_BLANK_SELECTOR_UPLOAD_FIELD_LABEL'] = 'Загрузить документ';

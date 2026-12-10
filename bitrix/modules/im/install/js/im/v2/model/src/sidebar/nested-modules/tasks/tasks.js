@@ -4,6 +4,7 @@ import { BuilderModel } from 'ui.vue3.vuex';
 import { Core } from 'im.v2.application.core';
 
 import { sidebarTaskFieldsConfig } from './format/field-config';
+import { clearPanelChat, isStaleAfterHistoryCleanup, revertHistoryBorder } from '../../../utils/history-border';
 import { formatFieldsWithConfig } from '../../../utils/validate';
 
 import type { JsonObject } from 'main.core';
@@ -38,6 +39,7 @@ export class TasksModel extends BuilderModel
 			collection: {},
 			collectionSearch: {},
 			historyLimitExceededCollection: {},
+			historyBorderCollection: {},
 		};
 	}
 
@@ -149,7 +151,13 @@ export class TasksModel extends BuilderModel
 			/** @function sidebar/tasks/set */
 			set: (store, payload) => {
 				const { chatId, tasks, hasNextPage, lastId, isHistoryLimitExceeded = false } = payload;
-				if (!Type.isNumber(chatId))
+				if (!Type.isArray(tasks) || !Type.isNumber(chatId))
+				{
+					return;
+				}
+
+				const preparedTasks = this.prepareTasks(tasks);
+				if (isStaleAfterHistoryCleanup(store.state, chatId, preparedTasks))
 				{
 					return;
 				}
@@ -166,9 +174,8 @@ export class TasksModel extends BuilderModel
 					store.commit('setLastId', { chatId, lastId });
 				}
 
-				tasks.forEach((task) => {
-					const preparedTask = { ...this.getElementState(), ...this.formatFields(task) };
-					store.commit('add', { chatId, task: preparedTask });
+				preparedTasks.forEach((task) => {
+					store.commit('add', { chatId, task });
 				});
 			},
 			/** @function sidebar/tasks/clearSearch */
@@ -179,6 +186,12 @@ export class TasksModel extends BuilderModel
 			setSearch: (store, payload: TasksPayload) => {
 				const { chatId, tasks, hasNextPage, lastId, isHistoryLimitExceeded = false } = payload;
 				if (!Type.isNumber(chatId))
+				{
+					return;
+				}
+
+				const preparedTasks = this.prepareTasks(tasks);
+				if (isStaleAfterHistoryCleanup(store.state, chatId, preparedTasks))
 				{
 					return;
 				}
@@ -194,9 +207,8 @@ export class TasksModel extends BuilderModel
 					store.commit('setLastIdSearch', { chatId, lastId });
 				}
 
-				tasks.forEach((task) => {
-					const preparedTask = { ...this.getElementState(), ...this.formatFields(task) };
-					store.commit('addSearch', { chatId, task: preparedTask });
+				preparedTasks.forEach((task) => {
+					store.commit('addSearch', { chatId, task });
 				});
 			},
 			/** @function sidebar/tasks/delete */
@@ -213,6 +225,16 @@ export class TasksModel extends BuilderModel
 				}
 
 				store.commit('delete', { id, chatId });
+			},
+			/** @function sidebar/tasks/revertHistoryBorder */
+			revertHistoryBorder: (store, payload: {chatId: number, expectedLastId: number, lastId: ?number}) => {
+				store.commit('revertHistoryBorder', payload);
+			},
+			/** @function sidebar/tasks/clear */
+			clear: (store, payload: {chatId: number, lastId?: number}) => {
+				const { chatId, lastId } = payload;
+
+				store.commit('clear', { chatId, lastId });
 			},
 		};
 	}
@@ -307,7 +329,22 @@ export class TasksModel extends BuilderModel
 
 				state.historyLimitExceededCollection[chatId] = isHistoryLimitExceeded;
 			},
+			revertHistoryBorder: (state, payload: {chatId: number, expectedLastId: number, lastId: ?number}) => {
+				const { chatId, expectedLastId, lastId } = payload;
+
+				revertHistoryBorder(state, chatId, expectedLastId, lastId);
+			},
+			clear: (state, payload: {chatId: number, lastId?: number}) => {
+				clearPanelChat(state, payload);
+			},
 		};
+	}
+
+	prepareTasks(tasks: JsonObject[]): ImModelSidebarTaskItem[]
+	{
+		return tasks.map((task) => {
+			return { ...this.getElementState(), ...this.formatFields(task) };
+		});
 	}
 
 	formatFields(fields: JsonObject): JsonObject

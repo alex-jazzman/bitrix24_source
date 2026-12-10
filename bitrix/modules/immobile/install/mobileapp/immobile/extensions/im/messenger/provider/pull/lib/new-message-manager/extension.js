@@ -252,6 +252,23 @@ jn.define('im/messenger/provider/pull/lib/new-message-manager', (require, export
 		}
 
 		/**
+		 * @desc Whether the chat of the event hosts discussions: channel comments or threads.
+		 * Thread capability is read from the event itself: canHaveThreads travels with the chat
+		 * block of the payload (EVENT-01), so no lookup in the dialogues model is needed.
+		 *
+		 * @return {boolean}
+		 */
+		hostsDiscussions()
+		{
+			if (this.isChannelChat())
+			{
+				return true;
+			}
+
+			return Feature.isChatThreadsAvailable && this.getChat()?.canHaveThreads === true;
+		}
+
+		/**
 		 * @return {boolean}
 		 */
 		isCopilotChat()

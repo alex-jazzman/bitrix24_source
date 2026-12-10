@@ -9,3 +9,5 @@ export * from './timestamps';
 export * from './insert-node-connection-policy.ts';
 export * from './complex-node-port-plan.ts';
 export * from './aux-ports';
+export * from './frame-geometry';
+export * from './frame-state';

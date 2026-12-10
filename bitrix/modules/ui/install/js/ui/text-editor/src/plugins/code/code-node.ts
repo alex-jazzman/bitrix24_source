@@ -1,6 +1,7 @@
 /* eslint-disable no-underscore-dangle, @bitrix24/bitrix24-rules/no-pseudo-private */
 
 import { Type, Dom } from 'main.core';
+import { CODE_LANGUAGE_REGEX } from 'ui.bbcode.parser';
 
 import {
 	ElementNode,
@@ -19,18 +20,65 @@ import {
 	type DOMConversionMap,
 	type DOMConversionOutput,
 	type DOMExportOutput,
+	type LexicalUpdateJSON,
+	type NodeKey,
+	type SerializedElementNode,
 } from 'ui.lexical.core';
 
 import { type CodeTokenNode, $isCodeTokenNode, $createCodeTokenNode } from './code-token-node';
 import { getFirstCodeNodeOfLine } from './code-plugin';
 
+type SerializedCodeNode = SerializedElementNode & { language?: string };
+
 export class CodeNode extends ElementNode
 {
 	__language = 'lexical-hack';
+	__codeLanguage: string;
+
+	constructor(codeLanguage: string = '', key?: NodeKey)
+	{
+		super(key);
+
+		this.__codeLanguage = codeLanguage;
+	}
 
 	$config()
 	{
 		return this.config('code', { extends: ElementNode });
+	}
+
+	afterCloneFrom(prevNode: this): void
+	{
+		super.afterCloneFrom(prevNode);
+		this.__codeLanguage = prevNode.__codeLanguage;
+	}
+
+	updateFromJSON(serializedNode: LexicalUpdateJSON<SerializedCodeNode>): this
+	{
+		const node = super.updateFromJSON(serializedNode);
+
+		return node.setCodeLanguage(Type.isString(serializedNode.language) ? serializedNode.language : '');
+	}
+
+	exportJSON(): SerializedCodeNode
+	{
+		return {
+			...super.exportJSON(),
+			language: this.__codeLanguage,
+		};
+	}
+
+	getCodeLanguage(): string
+	{
+		return this.getLatest().__codeLanguage;
+	}
+
+	setCodeLanguage(codeLanguage: string): this
+	{
+		const writable = this.getWritable();
+		writable.__codeLanguage = codeLanguage;
+
+		return writable;
 	}
 
 	/** the text here is written as typed and may not be decorated -- see UnformattedNode */
@@ -71,6 +119,12 @@ export class CodeNode extends ElementNode
 		if (Type.isStringFilled(editor._config?.theme?.code))
 		{
 			Dom.addClass(element, editor._config.theme.code);
+		}
+
+		const language = this.getCodeLanguage();
+		if (CODE_LANGUAGE_REGEX.test(language))
+		{
+			element.dataset.language = language;
 		}
 
 		return { element };
@@ -284,9 +338,9 @@ export class CodeNode extends ElementNode
 	}
 }
 
-export function $createCodeNode(): CodeNode
+export function $createCodeNode(codeLanguage: string = ''): CodeNode
 {
-	return $applyNodeReplacement(new CodeNode());
+	return $applyNodeReplacement(new CodeNode(codeLanguage));
 }
 
 export function $isCodeNode(node: LexicalNode | null | undefined): node is CodeNode
@@ -296,7 +350,23 @@ export function $isCodeNode(node: LexicalNode | null | undefined): node is CodeN
 
 function convertPreElement(domNode: Node): DOMConversionOutput
 {
-	return { node: $createCodeNode() };
+	return { node: $createCodeNode(readCodeLanguage(domNode as HTMLElement)) };
+}
+
+function readCodeLanguage(element: HTMLElement): string
+{
+	const [child, ...rest] = element.children;
+	const code = rest.length === 0 && child?.localName === 'code' ? child as HTMLElement : null;
+	const candidates = [element.dataset.language, classLanguage(element), code ? classLanguage(code) : ''];
+
+	return candidates.find((language) => Type.isString(language) && CODE_LANGUAGE_REGEX.test(language)) ?? '';
+}
+
+function classLanguage(element: HTMLElement): string
+{
+	const token = [...element.classList].find((name) => name.startsWith('language-'));
+
+	return token ? token.slice('language-'.length) : '';
 }
 
 function convertDivElement(domNode: Node): DOMConversionOutput

@@ -1,22 +1,22 @@
-import type { BlockDescriptor, NodeBlockType } from './types';
-import { NODE_BLOCK_TYPES } from './types';
-import type { AvailableBlocks } from '../types';
+import { Type } from 'main.core';
+import { NODE_BLOCK_TYPES, type BlockDescriptor, type NodeBlockType } from './types';
+import { type AvailableBlocks } from '../types';
 
 /** Internal registry: type → BlockDescriptor */
-const _registry: Map<NodeBlockType, BlockDescriptor> = new Map();
+const registry: Map<NodeBlockType, BlockDescriptor> = new Map();
 
 /**
  * registerBlock — additive block registration in the registry.
  */
 export const registerBlock = (descriptor: BlockDescriptor): void => {
-	_registry.set(descriptor.type, descriptor);
+	registry.set(descriptor.type, descriptor);
 };
 
 /**
  * getBlockDescriptor — retrieve a descriptor by type.
  */
 export const getBlockDescriptor = (type: NodeBlockType): ?BlockDescriptor => {
-	return _registry.get(type) ?? null;
+	return registry.get(type) ?? null;
 };
 
 /**
@@ -32,7 +32,7 @@ export const getAvailableBlockDescriptors = (
 	const { surface, currentRuleType = '' } = ctx;
 	const result: BlockDescriptor[] = [];
 
-	_registry.forEach((descriptor) => {
+	registry.forEach((descriptor) => {
 		// Check availability against the server descriptor
 		const blockEntry = availableBlocks[descriptor.type];
 		if (!blockEntry?.available)
@@ -61,12 +61,58 @@ export const getAvailableBlockDescriptors = (
 };
 
 /**
+ * hasNoRulesSurface — whether the node has nothing on the rules surface but its general settings: the
+ * server offers base-settings and no other registered block of the rules surface, no relations, and the
+ * node does not manage its inputs. Read off availableBlocks alone (after the runtime gates of the
+ * server), never off the kind of the node. The applies predicates are skipped on purpose: they answer
+ * for a rule, and this is a question about the node.
+ * An empty or missing descriptor (the legacy default) never counts: there base-settings is unavailable.
+ */
+export const hasNoRulesSurface = (
+	availableBlocks: ?AvailableBlocks,
+	ctx: { managesInputs: boolean },
+): boolean => {
+	if (!Type.isObject(availableBlocks) || Object.keys(availableBlocks).length === 0)
+	{
+		return false;
+	}
+
+	if (ctx.managesInputs !== false)
+	{
+		return false;
+	}
+
+	if (
+		availableBlocks[NODE_BLOCK_TYPES.BASE_SETTINGS]?.available !== true
+		|| availableBlocks[NODE_BLOCK_TYPES.RELATIONS]?.available === true
+	)
+	{
+		return false;
+	}
+
+	for (const descriptor of registry.values())
+	{
+		if (
+			descriptor.type !== NODE_BLOCK_TYPES.BASE_SETTINGS
+			&& descriptor.surfaces.includes('rules')
+			&& availableBlocks[descriptor.type]?.available === true
+		)
+		{
+			return false;
+		}
+	}
+
+	return true;
+};
+
+/**
  * normalizeAvailableBlocks — builds AvailableBlocks from the loaded descriptor, or falls back to
  * the legacy default when the server did not send availableBlocks (transition period).
  *
  * Legacy default:
  *   condition + action + output = true
  *   filter = filterSupported
+ *   loop = false - the loop is a block of the server descriptor only, a node without one cannot save it
  *   relations = false - relations exist only where the server declares them, so a node arriving
  *     without a descriptor has none
  *   everything else = false
@@ -77,7 +123,7 @@ export const normalizeAvailableBlocks = (
 		filterSupported?: boolean,
 	} = {},
 ): AvailableBlocks => {
-	if (loaded && typeof loaded === 'object' && Object.keys(loaded).length > 0)
+	if (Type.isObject(loaded) && Object.keys(loaded).length > 0)
 	{
 		return loaded;
 	}
@@ -94,5 +140,6 @@ export const normalizeAvailableBlocks = (
 		[NODE_BLOCK_TYPES.GROUP]: { available: false, constraints: null },
 		[NODE_BLOCK_TYPES.RELATIONS]: { available: false, constraints: null },
 		[NODE_BLOCK_TYPES.STORAGES]: { available: false, constraints: null },
+		[NODE_BLOCK_TYPES.LOOP]: { available: false, constraints: null },
 	};
 };

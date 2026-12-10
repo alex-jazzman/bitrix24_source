@@ -1,4 +1,5 @@
 import { ChatType } from 'im.v2.const';
+import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { UserManager } from 'im.v2.lib.user';
 
 import {
@@ -9,6 +10,7 @@ import {
 	type RawMessage,
 	type RawCommentInfo,
 	type RawCollabInfo,
+	type RawPersonalPin,
 	type RawPin,
 	type RawReaction,
 	type RawCopilot,
@@ -164,6 +166,38 @@ export class ChatDataExtractor
 		});
 
 		return pinnedMessageIds;
+	}
+
+	// No block at all - a shallow load or an older server - says nothing about the marks of the chat;
+	// an empty block is an answer, the chat has none left.
+	hasPersonalPinsBlock(): boolean
+	{
+		return Array.isArray(this.#restResult.personalPins);
+	}
+
+	// Feature gate of the data entry: with the feature down the collection stays empty, so no surface
+	// over it needs a check of its own.
+	getPersonalPins(): RawPersonalPin[]
+	{
+		if (!FeatureManager.isFeatureAvailable(Feature.isPersonalPinAvailable))
+		{
+			return [];
+		}
+
+		return this.#restResult.personalPins ?? [];
+	}
+
+	hasNextPinsPage(): boolean
+	{
+		return this.#restResult.pinsHasNextPage ?? false;
+	}
+
+	// The block arrives ordered by the pinned message descending, so the cursor is its last record.
+	getLastPinnedMessageId(): ?number
+	{
+		const pins: RawPin[] = this.#restResult.pins ?? [];
+
+		return pins[pins.length - 1]?.messageId ?? null;
 	}
 
 	getReactions(): RawReaction[]

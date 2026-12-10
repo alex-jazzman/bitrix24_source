@@ -8,6 +8,7 @@ return [
 	'js' => 'dist/utils.bundle.js',
 	'rel' => [
 		'main.polyfill.core',
+		'im.v2.application.core',
 	],
 	'skip_core' => true,
 ];

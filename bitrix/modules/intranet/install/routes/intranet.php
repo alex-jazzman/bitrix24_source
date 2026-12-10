@@ -1,5 +1,6 @@
 <?php
 
+use Bitrix\Disk\Controller\ShortLink;
 use Bitrix\Disk\Controller\UnifiedLinkController;
 use Bitrix\Main\Application;
 use Bitrix\Main\Config\Option;
@@ -140,6 +141,9 @@ return static function (RoutingConfigurator $routes) {
 				->where('hash', '[0-9a-f]{32}')
 				->where('action', '[^/]+')
 			;
+			// The short public address of a link of Disk; a malformed or unknown code is refused by Disk itself
+			// and never falls through to the HASH lookup of extlinks.php below.
+			$routes->any('pub/s/{any}', [ShortLink::class, 'open'])->name('DiskShortPublicLink');
 			$routes->any('pub/{any}', new PublicPageController($siteDir . 'docs/pub/extlinks.php'));
 			$routes->any('sale/{any}', new PublicPageController($siteDir . 'docs/sale/index.php'));
 			$routes->any('shared/{any}', new PublicPageController($siteDir . 'docs/shared/index.php'));
@@ -584,6 +588,7 @@ return static function (RoutingConfigurator $routes) {
 			$routes->any('source/{any}', new PublicPageController($siteDir . 'bi/source/index.php'));
 			$routes->any('statistics/{any}', new PublicPageController($siteDir . 'bi/statistics/index.php'));
 			$routes->any('unused_elements/{any}', new PublicPageController($siteDir . 'bi/unused_elements/index.php'));
+			$routes->any('rls/{any}', new PublicPageController($siteDir . 'bi/rls/index.php'));
 			$routes->any('settings/permissions/{any}', new PublicPageController($siteDir . 'bi/settings/permissions/index.php'));
 		})
 	;
@@ -675,6 +680,13 @@ return static function (RoutingConfigurator $routes) {
 		->where('id', '[0-9]+')
 	;
 	$routes->any($siteDir . 'booking/{any}', new PublicPageController($siteDir . 'booking/index.php'))
+		->where('any', '.*')
+	;
+
+	$routes->any(
+		$siteDir . 'stafftrack/check-in/{any}',
+		new PublicPageController($siteDir . 'stafftrack/check-in/index.php'),
+	)
 		->where('any', '.*')
 	;
 

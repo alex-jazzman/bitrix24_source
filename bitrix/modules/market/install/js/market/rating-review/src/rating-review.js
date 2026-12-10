@@ -95,7 +95,7 @@ export const RatingReview = {
 			return BX.Text.encode(value);
 		},
 		addReview() {
-			if (!this.allChecked)
+			if (this.sendingReview || !this.allChecked)
 			{
 				return;
 			}
@@ -103,7 +103,9 @@ export const RatingReview = {
 			if (this.currentRating <= 0)
 			{
 				this.starsError = true;
-				setTimeout(() => this.starsError = false, 200);
+				setTimeout(() => {
+					this.starsError = false;
+				}, 200);
 				this.showNotify(this.$Bitrix.Loc.getMessage('MARKET_RATING_JS_ADD_REVIEW_STARS_ERROR'));
 
 				return;
@@ -112,6 +114,7 @@ export const RatingReview = {
 			this.sendingReview = true;
 			const isSiteTemplate = this.isSite === true ? 'Y' : 'N';
 
+			// eslint-disable-next-line promise/catch-or-return -- success handler errors are not send errors
 			BX.ajax.runAction('market.Application.addReview', {
 				data: {
 					appCode: this.application.REVIEW_APP_CODE,
@@ -189,10 +192,13 @@ export const RatingReview = {
 				<RatingStarsInput
 					v-model="currentRating"
 					:hoverable="canRatingClick"
-					:clickable="canRatingClick"
+					:clickable="canReview"
+					:disabled="sendingReview"
 					:error="starsError"
 					:size="33"
 					class-name="market-rating-review__stars"
+					:aria-label="$Bitrix.Loc.getMessage('MARKET_RATING_JS_ADD_REVIEW_STARS_ARIA')"
+					:aria-star-label="$Bitrix.Loc.getMessage('MARKET_RATING_JS_ADD_REVIEW_STAR_ARIA')"
 				/>
 				<div class="ui-ctl ui-ctl-textarea ui-ctl-no-resize ui-ctl-w100 ui-ctl-lg">
 						<textarea class="ui-ctl-element market-detail__app-rating_feedback-textarea"
@@ -235,7 +241,8 @@ export const RatingReview = {
 										'ui-btn-default': !allChecked,
 										'ui-btn-disabled': !allChecked,
 									}"
-							:disabled="sendingReview || !allChecked"
+							:disabled="!allChecked"
+							:aria-disabled="sendingReview ? 'true' : null"
 							@click="addReview"
 					>
 						{{ $Bitrix.Loc.getMessage('MARKET_RATING_JS_ADD_REVIEW_SEND') }}

@@ -251,6 +251,7 @@ export class InvitationPopup extends EventEmitter
 
 	#setEventHandler()
 	{
+		let openSliders = 0;
 		const autoHideHandler = (event) => {
 			if (event.data.popup)
 			{
@@ -262,13 +263,42 @@ export class InvitationPopup extends EventEmitter
 			}
 		}
 
-		const close = () => {
-			this.close();
-		}
+		const keepOpenForSlider = () => {
+			const popup = this.getPopup().getPopup();
+			if (!popup.isShown())
+			{
+				return;
+			}
+
+			openSliders++;
+			popup.setAutoHide(false);
+			popup.setClosingByEsc(false);
+		};
+
+		const restoreAutoHide = () => {
+			if (openSliders === 0)
+			{
+				return;
+			}
+
+			openSliders--;
+			if (openSliders === 0)
+			{
+				setTimeout(() => {
+					if (openSliders === 0)
+					{
+						const popup = this.getPopup().getPopup();
+						popup.setAutoHide(true);
+						popup.setClosingByEsc(true);
+					}
+				}, 0);
+			}
+		};
 
 		EventEmitter.subscribe(EventEmitter.GLOBAL_TARGET, 'BX.Intranet.InvitationWidget.EmployeesContent:showRightMenu', autoHideHandler);
 		EventEmitter.subscribe(EventEmitter.GLOBAL_TARGET, 'BX.Intranet.InvitationWidget.HintPopup:show', autoHideHandler);
 		EventEmitter.subscribe(EventEmitter.GLOBAL_TARGET, 'BX.Intranet.UstatOnline:showPopup', autoHideHandler);
-		EventEmitter.subscribe(EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onOpenStart', close);
+		EventEmitter.subscribe(EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onOpenStart', keepOpenForSlider);
+		EventEmitter.subscribe(EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onCloseComplete', restoreAutoHide);
 	}
 }

@@ -11,6 +11,7 @@ return [
 		'main.core.events',
 		'ui.buttons',
 		'bizproc.task',
+		'bizproc.task.dependent-fields',
 		'ui.dialogs.messagebox',
 		'ui.hint',
 		'main.core',

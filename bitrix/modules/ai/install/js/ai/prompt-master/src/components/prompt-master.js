@@ -133,7 +133,6 @@ export const PromptMaster = {
 	methods: {
 		handlePromptTypeSelect(selectedPromptType: string): void {
 			this.promptType = selectedPromptType;
-			// this.currentStepIndex += 1;
 		},
 		handlePromptIconSelect(selectedIcon: string): void {
 			this.promptIcon = selectedIcon;

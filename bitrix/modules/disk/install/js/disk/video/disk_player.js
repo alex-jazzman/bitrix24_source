@@ -155,24 +155,30 @@ BX.Disk.Player.prototype.showError = function()
 	this.player.isDiskErrorShown = true;
 	BX.addClass(this.container, 'player-loaded');
 	var errorContainer = BX.create('div', {props: {className: 'disk-player-error-container'}, style: {width: this.player.width + 'px', height: this.player.height + 'px'}, children: [
-		BX.create('div', {props: {className: 'disk-player-error-icon'}, html: ''}),
+		BX.create('div', {props: {className: 'disk-player-error-icon'}, attrs: {'aria-hidden': 'true'}, html: ''}),
 		BX.create('div', {props: {className: 'disk-player-error-message'}, html: BX.message('DISK_JS_PLAYER_ERROR_MESSAGE')})
 	]});
-	var downloadLink = BX.findChildByClassName(errorContainer, 'disk-player-download');
-	if(downloadLink)
+	var messageNode = BX.findChildByClassName(errorContainer, 'disk-player-error-message');
+	var downloadNode = BX.findChildByClassName(errorContainer, 'disk-player-download');
+	if(downloadNode)
 	{
 		var source = '';
 		if(BX.type.isArray(this.player.params.sources))
 		{
-			source = this.player.params.sources.slice(-1).pop().src;
+			var lastSource = this.player.params.sources.slice(-1).pop();
+			source = lastSource ? lastSource.src : '';
 		}
 		else if(BX.type.isPlainObject(this.player.params.sources))
 		{
 			source = this.player.params.sources.src;
 		}
-		if(source)
+		if(source && downloadNode.parentNode)
 		{
-			BX.adjust(downloadLink, {events: {click: function(){location.href = source;}}});
+			downloadNode.parentNode.replaceChild(BX.create('a', {
+				props: {className: downloadNode.className, href: source},
+				attrs: {'data-testid': 'disk-player-download-link'},
+				text: downloadNode.textContent
+			}), downloadNode);
 		}
 	}
 	if(this.container)
@@ -183,6 +189,13 @@ BX.Disk.Player.prototype.showError = function()
 	else
 	{
 		BX.adjust(BX(this.player.id), {children: [errorContainer]});
+	}
+	// innerText, not textContent: the phrase divides its sentences by <br />, which textContent
+	// drops without a replacement, running the full stop into the next word.
+	var announcer = BX.getClass('BX.UI.Accessibility.LiveAnnouncer');
+	if(announcer && messageNode)
+	{
+		announcer.announce(messageNode.innerText, 'assertive');
 	}
 };
 

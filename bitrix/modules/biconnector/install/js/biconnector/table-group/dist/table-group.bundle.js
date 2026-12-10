@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_core_events, main_popup, ui_vue3, ui_vue3_vuex, biconnector_errorMessage, ui_iconSet_api_vue, ui_notification, ui_iconSet_outline, ui_vue3_components_button, ui_entitySelector, ui_vue3_directives_hint) {
+(function (exports, main_core, main_core_events, main_popup, ui_vue3, ui_a11y, ui_vue3_vuex, biconnector_errorMessage, ui_iconSet_api_vue, ui_notification, ui_iconSet_outline, ui_vue3_components_button, ui_entitySelector, ui_vue3_directives_hint) {
 	'use strict';
 
 	const TableGroupType = Object.freeze({
@@ -130,6 +130,11 @@ this.BX = this.BX || {};
 			},
 			label() {
 				return getTableLabel(this.table);
+			},
+			removeLabel() {
+				return main_core.Loc.getMessage('BI_TABLE_GROUP_TABLE_REMOVE_ARIA', {
+					'#NAME#': this.label
+				}) ?? '';
 			}
 		},
 		methods: {
@@ -149,35 +154,44 @@ this.BX = this.BX || {};
 				alt=""
 			>
 			<div class="biconnector-table-group-item__name" :title="label">{{ label }}</div>
-			<BIcon
-				:name="iconSet.CROSS_L"
-				:size="20"
-				color="var(--ui-color-base-4)"
+			<button
+				type="button"
 				class="biconnector-table-group-item__remove"
+				:aria-label="removeLabel"
 				@click="handleRemoveClick"
-			/>
+			>
+				<BIcon
+					:name="iconSet.CROSS_L"
+					:size="20"
+					color="var(--ui-color-base-4)"
+					aria-hidden="true"
+				/>
+			</button>
 		</div>
 	`
 	};
 
 	const TABLE_ENTITY_ID = 'biconnector-table';
+	const DIALOG_HEIGHT = 370;
+	const ADD_BUTTON_ID = 'biconnector-table-group-add-table';
+	const SCREEN_MARGIN = 16;
+	const MIN_DIALOG_HEIGHT = 120;
+	function fitDialogHeight(targetNode, maxHeight) {
+		const room = window.innerHeight - targetNode.getBoundingClientRect().bottom - SCREEN_MARGIN * 2;
+		return Math.max(Math.min(maxHeight, Math.floor(room)), Math.min(maxHeight, MIN_DIALOG_HEIGHT));
+	}
 	const TableSelector = {
 		name: 'BIConnectorTableGroupTableSelector',
 		components: {
 			UiButton: ui_vue3_components_button.Button
-		},
-		props: {
-			tables: {
-				type: Array,
-				required: true
-			}
 		},
 		emits: ['onTablesChange', 'onTableDeselect'],
 		setup() {
 			return {
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
 				ButtonIcon: ui_vue3_components_button.ButtonIcon,
-				ButtonSize: ui_vue3_components_button.ButtonSize
+				ButtonSize: ui_vue3_components_button.ButtonSize,
+				addButtonId: ADD_BUTTON_ID
 			};
 		},
 		data() {
@@ -193,33 +207,30 @@ this.BX = this.BX || {};
 		},
 		beforeUnmount() {
 			this.dialog?.destroy();
+			this.dialog = null;
 		},
 		methods: {
 			initDialog() {
-				const groupTableCodes = new Set(this.$store.getters.groupTableCodes);
 				this.dialog = new ui_entitySelector.Dialog({
 					id: 'biconnector-table-group-selector',
 					targetNode: this.$refs.addTableButton,
 					width: 400,
-					height: 370,
+					height: DIALOG_HEIGHT,
 					dropdownMode: true,
+					popupOptions: {
+						ariaLabelledBy: ADD_BUTTON_ID,
+						className: 'biconnector-table-group-selector-dialog',
+						events: {
+							onAfterClose: () => this.returnFocusFromDialog()
+						}
+					},
 					enableSearch: true,
 					entities: [{
 						id: TABLE_ENTITY_ID,
-						dynamicLoad: false,
-						dynamicSearch: false
+						dynamicLoad: true,
+						dynamicSearch: true
 					}],
-					items: this.tables.map(table => ({
-						id: table.code,
-						entityId: TABLE_ENTITY_ID,
-						tabs: 'recents',
-						title: getTableLabel(table),
-						avatar: getTableIconPath(table.type),
-						avatarOptions: {
-							bgSize: 'contain'
-						},
-						selected: groupTableCodes.has(table.code)
-					})),
+					preselectedItems: this.$store.getters.groupTableCodes.map(code => [TABLE_ENTITY_ID, code]),
 					events: {
 						'Item:onSelect': event => {
 							const item = event.getData().item;
@@ -241,7 +252,26 @@ this.BX = this.BX || {};
 				});
 			},
 			handleAddClick() {
+				void this.dialog.setHeight(fitDialogHeight(this.$refs.addTableButton, DIALOG_HEIGHT));
 				this.dialog.show();
+			},
+			isDialogOpen() {
+				return this.dialog?.isOpen() ?? false;
+			},
+			returnFocusFromDialog() {
+				if (this.dialog === null) {
+					return;
+				}
+				const active = document.activeElement;
+				const container = this.dialog.getPopup().getPopupContainer();
+				if (active === null || active === document.body || container.contains(active)) {
+					this.focusAddButton();
+				}
+			},
+			focusAddButton() {
+				this.$refs.addButton?.button?.getContainer()?.focus({
+					preventScroll: true
+				});
 			},
 			deselect(tableCode) {
 				this.bypassDeselectHandler = true;
@@ -250,11 +280,16 @@ this.BX = this.BX || {};
 					id: tableCode
 				})?.deselect();
 				this.bypassDeselectHandler = false;
+				this.dialog?.setPreselectedItems(this.dialog.getPreselectedItems().filter(([entityId, id]) => {
+					return entityId !== TABLE_ENTITY_ID || String(id) !== tableCode;
+				}));
 			}
 		},
 		template: `
 		<div class="biconnector-table-group__add-table" ref="addTableButton">
 			<UiButton
+				:id="addButtonId"
+				ref="addButton"
 				:text="$Bitrix.Loc.getMessage('BI_TABLE_GROUP_ADD_TABLE')"
 				:size="ButtonSize.MEDIUM"
 				:style="AirButtonStyle.TINTED"
@@ -272,6 +307,14 @@ this.BX = this.BX || {};
 		},
 		directives: {
 			hint: ui_vue3_directives_hint.hint
+		},
+		inject: {
+			escapeLock: {
+				default: () => ({
+					lock: () => {},
+					unlock: () => {}
+				})
+			}
 		},
 		props: {
 			canEdit: {
@@ -326,20 +369,40 @@ this.BX = this.BX || {};
 			setEditMode() {
 				this.nameBeforeEdit = this.groupName;
 				this.editMode = true;
+				this.escapeLock.lock();
 				this.$nextTick(() => {
 					this.$refs.nameInput.focus();
 				});
 			},
-			setViewMode() {
+			setViewMode({
+				byEscape = false
+			} = {}) {
 				if (!this.editMode) {
-					return;
+					return false;
 				}
 				this.editMode = false;
+				this.escapeLock.unlock({
+					byEscape
+				});
 				if (this.groupName === '') {
 					this.restoreName();
 				}
 				if (this.groupName !== this.nameBeforeEdit) {
 					this.$emit('onNameUpdate');
+				}
+				return true;
+			},
+			handleNameKeyDown(event) {
+				if (event.key !== 'Enter' && event.key !== 'Escape' || event.isComposing) {
+					return;
+				}
+				event.preventDefault();
+				if (this.setViewMode({
+					byEscape: event.key === 'Escape'
+				})) {
+					this.$nextTick(() => {
+						this.$refs.editButton?.focus();
+					});
 				}
 			},
 			restoreName() {
@@ -359,19 +422,27 @@ this.BX = this.BX || {};
 					ref="nameInput"
 					:value="groupName"
 					:placeholder="namePlaceholder"
+					:aria-label="$Bitrix.Loc.getMessage('BI_TABLE_GROUP_NAME_INPUT_ARIA')"
 					@input="handleNameInput"
-					@blur="setViewMode"
-					@keyup.enter="setViewMode"
+					@blur="setViewMode()"
+					@keydown="handleNameKeyDown"
 				>
 				<template v-else>
 					<div class="biconnector-table-group-title-editor__name">{{ displayedName }}</div>
-					<BIcon
-						:name="iconSet.EDIT_L"
-						:size="20"
-						color="var(--ui-color-base-4)"
+					<button
+						type="button"
 						class="biconnector-table-group-title-editor__edit-icon"
+						:aria-label="$Bitrix.Loc.getMessage('BI_TABLE_GROUP_NAME_EDIT_ARIA')"
+						ref="editButton"
 						@click="setEditMode"
-					/>
+					>
+						<BIcon
+							:name="iconSet.EDIT_L"
+							:size="20"
+							color="var(--ui-color-base-4)"
+							aria-hidden="true"
+						/>
+					</button>
 				</template>
 			</template>
 			<div class="biconnector-table-group-title-editor__name" v-hint="systemNameHint" v-else>
@@ -381,6 +452,17 @@ this.BX = this.BX || {};
 	`
 	};
 
+	const COVERAGE_ERROR_CODE = 'BICONNECTOR_TABLES_WITHOUT_GROUP';
+	function getCoverageRefusalHtml(response) {
+		const errors = response?.errors;
+		if (!Array.isArray(errors)) {
+			return null;
+		}
+		const refusal = errors.find(error => {
+			return main_core.Type.isObjectLike(error) && error.code === COVERAGE_ERROR_CODE && error.userFacing === true && main_core.Type.isStringFilled(error.message);
+		});
+		return refusal ? refusal.message : null;
+	}
 	const SCROLL_FROM_ROW = 8;
 	const SCROLL_FROM_ROW_WITH_FOOTER = SCROLL_FROM_ROW - 1;
 	const App = {
@@ -407,9 +489,6 @@ this.BX = this.BX || {};
 			tables() {
 				return this.$store.getters.groupTables;
 			},
-			tableCatalog() {
-				return [...this.$store.state.tables.values()];
-			},
 			isSystemGroup() {
 				return this.$store.getters.isSystemGroup;
 			},
@@ -433,9 +512,39 @@ this.BX = this.BX || {};
 			},
 			iconSet() {
 				return ui_iconSet_api_vue.Outline;
+			},
+			saveBlockedReasonId() {
+				return `biconnector-table-group-save-blocked-${this.$.uid}`;
 			}
 		},
+		watch: {
+			isSaveBlocked() {
+				this.syncSaveButtonState();
+			},
+			isSaving() {
+				this.syncSaveButtonState();
+			}
+		},
+		mounted() {
+			this.syncSaveButtonState();
+		},
 		methods: {
+			syncSaveButtonState() {
+				const button = this.$refs.saveButton?.button?.getContainer();
+				if (!button) {
+					return;
+				}
+				if (this.isSaving) {
+					main_core.Dom.addClass(button, ui_vue3_components_button.ButtonState.WAITING);
+				} else {
+					main_core.Dom.removeClass(button, ui_vue3_components_button.ButtonState.WAITING);
+				}
+				main_core.Dom.attr(button, 'aria-disabled', this.isSaving ? 'true' : null);
+				main_core.Dom.attr(button, 'aria-describedby', this.isSaveBlocked ? this.saveBlockedReasonId : null);
+			},
+			focusSaveButton() {
+				this.$refs.saveButton?.button?.getContainer()?.focus();
+			},
 			updateGroup() {
 				if (this.isSaveEnabled) {
 					return;
@@ -445,6 +554,9 @@ this.BX = this.BX || {};
 				});
 			},
 			saveGroup() {
+				if (this.isSaving) {
+					return;
+				}
 				this.ensureNewGroupName();
 				this.isSaving = true;
 				main_core.ajax.runAction('biconnector.TableGroup.save', {
@@ -458,6 +570,7 @@ this.BX = this.BX || {};
 				}).then(() => {
 					this.isSaving = false;
 					this.closePopup();
+					ui_a11y.LiveAnnouncer.announce(this.$Bitrix.Loc.getMessage('BI_TABLE_GROUP_SAVED_ARIA'));
 					main_core_events.EventEmitter.emit(TableGroupPopupEvent.GroupSaved, {
 						group: main_core.Runtime.clone(this.$store.getters.groupData),
 						isTitleEdited: this.$store.getters.isTitleEdited,
@@ -465,8 +578,9 @@ this.BX = this.BX || {};
 					});
 				}).catch(response => {
 					this.isSaving = false;
+					this.$nextTick(() => this.focusSaveButton());
 					ui_notification.Center.notify({
-						content: biconnector_errorMessage.resolveErrorHtml(response, this.$Bitrix.Loc.getMessage('BI_TABLE_GROUP_SAVE_ERROR'))
+						content: getCoverageRefusalHtml(response) ?? biconnector_errorMessage.resolveErrorHtml(response, this.$Bitrix.Loc.getMessage('BI_TABLE_GROUP_SAVE_ERROR'))
 					});
 				});
 			},
@@ -476,8 +590,26 @@ this.BX = this.BX || {};
 				}
 			},
 			handleTableRemove(event) {
+				const index = this.tables.findIndex(table => table.code === event.code);
 				this.removeTable(event.code);
 				this.warnIfTableLeftEveryGroup(event.code);
+				this.focusAfterRemoval(index);
+			},
+			focusAfterRemoval(index) {
+				this.$nextTick(() => {
+					if (this.$refs.tableSelector?.isDialogOpen?.()) {
+						return;
+					}
+					const removeButtons = [...(this.$refs.tableList?.querySelectorAll('.biconnector-table-group-item__remove') ?? [])];
+					const target = removeButtons[index] ?? removeButtons[index - 1];
+					if (target) {
+						target.focus({
+							preventScroll: true
+						});
+						return;
+					}
+					this.$refs.tableSelector?.focusAddButton?.();
+				});
 			},
 			handleTableDeselect(event) {
 				this.warnIfTableLeftEveryGroup(event.code);
@@ -508,18 +640,23 @@ this.BX = this.BX || {};
 		<div class="biconnector-table-group__header">
 			<TitleEditor :can-edit="!isSystemGroup" @on-name-update="updateGroup"/>
 			<div class="biconnector-table-group__header-controls">
-				<BIcon
-					:name="iconSet.CROSS_L"
-					:size="20"
-					color="var(--ui-color-base-4)"
+				<button
+					type="button"
 					class="biconnector-table-group__close"
+					:aria-label="$Bitrix.Loc.getMessage('BI_TABLE_GROUP_CLOSE_ARIA')"
 					@click="closePopup"
-				/>
+				>
+					<BIcon
+						:name="iconSet.CROSS_L"
+						:size="20"
+						color="var(--ui-color-base-4)"
+						aria-hidden="true"
+					/>
+				</button>
 			</div>
 		</div>
 		<div class="biconnector-table-group__panel">
 			<TableSelector
-				:tables="tableCatalog"
 				ref="tableSelector"
 				@on-table-deselect="handleTableDeselect"
 				@on-tables-change="updateGroup"
@@ -534,7 +671,12 @@ this.BX = this.BX || {};
 				{{ $Bitrix.Loc.getMessage('BI_TABLE_GROUP_EMPTY_SUBTITLE') }}
 			</div>
 		</div>
-		<div class="biconnector-table-group__list" :class="{ '--scrollable': isTableListScrollable }" v-else>
+		<div
+			class="biconnector-table-group__list"
+			:class="{ '--scrollable': isTableListScrollable }"
+			ref="tableList"
+			v-else
+		>
 			<TableItem
 				v-for="table of tables"
 				:key="table.code"
@@ -547,8 +689,8 @@ this.BX = this.BX || {};
 				:text="$Bitrix.Loc.getMessage('BI_TABLE_GROUP_SAVE')"
 				:size="ButtonSize.LARGE"
 				:style="AirButtonStyle.FILLED"
-				:loading="isSaving"
 				:disabled="isSaveBlocked"
+				ref="saveButton"
 				@click="saveGroup"
 			/>
 			<UiButton
@@ -557,6 +699,9 @@ this.BX = this.BX || {};
 				:style="AirButtonStyle.PLAIN"
 				@click="closePopup"
 			/>
+			<span :id="saveBlockedReasonId" hidden>
+				{{ $Bitrix.Loc.getMessage('BI_TABLE_GROUP_SAVE_BLOCKED_ARIA') }}
+			</span>
 		</div>
 	`
 	};
@@ -582,12 +727,21 @@ this.BX = this.BX || {};
 			const store = Store.buildStore(buildState(appParams));
 			const app = ui_vue3.BitrixVue.createApp(App);
 			app.use(store);
+			app.provide('escapeLock', {
+				lock: () => TableGroupPopup.lockEscape(),
+				unlock: (options = {}) => TableGroupPopup.unlockEscape(options)
+			});
 			const container = main_core.Tag.render`
 			<div class="biconnector-table-group --ui-context-content-light"></div>
 		`;
 			const popup = new main_popup.Popup({
 				id: TABLE_GROUP_POPUP_ID,
 				className: POPUP_CLASS,
+				ariaLabel: main_core.Loc.getMessage('BI_TABLE_GROUP_POPUP_ARIA') ?? undefined,
+				focusTrap: {
+					initialFocus: () => TableGroupPopup.focusOnOpen(container)
+				},
+				closeByEsc: true,
 				width: 800,
 				height: 560,
 				overlay: true,
@@ -607,13 +761,49 @@ this.BX = this.BX || {};
 					}
 				}
 			});
-			popup.show();
 			app.mount(container);
+			popup.show();
+		}
+		static focusOnOpen(container) {
+			const target = ui_a11y.FocusNavigator.getFirst(container);
+			if (!target) {
+				return null;
+			}
+			main_core.Dom.attr(target, 'data-bic-initial-focus', 'true');
+			main_core.Event.bind(target, 'blur', () => main_core.Dom.attr(target, 'data-bic-initial-focus', null), {
+				once: true
+			});
+			target.focus({
+				preventScroll: true
+			});
+			return target;
+		}
+		static lockEscape() {
+			main_popup.PopupManager.getPopupById(TABLE_GROUP_POPUP_ID)?.setClosingByEsc(false);
+		}
+		static unlockEscape({
+			byEscape = false
+		} = {}) {
+			const unlock = () => {
+				main_popup.PopupManager.getPopupById(TABLE_GROUP_POPUP_ID)?.setClosingByEsc(true);
+			};
+			if (!byEscape) {
+				unlock();
+				return;
+			}
+			const onKeyUp = event => {
+				if (event.key !== 'Escape') {
+					return;
+				}
+				main_core.Event.unbind(document, 'keyup', onKeyUp, true);
+				unlock();
+			};
+			main_core.Event.bind(document, 'keyup', onKeyUp, true);
 		}
 	}
 
 	exports.TableGroupPopup = TableGroupPopup;
 	exports.TableGroupType = TableGroupType;
 
-})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Event, BX.Main, BX.Vue3, BX.Vue3.Vuex, BX.BIConnector, BX.UI.IconSet, BX.UI.Notification, window, BX.Vue3.Components, BX.UI.EntitySelector, BX.Vue3.Directives);
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Event, BX.Main, BX.Vue3, BX.UI.Accessibility, BX.Vue3.Vuex, BX.BIConnector, BX.UI.IconSet, BX.UI.Notification, window, BX.Vue3.Components, BX.UI.EntitySelector, BX.Vue3.Directives);
 //# sourceMappingURL=table-group.bundle.js.map

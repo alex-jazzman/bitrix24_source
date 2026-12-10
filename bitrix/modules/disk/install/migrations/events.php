@@ -31,6 +31,26 @@ if ($mode === \Bitrix\Main\UpdateSystem\Migration\DatabaseUpdateMode::ModuleUnin
 }
 
 $event
+	->register(
+		'visualeditor', 'onRegisterEditorAdapters',
+		\Bitrix\Disk\Internal\Integration\VisualEditor\RegisterHtmlFileAdapter::class, 'handle',
+	)
+	->registerCompatible(
+		'im', 'OnBeforeChatMessageAdd',
+		\Bitrix\Disk\Integration\AiAssistant\HtmlAiMessageHandler::class, 'onBeforeChatMessageAdd',
+	)
+	->register(
+		'aiassistant', 'onGenerationTerminated',
+		\Bitrix\Disk\Integration\AiAssistant\HtmlAiTerminalHandler::class, 'handle',
+	)
+	->register(
+		'disk', 'onHtmlAiLockSet',
+		\Bitrix\Disk\Integration\AiAssistant\HtmlAiLockPullHandler::class, 'onLockSet',
+	)
+	->register(
+		'disk', 'onHtmlAiLockRemoved',
+		\Bitrix\Disk\Integration\AiAssistant\HtmlAiLockPullHandler::class, 'onLockRemoved',
+	)
 	->registerCompatible('main', 'OnUserTypeBuildList', 'Bitrix\Disk\Uf\FileUserType', 'GetUserTypeDescription')
 	->registerCompatible('main', 'OnUserTypeBuildList', 'Bitrix\Disk\Uf\VersionUserType', 'GetUserTypeDescription')
 	->registerCompatible('iblock', 'OnBeforeIBlockDelete', 'disk', 'OnBeforeIBlockDelete')
@@ -42,13 +62,23 @@ $event
 	->register('disk', 'OnRetrievingUserRights', '\Bitrix\Disk\Integration\Collab\CollabHandlers', 'onRetrievingUserRights')
 	->register('disk', 'OnPreloadUserRights', '\Bitrix\Disk\Integration\Collab\CollabHandlers', 'onPreloadUserRights')
 	->register('main', 'onPreviewRendererBuildList', \Bitrix\Disk\Document\DocumentHandlersManager::class, 'additionalPreviewManagersList')
+	->register('main', 'OnAfterRegisterModule', \Bitrix\Disk\Internal\Integration\Main\EventHandlers\OnAfterRegisterModuleEventHandler::class, 'handle')
 	->register('disk', 'OnSaveSessionInRestrictionLog', '\Bitrix\Disk\Document\OnlyOffice\Handlers\AvailableDocumentSessionCountNotifier', 'handleSessionCountChanges')
 	->register('disk', 'OnDeleteSessionsFromRestrictionLog', '\Bitrix\Disk\Document\OnlyOffice\Handlers\AvailableDocumentSessionCountNotifier', 'handleSessionCountChanges')
 	->register('baas', 'onServiceBalanceChanged', '\Bitrix\Disk\Document\OnlyOffice\Handlers\AvailableDocumentSessionCountNotifier', 'handleBalanceChanges')
 	->register('bizproc', 'onGetDocumentType', \Bitrix\Disk\Internal\Integration\Bizproc\EventHandlers\OnGetDocumentType\GetDocumentTypes::class, 'onGetDocumentType')
 	->register('main', 'OnAfterUserLogout', \Bitrix\Disk\Internal\Integration\Main\EventHandlers\OnAfterUserLogoutEventHandler::class, 'handle')
+	->register('main', 'OnEpilog', \Bitrix\Disk\Internal\Integration\Main\EventHandlers\OnEpilogEventHandler::class, 'handle')
 	->register('disk', 'deletingCustomServer', '\Bitrix\Disk\Internal\EventHandlers\RestrictDeleteCustomServerHandler', 'handle')
 	->register('disk', 'onAfterDeleteFile', Bitrix\Disk\Document\Flipchart\Comment\EventHandler\BoardDeletedHandler::class, 'handle')
+	->registerCompatible('iblock', 'OnAfterIBlockSectionDelete', \Bitrix\Disk\Internal\Service\Restrictions\FormatPolicyRuleLifecycle::class, 'onIblockSectionDelete')
+	->registerCompatible('main', 'OnUserDelete', \Bitrix\Disk\Internal\Service\Restrictions\FormatPolicyRuleLifecycle::class, 'onUserDelete')
+	->register('humanresources', 'OnNodeDeleted', \Bitrix\Disk\Internal\Service\Restrictions\FormatPolicyRuleLifecycle::class, 'onNodeDeleted')
+	->register('disk', 'onAfterAddFile', \Bitrix\Disk\Internal\EventHandlers\BoardStatistics\TrackBoardCreationHandler::class, 'onAfterAddFile')
+	->register('intranet', 'onInitSummaryProviders', \Bitrix\Disk\Internal\Integration\Intranet\EventHandler\InitSummaryProviders::class, 'onInitSummaryProviders')
+	->register('disk', 'onAfterDeleteFile', \Bitrix\Disk\Internal\EventHandlers\Favorite\FavoriteCleanupHandler::class, 'onAfterDeleteObject')
+	->register('disk', 'onAfterDeleteFolder', \Bitrix\Disk\Internal\EventHandlers\Favorite\FavoriteCleanupHandler::class, 'onAfterDeleteObject')
+	->registerCompatible('main', 'OnUserDelete', \Bitrix\Disk\Internal\EventHandlers\Favorite\FavoriteCleanupHandler::class, 'onUserDelete')
 ;
 
 if ($mode === \Bitrix\Main\UpdateSystem\Migration\DatabaseUpdateMode::ModuleInstall)

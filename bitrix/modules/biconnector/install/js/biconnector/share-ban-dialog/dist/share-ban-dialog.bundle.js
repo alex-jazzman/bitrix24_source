@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_notification, biconnector_errorMessage, main_loader, ui_buttons, ui_system_dialog) {
+(function (exports, main_core, ui_notification, biconnector_errorMessage, main_loader, ui_buttons, ui_system_dialog, biconnector_dialogA11y) {
 	'use strict';
 
 	function phrase(code, replacements) {
@@ -9,12 +9,15 @@ this.BX = this.BX || {};
 
 	class BanConfirmation {
 		#dialog;
+		#a11y;
 		#confirmButton;
+		#cancelButton;
+		#loadingLabel;
 		#result;
 		#isConfirmed = false;
 		#isClosed = false;
 		#isClosedByCaller = false;
-		constructor() {
+		constructor(options = {}) {
 			const confirmText = phrase('BICONNECTOR_SHARE_BAN_DIALOG_BAN_BUTTON');
 			this.#confirmButton = createButton(confirmText, ui_buttons.AirButtonStyle.FILLED, () => {
 				this.#isConfirmed = true;
@@ -26,12 +29,27 @@ this.BX = this.BX || {};
 				target: loaderNode,
 				size: 40
 			}).show();
+			this.#loadingLabel = main_core.Tag.render`
+			<span class="biconnector-share-ban-dialog-visually-hidden">
+				${main_core.Text.encode(phrase('BICONNECTOR_SHARE_BAN_DIALOG_NAME_ARIA'))}
+			</span>
+		`;
+			const contentNode = main_core.Tag.render`<div>${loaderNode}${this.#loadingLabel}</div>`;
 			const cancelText = phrase('BICONNECTOR_SHARE_BAN_DIALOG_CANCEL');
+			this.#cancelButton = createButton(cancelText, ui_buttons.AirButtonStyle.PLAIN, () => this.#dialog.hide());
 			this.#dialog = new ui_system_dialog.Dialog({
-				content: loaderNode,
-				centerButtons: [this.#confirmButton, createButton(cancelText, ui_buttons.AirButtonStyle.PLAIN, () => this.#dialog.hide())],
+				content: contentNode,
+				centerButtons: [this.#confirmButton, this.#cancelButton],
 				hasOverlay: true,
 				width: 480
+			});
+			this.#a11y = biconnector_dialogA11y.DialogA11y.bind(this.#dialog, contentNode, {
+				...(options.opener ? {
+					opener: options.opener
+				} : {}),
+				labelNode: () => this.#getLabelNode(),
+				initialFocus: () => this.#cancelButton.getContainer(),
+				announce: phrase('BICONNECTOR_SHARE_BAN_DIALOG_LOADING_ARIA')
 			});
 			this.#result = new Promise(resolve => {
 				this.#dialog.subscribe('onHide', () => {
@@ -44,11 +62,22 @@ this.BX = this.BX || {};
 			this.#dialog.show();
 		}
 		setSummary(summary) {
+			const content = buildBanContent(summary);
 			this.#dialog.setTitle(phrase('BICONNECTOR_SHARE_BAN_DIALOG_BAN_TITLE', {
 				'#TITLE#': summary.title
 			}));
-			this.#dialog.setContent(main_core.Tag.render`<div class="biconnector-share-ban-dialog-popup-content">${buildBanContent(summary)}</div>`);
+			this.#dialog.setContent(main_core.Tag.render`<div class="biconnector-share-ban-dialog-popup-content">${content}</div>`);
 			this.#confirmButton.setDisabled(false);
+			this.#a11y.refresh();
+			this.#a11y.announce(content);
+		}
+		#getLabelNode() {
+			const container = this.#cancelButton.getContainer().closest('.ui-system-dialog');
+			const title = container?.querySelector('.ui-system-dialog__header-left')?.firstElementChild;
+			if (title instanceof HTMLElement && title.textContent?.trim() !== '') {
+				return title;
+			}
+			return this.#loadingLabel.isConnected ? this.#loadingLabel : null;
 		}
 		getResult() {
 			return this.#result;
@@ -90,8 +119,8 @@ this.BX = this.BX || {};
 	}
 
 	class ShareBanDialog {
-		static async ban(dashboardId) {
-			let confirmation = new BanConfirmation();
+		static async ban(dashboardId, options = {}) {
+			let confirmation = new BanConfirmation(options);
 			confirmation.show();
 			const summary = await runWithRetry('getDashboardShareSummary', dashboardId, phrase('BICONNECTOR_SHARE_BAN_DIALOG_ERROR_SUMMARY'), () => confirmation.close());
 			if (summary === null || confirmation.isCancelled()) {
@@ -102,7 +131,7 @@ this.BX = this.BX || {};
 				return true;
 			}
 			if (confirmation.isClosed()) {
-				confirmation = new BanConfirmation();
+				confirmation = new BanConfirmation(options);
 				confirmation.show();
 			}
 			confirmation.setSummary(summary);
@@ -150,5 +179,5 @@ this.BX = this.BX || {};
 
 	exports.ShareBanDialog = ShareBanDialog;
 
-})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.UI.Notification, BX.BIConnector, BX, BX.UI, BX.UI.System);
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.UI.Notification, BX.BIConnector, BX, BX.UI, BX.UI.System, BX.BIConnector);
 //# sourceMappingURL=share-ban-dialog.bundle.js.map

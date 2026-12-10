@@ -1,5 +1,6 @@
 jn.define('call/in-app-url/routes', (require, exports, module) => {
 	const { Color } = require('tokens');
+	const { ComponentHelper } = require('helpers/component');
 
 	const routesExtensionData = (jnExtensionData ? jnExtensionData.get('call:in-app-url/routes') : null) || {};
 	BX.message(routesExtensionData.PHRASES || {});
@@ -39,5 +40,16 @@ jn.define('call/in-app-url/routes', (require, exports, module) => {
 			'/call/?callId=:callId',
 			({ callId }) => openFollowup(callId),
 		).name('call:followup');
+
+		inAppUrl.register(
+			'/development/call.unit.tests',
+			() => ComponentHelper.openLayout({
+				name: 'call:unit.tests',
+				object: 'layout',
+				widgetParams: {
+					title: 'Call Unit Tests',
+				},
+			}),
+		).name('call-unit-tests');
 	};
 });

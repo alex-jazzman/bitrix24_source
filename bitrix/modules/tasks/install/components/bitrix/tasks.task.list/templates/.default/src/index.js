@@ -3,6 +3,7 @@ import {ControllerTask} from './controller-task'
 import {ControllerTaskEvent} from './controller-task-event'
 import {ControllerTaskRepository} from './controller-task-repository'
 import {GroupSelector} from './group-selector'
+import { MemberListPopup } from './member-list-popup.ts';
 
 export
 {
@@ -11,4 +12,5 @@ export
 	ControllerTaskEvent,
 	ControllerTaskRepository,
 	GroupSelector,
+	MemberListPopup,
 }

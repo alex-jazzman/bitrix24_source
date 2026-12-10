@@ -7,19 +7,27 @@ namespace Bitrix\BizprocDesigner\Internal\Integration\AiAssistant;
 use Bitrix\Bizproc\Activity\ActivityDescription;
 use Bitrix\Bizproc\Activity\Enum\ActivityNodeType;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Enum\RequestSource;
+use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Validator\PoolBlockMatcher;
 
 /**
  * Shared visibility predicate for AI agent block catalogs. The REST catalog (AgentBlockCatalogService) and the
  * Marta catalog (BlockDescriptionService) must hide the same blocks, or an agent is offered a block it cannot build.
  *
  * Hidden from both: legacy composite containers (own children/branches, no NODE_TYPE - the draft converter would
- * silently lose their structure) and converter-unbuildable topologies (SERVICE, TOOL). COMPLEX and OPERATORS nodes
- * are buildable and stay visible; the staged rollout of COMPLEX is handled by environment guards (EXCLUDED, the
- * node-readiness option, switchnode dev-ENV registration), never by re-adding it here.
+ * silently lose their structure), converter-unbuildable topologies (SERVICE, TOOL) and the comment (COMMENT, a note
+ * for people). COMPLEX and OPERATORS nodes are buildable and stay visible; the staged rollout of COMPLEX is handled
+ * by environment guards (EXCLUDED, the node-readiness option, switchnode dev-ENV registration), never by re-adding
+ * it here.
  *
- * Visible to REST only: FRAME (a presentational overlay Marta stays isolated from), plus the storage and
- * reverse-visible external CLASSes, which reverse validation must read back verbatim so a system AI agent's own
- * template.get output survives template.validate. Every other node type resolves identically on both predicates.
+ * Visible to REST only: FRAME and the pool of bizproc (presentational containers Marta stays isolated from), plus
+ * the storage and reverse-visible CLASSes, which reverse validation must read back verbatim so a system AI agent's
+ * own template.get output survives template.validate. Every other node type resolves identically on both
+ * predicates.
+ *
+ * Offering a node in the catalog and letting it back in on the reverse path are two separate questions, and the
+ * pool answers them by two separate rules: the typed predicate offers the pool by its class, while the raw one
+ * reads it back on the REST path by the reverse whitelist, because a user may draw a pool into a template an agent
+ * later reads. The rollout flag of the pool gates the catalog through EXCLUDED, never through these predicates.
  */
 final class ActivityVisibilityFilter
 {
@@ -50,39 +58,51 @@ final class ActivityVisibilityFilter
 	];
 
 	/**
-	 * NODE_TYPE values that map to topologies the agent draft converter cannot build. Rejected on both
-	 * predicates (REST and Marta).
+	 * NODE_TYPE values no agent catalog offers. Rejected on both predicates (REST and Marta).
+	 *
+	 * SERVICE and TOOL map to topologies the agent draft converter cannot build. COMMENT is a note people leave
+	 * on the diagram, never authored by an agent; it is read back by {@see self::REVERSE_VISIBLE_CLASS_WHITELIST}.
 	 *
 	 * COMPLEX is intentionally absent: the rule-engine ({@see \Bitrix\BizprocDesigner\Internal\Command\Activity\Complex\ConvertRuleCommand})
 	 * now assembles the complex sub-graph, so complex nodes are buildable and visible. Their staged
 	 * rollout is enforced by environment guards (EXCLUDED option, node-readiness option, switchnode
 	 * dev-ENV registration), not by this list.
 	 *
-	 * FRAME is intentionally absent too: it is not converter-unbuildable, it is a presentational overlay
-	 * offered to REST but withheld from Marta - see {@see self::MARTA_HIDDEN_NODE_TYPES}.
+	 * FRAME and POOL are intentionally absent too: presentational containers, offered to REST and withheld
+	 * from Marta alone - see {@see self::MARTA_HIDDEN_NODE_TYPES}.
 	 */
-	private const INCOMPATIBLE_NODE_TYPES = [
+	private const ALWAYS_HIDDEN_NODE_TYPES = [
 		ActivityNodeType::SERVICE->value,
 		ActivityNodeType::TOOL->value,
+		ActivityNodeType::COMMENT->value,
 	];
 
 	/**
-	 * NODE_TYPE values visible to the external REST agent (typed predicate) but hidden from Marta (raw
-	 * predicate). FRAME (EmptyBlockActivity, preset FRAME) is the frame overlay: REST agents set its
-	 * logical membership and styling, while Marta stays isolated from it.
+	 * NODE_TYPE values the raw predicate refuses: Marta never sees them, and the reverse REST path admits only
+	 * the CLASSes of {@see self::REVERSE_VISIBLE_CLASS_WHITELIST}. The typed predicate of the REST catalog does
+	 * not read this list.
+	 *
+	 * FRAME (EmptyBlockActivity, preset FRAME) is the frame overlay: REST agents set its logical membership and
+	 * styling, while Marta stays isolated from it.
+	 *
+	 * POOL is the participant container a person or the external agent draws to group a diagram. The typed
+	 * predicate offers it for the pool of bizproc alone ({@see PoolBlockMatcher::POOL_CLASS}), any other CLASS of
+	 * this type stays out of the REST catalog. Its rollout flag is not asked here: while the flag is off the pool
+	 * action is EXCLUDED, and the catalog withholds it before the predicate is reached.
 	 */
 	private const MARTA_HIDDEN_NODE_TYPES = [
 		ActivityNodeType::FRAME->value,
+		ActivityNodeType::POOL->value,
 	];
 
 	/**
 	 * Storage-subsystem CLASSes the external REST agent must read back verbatim, so its own template.get output
 	 * survives template.validate. They declare NODE_TYPE=SERVICE, so the whitelist inverts
-	 * {@see self::INCOMPATIBLE_NODE_TYPES} point-wise for them. Matched by CLASS: the lowercase catalog type-code
+	 * {@see self::ALWAYS_HIDDEN_NODE_TYPES} point-wise for them. Matched by CLASS: the lowercase catalog type-code
 	 * is not available inside the predicates.
 	 *
 	 * EXCLUDED still wins (it is checked before the predicate), so setuptemplateactivity stays gated by
-	 * setExcluded(feature_ai_agents).
+	 * setExcluded(AiAgentSectionFlag).
 	 *
 	 * @see isNodeCompatible(), isNodeCompatibleFromRaw()
 	 */
@@ -95,15 +115,18 @@ final class ActivityVisibilityFilter
 	];
 
 	/**
-	 * External-module CLASSes a system AI agent's template.get emits and reverse validation must read back
-	 * verbatim. An entry lifts the topology barrier of {@see self::INCOMPATIBLE_NODE_TYPES} (SERVICE and TOOL
-	 * alike) outright, and is a precondition - not a licence on its own - for lifting the EXCLUDED barrier
+	 * CLASSes a system AI agent's template.get emits and reverse validation must read back verbatim: the
+	 * external-module nodes a system agent authors, plus the pool, which any user may draw into a template an
+	 * agent then reads. An entry lifts the topology barriers of the raw predicate
+	 * ({@see self::ALWAYS_HIDDEN_NODE_TYPES} and {@see self::MARTA_HIDDEN_NODE_TYPES}: SERVICE, TOOL and POOL alike)
+	 * outright, and is a precondition - not a licence on its own - for lifting the EXCLUDED barrier
 	 * checked before the predicate ({@see self::bypassesExcludedFromRaw()}): that one also demands the block type
 	 * be present in the published baseline. Which of the two barriers a given CLASS actually hits is decided by
 	 * its owner module and can change there, so entries are not grouped by barrier here.
 	 *
 	 * Unlike the storage whitelist this list is reverse-only - the typed catalog.list predicate ignores it, so
-	 * these nodes stay out of the palette the agent is offered to author.
+	 * these nodes stay out of the palette the agent is offered to author. The pool is the one entry the catalog
+	 * offers all the same, by a rule of its own in {@see self::isNodeCompatible()}, not by this list.
 	 *
 	 * @see isNodeCompatibleFromRaw(), bypassesExcludedFromRaw()
 	 */
@@ -113,6 +136,12 @@ final class ActivityVisibilityFilter
 		'BIConnectorDashboardResultActivity',
 		'CrmClientSummaryActivity',
 		'AiProcessingActivity',
+		// Read back so a template carrying a pool survives template.get -> template.validate, even while
+		// the rollout flag is off and the catalog does not offer the pool.
+		'PoolNode',
+		// Left by the user as a note, never by an agent: read back so a template carrying a comment
+		// survives template.get -> template.validate while the catalogs keep it out of the palette.
+		'CommentNode',
 	];
 
 	/**
@@ -121,10 +150,12 @@ final class ActivityVisibilityFilter
 	 *
 	 * Returns false for:
 	 *   - legacy composite containers (CLASS blacklist)
-	 *   - incompatible NODE_TYPE topologies (SERVICE/TOOL)
+	 *   - NODE_TYPE values no catalog offers (SERVICE/TOOL)
+	 *   - a POOL node of any CLASS but {@see PoolBlockMatcher::POOL_CLASS}
 	 *
-	 * Storage CLASSes and FRAME pass: this predicate always runs in the REST catalog context, so the storage
-	 * whitelist is unconditional here. Marta withholds both via {@see self::isNodeCompatibleFromRaw()}.
+	 * Storage CLASSes, FRAME and the pool of bizproc pass: this predicate always runs in the REST catalog context,
+	 * so the storage whitelist is unconditional here. Marta withholds all three via
+	 * {@see self::isNodeCompatibleFromRaw()}.
 	 */
 	public static function isNodeCompatible(ActivityDescription $d): bool
 	{
@@ -139,7 +170,13 @@ final class ActivityVisibilityFilter
 			return true;
 		}
 
-		return !in_array($d->getNodeType(), self::INCOMPATIBLE_NODE_TYPES, true);
+		$nodeType = $d->getNodeType();
+		if ($nodeType === ActivityNodeType::POOL->value)
+		{
+			return $class === PoolBlockMatcher::POOL_CLASS;
+		}
+
+		return !in_array($nodeType, self::ALWAYS_HIDDEN_NODE_TYPES, true);
 	}
 
 	/**
@@ -151,8 +188,8 @@ final class ActivityVisibilityFilter
 	 *
 	 * Returns false for:
 	 *   - legacy composite containers (CLASS blacklist)
-	 *   - incompatible NODE_TYPE topologies (SERVICE/TOOL)
-	 *   - Marta-hidden NODE_TYPE topologies (FRAME) - visible to REST but withheld from Marta
+	 *   - NODE_TYPE values no catalog offers (SERVICE/TOOL)
+	 *   - Marta-hidden NODE_TYPE topologies (FRAME, POOL) - offered by the typed REST predicate, withheld here
 	 * Both whitelists apply only for source=Rest.
 	 */
 	public static function isNodeCompatibleFromRaw(array $activity, RequestSource $source = RequestSource::Marta): bool
@@ -175,7 +212,7 @@ final class ActivityVisibilityFilter
 		}
 
 		$nodeType = (string)($activity['NODE_TYPE'] ?? '');
-		if (in_array($nodeType, self::INCOMPATIBLE_NODE_TYPES, true))
+		if (in_array($nodeType, self::ALWAYS_HIDDEN_NODE_TYPES, true))
 		{
 			return false;
 		}
@@ -192,7 +229,7 @@ final class ActivityVisibilityFilter
 	 * agent that invents a node of a switched-off CLASS finds no baseline entry for its type and stays refused.
 	 *
 	 * The storage whitelist is deliberately absent here - storage keeps its own EXCLUDED gate (setuptemplate /
-	 * feature_ai_agents). The caller still runs {@see self::isNodeCompatibleFromRaw()} afterwards: the bypass
+	 * AiAgentSectionFlag). The caller still runs {@see self::isNodeCompatibleFromRaw()} afterwards: the bypass
 	 * lifts EXCLUDED only, never the topology check.
 	 *
 	 * @param string $blockType lowercase catalog type-code of the activity, as the baseline indexes it

@@ -6,6 +6,7 @@ $MESS["DISK_VOLUME_START_COMMENT_EXPERT"] = "Кроме того, вы смож�
 $MESS["DISK_VOLUME_MEASURE_DATA"] = "Начать сканирование";
 $MESS["DISK_VOLUME_MEASURE_TITLE"] = "Поиск файлов для безопасной очистки...";
 $MESS["DISK_VOLUME_MEASURE_PROCESS"] = "Процесс сканирования может занять достаточно длительное время.";
+$MESS["DISK_VOLUME_MEASURE_PROGRESS_ARIA_LABEL"] = "Ход сканирования";
 $MESS["DISK_VOLUME_MAY_DROP_TITLE"] = "Безопасная очистка";
 $MESS["DISK_VOLUME_MAY_DROP"] = "Найденные объекты можно удалить без потери системных и личных данных.";
 $MESS["DISK_VOLUME_MAY_DROP_TRASHCAN"] = "Корзина";

@@ -1,0 +1,20 @@
+/// <reference types="node" />
+import './test/acceptance-menu-double';
+import './test/acceptance-regressions.test';
+import './test/acceptance-runtime-baseline';
+import './test/acceptance-runtime.test';
+import './test/button-events.test';
+import './test/button.test';
+import './test/collapsed-tooltip.test';
+import './test/e2e/acceptance-baseline';
+import './test/e2e/acceptance-migration.spec';
+import './test/e2e/acceptance-test-contract';
+import './test/e2e/acceptance-visual.spec';
+import './test/e2e/system-menu.spec';
+import './test/load-messages';
+import './test/split-button.test';
+import './test/system-menu-double';
+import './test/types/acceptance-a1-handlers';
+import './test/types/acceptance-a2-style';
+import './test/types/acceptance-b14-split-slots';
+import './test/types/acceptance-options';

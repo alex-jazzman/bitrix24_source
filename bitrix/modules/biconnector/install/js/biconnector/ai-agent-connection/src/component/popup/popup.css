@@ -1,21 +1,23 @@
 /*
  * The bubble of the popover: ui.system.popover wraps the content node in nothing and puts no class on it,
- * so the frame, the padding and the shadow live here. The background may never be transparent - the engine
- * reads it off the computed style to paint the pointer. The width is not written here: constrainSize of the
- * surface caps the bubble, and min-height: 0 lets the list inside scroll under the cap of the height.
+ * so the frame and the shadow live here. The background may never be transparent - the engine reads it off
+ * the computed style to paint the pointer. The width is the width of the window that connects an agent in the
+ * editor of business processes; constrainSize of the surface still caps it to the room left in the boundary.
+ * The promo header is painted edge to edge, so the bubble keeps no padding of its own and clips the corners.
  */
 .biconnector-agent-connection {
 	display: flex;
 	box-sizing: border-box;
 	flex-direction: column;
+	width: 460px;
 	min-height: 0;
-	/* The cap of the surface counts the space left under the anchor, so a full list ends up right on the
+	/* The cap of the surface counts the space left under the anchor, so a full popup ends up right on the
 	   lower edge of the document - and the bubble stands in body by an absolute position, so those last
 	   pixels grow the page and give it a scroll it had none of before the popup. A cap counted off the
 	   viewport keeps that edge clear at any height of the window: the bubble stops short of the bottom, and
-	   the list of operations takes the shortfall on itself and scrolls inside. */
+	   the body takes the shortfall on itself and scrolls inside. */
 	max-height: 80vh;
-	padding: var(--ui-space-inset-md);
+	overflow: hidden;
 	border-radius: var(--ui-border-radius-lg);
 	background: var(--ui-color-bg-content-primary);
 	/* One token by the role of the surface: the popup is the nearest layer of the screen, so the top of the
@@ -23,19 +25,104 @@
 	box-shadow: var(--ui-shadow-bottom-4xl);
 }
 
-/* The title and the body of the state: two zones at different rhythms, so the popup has two containers and
-   not one - the title stands closer to the body than the lines of the body stand to each other. */
-.biconnector-agent-connection__content {
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
-	gap: var(--ui-space-stack-sm);
+/* The bubble takes the focus itself where the state it shows has no stop of the keyboard. */
+.biconnector-agent-connection:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
-.biconnector-agent-connection__body {
+.biconnector-agent-connection__content {
 	display: flex;
+	flex: 1 1 auto;
 	flex-direction: column;
 	min-height: 0;
+}
+
+/* Soft BitrixGPT background for a custom AI surface: the gradient stops are tokens, only the geometry is
+   ours. The header keeps its height above the scrolling body - the chip reports the state of the access. */
+.biconnector-agent-connection__promo {
+	position: relative;
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: row;
+	align-items: flex-start;
+	overflow: hidden;
+	padding: var(--ui-space-inset-lg2) var(--ui-space-inset-lg2) var(--ui-space-inset-lg);
+	background: linear-gradient(
+		269.7deg,
+		var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-1) 1.77%,
+		var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-2) 16.38%,
+		var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-3) 50.5%,
+		var(--ui-color-design-tinted-bitrix-gpt-bg-gradient-4) 99.23%
+	);
+}
+
+.biconnector-agent-connection__promo-content {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	align-items: flex-start;
+	min-width: 0;
+	gap: var(--ui-space-stack-xs);
+}
+
+/* Decorative watermark: sits behind the header content, hence the explicit stacking order of the column. */
+.biconnector-agent-connection__watermark {
+	position: absolute;
+	top: -30px;
+	right: -36px;
+	display: flex;
+}
+
+.biconnector-agent-connection__spark {
+	position: absolute;
+	display: flex;
+}
+
+.biconnector-agent-connection__spark.--lower {
+	right: 132px;
+	bottom: 10px;
+}
+
+.biconnector-agent-connection__spark.--upper {
+	top: 16px;
+	right: 156px;
+}
+
+.biconnector-agent-connection__kicker {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+}
+
+.biconnector-agent-connection__kicker-text,
+.biconnector-agent-connection__promo-text {
+	color: var(--ui-color-base-2);
+}
+
+.biconnector-agent-connection__status {
+	display: flex;
+	margin-top: var(--ui-space-stack-xs);
+}
+
+/* The status chip only reports state, so it must not look clickable. The override goes on the chip itself:
+   it declares --cursor: pointer on its own element, and an own declaration beats an inherited value. */
+.biconnector-agent-connection__status .ui-chip {
+	--cursor: default;
+}
+
+/* Everything under the promo header, and what scrolls once the popup is at its cap: the list, the command and
+   the buttons stay reachable instead of being clipped. min-height: 0 lets a flex item shrink and scroll. */
+.biconnector-agent-connection__body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	overflow-y: auto;
+	padding: var(--ui-space-inset-lg) var(--ui-space-inset-lg2);
 	gap: var(--ui-space-stack-md);
 }
 
@@ -45,36 +132,7 @@
 	gap: var(--ui-space-stack-sm);
 }
 
-/* The only scrolling area of the popup: the notices and the action stay in sight while the list of the
-   catalogue runs past the height the surface allows. */
-.biconnector-agent-connection__operations {
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
-	overflow-y: auto;
-}
-
-.biconnector-agent-connection__operations:focus-visible {
-	border-radius: var(--ui-border-radius-xs);
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
-}
-
-/* A set of the catalogue: its caption and the records under it. The sets are told apart by a divider as
-   well as by the caption - a set whose code the popup does not know keeps the divider and loses only the
-   words. */
-.biconnector-agent-connection__tool-set {
-	display: flex;
-	flex-direction: column;
-	padding: var(--ui-space-stack-sm) 0;
-	gap: var(--ui-space-stack-sm);
-}
-
-.biconnector-agent-connection__tool-set + .biconnector-agent-connection__tool-set {
-	border-top: 1px solid var(--ui-color-divider-less);
-}
-
-.biconnector-agent-connection__tool-set-list {
+.biconnector-agent-connection__benefits {
 	display: flex;
 	flex-direction: column;
 	margin: 0;
@@ -83,42 +141,81 @@
 	list-style: none;
 }
 
-.biconnector-agent-connection__operation {
+.biconnector-agent-connection__benefit {
 	display: flex;
-	flex-direction: column;
-	gap: var(--ui-space-stack-2xs);
+	flex-direction: row;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-xs);
 }
 
-.biconnector-agent-connection__warning {
-	color: var(--ui-color-accent-main-warning);
-}
-
-.biconnector-agent-connection__operation.--irreversible .biconnector-agent-connection__warning {
-	color: var(--ui-color-accent-main-alert);
-}
-
-/* Secondary lines of the states of a connection: the dates and the honest note about an unknown scope. */
+/* Secondary line: the hint of a connection. */
 .biconnector-agent-connection__note {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-gray-80);
 }
 
-.biconnector-agent-connection__scope {
+.biconnector-agent-connection__step {
+	display: flex;
+	flex-direction: row;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-sm);
+}
+
+.biconnector-agent-connection__step-number {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-design-tinted-na-bg);
+	color: var(--ui-color-base-2);
+}
+
+.biconnector-agent-connection__step-content {
 	display: flex;
 	flex-direction: column;
-	gap: var(--ui-space-stack-2xs);
+	flex-grow: 1;
+	min-width: 0;
+	gap: var(--ui-space-stack-2xs2);
 }
 
-.biconnector-agent-connection__scope-list {
-	display: flex;
-	margin: 0;
-	padding: 0;
-	gap: var(--ui-space-inline-xs) var(--ui-space-inline-sm);
-	flex-wrap: wrap;
-	list-style: none;
+.biconnector-agent-connection__step-title,
+.biconnector-agent-connection__secret-accent {
+	color: var(--ui-color-base-1);
+}
+
+/* The step captions and the note about the secret are read before the command is copied, so they stay one
+   step brighter than the secondary notes. */
+.biconnector-agent-connection__step-text,
+.biconnector-agent-connection__secret-note {
+	color: var(--ui-color-base-2);
+}
+
+/* The command carries an unbreakable secret address: the area wraps on whitespace only, so without this the
+   tail is clipped out of view. The input of the design system sets no family for its multi-row area, and a
+   bare textarea falls back to the monospace of the browser: the command reads in the font of the popup. */
+.biconnector-agent-connection__step-content textarea {
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	font-family: inherit;
+}
+
+/* The input of the design system centres its copy button, which parks the icon in the middle of a multi-row
+   command; pin it to the first line instead. */
+.biconnector-agent-connection__step-content button {
+	align-self: flex-start;
+	margin-top: var(--ui-space-stack-2xs);
 }
 
 .biconnector-agent-connection__actions {
 	display: flex;
 	align-items: center;
-	gap: var(--ui-space-inline-sm);
+	gap: var(--ui-space-inline-xs);
+}
+
+@media (forced-colors: active) {
+	.biconnector-agent-connection:focus-visible {
+		outline-color: Highlight;
+	}
 }

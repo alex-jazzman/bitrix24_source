@@ -1,0 +1,14 @@
+/*
+ * The consequences of the publication. The main one is carried by the heading of the window, and what
+ * follows from it stands here - still the text the window is shown for and not a caption under it. Hence
+ * a step above the default of the popup (--ui-font-size-md against --ui-font-size-sm) and a line height
+ * instead of normal: the consequences run to two lines and more, and a solid block reads as a footnote.
+ *
+ * The heading stays the main one: larger and semibold, which is the dressing of the window of the design
+ * system itself.
+ */
+.editor-chart-publish-consequences {
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-md);
+	color: var(--ui-color-base-1);
+}
